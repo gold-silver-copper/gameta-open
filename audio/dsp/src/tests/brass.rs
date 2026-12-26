@@ -739,3 +739,192 @@ fn pp_to_ff_brings_up_the_upper_partials() {
         );
     }
 }
+
+/// A held note with the player doing `turns` from its start.
+fn turned(patch: BrassPatch, n: f32, vel: f32, turns: BrassTurns, seconds: f32) -> Vec<f32> {
+    let mut b = Brass::new(R, patch, 7);
+    b.turn(turns);
+    // (The hand is where it is asked before the note.)
+    let _ = take((0.1 * R) as usize, || b.run());
+    b.play(Breath::Long, hz(n), vel, (seconds * R) as u64);
+    take((seconds * R) as usize, || b.run())
+}
+
+/// How much of a sine of `f` Hz the bell sends back with the player doing
+/// `turns`.
+fn sent_back(patch: BrassPatch, turns: BrassTurns, f: f32) -> f32 {
+    let mut b = Brass::new(R, patch, 1);
+    b.turn(turns);
+    let _ = take((0.1 * R) as usize, || b.run());
+    let [taps, _] = b.bell();
+    let (mut re, mut im) = (0.0f32, 0.0f32);
+    for (i, t) in taps.iter().enumerate() {
+        let w = std::f32::consts::TAU * f * i as f32 / R;
+        re += t * w.cos();
+        im += t * w.sin();
+    }
+    re.hypot(im)
+}
+
+/// Dell and others 2010, after Backus: with no hand in its bell a horn's
+/// resonances over 450 Hz are far weaker and over 750 Hz gone; with a hand
+/// there they go on. And nothing that stands in a bell sends back more than
+/// reaches it.
+#[test]
+fn a_hand_in_the_horns_bell_keeps_its_high_resonances() {
+    let with = |hand: f32| BrassTurns {
+        hand,
+        ..BrassTurns::default()
+    };
+    for f in [600.0, 750.0, 900.0] {
+        let (out, own, shut) = (
+            sent_back(BrassPatch::HORN, with(-1.0), f),
+            sent_back(BrassPatch::HORN, with(0.0), f),
+            sent_back(BrassPatch::HORN, with(1.0), f),
+        );
+        assert!(
+            own > 1.15 * out && shut > own,
+            "{f} Hz: {out} with no hand, {own} with one, {shut} stopped"
+        );
+    }
+    for (name, patch) in FAMILY {
+        for hand in [-1.0, 0.0, 0.5, 1.0] {
+            for (mute, cup, harmon) in [
+                (0.0, 0.0, 0.0),
+                (1.0, 0.0, 0.0),
+                (0.0, 1.0, 0.0),
+                (0.0, 0.0, 1.0),
+                (0.5, 0.5, 0.5),
+            ] {
+                let turns = BrassTurns {
+                    hand,
+                    mute,
+                    cup,
+                    harmon,
+                    ..BrassTurns::default()
+                };
+                for f in [50.0, 120.0, 300.0, 700.0, 1500.0, 4000.0] {
+                    let back = sent_back(patch, turns, f);
+                    assert!(back < 1.05, "{name} {turns:?}: {back} of {f} Hz comes back");
+                }
+            }
+        }
+    }
+}
+
+/// Every turn at either end is heard, stays a sound, and is still the note
+/// where the pitch is not what it changes.
+#[test]
+fn what_a_player_turns_is_heard_and_stays_a_sound() {
+    let own = BrassTurns::default();
+    for (name, patch) in FAMILY {
+        let (low, top) = patch.range();
+        let n = ((low + top) / 2.0).round();
+        let plain = turned(patch, n, 0.7, own, 1.0);
+        let turns = [
+            ("mute", BrassTurns { mute: 1.0, ..own }),
+            ("cup", BrassTurns { cup: 1.0, ..own }),
+            ("harmon", BrassTurns { harmon: 1.0, ..own }),
+            ("hand", BrassTurns { hand: 1.0, ..own }),
+            ("away", BrassTurns { away: 1.0, ..own }),
+            ("air", BrassTurns { air: 6.0, ..own }),
+            (
+                "unsteady",
+                BrassTurns {
+                    unsteady: 4.0,
+                    ..own
+                },
+            ),
+            (
+                "flutter",
+                BrassTurns {
+                    flutter: 1.0,
+                    ..own
+                },
+            ),
+            ("growl", BrassTurns { growl: 1.0, ..own }),
+            ("sing", BrassTurns { sing: 1.0, ..own }),
+            ("tongue", BrassTurns { tongue: 0.0, ..own }),
+            ("tongue 2", BrassTurns { tongue: 2.0, ..own }),
+        ];
+        for (what, turns) in turns {
+            let x = turned(patch, n, 0.7, turns, 1.0);
+            assert_finite(&x);
+            assert!(peak(&x) < 2.0, "{name} {what}: peak {}", peak(&x));
+            let heard = level(&x, 0.5, 1.0);
+            let was = level(&plain, 0.5, 1.0);
+            assert!(heard > was - 40.0, "{name} {what}: {heard} dB from {was}");
+            let other: Vec<f32> = x.iter().zip(&plain).map(|(a, b)| a - b).collect();
+            assert!(
+                level(&other, 0.0, 1.0) > was - 30.0,
+                "{name} {what}: nothing of it is heard"
+            );
+            if !matches!(what, "flutter" | "growl" | "sing" | "hand") {
+                let off = cents(span(&x, 0.5, 1.0), hz(n));
+                assert!(off.abs() < 30.0, "{name} {what}: {off} cents off");
+            }
+        }
+    }
+}
+
+/// Measured on a trombone sung into (Velut and others 2016): tones appear
+/// that neither the lips nor the voice makes, at their sum and difference.
+#[test]
+fn a_voice_sung_into_it_makes_tones_of_its_own_with_the_note() {
+    let n = 53.0;
+    let own = BrassTurns::default();
+    let plain = turned(BrassPatch::TROMBONE, n, 0.7, own, 1.5);
+    let sung = turned(
+        BrassPatch::TROMBONE,
+        n,
+        0.7,
+        BrassTurns { sing: 1.0, ..own },
+        1.5,
+    );
+    let f = hz(n);
+    // (A fifth over the note: half the note, once and a half, two and a half.)
+    let voice = 2f32.powf(7.0 / 12.0) * f;
+    for between in [voice - f, voice, voice + f] {
+        let near = |x: &[f32]| {
+            let x = span(x, 0.5, 1.5);
+            tone(x, R, loudest(x, R, between * 0.98, between * 1.02))
+        };
+        assert!(
+            near(&sung) > 4.0 * near(&plain),
+            "{between} Hz: {} sung, {} not",
+            near(&sung),
+            near(&plain)
+        );
+    }
+}
+
+/// A slide goes through every pitch between two notes on one resonance: no
+/// step in it, the breath never stopping.
+#[test]
+fn a_trombones_slide_goes_through_what_lies_between() {
+    let (from, to) = (hz(46.0), hz(50.0));
+    let mut b = Brass::new(R, BrassPatch::TROMBONE, 7);
+    b.turn(BrassTurns {
+        slide: 0.6,
+        ..BrassTurns::default()
+    });
+    b.play(Breath::Long, to, 0.7, (2.0 * R) as u64);
+    let _ = take((0.6 * R) as usize, || b.run());
+    b.play(Breath::Slur, from, 0.7, (2.0 * R) as u64);
+    let x = take((1.2 * R) as usize, || b.run());
+    let pitches: Vec<f32> = (0..7)
+        .map(|k| {
+            let at = 0.02 + k as f32 * 0.1;
+            let s = span(&x, at, at + 0.09);
+            let near = loudest(s, R, 1.9 * from, 2.1 * to) / 2.0;
+            12.0 * (near / from).log2()
+        })
+        .collect();
+    assert!(
+        pitches
+            .windows(2)
+            .all(|p| p[1] < p[0] + 0.3 && p[0] - p[1] < 1.6),
+        "semitones over the note it goes to: {pitches:?}"
+    );
+    assert!(cents(span(&x, 0.9, 1.2), from).abs() < 12.0);
+}

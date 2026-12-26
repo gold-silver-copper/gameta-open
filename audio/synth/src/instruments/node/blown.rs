@@ -19,14 +19,21 @@
 //! the breath its stroke asks: a quarter is a whisper, twice a blare),
 //! `EMBOUCHURE` (the lips or the jet set off the note: -1 a semitone flat,
 //! 1 sharp: what the tube's resonance answers is the colour and the
-//! pitch's lean) and `VIBRATO` (times the player's depth).
+//! pitch's lean) and `VIBRATO` (times the player's depth). A brass note has
+//! besides: `FLUTTER` (the tongue rolled), `GROWL` (the throat's rattle),
+//! `SING` (the voice into it), and, read as it starts, `TONGUE` (how hard it
+//! is let go) and `SLIDE` (the seconds to it from the note it is slurred
+//! from). The brass instrument has `HAND` (in the bell, or a plunger),
+//! `MUTE`, `CUP` and `HARMON` (how far each mute is in), `AWAY` (the bell
+//! turned from the listener), `AIR`, `UNSTEADY`, `SUNG_AT` (the voice over
+//! the note) and `VIBRATO_SPEED`.
 //!
 //! **Outputs:** one stereo pair (the instrument in the middle).
 
 use super::voices::{Family, Player, Tilt, Voices};
 use crate::instruments::{Family as Group, Kind as Role};
-use dsp::{Blowing, BrassPatch, Breath, Restore, WindPatch};
 use crate::song::{Class, Db, Ratio, Semitones, Shape};
+use dsp::{Blowing, BrassPatch, BrassTurns, Breath, Restore, WindPatch};
 use std::fmt::Debug;
 
 /// What a note of a brass or woodwind is: a pitch (MIDI) and its breath
@@ -47,6 +54,9 @@ pub trait Tube: Restore + Send + 'static {
     /// long (0: the hold), entered `age` samples in.
     fn play(&mut self, breath: Self::Breath, hz: f32, vel: f32, gate: (u64, u64, u64));
     fn express(&mut self, breath: f32, embouchure: f32, vibrato: f32, ratio: f32);
+    /// What its player does besides: the note's own values past those four,
+    /// and the instrument's, each in its ports' order.
+    fn turn(&mut self, _note: &[f32], _node: &[f32]) {}
     fn let_go(&mut self);
     fn run(&mut self) -> f32;
 }
@@ -59,6 +69,35 @@ impl Tube for dsp::Brass {
     }
     fn express(&mut self, breath: f32, embouchure: f32, vibrato: f32, ratio: f32) {
         dsp::Brass::express(self, breath, embouchure, vibrato, ratio);
+    }
+    fn turn(&mut self, note: &[f32], node: &[f32]) {
+        let own = BrassTurns::default();
+        let mut turns = own;
+        if let [flutter, growl, sing, tongue, slide] = *note {
+            turns = BrassTurns {
+                flutter,
+                growl,
+                sing,
+                tongue,
+                slide,
+                ..turns
+            };
+        }
+        if let [hand, mute, cup, harmon, away, air, unsteady, sung_at, rock] = *node {
+            turns = BrassTurns {
+                hand,
+                mute,
+                cup,
+                harmon,
+                away,
+                air,
+                unsteady,
+                sung_at,
+                rock,
+                ..turns
+            };
+        }
+        dsp::Brass::turn(self, turns);
     }
     fn let_go(&mut self) {
         dsp::Brass::let_go(self);
@@ -92,14 +131,28 @@ const HELD: u64 = u64::MAX / 4;
 pub struct BlowPlayer<T: Tube> {
     tube: T,
     tilt: Tilt,
-    /// The note's own pitch offset, breath, embouchure and vibrato now.
+    /// The note's own pitch offset, breath, embouchure and vibrato now, what
+    /// its player does besides, and the instrument's settings.
     felt: [f32; 4],
+    besides: [f32; BESIDES],
+    besides_count: usize,
+    settings: [f32; SETTINGS],
+    settings_count: usize,
+    /// A note given and not yet blown: how it is tongued or slid to is its
+    /// own, and known only with its first frame's values.
+    given: Option<(Blow<T::Breath>, f32, u64, u64)>,
 }
 
-impl<T: Tube> Player for BlowPlayer<T> {
-    type Hit = Blow<T::Breath>;
+/// The most values a note has past the first four, and an instrument.
+const BESIDES: usize = 5;
+const SETTINGS: usize = 9;
 
-    fn start(&mut self, hit: &Blow<T::Breath>, vel: f32, span: u64, elapsed: u64) {
+impl<T: Tube> BlowPlayer<T> {
+    /// The note given, if any, blown now.
+    fn blow(&mut self) {
+        let Some((hit, vel, span, elapsed)) = self.given.take() else {
+            return;
+        };
         // One breath, even if the written gates overlap. Letting go does
         // not advance the tube: a slur can still take that breath over.
         self.tube.let_go();
@@ -107,7 +160,35 @@ impl<T: Tube> Player for BlowPlayer<T> {
             .play(hit.breath, dsp::hz(hit.pitch), vel, (HELD, span, elapsed));
     }
 
+    /// Its tube told what its player does besides the notes.
+    fn turn(&mut self) {
+        self.tube.turn(
+            self.besides.get(..self.besides_count).unwrap_or(&[]),
+            self.settings.get(..self.settings_count).unwrap_or(&[]),
+        );
+    }
+}
+
+/// `new` kept in `old`, and how many: whether anything is other.
+fn kept(new: &[f32], old: &mut [f32], count: &mut usize) -> bool {
+    let n = new.len().min(old.len());
+    let same = n == *count && (new.iter().zip(old.iter())).all(|(a, b)| a.to_bits() == b.to_bits());
+    for (to, x) in old.iter_mut().zip(new) {
+        *to = *x;
+    }
+    *count = n;
+    !same
+}
+
+impl<T: Tube> Player for BlowPlayer<T> {
+    type Hit = Blow<T::Breath>;
+
+    fn start(&mut self, hit: &Blow<T::Breath>, vel: f32, span: u64, elapsed: u64) {
+        self.given = Some((*hit, vel, span, elapsed));
+    }
+
     fn release(&mut self) {
+        self.blow();
         self.tube.let_go();
     }
 
@@ -120,12 +201,21 @@ impl<T: Tube> Player for BlowPlayer<T> {
             let ratio = 2f32.powf(pitch.clamp(-2.0, 2.0) / 12.0);
             self.tube.express(felt[1], felt[2], felt[3], ratio);
         }
+        let own = extras.get(3..).unwrap_or(&[]);
+        if kept(own, &mut self.besides, &mut self.besides_count) {
+            self.turn();
+        }
         self.tilt.set(timbre);
     }
 
-    fn set(&mut self, _settings: &[f32]) {}
+    fn set(&mut self, settings: &[f32]) {
+        if kept(settings, &mut self.settings, &mut self.settings_count) {
+            self.turn();
+        }
+    }
 
     fn run(&mut self) -> [f32; 2] {
+        self.blow();
         let y = self.tube.run();
         self.tilt.run([y, y])
     }
@@ -138,6 +228,9 @@ impl<T: Tube> Player for BlowPlayer<T> {
         self.tube.restore(&made.tube);
         self.tilt = made.tilt;
         self.felt = made.felt;
+        (self.besides, self.besides_count) = (made.besides, made.besides_count);
+        (self.settings, self.settings_count) = (made.settings, made.settings_count);
+        self.given = made.given;
     }
 }
 
@@ -298,6 +391,20 @@ crate::song::kind!(Brass {
         BREATH: Ratio = Held(0.25, 2.0, 1.0) [Drive, Timbre],
         EMBOUCHURE: Ratio = Held(-1.0, 1.0, 0.0) [Timbre],
         VIBRATO: Ratio = Held(0.0, 4.0, 1.0) [Vibrato],
+        FLUTTER: Ratio = Held(0.0, 1.0, 0.0) [Timbre],
+        GROWL: Ratio = Held(0.0, 1.0, 0.0) [Timbre],
+        SING: Ratio = Held(0.0, 1.0, 0.0) [Timbre],
+        TONGUE: Ratio = Strike(0.0, 2.0, 1.0) [Drive],
+        SLIDE: Seconds = Strike(0.005, 2.0, 0.03) [Pitch],
+        HAND: Ratio = Block(-1.0, 1.0, 0.0) [Timbre],
+        MUTE: Ratio = Block(0.0, 1.0, 0.0) [Timbre],
+        CUP: Ratio = Block(0.0, 1.0, 0.0) [Timbre],
+        HARMON: Ratio = Block(0.0, 1.0, 0.0) [Timbre],
+        AWAY: Ratio = Block(0.0, 1.0, 0.0) [Timbre],
+        AIR: Ratio = Block(0.0, 6.0, 1.0) [Timbre],
+        UNSTEADY: Ratio = Block(0.0, 4.0, 1.0) [Timbre],
+        SUNG_AT: Semitones = Block(-12.0, 24.0, 7.0) [Timbre],
+        VIBRATO_SPEED: Ratio = Block(0.25, 2.5, 1.0) [Vibrato],
     },
     shape: |_| Shape {
         audio_out: 2,
@@ -343,6 +450,11 @@ fn player<T: Tube>(tube: T, rate: f32) -> BlowPlayer<T> {
         tube,
         tilt: Tilt::new(rate, 1_500.0),
         felt: [0.0, 1.0, 0.0, 1.0],
+        besides: [0.0; BESIDES],
+        besides_count: 0,
+        settings: [0.0; SETTINGS],
+        settings_count: 0,
+        given: None,
     }
 }
 

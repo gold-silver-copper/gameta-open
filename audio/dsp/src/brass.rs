@@ -141,6 +141,9 @@ pub struct Patch {
     /// through them at rest, in the same measure: wider for more
     /// breath).
     pub lips: (f32, (f32, f32), f32),
+    /// How late in its loudness it brightens: the power of a note's force
+    /// that its lips' freedom goes by (1 evenly; 3 hardly before forte).
+    pub late: f32,
     /// How exactly the lips are held: the sharpness of their resonance
     /// on the tube's first resonance (on the fourth, twice that).
     pub exact: f32,
@@ -180,6 +183,7 @@ impl Patch {
         cup: 3.6e-6,
         throat: (0.001_83, 0.0117),
         lips: (0.012, (6.0, 9.0), 1.5),
+        late: 1.0,
         exact: 11.0,
         over: 0.4,
         breath: (1200.0, 9000.0),
@@ -199,6 +203,7 @@ impl Patch {
         cup: 1.5e-5,
         throat: (0.0033, 0.02),
         lips: (0.018, (6.0, 9.0), 1.5),
+        late: 1.0,
         exact: 11.0,
         over: 0.4,
         breath: (1200.0, 9000.0),
@@ -218,6 +223,7 @@ impl Patch {
         cup: 1.08e-5,
         throat: (0.0023, 0.0112),
         lips: (0.011, (6.0, 9.0), 1.5),
+        late: 1.0,
         exact: 11.0,
         over: 0.4,
         breath: (1200.0, 9000.0),
@@ -237,6 +243,7 @@ impl Patch {
         cup: 7.5e-5,
         throat: (0.0041, 0.0233),
         lips: (0.028, (6.0, 9.0), 1.5),
+        late: 1.0,
         exact: 11.0,
         over: 0.4,
         breath: (1200.0, 9000.0),
@@ -1550,7 +1557,7 @@ impl Brass {
         };
         let (soft, hard) = patch.breath;
         let (width, (gentle, free), leak) = patch.lips;
-        let swing = gentle + (free - gentle) * vel;
+        let swing = gentle + (free - gentle) * vel.powf(patch.late);
         let (set, q) = lips(mode, patch.over, patch.exact);
         let high = (hz / crate::hz(patch.pedal + 24.0)).sqrt();
         p.note = hz;
