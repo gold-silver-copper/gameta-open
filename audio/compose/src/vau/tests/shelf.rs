@@ -95,3 +95,95 @@ fn a_word_put_into_a_second_book_is_named_with_both_places() {
         "{wrong:?}"
     );
 }
+
+/// Words that a book gave up to another one: which book, what it was called
+/// there, what it is called now. Some are still words of the other book, so that
+/// a page written before would be played, and otherwise, with nobody told. (For
+/// songs that are still on their way here: when the last of them is in, this and
+/// its test go.)
+const RENAMED: &[(&str, &str, &str)] = &[
+    ("bending", "a-last-blow", "closing-blow"),
+    ("bending", "answering", "answering-with"),
+    ("bending", "opened", "gapped"),
+    ("bending", "dragged", "half-pace"),
+    ("witching", "dragged", "dragged-down"),
+    ("witching", "four-of", "four-times"),
+    ("witching", "sunken", "sunk-tape"),
+    ("witching", "dread", "gloom"),
+    ("splicing", "let-go", "every-other-gone"),
+    ("splicing", "chorded", "chorded-twice"),
+    ("tremolo", "beside", "next-door"),
+    ("tremolo", "paced", "busy-from"),
+];
+
+/// Where a song's text says a word by the name it had, and what to say. (What
+/// the text calls so itself is its own.)
+fn old_words(file: &str, text: &str) -> Vec<String> {
+    fn walk(
+        n: &Node,
+        uses: &mut Vec<String>,
+        own: &mut Vec<String>,
+        said: &mut Vec<(String, u32)>,
+    ) {
+        if let Some(w) = n.word() {
+            said.push((w.to_owned(), n.at.line));
+        }
+        let Some(l) = n.list() else {
+            return;
+        };
+        match (n.head(), l.get(1)) {
+            (Some("use"), Some(book)) => uses.push(book.to_string().replace('"', "")),
+            (Some("op" | "let" | "phrase"), Some(name)) => {
+                own.extend(name.word().map(str::to_owned))
+            }
+            _ => {}
+        }
+        l.iter().for_each(|x| walk(x, uses, own, said));
+    }
+    let (mut uses, mut own, mut said) = (Vec::new(), Vec::new(), Vec::new());
+    for n in read(file, text).unwrap() {
+        walk(&n, &mut uses, &mut own, &mut said);
+    }
+    let mut out = Vec::new();
+    for (book, old, new) in RENAMED {
+        if !uses.iter().any(|u| u == book) || own.iter().any(|w| w == old) {
+            continue;
+        }
+        for (_, line) in said.iter().filter(|s| s.0 == *old) {
+            out.push(format!("{file}:{line}: {book}'s `{old}` is now `{new}`"));
+        }
+    }
+    out
+}
+
+/// Every text that lies under the songs, however deep.
+fn all_songs(at: &Path, out: &mut Vec<(String, String)>) {
+    for f in std::fs::read_dir(at).unwrap() {
+        let path = f.unwrap().path();
+        if path.is_dir() {
+            all_songs(&path, out);
+        } else if path.extension().is_some_and(|e| e == "vau") {
+            let text = std::fs::read_to_string(&path).unwrap();
+            out.push((path.display().to_string(), text));
+        }
+    }
+}
+
+#[test]
+fn nobody_says_a_word_by_the_name_it_had() {
+    let mut all = Vec::new();
+    all_songs(
+        &Path::new(env!("CARGO_MANIFEST_DIR")).join("songs"),
+        &mut all,
+    );
+    assert!(all.len() > 40, "{}", all.len());
+    let wrong: Vec<String> = all.iter().flat_map(|(f, t)| old_words(f, t)).collect();
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+    // It is seen in a drawn list too, and what is told is what to say.
+    let old = "(use \"splicing\")\n(op x () here (pick 'fuller\n  '(e (rewrite theme let-go))))";
+    let told = old_words("a", old);
+    assert_eq!(told, ["a:3: splicing's `let-go` is now `every-other-gone`"]);
+    // One's own word is one's own, and the other book's is the other book's.
+    assert!(old_words("a", "(use \"splicing\") (op let-go (m) here m) (let-go 1)").is_empty());
+    assert!(old_words("a", "(use \"forms\") (rewrite air let-go)").is_empty());
+}
