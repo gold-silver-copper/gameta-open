@@ -2145,7 +2145,6 @@ converted! {
     lolicore: ("breakcore", "lolicore", "theme", "lead"),
     raggacore: ("breakcore", "raggacore", "theme", "lead"),
     mashcore: ("breakcore", "mashcore", "theme", "lead"),
-    raggacore: ("breakcore", "raggacore", "theme", "lead"),
     neurofunk: ("breakcore", "neurofunk", "snarl", "growl"),
     metal: ("breakcore", "metal", "theme", "lead"),
     crypt: ("dungeon synth", "crypt", "theme", "lead|second"),
@@ -2173,8 +2172,4 @@ converted! {
     raw: ("black metal", "raw", "theme", "bow|upper|guitars"),
     atmospheric: ("black metal", "atmospheric", "theme", "bow|upper|guitars"),
     depressive: ("black metal", "depressive", "theme", "bow|upper|guitars"),
-    melodic: ("breakcore", "melodic", "theme", "lead"),
-    lolicore: ("breakcore", "lolicore", "theme", "lead"),
-    gaze: ("breakcore", "gaze", "theme", "lead"),
-    war: ("breakcore", "war", "front", "saw"),
 }
