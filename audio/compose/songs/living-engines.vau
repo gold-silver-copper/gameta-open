@@ -12,7 +12,7 @@
 ; One or two who play where it is quiet, and the tune.
 (op a-hush (singer long) here
   (let leaving (pick '(l) '(l (out 2 ,singer)) '(l (out 1 ,singer)) '(l (breath 1)) '(l) '(l (out 1 ,singer))))
-  (let below-it (pick '(l (held (loop (low way)))) '(l (keys (loop (arp 1/2 way)))) '(l (held (loop (low way))) (keys (loop (arp 1 way))))
+  (let below-it (pick '(l (held (loop (low way)))) '(l (keys (loop (arp 1/2 way)))) '(l (keys (loop (arp 1/4 way))))
                    '(l (bass (loop (roots (low (low (low way))))))) '(l (keys (loop (arp 1 way))))))
   '(section ,long ,(pick 'quiet 'still) ,(about 0.41) (over way) ,@below-it (,singer (loop (free theme))) ,@leaving))
 ; How it is left, on one line: the tune going away alone, all cut dead, or the
@@ -82,7 +82,7 @@
         (lead ,(hire 'lead-guitar 'viola 'picked-lead 'clarinet) (level ,(between 2 4)) (echo ,(between -18 -14)))
         (upper ,(hire 'clean 'viola 'epiano) (level ,(between 0 2)) (pan 0.18))
         (keys ,(hire 'grand 'clean-keys 'vibes 'epiano) (level ,(between -2 0)) (pan -0.18))
-        (held ,(hire 'dark-pads 'pipe-pad 'darkpad 'air-pads 'pad) (level ,(between -5 -2)) (room -6)))
+        (held ,(hire 'dark-pads 'pipe-pad 'darkpad 'air-pads 'pad) (level ,(between -5 -2))))
       ,@(pick '(l air) '(l air)
         '(l (section 8 open ,(about 0.3) (over way) (held (loop (low way))) (,singer (loop (free theme)))))
         '(l (section 4 open ,(about 0.7) (over way) (guitars (loop riff)) (,singer (loop (free theme)))))
@@ -113,8 +113,8 @@
   (let singer (pick 'lead 'upper 'lead))
   (let coming (pick
     '(l (keys (loop (arp 1/2 way))) (upper (loop (free theme))) (held (loop (low way))))
-    '(l (held (loop (low way))) (growl (loop (pulse "X-----X---------" (roots (low (low way)))))) (upper (loop (free theme))))
-    '(l (growl (loop (pulse "X---------X-----" (roots (low (low way)))))) (keys (loop (arp 1 way))) (held (loop (low way))))
+    '(l (held (loop (low way))) (growl (loop (pulse "X-----" (roots (low (low way)))))) (upper (loop (free theme))))
+    '(l (growl (loop (pulse "X----" (roots (low (low way)))))) (keys (loop (arp 1 way))) (held (loop (low way))))
     '(l (upper (loop (free theme))) (held (loop (low way))) (keys (loop (arp 1/2 way))))))
   (let floor-line '(sub (loop (pulse ,(pick "X--X------X-----" "X-----X---------" "X---------X--X--" "X-----X-----X---" "X-X-------X-----") (roots (low (low (low way))))))))
   (let joining '(several (rewrite guests turned-round) (rewrite rush (welcoming guests) (hotter-with-time 0.81 0.95))))
@@ -130,12 +130,12 @@
     (phrase motif ,the-tune)
     (phrase theme motif)
     (phrase shadow motif)
+    (phrase cuts (seq run run run run))
     (phrase guests (then ,@coming))
     (phrase groove
       (grid (kick ,(pick "X-X-------X-----" "X---------X--X--" "X-----X---X-----" "X--X------X-----" "X-X-----X-X-----")) (snare ,(pick "----X--o-o--X--o" "----X-------X--o" "----X--o----X-o-"))
         (,(pick 'ride 'hats) ,(pick "x-" "x---" "--x-"))))
     (phrase run (razor groove "abcd" "efgh" "ijkl" "mnop"))
-    (phrase cuts (seq run run run run))
     (phrase blades (then ,(a-swap) ,@(some-cuts)))
     (phrase rush
       (section 8 full ,(about 0.77) (over way) (break (loop cuts)) ,floor-line (lead (loop (free theme)))
@@ -156,7 +156,7 @@
         (bass bassgtr (level ,(between 4 7)))
         (lead ,(hire 'viola 'epiano 'lead-guitar 'clarinet) (level ,(between 3 5)) (echo ,(between -18 -14)))
         (upper ,(hire 'clean 'viola 'epiano) (level ,(between 0 2)) (pan 0.18))
-        (held ,(hire 'dark-pads 'pad 'pipe-pad 'air-pads) (level ,(between -2 1)) (room -8))
+        (held ,(hire 'dark-pads 'pad 'pipe-pad 'air-pads) (level ,(between -2 1)))
         (keys ,(hire 'grand 'clean-keys 'vibes) (level ,(between -2 1)) (pan -0.18)))
       ,@(pick '(l air) '(l air)
         '(l (section 8 open ,(about 0.28) (over way) (,singer (loop (far (free theme))))))
