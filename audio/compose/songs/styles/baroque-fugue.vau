@@ -77,10 +77,11 @@
     (if (fg-stands line-of) (vau (c k all) there '(,(fg-deg (+ by (eval (called c) here))) ,@c))
       (vau (n k all) there (if (is (called n) '-) n '(,(+ by (eval (called n) here)) ,@n)))) line-of))
 ; ---- What goes with it ----
-; The subject itself, close behind, on the step where it goes best; and the
+; The subject itself, close behind, on the step where it goes best (over a
+; held fifth, on one that is not a half tone over it for long); and the
 ; chords that hold them both.
 (op chasing ('leader m) here (voices chase leader))
-(op imitating ('leader 'beneath m) here (voices chase leader beneath))
+(op climbing-behind ('leader 'beneath m) here (voices chase leader beneath 'pedal))
 (op under-both ('leader 'other m) here (voices stand leader other))
 ; ---- The plan ----
 ; What it says first is done now; `turned-round`, the next comes first.
@@ -286,7 +287,7 @@
       entry))
   (let over-the-fifth '(l
       (rewrite subject as-written (only-bar 1) ,climb) (rewrite ground as-written (only-bar 1) ,climb)
-      (rewrite counter (imitating subject ground))
+      (rewrite counter (climbing-behind subject ground))
       (rewrite cast (said-by ,@pair) over-a-pedal) (rewrite entry (as-a rise) (as-long-as ground) (cooler ,(pick 0.12 0.16 0.2)))
       entry))
   (let at-last '(l

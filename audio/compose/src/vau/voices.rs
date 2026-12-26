@@ -53,6 +53,8 @@ struct Under {
     rest: usize,
     /// Bars of three: the fourth beat is written and not heard.
     three: bool,
+    /// The fifth held under all of it, if it is.
+    pedal: Option<i32>,
 }
 
 /// A line on the grid of eighths: what sounds, and whether it begins there.
@@ -260,6 +262,10 @@ impl<'a> Desk<'a> {
             if t >= self.under.rest.saturating_add(2) {
                 own += 30.0;
             }
+        }
+        // (A half tone over a held fifth passes, and does not stand.)
+        if (self.under.pedal).is_some_and(|q| (p - q).rem_euclid(12) == 1) {
+            own += 24.0 * w;
         }
         let mut sour = 0.0;
         let mut there = 0u16;
@@ -1024,7 +1030,7 @@ fn slots(notes: &[(Option<i32>, usize)], n: usize) -> Vec<Slot> {
 /// `(voices weave cast ground was)`: everyone in `(cast (alto subject) (bass
 /// free) ...)` over the chords `ground`, as `(par (alto ...) (bass ...) (left
 /// ...))`, on from where `was` left them (see [`weave`]); `(voices chase
-/// subject ground)`: the subject itself close behind the subject; `(voices
+/// subject ground pedal)`: the subject itself close behind the subject; `(voices
 /// stand subject counter)`: chords that hold both.
 pub fn voices(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
     let Some((what, rest)) = x.split_first() else {
@@ -1053,8 +1059,9 @@ pub fn voices(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
             let own = (seed::mix(own, ev.song.seed), three);
             weave(call, [cast, ground, was], here, own)?
         }
-        (Some("chase"), [leader]) => chase(call, leader, None, here)?,
-        (Some("chase"), [leader, ground]) => chase(call, leader, Some(ground), here)?,
+        (Some("chase"), [leader]) => chase(call, leader, (None, false), here)?,
+        (Some("chase"), [leader, ground]) => chase(call, leader, (Some(ground), false), here)?,
+        (Some("chase"), [leader, ground, _]) => chase(call, leader, (Some(ground), true), here)?,
         (Some("stand"), [one, other]) => stand(call, [one, other], here)?,
         _ => {
             return call.fault(
@@ -1271,6 +1278,7 @@ fn before() -> Under {
         fresh: vec![false; LEAD],
         rest: usize::MAX,
         three: false,
+        pedal: None,
     }
 }
 
@@ -1357,6 +1365,9 @@ fn weave(
         }
     }
     parts.sort_by_key(|p| seat(p.0));
+    if parts.iter().any(|p| p.1.word() == Some("pedal")) {
+        under.pedal = Some(key.pitch(5));
+    }
     let mut tunes: Vec<Vec<Written>> = Vec::new();
     for (who, does) in parts {
         if does.word() == Some("rests") {
@@ -1528,14 +1539,20 @@ fn behind(of: &Said, by: i64, late: usize, most: usize) -> Vec<(Option<i32>, usi
 
 /// The same tune half a bar or a bar behind itself, on whichever step it goes
 /// best: with the chords `ground`, and no longer than they are, if there are
-/// any to go with.
-fn chase(call: &Node, leader: &Node, ground: Option<&Node>, here: &Here) -> R<Node> {
+/// any to go with; `pedal`, over the held fifth of their key.
+fn chase(
+    call: &Node,
+    leader: &Node,
+    (ground, pedal): (Option<&Node>, bool),
+    here: &Here,
+) -> R<Node> {
     let first = said(leader, here)?;
     let long = first.notes.iter().map(|n| n.1).sum::<usize>();
     let mut under = before();
     let most = match ground {
         Some(g) => {
             let (_, key, chords) = grounds(g, here)?;
+            under.pedal = pedal.then(|| key.pitch(5));
             2 * lay(&mut under, &chords, &key)?
         }
         None => usize::MAX,

@@ -746,14 +746,14 @@ fn made_of(t: &[(i64, f64)], subject: &[(i64, f64)]) -> Option<&'static str> {
 /// Each scene of a fugue: what the subject has become by then is made of it,
 /// and whoever has it in the cast sings that, note for note; whoever else is
 /// in the cast, and does not rest, is heard.
-fn followed(p: &Played) -> (Vec<&'static str>, Vec<String>) {
+fn followed(p: &Played, scenes: &[super::Scene]) -> (Vec<&'static str>, Vec<String>) {
     let (mut ways, mut wrong) = (Vec::new(), Vec::new());
     let lines = parts(&p.song);
     let seed = as_it_is(p, "subject", -1.0).and_then(|n| written_tune(&n, p.song.key));
     let Some((_, first)) = seed else {
         return (ways, vec!["no subject".into()]);
     };
-    for s in super::scenes(&p.page) {
+    for s in scenes {
         let bar = s.from + 1.0;
         let Some(cast) = as_it_is(p, "cast", s.from) else {
             wrong.push(format!("bar {bar}: no cast"));
@@ -813,13 +813,13 @@ fn followed(p: &Played) -> (Vec<&'static str>, Vec<String>) {
 }
 
 /// Notes of a beat or more a half tone over the fifth the bass is holding.
-fn grating(p: &Played) -> usize {
+fn grating(p: &Played, scenes: &[super::Scene]) -> usize {
     let lines = parts(&p.song);
     let held = |s: &super::Scene| {
         as_it_is(p, "cast", s.from).is_some_and(|c| c.to_string().contains("(bass pedal)"))
     };
     let mut out = 0;
-    for s in super::scenes(&p.page).iter().filter(|s| held(s)) {
+    for s in scenes.iter().filter(|s| held(s)) {
         for (_, notes) in lines.iter().filter(|l| l.0 != "bass") {
             out += (notes.iter())
                 .filter(|n| s.from - 1e-6 <= n.0.to_f64() && n.0.to_f64() < s.from + s.bars - 1e-6)
@@ -837,7 +837,8 @@ fn fugue(p: &Played, g: &'static Genre, d: Draw, number: u64) -> Option<Fugue> {
         .filter(|(who, _)| matches!(&**who, "treble" | "alto" | "tenor" | "bass"))
         .map(|(_, v)| line_of(&v))
         .collect();
-    let (ways, wrong) = followed(p);
+    let scenes = super::scenes(&p.page);
+    let (ways, wrong) = followed(p, &scenes);
     let expected = ways.iter().filter(|w| **w == "itself").count();
     let mut all: Vec<(Q, f32)> = voices.iter().flat_map(|v| entries(v, &subject)).collect();
     all.sort_by_key(|x| tick(x.0));
@@ -870,14 +871,14 @@ fn fugue(p: &Played, g: &'static Genre, d: Draw, number: u64) -> Option<Fugue> {
         ways,
         wrong,
         last_at_home: {
-            let mut all = super::scenes(&p.page).into_iter().rev();
+            let mut all = scenes.iter().rev();
             let sung = |c: Node| c.to_string().contains(" subject)");
             let last = all.find(|s| as_it_is(p, "cast", s.from).is_some_and(sung));
             let then = last.and_then(|s| as_it_is(p, "subject", s.from));
             let of = |n: Option<Node>| n.and_then(|n| written_tune(&n, p.song.key));
             of(then).is_some_and(|t| Some(t) == of(as_it_is(p, "subject", -1.0)))
         },
-        grating: grating(p),
+        grating: grating(p, &scenes),
     })
 }
 
