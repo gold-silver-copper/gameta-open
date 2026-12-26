@@ -117,7 +117,7 @@
     (if (is from 'climb) '(some (w (asks 4 growl wub)) (w (leads-in 2 lead)) (w (stop-short 2 wind)) (w (asks 2 growl wub)))
       (if at-last '(some (w (stop-short 4)) (w (stop-short 3))) '(some (w (stop-short 2)) (w (stop-short 3))))))
   (if (is to 'climb) '(some (w (hinge 4 lead)) (w (already 2 drums)) (w (stays-on 4 held keys)) (w (swells 4 drums)) (w (hinge 2 lead) (already 1 sub)))
-    '(some (w (runs-down 4 growl wub)) (w (lands 8 drums sub)) (w (stop-short 2)) (w (leads-in 4 lead)) ,@(if (is to 'leaving) '(l (w (stop-short 1))) '(l))))))
+    '(some (w (runs-down 4 growl wub)) (w (lands 8 drums sub)) (w (stop-short 2)) (w (leads-in 4 lead)) ,@(if (is to 'leaving) '(l (w (stop-short 1)) (w (lands 4 drums sub)) (w (leads-in 2 lead))) '(l))))))
 
 (op whole-song () here
   (let the-sway (a-sway))
