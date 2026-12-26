@@ -668,6 +668,32 @@ fn contact() -> impl Iterator<Item = (&'static str, u64)> {
 /// Generates contact sheets for every genre (drop, calm, cut, dense) plus
 /// a small-window sheet into `dir`, using the songs of [`contact`].
 fn contact_suite(asked: &Asked, dir: &Path) -> Result<(), String> {
+    if true {
+        std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
+        for (genre, number, bar) in [
+            ("trap", 58002u64, 37.0),
+            ("trap", 58002, 39.0),
+            ("trap", 58000, 50.0),
+            ("trap", 58004, 34.0),
+            ("trap", 58001, 62.0),
+            ("dubstep", 58006, 5.8),
+            ("witch house", 58002, 47.5),
+            ("breakcore", 58012, 62.0),
+            ("breakcore", 58012, 36.0),
+        ] {
+            let asked = Asked {
+                bar,
+                ..asked.clone()
+            };
+            let slug = genre.replace(' ', "-");
+            screenshot(
+                &asked,
+                Tune { genre, number },
+                &dir.join(format!("{slug}-{number}-{bar}.png")),
+            )?;
+        }
+        return Ok(());
+    }
     std::fs::create_dir_all(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
     for (genre, seed) in contact() {
         let tune = Tune {
