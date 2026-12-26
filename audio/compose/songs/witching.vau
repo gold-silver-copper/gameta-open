@@ -1,0 +1,45 @@
+; What witch house does to a tune, its drums, its tape and its chords: edits
+; from source to source. (The page has `rewriting` too.)
+; ---- A tune ----
+; A syllable that sticks: the bar gets as far as its note `which`, and says
+; that until the bar is over.
+(op stuck (which m) here
+  (let m (written-out m here))
+  (let left (- 4 (beats-to m which 1)))
+  (item-by-item (vau (n k all) there
+      (if (< k which) n (if (= k which) '(several ,@(each j (* 2 left) '(,(called n) 1/2))) '(none)))) m))
+(op beats-to (m which k) here
+  (if (= k which) 0 (+ (note-beats (nth m k)) (beats-to m which (+ k 1)))))
+; Its first half, and the first half again.
+(op chopped (m) here
+  (let half-of (window 0 2 m))
+  (two-in-one half-of half-of))
+; Twice as long and so many steps lower: a tape under somebody's thumb.
+(op dragged (by m) here (moved-by (- 0 by) (augmented m)))
+; ---- The chords: every bar on the note its tune leans on ----
+; That note is the root of a minor chord, wherever it is, so that they move
+; in one block; or, where `shade` says so, a third or a fifth of one from the key.
+(op beneath ('what shade m) here
+  (let sung (written-out what here))
+  (let shades (nth '(some (s 0 0 0 0 2 2 2 2) (s 0 2 0 0 0 4 2 0) (s 0 0 2 0 4 0 2 0) (s 0 0 0 2 0 2 0 4) (s 0 4 0 0 2 0 0 2) (s 0 0 4 0 2 2 0 0)) shade))
+  '(chords ,@(each k 8 (chord-beneath (written-out (nth sung k) here) (eval (nth shades k) here)))))
+(op chord-beneath (bar off) here
+  (let d (- (eval (called (nth bar (long-note bar 1 1))) here) off 1))
+  '(,(+ 1 (mod d 7)) 1 ,@(if off '(c) '(c minor))))
+; ---- The string that the kick and the 808 read ----
+; A stroke of each bar goes, and what is left comes down as hard as it can.
+(op heavier (m) here
+  (let fewer (restruck 'drop 1 (eval (written-out m here) here)))
+  '(join ,(eval '(join ,@(item-by-item (vau (c k all) there (if (is c "x") "X" (if (is c "o") "-" c))) (letters fewer))) here)))
+; ---- Hats, and what is hung over the beat ----
+(op thinned (n m) here (strokes-by 'drop n m))
+; ---- The tape the drums are on ----
+; Recorded faster, and so played slower: lower, longer, and more worn.
+(op sunken (m) here
+  (let m (source m here))
+  '(reel ,(floor (* 9/8 (eval (nth m 1) here))) ,(+ 1/10 (eval (nth m 2) here)) ,(nth m 3)))
+; Somebody's hand on it, in the last bar of a section.
+(op stopping ('who m) here
+  (let long (form-bars m))
+  (item-by-item (vau (l k all) there
+      (if (form-says l who) '(,who (on ,(- long 1) ,long brake ,@l)) l)) m))

@@ -1,0 +1,104 @@
+; Drag: drums on a tape that somebody slows. The kick and the 808 read one
+; string; the tune sticks on a syllable, is dragged twice as long and lower,
+; is worn to its bones, and comes home; and each time the tape sinks.
+(op whole-song () here
+  (let bpm (between 126 142))
+  (let dirge (a-dirge))
+  (let shade (between 1 6))
+  ; (Some songs have a bell.)
+  (let tolls (pick 0 1 1))
+  (let bed '(held (loop (low way))))
+  (let voice '(lead (loop (low (free theme)))))
+  (let bell-line '(bells (loop (pulse knell (roots (high way))))))
+  (let fast-tape (floor (* bpm (pick 1.2 1.26 1.34))))
+  (let edge (pick '(l) '(l (out 2 drums low808)) '(l (out 4 drums clap low808)) '(l (out 3 low808))))
+  ; What may become of it: a syllable sticks; it goes further off; it is long
+  ; and low; and its bones.
+  (let sticks (pick
+    '(l (rewrite theme (back-to motif) (in-bar 4 (stuck 2)))) '(l (rewrite theme (back-to motif) (in-bar 2 (stuck 1)) (in-bar 4 (stuck 2))))
+    '(l (rewrite theme (back-to motif) (in-bar 3 chopped) (in-bar 4 (stuck 2)))) '(l (rewrite theme (back-to motif) (in-bar 3 (stuck 2))))))
+  (let far-off (pick
+    '(l (rewrite theme (back-to motif) mirrored (in-bar 4 (stuck 1)))) '(l (rewrite theme (back-to motif) (moved 3) (in-bar 2 chopped)))
+    '(l (rewrite theme (back-to motif) (climbing -1) (in-bar 4 (stuck 1)))) '(l (rewrite theme (back-to motif) (moved -2) (in-bar 3 (stuck 1))))))
+  (let long-and-low '(l (rewrite theme (back-to motif) (dragged ,(pick 2 3)))))
+  (let chords-too '(l (rewrite way (beneath theme ,shade))))
+  (let rolls (pick '(in-bar 2 (in-line hats (rolled 4))) '(in-bar 4 (in-line hats (rolled 2))) '(in-bar 3 (in-line hats (rolled 3)))))
+  (let sinks '(l (rewrite slab sunken) (rewrite toll heavier)))
+  ; The three hard scenes that are not home.
+  (let sticking (vau (chords-as-well) there '(l ,@sticks ,@chords-as-well (rewrite hat-bars ,rolls)
+    (rewrite slam (hotter 0.04) (joined-by (hats (loop hat-bars))) (joined-by (growl (loop grind)))) slam)))
+  (let dragging '(l ,@long-and-low ,@chords-too ,@sinks
+    (rewrite slam (hotter 0.03) (left-by hats) (joined-by ,(if tolls (pick bed bell-line) bed))) slam))
+  (let straying '(l ,@far-off ,@chords-too (rewrite toll (the-rhythm-of theme))
+    (rewrite slam (hotter 0.03) (given-to lead upper) (joined-by (hats (loop hat-bars)))) slam))
+  (let bones '(l (rewrite theme bare) hollow))
+  (let hollow-again (pick '(l) '(l (rewrite hollow (as-a quiet) (hotter 0.1) ,(pick 'shorter '(joined-by (low808 (loop low-line))))) (rewrite theme turned-round) ,@chords-too hollow)))
+  '(page
+    ; drag: drums on a tape that is slowed, under a tune that sticks
+    (use "forms")
+    (use "witching")
+    (phrase way ,(eval '(beneath ,dirge ,shade 0) here))
+    (phrase motif ,dirge)
+    (phrase theme motif)
+    (phrase shadow motif)
+    ; One string: the kick, the 808 and what growls over it.
+    (phrase first-toll (join ,(pick "X-----x---" "X--x------" "X---------" "X-----o--x" "X-x-------" "X----x----") ,(pick "X-----" "--X---" "x---x-" "----X-" "X--x--") "|"
+      ,(pick "X---------" "X--X------" "X-----X---" "X--------x" "----x-----") ,(pick "X-----" "--x--x" "X--X--" "x-X---" "----xx")))
+    (phrase toll first-toll)
+    (phrase groove (grid (kick toll) (snare "--------X-------") (tom3 ,(pick "--------------x-|------------x-x-" "----------------|----------x---x-" "-----x----------|--------------xx" "----x-----------|------------x---"))))
+    (phrase slab (reel ,fast-tape ,(pick 0.45 0.55 0.65) groove))
+    (phrase claps (grid (clap ,(pick "--------X-------|--------X------o" "--------X-------|--------X--o----" "--------X-------" "--------X-----o-|--------X-------"))))
+    (phrase tick (grid (hats (join ,(pick "x---" "--x-" "x-x-") ,(pick "x-x-" "--x-" "x--x") ,(pick "x---" "--x-" "x-xx") ,(pick "x-x-" "--x-" "x---")))))
+    (phrase hat-bars (seq tick tick tick tick))
+    (phrase low-line (pulse toll (roots (low (low (low way))))))
+    (phrase grind (pulse toll (roots (low (low way)))))
+    ,@(if tolls '(l (phrase knell ,(pick "X---------------" "X-----------x---" "X-------x-------" "--------X-------"))) '(l))
+    (phrase slam (section 8 full ,(about 0.79) (over way) (drums (loop slab)) (clap (loop claps)) (low808 (loop low-line)) ,voice ,@edge))
+    (phrase hollow (section 8 still ,(about 0.31) (over way) (lead (loop (far (low (free theme))))) ,@(if tolls (pick '(l ,bell-line) '(l ,bed ,bell-line)) '(l ,bed)) ,@(pick '(l) '(l (out 4 lead)) '(l (breath 1)))))
+    (song ,(a-name)
+      (style ,style)
+      (bpm ,bpm)
+      ,(a-key)
+      (swing ,(pick 50 54 57))
+      (seed ,(between 1 9999))
+      (hall ,(pick 4.2 5 5.8) 1.6)
+      (press 4 0.45)
+      ,(a-world)
+      (players
+        (drums ,(pick 'tr808 'tr909 'tight-kit) (level ,(between 7 9)) (skins ,(between -7 -4) ,(between -8 -5) -6 -6) (room ,(between -20 -14)))
+        (clap ,(pick 'tr808 'tr909) (level ,(between 5 7)) (skins 0 ,(between -7 -4) 0 0) (wide 1.6) (room ,(between -8 -4)))
+        (hats ,(pick 'tr808 'tr909) (level ,(between 6 8)) (skins 0 0 0 ,(between -8 -4)) (pan 0.08) (room -18))
+        (low808 long-808 (level ,(between 3 5)))
+        (growl ,(pick 'reese-bass '808-bass) (level ,(between 1 3)) (cut 80) (room -24))
+        (lead ,(hire 'square-lead 'saw-lead 'lead-guitar 'cello) (level ,(between 1 3)) (room ,(between -9 -5)) (echo ,(between -16 -11)))
+        (upper ,(hire 'cello 'saw-lead 'square-lead 'trombone) (level ,(between 0 2)) (pan ,(pick -0.16 0.16)) (room -5))
+        (held ,(hire 'dark-pads 'darkpad 'pipe-pad 'dark-choir) (level ,(between -4 -1)) (room -5))
+        (bells ,(hire 'temple-bell 'bell 'bowl 'gong) (level ,(between -5 -2)) (pan ,(pick -0.14 0.14)) (room -3)))
+      ,(pick
+        '(section 8 open ,(about 0.27) (over way) (lead (loop (far (low (free theme))))))
+        '(section 8 open ,(about 0.33) (over way) ,bed ,voice ,@(pick '(l) '(l (out 4 held)) '(l (breath 1))))
+        '(section 4 open ,(about 0.68) (over way) (drums (loop slab)) (clap (loop claps)) ,voice)
+        '(section 8 open ,(about 0.36) (over way) (low808 (loop low-line)) ,voice ,@(pick '(l) '(l (out 4 low808))))
+        '(section 4 open ,(about 0.42) (over way) (drums (far (loop slab))) ,voice ,@(pick '(l) '(l (out 4 drums)))))
+      slam
+      ,@(pick
+        '(l ,@(sticking '(l)) ,@dragging ,@bones ,@straying ,@hollow-again)
+        '(l ,@dragging ,@bones ,@(sticking chords-too) ,@hollow-again ,@straying)
+        '(l ,@(sticking '(l)) ,@bones ,@straying ,@hollow-again ,@dragging))
+      ; Home, and what it had become over it.
+      (rewrite theme (back-to motif))
+      ,@chords-too
+      (rewrite toll (back-to first-toll))
+      (rewrite slab sunken)
+      (rewrite slam (hotter 0.03) (left-by out) (left-by upper) (joined-by ,voice))
+      slam
+      (rewrite shadow (against way))
+      (rewrite hat-bars (in-bar 1 (in-line hats (rolled 4))))
+      (rewrite slam the-finale (joined-by (upper (loop (low (free shadow))))) (joined-by ,bed) (joined-by (hats (loop hat-bars))) (stopping drums))
+      slam
+      ,@(pick
+        '(l (section 8 close ,(about 0.7) (over way) (drums (on 4 8 brake (loop slab))) (low808 (loop low-line)) ,voice))
+        '(l (rewrite theme bare) (section 8 close ,(about 0.26) (over way) (lead (leave 4 (loop (far (low (free theme))))))))
+        '(l (rewrite theme bare) (section 8 close ,(about 0.32) (over way) (held (leave 4 (loop (low way)))) (lead (leave 4 (loop (low (free theme)))))))
+        '(l (section 4 close ,(about 0.36) (over way) ,(if tolls bell-line '(low808 (loop low-line))) ,bed ,voice))
+        '(l (section 8 close ,(about 0.24) (over way) (held (leave 4 (loop (low way))))))))))

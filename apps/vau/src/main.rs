@@ -670,6 +670,7 @@ const CONTACT: [(&str, u64); compose::vau::GENRES.len()] = [
     ("dungeon synth", 57051),
     ("baroque", 57061),
     ("living", 80501),
+    ("witch house", 96001),
 ];
 
 /// Generates contact sheets for every genre (drop, calm, cut, dense) plus
