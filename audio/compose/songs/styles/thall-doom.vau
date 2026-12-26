@@ -78,9 +78,9 @@
 (op whole-song () here
   (let motif-is (doom-tune))
   (let over-it (pick 0 1 1))
-  (let six (first-ways motif-is))
-  (let turn (turn-for six (between 1 6) '(ways) 18 1))
-  (let way (homed (nth six turn)))
+  (let first-is (first-place motif-is (between 1 6) 6))
+  (let turn (eval (nth first-is 1) here))
+  (let way (homed (nth first-is 2)))
   (let said (thall-moves motif-is way turn (new-end) (journey) 0))
   (let bpm (a-tempo))
   (let figure (pick 1 2 3 4 5))
