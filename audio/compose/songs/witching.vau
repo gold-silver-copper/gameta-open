@@ -21,7 +21,8 @@
   (item-by-item (vau (b k all) there '(tune (,(called (nth b (long-note b 1 1))) 4))) (written-out m here)))
 ; ---- The chords: what a bar leans on is in its own, and none is bright ----
 ; Their roots are found as `harmonised` finds them. No chord has a seventh, nor
-; the third that the tune sings already: then it is a bare fifth. Where the
+; the third that the tune sings already: then it is a bare fifth, and so is
+; the third of the key, which would be its bright one. Where the
 ; tune sings its fifth it is the key's own; and else minor, whatever the key has.
 (op dread ('what turn m) here
   (let sung (written-out what here))
@@ -29,7 +30,7 @@
       (darker (written-out (nth sung k) here) (eval (called c) here) (nth c 1))) (chords-from (harmony sung turn 0))))
 (op darker (bar d long) here
   ; (Home, the fourth and the seventh are minor in its keys, or darker.)
-  '(,d ,long ,@(if (sings bar (+ d 3) 1) '(c) (if (sings bar (+ d 1) 1) '(c open) (if (+ (= d 1) (= d 4) (= d 7)) '(c) '(c minor))))))
+  '(,d ,long ,@(if (sings bar (+ d 3) 1) '(c) (if (+ (= d 3) (sings bar (+ d 1) 1)) '(c open) (if (+ (= d 1) (= d 4) (= d 7)) '(c) '(c minor))))))
 ; Home, a bare fifth, and nowhere else: what a song ends on.
 (op grounded (m) here '(chords (1 8 open)))
 ; Whether it has that step of the key (home is 0), high or low.
