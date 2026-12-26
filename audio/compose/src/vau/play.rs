@@ -3754,6 +3754,121 @@ mod tests {
 mod thall_probe {
     use super::*;
 
+    // (As it is at 85098975, word for word.)
+    fn drummed_before(
+        p: &Player,
+        kit: KitPreset,
+        events: &[Event],
+        clock: Clock,
+        seed: u64,
+    ) -> Result<Drummed, Refused> {
+        let mut notes = Vec::new();
+        let mut marks = Vec::new();
+        if let Some(drummer) = p.drummer(seed) {
+            let mut strokes: Vec<(Struck, f32)> = Vec::new();
+            for e in events {
+                let What::Hit {
+                    drum, vel, tune, ..
+                } = e.what
+                else {
+                    continue;
+                };
+                let step = e.at.times(16)?;
+                let late = step.minus(Q::bars(step.floor()))?.to_f64();
+                strokes.push((
+                    Struck {
+                        step: step.floor(),
+                        piece: drum,
+                        loud: f64::from(vel),
+                        late: (8.0 * late).round() as i64,
+                    },
+                    tune,
+                ));
+            }
+            strokes.sort_by_key(|s| (s.0.step, s.0.late));
+            let mut written: Vec<Struck> = strokes.iter().map(|s| s.0).collect();
+            if let Some(retain) = p.afterimage {
+                afterimage(&mut written, retain);
+            }
+            let sixteenth = clock.sixteenth();
+            // (What the drummer adds of their own is between strokes that are
+            // written: where nobody asked for drums they sit still.)
+            let asked: Vec<i64> = written.iter().map(|s| s.step).collect();
+            // (And who is there for the hats alone has no snare.)
+            let snare = |d: Drum| matches!(d, Drum::Snare | Drum::Ghost | Drum::Clap);
+            let snares = written.iter().any(|s| snare(s.piece));
+            for h in drummer.perform(&written, clock).played {
+                if h.from.is_none() && (!goes_on(&asked, h.step) || (snare(h.piece) && !snares)) {
+                    continue;
+                }
+                // (Never before its sixteenth: a tape is cut there.)
+                let step = h.step.max(0);
+                let late = (h.at / sixteenth - step as f64).clamp(0.0, 0.9);
+                let fine = Q::sixteenths((late * 256.0).round() as i64).over(Q::bars(256))?;
+                let at = Q::sixteenths(step).plus(fine)?;
+                let own = h.from.and_then(|i| strokes.get(i)).map_or(0.0, |s| s.1);
+                notes.push(Placed {
+                    at,
+                    len: Q::sixteenths(1),
+                    v: Sounding {
+                        hit: Stroke::of(h.piece).tuned(p.skin(h.piece) + own),
+                        vel: Vel::new(h.loud.clamp(0.0, 1.0))?,
+                        glide: None,
+                    },
+                });
+                marks.push((at, mark(h.piece)));
+            }
+        } else {
+            let mut hits: Vec<(Q, Drum, f32, f32)> = events
+                .iter()
+                .filter_map(|e| match e.what {
+                    What::Hit {
+                        drum, vel, tune, ..
+                    } => Some((e.at.max(Q::ZERO), drum, vel, tune)),
+                    _ => None,
+                })
+                .collect();
+            hits.sort_by_key(|h| h.0);
+            if let Some(retain) = p.afterimage {
+                // (A machine keeps its fine timing: only what is struck, and how
+                // hard, is attended to.)
+                let mut struck = Vec::new();
+                for h in &hits {
+                    struck.push(Struck {
+                        step: h.0.times(16)?.floor(),
+                        piece: h.1,
+                        loud: f64::from(h.2),
+                        late: 0,
+                    });
+                }
+                afterimage(&mut struck, retain);
+                for (h, s) in hits.iter_mut().zip(&struck) {
+                    (h.1, h.2) = (s.piece, s.loud as f32);
+                }
+            }
+            for (at, drum, vel, tune) in hits {
+                let at = swung(at, clock.swing)?;
+                notes.push(Placed {
+                    at,
+                    len: Q::sixteenths(1),
+                    v: Sounding {
+                        hit: Stroke::of(drum).tuned(p.skin(drum) + tune),
+                        vel: Vel::new(f64::from(vel).clamp(0.0, 1.0))?,
+                        glide: None,
+                    },
+                });
+                marks.push((at, mark(drum)));
+            }
+        }
+        let voice = Voiced {
+            recipe: Kit::new(kit).seed(seed as u32 | 1),
+            notes,
+            pitch: None,
+            levels: Vec::new(),
+        };
+        Ok((voice, marks))
+    }
+
     fn feet(style: &str) {
         let mut all: Vec<f64> = Vec::new();
         let mut on_slams: Vec<f64> = Vec::new();
@@ -3761,6 +3876,8 @@ mod thall_probe {
         let mut starts: Vec<f64> = Vec::new();
         let (mut wrote, mut why) = (0, BTreeMap::new());
         let (mut alone, mut alone_first) = (0, 0);
+        let (mut old_kicks, mut new_kicks) = (0, 0);
+        let mut smallest: Option<(usize, String)> = None;
         for n in 93_040..93_080u64 {
             let p = crate::vau::styled("thall", style, n).unwrap();
             let s = crate::vau::song("page", &p.page, crate::vau::shelf).unwrap();
@@ -3791,7 +3908,7 @@ mod thall_probe {
             };
             let kicks = of(Drum::Kick);
             // (Written strokes that the body leaves out, and why.)
-            let struck: Vec<Struck> = (own.iter())
+            let mut struck: Vec<Struck> = (own.iter())
                 .filter_map(|e| match e.what {
                     What::Hit { drum, vel, .. } => {
                         let step = e.at.times(16).unwrap();
@@ -3807,7 +3924,17 @@ mod thall_probe {
                     _ => None,
                 })
                 .collect();
+            struck.sort_by_key(|s| (s.step, s.late));
             let written = struck.iter().filter(|s| s.piece == Drum::Kick).count();
+            let count = |v: &Voiced<Kit>| {
+                v.notes
+                    .iter()
+                    .filter(|x| x.v.hit.drum == Drum::Kick)
+                    .count()
+            };
+            let before = drummed_before(who, kit, &own, clock, s.seed).unwrap().0;
+            old_kicks += count(&before);
+            new_kicks += count(&voice);
             let told = who.drummer(s.seed).unwrap().perform(&struck, clock);
             let gone: Vec<_> = (told.dropped.iter())
                 .filter(|d| d.stroke.piece == Drum::Kick)
@@ -3817,6 +3944,34 @@ mod thall_probe {
                 *why.entry(format!("{:?}", d.why)).or_insert(0usize) += 1;
             }
             let ones = gone.iter().filter(|d| d.stroke.step % 16 == 0).count();
+            for d in &gone {
+                let near: Vec<&Struck> = (struck.iter())
+                    .filter(|s| (d.stroke.step - 8..=d.stroke.step + 4).contains(&s.step))
+                    .collect();
+                let feet = near.iter().filter(|s| s.piece == Drum::Kick).count();
+                let size = feet * 100 + near.len();
+                if smallest
+                    .as_ref()
+                    .is_none_or(|x: &(usize, String)| size < x.0)
+                {
+                    let said: Vec<String> = (near.iter())
+                        .map(|s| {
+                            let from = s.step - d.stroke.step;
+                            format!("{:?}@{from}+{} {:.2}", s.piece, s.late, s.loud)
+                        })
+                        .collect();
+                    let bar = d.stroke.step as f64 / 16.0 / s.meter.to_f64() + 1.0;
+                    smallest = Some((
+                        size,
+                        format!(
+                            "{style} {n} bpm {} bar {bar:.4} why {:?}: {}",
+                            plan.bpm.get(),
+                            d.why,
+                            said.join(", ")
+                        ),
+                    ));
+                }
+            }
             if !gone.is_empty() {
                 let some: Vec<String> = (gone.iter().take(4))
                     .map(|d| format!("bar {:.2}", d.stroke.step as f64 / 16.0 + 1.0))
@@ -3900,6 +4055,8 @@ mod thall_probe {
                 }
             }
         }
+        println!("PROBESUM {style} kicks played: engine of 85098975 {old_kicks}, now {new_kicks}");
+        println!("SMALLEST {}", smallest.map_or("none".into(), |x| x.1));
         println!(
             "PROBESUM {style} kicks written {wrote}, left out {why:?}; riff strokes of full scenes without a kick {alone}, of them first strokes {alone_first}"
         );
