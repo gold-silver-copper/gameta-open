@@ -4,6 +4,7 @@ use super::*;
 use crate::pattern::time::Q;
 
 mod alike;
+mod count;
 mod editor;
 mod engine;
 mod engines;
@@ -11,6 +12,7 @@ mod forms;
 mod genres_a;
 mod genres_b;
 mod growing;
+mod hands;
 mod heard;
 mod machine;
 mod rewriting;

@@ -1,0 +1,168 @@
+//! How the hands of a song move from chord to chord, counted: what a listener
+//! told of the chords that were "a chord button slid about". Kept apart from
+//! the laws that ask it, so that it can be run by itself.
+
+/// A note as it sounds, and whether the page named it as one of a chord.
+#[derive(Clone, Debug)]
+pub struct Tone {
+    pub who: String,
+    pub at: f64,
+    pub end: f64,
+    pub pitch: i32,
+    pub chord: bool,
+}
+
+#[derive(Clone, Debug, Default)]
+pub struct Count {
+    /// Bars that begin with a chord, and those of them with nothing else.
+    pub bars: usize,
+    pub one_strike: usize,
+    /// Bar lines with a chord on them that is not the last bar's.
+    pub lines: usize,
+    pub lines_one_way: usize,
+    pub lines_root: usize,
+    pub lines_far: Vec<f64>,
+    /// Chords that change, wherever they are struck.
+    pub changes: usize,
+    pub one_way: usize,
+    pub far: Vec<f64>,
+    /// Strikes; those with mud in them, with a tune's own note in them, and
+    /// with a note over the tune where it sings among them.
+    pub strikes: usize,
+    pub mud: usize,
+    pub doubled: usize,
+    pub covered: usize,
+}
+
+type Hand = Vec<i32>;
+
+fn one_way(a: &Hand, b: &Hand) -> bool {
+    let ways: Vec<i32> = a.iter().zip(b).map(|(a, b)| (b - a).signum()).collect();
+    a.len() == b.len() && ways.windows(2).all(|w| w[0] == w[1])
+}
+
+fn far(a: &Hand, b: &Hand) -> Option<f64> {
+    let sum: i32 = a.iter().zip(b).map(|(a, b)| (b - a).abs()).sum();
+    (a.len() == b.len()).then(|| f64::from(sum) / a.len() as f64)
+}
+
+/// A triad in root position, as close as it goes (or a seventh on one).
+fn root_position(h: &Hand) -> bool {
+    h.windows(2).take(2).all(|w| matches!(w[1] - w[0], 3 | 4))
+}
+
+fn classes(h: &Hand) -> u16 {
+    h.iter().fold(0, |t, p| t | 1 << p.rem_euclid(12))
+}
+
+pub fn mean(all: &[f64]) -> f64 {
+    all.iter().sum::<f64>() / all.len().max(1) as f64
+}
+
+pub fn share(n: usize, of: usize) -> f64 {
+    n as f64 / of.max(1) as f64
+}
+
+impl Count {
+    pub fn add(&mut self, o: &Count) {
+        self.bars += o.bars;
+        self.one_strike += o.one_strike;
+        self.lines += o.lines;
+        self.lines_one_way += o.lines_one_way;
+        self.lines_root += o.lines_root;
+        self.lines_far.extend(&o.lines_far);
+        self.changes += o.changes;
+        self.one_way += o.one_way;
+        self.far.extend(&o.far);
+        self.strikes += o.strikes;
+        self.mud += o.mud;
+        self.doubled += o.doubled;
+        self.covered += o.covered;
+    }
+
+    /// The hands of `who` in a song whose bars are `bar` long.
+    pub fn of(all: &[Tone], who: &str, bar: f64) -> Count {
+        let mut out = Count::default();
+        let mut own: Vec<&Tone> = all.iter().filter(|t| t.who == who && t.chord).collect();
+        own.sort_by(|a, b| a.at.total_cmp(&b.at).then(a.pitch.cmp(&b.pitch)));
+        let strikes: Vec<(f64, f64, Hand)> = (own.chunk_by(|a, b| a.at == b.at))
+            .map(|s| {
+                let end = s.iter().map(|t| t.end).fold(0.0, f64::max);
+                (s[0].at, end, s.iter().map(|t| t.pitch).collect())
+            })
+            .collect();
+        // Bar by bar.
+        let bar_of = |at: f64| ((at + 1e-6) / bar).floor() as i64;
+        let mut before: Option<(i64, Hand)> = None;
+        for now in strikes.chunk_by(|a, b| bar_of(a.0) == bar_of(b.0)) {
+            let n = bar_of(now[0].0);
+            if before.as_ref().is_some_and(|b| b.0 < n - 1) {
+                before = None;
+            }
+            let on_it = (now[0].0 - n as f64 * bar).abs() < 1e-3;
+            if !on_it || now[0].2.len() < 3 {
+                if let Some(b) = &mut before {
+                    b.0 = n;
+                }
+                continue;
+            }
+            let hand = &now[0].2;
+            out.bars += 1;
+            out.one_strike += usize::from(now.len() == 1);
+            if let Some((_, was)) = before.filter(|b| b.1 != *hand) {
+                out.lines += 1;
+                out.lines_one_way += usize::from(one_way(&was, hand));
+                out.lines_root += usize::from(root_position(hand));
+                out.lines_far.extend(far(&was, hand));
+            }
+            before = Some((n, hand.clone()));
+        }
+        // Strike by strike.
+        let tune: Vec<&Tone> = all.iter().filter(|t| t.who != who && !t.chord).collect();
+        let full = strikes.iter().filter(|s| s.2.len() >= 3);
+        let full: Vec<_> = full.collect();
+        for s in &full {
+            let middle = f64::from(s.2.iter().sum::<i32>()) / s.2.len() as f64;
+            let over = tune
+                .iter()
+                .filter(|t| t.at < s.1 - 1e-6 && t.end > s.0 + 1e-6);
+            let sung: Vec<i32> = over.map(|t| t.pitch).collect();
+            let top = s.2.iter().max().copied().unwrap_or(0);
+            out.strikes += 1;
+            out.mud += usize::from(s.2.windows(2).any(|w| w[1] - w[0] < 5 && w[0] < 48));
+            out.doubled += usize::from(sung.iter().any(|t| s.2.contains(t)));
+            let among = |t: &&i32| f64::from(**t) >= middle - 2.0;
+            out.covered += usize::from(sung.iter().filter(among).any(|t| *t < top));
+        }
+        for w in full.windows(2) {
+            if classes(&w[0].2) != classes(&w[1].2) && w[1].0 - w[0].1 <= bar {
+                out.changes += 1;
+                out.one_way += usize::from(one_way(&w[0].2, &w[1].2));
+                out.far.extend(far(&w[0].2, &w[1].2));
+            }
+        }
+        out
+    }
+}
+
+impl std::fmt::Display for Count {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let per = |n, of| 100.0 * share(n, of);
+        write!(
+            f,
+            "bar lines {:5}: one way {:3.0} % root position {:3.0} % far {:.1} | one strike a bar {:3.0} % | changes {:5}: one way {:3.0} % far {:.1} | strikes {:5}: mud {:.0} % on the tune's note {:.0} % over it {:.0} %",
+            self.lines,
+            per(self.lines_one_way, self.lines),
+            per(self.lines_root, self.lines),
+            mean(&self.lines_far),
+            per(self.one_strike, self.bars),
+            self.changes,
+            per(self.one_way, self.changes),
+            mean(&self.far),
+            self.strikes,
+            per(self.mud, self.strikes),
+            per(self.doubled, self.strikes),
+            per(self.covered, self.strikes),
+        )
+    }
+}

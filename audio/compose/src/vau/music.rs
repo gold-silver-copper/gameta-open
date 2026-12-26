@@ -122,6 +122,9 @@ pub enum Pull {
     /// It goes to the chord if it leans on it.
     #[default]
     Settles,
+    /// As that; and it is one of a chord the page names, whose player holds it
+    /// where it lies well (see `hands`).
+    Chord,
     /// Nothing: it stands on its own feet.
     Free,
     /// To be this note of it (1 its root, 3 its third).

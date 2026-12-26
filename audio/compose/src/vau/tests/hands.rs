@@ -1,0 +1,327 @@
+//! What hands keep to: the chord named is the chord heard, and it is gone to
+//! by the nearest good way. Counted in songs of every style, as the page has
+//! them and as they are held; and of a chord button, which has to fail.
+
+use super::super::books::shelf;
+use super::super::ground::Chord;
+use super::super::hands::{Asked, Hand, Manner, muddy, sounding, voiced};
+use super::super::music::{Music, Pull, What};
+use super::super::play::{Song, held};
+use super::super::{as_written, page_as, song, style};
+use super::count::{Count, Tone, mean, share};
+use crate::pattern::time::Q;
+use std::collections::{BTreeMap, BTreeSet};
+
+const SONGS: std::ops::Range<u64> = 98100..98112;
+
+fn tones(m: &Music) -> Vec<Tone> {
+    let note = |e: &super::super::music::Event| match (&e.what, &e.part) {
+        (What::Note { pitch, .. }, Some(who)) => Some(Tone {
+            who: who.to_string(),
+            at: e.at.to_f64(),
+            end: e.at.plus(e.len).unwrap().to_f64(),
+            pitch: pitch.round() as i32,
+            chord: e.pull == Pull::Chord,
+        }),
+        _ => None,
+    };
+    m.events.iter().filter_map(note).collect()
+}
+
+/// A page's song as it is written, and its music once it is in their hands.
+fn both(page: &str) -> (Song, Music) {
+    let s = as_written("page", page, shelf).unwrap_or_else(|f| panic!("{f}"));
+    let mut m = s.music.clone();
+    held(&mut m, &s).unwrap();
+    (s, m)
+}
+
+/// Who holds chords in a song, and is not told to move them as a block.
+fn with_hands(s: &Song) -> Vec<String> {
+    let all = tones(&s.music);
+    (s.players.iter())
+        .filter(|p| p.hands != Manner::Block)
+        .map(|p| p.name.to_string())
+        .filter(|p| all.iter().any(|t| t.who == *p && t.chord))
+        .collect()
+}
+
+/// The page's chords and the held ones: the same strikes, each with the same
+/// notes of the scale in it, no more and no fewer; and nobody else is touched.
+fn same_chords(s: &Song, m: &Music) -> Result<(), String> {
+    type Struck = BTreeMap<(String, Q, Q), BTreeSet<i32>>;
+    let read = |m: &Music, own: &dyn Fn(&str) -> bool| -> (Struck, Vec<String>) {
+        let (mut chords, mut rest) = (Struck::new(), Vec::new());
+        for e in &m.events {
+            let who = e.part.as_deref().unwrap_or("");
+            match e.what {
+                What::Note { pitch, .. } if e.pull == Pull::Chord && own(who) => {
+                    let at = chords.entry((who.to_owned(), e.at, e.len)).or_default();
+                    at.insert((pitch as i32).rem_euclid(12));
+                }
+                _ => rest.push(format!("{e:?}")),
+            }
+        }
+        (chords, rest)
+    };
+    let hands = with_hands(s);
+    let own = |who: &str| hands.iter().any(|h| h == who);
+    let (page, heard) = (read(&s.music, &own), read(m, &own));
+    for (at, chord) in &page.0 {
+        if heard.0.get(at) != Some(chord) {
+            return Err(format!("{at:?}: {chord:?} is {:?}", heard.0.get(at)));
+        }
+    }
+    if page.0.len() != heard.0.len() {
+        return Err("there are chords nobody wrote".into());
+    }
+    (page.1 == heard.1)
+        .then_some(())
+        .ok_or_else(|| "somebody else's notes were moved".into())
+}
+
+/// What is wrong with how a style's hands move, if anything is.
+fn slid(c: &Count) -> Option<String> {
+    let wrong = c.changes > 0
+        && (share(c.one_way, c.changes) > 0.25
+            || mean(&c.far) > 2.5
+            || share(c.mud, c.strikes) > 0.02);
+    wrong.then(|| c.to_string())
+}
+
+fn hold_well(genre: &str, name: &str, songs: impl Iterator<Item = u64>) {
+    let (mut old, mut new) = (Count::default(), Count::default());
+    for n in songs {
+        let page = page_as(genre, name, n).unwrap();
+        let (s, m) = both(&page);
+        same_chords(&s, &m).unwrap_or_else(|e| panic!("{genre} {name} {n}: {e}"));
+        let bar = s.meter.to_f64();
+        for who in with_hands(&s) {
+            old.add(&Count::of(&tones(&s.music), &who, bar));
+            new.add(&Count::of(&tones(&m), &who, bar));
+        }
+    }
+    println!("{name}\n  was {old}\n  is  {new}");
+    assert_eq!(slid(&new), None, "{name} was {old}");
+    // (And the count sees a chord button where there was one.)
+    assert!(
+        old.changes < 10 || slid(&old).is_some(),
+        "{name}: a block of chords passes: {old}"
+    );
+}
+
+macro_rules! hold_well {
+    ($($name:ident: ($genre:literal, $style:literal),)*) => {$(
+        #[test]
+        fn $name() {
+            hold_well($genre, $style, SONGS);
+        }
+    )*};
+}
+
+hold_well! {
+    metal_holds_its_chords: ("breakcore", "metal"),
+    gaze_holds_its_chords: ("breakcore", "gaze"),
+    war_holds_its_chords: ("breakcore", "war"),
+    witch_holds_its_chords: ("breakcore", "witch"),
+    dark_holds_its_chords: ("breakcore", "dark"),
+    melodic_holds_its_chords: ("breakcore", "melodic"),
+    mashcore_holds_its_chords: ("breakcore", "mashcore"),
+    lolicore_holds_its_chords: ("breakcore", "lolicore"),
+    neurofunk_holds_its_chords: ("breakcore", "neurofunk"),
+    raggacore_holds_its_chords: ("breakcore", "raggacore"),
+    depressive_holds_its_chords: ("black metal", "depressive"),
+    atmospheric_holds_its_chords: ("black metal", "atmospheric"),
+    raw_holds_its_chords: ("black metal", "raw"),
+    void_holds_its_chords: ("thall", "void"),
+    doom_holds_its_chords: ("thall", "doom"),
+    deathcore_holds_its_chords: ("thall", "deathcore"),
+    melodeath_holds_its_chords: ("thall", "melodeath"),
+    procession_holds_its_chords: ("dungeon synth", "procession"),
+    crypt_holds_its_chords: ("dungeon synth", "crypt"),
+    fugue_holds_its_chords: ("baroque", "fugue"),
+    concerto_holds_its_chords: ("baroque", "concerto"),
+    brostep_holds_its_chords: ("dubstep", "brostep"),
+    riddim_holds_its_chords: ("dubstep", "riddim"),
+    tearout_holds_its_chords: ("dubstep", "tearout"),
+    deep_holds_its_chords: ("dubstep", "deep"),
+    colorbass_holds_its_chords: ("dubstep", "colorbass"),
+    atlanta_holds_its_chords: ("trap", "atlanta"),
+    ukdrill_holds_its_chords: ("trap", "ukdrill"),
+    phonk_holds_its_chords: ("trap", "phonk"),
+    pluggnb_holds_its_chords: ("trap", "pluggnb"),
+    rage_holds_its_chords: ("trap", "rage"),
+    drag_holds_its_chords: ("witch house", "drag"),
+    chapel_holds_its_chords: ("witch house", "chapel"),
+    static_holds_its_chords: ("witch house", "static"),
+    hex_holds_its_chords: ("witch house", "hex"),
+}
+
+#[test]
+fn living_songs_hold_their_chords() {
+    let mut kinds: BTreeMap<String, Vec<u64>> = BTreeMap::new();
+    for n in 98100..98140 {
+        let kind = style("living", n).unwrap();
+        kinds.entry(kind).or_default().push(n);
+    }
+    for (kind, songs) in kinds {
+        hold_well("living", &kind, songs.into_iter());
+    }
+}
+
+/// A chord on degree `d` of the natural minor of c, with a seventh or not.
+fn minor(d: usize, seven: bool) -> Chord {
+    let scale = [0, 2, 3, 5, 7, 8, 10];
+    let up = |k: usize| scale[(d - 1 + k) % 7];
+    let tones = [0, 2, 4, 6].iter().take(if seven { 4 } else { 3 });
+    Chord {
+        at: Q::ZERO,
+        tones: tones.fold(0, |t, k| t | 1 << up(*k)),
+        root: up(0),
+    }
+}
+
+fn asked(chord: Chord) -> Asked {
+    Asked {
+        chord,
+        notes: 3,
+        tune: Vec::new(),
+        floor: true,
+    }
+}
+
+const HANDS: [Manner; 3] = [Manner::Close, Manner::Wide, Manner::Four];
+
+fn hand(manner: Manner) -> Hand {
+    Hand {
+        manner,
+        reach: (36, 84),
+        middle: 60.0,
+        key: 0,
+    }
+}
+
+#[test]
+fn every_chord_there_is_is_held_whole_and_in_reach() {
+    for manner in HANDS {
+        for middle in [48.0, 55.0, 60.0, 67.0] {
+            let h = Hand {
+                middle,
+                ..hand(manner)
+            };
+            let way: Vec<Chord> = (1..=7)
+                .flat_map(|d| [minor(d, false), minor(d, true)])
+                .collect();
+            let all: Vec<Asked> = way.iter().map(|c| asked(*c)).collect();
+            for (c, v) in way.iter().zip(voiced(&all, &h, None)) {
+                let has = v.iter().fold(0u16, |t, p| t | 1 << p.rem_euclid(12));
+                assert_eq!(has, c.tones, "{manner:?} at {middle}: {v:?}");
+                assert!(v.windows(2).all(|w| w[0] < w[1] && !muddy(w[0], w[1])));
+                assert!(v[0] >= 36 && v[v.len() - 1] <= 84);
+            }
+        }
+    }
+}
+
+#[test]
+fn hands_keep_what_is_common_and_a_seventh_falls() {
+    for manner in HANDS {
+        // i VI: two notes of three are the same, and stay where they are.
+        let v = voiced(
+            &[asked(minor(1, false)), asked(minor(6, false))],
+            &hand(manner),
+            None,
+        );
+        let stay = v[0].iter().filter(|p| v[1].contains(p)).count();
+        assert!(stay >= 2, "{manner:?}: {v:?}");
+        // iv7 VII: its seventh, e flat, is their d or is still there.
+        let v = voiced(
+            &[asked(minor(4, true)), asked(minor(7, false))],
+            &hand(manner),
+            None,
+        );
+        for p in v[0].iter().filter(|p| p.rem_euclid(12) == 3) {
+            let falls = v[1].iter().any(|q| (0..=2).contains(&(p - q)));
+            assert!(falls, "{manner:?}: {v:?}");
+        }
+    }
+}
+
+#[test]
+fn home_is_come_to_on_its_root() {
+    for manner in HANDS {
+        let way = [1, 6, 4, 5, 1].map(|d| asked(minor(d, false)));
+        let v = voiced(&way, &hand(manner), None);
+        assert_eq!(v[4][0].rem_euclid(12), 0, "{manner:?}: {v:?}");
+    }
+}
+
+#[test]
+fn hands_keep_under_the_tune() {
+    let way = [1, 6, 4, 5].map(|d| Asked {
+        tune: vec![(63, 0.5), (65, 0.5)],
+        ..asked(minor(d, false))
+    });
+    let alone = [1, 6, 4, 5].map(|d| asked(minor(d, false)));
+    let h = hand(Manner::Close);
+    let above = |v: Vec<Vec<i32>>| v.iter().flatten().filter(|p| **p >= 63).count();
+    let (with, without) = (
+        above(voiced(&way, &h, None)),
+        above(voiced(&alone, &h, None)),
+    );
+    assert!(
+        with < without && with <= 1,
+        "{with} over the tune, {without}"
+    );
+}
+
+const PAGE: &str = "(song t (bpm 120) (key c minor)
+(players (lead cello) (keys epiano HANDS) (bass double-bass))
+(section 4 full (over WAY) (keys WAY) (bass (roots (low (low WAY)))) (lead (loop (tune (5 2) (3 2)))))
+(section 4 close (over WAY) (keys WAY) (lead (loop (tune (5 2) (3 2))))))";
+
+fn page(hands: &str, way: &str) -> String {
+    PAGE.replace("HANDS", hands).replace("WAY", way)
+}
+
+#[test]
+fn a_page_can_ask_for_the_block() {
+    let way = "(chords (1 1) (6 1) (7 1) (1 1))";
+    let struck = |page: &str| tones(&song("t", page, shelf).unwrap().music);
+    let is = |all: &[Tone]| format!("{all:?}");
+    let block = struck(&page("(hands block)", way));
+    let written = tones(&as_written("t", &page("", way), shelf).unwrap().music);
+    assert_eq!(is(&block), is(&written));
+    assert_ne!(is(&struck(&page("", way))), is(&written));
+    // (`free` says so of the chords themselves.)
+    let own = |all: Vec<Tone>| -> Vec<(i32, f64)> {
+        let keys = all.into_iter().filter(|t| t.who == "keys");
+        keys.map(|t| (t.pitch, t.at)).collect()
+    };
+    let free = page("", way).replace("(keys (chords", "(keys (free (chords");
+    let free = free.replace("(1 1)) (bass", "(1 1))) (bass");
+    let free = free.replace("(1 1)) (lead", "(1 1))) (lead");
+    assert_eq!(own(struck(&free)), own(written));
+    let why = song("t", &page("(hands wild)", way), shelf).unwrap_err();
+    assert!(why.to_string().contains("hands"), "{why}");
+}
+
+#[test]
+fn who_sounds_last_can_be_asked() {
+    let s = song("t", &page("", "(chords (1 2) (5 2))"), shelf).unwrap();
+    let line = sounding(&s.music, "keys", Q::bars(4));
+    let is: Vec<i32> = line
+        .iter()
+        .map(|e| match e.what {
+            What::Note { pitch, .. } => pitch as i32,
+            _ => -1,
+        })
+        .collect();
+    assert_eq!(is.len(), 3, "{is:?}");
+    assert!(is.windows(2).all(|w| w[0] < w[1]));
+    let mut classes: Vec<i32> = is.iter().map(|p| p.rem_euclid(12)).collect();
+    classes.sort();
+    assert_eq!(classes, [2, 7, 10], "it is the chord on the fifth");
+    // (Who holds the next scene's first chord comes from there.)
+    assert!(sounding(&s.music, "keys", Q::ZERO).is_empty());
+}
