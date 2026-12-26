@@ -1576,11 +1576,13 @@ impl Performance {
         );
         let mut on_clutch = vec![false; self.played.len()];
         for ((idx, _), c) in kick_pos.into_iter().zip(clutched) {
-            on_clutch[idx] = c;
+            if let Some(slot) = on_clutch.get_mut(idx) {
+                *slot = c;
+            }
         }
-        f.hat_foot = (self.played.iter().enumerate())
-            .filter(|(i, p)| !on_clutch[*i] && p.limb.foot() && p.limb.side() != drummer.lead)
-            .filter(|(_, p)| hats().any(|h| (h.at - p.at).abs() < 0.180))
+        f.hat_foot = (self.played.iter().zip(&on_clutch))
+            .filter(|(p, clutch)| !**clutch && p.limb.foot() && p.limb.side() != drummer.lead)
+            .filter(|(p, _)| hats().any(|h| (h.at - p.at).abs() < 0.180))
             .count();
         f
     }
@@ -1690,18 +1692,22 @@ fn clutched_kicks(
     let mut lo = 0usize;
     while lo < kicks.len() {
         let mut hi = lo;
-        while hi + 1 < kicks.len() && kicks[hi + 1] - kicks[hi] <= run_gap {
+        while let (Some(&cur), Some(&next)) = (kicks.get(hi), kicks.get(hi + 1))
+            && next - cur <= run_gap
+        {
             hi += 1;
         }
         let len = hi - lo + 1;
-        let fast = len >= 3 || (len == 2 && kicks[hi] - kicks[lo] <= pair_gap);
-        if fast {
-            let from = kicks[lo] - open_pad;
-            let to = kicks[hi] + open_pad;
-            let opens = open_hats.iter().any(|&h| h >= from && h <= to);
-            if !opens {
-                for slot in &mut out[lo..=hi] {
-                    *slot = true;
+        if let (Some(&first), Some(&last)) = (kicks.get(lo), kicks.get(hi)) {
+            let fast = len >= 3 || (len == 2 && last - first <= pair_gap);
+            if fast {
+                let from = first - open_pad;
+                let to = last + open_pad;
+                let opens = open_hats.iter().any(|&h| h >= from && h <= to);
+                if !opens && let Some(run) = out.get_mut(lo..=hi) {
+                    for slot in run {
+                        *slot = true;
+                    }
                 }
             }
         }
