@@ -39,11 +39,13 @@
   (let sung-there (vau (i) there (* (is-gap gaps i) (is (nth kinds i) 'crypt-room))))
   (let way-of (vau (how) there (eval '(dread ,(eval '(then-all ,hymn ,@how) here) ,shade 0) here)))
   (let at-home (way-of '(e)))
+  ; Whether its chords are others, in the bars that are heard of it.
+  (let moves (vau (i) there (< (alike at-home (way-of '(e ,(nth asides i))) long) long)))
   (let gap (vau (i) there
-    (if (sung-there i) '(l (rewrite theme (back-to motif) ,(nth asides i)) ,@(chords-if at-home (way-of '(e ,(nth asides i))) shade) crypt-room)
+    (if (sung-there i) '(l (rewrite theme (back-to motif) ,(nth asides i)) ,@(if (moves i) '(l (rewrite way (dread theme ,shade))) '(l)) crypt-room)
       (if (is-gap gaps i) '(l toll-room) '(l)))))
   ; Home again after it, if it was away; but for the bars that are gone.
-  (let mended (vau (i) there (if (sung-there i) (if (is (way-of '(e ,(nth asides i))) at-home) '(l) '(l (rewrite way (dread motif ,shade)))) '(l))))
+  (let mended (vau (i) there (if (* (sung-there i) (moves i)) '(l (rewrite way (dread motif ,shade))) '(l))))
   (let first-guest (pick bell-line '(upper (after 2 (loop (low (free theme)))))))
   '(page
     ; chapel: a hymn that an 808 buries, a bar at a time

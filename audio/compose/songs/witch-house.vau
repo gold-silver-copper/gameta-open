@@ -35,6 +35,8 @@
   (if (< (count hows) k) m (then-from (eval (handed (nth hows k) '(quote ,m)) there) hows (+ k 1) there)))
 ; The chords again, if the tune is on others (`now`) than it `was`.
 (op chords-if (was now shade) here (if (is was now) '(l) '(l (rewrite way (dread theme ,shade)))))
+; How many of the first `many` chords of two ways are the same.
+(op alike (these those many) here (eval '(+ 0 ,@(each k many (is (nth these k) (nth those k)))) here))
 ; ---- The way through a song ----
 ; Five hard scenes, and before which of the last four there is a gap (1): no
 ; more than two of them stand together. Four bars each, or eight if they are two.
