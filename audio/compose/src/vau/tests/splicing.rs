@@ -358,11 +358,11 @@ fn a_song_about_one_break_keeps_what_the_others_keep() {
 }
 
 /// No stroke is struck so often in so little time that it is a tone, but one
-/// tuned to the key's own root (as `machine.rs` holds every world to).
+/// tuned to the key's own root (in every world that cuts its break in its text).
 #[test]
 fn no_cut_of_the_break_buzzes() {
-    for n in SONGS {
-        let (_, s) = mashcore(n);
+    for (world, n) in worlds(&SONGS) {
+        let (_, s) = played_in(world, n);
         let root = 41.2034 * 2f64.powf(f64::from((s.key - 4).rem_euclid(12)) / 12.0);
         for who in ["drums", "deck"] {
             let reads: Vec<Event> = (s.music.events.iter())
@@ -387,9 +387,59 @@ fn no_cut_of_the_break_buzzes() {
                 } else {
                     0
                 };
-                assert!(run < 3, "{n} {who} bar {:.2}: {ms:.0} ms", at.to_f64());
+                assert!(
+                    run < 3,
+                    "{world} {n} {who} bar {:.2}: {ms:.0} ms",
+                    at.to_f64()
+                );
             }
         }
+    }
+}
+
+/// The worlds that write themselves, each with these numbers.
+fn worlds(numbers: &std::ops::Range<u64>) -> Vec<(&'static str, u64)> {
+    (["mashcore", "metal", "dark"].iter())
+        .flat_map(|w| numbers.clone().map(|n| (*w, n)))
+        .collect()
+}
+
+/// A song of that world: what the radio would play, and its music.
+fn played_in(world: &str, n: u64) -> (Piece, Song) {
+    let p = super::super::styled("breakcore", world, n).unwrap_or_else(|e| panic!("{e}"));
+    let s = song("page", &p.page, shelf).unwrap_or_else(|e| panic!("{world} {n}: {e}"));
+    (p, s)
+}
+
+/// No song goes up the same way twice: what the drums strike in its rises is
+/// never the same. Nor do more than a third of a world's songs share a way up.
+#[test]
+fn no_two_ways_up_are_one_and_none_is_everybodys() {
+    let mut twice = Vec::new();
+    let mut all: std::collections::BTreeMap<&str, std::collections::BTreeMap<String, usize>> =
+        Default::default();
+    for (world, n) in worlds(&(84_000..84_040)) {
+        let (p, s) = played_in(world, n);
+        let mut own = std::collections::BTreeSet::new();
+        for x in sections(&s).iter().filter(|x| x.0 == "rise") {
+            let up: Vec<String> = (p.beats.iter())
+                .filter(|b| b.who == "drums" && (x.2 - 1e-6..x.3 - 1e-6).contains(&b.at))
+                .map(|b| format!("{:.3} {:?}", b.at - x.2, b.what))
+                .collect();
+            if up.is_empty() {
+                continue;
+            }
+            let up = up.join(" ");
+            if !own.insert(up.clone()) {
+                twice.push(format!("{world} {n} bar {}", x.2));
+            }
+            *all.entry(world).or_default().entry(up).or_default() += 1;
+        }
+    }
+    assert!(twice.is_empty(), "{twice:?}");
+    for (world, ways) in all {
+        let (most, n) = (*ways.values().max().unwrap(), ways.values().sum::<usize>());
+        assert!(most * 100 <= 35 * n, "{world}: {most} of {n}");
     }
 }
 
@@ -398,7 +448,9 @@ fn no_cut_of_the_break_buzzes() {
 fn no_edit_writes_what_was_there() {
     let (mut idle, mut edits) = (Vec::new(), 0);
     let mashcore = (84_000..84_040).map(|n| ("mashcore", n));
-    for (world, n) in mashcore.chain((93_800..93_840).map(|n| ("metal", n))) {
+    let metal = (93_800..93_840).map(|n| ("metal", n));
+    let dark = (93_900..93_940).map(|n| ("dark", n));
+    for (world, n) in mashcore.chain(metal).chain(dark) {
         let p = super::super::styled("breakcore", world, n).unwrap();
         // (Three times: away, home again, and let go of. A tune that has been
         // nowhere cannot come home.)
