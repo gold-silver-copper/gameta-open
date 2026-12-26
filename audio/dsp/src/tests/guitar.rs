@@ -2432,7 +2432,13 @@ fn a_hand_does_what_it_is_told() {
     assert_near(later(&none), later(&open), 1.1);
     assert_near(later(&half), later(&muted), 1.1);
     assert!(later(&half) < 0.7 * later(&open) && later(&all) < 0.5 * later(&half));
-    assert!(bright(&all) < bright(&half) && bright(&half) < bright(&open));
+    // (Its top, from the stroke to some 50 ms on: gone the sooner.)
+    let top_left = |x: &[f32]| {
+        let high = |at: usize| band(&x[at..at + 2_400], 1500.0, 6000.0);
+        high(2_400) / high(0)
+    };
+    let [a, h, o] = [&all, &half, &open].map(|x| top_left(x));
+    assert!(a < 0.8 * h && h < 0.5 * o, "{a} {h} {o}");
     // Laid on a string that rings, it takes it down; no step where it lands.
     let laid = hear(82.4, long, Pick::OWN, &|i| (if i < second / 2 { 0.0 } else { 1.0 }, 1.0, 0.0));
     let steepest = |x: &[f32]| x.windows(2).fold(0.0f32, |m, w| m.max((w[1] - w[0]).abs()));
@@ -2444,7 +2450,7 @@ fn a_hand_does_what_it_is_told() {
     let with = |place: f32, hardness: f32| {
         bright(&hear(110.0, long, Pick { place, hardness, ..Pick::OWN }, &own))
     };
-    assert!(with(1.0, 0.0) > 1.3 * with(0.0, 0.0) && with(-1.0, 0.0) < 0.8 * with(0.0, 0.0));
+    assert!(with(-1.0, 0.0) > 1.3 * with(0.0, 0.0) && with(1.0, 0.0) < 0.8 * with(0.0, 0.0));
     assert!(with(0.0, 1.0) > 1.2 * with(0.0, 0.0) && with(0.0, -1.0) < 0.8 * with(0.0, 0.0));
 
     // Feedback: the note grows where it would die, and stays within reach.

@@ -488,7 +488,7 @@ crate::song::kind!(Guitar {
             own 0.0 "a short note is muted, a long one is not":
             "how much of the palm lies on the strings: 0 none, 1 all its weight",
         PICK_PLACE: Ratio = Strike(-1.0, 1.0, 0.0) [Timbre] as "pick-place":
-            "where the pick strikes: -1 over the neck, 0 its own, 1 by the bridge",
+            "where the pick strikes: -1 by the bridge, thin, 0 its own, 1 over the neck, round",
         PICK_HARDNESS: Ratio = Strike(-1.0, 1.0, 0.0) [Timbre] as "pick-hardness":
             "how hard the pick is: -1 felt, 0 its own, 1 metal",
         SLIDE: Seconds = Strike(-1.0, 2.0, -1.0) [Pitch] as "slide" own 0.0 "every note is picked",

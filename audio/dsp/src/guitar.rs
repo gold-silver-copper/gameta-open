@@ -508,8 +508,8 @@ impl Patch {
 /// ([`Guitar::hold_pick`]).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Pick {
-    /// Where it strikes: -1 over the neck (four times as far from the bridge
-    /// as by itself), 1 by the bridge (a quarter).
+    /// Where it strikes: -1 by the bridge (a quarter as far from it as by
+    /// itself), 1 over the neck (four times).
     pub place: f32,
     /// How hard the pick is: -1 felt, 0 its own, 1 metal.
     pub hardness: f32,
@@ -1824,7 +1824,7 @@ impl Guitar {
             let (at, hardness, slip) = if place == 0.0 && by == 0.0 {
                 (at, hardness, p.slip)
             } else {
-                let at = (at * 4f32.powf(-place)).clamp(0.025, 0.48);
+                let at = (at * 4f32.powf(place)).clamp(0.025, 0.48);
                 (at, (hardness + 0.3 * by).clamp(0.02, 1.0), p.slip * 2f32.powf(-1.5 * by))
             };
             let (at, hardness) = (
@@ -1969,7 +1969,8 @@ impl Guitar {
                     let [fast, wide, soon] = s.own;
                     s.vib = (s.vib + rocks * fast * RETUNE as f32 / self.rate).fract();
                     let (after, rise) = p.vibrato_in;
-                    let after = after * soon;
+                    // (A hand that rocks it wider begins the sooner.)
+                    let after = after * soon / s.rock.max(1.0);
                     let ramp = ((s.t as f32 / self.rate - after) / rise.max(1e-3)).clamp(0.0, 1.0);
                     let round = std::f32::consts::TAU * s.vib;
                     // (A finger's: from the note up and back to it.)
