@@ -299,13 +299,6 @@ fn strip(
         }
         None => desk.track(s, sound, st.track),
     };
-    if let Some(c) = curve(&st.fader)? {
-        if !st.silent.is_empty() {
-            return refuse("a strip silent in places and its fader ridden");
-        }
-        s.unbind(made.fader(), Utility::GAIN);
-        s.bind(made.fader(), Utility::GAIN, c);
-    }
     silence(s, &made, st)?;
     ride(s, desk, &mut made, &st.rides)
 }

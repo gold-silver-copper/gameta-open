@@ -1118,11 +1118,7 @@ fn chord_compass(voice: Chords) -> (i32, i32) {
 }
 
 /// The chords' voice holding or striking `notes`.
-fn chords(
-    t: &Draw,
-    voice: Chords,
-    notes: &[(Q, u32, i32, f64, ())],
-) -> Result<Box<dyn Voice>, Refused> {
+fn chords(voice: Chords, notes: &[(Q, u32, i32, f64, ())]) -> Result<Box<dyn Voice>, Refused> {
     let pad = |preset: pad::PadPreset| -> Result<Box<dyn Voice>, Refused> {
         let notes = (notes.iter())
             .map(|(at, len, p, l, ())| sounding(*at, *len, Swell { pitch: *p as f32 }, *l))
@@ -1137,7 +1133,7 @@ fn chords(
     match voice {
         Chords::DarkPads => pad(pad::DARK_PADS),
         Chords::AirPads => pad(pad::AIR_PADS),
-        Chords::ChoirPads => sung(t, sung::CHOIR_PADS, notes),
+        Chords::ChoirPads => sung(sung::CHOIR_PADS, notes),
         Chords::Organ => {
             let notes = (notes.iter())
                 .map(|(at, len, p, l, ())| sounding(*at, *len, Pressed::at(*p as f32), *l))
@@ -1177,17 +1173,12 @@ fn chords(
 }
 
 /// A choir's voice from notes.
-/// (Who sings is this song's own.)
-fn sung(
-    t: &Draw,
-    preset: ChoirPreset,
-    notes: &[(Q, u32, i32, f64, ())],
-) -> Result<Box<dyn Voice>, Refused> {
+fn sung(preset: ChoirPreset, notes: &[(Q, u32, i32, f64, ())]) -> Result<Box<dyn Voice>, Refused> {
     let notes = (notes.iter())
         .map(|(at, len, p, l, ())| sounding(*at, *len, Sung::at(*p as f32), *l))
         .collect::<Result<Vec<_>, Refused>>()?;
     Ok(Box::new(Voiced {
-        recipe: Choirs::new(preset).seed(t.stream("singers") as u32),
+        recipe: Choirs::new(preset),
         notes,
         pitch: Some(Choirs::PITCH),
         levels: Vec::new(),
@@ -1500,10 +1491,10 @@ pub(super) fn theme(t: &Draw, h: &Harmony, band: &Band) -> Result<Theme, Refused
     // pad keeps it.)
     let pad = match pad_voice {
         None => None,
-        Some(voice) => Some(chords(t, voice, &held)?),
+        Some(voice) => Some(chords(voice, &held)?),
     };
     let pad_marks: Vec<(Q, Mark)> = (0..8u32).map(|bar| (when(bar, 0), Mark::Tone)).collect();
-    players.push(chords(t, chord_voice, &comped)?);
+    players.push(chords(chord_voice, &comped)?);
 
     // The counter-line: a chord tone on beats 1 and 3 of each bar, down
     // where the lead rises and up where it falls, a step between where the
@@ -1569,7 +1560,7 @@ pub(super) fn theme(t: &Draw, h: &Harmony, band: &Band) -> Result<Theme, Refused
                     n.3 = 0.9;
                 }
                 seated(&mut notes, 53, range(&Choirs::new(sung::CHANT)));
-                sung(t, sung::CHANT, &notes)?
+                sung(sung::CHANT, &notes)?
             }
         });
     }

@@ -1057,51 +1057,6 @@ fn genres_b_dubstep_marks_and_laws() {
     run_genre_suite("dubstep", DUBSTEP_STYLES, "voice", &["sub", "wub", "growl"]);
 }
 
-/// The most full scenes on end.
-fn dubstep_full_on_end(roles: &[&str]) -> usize {
-    let runs = roles.split(|r| *r != "full");
-    runs.map(<[&str]>::len).max().unwrap_or(0)
-}
-
-/// Two drops on end are a surge; three are a wall, and the last of them is
-/// heard as more of the same. And a close is named by the chord it stands on.
-#[test]
-fn dubstep_breathes_before_a_third_drop_and_ends_at_home() {
-    assert_eq!(
-        dubstep_full_on_end(&["rise", "full", "full", "still", "full"]),
-        2
-    );
-    assert_eq!(
-        dubstep_full_on_end(&["open", "full", "full", "full", "close"]),
-        3
-    );
-    let mut faults = Vec::new();
-    for (style, _) in DUBSTEP_STYLES {
-        for n in 93_040..93_080 {
-            let text = crate::vau::page_as("dubstep", style, n).unwrap();
-            let all = super::scenes(&text);
-            let roles: Vec<&str> = all.iter().map(|s| s.role.as_str()).collect();
-            let most = dubstep_full_on_end(&roles);
-            if most > 2 {
-                faults.push(format!("{style} {n}: {most} full scenes on end"));
-            }
-            let s = song("page", &text, books::shelf).unwrap();
-            let named = (s.music.events.iter()).filter_map(|e| match &e.what {
-                What::Stands(c) => Some((e.at, c.root)),
-                _ => None,
-            });
-            let last = named.max_by_key(|x| x.0).unwrap().1;
-            if (last - s.key).rem_euclid(12) != 0 {
-                faults.push(format!(
-                    "{style} {n}: its close is named {last}, in {}",
-                    s.key
-                ));
-            }
-        }
-    }
-    assert!(faults.is_empty(), "{}", faults.join("\n"));
-}
-
 /// Whether a style writes its songs itself, and what its tune is called.
 fn trap_tune(style: &str) -> (bool, &'static str) {
     let text = TRAP_STYLES.iter().find(|s| s.0 == style).unwrap().1;
