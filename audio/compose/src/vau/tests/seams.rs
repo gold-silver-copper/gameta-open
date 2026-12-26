@@ -895,13 +895,25 @@ fn seam_before(text: &str, k: usize) -> Option<String> {
     None
 }
 
-/// A song in which an edit is heard, but for its seams: they stand on the only
+/// The edits of a song that are heard but for its seams: one stands on the only
 /// bar where it is.
 fn a_seam_covers_an_edit(p: &Piece) -> Option<String> {
-    let unheard = super::growing::every_edit_is_heard(p)?;
+    let unheard = |p: &Piece| -> std::collections::BTreeSet<String> {
+        let all = super::growing::every_edit_is_heard(p).unwrap_or_default();
+        // (By its bar and what it says: a page without seams has other lines.)
+        let line = |w: &&str| !(w.starts_with('L') && w[1..].parse::<u32>().is_ok());
+        (all.split("; ").filter(|f| f.contains("is not heard")))
+            .map(|f| f.split(' ').filter(line).collect::<Vec<_>>().join(" "))
+            .collect()
+    };
+    let with = unheard(p);
+    if with.is_empty() {
+        return None;
+    }
     let plain = piece_of(p.genre, p.number, without(&p.page, None).0).unwrap();
-    let anyway = super::growing::every_edit_is_heard(&plain);
-    anyway.is_none().then_some(unheard)
+    let anyway = unheard(&plain);
+    let covered: Vec<_> = with.difference(&anyway).cloned().collect();
+    (!covered.is_empty()).then(|| covered.join("; "))
 }
 
 /// Planted: a riff is changed in its last bar alone, and the seam after it has
