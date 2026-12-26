@@ -256,6 +256,39 @@ fn not_itself(p: &Piece) -> Vec<String> {
             );
         }
     }
+    // The hands are even: of eight bars the first seven have the same kicks
+    // and snares (told in sixteenths), and only the eighth spills over.
+    for s in a
+        .scenes
+        .iter()
+        .filter(|s| s.role == "full" || s.role == "quiet")
+    {
+        let beat = |k: usize| -> Vec<(i64, bool)> {
+            let from = s.from + k as f64 * a.keep;
+            let bar = a.within(from, from + a.keep);
+            (bar.filter(|b| matches!(b.what, Sound::Kick | Sound::Snare)))
+                .map(|b| {
+                    let step = ((b.at - from) * 16.0 + 0.3).floor() as i64;
+                    (step, b.what == Sound::Snare)
+                })
+                .collect::<BTreeSet<_>>()
+                .into_iter()
+                .collect()
+        };
+        let hushed = |l: &Node| matches!(l.head(), Some("out" | "breath" | "at"));
+        if s.lines.iter().any(hushed) && s.role != "full" {
+            continue;
+        }
+        for k in (0..s.bars as usize).filter(|k| k % 8 != 7) {
+            say(
+                beat(k) == beat(k - k % 8),
+                format!(
+                    "bar {}: the beat stumbles",
+                    s.from / a.keep + k as f64 + 1.0
+                ),
+            );
+        }
+    }
     let bpm = p.score.chart.bpm.get();
     let secs = |bars: f64| bars * 240.0 / bpm;
     let long = secs(end);
@@ -447,6 +480,12 @@ fn a_black_metal_song_that_does_not_is_caught() {
             "(rewrite wrist (then))",
             false,
             "changes nothing",
+        ),
+        (
+            "(eight beat spill)",
+            "(seq beat beat beat spill)",
+            true,
+            "stumbles",
         ),
     ] {
         let found = broken(was, is, all);

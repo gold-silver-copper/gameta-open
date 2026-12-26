@@ -20,11 +20,11 @@
 ; What the band makes of it. The feet take its pace and keep it, all sixteenths
 ; as soon as there are any; or every stroke of it, gaps and all; or eighths; or
 ; only the hard ones and the last beat, which leads on.
-(op treading ('w) here (if (paced (source w here) 1) "xxxx" "x-x-"))
+(op treading ('w) here (if (paced (source w here) 1) "xxxxxxxxxxxxxxxx" "x-x-x-x-x-x-x-x-"))
 (op paced (s k) here
   (if (< (count s) k) 0 (if (+ (is (eval (nth s k) here) "X---") (is (eval (nth s k) here) "x---") (is (eval (nth s k) here) "X-x-") (is (eval (nth s k) here) "x-x-")) (paced s (+ k 1)) 1)))
 (op steady (w) here w)
-(op stepping ('w) here "x-x-")
+(op stepping ('w) here "x-x-x-x-x-x-x-x-")
 (op beat-hard (c) here
   (if (is c "Xxxx") "X-x-" (if (is c "xxxx") "x---" (if (+ (is c "X---") (is c "X-x-") (is c "X-xx")) "X---" "----"))))
 (op heavy ('w) here
@@ -34,14 +34,15 @@
 ; The hands are even, whatever the rest do: a blast has the snare on every
 ; eighth off the beat, or on the sixteenths between feet that step; half as
 ; fast it is one a bar; swaying, it is a waltz in three.
-(op blasted ('w) here "--x-")
-(op alternating ('w) here "-x-x")
+(op blasted ('w) here "--x---x---x---x-")
+(op alternating ('w) here "-x-x-x-x-x-x-x-x")
 (op halving ('w) here "--------X-------")
 (op swaying ('w) here (if (< (the meter here) 1) "----x---X-------" "----X-------X---"))
 ; Who plays a drum by what: `(rewrite beat (played-by snare blasted))`.
 (op played-by ('drum 'how m) here
   (item-by-item (vau (d k all) there (if (is (called d) drum) '(,drum (,how wrist)) d)) (source m here)))
-; Eight bars of a beat: a crash, and at the end the hands are what `spills` is.
+; Eight bars of a beat (every line of it a whole bar long): a crash, and at the
+; end the hands are what `spills` is.
 (op eight ('m 'spills) here
   (let b (source m here))
   (step '(seq (,(called b) ,@b (crash "X---------------")) (for k 6 ,m) (par (grid ,(nth b 1)) ,spills)) here))

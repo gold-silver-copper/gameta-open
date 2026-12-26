@@ -66,7 +66,7 @@
   (item-by-item (vau (c k all) there '(,(+ 1 (mod (+ by (- (eval (called c) here) 1)) 7)) ,(nth c 1))) (source m here)))
 ; ---- The hands ----
 ; Hands and feet at once, on every eighth.
-(op hammered ('w) here "x-x-")
+(op hammered ('w) here "x-x-x-x-x-x-x-x-")
 ; ---- A song ----
 (op a-tempo () here (between 168 196))
 (op a-meter () here (pick 1 1 1 1 3/4))
@@ -104,7 +104,7 @@
   (let stretched (if (< meter 1) '(l longer) (pick '(l longer) '(l) '(l longer))))
   ; (Three of them, and nobody at either hand.)
   (let thinly '(rewrite grind (left-by wall) (left-by mate)))
-  (let one-left (vau (role hot) there '(section ,(pick 4 4 8) ,role ,(warmth hot) (over way) (guitars (loop axe)))))
+  (let one-left (vau (role hot) there '(section ,(if (< meter 1) 8 (pick 4 4 8)) ,role ,(warmth hot) (over way) (guitars (loop axe)))))
   '(page
     ; raw: two bars of riff, hacked at while they run
     (use "black-metal-raw")
@@ -146,7 +146,7 @@
       ,(a-world)
       ,(a-band)
       ,@(pick
-        '(l (section ,(pick 4 8) open ,(warmth 0.31) (over way) (guitars (far (loop axe)))))
+        '(l (section ,(if (< meter 1) 8 (pick 4 8)) open ,(warmth 0.31) (over way) (guitars (far (loop axe)))))
         '(l (section 8 open ,(warmth 0.67) (over way) (drums (loop (eight beat spill))) (guitars (loop sung)) ,@(pick '(l) '(l (bass (loop axe-low))))))
         '(l (section 8 open ,(warmth 0.52) (over way) (drums (loop (eight beat spill))) (guitars (loop axe)) (bass (loop axe-low)) ,@(pick '(l) '(l ,howled))))
         '(l (section 8 open ,(warmth 0.4) (over way) (guitars (loop sung)) (bass (loop axe-low)))))
@@ -156,7 +156,7 @@
           storm
           ,punk ,(walking 3)
           grind
-          (rewrite theme (raised 2)) ,refit
+          (rewrite theme (moved-by 2)) ,refit
           howl
           ,hammer (rewrite theme (back-to motif) (moved-by 1)) ,refit (rewrite storm (hotter 0.02) (joined-by ,howled))
           storm
