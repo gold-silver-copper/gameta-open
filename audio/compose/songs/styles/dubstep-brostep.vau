@@ -5,6 +5,7 @@
 ; with every bar shared by halves; and then each has its own again. Neither
 ; is ever given up its first beat, and they never sound together. The wobble
 ; is the beat's own, `sway`: who takes a beat takes that with it.
+(use "seams")
 (use "bending")
 
 ; ---- What its pages say ----
@@ -61,11 +62,8 @@
 
 ; ---- What differs from song to song ----
 (op an-edge () here
-  (pick '(l (held (loop (low way))) (wind (last 4 (rise 4))) (out 2 drums sub held))
-        '(l (held (loop (low way))) (out 2 drums sub))
-        '(l (keys (loop (arp 1/2 way))) (wind (last 4 (rise 4))) (out 2 drums sub keys))
-        '(l (lead (last 1/2 (far (free theme)))) (out 2 drums sub))
-        '(l (held (loop (low way))) (wind (last 4 (rise 4))) (breath 2))))
+  (pick '(l (held (loop (low way))) (wind (last 2 (rise 2)))) '(l (held (loop (low way)))) '(l (keys (loop (arp 1/2 way))) (wind (last 2 (rise 2))))
+        '(l (keys (loop (arp 1/2 way)))) '(l (wind (last 2 (rise 2))))))
 (op an-opening () here
   (pick '(section 8 open ,(nearly 0.34) (over way) (lead (loop (free theme))))
         '(section 8 open ,(nearly 0.38) (over way) (held (build 4 (loop (low way)))) (lead (loop (free theme))))
@@ -77,8 +75,8 @@
 (op a-falling-in () here
   (pick '(section 8 open ,(nearly 0.33) (over way) (lead (loop (free theme))))
         '(section 4 open ,(nearly 0.36) (over way) (lead (loop (free theme))))
-        '(section 8 open ,(nearly 0.4) (over way) (held (build 4 (loop (low way)))) (lead (loop (free theme))) (out 2 held))
-        '(section 4 open ,(nearly 0.44) (over way) (keys (loop (arp 1/2 way))) (lead (loop (free theme))) (out 2 keys))))
+        '(section 8 open ,(nearly 0.4) (over way) (held (build 4 (loop (low way)))) (lead (loop (free theme))))
+        '(section 4 open ,(nearly 0.44) (over way) (keys (loop (arp 1/2 way))) (lead (loop (free theme))))))
 ; (One song in four ends on a blow.)
 (op a-parting () here
   (if (= (between 1 4) 1)
@@ -104,6 +102,22 @@
 (op a-sway () here '(rates ,@(pick '(l 1 2 4 8) '(l 2 2 4 1) '(l 1 3 3 4) '(l 4 1 2 4) '(l 2 4 1/2 1/2) '(l 1 4 2 6))
                           ,@(pick '(l 4 4 2 1) '(l 3 3 1 2) '(l 8 4 2 1) '(l 2 1 4 4) '(l 1/2 1/2 4 2) '(l 6 2 4 1))))
 
+; ---- How one scene leads to the next: a question and its answer ----
+; Before a drop the band is silent for a bar and one of the two asks, by itself;
+; or the tune comes to its first note; or there is a hole. Before the last drop,
+; and nowhere else, there is a beat of nothing after the question. After a drop
+; whoever had the last word is still holding it, slower and slower, as the tune
+; begins.
+(op brostep-seams (from to i at-last) here
+  (if (is to 'drop)
+    (if (is from 'drop) (if at-last '(some (w (stop-short 2))) '(some (w (closing-in 2 growl)) (w (closing-in 2 wub)) (w (closing-in 2 drums)) (w (stop-short 1)) (w (closing-in 1 growl wub))))
+    (if (is from 'climb)
+      (if at-last '(some (w (asks 4 growl) (stop-short 1))) '(some (w (asks 4 growl)) (w (insists 4 wub)) (w (leads-in 2 lead)) (w (stop-short 2 wind)) (w (insists 4 growl))))
+      (if at-last '(some (w (stop-short 4))) '(some (w (stop-short 2)) (w (stop-short 3))))))
+  (if (is to 'climb) '(some (w (hinge 4 lead)) (w (already 2 drums)) (w (stays-on 4 held keys)) (w (swells 4 drums)) (w (hinge 2 lead) (already 1 sub)))
+  (if (is to 'leaving) '(some (w (runs-down 4 growl wub)) (w (lands 8 drums sub)) (w (runs-down 8 growl wub) (lands 4 drums)))
+    '(some (w (runs-down 4 growl wub)) (w (runs-down 4 growl wub) (lands 4 drums)) (w (lands 8 drums sub)) (w (runs-down 8 growl wub) (stays-on 1 drums)) (w (winds-down 2 drums)))))))
+
 (op whole-song () here
   (let the-sway (a-sway))
   (let moved-sway (one-that-moves (pick '(l (traded 3 4) turned-round) '(l turned-round (traded 2 4)) '(l (traded 2 7) turned-round) '(l (traded 4 8) turned-round)) 1 the-sway '(past ,the-sway)))
@@ -126,7 +140,7 @@
   (let further '(l (rewrite theme as-written ,and-on) ,@(follow-by 'four-of third-turn)))
   (let lone '(section ,(pick 4 8) still ,(nearly 0.3) (over way) ,@(pick '(l (lead (loop (far (free theme))))) '(l (keys (loop (arp 1 way))) (lead (loop (far (free theme))))))))
   (let wide '(section 8 quiet ,(nearly 0.42) (over way) (held (loop (low way))) (lead (loop (free theme)))))
-  (let wide-and-down '(section 8 quiet ,(nearly 0.42) (over way) (held (loop (low way))) (lead (loop (free theme))) (out ,(pick 2 4) held)))
+  (let wide-and-down '(section 8 quiet ,(nearly 0.42) (over way) (keys (loop (arp 1 way))) (lead (loop (free theme)))))
   (let short '(section 4 still ,(nearly 0.31) (over way) (held (loop (low way))) (lead (loop (far (free theme))))))
   (let filling '(rewrite beats (in-bar 4 (snared ,(pick "--------X-----x-" "--------X---X---" "--------X--x--x-")))))
   (let growl-first '(l ,filling ,@(growl-takes first-taken 4) (rewrite drop (hotter 0.02) (joined-by (held (loud -8 (loop (low way)))))) drop))
@@ -145,7 +159,7 @@
     (rewrite sway as-written ,(nth sways 2)) (rewrite drop (hotter 0.03) (left-by lead) (left-by wub) ,stabs) drop))
   (let all-the-wubs '(l (rewrite riff as-written (taking 2 1) (taking 2 2) (taking 2 3) (taking 2 4) (taking 4 1) (taking 4 2) (taking 4 3) (taking 4 4) (re-rooted way))
     (rewrite sway as-written ,(nth sways 2)) (rewrite drop (hotter 0.03) (left-by lead) (left-by growl) ,stabs) drop))
-  (let hushed '(section 4 still ,(nearly 0.27) (over way) (held (loop (low way))) (lead (loop (far (free theme)))) (breath 2)))
+  (let hushed '(section 4 still ,(nearly 0.27) (over way) (held (loop (low way))) (lead (loop (far (free theme))))))
   ; Its second half goes one of four ways: every bar shared by halves, before
   ; the calm or after it; or one of them has it all, and gives it back.
   (let route (pick 1 2 3 4))
@@ -169,11 +183,12 @@
     '(l ,(a-falling-in) drop ,@elsewhere ,wide-and-down ,@growl-first ,@(wub-takes 4 4) ,@stabbed ,@further ,wide up ,@(growl-takes then-taken 3) ,@singing drop ,@way-out-from)
     '(l ,(a-falling-in) drop ,@growl-first ,@elsewhere ,wide-and-down ,@(wub-takes 2 4) ,@singing drop ,@further ,short up ,@(growl-takes then-taken 3) ,@stabbed ,@way-out-from)))
   ; (A breath, where there would be three drops on end. The tune over broken chords.)
-  (let a-breather '(section 4 still ,(nearly 0.32) (over way) (keys (loop (arp 1 way))) (lead (loop (far (free theme)))) (out 2 keys)))
-  (named-scenes '(page
+  (let a-breather '(section 4 still ,(nearly 0.32) (over way) (keys (loop (arp 1 way))) (lead (loop (far (free theme))))))
+  (seamed (named-scenes '(page
     ; brostep: what one of the two takes, the other gives up
     (use "forms")
     (use "bending")
+    (use "seams")
     (use "style-dubstep-brostep")
     (phrase way ,first-chords)
     (phrase theme ,the-tune)
@@ -226,4 +241,5 @@
       (rewrite sway as-written)
       (rewrite drop as-written the-finale (joined-by (held (loud -8 (loop (low way))))) ,stabs (joined-by (lead (loop (free theme)))))
       drop
-      ,@(a-parting)))))
+      ,@(a-parting))))
+    brostep-seams))

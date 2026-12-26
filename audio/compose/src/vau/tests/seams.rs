@@ -849,7 +849,13 @@ fn early_ones_are_on_the_chords(
         let Some(seam) = seam_before(text, k) else {
             continue;
         };
-        let ways = ["(already ", "(closing-in ", "(swells "];
+        let ways = [
+            "(already ",
+            "(closing-in ",
+            "(swells ",
+            "(asks ",
+            "(insists ",
+        ];
         let named: Vec<&str> = (lists(&seam[1..seam.len() - 1]).into_iter())
             .filter(|w| ways.iter().any(|x| w.starts_with(x)))
             .flat_map(|w| w.trim_end_matches(')').split_whitespace().skip(2))
@@ -875,7 +881,7 @@ fn early_ones_are_on_the_chords(
 }
 
 /// The seam before a song's `k`-th scene (the first is 0).
-fn seam_before(text: &str, k: usize) -> Option<String> {
+pub(super) fn seam_before(text: &str, k: usize) -> Option<String> {
     let (mut seam, mut scenes) = (None, 0);
     for l in lines(text) {
         if l.starts_with("(seam ") {
@@ -957,6 +963,7 @@ joined! {
     night: ("living", "night"),
     atlanta: ("trap", "atlanta"),
     void: ("thall", "void"),
+    brostep: ("dubstep", "brostep"),
 }
 
 /// Planted: whoever comes early copies the coming bar, in a chord that is not

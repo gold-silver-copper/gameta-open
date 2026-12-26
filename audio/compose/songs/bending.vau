@@ -103,6 +103,14 @@
     (if (is (nth plan k) 'drop) (+ 1 (drops-till plan (- k 1)))
       (if (+ (is (nth plan k) 'up) (is-a-scene (nth plan k))) 0 (drops-till plan (- k 1))))))
 (op is-a-scene (x) here (if (count x) (is (called x) 'section) 0))
+; Ways over a seam (songs/seams.vau) in which one voice is alone: everybody else
+; has stopped, but for whoever has the tune. It says the end of what it will play
+; there, or begins it again and again, or sings into it.
+(op asks ('old 'new beats '...who) here (left-alone 'already old new beats who here))
+(op insists ('old 'new beats '...who) here (left-alone 'closing-in old new beats who here))
+(op leads-in ('old 'new beats '...who) here (left-alone 'upbeat old new beats who here))
+(op left-alone (how old new beats who there) here
+  '(par (only-left ,beats ,@who ,@(those-in old '(w lead) 1 there)) ,(eval '(,how ,old ,new ,beats ,@who) there)))
 ; A page whose song has its scenes written out in it, `(section ...)`, with a
 ; phrase for each of them instead, and one for those that are the same: the
 ; first is the `opening`, the last the `leaving`, and between them are calms.
