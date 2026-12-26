@@ -239,8 +239,8 @@ impl Bass {
     /// Held on: a note let go where the next is joined to it does not fade
     /// (one held already is as loud as it is).
     pub fn hold(&mut self, vel: f32) {
-        if self.target == 0.0 {
-            self.target = vel;
+        if self.target == 0.0 && vel.is_finite() {
+            self.target = vel.clamp(0.0, 1.0);
         }
     }
 
