@@ -112,19 +112,20 @@
   (let first-room '(section ,(if long-one 8 4) still ,(warmth 0.33) (over way) ,(singer 1) ,bell-line ,@(if (+ first-bare (= order 4)) '(l) '(l ,(guest-of 1)))
     ,@(if (= order 4) '(l (enters 5 ,(guest-of 1)) (at 5 (rewrite theme wheeled))) '(l))))
   ; The `nth-one` room: the other sings, and somebody else is there; in the
-  ; fourth whoever was in the third as well.
+  ; fourth whoever was in the third as well. (Whoever stops early, it is never
+  ; the lament: its last note would be lost.)
   (let next-room (vau (nth-one more) there
     '(rewrite room ,@(if (* long-one (= nth-one 2)) '(l shorter) '(l)) ,@(if (* (= order 4) (= nth-one 2)) '(l (left-by at) (left-by enters)) '(l)) ,@more
       (left-by ,(called (singer (+ nth-one 1)))) (joined-by ,(singer nth-one))
       ,@(if (if (= nth-one 4) 1 (if (= nth-one 2) (+ first-bare (= order 4)) 0)) '(l) '(l (left-by ,(called (guest-of (- nth-one 1))))))
       (joined-by ,(guest-of nth-one))
-      ,@(pick '(l) '(l) '(l (left-by out) (joined-by (out 2 ,(called (singer nth-one)))))))))
+      ,@(pick '(l) '(l) '(l (left-by out) (joined-by (out 2 ,(called (guest-of nth-one)))))))))
   (let one-more (vau (nth-one) there '(l (rewrite theme wheeled) (rewrite toll counted) ,(next-room nth-one '(l)) room)))
   (let upside-down (vau (nth-one) there '(l
     (rewrite theme (back-to motif) mirrored)
     (rewrite way (harmonised-in-triads theme ,other-turn))
     (rewrite toll counted)
-    ,(next-room nth-one '(l (cooler 0.05) ,@(pick '(l) '(l (joined-by (breath 1))) '(l))))
+    ,(next-room nth-one '(l (cooler 0.05)))
     room
     ,@(if deeper '(l (rewrite theme wheeled) (rewrite toll counted) ,(next-room (+ nth-one 1) '(l (as-a quiet) (hotter 0.14))) room) '(l)))))
   (let the-vault '(l (rewrite theme wheeled) (rewrite toll counted) vault))
@@ -170,7 +171,7 @@
       ,(nth '(l
         (section 4 open ,(warmth 0.24) (over way) ,bell-line ,organ-line)
         (section 4 open ,(warmth 0.22) (over way) ,(from-far (singer 2)))
-        (section 4 open ,(warmth 0.29) (over way) ,organ-line ,(from-far (singer 2)) ,@(pick '(l) '(l (out 2 organ)) '(l (breath 1))))
+        (section 4 open ,(warmth 0.29) (over way) ,organ-line ,(from-far (singer 2)) ,@(pick '(l) '(l (out 2 organ)) '(l (out 1 organ))))
         (section 4 open ,(warmth 0.69) (over way) ,organ-line ,@(if bass-too '(l ,bass-line) '(l)) ,(by-lead '(free theme)))
         (section 4 open ,(warmth 0.27) (over way) ,bell-line ,monks-line ,(from-far (singer 2)) ,@(pick '(l) '(l (out 2 monks))))) opening)
       ; (In the vault the chant goes a note further round, twice.)
