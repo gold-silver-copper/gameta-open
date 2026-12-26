@@ -93,7 +93,7 @@
         '(section 8 open ,(nearly 0.38) (over way) (held (build 4 (loop (low way)))) (lead (loop (free theme))))
         '(section 4 open ,(nearly 0.43) (over way) (held (loop (low way))) (lead (loop (free theme))))
         '(section 4 open ,(nearly 0.71) (over way) (drums (loop beat)) (lead (loop (free theme))))
-        '(section 4 open ,(nearly 0.68) (over way) (growl (loop (low (free riff)))) (lead (loop (free theme))))))
+        '(section 4 open ,(nearly 0.68) (over way) (growl (loop (low (low (free riff))))) (lead (loop (free theme))))))
 (op a-parting () here
   (pick
     '(l (section 8 close ,(nearly 0.28) (over way) (held (leave 4 (loop (low way)))) (lead (leave 4 (loop (free theme))))))
@@ -102,7 +102,7 @@
     '(l (section 8 close ,(nearly 0.7) (over way)
           (drums (seq (take 7 (loop beat)) (grid (kick "X---------------") (crash "X---------------"))))
           (sub (seq (take 7 (loop low-line)) (roots (low (low (low (skip 3 way)))))))
-          (growl (take 7 (loop (low (free riff)))))
+          (growl (take 7 (loop (low (low (free riff))))))
           (wub (seq (take 7 (loop (echo-of riff))) (low (low (free (tune (1 4 hard)))))))))))
 
 (op whole-song () here
@@ -148,7 +148,7 @@
     (phrase drop
       (section 8 full ,(nearly 0.79) (over way)
         (drums (par (loop beats) crash-in)) (tape (loop (seq (rest 6) (skip 1/2 cuts) (rest 8)))) (sub (loop low-line))
-        (growl (loop (low (free riff)))) (wub (loop (echo-of riff)))))
+        (growl (loop (low (low (free riff))))) (wub (loop (echo-of riff)))))
     (song ,(a-name)
       (style ,dialect)
       (bpm ,bpm)
