@@ -7,7 +7,6 @@
 ; whole riff again.
 (use "breaking")
 (use "rewriting")
-(use "seams")
 (op a-tempo () here (pick (between 84 104) (between 112 132)))
 (op a-key () here '(key ,(pick 'd 'eb 'c# 'e) ,(pick 'phrygian 'minor 'phrygian 'hijaz)))
 (op a-room () here '(s (hall ,(pick 1.6 2.4 3.4) 1.2) (press ,(pick 4.5 5.0 5.5) ,(pick 0.25 0.15 0.3))))
@@ -74,37 +73,16 @@
 (op moves-whole (turn by-what) here
   '(s (rewrite theme ,@by-what) (rewrite way (harmonised theme ,turn) in-four) (rewrite riff (back-to first-riff) (upon way))))
 ; ---- What differs from song to song ----
+(op void-edge () here (pick '(l (breath 1)) '(l) '(l (out 2 held)) '(l)))
 ; How it opens: the riff behind a wall, the tune with no riff, the two of them
 ; far off, or the riff at once with everyone under it. (The first peak is there
 ; within twenty seconds: a slow song has no time for a climb before it.)
-(op void-opens () here
-  (pick '(section 4 open ,(about 0.36) (over way) (guitars (far (loop wall))) (held (loop (low way))))
-        '(section 4 open ,(about 0.31) (over way) (held (loop (low way))) (lead (loop (free theme))))
-        '(section 4 open ,(about 0.33) (over way) (guitars (far (loop wall))) (lead (loop (far (free theme)))))
-        '(section 4 open ,(about 0.67) (over way) (drums stomp) (guitars (loop wall)) (bass (loop deep)))
-        '(section 4 open ,(about 0.3) (over way) (keys (loop figure)) (lead (loop (free theme))))))
-; ---- From one scene to the next ----
-; They choke, and slam. The band comes to a loud scene by its own riff, broken
-; off sooner and sooner, or it swells into the first of it; it leaves by one
-; blow that rings under whatever is next. Hand and feet are one there too: what
-; the guitars do before a line, or over it, the drums do.
-(op void-seams (first-one from to nth-of all turn) here
-  (if (= nth-of (- all 1)) (if (is to 'ruin) '(w (closing-in 4 drums guitars bass sub) (stop-short 1/2 lead)) (if (is from 'ruin) '(w (upbeat 2 lead) (stop-short 1 lead)) '(w (leans 2 2 held) (stop-short 1/2 lead held))))
-  (if (is from 'ruin) '(w (stop-short 1))
-  (if (is to 'leaving) '(w (lands 8 drums bass sub) (hinge 4 twin))
-  (if (is to 'ruin) (by-turn turn '(w (stop-short 1 lead)) '(w (closing-in 2 drums guitars bass sub) (stop-short 1/2 lead)))
-  (if (is to 'climb) (by-turn turn '(w (hinge 4 lead)) '(w (hinge 2 lead) (stays-on 4 keys sub)))
-  ; (The riff is said whole the first time it is said, in the opening or in the
-  ; climb after it: nobody stops there, and the low end and the feet fall in.)
-  (if (is from 'climb) (if (= nth-of 3) '(w (upbeat 2 lead) (already 2 bass sub)) (by-turn turn '(w (upbeat 2 lead) (stop-short 1 lead)) '(w (already 2 bass sub) (stop-short 1/2 bass sub guitars))))
-  (if (* (is from 'opening) (if (line-from first-one 'guitars 1) 1 0)) (by-turn turn '(w (already 4 drums bass sub)) '(w (already 4 drums)))
-  (if (is to 'peak)
-    (if (is from 'peak) (by-turn turn '(w (stop-short 1/2 lead)) '(w (closing-in 2 drums guitars bass sub)))
-      ; (Where the riff has gone on, softly, there is nobody to swell in.)
-      (if (is from 'near) (by-turn turn '(w (already 2 drums guitars bass sub)) '(w (closing-in 4 drums guitars bass sub)))
-      (by-turn turn '(w (already 4 drums guitars bass sub)) '(w (closing-in 4 drums guitars bass sub)) '(w (swells 4 drums guitars bass sub)))))
-    ; (And the low end is one: where the sub goes on, the bass is not left behind.)
-    (if (is to 'air) (by-turn turn '(w (lands 4 drums guitars)) '(w (stays-on 2 drums guitars))) (by-turn turn '(w (lands 4 drums guitars bass sub)) '(w (stays-on 2 drums guitars bass sub)))))))))))))
+(op void-opens (quick) here
+  (pick '(s (section 4 open ,(about 0.36) (over way) (guitars (far (loop wall))) (held (loop (low way)))))
+        '(s (section 4 open ,(about 0.31) (over way) (held (loop (low way))) (lead (loop (free theme)))))
+        '(s (section 4 open ,(about 0.33) (over way) (guitars (far (loop wall))) (lead (loop (far (free theme))))))
+        '(s (section 4 open ,(about 0.67) (over way) (drums stomp) (guitars (loop wall)) (bass (loop deep))))
+        '(s (section 4 open ,(about 0.3) (over way) (keys (loop figure)) (lead (loop (free theme)))) ,@(if quick '(s climb) '(s)))))
 ; How it is left: the riff once more, its end turned to where the song is at
 ; home, and one blow there.
 (op void-close (long way) here
@@ -135,24 +113,24 @@
       (rewrite peak (left-by at) the-finale (joined-by (twin (loop wall-two))) (joined-by (keys (loop figure))) (joined-by (held (loop (low way)))))
       peak))
 (op metal-hands () here '(rewrite hands (kept-on ,(pick 'china 'crash) "X---X---X---X---")))
-(op void-ways (opens figure said way-out quick) here
+(op void-ways (figure said way-out quick) here
   (let third-one (if quick '(s ,@(moves-all (nth said 4) '(e (back-to motif) ,(nth said 3))) (rewrite rule (and-then (cut-short 1))) (rewrite peak (hotter 0.03) (joined-by (keys (loop figure)))) peak) '(s)))
   ; Down at the end; down early, and up from there; down twice; down, and
   ; straight into the close; and the two guitars first, the ruin after.
   (if (= figure 1)
-    '(s ,@opens peak (rewrite theme bare) air ,@(if quick (maybe climb) '(s)) ,@(moves-all (nth said 2) '(e (back-to motif) ,(nth said 1))) (rewrite peak (hotter 0.04) (joined-by (held (loop (low way))))) peak
+    '(s ,@(void-opens quick) peak (rewrite theme bare) air ,@(if quick (maybe climb) '(s)) ,@(moves-all (nth said 2) '(e (back-to motif) ,(nth said 1))) (rewrite peak (hotter 0.04) (joined-by (held (loop (low way))))) peak
         ,@third-one ,(metal-hands) ruin ,@(ruin-ends way-out (eval (nth said (if quick 7 6)) here)) ,@(at-home way-out))
   (if (= figure 2)
-    '(s ,@opens peak ,(metal-hands) ruin ,@(ruin-ends (if (= way-out 3) 1 way-out) 0) (rewrite theme bare) air ,@(if (+ (= way-out 2) (= way-out 4)) '(s) '(s (rewrite stomp (without 3))))
+    '(s ,@(void-opens quick) peak ,(metal-hands) ruin ,@(ruin-ends (if (= way-out 3) 1 way-out) 0) (rewrite theme bare) air ,@(if (+ (= way-out 2) (= way-out 4)) '(s) '(s (rewrite stomp (without 3))))
         ,@(moves-whole (nth said 4) '(e (back-to motif) ,(nth said 3))) (rewrite peak ,@(if (+ (= way-out 2) (= way-out 4)) '(e) '(e (left-by twin))) (hotter 0.02) (joined-by (held (loop (low way)))) ,@(if (+ (= way-out 2) (= way-out 4)) '(e) '(e (joined-by (at 5 (rewrite riff rule)))))) peak
         ,@(if quick '(s ,@(moves-all (nth said 2) '(e (back-to motif) ,(nth said 1))) (rewrite peak (hotter 0.03)) peak) '(s)) ,@(at-home 0))
   (if (= figure 3)
-    '(s ,@opens peak (rewrite ruin (cooler 0.05)) ruin (rewrite theme bare) air ,@(moves-whole (nth said 4) '(e (back-to motif) ,(nth said 3))) ,@(if quick '(s climb) '(s)) (rewrite peak (hotter 0.05) (joined-by (held (loop (low way))))) peak
+    '(s ,@(void-opens quick) peak (rewrite ruin (cooler 0.05)) ruin (rewrite theme bare) air ,@(moves-whole (nth said 4) '(e (back-to motif) ,(nth said 3))) ,@(if quick '(s climb) '(s)) (rewrite peak (hotter 0.05) (joined-by (held (loop (low way))))) peak
         ,@(if quick '(s ,@(moves-song (nth said 2) '(e (back-to motif) ,(nth said 1)))) '(s)) (rewrite ruin (hotter 0.05)) ,(metal-hands) ruin ,@(ruin-ends way-out 0) ,@(at-home way-out))
   (if (= figure 4)
-    '(s ,@opens peak ,@(moves-all (nth said 2) '(e ,(nth said 1))) near (rewrite peak (hotter 0.04)) peak (rewrite theme bare) air ,@(if quick '(s climb) '(s))
+    '(s ,@(void-opens quick) peak ,@(moves-all (nth said 2) '(e ,(nth said 1))) near (rewrite peak (hotter 0.04)) peak (rewrite theme bare) air ,@(if quick '(s climb) '(s))
         ,@(moves-all (nth said 4) '(e (back-to motif) ,(nth said 3))) (rewrite rule (and-then (cut-short 1))) (rewrite peak (hotter 0.04)) peak ,(metal-hands) ruin ,@(back-home 0))
-    '(s ,@opens peak (rewrite riff (gutted ,(pick 7 8))) (rewrite answer (the-missing first-riff riff)) (rewrite stomp (with-also (loop (stomped answer)))) (rewrite peak (left-by at) (hotter 0.04) (joined-by (twin (loop wall-two)))) peak
+    '(s ,@(void-opens quick) peak (rewrite riff (gutted ,(pick 7 8))) (rewrite answer (the-missing first-riff riff)) (rewrite stomp (with-also (loop (stomped answer)))) (rewrite peak (left-by at) (hotter 0.04) (joined-by (twin (loop wall-two)))) peak
         (rewrite theme bare) air (rewrite stomp (without 3)) ,@(moves-whole (nth said 4) '(e (back-to motif) ,(nth said 3))) (rewrite peak (left-by twin) (hotter 0.03) (joined-by (at 5 (rewrite riff rule)))) peak
         ,@(if quick '(s ,@(moves-song (nth said 2) '(e (back-to motif) ,(nth said 1)))) '(s)) ,(metal-hands) ruin ,@(ruin-ends way-out (eval (nth said (if quick 6 7)) here)) ,@(at-home way-out)))))))
 ; After a ruin that runs straight into it the close is the homecoming: the riff
@@ -177,17 +155,15 @@
   (let turn (eval (nth first-is 1) here))
   (let way (homed (nth first-is 2)))
   (let said (thall-moves motif-is way turn (new-end) (journey) 0))
-  (let first-scene (void-opens))
-  (let goes (with-rests (void-ways (if (* quick (is (called (nth first-scene 5)) (quote keys))) '(s opening climb) '(s opening)) figure said way-out quick) '(hard peak ruin) (if (< bpm 100) 1 2) (pick 'air 'near)))
+  (let goes (with-rests (void-ways figure said way-out quick) '(hard peak ruin) (if (< bpm 100) 1 2) (pick 'air 'near)))
   ; (The close that is the homecoming has all of the riff before its last blow.)
-  (let long (if (= meter 1) 8 (if (odd-fours goes '(fours opening climb near missing feet-alone ,@(if (= air-long 4) '(f air) '(f)))) (if (= figure 4) 12 4) 8)))
+  (let long (if (= meter 1) 8 (if (odd-fours goes '(fours climb near missing feet-alone ,@(if (= air-long 4) '(f air) '(f)))) (if (= figure 4) 12 4) 8)))
   '(page
     ; void: a riff that is broken, and what was missing
     ,@(in-its-octave who '(p
     (use "rewriting")
     (use "forms")
     (use "breaking")
-    (use "seams")
     (phrase motif ,motif-is)
     (phrase theme motif)
     (phrase first-way ,way)
@@ -204,15 +180,13 @@
     (phrase drone (roots (pulse ,(pick "X-----------X-X-|X-------X-------" "X---------------|......X---------" "X---------X-----|X---------------") (low (low (low way))))))
     (phrase figure ,(pick '(arp 1/2 way) '(arp 1 way) '(pulse "x--x--x---x-----" way) '(phase 5 16 0 way)))
     (phrase peak (section 8 full ,(about 0.84) (over way) (drums stomp) (guitars (loop wall)) (bass (loop deep)) (sub (loop deep)) (lead (loop (free theme))) (at 5 (rewrite riff rule))))
-    (phrase air (section ,air-long still ,(about 0.3) (over way) (sub (loop drone)) (held (loop (low way))) (lead (loop (far (free theme)))) ,@(maybe (keys (loop figure)))))
+    (phrase air (section ,air-long still ,(about 0.3) (over way) (sub (loop drone)) (held (loop (low way))) (lead (loop (far (free theme)))) ,@(maybe (keys (loop figure))) ,@(thall-edge held)))
     ,@(if (said-in goes 'near) '(p (phrase near (section 4 quiet ,(about 0.45) (over way) (guitars (loud -3 (loop wall))) (keys (loop figure)) (lead (loop (far (free theme))))))) '(p))
     ,@(if (said-in goes 'climb) '(p (phrase run-up (grid (tom3 ,(pick "X-------X-------|X---X---X---X---|X---X---X---X---|X-X-X-X-X-X-XXXX" "X---------------|X-------X-------|X---X---X---X---|X-X-X-X-XXXXXXXX")) (tom2 "----------------|--------------X-|--X-----------X-|---X---X---X----")))) '(p))
     ,@(if (said-in goes 'missing) '(p (phrase missing (section 4 quiet ,(about 0.4) (over way) (twin (loop wall-two)) (held (loop (low way)))))) '(p))
     ,@(if (said-in goes 'feet-alone) '(p (phrase hung (pulse "X---------------" (fifths (low (low way))))) (phrase feet-alone (section 4 quiet ,(about 0.55) (over way) (drums (par (loop (stomped first-riff)) (loop hands))) (guitars (loop hung)) (bass (loop (roots (low hung)))) (lead (loop (free theme)))))) '(p))
-    ,@(if (said-in goes 'climb) '(p (phrase climb (section 4 rise ,(about 0.54) (over way) (drums (build 4 (loop run-up))) (guitars (far (loop wall))) (held (loop (low way)))))) '(p))
-    (phrase ruin (section 8 full 0.95 (over way) (rewrite riff (upon way) (dragged ,(pick 4 2 1)) (gutted ,(pick 3 4))) (drums stomp) (guitars (loop wall)) (bass (loop deep)) (sub (loop deep)) (at 5 (rewrite riff (gutted ,(pick 5 6)) rung-out))))
-    (phrase opening ,first-scene)
-    (phrase leaving ,(if (= figure 4) (void-home-close long way) (void-close long way)))
+    ,@(if (said-in goes 'climb) '(p (phrase climb (section 4 rise ,(about 0.54) (over way) (drums (build 4 (loop run-up))) (guitars (far (loop wall))) (held (loop (low way))) ,@(void-edge)))) '(p))
+    (phrase ruin (section 8 full 0.95 (over way) (rewrite riff (upon way) (dragged ,(pick 4 2 1)) (gutted ,(pick 3 4))) (drums stomp) (guitars (loop wall)) (bass (loop deep)) (sub (loop deep)) (at 5 (rewrite riff (gutted ,(pick 5 6)) rung-out)) (breath 1)))
     (song ,(a-name)
       (style ,style)
       (bpm ,bpm)
@@ -231,4 +205,5 @@
         (lead ,who (level ,(sings-at who)) (pan ,(pick 0 0.15 -0.15)) (room ,(between -14 -4)) (echo ,(between -28 -11)))
         (held ,(hire 'viola 'dark-pads 'pipe-pad 'darkpad 'pad 'cello) (level ,(between -14 -10)) (room -6))
         (keys ,(hire 'clean 'grand 'tonewheels 'clean-keys 'epiano) (level ,(between -7 -4)) (pan ,(pick 0.18 -0.18)) (room -7)))
-      ,@(with-seams '(l ,@goes leaving) (vau (from to nth-of all turn) there (void-seams first-scene from to nth-of all turn))))))))
+      ,@goes
+      ,(if (= figure 4) (void-home-close long way) (void-close long way)))))))

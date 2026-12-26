@@ -13,7 +13,7 @@ use super::prims;
 use super::read::{At, Fault, Form, Node, read};
 use crate::pattern::time::{Q, Refused};
 use crate::pattern::tower::Scale;
-use std::cell::{Cell, RefCell};
+use std::cell::RefCell;
 use std::collections::BTreeMap;
 use std::rc::Rc;
 
@@ -144,79 +144,21 @@ pub struct Here {
     pub world: Rc<World>,
 }
 
-/// What names mean in one place.
-type Frame = Rc<RefCell<BTreeMap<Rc<str>, Value>>>;
-
-/// A name that was written: where, which, and what was there before, if anything
-/// was.
-type Written = (Frame, Rc<str>, Option<Value>);
-
-/// What was written among the names while it was only imagined.
-#[derive(Default)]
-struct Journal {
-    open: Cell<u32>,
-    written: RefCell<Vec<Written>>,
-}
-
 #[derive(Default)]
 pub struct Names {
-    own: Frame,
+    own: RefCell<BTreeMap<Rc<str>, Value>>,
     /// Operators whose names mean something else besides by now.
-    hidden: Frame,
+    hidden: RefCell<BTreeMap<Rc<str>, Value>>,
     up: Option<Rc<Names>>,
-    /// One for all the names of an evaluator.
-    journal: Rc<Journal>,
 }
 
 impl Names {
     pub fn under(up: &Rc<Names>) -> Rc<Names> {
         Rc::new(Names {
-            own: Frame::default(),
-            hidden: Frame::default(),
+            own: RefCell::default(),
+            hidden: RefCell::default(),
             up: Some(up.clone()),
-            journal: up.journal.clone(),
         })
-    }
-
-    /// All that is ever written among names is written here.
-    fn put(&self, frame: &Frame, name: Rc<str>, v: Value) -> Option<Value> {
-        let old = frame.borrow_mut().insert(name.clone(), v);
-        if self.journal.open.get() > 0 {
-            let mut written = self.journal.written.borrow_mut();
-            written.push((frame.clone(), name, old.clone()));
-        }
-        old
-    }
-
-    /// From here on what is written is kept in mind, until it is [`undone`].
-    ///
-    /// [`undone`]: Names::undone
-    fn imagining(&self) -> usize {
-        self.journal.open.set(self.journal.open.get() + 1);
-        self.journal.written.borrow().len()
-    }
-
-    /// Every name as it was when `since` was said, the last written first.
-    fn undone(&self, since: usize) {
-        self.journal.open.set(self.journal.open.get() - 1);
-        loop {
-            let last = {
-                let mut written = self.journal.written.borrow_mut();
-                if written.len() <= since {
-                    return;
-                }
-                written.pop()
-            };
-            let Some((frame, name, was)) = last else {
-                return;
-            };
-            // (Let go of outside of the frame: what goes may hold it.)
-            let gone = match was {
-                Some(was) => frame.borrow_mut().insert(name, was),
-                None => frame.borrow_mut().remove(&name),
-            };
-            drop(gone);
-        }
     }
 
     pub fn get(&self, name: &str) -> Option<Value> {
@@ -226,9 +168,9 @@ impl Names {
 
     pub fn set(&self, name: Rc<str>, v: Value) {
         let op = matches!(v, Value::Op(_));
-        let old = self.put(&self.own, name.clone(), v);
+        let old = self.own.borrow_mut().insert(name.clone(), v);
         if let (Some(old @ Value::Op(_)), false) = (old, op) {
-            self.put(&self.hidden, name, old);
+            self.hidden.borrow_mut().insert(name, old);
         }
     }
 
@@ -260,8 +202,8 @@ impl Names {
     /// Changes what a name means where it was defined: everyone who says it
     /// from now on says the new thing. Whether there is such a name.
     pub fn change(&self, name: &str, v: Value) -> bool {
-        if self.own.borrow().contains_key(name) {
-            self.put(&self.own, name.into(), v);
+        if let Some(old) = self.own.borrow_mut().get_mut(name) {
+            *old = v;
             return true;
         }
         self.up.as_ref().is_some_and(|up| up.change(name, v))
@@ -334,7 +276,6 @@ const DEEPEST: u32 = 160;
 const MOST_MADE: u64 = 1_000_000;
 
 /// A section's lines and the place they are played in.
-#[derive(Clone)]
 pub struct Section {
     pub lines: Vec<Node>,
     pub place: Here,
@@ -364,7 +305,6 @@ impl Section {
 
 /// What a section's lines played over some of its bars, before anyone's hands
 /// or breath were in it, for whoever asks what was just heard.
-#[derive(Clone)]
 pub struct Stretch {
     /// Bars of the song, as they are written: these, of a section begun there.
     pub from: Q,
@@ -414,15 +354,6 @@ pub struct Eval {
     pub rewriting: Option<Rc<str>>,
     /// What was played last, the latest at the end.
     pub stretches: Vec<Stretch>,
-    /// The section of the song that was played last, as it was said.
-    pub scene: Option<Node>,
-    /// What joins the section before to the next, until that is there.
-    pub seam: Option<Music>,
-    /// Whether a section is played as it begins, to its end: without what it
-    /// rewrites on its way.
-    pub first_round: bool,
-    /// Whether all this is only looked at, and will not have been.
-    pub imagining: bool,
     /// What was rewritten since the last section: told with the next.
     pub between: Vec<Told>,
     /// Which of its book's songs is being written.
@@ -476,10 +407,6 @@ impl Eval {
             aside: Vec::new(),
             section: None,
             stretches: Vec::new(),
-            scene: None,
-            seam: None,
-            first_round: false,
-            imagining: false,
             between: Vec::new(),
             firsts: BTreeMap::new(),
             made_of: BTreeMap::new(),
@@ -500,54 +427,6 @@ impl Eval {
             self.eval(&node, here)?;
         }
         Ok(())
-    }
-
-    /// What `play` comes to if it were played, and nothing left of it, whether
-    /// it comes to anything or is refused: every phrase, version, choice by
-    /// chance, loop, take and hand hired is again what it was, as if nobody had
-    /// asked. (But the counts of what a song may do: that it is asked for is work
-    /// done.)
-    pub fn imagined<T>(&mut self, here: &Here, play: impl FnOnce(&mut Self) -> R<T>) -> R<T> {
-        let versions = self.song.versions.len();
-        let (said, calls, aside) = (self.said.len(), self.calls.len(), self.aside.len());
-        let (defined, scene) = (self.defined.len(), self.scene.clone());
-        let (site, rewriting) = (self.site.clone(), self.rewriting.clone());
-        let (section, seam) = (self.section.clone(), self.seam.clone());
-        let stretches = self.stretches.clone();
-        let between = std::mem::take(&mut self.between);
-        let (drawn, became) = (self.drawn.clone(), self.became.clone());
-        let (takes, meant) = (self.takes.clone(), self.meant.clone());
-        let (firsts, made_of) = (self.firsts.clone(), self.made_of.clone());
-        let hired = self.hired.clone();
-        let outer = std::mem::replace(&mut self.imagining, true);
-        let since = here.names.imagining();
-        self.aside.push(Vec::new());
-        let made = play(self);
-        here.names.undone(since);
-        self.imagining = outer;
-        self.song.versions.truncate(versions);
-        self.said.truncate(said);
-        self.calls.truncate(calls);
-        self.aside.truncate(aside);
-        self.defined.truncate(defined);
-        (self.site, self.rewriting) = (site, rewriting);
-        (self.section, self.seam, self.scene) = (section, seam, scene);
-        self.stretches = stretches;
-        self.between = between;
-        (self.drawn, self.became) = (drawn, became);
-        (self.takes, self.meant) = (takes, meant);
-        (self.firsts, self.made_of) = (firsts, made_of);
-        self.hired = hired;
-        made
-    }
-
-    /// Takes out of a music that was [`Eval::imagined`] what it would tell of
-    /// versions that never were, on its tapes too: what was written in one is
-    /// `call`'s.
-    pub fn forget_what_is_not(&self, call: &Node, m: &mut Music) {
-        let last = self.song.versions.len();
-        disowned(call, m, &|at| version_of(at).is_some_and(|v| v >= last));
-        m.told.retain(|t| t.made.is_none_or(|v| v < last));
     }
 
     /// That `node` is about to write out `n` more things: refused, before
@@ -887,37 +766,6 @@ impl Eval {
 
 /// Between a page's name and the number of a version of one of its phrases.
 const VERSION: char = '~';
-
-/// What was written where `gone` says is written by `call` instead, and lights
-/// nothing.
-fn disowned(call: &Node, m: &mut Music, gone: &dyn Fn(&At) -> bool) {
-    m.told.retain(|t| !gone(&t.site));
-    for e in &mut m.events {
-        if gone(&e.by) {
-            (e.by, e.light) = (call.at.clone(), None);
-        }
-        if e.line.as_ref().is_some_and(gone) {
-            e.line = Some(call.at.clone());
-        }
-        if let super::music::What::Read(r) = &mut e.what
-            && stands_in(&r.reel.music, gone)
-        {
-            disowned(call, &mut Rc::make_mut(&mut r.reel).music, gone);
-        }
-    }
-}
-
-/// Whether any of it, or of what is on its tapes, was written there.
-fn stands_in(m: &Music, gone: &dyn Fn(&At) -> bool) -> bool {
-    m.told.iter().any(|t| gone(&t.site))
-        || m.events.iter().any(|e| {
-            let taped = match &e.what {
-                super::music::What::Read(r) => stands_in(&r.reel.music, gone),
-                _ => false,
-            };
-            taped || gone(&e.by) || e.line.as_ref().is_some_and(gone)
-        })
-}
 
 /// The file the k-th version of a page's phrases stands in.
 pub fn version_file(page: &str, k: usize) -> String {

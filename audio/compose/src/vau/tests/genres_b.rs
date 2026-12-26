@@ -608,17 +608,13 @@ fn uses_sung_voice(pg: &str) -> bool {
         .iter()
         .map(|p| p.name.replace(' ', "-"))
         .collect();
-    // (The band, and nothing after it: a song need not have a section written
-    // among its lines.)
     let Some(start) = pg.find("(players") else {
         return false;
     };
-    let mut deep = 0;
-    let end = pg[start..].find(|c| {
-        deep += i32::from(c == '(') - i32::from(c == ')');
-        deep == 0
-    });
-    let block = &pg[start..end.map_or(pg.len(), |e| start + e)];
+    let Some(end) = pg[start..].find("(section ") else {
+        return false;
+    };
+    let block = &pg[start..start + end];
     voices.iter().any(|v| block.contains(&format!(" {v}")))
 }
 

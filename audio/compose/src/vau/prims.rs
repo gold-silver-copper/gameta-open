@@ -405,19 +405,6 @@ const PRIMS: &[(&str, Prim)] = &[
     ("wobbled", wobbled),
     ("shape", super::turned::shape),
     ("shaped", super::turned::shaped),
-    // Between two sections (see `seam`).
-    ("leading-in", |ev, c, x, h| {
-        super::seam::leading_in(ev, c, x, h, false)
-    }),
-    ("growing-in", |ev, c, x, h| {
-        super::seam::leading_in(ev, c, x, h, true)
-    }),
-    ("overhanging", super::seam::overhanging),
-    ("held-over", super::seam::held_over),
-    ("only-left", super::seam::only_left),
-    ("only-for", super::seam::only_for),
-    ("one-blow", super::seam::one_blow),
-    ("just-said", super::seam::just_said),
     // The song.
     ("section", section),
     ("song", super::play::song),
@@ -2039,6 +2026,7 @@ fn tune(ev: &mut Eval, _: &Node, x: &[Node], here: &Here) -> R<Value> {
         }
         let (mut short, mut joined, mut accent, mut vel, mut bend) =
             (false, false, false, 0.8, 0.0);
+        let mut own = Vec::new();
         for m in marks {
             match (m.word(), m.list()) {
                 (Some("short"), _) => short = true,
@@ -2050,13 +2038,14 @@ fn tune(ev: &mut Eval, _: &Node, x: &[Node], here: &Here) -> R<Value> {
                     super::play::within(by, far, (-24.0, 24.0), "a note is bent by", "half steps")?;
                     bend = far as f32;
                 }
-                _ => match super::turned::mark(ev, m, out.len.0, len, here)? {
-                    Some(turned) => out.events.push(turned),
+                _ => match super::turned::mark(ev, m, len, here)? {
+                    Some(mark) => own.push(mark),
                     None => return m.fault(format!("a note is not `{m}`")),
                 },
             }
         }
         let at = (here.world.now.plus(out.len.0)).map_err(|e| refused(n, e))?;
+        let own = (!own.is_empty()).then(|| Rc::new(own));
         for (pitch, pull) in pitches(what, here, at)? {
             out.events.push(Event {
                 at: out.len.0,
@@ -2070,6 +2059,7 @@ fn tune(ev: &mut Eval, _: &Node, x: &[Node], here: &Here) -> R<Value> {
                     accent,
                     bend,
                     air: here.world.air(),
+                    marks: own.clone(),
                 },
                 by: n.at.clone(),
                 light: ev.light(n, here),
@@ -2124,6 +2114,7 @@ fn chords(ev: &mut Eval, _: &Node, x: &[Node], here: &Here) -> R<Value> {
                     accent: false,
                     bend: 0.0,
                     air: here.world.air(),
+                    marks: None,
                 },
                 by: n.at.clone(),
                 light: ev.light(n, here),
@@ -2253,7 +2244,7 @@ fn silence(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
 
 /// How long before the end of bars written in four the last `len` (bars of
 /// four beats) of them begin that are heard, in a metre that keeps less.
-pub(super) fn before_the_end(ev: &Eval, len: Q) -> Result<Q, crate::pattern::time::Refused> {
+fn before_the_end(ev: &Eval, len: Q) -> Result<Q, crate::pattern::time::Refused> {
     let keep = ev.song.meter;
     if keep <= Q::ZERO || keep >= Q::BAR {
         return Ok(len);
@@ -2401,7 +2392,10 @@ fn leave(all: &mut Music) -> Result<(), crate::pattern::time::Refused> {
             let end = e.at.plus(e.len)?;
             if !theirs(&e) || end <= from || e.at >= to {
                 kept.push(e);
-            } else if matches!(e.what, What::Read(_)) {
+            } else if matches!(
+                e.what,
+                What::Read(_) | What::Turn { .. } | What::Sway { .. }
+            ) {
                 kept.extend(e.within(e.at, from)?);
                 kept.extend(e.within(to, end)?);
             } else if e.at < from {
@@ -2451,7 +2445,7 @@ pub fn given(ev: &mut Eval, call: &Node, name: &Rc<str>, x: &[Node], here: &Here
     for e in &mut m.events {
         let anyones = matches!(
             e.what,
-            What::Hush | What::Out(_) | What::Over(_) | What::Section { .. } | What::Stands(_)
+            What::Hush | What::Out(_) | What::Section { .. } | What::Stands(_)
         );
         if e.part.is_none() && !anyones {
             e.part = Some(name.clone());
@@ -4064,7 +4058,6 @@ fn section(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
     let mut changes: std::collections::BTreeMap<Q, Vec<Node>> = Default::default();
     changes.insert(Q::ZERO, Vec::new());
     let mut rewritings = 0;
-    let first_round = ev.first_round;
     let mut kept = Vec::new();
     for l in lines {
         match rewriting_in(ev, l, len, &there)? {
@@ -4073,7 +4066,7 @@ fn section(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
                 if rewritings > 64 {
                     return l.fault("more than 64 rewritings in one section");
                 }
-                for at in times.into_iter().filter(|t| !first_round || *t == Q::ZERO) {
+                for at in times {
                     changes.entry(at).or_default().extend(lines.iter().cloned());
                 }
             }
