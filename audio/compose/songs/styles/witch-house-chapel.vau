@@ -127,7 +127,7 @@
         (lead ,singer (level ,(between 2 4)) (pump 0.3 0.35) (cut 230) (room ,(between -5 -1)) (echo ,(between -20 -14)))
         (alto ,(hire 'cello 'darkpad 'trombone 'dark-pads 'horn) (level ,(between -2 1)) (pump 0.4 0.4) (cut 210) (room -3))
         (upper ,(hire 'cello 'horn 'trombone 'lead-guitar) (level ,(between -2 0)) (pump 0.45 0.4) (cut 220) (pan ,(pick -0.16 0.16)) (room -4))
-        (organ ,(hire 'pipes 'pipe-pad 'tonewheels 'air-pads) (level ,(between -7 -4)) (pump 0.72 0.5) (cut 240) (room -5))
+        (organ ,(hire 'pipes 'pipe-pad 'tonewheels 'air-pads) (hands close) (level ,(between -7 -4)) (pump 0.72 0.5) (cut 240) (room -5))
         (bells ,(hire 'temple-bell 'bell 'bowl) (level ,(between -4 -1)) (pump 0.45 0.5) (cut 200) (pan ,(pick -0.12 0.12)) (room -2)))
       ; (The 808 is there within the first bar, whoever waits.)
       ,(pick

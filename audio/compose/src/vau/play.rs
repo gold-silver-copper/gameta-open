@@ -2,7 +2,8 @@
 //! plays.
 
 use super::eval::{Eval, Here, R, Value, changed, refused};
-use super::music::{Air, Event, Music, Taken, What};
+use super::hands::{self, Manner};
+use super::music::{Air, Event, Music, Pull, Taken, What};
 use super::prims::{mode, tonic};
 use super::read::{At, Form, Node};
 use super::tape::{self, How};
@@ -52,6 +53,8 @@ pub struct Player {
     /// Sidechain ducking by the song's kicks: depth (0..0.7488, <= 12 dB) and
     /// recovery time (seconds, clamped before the next beat).
     pub pump: Option<(f32, f32)>,
+    /// How it holds a chord.
+    pub hands: Manner,
     /// What it turns on its instrument for the whole song (see `turned`).
     pub turned: Vec<(&'static str, f32)>,
     pub at: At,
@@ -113,6 +116,26 @@ impl Player {
             strip.highpass.to(Q::ZERO, hz)?;
         }
         Ok(strip)
+    }
+
+    /// It alone on a stage, in one of the chairs.
+    fn bench(&self, role: Kind, strip: Strip) -> Band {
+        let seed = seed::from_text(&self.name);
+        let band = Band::with_desk("song", plain_desk());
+        match self.instrument {
+            Instrument::Kit(k) => Sound::Kit(k).seat(band, role, strip, seed),
+            Instrument::Sound(s) => s.seat(band, role, strip, seed),
+            Instrument::Brass(b) => band.seat(
+                ListedPlayer {
+                    role,
+                    name: b.name,
+                    recipe: node::Brass::new(b),
+                    pitch: Some(node::Brass::PITCH),
+                },
+                strip,
+            ),
+            Instrument::Gabber(_) | Instrument::Noise | Instrument::Deck => band,
+        }
     }
 }
 
@@ -547,6 +570,9 @@ pub fn song(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
             c.room = c.room.or(Some(STAGED_ROOM));
         }
     }
+    if !ev.as_written {
+        held(&mut music, &ev.song).map_err(|e| refused(call, e))?;
+    }
     // (A tape played slower and slower would sink with it: a song that ends
     // on one stays at its pace.)
     let end = music.len.0;
@@ -579,6 +605,61 @@ pub fn song(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
     }
     ev.song.music = music;
     Ok(Value::Nothing)
+}
+
+/// The chords of `music` held by the hands of the song's players.
+pub(super) fn held(music: &mut Music, song: &Song) -> Result<(), Refused> {
+    let chords: BTreeSet<&str> = (music.events.iter())
+        .filter(|e| e.pull == Pull::Chord)
+        .filter_map(|e| e.part.as_deref())
+        .collect();
+    let mut players = Vec::new();
+    // (What they reach is asked of them in four bars of nothing.)
+    let mut empty = Music::rest(Q::bars(4));
+    empty.events.push(Event {
+        at: Q::ZERO,
+        len: Q::bars(4),
+        part: None,
+        what: What::Section {
+            role: "full".into(),
+            heat: 1.0,
+        },
+        by: At {
+            file: "".into(),
+            line: 0,
+            col: 0,
+        },
+        light: None,
+        line: None,
+        pull: Pull::Settles,
+    });
+    let asked = plan(&Song {
+        bpm: song.bpm,
+        key: song.key,
+        mode: song.mode,
+        music: empty,
+        ..Song::default()
+    })?;
+    for p in &song.players {
+        if p.hands == Manner::Block || !chords.contains(&*p.name) {
+            continue;
+        }
+        let (lo, hi) =
+            reach(p.bench(p.chair, p.strip()?), p.chair, &asked)?.unwrap_or((0.0, 127.0));
+        players.push(hands::Player {
+            name: p.name.clone(),
+            manner: p.hands,
+            reach: (lo as i32, hi as i32),
+            // (Lower, there is little left of one whose bottom is cut off.)
+            down: if p.cut.is_some_and(|hz| hz >= 200.0) {
+                2.5
+            } else {
+                10.0
+            },
+        });
+    }
+    hands::lay(music, &players, song.key);
+    Ok(())
 }
 
 /// How much of a player standing on a stage reaches its room (dB) unless
@@ -629,6 +710,7 @@ fn player(ev: &mut Eval, p: &Node, here: &Here) -> R<Player> {
         cut: None,
         tape: None,
         pump: None,
+        hands: Manner::of(instrument, chair),
         turned: Vec::new(),
         at: p.at.clone(),
     };
@@ -636,6 +718,13 @@ fn player(ev: &mut Eval, p: &Node, here: &Here) -> R<Player> {
         let Some([word, values @ ..]) = s.list() else {
             return s.fault("a player's setting is (name value)");
         };
+        if word.word() == Some("hands") {
+            let Some(how) = values.first().and_then(Node::word).and_then(Manner::named) else {
+                return s.fault("a chord is held (hands close), wide, four or block");
+            };
+            out.hands = how;
+            continue;
+        }
         let mut v = Vec::new();
         for x in values {
             v.push(ev.num(x, here)?.to_f64() as f32);
@@ -692,7 +781,7 @@ fn player(ev: &mut Eval, p: &Node, here: &Here) -> R<Player> {
                 Some(turned) => out.turned.push(turned),
                 None => {
                     return s.fault(format!(
-                        "a player has no setting {s}; there are level, pan, wide, room, echo, place, cut, tape, pump, skins, mics, feet, afterimage; and on its instrument {}",
+                        "a player has no setting {s}; there are level, pan, wide, room, echo, place, cut, tape, pump, skins, mics, feet, afterimage, hands; and on its instrument {}",
                         super::turned::there_are(instrument)
                     ));
                 }
@@ -2272,7 +2361,7 @@ fn played(
     let mut sways: Vec<Sway> = Vec::new();
     let sung = |e: &&Event| matches!(e.what, What::Note { .. });
     let free: Vec<bool> = (events.iter().filter(sung))
-        .map(|e| e.pull == super::music::Pull::Free)
+        .map(|e| e.pull == Pull::Free)
         .collect();
     let swing_band = live && !matches!(p.chair, Kind::Pad) && band_swings(song);
     for e in events {
@@ -2355,24 +2444,7 @@ fn played(
         tremolos(&mut notes, g.name, song.bpm)?;
         strip.gain = eased(strip.gain, &notes)?;
     }
-    let seed = seed::from_text(&p.name);
-    let bench = |role: Kind, strip: Strip| -> Band {
-        let band = Band::with_desk("song", plain_desk());
-        match p.instrument {
-            Instrument::Kit(k) => Sound::Kit(k).seat(band, role, strip, seed),
-            Instrument::Sound(s) => s.seat(band, role, strip, seed),
-            Instrument::Brass(b) => band.seat(
-                ListedPlayer {
-                    role,
-                    name: b.name,
-                    recipe: node::Brass::new(b),
-                    pitch: Some(node::Brass::PITCH),
-                },
-                strip,
-            ),
-            Instrument::Gabber(_) | Instrument::Noise | Instrument::Deck => band,
-        }
-    };
+    let bench = |role: Kind, strip: Strip| p.bench(role, strip);
     let mut out = Owned::new();
     let mut lines = Vec::new();
     let mut marked = Marked::new();

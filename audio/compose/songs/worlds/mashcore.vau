@@ -212,7 +212,7 @@
     (deck tape-deck (level 0) (room ,(between -18 -12)))
     (lead ,(hire 'square-lead 'saw-lead 'lead-guitar 'picked-lead) (level 3)
       (pan ,(* side 0.12)) (room -16) (echo -22))
-    (keys ,(hire 'tonewheels 'pipes 'harpsichord 'saw-pluck) (level -3)
+    (keys ,(hire 'tonewheels 'pipes 'harpsichord 'saw-pluck) (hands block) (level -3)
       (pan 0) (room -14))
     (pad ,(hire 'dark-pads 'darkpad 'viola 'viola) (level ,(between -2 1)) (room -10))))
 
