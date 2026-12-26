@@ -164,9 +164,10 @@ fn a_riff_comes_home(p: &Piece) -> Wrong {
         return Some("the tune ends as another".into());
     }
     // (Where nobody but who sings is left, there is no last blow.)
-    let close = &p.page[p.page.rfind("(section").unwrap()..];
-    let struck = close.contains("(guitars");
-    (struck && (blow[3].1 != [0] || blow[3].0 != 1)).then(|| format!("ends on {:?}", blow[3]))
+    let all = scenes(p);
+    let left = struck(p, all.last().unwrap(), "guitars", a_note);
+    let blown = blow[3].1 == [0] && blow[3].0 == 1;
+    (!left.is_empty() && !blown).then(|| format!("ends on {:?}", blow[3]))
 }
 
 /// Where the tune breaks the riff, every stroke of it is a note of the tune as
@@ -335,7 +336,8 @@ impl Feet {
 #[test]
 fn the_feet_are_heard_where_the_riff_is() {
     for (style, most) in [
-        ("void", [0.0, 0.0]),
+        // (Where a scene closes in on the next in thirty-seconds he misses one.)
+        ("void", [0.0005, 0.0]),
         ("doom", [0.0, 0.0]),
         ("deathcore", [0.04, 0.02]),
         ("melodeath", [0.08, 0.03]),
@@ -398,7 +400,7 @@ fn no_thall_is_dear_to_write() {
 }
 
 /// Of the bars the bass plays, how many have the root of their chord for its
-/// lowest note.
+/// lowest note. (Not the last of a scene: there it may play what is coming.)
 fn on_its_chords(p: &Piece) -> (usize, usize) {
     let s = song("page", &p.page, shelf).unwrap();
     let chords: Vec<(f64, i32)> = (s.music.events.iter())
@@ -407,9 +409,13 @@ fn on_its_chords(p: &Piece) -> (usize, usize) {
             _ => None,
         })
         .collect();
+    let ends: Vec<f64> = scenes(p).iter().map(|s| s.to).collect();
     let (mut on, mut all) = (0, 0);
     for (k, (at, root)) in chords.iter().enumerate() {
         let end = chords.get(k + 1).map_or(f64::MAX, |c| c.0);
+        if ends.iter().any(|e| (e - end).abs() < 0.01) {
+            continue;
+        }
         let low = (p.beats.iter())
             .filter(|b| b.who == "bass" && b.at + 0.002 >= *at && b.at + 0.002 < end)
             .filter_map(|b| match b.what {
