@@ -112,6 +112,37 @@ fn feet_and_low_end_strike_what_the_hand_strikes() {
     }
 }
 
+/// Forty songs go at least thirty-six ways (bars, role and players of each
+/// scene),
+/// and their roles alone come in many orders.
+#[test]
+fn no_two_riven_songs_go_the_same_way() {
+    let (mut ways, mut roles) = (BTreeSet::new(), BTreeSet::new());
+    for n in 85_000..85_040 {
+        let p = song(n);
+        let trees = read("page", &p.page).unwrap();
+        let song = trees.iter().find(|t| t.head() == Some("song")).unwrap();
+        let (mut way, mut role) = (Vec::new(), Vec::new());
+        for s in song.list().unwrap() {
+            if s.head() != Some("section") {
+                continue;
+            }
+            let l = s.list().unwrap();
+            let not_played = ["over", "out", "breath", "at", "rewrite"];
+            let who: BTreeSet<&str> = (l[4..].iter().filter_map(Node::head))
+                .filter(|h| !not_played.contains(h))
+                .collect();
+            way.push(format!("{} {} {who:?}", l[1], l[2]));
+            role.push(l[2].to_string());
+        }
+        ways.insert(way.join("|"));
+        roles.insert(role.join(" "));
+    }
+    println!("{} ways, {} orders of roles", ways.len(), roles.len());
+    assert!(ways.len() >= 36, "{} ways of 40", ways.len());
+    assert!(roles.len() >= 20, "{} orders of roles of 40", roles.len());
+}
+
 /// The hands are the clock: snare on three in every bar the feet play, and
 /// whatever falls after a climb lands on a kick.
 #[test]

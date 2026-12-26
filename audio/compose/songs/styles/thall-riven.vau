@@ -65,12 +65,12 @@
   (pick '(chords (1 4 open) (6 2 open) (7 2 open)) '(chords (1 4 open) (4 2 open) (6 2 open))
         '(chords (1 2 open) (6 2 open) (1 2 open) (4 2 open)) '(chords (1 4 open) (3 2 open) (4 2 open))
         '(chords (1 2 open) (3 2 open) (6 2 open) (4 2 open))))
-(op themes (sung way) here
+(op themes (sung way enough) here
   (let played-first (a-riff))
   '(phrases
     (phrase first-riff ,played-first)
     (phrase riff first-riff)
-    (phrase rule ,(if (< (riff-strokes played-first 1) 26) (a-crack) (a-breaking)))
+    (phrase rule ,(if (< (riff-strokes played-first 1) enough) (a-crack) (a-breaking)))
     (phrase wall (bend ,(pick -1 -2 -2 1) (low (low riff))))
     ; (The low end is the riff's own roots, an octave down.)
     (phrase deep (roots (low wall)))
@@ -106,19 +106,16 @@
 (op scene (kind role hot bars becoming) here
   '(section ,bars ,role ,hot (over way) ,@becoming ,@(riven-plays kind)))
 (op an-edge () here (pick '(out 2 drums) '(breath 1) '(out 2 guitars)))
-; ---- Its life ----
-; Heard whole; broken scene by scene, now up the neck, now home; ruined; and
-; there again.
-(op riven-shown () here
-  (pick '(all ,(scene 'alone 'open 0.36 4 '(e)) ,(scene 'heavy 'full 0.86 8 '(e)))
-        '(all ,(scene 'void 'open 0.31 4 '(e)) ,(scene 'heavy 'full 0.85 8 '(e)))
-        '(all ,(scene 'heavy 'full 0.84 4 '(e)) ,(scene 'sung 'full 0.86 8 '(e)))))
-(op riven-home (up quick) here
-  (if quick
-    '(all ,(scene 'bare 'quiet 0.46 4 '(e (rewrite way (carried ,(- 0 up))) (rewrite riff (carried ,(- 0 up)) rule)))
-          ,(scene 'heavy 'full 0.92 4 '(e (rewrite rule ,(a-worse)) (rewrite riff rule))))
-    '(all ,(scene 'heavy 'full 0.92 4 '(e (rewrite way (carried ,(- 0 up))) (rewrite rule ,(a-worse)) (rewrite riff (carried ,(- 0 up)) rule))))))
-(op riven-fall () here (pick '(all) '(all ,(scene 'void 'still 0.28 4 '(e)))))
+; ---- What is done to it in a scene ----
+(op crack () here '(e (rewrite riff rule)))
+(op cracks () here '(e (rewrite riff rule) (at 5 (rewrite riff rule))))
+(op both-up (up) here '(e (rewrite way (carried ,up)) (rewrite riff (carried ,up) rule)))
+(op both-home (up) here '(e (rewrite way (carried ,(- 0 up))) (rewrite riff (carried ,(- 0 up)))))
+(op worse-now () here '(e (rewrite rule ,(a-worse)) (rewrite riff rule)))
+(op on-metal () here '(e (rewrite hands (kept-on ,(pick 'china 'crash) "X---X---X---X---"))))
+(op mended () here '(e (rewrite riff (,(pick 'healed 'healed 'scarred) first-riff))))
+; (The tune comes home where it is played.)
+(op both-mended (moves) here '(e ,@(line-edit moves 2) ,@(mended)))
 ; The tune is moved once, if every note of it can be, and comes home when the
 ; riff does: it is what one still knows while the riff falls apart.
 (op strays (one by) here
@@ -128,29 +125,96 @@
 (op tune-moves (m) here
   (if (can-move m 2) '(e (lifted 2) (lifted -2)) (if (can-move m -2) '(e (lifted -2) (lifted 2)) '(e))))
 (op line-edit (moves k) here (if (count moves) '(e (rewrite line ,(nth moves k))) '(e)))
-(op sections (bpm meter sung) here
+; ---- Its scenes ----
+; How it opens: behind a wall, with the tune and no riff, close by with the
+; keys, or at once; and then whole, at full strength, bare or sung over.
+(op opens (quick) here
+  (let first-long (if quick (pick 4 8) 4))
+  '(all ,@(pick '(all ,(scene 'alone 'open 0.36 first-long '(e))) '(all ,(scene 'void 'open 0.31 first-long '(e)))
+                '(all ,(scene 'bare 'open 0.41 first-long '(e))) '(all ,(scene 'heavy 'full 0.83 4 '(e))))
+        ,(pick (scene 'heavy 'full 0.86 8 '(e)) (scene 'sung 'full 0.86 8 '(e)) (scene 'heavy 'full 0.85 4 '(e)))))
+(op calm (long moves) here (scene 'void 'still 0.3 long (line-edit moves 1)))
+(op climb-to () here (scene 'climb 'rise 0.62 4 '(e ,@(crack) ,(an-edge))))
+; Up the neck, and there again.
+(op up-there (up) here (scene 'sung 'full 0.91 8 '(e ,@(both-up up) (at 5 (rewrite riff rule)))))
+(op home-hard (up) here (scene 'heavy 'full 0.92 4 '(e ,@(both-home up) ,@(worse-now))))
+(op home-close (up) here (scene 'bare 'quiet 0.46 4 '(e ,@(both-home up) ,@(crack))))
+; A first breakdown, which is not yet the end of it; the one that is; and that
+; without what leads into it.
+(op first-fall () here (scene 'heavy 'full 0.93 8 '(e ,@(on-metal) (rewrite riff (dragged 4) rule) (at 5 (rewrite riff rule)))))
+(op last-fall (hot before) here (scene 'ruin 'full hot 8 '(e ,@before (rewrite riff rule rung-out) (at 5 (rewrite riff rule)) (breath 1))))
+(op ruined (hot) here
+  '(all ,(scene 'heavy 'full 0.95 4 '(e ,@(on-metal) (rewrite rule ,(the-worst)) (rewrite riff (dragged 4) rule)))
+        ,(last-fall hot '(e))))
+; How it comes home: with everyone, and fading; with everyone, and stopped
+; dead; close by first; or the song first and then everyone.
+(op comes-home (moves) here
+  (pick '(all ,(scene 'risen 'full 0.99 8 (both-mended moves)) ,(scene 'leaving 'close 0.24 4 '(e)))
+        '(all ,(scene 'risen 'full 0.99 8 (both-mended moves)) ,(scene 'heavy 'close 0.81 4 '(e)))
+        '(all ,(scene 'bare 'quiet 0.43 4 (mended)) ,(scene 'risen 'full 0.99 8 (line-edit moves 2)) ,(scene 'leaving 'close 0.24 4 '(e)))
+        '(all ,(scene 'sung 'full 0.98 4 (both-mended moves)) ,(scene 'risen 'full 0.99 8 '(e)))))
+; ---- Seven ways through ----
+; Which one it is; and how many strokes a riff has at the least for the rule
+; to take two at a time there: the oftener it goes by, the more.
+(op riven-way () here (pick 1 2 3 4 5 6 7))
+(op enough-for (which) here (eval (nth '(n 26 24 24 24 28 20 28) which) here))
+(op sections (bpm which sung) here
   (let moves (tune-moves sung))
   (let quick (< 106 bpm))
   (let up (pick 3 3 4 2))
-  '(all ,@(riven-shown)
-        ,(scene 'sung 'full 0.88 8 '(e (rewrite riff rule) (at 5 (rewrite riff rule))))
-        ,(scene 'void 'still 0.3 8 (line-edit moves 1))
-        ,(scene 'climb 'rise 0.62 4 '(e (rewrite riff rule) ,(an-edge)))
-        ,(scene 'sung 'full 0.91 8 '(e (rewrite way (carried ,up)) (rewrite riff (carried ,up) rule) (at 5 (rewrite riff rule))))
-        ,@(riven-home up quick)
-        ,@(riven-fall)
-        ,(scene 'heavy 'full 0.95 4 '(e (rewrite hands (kept-on ,(pick 'china 'crash) "X---X---X---X---")) (rewrite rule ,(the-worst)) (rewrite riff (dragged 4) rule)))
-        ,(scene 'ruin 'full 0.97 8 '(e (rewrite riff rule rung-out) (at 5 (rewrite riff rule)) (breath 1)))
-        ,(scene 'risen 'full 0.99 8 '(e ,@(line-edit moves 2) (rewrite riff (,(pick 'healed 'healed 'scarred) first-riff))))
-        ,(scene 'leaving 'close 0.24 4 '(e))))
+  (let still-long (pick 4 8))
+  (eval '(,(nth '(ways way-down way-twice way-tune way-early way-late way-false way-steps) which) ,quick ,up ,still-long (quote ,moves)) here))
+; All the way down, and at the bottom of it the breakdown.
+(op way-down (quick up still-long moves) here
+  '(all ,@(opens quick) ,(scene 'sung 'full 0.88 8 (cracks)) ,(calm still-long moves) ,(climb-to) ,(up-there up)
+        ,@(if quick '(all ,(home-close up) ,(scene 'heavy 'full 0.92 4 (worse-now))) '(all ,(home-hard up)))
+        ,@(ruined 0.97) ,@(comes-home moves)))
+; It breaks down early, and once more.
+(op way-twice (quick up still-long moves) here
+  '(all ,@(opens quick) ,(scene 'sung 'full 0.88 4 (crack)) ,(first-fall) ,(calm still-long moves)
+        ,(up-there up) ,(home-hard up) ,(climb-to)
+        ,(last-fall 0.97 '(e (rewrite rule ,(the-worst)))) ,@(comes-home moves)))
+; The tune is there before the riff, which comes from far off and lands.
+(op way-tune (quick up still-long moves) here
+  '(all ,(scene 'void 'open 0.29 8 '(e)) ,(scene 'climb 'rise 0.6 4 '(e ,(an-edge)))
+        ,(pick (scene 'heavy 'full 0.86 8 '(e)) (scene 'sung 'full 0.86 8 '(e)))
+        ,(scene (pick 'sung 'heavy) 'full 0.88 8 (cracks)) ,(up-there up) ,(calm still-long moves) ,(home-hard up)
+        ,@(ruined 0.97) ,@(comes-home moves)))
+; No rest until it has broken down, in the middle; then the long calm, where
+; it comes back by itself, and everyone after it.
+(op way-early (quick up still-long moves) here
+  '(all ,(scene (pick 'heavy 'sung) 'full 0.84 8 '(e)) ,(scene (pick 'sung 'heavy) 'full 0.88 8 (cracks)) ,(up-there up) ,(home-hard up)
+        ,@(ruined 0.96) ,(calm still-long moves) ,(scene (pick 'bare 'alone) 'quiet 0.44 4 (mended))
+        ,@(pick '(all) '(all ,(scene 'climb 'rise 0.63 4 '(e ,(an-edge)))))
+        ,@(pick '(all ,(scene 'sung 'full 0.98 8 (line-edit moves 2)) ,(scene 'risen 'full 0.99 4 '(e)))
+                '(all ,(scene 'heavy 'full 0.97 4 '(e)) ,(scene 'risen 'full 0.99 8 (line-edit moves 2)))
+                '(all ,(scene 'risen 'full 0.99 8 (line-edit moves 2)) ,(scene 'leaving 'close 0.24 4 '(e))))))
+; The breakdown is the last of it: when everyone has gone the riff is there,
+; alone and far off, as it was. (The tune stays where it is: nobody is left to
+; bring it home.)
+(op way-late (quick up still-long moves) here
+  '(all ,@(opens quick) ,(scene 'sung 'full 0.87 8 (cracks)) ,(calm still-long '(e)) ,(up-there up)
+        ,(scene 'bare 'quiet 0.45 4 (both-home up)) ,(scene 'heavy 'full 0.92 4 (worse-now)) ,(scene (pick 'sung 'heavy) 'full 0.93 8 (cracks))
+        ,@(ruined 0.99) ,(scene 'alone 'close 0.27 (pick 4 8) (mended))))
+; Down at once; a calm and a climb as if it were over; and down again.
+(op way-false (quick up still-long moves) here
+  '(all ,@(opens quick) ,(first-fall) ,(calm still-long moves) ,(scene 'climb 'rise 0.62 4 '(e ,(an-edge))) ,(up-there up) ,(home-hard up)
+        ,@(pick '(all) '(all ,(scene 'void 'still 0.28 4 '(e))))
+        ,(last-fall 0.97 '(e (rewrite rule ,(the-worst)))) ,@(comes-home moves)))
+; Hard and close by turns, and silence of it between the breakdown and home.
+(op way-steps (quick up still-long moves) here
+  '(all ,@(opens quick) ,(scene 'bare 'quiet 0.47 4 (crack)) ,(scene 'sung 'full 0.88 8 (cracks)) ,(climb-to) ,(up-there up) ,(home-close up)
+        ,@(ruined 0.97) ,(calm still-long moves) ,(scene 'risen 'full 0.99 8 (both-mended moves))
+        ,(pick (scene 'leaving 'close 0.24 4 '(e)) (scene 'heavy 'close 0.81 4 '(e)))))
 (op write () here
   (let bpm (a-tempo))
+  (let which (riven-way))
   (let way (a-way))
   (let sung (spelt-out (invent way (pick 'plain 'broad))))
   '(page
     (use "rewriting")
     (use "breaking")
-    ,@(themes sung way)
+    ,@(themes sung way (enough-for which))
     (song ,(a-name)
       (style ,style)
       (bpm ,bpm)
@@ -160,4 +224,4 @@
       (slows ,(pick 0 0 1))
       ,(a-world)
       ,(a-band)
-      ,@(sections bpm 1 sung))))
+      ,@(sections bpm which sung))))
