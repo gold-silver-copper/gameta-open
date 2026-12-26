@@ -643,3 +643,27 @@ fn a_song_of_phrases_keeps_whom_it_hires_and_can_be_read() {
         ]
     );
 }
+
+#[test]
+fn the_same_words_of_other_music_are_another_tape() {
+    let before = "(phrase one (tune (1 4))) (phrase two (tune (5 4)))
+        (op record (m) here (reel 120 0.2 (lead m)))
+        (op record-as-written ('m) here (reel 120 0.2 (lead (eval m here))))";
+    for how in ["record", "record-as-written"] {
+        let line = |said: &str| format!("(section 4 full (deck ({how} {said})))");
+        let s = write(
+            before,
+            &format!("{} {} {}", line("one"), line("two"), line("one")),
+        );
+        let mut on: Vec<_> = (s.unwrap().music.events.iter())
+            .filter_map(|e| match &e.what {
+                What::Read(r) => Some(r.reel.name.clone()),
+                _ => None,
+            })
+            .collect();
+        on.dedup();
+        assert_eq!(on.len(), 3, "{how}: {on:?}");
+        assert_eq!(on[0], on[2]);
+        assert_ne!(on[0], on[1]);
+    }
+}

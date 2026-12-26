@@ -280,6 +280,8 @@ pub struct Eval {
     made: u64,
     pub song: super::play::Song,
     pub takes: BTreeMap<Rc<str>, Rc<Taken>>,
+    /// What the words of each take's expression stood for as it was played.
+    pub meant: BTreeMap<Rc<str>, Vec<(Rc<str>, Value)>>,
     /// The page's own name: what is evaluated on it is told.
     pub page: Rc<str>,
     /// The innermost expression of the page being evaluated.
@@ -341,6 +343,7 @@ impl Eval {
             made: 0,
             song: super::play::Song::default(),
             takes: BTreeMap::new(),
+            meant: BTreeMap::new(),
             page: "".into(),
             site: None,
             became: Vec::new(),

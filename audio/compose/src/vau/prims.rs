@@ -2760,20 +2760,38 @@ fn source_of(ev: &mut Eval, node: &Node, here: &Here) -> R<Source> {
     };
     // (A phrase rewritten since is another take by the same words.)
     let base = format!("{node} at {force}");
-    let name: Rc<str> = match ev.song.versions.len() {
-        0 => base.as_str().into(),
-        n => format!("{base}, rewritten {n}").into(),
+    let named = match ev.song.versions.len() {
+        0 => base.clone(),
+        n => format!("{base}, rewritten {n}"),
     };
-    // (A tune is another in another key: drums are not.)
+    // (An operator's operand is another each time it is called: so the same
+    // words can be of other music, and are another take then.)
+    let mut stands = Vec::new();
+    stood_for(node, here, &mut stands);
     let w = &here.world;
-    let sung: Rc<str> = format!(
-        "{name} in {} {:?} {} {} {}",
-        w.key, w.mode, w.octave, w.shift, w.flip
-    )
-    .into();
-    if let Some(t) = ev.takes.get(&name).or_else(|| ev.takes.get(&sung)) {
-        return Ok(Source::Take(t.clone()));
-    }
+    let mut nth = 0;
+    let (name, sung) = loop {
+        let name: Rc<str> = match nth {
+            0 => named.as_str().into(),
+            n => format!("{named}, otherwise {n}").into(),
+        };
+        // (A tune is another in another key: drums are not.)
+        let sung: Rc<str> = format!(
+            "{name} in {} {:?} {} {} {}",
+            w.key, w.mode, w.octave, w.shift, w.flip
+        )
+        .into();
+        let known = [&name, &sung]
+            .into_iter()
+            .find_map(|n| Some((n, ev.takes.get(n)?)));
+        let Some((key, t)) = known else {
+            break (name, sung);
+        };
+        if (ev.meant.get(key)).is_none_or(|was| stand_alike(was, &stands)) {
+            return Ok(Source::Take(t.clone()));
+        }
+        nth += 1;
+    };
     let there = changed(here, |w| {
         (w.now, w.pass, w.heat, w.bars) = (Q::ZERO, 0, force, Q::bars(4));
         (w.loud, w.room, w.echo, w.dark) = (0.0, 0.0, 0.0, 0.0);
@@ -2812,6 +2830,7 @@ fn source_of(ev: &mut Eval, node: &Node, here: &Here) -> R<Source> {
         return node.fault("a take is of drums and notes");
     }
     let name = if tunes { sung } else { name };
+    ev.meant.insert(name.clone(), stands);
     // (The song was rewritten, but not this: it is the take there is. What
     // an edit left as it was stands somewhere else all the same.)
     let moved = !ev.song.versions.is_empty();
@@ -2829,6 +2848,32 @@ fn source_of(ev: &mut Eval, node: &Node, here: &Here) -> R<Source> {
     });
     ev.takes.insert(name, t.clone());
     Ok(Source::Take(t))
+}
+
+/// What the words of `n` that are operands stand for here.
+fn stood_for(n: &Node, here: &Here, out: &mut Vec<(Rc<str>, Value)>) {
+    match &n.form {
+        Form::Word(w) => {
+            if let Some(v @ (Value::Code(_) | Value::Num(_) | Value::Text(_) | Value::Music(_))) =
+                here.names.get(w)
+            {
+                out.push((w.clone(), v));
+            }
+        }
+        Form::List(l) => l.iter().for_each(|x| stood_for(x, here, out)),
+        _ => {}
+    }
+}
+
+fn stand_alike(a: &[(Rc<str>, Value)], b: &[(Rc<str>, Value)]) -> bool {
+    let same = |(a, b): (&(Rc<str>, Value), &(Rc<str>, Value))| match (&a.1, &b.1) {
+        (Value::Code(a), Value::Code(b)) => a.to_string() == b.to_string(),
+        (Value::Num(a), Value::Num(b)) => a == b,
+        (Value::Text(a), Value::Text(b)) => a == b,
+        (Value::Music(a), Value::Music(b)) => Rc::ptr_eq(a, b) || alike(a, b, true),
+        _ => false,
+    };
+    a.len() == b.len() && a.iter().zip(b).all(same)
 }
 
 /// Whether two musics are the same, `moved` wherever they were written.
