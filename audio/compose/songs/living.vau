@@ -46,11 +46,12 @@
 ; ---- What may happen to a tune, and it is still the tune ----
 ; It is said as it is before anything is done to it. First its end changes;
 ; then its middle too; then all of it goes somewhere else, its first bar as
-; well: so that coming home is heard at once.
+; well: so that coming home is heard at once. (Each bar on a step of its own:
+; all of them on one would be one chord for as long as it lasts.)
 (op a-new-end () here (pick '(in-bar 4 (moved 1)) '(then (in-bar 4 (moved 1)) (in-bar 3 fuller)) '(in-bar 4 (moved -1))))
 (op a-new-middle () here (pick '(in-bar 2 mirrored) '(in-bar 2 (moved 3)) '(in-bar 3 (moved 3)) '(in-bar 3 (moved -3))))
 (op a-journey () here
-  (pick '(then (climbing 1) (moved -3)) '(then (climbing -1) (moved 1)) '(then replied (moved 1)) '(then (moved -3) (climbing 2))
+  (pick '(then (climbing 1) (moved -3)) '(then (climbing -1) (moved 1)) '(then mirrored (climbing -1)) '(then (moved -3) (climbing 2))
         '(then mirrored (climbing 1)) '(then (moved -1) (climbing 1))))
 ; ---- What differs from song to song, whatever its kind ----
 ; A line some songs have; how hot a scene is, never quite alike (and never a

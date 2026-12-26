@@ -559,6 +559,14 @@ fn a_living_song_goes_somewhere_and_comes_home() {
         // one again, and its last chord is home.)
         let way = versions_of(&p, "way");
         assert!(way.last().unwrap().ends_with(" (1 1))"), "{n}: {way:?}");
+        for w in &way {
+            let chords = read("t", w).unwrap()[0].clone();
+            let chords: std::collections::BTreeSet<String> = (chords.list().unwrap().iter())
+                .skip(1)
+                .map(|c| c.list().unwrap()[0].to_string())
+                .collect();
+            assert!(chords.len() >= 3, "{n}: it stands still on {w}");
+        }
         let scenes = sections(&song("page", &p.page, shelf).unwrap());
         let first = scenes.iter().take_while(|s| s.1 != "full").map(|s| s.0);
         assert!(first.sum::<f64>() <= 12.0, "{n}: {scenes:?}");
