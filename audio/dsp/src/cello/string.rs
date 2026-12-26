@@ -28,13 +28,8 @@ use super::friction::friction;
 use crate::noise::White;
 use std::f32::consts::TAU;
 
-/// The allpasses that make the string stiff. (Each holds the whole wave back
-/// by a sample at least, all of it at the bridge, so that to the string the
-/// bow is that much further from there than it is put. High on a violin, where
-/// a period is some sixty samples, four of them had it let go of the hair
-/// twice a period at places: 64 notes of 900 up its top string, and 15 with
-/// one.)
-const STIFF: usize = 1;
+/// The most allpasses a string is made stiff with ([`Strung::bends`]).
+const STIFF: usize = 4;
 /// How many lengths, evenly from the bridge to the nut, its stiffness is
 /// worked out for.
 const BENDS: usize = 65;
@@ -198,6 +193,13 @@ pub struct Strung {
     pub stiff: f32,
     pub top: f32,
     pub twist: f32,
+    /// How many allpasses make it stiff, 1 to 4. (The more, the truer the
+    /// partials of a long string; but each holds the whole wave back by a
+    /// sample at least, all of it at the bridge, so that to the string the
+    /// bow is that much further from there than it is put. High on a violin,
+    /// where a period is some sixty samples, four had it let go of the hair
+    /// twice a period on 64 notes of 900 up its top string, and one on 18.)
+    pub bends: usize,
 }
 
 #[derive(Clone)]
@@ -303,13 +305,13 @@ impl Str {
         // sharp as a string's are, and it let go of the hair twice a period.)
         let bends = std::array::from_fn(|k| {
             let u = shares(k);
-            stiffen(made.stiff / (u * u), w0 / u, rate)
+            stiffen(made.stiff / (u * u), w0 / u, rate, made.bends)
         });
         let mut s = Str {
             plus: Line::new(len),
             minus: Line::new(len),
             rate,
-            made: Strung { hz, ..made },
+            made: Strung { hz, bends: made.bends.clamp(1, STIFF), ..made },
             nut: 0.5 * period,
             gain,
             a,
@@ -347,7 +349,7 @@ impl Str {
         // of the one into the other.)
         let mut at = 0.5 * self.rate / hz;
         for _ in 0..6 {
-            let held = losses + STIFF as f32 * allpass_delay(self.stiffness(at), w);
+            let held = losses + self.made.bends as f32 * allpass_delay(self.stiffness(at), w);
             at = (0.5 * (self.rate / hz - held)).max(4.0);
         }
         at
@@ -369,7 +371,7 @@ impl Str {
     /// does, by the delays of the loop as it runs.
     pub fn stretched(&self, hz: f32, k: f32) -> f32 {
         let ap = self.stiffness(self.length(hz));
-        let held = |f: f32| STIFF as f32 * allpass_delay(ap, TAU * f / self.rate);
+        let held = |f: f32| self.made.bends as f32 * allpass_delay(ap, TAU * f / self.rate);
         let rest = self.rate / hz - held(hz);
         let mut f = k * hz;
         for _ in 0..100 {
@@ -503,7 +505,7 @@ impl Str {
         let mut x = self.gain * self.top.run(self.lp);
         if self.ap != 0.0 {
             let c = self.ap;
-            for (x1, y1) in &mut self.turned {
+            for (x1, y1) in self.turned.iter_mut().take(self.made.bends) {
                 let y = c * x + *x1 - c * *y1;
                 (*x1, *y1) = (x, y);
                 x = y;
@@ -678,11 +680,11 @@ fn shares(k: usize) -> f32 {
     (k as f32 / (BENDS - 1) as f32).max(0.02)
 }
 
-/// The coefficient of [`STIFF`] allpasses that make a string of stiffness
+/// The coefficient of `bends` allpasses that make a string of stiffness
 /// `b` (its partial n at n f sqrt(1 + B n²)) at `w` radians a sample: a
 /// partial near 2 kHz goes round sooner than the note by as much as that
 /// stretches it. None for a string with no stiffness.
-fn stiffen(b: f32, w: f32, rate: f32) -> f32 {
+fn stiffen(b: f32, w: f32, rate: f32, bends: usize) -> f32 {
     if b.is_nan() || b <= 0.0 || b.is_infinite() || w.is_nan() || w <= 0.0 {
         return 0.0;
     }
@@ -692,7 +694,7 @@ fn stiffen(b: f32, w: f32, rate: f32) -> f32 {
     if high > 0.8 * std::f32::consts::PI {
         return 0.0;
     }
-    let want = TAU / w * (1.0 - 1.0 / stretch) / STIFF as f32;
+    let want = TAU / w * (1.0 - 1.0 / stretch) / bends as f32;
     let spread = |c: f32| allpass_delay(c, w) - allpass_delay(c, high);
     let (mut near, mut far) = (0.0f32, -0.985f32);
     if spread(far) < want {

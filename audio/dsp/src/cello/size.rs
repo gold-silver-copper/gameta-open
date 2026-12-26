@@ -365,6 +365,7 @@ impl Size {
                 stiff: 9e-5,
                 top: 3900.0,
                 twist: 2.5,
+                bends: 1,
             },
             Strung {
                 hz: 293.665,
@@ -373,6 +374,7 @@ impl Size {
                 stiff: 6e-5,
                 top: 6700.0,
                 twist: 2.5,
+                bends: 1,
             },
             Strung {
                 hz: 440.0,
@@ -381,6 +383,7 @@ impl Size {
                 stiff: 4e-5,
                 top: 11_400.0,
                 twist: 2.5,
+                bends: 1,
             },
             Strung {
                 hz: 659.255,
@@ -389,6 +392,7 @@ impl Size {
                 stiff: 2e-5,
                 top: 26_000.0,
                 twist: 3.7,
+                bends: 1,
             },
         ],
         length: 0.325,
@@ -492,6 +496,7 @@ impl Size {
                 stiff: 8e-5,
                 top: 2700.0,
                 twist: 2.5,
+                bends: 1,
             },
             Strung {
                 hz: 195.998,
@@ -500,6 +505,7 @@ impl Size {
                 stiff: 6e-5,
                 top: 4500.0,
                 twist: 2.5,
+                bends: 4,
             },
             Strung {
                 hz: 293.665,
@@ -508,6 +514,7 @@ impl Size {
                 stiff: 4e-5,
                 top: 7600.0,
                 twist: 2.5,
+                bends: 2,
             },
             Strung {
                 hz: 440.0,
@@ -516,6 +523,7 @@ impl Size {
                 stiff: 3e-5,
                 top: 12_600.0,
                 twist: 2.5,
+                bends: 1,
             },
         ],
         length: 0.37,
@@ -605,6 +613,7 @@ impl Size {
                 stiff: 7e-5,
                 top: 1500.0,
                 twist: 3.3,
+                bends: 1,
             },
             Strung {
                 hz: 97.999,
@@ -613,6 +622,7 @@ impl Size {
                 stiff: 7.5e-5,
                 top: 2700.0,
                 twist: 3.3,
+                bends: 2,
             },
             Strung {
                 hz: 146.832,
@@ -621,6 +631,7 @@ impl Size {
                 stiff: 5.6e-5,
                 top: 3700.0,
                 twist: 3.3,
+                bends: 1,
             },
             Strung {
                 hz: 220.0,
@@ -629,6 +640,7 @@ impl Size {
                 stiff: 3.7e-5,
                 top: 5900.0,
                 twist: 3.3,
+                bends: 1,
             },
         ],
         length: 0.69,
@@ -744,6 +756,7 @@ impl Size {
                 stiff: 7e-5,
                 top: 1300.0,
                 twist: 2.5,
+                bends: 1,
             },
             Strung {
                 hz: 55.0,
@@ -752,6 +765,7 @@ impl Size {
                 stiff: 7.5e-5,
                 top: 1800.0,
                 twist: 2.5,
+                bends: 1,
             },
             Strung {
                 hz: 73.416,
@@ -760,6 +774,7 @@ impl Size {
                 stiff: 5.6e-5,
                 top: 2400.0,
                 twist: 2.5,
+                bends: 1,
             },
             Strung {
                 hz: 97.999,
@@ -768,6 +783,7 @@ impl Size {
                 stiff: 3.7e-5,
                 top: 3500.0,
                 twist: 2.5,
+                bends: 4,
             },
         ],
         length: 1.06,
