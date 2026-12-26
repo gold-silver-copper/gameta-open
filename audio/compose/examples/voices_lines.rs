@@ -948,9 +948,9 @@ fn cmd_compare(ref_path: &str, ours_path: &str) {
 fn cmd_voices(tag: &str) {
     for (name, many, key) in [
         ("choir", true, "low way"), ("choir-pads", true, "low way"), ("dark-choir", true, "low (low way)"),
-        ("monks", true, "low (low way)"), ("chant", false, "low (low theme)"), ("dub-vocal", true, "way"),
+        ("monks", true, "low (low way)"), ("chant", false, "low (low theme)"), ("dub-vocal", true, "low (high way)"),
         ("witch-voice", false, "low (low theme)"), ("howl", false, "low (low theme)"), ("deejay", false, "low theme"),
-        ("diva", false, "theme"),
+        ("diva", false, "low (high theme)"),
     ] {
         cmd_review(name, false, None);
         let _ = many;
