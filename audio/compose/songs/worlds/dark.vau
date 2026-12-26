@@ -6,11 +6,11 @@
 (op a-key () here '(key ,(pick 'c 'd 'e 'f 'g 'a) ,(pick 'minor 'harmonic 'minor 'dorian)))
 ; A bar of its own shape and its own bow: up from the root, back, and a turn.
 (op dark-bowing (t u) here
-  (let figure (nth '(shapes (n 1 ,t ,u ,t 1 ,t ,(pick 2 7 4) ,t) (n 1 ,t 2 ,u 1 ,u ,t 2)
+  (let shape (nth '(shapes (n 1 ,t ,u ,t 1 ,t ,(pick 2 7 4) ,t) (n 1 ,t 2 ,u 1 ,u ,t 2)
                    (n ,u ,t 1 ,t ,u ,t 2 ,t)) (pick 1 2 3)))
   (let bow (nth '(bows (b 1/2 1/2 1/2 1/2 1/2 1/2 1/2 1/2) (b 3/4 3/4 1/2 3/4 3/4 1/2) (b 1 1/2 1/2 1 1/2 1/2)
                  (b 1/2 1/4 1/4 1/2 1/2 1/2 1/4 1/4 1/2 1/2) (b 1 1/4 1/4 1/2 1/2 1/2 1/2 1/2)) (pick 1 2 3 4 5)))
-  '(tune ,@(each k (count bow) '(,(nth figure k) ,(nth bow k)))))
+  '(tune ,@(each k (count bow) '(,(nth shape k) ,(nth bow k)))))
 ; The tune is made of the figure's own notes, `t` and `u`, held: it finds them
 ; one of four ways, eight bars each.
 ;   lament   four steps down, again, again from higher, and home

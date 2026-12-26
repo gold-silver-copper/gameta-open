@@ -30,10 +30,6 @@ on:
         description: "mode=run: its arguments, space-separated; it runs in an empty directory 'out', so a bare file name lands in the artifact (e.g. 'prelude.wav --report')"
         required: false
         default: ""
-      partition:
-        description: "mode=test: run only this part of the tests, e.g. 'count:1/4' (the four together run each once)"
-        required: false
-        default: ""
       include_ignored:
         description: "Also run #[ignore] tests when mode=test"
         required: false
@@ -88,7 +84,6 @@ jobs:
           MODE: ${{ inputs.mode }}
           RAW_PACKAGES: ${{ inputs.packages }}
           FILTER: ${{ inputs.filter }}
-          PARTITION: ${{ inputs.partition }}
           INCLUDE_IGNORED: ${{ inputs.include_ignored }}
           BIN: ${{ inputs.bin }}
           RUN_ARGS: ${{ inputs.args }}
@@ -111,9 +106,6 @@ jobs:
               fi
               if [ -n "$FILTER" ]; then
                 extra+=("-E" "$FILTER")
-              fi
-              if [ -n "$PARTITION" ]; then
-                extra+=("--partition" "$PARTITION")
               fi
               cargo nextest run --profile ci "${pkg_args[@]}" "${extra[@]}"
               ;;

@@ -714,13 +714,6 @@ impl Plate {
         })
     }
 
-    /// A machine plate: no per-stroke human variation.
-    fn steady(rate: f32, plate: u32, seed: u32, tone: MetalTone) -> Box<Plate> {
-        let mut p = Plate::new(rate, plate, seed, tone);
-        p.metal = p.metal.steady();
-        p
-    }
-
     fn run(&mut self, pan: f32) -> (f32, f32) {
         let close = self.metal.run();
         self.way.push(close);
@@ -1266,11 +1259,7 @@ impl Kit {
     fn beaten(mut self, seed: u32, tone: DrumTone) -> Kit {
         let rate = self.rate;
         self.kicks = Pieces::new(rate, BEATEN, KICKS, |i| {
-            Piece::Close(Box::new(Drum::new(
-                rate,
-                seed ^ (i as u32 * 7919 + 1),
-                tone,
-            )))
+            Piece::Close(Box::new(Drum::new(rate, seed ^ (i as u32 * 7919 + 1), tone)))
         });
         // (Pressed, they ring as loud at less of a peak.)
         self.toms.gain *= 0.68;
@@ -1429,14 +1418,14 @@ impl Kit {
             ..MetalTone::CRASH.sized(0.9)
         };
         kit.crashes = Pieces::new(rate, 0.6, CRASHES, |i| {
-            Piece::Metal(Plate::steady(rate, s(50 + i), s(50 + i), crash))
+            Piece::Metal(Plate::new(rate, s(50 + i), s(50 + i), crash))
         });
         let china = MetalTone {
             ring: 0.6,
             ..MetalTone::CHINA
         };
         kit.chinas = Pieces::new(rate, 0.6, CHINAS, |i| {
-            Piece::Metal(Plate::steady(rate, s(55 + i), s(55 + i), china))
+            Piece::Metal(Plate::new(rate, s(55 + i), s(55 + i), china))
         });
         kit.claps = Pieces::new(rate, 1.0, CLAPS, |i| {
             Piece::Clap909(Clap909::new(rate, s(60 + i)))
@@ -1444,62 +1433,6 @@ impl Kit {
         // (Its snare is louder than a drummer's: its bells with it.)
         kit.bells = Pieces::new(rate, 0.8, BELL_PANS, |i| {
             Piece::Bell(Bell::new(rate, s(65 + i)))
-        });
-        kit
-    }
-
-    /// Dark, low-pitched clap and snare kit on an 808 base: thick 720 Hz clap
-    /// body and deep low-snapped snare for dark trap and witch house.
-    pub fn low_clap(rate: f32, seed: u32) -> Kit {
-        let s = |i: usize| seed ^ (i as u32 * 7919 + 1);
-        let mut kit = Kit::tr808(rate, seed);
-        let rate = kit.rate;
-        kit.claps = Pieces::new(rate, 1.2, CLAPS, |i| {
-            let mut c = Clap808::new(rate, s(60 + i));
-            c.tone = 720.0;
-            c.decay = 0.42;
-            Piece::Clap808(c)
-        });
-        kit.snares = Pieces::new(rate, 2.7, SNARE_PAN, |i| {
-            let mut sn = Snare808::new(rate, s(20 + i));
-            sn.tune = 145.0;
-            sn.tone = 0.25;
-            sn.decay = 0.30;
-            sn.snappy = 0.45;
-            Piece::Snare808(sn)
-        });
-        kit
-    }
-
-    /// Muted, dark physical-plate hi-hat kit on an 808 base: low 4.8 kHz
-    /// shimmer, minimal sizzle, short tight ring — no bright square-wave fizz.
-    pub fn dull_hat(rate: f32, seed: u32) -> Kit {
-        const DULL_HAT: MetalTone = MetalTone {
-            low: 380.0,
-            shimmer: 4800.0,
-            wash: 0.45,
-            clang: 0.0,
-            trash: 0.05,
-            stick: 0.45,
-            bloom: 0.0,
-            ring: 0.06,
-            sizzle: 0.03,
-            body: 0.20,
-            body_ring: 0.12,
-        };
-        const DULL_OPEN: MetalTone = MetalTone {
-            ring: 0.24,
-            sizzle: 0.05,
-            ..DULL_HAT
-        };
-        let s = |i: usize| seed ^ (i as u32 * 7919 + 1);
-        let mut kit = Kit::tr808(rate, seed);
-        let rate = kit.rate;
-        kit.hats = Pieces::new(rate, 0.75, HATS, |i| {
-            Piece::Metal(Plate::steady(rate, s(30), s(30 + i), DULL_HAT))
-        });
-        kit.open = Pieces::new(rate, 0.75, HATS, |i| {
-            Piece::Metal(Plate::steady(rate, s(30), s(35 + i), DULL_OPEN))
         });
         kit
     }

@@ -33,8 +33,8 @@
 use super::Outs;
 use super::kit::{Kit, KitSound};
 use crate::instruments::storm::Group;
-use crate::song::{Activity, Class, NoNotes, Node, NodeRef, Prepare, Run, Shape, SongBuilder};
 use dsp::kitbody::{Couplings, KitBody, PIECES, Tuning};
+use crate::song::{Activity, Class, NoNotes, Node, NodeRef, Prepare, Run, Shape, SongBuilder};
 
 /// Its channels in, and out: a pair a group.
 const CHANNELS: u16 = 2 * PIECES as u16;
@@ -82,7 +82,7 @@ impl KitAir {
         let air = match kit.preset.sound {
             KitSound::Stage | KitSound::StageBeaten => KitAir::new(Tuning::STAGE).full(STAGE_FULL),
             KitSound::Tight | KitSound::TightBeaten => KitAir::new(TIGHT).full(TIGHT_FULL),
-            KitSound::Tr808 | KitSound::Tr909 | KitSound::LowClap | KitSound::DullHat => KitAir {
+            KitSound::Tr808 | KitSound::Tr909 => KitAir {
                 couplings: Couplings::NONE,
                 snares: false,
                 ..KitAir::new(Tuning::STAGE)
@@ -436,10 +436,7 @@ mod tests {
             before,
             "allocated or freed while the engine stepped"
         );
-        assert!(
-            same(&again, &whole),
-            "a seek to the start is the song fresh"
-        );
+        assert!(same(&again, &whole), "a seek to the start is the song fresh");
     }
 
     /// It ends: within six seconds of the kit's last sound nothing comes

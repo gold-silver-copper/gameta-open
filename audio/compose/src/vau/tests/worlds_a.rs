@@ -3,9 +3,7 @@
 //! tempo), and no worse played for it. The marks were fixed before any
 //! result was seen: ~/code/notes/gameta-open/vau/better/worlds-a.md.
 
-use super::sung;
 use crate::pattern::time::Q;
-use crate::pattern::tower::Scale;
 use crate::vau::eval::{Eval, Here, Names, Value, World};
 use crate::vau::music::What;
 use crate::vau::read::{Node, page, read};
@@ -311,7 +309,7 @@ fn told_apart(rows: &[(usize, Vec<f64>)]) -> (f64, Vec<f64>) {
 // ---- Quality ---------------------------------------------------------------
 
 /// The theme of a page alone, one note at a time (the top of a chord).
-fn theme(p: &Played, d: Draw) -> Option<(Vec<sung::Note>, i32, Scale)> {
+fn theme(p: &Played, d: Draw) -> Option<Vec<(Q, Q, f32)>> {
     let start = p.page.find("(song ")?;
     let key = p.page[start..].find("(key ")?;
     let end = p.page[start + key..].find(')')?;
@@ -330,7 +328,56 @@ fn theme(p: &Played, d: Draw) -> Option<(Vec<sung::Note>, i32, Scale)> {
             }
         }
     }
-    Some((top.into_values().collect(), s.key, s.mode))
+    Some(top.into_values().collect())
+}
+
+/// Steps, few leaps, a held note, an idea said twice, one peak.
+fn singable(t: &[(Q, Q, f32)]) -> Result<(), String> {
+    let d: Vec<f32> = t.windows(2).map(|w| w[1].2 - w[0].2).collect();
+    let k = d.len().max(1) as f64;
+    let steps = d.iter().filter(|x| x.abs() <= 2.0).count() as f64 / k;
+    let leaps = d.iter().filter(|x| x.abs() > 7.0).count() as f64 / k;
+    let held = t
+        .iter()
+        .any(|x| x.1 >= Q::bars(1).over(Q::bars(4)).unwrap());
+    let cells: Vec<String> = (0..t.len().saturating_sub(3))
+        .map(|i| {
+            let w = &t[i..i + 4];
+            let iv: Vec<String> = w
+                .windows(2)
+                .map(|p| format!("{}", p[1].2 - p[0].2))
+                .collect();
+            let ls: Vec<String> = w.iter().map(|x| format!("{}", x.1.to_f64())).collect();
+            format!("{iv:?}{ls:?}")
+        })
+        .collect();
+    let twice = cells
+        .iter()
+        .enumerate()
+        .any(|(i, c)| cells[i + 1..].contains(c));
+    let peak = t.iter().map(|x| x.2).fold(f32::MIN, f32::max);
+    let peaks = t.iter().filter(|x| x.2 == peak).count();
+    let mut no = Vec::new();
+    if steps < 0.5 {
+        no.push(format!("steps {steps:.2}"));
+    }
+    if leaps > 0.1 {
+        no.push(format!("leaps {leaps:.2}"));
+    }
+    if !held {
+        no.push("nothing held".into());
+    }
+    if !twice {
+        no.push("no idea said twice".into());
+    }
+    if peaks != 1 {
+        no.push(format!("{peaks} peaks"));
+    }
+    if no.is_empty() {
+        Ok(())
+    } else {
+        Err(no.join(", "))
+    }
 }
 
 /// The lines a section names that never sound.
@@ -478,7 +525,7 @@ fn marks() -> (Vec<String>, Vec<String>) {
         let d = Draw::World(MINE[*k]);
         let fails: Vec<String> = (of.played.iter())
             .filter_map(|p| match theme(p, d) {
-                Some((t, key, mode)) => sung::singable(&t, key, mode).err(),
+                Some(t) => singable(&t).err(),
                 None => Some("no theme".into()),
             })
             .collect();
@@ -612,7 +659,7 @@ fn variety(w: &'static str) -> Vec<String> {
             .unwrap_or_default()
     });
     let rhythms = all.iter().map(|p| {
-        let t = theme(p, d).map_or(Vec::new(), |t| t.0);
+        let t = theme(p, d).unwrap_or_default();
         let l: Vec<String> = t
             .iter()
             .map(|x| format!("{}", x.1.to_f64() * 4.0))
