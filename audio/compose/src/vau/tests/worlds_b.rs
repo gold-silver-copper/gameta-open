@@ -923,7 +923,7 @@ fn no_pad_of_melodic_rubs_against_the_tune() {
             for ((at, x), end) in here.tune.iter().zip(ends) {
                 let leans = at - from < 0.03 || end - at > 0.45 * bar;
                 if leans && upper.iter().any(|y| (y - x).abs() == 1) {
-                    sour.push(format!("{n} bar {}", k + 1));
+                    sour.push(format!("{n} bar {}: {x} over {voices:?}", k + 1));
                 }
             }
         }
