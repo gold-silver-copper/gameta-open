@@ -169,6 +169,7 @@ fn own_order(deal: u64, far: u64) -> [u64; 16] {
 }
 
 pub fn share(which: u64, number: u64) -> f64 {
+    if FAR.load(std::sync::atomic::Ordering::Relaxed) == 99 { return share_joined(which, number); }
     let (hand, k) = (number / 16, number % 16);
     let deal = seed::mix(which, seed::mix(0x5EED, hand));
     let stride = [5, 7, 9, 11].get((deal & 3) as usize).copied().unwrap_or(7);
@@ -177,4 +178,57 @@ pub fn share(which: u64, number: u64) -> f64 {
         far => own_order(deal, far - 1).get(k as usize).copied().unwrap_or(0),
     };
     (place as f64 + dice(deal, k)) / 16.0
+}
+
+const APART: u64 = 3;
+
+/// What choice `which` comes to in song `number`, 0..1: songs are dealt in
+/// hands of sixteen, and in each hand every choice goes through the sixteenths
+/// of its range once, in an order of its own for that hand, [`APART`] or more
+/// from one song to the next, and from the last of a hand to the first of the
+/// one after: neighbours are not alike. (The choices used to
+/// go round evenly for ever, each by its own step: two whose steps were near
+/// went round together, and within the songs of one style a choice tied to the
+/// style's could come out the same twenty times running. Then each hand had
+/// one of four steps, and two songs 3, 7, 9 or 13 apart had half of all their
+/// choices one sixteenth from each other: near twins.)
+pub fn share_joined(which: u64, number: u64) -> f64 {
+    let (hand, k) = (number / 16, number % 16);
+    let place = order(which, hand).get(k as usize).copied().unwrap_or(0);
+    (place as f64 + dice(seed::mix(which, seed::mix(0x5EED, hand)), k)) / 16.0
+}
+
+/// Whether two places are nearer than [`APART`].
+fn near(a: u64, b: u64) -> bool {
+    let off = (a + 16 - b) % 16;
+    off.min(16 - off) < APART
+}
+
+/// The sixteen places of a hand in the order choice `which` goes through them.
+/// Where a hand ends is drawn by itself, so that the next can keep away from it
+/// and need not know how it came there; and the way there is drawn from its end
+/// back. (Drawn blindly it can come where nothing fits: then it is drawn again.)
+fn order(which: u64, hand: u64) -> [u64; 16] {
+    let end = |hand: u64| seed::mix(which, seed::mix(0x1A57, hand)) >> 60;
+    let deal = seed::mix(which, seed::mix(0x5EED, hand));
+    'again: for go in 0..256 {
+        let mut last = end(hand);
+        let mut left: Vec<u64> = (0..16).filter(|x| *x != last).collect();
+        let mut out = [last; 16];
+        for (i, slot) in out.iter_mut().rev().enumerate().skip(1) {
+            let fits: Vec<u64> = (left.iter().copied()).filter(|x| !near(*x, last)).collect();
+            let k = (dice(seed::mix(deal, go), i as u64) * fits.len() as f64) as usize;
+            let Some(x) = fits.get(k).copied() else {
+                continue 'again;
+            };
+            *slot = x;
+            last = x;
+            left.retain(|y| *y != x);
+        }
+        if hand > 0 && near(last, end(hand - 1)) {
+            continue;
+        }
+        return out;
+    }
+    std::array::from_fn(|k| (end(hand) + 7 * (k as u64 + 1)) % 16)
 }
