@@ -478,7 +478,22 @@ impl Page {
             .filter(|s| !(has_versions && s.said.starts_with("(rewrite ")))
             .cloned()
             .collect();
-        let short = captions(&read, &mut players, &caption_steps, meter);
+        let mut short = captions(&read, &mut players, &caption_steps, meter);
+        // (A cut in what a phrase has become is a cut all the same: it has its
+        // place where that phrase stands on the page.)
+        let later: Vec<_> = (piece.steps.iter())
+            .filter(|s| s.said.starts_with("(on "))
+            .filter_map(|s| {
+                let v = piece.versions.get(s.version? as usize)?;
+                (v.line > 0 && v.col > 0).then(|| compose::vau::Step {
+                    line: v.line,
+                    col: v.col,
+                    ..s.clone()
+                })
+            })
+            .collect();
+        short.extend(captions(&read, &mut players, &later, meter));
+        short.sort_by(|a, b| a.from.total_cmp(&b.from));
         let mut steps: Vec<Steps> = (read.strings().into_iter())
             .map(|(o, c)| Steps::of(&chars, &read, o, c))
             .filter(|s| !s.cells.is_empty())
