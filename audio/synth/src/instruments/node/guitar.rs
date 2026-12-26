@@ -30,7 +30,9 @@
 //! **Ports:** per note `PITCH` (semitones, a bend of its own beside any
 //! touch) and `GAIN` (dB); for the node `BRIGHT` (added to the preset's
 //! brightness), `RING` and `MUTE` (times the preset's ring and palm
-//! pressure).
+//! pressure) and `DRIVE` (dB into what follows). What the hands do, per
+//! note: `PALM`, `VIBRATO`, `FEEDBACK` while it is held, `PICK_PLACE` and
+//! `PICK_HARDNESS` as it is struck.
 //!
 //! **Outputs:** two, each take dry (a preset of one take gives it on both).
 //! The amp and cab are not in the node: [`rigged`] wires a stereo rig after
@@ -478,9 +480,20 @@ crate::song::kind!(Guitar {
     ports: {
         PITCH: Semitones = Held(-24.0, 24.0, 0.0) [Pitch],
         GAIN: Db = Held(-60.0, 12.0, 0.0) [Gain],
-        BRIGHT: Ratio = Block(-1.0, 1.0, 0.0) [Timbre],
-        RING: Ratio = Block(0.1, 4.0, 1.0) [Decay],
+        BRIGHT: Ratio = Block(-1.0, 1.0, 0.0) [Timbre] as "bright",
+        RING: Ratio = Block(0.1, 4.0, 1.0) [Decay] as "ring",
         MUTE: Ratio = Block(0.25, 4.0, 1.0) [Timbre],
+        PALM: Ratio = Held(-1.0, 1.0, -1.0) [Timbre, Decay] as "palm"
+            own 0.0 "a short note is muted, a long one is not":
+            "how much of the palm lies on the strings: 0 none, 1 all its weight",
+        PICK_PLACE: Ratio = Strike(-1.0, 1.0, 0.0) [Timbre] as "pick-place":
+            "where the pick strikes: -1 over the neck, 0 its own, 1 by the bridge",
+        PICK_HARDNESS: Ratio = Strike(-1.0, 1.0, 0.0) [Timbre] as "pick-hardness":
+            "how hard the pick is: -1 felt, 0 its own, 1 metal",
+        VIBRATO: Ratio = Held(0.0, 4.0, 1.0) [Vibrato] as "vibrato",
+        FEEDBACK: Ratio = Held(0.0, 1.0, 0.0) [Drive] as "feedback":
+            "how near the amp the strings are: 0 none of it gets back, 1 they sing on by themselves",
+        DRIVE: Db = Block(-24.0, 12.0, 0.0) [Drive] as "drive",
     },
     shape: |_| Shape {
         audio_out: 2,
@@ -538,6 +551,7 @@ impl Node for GuitarNode {
             let [b, r, m] = voiced;
             self.guitar.voice(b, r, m);
         }
+        self.guitar.drive(gain(cx.value(Guitar::DRIVE).at(0)));
         let GuitarNode { guitar, out, .. } = self;
         steps(cx, |step| match step {
             Step::Frames(a, b) => {
@@ -550,6 +564,13 @@ impl Node for GuitarNode {
                             let pitch = cx.note_value(occ, Guitar::PITCH).at(i);
                             let level = gain(cx.note_value(occ, Guitar::GAIN).at(i));
                             guitar.express_string(k, pitch, level);
+                            let held = |port| cx.note_value(occ, port).at(i);
+                            guitar.handle_string(
+                                k,
+                                held(Guitar::PALM),
+                                held(Guitar::VIBRATO),
+                                held(Guitar::FEEDBACK),
+                            );
                         }
                     }
                     let [l, r] = guitar.run_takes();
@@ -569,6 +590,10 @@ impl Node for GuitarNode {
                     };
                     let span = if span == 0 { u64::MAX / 4 } else { span };
                     let hz = dsp::hz(p.pitch);
+                    guitar.hold_pick(dsp::guitar::Pick {
+                        place: cx.note_value(e.occ, Guitar::PICK_PLACE).at(e.at as usize),
+                        hardness: cx.note_value(e.occ, Guitar::PICK_HARDNESS).at(e.at as usize),
+                    });
                     // (A late entry, after a seek, enters as the note is by
                     // now: no onset played again.)
                     guitar.start(e.occ.0, p.touch, (hz, velocity), span, p.legato, elapsed);
