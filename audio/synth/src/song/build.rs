@@ -172,6 +172,21 @@ impl<K: Kind> Note<K> {
         self
     }
 
+    /// The same with what a player calls `word` at `x` for it, where that is
+    /// read as a note is struck (else as it was: [`SongBuilder::turn`]).
+    pub fn turn(mut self, word: &str, x: f32) -> Note<K>
+    where
+        K: Kind,
+    {
+        if let Some((Some(port), spec)) = super::typed::turned::<K>(word)
+            && spec.read == Read::Strike
+        {
+            let line = Curve::<crate::song::Ratio>::constant(x).line;
+            self.curves.push((port, spec.unit, line));
+        }
+        self
+    }
+
     /// Leave the note out of the continuation set: a plan swap strikes it afresh.
     pub fn restrike(mut self) -> Note<K> {
         self.continues = false;
@@ -725,6 +740,25 @@ impl SongBuilder {
             unit: U::NAME,
             src: source.into().src,
         });
+    }
+
+    /// What a player calls `word` on this node, turned as `line` says (as
+    /// [`SongBuilder::bind`] does); whether there is such a thing that moves.
+    pub fn turn<K: Kind>(&mut self, node: NodeRef<K>, word: &str, line: Vec<(Beat, f32)>) -> bool {
+        let Some((Some(port), spec)) = super::typed::turned::<K>(word) else {
+            return false;
+        };
+        if spec.read == Read::Strike {
+            return true;
+        }
+        let line = Curve::<crate::song::Ratio>::new(line);
+        self.bound.push(Bound {
+            node: handle(node),
+            port,
+            unit: spec.unit,
+            src: Source::from(line).src,
+        });
+        true
     }
 
     /// Take out what `bind` put on a port (it returns to its default). A
@@ -1941,6 +1975,8 @@ const FINITE: PortSpec = PortSpec {
     default: 0.0,
     dry_default: 0.0,
     roles: &[],
+    word: "",
+    says: "",
 };
 
 /// A composed source resolved, constants folded. `Err(None)`: bad points,

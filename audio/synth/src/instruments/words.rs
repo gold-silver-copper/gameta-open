@@ -1,0 +1,92 @@
+//! What a page can turn on an instrument, by a player's words: those that mean
+//! the same wherever they are, and how an instrument's own are looked up.
+//!
+//! An instrument says them on its ports (`FORCE: Ratio = Held(0.4, 2.2, 1.0)
+//! as "bow-force": "how hard the bow leans on the string"`): from that one line
+//! come the setting, the gesture, the mark on a note, its bounds and its laws.
+
+use crate::song::PortSpec;
+
+/// A word more than one instrument has: in what it is counted, and what it
+/// does, everywhere. (An instrument that has one says the word and no more.)
+pub const COMMON: &[(&str, &str, &str)] = &[
+    (
+        "vibrato",
+        "Ratio",
+        "how wide the pitch is rocked: 0 is still, 1 the player's own",
+    ),
+    (
+        "breath",
+        "Ratio",
+        "how hard it is blown: 1 is the player's own",
+    ),
+    (
+        "embouchure",
+        "Ratio",
+        "the lips: loose at -1, tight at 1, 0 the player's own",
+    ),
+    (
+        "mute",
+        "Ratio",
+        "how much is laid on what sounds: 0 nothing, 1 all of it",
+    ),
+    (
+        "damp",
+        "Ratio",
+        "how soon it is stopped from ringing: 0 rings on, 1 at once",
+    ),
+    ("ring", "Ratio", "how long it rings, times its own"),
+    (
+        "bright",
+        "Ratio",
+        "its top: dark at -1, 0 its own, bright at 1",
+    ),
+    (
+        "drive",
+        "Db",
+        "how hard it is driven into what breaks it, from its own",
+    ),
+    ("tune", "Semitones", "half steps off its own tuning"),
+    (
+        "attack",
+        "Ratio",
+        "how long it takes to speak, times its own",
+    ),
+    ("release", "Ratio", "how long it takes to go, times its own"),
+    (
+        "spread",
+        "Ratio",
+        "how far apart its voices are, times its own",
+    ),
+];
+
+/// What a word on a port does, in a line.
+pub fn says(p: &PortSpec) -> &'static str {
+    let common = || COMMON.iter().find(|w| w.0 == p.word).map(|w| w.2);
+    if p.says.is_empty() {
+        common().unwrap_or("")
+    } else {
+        p.says
+    }
+}
+
+/// What is wrong with a word on a port, if anything: one that is common has the
+/// unit all others have, and no meaning of its own; any other says what it
+/// does; and it is spelt as a page spells.
+pub fn fault(p: &PortSpec) -> Option<String> {
+    let spelt = |c: char| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-';
+    if !p.word.starts_with(|c: char| c.is_ascii_lowercase()) || !p.word.chars().all(spelt) {
+        return Some(format!("`{}` is no word of a page", p.word));
+    }
+    match COMMON.iter().find(|w| w.0 == p.word) {
+        Some((w, unit, _)) if *unit != p.unit => Some(format!(
+            "`{w}` is counted in {unit} everywhere, not in {}",
+            p.unit
+        )),
+        Some((w, _, says)) if !p.says.is_empty() => Some(format!(
+            "`{w}` means \"{says}\" everywhere: it has no other meaning here"
+        )),
+        None if p.says.is_empty() => Some(format!("`{}` does not say what it does", p.word)),
+        _ => None,
+    }
+}

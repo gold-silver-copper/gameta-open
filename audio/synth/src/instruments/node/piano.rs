@@ -56,7 +56,7 @@ crate::song::kind!(Grand {
     ports: {
         GAIN: Db = Held(-60.0, 12.0, 0.0) [Gain],
         TIMBRE: Ratio = Held(-1.0, 1.0, 0.0) [Timbre],
-        PEDAL: Ratio = Block(0.0, 1.0, 0.0) [Timbre],
+        PEDAL: Ratio = Block(0.0, 1.0, 0.0) [Timbre] as "pedal": "the right pedal: 0 up, 1 down, all strings free to ring",
     },
     shape: |_| Shape {
         audio_out: 2,

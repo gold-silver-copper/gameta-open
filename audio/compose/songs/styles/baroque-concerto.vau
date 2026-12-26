@@ -212,10 +212,10 @@
 (op ct-beats () here
   (pick '(b 0.5 0.5 0.5 0.5) '(b 0.5 0.25 0.25 1) '(b 1 0.5 0.25 0.25) '(b 0.75 0.25 0.5 0.5) '(b 0.25 0.25 0.5 1) '(b 0.5 0.5 0.75 0.25)))
 ; A shape on degree `d`, in that time; and backwards.
-(op ct-on (d shape beats) here
-  '(n ,@(each i 4 '(,(+ d (eval (nth shape i) here)) ,(nth beats i)))))
-(op ct-back (d shape beats) here
-  '(n ,@(each i 4 '(,(+ d (eval (nth shape (- 5 i)) here)) ,(nth beats i)))))
+(op ct-on (d figure beats) here
+  '(n ,@(each i 4 '(,(+ d (eval (nth figure i) here)) ,(nth beats i)))))
+(op ct-back (d figure beats) here
+  '(n ,@(each i 4 '(,(+ d (eval (nth figure (- 5 i)) here)) ,(nth beats i)))))
 ; A degree of the key, from three under the tonic to three over it.
 (op ct-deg (d) here (+ 1 (mod (- d 1) 7)))
 (op ct-near (d) here (let s (ct-deg d)) (if (< 4 s) (- s 7) s))

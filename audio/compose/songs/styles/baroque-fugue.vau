@@ -157,9 +157,9 @@
      ,@(fg-material tonic mode bars)))
 ; ---- The subject ----
 ; Notes of a figure begun on degree `start`: '(u (n step beats) ...).
-(op fg-notes (start shape) here
-  '(notes ,@(each i (count shape)
-      '(,(+ start (eval (nth (nth shape i) 1) here)) ,(nth (nth shape i) 2)))))
+(op fg-notes (start figure) here
+  '(notes ,@(each i (count figure)
+      '(,(+ start (eval (nth (nth figure i) 1) here)) ,(nth (nth figure i) 2)))))
 ; How it begins (its highest step first): a leap, a rising third...
 (op fg-head () here
   (pick '(u 4 (n 0 1) (n 4 1)) '(u 4 (n 0 0.5) (n 0 0.5) (n 4 1)) '(u 4 (n 0 1) (n 2 0.5) (n 4 0.5)) '(u 4 (n 0 1.5) (n 4 0.5))
