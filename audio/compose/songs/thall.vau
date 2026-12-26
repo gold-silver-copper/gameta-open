@@ -109,17 +109,29 @@
 ; up the chords go for a `solo`, whose notes are too short to lean on any.
 (op thall-moves (sung way turn end-of-it trip solo) here
   (let start (+ 1 (mod turn 3)))
-  (let six-one (ways-under (thall-after sung end-of-it)))
-  (let t1 (turn-for six-one start '(ways ,way) 9 0))
-  (let six-two (ways-under (thall-after sung trip)))
-  (let t2 (turn-for six-two start '(ways ,way ,(nth six-one t1)) 9 0))
-  '(moves ,end-of-it ,(* 2 t1) ,trip ,(* 2 t2)
-     ,(if solo (steps-for-solo way start '(ways ,way ,(nth six-one t1) ,(nth six-two t2))) 1)))
+  (let one-sung (thall-after sung end-of-it))
+  (let t1 (place-for one-sung start '(ways ,way)))
+  (let way-one (way-from one-sung t1))
+  (let two-sung (thall-after sung trip))
+  (let t2 (place-for two-sung start '(ways ,way ,way-one)))
+  (let way-two (way-from two-sung t2))
+  '(moves ,end-of-it ,t1 ,trip ,t2
+     ,(if solo (steps-for-solo way start '(ways ,way ,way-one ,way-two)) 1)))
 ; The four chords a tune can stand on, looked for from three places (2, 4 and 6),
 ; or, for the song's first, from all six; and which of those is taken.
 (op ways-under (sung) here '(ways ,@(each k 3 (way-from sung (* 2 k)))))
 (op first-ways (sung) here '(ways ,@(each k 6 (way-from sung k))))
 (op way-from (sung turn) here (eval '(in-four (harmonised ,sung ,turn 0)) here))
+; From where to look for chords under a tune that are none of these: from the
+; three places, and where all three find what has been, from all six.
+(op place-for (sung start but-not) here
+  (let three (ways-under sung))
+  (let found (turn-for three start but-not 9 0))
+  (if (turned-down (nth three found) but-not 0) (turn-for (first-ways sung) start but-not 18 0) (* 2 found)))
+; The song's first chords have its home among them: where the tune finds none,
+; they set out from it.
+(op homed (way) here
+  (if (stands-home way) way '(chords (1 1) ,(nth way 2) ,(nth way 3) ,(nth way 4))))
 ; Other chords than all of these for a solo to run over: the first ones so many
 ; steps up, 3, 4 or 2.
 (op steps-for-solo (way turn but-not) here
@@ -162,6 +174,8 @@
   '(seq ,one (tune (- 4)) ,(moved (pick 1 2 3 -1) one) ,way-home))
 ; The same bar, higher, and from where it began.
 (op tune-climbs (one two way-home) here '(seq ,one ,(moved (pick 1 2 3) one) ,one ,way-home))
+; The bar, higher, something else, and home.
+(op tune-turns-off (one two way-home) here '(seq ,one ,(moved (pick 1 2 3) one) ,two ,way-home))
 ; A lament: a long note and its sigh, and the same sigh from lower, and lower.
 (op tune-laments (one two way-home) here
   (let high-one (pick 8 5 8 5 10))
@@ -178,20 +192,20 @@
 (op a-cry (d which) here
   (nth '(cries (c (,d 1/2) (,(+ d 1) 1/2) (,d 1)) (c (,d 1/2) (,(+ d 2) 1/2) (,(+ d 1) 1)) (c (,d 1) (,(- d 1) 1/2) (,(- d 2) 1/2))
     (c (,d 1/2) (,(- d 1) 1/2) (,d 1)) (c (,(+ d 2) 1/2) (,(+ d 1) 1/2) (,d 1)) (c (,d 1/2) (,(+ d 1) 1) (,(- d 1) 1/2))) which))
-; Question, answer, the question higher, and home; and one that never says a
-; bar again.
+; Question, answer, the question higher, and home; and one that runs on: it
+; sets out as the question did and ends as the answer did.
 (op tune-asks-higher (one two way-home) here '(seq ,one ,two ,(moved (pick 1 2) one) ,way-home))
 (op tune-runs-on (one two way-home) here
-  '(seq ,one ,two ,(two-in-one (window 2 4 one) (window 0 2 (moved 1 two))) ,way-home))
+  '(seq ,one ,two ,(two-in-one (window 0 2 (moved 1 one)) (window 2 4 two)) ,way-home))
 ; One long line over all four: it sets out, holds, sets out again from
-; elsewhere, and goes home.
+; elsewhere, and goes home; or it sets out twice before it holds.
 (op tune-line (way-home) here
   (let from-where (pick 1 3 5))
   (let which (between 1 7))
   (let holds (+ from-where (pick 3 1 -1 2)))
-  '(seq ,(sets-out from-where which)
-        ,(pick '(tune (,holds 4)) '(tune (,holds 3) (,(- holds 1) 1)) '(tune (,holds 7/2) (,(+ holds 1) 1/2)))
-        ,(sets-out (+ from-where (pick 1 2 3 -1)) which) ,way-home))
+  (let held-bar (pick '(tune (,holds 4)) '(tune (,holds 3) (,(- holds 1) 1)) '(tune (,holds 7/2) (,(+ holds 1) 1/2))))
+  (let again (sets-out (+ from-where (pick 1 2 3 -1)) which))
+  '(seq ,(sets-out from-where which) ,@(pick '(b ,held-bar ,again) '(b ,again ,held-bar)) ,way-home))
 (op sets-out (d which) here
   (nth '(lines (tune (,d 2) (,(+ d 1) 1) (,(+ d 2) 1)) (tune (,d 5/2) (,(+ d 1) 1/2) (,(- d 1) 1)) (tune (,d 3) (,(- d 1) 1/2) (,(+ d 1) 1/2))
     (tune (,d 1) (,(+ d 2) 2) (,(+ d 1) 1)) (tune (- 1/2) (,d 2) (,(+ d 1) 1/2) (,(+ d 2) 1)) (tune (,d 3/2) (,(+ d 2) 3/2) (,d 1)) (tune (,d 2) (,(+ d 2) 3/2) (,(+ d 1) 1/2))) which))

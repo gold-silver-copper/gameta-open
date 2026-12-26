@@ -31,7 +31,8 @@
   (pick '(c (5 1) (6 1/2) (5 1/2) (3 2)) '(c (1 1/2) (2 1/2) (1 1) (3 2)) '(c (1 1/2) (2 1/2) (3 3/2) (2 1/2) (1 1)) '(c (3 1/2) (4 1/2) (5 2) (3 1))
     '(c (3 1/2) (4 1/2) (3 1/2) (2 1/2) (1 2)) '(c (1 3/2) (2 1/2) (3 1) (1 1)) '(c (5 1/2) (6 1/2) (5 1/2) (4 1/2) (3 2)) '(c (3 2) (4 1/2) (3 1/2) (1 1))))
 (op core-tune () here
-  (let one '(tune ,@(core-cell)))
+  (let as-it-is '(tune ,@(core-cell)))
+  (let one (pick as-it-is as-it-is (retrograde as-it-is)))
   (let two (moved (pick 1 2 3) '(tune ,@(core-cell))))
   (let way-home '(tune ,@(pick '(c (3 1/2) (2 1/2) (1 3)) '(c (4 1/2) (3 1/2) (2 1/2) (1 5/2)) '(c (3 1) (2 1/2) (1 5/2)) '(c (2 1/2) (1 7/2)))))
   (pick (tune-cries one two way-home) (tune-waits one two way-home) (tune-loses one two way-home) (tune-climbs one two way-home)))
@@ -91,7 +92,7 @@
   (let motif-is (core-tune))
   (let six (first-ways motif-is))
   (let turn (turn-for six (between 1 6) '(ways) 18 1))
-  (let way (nth six turn))
+  (let way (homed (nth six turn)))
   (let said (thall-moves motif-is way turn (new-end) (journey) 0))
   (let by-two (pick 0 1))
   (let low-first (pick 0 1))

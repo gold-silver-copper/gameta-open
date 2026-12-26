@@ -167,7 +167,8 @@ fn a_thall_tune_that_cannot_be_followed_is_caught() {
         (7, 62.0),
     ];
     assert_eq!(tune(&rambling), "nothing comes again");
-    let hurried: Vec<_> = good.iter().map(|(_, m)| (2, *m)).collect();
+    let twice = [good.clone(), good.clone()].concat();
+    let hurried: Vec<_> = twice.iter().map(|(_, m)| (2, *m)).collect();
     assert_eq!(tune(&hurried), "nothing held");
     assert_eq!(tune(&[cell, cell, cell].concat()), "3 tops");
 }
