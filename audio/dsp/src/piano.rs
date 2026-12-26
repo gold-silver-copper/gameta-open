@@ -113,7 +113,7 @@ const FELTS: [(f32, f32); 7] = [
     (27.0, 1.6e9),
     (36.0, 7.0e9),
     (53.0, 2.0e9),
-    (73.0, 1.2e11),
+    (73.0, 2.2e11),
     (91.0, 2.5e12),
     (96.0, 6.0e12),
     (108.0, 2.0e13),
@@ -141,7 +141,7 @@ const FORCE: f32 = 1.2;
 /// How much softer the felt's outer layer is, which a soft stroke hardly gets
 /// through (a power of the loudness; the small hard hammers of the top have
 /// none).
-const LAYER: f32 = 1.4;
+const LAYER: f32 = 2.2;
 /// How much stiffer the felt is than the table's, struck hard (fitted to how
 /// bright the measured Steinway is then).
 const VOICE: f32 = 2.2;
@@ -215,7 +215,7 @@ const WOOD: [(f32, f32, f32); 26] = [
     (2_130.0, 0.11, 16.79),
 ];
 /// How hard the hammers knock the wood.
-const WOODEN: f32 = 0.0016;
+const WOODEN: f32 = 0.0036;
 /// And by the note, against its strings: a small hammer knocks less.
 const KNOCKS: [(f32, f32); 5] = [
     (36.0, 1.6),
@@ -240,9 +240,9 @@ const RINGS: [(f32, f32); 8] = [
     (108.0, 2.5),
 ];
 const PROMPT: [(f32, f32); 8] = [
-    (21.0, 7.0),
-    (36.0, 6.5),
-    (48.0, 6.0),
+    (21.0, 4.5),
+    (36.0, 4.5),
+    (48.0, 5.2),
     (60.0, 4.2),
     (72.0, 3.4),
     (84.0, 2.1),
@@ -265,20 +265,20 @@ const DIRECT: (f32, f32) = (1.35, 6500.0);
 const WIDTH: f32 = 0.3;
 /// How loud each register is voiced.
 const VOICED: [(f32, f32); 8] = [
-    (24.0, 3.85),
-    (36.0, 2.0),
-    (48.0, 1.18),
-    (60.0, 1.0),
-    (72.0, 0.76),
-    (84.0, 1.0),
-    (96.0, 1.35),
+    (24.0, 4.2),
+    (36.0, 2.35),
+    (48.0, 1.35),
+    (60.0, 0.95),
+    (72.0, 0.72),
+    (84.0, 0.98),
+    (96.0, 1.15),
     (108.0, 2.6),
 ];
 /// The key's knock on the keybed: how loud played hardest, its corner
 /// (Hz), how fast it dies (seconds).
-const THUMP: (f32, f32, f32) = (1.2, 220.0, 0.012);
+const THUMP: (f32, f32, f32) = (2.5, 220.0, 0.012);
 /// The whole instrument's loudness.
-const GAIN: f32 = 0.062;
+const GAIN: f32 = 0.0262;
 
 /// What a key asked of [`Piano::play`] came to.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
