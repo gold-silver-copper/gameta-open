@@ -176,17 +176,17 @@ impl Rank {
     pub const GEDACKT: Rank = Rank {
         kind: Kind::Stopped,
         wide: 0.13,
-        thrown: 7.0,
+        thrown: 5.0,
         aimed: 0.5,
-        noise: 0.08,
-        cut: 2.5,
+        noise: 0.12,
+        cut: 1.0,
         gain: 0.05,
     };
     /// A principal: the organ's own voice.
     pub const PRINCIPAL: Rank = Rank {
         kind: Kind::Open,
         wide: 0.155,
-        thrown: 5.0,
+        thrown: 7.0,
         aimed: 1.0,
         noise: 0.05,
         cut: 8.0,
@@ -225,6 +225,11 @@ impl Rank {
         noise: 0.03,
         cut: 10.0,
         gain: 0.03,
+    };
+    /// The same on the manual, as loud as its principals.
+    pub const TROMPETTE: Rank = Rank {
+        gain: 1.1,
+        ..Rank::TRUMPET
     };
     /// A string (Salicional): narrow, keen.
     pub const STRING: Rank = Rank {
@@ -305,7 +310,7 @@ impl Registration {
                 drawn: 0.0,
             },
             Stop {
-                rank: Rank::TRUMPET,
+                rank: Rank::TROMPETTE,
                 feet: 8.0,
                 drawn: 0.0,
             },
@@ -793,7 +798,7 @@ const DEEPEST: f32 = 0.25;
 /// The wind in the chest and its trunks, heard while keys are down (against a
 /// pipe), and where its top falls away (Hz); a key's action as it goes down and
 /// comes up, and how fast that dies (s).
-const BREATH: (f32, f32) = (0.008, 900.0);
+const BREATH: (f32, f32) = (0.03, 900.0);
 const ACTION: (f32, f32) = (0.10, 0.005);
 /// Seconds a stop takes to come on or go.
 const SLIDES: f32 = 0.03;
@@ -805,6 +810,10 @@ pub struct Organ {
     registration: Registration,
     rate: f32,
     pipes: Vec<Pipe>,
+    /// The pipes that sound, and whether that is to be looked up again.
+    live: Vec<u16>,
+    stirred: bool,
+    looked: u32,
     clock: u64,
     /// The wind in the chest, as a share of the bellows' (1 with nothing
     /// sounding); what the pipes draw of it; what the reservoir's
@@ -919,6 +928,9 @@ impl Organ {
             registration,
             rate,
             pipes: (0..count).map(|_| Pipe::new(rate, lowest)).collect(),
+            live: Vec::with_capacity(count),
+            stirred: false,
+            looked: 0,
             clock: 0,
             wind: 1.0,
             drawn: 0.0,
@@ -1028,7 +1040,11 @@ impl Organ {
         const KEPT: usize = 32;
         let mut kept = [(0u64, (1.0f32, 1.0f32, 0.0f32)); KEPT];
         let mut many = 0;
-        for pipe in &mut self.pipes {
+        self.look();
+        for at in &self.live {
+            let Some(pipe) = self.pipes.get_mut(usize::from(*at)) else {
+                continue;
+            };
             let Some(owner) = pipe.owner else {
                 continue;
             };
@@ -1045,6 +1061,20 @@ impl Organ {
         }
     }
 
+    /// Finds the pipes that sound, if any may have begun.
+    fn look(&mut self) {
+        if !self.stirred {
+            return;
+        }
+        (self.stirred, self.looked) = (false, 0);
+        self.live.clear();
+        for (k, p) in self.pipes.iter().enumerate() {
+            if let Some(k) = u16::try_from(k).ok().filter(|_| p.sounds()) {
+                self.live.push(k);
+            }
+        }
+    }
+
     /// Steals counted since the last call.
     pub fn steals(&mut self) -> u32 {
         std::mem::take(&mut self.steals)
@@ -1052,7 +1082,8 @@ impl Organ {
 
     /// Whether every pipe is silent and no key is held.
     pub fn quiet(&self) -> bool {
-        !self.pipes.iter().any(Pipe::sounds)
+        !self.stirred
+            && self.live.is_empty()
             && self.rocking == 0
             && self.rocked < 1e-4
             && self.boxed.abs() < 1e-5
@@ -1226,6 +1257,7 @@ impl Organ {
         };
         let hz = crate::hz(key);
         self.clock += 1;
+        self.stirred = true;
         let rate = self.rate;
         let hold = match touch {
             Press::Staccato => hold.min((0.09 * rate) as u64),
@@ -1418,6 +1450,10 @@ impl Organ {
     /// One sample.
     pub fn run(&mut self) -> f32 {
         let rate = self.rate;
+        // (Those that fell silent are let go of now and then.)
+        self.looked += 1;
+        self.stirred |= self.looked >= 256;
+        self.look();
         // The wind: the reservoir fills the chest through a duct, its
         // regulator giving more the longer the chest lacks wind, and
         // every open pipe draws on it.
@@ -1436,7 +1472,11 @@ impl Organ {
         let flat = sag * SAGS * (self.tuned - self.wind - HOLDS).max(0.0);
         let mut wind = (1.0 - sag * (1.0 - self.wind)).clamp(0.3, 1.0);
         // (The tremulant eases in while it rocks, and out after.)
-        let rocks = if self.rocking > 0 || self.pipes.iter().any(|p| p.hold > 0 && p.tremulant) {
+        let shaken = |at: &u16| {
+            let pipe = self.pipes.get(usize::from(*at));
+            pipe.is_some_and(|p| p.hold > 0 && p.tremulant)
+        };
+        let rocks = if self.rocking > 0 || self.live.iter().any(shaken) {
             1.0
         } else {
             0.0
@@ -1463,7 +1503,10 @@ impl Organ {
         }
         let how = (self.loft.chiff, self.loft.air);
         let mut keys = false;
-        for p in self.pipes.iter_mut().filter(|p| p.sounds()) {
+        for at in &self.live {
+            let Some(p) = self.pipes.get_mut(usize::from(*at)).filter(|p| p.sounds()) else {
+                continue;
+            };
             keys |= p.hold > 0;
             let stop = self.drawn_now.get(p.stop).copied().unwrap_or(1.0);
             // (A stop that is in has no wind on its pipes.)
@@ -1517,6 +1560,9 @@ crate::restore_fields!(Organ {
     registration,
     rate,
     pipes,
+    live,
+    stirred,
+    looked,
     clock,
     wind,
     drawn,
