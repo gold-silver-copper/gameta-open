@@ -35,10 +35,10 @@
 use super::voices::{SETTLE_FRAMES, SETTLE_LEVEL};
 use super::{Listed, Outs, gain};
 use crate::instruments::{Family as Group, Kind as Role};
-use dsp::{Idiophone, Lute, Neck, Pluck, Restore, Stroke, Tremolo};
 use crate::song::{
     Activity, Class, Db, Node, Occurrence, Port, Prepare, Ratio, Run, Semitones, Shape, What,
 };
+use dsp::{Idiophone, Lute, Neck, Pluck, Restore, Stroke, Tremolo};
 
 /// What a note held until its `Off` is played as: longer than any song.
 const HELD: u64 = u64::MAX / 4;
@@ -265,8 +265,7 @@ impl Node for LutesNode {
                         let hz = dsp::hz(p.pitch);
                         let owner = Some(e.occ.0);
                         let shade = (level, timbre, bend);
-                        self.lute
-                            .play_at(p.pluck, hz, velocity, HELD, owner, shade);
+                        self.lute.play_at(p.pluck, hz, velocity, HELD, owner, shade);
                     }
                     What::Off => {
                         express_lute(&mut self.lute, cx, Some(e.occ.0), i);
@@ -404,6 +403,12 @@ pub const BELL: StruckPreset = bars(
     "cast bronze, one a note: a minor-third clang, a long hum",
     Idiophone::BELL,
 );
+pub const DARK_BELL: StruckPreset = bars(
+    "dark bell",
+    Group::Gong,
+    "a dark heavy cast bell: deep hum and minor third without upper clang",
+    Idiophone::DARK_BELL,
+);
 pub const TEMPLE_BELL: StruckPreset = bars(
     "temple bell",
     Group::Gong,
@@ -426,6 +431,15 @@ pub const EPIANO: StruckPreset = StruckPreset {
     body: Idiophone::TINE,
     plain: Stroke::Note,
     tremolo: Some((4.6, 0.5)),
+};
+pub const WORN_KEYS: StruckPreset = StruckPreset {
+    name: "worn keys",
+    family: Group::Keys,
+    kind: Role::Chords,
+    says: "worn dark electric piano: soft felt hammer, warm pickup, slow tremolo",
+    body: Idiophone::WORN_KEYS,
+    plain: Stroke::Note,
+    tremolo: Some((2.8, 0.35)),
 };
 /// A music box's comb, each tooth stopped by its damper when its note is
 /// over.
@@ -649,8 +663,7 @@ impl Node for BarsNode {
                 }
             };
             if !self.settled {
-                let quiet =
-                    l.abs() < SETTLE_LEVEL && r.abs() < SETTLE_LEVEL && self.struck.quiet();
+                let quiet = l.abs() < SETTLE_LEVEL && r.abs() < SETTLE_LEVEL && self.struck.quiet();
                 self.silent = if quiet {
                     self.silent.saturating_add(1)
                 } else {

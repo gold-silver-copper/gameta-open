@@ -56,3 +56,26 @@
       (if (form-says l name)
         (if (form-says (nth l 1) 'half-time) '(,name ,@(nth (nth l 1) 1)) l)
         l)) m))
+; The next of a list, `(phrase guests (then (lead (loop theme)) ...))`, comes
+; in: with the list turned round after, each time somebody else.
+(op welcoming ('guests m) here (override m (each k 1 (nth (source guests here) 1))))
+; ---- How it is left ----
+; Everybody in it going away, in four steps.
+(op let-go (m) here
+  (item-by-item
+    (vau (l k all) there
+      (if (< k 4) l (if (form-goes-on l) '(,(called l) (leave 4 (seq ,@l))) l))) m))
+; Chords: home, and nowhere else.
+(op homeward (m) here '(chords (1 8)))
+; ---- A break of four bars ----
+; Two bars stay whole. The newest cut takes the place of the oldest, and is
+; the next of a list of them, `(phrase blades (then (rolled 4) ...))`.
+(op recut ('blades m) here
+  (let m (source m here))
+  (let whole (nth m 1))
+  '(seq ,whole ,(nth m 4) ,whole ,(eval (handed (nth (source blades here) 1) '(quote ,whole)) here)))
+; One more in a list, the first of `these` that it has not.
+(op and-another ('these m) here (another-of these m 1))
+(op another-of (these m k) here
+  (if (< (count these) k) m
+    (if (has-been (nth these k) m) (another-of these m (+ k 1)) '(,(called m) ,@m ,(nth these k)))))
