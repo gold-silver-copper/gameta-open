@@ -568,3 +568,174 @@ fn whether_a_song_goes_anywhere_is_heard() {
     assert_eq!((places(&settles).1, ends_away(&settles)), (false, false));
     assert!(!ends_away(&stays));
 }
+
+// ---- Scratch: do bands and switch-ups repeat, ten songs of a style in a row ----
+
+use std::collections::BTreeMap;
+
+struct Told {
+    /// Each instrument, and the share of the song's bars it strikes in.
+    band: BTreeMap<String, f64>,
+    /// Each switch-up in order: its second, and what happens there.
+    turns: Vec<(f64, String)>,
+}
+
+fn told_of(page: String) -> Told {
+    use super::read::read;
+    let trees = read("page", &page).unwrap();
+    let song = trees.iter().find(|t| t.head() == Some("song")).unwrap();
+    let players = song.list().unwrap().iter().find(|l| l.head() == Some("players")).unwrap();
+    let made: BTreeMap<String, String> = players.list().unwrap()[1..].iter().filter_map(|p| {
+        let l = p.list()?;
+        Some((l[0].to_string(), l[1].to_string()))
+    }).collect();
+    let h = Heard::read(page);
+    let keep = h.keep();
+    let end = h.song.music.len.0.to_f64();
+    let bars = (end / keep).round().max(1.0);
+    let mut in_bars: BTreeMap<String, BTreeSet<i64>> = BTreeMap::new();
+    for b in &h.beats {
+        let inst = made.get(&b.who).cloned().unwrap_or_else(|| b.who.clone());
+        in_bars.entry(inst).or_default().insert((b.at / keep + 1e-6).floor() as i64);
+    }
+    let band = in_bars.into_iter().map(|(k, v)| (k, v.len() as f64 / bars)).collect();
+    let chair = |who: &str| match h.chair(who) {
+        Some(Kind::Drums) => 'd',
+        Some(Kind::Bass) => 'l',
+        Some(Kind::Chords | Kind::Pad) => 'h',
+        _ => 't',
+    };
+    let drum = |b: &&Beat| !matches!(b.what, Sound::Note(_));
+    let within = |a: f64, z: f64| h.beats.iter().filter(move |b| a - 1e-6 <= b.at && b.at < z - 1e-6);
+    let who = |a: f64, z: f64| -> BTreeSet<char> {
+        within(a, z).map(|b| if drum(&b) { 'd' } else { chair(&b.who) }).collect()
+    };
+    let tune = tune_of(&h).map(|t| t.1).unwrap_or_default();
+    let says = |s: &Scene| -> &'static str {
+        let all = h.sung(s);
+        let best = |f: &dyn Fn(&Tune) -> f64| all.iter().map(|(_, l)| f(l)).fold(0.0, f64::max);
+        if all.is_empty() { "none" }
+        else if best(&|l| likeness(&tune, l)) >= 0.5 { "home" }
+        else if best(&|l| moved_likeness(&h, &tune, l)) >= 0.5 { "moved" }
+        else { "other" }
+    };
+    let secs = 240.0 / f64::from(h.song.bpm);
+    let mut turns = Vec::new();
+    for w in h.scenes.windows(2) {
+        let (a, b) = (&w[0], &w[1]);
+        let at = b.from;
+        let (before, after) = (who((at - 2.0 * keep).max(a.from), at), who(at, at + 2.0 * keep));
+        let mut said = Vec::new();
+        let list = |s: Vec<&char>| s.into_iter().collect::<String>();
+        let (inn, out) = (list(after.difference(&before).collect()), list(before.difference(&after).collect()));
+        if !inn.is_empty() { said.push(format!("+{inn}")); }
+        if !out.is_empty() { said.push(format!("-{out}")); }
+        let rate = |a: f64, z: f64| within(a, z).filter(drum).count() as f64 / ((z - a) / keep).max(0.01);
+        let (r0, r1) = (rate((at - 4.0 * keep).max(a.from), at), rate(at, at + 4.0 * keep));
+        if r0 > 0.0 && r1 > 0.0 {
+            if r1 < 0.6 * r0 { said.push("thinner".into()); }
+            if r1 > 1.6 * r0 { said.push("denser".into()); }
+        }
+        let last = at - keep;
+        let beat = 0.25;
+        if within(last, at - beat).count() > 0 && within(at - beat, at).count() == 0 { said.push("stop".into()); }
+        let body = rate((at - 4.0 * keep).max(a.from), last);
+        if body > 0.0 && rate(last, at) > 1.4 * body { said.push("fill".into()); }
+        let swept = h.song.music.events.iter().any(|e| matches!(e.what, What::Sweep { up: true, .. })
+            && e.at.to_f64() < at && e.at.to_f64() + e.len.to_f64() > at - 0.5 * keep);
+        if swept { said.push("riser".into()); }
+        if says(a) != says(b) { said.push(format!("tune:{}", says(b))); }
+        if !h.chords(a).iter().zip(&h.chords(b)).all(|(x, y)| x == y) { said.push("chords".into()); }
+        if (b.heat - a.heat).abs() > 0.12 { said.push(if b.heat > a.heat { "hotter" } else { "cooler" }.into()); }
+        turns.push((at * secs, said.join(" ")));
+    }
+    Told { band, turns }
+}
+
+fn band_likeness(a: &Told, b: &Told) -> f64 {
+    let all: BTreeSet<&String> = a.band.keys().chain(b.band.keys()).collect();
+    let (mut lo, mut hi) = (0.0, 0.0);
+    for k in all {
+        let (x, y) = (a.band.get(k).copied().unwrap_or(0.0), b.band.get(k).copied().unwrap_or(0.0));
+        lo += x.min(y);
+        hi += x.max(y);
+    }
+    if hi > 0.0 { lo / hi } else { 0.0 }
+}
+
+/// The longest run of switch-ups two songs have in the same order, of the
+/// longer song's.
+fn order_likeness(a: &Told, b: &Told) -> f64 {
+    let (x, y) = (&a.turns, &b.turns);
+    let mut t = vec![vec![0usize; y.len() + 1]; x.len() + 1];
+    for i in 0..x.len() {
+        for j in 0..y.len() {
+            t[i + 1][j + 1] = if x[i].1 == y[j].1 { t[i][j] + 1 } else { t[i][j + 1].max(t[i + 1][j]) };
+        }
+    }
+    t[x.len()][y.len()] as f64 / x.len().max(y.len()).max(1) as f64
+}
+
+/// The share of switch-ups of one that come within a second of one of the other.
+fn when_likeness(a: &Told, b: &Told) -> f64 {
+    let near = |t: &(f64, String)| b.turns.iter().any(|u| (u.0 - t.0).abs() <= 1.0);
+    a.turns.iter().filter(|t| near(t)).count() as f64 / a.turns.len().max(1) as f64
+}
+
+fn mean(v: impl Iterator<Item = f64>) -> f64 {
+    let v: Vec<f64> = v.collect();
+    v.iter().sum::<f64>() / v.len().max(1) as f64
+}
+
+#[test]
+fn repeats() {
+    use super::super::{GENRES, page, style};
+    std::thread::scope(|sc| {
+        for genre in GENRES {
+            sc.spawn(move || {
+                let mut by: BTreeMap<String, Vec<u64>> = BTreeMap::new();
+                for n in 94000..94400 {
+                    let s = style(genre, n).unwrap_or_default();
+                    let v = by.entry(s).or_default();
+                    if v.len() < 10 { v.push(n); }
+                }
+                let mut out = String::new();
+                let mut firsts: Vec<Told> = Vec::new();
+                for (style, numbers) in &by {
+                    let all: Vec<Told> = numbers.iter().map(|n| told_of(page(genre, *n).unwrap())).collect();
+                    let new = numbers.iter().filter(|n| page(genre, **n).unwrap().contains("(rewrite ")).count();
+                    let pairs = |f: &dyn Fn(&Told, &Told) -> f64| mean((0..all.len()).flat_map(|i| (0..i).map(move |j| (i, j))).map(|(i, j)| f(&all[i], &all[j])));
+                    let next = mean(all.windows(2).map(|w| band_likeness(&w[0], &w[1])));
+                    let mut heard: BTreeMap<&str, usize> = BTreeMap::new();
+                    for t in &all { for (k, w) in &t.band { if *w >= 0.1 { *heard.entry(k).or_default() += 1; } } }
+                    let mut always: Vec<String> = heard.iter().filter(|x| *x.1 >= 8).map(|x| format!("{} {}", x.0, x.1)).collect();
+                    always.sort();
+                    let mut kinds: BTreeMap<&str, usize> = BTreeMap::new();
+                    for t in &all { for u in &t.turns { *kinds.entry(&u.1).or_default() += 1; } }
+                    let total: usize = kinds.values().sum();
+                    let inner = mean(all.iter().map(|t| {
+                        let mut c: BTreeMap<&str, usize> = BTreeMap::new();
+                        for u in &t.turns { *c.entry(&u.1).or_default() += 1; }
+                        c.values().max().copied().unwrap_or(0) as f64 / t.turns.len().max(1) as f64
+                    }));
+                    let same = pairs(&|a, b| {
+                        let hits = a.turns.iter().map(|x| b.turns.iter().filter(|y| x.1 == y.1).count()).sum::<usize>();
+                        hits as f64 / (a.turns.len() * b.turns.len()).max(1) as f64
+                    });
+                    let mut top: Vec<(usize, &str)> = kinds.iter().map(|k| (*k.1, *k.0)).collect();
+                    top.sort_by(|a, b| b.cmp(a));
+                    let top: Vec<String> = top.iter().take(3).map(|t| format!("{}x[{}]", t.0, t.1)).collect();
+                    out += &format!("REP {genre}|{style}|{}|{new}|{:.2}|{next:.2}|{}|{}|{:.1}|{}|{total}|{same:.3}|{:.2}|{:.2}|{inner:.2}|{}\n",
+                        all.len(), pairs(&band_likeness), heard.len(), always.join(", "), total as f64 / all.len().max(1) as f64,
+                        kinds.len(), pairs(&order_likeness), pairs(&when_likeness), top.join(" "));
+                    firsts.extend(all.into_iter().take(1));
+                }
+                let across = mean((0..firsts.len()).flat_map(|i| (0..i).map(move |j| (i, j))).map(|(i, j)| band_likeness(&firsts[i], &firsts[j])));
+                let order = mean((0..firsts.len()).flat_map(|i| (0..i).map(move |j| (i, j))).map(|(i, j)| order_likeness(&firsts[i], &firsts[j])));
+                out += &format!("ACROSS {genre}: two styles' bands {across:.2}, order {order:.2}\n");
+                println!("{out}");
+            });
+        }
+    });
+    panic!("(printed)");
+}
