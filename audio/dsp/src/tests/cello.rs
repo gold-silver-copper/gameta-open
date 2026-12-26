@@ -580,6 +580,97 @@ fn a_string_set_singing_goes_on_as_it_was_set(of: &Of) {
     assert!(falls <= if of.settles { 1 } else { 3 }, "{falls} of 6 fall out of it");
 }
 
+/// Three notes of one pitch in one bow, `loud` each: what the string gives the
+/// bridge, whether it slides, and the bow's speed and weight.
+fn leaned(of: &Of, seed: u32, loud: [f32; 3]) -> (Vec<f32>, Vec<bool>, Vec<(f32, f32)>) {
+    let pitch = of.size.midi(2) + 2.0;
+    let mut k = 0.0;
+    let asks = loud.map(|loud| {
+        k += 1.0;
+        Ask {
+            slur: k > 1.0,
+            loud,
+            vibrato: 1.0,
+            string: Some(2),
+            ..Ask::new(0.2 + (k - 1.0), 1.0, pitch)
+        }
+    });
+    let mut player = Cellist::of(&of.size, R, seed, &asks);
+    let (mut pull, mut slid, mut bow) = (Vec::new(), Vec::new(), Vec::new());
+    for _ in 0..(3.2 * R) as usize {
+        player.run();
+        let (_, slip, force) = player.cello().felt(2);
+        pull.push(force);
+        slid.push(slip != 0.0);
+        bow.push((player.bow().speed, player.bow().force));
+    }
+    (pull, slid, bow)
+}
+
+/// A note repeated in one bow is leaned on anew (portato): the bow lets up and
+/// leans in, 2 dB down at least and 3 up again; it neither stops, turns nor
+/// leaves the string, and the string does not go over to its octave for longer
+/// than a sixth of a second (one join of the six may, three on a bass).
+fn a_repeat_in_one_bow_is_leaned_on_anew(of: &Of) {
+    let at = |t: f32| (t * R) as usize;
+    let hz = crate::hz(of.size.midi(2) + 2.0);
+    let (mut flat, mut strays) = (Vec::new(), 0);
+    for seed in SEEDS {
+        let (pull, slid, bow) = leaned(of, seed, [-2.0, -4.0, -2.0]);
+        let drawn = &bow[at(0.5)..at(3.0)];
+        let way = drawn[0].0.signum();
+        assert!(drawn.iter().all(|b| b.0 * way > 0.0 && b.1 > 0.0), "seed {seed}: the bow stops");
+        let level = |t: f32| 20.0 * rms(&pull[at(t)..at(t + 0.05)]).log10();
+        let span = |a: f32, b: f32| (0..((b - a) / 0.02) as usize).map(move |k| a + 0.02 * k as f32);
+        for on in [1.2f32, 2.2] {
+            let before = span(on - 0.6, on - 0.4).map(level).sum::<f32>() / 10.0;
+            let low = span(on - 0.25, on + 0.1).map(level).fold(f32::MAX, f32::min);
+            let high = span(on, on + 0.35).map(level).fold(f32::MIN, f32::max);
+            if before - low < 2.0 || high - low < 3.0 {
+                flat.push((seed, on, before - low, high - low));
+            }
+            let doubled = span(on - 0.1, on + 0.6)
+                .filter(|t| lettings_go(&slid[at(*t)..at(t + 0.08)], R / hz) > 1.4)
+                .count();
+            strays += usize::from(doubled > 8);
+        }
+    }
+    assert!(flat.len() <= 1, "hardly leaned on: {flat:.1?}");
+    assert!(strays <= if of.settles { 1 } else { 3 }, "{strays} of 6 go to their octave");
+}
+
+/// How hard it is leaned on follows how loud the note is: a last repeat 6 dB
+/// louder than another swells 4 dB higher at least.
+fn a_louder_repeat_is_leaned_on_harder(of: &Of) {
+    let peak = |loud: f32| {
+        let (pull, ..) = leaned(of, 1, [-2.0, -2.0, loud]);
+        rms(&pull[(2.25 * R) as usize..(2.55 * R) as usize])
+    };
+    let (soft, hard) = (peak(-6.0), peak(0.0));
+    assert!(hard > 1.58 * soft, "{hard} over {soft}");
+}
+
+/// The hand goes on rocking through a repeat in one bow: just after it the
+/// note is rocked half as wide at least as just before.
+fn a_repeat_does_not_still_the_hand(of: &Of) {
+    let hz = crate::hz(of.size.midi(2) + 2.0);
+    let (mut before, mut after) = (0.0, 0.0);
+    for seed in SEEDS {
+        let (pull, ..) = leaned(of, seed, [-2.0, -2.0, -2.0]);
+        let rocks = |from: f32| {
+            let heard = (0..16).map(|k| {
+                let t = ((from + 0.0125 * k as f32) * R) as usize;
+                cents(pitch(&pull[t..t + (0.06 * R) as usize], hz), hz)
+            });
+            let (lo, hi) = heard.fold((f32::MAX, f32::MIN), |m, c| (m.0.min(c), m.1.max(c)));
+            hi - lo
+        };
+        before += rocks(0.75);
+        after += rocks(1.22);
+    }
+    assert!(after > 0.5 * before, "{after:.0} cents after, {before:.0} before");
+}
+
 /// A note longer than a bow is drawn in several: eight seconds of it are as
 /// loud to the end as two are, within 3 dB.
 fn a_long_note_does_not_starve(of: &Of) {
@@ -761,6 +852,9 @@ macro_rules! laws {
                 a_stopped_string_is_as_stiff_as_its_length_makes_it,
                 a_players_notes_are_well_bowed,
                 a_long_note_does_not_starve,
+                a_repeat_in_one_bow_is_leaned_on_anew,
+                a_louder_repeat_is_leaned_on_harder,
+                a_repeat_does_not_still_the_hand,
                 a_harder_bow_is_brighter_and_a_light_one_keeps_the_note,
             ];)*
         }
