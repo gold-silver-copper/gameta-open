@@ -142,10 +142,39 @@ pub fn infinity(n: u64) -> i64 {
 /// used to go round evenly for ever, each by its own step: two whose steps
 /// were near went round together, and within the songs of one style a choice
 /// tied to the style's could come out the same twenty times running.)
+pub static FAR: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+thread_local! { pub static DRAWN: std::cell::RefCell<Vec<(String, usize, usize)>> = const { std::cell::RefCell::new(Vec::new()) }; }
+
+/// The sixteen places in an order drawn for it, each `far` or more (round
+/// the ring) from the one before.
+fn own_order(deal: u64, far: u64) -> [u64; 16] {
+    for go in 0..64 {
+        let mut left: Vec<u64> = (0..16).collect();
+        let mut out = [0; 16];
+        let mut last = None;
+        let mut ok = true;
+        for (i, slot) in out.iter_mut().enumerate() {
+            let fits: Vec<u64> = left.iter().copied().filter(|x| last.is_none_or(|l: u64| {
+                let off = (x + 16 - l) % 16;
+                off.min(16 - off) >= far
+            })).collect();
+            let Some(x) = fits.get((dice(seed::mix(deal, go), i as u64) * fits.len() as f64) as usize).copied() else { ok = false; break };
+            *slot = x;
+            last = Some(x);
+            left.retain(|y| *y != x);
+        }
+        if ok { return out; }
+    }
+    std::array::from_fn(|k| (k as u64 * 7) % 16)
+}
+
 pub fn share(which: u64, number: u64) -> f64 {
     let (hand, k) = (number / 16, number % 16);
     let deal = seed::mix(which, seed::mix(0x5EED, hand));
     let stride = [5, 7, 9, 11].get((deal & 3) as usize).copied().unwrap_or(7);
-    let place = (k * stride + (deal >> 2)) % 16;
+    let place = match FAR.load(std::sync::atomic::Ordering::Relaxed) {
+        0 => (k * stride + (deal >> 2)) % 16,
+        far => own_order(deal, far - 1).get(k as usize).copied().unwrap_or(0),
+    };
     (place as f64 + dice(deal, k)) / 16.0
 }

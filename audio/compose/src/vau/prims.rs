@@ -804,6 +804,7 @@ fn between(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
     // (Wide enough for any two whole numbers.)
     let n = (i128::from(b) - i128::from(a) + 1).max(1);
     let k = ((ev.draw(call) * n as f64) as i128).clamp(0, n - 1);
+    chance::DRAWN.with(|d| d.borrow_mut().push((call.to_string(), k as usize, n as usize)));
     Ok(number(Q::bars(
         i64::try_from(i128::from(a) + k).unwrap_or(a),
     )))
@@ -812,6 +813,7 @@ fn between(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
 /// `(pick a b c)`: one of them; only that one is looked at.
 fn pick(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
     let k = (ev.draw(call) * x.len() as f64) as usize;
+    chance::DRAWN.with(|d| d.borrow_mut().push((call.to_string(), k, x.len())));
     match x.get(k) {
         Some(n) => ev.eval(n, here),
         None => call.fault("a pick of nothing"),

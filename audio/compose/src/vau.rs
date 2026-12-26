@@ -16,7 +16,7 @@
 mod beats;
 mod books;
 mod breathe;
-mod chance;
+pub mod chance;
 pub mod eval;
 pub mod facts;
 pub mod ground;
