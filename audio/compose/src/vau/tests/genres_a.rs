@@ -7,7 +7,7 @@
 use crate::pattern::time::Q;
 use crate::vau::eval::{Eval, Here, Names, Value, World};
 use crate::vau::music::What;
-use crate::vau::read::{Node, page, read};
+use crate::vau::read::{Form, Node, page, read};
 use crate::vau::{books, facts, play, song, tape};
 use std::collections::BTreeMap;
 use std::rc::Rc;
@@ -65,7 +65,14 @@ const GENRES: [Genre; 4] = [
             &["a-tempo"],
             &["a-room"],
             // (What is written is written for its metre.)
-            &["a-meter", "a-plan", "themes", "a-band", "sections"],
+            &[
+                "a-meter",
+                "a-plan",
+                "themes",
+                "a-band",
+                "sections",
+                "whole-song",
+            ],
         ],
     },
 ];
@@ -149,7 +156,9 @@ fn written(g: &'static Genre, d: Draw, number: u64) -> Result<String, String> {
     let told = |f: crate::vau::read::Fault| format!("{number}: {f}");
     ev.learn(crate::vau::WORDS, &here).map_err(told)?;
     ev.text(g.book, &text, &here).map_err(told)?;
-    let call = read(g.book, "(write)").map_err(told)?;
+    let whole = here.names.get("whole-song").is_some();
+    let call = if whole { "(whole-song)" } else { "(write)" };
+    let call = read(g.book, call).map_err(told)?;
     match ev.eval(&call[0], &here).map_err(told)? {
         Value::Code(c) => {
             let all = c
@@ -649,6 +658,157 @@ struct Fugue {
     sour: f64,
     sour_control: f64,
     home: bool,
+    /// What the subject had become in each scene, and what is wrong with it.
+    ways: Vec<&'static str>,
+    wrong: Vec<String>,
+}
+
+/// What a phrase is as bar `at` begins: on the page, or as last rewritten.
+fn as_it_is(p: &Played, name: &str, at: f64) -> Option<Node> {
+    let versions = p.song.versions.iter();
+    let last = versions.rfind(|v| v.phrase == name && v.from <= at + 1e-6);
+    if let Some(v) = last {
+        return read("v", &v.text).ok()?.into_iter().next();
+    }
+    let trees = read("page", &p.page).ok()?;
+    let is = |t: &&Node| {
+        t.head() == Some("phrase") && t.list().and_then(|l| l.get(1)?.word()) == Some(name)
+    };
+    trees.iter().find(is)?.list()?.get(2).cloned()
+}
+
+/// A written tune: its key (that of the song, if it says none), its degrees
+/// and their beats. Read here, so that the edits are not judged by themselves.
+fn written_tune(n: &Node, key: i32) -> Option<(i32, Vec<(i64, f64)>)> {
+    let list = n.list()?;
+    if n.head() == Some("with") {
+        let word = list.get(1)?.list()?.get(1)?.word()?;
+        return written_tune(list.last()?, crate::vau::prims::tonic(word)?);
+    }
+    let note = |n: &Node| -> Option<(i64, f64)> {
+        let l = n.list()?;
+        let beats = match &l.get(1)?.form {
+            Form::Num(q, _) => q.to_f64(),
+            _ => return None,
+        };
+        Some((l.first()?.to_string().parse().ok()?, beats))
+    };
+    (n.head() == Some("tune")).then_some(())?;
+    Some((key, list[1..].iter().map(note).collect::<Option<_>>()?))
+}
+
+/// The notes of bar `k` of a tune (from 0), one that goes over its edge cut.
+fn bar_of(t: &[(i64, f64)], k: usize) -> Vec<(i64, f64)> {
+    let (from, to) = (4.0 * k as f64, 4.0 * k as f64 + 4.0);
+    let mut at = 0.0;
+    let mut out = Vec::new();
+    for (d, len) in t {
+        let (a, b) = (f64::max(at, from), f64::min(at + len, to));
+        if b > a + 1e-9 {
+            out.push((*d, b - a));
+        }
+        at += len;
+    }
+    out
+}
+
+/// How a tune is made of the subject, if it is.
+fn made_of(t: &[(i64, f64)], subject: &[(i64, f64)]) -> Option<&'static str> {
+    let same = |a: &[(i64, f64)], b: &[(i64, f64)], turn: i64, pace: f64| {
+        a.len() == b.len()
+            && a.iter().zip(b).all(|(x, y)| {
+                (x.1 - y.1 * pace).abs() < 1e-9 && x.0 - a[0].0 == turn * (y.0 - b[0].0)
+            })
+    };
+    for (way, turn, pace) in [
+        ("itself", 1, 1.0),
+        ("mirror", -1, 1.0),
+        ("slow", 1, 2.0),
+        ("slow mirror", -1, 2.0),
+    ] {
+        if same(t, subject, turn, pace) {
+            return Some(way);
+        }
+    }
+    let units = [
+        ("sequence", bar_of(subject, 0), 1.0),
+        ("sequence", bar_of(subject, 1), 1.0),
+        ("quick sequence", bar_of(subject, 0), 0.5),
+    ];
+    units.into_iter().find_map(|(way, unit, pace)| {
+        let whole = t.len() > unit.len() && t.len().is_multiple_of(unit.len());
+        let all = t.chunks(unit.len()).all(|c| same(c, &unit, 1, pace));
+        (whole && all).then_some(way)
+    })
+}
+
+/// Each scene of a fugue: what the subject has become by then is made of it,
+/// and whoever has it in the cast sings that, note for note; whoever else is
+/// in the cast, and does not rest, is heard.
+fn followed(p: &Played) -> (Vec<&'static str>, Vec<String>) {
+    let (mut ways, mut wrong) = (Vec::new(), Vec::new());
+    let lines = parts(&p.song);
+    let seed = as_it_is(p, "subject", -1.0).and_then(|n| written_tune(&n, p.song.key));
+    let Some((_, first)) = seed else {
+        return (ways, vec!["no subject".into()]);
+    };
+    for s in super::scenes(&p.page) {
+        let bar = s.from + 1.0;
+        let Some(cast) = as_it_is(p, "cast", s.from) else {
+            wrong.push(format!("bar {bar}: no cast"));
+            continue;
+        };
+        for c in cast.list().unwrap_or_default().iter().skip(1) {
+            let l = c.list().unwrap_or_default();
+            let (who, does) = (l[0].to_string(), l[1].to_string());
+            // (Its last notes may be drawn out: a song slows at its end.)
+            let sung: Vec<_> = (lines.get(&who).into_iter())
+                .flat_map(|v| line_of(v))
+                .filter(|n| {
+                    let at = n.0.to_f64();
+                    s.from - 1e-6 <= at && at < s.from + s.bars - 1e-6
+                })
+                .collect();
+            if sung.is_empty() != (does == "rests") {
+                wrong.push(format!("bar {bar}: {who} {does}: {} notes", sung.len()));
+            }
+            if does != "subject" {
+                continue;
+            }
+            let now = as_it_is(p, "subject", s.from).and_then(|n| written_tune(&n, p.song.key));
+            let Some((key, tune)) = now else {
+                wrong.push(format!("bar {bar}: no tune to read"));
+                continue;
+            };
+            match made_of(&tune, &first) {
+                Some(way) => ways.push(way),
+                None => wrong.push(format!("bar {bar}: not of the subject: {tune:?}")),
+            }
+            let mut at = s.from;
+            for (k, (d, beats)) in tune.iter().enumerate() {
+                let Some(n) = sung.get(k) else {
+                    wrong.push(format!("bar {bar}: {who} stops at note {k}"));
+                    break;
+                };
+                let on_time = (n.0.to_f64() - at).abs() < 1e-6;
+                at += beats / 4.0;
+                let Some((d0, n0)) = tune.first().zip(sung.first()) else {
+                    break;
+                };
+                let (up, heard) = (d - d0.0, n.2 - n0.2);
+                let same = (up.signum() as f32 - if heard == 0.0 { 0.0 } else { heard.signum() })
+                    .abs()
+                    < 0.5;
+                // (Its tonic is its key's, whatever its mode.)
+                let home = d.rem_euclid(7) != 1 || (n.2.round() as i32 - key).rem_euclid(12) == 0;
+                if !(on_time && same && home) {
+                    wrong.push(format!("bar {bar}: {who} note {k} is {} for {d}", n.2));
+                    break;
+                }
+            }
+        }
+    }
+    (ways, wrong)
 }
 
 fn fugue(p: &Played, g: &'static Genre, d: Draw, number: u64) -> Option<Fugue> {
@@ -657,13 +817,8 @@ fn fugue(p: &Played, g: &'static Genre, d: Draw, number: u64) -> Option<Fugue> {
         .filter(|(who, _)| matches!(&**who, "treble" | "alto" | "tenor" | "bass"))
         .map(|(_, v)| line_of(&v))
         .collect();
-    let expected = (song_sections(&p.page).iter())
-        .map(|s| {
-            let text = s.to_string();
-            // (A voice written to go with it is free too, and no entry.)
-            text.matches("(free ").count() - text.matches("(free (tune").count()
-        })
-        .sum();
+    let (ways, wrong) = followed(p);
+    let expected = ways.iter().filter(|w| **w == "itself").count();
     let mut all: Vec<(Q, f32)> = voices.iter().flat_map(|v| entries(v, &subject)).collect();
     all.sort_by_key(|x| tick(x.0));
     let found = all.len();
@@ -678,13 +833,11 @@ fn fugue(p: &Played, g: &'static Genre, d: Draw, number: u64) -> Option<Fugue> {
     let bars = p.song.music.len.0.to_f64();
     let (parallels, sour) = motion(&beats(&voices, bars));
     let (parallels_control, sour_control) = motion(&beats(&shuffled(&voices, number), bars));
-    let sections = song_sections(&p.page);
-    let last = sections.last().map(ToString::to_string).unwrap_or_default();
     let bass = parts(&p.song).get("bass").and_then(|b| b.last().copied());
     let tonic = bass.is_some_and(|b| (b.2.round() as i32 - p.song.key).rem_euclid(12) == 0);
-    let away = sections
-        .iter()
-        .any(|s| s.to_string().contains("(with (key "));
+    let moved = |n: Option<Node>| n.is_some_and(|n| n.head() == Some("with"));
+    let away = (p.song.versions.iter())
+        .any(|v| v.phrase == "subject" && v.text.contains("(mode ") && v.from > 0.0);
     Some(Fugue {
         expected,
         found,
@@ -693,7 +846,9 @@ fn fugue(p: &Played, g: &'static Genre, d: Draw, number: u64) -> Option<Fugue> {
         parallels_control,
         sour,
         sour_control,
-        home: !last.contains("(with (key ") && tonic && away,
+        home: !moved(as_it_is(p, "ground", bars)) && tonic && away,
+        ways,
+        wrong,
     })
 }
 
@@ -748,6 +903,12 @@ fn sameness(g: &'static Genre, kind: &'static str, all: &[Played]) -> Vec<(Strin
         (what.to_owned(), tally.len(), most as f64 / n as f64)
     };
     let forms = all.iter().map(|p| {
+        // (Scenes that are phrases, as they are played.)
+        if p.page.contains("(until ") {
+            let all = super::scenes(&p.page).into_iter();
+            let s: Vec<String> = all.map(|s| format!("{} {}", s.role, s.bars)).collect();
+            return s.join(" ");
+        }
         let s: Vec<String> = (song_sections(&p.page).iter())
             .map(|t| {
                 let l = t.list().unwrap_or_default();
@@ -973,6 +1134,9 @@ fn marks(g: &'static Genre) -> (Vec<String>, Vec<String>) {
             if kind == "concerto" && matches!(&*what, "forms" | "bass first full") {
                 check(most <= 0.4, format!("V {kind} {what}: commonest {most:.2}"));
             }
+            if kind == "fugue" && what == "forms" {
+                check(n >= 36, format!("V {kind} {n} forms, commonest {most:.2}"));
+            }
             println!("V {kind} {what}: {n} different, commonest {most:.2}");
         }
         if g.book == "baroque" {
@@ -1067,6 +1231,32 @@ fn marks(g: &'static Genre) -> (Vec<String>, Vec<String>) {
                     "B2 entries that are the subject {x} of {e} in {} fugues",
                     f.len()
                 ),
+            );
+            let wrong: Vec<String> = (f.iter().zip(ALL))
+                .flat_map(|(x, n)| x.wrong.iter().map(move |w| format!("{n} {w}")))
+                .collect();
+            check(
+                wrong.is_empty(),
+                format!(
+                    "B2 what is sung is what the subject has become: {} wrong {:?}",
+                    wrong.len(),
+                    wrong.iter().take(12).collect::<Vec<_>>()
+                ),
+            );
+            let mut kinds: BTreeMap<&str, usize> = BTreeMap::new();
+            for w in f.iter().flat_map(|x| &x.ways) {
+                *kinds.entry(w).or_default() += 1;
+            }
+            let of_three = share(&f, |x| {
+                x.ways
+                    .iter()
+                    .collect::<std::collections::BTreeSet<_>>()
+                    .len()
+                    >= 3
+            });
+            check(
+                of_three == 1.0,
+                format!("B9 at least three ways of the subject in {of_three:.2}: {kinds:?}"),
             );
             check(
                 f.iter().all(|x| x.exposition_ok),
