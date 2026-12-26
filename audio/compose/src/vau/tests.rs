@@ -5,6 +5,7 @@ use crate::pattern::time::Q;
 
 mod alike;
 mod editor;
+mod engines;
 mod genres_a;
 mod genres_b;
 mod growing;

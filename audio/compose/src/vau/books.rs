@@ -165,6 +165,7 @@ pub fn shelf(name: &str) -> Option<String> {
         "hymn" => include_str!("../../songs/hymn.vau"),
         "craft" => include_str!("../../songs/craft.vau"),
         "living" => include_str!("../../songs/living.vau"),
+        "living-engines" => include_str!("../../songs/living-engines.vau"),
         "breaking" => include_str!("../../songs/breaking.vau"),
         "rewriting" => include_str!("../../songs/rewriting.vau"),
         "forms" => include_str!("../../songs/forms.vau"),

@@ -24,9 +24,10 @@
   (let b (/ (form-bars m) 2))
   (form-of (if (< b 4) 4 b) (nth m 2) (nth m 3) m))
 ; ---- How hot ----
-; Only a finale is hotter than 0.95.
+; Only a finale is hotter than 0.95. (And none is a quarter: it would be
+; written 3/4, and a heat is read as a decimal.)
 (op form-heated (h m) here
-  (form-of (nth m 1) (nth m 2) (if (< 0.95 h) 0.95 (if (< h 0.2) 0.2 h)) m))
+  (form-of (nth m 1) (nth m 2) (if (< 0.95 h) 0.95 (if (< h 0.2) 0.2 (if (= (* 4 h) (floor (* 4 h))) (+ h 1/100) h))) m))
 (op hotter (by m) here (form-heated (+ (form-heat m) by) m))
 (op cooler (by m) here (form-heated (- (form-heat m) by) m))
 ; From one heat to another as the song goes on.
