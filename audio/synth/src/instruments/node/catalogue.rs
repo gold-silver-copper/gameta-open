@@ -11,12 +11,12 @@
 use super::Listed;
 use super::{
     AcidSynth, ChipDrums, FmSynth, Gabber, Grand, Hands, ModelKit, Modelled, Nylon, PipePads,
-    PipePedal, Riser, Supersaws, Tonewheels, WaveSynth, gabber, modelled, riser,
+    PipePedal, Riser, Supersaws, Tines, Tonewheels, WaveSynth, gabber, modelled, riser,
 };
 use super::{
-    Band, Bars, Brass, Cello, Chip, Choirs, Drum, EightPreset, Eights, Guitar, Kit, Lutes, Machine, Pad, Pick, Pipes, Strings,
-    Stroke, Swell, Wobble, Woodwind, Wub, band, blown, bowed, cello, chip, eight, guitar, kit, machine, pad,
-    played, struck, sung, synth, wobble,
+    Band, Bars, Brass, Cello, Chip, Choirs, Drum, EightPreset, Eights, Guitar, Kit, Lutes, Machine,
+    Pad, Pick, Pipes, Strings, Stroke, Swell, Wobble, Woodwind, Wub, band, blown, bowed, cello,
+    chip, eight, guitar, kit, machine, pad, played, struck, sung, synth, tines, wobble,
 };
 use crate::instruments::Kind as Role;
 use crate::instruments::Played;
@@ -505,6 +505,9 @@ pub fn catalogue() -> Vec<Box<dyn Entry>> {
     }));
     all.extend(rows(struck::STRUCK_PRESETS, "Bars", |p| {
         (Bars::new(*p), p.name, p.says, p.kind)
+    }));
+    all.extend(rows(tines::PRESETS, "Tines", |p| {
+        (Tines::new(*p), p.name, p.says, p.kind)
     }));
     all.extend(rows(&played::HANDS, "Hands", |p| {
         (Hands::new(*p), p.name(), p.says(), p.kind())
