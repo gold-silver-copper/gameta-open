@@ -48,6 +48,9 @@
 ; One beat of the string another.
 (op in-beat (which new m) here
   (item-by-item (vau (c k all) there (if (= k which) '(several ,new) c)) (source m here)))
+; The chords, all of them so many steps on: where the riff walks to.
+(op walked-on (by m) here
+  (item-by-item (vau (c k all) there '(,(+ 1 (mod (+ by (- (eval (called c) here) 1)) 7)) ,(nth c 1))) (source m here)))
 ; ---- The hands ----
 ; Hands and feet at once, on every eighth.
 (op hammered ('w) here "x-x-")
@@ -72,6 +75,10 @@
   (let at-first (eval '(carried ,the-howl ,turn ,sour (quote (chords (0 2) (0 2) (0 2) (0 2)))) here))
   (let refit '(rewrite way (carried theme ,turn ,sour)))
   (let hacking '(l (rewrite riff (hacked hacks)) (rewrite hacks turned-round)))
+  ; Up the neck with all of it, and down further than that.
+  (let uphill '(rewrite way (walked-on ,(pick 2 1 3))))
+  (let downhill '(rewrite way (walked-on ,(pick -3 -4))))
+  (let homing (if (= (eval (called (nth at-first 4)) here) 1) '(l) '(l (rewrite way brought-home))))
   (let howled '(bow (loop (free theme))))
   (let struck-by (vau (feet hands) there '(rewrite beat (played-by kick ,feet) (played-by snare ,hands))))
   (let punk (struck-by 'heavy 'swaying))
@@ -95,7 +102,7 @@
     (phrase hacks (then ,@(pick
       '(l (in-bar 2 doubled-up) turned-round (in-bar 1 (moved-by 1)) (in-bar 1 doubled-up) (in-bar 2 turned-round))
       '(l (in-bar 1 turned-round) (in-bar 2 doubled-up) (in-bar 2 (moved-by 1)) turned-round (in-bar 2 doubled-up))
-      '(l turned-round (in-bar 1 doubled-up) (in-bar 2 (moved-by -1)) (in-bar 2 turned-round) (in-bar 2 doubled-up))
+      '(l turned-round (in-bar 1 doubled-up) (in-bar 2 (moved-by 2)) (in-bar 2 turned-round) (in-bar 2 doubled-up))
       '(l (in-bar 1 (moved-by 1)) (in-bar 1 doubled-up) (in-bar 2 turned-round) turned-round (in-bar 1 doubled-up)))))
     (phrase wrist (join ,(pick "Xxxx" "X-xx") ,(pick "xxxx" "Xxxx" "x-xx" "X-xx") ,(pick "Xxxx" "X-xx" "xxxx" "x-xx") ,(pick "xxxx" "X-xx" "Xxxx" "x-xx")))
     (phrase axe (pulse wrist (free (fifths (low (low (laid riff way)))))))
@@ -133,25 +140,26 @@
         '(l
           ,blast
           storm
-          ,punk
+          ,punk ,uphill
           grind
-          ,@(pick '(l) '(l howl))
+          ,@(pick '(l) '(l ,refit howl))
           ,hammer (rewrite theme (raised 2)) ,refit (rewrite storm (hotter 0.02) (joined-by ,howled))
           storm
-          ,@hacking
+          ,@hacking ,downhill
           ,(one-left 'still 0.34)
-          ,march ,break-off ,@(if (< 0 (count stretched)) '(l (rewrite grind longer)) '(l))
+          ,march ,break-off ,uphill ,@(if (< 0 (count stretched)) '(l (rewrite grind longer)) '(l))
           grind)
         '(l
+          ,@(pick '(l ,thinly) '(l))
           grind
           ,blast
           storm
           (rewrite theme turned-under) ,refit
           howl
-          ,punk (rewrite grind ,@stretched (hotter 0.04))
+          ,punk ,uphill (rewrite grind ,@stretched (hotter 0.04) (joined-by (wall (loop axe))) (joined-by (mate (loop axe))))
           grind
-          ,@(pick '(l) '(l ,(one-left 'still 0.38)))
-          ,break-off ,blast (rewrite storm (joined-by ,howled))
+          ,@(pick '(l) '(l ,downhill ,(one-left 'still 0.38)))
+          ,break-off ,blast (rewrite theme (moved-by -2)) ,refit (rewrite storm (joined-by ,howled))
           storm
           ,march)
         '(l
@@ -159,11 +167,11 @@
           storm
           (rewrite theme halves-traded) ,refit ,@hacking
           ,(one-left 'still 0.36)
-          ,march ,@(pick '(l) '(l (rewrite grind longer)))
+          ,march ,uphill ,@(pick '(l) '(l (rewrite grind longer)))
           grind
-          ,hammer ,break-off (rewrite storm (cooler 0.03) (joined-by ,howled))
+          ,hammer ,break-off ,refit (rewrite storm (cooler 0.03) (joined-by ,howled))
           storm
-          ,punk ,@(pick '(l ,thinly) '(l))
+          ,punk ,downhill ,@(pick '(l ,thinly) '(l))
           grind
           ,march))
       ; (A bar of three is shorter: there is time for the tune alone.)
@@ -175,8 +183,8 @@
       (rewrite storm the-finale (left-by at) (joined-by ,howled) (joined-by (at 9 ,(pick blast hammer))))
       storm
       ,@(pick
-        '(l (rewrite way homeward) (section 8 close ,(warmth 0.3) (over way) (guitars (leave 4 (loop axe)))))
+        '(l ,@homing (section 8 close ,(warmth 0.3) (over way) (guitars (leave 4 (loop axe)))))
         '(l (rewrite way homeward) (section 4 close ,(warmth 0.8) (over way) (drums (loop (eight beat spill))) (guitars (loop axe)) ,@(both '(loop axe)) (bass (loop axe-low)) (breath 3)))
         '(l (rewrite way homeward) (section 4 close ,(warmth 0.8) (over way) (drums (loop (eight beat spill))) (guitars (loop axe)) ,@(both '(loop axe)) (bass (loop axe-low)) (breath 3)))
-        '(l (rewrite way homeward) (section 8 close ,(warmth 0.42) (over way) (guitars (leave 4 (loop axe))) (bow (leave 4 (loop (free theme))))))
+        '(l ,@homing (section 8 close ,(warmth 0.42) (over way) (guitars (leave 4 (loop axe))) (bow (leave 4 (loop (free theme))))))
         '(l (section 8 close ,(warmth 0.27) (over way) (guitars (leave 4 (far (loop sung))))))))))

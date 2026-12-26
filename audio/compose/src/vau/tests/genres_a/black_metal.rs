@@ -5,6 +5,7 @@
 
 use crate::vau::eval::version_file;
 use crate::vau::music::What;
+use crate::vau::play;
 use crate::vau::prims::{mode, tonic};
 use crate::vau::read::{Node, read};
 use crate::vau::tests::rewriting::{never_said, unheard};
@@ -223,6 +224,18 @@ fn not_itself(p: &Piece) -> Vec<String> {
             format!("bar {}: {} changes nothing", v.from + 1.0, v.said),
         );
     }
+    // Every note is written where its player has it: none is moved an octave.
+    // (A test has a process of its own: nobody else writes here.)
+    play::REACHED.lock().unwrap().clear();
+    let song = crate::vau::song("page", &p.page, books::shelf).unwrap();
+    play::score(&song).map_err(|e| e.0).unwrap();
+    for (who, (lo, hi), _, line) in std::mem::take(&mut *play::REACHED.lock().unwrap()) {
+        let out = line.iter().filter(|n| !(lo..=hi).contains(&n.2)).count();
+        say(
+            out == 0,
+            format!("{who} has {out} notes outside {lo} to {hi}"),
+        );
+    }
     let (edits, idle) = unheard(p);
     say(edits >= 8, format!("{edits} edits"));
     say(idle.is_empty(), format!("nobody hears {idle:?}"));
@@ -270,10 +283,17 @@ fn not_itself(p: &Piece) -> Vec<String> {
             there.entry(&b.who).or_default().insert(bar);
         }
         for (who, bars) in there {
-            // (A chord is held for two bars or more.)
+            // (A chord is held for two bars or more; and the drums go first,
+            // half way through a close.)
             let last = bars.iter().next_back().copied().unwrap_or(0);
+            let left = s.bars as i64 - last;
+            let may = match who {
+                "held" => 8,
+                "drums" if s.role == "close" => s.bars as i64 / 2 + 1,
+                _ => 2,
+            };
             say(
-                last + 2 >= s.bars as i64 || (who == "held" && last + 8 >= s.bars as i64),
+                left <= may,
                 format!("bar {}: {who} stops after {last}", s.from + 1.0),
             );
         }
