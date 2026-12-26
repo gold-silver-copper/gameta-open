@@ -952,7 +952,8 @@ fn a_string_loses_the_more_the_higher_and_as_much_on_every_note() {
         let ring = |db: f32| {
             let mut string = KsString::new(RATE, 40.0, freq, 9.0, 1.0, 3);
             string.wear(db);
-            string.pulse(1.0, 0.11, 0.9);
+            // (No partial asked for stands on a node of 0.07.)
+            string.pulse(1.0, 0.07, 0.9);
             take(RATE as usize, || string.run(0.0))
         };
         let (plain, worn) = (ring(0.0), ring(8.0));
