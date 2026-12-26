@@ -276,12 +276,19 @@ const DIRECT: (f32, f32) = (3.2, 6500.0);
 /// How far the bass is to the left and the top to the right (-1..1).
 const WIDTH: f32 = 0.3;
 /// How loud each register is voiced.
-const VOICED: [(f32, f32); 8] = [
+const VOICED: [(f32, f32); 14] = [
     (24.0, 2.8),
     (36.0, 3.2),
-    (48.0, 1.75),
-    (60.0, 1.14),
-    (72.0, 1.12),
+    (44.0, 2.4),
+    (48.0, 2.23),
+    // (The last key of two strings, and the first of three.)
+    (53.0, 2.43),
+    (54.0, 1.41),
+    (57.0, 1.41),
+    (60.0, 1.4),
+    (66.0, 1.37),
+    (72.0, 1.32),
+    (78.0, 1.19),
     (84.0, 1.02),
     (96.0, 0.66),
     (108.0, 4.0),
