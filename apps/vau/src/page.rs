@@ -45,6 +45,9 @@ pub struct Line {
     /// For each character, when the innermost expression around it that
     /// ever sounds first begins and last ends (bars; none if none does).
     pub heard: Vec<Option<(f32, f32)>>,
+    /// The bar it is given its row: those written at one bar all at once, so
+    /// that none pushes another down as it is typed.
+    pub laid: f64,
     /// The bar its first letter is written, and letters a bar after.
     pub written: f64,
     pub pace: f64,
@@ -277,14 +280,17 @@ pub struct Phrase {
     pub versions: Vec<PhraseVersion>,
 }
 
-/// Line span and timing of an inline `(section ...)` on a living page (used to
-/// keep at most one already-played scene visible above the playing scene).
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct SectionSpan {
-    pub start_line: u32,
-    pub end_line: u32,
-    pub from: f64,
-    pub to: f64,
+impl Phrase {
+    /// The version in force before version `v` (one of several written at the
+    /// same bar is never heard).
+    pub fn before(&self, v: usize) -> usize {
+        let from = |k: usize| self.versions.get(k).map_or(0.0, |v| v.from);
+        let mut k = v.saturating_sub(1);
+        while k > 0 && (from(k) - from(v)).abs() < 1e-6 {
+            k -= 1;
+        }
+        k
+    }
 }
 
 /// One section of a song on the form timeline (in real bars).
@@ -349,8 +355,6 @@ pub struct Page {
     pub phrases: Vec<Phrase>,
     /// For each original page line `l`, `Some(phrase_idx)` if owned by a `Phrase`.
     pub line_phrase: Vec<Option<u32>>,
-    /// Inline `(section ...)` line spans on living pages (empty on classic pages).
-    pub section_spans: Vec<SectionSpan>,
 }
 
 /// Minimum spacing (seconds) between consecutive chord knocks so any 1-second
@@ -406,7 +410,6 @@ impl Default for Page {
             knocks: Vec::new(),
             phrases: Vec::new(),
             line_phrase: Vec::new(),
-            section_spans: Vec::new(),
         }
     }
 }
@@ -565,11 +568,6 @@ impl Page {
         } else {
             (Vec::new(), vec![None; line_count])
         };
-        let section_spans = if has_versions {
-            scan_section_spans(&chars, &read, &lits, &line_phrase)
-        } else {
-            Vec::new()
-        };
         let phrase_widest = phrases
             .iter()
             .flat_map(|p| p.versions.iter())
@@ -641,7 +639,6 @@ impl Page {
             knocks,
             phrases,
             line_phrase,
-            section_spans,
         };
         page.lines = lines(chars, &read, &page.lits);
         for line in &mut page.lines {
@@ -1003,7 +1000,8 @@ fn lines(chars: Vec<Vec<char>>, read: &Read, lits: &[Lit]) -> Vec<Line> {
 /// When each line is written: a bar before it first sounds (the opening
 /// as the song begins); a line that never sounds with the next one that
 /// does. Lines written at one bar are written one after another, fast
-/// enough to be done when they sound.
+/// enough to be done when they sound; those that sound before the rest could
+/// be (a song's first) come before it.
 fn schedule(lines: &mut [Line]) {
     let mut at = vec![0.0; lines.len()];
     let mut next = None;
@@ -1028,7 +1026,11 @@ fn schedule(lines: &mut [Line]) {
         let span = sounds.map_or(OPENING, |s| s - when).clamp(0.5, OPENING);
         let pace = (letters as f64 / span).max(PACE);
         let mut done = 0usize;
-        for line in batch {
+        let (at_once, rest): (Vec<_>, Vec<_>) = batch
+            .iter_mut()
+            .partition(|l| l.first.is_some_and(|f| f < when + span));
+        for line in at_once.into_iter().chain(rest) {
+            line.laid = when;
             line.written = when + done as f64 / pace;
             line.pace = pace;
             done += line.chars.len() - line.indent;
@@ -2193,15 +2195,7 @@ fn build_phrases(
                 (s.max(0.0), e.max(s).min(from))
             };
             // Diff against the last version strictly before this timestamp (handles same-bar chains).
-            let mut prev_i = vi - 1;
-            while prev_i > 0
-                && phrase
-                    .versions
-                    .get(prev_i)
-                    .is_some_and(|v| (v.from - from).abs() < 1e-6)
-            {
-                prev_i -= 1;
-            }
+            let prev_i = phrase.before(vi);
             let diff = match (phrase.versions.get(prev_i), phrase.versions.get(vi)) {
                 (Some(prev_v), Some(cur_v)) => Some(diff_versions(
                     &prev_v.rows,
@@ -2256,55 +2250,6 @@ fn classify_phrase_role(name: &str, versions: &[PhraseVersion]) -> PhraseRole {
     } else {
         PhraseRole::Other
     }
-}
-
-/// Scans inline `(section ...)` forms in the song body (outside `(phrase ...)`),
-/// pairing each with its `[from, to)` bar span from `page_lits`.
-fn scan_section_spans(
-    chars: &[Vec<char>],
-    read: &Read,
-    page_lits: &[Lit],
-    line_phrase: &[Option<u32>],
-) -> Vec<SectionSpan> {
-    let mut spans = Vec::new();
-    for (l, row) in chars.iter().enumerate() {
-        if line_phrase.get(l).copied().flatten().is_some() {
-            continue;
-        }
-        for (c, _) in row.iter().enumerate() {
-            let open = Pos {
-                line: l as u32,
-                col: c as u32,
-            };
-            if read.class(open) != Some(Class::Open) {
-                continue;
-            }
-            if word_at(chars, open.line, open.col + 1) != Some("section") {
-                continue;
-            }
-            let Some(close) = read.end(open) else {
-                continue;
-            };
-            let mut from = f64::INFINITY;
-            let mut to = f64::NEG_INFINITY;
-            for lit in page_lits {
-                if lit.start >= open && lit.end <= close {
-                    from = from.min(lit.from);
-                    to = to.max(lit.to);
-                }
-            }
-            if from.is_finite() && to > from {
-                spans.push(SectionSpan {
-                    start_line: open.line,
-                    end_line: close.line,
-                    from,
-                    to,
-                });
-            }
-        }
-    }
-    spans.sort_by(|a, b| a.from.total_cmp(&b.from));
-    spans
 }
 
 /// Tokenizes rendered phrase rows into s-expression tokens: `(`, `)`, quoted

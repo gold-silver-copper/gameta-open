@@ -9,7 +9,7 @@ use std::sync::Arc;
 use std::sync::atomic::Ordering;
 use std::time::Duration;
 use wasm_bindgen::JsValue;
-use web_sys::{AudioContext, AudioContextOptions, AudioParam, GainNode};
+use web_sys::{AudioContext, AudioContextOptions, AudioContextState, AudioParam, GainNode};
 
 /// Seconds of sound handed over ahead: longer than any single stop of the
 /// page's thread.
@@ -78,6 +78,8 @@ struct Playing {
     loud: f32,
     /// When it stands still in a pause (none: it does not).
     pause: Option<f64>,
+    /// Turns since a page that may not sound yet was last asked again.
+    asleep: u32,
     both: Vec<f32>,
     side: Vec<f32>,
 }
@@ -123,6 +125,7 @@ impl Playing {
                 until: None,
                 loud: 0.0,
                 pause: None,
+                asleep: 0,
                 both: vec![0.0; 2 * BLOCK],
                 side: vec![0.0; BLOCK],
             }),
@@ -134,6 +137,16 @@ impl Playing {
         let now = self.context.current_time();
         if self.pauses(now)? {
             return Ok(());
+        }
+        // (A browser lets a page sound only once its visitor has touched it, and
+        // does not say when: asked twice a second.)
+        if self.context.state() == AudioContextState::Suspended {
+            self.asleep += 1;
+            if self.asleep % 60 == 1 {
+                let _ = self.context.resume()?;
+            }
+        } else {
+            self.asleep = 0;
         }
         let loud = f32::from_bits(self.ahead.gain.load(Ordering::Relaxed)).clamp(0.0, 1.0);
         if loud != self.loud {
