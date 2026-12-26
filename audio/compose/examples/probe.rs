@@ -992,6 +992,12 @@ fn main() {
             let n: u64 = n.parse().expect("song number");
             cmd_song(genre, style, n, wav_out.as_deref());
         }
+        ["pages", names @ ..] => {
+            for name in names {
+                let file = format!("../audio/compose/ears/{name}.vau");
+                cmd_page(&file, Some(&format!("{name}.wav")));
+            }
+        }
         ["page", file] => cmd_page(file, wav_out.as_deref()),
         ["compare", r, o] => cmd_compare(r, o),
         _ => {

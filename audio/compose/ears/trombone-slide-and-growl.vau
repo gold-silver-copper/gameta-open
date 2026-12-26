@@ -1,0 +1,9 @@
+; From The Toll Road (songs/hand): its phrase, alone.
+(phrase theme
+  (tune (1 1.5) (2 0.5 joined) (3 2 joined) (5 3) (3 1 joined) (2 1.5 joined) (4 0.5) (7 2 joined) (4 4 joined)
+        (6 1.5) (5 0.5 joined) (4 2 joined) (8 3) (6 1 joined) (5 2 joined) (3 2 joined) (2 4 joined)))
+(phrase growling (shape 0 0 (0 0.8) 0.8 0 0 (0.6 0) 0))
+(song trombone-slide-and-growl
+  (bpm 84) (key g dorian) (seed 67) (hall 4.5 1.6) (press 0 0)
+  (players (lead trombone (slide 0.25) (level 0) (room -8)))
+  (section 8 full 0.7 (lead (shaped growl growling (low theme)))))
