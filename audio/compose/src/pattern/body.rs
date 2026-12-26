@@ -2491,8 +2491,10 @@ mod tests {
         assert!(p.audit(&drummer).pace > 20, "{:?}", p.audit(&drummer));
     }
 
-    /// A second pedal is what makes fast kicks playable, unless the foot
-    /// is holding the hat shut.
+    /// A second pedal is what makes fast kicks playable: during a fast run
+    /// under closed hats a drop clutch holds the hats shut so the weak foot
+    /// goes to the second pedal, while an open hi-hat (or slow kicks outside
+    /// a run) keeps that foot on the hat pedal.
     #[test]
     fn the_second_pedal_and_the_hat() {
         let kicks = roll(2, Drum::Kick, 0.9);
@@ -2510,7 +2512,13 @@ mod tests {
         assert!(two.by(double.limb(true, false)).next().is_some());
         let mut shut = kicks.clone();
         shut.extend(roll(2, Drum::Hat, 0.5));
-        let held = double.perform(&shut, clock);
+        let clutched = double.perform(&shut, clock);
+        assert!(clutched.by(double.limb(true, false)).next().is_some());
+        let mut opened = shut;
+        for step in (0..32i64).step_by(4) {
+            opened.push(s(step, Drum::OpenHat, 0.5));
+        }
+        let held = double.perform(&opened, clock);
         assert!(held.by(double.limb(true, false)).next().is_none());
     }
 
