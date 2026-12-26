@@ -610,7 +610,7 @@ fn the_kits_ports_are_neutral_at_rest_and_bounded() {
     // (A stroke reads its gain at its strike; a roll at each of its strokes
     // while it is held.)
     let snare = Stroke::of(Drum::Snare);
-    laws::reads_as_declared(&kit(), &[snare, snare.roll(13.0)], "kit");
+    laws::reads_as_declared(&kit(), &[snare, snare.roll(13.0)], "kit", &|_| true);
     let frames = 3 * RATE as usize;
     let with = |trims: Option<(f32, f32)>| {
         let song = solo(kit(), |s, k| {
@@ -846,7 +846,7 @@ fn fundamentals<const N: usize>(x: &[f32], from: usize, to: usize, hz: [f32; N])
 /// stays finite and bounded.
 #[test]
 fn the_guitars_ports_are_neutral_at_rest_and_bounded() {
-    laws::reads_as_declared(&guitar(), &[Pick::at(40.0)], "guitar");
+    laws::reads_as_declared(&guitar(), &[Pick::at(40.0)], "guitar", &|_| true);
     let with = |ports: Option<[f32; 5]>| {
         let song = solo(guitar(), |s, g| {
             let n = note(1, 0, 12_000, Pick::at(40.0));
@@ -1042,7 +1042,7 @@ fn a_driven_mouth_is_the_mouth() {
 
 #[test]
 fn the_wobbles_ports_are_neutral_at_rest_and_bounded() {
-    laws::reads_as_declared(&wobble(), &[wub(28.0, Mouth::Wub)], "wobble");
+    laws::reads_as_declared(&wobble(), &[wub(28.0, Mouth::Wub)], "wobble", &|_| true);
     let with = |ports: Option<[f32; 6]>| {
         let song = solo(wobble(), |s, w| {
             let n = note(1, 0, 24_000, wub(28.0, Mouth::TwoWubs));
@@ -1211,7 +1211,7 @@ fn a_pad_notes_expression_is_its_own() {
 
 #[test]
 fn the_pads_ports_are_neutral_at_rest_and_bounded() {
-    laws::reads_as_declared(&pad(), &[swell(52.0)], "pad");
+    laws::reads_as_declared(&pad(), &[swell(52.0)], "pad", &|_| true);
     let with = |ports: Option<[f32; 6]>| {
         let song = solo(pad(), |s, p| {
             let n = note(1, 0, 24_000, swell(52.0));
