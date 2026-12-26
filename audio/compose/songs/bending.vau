@@ -48,9 +48,12 @@
 (op done-in-turn (how k m) here
   (if (< (count how) k) m (done-in-turn how (+ k 1) (done-to (nth how k) m))))
 ; The first of some edits, `(l (climbing 1) ...)`, that makes of a tune what
-; it has not been.
+; it has not been, and not one bar over and over.
 (op one-that-moves (tries k m been) here
-  (if (* (< k (count tries)) (has-been (done-to (nth tries k) m) been)) (one-that-moves tries (+ k 1) m been) (nth tries k)))
+  (let new (done-to (nth tries k) m))
+  (if (* (< k (count tries)) (+ (has-been new been) (all-alike new 2))) (one-that-moves tries (+ k 1) m been) (nth tries k)))
+(op all-alike (m k) here
+  (if (< (count m) k) 1 (if (has-been (nth m k) '(past ,(nth m 1))) (all-alike m (+ k 1)) 0)))
 (op chords-by (kind sung turn) here (eval '(,kind ,sung ,turn 0) here))
 (op a-turn-for (kind sung turn tried been) here
   (if (< 6 tried) 0

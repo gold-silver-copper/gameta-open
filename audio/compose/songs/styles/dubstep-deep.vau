@@ -154,10 +154,10 @@
     ; (Everything comes in by itself, and there is one build in the song.)
     '(l ,(a-falling-in) drop ,@first-air ,@elsewhere ,wide-and-down ,@turning ,@sung-air ,@way-out)
     '(l ,(a-falling-in) drop ,@elsewhere ,rested ,@first-air ,@one-air ,@sung-air ,@late-way-out)
-    '(l ,(an-opening) up drop ,@first-air ,@elsewhere ,rested up ,@sung-air ,@further ,wide-and-down ,@one-air ,@way-out-from))
+    '(l ,(an-opening) up drop ,@first-air ,@elsewhere ,rested up ,@sung-air ,@further ,wide-and-down ,@one-air ,@way-out-from)
     '(l ,(an-opening) up drop ,@first-air ,@elsewhere ,rested ,@one-air ,@turning ,@sung-air ,@way-out)
     '(l ,(a-falling-in) drop ,@elsewhere ,calm up ,@first-air ,@turning ,@sung-air ,@way-out)
-    '(l ,(an-opening) up drop ,@elsewhere ,rested up ,@first-air ,@sung-air ,@way-out))
+    '(l ,(an-opening) up drop ,@elsewhere ,rested up ,@first-air ,@sung-air ,@way-out)))
   '(page
     ; deep: a line for the sub, and more and more room in it
     (use "forms")
