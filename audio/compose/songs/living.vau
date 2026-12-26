@@ -73,7 +73,7 @@
     (phrase shadow motif)
     (phrase figure ,(pick '(arp 1/2 way) '(arp 3/4 way) '(arp 1/4 way) '(pulse "x--x--x---x--x--" way) '(pulse "x-x---x-x-----x-" (high way)) '(arp 3/2 (high way)) '(pulse "--x---x---x---x-" way)))
     (phrase groove
-      (grid (kick ,(pick "X-X-------X-----" "X---------X--X--" "X-----X---X-----" "X--X------X-----"))
+      (grid (kick (join ,(pick "X-X-" "X---" "X--X") ,(pick "----" "--X-") ,(pick "X---" "-X-X" "X-X-") ,(pick "X--X" "----" "--X-")))
             (snare "----X-------X---")
             (ghost ,(pick "-------o-o-----o" "---o---o-o------" "-------o------o-"))
             (,(pick 'ride 'hats) ,(pick "x-x-x-x-x-x-x-x-" "x---x---x---x---" "--x---x---x---x-"))))
@@ -81,7 +81,7 @@
     (phrase cuts (seq run run run run))
     (phrase low-line (pulse ,(pick "X-----X---------" "X--X------X-----" "X-----X-----X---") (roots (low (low (low way))))))
     ; What the hand does to the break, and then a step further on.
-    (phrase habit (then (in-bar 2 (,(pick 'stuttered 'hiccuped) ,(pick 3 4))) (in-bar 4 (rolled 4))))
+    (phrase habit (then (in-bar 2 (,(pick 'stuttered 'hiccuped) ,(pick 3 4))) (in-bar 4 (rolled 4)) (in-bar 1 (stuttered 4))))
     (phrase climb (section ,(pick 4 4 8) rise ,(about 0.57) (over way) (break (build 4 (loop cuts))) (wind (last 4 (rise 4))) ,@(maybe (held (loop (low way)))) ,@(an-edge break)))
     (phrase drop (section 8 full ,(about 0.79) (over way) (rewrite cuts habit) (break (loop cuts)) (sub (loop low-line)) (lead (loop theme)) ,@ringing))
     (phrase air (section 8 still ,(about 0.32) (over way) (lead (loop (far theme))) ,@(pick '(l (held (loop way))) '(l (keys (loop (arp 1 way)))) '(l (held (loop way)) (keys (loop (arp 1 way))))) ,@(an-edge lead)))
@@ -112,6 +112,7 @@
       ,@(if (= (pick 0 1) 1) '(s climb) '(s))
       drop
       (rewrite theme ,(a-new-end))
+      (rewrite groove (in-line kick (traded 2 3)))
       (rewrite habit moved-on)
       (rewrite low-line (struck-like groove) fuller)
       (rewrite drop (hotter 0.04) (joined-by ,(pick low-bed '(growl (loop low-line)))))
@@ -372,7 +373,7 @@
     (phrase theme motif)
     (phrase shadow motif)
     (phrase riff-one
-      (grid (kick ,(pick "X-X-X-XXX-X-X---" "X-XXX-X-X-XXX---" "XXX-X-X-XX--X-X-" "X--X--X-X-XX--X-" "X-XX--X-XXX---X-"))
+      (grid (kick (join ,(pick "X-X-" "X-XX" "XXX-" "X--X") ,(pick "X-XX" "--X-" "XX--") ,(pick "X-X-" "-X-X" "X---") ,(pick "X-X-" "X---" "--X-")))
             (snare "----X-------X---")
             (,(pick 'hats 'ride) "x-x-x-x-x-x-x-x-")))
     (phrase groove riff-one)
@@ -380,7 +381,7 @@
     (phrase cuts (seq run run run run))
     (phrase axe (free (pulse (struck kick (their break)) (loop (low (low way))))))
     (phrase axe-low (free (pulse (struck kick (their break)) (loop (roots (low (low (low way))))))))
-    (phrase habit (then (in-bar 2 (,(pick 'stuttered 'hiccuped) 3)) (in-bar 4 (stuttered 4))))
+    (phrase habit (then (in-bar 2 (,(pick 'stuttered 'hiccuped) 3)) (in-bar 4 (rolled 4)) (in-bar 1 (stuttered 4))))
     (phrase climb (section ,(pick 4 4 8) rise ,(about 0.6) (over way) (break (build 4 (loop cuts))) ,@(maybe (guitars (far axe))) ,@(an-edge break)))
     (phrase drop (section 8 full ,(about 0.82) (over way) (rewrite cuts habit) ,@wall (lead (loop theme))))
     (phrase air (section 8 quiet ,(about 0.42) (over way) (upper (loop theme)) ,@(maybe (held (loop (low way)))) (bass (loop (pulse ,(pick "X-----X---------" "X---------------") (roots (low (low (low way))))))) ,@(an-edge upper)))
@@ -407,6 +408,7 @@
         '(s (section 8 open ,(about 0.41) (over way) (break (far (loop cuts))) (guitars (far axe)) (twin (far axe)))))
       drop
       (rewrite theme ,(a-new-end))
+      (rewrite groove (in-line kick (traded 2 3)))
       (rewrite habit moved-on)
       (rewrite drop (hotter 0.04) (joined-by (held (loop (low way)))))
       drop
