@@ -1653,7 +1653,7 @@ fn bowed_low_holds_low_chords_dark_and_matched_to_dark_pads() {
     let measure = |voice: &str| -> (f64, f64, f64, f64, f64) {
         let text = format!(
             "(song t (bpm 110) (key d minor)
-  (players (v {voice} (level 0)))
+  (players (v {voice} (level 0) (hands block)))
   (section 4 full (v (low (chords (1 4) (6 4) (4 4) (5 4))))))"
         );
         let song = crate::vau::song("t", &text, |_| None).unwrap();

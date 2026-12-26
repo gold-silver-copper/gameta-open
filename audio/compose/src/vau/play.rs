@@ -642,6 +642,12 @@ pub(super) fn held(music: &mut Music, song: &Song) -> Result<(), Refused> {
             name: p.name.clone(),
             manner: p.hands,
             reach: (lo as i32, hi as i32),
+            // (Lower, there is little left of one whose bottom is cut off.)
+            down: if p.cut.is_some_and(|hz| hz >= 200.0) {
+                3.0
+            } else {
+                10.0
+            },
         });
     }
     hands::lay(music, &players, song.key);
