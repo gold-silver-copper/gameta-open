@@ -862,7 +862,7 @@ fn own_level(i: Instrument) -> f32 {
     // rows are intentionally left unboosted.)
     let held = match i {
         Instrument::Sound(Sound::Wheels) => 14.0,
-        Instrument::Sound(Sound::Violin) => 3.0,
+        Instrument::Sound(Sound::Violin | Sound::Upright) => 3.0,
         Instrument::Sound(Sound::Pipes) => 4.5,
         // (Struck, and gone: quieter than what is held.)
         Instrument::Sound(Sound::Grand) => 3.0,

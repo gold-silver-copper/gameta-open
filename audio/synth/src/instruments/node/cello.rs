@@ -139,7 +139,7 @@ pub const BOWED_LOW: CelloPreset = CelloPreset {
     kind: Role::Pad,
     says: "dark sul-tasto low cellos and basses: deep, warm, no rosin bite",
     size: &Size::LOW,
-    gain: 75.0,
+    gain: 50.0,
     habit: Habit::PLAIN,
 };
 
@@ -767,7 +767,10 @@ impl CelloNode {
             };
             let drive = how.plain * draw.speed * quick * dyn_gain * (how.even / z).sqrt();
             let timbre_shift = 1.0 - 0.35 * self.expr_timbre;
-            let near = (how.place * habit.place * draw.place * dyn_gain.powf(-0.35) * timbre_shift)
+            // (By the bridge and over the board are places of their own, not
+            // a share of where this player is used to draw.)
+            let own = if draw.place == 1.0 { habit.place } else { 1.0 };
+            let near = (how.place * own * draw.place * dyn_gain.powf(-0.35) * timbre_shift)
                 .clamp(0.035, 0.21);
             let pitch_now = (note.pitch + self.expr_pitch + Self::drifts(&note)).max(open);
             let sounding = if pitch_now <= open + 0.02 {
