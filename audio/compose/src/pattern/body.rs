@@ -2574,7 +2574,7 @@ mod tests {
                 (150.0, false),
                 (180.0, false),
                 (220.0, false),
-                (310.0, true),
+                (360.0, true),
             ] {
                 let mut d = Drummer::new(7).plain();
                 d.double = double;
