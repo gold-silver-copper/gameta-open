@@ -45,12 +45,14 @@ impl EightPreset {
 
 pub const PLAIN: EightPreset = EightPreset {
     name: "808 bass",
-    says: "a deep hum that drops into its note and rings on",
+    says: "the drum machine's plain drum, tuned: a clean, round hum",
+    // (Nothing driven, nothing falling onto it: what tells it from the long
+    // one. It rings as long as a held riff needs it, no longer.)
     tone: Tone808 {
-        drop: 7.0,
-        drive: 13.0,
-        bias: 0.2,
-        level: 0.3,
+        click: 0.6,
+        drive: 0.0,
+        bias: 0.0,
+        level: 0.481,
         ..Tone808::PLAIN
     },
 };
