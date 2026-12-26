@@ -1,8 +1,11 @@
 //! Marks of witch house, read off what is played: each asked of forty songs
 //! of a style, and of a song it was broken in on purpose.
 
-use super::{Piece, Sound, styled};
+use super::music::What;
+use super::turned::own;
+use super::{Piece, Sound, books, song, styled};
 use std::collections::BTreeSet;
+use synth::instruments::node::EightPreset;
 
 const STYLES: &[&str] = &["drag", "chapel", "static", "hex"];
 const SONGS: std::ops::Range<u64> = 96000..96040;
@@ -13,9 +16,105 @@ fn seconds(p: &Piece, bars: f64) -> f64 {
     bars * 240.0 / p.score.chart.bpm.get()
 }
 
-/// A blow: a kick and an 808 within a sixty-fourth of each other. How many
-/// kicks have the 808 under them, of how many where it plays at all.
+/// A slide of the 808: when it sets out and ends (bars), how far it goes (half
+/// steps), and how slow it says it is (seconds; none: as the 808 is made). It
+/// rings on out of the note before it, or it is no slide.
+struct Slide {
+    from: f64,
+    to: f64,
+    far: f32,
+    slow: Option<f32>,
+}
+
+fn slides(p: &Piece) -> Vec<Slide> {
+    let played = song("page", &p.page, books::shelf).unwrap();
+    let mut low: Vec<(f64, f64, f32, bool)> = (played.music.events.iter())
+        .filter(|e| e.part.as_deref() == Some("low808"))
+        .filter_map(|e| match e.what {
+            What::Note { pitch, joined, .. } => {
+                let at = e.at.to_f64();
+                Some((at, at + e.len.to_f64(), pitch, joined))
+            }
+            _ => None,
+        })
+        .collect();
+    let says = |at: f64| {
+        (played.music.events.iter().flat_map(own)).find_map(|e| match &e.what {
+            What::Turn { word, to, .. }
+                if &**word == "slide"
+                    && e.part.as_deref() == Some("low808")
+                    && (e.at.to_f64() - at).abs() < 1e-6 =>
+            {
+                to.map(|t| t.0)
+            }
+            _ => None,
+        })
+    };
+    low.sort_by(|a, b| a.0.total_cmp(&b.0));
+    (low.windows(2))
+        .filter(|w| w[1].3 && (w[1].0 - w[0].1).abs() < 1e-6)
+        .map(|w| Slide {
+            from: w[1].0,
+            to: w[1].1,
+            far: w[1].2 - w[0].2,
+            slow: says(w[1].0),
+        })
+        .collect()
+}
+
+/// Seconds until `808-screw`, sliding so many half steps, is within half of one
+/// of where it goes: the way left falls to a twentieth in the seconds the note
+/// says, or in those it is made with, asked of the instrument itself, so that
+/// one made slower or faster is not left behind by the kicks.
+fn arrives(s: &Slide) -> f64 {
+    let screw = EightPreset::named("808 screw").unwrap();
+    let far = s.far;
+    f64::from(s.slow.unwrap_or(screw.tone.slide)) / 20f64.ln() * (2.0 * f64::from(far.abs())).ln()
+}
+
+/// How far off a kick and an arrival may be and are still one.
+const AS_ONE: f64 = 0.06;
+
+/// Its 808 slides, now and then: three half steps at the least, long enough to
+/// arrive and to rest there; nothing low is struck until it has; and the kick
+/// comes down as it arrives, or nowhere near.
+fn it_slides(p: &Piece) -> Wrong {
+    let all = slides(p);
+    let bars = p.score.chart.end.to_f64();
+    if all.len() < 4 || all.len() as f64 > bars / 3.0 {
+        return Some(format!("{} slides in {bars} bars", all.len()));
+    }
+    all.iter().find_map(|s| {
+        let bar = s.from + 1.0;
+        if s.far.abs() < 3.0 {
+            return Some(format!("bar {bar:.2}: a slide of {}", s.far));
+        }
+        let there = arrives(s);
+        let rests = seconds(p, s.to - s.from) - there;
+        if rests < 0.8 {
+            return Some(format!("bar {bar:.2}: a slide rests {rests:.2} s"));
+        }
+        p.beats.iter().find_map(|b| {
+            let kick = b.what == Sound::Kick;
+            let after = seconds(p, b.at - s.from);
+            if !(kick || matches!(&*b.who, "low808" | "growl")) || after < 0.03 {
+                return None;
+            }
+            let off = after - there;
+            let near = if kick { 0.4 } else { -AS_ONE };
+            (off.abs() > AS_ONE && off < near).then(|| {
+                let by = 1000.0 * off;
+                format!("bar {bar:.2}: {} {by:.0} ms off its arrival", b.who)
+            })
+        })
+    })
+}
+
+/// A blow: a kick and an 808 within a sixty-fourth of each other, or a kick
+/// where the 808 has slid to and rings. How many kicks have the 808 under
+/// them, of how many where it plays at all.
 fn blows(p: &Piece) -> (usize, usize) {
+    let slid = slides(p);
     let low: Vec<f64> = (p.beats.iter())
         .filter(|b| b.who == "low808")
         .map(|b| b.at)
@@ -23,7 +122,10 @@ fn blows(p: &Piece) -> (usize, usize) {
     let near = |at: f64, by: f64| low.iter().any(|l| (l - at).abs() < by);
     let kicks = p.beats.iter().filter(|b| b.what == Sound::Kick);
     let with: Vec<f64> = kicks.map(|b| b.at).filter(|at| near(*at, 1.0)).collect();
-    let both = with.iter().filter(|at| near(**at, 1.0 / 64.0)).count();
+    let arrived = |at: f64| slid.iter().any(|s| s.from < at && at < s.to);
+    let both = with.iter();
+    let both = both.filter(|at| near(**at, 1.0 / 64.0) || arrived(**at));
+    let both = both.count();
     (both, with.len())
 }
 
@@ -89,6 +191,37 @@ fn hold(style: &str) {
     println!("{style}: {} forms of 40", forms.len());
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
     assert!(forms.len() >= 36, "{style}: {} forms", forms.len());
+}
+
+#[test]
+fn the_808_slides() {
+    let mut wrong = Vec::new();
+    for style in ["drag", "chapel"] {
+        for n in SONGS {
+            let p = styled("witch house", style, n).unwrap();
+            wrong.extend(it_slides(&p).map(|w| format!("{style} {n}: {w}")));
+        }
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+    // One that only strikes, and one whose slides are struck through.
+    let still = styled("witch house", "static", SONGS.start).unwrap();
+    assert!(it_slides(&still).is_some());
+    let p = styled("witch house", "drag", SONGS.start).unwrap();
+    let mut busy = p;
+    let extra: Vec<_> = (slides(&busy).iter())
+        .map(|s| super::Beat {
+            at: s.from + 1.0 / 16.0,
+            who: "growl".into(),
+            what: Sound::Kick,
+        })
+        .collect();
+    let mut late = busy.clone();
+    busy.beats.extend(extra);
+    assert!(it_slides(&busy).is_some());
+    for b in late.beats.iter_mut().filter(|b| b.what == Sound::Kick) {
+        b.at += 0.05;
+    }
+    assert!(it_slides(&late).is_some());
 }
 
 #[test]
