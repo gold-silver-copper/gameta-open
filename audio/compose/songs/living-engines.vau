@@ -44,10 +44,12 @@
   (let the-tune (a-motif (a-broad-bar) (an-end)))
   (let turn (between 1 6))
   (let singer (pick 'lead 'upper))
+  ; (The list is turned before anybody comes in: the second of it is first,
+  ; and has the tune, for the band has none of its own.)
   (let coming (pick
-    '(l (lead (loop (free theme))) (held (loop (low way))) (upper (loop (free theme))))
+    '(l (held (loop (low way))) (lead (loop (free theme))) (upper (loop (free theme))))
     '(l (held (loop (low way))) (lead (loop (free theme))) (keys (loop (arp 1/2 way))))
-    '(l (upper (loop (free theme))) (keys (loop (arp 1 way))) (held (loop (low way))))
+    '(l (keys (loop (arp 1 way))) (upper (loop (free theme))) (held (loop (low way))))
     '(l (keys (loop (arp 1/2 way))) (lead (loop (free theme))) (held (loop (low way))))))
   (let growing-on '(rewrite picking ,(a-growth)))
   (let joining '(several (rewrite guests turned-round) (rewrite pit (welcoming guests) (hotter-with-time 0.83 0.95))))
