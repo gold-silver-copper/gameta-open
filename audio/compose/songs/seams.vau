@@ -112,7 +112,7 @@
 (op swells ('old 'new beats '...who) here
   (let those (who-comes old new who here))
   (if (count those) '(growing-in ,beats (take ,(/ beats 4) ,(taken-from new those here))) '(par)))
-; Their tape, or their drums, slower and lower to a stop.
+; Their tape slower and lower to a stop, as by a hand on it.
 (op winds-down ('old 'new beats 'who) here
   (if (line-of old who here) '(leading-in ,beats (heat ,(heat-of old here) (,who (brake (take ,(/ beats 4) (seq ,@(line-of old who here))))))) '(par)))
 ; Their tape run back to where it was, as a hand runs a record back.

@@ -136,9 +136,9 @@
 ; the low end strikes once more and rings where the tape has stopped.
 (op razor-ways (from to nth-of at-last) here
   (if at-last '(some (w (spins-back 2 break) (stop-short 1/2 lead upper)) (w (closing-in 4 break sub) (stop-short 1/2 lead upper)) (w (winds-down 4 break) (calls 4 upper)) (w (leans 2 5 held keys) (upbeat 2 upper) (stop-short 1/2 lead upper held keys)) (w (stop-short 2 lead upper)))
-  (if (is to 'leaving) '(some (w (lands 8 break sub growl) (hinge 4 upper keys lead)) (w (winds-down 2 break) (lands 8 growl keys)) (w (hinge 8 upper keys lead)) (w (spins-back 1 break) (hinge 6 upper keys lead)))
-  (if (is to 'air) '(some (w (lands 4 break sub growl)) (w (winds-down 4 break) (hinge 4 sub)) (w (spins-back 1 break) (lands 4 sub growl)) (w (stays-on 1 break) (hinge 6 sub)) (w (hinge 8 sub)))
-  (if (is to 'climb) '(some (w (hinge 4 lead upper)) (w (stop-short 1 lead upper)) (w (hinge 8 lead upper)))
+  (if (is to 'leaving) '(some (w (lands 8 break sub growl) (hinge 2 upper keys lead)) (w (winds-down 2 break) (lands 8 growl keys)) (w (hinge 2 upper keys lead)) (w (spins-back 1 break) (hinge 2 upper keys lead)))
+  (if (is to 'air) '(some (w (lands 4 break sub growl)) (w (winds-down 4 break) (hinge 2 sub)) (w (spins-back 1 break) (lands 4 sub growl)) (w (stays-on 1 break) (hinge 2 sub)) (w (hinge 2 sub)))
+  (if (is to 'climb) '(some (w (hinge 2 lead upper)) (w (stop-short 1 lead upper)))
   (if (is from 'climb) '(some (w (upbeat 2 lead upper) (stop-short 1 lead upper)) (w (closing-in 4 break) (stop-short 1/2)) (w (spins-back 1 break)) (w (swells 2 sub growl) (stop-short 1/2)) (w (winds-down 2 break) (already 1 sub)) (w (stop-short 1)))
   (if (is from 'drop) '(some (w (spins-back 1 break)) (w (stop-short 1 lead upper)) (w (closing-in 2 break sub)) (w (winds-down 1 break)))
     '(some (w (already 2 break sub)) (w (closing-in 4 break sub)) (w (swells 4 sub break)) (w (stop-short 1 lead))))))))))
@@ -269,9 +269,9 @@
 ; broken off, or a stop.
 (op weight-ways (from to nth-of at-last) here
   (if at-last '(some (w (closing-in 4 drums guitars bass sub) (stop-short 1/2 lead upper)) (w (stop-short 2 lead upper)) (w (leans 2 2 held) (upbeat 2 upper) (stop-short 1/2 lead upper held)) (w (upbeat 2 upper) (stop-short 1 lead upper)) (w (closing-in 2 drums guitars bass sub)))
-  (if (is to 'leaving) '(some (w (lands 8 drums guitars bass sub) (hinge 4 upper held)) (w (stays-on 2 drums guitars bass sub) (hinge 6 upper held)) (w (lands 4 drums guitars bass sub) (hinge 8 upper held)))
-  (if (is to 'air) '(some (w (lands 4 drums guitars bass)) (w (stays-on 2 drums guitars bass)) (w (stop-short 1/2 lead upper)) (w (lands 8 drums guitars bass) (hinge 4 upper lead)))
-  (if (+ (is to 'climb) (is to 'first-climb)) '(some (w (hinge 4 lead upper)) (w (hinge 8 lead upper)) (w (hinge 4 lead upper) (stays-on 2 sub)) (w (stop-short 1 lead upper)))
+  (if (is to 'leaving) '(some (w (lands 8 drums guitars bass sub) (hinge 2 upper held)) (w (stays-on 2 drums guitars bass sub) (hinge 2 upper held)) (w (lands 4 drums guitars bass sub) (hinge 2 upper held)))
+  (if (is to 'air) '(some (w (lands 4 drums guitars bass)) (w (stays-on 2 drums guitars bass)) (w (stop-short 1 lead upper)) (w (lands 8 drums guitars bass) (hinge 2 upper lead)))
+  (if (+ (is to 'climb) (is to 'first-climb)) '(some (w (hinge 2 lead upper)) (w (hinge 2 lead upper) (stays-on 2 sub)) (w (stop-short 1 lead upper)))
   (if (+ (is from 'climb) (is from 'first-climb)) '(some (w (upbeat 2 lead upper) (stop-short 1 lead upper)) (w (already 2 bass sub)) (w (closing-in 4 drums guitars bass sub)) (w (swells 2 bass sub) (stop-short 1/2)) (w (stop-short 1)))
   (if (is from 'hit) '(some (w (stop-short 1 lead upper)) (w (closing-in 2 drums guitars bass sub)) (w (stop-short 1/2 lead upper)))
     '(some (w (closing-in 4 drums guitars bass sub)) (w (swells 4 drums guitars bass sub)) (w (stop-short 1 lead))))))))))
@@ -555,13 +555,13 @@
 ; rings on over the line, those who come grow out of it, and chords lean where
 ; they are going; it holds its breath once, or never.
 (op tide-ways (from to nth-of at-last) here
-  (if at-last '(some (w (leans 4 5 held figures) (swells 4 upper)) (w (calls 4 upper) (closing-in 2 drums)) (w (upbeat 2 upper) (stop-short 1 lead upper held)) (w (leans 2 2 figures held) (stop-short 1/2 lead figures held)) (w (winds-down 4 drums) (upbeat 2 upper)))
-  (if (is to 'leaving) '(some (w (lands 6 drums sub contra) (hinge 4 held upper)) (w (hinge 8 upper held) (lands 4 drums sub)) (w (lands 8 contra sub) (hinge 6 upper held)))
-  (if (is to 'air) '(some (w (hinge 8 contra figures)) (w (lands 6 contra sub drums figures)) (w (hinge 6 figures contra)) (w (stays-on 1 drums) (hinge 4 figures contra)))
-  (if (is to 'climb) '(some (w (hinge 6 held contra)) (w (swells 4 figures)) (w (swells 2 figures drums)) (w (stop-short 1 lead)))
+  (if at-last '(some (w (leans 2 5 held figures) (swells 4 upper)) (w (calls 4 upper) (closing-in 2 drums)) (w (upbeat 2 upper) (stop-short 1 lead upper held)) (w (leans 2 2 figures held) (stop-short 1/2 lead figures held)) (w (leaves-early 2 drums) (upbeat 2 upper)))
+  (if (is to 'leaving) '(some (w (lands 6 drums sub contra) (hinge 2 held upper)) (w (hinge 2 upper held) (lands 4 drums sub)) (w (lands 8 contra sub) (hinge 2 upper held)))
+  (if (is to 'air) '(some (w (hinge 4 contra figures)) (w (lands 6 contra sub drums figures)) (w (hinge 4 figures contra)) (w (stays-on 1 drums) (hinge 4 figures contra)))
+  (if (is to 'climb) '(some (w (hinge 4 held contra)) (w (swells 4 figures)) (w (swells 2 figures drums)) (w (stop-short 1 lead)))
   (if (is from 'climb) '(some (w (swells 4 contra held sub)) (w (closing-in 4 drums) (stop-short 1/2 lead)) (w (leans 2 5 figures) (already 1 contra)) (w (stop-short 1 lead)) (w (already 2 contra sub)))
   (if (is from 'verse) '(some (w (leans 2 5 figures)) (w (swells 4 drums sub held)) (w (stop-short 1/2 lead figures)) (w (closing-in 2 figures contra)))
-    '(some (w (swells 4 contra figures)) (w (already 2 figures contra)) (w (leans 2 5 figures) (already 1 contra)) (w (hinge 6 held) (already 1 contra))))))))))
+    '(some (w (swells 4 contra figures)) (w (already 2 figures contra)) (w (leans 2 5 figures) (already 1 contra)) (w (hinge 4 held) (already 1 contra))))))))))
 ; Strings and keys: the tune is said, goes out, is worn to its bones, and is
 ; found again, the first bar last.
 (op a-tide () here
