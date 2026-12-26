@@ -203,7 +203,7 @@
 ; ---- How a subject is built, a half bar at a time: '(half START FIGURE) ----
 ; After its face a cell, and again (a step lower, or as it was); the face's
 ; first half a step off, and a cell or a run; a run, and a close; down by steps,
-; and a run; or a run, and the face's first half again.
+; and a run; or a cell or a run, and the face's first half again.
 (op fg-more (x y) here (if (< x y) y x))
 (op fg-highest (shape k) here
   (if (< (count shape) k) -99 (fg-more (eval (nth (nth shape k) 1) here) (fg-highest shape (+ k 1)))))
@@ -223,7 +223,9 @@
   (let face-of '(l (half ,s0 ,head-of) (half ,s0 ,then-of)))
   (pick '(built ,@face-of (half ,on-from ,cell) (half ,(- on-from (pick 1 1 0)) ,cell))
         '(built ,@face-of (half ,on-from ,cell) (half ,(- on-from (pick 1 0 1)) ,cell))
-        '(built ,@face-of (half ,(+ s0 (pick -1 1)) ,head-of) (half ,on-from ,(pick cell runs)))
+        '(built ,@face-of (half ,(+ s0 (pick -1 1)) ,head-of) (half ,on-from ,cell))
+        '(built ,@face-of (half ,(+ s0 (pick -1 1)) ,head-of) (half ,on-from ,runs))
+        '(built ,@face-of (half ,on-from ,cell) (half ,(+ s0 (pick 0 -1)) ,head-of))
         '(built ,@face-of (half ,on-from ,runs) (half ,(- on-from 2) ,(pick '(u (n 0 1) (n -1 1)) '(u (n 0 1.5) (n 1 0.5)) '(u (n 0 2)))))
         '(built ,@face-of (half ,on-from ,steps-down) (half ,(- on-from 2) ,runs))
         '(built ,@face-of (half ,on-from ,runs) (half ,(+ s0 (pick 0 -1)) ,head-of))))
@@ -232,8 +234,11 @@
 (op fg-material (tonic mode bars) here
   (let first-two (fg-built))
   (let on-from (fg-start first-two 4))
-  ; (Of three bars, the third goes on down, and closes.)
-  (let halves (if (= bars 2) first-two '(built ,@first-two (half ,(- on-from 1) ,(fg-cell)) (half ,(- on-from 2) ,(fg-close)))))
+  ; (Of three bars, the third goes on down, and closes: not so far down that no
+  ; voice has all of it.)
+  (let floor-of (- (fg-start first-two 1) 2))
+  (let third-from (fg-more (- on-from 1) floor-of))
+  (let halves (if (= bars 2) first-two '(built ,@first-two (half ,third-from ,(fg-cell)) (half ,(- third-from 1) ,(fg-close)))))
   (let liked (pick '(l 5 4 6 2 1) '(l 4 5 2 6 1) '(l 6 4 5 2 3) '(l 2 5 4 6 1)))
   (let c1 (fg-chord (fg-start halves 1) 0 '(l 1 6 4) 1))
   (let c2 (fg-chord (fg-start halves 2) c1 liked 1))
