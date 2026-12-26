@@ -508,7 +508,7 @@
       (afterimage ,(/ (between 40 85) 100)) ,(some-skins)
       (pan ,(pick 0.08 -0.08 0.05 -0.05)) (room ,(between -22 -16)))
     ,(a-drummer tape bpm (between 0 2))
-    (lead ,(hire 'epiano 'tonewheels 'clean-keys 'square-lead 'vibes) (level ,(between 8 10))
+    (lead ,(hire 'epiano 'tonewheels 'clean-keys 'square-lead 'vibes) (level ,(between 9 11))
       (pan ,(pick 0 0.04 -0.04)) (room ,(between -14 -6)) (echo ,(between -18 -10)))
     (other ,(hire 'vibes 'glockenspiel 'music-box 'picked-lead) (level ,(between 5 7))
       (pan ,(pick 0.10 -0.10 0.08 -0.08)) (room ,(between -12 -6)) (echo ,(between -16 -10)))

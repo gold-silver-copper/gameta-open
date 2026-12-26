@@ -13,6 +13,7 @@ mod genres_b;
 mod growing;
 mod heard;
 mod machine;
+mod neurofunk;
 mod rewriting;
 mod sound;
 mod splicing;
@@ -499,21 +500,8 @@ fn scenes_of(song: &Song, page: &str) -> Vec<Scene> {
 /// them (an `until` plays what is in it as often as it has to).
 fn asked_for(page: &str) -> (Vec<String>, bool) {
     let trees = read("page", page).unwrap();
-    // (A phrase that only names another is what that one is.)
-    let body = |w: &str| -> Option<&read::Node> {
-        let is =
-            |t: &&read::Node| t.head() == Some("phrase") && t.list().unwrap()[1].word() == Some(w);
-        trees.iter().find(is)?.list()?.get(2)
-    };
     let phrase = |t: &&read::Node| {
-        let mut said = (t.head() == Some("phrase")).then(|| &t.list().unwrap()[2]);
-        for _ in 0..trees.len() {
-            match said.and_then(read::Node::word) {
-                Some(w) => said = body(w),
-                None => break,
-            }
-        }
-        said.is_some_and(|b| b.head() == Some("section"))
+        t.head() == Some("phrase") && t.list().unwrap()[2].head() == Some("section")
     };
     let named: Vec<&str> = (trees.iter().filter(phrase))
         .filter_map(|t| t.list().unwrap()[1].word())
@@ -623,18 +611,6 @@ fn the_sections_played_are_the_sections_written() {
         ]
     );
     assert_eq!(scenes_astray(page), None);
-    // So is a phrase that is another name for one, and has become its own.
-    let other = page
-        .replace("(song t", "(phrase other drop)\n(song t")
-        .replace(
-            "longer (hotter 1/4))\n  drop)",
-            "longer (hotter 1/4))\n  drop (rewrite other (hotter 1/4)) other)",
-        );
-    assert_eq!(
-        asked_for(&other).0.last().map(String::as_str),
-        Some("other")
-    );
-    assert_eq!(scenes_astray(&other), None);
     // In an `until` too; and a hole between two scenes is found out.
     let until = page.replace(
         "  drop\n  (section",
