@@ -615,7 +615,7 @@ const QUEUE: usize = 32;
 /// CrocellKit (CC BY 4.0) with 60-120 Hz chest modes alongside the 48 Hz sub.
 const STAGE_KICK: DrumTone = DrumTone {
     hz: 48.0,
-    ring: 0.42,
+    ring: 0.36,
     damp: 0.85,
     dull: 0.60,
     drop: 0.72,

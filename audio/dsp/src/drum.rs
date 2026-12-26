@@ -582,7 +582,7 @@ impl Drum {
             beat_fall: fall(rate, BEAT_STEP),
             beat_tone: Biquad::lowpass(rate, carried(rate, BEAT_HZ), BEAT_Q),
             puff: 0.0,
-            puff_fall: fall(rate, 0.015),
+            puff_fall: fall(rate, 0.022),
             puff_tone: Biquad::bandpass(rate, carried(rate, 210.0), 1.1),
             knock: Biquad::bandpass(rate, carried(rate, tone.knock), 0.8),
             wire_tone: [
@@ -655,7 +655,7 @@ impl Drum {
         let hz = t.hz.max(1.0) * (1.0 + drift_amt * drift);
         let base_place = self.place.map_or(LANDS, |p| within(p, 0.0, 1.0));
         let place_scatter = if is_kick {
-            0.22 * place_v
+            0.12 * place_v
         } else {
             SCATTER * scatter
         };
@@ -680,10 +680,9 @@ impl Drum {
         );
         self.knock = Biquad::bandpass(self.rate, knock, 0.8 + 0.4 * self.rim_boost);
         // Head ring & modal damping modulated by muffling (`damp`), `ring_scale`,
-        // and kick beater bury/rebound life (keep lowest-mode ring within ±2% so
-        // tail length stays steady while upper modes vary freely).
-        let ring_base =
-            t.ring.max(0.01) * ring_ctl / (1.0 + 4.5 * damp_ctl) * (1.0 + 0.02 * bury_v);
+        // and kick beater bury/rebound life (lowest-mode ring stays steady so tail
+        // length is consistent across strokes while upper-mode damping varies freely).
+        let ring_base = t.ring.max(0.01) * ring_ctl / (1.0 + 4.5 * damp_ctl);
         let damp_base = (t.damp.max(0.0) + 2.2 * damp_ctl) * (1.0 + 0.28 * bury_v);
         // (What still rings of the stroke before rings on.)
         let mut full = 0.0;
@@ -874,8 +873,9 @@ impl Drum {
                 0.0
             };
             let p = if self.puff > 0.0 {
-                let pf =
-                    soft(self.puff_tone.run(white) * 2.4) * self.puff * 0.62 * t.beater.max(0.35);
+                // Rate-independent bandwidth gain for ~210 Hz Q=1.1 chest-air bandpass.
+                let norm = (self.rate / 420.0).max(1.0).sqrt();
+                let pf = soft(self.puff_tone.run(white) * norm * 0.75) * self.puff * 0.85;
                 self.puff = fallen(self.puff, self.puff_fall);
                 pf
             } else {

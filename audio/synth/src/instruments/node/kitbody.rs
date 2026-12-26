@@ -42,11 +42,11 @@ const CHANNELS: u16 = 2 * PIECES as u16;
 /// The peak of each acoustic kit's kick struck full, as it leaves the kit
 /// (the middle of its pair). Measured on each kit's modal kick (a law here
 /// holds them to the kits within a quarter).
-const STAGE_FULL: f32 = 1.85;
-const TIGHT_FULL: f32 = 1.92;
-const METAL_FULL: f32 = 2.24;
+const STAGE_FULL: f32 = 1.78;
+const TIGHT_FULL: f32 = 1.98;
+const METAL_FULL: f32 = 2.22;
 const GARAGE_FULL: f32 = 1.75;
-const STUDIO_FULL: f32 = 1.47;
+const STUDIO_FULL: f32 = 1.58;
 
 /// Each acoustic kit's head tunings (`crate::instruments::storm`).
 const TIGHT: Tuning = Tuning {
