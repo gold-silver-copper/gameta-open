@@ -1641,3 +1641,76 @@ fn every_listed_instrument_is_hireable_and_speaks() {
         bad.join("\n")
     );
 }
+
+#[test]
+fn bowed_low_holds_low_chords_dark_and_matched_to_dark_pads() {
+    assert!(
+        crate::vau::play::instruments()
+            .iter()
+            .any(|n| n == "bowed-low")
+    );
+
+    let measure = |voice: &str| -> (f64, f64, f64, f64, f64) {
+        let text = format!(
+            "(song t (bpm 110) (key d minor)
+  (players (v {voice} (level 0)))
+  (section 4 full (v (low (chords (1 4) (6 4) (4 4) (5 4))))))"
+        );
+        let song = crate::vau::song("t", &text, |_| None).unwrap();
+        let audio = heard(&song, 4);
+        assert!(
+            audio.iter().all(|s| s.is_finite()),
+            "{voice} rendered non-finite sample"
+        );
+        let l = lufs(&audio, 110.0, (0.0, 4.0));
+        let tp = 20.0 * f64::from(dsp::measure::true_peak(&audio)).max(1e-9).log10();
+        let sm = low_side(&audio, 110.0, &[(0.0, 4.0)]);
+        let mono: Vec<f32> = audio
+            .as_chunks::<2>()
+            .0
+            .iter()
+            .map(|c| 0.5 * (c[0] + c[1]))
+            .collect();
+        let n = 4096usize;
+        let bin_hz = f64::from(RATE_F) / n as f64;
+        let (mut tot, mut low200, mut hi3k) = (0.0, 0.0, 0.0);
+        dsp::measure::spectra(&mono, n, 2048, |bins| {
+            for (k, &p) in bins.iter().enumerate().skip(1) {
+                let hz = k as f64 * bin_hz;
+                let pf = f64::from(p);
+                tot += pf;
+                if hz < 200.0 {
+                    low200 += pf;
+                }
+                if hz >= 3000.0 {
+                    hi3k += pf;
+                }
+            }
+        });
+        (
+            l,
+            tp,
+            sm,
+            100.0 * low200 / tot.max(1e-20),
+            100.0 * hi3k / tot.max(1e-20),
+        )
+    };
+
+    let (pad_lufs, _, _, _, _) = measure("dark-pads");
+    let (bow_lufs, bow_tp, bow_sm, bow_low, bow_hi3k) = measure("bowed-low");
+
+    assert!(
+        bow_low > 40.0,
+        "bowed-low <200 Hz share ({bow_low:.1}%) should carry deep low-register weight"
+    );
+    assert!(
+        bow_hi3k < 0.5,
+        "bowed-low >=3 kHz share ({bow_hi3k:.2}%) should stay free of rosin harshness"
+    );
+    assert!(
+        (bow_lufs - pad_lufs).abs() <= 2.5,
+        "bowed-low loudness ({bow_lufs:.1}) should match dark-pads ({pad_lufs:.1})"
+    );
+    assert!(bow_tp <= -1.0, "bowed-low true peak {bow_tp:.2} dBTP");
+    assert!(bow_sm <= -20.0, "bowed-low S/M120 {bow_sm:.1} dB");
+}
