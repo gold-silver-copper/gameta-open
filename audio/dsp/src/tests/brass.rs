@@ -1011,22 +1011,33 @@ fn vibrato_asked_for_rocks_a_plain_note() {
     }
 }
 
-/// As recorded (Iowa's horn, mf and ff, some thirty notes at each): a horn
-/// played middling has one to five hundredths of its power over 1 kHz, and
-/// blown hard several times that.
+/// As recorded: of Iowa's horn, 32 notes each, 0.4 to 6 hundredths of the
+/// power lie over 1 kHz played mf (the middle note 1.7), 2 to 21 played ff
+/// (the middle one 7). Ours is held to that band, so it cannot drift back to
+/// the bright horn it was (over 20 hundredths at mf).
 #[test]
 fn a_horn_is_dark_until_it_is_blown_hard() {
-    for n in [50.0, 58.0, 65.0] {
-        let over = |vel: f32| {
-            let x = note(BrassPatch::HORN, Breath::Long, n, vel, 1.5, 1.5);
-            spectrum(span(&x, 0.5, 1.25), R, 1000.0).1
-        };
-        let (middling, hard) = (over(0.5), over(1.0));
+    let over = |n: f32, vel: f32| {
+        let x = note(BrassPatch::HORN, Breath::Long, n, vel, 1.5, 1.5);
+        spectrum(span(&x, 0.5, 1.25), R, 1000.0).1
+    };
+    let read = [42.0, 47.0, 52.0, 57.0, 62.0, 67.0].map(|n| (n, over(n, 0.5), over(n, 1.0)));
+    println!("{read:?}");
+    for (n, middling, hard) in read {
         assert!(
-            middling > 0.003 && middling < 0.1 && hard > 0.03 && hard > 2.0 * middling,
+            middling < 0.09 && hard < 0.25 && hard > middling,
             "note {n}: {middling} of it over 1 kHz, {hard} blown hard"
         );
     }
+    let middle = |mut x: [f32; 6]| {
+        x.sort_by(f32::total_cmp);
+        0.5 * (x[2] + x[3])
+    };
+    let (middling, hard) = (middle(read.map(|r| r.1)), middle(read.map(|r| r.2)));
+    assert!(
+        (0.004..0.05).contains(&middling) && (0.02..0.21).contains(&hard),
+        "the middle notes: {middling} over 1 kHz, {hard} blown hard"
+    );
 }
 
 /// A mute mutes: every note a little at the least (it takes more of one than

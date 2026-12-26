@@ -184,10 +184,9 @@ pub struct Patch {
     /// How much of the tube a loud wave steepens over, as a share of
     /// the way to the bell: where the bore is a cylinder all of it, and
     /// where it widens into a cone less (a wave that spreads as it goes
-    /// steepens the less, so that only the hardest notes blare). The
-    /// trumpet's and the tuba's whole tube; the horn's, a long cone,
-    /// the least (set by measuring how each grows brighter from pp to
-    /// ff).
+    /// steepens the less, so that only the hardest notes blare): the
+    /// trumpet's whole tube, little of the horn's and the tuba's long cones
+    /// (found with the lips and the breath, by recorded notes).
     pub cylinder: f32,
     /// The hand: whether it is in the bell (a horn's; before the rim, a
     /// plunger's, any other's), and how far in the player has it who asks
@@ -209,22 +208,23 @@ impl Patch {
         shape: 0.65,
         cup: 3.6e-6,
         throat: (0.001_83, 0.0117),
-        lips: (0.012, (6.0, 9.0), 1.5),
-        late: 1.0,
+        lips: (0.012, (7.2, 9.6), 1.31),
+        late: 0.76,
         opens: (0.65, 0.06),
-        struck: 0.7,
+        struck: 2.77,
         wanders: 3.0,
         exact: 11.0,
         over: 0.4,
-        breath: (1200.0, 9000.0),
+        breath: (750.0, 14400.0),
         cylinder: 1.0,
         hand_in: false,
         hand: 0.0,
         gain: 1.06e-3,
     };
-    /// A tenor trombone. (Its lips, breath and steepening, and the horn's:
-    /// of 3,000 settings each, among those that speak at once, soft and low
-    /// too, near the nearest to the harmonics of notes recorded pp, mf, ff.)
+    /// A tenor trombone. (The lips, the breath and the steepening of all
+    /// four: of some thousand settings each, among those that speak at once,
+    /// soft and low too, near the nearest to the harmonics of notes recorded
+    /// pp, mf and ff.)
     pub const TROMBONE: Patch = Patch {
         pedal: 34.0,
         top: 74.0,
@@ -258,15 +258,15 @@ impl Patch {
         shape: 0.8,
         cup: 1.08e-5,
         throat: (0.0023, 0.0112),
-        lips: (0.011, (3.95, 7.6), 1.25),
-        late: 2.08,
+        lips: (0.011, (3.52, 7.6), 1.25),
+        late: 1.74,
         opens: (0.65, 0.06),
-        struck: 2.24,
+        struck: 1.48,
         wanders: 1.0,
         exact: 11.0,
         over: 0.4,
-        breath: (1000.0, 9300.0),
-        cylinder: 0.36,
+        breath: (2280.0, 7600.0),
+        cylinder: 0.12,
         hand_in: true,
         // (A gap 23 mm in radius: with it a horn's resonances go on over 750
         // Hz, as Dell and others 2010 measured them. On one of the places
@@ -284,15 +284,15 @@ impl Patch {
         shape: 0.75,
         cup: 7.5e-5,
         throat: (0.0041, 0.0233),
-        lips: (0.028, (6.0, 9.0), 1.5),
-        late: 1.0,
+        lips: (0.028, (8.8, 31.3), 0.82),
+        late: 4.53,
         opens: (0.65, 0.06),
-        struck: 0.7,
+        struck: 3.08,
         wanders: 1.5,
         exact: 11.0,
         over: 0.4,
-        breath: (1200.0, 9000.0),
-        cylinder: 1.0,
+        breath: (1440.0, 9600.0),
+        cylinder: 0.07,
         hand_in: false,
         hand: 0.0,
         gain: 6.1e-3,
