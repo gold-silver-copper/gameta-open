@@ -2605,7 +2605,7 @@ fn frame_costs(page: &Arc<Page>) -> Vec<u64> {
 /// The styles of a genre, each with the first song of it from 58000.
 pub(crate) fn styles(genre: &'static str) -> Vec<(String, u64)> {
     let mut out: Vec<(String, u64)> = Vec::new();
-    for number in 58000..58200 {
+    for number in 58000..58100 {
         let style = compose::vau::style(genre, number).unwrap_or_default();
         if out.iter().all(|(s, _)| *s != style) {
             out.push((style, number));
