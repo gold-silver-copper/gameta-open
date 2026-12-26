@@ -666,6 +666,11 @@ fn instrument(word: &str) -> Option<(Instrument, Kind)> {
         "wobble" => Some((Sound::Wub(&node::wobble::WOBBLE), Kind::Bass)),
         "futuregarage-bass" => Some((Sound::Wub(&node::wobble::GROWL), Kind::Bass)),
         "long-808" => Some((Sound::Tone(band::split_808(5200, 420, 80)), Kind::Bass)),
+        "808-spinz" => Some((Sound::Tone(band::EIGHT_SPINZ), Kind::Bass)),
+        "808-zay" => Some((Sound::Tone(band::EIGHT_ZAY), Kind::Bass)),
+        "808-glide" => Some((Sound::Tone(band::EIGHT_GLIDE), Kind::Bass)),
+        "808-blown" => Some((Sound::Tone(band::EIGHT_BLOWN), Kind::Bass)),
+        "808-screw" => Some((Sound::Tone(band::EIGHT_SCREW), Kind::Bass)),
         _ => None,
     };
     if let Some((s, k)) = fixed {
@@ -714,6 +719,18 @@ fn instrument(word: &str) -> Option<(Instrument, Kind)> {
 /// The catalogue's measured level of an instrument, by its own row: at a
 /// level of 0 any two are about as loud.
 fn own_level(i: Instrument) -> f32 {
+    // Driven 808s: measured against `long-808` in trap drops (15 songs across
+    // all five styles) so swapping one for another keeps drop loudness steady.
+    if let Instrument::Sound(Sound::Tone(p)) = i {
+        match p.name {
+            "808 spinz" => return -2.5,
+            "808 zay" => return -3.4,
+            "808 glide" => return -2.1,
+            "808 blown" => return -2.5,
+            "808 screw" => return -3.9,
+            _ => {}
+        }
+    }
     let row = match i {
         Instrument::Kit(k) => k.name,
         Instrument::Gabber(g) => g.name,
@@ -767,6 +784,11 @@ pub fn instruments() -> Vec<String> {
         "pipe-pad",
         "tonewheels",
         "long-808",
+        "808-spinz",
+        "808-zay",
+        "808-glide",
+        "808-blown",
+        "808-screw",
         "noise",
         "tape-deck",
         "wobble",
@@ -1731,6 +1753,10 @@ fn played(
     let mut notes = Vec::new();
     let mut hits = Vec::new();
     let mut sweeps = Vec::new();
+    let sung = |e: &&Event| matches!(e.what, What::Note { .. });
+    let free: Vec<bool> = (events.iter().filter(sung))
+        .map(|e| e.pull == super::music::Pull::Free)
+        .collect();
     for e in events {
         match &e.what {
             What::Note { pitch, .. } if !(0.0..128.0).contains(pitch) => {
@@ -1867,8 +1893,22 @@ fn played(
                         notes.iter().map(|n| (n.at, n.len, n.v.pitch)).collect();
                     let low = p.chair == Kind::Bass;
                     heard_reach(|| (p.name.to_string(), reach, low, line.clone()));
-                    for (n, to) in notes.iter_mut().zip(gathered(&line, reach, low)) {
+                    let cuts: Vec<Q> = plan.sections.iter().map(|s| s.span.from()).collect();
+                    let (seats, wide) = seated(&line, &free, &cuts, reach, low);
+                    for (n, to) in notes.iter_mut().zip(seats) {
                         n.v.pitch = to;
+                    }
+                    for (at, from, to) in wide {
+                        let by = events.iter().filter(sung).find(|e| e.at == at);
+                        said.push(format!(
+                            "{}: {} has no octave for this tune: it goes from {from} to {to}, \
+                             and {} to {} is in reach (bar {:.2})",
+                            by.map_or(&p.at, |e| &e.by),
+                            p.name,
+                            reach.0,
+                            reach.1,
+                            at.to_f64() + 1.0
+                        ));
                     }
                 }
                 // (A bow or a single singing string holds one line.)
@@ -2002,14 +2042,8 @@ fn heard_reach(written: impl FnOnce() -> Written) {
 #[cfg(not(test))]
 fn heard_reach<W>(_: impl FnOnce() -> W) {}
 
-/// Where a player plays each note of a line within its reach `lo..=hi`:
-/// what belongs together moves together. A phrase (notes with less than a
-/// beat of rest between them) moves as one by the fewest octaves that bring
-/// all of it within reach; the whole part moves only where most of its
-/// phrases need the same move, so a few strays never carry the rest; and
-/// only a phrase wider than the reach, or a long one with a stray note in
-/// a dozen, has single notes folded, its outliers alone. A part that keeps `low` (a bass), in doubt, stays low.
-pub(super) fn gathered(line: &[(Q, Q, f32)], (lo, hi): (f32, f32), low: bool) -> Vec<f32> {
+/// The phrases of a line: notes with less than a beat of rest between them.
+fn phrases(line: &[(Q, Q, f32)]) -> Vec<Vec<usize>> {
     let mut order: Vec<usize> = (0..line.len()).collect();
     order.sort_by(|a, b| {
         let at = |i: &usize| line.get(*i).map(|n| n.0).unwrap_or(Q::ZERO);
@@ -2030,6 +2064,100 @@ pub(super) fn gathered(line: &[(Q, Q, f32)], (lo, hi): (f32, f32), low: bool) ->
         let to = at.plus(len).unwrap_or(at);
         end = Some(end.map_or(to, |e| e.max(to)));
     }
+    phrases
+}
+
+/// Where a tune that is `free` lies wider than its player reaches: from when,
+/// and between which notes.
+pub(super) type Wide = (Q, f32, f32);
+
+/// As [`gathered`], but no note of a `free` phrase is moved without the rest:
+/// what is said note for note as it is written goes up where it is written up.
+/// It is seated whole, in the octave nearest where it is written that has all
+/// of it; if none has, each scene of it (they begin at `cuts`), or eight bars
+/// of one, or four. Four bars wider than the player are named.
+pub(super) fn seated(
+    line: &[(Q, Q, f32)],
+    free: &[bool],
+    cuts: &[Q],
+    reach: (f32, f32),
+    low: bool,
+) -> (Vec<f32>, Vec<Wide>) {
+    let mut out = gathered(line, reach, low);
+    let mut wide = Vec::new();
+    let pitch = |i: usize| line.get(i).map_or(0.0, |n| n.2);
+    let octave = |p: &[usize]| {
+        let fits = |k: i32| {
+            let there = |i: &usize| pitch(*i) + 12.0 * k as f32;
+            p.iter().all(|i| (reach.0..=reach.1).contains(&there(i)))
+        };
+        // (Between as far up and down, a part that keeps low goes down.)
+        (-10..=10)
+            .filter(|k| fits(*k))
+            .min_by_key(|k| (k.abs(), if low { *k } else { -*k }))
+    };
+    // (Which scene a note is in, and which eight or four bars of it.)
+    let part = |i: usize, bars: i64| {
+        let at = line.get(i).map_or(Q::ZERO, |n| n.0);
+        let scene = cuts.partition_point(|c| *c <= at);
+        let from = (scene.checked_sub(1).and_then(|s| cuts.get(s))).map_or(0.0, |c| c.to_f64());
+        let nth = match bars {
+            0 => 0,
+            n => ((at.to_f64() - from + 1e-6) / n as f64).floor() as i64,
+        };
+        (scene, nth)
+    };
+    for p in phrases(line) {
+        let moved = |i: usize| out.get(i).map_or(0.0, |o| o - pitch(i));
+        let one = p.first().map_or(0.0, |i| moved(*i));
+        if !p.iter().all(|i| free.get(*i) == Some(&true)) || p.iter().all(|i| moved(*i) == one) {
+            continue;
+        }
+        let mut todo = vec![(p, -1i64)];
+        while let Some((p, bars)) = todo.pop() {
+            if let Some(k) = octave(&p) {
+                for i in &p {
+                    if let Some(o) = out.get_mut(*i) {
+                        *o = pitch(*i) + 12.0 * k as f32;
+                    }
+                }
+                continue;
+            }
+            let less = match bars {
+                -1 => 0,
+                0 => 8,
+                8 => 4,
+                _ => {
+                    let all = || p.iter().map(|i| pitch(*i));
+                    let from = p
+                        .first()
+                        .and_then(|i| line.get(*i))
+                        .map_or(Q::ZERO, |n| n.0);
+                    let lowest = all().fold(f32::INFINITY, f32::min);
+                    let highest = all().fold(f32::NEG_INFINITY, f32::max);
+                    wide.push((from, lowest, highest));
+                    continue;
+                }
+            };
+            todo.extend(
+                p.chunk_by(|a, b| part(*a, less) == part(*b, less))
+                    .map(|c| (c.to_vec(), less)),
+            );
+        }
+    }
+    wide.sort_by_key(|w| w.0);
+    (out, wide)
+}
+
+/// Where a player plays each note of a line within its reach `lo..=hi`:
+/// what belongs together moves together. A phrase (notes with less than a
+/// beat of rest between them) moves as one by the fewest octaves that bring
+/// all of it within reach; the whole part moves only where most of its
+/// phrases need the same move, so a few strays never carry the rest; and
+/// only a phrase wider than the reach, or a long one with a stray note in
+/// a dozen, has single notes folded, its outliers alone. A part that keeps `low` (a bass), in doubt, stays low.
+pub(super) fn gathered(line: &[(Q, Q, f32)], (lo, hi): (f32, f32), low: bool) -> Vec<f32> {
+    let phrases = phrases(line);
     let pitch = |i: usize| line.get(i).map_or(0.0, |n| n.2);
     let fits = |p: &[usize], k: i32| {
         p.iter()

@@ -56,6 +56,10 @@ jobs:
               "engine",
               "audio",
               "audio-pattern",
+              "audio-vau-1",
+              "audio-vau-2",
+              "audio-vau-3",
+              "audio-vau-4",
               "physics-shapes-world",
               "gunfight-sim",
               "gunfight-app",
@@ -111,7 +115,7 @@ jobs:
                   elif f.startswith("engine/"):
                       picked.add("engine")
                   elif f.startswith("audio/compose/"):
-                      picked.add("audio-pattern")
+                      picked.update(["audio-pattern", "audio-vau-1", "audio-vau-2", "audio-vau-3", "audio-vau-4"])
                   elif f.startswith("audio/"):
                       picked.add("audio")
                   elif f.startswith(("physics/", "shapes/", "world/")):
@@ -210,8 +214,8 @@ jobs:
     needs: plan
     if: needs.plan.outputs.run_tests == 'true'
     runs-on: ubuntu-latest
-    # (The audio-pattern shard renders whole songs: 17 minutes on a fast
-    # runner, more than 20 on a slow one.)
+    # (The audio shards write and render whole songs. vau's laws ask forty
+    # songs of each style: they have jobs of their own, dealt out one by one.)
     timeout-minutes: 30
     strategy:
       fail-fast: false
@@ -252,7 +256,12 @@ jobs:
                 -p dsp -p synth
               ;;
             audio-pattern)
-              cargo nextest run --profile ci -p compose
+              cargo nextest run --profile ci -p compose -E 'not test(/^vau::/)'
+              ;;
+            audio-vau-1|audio-vau-2|audio-vau-3|audio-vau-4)
+              part="${{ matrix.shard }}"
+              cargo nextest run --profile ci -p compose -E 'test(/^vau::/)' \
+                --partition "count:${part#audio-vau-}/4"
               ;;
             physics-shapes-world)
               cargo nextest run --profile ci \
