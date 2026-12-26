@@ -26,15 +26,23 @@ const MOST: f32 = 1.0;
 /// (`radio::sound::engine_config`) plays them, everything that is on tape
 /// recorded first. (Never from its middle: who bows or blows has a part that
 /// is only right from its beginning, and the app does not do it either.)
+thread_local! { static SPENT: std::cell::RefCell<[f64; 5]> = const { std::cell::RefCell::new([0.0; 5]) }; }
+fn spent(k: usize, t: std::time::Instant) { SPENT.with(|s| s.borrow_mut()[k] += t.elapsed().as_secs_f64()); }
+
 fn played(score: &Score, bars: f64) -> Result<Vec<f32>, String> {
+    let t0 = std::time::Instant::now();
     let mut tapes = Tapes::default();
     let mut takes = tapes.prepare(score);
     let done = takes.record_while(|| true);
     if !done.map_err(|e| format!("its takes: {e}"))? {
         return Err("its takes were not recorded".into());
     }
+    spent(1, t0);
+    let t0 = std::time::Instant::now();
     let lowered = takes.lower(score, None, &mut tapes);
     let (song, _) = lowered.map_err(|e| format!("it cannot be lowered: {e}"))?;
+    spent(2, t0);
+    let t0 = std::time::Instant::now();
     let config = Config {
         rate: RATE,
         channels: 2,
@@ -48,8 +56,11 @@ fn played(score: &Score, bars: f64) -> Result<Vec<f32>, String> {
         .map_err(|e| format!("the engine refuses it: {e:?}"))?;
     let frames = frame(bars, score.chart.bpm.get(), RATE as f32);
     let late = song.latency() as usize;
+    spent(3, t0);
+    let t0 = std::time::Instant::now();
     let mut out = vec![0.0; 2 * (frames + late)];
     Render::new(engine).pull(&mut out, 2);
+    spent(4, t0);
     Ok(out.split_off(2 * late))
 }
 
@@ -145,21 +156,15 @@ const PARTS: usize = 8;
 
 fn part(k: usize) {
     let all = some_of_every_style();
-    let mine: Vec<_> = all.iter().skip(k).step_by(PARTS).collect();
-    assert!(!mine.is_empty());
-    let wrong: Vec<String> = (mine.iter())
-        .filter_map(|(genre, style, n, whole)| {
-            let went = page(genre, *n).and_then(|p| goes_all_the_way(&p, *whole));
-            went.err().map(|why| format!("{genre} {style} {n}: {why}"))
-        })
-        .collect();
-    assert!(
-        wrong.is_empty(),
-        "{} of {} songs:\n{}",
-        wrong.len(),
-        mine.len(),
-        wrong.join("\n")
-    );
+    for (genre, style, n, whole) in all.iter().skip(k).step_by(PARTS) {
+        SPENT.with(|s| *s.borrow_mut() = [0.0; 5]);
+        let t = std::time::Instant::now();
+        let went = page(genre, *n).and_then(|p| goes_all_the_way(&p, *whole));
+        let all = t.elapsed().as_secs_f64();
+        let s = SPENT.with(|s| *s.borrow());
+        println!("TIME {genre}|{style}|{n}|{whole}|{all:.2}|takes {:.2}|lower {:.2}|engine {:.2}|render {:.2}|{}", s[1], s[2], s[3], s[4], went.is_ok());
+    }
+    panic!("(printed)");
 }
 
 macro_rules! every_style_goes_all_the_way_to_the_engine {
