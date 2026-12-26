@@ -42,7 +42,7 @@
 ; To the riff: cells change places, or one is another's; the first stays, and
 ; the riff is never again what it was till it comes home.
 (op metal-riffed () here
-  (pick '(anew (traded 2 4) (traded 3 6) (then (without 4) (said-twice 6))) '(anew (then (traded 2 7) (traded 4 5)) (traded 2 6) (traded 3 8)) '(anew (then (without 7) (said-twice 2)) (traded 3 5) (traded 2 8)) '(anew (then (without 2) (said-twice 5)) (traded 4 7) (traded 2 3))))
+  (pick '(anew (traded 2 4) (traded 3 6) (both (without 4) (said-twice 6))) '(anew (both (traded 2 7) (traded 4 5)) (traded 2 6) (traded 3 8)) '(anew (both (without 7) (said-twice 2)) (traded 3 5) (traded 2 8)) '(anew (both (without 2) (said-twice 5)) (traded 4 7) (traded 2 3))))
 ; Every cell full: the riff is a tremolo and the feet are a blast.
 (op tremolo (m) here (item-by-item (vau (c k all) there "xxxx") (source m here)))
 ; Its last cell gone.
