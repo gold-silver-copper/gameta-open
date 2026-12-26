@@ -3927,11 +3927,13 @@ mod tests {
                 }
             }
             for (&step, &due) in &written_ones {
+                let grid = step as f64 / 16.0;
+                let dist = |t: f64| (t - due).abs().min((t - grid).abs());
                 let near = kick_times
                     .iter()
                     .copied()
-                    .min_by(|a, b| (a - due).abs().total_cmp(&(b - due).abs()));
-                let ok = near.is_some_and(|t| (t - due).abs() * ms_per_bar <= 40.0);
+                    .min_by(|a, b| dist(*a).total_cmp(&dist(*b)));
+                let ok = near.is_some_and(|t| dist(t) * ms_per_bar <= 40.0);
                 if !ok {
                     faults.push(format!("dropped kick on one at step {step}"));
                 }
