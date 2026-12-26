@@ -16,16 +16,24 @@
   (two-in-one half-of half-of))
 ; Twice as long and so many steps lower: a tape under somebody's thumb.
 (op dragged (by m) here (moved-by (- 0 by) (augmented m)))
+; One note of each bar, the one it leans on, held.
+(op droned (m) here
+  (item-by-item (vau (b k all) there '(tune (,(called (nth b (long-note b 1 1))) 4))) (written-out m here)))
 ; ---- The chords: every bar on the note its tune leans on ----
-; That note is the root of a minor chord, wherever it is, so that they move
-; in one block; or, where `shade` says so, a third or a fifth of one from the key.
+; That note is the root of a minor chord, whatever the key has there, so that
+; they move in one block (but the key's own where the tune sings its third or
+; its fifth); or, where `shade` says so, a third or a fifth of one from the key.
 (op beneath ('what shade m) here
   (let sung (written-out what here))
   (let shades (nth '(some (s 0 0 0 0 2 2 2 2) (s 0 2 0 0 0 4 2 0) (s 0 0 2 0 4 0 2 0) (s 0 0 0 2 0 2 0 4) (s 0 4 0 0 2 0 0 2) (s 0 0 4 0 2 2 0 0)) shade))
   '(chords ,@(each k 8 (chord-beneath (written-out (nth sung k) here) (eval (nth shades k) here)))))
 (op chord-beneath (bar off) here
   (let d (- (eval (called (nth bar (long-note bar 1 1))) here) off 1))
-  '(,(+ 1 (mod d 7)) 1 ,@(if off '(c) '(c minor))))
+  '(,(+ 1 (mod d 7)) 1 ,@(if (+ off (sings bar (+ d 2) 1) (sings bar (+ d 4) 1)) '(c) '(c minor))))
+; Whether it has that step of the key (home is 0), high or low.
+(op sings (bar d k) here
+  (if (< (count bar) k) 0
+    (+ (if (note-stays (nth bar k)) 0 (= (mod (- (eval (called (nth bar k)) here) 1 d) 7) 0)) (sings bar d (+ k 1)))))
 ; ---- The string that the kick and the 808 read ----
 ; A stroke of each bar goes, and what is left comes down as hard as it can.
 (op heavier (m) here

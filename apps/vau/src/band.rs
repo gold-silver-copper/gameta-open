@@ -276,7 +276,6 @@ fn next_visits_the_whole_shelf_without_adjacent_repeats() {
             Selection::Genre("trap" | "dubstep" | "living") => 5,
             Selection::Genre("thall") => 4,
             Selection::Genre("black metal") => 3,
-            Selection::Genre("witch house") => 1,
             Selection::Genre("dungeon synth" | "baroque") => 2,
             _ => panic!("add the new genre's styles: {selection:?}"),
         };
