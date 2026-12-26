@@ -1337,3 +1337,85 @@ fn dark_long_hall_damps_tail_and_raises_room_low_cut_without_moving_old_songs() 
             .log10();
     assert!(tp <= -1.0, "dark hall true peak {tp:.2} dBTP");
 }
+
+#[test]
+fn low_clap_and_dull_hat_darken_spectrum_and_register() {
+    let names = crate::vau::play::instruments();
+    assert!(names.iter().any(|n| n == "low-clap"));
+    assert!(names.iter().any(|n| n == "dull-hat"));
+
+    let bands = |audio: &[f32]| -> (f64, f64, f64) {
+        let mono: Vec<f32> = audio
+            .as_chunks::<2>()
+            .0
+            .iter()
+            .map(|c| 0.5 * (c[0] + c[1]))
+            .collect();
+        let n = 4096usize;
+        let bin_hz = f64::from(RATE_F) / n as f64;
+        let (mut tot, mut low_mid, mut high, mut mf, mut ms) = (0.0, 0.0, 0.0, 0.0, 0.0);
+        dsp::measure::spectra(&mono, n, 2048, |bins| {
+            for (k, &p) in bins.iter().enumerate().skip(1) {
+                let hz = k as f64 * bin_hz;
+                let pf = f64::from(p);
+                tot += pf;
+                if (200.0..1000.0).contains(&hz) {
+                    low_mid += pf;
+                }
+                if hz >= 7000.0 {
+                    high += pf;
+                }
+                let mag = pf.sqrt();
+                mf += hz * mag;
+                ms += mag;
+            }
+        });
+        (
+            mf / ms.max(1e-20),
+            100.0 * low_mid / tot.max(1e-20),
+            100.0 * high / tot.max(1e-20),
+        )
+    };
+
+    let render_kit = |kit: &str, line: &str| -> Vec<f32> {
+        let text = format!(
+            "(phrase p (grid {line}))
+(song t (bpm 128) (key d minor)
+  (players (d {kit} (level 0)))
+  (section 2 full (d (loop p))))"
+        );
+        let song = crate::vau::song("t", &text, |_| None).unwrap();
+        heard(&song, 2)
+    };
+
+    let clap_808 = render_kit("tr808", r#"(clap "----X-------X---")"#);
+    let clap_low = render_kit("low-clap", r#"(clap "----X-------X---")"#);
+    let (cent_808_c, mid_808_c, _) = bands(&clap_808);
+    let (cent_low_c, mid_low_c, _) = bands(&clap_low);
+    assert!(
+        mid_low_c > 55.0 && mid_low_c > mid_808_c + 35.0,
+        "low-clap 200-1k share ({mid_low_c:.1}%) should far exceed tr808 ({mid_808_c:.1}%)"
+    );
+    assert!(
+        cent_low_c < cent_808_c,
+        "low-clap centroid ({cent_low_c:.0} Hz) should sit below tr808 ({cent_808_c:.0} Hz)"
+    );
+    let lufs_diff = (lufs(&clap_low, 128.0, (0.0, 2.0)) - lufs(&clap_808, 128.0, (0.0, 2.0))).abs();
+    assert!(
+        lufs_diff <= 2.5,
+        "low-clap loudness delta vs tr808 ({lufs_diff:.1} dB) too wide"
+    );
+
+    let hat_808 = render_kit("tr808", r#"(hats "x-x-x-x-x-x-xox-")"#);
+    let hat_dull = render_kit("dull-hat", r#"(hats "x-x-x-x-x-x-xox-")"#);
+    let (cent_808_h, _, hi_808_h) = bands(&hat_808);
+    let (cent_dull_h, _, hi_dull_h) = bands(&hat_dull);
+    assert!(
+        cent_dull_h + 2500.0 < cent_808_h,
+        "dull-hat centroid ({cent_dull_h:.0} Hz) should sit well below tr808 ({cent_808_h:.0} Hz)"
+    );
+    assert!(
+        hi_dull_h < 35.0 && hi_dull_h + 30.0 < hi_808_h,
+        "dull-hat >7k share ({hi_dull_h:.1}%) should drop sharply vs tr808 ({hi_808_h:.1}%)"
+    );
+}
