@@ -503,3 +503,36 @@ fn a_chord_there_is_no_way_to_hold_is_left_as_it_is() {
     );
     assert_eq!(v, [Vec::<i32>::new(), Vec::new()]);
 }
+
+/// C major held for a beat over F: the c stays, and is a c, however the hands
+/// have it. (Kept with the seams: there `(held-over 1 keys)` between the two
+/// sections does what is done by hand here.)
+#[test]
+fn a_c_held_over_f_is_a_c() {
+    for how in ["close", "wide", "four", "block"] {
+        let page = format!(
+            "(song t (bpm 120) (key c major) (players (keys epiano (hands {how})))
+               (section 1 full (keys (chords (1 1))))
+               (section 1 quiet (over (chords (4 1)))))"
+        );
+        let mut m = song("t", &page, shelf).unwrap().music;
+        let line = Q::BAR;
+        let over = m.events.iter().find_map(|e| match e.what {
+            What::Stands(c) if e.at == line => Some(c),
+            _ => None,
+        });
+        assert!(over.is_some());
+        for k in staying(&m, "keys", line, over) {
+            let e = &mut m.events[k];
+            e.len = line.plus(Q::ratio::<1, 4>()).unwrap().minus(e.at).unwrap();
+        }
+        let after: Vec<i32> = (tones(&m).iter())
+            .filter(|t| t.end > 1.0)
+            .map(|t| t.pitch.rem_euclid(12))
+            .collect();
+        assert!(
+            !after.is_empty() && after.iter().all(|c| *c == 0),
+            "{how}: {after:?}"
+        );
+    }
+}
