@@ -47,7 +47,9 @@ pub const PLAIN: EightPreset = EightPreset {
     says: "a deep hum that drops into its note and rings on",
     tone: Tone808 {
         drop: 7.0,
-        level: 0.27,
+        drive: 13.0,
+        bias: 0.2,
+        level: 0.38,
         ..Tone808::PLAIN
     },
 };
@@ -57,10 +59,10 @@ pub const LONG: EightPreset = EightPreset {
     tone: Tone808 {
         ring: 30.0,
         drop: 5.0,
-        drive: 13.0,
+        drive: 14.0,
         bias: 0.3,
         tone: 1_800.0,
-        level: 0.27,
+        level: 0.257,
         ..Tone808::PLAIN
     },
 };
@@ -71,13 +73,13 @@ pub const SPINZ: EightPreset = EightPreset {
         ring: 9.0,
         drop: 12.0,
         click: 0.8,
-        drive: 20.0,
+        drive: 22.0,
         knee: 0.3,
         bias: 0.17,
         hold: 0.2,
         tone: 3_500.0,
         weight: 2.0,
-        level: 0.27,
+        level: 0.178,
         ..Tone808::PLAIN
     },
 };
@@ -89,12 +91,12 @@ pub const ZAY: EightPreset = EightPreset {
         slide: 0.2,
         drop: 7.0,
         drop_time: 0.05,
-        drive: 23.0,
+        drive: 25.0,
         bias: 0.27,
         hold: 0.3,
         tone: 2_000.0,
         weight: 3.0,
-        level: 0.27,
+        level: 0.176,
         ..Tone808::PLAIN
     },
 };
@@ -106,12 +108,12 @@ pub const GLIDE: EightPreset = EightPreset {
         slide: 0.35,
         drop: 5.0,
         click: 0.2,
-        drive: 19.0,
+        drive: 21.0,
         bias: 0.15,
         hold: 0.2,
         tone: 2_200.0,
         weight: 1.5,
-        level: 0.27,
+        level: 0.198,
         ..Tone808::PLAIN
     },
 };
@@ -122,13 +124,13 @@ pub const BLOWN: EightPreset = EightPreset {
         ring: 8.0,
         drop: 12.0,
         click: 1.0,
-        drive: 27.0,
+        drive: 29.0,
         knee: 0.6,
         bias: 0.45,
         hold: 0.5,
         tone: 4_000.0,
         weight: 1.0,
-        level: 0.27,
+        level: 0.226,
         ..Tone808::PLAIN
     },
 };
@@ -141,12 +143,12 @@ pub const SCREW: EightPreset = EightPreset {
         drop: 9.0,
         drop_time: 0.12,
         click: 0.1,
-        drive: 21.0,
+        drive: 23.0,
         bias: 0.22,
         hold: 0.35,
         tone: 1_000.0,
         weight: 4.5,
-        level: 0.27,
+        level: 0.18,
         ..Tone808::PLAIN
     },
 };
