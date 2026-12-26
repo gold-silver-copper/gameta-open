@@ -35,10 +35,13 @@ fn bars(riff: &Node) -> Vec<Bar> {
         let l = bar.list().unwrap();
         let (mut at, mut struck) = (0, Vec::new());
         for s in &l[2..] {
-            if s.head() != Some("hole") {
-                struck.push(at);
+            let long = whole(s.list().unwrap().last().unwrap());
+            match s.head() {
+                Some("hole") => {}
+                Some("run" | "run-at") => struck.extend(at..at + long),
+                _ => struck.push(at),
             }
-            at += whole(s.list().unwrap().last().unwrap());
+            at += long;
         }
         (whole(&l[1]), struck, at)
     };
@@ -107,7 +110,9 @@ fn a_riff_is_written_whole(p: &Piece) -> Wrong {
         if bad || riff[0].1[0] != 0 {
             return Some(format!("{}: {riff:?}", v.said));
         }
-        ruined |= ["gutted", "drawn-out"].iter().any(|e| v.said.contains(e));
+        ruined |= ["gutted", "drawn-out", "slammed", "sung-with"]
+            .iter()
+            .any(|e| v.said.contains(e));
         if !ruined && [0, 2].iter().any(|k| riff[*k].1 != first[*k].1) {
             return Some(format!("bar {}: {} breaks all of it", v.from + 1.0, v.said));
         }
@@ -163,9 +168,9 @@ fn a_riff_comes_home(p: &Piece) -> Wrong {
 fn one_string_moves_the_band(p: &Piece) -> Wrong {
     for s in scenes(p).iter().filter(|s| s.role != "rise") {
         let mut hand = struck(p, s, "guitars", a_note);
-        // (Where the second guitar has the riff at another pace, the feet are
-        // the first's.)
-        if !p.page.contains("drawn-out") {
+        // (Where the second guitar has the riff at another pace, or sings, the
+        // feet are the first's.)
+        if p.page.contains("the-missing") {
             hand.extend(struck(p, s, "twin", a_note));
         }
         let feet = struck(p, s, "drums", |x| *x == Sound::Kick);
@@ -351,4 +356,40 @@ fn doom_is_one_string_on_its_chords() {
 fn doom_is_a_song_and_no_two_go_one_way() {
     hold("doom", it_is_a_song);
     go_their_own_ways("doom");
+}
+
+#[test]
+fn deathcore_is_slammed_and_runs_again() {
+    hold("deathcore", a_riff_is_written_whole);
+    hold("deathcore", a_riff_comes_home);
+}
+
+#[test]
+fn deathcore_is_one_string_on_its_chords() {
+    hold("deathcore", one_string_moves_the_band);
+    hold("deathcore", the_riff_walks_with_the_chords);
+}
+
+#[test]
+fn deathcore_is_a_song_and_no_two_go_one_way() {
+    hold("deathcore", it_is_a_song);
+    go_their_own_ways("deathcore");
+}
+
+#[test]
+fn melodeath_gallops_until_it_sings() {
+    hold("melodeath", a_riff_is_written_whole);
+    hold("melodeath", a_riff_comes_home);
+}
+
+#[test]
+fn melodeath_is_one_string_on_its_chords() {
+    hold("melodeath", one_string_moves_the_band);
+    hold("melodeath", the_riff_walks_with_the_chords);
+}
+
+#[test]
+fn melodeath_is_a_song_and_no_two_go_one_way() {
+    hold("melodeath", it_is_a_song);
+    go_their_own_ways("melodeath");
 }
