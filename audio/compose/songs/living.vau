@@ -419,12 +419,12 @@
       (rewrite habit moved-on)
       (rewrite drop (hotter 0.03) (left-by lead) ,@(maybe (left-by held)))
       drop
+      (rewrite shadow (back-to theme))
       (rewrite theme bare)
       (rewrite air (as-a still) (cooler 0.12) ,(pick 'shorter '(left-by bass)))
       air
       (rewrite groove (back-to riff-one) fuller)
       climb
-      (rewrite shadow (back-to motif) ,(pick '(in-bar 2 mirrored) '(in-bar 3 mirrored)))
       (rewrite theme (back-to motif))
       (rewrite habit moved-on)
       (rewrite drop (hotter 0.03) (joined-by (lead (loop theme))) (joined-by (at 5 (rewrite habit moved-on))) (joined-by (at 5 (rewrite cuts habit))))
