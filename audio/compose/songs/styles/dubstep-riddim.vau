@@ -136,7 +136,7 @@
     (phrase riff ,(eval '(re-rooted ,first-chords (quote ,(a-loop))) here))
     (phrase sway ,the-sway)
     (phrase bends ,(some-bends))
-    (phrase bark ,(pick '(tune (8 1/2) (7 1/4) (8 1/4)) '(tune (8 1/4) (8 1/4) (5 1/2)) '(tune (8 1/4) (5 1/4) (8 1/4) (7 1/4)) '(tune (8 1/4) (8 1/4) (8 1/4) (5 1/4))))
+    (phrase bark ,(pick '(tune (8 1/2) (5 1/4) (8 1/4)) '(tune (8 1/4) (8 1/4) (5 1/2)) '(tune (8 1/4) (5 1/4) (8 1/2)) '(tune (8 1/4) (8 1/4) (8 1/4) (5 1/4))))
     (phrase low-line (pulse (strokes-of 'riff) (roots (low (low (low way))))))
     (phrase beat
       (grid (kick ,(a-kick))
