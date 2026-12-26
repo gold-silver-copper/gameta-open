@@ -491,6 +491,18 @@ fn keep_one(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
 
 fn every_edit_is_heard(p: &Piece) -> Wrong {
     for (k, v) in p.versions.iter().enumerate() {
+        // In the fugue the subject and counter bring their ground with
+        // them. Both voices are checked independently below: a silent
+        // change to one of them still fails, as does a silent ground alone.
+        if v.phrase == "ground"
+            && p.genre == "baroque"
+            && p.page.contains("(style fugue)")
+            && p.versions.iter().any(|other| {
+                other.from == v.from && matches!(other.phrase.as_str(), "subject" | "counter")
+            })
+        {
+            continue;
+        }
         let at = || format!("bar {} L{} {}", v.from + 1., v.by.0, v.said);
         let other = match reading(p, Some(k)) {
             Ok(s) => s,
@@ -935,6 +947,23 @@ fn one_edit_of_many_can_be_silent() {
 }
 
 #[test]
+fn the_ground_cannot_change_silently_on_its_own() {
+    let page = WHOLE
+        .replace("(song whole", "(song whole (style fugue)")
+        .replace("theme", "subject")
+        .replace("(held (loop way))", "")
+        .replace("way", "ground")
+        .replace("(loop subject)", "(loop (free subject))");
+    let change = "(rewrite ground (back-to (chords (6 4) (2 4))))";
+    let check = |what: &str| {
+        let song = page.replacen("(rewrite subject rule)", what, 1);
+        every_edit_is_heard(&piece_of("baroque", 0, song).unwrap())
+    };
+    assert_eq!(check(&format!("{change} (rewrite subject rule)")), None);
+    assert!(check(change).unwrap().contains("is not heard"));
+}
+
+#[test]
 fn a_tune_can_be_lost_to_its_chords() {
     let p = broken("(1 1) (2 1)", "(2 1) (2 1)");
     assert!(contour(&p, "lead").unwrap().contains("bar 1:"));
@@ -1192,7 +1221,7 @@ fn repeating_a_chord_is_not_a_change() {
 // names every song it afflicts, without keeping the next style from running.
 fn growing(genre: &str, style: &str, phrase: &str, player: &str) {
     let mut wrong = Vec::new();
-    for n in 93040..93080 {
+    for n in 93040..93100 {
         let result = if genre == "living" {
             super::super::living(n)
         } else {
@@ -1240,5 +1269,5 @@ macro_rules! converted {
 
 converted! {
     living: ("living", "all", "theme", "lead|upper"),
-    atmospheric: ("black metal", "atmospheric", "theme", "guitars"),
+    fugue: ("baroque", "fugue", "subject", "treble|alto|tenor|bass"),
 }

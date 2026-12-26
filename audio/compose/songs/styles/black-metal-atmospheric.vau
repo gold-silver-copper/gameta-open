@@ -1,61 +1,82 @@
-; Atmospheric: one long tune, and hardly anything else. It is eight bars, a
-; chord to every two of them, picked as fast as a wrist goes; it is lifted,
-; worn down to its bones, taken elsewhere, and comes back. The other two
-; guitars play what is written from it: a third below it, or down where it
-; goes up, or its bars in each other's place; written again whenever it
-; has changed, as its chords are.
-;   One string, `wrist`, four beats of picking, moves everybody: the feet are
-; on it, the hands between its strokes, the bass where it is struck hard; it
-; is picked faster and slower, and the blast with it.
-(use "tremolo")
-; ---- The tune ----
-(op a-long-bar (kind x y top meter) here
-  (if (= kind 1) '(tune (,x 4))
-  (if (= kind 2) '(tune (,x 3) (,(beside x y) 1))
-  (if (< kind 5) (turning-bar x (if (= kind 4) (- x 1) (if (< (+ x 1) top) (+ x 1) (- x 1))) meter)
-    '(tune (,x 3) (,(beside x y) 1/2) (,(if (= (beside x y) y) x (beside (beside x y) y)) 1/2))))))
-; Four bars that ask; the first two again, the one top, and home. (Two bars
-; that share a chord stand on notes that share one.)
-(op a-long-tune (meter) here
-  (let arc (pick '(p 1 3 4 2 8) '(p 1 5 6 4 8) '(p 3 5 4 6 8) '(p 5 3 4 1 8) '(p 3 1 2 4 8) '(p 5 7 6 4 8) '(p 1 3 2 5 8) '(p 5 3 2 4 8)
-                 '(p 3 6 5 2 8) '(p 3 5 7 4 8) '(p 1 4 3 5 8) '(p 2 4 5 3 8) '(p 6 4 3 5 8) '(p 1 3 6 4 8) '(p 3 1 4 6 8) '(p 5 2 3 6 8)
-                 '(p 1 3 4 2 5) '(p 3 1 2 4 5) '(p 1 3 2 4 5) '(p 2 4 3 1 5) '(p 0 2 1 3 5) '(p 4 2 3 1 5)))
-  (let at-bar (vau (k) there (eval (nth arc k) here)))
-  ; (In three there is room for another note only after a long one.)
-  (let one (if (< meter 1) 1 (pick 1 2 3 4 2)))
-  (let two (pick 3 4 5 3))
-  (let top (at-bar 5))
-  (let first (a-long-bar one (at-bar 1) (at-bar 2) top meter))
-  (let second (a-long-bar two (at-bar 2) (at-bar 3) top meter))
-  '(seq ,first ,second ,(a-long-bar one (at-bar 3) (at-bar 4) top meter) ,(a-long-bar two (at-bar 4) (at-bar 1) top meter)
-        ,first ,second ,(pick '(tune (,top 3) (,(- top 3) 1)) (if (< meter 1) '(tune (,top 3/2) (,(- top 1) 1/2) (,(- top 3) 2)) '(tune (,top 2) (,(- top 1) 1) (,(- top 3) 1)))) (tune (1 4))))
-; ---- What becomes of it ----
-; On its way: what is held at the end of a bar steps towards the next; where
-; it does already, what is held first leaves its place and comes back.
-(op grown (m) here
-  (let m (source m here))
-  (let steps-off (if (< (the meter here) 1) 2 1))
-  (item-by-item (vau (b k all) there (bar-grown b (stand-of (nth m (+ k 1))) steps-off)) m))
-(op bar-grown (b next-one off) here
-  (let held-on (< off (note-beats (nth b (count b)))))
-  (item-by-item (vau (n k all) there
-      (if (* held-on (= k all)) (step-from (eval (called n) here) next-one (note-beats n) off)
-        (if (* (- 1 held-on) (= k 1) (< 2 (note-beats n))) (leant (eval (called n) here) (note-beats n)) n))) b))
-(op leant (x long) here '(several (,x 1) (,(- x 1) 1) (,x ,(- long 2))))
-(op step-from (x y long off) here
-  (if (= x y) '(,x ,long) '(several (,x ,(- long off)) (,(beside x y) ,off))))
-; Its bones: where each bar stands, and nothing else.
-(op worn (m) here
-  (item-by-item (vau (b k all) there '(tune (,(called (nth b 1)) 4))) (source m here)))
-; What it says in one bar of a chord, in the other.
-(op crossing (m) here
-  (let m (source m here))
-  (item-by-item (vau (b k all) there (nth m (if (= (mod k 2) 1) (+ k 1) (- k 1)))) m))
-; ---- A song ----
+; Atmospheric: chords that change every two bars, and over them a line that
+; takes eight to go up and come down, and eight more to go higher; the other
+; guitar goes down where it goes up. A blast that rolls rather than hammers.
+; Few scenes and long ones, one of them a single guitar's.
 (op a-tempo () here (between 152 178))
 (op a-meter () here (pick 1 1 1 3/4))
 (op a-key () here '(key ,(pick 'e 'd 'f# 'g 'c# 'a) ,(pick 'minor 'dorian 'minor 'phrygian)))
 (op a-room () here '(s (hall ,(pick 4.5 5.5 6.5) 1.8) (press ,(pick 2.5 3) ,(pick 0.15 0.3))))
+(op atmo-not (d) here (+ 2 (mod (+ (- d 2) (between 1 5)) 6)))
+; Four chords of two bars, or three with one held four; home among them.
+(op atmo-chords () here
+  (let a (atmo-not 1))
+  (let b (atmo-not a))
+  (let c (atmo-not b))
+  (pick '(c (1 2) (,a 2) (,b 2) (,c 2))
+        '(c (1 4) (,a 2) (,b 2))
+        '(c (1 2) (,a 2) (1 2) (,b 2))
+        '(c (1 2) (,a 4) (,b 2))))
+; Where a line of eight bars stands in each of them: one long rise and what
+; comes after it, or a valley first; one top in all.
+(op atmo-arc () here
+  (pick '(p 0 1 3 2 4 6 4 2) '(p 0 2 3 1 3 5 7 4) '(p 5 3 1 0 1 3 6 4) '(p 0 2 4 2 1 3 6 3) '(p 0 3 5 4 6 5 3 1) '(p 4 2 0 1 3 5 3 1)))
+(op atmo-peak (arc k) here
+  (if (< 7 k) (eval (nth arc k) here)
+    (stage-higher (eval (nth arc k) here) (atmo-peak arc (+ k 1)))))
+; Bar k of it (its top so much higher), and how that bar gets to the next.
+(op atmo-place (arc k peak more) here
+  (let stands (eval (nth arc k) here))
+  (if (= stands peak) (+ stands more) stands))
+(op atmo-bar (kind x y) here
+  (let half (floor (/ (+ x y) 2)))
+  (if (= kind 1) '(n (,x 3) (,half 1))
+  (if (= kind 2) '(n (,x 2) (,half 2))
+  (if (= kind 3) '(n (,x 2) (,(- x 1) 1) (,half 1))
+    '(n (,x 4))))))
+(op atmo-bars (arc peak more from one two k) here
+  (if (< 8 k) '(n)
+    '(n ,@(atmo-bar (if (= (mod k 2) 1) one two) (+ from (atmo-place arc k peak more)) (+ from (atmo-place arc (+ k 1) peak more)))
+        ,@(atmo-bars arc peak more from one two (+ k 1)))))
+; The other guitar: down where the first goes up, moving where it holds.
+(op atmo-against (arc peak more from k) here
+  (if (< 8 k) '(n)
+    '(n ,@(if (= (mod k 2) 1) '(n (,(- from (atmo-place arc k peak more)) 4))
+            '(n (,(- from (atmo-place arc k peak more)) 2) (,(- from (atmo-place arc (+ k 1) peak more)) 2)))
+        ,@(atmo-against arc peak more from (+ k 1)))))
+; A line and the one against it: the arc, and then again with its top higher.
+(op atmo-pair (name against from) here
+  (let arc (atmo-arc))
+  (let peak (atmo-peak arc 1))
+  (let more (pick 1 2))
+  (let one (between 1 4))
+  (let two (between 1 3))
+  '(phrases
+    (phrase ,name (tune ,@(atmo-bars arc peak 0 from one two 1) ,@(atmo-bars arc peak more from one two 1)))
+    (phrase ,against (tune ,@(atmo-against arc peak 0 (+ from 2) 1) ,@(atmo-against arc peak more (+ from 2) 1)))))
+(op themes (home) here
+  '(phrases
+    (phrase way ,(stage-loop (atmo-chords)))
+    (phrase other-way ,(stage-elsewhere))
+    ,@(atmo-pair 'theme 'line (pick -1 0 1 2))
+    ,@(atmo-pair 'other-theme 'other-line (pick -2 0 1 3))
+    (phrase sung (pulse "xxxxxxxxxxxxxxxx" theme))
+    (phrase other-sung (pulse "xxxxxxxxxxxxxxxx" other-theme))
+    (phrase tremolo (pulse ,(picked) (low way)))
+    (phrase other-tremolo (pulse ,(picked) (low other-way)))
+    (phrase low-wall (pulse ,(picked) (low (low (tune (^1+^5+^8 4))))))
+    (phrase low-end (pulse ,(join (pick "X-------X-------" "X-------x---x---" "X---x---X---x---" "x-x-x-x-x-x-x-x-" "X-----x-X-----x-") (pick "X-------X---x---" "X---------------" "X-----x---x-----" "x-x-x-x-x-x-x-x-" "X---x-x-X---x-x-")) ,(bass-floor home '(low (low (tune (^1 4) ,@(pick '(n (^1 4)) '(n (^1 3) ^3) '(n (^1 2) (^3 2)))))))))
+    (phrase atmo-blast
+      (grid (kick ,(pick "xxxxxxxxxxxxxxxx" "x-x-x-x-x-x-x-x-" "xxx-xxx-xxx-xxx-"))
+            (snare ,(pick "-x-x-x-x-x-x-x-x" "--x---x---x---x-"))
+            (,(pick 'ride 'crash 'ride) ,(pick "X---x---X---x---" "x-x-x-x-x-x-x-x-" "X-------X-------"))
+            (crash "X---------------|----------------|----------------|----------------")))
+    ; Both feet rolling under a snare on two and four.
+    (phrase atmo-roll
+      (grid (kick "xxxxxxxxxxxxxxxx") (snare ,(pick "----X-------X---" "----X-------X--x")) (ride ,(pick "x-x-x-x-x-x-x-x-" "X---X---X---X---"))))
+    (phrase atmo-sway
+      (grid (kick ,(pick "X-------x-------" "X-----x---x-----")) (snare "--------X-------") (ride "x---x---x---x---")))
+    (phrase atmo-turn
+      (grid (kick ,(pick "x-x-x-x-x-x-x-x-" "X-------x-------")) (snare ,(pick "----x-------xxxx" "x---x---x-x-x-x-")) (tom2 ,(pick "------x-x-------" "--x---x---------")) (tom3 ,(pick "----------x---xx" "---------x-x----"))))))
 (op a-band () here
   (let wide (pick 0.4 0.55 0.7))
   '(players
@@ -66,130 +87,64 @@
     (bow ,(hire 'cello 'viola 'horn 'lead-guitar) (level ,(between 1 4)) (room ,(between -12 -4)))
     (upper ,(hire 'violin 'viola 'clarinet 'flute) (level ,(between -1 2)) (pan ,(pick 0 0.05 -0.05)) (room -6))
     (held ,(hire 'pipe-pad 'choir-pads 'dark-pads 'air-pads 'trombone) (level ,(between -6 -2)) (room -4))))
-; Somewhere else, all of it: under itself, its end first, or lower.
-(op a-far-shore () here
-  (pick '(l turned-under) '(l halves-traded (moved-by -2)) '(l (moved-by -3)) '(l turned-under halves-traded) '(l halves-traded) '(l (moved-by -2))))
-; The last beats before the next: some leave, or all hold their breath.
-(op way-out ('who) here (pick '(l (out 2 ,who)) '(l) '(l (breath 1)) '(l (out 1 ,who)) '(l) '(l (out 4 ,who))))
-(op whole-song () here
-  (let meter (a-meter))
-  (let key-line (a-key))
-  (let sour (sour-in key-line))
-  (let the-tune (a-long-tune meter))
-  (let turn (between 1 6))
-  (let far-off (a-far-shore))
-  (let first-voice (pick 'beneath 'countering 'beneath))
-  (let last-voice (if (is first-voice 'beneath) 'countering 'beneath))
-  (let refit '(rewrite way (carried theme ,turn ,sour)))
-  ; (A step under home, all of it, before it is home: no chord of the one is one
-  ; of the other.)
-  (let under-home '(l (rewrite theme (back-to motif) (moved-by -1)) ,refit))
-  (let below-it '(rewrite line (back-to theme) (,first-voice way)))
-  (let across-it '(rewrite line (back-to theme) crossing))
-  (let above-it '(rewrite line (back-to theme) (,last-voice way)))
-  (let bed (pick '(l (held (loop (low way)))) '(l) '(l (upper (loop (far (free theme)))))))
-  (let blasting '(rewrite beat (played-by kick steady) (played-by snare blasted)))
-  (let rolling '(rewrite beat (played-by snare halving)))
-  (let swaying-on '(rewrite beat (played-by kick heavy) (played-by snare swaying)))
-  ; (A bar of three is shorter: there is time for one scene more.)
-  (let one-more (if (< meter 1) 1 (pick 0 0 1)))
-  (let bowed '(bow (loop (free theme))))
-  (let gathering '(section ,(pick 8 8 4) rise ,(warmth 0.61) (over way) (drums (build 4 (loop (eight beat spill)))) (guitars (loop sung)) ,@(both '(loop tremolo)) (bass (loop low-end)) ,@(pick '(l) '(l (held (loop (low way))))) ,@(way-out drums)))
-  (let lone '(section 8 still ,(warmth 0.3) (over way) (guitars (loop sung)) ,@(pick '(l) '(l (held (loop (low way)))))))
-  (let at-first (eval '(carried ,the-tune ,turn ,sour (quote (chords (0 2) (0 2) (0 2) (0 2)))) here))
-  (let singer (pick 'upper 'bow 'upper))
-  (let the-other (if (is singer 'bow) 'upper 'bow))
-  (let quiet-lines '(l (held (loop (low way))) ,@(pick '(l) '(l (guitars (loop (arp 1/2 (low way))))) '(l)) (,singer (loop (far (free theme))))))
-  ; (Its chords may stop short of home: they get there as it leaves.)
-  (let homing (if (= (eval (called (nth at-first 4)) here) 1) '(l) '(l (rewrite way brought-home))))
-  '(page
-    ; atmospheric: one long tune, and what the band makes of it
-    (use "black-metal-atmospheric")
-    (phrase motif ,the-tune)
-    (phrase theme motif)
-    (phrase way ,at-first)
-    (phrase line ,(eval '(,first-voice ,at-first (quote ,the-tune)) here))
-    (phrase wrist (join "X-x-" ,(pick "x-x-" "X-x-" "x-xx" "X-xx") ,(pick "X-x-" "x-x-" "X-xx" "x-xx") ,(pick "x-x-" "x-xx" "X-x-" "X-xx")))
-    (phrase sung (pulse wrist (free theme)))
-    (phrase shade (pulse wrist (free line)))
-    (phrase tremolo (pulse wrist (free (fifths (low (low way))))))
-    (phrase low-end (pulse (heavy wrist) (low (low (low (free (led way)))))))
-    (phrase beat (grid (kick (heavy wrist)) (snare (swaying wrist)) (,(pick 'ride 'crash 'ride) ,(pick "X---x---" "x-x-x-x-" "X-------"))))
-    (phrase spill (grid (snare ,(pick "----x-------xxxx" "x---x---x-x-x-x-" "--------x-x-xxxx" "----x--x--x-xxxx")) (tom2 ,(pick "------x-x-------" "--x---x---------" "------x---x-----")) (tom3 ,(pick "----------x---xx" "---------x-x----" "--------x---x---"))))
-    (phrase swell (then (raised ,(pick 1 2 2))))
-    (phrase wave
-      (section 16 full ,(warmth 0.88) (over way) (drums (loop (eight beat spill))) (guitars (loop sung)) ,@(both '(loop shade)) (bass (loop low-end)) ,@bed
-        (at 9 (rewrite theme swell) ,refit ,below-it)))
-    (phrase drifting
-      (section 8 quiet ,(warmth 0.52) (over way) (drums (loop (eight beat spill))) (guitars (loop tremolo)) (bass (loop low-end)) ,bowed ,@(pick bed '(l) '(l (held (loop (low way)))))))
-    (phrase air
-      (section 8 still ,(warmth 0.29) (over way)
-        ,@quiet-lines))
-    (song ,(a-name)
-      (style ,style)
-      (bpm ,(a-tempo))
-      ,key-line
-      (seed ,(between 1 9999))
-      ,@(a-room)
-      (tether ,(/ (between 48 100) 100) ,(/ (between 12 28) 100))
-      (meter ,meter)
-      (slows ,(pick 0 0 1))
-      ,(a-world)
-      ,(a-band)
-      ,@(pick
-        '(l (section 8 open ,(warmth 0.3) (over way) (guitars (loop sung))))
-        '(l (section 8 open ,(warmth 0.27) (over way) ,@quiet-lines))
-        '(l (section 8 open ,(warmth 0.48) (over way) (drums (loop (eight beat spill))) (bass (loop low-end)) ,bowed ,@(pick bed '(l) '(l (held (loop (low way)))))))
-        '(l (section 8 open ,(warmth 0.68) (over way) (drums (loop (eight beat spill))) (guitars (loop sung)) (bass (loop low-end)))))
-      ,@(pick
-        ; Out to sea, still water, another shore, and back.
-        '(l
-          drifting
-          (rewrite wrist quickened) ,blasting
-          wave
-          (rewrite theme worn) (rewrite wrist slackened)
-          air
-          (rewrite theme (back-to motif) ,@far-off) ,refit ,across-it
-          ,rolling (rewrite swell (and-then grown)) (rewrite wave (cooler 0.05) (joined-by ,bowed))
-          wave
-          ,@(if one-more '(l (rewrite theme halves-traded) ,refit ,swaying-on drifting) '(l))
-          ,@under-home (rewrite wrist quickened) ,blasting
-          ,gathering)
-        ; The same tune over other chords; then further off each time.
-        '(l
-          (rewrite wrist quickened) (rewrite beat (played-by kick steady) (played-by snare halving))
-          wave
-          (rewrite theme (back-to motif)) ,refit ,swaying-on
-          drifting
-          ,blasting ,across-it (rewrite swell (and-then grown)) (rewrite wave (hotter 0.03) (joined-by ,bowed))
-          wave
-          (rewrite theme worn)
-          air
-          (rewrite theme (back-to motif) ,@far-off) ,refit
-          ,swaying-on drifting
-          ,@under-home ,blasting
-          ,gathering)
-        ; A long climb, one wave, a long way down, another.
-        '(l
-          (rewrite wrist quickened)
-          ,gathering
-          ,blasting
-          wave
-          (rewrite theme ,@far-off) ,refit ,swaying-on (rewrite wrist slackened)
-          drifting
-          (rewrite theme worn)
-          ,lone
-          (rewrite theme (back-to motif)) ,refit ,across-it (rewrite wrist quickened) ,blasting (rewrite swell (and-then grown)) (rewrite wave (hotter 0.04) (joined-by ,bowed))
-          wave
-          (rewrite theme worn (moved-by -1)) ,refit
-          air))
-      ; Home, with everybody.
-      (rewrite theme (back-to motif)) (rewrite way as-written) ,above-it
-      (rewrite wrist quickened)
-      (rewrite wave the-finale (left-by at) (joined-by (at 9 ,below-it)) (joined-by ,bowed) (joined-by (upper (loop (high (free line))))) (joined-by (held (loop (low way)))))
-      wave
-      ,@(pick
-        '(l (rewrite wrist slackened) (section 8 close ,(warmth 0.26) (over way) (guitars (leave 4 (loop sung)))))
-        '(l ,@homing (rewrite air (as-a close) (cooler 0.05) (given-to ,singer ,the-other) let-go) air)
-        '(l ,@homing ,rolling (rewrite wrist slackened) (section 8 close ,(warmth 0.54) (over way) (drums (leave 4 (loop (eight beat spill)))) (bass (leave 4 (loop low-end))) (guitars (leave 4 (loop sung)))))
-        '(l ,@homing (section 8 close ,(warmth 0.66) (over way) (drums (loop (eight beat spill))) (guitars (loop sung)) (bass (loop low-end))))))))
+(op sections (bpm meter) here (scenes-in-bars meter))
+(op kit (kind) here
+  (if (is kind 'drift) '(loop (seq (take 7 atmo-sway) (take 1 atmo-turn)))
+  (if (is kind 'gather) (pick '(build 4 (loop atmo-roll)) '(build 4 (loop (seq (take 3 atmo-sway) (take 1 atmo-turn)))))
+  ; The hands change where the line turns, half way through each arc.
+  (if (is kind 'wave)
+    (pick '(loop (seq (take 7 atmo-blast) (take 1 atmo-turn)))
+          '(loop (seq (take 4 atmo-blast) (take 3 atmo-roll) (take 1 atmo-turn)))
+          '(loop (seq (take 4 atmo-roll) (take 4 atmo-blast))))
+  (if (is kind 'roll)
+    (pick '(loop (seq (take 7 atmo-roll) (take 1 atmo-turn)))
+          '(loop (seq (take 4 atmo-sway) (take 3 atmo-roll) (take 1 atmo-turn))))
+  (if (is kind 'crest) '(loop (seq (take 4 atmo-roll) (take 3 atmo-blast) (take 1 atmo-turn)))
+    0))))))
+(op plays (kind pos) here
+  (let singing (placed pos '(loop sung)))
+  (let told (placed pos '(loop theme)))
+  (let against (placed pos '(loop (pulse "xxxxxxxxxxxxxxxx" line))))
+  (let air (placed pos '(loop (low way))))
+  ; One guitar left, with the whole of the line.
+  (if (is kind 'lone) '(lines (guitars ,singing))
+  (if (is kind 'mist)
+    '(lines (held ,air) ,@(pick '(lines (upper ,(placed pos '(loop (far theme))))) '(lines (upper ,(placed pos '(loop (arp 1/2 way)))) (bow ,(placed pos '(loop (far theme)))))))
+  (if (is kind 'drift)
+    '(lines (guitars ,(placed pos '(loop tremolo))) (bass (loop low-end)) (bow ,told))
+  (if (is kind 'gather)
+    '(lines (guitars ,(placed pos '(loop tremolo))) ,@(both '(loop low-wall)) (bass (loop low-end)))
+  ; The wave: two guitars against each other over the floor.
+  (if (is kind 'wave)
+    '(lines (guitars ,singing) ,@(both against) (bass (loop low-end)) ,@(pick '(lines (held ,air)) '(lines)))
+  (if (is kind 'roll)
+    '(lines (guitars ,against) ,@(both '(loop low-wall)) (bass (loop low-end)) (bow ,told))
+  ; The crest: the line on everything that sings, the one against it above.
+    '(lines (guitars ,singing) ,@(both '(loop low-wall)) (bass (loop low-end)) (bow ,(placed pos '(loop (free theme)))) (upper ,(placed pos '(loop (high line)))) (held ,air)))))))))
+(op walk (n) here
+  (stage-spread (pick '(p 0 2 -2 1 0) '(p 0 -2 2 -1 0) '(p 0 1 3 -1 0) '(p 0 -3 1 -1 0) '(p 0 3 1 -1 0) '(p 0 -1 -3 2 0)) n))
+; Long scenes, so that an arc gets to its end: out of the mist, a wave; a
+; guitar alone; other chords; and the crest, with everybody.
+(op form () here
+  (let away (pick 'away 'away 'gone))
+  '(scenes
+    ,@(pick '(s (scene lone open 0.3 8 home))
+            '(s (scene mist open 0.27 8 home))
+            '(s (scene drift open 0.5 8 home))
+            '(s (scene wave open 0.68 16 home)))
+    ,@(pick '(s (scene drift quiet 0.55 8 home) (scene wave full 0.9 16 home))
+            '(s (scene gather rise 0.6 8 home) (scene wave full 0.91 16 home))
+            '(s (scene roll full 0.82 16 home) (scene wave full 0.9 16 home)))
+    ,@(pick '(s (scene mist still 0.29 8 home))
+            '(s (scene lone still 0.3 8 home))
+            '(s (scene mist still 0.27 8 home) (scene lone still 0.31 8 home)))
+    ,@(pick '(s (scene drift quiet 0.52 8 ,away) (scene roll full 0.86 16 ,away))
+            '(s (scene gather rise 0.62 8 ,away) (scene wave full 0.88 16 ,away))
+            '(s (scene roll full 0.84 16 ,away) (scene drift quiet 0.5 8 ,away)))
+    ,@(pick '(s (scene lone still 0.32 8 home) (scene crest full 0.98 16 home))
+            '(s (scene gather rise 0.6 8 home) (scene crest full 0.98 16 home))
+            '(s (scene lone still 0.3 4 home) (scene gather rise 0.62 4 home) (scene crest full 0.98 16 home)))
+    ,@(pick '(s (scene lone close 0.25 8 home))
+            '(s (scene mist close 0.22 8 home))
+            '(s (scene drift close 0.5 8 home))
+            '(s (scene roll close 0.54 8 home)))))
