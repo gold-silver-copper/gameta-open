@@ -61,7 +61,7 @@
 ; To the riff: cells change places, or one is another's; the first stays, and
 ; the riff is never again what it was till it comes home.
 (op metal-riffed () here
-  (pick '(anew (traded 2 4) (traded 3 6) (both (without 4) (said-twice 6))) '(anew (both (traded 2 7) (traded 4 5)) (traded 2 6) (traded 3 8)) '(anew (both (without 7) (said-twice 2)) (traded 3 5) (traded 2 8)) '(anew (both (without 2) (said-twice 5)) (traded 4 7) (traded 2 3))))
+  (pick '(anew (traded 2 4) (traded 3 6) (both (without 4) (said-twice 6)) (traded 7 8) (both (without 8) (said-twice 3))) '(anew (both (traded 2 7) (traded 4 5)) (traded 2 6) (traded 3 8) (both (without 8) (said-twice 3))) '(anew (both (without 7) (said-twice 2)) (traded 3 5) (traded 2 8) (both (without 8) (said-twice 3))) '(anew (both (without 2) (said-twice 5)) (traded 4 7) (traded 2 3) (both (without 8) (said-twice 6)))))
 ; Every cell full: the riff is a tremolo and the feet are a blast.
 (op tremolo (m) here (item-by-item (vau (c k all) there "xxxx") (source m here)))
 ; The last cell there is in each of its two bars falls silent; and when only the
@@ -172,7 +172,7 @@
 ; both its breaths are short, and what comes after what. The tune is said as it
 ; is, is away twice, and comes home; no more than sixteen bars lie between two
 ; drops; and after the breakdown there are two full scenes at most.
-(op metal-ways () here '(bars 56 56 60 56 48 52 56 60 56))
+(op metal-ways () here '(bars 56 56 60 56 48 52 56 60 56 52 60 60 60 52))
 (op metal-way (k verse verse-two blast solo climbing-up still-one still-two) here
   (nth '(ways
     (s ,@verse ,@(blast 1 16) ,@still-one ,@(metal-breakdown) ,@still-two)
@@ -183,7 +183,12 @@
     (s ,@climbing-up ,@(blast 0 8) ,@solo ,@still-one ,@(metal-breakdown) ,@still-two)
     (s ,@(blast 0 16) ,@solo ,@still-one ,@(metal-breakdown) ,@still-two)
     (s ,@verse ,@climbing-up ,@(blast 1 16) ,@still-one ,@(metal-breakdown) ,@still-two)
-    (s ,@verse ,@(blast 1 8) ,@verse-two ,@still-one ,@(metal-breakdown) ,@still-two)) k))
+    (s ,@verse ,@(blast 1 8) ,@verse-two ,@still-one ,@(metal-breakdown) ,@still-two)
+    (s ,@climbing-up ,@(blast 0 8) ,@still-one ,@solo ,@(metal-breakdown) ,@still-two)
+    (s ,@verse ,@climbing-up ,@(blast 1 8) ,@still-one ,@solo ,@(metal-breakdown) ,@still-two)
+    (s ,@climbing-up ,@(blast 0 16) ,@solo ,@still-one ,@(metal-breakdown) ,@still-two)
+    (s ,@verse ,@climbing-up ,@(blast 1 8) ,@verse-two ,@still-one ,@(metal-breakdown) ,@still-two)
+    (s ,@verse ,@climbing-up ,@(metal-breakdown) ,@still-one ,@(blast 1 8) ,@still-two)) k))
 ; Four bars or eight: eight if the song would be too short, four if too long.
 (op metal-long (bars bar-secs) here
   (if (< 165 (* bar-secs (+ bars 4))) 4 (if (< (* bar-secs bars) 132) 8 (pick 4 8))))
@@ -194,9 +199,8 @@
   (let the-tune (metal-lead))
   (let turn (pick 0 1 2))
   (let eights (= meter 7/8))
-  (let short (if eights 8 4))
   (let first (pick 0 1 2 3 4))
-  (let k (pick 1 2 3 4 5 6 7 8 9))
+  (let k (pick 1 2 3 4 5 6 7 8 9 10 11 12 13 14))
   ; How long: the opening, the way, the finale and the close; and then what
   ; there is time for.
   (let least (+ 28 (eval (nth (metal-ways) k) here)))
@@ -213,13 +217,14 @@
     (metal-verse 2 8 turn (metal-how first 3))
     (vau (away long) there (metal-blast 0.84 (metal-how first 2) turn away long))
     (metal-solo turn)
-    '(s (rewrite scene as-written (so ,short rise ,(metal-hot 0.62)) (but bass) (given (drums climb) (held (build 4 (loop holding))))) scene)
+    ; (In seven eighths a climb is eight bars, and there is no time for one.)
+    (if eights '(s) '(s (rewrite scene as-written (so 4 rise ,(metal-hot 0.62)) (but bass) (given (drums climb) (held (build 4 (loop holding))))) scene))
     still-one still-two))
   ; What the left hand plays.
   (let hands (pick "----X--x-x--X--x" "----X-x--x--X-xx" "--x-X--x--x-X--x" "----X--xx---X-x-|--x-X--x-x--X-xx"))
   (let begins (metal-opening opens))
   ; (Where a blast has come after the breakdown the finale is one long scene.)
-  (let which (if (= k 5) 2 (pick 1 2 3)))
+  (let which (if (+ (= k 5) (= k 14)) 2 (pick 1 2 3)))
   (let setting (scene-setting bpm meter (between 50 54)))
   '(page
     (use "scene")
@@ -247,7 +252,7 @@
     (phrase answer (pulse ,(pick "....X-----------" "........X-------") holding))
     (phrase first-break (spliced (reel ,bpm 0.15 (drums groove))))
     (phrase break first-break)
-    ,@(if (names-it middle 'climb) '(p (phrase climb (closing ,(if (= short 8) '(laps 1 1 1/2 1/2 1/4 1/4 1/8) '(laps 1 1/2 1/4)) break))) '(p))
+    ,@(if (names-it middle 'climb) '(p (phrase climb (closing (laps 1 1/2 1/4) break))) '(p))
     ; What the riff falls apart on: nothing is cut in it.
     (phrase falling (reel ,bpm 0.35 (drums (grid (kick picking) (snare ,(pick "--------X-------" "--------X-----x-" "--------X--x----")) (china "X---X---X---X---")))))
     ; The one scene of this song.
