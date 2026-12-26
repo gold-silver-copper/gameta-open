@@ -2079,6 +2079,7 @@ converted! {
     war: ("breakcore", "war", "front", "saw"),
     melodic: ("breakcore", "melodic", "theme", "lead"),
     lolicore: ("breakcore", "lolicore", "theme", "lead"),
+    raggacore: ("breakcore", "raggacore", "theme", "lead"),
     mashcore: ("breakcore", "mashcore", "theme", "lead"),
     crypt: ("dungeon synth", "crypt", "theme", "lead|second"),
     procession: ("dungeon synth", "procession", "theme", "lead|second"),
