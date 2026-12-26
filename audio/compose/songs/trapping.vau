@@ -1,1 +1,67 @@
-; What trap does to an 808, a tune and its hats: its own edits, from source to source.
+; What trap does to a tune, a beat and an 808: edits its five styles share, and
+; words their pages say. (The page has `rewriting` too.)
+; ---- The chords, from the tune ----
+; Eight bars, one for each: the one there is where it holds the bar's notes, in
+; every second bar; else another. `mark` is `seven` for rich ones, or `plain`.
+(op chorded ('what turn 'mark m) here
+  '(chords ,@(chords-on (source what here) 1 0 turn mark here)))
+(op chords-on (sung k was turn mark there) here
+  (if (< 8 k) '(c) (chords-with sung k (chord-at (long-in (source (nth sung k) there)) k was turn) turn mark there)))
+(op chords-with (sung k now turn mark there) here
+  '(c ,(if (is mark 'plain) '(,now 1) '(,now 1 ,mark)) ,@(chords-on sung (+ k 1) now turn mark there)))
+(op chord-at (bar k was turn) here
+  (if (= k 8) (fit-but bar 1 1 was 1)
+    (if (* (= (mod k 2) 0) (all-in bar was 1)) was (fit-but bar (* turn k) 1 was was))))
+; ---- The 808, and the kick that hears it ----
+; When it is struck hard, as a kick's strokes (the clap's place is the clap's).
+(op struck-by ('line) here (eval (hard-of (source line here)) here))
+(op hard-of (m) here '(join ,@(each k (count m) (strokes-but (only-hard (nth m k)) 1 0 1))))
+(op only-hard (bar) here
+  (item-by-item (vau (n k all) there (if (is (nth n 2) 'hard) n (note-gone n))) bar))
+; Its answers said twice as often: a note of a beat that is not struck hard is
+; two.
+(op talkative (m) here
+  (let m (source m here))
+  (item-by-item (vau (b k all) there
+    (item-by-item (vau (n j many) there (if (+ (is (nth n 2) 'hard) (note-rests n)) n (note-split n))) b)) m))
+; Its last note slides so far; its fifths are its root on top, and back.
+(op slid (by m) here
+  (let m (source m here))
+  (item-by-item (vau (n k all) there (if (* (= k all) (- 1 (note-rests n))) '(,(called n) ,(nth n 1) (bend ,by)) n)) m))
+(op jumped (m) here
+  (let m (source m here))
+  (item-by-item (vau (n k all) there
+    (if (is (called n) '^5) '(^8 ,(nth n 1)) (if (is (called n) '^8) '(^5 ,(nth n 1)) (if (is (called n) '^3) '(^5 ,(nth n 1)) n)))) m))
+; ---- An answer, in the holes ----
+; In every other bar, where the hook is silent for a beat or more, somebody
+; else says two or three notes about the one it dwelt on; elsewhere nothing.
+(op answering ('what m) here
+  (item-by-item (vau (b k all) there (if (= (mod k 2) 0) (gaps-of (source b here)) '(tune (- 4)))) (source what here)))
+(op gaps-of (bar) here
+  (let about (eval (called (nth bar (long-note bar 1 1))) here))
+  (item-by-item (vau (n k all) there
+      (if (* (note-rests n) (< 3/4 (note-beats n))) (gap-filled about (note-beats n)) '(- ,(note-beats n)))) bar))
+(op gap-filled (d long) here
+  (if (< long 3/2) '(several (,(+ d 2) 1/2) (,(+ d 1) ,(- long 1/2)))
+    (if (< long 5/2) '(several (- 1/2) (,(+ d 2) 1/2) (,(+ d 3) 1/2) (,(+ d 2) ,(- long 3/2)))
+      '(several (- 1/2) (,(+ d 2) 1/2) (,(+ d 3) 1/2) (,(+ d 2) 1/2) (- ,(- long 2))))))
+; ---- Hats ----
+; A bar of them is four pieces. One of the pieces rolled, so many to a step.
+(op ratchet (which fast m) here
+  (in-pieces which (nth '(some "x-2-" "x-33" "3-3-" "x-44" "4-6-" "x-66") fast) m))
+(op in-pieces (which new m) here
+  (item-by-item (vau (d k all) there (if (is (called d) 'hats) '(hats ,(piece-at which new (nth d 1))) d)) (source m here)))
+; The next piece along, and the next speed.
+(op next-roll (m) here
+  (item-by-item (vau (e k all) there (rolled-on (nth e 1) (nth e 2))) m))
+(op rolled-on (bar how) here
+  '(in-bar ,bar (ratchet ,(+ 2 (mod (- (eval (nth how 1) here) 1) 3)) ,(+ 1 (mod (eval (nth how 2) here) 5)))))
+; One opened, on the offbeat.
+(op opened (text m) here '(grid ,@(source m here) (open ,text)))
+; They hear the kick, and give way to it: more, or less.
+(op deeper (by m) here '(pocket ,(+ by (eval (nth m 1) here)) ,(nth m 2) ,(nth m 3) ,(nth m 4)))
+; ---- What gathers before a drop ----
+; Four bars, each with more in it than the one before.
+(op gathering ('drum few) here
+  (step '(seq (grid (,drum ,(euclid few 16 0))) (grid (,drum ,(euclid (+ few 2) 16 0))) (grid (,drum ,(euclid (+ few 5) 16 0)))
+              (grid (,drum ,(if (is drum 'hats) "x-x-x-x-3-3-4-4-" (euclid (+ few 8) 16 0))))) here))

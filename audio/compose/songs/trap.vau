@@ -1,11 +1,18 @@
 ; Trap.
 (use "craft")
+(use "rewriting")
+(use "trapping")
 (use "trap-styles")
 (use (join 'style-trap dialect))
 (op a-name () here
   (title (cold night chrome velvet ghost lowlight black silent wet north spare)
          (concrete signal money window station mirror water flowers hours engine tax)))
 
+; ---- What differs from song to song ----
+(op maybe ('line) here (if (= (pick 0 1) 1) '(l ,line) '(l)))
+(op warmish (hot) here
+  (let warm (+ hot (/ (pick -5 -4 -3 -2 -1 1 2 3 4 5) 100)))
+  (if (= (* 4 warm) (floor (* 4 warm))) (+ warm 1/100) warm))
 ; ---- Shared trap form walker ----
 ; Each style writes `form` as a list of `(scene KIND HOW SECS)` and `plays`
 ; returning `(lines ...)`. Kinds: `open`, `build`, `drop-1`, `drop-2`, `finale`,
