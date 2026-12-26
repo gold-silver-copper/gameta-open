@@ -203,6 +203,19 @@
       '(f ,ride ,@maybe-climbs (scene ,other-one plain 18) ,bridge ,still))
     (scene finale plain ,(pick 18 27)) (scene close ,(pick 'tape 'tape 'alone) 9)))
 
+; A song that opens without its drums says its break for the first time in the
+; ride after: all of it, up to the drop. Nobody holds the drums' breath there, or
+; there is no whole break to come home to.
+(op mashcore-first-whole (parts said) here
+  (let late (* (is (nth (nth parts 1) 2) 'alone) (is (nth (nth parts 2) 1) 'ride) (scene-hot (nth parts 3))))
+  (if late (item-by-item (vau (l k all) there (if (= k 3) (mashcore-runs-on l) l)) said) said))
+(op mashcore-runs-on (l) here
+  (item-by-item (vau (x k all) there (if (form-says x 'doing) (mashcore-but-stops x) x)) l))
+(op mashcore-but-stops (x) here
+  (if (= (count x) (mashcore-stops-in x)) '(none) (item-by-item (vau (y k all) there (if (mashcore-stops y) '(none) y)) x)))
+(op mashcore-stops-in (x) here (eval '(+ 0 ,@(each k (count x) (mashcore-stops (nth x k)))) here))
+(op mashcore-stops (y) here
+  (if (form-says y 'breath) 1 (if (form-says y 'out) (< 0 (eval '(+ 0 ,@(each k (count y) (is (nth y k) 'drums))) here)) 0)))
 (op a-band (bpm) here
   (let side (pick 1 -1))
   '(players
@@ -265,4 +278,4 @@
       (meter ,meter)
       ,(a-world)
       ,(a-band bpm)
-      ,@(scene-parts-said parts (vau (one) there (if (scene-hot one) (mashcore-blitz) (if (is (nth one 1) 'relief) (mashcore-hush) (mashcore-scene)))) mashcore-lines (mashcore-edits-of stairs meter turn)))))
+      ,@(mashcore-first-whole parts (scene-parts-said parts (vau (one) there (if (scene-hot one) (mashcore-blitz) (if (is (nth one 1) 'relief) (mashcore-hush) (mashcore-scene)))) mashcore-lines (mashcore-edits-of stairs meter turn))))))
