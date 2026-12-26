@@ -990,7 +990,7 @@ fn cmd_kick(which: &str) {
             all.truncate(all.len() / 10);
             all.into_iter().map(|a| (a.1, kit.clone())).collect()
         } else { kicks };
-        for (tag, slip, eases) in [("e3", 0.0, 3.0), ("e5", 0.0, 5.0)] {
+        for (tag, slip, eases) in [("e3", 0.0, 3.0), ("e4", 0.0, 4.0)] {
             let set = |score: &mut compose::pattern::score::Score| {
                 for (_, part) in score.parts_mut() {
                     if let Part::Guitars(g) = part && g.guitar.patch.ring == bass_ring(&bass) { let patch = &mut g.guitar.patch; patch.slip = slip; patch.eases = eases; }
