@@ -253,9 +253,7 @@ pub(super) fn one_blow(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R
     let mut out = Music::rest(here.world.bars);
     for e in m.events.iter().filter(|e| e.at <= HAIR) {
         let len = match e.what {
-            What::Note { .. } | What::Turn { note: true, .. } => {
-                here.world.bars.minus(e.at).map_err(|x| refused(call, x))?
-            }
+            What::Note { .. } => here.world.bars.minus(e.at).map_err(|x| refused(call, x))?,
             _ => e.len,
         };
         out.events.push(Event { len, ..e.clone() });
@@ -577,19 +575,8 @@ fn hold(
     let to = line.plus(len)?;
     cut(&mut music.events, who, line, to)?;
     for i in staying(music, who, line, on) {
-        let Some(at) = music.events.get_mut(i).map(|e| {
+        if let Some(e) = music.events.get_mut(i) {
             e.len = to.minus(e.at)?;
-            Ok::<Q, Refused>(e.at)
-        }) else {
-            continue;
-        };
-        // (And what its own hand does goes on as long.)
-        let at = at?;
-        for e in &mut music.events {
-            let own = e.at == at && e.part.as_deref() == Some(who);
-            if own && matches!(e.what, What::Turn { note: true, .. }) {
-                e.len = to.minus(at)?;
-            }
         }
     }
     Ok(true)

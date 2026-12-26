@@ -622,10 +622,51 @@ fn uses_sung_voice(pg: &str) -> bool {
     voices.iter().any(|v| block.contains(&format!(" {v}")))
 }
 
+/// How many beats a bass asks for in this seam, if one does.
+fn dubstep_asked(seam: &str) -> Option<i64> {
+    let rest = seam.split_once("(asks ")?.1;
+    rest.split_whitespace().next()?.parse().ok()
+}
+
+/// Whoever asks before a line is alone there, and does not begin after it.
+fn dubstep_question(s: &Song, line: Q, beats: i64) -> Result<(), String> {
+    let from = line
+        .minus(Q::ratio::<1, 4>().times(beats).unwrap())
+        .unwrap();
+    let (mut asks, mut begins) = (BTreeSet::new(), BTreeSet::new());
+    for e in &s.music.events {
+        let Some(who) = e.part.as_deref() else {
+            continue;
+        };
+        let note = matches!(e.what, What::Note { .. });
+        if !note
+            && !matches!(
+                e.what,
+                What::Hit { .. } | What::Read(_) | What::Sweep { .. }
+            )
+        {
+            continue;
+        }
+        if e.at < line && e.at.plus(e.len).unwrap() > from {
+            asks.insert(who);
+        }
+        let after = e.at.minus(line).unwrap();
+        if note && after >= Q::ZERO && after < Q::ratio::<1, 32>() {
+            begins.insert(who);
+        }
+    }
+    asks.remove("lead");
+    let one = asks.len() == 1 && asks.iter().all(|w| matches!(*w, "growl" | "wub"));
+    if !one || asks.iter().any(|w| begins.contains(w)) {
+        return Err(format!("{asks:?} ask at {line:?}, and {begins:?} begin"));
+    }
+    Ok(())
+}
+
 /// L4: dubstep drop-gap law (100% of drops preceded by >= 0.5 bar with <= 1 quiet player).
 /// But where the page itself says that one of the two basses asks before a drop,
-/// `(asks 4 growl)` or `(insists 4 wub)`: there it is a whole bar in which nobody
-/// is heard but that one.
+/// `(asks 4 growl wub)`: there nobody is heard for as long but that one, who is
+/// not the one that begins.
 fn dubstep_drop_gap_ok(s: &Song, page: &str) -> Result<(usize, usize), String> {
     let mut secs: Vec<(Q, Q, String)> = Vec::new();
     for e in &s.music.events {
@@ -671,15 +712,11 @@ fn dubstep_drop_gap_ok(s: &Song, page: &str) -> Result<(usize, usize), String> {
         }
         let seam = super::seams::seam_before(page, k + 1).unwrap_or_default();
         let bar = prev_to.minus(Q::BAR).unwrap().max(*prev_from);
-        let asked = ["growl", "wub"].into_iter().any(|who| {
-            let named = seam.contains(&format!("(asks 4 {who})"))
-                || seam.contains(&format!("(insists 4 {who})"));
-            named && heard(bar, *prev_to) == BTreeSet::from([who])
-        });
-        if !asked && heard(bar, *prev_to).is_empty() {
+        if heard(bar, *prev_to).is_empty() {
             return Err(format!("a bar of nothing before {prev_to:?}: {seam}"));
         }
-        if asked {
+        if let Some(beats) = dubstep_asked(&seam) {
+            dubstep_question(s, *prev_to, beats).map_err(|e| format!("{e}: {seam}"))?;
             with_gap += 1;
             continue;
         }
@@ -1078,31 +1115,97 @@ fn genres_b_dubstep_marks_and_laws() {
     run_genre_suite("dubstep", DUBSTEP_STYLES, "voice", &["sub", "wub", "growl"]);
 }
 
-/// The law of the gap lets a bass ask before a drop where the page says so and it
-/// is alone; not a drop that nothing is said before, nor one in company.
+/// The seams of a song with where they stand, and from what to what they go.
+fn dubstep_seams(text: &str, s: &Song) -> Vec<(Q, String, String)> {
+    let at = s.music.events.iter();
+    let lines = at.filter(|e| matches!(e.what, What::Section { .. }));
+    (lines.enumerate())
+        .filter_map(|(k, e)| {
+            let seam = super::seams::seam_before(text, k)?;
+            let to = seam.split_whitespace().nth(2)?.to_owned();
+            Some((e.at, to, seam))
+        })
+        .collect()
+}
+
+/// Before a drop whoever asks is alone and does not begin; not so if nothing is
+/// said there, or in company, or by whoever begins.
 #[test]
 fn a_question_before_a_drop_is_asked_alone() {
     let mut asked = 0;
     for n in 93_040..93_080 {
         let text = crate::vau::page_as("dubstep", "brostep", n).unwrap();
         let of = |text: &str| song("page", text, books::shelf).unwrap();
-        assert!(dubstep_drop_gap_ok(&of(&text), &text).is_ok(), "{n}");
-        // (After a build: between two drops nobody has to be quiet.)
-        let question = "(seam climb drop (asks 4 growl)";
+        let s = of(&text);
+        assert_eq!(dubstep_drop_gap_ok(&s, &text).map(|_| ()), Ok(()), "{n}");
+        for (at, to, seam) in dubstep_seams(&text, &s) {
+            if let Some(beats) = dubstep_asked(&seam).filter(|_| to == "drop") {
+                assert_eq!(dubstep_question(&s, at, beats), Ok(()), "{n} {seam}");
+            }
+        }
+        let question = "(seam climb drop (asks 4 growl wub)";
         if !text.contains(question) {
             continue;
         }
         asked += 1;
         let bare = super::seams::without(&text, None).0;
         let company = text.replace(question, "(seam climb drop (already 4 growl)");
-        for wrong in [bare, company] {
-            assert!(
-                dubstep_drop_gap_ok(&of(&wrong), &wrong).is_err(),
-                "{n}\n{wrong}"
-            );
-        }
+        let refused = |wrong: &str| dubstep_drop_gap_ok(&of(wrong), wrong).is_err();
+        assert!(refused(&bare) && refused(&company), "{n}\n{text}");
+        // (One of the two begins, and asks in vain.)
+        let by = |who: &str| text.replace(question, &format!("(seam climb drop (asks 4 {who})"));
+        assert!(refused(&by("growl")) || refused(&by("wub")), "{n}\n{text}");
     }
     assert!(asked >= 5, "{asked} songs have a question");
+}
+
+/// What is wrong with how a song leaves its drops, and how often it stops.
+fn dubstep_exits(text: &str, s: &Song) -> Option<String> {
+    let seams = dubstep_seams(text, s);
+    let ways = |seam: &str| seam.splitn(4, ' ').nth(3).unwrap_or_default().to_owned();
+    let exits: Vec<String> = (seams.iter())
+        .filter(|(_, to, seam)| seam.starts_with("(seam drop ") && to != "drop")
+        .map(|x| ways(&x.2))
+        .collect();
+    if let Some(w) = exits.windows(2).find(|w| w[0] == w[1]) {
+        return Some(format!("{} twice running", w[0]));
+    }
+    let often = |of: &dyn Fn(&&String) -> bool| exits.iter().filter(of).count();
+    if let Some(w) = exits.iter().find(|w| often(&|x| x == w) > 2) {
+        return Some(format!("{w} more than twice"));
+    }
+    if often(&|x| x.contains("(runs-down ")) > 2 {
+        return Some("the last word runs down more than twice".into());
+    }
+    // (A hole: a beat and more of nobody at all, right before a scene.)
+    let holes = seams.iter().filter(|(at, ..)| {
+        let from = at.minus(Q::ratio::<1, 4>()).unwrap();
+        let hushed = (s.music.events.iter())
+            .any(|e| e.what == What::Hush && e.at <= from && e.at.plus(e.len).unwrap() >= *at);
+        hushed
+    });
+    let holes = holes.count();
+    (holes > 3).then(|| format!("{holes} holes"))
+}
+
+#[test]
+fn brostep_leaves_its_drops_in_ways_of_their_own() {
+    let of = |text: &str| song("page", text, books::shelf).unwrap();
+    let mut wrong = Vec::new();
+    for n in 93_040..93_080 {
+        let text = crate::vau::page_as("dubstep", "brostep", n).unwrap();
+        wrong.extend(dubstep_exits(&text, &of(&text)).map(|e| format!("{n}: {e}")));
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+    // Planted: every drop left alike.
+    let text = crate::vau::page_as("dubstep", "brostep", 93_040).unwrap();
+    let mut alike = text.clone();
+    for (_, to, seam) in dubstep_seams(&text, &of(&text)) {
+        if seam.starts_with("(seam drop ") && to != "drop" {
+            alike = alike.replace(&seam, &format!("(seam drop {to} (lands 8 drums))"));
+        }
+    }
+    assert!(dubstep_exits(&alike, &of(&alike)).is_some(), "{alike}");
 }
 
 /// The most full scenes on end.

@@ -322,6 +322,8 @@ fn what_is_turned_in_a_seam_is_turned() {
   (section 1 full (lead (hold 3))))";
     let s = song("t", text, shelf).unwrap();
     let turns: Vec<_> = (s.music.events.iter())
+        // (What a note says of itself is in the note.)
+        .flat_map(|e| [vec![e.clone()], crate::vau::turned::own(e)].concat())
         .filter_map(|e| match &e.what {
             What::Turn { word, to, .. } => {
                 Some((word.to_string(), e.at.to_f64(), e.len.to_f64(), *to))
@@ -852,13 +854,7 @@ fn early_ones_are_on_the_chords(
         let Some(seam) = seam_before(text, k) else {
             continue;
         };
-        let ways = [
-            "(already ",
-            "(closing-in ",
-            "(swells ",
-            "(asks ",
-            "(insists ",
-        ];
+        let ways = ["(already ", "(closing-in ", "(swells ", "(asks "];
         let named: Vec<&str> = (lists(&seam[1..seam.len() - 1]).into_iter())
             .filter(|w| ways.iter().any(|x| w.starts_with(x)))
             .flat_map(|w| w.trim_end_matches(')').split_whitespace().skip(2))
@@ -897,6 +893,49 @@ pub(super) fn seam_before(text: &str, k: usize) -> Option<String> {
         }
     }
     None
+}
+
+/// The edits of a song that are heard but for its seams: one stands on the only
+/// bar where it is.
+fn a_seam_covers_an_edit(p: &Piece) -> Option<String> {
+    let unheard = |p: &Piece| -> std::collections::BTreeSet<String> {
+        let all = super::growing::every_edit_is_heard(p).unwrap_or_default();
+        // (By its bar and what it says: a page without seams has other lines.)
+        let line = |w: &&str| !(w.starts_with('L') && w[1..].parse::<u32>().is_ok());
+        (all.split("; ").filter(|f| f.contains("is not heard")))
+            .map(|f| f.split(' ').filter(line).collect::<Vec<_>>().join(" "))
+            .collect()
+    };
+    let with = unheard(p);
+    if with.is_empty() {
+        return None;
+    }
+    let plain = piece_of(p.genre, p.number, without(&p.page, None).0).unwrap();
+    let anyway = unheard(&plain);
+    let covered: Vec<_> = with.difference(&anyway).cloned().collect();
+    (!covered.is_empty()).then(|| covered.join("; "))
+}
+
+/// Planted: a riff is changed in its last bar alone, and the seam after it has
+/// that bar whole. A beat of it, and the change is heard.
+#[test]
+fn a_seam_that_covers_an_edit_is_caught() {
+    let of = |way: &str| {
+        let page = format!(
+            "(use \"rewriting\") (use \"forms\") (use \"seams\")
+(phrase first (seq (tune (1 4)) (tune (1 4)) (tune (1 4)) (tune (1 2) (3 2))))
+(phrase riff first)
+(phrase soft (section 4 quiet 0.5 (bass (loop riff))))
+(phrase hard (section 4 full 0.9 (bass (loop riff)) (drums (loop (grid (kick \"X---X---X---X---\"))))))
+(song t (bpm 120) (key d minor) (players (drums kit) (bass bassgtr))
+  soft (rewrite riff (in-bar 4 (moved 2))) soft (rewrite riff (back-to first))
+  (seam soft hard {way}) hard)"
+        );
+        a_seam_covers_an_edit(&piece_of("living", 0, page).unwrap())
+    };
+    assert_eq!(of("(already 1 drums)"), None);
+    assert_eq!(of("(closing-in 1 bass)"), None);
+    assert!(of("(closing-in 4 bass)").is_some());
 }
 
 macro_rules! joined {
@@ -949,6 +988,25 @@ macro_rules! joined {
                 for (n, text) in pages($genre, $style, 40) {
                     assert_eq!(early_ones_are_on_the_chords(&text, shelf), Ok(()), "{n}\n{text}");
                 }
+            }
+
+            #[test]
+            fn covers_no_edit() { covered(0); }
+            #[test]
+            fn covers_no_edit_later() { covered(1); }
+            #[test]
+            fn covers_no_edit_at_last() { covered(2); }
+
+            /// Seventy-two songs, twenty-four at a time.
+            fn covered(nth: usize) {
+                let wrong: Vec<String> = (pages($genre, $style, 24 * (nth + 1)).into_iter())
+                    .skip(24 * nth)
+                    .filter_map(|(n, text)| {
+                        let p = piece_of($genre, n, text).unwrap();
+                        Some(format!("{n}: {}", a_seam_covers_an_edit(&p)?))
+                    })
+                    .collect();
+                assert!(wrong.is_empty(), "{}", wrong.join("\n"));
             }
 
             #[test]
