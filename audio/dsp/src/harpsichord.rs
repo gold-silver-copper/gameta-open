@@ -112,7 +112,7 @@ const WOOD: [(f32, f32, f32); 28] = [
 /// knocks it, a key's own noise, and a jack falling back.
 const BODY: f32 = 0.0014;
 const KNOCK: f32 = 0.0035;
-const ACTION: (f32, f32) = (0.016, 0.004);
+const ACTION: (f32, f32) = (0.013, 0.004);
 const FALLS: (f32, f32) = (0.03, 0.006);
 /// Seconds a quill bends the string before it slips, and seconds the slip
 /// takes (a hard quill's).
@@ -129,12 +129,12 @@ const HUSHED: f32 = 0.01;
 /// Seconds a staccato key is held.
 const SHORT: f32 = 0.05;
 /// Under this a key is over.
-const STILL: f32 = 1e-4;
-const GAIN: f32 = 0.17;
+const STILL: f32 = 3e-4;
+const GAIN: f32 = 0.0945;
 /// How little a wire loses its top, and how much more a thin board gives of
 /// what lies over 2 kHz (fitted to the first 40 ms measured).
 const BRIGHT: f32 = 0.93;
-const CRISP: f32 = 1.2;
+const CRISP: f32 = 1.7;
 /// Over what pitch the board gives less, and how much (Hz, a share).
 const EASES: (f32, f32) = (600.0, 0.5);
 /// Where a low string loses its top as it rings (Hz, by the note; none from C5
