@@ -93,15 +93,17 @@
 ; ---- Who does what ----
 ; The next in order has the subject; who had it goes on with what goes with
 ; it, and the others are free. In an episode who was longest without it rests,
-; before coming in with it.
+; before coming in with it; and while all goes twice as slow, that one runs.
 (op passed-on ('who-next 'rules m) here
   (let who (nth (source who-next here) 1))
   (let others (item-by-item (vau (l k all) there
       (if (is (called l) who) '(none) '(,(called l) ,(if (is (nth l 1) 'subject) 'counter 'free)))) m))
+  (let now-done (nth (source rules here) 1))
+  (let last-does (if (fg-episodic now-done) 'rests (if (fg-says now-done 'broadened 1) 'running 'free)))
   '(cast (,who subject)
-    ,@(if (fg-episodic (nth (source rules here) 1))
-        (item-by-item (vau (l k all) there (if (* (= k all) (< 2 all)) '(,(called l) rests) l)) others)
-        others)))
+    ,@(item-by-item (vau (l k all) there (if (* (= k all) (< 1 all)) '(,(called l) ,last-does) l)) others)))
+(op fg-says (how what k) here
+  (if (count how) (if (< (count how) k) 0 (+ (fg-says (nth how k) what 1) (fg-says how what (+ k 1)))) (is how what)))
 (op said-by ('who 'then-who m) here
   (item-by-item (vau (l k all) there
     '(,(called l) ,(if (is (called l) who) 'subject (if (is (called l) then-who) 'counter 'free)))) m))
