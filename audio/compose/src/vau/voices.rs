@@ -406,7 +406,9 @@ struct State {
     ago: [Option<i32>; 2],
     /// A clash held into, still to be resolved.
     pending: f32,
+    /// Its last figure, and the one before that.
     figure: usize,
+    earlier: usize,
     /// Which state it came from, and where among what was tried is what it
     /// wrote since.
     from: usize,
@@ -422,6 +424,7 @@ impl State {
             ago: [None; 2],
             pending: 0.0,
             figure: usize::MAX,
+            earlier: usize::MAX,
             from: 0,
             wrote: (0, 0),
         }
@@ -614,7 +617,7 @@ fn path(desk: &Desk, parts: &[Part], figures: &[Figure]) -> Vec<Slot> {
         for (from, s) in now.iter().enumerate() {
             let begin = tried.len();
             let mut keep = |mut n: State, figure: usize, wrote: (usize, usize)| {
-                (n.from, n.figure, n.wrote) = (from, figure, wrote);
+                (n.from, n.earlier, n.figure, n.wrote) = (from, s.figure, figure, wrote);
                 next.push(n);
             };
             match part {
@@ -685,6 +688,10 @@ fn path(desk: &Desk, parts: &[Part], figures: &[Figure]) -> Vec<Slot> {
                             n.cost += figure.cost + own as f32 / 1000.0 * 2.4;
                             if s.figure == f {
                                 n.cost += 1.0;
+                            }
+                            // (Nor a whole bar as the one before it.)
+                            if s.earlier == f {
+                                n.cost += 0.8;
                             }
                             if resting && held && !into {
                                 n.cost -= 6.0;
@@ -1019,7 +1026,7 @@ fn slots(notes: &[(Option<i32>, usize)], n: usize) -> Vec<Slot> {
 
 /// `(voices against subject chords key mode)`: a countersubject: a line that
 /// goes with the subject over it and under it. `(voices turned tune)`: that
-/// tune with what leaps more than an octave, or climbs past the ninth, an
+/// tune with what leaps more than an octave, or goes past a ninth in all, an
 /// octave nearer.
 ///
 /// In a song that writes itself, of what its phrases have become by then:
@@ -1068,7 +1075,9 @@ pub fn voices(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
     Ok(Value::Code(made))
 }
 
-/// The highest degree a line is written to: the ninth.
+/// The degrees a line is written between: a ninth, which any instrument has in
+/// one octave or another.
+const LOWEST: i64 = 1;
 const NINTH: i64 = 9;
 
 fn turned(line: &Node) -> R<Node> {
@@ -1086,6 +1095,8 @@ fn turned(line: &Node) -> R<Node> {
         let mut d = q.num();
         if d > NINTH {
             d -= 7;
+        } else if d < LOWEST {
+            d += 7;
         }
         if let Some(l) = last {
             d += match d - l {
