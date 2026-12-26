@@ -756,17 +756,18 @@ impl Bell {
     }
 
     /// One sample on: the hand and the mutes on their way to `to`, all the
-    /// way in a twentieth of a second at the quickest.
-    fn step(&mut self, to: [f32; 4], rate: f32) {
+    /// way in a twentieth of a second at the quickest. Whether it
+    /// set out for a new place.
+    fn step(&mut self, to: [f32; 4], rate: f32) -> bool {
         if self.left > 0 {
             self.left -= 1;
             if self.left > 0 {
-                return;
+                return false;
             }
             std::mem::swap(&mut self.now, &mut self.to);
         }
         if to == self.at {
-            return;
+            return false;
         }
         let far = MOVE as f32 * 20.0 / rate;
         for (at, to) in self.at.iter_mut().zip(to) {
@@ -775,6 +776,7 @@ impl Bell {
         let mix = mixed(self.own_hand, self.at);
         self.mix(&mix);
         self.left = MOVE;
+        true
     }
 
     /// What it makes of what has reached it: sent back (0) or let out (1).
@@ -1809,6 +1811,32 @@ impl Brass {
         self.horn.expression = tube::Expression::new(breath, embouchure, vibrato, ratio);
     }
 
+    /// The players follow the bell as the hand and the mutes move in it: each
+    /// keeps the tube as long as its note asks of the bell as it is now, and
+    /// the lips as stiff against it as they were.
+    fn follow(&mut self) {
+        let mix = mixed(self.bell.own_hand, self.bell.at);
+        sines_of(&self.bell.ways, &mix, &mut self.bell.sines);
+        for k in 0..self.players.len() {
+            let Some((note, mode)) = (self.players.get(k))
+                .filter(|p| p.sounds())
+                .map(|p| (p.note, p.mode))
+            else {
+                continue;
+            };
+            let tube = self.tube(note, mode);
+            if let Some(p) = self.players.get_mut(k) {
+                let harder = tube.against / p.tube.against.max(1.0);
+                p.stiff *= harder;
+                p.apart /= harder.max(1e-3);
+                p.pulled = (p.pulled * p.tube.sharp / tube.sharp.max(1e-3)).min(0.15);
+                p.tube = tube;
+                p.sliding = p.sliding.max(MOVE);
+                p.longer = (tube.round - p.round) / p.sliding as f32;
+            }
+        }
+    }
+
     /// What the player does besides the notes, from this sample.
     pub fn turn(&mut self, turns: Turns) {
         self.horn.turns = turns.held();
@@ -1841,7 +1869,9 @@ impl Brass {
         let more = if turns.hand > 0.0 { 1.0 - own } else { own };
         let hand = own + turns.hand * more;
         let to = [hand, turns.mute, turns.cup, turns.harmon];
-        self.bell.step(to, horn.rate);
+        if self.bell.step(to, horn.rate) {
+            self.follow();
+        }
         let bell = &self.bell;
         let mut reached = 0.0;
         let mut sounding = false;
