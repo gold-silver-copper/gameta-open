@@ -230,9 +230,75 @@ fn every_charge_of_war_leaves_a_wider_hole() {
             "last chord",
         ),
     ] {
-        let other = page.replacen(was, is, 1);
-        assert_ne!(page, other, "no `{was}` to break");
-        let found = blown_open(other);
+        let page = (FORTY.map(|n| page_as("breakcore", "war", n).unwrap()))
+            .find(|page| page.contains(was))
+            .unwrap_or_else(|| panic!("no `{was}` to break"));
+        let found = blown_open(page.replacen(was, is, 1));
         assert!(found.iter().any(|w| w.contains(said)), "{was}: {found:?}");
     }
+}
+
+/// Of a war that is not let down: what keeps it from breaking off at its top.
+/// The whole band strikes once together, and there is nothing after it.
+fn breaks_off(p: &Piece) -> Vec<String> {
+    let a = asked(p);
+    let close = a.scenes.last().unwrap();
+    let last = p.beats.iter().map(|b| b.at).fold(0.0, f64::max);
+    let mut wrong = Vec::new();
+    // (A hand is a hair early or late.)
+    let who: BTreeSet<&str> = (p.beats.iter().filter(|b| b.at > last - 0.05))
+        .map(|b| b.who.as_str())
+        .collect();
+    for name in ["drums", "saw", "wall", "bass", "horn"] {
+        if !who.contains(name) {
+            wrong.push(format!("the {name} is not in the last blow"));
+        }
+    }
+    let before = (p.beats.iter().map(|b| b.at)).filter(|at| *at <= last - 0.05);
+    let run = before.fold(0.0, f64::max);
+    if run < close.from + 0.5 {
+        wrong.push("the storm does not go on past its end".into());
+    }
+    if a.end(close) - last < 0.7 * a.keep {
+        wrong.push("no silence after it".into());
+    }
+    wrong
+}
+
+#[test]
+fn half_of_the_wars_break_off_at_their_top() {
+    let loud = |p: &Piece| asked(p).scenes.last().unwrap().heat >= 0.62;
+    let (mut tops, mut wrong) = (0, Vec::new());
+    // How many there are, and how many break off, in seven eighths and in four.
+    let mut metres = BTreeMap::from([(false, (0, 0)), (true, (0, 0))]);
+    for n in FORTY {
+        // (All of them play: a close of half a bar is refused.)
+        let p = match styled("breakcore", "war", n) {
+            Ok(p) => p,
+            Err(e) => {
+                wrong.push(format!("{n}: {e}"));
+                continue;
+            }
+        };
+        let of = metres.entry(asked(&p).keep < 1.0).or_default();
+        of.0 += 1;
+        if loud(&p) {
+            tops += 1;
+            of.1 += 1;
+            wrong.extend(breaks_off(&p).into_iter().map(|w| format!("{n}: {w}")));
+        }
+    }
+    assert!(wrong.is_empty(), "{wrong:#?}");
+    assert!(
+        metres.values().all(|(all, top)| *top > 0 && top < all),
+        "in seven eighths or not, how many and how many break off: {metres:?}"
+    );
+    assert!((13..=27).contains(&tops), "{tops} of forty");
+    // One where the bass is not told of the blow is caught.
+    let bass = "(low (low (low (free last-blow))))";
+    let page = (FORTY.map(|n| page_as("breakcore", "war", n).unwrap()))
+        .find(|page| page.contains(bass))
+        .expect("a war that breaks off");
+    let found = breaks_off(&piece_of("breakcore", 0, page.replacen(bass, "(rest 4)", 1)).unwrap());
+    assert!(found.iter().any(|w| w.contains("the bass")), "{found:?}");
 }
