@@ -55,8 +55,11 @@
 ; two.
 (op talkative (m) here
   (item-by-item (vau (n k all) there (if (+ (is (nth n 2) 'hard) (note-rests n)) n (note-split n))) (source m here)))
-; An answer of so many bars, all of it said twice as often.
-(op restless (m) here (item-by-item (vau (b k all) there (talkative b)) (source m here)))
+; An answer of so many bars, every note of it said twice in its time.
+(op restless (m) here
+  (item-by-item (vau (b k all) there
+    (item-by-item (vau (n j many) there
+      (if (note-rests n) n '(several (,(called n) ,(/ (note-beats n) 2)) (,(called n) ,(/ (note-beats n) 2))))) b)) (source m here)))
 ; Its last note struck hard as well: the kick comes in on it.
 (op leant-on (m) here
   (let m (source m here))
