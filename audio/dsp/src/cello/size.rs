@@ -144,6 +144,9 @@ pub struct Playing {
     /// The least weight a stroke starts with, of a plain bow's, until the
     /// string has settled.
     pub catches: f32,
+    /// How much of its speed the bow keeps where it lets up between two notes
+    /// of one pitch in one bow (of its weight: the root of that).
+    pub dips: f32,
     /// How long a held note is let in, times the ordinary
     /// ([`Playing::gathers`]).
     pub lets: f32,
@@ -432,6 +435,7 @@ impl Size {
             leans: 0.5,
             out: 1.0,
             catches: 0.9,
+            dips: 0.5,
             lets: 1.0,
             wander: 1.0,
             feels: (0.5, 0.25, 0.12),
@@ -557,6 +561,7 @@ impl Size {
             leans: 0.5,
             out: 1.0,
             catches: 0.9,
+            dips: 0.5,
             lets: 1.0,
             wander: 1.0,
             feels: (0.5, 0.25, 0.12),
@@ -668,6 +673,7 @@ impl Size {
             leans: 0.5,
             out: 1.0,
             catches: 0.9,
+            dips: 0.5,
             lets: 1.0,
             wander: 1.0,
             feels: (0.5, 0.25, 0.12),
@@ -805,6 +811,7 @@ impl Size {
             leans: 0.5,
             out: 1.0,
             catches: 0.9,
+            dips: 0.5,
             lets: 1.0,
             wander: 1.0,
             feels: (0.5, 0.4, 0.12),

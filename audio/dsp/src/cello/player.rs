@@ -147,6 +147,16 @@ const LAND: f64 = 0.012;
 const LIFT: f64 = 0.022;
 /// How much lighter the bow leans while a finger slides under it (a share).
 const LIGHTER: f32 = 0.8;
+/// A note slurred from one of its own pitch is leaned on anew (portato). How
+/// long the bow takes to let up before it (seconds, and at most this share of
+/// the note before); how much of the stroke's rise has gone by on the beat;
+/// how far over its level it leans in at no more than a mezzo-forte (dB), and
+/// how much of how loud the note is goes into the lean as well; and the share
+/// of its level that is left once it has eased off, over how long.
+const LETS_UP: (f64, f64) = (0.09, 0.3);
+const EARLY: f64 = 0.35;
+const LEANS_IN: (f32, f32) = (3.0, 0.5);
+const EASES: (f32, f64) = (0.88, 0.25);
 /// What it costs to slide to another string than the finger is on.
 const ASTRAY: f32 = 8.0;
 /// How long before a separate bow its finger is down.
@@ -691,7 +701,15 @@ impl Cellist {
             let steer = (1.0 + 0.35 * middle).clamp(0.7, 1.4);
             let fit = (steer).min(room.max(0.02) / spend.max(1e-6)).clamp(0.2, 1.4);
             let mut t_bow = along;
-            let mut leant = 0.0;
+            let (mut leant, mut drawn) = (0.0, 0.0);
+            // (A note of its own pitch under the same bow: the finger stays,
+            // and the bow lets up and leans in anew. Seconds it lets up over.)
+            let anew = |i: usize| {
+                let from = i.checked_sub(1)?;
+                let (was, a) = (asks.get(from)?, asks.get(i)?);
+                let stays = lies.get(from)?.string == lies.get(i)?.string && was.pitch == a.pitch;
+                (a.slur && stays).then(|| LETS_UP.0.min(LETS_UP.1 * was.len))
+            };
             for (k, ((a, l), (v, near))) in stroke.iter().zip(where_).zip(&wants).enumerate() {
                 let s = usize::from(l.string);
                 let z = cello.z(s);
@@ -700,8 +718,10 @@ impl Cellist {
                 let near = near.clamp(0.04, 0.2);
                 let sounding = Self::sounding(a, l, &open);
                 let lean = turned(&turns.force, a.at, 1.0);
-                let press = lean * how.weight * a.tone.clamp(0.3, 2.5) * z * v / near;
+                let mut press = lean * how.weight * a.tone.clamp(0.3, 2.5) * z * v / near;
+                let mut v = v;
                 let on = a.at;
+                let again = if k > 0 { anew(i + k) } else { None };
                 // (How long the start of it takes, before anything else is
                 // done with the bow.)
                 let mut begins = 0.12;
@@ -748,6 +768,24 @@ impl Cellist {
                         force.key(on + rise, press, rise.min(BITES));
                         begins = rise + rise.min(BITES);
                     }
+                } else if let Some(over) = again {
+                    // (It never stops nor leaves the string, and lets up more
+                    // of its speed than of its weight: too light for its
+                    // speed, the string would go over to its octave.)
+                    let rise = f64::from(how.rises(z, near)).clamp(0.05, 0.14).min(0.35 * a.len);
+                    let turn = on - EARLY * rise;
+                    let into = 10f32.powf((LEANS_IN.0 + LEANS_IN.1 * a.loud) / 20.0);
+                    let into = into.clamp(1.05, 1.6) * (1.0 + 0.2 * a.accent);
+                    let ease = EASES.1.min(0.4 * a.len);
+                    speed.key(turn - over, way * how.dips * v.min(drawn), over);
+                    force.key(turn - over, how.dips.sqrt() * press.min(leant), over);
+                    speed.key(turn, way * v * into, rise);
+                    force.key(turn, press * into, rise);
+                    v *= EASES.0;
+                    press *= EASES.0;
+                    speed.key(turn + rise, way * v, ease);
+                    force.key(turn + rise, press, ease);
+                    begins = rise + ease;
                 } else {
                     speed.key(on - 0.02, way * v, 0.05);
                     force.key(on - 0.02, press, 0.05);
@@ -765,7 +803,7 @@ impl Cellist {
                 if slides > 0.0 {
                     force.key(on - slides, LIGHTER * press.min(leant), 0.3 * slides);
                 }
-                leant = press;
+                (leant, drawn) = (press, v);
                 let (goes, over) = if slides > 0.0 { (on - slides, slides) } else { (on - 0.05, 0.12) };
                 place.key(goes, near * sounding * size.length, over);
                 flat.key(goes, how.tilted(10f32.powf(a.loud / 20.0), sounding), over);
@@ -773,7 +811,8 @@ impl Cellist {
                 // slower and heavier the nearer the bridge it comes, as it was
                 // for where the note began; and not before the stroke has
                 // begun, firmly whatever is asked, and caught the string.)
-                let (from, to) = (on + begins, a.at + a.len - PUT - way_in(i + k + 1));
+                let lets_up = anew(i + k + 1).map_or(0.0, |over| over + PUT);
+                let (from, to) = (on + begins, a.at + a.len - PUT - way_in(i + k + 1) - lets_up);
                 if turns.moves(a.at, to) {
                     let steps = ((to - from) / PUT).floor().max(0.0) as usize;
                     for t in (0..steps).map(|k| from + PUT * k as f64) {
@@ -841,7 +880,11 @@ impl Cellist {
                         *h = (now, 0);
                     }
                 } else {
-                    let off = TRUE * hands.sample();
+                    let stays = again.is_some() && finger != 0;
+                    let off = match (i + k).checked_sub(1).and_then(|j| missed.get(j)) {
+                        Some(off) if stays => *off,
+                        _ => TRUE * hands.sample(),
+                    };
                     if let Some(m) = missed.get_mut(i + k) {
                         *m = off;
                     }
@@ -849,7 +892,7 @@ impl Cellist {
                     let hz = crate::hz(a.pitch) * 2f32.powf((off - ear.at(s, over)) / 1200.0);
                     let at = cello.stop(s, hz);
                     let lands = if slurred { on - 0.6 * LAND } else { on - AHEAD };
-                    if finger != 0 && slides <= 0.0 {
+                    if finger != 0 && slides <= 0.0 && !stays {
                         // (The other slot: this finger lands as that one
                         // lifts. Going down the string the new one is
                         // behind the old and is there first.)
@@ -863,7 +906,7 @@ impl Cellist {
                         if let Some(sl) = slot {
                             sl.at.key(on - slides, at, slides);
                         }
-                    } else if let Some(sl) = slot {
+                    } else if let Some(sl) = slot.filter(|_| !stays) {
                         sl.at.key(lands - LAND, at, 0.0);
                         sl.firm.key(lands - LAND, 0.0, 0.0);
                         sl.firm.key(lands - 0.9 * LAND, 1.0, LAND);
@@ -871,7 +914,11 @@ impl Cellist {
                     if let Some(h) = held.get_mut(s) {
                         *h = (now, l.finger);
                     }
-                    if a.vibrato > 0.0 && a.len > WAITS + 0.1 {
+                    // (A hand whose finger stays goes on rocking it.)
+                    let rocks = rocked.last_mut().filter(|r| stays && r.slot == now && r.string == s && r.to >= on);
+                    if let Some(r) = rocks {
+                        r.to = on + a.len;
+                    } else if a.vibrato > 0.0 && a.len > WAITS + 0.1 {
                         rocked.push(Rocked {
                             string: s,
                             slot: now,
