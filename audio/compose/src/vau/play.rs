@@ -1724,15 +1724,15 @@ fn pump_curve(
 
     let sample = |pts: &[(Q, f32)], t: Q| -> f32 {
         match pts.binary_search_by_key(&t, |p| p.0) {
-            Ok(i) => pts[i].1,
+            Ok(i) => pts.get(i).map_or(0.0, |p| p.1),
             Err(0) => 0.0,
-            Err(i) if i >= pts.len() => 0.0,
-            Err(i) => {
-                let (t0, v0) = pts[i - 1];
-                let (t1, v1) = pts[i];
-                let u = (t.to_f64() - t0.to_f64()) / (t1.to_f64() - t0.to_f64()).max(1e-12);
-                v0 + (v1 - v0) * u as f32
-            }
+            Err(i) => match (pts.get(i - 1), pts.get(i)) {
+                (Some(&(t0, v0)), Some(&(t1, v1))) => {
+                    let u = (t.to_f64() - t0.to_f64()) / (t1.to_f64() - t0.to_f64()).max(1e-12);
+                    v0 + (v1 - v0) * u as f32
+                }
+                _ => 0.0,
+            },
         }
     };
 
