@@ -947,6 +947,7 @@ impl crate::Restore for Cellist {
         self.force.restore(&made.force);
         self.place.restore(&made.place);
         self.angle.restore(&made.angle);
+        self.shake.restore(&made.shake);
         for (a, b) in self.slots.iter_mut().zip(&made.slots) {
             a.restore(b);
         }
