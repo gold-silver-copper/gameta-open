@@ -353,7 +353,9 @@ fn every_genre_s_steps_are_shown_under_their_place() {
         for number in [1, 6] {
             let p = compose::vau::piece(genre, number).unwrap();
             let page = Page::of(Tune { genre, number }, &p);
-            assert_eq!(page.shifts.len(), p.steps.len(), "{genre} {number}");
+            // (Those in what a phrase became have their places in that text.)
+            let on_page = p.steps.iter().filter(|s| s.version.is_none()).count();
+            assert_eq!(page.shifts.len(), on_page, "{genre} {number}");
             for (k, s) in page.shifts.iter().enumerate() {
                 any += 1;
                 assert!(
