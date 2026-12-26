@@ -83,6 +83,10 @@
         '(s (section 4 open ,(about 0.33) (over way) (guitars (far (loop wall))) (lead (loop (far (free theme))))))
         '(s (section 4 open ,(about 0.67) (over way) (drums stomp) (guitars (loop wall)) (bass (loop deep))))
         '(s (section 4 open ,(about 0.3) (over way) (keys (loop figure)) (lead (loop (free theme)))) ,@(if quick '(s climb) '(s)))))
+; How it is left: the riff once more, its end turned to where the song is at
+; home, and one blow there.
+; (Or by nobody but who sings: `motif-is` is the tune of the song that asks.)
+(op void-close (long way) here (thall-leaves long way (about 0.25) (eval 'motif-is here)))
 ; ---- The way through ----
 ; The breakdown, and four ways out of it. The second guitar plays what is
 ; missing, and the two are the whole riff; it plays that by itself; the riff is
@@ -201,4 +205,4 @@
         (held ,(hire 'viola 'dark-pads 'pipe-pad 'darkpad 'pad 'cello) (level ,(between -14 -10)) (room -6))
         (keys ,(hire 'clean 'grand 'tonewheels 'clean-keys 'epiano) (level ,(between -7 -4)) (pan ,(pick 0.18 -0.18)) (room -7)))
       ,@goes
-      ,(if (= figure 4) (void-home-close long way) (thall-leaves long way (about 0.25) motif-is)))))))
+      ,(if (= figure 4) (void-home-close long way) (void-close long way)))))))
