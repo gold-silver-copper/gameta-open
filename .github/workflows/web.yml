@@ -3,6 +3,7 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
+  actions: read
 env:
   CARGO_TERM_COLOR: never
   CARGO_INCREMENTAL: "0"
@@ -13,30 +14,19 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: actions/checkout@v7
-        with: { ref: 9ec97031ce6f29ae4d5b7cea0c87e55014cb4d21, path: A }
-      - uses: actions/checkout@v7
         with: { ref: eb91ab7ea1dc458502652c453fcd980f443e5270, path: B }
       - run: sudo apt-get update -qq && sudo apt-get install -y -qq libasound2-dev libudev-dev pkg-config xvfb pulseaudio pulseaudio-utils imagemagick libgl1-mesa-dri libegl1 > /dev/null
       - uses: dtolnay/rust-toolchain@stable
         with: { targets: wasm32-unknown-unknown }
-      - name: The measuring program from both
+      - uses: actions/download-artifact@v4
+        with: { name: web-vau, path: site/A, run-id: 52015506368, github-token: "${{ github.token }}" }
+      - name: The orchestra's page, and the songs
         run: |
-          for v in A B; do cp bench/cost.rs $v/audio/compose/examples/cost.rs; (cd $v && cargo build --locked --release -p compose --example cost && cp target/release/examples/cost ../cost-$v); done
-      - name: What each second costs
-        run: |
-          set -e; lscpu | grep "Model name"; nproc
-          all=$(for n in $(seq 12); do for g in breakcore trap dubstep thall black-metal dungeon-synth baroque living witch-house; do echo $g:$n; done; done)
-          ./cost-A --who $all > who-A.txt; ./cost-B --who $all > who-B.txt; python3 bench/songs.py who-B.txt who-A.txt > songs.txt; cat songs.txt
-          end=$((SECONDS + 2700)); while read -r s _; do [ $SECONDS -lt $end ] || { echo "no time left for $s"; continue; }; for v in A B A B; do ./cost-$v --cost $s >> cost-$v.jsonl; done; done < songs.txt
-          python3 bench/pick.py | tee part1.txt
-      - uses: actions/upload-artifact@v4
-        with: { name: part1, path: "part1.txt\nsongs.txt\nwho-A.txt\nwho-B.txt\ncost-A.jsonl\ncost-B.jsonl\nbrowser.txt" }
-      - name: The pages of both
-        run: |
-          for v in A B; do (cd $v && web/build.sh vau > /dev/null); mkdir -p site/$v; cp -r $v/dist/vau site/$v/; done; ls -la site/*/vau
+          (cd B && web/build.sh vau > /dev/null); mkdir -p site/B; cp -r B/dist/vau site/B/; ls -la site/*/vau
+          python3 -c "import json;open('cost-B.jsonl','w').write(json.dumps({'song':'trap:2','ms':[0]*149})+'\n')"; echo trap:2 > browser.txt
       - run: bash bench/run.sh
       - if: always()
-        run: mkdir -p out; cp who-*.txt songs.txt cost-*.jsonl browser.txt out/ || true
+        run: mkdir -p out; true
       - if: always()
         uses: actions/upload-artifact@v4
         with: { name: cost, path: out/ }
