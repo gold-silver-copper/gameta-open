@@ -409,10 +409,10 @@ mod tests;
 #[path = "vau/tests/witch_house.rs"]
 mod witch_house;
 
-pub fn old_loli(n: u64, now: &Piece) -> Result<(bool, bool, bool), String> {
-    let old = |name: &str| match name {
-        "world-lolicore" => Some(include_str!("old_loli.vau").to_string()),
-        "worlds" => Some("(let dialect 'lolicore)".to_string()),
+pub fn prior(style: &'static str, n: u64, now: &Piece) -> Result<(bool, bool, bool), String> {
+    let old = move |name: &str| match name {
+        "world-war" => Some(include_str!("old_war.vau").to_string()),
+        "worlds" => Some(format!("(let dialect '{style})")),
         _ => shelf(name),
     };
     let page = books::written("breakcore", n, old)?;

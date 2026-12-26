@@ -51,14 +51,15 @@ fn main() {
                 chords.last().unwrap()
             );
             println!("SCENES {:?}", scenes);
-            if *heat < 0.62 {
-                if style == "lolicore" {
-                    println!("OLD {n} {:?}", vau::old_loli(n, &p));
-                }
+            println!("PRIOR {style} {n} {:?}", vau::prior(style, n, &p));
+            if style != "war" || *heat < 0.62 || meter == 1. {
                 continue;
             }
-
-            let last = p.beats.iter().map(|b| b.at).fold(0., f64::max);
+            for ev in &song.music.events {
+                if ev.at.to_f64() >= *from && matches!(&ev.what, What::Read(_)) {
+                    println!("READ {} {} {:?}", ev.at.to_f64(), ev.len.to_f64(), ev.part);
+                }
+            }
             let notes: Vec<_> = p
                 .beats
                 .iter()
@@ -121,7 +122,7 @@ fn main() {
                     }
                     _ => println!("OTHER {name}"),
                 };
-                hits.retain(|(a, l, _)| a + l >= last - 0.25);
+                hits.retain(|(a, l, _)| a + l >= *from - 0.25);
                 if !hits.is_empty() {
                     println!("PART {name}|{hits:?}");
                 }
