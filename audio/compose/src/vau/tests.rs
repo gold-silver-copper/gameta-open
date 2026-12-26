@@ -4085,3 +4085,39 @@ fn a_bow_and_a_breath_play_softly_when_asked() {
         assert!(of(who, line).is_none(), "{who}");
     }
 }
+
+/// Scratch: how nine genres begin and end over two hundred songs.
+#[test]
+fn scratch_two_hundred_each() {
+    std::thread::scope(|all| {
+        for genre in GENRES.into_iter().filter(|g| *g != "baroque") {
+            all.spawn(move || {
+                let mut ends = [Vec::new(), Vec::new()];
+                for n in 0..200 {
+                    let of = scenes(&piece(genre, n).unwrap().page);
+                    for (k, s) in [&of[0], &of[of.len() - 1]].into_iter().enumerate() {
+                        let who = s.lines.iter().filter(|x| {
+                            let text = x.to_string();
+                            !text.starts_with("(breath")
+                                && !text.starts_with("(out")
+                                && !text.starts_with("(over")
+                                && !edits(&text)
+                                && !text.contains("(silence")
+                        });
+                        ends[k].push(((s.heat * 100.0) as i64, who.count()));
+                    }
+                }
+                for (what, ends) in ["begin", "end"].iter().zip(&ends) {
+                    let count = |e: &[(i64, usize)]| {
+                        let heats: std::collections::BTreeSet<i64> = e.iter().map(|x| x.0).collect();
+                        let hot = e.iter().filter(|x| x.0 >= 62).count();
+                        format!("{} {hot} {}", e.iter().filter(|x| x.1 == 1).count(), heats.len())
+                    };
+                    let each: Vec<String> = ends.chunks(40).map(count).collect();
+                    println!("COUNT {genre}|{what}|{}|{}", count(ends), each.join(";"));
+                }
+            });
+        }
+    });
+    panic!("scratch: read what is above");
+}
