@@ -79,7 +79,7 @@ pub struct Setup {
     /// The preamplifier's two knobs (dB): under 150 Hz and over 1.6 kHz.
     pub bass: f32,
     pub treble: f32,
-    /// The tremolo: swings a second (0.1 to 12) and how far across (0 to 1).
+    /// The tremolo: swings a second (0.1 to 16) and how far across (0 to 1).
     pub rate: f32,
     pub depth: f32,
 }
@@ -120,7 +120,7 @@ impl Setup {
             drive: to(self.drive, 0.0, 36.0, d.drive),
             bass: to(self.bass, -18.0, 18.0, d.bass),
             treble: to(self.treble, -18.0, 18.0, d.treble),
-            rate: to(self.rate, 0.1, 12.0, d.rate),
+            rate: to(self.rate, 0.1, 16.0, d.rate),
             depth: to(self.depth, 0.0, 1.0, d.depth),
         }
     }
