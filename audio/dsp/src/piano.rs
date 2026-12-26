@@ -97,7 +97,7 @@ const SYMPATHY_OUT: f32 = 3.0;
 const SHARED: f32 = 0.3;
 /// How much of a string's sideways swing the bridge takes, against its swing
 /// up and down.
-const SIDEWAYS: f32 = 0.15;
+const SIDEWAYS: f32 = 0.08;
 /// The hammers (Chabassier, Chaigne and Joly 2013, table III: D#1, C2, F3,
 /// C#5, G6; from C5 up lighter than theirs, whose shanks are weighed in: with
 /// theirs the hammer lies on a treble string too long to ring what a Steinway
@@ -221,14 +221,14 @@ const WOOD: [(f32, f32, f32); 26] = [
     (2_130.0, 0.11, 16.79),
 ];
 /// How hard the hammers knock the wood.
-const WOODEN: f32 = 0.0036;
+const WOODEN: f32 = 0.0072;
 /// And by the note, against its strings: a small hammer knocks less.
 const KNOCKS: [(f32, f32); 5] = [
     (36.0, 1.6),
     (60.0, 1.3),
     (72.0, 1.0),
-    (84.0, 0.6),
-    (96.0, 0.8),
+    (84.0, 1.0),
+    (96.0, 1.4),
 ];
 /// How much of what a low string's stretching gives the bridge is heard: the
 /// sums and differences of its partials (Bank and Chabassier's phantoms).
@@ -266,25 +266,25 @@ const WORN: (f32, f32) = (24.0, 9.0);
 const FELTED: f32 = 0.22;
 /// The bridge's sound heard past the board's modes, and where its top
 /// is taken off (Hz).
-const DIRECT: (f32, f32) = (1.35, 6500.0);
+const DIRECT: (f32, f32) = (3.2, 6500.0);
 /// How far the bass is to the left and the top to the right (-1..1).
 const WIDTH: f32 = 0.3;
 /// How loud each register is voiced.
 const VOICED: [(f32, f32); 8] = [
-    (24.0, 4.2),
-    (36.0, 2.35),
+    (24.0, 3.7),
+    (36.0, 2.5),
     (48.0, 1.35),
     (60.0, 0.95),
     (72.0, 0.88),
     (84.0, 0.82),
     (96.0, 0.68),
-    (108.0, 1.3),
+    (108.0, 4.0),
 ];
 /// The key's knock on the keybed: how loud played hardest, its corner
 /// (Hz), how fast it dies (seconds).
-const THUMP: (f32, f32, f32) = (2.5, 220.0, 0.012);
+const THUMP: (f32, f32, f32) = (4.5, 220.0, 0.012);
 /// The whole instrument's loudness.
-const GAIN: f32 = 0.0262;
+const GAIN: f32 = 0.0140;
 
 /// What a key asked of [`Piano::play`] came to.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -494,6 +494,8 @@ struct Key {
     /// strings are than its place on the keys makes them (-1 .. 1).
     gain: f32,
     tilt: f32,
+    /// What of it lies under the tilt's corner.
+    dark: f32,
 }
 
 impl Key {
@@ -528,6 +530,7 @@ impl Key {
             level: 0.0,
             gain: 1.0,
             tilt: 0.0,
+            dark: 0.0,
         }
     }
 
@@ -580,6 +583,7 @@ pub struct Piano {
     glide: f32,
     air: [f32; 2],
     airy: f32,
+    tilts: f32,
     board: (Modal<10>, Modal<10>),
     top: [(f32, f32); 2],
     direct: f32,
@@ -648,6 +652,7 @@ impl Piano {
             glide: crate::smooth::coef(rate, 0.02),
             air: [0.0; 2],
             airy: pole(rate, AIR),
+            tilts: pole(rate, 800.0),
             board: (
                 Modal::new(rate, modes(1.0)),
                 Modal::new(rate, modes(BOARD_RIGHT)),
@@ -795,11 +800,11 @@ impl Piano {
         // (The board hears a string's swing across it less than its
         // swing up and down.)
         key.hear = match one {
-            true => [1.0, 0.85, 0.0],
+            true => [1.0, 1.0, 0.0],
             false => [1.0; STRINGS],
         };
         key.share = match (one, count, soft) {
-            (true, ..) => [1.0, 0.75, 0.0],
+            (true, ..) => [1.0, 0.95, 0.0],
             (false, 2, false) => [1.0, 0.72, 0.0],
             (false, 2, true) => [0.3, 0.72, 0.0],
             (false, _, false) => [1.0, 0.76, 0.88],
@@ -859,14 +864,7 @@ impl Piano {
         } else {
             0.0
         };
-        if tilt.to_bits() == k.tilt.to_bits() {
-            return;
-        }
         k.tilt = tilt;
-        let b = (bright(k.note) + 0.06 * tilt).clamp(0.5, 0.995);
-        for s in k.strings.iter_mut().take(k.count) {
-            s.set_bright(b);
-        }
     }
 
     /// The key a note is played on: the one that sounds that note (its
@@ -1073,6 +1071,13 @@ impl Piano {
             } else {
                 heard
             };
+            // (Darker or brighter, as its note asks: what lies over 800 Hz.)
+            key.dark += self.tilts * (heard - key.dark);
+            let heard = if key.tilt == 0.0 {
+                heard
+            } else {
+                key.dark + (1.0 + key.tilt) * (heard - key.dark)
+            };
             left += key.pan.0 * heard * key.gain * key.loud;
             right += key.pan.1 * heard * key.gain * key.loud;
         }
@@ -1218,6 +1223,7 @@ crate::restore_fields!(Piano {
     glide,
     air,
     airy,
+    tilts,
     board,
     top,
     direct,
@@ -1256,6 +1262,7 @@ crate::restore_fields!(Key {
     pan,
     level,
     gain,
-    tilt
+    tilt,
+    dark
 });
 crate::restore_copy!(Hammer, Stand);
