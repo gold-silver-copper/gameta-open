@@ -599,7 +599,7 @@ impl Harpsichord {
                 wire.pushed = wire.pushed.saturating_sub(1);
                 wire.string.leave(push - back - wire.gives * takes);
                 heard += wire.came;
-                knock += push - back;
+                knock += key.gain * (push - back);
                 still &= !wire.sounds();
             }
             out += heard * key.gain;
