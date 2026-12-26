@@ -47,13 +47,15 @@
         '(seq (tune (1 7/2) (1 1/2)) (tune (1 4)) (tune (1 4)) (tune (1 3) (3 1)))
         '(seq (tune (1 4)) (tune (1 5/2) (1 3/2)) (tune (1 4)) (tune (1 4)))
         '(seq (tune (1 4)) (tune (1 4)) (tune (1 4)) (tune (1 5/2) (3 3/2)))))
-; Three for the drops, and the fourth for the finale.
+; Three for the drops, and the fourth for the finale. (The first lets go; the
+; second is a stroke more, wherever the line has one already: whichever line it
+; is, two of its turns say something else and not only say it shorter.)
 (op some-airs () here
-  (pick '(then (in-bar 2 let-ring) (in-bar 3 said-again) (in-bar 4 let-ring) (in-odd let-ring))
-        '(then (in-bar 3 let-ring) (in-bar 2 said-again) (in-bar 1 leaning) (in-odd let-ring))
+  (pick '(then (in-bar 2 let-ring) (in-bar 3 leaning) (in-bar 4 let-ring) (in-odd let-ring))
+        '(then (in-bar 3 let-ring) (in-bar 1 leaning) (in-bar 4 said-again) (in-odd let-ring))
         '(then (in-bar 4 let-ring) (in-bar 3 leaning) (in-bar 2 let-ring) (in-odd said-again))
-        '(then (in-bar 2 said-again) (in-bar 4 let-ring) (in-bar 3 let-ring) (in-bar 1 let-ring))
-        '(then (in-bar 3 said-again) (in-bar 2 let-ring) (in-bar 1 leaning) (in-odd let-ring))))
+        '(then (in-bar 4 let-ring) (in-bar 1 leaning) (in-bar 3 let-ring) (in-bar 2 let-ring))
+        '(then (in-bar 2 let-ring) (in-bar 4 said-again) (in-bar 3 leaning) (in-bar 1 let-ring))))
 
 ; ---- The tune: broad, and it breathes ----
 (op a-breath () here
