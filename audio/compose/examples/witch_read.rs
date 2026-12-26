@@ -111,7 +111,6 @@ fn main() {
     }
 }
 fn read_out(p: &vau::Piece) {
-    // Every slide of the 808: where it sets out, from what, to what, how long.
     let song = vau::song("page", &p.page, vau::shelf).unwrap();
     let mut low: Vec<(f64, f64, f32, bool)> = song
         .music
@@ -128,37 +127,40 @@ fn read_out(p: &vau::Piece) {
     low.sort_by(|a, b| a.0.total_cmp(&b.0));
     let sec = 240.0 / p.score.chart.bpm.get();
     for w in low.windows(2) {
-        if w[1].3 {
-            let kick = p
-                .beats
-                .iter()
-                .find(|b| b.what == Sound::Kick && b.at > w[1].0 + 0.1)
-                .map_or(-1.0, |b| (b.at - w[1].0) * sec);
-            let hits = p
-                .beats
-                .iter()
-                .filter(|b| {
-                    b.at > w[1].0 + 1e-3
-                        && (b.at - w[1].0) * sec < 0.45
-                        && matches!(b.what, Sound::Kick) | (b.who == "low808" || b.who == "growl")
-                        && b.at > w[1].0 + 1e-3
-                        && (b.at - w[1].0) * sec < 0.45
-                })
-                .count();
-            println!(
-                "SLIDE bar {:.2} {:+.0} from {:.0} to {:.0}, {:.2} s long, off the note before by {:.3}, kick after {:.2} s, {:+.0} ms off its arrival, {} low strokes in its way",
-                w[1].0 + 1.0,
-                w[1].2 - w[0].2,
-                w[0].2,
-                w[1].2,
-                w[1].1 * sec,
-                w[1].0 - w[0].0 - w[0].1,
-                kick,
-                1000.0
-                    * (kick - 0.9 / 20f64.ln() * (2.0 * f64::from((w[1].2 - w[0].2).abs())).ln()),
-                hits
-            );
+        if !w[1].3 {
+            continue;
         }
+        let slow = song
+            .music
+            .events
+            .iter()
+            .find_map(|e| match &e.what {
+                vau::music::What::Turn { word, to, .. }
+                    if &**word == "slide"
+                        && (e.at.to_f64() - w[1].0).abs() < 1e-6
+                        && e.part.as_deref() == Some("low808") =>
+                {
+                    to.map(|t| t.0)
+                }
+                _ => None,
+            })
+            .unwrap_or(0.9);
+        let there = f64::from(slow) / 20f64.ln() * (2.0 * f64::from((w[1].2 - w[0].2).abs())).ln();
+        let kick = p
+            .beats
+            .iter()
+            .find(|b| b.what == Sound::Kick && b.at > w[1].0 + 0.1)
+            .map_or(-1.0, |b| (b.at - w[1].0) * sec);
+        println!(
+            "SLIDE bar {:.2} {:+.0} from {:.0} to {:.0}, slow {slow:.2} s, there in {there:.2}, {:.2} s long, off the note before by {:.3}, kick after {kick:.2} s, {:+.0} ms off its arrival",
+            w[1].0 + 1.0,
+            w[1].2 - w[0].2,
+            w[0].2,
+            w[1].2,
+            w[1].1 * sec,
+            w[1].0 - w[0].0 - w[0].1,
+            1000.0 * (kick - there)
+        );
     }
     for s in &p.score.chart.sections {
         let (a, b) = (s.span.from().to_f64(), s.span.to().to_f64());

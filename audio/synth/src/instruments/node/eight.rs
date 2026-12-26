@@ -300,7 +300,9 @@ impl EightPlayer {
             drop_time: own.drop_time * fall,
             punch: own.punch * punch,
             sigh: own.sigh * sigh,
-            click: own.click * click,
+            // (Up to its own the pulse; over it a blow beside it.)
+            click: own.click * click.min(1.0),
+            knock: own.knock + (click - 1.0).max(0.0) / 3.0,
             drive: own.drive + drive,
             knee: own.knee + knee,
             bias: own.bias + uneven,

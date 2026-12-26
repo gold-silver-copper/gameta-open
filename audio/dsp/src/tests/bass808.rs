@@ -129,9 +129,9 @@ fn a_joined_note_slides_there_and_is_not_struck() {
     );
 }
 
-/// A line written end to end lets each note go where the next begins. (Struck
-/// again after a rest it is some 4 dB louder than one that rang on: what a
-/// ring of 8 s falls in half a second.)
+/// A line written end to end lets each note go where the next begins: it
+/// rings on. After a rest it is struck again, and is louder than one that rang
+/// on by what a ring of 8 s falls until then.
 #[test]
 fn a_joined_note_rings_on_where_the_last_was_let_go() {
     let joined = |gap: Option<f32>| {
@@ -154,9 +154,14 @@ fn a_joined_note_rings_on_where_the_last_was_let_go() {
     let held = joined(None);
     for gap in [0.0, 0.002, 0.05, 0.3] {
         let off = joined(Some(gap)) - held;
+        let want = if gap < 0.01 {
+            0.0
+        } else {
+            60.0 / 8.0 * (0.5 + gap)
+        };
         assert!(
-            (-0.5..5.0).contains(&off),
-            "{gap} s after the last was let go: {off} dB against one held over"
+            (off - want).abs() < 0.8,
+            "{gap} s after the last was let go: {off} dB against one held over, not {want}"
         );
     }
 }
@@ -269,7 +274,7 @@ fn it_is_driven_until_a_small_speaker_plays_it() {
 #[test]
 fn every_number_at_both_its_ends_is_sound() {
     type Turn = fn(&mut Tone808) -> &mut f32;
-    let turns: [(Turn, f32, f32); 16] = [
+    let turns: [(Turn, f32, f32); 17] = [
         (|t| &mut t.ring, 0.05, 30.0),
         (|t| &mut t.stop, 0.005, 1.0),
         (|t| &mut t.slide, 0.0, 10.0),
@@ -278,6 +283,7 @@ fn every_number_at_both_its_ends_is_sound() {
         (|t| &mut t.punch, 0.0, 1.0),
         (|t| &mut t.sigh, 0.0, 2.0),
         (|t| &mut t.click, 0.0, 2.0),
+        (|t| &mut t.knock, 0.0, 1.0),
         (|t| &mut t.drive, 0.0, 40.0),
         (|t| &mut t.knee, 0.0, 1.0),
         (|t| &mut t.bias, 0.0, 1.0),
