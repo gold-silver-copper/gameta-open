@@ -276,12 +276,14 @@
 ; Far off: drum, organ and bell; organ and bell alone, and nobody marches yet;
 ; the hymn already, over them; or somewhere in the middle of it.
 (op pr-coming (the-edge far-drum bass-line organ-far monks-far bell-line lead-far lead-near organ-near) here
+  ; (Nobody holds their breath over the hymn: its last note would be lost.)
+  (let under-tune (if (count the-edge) (if (is (called (nth the-edge 1)) 'breath) '(l) the-edge) '(l)))
   (pick
     '(l (section 4 open ,(warmth 0.28) (over way) ,far-drum ,organ-far ,bell-line ,@the-edge))
     '(l (section 4 open ,(warmth 0.22) (over way) ,organ-far ,bell-line))
-    '(l (section 4 open ,(warmth 0.3) (over way) ,far-drum ,lead-far ,organ-far ,@the-edge))
+    '(l (section 4 open ,(warmth 0.3) (over way) ,far-drum ,lead-far ,organ-far ,@under-tune))
     '(l (section 4 open ,(warmth 0.69) (over way) (drums (loop parade)) ,bass-line ,organ-near ,bell-line ,lead-near))
-    '(l (section 4 open ,(warmth 0.21) (over way) ,far-drum ,bell-line) (section 4 quiet ,(warmth 0.38) (over way) ,far-drum ,lead-far ,organ-far ,@the-edge))
+    '(l (section 4 open ,(warmth 0.21) (over way) ,far-drum ,bell-line) (section 4 quiet ,(warmth 0.38) (over way) ,far-drum ,lead-far ,organ-far ,@under-tune))
     '(l (section 4 open ,(warmth 0.33) (over way) (drums (build 4 (loop (grid (timpani march))))) ,bass-line ,monks-far ,@the-edge))
     '(l (section 4 open ,(warmth 0.25) (over way) ,monks-far ,bell-line ,far-drum))))
 ; Away: the march loses a stroke, a beat, another; with it one or another
