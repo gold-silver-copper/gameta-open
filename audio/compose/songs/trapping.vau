@@ -3,9 +3,9 @@
 ; ---- The chords, from the tune ----
 ; Eight bars, each looked for on its own: whatever a bar rests on is in its
 ; chord. Where the tune creeps by a semitone no triad has both notes, and a
-; seventh with both is sweet: such a bar has two triads, half a bar each, and
-; they go down with it. `mark` is `plain`, or `seven`: then the
-; chords that are not bright, on one, four and five, have theirs.
+; seventh with both is sweet: such a bar has a bare fifth, the one whose third
+; the tune sings by itself, so that both notes can rub on nobody. `mark` is
+; `plain`, or `seven`: then the chords on one, four and five have theirs.
 (op chorded ('what turn 'mark m) here
   '(chords ,@(chords-on (source what here) 1 0 0 turn mark here)))
 (op chords-on (sung k was before turn mark there) here
@@ -16,8 +16,13 @@
 (op chords-with (sung k bar was before turn mark there) here
   (let now (chord-for bar (if (= k 8) 1 (* turn k)) 1 was before 0))
   (let d (eval (called now) here))
-  '(c ,@(if (* (is mark 'seven) (+ (= d 1) (= d 4) (= d 5))) '(l (,d 1 seven)) (in-halves '(sung ,bar) '(found ,now) 1))
+  '(c ,(if (* (is mark 'seven) (+ (= d 1) (= d 4) (= d 5))) '(,d 1 seven) (if (< (count now) 2) now (bare-under bar)))
       ,@(chords-on sung (+ k 1) now was turn mark there)))
+; The bare fifth a third under what a bar leans on; and of its own where that
+; would rub: three with the two beside it, four with the five.
+(op bare-under (bar) here
+  (let d (+ 1 (mod (- (eval (called (nth bar (long-note bar 1 1))) here) 1) 7)))
+  '(,(if (+ (= d 3) (= d 4)) d (+ 1 (mod (- d 3) 7))) 1 open))
 ; ---- The 808, and the kick that hears it ----
 ; When it is struck hard, as a kick's strokes (the clap's place is the clap's).
 ; `(- 1 hard)`, a silence struck hard, is the kick by itself, for the 808 to

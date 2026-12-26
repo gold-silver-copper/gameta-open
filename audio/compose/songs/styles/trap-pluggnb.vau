@@ -148,7 +148,7 @@
           ,@all-of-it-sinks
           ,@second-thing
           (rewrite reply (answering theme) sunken)
-          (rewrite drop (hotter 0.03) (joined-by ,plush) (joined-by (other (loop (low (free reply))))))
+          (rewrite drop (hotter 0.03) (joined-by ,plush) (joined-by (other (loop (low reply)))))
           drop
           climb)
         ; (A dream first.)
@@ -163,7 +163,7 @@
           ,@all-of-it-sinks
           ,@second-thing
           (rewrite reply (answering theme) sunken)
-          (rewrite drop (hotter 0.03) (joined-by (other (loop (low (free reply))))))
+          (rewrite drop (hotter 0.03) (joined-by (other (loop (low reply)))))
           drop
           climb)
         ; (Three times the same tune, on three ways of chords.)
@@ -174,7 +174,7 @@
           drop
           ,@second-thing
           (rewrite reply (answering theme))
-          (rewrite drop (hotter 0.03) (joined-by (other (loop (low (free reply))))) (left-by keys))
+          (rewrite drop (hotter 0.03) (joined-by (other (loop (low reply)))) (left-by keys))
           drop
           ,@(it-becomes '(e (back-to motif) ,(far-off)) turn mark)
           ,@all-of-it-sinks
@@ -183,7 +183,7 @@
       ,@(it-comes-home turn mark)
       ,@third-thing
       (rewrite claps (in-bar 8 (snared ,(pick "--------X---x-x-" "--------X--x--x-" "------x-X-----x-"))))
-      (rewrite drop the-finale (joined-by (lead (loop (low (free theme))))) (joined-by (other (loop (low (free reply))))) (joined-by ,plush) (joined-by ,bed))
+      (rewrite drop the-finale (joined-by (lead (loop (low (free theme))))) (joined-by (other (loop (low reply)))) (joined-by ,plush) (joined-by ,bed))
       drop
       ,(pick
         '(section 8 close ,(warmish 0.28) (over way) (keys (leave 4 (loop laid))) (lead (leave 4 (loop (low (free theme))))))

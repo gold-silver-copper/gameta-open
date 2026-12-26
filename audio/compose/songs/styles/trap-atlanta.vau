@@ -114,10 +114,10 @@
     (phrase climb (section 4 rise ,(warmish 0.58) (over way)
       (clap (gathering clap ,(pick 1 2))) (hats (gathering hats ,(pick 2 3))) (keys (build 4 (loop comping))) ,@(pick '(l (breath 1)) '(l (breath 2)) '(l (out 1 clap hats keys)))))
     (phrase drop (section 8 full ,(warmish 0.79) (over way)
-      (low808 (loop deep)) (kick (loop feet)) (clap (loop claps)) (hats (loop hat-line)) (toll bell-once) (other (loop (low (free reply))))
+      (low808 (loop deep)) (kick (loop feet)) (clap (loop claps)) (hats (loop hat-line)) (toll bell-once) (other (loop (low reply)))
       (at 5 (rewrite finger next-roll)) (at 5 (rewrite hat-bars finger))))
     (phrase air (section 8 quiet ,(warmish 0.43) (over way)
-      (lead (loop (far (low (free theme))))) (other (loop (low (free reply)))) (held (loop (low way))) ,@(pick '(l (clap (loop claps)) (hats (far (loop hat-line)))) '(l) '(l (toll bell-once))) ,@(pick '(l) '(l (out 2 other)) '(l (out 2 lead)))))
+      (lead (loop (far (low (free theme))))) (other (loop (low reply))) (held (loop (low way))) ,@(pick '(l (clap (loop claps)) (hats (far (loop hat-line)))) '(l) '(l (toll bell-once))) ,@(pick '(l) '(l (out 2 other)) '(l (out 2 lead)))))
     (song ,(a-name)
       (style ,dialect)
       (bpm ,bpm)
@@ -149,7 +149,7 @@
           ,@all-of-it-sinks
           ,@second-thing
           (rewrite reply (answering theme) sunken)
-          (rewrite drop (hotter 0.03) (joined-by (other (loop (low (free reply))))) (joined-by ,bed))
+          (rewrite drop (hotter 0.03) (joined-by (other (loop (low reply)))) (joined-by ,bed))
           drop
           (rewrite tick (ratchet 4 6))
           climb
@@ -191,7 +191,7 @@
       ,@third-thing
       (rewrite claps (in-bar 4 (snared "--------X-----x-")) (in-bar 8 (snared ,(pick "--------X---X-X-" "------X-X-----XX" "--------X--X--XX"))))
       (rewrite hat-line (deeper 0.2))
-      (rewrite drop the-finale (joined-by (other (loop (low (free reply))))) (joined-by (keys (loop comping))) (joined-by (held (loop (low way)))))
+      (rewrite drop the-finale (joined-by (other (loop (low reply)))) (joined-by (keys (loop comping))) (joined-by (held (loop (low way)))))
       drop
       ,(pick
         '(section 8 close ,(warmish 0.28) (over way) (keys (leave 4 (loop comping))) (lead (leave 4 (loop (low (free theme))))))
