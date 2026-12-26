@@ -1554,27 +1554,24 @@ pub mod contour {
         rc::Rc,
     };
     type Any<T> = Result<T, Box<dyn std::error::Error>>;
-    const VOICES: [&str; 10] = [
+    const VOICES: [&str; 12] = [
         "lead", "bow", "solo", "treble", "alto", "tenor", "violins", "upper", "second", "saw",
+        "wub", "guitars",
     ];
     fn unsnap(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
-        let Some(Value::Prim(section)) = here.names.get("real-section") else {
-            return call.fault("no section");
+        let Some(Value::Prim(tune)) = here.names.get("real-tune") else {
+            return call.fault("missing tune");
         };
-        let mut lines = x.to_vec();
-        for n in &mut lines {
-            if n.head().is_some_and(|h| VOICES.contains(&h)) {
-                let list = n.list().unwrap();
-                let mut raw = list.to_vec();
-                raw[0].form = Form::Word("free".into());
-                let inner = Node {
-                    at: n.at.clone(),
-                    form: Form::List(raw.into()),
-                };
-                n.form = Form::List(vec![list[0].clone(), inner].into());
+        let mut v = tune(ev, call, x, here)?;
+        if let Value::Music(m) = &mut v {
+            use vau::music::Pull;
+            for e in &mut Rc::make_mut(m).events {
+                if e.pull == Pull::Settles {
+                    e.pull = Pull::Free;
+                }
             }
         }
-        section(ev, call, &lines, here)
+        Ok(v)
     }
     fn written(page: &str) -> R<Song> {
         let mut ev = Eval::new(Box::new(vau::shelf));
@@ -1584,15 +1581,28 @@ pub mod contour {
             world: Rc::default(),
         };
         ev.learn(vau::WORDS, &words)?;
-        let f = ev.lookup("section", &words).unwrap();
-        words.names.set("real-section".into(), f);
-        words.names.set("section".into(), Value::Prim(unsnap));
+        let f = ev.lookup("tune", &words).unwrap();
+        words.names.set("real-tune".into(), f);
+        words.names.set("tune".into(), Value::Prim(unsnap));
         let here = Here {
             names: Names::under(&words.names),
             ..words
         };
         ev.text("page", page, &here)?;
-        Ok(std::mem::take(&mut ev.song))
+        let mut song = std::mem::take(&mut ev.song);
+        let mut first = BTreeMap::new();
+        for t in &song.music.told {
+            if let Some(i) = t.made {
+                let at = first.entry(i).or_insert(t.at);
+                *at = (*at).min(t.at);
+            }
+        }
+        for (i, at) in first {
+            if let Some(v) = song.versions.get_mut(i) {
+                v.from = at.to_f64();
+            }
+        }
+        Ok(song)
     }
     fn melody(song: &Song, who: &str) -> Vec<(f64, i32, String)> {
         let mut v = Vec::new();
@@ -1872,11 +1882,34 @@ mod shared {
         plain: bool,
         out: &mut BTreeMap<(u32, u32), bool>,
     ) {
-        if n.word() == Some(phrase) {
-            out.insert((n.at.line, n.at.col), plain);
+        let site = (n.at.line, n.at.col);
+        let arg = |k: usize| n.list()?.get(k)?.word();
+        if n.word() == Some(phrase) || (phrase == "break" && n.word() == Some("first-break")) {
+            out.insert(site, plain);
+        }
+        // These words read SOURCE rather than evaluating their argument. Their
+        // own light is the span of the music actually given to the player.
+        match (phrase, n.head()) {
+            ("riff", Some("bass-of" | "on-roots"))
+                if n.list().and_then(|l| l.last()).and_then(Node::word) == Some(phrase) =>
+            {
+                out.insert(site, plain);
+                return;
+            }
+            ("theme", Some("spliced")) | ("break", Some("only-cut" | "by-turns"))
+                if arg(1) == Some(phrase) || arg(2) == Some(phrase) =>
+            {
+                out.insert(site, false);
+                return;
+            }
+            _ => (),
         }
         let plain = match n.head() {
-            Some("free" | "loop" | "low" | "high" | "far" | "with" | "enters") => plain,
+            Some(
+                "free" | "loop" | "low" | "high" | "far" | "with" | "enters" | "dark" | "loud"
+                | "bend",
+            ) => plain,
+            Some("phrase") => phrase == "riff" && arg(1) == Some("wall"),
             Some(h) => player.split('|').any(|w| w == h),
             None => false,
         };
@@ -1952,12 +1985,28 @@ mod shared {
                 continue;
             };
             let start = p.beats.partition_point(|b| b.at < l.from);
+            // Compare the break as rhythm, counting the cut deck over the kit,
+            // never the bass that reads its pattern. A tune compares pitches.
             let notes: Vec<_> = p.beats[start..]
                 .iter()
                 .take_while(|b| b.at < l.to)
-                .filter_map(|b| match b.what {
-                    Sound::Note(x) if b.who == who => Some(x.round() as i32),
-                    _ => None,
+                .filter_map(|b| {
+                    if phrase == "break" && player.split('|').any(|w| w == b.who) {
+                        let stroke = match b.what {
+                            Sound::Kick => 0,
+                            Sound::Snare => 1,
+                            Sound::Drum => 2,
+                            Sound::Note(_) => return None,
+                        };
+                        Some((((b.at - l.from) * 960.).round() as i64, stroke))
+                    } else if phrase != "break"
+                        && b.who == who
+                        && let Sound::Note(x) = b.what
+                    {
+                        Some((0, x.round() as i32))
+                    } else {
+                        None
+                    }
                 })
                 .collect();
             if notes.is_empty() {
@@ -2005,6 +2054,21 @@ mod shared {
     }
 
     pub fn survey(p: &Piece, s: &play::Song, style: &str, flags: &mut Vec<Flag>) {
+        let mut chords = BTreeSet::new();
+        let mut roots = BTreeSet::new();
+        for e in &s.music.events {
+            if let What::Stands(chord) = e.what {
+                let r = chord.root.rem_euclid(12);
+                roots.insert(r);
+                chords.insert((r, chord.tones));
+            }
+        }
+        println!(
+            "HARMONY {style} {} {} {} {chords:?}",
+            p.number,
+            chords.len(),
+            roots.len()
+        );
         let (a, b, c, n) = after_one_minute(p, s);
         println!("SOURCE {style} {} {a} {b} {c} {n}", p.number);
         let mut notes = p.clone();
@@ -2034,6 +2098,11 @@ mod shared {
                 },
             ),
         ];
+        if style == "mashcore"
+            && let Some(w) = journey(p, "break", "drums|deck")
+        {
+            say("journey", format!("break {w}"));
+        }
         let mut count = 0;
         for (q, who) in choices {
             if defs.contains_key(q) && p.versions.iter().any(|v| v.phrase == q) {

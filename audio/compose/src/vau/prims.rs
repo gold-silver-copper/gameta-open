@@ -3234,6 +3234,8 @@ pub fn rewritten(ev: &mut Eval, line: &Node, len: Q, here: &Here) -> R<Vec<Told>
         .and_then(|v| ev.firsts.get(&v).cloned())
         .unwrap_or_else(|| old.0.clone());
     let mut now = old.0.clone();
+    let a_text = matches!(now.form, Form::Text(_)) || now.head() == Some("join");
+    let a_number = matches!(now.form, Form::Num(..));
     for edit in &all {
         // (Home, wherever it has been since.)
         if edit.word() == Some("as-written") {
@@ -3259,8 +3261,9 @@ pub fn rewritten(ev: &mut Eval, line: &Node, len: Q, here: &Here) -> R<Vec<Told>
         ev.rewriting = outer;
         now = match made? {
             Value::Code(n) => n,
-            // (A phrase can be a text or a number, and so can what it becomes.)
-            v @ (Value::Text(_) | Value::Num(_)) => written(line, v)?,
+            // (A text becomes a text, and a number a number; a tune does not.)
+            v @ Value::Text(_) if a_text => written(line, v)?,
+            v @ Value::Num(_) if a_number => written(line, v)?,
             other => {
                 return edit.fault(format!(
                     "an edit gives back an expression, and this gave {}",
