@@ -1257,6 +1257,16 @@ impl Struck {
             .collect()
     }
 
+    /// All the energy of the bars that sound (m²/s², as [`Struck::ringing`]),
+    /// with what their plates' stiffening holds.
+    #[cfg(test)]
+    pub(crate) fn energy(&self) -> f64 {
+        let modes: f64 = self.ringing().iter().map(|m| m.1).sum();
+        let live = self.live.iter().map(|k| usize::from(*k));
+        let bars = live.filter_map(|k| self.bars.get(k));
+        modes + bars.map(|b| b.drawn * b.drawn / b.mass).sum::<f64>()
+    }
+
     /// The most any bar has counted towards its plate's next feed.
     #[cfg(test)]
     pub(crate) fn fed(&self) -> u32 {

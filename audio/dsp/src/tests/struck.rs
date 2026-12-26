@@ -939,10 +939,10 @@ fn a_mallet_is_picked_and_a_hand_is_laid() {
     assert!(after < 1.1 * before, "a hand clicks: {before} then {after}");
 }
 
-/// A plate has no more than its beater brought: once a stroke is over, the
-/// energy of its modes only falls (in fiftieths of a second, but for what the
-/// stiffening holds and gives back, a twentieth), at the usual stroke and
-/// with a beater four times as heavy, on the lowest and the highest.
+/// A plate has no more than its beater brought: once a stroke is over, its
+/// energy (its modes' and what its stiffening holds) only ever falls, at the
+/// usual stroke and with a beater four times as heavy, on the lowest and the
+/// highest.
 #[test]
 fn a_plate_makes_no_energy() {
     for (name, body) in [("gong", Idiophone::GONG), ("tam-tam", Idiophone::TAM_TAM)] {
@@ -955,11 +955,11 @@ fn a_plate_makes_no_energy() {
                 let mut held = Vec::new();
                 for _ in 0..75 {
                     let _ = take((0.02 * RATE) as usize, || s.run());
-                    held.push(s.ringing().iter().map(|m| m.1).sum::<f64>());
+                    held.push(s.energy());
                 }
                 let after = &held[5..];
                 assert!(
-                    after.windows(2).all(|w| w[1] < 1.05 * w[0]) && after[69] < 0.9 * after[0],
+                    after.windows(2).all(|w| w[1] < w[0]) && after[69] < 0.9 * after[0],
                     "{name} at {note}, {weight}: {after:?}"
                 );
             }
