@@ -434,7 +434,7 @@ fn sung_otherwise(p: &Piece, set_out: &Node) -> Option<String> {
 
 /// The phrases of a page that come to nothing: that the song does not say, nor
 /// anything it says. (To rewrite one is not to say it.)
-fn never_said(trees: &[Node]) -> Vec<String> {
+pub(super) fn never_said(trees: &[Node]) -> Vec<String> {
     fn words(n: &Node, out: &mut Vec<String>) {
         out.extend(n.word().map(str::to_owned));
         let named = if n.head() == Some("rewrite") { 2 } else { 0 };
@@ -493,7 +493,7 @@ fn without(n: &Node, at: (u32, u32)) -> Node {
 }
 
 /// The edits of a song, and those nobody hears: it is played the same without.
-fn unheard(p: &Piece) -> (usize, Vec<String>) {
+pub(super) fn unheard(p: &Piece) -> (usize, Vec<String>) {
     let trees = read("page", &p.page).unwrap();
     let idle = (p.versions.iter())
         .filter(|v| v.within.is_none())
@@ -1322,4 +1322,55 @@ fn the_chords_of_a_tune_have_every_note_it_rests_on() {
     }
     println!("how many roots there are in eight bars: {seen:?}");
     assert!(!seen.contains_key(&1), "{seen:?}");
+}
+
+#[test]
+fn a_free_tune_is_seated_whole() {
+    use super::super::play::{gathered, seated};
+    use crate::pattern::time::Q;
+    let line = |bars: &[&[f32]]| -> Vec<(Q, Q, f32)> {
+        let note = |k: usize, i: usize, p: f32| {
+            let at = Q::bars(k as i64).plus(Q::sixteenths(4 * i as i64)).unwrap();
+            (at, Q::sixteenths(4), p)
+        };
+        (bars.iter().enumerate())
+            .flat_map(|(k, b)| b.iter().enumerate().map(move |(i, p)| note(k, i, *p)))
+            .collect()
+    };
+    let reach = (50.0, 86.0);
+    let ways = |l: &[f32]| -> Vec<i32> {
+        l.windows(2)
+            .map(|w| (w[1] - w[0]).signum() as i32)
+            .collect()
+    };
+    let pitches = |l: &[(Q, Q, f32)]| l.iter().map(|n| n.2).collect::<Vec<f32>>();
+    // One note of many too high, leapt to: it alone was folded, and the tune
+    // went down where it goes up. Free, all of it is an octave lower.
+    let low: &[f32] = &[64.0, 65.0, 67.0, 65.0];
+    let tune = line(&[low, low, low, &[72.0, 87.0, 76.0, 72.0]]);
+    let free = vec![true; tune.len()];
+    let (at, wide) = seated(&tune, &free, &[Q::ZERO], reach, false);
+    assert!(wide.is_empty());
+    let down: Vec<f32> = pitches(&tune).iter().map(|p| p - 12.0).collect();
+    assert_eq!(at, down);
+    // What is not free is as it was, and so is a free tune that fits.
+    let settled = vec![false; tune.len()];
+    let (at, _) = seated(&tune, &settled, &[Q::ZERO], reach, false);
+    assert_eq!(at, gathered(&tune, reach, false));
+    let fits = line(&[low, low]);
+    let (at, _) = seated(&fits, &[true; 8], &[Q::ZERO], reach, false);
+    assert_eq!(at, pitches(&fits));
+    // Two scenes that no octave has together have one each, and in each the
+    // tune goes as it is written.
+    let high: &[f32] = &[88.0, 90.0, 91.0, 88.0];
+    let under: &[f32] = &[52.0, 50.0, 53.0, 52.0];
+    let two = line(&[under, under, high, high]);
+    let (at, wide) = seated(&two, &[true; 16], &[Q::ZERO, Q::bars(2)], reach, false);
+    assert!(wide.is_empty(), "{wide:?}");
+    assert_eq!(ways(&at[..8]), ways(&pitches(&two)[..8]));
+    assert_eq!(ways(&at[8..]), ways(&pitches(&two)[8..]));
+    // Four bars wider than the player are named, with what they span.
+    let far = line(&[under, high, under, high]);
+    let (_, wide) = seated(&far, &[true; 16], &[Q::ZERO], reach, false);
+    assert_eq!(wide, [(Q::ZERO, 50.0, 91.0)]);
 }
