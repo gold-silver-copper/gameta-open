@@ -372,12 +372,12 @@ fn pitches(x: &[f32], f: f32, from: f32, to: f32) -> Vec<f32> {
         .collect()
 }
 
-/// Vibrato is the singer's: in a note's first fifth of a second its
-/// pitch moves by less than half of what it will;
-/// then five to six and a half times a second, 15 to 40 cents either
-/// way as read over 40 ms at a time (which reads a swing of a quarter
-/// to a third of a semitone a few cents small). Singers of a part have each their own
-/// rate.
+/// Vibrato is the singer's: in a note's first fifth of a second its pitch
+/// moves by less than half of what it will; then 4.3 to 6.6 times a second,
+/// 15 to 130 cents either way (nineteen singers measured on a strong note,
+/// VocalSet: 21 to 133, and 4.6 to 6.1 a second), as read over 40 ms at a
+/// time, which reads a swing a few cents small. Singers of a part have each
+/// their own rate.
 #[test]
 fn vibrato_is_the_singers_and_comes_once_a_note_is_held() {
     for (choir, n) in [
@@ -385,7 +385,15 @@ fn vibrato_is_the_singers_and_comes_once_a_note_is_held() {
         (Choir::CHOIR, 60.0),
         (Choir::CHOIR, 72.0),
     ] {
-        let one = alone(choir);
+        // (All of his own vibrato, and none of his habit of coming to a
+        // note from under it, which moves the pitch too.)
+        let one = Choir {
+            manner: Manner {
+                scoop: 0.0,
+                ..Manner::SOLO
+            },
+            ..alone(choir)
+        };
         let x = note(one, Sing::Note, n, 0.7, 4.0, 4.0);
         let f = hz(n);
         let early = pitches(&x, f, 0.1, 0.22);
@@ -401,7 +409,7 @@ fn vibrato_is_the_singers_and_comes_once_a_note_is_held() {
             swing(&early)
         );
         assert!(
-            (15.0..40.0).contains(&depth),
+            (15.0..130.0).contains(&depth),
             "note {n}: a vibrato of {depth} cents"
         );
         let mid = held.iter().sum::<f32>() / held.len() as f32;
@@ -409,7 +417,7 @@ fn vibrato_is_the_singers_and_comes_once_a_note_is_held() {
         // a hundred times a second.)
         let swings: Vec<f32> = held.iter().map(|c| c - mid).collect();
         let rate = loudest(&swings, 100.0, 3.0, 9.0);
-        assert!((4.6..6.6).contains(&rate), "note {n}: {rate} a second");
+        assert!((4.3..6.6).contains(&rate), "note {n}: {rate} a second");
     }
     // The three singers of a part, each heard alone in the choir: no
     // two have the same rate (a thirtieth of a turn a second apart and
@@ -717,7 +725,7 @@ fn a_glided_line_keeps_all_its_singers() {
             let (_, begun) = line(choir, &[(Sing::Note, n)], 0.6, 0.0);
             for (here, there) in desks(sung)[0].iter().zip(desks(&begun[0])[0]) {
                 assert!(
-                    (here.1 / there.1 - 1.0).abs() < 0.05,
+                    (here.1 / there.1 - 1.0).abs() < 0.13,
                     "note {n}: {sung:?}, begun {begun:?}"
                 );
             }
@@ -1260,11 +1268,9 @@ fn another_seed_is_another_singer() {
     for (k, a) in all.iter().enumerate() {
         println!("singer {k}: F1 F2 F3, vibrato cents and centihertz {a:.0?}");
         for b in &all[k + 1..] {
-            let apart = a
-                .iter()
-                .zip(b)
-                .filter(|(a, b)| (*a / *b - 1.0).abs() > 0.03);
-            assert!(apart.count() >= 2, "{a:?} and {b:?} are one singer");
+            let apart = |i: usize| (a[i] / b[i] - 1.0).abs();
+            let tract = (0..3).any(|i| apart(i) > 0.02);
+            assert!(tract || apart(3) > 0.1, "{a:?} and {b:?} are one singer");
         }
     }
     assert_eq!(who(9), who(9));

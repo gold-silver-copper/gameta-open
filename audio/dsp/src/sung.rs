@@ -454,13 +454,13 @@ impl Person {
         let age = m.age.clamp(0.0, 1.0);
         let mut bends = [1.0f32; 10];
         for (k, bend) in bends.iter_mut().enumerate() {
-            *bend = 1.0 + 0.2 * near(10 + k as u32);
+            *bend = 1.0 + 0.3 * near(10 + k as u32);
         }
-        let long = part.long * (1.0 + 0.07 * near(1));
+        let long = part.long * (0.94 + 0.12 * turn(1));
         Person {
             id: a ^ (j as u32).wrapping_mul(0x85EB_CA6B),
             long,
-            throat: 1.0 + 0.07 * near(2),
+            throat: 1.0 + 0.1 * near(2),
             bends,
             collar: between(3, 0.75, 1.3),
             pockets: 4500.0 * 0.19 / long * (1.0 + 0.08 * near(4)),
@@ -1126,13 +1126,16 @@ fn nose_joints(n: usize, velum: f32) -> [f32; NOSE] {
 /// What a note asks of a singer, begun or glided to: where its tract
 /// and its folds are to go, and for how long.
 fn asks(s: &mut Singer, asked: &Asked, inside: f32) {
+    s.sang = s.sang.wrapping_add(1);
     let who = s.who;
     let wide = tract(inside, &who, asked.vowel).1;
     let then = asked.then.map(|v| tract(inside, &who, v).1);
     s.to = wide;
     s.then = then.unwrap_or(wide);
     s.to_hz = asked.hz;
-    s.effort = asked.effort;
+    // (Nobody sings a note twice as hard.)
+    let hard = 1.0 + 0.06 * (2.0 * who.today(s.sang, 2) - 1.0);
+    s.effort = (asked.effort * hard).clamp(0.0, 1.0);
     s.swells = asked.sing == Sing::Swell;
     (s.long, s.hold, s.t) = (asked.long, asked.hold, 0);
     s.turns = match then {
@@ -1237,15 +1240,15 @@ fn parts_for(inside: f32, s: &Singer) -> u32 {
 /// goes straight to the note, the folds parting a moment.
 fn begins(s: &mut Singer, asked: &Asked, inside: f32, nose: f32) {
     let sounds = s.follow > 1e-5 || s.press > 1e-3;
-    s.sang = s.sang.wrapping_add(1);
-    let (who, sang) = (s.who, s.sang);
-    // (Nobody sings a note twice the same: how hard, how far from under,
-    // how late and where in their turn the folds are is this note's.)
-    let today = |which: u32| 2.0 * who.today(sang, which) - 1.0;
     asks(s, asked, inside);
-    s.effort = (s.effort * (1.0 + 0.06 * today(2))).clamp(0.0, 1.0);
+    let (who, sang) = (s.who, s.sang);
+    // (Nor twice the same: how far from under, how late and where in their turn the folds are is this note's.)
+    let today = |which: u32| 2.0 * who.today(sang, which) - 1.0;
     (s.hz, s.going) = (asked.hz, 0.0);
-    s.under = who.scoop * (1.0 + 0.6 * today(3));
+    s.under = match asked.sing {
+        Sing::Staccato => 0.0,
+        _ => who.scoop * (1.0 + 0.6 * today(3)),
+    };
     (s.depth, s.depth_to) = (0.0, who.depth * (1.0 + 0.15 * today(4)));
     s.waits = (who.waits * (1.0 + 0.3 * today(5)) * inside) as u32;
     if sounds {
@@ -1263,8 +1266,15 @@ fn begins(s: &mut Singer, asked: &Asked, inside: f32, nose: f32) {
     s.phase = who.today(sang, 6);
     // (A moment late, each his own: a part comes in as singers, not as
     // one.)
-    s.late = ((who.late + 0.002 * today(7)) * inside) as u32;
-    s.catches = 1.0 / (who.catches * (1.0 + 0.25 * today(8)) * inside);
+    // (A short "ha" is thrown: he is there at once, and his folds with
+    // him.)
+    let quick = if asked.sing == Sing::Staccato {
+        0.35
+    } else {
+        1.0
+    };
+    s.late = ((who.late + 0.002 * today(7)) * quick * inside) as u32;
+    s.catches = 1.0 / (who.catches * (1.0 + 0.25 * today(8)) * quick * inside);
     s.vib_rate = who.rate * (1.0 + 0.03 * today(9)) / inside;
     // (Its mouth's drift starts on the vowel, at a pace of its own.)
     (s.wander, s.wandered) = (who.wanders * LOOKS as f32 / inside, 0.0);
@@ -1725,7 +1735,6 @@ impl Singers {
             };
             let asked = &Asked { vowel, ..*asked };
             asks(s, asked, inside);
-            s.sang = s.sang.wrapping_add(1);
             s.late = if again { parts_for(inside, s) } else { 0 };
             (s.id, s.from, s.cut) = (self.ids, now, false);
             s.until = now.saturating_add(asked.frames);
