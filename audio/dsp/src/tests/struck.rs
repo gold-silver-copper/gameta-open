@@ -1151,3 +1151,35 @@ fn a_bow_makes_it_swing_and_stay() {
         );
     }
 }
+
+/// Bars ring as long as recorded ones (Iowa's, struck hard; within a third):
+/// a marimba's from C2 to C5, a vibraphone's under its pedal, a
+/// glockenspiel's. What lies over 3 kHz on a low vibraphone bar is gone
+/// (30 dB down) in a second: no mode of it is left to whistle.
+#[test]
+fn bars_ring_as_long_as_recorded_ones() {
+    for (name, body, note, real) in [
+        ("marimba", Idiophone::MARIMBA, 36.0, 4.8),
+        ("marimba", Idiophone::MARIMBA, 48.0, 3.1),
+        ("marimba", Idiophone::MARIMBA, 60.0, 1.4),
+        ("marimba", Idiophone::MARIMBA, 72.0, 1.0),
+        ("vibes", Idiophone::VIBES, 60.0, 19.0),
+        ("vibes", Idiophone::VIBES, 72.0, 15.0),
+        ("glockenspiel", Idiophone::GLOCKENSPIEL, 84.0, 10.0),
+    ] {
+        let mut s = Struck::new(RATE, body, 7);
+        s.play(Stroke::Still, crate::hz(note), 0.9, 4_000_000, None);
+        let long = f32::min(0.5 * real, 3.0);
+        let x = take((long * RATE) as usize, || s.run());
+        let ring = t60(&x, crate::hz(note), (0.1 * long, 0.9 * long), 0.1 * long);
+        println!("{name} {note}: {ring:.1} s, {real} recorded");
+        assert_near(ring, real, 1.34);
+    }
+    let x = stroke(Idiophone::VIBES, Stroke::Ring, 53.0, 1.0, 1.3);
+    let over = |from: f32| {
+        let bins = part(&x, from, from + 0.2);
+        crate::measure::band_power(bins, RATE, 4096, 1024, &[(3000.0, 12_000.0)])[0]
+    };
+    let fell = 10.0 * (over(0.0) / over(1.0)).log10();
+    assert!(fell > 30.0, "its top falls {fell} dB in a second");
+}

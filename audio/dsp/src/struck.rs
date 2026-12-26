@@ -466,7 +466,7 @@ impl Idiophone {
         range: (36.0, 96.0),
         stops: false,
         damped: 0.09,
-        gain: (0.0526, -0.33),
+        gain: (0.0508, -0.33),
         pickup: None,
     };
 
@@ -500,7 +500,7 @@ impl Idiophone {
         range: (53.0, 89.0),
         stops: true,
         damped: 0.12,
-        gain: (0.0546, -0.45),
+        gain: (0.0605, -0.45),
         pickup: None,
     };
 
@@ -1141,6 +1141,8 @@ const FAINTER: f64 = 0.3;
 /// Where a bar lies on its cords: the free beam's lowest nodes, this share
 /// of its length from each end.
 const CORDS: f64 = 0.2242;
+/// Half the length a cord touches, as a share of the bar's.
+const CORD_HALF: f64 = 0.03;
 /// The nearest to a bar's end that a mallet still lands on it.
 const BAR_END: f64 = 0.03;
 
@@ -1907,7 +1909,10 @@ fn bar(rate: f64, body: &Idiophone, hz: f32) -> Bar {
                         1 | 2 => f64::from(over.0) * ratio.powf(f64::from(over.1)),
                         _ => FAINTER,
                     };
-                    let rub = f64::from(cord) * (beam(n, CORDS) * fm).powi(2);
+                    // (A cord touches the bar over a little of its length.)
+                    let sides = [CORDS - CORD_HALF, CORDS + CORD_HALF];
+                    let moves = sides.map(|x| beam(n, x).powi(2)).iter().sum::<f64>() / 2.0;
+                    let rub = f64::from(cord) * moves * fm * fm;
                     let ring = 1.0 / (f64::from(loss.0) + f64::from(loss.1) * fm + rub);
                     listed.push((fm, beam(n, f64::from(at)), heard, ring, second));
                 }
