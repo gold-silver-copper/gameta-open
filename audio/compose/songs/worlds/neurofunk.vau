@@ -72,11 +72,14 @@
 (op a-theme () here
   (let bar (moved (pick 0 0 1 -1) '(tune ,@(a-cold-bar))))
   (let other '(tune ,@(a-cold-bar)))
-  (let over-it (raised-over (if (= (pick 0 0 1) 1) (half-said other) other) bar))
+  (let said (if (= (pick 0 0 1) 1) (half-said other) other))
+  (let over-it (raised-over said bar))
+  (let a-step-up (moved 1 bar))
+  (let over-both (raised-over said a-step-up))
   (let up (moved (pick 1 2 1 2 3) bar))
   (let end '(tune ,@(a-way-home)))
   (pick '(seq ,bar ,up ,bar ,end) '(seq ,bar ,over-it ,bar ,end) '(seq ,bar ,bar ,over-it ,end) '(seq ,over-it ,bar ,bar ,end)
-        '(seq ,bar ,bar ,over-it ,(homing bar)) '(seq ,bar ,up ,over-it ,end) '(seq ,over-it ,bar ,up ,end)))
+        '(seq ,bar ,bar ,over-it ,(homing bar)) '(seq ,bar ,a-step-up ,over-both ,end) '(seq ,over-both ,bar ,a-step-up ,end)))
 
 ; ---- What differs from song to song ----
 (op an-edge () here
