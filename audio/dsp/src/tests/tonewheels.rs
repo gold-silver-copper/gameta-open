@@ -59,10 +59,13 @@ fn a_drawbar_with_no_wheel_folds_back_an_octave() {
     }
 }
 
+/// Samples in a moment: a twentieth of a second.
+const MOMENT: usize = 2205;
+
 /// How loud `hz` is in `x`, as its power over moments too short for the
 /// speaker to turn far in: what turns moves a tone's phase and its level.
 fn passing(x: &[f32], hz: f32) -> f32 {
-    let moments = x.chunks_exact((0.05 * CD_RATE) as usize);
+    let moments = x.as_chunks::<MOMENT>().0.iter();
     let n = moments.len().max(1) as f32;
     let powers = moments.map(|m| tone(m, CD_RATE, hz).powi(2));
     (powers.sum::<f32>() / n).sqrt()
@@ -94,26 +97,44 @@ fn the_percussion_waits_for_every_key_to_come_up() {
         ping: 1.0,
         ..only(2)
     };
-    let third = |x: &[f32]| passing(x, wheel(wired(72, 4)) as f32);
-    let mut o = organ(drawn);
-    assert!(o.play(72.0, 0.8, 1, false));
-    let alone = third(&heard(&mut o, 0.15));
-    o.let_go(1);
-    assert!(o.play(48.0, 0.8, 2, false));
-    heard(&mut o, 1.0);
-    assert!(o.play(72.0, 0.8, 3, false));
-    let under = third(&heard(&mut o, 0.15));
-    o.let_go(2);
-    o.let_go(3);
-    heard(&mut o, 0.3);
-    assert!(o.play(72.0, 0.8, 4, false));
-    let again = third(&heard(&mut o, 0.15));
+    let hz = wheel(wired(72, 4)) as f32;
+    // (Always struck a second and a half in, the speaker where it then is;
+    // the low key goes down first and comes up at `up`, if it is played.)
+    let struck = |up: Option<f32>| {
+        let mut o = organ(drawn);
+        assert!(o.play(60.0, 0.8, 9, false));
+        heard(&mut o, 0.1);
+        o.let_go(9);
+        heard(&mut o, 0.4);
+        if let Some(up) = up {
+            assert!(o.play(48.0, 0.8, 2, false));
+            heard(&mut o, up);
+            o.let_go(2);
+            heard(&mut o, 1.0 - up);
+        } else {
+            heard(&mut o, 1.0);
+        }
+        assert!(o.play(72.0, 0.8, 3, false));
+        passing(&heard(&mut o, 0.15), hz)
+    };
+    let (alone, again) = (struck(None), struck(Some(0.7)));
+    let under = {
+        let mut o = organ(drawn);
+        assert!(o.play(60.0, 0.8, 9, false));
+        heard(&mut o, 0.1);
+        o.let_go(9);
+        heard(&mut o, 0.4);
+        assert!(o.play(48.0, 0.8, 2, false));
+        heard(&mut o, 1.0);
+        assert!(o.play(72.0, 0.8, 3, false));
+        passing(&heard(&mut o, 0.15), hz)
+    };
     assert!(
         alone > 5.0 * under,
         "{alone} alone, {under} under a held key"
     );
     assert!(
-        (0.5..2.0).contains(&(again / alone)),
+        (0.9..1.1).contains(&(again / alone)),
         "{again} after {alone}"
     );
 }
@@ -171,8 +192,13 @@ fn the_horn_is_up_to_speed_long_before_the_drum() {
 fn the_speaker_swells_and_does_not_silence() {
     for (bar, least, most) in [(2, 1.5, 14.0), (5, 3.0, 24.0)] {
         let x = held(only(bar), &[60.0], 3.0);
-        let of = |m: &[f32]| span_level(m, 0.0, 1.0);
-        let all: Vec<f32> = span(&x, 0.3, 3.0).chunks_exact(882).map(of).collect();
+        let of = |m: &[f32; 882]| span_level(m, 0.0, 1.0);
+        let all: Vec<f32> = span(&x, 0.3, 3.0)
+            .as_chunks::<882>()
+            .0
+            .iter()
+            .map(of)
+            .collect();
         let (low, high) =
             (all.iter()).fold((f32::MAX, f32::MIN), |(a, b), l| (a.min(*l), b.max(*l)));
         assert!(
