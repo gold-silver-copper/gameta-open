@@ -106,6 +106,9 @@ pub struct Playing {
     pub fingers: &'static [(u8, i8, f32)],
     /// How many semitones up a string a note is taken at the furthest.
     pub up: i8,
+    /// How many of them a song's tune goes up the highest string: over that
+    /// it still sounds, but thin, most of it over 2 kHz against its band.
+    pub sings: i8,
     /// The hand's place (semitones from the nut to its first finger)
     /// under which it does not ordinarily lie (a violinist's first finger
     /// is a tone from the nut, and comes back to the semitone only for a
@@ -414,6 +417,7 @@ impl Size {
         player: Playing {
             fingers: FOURTH,
             up: 24,
+            sings: 19,
             low: 2,
             high: 8,
             top: 19,
@@ -538,6 +542,7 @@ impl Size {
         player: Playing {
             fingers: FOURTH,
             up: 24,
+            sings: 17,
             low: 2,
             high: 8,
             top: 19,
@@ -648,6 +653,7 @@ impl Size {
         player: Playing {
             fingers: THIRD,
             up: 19,
+            sings: 19,
             low: 1,
             high: 9,
             top: 16,
@@ -784,6 +790,7 @@ impl Size {
         player: Playing {
             fingers: TONE,
             up: 17,
+            sings: 17,
             low: 1,
             high: 7,
             top: 15,
@@ -826,6 +833,7 @@ impl Size {
         body: Wood { apart: 30.0, to: 6000.0, sharp: (14.0, 10.0), ..Size::BASS.body },
         player: Playing {
             up: 22,
+            sings: 22,
             top: 18,
             place: 0.16,
             weight: 0.75,

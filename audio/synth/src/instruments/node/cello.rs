@@ -163,6 +163,14 @@ impl CelloPreset {
         (lo, hi)
     }
 
+    /// Where a song's part is put: its lowest and highest note (MIDI). It is
+    /// played an octave lower rather than over it, though the instrument
+    /// reaches further ([`CelloPreset::range`]).
+    pub fn sings(&self) -> (f32, f32) {
+        let lo = self.size.midi(0);
+        (lo, self.size.midi(STRINGS - 1) + f32::from(self.size.player.sings))
+    }
+
     /// Chooses the physical string (`0..STRINGS`) for `pitch`, respecting
     /// an explicit `asked` string when `pitch` lies on it.
     pub fn string_of(&self, pitch: f32, asked: Option<u8>) -> usize {

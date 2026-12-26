@@ -217,7 +217,7 @@ impl Player for CelloPlayer {
             }
         };
 
-        let (lo, hi) = self.preset.range();
+        let (lo, hi) = self.preset.sings();
         let fits = |pitch: f32| pitch.is_finite() && (lo..=hi).contains(&pitch);
         let sec_per_bar = 240.0 / plan.bpm.get().max(1.0);
 
@@ -617,5 +617,36 @@ mod tests {
         let audio = render(&score, 0.0).unwrap();
         assert!(audio.iter().all(|v| v.is_finite()));
         assert!(audio.iter().any(|v| v.abs() > 1e-3));
+    }
+
+    /// A tune over where a viola sings is played an octave lower, all of it;
+    /// one that goes just up to there is played where it is written.
+    #[test]
+    fn a_tune_too_high_to_sing_is_played_an_octave_lower() {
+        for (top, octaves) in [(86.0, 0), (87.0, -1), (91.0, -1)] {
+            let notes = [79.0, 82.0, top]
+                .into_iter()
+                .enumerate()
+                .map(|(k, pitch)| Placed {
+                    at: Q::sixteenths(4 * k as i64),
+                    len: Q::sixteenths(4),
+                    v: Note {
+                        pitch,
+                        vel: Vel::pct::<80>(),
+                        intent: Intent::default(),
+                    },
+                });
+            let music = Line::pitched(Role::Lead, notes.collect()).unwrap();
+            let player = CelloPlayer::viola(Role::Lead, "viola");
+            let (_, report) = player
+                .perform(&music, &two_bars(), Out::Strip(strip(0.0, None)))
+                .unwrap();
+            assert_eq!(
+                report.voices[0].as_ref().map(|s| s.octaves),
+                Some(octaves),
+                "up to {top}"
+            );
+            assert!(report.missed.is_empty(), "up to {top}: {:?}", report.missed);
+        }
     }
 }
