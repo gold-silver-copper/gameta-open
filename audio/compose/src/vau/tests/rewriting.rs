@@ -309,14 +309,14 @@ fn one_edit_does_for_a_tune_a_beat_and_a_line() {
 fn a_rule_moves_on_and_a_line_is_given_to_another() {
     let p = shown(
         "(use \"forms\") (phrase theme (tune (1 4)))
-         (phrase habit (then (in-bar 2 (stuttered 3)) (in-bar 4 (rolled 4))))
+         (phrase habit (then (in-bar 1 (stuttered 2)) (in-bar 4 (rolled 4))))
          (phrase drop (section 1 full 0.8 (lead theme)))",
         "drop (rewrite habit moved-on) (rewrite drop (given-to lead drums)) (section 1 full (lead theme))",
     );
     let text = |phrase: &str| versions_of(&p, phrase).concat();
     assert_eq!(
         text("habit"),
-        "(then (in-bar 3 (stuttered 4)) (in-bar 1 (rolled 2)))"
+        "(then (in-bar 1 (hiccuped 3)) (in-bar 2 (rolled 2)))"
     );
     assert_eq!(text("drop"), "(section 1 full 0.8 (drums theme))");
 }
@@ -356,6 +356,77 @@ fn a_rule_that_undoes_itself_is_caught() {
     assert!(swings("a", &["b", "a", "c"]).is_some());
     assert!(swings("a", &["b", "b", "a"]).is_some());
     assert!(swings("a", &["b", "c", "b", "a"]).is_some());
+}
+
+/// The degrees a tune is written in, its rests left out.
+fn degrees(tune: &Node) -> Vec<i64> {
+    let parts = tune.list().unwrap().iter().skip(1);
+    if tune.head() == Some("seq") {
+        return parts.flat_map(degrees).collect();
+    }
+    (parts.map(|n| n.list().unwrap()[0].to_string()))
+        .filter(|d| d != "-")
+        .map(|d| d.parse().unwrap())
+        .collect()
+}
+
+/// Where the tune heard is not the tune written, if it is anywhere: it goes up
+/// where the page does, down where it does and stays where it does; and
+/// nothing it holds for a beat or more, on the first beat or the third, is a
+/// semitone from the chord there and none of it.
+fn sung_otherwise(p: &Piece, set_out: &Node) -> Option<String> {
+    let song = song("page", &p.page, shelf).unwrap();
+    let mut chords = Vec::new();
+    let mut notes = Vec::new();
+    for e in &song.music.events {
+        let at = e.at.to_f64();
+        match e.what {
+            What::Stands(c) => chords.push((at, c)),
+            What::Note { pitch, .. } => {
+                notes.push((at, e.len.to_f64(), e.part.as_deref().unwrap_or(""), pitch));
+            }
+            _ => {}
+        }
+    }
+    notes.sort_by(|a, b| a.0.total_cmp(&b.0));
+    chords.sort_by(|a, b| a.0.total_cmp(&b.0));
+    let ways = |all: &[f64]| -> Vec<bool> {
+        (all.windows(2))
+            .flat_map(|w| [w[1] > w[0], w[1] < w[0]])
+            .collect()
+    };
+    for s in facts::facts("page", &p.page, shelf).unwrap().sections {
+        let from = s.from as f64;
+        let versions = p.versions.iter().filter(|v| v.phrase == "theme");
+        let now = versions.filter(|v| v.from <= from).last();
+        let now = now.map_or(set_out.clone(), |v| read("t", &v.text).unwrap()[0].clone());
+        // (What goes away is cut into steps, and struck again at each.)
+        let lines = s.lines.iter().filter(|_| s.role != "close");
+        for l in lines.filter(|l| l.said.contains("(free theme)")) {
+            let of = notes.iter().filter(|n| n.2 == l.who);
+            let sung: Vec<f64> = of
+                .filter(|n| from <= n.0 && n.0 < from + 4.0)
+                .map(|n| f64::from(n.3))
+                .collect();
+            let written: Vec<f64> = degrees(&now).iter().map(|d| *d as f64).collect();
+            if ways(&sung) != ways(&written) {
+                return Some(format!("bar {from}: {} sings {sung:?}, not {now}", l.who));
+            }
+        }
+    }
+    let strong = |at: f64| (at * 2.0 - (at * 2.0).round()).abs() < 1e-6;
+    let clash = notes.iter().find(|(at, long, who, pitch)| {
+        let there = chords.iter().take_while(|c| c.0 <= at + 1e-9).last();
+        let pitch = pitch.round() as i32;
+        let beside = |c: super::super::ground::Chord| {
+            !c.has_class(pitch) && (c.has_class(pitch + 1) || c.has_class(pitch - 1))
+        };
+        matches!(*who, "lead" | "upper")
+            && *long >= 0.25
+            && strong(*at)
+            && there.is_some_and(|c| beside(c.1))
+    });
+    clash.map(|n| format!("{n:?} is a semitone from its chord"))
 }
 
 /// The phrases of a page that come to nothing: that the song does not say, nor
@@ -460,10 +531,11 @@ fn a_living_song_goes_somewhere_and_comes_home() {
         );
         let motif = motif.to_string();
         assert_eq!(theme.last(), Some(&motif.as_str()), "{n}: never home");
+        assert_eq!(sung_otherwise(&p, &set_out), None, "{n}");
         // (Said as it is by somebody near, before anything is done to it.)
         let facts = facts::facts("page", &p.page, shelf).unwrap();
         let first = p.versions.iter().find(|v| v.phrase == "theme").unwrap();
-        let plain = |l: &facts::Line| l.said == format!("({} (loop theme))", l.who);
+        let plain = |l: &facts::Line| l.said == format!("({} (loop (free theme)))", l.who);
         assert!(
             (facts.sections.iter())
                 .take_while(|s| (s.from as f64) < first.from)
