@@ -3,7 +3,7 @@
 
 use super::chance;
 use super::eval::{
-    Eval, Here, Names, Op, Param, R, SETTINGS, Section, Value, changed, later, refused,
+    Eval, Here, Names, Op, Param, R, SETTINGS, Section, Stretch, Value, changed, later, refused,
 };
 use super::music::{Event, Length, Music, Pull, Taken, Told, What};
 use super::read::{At, Form, Node};
@@ -155,6 +155,8 @@ const PRIMS: &[(&str, Prim)] = &[
     // One player listening to another.
     ("their", their),
     ("playing", playing),
+    ("just-played", heard),
+    ("just-struck", heard_strokes),
     ("where", where_),
     ("struck", |ev, c, x, h| {
         let [which, x @ ..] = x else {
@@ -1289,6 +1291,163 @@ fn their(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
         s.windows.push((name, from, long, window.clone()));
     }
     Ok(Value::Music(window))
+}
+
+/// What a player last played: the `bars` that ended `ago` bars before here,
+/// one after another, whichever sections they were in. A silence where they
+/// were silent, or nobody had begun.
+fn just_played(
+    ev: &mut Eval,
+    call: &Node,
+    who: &Node,
+    (bars, ago): (Q, Q),
+    here: &Here,
+) -> R<Music> {
+    let known = |w: &&str| ev.song.players.iter().any(|p| &*p.name == *w);
+    let Some(name) = who.word().filter(known) else {
+        return who.fault(format!("no such player {who}"));
+    };
+    if bars < Q::BAR || bars > Q::bars(16) || bars.den() != 1 || ago < Q::ZERO {
+        return call.fault("what was heard is one bar or more, sixteen at the most, and past");
+    }
+    let of = || -> Result<Music, crate::pattern::time::Refused> {
+        let to = here.world.now.minus(ago)?;
+        let from = to.minus(bars)?;
+        let mut out = Music::rest(bars);
+        let mut silent: Vec<(Q, Q)> = Vec::new();
+        for s in ev.stretches.iter().filter(|s| s.from < to && s.to > from) {
+            let (a, b) = (s.from.max(from), s.to.min(to));
+            for line in &s.lines {
+                let part = line.slice(a.minus(s.begun)?, b.minus(s.begun)?)?;
+                let at = a.minus(from)?;
+                for e in &part.events {
+                    let there = at.plus(e.at)?;
+                    let still = match &e.what {
+                        What::Hush => true,
+                        What::Out(who) => who.iter().any(|w| **w == *name),
+                        _ => false,
+                    };
+                    if still {
+                        silent.push((there, there.plus(e.len)?));
+                    } else if e.part.as_deref() == Some(name) {
+                        out.events.push(Event {
+                            at: there,
+                            part: None,
+                            line: None,
+                            light: None,
+                            ..e.clone()
+                        });
+                    }
+                }
+            }
+        }
+        out.events
+            .retain(|e| !silent.iter().any(|(a, b)| *a <= e.at && e.at < *b));
+        out.events.sort_by_key(|e| e.at);
+        Ok(out)
+    };
+    let out = of().map_err(|e| refused(call, e))?;
+    ev.making(call, out.events.len() as u64)?;
+    Ok(out)
+}
+
+/// The numbers after who is asked about: how many bars, and how long ago they
+/// ended (now).
+fn how_long(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<(Q, Q)> {
+    match x {
+        [bars] => Ok((ev.num(bars, here)?, Q::ZERO)),
+        [bars, ago] => Ok((ev.num(bars, here)?, ev.num(ago, here)?)),
+        _ => call.fault("(just-played player bars) or (just-played player bars ago)"),
+    }
+}
+
+/// `(just-played lead 1)`: the last bar that player played, written down: a tune of
+/// the degrees it had here, to a quarter of a beat; a note that is none of the
+/// key's by its name; of several at once the highest. Music made from source
+/// goes by; this makes source of it again.
+fn heard(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
+    let [who, long @ ..] = x else {
+        return call.fault("(just-played player bars)");
+    };
+    let long = how_long(ev, call, long, here)?;
+    let m = just_played(ev, call, who, long, here)?;
+    let plain = changed(here, |w| (w.shift, w.flip) = (0, false));
+    let made = |form| Node {
+        at: call.at.clone(),
+        form,
+    };
+    let word = |w: &str| made(Form::Word(w.into()));
+    let beats = |sixteenths: i64| -> R<Node> {
+        let q = Q::bars(sixteenths).over(Q::bars(4));
+        let q = q.map_err(|e| refused(call, e))?;
+        Ok(made(Form::Num(q, chance::spelt(q).into())))
+    };
+    // (By the sixteenth it is nearest: its highest note there, and how long.)
+    let mut steps: std::collections::BTreeMap<i64, (f32, i64)> = Default::default();
+    for e in &m.events {
+        let What::Note { pitch, .. } = e.what else {
+            continue;
+        };
+        let at = (e.at.to_f64() * 16.0).round() as i64;
+        let long = ((e.len.to_f64() * 16.0).round() as i64).max(1);
+        let one = steps.entry(at).or_insert((pitch, long));
+        if pitch > one.0 {
+            *one = (pitch, long);
+        }
+    }
+    let said = |pitch: f32| -> Node {
+        let p = pitch.round() as i64;
+        match (-20..=30).find(|d| plain.world.degree(*d) == Some(p)) {
+            Some(d) => made(Form::Num(Q::bars(d), d.to_string().into())),
+            None => word(&super::ground::name(p as i32)),
+        }
+    };
+    let mut bars = Vec::new();
+    for bar in 0..long.0.floor() {
+        let (from, to) = (16 * bar, 16 * (bar + 1));
+        let own: Vec<(i64, (f32, i64))> = steps.range(from..to).map(|(a, n)| (*a, *n)).collect();
+        let mut notes = vec![word("tune")];
+        let mut at = from;
+        for (k, (begins, (pitch, long))) in own.iter().enumerate() {
+            if *begins > at {
+                notes.push(made(Form::List([word("-"), beats(begins - at)?].into())));
+            }
+            let next = own.get(k + 1).map_or(to, |n| n.0);
+            let ends = (begins + long).min(next);
+            notes.push(made(Form::List(
+                [said(*pitch), beats(ends - begins)?].into(),
+            )));
+            at = ends;
+        }
+        if at < to {
+            notes.push(made(Form::List([word("-"), beats(to - at)?].into())));
+        }
+        bars.push(made(Form::List(notes.into())));
+    }
+    if let [one] = &bars[..] {
+        return Ok(Value::Code(one.clone()));
+    }
+    let all = std::iter::once(word("seq")).chain(bars);
+    Ok(Value::Code(made(Form::List(all.collect()))))
+}
+
+/// `(just-struck break snare 1)`: when that drum was struck in that player's
+/// last bar, live or on a tape however it was cut, as steps.
+fn heard_strokes(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
+    let [who, which, long @ ..] = x else {
+        return call.fault("(just-struck player drum bars)");
+    };
+    let mut drums = Vec::new();
+    for w in which.list().unwrap_or(std::slice::from_ref(which)) {
+        match w.word().and_then(drum_named) {
+            Some(d) => drums.push(d),
+            None => return w.fault(format!("no drum `{w}`")),
+        }
+    }
+    let long = how_long(ev, call, long, here)?;
+    let m = just_played(ev, call, who, long, here)?;
+    let text = tape::struck(&drums, &m).map_err(|e| refused(call, e))?;
+    Ok(Value::Text(text.into()))
 }
 
 /// `(playing kick)`: 1 if that player has a line in this section, else 0.
@@ -3773,6 +3932,14 @@ fn section(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
         if let Some(e) = wrong {
             return Err(e);
         }
+        let begun = there.world.now;
+        let bar = |at: Q| begun.plus(at).map_err(|e| refused(call, e));
+        ev.keep(Stretch {
+            from: bar(*from)?,
+            to: bar(to)?,
+            begun,
+            lines: played.clone(),
+        });
         ways.push(Way {
             from: *from,
             to,
