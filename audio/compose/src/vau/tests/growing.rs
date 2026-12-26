@@ -2077,6 +2077,7 @@ converted! {
     living: ("living", "all", "theme", "lead|upper"),
     gaze: ("breakcore", "gaze", "theme", "lead"),
     war: ("breakcore", "war", "front", "saw"),
+    melodic: ("breakcore", "melodic", "theme", "lead"),
     mashcore: ("breakcore", "mashcore", "theme", "lead"),
     crypt: ("dungeon synth", "crypt", "theme", "lead|second"),
     procession: ("dungeon synth", "procession", "theme", "lead|second"),
