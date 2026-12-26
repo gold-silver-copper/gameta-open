@@ -72,7 +72,7 @@
       ,(pick
         '(section ,(pick 4 8) open ,(about 0.25) (over way) (lead (loop (far (low (free theme))))))
         '(section ,(pick 4 8) open ,(about 0.31) (over way) ,drone ,voice ,@(pick '(l) '(l (out 4 held))))
-        '(section 4 open ,(about 0.42) (over way) (drums (far (loop toms))) ,voice ,@(pick '(l) '(l (out 4 drums))))
+        '(section ,(pick 4 8) open ,(about 0.42) (over way) (drums (far (loop toms))) ,voice ,@(pick '(l) '(l (out 4 drums))))
         '(section 4 open ,(about 0.68) (over way) (drums (loop toms)) ,@the-blow ,voice)
         '(section 8 open ,(about 0.28) (over way) (low808 (loop low-line)) ,voice))
       circle
@@ -90,7 +90,7 @@
       (rewrite circle the-finale (left-by out) (left-by breath) (joined-by ,voice) (joined-by (upper (loop (low (free shadow))))) (joined-by (clap (loop claps))) (joined-by ,drone))
       circle
       ,@(pick
-        '(l (section 4 close ,(about 0.24) (over way) (lead (leave 4 (loop (far (low (free theme))))))))
-        '(l (section 8 close ,(about 0.3) (over way) ,drone (lead (leave 4 (loop (low (free theme)))))))
+        '(l (section ,(pick 4 8) close ,(about 0.24) (over way) (lead (leave 4 (loop (far (low (free theme))))))))
+        '(l (section ,(pick 4 8) close ,(about 0.3) (over way) ,drone (lead (leave 4 (loop (low (free theme)))))))
         '(l (section 4 close ,(about 0.69) (over way) (drums (loop toms)) ,@the-blow ,voice))
         '(l (section 4 close ,(about 0.35) (over way) (low808 (loop low-line)) ,drone))))))

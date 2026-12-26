@@ -51,7 +51,7 @@
     (phrase beat (grid (kick (under-feet buried)) (,(pick 'tom3 'timpani) ,(pick "------------x---|--------------x-" "----------------|------------x-x-" "--------------x-" "------------x---|----------x---x-"))))
     (phrase claps (grid (clap ,(pick "--------X-------" "--------X-------|--------X-------|--------X-------|--------X-----x-" "--------X-------|--------X--x----"))))
     (phrase knell ,(pick "X---------------" "X-----------x---" "X-------x-------" "----x-------x---" "X---------x-----"))
-    (phrase nave (section 8 full ,(about 0.78) (over way) ,@blow ,@choir ,dug))
+    (phrase nave (section 8 full ,(about 0.78) (over way) ,@blow ,@choir ,@(if (= (pick 0 1) 1) '(l ,bell-line) '(l)) ,dug))
     (phrase crypt-room (section ,(pick 8 8 4) still ,(about 0.3) (over way) ,organ-line ,@choir ,@(pick '(l) '(l (out 4 organ)) '(l (breath 2)))))
     (song ,(a-name)
       (style ,style)
@@ -72,9 +72,9 @@
         (organ ,(hire 'pipes 'pipe-pad 'tonewheels 'air-pads) (level ,(between -9 -6)) (room -5))
         (bells ,(hire 'temple-bell 'bell 'bowl) (level ,(between -5 -2)) (pan ,(pick -0.12 0.12)) (room -2)))
       ,(pick
-        '(section 8 open ,(about 0.24) (over way) (lead (loop (low (free theme)))))
+        '(section ,(pick 4 8) open ,(about 0.24) (over way) (lead (loop (low (free theme)))))
         '(section 8 open ,(about 0.3) (over way) ,organ-line ,@choir ,@(pick '(l) '(l (out 4 organ)) '(l (breath 1))))
-        '(section 4 open ,(about 0.33) (over way) ,bell-line ,organ-line ,@choir)
+        '(section ,(pick 4 8) open ,(about 0.33) (over way) ,bell-line ,organ-line ,@choir)
         '(section 4 open ,(about 0.67) (over way) ,@blow ,@choir))
       nave
       ,@(pick
@@ -99,7 +99,7 @@
       nave
       ,@(pick
         '(l (section 8 close ,(about 0.24) (over way) (lead (leave 4 (loop (low (free theme)))))))
-        '(l (section 4 close ,(about 0.32) (over way) ,organ-line ,bell-line ,@choir))
+        '(l (section ,(pick 4 8) close ,(about 0.32) (over way) ,organ-line ,bell-line ,@choir))
         '(l (rewrite theme bare) (section 8 close ,(about 0.29) (over way) (organ (leave 4 (loop (low way)))) (lead (leave 4 (loop (low (free theme)))))))
         '(l (section 8 close ,(about 0.69) (over way) ,@blow ,@choir))
         '(l (section 4 close ,(about 0.22) (over way) ,bell-line))))))
