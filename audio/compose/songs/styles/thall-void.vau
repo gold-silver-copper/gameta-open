@@ -97,12 +97,12 @@
   ; (The riff is said whole the first time it is said, in the opening or in the
   ; climb after it: nobody stops there, and the low end and the feet fall in.)
   (if (is from 'climb) (if (= nth-of 3) '(w (upbeat 2 lead) (already 2 bass sub)) (by-turn turn '(w (upbeat 2 lead) (stop-short 1 lead)) '(w (already 2 bass sub) (stop-short 1/2 bass sub guitars))))
-  (if (* (is from 'opening) (if (line-from first-one 'guitars 1) 1 0)) (by-turn turn '(w (already 2 drums bass sub)) '(w (already 4 drums)))
+  (if (* (is from 'opening) (if (line-from first-one 'guitars 1) 1 0)) (by-turn turn '(w (already 4 drums bass sub)) '(w (already 4 drums)))
   (if (is to 'peak)
     (if (is from 'peak) (by-turn turn '(w (stop-short 1/2 lead)) '(w (closing-in 2 drums guitars bass sub)))
       ; (Where the riff has gone on, softly, there is nobody to swell in.)
       (if (is from 'near) (by-turn turn '(w (already 2 drums guitars bass sub)) '(w (closing-in 4 drums guitars bass sub)))
-      (by-turn turn '(w (already 2 drums guitars bass sub)) '(w (closing-in 4 drums guitars bass sub)) '(w (swells 4 drums guitars bass sub)))))
+      (by-turn turn '(w (already 4 drums guitars bass sub)) '(w (closing-in 4 drums guitars bass sub)) '(w (swells 4 drums guitars bass sub)))))
     ; (And the low end is one: where the sub goes on, the bass is not left behind.)
     (if (is to 'air) (by-turn turn '(w (lands 4 drums guitars)) '(w (stays-on 2 drums guitars))) (by-turn turn '(w (lands 4 drums guitars bass sub)) '(w (stays-on 2 drums guitars bass sub)))))))))))))
 ; How it is left: the riff once more, its end turned to where the song is at

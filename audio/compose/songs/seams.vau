@@ -11,9 +11,10 @@
 (op seam ('old 'new '...ways) here
   (step '(par ,@(item-by-item (vau (way k all) there (eval '(,(called way) ,(just-said) ,new ,(no-longer (eval (nth way 1) here) (just-said) new here) ,@(if (< 1 (count way)) (tail way) '(nobody))) here)) '(ways ,@ways))) here))
 ; (So many beats, or as many as the shorter of the two scenes has: a short scene
-; has short seams.)
+; has short seams. And four are a bar, whatever its metre: a seam of a bar does
+; not begin inside the one before.)
 (op no-longer (beats old new there) here
-  (fewer-of beats (fewer-of (beats-in old there) (beats-in new there))))
+  (fewer-of (if (= (mod beats 4) 0) (* beats (the meter there)) beats) (fewer-of (beats-in old there) (beats-in new there))))
 (op fewer-of (x y) here (if (< y x) y x))
 (op beats-in (scene there) here (* 4 (the meter there) (eval (nth (source scene there) 1) there)))
 ; ---- Reading a scene ----
