@@ -145,9 +145,15 @@ const LONGEST: f32 = 0.03;
 /// How a hammer's speed goes with the loudness asked (a power).
 const FORCE: f32 = 1.2;
 /// How much softer the felt's outer layer is, which a soft stroke hardly gets
-/// through (a power of the loudness; the small hard hammers of the top have
-/// none).
-const LAYER: f32 = 3.2;
+/// through (a power of the loudness, by the note; the small hard hammers of the
+/// top have next to none).
+const LAYER: [(f32, f32); 5] = [
+    (48.0, 3.2),
+    (60.0, 3.4),
+    (73.0, 4.8),
+    (81.0, 2.4),
+    (91.0, 0.2),
+];
 /// How much stiffer the felt is than the table's, struck hard (fitted to how
 /// bright the measured Steinway is then).
 const VOICE: f32 = 2.2;
@@ -248,7 +254,7 @@ const RINGS: [(f32, f32); 8] = [
 const PROMPT: [(f32, f32); 8] = [
     (21.0, 2.6),
     (36.0, 2.9),
-    (48.0, 4.4),
+    (48.0, 3.9),
     (60.0, 4.2),
     (72.0, 3.4),
     (84.0, 2.1),
@@ -789,7 +795,7 @@ impl Piano {
             stiff: along(&FELTS, note) as f32
                 * VOICE
                 * hard.powi(3)
-                * vel.powf(LAYER * (1.0 - ((note - 72.0) / 14.0).clamp(0.0, 1.0))),
+                * vel.powf(along(&LAYER, note) as f32),
             power: along(&POWERS, note) as f32,
             gives: along(&GIVES, note) as f32,
             steps: ((16.0 + 8.0 * hard) * 48_000.0 / rate)
@@ -808,7 +814,7 @@ impl Piano {
         };
         key.share = match (one, count, soft) {
             (true, ..) => [1.0, 0.95, 0.0],
-            (false, 2, false) => [1.0, 0.45, 0.0],
+            (false, 2, false) => [1.0, 0.4, 0.0],
             (false, 2, true) => [0.3, 0.72, 0.0],
             (false, _, false) => [1.0, 0.76, 0.88],
             (false, _, true) => [0.0, 0.76, 0.88],
