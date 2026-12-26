@@ -1090,9 +1090,11 @@ fn trap_sung(style: &str, pages: &[String]) -> (usize, Option<String>) {
 
 /// The same page with a choir in the place of whoever holds its chords.
 fn trap_with_a_choir(page: &str) -> String {
-    let (before, held) = page.split_once("(held ").expect("nobody holds the chords");
+    // (In the band: a scene has a line of that name too.)
+    let (before, band) = page.split_once("(players").expect("no band");
+    let (others, held) = band.split_once("(held ").expect("nobody holds the chords");
     let (_, after) = held.split_once(' ').unwrap();
-    format!("{before}(held choir {after}")
+    format!("{before}(players{others}(held choir {after}")
 }
 
 /// The marks of the five styles, each asked of forty of its own songs: as they
