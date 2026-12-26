@@ -73,7 +73,7 @@ fn apart(a: &play::Song, b: &play::Song) -> Option<(f64, f64)> {
     let (a, b) = (heard(a), heard(b));
     let bar = |s: i64| s as f64 / 768.0;
     let first = a.symmetric_difference(&b).next()?;
-    let last = a.symmetric_difference(&b).next_back()?;
+    let last = a.symmetric_difference(&b).last()?;
     Some((bar(first.0), bar(last.0)))
 }
 
