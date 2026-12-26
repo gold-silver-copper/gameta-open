@@ -70,8 +70,17 @@ fn unsound(what: &str, x: &[f32], quietest: f32) -> Result<(), String> {
 /// Some bars of a song as a song of their own.
 fn cut(song: &Song, from: Q, bars: Q) -> Result<Score, String> {
     let to = from.plus(bars).map_err(|e| e.0)?;
+    // (The scene they are in: it may have begun before.)
+    let scene = song.music.events.iter().rfind(|e| {
+        let over = e.at.plus(e.len).is_ok_and(|end| from < end);
+        matches!(e.what, What::Section { .. }) && e.at <= from && over
+    });
+    let mut scene = scene.cloned().ok_or("no scene there")?;
+    scene.at = Q::ZERO;
     let mut few = song.clone();
     few.music = few.music.slice(from, to).map_err(|e| e.0)?;
+    (few.music.events).retain(|e| !matches!(e.what, What::Section { .. }));
+    few.music.events.insert(0, scene);
     few.tether_rides = None;
     // (As long as whatever is on its tapes, which is played there whole.)
     let long = (few.music.events.iter())
