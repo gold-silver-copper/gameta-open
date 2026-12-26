@@ -2711,3 +2711,46 @@ fn contact_sheet_composes_tiles_under_size_budget() {
     let (w, h, rgba) = crate::decode_png(&sheet_png).unwrap();
     assert!(w > 0 && h > 0 && rgba.len() == w as usize * h as usize * 4);
 }
+
+#[test]
+fn look_at_two() {
+    let p = compose::vau::piece("breakcore", 58002).unwrap();
+    println!("LOOK 58002 {:?} versions {}", compose::vau::style("breakcore", 58002), p.versions.len());
+    let page = Page::of(Tune { genre: "breakcore", number: 58002 }, &p);
+    println!("LOOK captions {} on-page steps {} of {}", page.captions.len(), p.steps.iter().filter(|s| s.version.is_none()).count(), p.steps.len());
+    for s in p.steps.iter().filter(|s| s.said.starts_with("(on ")).take(12) {
+        println!("LOOK on: version {:?} {}..{} L{}:{} {}", s.version, s.from, s.to, s.line, s.col, s.said.chars().take(60).collect::<String>());
+    }
+    // Over every genre: how many cuts have their word on the screen.
+    for genre in GENRES {
+        let (mut on, mut ver, mut songs) = (0, 0, 0);
+        for n in 58000..58020 {
+            let p = compose::vau::piece(genre, n).unwrap();
+            let a = p.steps.iter().filter(|s| s.said.starts_with("(on ") && s.version.is_none()).count();
+            let b = p.steps.iter().filter(|s| s.said.starts_with("(on ") && s.version.is_some()).count();
+            on += a; ver += b; songs += usize::from(b > 0);
+        }
+        println!("LOOK cuts {genre}: {on} on the page, {ver} in versions, in {songs} of 20 songs");
+    }
+    let [cols, rows] = [106u16, 36];
+    let px = |r: Rect| gpu::Rect::new(f32::from(r.x) * 12.0, f32::from(r.y) * 22.0, f32::from(r.width) * 12.0, f32::from(r.height) * 22.0);
+    for genre in GENRES {
+        for n in [57011u64, 57012, 57013] {
+            let p = compose::vau::piece(genre, n).unwrap();
+            let page = Arc::new(Page::of(Tune { genre, number: n }, &p));
+            let mut out = Vec::new();
+            for k in 1..10 {
+                let bar = page.bars * f64::from(k) / 10.0 + 0.6;
+                let mut v = View::new(Selection::Any, page.clone());
+                v.bar = bar; v.listen(0.0); drawn(&mut v, [cols, rows]);
+                let mut paint = gpu::Paint::new(gpu::Rect::new(0.0, 0.0, 1280.0, 800.0), 2.0);
+                v.under(&px, &mut paint);
+                let (mut a, mut b, mut al) = (f32::INFINITY, f32::NEG_INFINITY, 0.0f32);
+                for m in &paint.marks { if let gpu::Shape::Rect([x0, y0, x1, y1]) = m.shape { if m.color[3] > 0.0 && y1 - y0 >= 8.0 { a = a.min(x0); b = b.max(x1); al = al.max(m.color[3]); } } }
+                out.push(format!("{}:{}w{:.0}a{:.2}", bar.floor() + 1.0, page.chord(bar).unwrap_or("-"), (b - a).max(0.0), al));
+            }
+            println!("LOOK chord {genre} {n} phrases {} {}", page.phrases.len(), out.join(" "));
+        }
+    }
+    panic!("(printed)");
+}
