@@ -35,7 +35,7 @@ fn turned(name: &str, body: Idiophone, note: f32) -> std::io::Result<()> {
     let mut x: Vec<f32> = Vec::new();
     let second = RATE as usize;
     for hard in [0.25, 0.5, 1.0, 2.0, 4.0, 6.0, 1.0] {
-        let stick = Stick { hard, weight: 1.0 };
+        let stick = Stick { hard, ..Stick::OWN };
         let shade = (1.0, 0.0, 0.0);
         s.play_at(
             Stroke::Ring,
