@@ -405,6 +405,19 @@ const PRIMS: &[(&str, Prim)] = &[
     ("wobbled", wobbled),
     ("shape", super::turned::shape),
     ("shaped", super::turned::shaped),
+    // Between two sections (see `seam`).
+    ("leading-in", |ev, c, x, h| {
+        super::seam::leading_in(ev, c, x, h, false)
+    }),
+    ("growing-in", |ev, c, x, h| {
+        super::seam::leading_in(ev, c, x, h, true)
+    }),
+    ("overhanging", super::seam::overhanging),
+    ("held-over", super::seam::held_over),
+    ("only-left", super::seam::only_left),
+    ("only-for", super::seam::only_for),
+    ("one-blow", super::seam::one_blow),
+    ("just-said", super::seam::just_said),
     // The song.
     ("section", section),
     ("song", super::play::song),
@@ -2244,7 +2257,7 @@ fn silence(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
 
 /// How long before the end of bars written in four the last `len` (bars of
 /// four beats) of them begin that are heard, in a metre that keeps less.
-fn before_the_end(ev: &Eval, len: Q) -> Result<Q, crate::pattern::time::Refused> {
+pub(super) fn before_the_end(ev: &Eval, len: Q) -> Result<Q, crate::pattern::time::Refused> {
     let keep = ev.song.meter;
     if keep <= Q::ZERO || keep >= Q::BAR {
         return Ok(len);
@@ -2445,7 +2458,7 @@ pub fn given(ev: &mut Eval, call: &Node, name: &Rc<str>, x: &[Node], here: &Here
     for e in &mut m.events {
         let anyones = matches!(
             e.what,
-            What::Hush | What::Out(_) | What::Section { .. } | What::Stands(_)
+            What::Hush | What::Out(_) | What::Over(_) | What::Section { .. } | What::Stands(_)
         );
         if e.part.is_none() && !anyones {
             e.part = Some(name.clone());
@@ -4077,6 +4090,7 @@ fn section(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
     let mut changes: std::collections::BTreeMap<Q, Vec<Node>> = Default::default();
     changes.insert(Q::ZERO, Vec::new());
     let mut rewritings = 0;
+    let first_round = ev.first_round;
     let mut kept = Vec::new();
     for l in lines {
         match rewriting_in(ev, l, len, &there)? {
@@ -4085,7 +4099,7 @@ fn section(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
                 if rewritings > 64 {
                     return l.fault("more than 64 rewritings in one section");
                 }
-                for at in times {
+                for at in times.into_iter().filter(|t| !first_round || *t == Q::ZERO) {
                     changes.entry(at).or_default().extend(lines.iter().cloned());
                 }
             }
