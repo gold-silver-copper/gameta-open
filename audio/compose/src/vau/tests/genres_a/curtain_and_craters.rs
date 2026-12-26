@@ -5,7 +5,7 @@
 use super::black_metal::{Asked, asked};
 use crate::vau::music::What;
 use crate::vau::tests::Scene;
-use crate::vau::{Beat, Piece, Sound, books, page_as, piece_of, styled};
+use crate::vau::{Beat, Piece, Sound, books, page_as, piece_of, play, styled};
 use std::collections::{BTreeMap, BTreeSet};
 
 const FORTY: std::ops::Range<u64> = 93_500..93_540;
@@ -83,6 +83,18 @@ fn blown_open(page: String) -> Vec<String> {
     if (a.scenes.windows(3)).any(|w| w.iter().all(|s| s.role == "full")) {
         wrong.push("three storms on end".into());
     }
+    // Every note is written where its player has it.
+    // (A test has a process of its own: nobody else writes here.)
+    play::REACHED.lock().unwrap().clear();
+    play::score(&crate::vau::song("page", &p.page, books::shelf).unwrap())
+        .map_err(|e| e.0)
+        .unwrap();
+    for (who, (lo, hi), _, line) in std::mem::take(&mut *play::REACHED.lock().unwrap()) {
+        let out = line.iter().filter(|n| !(lo..=hi).contains(&n.2)).count();
+        if out > 0 {
+            wrong.push(format!("{who} has {out} notes outside {lo} to {hi}"));
+        }
+    }
     let mut widest = 0.6;
     for s in charges {
         let hole = silence(&a, s);
@@ -110,7 +122,7 @@ fn blown_open(page: String) -> Vec<String> {
 }
 
 /// Whether the last chord there is stands at home, and, asked, whether the last
-/// thing heard is home as well.
+/// thing heard is home and its fifth, and nothing else.
 fn ends_at_home(p: &Piece, heard: bool) -> Vec<String> {
     let song = crate::vau::song("page", &p.page, books::shelf).unwrap();
     let up = |pitch: i32| (pitch - song.key).rem_euclid(12);
@@ -131,8 +143,11 @@ fn ends_at_home(p: &Piece, heard: bool) -> Vec<String> {
         .collect();
     let at = notes.iter().map(|x| x.0).fold(0.0, f64::max);
     // (A hand is a hair early or late.)
-    if heard && !notes.iter().any(|x| x.0 > at - 0.05 && x.1 == 0) {
-        wrong.push("it is not at home when it is over".into());
+    let last: Vec<i32> = (notes.iter().filter(|x| x.0 > at - 0.05))
+        .map(|x| x.1)
+        .collect();
+    if heard && !(last.contains(&0) && last.iter().all(|up| matches!(up, 0 | 7))) {
+        wrong.push(format!("the last blow is {last:?} over home"));
     }
     wrong
 }

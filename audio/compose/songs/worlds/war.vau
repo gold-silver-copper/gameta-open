@@ -8,7 +8,8 @@
 (use "splicing")
 (op a-tempo () here (between 219 228))
 (op a-meter () here (pick 1 1 1 1 7/8))
-(op a-key () here '(key ,(pick 'd 'd# 'e 'f 'f#) phrygian))
+; (No lower than this: the crawl goes a step under home, and the bass with it.)
+(op a-key () here '(key ,(pick 'd# 'e 'f 'f# 'g) phrygian))
 ; ---- The crawl: four bars, low, and hardly a step wide ----
 (op war-bar (kind x y) here
   (if (= kind 1) '(tune (,x 2) (,y 2)) (if (= kind 2) '(tune (,x 5/2) (,y 3/2)) (if (= kind 3) '(tune (,x 3/2) (,y 1/2) (,x 2)) '(tune (,x 4))))))
