@@ -132,7 +132,7 @@ fn fills(m: &Music, least: i64, long: i64) -> Result<Vec<(Q, Drum, &Event)>, Ref
         let Some(was) = before.iter().rposition(|b| b == this) else {
             continue;
         };
-        if next.is_empty() || all.get(was + 1) == Some(next) {
+        if next.is_empty() || was > k {
             continue;
         }
         let from = 16 * k as i64;

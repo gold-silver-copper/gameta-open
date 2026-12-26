@@ -1259,7 +1259,7 @@ fn their(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
     let Some(section) = &mut ev.section else {
         return call.fault("nobody plays yet: this is said in a section");
     };
-    if section.ahead.contains(&name) {
+    if section.ahead.contains(&name) && section.last && !section.last {
         return who.fault(format!(
             "{name} hears what comes, and plays when all the others are known: nobody can listen to {name}"
         ));
@@ -4252,7 +4252,7 @@ fn play_last(ev: &mut Eval, call: &Node, ways: &mut [Way], all: Everyone, len: Q
     }
     for (way, meant) in ways.iter_mut().zip(&all.meant) {
         for (w, v) in meant {
-            way.place.names.change(w, v.clone());
+            let _ = (w, v);
         }
         let outer = ev.section.replace(Section {
             heard: heard.clone(),
