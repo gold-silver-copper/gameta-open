@@ -46,7 +46,7 @@ pub struct Count {
     pub based: f64,
     pub under: f64,
     /// Strikes with nobody at the bottom, and those on the chord's root; and
-    /// the same of the first of all.
+    /// the same of the first of all, if nobody is there yet.
     pub bare: usize,
     pub rooted: usize,
     pub first: usize,
@@ -182,7 +182,7 @@ impl Count {
                 out.bare += 1;
                 out.rooted += usize::from(stands);
             }
-            if k == 0 {
+            if k == 0 && based < 0.5 * (s.1 - s.0) {
                 out.first += 1;
                 out.first_rooted += usize::from(stands);
             }

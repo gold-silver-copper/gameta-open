@@ -271,14 +271,23 @@ fn ways(asked: &Asked, hand: &Hand, place: (bool, bool), found: &mut Found) -> V
             ..w
         }));
     }
-    // (Under the bass no longer than there is no way round, a hair aside; and
-    // on another note than the root, where he is not or as a song begins, only
-    // where there is no other way.)
+    // (On another note than the root, where no bass is, only where there is no
+    // other way; then under him, if he does come in, no longer than there is no
+    // way round, a hair aside; and as a song begins on the root if that leaves
+    // it.)
+    let rooted = |out: &mut Vec<Way>| {
+        if out.iter().any(|w| asked.rooted(&w.notes)) {
+            out.retain(|w| asked.rooted(&w.notes));
+        }
+    };
+    if asked.bare {
+        rooted(&mut out);
+    }
     let least = out.iter().map(|w| asked.under(&w.notes));
     let least = least.fold(f32::INFINITY, f32::min);
     out.retain(|w| asked.under(&w.notes) <= least + 0.01);
-    if (asked.bare || place.0) && out.iter().any(|w| asked.rooted(&w.notes)) {
-        out.retain(|w| asked.rooted(&w.notes));
+    if place.0 {
+        rooted(&mut out);
     }
     out.sort_by(|a, b| a.cost.total_cmp(&b.cost));
     out.truncate(WAYS);
