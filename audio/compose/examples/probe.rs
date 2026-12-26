@@ -1053,6 +1053,17 @@ fn main() {
     match pos.as_slice() {
         ["list"] => cmd_list(),
         ["struck"] => cmd_struck(),
+        ["box"] => {
+            cmd_review("music box", false, None);
+            let text = "(phrase theme
+  (tune (1 1.5) (2 0.5) (3 2) (5 3) 3 (2 1.5) (4 0.5) (7 2) (4 4)
+        (6 1.5) (5 0.5) (4 2) (8 3) 6 (5 2) (3 2) (2 4)))
+(song t (bpm 84) (key g dorian) (seed 67) (hall 2.4 1.0)
+ (players (it music-box (level 0) (room -10)))
+ (section 8 full 0.6 (it (high (loop theme)))))";
+            std::fs::write("music-box.vau", text).expect("write page");
+            cmd_page("music-box.vau", Some("music-box.wav"));
+        }
         ["mallets", how] => cmd_mallets(*how == "turned"),
         ["reviews", names @ ..] => names.iter().for_each(|n| cmd_review(n, false, None)),
         ["review", name] => cmd_review(name, force_vau, wav_out.as_deref()),
