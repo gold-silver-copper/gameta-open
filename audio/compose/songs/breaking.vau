@@ -164,8 +164,13 @@
 (op drawn-out (m) here
   (let now-is (source m here))
   '(seq ,@(each k 4 (half-of-it (nth now-is (floor (/ (+ k 1) 2))) (mod (- k 1) 2) (/ (room-in here) 2)))))
+; (Where nothing would be struck, the root is, and rings.)
 (op half-of-it (b side half) here
-  '(bar ,(nth b 1) ,@(item-by-item (vau (one i all) there (as-long-as one (* 2 (long-of one))))
+  (struck-at-least (nth b 1) (half-strokes b side half) (* 2 half)))
+(op struck-at-least (root strokes-of-it room) here
+  (if (strokes-from strokes-of-it 1) '(bar ,root ,@strokes-of-it) '(bar ,root (rung 0 ,room))))
+(op half-strokes (b side half) here
+  '(bar ,@(item-by-item (vau (one i all) there (as-long-as one (* 2 (long-of one))))
                        '(bar ,@(if side (past-half (tail b) half) (tidied (tail b) 1 half 0))))))
 (op past-half (b half) here
   (item-by-item (vau (one i all) there

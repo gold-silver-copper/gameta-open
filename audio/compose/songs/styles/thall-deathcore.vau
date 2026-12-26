@@ -57,9 +57,9 @@
     '(s ,@(core-opens) verse ,@(breaks-down) ,@(moves-whole turn (new-end)) (rewrite verse (hotter 0.04)) verse (rewrite slam (hotter 0.03)) ,@(breaks-down)
         hush ,@(last-slam by-two) ,@(comes-back))
     ; The breakdown first, of a riff that has not yet run.
-    '(s verse ,@(breaks-down) hush ,@(moves-whole turn (journey)) (rewrite verse (hotter 0.05)) verse ,@(moves-whole turn (new-end)) (rewrite rule (and-then (stops 1 1))) verse ,@(last-slam by-two) hush ,@(comes-back))
+    '(s verse ,@(breaks-down) hush ,@(moves-whole turn (journey)) (rewrite verse (hotter 0.05)) verse ,@(moves-whole turn (new-end)) (rewrite rule (and-then (stops 2 2))) verse ,@(last-slam by-two) hush ,@(comes-back))
     ; Two verses that stop more and more, and one long fall.
-    '(s ,@(core-opens) verse ,@(moves-whole turn (new-end)) (rewrite rule (and-then (stops 1 1))) (rewrite verse (hotter 0.04)) verse ,@(breaks-down) hush
+    '(s ,@(core-opens) verse ,@(moves-whole turn (new-end)) (rewrite rule (and-then (stops 2 2))) (rewrite verse (hotter 0.04)) verse ,@(breaks-down) hush
         ,@(moves-whole turn (journey)) (rewrite verse (hotter 0.04)) verse ,@(last-slam by-two) ,@(comes-back))
     ; A hush early, and no rest after it.
     '(s ,@(core-opens) verse hush ,@(moves-whole turn (journey)) (rewrite verse (hotter 0.05)) verse ,@(breaks-down) ,@(moves-whole turn (new-end)) verse ,@(last-slam by-two) ,@(comes-back))))
