@@ -281,13 +281,23 @@ fn all_that_is_turned_is_heard_and_nothing_clicks() {
             }
             done.push(key);
             let render = |set: &str, shape: &str| -> Vec<f32> {
-                let tune = "(tune (1 1) (3 1) (5 2) (4 4))";
+                // (Some turn a thing the player has to be doing.)
+                let (with, tune) = match k.word {
+                    "vibrato-speed" => ("(vibrato 3)", "(tune (1 1) (3 1) (5 2) (4 4))"),
+                    "sung-at" => ("(sing 1)", "(tune (1 1) (3 1) (5 2) (4 4))"),
+                    "slide" => ("", "(tune (1 1) (3 1 joined) (5 2 joined) (4 4 joined))"),
+                    _ => ("", "(tune (1 1) (3 1) (5 2) (4 4))"),
+                };
+                let has = knobs(i)
+                    .iter()
+                    .any(|k| with.starts_with(&format!("({} ", k.word)));
+                let with = if has { with } else { "" };
                 let line = match shape {
                     "" => tune.to_owned(),
                     _ => format!("(shaped {} {shape} {tune})", k.word),
                 };
                 let line = format!("(section 2 full (it {line}))");
-                let p = of(&format!("(it {name} {set})"), "", &line)
+                let p = of(&format!("(it {name} {with} {set})"), "", &line)
                     .unwrap_or_else(|e| panic!("{name} {}: {e}", k.word));
                 measure::render(&p.score, 0.5).unwrap_or_else(|e| panic!("{name} {}: {e}", k.word))
             };
