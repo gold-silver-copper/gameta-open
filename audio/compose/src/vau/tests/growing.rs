@@ -778,7 +778,7 @@ fn sway_over_a_note(p: &Piece, k: usize, written: &play::Song, other: &play::Son
     })
 }
 
-fn every_edit_is_heard(p: &Piece) -> Wrong {
+pub(super) fn every_edit_is_heard(p: &Piece) -> Wrong {
     // The score in p is our reference for every omission. Parse and mark
     // the page once; only the evaluator's changing names need a fresh start.
     let page = read("page", &p.page).unwrap();

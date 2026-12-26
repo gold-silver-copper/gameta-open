@@ -152,6 +152,20 @@ const PRIMS: &[(&str, Prim)] = &[
         };
         Ok(Value::Num(Q::bars(i64::from(same))))
     }),
+    // (The same thing, or one somewhere in what is written.)
+    ("says", |ev, c, x, h| {
+        let [a, b] = x else {
+            return c.fault("(says written this)");
+        };
+        fn anywhere(n: &Node, what: &Node) -> bool {
+            same(n, what) || (n.list()).is_some_and(|l| l.iter().any(|x| anywhere(x, what)))
+        }
+        let said = match (ev.eval(a, h)?, ev.eval(b, h)?) {
+            (Value::Code(a), Value::Code(b)) => anywhere(&a, &b),
+            _ => false,
+        };
+        Ok(Value::Num(Q::bars(i64::from(said))))
+    }),
     // One player listening to another.
     ("their", their),
     ("playing", playing),
@@ -416,10 +430,13 @@ const PRIMS: &[(&str, Prim)] = &[
     ("held-over", super::seam::held_over),
     ("only-left", super::seam::only_left),
     ("only-for", |ev, c, x, h| {
-        super::seam::only_for(ev, c, x, h, false)
+        super::seam::only_for(ev, c, x, h, super::seam::Taken::AsItIs)
+    }),
+    ("sung-over", |ev, c, x, h| {
+        super::seam::only_for(ev, c, x, h, super::seam::Taken::Sung)
     }),
     ("taken-over", |ev, c, x, h| {
-        super::seam::only_for(ev, c, x, h, true)
+        super::seam::only_for(ev, c, x, h, super::seam::Taken::Along)
     }),
     ("one-blow", super::seam::one_blow),
     ("just-said", super::seam::just_said),
