@@ -116,7 +116,7 @@
       (if (is (called e) 'cut-at) '(cut-at ,(nth e 1) ,(nth e 2) ,how) e))) m))
 ; ---- One tape against another ----
 ; Two bars of the one, two of the other, each running on where it is.
-(op against ('one 'other) here
+(op by-turns ('one 'other) here
   (let a (played '(loop ,one) here))
   (let b (played '(loop ,other) here))
   (step '(seq ,@(each k (floor (/ (the bars here) 2))

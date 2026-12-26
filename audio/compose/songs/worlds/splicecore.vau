@@ -210,7 +210,7 @@
   (if (is kind 'relief) '(lines (drums (dark 0.35 (loop air))))
   (if (is kind 'ride) (if (is how 'first) '(lines (drums (flown first (dark 0.35 first-break) ,now-is))) '(lines (drums ,now-is)))
   (if (is kind 'finale)
-    (if (is how 'against) '(lines (drums (flown again (dark 0.35 first-break) (dark 0.35 (against first-break break)))))
+    (if (is how 'against) '(lines (drums (flown again (dark 0.35 first-break) (dark 0.35 (by-turns first-break break)))))
       '(lines (drums (dark 0.35 (loop first-break))) (deck (dark 0.5 (in-between break)))))
   (if (is kind 'close)
     (if (is how 'alone) '(lines) '(lines (drums (unwinding (dark 0.35 (loop first-break))))))

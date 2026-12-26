@@ -180,7 +180,7 @@ fn two_tapes_take_turns_by_two_bars() {
     let s = played(
         "1",
         "(section 8 full (rewrite break (swapped 1 2 3) (swapped 2 2 3))
-           (drums (against first-break break)))",
+           (drums (by-turns first-break break)))",
     );
     let c = cues(&s);
     for (bar, own) in c.chunks(4).enumerate() {
