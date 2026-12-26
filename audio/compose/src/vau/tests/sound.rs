@@ -1186,3 +1186,296 @@ fn smooth_wobble_and_smooth_growl_keep_zero_fold_fm_throat_and_cut_harshness() {
         mids[0]
     );
 }
+
+#[test]
+fn sidechain_pump_ducks_on_live_and_taped_kicks_within_12_db_and_recovers() {
+    let make = |drums_phrase: &str, pump_setting: &str| {
+        let text = format!(
+            "(phrase groove (grid (kick \"X---X---X---X---\")))
+{drums_phrase}
+(phrase chordsline (chords (1 4) (6 4)))
+(song t (bpm 120) (key d minor)
+  (players
+    (drums tr808 (level -80) (room -80))
+    (pad dark-pads (level 0) (room -80) {pump_setting}))
+  (section 4 full (drums (loop beat)) (pad (loop chordsline))))"
+        );
+        crate::vau::song("t", &text, |_| None).unwrap()
+    };
+
+    // Default off: no gain curve attached on an unpumped pad.
+    let plain = make("(phrase beat groove)", "");
+    let plain_score = play::score(&plain).unwrap().0;
+    for (name, part) in plain_score.parts() {
+        if *name == "pad"
+            && let crate::pattern::score::Part::Pads(p) = part
+            && let crate::pattern::score::Out::Strip(s) = &p.out
+        {
+            assert!(s.gain.is_none(), "unpumped pad must keep strip.gain None");
+        }
+    }
+
+    // Both live kit kicks and taped (reel) kicks duck cleanly up to 12 dB and
+    // recover before the next beat (at 120 BPM, beat = 0.50 s).
+    for (tag, phrase) in [
+        ("live", "(phrase beat groove)"),
+        ("tape", "(phrase beat (reel 150 0.4 groove))"),
+    ] {
+        let song = make(phrase, "(pump 0.95 0.90)");
+        let mut score = play::score(&song).unwrap().0;
+        let mut min_db = 0.0f32;
+        let mut max_db = f32::NEG_INFINITY;
+        let mut saw_pad = false;
+        for (name, part) in score.parts() {
+            if *name == "pad"
+                && let crate::pattern::score::Part::Pads(p) = part
+                && let crate::pattern::score::Out::Strip(s) = &p.out
+            {
+                saw_pad = true;
+                let g = s.gain.as_ref().expect("pumped pad must have gain curve");
+                for &(_, v) in g.points() {
+                    min_db = min_db.min(v);
+                    max_db = max_db.max(v);
+                }
+            }
+        }
+        assert!(saw_pad, "{tag}: missing pad part");
+        assert!(
+            (-12.05..=-10.0).contains(&min_db),
+            "{tag}: pump dip {min_db:.2} dB should clamp <= 12 dB"
+        );
+        assert!(max_db <= 0.01, "{tag}: pump must never boost ({max_db:.2})");
+
+        transparent(&mut score);
+        let audio = render(&score, 0.0).unwrap();
+        // Check bar 2 beat 1 (t = 2.0 bars = 4.0 s): ducked right after kick
+        // (10..55 ms) vs recovered right before beat 2 (410..480 ms).
+        let kick_frame = frame(2.0, 120.0, RATE_F);
+        let dip_a = kick_frame + (0.010 * RATE_F) as usize;
+        let dip_b = kick_frame + (0.055 * RATE_F) as usize;
+        let rec_a = kick_frame + (0.410 * RATE_F) as usize;
+        let rec_b = kick_frame + (0.480 * RATE_F) as usize;
+        let dip_rms = f64::from(dsp::measure::rms(&audio[2 * dip_a..2 * dip_b]));
+        let rec_rms = f64::from(dsp::measure::rms(&audio[2 * rec_a..2 * rec_b]));
+        let drop_db = 20.0 * (rec_rms / dip_rms.max(1e-9)).log10();
+        assert!(
+            drop_db >= 6.0,
+            "{tag}: expected >= 6 dB pump contrast across beat, got {drop_db:.2} dB"
+        );
+    }
+}
+
+#[test]
+fn dark_long_hall_damps_tail_and_raises_room_low_cut_without_moving_old_songs() {
+    let make = |hall_expr: &str| {
+        let text = format!(
+            "(phrase drumline (grid (kick \"X-------X-------\") (snare \"--------X-------\") (clap \"--------X-------\") (hats \"x-x-x-x-x-x-x-x-\")))
+(phrase subline (low (low (tune (1 4 hard) (1 2) (6 2)))))
+(phrase padline (chords (1 4) (6 4)))
+(song t (bpm 128) (key d minor) {hall_expr} (press 3 0.25)
+  (players
+    (drums tr808 (level 6) (room -8))
+    (sub 808-screw (level 3) (room -36))
+    (pad dark-pads (level -6) (room -5)))
+  (section 4 full (drums (loop drumline)) (sub (loop subline)) (pad (loop padline))))"
+        );
+        crate::vau::song("t", &text, |_| None).unwrap()
+    };
+
+    let old_score = play::score(&make("(hall 6.0 2.0)")).unwrap().0;
+    assert_eq!(
+        old_score.chart.desk.space.damp,
+        synth::fx::desk::Space::default().damp
+    );
+    assert_eq!(old_score.chart.desk.room_low_cut, Some(240.0));
+
+    let dark_score = play::score(&make("(hall 6.0 2.0 0.85)")).unwrap().0;
+    assert_eq!(dark_score.chart.desk.space.damp, 0.85);
+    assert_eq!(dark_score.chart.desk.room_low_cut, Some(400.0));
+
+    let old_audio = render(&old_score, 4.5).unwrap();
+    let dark_audio = render(&dark_score, 4.5).unwrap();
+
+    let centroid = |stereo: &[f32]| -> f64 {
+        let mono: Vec<f32> = stereo
+            .as_chunks::<2>()
+            .0
+            .iter()
+            .map(|c| 0.5 * (c[0] + c[1]))
+            .collect();
+        let n = 8192usize;
+        let bin_hz = f64::from(RATE_F) / n as f64;
+        let (mut mf, mut ms) = (0.0f64, 0.0f64);
+        dsp::measure::spectra(&mono, n, 4096, |bins| {
+            for (k, &p) in bins.iter().enumerate().skip(1) {
+                let mag = f64::from(p).sqrt();
+                mf += k as f64 * bin_hz * mag;
+                ms += mag;
+            }
+        });
+        mf / ms.max(1e-20)
+    };
+
+    let end_f = frame(4.0, 128.0, RATE_F);
+    let t0 = end_f + (0.3 * RATE_F) as usize;
+    let t1 = (end_f + (4.0 * RATE_F) as usize).min(old_audio.len() / 2);
+    let old_cent = centroid(old_audio.get(2 * t0..2 * t1).unwrap_or_default());
+    let dark_cent = centroid(dark_audio.get(2 * t0..2 * t1).unwrap_or_default());
+    assert!(
+        dark_cent + 400.0 < old_cent,
+        "dark hall tail centroid ({dark_cent:.0} Hz) should be far below plain ({old_cent:.0} Hz)"
+    );
+    let old_sm = low_side(&old_audio, 128.0, &[(0.0, 4.0)]);
+    let dark_sm = low_side(&dark_audio, 128.0, &[(0.0, 4.0)]);
+    assert!(
+        dark_sm <= -20.0 && dark_sm < old_sm,
+        "dark hall S/M120 ({dark_sm:.1} dB) should stay mono and beat plain ({old_sm:.1} dB)"
+    );
+    let tp = 20.0
+        * f64::from(dsp::measure::true_peak(&dark_audio))
+            .max(1e-9)
+            .log10();
+    assert!(tp <= -1.0, "dark hall true peak {tp:.2} dBTP");
+}
+
+#[test]
+fn low_clap_and_dull_hat_darken_spectrum_and_register() {
+    let names = crate::vau::play::instruments();
+    assert!(names.iter().any(|n| n == "low-clap"));
+    assert!(names.iter().any(|n| n == "dull-hat"));
+
+    let bands = |audio: &[f32]| -> (f64, f64, f64) {
+        let mono: Vec<f32> = audio
+            .as_chunks::<2>()
+            .0
+            .iter()
+            .map(|c| 0.5 * (c[0] + c[1]))
+            .collect();
+        let n = 4096usize;
+        let bin_hz = f64::from(RATE_F) / n as f64;
+        let (mut tot, mut low_mid, mut high, mut mf, mut ms) = (0.0, 0.0, 0.0, 0.0, 0.0);
+        dsp::measure::spectra(&mono, n, 2048, |bins| {
+            for (k, &p) in bins.iter().enumerate().skip(1) {
+                let hz = k as f64 * bin_hz;
+                let pf = f64::from(p);
+                tot += pf;
+                if (200.0..1000.0).contains(&hz) {
+                    low_mid += pf;
+                }
+                if hz >= 7000.0 {
+                    high += pf;
+                }
+                let mag = pf.sqrt();
+                mf += hz * mag;
+                ms += mag;
+            }
+        });
+        (
+            mf / ms.max(1e-20),
+            100.0 * low_mid / tot.max(1e-20),
+            100.0 * high / tot.max(1e-20),
+        )
+    };
+
+    let render_kit = |kit: &str, line: &str| -> Vec<f32> {
+        let text = format!(
+            "(phrase p (grid {line}))
+(song t (bpm 128) (key d minor)
+  (players (d {kit} (level 0)))
+  (section 2 full (d (loop p))))"
+        );
+        let song = crate::vau::song("t", &text, |_| None).unwrap();
+        heard(&song, 2)
+    };
+
+    let clap_808 = render_kit("tr808", r#"(clap "----X-------X---")"#);
+    let clap_low = render_kit("low-clap", r#"(clap "----X-------X---")"#);
+    let (cent_808_c, mid_808_c, _) = bands(&clap_808);
+    let (cent_low_c, mid_low_c, _) = bands(&clap_low);
+    assert!(
+        mid_low_c > 55.0 && mid_low_c > mid_808_c + 35.0,
+        "low-clap 200-1k share ({mid_low_c:.1}%) should far exceed tr808 ({mid_808_c:.1}%)"
+    );
+    assert!(
+        cent_low_c < cent_808_c,
+        "low-clap centroid ({cent_low_c:.0} Hz) should sit below tr808 ({cent_808_c:.0} Hz)"
+    );
+    let lufs_diff = (lufs(&clap_low, 128.0, (0.0, 2.0)) - lufs(&clap_808, 128.0, (0.0, 2.0))).abs();
+    assert!(
+        lufs_diff <= 2.5,
+        "low-clap loudness delta vs tr808 ({lufs_diff:.1} dB) too wide"
+    );
+
+    let hat_808 = render_kit("tr808", r#"(hats "x-x-x-x-x-x-xox-")"#);
+    let hat_dull = render_kit("dull-hat", r#"(hats "x-x-x-x-x-x-xox-")"#);
+    let (cent_808_h, _, hi_808_h) = bands(&hat_808);
+    let (cent_dull_h, _, hi_dull_h) = bands(&hat_dull);
+    assert!(
+        cent_dull_h + 2500.0 < cent_808_h,
+        "dull-hat centroid ({cent_dull_h:.0} Hz) should sit well below tr808 ({cent_808_h:.0} Hz)"
+    );
+    assert!(
+        hi_dull_h < 35.0 && hi_dull_h + 30.0 < hi_808_h,
+        "dull-hat >7k share ({hi_dull_h:.1}%) should drop sharply vs tr808 ({hi_808_h:.1}%)"
+    );
+}
+
+#[test]
+fn worn_keys_sits_darker_than_epiano_at_matched_level() {
+    assert!(
+        crate::vau::play::instruments()
+            .iter()
+            .any(|n| n == "worn-keys")
+    );
+
+    let measure = |voice: &str| -> (f64, f64, f64, f64) {
+        let text = format!(
+            "(song t (bpm 110) (key d minor)
+  (players (v {voice} (level 0)))
+  (section 4 full (v (chords (1 4) (6 4) (4 4) (5 4)))))"
+        );
+        let song = crate::vau::song("t", &text, |_| None).unwrap();
+        let audio = heard(&song, 4);
+        let l = lufs(&audio, 110.0, (0.0, 4.0));
+        let tp = 20.0 * f64::from(dsp::measure::true_peak(&audio)).max(1e-9).log10();
+        let mono: Vec<f32> = audio
+            .as_chunks::<2>()
+            .0
+            .iter()
+            .map(|c| 0.5 * (c[0] + c[1]))
+            .collect();
+        let n = 4096usize;
+        let bin_hz = f64::from(RATE_F) / n as f64;
+        let (mut tot, mut hi3k, mut mf, mut ms) = (0.0, 0.0, 0.0, 0.0);
+        dsp::measure::spectra(&mono, n, 2048, |bins| {
+            for (k, &p) in bins.iter().enumerate().skip(1) {
+                let hz = k as f64 * bin_hz;
+                let pf = f64::from(p);
+                tot += pf;
+                if hz >= 3000.0 {
+                    hi3k += pf;
+                }
+                let mag = pf.sqrt();
+                mf += hz * mag;
+                ms += mag;
+            }
+        });
+        (l, tp, mf / ms.max(1e-20), 100.0 * hi3k / tot.max(1e-20))
+    };
+
+    let (ep_lufs, _, ep_cent, _) = measure("epiano");
+    let (wk_lufs, wk_tp, wk_cent, wk_hi3k) = measure("worn-keys");
+    assert!(
+        wk_cent + 80.0 < ep_cent,
+        "worn-keys centroid ({wk_cent:.0} Hz) should sit clearly below epiano ({ep_cent:.0} Hz)"
+    );
+    assert!(
+        wk_hi3k < 0.1,
+        "worn-keys >3k share ({wk_hi3k:.2}%) should stay near zero"
+    );
+    assert!(
+        (wk_lufs - ep_lufs).abs() <= 2.0,
+        "worn-keys loudness ({wk_lufs:.1}) should match epiano ({ep_lufs:.1})"
+    );
+    assert!(wk_tp <= -1.0, "worn-keys true peak {wk_tp:.2} dBTP");
+}
