@@ -5,6 +5,7 @@
 //! with a recording.
 
 mod basics;
+mod bass808;
 mod bowed;
 mod brass;
 mod cello;

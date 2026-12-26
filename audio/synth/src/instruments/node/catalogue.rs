@@ -14,9 +14,9 @@ use super::{
     PipePedal, Riser, Supersaws, Tines, Tonewheels, WaveSynth, gabber, modelled, riser,
 };
 use super::{
-    Band, Bars, Brass, Cello, Chip, Choirs, Drum, Guitar, Kit, Lutes, Machine, Pad, Pick, Pipes, Strings,
-    Stroke, Swell, Wobble, Woodwind, Wub, band, blown, bowed, cello, chip, guitar, kit, machine, pad,
-    played, struck, sung, synth, tines, wobble,
+    Band, Bars, Brass, Cello, Chip, Choirs, Drum, EightPreset, Eights, Guitar, Kit, Lutes, Machine,
+    Pad, Pick, Pipes, Strings, Stroke, Swell, Wobble, Woodwind, Wub, band, blown, bowed, cello,
+    chip, eight, guitar, kit, machine, pad, played, struck, sung, synth, tines, wobble,
 };
 use crate::instruments::Kind as Role;
 use crate::instruments::Played;
@@ -466,6 +466,9 @@ pub fn catalogue() -> Vec<Box<dyn Entry>> {
     }));
     all.extend(rows(band::PRESETS, "Band", |p| {
         (Band::new(*p), p.name, p.says, p.kind)
+    }));
+    all.extend(rows(eight::PRESETS, "Eights", |p| {
+        (Eights::new(*p), p.name, p.says, EightPreset::KIND)
     }));
     all.extend(rows(band::SUPERSAWS, "Supersaws", |p| {
         (Supersaws::new(*p), p.name, p.says, p.kind)
