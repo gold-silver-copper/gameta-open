@@ -2016,10 +2016,11 @@ fn growing(genre: &str, style: &str, phrase: &str, player: &str, hand: usize) {
                 _ if matches!(genre, "dubstep" | "thall") => journey(&p, "theme", "lead"),
                 _ => None,
             },
-            matches!(
-                style,
-                "mashcore" | "procession" | "crypt" | "atmospheric" | "drag"
-            )
+            (genre == "trap"
+                || matches!(
+                    style,
+                    "mashcore" | "procession" | "crypt" | "atmospheric" | "drag"
+                ))
             .then(|| more_than_one_chord(&p))
             .flatten(),
             matches!(genre, "dubstep" | "thall")
@@ -2064,4 +2065,9 @@ converted! {
     procession: ("dungeon synth", "procession", "theme", "lead|second"),
     fugue: ("baroque", "fugue", "subject", "treble|alto|tenor|bass"),
     concerto: ("baroque", "concerto", "ritornello", "violins"),
+    atlanta: ("trap", "atlanta", "theme", "lead"),
+    pluggnb: ("trap", "pluggnb", "theme", "lead"),
+    ukdrill: ("trap", "ukdrill", "theme", "lead"),
+    phonk: ("trap", "phonk", "theme", "lead"),
+    rage: ("trap", "rage", "theme", "lead"),
 }
