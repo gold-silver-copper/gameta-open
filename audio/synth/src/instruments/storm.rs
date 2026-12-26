@@ -9,9 +9,9 @@
 use dsp::Part as _;
 use dsp::{
     AdaaTanh, Biquad, Clap808, Clap909, Compressor, Cowbell808, Cymbal808, Drum, DrumTone, Hat808,
-    Hat909, Kick, Kick808, Kick909, KsString, Ladder, Metal, MetalTone, Osc, Ride909, Smoother,
-    Snare808, Snare909, Supersaw as DspSupersaw, Svf, Tom808, Tom909, Unison, Wave, White,
-    equal_power, hz, soft,
+    Hat909, Kick808, Kick909, KsString, Ladder, Metal, MetalTone, Osc, Ride909, Smoother, Snare808,
+    Snare909, Supersaw as DspSupersaw, Svf, Tom808, Tom909, Unison, Wave, White, equal_power, hz,
+    soft,
 };
 
 use dsp::{Ring, SR};
