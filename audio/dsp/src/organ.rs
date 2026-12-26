@@ -1565,6 +1565,9 @@ impl Organ {
         self.blows.0 += (blows - self.blows.0) / (ease * rate);
         self.acted.1 += 0.05 * (self.acted.0 - self.acted.1);
         self.acted.0 *= self.acts;
+        if self.acted.0 < 1e-6 {
+            self.acted = (0.0, 0.0);
+        }
         let noise = white * (self.blows.0 + self.acted.1);
         self.blows.1 += self.trunk * (noise - self.blows.1);
         let out = self.registration.gain * (out + self.blows.1);
