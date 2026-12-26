@@ -72,7 +72,7 @@ fn main() {
             .map_or(-1.0, |b| b.at * 240.0 / p.score.chart.bpm.get());
         if let Some(m) = p
             .page
-            .split("(phrase motif ")
+            .split("(phrase motif")
             .nth(1)
             .and_then(|m| m.split("(phrase ").next())
         {

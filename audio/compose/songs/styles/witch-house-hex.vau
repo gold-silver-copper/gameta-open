@@ -29,7 +29,7 @@
   ; Three turns of the circle: the spell with a word more, or two; or undone,
   ; and then the blow is its rhythm.
   (let word '(one-word-more ,on-by))
-  (let undoing (pick '(e mirrored) '(e turned-round) '(e (climbing -1)) '(e (dragged 1))))
+  (let undoing (pick '(e mirrored) '(e turned-round) '(e (climbing -1)) '(e (moved -2))))
   (let order (pick '(o word war words) '(o word words war) '(o war word words)))
   (let edits-of (vau (what) there (if (is what 'word) '(e ,word) (if (is what 'words) '(e ,word ,word) undoing))))
   ; And the chords that each stands on, found once.
@@ -48,7 +48,7 @@
   (let turn-of (vau (k) there
     '(l ,@(gap k) (rewrite theme (back-to motif) ,@(edits-of (nth order k)))
         ,@(chords-if (way-of (before k)) (way-of (nth order k)) shade)
-        ,@(if (is (nth order k) 'war) '(l (rewrite blow (the-rhythm-of theme))) '(l (rewrite reply (answered-low theme))))
+        ,@(if (is (nth order k) 'war) '(l (rewrite blow (the-rhythm-of theme) on-every-one)) '(l (rewrite reply (answered-low theme))))
         (rewrite wheel (thicker ,(+ 1 k)))
         (rewrite circle (hotter 0.04) ,@(if (is (nth order k) 'war) '(l (left-by upper) (joined-by (clap (loop claps))))
           '(l ,@(if (is (before k) 'war) '(l (left-by clap)) '(l)) (joined-by ,reply-line))))
