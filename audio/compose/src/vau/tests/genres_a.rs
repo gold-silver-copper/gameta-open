@@ -16,6 +16,10 @@ use std::rc::Rc;
 use std::time::Instant;
 use synth::instruments::node::Drum;
 
+mod black_metal;
+mod curtain_and_craters;
+mod thall;
+
 /// A genre: the book, its kinds, the phrase that is its tune, and the
 /// groups of a kind's words that are drawn together when they are shuffled.
 struct Genre {
@@ -56,6 +60,7 @@ const GENRES: [Genre; 4] = [
     Genre {
         book: "thall",
         kinds: &["void", "doom", "deathcore", "melodeath"],
+        // (A kind that writes itself calls its tune `theme`: see `thall_tune_of`.)
         tune: "line",
         old: Some(include_str!("genres_a/old-thall.vau")),
         groups: METAL_GROUPS,
@@ -115,6 +120,99 @@ fn kind_text(g: &Genre, kind: &str) -> String {
     books::shelf(&format!("{}-{kind}", g.book)).unwrap_or_default()
 }
 
+/// Whether a kind writes its songs wholly itself: then its words are no
+/// longer the others', and there is nothing to shuffle.
+fn thall_writes_itself(g: &Genre, kind: &str) -> bool {
+    kind_text(g, kind).contains("(op whole-song ")
+}
+
+/// What may be asked of a tune in its key, and what is wrong.
+type TuneLaw = fn(&[sung::Note], i32, Scale) -> Result<(), String>;
+
+/// Whether a tune can be followed, however it is built: something of it comes
+/// again (three notes in one rhythm, going the same ways, at the same place in
+/// the bar: of these tunes with their notes shuffled one in six has that at
+/// most), it hardly leaps, it holds a note, and it is at its top once or twice.
+fn thall_followed(t: &[sung::Note]) -> Result<(), String> {
+    let steps: Vec<f32> = t.windows(2).map(|w| w[1].2 - w[0].2).collect();
+    let leaps = steps.iter().filter(|x| x.abs() > 9.0).count();
+    let in_bar = |at: Q| (at.num().rem_euclid(at.den()), at.den());
+    let cells: Vec<_> = (t.windows(3).zip(steps.windows(2)))
+        .map(|(n, w)| {
+            let long: Vec<Q> = n.iter().map(|n| n.1).collect();
+            let ways: Vec<i32> = w.iter().map(|x| x.total_cmp(&0.0) as i32).collect();
+            (in_bar(n[0].0), long, ways)
+        })
+        .collect();
+    let again = (0..cells.len()).any(|i| cells[i + 1..].contains(&cells[i]));
+    let top = t.iter().map(|n| n.2).fold(f32::MIN, f32::max);
+    let tops = t.iter().filter(|n| n.2 == top).count();
+    let held = t.iter().any(|n| n.1 >= Q::ratio::<1, 4>());
+    let mut no = Vec::new();
+    if 10 * leaps > steps.len() {
+        no.push(format!("{leaps} leaps"));
+    }
+    if !again {
+        no.push("nothing comes again".into());
+    }
+    if !held {
+        no.push("nothing held".into());
+    }
+    if tops > 2 {
+        no.push(format!("{tops} tops"));
+    }
+    if no.is_empty() {
+        Ok(())
+    } else {
+        Err(no.join(", "))
+    }
+}
+
+#[test]
+fn a_thall_tune_that_cannot_be_followed_is_caught() {
+    let tune = |notes: &[(i64, f32)]| {
+        let mut at = 0;
+        let mut all = Vec::new();
+        for (long, midi) in notes {
+            all.push((Q::sixteenths(at), Q::sixteenths(*long), *midi));
+            at += long;
+        }
+        thall_followed(&all).err().unwrap_or_default()
+    };
+    let cell = [(4, 60.0), (2, 62.0), (2, 63.0), (8, 62.0)];
+    let higher = cell.map(|(l, m)| (l, m + 3.0));
+    let good = [cell, higher].concat();
+    assert_eq!(tune(&good), "");
+    let leaping: Vec<_> = (good.iter().enumerate())
+        .map(|(i, (l, m))| (*l, m + 12.0 * (i % 2) as f32))
+        .collect();
+    assert!(tune(&leaping).contains("leaps"));
+    let rambling = [
+        (4, 60.0),
+        (2, 62.0),
+        (3, 61.0),
+        (8, 63.0),
+        (1, 65.0),
+        (6, 64.0),
+        (5, 60.0),
+        (2, 59.0),
+        (7, 62.0),
+    ];
+    assert_eq!(tune(&rambling), "nothing comes again");
+    let twice = [good.clone(), good.clone()].concat();
+    let hurried: Vec<_> = twice.iter().map(|(_, m)| (2, *m)).collect();
+    assert_eq!(tune(&hurried), "nothing held");
+    assert_eq!(tune(&[cell, cell, cell].concat()), "3 tops");
+}
+
+/// The phrase that is a kind's tune.
+fn thall_tune_of(g: &Genre, kind: &str) -> &'static str {
+    match thall_writes_itself(g, kind) && g.tune == "line" {
+        true => "theme",
+        false => g.tune,
+    }
+}
+
 /// A kind made of the others' words.
 fn mixed(g: &'static Genre, draw: u64) -> String {
     let kinds: Vec<Vec<Node>> = (g.kinds.iter())
@@ -124,7 +222,8 @@ fn mixed(g: &'static Genre, draw: u64) -> String {
     let mut out = Vec::new();
     for forms in &kinds {
         for f in forms {
-            if op_name(f).is_some_and(|n| !contract.contains(&n)) {
+            // (With the books they are written in.)
+            if f.head() == Some("use") || op_name(f).is_some_and(|n| !contract.contains(&n)) {
                 out.push(f.to_string());
             }
         }
@@ -158,9 +257,17 @@ fn shelf_for(g: &'static Genre, d: Draw) -> impl Fn(&str) -> Option<String> + Cl
     }
 }
 
-/// The page song `number` is when its kind is drawn so.
-fn written(g: &'static Genre, d: Draw, number: u64) -> Result<String, String> {
-    let shelf = shelf_for(g, d);
+/// The page song `number` is when its kind is drawn so, and how many steps it
+/// took to write.
+fn written(g: &'static Genre, d: Draw, number: u64) -> Result<(String, u32), String> {
+    written_from(g, shelf_for(g, d), number)
+}
+
+fn written_from(
+    g: &'static Genre,
+    shelf: impl Fn(&str) -> Option<String> + 'static,
+    number: u64,
+) -> Result<(String, u32), String> {
     let text = shelf(g.book).ok_or("no book")?;
     let genre = g.book.replace('-', " ");
     let mut ev = Eval::new(Box::new(shelf));
@@ -182,7 +289,8 @@ fn written(g: &'static Genre, d: Draw, number: u64) -> Result<String, String> {
             // (A player may be named in a phrase alone.)
             let all = c.list().and_then(|l| l.get(1..)).unwrap_or_default();
             let hired = all.iter().map(|n| books::hired(n, all));
-            Ok(page(&crate::vau::metre::fitted(hired.collect())))
+            let page = page(&crate::vau::metre::fitted(hired.collect()));
+            Ok((page, ev.steps()))
         }
         other => Err(format!("{number}: wrote {}", other.kind())),
     }
@@ -195,10 +303,12 @@ struct Played {
     /// Whose part the engine had to move by octaves.
     moved: Vec<String>,
     seconds: f64,
+    /// What its page took to write.
+    steps: u32,
 }
 
 fn played(g: &'static Genre, d: Draw, number: u64) -> Result<Played, String> {
-    let page = written(g, d, number)?;
+    let (page, steps) = written(g, d, number)?;
     let s = song("page", &page, shelf_for(g, d)).map_err(|e| format!("{number}: {e}"))?;
     play::MOVED.lock().unwrap().clear();
     let (score, said) = play::score(&s).map_err(|e| format!("{number}: {}", e.0))?;
@@ -211,6 +321,7 @@ fn played(g: &'static Genre, d: Draw, number: u64) -> Result<Played, String> {
         said,
         moved,
         seconds,
+        steps,
     })
 }
 
@@ -1100,6 +1211,10 @@ fn fugue(p: &Played, g: &'static Genre, d: Draw, number: u64) -> Option<Fugue> {
 const NUMBERS: std::ops::Range<u64> = 500..540;
 const ALL: std::ops::Range<u64> = 500..560;
 
+/// The steps half the songs of a kind are written in, at the most. (The dearest
+/// is thall's melodeath with 310,000 of the 2,000,000 any song may take.)
+const STEPS: f64 = 400_000.0;
+
 struct Of {
     played: Vec<Played>,
     faults: Vec<String>,
@@ -1178,7 +1293,7 @@ fn sameness(g: &'static Genre, kind: &'static str, all: &[Played]) -> Vec<(Strin
             .unwrap_or_default()
     });
     let rhythms = all.iter().map(|p| {
-        let t = alone(p, g, d, g.tune).map_or(Vec::new(), |t| t.0);
+        let t = alone(p, g, d, thall_tune_of(g, kind)).map_or(Vec::new(), |t| t.0);
         let l: Vec<String> = t
             .iter()
             .map(|x| format!("{}", x.1.to_f64() * 4.0))
@@ -1186,7 +1301,7 @@ fn sameness(g: &'static Genre, kind: &'static str, all: &[Played]) -> Vec<(Strin
         l.join(" ")
     });
     let tunes = all.iter().map(|p| {
-        let t = alone(p, g, d, g.tune).map_or(Vec::new(), |t| t.0);
+        let t = alone(p, g, d, thall_tune_of(g, kind)).map_or(Vec::new(), |t| t.0);
         let l: Vec<String> = t
             .windows(2)
             .map(|x| format!("{}", x[1].2 - x[0].2))
@@ -1266,7 +1381,16 @@ fn marks(g: &'static Genre) -> (Vec<String>, Vec<String>) {
         );
         let mut shuffled = Vec::new();
         let mut refused = 0;
-        for (k, kind) in g.kinds.iter().enumerate() {
+        // (Of kinds that write themselves the songs change names instead:
+        // what tells them apart must not tell those.)
+        let own = g.kinds.iter().any(|k| thall_writes_itself(g, k));
+        if own {
+            for (i, (_, row)) in rows.iter().enumerate() {
+                let any = seed::mix(seed::from_text(g.book), i as u64) % g.kinds.len() as u64;
+                shuffled.push((any as usize, row.clone()));
+            }
+        }
+        for (k, kind) in g.kinds.iter().enumerate().filter(|_| !own) {
             for n in NUMBERS {
                 let draw = seed::mix(seed::from_text(kind), n);
                 match played(g, Draw::Mixed(draw), n) {
@@ -1297,13 +1421,18 @@ fn marks(g: &'static Genre) -> (Vec<String>, Vec<String>) {
             check(false, format!("{kind}: nothing played to mark"));
             continue;
         }
-        let fails: Vec<String> = (of.played.iter())
-            .filter_map(|p| match alone(p, g, d, g.tune) {
-                Some((t, key, mode)) => sung::singable(&t, key, mode).err(),
-                None => Some("no tune".into()),
-            })
-            .collect();
-        let sing = 1.0 - fails.len() as f64 / of.played.len().max(1) as f64;
+        let own = g.book == "thall" && thall_writes_itself(g, kind);
+        let by = |law: TuneLaw| -> Vec<String> {
+            (of.played.iter())
+                .filter_map(|p| match alone(p, g, d, thall_tune_of(g, kind)) {
+                    Some((t, key, mode)) => law(&t, key, mode).err(),
+                    None => Some("no tune".into()),
+                })
+                .collect()
+        };
+        let without = |fails: &[String]| 1.0 - fails.len() as f64 / of.played.len().max(1) as f64;
+        let fails = by(sung::singable);
+        let sing = without(&fails);
         // (A concerto's tune is in its tutti; the void's is hardly one.)
         let least = match kind {
             "concerto" => 0.0,
@@ -1311,10 +1440,24 @@ fn marks(g: &'static Genre) -> (Vec<String>, Vec<String>) {
             "fugue" => 0.2,
             _ => 0.8,
         };
-        check(
-            sing >= least,
-            format!("Q1 {kind} singable {sing:.2} {:?}", fails.first()),
-        );
+        if own {
+            // (`singable` asks for four notes said again exactly: it was made
+            // of one bar said three times, and every thall came to be that.)
+            let fails = by(|t, _, _| thall_followed(t));
+            check(
+                without(&fails) >= 0.9,
+                format!(
+                    "Q1 {kind} can be followed {:.2} (singable, as others are asked: {sing:.2}) {:?}",
+                    without(&fails),
+                    fails.first()
+                ),
+            );
+        } else {
+            check(
+                sing >= least,
+                format!("Q1 {kind} singable {sing:.2} {:?}", fails.first()),
+            );
+        }
         if let (Some(old), Some(_)) = (&old, g.old) {
             let was = share(&old.played, |p| leans_on_the_chord(p, g, Draw::Old));
             let now = share(&of.played, |p| leans_on_the_chord(p, g, d));
@@ -1333,10 +1476,16 @@ fn marks(g: &'static Genre) -> (Vec<String>, Vec<String>) {
                     size(old)
                 ),
             );
-            let secs = of.secs * 40.0 / 60.0;
+            // (What it costs to write is counted in steps: a clock tells as
+            // much of who else is on the machine, and is only read out.)
+            let steps = median(of.played.iter().map(|p| f64::from(p.steps)).collect());
             check(
-                secs <= 10.0,
-                format!("Q7 {kind} {secs:.2} s for 40 (old {:.2})", old.secs),
+                steps <= STEPS,
+                format!(
+                    "Q7 {kind} takes {steps:.0} steps to write, {:.2} s for 40 (old {:.2})",
+                    of.secs * 40.0 / 60.0,
+                    old.secs
+                ),
             );
             let slows = |of: &Of| share(&of.played, |p| p.page.contains("(slows 1)"));
             check(
@@ -1697,7 +1846,7 @@ fn every_voice_of_a_fugue_has_every_note_it_is_given() {
         .collect();
     assert!(wrong.is_empty(), "{}: {wrong:#?}", wrong.len());
     // Sung two octaves up it is caught.
-    let page = written(g, Draw::Kind("fugue"), 700).unwrap();
+    let page = written(g, Draw::Kind("fugue"), 700).unwrap().0;
     let up = page.replacen("(over ground) weave", "(high (high weave))", 1);
     assert_ne!(up, page);
     let s = song("page", &up, books::shelf).unwrap();
@@ -1707,6 +1856,7 @@ fn every_voice_of_a_fugue_has_every_note_it_is_given() {
         said: Vec::new(),
         moved: Vec::new(),
         seconds: 0.0,
+        steps: 0,
     };
     assert!(!not_theirs(&high).is_empty());
 }
