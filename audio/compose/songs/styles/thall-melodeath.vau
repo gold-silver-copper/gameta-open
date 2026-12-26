@@ -44,27 +44,29 @@
 ; ---- Its scenes ----
 (op runs-ahead (said) here
   '(s (rewrite theme (back-to motif) diminished) (rewrite thirds (back-to theme) (moved-by 2)) (rewrite way (back-to first-way) (stepped ,(nth said 5))) (rewrite riff (back-to first-riff) (upon way)) (rewrite verse (hotter 0.04) (joined-by (lead (loop (free theme)))) (joined-by (twin (loop (free thirds))))) verse))
-(op sings-as-one () here
-  (pick '(s (rewrite riff (sung-with theme)) (rewrite hands half-timed) (rewrite chorus (hotter 0.03)) chorus (rewrite hands full-timed))
-        '(s (rewrite riff (sung-with theme)) (rewrite chorus (hotter 0.03)) chorus)))
+(op sings-as-one (by-halves) here
+  '(s (rewrite riff (sung-with theme)) ,@(at-half by-halves '(s (rewrite chorus (hotter 0.03)) chorus))))
+; Over half the pace, or not.
+(op at-half (by-halves goes) here
+  (if by-halves '(s (rewrite hands half-timed) ,@goes (rewrite hands full-timed)) goes))
 ; A duel: the tune shared out, a bar from one guitar and that bar upside down
 ; from the other, over runs of the keys and chords left hanging; and once more
 ; with everything twice as fast.
 (op shares-out (how-fast) here
   '(s (rewrite asks (back-to theme) replied ,@how-fast (bars-only 1)) (rewrite tells (back-to theme) replied ,@how-fast (bars-only 0)) duel))
 (op duels () here '(s ,@(shares-out '(p)) ,@(shares-out '(p diminished))))
-; Its runs slammed, over half the pace.
-(op stops-short () here '(s (rewrite riff (back-to first-riff) (upon way) slammed) (rewrite hands half-timed) verse (rewrite hands full-timed)))
+; Its runs slammed; over half the pace, where the chorus was not.
+(op stops-short (by-halves) here '(s (rewrite riff (back-to first-riff) (upon way) slammed) ,@(at-half by-halves '(s verse))))
 ; What happens once in a song, and not in the next: a duel, the two guitars
 ; alone together, a breakdown, the tune twice as fast. (The breakdown never
 ; first or last: the feet that change for it have to be heard.)
-(op middle-of-it (said) here
+(op middle-of-it (said half) here
   (pick '(s ,@(duels) ,@(runs-ahead said))
-        '(s together ,@(stops-short) ,@(runs-ahead said))
-        '(s ,@(shares-out '(p)) ,@(stops-short) ,@(runs-ahead said))
-        '(s together ,@(stops-short) ,@(shares-out '(p diminished)))))
-(op end-of-middle () here
-  (pick (duels) '(s together ,@(stops-short) ,@(shares-out '(p diminished))) '(s ,@(shares-out '(p)) together)))
+        '(s together ,@(stops-short (- 1 half)) ,@(runs-ahead said))
+        '(s ,@(shares-out '(p)) ,@(stops-short (- 1 half)) ,@(runs-ahead said))
+        '(s together ,@(stops-short (- 1 half)) ,@(shares-out '(p diminished)))))
+(op end-of-middle (half) here
+  (pick (duels) '(s together ,@(stops-short (- 1 half)) ,@(shares-out '(p diminished))) '(s ,@(shares-out '(p)) together)))
 (op comes-back () here
   '(s (rewrite theme (back-to motif)) (rewrite thirds (back-to theme) (moved-by 2)) (rewrite way (back-to first-way)) (rewrite riff (back-to first-riff))
       (rewrite chorus the-finale (joined-by (keys (loop figure)))) chorus))
@@ -73,17 +75,17 @@
         '(s (section 8 open ,(about 0.31) (over way) (keys (loop figure)) (lead (loop (far (free theme))))))
         '(s (section 4 open ,(about 0.43) (over way) (guitars (far (loop wall))) (lead (loop (free theme)))))
         '(s (section 4 open ,(about 0.67) (over way) (drums (par (loop (stomped riff)) (loop hands))) (guitars (loop wall)) (bass (loop deep))))))
-(op md-ways (said) here
+(op md-ways (said half) here
   (pick
     ; Verse and chorus twice, a calm; all at once, and the middle of it.
     '(s ,@(md-opens) verse chorus ,@(moves-whole (nth said 2) (nth said 1)) (rewrite verse (hotter 0.03)) verse chorus (rewrite theme bare) calm
-        ,@(moves-whole (nth said 4) (nth said 3)) ,@(sings-as-one) ,@(middle-of-it said) ,@(comes-back))
+        ,@(moves-whole (nth said 4) (nth said 3)) ,@(sings-as-one half) ,@(middle-of-it said half) ,@(comes-back))
     ; The chorus first; the tune goes out, and everyone goes to it.
-    '(s ,@(md-opens) chorus verse ,@(moves-whole (nth said 4) (nth said 3)) (rewrite chorus (hotter 0.03)) chorus ,@(sings-as-one) (rewrite theme bare) calm ,@(moves-whole (nth said 2) (nth said 1)) ,@(middle-of-it said) ,@(comes-back))
+    '(s ,@(md-opens) chorus verse ,@(moves-whole (nth said 4) (nth said 3)) (rewrite chorus (hotter 0.03)) chorus ,@(sings-as-one half) (rewrite theme bare) calm ,@(moves-whole (nth said 2) (nth said 1)) chorus ,@(middle-of-it said half) ,@(comes-back))
     ; A calm early, and then no rest.
-    '(s ,@(md-opens) verse chorus (rewrite theme bare) calm ,@(moves-whole (nth said 2) (nth said 1)) (rewrite verse (hotter 0.04)) verse (rewrite chorus (hotter 0.02)) chorus ,@(middle-of-it said) ,@(moves-whole (nth said 4) (nth said 3)) ,@(sings-as-one) ,@(comes-back))
+    '(s ,@(md-opens) verse chorus (rewrite theme bare) calm ,@(moves-whole (nth said 2) (nth said 1)) (rewrite verse (hotter 0.04)) verse (rewrite chorus (hotter 0.02)) chorus ,@(middle-of-it said half) ,@(moves-whole (nth said 4) (nth said 3)) ,@(sings-as-one half) ,@(comes-back))
     ; The solo in the middle, and the verse once more after it.
-    '(s ,@(md-opens) verse chorus ,@(runs-ahead said) (rewrite theme (back-to motif) bare) calm ,@(moves-whole (nth said 4) (nth said 3)) (rewrite rule (and-then (cut-short 1))) (rewrite verse (hotter 0.03)) verse ,@(sings-as-one) ,@(end-of-middle) ,@(comes-back))))
+    '(s ,@(md-opens) verse chorus ,@(runs-ahead said) (rewrite theme (back-to motif) bare) calm ,@(moves-whole (nth said 4) (nth said 3)) (rewrite rule (and-then (cut-short 1))) (rewrite verse (hotter 0.03)) verse ,@(sings-as-one half) ,@(end-of-middle half) ,@(comes-back))))
 (op md-close (way) here
   ; (Or the riff stays to the last bar, near and quiet, and the tune with it.)
   (pick '(section 8 close ,(about 0.29) (over way) (guitars (leave 4 (loop wall))) ,@(pick '(l (keys (leave 4 (loop figure)))) '(l (lead (leave 4 (loop (far (free theme)))))) '(l (keys (leave 4 (loop figure))) (lead (leave 4 (loop (far (free theme)))))))
@@ -95,7 +97,7 @@
   (let turn (turn-for six (between 1 3) '(ways) 9 1))
   (let way (homed (nth six turn)))
   (let said (thall-moves motif-is way turn (new-end) (journey) 1))
-  (let goes (with-rests (md-ways said) '(hard verse chorus) 2 (pick 'gap 'gap 'calm)))
+  (let goes (with-rests (md-ways said (pick 0 1)) '(hard verse chorus) 2 (pick 'gap 'gap 'calm)))
   '(page
     ; melodeath: a gallop, and the tune that breaks it
     (use "rewriting")
