@@ -868,7 +868,7 @@ fn what_a_player_turns_is_heard_and_stays_a_sound() {
                 level(&other, 0.0, 1.0) > was - 30.0,
                 "{name} {what}: nothing of it is heard"
             );
-            if !matches!(what, "flutter" | "growl" | "sing" | "hand" | "unsteady") {
+            if !matches!(what, "flutter" | "growl" | "sing" | "hand") {
                 let off = cents(span(&x, 0.5, 1.0), hz(n));
                 assert!(off.abs() < 30.0, "{name} {what}: {off} cents off");
             }
