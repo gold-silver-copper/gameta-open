@@ -107,7 +107,7 @@ fn a_riff_is_written_whole(p: &Piece) -> Wrong {
         if bad || riff[0].1[0] != 0 {
             return Some(format!("{}: {riff:?}", v.said));
         }
-        ruined |= v.said.contains("gutted");
+        ruined |= ["gutted", "drawn-out"].iter().any(|e| v.said.contains(e));
         if !ruined && [0, 2].iter().any(|k| riff[*k].1 != first[*k].1) {
             return Some(format!("bar {}: {} breaks all of it", v.from + 1.0, v.said));
         }
@@ -120,13 +120,19 @@ fn a_riff_is_written_whole(p: &Piece) -> Wrong {
     None
 }
 
-/// The breakdown leaves less than half of it; it comes back as it was, and
-/// ends on one blow at home.
+/// The breakdown leaves less than half of it, or, where it is only slower, two
+/// strokes in three; it comes back as it was, and ends on one blow at home.
 fn a_riff_comes_home(p: &Piece) -> Wrong {
     let (first, became) = lives(p);
     let count = |r: &[Bar]| r.iter().map(|b| b.1.len()).sum::<usize>();
     let least = became.iter().map(|b| count(&b.1)).min().unwrap_or(99);
-    if 2 * least >= count(&first) {
+    let slow = became.iter().any(|b| b.0.said.contains("drawn-out"));
+    let left = if slow {
+        3 * least > 2 * count(&first)
+    } else {
+        2 * least >= count(&first)
+    };
+    if left {
         return Some(format!("{least} of {} strokes left", count(&first)));
     }
     // (As it was first heard, where on the neck too; and after that it is only
@@ -157,7 +163,11 @@ fn a_riff_comes_home(p: &Piece) -> Wrong {
 fn one_string_moves_the_band(p: &Piece) -> Wrong {
     for s in scenes(p).iter().filter(|s| s.role != "rise") {
         let mut hand = struck(p, s, "guitars", a_note);
-        hand.extend(struck(p, s, "twin", a_note));
+        // (Where the second guitar has the riff at another pace, the feet are
+        // the first's.)
+        if !p.page.contains("drawn-out") {
+            hand.extend(struck(p, s, "twin", a_note));
+        }
         let feet = struck(p, s, "drums", |x| *x == Sound::Kick);
         let low = struck(p, s, "bass", a_note);
         if feet.is_empty() || hand.is_empty() {
@@ -302,11 +312,10 @@ fn void_is_a_song() {
 }
 
 /// Bars, kind and players of each scene: 36 ways of 40.
-#[test]
-fn void_songs_go_their_own_ways() {
+fn go_their_own_ways(style: &str) {
     let mut ways = BTreeSet::new();
     for n in SONGS {
-        let p = styled("thall", "void", n).unwrap();
+        let p = styled("thall", style, n).unwrap();
         let way: Vec<String> = (scenes(&p).iter())
             .map(|s| {
                 let who: BTreeSet<&str> = (p.beats.iter())
@@ -318,5 +327,28 @@ fn void_songs_go_their_own_ways() {
             .collect();
         ways.insert(way.join("|"));
     }
-    assert!(ways.len() >= 36, "{} ways of 40", ways.len());
+    assert!(ways.len() >= 36, "{style}: {} ways of 40", ways.len());
+}
+
+#[test]
+fn void_songs_go_their_own_ways() {
+    go_their_own_ways("void");
+}
+
+#[test]
+fn doom_keeps_its_riff_until_it_slows() {
+    hold("doom", a_riff_is_written_whole);
+    hold("doom", a_riff_comes_home);
+}
+
+#[test]
+fn doom_is_one_string_on_its_chords() {
+    hold("doom", one_string_moves_the_band);
+    hold("doom", the_riff_walks_with_the_chords);
+}
+
+#[test]
+fn doom_is_a_song_and_no_two_go_one_way() {
+    hold("doom", it_is_a_song);
+    go_their_own_ways("doom");
 }
