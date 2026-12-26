@@ -404,7 +404,7 @@ pub const WITCH_VOICE: ChoirPreset = ChoirPreset {
     says: "one old voice slowed until it is too big for a man: ooh, half of it breath",
     choir: Choir::of(&[SLOWED], 1, Vowel::Ooh, (0.2, 0.6), true, 0.08, 3.2).manner(Manner {
         swing: 0.7,
-        air: 0.35,
+        air: 0.12,
         age: 0.6,
         ..Manner::SOLO
     }),

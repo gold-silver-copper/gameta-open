@@ -1002,13 +1002,13 @@ impl Singer {
         let through_folds = self.caught * flow + (1.0 - self.caught) * 0.5;
         let hissed =
             (0.003 + 0.035 * (1.0 - e) * (1.0 - e)) * self.who.hiss * self.led.air.min(1.0)
-                + 0.12 * air;
+                + 0.3 * air;
         let hiss =
             self.noise.sample() * hissed * (through_folds + 0.3 * air * (1.0 - through_folds));
         // (The corners are the pulse's, sharper the harder it is sung;
         // the hiss is made in the gap itself, and is as dull however
         // hard.)
-        let pulse = self.press * through_folds * self.caught * self.pulse * (1.0 - air * air);
+        let pulse = self.press * through_folds * self.caught * self.pulse * (1.0 - air);
         self.tilt += self.corners * (pulse - self.tilt);
         self.hiss += self.gap * (self.press * hiss - self.hiss);
         let source = self.tilt + self.hiss;
