@@ -1186,3 +1186,81 @@ fn smooth_wobble_and_smooth_growl_keep_zero_fold_fm_throat_and_cut_harshness() {
         mids[0]
     );
 }
+
+#[test]
+fn sidechain_pump_ducks_on_live_and_taped_kicks_within_12_db_and_recovers() {
+    let make = |drums_phrase: &str, pump_setting: &str| {
+        let text = format!(
+            "(phrase groove (grid (kick \"X---X---X---X---\")))
+{drums_phrase}
+(phrase chordsline (chords (1 4) (6 4)))
+(song t (bpm 120) (key d minor)
+  (players
+    (drums tr808 (level -80) (room -80))
+    (pad dark-pads (level 0) (room -80) {pump_setting}))
+  (section 4 full (drums (loop beat)) (pad (loop chordsline))))"
+        );
+        crate::vau::song("t", &text, |_| None).unwrap()
+    };
+
+    // Default off: no gain curve attached on an unpumped pad.
+    let plain = make("(phrase beat groove)", "");
+    let plain_score = play::score(&plain).unwrap().0;
+    for (name, part) in plain_score.parts() {
+        if *name == "pad"
+            && let crate::pattern::score::Part::Pads(p) = part
+            && let crate::pattern::score::Out::Strip(s) = &p.out
+        {
+            assert!(s.gain.is_none(), "unpumped pad must keep strip.gain None");
+        }
+    }
+
+    // Both live kit kicks and taped (reel) kicks duck cleanly up to 12 dB and
+    // recover before the next beat (at 120 BPM, beat = 0.50 s).
+    for (tag, phrase) in [
+        ("live", "(phrase beat groove)"),
+        ("tape", "(phrase beat (reel 150 0.4 groove))"),
+    ] {
+        let song = make(phrase, "(pump 0.95 0.90)");
+        let mut score = play::score(&song).unwrap().0;
+        let mut min_db = 0.0f32;
+        let mut max_db = f32::NEG_INFINITY;
+        let mut saw_pad = false;
+        for (name, part) in score.parts() {
+            if *name == "pad"
+                && let crate::pattern::score::Part::Pads(p) = part
+                && let crate::pattern::score::Out::Strip(s) = &p.out
+            {
+                saw_pad = true;
+                let g = s.gain.as_ref().expect("pumped pad must have gain curve");
+                for &(_, v) in g.points() {
+                    min_db = min_db.min(v);
+                    max_db = max_db.max(v);
+                }
+            }
+        }
+        assert!(saw_pad, "{tag}: missing pad part");
+        assert!(
+            (-12.05..=-10.0).contains(&min_db),
+            "{tag}: pump dip {min_db:.2} dB should clamp <= 12 dB"
+        );
+        assert!(max_db <= 0.01, "{tag}: pump must never boost ({max_db:.2})");
+
+        transparent(&mut score);
+        let audio = render(&score, 0.0).unwrap();
+        // Check bar 2 beat 1 (t = 2.0 bars = 4.0 s): ducked right after kick
+        // (10..55 ms) vs recovered right before beat 2 (410..480 ms).
+        let kick_frame = frame(2.0, 120.0, RATE_F);
+        let dip_a = kick_frame + (0.010 * RATE_F) as usize;
+        let dip_b = kick_frame + (0.055 * RATE_F) as usize;
+        let rec_a = kick_frame + (0.410 * RATE_F) as usize;
+        let rec_b = kick_frame + (0.480 * RATE_F) as usize;
+        let dip_rms = f64::from(dsp::measure::rms(&audio[2 * dip_a..2 * dip_b]));
+        let rec_rms = f64::from(dsp::measure::rms(&audio[2 * rec_a..2 * rec_b]));
+        let drop_db = 20.0 * (rec_rms / dip_rms.max(1e-9)).log10();
+        assert!(
+            drop_db >= 6.0,
+            "{tag}: expected >= 6 dB pump contrast across beat, got {drop_db:.2} dB"
+        );
+    }
+}
