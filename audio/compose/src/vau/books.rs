@@ -88,6 +88,11 @@ pub(super) const STYLES: &[(&str, &str, &str)] = &[
         "drag",
         include_str!("../../songs/styles/witch-house-drag.vau"),
     ),
+    (
+        "witch-house",
+        "chapel",
+        include_str!("../../songs/styles/witch-house-chapel.vau"),
+    ),
 ];
 
 /// Kinds a book can write by name ([`write_as`]) and never draws, as above; a
