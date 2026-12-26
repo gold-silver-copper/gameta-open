@@ -75,14 +75,8 @@
   ; (`in-its-bar`: a bar of it does not begin before that, for in the one before
   ; the 808 may be heard, and in this one not.)
   (let room-for (if (* in-its-bar written) written (- (+ written (note-beats from)) (if said 1/4 1/16))))
-  ; (One that takes more than two beats, and may say so, sets out on an eighth:
-  ; that is where it is however much the band swings. It says how slow it is from
-  ; there.)
-  (let on-an-eighth (* said (< 2 wished) (< 2 room-for)))
-  (let near (/ (floor (+ 1/2 (* 2 wished))) 2))
-  (let sets-out (if on-an-eighth (if (< room-for near) (/ (floor (* 2 room-for)) 2) near) (if (< room-for wished) room-for wished)))
-  (if (+ on-an-eighth (< room-for wished))
-    '(way ,(- written sets-out) (m (slide ,(/ (floor (/ (* 540000 sets-out slowed) (* distance (the bpm there)))) 100))))
+  (if (< room-for wished)
+    '(way ,(- written room-for) (m (slide ,(/ (floor (/ (* 540000 room-for slowed) (* distance (the bpm there)))) 100))))
     '(way ,(- written wished) (m ,@(if said '(m (slide ,seconds)) '(m))))))
 ; A hundred times the seconds until it is there, if it slides in nine tenths.
 (op half-steps-off (from to scale-of) here
