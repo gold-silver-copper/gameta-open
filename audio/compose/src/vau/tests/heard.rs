@@ -781,7 +781,7 @@ fn a_broken_chord_is_not_the_tune_of_a_song() {
     let s = &there.scenes[0];
     let broken = [(0, 62), (48, 65), (96, 69), (144, 74), (192, 65), (240, 62)];
     assert!(there.breaks_a_chord(s, &broken.to_vec()));
-    let again = [(0, 62), (48, 65), (96, 69), (192, 65), (240, 62), (288, 69)];
+    let again = [(0, 62), (48, 65), (96, 69), (192, 65), (240, 62), (288, 70)];
     assert!(there.breaks_a_chord(s, &again.to_vec()));
     let hole = [(0, 62), (48, 65), (96, 69), (240, 65), (288, 62), (336, 69)];
     assert!(!there.breaks_a_chord(s, &hole.to_vec()));
