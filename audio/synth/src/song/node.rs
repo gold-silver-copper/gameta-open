@@ -105,6 +105,11 @@ pub struct PortSpec {
     /// What it does, in a line: nothing where the word means the same on every
     /// instrument ([`crate::instruments::words`]).
     pub says: &'static str,
+    /// The least a page can say. Under it is the default of a port that has
+    /// none a page could name, because its player goes by habit:
+    pub least: f32,
+    /// what that is, in a line (else nothing).
+    pub habit: &'static str,
 }
 
 /// One modulation output: a per-sample signal the node writes, in a declared

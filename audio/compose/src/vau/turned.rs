@@ -59,12 +59,15 @@ pub fn knobs(i: Instrument) -> Vec<&'static PortSpec> {
 pub fn listed(i: Instrument) -> Vec<String> {
     (knobs(i).iter())
         .map(|p| {
+            let own = match p.habit {
+                "" => p.default.to_string(),
+                habit => format!("({habit})"),
+            };
             format!(
-                "{:<14} {:>6} to {:<6} own {:<6} {}",
+                "{:<14} {:>6} to {:<6} own {own:<6} {}",
                 p.word,
-                p.lo,
+                p.least,
                 p.hi,
-                p.default,
                 words::says(p)
             )
         })
@@ -223,10 +226,10 @@ pub fn setting(i: Instrument, called: &str, s: &Node, v: &[f32]) -> R<Option<(&'
         return Ok(None);
     };
     let at = s.list().and_then(|l| l.get(1)).unwrap_or(s);
-    if !(p.lo..=p.hi).contains(x) {
+    if !(p.least..=p.hi).contains(x) {
         return at.fault(format!(
             "{called}'s {word} goes from {} to {}, not {x}",
-            p.lo, p.hi
+            p.least, p.hi
         ));
     }
     Ok(Some((p.word, *x)))
@@ -272,10 +275,10 @@ pub fn lines(p: &Player, events: &[Event]) -> Result<Vec<Turned>, Refused> {
         let own = p.own(knob);
         let (from, to) = to.unwrap_or((own, own));
         for x in [from, to] {
-            if !(knob.lo..=knob.hi).contains(&x) {
+            if !(knob.least..=knob.hi).contains(&x) && x != own {
                 return Err(Refused(format!(
                     "{}: {}'s {word} goes from {} to {}, not {x}",
-                    e.by, p.name, knob.lo, knob.hi
+                    e.by, p.name, knob.least, knob.hi
                 )));
             }
         }
@@ -299,7 +302,7 @@ pub fn lines(p: &Player, events: &[Event]) -> Result<Vec<Turned>, Refused> {
         if all.is_none() && own == knob.default {
             continue;
         }
-        let line = drawn(all.map_or(&[], |s| &s.1), own)?;
+        let line = drawn(all.map_or(&[], |s| &s.1), own, knob.least)?;
         out.push(Turned {
             word: knob.word,
             line,
@@ -309,8 +312,9 @@ pub fn lines(p: &Player, events: &[Event]) -> Result<Vec<Turned>, Refused> {
 }
 
 /// The line through all of these, `own` between them. From one to the next it
-/// goes in a sixty-fourth of a bar, and is there as the next begins.
-fn drawn(all: &[While], own: f32) -> Result<Line, Refused> {
+/// goes in a sixty-fourth of a bar, and is there as the next begins; but from
+/// habit (under `least`) and back at once: there is no way between.
+fn drawn(all: &[While], own: f32, least: f32) -> Result<Line, Refused> {
     let mut cuts: BTreeSet<Q> = all.iter().flat_map(|w| [w.at, w.end]).collect();
     cuts.insert(Q::ZERO);
     let cuts: Vec<Q> = cuts.into_iter().filter(|q| *q >= Q::ZERO).collect();
@@ -349,7 +353,11 @@ fn drawn(all: &[While], own: f32) -> Result<Line, Refused> {
             continue;
         }
         let long = to.minus(*from)?;
-        let slope = Q::ratio::<1, 64>().min(long.scale(Q::ratio::<1, 4>())?);
+        let way = match (next < least) == (b < least) {
+            true => Q::ratio::<1, 64>(),
+            false => Q::ratio::<1, 2048>(),
+        };
+        let slope = way.min(long.scale(Q::ratio::<1, 4>())?);
         let share = (slope.to_f64() / long.to_f64()) as f32;
         go(to.minus(slope)?, b + (a - b) * share)?;
     }

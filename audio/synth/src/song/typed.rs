@@ -293,8 +293,8 @@ impl<K> NodeRef<K> {
 macro_rules! kind {
     ($kind:ty {
         hit: $hit:ty,
-        ports: { $($name:ident : $unit:ty = $scope:ident($lo:expr, $hi:expr, $default:expr $(, dry = $dry:expr)?) $([$($role:ident),* $(,)?])? $(as $word:literal $(: $says:literal)?)?),* $(,)? },
-        $(planned: { $($pword:literal : $punit:ty = ($plo:expr, $phi:expr, $pdefault:expr) $(: $psays:literal)?),* $(,)? },)?
+        ports: { $($name:ident : $unit:ty = $scope:ident($lo:expr, $hi:expr, $default:expr $(, dry = $dry:expr)?) $([$($role:ident),* $(,)?])? $(as $word:literal $(own $least:literal $habit:literal)? $(: $says:literal)?)?),* $(,)? },
+        $(planned: { $($pword:literal : $punit:ty = ($plo:expr, $phi:expr, $pdefault:expr) $(own $pleast:literal $phabit:literal)? $(: $psays:literal)?),* $(,)? },)?
         $(mods: { $($mname:ident : ($mlo:expr, $mhi:expr)),* $(,)? },)?
         shape: $shape:expr,
         make: $make:expr,
@@ -308,10 +308,10 @@ macro_rules! kind {
         impl $crate::song::Kind for $kind {
             type Hit = $hit;
             const PORTS: &'static [$crate::song::PortSpec] = &[$(
-                $crate::kind!(@port $scope, $name, $unit, $lo, $hi, $default, $crate::kind!(@or [$($dry)?] $default), [$($($role),*)?], [$($word $(: $says)?)?])
+                $crate::kind!(@port $scope, $name, $unit, $lo, $hi, $default, $crate::kind!(@or [$($dry)?] $default), [$($($role),*)?], [$($word $(own $least $habit)? $(: $says)?)?])
             ),*];
             const PLANNED: &'static [$crate::song::PortSpec] = &[$($(
-                $crate::kind!(@port Block, planned, $punit, $plo, $phi, $pdefault, $pdefault, [], [$pword $(: $psays)?])
+                $crate::kind!(@port Block, planned, $punit, $plo, $phi, $pdefault, $pdefault, [], [$pword $(own $pleast $phabit)? $(: $psays)?])
             ),*)?];
             const MODS: &'static [$crate::song::ModSpec] = &[$($($crate::song::ModSpec {
                 name: stringify!($mname),
@@ -342,22 +342,22 @@ macro_rules! kind {
     (@said $s:literal) => { $s };
     (@or [] $d:expr) => { $d };
     (@or [$v:expr] $d:expr) => { $v };
-    (@port Strike, $name:ident, $unit:ty, $lo:expr, $hi:expr, $default:expr, $dry:expr, [$($role:ident),*], [$($word:literal $(: $says:literal)?)?]) => {
-        $crate::kind!(@spec Note, Audio, Strike, $name, $unit, $lo, $hi, $default, $dry, [$($role),*], [$($word $(: $says)?)?])
+    (@port Strike, $name:ident, $unit:ty, $lo:expr, $hi:expr, $default:expr, $dry:expr, [$($role:ident),*], [$($word:literal $(own $least:literal $habit:literal)? $(: $says:literal)?)?]) => {
+        $crate::kind!(@spec Note, Audio, Strike, $name, $unit, $lo, $hi, $default, $dry, [$($role),*], [$($word $(own $least $habit)? $(: $says)?)?])
     };
-    (@port Held, $name:ident, $unit:ty, $lo:expr, $hi:expr, $default:expr, $dry:expr, [$($role:ident),*], [$($word:literal $(: $says:literal)?)?]) => {
-        $crate::kind!(@spec Note, Audio, Held, $name, $unit, $lo, $hi, $default, $dry, [$($role),*], [$($word $(: $says)?)?])
+    (@port Held, $name:ident, $unit:ty, $lo:expr, $hi:expr, $default:expr, $dry:expr, [$($role:ident),*], [$($word:literal $(own $least:literal $habit:literal)? $(: $says:literal)?)?]) => {
+        $crate::kind!(@spec Note, Audio, Held, $name, $unit, $lo, $hi, $default, $dry, [$($role),*], [$($word $(own $least $habit)? $(: $says)?)?])
     };
-    (@port Release, $name:ident, $unit:ty, $lo:expr, $hi:expr, $default:expr, $dry:expr, [$($role:ident),*], [$($word:literal $(: $says:literal)?)?]) => {
-        $crate::kind!(@spec Note, Audio, Release, $name, $unit, $lo, $hi, $default, $dry, [$($role),*], [$($word $(: $says)?)?])
+    (@port Release, $name:ident, $unit:ty, $lo:expr, $hi:expr, $default:expr, $dry:expr, [$($role:ident),*], [$($word:literal $(own $least:literal $habit:literal)? $(: $says:literal)?)?]) => {
+        $crate::kind!(@spec Note, Audio, Release, $name, $unit, $lo, $hi, $default, $dry, [$($role),*], [$($word $(own $least $habit)? $(: $says)?)?])
     };
-    (@port Audio, $name:ident, $unit:ty, $lo:expr, $hi:expr, $default:expr, $dry:expr, [$($role:ident),*], [$($word:literal $(: $says:literal)?)?]) => {
-        $crate::kind!(@spec Node, Audio, Always, $name, $unit, $lo, $hi, $default, $dry, [$($role),*], [$($word $(: $says)?)?])
+    (@port Audio, $name:ident, $unit:ty, $lo:expr, $hi:expr, $default:expr, $dry:expr, [$($role:ident),*], [$($word:literal $(own $least:literal $habit:literal)? $(: $says:literal)?)?]) => {
+        $crate::kind!(@spec Node, Audio, Always, $name, $unit, $lo, $hi, $default, $dry, [$($role),*], [$($word $(own $least $habit)? $(: $says)?)?])
     };
-    (@port Block, $name:ident, $unit:ty, $lo:expr, $hi:expr, $default:expr, $dry:expr, [$($role:ident),*], [$($word:literal $(: $says:literal)?)?]) => {
-        $crate::kind!(@spec Node, Block, Always, $name, $unit, $lo, $hi, $default, $dry, [$($role),*], [$($word $(: $says)?)?])
+    (@port Block, $name:ident, $unit:ty, $lo:expr, $hi:expr, $default:expr, $dry:expr, [$($role:ident),*], [$($word:literal $(own $least:literal $habit:literal)? $(: $says:literal)?)?]) => {
+        $crate::kind!(@spec Node, Block, Always, $name, $unit, $lo, $hi, $default, $dry, [$($role),*], [$($word $(own $least $habit)? $(: $says)?)?])
     };
-    (@spec $scope:ident, $rate:ident, $read:ident, $name:ident, $unit:ty, $lo:expr, $hi:expr, $default:expr, $dry:expr, [$($role:ident),*], [$($word:literal $(: $says:literal)?)?]) => {
+    (@spec $scope:ident, $rate:ident, $read:ident, $name:ident, $unit:ty, $lo:expr, $hi:expr, $default:expr, $dry:expr, [$($role:ident),*], [$($word:literal $(own $least:literal $habit:literal)? $(: $says:literal)?)?]) => {
         $crate::song::PortSpec {
             name: stringify!($name),
             unit: <$unit as $crate::song::Unit>::NAME,
@@ -371,6 +371,8 @@ macro_rules! kind {
             roles: &[$($crate::song::Role::$role),*],
             word: $crate::kind!(@said $($word)?),
             says: $crate::kind!(@said $($($says)?)?),
+            least: $crate::kind!(@or [$($($least)?)?] $lo),
+            habit: $crate::kind!(@said $($($habit)?)?),
         }
     };
     (@keys $kind:ty; $i:expr; ) => {};

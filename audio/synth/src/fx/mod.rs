@@ -227,6 +227,8 @@ const NO_PORT: PortSpec = PortSpec {
     roles: &[],
     word: "",
     says: "",
+    least: 0.0,
+    habit: "",
 };
 
 /// A song's port spec for each of a part's parameters, in key order.

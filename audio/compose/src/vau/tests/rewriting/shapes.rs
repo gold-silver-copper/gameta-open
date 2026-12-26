@@ -207,7 +207,7 @@ fn a_word_means_one_thing_on_every_instrument() {
         for k in knobs(i) {
             many += 1;
             wrong.extend(words::fault(k).map(|w| format!("{name}: {w}")));
-            if !(k.lo < k.hi && (k.lo..=k.hi).contains(&k.default)) {
+            if !(k.lo <= k.least && k.least < k.hi && (k.lo..=k.hi).contains(&k.default)) {
                 wrong.push(format!("{name}: {} is not in its own reach", k.word));
             }
             if others.contains(&k.word) {
@@ -279,14 +279,13 @@ fn all_that_is_turned_is_heard_and_nothing_clicks() {
                 measure::render(&p.score, 0.5).unwrap_or_else(|e| panic!("{name} {}: {e}", k.word))
             };
             let plain = render("", "");
-            let ends = [k.lo, k.hi].map(|x| render(&format!("({} {x})", k.word), ""));
-            let swept = render(
-                "",
-                &format!(
-                    "(shape ({} {}) {} {} {})",
-                    k.lo, k.hi, k.lo, k.hi, k.default
-                ),
-            );
+            let ends = [k.least, k.hi].map(|x| render(&format!("({} {x})", k.word), ""));
+            let (lo, hi) = (k.least, k.hi);
+            let swept = render("", &format!("(shape ({lo} {hi}) {lo} {hi} -)"));
+            // (The player's own, asked for, is what it is unasked.)
+            if render("", "(shape -)") != plain {
+                wrong.push(format!("{name}: {} by itself is not as without it", k.word));
+            }
             let all = [&plain, &ends[0], &ends[1], &swept];
             if all.iter().any(|x| x.iter().any(|x| !x.is_finite())) {
                 wrong.push(format!("{name}: {} makes what is no number", k.word));

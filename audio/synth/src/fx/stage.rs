@@ -138,6 +138,8 @@ const fn level(name: &'static str) -> PortSpec {
         roles: &[Role::Space],
         word: "",
         says: "",
+        least: 0.0,
+        habit: "",
     }
 }
 

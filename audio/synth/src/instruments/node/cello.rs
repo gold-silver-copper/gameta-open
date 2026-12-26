@@ -793,7 +793,8 @@ crate::song::kind!(CellistPart {
         "bow-force": Ratio = (0.4, 2.2, 1.0): "how hard the bow leans on the string: 1 is the player's own",
         "bow-place": Ratio = (-1.0, 1.0, 0.0): "where it is drawn: -1 over the fingerboard, 1 by the bridge",
         "vibrato": Ratio = (0.0, 4.0, 1.0),
-        "string": Ratio = (-1.0, 3.0, -1.0): "the string a note is fingered on, 0 the lowest; -1 the player chooses",
+        "string": Ratio = (-1.0, 3.0, -1.0) own 0.0 "the player chooses":
+            "the string a note is fingered on, 0 the lowest",
     },
     shape: |_| Shape {
         audio_out: 2,

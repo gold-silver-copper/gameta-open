@@ -74,6 +74,13 @@ pub fn says(p: &PortSpec) -> &'static str {
 /// unit all others have, and no meaning of its own; any other says what it
 /// does; and it is spelt as a page spells.
 pub fn fault(p: &PortSpec) -> Option<String> {
+    // (By habit is under all that a page can say, and only then.)
+    if (p.default < p.least) != !p.habit.is_empty() {
+        return Some(format!(
+            "`{}`: its own is under {} and it says what a player does then, or neither",
+            p.word, p.least
+        ));
+    }
     let spelt = |c: char| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-';
     if !p.word.starts_with(|c: char| c.is_ascii_lowercase()) || !p.word.chars().all(spelt) {
         return Some(format!("`{}` is no word of a page", p.word));

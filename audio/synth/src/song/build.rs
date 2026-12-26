@@ -1977,6 +1977,8 @@ const FINITE: PortSpec = PortSpec {
     roles: &[],
     word: "",
     says: "",
+    least: f32::MIN,
+    habit: "",
 };
 
 /// A composed source resolved, constants folded. `Err(None)`: bad points,

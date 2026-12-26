@@ -1,6 +1,6 @@
 # What a player turns while playing
 
-The form, 26 December 2026. A proposal: nothing here is built yet.
+26 December 2026. Built, but for `following`, which is only kept a place.
 
 ## Three places, one name
 
@@ -31,7 +31,7 @@ none of them is played exactly as it is today.
 
 It is a phrase like any other, and rewritten like any other: `turned-round`,
 `(traded 1 3)`, `(said-twice 2)`, `(piece-at 4 1.8)`, `as-written`. Two new
-edits belong to it: `wider` and `narrower` (its values further from the default,
+edits belong to it: `wider` and `narrower` (its values further from their middle,
 or nearer).
 
 ## Other hands on the same knob
@@ -51,43 +51,63 @@ the same mechanism, the mouth being the knob. Its songs may not move by it.
 
 ## What moves, and what is only struck
 
-Every knob is of one of two sorts, and its table says which:
+The engine knows two sorts, and the port says which:
 
-- MOVING: it goes on turning while a note sounds (bow force, vibrato, breath,
-  palm, pedal, drawbars).
-- STRUCK: it is read where a note begins (which string, how hard the mallet is,
-  where the head is hit). A gesture over it is read at each stroke.
+- MOVING (`Held`, `Audio`, `Block`): it goes on turning while a note sounds
+  (bow force, vibrato, breath, palm, pedal, drawbars).
+- STRUCK (`Strike`): it is read where a note begins (which string, how hard the
+  mallet is, where the head is hit). A gesture over it is read at each stroke.
 
-Both can be said in all three places. A list of what a player does or does not
-do is marked on the note by its name alone: `(5 1 harmonic)`.
+Both are said in all three places, with the same words.
 
-## The table, beside the physics
+## The table is the port itself
 
-An engine port already has its range, unit and default. The table adds the word a
-player uses and what it does, and nothing is written twice:
+A port already has its range, unit and default beside the physics. What a page
+calls it, and what it does, stand on the same line:
 
-    crate::turns!(CellistPart {
-        moving {
-            "bow-force": FORCE, "how hard the bow leans on the string; 1 is the player's own";
-            "bow-place": PLACE, "from over the fingerboard, -1, to by the bridge, 1";
-            "vibrato": VIBRATO, "how wide the finger rocks; 0 is still";
-        }
-        struck {
-            "string": (0, 3), "the string it is fingered on, 0 the lowest", |ask, x| ask.string = Some(x as u8);
-        }
-    });
+    crate::song::kind!(Cello {
+        ports: {
+            FORCE: Ratio = Held(0.4, 2.2, 1.0) [Drive, Timbre]
+                as "bow-force": "how hard the bow leans on the string: 1 is the player's own",
+            VIBRATO: Ratio = Held(0.0, 4.0, 1.0) [Vibrato] as "vibrato",
+            GAIN: Db = Held(-60.0, 12.0, 0.0) [Gain],      // no word: no page turns it
+        },
 
-From it follow, without another line anywhere:
+Where a player goes by habit there is no number for "as it stands" (a short note
+is muted, a long one is not). Then the port's default lies under all that a page
+can say, and `own` says from where a page may, and what the player does unasked:
 
-- the setting, the gesture and the mark, on every page;
-- the refusal, at its place: `cello's bow-force goes from 0.4 to 2.2, not 3`;
-- for a wrong name, the names there are, the nearest first;
-- the list a writer asks for: `--example vau -- --turns cello`;
-- the laws, for every row of every table: at its ends and its middle it changes
-  what is heard; swept end to end in a beat it does not click; there is no NaN;
-  at its default the song is what it is without it.
+            PALM: Ratio = Held(-1.0, 1.0, -1.0) [Timbre]
+                as "palm" own 0.0 "a short note is muted, a long one is not":
+                "how much of the palm lies on the strings",
+
+The node reads anything under 0 as "as I am used to". `-` in a shape says it, and
+so does saying nothing; between habit and a number there is no way, only a step.
+
+A part that is planned ahead has no port to move. Its words stand in `planned`,
+and its player is given their lines before anything is planned:
+
+        planned: {
+            "bow-place": Ratio = (-1.0, 1.0, 0.0): "where it is drawn: ...",
+        },
+
+From that one line follow, without another anywhere: the setting, the gesture and
+the mark; the refusal, at its place (`lead's bow-force goes from 0.4 to 2.2, not
+3`); for a wrong name the names there are; the list a writer asks for (`--example
+vau -- --turns cello`); and the laws.
+
+## Words that mean the same everywhere
+
+`synth/src/instruments/words.rs` has the words more than one instrument uses,
+each with one unit and one meaning: vibrato, breath, embouchure, mute, damp,
+ring, bright, drive, tune, attack, release, spread. An instrument that has one
+says the word and no more (`as "vibrato"`). A second meaning, or another unit, is
+refused by a law; so is a word of two instruments that is not in the list. If you
+need a new common word, send its line to L.
 
 ## A page that uses it
+
+(`palm` is the guitar family's to make, and `following` is not built yet.)
 
     ; one-bow: a cello that leans harder each time, and guitars that open their
     ; palm where the drums are loud
@@ -101,7 +121,7 @@ From it follow, without another line anywhere:
     (phrase groove (grid (kick "X-----X---X-----") (snare "----X-------X---") (hats "x-")))
     (song one-bow
       (bpm 92) (key d minor) (hall 2.6 1.2)
-      (players (lead cello (bow-place -0.3)) (guitars djent (palm 0.7)) (drums kit))
+      (players (lead cello (bow-place -0.3)) (guitars djent) (drums kit))
       (section 8 open 0.3 (over way) (lead (loop sung)))
       (rewrite bowing wider) (rewrite shaking turned-round)
       (section 8 full 0.7 (over way)
@@ -116,9 +136,16 @@ From it follow, without another line anywhere:
 
 ## What each family does
 
-1. Name what a player would turn, in a player's words, and whether it is moving
-   or struck. Few good ones before many.
-2. Give it a port in the instrument's `kind!` (range, unit, default: the
-   instrument as it stands) and wire that to the physics.
-3. Add its line to the instrument's `turns!`.
-4. Run the laws. They need no line from you.
+1. Name what a player would turn, in a player's words. Few good ones before many.
+2. Give it a port in the instrument's `kind!`: `Strike` if it is read where a note
+   begins, else `Held` (each note's own), `Block` or `Audio` (the whole
+   instrument's). Its default is the instrument as it stands. Wire it to the
+   physics.
+3. Put `as "word": "what it does"` behind it (`as "word"` if it is common).
+4. Run `test(shapes::)`. The laws ask every word of every instrument: is it heard,
+   is it sound at both ends, does it not click when it is swept and put from end
+   to end. They need no line from you.
+
+If your instrument is a part planned ahead, or has a player of its own (not one of
+the `row!`s in `tower/presets.rs`), look at `PerformedCello::sound_turned` in
+`tower/cello.rs`: thirty lines.
