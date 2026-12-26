@@ -53,6 +53,8 @@ const EDITS: &[(&str, &str)] = &[
     ("(back-to other)", TUNE),
     ("(home-in 2 other)", TUNE),
     ("(harmonised theme 2)", CHORDS),
+    ("(harmonised-in-triads theme 2)", CHORDS),
+    ("(harmonised-closely theme 2)", CHORDS),
     ("brought-home", CHORDS),
     ("homeward", CHORDS),
     ("(against way)", TUNE),
@@ -108,6 +110,10 @@ const EDITS: &[(&str, &str)] = &[
     ("(welcoming guests)", SCENE),
     ("let-go", SCENE),
     ("(recut blades)", BREAK),
+    (
+        "(and-another (these (in-bar 2 (stuttered 2)) (flipped 2)))",
+        RULE,
+    ),
 ];
 
 /// What takes an expression last and is no edit: a question about it.

@@ -1236,3 +1236,90 @@ fn a_rule_that_reads_its_past_goes_round_no_circle() {
     let f = write(TUNE, "(section 1 full (lead (past)))").unwrap_err();
     assert!(f.said.contains("being rewritten"), "{f}");
 }
+
+#[test]
+fn the_chords_of_a_tune_have_every_note_it_rests_on() {
+    // (Written by the bar: chance finds the bars nobody would think to try.)
+    let mut dice = 7u64;
+    let mut roll = |n: u64| {
+        dice = seed::mix(dice, 1);
+        (dice >> 33) % n
+    };
+    const LONG: [&[f64]; 9] = [
+        &[0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5],
+        &[0.5, 2.5, 0.5, 0.5],
+        &[2.0, 2.0],
+        &[3.0, 1.0],
+        &[1.0, 3.0],
+        &[1.0, 1.0, 1.0, 1.0],
+        &[1.5, 0.5, 2.0],
+        &[1.0, 2.0, 1.0],
+        &[0.5, 0.5, 1.0, 2.0],
+    ];
+    let mut seen = std::collections::BTreeMap::<usize, usize>::new();
+    for n in 0..300 {
+        // (By turns with sevenths where they must be, in triads alone, and closely.)
+        let how = ["harmonised", "harmonised-in-triads", "harmonised-closely"][n % 3];
+        let (plain, close) = (n % 3 == 1, n % 3 == 2);
+        let mut bars = Vec::new();
+        for _ in 0..4 {
+            let long = LONG[roll(9) as usize];
+            bars.push(
+                long.iter()
+                    .map(|b| (roll(9) as i64, *b))
+                    .collect::<Vec<_>>(),
+            );
+        }
+        let said: Vec<String> = (bars.iter())
+            .map(|b| {
+                let notes: Vec<String> = b.iter().map(|(d, l)| format!("({d} {l})")).collect();
+                format!("(tune {})", notes.join(" "))
+            })
+            .collect();
+        let edit = format!("({how} theme {})", 1 + n / 3 % 6);
+        let page = format!(
+            "(use \"rewriting\") (phrase theme (seq {})) (phrase way (chords (1 8)))
+             (song t (bpm 120) (key d minor) (players (lead cello))
+               (section 8 full (rewrite way {edit}) (lead (loop (free theme)))))",
+            said.join(" ")
+        );
+        let p = piece_of("test", 0, page).unwrap();
+        let way = read("t", versions_of(&p, "way")[0]).unwrap()[0].clone();
+        // (Each chord from its beat on.)
+        let mut under = Vec::new();
+        let mut from = 0.0;
+        for c in &way.list().unwrap()[1..] {
+            let c = c.list().unwrap();
+            let root: i64 = c[0].to_string().parse().unwrap();
+            let long = if c[1].to_string() == "1/2" { 2.0 } else { 4.0 };
+            assert!(!plain || c.len() == 2, "a seventh among triads: {way}");
+            under.push((from, from + long, root, c.len() == 3));
+            from += long;
+        }
+        assert_eq!(from, 32.0, "{way}");
+        // (Home is where it is brought, and not before.)
+        // (But for half a bar, in triads.)
+        let last = under.last().unwrap();
+        assert!(plain || last.2 != 1 || last.3, "{way}");
+        for k in 0..8 {
+            let mut at = 0.0;
+            for (d, long) in &bars[k % 4] {
+                let held = at < 2.0 && at + long >= 3.0;
+                // (A short one has to be there only if it was asked for closely.)
+                if (at == 0.0 || at == 2.0 || held) && (close || *long >= 1.0) {
+                    // (One held over the third beat is rested on there.)
+                    let heard = 4.0 * k as f64 + if at == 0.0 { at } else { 2.0 };
+                    let c = under.iter().find(|c| c.0 <= heard && heard < c.1).unwrap();
+                    let up = (d - c.2).rem_euclid(7);
+                    let has = matches!(up, 0 | 2 | 4) || (up == 6 && c.3);
+                    assert!(has, "bar {k}: {d} over {way} in {said:?}");
+                }
+                at += long;
+            }
+        }
+        let roots: std::collections::BTreeSet<i64> = under.iter().map(|c| c.2).collect();
+        *seen.entry(roots.len()).or_default() += 1;
+    }
+    println!("how many roots there are in eight bars: {seen:?}");
+    assert!(!seen.contains_key(&1), "{seen:?}");
+}
