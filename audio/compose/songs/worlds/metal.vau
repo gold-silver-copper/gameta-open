@@ -199,7 +199,7 @@
   (let k (pick 1 2 3 4 5 6 7 8 9))
   ; How long: the opening, the way, the finale and the close; and then what
   ; there is time for.
-  (let least (+ 28 (nth (metal-ways) k)))
+  (let least (+ 28 (eval (nth (metal-ways) k) here)))
   (let opens (if eights 8 (metal-long least bar-secs)))
   (let so-far (+ least (- opens 4)))
   (let one (if eights 8 (metal-long so-far bar-secs)))
