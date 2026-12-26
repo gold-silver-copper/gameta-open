@@ -104,7 +104,7 @@
   ; (In d and in eb the lowest of a tune is under a flute.)
   (let tonic (pick 'd 'eb 'e 'f 'f# 'g))
   (let the-sway (a-sway))
-  (let moved-sway (one-that-moves (pick '(l (traded 3 4) turned-round) '(l turned-round (traded 2 4)) '(l (traded 2 7) turned-round) '(l (traded 4 8) turned-round)) 1 the-sway '(past ,the-sway)))
+  (let moved-sway (one-that-moves (pick '(l (traded 3 4) turned-round) '(l turned-round (traded 2 4)) '(l (traded 2 7) turned-round) '(l (traded 3 8) turned-round)) 1 the-sway '(past ,the-sway)))
   ; (What becomes of the wobble: in the middle of the song, and before the end.)
   (let sways (pick '(l ,moved-sway slower) '(l faster slower)))
   (let the-tune (a-theme))
