@@ -40,33 +40,15 @@ use dsp::kitbody::{Couplings, KitBody, PIECES, Tuning};
 const CHANNELS: u16 = 2 * PIECES as u16;
 
 /// The peak of each acoustic kit's kick struck full, as it leaves the kit
-/// (the middle of its pair). Measured on each kit's modal kick (a law here
-/// holds them to the kits within a quarter).
-const STAGE_FULL: f32 = 2.05;
-const TIGHT_FULL: f32 = 2.03;
-const METAL_FULL: f32 = 2.53;
-const GARAGE_FULL: f32 = 2.18;
-const STUDIO_FULL: f32 = 2.02;
+/// (the middle of its pair): the stage kit's and the tight kit's. Measured
+/// (a law here holds them to the kits within a quarter).
+const STAGE_FULL: f32 = 0.71;
+const TIGHT_FULL: f32 = 0.71;
 
-/// Each acoustic kit's head tunings (`crate::instruments::storm`).
+/// The tight kit's heads (`crate::instruments::storm`): a higher kick and snare.
 const TIGHT: Tuning = Tuning {
     kick: 58.0,
-    snare: 232.0,
-    ..Tuning::STAGE
-};
-const METAL: Tuning = Tuning {
-    kick: 44.0,
-    snare: 206.0,
-    ..Tuning::STAGE
-};
-const GARAGE: Tuning = Tuning {
-    kick: 53.0,
-    snare: 162.0,
-    ..Tuning::STAGE
-};
-const STUDIO: Tuning = Tuning {
-    kick: 52.0,
-    snare: 196.0,
+    snare: 230.0,
     ..Tuning::STAGE
 };
 
@@ -93,42 +75,13 @@ impl KitAir {
         }
     }
 
-    /// The air `kit` stands in: each acoustic kit's own head tunings and
-    /// riser couplings (garage livelier, metal tighter); around a drum machine
-    /// (circuits: no heads, no wires, no shells) nothing is shared.
+    /// The air `kit` stands in: the stage kit's and the tight kit's own
+    /// tunings; around a drum machine (circuits: no heads, no wires, no
+    /// shells) nothing is shared, and what goes in comes out.
     pub fn of(kit: &Kit) -> KitAir {
         let air = match kit.preset.sound {
-            KitSound::Stage => KitAir::new(Tuning::STAGE).full(STAGE_FULL),
-            KitSound::Tight => KitAir::new(TIGHT).full(TIGHT_FULL),
-            KitSound::Metal => KitAir {
-                couplings: Couplings {
-                    sympathy: Couplings::KIT.sympathy * 0.65,
-                    common: Couplings::KIT.common * 0.75,
-                    ..Couplings::KIT
-                },
-                ..KitAir::new(METAL)
-            }
-            .full(METAL_FULL),
-            KitSound::Garage => KitAir {
-                couplings: Couplings {
-                    wires: Couplings::KIT.wires * 1.45,
-                    sympathy: Couplings::KIT.sympathy * 1.5,
-                    common: Couplings::KIT.common * 1.5,
-                    ..Couplings::KIT
-                },
-                ..KitAir::new(GARAGE)
-            }
-            .full(GARAGE_FULL),
-            KitSound::Studio => KitAir {
-                couplings: Couplings {
-                    wires: Couplings::KIT.wires * 0.85,
-                    sympathy: Couplings::KIT.sympathy * 1.15,
-                    common: Couplings::KIT.common * 0.8,
-                    ..Couplings::KIT
-                },
-                ..KitAir::new(STUDIO)
-            }
-            .full(STUDIO_FULL),
+            KitSound::Stage | KitSound::StageBeaten => KitAir::new(Tuning::STAGE).full(STAGE_FULL),
+            KitSound::Tight | KitSound::TightBeaten => KitAir::new(TIGHT).full(TIGHT_FULL),
             KitSound::Tr808 | KitSound::Tr909 | KitSound::LowClap | KitSound::DullHat => KitAir {
                 couplings: Couplings::NONE,
                 snares: false,
@@ -345,15 +298,7 @@ mod tests {
             }
         );
         let tight = KitAir::of(&Kit::new(kit::TIGHT));
-        assert_eq!((tight.tuning.kick, tight.tuning.snare), (58.0, 232.0));
-        assert_eq!(
-            (
-                KitAir::of(&Kit::new(kit::METAL)).tuning.kick,
-                KitAir::of(&Kit::new(kit::GARAGE)).tuning.snare,
-                KitAir::of(&Kit::new(kit::STUDIO)).tuning.snare,
-            ),
-            (44.0, 162.0, 196.0)
-        );
+        assert_eq!((tight.tuning.kick, tight.tuning.snare), (58.0, 230.0));
         for machine in [kit::TR808, kit::TR909] {
             let air = KitAir::of(&Kit::new(machine));
             assert_eq!(air.couplings, Couplings::NONE);
@@ -388,13 +333,7 @@ mod tests {
                 .iter()
                 .fold(0.0f32, |m, [l, r]| m.max((0.5 * (l + r)).abs()))
         };
-        let kits = [
-            (kit::STAGE, STAGE_FULL),
-            (kit::TIGHT, TIGHT_FULL),
-            (kit::METAL, METAL_FULL),
-            (kit::GARAGE, GARAGE_FULL),
-            (kit::STUDIO, STUDIO_FULL),
-        ];
+        let kits = [(kit::STAGE, STAGE_FULL), (kit::TIGHT, TIGHT_FULL)];
         let peaks = kits.map(|(preset, _)| {
             [Drum::Kick, Drum::Snare, Drum::HighTom].map(|drum| peak_of(preset, drum))
         });
@@ -414,7 +353,7 @@ mod tests {
     /// the same, bit for bit.
     #[test]
     fn a_kit_in_its_air_is_the_kit_with_a_little_added() {
-        for preset in [kit::STAGE, kit::TIGHT, kit::METAL, kit::GARAGE, kit::STUDIO] {
+        for preset in [kit::STAGE, kit::TIGHT] {
             let frames = 3 * RATE as usize;
             let alone = render(&bar(preset, None), frames, 2).unwrap();
             let song = bar(preset, Some(KitAir::of));
