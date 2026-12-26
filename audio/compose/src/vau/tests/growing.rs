@@ -712,6 +712,7 @@ fn calls(n: &Node, phrase: &str, player: &str, plain: bool, out: &mut BTreeMap<(
         Some(
             "free" | "loop" | "low" | "high" | "far" | "with" | "enters" | "dark" | "loud" | "bend",
         ) => plain,
+        Some("seq") if n.list().is_some_and(|l| l.len() == 2) => plain,
         Some("phrase") => phrase == "riff" && arg(1) == Some("wall"),
         Some(h) => player.split('|').any(|w| w == h),
         None => false,
@@ -787,8 +788,8 @@ fn journey(p: &Piece, phrase: &str, player: &str) -> Wrong {
     let mut span = 0.;
     let mut heard = BTreeSet::new();
     let mut away = BTreeSet::new();
-    let handoff =
-        p.genre == "dungeon synth" && p.page.contains("(style procession)") && phrase == "theme";
+    let handoff = p.genre == "dungeon synth" && phrase == "theme" && player == "lead|second";
+    let mut first_singer = None;
     let mut coda = None;
     let mut back = false;
     let mut kit_until = 0.;
@@ -883,6 +884,7 @@ fn journey(p: &Piece, phrase: &str, player: &str) -> Wrong {
         if k == 0 && call.plain {
             if opening.is_none() {
                 opening = Some(notes);
+                first_singer = Some(who);
                 span = l.to - l.from;
             }
             continue;
@@ -897,7 +899,7 @@ fn journey(p: &Piece, phrase: &str, player: &str) -> Wrong {
         let completes =
             !entry && seed_call && l.to - l.from > span + 1e-6 && notes.starts_with(home);
         let handed_on = handoff
-            && who == "second"
+            && Some(who) != first_singer
             && notes.len() == home.len()
             && (notes[0].1 - home[0].1).abs() == 12
             && notes
@@ -1066,7 +1068,22 @@ fn going_home_is_not_going_back_and_forth() {
         )
     };
     assert_eq!(march(handed_on.clone()), None);
-    assert!(march(handed_on.replace("(style procession)", "(style crypt)")).is_some());
+    let crypt = handed_on.replace("(style procession)", "(style crypt)");
+    assert_eq!(march(crypt.clone()), None);
+    assert!(march(crypt.replace("(second (loop", "(lead (loop")).is_some());
+    // The opening is sung by the second, not the lead in the next room.
+    let from_far = refrain
+        .replace("(song t", "(song t (style crypt)")
+        .replace(
+            "(players (lead cello))",
+            "(players (lead cello) (second cello))",
+        )
+        .replacen(
+            "verse\n      (rewrite",
+            "(section 8 open (second (far (seq (loop (low (free theme)))))))\n      (rewrite",
+            1,
+        );
+    assert_eq!(march(from_far), None);
     let fugue = refrain
         .replace("theme", "subject")
         .replace("lead", "treble");
@@ -1274,9 +1291,12 @@ fn growing(genre: &str, style: &str, phrase: &str, player: &str) {
                 "riddim" => journey(&p, "theme", "lead"),
                 _ => None,
             },
-            matches!(style, "mashcore" | "procession" | "crypt" | "atmospheric")
-                .then(|| more_than_one_chord(&p))
-                .flatten(),
+            matches!(
+                style,
+                "mashcore" | "procession" | "crypt" | "atmospheric" | "drag"
+            )
+            .then(|| more_than_one_chord(&p))
+            .flatten(),
             (style == "riddim").then(|| contour(&p, "lead")).flatten(),
             player.split('|').find_map(|who| contour(&p, who)),
             mostly_rewritten(&p),
