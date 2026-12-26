@@ -54,74 +54,68 @@
   (pick '(then (in-bar 2 (moved 1)) (in-bar 4 (moved 2))) '(then (in-bar 3 mirrored) (in-bar 4 (moved -2))) '(then (in-bar 2 fuller) (in-bar 3 (moved 2)))))
 (op metal-journey () here
   (pick '(climbing 1) '(climbing -1) '(then mirrored (moved 2)) '(then replied (moved -1)) '(then (moved 3) (in-bar 3 mirrored))))
-; ---- Scenes. Each is a list of sections, to be put in a row ----
+; ---- Scenes: each is what the one scene is told to be, and then it is said ----
 ; (Never the same heat twice, nor a quarter, which would be written so.)
 (op metal-hot (hot) here
   (let warm (+ hot (/ (pick -3 -2 -1 1 2 3) 100)))
   (if (= (* 4 warm) (floor (* 4 warm))) (+ warm 1/100) warm))
-(op metal-wall () here '(l (guitars (loop riff)) (twin (loop riff)) (bass (loop riff-below))))
 (op metal-chords (turn) here '(rewrite way (anew (chorded theme ,turn) (chorded theme ,(+ turn 1)) (chorded theme ,(+ turn 2)))))
 ; How it begins: the riff alone, or the feet and the tune, or all of the wall.
 (op metal-opening () here
   (let long (pick 4 8))
-  (pick
-    '(s (section ,long open ,(metal-hot 0.45) (over way) (guitars (build 4 (loop riff-alone))) (twin (build 4 (loop riff-alone)))))
-    '(s (section ,long open ,(metal-hot 0.4) (over way) (drums (loop break)) (lead (loop (free theme)))))
-    '(s (section ,long open ,(metal-hot 0.68) (over way) (drums (loop break)) ,@(metal-wall)))))
+  '(s ,(pick '(rewrite scene (so ,long open ,(metal-hot 0.45)) (but drums bass) (given (guitars (loop riff-alone)) (twin (loop riff-alone))))
+             '(rewrite scene (so ,long open ,(metal-hot 0.4)) (but guitars twin bass) (given (lead (loop (free theme)))))
+             '(rewrite scene (so ,long open ,(metal-hot 0.68)))) scene))
 ; A verse: one guitar rings while the other picks, and the tune is said.
 (op metal-verse (nth-time turn how) here
-  '(s (section 8 quiet ,(metal-hot 0.6) (over way)
-      ,@(if (= nth-time 1) '(e) '(e (rewrite theme (back-to motif) ,(metal-turned)) ,(metal-chords turn)))
-      (at 4 (rewrite break (cut-half 4 ,how)))
-      (at 5 (rewrite picking ,(metal-riffed)))
-      (drums (loop break)) (guitars (loop riff)) (twin (loop (pulse "X---------------" (fifths (low (low way)))))) (bass (loop riff-below)) (lead (loop (free theme))))))
+  '(s ,@(if (= nth-time 1) '(e) '(e (rewrite theme (back-to motif) ,(metal-turned)) ,(metal-chords turn)))
+      (rewrite scene as-written (given (twin (loop rung)) (lead (loop (free theme))))
+        (doing (at 4 (rewrite break (cut-half 4 ,how))) (at 5 (rewrite picking ,(metal-riffed)))))
+      scene))
 ; A blast: every cell full for four bars, and the riff slammed back in.
 (op metal-blast (hot how) here
-  '(s (section 8 full ,(metal-hot hot) (over way)
-      (rewrite picking tremolo) (at 2 (rewrite break (cut-half 2 ,how))) (at 5 (rewrite picking (as-before 1)))
-      (drums (loop break)) ,@(metal-wall) (held (loop (low way))))
-    ,@(if (= (pick 0 1) 1) '(s) '(s
-      (section 8 full ,(metal-hot (+ hot 0.04)) (over way)
-        (at 3 (rewrite picking ,(metal-riffed))) (at 6 (rewrite break along))
-        (drums (loop break)) ,@(metal-wall) (lead (loop (free theme))) (held (loop (low way))))))))
+  '(s (rewrite scene as-written (so 8 full ,(metal-hot hot)) (given (held (loop (low way))))
+        (doing (rewrite picking tremolo) (at 2 (rewrite break (cut-half 2 ,how))) (at 5 (rewrite picking (as-before 1)))))
+      scene
+      ,@(if (= (pick 0 1) 1) '(s) '(s
+        (rewrite scene (hotter 0.04) (given (lead (loop (free theme)))) (doing (at 3 (rewrite picking ,(metal-riffed))) (at 6 (rewrite break along))))
+        scene))))
 ; The breakdown, at half the pace, and what is left of the riff by its end; and
 ; the riff grown back. (A cell came off three times: it goes back by the same
 ; road, `as-before`.)
 (op metal-breakdown () here
-  '(s (section 16 full ,(metal-hot 0.88) (over way)
-      (rewrite groove half-timed) (every 4 (rewrite picking shorn))
-      (breath 2)
-      (drums (loop break)) ,@(metal-wall))
-    (section 8 rise ,(metal-hot 0.63) (over way)
-      (rewrite groove full-timed) (at 3 (rewrite picking (as-before 1))) (at 5 (rewrite picking (as-before 3))) (at 7 (rewrite picking (as-before 5)))
-      (drums (loop break)) (guitars (loop riff)) (bass (loop riff-below)) (held (build 4 (loop (low way)))))))
+  '(s (rewrite groove half-timed)
+      (rewrite scene as-written (so 16 full ,(metal-hot 0.88)) (doing (every 4 (rewrite picking shorn)) (breath 2)))
+      scene
+      (rewrite groove full-timed)
+      (rewrite scene as-written (so 8 rise ,(metal-hot 0.63)) (but twin) (given (held (build 4 (loop (low way)))))
+        (doing (at 3 (rewrite picking (as-before 1))) (at 5 (rewrite picking (as-before 3))) (at 7 (rewrite picking (as-before 5)))))
+      scene))
 ; Air: the guitars let ring, brass between them, the tune's bones.
 (op metal-air (long turn) here
-  '(s (section ,long still ,(metal-hot 0.33) (over way)
-      (rewrite theme bare) ,(metal-chords turn)
-      (guitars (loop (pulse "X---------------" (fifths (low (low way)))))) (twin (loop (pulse "X---------------" (fifths (low (low way))))))
-      (bass (loop (roots (low (low (low way)))))) (held (loop (low way))) (lead (loop (free theme))))))
+  '(s (rewrite theme bare) ,(metal-chords turn)
+      (rewrite scene as-written (so ,long still ,(metal-hot 0.33)) (but drums)
+        (given (guitars (loop rung)) (twin (loop rung)) (bass (loop (roots (low rung)))) (held (loop (low way))) (lead (loop (free theme)))))
+      scene))
 ; Two leads, a third apart, a long way from home.
 (op metal-solo (turn) here
-  '(s (section 8 quiet ,(metal-hot 0.57) (over way)
-      (rewrite theme (back-to motif) ,(metal-journey)) ,(metal-chords turn) (at 5 (rewrite picking ,(metal-riffed)))
-      (drums (loop break)) ,@(metal-wall) (lead (loop (free theme))) (second (loop (with (shift 2) (free theme)))))))
+  '(s (rewrite theme (back-to motif) ,(metal-journey)) ,(metal-chords turn)
+      (rewrite scene as-written (so 8 quiet ,(metal-hot 0.57)) (given (lead (loop (free theme))) (second (loop (with (shift 2) (free theme)))))
+        (doing (at 5 (rewrite picking ,(metal-riffed)))))
+      scene))
 (op metal-finale (turn how) here
-  '(s (section 8 full 0.95 (over way)
-      (rewrite theme (back-to motif)) (rewrite way (chorded theme ,turn)) (at 3 (rewrite picking (back-to first-picking))) (at 5 (rewrite break along))
-      (drums (loop break)) ,@(metal-wall) (lead (loop (free theme))) (held (loop (low way))))
-    (section ,(pick 8 16) full 0.99 (over way)
-      (at 5 (rewrite break (cut-half 6 ,how)))
-      (drums (loop break)) ,@(metal-wall) (lead (loop (free theme))) (second (loop (with (shift 2) (free theme)))) (held (loop (low way))))))
+  '(s (rewrite theme (back-to motif)) (rewrite way (chorded theme ,turn))
+      (rewrite scene as-written (so 8 full 0.95) (given (lead (loop (free theme))) (held (loop (low way))))
+        (doing (at 3 (rewrite picking (back-to first-picking))) (at 5 (rewrite break along))))
+      scene
+      (rewrite scene (so ,(pick 8 16) full 0.99) (given (second (loop (with (shift 2) (free theme))))) (doing (at 5 (rewrite break (cut-half 6 ,how)))))
+      scene))
 ; Its end: the riff thins out under the tune, or the guitars are left ringing.
 (op metal-ending () here
-  (pick
-    '(s (section 8 close ,(metal-hot 0.36) (over way)
-        (rewrite theme let-go) (at 5 (rewrite picking shorn))
-        (drums (leave 4 (scene-stops (loop break)))) (guitars (leave 4 (loop riff))) (twin (leave 4 (loop riff))) (bass (leave 4 (loop riff-below))) (lead (leave 4 (loop (free theme))))))
-    '(s (section 8 close ,(metal-hot 0.32) (over way)
-        (rewrite theme let-go)
-        (guitars (leave 4 (loop (pulse "X---------------" (fifths (low (low way))))))) (twin (leave 4 (loop (pulse "X---------------" (fifths (low (low way))))))) (bass (leave 4 (loop (roots (low (low (low way))))))) (lead (leave 4 (loop (free theme))))))))
+  '(s (rewrite theme let-go)
+      ,(pick '(rewrite scene as-written (so 8 close ,(metal-hot 0.36)) (given (drums (scene-stops (loop break))) (lead (loop (free theme)))) (doing (at 5 (rewrite picking shorn))) all-leave)
+             '(rewrite scene as-written (so 8 close ,(metal-hot 0.32)) (but drums) (given (guitars (loop rung)) (twin (loop rung)) (bass (loop (roots (low rung)))) (lead (loop (free theme)))) all-leave))
+      scene))
 (op a-band (bpm) here
   '(players
     (drums ,(pick 'tight-kit 'kit) (level 7) ,(some-skins) (feet 2) (room ,(between -22 -14)))
@@ -137,7 +131,7 @@
   (let the-tune (metal-lead))
   (let turn (pick 0 1 2))
   (let first (pick 0 1 2 3 4))
-  (let climbs (pick '(s) '(s (section 4 rise ,(metal-hot 0.62) (over way) (drums climb) (guitars (loop riff)) (twin (loop riff)) (held (build 4 (loop (low way))))))))
+  (let climbs (pick '(s) '(s (rewrite scene as-written (so 4 rise ,(metal-hot 0.62)) (but bass) (given (drums climb) (held (build 4 (loop (low way)))))) scene)))
   ; One breakdown a song, and where it stands: after two verses and a blast; as
   ; the first thing that happens; or after the leads have been away.
   (let middle (pick
@@ -162,9 +156,12 @@
       (grid (kick picking) (snare "----X-------X---") (,(pick 'hats 'ride 'china) ,(pick "x-x-x-x-x-x-x-x-" "x---x---x---x---" "--x---x---x---x-")) (crash "X---------------|----------------|----------------|----------------")))
     (phrase riff (pulse (struck kick (their drums)) (loop (fifths (low (low way))))))
     (phrase riff-below (pulse (struck kick (their drums)) (loop (roots (low (low (low way)))))))
-    (phrase riff-alone (pulse picking (fifths (low (low way)))))
+    (phrase riff-alone (build 4 (pulse picking (fifths (low (low way))))))
+    (phrase rung (pulse "X---------------" (fifths (low (low way)))))
     (phrase break (spliced (reel ,bpm 0.15 (drums groove)) ,@(scene-uncut)))
     (phrase climb (closing (laps 1 1/2 1/4) break))
+    ; The one scene of this song.
+    (phrase scene (section 8 quiet 0.6 (over way) (drums (loop break)) (guitars (loop riff)) (twin (loop riff)) (bass (loop riff-below))))
     (song ,(a-name)
       ,@(scene-setting bpm meter (between 50 54))
       ,@(metal-opening)
