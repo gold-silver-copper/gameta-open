@@ -2560,7 +2560,7 @@ mod tests {
                     strokes.push(s(one - 1, Drum::Kick, 0.85));
                 }
                 strokes.push(s(one, Drum::Kick, 0.52));
-                strokes.push(s(one + 1, Drum::Kick, 0.82));
+                strokes.push(s(one + 1, Drum::Kick, 0.90));
                 strokes.push(s(one, Drum::Hat, 0.7));
             }
             // Mid-bar anchored band slam surrounded by louder neighbours.
