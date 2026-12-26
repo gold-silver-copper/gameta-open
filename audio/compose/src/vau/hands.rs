@@ -18,7 +18,7 @@ use super::music::{Event, Music, Pull, What};
 use super::play::Instrument;
 use crate::pattern::time::Q;
 use crate::pattern::tower::genre::Sound;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
 use synth::instruments::Kind;
 
@@ -115,8 +115,16 @@ pub struct Asked {
     pub notes: usize,
     /// What a tune sings over it, each note with its share of the chord's time.
     pub tune: Vec<(i32, f32)>,
-    /// Whether somebody has the bottom under it.
-    pub floor: bool,
+    /// The lowest note anybody else has under it from moment to moment, each
+    /// with its share of the chord's time: the bass, where one plays.
+    pub bottom: Vec<(i32, f32)>,
+}
+
+impl Asked {
+    /// Whether somebody has the bottom, most of the time.
+    fn floor(&self) -> bool {
+        self.bottom.iter().map(|b| b.1).sum::<f32>() >= 0.5
+    }
 }
 
 /// A way to hold a chord, and the cheapest way there so far.
@@ -137,7 +145,7 @@ type Found = BTreeMap<(u16, usize), Vec<Rc<[i32]>>>;
 /// chord that has no way under this hand: it is played as it is written.
 pub fn voiced(chords: &[Asked], hand: &Hand, before: Option<(Chord, &[i32])>) -> Vec<Vec<i32>> {
     let hand = &Hand {
-        middle: under(chords, hand),
+        middle: over(chords, hand).max(under(chords, hand)),
         ..*hand
     };
     let mut found = Found::new();
@@ -151,7 +159,7 @@ pub fn voiced(chords: &[Asked], hand: &Hand, before: Option<(Chord, &[i32])>) ->
     for asked in chords {
         let home = |c: Chord| c.root.rem_euclid(12) == hand.key.rem_euclid(12);
         let arrives = home(asked.chord) && last.is_some_and(|l| !home(l));
-        let mut here = ways(asked, hand, arrives, &mut found);
+        let mut here = ways(asked, hand, (last.is_none(), arrives), &mut found);
         let froms: &[Way] = all.last().map_or(&first, |w| w);
         for w in &mut here {
             let mut best = (f32::INFINITY, 0);
@@ -191,6 +199,27 @@ pub fn voiced(chords: &[Asked], hand: &Hand, before: Option<(Chord, &[i32])>) ->
     out
 }
 
+/// How low the middle of a hand can be, so that all of it is over the bass.
+fn over(chords: &[Asked], hand: &Hand) -> f32 {
+    let mut low: Vec<(i32, f32)> = chords.iter().flat_map(|c| &c.bottom).copied().collect();
+    low.sort_by_key(|b| b.0);
+    let time: f32 = low.iter().map(|b| b.1).sum();
+    if time < 0.2 * chords.len() as f32 {
+        return f32::MIN;
+    }
+    // (Over its highest notes but for a few.)
+    let mut left = 0.8 * time;
+    let high = low.iter().find(|b| {
+        left -= b.1;
+        left <= 0.0
+    });
+    let room = match hand.manner {
+        Manner::Close | Manner::Block => 5.0,
+        Manner::Wide | Manner::Four => 7.0,
+    };
+    high.map_or(f32::MIN, |h| (h.0 as f32 + room).min(hand.middle + 10.0))
+}
+
 /// Where the middle of a hand goes: where the page has it, or as far under
 /// that as leaves the tune its own place, but not down to the bass.
 fn under(chords: &[Asked], hand: &Hand) -> f32 {
@@ -218,10 +247,34 @@ fn under(chords: &[Asked], hand: &Hand) -> f32 {
 }
 
 /// The best ways to hold a chord by itself, each at its own cost.
-fn ways(asked: &Asked, hand: &Hand, arrives: bool, found: &mut Found) -> Vec<Way> {
+fn ways(asked: &Asked, hand: &Hand, place: (bool, bool), found: &mut Found) -> Vec<Way> {
     let tones = asked.chord.tones;
-    let least = if hand.manner == Manner::Four { 4 } else { 3 };
-    let n = asked.notes.max(tones.count_ones() as usize).max(least);
+    let four = hand.manner == Manner::Four;
+    let least = asked.notes.max(tones.count_ones() as usize).max(3);
+    let n = if four { least.max(4) } else { least };
+    let mut out = held_in(n, asked, hand, place, found);
+    // (Over a bass the fourth part can be his.)
+    if least < n && asked.floor() {
+        let fewer = held_in(least, asked, hand, place, found).into_iter();
+        out.extend(fewer.map(|w| Way {
+            cost: w.cost + 1.5,
+            ..w
+        }));
+    }
+    out.sort_by(|a, b| a.cost.total_cmp(&b.cost));
+    out.truncate(WAYS);
+    out
+}
+
+/// The ways to hold a chord in so many notes.
+fn held_in(
+    n: usize,
+    asked: &Asked,
+    hand: &Hand,
+    place: (bool, bool),
+    found: &mut Found,
+) -> Vec<Way> {
+    let tones = asked.chord.tones;
     let all = found.entry((tones, n)).or_insert_with(|| {
         let from = hand.reach.0.max(hand.middle as i32 - 18);
         let to = hand.reach.1.min(hand.middle as i32 + 16);
@@ -238,16 +291,12 @@ fn ways(asked: &Asked, hand: &Hand, arrives: bool, found: &mut Found) -> Vec<Way
         }
         out
     });
-    let mut out: Vec<Way> = (all.iter())
-        .map(|notes| Way {
-            cost: alone(notes, asked, hand, arrives),
-            notes: notes.clone(),
-            from: 0,
-        })
-        .collect();
-    out.sort_by(|a, b| a.cost.total_cmp(&b.cost));
-    out.truncate(WAYS);
-    out
+    let out = (all.iter()).map(|notes| Way {
+        cost: alone(notes, asked, hand, place),
+        notes: notes.clone(),
+        from: 0,
+    });
+    out.collect()
 }
 
 /// Every hand of `n` of these notes that has all of `tones` in it.
@@ -308,7 +357,7 @@ pub fn muddy(low: i32, high: i32) -> bool {
 }
 
 /// What there is against a way of holding a chord, whatever came before.
-fn alone(notes: &[i32], asked: &Asked, hand: &Hand, arrives: bool) -> f32 {
+fn alone(notes: &[i32], asked: &Asked, hand: &Hand, (opens, arrives): (bool, bool)) -> f32 {
     let (Some(low), Some(top)) = (notes.first().copied(), notes.last().copied()) else {
         return 0.0;
     };
@@ -361,10 +410,23 @@ fn alone(notes: &[i32], asked: &Asked, hand: &Hand, arrives: bool) -> f32 {
             _ if is(top, &[3, 4]) => 0.4,
             _ => 0.8,
         };
-    } else if asked.floor {
-        cost += if is(low, &[0]) { 0.6 } else { 0.0 };
-    } else if is(low, &[7, 6, 8]) {
-        cost += 2.0;
+    } else if asked.floor() && is(low, &[0]) {
+        cost += 0.6;
+    }
+    // (And so does what a song begins on, and what comes home.)
+    if (opens || !asked.floor()) && !is(low, &[0]) {
+        cost += if is(low, &[3, 4]) { 5.0 } else { 9.0 };
+    }
+    // Over the bass, all of it: a voice under him turns the chord round.
+    for (b, share) in &asked.bottom {
+        for p in notes {
+            cost += share
+                * match p.cmp(b) {
+                    std::cmp::Ordering::Less => 9.0,
+                    std::cmp::Ordering::Equal => 1.0,
+                    std::cmp::Ordering::Greater => 0.0,
+                };
+        }
     }
     // Under the tune: never its own note, and not rubbing at it.
     for (t, share) in &asked.tune {
@@ -372,8 +434,8 @@ fn alone(notes: &[i32], asked: &Asked, hand: &Hand, arrives: bool) -> f32 {
             cost += share
                 * match (p - t).abs() {
                     0 => 7.0,
-                    1 => 2.5,
-                    2 => 1.0,
+                    1 => 4.0,
+                    2 => 1.5,
                     _ => 0.0,
                 };
             // (A tune under the hand's middle is one of the low voices: what
@@ -421,6 +483,7 @@ fn moved((was, from): (Chord, &[i32]), (asked, to): (&Asked, &[i32]), hand: &Han
     if from.is_empty() || from == to {
         return 0.0;
     }
+    let other = if from.len() == to.len() { 0.0 } else { 0.8 };
     let chord = asked.chord;
     let (no, nor) = odd(from, to);
     let kept = |of: &[i32], no: Option<usize>, k: usize| -> Option<i32> {
@@ -431,7 +494,7 @@ fn moved((was, from): (Chord, &[i32]), (asked, to): (&Asked, &[i32]), hand: &Han
     let many = pairs().count();
     let mut cost: f32 = pairs().map(|(a, b)| far(b - a)).sum();
     // (A hand is one weight whether it has three notes or four.)
-    cost *= 3.5 / many.max(1) as f32;
+    cost = other + cost * 3.5 / many.max(1) as f32;
     let up = pairs().filter(|(a, b)| b > a).count();
     let down = pairs().filter(|(a, b)| b < a).count();
     if up == many || down == many {
@@ -522,11 +585,16 @@ pub fn lay(music: &mut Music, players: &[Player], key: i32) {
                 end: e.at.to_f64() + e.len.to_f64(),
                 pitch: pitch.round() as i32,
                 tune: e.pull != Pull::Chord,
+                low: false,
             }),
             _ => None,
         })
         .collect();
     sung.sort_by(|a, b| a.at.total_cmp(&b.at));
+    let low = low_ones(&sung, players);
+    for s in &mut sung {
+        s.low = s.who.is_some_and(|w| low.contains(w));
+    }
     // (Which note each event of a chord is now, and those there are besides.)
     let mut now: BTreeMap<usize, Vec<i32>> = BTreeMap::new();
     for p in players {
@@ -563,6 +631,45 @@ struct Sung<'a> {
     pitch: i32,
     /// Whether it is a tune's, and not one of a chord.
     tune: bool,
+    /// Whether it is one of a player's who has the bottom.
+    low: bool,
+}
+
+/// A player lower than this on the whole has the bottom: g under middle c.
+const LOW: f64 = 55.0;
+
+/// Who has the bottom of a song: a bass by whatever name, and nobody who
+/// holds its chords.
+fn low_ones<'a>(sung: &[Sung<'a>], players: &[Player]) -> BTreeSet<&'a str> {
+    let mut all: BTreeMap<&str, (f64, f64)> = BTreeMap::new();
+    for s in sung {
+        if let Some(who) = s.who.filter(|w| players.iter().all(|p| &*p.name != *w)) {
+            let (sum, time) = all.entry(who).or_default();
+            *sum += f64::from(s.pitch) * (s.end - s.at);
+            *time += s.end - s.at;
+        }
+    }
+    let low = |(sum, time): &(f64, f64)| *time > 0.0 && sum / time < LOW;
+    (all.iter().filter(|a| low(a.1)).map(|a| *a.0)).collect()
+}
+
+/// The lowest of these notes from moment to moment between two times, each
+/// with its share of them.
+fn bottom(notes: &[&Sung], from: f64, to: f64) -> Vec<(i32, f32)> {
+    let mut cuts: Vec<f64> = notes.iter().flat_map(|n| [n.at, n.end]).collect();
+    cuts.retain(|c| *c > from && *c < to);
+    cuts.extend([from, to]);
+    cuts.sort_by(f64::total_cmp);
+    cuts.dedup();
+    let mut out: BTreeMap<i32, f64> = BTreeMap::new();
+    for (a, b) in cuts.iter().zip(cuts.iter().skip(1)) {
+        let there = notes.iter().filter(|n| n.at <= *a && n.end >= *b);
+        if let Some(p) = there.map(|n| n.pitch).min() {
+            *out.entry(p).or_default() += b - a;
+        }
+    }
+    let share = |t: f64| (t / (to - from).max(1e-9)) as f32;
+    out.into_iter().map(|(p, t)| (p, share(t))).collect()
 }
 
 /// One line of a player's chords, one after another, put where they hold
@@ -622,12 +729,12 @@ fn hold(
                     let share = (o.end.min(end) - o.at.max(one.at)) / long;
                     (o.pitch, share as f32)
                 });
-                let under = |o: &&Sung| o.at <= one.at && (o.pitch as f32) < middle - 9.0;
+                let low: Vec<&Sung> = over().filter(|o| o.low).copied().collect();
                 Some(Asked {
                     chord: one.chord,
                     notes: one.notes.len(),
                     tune: tune.collect(),
-                    floor: over().any(under),
+                    bottom: bottom(&low, one.at, end),
                 })
             })
             .collect();

@@ -131,7 +131,48 @@ fn moved_songs(n: u64) {
     }
 }
 
+/// The app's first songs of each genre, all their hands together: `genres N`.
+fn by_genre(n: u64) {
+    for g in vau::GENRES {
+        let mut sum = [Count::default(), Count::default()];
+        let (mut under, mut worst) = (0, (0.0, 0, String::new()));
+        for k in 0..n {
+            let text = vau::page(g, k).unwrap();
+            let (old, new) = (
+                vau::song("page", &blocked(&text), vau::shelf).unwrap(),
+                vau::song("page", &text, vau::shelf).unwrap(),
+            );
+            let (a, b) = (tones(&old), tones(&new));
+            let mut song = Count::default();
+            for p in new
+                .players
+                .iter()
+                .filter(|p| p.hands != vau::hands::Manner::Block)
+            {
+                if !a.iter().any(|t| t.who == *p.name && t.chord) {
+                    continue;
+                }
+                sum[0].add(&Count::of(&a, &a, &p.name, new.meter.to_f64()));
+                let c = Count::of(&b, &a, &p.name, new.meter.to_f64());
+                if c.under > worst.0 {
+                    worst = (c.under, k, p.name.to_string());
+                }
+                song.add(&c);
+            }
+            under += usize::from(song.under > 0.5);
+            sum[1].add(&song);
+        }
+        println!(
+            "GENRE {g} was {}\nGENRE {g} is  {}\nGENRE {g}: under the bass half a bar or more in {under} of {n} songs, most {:.1} bars in {} ({})",
+            sum[0], sum[1], worst.0, worst.1, worst.2
+        );
+    }
+}
+
 fn main() {
+    if std::env::args().nth(1).as_deref() == Some("genres") {
+        return by_genre(40);
+    }
     if std::env::args().nth(1).as_deref() == Some("songs") {
         return moved_songs(40);
     }
@@ -181,8 +222,8 @@ fn main() {
                 let name = format!("{}{}", p.name, if block { " (block)" } else { "" });
                 let bar = new.meter.to_f64();
                 let c = all.entry(name).or_default();
-                c[0].add(&Count::of(&a, &p.name, bar));
-                c[1].add(&Count::of(&b, &p.name, bar));
+                c[0].add(&Count::of(&a, &a, &p.name, bar));
+                c[1].add(&Count::of(&b, &a, &p.name, bar));
             }
             if *k == numbers[0] {
                 for p in new
