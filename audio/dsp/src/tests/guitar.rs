@@ -944,6 +944,29 @@ fn a_pickup_hears_a_pick_as_a_pulse() {
     }
 }
 
+/// A plectrum rounds what it lets go, a soft one more than a hard one; the
+/// low partials are the plain pulse's, and the wave closes on itself.
+#[test]
+fn a_plectrum_slips_off_and_a_soft_one_slower() {
+    for freq in [82.4, 330.0] {
+        let tops = |go: &dyn Fn(&mut KsString)| {
+            let mut string = KsString::new(RATE, 40.0, freq, 6.0, 1.0, 3);
+            go(&mut string);
+            let x = take(9600, || string.run(0.0));
+            assert_finite(&x);
+            band(&x, 2000.0, 5000.0) / band(&x, 60.0, 700.0)
+        };
+        let pulse = tops(&|s| s.pulse(1.0, 0.1, 0.9));
+        let [hard, soft] =
+            [0.9, 0.4].map(|h| tops(&move |s: &mut KsString| s.plectrum(1.0, 0.1, h, false)));
+        assert!(hard < 0.8 * pulse && soft < 0.6 * hard, "{pulse} {hard} {soft}");
+    }
+    // Nonsense is no NaN.
+    let mut string = KsString::new(RATE, 40.0, 100.0, 1.0, 0.5, 1);
+    string.plectrum(1.0, f32::NAN, f32::NAN, false);
+    assert_finite(&take(1000, || string.run(0.0)));
+}
+
 /// "The top of the note is gone in a few passes and its low partials ring
 /// on, in tune": on low strings and middle ones, a heavy palm and a light.
 #[test]
@@ -2249,7 +2272,7 @@ fn a_pick_on_a_ringing_string_dulls_what_moves_under_it() {
     for grip in [0.3, 0.6] {
         let part = |brushed: bool, n: f32| {
             let mut string = KsString::new(RATE, 40.0, 100.0, 6.0, 1.0, 3);
-            string.release(0.5, 0.21, 0.8);
+            string.plectrum(0.5, 0.21, 0.8, true);
             for _ in 0..4_800 {
                 string.run(0.0);
                 if brushed {
@@ -2280,7 +2303,7 @@ fn a_pick_on_a_ringing_string_dulls_what_moves_under_it() {
         }
     }
     let mut string = KsString::new(RATE, 40.0, 100.0, 6.0, 1.0, 3);
-    string.release(0.5, 0.21, 0.8);
+    string.plectrum(0.5, 0.21, 0.8, true);
     let mut heard = |n: usize| -> Vec<f32> {
         let one = |_| {
             let y = string.run(0.0);

@@ -244,9 +244,10 @@ pub struct Patch {
     /// fret quadruples its B. 0: none.
     pub stiff: f32,
     /// Where the magnetic pickup sits, as a part of the string from the
-    /// bridge: 0.08 a bridge pickup (thin, bright) .. 0.28 a neck one
-    /// (round). A guitar into an amp, or one with `pickup`, hears each
-    /// string's speed there ([`KsString::pickup`]).
+    /// bridge: 0.065 a bridge pickup (thin, bright) .. 0.28 a neck one
+    /// (round). It is a humbucker: two coils side by side ([`COILS`]), each
+    /// hearing the string's speed over it ([`KsString::pickup`]). A guitar
+    /// into an amp, or one with `pickup`, is heard so.
     pub place: f32,
     /// Seconds an open note rings.
     pub ring: f32,
@@ -324,10 +325,7 @@ impl Patch {
     pub const RHYTHM: Patch = Patch {
         bright: 0.8,
         stiff: 1e-4,
-        // (A bridge humbucker: its two coils and their field are wider
-        // than a point, and hear the string as one a little further
-        // along would.)
-        place: 0.14,
+        place: 0.065,
         ring: 3.0,
         palm: 0.2,
         mute: 400.0,
@@ -691,8 +689,14 @@ pub(crate) fn register(hz: f32) -> f32 {
 /// guitar can be off the next one.
 const HUMAN: f32 = 0.004;
 const TUNING: f32 = 4.0;
-/// Seconds a palm-muted note's low partials ring under the hand.
-const PALM_RING: f32 = 0.25;
+/// Seconds a palm-muted note's low partials ring under the hand (to -60
+/// dB): 20 dB in a quarter of a second. (Three players' mutes on low
+/// strings, on the direct signal: 240, 400 and 670 ms. EG-IPT, zenodo
+/// 15205644; Guitar-TECHS, 14963133. The hardest hand of them is taken.)
+const PALM_RING: f32 = 0.75;
+/// How far each coil of a humbucker is from its middle, as a part of the
+/// string (18 mm apart on 628).
+const COILS: f32 = 0.015;
 /// Fractional sharpness on a palm-muted attack (~+20 cents) and its
 /// settling time in seconds.
 const PALM_SHARP: f32 = 0.012;
@@ -703,7 +707,7 @@ const PALM_SHARP_T: f32 = 0.025;
 const DEAD_RING: f32 = 0.05;
 /// Where the pick lands, as a part of the string from the bridge, and how
 /// far that moves from one stroke to the next.
-const PICK_AT: f32 = 0.12;
+const PICK_AT: f32 = 0.1;
 const PICK_MOVES: f32 = 0.02;
 /// How hard an upstroke lands against a downstroke of the same note.
 pub const UP_FORCE: f32 = 0.8;
@@ -1648,11 +1652,7 @@ impl Guitar {
                 // after it: as a player's hand eases off, and the amp with
                 // it, as a volume knob rolled back does.)
                 let amp = stroke(vel, p.touch) * force;
-                if s.brushed {
-                    s.ks.release(amp, at, hardness);
-                } else {
-                    s.ks.pulse(amp, at, hardness);
-                }
+                s.ks.plectrum(amp, at, hardness, s.brushed);
             } else {
                 // (Off a body the burst has no way round: an upstroke is
                 // the softer one. A higher note gives up more of itself to
@@ -1791,7 +1791,7 @@ impl Guitar {
                 s.ks.brush(PICK_AT, GRIP * (1.0 - left / contact));
             }
             let y = if self.magnetic {
-                s.ks.pickup(p.place)
+                0.5 * (s.ks.pickup(p.place - COILS) + s.ks.pickup(p.place + COILS))
             } else {
                 y
             };
