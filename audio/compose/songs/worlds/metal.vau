@@ -172,12 +172,13 @@
   (let verse-two (metal-verse 2 8 turn (metal-how first 3)))
   ; (The first drop comes within sixteen bars, half a minute, and no more than
   ; sixteen lie between two.)
+  ; Whichever way it goes the tune goes somewhere, or it could not come home.
   ; One breakdown a song, and where it stands: late; as the first thing that
   ; happens; or after the leads have been away.
   (let middle (pick
     '(s ,@verse ,@sooner ,@blast ,@(metal-air (pick short 8) turn) ,@verse-two ,@(metal-breakdown hands))
     '(s ,@verse ,@sooner ,@(metal-breakdown hands) ,@blast ,@(metal-solo turn) ,@(pick airs climbs))
-    '(s ,@climbs ,@blast ,@verse ,@(pick (metal-solo turn) airs) ,@(metal-breakdown hands))
+    '(s ,@climbs ,@blast ,@verse ,@(pick (metal-solo turn) (metal-air short turn) (metal-air 8 turn)) ,@(metal-breakdown hands))
     '(s ,@verse ,@sooner ,@blast ,@(metal-solo turn) ,@airs ,@(metal-breakdown hands))
     '(s ,@climbs ,@blast ,@(metal-air (pick short 8) turn) ,@verse-two ,@(metal-breakdown hands) ,@(metal-solo turn))
     '(s ,@verse ,@(metal-breakdown hands) ,@(metal-solo turn) ,@blast ,@airs)
