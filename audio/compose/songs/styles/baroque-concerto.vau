@@ -200,8 +200,8 @@
   '(players
     (solo ,(hire 'oboe 'trumpet 'flute 'clarinet 'violin) (level ,(between 2 5)) (pan ,(pick 0 0.1 -0.1)) (room ,(between -12 -6)))
     (violins ,(hire 'violin 'oboe 'flute) (level ,(between 0 3)) (pan ,(pick -0.35 -0.25)) (room ,(between -14 -8)))
-    (violas ,(hire 'viola 'clarinet 'horn) (level ,(between -2 1)) (pan ,(pick 0.3 0.2)) (room ,(between -14 -8)))
-    (cellos ,(hire 'cello 'trombone) (level ,(between 0 3)) (pan ,(pick 0.1 -0.1)) (room -12))
+    (violas ,(hire 'viola 'horn) (level ,(between -2 1)) (pan ,(pick 0.3 0.2)) (room ,(between -14 -8)))
+    (cellos cello (level ,(between 0 3)) (pan ,(pick 0.1 -0.1)) (room -12))
     (bass ,(hire 'double-bass 'tuba) (level ,(between 2 4)) (room -12))
     (keys ,(hire 'harpsichord 'grand 'pipes) (level ,(between -3 0)) (pan ,(pick 0.25 -0.25)) (room -10))))
 ; ---- The plans ----
