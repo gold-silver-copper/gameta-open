@@ -7,6 +7,8 @@ pub const SR: f32 = 44_100.0;
 pub mod amp;
 pub mod bowed;
 pub mod brass;
+pub mod brass_old;
+pub mod brass_first;
 pub mod cello;
 pub mod chorus;
 pub mod combine;
