@@ -2247,3 +2247,8 @@ fn a_dungeon_song_writes_itself_and_comes_home() {
         "{said:?}"
     );
 }
+
+#[test]
+fn look_at_thall() {
+    panic!("LOOK\n{}", marks(&GENRES[0]).0.join("\n"));
+}
