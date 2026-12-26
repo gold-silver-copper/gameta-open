@@ -119,7 +119,7 @@
   ; straight into the close; and the two guitars first, the ruin after.
   (if (= figure 1)
     '(s ,@(void-opens quick) peak (rewrite theme bare) air ,@(if quick (maybe climb) '(s)) ,@(moves-all (nth said 2) '(e (back-to motif) ,(nth said 1))) (rewrite peak (hotter 0.04) (joined-by (held (loop (low way))))) peak
-        ,@third-one ,(metal-hands) ruin ,@(ruin-ends way-out (nth said (if quick 7 6))) ,@(at-home way-out))
+        ,@third-one ,(metal-hands) ruin ,@(ruin-ends way-out (eval (nth said (if quick 7 6)) here)) ,@(at-home way-out))
   (if (= figure 2)
     '(s ,@(void-opens quick) peak ,(metal-hands) ruin ,@(ruin-ends (if (= way-out 3) 1 way-out) 0) (rewrite theme bare) air ,@(if (+ (= way-out 2) (= way-out 4)) '(s) '(s (rewrite stomp (without 3))))
         ,@(moves-whole (nth said 4) '(e (back-to motif) ,(nth said 3))) (rewrite peak ,@(if (+ (= way-out 2) (= way-out 4)) '(e) '(e (left-by twin))) (hotter 0.02) (joined-by (held (loop (low way)))) ,@(if (+ (= way-out 2) (= way-out 4)) '(e) '(e (joined-by (at 5 (rewrite riff rule)))))) peak
@@ -132,7 +132,7 @@
         ,@(moves-all (nth said 4) '(e (back-to motif) ,(nth said 3))) (rewrite rule (and-then (cut-short 1))) (rewrite peak (hotter 0.04)) peak ,(metal-hands) ruin ,@(back-home 0))
     '(s ,@(void-opens quick) peak (rewrite riff (gutted ,(pick 7 8))) (rewrite answer (the-missing first-riff riff)) (rewrite stomp (with-also (loop (stomped answer)))) (rewrite peak (left-by at) (hotter 0.04) (joined-by (twin (loop wall-two)))) peak
         (rewrite theme bare) air (rewrite stomp (without 3)) ,@(moves-whole (nth said 4) '(e (back-to motif) ,(nth said 3))) (rewrite peak (left-by twin) (hotter 0.03) (joined-by (at 5 (rewrite riff rule)))) peak
-        ,@(if quick '(s ,@(moves-song (nth said 2) '(e (back-to motif) ,(nth said 1)))) '(s)) ,(metal-hands) ruin ,@(ruin-ends way-out (nth said (if quick 6 7))) ,@(at-home way-out)))))))
+        ,@(if quick '(s ,@(moves-song (nth said 2) '(e (back-to motif) ,(nth said 1)))) '(s)) ,(metal-hands) ruin ,@(ruin-ends way-out (eval (nth said (if quick 6 7)) here)) ,@(at-home way-out)))))))
 ; After a ruin that runs straight into it the close is the homecoming: the riff
 ; whole, near and quiet, and one blow.
 (op void-home-close (long way) here
@@ -152,7 +152,7 @@
   (let air-long (if quick (if (+ (= figure 2) (= figure 4) (< meter 1)) 8 (pick 4 8)) 4))
   (let motif-is (void-tune))
   (let first-is (first-place motif-is (between 1 6) 6 6))
-  (let turn (nth first-is 1))
+  (let turn (eval (nth first-is 1) here))
   (let way (homed (nth first-is 2)))
   (let said (thall-moves motif-is way turn (new-end) (journey) 0))
   (let goes (with-rests (void-ways figure said way-out quick) '(hard peak ruin) (if (< bpm 100) 1 2) (pick 'air 'near)))

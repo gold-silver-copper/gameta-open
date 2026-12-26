@@ -79,7 +79,7 @@
   (let motif-is (doom-tune))
   (let over-it (pick 0 1 1))
   (let first-is (first-place motif-is (between 1 6) 6 6))
-  (let turn (nth first-is 1))
+  (let turn (eval (nth first-is 1) here))
   (let way (homed (nth first-is 2)))
   (let said (thall-moves motif-is way turn (new-end) (journey) 0))
   (let bpm (a-tempo))
