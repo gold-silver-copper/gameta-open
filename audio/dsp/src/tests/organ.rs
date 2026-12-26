@@ -25,15 +25,21 @@ fn alone(rank: Rank, feet: f32) -> Registration {
 /// The flue ranks, flute to string, and the reed.
 const FLUES: [Rank; 4] = [Rank::GEDACKT, Rank::SUBBASS, Rank::PRINCIPAL, Rank::STRING];
 
-/// `seconds` of a key of MIDI `note` held `held` seconds.
-fn note(registration: Registration, press: Press, note: f32, held: f32, seconds: f32) -> Vec<f32> {
+/// An organ's pipes themselves, without the key's action, the trunks' wind and
+/// its wandering.
+fn still(registration: Registration) -> Organ {
     let mut organ = Organ::new(R, registration);
-    // (The pipes themselves, without the key's action and the trunks' wind.)
     organ.loft(Loft {
         knock: 0.0,
         air: 0.0,
         ..Loft::PLAIN
     });
+    organ
+}
+
+/// `seconds` of a key of MIDI `note` held `held` seconds.
+fn note(registration: Registration, press: Press, note: f32, held: f32, seconds: f32) -> Vec<f32> {
+    let mut organ = still(registration);
     organ.play(press, hz(note), (held * R) as u64);
     take((seconds * R) as usize, || organ.run())
 }
@@ -99,6 +105,29 @@ fn a_pipe_speaks_is_in_tune_and_holds_dead_steady() {
             assert!(drift.abs() < 0.2, "{which}: key {n} drifts {drift} dB");
         }
     }
+}
+
+/// A bellows' wind is not quite steady: a held pipe wavers, by the mean of a
+/// twentieth to half a decibel (recorded ones: 0.1 to 0.4), and does not where
+/// no air is asked for.
+#[test]
+fn a_held_pipe_wavers_a_little_on_its_wind() {
+    let wavers = |mut organ: Organ| {
+        organ.play(Press::Note, hz(60.0), (4.0 * R) as u64);
+        let x = take((4.0 * R) as usize, || organ.run());
+        let l: Vec<f32> = (10..38)
+            .map(|k| level(&x, k as f32 * 0.1, k as f32 * 0.1 + 0.05))
+            .collect();
+        let mean = l.iter().sum::<f32>() / l.len() as f32;
+        (l.iter().map(|x| (x - mean).powi(2)).sum::<f32>() / l.len() as f32).sqrt()
+    };
+    let registration = alone(Rank::PRINCIPAL, 8.0);
+    let (own, none) = (
+        wavers(Organ::new(R, registration)),
+        wavers(still(registration)),
+    );
+    assert!((0.05..=0.5).contains(&own), "{own} dB");
+    assert!(none < 0.5 * own, "{none} dB with no air, {own} with");
 }
 
 /// A stopped pipe has the odd harmonics (its even ones 25 dB under its
@@ -692,7 +721,7 @@ fn a_held_key_keeps_its_pipes() {
     // the held note has no dip in it (read every hundredth of a second
     // from before the second press to the note's end) and ends when
     // the long note does.
-    let mut organ = Organ::new(R, alone(Rank::PRINCIPAL, 8.0));
+    let mut organ = still(alone(Rank::PRINCIPAL, 8.0));
     organ.play(Press::Note, hz(60.0), (4.0 * R) as u64);
     let mut x = take(R as usize, || organ.run());
     organ.play(Press::Note, hz(60.0), (0.25 * R) as u64);
@@ -787,7 +816,7 @@ fn the_swell_box_moves_at_a_shutters_speed() {
     assert!(level(&take((0.2 * R) as usize, || organ.run()), 0.0, 0.2) < held - 3.0);
     // A swell left by a hush.
     let plain = note(Registration::PADS, Press::Note, 60.0, 1.0, 1.0);
-    let mut organ = Organ::new(R, Registration::PADS);
+    let mut organ = still(Registration::PADS);
     organ.play(Press::Swell, hz(67.0), (4.0 * R) as u64);
     take((0.1 * R) as usize, || organ.run());
     organ.choke();

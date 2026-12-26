@@ -326,7 +326,7 @@ impl Registration {
         ],
         low: 36.0,
         top: 96.0,
-        gain: 0.0169,
+        gain: 0.0172,
     };
     /// Soft stops for held chords: a stopped flute and a string, both
     /// 8'. C2 to C7.
@@ -345,7 +345,7 @@ impl Registration {
         ],
         low: 36.0,
         top: 96.0,
-        gain: 0.0185,
+        gain: 0.0174,
     };
     /// The pedal: a stopped 16', an open 8' and a 16' reed under them.
     /// Its keys are written where they sound (the 16' stops are the
@@ -817,7 +817,7 @@ const BREATH: (f32, f32) = (0.018, 900.0);
 const ACTION: (f32, f32) = (0.10, 0.005);
 /// How unsteady a bellows' wind is (a share of it, on the mean), and how fast it
 /// wanders (Hz): a held pipe wavers by a tenth or two of a decibel.
-const GUSTS: (f32, f32) = (0.015, 4.0);
+const GUSTS: (f32, f32) = (0.012, 4.0);
 /// Seconds a stop takes to come on or go.
 const SLIDES: f32 = 0.03;
 
@@ -864,9 +864,10 @@ pub struct Organ {
     boxes: f32,
     hiss: White,
     blows: (f32, f32),
-    /// The wind's wandering, and the low-pass that slows it.
+    /// The wind's wandering, and the low-pass that slows it with what makes
+    /// up for it.
     gust: f32,
-    gusts: f32,
+    gusts: (f32, f32),
     trunk: f32,
     acts: f32,
     acted: (f32, f32),
@@ -945,6 +946,7 @@ impl Organ {
         for (d, stop) in drawn_out.iter_mut().zip(registration.stops) {
             *d = stop.drawn;
         }
+        let slow = pole(rate, GUSTS.1);
         Organ {
             registration,
             rate,
@@ -973,7 +975,9 @@ impl Organ {
             hiss: White::new(0x0461),
             blows: (0.0, 0.0),
             gust: 0.0,
-            gusts: pole(rate, GUSTS.1),
+            // (The white is even from -1 to 1, so its low-pass has a mean
+            // swing of the root of a sixth of the pole.)
+            gusts: (slow, GUSTS.0 / (slow / 6.0).sqrt()),
             trunk: pole(rate, BREATH.1),
             acts: (-1.0 / (ACTION.1 * rate)).exp(),
             acted: (0.0, 0.0),
@@ -1496,11 +1500,10 @@ impl Organ {
         let sag = self.loft.sag;
         let flat = sag * SAGS * (self.tuned - self.wind - HOLDS).max(0.0);
         let mut wind = (1.0 - sag * (1.0 - self.wind)).clamp(0.3, 1.0);
-        // (No bellows is quite steady. The white is even from -1 to 1, so its
-        // low-pass has a mean swing of the root of a sixth of the pole.)
+        // (No bellows is quite steady.)
         let white = self.hiss.sample();
-        self.gust += self.gusts * (white - self.gust);
-        wind *= 1.0 + self.loft.air * GUSTS.0 / (self.gusts / 6.0).sqrt() * self.gust;
+        self.gust += self.gusts.0 * (white - self.gust);
+        wind *= 1.0 + self.loft.air * self.gusts.1 * self.gust;
         // (The tremulant eases in while it rocks, and out after.)
         let shaken = |at: &u16| {
             let pipe = self.pipes.get(usize::from(*at));
