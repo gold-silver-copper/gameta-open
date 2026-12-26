@@ -21,7 +21,6 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
 use std::time::Duration;
 use synth::mixer::{Engine, Render};
-use synth::play::Ahead;
 use web_time::Instant;
 
 /// How long pause and a swapped-in song take to fade: 10 ms.
@@ -72,11 +71,6 @@ pub struct Stats {
     pub paused: AtomicBool,
     /// Output gain (f32 bits).
     pub gain: AtomicU32,
-    /// What an output that keeps sound ahead is asked: it pauses, and is as
-    /// loud as asked, by itself, so that both are heard at once.
-    pub ahead: Arc<Ahead>,
-    /// The engine frame before which nothing is to be played any more.
-    pub cut: AtomicU64,
     /// Set to stop the producer.
     pub stop: AtomicBool,
     /// Songs the writer wrote, and the longest and total time it took
@@ -134,11 +128,6 @@ impl Stats {
             duck_next: AtomicU64::new(0),
             paused: AtomicBool::new(false),
             gain: AtomicU32::new(gain.to_bits()),
-            ahead: Arc::new(Ahead {
-                gain: AtomicU32::new(gain.to_bits()),
-                ..Ahead::default()
-            }),
-            cut: AtomicU64::new(0),
             stop: AtomicBool::new(false),
             writes: AtomicU64::new(0),
             write_worst_ms: AtomicU64::new(0),
@@ -195,25 +184,6 @@ impl Stats {
     pub fn call_ns(&self, q: f64) -> (u64, u64) {
         let all: u64 = self.calls.iter().map(|c| c.load(Ordering::Relaxed)).sum();
         (quantile(&self.calls, q), all)
-    }
-
-    pub fn pause(&self, paused: bool) {
-        self.paused.store(paused, Ordering::Relaxed);
-        self.ahead.held.store(paused, Ordering::Relaxed);
-    }
-
-    pub fn set_gain(&self, gain: f32) {
-        self.gain.store(gain.to_bits(), Ordering::Relaxed);
-        self.ahead.gain.store(gain.to_bits(), Ordering::Relaxed);
-    }
-
-    /// Where the output keeps sound ahead: none of what comes before engine
-    /// frame `at` is to be heard any more, whoever holds it by now.
-    pub fn cut_to(&self, at: u64) {
-        if self.ahead.keeps.load(Ordering::Acquire) {
-            self.cut.store(at, Ordering::Release);
-            self.ahead.cut.store(true, Ordering::Release);
-        }
     }
 
     /// Dip the sound around a song swap; the oldest scheduled dip gives way.
@@ -308,13 +278,8 @@ impl Deck {
         let cpu0 = thread_cpu();
         let frames = out.len() / 2;
         let s = &self.stats;
-        // (An output that keeps sound ahead does both itself.)
-        let own = !s.ahead.keeps.load(Ordering::Acquire);
-        let paused = own && s.paused.load(Ordering::Relaxed);
-        let gain = match own {
-            true => f32::from_bits(s.gain.load(Ordering::Relaxed)),
-            false => 1.0,
-        };
+        let paused = s.paused.load(Ordering::Relaxed);
+        let gain = f32::from_bits(s.gain.load(Ordering::Relaxed));
         let target = if paused { 0.0 } else { gain.clamp(0.0, 1.0) };
         if paused && self.level == 0.0 {
             out.fill(0.0);
@@ -402,40 +367,10 @@ pub struct Tap {
 }
 
 impl Tap {
-    /// Lets go of the blocks that end before [`Stats::cut`]; what follows comes
-    /// in from silence.
-    fn let_go(&mut self) {
-        let cut = self.stats.cut.load(Ordering::Acquire);
-        let past = |tag: u64| tag != PADDING && tag + synth::song::Q as u64 <= cut;
-        loop {
-            if self.left == 0 {
-                let Ok(&tag) = self.tags.peek() else { break };
-                if !past(tag) || self.tags.pop().is_err() {
-                    break;
-                }
-                (self.tag, self.left) = (tag, synth::song::Q);
-            } else if !past(self.tag) {
-                break;
-            }
-            let Ok(chunk) = self.ring.read_chunk(2 * self.left) else {
-                break;
-            };
-            chunk.commit_all();
-            (self.left, self.level, self.tail) = (0, 0.0, 0.0);
-        }
-    }
-
     /// One callback: `out` (interleaved stereo) filled from the ring. Always
-    /// true: it plays until the program ends. Asked for nothing, it only says
-    /// what it has ([`Ahead::stock`]).
+    /// true: it plays until the program ends.
     pub fn fill(&mut self, out: &mut [f32]) -> bool {
         let began = Instant::now();
-        self.let_go();
-        let stock = (self.ring.slots() / 2) as u64;
-        self.stats.ahead.stock.store(stock, Ordering::Relaxed);
-        if out.is_empty() {
-            return true;
-        }
         let s = &self.stats;
         if self.begun.swap(false, Ordering::AcqRel) {
             // (A stream begins: the ring's sound comes in from silence.)
@@ -652,18 +587,18 @@ pub fn start(
     if !feeder.run() {
         return Err("the producer's thread did not start".into());
     }
-    let ahead = stats.ahead.clone();
     let source = move |out: &mut [f32]| tap.fill(out);
     let opened = match device {
         Device::Null(to) => synth::play::null(rate, 512, *to, begun, source)
             .ok_or("the null device did not start".to_owned()),
-        Device::Default => synth::play::stream_to(None, rate, begun, ahead, source)
+        Device::Default => synth::play::stream_to(None, rate, begun, source)
             .ok_or("no output device would play (GAMETA_MUTE set, or none)".to_owned()),
-        Device::Named(name) => synth::play::stream_to(Some(name), rate, begun, ahead, source)
-            .ok_or(format!(
+        Device::Named(name) => {
+            synth::play::stream_to(Some(name), rate, begun, source).ok_or(format!(
                 "no output device named {name:?} would play; there are: {}",
                 synth::play::devices().join(", ")
-            )),
+            ))
+        }
     };
     if opened.is_err() {
         stats.stop.store(true, Ordering::Relaxed);

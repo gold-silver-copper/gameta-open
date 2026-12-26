@@ -10,12 +10,10 @@ mod device;
 mod out;
 pub mod time;
 pub mod wav;
-#[cfg(target_family = "wasm")]
-mod web;
 
 /// Tests count allocations inside `assert_no_alloc` scopes (the audio
 /// callback's path); everywhere else this passes straight to the system.
-pub use device::{Ahead, Output, State, devices, null, stream_to};
+pub use device::{Output, State, devices, null, stream_to};
 pub use dsp::SR;
 pub use out::{
     Clip, DRAIN, Hear, Knob, Late, Music, Out, Render, SOURCES, Sound, Source, VOICES, soft, soften,
