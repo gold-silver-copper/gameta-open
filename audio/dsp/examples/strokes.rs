@@ -1,7 +1,7 @@
 //! Single strokes of the bars, bells and gongs, a file each, at one fixed
 //! scale (a quarter): `strokes SECONDS`. For measuring; not to be merged.
 
-use dsp::{Idiophone, Stroke, Struck};
+use dsp::{Idiophone, Stick, Stroke, Struck};
 use std::io::Write;
 
 const RATE: u32 = 48_000;
@@ -28,7 +28,36 @@ fn wav(name: &str, x: &[f32]) -> std::io::Result<()> {
     f.flush()
 }
 
+/// Two of the new parameters at work: one stroke after another, all as hard,
+/// the mallet's head from soft to hard, then a hand laid on what rings.
+fn turned(name: &str, body: Idiophone, note: f32) -> std::io::Result<()> {
+    let mut s = Struck::new(RATE as f32, body, 7);
+    let mut x: Vec<f32> = Vec::new();
+    let second = RATE as usize;
+    for hard in [0.25, 0.5, 1.0, 2.0, 4.0, 6.0, 1.0] {
+        let stick = Stick { hard, weight: 1.0 };
+        let shade = (1.0, 0.0, 0.0);
+        s.play_at(
+            Stroke::Ring,
+            dsp::hz(note),
+            0.7,
+            u64::MAX / 4,
+            Some(1),
+            shade,
+            stick,
+        );
+        x.extend((0..2 * second).map(|_| s.run()));
+        s.lay_hand(body.bar(note).unwrap_or(0), 0.6);
+        x.extend((0..second / 2).map(|_| s.run()));
+    }
+    let top = x.iter().fold(1e-9f32, |a, v| a.max(v.abs()));
+    x.iter_mut().for_each(|v| *v *= 0.5 / top);
+    wav(name, &x)
+}
+
 fn main() -> std::io::Result<()> {
+    turned("turned.bell.wav", Idiophone::BELL, 67.0)?;
+    turned("turned.bowl.wav", Idiophone::BOWL, 67.0)?;
     let seconds: f32 = std::env::args()
         .nth(1)
         .and_then(|s| s.parse().ok())
