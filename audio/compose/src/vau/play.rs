@@ -3042,8 +3042,14 @@ fn swung(at: Q, swing: f64) -> Result<Q, Refused> {
 /// around their written (possibly loose) stroke.
 #[derive(Default)]
 struct SlamLocks {
+    /// Section starts, post-gap entries, and post-hush entries.
     entries: BTreeSet<i64>,
+    /// `entries` plus heavy/wide band slams.
     all: BTreeSet<i64>,
+    /// Exact low-end (`Kind::Bass`) note start times indexed by their
+    /// sixteenth: a live drum machine's kick follows the low end here (never
+    /// the other way) so kick and 808/sub land as one blow.
+    bass: BTreeMap<i64, Q>,
 }
 
 fn slam_locks(song: &Song, p: &Player, plan: &Plan, own_events: &[Event]) -> SlamLocks {
@@ -3078,6 +3084,14 @@ fn slam_locks(song: &Song, p: &Player, plan: &Plan, own_events: &[Event]) -> Sla
             }
         }
     }
+    let basses: BTreeSet<&str> = song
+        .players
+        .iter()
+        .filter(|q| q.name != p.name && q.chair == Kind::Bass)
+        .map(|q| &*q.name)
+        .collect();
+    let hushed = hushes(&song.music).unwrap_or_default();
+    let mut bass: BTreeMap<i64, Q> = BTreeMap::new();
     let mut all = entries.clone();
     let mut band_at: BTreeMap<i64, (BTreeSet<&str>, bool)> = BTreeMap::new();
     for e in &song.music.events {
@@ -3089,6 +3103,12 @@ fn slam_locks(song: &Song, p: &Player, plan: &Plan, own_events: &[Event]) -> Sla
         } = e.what
             && let Some(who) = e.part.as_deref()
         {
+            if basses.contains(who) && !hushed.iter().any(|h| h.holds(e.at)) {
+                let sf = (e.at.to_f64() * 16.0).floor() as i64;
+                bass.entry(sf)
+                    .and_modify(|t| *t = (*t).min(e.at))
+                    .or_insert(e.at);
+            }
             let step = (e.at.to_f64() * 16.0).round() as i64;
             let entry = band_at.entry(step).or_default();
             entry.0.insert(who);
@@ -3102,7 +3122,7 @@ fn slam_locks(song: &Song, p: &Player, plan: &Plan, own_events: &[Event]) -> Sla
             all.insert(step);
         }
     }
-    SlamLocks { entries, all }
+    SlamLocks { entries, all, bass }
 }
 
 fn drum_group(d: Drum) -> u8 {
@@ -3354,23 +3374,24 @@ fn drummed(
             marks.push((at, mark(h.piece)));
         }
     } else {
-        let mut hits: Vec<(Q, Drum, f32, f32)> = events
+        let mut hits: Vec<(Q, Drum, f32, f32, bool)> = events
             .iter()
             .filter_map(|e| match e.what {
                 What::Hit {
                     drum, vel, tune, ..
-                } => Some((e.at.max(Q::ZERO), drum, vel, tune)),
+                } => Some((e.at.max(Q::ZERO), drum, vel, tune, false)),
                 _ => None,
             })
             .collect();
         hits.sort_by_key(|h| h.0);
         // On a live drum machine, `behind(loose)` must not push a kick off
-        // the beat at a section entrance or band slam (where sub, wub, and
-        // chords sit on the grid); hats, snares, ghosts, and unlocked kicks
-        // keep their looseness.
+        // the beat at a section entrance, band slam, or solo low-end strike
+        // (`Kind::Bass`, e.g. 808/sub): the kick follows the low end (never
+        // the other way) while hats, snares, ghosts, and unlocked kicks keep
+        // their looseness and swing.
         if let Some((_, locks)) = live {
             let mut first_kick: BTreeMap<i64, Q> = BTreeMap::new();
-            for &(at, drum, _, _) in &hits {
+            for &(at, drum, _, _, _) in &hits {
                 if drum != Drum::Kick {
                     continue;
                 }
@@ -3384,18 +3405,20 @@ fn drummed(
                         .or_insert(at);
                 }
             }
-            for (at, drum, _, _) in &mut hits {
+            for (at, drum, _, _, on_bass) in &mut hits {
                 if *drum != Drum::Kick {
                     continue;
                 }
                 let step = at.times(16)?;
                 let sf = step.floor();
                 let frac = step.minus(Q::bars(sf))?.to_f64();
-                if frac < 0.5
-                    && locks.all.contains(&sf)
-                    && first_kick.get(&sf).copied() == Some(*at)
-                {
-                    *at = Q::sixteenths(sf);
+                if frac < 0.5 && first_kick.get(&sf).copied() == Some(*at) {
+                    if let Some(&bass_at) = locks.bass.get(&sf) {
+                        *at = bass_at;
+                        *on_bass = true;
+                    } else if locks.all.contains(&sf) {
+                        *at = Q::sixteenths(sf);
+                    }
                 }
             }
             hits.sort_by_key(|h| h.0);
@@ -3417,8 +3440,8 @@ fn drummed(
                 (h.1, h.2) = (s.piece, s.loud as f32);
             }
         }
-        for (at, drum, vel, tune) in hits {
-            let at = swung(at, clock.swing)?;
+        for (at, drum, vel, tune, on_bass) in hits {
+            let at = if on_bass { at } else { swung(at, clock.swing)? };
             notes.push(Placed {
                 at,
                 len: Q::sixteenths(1),
@@ -4445,5 +4468,148 @@ mod tests {
             !pf.is_empty(),
             "planted +14.65 ms machine drop kick shift was missed"
         );
+    }
+
+    /// A live drum machine's kick follows every solo low-end (`Kind::Bass`)
+    /// strike (kick + 808/sub as one blow across trap & witch house), while
+    /// never moving the low end and keeping phonk's swing intact.
+    #[test]
+    fn machine_kicks_stand_with_solo_low_end_and_keep_phonk_swing() {
+        let check_bass = |song: &Song, kick_times: &[f64]| -> (usize, Vec<String>) {
+            let ms_per_bar = 240_000.0 / f64::from(song.bpm);
+            let hushed = hushes(&song.music).unwrap_or_default();
+            let basses: BTreeSet<&str> = song
+                .players
+                .iter()
+                .filter(|p| p.chair == Kind::Bass)
+                .map(|p| &*p.name)
+                .collect();
+            let mut bass_at: BTreeMap<i64, f64> = BTreeMap::new();
+            for e in &song.music.events {
+                if matches!(e.what, What::Note { .. })
+                    && let Some(who) = e.part.as_deref()
+                    && basses.contains(who)
+                    && !hushed.iter().any(|h| h.holds(e.at))
+                {
+                    let sf = (e.at.to_f64() * 16.0).floor() as i64;
+                    let t = e.at.to_f64();
+                    bass_at.entry(sf).and_modify(|x| *x = x.min(t)).or_insert(t);
+                }
+            }
+            let mach_names: BTreeSet<&str> = song
+                .players
+                .iter()
+                .filter(|p| matches!(p.instrument, Instrument::Kit(_)) && !p.sits_at_a_kit())
+                .map(|p| &*p.name)
+                .collect();
+            let mut written_kicks: BTreeSet<i64> = BTreeSet::new();
+            for e in &song.music.events {
+                if matches!(
+                    e.what,
+                    What::Hit {
+                        drum: Drum::Kick,
+                        ..
+                    }
+                ) && let Some(who) = e.part.as_deref()
+                    && mach_names.contains(who)
+                    && !hushed.iter().any(|h| h.holds(e.at))
+                {
+                    let sf = (e.at.to_f64() * 16.0).floor() as i64;
+                    let frac = e.at.to_f64() * 16.0 - sf as f64;
+                    if frac < 0.5 {
+                        written_kicks.insert(sf);
+                    }
+                }
+            }
+            let mut pairs = 0usize;
+            let mut faults = Vec::new();
+            for (sf, b_t) in bass_at {
+                if !written_kicks.contains(&sf) {
+                    continue;
+                }
+                pairs += 1;
+                let near = kick_times
+                    .iter()
+                    .copied()
+                    .min_by(|x, y| (x - b_t).abs().total_cmp(&(y - b_t).abs()));
+                match near {
+                    Some(k_t) if (k_t - b_t).abs() * ms_per_bar <= 0.5 => {}
+                    Some(k_t) => faults.push(format!(
+                        "step {sf}: kick vs bass off by {:+.2} ms",
+                        (k_t - b_t) * ms_per_bar
+                    )),
+                    None => faults.push(format!("step {sf}: missing kick at bass strike")),
+                }
+            }
+            (pairs, faults)
+        };
+
+        let mut total_pairs = 0usize;
+        let mut phonk_swung_hits = 0usize;
+        let mut planted: Option<(Song, Vec<f64>)> = None;
+        for (genre, style, seeds) in [
+            ("trap", "atlanta", 93040..93048u64),
+            ("trap", "drill", 93040..93048u64),
+            ("trap", "pluggnb", 93040..93048u64),
+            ("trap", "phonk", 93040..93048u64),
+            ("trap", "rage", 93040..93048u64),
+            ("witch house", "drag", 93040..93048u64),
+            ("witch house", "hex", 93040..93048u64),
+            ("witch house", "static", 93040..93048u64),
+        ] {
+            for seed in seeds {
+                let page = crate::vau::page_as(genre, style, seed).unwrap();
+                let song = crate::vau::song("page", &page, crate::vau::shelf).unwrap();
+                let (sc, _) = score(&song).unwrap();
+                let ms_per_bar = 240_000.0 / f64::from(song.bpm);
+                let mut kicks = Vec::new();
+                for (name, part) in sc.parts() {
+                    let is_mach = song.players.iter().any(|p| {
+                        &*p.name == *name
+                            && matches!(p.instrument, Instrument::Kit(_))
+                            && !p.sits_at_a_kit()
+                    });
+                    if is_mach
+                        && let Part::Voiced { voice, .. } = part
+                        && let Some(kv) = voice.any().downcast_ref::<Voiced<Kit>>()
+                    {
+                        for n in &kv.notes {
+                            if n.v.hit.drum == Drum::Kick {
+                                kicks.push(n.at.to_f64());
+                            } else if style == "phonk" {
+                                let pos = n.at.to_f64() * 16.0;
+                                let sf = pos.floor() as i64;
+                                if sf.rem_euclid(2) == 1
+                                    && (pos - sf as f64) * (ms_per_bar / 16.0) > 10.0
+                                {
+                                    phonk_swung_hits += 1;
+                                }
+                            }
+                        }
+                    }
+                }
+                let (pairs, faults) = check_bass(&song, &kicks);
+                assert!(faults.is_empty(), "{genre}/{style} seed {seed}: {faults:?}");
+                total_pairs += pairs;
+                if planted.is_none() && style == "atlanta" && pairs > 0 {
+                    planted = Some((song, kicks));
+                }
+            }
+        }
+        assert!(
+            total_pairs >= 500,
+            "expected >= 500 kick+808 pairs, got {total_pairs}"
+        );
+        assert!(
+            phonk_swung_hits > 0,
+            "phonk must retain swung odd-sixteenth machine hits"
+        );
+
+        // Planted fault: +8 ms lag on kicks trips the solo-bass law.
+        let (song, kicks) = planted.expect("atlanta sample");
+        let ms_per_bar = 240_000.0 / f64::from(song.bpm);
+        let lagged: Vec<f64> = kicks.iter().map(|t| t + 8.0 / ms_per_bar).collect();
+        let (_, pf) = check_bass(&song, &lagged);
+        assert!(!pf.is_empty(), "planted +8 ms kick lag was missed");
     }
 }
