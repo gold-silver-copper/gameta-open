@@ -83,11 +83,11 @@
 ; The breakdown, at half the pace, and what is left of the riff by its end; and
 ; the riff grown back. (A cell came off three times: it goes back by the same
 ; road, `as-before`.)
-(op metal-breakdown () here
-  '(s (rewrite groove half-timed)
+(op metal-breakdown (hands) here
+  '(s (rewrite groove (snared ,(nth hands 2)))
       (rewrite scene as-written (so 16 full ,(metal-hot 0.88)) (doing (every 4 (rewrite picking shorn)) (breath 2)))
       scene
-      (rewrite groove full-timed)
+      (rewrite groove (snared ,(nth hands 1)))
       (rewrite scene as-written (so 8 rise ,(metal-hot 0.63)) (but twin) (given (held (build 4 (loop (low way)))))
         (doing (at 3 (rewrite picking (as-before 1))) (at 5 (rewrite picking (as-before 3))) (at 7 (rewrite picking (as-before 5)))))
       scene))
@@ -134,6 +134,9 @@
   (let first (pick 0 1 2 3 4))
   (let climb-up '(s (rewrite scene as-written (so ,short rise ,(metal-hot 0.62)) (but bass) (given (drums climb) (held (build 4 (loop (low way)))))) scene))
   (let climbs (pick '(s) climb-up))
+  ; What the left hand plays, and what at half the pace.
+  (let hands (pick '(two "----X--x-x--X--x" "--x----xX--x--x-") '(two "----X-x--x--X-xx" "--x--x--X-x---xx")
+                   '(two "--x-X--x--x-X--x" "---x--x-X--x-x--") '(two "----X--xx---X-x-|--x-X--x-x--X-xx" "--x-----X--x-x-x")))
   (let opens (pick short 8))
   ; (Room for a climb before the first drop, if it began with four.)
   (let sooner (if (= opens 4) climbs '(s)))
@@ -146,13 +149,13 @@
   ; One breakdown a song, and where it stands: late; as the first thing that
   ; happens; or after the leads have been away.
   (let middle (pick
-    '(s ,@verse ,@sooner ,@blast ,@(metal-air (pick short 8) turn) ,@verse-two ,@(metal-breakdown))
-    '(s ,@verse ,@sooner ,@(metal-breakdown) ,@blast ,@(metal-solo turn) ,@(pick airs climbs))
-    '(s ,@climbs ,@blast ,@verse ,@(pick (metal-solo turn) airs) ,@(metal-breakdown))
-    '(s ,@verse ,@sooner ,@blast ,@(metal-solo turn) ,@airs ,@(metal-breakdown))
-    '(s ,@climbs ,@blast ,@(metal-air (pick short 8) turn) ,@verse-two ,@(metal-breakdown) ,@(metal-solo turn))
-    '(s ,@verse ,@(metal-breakdown) ,@(metal-solo turn) ,@blast ,@airs)
-    '(s ,@climbs ,@blast ,@(metal-breakdown) ,@verse-two ,@(metal-blast 0.86 (metal-how first 4)))))
+    '(s ,@verse ,@sooner ,@blast ,@(metal-air (pick short 8) turn) ,@verse-two ,@(metal-breakdown hands))
+    '(s ,@verse ,@sooner ,@(metal-breakdown hands) ,@blast ,@(metal-solo turn) ,@(pick airs climbs))
+    '(s ,@climbs ,@blast ,@verse ,@(pick (metal-solo turn) airs) ,@(metal-breakdown hands))
+    '(s ,@verse ,@sooner ,@blast ,@(metal-solo turn) ,@airs ,@(metal-breakdown hands))
+    '(s ,@climbs ,@blast ,@(metal-air (pick short 8) turn) ,@verse-two ,@(metal-breakdown hands) ,@(metal-solo turn))
+    '(s ,@verse ,@(metal-breakdown hands) ,@(metal-solo turn) ,@blast ,@airs)
+    '(s ,@climbs ,@blast ,@(metal-breakdown hands) ,@verse-two ,@(metal-blast 0.86 (metal-how first 4)))))
   '(page
     (use "scene")
     (use "editor")
@@ -163,12 +166,11 @@
     (phrase motif ,the-tune)
     (phrase theme motif)
     ; The riff, a cell at a time. The feet play it; the guitars and the bass
-    ; are wherever the feet are heard; the left hand runs on under all of it.
+    ; are wherever the feet are heard.
     (phrase first-picking ,(metal-cells))
     (phrase picking first-picking)
     (phrase groove
-      (grid (kick picking) (snare "----X-------X---")
-        (ghost ,(pick "--x----x-x----x-|-------x-xx---xx" "-------x-x----xx|--x----x--x---x-" "---x--x--x-x--x-|------xx-x----xx" "--x---x--x---x-x|---x---x-xx---x-"))
+      (grid (kick picking) (snare ,(nth hands 1))
         (,(pick 'hats 'ride 'china) ,(pick "x-x-x-x-x-x-x-x-" "x---x---x---x---" "--x---x---x---x-")) (crash "X---------------|----------------|----------------|----------------")))
     (phrase riff (pulse (struck kick (their drums)) (loop (fifths (low (low way))))))
     (phrase riff-below (pulse (struck kick (their drums)) (loop (roots (low (low (low way)))))))
