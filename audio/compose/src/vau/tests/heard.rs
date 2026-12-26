@@ -56,29 +56,27 @@ impl Heard {
         (s.from, s.from + s.bars * self.keep())
     }
 
-    /// The degree of the scale (from 1) the chord of each of a scene's first
-    /// eight bars has for its root; 0 where it stands on nothing.
-    fn chords(&self, s: &Scene) -> Vec<i32> {
+    /// The degree of the scale (from 1) that the chord sounding at a bar has for
+    /// its root; 0 where nothing is stood on.
+    fn chord_at(&self, at: f64) -> i32 {
         let steps = self.song.mode.steps();
-        let on = |at: f64| {
-            let events = self.song.music.events.iter();
-            let mut on = events.filter_map(|e| match &e.what {
-                What::Stands(c) if e.at.to_f64() <= at && at < e.at.to_f64() + e.len.to_f64() => {
-                    Some(c.root)
-                }
-                _ => None,
-            });
-            on.next().map_or(0, |root| {
-                let up = (root - self.song.key).rem_euclid(12);
-                // (A root between two degrees is the lower, a half on.)
-                steps
-                    .iter()
-                    .rposition(|x| *x <= up)
-                    .map_or(0, |k| k as i32 + 1)
-            })
-        };
+        let root = self.song.music.events.iter().find_map(|e| match &e.what {
+            What::Stands(c) if e.at.to_f64() <= at && at < e.at.to_f64() + e.len.to_f64() => {
+                Some(c.root)
+            }
+            _ => None,
+        });
+        root.map_or(0, |root| {
+            let up = (root - self.song.key).rem_euclid(12);
+            // (A root between two degrees is the lower.)
+            (steps.iter().rposition(|x| *x <= up)).map_or(0, |k| k as i32 + 1)
+        })
+    }
+
+    /// That of each of a scene's first eight bars.
+    fn chords(&self, s: &Scene) -> Vec<i32> {
         (0..(s.bars as i64).min(8))
-            .map(|k| on(s.from + (k as f64 + 0.01) * self.keep()))
+            .map(|k| self.chord_at(s.from + (k as f64 + 0.01) * self.keep()))
             .collect()
     }
 
@@ -478,17 +476,7 @@ pub fn places(h: &Heard) -> (usize, bool) {
 /// nor on the first of its key. (A fugue settles on that, and began on its
 /// subject's.)
 pub fn ends_away(h: &Heard) -> bool {
-    let rests = h.scenes.last().is_some_and(|s| {
-        let last = Scene {
-            from: s.from + (s.bars - 1.0) * h.keep(),
-            bars: 1.0,
-            role: s.role.clone(),
-            heat: s.heat,
-            lines: Vec::new(),
-            written: s.written.clone(),
-        };
-        h.chords(&last) == [1]
-    });
+    let rests = (h.scenes.last()).is_some_and(|s| h.chord_at(h.span(s).1 - 0.01) == 1);
     !places(h).1 && !rests
 }
 
@@ -576,7 +564,7 @@ fn whether_a_song_goes_anywhere_is_heard() {
     }
     let ends = small(BAND, &tune(over));
     assert_eq!((places(&ends), ends_away(&ends)), ((2, false), true));
-    let settles = small(BAND, &tune("(over (chords (4 4) (5 3) (1 1)))"));
+    let settles = small(BAND, &tune("(over (chords (4 4) (5 7/2) (1 1/2)))"));
     assert_eq!((places(&settles).1, ends_away(&settles)), (false, false));
     assert!(!ends_away(&stays));
 }
