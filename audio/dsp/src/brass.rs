@@ -252,7 +252,7 @@ impl Patch {
         // Hz, as Dell and others 2010 measured them. On one of the places
         // worked out: between two, waves of two phases weaken each other.)
         hand: 0.25,
-        gain: 2.67e-3,
+        gain: 2.4e-3,
     };
     /// A tuba in B flat.
     pub const TUBA: Patch = Patch {
