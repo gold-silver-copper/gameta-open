@@ -814,7 +814,7 @@ const DEEPEST: f32 = 0.25;
 /// pipe), and where its top falls away (Hz); a key's action as it goes down and
 /// comes up, and how fast that dies (s).
 const BREATH: (f32, f32) = (0.018, 900.0);
-const ACTION: (f32, f32) = (0.10, 0.005);
+const ACTION: (f32, f32) = (1.3, 0.015);
 /// How unsteady a bellows' wind is (a share of it, on the mean), and how fast it
 /// wanders (Hz): a held pipe wavers by a tenth or two of a decibel.
 const GUSTS: (f32, f32) = (0.012, 4.0);
@@ -1498,7 +1498,7 @@ impl Organ {
         // dropping under that.)
         self.tuned += (self.wind - self.tuned) / (TUNED * rate);
         let sag = self.loft.sag;
-        let flat = sag * SAGS * (self.tuned - self.wind - HOLDS).max(0.0);
+        let flat = SAGS * (sag * (self.tuned - self.wind) - HOLDS).max(0.0);
         let mut wind = (1.0 - sag * (1.0 - self.wind)).clamp(0.3, 1.0);
         // (No bellows is quite steady.)
         let white = self.hiss.sample();
