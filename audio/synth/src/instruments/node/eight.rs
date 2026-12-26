@@ -182,23 +182,33 @@ crate::song::kind!(Eights {
     ports: {
         PITCH: Semitones = Held(-24.0, 24.0, 0.0) [Pitch],
         GAIN: Db = Held(-60.0, 12.0, 0.0) [Gain],
-        BRIGHT: Ratio = Held(-1.0, 1.0, 0.0) [Timbre],
-        DRIVE: Db = Held(-24.0, 24.0, 0.0) [Drive],
-        HOLD: Ratio = Held(0.0, 1.0, 0.0) [Drive],
-        OCTAVE: Ratio = Held(0.0, 1.0, 0.0) [Timbre],
-        SLIDE: Seconds = Strike(-1.0, 10.0, -1.0) [Pitch],
-        DROP: Semitones = Strike(0.0, 36.0, 0.0) [Pitch],
-        PUNCH: Ratio = Strike(0.0, 1.0, 1.0) [Timbre],
-        SIGH: Ratio = Strike(0.0, 2.0, 1.0) [Pitch],
-        RING: Ratio = Block(0.02, 4.0, 1.0) [Gain],
-        RELEASE: Ratio = Block(0.1, 50.0, 1.0) [Gain],
-        CLICK: Ratio = Block(0.0, 4.0, 1.0) [Timbre],
-        UNSTEADY: Ratio = Block(0.0, 10.0, 1.0) [Pitch],
-        FALL: Ratio = Block(0.1, 10.0, 1.0) [Pitch],
-        KNEE: Ratio = Block(-1.0, 1.0, 0.0) [Drive],
-        UNEVEN: Ratio = Block(-1.0, 1.0, 0.0) [Drive],
-        WEIGHT: Db = Block(-12.0, 12.0, 0.0) [Timbre],
-        TUNE: Semitones = Block(-12.0, 12.0, 0.0) [Pitch],
+        BRIGHT: Ratio = Held(-1.0, 1.0, 0.0) [Timbre] as "bright",
+        DRIVE: Db = Held(-24.0, 24.0, 0.0) [Drive] as "drive",
+        HOLD: Ratio = Held(0.0, 1.0, 0.0) [Drive]
+            as "dirt": "how long its dirt lasts: 0 gone before the note is, 1 as long as it rings",
+        OCTAVE: Ratio = Held(0.0, 1.0, 0.0) [Timbre]
+            as "octave": "how much of the octave above is heard with it: 0 none, 1 as much as the note",
+        SLIDE: Seconds = Strike(-1.0, 10.0, -1.0) [Pitch]
+            as "slide" own 0.0 "each 808 slides as fast as it is made to",
+        DROP: Semitones = Strike(0.0, 36.0, 0.0) [Pitch]
+            as "drop": "how many half steps higher it is struck, to fall onto its note, besides its own",
+        PUNCH: Ratio = Strike(0.0, 1.0, 1.0) [Timbre]
+            as "punch": "how far the blow throws its pitch up for a moment, times its own",
+        SIGH: Ratio = Strike(0.0, 2.0, 1.0) [Pitch]
+            as "sigh": "how far over its note it hangs as it begins, times its own",
+        RING: Ratio = Block(0.02, 4.0, 1.0) [Gain] as "ring",
+        RELEASE: Ratio = Block(0.1, 50.0, 1.0) [Gain] as "release",
+        CLICK: Ratio = Block(0.0, 4.0, 1.0) [Timbre] as "knock",
+        UNSTEADY: Ratio = Block(0.0, 10.0, 1.0) [Pitch] as "unsteady",
+        FALL: Ratio = Block(0.1, 10.0, 1.0) [Pitch]
+            as "drop-time": "how long it falls onto its note, times its own",
+        KNEE: Ratio = Block(-1.0, 1.0, 0.0) [Drive]
+            as "edge": "how sharply it breaks when driven: rounder at -1, 0 its own, harder at 1",
+        UNEVEN: Ratio = Block(-1.0, 1.0, 0.0) [Drive]
+            as "uneven": "how much further it breaks one way than the other: 0 its own",
+        WEIGHT: Db = Block(-12.0, 12.0, 0.0) [Timbre]
+            as "deep": "how much more there is of it under 90 Hz, from its own",
+        TUNE: Semitones = Block(-12.0, 12.0, 0.0) [Pitch] as "tune",
     },
     shape: |_| Shape {
         audio_out: 2,

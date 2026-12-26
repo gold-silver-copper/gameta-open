@@ -40,6 +40,7 @@ pub fn knobs(i: Instrument) -> Vec<&'static PortSpec> {
             Sound::Bowed(_) => of::<node::Strings>(),
             Sound::Choir(_) => of::<node::Choirs>(),
             Sound::Tone(_) => of::<node::Band>(),
+            Sound::Eight(_) => of::<node::Eights>(),
             Sound::Grand => of::<node::Grand>(),
             Sound::Pipes => of::<node::Pipes>(),
             Sound::PipePad => of::<node::PipePads>(),
