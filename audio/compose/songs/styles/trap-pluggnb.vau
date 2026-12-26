@@ -39,6 +39,7 @@
 (op a-low-line () here
   '(seq (tune ,@(an-anchor)) (tune ,@(a-fall)) (tune ,@(an-anchor)) (tune ,@(a-fall))))
 ; (The tune is never a voice's; in one song in six there is one under it.)
+; (Between 100 and 400 Hz there is the 808, and the tune; the others keep out.)
 (op a-band (bpm) here
   '(players
     (low808 long-808 (level ,(between 3 5)) (room ,(between -26 -20)))
@@ -49,12 +50,12 @@
       (pan ,(pick 0.08 -0.08 0.05 -0.05)) (room ,(between -16 -10)))
     (lead ,(hire 'pipes 'cello 'horn 'bell 'tonewheels) (level ,(between 6 8))
       (pan ,(pick 0 0.04 -0.04)) (room ,(between -5 -1)) (echo ,(between -16 -10)))
-    (other ,(hire 'viola 'epiano 'temple-bell 'trombone) (level ,(between 3 5))
+    (other ,(hire 'viola 'epiano 'temple-bell 'trombone) (cut 240) (level ,(between 3 5))
       (pan ,(pick 0.10 -0.10 0.08 -0.08)) (room ,(between -5 -2)) (echo ,(between -14 -9)))
     ,(if (a-voice)
-      '(held ,(pick 'dark-choir 'monks 'choir-pads) (level -1) (room -2))
-      '(held ,(hire 'dark-pads 'darkpad 'pad) (level ,(between -3 0)) (room ,(between -4 -1))))
-    (keys ,(hire 'grand 'epiano 'harpsichord) (level ,(between -1 1))
+      '(held ,(pick 'dark-choir 'monks 'choir-pads) (cut 360) (level -1) (room -2))
+      '(held ,(hire 'dark-pads 'darkpad 'pad) (cut 360) (level ,(between -3 0)) (room ,(between -4 -1))))
+    (keys ,(hire 'grand 'epiano 'harpsichord) (cut 360) (level ,(between -1 1))
       (pan ,(pick -0.10 0.10 -0.08 0.08)) (room ,(between -5 -2)) (echo ,(between -16 -10)))
     (toll gong (level ,(between -1 2)) (room -2))))
 (op whole-song () here
