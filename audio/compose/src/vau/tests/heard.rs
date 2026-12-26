@@ -474,6 +474,24 @@ pub fn places(h: &Heard) -> (usize, bool) {
     (different(all.iter().copied()), all.first() == all.last())
 }
 
+/// Whether it ends elsewhere than at home: neither on the chords it began on
+/// nor on the first of its key. (A fugue settles on that, and began on its
+/// subject's.)
+pub fn ends_away(h: &Heard) -> bool {
+    let rests = h.scenes.last().is_some_and(|s| {
+        let last = Scene {
+            from: s.from + (s.bars - 1.0) * h.keep(),
+            bars: 1.0,
+            role: s.role.clone(),
+            heat: s.heat,
+            lines: Vec::new(),
+            written: s.written.clone(),
+        };
+        h.chords(&last) == [1]
+    });
+    !places(h).1 && !rests
+}
+
 // ---- That they tell a faulty song from a sound one ----------------------
 
 /// A small song: `lines` in a big scene, `more` after it.
@@ -557,5 +575,8 @@ fn whether_a_song_goes_anywhere_is_heard() {
         assert_eq!(back.goes(), (true, true), "{away}");
     }
     let ends = small(BAND, &tune(over));
-    assert_eq!(places(&ends), (2, false));
+    assert_eq!((places(&ends), ends_away(&ends)), ((2, false), true));
+    let settles = small(BAND, &tune("(over (chords (4 4) (5 3) (1 1)))"));
+    assert_eq!((places(&settles).1, ends_away(&settles)), (false, false));
+    assert!(!ends_away(&stays));
 }
