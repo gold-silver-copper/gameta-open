@@ -35,11 +35,10 @@ use arrange::{Breaks, Deck, Pass};
 use contrast::{Harmony, Theme};
 use drums::{Beat, Edits};
 use synth::fx::desk::Track;
-use synth::instruments::node::Eights;
 use synth::instruments::node::band::Band;
 use synth::instruments::node::kit::{self, Drum, Kit, KitPreset, Stroke};
 use synth::instruments::node::{Boom, Gabber, Riser, Sweep, Tone, gabber, pad, riser};
-use world::{Rewrite, SubSound, WorldSpec, Writer};
+use world::{Rewrite, WorldSpec, Writer};
 
 // Time for a fader step and the smallest gap between independent steps.
 const EDGE: Q = Q::ratio::<1, 512>();
