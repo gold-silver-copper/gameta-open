@@ -1126,10 +1126,12 @@ struct Bar {
     power: f64,
     /// A roll's next stroke: samples until it.
     next: Option<u32>,
-    /// The plate's stiffening (N s a sample for a metre cubed of
-    /// swing), and the swing it is taken up to.
+    /// The plate's stiffening (N for a metre cubed of swing; 0: none),
+    /// the bar's weight (kg), and the root of twice the energy the
+    /// stiffening holds now.
     cube: f64,
-    reach: f64,
+    mass: f64,
+    drawn: f64,
     /// A plate's modes feeding the ones over them (they are in the
     /// order of their pitch then), and how fast.
     feeds: bool,
@@ -1800,8 +1802,9 @@ fn bar(rate: f64, body: &Idiophone, hz: f32) -> Bar {
         feed: body.sheet.map_or(0.0, |s| f64::from(s.feed)),
         feeds,
         fed: 0,
-        cube: cubic * (TAU * f).powi(2) * mass / rate,
-        reach: (3.0 / cubic.max(1e-9)).sqrt(),
+        cube: cubic * (TAU * f).powi(2) * mass,
+        mass,
+        drawn: 0.0,
         tag: None,
         left: 0,
         damps: false,
@@ -1928,7 +1931,7 @@ impl Bar {
         self.flux = 0.0;
         self.coupled = (0.0, 0.0);
         (self.tube.re, self.tube.im) = (0.0, 0.0);
-        (self.swing, self.steady) = (0.0, 0.0);
+        (self.swing, self.steady, self.drawn) = (0.0, 0.0, 0.0);
     }
 
     fn silence(&mut self) {
@@ -1936,7 +1939,7 @@ impl Bar {
         self.hushed = false;
         self.blows = [Blow::default(); MALLETS];
         (self.awake, self.live, self.left, self.next) = (0, false, 0, None);
-        (self.swing, self.steady) = (0.0, 0.0);
+        (self.swing, self.steady, self.drawn) = (0.0, 0.0, 0.0);
     }
 
     /// One sample of the bar, as it is heard.
@@ -2046,25 +2049,43 @@ impl Bar {
             let between = rate as f32 / self.roll * (1.0 + UNEVEN * early);
             self.next = Some(between.max(1.0) as u32);
         }
-        // The plate's own stiffening, where its modes meet: it brings
-        // the swing back harder than in proportion.
-        let pull = if self.cube > 0.0 {
-            let w = self.swing.clamp(-self.reach, self.reach);
-            -self.cube * w * w * w
-        } else {
-            0.0
-        };
         // The modes: each turns and shrinks, and takes what the mallet
-        // and the plate give it.
+        // gives it.
         let (mut heard, mut swing, mut tip) = (0.0, 0.0, 0.0);
+        let (mut speed, mut yields) = (0.0, 0.0);
         for m in self.modes.iter_mut().take(awake) {
             let given = if m.second { jolt[1] } else { jolt[0] };
-            let re = self.laid * (m.c * m.re - m.s * m.im) + m.push * (given + pull);
+            let re = self.laid * (m.c * m.re - m.s * m.im) + m.push * given;
             let im = self.laid * (m.s * m.re + m.c * m.im);
             (m.re, m.im) = (re, im);
             heard += m.heard * re;
             swing += m.lean * im;
             tip += m.tip * im;
+            speed += m.push * re;
+            yields += m.push * m.push;
+        }
+        // The plate's own stiffening, where its modes meet: it brings the
+        // swing back harder than in proportion. What it holds is kept as the
+        // root of twice its energy (`drawn`), and what the modes lose to it
+        // in a sample is exactly what it gains: however hard the stroke, the
+        // plate never has more than it was given. (A force worked out from
+        // the last sample's swing alone comes late to the high modes and
+        // feeds them.)
+        if self.cube > 0.0 {
+            let bite = (0.5 * self.cube).sqrt() * self.swing * dt;
+            let (speed, yields) = (self.mass * speed, self.mass * yields);
+            let k = yields * bite * bite;
+            let drawn = (self.drawn * (1.0 - k) + 2.0 * bite * speed) / (1.0 + k);
+            let back = bite * (drawn + self.drawn);
+            for m in self.modes.iter_mut().take(awake) {
+                m.re -= m.push * back;
+                heard -= m.heard * m.push * back;
+            }
+            // (It holds what the swing says: if rounding or a mode falling
+            // silent has left it more, that goes; it is never given any.)
+            let most = (0.5 * self.cube).sqrt() * swing * swing;
+            let over = drawn - drawn.clamp(-most, most);
+            self.drawn = drawn - over * (100.0 * dt).min(1.0);
         }
         // Through a pickup, what is heard is how fast the field through
         // its coil changes as the tine's tip swings in it.
@@ -2253,7 +2274,8 @@ crate::restore_fields!(Bar {
     power,
     next,
     cube,
-    reach,
+    mass,
+    drawn,
     feeds,
     feed,
     fed,
