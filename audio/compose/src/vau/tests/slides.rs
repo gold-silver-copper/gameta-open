@@ -106,11 +106,21 @@ fn a_scale_it_does_not_know_is_refused() {
     assert!(said.contains("no-808-knows-this-scale"), "{said}");
 }
 
-/// The long glides of a trap song: when each sets out and lands (seconds), and
-/// how far down it goes (half steps).
+/// The long glides of a trap song: when each sets out, as the band swings, and
+/// lands (seconds), and how far down it goes (half steps).
 fn long_glides(p: &super::Piece) -> Vec<(f64, f64, f32)> {
     let played = song("page", &p.page, books::shelf).unwrap();
     let bar = 240.0 / f64::from(played.bpm);
+    // (Where the 808 is heard, which is not where it is written if it swings.)
+    let heard: Vec<f64> = (p.score.parts().iter())
+        .filter(|(name, _)| name.split(' ').next() == Some("low808"))
+        .filter_map(|(_, part)| match part {
+            crate::pattern::score::Part::Voiced { voice, .. } => Some(voice.placed()),
+            _ => None,
+        })
+        .flatten()
+        .map(|n| n.0.to_f64())
+        .collect();
     let mut low: Vec<(f64, f32, bool, f64)> = Vec::new();
     for e in &played.music.events {
         let What::Note { pitch, joined, .. } = e.what else {
@@ -123,8 +133,14 @@ fn long_glides(p: &super::Piece) -> Vec<(f64, f64, f32)> {
             What::Turn { word, to, .. } if &**word == "slide" && t.at == e.at => to.map(|t| t.0),
             _ => None,
         });
+        let at = e.at.to_f64();
+        let off = |x: &f64| (x - at).abs();
+        let seat = heard
+            .iter()
+            .copied()
+            .min_by(|a, b| off(a).total_cmp(&off(b)));
         low.push((
-            e.at.to_f64() * bar,
+            seat.filter(|x| off(x) < 1.0 / 16.0).unwrap_or(at) * bar,
             pitch,
             joined,
             slow.map_or(0.9, f64::from),
@@ -200,9 +216,38 @@ fn a_glide_told_another_time_is_another_glide() {
     assert!(is_none(&quick), "{quick:?}");
 }
 
+/// How late a glide is for the middle of the third bar of the scene it is in,
+/// which begins at bar `from` (seconds).
+fn late(glide: &(f64, f64, f32), from: f64, bar: f64) -> f64 {
+    glide.1 - (from + 2.5) * bar
+}
+
+/// A band that swings takes a glide with it that sets out on an odd sixteenth,
+/// and it is late; one that sets out on an eighth is not moved.
+#[test]
+fn a_glide_that_swings_is_late() {
+    let bar = 240.0 / 118.0;
+    let lands = |swing: u32, before: &str, after: &str| {
+        let page = format!(
+            "(use \"forms\") (song slides (bpm 118) (key e minor) (swing {swing}) (players (kick tr808) (low808 808-glide))
+(section 4 still 0.4 (kick (loop (grid (kick \"X--X----X--X---X\"))))
+  (low808 (low (low (tune (8 {before} hard) (1 {after} joined (slide 1.9))))))))"
+        );
+        let p = super::piece_of("trap", 0, page).unwrap_or_else(|e| panic!("{swing}: {e}"));
+        let all = long_glides(&p);
+        assert_eq!(all.len(), 1, "{swing}: {all:?}");
+        late(&all[0], 0.0, bar)
+    };
+    // (Six tenths of a pair of sixteenths, not half: a fifth of one is late.)
+    let odd = lands(60, "27/4", "37/4") - lands(50, "27/4", "37/4");
+    assert!((odd - 0.2 * bar / 16.0).abs() < 2e-3, "{odd}");
+    let even = lands(60, "13/2", "19/2") - lands(50, "13/2", "19/2");
+    assert!(even.abs() < 1e-6, "{even}");
+}
+
 /// One long glide, where the 808 is by itself, in about half of the slow songs
 /// and a few of drill's; it falls far, it takes its time, and nobody low is
-/// struck on its way; and it leads into a rise, if it is not the only breath
+/// struck on its way; it is there on the beat, however the band swings; and it leads into a rise, if it is not the only breath
 /// between three drops.
 #[test]
 fn a_slow_trap_has_one_long_glide_or_none() {
@@ -215,10 +260,11 @@ fn a_slow_trap_has_one_long_glide_or_none() {
         ("rage", 0..=0),
     ] {
         let mut gliding = 0;
-        for n in 500..540u64 {
+        // (93044 swings, and was late by 36 ms.)
+        for n in (500..540u64).chain([93_044]) {
             let p = super::styled("trap", style, n).unwrap_or_else(|e| panic!("{style} {n}: {e}"));
             let all = long_glides(&p);
-            gliding += usize::from(!all.is_empty());
+            gliding += usize::from(n < 540 && !all.is_empty());
             if all.len() > 1 {
                 wrong.push(format!("{style} {n}: {} glides", all.len()));
             }
@@ -232,6 +278,10 @@ fn a_slow_trap_has_one_long_glide_or_none() {
                 };
                 let names: Vec<&str> = scenes.iter().map(|s| s.name).collect();
                 let k = scenes.iter().position(there).unwrap();
+                let off = late(&glide, scenes[k].span.from().to_f64(), bar);
+                if off.abs() > 0.03 {
+                    wrong.push(format!("{style} {n}: it lands {:.0} ms off", 1e3 * off));
+                }
                 if !leads_on(&names, k) {
                     wrong.push(format!("{style} {n}: its glide leads into no rise"));
                 }
