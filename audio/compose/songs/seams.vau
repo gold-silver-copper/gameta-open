@@ -118,7 +118,7 @@
   (item-by-item (vau (x k all) there
     (let was (scene-before goes (- k 1)))
     (if (+ (count x) (is was 'none)) x (seam-or-not was x (ways-for was x (scenes-to goes k) (scenes-to goes all) (+ from-where (scenes-to goes k)))))) goes))
-(op by-turn (turn '...ways) here (nth ways turn))
+(op by-turn (turn ...ways) here (nth ways turn))
 (op seam-or-not (was x ways) here (if (count ways) '(several (seam ,was ,x ,@ways) ,x) x))
 (op scene-before (goes k) here
   (if (< k 1) 'none (if (count (nth goes k)) (scene-before goes (- k 1)) (nth goes k))))
