@@ -356,6 +356,8 @@ pub struct Eval {
     pub rewriting: Option<Rc<str>>,
     /// What was played last, the latest at the end.
     pub stretches: Vec<Stretch>,
+    /// The section of the song that was played last, as it was said.
+    pub scene: Option<Node>,
     /// What joins the section before to the next, until that is there.
     pub seam: Option<Music>,
     /// What each phrase was before it was rewritten, where it is only looked at.
@@ -413,6 +415,7 @@ impl Eval {
             aside: Vec::new(),
             section: None,
             stretches: Vec::new(),
+            scene: None,
             seam: None,
             undone: None,
             between: Vec::new(),

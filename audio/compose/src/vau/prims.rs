@@ -415,6 +415,7 @@ const PRIMS: &[(&str, Prim)] = &[
     ("only-left", super::seam::only_left),
     ("only-for", super::seam::only_for),
     ("one-blow", super::seam::one_blow),
+    ("just-said", super::seam::just_said),
     // The song.
     ("section", section),
     ("song", super::play::song),

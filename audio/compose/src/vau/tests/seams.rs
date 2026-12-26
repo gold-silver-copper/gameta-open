@@ -455,15 +455,21 @@ fn edges(s: &play::Song) -> Vec<f64> {
         .collect()
 }
 
+/// The song of a page as it is written: whoever plays from their breath takes
+/// it elsewhere when there is a note more.
+fn written(text: &str) -> Result<play::Song, read::Fault> {
+    super::super::as_written("page", text, shelf)
+}
+
 /// Every seam is heard, each at a line of its own and nowhere else.
 fn each_is_heard(text: &str) -> Result<(), String> {
-    let s = song("page", text, shelf).map_err(|e| e.to_string())?;
+    let s = written(text).map_err(|e| e.to_string())?;
     let lines = edges(&s);
     for k in 0.. {
         let (other, Some(said)) = without(text, Some(k)) else {
             return Ok(());
         };
-        let plain = song("page", &other, shelf).map_err(|e| e.to_string())?;
+        let plain = written(&other).map_err(|e| e.to_string())?;
         let (a, b) = apart(&plain, &s).ok_or_else(|| format!("{said} is not heard"))?;
         let near = |t: &&f64| a >= **t - 2.1 && a <= **t + 0.01 && b >= **t - 0.6 && b <= **t + 2.1;
         if !lines.iter().any(|t| near(&t)) {
@@ -477,8 +483,8 @@ const SINGERS: [&str; 3] = ["lead", "upper", "other"];
 
 /// Nobody's tune loses its last note to a seam, nor its first.
 fn tunes_are_whole(text: &str) -> Result<(), String> {
-    let s = song("page", text, shelf).map_err(|e| e.to_string())?;
-    let plain = song("page", &without(text, None).0, shelf).map_err(|e| e.to_string())?;
+    let s = written(text).map_err(|e| e.to_string())?;
+    let plain = written(&without(text, None).0).map_err(|e| e.to_string())?;
     // (As long as they sound: a stop is the end of them.)
     let notes = |s: &play::Song| -> Vec<(String, f64, f64, f32)> {
         let stops: Vec<(f64, f64)> = (s.music.events.iter())

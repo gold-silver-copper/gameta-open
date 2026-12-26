@@ -86,7 +86,7 @@
 ; one blow that rings under whatever is next, with the tune's last note over it.
 (op void-seams (from to nth-of all turn) here
   (if (= nth-of (- all 1)) (if (is from 'ruin) '(w (upbeat 2 lead) (stop-short 1 lead)) '(w (leans 2 2 held) (stop-short 1/2 lead held)))
-  (if (is from 'ruin) (by-turn turn '(w (stop-short 1)) '(w (swells 2 held lead) (stop-short 1/2 held lead)))
+  (if (is from 'ruin) (by-turn turn '(w (stop-short 1)) '(w (swells 2 held guitars twin) (stop-short 1/2)))
   (if (is to 'leaving) '(w (lands 8 drums bass sub) (hinge 4 lead))
   (if (is to 'ruin) (by-turn turn '(w (closing-in 4 guitars bass drums)) '(w (closing-in 2 drums) (stop-short 1/2 lead)))
   (if (is to 'climb) (by-turn turn '(w (hinge 4 lead)) '(w (hinge 2 lead) (stays-on 4 keys sub)))

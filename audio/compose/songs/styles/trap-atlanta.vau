@@ -76,7 +76,7 @@
   (if (= nth-of (- all 1)) '(w (leans 2 2 held keys) (closing-in 2 hats) (stop-short 1/2 lead held keys))
   (if (is to 'leaving) (by-turn turn '(w (lands 6 low808 growl kick) (hinge 4 other)) '(w (stays-on 1 clap kick) (hinge 8 low808 growl)))
   (if (is to 'air) (by-turn turn '(w (lands 4 low808 growl kick)) '(w (stays-on 2 clap hats) (hinge 6 low808)) '(w (hinge 8 low808) (calls 2 other)))
-  (if (is to 'climb) (by-turn turn '(w (hinge 4 lead other held)) '(w (stays-on 4 held) (hinge 4 other lead)))
+  (if (is to 'climb) (if (is from 'alone) '(w (hinge 4 low808)) (by-turn turn '(w (hinge 4 lead other held)) '(w (stays-on 4 held) (hinge 4 other lead))))
   (if (is from 'climb) (by-turn turn '(w (stop-short 1 keys)) '(w (already 2 low808 growl) (stop-short 1/2 low808 growl)) '(w (upbeat 2 lead other) (stop-short 1 lead other)))
   (if (is to 'alone) '(w (stop-short 1 low808 lead other))
   (if (is from 'feint) '(w (stop-short 2 lead))

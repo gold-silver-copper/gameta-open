@@ -52,7 +52,7 @@ fn glanced(ev: &mut Eval, call: &Node, lines: &[Node], here: &Here) -> R<Music> 
     // it before is the seam's, and is lit there.)
     m.told.retain(|t| version_of(&t.site).is_none());
     for e in m.events.iter_mut().filter(|e| version_of(&e.by).is_some()) {
-        e.by = call.at.clone();
+        (e.by, e.light) = (call.at.clone(), None);
     }
     Ok(m)
 }
@@ -168,6 +168,16 @@ pub(super) fn only_left(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> 
     let mut out = Music::default();
     out.events.push(mark(call, None, from, back, what));
     Ok(Value::Music(Rc::new(out)))
+}
+
+/// `(just-said)`: the scene that has just been played, as it was said then:
+/// its lines, whatever its name says by now.
+pub(super) fn just_said(ev: &mut Eval, call: &Node, x: &[Node], _: &Here) -> R<Value> {
+    match (&ev.scene, x) {
+        (Some(n), []) => Ok(Value::Code(n.clone())),
+        (None, []) => call.fault("no scene has been played yet"),
+        _ => call.fault("(just-said)"),
+    }
 }
 
 /// `(only-for drop drums hats)`: of a scene, what those play.

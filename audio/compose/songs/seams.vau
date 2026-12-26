@@ -4,12 +4,12 @@
 ;     (rewrite theme (moved 2))
 ;     (seam climb drop (upbeat 2 lead) (hinge 4 held) (stop-short 1 lead held))
 ;     drop
-; It is handed the scenes as they are written, the coming one as it will be, and
-; hands them to each of its ways: an operator that takes the two first, and
-; writes what is heard before the line, or over it. Whoever a seam gives
+; It names the two scenes, and hands them as they are written, the one as it was
+; just played and the coming one as it will be, to each of its ways: an operator
+; that takes the two first, and writes what is heard before the line, or over it. Whoever a seam gives
 ; something to does that and nothing else as long as it lasts.
 (op seam ('old 'new '...ways) here
-  (step '(par ,@(item-by-item (vau (way k all) there (eval '(,(called way) ,old ,new ,@way) here)) '(ways ,@ways))) here))
+  (step '(par ,@(item-by-item (vau (way k all) there (eval '(,(called way) ,(just-said) ,new ,@way) here)) '(ways ,@ways))) here))
 ; ---- Reading a scene ----
 (op line-of (scene who there) here (line-from (source scene there) who 1))
 (op line-from (said who k) here
