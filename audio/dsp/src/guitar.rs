@@ -150,7 +150,7 @@ impl Voicing {
         mic: 0.5,
         cone: 1.0,
         master: 0.5,
-        level: 1.13,
+        level: 1.07,
     };
     /// Sludge and doom: all the gain there is into a loose low end, the
     /// mic at the cone's edge. Woolly, slow to stop.
