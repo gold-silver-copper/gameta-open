@@ -545,16 +545,18 @@
 (op strikes (steps) here (strikes-in (letters steps)))
 (op strikes-in (all) here (eval '(+ 0 ,@(each k (count all) (is-struck (nth all k)))) here))
 (op is-struck (c) here (+ (is c "X") (is c "x")))
-(op off-beats (steps) here
+; Whether any falls between two eighths: that one is no backbeat's.
+(op between-eighths (steps) here
   (let all (letters steps))
-  (eval '(+ 0 ,@(each k (count all) (* (is-struck (nth all k)) (< 0 (mod (- k 1) 4))))) here))
-; Whether two are struck at the same steps, however hard.
-(op struck-alike (one other) here
+  (< 0 (eval '(+ 0 ,@(each k (count all) (* (is-struck (nth all k)) (= 0 (mod k 2))))) here)))
+; At how many steps of a bar one of two is struck and the other is not.
+(op strokes-apart (one other) here
   (let a (letters one))
   (let b (letters other))
-  (= 0 (eval '(+ 0 ,@(each k 16 (- 1 (= (is-struck (nth a k)) (is-struck (nth b k)))))) here)))
+  (eval '(+ 0 ,@(each k 16 (- 1 (= (is-struck (nth a k)) (is-struck (nth b k)))))) here))
 ; An accident: of a player's last bars the latest whose strokes make a figure,
-; three to eight of them and one or more off the beat, struck as `but` is not.
+; three to eight of them and one or more between the eighths, two strokes or
+; more from being `but`.
 ; If there was none, with the kick among them; and if there is none of these
 ; either, the phrase stays what it is.
 (op accident ('who 'drum but m) here
@@ -565,5 +567,5 @@
 (op accident-from (ago who drum but m there) here
   (let steps (eval '(just-struck ,who ,drum 1 ,ago) there))
   (let many (strikes steps))
-  (if (* (< 2 many) (< many 9) (< 0 (off-beats steps)) (- 1 (struck-alike steps but))) steps
+  (if (* (< 2 many) (< many 9) (between-eighths steps) (< 1 (strokes-apart steps but))) steps
     (if (< ago 7) (accident-from (+ ago 1) who drum but m there) m)))
