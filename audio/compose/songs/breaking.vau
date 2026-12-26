@@ -115,8 +115,8 @@
     (item-by-item (vau (one i all) there (as-long-as one (* 2 (long-of one)))) '(bar ,@(tidied b 1 (/ (room-in there) 2) 0))))))
 ; The last stroke of it is not choked but let go.
 (op rung-out (m) here
-  (bars-of 4 m (vau (b k) there (let-go b (last-stroke b (count b))))))
-(op let-go (b i) here
+  (bars-of 4 m (vau (b k) there (left-to-ring b (last-stroke b (count b))))))
+(op left-to-ring (b i) here
   (item-by-item (vau (one k all) there
     (if (< k i) one (if (= k i) '(rung ,(steps-up one) ,(long-from b i)) '(none)))) b))
 (op steps-up (one) here (if (is (called one) 'hit) 0 (eval (nth one 1) here)))
