@@ -87,7 +87,7 @@ fn a_list_is_folded_from_its_first_part_to_its_last() {
     let where_ =
         "(op places (m) here '(tune (,(fold (vau (so-far x k) there (+ so-far k)) 0 m) 1)))";
     assert_eq!(sung(where_, "(places '(l a b))").unwrap(), [64.0]);
-    assert_eq!(sung(where_, "(+ 0 (places '(l a)))").is_err(), true);
+    assert!(sung(where_, "(+ 0 (places '(l a)))").is_err());
     let both = "(op both-of (m) here (match (fold (vau ((s sum many) x) there '(s ,(+ sum x) ,(+ many 1))) '(s 0 0) m) ((s sum many) '(tune (,sum 1) (,many 1)))))";
     assert_eq!(sung(both, "(both-of '(l 2 3))").unwrap(), [67.0, 62.0]);
     let e = sung("", "(fold (vau (one) here one) 0 '(l 1))").unwrap_err();

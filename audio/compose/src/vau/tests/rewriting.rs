@@ -1196,6 +1196,18 @@ fn what_craftsmen_do_to_a_tune() {
     assert!(made_by(&quick, "(late-by 3/2)").starts_with("(seq (tune (- 3/2) (1 1/4)"));
 }
 
+/// The kick strikes where the tune does, but not where the snare is: on the
+/// second beat and the fourth, or on the third of a half-timed beat.
+#[test]
+fn a_kick_like_a_tune_leaves_the_backbeat_alone() {
+    let beat = |snare: &str| format!("(grid (kick \"X---\") (snare \"{snare}\"))");
+    let tune = "(kicked-like (tune (1 1/2) (2 1/2) (3 1) (4 3/2) (5 1/2)))";
+    let full = made_by(&beat("----X-------X---"), tune);
+    assert!(full.contains("(kick \"X-X-----X-----X-\")"), "{full}");
+    let half = made_by(&beat("--------X-------"), tune);
+    assert!(half.contains("(kick \"X-X-X---------X-\")"), "{half}");
+}
+
 #[test]
 fn a_riff_is_made_of_another_ones_strokes() {
     assert_eq!(made_by("\"X..XX...\"", "holes"), "\"X.x...x.\"");

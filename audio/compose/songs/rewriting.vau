@@ -390,9 +390,9 @@
   (item-by-item (vau (d k all) there (if (is (called d) 'kick) '(kick ,(strokes-but bar 0 half)) d)) m))
 ; The same strokes, but none where the backbeat is.
 (op strokes-but (bar from half) here
-  (let all-struck (fold (vau ((s at-beat so-far) n) there
-      '(s ,(+ at-beat (note-beats n)) ,(join so-far (note-strokes (if (backbeat at-beat half) (note-gone n) n))))) '(s ,from "") bar))
-  (match all-struck ((s at-beat strokes) strokes)))
+  (let all-struck (fold (vau ((s at-step so-far) n) there
+      '(s ,(+ at-step (* 4 (note-beats n))) ,(join so-far (note-strokes (if (backbeat at-step half) (note-gone n) n))))) '(s ,from "") bar))
+  (match all-struck ((s at-step strokes) strokes)))
 (op backbeat (from half) here (if half (= from 8) (+ (= from 4) (= from 12))))
 ; What is written of one drum, edited: `(in-line hats (rolled 4))`.
 (op in-line ('drum 'how m) here
