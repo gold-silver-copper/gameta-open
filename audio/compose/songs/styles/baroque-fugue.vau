@@ -184,27 +184,49 @@
     (if (fg-in (eval (nth liked k) here) d)
       (if (= (eval (nth liked k) here) was) (fg-chord d was liked (+ k 1)) (eval (nth liked k) here))
       (fg-chord d was liked (+ k 1)))))
-(op fg-material (tonic mode bars) here
-  (let s0 (pick 1 3 5 1))
+; A cell without its quickest notes: for a first bar, which may go twice as fast.
+(op fg-plain-cell () here
+  (pick '(u (n 0 0.5) (n 1 0.5) (n 0 0.5) (n -1 0.5)) '(u (n 0 0.5) (n -1 0.5) (n -2 0.5) (n 0 0.5)) '(u (n 0 1) (n 1 0.5) (n 0 0.5))
+        '(u (n 0 0.5) (n 2 0.5) (n 1 0.5) (n 0 0.5)) '(u (n 0 1) (n -1 0.5) (n -2 0.5)) '(u (n 0 0.5) (n -1 0.5) (n 0 1))))
+; ---- How a subject is built, a half bar at a time: '(half START FIGURE) ----
+; A head, its top, and a cell in sequence; a cell that climbs, and a leap; what
+; is asked, answered, and both again a step off; two long notes that break into
+; motion; one line that never says a thing twice; or down by steps from the top.
+(op fg-built (s0) here
   (let opening (fg-head))
+  (let head-of (tail opening))
   (let top (+ s0 1 (eval (nth opening 1) here)))
-  (let cell (fg-cell))
-  (let from (- top 3))
-  ; (Its cell said again a step lower, or as it was.)
-  (let then (- from (pick 1 0)))
+  (let quick (fg-cell))
+  (let plain-one (fg-plain-cell))
+  (let held-one '(u (n 0 2)))
+  (let off (pick 1 -1))
+  (let up (pick 1 2))
+  (let leap (pick 2 3 4))
+  (let still-there (pick 1 0))
+  (pick '(built (half ,s0 ,head-of) (half ,top ,(fg-top)) (half ,(- top 3) ,quick) (half ,(- top 3 still-there) ,quick))
+        '(built (half ,s0 ,plain-one) (half ,(+ s0 up) ,plain-one) (half ,(+ s0 up 3) ,(fg-top)) (half ,(+ s0 up) ,quick))
+        '(built (half ,s0 ,head-of) (half ,(- top 1) ,plain-one) (half ,(+ s0 off) ,head-of) (half ,(+ top -1 off) ,plain-one))
+        '(built (half ,s0 ,held-one) (half ,(+ s0 leap) ,held-one) (half ,(+ s0 leap 1) ,quick) (half ,(+ s0 leap) ,quick))
+        '(built (half ,s0 ,head-of) (half ,(- top 1) ,plain-one) (half ,(- top 2) ,quick) (half ,(- top 4) ,(fg-top)))
+        '(built (half ,(+ s0 4) (u (n 0 1.5) (n -1 0.5))) (half ,(+ s0 3) (u (n 0 1.5) (n -1 0.5))) (half ,(+ s0 2) ,quick) (half ,s0 ,plain-one))))
+(op fg-start (halves k) here (eval (nth (nth halves k) 1) here))
+(op fg-sung (halves k) here (fg-notes (fg-start halves k) (nth (nth halves k) 2)))
+(op fg-material (tonic mode bars) here
+  (let first-two (fg-built (pick 1 3 5 1)))
+  (let on-from (fg-start first-two 4))
+  ; (Of three bars, the third goes on down, and closes.)
+  (let halves (if (= bars 2) first-two '(built ,@first-two (half ,(- on-from 1) ,(fg-cell)) (half ,(- on-from 2) ,(fg-close)))))
   (let liked (pick '(l 5 4 6 2 1) '(l 4 5 2 6 1) '(l 6 4 5 2 3) '(l 2 5 4 6 1)))
-  (let c1 (fg-chord s0 0 '(l 1 6 4) 1))
-  (let c2 (fg-chord top c1 liked 1))
-  (let c3 (fg-chord from c2 liked 1))
-  (let c4 (fg-chord then c3 (if (= bars 2) '(l 5 4 2 1) liked) 1))
-  (let c5 (fg-chord (- then 1) c4 liked 1))
-  (let c6 (fg-chord (- then 2) c5 '(l 5 1 4 2) 1))
-  (let first-bar '(tune ,@(fg-notes s0 (tail opening)) ,@(fg-notes top (fg-top))))
-  (let second-bar '(tune ,@(fg-notes from cell) ,@(fg-notes then cell)))
-  (let subject '(tune ,@first-bar ,@second-bar
-    ,@(if (= bars 2) '(notes) '(notes ,@(fg-notes (- then 1) cell) ,@(fg-notes (- then 2) (fg-close))))))
-  (let beneath '(chords (,c1 1/2) (,c2 1/2) (,c3 1/2) (,c4 1/2)
-    ,@(if (= bars 2) '(notes) '(notes (,c5 1/2) (,c6 1/2)))))
+  (let c1 (fg-chord (fg-start halves 1) 0 '(l 1 6 4) 1))
+  (let c2 (fg-chord (fg-start halves 2) c1 liked 1))
+  (let c3 (fg-chord (fg-start halves 3) c2 liked 1))
+  (let c4 (fg-chord (fg-start halves 4) c3 (if (= bars 2) '(l 5 4 2 1) liked) 1))
+  (let c5 (if (= bars 2) 0 (fg-chord (fg-start halves 5) c4 liked 1)))
+  (let c6 (if (= bars 2) 0 (fg-chord (fg-start halves 6) c5 '(l 5 1 4 2) 1)))
+  (let first-bar '(tune ,@(fg-sung halves 1) ,@(fg-sung halves 2)))
+  (let second-bar '(tune ,@(fg-sung halves 3) ,@(fg-sung halves 4)))
+  (let subject '(tune ,@first-bar ,@second-bar ,@(if (= bars 2) '(none) '(all ,@(fg-sung halves 5) ,@(fg-sung halves 6)))))
+  (let beneath '(chords (,c1 1/2) (,c2 1/2) (,c3 1/2) (,c4 1/2) ,@(if (= bars 2) '(none) '(all (,c5 1/2) (,c6 1/2)))))
   '(material ,subject ,beneath ,(voices against subject beneath tonic mode) ,first-bar ,c1 ,c2 ,second-bar ,c3 ,c4))
 ; Whether `w` is one of the voices.
 (op fg-has (order w) here
