@@ -317,14 +317,8 @@ pub fn breathe(events: &mut Vec<Event>, who: &str, air: f64, bpm: u32) -> Result
                 }
                 continue;
             }
-            // (What it says of itself goes on from there.)
-            let whole = Event {
-                len: start.minus(e.at)?.plus(e.len)?,
-                ..e.clone()
-            };
-            let Some(mut again) = whole.within(*start, to)? else {
-                continue;
-            };
+            let mut again = e.clone();
+            (again.at, again.len) = (*start, to.minus(*start)?);
             if let What::Note { joined, .. } = &mut again.what {
                 *joined = false;
             }

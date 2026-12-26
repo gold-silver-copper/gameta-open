@@ -16,7 +16,7 @@ fn main() {
         ("witch house", "hex drag chapel static"),
         (
             "breakcore",
-            "gaze war witch dark metal mashcore melodic lolicore neurofunk raggacore rag_old",
+            "gaze war witch dark metal mashcore melodic lolicore neurofunk raggacore ",
         ),
         ("dubstep", "deep brostep tearout riddim colorbass"),
         ("dungeon synth", "crypt procession"),
@@ -26,9 +26,7 @@ fn main() {
         for style in styles.split_whitespace() {
             for n in 93040..93080 {
                 dump!("ID {style} {n}");
-                let song = if style == "rag_old" {
-                    vau::old_rag(n)
-                } else {
+                let song = {
                     let p = if genre == "living" {
                         vau::page(genre, n)
                     } else {
