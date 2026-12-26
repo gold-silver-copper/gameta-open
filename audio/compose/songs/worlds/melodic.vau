@@ -7,7 +7,7 @@
 (use "rewriting")
 (use "splicing")
 (op a-tempo () here (between 186 198))
-(op a-meter () here (pick 1 1 1 1 1 3/4))
+(op a-meter () here 1)
 (op a-key () here
   '(key ,(pick 'e 'g 'ab 'f 'a 'b 'bb) ,(pick 'major 'lydian 'major 'major 'lydian)))
 ; ---- The tune: eight bars, two by two; said, answered, said, and up to its peak ----
@@ -28,19 +28,29 @@
                '(two (tune (5 1/2) (6 1/2) (7 1) (8 2 hard)) (tune (6 2) (,end 2)))
                '(two (tune (4 1) (5 1) (6 2)) (tune (9 2 hard) (7 1) (,end 1)))))
   '(seq ,@a ,@b ,@a ,@c))
+; ---- Who can play it where ----
+; A glockenspiel has the tune an octave or two higher than it is written, a music
+; box one; a harpsichord has high chords an octave lower.
+(op melodic-seat (who tonic m) here
+  (if (is who 'glockenspiel) (if (+ (is tonic 'bb) (is tonic 'b)) '(high ,m) '(high (high ,m)))
+  (if (is who 'music-box) '(high ,m) m)))
+(op melodic-chords-for (who tonic) here
+  (if (* (is who 'harpsichord) (+ (is tonic 'g) (is tonic 'ab) (is tonic 'a) (is tonic 'bb) (is tonic 'b))) '(low way) 'way))
 ; ---- What is done, and to what ----
 (op melodic-how (first k) here (way-of '(ways (roll 3 1 0) (again 1/8) (roll 4 1 0)) first k))
 ; Variations: more notes, or another middle; and then it goes away.
-(op melodic-varied () here
-  (pick '(then (in-bar 1 fuller) (in-bar 5 fuller)) '(then (in-bar 2 mirrored) (in-bar 4 fuller)) '(then (in-bar 1 fuller) (in-bar 4 (moved 1))) '(then (in-bar 3 mirrored) (in-bar 5 fuller))))
-(op melodic-journey () here (pick '(then mirrored (moved 1)) '(moved -2) '(then (moved -3) (in-bar 3 fuller)) '(then replied (moved 1))))
+(op melodic-varied (k) here
+  (nth '(ways (anew (both (in-bar 2 mirrored) (in-bar 4 fuller)) (both (in-bar 4 (moved 1)) (in-bar 6 mirrored)) (in-bar 3 mirrored))
+              (anew (both (in-bar 4 (moved 1)) (in-bar 6 mirrored)) (in-bar 3 mirrored) (both (in-bar 2 mirrored) (in-bar 4 fuller)))
+              (anew (both (in-bar 3 mirrored) (in-bar 4 fuller)) (both (in-bar 2 mirrored) (in-bar 6 fuller)) (in-bar 4 (moved 1)))) k))
+(op melodic-journey () here (pick '(then mirrored (moved 1)) '(then (moved 2) (in-bar 3 fuller)) '(then replied (moved -1)) '(then replied (moved 1))))
 ; (Its chords, with their sevenths, and never any that have been; home has its own.)
 (op melodic-edits-of (turn first cast) here
   (vau (kind how d n) there
     (let odd (= (mod d 2) 1))
     (let new-chords '(rewrite way (anew ,@(each k 3 '(both (bar-chorded theme ,(+ turn k -1)) sevenths)))))
     (let home-chords '(rewrite way (bar-chorded theme ,turn) sevenths))
-  (if (is kind 'ride) (if (= n 1) '(e (at 5 (rewrite comp (struck-like theme)))) '(e (rewrite theme ,(melodic-varied)) ,new-chords (at 5 (rewrite comp (anew fuller turned-round emptier)))))
+  (if (is kind 'ride) (if (= n 1) '(e (at 5 (rewrite comp (struck-like theme)))) '(e (rewrite theme ,(melodic-varied (between 1 3))) ,new-chords (at 5 (rewrite comp (anew fuller turned-round emptier)))))
   (if (is kind 'build) (if (= n 1) '(e) '(e (rewrite climb tighter)))
   (if (+ (is how 'lands) (is how 'at-once)) '(e ,@(if (is kind 'switch) '(e) '(e (rewrite break ,@(if (= d 1) '(e) '(e along)) (cut-half ,(if odd 2 1) ,(melodic-how first (* 2 d)))))) (at 5 (rewrite deep ,(if (= d 1) '(struck-like beat) '(anew turned-round fuller emptier)))))
   (if (is how 'leaves) '(e (rewrite theme (anew (in-bar 2 fuller) (in-bar 6 mirrored) (in-bar 3 fuller) (in-bar 7 fuller))) ,new-chords (rewrite shadow (back-to theme) (against way)) (at ,(if odd 4 3) (rewrite break (cut-half ,(if odd 4 3) ,(melodic-how first (+ 1 (* 2 d)))))) ,@(if (is kind 'assault) '(e (at ,(if odd 7 8) (rewrite break (let-in rush ,(if odd 7 8))))) '(e)))
@@ -54,14 +64,15 @@
 ; ---- Who plays what ----
 ; (`cast` is who has the tune when it is home, before everybody has it: the first
 ; mallet and one against it, the second, or the keys an octave down.)
-(op melodic-lines-of (cast) here
+(op melodic-lines-of (cast lead-is tonic) here
   (vau (kind how) there
     (let now-is '(drums (loop break)))
-    (let sings '(lead (loop (free theme))))
+    (let sung (melodic-seat lead-is tonic '(free theme)))
+    (let sings '(lead (loop ,sung)))
     (let picks '(keys (loop comp)))
     (let low-end '(bass (loop deep)))
     (let glow '(pad (loop (low way))))
-  (if (is kind 'open) (if (is how 'alone) '(lines ,sings) (if (is how 'keys) '(lines ,picks ,sings) '(lines ,glow (lead (far (loop (free theme)))))))
+  (if (is kind 'open) (if (is how 'alone) '(lines ,sings) (if (is how 'keys) '(lines ,picks ,sings) '(lines ,glow (lead (far (loop ,sung))))))
   (if (is kind 'ride) '(lines ,now-is ,sings ,picks ,low-end)
   (if (is kind 'build) '(lines (drums climb) ,picks ,low-end (pad (build 4 (loop (low way)))))
   (if (+ (is how 'lands) (is how 'at-once)) '(lines ,(if (is kind 'switch) '(drums (loop easy)) now-is) ,low-end ,picks ,sings)
@@ -71,10 +82,10 @@
   (if (is kind 'bridge) '(lines ,now-is ,glow ,low-end ,picks ,sings)
   (if (is how 'against) (nth '(ways (lines (drums (by-turns first-break break)) ,low-end ,glow ,sings (second (loop (free shadow)))) (lines (drums (by-turns first-break break)) ,low-end ,picks (second (loop (free theme)))) (lines (drums (by-turns first-break break)) ,low-end (keys (loop (low (free theme)))) ,glow)) cast)
   (if (is how 'whole) (nth '(ways (lines (drums (loop first-break)) (deck (only-cut break)) ,low-end ,picks ,sings) (lines (drums (loop first-break)) (deck (only-cut break)) ,low-end ,glow ,sings (second (loop (free shadow)))) (lines (drums (loop first-break)) (deck (only-cut break)) ,low-end ,glow ,sings (keys (loop (low (free theme)))))) cast)
-  (if (is how 'alone) '(lines (pad (leave 4 (loop (low way)))) (lead (leave 4 (loop (free theme)))))
-    '(lines (drums (leave 4 (loop first-break))) (pad (leave 4 (loop (low way)))) (keys (leave 4 (loop comp))) (lead (leave 4 (loop (free theme)))) (bass (leave 4 (loop deep)))))))))))))))))
-(op melodic-scene () here '(scene (drums (loop break)) (lead (loop (free theme))) (keys (loop comp)) (bass (loop deep))))
-(op melodic-spree () here '(spree (drums (loop break)) (bass (loop deep)) (pad (loop (low way))) (lead (loop (free theme)))))
+  (if (is how 'alone) '(lines (pad (leave 4 (loop (low way)))) (lead (leave 4 (loop ,sung))))
+    '(lines (drums (leave 4 (loop first-break))) (pad (leave 4 (loop (low way)))) (keys (leave 4 (loop comp))) (lead (leave 4 (loop ,sung))) (bass (leave 4 (loop deep)))))))))))))))))
+(op melodic-scene (sung) here '(scene (drums (loop break)) (lead (loop ,sung)) (keys (loop comp)) (bass (loop deep))))
+(op melodic-spree (sung) here '(spree (drums (loop break)) (bass (loop deep)) (pad (loop (low way))) (lead (loop ,sung))))
 (op melodic-hush () here '(hush (drums (loop air)) (pad (loop (low way))) (keys (loop comp))))
 ; Whether a drop of the quick kind is long enough to have its second half.
 (op melodic-rushes (parts k) here
@@ -93,23 +104,29 @@
       '(f (scene open alone 5) (scene ride plain 20) (scene ,one-way plain 10) (scene relief plain ,(pick 5 10)) (scene ride plain 10) (scene ,other-one plain 20) (scene bridge back 10) ,climbs)
       '(f ,opens (scene ride plain 10) (scene ,one-way plain 20) (scene bridge back 10) ,@maybe-climbs (scene ,other-one plain 20) (scene ride plain 10) ,@maybe-climbs (scene ,one-way plain 10) (scene relief plain ,(pick 5 10))))
     (scene finale plain 20) (scene close ,(pick 'fade 'alone) 10)))
-(op a-band (bpm) here
+(op a-band (bpm lead-is keys-is) here
   '(players
     (drums ,(pick 'tight-kit 'kit) (level 5) ,(some-skins) ,(some-mics) (room ,(between -20 -12)))
     (bass ,(hire '808-bass 'picked-bass 'double-bass) (level ,(between 3 5)) (room ,(between -22 -16)))
     (deck tape-deck (level -1) (room ,(between -14 -8)))
-    (lead ,(hire 'vibes 'marimba 'glockenspiel 'music-box) (level 4) (pan ,(pick 0 0.1 -0.1)) (room ,(between -12 -6)) (echo ,(between -18 -12)))
+    (lead ,lead-is (level 4) (pan ,(pick 0 0.1 -0.1)) (room ,(between -12 -6)) (echo ,(between -18 -12)))
     (second ,(hire 'vibes 'marimba 'epiano) (level 0) (pan ,(pick 0.18 -0.18)) (room -8))
-    (keys ,(hire 'epiano 'clean-keys 'grand 'harpsichord) (level 1) (pan ,(pick -0.3 0.3 -0.4 0.4)) (room -10) (echo -18))
+    (keys ,keys-is (level 1) (pan ,(pick -0.3 0.3 -0.4 0.4)) (room -10) (echo -18))
     (pad ,(hire 'air-pads 'pad 'pipe-pad 'viola) (level ,(between 0 2)) (wide 1.4) (room -6))))
 (op whole-song () here
-  (let meter (a-meter))
   (let bpm (a-tempo))
+  (let key-of (a-key))
+  (let tonic (nth key-of 1))
+  ; (In A it would go off the glockenspiel's end.)
+  (let lead-is (if (is tonic 'a) (hire 'vibes 'marimba 'music-box) (hire 'vibes 'marimba 'glockenspiel 'music-box)))
+  (let keys-is (hire 'epiano 'clean-keys 'grand 'harpsichord))
+  (let sung (melodic-seat lead-is tonic '(free theme)))
+  (let picked (melodic-chords-for keys-is tonic))
   (let the-tune (melodic-theme))
   (let turn (pick 0 1 2))
   (let first (pick 0 1 2))
   (let cast (between 1 3))
-  (let bar-secs (/ (* 240 meter) bpm))
+  (let bar-secs (/ 240 bpm))
   (let parts (scene-grown (scene-parts (melodic-form) bar-secs 0) bar-secs))
   '(page
     (use "scene")
@@ -121,7 +138,7 @@
     (phrase theme motif)
     (phrase shadow motif)
     ; The keys: chords picked in a pattern of their own, until they know the tune.
-    (phrase comp ,(pick '(pulse "X--x--x---x-x---" way) '(pulse "X-----x---x-----" way) '(pulse "X---x---x---x-x-" way) '(arp 1 way) '(arp 1/2 way) '(arp 3/2 way)))
+    (phrase comp ,(pick '(pulse "X--x--x---x-x---" ,picked) '(pulse "X-----x---x-----" ,picked) '(pulse "X---x---x---x-x-" ,picked) '(arp 1 ,picked) '(arp 1/2 ,picked) '(arp 3/2 ,picked)))
     (phrase deep (pulse ,(pick "X-------x-------" "X-----x---------" "X---------x-----" "X---x-------x---") (bottom (low (low (low way))))))
     (phrase beat
       (grid (kick ,(join "X-" (pick "--" "x-") "--" (pick "--" "x-") (pick "--x-" "x---" "-x--") (pick "----" "--x-") "|" "X-" (pick "--" "-x") "--" (pick "x-" "--") (pick "--x-" "x-x-") "----"))
@@ -132,12 +149,14 @@
     ; (A drop is half as fast, or has a rush of hands in it.)
     ,@(if (scene-any parts 'switch) '(p (phrase easy (reel ,(pick 138 144 150) 0.25 (drums (seq (take 3 (loop (turned-over "--------X-------" beat))) (take 1 (turned-over ,(pick "--------X---x-x-" "--------X-----xx" "----x---X--x--x-") beat))))))) '(p))
     ,@(if (melodic-rushes parts 1) '(p (phrase rush (reel ,(pick 142 150 158) 0.3 (drums (rushing beat))))) '(p))
-    ,@(if (scene-any parts 'air) '(p (phrase air (reel ,bpm 0.4 (airy beat)))) '(p))
+    ,@(if (scene-any parts 'relief) '(p (phrase air (reel ,bpm 0.4 (airy beat)))) '(p))
     ,@(if (scene-any parts 'build) '(p (phrase climb (closing (laps 1 1/2 1/4) break))) '(p))
     ; The scenes of this song.
-    (phrase scene (section 8 quiet 0.52 (over way) ,@(melodic-scene)))
-    (phrase spree (section 8 full 0.8 (over way) ,@(melodic-spree)))
+    (phrase scene (section 8 quiet 0.52 (over way) ,@(melodic-scene sung)))
+    (phrase spree (section 8 full 0.8 (over way) ,@(melodic-spree sung)))
     ,@(if (scene-any parts 'relief) '(p (phrase hush (section 8 still 0.33 (over way) ,@(melodic-hush)))) '(p))
     (song ,(a-name)
-      ,@(scene-setting bpm meter (between 50 56))
-      ,@(scene-parts-said parts (vau (one) there (if (scene-hot one) (melodic-spree) (if (is (nth one 1) 'relief) (melodic-hush) (melodic-scene)))) (melodic-lines-of cast) (melodic-edits-of turn first cast)))))
+      (style ,dialect) (bpm ,bpm) ,key-of (swing ,(between 50 56)) (seed ,(between 1 9999))
+      (hall ,(pick 1.2 1.8 2.6 3.4) ,(pick 0.7 1 1.4)) (press ,(pick 3 2.0 3.5) ,(pick 0.4 0.2 0.56))
+      (meter 1) ,(a-world) ,(a-band bpm lead-is keys-is)
+      ,@(scene-parts-said parts (vau (one) there (if (scene-hot one) (melodic-spree sung) (if (is (nth one 1) 'relief) (melodic-hush) (melodic-scene sung)))) (melodic-lines-of cast lead-is tonic) (melodic-edits-of turn first cast)))))
