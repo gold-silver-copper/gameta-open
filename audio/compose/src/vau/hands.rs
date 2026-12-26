@@ -18,6 +18,7 @@ use super::music::{Event, Music, Pull, What};
 use super::play::Instrument;
 use crate::pattern::time::Q;
 use crate::pattern::tower::genre::Sound;
+use std::collections::BTreeMap;
 use std::rc::Rc;
 use synth::instruments::Kind;
 
@@ -120,13 +121,16 @@ pub struct Asked {
 
 /// A way to hold a chord, and the cheapest way there so far.
 struct Way {
-    notes: Vec<i32>,
+    notes: Rc<[i32]>,
     cost: f32,
     from: usize,
 }
 
 /// The most ways of holding one chord that are gone into.
 const WAYS: usize = 24;
+
+/// The hands there are for a chord, by its notes and how many: found once.
+type Found = BTreeMap<(u16, usize), Vec<Rc<[i32]>>>;
 
 /// The voices of each chord, low to high, after `before` (the chord held
 /// last, and its voices): the cheapest way through all of them. None for a
@@ -136,23 +140,25 @@ pub fn voiced(chords: &[Asked], hand: &Hand, before: Option<(Chord, &[i32])>) ->
         middle: under(chords, hand),
         ..*hand
     };
+    let mut found = Found::new();
     let mut all: Vec<Vec<Way>> = Vec::with_capacity(chords.len());
     let mut last = before.map(|b| b.0);
     let first = [Way {
-        notes: before.map(|b| b.1.to_vec()).unwrap_or_default(),
+        notes: before.map(|b| b.1).unwrap_or_default().into(),
         cost: 0.0,
         from: 0,
     }];
     for asked in chords {
         let home = |c: Chord| c.root.rem_euclid(12) == hand.key.rem_euclid(12);
         let arrives = home(asked.chord) && last.is_some_and(|l| !home(l));
-        let mut here = ways(asked, hand, arrives);
+        let mut here = ways(asked, hand, arrives, &mut found);
         let froms: &[Way] = all.last().map_or(&first, |w| w);
         for w in &mut here {
             let mut best = (f32::INFINITY, 0);
             for (k, f) in froms.iter().enumerate() {
+                // (Cheapest first; and coming home gives back one at most.)
                 if f.cost - 1.0 >= best.0 {
-                    continue;
+                    break;
                 }
                 let step = last.map_or(0.0, |l| moved((l, &f.notes), (asked, &w.notes), hand));
                 if f.cost + step < best.0 {
@@ -163,24 +169,22 @@ pub fn voiced(chords: &[Asked], hand: &Hand, before: Option<(Chord, &[i32])>) ->
         }
         if here.is_empty() {
             // (Played as written: the next one starts from nowhere.)
-            let least = (froms.iter().enumerate()).min_by(|a, b| a.1.cost.total_cmp(&b.1.cost));
             here.push(Way {
-                notes: Vec::new(),
-                cost: least.map_or(0.0, |l| l.1.cost),
-                from: least.map_or(0, |l| l.0),
+                notes: Rc::default(),
+                cost: froms.first().map_or(0.0, |f| f.cost),
+                from: 0,
             });
         }
+        here.sort_by(|a, b| a.cost.total_cmp(&b.cost));
         last = Some(asked.chord);
         all.push(here);
     }
-    let mut k = (all.last().into_iter().flatten().enumerate())
-        .min_by(|a, b| a.1.cost.total_cmp(&b.1.cost))
-        .map_or(0, |w| w.0);
+    let mut k = 0;
     let mut out = Vec::with_capacity(all.len());
-    for ways in all.iter_mut().rev() {
-        if let Some(w) = ways.get_mut(k) {
+    for ways in all.iter().rev() {
+        if let Some(w) = ways.get(k) {
             k = w.from;
-            out.push(std::mem::take(&mut w.notes));
+            out.push(w.notes.to_vec());
         }
     }
     out.reverse();
@@ -214,34 +218,30 @@ fn under(chords: &[Asked], hand: &Hand) -> f32 {
 }
 
 /// The best ways to hold a chord by itself, each at its own cost.
-fn ways(asked: &Asked, hand: &Hand, arrives: bool) -> Vec<Way> {
-    let classes = asked.chord.tones.count_ones() as usize;
+fn ways(asked: &Asked, hand: &Hand, arrives: bool, found: &mut Found) -> Vec<Way> {
+    let tones = asked.chord.tones;
     let least = if hand.manner == Manner::Four { 4 } else { 3 };
-    let n = asked.notes.max(classes).max(least);
-    let from = hand.reach.0.max(hand.middle as i32 - 18);
-    let to = hand.reach.1.min(hand.middle as i32 + 16);
-    let tones: Vec<i32> = (from..=to).filter(|p| asked.chord.has_class(*p)).collect();
-    let mut out = Vec::new();
-    fill(
-        &tones,
-        n,
-        asked.chord.tones,
-        hand.manner,
-        &mut Vec::new(),
-        &mut out,
-    );
-    // (Mud only where there is nothing else.)
-    let clean = |notes: &Vec<i32>| {
-        let mut pairs = notes.iter().zip(notes.iter().skip(1));
-        pairs.all(|(a, b)| !muddy(*a, *b))
-    };
-    if out.iter().any(clean) {
-        out.retain(clean);
-    }
-    let mut out: Vec<Way> = (out.into_iter())
+    let n = asked.notes.max(tones.count_ones() as usize).max(least);
+    let all = found.entry((tones, n)).or_insert_with(|| {
+        let from = hand.reach.0.max(hand.middle as i32 - 18);
+        let to = hand.reach.1.min(hand.middle as i32 + 16);
+        let of: Vec<i32> = (from..=to).filter(|p| asked.chord.has_class(*p)).collect();
+        let mut out = Vec::new();
+        fill(&of, n, tones, hand.manner, &mut Vec::new(), &mut out);
+        // (Mud only where there is nothing else.)
+        let clean = |notes: &Rc<[i32]>| {
+            let mut pairs = notes.iter().zip(notes.iter().skip(1));
+            pairs.all(|(a, b)| !muddy(*a, *b))
+        };
+        if out.iter().any(clean) {
+            out.retain(clean);
+        }
+        out
+    });
+    let mut out: Vec<Way> = (all.iter())
         .map(|notes| Way {
-            cost: alone(&notes, asked, hand, arrives),
-            notes,
+            cost: alone(notes, asked, hand, arrives),
+            notes: notes.clone(),
             from: 0,
         })
         .collect();
@@ -257,12 +257,12 @@ fn fill(
     tones: u16,
     manner: Manner,
     held: &mut Vec<i32>,
-    out: &mut Vec<Vec<i32>>,
+    out: &mut Vec<Rc<[i32]>>,
 ) {
     if held.len() == n {
         let has = held.iter().fold(0u16, |t, p| t | 1 << p.rem_euclid(12));
         if has == tones {
-            out.push(held.clone());
+            out.push(held.as_slice().into());
         }
         return;
     }
@@ -398,23 +398,21 @@ fn far(d: i32) -> f32 {
     }
 }
 
-/// Which voice of one hand goes to which of another, low to high: where one
-/// has more, the ones that come or go are those that cost least.
-fn paired(a: &[i32], b: &[i32]) -> Vec<(i32, i32)> {
-    let sum = |a: &[i32], b: &[i32], without: usize| -> i32 {
-        let kept = a.iter().enumerate().filter(|(k, _)| *k != without);
-        kept.zip(b).map(|((_, x), y)| (x - y).abs()).sum()
+/// Which note of the hand that has one more is left out, so that the others
+/// go to the other hand's, low to high, by the shortest way (none, if they
+/// have as many).
+fn odd(a: &[i32], b: &[i32]) -> (Option<usize>, Option<usize>) {
+    let without = |more: &[i32], less: &[i32]| {
+        (0..more.len()).min_by_key(|k| -> i32 {
+            let kept = more.iter().enumerate().filter(|(i, _)| i != k);
+            kept.zip(less).map(|((_, x), y)| (x - y).abs()).sum()
+        })
     };
-    let fewer = |more: &[i32], less: &[i32]| -> Vec<i32> {
-        let mut more = more.to_vec();
-        while more.len() > less.len() {
-            let k = (0..more.len()).min_by_key(|k| sum(&more, less, *k));
-            more.remove(k.unwrap_or(0));
-        }
-        more
-    };
-    let (a, b) = (fewer(a, b), fewer(b, a));
-    a.into_iter().zip(b).collect()
+    match a.len().cmp(&b.len()) {
+        std::cmp::Ordering::Equal => (None, None),
+        std::cmp::Ordering::Greater => (without(a, b), None),
+        std::cmp::Ordering::Less => (None, without(b, a)),
+    }
 }
 
 /// What there is against going from one hand to another.
@@ -423,13 +421,19 @@ fn moved((was, from): (Chord, &[i32]), (asked, to): (&Asked, &[i32]), hand: &Han
         return 0.0;
     }
     let chord = asked.chord;
-    let pairs = paired(from, to);
-    let mut cost: f32 = pairs.iter().map(|(a, b)| far(b - a)).sum();
+    let (no, nor) = odd(from, to);
+    let kept = |of: &[i32], no: Option<usize>, k: usize| -> Option<i32> {
+        let k = k + usize::from(no.is_some_and(|n| k >= n));
+        of.get(k).copied()
+    };
+    let pairs = || (0..).map_while(|k| kept(from, no, k).zip(kept(to, nor, k)));
+    let many = pairs().count();
+    let mut cost: f32 = pairs().map(|(a, b)| far(b - a)).sum();
     // (A hand is one weight whether it has three notes or four.)
-    cost *= 3.5 / pairs.len().max(1) as f32;
-    let up = pairs.iter().filter(|(a, b)| b > a).count();
-    let down = pairs.iter().filter(|(a, b)| b < a).count();
-    if up == pairs.len() || down == pairs.len() {
+    cost *= 3.5 / many.max(1) as f32;
+    let up = pairs().filter(|(a, b)| b > a).count();
+    let down = pairs().filter(|(a, b)| b < a).count();
+    if up == many || down == many {
         cost += 9.0;
     }
     // Fifths and octaves side by side: one voice where there were two.
@@ -438,8 +442,8 @@ fn moved((was, from): (Chord, &[i32]), (asked, to): (&Asked, &[i32]), hand: &Han
     } else {
         1.5
     };
-    for (i, (a, b)) in pairs.iter().enumerate() {
-        for (c, d) in pairs.iter().skip(i + 1) {
+    for (i, (a, b)) in pairs().enumerate() {
+        for (c, d) in pairs().skip(i + 1) {
             let hollow = matches!((c - a).rem_euclid(12), 0 | 7);
             if hollow && c - a == d - b && b != a {
                 cost += strict;
@@ -450,7 +454,7 @@ fn moved((was, from): (Chord, &[i32]), (asked, to): (&Asked, &[i32]), hand: &Han
     let seventh = was.tones.count_ones() == 4;
     let tonic = hand.key.rem_euclid(12);
     let leads = was.has_class(tonic - 1) && chord.has_class(tonic);
-    for (a, b) in &pairs {
+    for (a, b) in pairs() {
         let above = (a - was.root).rem_euclid(12);
         if seventh && matches!(above, 9..=11) && !(-2..=0).contains(&(b - a)) {
             cost += 2.5;
@@ -460,7 +464,7 @@ fn moved((was, from): (Chord, &[i32]), (asked, to): (&Asked, &[i32]), hand: &Han
         }
     }
     // Coming home, the outside voices close in or open out.
-    let outside = pairs.first().zip(pairs.last());
+    let outside = pairs().next().zip(pairs().last());
     if chord.root.rem_euclid(12) == tonic
         && let Some(((a, b), (c, d))) = outside
         && (b - a).signum() * (d - c).signum() < 0
@@ -480,23 +484,27 @@ pub struct Player {
     pub down: f32,
 }
 
-/// A chord a player strikes: which events it is, low to high.
+/// A chord a player strikes: which events it is, low to high, and the class
+/// of each.
 struct Strike {
     at: f64,
     end: f64,
     section: usize,
     chord: Chord,
-    notes: Vec<usize>,
+    notes: Vec<(usize, i32)>,
+    /// Whether all of them last as long.
+    even: bool,
 }
 
-/// A pitch that is one of the twelve.
-fn whole(p: f32) -> Option<i32> {
-    (p == p.round()).then_some(p as i32)
-}
+/// The most notes of a chord that a hand spaces: one with more in it has been
+/// spaced by the page.
+const MOST: usize = 4;
 
 /// The chords these players are given in a song, held as they hold them. Only
 /// what the page names as a chord is anyone's to hold: a broken chord, a
 /// bass's roots and every tune are left as they are.
+///   Everyone hears the others as the page has them, so it is nothing to
+/// anybody who is named first.
 pub fn lay(music: &mut Music, players: &[Player], key: i32) {
     if players.is_empty() {
         return;
@@ -505,54 +513,76 @@ pub fn lay(music: &mut Music, players: &[Player], key: i32) {
         .filter(|e| matches!(e.what, What::Section { .. }))
         .map(|e| e.at.to_f64())
         .collect();
+    let mut sung: Vec<Sung> = (music.events.iter())
+        .filter_map(|e| match e.what {
+            What::Note { pitch, .. } => Some(Sung {
+                who: e.part.as_deref(),
+                at: e.at.to_f64(),
+                end: e.at.to_f64() + e.len.to_f64(),
+                pitch: pitch.round() as i32,
+                tune: e.pull != Pull::Chord,
+            }),
+            _ => None,
+        })
+        .collect();
+    sung.sort_by(|a, b| a.at.total_cmp(&b.at));
+    // (Which note each event of a chord is now, and those there are besides.)
+    let mut now: BTreeMap<usize, Vec<i32>> = BTreeMap::new();
     for p in players {
-        // (Each hears those before them as they are held by now.)
-        let more = hold(music, p, key, &lines);
-        if more.iter().any(|m| !m.is_empty()) {
-            let was = std::mem::take(&mut music.events);
-            for (e, more) in was.into_iter().zip(more) {
-                let others = more.into_iter().map(|to| {
-                    let mut e = e.clone();
-                    if let What::Note { pitch, .. } = &mut e.what {
-                        *pitch = to as f32;
-                    }
-                    e
-                });
-                let others: Vec<Event> = others.collect();
-                music.events.push(e);
-                music.events.extend(others);
+        let others: Vec<&Sung> = sung.iter().filter(|s| s.who != Some(&*p.name)).collect();
+        for chords in strikes(music, &p.name, &lines) {
+            hold(&chords, &others, p, key, &mut now, music);
+        }
+    }
+    if now.is_empty() {
+        return;
+    }
+    let was = std::mem::take(&mut music.events);
+    music.events = Vec::with_capacity(was.len() + now.len());
+    for (k, e) in was.into_iter().enumerate() {
+        let Some(voices) = now.get(&k) else {
+            music.events.push(e);
+            continue;
+        };
+        for to in voices {
+            let mut e = e.clone();
+            if let What::Note { pitch, .. } = &mut e.what {
+                *pitch = *to as f32;
             }
+            music.events.push(e);
         }
     }
 }
 
-/// One player's chords put where they hold them; and for each event of the
-/// music the voices there are above those that were written.
-fn hold(music: &mut Music, p: &Player, key: i32, lines: &[f64]) -> Vec<Vec<i32>> {
-    let mut more = vec![Vec::new(); music.events.len()];
-    let strikes = strikes(music, &p.name, lines);
-    if strikes.is_empty() {
-        return more;
-    }
-    // What the others sound: from when, until when, which note, and whether
-    // it is a tune's.
-    let others: Vec<(f64, f64, i32, bool)> = (music.events.iter())
-        .filter(|e| e.part.as_deref() != Some(&*p.name))
-        .filter_map(|e| match e.what {
-            What::Note { pitch, .. } => {
-                let at = e.at.to_f64();
-                let tune = e.pull != Pull::Chord;
-                Some((at, at + e.len.to_f64(), pitch.round() as i32, tune))
-            }
-            _ => None,
-        })
-        .collect();
+/// A note somebody sounds, from when until when.
+struct Sung<'a> {
+    who: Option<&'a str>,
+    at: f64,
+    end: f64,
+    pitch: i32,
+    /// Whether it is a tune's, and not one of a chord.
+    tune: bool,
+}
+
+/// One line of a player's chords, one after another, put where they hold
+/// them.
+fn hold(
+    strikes: &[Strike],
+    others: &[&Sung],
+    p: &Player,
+    key: i32,
+    now: &mut BTreeMap<usize, Vec<i32>>,
+    music: &Music,
+) {
     let mut before: Option<(Chord, Vec<i32>)> = None;
+    // (Those that sound, as the chords go by.)
+    let mut sounding: Vec<&Sung> = Vec::new();
+    let mut coming = others.iter().copied().peekable();
     for scene in strikes.chunk_by(|a, b| a.section == b.section) {
         // Where the page has them, all of the scene's chords together.
         let (mut sum, mut time) = (0.0f64, 0.0f64);
         for s in scene {
-            for i in &s.notes {
+            for (i, _) in &s.notes {
                 if let Some(What::Note { pitch, .. }) = music.events.get(*i).map(|e| &e.what) {
                     sum += f64::from(*pitch) * (s.end - s.at);
                     time += s.end - s.at;
@@ -570,27 +600,33 @@ fn hold(music: &mut Music, p: &Player, key: i32, lines: &[f64]) -> Vec<Vec<i32>>
             key,
         };
         // (Struck again, or gone on with, a chord is one chord.)
-        let held: Vec<&[Strike]> = scene
-            .chunk_by(|a, b| a.chord.tones == b.chord.tones && a.chord.root == b.chord.root)
-            .collect();
+        let same = |a: &Strike, b: &Strike| {
+            let of = |s: &Strike| (s.chord.tones, s.chord.root, s.notes.len());
+            of(a) == of(b)
+        };
+        let held: Vec<&[Strike]> = scene.chunk_by(same).collect();
         let asked: Vec<Asked> = (held.iter())
             .filter_map(|h| {
-                let (one, end) = (h.first()?, h.last()?.end);
-                let within = |o: &&(f64, f64, i32, bool)| o.0 < end && o.1 > one.at;
-                let tune = (others.iter().filter(within))
-                    .filter(|o| o.3)
-                    .map(|o| {
-                        let share = (o.1.min(end) - o.0.max(one.at)) / (end - one.at).max(1e-9);
-                        (o.2, share as f32)
-                    })
-                    .collect();
+                let one = h.first()?;
+                let end = h.iter().map(|s| s.end).fold(one.end, f64::max);
+                sounding.retain(|o| o.end > one.at);
+                while let Some(o) = coming.next_if(|o| o.at < end) {
+                    if o.end > one.at {
+                        sounding.push(o);
+                    }
+                }
+                let over = || sounding.iter().filter(|o| o.at < end);
+                let long = (end - one.at).max(1e-9);
+                let tune = over().filter(|o| o.tune).map(|o| {
+                    let share = (o.end.min(end) - o.at.max(one.at)) / long;
+                    (o.pitch, share as f32)
+                });
+                let under = |o: &&Sung| o.at <= one.at && (o.pitch as f32) < middle - 9.0;
                 Some(Asked {
                     chord: one.chord,
-                    notes: h.iter().map(|s| s.notes.len()).max().unwrap_or(0),
-                    tune,
-                    floor: others
-                        .iter()
-                        .any(|o| o.0 <= one.at && o.1 > one.at && (o.2 as f32) < middle - 9.0),
+                    notes: one.notes.len(),
+                    tune: tune.collect(),
+                    floor: over().any(under),
                 })
             })
             .collect();
@@ -600,68 +636,114 @@ fn hold(music: &mut Music, p: &Player, key: i32, lines: &[f64]) -> Vec<Vec<i32>>
             if voices.is_empty() {
                 continue;
             }
-            for i in strikes.iter() {
-                for (k, n) in i.notes.iter().enumerate() {
-                    if let (Some(e), Some(to)) = (music.events.get_mut(*n), voices.get(k))
-                        && let What::Note { pitch, .. } = &mut e.what
-                    {
-                        *pitch = *to as f32;
-                    }
-                }
-                let over = voices.get(i.notes.len()..).unwrap_or_default();
-                if let Some(m) = i.notes.last().and_then(|n| more.get_mut(*n)) {
-                    m.extend(over);
-                }
+            for s in strikes.iter() {
+                given(&s.notes, &voices, s.even, now);
             }
             before = Some((asked.chord, voices));
         }
     }
-    more
 }
 
-/// The chords a player strikes, in time.
-fn strikes(music: &Music, who: &str, lines: &[f64]) -> Vec<Strike> {
-    let mut own: Vec<(Q, i32, usize)> = (music.events.iter().enumerate())
+/// Each voice given to the note of the page that it is: of its own class, so
+/// that what is written to last longer is the same note still. What is written
+/// twice and held once takes a voice that is left, if it lasts as long as the
+/// others; and what is left then doubles the note it is an octave of.
+fn given(notes: &[(usize, i32)], voices: &[i32], even: bool, now: &mut BTreeMap<usize, Vec<i32>>) {
+    let mut left: Vec<i32> = voices.to_vec();
+    let mut own: Vec<Vec<i32>> = Vec::with_capacity(notes.len());
+    for (_, class) in notes {
+        let k = left.iter().position(|v| v.rem_euclid(12) == *class);
+        own.push(k.map(|k| left.remove(k)).into_iter().collect());
+    }
+    for o in own.iter_mut().filter(|o| even && o.is_empty()) {
+        if !left.is_empty() {
+            o.push(left.remove(0));
+        }
+    }
+    for v in left {
+        let k = notes.iter().rposition(|n| n.1 == v.rem_euclid(12));
+        if let Some(o) = k.and_then(|k| own.get_mut(k)) {
+            o.push(v);
+        }
+    }
+    for ((i, _), own) in notes.iter().zip(own) {
+        now.insert(*i, own);
+    }
+}
+
+/// The chords a player strikes, in time: one line of them, and another for
+/// what they strike beside it, the lower first. Each is a chord by itself.
+fn strikes(music: &Music, who: &str, lines: &[f64]) -> Vec<Vec<Strike>> {
+    let whole = |p: f32| (p == p.round()).then_some(p as i32);
+    let mut own: Vec<(&Event, i32, usize)> = (music.events.iter().enumerate())
         .filter(|(_, e)| e.pull == Pull::Chord && e.part.as_deref() == Some(who))
         .filter_map(|(i, e)| match e.what {
-            What::Note { pitch, .. } => Some((e.at, whole(pitch)?, i)),
+            What::Note { pitch, .. } => Some((e, whole(pitch)?, i)),
             _ => None,
         })
         .collect();
-    own.sort();
-    let chord = |now: &[(Q, i32, usize)]| -> Option<Strike> {
-        let low = now.first()?;
+    let from = |e: &Event| (e.at, e.by.file.clone(), e.by.line, e.by.col);
+    own.sort_by(|a, b| from(a.0).cmp(&from(b.0)).then(a.1.cmp(&b.1)));
+    let chord = |now: &[(&Event, i32, usize)]| -> Option<Strike> {
+        let (first, low, _) = now.first()?;
         let tones = now.iter().fold(0u16, |t, n| t | 1 << n.1.rem_euclid(12));
-        let at = low.0.to_f64();
-        let ends = now.iter().filter_map(|n| music.events.get(n.2));
-        let long = ends.map(|e| e.len.to_f64()).fold(0.0, f64::max);
-        let named = now.len() >= 3 && (2..=4).contains(&tones.count_ones());
+        let at = first.at.to_f64();
+        let long = now.iter().map(|n| n.0.len.to_f64()).fold(0.0, f64::max);
+        let named = (3..=MOST).contains(&now.len()) && tones.count_ones() >= 2;
         named.then(|| Strike {
             at,
             end: at + long,
             section: lines.partition_point(|l| *l <= at),
             chord: Chord {
-                at: low.0,
+                at: first.at,
                 tones,
-                root: low.1.rem_euclid(12),
+                root: low.rem_euclid(12),
             },
-            notes: now.iter().map(|n| n.2).collect(),
+            notes: now.iter().map(|n| (n.2, n.1.rem_euclid(12))).collect(),
+            even: now.iter().all(|n| n.0.len == first.len),
         })
     };
-    own.chunk_by(|a, b| a.0 == b.0).filter_map(chord).collect()
+    let mut all: Vec<Vec<Strike>> = Vec::new();
+    for now in own.chunk_by(|a, b| a.0.at == b.0.at) {
+        let mut beside: Vec<(i32, Strike)> = (now.chunk_by(|a, b| a.0.by == b.0.by))
+            .filter_map(|c| Some((c.first()?.1, chord(c)?)))
+            .collect();
+        beside.sort_by_key(|c| c.0);
+        for (k, (_, c)) in beside.into_iter().enumerate() {
+            match all.get_mut(k) {
+                Some(line) => line.push(c),
+                None => all.push(vec![c]),
+            }
+        }
+    }
+    all
 }
 
-/// The notes of `who` that sound right up to bar `line` or over it, low to
-/// high: what there is to hold on to where one scene goes over to the next.
-pub fn sounding<'a>(music: &'a Music, who: &str, line: Q) -> Vec<&'a Event> {
-    let pitch = |e: &Event| match e.what {
-        What::Note { pitch, .. } => pitch,
-        _ => 0.0,
-    };
-    let mut out: Vec<&Event> = (music.events.iter())
-        .filter(|e| matches!(e.what, What::Note { .. }) && e.part.as_deref() == Some(who))
-        .filter(|e| e.at < line && e.at.plus(e.len).is_ok_and(|end| end >= line))
+/// Which notes `who` has struck last before bar `line` and which of them go
+/// on into a chord over it: those that are in it; if none is, the highest,
+/// which will have to go somewhere; all of them if there is no chord. As
+/// places in the music, low to high.
+///   Asked once the chords are held ([`lay`]), it names the voices that are
+/// heard: whoever holds one over a line holds that.
+pub fn staying(music: &Music, who: &str, line: Q, on: Option<Chord>) -> Vec<usize> {
+    let mut last: Vec<(usize, f32, Q)> = (music.events.iter().enumerate())
+        .filter(|(_, e)| e.part.as_deref() == Some(who) && e.at < line)
+        .filter_map(|(i, e)| match e.what {
+            What::Note { pitch, .. } => Some((i, pitch, e.at)),
+            _ => None,
+        })
         .collect();
-    out.sort_by(|a, b| pitch(a).total_cmp(&pitch(b)));
-    out
+    let struck = last.iter().map(|n| n.2).max();
+    // (Struck a hair apart is struck together.)
+    let hair = Q::ratio::<1, 64>();
+    last.retain(|n| struck.is_some_and(|s| s.minus(n.2).is_ok_and(|d| d <= hair)));
+    last.sort_by(|a, b| a.1.total_cmp(&b.1));
+    if let Some(on) = on {
+        if last.iter().any(|n| on.has(n.1)) {
+            last.retain(|n| on.has(n.1));
+        } else {
+            last = last.split_off(last.len().saturating_sub(1));
+        }
+    }
+    last.into_iter().map(|n| n.0).collect()
 }

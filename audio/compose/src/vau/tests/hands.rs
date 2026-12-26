@@ -4,7 +4,7 @@
 
 use super::super::books::shelf;
 use super::super::ground::Chord;
-use super::super::hands::{Asked, Hand, Manner, muddy, sounding, voiced};
+use super::super::hands::{Asked, Hand, Manner, muddy, staying, voiced};
 use super::super::music::{Event, Music, Pull, What};
 use super::super::play::{Song, held};
 use super::super::{as_written, page_as, song, style};
@@ -72,19 +72,13 @@ fn same_chords(s: &Song, m: &Music) -> Result<(), String> {
     };
     let (page, mut heard) = (read(&s.music), read(m));
     for (at, notes) in &page.0 {
-        let mut left = heard.0.remove(at).unwrap_or_default();
-        let had = left.len();
-        for n in notes {
-            let Some(k) = left.iter().position(|l| l == n) else {
-                return Err(format!("{at:?}: {n:?} of {notes:?} is gone"));
-            };
-            left.remove(k);
+        let is = heard.0.remove(at).unwrap_or_default();
+        let set = |n: &[(Q, i32)]| n.iter().copied().collect::<BTreeSet<_>>();
+        if set(&is) != set(notes) {
+            return Err(format!("{at:?}: {notes:?} is {is:?}"));
         }
-        if let Some(l) = left.iter().find(|l| !notes.contains(l)) {
-            return Err(format!("{at:?}: nobody wrote {l:?} in {notes:?}"));
-        }
-        if had > notes.len().max(4) {
-            return Err(format!("{at:?}: {had} notes for {notes:?}"));
+        if ![notes.len(), notes.len().max(4)].contains(&is.len()) {
+            return Err(format!("{at:?}: {} notes for {notes:?}", is.len()));
         }
     }
     if let Some(more) = heard.0.keys().next() {
@@ -359,21 +353,33 @@ fn a_page_can_ask_for_the_block() {
 #[test]
 fn who_sounds_last_can_be_asked() {
     let s = song("t", &page("", "(chords (1 2) (5 2))"), shelf).unwrap();
-    let line = sounding(&s.music, "keys", Q::bars(4));
-    let is: Vec<i32> = line
-        .iter()
-        .map(|e| match e.what {
-            What::Note { pitch, .. } => pitch as i32,
-            _ => -1,
-        })
-        .collect();
-    assert_eq!(is.len(), 3, "{is:?}");
-    assert!(is.windows(2).all(|w| w[0] < w[1]));
-    let mut classes: Vec<i32> = is.iter().map(|p| p.rem_euclid(12)).collect();
-    classes.sort();
-    assert_eq!(classes, [2, 7, 10], "it is the chord on the fifth");
-    // (Who holds the next scene's first chord comes from there.)
-    assert!(sounding(&s.music, "keys", Q::ZERO).is_empty());
+    let named = |k: usize| match s.music.events[k].what {
+        What::Note { pitch, .. } => pitch as i32,
+        _ => -1,
+    };
+    let last = |line: i64, on| -> Vec<i32> {
+        let all = staying(&s.music, "keys", Q::bars(line), on);
+        all.into_iter().map(named).collect()
+    };
+    let is = last(4, None);
+    assert!(
+        is.len() == 3 && is.windows(2).all(|w| w[0] < w[1]),
+        "{is:?}"
+    );
+    let classes: BTreeSet<i32> = is.iter().map(|p| p.rem_euclid(12)).collect();
+    assert_eq!(
+        classes,
+        BTreeSet::from([2, 7, 10]),
+        "the chord on the fifth"
+    );
+    // Over i only its g stays; over VI, which has none of it, the highest.
+    let stay = last(4, Some(minor(1, false)));
+    assert!(
+        !stay.is_empty() && stay.iter().all(|p| p % 12 == 7),
+        "{stay:?}"
+    );
+    assert_eq!(last(4, Some(minor(6, false))), is[2..]);
+    assert!(last(0, None).is_empty());
 }
 
 fn kept(page: &str) {
