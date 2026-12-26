@@ -302,6 +302,8 @@ pub struct Eval {
     pub aside: Vec<Vec<Told>>,
     /// The section being played: its lines, for whoever listens to another.
     pub section: Option<Section>,
+    /// What each version was a version of, as the page has it.
+    pub firsts: BTreeMap<usize, Node>,
     /// What was rewritten since the last section: told with the next.
     pub between: Vec<Told>,
     /// Which of its book's songs is being written.
@@ -354,6 +356,7 @@ impl Eval {
             aside: Vec::new(),
             section: None,
             between: Vec::new(),
+            firsts: BTreeMap::new(),
             number: 0,
             book: 0,
             hired: Vec::new(),

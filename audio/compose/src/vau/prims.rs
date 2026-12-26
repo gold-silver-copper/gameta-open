@@ -208,6 +208,9 @@ const PRIMS: &[(&str, Prim)] = &[
             "(rewrite phrase edit...) changes a phrase from here on, and is a line of a section or of the song",
         )
     }),
+    ("as-written", |_, c, _, _| {
+        c.fault("(rewrite phrase as-written) is the phrase as the page has it, and only that")
+    }),
     ("until", |_, c, _, _| {
         c.fault(
             "(until 150 seconds line...) goes on until the song is so long, and is a line of it",
@@ -3199,7 +3202,8 @@ fn mangle(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
 /// back is the phrase from here to the end of the song (`become` is the other
 /// way to change: a call in a loop, which the loop forgets as it ends). An edit is a call waiting for its last
 /// operand, `(lifted 2)`; or a phrase that is one; or several, `(then ...)`:
-/// so a song may rewrite the way it rewrites itself.
+/// so a song may rewrite the way it rewrites itself. `as-written` among them
+/// is the phrase as the page has it.
 pub fn rewritten(ev: &mut Eval, line: &Node, len: Q, here: &Here) -> R<Vec<Told>> {
     let Some([_, name, edits @ ..]) = line.list() else {
         return line.fault("(rewrite phrase edit...)");
@@ -3216,8 +3220,17 @@ pub fn rewritten(ev: &mut Eval, line: &Node, len: Q, here: &Here) -> R<Vec<Told>
     for e in edits {
         edits_in(e, here, 0, &mut all)?;
     }
+    let first = super::eval::version_of(&old.0.at)
+        .filter(|v| (ev.song.versions.get(*v)).is_some_and(|v| v.phrase == word))
+        .and_then(|v| ev.firsts.get(&v).cloned())
+        .unwrap_or_else(|| old.0.clone());
     let mut now = old.0.clone();
     for edit in &all {
+        // (Home, wherever it has been since.)
+        if edit.word() == Some("as-written") {
+            now = first.clone();
+            continue;
+        }
         // (Quoted: it is handed over as it is written.)
         let quoted = Node {
             at: line.at.clone(),
@@ -3246,6 +3259,7 @@ pub fn rewritten(ev: &mut Eval, line: &Node, len: Q, here: &Here) -> R<Vec<Told>
     // (It stands in a text of its own from here on, all of it: the page has
     // only what it was at first.)
     let nth = ev.song.versions.len();
+    ev.firsts.insert(nth, first);
     let (now, text) = ev.version(&now)?;
     let wrote = now.to_string();
     let place = |at: &At| (at.line, at.col);

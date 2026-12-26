@@ -816,3 +816,81 @@ fn the_same_words_of_other_music_are_another_tape() {
         assert_ne!(on[0], on[1]);
     }
 }
+
+/// Whole songs on a page of 25 lines.
+const SHORT: [(&str, &str); 3] = [
+    (
+        "glass-engine",
+        include_str!("../../../songs/hand/glass-engine.vau"),
+    ),
+    (
+        "iron-tide",
+        include_str!("../../../songs/hand/iron-tide.vau"),
+    ),
+    (
+        "lamp-river",
+        include_str!("../../../songs/hand/lamp-river.vau"),
+    ),
+];
+
+#[test]
+fn a_short_page_is_a_whole_song_and_comes_home() {
+    let mut wrong = Vec::new();
+    for (name, text) in SHORT {
+        let trees = read("page", text).unwrap();
+        let laid = page(&trees);
+        let p = piece_of("test", 0, laid.clone()).unwrap_or_else(|e| panic!("{name}: {e}"));
+        let lines = text.lines().filter(|l| !l.trim().is_empty()).count();
+        let seconds = p.score.chart.end.to_f64() * 240.0 / f64::from(p.score.chart.bpm.get());
+        let ways = |phrase: &str| {
+            let of = p.versions.iter().filter(|v| v.phrase == phrase);
+            let all: Vec<&str> = of.map(|v| v.text.as_str()).collect();
+            let unlike: std::collections::BTreeSet<&str> = all.iter().copied().collect();
+            format!("{phrase} {} of {}", unlike.len(), all.len())
+        };
+        let phrases: std::collections::BTreeSet<&str> =
+            p.versions.iter().map(|v| v.phrase.as_str()).collect();
+        let said: Vec<String> = phrases.iter().map(|w| ways(w)).collect();
+        println!(
+            "{name}: {lines} lines ({} laid out), {seconds:.0} s, {} versions: {}",
+            laid.lines().filter(|l| !l.is_empty()).count(),
+            p.versions.len(),
+            said.join(", ")
+        );
+        let s = song("page", &laid, shelf).unwrap();
+        let all = sections(&s);
+        println!("  {all:?}");
+        for c in {
+            let f = super::super::facts::facts("page", &laid, shelf).unwrap();
+            super::super::facts::judge(super::super::CLAIMS, f).unwrap()
+        } {
+            if !c.holds {
+                wrong.push(format!("{name}: not so: {}", c.said));
+            }
+        }
+        let mut say = |holds: bool, what: &str| {
+            if !holds {
+                wrong.push(format!("{name}: {what}"));
+            }
+        };
+        say(lines <= 25, "more than 25 lines");
+        say(
+            (120.0..=180.0).contains(&seconds),
+            "not two to three minutes",
+        );
+        let hottest = all.iter().map(|s| s.2).fold(0.0, f32::max);
+        let hot = all.iter().filter(|s| s.2 >= hottest).count();
+        say(hot == 1 && all[all.len() - 2].2 == hottest, "no one finale");
+        say(all[all.len() - 1].1 == "close", "no close");
+        // (Home: the tune's last version is what the page says it is.)
+        let v = p.versions.iter().rfind(|v| v.phrase == "theme").unwrap();
+        let home = opens(&p.page, v.line, v.col).to_string();
+        say(
+            read("t", &v.text).unwrap()[0].to_string() == home,
+            "never home",
+        );
+        let from: f64 = all[..all.len() - 2].iter().map(|s| s.0).sum();
+        say(v.from <= from, "home after the finale has begun");
+    }
+    assert!(wrong.is_empty(), "{wrong:#?}");
+}
