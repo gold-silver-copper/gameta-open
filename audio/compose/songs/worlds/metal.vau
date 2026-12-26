@@ -147,7 +147,7 @@
             (rewrite scene (so ,long full 0.99) ,two-leads (doing (at ,(- long 3) (rewrite picking tremolo)))) scene)
         (s (rewrite scene as-written (so 16 full 0.99) ,two-leads (doing ,riff-home (at 5 (rewrite break along)) (at 9 (rewrite break (back-to first-break))) (at 13 (rewrite picking tremolo)))) scene)
         (s (rewrite scene as-written (so 8 full 0.95) ,two-leads (doing ,riff-home (at 5 (rewrite break (back-to first-break))))) scene
-            (rewrite scene (so ,long full 0.99) (but second) (given (drums (loop falling)))) scene)) which)))
+            (rewrite scene as-written (so ,long full 0.99) (given (drums (loop falling)) (lead (loop (free theme))) (held (loop holding)))) scene)) which)))
 ; Its end: the riff thins out under the tune, or the guitars are left ringing.
 (op metal-ending (which) here
   '(s (rewrite theme let-go) (rewrite way brought-home)
@@ -197,7 +197,9 @@
     '(s ,@verse ,@sooner ,@(blast 1) ,@still-one ,@(metal-solo turn) ,@(metal-breakdown) ,@still-two)
     '(s ,@climbs ,@(blast 0) ,@verse-two ,@still-one ,@(metal-breakdown) ,@still-two)
     '(s ,@verse ,@sooner ,@(metal-breakdown) ,@still-one ,@(blast 1) ,@still-two)
-    '(s ,@climbs ,@(blast 0) ,@still-one ,@(metal-breakdown) ,@still-two ,@blast-two ,@(metal-solo turn))))
+    '(s ,@climbs ,@(blast 0) ,@still-one ,@(metal-breakdown) ,@still-two ,@blast-two ,@(metal-solo turn))
+    '(s ,@climbs ,@(blast 0) ,@(metal-solo turn) ,@still-one ,@(metal-breakdown) ,@still-two)
+    '(s ,@verse ,@sooner ,@(blast 1) ,@verse-two ,@still-one ,@(metal-breakdown) ,@still-two)))
   (let begins (metal-opening opens))
   (let which (pick 1 2 3))
   (let setting (scene-setting bpm meter (between 50 54)))
