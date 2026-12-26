@@ -119,7 +119,7 @@ impl Voicing {
         mic: 0.3,
         cone: -0.6,
         master: 0.5,
-        level: 1.75,
+        level: 1.62,
     };
     /// A baritone or an 8-string doubled, huge and tight: the lowest
     /// octave cut before the drive, mids scooped after, the mic off the
