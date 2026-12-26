@@ -411,17 +411,21 @@ fn bars_share_motor_tremolo_and_single_bar_state() {
 /// audio-thread allocations.
 #[test]
 fn choirs_conserve_headcount_and_voice_lead() {
-    let monks_1 = solo(Choirs::new(sung::MONKS), |s, n| {
-        s.note(n, note(1, 0, 60_000, Sung::at(48.0)));
-    });
-    let monks_3 = solo(Choirs::new(sung::MONKS), |s, n| {
-        for (k, p) in [48.0, 52.0, 55.0].into_iter().enumerate() {
-            s.note(n, note(1 + k as u32, 0, 60_000, Sung::at(p)));
-        }
-    });
-    let c1 = mono_left(&play_no_alloc(&monks_1, 60_000));
-    let c3 = mono_left(&play_no_alloc(&monks_3, 60_000));
-    let rms_ratio = rms(&c3[19_200..52_800]) / rms(&c1[19_200..52_800]).max(1e-9);
+    // (Over eight casts: how loud one is just then is how its people's
+    // voices lie against each other.)
+    let power = |notes: &[f32]| -> f32 {
+        let of = |seed: u32| {
+            let song = solo(Choirs::new(sung::MONKS).seed(seed), |s, n| {
+                for (k, p) in notes.iter().enumerate() {
+                    s.note(n, note(1 + k as u32, 0, 60_000, Sung::at(*p)));
+                }
+            });
+            let x = mono_left(&play_no_alloc(&song, 60_000));
+            rms(&x[19_200..52_800]).powi(2)
+        };
+        (0..8).map(|k| of(2 * k + 1)).sum()
+    };
+    let rms_ratio = (power(&[48.0, 52.0, 55.0]) / power(&[48.0]).max(1e-18)).sqrt();
 
     // Voice-led 2-note chord transition on CHOIR with legato.
     let led = solo(Choirs::new(sung::CHOIR), |s, n| {
@@ -438,6 +442,41 @@ fn choirs_conserve_headcount_and_voice_lead() {
         rms_ratio < 1.15 && rms_ratio > 0.60,
         "fixed choir headcount must split across chord tones rather than multiplying: ratio={rms_ratio:.4}"
     );
+}
+
+/// A chant's notes that touch in the score are one breath through the node
+/// too, where a note ends by its `Off` (which comes before the next `On` of
+/// the same frame): the sound dips far less at the join than a choir's that
+/// begins every note anew. (Were an `Off` taken for a hush, both would dip
+/// some 20 dB.) A written rest is a breath.
+#[test]
+fn a_chant_carries_its_breath_over_notes_that_touch() {
+    let dip = |row: ChoirPreset, rest: i64| {
+        let song = solo(Choirs::new(row), |s, n| {
+            s.note(n, note(1, 0, 48_000 - rest, Sung::at(48.0)));
+            s.note(n, note(2, 48_000, 48_000, Sung::at(53.0)));
+        });
+        let x = mono_left(&play_no_alloc(&song, 96_000));
+        let level = |from: usize, len: usize| 20.0 * rms(&x[from..from + len]).max(1e-9).log10();
+        let least = (0..30)
+            .map(|k| level(45_600 + k * 480, 1_440))
+            .fold(f32::MAX, f32::min);
+        least - level(33_600, 9_600)
+    };
+    let anew = dip(sung::DARK_CHOIR, 0);
+    for row in [sung::CHANT, sung::MONKS] {
+        let (touching, parted) = (dip(row, 0), dip(row, 1_920));
+        assert!(
+            touching > anew + 8.0,
+            "{}: notes that touch dip {touching} dB, begun anew {anew}",
+            row.name
+        );
+        assert!(
+            parted < touching - 12.0,
+            "{}: a rest dips {parted} dB, notes that touch {touching}",
+            row.name
+        );
+    }
 }
 
 /// The coupled `Cello` family (`VIOLIN`, `VIOLA`, `CELLO`, `BASS`) exhibits
