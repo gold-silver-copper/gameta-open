@@ -217,7 +217,8 @@ fn every_chord_there_is_is_held_whole_and_in_reach() {
             for (c, v) in way.iter().zip(voiced(&all, &h, None)) {
                 let has = v.iter().fold(0u16, |t, p| t | 1 << p.rem_euclid(12));
                 assert_eq!(has, c.tones, "{manner:?} at {middle}: {v:?}");
-                assert!(v.windows(2).all(|w| w[0] < w[1] && !muddy(w[0], w[1])));
+                let clean = v.windows(2).all(|w| w[0] < w[1] && !muddy(w[0], w[1]));
+                assert!(clean, "{manner:?} at {middle}: {v:?}");
                 assert!(v[0] >= 36 && v[v.len() - 1] <= 84);
             }
         }

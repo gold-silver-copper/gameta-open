@@ -204,11 +204,11 @@ fn under(chords: &[Asked], hand: &Hand) -> f32 {
         left <= 0.0
     });
     let (room, floor) = match hand.manner {
-        Manner::Close | Manner::Block => (6.0, 53.0),
-        Manner::Wide | Manner::Four => (8.0, 54.0),
+        Manner::Close | Manner::Block => (6.0, 50.0),
+        Manner::Wide | Manner::Four => (8.0, 50.0),
     };
     let to = low.map_or(hand.middle, |l| l.0 as f32 - room);
-    hand.middle.min(to.max(hand.middle - 8.0).max(floor))
+    hand.middle.min(to.max(hand.middle - 10.0).max(floor))
 }
 
 /// The best ways to hold a chord by itself, each at its own cost.
@@ -228,6 +228,14 @@ fn ways(asked: &Asked, hand: &Hand, arrives: bool) -> Vec<Way> {
         &mut Vec::new(),
         &mut out,
     );
+    // (Mud only where there is nothing else.)
+    let clean = |notes: &Vec<i32>| {
+        let mut pairs = notes.iter().zip(notes.iter().skip(1));
+        pairs.all(|(a, b)| !muddy(*a, *b))
+    };
+    if out.iter().any(clean) {
+        out.retain(clean);
+    }
     let mut out: Vec<Way> = (out.into_iter())
         .map(|notes| Way {
             cost: alone(&notes, asked, hand, arrives),
@@ -308,7 +316,8 @@ fn alone(notes: &[i32], asked: &Asked, hand: &Hand, arrives: bool) -> f32 {
     // Where the page has it.
     let mean = notes.iter().sum::<i32>() as f32 / notes.len() as f32;
     let off = mean - hand.middle;
-    cost += 0.1 * off * off;
+    // (Lower costs less than higher.)
+    cost += off * off * if off < 0.0 { 0.06 } else { 0.12 };
     // Clear below, and spaced as the manner has it.
     for (a, b) in notes.iter().zip(notes.iter().skip(1)) {
         cost += 10.0 * (clear(*a) - (b - a)).max(0) as f32;
@@ -364,8 +373,11 @@ fn alone(notes: &[i32], asked: &Asked, hand: &Hand, arrives: bool) -> f32 {
                     2 => 1.0,
                     _ => 0.0,
                 };
-            if p > t && *t as f32 >= hand.middle - 2.0 {
-                cost += share * (3.0 + 0.3 * (p - t) as f32);
+            // (A tune under the hand's middle is one of the low voices: what
+            // is well over it does not cover it.)
+            let under = (*t as f32) < hand.middle - 5.0;
+            if p > t && (!under || p - t <= 4) {
+                cost += share * (4.0 + 0.2 * (p - t) as f32);
             }
         }
     }
@@ -416,9 +428,11 @@ fn moved((was, from): (Chord, &[i32]), (asked, to): (&Asked, &[i32]), hand: &Han
     let up = pairs.iter().filter(|(a, b)| b > a).count();
     let down = pairs.iter().filter(|(a, b)| b < a).count();
     if up == pairs.len() || down == pairs.len() {
-        cost += 7.0;
+        cost += 9.0;
     }
-    // Fifths and octaves side by side: one voice where there were two.
+    // Fifths and octaves side by side: one voice where there were two. (A
+    // chord that is nothing else has nothing else to go by.)
+    let bare = chord.tones.count_ones() == 2;
     let strict = if hand.manner == Manner::Four {
         4.0
     } else {
@@ -427,7 +441,7 @@ fn moved((was, from): (Chord, &[i32]), (asked, to): (&Asked, &[i32]), hand: &Han
     for (i, (a, b)) in pairs.iter().enumerate() {
         for (c, d) in pairs.iter().skip(i + 1) {
             let hollow = matches!((c - a).rem_euclid(12), 0 | 7);
-            if hollow && c - a == d - b && b != a {
+            if hollow && c - a == d - b && b != a && !bare {
                 cost += strict;
             }
         }
