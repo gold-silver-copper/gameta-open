@@ -308,3 +308,27 @@ fn several_things_are_rewritten_at_once_every_so_often() {
     let both = |at: f64| [("theme", at), ("rule", at)];
     assert_eq!(all, [both(1.0), both(2.0)].concat());
 }
+
+#[test]
+fn a_section_has_so_many_rewritings_and_no_more() {
+    let of = |lines: &str| {
+        let page = format!(
+            "(use \"rewriting\") (phrase theme (tune (1 1) (2 1) (3 1) (4 1)))
+             (phrase other (tune (1 4)))
+             (song t (bpm 120) (key d minor) (players (lead cello))
+               (section 33 full 1 (lead (loop theme)) {lines}))"
+        );
+        piece_of("living", 0, page).map(|p| p.versions.len())
+    };
+    let one = "(every 1 (rewrite theme (lifted 1)))";
+    let two = "(every 1 (rewrite theme (lifted 1)) (rewrite other (lifted 1)))";
+    assert_eq!(of(one).unwrap(), 32);
+    assert_eq!(of(two).unwrap(), 64);
+    // However they are counted together: in one line, or in several.
+    for more in [
+        format!("{two} (at 2 (rewrite theme fuller))"),
+        [one; 3].join(" "),
+    ] {
+        assert!(of(&more).unwrap_err().contains("more than 64"), "{more}");
+    }
+}

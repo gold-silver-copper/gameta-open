@@ -15,8 +15,8 @@
 (op a-hush (singer long) here
   (let sung (pick '(,singer (loop (free theme))) '(,singer (loop (far (free theme))))))
   (let leaving (pick '(l) '(l (out 2 ,singer)) '(l (out 1 ,singer)) '(l (breath 1)) '(l) '(l (out 1 ,singer))))
-  (let below-it (pick '(l (held (loop (low way)))) '(l (keys (loop (arp 1/2 way)))) '(l (held (loop way)) (keys (loop (arp 1 way))))
-                   '(l (bass (loop (roots (low (low (low way))))))) '(l (held (loop way)))))
+  (let below-it (pick '(l (held (loop (low way)))) '(l (keys (loop (arp 1/2 way)))) '(l (held (loop (low way))) (keys (loop (arp 1 way))))
+                   '(l (bass (loop (roots (low (low (low way))))))) '(l (keys (loop (arp 1 way))))))
   '(section ,long ,(pick 'quiet 'still) ,(about 0.41) (over way) ,@below-it ,sung ,@leaving))
 ; How it is left, on one line: the tune going away alone, all cut dead, or the
 ; quiet scene said once more and everybody leaving it.
@@ -36,6 +36,9 @@
   (pick '(in-bar 4 crowned) '(in-bar 4 (lifted 2)) '(in-bar 3 (moved -2)) '(in-bar 3 (moved 1)) '(in-bar 4 (lifted -1))))
 (op a-side-step () here
   (pick '(in-bar 2 (moved 2)) '(in-bar 2 (moved -1)) '(in-bar 2 (moved 3)) '(in-bar 1 (moved 1)) '(in-bar 1 (moved -2))))
+; (A bass has no note as low as three octaves under c.)
+(op a-low-key ('...modes) here
+  '(key ,(pick 'c# 'd 'eb 'e 'f 'f# 'g) ,(eval (nth modes (between 1 (count modes))) here)))
 ; ---- Hammer ----
 ; Three cells, no two alike: turned round, they are another riff.
 (op a-blow () here (pick "X..X.." "X..X." "X.XX." "XX..X" "X....."))
@@ -74,7 +77,7 @@
     (song ,(a-name)
       (style hammer)
       (bpm ,(between 86 112))
-      ,(a-key 'phrygian 'minor 'locrian 'harmonic)
+      ,(a-low-key 'phrygian 'minor 'locrian 'harmonic)
       (seed ,(between 1 9999))
       (hall ,(pick 1.6 2.4 3.4) 1.2)
       (press 4 0.25)
@@ -83,8 +86,8 @@
         (drums tight-kit (level ,(between 8 10)) ,(some-skins) (feet 2) (room -18))
         (guitars ,(pick 'thall 'djent 'eight-string 'baritone) (level ,(between 4 6)) (room ,(between -28 -20)))
         (bass bassgtr (level ,(between 8 11)))
-        (lead ,(hire 'lead-guitar 'viola 'picked-lead 'cello) (level ,(between 2 4)) (echo ,(between -18 -14)))
-        (upper ,(hire 'violin 'clean 'horn 'flute) (level ,(between 0 2)) (pan 0.18))
+        (lead ,(hire 'lead-guitar 'viola 'picked-lead 'clarinet) (level ,(between 2 4)) (echo ,(between -18 -14)))
+        (upper ,(hire 'violin 'clean 'viola) (level ,(between 0 2)) (pan 0.18))
         (keys ,(hire 'grand 'clean-keys 'vibes 'epiano) (level ,(between -2 0)) (pan -0.18))
         (held ,(hire 'dark-choir 'dark-pads 'pipe-pad 'darkpad 'air-pads) (level ,(between -5 -2)) (room -6)))
       ,@(pick '(l air) '(l air)
@@ -94,7 +97,7 @@
         '(l (section 8 open ,(about 0.28) (over way) (,singer (loop (far (free theme)))))))
       ,(pick
         '(until ,(between 110 125) seconds pit ,growing-on ,@joining ,striding pit air ,turning-on ,side-step)
-        '(until ,(between 110 125) seconds pit ,striding air ,growing-on ,@joining pit ,turning-on ,side-step))
+        '(until ,(between 110 125) seconds pit ,striding air ,growing-on ,@joining ,side-step))
       ,@(pick '(l)
         '(l (section 4 rise ,(about 0.6) (over way) (drums (build 4 (loop stomp))) ,@(an-edge drums)))
         '(l (section 4 rise ,(about 0.57) (over way) (guitars (far (loop riff))) (out 1 guitars))))
@@ -144,18 +147,18 @@
     (song ,(a-name)
       (style engine)
       (bpm ,bpm)
-      ,(a-key 'minor 'phrygian 'dorian 'minor)
+      ,(a-low-key 'minor 'phrygian 'dorian 'minor)
       (seed ,(between 1 9999))
       (hall ,(pick 1.8 2.4 3) 1.1)
       (press 3 0.4)
       ,(a-world)
       (players
-        ,(a-drummer break bpm 6)
+        (break ,(pick 'tight-kit 'kit) (level ,(between 5 7)) ,(some-skins) (tape ,(floor (/ bpm (pick 1 1.07 1.15 1.24 1.33))) ,(pick 0.05 0.2 0.35 0.5 0.7)))
         (sub ,(pick 'long-808 '808-bass) (level ,(between 4 6)))
         (growl ,(pick 'reese-bass 'deep-bass) (level ,(between 1 3)))
         (bass bassgtr (level ,(between 4 7)))
-        (lead ,(hire 'viola 'epiano 'cello 'lead-guitar 'clarinet) (level ,(between 3 5)) (echo ,(between -18 -14)))
-        (upper ,(hire 'violin 'clean 'flute 'viola) (level ,(between 0 2)) (pan 0.18))
+        (lead ,(hire 'viola 'epiano 'lead-guitar 'clarinet) (level ,(between 3 5)) (echo ,(between -18 -14)))
+        (upper ,(hire 'violin 'clean 'viola) (level ,(between 0 2)) (pan 0.18))
         (held ,(hire 'dark-pads 'pad 'pipe-pad 'air-pads) (level ,(between -2 1)) (room -8))
         (keys ,(hire 'grand 'clean-keys 'vibes) (level ,(between -2 1)) (pan -0.18)))
       ,@(pick '(l air) '(l air)
@@ -165,12 +168,12 @@
         '(l (section 8 open ,(about 0.45) (over way) (break (far (loop cuts))) (held (loop (low way))))))
       ,(pick
         '(until ,(between 88 106) seconds rush ,first-stride ,@joining rush ,next-stride air ,new-blade)
-        '(until ,(between 88 106) seconds rush ,first-stride air ,@joining ,new-blade rush ,next-stride))
+        '(until ,(between 88 106) seconds rush ,first-stride air ,@joining ,next-stride))
       ,@(pick '(l)
         '(l (section 4 rise ,(about 0.6) (over way) (break (build 4 (loop cuts))) ,@(an-edge break)))
         '(l (section 8 rise ,(about 0.57) (over way) (break (build 4 (loop cuts))) (out 1 break))))
       (rewrite shadow (back-to theme)) (rewrite theme as-written)
-      (rewrite rush the-finale longer (joined-by (upper (loop (free shadow)))) ,@(maybe (joined-by (held (loop (low way))))))
+      (rewrite rush the-finale longer (joined-by (upper (loop (free shadow)))))
       rush
       (rewrite way homeward)
       ,@(a-parting (break (loop cuts))))))
