@@ -24,9 +24,10 @@
   (let b (/ (form-bars m) 2))
   (form-of (if (< b 4) 4 b) (nth m 2) (nth m 3) m))
 ; ---- How hot ----
-; Only a finale is hotter than 0.95.
+; Only a finale is hotter than 0.95. (And none is a quarter: it would be
+; written 3/4, and a heat is read as a decimal.)
 (op form-heated (h m) here
-  (form-of (nth m 1) (nth m 2) (if (< 0.95 h) 0.95 (if (< h 0.2) 0.2 h)) m))
+  (form-of (nth m 1) (nth m 2) (if (< 0.95 h) 0.95 (if (< h 0.2) 0.2 (if (= (* 4 h) (floor (* 4 h))) (+ h 1/100) h))) m))
 (op hotter (by m) here (form-heated (+ (form-heat m) by) m))
 (op cooler (by m) here (form-heated (- (form-heat m) by) m))
 ; From one heat to another as the song goes on.
@@ -56,3 +57,21 @@
       (if (form-says l name)
         (if (form-says (nth l 1) 'half-time) '(,name ,@(nth (nth l 1) 1)) l)
         l)) m))
+; The next of a list, `(phrase guests (then (lead (loop theme)) ...))`, comes
+; in: with the list turned round after, each time somebody else.
+(op welcoming ('guests m) here (override m (each k 1 (nth (source guests here) 1))))
+; ---- How it is left ----
+; Everybody in it going away, in four steps.
+(op let-go (m) here
+  (item-by-item
+    (vau (l k all) there
+      (if (< k 4) l (if (form-goes-on l) '(,(called l) (leave 4 (seq ,@l))) l))) m))
+; Chords: home, and nowhere else.
+(op homeward (m) here '(chords (1 8)))
+; ---- A break of four bars ----
+; Two bars stay whole. The newest cut takes the place of the oldest, and is
+; the next of a list of them, `(phrase blades (then (rolled 4) ...))`.
+(op recut ('blades m) here
+  (let m (source m here))
+  (let whole (nth m 1))
+  '(seq ,whole ,(nth m 4) ,whole ,(eval (handed (nth (source blades here) 1) '(quote ,whole)) here)))
