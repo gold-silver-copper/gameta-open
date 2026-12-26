@@ -76,6 +76,11 @@ const fn strung(voicing: Option<Voicing>, gain: f32) -> GuitarPatch {
     }
 }
 
+/// What a guitar's strings wear off their top, in dB a second at 1 kHz: one
+/// real guitar's low strings lose some 20 to 40 a second at 1.5 kHz and at
+/// 2.5 (EG-IPT, zenodo 15205644), these lost 8 to 20.
+const WEAR: f32 = 5.0;
+
 /// Rhythm guitars: tight and bright.
 pub const GUITAR: GuitarPreset = GuitarPreset {
     name: "guitar",
@@ -85,6 +90,7 @@ pub const GUITAR: GuitarPreset = GuitarPreset {
     patch: GuitarPatch {
         touch: 46.0,
         bright: 0.55,
+        wear: WEAR,
         ring: 8.0,
         palm: 0.2,
         mute: 1100.0,
@@ -105,6 +111,7 @@ pub const THALL: GuitarPreset = GuitarPreset {
     patch: GuitarPatch {
         touch: 87.0,
         bright: 0.9,
+        wear: WEAR,
         ring: 9.0,
         palm: 0.22,
         mute: 1500.0,
@@ -123,6 +130,7 @@ pub const EIGHT_STRING: GuitarPreset = GuitarPreset {
     patch: GuitarPatch {
         touch: 54.0,
         bright: 0.55,
+        wear: WEAR,
         ring: 9.0,
         palm: 0.22,
         double: 4.0,
@@ -145,6 +153,7 @@ pub const BARITONE: GuitarPreset = GuitarPreset {
     patch: GuitarPatch {
         touch: 75.0,
         bright: 0.8,
+        wear: WEAR,
         ring: 9.0,
         palm: 0.22,
         mute: 600.0,
@@ -165,6 +174,7 @@ pub const DJENT: GuitarPreset = GuitarPreset {
     patch: GuitarPatch {
         touch: 67.0,
         bright: 0.85,
+        wear: WEAR,
         ring: 8.0,
         palm: 0.22,
         mute: 800.0,
@@ -183,6 +193,7 @@ pub const SLUDGE: GuitarPreset = GuitarPreset {
     patch: GuitarPatch {
         touch: 81.0,
         bright: 0.6,
+        wear: WEAR,
         ring: 11.0,
         palm: 0.22,
         mute: 350.0,
@@ -200,6 +211,7 @@ pub const SCOOPED: GuitarPreset = GuitarPreset {
     patch: GuitarPatch {
         touch: 76.0,
         bright: 0.85,
+        wear: WEAR,
         ring: 8.0,
         palm: 0.2,
         mute: 600.0,
@@ -216,6 +228,7 @@ pub const LEAD: GuitarPreset = GuitarPreset {
     patch: GuitarPatch {
         touch: 55.0,
         bright: 0.72,
+        wear: WEAR,
         ring: 10.0,
         vibrato: (5.5, 0.35),
         glide: 0.05,
@@ -235,6 +248,7 @@ pub const PICKED_LEAD: GuitarPreset = GuitarPreset {
     patch: GuitarPatch {
         touch: 55.0,
         bright: 0.85,
+        wear: WEAR,
         ring: 10.0,
         pickup: true,
         vibrato: (5.5, 0.35),
@@ -254,6 +268,7 @@ pub const LEAD_GUITAR: GuitarPreset = GuitarPreset {
     patch: GuitarPatch {
         touch: 55.0,
         bright: 0.8,
+        wear: WEAR,
         ring: 10.0,
         pickup: true,
         vibrato: (5.5, 0.25),
