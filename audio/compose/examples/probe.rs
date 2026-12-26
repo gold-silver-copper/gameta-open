@@ -982,6 +982,11 @@ fn main() {
     }
     match pos.as_slice() {
         ["list"] => cmd_list(),
+        ["many", names @ ..] => {
+            for name in names {
+                cmd_review(name, force_vau, Some(&format!("{name}.wav")));
+            }
+        }
         ["review", name] => cmd_review(name, force_vau, wav_out.as_deref()),
         ["song", genre, style, n] => {
             let n: u64 = n.parse().expect("song number");
