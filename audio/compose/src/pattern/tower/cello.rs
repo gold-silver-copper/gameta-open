@@ -292,6 +292,7 @@ impl Player for CelloPlayer {
             }
         }
 
+        restarted(self.preset, self.seed, self.rehearse, &asks);
         let part = CellistPart::new(self.preset, asks)
             .seed(self.seed)
             .rehearse(self.rehearse);
@@ -374,6 +375,101 @@ pub fn chamber() -> Band {
             },
             strip(-6.0, Some(-10.0)),
         )
+}
+
+// Bench only (never merged): notes that begin on the frame the last one
+// ended, against the same with the last one ended a frame sooner.
+static SEEN: std::sync::Mutex<Vec<(&'static str, Vec<i32>)>> = std::sync::Mutex::new(Vec::new());
+
+fn restarted(preset: CelloPreset, seed: u32, rehearse: usize, asks: &[Ask]) {
+    const F: f64 = 48_000.0;
+    if asks.len() < 4 || asks.len() == 128 {
+        return;
+    }
+    let key = (preset.name, asks.iter().map(|a| a.pitch as i32).collect::<Vec<_>>());
+    {
+        let mut seen = SEEN.lock().unwrap();
+        if seen.contains(&key) {
+            return;
+        }
+        seen.push(key);
+    }
+    let fr = |t: f64| (t * F).round() as i64;
+    // (Every ask on whole frames, and at most 60 seconds of a part.)
+    let start = asks[0].at - 0.1;
+    let asks: Vec<Ask> = asks
+        .iter()
+        .take_while(|a| a.at + a.len < start + 60.0)
+        .map(|a| {
+            let (from, to) = (fr(a.at - start), fr(a.at + a.len - start));
+            Ask { at: from as f64 / F, len: (to - from) as f64 / F, ..*a }
+        })
+        .collect();
+    let meets = |k: usize| {
+        k > 0 && !asks[k].slur && fr(asks[k - 1].at + asks[k - 1].len) == fr(asks[k].at)
+    };
+    let sooner: Vec<Ask> = (0..asks.len())
+        .map(|k| {
+            let cut = if k + 1 < asks.len() && meets(k + 1) { 1.0 / F } else { 0.0 };
+            Ask { len: asks[k].len - cut, ..asks[k] }
+        })
+        .collect();
+    let end = asks.last().map_or(0, |a| fr(a.at + a.len) as usize + 4_800);
+    let covers = Beat::ratio(end as i64, 24_000).unwrap();
+    let planned = |asks: &[Ask]| {
+        let part = CellistPart::new(preset, asks.to_vec()).seed(seed).rehearse(rehearse);
+        alone(part, end, |s, n| s.note(n, SongNote::new(Beat::ZERO, covers, ())))
+    };
+    let live = |asks: &[Ask]| {
+        alone(node::Cello::new(preset), end, |s, n| {
+            for a in asks {
+                let hit = cello::Drawn { slur: a.slur, ..cello::Drawn::at(a.pitch) };
+                let beat = |k: i64| Beat::ratio(k, 24_000).unwrap();
+                let (from, to) = (fr(a.at), fr(a.at + a.len));
+                s.note(n, SongNote::new(beat(from), beat(to - from), hit).velocity(0.7));
+            }
+        })
+    };
+    let level = |x: &[f32], a: &Ask| {
+        // (The whole note from its first 50 ms on.)
+        let (from, to) = (fr(a.at) as usize + 2_400, fr(a.at + a.len) as usize);
+        let y = &x[from.min(x.len())..to.min(x.len()).max(from.min(x.len()))];
+        10.0 * (y.iter().map(|v| v * v).sum::<f32>() / y.len().max(1) as f32 + 1e-12).log10()
+    };
+    for (how, a, b) in [
+        ("planned", planned(&asks), planned(&sooner)),
+        ("live", live(&asks), live(&sooner)),
+    ] {
+        let d: Vec<f32> = (0..asks.len())
+            .filter(|k| meets(*k) && asks[*k].len > 0.1)
+            .map(|k| level(&a, &asks[k]) - level(&b, &asks[k]))
+            .collect();
+        let over = |db: f32| d.iter().filter(|v| v.abs() > db).count();
+        let most = d.iter().fold(0.0f32, |m, v| m.max(v.abs()));
+        println!(
+            "RESTART {how} {} notes {} meet {} over1 {} over2 {} over3 {} most {most:.1}",
+            preset.name.replace(' ', "-"), asks.len(), d.len(), over(1.0), over(2.0), over(3.0)
+        );
+    }
+}
+
+fn alone<K: synth::song::Kind + Clone>(
+    recipe: K,
+    end: usize,
+    write: impl FnOnce(&mut SongBuilder, NodeRef<K>),
+) -> Vec<f32> {
+    use synth::song::{SongFrame, Tempo, TempoMap};
+    let held = Tempo::hold(120_000).unwrap();
+    let map = TempoMap::anchored(48_000, (Beat::ZERO, SongFrame(0)), &[(Beat::ZERO, held)]).unwrap();
+    let mut s = SongBuilder::new(map);
+    let n = s.add(recipe);
+    s.output(n, 0, 0);
+    s.output(n, 1, 1);
+    write(&mut s, n);
+    let song = s.build().unwrap();
+    let late = song.latency() as usize;
+    let x = synth::mixer::render(&song, end + late, 2).unwrap();
+    x.chunks(2).skip(late).map(|c| c[0]).collect()
 }
 
 #[cfg(test)]
