@@ -14,7 +14,9 @@ fn main() {
   (section 4 full 0.8 (over way) (keys way))
   (section 4 full 0.9 (over way) (keys (arp 1/2 way)))
   (section 4 full 1 (over way) (keys (loop hook)))
-  (section 4 quiet 0.4 (over way) (keys (low way))))"
+  (section 4 quiet 0.4 (over way) (keys (low way)))
+  (section 4 full 0.5 (over way) (keys (loop hook)))
+  (section 4 full 0.5 (over way) (keys way)))"
         );
         let song = match vau::song("t", &text, vau::shelf) {
             Ok(s) => s,
@@ -33,7 +35,7 @@ fn main() {
         let rate = compose::pattern::lower::RATE as f32;
         let bpm = score.chart.bpm.get();
         let loud = dsp::measure::loudness(&audio, rate);
-        let parts: Vec<String> = [(0.0, 4.0), (4.0, 8.0), (8.0, 12.0), (12.0, 16.0)]
+        let parts: Vec<String> = [(0.0, 4.0), (4.0, 8.0), (8.0, 12.0), (12.0, 16.0), (16.0, 20.0), (20.0, 24.0)]
             .iter()
             .map(|s| format!("{:.1}", measure::loudness(&audio, rate, bpm, *s)))
             .collect();
