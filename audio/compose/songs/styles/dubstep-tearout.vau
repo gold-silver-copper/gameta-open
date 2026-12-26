@@ -146,7 +146,7 @@
   (let second-turn (a-turn-for 'four-of second-tune (+ 1 (mod turn 6)) 1 '(past ,first-chords)))
   (let second-chords (if (= second-turn 0) first-chords (chords-by 'four-of second-tune second-turn)))
   ; (From the tune as it was first: never further from it than a bar.)
-  (let and-on (one-that-moves (pick '(l (in-bar 3 (moved 2)) (climbing 1) (in-bar 3 mirrored)) '(l (climbing 1) (in-bar 3 mirrored) (in-bar 3 (moved 2))) '(l (in-bar 3 mirrored) (in-bar 3 (moved 2)) (in-bar 2 (moved 1)))) 1 the-tune '(past ,the-tune ,second-tune)))
+  (let and-on (one-that-moves (pick '(l (in-bar 3 (moved 2)) (in-bar 2 (moved 1)) (in-bar 3 mirrored)) '(l (in-bar 2 (moved -1)) (in-bar 3 mirrored) (in-bar 3 (moved 2))) '(l (in-bar 3 mirrored) (in-bar 3 (moved 2)) (in-bar 2 (moved 1))) '(l (in-bar 2 (moved 1)) (in-bar 3 (moved -1)) (in-bar 3 mirrored))) 1 the-tune '(past ,the-tune ,second-tune)))
   (let third-turn (a-turn-for 'four-of (done-to and-on the-tune) (+ 1 (mod (+ turn 2) 6)) 1 '(past ,first-chords ,second-chords)))
   (let elsewhere '(l (rewrite theme ,to-there) ,@(follow-by 'four-of second-turn)))
   (let further '(l (rewrite theme as-written ,and-on) ,@(follow-by 'four-of third-turn)))
