@@ -17,6 +17,7 @@ mod neurofunk;
 mod raggacore;
 mod rewriting;
 mod ringing;
+mod seams;
 mod sound;
 mod splicing;
 mod sung;

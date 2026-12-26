@@ -152,6 +152,20 @@ const PRIMS: &[(&str, Prim)] = &[
         };
         Ok(Value::Num(Q::bars(i64::from(same))))
     }),
+    // (The same thing, or one somewhere in what is written.)
+    ("says", |ev, c, x, h| {
+        let [a, b] = x else {
+            return c.fault("(says written this)");
+        };
+        fn anywhere(n: &Node, what: &Node) -> bool {
+            same(n, what) || (n.list()).is_some_and(|l| l.iter().any(|x| anywhere(x, what)))
+        }
+        let said = match (ev.eval(a, h)?, ev.eval(b, h)?) {
+            (Value::Code(a), Value::Code(b)) => anywhere(&a, &b),
+            _ => false,
+        };
+        Ok(Value::Num(Q::bars(i64::from(said))))
+    }),
     // One player listening to another.
     ("their", their),
     ("playing", playing),
@@ -405,6 +419,24 @@ const PRIMS: &[(&str, Prim)] = &[
     ("wobbled", wobbled),
     ("shape", super::turned::shape),
     ("shaped", super::turned::shaped),
+    // Between two sections (see `seam`).
+    ("leading-in", |ev, c, x, h| {
+        super::seam::leading_in(ev, c, x, h, false)
+    }),
+    ("growing-in", |ev, c, x, h| {
+        super::seam::leading_in(ev, c, x, h, true)
+    }),
+    ("overhanging", super::seam::overhanging),
+    ("held-over", super::seam::held_over),
+    ("only-left", super::seam::only_left),
+    ("only-for", |ev, c, x, h| {
+        super::seam::only_for(ev, c, x, h, false)
+    }),
+    ("taken-over", |ev, c, x, h| {
+        super::seam::only_for(ev, c, x, h, true)
+    }),
+    ("one-blow", super::seam::one_blow),
+    ("just-said", super::seam::just_said),
     // The song.
     ("section", section),
     ("song", super::play::song),
@@ -2244,7 +2276,7 @@ fn silence(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
 
 /// How long before the end of bars written in four the last `len` (bars of
 /// four beats) of them begin that are heard, in a metre that keeps less.
-fn before_the_end(ev: &Eval, len: Q) -> Result<Q, crate::pattern::time::Refused> {
+pub(super) fn before_the_end(ev: &Eval, len: Q) -> Result<Q, crate::pattern::time::Refused> {
     let keep = ev.song.meter;
     if keep <= Q::ZERO || keep >= Q::BAR {
         return Ok(len);
@@ -2445,7 +2477,7 @@ pub fn given(ev: &mut Eval, call: &Node, name: &Rc<str>, x: &[Node], here: &Here
     for e in &mut m.events {
         let anyones = matches!(
             e.what,
-            What::Hush | What::Out(_) | What::Section { .. } | What::Stands(_)
+            What::Hush | What::Out(_) | What::Over(..) | What::Section { .. } | What::Stands(_)
         );
         if e.part.is_none() && !anyones {
             e.part = Some(name.clone());
@@ -3231,16 +3263,13 @@ pub(super) fn said_as(n: &Node, here: &Here) -> (Node, Rc<super::eval::Names>) {
     (list, names)
 }
 
-/// `(wobbled sway music)`: a bass whose mouth opens and shuts as `sway` says, a
-/// phrase or a list `(rates 1 2 4 1/2)`: so many times in each beat, counted
-/// from where the music begins, round and round. Every item is a beat, so that
-/// no edit of the list moves the bar. 3 is a triplet; `1/2 1/2` one swell over
-/// two beats, and `1/2` alone the first half of it; 0 stays open, `-` stays
-/// shut; `(4 1/2)` is four at half the depth. Each is lit while it moves.
-pub(super) fn wobbled(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
-    let [sway, x @ ..] = x else {
-        return call.fault("(wobbled (rates 1 2 4) music)");
-    };
+/// What a list of rates says, `(rates 1 (2 1/2) -)`, a beat an item: how long one
+/// swing of the mouth is, and how deep.
+pub(super) fn swings(
+    ev: &mut Eval,
+    sway: &Node,
+    here: &Here,
+) -> R<Vec<(Node, super::music::Swing)>> {
     let (list, names) = said_as(sway, here);
     let rates: Vec<Node> = match list.list() {
         Some([_, all @ ..]) if list.head() == Some("rates") && !all.is_empty() => (all.iter())
@@ -3253,9 +3282,7 @@ pub(super) fn wobbled(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<
         names,
         world: here.world.clone(),
     };
-    let mut m = ev.in_turn(x, here)?;
     let beat = Q::ratio::<1, 4>();
-    // (Each: how long one swing of it is, how deep.)
     let mut each = Vec::new();
     for r in &rates {
         let (rate, depth) = match r.list() {
@@ -3267,7 +3294,7 @@ pub(super) fn wobbled(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<
             return r.fault("a mouth opens from 0 to 1");
         }
         if rate.word() == Some("-") {
-            each.push((r, Q::ZERO, 0.0));
+            each.push((r.clone(), (Q::ZERO, 0.0)));
             continue;
         }
         let n = ev.num(rate, &there)?;
@@ -3278,12 +3305,28 @@ pub(super) fn wobbled(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<
             true => beat.over(n).map_err(|e| refused(r, e))?,
             false => Q::ZERO,
         };
-        each.push((r, period, depth as f32));
+        each.push((r.clone(), (period, depth as f32)));
     }
+    Ok(each)
+}
+
+/// `(wobbled sway music)`: a bass whose mouth opens and shuts as `sway` says, a
+/// phrase or a list `(rates 1 2 4 1/2)`: so many times in each beat, counted
+/// from where the music begins, round and round. Every item is a beat, so that
+/// no edit of the list moves the bar. 3 is a triplet; `1/2 1/2` one swell over
+/// two beats, and `1/2` alone the first half of it; 0 stays open, `-` stays
+/// shut; `(4 1/2)` is four at half the depth. Each is lit while it moves.
+pub(super) fn wobbled(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
+    let [sway, x @ ..] = x else {
+        return call.fault("(wobbled (rates 1 2 4) music)");
+    };
+    let mut m = ev.in_turn(x, here)?;
+    let each = swings(ev, sway, here)?;
+    let beat = Q::ratio::<1, 4>();
     let mut at = Q::ZERO;
     let mut turn = each.iter().cycle();
     while at < m.len.0 {
-        let Some((node, period, depth)) = turn.next() else {
+        let Some((node, (period, depth))) = turn.next() else {
             break;
         };
         ev.making(call, 1)?;
@@ -3828,6 +3871,10 @@ fn item_by_item(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value>
     let count = |n: usize| made(Form::Num(Q::bars(n as i64), n.to_string().into()));
     let mut out = vec![word.clone()];
     for (k, part) in parts.iter().enumerate() {
+        // (Nobody is asked about a remark, and it is no part of what is made.)
+        if matches!(part.form, Form::Remark(_)) {
+            continue;
+        }
         let quoted = made(Form::List(
             vec![made(Form::Word("quote".into())), part.clone()].into(),
         ));
@@ -4058,6 +4105,7 @@ fn section(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
     let mut changes: std::collections::BTreeMap<Q, Vec<Node>> = Default::default();
     changes.insert(Q::ZERO, Vec::new());
     let mut rewritings = 0;
+    let first_round = ev.first_round;
     let mut kept = Vec::new();
     for l in lines {
         match rewriting_in(ev, l, len, &there)? {
@@ -4066,7 +4114,7 @@ fn section(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
                 if rewritings > 64 {
                     return l.fault("more than 64 rewritings in one section");
                 }
-                for at in times {
+                for at in times.into_iter().filter(|t| !first_round || *t == Q::ZERO) {
                     changes.entry(at).or_default().extend(lines.iter().cloned());
                 }
             }
