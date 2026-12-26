@@ -944,6 +944,36 @@ fn a_pickup_hears_a_pick_as_a_pulse() {
     }
 }
 
+/// A string wears off its top: so many dB a second at 1 kHz whatever the note,
+/// four times as many at 2 kHz, next to nothing of the lows, and in tune.
+#[test]
+fn a_string_loses_the_more_the_higher_and_as_much_on_every_note() {
+    for freq in [41.2f32, 55.0, 110.0, 196.0] {
+        let ring = |db: f32| {
+            let mut string = KsString::new(RATE, 40.0, freq, 9.0, 1.0, 3);
+            string.wear(db);
+            string.pulse(1.0, 0.11, 0.9);
+            take(RATE as usize, || string.run(0.0))
+        };
+        let (plain, worn) = (ring(0.0), ring(8.0));
+        assert_finite(&worn);
+        let half = RATE as usize / 2;
+        // (What half a second takes of the partial next to `hz`, beside what
+        // it takes of a string that wears nothing.)
+        let lost = |hz: f32| {
+            let near = freq * (hz / freq).round();
+            let fall = |x: &[f32]| tone(&x[..half / 2], RATE, near) / tone(&x[half..half + half / 2], RATE, near);
+            40.0 * (fall(&worn) / fall(&plain)).log10() * (near / hz).powi(-2)
+        };
+        let (low, one, two) = (lost(2.0 * freq), lost(1000.0), lost(2000.0));
+        assert!((6.0..10.0).contains(&one), "{freq}: {one} dB a second at 1 kHz");
+        assert!((20.0..38.0).contains(&two), "{freq}: {two} at 2 kHz");
+        assert!(low < 3.0, "{freq}: {low} at its octave");
+        let heard = loudest(&worn, RATE, 0.95 * freq, 1.05 * freq);
+        assert!((heard / freq - 1.0).abs() < 0.003, "{freq} sounds {heard}");
+    }
+}
+
 /// A plectrum rounds what it lets go, a soft one more than a hard one; the
 /// low partials are the plain pulse's, and the wave closes on itself.
 #[test]

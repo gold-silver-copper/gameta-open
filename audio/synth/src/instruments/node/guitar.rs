@@ -294,11 +294,11 @@ pub const BASSGTR: GuitarPreset = GuitarPreset {
     says: "a picked electric bass, full, its amp growling when dug in",
     patch: GuitarPatch {
         bright: 0.5,
-        // (Not held against a real bass yet: its pick and its pickup's
-        // place as they were.)
         place: 0.14,
-        slip: 0.0,
-        ring: 2.2,
+        slip: 0.5,
+        // (As one real bass rings: its lows 7 dB a second, 53 at 2.5 kHz.)
+        wear: 8.0,
+        ring: 9.0,
         palm: 0.15,
         mute: 1200.0,
         pickup: true,
