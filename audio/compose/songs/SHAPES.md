@@ -99,8 +99,10 @@ vau -- --turns cello`); and the laws.
 ## Words that mean the same everywhere
 
 `synth/src/instruments/words.rs` has the words more than one instrument uses,
-each with one unit and one meaning: vibrato, breath, embouchure, mute, damp,
-ring, bright, drive, tune, attack, release, spread. An instrument that has one
+each with one unit and one meaning: vibrato, vibrato-speed, slide, breath, air,
+embouchure, growl, mute, damp, ring, bright, drive, tune, attack, release, spread,
+unsteady, away. (A word of one family's instruments alone need not be there; it
+says the same sentence on each of them.) An instrument that has one
 says the word and no more (`as "vibrato"`). A second meaning, or another unit, is
 refused by a law; so is a word of two instruments that is not in the list. If you
 need a new common word, send its line to L.

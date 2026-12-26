@@ -16,6 +16,36 @@ pub const COMMON: &[(&str, &str, &str)] = &[
         "how wide the pitch is rocked: 0 is still, 1 the player's own",
     ),
     (
+        "vibrato-speed",
+        "Ratio",
+        "how quick the pitch is rocked, times the player's own",
+    ),
+    (
+        "slide",
+        "Seconds",
+        "how long the way is from a note to one slurred to it",
+    ),
+    (
+        "air",
+        "Ratio",
+        "how much breath or bow noise is heard, times the player's own",
+    ),
+    (
+        "unsteady",
+        "Ratio",
+        "how far hands and lips drift, times the player's own: 0 is dead still",
+    ),
+    (
+        "away",
+        "Ratio",
+        "how far it is turned from the listener: 0 at them, 1 behind",
+    ),
+    (
+        "growl",
+        "Ratio",
+        "how much the throat rattles in it: 0 none, 1 all of it",
+    ),
+    (
         "breath",
         "Ratio",
         "how hard it is blown: 1 is the player's own",
