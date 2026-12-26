@@ -98,7 +98,8 @@
   (nth '(ways (anew (both (in-bar 2 mirrored) (in-bar 3 fuller)) (both (in-bar 3 (moved 1)) (in-bar 6 mirrored)) (in-bar 3 mirrored))
               (anew (both (in-bar 3 (moved 1)) (in-bar 6 mirrored)) (in-bar 3 mirrored) (both (in-bar 2 mirrored) (in-bar 3 fuller)))
               (anew (both (in-bar 3 mirrored) (in-bar 2 fuller)) (both (in-bar 2 mirrored) (in-bar 6 fuller)) (in-bar 3 (moved 1)))) k))
-; (What is turned round or filled in there may land on the third beat, or past
+; (In three the low end lets go of the third beat: it is up to the next first.
+; What is turned round or filled in there may land on the third beat, or past
 ; the bar's end, where nobody hears it. So these are said: another than before.)
 (op melodic-waltz-floor (first m) here
   (melodic-struck-anew '(ways "X---------x-----|X-----x---------" "X-----x---x-----|X---------------" "X--x--x---------|X---------x-----" "X-x-------x-----|X-----x---x-----") first m here))
@@ -212,7 +213,6 @@
     ; The keys, under the tune: chords picked in a pattern of their own, until they know it.
     (phrase comp ,(if three (pick '(pulse "----X---X-------" (low (melodic-hands way))) '(pulse "X---x---x-------" (low (melodic-hands way))) '(pulse "----X-x-X-------" (low (melodic-hands way))) '(arp 1 (low (melodic-hands way))) '(arp 1/2 (low (melodic-hands way))))
       (pick '(pulse "X--x--x---x-x---" (low (melodic-hands way))) '(pulse "X-----x---x-----" (low (melodic-hands way))) '(pulse "X---x---x---x-x-" (low (melodic-hands way))) '(arp 1 (low (melodic-hands way))) '(arp 1/2 (low (melodic-hands way))) '(arp 3/2 (low (melodic-hands way))))))
-    ; (In three the low end lets go of the third beat: it is up to the next first.)
     (phrase deep (pulse ,(if three (pick "X---------------" "X-----x---------" "X---------------|X---------x-----") (pick "X-------x-------" "X-----x---------" "X---------x-----" "X---x-------x---")) (bottom (low (low (low way))))))
     (phrase beat
       ,(if three '(grid (kick ,(join "X-" (pick "--" "x-") "--" (pick "--" "x-") (pick "--x-" "----" "---x") "----|X-" (pick "--" "-x") "--" (pick "x-" "--") (pick "--x-" "---x") "----"))
