@@ -49,7 +49,8 @@ fn slides(p: &Piece) -> Vec<Slide> {
 const SLIDING: f64 = 0.9;
 
 /// Its 808 slides, now and then: three half steps at the least, long enough to
-/// arrive and to rest there, and nothing low is struck until it has.
+/// arrive and to rest there; nothing low is struck until it has, and the first
+/// kick over it comes down as it arrives, not a second later.
 fn it_slides(p: &Piece) -> Wrong {
     let all = slides(p);
     let bars = p.score.chart.end.to_f64();
@@ -70,7 +71,17 @@ fn it_slides(p: &Piece) -> Wrong {
             let after = seconds(p, b.at - s.from);
             low && after > 0.03 && after < SLIDING - 0.05
         });
-        hit.map(|b| format!("bar {:.2}: {} strikes in a slide", b.at + 1.0, b.who))
+        if let Some(b) = hit {
+            return Some(format!(
+                "bar {:.2}: {} strikes in a slide",
+                b.at + 1.0,
+                b.who
+            ));
+        }
+        let mut kicks = p.beats.iter().filter(|b| b.what == Sound::Kick);
+        let lands = kicks.find(|b| s.from + 0.02 < b.at && b.at < s.to - 0.02)?;
+        let late = seconds(p, lands.at - s.from) - SLIDING;
+        (late > 0.35).then(|| format!("bar {bar:.2}: the kick is {late:.2} s after a slide"))
     })
 }
 

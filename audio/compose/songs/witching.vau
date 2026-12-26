@@ -89,6 +89,13 @@
   (item-by-item (vau (c k all) there (if (= k which) how c)) (source m here)))
 (op sliding ('slides 'steps 'chords-of) here
   (step '(free (low (low (low (tune ,@(low-bars (source slides here) (steps-in (eval steps here)) (source chords-of here) 1)))))) here))
+; The same at half its pace: a slide is no slower there, so it sets out a beat
+; later, and is still where it goes as the kick comes down.
+(op sliding-late ('slides 'steps 'chords-of) here
+  (let line (low-bars (source slides here) (steps-in (eval steps here)) (source chords-of here) 1))
+  (step '(free (low (low (low (tune ,@(item-by-item (vau (n k all) there
+      (if (is (nth n 2) 'joined) '(,(called n) ,(- (note-beats n) 1) joined)
+        (if (if (< k all) (is (nth (nth line (+ k 1)) 2) 'joined) 0) '(,(called n) ,(+ (note-beats n) 1) hard) n))) line)))))) here))
 ; The steps once taken apart, half a bar at a time: the text of it, when it
 ; strikes, and whether hard. (A string of two bars is said four times over.)
 (op steps-in (steps) here
