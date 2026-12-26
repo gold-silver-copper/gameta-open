@@ -30,7 +30,7 @@
     '(l (rewrite theme ,@how) (rewrite reply (answered-low theme)) (rewrite wheel ,@wheel-how) (rewrite circle (hotter 0.04) ,@more) circle)))
   (let word '(l (one-word-more ,on-by)))
   (let the-void (vau (how more) there '(l (rewrite theme ,@how) ,@more the-dark)))
-  (let undoing (pick '(l mirrored) '(l turned-round) '(l (climbing -1)) '(l retrograde)))
+  (let undoing (pick '(l mirrored) '(l turned-round) '(l (climbing -1))))
   (let war '(l (rewrite blow (the-rhythm-of theme)) (rewrite wheel (thicker 3))
     (rewrite circle (hotter 0.03) (left-by upper) (joined-by (clap (loop claps)))) circle))
   '(page
@@ -44,14 +44,14 @@
     (phrase reply motif)
     ; The blow is one string: the kick, the 808, what growls. The ring is four
     ; pieces that change places.
-    (phrase first-blow (join ,(pick "X---------------" "X-----------X---" "X-----X---------" "X--X------------") "|" ,(pick "----------------" "X---------------" "----------X-----" "X-------------X-")))
+    (phrase first-blow (join ,(pick "X---------------" "X-----------X---" "X-----X---------" "X--X------------") "|" ,(pick "X---------------" "X---------X-----" "X-------------X-" "X--X------------")))
     (phrase blow first-blow)
-    (phrase wheel (join ,(pick "x--x" "X---" "x-x-") ,(pick "--x-" "x---" "----") ,(pick "X--x" "--X-" "x---") ,(pick "x-x-" "--xx" "--x-")))
+    (phrase wheel (join ,(pick "X--x" "X---" "X-x-") ,(pick "--x-" "x---" "----") ,(pick "x--x" "--x-" "x---") ,(pick "x-x-" "--xx" "--x-")))
     (phrase toms (grid (kick blow) (tom3 wheel) (,(pick 'tom2 'timpani) ,(pick "------------x-x-" "----x-----------" "----------x----x" "--------X-------"))))
     (phrase claps (grid (clap ,(pick "--------X-------" "--------X-------|--------X-----X-" "------------X---"))))
     (phrase low-line (pulse blow (roots (low (low (low way))))))
     (phrase grind (pulse blow (roots (low (low way)))))
-    (phrase circle (section 8 full ,(about 0.77) (over way) (drums (loop toms)) ,@the-blow ,voice ,@edge (at 5 (rewrite wheel turned-round))))
+    (phrase circle (section 8 full ,(about 0.77) (over way) (drums (loop toms)) ,@the-blow ,voice ,@(if (= (pick 0 1) 1) '(l ,drone) '(l)) ,@edge (at 5 (rewrite wheel turned-round))))
     (phrase the-dark (section ,(pick 4 4 8) still ,(about 0.29) (over way) (lead (loop (far (low (free theme))))) ,drone ,@(pick '(l) '(l (out 4 held)) '(l (breath 2)))))
     (song ,(a-name)
       (style ,style)
@@ -70,8 +70,8 @@
         (upper ,(nth sings-it 2) (level ,(between -2 1)) (pan ,(pick -0.16 0.16)) (room -4))
         (held ,(hire 'dark-pads 'darkpad 'pipe-pad) (level ,(between -7 -4)) (room -4)))
       ,(pick
-        '(section 4 open ,(about 0.25) (over way) (lead (loop (far (low (free theme))))))
-        '(section 4 open ,(about 0.31) (over way) ,drone ,voice ,@(pick '(l) '(l (out 4 held))))
+        '(section ,(pick 4 8) open ,(about 0.25) (over way) (lead (loop (far (low (free theme))))))
+        '(section ,(pick 4 8) open ,(about 0.31) (over way) ,drone ,voice ,@(pick '(l) '(l (out 4 held))))
         '(section 4 open ,(about 0.42) (over way) (drums (far (loop toms))) ,voice ,@(pick '(l) '(l (out 4 drums))))
         '(section 4 open ,(about 0.68) (over way) (drums (loop toms)) ,@the-blow ,voice)
         '(section 8 open ,(about 0.28) (over way) (low808 (loop low-line)) ,voice))
@@ -86,7 +86,7 @@
       ; As it was first said, everyone in the ring.
       (rewrite theme (back-to motif))
       (rewrite blow (back-to first-blow) fuller)
-      (rewrite shadow (against way))
+      (rewrite shadow (against way) (moved 0))
       (rewrite circle the-finale (left-by out) (left-by breath) (joined-by ,voice) (joined-by (upper (loop (low (free shadow))))) (joined-by (clap (loop claps))) (joined-by ,drone))
       circle
       ,@(pick

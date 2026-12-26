@@ -327,7 +327,7 @@ fn nobody_is_named_and_silent(p: &Piece) -> Wrong {
     // (Noise swept up or down is heard, and is no beat.)
     let played = super::super::song("page", &p.page, shelf).unwrap();
     let sweeps: Vec<_> = (played.music.events.iter())
-        .filter(|e| matches!(e.what, What::Sweep { .. }))
+        .filter(|e| matches!(e.what, What::Sweep { .. } | What::Read(_)))
         .collect();
     // Count the span actually played, including short metres and a slowing close.
     let mut spans = played
