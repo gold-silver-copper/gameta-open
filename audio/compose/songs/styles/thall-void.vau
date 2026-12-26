@@ -58,7 +58,8 @@
 (op void-tune () here
   (let one '(tune ,@(void-sung)))
   (let two (moved (pick 1 2 3) '(tune ,@(void-sung))))
-  (let way-home '(tune ,@(pick '(c (3 1/2) (2 1/2) (1 3)) '(c (3 3/2) (2 1/2) (1 2)) '(c (5 1) (4 1/2) (2 1/2) (1 2)) '(c (3 1) (2 1/2) (1 5/2)) '(c (2 1/2) (1 7/2)))))
+  ; (Home, or left open on a third or a fifth: its last chord is not always one.)
+  (let way-home '(tune ,@(pick '(c (3 1/2) (2 1/2) (1 3)) '(c (3 3/2) (2 1/2) (1 2)) '(c (5 1) (4 1/2) (2 1/2) (1 2)) '(c (3 1) (2 1/2) (1 5/2)) '(c (2 1/2) (1 7/2)) '(c (3 1) (4 1/2) (5 5/2)) '(c (1 1/2) (2 1/2) (3 3)) '(c (4 1/2) (3 1/2) (5 3)))))
   (pick (tune-asks one two way-home) (tune-opens one two way-home) (tune-line way-home) (tune-loses one two way-home) (tune-waits one two way-home) (tune-turns-off one two way-home)))
 (op new-end () here (pick '(in-bar 4 (moved 1)) '(in-bar 4 (moved -1)) '(then (in-bar 3 (moved 2)) (in-bar 4 (moved 1)))))
 (op journey () here
