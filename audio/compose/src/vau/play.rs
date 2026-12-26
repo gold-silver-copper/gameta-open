@@ -952,7 +952,11 @@ pub(super) fn scored(
     let stops = stops(&song.music)?;
     let plan = plan(song)?;
     let leans = lean(leans(&plan, &as_played(song, &plan)));
-    let mut score = Score::new(plan.chart(desk(song, &plan, &hushes, &leans)?));
+    // (A short stop is everyone's: a long one rings out as it was played.)
+    let short: Vec<Span> = (hushes.iter().copied())
+        .filter(|s| sharp(s, song.bpm))
+        .collect();
+    let mut score = Score::new(plan.chart(desk(song, &plan, &short, &leans)?));
     let mut said = Vec::new();
     let mut moves = Vec::new();
     let kicks = if song.players.iter().any(|p| p.pump.is_some()) {
@@ -988,7 +992,9 @@ pub(super) fn scored(
         let (tape, live): (Vec<Event>, Vec<Event>) =
             (own.into_iter()).partition(|e| matches!(e.what, What::Read(_)));
         if !tape.is_empty() {
+            let ride = Ride::of(song, &plan, &short, &leans, &tape)?;
             for (part, mut t) in taped(song, p, name, &tape, &plan, &mut moves)? {
+                ride.over(&mut t)?;
                 if let Some(ref c) = pump {
                     apply_pump(&mut t, c)?;
                 }
@@ -1001,7 +1007,9 @@ pub(super) fn scored(
             } else {
                 lasting(&format!("{name} live"))
             };
+            let ride = Ride::of(song, &plan, &short, &leans, &live)?;
             for (part, mut t) in played(song, p, name, &live, &plan, &mut said)? {
+                ride.over(&mut t)?;
                 if let Some(ref c) = pump {
                     apply_pump(&mut t, c)?;
                 }
@@ -1138,7 +1146,7 @@ fn stop_tape(events: &mut Vec<Event>, spans: &[Span], bpm: u32) -> Result<(), Re
 /// What sounds in a hush gone, and what sounds into it stopped.
 fn hush(events: &mut Vec<Event>, spans: &[Span]) -> Result<(), Refused> {
     for s in spans {
-        // (A tape runs on: the desk is shut on it.)
+        // (A tape runs on: its player's fader is shut on it.)
         events.retain(|e| !s.holds(e.at) || matches!(e.what, What::Read(_)));
         for e in events.iter_mut() {
             if matches!(e.what, What::Read(_)) {
@@ -1425,46 +1433,208 @@ fn as_played(song: &Song, plan: &Plan) -> Vec<f32> {
         .collect()
 }
 
-/// A line over the song: each section's value from its start to its end,
-/// `shut` through each hush, stepping at each edge (a drop lands at its
-/// own level, not on the way).
-fn ridden(plan: &Plan, hushes: &[Span], shut: f32, of: &[(f32, f32)]) -> Result<Curve, Refused> {
-    let value = |t: Q| -> f32 {
-        if hushes.iter().any(|h| h.holds(t)) {
-            return shut;
-        }
-        let at = (plan.sections.iter()).rposition(|s| s.span.from() <= t);
-        let (Some(s), Some((a, b))) = (
-            at.and_then(|i| plan.sections.get(i)),
-            at.and_then(|i| of.get(i)),
-        ) else {
-            return of.first().map_or(0.0, |v| v.0);
-        };
-        let len = s.span.to().to_f64() - s.span.from().to_f64();
-        let u = ((t.to_f64() - s.span.from().to_f64()) / len.max(1e-9)).clamp(0.0, 1.0);
-        a + (b - a) * u as f32
-    };
-    let mut times = vec![Q::ZERO];
-    let mut edges: Vec<Q> = plan.sections.iter().map(|s| s.span.from()).collect();
-    edges.extend(plan.sections.iter().map(|s| s.span.to()));
-    edges.extend(hushes.iter().flat_map(|h| [h.from(), h.to()]));
-    for t in edges {
-        times.push(t);
-        if t > EDGE {
-            times.push(t.minus(EDGE)?);
-        }
-    }
-    times.sort();
-    times.dedup();
-    let mut line = Curve::new();
-    for t in times {
-        line.to(t, value(t))?;
-    }
-    Ok(line)
+/// So many seconds, in bars (to a 4096th of one).
+fn bars_of(secs: f64, bpm: u32) -> Result<Q, Refused> {
+    let bars = secs * f64::from(bpm.max(1)) / 240.0;
+    Q::bars((bars * 4096.0).round().max(1.0) as i64).over(Q::bars(4096))
 }
 
-/// The hall, the master, each section's own lean into it, and the hushes:
-/// the whole desk shut, tails and all.
+/// Seconds in which hands stop everything for a breath: quick, and no cut.
+const CHOKE: f64 = 0.08;
+
+/// Knots put down one after another, one that is not after the last left out.
+#[derive(Default)]
+struct Knots(Curve);
+
+impl Knots {
+    fn to(&mut self, t: Q, v: f32) -> Result<(), Refused> {
+        if self.0.points().last().is_none_or(|p| p.0 < t) {
+            self.0.to(t, v)?;
+        }
+        Ok(())
+    }
+}
+
+/// What one player does with the sections' leans: how loud they play and how
+/// much of them goes into the room and into the echo.
+///   Nothing that already rings is touched, in the hall or out of it: the leans
+/// are on what is played and sent, never on what comes back, and a player
+/// changes as they next play. So a cymbal struck at the end of a loud section
+/// rings out over the quiet one after it, and the hall of a quiet one is not
+/// blown up by the loud one's first beat.
+struct Ride {
+    level: Curve,
+    room: Curve,
+    echo: Curve,
+}
+
+impl Ride {
+    fn of(
+        song: &Song,
+        plan: &Plan,
+        hushes: &[Span],
+        leans: &[Lean],
+        events: &[Event],
+    ) -> Result<Ride, Refused> {
+        let s = &plan.sections;
+        // Where they first play in each section they play in.
+        let mut enters: BTreeMap<usize, Q> = BTreeMap::new();
+        for e in events {
+            if let Some(k) = s.iter().rposition(|s| s.span.from() <= e.at) {
+                let first = enters.entry(k).or_insert(e.at);
+                *first = e.at.min(*first);
+            }
+        }
+        let on = |k: usize, t: Q, of: &dyn Fn(&Lean) -> (f32, f32)| -> f32 {
+            let (Some(s), Some(l)) = (s.get(k), leans.get(k)) else {
+                return 0.0;
+            };
+            let (a, b) = of(l);
+            let len = s.span.to().to_f64() - s.span.from().to_f64();
+            let u = (t.to_f64() - s.span.from().to_f64()) / len.max(1e-9);
+            a + (b - a) * u.clamp(0.0, 1.0) as f32
+        };
+        let level = |l: &Lean| l.level;
+        // From when to when they go over to each section but the first.
+        let mut turns: Vec<(usize, usize, Q, Q)> = Vec::new();
+        let beat = Q::ratio::<1, 4>();
+        let eighth = Q::ratio::<1, 32>();
+        for ((j, _), (k, first)) in enters.iter().zip(enters.iter().skip(1)) {
+            let Some(line) = s.get(*k).map(|s| s.span.from()) else {
+                continue;
+            };
+            let louder = on(*k, *first, &level) >= on(*j, line, &level);
+            let (from, to) = if louder {
+                // (At once: it lands.)
+                (first.minus(EDGE.min(*first))?, *first)
+            } else if first.minus(line)? < Q::ratio::<1, 16>() {
+                // (They play on, softer: half an eighth on either side.)
+                (line.minus(eighth.min(line))?, line.plus(eighth)?)
+            } else {
+                (line.max(first.minus(beat.min(*first))?), *first)
+            };
+            turns.push((*j, *k, from, to));
+        }
+        let ridden = |of: &dyn Fn(&Lean) -> (f32, f32)| -> Result<Curve, Refused> {
+            let mut out = Knots::default();
+            let first = enters.keys().next().copied().unwrap_or_default();
+            out.to(Q::ZERO, on(first, Q::ZERO, of))?;
+            for (j, k, from, to) in &turns {
+                let (Some(was), Some(is)) = (s.get(*j), s.get(*k)) else {
+                    continue;
+                };
+                if was.span.from() < *from {
+                    out.to(was.span.from(), on(*j, was.span.from(), of))?;
+                }
+                if was.span.to() < *from {
+                    out.to(was.span.to(), on(*j, was.span.to(), of))?;
+                }
+                out.to(*from, on(*j, *from, of))?;
+                out.to(*to, on(*k, *to, of))?;
+                if *to < is.span.from() {
+                    out.to(is.span.from(), on(*k, is.span.from(), of))?;
+                }
+            }
+            if let Some(k) = enters.keys().next_back().copied()
+                && let Some(last) = s.get(k)
+            {
+                out.to(last.span.to(), on(k, last.span.to(), of))?;
+            }
+            Ok(out.0)
+        };
+        let mut stopped = Knots::default();
+        for h in hushes {
+            let len = h.to().minus(h.from())?;
+            let quick = bars_of(CHOKE, song.bpm)?.min(len.over(Q::bars(2))?);
+            stopped.to(h.from(), 0.0)?;
+            stopped.to(h.from().plus(quick)?, -90.0)?;
+            stopped.to(h.to().minus(EDGE.min(quick))?, -90.0)?;
+            stopped.to(h.to(), 0.0)?;
+        }
+        let played = ridden(&level)?;
+        Ok(Ride {
+            level: if hushes.is_empty() {
+                played
+            } else {
+                together(&played, &stopped.0)?.map_or_else(Curve::new, |c| *c)
+            },
+            room: ridden(&|l| (l.room, l.room))?,
+            echo: ridden(&|l| (l.echo, l.echo))?,
+        })
+    }
+
+    /// `part` played so.
+    fn over(&self, part: &mut Part) -> Result<(), Refused> {
+        let out = match part {
+            Part::Voiced { out, .. } | Part::Tape { out, .. } => out,
+            Part::Pads(p) => &mut p.out,
+            Part::Wobble(w) => &mut w.out,
+            Part::Guitars(g) => &mut g.out,
+            Part::Kit(_) => return Ok(()),
+        };
+        let Out::Strip(strip) = out else {
+            return Ok(());
+        };
+        let on = |ride: &Curve, by: f32| -> Result<Curve, Refused> {
+            let mut out = Curve::new();
+            for (t, v) in ride.points() {
+                out.to(*t, (v + by).clamp(-96.0, 24.0))?;
+            }
+            Ok(out)
+        };
+        strip.fader = on(&self.level, strip.track.level)?;
+        for (bus, lean, held) in [
+            (Bus::Room, &self.room, strip.track.room),
+            (Bus::Echo, &self.echo, strip.track.echo),
+        ] {
+            if let Some((_, ride)) = strip.rides.iter_mut().find(|r| r.0 == bus) {
+                let both = together(lean, ride)?.map_or_else(Curve::new, |c| *c);
+                *ride = on(&both, 0.0)?;
+            } else if let Some(held) = held {
+                strip.rides.push((bus, on(lean, held)?));
+            }
+        }
+        Ok(())
+    }
+}
+
+/// How long the hall rings (seconds) over the song: each section's own, gone
+/// over to in half a bar; and in a short stop no longer than that lasts, so
+/// that what was played rings into silence and nothing of it is left when it
+/// is over.
+fn ringing(song: &Song, plan: &Plan, hushes: &[Span], leans: &[Lean]) -> Result<Curve, Refused> {
+    let tail = |k: usize| {
+        let by = leans.get(k).map_or(1.0, |l| l.tail);
+        (song.hall.0 * by).clamp(0.3, 8.0)
+    };
+    let mut out = Knots::default();
+    out.to(Q::ZERO, tail(0))?;
+    let mut stops = hushes.iter().peekable();
+    let mut now = tail(0);
+    let mut stop = |out: &mut Knots, until: Option<Q>, now: f32| -> Result<(), Refused> {
+        while let Some(h) = stops.next_if(|h| until.is_none_or(|t| h.from() < t)) {
+            let secs = (h.to().to_f64() - h.from().to_f64()) * 240.0 / f64::from(song.bpm.max(1));
+            let short = (0.9 * secs as f32).clamp(0.3, 8.0).min(now);
+            out.to(h.from(), now)?;
+            out.to(h.from().plus(EDGE)?, short)?;
+            out.to(h.to(), short)?;
+            out.to(h.to().plus(Q::ratio::<1, 8>())?, now)?;
+        }
+        Ok(())
+    };
+    for (k, s) in plan.sections.iter().enumerate().skip(1) {
+        stop(&mut out, Some(s.span.from()), now)?;
+        out.to(s.span.from(), now)?;
+        now = tail(k);
+        out.to(s.span.from().plus(Q::ratio::<1, 2>())?, now)?;
+    }
+    stop(&mut out, None, now)?;
+    out.to(plan.end, now)?;
+    Ok(out.0)
+}
+
+/// The hall, the master, and how long the hall rings: what each player gives
+/// them is their own ([`Ride`]).
 fn desk(song: &Song, plan: &Plan, hushes: &[Span], leans: &[Lean]) -> Result<Desk, Refused> {
     let mut d = plain_desk();
     (d.space.decay, d.space.size) = song.hall;
@@ -1486,17 +1656,16 @@ fn desk(song: &Song, plan: &Plan, hushes: &[Span], leans: &[Lean]) -> Result<Des
     if song.stage {
         d.stage = Some(synth::fx::desk::Staged::live());
     }
-    let short: Vec<Span> = (hushes.iter().copied())
-        .filter(|s| sharp(s, song.bpm))
-        .collect();
-    let hushes = short.as_slice();
-    let of = |f: &dyn Fn(&Lean) -> (f32, f32)| leans.iter().map(f).collect::<Vec<_>>();
-    let level = |l: &Lean| (l.level.0 - HEADROOM, l.level.1 - HEADROOM);
-    d.level = ridden(plan, hushes, -90.0, &of(&level))?;
-    d.room_return = ridden(plan, hushes, -96.0, &of(&|l| (l.room, l.room)))?;
-    d.echo_return = ridden(plan, hushes, -96.0, &of(&|l| (l.echo, l.echo)))?;
-    let tail = |l: &Lean| (song.hall.0 * l.tail).clamp(0.3, 8.0);
-    d.room_decay = ridden(plan, hushes, song.hall.0, &of(&|l| (tail(l), tail(l))))?;
+    d.level.to(Q::ZERO, -HEADROOM)?;
+    // (An echo has no end of its own to be told: over a stop it is let go.)
+    let mut echoes = Knots::default();
+    for h in hushes {
+        echoes.to(h.from(), 0.0)?;
+        echoes.to(h.to(), -30.0)?;
+        echoes.to(h.to().plus(Q::ratio::<1, 2>())?, 0.0)?;
+    }
+    d.echo_return = echoes.0;
+    d.room_decay = ringing(song, plan, hushes, leans)?;
     Ok(d)
 }
 
