@@ -874,6 +874,46 @@ fn concerto(p: &Played) -> Concerto {
     }
 }
 
+/// How a tune is built: a letter for each `beats` of its first four, the same
+/// one for the same rhythm.
+fn scheme(tune: &[(i64, f64)], beats: f64) -> String {
+    let mut parts: Vec<Vec<i64>> = vec![Vec::new(); 4];
+    let mut at = 0.0;
+    for (_, len) in tune {
+        let k = ((at + 1e-9) / beats) as usize;
+        if let Some(part) = parts.get_mut(k) {
+            part.extend([at - k as f64 * beats, *len].map(|x| (x * 48.0).round() as i64));
+        }
+        at += len;
+    }
+    let mut seen: Vec<&Vec<i64>> = Vec::new();
+    let mut letter = |p| match seen.iter().position(|s| *s == p) {
+        Some(k) => k,
+        None => {
+            seen.push(p);
+            seen.len() - 1
+        }
+    };
+    parts
+        .iter()
+        .map(|p| (b'A' + letter(p) as u8) as char)
+        .collect()
+}
+
+/// How many ways the tunes of forty songs are built, and how much of them the
+/// commonest is.
+fn schemes(played: &[Played], phrase: &str, beats: f64) -> (usize, f64, BTreeMap<String, usize>) {
+    let mut all: BTreeMap<String, usize> = BTreeMap::new();
+    for p in played.iter().take(40) {
+        let tune = as_it_is(p, phrase, -1.0).and_then(|n| written_tune(&n, p.song.key));
+        *all.entry(tune.map_or_else(String::new, |t| scheme(&t.1, beats)))
+            .or_default() += 1;
+    }
+    let of = all.values().sum::<usize>().max(1);
+    let most = all.values().max().copied().unwrap_or(0);
+    (all.len(), most as f64 / of as f64, all)
+}
+
 /// The notes of bar `k` of a tune (from 0), one that goes over its edge cut.
 fn bar_of(t: &[(i64, f64)], k: usize) -> Vec<(i64, f64)> {
     let (from, to) = (4.0 * k as f64, 4.0 * k as f64 + 4.0);
@@ -1346,6 +1386,17 @@ fn marks(g: &'static Genre) -> (Vec<String>, Vec<String>) {
             println!("V {kind} {what}: {n} different, commonest {most:.2}");
         }
         if g.book == "baroque" {
+            // (Two ways and three were there, the commonest of them 0.72 and 0.68
+            // of the songs. A subject goes by half bars.)
+            let (phrase, beats) = match kind {
+                "fugue" => ("subject", 2.0),
+                _ => ("ritornello", 4.0),
+            };
+            let (ways, most, all) = schemes(&of.played, phrase, beats);
+            check(
+                ways >= 5 && most <= 1.0 / 3.0,
+                format!("T {kind}: {phrase} built in {ways} ways, commonest {most:.2}: {all:?}"),
+            );
             let moved = share(&of.played, |p| !p.moved.is_empty());
             let first = of.played.iter().find_map(|p| p.moved.first());
             // (A soloist's phrase may be; a voice among others crowds one.)

@@ -209,6 +209,43 @@ fn strip(
         None => sound,
     };
     let sound = crushed(s, sound, st.crush.as_deref())?;
+    let sound = match st.mics.as_deref() {
+        Some(&[room_db, tail, top, press]) => {
+            let press_node = s.add(Compressor::new());
+            s.bind(
+                press_node,
+                Compressor::THRESHOLD,
+                Curve::constant(-12.0 - 16.0 * press),
+            );
+            s.bind(
+                press_node,
+                Compressor::RATIO,
+                Curve::constant(2.5 + 5.0 * press),
+            );
+            s.bind(press_node, Compressor::ATTACK, Curve::constant(0.004));
+            s.bind(press_node, Compressor::RELEASE, Curve::constant(0.08));
+            s.bind(press_node, Compressor::MAKEUP, Curve::constant(2.5 * press));
+            let send = s.add(synth::fx::Send::new());
+            s.bind(send, synth::fx::Send::GAIN, Curve::constant(room_db));
+            let room = s.add(Room::new());
+            s.bind(room, Room::DECAY, Curve::constant(tail));
+            s.bind(
+                room,
+                Room::SIZE,
+                Curve::constant(0.25 + 0.35 * tail.min(2.0)),
+            );
+            s.bind(room, Room::DAMP, Curve::constant(0.4));
+            s.bind(room, Room::LOW_CUT, Curve::constant(250.0));
+            s.wire(sound, press_node.pair());
+            let sent = s.chain(sound, send);
+            let wet = s.chain(sent, room);
+            s.wire(wet, press_node.pair());
+            let tone = s.add(LowPass::new());
+            s.bind(tone, LowPass::CUTOFF, Curve::constant(top));
+            s.chain(press_node.pair(), tone)
+        }
+        None => sound,
+    };
     let mut made: DeskStrip = match st.pump {
         Some(p) => {
             let Some(Some(k)) = kits.get(score.kit_index(p.by)?).copied() else {
@@ -544,6 +581,32 @@ pub fn lower_seen(
     tapes: &mut Tapes,
 ) -> Result<(Song, Vec<Seen>), Refused> {
     lower_parts(score, tap, tapes, None)
+}
+
+/// A score lowered whole with nothing recorded: every take is set up as it
+/// would be, and an empty reel of its length stands in for it. The builder
+/// sees each note and each knot of every line, to the last bar, for next to no
+/// time; what comes out is not to be heard.
+#[cfg(test)]
+pub(crate) fn lower_unrecorded(score: &Score) -> Result<Song, Refused> {
+    let mut batch = Tapes::default().prepare(score);
+    for take in std::mem::take(&mut batch.todo) {
+        staged(&take, &batch.done)?;
+        let mut s = SongBuilder::new(map(take.bpm)?);
+        let empty = s.add(Utility::new());
+        let song = s.build().map_err(|e| Refused(format!("{e:?}")))?;
+        let what = Capture {
+            from: Beat::ZERO,
+            to: beat(take.length)?,
+            tail: beat(take.tail)?,
+            tap: Tap::Node(empty.pair()),
+        };
+        let reel = Recording::new(&song, what).and_then(Recording::finish);
+        let reel = Arc::new(reel.map_err(taped)?);
+        batch.done.kept.push((take, reel));
+    }
+    let lowered = batch.lower(score, None, &mut Tapes::default());
+    lowered.map(|(song, _)| song)
 }
 
 /// Games use per-part live words for their chair controls. A part of a
