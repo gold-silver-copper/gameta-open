@@ -45,12 +45,14 @@ impl EightPreset {
 
 pub const PLAIN: EightPreset = EightPreset {
     name: "808 bass",
-    says: "a deep hum that drops into its note and rings on",
+    says: "the drum machine's plain drum, tuned: a clean, round hum",
+    // (Nothing driven, nothing falling onto it: what tells it from the long
+    // one. It rings as long as a held riff needs it, no longer.)
     tone: Tone808 {
-        drop: 7.0,
-        drive: 13.0,
-        bias: 0.2,
-        level: 0.3,
+        click: 0.6,
+        drive: 0.0,
+        bias: 0.0,
+        level: 0.481,
         ..Tone808::PLAIN
     },
 };
@@ -154,33 +156,8 @@ pub const SCREW: EightPreset = EightPreset {
     },
 };
 
-pub const TRY_A: EightPreset = EightPreset {
-    name: "808 try a",
-    says: "a try",
-    tone: Tone808 { ring: 8.0, drop: 0.0, click: 0.6, drive: 0.0, bias: 0.0, level: 0.3, ..Tone808::PLAIN },
-};
-pub const TRY_B: EightPreset = EightPreset {
-    name: "808 try b",
-    says: "a try",
-    tone: Tone808 { ring: 6.0, drop: 3.0, click: 0.6, drive: 4.0, bias: 0.05, level: 0.3, ..Tone808::PLAIN },
-};
-pub const TRY_C: EightPreset = EightPreset {
-    name: "808 try c",
-    says: "a try",
-    tone: Tone808 { ring: 8.0, drop: 0.0, click: 0.5, drive: 6.0, bias: 0.0, tone: 1_500.0, level: 0.3, ..Tone808::PLAIN },
-};
-pub const TRY_D: EightPreset = EightPreset {
-    name: "808 try d",
-    says: "a try",
-    tone: Tone808 { ring: 5.0, drop: 0.0, click: 1.0, drive: 0.0, bias: 0.0, level: 0.3, ..Tone808::PLAIN },
-};
-pub const TRY_E: EightPreset = EightPreset {
-    name: "808 try e",
-    says: "a try",
-    tone: Tone808 { ring: 7.0, drop: 0.0, click: 0.8, drive: 3.0, bias: 0.0, tone: 900.0, level: 0.3, ..Tone808::PLAIN },
-};
 /// The rows of [`Eights`].
-pub const PRESETS: &[EightPreset] = &[PLAIN, LONG, SPINZ, ZAY, GLIDE, BLOWN, SCREW, TRY_A, TRY_B, TRY_C, TRY_D, TRY_E];
+pub const PRESETS: &[EightPreset] = &[PLAIN, LONG, SPINZ, ZAY, GLIDE, BLOWN, SCREW];
 
 /// An 808 bass node: a row, its notes' unsteadiness from `seed`.
 #[derive(Clone, Copy, Debug, PartialEq)]
