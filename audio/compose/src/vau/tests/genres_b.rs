@@ -1103,7 +1103,7 @@ fn trap_marks() -> String {
             let caught = (500..510u64).filter(|n| {
                 let (pg, _) = trap_song(style, *n);
                 let trees = read("page", &pg).unwrap();
-                let still: Vec<Node> = trees.iter().map(unrewritten).collect();
+                let still: Vec<Node> = trees.iter().map(trap_unrewritten).collect();
                 let s = song("page", &page(&still), books::shelf).unwrap();
                 let (d, a) = has_three_different_jobs_and_arc(&s);
                 !d && !a
@@ -1136,7 +1136,7 @@ fn trap_marks() -> String {
 }
 
 /// A page whose scenes nobody rewrites between two sayings of them.
-fn unrewritten(n: &Node) -> Node {
+fn trap_unrewritten(n: &Node) -> Node {
     let form = match n.list().filter(|_| n.head() == Some("song")) {
         Some(l) => {
             let drop = |x: &&Node| {
