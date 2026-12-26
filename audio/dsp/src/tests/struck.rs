@@ -1125,3 +1125,26 @@ fn bars_ring_as_long_as_recorded_ones() {
     let fell = 10.0 * (over(0.0) / over(1.0)).log10();
     assert!(fell > 30.0, "its top falls {fell} dB in a second");
 }
+
+/// A music box's box gives the note its octave, a little: 16 to 26 dB under
+/// it at a full stroke (as on recorded ones), less of a softer stroke, and
+/// gone sooner than the note. A glockenspiel, on felt, has none.
+#[test]
+fn a_music_box_has_a_faint_octave() {
+    let f = crate::hz(84.0);
+    let under = |body: Idiophone, vel: f32, from: f32| {
+        let x = stroke(body, Stroke::Ring, 84.0, vel, 1.3);
+        let y = part(&x, from, from + 0.2);
+        db(tone(y, RATE, 2.0 * f)) - db(tone(y, RATE, f))
+    };
+    let (full, soft) = (
+        under(Idiophone::TOOTH, 1.0, 0.05),
+        under(Idiophone::TOOTH, 0.4, 0.05),
+    );
+    let later = under(Idiophone::TOOTH, 1.0, 1.0);
+    println!("octave: {full:.1} dB, softly {soft:.1}, a second later {later:.1}");
+    assert!((-26.0..=-16.0).contains(&full), "{full}");
+    assert!(soft < full - 5.0 && later < full - 10.0, "{soft} {later}");
+    let bar = under(Idiophone::GLOCKENSPIEL, 1.0, 0.05);
+    assert!(bar < full - 15.0, "{bar} on a glockenspiel");
+}

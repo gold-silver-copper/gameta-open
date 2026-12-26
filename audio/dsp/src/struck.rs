@@ -267,6 +267,11 @@ pub struct Idiophone {
     damped: f32,
     /// How loud, and how that leans with the pitch (a power).
     gain: (f32, f32),
+    /// How loud its octave is against the note at a full stroke, where what
+    /// it stands on does not follow it evenly (a music box's box): that goes
+    /// with the square of the swing, so it is less and less of a softer
+    /// stroke and dies away twice as fast. 0: none.
+    octave: f32,
 }
 
 /// A church bell's partials, read from two of the cathedral's at Szeged (the
@@ -360,7 +365,9 @@ const TAM_TAM: [Partial; 6] = [
 /// A music box's tooth: a steel cantilever, its modes at the squares of
 /// 1.875, 4.694, 7.855 and 10.996 (1 : 6.27 : 17.55 : 34.39, nearly the
 /// squares of the odd numbers), the first ringing long and glassy, the
-/// others a bright ping.
+/// others a bright ping. (Read against four recorded music boxes: they ring
+/// as long, their second mode lies at 6.1 to 7.5; and the note's octave is
+/// heard on many, 16 to 35 dB under it: [`Idiophone::TOOTH`].)
 const TOOTH: [Partial; 4] = [
     p(1.0, 1.0, 1.0, 5.0, 0.0),
     p(6.267, 0.9, 0.6, 1.0, 0.0),
@@ -430,6 +437,7 @@ impl Idiophone {
         stops: false,
         damped: 0.09,
         gain: (0.0508, -0.33),
+        octave: 0.0,
     };
 
     /// A vibraphone: aluminium bars arched to 1 : 4 : 10, tubes with
@@ -463,6 +471,7 @@ impl Idiophone {
         stops: true,
         damped: 0.12,
         gain: (0.0605, -0.45),
+        octave: 0.0,
     };
 
     /// A glockenspiel: plain steel bars (1 : 2.756 : 5.404), small
@@ -490,6 +499,7 @@ impl Idiophone {
         stops: false,
         damped: 0.08,
         gain: (0.36, -0.13),
+        octave: 0.0,
     };
 
     /// A balafon: wooden bars a little arched, a gourd under each with
@@ -523,6 +533,7 @@ impl Idiophone {
         stops: false,
         damped: 0.07,
         gain: (0.218, -0.66),
+        octave: 0.0,
     };
 
     /// A saron: bronze slabs over a trough, a wooden hammer, each note
@@ -551,6 +562,7 @@ impl Idiophone {
         stops: true,
         damped: 0.1,
         gain: (0.157, 0.0),
+        octave: 0.0,
     };
 
     /// A bonang: small bronze kettles on cords, a cord-wound stick;
@@ -575,6 +587,7 @@ impl Idiophone {
         stops: false,
         damped: 0.1,
         gain: (1.063, -0.7),
+        octave: 0.0,
     };
 
     /// A kenong: big bronze kettles, a padded stick. C4 to C5.
@@ -598,6 +611,7 @@ impl Idiophone {
         stops: false,
         damped: 0.12,
         gain: (1.386, -0.78),
+        octave: 0.0,
     };
 
     /// A kempul: hanging bossed gongs, a padded beater. C3 to C4.
@@ -621,6 +635,7 @@ impl Idiophone {
         stops: false,
         damped: 0.15,
         gain: (0.668, -1.3),
+        octave: 0.0,
     };
 
     /// The great gong: a heavy bossed gong, its low pair beating, a
@@ -651,6 +666,7 @@ impl Idiophone {
         stops: false,
         damped: 0.3,
         gain: (0.4, -0.6),
+        octave: 0.0,
     };
 
     /// A tam-tam: a big flat gong with no boss and no one pitch, a
@@ -683,6 +699,7 @@ impl Idiophone {
         stops: false,
         damped: 0.4,
         gain: (0.153, -0.65),
+        octave: 0.0,
     };
 
     /// Cast bells, one a note, each with its clapper: a great
@@ -713,6 +730,7 @@ impl Idiophone {
         stops: false,
         damped: 0.25,
         gain: (0.81, -0.06),
+        octave: 0.0,
     };
 
     /// The same bells ([`Idiophone::BELL`]) struck from outside with a heavy
@@ -753,6 +771,7 @@ impl Idiophone {
         stops: false,
         damped: 0.3,
         gain: (0.806, -0.1),
+        octave: 0.0,
     };
 
     /// A singing bowl struck on its rim with a padded stick. C3 to C6.
@@ -776,6 +795,7 @@ impl Idiophone {
         stops: false,
         damped: 0.2,
         gain: (0.36, -1.29),
+        octave: 0.0,
     };
 
     /// A music box: a steel comb whose teeth ([`TOOTH`]) are plucked by
@@ -800,6 +820,7 @@ impl Idiophone {
         stops: false,
         damped: 0.1,
         gain: (0.5, -0.2),
+        octave: 0.1,
     };
 
     /// Timpani: kettle drums ([`KETTLE`]) struck with felt mallets, the
@@ -835,6 +856,7 @@ impl Idiophone {
         stops: false,
         damped: 0.15,
         gain: (0.5, 0.0),
+        octave: 0.0,
     };
 
     /// The lowest and the highest note it has a bar for (MIDI).
@@ -1154,6 +1176,9 @@ struct Bar {
     awake: usize,
     /// The lowest mode of the first instrument.
     first: usize,
+    /// How much of its octave is heard, for a metre a second of the lowest
+    /// mode.
+    octave: f64,
     /// The tube: its turn, its state, its tie to the bar a sample.
     tube: Mode,
     tie: f64,
@@ -1889,6 +1914,10 @@ fn bar(rate: f64, body: &Idiophone, hz: f32) -> Bar {
         ..Mode::default()
     };
     let contact = f64::from(m.contact.0) * up.powf(f64::from(m.contact.1));
+    // (A full stroke gives the lowest mode at most twice the mallet's push;
+    // its two halves of a swing multiplied are half as big as either.)
+    let swings = 2.0 * head * SPEED / mass;
+    let octave = 2.0 * f64::from(body.octave) / swings;
     let power = f64::from(m.power);
     // (At 1 m/s on a rigid thing it is on it for `contact`.)
     let squeeze = contact / hertz(power);
@@ -1898,6 +1927,7 @@ fn bar(rate: f64, body: &Idiophone, hz: f32) -> Bar {
     Bar {
         awake: 0,
         first,
+        octave,
         tube,
         tie: f64::from(t.tie) * TAU * f / rate,
         steady: 0.0,
@@ -2255,6 +2285,13 @@ impl Bar {
         if self.bow > 0.0 || self.leans > 0.0 {
             heard += self.drawn_across(dt);
         }
+        if self.octave > 0.0
+            && let Some(m) = self.modes.get(self.first)
+        {
+            // (The one half times the other is the octave alone, and
+            // nothing steady.)
+            heard += self.octave * m.heard * m.re * m.im;
+        }
         self.swing = swing;
         // The tube and the bar's lowest mode, each pushed by the
         // other's swing as far as the mouth is open.
@@ -2384,6 +2421,7 @@ crate::restore_fields!(Bar {
     modes,
     awake,
     first,
+    octave,
     tube,
     tie,
     steady,
