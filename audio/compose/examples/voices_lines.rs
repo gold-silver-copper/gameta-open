@@ -838,7 +838,7 @@ fn cmd_song(genre: &str, style: &str, n: u64, wav_out: Option<&str>) {
 
 fn cmd_page(file: &str, wav_out: Option<&str>) {
     let text = std::fs::read_to_string(file).expect("read vau page");
-    let (_, audio, cost) = vau_render(&text, false, 1.5).expect("render page");
+    let (_, audio, cost) = match vau_render(&text, false, 1.5) { Ok(x) => x, Err(e) => { println!("PAGE {file} REFUSED {e}"); return; } };
     let sp = spectrum_of(&mono_of(&audio), RATE_F);
     let lufs = f64::from(dsp::measure::loudness(&audio, RATE_F));
     let tp = amp_db(f64::from(dsp::measure::true_peak(&audio)));
@@ -1010,7 +1010,12 @@ fn main() {
     }
     match pos.as_slice() {
         ["list"] => cmd_list(),
-        ["voices", tag] => cmd_voices(tag),
+        ["voices", tag] => {
+            cmd_voices(tag);
+            for n in ["monks", "howl", "witch-voice", "diva", "dark-choir"] {
+                cmd_page(&format!("../audio/compose/examples/words-{n}.vau"), Some(&format!("{n}-words.wav")));
+            }
+        }
         ["review", name] => cmd_review(name, force_vau, wav_out.as_deref()),
         ["song", genre, style, n] => {
             let n: u64 = n.parse().expect("song number");

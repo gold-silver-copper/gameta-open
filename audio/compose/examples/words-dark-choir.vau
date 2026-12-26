@@ -1,0 +1,7 @@
+(phrase way (chords (1 2) (7 2) (4 2) (1 1) (5 1)))
+(phrase theme (tune (1 1.5) (2 0.5) (3 2) (5 3) 3 (2 1.5) (4 0.5) (7 2) (4 4) (6 1.5) (5 0.5) (4 2) (8 3) 6 (5 2) (3 2) (2 4)))
+(phrase one (shape 1 (1 0) 0 (0 2) 2 (2 3) 3 (3 1)))
+(phrase two (shape 0.5 0.5 (0.5 2) 2))
+(song a-line (bpm 84) (key g dorian) (seed 67) (hall 2.6 1.2) (press 4 0.08)
+  (players (it dark-choir (room -9) (slide 0.5)))
+  (section 8 full 0.7 (over way) (it (shaped vowel one (shaped breath two (low (low way)))))))
