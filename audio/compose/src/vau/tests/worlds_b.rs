@@ -981,3 +981,29 @@ fn scratch_where_they_part() {
     }
     panic!("{}", out.join("\n"));
 }
+
+#[test]
+fn scratch_how_many() {
+    let mut out = Vec::new();
+    for w in MINE {
+        let rows: Vec<Vec<f64>> = (500..900u64)
+            .map(|n| features(&played(Draw::World(w), n).unwrap().song))
+            .collect();
+        for many in [40usize, 60, 80, 120, 160] {
+            let mut got: Vec<f64> = (0..1000u64)
+                .map(|d| {
+                    let mut order: Vec<usize> = (0..400).collect();
+                    order.sort_by_key(|k| seed::mix(seed::mix(d, 0x5A5A), *k as u64));
+                    let all: Vec<(usize, Vec<f64>)> = (order[..many].iter().enumerate())
+                        .map(|(i, k)| (i % 2, rows[*k].clone()))
+                        .collect();
+                    told_apart(&all).0
+                })
+                .collect();
+            got.sort_by(f64::total_cmp);
+            let over = |x: f64| got.iter().filter(|g| **g > x).count();
+            out.push(format!("MANY {w} {many}: middle {:.3}, over 0.70 {}, over 0.65 {}, over 0.60 {}, 1 in 250 at {:.3}, most {:.3}", got[500], over(0.70), over(0.65), over(0.60), got[996], got[999]));
+        }
+    }
+    panic!("{}", out.join("\n"));
+}
