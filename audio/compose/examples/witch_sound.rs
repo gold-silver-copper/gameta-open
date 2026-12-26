@@ -418,7 +418,14 @@ fn main() {
         let s808 = spectrum_of(&a808_d);
         let srest = spectrum_of(&arest_d);
         let sub_above = db(s808.p_100_400 / srest.p_100_400.max(1e-20));
-        let iso_808_lufs = f64::from(dsp::measure::loudness(&a808_d, RATE_F));
+        // (The 808 and the one an octave up that reads its string, over the rest.)
+        let pair = |yes: bool| {
+            let mut m = subset_song(&song, |who, _| matches!(who, "low808" | "growl") == yes);
+            m.press = (0.0, 0.0);
+            let (_, a) = render_song(&m, true, Some(cut_b)).expect("render pair");
+            spectrum_of(&extract_stereo(&a, bpm, &first_drop)).p_100_400
+        };
+        let iso_808_lufs = db(pair(true) / pair(false).max(1e-20));
         let iso_808_sm = low_side_db(&a808, bpm, &first_drop);
 
         BaselineRow {
@@ -515,6 +522,17 @@ fn main() {
         .iter()
         .map(|r| r.tp_db)
         .fold(f64::NEG_INFINITY, f64::max);
+    for &style in &STYLES {
+        let v: Vec<f64> = all_base
+            .iter()
+            .filter(|r| r.style == style)
+            .map(|r| r.iso_808_lufs)
+            .collect();
+        println!(
+            "PAIR {style}: both 808s over the rest at 100-400 Hz, median {:.1} dB of {v:.1?}",
+            median(v.clone())
+        );
+    }
     println!("MAX dBTP {max_tp:.2}");
     // Who has the top, and who is in the 808's way: each alone in the first drop.
     let solos: Vec<String> = par_map(&jobs, |&(style, n)| {
