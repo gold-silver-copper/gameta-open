@@ -578,14 +578,17 @@ fn a_stop_is_a_stop_and_the_hall_has_died_away_by_its_end() {
 
 // ---- The pages that have seams ----------------------------------------
 
-/// Pages of a style whose scenes are joined by seams.
+/// Pages of a style whose scenes are joined by seams. (`living` draws its kinds
+/// itself: of its songs those of that kind. A page that is refused says why.)
 fn pages(genre: &str, style: &str, many: usize) -> Vec<(u64, String)> {
-    let own = |n: &u64| genre != "living" || super::style(genre, *n).as_deref() == Some(style);
-    (97_000..)
-        .filter(own)
-        .take(many)
-        .map(|n| (n, page_as(genre, style, n).unwrap()))
-        .collect()
+    let own = |n: u64| {
+        if genre != "living" {
+            return Some((n, page_as(genre, style, n).unwrap()));
+        }
+        let text = super::super::page(genre, n).unwrap();
+        (text.contains(&format!("(style {style})"))).then_some((n, text))
+    };
+    (97_000..).filter_map(own).take(many).collect()
 }
 
 /// The lines of a page's song.
