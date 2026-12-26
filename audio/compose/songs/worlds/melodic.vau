@@ -30,12 +30,10 @@
   '(seq ,@a ,@b ,@a ,@c))
 ; ---- Who can play it where ----
 ; A glockenspiel has the tune two octaves higher than it is written, a music box
-; one; a harpsichord has high chords an octave lower.
+; one.
 (op melodic-seat (who m) here
   (if (is who 'glockenspiel) '(high (high ,m))
   (if (is who 'music-box) '(high ,m) m)))
-(op melodic-chords-for (who tonic) here
-  (if (* (is who 'harpsichord) (+ (is tonic 'g) (is tonic 'ab) (is tonic 'a) (is tonic 'bb) (is tonic 'b))) '(low way) 'way))
 ; ---- What is done, and to what ----
 (op melodic-how (first k) here (way-of '(ways (roll 3 1 0) (again 1/8) (roll 4 1 0)) first k))
 ; Variations: more notes, or another middle; and then it goes away.
@@ -56,7 +54,7 @@
   (if (is how 'leaves) '(e (rewrite theme (anew (in-bar 2 fuller) (in-bar 6 mirrored) (in-bar 3 fuller) (in-bar 7 fuller))) ,new-chords (rewrite shadow (back-to theme) (against way)) (at ,(if odd 4 3) (rewrite break (cut-half ,(if odd 4 3) ,(melodic-how first (+ 1 (* 2 d)))))) ,@(if (is kind 'assault) '(e (at ,(if odd 7 8) (rewrite break (let-in rush ,(if odd 7 8))))) '(e)))
   (if (is kind 'bridge) '(e (rewrite theme ,(melodic-journey)) ,new-chords)
   (if (is how 'bones) '(e (rewrite theme bare))
-  (if (is kind 'relief) '(e (at 3 (rewrite comp (anew emptier turned-round fuller))))
+  (if (is kind 'relief) '(e (at 3 (rewrite comp (struck-like theme) (anew emptier turned-round fuller))))
   (if (is how 'against) '(e (rewrite theme (back-to motif)) ,home-chords ,@(if (= cast 1) '(e (rewrite shadow (back-to theme) (against way))) '(e)) (at ,(if odd 4 3) (rewrite break (cut-half ,(if odd 4 3) (roll 4 0.85 0)))))
   (if (is how 'whole) '(e ,@(if (= cast 2) '(e (rewrite shadow (back-to theme) (late-by 2))) '(e)) (at ,(if odd 6 5) (rewrite break (cut-half ,(if odd 6 5) (roll 3 0.8 0)))))
   (if (is kind 'close) '(e (rewrite theme let-go) (rewrite way brought-home))
@@ -112,7 +110,7 @@
     (bass ,(hire '808-bass 'picked-bass 'double-bass) (level ,(between 3 5)) (room ,(between -22 -16)))
     (deck tape-deck (level -1) (room ,(between -14 -8)))
     (lead ,lead-is (level 4) (pan ,(pick 0 0.1 -0.1)) (room ,(between -12 -6)) (echo ,(between -18 -12)))
-    (second ,(hire 'vibes 'marimba 'epiano) (level 0) (pan ,(pick 0.18 -0.18)) (room -8))
+    (second ,(hire 'marimba 'epiano 'clean-keys) (level 0) (pan ,(pick 0.18 -0.18)) (room -8))
     (keys ,keys-is (level 1) (pan ,(pick -0.3 0.3 -0.4 0.4)) (room -10) (echo -18))
     (pad ,(hire 'air-pads 'pad 'pipe-pad 'viola) (level ,(between 0 2)) (wide 1.4) (room -6))))
 (op whole-song () here
@@ -123,7 +121,6 @@
   (let lead-is (if (+ (is tonic 'a) (is tonic 'bb) (is tonic 'b)) (hire 'vibes 'marimba 'music-box) (hire 'vibes 'marimba 'glockenspiel 'music-box)))
   (let keys-is (hire 'epiano 'clean-keys 'grand 'harpsichord))
   (let sung (melodic-seat lead-is '(free theme)))
-  (let chords-on (melodic-chords-for keys-is tonic))
   (let the-tune (melodic-theme))
   (let turn (pick 0 1 2))
   (let first (pick 0 1 2))
@@ -138,9 +135,9 @@
     (phrase way ,(eval '(sevenths (bar-chorded ,the-tune ,turn 0)) here))
     (phrase motif ,the-tune)
     (phrase theme motif)
-    (phrase shadow motif)
-    ; The keys: chords picked in a pattern of their own, until they know the tune.
-    (phrase comp ,(pick '(pulse "X--x--x---x-x---" ,chords-on) '(pulse "X-----x---x-----" ,chords-on) '(pulse "X---x---x---x-x-" ,chords-on) '(arp 1 ,chords-on) '(arp 1/2 ,chords-on) '(arp 3/2 ,chords-on)))
+    ,@(if (+ (< cast 3) (scene-any parts 'leaves)) '(p (phrase shadow motif)) '(p))
+    ; The keys, under the tune: chords picked in a pattern of their own, until they know it.
+    (phrase comp ,(pick '(pulse "X--x--x---x-x---" (low way)) '(pulse "X-----x---x-----" (low way)) '(pulse "X---x---x---x-x-" (low way)) '(arp 1 (low way)) '(arp 1/2 (low way)) '(arp 3/2 (low way))))
     (phrase deep (pulse ,(pick "X-------x-------" "X-----x---------" "X---------x-----" "X---x-------x---") (bottom (low (low (low way))))))
     (phrase beat
       (grid (kick ,(join "X-" (pick "--" "x-") "--" (pick "--" "x-") (pick "--x-" "x---" "-x--") (pick "----" "--x-") "|" "X-" (pick "--" "-x") "--" (pick "x-" "--") (pick "--x-" "x-x-") "----"))
