@@ -441,6 +441,12 @@ impl Eval {
         Ok(())
     }
 
+    /// How many steps it has taken: what a page costs, whoever's machine it is.
+    #[cfg(test)]
+    pub fn steps(&self) -> u32 {
+        self.steps
+    }
+
     pub fn eval(&mut self, node: &Node, here: &Here) -> R<Value> {
         self.steps += 1;
         if self.steps > MOST {
