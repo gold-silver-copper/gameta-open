@@ -1331,6 +1331,9 @@ struct ScannedPhrase {
     close: Pos,
     body_open: Option<Pos>,
     body_head: Option<String>,
+    /// If the body is a bare single word naming another phrase (e.g. `(phrase theme motif)`),
+    /// that target phrase's name.
+    alias_target: Option<String>,
 }
 
 /// Scans top-level `(phrase name ...)` forms on the page.
@@ -1370,12 +1373,26 @@ fn scan_page_phrases(chars: &[Vec<char>], read: &Read) -> Vec<ScannedPhrase> {
                     word_at(chars, p.line, p.col).map(str::to_owned)
                 }
             });
+            let alias_target = body_open.and_then(|p| {
+                if read.class(p) != Some(Class::Word) {
+                    return None;
+                }
+                let (_, word) = next_word(chars, read, p, close)?;
+                let after = Pos {
+                    line: p.line,
+                    col: p.col + word.chars().count() as u32,
+                };
+                next_form(chars, read, after, close)
+                    .is_none()
+                    .then_some(word)
+            });
             out.push(ScannedPhrase {
                 name,
                 open,
                 close,
                 body_open,
                 body_head,
+                alias_target,
             });
         }
     }
@@ -1574,6 +1591,11 @@ fn build_phrases(
     struct Draft {
         name: String,
         page_span: Option<(u32, u32)>,
+        /// Page line span whose source & lits stand in for v0 (resolving bare
+        /// aliases like `(phrase theme motif)` to `motif`'s actual notes, or
+        /// `None` to hide secondary idle aliases like `(phrase shadow motif)`
+        /// until their first rewrite).
+        v0_span: Option<(u32, u32)>,
         header_lines: Vec<Vec<char>>,
         prefix: Vec<char>,
         suffix: Vec<char>,
@@ -1588,6 +1610,9 @@ fn build_phrases(
     let mut drafts: Vec<Draft> = Vec::new();
     let mut name_to_draft: std::collections::HashMap<String, usize> =
         std::collections::HashMap::new();
+    let scanned_by_name: std::collections::HashMap<&str, &ScannedPhrase> =
+        scanned.iter().map(|sp| (sp.name.as_str(), sp)).collect();
+    let mut claimed_alias_targets: HashSet<String> = HashSet::new();
 
     // 1. Add scanned page phrases that are rewritten or referenced as a rule.
     for sp in &scanned {
@@ -1598,6 +1623,36 @@ fn build_phrases(
         if !is_rewritten && !is_rule {
             continue;
         }
+        // Resolve bare alias phrases like `(phrase theme motif)` to the real
+        // notes of `motif` on v0; hide duplicate/idle aliases like
+        // `(phrase shadow motif)` until they rewrite into their own notes.
+        let v0_span = if let Some(target_name) = sp.alias_target.as_deref() {
+            let mut cur = target_name;
+            let mut resolved: Option<&ScannedPhrase> = None;
+            for _ in 0..4 {
+                let Some(&cand) = scanned_by_name.get(cur) else {
+                    break;
+                };
+                if let Some(next) = cand.alias_target.as_deref() {
+                    cur = next;
+                } else {
+                    resolved = Some(cand);
+                    break;
+                }
+            }
+            match resolved {
+                Some(target)
+                    if !rewritten_names.contains(&target.name)
+                        && claimed_alias_targets.insert(target.name.clone()) =>
+                {
+                    Some((target.open.line, target.close.line))
+                }
+                Some(_) => None,
+                None => Some((sp.open.line, sp.close.line)),
+            }
+        } else {
+            Some((sp.open.line, sp.close.line))
+        };
         // Check if any piece.version points to a specific body_start for this phrase.
         let v_site = piece
             .versions
@@ -1661,6 +1716,7 @@ fn build_phrases(
         drafts.push(Draft {
             name: sp.name.clone(),
             page_span: Some((sp.open.line, sp.close.line)),
+            v0_span,
             header_lines,
             prefix,
             suffix,
@@ -1722,6 +1778,7 @@ fn build_phrases(
             drafts.push(Draft {
                 name: v.phrase.clone(),
                 page_span,
+                v0_span: page_span,
                 header_lines: Vec::new(),
                 prefix,
                 suffix,
@@ -1776,8 +1833,9 @@ fn build_phrases(
     for (pi, d) in drafts.iter().enumerate() {
         let mut versions: Vec<PhraseVersion> = Vec::with_capacity(1 + d.ver_indices.len());
 
-        // Version 0: initial text extracted from the page (empty if book-only).
-        let v0_rows: Vec<Vec<char>> = match d.page_span {
+        // Version 0: initial text extracted from the page (or resolved alias
+        // target's notes; empty for book-only or secondary idle aliases).
+        let v0_rows: Vec<Vec<char>> = match d.v0_span {
             Some((a, b)) => chars
                 .get(a as usize..=(b as usize).min(chars.len().saturating_sub(1)))
                 .unwrap_or(&[])
@@ -1786,7 +1844,7 @@ fn build_phrases(
         };
         let v0_read = Read::of(&v0_rows);
         let mut v0_lits = Vec::new();
-        if let Some((a, b)) = d.page_span {
+        if let Some((a, b)) = d.v0_span {
             for l in page_lits {
                 if l.start.line >= a && l.end.line <= b {
                     let start = Pos {

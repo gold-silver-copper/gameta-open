@@ -171,7 +171,7 @@ fn in_place_rewrite_morphs_before_beat_and_finishes_on_from() {
 #[test]
 fn growing_phrase_slides_lines_below_smoothly() {
     let (number, mut piece, _) = living_of_style("razor", 81001);
-    // Guarantee a 1-line -> 3-line growth on `theme` at bar 12.0.
+    // Guarantee a clear multi-line growth on `theme` at bar 12.0.
     let theme_v = piece
         .versions
         .iter()
@@ -184,7 +184,8 @@ fn growing_phrase_slides_lines_below_smoothly() {
         from: grow_bar,
         line: theme_v.line,
         col: theme_v.col,
-        text: "(tune (1 1)\n  (3 1)\n  (5 2))".into(),
+        text: "(seq\n  (tune (1 1) (2 1))\n  (tune (3 1) (4 1))\n  (tune (5 1) (6 1))\n  (tune (7 1) (8 1)))"
+            .into(),
         said: "(rewrite theme (lifted 2))".into(),
         by: theme_v.by,
         within: None,
@@ -248,6 +249,24 @@ fn where_he_looks_pins_rewritten_phrases_above_current_section_on_all_sizes() {
             .iter()
             .position(|p| p.name == "theme")
             .unwrap_or_else(|| panic!("{style}: living song has theme"));
+        // Before first rewrite, bare aliases like `(phrase theme motif)` must
+        // show the actual notes of `motif`, never a meaningless alias line,
+        // and idle secondary aliases like `(phrase shadow motif)` stay hidden.
+        let v0_text: String = page.phrases[theme_idx].versions[0]
+            .rows
+            .iter()
+            .flat_map(|r| r.iter())
+            .collect();
+        assert!(
+            v0_text.contains("(tune "),
+            "{style} {number}: theme v0 must show real notes, got: {v0_text}"
+        );
+        if let Some(shadow) = page.phrases.iter().find(|p| p.name == "shadow") {
+            assert!(
+                shadow.versions[0].rows.is_empty(),
+                "{style} {number}: idle secondary alias `shadow` must stay hidden before rewrite"
+            );
+        }
         let theme_rw = page.phrases[theme_idx]
             .versions
             .iter()
@@ -450,7 +469,7 @@ fn every_note_stroke_and_pulse_lights_in_new_versions() {
                 view.bar = (lit.from + lit.to) * 0.5;
                 view.listen(0.0);
                 let g = view.phrase_glow(theme_idx as u32, lit.start);
-                if g.heat > 0.7 {
+                if g.leaf && g.heat > 0.85 {
                     lit_note_starts.insert(lit.start);
                 }
             }

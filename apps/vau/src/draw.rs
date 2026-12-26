@@ -171,8 +171,8 @@ fn letter(view: &View, line: &Line, at: Pos, cell_at: (u16, u16)) -> (u32, Optio
 
 /// Quiet divider separating the pinned living phrases from the scrolling section.
 fn divider(buf: &mut Buffer, (x, y): (u16, u16), right: u16, widest: u16) {
-    let end = (x + widest.max(40)).min(right.saturating_sub(1));
-    let color = ink::mix(ink::PAPER, ink::FRAME, 0.42);
+    let end = (x + widest.max(48)).min(right.saturating_sub(1));
+    let color = ink::mix(ink::PAPER, ink::FRAME, 0.56);
     for cx in x..end {
         set(buf, (cx, y), '─', color, None, false);
     }
@@ -349,22 +349,30 @@ fn phrase_letter(
     }
     let who = ink::player(g.ink.or(ph.ink));
     let wave = view.wave(cell_at.0, cell_at.1);
-    let mut lit = ink::mix(base, who, 0.25 + 0.75 * g.heat);
-    if g.leaf && g.heat > 0.5 && class != Class::Open && class != Class::Close {
-        lit = ink::mix(lit, ink::TITLE, 0.25 * g.heat);
-    }
+    let mut lit = if g.leaf {
+        let base_lit = ink::mix(base, who, 0.35 + 0.65 * g.heat);
+        if g.heat > 0.4 && class != Class::Open && class != Class::Close {
+            ink::mix(base_lit, ink::TITLE, 0.42 * g.heat)
+        } else {
+            base_lit
+        }
+    } else {
+        ink::mix(base, who, 0.20 + 0.55 * g.heat)
+    };
     if wave > 0.15 && class != Class::Open && class != Class::Close {
-        lit = ink::mix(lit, ink::TITLE, 0.55 * wave);
+        lit = ink::mix(lit, ink::TITLE, 0.50 * wave);
     }
     let bg = if g.leaf && g.heat > 0.35 {
-        Some(ink::mix(ink::PAPER, who, 0.28 * g.heat))
+        Some(ink::mix(ink::PAPER, who, 0.30 * g.heat))
     } else {
         None
     };
     (
         lit,
         bg,
-        (g.heat > 0.85 || g.leaf || wave > 0.45) && class != Class::Open && class != Class::Close,
+        (g.leaf && g.heat > 0.35 || g.heat > 0.85 || wave > 0.45)
+            && class != Class::Open
+            && class != Class::Close,
     )
 }
 

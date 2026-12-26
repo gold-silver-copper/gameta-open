@@ -488,10 +488,14 @@ impl View {
                     .get(prev_i)
                     .map_or(0, |v| v.rows.len() as u16);
                 let new_h = pv.rows.len() as u16;
-                let slide_t = smoothstep((t - 0.10) / 0.65);
                 let (rows, below_dy) = if new_h > old_h {
+                    // Open vertical room FIRST (0.0..0.42) before new lines type in (0.42..0.96)
+                    // so growing text never collides with lines below.
+                    let slide_t = smoothstep(t / 0.42);
                     (new_h, -(1.0 - slide_t) * f32::from(new_h - old_h) * 88.0)
                 } else if new_h < old_h {
+                    // Let removed lines fade out first (0.0..0.38), then glide lines below up.
+                    let slide_t = smoothstep((t - 0.40) / 0.52);
                     (old_h, -slide_t * f32::from(old_h - new_h) * 88.0)
                 } else {
                     (new_h, 0.0)
@@ -1014,14 +1018,20 @@ impl View {
                 } else {
                     1.0 - (bar - lit.to) / FADE
                 };
-                let is_leaf = hi > lo && lit.depth == hi;
-                let rel = match hi > lo {
-                    true => {
-                        let r = f64::from(lit.depth.saturating_sub(lo)) / f64::from(hi - lo);
-                        // Keep outer `(tune ...)` gently lit while leaf notes shine at 1.0.
-                        0.28 + 0.72 * r.powf(0.8)
-                    }
-                    false => 1.0,
+                // True leaf: no nested expression inside `lit` in this version.
+                // Prevents container `(tune ...)` / `(seq ...)` from flashing
+                // with a leaf highlight during rests.
+                let is_leaf = !pv
+                    .lits
+                    .iter()
+                    .any(|o| o.depth > lit.depth && lit.holds(o.start));
+                let rel = if is_leaf {
+                    1.0
+                } else if hi > lo {
+                    let r = f64::from(lit.depth.saturating_sub(lo)) / f64::from(hi - lo);
+                    0.12 + 0.20 * r
+                } else {
+                    0.22
                 };
                 let heat = (rel * fade) as f32;
                 for l in lit.start.line..=lit.end.line {
@@ -1433,6 +1443,16 @@ impl View {
             return;
         }
         let body = px(self.body);
+        let scene = if self.pinned_h > 0 && self.body.height > self.pinned_h + 2 {
+            px(Rect::new(
+                self.body.x,
+                self.body.y + self.pinned_h,
+                self.body.width,
+                self.body.height.saturating_sub(self.pinned_h),
+            ))
+        } else {
+            body
+        };
         let cell = px(Rect::new(self.body.x, self.body.y, 1, 1));
         let now = moving::Now::new(page, self.bar);
         let bar_secs = now.bar_secs();
@@ -1453,24 +1473,31 @@ impl View {
             paint.rect_grad(gpu::Rect::new(r.x, r.y, r.w, r.h), [lit, none, none, lit]);
         }
 
-        // 1b. Calm highlight behind any living phrase actively rewriting itself.
+        // 1b. Subtle left accent bar and faint text-column wash behind any
+        //     living phrase actively rewriting itself, tracking `cum_below_dy`.
         if !page.phrases.is_empty() {
             let pinned_h = self.pinned_h.min(self.body.height);
+            let text_col = crate::draw::margin_at(page, self.body) + GUTTER;
+            let text_w = self.body.right().saturating_sub(text_col).max(1);
             let visible = (self.body.y..self.body.y + pinned_h)
                 .zip(self.pinned.iter())
                 .chain(
                     (self.body.y + pinned_h..self.body.bottom())
                         .zip(self.rows.iter().skip(self.top())),
                 );
-            let mut active_p: Option<(u32, u16, u16)> = None;
-            let flush = |span: Option<(u32, u16, u16)>, paint: &mut gpu::Paint| {
-                let Some((p, y0, y1)) = span else { return };
+            let mut active_p: Option<(u32, u16, u16, f32)> = None;
+            let mut cum_below_dy = 0.0f32;
+            let mut active_slide: Option<(u32, f32)> = None;
+            let flush = |span: Option<(u32, u16, u16, f32)>, paint: &mut gpu::Paint| {
+                let Some((p, y0, y1, dy_eighths)) = span else {
+                    return;
+                };
                 let Some(st) = self.phrase_state.get(p as usize) else {
                     return;
                 };
                 let Some(t) = st.morph else { return };
-                let a = 0.085 * (std::f32::consts::PI * t).sin();
-                if a <= 0.005 {
+                let s = (std::f32::consts::PI * t).sin();
+                if s <= 0.02 {
                     return;
                 }
                 let ink = page
@@ -1478,19 +1505,43 @@ impl View {
                     .get(p as usize)
                     .and_then(|ph| ph.ink)
                     .map_or(ink::ALERT, |k| ink::player(Some(k)));
-                let r = px(Rect::new(self.body.x, y0, self.body.width, y1 - y0 + 1));
+                let raw = px(Rect::new(text_col, y0, text_w, y1 - y0 + 1));
+                let dy_px = cell.h * (dy_eighths / 88.0);
+                let r = gpu::Rect::new(raw.x, raw.y + dy_px, raw.w, raw.h);
                 let c = gpu::rgb(ink);
+                // Crisp 3px accent bar in the gutter beside the morphing phrase.
+                let bar_w = (cell.w * 0.25).clamp(2.0, 4.0);
+                paint.rect(
+                    gpu::Rect::new((r.x - bar_w * 2.0).max(body.x), r.y, bar_w, r.h),
+                    c.with_alpha(0.55 * s),
+                );
+                // Very gentle rightward-fading wash across the text column only.
+                let a = 0.036 * s;
                 paint.rect_grad(
                     r,
                     [
                         c.with_alpha(a),
-                        c.with_alpha(a * 0.2),
-                        c.with_alpha(a * 0.2),
+                        c.with_alpha(0.0),
+                        c.with_alpha(0.0),
                         c.with_alpha(a),
                     ],
                 );
             };
             for (y, row) in visible {
+                if let Some((prev_p, prev_dy)) = active_slide {
+                    let same = matches!(*row, Row::Phrase(p, _) if p == prev_p);
+                    if !same {
+                        cum_below_dy += prev_dy;
+                        active_slide = None;
+                    }
+                }
+                if let Row::Phrase(p, _) = *row
+                    && active_slide.is_none()
+                    && let Some(st) = self.phrase_state.get(p as usize)
+                    && st.below_dy.abs() > 0.1
+                {
+                    active_slide = Some((p, st.below_dy));
+                }
                 match *row {
                     Row::Phrase(p, _)
                         if self
@@ -1499,10 +1550,12 @@ impl View {
                             .is_some_and(|s| s.morph.is_some()) =>
                     {
                         match active_p {
-                            Some((ap, y0, _)) if ap == p => active_p = Some((ap, y0, y)),
+                            Some((ap, y0, _, dy)) if ap == p => {
+                                active_p = Some((ap, y0, y, dy));
+                            }
                             prev => {
                                 flush(prev, paint);
-                                active_p = Some((p, y, y));
+                                active_p = Some((p, y, y, cum_below_dy));
                             }
                         }
                     }
@@ -1516,7 +1569,9 @@ impl View {
 
         // 2. Slow, merged percussion swell: smooth C^1 attack and slow decay
         //    over a 2.4s lookback so rapid 200+ bpm hits merge into a warm
-        //    steady glow instead of strobing the screen.
+        //    steady glow instead of strobing the screen. On living pages, keep
+        //    it clipped to the scene below the pinned source block.
+        paint.push_clip(scene);
         const SWELL_WIN: f64 = 2.4;
         let sw_first = page
             .beats
@@ -1560,14 +1615,15 @@ impl View {
             let lit = c.with_alpha(0.095 * swell);
             let none = c.with_alpha(0.0);
             paint.rect_grad(
-                gpu::Rect::new(body.x, mid - h, body.w, h),
+                gpu::Rect::new(scene.x, mid - h, scene.w, h),
                 [none, none, lit, lit],
             );
             paint.rect_grad(
-                gpu::Rect::new(body.x, mid, body.w, h),
+                gpu::Rect::new(scene.x, mid, scene.w, h),
                 [lit, lit, none, none],
             );
         }
+        paint.pop_clip();
 
         // 3. Crisp small sparks for hits and notes (tiny area: punchy, zero flashing).
         let mut spark_budget = 64usize;
@@ -1797,6 +1853,11 @@ impl View {
         let bar_secs = now.bar_secs();
         let tail_s = 0.45f32;
         let tail_bars = f64::from(tail_s) / bar_secs;
+        // 5. Cut / drop backdrop and huge chord: on living pages with a pinned
+        //    source block, keep these strictly behind the scrolling scene so
+        //    the pinned source code stays crisp and easy to read.
+        paint.push_clip(scene);
+        let backdrop = scene;
         let smoothstep = |t: f32| {
             let t = t.clamp(0.0, 1.0);
             t * t * (3.0 - 2.0 * t)
@@ -1809,10 +1870,10 @@ impl View {
             if w <= 0.0 || h <= 0.0 {
                 return;
             }
-            let scale = (body.w * 0.84 / w).min(body.h * 0.36 / h);
+            let scale = (backdrop.w * 0.84 / w).min(backdrop.h * 0.36 / h);
             let scale = scale * (1.0 + 0.02 * swell);
-            let mut x = body.x + (body.w - w * scale) * 0.5;
-            let y = body.y + (body.h - h * scale) * 0.5;
+            let mut x = backdrop.x + (backdrop.w - w * scale) * 0.5;
+            let y = backdrop.y + (backdrop.h - h * scale) * 0.5;
             let color = color.with_alpha(0.072 * fade);
             let n = word.chars().count();
             let row = moving::Row {
@@ -1824,7 +1885,8 @@ impl View {
             let mut one = [0u8; 4];
             for (c, ch) in word.chars().enumerate() {
                 let [dx, dy] = moving::cut(said, p, row, c);
-                let off = |v: f32| (v / 8.0 * scale * 0.32).clamp(-body.h * 0.20, body.h * 0.20);
+                let off =
+                    |v: f32| (v / 8.0 * scale * 0.32).clamp(-backdrop.h * 0.20, backdrop.h * 0.20);
                 x = paint.text_styled(
                     (x + off(dx), y + off(dy)),
                     ch.encode_utf8(&mut one),
@@ -1901,9 +1963,11 @@ impl View {
         // the music (riff knocks, 808/bend letter slides, held-note lean,
         // fugue chasing voices, larger in drops, smaller and higher in calm).
         let chord_mask = ((1.0 - drop_fade) * (1.0 - cut_presence)).clamp(0.0, 1.0);
+        let chord_scale = if self.pinned_h > 0 { 0.72 } else { 1.0 };
         if chord_mask > 0.01 {
-            self.large_chord(body, now, chord_mask, paint);
+            self.large_chord(backdrop, now, chord_mask * chord_scale, paint);
         }
+        paint.pop_clip();
     }
 
     /// Huge sounding chord behind the code when no cut sounds.
@@ -2882,12 +2946,13 @@ pub(crate) fn morph_row_cells(
         });
     }
 
-    // 2. Inserted tokens: type themselves in sequentially across `0.35..0.98`.
+    // 2. Inserted tokens: type themselves in sequentially across `0.42..0.96`
+    //    (after any growing vertical space has finished opening at `t = 0.42`).
     let n_added = diff.added.len();
-    let typed = if t < 0.35 || n_added == 0 {
+    let typed = if t < 0.42 || n_added == 0 {
         0
     } else {
-        (((t - 0.35) / 0.63).clamp(0.0, 1.0) * n_added as f32).ceil() as usize
+        (((t - 0.42) / 0.54).clamp(0.0, 1.0) * n_added as f32).ceil() as usize
     };
     for a in diff.added.iter().take(typed) {
         if u32::from(a.row) != row {
