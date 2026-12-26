@@ -25,8 +25,8 @@
 //! resonance against the mouth's) and gives the sound its nasal colour.
 //!
 //! The folds let the breath through in a pulse a period: they open,
-//! shut faster than they opened, and stay shut for the rest of it. How
-//! much of the period they are open and how sharply they shut go with
+//! shut in some seventh of the time, and stay shut for the rest of it. How
+//! much of the period they are open and how sharp its corners are go with
 //! the effort (the pressure under them): sung softly they are open two
 //! thirds of the period and close gently, and breath hisses through
 //! while they are open (breathy, dull); sung hard they are open under
@@ -123,6 +123,8 @@ const NOSE_WALLS: f32 = 0.99;
 /// The nose's widths (cm^2) from the palate to the nostrils: it widens
 /// into its cavities and narrows to the nostrils.
 const NOSE_AREAS: [f32; 8] = [0.6, 1.8, 2.8, 3.0, 2.6, 2.0, 1.6, 1.4];
+/// How wide the nostrils are (cm^2).
+const NOSTRILS: f32 = 1.4;
 /// How far a held vowel's mouth drifts towards its neighbour, at the
 /// least and the most (a share of the way), and how often it goes there
 /// and back (Hz), at the least and the most.
@@ -133,7 +135,7 @@ const DRIFTS: (f32, f32) = (0.12, 0.3);
 const COLLAR: f32 = 0.13;
 /// What the pockets either side of the collar (the piriform sinuses) take
 /// out where they ring themselves: dB, and how sharply.
-const POCKETS: (f32, f32) = (-14.0, 1.8);
+const POCKETS: (f32, f32) = (-14.0, 2.6);
 const WANDERS: (f32, f32) = (0.17, 0.33);
 
 /// A vowel: the tract's widths for it.
@@ -154,19 +156,19 @@ impl Vowel {
     fn areas(self) -> ([f32; 10], f32) {
         match self {
             Vowel::Aah => (
-                [1.2, 0.83, 0.58, 0.59, 1.2, 3.42, 6.21, 7.0, 5.15, 2.83],
-                0.35,
+                [1.23, 0.72, 0.45, 0.47, 1.04, 3.16, 5.76, 5.98, 5.42, 4.23],
+                0.44,
             ),
             Vowel::Ooh => (
-                [7.98, 1.18, 0.33, 0.34, 0.7, 1.13, 1.88, 2.14, 0.68, 0.25],
-                0.2,
+                [7.97, 1.61, 0.53, 0.74, 2.34, 3.43, 3.82, 2.1, 0.47, 0.25],
+                0.5,
             ),
             Vowel::Eeh => (
-                [6.93, 5.48, 5.4, 5.62, 3.09, 1.6, 0.98, 1.0, 1.54, 1.71],
-                0.18,
+                [1.2, 2.27, 4.76, 7.85, 7.68, 4.03, 2.34, 1.92, 1.21, 0.78],
+                0.49,
             ),
             Vowel::Oh => (
-                [1.2, 0.53, 0.34, 0.36, 0.77, 2.4, 4.28, 4.7, 2.75, 0.94],
+                [1.2, 0.47, 0.29, 0.35, 0.88, 2.64, 4.16, 3.93, 2.15, 0.82],
                 0.5,
             ),
         }
@@ -462,7 +464,8 @@ impl Person {
             long,
             throat: 1.0 + 0.1 * near(2),
             bends,
-            collar: between(3, 0.75, 1.3),
+            // (A shorter tract's collar is wider for it: women ring less.)
+            collar: between(3, 0.75, 1.3) * (0.19 / long).max(1.0).powi(2),
             pockets: 4500.0 * 0.19 / long * (1.0 + 0.08 * near(4)),
             velum: between(41, 0.7, 1.3),
             off: 24.0 * near(5),
@@ -589,9 +592,10 @@ struct Singer {
     drift: (f32, f32),
     drifts: (f32, f32),
     drifted: f32,
-    /// The flow's and the lips' low-passes, as they are now.
+    /// The flow's, the lips' and the nostrils' low-passes, as they are now.
     corners: f32,
     lip: f32,
+    rim: f32,
     gap: f32,
     hiss: f32,
     /// Its own: cents off, samples late, how fast its folds catch.
@@ -696,6 +700,7 @@ impl Singer {
             drifted: 0.0,
             corners: 0.2,
             lip: 0.4,
+            rim: 0.4,
             gap: 0.3,
             hiss: 0.0,
             late: 0,
@@ -780,7 +785,9 @@ impl Singer {
             }
             let e = self.press.clamp(0.0, 1.0);
             self.corners = pole(inside, 1200.0 + 9000.0 * e * e);
-            self.lip = pole(inside, 3500.0);
+            let mouth = self.wide.get(self.n.clamp(2, MOST) - 1).copied();
+            self.lip = pole(inside, turns_back(mouth.unwrap_or(1.0)));
+            self.rim = pole(inside, turns_back(NOSTRILS));
             self.gap = pole(inside, 1800.0);
             // (A mouth is a tenth of a second and more going from a
             // vowel to another, and sets off and arrives gently: the
@@ -872,7 +879,7 @@ impl Singer {
         // harder.
         let e = self.press.clamp(0.0, 1.0);
         let open = 0.72 - 0.32 * e;
-        let shuts = open * (0.3 - 0.2 * e);
+        let shuts = open * (0.18 - 0.05 * e);
         let opens = open - shuts;
         let p = self.phase;
         let flow = if p < opens {
@@ -901,7 +908,7 @@ impl Singer {
             self.back.first().copied().unwrap_or(0.0),
             self.out.get(n - 1).copied().unwrap_or(0.0),
         );
-        let at_folds = 0.85 - 0.25 * through_folds;
+        let at_folds = 0.88 - 0.25 * through_folds;
         // The lips: long waves turn back upside down, the rest is let
         // out.
         self.lips += self.lip * (last - self.lips);
@@ -942,7 +949,7 @@ impl Singer {
                 *w = joint * (up - down);
             }
             let top = at(&self.up, nose - 1);
-            self.nostrils += self.lip * (top - self.nostrils);
+            self.nostrils += self.rim * (top - self.nostrils);
             self.up.copy_within(0..nose - 1, 1);
             self.down.copy_within(1..nose, 0);
             for (up, w) in self.up.iter_mut().skip(1).zip(&wn).take(nose - 1) {
@@ -1074,6 +1081,14 @@ fn dip(inside: f32, hz: f32) -> [f32; 4] {
     ]
 }
 
+/// Up to where (Hz) an open end `wide` (cm^2) turns a wave back: a narrow
+/// one keeps more of its top in, a wide one lets it go. (A one-pole that
+/// comes as late as the end's own bit of outside air, .6 of its radius.)
+fn turns_back(wide: f32) -> f32 {
+    let radius = (wide.max(0.2) * 1e-4 / std::f32::consts::PI).sqrt();
+    (C / (std::f32::consts::TAU * 1.2 * radius)).clamp(3000.0, 16_000.0)
+}
+
 /// How loud a tract shaped `wide` rings to the folds' pulses: what its
 /// lips let out of one tap at its folds, as far as a pulse's own
 /// strength lies (which falls away over some 600 Hz), root mean square
@@ -1086,6 +1101,7 @@ fn rings(inside: f32, n: usize, wide: [f32; MOST], velum: f32) -> f32 {
     s.aim = wide;
     s.nose(velum);
     (s.level, s.level_to) = (1.0, 1.0);
+    s.looked = LOOKS;
     s.joints();
     if let Some(first) = s.out.first_mut() {
         *first = 1.0;
@@ -1402,6 +1418,7 @@ impl Singers {
         (s.n, s.wide, s.to, s.then, s.near) = (n, wide, wide, wide, wide);
         s.aim = wide;
         (s.level, s.level_to) = (1.0, 1.0);
+        s.looked = LOOKS;
         s.joints();
         s.out[0] = 1.0;
         (inside, (0..len).map(|_| s.tick(inside)).collect())
@@ -2127,6 +2144,7 @@ crate::restore_fields!(Singer {
     drifted,
     corners,
     lip,
+    rim,
     gap,
     hiss,
     late,

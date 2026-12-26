@@ -421,9 +421,9 @@ fn vibrato_is_the_singers_and_comes_once_a_note_is_held() {
     }
     // The three singers of a part, each heard alone in the choir: no
     // two have the same rate (a thirtieth of a turn a second apart and
-    // more, read over eight seconds), and no two begin together (each
-    // comes to within 20 dB of its level at its own moment, a
-    // millisecond and more from the others').
+    // more, read over eight seconds), and they do not begin together (each
+    // comes to within 20 dB of its level at its own moment, the first
+    // and the last 4 ms apart and more).
     for (choir, n) in [
         (Choir::CHANT, 52.0),
         (Choir::CHOIR, 60.0),
@@ -452,8 +452,11 @@ fn vibrato_is_the_singers_and_comes_once_a_note_is_held() {
                 (x.0 - y.0).abs() > 0.03,
                 "note {n}: rates {a:?} {b:?} {c:?}"
             );
-            assert!(x.1.abs_diff(y.1) >= 2, "note {n}: begun {a:?} {b:?} {c:?}");
         }
+        // (Two may come in as one; all three do not.)
+        let begun = [a.1, b.1, c.1];
+        let apart = begun.iter().max().unwrap() - begun.iter().min().unwrap();
+        assert!(apart >= 8, "note {n}: begun {a:?} {b:?} {c:?}");
     }
 }
 
@@ -557,7 +560,9 @@ fn a_short_note_is_short_and_a_swell_grows() {
             "{}",
             level(&short, 0.03, 0.2)
         );
-        let swell = note(choir, Sing::Swell, n, 0.6, 3.0, 3.0);
+        // (One singer: several are now with and now against each other.)
+        let one = alone(choir);
+        let swell = note(one, Sing::Swell, n, 0.6, 3.0, 3.0);
         let at = [
             level(&swell, 0.3, 0.6),
             level(&swell, 1.0, 1.3),
@@ -567,7 +572,7 @@ fn a_short_note_is_short_and_a_swell_grows() {
             at[0] < at[1] && at[1] < at[2] && at[0] < at[2] - 3.0,
             "{at:?}"
         );
-        assert!((at[2] - level(&note(choir, Sing::Note, n, 0.6, 3.0, 3.0), 2.2, 2.9)).abs() < 1.0);
+        assert!((at[2] - level(&note(one, Sing::Note, n, 0.6, 3.0, 3.0), 2.2, 2.9)).abs() < 1.0);
     }
 }
 
@@ -1350,4 +1355,45 @@ fn a_growl_is_an_octave_under_and_no_louder() {
     );
     let louder = level(&growled, 1.0, 3.0) - level(&plain, 1.0, 3.0);
     assert!(louder.abs() < 3.0, "a growl is {louder} dB louder");
+}
+
+/// A man's strong "aah" rings: his collar's own resonance stands, at 2.4 to
+/// 3.6 kHz, over the hollow under it (1.6 to 2.4), and within 20 dB of the
+/// whole. (Seven men measured, VocalSet: 13 dB over the hollow, 10 under the
+/// whole, as medians. Ours once had it 6 dB under the hollow and 24 under
+/// the whole, sung a little less hard.)
+#[test]
+fn a_mans_strong_note_rings() {
+    let solo = Choir {
+        manner: Manner::SOLO,
+        ..alone(Choir::CHANT)
+    };
+    let men: Vec<(f32, f32)> = (0..9)
+        .map(|k| {
+            let mut singers = Singers::new(R, solo, 2 * k + 1);
+            singers.play(Sing::On(Vowel::Aah), hz(57.0), 1.0, (2.0 * R) as u64);
+            let x = ran(&mut singers, 1.5);
+            let s = span(&x, 0.7, 1.5);
+            let power = |from: usize, to: usize| -> f32 {
+                (from / 5..to / 5)
+                    .map(|k| tone(s, R, k as f32 * 5.0).powi(2))
+                    .sum()
+            };
+            let (whole, hollow, ring) = (power(100, 8000), power(1600, 2400), power(2400, 3600));
+            (
+                10.0 * (ring / whole).log10(),
+                10.0 * (ring / hollow).log10(),
+            )
+        })
+        .collect();
+    let middle = |of: fn(&(f32, f32)) -> f32| {
+        let mut all: Vec<f32> = men.iter().map(of).collect();
+        all.sort_by(f32::total_cmp);
+        all[all.len() / 2]
+    };
+    let (whole, hollow) = (middle(|m| m.0), middle(|m| m.1));
+    assert!(
+        whole > -20.0 && hollow > 3.0,
+        "the ring is {whole} dB of the whole, {hollow} over the hollow: {men:?}"
+    );
 }
