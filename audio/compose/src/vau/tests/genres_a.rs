@@ -748,7 +748,7 @@ fn sung_as_written(
 
 struct Concerto {
     wrong: Vec<String>,
-    /// Notes of the solo and the violins their players do not have.
+    /// Notes their players do not have.
     outside: Vec<String>,
     /// The ritornello: whole at home first and last, and elsewhere between.
     round: bool,
@@ -804,7 +804,7 @@ fn concerto(p: &Played) -> Concerto {
     let _ = play::score(&p.song);
     let written = std::mem::take(&mut *play::REACHED.lock().unwrap());
     let outside = (written.iter())
-        .filter(|(who, ..)| matches!(&**who, "solo" | "violins"))
+        .filter(|(who, ..)| who != "keys")
         .filter_map(|(who, (lo, hi), _, line)| {
             let out = line.iter().filter(|n| !(*lo..=*hi).contains(&n.2));
             let n = out.count();

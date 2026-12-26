@@ -113,21 +113,32 @@
   (if (< (- 0 (furthest piece 1 -1)) low-edge) (fg-stepped piece 7)
     (if (< (+ low-edge 12) (furthest piece 1 1)) (fg-stepped piece -7) piece)))
 (op ct-reached (piece low-edge high-edge) here
-  (item-by-item (vau (n k all) there '(,(ct-folded (ct-degree n) low-edge high-edge) ,@n)) piece))
+  (item-by-item (vau (n k all) there
+    (if (is (called n) '-) n '(,(ct-folded (ct-degree n) low-edge high-edge) ,@n))) piece))
+; A bar of it on one step after another, where the violins have it; `-` is a bar
+; of rest.
+(op here-and-there ('shifts m) here
+  (let m (written-out m here))
+  (let low-edge (ct-lowest (the key here)))
+  '(tune ,@(ct-strewn m shifts 1 low-edge)))
+(op ct-strewn (m shifts k low-edge) here
+  (if (< (count shifts) k) '(none)
+    '(all ,@(if (is (nth shifts k) '-) '(tune (- 4))
+              (ct-reached (ct-seated (fg-stepped m (eval (nth shifts k) here)) low-edge) low-edge (+ low-edge 12)))
+      ,@(ct-strewn m shifts (+ k 1) low-edge))))
 ; ---- The band ----
 ; One player's part of what is woven.
 (op sung-by ('who 'woven-now) here (eval (nth (ct-part (source woven-now here) who 1) 1) here))
 (op ct-part (all who k) here (if (is (called (nth all k)) who) (nth all k) (ct-part all who (+ k 1))))
 (op struck-by ('stroke 'm) here
-  (if (is stroke 'plain) (eval m here)
-    (if (is stroke 'octaves) (eval '(par (pulse "x-------x-------" ,m) (pulse "----x-x-----x-x-" (high ,m))) here)
-      (eval '(pulse ,stroke ,m) here))))
+  (if (is stroke 'plain) (eval m here) (eval '(pulse ,stroke ,m) here)))
 ; Whoever strikes again and again holds the last chord with the others.
 (op last-chord-held (m) here
   (let whole-bars (- (eval (nth m 1) here) 1))
   (item-by-item (vau (l k all) there
       (if (form-says l 'bass) '(bass (seq (take ,whole-bars ,(nth l 1)) (skip ,whole-bars (sung-by bass weave))))
-        (if (form-says l 'keys) '(keys (seq (take ,whole-bars ,(nth l 1)) (skip ,whole-bars ,(nth (nth l 1) 2)))) l))) m))
+        (if (form-says l 'cellos) '(cellos (seq (take ,whole-bars ,(nth l 1)) (skip ,whole-bars (high (sung-by bass weave)))))
+        (if (form-says l 'keys) '(keys (seq (take ,whole-bars ,(nth l 1)) (skip ,whole-bars ,(nth (nth l 1) 2)))) l)))) m))
 ; ==== Writing one ====
 ; The plan: tonic, mode, the fifth's key and the other key (semitones
 ; from home, its mode, its degree here), and what the song is made of: two
@@ -242,7 +253,7 @@
     (rewrite way (spun-from ground (chords (1 1)) ,steps-on))
     ,@(if (= k 1) '(l) '(l
       (rewrite knock (back-to ritornello) (first-notes 4) kept-back
-        (in-sequence (steps - - ,@(each i (- long 2) (if (= (mod i 2) 1) (nth steps-on i) '-)))))
+        (here-and-there (steps - - ,@(each i (- long 2) (if (= (mod i 2) 1) (nth steps-on i) '-)))))
       (rewrite tread fuller fuller) (rewrite harmony fuller)))
     (rewrite solo-scene ,(if last-one '(as-a rise) '(as-a quiet)) (as-long-as way) (hotter ,(pick 0.03 0.05 0.07))
       ,@(if (= k 2) '(l (joined-by (violins (with (loud -5) (free knock))))) '(l))
@@ -264,15 +275,17 @@
   (let meter (a-meter))
   (let plan (a-plan meter))
   (let bpm (a-tempo))
-  (let start (pick 0 0 1))
+  ; (The soloist may begin, alone, where any has the tune as it is.)
+  (let start (if (< (eval (nth plan 1) here) 9) (pick 0 0 1 1) 0))
   (let form (ct-form))
   (let n (- (count form) 1))
   ; (How the bass goes in this song: as it finds its way, walking, running,
   ; or on one note a half bar: repeated, dotted as the French do, a long and
-  ; two short, thumped with its octave after, or pushing into the beat.)
+  ; two short, thumped with the cellos an octave over it after, or pushing into the beat.)
   (let low-way (pick '(w free plain) '(w walking plain) '(w running plain) '(w broad "x-x-x-x-x-x-x-x-") '(w broad "x--xx--xx--xx--x")
                      '(w broad octaves) '(w broad "x---x-x-x---x-x-") '(w walking "x-xxx-xxx-xxx-xx") '(w broad "x-----x-x-----x-") '(w free plain)))
-  (let stroke (nth low-way 2))
+  (let octaves (is (nth low-way 2) 'octaves))
+  (let stroke (if octaves "x-------x-------" (nth low-way 2)))
   (let chord-stroke (pick "x---x---x---x---" "x-------x---x---" "x-xxx-xxx-xxx-xx" "x-x-x-x-x-x-x-x-" "x-------x-------" "--x---x---x---x-"))
   ; (In three, four bars are three of the clock's: the last solo is as long
   ; as makes them whole.)
@@ -292,7 +305,7 @@
     (phrase tutti
       (section 8 ,(if (= start 1) 'full 'open) ,(pick 0.82 0.8 0.78 0.81) (over ground)
         (rewrite weave (woven strings ground))
-        (violins (sung-by violins weave)) (violas (sung-by violas weave)) (cellos (high (sung-by bass weave)))
+        (violins (sung-by violins weave)) (violas (sung-by violas weave)) (cellos ,(if octaves '(struck-by "----x-x-----x-x-" (high (sung-by bass weave))) '(high (sung-by bass weave))))
         (bass (struck-by ,stroke (sung-by bass weave))) (keys (pulse ,chord-stroke (low ground)))))
     ; What the soloist makes of it, and who goes along.
     (phrase figure ritornello)
