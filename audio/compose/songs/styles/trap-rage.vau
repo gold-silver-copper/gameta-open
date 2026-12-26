@@ -88,7 +88,7 @@
   (let at-last (if (= order 3) (if (is (nth '(x ,@soon none) 1) 'feint) '(l) (pick '(l) '(l feint))) (if (count soon) (pick '(l) (if (is (nth soon 1) 'alone) '(l feint) '(l alone))) (pick '(l alone) '(l) '(l feint)))))
   (let has-alone (+ (is (nth '(x ,@soon none) 1) 'alone) (is (nth '(x ,@at-last none) 1) 'alone)))
   (let has-feint (+ (is (nth '(x ,@soon none) 1) 'feint) (is (nth '(x ,@at-last none) 1) 'feint)))
-  ; (Two songs in five have no fade: the hook goes home by itself, and then one
+  ; (Every second song has no fade: the hook goes home by itself, and then one
   ; blow of everybody rings out in the hall.)
   (let last-blow '(section 8 close ,(warmish 0.7) (over (seq (take 6 way) (chords (1 2 open))))
     (lead (seq (take 6 (free theme)) (tune (1 4) (- 4)))) (low808 (seq (tune (- 24)) (low (low (low (tune (1 8 hard)))))))
@@ -198,5 +198,6 @@
         '(section 8 close ,(warmish 0.33) (over way) (keys (leave 4 (loop wall))) (lead (leave 4 (loop (free theme)))))
         '(section 8 close ,(warmish 0.25) (over way) (lead (leave 4 (loop (far (free theme))))))
         '(section 8 close ,(warmish 0.36) (over way) (held (leave 4 (loop (low way)))) (lead (leave 4 (loop (free theme)))))
+        last-blow
         last-blow
         last-blow))))
