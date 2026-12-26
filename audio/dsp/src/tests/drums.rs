@@ -1477,8 +1477,16 @@ fn a_pressed_drum_is_thicker_and_its_ghosts_stay_soft() {
 #[test]
 fn a_live_cymbal_varies_per_stroke_while_a_steady_plate_stays_even() {
     use crate::drum::{Metal, MetalTone};
+    let tone = MetalTone {
+        wash: 0.0,
+        sizzle: 0.0,
+        stick: 0.0,
+        bloom: 0.0,
+        ring: 0.12,
+        ..MetalTone::HAT
+    };
     let hit_rms = |steady: bool| -> Vec<f32> {
-        let mut m = Metal::new(RATE, 11, MetalTone::HAT);
+        let mut m = Metal::new(RATE, 11, tone);
         if steady {
             m = m.steady();
         }
@@ -1502,7 +1510,7 @@ fn a_live_cymbal_varies_per_stroke_while_a_steady_plate_stays_even() {
         "live hat stroke range {live_rng:.2} dB"
     );
     assert!(
-        steady_rng < 0.5,
-        "steady hat stroke range {steady_rng:.2} dB should stay tight"
+        steady_rng < 0.05,
+        "steady hat stroke range {steady_rng:.2} dB should stay constant"
     );
 }
