@@ -66,8 +66,8 @@
   (let haze '(held (loop (low way))))
   ; What a drop has that the one before had not; no two of a song the same.
   (let seven-things '(all
-    (l (rewrite ticks-on (back-to all-ticks) (in-bar 2 (ratchet 4 1)) (in-bar 6 (ratchet 4 4))))
-    (l (rewrite ticks-on (back-to all-ticks) thinned))
+    (l (rewrite ticks-on as-written (in-bar 2 (ratchet 4 1)) (in-bar 6 (ratchet 4 4))))
+    (l (rewrite ticks-on as-written thinned))
     (l (rewrite low-line (in-bar 2 jumped) (in-bar 4 (slid -1))))
     (l (rewrite low-line (in-bar 2 leant-on) (in-bar 3 leant-on)))
     (l (rewrite claps (in-bar 2 (snared "--------X--o--x-")) (in-bar 6 (snared "-------oX---x---"))))
@@ -82,21 +82,21 @@
   ; (Besides its drops: the 808 by itself, a drop that breaks off, both of them
   ; or neither; soon after the hook has come in, or late, before the last build.)
   (let soon (pick '(l) '(l) '(l alone) '(l feint)))
-  (let at-last (pick '(l alone) '(l) '(l feint)))
+  ; (Never the same one twice.)
+  (let at-last (if (count soon) (pick '(l) (if (is (nth soon 1) 'alone) '(l feint) '(l alone))) (pick '(l alone) '(l) '(l feint))))
   (let has-alone (+ (is (nth '(x ,@soon none) 1) 'alone) (is (nth '(x ,@at-last none) 1) 'alone)))
   (let has-feint (+ (is (nth '(x ,@soon none) 1) 'feint) (is (nth '(x ,@at-last none) 1) 'feint)))
   '(page
     (use "rewriting")
     (use "forms")
     (use "trapping")
-    (phrase motif ,the-hook)
-    (phrase theme motif)
-    (phrase reply ,(eval '(answering ,the-hook ,the-way 0) here))
+    (phrase theme ,the-hook)
+    ; (Nobody hears it before the song has written it.)
+    (phrase reply (tune (- 4)))
     (phrase way ,the-way)
     (phrase break-beat ,(groove-of (pick 'half 'back)))
     (phrase run (razor break-beat "abcd" "efgh" "ijkl" "mnop"))
-    (phrase uncut (seq run run run run))
-    (phrase cuts uncut)
+    (phrase cuts (seq run run run run))
     (phrase habit (then (in-bar 1 (,(pick 'stuttered 'hiccuped) ,(pick 2 3))) (in-bar ,(pick 3 4) (,(pick 'rolled 'hiccuped) 4))))
     (phrase low-line ,(a-low-line))
     (phrase deep (low (low (low low-line))))
@@ -104,14 +104,13 @@
     (phrase snap (grid (clap ,(pick "--------X-------" "-------oX-------"))))
     (phrase claps (seq ,@(each k 8 'snap)))
     (phrase tick (grid (hats (join ,(pick "x--o" "x---") ,(pick "x---" "x--o") ,(pick "x--o" "x-2-") "x--o"))))
-    (phrase all-ticks (seq ,@(each k 8 'tick)))
-    (phrase ticks-on all-ticks)
+    (phrase ticks-on (seq ,@(each k 8 'tick)))
     (phrase hat-line (pocket ,(pick 0.9 1.0 1.1) ,(pick 0.8 0.95) feet ticks-on))
     (phrase climb (section 4 rise ,(warmish 0.57) (over way)
       (tape (build 4 (loop cuts))) (clap (gathering clap ,(pick 1 2))) (hats (gathering hats ,(pick 2 3))) ,@(pick '(l (breath 1)) '(l (out 1 clap hats)) '(l (out 1 clap hats tape)))))
     (phrase drop (section 8 full ,(warmish 0.79) (over way)
       (tape (loop cuts)) (low808 (loop deep)) (growl (loop (low (low (rooted low-line))))) (kick (loop feet)) (clap (loop claps)) (hats (loop hat-line))
-      (at 5 (rewrite habit moved-on) (rewrite cuts (back-to uncut) habit))))
+      (at 5 (rewrite habit moved-on) (rewrite cuts as-written habit))))
     ,@(if has-alone '(l (phrase alone (section 4 still ,(warmish 0.36) (over way) (low808 (loop deep)) (growl (loop (low (low (rooted low-line))))) ,@(pick '(l) '(l (held (loop (low way)))))))) '(l))
     ,@(if has-feint '(l (phrase feint (section 4 full ,(warmish 0.72) (over way) (low808 (loop deep)) (kick (loop feet)) (clap (loop claps)) (lead (loop (free theme))) (breath 2)))) '(l))
     (phrase syrup (section 8 quiet ,(warmish 0.41) (over way)
@@ -143,10 +142,10 @@
           drop
           ,@soon
           ,@(it-becomes '(e augmented) turn mode 'plain)
-          (rewrite cuts (back-to uncut) screwed)
+          (rewrite cuts as-written screwed)
           syrup
-          ,@(it-becomes '(e (back-to motif) ,(new-ends)) turn mode 'plain)
-          (rewrite cuts (back-to uncut) habit)
+          ,@(it-becomes '(e as-written ,(new-ends)) turn mode 'plain)
+          (rewrite cuts as-written habit)
           climb
           ,@second-thing
           (rewrite reply (answering theme way))
@@ -155,17 +154,17 @@
         ; (Slow at once; then twice at speed, the second time far off.)
         '(s
           ,@(it-becomes '(e augmented) turn mode 'plain)
-          (rewrite cuts (back-to uncut) screwed)
+          (rewrite cuts as-written screwed)
           syrup
-          ,@(it-becomes '(e (back-to motif) ,(new-ends)) turn mode 'plain)
-          (rewrite cuts (back-to uncut) habit)
+          ,@(it-becomes '(e as-written ,(new-ends)) turn mode 'plain)
+          (rewrite cuts as-written habit)
           climb
           (rewrite habit moved-on)
           ,@first-thing
           (rewrite drop (hotter 0.04) (joined-by (lead (loop (free theme)))))
           drop
           ,@soon
-          ,@(it-sinks '(e (back-to motif) ,(far-off)) turn mode 'plain)
+          ,@(it-sinks '(e as-written ,(far-off)) turn mode 'plain)
           ,@second-thing
           (rewrite reply (answering theme way) sunken)
           (rewrite drop (hotter 0.03) (joined-by (other (loop reply))))
@@ -182,10 +181,10 @@
           (rewrite reply (answering theme way) sunken)
           (rewrite drop (hotter 0.03) (joined-by (other (loop reply))))
           drop
-          ,@(it-becomes '(e (back-to motif) augmented) turn mode 'plain)
-          (rewrite cuts (back-to uncut) screwed)
+          ,@(it-becomes '(e as-written augmented) turn mode 'plain)
+          (rewrite cuts as-written screwed)
           syrup
-          (rewrite cuts (back-to uncut) habit)))
+          (rewrite cuts as-written habit)))
       (rewrite tick (ratchet 4 6))
       ,@at-last
       climb

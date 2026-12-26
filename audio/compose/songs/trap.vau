@@ -55,4 +55,4 @@
 (op it-sinks (hows turn mode mark) here
   '(l (rewrite theme ,@hows sunken) (rewrite way (chorded theme ,turn ,mode ,mark) sunken)))
 (op it-comes-home (turn mode mark) here
-  '(l (rewrite theme (back-to motif)) (rewrite way (chorded theme ,turn ,mode ,mark) brought-home) (rewrite reply (answering theme way) restless)))
+  '(l (rewrite theme as-written) (rewrite way (chorded theme ,turn ,mode ,mark) brought-home) (rewrite reply (answering theme way) restless)))
