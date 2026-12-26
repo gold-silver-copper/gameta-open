@@ -256,9 +256,17 @@ fn shelf_for(g: &'static Genre, d: Draw) -> impl Fn(&str) -> Option<String> + Cl
     }
 }
 
-/// The page song `number` is when its kind is drawn so.
-fn written(g: &'static Genre, d: Draw, number: u64) -> Result<String, String> {
-    let shelf = shelf_for(g, d);
+/// The page song `number` is when its kind is drawn so, and how many steps it
+/// took to write.
+fn written(g: &'static Genre, d: Draw, number: u64) -> Result<(String, u32), String> {
+    written_from(g, shelf_for(g, d), number)
+}
+
+fn written_from(
+    g: &'static Genre,
+    shelf: impl Fn(&str) -> Option<String> + 'static,
+    number: u64,
+) -> Result<(String, u32), String> {
     let text = shelf(g.book).ok_or("no book")?;
     let genre = g.book.replace('-', " ");
     let mut ev = Eval::new(Box::new(shelf));
@@ -280,7 +288,8 @@ fn written(g: &'static Genre, d: Draw, number: u64) -> Result<String, String> {
             // (A player may be named in a phrase alone.)
             let all = c.list().and_then(|l| l.get(1..)).unwrap_or_default();
             let hired = all.iter().map(|n| books::hired(n, all));
-            Ok(page(&crate::vau::metre::fitted(hired.collect())))
+            let page = page(&crate::vau::metre::fitted(hired.collect()));
+            Ok((page, ev.steps()))
         }
         other => Err(format!("{number}: wrote {}", other.kind())),
     }
@@ -293,10 +302,12 @@ struct Played {
     /// Whose part the engine had to move by octaves.
     moved: Vec<String>,
     seconds: f64,
+    /// What its page took to write.
+    steps: u32,
 }
 
 fn played(g: &'static Genre, d: Draw, number: u64) -> Result<Played, String> {
-    let page = written(g, d, number)?;
+    let (page, steps) = written(g, d, number)?;
     let s = song("page", &page, shelf_for(g, d)).map_err(|e| format!("{number}: {e}"))?;
     play::MOVED.lock().unwrap().clear();
     let (score, said) = play::score(&s).map_err(|e| format!("{number}: {}", e.0))?;
@@ -309,6 +320,7 @@ fn played(g: &'static Genre, d: Draw, number: u64) -> Result<Played, String> {
         said,
         moved,
         seconds,
+        steps,
     })
 }
 
@@ -1198,6 +1210,10 @@ fn fugue(p: &Played, g: &'static Genre, d: Draw, number: u64) -> Option<Fugue> {
 const NUMBERS: std::ops::Range<u64> = 500..540;
 const ALL: std::ops::Range<u64> = 500..560;
 
+/// The steps half the songs of a kind are written in, at the most. (The dearest
+/// is thall's melodeath with 310,000 of the 2,000,000 any song may take.)
+const STEPS: f64 = 400_000.0;
+
 struct Of {
     played: Vec<Played>,
     faults: Vec<String>,
@@ -1459,10 +1475,16 @@ fn marks(g: &'static Genre) -> (Vec<String>, Vec<String>) {
                     size(old)
                 ),
             );
-            let secs = of.secs * 40.0 / 60.0;
+            // (What it costs to write is counted in steps: a clock tells as
+            // much of who else is on the machine, and is only read out.)
+            let steps = median(of.played.iter().map(|p| f64::from(p.steps)).collect());
             check(
-                secs <= 10.0,
-                format!("Q7 {kind} {secs:.2} s for 40 (old {:.2})", old.secs),
+                steps <= STEPS,
+                format!(
+                    "Q7 {kind} takes {steps:.0} steps to write, {:.2} s for 40 (old {:.2})",
+                    of.secs * 40.0 / 60.0,
+                    old.secs
+                ),
             );
             let slows = |of: &Of| share(&of.played, |p| p.page.contains("(slows 1)"));
             check(
@@ -1823,7 +1845,7 @@ fn every_voice_of_a_fugue_has_every_note_it_is_given() {
         .collect();
     assert!(wrong.is_empty(), "{}: {wrong:#?}", wrong.len());
     // Sung two octaves up it is caught.
-    let page = written(g, Draw::Kind("fugue"), 700).unwrap();
+    let page = written(g, Draw::Kind("fugue"), 700).unwrap().0;
     let up = page.replacen("(over ground) weave", "(high (high weave))", 1);
     assert_ne!(up, page);
     let s = song("page", &up, books::shelf).unwrap();
@@ -1833,6 +1855,7 @@ fn every_voice_of_a_fugue_has_every_note_it_is_given() {
         said: Vec::new(),
         moved: Vec::new(),
         seconds: 0.0,
+        steps: 0,
     };
     assert!(!not_theirs(&high).is_empty());
 }
