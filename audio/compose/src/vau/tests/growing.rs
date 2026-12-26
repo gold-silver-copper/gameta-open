@@ -491,6 +491,18 @@ fn keep_one(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
 
 fn every_edit_is_heard(p: &Piece) -> Wrong {
     for (k, v) in p.versions.iter().enumerate() {
+        // In the fugue the subject and counter bring their ground with
+        // them. Both voices are checked independently below: a silent
+        // change to one of them still fails, as does a silent ground alone.
+        if v.phrase == "ground"
+            && p.genre == "baroque"
+            && p.page.contains("(style fugue)")
+            && p.versions.iter().any(|other| {
+                other.from == v.from && matches!(other.phrase.as_str(), "subject" | "counter")
+            })
+        {
+            continue;
+        }
         let at = || format!("bar {} L{} {}", v.from + 1., v.by.0, v.said);
         let other = match reading(p, Some(k)) {
             Ok(s) => s,
@@ -932,6 +944,23 @@ fn one_edit_of_many_can_be_silent() {
     assert_eq!(every_edit_is_heard(&p), None);
     let p = by_hand(page.into());
     assert!(every_edit_is_heard(&p).unwrap().contains("rewrite verse"));
+}
+
+#[test]
+fn the_ground_cannot_change_silently_on_its_own() {
+    let page = WHOLE
+        .replace("(song whole", "(song whole (style fugue)")
+        .replace("theme", "subject")
+        .replace("(held (loop way))", "")
+        .replace("way", "ground")
+        .replace("(loop subject)", "(loop (free subject))");
+    let change = "(rewrite ground (back-to (chords (6 4) (2 4))))";
+    let check = |what: &str| {
+        let song = page.replacen("(rewrite subject rule)", what, 1);
+        every_edit_is_heard(&piece_of("baroque", 0, song).unwrap())
+    };
+    assert_eq!(check(&format!("{change} (rewrite subject rule)")), None);
+    assert!(check(change).unwrap().contains("is not heard"));
 }
 
 #[test]
