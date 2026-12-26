@@ -29,7 +29,8 @@
 //! Where each corner lies follows from the string's stiffness, by Valette's
 //! model of a string's losses with the figures measured on a cello's D
 //! string (Woodhouse, Euphonics 9.6.3); but for the violin's E, plain steel,
-//! which loses less.
+//! which loses less, and the cello's and the bass's lower strings, whose
+//! stiffness is not known and which recordings have brighter than that.
 //!
 //! **Weights are the model's newtons.** A plain bow here presses about
 //! 0.3 to 0.6 N on a violin, 1.2 to 2 N on a cello, 3 to 5 N on a bass,
@@ -51,6 +52,9 @@ use super::player::Ear;
 use super::string::Strung;
 
 /// The modes a box is known by: so many, lowest first.
+/// (Its two strongest, B1- and B1+, are taken half as sharp as they are
+/// measured on a bare box: with those a note that falls on one stood 6 to 9 dB
+/// out of its string, where a recorded instrument's notes differ by 3 to 5.)
 pub const SIGNATURE: usize = 8;
 
 /// The box: two plates, ribs and the air in them, as the bridge finds it.
@@ -342,8 +346,8 @@ impl Size {
             signature: [
                 (275.0, 18.0, 2.3, 1.4),
                 (405.0, 30.0, 0.8, 0.3),
-                (465.0, 38.0, 9.9, 1.6),
-                (550.0, 40.0, 15.8, 1.8),
+                (465.0, 22.0, 9.9, 1.6),
+                (550.0, 22.0, 15.8, 1.8),
                 (690.0, 35.0, 5.3, 1.0),
                 (820.0, 35.0, 7.3, 1.2),
                 (940.0, 32.0, 5.3, 0.9),
@@ -466,8 +470,8 @@ impl Size {
             signature: [
                 (225.0, 18.0, 1.65, 1.4),
                 (340.0, 30.0, 0.56, 0.3),
-                (395.0, 38.0, 7.0, 1.6),
-                (470.0, 40.0, 11.3, 1.8),
+                (395.0, 22.0, 7.0, 1.6),
+                (470.0, 22.0, 11.3, 1.8),
                 (590.0, 35.0, 3.8, 1.0),
                 (700.0, 35.0, 5.2, 1.2),
                 (800.0, 32.0, 3.8, 0.9),
@@ -543,7 +547,7 @@ impl Size {
                 z: 1.44,
                 ring: (3.2, 1.2),
                 stiff: 1.1e-4,
-                top: 1200.0,
+                top: 1900.0,
                 twist: 3.3,
             },
             Strung {
@@ -551,7 +555,7 @@ impl Size {
                 z: 1.0,
                 ring: (2.8, 1.2),
                 stiff: 7.5e-5,
-                top: 2100.0,
+                top: 2700.0,
                 twist: 3.3,
             },
             Strung {
@@ -559,7 +563,7 @@ impl Size {
                 z: 0.67,
                 ring: (2.2, 1.2),
                 stiff: 5.6e-5,
-                top: 3450.0,
+                top: 3700.0,
                 twist: 3.3,
             },
             Strung {
@@ -576,8 +580,8 @@ impl Size {
             signature: [
                 (98.0, 18.0, 0.35, 1.4),
                 (138.0, 30.0, 0.12, 0.3),
-                (172.0, 38.0, 1.5, 1.6),
-                (192.0, 40.0, 2.4, 1.8),
+                (172.0, 22.0, 1.5, 1.6),
+                (192.0, 22.0, 2.4, 1.8),
                 (224.0, 35.0, 0.8, 1.0),
                 (263.0, 35.0, 1.1, 1.2),
                 (298.0, 32.0, 0.8, 0.9),
@@ -679,7 +683,7 @@ impl Size {
                 z: 3.32,
                 ring: (4.5, 1.0),
                 stiff: 1.1e-4,
-                top: 760.0,
+                top: 1300.0,
                 twist: 2.5,
             },
             Strung {
@@ -687,7 +691,7 @@ impl Size {
                 z: 2.49,
                 ring: (4.0, 1.0),
                 stiff: 7.5e-5,
-                top: 1160.0,
+                top: 1800.0,
                 twist: 2.5,
             },
             Strung {
@@ -695,7 +699,7 @@ impl Size {
                 z: 1.83,
                 ring: (3.5, 1.0),
                 stiff: 5.6e-5,
-                top: 1700.0,
+                top: 2400.0,
                 twist: 2.5,
             },
             Strung {
@@ -703,7 +707,7 @@ impl Size {
                 z: 1.35,
                 ring: (3.0, 1.0),
                 stiff: 3.7e-5,
-                top: 2600.0,
+                top: 3500.0,
                 twist: 2.5,
             },
         ],
@@ -712,8 +716,8 @@ impl Size {
             signature: [
                 (60.0, 18.0, 0.11, 1.4),
                 (84.0, 30.0, 0.04, 0.3),
-                (105.0, 38.0, 0.48, 1.6),
-                (118.0, 40.0, 0.77, 1.8),
+                (105.0, 22.0, 0.48, 1.6),
+                (118.0, 22.0, 0.77, 1.8),
                 (137.0, 35.0, 0.26, 1.0),
                 (161.0, 35.0, 0.35, 1.2),
                 (182.0, 32.0, 0.26, 0.9),

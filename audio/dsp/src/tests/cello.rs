@@ -746,7 +746,7 @@ fn the_old_names_mean_the_cello_it_was_built_as() {
         assert_eq!(cello.strings[s].twist, 3.3);
     }
     assert_eq!((cello.length, cello.apart, cello.hair), (0.69, 0.25, 0.65));
-    assert_eq!(cello.body.signature[3], (192.0, 40.0, 2.4, 1.8));
+    assert_eq!(cello.body.signature[3], (192.0, 22.0, 2.4, 1.8));
     assert_eq!((cello.body.from, cello.body.apart), (360.0, 17.0));
     let p = cello.player;
     assert_eq!((p.plain, p.place, p.weight, p.bite, p.rise), (2.4, 0.105, 0.85, 1.4, 0.7));
