@@ -50,15 +50,19 @@ fn main() {
                 song.bpm,
                 chords.last().unwrap()
             );
+            println!("SCENES {:?}", scenes);
             if *heat < 0.62 {
+                if style == "lolicore" {
+                    println!("OLD {n} {:?}", vau::old_loli(n, &p));
+                }
                 continue;
             }
-            println!("SCENES {:?}", scenes);
+
             let last = p.beats.iter().map(|b| b.at).fold(0., f64::max);
             let notes: Vec<_> = p
                 .beats
                 .iter()
-                .filter(|b| b.at >= last - 0.25)
+                .filter(|b| b.at >= *from - 0.25)
                 .map(|b| {
                     (
                         &b.who,
@@ -108,6 +112,11 @@ fn main() {
                     Part::Tape { tape, .. } => {
                         for c in &tape.phrases {
                             hits.push((c.at.to_f64(), c.step.to_f64() * c.ground.len() as f64, -4));
+                        }
+                    }
+                    Part::Guitars(g) => {
+                        for q in &g.notes {
+                            hits.push((q.at.to_f64(), q.len.to_f64(), q.v.pitch.get()));
                         }
                     }
                     _ => println!("OTHER {name}"),

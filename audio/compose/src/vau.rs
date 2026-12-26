@@ -408,3 +408,17 @@ mod tests;
 #[cfg(test)]
 #[path = "vau/tests/witch_house.rs"]
 mod witch_house;
+
+pub fn old_loli(n: u64, now: &Piece) -> Result<(bool, bool, bool), String> {
+    let old = |name: &str| match name {
+        "world-lolicore" => Some(include_str!("old_loli.vau").to_string()),
+        "worlds" => Some("(let dialect 'lolicore)".to_string()),
+        _ => shelf(name),
+    };
+    let page = books::written("breakcore", n, old)?;
+    let original = song("page", &page, old).map_err(|e| e.to_string())?;
+    let beats = sounds(&original).map_err(|e| e.0)?;
+    let (score, _) = play::score(&original).map_err(|e| e.0)?;
+    let parts = score.parts().into_iter().eq(now.score.parts());
+    Ok((page == now.page, beats == now.beats, parts))
+}

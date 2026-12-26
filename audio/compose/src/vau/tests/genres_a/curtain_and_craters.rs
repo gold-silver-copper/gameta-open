@@ -262,6 +262,9 @@ fn breaks_off(p: &Piece) -> Vec<String> {
     if a.end(close) - last < 0.7 * a.keep {
         wrong.push("no silence after it".into());
     }
+    if a.end(close) - last > 2.1 * a.keep {
+        wrong.push("it is over long before it ends".into());
+    }
     wrong
 }
 
