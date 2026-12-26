@@ -75,6 +75,8 @@ pub enum Joint {
     Grown,
     /// Still in the section before.
     Late,
+    /// Holding what they struck there, and it dies away.
+    Held,
 }
 
 /// What is on a reel: told from another by its own text.

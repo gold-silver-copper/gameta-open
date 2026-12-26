@@ -1507,6 +1507,9 @@ fn bars_of(secs: f64, bpm: u32) -> Result<Q, Refused> {
 /// Seconds in which hands stop everything for a breath: quick, and no cut.
 const CHOKE: f64 = 0.08;
 
+/// How far what is held over a line has died away by its end (dB).
+const DIES: f32 = 12.0;
+
 /// How far under itself whoever grows begins (dB).
 const FAINT: f32 = -30.0;
 
@@ -1654,6 +1657,14 @@ impl Ride {
             grown.to(m.at, FAINT);
             grown.to(m.at.plus(m.len)?, 0.0);
             level = both(&level, &grown.line()?, |a, b| a + b)?;
+        }
+        for m in marks.iter().filter(|m| m.what == What::Joins(Joint::Held)) {
+            let end = m.at.plus(m.len)?;
+            let mut dies = Knots::default();
+            dies.to(m.at, 0.0);
+            dies.to(end, -DIES);
+            dies.to(end.plus(EDGE)?, 0.0);
+            level = both(&level, &dies.line()?, |a, b| a + b)?;
         }
         Ok(Ride {
             level,

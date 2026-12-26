@@ -690,22 +690,74 @@ fn written(text: &str) -> Result<play::Song, read::Fault> {
     super::super::as_written("page", text, shelf)
 }
 
-/// Every seam is heard, each at a line of its own and nowhere else.
+/// The lists that stand in this text one after another, not those in them.
+fn lists(text: &str) -> Vec<&str> {
+    let (mut out, mut deep, mut from) = (Vec::new(), 0, 0);
+    for (i, c) in text.char_indices() {
+        match c {
+            '(' => {
+                if deep == 0 {
+                    from = i;
+                }
+                deep += 1;
+            }
+            ')' => {
+                deep -= 1;
+                if deep == 0 {
+                    out.push(&text[from..=i]);
+                }
+            }
+            _ => {}
+        }
+    }
+    out
+}
+
+/// Every way of every seam is heard, each at a line and nowhere else: what is
+/// not, all of it.
 fn each_is_heard(text: &str) -> Result<(), String> {
     let s = written(text).map_err(|e| e.to_string())?;
     let lines = edges(&s);
+    let mut wrong = Vec::new();
     for k in 0.. {
         let (other, Some(said)) = without(text, Some(k)) else {
-            return Ok(());
+            break;
         };
-        let plain = written(&other).map_err(|e| e.to_string())?;
-        let (a, b) = apart(&plain, &s).ok_or_else(|| format!("{said} is not heard"))?;
-        let near = |t: &&f64| a >= **t - 2.1 && a <= **t + 0.05 && b >= **t - 0.6 && b <= **t + 2.1;
-        if !lines.iter().any(|t| near(&t)) {
-            return Err(format!("{said} is heard from {a} to {b}"));
+        let mut others = vec![(other, said.clone())];
+        let inner = &said[1..said.len() - 1];
+        let ways = lists(inner);
+        if ways.len() > 1 {
+            // (And each of its ways by itself: the seam as it is, but for that.)
+            let seams: Vec<&str> = lists(text)
+                .into_iter()
+                .find(|l| l.starts_with("(song "))
+                .map(|song| lists(&song[1..song.len() - 1]))
+                .unwrap_or_default();
+            let mut seams = seams.into_iter().filter(|l| l.starts_with("(seam "));
+            let whole = seams.nth(k).unwrap_or_default();
+            for way in lists(&whole[1..whole.len() - 1]) {
+                let less = whole.replacen(way, "", 1);
+                others.push((text.replacen(whole, &less, 1), format!("{way} in {said}")));
+            }
+        }
+        for (other, said) in others {
+            let plain = written(&other).map_err(|e| e.to_string())?;
+            let Some((a, b)) = apart(&plain, &s) else {
+                wrong.push(format!("{said} is not heard"));
+                continue;
+            };
+            let near =
+                |t: &&f64| a >= **t - 2.1 && a <= **t + 0.05 && b >= **t - 1.1 && b <= **t + 2.1;
+            if !lines.iter().any(|t| near(&t)) {
+                wrong.push(format!("{said} is heard from {a} to {b}"));
+            }
         }
     }
-    Ok(())
+    if wrong.is_empty() {
+        Ok(())
+    } else {
+        Err(wrong.join("\n"))
+    }
 }
 
 const SINGERS: [&str; 3] = ["lead", "upper", "other"];
@@ -795,9 +847,10 @@ macro_rules! joined {
 
             #[test]
             fn its_seams_are_heard_where_they_stand() {
-                for (n, text) in pages($genre, $style, 6) {
-                    assert_eq!(each_is_heard(&text), Ok(()), "{n}\n{text}");
-                }
+                let wrong: Vec<String> = (pages($genre, $style, 8).iter())
+                    .filter_map(|(n, text)| Some(format!("{n}: {}", each_is_heard(text).err()?)))
+                    .collect();
+                assert!(wrong.is_empty(), "{}", wrong.join("\n"));
             }
 
             #[test]

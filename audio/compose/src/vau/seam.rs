@@ -346,7 +346,13 @@ pub(super) fn held(music: &mut Music) -> Result<(), Refused> {
             })
             .max_by_key(|c| c.0);
         for w in who.iter() {
-            hold(music, w, (o.at, o.len), on.map(|c| c.1))?;
+            if hold(music, w, (o.at, o.len), on.map(|c| c.1))? {
+                music.events.push(Event {
+                    part: Some(w.clone()),
+                    what: What::Joins(Joint::Held),
+                    ..o.clone()
+                });
+            }
         }
     }
     Ok(())
@@ -381,18 +387,19 @@ pub(super) fn staying(music: &Music, who: &str, line: Q, on: Option<Chord>) -> V
 
 /// What `who` struck last before the line, if it still sounds in the last bar,
 /// held over it for `len`; and whatever they play there comes after that.
+/// Whether anything was.
 fn hold(
     music: &mut Music,
     who: &str,
     (line, len): (Q, Q),
     on: Option<Chord>,
-) -> Result<(), Refused> {
+) -> Result<bool, Refused> {
     let ago = |e: &Event| e.at.plus(e.len).and_then(|t| line.minus(t));
     let sounds_on = (staying(music, who, line, on).iter())
         .filter_map(|i| music.events.get(*i))
         .any(|e| ago(e).is_ok_and(|d| d < Q::BAR));
     if !sounds_on {
-        return Ok(());
+        return Ok(false);
     }
     let to = line.plus(len)?;
     cut(&mut music.events, who, line, to)?;
@@ -412,5 +419,5 @@ fn hold(
             }
         }
     }
-    Ok(())
+    Ok(true)
 }
