@@ -496,6 +496,16 @@ fn the_sections_played_are_the_sections_written() {
                 .filter(|n| n.head() == Some("section"))
                 .cloned()
                 .collect();
+            // (One said by name is asked of below.)
+            if song
+                .list()
+                .unwrap()
+                .iter()
+                .skip(2)
+                .any(|l| l.word().is_some())
+            {
+                continue;
+            }
             all += written.len();
             let played = scenes(&page);
             assert!(
@@ -512,7 +522,7 @@ fn the_sections_played_are_the_sections_written() {
             }
         }
     }
-    println!("{all} sections of 280 songs, the same both ways");
+    println!("{all} sections, the same both ways");
     // And one said by name is there as often as it is played, as it then is.
     let page = "(use \"forms\")
 (phrase drop (section 1 full 0.5 (lead (tune (1 4)))))
@@ -2317,11 +2327,23 @@ fn a_bass_goes_somewhere_and_stays_in_its_key() {
 fn a_song_goes_somewhere_else_and_mostly_comes_back() {
     // (It looks for the second way a page has ready; a living song has none.)
     for genre in GENRES.into_iter().filter(|g| *g != "living") {
-        let mut back = 0;
+        let (mut back, mut written) = (0, 0);
         for n in 0..40 {
             let page = piece(genre, n).unwrap().page;
             let trees = read("page", &page).unwrap();
             let song = trees.iter().find(|t| t.head() == Some("song")).unwrap();
+            // (One that writes itself has no other way ready: its chords are
+            // written again as it goes, and end at home.)
+            if !page.contains("(phrase other-way ") {
+                let p = piece(genre, n).unwrap();
+                let ways = p.versions.iter().filter(|v| v.phrase == "way");
+                let last = ways.clone().last().map(|v| v.text.trim_end().to_owned());
+                assert!(ways.count() >= 2, "{genre} {n}: it stays where it is");
+                let last = last.unwrap();
+                assert!(last.ends_with("(1 1))"), "{genre} {n}: {last}");
+                (back, written) = (back + 1, written + 1);
+                continue;
+            }
             let away: Vec<bool> = (song.list().unwrap().iter())
                 .filter(|t| t.head() == Some("section"))
                 // (Where a section says what it stands on, a finale may
@@ -2350,7 +2372,7 @@ fn a_song_goes_somewhere_else_and_mostly_comes_back() {
             let page = piece(genre, *n).unwrap().page;
             page.split("(song ").nth(1).unwrap().contains("other-")
         });
-        assert!(there.count() >= 36, "{genre}");
+        assert!(there.count() + written >= 36, "{genre}");
         assert!(back >= 20, "{genre}: {back} of 40 come back");
     }
 }
@@ -2768,6 +2790,7 @@ fn the_tune_is_heard_as_it_is_and_a_genre_keeps_what_it_is_made_of() {
             for l in all.iter_mut().flat_map(|s| &mut s.1) {
                 *l = l.replace("(free line)", "line");
                 *l = l.replace("(free other-line)", "other-line");
+                *l = l.replace("(free theme)", "theme");
             }
             let full: Vec<_> = all.iter().filter(|s| s.0 == "full").collect();
             let plain = format!("({who} (loop {tune}))");
@@ -3213,7 +3236,7 @@ fn what_gave_them_all_away_no_longer_does() {
     use std::collections::BTreeSet;
     let mut falls = 0;
     for genre in GENRES {
-        let (mut bands, mut b_wins) = (BTreeSet::new(), 0);
+        let (mut bands, mut b_wins, mut two_ways) = (BTreeSet::new(), 0, 0);
         for n in 0..40 {
             let page = super::page(genre, n).unwrap();
             // (The top held three beats, leant on, and a step down.)
@@ -3228,6 +3251,7 @@ fn what_gave_them_all_away_no_longer_does() {
                 .map(|l| l.who.clone())
                 .collect();
             bands.insert(who);
+            two_ways += usize::from(page.contains("(phrase other-way "));
             let last = page.rsplit("(over ").next().unwrap_or_default();
             b_wins += usize::from(last.lines().next().is_some_and(|l| l.contains("other-way")));
             let mut seen: BTreeSet<String> = BTreeSet::new();
@@ -3255,9 +3279,9 @@ fn what_gave_them_all_away_no_longer_does() {
         }
         println!("{genre}: {} bands, B wins {b_wins}", bands.len());
         assert!(bands.len() >= 3, "{genre}: {} bands", bands.len());
-        // (A fugue and a concerto end at home, and a living song has no
-        // second way ready to end on.)
-        let least = if matches!(genre, "baroque" | "living") {
+        // (A fugue and a concerto end at home, and a song that writes itself
+        // has no second way ready to end on.)
+        let least = if genre == "baroque" || two_ways < 30 {
             0
         } else {
             3

@@ -5,6 +5,7 @@
 ; that can be sung, over chords held long, in a hall.
 (use "craft")
 (use "stage")
+(use "forms")
 (use "dungeon-synth-styles")
 (use (join 'dungeon-synth style))
 (op a-name () here

@@ -191,7 +191,7 @@ fn no_two_of_a_kind_are_alike() {
 /// Every note of a tune that is played is the degree that is lit for it, in
 /// one octave or another, and one after another they go up where the text does
 /// and down where it does. (Settled onto a chord they need not.)
-fn contour(p: &Piece) -> (usize, Vec<String>) {
+pub(super) fn contour(p: &Piece) -> (usize, Vec<String>) {
     let trees = read("page", &p.page).unwrap();
     let song = trees.iter().find(|t| t.head() == Some("song")).unwrap();
     let line = |head: &str| {
