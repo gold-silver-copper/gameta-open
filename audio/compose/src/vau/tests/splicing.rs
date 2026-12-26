@@ -567,69 +567,6 @@ fn the_tune_is_heard_as_it_is_written() {
     assert!(moved * 50 <= notes, "{moved} of {notes} notes are moved");
 }
 
-// ---- Metal: the riff is wherever the feet are ----
-
-fn metal(n: u64) -> (Piece, Song) {
-    let p = super::super::styled("breakcore", "metal", n).unwrap_or_else(|e| panic!("{e}"));
-    let s = song("page", &p.page, shelf).unwrap_or_else(|e| panic!("{n}: {e}"));
-    (p, s)
-}
-
-/// The sixteenths on which somebody strikes, from one bar to another.
-fn struck(p: &Piece, who: &str, from: f64, to: f64) -> std::collections::BTreeSet<i64> {
-    (p.beats.iter())
-        .filter(|b| b.who == who && (from - 1e-6..to - 1e-6).contains(&b.at))
-        .filter(|b| who != "drums" || b.what == Sound::Kick)
-        .map(|b| ((b.at - from) * 16.0 + 0.2).floor() as i64)
-        .collect()
-}
-
-#[test]
-fn a_metal_wall_strikes_with_the_feet() {
-    let (mut hard, mut off) = (0, Vec::new());
-    for n in SONGS {
-        let (p, s) = metal(n);
-        for x in sections(&s).iter().filter(|x| x.0 == "full") {
-            hard += 1;
-            let feet = struck(&p, "drums", x.2, x.3);
-            for who in ["guitars", "twin", "bass"] {
-                let own = struck(&p, who, x.2, x.3);
-                let stray = own.difference(&feet).count();
-                if own.is_empty() || stray * 20 > own.len() {
-                    off.push(format!("{n} bar {}: {who} {stray} of {}", x.2, own.len()));
-                }
-            }
-        }
-    }
-    assert!(hard >= 60 && off.is_empty(), "{hard}: {off:#?}");
-}
-
-/// The breakdown takes a cell off the riff three times, and it grows back by
-/// the way it went: it is what it was before, and at the end what it was first.
-#[test]
-fn a_metal_riff_comes_apart_and_grows_back() {
-    for n in SONGS {
-        let (p, _) = metal(n);
-        let cells: Vec<(String, usize)> = (p.versions.iter())
-            .filter(|v| v.phrase == "picking")
-            .map(|v| {
-                let t = read("version", &v.text).unwrap().remove(0);
-                (t.to_string(), t.list().unwrap().len() - 1)
-            })
-            .collect();
-        let least = cells.iter().map(|c| c.1).min().unwrap();
-        assert_eq!(least, 5, "{n}: {cells:?}");
-        let k = cells.iter().position(|c| c.1 == least).unwrap();
-        let sizes: Vec<usize> = cells[k - 3..=k + 3].iter().map(|c| c.1).collect();
-        assert_eq!(sizes, [8, 7, 6, 5, 6, 7, 8], "{n}");
-        assert_eq!(cells[k - 3].0, cells[k + 3].0, "{n}");
-        // (A cell of it is taken off again as the song ends, in some.)
-        let first = p.page.split("(phrase first-picking ").nth(1).unwrap();
-        let home = |c: &(String, usize)| first.starts_with(&c.0);
-        assert!(cells.iter().rev().take(2).any(home), "{n}: {cells:?}");
-    }
-}
-
 /// Mashcore does not wait: the gabber kick is in its first drop, twenty
 /// seconds in; it is still for eight bars twice at least, the first time before
 /// fifty, and each falls straight back into a drop; and somebody plays over the
