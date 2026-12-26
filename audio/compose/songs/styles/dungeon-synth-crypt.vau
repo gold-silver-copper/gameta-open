@@ -102,12 +102,10 @@
   ; ---- The order of the rooms ----
   ; 1: a room, the vault, and a room upside down; 2: upside down, and then the
   ; vault; 3: the vault at once, and every room after it; 4: one long room, that
-  ; somebody comes into and where the chant turns while it lasts; 5: as the first,
-  ; but the vault is soon, and two rooms are after it.
-  (let order (if second-verse (between 1 5) (pick 1 3 4)))
+  ; somebody comes into and where the chant turns while it lasts.
+  (let order (if second-verse (between 1 4) (pick 1 3 4)))
   (let long-one (if (= order 4) 1 (if (= order 3) 0 long-room)))
-  ; (6: nothing before the first room. Before a vault there is always something.)
-  (let opening (if (= order 3) (between 1 5) (between 1 6)))
+  (let opening (between 1 5))
   ; (Only the bell is with the first who sings, if there was more before.)
   (let first-bare (if long-one 0 (if (= order 3) 0 (+ (= opening 3) (= opening 4)))))
   (let first-room '(section ,(if long-one 8 4) still ,(warmth 0.33) (over way) ,(singer 1) ,bell-line ,@(if (+ first-bare (= order 4)) '(l) '(l ,(guest-of 1)))
@@ -133,9 +131,8 @@
   (let the-middle
     (if (= order 1) '(l room ,@(if second-verse (one-more 2) '(l)) ,@the-vault ,@(upside-down (if second-verse 3 2)))
     (if (= order 2) '(l room ,@(upside-down 2) (rewrite theme (back-to motif) wheeled) (rewrite way (harmonised-in-triads theme ,turn)) (rewrite toll counted) vault ,@(one-more (+ 1 after-it)))
-    (if (= order 5) '(l room ,@the-vault ,@(one-more 2) ,@(upside-down 3))
     (if (= order 3) '(l vault (rewrite theme wheeled) (rewrite toll counted) room ,@(upside-down 2) ,@(if second-verse (one-more (+ 1 after-it)) '(l)))
-      '(l room ,@the-vault ,@(upside-down 2) ,@(if second-verse (one-more (+ 1 after-it)) '(l))))))))
+      '(l room ,@the-vault ,@(upside-down 2) ,@(if second-verse (one-more (+ 1 after-it)) '(l)))))))
   '(page
     ; crypt: a chant on few notes, and a bell that counts its verses
     (use "forms")
@@ -169,12 +166,12 @@
         (harp ,harp-is (level ,(between -3 0)) (pan ,(pick 0.14 -0.14)) (room -8))
         (monks ,monks-are (level ,(between -6 -3)) (room -4))
         (bell ,bell-is (level ,(between -1 2)) (room -2)))
-      ,@(if (= opening 6) '(l) '(l ,(nth '(l
+      ,(nth '(l
         (section 4 open ,(warmth 0.24) (over way) ,bell-line ,organ-line)
         (section 4 open ,(warmth 0.22) (over way) ,(from-far (singer 2)))
         (section 4 open ,(warmth 0.29) (over way) ,organ-line ,(from-far (singer 2)) ,@(pick '(l) '(l (out 2 organ)) '(l (breath 1))))
         (section 4 open ,(warmth 0.69) (over way) ,organ-line ,@(if bass-too '(l ,bass-line) '(l)) ,(by-lead '(free theme)))
-        (section 4 open ,(warmth 0.27) (over way) ,bell-line ,monks-line ,(from-far (singer 2)) ,@(pick '(l) '(l (out 2 monks))))) opening)))
+        (section 4 open ,(warmth 0.27) (over way) ,bell-line ,monks-line ,(from-far (singer 2)) ,@(pick '(l) '(l (out 2 monks))))) opening)
       ; (In the vault the chant goes a note further round, twice.)
       ,@the-middle
       ; Home, everyone there, and against itself.
