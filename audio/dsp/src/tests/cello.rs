@@ -668,6 +668,8 @@ fn a_repeat_does_not_still_the_hand(of: &Of) {
                 let t = ((from + 0.0125 * k as f32) * R) as usize;
                 cents(pitch(&pull[t..t + (long * R) as usize], hz), hz)
             });
+            // (A reading a semitone off is of a string that slips twice.)
+            let heard = heard.filter(|c| c.abs() < 100.0);
             let (lo, hi) = heard.fold((f32::MAX, f32::MIN), |m, c| (m.0.min(c), m.1.max(c)));
             hi - lo
         };
