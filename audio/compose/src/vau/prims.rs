@@ -403,6 +403,8 @@ const PRIMS: &[(&str, Prim)] = &[
         c.fault("(rates 1 2 4) is how often a bass's mouth opens in each beat: (wobbled (rates 1 2 4) music)")
     }),
     ("wobbled", wobbled),
+    ("shape", super::turned::shape),
+    ("shaped", super::turned::shaped),
     // The song.
     ("section", section),
     ("song", super::play::song),
@@ -416,7 +418,7 @@ pub fn words() -> impl Iterator<Item = &'static str> {
     PRIMS.iter().map(|(n, _)| *n)
 }
 
-fn music(m: Music) -> R<Value> {
+pub(super) fn music(m: Music) -> R<Value> {
     Ok(Value::Music(Rc::new(m)))
 }
 
@@ -1322,18 +1324,24 @@ fn just_played(
         for s in ev.stretches.iter().filter(|s| s.from < to && s.to > from) {
             let (a, b) = (s.from.max(from), s.to.min(to));
             for line in &s.lines {
-                let part = line.slice(a.minus(s.begun)?, b.minus(s.begun)?)?;
-                let at = a.minus(from)?;
-                for e in &part.events {
-                    let there = at.plus(e.at)?;
+                // (Whoever is silent may have been so before these bars.)
+                for e in &line.events {
                     let still = match &e.what {
                         What::Hush => true,
                         What::Out(who) => who.iter().any(|w| **w == *name),
                         _ => false,
                     };
-                    if still {
-                        silent.push((there, there.plus(e.len)?));
-                    } else if e.part.as_deref() == Some(name) {
+                    let since = s.begun.plus(e.at)?;
+                    let until = since.plus(e.len)?.min(b);
+                    if still && since.max(a) < until {
+                        silent.push((since.max(a).minus(from)?, until.minus(from)?));
+                    }
+                }
+                let part = line.slice(a.minus(s.begun)?, b.minus(s.begun)?)?;
+                let at = a.minus(from)?;
+                for e in &part.events {
+                    let there = at.plus(e.at)?;
+                    if e.part.as_deref() == Some(name) {
                         out.events.push(Event {
                             at: there,
                             part: None,
@@ -1347,6 +1355,18 @@ fn just_played(
         }
         out.events
             .retain(|e| !silent.iter().any(|(a, b)| *a <= e.at && e.at < *b));
+        // (What ran into a silence was over there.)
+        for e in &mut out.events {
+            let end = e.at.plus(e.len)?;
+            let first = silent
+                .iter()
+                .map(|s| s.0)
+                .filter(|a| e.at < *a && *a < end)
+                .min();
+            if let Some(a) = first {
+                e.len = a.minus(e.at)?;
+            }
+        }
         out.events.sort_by_key(|e| e.at);
         Ok(out)
     };
@@ -2017,7 +2037,10 @@ fn tune(ev: &mut Eval, _: &Node, x: &[Node], here: &Here) -> R<Value> {
                     super::play::within(by, far, (-24.0, 24.0), "a note is bent by", "half steps")?;
                     bend = far as f32;
                 }
-                _ => return m.fault(format!("a note is not `{m}`")),
+                _ => match super::turned::mark(ev, m, out.len.0, len, here)? {
+                    Some(turned) => out.events.push(turned),
+                    None => return m.fault(format!("a note is not `{m}`")),
+                },
             }
         }
         let at = (here.world.now.plus(out.len.0)).map_err(|e| refused(n, e))?;
@@ -3207,23 +3230,30 @@ fn reel(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
     music(out)
 }
 
-/// `(wobbled sway music)`: a bass whose mouth opens and shuts as `sway` says, a
-/// phrase or a list `(rates 1 2 4 1/2)`: so many times in each beat, counted
-/// from where the music begins, round and round. Every item is a beat, so that
-/// no edit of the list moves the bar. 3 is a triplet; `1/2 1/2` one swell over
-/// two beats, and `1/2` alone the first half of it; 0 stays open, `-` stays
-/// shut; `(4 1/2)` is four at half the depth. Each is lit while it moves.
-fn wobbled(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
-    let [sway, x @ ..] = x else {
-        return call.fault("(wobbled (rates 1 2 4) music)");
-    };
-    let (mut list, mut names) = (sway.clone(), here.names.clone());
+/// A list as it is written, where it is said by a phrase's name, and the names
+/// it was written among.
+pub(super) fn said_as(n: &Node, here: &Here) -> (Node, Rc<super::eval::Names>) {
+    let (mut list, mut names) = (n.clone(), here.names.clone());
     for _ in 0..64 {
         let Some(Value::Phrase(p)) = list.word().and_then(|w| names.get(w)) else {
             break;
         };
         (list, names) = (p.0.clone(), p.1.clone());
     }
+    (list, names)
+}
+
+/// `(wobbled sway music)`: a bass whose mouth opens and shuts as `sway` says, a
+/// phrase or a list `(rates 1 2 4 1/2)`: so many times in each beat, counted
+/// from where the music begins, round and round. Every item is a beat, so that
+/// no edit of the list moves the bar. 3 is a triplet; `1/2 1/2` one swell over
+/// two beats, and `1/2` alone the first half of it; 0 stays open, `-` stays
+/// shut; `(4 1/2)` is four at half the depth. Each is lit while it moves.
+pub(super) fn wobbled(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
+    let [sway, x @ ..] = x else {
+        return call.fault("(wobbled (rates 1 2 4) music)");
+    };
+    let (list, names) = said_as(sway, here);
     let rates: Vec<Node> = match list.list() {
         Some([_, all @ ..]) if list.head() == Some("rates") && !all.is_empty() => (all.iter())
             .filter(|n| !matches!(n.form, Form::Remark(_)))

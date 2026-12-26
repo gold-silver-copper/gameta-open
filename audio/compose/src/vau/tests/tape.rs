@@ -1,7 +1,7 @@
 //! What a deck is told to play, whatever was done to the tape on the way.
 
 use super::*;
-use crate::pattern::score::{Edit, Part, Score, Tape};
+use crate::pattern::score::{Edit, Out, Part, Score, Tape};
 
 /// One bar's band: a kit on tape at the song's own speed.
 fn page(before: &str, bars: i64, body: &str) -> String {
@@ -456,7 +456,24 @@ fn one_edit_changes_the_break_and_the_sub_that_answers_it() {
     let a = of(include_str!("../../../songs/hand/razor-psalm.vau"));
     let b = of(include_str!("../../../songs/edits/razor-psalm.vau"));
     assert_eq!(a.parts().len(), b.parts().len());
+    // (How far each section is turned down goes by how loud all of it is: that
+    // is the desk's, and no player's.)
+    let played = |p: &Part| {
+        let mut p = p.clone();
+        let out = match &mut p {
+            Part::Voiced { out, .. } | Part::Tape { out, .. } => out,
+            Part::Pads(p) => &mut p.out,
+            Part::Wobble(w) => &mut w.out,
+            Part::Guitars(g) => &mut g.out,
+            Part::Kit(_) => return p,
+        };
+        if let Out::Strip(strip) = out {
+            strip.fader = Default::default();
+        }
+        p
+    };
     for ((name, x), (_, y)) in a.parts().iter().zip(b.parts()) {
+        let (x, y) = (played(x), played(y));
         let answers = name.starts_with("break") || *name == "sub";
         assert!(answers || x == y, "{name}");
         assert!(*name != "sub" || x != y);

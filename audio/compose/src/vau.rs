@@ -30,6 +30,7 @@ pub mod recoil;
 pub mod tape;
 pub mod tether;
 mod tunes;
+pub mod turned;
 mod unfold;
 mod voices;
 mod walk;
@@ -140,7 +141,7 @@ pub fn score(
 }
 
 /// The genres there is a book for, as a listener reads them.
-pub const GENRES: [&str; 8] = [
+pub const GENRES: [&str; 9] = [
     "breakcore",
     "trap",
     "dubstep",
@@ -149,6 +150,7 @@ pub const GENRES: [&str; 8] = [
     "dungeon synth",
     "baroque",
     "living",
+    "witch house",
 ];
 
 /// What a song has made of one of its phrases: the phrase from there on.
@@ -402,3 +404,7 @@ fn piece_of(genre: &'static str, number: u64, page: String) -> Result<Piece, Str
 
 #[cfg(test)]
 mod tests;
+
+#[cfg(test)]
+#[path = "vau/tests/witch_house.rs"]
+mod witch_house;

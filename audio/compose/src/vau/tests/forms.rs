@@ -136,6 +136,7 @@ every_style_has_forms_of_its_own! {
     black_metal "black metal" 0 of 1;
     dungeon_synth "dungeon synth" 0 of 1;
     baroque "baroque" 0 of 1;
+    witch_house "witch house" 0 of 1;
     living_1 "living" 0 of 2;
     living_2 "living" 1 of 2;
 }
