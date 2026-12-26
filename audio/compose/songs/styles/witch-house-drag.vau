@@ -93,7 +93,7 @@
       (key ,(pick 'f 'f# 'g 'g#) ,(pick 'phrygian 'harmonic 'locrian 'phrygian))
       (swing ,(pick 50 54 57))
       (seed ,(between 1 9999))
-      (hall ,(pick 6 6.8 7.6) 2)
+      (hall ,(pick 6 6.8 7.6) 2 0.85)
       (press 0 0.1)
       ,(a-world)
       (players
