@@ -94,7 +94,7 @@ fn a_gesture_is_rewritten_like_any_riff() {
     assert_eq!(of_edit("turned-round"), "(shape 1 1.4 (1.4 0.6) 0.6)");
     assert_eq!(of_edit("(traded 1 3)"), "(shape 1.4 1 0.6 (1.4 0.6))");
     assert_eq!(of_edit("(said-twice 2)"), "(shape 0.6 1 1 1.4 (1.4 0.6))");
-    assert_eq!(of_edit("(piece-at 4 -)"), "(shape 0.6 1 1.4 -)");
+    assert_eq!(of_edit("(piece-at 4 '-)"), "(shape 0.6 1 1.4 -)");
     // (About the middle of where they begin, 1.1.)
     assert_eq!(of_edit("wider"), "(shape 0.35 0.95 1.55 (1.55 0.35))");
     let back = of_edit("(then wider narrower)");
