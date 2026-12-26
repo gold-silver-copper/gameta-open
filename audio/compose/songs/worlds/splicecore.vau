@@ -96,8 +96,10 @@
          (cut-at ,(pick 6 7) ,(pick 2 3) ,(splicecore-how))
          (cut-at 8 4 (roll 4 0.85 0))))
 ; And the blade: one cut at a time, in the bar about to be heard.
+; (No scratch and no brake: a build or a way out may put its own on this tape,
+; and a tape has one hand on it at a time.)
 (op splicecore-by-hand () here
-  (pick '(scratch 1) '(roll 4 0.85 1) 'backwards '(transpose 7) 'brake '(roll 3 1 2) '(again 1/8) '(transpose -12)))
+  (pick '(roll 4 0.85 1) 'backwards '(transpose 7) '(roll 3 1 2) '(again 1/8) '(transpose -12)))
 ; What drop `d` rewrites. It lands on the break as the last drop left it, cut
 ; by the rule; from the third on the rule moves first, and one cut of
 ; it is new. In its second half the blade is at the tape as it runs, every two
