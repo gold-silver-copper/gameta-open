@@ -316,3 +316,33 @@ fn a_line_that_goes_wrong_in_the_middle_of_a_song_is_caught() {
     let why = off_the_fader(&levels(&ridden(40.0))).unwrap_err();
     assert_eq!(why, "the desk rides to 40 dB in bar 9");
 }
+
+// (Scratch: every void and deathcore in seven eighths over 200 numbers.)
+fn sevens(style: &str, part: u64) {
+    let (mut asked, mut wrong) = (0, Vec::new());
+    for n in (95_000..95_200).filter(|n| n % 4 == part) {
+        let p = super::super::styled("thall", style, n).unwrap();
+        if !p.page.contains("(meter 7/8)") {
+            continue;
+        }
+        asked += 1;
+        if let Err(e) = goes_all_the_way(&p.page, false) {
+            wrong.push(format!("{style} {n}: {e}"));
+        }
+    }
+    assert!(asked > 0);
+    assert!(
+        wrong.is_empty(),
+        "SEVENS {} of {asked}: {}",
+        wrong.len(),
+        wrong.join("\n")
+    );
+    panic!("SEVENS {style} {part}: all {asked} go");
+}
+macro_rules! sevens {
+    ($($name:ident $style:literal $k:literal;)*) => { $(#[test] fn $name() { sevens($style, $k); })* };
+}
+sevens! {
+    seven_v0 "void" 0; seven_v1 "void" 1; seven_v2 "void" 2; seven_v3 "void" 3;
+    seven_d0 "deathcore" 0; seven_d1 "deathcore" 1; seven_d2 "deathcore" 2; seven_d3 "deathcore" 3;
+}
