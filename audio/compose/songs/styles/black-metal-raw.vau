@@ -99,8 +99,9 @@
   (let blast (pick (struck-by 'stepping 'alternating) (struck-by 'treading 'blasted)))
   (let march (struck-by 'steady 'halving))
   (let hammer (struck-by 'treading 'hammered))
-  ; (Not the second: there the howl has notes between its strokes.)
-  (let break-off '(rewrite wrist (in-beat ,(if (< meter 1) 3 (pick 3 4)) ,(pick "X---" "x---" "X-x-"))))
+  ; (Where the howl has no notes between its strokes: not in the second, nor
+  ; in three in the last, but for one that strikes there.)
+  (let break-off '(rewrite wrist (in-beat ,(if (< meter 1) 3 (pick 3 4)) ,(if (< meter 1) "X-x-" (pick "X---" "x---" "X-x-")))))
   (let stretched (if (< meter 1) '(l longer) (pick '(l longer) '(l) '(l longer))))
   ; (Three of them, and nobody at either hand.)
   (let thinly '(rewrite grind (left-by wall) (left-by mate)))

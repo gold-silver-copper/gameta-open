@@ -41,8 +41,10 @@
   (let held-on (< off (note-beats (nth b (count b)))))
   (item-by-item (vau (n k all) there
       (if (* held-on (= k all)) (step-from (eval (called n) here) next-one (note-beats n) off)
-        (if (* (- 1 held-on) (= k 1) (< 2 (note-beats n))) (leant (eval (called n) here) (note-beats n)) n))) b))
-(op leant (x long) here '(several (,x 1) (,(- x 1) 1) (,x ,(- long 2))))
+        (if (* (- 1 held-on) (= k 1) (< (/ (- 5 off) 2) (note-beats n))) (leant (eval (called n) here) (note-beats n) off) n))) b))
+; (In three there is no time to come back.)
+(op leant (x long off) here
+  (if (= off 2) '(several (,x 3/2) (,(- x 1) ,(- long 3/2))) '(several (,x 1) (,(- x 1) 1) (,x ,(- long 2)))))
 (op step-from (x y long off) here
   (if (= x y) '(,x ,long) '(several (,x ,(- long off)) (,(beside x y) ,off))))
 ; Its bones: where each bar stands, and nothing else.
@@ -192,7 +194,7 @@
           wave
           (rewrite theme ,@far-off) ,refit ,swaying-on (rewrite wrist slackened)
           drifting
-          (rewrite theme worn (moved-by 1)) ,refit
+          (rewrite theme (back-to motif) worn (moved-by 1)) ,refit
           ,lone
           (rewrite theme (back-to motif)) ,refit ,across-it (rewrite wrist quickened) ,blasting (rewrite swell (and-then grown)) (rewrite wave (hotter 0.04) (joined-by ,bowed))
           wave
