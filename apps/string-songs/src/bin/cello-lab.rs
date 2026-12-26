@@ -6,6 +6,9 @@
 //! cello-lab [OUT.wav] [--size violin,viola,cello,bass|all] [SECTIONS] [--with KEY=A,B,..]
 //! ```
 //!
+//! `--ear` prints what a player learns of a size by ear ([`dsp::cello::Ear`]),
+//! the mean of the instruments of `--seed`.
+//!
 //! With no section named it prints the first four (in tune, the weights a
 //! string takes, the bridge, a note left alone) and writes a scale to
 //! `OUT.wav`. The sections, any number of them, each run for each size:
@@ -689,6 +692,38 @@ fn alone(b: &Bench, out: Option<&str>) -> bool {
     true
 }
 
+/// What a player learns of the size by ear: every semitone of every string
+/// under a plain bow, played through three times on each of the instruments
+/// of `seeds`, and the mean of what is learned, as [`dsp::cello::Ear`]'s rows.
+fn ear(size: &Size, seeds: &[u32]) {
+    let mut asks = Vec::new();
+    for string in 0..STRINGS {
+        for up in 0..=usize::from(size.player.up.unsigned_abs()) {
+            asks.push(Ask {
+                string: Some(string as u8),
+                ..Ask::new(0.2 + 0.55 * asks.len() as f64, 0.5, size.midi(string) + up as f32)
+            });
+        }
+    }
+    let ears: Vec<_> = (seeds.iter())
+        .map(|seed| Cellist::rehearsed_of(size, RATE, *seed, &asks, 3).1)
+        .collect();
+    println!("    ear: &Ear {{ off: [");
+    for string in 0..STRINGS {
+        let row: Vec<String> = (0..dsp::cello::Ear::PLACES)
+            .map(|k| {
+                let heard: Vec<f32> = ears.iter().filter_map(|e| e.off.get(string)?.get(k).copied()).collect();
+                format!("{:.0}.0", heard.iter().sum::<f32>() / heard.len().max(1) as f32)
+            })
+            .collect();
+        println!("        [{}],", row.join(", "));
+    }
+    println!("    ] }},");
+    for (seed, e) in seeds.iter().zip(&ears) {
+        println!("   seed {seed}: {:?}", e.off.iter().map(|s| s.iter().step_by(4).map(|c| c.round() as i32).collect::<Vec<_>>()).collect::<Vec<_>>());
+    }
+}
+
 /// How loud `--notes` plays (dB from a plain mezzo-forte), how long each
 /// note is and how long after it the next one comes (seconds).
 const LOUD: [f32; 3] = [-12.0, 0.0, 5.0];
@@ -842,6 +877,10 @@ fn main() -> ExitCode {
             }
             if with.iter().any(|w| ["twist", "ribbon", "stretch"].contains(&w.0.as_str())) {
                 println!("   the hair {} m wide, {} N stiff; the strings' twist {:?}", size.ribbon, size.hair_ea, size.strings.map(|s| s.twist));
+            }
+            if has("--ear") {
+                ear(&size, &seeds);
+                continue;
             }
             for seed in seeds.iter().copied() {
                 if seeds.len() > 1 {

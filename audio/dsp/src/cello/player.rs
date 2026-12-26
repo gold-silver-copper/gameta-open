@@ -74,6 +74,8 @@ impl Ask {
 /// speaks sooner under a bow that bites: [`super::Playing::bite`]), let
 /// off over this long (seconds).
 const BITES: f64 = 0.07;
+/// The least weight a stroke starts with, of a plain bow's.
+const CATCHES: f32 = 0.75;
 /// How long the arm takes to lean the bow to the next string
 /// (and to one further), and how long a finger takes to land and to lift
 /// (seconds).
@@ -120,9 +122,16 @@ impl Ear {
         off: [[0.0; Ear::PLACES]; STRINGS],
     };
 
-    fn at(&self, string: usize, over: f32) -> f32 {
-        let k = over.round().clamp(0.0, (Ear::PLACES - 1) as f32) as usize;
-        (self.off.get(string).and_then(|s| s.get(k))).copied().unwrap_or(0.0)
+    /// How far off its note a place `over` semitones up `string` sounds
+    /// (cents), between two places between theirs.
+    pub fn at(&self, string: usize, over: f32) -> f32 {
+        let over = over.clamp(0.0, (Ear::PLACES - 1) as f32);
+        let k = over.floor() as usize;
+        let known = |k: usize| {
+            let k = k.min(Ear::PLACES - 1);
+            (self.off.get(string).and_then(|s| s.get(k))).copied().unwrap_or(0.0)
+        };
+        known(k) + (known(k + 1) - known(k)) * (over - k as f32)
     }
 }
 
@@ -402,13 +411,13 @@ impl Cellist {
     /// more) who has read `asks` (in the order they start) and planned
     /// them. `seed` is the instrument and the unsteadiness of the hands.
     pub fn new(rate: f32, seed: u32, asks: &[Ask]) -> Cellist {
-        Cellist::with_ear(rate, seed, asks, &Ear::NEW)
+        Cellist::with_ear(rate, seed, asks, Size::CELLO.ear)
     }
 
     /// [`Cellist::new`], on an instrument of `size` and with that size's
     /// hand and bow.
     pub fn of(size: &Size, rate: f32, seed: u32, asks: &[Ask]) -> Cellist {
-        Cellist::with_ear_of(size, rate, seed, asks, &Ear::NEW)
+        Cellist::with_ear_of(size, rate, seed, asks, size.ear)
     }
 
     /// A cellist on an instrument of `size` who has played `asks` through `times` times first,
@@ -424,7 +433,7 @@ impl Cellist {
         times: usize,
     ) -> (Cellist, Ear) {
         let open: [f32; STRINGS] = std::array::from_fn(|s| size.midi(s));
-        let mut ear = Ear::NEW;
+        let mut ear = *size.ear;
         for _ in 0..times {
             let mut player = Cellist::with_ear_of(size, rate, seed, asks, &ear);
             let rate = player.cello.rate();
@@ -556,7 +565,15 @@ impl Cellist {
                     // starts: a clean start asks for a weight that goes with
                     // the bow's acceleration, Guettler's wedge.)
                     let gathers = f64::from(how.gathers(a.len as f32, a.accent));
-                    let eased = |quick: f64| (bite * (quick / gathers) as f32).clamp(0.45 * press, bite);
+                    // (And never less than catches the string: under half a
+                    // plain bow's weight it starts letting go twice a
+                    // period, and goes on so for as long as it is drawn.
+                    // Once caught, it holds under a quarter.)
+                    let catches = CATCHES * how.weight * z * v / near;
+                    let eased = |quick: f64| {
+                        let start = (bite * (quick / gathers) as f32).clamp(0.45 * press, bite);
+                        start.max(catches)
+                    };
                     if rested {
                         // (From rest: the hair laid on the string, then
                         // drawn.)

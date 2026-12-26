@@ -43,6 +43,7 @@
 //! as a share of what the string takes, not as what an arm would feel.
 
 use super::body::STRINGS;
+use super::player::Ear;
 use super::string::Strung;
 
 /// The modes a box is known by: so many, lowest first.
@@ -196,6 +197,10 @@ pub struct Size {
     /// lying on a string by its own weight presses about this times g).
     pub bow: f32,
     pub player: Playing,
+    /// What its players know of it by ear: how far off its note each place
+    /// sounds under a plain bow (`cello-lab --ear`, the mean of three
+    /// instruments of the size).
+    pub ear: &'static Ear,
 }
 
 /// A cellist's hand: a finger a semitone, the first to the fourth a minor
@@ -341,6 +346,7 @@ impl Size {
             rock: 6.0,
             wide: 20.0,
         },
+        ear: &Ear::NEW,
     };
 
     /// The viola. C3, G3, D4, A4 on strings of 0.37 m.
@@ -458,6 +464,7 @@ impl Size {
             rock: 5.8,
             wide: 18.0,
         },
+        ear: &Ear::NEW,
     };
 
     /// The cello. C2, G2, D3, A3 on strings of 0.69 m: the instrument the
@@ -551,6 +558,7 @@ impl Size {
             rock: 5.6,
             wide: 17.0,
         },
+        ear: &Ear::NEW,
     };
 
     /// The double bass. E1, A1, D2, G2, in fourths, on strings of 1.06 m.
@@ -674,6 +682,7 @@ impl Size {
             rock: 5.0,
             wide: 15.0,
         },
+        ear: &Ear::NEW,
     };
 
     /// A low section's instrument, between a cello and a bass: E1, B1, F#2,

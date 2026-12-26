@@ -442,7 +442,10 @@ pub struct CelloNode {
 impl CelloNode {
     fn new(c: &Cello, prep: Prepare) -> CelloNode {
         let rate = prep.rate as f32;
-        let cello = DspCello::of(c.preset.size, rate * OVER as f32, c.seed);
+        let mut cello = DspCello::of(c.preset.size, rate * OVER as f32, c.seed);
+        for s in 0..STRINGS {
+            cello.retune(s, -c.preset.size.ear.at(s, 0.0));
+        }
         let tilt = Tilt::new(rate, 1_500.0);
         let init_place = c.preset.size.player.place * c.preset.size.length;
         let init_along = 0.5 * c.preset.size.player.hair;
@@ -614,7 +617,7 @@ impl CelloNode {
             }
         }
         if stopped {
-            let stop_len = self.cello.stop(string, dsp::hz(pitch_now));
+            let stop_len = self.place(string, pitch_now);
             if let Some(f) = self.fingers.get_mut(string).and_then(|sl| sl.get_mut(slot)) {
                 f.at = stop_len;
                 f.target_at = stop_len;
@@ -656,6 +659,14 @@ impl CelloNode {
             held_secs,
             bite_secs,
         });
+    }
+
+    /// Where a finger goes on `string` for it to sound `pitch`: where its
+    /// player's ear says it does ([`Size::ear`]).
+    fn place(&self, string: usize, pitch: f32) -> f32 {
+        let size = self.preset.size;
+        let off = size.ear.at(string, pitch - size.midi(string));
+        self.cello.stop(string, dsp::hz(pitch - 0.01 * off))
     }
 
     /// A hand laid flat on `string`: what is plucked ends with its note.
@@ -730,6 +741,8 @@ impl CelloNode {
         let how = &size.player;
 
         // Compute target bow & finger state from current active note.
+        // (What a plain bow would weigh on this note.)
+        let mut plain = 0.0;
         let (target_speed, target_force, target_place, target_angle) = if let Some(mut note) =
             self.active
         {
@@ -762,15 +775,8 @@ impl CelloNode {
             // bridge with the finger, or high up it would be drawn over the
             // middle of the string, where it lets go twice a period.)
             let v = drive * sounding.sqrt() * near;
-            let base_press = how.weight
-                * habit.weight
-                * draw.weight
-                * leans
-                * note.tone
-                * self.expr_force
-                * z
-                * v
-                / near;
+            plain = how.weight * leans * z * v / near;
+            let base_press = plain * habit.weight * draw.weight * note.tone * self.expr_force;
             let bite_mul = if note.bite_secs > 0.0 {
                 let frac = (note.bite_secs / 0.06).clamp(0.0, 1.0);
                 1.0 + frac * ((how.bite - 1.0) + 0.3 * note.accent)
@@ -788,7 +794,7 @@ impl CelloNode {
             };
             let eff_pitch = pitch_now + vib_cents / 100.0;
             if eff_pitch > open + 0.02 {
-                let stop_len = self.cello.stop(s, dsp::hz(eff_pitch));
+                let stop_len = self.place(s, eff_pitch);
                 if let Some(f) = self.fingers.get_mut(s).and_then(|sl| sl.get_mut(note.slot)) {
                     f.target_at = stop_len;
                     f.target_firm = 1.0;
@@ -838,7 +844,11 @@ impl CelloNode {
             .active
             .is_some_and(|a| !a.joined && a.held_secs < 0.2 && a.bowing != Bowing::Tremolo);
         let target_force = if lets_in && target_speed != 0.0 {
-            target_force * (0.45 + 0.55 * (self.bow_speed / target_speed).clamp(0.0, 1.0))
+            // (Nor ever less than catches the string: under half a plain bow's
+            // weight it starts letting go twice a period, and goes on so.)
+            let eased =
+                target_force * (0.45 + 0.55 * (self.bow_speed / target_speed).clamp(0.0, 1.0));
+            eased.max(0.75 * plain)
         } else {
             target_force
         };
