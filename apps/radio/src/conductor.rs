@@ -21,9 +21,11 @@ const SETTLE: Duration = Duration::from_millis(70);
 /// Let the last hit and room finish; do not commit the automatic change
 /// until it is about to land, since an accepted engine plan can't be recalled.
 const TAIL: f64 = 2.5;
-/// Seconds before a song plays something it still lacks that the writer has to
-/// be at that, whatever else is asked of it.
-const PRESSING: u64 = 8;
+/// Seconds before a song plays something it still lacks that the writer stays
+/// at that, though another song is asked for; and for how long at the most:
+/// whoever asks for another does not wait for this one.
+const PRESSING: u64 = 3;
+const PATIENCE: Duration = Duration::from_millis(500);
 /// Seconds of a song before the next one is written, unless it is asked for:
 /// in a browser that holds the picture up, and not just as a song comes in.
 const BREATH: u64 = if cfg!(target_family = "wasm") { 2 } else { 0 };
@@ -350,7 +352,8 @@ impl<B: Band, S: Sheet> Conductor<B, S> {
             if let Some((_, due)) = &self.rest {
                 let at = (self.playing.as_ref())
                     .map_or(0, |p| self.stats.frame().saturating_sub(p.zero));
-                let waits = due.load(Ordering::Acquire) > at + PRESSING * u64::from(self.rate);
+                let waits = due.load(Ordering::Acquire) > at + PRESSING * u64::from(self.rate)
+                    || self.asked_at.is_none_or(|when| when.elapsed() >= PATIENCE);
                 if Some(tune) != asked || !waits {
                     break;
                 }
@@ -736,6 +739,34 @@ mod tests {
             loudest(&played) > 0.49,
             "the ring held none of the old song"
         );
+    }
+
+    /// A song that plays and still lacks something keeps the writer from a song
+    /// asked for only if it needs it at once, and not for longer than
+    /// [`PATIENCE`]; the next in line waits until it is whole.
+    #[test]
+    fn a_song_asked_for_does_not_wait_for_the_rest_of_the_one_playing() {
+        let second = u64::from(RATE);
+        let written = |due: u64, asked: Option<Duration>| {
+            let mut c = conducting();
+            let job = Job {
+                tune: 58000,
+                active: Arc::new(AtomicBool::new(true)),
+            };
+            c.rest = Some((job, Arc::new(std::sync::atomic::AtomicU64::new(due))));
+            if let Some(ago) = asked {
+                c.route.ask(Ask::Next);
+                c.asked_at = Instant::now().checked_sub(ago);
+            }
+            c.refresh();
+            c.writing.is_some()
+        };
+        let now = Some(Duration::ZERO);
+        assert!(!written(60 * second, None), "the next one waits");
+        assert!(written(WHOLE, None), "it is whole");
+        assert!(written(60 * second, now), "its rest can wait");
+        assert!(!written(second, now), "it needs it at once");
+        assert!(written(second, Some(PATIENCE)), "long enough");
     }
 
     #[test]
