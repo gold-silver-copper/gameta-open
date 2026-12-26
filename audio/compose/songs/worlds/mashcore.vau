@@ -133,7 +133,7 @@
       '(e (rewrite theme (back-to motif)) ,home-chords
           (at ,(if odd 4 3) (rewrite break ,(if stairs '(stairs-at ,(if odd 4 3) ,(mashcore-stairs)) '(cut-half ,(if odd 4 3) (roll 4 0.8 1))))))
     (if (is how 'whole) '(e (at ,(if odd 6 5) (rewrite break (cut-half ,(if odd 6 5) (roll 3 0.8 0)))))
-    (if (is kind 'close) '(e (rewrite theme let-go)) '(e))))))))))))
+    (if (is kind 'close) '(e (rewrite theme every-other-gone)) '(e))))))))))))
 
 ; ---- Who plays what ----
 ; The three scenes of a song: the tune sung over the break, the blitz, and the

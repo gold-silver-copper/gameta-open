@@ -239,7 +239,7 @@
 (op sevenths (m) here (item-by-item (vau (c k all) there '(,(called c) ,(nth c 1) seven)) (source m here)))
 ; ---- The end of a tune ----
 ; In every second bar every other note let go of, and the last of all home.
-(op let-go (m) here
+(op every-other-gone (m) here
   (item-by-item (vau (b k all) there
     (if (= k all) (item-by-item (vau (n j last-one) further (if (= j last-one) '(1 ,@n) n)) b)
       (if (= (mod k 2) 0) (item-by-item (vau (n j last-one) further (if (= (mod j 2) 0) (note-gone n) n)) b) b))) (source m here)))

@@ -107,8 +107,8 @@
     (item-by-item (vau (one i all) there (as-long-as one (* 2 (long-of one)))) '(bar ,@(tidied b 1 8 0))))))
 ; The last stroke of it is not choked but let go.
 (op rung-out (m) here
-  (bars-of 4 m (vau (b k) there (let-go b (last-stroke b (count b))))))
-(op let-go (b i) here
+  (bars-of 4 m (vau (b k) there (rung-off b (last-stroke b (count b))))))
+(op rung-off (b i) here
   (item-by-item (vau (one k all) there
     (if (< k i) one (if (= k i) '(rung ,(nth one 1) ,(long-from b i)) '(none)))) b))
 ; One last blow where the riff began, instead of its last bar (cut off, where
