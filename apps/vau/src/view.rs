@@ -1879,8 +1879,10 @@ impl View {
 
     /// The rows on the screen in `r`, and how far each is off its place (eighths
     /// of a dot): below a phrase that grows or shrinks everything glides along
-    /// with it, letters and light alike.
+    /// with it, letters and light alike, a row at the most: the letters are
+    /// drawn no further off (`tui::Tui::nudge`).
     fn glides(&self, r: Rect) -> Vec<(u16, Row, f32)> {
+        const ROW: f32 = 88.0;
         let pinned_h = self.pinned_h.min(r.height);
         let pinned = (r.y..r.y + pinned_h).zip(self.pinned.iter());
         let rows = self.rows.iter().skip(self.top());
@@ -1902,7 +1904,7 @@ impl View {
             {
                 slide = Some((p, st.below_dy));
             }
-            out.push((y, *row, below));
+            out.push((y, *row, below.clamp(-ROW, ROW)));
         }
         out
     }
