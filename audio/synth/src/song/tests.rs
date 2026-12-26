@@ -826,6 +826,10 @@ const HAND_PORTS: &[PortSpec] = &[PortSpec {
     default: 0.0,
     dry_default: 0.0,
     roles: &[],
+    word: "",
+    says: "",
+    least: 0.0,
+    habit: "",
 }];
 const NARROW: &[PortSpec] = &[PortSpec {
     name: "V",
@@ -838,6 +842,10 @@ const NARROW: &[PortSpec] = &[PortSpec {
     default: 0.0,
     dry_default: 0.0,
     roles: &[],
+    word: "",
+    says: "",
+    least: 0.0,
+    habit: "",
 }];
 impl Kind for Hand {
     type Hit = ();

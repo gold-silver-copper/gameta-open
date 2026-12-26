@@ -8,19 +8,19 @@
 ; The call: four bars, a long last note, and one of three shapes: held notes
 ; falling from `a` and a turn; up to `a` by steps and further down again; or leaning on
 ; the note under `a`, that `a` never settles. The answer is the call upside down, said lower by another voice.
-(op witch-call (a down r shape) here
+(op witch-call (a down r figure) here
   (let steps-of (nth '(ways
     (n ,a ,(- a 1) ,(- a down) ,(+ (- a down) 1) ,(- a down) ,(- a down 1))
     (n ,(- a 2) ,(- a 1) ,a ,(- a 1) ,(- a down) ,(- a down 1))
-    (n ,(- a 1) ,a ,(- a 1) ,(- a 2) ,(- a 1) ,(- a 2))) shape))
+    (n ,(- a 1) ,a ,(- a 1) ,(- a 2) ,(- a 1) ,(- a 2))) figure))
   '(tune ,@(each k 6 '(,(nth steps-of k) ,(nth r k))) (- 2)))
 ; A quarter of a bar of the feet, between their downbeats.
 (op witch-cell () here (pick "x---" "--x-" "x-x-" "----" "-x--"))
 (op themes () here
   (let a (pick 5 5 6 6))
   (let down (pick 2 3))
-  (let shape (pick 1 2 3))
-  (let turned (if (= shape 1) '(low (mirror witch-said)) '(mirror witch-said)))
+  (let figure (pick 1 2 3))
+  (let turned (if (= figure 1) '(low (mirror witch-said)) '(mirror witch-said)))
   ; (How long each note of the call is held: fourteen beats.)
   (let r (pick '(r 3 1 2 1 1 6) '(r 2 2 2 1 1 6) '(r 4 1 1 1 1 6) '(r 2 1 3 1 1 6) '(r 3 1 2 0.5 1.5 6) '(r 2 2 2 0.5 1.5 6) '(r 4 1 1 0.5 1.5 6) '(r 2 1 3 0.5 1.5 6)))
   (let b (pick 6 2 4))
@@ -30,8 +30,8 @@
   '(phrases
     (phrase way ,(pick '(chords (1 2) (,b 2) (,c 2 major) (,d 2)) '(chords (,b 2) (,c 2 major) (,d 2) (1 2)) '(chords (,c 2 major) (,d 2) (1 2) (,b 2)) '(chords (,d 2) (1 2) (,b 2) (,c 2 major))))
     (phrase other-way (chords (,(pick 4 6) 4) (5 4 major)))
-    (phrase witch-said ,(witch-call a down r shape))
-    (phrase witch-risen ,(witch-call (+ a 1) down r shape))
+    (phrase witch-said ,(witch-call a down r figure))
+    (phrase witch-risen ,(witch-call (+ a 1) down r figure))
     ; Call, answer (from below a call that begins high, beside one that begins
     ; low); the call a step higher, the one peak; the answer again, and home.
     (phrase theme (seq witch-said ,turned witch-risen ,turned))

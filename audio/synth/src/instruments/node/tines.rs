@@ -42,16 +42,16 @@ pub const EPIANO: TinesPreset = TinesPreset {
     says: "electric piano: struck tines that bark played hard, tremolo",
     setup: Setup::STAGE,
 };
-/// Its pickups drawn back and its tremolo off: a tine near a sine.
+/// Its pickups drawn back and its tremolo nearly off: a tine near a sine.
 pub const CLEAN_KEYS: TinesPreset = TinesPreset {
     name: "clean keys",
     kind: Role::Chords,
-    says: "a clean electric piano: pickups drawn back, round, no tremolo",
+    says: "a clean electric piano: pickups drawn back, round, hardly any tremolo",
     setup: Setup {
         hammer: 0.8,
         close: 0.35,
         age: 0.1,
-        depth: 0.0,
+        depth: 0.08,
         level: -3.8,
         ..Setup::STAGE
     },
@@ -72,7 +72,7 @@ pub const WORN_KEYS: TinesPreset = TinesPreset {
         treble: -9.0,
         rate: 2.8,
         depth: 0.35,
-        level: 10.2,
+        level: 9.8,
         ..Setup::STAGE
     },
 };
@@ -114,21 +114,21 @@ crate::song::kind!(Tines {
     ports: {
         PITCH: Semitones = Held(-12.0, 12.0, 0.0) [Pitch],
         GAIN: Db = Held(-60.0, 12.0, 0.0) [Gain],
-        TIMBRE: Ratio = Held(-1.0, 1.0, 0.0) [Timbre],
-        HAMMER: Ratio = Strike(0.25, 4.0, 1.0) [Timbre],
-        STRIKE: Ratio = Strike(-1.0, 1.0, 0.0) [Timbre],
-        PEDAL: Ratio = Block(0.0, 1.0, 0.0) [Timbre],
-        PICKUP: Ratio = Block(0.25, 4.0, 1.0) [Timbre],
-        VOICING: Ratio = Block(0.0, 3.0, 1.0) [Timbre],
-        RING: Ratio = Block(0.05, 2.0, 1.0) [Timbre],
-        RELEASE: Ratio = Block(0.25, 16.0, 1.0) [Timbre],
-        KNOCK: Ratio = Block(0.0, 4.0, 1.0) [Timbre],
-        AGE: Ratio = Block(-1.0, 1.0, 0.0) [Timbre],
-        DRIVE: Db = Block(0.0, 36.0, 0.0) [Drive],
-        BASS: Db = Block(-18.0, 18.0, 0.0) [Timbre],
-        TREBLE: Db = Block(-18.0, 18.0, 0.0) [Timbre],
-        TREMOLO: Ratio = Block(-1.0, 1.0, -1.0) [Timbre],
-        TREMOLO_SPEED: Ratio = Block(0.1, 4.0, 1.0) [Timbre],
+        TIMBRE: Ratio = Held(-1.0, 1.0, 0.0) [Timbre] as "bright",
+        HAMMER: Ratio = Strike(0.25, 4.0, 1.0) [Timbre] as "hammer",
+        STRIKE: Ratio = Strike(-1.0, 1.0, 0.0) [Timbre] as "strike": "where the hammer lands: -1 by the root or the end, thin, 1 further in, round",
+        PEDAL: Ratio = Block(0.0, 1.0, 0.0) [Timbre] as "pedal",
+        PICKUP: Ratio = Block(0.25, 4.0, 1.0) [Timbre] as "near": "how near the pickups stand, times their own: far is round, near barks",
+        VOICING: Ratio = Block(0.0, 3.0, 1.0) [Timbre] as "voicing": "how far off their pickups the tines rest, times their own: 0 is hollow, 3 thin",
+        RING: Ratio = Block(0.05, 2.0, 1.0) [Timbre] as "ring",
+        RELEASE: Ratio = Block(0.25, 16.0, 1.0) [Timbre] as "release",
+        KNOCK: Ratio = Block(0.0, 4.0, 1.0) [Timbre] as "knock",
+        AGE: Ratio = Block(-1.0, 1.0, 0.0) [Timbre] as "age",
+        DRIVE: Db = Block(0.0, 36.0, 0.0) [Drive] as "drive",
+        BASS: Db = Block(-18.0, 18.0, 0.0) [Timbre] as "bass": "how much bottom its amplifier gives, from its own",
+        TREBLE: Db = Block(-18.0, 18.0, 0.0) [Timbre] as "treble": "how much top its amplifier gives, from its own",
+        TREMOLO: Ratio = Block(-1.0, 1.0, -1.0) [Timbre] as "tremolo" own 0.0 "it swings as its maker set it",
+        TREMOLO_SPEED: Ratio = Block(0.1, 4.0, 1.0) [Timbre] as "tremolo-speed",
     },
     shape: |_| Shape {
         audio_out: 2,
