@@ -1045,28 +1045,42 @@ fn another_body_is_as_loud() {
     assert!(wrong.is_empty(), "{wrong:#?}");
 }
 
-/// What another body is made louder by is weighed with all of a part's notes at
-/// once: that is what each of them by itself comes to, within 1.5 dB, for a scale
-/// over all strings; and it is not nothing.
+/// What another body is made louder by is reckoned from its modes: that is what is
+/// heard of it when it is played, note by note, within 1 dB on every size; and it
+/// is not nothing.
 #[test]
-fn a_part_weighs_a_body_as_its_notes_do_one_by_one() {
+fn a_body_is_reckoned_as_loud_as_it_is_played() {
     let (mut wrong, mut most) = (Vec::new(), 0.0f64);
     for size in &Size::ALL {
+        let z = size.strings.map(|s| s.z);
+        let body = |by| crate::cello::Body::of(&size.built(by).body, R, z, 1);
         let notes: Vec<(usize, f32, f64)> = (0..24)
             .map(|k| (k % STRINGS, crate::hz(size.midi(k % STRINGS) + (k / STRINGS * 2) as f32), 0.2 + 0.1 * (k % 5) as f64))
             .collect();
-        let z = size.strings.map(|s| s.z);
-        let body = |by| crate::cello::Body::of(&size.built(by).body, R, z, 1);
+        // (A quarter of a second each, once its modes have gathered.)
+        let played = |body: &crate::cello::Body| -> f64 {
+            let one = |&(s, hz, held): &(usize, f32, f64)| {
+                let (mut body, mut phase, mut power) = (body.clone(), 0.0f32, 0.0);
+                for k in 0..(0.4 * R) as usize {
+                    phase = (phase + hz / R).fract();
+                    let (_, heard) = body.run(std::array::from_fn(|k| if k == s { 1.0 - 2.0 * phase } else { 0.0 }));
+                    if k as f32 > 0.15 * R {
+                        power += heard.iter().map(|x| f64::from(*x).powi(2)).sum::<f64>();
+                    }
+                }
+                power * held
+            };
+            notes.iter().map(one).sum()
+        };
         let own = body([0.0; 3]);
         for by in [[-0.5, 0.0, 0.0], [0.5, 0.0, 0.0], [0.0, -1.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, -1.3], [0.0, 0.0, 1.3]] {
             let other = body(by);
-            let each = |b: &crate::cello::Body| notes.iter().map(|n| b.loud(R, &[*n])).sum::<f64>();
             let db = |own: f64, other: f64| 10.0 * (own / other).log10();
-            let (all, one) = (db(own.loud(R, &notes), other.loud(R, &notes)), db(each(&own), each(&other)));
-            println!("{} {by:?}: {all:.2} dB together, {one:.2} one by one", size.name);
-            most = most.max(one.abs());
-            if (all - one).abs() > 1.5 {
-                wrong.push(format!("{} {by:?}: {all:.2} against {one:.2}", size.name));
+            let (reckoned, heard) = (db(own.loud(R, &notes), other.loud(R, &notes)), db(played(&own), played(&other)));
+            println!("{} {by:?}: {reckoned:.2} dB reckoned, {heard:.2} played", size.name);
+            most = most.max(heard.abs());
+            if (reckoned - heard).abs() > 1.0 {
+                wrong.push(format!("{} {by:?}: {reckoned:.2} against {heard:.2}", size.name));
             }
         }
     }
