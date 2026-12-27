@@ -184,11 +184,11 @@ pub const SOUNDS: super::sounds::Sounds = &[
                     ],
                 ),
                 (
-                    "a whistle",
+                    "a low roar",
                     &[
-                        ("bite", 0.7, 1.0),
-                        ("width", 0.2, 0.7),
-                        ("bright", -0.6, -0.1),
+                        ("bright", -1.00, -0.85),
+                        ("bite", 0.10, 0.35),
+                        ("width", 0.90, 1.30),
                     ],
                 ),
                 (
@@ -210,8 +210,8 @@ pub const SOUNDS: super::sounds::Sounds = &[
                 (
                     "a storm far off",
                     &[
-                        ("bright", -0.80, -0.50),
-                        ("bite", 0.40, 0.70),
+                        ("bright", -0.60, -0.30),
+                        ("bite", 0.30, 0.45),
                         ("shiver", 0.30, 0.60),
                         ("width", 0.90, 1.30),
                     ],
