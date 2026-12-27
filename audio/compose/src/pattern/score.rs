@@ -170,6 +170,10 @@ pub struct Strip {
     /// The desk fader itself (dB) ridden in place of its track's level, after
     /// all else in the strip and before its sends (none: held there).
     pub fader: Line,
+    /// Where it stands (-1 left .. 1 right) and how wide it is (0..2), ridden in
+    /// place of its track's (none: held there).
+    pub pan: Option<Box<Line>>,
+    pub wide: Option<Box<Line>>,
     /// A bit-crusher before it, its bits and its rate (Hz) ridden (none:
     /// no crusher).
     pub crush: Option<Box<(Line, Line)>>,
@@ -187,6 +191,8 @@ impl Strip {
             highpass: Line::new(),
             gain: None,
             fader: Line::new(),
+            pan: None,
+            wide: None,
             crush: None,
             mics: None,
         }

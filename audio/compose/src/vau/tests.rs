@@ -521,7 +521,7 @@ fn scenes_of(song: &Song, page: &str) -> Vec<Scene> {
     on.sort_by_key(|e| e.at);
     let node = |by: &read::At| texts.iter().find_map(|n| find(n, by));
     let scene = |e: &&music::Event| {
-        let What::Section { role, heat } = &e.what else {
+        let What::Section { role, heat, .. } = &e.what else {
             panic!("no section: {e:?}")
         };
         let written = node(&e.by).unwrap_or_else(|| panic!("no section at {}", e.by));

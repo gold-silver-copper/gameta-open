@@ -203,7 +203,7 @@ fn a_word_means_one_thing_on_every_instrument() {
         "place",
         "cut",
         "tape",
-        "pump",
+        "top",
         "skins",
         "mics",
         "feet",
