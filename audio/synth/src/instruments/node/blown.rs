@@ -273,10 +273,6 @@ pub const TUBA: BrassPreset = BrassPreset {
 pub const BRASS_PRESETS: &[BrassPreset] = &[HORN, TRUMPET, TROMBONE, TUBA];
 
 impl BrassPreset {
-    pub fn named(name: &str) -> Option<&'static BrassPreset> {
-        BRASS_PRESETS.iter().find(|p| p.name == name)
-    }
-
     pub fn family(&self) -> Group {
         Group::Brass
     }
@@ -338,12 +334,6 @@ pub const GAIDA: WoodPreset = WoodPreset {
 
 pub const WOOD_PRESETS: &[WoodPreset] = &[CLARINET, OBOE, FLUTE, BANSURI, NEY, GAIDA];
 
-impl WoodPreset {
-    pub fn named(name: &str) -> Option<&'static WoodPreset> {
-        WOOD_PRESETS.iter().find(|p| p.name == name)
-    }
-}
-
 /// A brass node: a row, its breath's noise from `seed`.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Brass {
@@ -358,10 +348,6 @@ impl Brass {
             seed: 0xB2A5,
         }
     }
-
-    pub fn named(name: &str) -> Option<Brass> {
-        BrassPreset::named(name).map(|p| Brass::new(*p))
-    }
 }
 
 /// A woodwind node: a row, its breath's noise from `seed`.
@@ -374,10 +360,6 @@ pub struct Woodwind {
 impl Woodwind {
     pub fn new(preset: WoodPreset) -> Woodwind {
         Woodwind { preset, seed: 0x3D }
-    }
-
-    pub fn named(name: &str) -> Option<Woodwind> {
-        WoodPreset::named(name).map(|p| Woodwind::new(*p))
     }
 }
 

@@ -43,10 +43,6 @@ pub struct ChoirPreset {
 }
 
 impl ChoirPreset {
-    pub fn named(name: &str) -> Option<&'static ChoirPreset> {
-        PRESETS.iter().find(|p| p.name == name)
-    }
-
     pub fn family(&self) -> Group {
         Group::Voice
     }
@@ -95,10 +91,6 @@ impl Choirs {
             preset,
             seed: 0x5ED,
         }
-    }
-
-    pub fn named(name: &str) -> Option<Choirs> {
-        ChoirPreset::named(name).map(|p| Choirs::new(*p))
     }
 
     pub fn seed(self, seed: u32) -> Choirs {
