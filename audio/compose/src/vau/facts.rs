@@ -6,7 +6,7 @@
 use super::eval::{Eval, Here, R, Value};
 use super::ground::{Chord, Ground};
 use super::music::{Event, Pull, What};
-use super::prims::{Prim, truth};
+use super::prims::{Prim, operands, truth};
 use super::read::{At, Node, read};
 use crate::pattern::time::Q;
 use std::collections::{BTreeMap, BTreeSet};
@@ -381,9 +381,7 @@ pub fn judge(claims: &str, facts: Facts) -> Result<Vec<Claim>, String> {
 /// The words claims are made in: only a judge has them.
 const WORDS: &[(&str, Prim)] = &[
     ("claim", |ev, c, x, h| {
-        let [said, test] = x else {
-            return c.fault("(claim \"what\" test)");
-        };
+        let [said, test] = operands(c, x, "(claim \"what\" test)")?;
         let Value::Text(said) = ev.eval(said, h)? else {
             return said.fault("a claim is named by a text");
         };
@@ -396,9 +394,7 @@ const WORDS: &[(&str, Prim)] = &[
     }),
     // The share of a kind's sections a test is true of (all, of none).
     ("often", |ev, c, x, h| {
-        let [kind, test] = x else {
-            return c.fault("(often kind test)");
-        };
+        let [kind, test] = operands(c, x, "(often kind test)")?;
         let (facts, outer) = case(ev, c)?;
         let (mut yes, mut all) = (0, 0);
         for (k, s) in facts.sections.iter().enumerate() {
@@ -414,9 +410,7 @@ const WORDS: &[(&str, Prim)] = &[
         Ok(share(yes, all, 1.0))
     }),
     ("how-many", |ev, c, x, _| {
-        let [kind] = x else {
-            return c.fault("(how-many kind)");
-        };
+        let [kind] = operands(c, x, "(how-many kind)")?;
         let facts = case(ev, c)?.0;
         Ok(whole(
             facts.sections.iter().filter(|s| is(kind, &s.role)).count(),
@@ -456,9 +450,7 @@ const WORDS: &[(&str, Prim)] = &[
     }),
     // The share of a kind's sections that are each unlike the others.
     ("kinds", |ev, c, x, _| {
-        let [kind] = x else {
-            return c.fault("(kinds kind)");
-        };
+        let [kind] = operands(c, x, "(kinds kind)")?;
         let facts = case(ev, c)?.0;
         let all: Vec<Vec<(&str, &[String])>> = (facts.sections.iter())
             .filter(|s| is(kind, &s.role))

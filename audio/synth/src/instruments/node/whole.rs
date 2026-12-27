@@ -40,7 +40,7 @@ pub(crate) trait Instrument: Restore + Clone + Send + 'static {
     fn strike(&mut self, cx: &Run<'_>, hit: &Self::Hit, on: On);
     /// The key (its pipes, its strings) `hit` is played on, where a note of the
     /// same key is the same thing sounding.
-    fn key(_hit: &Self::Hit) -> Option<i32> {
+    fn key(&self, _hit: &Self::Hit) -> Option<i32> {
         None
     }
     /// `occ`'s own values at frame `at` given it, and then let go.
@@ -116,7 +116,7 @@ impl<I: Instrument> Node for Whole<I> {
                                 span,
                                 elapsed,
                             };
-                            let key = I::key(hit);
+                            let key = self.it.key(hit);
                             self.held.retain(|h| key.is_none() || h.1 != key);
                             if self.held.len() >= self.hands {
                                 let (oldest, _) = self.held.remove(0);

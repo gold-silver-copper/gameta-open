@@ -119,7 +119,7 @@ fn restless(seam: &str) -> String {
 (phrase way (chords (1 1) (6 1) (4 1) (5 1)))
 (phrase theme (seq (tune (5 1) (3 1) (4 1) (1 1)) (tune (6 2) (4 2))))
 (phrase beat (grid (kick \"X-----X-X-------\") (snare \"----X-------X---\") (hats \"x-x-x-x-x-x-x-x-\")))
-(phrase thrown (dice))
+(phrase thrown (/ (between 0 99) 100))
 (phrase calm (section 4 quiet 0.4 (over way) (held (loop (low way)))))
 (phrase drop (section 8 full 0.9 (over way) (rewrite theme (moved 1)) (drums (loop (unravel 1 beat)))
   (lead (loud (* 3 thrown) (loop (free theme)))) (at 5 (rewrite theme mirrored))))
@@ -209,11 +209,12 @@ fn a_look_that_is_refused_leaves_everything_as_it_was() {
         )
     };
     let before = names(&ev);
-    let inside = "(phrase peek (par (rewrite theme (moved 1)))) (phrase odd (let ghost (dice)))";
+    let inside =
+        "(phrase peek (par (rewrite theme (moved 1)))) (phrase odd (let ghost (between 0 9)))";
     ev.text("t", inside, &here).unwrap();
     let nodes = read(
         "t",
-        "(let ghost (dice)) (op crooked (x) here (let y x)) missing",
+        "(let ghost (between 0 9)) (op crooked (x) here (let y x)) missing",
     )
     .unwrap();
     let said = ev.imagined(&here, |ev| {

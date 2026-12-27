@@ -3,7 +3,7 @@
 
 use super::chance;
 use super::eval::{
-    Eval, Here, Names, Op, Param, R, SETTINGS, Section, Stretch, Value, changed, later, refused,
+    Blame, Eval, Here, Names, Op, Param, R, SETTINGS, Section, Stretch, Value, changed, later,
 };
 use super::music::{Event, Length, Music, Pull, Taken, Told, What};
 use super::read::{At, Form, Node};
@@ -33,10 +33,6 @@ const PRIMS: &[(&str, Prim)] = &[
     ("become", becomes),
     ("each", drafted),
     // Chance, and the mathematics of wandering.
-    ("dice", |ev, c, x, _| {
-        none(c, x)?;
-        Ok(number(chance::fine(ev.draw(c))))
-    }),
     ("between", between),
     ("pick", pick),
     ("hire", hire),
@@ -68,7 +64,6 @@ const PRIMS: &[(&str, Prim)] = &[
         }
         _ => c.fault("(changes from rows)"),
     }),
-    ("infinity", infinity),
     ("unfold", unfold),
     ("title", title),
     ("invent", invent),
@@ -83,31 +78,9 @@ const PRIMS: &[(&str, Prim)] = &[
         _ => c.fault("(kicks how-many 'back)"),
     }),
     ("snares", |ev, c, x, h| {
-        let [f] = x else {
-            return c.fault("(snares 'back)");
-        };
+        let [f] = operands(c, x, "(snares 'back)")?;
         let f = feel(ev, f, h)?;
         let text = super::beats::snares(f, &mut || ev.draw(c));
-        Ok(Value::Text(text.into()))
-    }),
-    ("low-riff", |ev, c, x, _| {
-        let second = match x.first().and_then(Node::word) {
-            Some("call") => false,
-            Some("answer") => true,
-            _ => return c.fault("(low-riff call) or (low-riff answer)"),
-        };
-        let text = super::beats::low_riff(second, &mut || ev.draw(c));
-        match super::read::read(&c.at.file, &text)?.into_iter().next() {
-            Some(n) => Ok(Value::Code(n)),
-            None => c.fault("no riff"),
-        }
-    }),
-    ("picked", |ev, c, _, _| {
-        let text = super::beats::picked(&mut || ev.draw(c));
-        Ok(Value::Text(text.into()))
-    }),
-    ("own-riff", |ev, c, _, _| {
-        let text = super::beats::chug(&mut || ev.draw(c));
         Ok(Value::Text(text.into()))
     }),
     ("kicked", |ev, c, x, h| match x {
@@ -136,9 +109,7 @@ const PRIMS: &[(&str, Prim)] = &[
     ("played", played_once),
     ("handed", handed),
     ("is", |ev, c, x, h| {
-        let [a, b] = x else {
-            return c.fault("(is this that)");
-        };
+        let [a, b] = operands(c, x, "(is this that)")?;
         let same = match (ev.eval(a, h)?, ev.eval(b, h)?) {
             // (As they are written, wherever that is.)
             (Value::Code(a), Value::Code(b)) => same(&a, &b),
@@ -173,9 +144,7 @@ const PRIMS: &[(&str, Prim)] = &[
     ("just-struck", heard_strokes),
     ("where", where_),
     ("struck", |ev, c, x, h| {
-        let [which, x @ ..] = x else {
-            return c.fault("(struck kick music) or (struck (kick snare) music)");
-        };
+        let ([which], x) = leading(c, x, "(struck kick music) or (struck (kick snare) music)")?;
         let mut drums = Vec::new();
         for w in which.list().unwrap_or(std::slice::from_ref(which)) {
             match w.word().and_then(drum_named) {
@@ -184,13 +153,11 @@ const PRIMS: &[(&str, Prim)] = &[
             }
         }
         let m = ev.in_turn(x, h)?;
-        let text = tape::struck(&drums, &m).map_err(|e| refused(c, e))?;
+        let text = tape::struck(&drums, &m).blame(c)?;
         Ok(Value::Text(text.into()))
     }),
     ("edits", |ev, c, x, h| {
-        let [kind, x @ ..] = x else {
-            return c.fault("(edits brake music)");
-        };
+        let ([kind], x) = leading(c, x, "(edits brake music)")?;
         let known = kind.word().filter(|k| tape::KINDS.contains(k));
         let Some(k) = known else {
             return kind.fault(format!("an edit is one of {}", tape::KINDS.join(", ")));
@@ -202,7 +169,7 @@ const PRIMS: &[(&str, Prim)] = &[
         if let Some((_, _, text)) = known {
             return Ok(Value::Text(text.clone()));
         }
-        let text: Rc<str> = tape::edits(k, &m).map_err(|e| refused(c, e))?.into();
+        let text: Rc<str> = tape::edits(k, &m).blame(c)?.into();
         if let Some(s) = &mut ev.section
             && s.windows.iter().any(|w| Rc::ptr_eq(&w.3, &m))
         {
@@ -210,7 +177,6 @@ const PRIMS: &[(&str, Prim)] = &[
         }
         Ok(Value::Text(text))
     }),
-    ("head", |ev, c, x, h| part_of(ev, c, x, h, |l| l.get(..1))),
     ("tail", |ev, c, x, h| part_of(ev, c, x, h, |l| l.get(1..))),
     ("but-last", |ev, c, x, h| {
         part_of(ev, c, x, h, |l| l.get(..l.len().saturating_sub(1)))
@@ -231,7 +197,6 @@ const PRIMS: &[(&str, Prim)] = &[
     ("past", past),
     ("letters", letters),
     ("restruck", restruck),
-    ("fittest", super::grow::fittest),
     ("rewrite", |_, c, _, _| {
         c.fault(
             "(rewrite phrase edit...) changes a phrase from here on, and is a line of a section or of the song",
@@ -276,7 +241,6 @@ const PRIMS: &[(&str, Prim)] = &[
     ("par", |ev, _, x, h| music(ev.together(x, h)?)),
     ("hold", hold),
     ("loop", looped),
-    ("share", share),
     ("at", at),
     ("enters", enters),
     ("over", |_, c, _, _| {
@@ -297,15 +261,9 @@ const PRIMS: &[(&str, Prim)] = &[
     ("after", after),
     // The second music, as long as the first.
     ("as-long", |ev, c, x, h| {
-        let [first, second] = x else {
-            return c.fault("(as-long first second)");
-        };
+        let [first, second] = operands(c, x, "(as-long first second)")?;
         let (first, second) = (ev.music(first, h)?, ev.music(second, h)?);
-        music(
-            second
-                .slice(Q::ZERO, first.len.0)
-                .map_err(|e| refused(c, e))?,
-        )
+        music(second.slice(Q::ZERO, first.len.0).blame(c)?)
     }),
     ("take", take),
     ("skip", |ev, c, x, h| {
@@ -322,9 +280,7 @@ const PRIMS: &[(&str, Prim)] = &[
     }),
     // From one bar to another of it, what is sounding there struck again.
     ("through", |ev, c, x, h| {
-        let [from, to, x @ ..] = x else {
-            return c.fault("(through from to music)");
-        };
+        let ([from, to], x) = leading(c, x, "(through from to music)")?;
         let (from, to) = (ev.num(from, h)?, ev.num(to, h)?);
         let m = ev.uncopied(x, h)?;
         if from < Q::ZERO || to < from {
@@ -335,7 +291,7 @@ const PRIMS: &[(&str, Prim)] = &[
         if to <= from {
             return music(Music::default());
         }
-        music(m.through(from, to).map_err(|e| refused(c, e))?)
+        music(m.through(from, to).blame(c)?)
     }),
     ("stretch", |ev, c, x, h| {
         cut_at(ev, c, x, h, |m, by| m.stretch(by))
@@ -348,7 +304,7 @@ const PRIMS: &[(&str, Prim)] = &[
     }),
     ("backwards", |ev, c, x, h| {
         let m = ev.in_turn(x, h)?;
-        music(m.backwards().map_err(|e| refused(c, e))?)
+        music(m.backwards().blame(c)?)
     }),
     ("mirror", |ev, _, x, h| {
         let m = ev.in_turn(x, h)?;
@@ -366,9 +322,7 @@ const PRIMS: &[(&str, Prim)] = &[
     // How long stroke k of n is over the bars there are, each so much of the
     // one before it.
     ("shrinking", |ev, c, x, h| {
-        let [k, n, ratio] = x else {
-            return c.fault("(shrinking stroke strokes ratio)");
-        };
+        let [k, n, ratio] = operands(c, x, "(shrinking stroke strokes ratio)")?;
         let (k, n) = (ev.whole(k, h)?, ev.whole(n, h)?);
         let of = ev.num(ratio, h)?;
         if !(1..=64).contains(&n) || !(1..=n).contains(&k) {
@@ -377,40 +331,38 @@ const PRIMS: &[(&str, Prim)] = &[
         if of <= Q::ZERO || of > Q::bars(4) {
             return ratio.fault("each stroke is some part of the one before it, or up to 4 of it");
         }
-        let len = tape::stroke(h.world.bars, n, of, k - 1).map_err(|e| refused(c, e))?;
+        let len = tape::stroke(h.world.bars, n, of, k - 1).blame(c)?;
         Ok(Value::Num(len))
     }),
     ("brake", |ev, c, x, h| {
         let m = ev.in_turn(x, h)?;
-        music(tape::braked(&m, &c.at).map_err(|e| refused(c, e))?)
+        music(tape::braked(&m, &c.at).blame(c)?)
     }),
     ("smear", |ev, c, x, h| {
         let m = ev.in_turn(x, h)?;
-        music(tape::smeared(&m, synth::tape::Cloud::SMEAR).map_err(|e| refused(c, e))?)
+        music(tape::smeared(&m, synth::tape::Cloud::SMEAR).blame(c)?)
     }),
     ("crush", crush),
     ("grains", grains),
     ("by-hand", |ev, c, x, h| {
         let (speeds, m) = way(ev, c, x, h)?;
-        music(tape::scratched(&m, &speeds, &c.at).map_err(|e| refused(c, e))?)
+        music(tape::scratched(&m, &speeds, &c.at).blame(c)?)
     }),
     ("slide", |ev, c, x, h| {
         let (semis, m) = way(ev, c, x, h)?;
-        music(tape::slid(&m, &semis, &c.at).map_err(|e| refused(c, e))?)
+        music(tape::slid(&m, &semis, &c.at).blame(c)?)
     }),
     ("mask", |ev, c, x, h| {
-        let [cells, x @ ..] = x else {
-            return c.fault("(mask \"X-xX\" music)");
-        };
+        let ([cells], x) = leading(c, x, "(mask \"X-xX\" music)")?;
         let Value::Text(cells) = ev.eval(cells, h)? else {
             return cells.fault("a mask is a text: X open, x half open, - shut");
         };
         let m = ev.in_turn(x, h)?;
-        music(tape::masked(&m, &cells).map_err(|e| refused(c, e))?)
+        music(tape::masked(&m, &cells).blame(c)?)
     }),
     ("edited", |ev, c, x, h| {
         let m = ev.in_turn(x, h)?;
-        let text = tape::edited(&m).map_err(|e| refused(c, e))?;
+        let text = tape::edited(&m).blame(c)?;
         Ok(Value::Text(text.into()))
     }),
     ("mangle", mangle),
@@ -465,7 +417,7 @@ pub(super) fn music(m: Music) -> R<Value> {
 
 /// Beats as bars.
 pub fn bars(node: &Node, beats: Q) -> R<Q> {
-    beats.over(Q::bars(4)).map_err(|e| refused(node, e))
+    beats.over(Q::bars(4)).blame(node)
 }
 
 fn one(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Q> {
@@ -477,11 +429,27 @@ fn one(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Q> {
 
 // ---- The language ------------------------------------------------------
 
+/// What a call was given, if it is as many as it takes; else how it is said.
+pub(super) fn operands<'a, const N: usize>(
+    call: &Node,
+    x: &'a [Node],
+    said: &str,
+) -> R<&'a [Node; N]> {
+    <&[Node; N]>::try_from(x).or_else(|_| call.fault(said))
+}
+
+/// The first of what a call was given, and all the rest.
+pub(super) fn leading<'a, const N: usize>(
+    call: &Node,
+    x: &'a [Node],
+    said: &str,
+) -> R<(&'a [Node; N], &'a [Node])> {
+    x.split_first_chunk().map_or_else(|| call.fault(said), Ok)
+}
+
 /// `(op name (played 'unplayed ...rest) here body...)`
 fn op(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
-    let [name, rest @ ..] = x else {
-        return call.fault("(op name (operands) here body...)");
-    };
+    let ([name], rest) = leading(call, x, "(op name (operands) here body...)")?;
     let Some(name) = name.word() else {
         return call.fault("(op name (operands) here body...)");
     };
@@ -547,9 +515,7 @@ fn operator(x: &[Node], here: &Here) -> R<Option<Value>> {
 /// `(played x place)`: x played there now, as an expression to be cut up
 /// and written: each piece of it is that one performance.
 fn played_once(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
-    let [what, there] = x else {
-        return call.fault("(played expression place)");
-    };
+    let [what, there] = operands(call, x, "(played expression place)")?;
     let there = place(ev, there, here)?;
     let (mut m, said) = match ev.eval(what, here)? {
         Value::Code(n) => (ev.music(&n, &there)?, n),
@@ -566,18 +532,13 @@ fn played_once(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> 
 
 /// Music played already as an expression, reading as `said`.
 fn standing(call: &Node, m: Rc<Music>, said: &Node) -> Value {
-    Value::Code(Node {
-        at: call.at.clone(),
-        form: Form::Played(m, said.to_string().into()),
-    })
+    Value::Code(call.saying(Form::Played(m, said.to_string().into())))
 }
 
 /// `(handed how what)`: `what` given as the last operand to `how`, a call
 /// that waits for one: `(again 1/32)`, `backwards`, or a `vau`.
 fn handed(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
-    let [how, what] = x else {
-        return call.fault("(handed how what)");
-    };
+    let [how, what] = operands(call, x, "(handed how what)")?;
     let (Value::Code(f), Value::Code(m)) = (ev.eval(how, here)?, ev.eval(what, here)?) else {
         return call.fault("(handed 'how 'what)");
     };
@@ -591,17 +552,12 @@ pub(super) fn given_last(how: &Node, what: Node) -> Node {
         _ => vec![how.clone()],
     };
     all.push(what);
-    Node {
-        at: how.at.clone(),
-        form: Form::List(all.into()),
-    }
+    how.saying(Form::List(all.into()))
 }
 
 /// `(phrase name music...)`: played anew wherever its name is said.
 fn phrase(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
-    let [name, body @ ..] = x else {
-        return call.fault("(phrase name music...)");
-    };
+    let ([name], body) = leading(call, x, "(phrase name music...)")?;
     let (Some(name), false) = (name.word(), body.is_empty()) else {
         return call.fault("(phrase name music...)");
     };
@@ -609,15 +565,9 @@ fn phrase(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
     let node = match body {
         [only] => only.clone(),
         _ => {
-            let mut all = vec![Node {
-                at: call.at.clone(),
-                form: Form::Word("seq".into()),
-            }];
+            let mut all = vec![call.saying(Form::Word("seq".into()))];
             all.extend(body.iter().cloned());
-            Node {
-                at: call.at.clone(),
-                form: Form::List(all.into()),
-            }
+            call.saying(Form::List(all.into()))
         }
     };
     let v = Value::Phrase(Rc::new((node, here.names.clone())));
@@ -627,9 +577,7 @@ fn phrase(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
 
 /// `(let name value)`, in the operator it stands in.
 fn bind(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
-    let [name, v] = x else {
-        return call.fault("(let name value)");
-    };
+    let [name, v] = operands(call, x, "(let name value)")?;
     let Some(name) = name.word() else {
         return name.fault(format!("{name} is not a name"));
     };
@@ -652,9 +600,7 @@ fn place(ev: &mut Eval, node: &Node, here: &Here) -> R<Here> {
 
 /// `(eval expression place)`: play it, there.
 fn eval(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
-    let [what, there] = x else {
-        return call.fault("(eval expression place)");
-    };
+    let [what, there] = operands(call, x, "(eval expression place)")?;
     let there = place(ev, there, here)?;
     let v = ev.eval(what, here)?;
     played(ev, v, &there)
@@ -717,10 +663,7 @@ fn filled(ev: &mut Eval, n: &Node, here: &Here) -> R<Node> {
             out.push(filled(ev, i, here)?);
         }
     }
-    Ok(Node {
-        at: n.at.clone(),
-        form: Form::List(out.into()),
-    })
+    Ok(n.saying(Form::List(out.into())))
 }
 
 /// A value as it would be written.
@@ -734,18 +677,13 @@ fn written(at: &Node, v: Value) -> R<Node> {
             return at.fault(format!("{} cannot be written down", other.kind()));
         }
     };
-    Ok(Node {
-        at: at.at.clone(),
-        form,
-    })
+    Ok(at.saying(form))
 }
 
 /// `(step code place)`: what an operator has just written, played there,
 /// and the page told.
 fn step(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
-    let [code, there] = x else {
-        return call.fault("(step code place)");
-    };
+    let [code, there] = operands(call, x, "(step code place)")?;
     let there = place(ev, there, here)?;
     let Value::Code(code) = ev.eval(code, here)? else {
         return code.fault("a step is to an expression");
@@ -766,9 +704,7 @@ fn step(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
 
 /// `(become code)`: next time round, that stands where this call stood.
 fn becomes(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
-    let [code] = x else {
-        return call.fault("(become code)");
-    };
+    let [code] = operands(call, x, "(become code)")?;
     match ev.eval(code, here)? {
         Value::Code(n) => {
             if let Some(said) = ev.calls.last() {
@@ -782,9 +718,7 @@ fn becomes(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
 
 /// `(each k 4 '(far ,k))`: that written with k at 1, 2, 3, 4: a list.
 fn drafted(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
-    let [name, n, what] = x else {
-        return call.fault("(each name count code)");
-    };
+    let [name, n, what] = operands(call, x, "(each name count code)")?;
     let Some(name) = name.word() else {
         return name.fault(format!("{name} is not a name"));
     };
@@ -818,10 +752,7 @@ fn join(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
     if words.is_empty() && !x.is_empty() {
         return Ok(Value::Text(texts.into()));
     }
-    Ok(Value::Code(Node {
-        at: call.at.clone(),
-        form: Form::Word(words.join("-").into()),
-    }))
+    Ok(Value::Code(call.saying(Form::Word(words.join("-").into()))))
 }
 
 // ---- Chance ------------------------------------------------------------
@@ -830,19 +761,9 @@ fn number(q: Q) -> Value {
     Value::Num(q)
 }
 
-fn none(call: &Node, x: &[Node]) -> R<()> {
-    if x.is_empty() {
-        Ok(())
-    } else {
-        call.fault("this takes nothing")
-    }
-}
-
 /// `(between 3 7)`: a whole number, either end among them.
 fn between(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
-    let [a, b] = x else {
-        return call.fault("(between least most)");
-    };
+    let [a, b] = operands(call, x, "(between least most)")?;
     let (a, b) = (ev.whole(a, here)?, ev.whole(b, here)?);
     // (Wide enough for any two whole numbers.)
     let n = (i128::from(b) - i128::from(a) + 1).max(1);
@@ -911,33 +832,6 @@ fn cells(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
     Ok(Value::Text(text.into()))
 }
 
-/// `(infinity 21 16 1/2)`: sixteen notes of the infinity series from its
-/// 21st, half a beat each, as a tune: a degree a step.
-fn infinity(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
-    let [from, notes, beats] = x else {
-        return call.fault("(infinity from notes beats)");
-    };
-    let from = ev.whole(from, here)?.max(0) as u64;
-    let notes = ev.whole(notes, here)?.clamp(1, 256) as u64;
-    let beats = written(beats, Value::Num(ev.num(beats, here)?))?;
-    let mut out = vec![Node {
-        at: call.at.clone(),
-        form: Form::Word("tune".into()),
-    }];
-    let list = |items: Vec<Node>| Node {
-        at: call.at.clone(),
-        form: Form::List(items.into()),
-    };
-    for n in from..from + notes {
-        // (Folded into what can be sung, by reflection.)
-        let d = (chance::infinity(n) + 3).rem_euclid(24);
-        let d = if d > 12 { 24 - d } else { d } - 1;
-        let d = written(call, Value::Num(Q::bars(d)))?;
-        out.push(list(vec![d, beats.clone()]));
-    }
-    Ok(Value::Code(list(out)))
-}
-
 /// `(title (cold night) (water signal))`: a name of one of each, and no name
 /// again until every pair has been one.
 fn title(ev: &mut Eval, call: &Node, x: &[Node], _: &Here) -> R<Value> {
@@ -960,10 +854,9 @@ fn title(ev: &mut Eval, call: &Node, x: &[Node], _: &Here) -> R<Value> {
     let from = seed::from_text(&call.to_string()) % all;
     let k = ((from + ev.number % all * step) % all) as usize;
     match (first.get(k % first.len()), second.get(k / first.len())) {
-        (Some(a), Some(b)) => Ok(Value::Code(Node {
-            at: call.at.clone(),
-            form: Form::Word(format!("{a}-{b}").into()),
-        })),
+        (Some(a), Some(b)) => Ok(Value::Code(
+            call.saying(Form::Word(format!("{a}-{b}").into())),
+        )),
         _ => call.fault("a title of no words"),
     }
 }
@@ -978,9 +871,7 @@ const WAYS: usize = 3;
 /// `(walk (shift flip)...)` gives the song switch-ups: each section is the
 /// one before moved by one of them, and the last is home again.
 fn unfold(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
-    let [bars, short, long, lines @ ..] = x else {
-        return call.fault("(unfold bars short long lines...)");
-    };
+    let ([bars, short, long], lines) = leading(call, x, "(unfold bars short long lines...)")?;
     let mut gens = Vec::new();
     let lines = match lines.split_first() {
         Some((w, rest)) if w.head() == Some("walk") => {
@@ -1219,9 +1110,7 @@ pub fn settled(ev: &mut Eval, x: &[Node], here: &Here, there: &Here) -> R<Here> 
 
 /// `(under place (heat 1) (room 6))`: that place, its world changed.
 fn under(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
-    let [there, settings @ ..] = x else {
-        return call.fault("(under place (setting value)...)");
-    };
+    let ([there], settings) = leading(call, x, "(under place (setting value)...)")?;
     let there = place(ev, there, here)?;
     Ok(Value::Here(settled(ev, settings, here, &there)?))
 }
@@ -1237,15 +1126,13 @@ fn with(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
 
 /// `(the heat place)`: one of a place's settings, as a number.
 fn the(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
-    let [name, there] = x else {
-        return call.fault("(the setting place)");
-    };
+    let [name, there] = operands(call, x, "(the setting place)")?;
     let there_ = place(ev, there, here)?;
     let w = there_.world.clone();
     let fine = |v: f64| {
         Q::bars((v * 10_000.0).round() as i64)
             .over(Q::bars(10_000))
-            .map_err(|e| refused(call, e))
+            .blame(call)
     };
     Ok(Value::Num(match name.word() {
         Some("key") => Q::bars(i64::from(w.key)),
@@ -1260,7 +1147,7 @@ fn the(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
         Some("bpm") => Q::bars(i64::from(ev.song.bpm)),
         Some("swing") => Q::bars((100.0 * ev.song.swing).round() as i64)
             .over(Q::bars(100))
-            .map_err(|e| refused(call, e))?,
+            .blame(call)?,
         // (How much of a bar this song keeps of four beats.)
         Some("meter") => ev.song.meter,
         Some("round") => Q::bars(w.round),
@@ -1282,18 +1169,13 @@ fn the(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
 /// A word nobody has played.
 fn word(at: &Node, w: &str) -> Value {
     let w = if w.is_empty() { "nothing" } else { w };
-    Value::Code(Node {
-        at: at.at.clone(),
-        form: Form::Word(w.into()),
-    })
+    Value::Code(at.saying(Form::Word(w.into())))
 }
 
 /// `(their break)`: what another player plays here, in this section, whatever
 /// is written there: nothing, if they are out.
 fn their(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
-    let [who] = x else {
-        return call.fault("(their player)");
-    };
+    let [who] = operands(call, x, "(their player)")?;
     let known = |w: &&str| ev.song.players.iter().any(|p| &*p.name == *w);
     let Some(name) = who.word().filter(known) else {
         return who.fault(format!("no such player {who}"));
@@ -1328,7 +1210,7 @@ fn their(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
         return call.fault("nobody to listen to");
     };
     // (From where whoever listens is in the section.)
-    let from = (here.world.now.minus(place.world.now)).map_err(|e| refused(call, e))?;
+    let from = (here.world.now.minus(place.world.now)).blame(call)?;
     let long = here.world.bars;
     let known = (ev.section.iter().flat_map(|s| &s.windows))
         .find(|w| w.0 == name && w.1 == from && w.2 == long);
@@ -1336,7 +1218,7 @@ fn their(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
         return Ok(Value::Music(w.3.clone()));
     }
     let window = from.plus(long).and_then(|to| m.slice(from, to));
-    let window = Rc::new(window.map_err(|e| refused(call, e))?);
+    let window = Rc::new(window.blame(call)?);
     if let Some(s) = &mut ev.section {
         s.windows.push((name, from, long, window.clone()));
     }
@@ -1414,7 +1296,7 @@ fn just_played(
         out.events.sort_by_key(|e| e.at);
         Ok(out)
     };
-    let out = of().map_err(|e| refused(call, e))?;
+    let out = of().blame(call)?;
     ev.making(call, out.events.len() as u64)?;
     Ok(out)
 }
@@ -1434,20 +1316,15 @@ fn how_long(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<(Q, Q)> {
 /// key's by its name; of several at once the highest. Music made from source
 /// goes by; this makes source of it again.
 fn heard(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
-    let [who, long @ ..] = x else {
-        return call.fault("(just-played player bars)");
-    };
+    let ([who], long) = leading(call, x, "(just-played player bars)")?;
     let long = how_long(ev, call, long, here)?;
     let m = just_played(ev, call, who, long, here)?;
     let plain = changed(here, |w| (w.shift, w.flip) = (0, false));
-    let made = |form| Node {
-        at: call.at.clone(),
-        form,
-    };
+    let made = |form| call.saying(form);
     let word = |w: &str| made(Form::Word(w.into()));
     let beats = |sixteenths: i64| -> R<Node> {
         let q = Q::bars(sixteenths).over(Q::bars(4));
-        let q = q.map_err(|e| refused(call, e))?;
+        let q = q.blame(call)?;
         Ok(made(Form::Num(q, chance::spelt(q).into())))
     };
     // (By the sixteenth it is nearest: its highest note there, and how long.)
@@ -1502,9 +1379,7 @@ fn heard(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
 /// `(just-struck break snare 1)`: when that drum was struck in that player's
 /// last bar, live or on a tape however it was cut, as steps.
 fn heard_strokes(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
-    let [who, which, long @ ..] = x else {
-        return call.fault("(just-struck player drum bars)");
-    };
+    let ([who, which], long) = leading(call, x, "(just-struck player drum bars)")?;
     let mut drums = Vec::new();
     for w in which.list().unwrap_or(std::slice::from_ref(which)) {
         match w.word().and_then(drum_named) {
@@ -1514,16 +1389,14 @@ fn heard_strokes(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value
     }
     let long = how_long(ev, call, long, here)?;
     let m = just_played(ev, call, who, long, here)?;
-    let text = tape::struck(&drums, &m).map_err(|e| refused(call, e))?;
+    let text = tape::struck(&drums, &m).blame(call)?;
     Ok(Value::Text(text.into()))
 }
 
 /// `(playing kick)`: 1 if that player has a line in this section, else 0.
 /// Nobody is listened to for it, so whoever they listen to can ask.
 fn playing(ev: &mut Eval, call: &Node, x: &[Node], _: &Here) -> R<Value> {
-    let [who] = x else {
-        return call.fault("(playing player)");
-    };
+    let [who] = operands(call, x, "(playing player)")?;
     let Some(name) = who.word() else {
         return who.fault("a player is a name");
     };
@@ -1551,9 +1424,7 @@ fn says(n: &Node, who: &str) -> bool {
 /// `(where "....x---" edit music)`: the edit done to each stretch the pattern
 /// marks (`x` begins one, `-` goes on, `.` is none), round and round.
 fn where_(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
-    let [pattern, how, what] = x else {
-        return call.fault("(where pattern edit music)");
-    };
+    let [pattern, how, what] = operands(call, x, "(where pattern edit music)")?;
     let Value::Text(t) = ev.eval(pattern, here)? else {
         return pattern.fault("a pattern is a text");
     };
@@ -1570,13 +1441,7 @@ fn where_(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
         _ => how.clone(),
     };
     let m = ev.music(what, here)?;
-    let n = m
-        .len
-        .0
-        .times(16)
-        .map_err(|e| refused(call, e))?
-        .floor()
-        .max(0);
+    let n = m.len.0.times(16).blame(call)?.floor().max(0);
     ev.making(call, n.unsigned_abs())?;
     let at = |i: i64| steps.get(i as usize % steps.len()).copied().unwrap_or('.');
     let mut out = Music::default();
@@ -1587,19 +1452,19 @@ fn where_(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
         let j = (i + 1..n).find(|k| !more(k)).unwrap_or(n);
         let to = if j == n { m.len.0 } else { Q::sixteenths(j) };
         let from = Q::sixteenths(i);
-        let mut piece = m.through(from, to).map_err(|e| refused(call, e))?;
+        let mut piece = m.through(from, to).blame(call)?;
         if marked {
             let there = changed(&later(call, here, from)?, |w| w.bars = piece.len.0);
             let Value::Code(p) = standing(call, Rc::new(piece), what) else {
                 return Ok(Value::Nothing);
             };
             let done = given_last(&how, p);
-            let whole = to.minus(from).map_err(|e| refused(call, e))?;
+            let whole = to.minus(from).blame(call)?;
             piece = (ev.music(&done, &there)?.lasting(whole))
                 .and_then(|m| m.slice(Q::ZERO, whole))
-                .map_err(|e| refused(call, e))?;
+                .blame(call)?;
         }
-        out.then(&piece).map_err(|e| refused(call, e))?;
+        out.then(&piece).blame(call)?;
         i = j;
     }
     if !matches!(pattern.form, Form::Text(_)) {
@@ -1644,9 +1509,7 @@ fn times(ev: &mut Eval, n: &Node, here: &Here) -> R<i64> {
 
 /// `(for k 4 body)`: the body with k at 1, 2, 3, 4, end to end.
 fn each(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
-    let [name, n, body @ ..] = x else {
-        return call.fault("(for name count body)");
-    };
+    let ([name, n], body) = leading(call, x, "(for name count body)")?;
     let Some(name) = name.word() else {
         return name.fault(format!("{name} is not a name"));
     };
@@ -1659,15 +1522,13 @@ fn each(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
             world: here.world.clone(),
         };
         let m = ev.in_turn(body, &later(call, &there, all.len.0)?)?;
-        all.then(&m).map_err(|e| refused(call, e))?;
+        all.then(&m).blame(call)?;
     }
     music(all)
 }
 
 fn book(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
-    let [name] = x else {
-        return call.fault("(use \"name\")");
-    };
+    let [name] = operands(call, x, "(use \"name\")")?;
     // (A name can be drawn: `(use (pick "worlds/metal" "worlds/witch"))`.)
     let book: Rc<str> = match ev.eval(name, here)? {
         Value::Text(t) => t,
@@ -1686,9 +1547,7 @@ fn book(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
 /// `(source x place)`: what x stands for as it was written, its name
 /// followed to the phrase it names.
 fn source(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
-    let [what, there] = x else {
-        return call.fault("(source expression place)");
-    };
+    let [what, there] = operands(call, x, "(source expression place)")?;
     let there = place(ev, there, here)?;
     let Value::Code(mut node) = ev.eval(what, here)? else {
         return what.fault(format!("{what} has been played: it has no source left"));
@@ -1711,10 +1570,7 @@ pub fn written_out(n: &Node) -> Node {
     let Some(items) = n.list() else {
         return n.clone();
     };
-    let list = |l: Vec<Node>| Node {
-        at: n.at.clone(),
-        form: Form::List(l.into()),
-    };
+    let list = |l: Vec<Node>| n.saying(Form::List(l.into()));
     if n.head() != Some("tune") {
         return list(items.iter().map(written_out).collect());
     }
@@ -1731,28 +1587,20 @@ pub fn written_out(n: &Node) -> Node {
         if long || !is_one || matches!(x.head(), Some("splice" | "unquote" | "quote")) {
             return x.clone();
         }
-        let beat = Node {
-            at: what.at.clone(),
-            form: Form::Num(Q::BAR, "1".into()),
-        };
-        Node {
-            at: x.at.clone(),
-            form: Form::List(
-                [what.clone(), beat]
-                    .into_iter()
-                    .chain(more.iter().cloned())
-                    .collect(),
-            ),
-        }
+        let beat = what.saying(Form::Num(Q::BAR, "1".into()));
+        x.saying(Form::List(
+            [what.clone(), beat]
+                .into_iter()
+                .chain(more.iter().cloned())
+                .collect(),
+        ))
     };
     let (head, notes) = items.split_at(1);
     list(head.iter().cloned().chain(notes.iter().map(note)).collect())
 }
 
 fn items(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Node> {
-    let [n, ..] = x else {
-        return call.fault("this takes an expression");
-    };
+    let ([n], _) = leading(call, x, "this takes an expression")?;
     match ev.eval(n, here)? {
         Value::Code(c) if c.list().is_some() => Ok(c),
         other => n.fault(format!("{n} is {}, not a written list", other.kind())),
@@ -1778,17 +1626,12 @@ fn part_of(
     }
     let mut out = vec![word.clone()];
     out.extend(kept.iter().cloned());
-    Ok(Value::Code(Node {
-        at: c.at.clone(),
-        form: Form::List(out.into()),
-    }))
+    Ok(Value::Code(c.saying(Form::List(out.into()))))
 }
 
 /// `(nth list k)`: its k-th operand (round and round).
 fn nth(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
-    let [l, k] = x else {
-        return call.fault("(nth list k)");
-    };
+    let [l, k] = operands(call, x, "(nth list k)")?;
     let k = ev.whole(k, here)? - 1;
     let all: Vec<Value> = match ev.eval(l, here)? {
         Value::List(l) => l.to_vec(),
@@ -1805,9 +1648,7 @@ fn nth(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
 }
 
 fn count(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
-    let [l] = x else {
-        return call.fault("(count list)");
-    };
+    let [l] = operands(call, x, "(count list)")?;
     let n = match ev.eval(l, here)? {
         Value::List(l) => l.len(),
         Value::Code(c) => c.list().map_or(0, |l| l.len().saturating_sub(1)),
@@ -1820,9 +1661,7 @@ fn count(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
 /// of `lines` that start with the same word, the others added; `(no word)`
 /// takes a line out. An `at`, `last` or `every` is always added.
 fn override_lines(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
-    let [base, lines] = x else {
-        return call.fault("(override written lines)");
-    };
+    let [base, lines] = operands(call, x, "(override written lines)")?;
     let c = items(ev, call, std::slice::from_ref(base), here)?;
     let Value::List(lines) = ev.eval(lines, here)? else {
         return lines.fault("these are not lines");
@@ -1849,19 +1688,14 @@ fn override_lines(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Valu
             out.push(line.clone());
         }
     }
-    Ok(Value::Code(Node {
-        at: c.at.clone(),
-        form: Form::List(out.into()),
-    }))
+    Ok(Value::Code(c.saying(Form::List(out.into()))))
 }
 
 /// `(reword code (way other-way) (hook other-hook))`: what is written, each of
 /// those words another wherever it stands (all at once: two can change
 /// places). Of a list, each of its expressions.
 fn reword(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
-    let [code, pairs @ ..] = x else {
-        return call.fault("(reword code (word other)...)");
-    };
+    let ([code], pairs) = leading(call, x, "(reword code (word other)...)")?;
     let mut to = Vec::new();
     for p in pairs {
         let Some([a, b]) = p.list() else {
@@ -1894,10 +1728,7 @@ fn reworded(n: &Node, to: &[(String, Form)]) -> Node {
         Form::List(l) => Form::List(l.iter().map(|x| reworded(x, to)).collect()),
         _ => return n.clone(),
     };
-    Node {
-        at: n.at.clone(),
-        form,
-    }
+    n.saying(form)
 }
 
 // ---- Numbers -----------------------------------------------------------
@@ -1917,7 +1748,7 @@ fn fold(
     let mut all = ev.num(first, here)?;
     for n in rest {
         let b = ev.num(n, here)?;
-        all = how(all, b).map_err(|e| refused(call, e))?;
+        all = how(all, b).blame(call)?;
     }
     Ok(Value::Num(all))
 }
@@ -1929,9 +1760,7 @@ fn test(
     here: &Here,
     how: impl Fn(Q, Q) -> bool,
 ) -> R<Value> {
-    let [a, b] = x else {
-        return call.fault("this compares two numbers");
-    };
+    let [a, b] = operands(call, x, "this compares two numbers")?;
     let yes = how(ev.num(a, here)?, ev.num(b, here)?);
     Ok(Value::Num(Q::bars(i64::from(yes))))
 }
@@ -2088,7 +1917,7 @@ fn tune(ev: &mut Eval, _: &Node, x: &[Node], here: &Here) -> R<Value> {
                 },
             }
         }
-        let at = (here.world.now.plus(out.len.0)).map_err(|e| refused(n, e))?;
+        let at = (here.world.now.plus(out.len.0)).blame(n)?;
         let own = (!own.is_empty()).then(|| Rc::new(own));
         for (pitch, pull) in pitches(what, here, at)? {
             out.events.push(Event {
@@ -2111,7 +1940,7 @@ fn tune(ev: &mut Eval, _: &Node, x: &[Node], here: &Here) -> R<Value> {
                 pull,
             });
         }
-        out.len = Length(out.len.0.plus(len).map_err(|e| refused(n, e))?);
+        out.len = Length(out.len.0.plus(len).blame(n)?);
     }
     music(out)
 }
@@ -2166,7 +1995,7 @@ fn chords(ev: &mut Eval, _: &Node, x: &[Node], here: &Here) -> R<Value> {
                 pull: Pull::Chord,
             });
         }
-        out.len = Length(out.len.0.plus(len).map_err(|e| refused(n, e))?);
+        out.len = Length(out.len.0.plus(len).blame(n)?);
     }
     music(out)
 }
@@ -2213,9 +2042,7 @@ fn grid(ev: &mut Eval, _: &Node, x: &[Node], here: &Here) -> R<Value> {
             let at = Q::sixteenths(i as i64);
             let w = &here.world;
             let strokes = c.to_digit(10).map_or(1, i64::from);
-            let one = Q::sixteenths(1)
-                .over(Q::bars(strokes))
-                .map_err(|e| refused(node, e))?;
+            let one = Q::sixteenths(1).over(Q::bars(strokes)).blame(node)?;
             for k in 0..strokes {
                 let own = |j: u64| {
                     let place = (w.now.to_f64() * 16.0) as u64 + i as u64;
@@ -2235,7 +2062,7 @@ fn grid(ev: &mut Eval, _: &Node, x: &[Node], here: &Here) -> R<Value> {
                 // (A roll swells into what it runs to.)
                 let swell = (k + 1) as f64 / strokes as f64;
                 out.events.push(Event {
-                    at: into.map_err(|e| refused(node, e))?,
+                    at: into.blame(node)?,
                     len: one,
                     part: None,
                     what: What::Hit {
@@ -2304,7 +2131,7 @@ pub(super) fn before_the_end(ev: &Eval, len: Q) -> Result<Q, crate::pattern::tim
 /// `(breath 2)`: the last two beats of these bars, everyone silent.
 fn breath(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
     let beats = one(ev, call, x, here)?;
-    let len = before_the_end(ev, bars(call, beats)?).map_err(|e| refused(call, e))?;
+    let len = before_the_end(ev, bars(call, beats)?).blame(call)?;
     at_the_end(call, len, What::Hush, here)
 }
 
@@ -2313,7 +2140,7 @@ fn at_the_end(call: &Node, len: Q, what: What, here: &Here) -> R<Value> {
     let len = len.min(here.world.bars);
     let mut m = Music::rest(here.world.bars);
     m.events.push(Event {
-        at: here.world.bars.minus(len).map_err(|e| refused(call, e))?,
+        at: here.world.bars.minus(len).blame(call)?,
         len,
         part: None,
         what,
@@ -2327,11 +2154,9 @@ fn at_the_end(call: &Node, len: Q, what: What, here: &Here) -> R<Value> {
 
 /// `(out 4 drums bass)`: the last four beats without them.
 fn out(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
-    let [n, who @ ..] = x else {
-        return call.fault("(out beats players...)");
-    };
+    let ([n], who) = leading(call, x, "(out beats players...)")?;
     let n = ev.num(n, here)?;
-    let len = before_the_end(ev, bars(call, n)?).map_err(|e| refused(call, e))?;
+    let len = before_the_end(ev, bars(call, n)?).blame(call)?;
     let mut names: Vec<Rc<str>> = Vec::new();
     for w in who {
         match w.word() {
@@ -2365,9 +2190,7 @@ fn points(ev: &mut Eval, n: &Node, here: &Here) -> R<Vec<(Q, Q)>> {
 
 /// `(pace ((0 1) (8 1/2)) music)`: from each bar on, how fast.
 fn pace(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
-    let [at, x @ ..] = x else {
-        return call.fault("(pace ((bar speed) ...) music)");
-    };
+    let ([at], x) = leading(call, x, "(pace ((bar speed) ...) music)")?;
     let points = points(ev, at, here)?;
     if points
         .iter()
@@ -2376,15 +2199,13 @@ fn pace(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
         return at.fault("a speed is from 1/16 to 16");
     }
     let m = ev.in_turn(x, here)?;
-    music(m.paced(&points).map_err(|e| refused(call, e))?)
+    music(m.paced(&points).blame(call)?)
 }
 
 /// `(dynamics ((0 -10) (8 0) (8 -4)) music)`: how loud (dB) at each bar, and
 /// evenly from one to the next; two at one bar are a sudden change.
 fn dynamics(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
-    let [at, x @ ..] = x else {
-        return call.fault("(dynamics ((bar dB) ...) music)");
-    };
+    let ([at], x) = leading(call, x, "(dynamics ((bar dB) ...) music)")?;
     let points: Vec<(f64, f64)> = (points(ev, at, here)?.iter())
         .map(|p| (p.0.to_f64(), p.1.to_f64().clamp(-60.0, 12.0)))
         .collect();
@@ -2484,7 +2305,7 @@ pub fn given(ev: &mut Eval, call: &Node, name: &Rc<str>, x: &[Node], here: &Here
     let mut m = ev.in_turn(x, &theirs)?;
     // (Settled last: see `ground`. What was given to somebody already is.)
     if let Some(ground) = &here.world.ground {
-        (ground.settle(&mut m, here.world.now)).map_err(|e| refused(call, e))?;
+        (ground.settle(&mut m, here.world.now)).blame(call)?;
     }
     for e in &mut m.events {
         let anyones = matches!(
@@ -2501,23 +2322,18 @@ pub fn given(ev: &mut Eval, call: &Node, name: &Rc<str>, x: &[Node], here: &Here
 
 /// `(hold 1)`: a note (or chord) for all the bars there are.
 fn hold(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
-    let [what] = x else {
-        return call.fault("(hold note)");
-    };
-    let beats = here.world.bars.times(4).map_err(|e| refused(call, e))?;
-    let held = Node {
-        at: what.at.clone(),
-        form: Form::List(
-            [
-                what.clone(),
-                Node {
-                    at: what.at.clone(),
-                    form: Form::Num(beats, format!("{}/{}", beats.num(), beats.den()).into()),
-                },
-            ]
-            .into(),
-        ),
-    };
+    let [what] = operands(call, x, "(hold note)")?;
+    let beats = here.world.bars.times(4).blame(call)?;
+    let held = what.saying(Form::List(
+        [
+            what.clone(),
+            what.saying(Form::Num(
+                beats,
+                format!("{}/{}", beats.num(), beats.den()).into(),
+            )),
+        ]
+        .into(),
+    ));
     tune(ev, call, &[held], here)
 }
 
@@ -2583,18 +2399,18 @@ fn looped(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
     let mut long = Q::ZERO;
     while all.len.0 < full {
         let from = all.len.0;
-        let left = full.minus(from).map_err(|e| refused(call, e))?;
+        let left = full.minus(from).blame(call)?;
         // (Not the first time: what is said once begins at its beginning, as
         // does whoever takes four bars of it.)
         let again = |long: Q| tag(long, left).filter(|_| pass > 0);
         // (Only its end is left to say: it is played as if it had begun as
         // much sooner, so that all in it is where it will be heard.)
         let sooner = match again(long) {
-            Some(end) if end == left => long.minus(left).map_err(|e| refused(call, e))?,
+            Some(end) if end == left => long.minus(left).blame(call)?,
             _ => Q::ZERO,
         };
-        let began = from.minus(sooner).map_err(|e| refused(call, e))?;
-        let bars = left.plus(sooner).map_err(|e| refused(call, e))?;
+        let began = from.minus(sooner).blame(call)?;
+        let bars = left.plus(sooner).blame(call)?;
         let there = changed(&later(call, here, began)?, |w| {
             w.pass = pass;
             w.bars = bars;
@@ -2606,7 +2422,7 @@ fn looped(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
         long = m.len.0;
         if sooner > Q::ZERO {
             if long > sooner {
-                m = ending(&m, sooner).map_err(|e| refused(call, e))?;
+                m = ending(&m, sooner).blame(call)?;
             }
         } else if let Some(end) = again(long) {
             // (A longer tune: as far as it goes in whole eights, and its end.)
@@ -2615,13 +2431,13 @@ fn looped(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
                 cut.then(&ending(&m, long.minus(end)?)?)?;
                 Ok(cut)
             });
-            m = cut.map_err(|e| refused(call, e))?;
+            m = cut.blame(call)?;
         }
         for (was, is) in turned.drain(..).rev() {
             let told = ev.wrote(&was.to_string(), &is.to_string(), Q::ZERO, m.len.0, here);
             m.told.splice(0..0, told);
         }
-        all.then(&m).map_err(|e| refused(call, e))?;
+        all.then(&m).blame(call)?;
         pass += 1;
         for (was, is) in std::mem::take(&mut ev.became) {
             let mut found = false;
@@ -2632,7 +2448,7 @@ fn looped(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
         }
     }
     ev.became = outer;
-    music(all.slice(Q::ZERO, full).map_err(|e| refused(call, e))?)
+    music(all.slice(Q::ZERO, full).blame(call)?)
 }
 
 /// `n` with `next` where `was` stood.
@@ -2642,29 +2458,11 @@ fn put(n: &Node, was: &Node, next: &Node, found: &mut bool) -> Node {
         return next.clone();
     }
     match n.list() {
-        Some(l) => Node {
-            at: n.at.clone(),
-            form: Form::List(l.iter().map(|x| put(x, was, next, found)).collect()),
-        },
+        Some(l) => n.saying(Form::List(
+            l.iter().map(|x| put(x, was, next, found)).collect(),
+        )),
         None => n.clone(),
     }
-}
-
-/// `(share a b c d)`: the bars there are, shared out evenly.
-fn share(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
-    let n = Q::bars(x.len().max(1) as i64);
-    let each = here.world.bars.over(n).map_err(|e| refused(call, e))?;
-    let mut all = Music::default();
-    for (k, node) in x.iter().enumerate() {
-        let from = all.len.0;
-        let there = changed(&later(call, here, from)?, |w| {
-            (w.bars, w.pass) = (each, k as i64);
-        });
-        let m = ev.music(node, &there)?;
-        let m = m.slice(Q::ZERO, each).map_err(|e| refused(call, e))?;
-        all.then(&m).map_err(|e| refused(call, e))?;
-    }
-    music(all)
 }
 
 /// What `x` plays from `from` bars in, over whatever else is going on.
@@ -2672,7 +2470,7 @@ fn placed(ev: &mut Eval, call: &Node, x: &[Node], here: &Here, from: Q) -> R<Mus
     if from < Q::ZERO {
         return call.fault("that is before these bars begin");
     }
-    let left = here.world.bars.minus(from).map_err(|e| refused(call, e))?;
+    let left = here.world.bars.minus(from).blame(call)?;
     if left <= Q::ZERO {
         return call.fault(format!(
             "that is past the end: there are {} bars here",
@@ -2682,28 +2480,24 @@ fn placed(ev: &mut Eval, call: &Node, x: &[Node], here: &Here, from: Q) -> R<Mus
     let there = changed(&later(call, here, from)?, |w| w.bars = left);
     let m = ev.together(x, &there)?;
     let mut out = Music::default();
-    out.over(&m, from).map_err(|e| refused(call, e))?;
+    out.over(&m, from).blame(call)?;
     Ok(out)
 }
 
 /// `(at 8 music)`: at bar 8, counting from 1 (`8.75`: its last beat).
 fn at(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
-    let [bar, x @ ..] = x else {
-        return call.fault("(at bar music)");
-    };
+    let ([bar], x) = leading(call, x, "(at bar music)")?;
     let bar = ev.num(bar, here)?;
-    let from = bar.minus(Q::BAR).map_err(|e| refused(call, e))?;
+    let from = bar.minus(Q::BAR).blame(call)?;
     music(placed(ev, call, x, here, from)?)
 }
 
 /// `(enters 5 music)`: the music of these bars, heard from the fifth on:
 /// who comes in late comes in where the others are.
 fn enters(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
-    let [bar, x @ ..] = x else {
-        return call.fault("(enters bar music)");
-    };
+    let ([bar], x) = leading(call, x, "(enters bar music)")?;
     let bar = ev.num(bar, here)?;
-    let from = bar.minus(Q::BAR).map_err(|e| refused(call, e))?;
+    let from = bar.minus(Q::BAR).blame(call)?;
     let mut m = ev.together(x, here)?;
     let mut kept = Vec::with_capacity(m.events.len());
     for e in m.events.drain(..) {
@@ -2711,8 +2505,8 @@ fn enters(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
             kept.push(e);
         } else if matches!(e.what, What::Read(_) | What::Note { .. }) {
             // (What is held as they come in, they come in on.)
-            let end = e.at.plus(e.len).map_err(|x| refused(call, x))?;
-            kept.extend(e.within(from, end).map_err(|x| refused(call, x))?);
+            let end = e.at.plus(e.len).blame(call)?;
+            kept.extend(e.within(from, end).blame(call)?);
         }
     }
     m.events = kept;
@@ -2723,19 +2517,15 @@ fn enters(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
 
 /// `(last 2 music)`: over the last 2 bars.
 fn last(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
-    let [n, x @ ..] = x else {
-        return call.fault("(last bars music)");
-    };
+    let ([n], x) = leading(call, x, "(last bars music)")?;
     let n = ev.num(n, here)?;
-    let from = here.world.bars.minus(n).map_err(|e| refused(call, e))?;
+    let from = here.world.bars.minus(n).blame(call)?;
     music(placed(ev, call, x, here, from)?)
 }
 
 /// `(every 4 music)`: in the last bar of every four.
 fn every(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
-    let [n, x @ ..] = x else {
-        return call.fault("(every bars music)");
-    };
+    let ([n], x) = leading(call, x, "(every bars music)")?;
     let n = ev.whole(n, here)?;
     if n < 1 {
         return call.fault("every no bars");
@@ -2750,35 +2540,31 @@ fn every(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
         let from = Q::bars(k * n - 1);
         let m = placed(ev, call, x, &there, from)?;
         let to = Q::bars(k * n);
-        let m = m.slice(Q::ZERO, to).map_err(|e| refused(call, e))?;
-        out.over(&m, Q::ZERO).map_err(|e| refused(call, e))?;
+        let m = m.slice(Q::ZERO, to).blame(call)?;
+        out.over(&m, Q::ZERO).blame(call)?;
     }
     music(out)
 }
 
 /// `(after 2 music)`: 2 bars late.
 fn after(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
-    let [n, x @ ..] = x else {
-        return call.fault("(after bars music)");
-    };
+    let ([n], x) = leading(call, x, "(after bars music)")?;
     let n = ev.num(n, here)?;
     if n < Q::ZERO {
         return call.fault("nothing is after what has not begun");
     }
     let m = ev.in_turn(x, &later(call, here, n)?)?;
     let mut out = Music::rest(n);
-    out.then(&m).map_err(|e| refused(call, e))?;
+    out.then(&m).blame(call)?;
     music(out)
 }
 
 /// `(take 3 music)`: 3 bars of it, round again if it is shorter.
 fn take(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
-    let [n, x @ ..] = x else {
-        return call.fault("a number, then music");
-    };
+    let ([n], x) = leading(call, x, "a number, then music")?;
     let n = ev.num(n, here)?;
     let m = ev.uncopied(x, here)?;
-    let rounds = m.rounds(n).map_err(|e| refused(call, e))?;
+    let rounds = m.rounds(n).blame(call)?;
     let each = (m.events.len() + m.told.len()).max(1) as u64;
     ev.making(call, rounds.unsigned_abs().saturating_mul(each))?;
     let m = if rounds > 1 {
@@ -2786,12 +2572,12 @@ fn take(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
     } else {
         m.slice(Q::ZERO, n)
     };
-    music(m.map_err(|e| refused(call, e))?)
+    music(m.blame(call)?)
 }
 
 /// How many `step`s fill `len`, at least none.
 fn steps_in(call: &Node, len: Q, step: Q) -> R<u64> {
-    let n = len.over(step).map_err(|e| refused(call, e))?;
+    let n = len.over(step).blame(call)?;
     Ok(n.floor().max(0).unsigned_abs().saturating_add(1))
 }
 
@@ -2802,12 +2588,10 @@ fn cut_at(
     here: &Here,
     how: impl Fn(&Music, Q) -> Result<Music, crate::pattern::time::Refused>,
 ) -> R<Value> {
-    let [n, x @ ..] = x else {
-        return call.fault("a number, then music");
-    };
+    let ([n], x) = leading(call, x, "a number, then music")?;
     let n = ev.num(n, here)?;
     let m = ev.uncopied(x, here)?;
-    music(how(&m, n).map_err(|e| refused(call, e))?)
+    music(how(&m, n).blame(call)?)
 }
 
 /// What sounds at `t`, lowest first.
@@ -2832,7 +2616,8 @@ fn sounding(m: &Music, t: Q) -> Vec<&Event> {
 fn rung_into(out: &mut Music, e: &Event, at: Q) -> Result<bool, crate::pattern::time::Refused> {
     let mut rings = false;
     for was in &mut out.events {
-        if was.at < at && was.part == e.part && was.at.plus(was.len)? >= at {
+        let note = matches!(was.what, What::Note { .. });
+        if note && was.at < at && was.part == e.part && was.at.plus(was.len)? >= at {
             was.len = at.minus(was.at)?;
             rings = true;
         }
@@ -2845,9 +2630,7 @@ fn rung_into(out: &mut Music, e: &Event, at: Q) -> Result<bool, crate::pattern::
 /// notes as they come. `~` leans on what is ringing without letting go of it, as
 /// a bow does that goes on: `x---~---~---` is one bow and three strokes.
 fn pulse(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
-    let [pattern, x @ ..] = x else {
-        return call.fault("(pulse \"x---\" music)");
-    };
+    let ([pattern], x) = leading(call, x, "(pulse \"x---\" music)")?;
     let Value::Text(t) = ev.eval(pattern, here)? else {
         return pattern.fault("a pattern is a text");
     };
@@ -2856,7 +2639,7 @@ fn pulse(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
         return pattern.fault("an empty pattern");
     }
     let m = ev.in_turn(x, here)?;
-    let n = m.len.0.times(16).map_err(|e| refused(call, e))?.floor();
+    let n = m.len.0.times(16).blame(call)?.floor();
     ev.making(call, n.max(0).unsigned_abs())?;
     let step = |i: i64| steps.get((i as usize) % steps.len()).copied();
     let mut out = Music::rest(m.len.0);
@@ -2866,11 +2649,8 @@ fn pulse(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
             let (from, to) = (Q::sixteenths(i), Q::sixteenths(i + 1));
             let shut = (i + 1..n).find(|k| step(*k) == Some('.')).unwrap_or(n);
             for e in (m.events.iter()).filter(|e| e.at >= from && e.at < to) {
-                let left = (Q::sixteenths(shut).minus(e.at)).map_err(|x| refused(call, x))?;
-                out.events.push(Event {
-                    len: e.len.min(left),
-                    ..e.clone()
-                });
+                out.events
+                    .extend(e.within(e.at, Q::sixteenths(shut)).blame(call)?);
             }
             continue;
         }
@@ -2889,15 +2669,15 @@ fn pulse(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
         let at = Q::sixteenths(i);
         let (leant, next_leans) = (step(i) == Some('~'), i + 1 < n && step(i + 1) == Some('~'));
         let ring = at.plus(Q::sixteenths(rings as i64 + 1));
-        let ring = ring.map_err(|x| refused(call, x))?;
+        let ring = ring.blame(call)?;
         for e in sounding(&m, at) {
-            if leant && !rung_into(&mut out, e, at).map_err(|x| refused(call, x))? {
+            if leant && !rung_into(&mut out, e, at).blame(call)? {
                 return pattern
                     .fault("`~` leans on a note that rings, and here none does: begin with `x`");
             }
             // (It rings no further than the chord it was struck on; and what the
             // note says of itself goes on from where that has got to.)
-            let Some(mut e) = e.within(at, ring).map_err(|x| refused(call, x))? else {
+            let Some(mut e) = e.within(at, ring).blame(call)? else {
                 continue;
             };
             if let What::Note {
@@ -2926,9 +2706,7 @@ fn pulse(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
 /// `(bend -12 music)`: its last note (or chord) moves so far as it ends; of
 /// a long one, the last of every four bars.
 fn bend(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
-    let [by, x @ ..] = x else {
-        return call.fault("(bend semitones music)");
-    };
+    let ([by], x) = leading(call, x, "(bend semitones music)")?;
     let by = ev.num(by, here)?.to_f64() as f32;
     let mut m = ev.in_turn(x, here)?;
     let four = |t: Q| t.floor().div_euclid(4);
@@ -2972,7 +2750,6 @@ fn walked(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
     notes.sort_by_key(|e| e.at);
     let mut out = Music::rest(m.len.0);
     out.told.clone_from(&m.told);
-    let fault = |e| refused(call, e);
     let tones = here.world.mode.pitch_classes(0);
     let in_key = |p: f32| tones & (1 << (p as i32 - here.world.key).rem_euclid(12)) != 0;
     for (i, e) in notes.iter().enumerate() {
@@ -3005,16 +2782,16 @@ fn walked(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
         };
         let (mut held, mut step) = (e.clone(), e.clone());
         // (Before the end that is heard: a shorter metre cuts its bars there.)
-        let end = e.at.plus(e.len).map_err(fault)?;
+        let end = e.at.plus(e.len).blame(call)?;
         let keep = ev.song.meter;
         let whole = end == Q::bars(end.floor());
         let lost = if whole && keep > Q::ZERO && keep < Q::BAR {
-            Q::BAR.minus(keep).map_err(fault)?
+            Q::BAR.minus(keep).blame(call)?
         } else {
             Q::ZERO
         };
-        held.len = (e.len.minus(last).and_then(|l| l.minus(lost))).map_err(fault)?;
-        step.at = e.at.plus(held.len).map_err(fault)?;
+        held.len = (e.len.minus(last).and_then(|l| l.minus(lost))).blame(call)?;
+        step.at = e.at.plus(held.len).blame(call)?;
         step.len = last;
         // (On its way: it is not to lean on the chord it leaves.)
         step.pull = Pull::Free;
@@ -3033,9 +2810,7 @@ fn walked(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
 /// `(arp 1/2 music)`: its chords one note at a time, up and round, each so
 /// many beats.
 fn arp(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
-    let [step, x @ ..] = x else {
-        return call.fault("(arp beats music)");
-    };
+    let ([step], x) = leading(call, x, "(arp beats music)")?;
     let beats = ev.num(step, here)?;
     let step = bars(step, beats)?;
     if step <= Q::ZERO {
@@ -3062,7 +2837,7 @@ fn arp(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
             out.events.push(e);
             k += 1;
         }
-        t = t.plus(step).map_err(|e| refused(call, e))?;
+        t = t.plus(step).blame(call)?;
     }
     music(out)
 }
@@ -3070,9 +2845,7 @@ fn arp(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
 /// `(recoil gain rest cue music...)`: perform `music` through the adaptive
 /// excitable hand, listening to `cue`.
 fn recoil(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
-    let [gain, rest, cue, x @ ..] = x else {
-        return call.fault("(recoil gain rest cue music)");
-    };
+    let ([gain, rest, cue], x) = leading(call, x, "(recoil gain rest cue music)")?;
     let gain = ev.num(gain, here)?.to_f64();
     let rest = ev.num(rest, here)?.to_f64();
     let cue = ev.music(cue, here)?;
@@ -3082,7 +2855,7 @@ fn recoil(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
         rest,
         heat: here.world.heat,
     };
-    music(super::recoil::perform(&m, &cue, params).map_err(|e| refused(call, e))?)
+    music(super::recoil::perform(&m, &cue, params).blame(call)?)
 }
 
 // ---- Tape --------------------------------------------------------------
@@ -3154,7 +2927,7 @@ fn source_of(ev: &mut Eval, node: &Node, here: &Here) -> R<Source> {
             if next.len.0 <= Q::ZERO {
                 return node.fault("a take of nothing");
             }
-            m.then(&next).map_err(|e| refused(node, e))
+            m.then(&next).blame(node)
         });
     }
     ev.became = became;
@@ -3258,9 +3031,7 @@ fn alike(a: &Music, b: &Music, moved: bool) -> bool {
 /// What is on tape already is copied, cuts and all: worn again, and one
 /// tape to cut.
 fn reel(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
-    let [bpm, worn, what] = x else {
-        return call.fault("(reel bpm worn take)");
-    };
+    let [bpm, worn, what] = operands(call, x, "(reel bpm worn take)")?;
     let (speed, wear) = (ev.whole(bpm, here)?, ev.num(worn, here)?.to_f64());
     let Some(speed) = u32::try_from(speed).ok().filter(|s| (20..=400).contains(s)) else {
         return bpm.fault("a reel is recorded at 20 to 400 bpm");
@@ -3305,8 +3076,7 @@ fn reel(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
     for cue in 0..n {
         let one = Q::sixteenths(1);
         let read = Read::plain(&own, cue, one, here.world.air());
-        out.then(&tape::one(read, one, &call.at))
-            .map_err(|e| refused(call, e))?;
+        out.then(&tape::one(read, one, &call.at)).blame(call)?;
     }
     music(out)
 }
@@ -3363,7 +3133,7 @@ pub(super) fn swings(
             return r.fault("a mouth opens from once in two beats, 1/2, to eight times in one");
         }
         let period = match n > Q::ZERO {
-            true => beat.over(n).map_err(|e| refused(r, e))?,
+            true => beat.over(n).blame(r)?,
             false => Q::ZERO,
         };
         each.push((r.clone(), (period, depth as f32)));
@@ -3378,9 +3148,7 @@ pub(super) fn swings(
 /// two beats, and `1/2` alone the first half of it; 0 stays open, `-` stays
 /// shut; `(4 1/2)` is four at half the depth. Each is lit while it moves.
 pub(super) fn wobbled(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
-    let [sway, x @ ..] = x else {
-        return call.fault("(wobbled (rates 1 2 4) music)");
-    };
+    let ([sway], x) = leading(call, x, "(wobbled (rates 1 2 4) music)")?;
     let mut m = ev.in_turn(x, here)?;
     let each = swings(ev, sway, here)?;
     let beat = Q::ratio::<1, 4>();
@@ -3391,10 +3159,10 @@ pub(super) fn wobbled(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<
             break;
         };
         ev.making(call, 1)?;
-        let end = at.plus(beat).map_err(|e| refused(call, e))?.min(m.len.0);
+        let end = at.plus(beat).blame(call)?.min(m.len.0);
         m.events.push(Event {
             at,
-            len: end.minus(at).map_err(|e| refused(call, e))?,
+            len: end.minus(at).blame(call)?,
             part: None,
             what: What::Sway {
                 period: *period,
@@ -3412,9 +3180,7 @@ pub(super) fn wobbled(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<
 
 /// `(crush 6 4 music)`: tape to six bits, each sample held for four.
 fn crush(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
-    let [bits, hold, x @ ..] = x else {
-        return call.fault("(crush bits hold music)");
-    };
+    let ([bits, hold], x) = leading(call, x, "(crush bits hold music)")?;
     let (b, h) = (ev.num(bits, here)?.to_f64(), ev.num(hold, here)?.to_f64());
     if !(1.0..=16.0).contains(&b) {
         return bits.fault("tape is crushed to 1 to 16 bits");
@@ -3429,7 +3195,7 @@ fn crush(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
             ..r.clone()
         })
     });
-    music(m.map_err(|e| refused(call, e))?)
+    music(m.blame(call)?)
 }
 
 /// The numbers a hand goes through, and the music under it, said last:
@@ -3451,9 +3217,7 @@ fn way(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<(Vec<f32>, Musi
 /// `(grains 40 100 5 music)`: heard in grains of 40 ms, 100 a second, each
 /// from up to 5 ms either side of the head.
 fn grains(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
-    let [size, each, spray, x @ ..] = x else {
-        return call.fault("(grains ms a-second spray-ms music)");
-    };
+    let ([size, each, spray], x) = leading(call, x, "(grains ms a-second spray-ms music)")?;
     let ms = |q: Q| q.to_f64() as f32 / 1000.0;
     let (size, spray) = (ms(ev.num(size, here)?), ms(ev.num(spray, here)?));
     let each = ev.num(each, here)?.to_f64() as f32;
@@ -3462,7 +3226,7 @@ fn grains(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
             .fault("grains last 5 to 500 ms, 1 to 400 a second, 48 at once, spray to 250 ms");
     };
     let m = ev.in_turn(x, here)?;
-    music(tape::smeared(&m, cloud).map_err(|e| refused(call, e))?)
+    music(tape::smeared(&m, cloud).blame(call)?)
 }
 
 /// Where a take's bar has its first snare (its second beat if it has none).
@@ -3529,9 +3293,7 @@ fn tape_bars(call: &Node, source: &Source, words: &[String], here: &Here) -> R<V
                 tape::spelt(w, snare, &window, &call.at)
             }),
         };
-        spelt
-            .and_then(|m| out.then(&m))
-            .map_err(|e| refused(call, e))?;
+        spelt.and_then(|m| out.then(&m)).blame(call)?;
     }
     music(out)
 }
@@ -3541,9 +3303,7 @@ fn tape_bars(call: &Node, source: &Source, words: &[String], here: &Here) -> R<V
 /// `-` nothing, `_` holds on, `!` its snare twice, `#` a roll climbing over
 /// four, `>` the tape stopping over four.
 fn chop(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
-    let [what, pattern] = x else {
-        return call.fault("(chop take \"abcd...\")");
-    };
+    let [what, pattern] = operands(call, x, "(chop take \"abcd...\")")?;
     let take = source_of(ev, what, here)?;
     let Value::Text(t) = ev.eval(pattern, here)? else {
         return pattern.fault("a chop is a text");
@@ -3567,9 +3327,7 @@ fn chop(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
 /// fours: a call, its answer, the call again, and an ending. The hotter it
 /// is, the more is done to it.
 fn mangle(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
-    let [amount, what] = x else {
-        return call.fault("(mangle amount take)");
-    };
+    let [amount, what] = operands(call, x, "(mangle amount take)")?;
     let amount = ev.num(amount, here)?.to_f64().clamp(0.0, 1.0);
     let take = source_of(ev, what, here)?;
     // (Each take is cut its own way.)
@@ -3706,19 +3464,9 @@ pub fn rewritten(ev: &mut Eval, line: &Node, len: Q, here: &Here) -> R<Vec<Told>
             continue;
         }
         // (Quoted: it is handed over as it is written, its notes written out.)
-        let quoted = Node {
-            at: line.at.clone(),
-            form: Form::List(
-                vec![
-                    Node {
-                        at: line.at.clone(),
-                        form: Form::Word("quote".into()),
-                    },
-                    written_out(&now),
-                ]
-                .into(),
-            ),
-        };
+        let quoted = line.saying(Form::List(
+            vec![line.saying(Form::Word("quote".into())), written_out(&now)].into(),
+        ));
         let outer = ev.rewriting.replace(word.into());
         let made = ev.eval(&given_last(edit, quoted), here);
         ev.rewriting = outer;
@@ -3803,7 +3551,7 @@ fn an_edit(n: &Node, here: &Here) -> bool {
 }
 
 /// The edits an expression names, in order.
-pub(super) fn edits_in(e: &Node, here: &Here, deep: u32, out: &mut Vec<Node>) -> R<()> {
+fn edits_in(e: &Node, here: &Here, deep: u32, out: &mut Vec<Node>) -> R<()> {
     if deep > 16 || out.len() > 64 {
         return e.fault("a rule of rules without end");
     }
@@ -3825,7 +3573,7 @@ pub(super) fn edits_in(e: &Node, here: &Here, deep: u32, out: &mut Vec<Node>) ->
     Ok(())
 }
 
-pub(super) fn size(n: &Node) -> u64 {
+fn size(n: &Node) -> u64 {
     1 + n.list().map_or(0, |l| l.iter().map(size).sum())
 }
 
@@ -3854,10 +3602,7 @@ fn past(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
     // (Told from another of its name by what it was first.)
     let last = super::eval::version_of(&now.0.at);
     let first = last.and_then(|v| ev.firsts.get(&v)).cloned();
-    let mut all = vec![Node {
-        at: call.at.clone(),
-        form: Form::Word("past".into()),
-    }];
+    let mut all = vec![call.saying(Form::Word("past".into()))];
     match first {
         None => all.push(followed(&now.0, &now.1)),
         Some(first) => {
@@ -3872,10 +3617,7 @@ fn past(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
             all.extend(own.iter().map(|n| followed(n, &now.1)));
         }
     }
-    Ok(Value::Code(Node {
-        at: call.at.clone(),
-        form: Form::List(all.into()),
-    }))
+    Ok(Value::Code(call.saying(Form::List(all.into()))))
 }
 
 /// What a phrase that is another's name stands for.
@@ -3893,9 +3635,7 @@ fn followed(n: &Node, names: &Rc<Names>) -> Node {
 /// `(letters "X.x")`: a text taken apart, `(letters "X" "." "x")`; `join` puts
 /// it together again.
 fn letters(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
-    let [text] = x else {
-        return call.fault("(letters text)");
-    };
+    let [text] = operands(call, x, "(letters text)")?;
     let t = match ev.eval(text, here)? {
         Value::Text(t) => t,
         Value::Code(Node {
@@ -3905,10 +3645,7 @@ fn letters(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
         other => return text.fault(format!("{text} is {}, not a text", other.kind())),
     };
     ev.making(call, t.chars().count() as u64)?;
-    let made = |form| Node {
-        at: call.at.clone(),
-        form,
-    };
+    let made = |form| call.saying(form);
     let mut all = vec![made(Form::Word("letters".into()))];
     all.extend(t.chars().map(|c| made(Form::Text(c.to_string().into()))));
     Ok(Value::Code(made(Form::List(all.into()))))
@@ -3918,17 +3655,12 @@ fn letters(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
 /// with its place and how many there are, `(how part k n)`, and what it gives
 /// back put there: one part, `(several ...)`, or `(none)`.
 fn item_by_item(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
-    let [how, what] = x else {
-        return call.fault("(item-by-item how written)");
-    };
+    let [how, what] = operands(call, x, "(item-by-item how written)")?;
     let c = items(ev, call, std::slice::from_ref(what), here)?;
     let Some((word, parts)) = c.list().and_then(<[Node]>::split_first) else {
         return call.fault("an empty list has no parts");
     };
-    let made = |form| Node {
-        at: call.at.clone(),
-        form,
-    };
+    let made = |form| call.saying(form);
     let count = |n: usize| made(Form::Num(Q::bars(n as i64), n.to_string().into()));
     let mut out = vec![word.clone()];
     for (k, part) in parts.iter().enumerate() {
@@ -3955,10 +3687,7 @@ fn item_by_item(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value>
     if out.len() < 2 {
         return call.fault(format!("that would leave nothing of {c}"));
     }
-    Ok(Value::Code(Node {
-        at: c.at.clone(),
-        form: Form::List(out.into()),
-    }))
+    Ok(Value::Code(c.saying(Form::List(out.into()))))
 }
 
 /// `(restruck 'turn 3 "X--x--x-")`: a string of steps struck otherwise. `turn`
@@ -3968,9 +3697,7 @@ fn item_by_item(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value>
 /// each bar from its end, one on the first staying there. A `~` that has nothing
 /// left to lean on is a stroke.
 fn restruck(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
-    let [how, n, text] = x else {
-        return call.fault("(restruck how n steps)");
-    };
+    let [how, n, text] = operands(call, x, "(restruck how n steps)")?;
     let Value::Code(verb) = ev.eval(how, here)? else {
         return how.fault("how is a word: 'turn, 'add, 'drop or 'back");
     };
@@ -4104,7 +3831,7 @@ fn rewriting_in(ev: &mut Eval, l: &Node, len: Q, here: &Here) -> R<Option<(Vec<N
     }
     let by = ev.num(n, here)?;
     if word.word() == Some("at") {
-        let from = by.minus(Q::BAR).map_err(|e| refused(l, e))?;
+        let from = by.minus(Q::BAR).blame(l)?;
         if from < Q::ZERO || from >= len {
             return n.fault("that is not a bar of this section");
         }
@@ -4117,7 +3844,7 @@ fn rewriting_in(ev: &mut Eval, l: &Node, len: Q, here: &Here) -> R<Option<(Vec<N
     let mut at = by;
     while at < len {
         times.push(at);
-        at = at.plus(by).map_err(|e| refused(l, e))?;
+        at = at.plus(by).blame(l)?;
     }
     Ok(Some((edits.to_vec(), times)))
 }
@@ -4135,16 +3862,13 @@ fn stood_on(ev: &mut Eval, over: Option<&Node>, there: &Here) -> R<Here> {
         return over.fault("a section stands on chords");
     };
     let w = &there.world;
-    let ground =
-        super::ground::Ground::of(&m, w.now, w.key, w.mode).map_err(|e| refused(over, e))?;
+    let ground = super::ground::Ground::of(&m, w.now, w.key, w.mode).blame(over)?;
     Ok(changed(there, |w| w.ground = Some(Rc::new(ground))))
 }
 
 /// `(section 16 full lines...)`: its lines all at once, over 16 bars.
 fn section(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
-    let [n, role, lines @ ..] = x else {
-        return call.fault("(section bars role lines...)");
-    };
+    let ([n, role], lines) = leading(call, x, "(section bars role lines...)")?;
     let len = Q::bars(ev.whole(n, here)?);
     if len <= Q::ZERO || len > Q::bars(super::play::LONGEST) {
         return n.fault("a section has from 1 bar to the longest song's");
@@ -4202,7 +3926,7 @@ fn section(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
     let mut times = changes.keys().copied().skip(1).collect::<Vec<Q>>();
     times.push(len);
     for (nth, ((from, edits), to)) in changes.iter().zip(times).enumerate() {
-        let long = to.minus(*from).map_err(|e| refused(call, e))?;
+        let long = to.minus(*from).blame(call)?;
         let now = changed(&later(call, &there, *from)?, |w| w.pass = nth as i64);
         for l in edits {
             // (An edit can listen to who plays here, as they are before it.)
@@ -4230,7 +3954,7 @@ fn section(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
             return Err(e);
         }
         let begun = there.world.now;
-        let bar = |at: Q| begun.plus(at).map_err(|e| refused(call, e));
+        let bar = |at: Q| begun.plus(at).blame(call);
         ev.keep(Stretch {
             from: bar(*from)?,
             to: bar(to)?,
@@ -4252,15 +3976,15 @@ fn section(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
     }
     let mut all = Music::default();
     for (k, l) in lines.iter().enumerate() {
-        changing(&mut all, &ways, k).map_err(|e| refused(l, e))?;
+        changing(&mut all, &ways, k).blame(l)?;
     }
-    all = all.slice(Q::ZERO, len).map_err(|e| refused(call, e))?;
+    all = all.slice(Q::ZERO, len).blame(call)?;
     all.told.extend(rewrote);
-    leave(&mut all).map_err(|e| refused(call, e))?;
+    leave(&mut all).blame(call)?;
     if role.word() == Some("rise") {
         swell(&mut all);
     }
-    trade(&mut all, &ev.song.players, there.world.now).map_err(|e| refused(call, e))?;
+    trade(&mut all, &ev.song.players, there.world.now).blame(call)?;
     // (And it is written down, for whoever reads the song.)
     let mut chords: Vec<(super::ground::Chord, Q)> = Vec::new();
     for w in &ways {
@@ -4286,7 +4010,7 @@ fn section(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
     for (c, end) in chords {
         all.events.push(Event {
             at: c.at,
-            len: end.minus(c.at).map_err(|e| refused(call, e))?,
+            len: end.minus(c.at).blame(call)?,
             part: None,
             what: What::Stands(c),
             by: call.at.clone(),

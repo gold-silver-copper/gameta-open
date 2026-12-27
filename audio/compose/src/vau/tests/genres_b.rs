@@ -2,6 +2,7 @@
 //! dubstep & trap styles (genres-b). Pre-registered in
 //! `~/code/notes/gameta-open/vau/better/genres-b.md` before results.
 
+use super::apart::told_apart;
 use crate::pattern::score::{Part, Score};
 use crate::pattern::time::Q;
 use crate::vau::books::{self, DUBSTEP_STYLES, TRAP_STYLES};
@@ -185,48 +186,6 @@ fn features(s: &Song) -> Vec<f64> {
         s.meter.to_f64(),
     ]);
     out
-}
-
-fn told_apart(rows: &[(usize, Vec<f64>)]) -> (f64, Vec<f64>) {
-    let dims = rows.first().map_or(0, |r| r.1.len());
-    let n = rows.len() as f64;
-    let mut z: Vec<Vec<f64>> = rows.iter().map(|r| r.1.clone()).collect();
-    for d in 0..dims {
-        let mean = rows.iter().map(|r| r.1[d]).sum::<f64>() / n;
-        let sd = (rows.iter().map(|r| (r.1[d] - mean).powi(2)).sum::<f64>() / n).sqrt();
-        for row in &mut z {
-            row[d] = if sd > 1e-9 { (row[d] - mean) / sd } else { 0.0 };
-        }
-    }
-    let classes = rows.iter().map(|r| r.0).max().map_or(0, |m| m + 1);
-    let (mut right, mut per, mut of) = (0usize, vec![0.0_f64; classes], vec![0.0_f64; classes]);
-    for (i, (label, _)) in rows.iter().enumerate() {
-        let mut near: Vec<(f64, usize)> = (rows.iter().enumerate())
-            .filter(|(j, _)| *j != i)
-            .map(|(j, r)| {
-                let d: f64 = (z[i].iter().zip(&z[j])).map(|(a, b)| (a - b).powi(2)).sum();
-                (d, r.0)
-            })
-            .collect();
-        near.sort_by(|a, b| a.0.total_cmp(&b.0));
-        let mut votes = vec![0usize; classes];
-        for x in near.iter().take(3) {
-            votes[x.1] += 1;
-        }
-        let best = *votes.iter().max().unwrap();
-        let guess = near.iter().take(3).find(|x| votes[x.1] == best).unwrap().1;
-        of[*label] += 1.0;
-        if guess == *label {
-            right += 1;
-            per[*label] += 1.0;
-        }
-    }
-    let recall = per
-        .iter()
-        .zip(&of)
-        .map(|(r, o)| r / o.max(1.0_f64))
-        .collect();
-    (right as f64 / n, recall)
 }
 
 /// Evaluate the named main tune (`voice` or `hook`) in isolation and test Q1 singability.

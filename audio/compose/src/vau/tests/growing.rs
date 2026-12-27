@@ -1037,7 +1037,7 @@ fn calls(n: &Node, phrase: &str, player: &str, plain: bool, out: &mut BTreeMap<(
             );
             return;
         }
-        ("riff", Some("bass-of" | "on-roots"))
+        ("riff", Some("bass-of"))
             if n.list().and_then(|l| l.last()).and_then(Node::word) == Some(phrase) =>
         {
             out.insert(
