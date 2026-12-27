@@ -771,18 +771,19 @@ fn far_leaps(line: &[(f64, f32)], solo: bool) -> Vec<f32> {
 
 /// Notes of a solo that were put an octave off alone, because they lay outside the
 /// player's compass: there each would be a step from one of its neighbours, and
-/// where it is it leaps from both.
+/// where it is it leaps from both. (One that comes again two notes on is what a
+/// figure rocks against.)
 fn folded(line: &[f32], (low, high): (f32, f32)) -> Vec<f32> {
-    let alone = |w: &&[f32]| {
-        let far = |x: f32| (x - w[1]).abs();
-        [w[1] - 12.0, w[1] + 12.0].into_iter().any(|own| {
-            let near = |x: f32| (x - own).abs() <= 2.0;
-            !(low..=high).contains(&own)
-                && (near(w[0]) || near(w[2]))
-                && far(w[0]).min(far(w[2])) >= 5.0
-        })
+    let alone = |k: &usize| {
+        let (before, n, after) = (line[k - 1], line[*k], line[k + 1]);
+        let rocks = line.get(k + 2) == Some(&n) || *k > 1 && line[k - 2] == n;
+        let leaps = (before - n).abs().min((after - n).abs()) >= 5.0;
+        let outside = |own: &f32| !(low..=high).contains(own);
+        let near = |own: f32| (before - own).abs().min((after - own).abs()) <= 2.0;
+        !rocks && leaps && [n - 12.0, n + 12.0].into_iter().filter(outside).any(near)
     };
-    line.windows(3).filter(alone).map(|w| w[1]).collect()
+    let inner = 1..line.len().saturating_sub(1);
+    inner.filter(alone).map(|k| line[k]).collect()
 }
 
 /// (Concertos 95004, 95014 and 741, at 634506292.)
@@ -1853,6 +1854,76 @@ fn nobody_in_a_fugue_stands_a_half_step_from_another() {
         wrong.len(),
         &wrong[..wrong.len().min(40)]
     );
+}
+
+/// What the sounds on a page are set to that a baroque player was not: a mute, a
+/// plunger, a growl; tacks, or an old upright; more than half a pedal.
+fn of_another_century(page: &str) -> Vec<String> {
+    let limits = [
+        ("mute", 0.0, 0.0),
+        ("cup", 0.0, 0.0),
+        ("harmon", 0.0, 0.0),
+        ("growl", 0.0, 0.0),
+        ("flutter", 0.0, 0.0),
+        ("sing", 0.0, 0.0),
+        ("hand", -0.3, 0.3),
+        ("hammer", 0.28, 1.2),
+        ("spread", 0.0, 2.0),
+        ("age", -1.0, 0.2),
+        ("lid", 0.3, 1.0),
+        ("pedal", 0.0, 0.5),
+    ];
+    let trees = read("page", page).unwrap();
+    let sounds = (trees.iter().filter(|t| t.head() == Some("phrase"))).filter_map(Node::list);
+    let mut out = Vec::new();
+    for l in sounds {
+        let [_, name, sound] = l else { continue };
+        let set = sound.list().unwrap_or_default();
+        for s in set
+            .iter()
+            .filter_map(Node::list)
+            .filter(|_| name.to_string().ends_with("-sound"))
+        {
+            let [word, to] = s else { continue };
+            let limit = limits.iter().find(|x| word.word() == Some(x.0));
+            let to = to.to_string().parse::<f64>().unwrap_or(f64::NAN);
+            if limit.is_some_and(|(_, low, high)| !(*low..=*high).contains(&to)) {
+                out.push(format!("{name}: {word} {to}"));
+            }
+        }
+    }
+    out
+}
+
+#[test]
+fn a_baroque_player_is_of_the_time() {
+    let mut brass = 0;
+    for kind in ["fugue", "concerto"] {
+        for n in 700..900 {
+            let page = crate::vau::page_as("baroque", kind, n).unwrap();
+            assert!(
+                of_another_century(&page).is_empty(),
+                "{kind} {n}: {:?}",
+                of_another_century(&page)
+            );
+            brass += usize::from(page.contains("-sound (trumpet") || page.contains("-sound (horn"));
+        }
+    }
+    assert!(
+        brass > 40,
+        "only {brass} with a horn or a trumpet of its own sound"
+    );
+    for wrong in [
+        "(trumpet (harmon 1))",
+        "(horn (hand 0.55))",
+        "(grand (hammer 3.6) (pedal 0))",
+    ] {
+        assert_eq!(
+            of_another_century(&format!("(phrase solo-sound {wrong})")).len(),
+            1,
+            "{wrong}"
+        );
+    }
 }
 
 /// The marks and a page of each kind, for whoever is writing them.
