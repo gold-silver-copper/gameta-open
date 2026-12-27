@@ -1557,6 +1557,81 @@ fn an_echo_comes_as_a_scene_says() {
     }
 }
 
+/// A player can have an echo to themselves: it is theirs alone, two of a song may, and
+/// who says nothing has the one all share, to the bit.
+#[test]
+fn an_echo_of_ones_own() {
+    let made = |players: &str, more: &str| {
+        let page = format!(
+            "(phrase struck (tr808 (echoes 1/3 0.7)))
+             (song t (bpm 120) (key d minor) (players {players})
+               (section 2 full (drums (grid (snare \"X-------|--------\"))) (lead (rest 8))) {more})"
+        );
+        piece_of("test", 0, page)
+    };
+    let after = |players: &str| {
+        let audio = render(&made(players, "").unwrap().score, 0.0).unwrap();
+        move |beats: f64| {
+            let at = (beats * 0.5 * f64::from(RATE)) as usize;
+            let some = &audio[2 * at..2 * (at + RATE as usize / 50)];
+            let power = some.iter().map(|x| f64::from(*x).powi(2)).sum::<f64>();
+            10.0 * (power / some.len() as f64 + 1e-12).log10()
+        }
+    };
+    let shared = after("(drums tr808 (echo 0) (room -60)) (lead cello)");
+    for own in [
+        "(drums tr808 (echo 0) (room -60) (echoes 1/3 0.7)) (lead cello)",
+        "(drums struck (echo 0) (room -60)) (lead cello)",
+    ] {
+        let own = after(own);
+        println!(
+            "shared {:.1} {:.1}, own {:.1} {:.1}",
+            shared(0.68),
+            shared(0.76),
+            own(0.68),
+            own(0.76)
+        );
+        assert!(
+            own(0.68) > shared(0.68) + 10.0,
+            "the second of a third of a beat"
+        );
+        assert!(
+            own(0.76) < shared(0.76) - 3.0 || own(1.51) < shared(1.51) - 3.0,
+            "and not the other's"
+        );
+    }
+    // Somebody else's own echo leaves the drums as they were.
+    let other = made(
+        "(drums tr808 (echo -10)) (lead cello (echoes 1/2 0.5))",
+        "(section 1 full (lead (tune (1 4))))",
+    )
+    .unwrap();
+    assert_eq!(other.score.chart.desk.echoes.len(), 1);
+    let strips: Vec<Option<usize>> = (other.score.parts().iter())
+        .map(|(_, part)| super::super::strip::of(&mut part.clone()).unwrap().own_echo)
+        .collect();
+    assert!(
+        strips.contains(&None) && strips.contains(&Some(0)),
+        "{strips:?}"
+    );
+    // It can be rewritten; and a third is refused by name.
+    let turned = made(
+        "(drums struck) (lead cello)",
+        "(rewrite struck (set echoes 1/2)) (section 1 full (drums (grid (snare \"X-------\"))))",
+    )
+    .unwrap();
+    assert_eq!(turned.score.chart.desk.echoes[0].time.points().len(), 3);
+    let three = made(
+        "(drums tr808 (echoes 1/3)) (lead cello (echoes 1/2)) (held dark-pads (echoes 1))",
+        "(section 1 full (lead (tune (1 4))) (held (hold 1)))",
+    );
+    let said = three.map(|_| ()).unwrap_err();
+    assert!(
+        said.contains("held would be the third") && said.contains("drums and lead"),
+        "{said}"
+    );
+}
+
 /// Of an echo that is still sounding nothing goes over into a scene whose echo comes
 /// at another time: not as it was, and not at the new time.
 #[test]

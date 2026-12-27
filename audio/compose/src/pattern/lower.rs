@@ -11,9 +11,9 @@ use crate::pattern::score::{
 use crate::pattern::time::{Q, Refused, refuse};
 use std::any::Any;
 use std::sync::Arc;
-use synth::fx::desk::{Bus as Send, Desk, Strip as DeskStrip};
+use synth::fx::desk::{Bus as Send, Desk, Strip as DeskStrip, Track};
 use synth::fx::{
-    Both, Compressor, Crush, Echo, Gate, HighPass, LowPass, Room, StereoDrive, Utility, Width,
+    Both, Compressor, Crush, Echo, Fx, Gate, HighPass, LowPass, Room, StereoDrive, Utility, Width,
 };
 use synth::instruments::node::KitAir;
 use synth::instruments::node::guitar::{Guitar, Pick};
@@ -181,7 +181,15 @@ struct Built {
     clean: NodeRef<synth::fx::Fx<Utility>>,
 }
 
-fn strip(s: &mut SongBuilder, desk: &Desk, sound: Pair, st: &Strip) -> Result<(), Refused> {
+/// How much of a player goes into an echo of their own where nobody says (dB).
+const OWN_SEND: f32 = -12.0;
+
+fn strip(
+    s: &mut SongBuilder,
+    (desk, echoes): (&Desk, &[NodeRef<Fx<Echo>>]),
+    sound: Pair,
+    st: &Strip,
+) -> Result<(), Refused> {
     let sound = match curve(&st.highpass)? {
         Some(c) => {
             let f = s.add(HighPass::new());
@@ -218,7 +226,32 @@ fn strip(s: &mut SongBuilder, desk: &Desk, sound: Pair, st: &Strip) -> Result<()
         }
         None => sound,
     };
-    let mut made = desk.track(s, sound, st.track);
+    let echo = match st.own_echo {
+        Some(k) => match echoes.get(k) {
+            Some(echo) => Some(*echo),
+            None => return refuse("a strip into an echo that is not there"),
+        },
+        None => None,
+    };
+    let track = match echo {
+        Some(_) => Track {
+            echo: None,
+            ..st.track
+        },
+        None => st.track,
+    };
+    let mut made = desk.track(s, sound, track);
+    // (Whoever has an echo to themselves sends into that one, as much as they would
+    // into the other; and a little, if nobody says how much.)
+    if let Some(echo) = echo {
+        let send = s.add(synth::fx::Send::new());
+        s.wire(made.fader().pair(), send.pair());
+        s.wire(send.pair(), echo.pair());
+        let ridden = st.rides.iter().find(|r| r.0 == Send::Echo);
+        let level = ridden.map(|r| curve(&r.1)).transpose()?.flatten();
+        let level = level.unwrap_or(Curve::constant(st.track.echo.unwrap_or(OWN_SEND)));
+        s.bind(send, synth::fx::Send::GAIN, level);
+    }
     if let Some(c) = curve(&st.fader)? {
         if !st.silent.is_empty() {
             return refuse("a strip silent in places and its fader ridden");
@@ -238,7 +271,9 @@ fn strip(s: &mut SongBuilder, desk: &Desk, sound: Pair, st: &Strip) -> Result<()
         s.bind(width, Width::WIDTH, c);
     }
     silence(s, &made, st)?;
-    ride(s, desk, &mut made, &st.rides)
+    let shared = |r: &&(Send, Line)| echo.is_none() || r.0 != Send::Echo;
+    let rides: Vec<(Send, Line)> = st.rides.iter().filter(shared).cloned().collect();
+    ride(s, desk, &mut made, &rides)
 }
 
 /// How long a strip's fader takes to close before a silent span, and to
@@ -313,7 +348,7 @@ fn places(score: &Score) -> Vec<[f32; 3]> {
 /// Where a part's sound goes.
 fn out(
     s: &mut SongBuilder,
-    desk: &Desk,
+    desk: (&Desk, &[NodeRef<Fx<Echo>>]),
     sound: Pair,
     o: &Out,
     built: &[Built],
@@ -628,6 +663,25 @@ fn lower_parts(
         s.bind(desk.bus(), Utility::GAIN, c);
     }
 
+    // Whoever has an echo to themselves.
+    let mut echoes = Vec::new();
+    for e in &d.echoes {
+        let (echo, back) = (s.add(Echo::new()), s.add(Utility::new()));
+        s.bind(echo, Echo::LOW, Curve::constant(d.space.echo_low));
+        if let Some(c) = curve(&e.time)? {
+            s.bind(echo, Echo::TIME, c);
+        }
+        if let Some(c) = curve(&e.back)? {
+            s.bind(echo, Echo::FEEDBACK, c);
+        }
+        if let Some(c) = curve(&e.heard)? {
+            s.bind(back, Utility::GAIN, c);
+        }
+        s.wire(echo.pair(), back.pair());
+        s.wire(back.pair(), desk.bus().pair());
+        echoes.push(echo);
+    }
+
     // The buses: a driven and a clean input, a drive on the driven, a gate.
     let mut built = Vec::new();
     for (k, (_, b)) in score.buses().iter().enumerate() {
@@ -655,7 +709,7 @@ fn lower_parts(
             }
             None => sum.pair(),
         };
-        strip(&mut s, &desk, sound, st)?;
+        strip(&mut s, (&desk, &echoes), sound, st)?;
         built.push(Built { driven, clean });
     }
 
@@ -666,17 +720,17 @@ fn lower_parts(
             Part::Guitars(g) => {
                 let sound = guitars(&mut s, (g.guitar, g.takes, 1.0), &g.notes, &turned)?;
                 let sound = level(&mut s, sound, live, tap, i);
-                out(&mut s, &desk, sound, &g.out, &built, score)?;
+                out(&mut s, (&desk, &echoes), sound, &g.out, &built, score)?;
             }
             Part::Wobble(w) => {
                 let sound = wobbled(&mut s, w, &turned)?;
                 let sound = level(&mut s, sound, live, tap, i);
-                out(&mut s, &desk, sound, &w.out, &built, score)?;
+                out(&mut s, (&desk, &echoes), sound, &w.out, &built, score)?;
             }
             Part::Voiced { voice, out: o } => {
                 let sound = play_voice(&mut s, voice.as_ref(), tapes, &turned)?;
                 let sound = level(&mut s, sound, live, tap, i);
-                out(&mut s, &desk, sound, o, &built, score)?;
+                out(&mut s, (&desk, &echoes), sound, o, &built, score)?;
             }
             Part::Tape { tape: tp, out: o } => {
                 if tapes.find(&tp.take).is_none() {
@@ -688,12 +742,12 @@ fn lower_parts(
                 };
                 let deck = spooled(&mut s, taken, tp, chart.bpm.get())?;
                 let sound = level(&mut s, deck, live, tap, i);
-                out(&mut s, &desk, sound, o, &built, score)?;
+                out(&mut s, (&desk, &echoes), sound, o, &built, score)?;
             }
             Part::Pads(p) => {
                 let sound = padded(&mut s, p, &turned)?;
                 let sound = level(&mut s, sound, live, tap, i);
-                out(&mut s, &desk, sound, &p.out, &built, score)?;
+                out(&mut s, (&desk, &echoes), sound, &p.out, &built, score)?;
             }
         }
     }

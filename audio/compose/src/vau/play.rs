@@ -13,7 +13,7 @@ use crate::pattern::body::{Clock, Drummer, Stroke as Struck};
 use crate::pattern::form::{Line as Curve, Placed};
 use crate::pattern::line::{Intent, Line, Note, Sweep};
 use crate::pattern::score::{
-    Bpm, Chain, Desk, Dubbed, Glide, Mark, Mouth, Out, Part, Rigged, Role, Score, Section,
+    Bpm, Chain, Desk, Dubbed, Glide, Mark, Mouth, Out, OwnEcho, Part, Rigged, Role, Score, Section,
     Sounding, Strip, Take, Tape, Vel, Voice, Voiced,
 };
 use crate::pattern::time::{Q, Refused, Span};
@@ -79,6 +79,9 @@ pub struct Player {
     /// and by their sound (see `strip`).
     pub ways: super::turned::Settings,
     pub strip_goes: super::turned::Moving,
+    /// The echo they have to themselves, if they do: from when on, how many beats apart
+    /// it comes and how much comes back.
+    pub echoes: Vec<(Q, (f64, f32))>,
     pub at: At,
 }
 
@@ -696,8 +699,9 @@ pub fn song(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
             sounds.push(("pedal", foot));
         }
         let strip_goes = super::strip::moved(ev, &p, &each, &music)?;
+        let echoes = to_themselves(&p, &each, ev.song.echoes);
         if let Some(own) = ev.song.players.iter_mut().find(|q| q.name == p.name) {
-            (own.sounds, own.strip_goes) = (sounds, strip_goes);
+            (own.sounds, own.strip_goes, own.echoes) = (sounds, strip_goes, echoes);
         }
     }
     if let Some(params) = ev.song.tether.filter(|_| !ev.as_written) {
@@ -854,6 +858,7 @@ fn player(ev: &mut Eval, p: &Node, here: &Here) -> R<Player> {
         sounds: Vec::new(),
         ways: Vec::new(),
         strip_goes: Vec::new(),
+        echoes: Vec::new(),
         at: p.at.clone(),
     };
     for s in settings {
@@ -865,6 +870,10 @@ fn player(ev: &mut Eval, p: &Node, here: &Here) -> R<Player> {
                 return s.fault("a chord is held (hands close), wide, four or block");
             };
             out.hands = how;
+            continue;
+        }
+        if word.word() == Some("echoes") {
+            out.echoes = vec![(Q::ZERO, super::prims::echoes(ev, s, here)?)];
             continue;
         }
         if let Some(turned) = super::turned::setting(ev, (instrument, called), s, here)? {
@@ -939,7 +948,7 @@ fn player(ev: &mut Eval, p: &Node, here: &Here) -> R<Player> {
             ("tape", [bpm, worn]) => out.tape = Some((*bpm as u32, *worn)),
             _ => {
                 return s.fault(format!(
-                    "a player has no setting {s}; there are level, pan, wide, room, echo, place, cut, top, tape, skins, mics, feet, afterimage, hands; and on its instrument {}",
+                    "a player has no setting {s}; there are level, pan, wide, room, echo, echoes, place, cut, top, tape, skins, mics, feet, afterimage, hands; and on its instrument {}",
                     super::turned::there_are(instrument)
                 ));
             }
@@ -1294,6 +1303,7 @@ pub(super) fn scored(
         .collect();
     let mut score = Score::new(plan.chart(desk(song, &plan, &hushes, &leans)?));
     let mut said = Vec::new();
+    let mut echoing: Vec<Rc<str>> = Vec::with_capacity(OWN_ECHOES);
     for p in &song.players {
         let mut own: Vec<Event> = (song.music.events.iter())
             .filter(|e| e.part.as_ref() == Some(&p.name))
@@ -1313,7 +1323,8 @@ pub(super) fn scored(
         let marks: Vec<Event>;
         (marks, own) = (own.into_iter()).partition(|e| matches!(e.what, What::Joins(_)));
         if own.is_empty() {
-            if !p.strip_goes.is_empty() && taped_by(&song.music, &p.name) {
+            let moved = !p.strip_goes.is_empty() || !p.echoes.is_empty();
+            if moved && taped_by(&song.music, &p.name) {
                 return Err(Refused(format!(
                     "{}: {} is only heard from tape, and nothing on their own strip: say it of who plays the tape",
                     p.at, p.name
@@ -1322,6 +1333,23 @@ pub(super) fn scored(
             said.push(format!("{}: {} never plays", p.at, p.name));
             continue;
         }
+        let echo = if p.echoes.is_empty() {
+            None
+        } else {
+            if let [one, two] = echoing.as_slice() {
+                return Err(Refused(format!(
+                    "{}: {} would be the third with an echo to themselves, after {one} and {two}: a song has {OWN_ECHOES}",
+                    p.at, p.name
+                )));
+            }
+            echoing.push(p.name.clone());
+            score
+                .chart
+                .desk
+                .echoes
+                .push(own_echo(p, &hushes, song.bpm)?);
+            Some(echoing.len() - 1)
+        };
         let name = lasting(&p.name);
         let (tape, live): (Vec<Event>, Vec<Event>) =
             (own.into_iter()).partition(|e| matches!(e.what, What::Read(_)));
@@ -1336,6 +1364,9 @@ pub(super) fn scored(
             let ride = Ride::of(song, &plan, &short, &leans, &tape, &marks)?;
             for (part, mut t) in taped(song, p, name, &tape, &plan)? {
                 super::strip::over(&mut t, &p.strip_goes)?;
+                if let Some(strip) = super::strip::of(&mut t) {
+                    strip.own_echo = echo;
+                }
                 ride.over(&mut t)?;
                 score.push(part, t)?;
             }
@@ -1350,6 +1381,9 @@ pub(super) fn scored(
             for (part, mut t, own) in played(song, p, name, &live, &plan, true, &mut said)? {
                 let turned = super::turned::lines(p, &live, &own)?;
                 super::strip::over(&mut t, &p.strip_goes)?;
+                if let Some(strip) = super::strip::of(&mut t) {
+                    strip.own_echo = echo;
+                }
                 ride.over(&mut t)?;
                 let turns = p.turns(&t);
                 score.push(part, t)?;
@@ -2057,18 +2091,41 @@ fn desk(song: &Song, plan: &Plan, hushes: &[Span], leans: &[Lean]) -> Result<Des
         d.stage = Some(synth::fx::desk::Staged::live());
     }
     d.level.to(Q::ZERO, -HEADROOM)?;
-    // (An echo has no end of its own to be told: over a stop it is let go.)
-    for h in hushes {
-        let mut echoes = Knots::default();
-        echoes.to(h.from(), 0.0);
-        echoes.to(h.to(), -30.0);
-        echoes.to(h.to().plus(Q::ratio::<1, 2>())?, 0.0);
-        d.echo_return = both(&d.echo_return, &echoes.line()?, f32::min)?;
-    }
+    d.echo_return = let_go_in(hushes)?;
     d.room_decay = ringing(song, plan, hushes, leans)?;
     echoing(song, &mut d)?;
     Ok(d)
 }
+
+/// The echo a player has to themselves: what their sound says of it from when on, or
+/// their line. Where neither does any more it is as the song's.
+fn to_themselves(
+    p: &Player,
+    each: &[(Q, super::turned::Settings)],
+    songs: Option<(f64, f32)>,
+) -> Vec<(Q, (f64, f32))> {
+    let line = p.echoes.first().map(|e| e.1);
+    let says = |s: &super::turned::Settings| {
+        let of = |word: &str| {
+            s.iter()
+                .rev()
+                .find(|w| w.0 == word)
+                .and_then(|w| w.1.still())
+        };
+        Some((of("echoes")?, of("echo-back")? as f32))
+    };
+    if line.is_none() && each.iter().all(|e| says(&e.1).is_none()) {
+        return Vec::new();
+    }
+    let none = line.or(songs).unwrap_or((0.75, 0.35));
+    (each.iter())
+        .map(|(since, sound)| (*since, says(sound).unwrap_or(none)))
+        .collect()
+}
+
+/// The most players of a song who have an echo to themselves: each is as dear as the
+/// one all share.
+const OWN_ECHOES: usize = 2;
 
 /// The echo as the song and its scenes have it. Its time turned while it sounds would
 /// bend it in pitch, and what goes round in it would come back at the new one: so as a
@@ -2079,49 +2136,89 @@ fn echoing(song: &Song, d: &mut Desk) -> Result<(), Refused> {
     let secs = |e: Option<(f64, f32)>| e.map(|(beats, back)| (beats * beat, back));
     let own = secs(song.echoes).unwrap_or((f64::from(d.space.echo), d.space.feedback));
     (d.space.echo, d.space.feedback) = (own.0 as f32, own.1);
+    let scenes = song.music.events.iter().filter_map(|e| match &e.what {
+        What::Section { echoes, .. } => Some((e.at, secs(*echoes).unwrap_or(own))),
+        _ => None,
+    });
+    let (time, back, heard) = turned_echo(own, scenes, song.bpm)?;
+    (d.echo_time, d.echo_back) = (time, back);
+    if !heard.points().is_empty() {
+        d.echo_return = both(&d.echo_return, &heard, f32::min)?;
+    }
+    Ok(())
+}
+
+/// An echo's time (s), how much comes back and its return (dB) as lines, from what it
+/// is at first and what it is from when on: none of them where nothing changes.
+fn turned_echo(
+    first: (f64, f32),
+    changes: impl Iterator<Item = (Q, (f64, f32))>,
+    bpm: u32,
+) -> Result<(Curve, Curve, Curve), Refused> {
     let turn = Q::ratio::<1, 2048>();
     let (mut time, mut back, mut heard) = (Knots::default(), Knots::default(), Knots::default());
-    let mut was = own;
-    for e in &song.music.events {
-        let What::Section { echoes, .. } = &e.what else {
-            continue;
-        };
-        let now = secs(*echoes).unwrap_or(own);
+    let mut was = first;
+    for (at, now) in changes {
         if now == was {
             continue;
         }
-        if e.at <= Q::ZERO {
+        if at <= Q::ZERO {
             time.to(Q::ZERO, now.0 as f32);
             back.to(Q::ZERO, now.1);
             was = now;
             continue;
         }
-        let before = e.at.minus(turn)?;
+        let before = at.minus(turn)?;
         time.on(Q::ZERO, was.0 as f32);
         back.on(Q::ZERO, was.1);
         time.to(before, was.0 as f32);
-        time.to(e.at, now.0 as f32);
+        time.to(at, now.0 as f32);
         back.to(before, was.1);
         if now.0 != was.0 {
-            let first = e.at.plus(bars_of(now.0, song.bpm)?)?.minus(turn)?;
-            back.to(e.at, 0.0);
+            let first = at.plus(bars_of(now.0, bpm)?)?.minus(turn)?;
+            back.to(at, 0.0);
             back.to(first.minus(turn)?, 0.0);
             back.to(first, now.1);
-            heard.to(e.at.minus(Q::ratio::<1, 32>())?, 0.0);
+            heard.to(at.minus(Q::ratio::<1, 32>())?, 0.0);
             heard.to(before, -60.0);
             heard.to(first.minus(turn)?, -60.0);
             heard.to(first, 0.0);
         } else {
-            back.to(e.at, now.1);
+            back.to(at, now.1);
         }
         was = now;
     }
-    (d.echo_time, d.echo_back) = (time.line()?, back.line()?);
-    let heard = heard.line()?;
-    if !heard.points().is_empty() {
-        d.echo_return = both(&d.echo_return, &heard, f32::min)?;
+    Ok((time.line()?, back.line()?, heard.line()?))
+}
+
+/// What a desk makes for a player who has an echo to themselves.
+fn own_echo(p: &Player, hushes: &[Span], bpm: u32) -> Result<OwnEcho, Refused> {
+    let beat = 60.0 / f64::from(bpm.max(1));
+    let each: Vec<(Q, (f64, f32))> = (p.echoes.iter())
+        .map(|(t, (beats, back))| (*t, (beats * beat, *back)))
+        .collect();
+    let first = each.first().map_or((0.375, 0.35), |e| e.1);
+    let (mut time, mut back, heard) = turned_echo(first, each.into_iter(), bpm)?;
+    if time.points().is_empty() {
+        time.to(Q::ZERO, first.0 as f32)?;
+        back.to(Q::ZERO, first.1)?;
     }
-    Ok(())
+    let heard = both(&let_go_in(hushes)?, &heard, f32::min)?;
+    Ok(OwnEcho { time, back, heard })
+}
+
+/// An echo's return over the song's stops: it has no end of its own to be told, and is
+/// let go there.
+fn let_go_in(hushes: &[Span]) -> Result<Curve, Refused> {
+    let mut out = Curve::new();
+    for h in hushes {
+        let mut echoes = Knots::default();
+        echoes.to(h.from(), 0.0);
+        echoes.to(h.to(), -30.0);
+        echoes.to(h.to().plus(Q::ratio::<1, 2>())?, 0.0);
+        out = both(&out, &echoes.line()?, f32::min)?;
+    }
+    Ok(out)
 }
 
 /// The rides a player's notes ask for: each setting held from the note that

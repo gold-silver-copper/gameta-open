@@ -364,6 +364,7 @@ impl Band {
             echo_return: Line::new(),
             echo_time: Line::new(),
             echo_back: Line::new(),
+            echoes: Vec::new(),
             room_return: Line::new(),
             room_decay: Line::new(),
             level: Line::new(),
