@@ -334,6 +334,32 @@ fn eight_songs_in_a_row_have_eight_sounds() {
     assert!(wrong.is_empty(), "{wrong:#?}");
 }
 
+/// A bass that talks goes on talking when one of what its vowels move is set: the
+/// two are added.
+#[test]
+fn a_setting_does_not_silence_the_vowels() {
+    let sung = |settings: &str| {
+        let page = format!(
+            "(song t (bpm 120) (key d minor) (players (growl brostep-bass {settings}))
+             (section 2 full (growl (tune (d2 8)))))"
+        );
+        render(&piece_of("test", 0, page).unwrap().score, 0.0).unwrap()
+    };
+    // (How far from bar to bar half a beat is from the one after it.)
+    let moves = |audio: &[f32]| {
+        let long = audio.len() / 16;
+        let ears: Vec<Vec<f64>> = (audio.chunks_exact(long).take(14))
+            .map(|a| ear(a, 50.0))
+            .collect();
+        let far =
+            |w: &[Vec<f64>]| -> f64 { w[0].iter().zip(&w[1]).map(|(a, b)| (a - b).abs()).sum() };
+        ears.windows(2).map(far).sum::<f64>() / 13.0 / 24.0
+    };
+    let (own, set) = (moves(&sung("")), moves(&sung("(fold 0.2) (throat 0.2)")));
+    println!("from half beat to half beat {own:.1} dB, and {set:.1} as it is set");
+    assert!(set > 0.6 * own, "{own:.1} dB, and {set:.1} when it is set");
+}
+
 /// Every word of a growl reaches what is heard: what it changes is no further
 /// than 20 dB under the growl itself.
 #[test]
