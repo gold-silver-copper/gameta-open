@@ -47,8 +47,9 @@
 (op ds-moved (up line) here
   (if (= up 9) line (if (= up 0) line (if (< up 0) (ds-moved (+ up 1) '(low ,line)) (ds-moved (- up 1) '(high ,line))))))
 ; Who was asked, if there is an octave for it, or the other; and for whoever
-; leads, one no lower than it is written: the tune is over the rest.
-(op ds-able (who other tonic least most) here (if (= 9 (ds-octave who tonic least most)) other who))
+; leads, one no lower than it is written: the tune is over the rest. (The other
+; is hired as well: nobody asks him for a second chair.)
+(op ds-able (who other tonic least most) here (if (= 9 (ds-octave who tonic least most)) (hire other) who))
 (op ds-leading (who other tonic least most) here
   (let up (ds-octave who tonic least most))
-  (if (+ (< up 0) (= up 9)) other who))
+  (if (+ (< up 0) (= up 9)) (hire other) who))

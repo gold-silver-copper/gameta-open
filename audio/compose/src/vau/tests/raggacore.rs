@@ -160,3 +160,24 @@ fn a_third_of_the_riddims_stop_dead_at_home() {
     let said = not_one_stroke(&ragged);
     assert!(said.iter().any(|w| w.contains("goes on")), "{said:?}");
 }
+
+/// Nobody is sent out of reach, as each instrument has its own: the forty songs
+/// that all styles are asked for once missed a trumpet in b.
+#[test]
+fn nobody_in_three_hundred_riddims_is_sent_out_of_reach() {
+    let out = |p: &Piece| super::growing::every_part_is_in_reach(p);
+    let mut wrong = Vec::new();
+    for n in 93_000..93_300 {
+        let (p, _) = raggacore(n);
+        wrong.extend(out(&p).map(|w| format!("{n}: {w}")));
+    }
+    assert!(wrong.is_empty(), "{wrong:#?}");
+    // A trumpet in b is caught.
+    let high = (93_000..93_300).map(|n| raggacore(n).0).find(|p| {
+        p.page.contains("(lead trumpet") && p.page.contains("(key a ") && {
+            let up = p.page.replace("(key a ", "(key c ");
+            crate::vau::piece_of("breakcore", 0, up).is_ok_and(|p| out(&p).is_some())
+        }
+    });
+    assert!(high.is_some(), "no key is too high for a trumpet");
+}
