@@ -7,7 +7,6 @@
 ; from the first calm to the finale the growl is another, `snarl`. The finale begins with all the colours at once, and then
 ; the chords are as they were.
 (use "bending")
-(use "seams")
 
 ; ---- What its pages say, of one chord ----
 (op richer (c) here (if (= (count c) 1) '(,(called c) ,(nth c 1) seven) (thinned c)))
@@ -71,11 +70,11 @@
 
 ; ---- What differs from song to song ----
 (op an-edge () here
-  (edge-for-a-seam (pick '(l (held (loop way)) (out 2 drums sub))
+  (pick '(l (held (loop way)) (out 2 drums sub))
         '(l (keys (loop (arp 1/4 way))) (out 2 drums sub))
         '(l (held (loop way)) ,(a-way-up) (out 2 drums sub held growl))
         '(l (held (loop way)) (lead (last 1/2 (far (free theme)))) (out 2 drums sub held))
-        '(l (keys (loop (arp 1/2 way))) (held (loop way)) (breath 2)))))
+        '(l (keys (loop (arp 1/2 way))) (held (loop way)) (breath 2))))
 (op an-opening () here
   (pick '(section 4 open ,(nearly 0.35) (over way) (held (loop way)) (lead (loop (free theme))))
         '(section 8 open ,(nearly 0.38) (over way) (held (loop way)) (keys (loop (arp 1/2 way))) (at 5 (lead (loop (free theme)))))
@@ -84,9 +83,9 @@
         '(section 4 open ,(nearly 0.67) (over way) (held (loop way)) (drums (loop beats)) (lead (loop (free theme))))))
 ; One that falls into the drop as it is: the tune is alone at its end.
 (op a-falling-in () here
-  (left-to-a-seam (pick '(section 8 open ,(nearly 0.39) (over way) (held (loop way)) (lead (loop (free theme))) (out 2 held))
+  (pick '(section 8 open ,(nearly 0.39) (over way) (held (loop way)) (lead (loop (free theme))) (out 2 held))
         '(section 8 open ,(nearly 0.42) (over way) (held (loop way)) (keys (loop (arp 1/2 way))) (lead (loop (free theme))) (out 2 held keys))
-        '(section 4 open ,(nearly 0.36) (over way) (held (loop way)) (lead (loop (free theme))) (out 2 held))) '(keys (loop (arp 1 way)))))
+        '(section 4 open ,(nearly 0.36) (over way) (held (loop way)) (lead (loop (free theme))) (out 2 held))))
 ; (One song in four ends on a blow.)
 (op a-parting () here
   (if (= (between 1 4) 1)
@@ -101,18 +100,6 @@
           (sub (seq (take 6 (loop low-line)) (low (low (low (free (tune (1 1 hard) (- 7))))))))
           (wub (take 6 (loop (wobbled sway (leaps-of leap))))))))))
 
-; ---- How one scene leads to the next: the chords do ----
-; Before a drop one is left by itself: the chord there is, a word of the growl's,
-; or the tune. From drop to drop the coming chord is leant on a beat or two before
-; it is there, or the keys run ahead. Out of a drop the last chord rings on.
-(op colorbass-seams () here '(ways
-  (r climb (l drop finale) (w (stop-short 1)) (w (leans 2 5 held) (stop-short 1/2 held)) (w (stop-short 2 held)) (w (asks 2 growl snarl)) (w (sings-in 2 lead)))
-  (r drop finale (w (leans 4 5 held) (stop-short 1/2 held)) (w (stop-short 2 held)) (w (closing-in 2 drums) (stop-short 1/2 held)))
-  (r drop drop (w (leans 2 2 held)) (w (stop-short 2 held)) (w (already 4 keys)) (w (closing-in 2 drums)) (w (stop-short 1/2)))
-  (r any (l drop finale) (w (stop-short 1)) (w (stop-short 2)) (w (asks 2 growl snarl)))
-  (r any climb (w (stays-on 4 keys)) (w (hinge 4 lead)) (w (swells 4 drums)) (w (already 1 sub)))
-  (r any leaving (w (hinge 8 keys)) (w (lands 8 drums sub wub)) (w (leans 2 2 held)) (w (runs-down 4 growl snarl wub)))
-  (r any any (w (lands 8 sub wub)) (w (leans 2 2 held)) (w (already 4 keys)) (w (hinge 4 keys) (lands 4 drums)) (w (runs-down 4 growl snarl wub)))))
 (op whole-song () here
   (let tonic (pick 'd 'e 'f# 'g 'eb 'f))
   ; (Where the third voice is, from which beat of the eight bars and for how long: at
@@ -141,7 +128,7 @@
   (let lush '(section 8 quiet ,(nearly 0.42) (over way) (held (loop way)) (lead (loop (free theme)))))
   (let sparkling '(section ,(pick 4 8) still ,(nearly 0.34) (over way) (held (loop way)) (keys (loop (arp 1/2 way)))))
   (let short '(section 4 still ,(nearly 0.3) (over way) (held (loop way))))
-  (let lush-and-down '(section 8 quiet ,(nearly 0.44) (over way) (held (loop way)) (keys (loop (arp 1/2 way))) (lead (loop (free theme)))))
+  (let lush-and-down '(section 8 quiet ,(nearly 0.44) (over way) (held (loop way)) (keys (loop (arp 1/2 way))) (lead (loop (free theme))) (out ,(pick 2 4) keys lead)))
   (let filling '(rewrite beats (in-bar 4 (snared ,(pick "--------X-----x-" "--------X---X---" "--------X-----XX")))))
   (let coloured '(l ,filling ,colour-it (rewrite drop (hotter 0.02) (joined-by (keys (loop (arp 1/2 way))))) drop))
   (let sung '(l ,colour-it (rewrite sway ,(nth sways 1)) (rewrite beat fuller) (rewrite drop (hotter 0.04) (joined-by (lead (loop (free theme))))) drop))
@@ -152,12 +139,12 @@
     (rewrite drop (hotter 0.03) (left-by lead) (joined-by (keys (loop (arp 1/4 way)))))
     drop))
   ; (The chords alone with the tune, and halfway all their colours open.)
-  (let turning-colours '(section 8 quiet ,(nearly 0.4) (over way) (held (loop way)) (lead (loop (free theme))) (at 5 (rewrite way colours))))
+  (let turning-colours '(section 8 quiet ,(nearly 0.4) (over way) (held (loop way)) (lead (loop (free theme))) (at 5 (rewrite way colours)) (out 2 lead)))
   ; Its second half goes one of three ways: the colours, one chord, one note; all
   ; the colours first; or the chords change by themselves, and the band falls in.
   ; (All of them one chord; and then one note.)
   (let together '(l (rewrite way as-written gathered) (rewrite drop (hotter 0.02)) drop))
-  (let one-note '(section 4 still ,(nearly 0.3) (over way) (held (loop (free (tune (1 4))))) (sub (loop (low (low (low (free (tune (1 4))))))))))
+  (let one-note '(section 4 still ,(nearly 0.3) (over way) (held (loop (free (tune (1 4))))) (sub (loop (low (low (low (free (tune (1 4)))))))) (out 2 sub)))
   (let route (pick 1 2 3))
   (let way-out (if (= route 1) '(l ,@further ,lush-and-down ,@wildest ,@together ,one-note)
     (if (= route 2) '(l ,@wildest ,@further ,lush-and-down)
@@ -180,11 +167,10 @@
     '(l ,(an-opening) up drop ,@coloured ,@elsewhere ,lush-and-down ,@bared ,@sung ,@way-out)))
   ; (A breath, where there would be three drops on end. The chords as they are by now, alone.)
   (let a-breather '(section 4 still ,(nearly 0.32) (over way) (held (loop way))))
-  (never-cold (seamed '(page
+  '(page
     ; colorbass: the chords change colour, and everybody is made of them
     (use "forms")
     (use "bending")
-    (use "seams")
     (use "style-dubstep-colorbass")
     (phrase way ,first-chords)
     (phrase theme ,the-tune)
@@ -242,5 +228,4 @@
       (rewrite sway as-written)
       (rewrite drop the-finale (given-to snarl growl) (joined-by (keys (loop (arp 1/2 way)))) (joined-by (lead (loop (free theme)))))
       drop
-      ,@parting))
-    (colorbass-seams))))
+      ,@parting)))

@@ -197,7 +197,7 @@
     '(l ,(a-falling-in) drop ,@growl-first ,@elsewhere ,wide-and-down ,@(wub-takes 2 4) ,@singing drop ,@further ,short up ,@(growl-takes then-taken 3) ,@stabbed ,@way-out-from)))
   ; (A breath, where there would be three drops on end. The tune over broken chords.)
   (let a-breather '(section 4 still ,(nearly 0.32) (over way) (keys (loop (arp 1 way))) (lead (loop (far (free theme))))))
-  (never-cold (seams-along (named-scenes '(page
+  (never-cold (seams-along (scenes-named '(page
     ; brostep: what one of the two takes, the other gives up
     (use "forms")
     (use "bending")
