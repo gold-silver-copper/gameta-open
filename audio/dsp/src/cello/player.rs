@@ -57,6 +57,11 @@ pub struct Ask {
     pub string: Option<u8>,
 }
 
+/// Bench only: how much faster a bow over the fingerboard is drawn (1 as its
+/// place asks, 0 no faster), its fastest (m/s), and how far it slows while the
+/// arm leans in.
+pub static KNOBS: std::sync::RwLock<[f32; 3]> = std::sync::RwLock::new([1.0, 9.0, 0.0]);
+
 impl Ask {
     pub const fn new(at: f64, len: f64, pitch: f32) -> Ask {
         Ask {
