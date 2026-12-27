@@ -1633,7 +1633,7 @@ fn an_echo_of_ones_own() {
         "{right} {even} {less}"
     );
     let (_, even, less) = desk("(echoes 1/2 0.7)");
-    assert!(near(even, 0.3) && near(less, -0.54), "{even} {less}");
+    assert!(near(even, 0.44) && near(less, 0.32), "{even} {less}");
     let sides = |line: &str| {
         let p = made(
             &format!("(drums tr808 (echo 0) (room -60) {line}) (lead cello)"),
@@ -1665,8 +1665,7 @@ fn an_echo_of_ones_own() {
         "{from_left:.1} {from_right:.1}"
     );
     // All of them together, from the first on, of one in the middle: even for a tune.
-    // (A snare has more under and over what an echo keeps than a tune has, and loses
-    // more of itself each time round.)
+    // (And nearly for a snare, which loses more of itself each time round.)
     let lean = |who: &str, plays: &str| {
         let page = format!(
             "(song t (bpm 120) (key d minor) (players (x {who} (echo 0) (room -60) (echoes 1/2 0.7)))
@@ -1684,7 +1683,7 @@ fn an_echo_of_ones_own() {
     let snare = lean("tr808", "(grid (snare \"X-------|--------\"))");
     println!("and in all, of one in the middle: {tune:.1} dB for a tune, {snare:.1} for a snare");
     assert!(tune.abs() < 1.0, "{tune:.1}");
-    assert!((-4.0..1.0).contains(&snare), "{snare:.1}");
+    assert!((-2.0..1.0).contains(&snare), "{snare:.1}");
     // It can be rewritten; and a third is refused by name.
     let turned = made(
         "(drums clatter) (lead cello)",
