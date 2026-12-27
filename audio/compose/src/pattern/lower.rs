@@ -497,14 +497,18 @@ impl Recordings {
         if recording.advance() {
             let reel = recording.finish().map_err(taped)?;
             let take = self.todo.remove(0);
-            // (One the song is built on already is there, and is this one.)
-            if self.done.find(&take).is_none() {
-                self.done.kept.push((take, Arc::new(reel)));
-            }
+            self.record(take, reel);
         } else {
             self.recording = Some(recording);
         }
         Ok(self.todo.is_empty())
+    }
+
+    /// `take` is recorded. (One the song is built on already is there, and is this one.)
+    fn record(&mut self, take: Take, reel: Captured) {
+        if self.done.find(&take).is_none() {
+            self.done.kept.push((take, Arc::new(reel)));
+        }
     }
 
     /// Record while the caller still wants the score. Independent takes
@@ -566,7 +570,8 @@ impl Recordings {
             if let Some((i, reel)) =
                 result.map_err(|_| Refused("recording worker stopped".into()))??
             {
-                self.done.kept.push((self.todo.remove(i), Arc::new(reel)));
+                let take = self.todo.remove(i);
+                self.record(take, reel);
             }
         }
         Ok(true)
