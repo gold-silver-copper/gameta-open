@@ -281,6 +281,81 @@ pub fn envelope(list: &[f64], t: f64, rate: f64) -> f32 {
         .unwrap_or(0.0)
 }
 
+// ---------------------------------------------------------------- what the music is doing
+
+/// What a score is doing at a moment, for the pictures to move on. Of each group of
+/// notes `Events` keeps when they start (seconds, sorted) and `pulse(t)` gives how
+/// strong they are: 1 as one starts, falling at the group's rate a second.
+///
+/// ```ignore
+/// engine::follow! {
+///     once
+///     pub struct Pulse {
+///         kick: 7.0 = of(&[HEART, TIMPANI]),
+///     }
+///     given { let of = |ids: &[u64]| parts().onsets_of(ids, BPM); }
+///     // What is kept besides, for whoever asks `events()`:
+///     keeping { heart: Vec<f64> = of(&[HEART]), }
+///     // What a pulse says that is no such envelope:
+///     and |t, e| { breath: bool = t > 10.0, }
+/// }
+/// ```
+///
+/// With `once` the lists are made the first time they are asked for; a score that is
+/// written anew says itself what its `events()` are.
+#[macro_export]
+macro_rules! follow {
+    (once $($all:tt)*) => {
+        $crate::follow! { $($all)* }
+
+        fn events() -> &'static Events {
+            static EVENTS: std::sync::OnceLock<Events> = std::sync::OnceLock::new();
+            EVENTS.get_or_init(Events::listen)
+        }
+    };
+    (
+        $(#[$doc:meta])*
+        pub struct Pulse {
+            $($(#[$says:meta])* $name:ident: $rate:literal = $list:expr,)+
+        }
+        given { $($given:tt)* }
+        $(keeping { $($kept:ident: $kept_as:ty = $keeps:expr,)+ })?
+        $(and |$t:ident, $e:ident| { $($(#[$tells:meta])* $own:ident: $own_as:ty = $is:expr,)+ })?
+    ) => {
+        $(#[$doc])*
+        #[derive(Clone, Copy, Default, Debug)]
+        pub struct Pulse {
+            $($(#[$says])* pub $name: f32,)+
+            $($($(#[$tells])* pub $own: $own_as,)+)?
+        }
+
+        struct Events {
+            $($name: Vec<f64>,)+
+            $($($kept: $kept_as,)+)?
+        }
+
+        impl Events {
+            fn listen() -> Events {
+                $($given)*
+                Events {
+                    $($name: $list,)+
+                    $($($kept: $keeps,)+)?
+                }
+            }
+        }
+
+        /// What the music is doing `t` seconds in.
+        pub fn pulse(t: f64) -> Pulse {
+            let events = events();
+            $(let ($t, $e) = (t, &events);)?
+            Pulse {
+                $($name: $crate::music::envelope(&events.$name, t, $rate),)+
+                $($($own: $is,)+)?
+            }
+        }
+    };
+}
+
 /// Ticks at `beats` beats (or seconds at 60 BPM).
 pub fn tick(beats: f64) -> u32 {
     (beats.max(0.0) * f64::from(T)).round() as u32

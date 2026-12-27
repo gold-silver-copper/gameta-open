@@ -13,6 +13,15 @@ use std::sync::Arc;
 /// Block size rendered per sequencer sub-step (matches `crate::song::Q`).
 const BLOCK: usize = crate::song::Q;
 
+/// The room every track is sent to, as [`Reverb`]'s table has its values.
+const ROOM: [f32; 8] = [2.4, 0.42, 1.0, 0.015, 0.35, 180.0, 0.0, 1.0];
+
+/// The echo of a song at `bpm`, as [`Echo`]'s table has its values: a dotted eighth.
+fn echoes(bpm: f32) -> [f32; 5] {
+    let dotted_eighth = (0.75 * 60.0 / bpm).clamp(0.05, 1.8);
+    [dotted_eighth, 0.36, 260.0, 6_000.0, 0.8]
+}
+
 fn clamp_finite(v: f32, lo: f32, hi: f32, default: f32) -> f32 {
     if v.is_finite() {
         v.clamp(lo, hi)
@@ -401,11 +410,10 @@ impl Seq {
         }
 
         let mut reverb = Reverb::new(SR);
-        reverb.set(&[2.4, 0.42, 1.0, 0.015, 0.35, 180.0, 0.0, 1.0]);
+        reverb.set(&ROOM);
 
-        let dotted_eighth = (0.75 * 60.0 / bpm).clamp(0.05, 1.8);
         let mut echo = Echo::new(SR);
-        echo.set(&[dotted_eighth, 0.36, 260.0, 0.45, 0.8]);
+        echo.set(&echoes(bpm));
 
         let mut tape = Stereo::new(|| Tape::new(SR));
         tape.set(&[clamp_finite(song.bus.lofi, 0.0, 1.0, 0.0)]);
@@ -830,5 +838,26 @@ mod tests {
         assert!(out.iter().all(|v| v.is_finite()));
         let peak = out.iter().fold(0.0f32, |m, v| m.max(v.abs()));
         assert!(peak > 0.01, "expected audible signal, peak was {peak}");
+    }
+
+    /// What a part is set to by hand nobody holds to its table. (The echo's top was
+    /// 0.45 where Hz are asked: it came back once, and then was gone.)
+    #[test]
+    fn the_room_and_the_echo_are_set_within_their_tables() {
+        let astray = |table: dsp::Table, values: &[f32]| -> Vec<&str> {
+            assert_eq!(table.len(), values.len());
+            let all = table.slice().iter().zip(values);
+            all.filter(|(p, v)| !(p.lo..=p.hi).contains(*v))
+                .map(|(p, _)| p.name)
+                .collect()
+        };
+        assert!(astray(Reverb::PARAMS, &ROOM).is_empty());
+        for bpm in [30.0, 60.0, 120.0, 240.0] {
+            let own = echoes(bpm);
+            assert!(astray(Echo::PARAMS, &own).is_empty(), "{bpm}: {own:?}");
+            let [time, back, low, _, ping] = own;
+            let was = [time, back, low, 0.45, ping];
+            assert_eq!(astray(Echo::PARAMS, &was), ["TONE"]);
+        }
     }
 }

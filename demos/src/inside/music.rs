@@ -21,7 +21,7 @@
 //!   for the solid heart and the field and aurora after it.
 
 use crate::inside::prem;
-use engine::music::{Parts as NoteMap, Score, build_song, envelope, humanize, stroke};
+use engine::music::{Parts as NoteMap, Score, build_song, humanize, stroke};
 use synth::score as song;
 use synth::score::seq as mixer;
 use synth::score::{Note, Song, Sound};
@@ -494,47 +494,21 @@ pub fn song() -> Song {
 
 // ---------------------------------------------------------------- pulse
 
-/// What the music is doing at a moment, for the pictures: envelopes, 1 on
-/// an onset and decaying. `kick` the gongs and drums, `lead` the motifs
-/// and the horn, `drone` the sub and the chord, `bell` the arrivals, the
-/// vibes and the glass.
-#[derive(Clone, Copy, Default, Debug)]
-pub struct Pulse {
-    pub kick: f32,
-    pub lead: f32,
-    pub drone: f32,
-    pub bell: f32,
-}
-
-struct Events {
-    kick: Vec<f64>,
-    lead: Vec<f64>,
-    drone: Vec<f64>,
-    bell: Vec<f64>,
-}
-
-fn events() -> &'static Events {
-    static EVENTS: std::sync::OnceLock<Events> = std::sync::OnceLock::new();
-    EVENTS.get_or_init(|| {
+engine::follow! {
+    once
+    /// What the music is doing at a moment, for the pictures: envelopes, 1 on
+    /// an onset and decaying. `kick` the gongs and drums, `lead` the motifs
+    /// and the horn, `drone` the sub and the chord, `bell` the arrivals, the
+    /// vibes and the glass.
+    pub struct Pulse {
+        kick: 3.0 = of(&[GONG, TAPAN, TIMPANI]),
+        lead: 3.0 = of(&[TBELL, VP]),
+        drone: 1.0 = of(&[SUB, MODE, CHANT, CHOIR, BOWL]),
+        bell: 4.0 = of(&[PBELL, SGONG, VIBES, SPARK, TICK]),
+    }
+    given {
         let p = parts();
         let of = |ids: &[u64]| p.0.onsets_of(ids, BPM);
-        Events {
-            kick: of(&[GONG, TAPAN, TIMPANI]),
-            lead: of(&[TBELL, VP]),
-            drone: of(&[SUB, MODE, CHANT, CHOIR, BOWL]),
-            bell: of(&[PBELL, SGONG, VIBES, SPARK, TICK]),
-        }
-    })
-}
-
-/// The pulse at `t` seconds into the song.
-pub fn pulse(t: f64) -> Pulse {
-    let e = events();
-    Pulse {
-        kick: envelope(&e.kick, t, 3.0),
-        lead: envelope(&e.lead, t, 3.0),
-        drone: envelope(&e.drone, t, 1.0),
-        bell: envelope(&e.bell, t, 4.0),
     }
 }
 

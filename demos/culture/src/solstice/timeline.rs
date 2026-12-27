@@ -2,7 +2,7 @@
 //! interactive Explore mode for SOLSTICE.
 
 use crate::solstice::gfx::{FrameDesc, LogoU, TraceU};
-use crate::solstice::music::{self, BAR_SECONDS, BARS, SCENE_BARS};
+use crate::solstice::music::{self, BAR_SECONDS, BARS, Pulse, SCENE_BARS};
 use engine::clock::Clock;
 use engine::gfx::{Glyph, PostU, Stage, View};
 use engine::hud::{self, Hud, Line};
@@ -141,10 +141,10 @@ pub fn scene_light(
     kind: Kind,
     local: f64,
     t: f64,
-    pulse: (f32, f32, f32),
+    pulse: Pulse,
     levels: &Levels,
 ) -> TraceU {
-    let (drum, bell, horn) = pulse;
+    let Pulse { drum, bell, horn } = pulse;
     let (low, high) = bands(levels);
     let tf = t as f32;
     let mut u = TraceU {
@@ -249,7 +249,7 @@ pub fn scene_light(
     u
 }
 
-fn shot(kind: Kind, local: f64, u: f64, t: f64, pulse: (f32, f32, f32), levels: &Levels) -> Shot {
+fn shot(kind: Kind, local: f64, u: f64, t: f64, pulse: Pulse, levels: &Levels) -> Shot {
     let trace = scene_light(kind, local, t, pulse, levels);
     let e = ease(u);
     let (eye, target, fov) = match kind {
@@ -364,8 +364,8 @@ pub fn frame(clock: Clock, size: [u32; 2], levels: &Levels) -> FrameDesc {
     let post = PostU {
         a: [
             fade as f32,
-            flash as f32 + p.0 * 0.035,
-            0.028 + p.0 * 0.035,
+            flash as f32 + p.drum * 0.035,
+            0.028 + p.drum * 0.035,
             0.055,
         ],
         b: [t as f32, 0.22, 0.52, 0.0],
@@ -380,22 +380,22 @@ pub fn frame(clock: Clock, size: [u32; 2], levels: &Levels) -> FrameDesc {
         Some(LogoU {
             a: [
                 smooth(0.3, 5.5, local) as f32 * (1.0 - smooth(8.5, 10.5, local) as f32),
-                p.0,
+                p.drum,
                 (0.22 * (local * 0.3).sin()) as f32,
                 1.08,
             ],
-            b: [4.0, 0.35 + 0.65 * p.1, 0.0, 0.0],
+            b: [4.0, 0.35 + 0.65 * p.bell, 0.0, 0.0],
         })
     } else if t > length() - 12.0 {
         let k = t - (length() - 12.0);
         Some(LogoU {
             a: [
                 smooth(0.0, 3.8, k) as f32,
-                p.0,
+                p.drum,
                 (0.2 * (k * 0.3).sin()) as f32,
                 1.0,
             ],
-            b: [12.0, 0.5 + 0.5 * p.1, 0.0, 0.0],
+            b: [12.0, 0.5 + 0.5 * p.bell, 0.0, 0.0],
         })
     } else {
         None
@@ -578,7 +578,7 @@ pub fn explore(
     let (p, quiet) = if e.running {
         (music::pulse(song.t), *levels)
     } else {
-        ((0.0, 0.0, 0.0), [0.0; engine::music::BANDS])
+        (Pulse::default(), [0.0; engine::music::BANDS])
     };
     let mut trace = scene_light(kind, local, t, p, &quiet);
     trace.scene[2] = e.kintsugi_mode as f32;
