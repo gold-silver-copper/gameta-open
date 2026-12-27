@@ -65,6 +65,10 @@ impl Deck {
         Deck { reel }
     }
 
+    pub(crate) fn reel(&self) -> &Arc<Reel> {
+        &self.reel
+    }
+
     /// Frames its reel holds.
     pub fn frames(&self) -> u64 {
         self.reel.frames()
