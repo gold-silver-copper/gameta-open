@@ -3214,7 +3214,7 @@ pub(super) fn swings(
 /// shut; `(4 1/2)` is four at half the depth. Each is lit while it moves.
 pub(super) fn wobbled(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
     let ([sway], x) = leading(call, x, "(wobbled (rates 1 2 4) music)")?;
-    let mut m = ev.in_turn(x, here)?;
+    let mut m = super::turned::in_hand(ev, call, x, here)?;
     let each = swings(ev, sway, here)?;
     let beat = Q::ratio::<1, 4>();
     let mut at = Q::ZERO;

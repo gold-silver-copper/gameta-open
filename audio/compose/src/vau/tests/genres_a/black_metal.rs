@@ -3,7 +3,9 @@
 //! guitars and the chords written from it again each time; and a string that
 //! guitars, feet and bass all read.
 
+use crate::pattern::tower::genre::Sound as Voice;
 use crate::vau::music::What;
+use crate::vau::play::Instrument;
 use crate::vau::prims::{mode, tonic};
 use crate::vau::read::{Node, read};
 use crate::vau::tests::{Scene, scenes, shape};
@@ -473,6 +475,25 @@ fn a_lament_that_only_the_page_forgets_is_caught() {
 /// the tune is there, in one bar of four to one of two; and once for long
 /// wherever next to nobody is left, with nobody else in the way before the end.
 fn ill_bowed(p: &Piece) -> Vec<String> {
+    ill_bowed_by(p, is_bowed(bower(&p.page)))
+}
+
+/// What plays the bow's part, whatever name it goes by on the page.
+fn bower(page: &str) -> Option<Instrument> {
+    let song = crate::vau::song("page", page, books::shelf).unwrap();
+    let bow = song.players.iter().find(|p| &*p.name == "bow");
+    bow.map(|p| p.instrument)
+}
+
+fn is_cello(i: Option<Instrument>) -> bool {
+    matches!(i, Some(Instrument::Sound(Voice::Cello)))
+}
+
+fn is_bowed(i: Option<Instrument>) -> bool {
+    is_cello(i) || matches!(i, Some(Instrument::Sound(Voice::Viola)))
+}
+
+fn ill_bowed_by(p: &Piece, bowed: bool) -> Vec<String> {
     let a = asked(p);
     let song = crate::vau::song("page", &p.page, books::shelf).unwrap();
     let mut notes = Vec::new();
@@ -504,7 +525,7 @@ fn ill_bowed(p: &Piece) -> Vec<String> {
     }
     notes.sort_by(|a, b| a.0.total_cmp(&b.0));
     let slurred = notes.iter().any(|n| n.3);
-    if !p.page.contains("(bow cello ") && !p.page.contains("(bow viola ") {
+    if !bowed {
         if slurred || !words.is_empty() {
             wrong.push(format!("a guitar bows: {words:?}"));
         }
@@ -568,8 +589,32 @@ fn a_lament_is_bowed_as_a_bow_would() {
         .filter(|w| !w.is_empty())
         .collect();
     assert!(wrong.is_empty(), "{wrong:#?}");
-    let cellos = pages.iter().filter(|p| p.contains("(bow cello ")).count();
+    let of_cellos = pages.iter().filter(|p| is_cello(bower(p)));
+    let of_cellos: Vec<&String> = of_cellos.collect();
+    let cellos = of_cellos.len();
     assert!((7..=20).contains(&cellos), "{cellos} cellos in forty songs");
+    // (He is known by what he plays, by its name or by the name of his sound; and
+    // with somebody else in his chair the same music is told to be no guitar's.)
+    for (plays, bowed) in [("cello", true), ("viola", true), ("guitar", false)] {
+        for page in [
+            format!(
+                "(song t (bpm 90) (key e minor) (players (bow {plays})) (section 1 full (bow (tune (1 4)))))"
+            ),
+            format!(
+                "(phrase sound-of-bow ({plays})) (song t (bpm 90) (key e minor) (players (bow sound-of-bow)) (section 1 full (bow (tune (1 4)))))"
+            ),
+        ] {
+            assert_eq!(is_bowed(bower(&page)), bowed, "{page}");
+        }
+    }
+    let missing = ill_bowed_by(
+        &piece_of("black metal", 0, of_cellos[0].clone()).unwrap(),
+        false,
+    );
+    assert!(
+        missing.iter().any(|w| w.contains("a guitar bows")),
+        "{missing:?}"
+    );
     // The tune upside down at the end, its marks where they were; and the other
     // one playing on under the long sigh.
     let home = "(rewrite theme (back-to motif))";
@@ -581,9 +626,7 @@ fn a_lament_is_bowed_as_a_bow_would() {
         ),
         ("(out-of-its-way fingers)", "fingers", "under the long sigh"),
     ] {
-        let page = pages
-            .iter()
-            .find(|p| p.contains("(bow cello ") && p.contains(was));
+        let page = of_cellos.iter().find(|p| p.contains(was));
         let found = asked(&page.unwrap().replacen(was, is, 1));
         assert!(found.iter().any(|w| w.contains(said)), "{was}: {found:?}");
     }
