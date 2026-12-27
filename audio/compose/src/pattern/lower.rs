@@ -24,7 +24,8 @@ use synth::song::{
 };
 use synth::tape::take::{Bends, Dir, Motion, Speed};
 use synth::tape::{
-    Brake, Capture, Captured, Material, Phrase, Reach, Recording, Strokes, Tap, TapeBeat, TapeError,
+    Brake, Capture, Captured, Material, Need, Needs, Phrase, Reach, Recording, Strokes, Tap,
+    TapeBeat, TapeError,
 };
 
 /// The rate songs are made at.
@@ -472,7 +473,11 @@ impl Recordings {
         };
         if recording.advance() {
             let reel = recording.finish().map_err(taped)?;
-            self.done.kept.push((self.todo.remove(0), Arc::new(reel)));
+            let take = self.todo.remove(0);
+            // (One the song is built on already is there, and is this one.)
+            if self.done.find(&take).is_none() {
+                self.done.kept.push((take, Arc::new(reel)));
+            }
         } else {
             self.recording = Some(recording);
         }
@@ -542,6 +547,44 @@ impl Recordings {
             }
         }
         Ok(true)
+    }
+
+    /// The song on reels nothing is on yet, to be recorded from now on in the order
+    /// it needs them ([`Recordings::advance`]), a copy's source before the copy: the
+    /// very song [`Recordings::lower`] makes, once they are. Whoever plays it sooner
+    /// holds it back ([`Needs`]).
+    pub fn lower_ahead(
+        &mut self,
+        score: &Score,
+        tap: Option<PartTap<'_>>,
+    ) -> Result<(Song, Needs), Refused> {
+        for take in &self.todo {
+            let taken = Captured::to_be(&map(take.bpm)?, &span(take, Tap::Master)?);
+            let taken = Arc::new(taken.map_err(taped)?);
+            self.done.kept.push((take.clone(), taken));
+        }
+        let song = lower_parts(score, tap, &mut self.done, false)?;
+        let needs = Needs::of(&song);
+        let first = |take: &Take| {
+            let reel = self.done.find(take).map(|c| c.reel());
+            let is = |n: &Need| reel.is_some_and(|r| Arc::ptr_eq(&n.reel, r));
+            needs.each().iter().position(is).unwrap_or(usize::MAX)
+        };
+        let mut late = std::mem::take(&mut self.todo);
+        late.sort_by_cached_key(first);
+        for take in &late {
+            queue(take, &late, &mut self.todo);
+        }
+        Ok((song, needs))
+    }
+
+    /// What was recorded for the song built ahead, kept for others.
+    pub fn keep(self, tapes: &mut Tapes) {
+        if self.todo.is_empty() {
+            for (take, reel) in self.done.kept {
+                tapes.remember(take, reel);
+            }
+        }
     }
 
     /// Lower the score with its completed reels. Keep at most the last
@@ -1116,13 +1159,34 @@ fn record(t: &Take) -> Result<Captured, Refused> {
 
 fn begin(t: &Take, tapes: &Tapes) -> Result<Recording, Refused> {
     let (song, out) = staged(t, tapes)?;
-    let what = Capture {
+    let what = span(t, Tap::Node(out))?;
+    match tapes.find(t) {
+        Some(taken) => Recording::onto(&song, what, taken),
+        None => Recording::new(&song, what),
+    }
+    .map_err(taped)
+}
+
+fn span(t: &Take, tap: Tap) -> Result<Capture, Refused> {
+    Ok(Capture {
         from: Beat::ZERO,
         to: beat(t.length)?,
         tail: beat(t.tail)?,
-        tap: Tap::Node(out),
-    };
-    Recording::new(&song, what).map_err(taped)
+        tap,
+    })
+}
+
+/// `take` queued after all that is copied onto it, each of `among` once.
+fn queue(take: &Take, among: &[Take], to: &mut Vec<Take>) {
+    if to.contains(take) || !among.contains(take) {
+        return;
+    }
+    for player in &take.players {
+        if let Some(dub) = player.any().downcast_ref::<Dubbed>() {
+            queue(&dub.tape.take, among, to);
+        }
+    }
+    to.push(take.clone());
 }
 
 /// The way to tape as a chain declares it: the take and a send of it into
