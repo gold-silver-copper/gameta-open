@@ -1208,7 +1208,7 @@ pub(super) fn scored(
     let short: Vec<Span> = (hushes.iter().copied())
         .filter(|s| sharp(s, song.bpm))
         .collect();
-    let mut score = Score::new(plan.chart(desk(song, &plan, &hushes, &leans)?));
+    let mut score = Score::new(plan.chart(desk(song, &plan, &short, &leans)?));
     let mut said = Vec::new();
     let kicks = if song.players.iter().any(|p| p.pump.is_some()) {
         kick_hits(song, &hushes)?
@@ -1445,7 +1445,7 @@ const DROP: f32 = 3.0;
 /// The longest stop that shuts the hall too (seconds): in a longer one what
 /// was played rings out, as it would in a hall. (A third of a second of nothing
 /// hits; eight tenths of it are a hole.)
-const SHARP: f64 = 0.5;
+const SHARP: f64 = 1.0;
 
 /// Each section's lean, by its heat against the song's hottest: as loud
 /// as it is hot (heat is amplitude: half as hot, `DEPTH` times 6 dB down),
