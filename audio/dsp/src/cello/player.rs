@@ -55,6 +55,9 @@ pub struct Ask {
     pub string: Option<u8>,
 }
 
+/// Bench only: nothing to turn here.
+pub static KNOBS: std::sync::RwLock<[f32; 3]> = std::sync::RwLock::new([0.0; 3]);
+
 impl Ask {
     pub const fn new(at: f64, len: f64, pitch: f32) -> Ask {
         Ask {
