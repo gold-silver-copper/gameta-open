@@ -670,7 +670,7 @@ fn every_kind_is_as_loud_as_its_row(part: usize) {
     let off: Vec<f64> = std::thread::scope(|s| {
         let all: Vec<_> = (asked.chunks(share))
             .map(|some| {
-                s.spawn(|| {
+                s.spawn(move || {
                     let mut plain: BTreeMap<&str, f64> = BTreeMap::new();
                     let mut off = Vec::new();
                     for (word, chair, _, set) in some {
