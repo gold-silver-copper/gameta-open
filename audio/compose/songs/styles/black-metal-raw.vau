@@ -132,7 +132,7 @@
     (phrase wrist (join ,(pick "Xxxx" "X-xx") ,(pick "xxxx" "Xxxx" "x-xx" "X-xx") ,(pick "Xxxx" "X-xx" "xxxx" "x-xx") ,(pick "xxxx" "X-xx" "Xxxx" "x-xx")))
     (phrase axe (pulse wrist (free (fifths (low (low (laid riff way)))))))
     (phrase axe-low (pulse wrist (free (low (low (low (laid riff way)))))))
-    (phrase sung (pulse wrist (free theme)))
+    (phrase sung (pulse wrist ,(if (squeals tonic) '(low (free theme)) '(free theme))))
     (phrase beat (grid (kick (heavy wrist)) (snare (swaying wrist)) (,(pick 'ride 'hats 'crash) "x-x-")))
     (phrase spill (grid (snare ,(pick "x--x--x-x-x-xxxx" "----x-x-xxxx----" "xx--xx--x-x-xxxx" "--------xxxxxxxx")) (tom2 ,(pick "------------xx--" "--x---x---------")) (tom3 ,(pick "--------------xx" "---x---x------xx"))))
     (phrase storm

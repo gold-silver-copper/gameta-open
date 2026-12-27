@@ -593,7 +593,7 @@ fn squeals(p: &Piece) -> Option<f64> {
 #[test]
 fn no_riff_guitar_carries_a_tune_where_it_squeals() {
     let mut wrong = Vec::new();
-    for style in ["atmospheric", "depressive"] {
+    for style in ["raw", "atmospheric", "depressive"] {
         for n in FORTY {
             let p = styled("black metal", style, n).unwrap();
             wrong.extend(squeals(&p).map(|bar| format!("{style} {n}: bar {bar:.1}")));
