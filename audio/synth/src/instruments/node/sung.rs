@@ -105,7 +105,7 @@ pub const SOUNDS: super::sounds::Sounds = &[
                 ("big aah", &[("vowel", 0.0, 0.3), ("size", 1.08, 1.14)]),
                 ("small oh", &[("vowel", 0.75, 1.05), ("size", 0.88, 0.94)]),
                 ("big oh", &[("vowel", 0.75, 1.05), ("size", 1.08, 1.14)]),
-                ("small ooh", &[("vowel", 2.3, 2.45), ("size", 0.88, 0.94)]),
+                ("small ooh", &[("vowel", 2.45, 2.6), ("size", 0.88, 0.94)]),
                 ("big ooh", &[("vowel", 1.95, 2.05), ("size", 1.08, 1.14)]),
                 ("whispered", &[("vowel", 0.0, 0.3), ("air", 1.4, 1.7)]),
             ]),
@@ -139,7 +139,7 @@ pub const SOUNDS: super::sounds::Sounds = &[
         &[
             Draw::Of(&[
                 ("small oh", &[("vowel", 1.05, 1.25), ("size", 0.88, 0.94)]),
-                ("big oh", &[("vowel", 0.75, 1.05), ("size", 1.08, 1.14)]),
+                ("big oh", &[("vowel", 1.0, 1.2), ("size", 1.08, 1.14)]),
                 ("small aah", &[("vowel", 0.3, 0.5), ("size", 0.88, 0.94)]),
                 ("big aah", &[("vowel", 0.5, 0.65), ("size", 1.08, 1.14)]),
                 ("whispered", &[("vowel", 0.75, 1.05), ("air", 1.4, 1.7)]),
