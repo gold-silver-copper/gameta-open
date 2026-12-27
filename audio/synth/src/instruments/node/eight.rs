@@ -192,7 +192,7 @@ const DRIVEN: &[Draw] = &[
         (
             "hardly broken",
             &[
-                ("drive", -15.00, -11.00),
+                ("drive", -13.00, -9.00),
                 ("edge", -0.40, 0.00),
                 ("bright", -0.20, 0.20),
                 ("deep", 1.00, 3.00),
@@ -392,7 +392,7 @@ pub const SOUNDS: super::sounds::Sounds = &[
                 (
                     "a clean sine",
                     &[
-                        ("drive", -10.00, -7.00),
+                        ("drive", -9.00, -6.00),
                         ("deep", -3.00, -1.00),
                         ("bright", 0.00, 0.30),
                     ],

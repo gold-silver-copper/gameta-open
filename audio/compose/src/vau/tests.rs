@@ -3021,7 +3021,7 @@ fn a_voice_named_by_a_phrase_and_silent_is_caught() {
     assert_eq!(shape(&sound)[0].1, ["alto", "lead"]);
     // Who only lands in a scene is not in it; who lands and plays on is, in one
     // line or in two; and a scene that all play in is as full as it was.
-    let land = "(lands-on theme way reach minor)";
+    let land = "(lands-on theme way reach)";
     let with_solo = |solo: &str| {
         format!(
             "(use \"rewriting\") (use \"baroque-concerto\")
