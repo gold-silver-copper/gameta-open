@@ -657,6 +657,19 @@ fn a_blow_over_the_line_rings_out() {
         assert!(over(&bass, t) < -29.0, "{t}: {bass:?}");
     }
     assert!(over(&bass, 16.02).abs() < 0.5, "{bass:?}");
+    // It is gone where its note ends, and that is where the chord changes, if the
+    // new one has it not.
+    let text = page("", "(seam drop calm (lands 8 bass))").replace("(6 1) (4 1)", "(2 1) (4 1)");
+    let s = sung(&text);
+    let own = |e: &&Event| e.part.as_deref() == Some("bass") && e.at >= Q::bars(12);
+    let ends = s.music.events.iter().filter(own).filter_map(|e| {
+        let note = matches!(e.what, What::Note { .. });
+        note.then(|| e.at.plus(e.len).unwrap())
+    });
+    assert_eq!(ends.max(), Some(Q::bars(13)));
+    let all = faders(&s);
+    let line = &all.iter().find(|f| f.0 == "bass").unwrap().1;
+    assert!(over(line, 12.98) < -29.0, "{line:?}");
     // (A cymbal rings as it does.)
     for t in [12.02, 12.5, 12.9] {
         assert!(over(&drums, t).abs() < 0.5, "{t}: {drums:?}");
