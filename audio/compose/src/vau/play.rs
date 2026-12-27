@@ -68,6 +68,8 @@ pub struct Player {
     pub tape: Option<(u32, f32)>,
     /// How it holds a chord.
     pub hands: Manner,
+    /// The highest note it holds one with, if the page says: `(hands under 90)`.
+    pub under: Option<i32>,
     /// What it turns on its instrument for the whole song (see `turned`).
     pub turned: super::turned::Settings,
     /// The phrase its sound is, if it is one: `(growl yoi (level 11))`.
@@ -764,7 +766,10 @@ pub(super) fn held(music: &mut Music, song: &Song) -> Result<(), Refused> {
         players.push(hands::Player {
             name: p.name.clone(),
             manner: p.hands,
-            reach: (lo as i32, hi as i32),
+            reach: (
+                lo as i32,
+                p.under.map_or(hi as i32, |top| top.min(hi as i32)),
+            ),
             // (Lower, there is little left of one whose bottom is cut off.)
             down: if p.cut.is_some_and(|hz| hz >= 200.0) {
                 2.5
@@ -844,6 +849,7 @@ fn player(ev: &mut Eval, p: &Node, here: &Here) -> R<Player> {
         cut: None,
         tape: None,
         hands: Manner::of(instrument, chair),
+        under: None,
         turned: super::turned::sound(ev, instrument, said, here)?,
         sound,
         sounds: Vec::new(),
@@ -856,8 +862,15 @@ fn player(ev: &mut Eval, p: &Node, here: &Here) -> R<Player> {
             return s.fault("a player's setting is (name value)");
         };
         if word.word() == Some("hands") {
+            if let [under, top] = values
+                && under.word() == Some("under")
+            {
+                out.under = Some(ev.whole(top, here)?.clamp(0, 127) as i32);
+                continue;
+            }
             let Some(how) = values.first().and_then(Node::word).and_then(Manner::named) else {
-                return s.fault("a chord is held (hands close), wide, four or block");
+                return s
+                    .fault("a chord is held (hands close), wide, four, block or (hands under 90)");
             };
             out.hands = how;
             continue;

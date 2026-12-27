@@ -142,7 +142,7 @@
       (except theremin dark-pads pad darkpad air-pads pipe-pad tonewheels bandoneon accordion master-accordion "too soft to answer: 3 to 12 dB less at 350-1600 Hz than a cello or a horn")) (level ,(between 1 3)) (pan ,(pick -0.35 0.35)) (room -6))
     (held ,(whoever 'pad (likelier pads)) (level ,(between -5 -1)) (room -4))
     (bells ,(whoever 'keys (reaching 62 84) (likelier bars music-box)
-      (except worn-keys balafon clean-keys tonewheels "too soft for bells: 4 to 9 dB less at 700-3200 Hz than a music box, an epiano or a clean guitar")) (level ,(between -5 -2)) (pan ,(pick 0.4 -0.4)) (room 0))
+      (except worn-keys balafon clean-keys tonewheels "too soft for bells: 4 to 9 dB less at 700-3200 Hz than a music box, an epiano or a clean guitar")) (level ,(between -5 -2)) (pan ,(pick 0.4 -0.4)) (room 0) (hands under 90))
     (kick ,(whoever 'gabber (kicks-every (/ 60 bpm))) (level ,(between 1 3)) (room ,(between -28 -22)))
     (deck tape-deck (level ,(- (between 10 12) 17)) (room ,(between -6 0)))))
 ; Ways round: how many bars there are between the opening and the finale if both

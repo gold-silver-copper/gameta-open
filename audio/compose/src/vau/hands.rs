@@ -11,7 +11,7 @@
 //! [`voiced`] is the whole of it, chords in and voices out; [`lay`] asks it
 //! for each player of a song, scene by scene. A page that wants its chords
 //! struck as they are written says `(hands block)` of the player, or `free`
-//! of the chords.
+//! of the chords. One that wants no note of them over F#6 says `(hands under 90)`.
 
 use super::ground::Chord;
 use super::music::{Event, Music, Pull, What};
