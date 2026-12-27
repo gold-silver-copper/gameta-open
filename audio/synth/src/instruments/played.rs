@@ -24,7 +24,7 @@
 use crate::instruments::{Family, Kind};
 use dsp::Part as _;
 use dsp::{Biquad, Ring, Svf, White};
-use std::f32::consts::TAU;
+use std::f32::consts::{PI, TAU};
 
 /// One of the instruments made here.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -1457,6 +1457,15 @@ impl Engine for Mouth {
 /// at the attack, a bright twang, and narrows to a round body.
 #[derive(Clone, Copy, Debug, Default)]
 pub(crate) struct Operator {
+    note: Pushed,
+    /// The note it was taken from, and how much of it is left (1 .. 0): cut off
+    /// where it was, it would click.
+    leaving: Option<(Pushed, f32)>,
+}
+
+/// One note of it.
+#[derive(Clone, Copy, Debug, Default)]
+struct Pushed {
     hz: f32,
     carrier: f32,
     modulator: f32,
@@ -1469,35 +1478,8 @@ pub(crate) struct Operator {
     age: u32,
 }
 
-impl Engine for Operator {
-    fn enter(&mut self, age: u64, _air: &Air) {
-        if age > 0 && self.gate {
-            self.age = u32::try_from(age).unwrap_or(u32::MAX);
-        }
-    }
-
-    fn start(&mut self, hz: f32, loud: f32, _air: &mut Air) {
-        self.hz = hz;
-        self.carrier = 0.0;
-        self.modulator = 0.0;
-        self.last = 0.0;
-        self.index = 1.0 + 4.0 * loud.min(1.2);
-        self.floor = 0.9;
-        self.level = loud.min(1.2);
-        self.gate = true;
-        self.age = 0;
-    }
-
-    fn glide(&mut self, hz: f32, loud: f32, air: &mut Air) {
-        // (A bass player's next note: struck again.)
-        self.start(hz, loud, air);
-    }
-
-    fn stop(&mut self, _air: &Air) {
-        self.gate = false;
-    }
-
-    fn run(&mut self, air: &mut Air) -> f32 {
+impl Pushed {
+    fn run(&mut self, air: &Air) -> f32 {
         self.age = self.age.saturating_add(1);
         let t = self.age as f32 / air.rate;
         self.env = if self.gate {
@@ -1519,5 +1501,52 @@ impl Engine for Operator {
 
     fn sounding(&self) -> bool {
         self.gate || self.env > 1e-5
+    }
+}
+
+impl Engine for Operator {
+    fn enter(&mut self, age: u64, _air: &Air) {
+        if age > 0 && self.note.gate {
+            self.note.age = u32::try_from(age).unwrap_or(u32::MAX);
+        }
+    }
+
+    fn start(&mut self, hz: f32, loud: f32, _air: &mut Air) {
+        if self.note.sounding() {
+            self.leaving = Some((self.note, 1.0));
+        }
+        self.note = Pushed {
+            hz,
+            index: 1.0 + 4.0 * loud.min(1.2),
+            floor: 0.9,
+            level: loud.min(1.2),
+            gate: true,
+            ..Pushed::default()
+        };
+    }
+
+    fn glide(&mut self, hz: f32, loud: f32, air: &mut Air) {
+        // (A bass player's next note: struck again.)
+        self.start(hz, loud, air);
+    }
+
+    fn stop(&mut self, _air: &Air) {
+        self.note.gate = false;
+    }
+
+    fn run(&mut self, air: &mut Air) -> f32 {
+        let mut y = self.note.run(air);
+        if let Some((note, left)) = &mut self.leaving {
+            y += note.run(air) * (0.5 - 0.5 * (PI * *left).cos());
+            *left -= 1.0 / (0.005 * air.rate);
+            if *left <= 0.0 {
+                self.leaving = None;
+            }
+        }
+        y
+    }
+
+    fn sounding(&self) -> bool {
+        self.note.sounding() || self.leaving.is_some()
     }
 }

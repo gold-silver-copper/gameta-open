@@ -501,10 +501,20 @@ pub struct Chain {
 pub struct Take {
     pub bpm: Bpm,
     pub players: Vec<Box<dyn Voice>>,
+    /// What they turn while they are recorded: which of them, and what.
+    pub turned: Vec<(usize, Turned)>,
     pub chain: Chain,
     pub length: Q,
     pub tail: Q,
     pub marks: Vec<(Q, Mark)>,
+}
+
+impl Take {
+    /// What its player `k` turns.
+    pub fn turned(&self, k: usize) -> Vec<Turned> {
+        let of = self.turned.iter().filter(|t| t.0 == k);
+        of.map(|t| t.1.clone()).collect()
+    }
 }
 
 /// What is done to a play.
