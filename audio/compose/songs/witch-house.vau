@@ -74,6 +74,11 @@
   (let name (if (count who) (called who) who))
   '(l ,who (level (+ ,(- how-loud (* 4 (is name 'nylon-guitar)) (* 3 (is name 'violin)) (* -4 (+ (is name 'bandoneon) (is name 'accordion) (is name 'master-accordion)))) (hit-by kick 0 ,when-hit 3/5)))))
 (op a-haze () here (whoever 'pad (likelier pads organs)))
+; One that is all there is of a quiet room: wide (its sides 0.45 of its middle or
+; more) and dark (8 dB of it or more under the rest over 2.5 kHz), measured.
+(op a-wide-haze () here
+  (whoever 'pad (except brass hands woods strings viola bowed-low pipes pipe-pad "0.35 or less: a drone in the middle")
+    (except cello supersaw-lead "too much of it over 2.5 kHz") (likelier pads)))
 (op an-808 () here (whoever 'sub (except synths deep-bass "nothing else falls for a second and lands")))
 ; Who tolls the roots, an octave higher if that is where they begin.
 (op a-toll (home) here
@@ -83,7 +88,7 @@
 (op tolled-by (who home) here
   (let first-one (eval (nth (span-of '(l (seq (tune (1 4)))) home) 1) here))
   '(bells (loop (pulse knell (roots ,(if (= 1 (octaves-to who first-one (+ 11 first-one))) 'way '(low way)))))))
-; ---- Who plays, by name: chapel and hex, until theirs are open too ----
+; ---- Who plays, by name: chapel, until it is open too ----
 ; Everyone who can and is dark enough; what is said of who is not is what is heard.
 ; (Every 808 slides as slowly as it is told to.)
 (op named-808 () here (hire '808-bass 'long-808 '808-spinz '808-zay '808-glide '808-blown '808-screw))
