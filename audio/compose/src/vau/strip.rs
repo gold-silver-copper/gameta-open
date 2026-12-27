@@ -15,13 +15,16 @@ use crate::pattern::time::{Q, Refused};
 use synth::fx::desk::Bus;
 
 /// The words, from where to where each goes, and where it is with nobody saying: dB
-/// from the player's own, dB into the room and the echo, and Hz.
+/// from the player's own, dB into the room and the echo, Hz; where they stand from left
+/// to right, and how wide.
 pub const WORDS: &[(&str, f32, f32, f64)] = &[
     ("level", -60.0, 24.0, 0.0),
     ("room", -60.0, 6.0, -60.0),
     ("echo", -60.0, 6.0, -60.0),
     ("cut", 20.0, 2_000.0, 20.0),
     ("top", 200.0, 18_000.0, 18_000.0),
+    ("pan", -1.0, 1.0, 0.0),
+    ("wide", 0.0, 2.0, 1.0),
 ];
 
 /// How a player's strip goes, word by word: `each` is what their sound was from the
@@ -47,6 +50,8 @@ pub fn moved(ev: &mut Eval, p: &Player, each: &[(Q, Settings)], music: &Music) -
             "room" => Some(p.channel.room.map_or(f64::NAN, f64::from)),
             "echo" => Some(p.channel.echo.map_or(f64::NAN, f64::from)),
             "cut" => p.cut.map(f64::from),
+            "pan" => Some(f64::from(p.channel.pan)),
+            "wide" => Some(f64::from(p.channel.width)),
             _ => None,
         };
         let own = theirs.unwrap_or(Way::Still(own.unwrap_or(none)));
@@ -181,6 +186,14 @@ pub fn over(part: &mut Part, ways: &Moving) -> Result<(), Refused> {
                     true => way,
                     false => both(&way, &strip.lowpass, f32::min)?,
                 };
+                continue;
+            }
+            "pan" => {
+                strip.pan = Some(Box::new(way));
+                continue;
+            }
+            "wide" => {
+                strip.wide = Some(Box::new(way));
                 continue;
             }
             "room" => Bus::Room,

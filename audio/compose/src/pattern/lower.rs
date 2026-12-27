@@ -12,7 +12,9 @@ use crate::pattern::time::{Q, Refused, refuse};
 use std::any::Any;
 use std::sync::Arc;
 use synth::fx::desk::{Bus as Send, Desk, Strip as DeskStrip};
-use synth::fx::{Both, Compressor, Crush, Gate, HighPass, LowPass, Room, StereoDrive, Utility};
+use synth::fx::{
+    Both, Compressor, Crush, Gate, HighPass, LowPass, Room, StereoDrive, Utility, Width,
+};
 use synth::instruments::node::KitAir;
 use synth::instruments::node::guitar::{Guitar, Pick};
 use synth::instruments::node::kit::{Kit, Stroke};
@@ -269,6 +271,17 @@ fn strip(s: &mut SongBuilder, desk: &Desk, sound: Pair, st: &Strip) -> Result<()
         }
         s.unbind(made.fader(), Utility::GAIN);
         s.bind(made.fader(), Utility::GAIN, c);
+    }
+    if let Some(c) = st.pan.as_deref().map(curve).transpose()?.flatten() {
+        s.unbind(made.fader(), Utility::BALANCE);
+        s.bind(made.fader(), Utility::BALANCE, c);
+    }
+    if let Some(c) = st.wide.as_deref().map(curve).transpose()?.flatten() {
+        let Some(width) = made.mono() else {
+            return refuse("a strip's width ridden that has none of its own");
+        };
+        s.unbind(width, Width::WIDTH);
+        s.bind(width, Width::WIDTH, c);
     }
     silence(s, &made, st)?;
     ride(s, desk, &mut made, &st.rides)

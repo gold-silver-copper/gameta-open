@@ -176,7 +176,10 @@ fn a_sound_is_a_phrase_and_is_rewritten_like_one() {
         (then("(nudge nonsense 1)"), "has no `nonsense`"),
         (then("(back-to other)"), "stays on its instrument"),
         (with(bar).replace("(fold 0.1)", "(fold 3)"), "goes from"),
-        (with(bar).replace("(fold 0.1)", "(pan 3)"), "has no (pan 3)"),
+        (
+            with(bar).replace("(fold 0.1)", "(feet 3)"),
+            "has no (feet 3)",
+        ),
         (
             with(bar).replace("yoi", "grand"),
             "an instrument and a phrase",
@@ -943,18 +946,58 @@ fn a_strip_moves_as_it_is_written() {
     near(room, &[(4.0, from + 10.0), (8.0, from + 20.0)], 0.1);
     near(&s.highpass, &[(0.0, 50.0), (4.0, 200.0), (8.0, 800.0)], 8.0);
     near(&s.lowpass, &[(4.0, 3_000.0)], 1.0);
+    // From side to side and back, and out from the middle.
+    let s = stripped("(pan (ripple 2 -1 1))", "(wide (ramp 2 0 2))", scene).unwrap();
+    near(
+        &s.pan.unwrap(),
+        &[(0.0, -1.0), (2.0, 0.0), (4.0, 1.0), (6.0, 0.0)],
+        0.02,
+    );
+    near(
+        &s.wide.unwrap(),
+        &[(0.0, 0.0), (4.0, 1.0), (7.9, 1.97)],
+        0.02,
+    );
     // Still ones are where they always were.
     let still = stripped("(level 3) (room -12) (cut 90)", "", scene).unwrap();
     assert!(still.gain.is_none() && still.track.room == Some(-12.0));
     for (player, sound, why) in [
         ("(level (ramp 1 0 40))", "", "goes from -60 to 24, not 40"),
-        ("(pan (ripple 1 -1 1))", "", "should be a number"),
+        ("(pan (ripple 1 -2 1))", "", "goes from -1 to 1, not -2"),
         ("(place (ripple 1 0 1) 1 1)", "", "should be a number"),
         ("", "(top 9)", "goes from 200 to 18000"),
     ] {
         let said = stripped(player, sound, scene).map(|_| ()).unwrap_err();
         assert!(said.contains(why), "{player}{sound}: {said}");
     }
+}
+
+/// Who goes from one side to the other is heard on the one and then on the other.
+#[test]
+fn a_player_crosses_from_side_to_side() {
+    let sides = |player: &str| {
+        let page = format!(
+            "(song t (bpm 120) (key d minor) (players (growl smooth-growl {player}))
+             (section 4 full (growl (tune (d2 4) (d2 4) (d2 4) (d2 4)))))"
+        );
+        let audio = render(&piece_of("test", 0, page).unwrap().score, 0.0).unwrap();
+        let of = |bars: std::ops::Range<usize>| {
+            let bar = audio.len() / 8;
+            let part = &audio[2 * bar * bars.start..2 * bar * bars.end];
+            let power = |side| {
+                part.iter()
+                    .skip(side)
+                    .step_by(2)
+                    .map(|x| f64::from(*x).powi(2))
+            };
+            10.0 * (power(1).sum::<f64>() / power(0).sum::<f64>()).log10()
+        };
+        (of(0..1), of(3..4))
+    };
+    let (still, moved) = (sides(""), sides("(pan (ramp 4 -1 1))"));
+    println!("right over left, first bar and last: {still:.1?} dB still, {moved:.1?} moved");
+    assert!(still.0.abs() < 3.0 && still.1.abs() < 3.0, "{still:?}");
+    assert!(moved.0 < -4.0 && moved.1 > 4.0, "{moved:?}");
 }
 
 /// A scene whose players all step back is as much quieter to who balances the
