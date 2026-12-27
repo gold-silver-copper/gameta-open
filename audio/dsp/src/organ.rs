@@ -488,8 +488,8 @@ impl Pipe {
     /// (a ratio: a shorter tube, a quicker tongue): what a flue pipe's mouth
     /// lets out, or the open end of a reed's cone.
     fn run(&mut self, rate: f32, wind: f32, flat: f32, push: f32, (chiff, air): (f32, f32)) -> f32 {
-        let v = self.voiced;
         let open = self.key_down();
+        let v = &self.voiced;
         let breath = wind * self.valve * v.press;
         self.forming = fallen(self.forming, v.forms);
         let noise = v.noise * self.noise.sample();
@@ -991,7 +991,7 @@ impl Organ {
             }
         };
         if let Mouth::Reed(reed) = cut.mouth {
-            cut.long(cut.round - reed.stub as f32);
+            cut.round = (cut.round - reed.stub as f32).max(4.0);
         }
         let speaks = 0.004 * (EIGHT * 4.0 / hz).sqrt() * (1.0 + 0.5 * own(stop, note, 3));
         Voiced {

@@ -179,8 +179,9 @@ pub(crate) struct Cut {
     /// The open far end's low-pass: what is under it comes back upside down.
     /// None: stopped, and all of it comes back the same way up.
     pub end: Option<f32>,
-    /// Samples to the far end, and to a vent, and what the vent leaves of the
-    /// pressure at it (1: it is shut).
+    /// Samples to the far end (0: with no holes nobody has to know, and a wave
+    /// is turned as it is read), and to a vent, and what the vent leaves of
+    /// the pressure at it (1: it is shut).
     turn: usize,
     vent: (usize, f32),
     pub mouth: Mouth,
@@ -219,28 +220,20 @@ impl Cut {
             jet.cross = ((PI - once.0 - twice.0 - edge.0) / w - 1.0).max(1.0);
             jet.least = (1.0 / comes_back - at_lips) / (once.1 * twice.1 * edge.1).max(1e-3);
         }
-        let mut cut = Cut {
-            round: 0.0,
+        Cut {
+            round: ((turns * TAU - late - held - at_lip) / w).max(4.0),
             walls,
             kept: (ends * lost / left.max(1e-3)).min(0.999),
             end,
-            turn: 1,
+            turn: 0,
             vent: (1, 1.0),
             mouth,
             comes_back,
-        };
-        cut.long((turns * TAU - late - held - at_lip) / w);
-        cut
+        }
     }
 
-    /// `round` samples down and back.
-    pub fn long(&mut self, round: f32) {
-        self.round = round.max(4.0);
-        self.turn = (0.5 * self.round) as usize;
-    }
-
-    /// A vent open `share` of the way down, which leaves so much of the
-    /// pressure at it.
+    /// A vent `share` of the way down, which leaves so much of the pressure at
+    /// it (1: shut).
     pub fn vented(&mut self, share: f32, leaves: f32) {
         let half = 0.5 * self.round;
         let upper = ((half * share) as usize).max(1);
@@ -324,7 +317,10 @@ impl Tube {
     #[inline]
     pub fn run(&mut self, cut: &Cut, breath: f32, reach: f32, blown: f32, quick: f32) {
         // The wave coming back to the mouth, less what the walls took.
-        let came = self.line.read(reach - 1.0);
+        let mut came = self.line.read(reach - 1.0);
+        if cut.turn == 0 {
+            came = self.turned(cut.end, came);
+        }
         self.walls = kept(self.walls + cut.walls * (came - self.walls));
         let back = cut.kept * self.walls;
         // The mouth: what it sends down the tube for what came back.
@@ -400,11 +396,9 @@ impl Tube {
             self.line.put(down, a - drags);
             self.line.put(up, b - drags);
         }
-        // The far end.
-        self.arrived = self.line.back(cut.turn - 1);
-        if let Some(end) = cut.end {
-            self.end = kept(self.end + end * (self.arrived - self.end));
-            self.line.put(cut.turn - 1, -self.end);
+        if let Some(at) = cut.turn.checked_sub(1) {
+            let turned = self.turned(cut.end, self.line.back(at));
+            self.line.put(at, turned);
         }
         let all = sent + self.p + self.off + self.moves + self.walls + self.end + self.steady;
         if all.is_finite() {
@@ -413,6 +407,17 @@ impl Tube {
             self.settle();
             self.line.push(0.0);
         }
+    }
+
+    /// What the far end sends back of the wave that has `arrived` at it.
+    #[inline]
+    fn turned(&mut self, end: Option<f32>, arrived: f32) -> f32 {
+        self.arrived = arrived;
+        let Some(end) = end else {
+            return arrived;
+        };
+        self.end = kept(self.end + end * (arrived - self.end));
+        -self.end
     }
 
     /// What its far end lets out, and what a jet's mouth does.

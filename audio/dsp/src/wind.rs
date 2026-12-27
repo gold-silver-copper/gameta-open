@@ -734,7 +734,7 @@ impl Wind {
         patch.aims(&mut cut);
         let stub = self.shop.stub as f32;
         let round = (cut.round - stub).max(8.0);
-        cut.long(round);
+        cut.round = round;
         let comes_back = cut.comes_back;
         // The vent: where the resonance it leaves has no pressure. On a
         // cylinder that is a third of the way down for the second, on a
@@ -778,9 +778,7 @@ impl Wind {
             (Mouth::Reed { .. }, Bore::Cone(_)) => 1.0 / 3.0,
         };
         // (Every upper register is vented, a flute's too.)
-        if mode > 1.5 {
-            cut.vented(share, patch.vent);
-        }
+        cut.vented(share, if mode > 1.5 { patch.vent } else { 1.0 });
         let more = match (cut.mouth, patch.bore) {
             (Sounds::Jet(jet), _) => 1.0 / jet.least,
             (_, Bore::Cone(_)) => gape,
