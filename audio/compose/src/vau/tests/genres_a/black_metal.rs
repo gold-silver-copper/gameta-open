@@ -490,7 +490,7 @@ fn is_cello(i: Option<Instrument>) -> bool {
 }
 
 fn is_bowed(i: Option<Instrument>) -> bool {
-    is_cello(i) || matches!(i, Some(Instrument::Sound(Voice::Viola)))
+    is_cello(i) || matches!(i, Some(Instrument::Sound(Voice::Viola | Voice::Violin)))
 }
 
 fn ill_bowed_by(p: &Piece, bowed: bool) -> Vec<String> {
