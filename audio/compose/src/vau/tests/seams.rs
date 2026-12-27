@@ -131,9 +131,13 @@ fn a_seam_gives_nobody_chords_out_of_reach() {
         down.iter().all(|d| *d == down[0]) && low.len() == 3,
         "{down:?}"
     );
-    // (Planted: a seam that says its notes stand where they are.)
+    // (Planted: a seam that says its notes stand where they are. It has the scene's
+    // first chord, whoever plays it.)
+    let (asked, reached) = of("grand", "(as-it-is 4 keys)");
+    assert!(reached && asked.len() == 3, "{asked:?}");
     let (still, reached) = of("trombone", "(as-it-is 4 keys)");
-    assert!(!reached && still == written, "{still:?}");
+    assert_eq!(still, asked);
+    assert!(!reached, "nobody says that {still:?} is out of reach");
 }
 
 #[test]
