@@ -55,7 +55,7 @@
 ; The call for the first time: a voice far off, and hardly anything with it.
 (op witch-first (long) here
   '(s (rewrite rite (so ,long open ,(warm-about 0.35)) (but drums deck bass held)
-        (given (lead (loud -6 (loop (far (free theme))))) ,@(pick '(l) '(l (bells (loop bells-line))) '(l (held (loop way)))))) rite))
+        (given (lead (loud -14 (loop (far (free theme))))) ,@(pick '(l) '(l (bells (loop bells-line))) '(l (held (loop way)))))) rite))
 ; The `n`th return: off the tape, a slow beat under it that is torn off at the
 ; end, and a beat of nothing: whatever comes now, comes out of that.
 (op witch-return (n how) here
