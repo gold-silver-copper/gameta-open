@@ -148,7 +148,7 @@
   (let long-finale (eval (nth extras 2) here))
   (let returns (eval (nth extras 3) here))
   (let early (pick 0 0 1))
-  (let chapel-long (if (= meter 1) (pick 4 4 8) 8))
+  (let chapel-long (if (= meter 1) (if returns 4 (pick 4 4 8)) 8))
   ; ---- What the hymn's answer is made of, each time another ----
   (let answers '(l mirrored (moved -2) (traded 1 2)))
   (let how (between 1 3))
