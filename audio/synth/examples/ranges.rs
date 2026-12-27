@@ -10,13 +10,13 @@ use synth::instruments::node::sounds::Draw;
 const RATE: f32 = 48_000.0;
 const SEGMENT: usize = 6;
 
-const WORDS: [&str; 11] = ["drive", "bright", "hollow", "tight", "cab", "mic", "pickup", "age", "apart", "pick-place", "pick-hardness"];
+const WORDS: [&str; 10] = ["drive", "bright", "hollow", "tight", "cab", "mic", "pickup", "age", "pick-place", "pick-hardness"];
 /// What each word says, in the order of `WORDS`.
-type Said = [f32; 11];
+type Said = [f32; 10];
 
 /// Six seconds of what such a guitar plays, both sides' sum halved.
 fn play(patch: GuitarPatch, kind: Kind, said: Said) -> Vec<f32> {
-    let [drive, bright, hollow, tight, cab, mic, pickup, age, apart, at, hardness] = said;
+    let [drive, bright, hollow, tight, cab, mic, pickup, age, at, hardness] = said;
     // (Sixteenths from the start, how many, the notes, how hard.)
     let song: &[(u32, u32, &[f32], f32)] = match kind {
         Kind::Chords => &[
@@ -37,7 +37,7 @@ fn play(patch: GuitarPatch, kind: Kind, said: Said) -> Vec<f32> {
     let step = (RATE * 0.125) as usize;
     let mut guitar = dsp::Guitar::for_node(RATE, patch, dsp::hz(26.0), 7, 8);
     guitar.voice(bright, 1.0);
-    guitar.set_up([pickup, age, apart]);
+    guitar.set_up([pickup, age]);
     guitar.drive(10f32.powf(drive / 20.0));
     guitar.hold_pick(dsp::guitar::Pick { place: at, hardness, ..dsp::guitar::Pick::OWN });
     let mut rigs = patch.voicing.map(|v| {
