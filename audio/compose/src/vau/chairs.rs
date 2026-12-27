@@ -169,10 +169,6 @@ pub(super) const KEPT_OUT: &[(&str, &str)] = &[
     ("riddim-bass", "too harsh: the smooth ones are of it"),
     ("tearout-bass", "too harsh: the smooth ones are of it"),
     ("colorbass-bass", "too harsh: the smooth ones are of it"),
-    ("talking-bass", "harsh, and the owner has not heard it"),
-    ("torn-bass", "harsh, and the owner has not heard it"),
-    ("broken-radio", "harsh, and the owner has not heard it"),
-    ("grinder-bass", "harsh, and the owner has not heard it"),
 ];
 
 /// Who can sit in a chair.
