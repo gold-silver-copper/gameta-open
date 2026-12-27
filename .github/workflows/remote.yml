@@ -82,6 +82,13 @@ jobs:
           shared-key: remote-${{ inputs.mode }}
           cache-on-failure: true
 
+      - uses: actions/checkout@v7
+        if: inputs.mode == 'run' && inputs.bin == 'example:nightwatch'
+        with:
+          ref: c4b064f9b24c587200fd9df9f5bde633b2661d4e
+          path: old
+          persist-credentials: false
+
       - name: Run remote ${{ inputs.mode }}
         shell: bash
         env:
@@ -146,6 +153,12 @@ jobs:
               # (Its arguments as words, never through a shell.)
               read -r -a run_args <<< "$RUN_ARGS"
               (cd out && "$exe" "${run_args[@]}" | tee log.txt)
+              if [ "$BIN" = example:nightwatch ]; then
+                cp audio/compose/examples/nightwatch.rs old/audio/compose/examples/nightwatch.rs
+                (cd old && cargo build --locked --release -p compose --example nightwatch)
+                echo 'REFERENCE R4'
+                old/target/release/examples/nightwatch 4 some dubstep:13 dubstep:69 dubstep:53 dubstep:10 dubstep:40 dubstep:7 dubstep:92 dubstep:70 dubstep:86 dubstep:26 dubstep:94 dubstep:60 dubstep:75 dubstep:79 | tee out/r4.txt
+              fi
               # Sound is kept as FLAC: a tenth of the size, the same samples.
               for wav in out/*.wav; do
                 [ -e "$wav" ] && flac --silent --best --delete-input-file "$wav"
