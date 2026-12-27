@@ -1372,6 +1372,9 @@ joined! {
     void: ("thall", "void"),
     brostep: ("dubstep", "brostep"),
     riddim: ("dubstep", "riddim"),
+    tearout: ("dubstep", "tearout"),
+    colorbass: ("dubstep", "colorbass"),
+    deep: ("dubstep", "deep"),
 }
 
 /// "Same sort of switch ups": no two songs in forty go the same way from
