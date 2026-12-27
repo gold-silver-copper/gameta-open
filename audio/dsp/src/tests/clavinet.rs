@@ -164,16 +164,18 @@ fn it_is_even_from_key_to_key() {
 }
 
 #[test]
-fn driven_it_is_louder_a_little() {
-    let of = |drive: f32| {
-        let x = struck(Panel { drive, ..CLEAN }, TRUE, (48.0, 0.8), (0.5, 0.5));
-        loud(&x, 0.0, 0.5)
+fn driven_or_muted_it_is_about_as_loud() {
+    let of = |drive: f32, mute: f32| {
+        let panel = Panel {
+            drive,
+            mute,
+            ..CLEAN
+        };
+        loud(&struck(panel, TRUE, (48.0, 0.8), (0.5, 0.5)), 0.0, 0.5)
     };
-    let (own, full) = (of(0.0), of(36.0));
-    assert!(
-        (0.0..14.0).contains(&(full - own)),
-        "{own}, driven {full} dB"
-    );
+    let own = of(0.0, 0.0);
+    let turned = [(18.0, 0.0), (36.0, 0.0), (0.0, 0.5)].map(|(d, m)| of(d, m) - own);
+    assert!(turned.iter().all(|d| d.abs() < 7.0), "{turned:?} dB");
 }
 
 #[test]

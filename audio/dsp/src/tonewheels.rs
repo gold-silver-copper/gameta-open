@@ -103,7 +103,7 @@ const LOOKS: u32 = 16;
 const SOUND: f32 = 343.0;
 
 /// How far the valve's own rise is taken back as it is driven.
-const EVENS: f32 = 0.2;
+const EVENS: f32 = 0.35;
 
 const GAIN: f32 = 0.0211;
 

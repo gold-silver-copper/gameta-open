@@ -58,6 +58,8 @@ const YARN: f32 = 0.045;
 const STIRS: f32 = 0.07;
 /// Under the mute bar: what of its ring and of its top (Hz) is left.
 const MUTED: (f32, f32) = (0.04, 500.0);
+/// What the mute bar takes of its loudness, given back (dB).
+const HUSHED: f32 = 10.0;
 /// The keys' noise in its case: how loud, how low (Hz), how short (s).
 const KNOCK: (f32, f32, f32) = (0.4, 900.0, 0.012);
 /// The amplifier: where its bottom and its top are turned (Hz), what is too
@@ -66,7 +68,7 @@ const TONE: (f32, f32) = (260.0, 2_200.0);
 const LOWEST: f32 = 45.0;
 const LEAN: f32 = 0.15;
 const PUSH: f32 = 0.7;
-const EVENS: f32 = 0.2;
+const EVENS: f32 = 0.45;
 const STILL: f32 = 1e-4;
 const GAIN: f32 = 0.047;
 
@@ -346,8 +348,8 @@ impl Clavinet {
             panel.thin,
             panel.round,
             factor(panel.drive),
-            // (Driven, it is louder a little, and breaks up.)
-            factor(-EVENS * panel.drive),
+            // (Driven, it breaks up and is about as loud; muted as well.)
+            factor(HUSHED * panel.mute - EVENS * panel.drive),
             factor(panel.bass),
             factor(panel.treble),
             panel.place,
