@@ -979,8 +979,8 @@ fn a_strip_moves_as_it_is_written() {
     near(room, &[(4.0, from + 10.0), (8.0, from + 20.0)], 0.1);
     near(&s.highpass, &[(0.0, 50.0), (4.0, 200.0), (8.0, 800.0)], 8.0);
     near(&s.lowpass, &[(4.0, 3_000.0)], 1.0);
-    // From side to side and back, and out from the middle.
-    let s = stripped("(pan (ripple 2 -1 1))", "(wide (ramp 2 0 2))", scene).unwrap();
+    // From side to side and back, all of them; and out from the middle.
+    let s = stripped("(pan (ripple 2 -1 1))", "", scene).unwrap();
     near(
         &s.pan.unwrap(),
         &[(0.0, -1.0), (2.0, 0.0), (4.0, 1.0), (6.0, 0.0)],
@@ -988,9 +988,21 @@ fn a_strip_moves_as_it_is_written() {
     );
     near(
         &s.wide.unwrap(),
+        &[(0.0, 0.0), (2.0, s.track.width), (4.0, 0.0)],
+        0.03,
+    );
+    near(
+        &s.gain.unwrap(),
+        &[(0.0, 3.01), (2.0, 0.0), (4.0, 3.01)],
+        0.1,
+    );
+    let s = stripped("", "(wide (ramp 2 0 2)) (pan 0.5)", scene).unwrap();
+    near(
+        &s.wide.unwrap(),
         &[(0.0, 0.0), (4.0, 1.0), (7.9, 1.97)],
         0.02,
     );
+    assert!(s.gain.is_none(), "who stands still is as loud as ever");
     // Still ones are where they always were.
     let still = stripped("(level 3) (room -12) (cut 90)", "", scene).unwrap();
     assert!(still.gain.is_none() && still.track.room == Some(-12.0));
@@ -1005,32 +1017,57 @@ fn a_strip_moves_as_it_is_written() {
     }
 }
 
-/// Who goes from one side to the other is heard on the one and then on the other.
+/// The power of the left side of a song's bars, and of the right, and of what is not
+/// the same on both (dB).
+fn sided(player: &str, settings: &str, more: &str, bars: std::ops::Range<usize>) -> [f64; 3] {
+    let page = format!(
+        "(song t (bpm 120) (key d minor) {more} (players (x {player} {settings}))
+         (section 4 full (x (loop (hold 1)))))"
+    );
+    let audio = render(&piece_of("test", 0, page).unwrap().score, 0.0).unwrap();
+    let bar = audio.len() / 8;
+    let part = &audio[2 * bar * bars.start..2 * bar * bars.end];
+    let db = |of: &dyn Fn(&[f32]) -> f32| {
+        let sum: f64 = part.chunks(2).map(|x| f64::from(of(x)).powi(2)).sum();
+        10.0 * (sum / (part.len() / 2) as f64 + 1e-12).log10()
+    };
+    [db(&|x| x[0]), db(&|x| x[1]), db(&|x| (x[0] - x[1]) / 2.0)]
+}
+
+/// Who goes from one side to the other is heard on the one and then on the other,
+/// and about as loud in between: with a room around them, and on a stage.
 #[test]
 fn a_player_crosses_from_side_to_side() {
-    let sides = |player: &str| {
-        let page = format!(
-            "(song t (bpm 120) (key d minor) (players (growl smooth-growl {player}))
-             (section 4 full (growl (tune (d2 4) (d2 4) (d2 4) (d2 4)))))"
+    let all = |s: [f64; 3]| 10.0 * (10f64.powf(s[0] / 10.0) + 10f64.powf(s[1] / 10.0)).log10();
+    for more in ["", "(stage)"] {
+        let still = sided("supersaw-pad", "", more, 1..3);
+        let way = "(pan (ramp 4 -1 1))";
+        let [first, middle, last] =
+            [0..1, 1..3, 3..4].map(|bars| sided("supersaw-pad", way, more, bars));
+        println!("{more}: still {still:.1?}, crossing {first:.1?} {middle:.1?} {last:.1?}");
+        assert!((still[0] - still[1]).abs() < 2.0, "{still:?}");
+        assert!(
+            first[0] - first[1] > 4.0 && last[1] - last[0] > 4.0,
+            "{more}"
         );
-        let audio = render(&piece_of("test", 0, page).unwrap().score, 0.0).unwrap();
-        let of = |bars: std::ops::Range<usize>| {
-            let bar = audio.len() / 8;
-            let part = &audio[2 * bar * bars.start..2 * bar * bars.end];
-            let power = |side| {
-                part.iter()
-                    .skip(side)
-                    .step_by(2)
-                    .map(|x| f64::from(*x).powi(2))
-            };
-            10.0 * (power(1).sum::<f64>() / power(0).sum::<f64>()).log10()
-        };
-        (of(0..1), of(3..4))
-    };
-    let (still, moved) = (sides(""), sides("(pan (ramp 4 -1 1))"));
-    println!("right over left, first bar and last: {still:.1?} dB still, {moved:.1?} moved");
-    assert!(still.0.abs() < 3.0 && still.1.abs() < 3.0, "{still:?}");
-    assert!(moved.0 < -4.0 && moved.1 > 4.0, "{moved:?}");
+        for s in [middle, last] {
+            assert!(
+                (all(s) - all(still)).abs() < 2.5,
+                "{more}: {s:?}, {still:?}"
+            );
+        }
+    }
+}
+
+/// `wide` is heard: nothing is left of what differs from side to side, or more.
+#[test]
+fn a_player_grows_wide() {
+    let of = |wide: &str| sided("supersaw-pad", wide, "", 1..3)[2];
+    let (shut, own, open) = (of("(wide 0)"), of("(wide 1)"), of("(wide 2)"));
+    let moved = of("(wide (ramp 1 0 2))");
+    println!("side: {shut:.1} shut, {own:.1} own, {open:.1} open, {moved:.1} opened");
+    assert!(shut < own - 6.0 && open > own + 2.0, "{shut} {own} {open}");
+    assert!((moved - open).abs() < 1.0, "{moved} {open}");
 }
 
 /// A scene whose players all step back is as much quieter to who balances the
