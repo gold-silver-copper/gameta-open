@@ -300,7 +300,7 @@
   (fake (drums 4 (grid (kick "X---------------") (snare "X-----------x-xx") (hats "--------x---x---")) crash-in) (sub 4 (pulse "X-.............." (roots (low (low (low way))))))
     (wub 4 (wobbled (rates 4) (pulse "X-.............." (roots (low (low way)))))) (bass 4 (rest 4)) (keys 4 (rest 4)) (held 4 (far it))
     (and (lead (just-for 1 (far (free theme))))) (and (held (just-for 1 (far (low way))))))
-  (late-bass (bass 2 (rest 2)))
+  (late-bass (sub 2 (rest 2)) (bass 2 (rest 2)))
   (drums-first (drums 4 (par it (grid (hats "x-xxx-xxx-xxx-xx"))) crash-in) (sub 4 (rest 4)) (bass 4 (rest 4)) (held 4 (rest 4)) (keys 4 (rest 4)))
   (grows (drums 8 (dynamics ((0 -18) (7/4 -4)) it) crash-in) (sub 8 (seq (rest 4) (coming-up (take 1 (onward 1 it))))) (bark 8 (rest 8)) (bass 8 (coming-up (opening-up (take 2 it))))
     (held 8 (coming-up (take 2 it))) (keys 8 (coming-up (take 2 it))) (and (held (just-for 2 (far (loop (low way)))))))))
