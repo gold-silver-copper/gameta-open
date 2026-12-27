@@ -798,7 +798,7 @@ impl Wind {
             Mouth::Jet { .. } => 0.3 * turns.lip.max(0.0),
             Mouth::Reed { .. } => 0.2 * (-turns.lip).max(0.0),
         };
-        self.patch.gain = own.gain * (1.0 + lip + 0.25 * turns.covered.max(0.0));
+        self.patch.gain = own.gain * (1.0 + lip + 0.15 * turns.covered.max(0.0));
         let shop = &mut self.shop;
         shop.holes = pole(rate, self.patch.holes);
         shop.lips = pole(rate, 1.5 * self.patch.holes);
