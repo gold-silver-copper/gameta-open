@@ -1631,9 +1631,15 @@ impl Singers {
         }
     }
 
-    /// Whether it is one singer.
-    pub fn alone(&self) -> bool {
-        self.singers.len() == 1
+    /// How many singers it has: each can hold a note of his own.
+    pub fn singers(&self) -> usize {
+        self.singers.len()
+    }
+
+    /// Whether anyone sings, or is about to, the note owned by `owner`.
+    pub fn holds(&self, owner: u64) -> bool {
+        self.singers.iter().any(|s| s.owner == Some(owner))
+            || self.asked.iter().flatten().any(|a| a.owner == Some(owner))
     }
 
     /// Releases the note owned by `owner`: its singers breathe out while

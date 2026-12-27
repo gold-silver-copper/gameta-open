@@ -192,9 +192,17 @@ fn led(cx: &Run<'_>, occ: Occurrence, at: usize) -> Led {
 impl Instrument for dsp::Singers {
     type Hit = Sung;
 
+    fn most(&self) -> usize {
+        self.singers()
+    }
+
+    fn holds(&self, occ: Occurrence) -> bool {
+        self.holds(occ.0)
+    }
+
     /// (One who sings alone is taken over by the next note, as a key is.)
     fn key(&self, _hit: &Sung) -> Option<i32> {
-        self.alone().then_some(0)
+        (self.singers() == 1).then_some(0)
     }
 
     fn strike(&mut self, cx: &Run<'_>, hit: &Sung, on: On) {

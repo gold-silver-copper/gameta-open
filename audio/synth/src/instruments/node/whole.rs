@@ -6,8 +6,9 @@
 //!   events as the engine orders them, then every held note's own values, then
 //!   the sound.
 //! - **Off:** a note's values on its last frame are its release's.
-//! - **Hands:** as many notes are held as the song's pool has: one more, and
-//!   the oldest is let go (a steal, counted). A note on a key that is held
+//! - **Hands:** as many notes are held as the song's pool has, and never more
+//!   than the instrument can ([`Instrument::most`]): one more, and the oldest
+//!   is let go (a steal, counted). A note on a key that is held
 //!   takes that key over (no steal), and the one before it is no one's.
 //! - **No velocity, no note:** nothing is touched.
 //! - **No number, no sound:** an instrument that gives what is no number is
@@ -35,6 +36,13 @@ pub(crate) struct On {
 /// One instrument that all of a node's notes sound on.
 pub(crate) trait Instrument: Restore + Clone + Send + 'static {
     type Hit: 'static;
+    /// The most notes it can hold at once.
+    fn most(&self) -> usize;
+    /// Whether it still holds `occ`'s note, which it was given and has not been
+    /// told to let go: a later one may have gone on with it, or have its string.
+    fn holds(&self, _occ: Occurrence) -> bool {
+        true
+    }
     /// What is set on all of it, sounding or not.
     fn turn(&mut self, _cx: &Run<'_>) {}
     fn strike(&mut self, cx: &Run<'_>, hit: &Self::Hit, on: On);
@@ -76,11 +84,12 @@ pub(crate) struct Whole<I> {
 
 impl<I: Instrument> Whole<I> {
     pub(crate) fn new(it: I, hands: usize) -> Whole<I> {
+        let hands = hands.min(it.most()).max(1);
         Whole {
             made: it.clone(),
             it,
-            held: Vec::with_capacity(hands.max(1)),
-            hands: hands.max(1),
+            held: Vec::with_capacity(hands),
+            hands,
             silent: 0,
             settled: true,
             out: Outs::new(),
@@ -117,7 +126,9 @@ impl<I: Instrument> Node for Whole<I> {
                                 elapsed,
                             };
                             let key = self.it.key(hit);
-                            self.held.retain(|h| key.is_none() || h.1 != key);
+                            let it = &self.it;
+                            self.held
+                                .retain(|h| (key.is_none() || h.1 != key) && it.holds(h.0));
                             if self.held.len() >= self.hands {
                                 let (oldest, _) = self.held.remove(0);
                                 self.it.release(cx, oldest, at);

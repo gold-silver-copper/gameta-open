@@ -212,6 +212,14 @@ impl Listed for Lutes {
 impl Instrument for dsp::Plucked {
     type Hit = Plucked;
 
+    fn most(&self) -> usize {
+        self.courses_total()
+    }
+
+    fn holds(&self, occ: Occurrence) -> bool {
+        self.holds(occ.0)
+    }
+
     fn strike(&mut self, cx: &Run<'_>, hit: &Plucked, on: On) {
         let (bend, level, timbre) = shade::<Lutes>(cx, on.occ, on.at);
         let (hz, owner) = (dsp::hz(hit.pitch), Some(on.occ.0));
@@ -555,6 +563,10 @@ impl Bank {
 
 impl Instrument for Bank {
     type Hit = Struck;
+
+    fn most(&self) -> usize {
+        self.bars.bars_total()
+    }
 
     fn turn(&mut self, cx: &Run<'_>) {
         if self.motor {

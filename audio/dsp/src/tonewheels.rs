@@ -636,6 +636,11 @@ impl Tonewheels {
         true
     }
 
+    /// Whether `owner`'s key is down.
+    pub fn holds(&self, owner: u64) -> bool {
+        self.keys.iter().any(|k| k.held && k.owner == Some(owner))
+    }
+
     /// The newest key still down, whoever's it is.
     pub fn newest(&self) -> Option<u64> {
         let held = self.keys.iter().filter(|k| k.held);

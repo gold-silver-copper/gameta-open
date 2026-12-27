@@ -1120,6 +1120,13 @@ impl Plucked {
             && self.courses.iter().all(|c| !c.sounds())
     }
 
+    /// Whether a course plays `owner`'s note still, or it is about to be given
+    /// one.
+    pub fn holds(&self, owner: u64) -> bool {
+        (0..self.courses.len()).any(|k| self.held_by(k) == Some(owner))
+            || (self.struck.iter().flatten()).any(|s| s.owner == Some(owner))
+    }
+
     /// The course that plays the note whose owner is `owner`, if one does still:
     /// its note is held or its first stroke is on its way, and nothing
     /// let it go. (Notes struck this sample are given their courses
