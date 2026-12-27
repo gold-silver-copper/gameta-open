@@ -280,7 +280,7 @@
   (step '(on ,(- n 2) ,n brake ,m) here))
 ; Whether a word is said anywhere in it.
 (op names-it (m what) here
-  (if (count m) (< 0 (count (item-by-item (vau (x k all) there (if (names-it x what) '(l) '(none))) m))) (is m what)))
+  (if (count m) (< 0 (eval '(+ 0 ,@(each k (count m) (names-it (nth m k) what))) here)) (is m what)))
 ; What stands at the head of every song of ours: its pace, its key, its hall and
 ; its band. (The words are the book's and the world's own.)
 (op scene-setting (bpm meter swung) here
