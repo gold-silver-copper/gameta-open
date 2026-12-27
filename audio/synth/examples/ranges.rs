@@ -1,7 +1,7 @@
 //! Scratch: each guitar's settings at both ends of their ranges, and eight
 //! guitars drawn from them. A file per preset, `SEGMENT` seconds a sound:
 //! as it is, then each setting's `from` and `to`, then the eight draws.
-use dsp::{GuitarPatch, Part as _, Touch, Voicing};
+use dsp::{GuitarPatch, Part as _, Touch};
 use std::io::Write as _;
 use synth::instruments::Kind;
 use synth::instruments::node::guitar;
@@ -9,55 +9,28 @@ use synth::instruments::node::guitar;
 const RATE: f32 = 48_000.0;
 const SEGMENT: usize = 6;
 
-type Set = fn(&mut GuitarPatch, f32);
-type Range = (&'static str, f32, f32, Set);
-
-fn amp(p: &mut GuitarPatch, turn: impl FnOnce(&mut Voicing)) {
-    if let Some(v) = &mut p.voicing {
-        turn(v);
-    }
-}
-const GAIN: Set = |p, x| amp(p, |v| v.gain = x);
-const MID: Set = |p, x| amp(p, |v| v.mid = x);
-const TIGHT: Set = |p, x| amp(p, |v| v.tight = x);
-/// The cab: the mic from the cone's edge (0) to its middle (1), its peak with it.
-const CAB: Set = |p, x| amp(p, |v| (v.mic, v.cone) = (0.1 + 0.6 * x, -1.0 + 2.0 * x));
-const PICKUP: Set = |p, x| p.place = x;
-const PALM: Set = |p, x| p.mute = x;
-const AGE: Set = |p, x| p.wear = x;
-const PICK: Set = |p, x| p.bright = x;
-const APART: Set = |p, x| (p.double, p.late) = (x, 0.001 * x);
-const SHAKE: Set = |p, x| p.vibrato.1 = x;
+/// A word and the ends it is heard at.
+type Range = (&'static str, f32, f32);
+const WORDS: [&str; 9] = ["drive", "bright", "hollow", "tight", "cab", "mic", "pickup", "string-age", "apart"];
+/// What each word says, in the order of `WORDS`.
+type Said = [f32; 9];
 
 fn ranges(name: &str) -> Vec<Range> {
-    let r = |gain: (f32, f32), mid: (f32, f32), cab: (f32, f32), pickup: (f32, f32)| {
-        vec![
-            ("gain", gain.0, gain.1, GAIN),
-            ("mid", mid.0, mid.1, MID),
-            ("cab", cab.0, cab.1, CAB),
-            ("pickup", pickup.0, pickup.1, PICKUP),
-        ]
-    };
-    let and = |mut all: Vec<Range>, more: [Range; 2]| {
-        all.extend(more);
-        all
-    };
+    let amp = [("hollow", -1.0, 1.0), ("tight", -1.0, 1.0), ("cab", -1.0, 1.0), ("mic", -1.0, 1.0), ("pickup", -0.4, 1.0)];
+    let mut all = amp.to_vec();
     match name {
-        "guitar" => and(r((0.1, 0.5), (0.3, 0.85), (0.1, 0.75), (0.055, 0.14)), [("palm", 500.0, 1600.0, PALM), ("age", 0.0, 6.0, AGE)]),
-        "thall" => and(r((0.5, 0.95), (0.12, 0.7), (0.4, 1.0), (0.05, 0.13)), [("palm", 700.0, 1900.0, PALM), ("tight", 0.3, 0.65, TIGHT)]),
-        "eight string" => and(r((0.18, 0.6), (0.08, 0.6), (0.0, 0.6), (0.055, 0.14)), [("palm", 300.0, 900.0, PALM), ("apart", 3.0, 11.0, APART)]),
-        "baritone" => and(r((0.35, 0.85), (0.2, 0.85), (0.0, 0.55), (0.05, 0.14)), [("palm", 350.0, 1100.0, PALM), ("apart", 3.0, 11.0, APART)]),
-        "djent" => and(r((0.3, 0.75), (0.4, 0.95), (0.4, 0.95), (0.05, 0.12)), [("palm", 450.0, 1400.0, PALM), ("tight", 0.55, 0.9, TIGHT)]),
-        "sludge" => and(r((0.6, 1.0), (0.45, 1.0), (0.0, 0.6), (0.06, 0.22)), [("tight", 0.0, 0.4, TIGHT), ("age", 0.0, 8.0, AGE)]),
-        "scooped" => and(r((0.35, 0.9), (0.03, 0.45), (0.1, 0.65), (0.05, 0.14)), [("palm", 350.0, 1100.0, PALM), ("age", 0.0, 6.0, AGE)]),
-        "clean" => vec![("pick", 0.35, 0.75, PICK), ("pickup", 0.08, 0.27, PICKUP), ("age", 1.0, 10.0, AGE), ("apart", 5.0, 13.0, APART), ("shake", 0.05, 0.25, SHAKE)],
-        "bassgtr" => and(r((0.0, 0.2), (0.3, 0.95), (0.3, 0.9), (0.08, 0.25)), [("pick", 0.25, 0.75, PICK), ("age", 3.0, 16.0, AGE)]),
-        _ => and(r((0.18, 0.65), (0.45, 1.0), (0.1, 0.7), (0.065, 0.26)), [("shake", 0.15, 0.5, SHAKE), ("age", 0.0, 7.0, AGE)]),
+        "clean" => return vec![("bright", -0.25, 0.2), ("pickup", -0.7, 0.8), ("string-age", -0.5, 0.6), ("apart", -0.6, 0.4)],
+        "bassgtr" => all.extend([("drive", -3.0, 5.0), ("string-age", -0.5, 0.8)]),
+        "eight string" | "baritone" => all.push(("apart", -0.5, 1.0)),
+        "guitar" | "lead" | "picked lead" | "lead guitar" => all.extend([("drive", -6.0, 6.0), ("string-age", 0.0, 0.8)]),
+        _ => all.push(("string-age", 0.0, 0.8)),
     }
+    all
 }
 
 /// Six seconds of what such a guitar plays, both sides' sum halved.
-fn play(patch: GuitarPatch, kind: Kind) -> Vec<f32> {
+fn play(patch: GuitarPatch, kind: Kind, said: Said) -> Vec<f32> {
+    let [drive, bright, hollow, tight, cab, mic, pickup, age, apart] = said;
     // (Sixteenths from the start, how many, the notes, how hard.)
     let song: &[(u32, u32, &[f32], f32)] = match kind {
         Kind::Chords => &[
@@ -77,7 +50,16 @@ fn play(patch: GuitarPatch, kind: Kind) -> Vec<f32> {
     };
     let step = (RATE * 0.125) as usize;
     let mut guitar = dsp::Guitar::for_node(RATE, patch, dsp::hz(26.0), 7, 8);
-    let mut rigs = patch.voicing.map(|v| [dsp::guitar::rig(RATE, v), dsp::guitar::rig(RATE, v)]);
+    guitar.voice(bright, 1.0);
+    guitar.set_up([pickup, age, apart]);
+    guitar.drive(10f32.powf(drive / 20.0));
+    let mut rigs = patch.voicing.map(|v| {
+        [(); 2].map(|_| {
+            let mut rig = dsp::guitar::rig(RATE, v);
+            rig.set(&v.turned([hollow, tight, cab, mic]));
+            rig
+        })
+    });
     let mut out = Vec::new();
     for i in 0..SEGMENT * RATE as usize {
         for (n, (at, long, notes, vel)) in song.iter().enumerate() {
@@ -104,28 +86,29 @@ fn main() {
     let mut rows = String::new();
     for p in guitar::PRESETS {
         let all = ranges(p.name);
-        let mut sounds = vec![("as it is".to_owned(), p.patch)];
-        for (word, from, to, set) in &all {
+        let place = |word: &str| WORDS.iter().position(|w| *w == word).unwrap();
+        let mut sounds = vec![("as it is".to_owned(), Said::default())];
+        for (word, from, to) in &all {
             for (end, x) in [("from", from), ("to", to)] {
-                let mut patch = p.patch;
-                set(&mut patch, *x);
-                sounds.push((format!("{word} {end} {x}"), patch));
+                let mut said = Said::default();
+                said[place(word)] = *x;
+                sounds.push((format!("{word} {end} {x}"), said));
             }
         }
         for song in 0..8u32 {
-            let (mut patch, mut said) = (p.patch, format!("song {song}:"));
+            let (mut says, mut text) = (Said::default(), format!("song {song}:"));
             let mut noise = dsp::White::new(1000 + 77 * song);
             (0..9).for_each(|_| _ = noise.sample());
-            for (word, from, to, set) in &all {
+            for (word, from, to) in &all {
                 let x = from + (to - from) * (0.5 + 0.5 * noise.sample());
-                set(&mut patch, x);
-                said += &format!(" {word} {x:.3}");
+                says[place(word)] = x;
+                text += &format!(" {word} {x:.3}");
             }
-            sounds.push((said, patch));
+            sounds.push((text, says));
         }
         let mut x: Vec<f32> = Vec::new();
-        for (said, patch) in &sounds {
-            let one = play(*patch, p.kind);
+        for (said, says) in &sounds {
+            let one = play(p.patch, p.kind, *says);
             let loud = dsp::measure::loudness(&one.iter().flat_map(|v| [*v, *v]).collect::<Vec<_>>(), RATE);
             let peak = one.iter().fold(0.0f32, |m, v| m.max(v.abs()));
             rows += &format!("{}\t{said}\t{loud:.2}\t{peak:.2}\n", p.name);
