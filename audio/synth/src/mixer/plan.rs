@@ -7,7 +7,7 @@
 use crate::mixer::FADE;
 use crate::mixer::engine::{Fade, Fading, Set, Sounding, Tables};
 use crate::mixer::host::Refusal;
-use crate::song::resolved::{Binding, Graph, Ident, Lane, Looped, NodeEntry, Target};
+use crate::song::resolved::{Binding, Graph, Ident, Lane, Looped, NodeEntry};
 use crate::song::{Node, NodeId, PortSpec, Prepare, Q, Shape, Song};
 use std::sync::Arc;
 
@@ -40,22 +40,21 @@ impl Transport {
     }
 }
 
-/// Where an edge goes: an input or port of a node, or an output channel.
+/// Where an edge goes: an input of a node, or an output channel.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Dest {
-    Node(NodeId, Target),
+    Node(NodeId, u16),
     Master(u16),
 }
 
 /// What makes two edges of two plans one edge: the same source output, the
-/// same destination, the same alignment delay and the same mapping.
+/// same destination and the same alignment delay.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct EdgeKey {
     pub from: NodeId,
     pub buf: u16,
     pub to: Dest,
     pub delay: u32,
-    pub map: [u32; 4],
 }
 
 /// A gain that moves in a straight line from `from` to `to` over the
@@ -115,27 +114,15 @@ pub(crate) struct EdgeState {
     /// The source box this state has heard (set by the engine at a landing).
     pub serial: u64,
     /// The alignment delay's history (`key.delay` samples) and its position.
-    /// An edge into a port starts it empty: an empty sample reads as the
-    /// port's default (it is not a number, which a port takes as its default).
     pub ring: Vec<f32>,
     pub pos: usize,
     pub env: Env,
 }
 
-/// What an empty alignment sample holds: silence for audio, the port's
-/// default for a port.
-fn empty(key: &EdgeKey) -> f32 {
-    match key.to {
-        Dest::Node(_, Target::Port(_)) => f32::NAN,
-        _ => 0.0,
-    }
-}
-
 impl EdgeState {
     /// A fresh state, or a refusal if its history cannot be reserved.
     pub(crate) fn new(key: EdgeKey, env: Env) -> Result<EdgeState, Refusal> {
-        let mut ring = room(key.delay as usize)?;
-        ring.resize(key.delay as usize, empty(&key));
+        let ring = filled(key.delay as usize, 0.0)?;
         Ok(EdgeState {
             key,
             serial: 0,
@@ -179,8 +166,7 @@ impl EdgeState {
 
     /// Back to an empty history at full gain (a seek).
     pub(crate) fn reset(&mut self) {
-        let e = empty(&self.key);
-        self.ring.fill(e);
+        self.ring.fill(0.0);
         self.pos = 0;
         self.env = Env::FULL;
     }
@@ -203,11 +189,10 @@ pub(crate) struct Slot {
     /// Which box this is: a new box gets a new serial at its landing.
     pub serial: u64,
     pub body: Body,
-    /// Audio inputs, audio outputs, modulation outputs.
+    /// Audio inputs, then audio outputs.
     pub bufs: Vec<[f32; Q]>,
     pub audio_in: usize,
-    pub audio_out: usize,
-    /// One buffer per port, for the ports driven per sample (by an edge, a
+    /// One buffer per port, for the ports driven per sample (by a
     /// source that moves within a quantum, or a crossfade).
     pub ports: Vec<[f32; Q]>,
     /// Per port, for this slice: the fading drivers' values weighted by their
@@ -323,7 +308,6 @@ fn keys(graph: &Graph) -> (Vec<Vec<EdgeKey>>, Vec<EdgeKey>) {
                         buf: e.buf,
                         to: Dest::Node(n.id, e.into),
                         delay: e.delay,
-                        map: e.map.map_or([0; 4], |m| m.map(f32::to_bits)),
                     })
                 })
                 .collect()
@@ -338,7 +322,6 @@ fn keys(graph: &Graph) -> (Vec<Vec<EdgeKey>>, Vec<EdgeKey>) {
                 buf: e.buf,
                 to: Dest::Master(e.channel),
                 delay: e.delay,
-                map: [0; 4],
             })
         })
         .collect();
@@ -373,23 +356,6 @@ pub(crate) struct Decision {
     pub losing: Vec<Dest>,
     /// The host's table once the plan has landed.
     pub table: Vec<Held>,
-}
-
-/// What drives port `p` of node `k` of a graph: its binding, and the key of
-/// the edge into it if an edge does.
-fn driver<'a>(
-    binds: &'a [Vec<Binding>],
-    keys: &'a [Vec<EdgeKey>],
-    k: usize,
-    p: usize,
-) -> (Option<&'a Binding>, Option<&'a EdgeKey>) {
-    let bind = binds.get(k).and_then(|b| b.get(p));
-    let edge = keys
-        .get(k)
-        .into_iter()
-        .flatten()
-        .find(|key| matches!(key.to, Dest::Node(_, Target::Port(q)) if usize::from(q) == p));
-    (bind, edge)
 }
 
 pub(crate) fn decide(song: &Song, last: Option<&Last>) -> Result<Decision, Refusal> {
@@ -436,27 +402,22 @@ pub(crate) fn decide(song: &Song, last: Option<&Last>) -> Result<Decision, Refus
         .iter()
         .map(|key| kept_id(key.from) && old_master.contains(key))
         .collect();
-    // A kept node's port changes driver when its binding or the edge into it
-    // does. (The plan owns these: reserved, never an abort.)
-    let mut rebinds = 0;
+    // A kept node's port changes driver when its binding does. (The plan owns
+    // these: reserved, never an abort.)
+    let mut faded = 0;
     let mut rebound: Vec<Vec<bool>> = room(graph.nodes.len())?;
     for (k, n) in graph.nodes.iter().enumerate() {
         let mut ports = filled(n.shape.ports.len(), false)?;
         if let (Some(l), Some(o), true) = (last, old_index(n.id), keep.get(k) == Some(&true)) {
+            let (now, was) = (song.binds().get(k), l.binds.get(o));
             for (p, changed) in ports.iter_mut().enumerate() {
-                let now = driver(song.binds(), &new_ins, k, p);
-                let was = driver(&l.binds, &old_ins, o, p);
-                *changed = now != was;
-                // An edge that leaves fades as an edge; a bound source fades by itself.
-                if *changed && !matches!(was.0, Some(Binding::Edge)) {
-                    rebinds += 1;
-                }
+                *changed = now.and_then(|b| b.get(p)) != was.and_then(|b| b.get(p));
+                faded += usize::from(*changed);
             }
         }
         rebound.push(ports);
     }
     let continues_into = |key: &EdgeKey, list: &[EdgeKey]| kept_id(key.from) && list.contains(key);
-    let mut faded = rebinds;
     let mut fading = Vec::new();
     let mut losing = Vec::new();
     for (n, ks) in last
@@ -476,9 +437,7 @@ pub(crate) fn decide(song: &Song, last: Option<&Last>) -> Result<Decision, Refus
             if kept_id(key.from) {
                 fading.push((key.from, n.id));
             }
-            if matches!(key.to, Dest::Node(_, Target::Input(_))) {
-                losing.push(key.to);
-            }
+            losing.push(key.to);
         }
     }
     for key in old_master
@@ -717,7 +676,6 @@ fn new_slot(song: &Song, k: usize, n: &NodeEntry, keys: &[EdgeKey]) -> Result<Sl
         body,
         bufs: filled(n.buffers(), [0.0; Q])?,
         audio_in: usize::from(n.shape.audio_in),
-        audio_out: usize::from(n.shape.audio_out),
         ports: filled(ports, [0.0; Q])?,
         olds: filled(ports, [0.0; Q])?,
         weights: filled(ports, [0.0; Q])?,
@@ -800,15 +758,13 @@ pub(crate) fn make(song: &Song, m: Making<'_>, decision: Decision) -> Result<Mad
         let k = graph.nodes.binary_search_by_key(&id, |n| n.id).ok();
         k.is_some_and(|k| keep.get(k) == Some(&true))
     };
-    // A new audio edge fades in when its source was already sounding (a kept
+    // A new edge fades in when its source was already sounding (a kept
     // box), or when it replaces a contribution at its destination (an old
     // edge fades out of that input or channel: a crossfade, whatever the new
     // source is named). A brand-new node into a destination that loses
-    // nothing starts from its own silence. A port takes no fade-in: its new
-    // driver takes the weight its fading ones leave.
+    // nothing starts from its own silence.
     let env = |key: &EdgeKey| {
-        let audio = !matches!(key.to, Dest::Node(_, Target::Port(_)));
-        if !seek && audio && (kept_id(key.from) || losing.contains(&key.to)) {
+        if !seek && (kept_id(key.from) || losing.contains(&key.to)) {
             Env::IN
         } else {
             Env::FULL

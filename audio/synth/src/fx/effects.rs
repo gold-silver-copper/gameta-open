@@ -124,11 +124,6 @@ effect!(
     THRESHOLD: Db, RATIO: Ratio, ATTACK: Seconds, RELEASE: Seconds, KNEE: Db, MAKEUP: Db
 );
 effect!(
-    /// A stereo envelope follower with a control signal.
-    pub Follower = dsp::Follower, Mix, dsp::Follower::new;
-    ATTACK: Seconds, RELEASE: Seconds, MODE: Ratio
-);
-effect!(
     /// A stereo ducker driven by onsets.
     pub Ducker = dsp::Ducker, Mix, dsp::Ducker::new;
     DEPTH: Ratio, RELEASE: Seconds

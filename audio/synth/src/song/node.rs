@@ -2,7 +2,7 @@
 //! what the engine hands it for one slice.
 
 use crate::song::time::EngineFrame;
-use crate::song::typed::{ModOut, NodeId, Port};
+use crate::song::typed::{NodeId, Port};
 use std::any::Any;
 use std::cell::Cell;
 
@@ -112,15 +112,6 @@ pub struct PortSpec {
     pub habit: &'static str,
 }
 
-/// One modulation output: a per-sample signal the node writes, in a declared
-/// range. An edge maps that range onto a port's range in the port's unit.
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub struct ModSpec {
-    pub name: &'static str,
-    pub lo: f32,
-    pub hi: f32,
-}
-
 /// What a node is to a song, kept in its compiled graph for a render with
 /// the effects left out (`Song::dry()`, a later slice): a voice makes the
 /// sound (it stays), an effect colours, moves or places what it is given (it
@@ -141,8 +132,6 @@ pub struct Shape {
     pub audio_in: u16,
     pub audio_out: u16,
     pub ports: &'static [PortSpec],
-    /// Modulation outputs: always [`Kind::MODS`](crate::song::Kind::MODS).
-    pub mods: &'static [ModSpec],
     /// Whole frames of delay from input to output. The graph delays every
     /// other path into the same place by as much, so they arrive aligned.
     pub latency: u32,
@@ -334,9 +323,7 @@ pub struct Run<'a> {
     frames: usize,
     events: &'a [Event],
     ins: &'a [[f32; Q]],
-    /// Audio outputs, then modulation outputs.
     outs: &'a mut [[f32; Q]],
-    audio_out: usize,
     cx: &'a dyn Context,
     steals: u32,
     misused: Cell<bool>,
@@ -354,7 +341,6 @@ impl<'a> Run<'a> {
         events: &'a [Event],
         ins: &'a [[f32; Q]],
         outs: &'a mut [[f32; Q]],
-        audio_out: usize,
         cx: &'a dyn Context,
     ) -> Run<'a> {
         let offset = offset.min(Q);
@@ -365,7 +351,6 @@ impl<'a> Run<'a> {
             events,
             ins,
             outs,
-            audio_out,
             cx,
             steals: 0,
             misused: Cell::new(false),
@@ -398,20 +383,6 @@ impl<'a> Run<'a> {
 
     /// Output `o`. An output the shape does not declare is a fault (and writes nowhere).
     pub fn output(&mut self, o: usize) -> &mut [f32] {
-        if o >= self.audio_out {
-            self.misused.set(true);
-            return &mut [];
-        }
-        self.buffer(o)
-    }
-
-    /// Modulation output `m`, a signal in the range its [`ModSpec`] declares.
-    pub fn mod_out<K>(&mut self, m: ModOut<K>) -> &mut [f32] {
-        let o = self.audio_out + usize::from(m.index());
-        self.buffer(o)
-    }
-
-    fn buffer(&mut self, o: usize) -> &mut [f32] {
         let r = self.offset..self.offset + self.frames;
         match self.outs.get_mut(o).and_then(|b| b.get_mut(r)) {
             Some(b) => b,

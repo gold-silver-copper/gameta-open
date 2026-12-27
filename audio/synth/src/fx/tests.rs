@@ -6,7 +6,7 @@ use crate::mixer::{Host, Render, render};
 use crate::song::resolved::Binding;
 use crate::song::{
     Beat, Curve, EngineFrame, Lfo, Map, Node, NodeId, NodeRef, Note, NoteId, Run, Shape, Song,
-    SongBuilder, SongFrame, Source, Tap, Tempo, TempoMap, Wave,
+    SongBuilder, SongFrame, Source, Tempo, TempoMap, Wave,
 };
 
 const RATE: u32 = 48_000;
@@ -508,58 +508,6 @@ fn an_onset_pump_ducks_on_the_kicks_own_frame() {
     }
 }
 
-/// A pad pumped by a follower on the kick, its gain driven through a
-/// modulation edge: a hundredth of a second into each kick it is at least
-/// 6 dB under where it was just before.
-#[test]
-fn a_follower_pumps_a_pad_through_a_modulation_edge() {
-    let mut s = SongBuilder::new(map());
-    let kick = s.add_as(
-        NodeId(1),
-        Tone {
-            hz: 70.0,
-            always: false,
-        },
-    );
-    let pad = s.add_as(
-        NodeId(2),
-        Tone {
-            hz: 220.0,
-            always: true,
-        },
-    );
-    for (i, k) in KICKS.into_iter().enumerate() {
-        s.note(
-            kick,
-            Note::new(frames(k), frames(3_000), Hit(1.0)).id(NoteId(i as u32)),
-        );
-    }
-    let follow = s.add_as(NodeId(3), Follower::new());
-    let pump = s.add_as(NodeId(4), Utility::new());
-    s.audio(kick, 0, follow, 0);
-    s.audio(kick, 1, follow, 1);
-    s.audio(pad, 0, pump, 0);
-    s.audio(pad, 1, pump, 1);
-    s.modulate(
-        follow,
-        Tap::Mod(Follower::SIGNAL),
-        pump,
-        Utility::GAIN,
-        Map::onto(0.0, -30.0),
-    );
-    s.output(pump, 0, 0);
-    let (l, _) = rendered(&s.build().unwrap(), 1_300);
-    for k in KICKS {
-        let at = k as usize;
-        let before = rms(&l[at - 960..at]);
-        let into = rms(&l[at + 480..at + 1_440]);
-        assert!(
-            20.0 * (into / before).log10() < -6.0,
-            "kick at {at}: {before} then {into}"
-        );
-    }
-}
-
 /// A compressor keyed by the kick through its sidechain inputs presses the
 /// pad on its own inputs only while the kick sounds: just before each kick
 /// the pad is as loud as it is alone; a hundredth of a second in, at least
@@ -974,20 +922,11 @@ pub(crate) fn band() -> Song {
     s.bind(echo, Echo::FEEDBACK, Curve::constant(0.6));
     s.bind(echo, Echo::LOW, Curve::constant(400.0));
     s.output(echo, 0, 0);
-    // The pad pumped by a follower on the kick.
-    let follow = s.add_as(NodeId(17), Follower::new());
+    // The pad, turned down.
     let pump = s.add_as(NodeId(18), Utility::new());
-    s.audio(kick, 0, follow, 0);
-    s.audio(kick, 1, follow, 1);
     s.audio(pad, 0, pump, 0);
     s.audio(pad, 1, pump, 1);
-    s.modulate(
-        follow,
-        Tap::Mod(Follower::SIGNAL),
-        pump,
-        Utility::GAIN,
-        Map::onto(-6.0, -30.0),
-    );
+    s.bind(pump, Utility::GAIN, Curve::constant(-12.0));
     s.output(pump, 0, 0);
     // A room whose decay moves at block rate, on the pad and the echo.
     let room = s.add_as(NodeId(19), Room::new());
@@ -1649,7 +1588,6 @@ fn a_dry_song_keeps_its_mix_stages_and_dry_twins() {
 #[test]
 fn the_desk_patches_an_insert_between_width_and_the_shared_fader() {
     use crate::fx::desk::{Bus, Desk, Space, Track};
-    use crate::song::resolved::Target;
 
     let mut s = SongBuilder::new(map());
     let source = s.add(Hiss);
@@ -1681,7 +1619,7 @@ fn the_desk_patches_an_insert_between_width_and_the_shared_fader() {
         for channel in 0..2 {
             assert!(inputs.iter().any(|edge| {
                 edge.from as usize == from
-                    && edge.into == Target::Input(channel)
+                    && edge.into == channel
                     && edge.buf == graph.nodes[from].shape.audio_in + channel
             }));
         }
@@ -1927,38 +1865,6 @@ fn the_desk_pump_matches_condition_first_wiring_and_erases_rejected_hits() {
     );
 }
 
-/// C1. An effect muted in a dry song (it sits on a cycle) drives nothing:
-/// a modulation edge from it into a mix stage's gain is gone with it, so the
-/// dry song is the dry song of the same graph without that edge.
-#[test]
-fn a_muted_effect_drives_nothing_in_a_dry_song() {
-    let graph = |tapped: bool| {
-        let mut s = SongBuilder::new(map());
-        let n = s.add_as(NodeId(1), Hiss);
-        let drive = s.add_as(NodeId(2), Drive::new());
-        let back = s.add_as(NodeId(3), crate::song::Delay { frames: 300 });
-        let level = s.add_as(NodeId(4), Utility::new());
-        s.audio(n, 0, drive, 0);
-        s.audio(drive, 0, back, 0);
-        s.audio(back, 0, drive, 0);
-        for c in 0..2 {
-            s.audio(n, c, level, c);
-            s.output(level, c, c);
-        }
-        if tapped {
-            s.modulate(
-                drive,
-                Tap::Audio(0),
-                level,
-                Utility::GAIN,
-                Map::onto(-24.0, 0.0),
-            );
-        }
-        s.build().unwrap().dry().unwrap()
-    };
-    assert_eq!(rendered(&graph(true), 200), rendered(&graph(false), 200));
-}
-
 /// C3. Keeping a node or a port dry goes through the same checks as every
 /// typed call: a handle of another kind at that id, or of no node, is
 /// refused at build.
@@ -2044,8 +1950,7 @@ fn a_dry_song_holds_a_moving_port_at_its_dry_default() {
     assert_eq!(level(None), 1.0);
 }
 
-/// An effect that plays notes and has a control output: its audio passes
-/// through, its `GLOW` output is full while it runs.
+/// An effect that plays notes: its audio passes through.
 #[derive(Debug, Clone, PartialEq)]
 struct Spark;
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -2053,7 +1958,6 @@ struct Flash;
 crate::song::kind!(Spark {
     hit: Flash,
     ports: {},
-    mods: { GLOW: (0.0, 1.0) },
     shape: |_| Shape {
         audio_in: 2,
         audio_out: 2,
@@ -2073,9 +1977,6 @@ impl Node for Sparking {
                 *o = *x;
             }
         }
-        for o in cx.mod_out(Spark::GLOW).iter_mut() {
-            *o = 1.0;
-        }
         crate::song::Activity::Advance
     }
 }
@@ -2085,26 +1986,21 @@ impl Node for Sparking {
 /// the graph without that edge.
 #[test]
 fn a_left_out_effect_drives_nothing_in_a_dry_song() {
-    let graph = sparked;
-    let plain = rendered(&graph(false, false), 200);
-    assert_eq!(rendered(&graph(true, false), 200), plain, "its onsets");
+    assert_eq!(rendered(&sparked(true), 200), rendered(&sparked(false), 200));
 }
 
 /// The graph [`a_left_out_effect_drives_nothing_in_a_dry_song`] makes dry:
-/// hiss through a spark that plays notes, a ducker and a level, with (or
-/// without) the spark's onsets into the ducker and its control output on
-/// the level's gain.
-fn sparked(onsets: bool, modulated: bool) -> Song {
+/// hiss through a spark that plays notes and a ducker, with (or without) the
+/// spark's onsets into the ducker.
+fn sparked(onsets: bool) -> Song {
     let mut s = SongBuilder::new(map());
     let n = s.add_as(NodeId(1), Hiss);
     let spark = s.add_as(NodeId(2), Spark);
     let duck = s.add_as(NodeId(3), Ducker::new());
-    let level = s.add_as(NodeId(4), Utility::new());
     for c in 0..2 {
         s.audio(n, c, spark, c);
         s.audio(spark, c, duck, c);
-        s.audio(duck, c, level, c);
-        s.output(level, c, c);
+        s.output(duck, c, c);
     }
     for k in 0..4 {
         let at = frames(2_000 * i64::from(k) + 500);
@@ -2113,27 +2009,7 @@ fn sparked(onsets: bool, modulated: bool) -> Song {
     if onsets {
         s.onsets(spark, duck, |_| true);
     }
-    if modulated {
-        s.modulate(
-            spark,
-            Tap::Mod(Spark::GLOW),
-            level,
-            Utility::GAIN,
-            Map::onto(-12.0, 0.0),
-        );
-    }
     s.build().unwrap().dry().unwrap()
-}
-
-/// J3. An effect left out of a dry song drives nothing through its control
-/// output: a mix stage's gain it moved is at the gain the graph without the
-/// edge has (its zeroed output does not map onto the bottom of the range).
-#[test]
-fn a_left_out_effects_control_output_moves_nothing_in_a_dry_song() {
-    assert_eq!(
-        rendered(&sparked(false, true), 200),
-        rendered(&sparked(false, false), 200)
-    );
 }
 
 /// A voice whose dry value (2) is outside its range (0 to 1).
@@ -2159,51 +2035,6 @@ fn a_dry_default_outside_its_range_is_refused() {
     let n = s.add_as(NodeId(1), Wild);
     s.output(n, 0, 0);
     assert_eq!(s.build().err(), Some(crate::song::BuildError::BadShape(NodeId(1))));
-}
-
-/// The level a `Level` voice sounds in `song` made dry.
-fn dry_level(song: Song) -> f32 {
-    let (l, _) = rendered(&song.dry().unwrap(), 4);
-    l.iter().fold(f32::NAN, |_, v| *v)
-}
-
-/// J4b. A port has one driver: a second modulation edge into it is refused
-/// at build, wet. (So a dry song, which holds at its dry default the ports
-/// whose drivers it drops, holds each at most once.)
-#[test]
-fn a_port_takes_one_driver() {
-    let mut s = SongBuilder::new(map());
-    let n = s.add_as(NodeId(1), Level);
-    let a = s.add_as(NodeId(2), Hiss);
-    let b = s.add_as(NodeId(3), Hiss);
-    s.output(n, 0, 0);
-    s.modulate(a, Tap::Audio(0), n, Level::LEVEL, Map::onto(0.0, 0.5));
-    s.modulate(b, Tap::Audio(0), n, Level::LEVEL, Map::onto(0.0, 0.5));
-    assert!(matches!(
-        s.build().err(),
-        Some(crate::song::BuildError::BadCurve {
-            node: NodeId(1),
-            port: 0,
-            ..
-        })
-    ));
-}
-
-/// J4c. A port whose driver is an effect muted on a cycle is held at its dry
-/// default, not its default.
-#[test]
-fn a_port_a_muted_effect_drove_is_held_at_its_dry_default() {
-    let mut s = SongBuilder::new(map());
-    let n = s.add_as(NodeId(1), Level);
-    let hiss = s.add_as(NodeId(2), Hiss);
-    let drive = s.add_as(NodeId(3), Drive::new());
-    let back = s.add_as(NodeId(4), crate::song::Delay { frames: 300 });
-    s.audio(hiss, 0, drive, 0);
-    s.audio(drive, 0, back, 0);
-    s.audio(back, 0, drive, 0);
-    s.output(n, 0, 0);
-    s.modulate(drive, Tap::Audio(0), n, Level::LEVEL, Map::onto(0.0, 1.0));
-    assert_eq!(dry_level(s.build().unwrap()), 0.25, "a muted driver");
 }
 
 #[test]

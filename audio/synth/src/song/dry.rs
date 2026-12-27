@@ -23,8 +23,8 @@ pub(crate) fn same_dry(a: &dyn Any, b: &dyn Any) -> bool {
 }
 
 /// An effect left out: input `i` to output `i`, late by the effect's latency
-/// (so what is aligned with it stays aligned); outputs past its inputs, and
-/// its modulation outputs, silent.
+/// (so what is aligned with it stays aligned); outputs past its inputs
+/// silent.
 pub(crate) struct Through {
     /// One ring of `late + 1` frames a passed channel.
     rings: Vec<Vec<f32>>,

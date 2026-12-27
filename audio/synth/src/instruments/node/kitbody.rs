@@ -333,7 +333,7 @@ mod tests {
         let shape = air.shape();
         assert_eq!((shape.audio_in, shape.audio_out), (12, 12));
         assert_eq!(shape.class, Class::Effect);
-        assert!(shape.ports.is_empty() && shape.mods.is_empty());
+        assert!(shape.ports.is_empty());
         assert_eq!((shape.latency, shape.tail), (0, 0));
         assert_eq!(air.tuning, Tuning::STAGE);
         assert!(air.shares());

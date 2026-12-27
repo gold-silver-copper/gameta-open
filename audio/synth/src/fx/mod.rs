@@ -3,10 +3,10 @@ use dsp::part::MOST;
 pub use dsp::part::unit;
 use dsp::{Control, Driven, Dry, Frame, Io, Key, Onset, Part};
 use crate::song::{
-    Activity, Kind, ModSpec, NoNotes, Node, Plain, PortSpec, Prepare, Q, Rate, Read, Run, Scope,
-    Shape, Value, What,
+    Activity, Kind, NoNotes, Node, Plain, PortSpec, Prepare, Q, Rate, Read, Run, Scope, Shape,
+    Value, What,
 };
-pub use crate::song::{Class, ModOut, Port};
+pub use crate::song::{Class, Port};
 use std::marker::PhantomData;
 
 pub mod desk;
@@ -16,8 +16,8 @@ pub mod stage;
 
 pub use effects::{
     Amp, Band, BandPass, Chorus, Compressor, Crush, Drive, DriveDry, Ducker, Dust, Echo, Ensemble,
-    Filter, Follower, Gate, HighPass, Ladder, Limiter, LowPass, Master, Phaser, Rig, Room, Send,
-    StereoDrive, StereoDriveDry, StereoRig, Tape, Utility, Width, WidthDry,
+    Filter, Gate, HighPass, Ladder, Limiter, LowPass, Master, Phaser, Rig, Room, Send, StereoDrive,
+    StereoDriveDry, StereoRig, Tape, Utility, Width, WidthDry,
 };
 
 /// An effect node's recipe: the part it is made of, its name, its
@@ -74,8 +74,7 @@ where
 /// after a `;`, the part's parameters that the recipe offers as the node's
 /// typed ports, each `NAME: Unit` (the part's own key of that name) or
 /// `NAME: Unit = key` (a key of a part inside a composition). The recipe then
-/// has `new()` and `keyed()` (the node), `SIGNAL` (its control signal, for a
-/// part that makes one) and a typed port per parameter named.
+/// has `new()` and `keyed()` (the node) and a typed port per parameter named.
 ///
 /// ```rust
 /// use crate::song::{Curve, SongBuilder};
@@ -120,9 +119,6 @@ macro_rules! effect {
                 $crate::fx::Fx::keyed()
             }
 
-            /// Its control signal, for a part that makes one.
-            pub const SIGNAL: $crate::fx::ModOut<$crate::fx::Fx<$name>> = $crate::fx::ModOut::new(0);
-
             $($(
                 pub const $key: $crate::fx::PortOf<$name, $crate::fx::unit::$unit> =
                     $crate::fx::port::<$name, $crate::fx::unit::$unit>($crate::__effect_key!($part, $key $(, $val)?));
@@ -130,7 +126,7 @@ macro_rules! effect {
         }
 
         const _: () = {
-            let _ = ($name::new, $name::keyed, $name::SIGNAL);
+            let _ = ($name::new, $name::keyed);
             $($(
                 let _ = $name::$key;
             )*)?
@@ -168,7 +164,7 @@ song_units!(Hz, Cents, Gain, Ratio, Db, Seconds);
 pub type PortOf<R, U> = Port<Fx<R>, <U as SongUnit>::Unit>;
 
 /// The song's typed port key for parameter `key` of effect `R`'s part: so a
-/// curve, a source or a modulation edge in the wrong unit does not compile.
+/// curve or a source in the wrong unit does not compile.
 pub const fn port<R: Effect, U: SongUnit>(key: Key<R::Part, U>) -> PortOf<R, U> {
     Port::new(key.index())
 }
@@ -286,9 +282,6 @@ impl<R: Effect> Fx<R> {
         }
     }
 
-    /// Its control signal, for a part that makes one (a follower's level).
-    pub const SIGNAL: ModOut<Fx<R>> = ModOut::new(0);
-
     /// Refused where the type is formed: a part with more parameters than a
     /// node may have ports for.
     const SPECS: Specs = {
@@ -299,19 +292,6 @@ impl<R: Effect> Fx<R> {
         specs(&<R::Part as Part>::PARAMS)
     };
     const HELD: &'static Specs = &Self::SPECS;
-    const SIGNALS: [ModSpec; 1] = [match <R::Part as Part>::SIGNAL {
-        Some((lo, hi)) => ModSpec {
-            name: "SIGNAL",
-            lo,
-            hi,
-        },
-        None => ModSpec {
-            name: "",
-            lo: 0.0,
-            hi: 1.0,
-        },
-    }];
-    const SIGNALS_HELD: &'static [ModSpec; 1] = &Self::SIGNALS;
 }
 
 impl<R: Effect> Default for Fx<R> {
@@ -323,10 +303,6 @@ impl<R: Effect> Default for Fx<R> {
 impl<R: Effect> Kind for Fx<R> {
     type Hit = NoNotes;
     const PORTS: &'static [PortSpec] = Self::HELD.items.split_at(Self::HELD.len).0;
-    const MODS: &'static [ModSpec] = match <R::Part as Part>::SIGNAL {
-        Some(_) => Self::SIGNALS_HELD,
-        None => &[],
-    };
 
     fn shape(&self) -> Shape {
         let channels = <<R::Part as Part>::Frame as Frame>::CHANNELS as u16;
@@ -346,7 +322,6 @@ impl<R: Effect> Kind for Fx<R> {
             keyed: self.keyed,
             frames: [<R::Part as Part>::Frame::default(); Q],
             key: [<R::Part as Part>::Frame::default(); Q],
-            signal: [0.0; Q],
             curves: Box::new([[0.0; Q]; MOST]),
         })
     }
@@ -363,7 +338,6 @@ impl<R: Effect> Kind for Fx<R> {
             keyed: false,
             frames: [<Twin<R> as Part>::Frame::default(); Q],
             key: [<Twin<R> as Part>::Frame::default(); Q],
-            signal: [0.0; Q],
             curves: Box::new([[0.0; Q]; MOST]),
         }))
     }
@@ -373,16 +347,12 @@ impl<R: Effect> Kind for Fx<R> {
     }
 }
 
-/// A node's control signal: its first modulation output, whatever its kind.
-const SIGNAL: ModOut<()> = ModOut::new(0);
-
 /// The running node: the part, driven a slice at a time.
 struct FxNode<P: Part> {
     driven: Driven<P>,
     keyed: bool,
     frames: [P::Frame; Q],
     key: [P::Frame; Q],
-    signal: [f32; Q],
     /// A curve's values a frame, for a port a curve drives at audio rate.
     curves: Box<[[f32; Q]; MOST]>,
 }
@@ -398,7 +368,6 @@ impl<P: Part> Node for FxNode<P> {
             keyed,
             frames,
             key,
-            signal,
             curves,
         } = self;
         let n = cx.frames().min(Q);
@@ -464,25 +433,15 @@ impl<P: Part> Node for FxNode<P> {
         let io = Io {
             frames: frames.get_mut(..n).unwrap_or(&mut []),
             key: if *keyed { key.get(..n) } else { None },
-            signal: if P::SIGNAL.is_some() {
-                signal.get_mut(..n)
-            } else {
-                None
-            },
+            signal: None,
             onsets,
         };
         driven.process(cx.now().0, io, controls);
-        // The outputs, and the control signal.
+        // The outputs.
         for c in 0..channels {
             let out = cx.output(c);
             for (o, f) in out.iter_mut().zip(frames.iter()) {
                 *o = f.channel(c);
-            }
-        }
-        if P::SIGNAL.is_some() {
-            let m = cx.mod_out(SIGNAL);
-            for (o, s) in m.iter_mut().zip(signal.iter()) {
-                *o = *s;
             }
         }
         if driven.quiet() {

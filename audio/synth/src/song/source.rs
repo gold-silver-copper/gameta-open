@@ -256,9 +256,8 @@ impl<U: Unit> Map<U> {
 /// it is composed: nothing deeper is ever kept, walked or dropped.
 pub const SOURCE_DEPTH: u32 = 32;
 
-/// What drives a node-scope port, apart from another node (which is an edge:
-/// `SongBuilder::modulate`): a curve, an oscillator, a live word, or a sum or
-/// product of them, at most [`SOURCE_DEPTH`] deep.
+/// What drives a node-scope port: a curve, an oscillator, a live word, or a
+/// sum or product of them, at most [`SOURCE_DEPTH`] deep.
 pub struct Source<U> {
     pub(crate) src: Src,
     depth: u32,

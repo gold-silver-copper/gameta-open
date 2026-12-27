@@ -10,12 +10,11 @@ use crate::song::delay::Delay;
 use crate::song::node::{Class, Node, PortSpec, Prepare, Q, Rate, Read, Scope, Shape};
 use crate::song::resolved::{
     AtTurn, Binding, Caps, Expr, Graph, Group, Ident, InEdge, Island, Lane, Looped, Make,
-    MasterEdge, NodeEntry, NoteCurve, OnsetOut, Origin, Pred, Same, Song, Target, Turn, Written,
-    same,
+    MasterEdge, NodeEntry, NoteCurve, OnsetOut, Origin, Pred, Same, Song, Turn, Written, same,
 };
 use crate::song::source::{Curve, Edge, Line, Map, Source, Src, compile_osc, within};
 use crate::song::time::{Beat, TempoMap, TimeError};
-use crate::song::typed::{Kind, ModOut, NoNotes, NodeId, NodeRef, NoteId, Pair, Port, Tap, Unit};
+use crate::song::typed::{Kind, NoNotes, NodeId, NodeRef, NoteId, Pair, Port, Unit};
 use std::any::{Any, TypeId};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -32,8 +31,7 @@ pub enum BuildError {
     /// A handle (or port key) made for a node of another kind than the one with its id.
     WrongKind(NodeId),
     /// A port table whose range is empty or not finite, whose default is
-    /// outside it, or a note-scope port that is not audio rate; or a
-    /// modulation output whose range is empty or not finite.
+    /// outside it, or a note-scope port that is not audio rate.
     BadShape(NodeId),
     /// A delay of zero frames.
     BadDelay(NodeId),
@@ -251,18 +249,6 @@ pub(crate) struct Bound {
 }
 
 #[derive(Clone)]
-struct ModEdge {
-    from: Handle,
-    /// Which output of the source drives the port (its kind checked by `from`).
-    tap: Tap<()>,
-    to: Handle,
-    port: u16,
-    unit: &'static str,
-    lo: f32,
-    hi: f32,
-}
-
-#[derive(Clone)]
 struct OnsetEdge {
     from: Handle,
     to: Handle,
@@ -274,7 +260,6 @@ struct OnsetEdge {
 pub(crate) struct Authored {
     nodes: Vec<Added>,
     audio: Vec<(Handle, u16, Handle, u16)>,
-    mods: Vec<ModEdge>,
     outs: Vec<(Handle, u16, u16)>,
     onsets: Vec<OnsetEdge>,
 }
@@ -425,19 +410,17 @@ impl Song {
     /// The song made dry, by rule, for a contact sheet's other half:
     /// - a node of class [`Effect`](Class::Effect) is left out: what goes in
     ///   comes out, late by its latency ([`Kind::bypass`]: an effect's dry
-    ///   twin where it has one), and drives nothing else: its modulation and
-    ///   onset edges go (its notes, still in their lanes, press nothing); one
-    ///   on a cycle is muted instead (nothing comes out of it, audio,
-    ///   modulation or onsets: it breaks the cycle as a delay does, where
+    ///   twin where it has one), and drives nothing else: its onset edges go (its notes, still in their lanes, press nothing); one
+    ///   on a cycle is muted instead (nothing comes out of it, audio or
+    ///   onsets: it breaks the cycle as a delay does, where
     ///   left out its feedback would go round untamed); the graph's own
     ///   delays stay;
     /// - every port of a voice or an effect that moves is held at its dry
     ///   default ([`PortSpec::dry_default`](crate::song::PortSpec)): a bound source
-    ///   whose value moves and every modulation edge into it are dropped; a
+    ///   whose value moves is dropped; a
     ///   source whose value never moves, however it is written (a constant,
     ///   a curve of one value, an oscillator mapped onto one value, a product
-    ///   with nothing), is a setting, and stays; a port whose driver was an
-    ///   effect taken out is held at its dry default too;
+    ///   with nothing), is a setting, and stays;
     /// - a voice and its notes, with their own per-note curves, stay; a mix
     ///   stage (class [`Mix`](Class::Mix), a dry twin among them) stays as it
     ///   is, what drives its ports too (a fader's ride is writing);
@@ -612,10 +595,9 @@ impl SongBuilder {
     fn add_from<K: Kind>(&mut self, id: NodeId, recipe: K, origin: Origin) -> NodeRef<K> {
         self.next.0 = past(self.next.0, id.0);
         self.graph = None;
-        // One port table and one modulation table: the kind's, whatever its shape names.
+        // One port table: the kind's, whatever its shape names.
         let shape = Shape {
             ports: K::PORTS,
-            mods: K::MODS,
             ..recipe.shape()
         };
         let delay = (&recipe as &dyn Any)
@@ -797,33 +779,6 @@ impl SongBuilder {
         self.authored.outs.push((from.node, r, right));
     }
 
-    /// Drive a node-scope port of `to` with an output of `from`, its range
-    /// mapped by `map`. An audio-rate port follows it sample by sample (FM,
-    /// AM, ring modulation); a block-rate port reads it once a quantum.
-    pub fn modulate<A: 'static, B: 'static, U: Unit>(
-        &mut self,
-        from: NodeRef<A>,
-        tap: impl std::convert::Into<Tap<A>>,
-        to: NodeRef<B>,
-        port: Port<B, U>,
-        map: Map<U>,
-    ) {
-        self.graph = None;
-        let tap = match tap.into() {
-            Tap::Audio(o) => Tap::Audio(o),
-            Tap::Mod(m) => Tap::Mod(ModOut::new(m.index())),
-        };
-        self.authored.mods.push(ModEdge {
-            from: handle(from),
-            tap,
-            to: handle(to),
-            port: port.index(),
-            unit: U::NAME,
-            lo: map.lo,
-            hi: map.hi,
-        });
-    }
-
     /// Send audio output `out` of `from` to output channel `channel`.
     pub fn output<K: 'static>(&mut self, from: NodeRef<K>, out: u16, channel: u16) {
         self.graph = None;
@@ -875,8 +830,8 @@ impl SongBuilder {
         Some(&mut n.dry)
     }
 
-    /// Takes what drives `port` of `node` (a bound source, a setting too, or
-    /// a modulation edge) out of a dry song ([`Song::dry`]), the port held at
+    /// Takes what drives `port` of `node` (a bound source, a setting too) out
+    /// of a dry song ([`Song::dry`]), the port held at
     /// its dry default: a placement on a mix stage (a take put on a side, a
     /// band folded to the middle) that is the wet's, not the writing's. It
     /// is a binding's, not a node's: the node stays (in a loop too: a mix
@@ -931,17 +886,14 @@ impl SongBuilder {
         }
         let gone = |id: NodeId| muted.contains(&id) || left.contains(&id);
         // A muted effect sends nothing at all; any effect taken out sends no
-        // control: no modulation (a left-out effect's zeroed control output
-        // would still map onto its edge's range) and no onsets (its notes
-        // still sound in the engine's lanes).
+        // onsets (its notes still sound in the engine's lanes).
         a.audio.retain(|(f, _, _, _)| !muted.contains(&f.0));
         a.outs.retain(|(f, _, _)| !muted.contains(&f.0));
         a.onsets.retain(|o| !gone(o.from.0));
         // Every port that moves held at its dry default, but a mix stage's, a
         // kept node's and a kept port's. A source whose value never moves is
         // a setting, and stays, however it is written (folded as `build`
-        // folds it). A port whose driver is an effect taken out is held there
-        // too, whoever it is: its destination is noted before its edge goes.
+        // folds it).
         let whole: Vec<NodeId> = a
             .nodes
             .iter()
@@ -954,13 +906,6 @@ impl SongBuilder {
         let kept =
             |node: NodeId, port: u16| !dropped.contains(&(node, port)) && whole.contains(&node);
         let mut held: Vec<(Handle, u16, &'static str)> = Vec::new();
-        a.mods.retain(|m| {
-            let stays = kept(m.to.0, m.port) && !gone(m.from.0);
-            if !stays {
-                held.push((m.to, m.port, m.unit));
-            }
-            stays
-        });
         let map = &self.map;
         let setting = |src: &Src| matches!(expr(map, src), Ok(Expr::Const(_)));
         self.bound.retain(|b| {
@@ -972,8 +917,8 @@ impl SongBuilder {
             stays
         });
         // A port whose dry value is not its default is held there. (A port
-        // has one driver, a bound source or an edge: `build` refuses a
-        // second, so each port is held at most once.)
+        // has one bound source: `build` refuses a second, so each port is held
+        // at most once.)
         for (node, port, unit) in held {
             let spec = a
                 .nodes
@@ -1056,8 +1001,8 @@ fn find(nodes: &[NodeEntry], (id, kind): Handle) -> Result<(usize, &NodeEntry), 
 }
 
 /// Every port's range is finite and not empty, its default and its dry
-/// default lie in it, and a note-scope port is audio rate; every modulation output's range is finite
-/// and not empty; the counts of buffers and ports fit an index.
+/// default lie in it, and a note-scope port is audio rate; the counts of
+/// buffers and ports fit an index.
 fn legal(shape: Shape) -> bool {
     let ports = shape.ports.iter().all(|p| {
         p.lo.is_finite()
@@ -1069,14 +1014,10 @@ fn legal(shape: Shape) -> bool {
             && p.dry_default <= p.hi
             && (p.scope == Scope::Node || p.rate == Rate::Audio)
     });
-    let mods = shape
-        .mods
-        .iter()
-        .all(|m| m.lo.is_finite() && m.hi.is_finite() && m.lo < m.hi);
     // Every buffer and port has an index that fits a `u16`.
-    let buffers = usize::from(shape.audio_in) + usize::from(shape.audio_out) + shape.mods.len();
+    let buffers = usize::from(shape.audio_in) + usize::from(shape.audio_out);
     let fits = buffers <= usize::from(u16::MAX) && shape.ports.len() <= usize::from(u16::MAX);
-    ports && mods && fits
+    ports && fits
 }
 
 /// The node's port `port`, if it has that scope and the unit the key was typed with.
@@ -1155,49 +1096,10 @@ fn compile_graph(a: &Authored) -> Result<Graph, BuildError> {
         let edge = InEdge {
             from: index32(f)?,
             buf: fe.shape.audio_in + out,
-            into: Target::Input(input),
+            into: input,
             delay: 0,
-            map: None,
         };
         ins.get_mut(t).ok_or(BuildError::BadEdge(to.0))?.push(edge);
-    }
-    for m in &a.mods {
-        let ((f, fe), (t, te)) = (find(&nodes, m.from)?, find(&nodes, m.to)?);
-        let (buf, lo, hi) = match m.tap {
-            Tap::Audio(o) if o < fe.shape.audio_out => (fe.shape.audio_in + o, -1.0, 1.0),
-            Tap::Mod(j) => {
-                let j = j.index();
-                let spec = fe
-                    .shape
-                    .mods
-                    .get(usize::from(j))
-                    .ok_or(BuildError::BadEdge(m.from.0))?;
-                let buf = fe.shape.audio_in + fe.shape.audio_out + j;
-                (buf, spec.lo, spec.hi)
-            }
-            Tap::Audio(_) => return Err(BuildError::BadEdge(m.from.0)),
-        };
-        let bad = Fault::Point(None).of(m.to.0, m.port, Some(te.shape));
-        let spec = port_spec(te.shape, m.port, Scope::Node, m.unit).ok_or(bad)?;
-        if !within(&spec, f64::from(m.lo), f64::from(m.hi)) {
-            return Err(BuildError::BadSource {
-                node: m.to.0,
-                port: m.port,
-                name: port_name(Some(te.shape), m.port),
-                value: outside(&spec, f64::from(m.lo), f64::from(m.hi)),
-            });
-        }
-        let into = ins.get_mut(t).ok_or(bad)?;
-        if into.iter().any(|e| e.into == Target::Port(m.port)) {
-            return Err(bad);
-        }
-        into.push(InEdge {
-            from: index32(f)?,
-            buf,
-            into: Target::Port(m.port),
-            delay: 0,
-            map: Some([lo, hi, m.lo, m.hi]),
-        });
     }
     for (t, edges) in ins.iter_mut().enumerate() {
         edges.sort_by_key(|e| (e.from, e.buf, e.into));
@@ -1477,8 +1379,7 @@ fn schedule(nodes: &[NodeEntry], ins: &[Vec<InEdge>]) -> Result<Vec<Group>, Buil
     Ok(groups)
 }
 
-/// Align every path: a node's inputs (audio and modulation) arrive when its
-/// latest source's output does, and every earlier one is delayed to match;
+/// Align every path: a node's inputs arrive when its latest source's output does, and every earlier one is delayed to match;
 /// the output channels are aligned to the latest of all. An edge out of a
 /// delay inside its own feedback loop is not aligned (that would change the
 /// loop). Returns the song's latency.
@@ -1739,8 +1640,8 @@ fn resolve_notes(
     Ok(lanes)
 }
 
-/// Every port's driver: an edge (from the graph, node-scope ports only), a
-/// bound source (a node-scope port's, or a note-scope port's for every note;
+/// Every port's driver: a bound source (a node-scope port's, or a
+/// note-scope port's for every note;
 /// one that moves refused on a port read only at the strike), or its
 /// default. Returns them with one more than the highest live word read.
 fn resolve_binds(
@@ -1753,15 +1654,6 @@ fn resolve_binds(
         .iter()
         .map(|n| vec![Binding::Default; n.shape.ports.len()])
         .collect();
-    for (k, edges) in graph.ins.iter().enumerate() {
-        for e in edges {
-            if let Target::Port(p) = e.into
-                && let Some(slot) = binds.get_mut(k).and_then(|b| b.get_mut(usize::from(p)))
-            {
-                *slot = Binding::Edge;
-            }
-        }
-    }
     let mut live = 0usize;
     for b in bound {
         let (k, entry) = find(&graph.nodes, b.node)?;

@@ -896,7 +896,6 @@ impl Voice for NodeVoice {
                     &self.events,
                     &[],
                     outs_slice,
-                    self.audio_out,
                     &self.ctx,
                 );
                 let _ = self.node.run(&mut run);

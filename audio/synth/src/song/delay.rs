@@ -31,7 +31,6 @@ const ONE_IN_ONE_OUT: Shape = Shape {
     audio_in: 1,
     audio_out: 1,
     ports: &[],
-    mods: &[],
     latency: 0,
     tail: 0,
     fixed_pool: 0,

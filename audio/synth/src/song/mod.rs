@@ -41,21 +41,6 @@
 //! s.bind(pad, Pad::LEVEL, Curve::<Hz>::constant(440.0));
 //! ```
 //!
-//! Nor does a modulation edge whose mapping is in another unit than the port:
-//!
-//! ```compile_fail,E0308
-//! # use song::*;
-//! # #[derive(Debug, PartialEq)] struct Pad;
-//! # struct Quiet;
-//! # impl Node for Quiet { fn reset(&mut self) {} fn run(&mut self, _: &mut Run<'_>) -> Activity { Activity::Dormant } }
-//! # kind!(Pad { hit: NoNotes, ports: { LEVEL: Gain = Audio(0.0, 4.0, 1.0) }, mods: { ENV: (0.0, 1.0) },
-//! #     shape: |_| Shape { audio_out: 1, ..Shape::default() }, make: |_, _| Quiet, playable: |_| true });
-//! # let map = TempoMap::anchored(48_000, (Beat::ZERO, SongFrame(0)), &[(Beat::ZERO, Tempo::hold(120_000).unwrap())]).unwrap();
-//! let mut s = SongBuilder::new(map);
-//! let (a, z) = (s.add_as(NodeId(1), Pad), s.add_as(NodeId(2), Pad));
-//! s.modulate(a, Pad::ENV, z, Pad::LEVEL, Map::<Hz>::onto(100.0, 200.0));
-//! ```
-//!
 //! And a node that takes no notes has no hit to write one with:
 //!
 //! ```compile_fail,E0308
@@ -82,7 +67,6 @@
 //! s.bind(pad, Pad::LEVEL, Curve::<Gain>::constant(0.5));
 //! let d = s.add_as(NodeId(2), Delay { frames: 16 });
 //! s.audio(pad, 0, d, 0);
-//! s.modulate(d, Tap::Audio(0), pad, Pad::BODY, Map::<Gain>::onto(0.0, 1.0));
 //! assert!(s.build().is_ok());
 //! ```
 
@@ -104,15 +88,15 @@ pub use delay::Delay;
 #[doc(hidden)]
 pub use node::Context;
 pub use node::{
-    Activity, Class, Event, HitRef, ModSpec, Node, Occurrence, Plain, PortSpec, Prepare, Q, Rate,
-    Read, Role, Run, Scope, Shape, Value, What,
+    Activity, Class, Event, HitRef, Node, Occurrence, Plain, PortSpec, Prepare, Q, Rate, Read,
+    Role, Run, Scope, Shape, Value, What,
 };
 pub use resolved::{Origin, Song, Turn};
 pub use source::{Curve, Edge, Lfo, Map, SOURCE_DEPTH, Source, Wave};
 pub use time::{Beat, EngineFrame, HORIZON, SongFrame, Tempo, TempoMap, TimeError};
 pub use typed::{
-    Cents, Db, Gain, Hz, Kind, ModOut, NoNotes, NodeId, NodeRef, NoteId, Pair, Port, Ratio,
-    Seconds, Semitones, Tap, Unit,
+    Cents, Db, Gain, Hz, Kind, NoNotes, NodeId, NodeRef, NoteId, Pair, Port, Ratio, Seconds,
+    Semitones, Unit,
 };
 
 #[cfg(test)]

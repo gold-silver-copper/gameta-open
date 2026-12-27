@@ -1696,7 +1696,7 @@ fn small_a_config_with_no_channels_is_refused() {
     assert_eq!(Host::new(&none).err(), Some(Refusal::Config));
 }
 
-// Slice 1b: graph power. Stand-in nodes for modulation, latency and feedback.
+// Slice 1b: graph power. Stand-in nodes for ports, latency and feedback.
 
 /// A deterministic broadband signal: a hash of the engine frame, in `-1..1`.
 fn noise_at(f: u64) -> f32 {
@@ -1856,7 +1856,7 @@ impl Node for ProbeNode {
     }
 }
 
-/// A sine at `hz` on its audio output and its modulation output.
+/// A sine at `hz`.
 #[derive(Debug, Clone, PartialEq)]
 struct Sine {
     hz: f64,
@@ -1864,9 +1864,14 @@ struct Sine {
 kind!(Sine {
     hit: NoNotes,
     ports: {},
-    mods: { WAVE: (-1.0, 1.0) },
-    shape: |_| Shape { audio_out: 1, ..Shape::default() },
-    make: |s, p| SineNode { inc: s.hz / f64::from(p.rate), phase: 0.0 },
+    shape: |_| Shape {
+        audio_out: 1,
+        ..Shape::default()
+    },
+    make: |s, p| SineNode {
+        inc: s.hz / f64::from(p.rate),
+        phase: 0.0
+    },
     playable: |_| true,
 });
 struct SineNode {
@@ -1891,98 +1896,12 @@ impl Node for SineNode {
             *v = self.next();
         }
         cx.output(0).copy_from_slice(&x[..n]);
-        cx.mod_out(Sine::WAVE).copy_from_slice(&x[..n]);
         Activity::Advance
     }
 }
 
-/// A sine whose frequency port is read per sample.
-#[derive(Debug, Clone, PartialEq)]
-struct Carrier;
-kind!(Carrier {
-    hit: NoNotes,
-    ports: { FREQ: Hz = Audio(0.0, 4000.0, 440.0) },
-    shape: |_| Shape { audio_out: 1, ..Shape::default() },
-    make: |_, p| CarrierNode { rate: f64::from(p.rate), phase: 0.0 },
-    playable: |_| true,
-});
-struct CarrierNode {
-    rate: f64,
-    phase: f64,
-}
-impl CarrierNode {
-    fn next(&mut self, hz: f32) -> f32 {
-        let y = (self.phase * std::f64::consts::TAU).sin() as f32;
-        self.phase = (self.phase + f64::from(hz) / self.rate).fract();
-        y
-    }
-}
-impl Node for CarrierNode {
-    fn reset(&mut self) {
-        self.phase = 0.0;
-    }
-    fn run(&mut self, cx: &mut Run<'_>) -> Activity {
-        let f = cx.value(Carrier::FREQ);
-        for (i, o) in cx.output(0).iter_mut().enumerate() {
-            *o = self.next(f.at(i));
-        }
-        Activity::Advance
-    }
-}
-
-/// The same frequency modulation inside one node: the modulator computed here
-/// and mapped onto `lo..hi` by the formula a port mapping states.
-#[derive(Debug, Clone, PartialEq)]
-struct FmRef {
-    hz: f64,
-    lo: f32,
-    hi: f32,
-}
-kind!(FmRef {
-    hit: NoNotes,
-    ports: {},
-    shape: |_| Shape {
-        audio_out: 1,
-        ..Shape::default()
-    },
-    make: |r, p| FmRefNode {
-        modulator: SineNode {
-            inc: r.hz / f64::from(p.rate),
-            phase: 0.0
-        },
-        carrier: CarrierNode {
-            rate: f64::from(p.rate),
-            phase: 0.0
-        },
-        lo: r.lo,
-        hi: r.hi,
-    },
-    playable: |_| true,
-});
-struct FmRefNode {
-    modulator: SineNode,
-    carrier: CarrierNode,
-    lo: f32,
-    hi: f32,
-}
-impl Node for FmRefNode {
-    fn reset(&mut self) {}
-    fn run(&mut self, cx: &mut Run<'_>) -> Activity {
-        let (s0, s1) = (-1.0f32, 1.0f32);
-        for o in cx.output(0).iter_mut() {
-            let x = self.modulator.next();
-            // The mapping law: in f64, then narrowed.
-            let (lo, hi) = (f64::from(self.lo), f64::from(self.hi));
-            let (x, s0, s1) = (f64::from(x), f64::from(s0), f64::from(s1));
-            let hz = (lo + (x - s0) * ((hi - lo) / (s1 - s0))).clamp(0.0, 4000.0) as f32;
-            *o = self.carrier.next(hz);
-        }
-        Activity::Advance
-    }
-}
-
-/// An edit of a song with a probe and a sine.
-type ProbeEdit<'a> = &'a dyn Fn(&mut SongBuilder, NodeRef<Probe>, NodeRef<Sine>);
+/// An edit of a song with a probe.
+type ProbeEdit<'a> = &'a dyn Fn(&mut SongBuilder, NodeRef<Probe>);
 
 fn one(song: &Song, quanta: usize) -> Vec<f32> {
     render_q(song, quanta)
@@ -1994,20 +1913,18 @@ fn a_constant_from_any_source_equals_the_static_value() {
     let song = |edit: ProbeEdit| {
         let mut s = SongBuilder::new(map(0));
         let p = s.add_as(NodeId(1), Probe);
-        let sine = s.add_as(NodeId(2), Sine { hz: 300.0 });
         s.output(p, 0, 0);
-        s.output(sine, 0, 1);
-        edit(&mut s, p, sine);
+        edit(&mut s, p);
         s.build().unwrap()
     };
-    let plain = one(&song(&|_, _, _| {}), 200);
-    let sources: [(&str, ProbeEdit); 5] = [
-        ("curve", &|s, p, _| {
+    let plain = one(&song(&|_, _| {}), 200);
+    let sources: [(&str, ProbeEdit); 3] = [
+        ("curve", &|s, p| {
             let flat = Curve::new([(Beat::ZERO, 0.25), (Beat::whole(1), 0.25)]);
             s.bind(p, Probe::V, flat);
             s.bind(p, Probe::B, Curve::constant(0.5));
         }),
-        ("oscillator", &|s, p, _| {
+        ("oscillator", &|s, p| {
             let once = [(Beat::ZERO, Beat::whole(1))];
             s.bind(
                 p,
@@ -2020,15 +1937,9 @@ fn a_constant_from_any_source_equals_the_static_value() {
                 Source::lfo(Lfo::new(Wave::Saw, once), Map::onto(0.5, 0.5)),
             );
         }),
-        ("live word", &|s, p, _| {
+        ("live word", &|s, p| {
             s.bind(p, Probe::V, Source::live(0, Map::onto(0.25, 0.25)));
             s.bind(p, Probe::B, Source::live(1, Map::onto(0.5, 0.5)));
-        }),
-        ("audio edge", &|s, p, sine| {
-            s.modulate(sine, Tap::Audio(0), p, Probe::V, Map::onto(0.25, 0.25))
-        }),
-        ("modulation edge", &|s, p, sine| {
-            s.modulate(sine, Sine::WAVE, p, Probe::B, Map::onto(0.5, 0.5))
         }),
     ];
     for (name, edit) in sources {
@@ -2038,7 +1949,7 @@ fn a_constant_from_any_source_equals_the_static_value() {
 
 /// Everything at once: voices with bends through a latent path and a dry one,
 /// summed, through a 16-frame feedback comb, with an oscillator on the sum's
-/// gain and a modulator driving a carrier, all to channel 0.
+/// gain, all to channel 0.
 fn rig(shift: u64) -> Song {
     let mut s = SongBuilder::new(map(shift));
     let t = s.add_as(NodeId(1), tone());
@@ -2048,9 +1959,6 @@ fn rig(shift: u64) -> Song {
     let fir = s.add_as(NodeId(5), Fir);
     let fb = s.add_as(NodeId(6), Thru);
     let d = s.add_as(NodeId(7), Delay { frames: 16 });
-    let m = s.add_as(NodeId(8), Sine { hz: 3.0 });
-    let c = s.add_as(NodeId(9), Carrier);
-    let probe = s.add_as(NodeId(10), Probe);
     s.audio(t, 0, late, 0);
     s.audio(t, 0, dry, 0);
     s.audio(late, 0, sum, 0);
@@ -2071,11 +1979,7 @@ fn rig(shift: u64) -> Song {
             Map::onto(0.5, 1.0),
         ),
     );
-    s.modulate(m, Sine::WAVE, c, Carrier::FREQ, Map::onto(200.0, 300.0));
-    s.bind(probe, Probe::B, Curve::constant(0.0));
     s.output(sum, 0, 0);
-    s.output(c, 0, 0);
-    s.output(probe, 0, 0);
     chord(&mut s, t);
     let bend = Curve::new([
         (Beat::ZERO, 0.0),
@@ -2107,51 +2011,10 @@ fn with_every_feature_in_play_twice_is_bit_equal_and_caller_buffers_do_not_matte
 
 #[test]
 fn r1_t4_every_song_clock_feature_shifted_by_k_frames_shifts_its_output_by_exactly_k() {
-    // The rig without its modulator and carrier: they run on the engine clock
-    // from frame 0, so they do not move with the song.
-    let shifted_of = |shift: u64| {
-        let mut s = SongBuilder::new(map(shift));
-        let t = s.add_as(NodeId(1), tone());
-        let late = s.add_as(NodeId(2), Late { frames: 7 });
-        let dry = s.add_as(NodeId(3), Thru);
-        let sum = s.add_as(NodeId(4), Thru);
-        let fir = s.add_as(NodeId(5), Fir);
-        let fb = s.add_as(NodeId(6), Thru);
-        let d = s.add_as(NodeId(7), Delay { frames: 16 });
-        s.audio(t, 0, late, 0);
-        s.audio(t, 0, dry, 0);
-        s.audio(late, 0, sum, 0);
-        s.audio(dry, 0, sum, 0);
-        s.audio(d, 0, sum, 0);
-        s.audio(sum, 0, fir, 0);
-        s.audio(fir, 0, fb, 0);
-        s.audio(fb, 0, d, 0);
-        s.bind(fb, Thru::GAIN, Curve::constant(0.6));
-        s.bind(
-            sum,
-            Thru::GAIN,
-            Source::lfo(
-                Lfo::new(
-                    Wave::Triangle,
-                    [(Beat::ZERO, b(1, 2)), (Beat::whole(1), b(1, 3))],
-                ),
-                Map::onto(0.5, 1.0),
-            ),
-        );
-        s.output(sum, 0, 0);
-        chord(&mut s, t);
-        let bend = Curve::new([
-            (Beat::ZERO, 0.0),
-            (b(1, 2), 200.0),
-            (Beat::whole(1), -150.0),
-        ]);
-        s.note(t, note(4, b(1, 3), b(3, 2), 440.0).curve(Tone::PITCH, bend));
-        s.build().unwrap()
-    };
-    let base = one(&shifted_of(0), 800);
+    let base = one(&rig(0), 800);
     assert!(peak(&base) > 0.1);
     for k in [1usize, 17, 63] {
-        let shifted = one(&shifted_of(k as u64), 800);
+        let shifted = one(&rig(k as u64), 800);
         assert!(shifted[..k].iter().all(|&x| x == 0.0));
         let d = shifted[k..].iter().zip(&base).position(|(a, b)| a != b);
         assert!(d.is_none(), "k = {k}: first difference at {d:?}");
@@ -2180,29 +2043,6 @@ fn a_gate_driven_by_a_step_curve_closes_on_frame_17_of_a_quantum() {
         "silent from frame 17 on"
     );
     assert!(out[..at + 17].iter().all(|&x| x == 1.0));
-}
-
-#[test]
-fn cross_node_fm_equals_the_same_modulation_inside_one_node() {
-    let mut s = SongBuilder::new(map(0));
-    let m = s.add_as(NodeId(1), Sine { hz: 330.0 });
-    let c = s.add_as(NodeId(2), Carrier);
-    s.modulate(m, Tap::Audio(0), c, Carrier::FREQ, Map::onto(300.0, 500.0));
-    s.output(c, 0, 0);
-    let graph = one(&s.build().unwrap(), 400);
-    let mut s = SongBuilder::new(map(0));
-    let r = s.add_as(
-        NodeId(1),
-        FmRef {
-            hz: 330.0,
-            lo: 300.0,
-            hi: 500.0,
-        },
-    );
-    s.output(r, 0, 0);
-    let inside = one(&s.build().unwrap(), 400);
-    assert_eq!(graph, inside);
-    assert!(peak(&graph) > 0.5);
 }
 
 /// The oscillator's exact value at song frame `f` on a held tempo of
@@ -2827,29 +2667,6 @@ impl Node for LevelNode {
     }
 }
 
-/// Writes `x` to a modulation output whose declared range is `-3e38..=3e38`.
-#[derive(Debug, Clone, PartialEq)]
-struct Wide {
-    x: f32,
-}
-kind!(Wide {
-    hit: NoNotes,
-    ports: {},
-    mods: { WIDE: (-3e38, 3e38) },
-    shape: |_| Shape { audio_out: 1, ..Shape::default() },
-    make: |w, _| WideNode(w.x),
-    playable: |_| true,
-});
-struct WideNode(f32);
-impl Node for WideNode {
-    fn reset(&mut self) {}
-    fn run(&mut self, cx: &mut Run<'_>) -> Activity {
-        let x = self.0;
-        cx.mod_out(Wide::WIDE).fill(x);
-        Activity::Advance
-    }
-}
-
 #[test]
 fn r1_a1_a_missed_readout_after_a_settled_plan_cuts_no_fade() {
     let (mut host, mut e) = start(&tones(&[1, 2, 3, 4]));
@@ -2963,89 +2780,6 @@ fn r1_a4_a_fade_interrupted_continues_from_its_gain_and_a_replaced_source_does_n
         out.iter().all(|&y| (y - 1.0).abs() < 1e-6),
         "the replacement doubled the level"
     );
-}
-
-#[test]
-fn r1_a5_a_changed_modulation_driver_crossfades() {
-    let song = |high: bool| {
-        let mut s = SongBuilder::new(map(0));
-        let p = s.add_as(NodeId(1), Probe);
-        let lo = s.add_as(NodeId(2), Level { v: -1.0, tag: 0 });
-        let hi = s.add_as(NodeId(3), Level { v: 1.0, tag: 0 });
-        s.output(p, 0, 0);
-        s.bind(p, Probe::B, Curve::constant(0.0));
-        let from = if high { hi } else { lo };
-        s.modulate(from, Tap::Audio(0), p, Probe::V, Map::onto(0.0, 1.0));
-        s.build().unwrap()
-    };
-    let (mut host, mut e) = start(&song(false));
-    let mut out = Vec::new();
-    run(&mut e, 10, &mut out);
-    let land = 10 * Q + 7;
-    assert_eq!(host.continue_at(&song(true), at(land as u64)), Ok(()));
-    run(&mut e, 10, &mut out);
-    for i in 0..FADE as usize {
-        let g = i as f32 / FADE as f32;
-        assert!(
-            (out[land + i] - g).abs() < 1e-5,
-            "frame {i}: {}",
-            out[land + i]
-        );
-    }
-}
-
-#[test]
-fn r1_b4_a_mapping_over_a_wide_range_reaches_its_ends() {
-    for (x, want) in [(3e38f32, 1.0f32), (0.0, 0.5), (-3e38, 0.0)] {
-        let mut s = SongBuilder::new(map(0));
-        let p = s.add_as(NodeId(1), Probe);
-        let w = s.add_as(NodeId(2), Wide { x });
-        s.output(p, 0, 0);
-        s.bind(p, Probe::B, Curve::constant(0.0));
-        s.modulate(w, Wide::WIDE, p, Probe::V, Map::onto(0.0, 1.0));
-        let out = one(&s.build().unwrap(), 2);
-        assert_eq!(out[10], want, "x = {x}");
-    }
-}
-
-#[test]
-fn r1_b5_a_delayed_modulation_edge_starts_at_the_port_default() {
-    // The source's range is 0..1 mapped onto 0..1; its path is aligned by 7
-    // frames behind a latent sibling. Before its first sample arrives the
-    // port must read its default, not the mapped 0.
-    let mut s = SongBuilder::new(map(0));
-    let src = s.add_as(NodeId(1), Level { v: 1.0, tag: 0 });
-    let late = s.add_as(NodeId(2), Late { frames: 7 });
-    let p = s.add_as(NodeId(3), Gauge);
-    s.audio(src, 0, late, 0);
-    s.audio(late, 0, p, 0);
-    s.modulate(src, Tap::Audio(0), p, Gauge::G, Map::onto(-1.0, 1.0));
-    s.output(p, 0, 0);
-    let out = one(&s.build().unwrap(), 1);
-    assert!(out[..7].iter().all(|&y| y == 0.5), "{:?}", &out[..8]);
-    assert_eq!(out[7], 1.0);
-}
-
-/// Writes its port `G` (default 0.5, range -1..1) to its output, and takes an input.
-#[derive(Debug, Clone, PartialEq)]
-struct Gauge;
-kind!(Gauge {
-    hit: NoNotes,
-    ports: { G: Ratio = Audio(-1.0, 1.0, 0.5) },
-    shape: |_| Shape { audio_in: 1, audio_out: 1, ..Shape::default() },
-    make: |_, _| GaugeNode,
-    playable: |_| true,
-});
-struct GaugeNode;
-impl Node for GaugeNode {
-    fn reset(&mut self) {}
-    fn run(&mut self, cx: &mut Run<'_>) -> Activity {
-        let g = cx.value(Gauge::G);
-        for (i, o) in cx.output(0).iter_mut().enumerate() {
-            *o = g.at(i);
-        }
-        Activity::Advance
-    }
 }
 
 #[test]
@@ -3201,97 +2935,6 @@ fn r1_f_the_readout_counts_only_fades_still_sounding() {
 }
 
 // Slice 1b review round 1, tests that could not fail (T1-T5).
-
-/// A sine at `hz` on its audio output and one at twice `hz` on its modulation output.
-#[derive(Debug, Clone, PartialEq)]
-struct Twin {
-    hz: f64,
-}
-kind!(Twin {
-    hit: NoNotes,
-    ports: {},
-    mods: { DOUBLE: (-1.0, 1.0) },
-    shape: |_| Shape { audio_out: 1, ..Shape::default() },
-    make: |t, p| TwinNode {
-        one: SineNode { inc: t.hz / f64::from(p.rate), phase: 0.0 },
-        two: SineNode { inc: 2.0 * t.hz / f64::from(p.rate), phase: 0.0 },
-    },
-    playable: |_| true,
-});
-struct TwinNode {
-    one: SineNode,
-    two: SineNode,
-}
-impl Node for TwinNode {
-    fn reset(&mut self) {
-        self.one.phase = 0.0;
-        self.two.phase = 0.0;
-    }
-    fn run(&mut self, cx: &mut Run<'_>) -> Activity {
-        for o in cx.output(0).iter_mut() {
-            *o = self.one.next();
-        }
-        for o in cx.mod_out(Twin::DOUBLE).iter_mut() {
-            *o = self.two.next();
-        }
-        Activity::Advance
-    }
-}
-
-#[test]
-fn r1_t1_fm_through_either_tap_equals_the_same_modulation_inside_one_node() {
-    for (tap, hz) in [(Tap::Audio(0), 330.0), (Tap::Mod(Twin::DOUBLE), 660.0)] {
-        let mut s = SongBuilder::new(map(0));
-        let m = s.add_as(NodeId(1), Twin { hz: 330.0 });
-        let c = s.add_as(NodeId(2), Carrier);
-        s.modulate(m, tap, c, Carrier::FREQ, Map::onto(300.0, 500.0));
-        s.output(c, 0, 0);
-        let graph = one(&s.build().unwrap(), 400);
-        let mut s = SongBuilder::new(map(0));
-        let r = s.add_as(
-            NodeId(1),
-            FmRef {
-                hz,
-                lo: 300.0,
-                hi: 500.0,
-            },
-        );
-        s.output(r, 0, 0);
-        let inside = one(&s.build().unwrap(), 400);
-        assert_eq!(graph, inside, "through the tap carrying {hz} Hz");
-        assert!(peak(&graph) > 0.5);
-    }
-}
-
-#[test]
-fn r1_t1_a_block_rate_port_driven_by_an_edge_takes_the_mapped_value_at_each_quantum_start() {
-    let mut s = SongBuilder::new(map(0));
-    let m = s.add_as(NodeId(1), Twin { hz: 50.0 });
-    let p = s.add_as(NodeId(2), Probe);
-    s.modulate(m, Twin::DOUBLE, p, Probe::B, Map::onto(-10.0, 10.0));
-    s.bind(p, Probe::V, Curve::constant(0.0));
-    s.output(p, 0, 0);
-    let out = one(&s.build().unwrap(), 100);
-    let mut sine = SineNode {
-        inc: 100.0 / f64::from(RATE),
-        phase: 0.0,
-    };
-    let mut changes = 0;
-    for (q, block) in out.chunks(Q).enumerate() {
-        let x = f64::from(sine.next());
-        for _ in 1..Q {
-            sine.next();
-        }
-        let want = (-10.0 + (x + 1.0) * (20.0 / 2.0)) as f32;
-        assert!(
-            block.iter().all(|&y| y == want),
-            "quantum {q}: {} != {want}",
-            block[0]
-        );
-        changes += usize::from(q > 0 && out[q * Q] != out[q * Q - 1]);
-    }
-    assert!(changes > 90, "the driver moves every quantum");
-}
 
 /// A node that plays (0.5 times) its input, pulsed to 1 on each onset, and
 /// logs each onset with its frame.

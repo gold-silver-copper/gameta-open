@@ -24,7 +24,7 @@
 
 use crate::mixer::host::{EngineIo, Readout};
 use crate::mixer::plan::{Body, Dest, EdgeKey, EdgeState, Env, Plan, Slot};
-use crate::song::resolved::{AtTurn, Binding, Lane, NodeEntry, OnsetOut, Target, Written};
+use crate::song::resolved::{AtTurn, Binding, Lane, NodeEntry, OnsetOut, Written};
 use crate::song::{
     Activity, Context, EngineFrame, Event, HORIZON, HitRef, NodeId, NoteId, Occurrence, Plain,
     PortSpec, Q, Rate, Run, Value, What,
@@ -128,7 +128,7 @@ pub(crate) enum Old {
     },
     Bind {
         /// The node and port it drives.
-        to: Dest,
+        to: (NodeId, u16),
         /// The plan whose binding it is, and the node's index in that plan.
         of: u64,
         node: u32,
@@ -150,10 +150,14 @@ impl Fade {
         }
     }
 
-    fn to(&self) -> Dest {
+    /// The node it fades into (none: the output).
+    fn node(&self) -> Option<NodeId> {
         match &self.old {
-            Old::Edge { state, .. } => state.key.to,
-            Old::Bind { to, .. } => *to,
+            Old::Edge { state, .. } => match state.key.to {
+                Dest::Node(id, _) => Some(id),
+                Dest::Master(_) => None,
+            },
+            Old::Bind { to, .. } => Some(to.0),
         }
     }
 
@@ -561,7 +565,7 @@ impl Engine {
                             // weight it had; edges that do not continue fade out.
                             self.rebind(entry.id, k as u32, &fresh.rebound, &mut next.fades);
                             while let Some(st) = old_ins.pop() {
-                                let fade = fade_out(st, &self.t.fades, k as u32);
+                                let fade = fade_out(st, k as u32);
                                 self.keep_fade(&mut next.fades, fade);
                             }
                         }
@@ -614,7 +618,7 @@ impl Engine {
             next.master.iter_mut().for_each(EdgeState::reset);
         } else {
             while let Some(st) = self.t.master.pop() {
-                let fade = fade_out(st, &self.t.fades, 0);
+                let fade = fade_out(st, 0);
                 self.keep_fade(&mut next.fades, fade);
             }
             // Fades already running carry over while their destination stays
@@ -628,11 +632,10 @@ impl Engine {
                     };
                     f.live()
                         && held
-                        && match f.to() {
-                            Dest::Node(id, _) => find(&next.slots, id)
-                                .is_some_and(|k| next.slots.get(k).is_some_and(|s| s.kept)),
-                            Dest::Master(_) => true,
-                        }
+                        && f.node().is_none_or(|id| {
+                            let k = find(&next.slots, id);
+                            k.and_then(|k| next.slots.get(k)).is_some_and(|s| s.kept)
+                        })
                 });
                 if carry {
                     let f = self.t.fades.swap_remove(i);
@@ -672,7 +675,7 @@ impl Engine {
                     _ => Src::Fading(state.serial),
                 };
             }
-            if let Dest::Node(id, _) = f.to()
+            if let Some(id) = f.node()
                 && let Some(k) = find(&next.slots, id)
             {
                 f.dst = k as u32;
@@ -819,7 +822,7 @@ impl Engine {
 
     /// Ports of kept node `id` (index `k` in the new plan) whose driver
     /// changed: a bound source of the old plan fades out from the weight it
-    /// had. (An edge that drove one fades as an edge.)
+    /// had.
     fn rebind(&mut self, id: NodeId, k: u32, rebound: &[bool], fades: &mut Vec<Fade>) {
         let Some((number, ok)) = self.plan.as_ref().and_then(|old| {
             let ok = old.graph.nodes.binary_search_by_key(&id, |n| n.id).ok()?;
@@ -831,17 +834,9 @@ impl Engine {
             let Ok(q) = u16::try_from(p) else {
                 continue;
             };
-            let edge = self
-                .plan
-                .as_ref()
-                .and_then(|old| old.binds.get(ok)?.get(p))
-                .is_some_and(|b| matches!(b, Binding::Edge));
-            if edge {
-                continue;
-            }
             let fade = Fade {
                 old: Old::Bind {
-                    to: Dest::Node(id, Target::Port(q)),
+                    to: (id, q),
                     of: number,
                     node: ok as u32,
                     env: Env {
@@ -1009,10 +1004,11 @@ impl Engine {
             add_into(out.get_mut(usize::from(e.channel)), off, n, &x);
         }
         for f in fades.iter_mut() {
-            let (Dest::Master(channel), true) = (f.to(), f.live()) else {
+            let live = f.live();
+            let Old::Edge { state, src } = &mut f.old else {
                 continue;
             };
-            let Old::Edge { state, src } = &mut f.old else {
+            let (Dest::Master(channel), true) = (state.key.to, live) else {
                 continue;
             };
             let mut x = [0.0f32; Q];
@@ -1065,17 +1061,9 @@ impl Engine {
 }
 
 /// An edge that does not continue, turned into a fade into node `dst` (or
-/// the output): from the gain it has now to silence. An edge into a port
-/// fades from the weight its port's driver had among the fades `fading`.
-fn fade_out(mut state: EdgeState, fading: &[Fade], dst: u32) -> Fade {
-    state.env = match state.key.to {
-        Dest::Node(id, Target::Port(q)) => Env {
-            from: active_weight(fading, id, q),
-            to: 0.0,
-            left: FADE,
-        },
-        _ => state.env.out(),
-    };
+/// the output): from the gain it has now to silence.
+fn fade_out(mut state: EdgeState, dst: u32) -> Fade {
+    state.env = state.env.out();
     Fade {
         old: Old::Edge {
             state,
@@ -1087,10 +1075,9 @@ fn fade_out(mut state: EdgeState, fading: &[Fade], dst: u32) -> Fade {
 
 /// The weight a port's active driver has now: what its fading drivers leave.
 fn active_weight(fades: &[Fade], id: NodeId, port: u16) -> f32 {
-    let to = Dest::Node(id, Target::Port(port));
     let w: f32 = fades
         .iter()
-        .filter(|f| f.live() && f.to() == to)
+        .filter(|f| f.live() && matches!(f.old, Old::Bind { to, .. } if to == (id, port)))
         .map(|f| f.env().gain())
         .sum();
     (1.0 - w).clamp(0.0, 1.0)
@@ -1127,7 +1114,6 @@ fn missing(id: NodeId) -> Slot {
         body: Body::Missing,
         bufs: Vec::new(),
         audio_in: 0,
-        audio_out: 0,
         ports: Vec::new(),
         olds: Vec::new(),
         weights: Vec::new(),
@@ -1258,14 +1244,6 @@ fn add_into(dst: Option<&mut [f32; Q]>, a: usize, m: usize, x: &[f32; Q]) {
     }
 }
 
-/// A port's value from a mapped signal: `x` in `s0..s1` goes linearly onto
-/// `lo..hi` (in `f64`, so no finite range overflows), then is made finite and
-/// clamped to the port's range.
-fn mapped(map: [f32; 4], x: f32, spec: &PortSpec) -> f32 {
-    let [s0, s1, lo, hi] = map.map(f64::from);
-    clean(lo + (f64::from(x) - s0) * ((hi - lo) / (s1 - s0)), spec)
-}
-
 /// A value made finite (a value that is not becomes the port's default) and
 /// clamped to the port's range, then narrowed.
 fn clean(v: f64, spec: &PortSpec) -> f32 {
@@ -1276,19 +1254,19 @@ fn clean(v: f64, spec: &PortSpec) -> f32 {
     }
 }
 
-/// A bound source's value at song frame `sf`: what drives a port, apart from an edge.
+/// A bound source's value at song frame `sf`: what drives a port.
 fn bound_value(binding: Option<&Binding>, spec: &PortSpec, sf: u64, live: &[f32]) -> f32 {
     match binding {
         Some(Binding::Curve(c)) => Value::of(c, sf as i64, 1).at(0),
         Some(Binding::Expr(e)) => clean(e.at(sf, live), spec),
-        Some(Binding::Edge | Binding::Default) | None => spec.default,
+        Some(Binding::Default) | None => spec.default,
     }
 }
 
 /// Gather node `k`'s inputs for frames `a..a + m`: every edge into it, through
-/// its alignment ring and envelope, summed into an audio input or mapped onto
-/// a port; then the drivers fading out of it (edges summed into inputs; edges
-/// and bound sources weighted into a port's fading sum).
+/// its alignment ring and envelope, summed into an audio input; then what
+/// fades out of it (edges summed into inputs, bound sources weighted into a
+/// port's fading sum).
 fn gather(
     slots: &mut [Slot],
     fading: &[Fading],
@@ -1311,8 +1289,7 @@ fn gather(
     }
     for (j, e) in edges.iter().enumerate() {
         let src_k = e.from as usize;
-        if let Target::Input(i) = e.into
-            && src_k != k
+        if src_k != k
             && slots
                 .get(k)
                 .and_then(|s| s.ins.get(j))
@@ -1334,7 +1311,7 @@ fn gather(
                     .and_then(|s| s.bufs.get(usize::from(e.buf)))
                     .and_then(|b| b.get(a..a + m)),
                 dst_slot
-                    .and_then(|s| s.bufs.get_mut(usize::from(i)))
+                    .and_then(|s| s.bufs.get_mut(usize::from(e.into)))
                     .and_then(|b| b.get_mut(a..a + m)),
             ) {
                 for (d, &s) in dst.iter_mut().zip(src) {
@@ -1353,99 +1330,58 @@ fn gather(
         };
         if let Some(x) = x.get_mut(..m) {
             st.align(x);
+            st.shape(x);
         }
-        match e.into {
-            Target::Input(i) => {
-                if let Some(x) = x.get_mut(..m) {
-                    st.shape(x);
-                }
-                add_into(slot.bufs.get_mut(usize::from(i)), a, m, &x);
-            }
-            Target::Port(p) => {
-                let (Some(spec), Some(map)) = (slot.specs.get(usize::from(p)), e.map) else {
-                    continue;
-                };
-                if let Some(dst) = slot
-                    .ports
-                    .get_mut(usize::from(p))
-                    .and_then(|b| b.get_mut(a..a + m))
-                {
-                    for (d, &v) in dst.iter_mut().zip(&x) {
-                        *d = mapped(map, v, spec);
-                    }
-                }
-            }
-        }
+        add_into(slot.bufs.get_mut(usize::from(e.into)), a, m, &x);
     }
-    let olds = &cx.plan.olds;
     for f in fades.iter_mut() {
         if f.dst as usize != k || !f.live() {
             continue;
         }
-        let Dest::Node(_, into) = f.to() else {
-            continue;
-        };
-        let mut x = [0.0f32; Q];
-        if let Old::Edge { state, src } = &mut f.old {
-            copy_from(slots, fading, *src, state.key.buf, a, m, &mut x);
-            if let Some(x) = x.get_mut(..m) {
-                state.align(x);
-            }
-        }
-        let Some(slot) = slots.get_mut(k) else {
-            return;
-        };
-        match (into, &mut f.old) {
-            (Target::Input(i), Old::Edge { state, .. }) => {
-                if let Some(x) = x.get_mut(..m) {
-                    state.shape(x);
-                }
-                add_into(slot.bufs.get_mut(usize::from(i)), a, m, &x);
-            }
-            (Target::Port(p), old) => {
-                let p = usize::from(p);
-                let Some(&spec) = slot.specs.get(p) else {
+        match &mut f.old {
+            Old::Edge { state, src } => {
+                let Dest::Node(_, i) = state.key.to else {
                     continue;
                 };
-                let fresh = slot.fading.get(p) == Some(&false);
-                let (Some(sum), Some(w), Some(seen)) = (
+                let mut x = [0.0f32; Q];
+                copy_from(slots, fading, *src, state.key.buf, a, m, &mut x);
+                if let Some(x) = x.get_mut(..m) {
+                    state.align(x);
+                    state.shape(x);
+                }
+                let slot = slots.get_mut(k);
+                add_into(slot.and_then(|s| s.bufs.get_mut(usize::from(i))), a, m, &x);
+            }
+            Old::Bind { to, of, node, env } => {
+                let p = usize::from(to.1);
+                let Some(slot) = slots.get_mut(k) else {
+                    return;
+                };
+                let (Some(spec), Some(sum), Some(w), Some(seen)) = (
+                    slot.specs.get(p),
                     slot.olds.get_mut(p).and_then(|b| b.get_mut(a..a + m)),
                     slot.weights.get_mut(p).and_then(|b| b.get_mut(a..a + m)),
                     slot.fading.get_mut(p),
                 ) else {
                     continue;
                 };
-                if fresh {
+                if !std::mem::replace(seen, true) {
                     sum.fill(0.0);
                     w.fill(0.0);
                 }
-                *seen = true;
-                match old {
-                    Old::Edge { state, .. } => {
-                        let map = state.key.map.map(f32::from_bits);
-                        for ((s, w), &v) in sum.iter_mut().zip(w.iter_mut()).zip(&x) {
-                            let g = state.env.gain();
-                            *s += g * mapped(map, v, &spec);
-                            *w += g;
-                            state.env.step();
-                        }
-                    }
-                    Old::Bind { of, node, env, .. } => {
-                        let binding = olds
-                            .iter()
-                            .find(|o| o.0 == *of)
-                            .and_then(|o| o.1.get(*node as usize)?.get(p));
-                        let sf = cx.sf + a as u64;
-                        for (i, (s, w)) in sum.iter_mut().zip(w.iter_mut()).enumerate() {
-                            let g = env.gain();
-                            *s += g * bound_value(binding, &spec, sf + i as u64, cx.live);
-                            *w += g;
-                            env.step();
-                        }
-                    }
+                let olds = &cx.plan.olds;
+                let binding = olds
+                    .iter()
+                    .find(|o| o.0 == *of)
+                    .and_then(|o| o.1.get(*node as usize)?.get(p));
+                let sf = cx.sf + a as u64;
+                for (i, (s, w)) in sum.iter_mut().zip(w.iter_mut()).enumerate() {
+                    let g = env.gain();
+                    *s += g * bound_value(binding, spec, sf + i as u64, cx.live);
+                    *w += g;
+                    env.step();
                 }
             }
-            (Target::Input(_), Old::Bind { .. }) => {}
         }
     }
 }
@@ -1520,13 +1456,7 @@ fn value_at(slot: &Slot, binding: Option<&Binding>, p: usize, cx: &Shared, a: us
     let Some(spec) = slot.specs.get(p) else {
         return 0.0;
     };
-    let v = match binding {
-        Some(Binding::Edge) => match slot.ports.get(p).and_then(|b| b.get(a)) {
-            Some(&v) => v,
-            None => spec.default,
-        },
-        other => bound_value(other, spec, cx.sf + a as u64, cx.live),
-    };
+    let v = bound_value(binding, spec, cx.sf + a as u64, cx.live);
     let at = |b: &Vec<[f32; Q]>| b.get(p).and_then(|b| b.get(a)).copied();
     match (slot.fading.get(p), at(&slot.olds), at(&slot.weights)) {
         (Some(true), Some(old), Some(w)) => blend(old, w, v),
@@ -1556,8 +1486,7 @@ fn drive_ports(slot: &mut Slot, binds: &[Binding], cx: &Shared, a: usize, m: usi
         let Some(dst) = ports.get_mut(p).and_then(|b| b.get_mut(a..a + m)) else {
             continue;
         };
-        // An edge's mapped values are there already (from `gather`).
-        if !matches!(binding, Some(Binding::Edge)) && (fades || moving) {
+        if fades || moving {
             let sf = cx.sf + a as u64;
             for (i, d) in dst.iter_mut().enumerate() {
                 *d = bound_value(binding, spec, sf + i as u64, cx.live);
@@ -1629,7 +1558,6 @@ fn process(
         block,
         specs,
         audio_in,
-        audio_out,
         dormant,
         ..
     } = slot;
@@ -1673,16 +1601,7 @@ fn process(
         a,
         m,
     };
-    let mut run = Run::new(
-        EngineFrame(cx.t + a as u64),
-        a,
-        m,
-        evs,
-        ins,
-        outs,
-        *audio_out,
-        &look,
-    );
+    let mut run = Run::new(EngineFrame(cx.t + a as u64), a, m, evs, ins, outs, &look);
     *dormant = node.run(&mut run) == Activity::Dormant;
     r.steals += u64::from(run.steals());
     if run.misused() {
@@ -1710,7 +1629,6 @@ fn run_fading(slot: &mut Slot, cx: &Shared, r: &mut Readout) {
         block,
         specs,
         audio_in,
-        audio_out,
         dormant,
         ..
     } = slot;
@@ -1743,7 +1661,7 @@ fn run_fading(slot: &mut Slot, cx: &Shared, r: &mut Readout) {
         a: 0,
         m: n,
     };
-    let mut run = Run::new(EngineFrame(cx.t), 0, n, &[], ins, outs, *audio_out, &look);
+    let mut run = Run::new(EngineFrame(cx.t), 0, n, &[], ins, outs, &look);
     *dormant = node.run(&mut run) == Activity::Dormant;
     r.steals += u64::from(run.steals());
 }
@@ -1790,7 +1708,7 @@ impl Context for Lookup<'_> {
             (Rate::Audio, Some(Binding::Expr(e))) if e.per_quantum() => Some(Value::One(
                 Plain::Static(clean(e.at(self.sf, self.live), spec)),
             )),
-            (Rate::Audio, Some(Binding::Expr(_) | Binding::Edge)) => buffer(),
+            (Rate::Audio, Some(Binding::Expr(_))) => buffer(),
             (Rate::Audio, Some(Binding::Default) | None) => {
                 Some(Value::One(Plain::Static(spec.default)))
             }

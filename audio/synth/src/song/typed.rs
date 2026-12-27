@@ -2,7 +2,7 @@
 //! hit the node cannot play and a curve in the wrong unit; `build` refuses a
 //! handle or port key forged for a node of another kind.
 
-use crate::song::node::{ModSpec, Node, PortSpec, Prepare, Shape};
+use crate::song::node::{Node, PortSpec, Prepare, Shape};
 use std::fmt::Debug;
 use std::marker::PhantomData;
 
@@ -77,55 +77,6 @@ impl<K, U> Port<K, U> {
     }
 }
 
-/// Modulation output `index` of node type `K`. Made by [`kind!`](crate::song::kind) only.
-pub struct ModOut<K> {
-    index: u16,
-    _of: PhantomData<fn() -> K>,
-}
-
-impl<K> Clone for ModOut<K> {
-    fn clone(&self) -> Self {
-        *self
-    }
-}
-
-impl<K> Copy for ModOut<K> {}
-
-impl<K> ModOut<K> {
-    #[doc(hidden)]
-    pub const fn new(index: u16) -> ModOut<K> {
-        ModOut {
-            index,
-            _of: PhantomData,
-        }
-    }
-
-    pub const fn index(self) -> u16 {
-        self.index
-    }
-}
-
-/// What of node `K` drives a port: an audio output (read as a signal in
-/// `-1..=1`) or a modulation output (in its declared range).
-pub enum Tap<K> {
-    Audio(u16),
-    Mod(ModOut<K>),
-}
-
-impl<K> Clone for Tap<K> {
-    fn clone(&self) -> Self {
-        *self
-    }
-}
-
-impl<K> Copy for Tap<K> {}
-
-impl<K> From<ModOut<K>> for Tap<K> {
-    fn from(m: ModOut<K>) -> Tap<K> {
-        Tap::Mod(m)
-    }
-}
-
 /// The hit of a node that takes no notes (an effect, a delay): no value of it
 /// exists, so a note for such a node does not compile.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -143,11 +94,8 @@ pub trait Kind: PartialEq + Debug + Send + Sync + 'static {
     /// What a player turns on it that is no port: a part planned ahead is
     /// planned with these lines known (as a table of ports, by their words).
     const PLANNED: &'static [PortSpec] = &[];
-    /// The modulation outputs, in key order.
-    const MODS: &'static [ModSpec];
-    /// The node's counted interface. Its `ports` and `mods` are always
-    /// [`Kind::PORTS`] and [`Kind::MODS`]: `SongBuilder::add` puts them there,
-    /// whatever this returns.
+    /// The node's counted interface. Its `ports` are always [`Kind::PORTS`]:
+    /// `SongBuilder::add` puts them there, whatever this returns.
     fn shape(&self) -> Shape;
     fn make(&self, prep: Prepare) -> Box<dyn Node>;
     /// What the node is in a song made dry ([`Song::dry`](crate::song::Song::dry))
@@ -257,8 +205,7 @@ impl<K> NodeRef<K> {
 /// note, said by when the node reads it ([`Read`](crate::song::Read)):
 /// `Strike(lo, hi, default)` at the note's strike, `Held(..)` while it is
 /// held, `Release(..)` through its release; or `Audio(..)` / `Block(..)` for
-/// the node at that [`Rate`](crate::song::Rate)), its modulation outputs (optional, one
-/// typed [`ModOut`] key each with its range), its shape, how to make the
+/// the node at that [`Rate`](crate::song::Rate)), its shape, how to make the
 /// running node, which hits are playable, and optionally which this recipe
 /// plays ([`Kind::plays`]). It writes the [`Kind`] impl and the keys.
 ///
@@ -280,13 +227,11 @@ impl<K> NodeRef<K> {
 ///         LEVEL: Gain = Audio(0.0, 4.0, 1.0),
 ///         BRIGHT: Ratio = Block(0.0, 1.0, 0.5),
 ///     },
-///     mods: { ENV: (0.0, 1.0) },
 ///     shape: |t| Shape { audio_out: 1, tail: t.release, ..Shape::default() },
 ///     make: |_, _| Voices,
 ///     playable: |h| h.0.is_finite() && h.0 > 0.0,
 /// });
 /// assert_eq!(Tone::LEVEL.index(), 1);
-/// assert_eq!(Tone::ENV.index(), 0);
 /// assert_eq!(Tone { release: 9 }.shape().ports[2].rate, Rate::Block);
 /// ```
 #[macro_export]
@@ -295,7 +240,6 @@ macro_rules! kind {
         hit: $hit:ty,
         ports: { $($name:ident : $unit:ty = $scope:ident($lo:expr, $hi:expr, $default:expr $(, dry = $dry:expr)?) $([$($role:ident),* $(,)?])? $(as $word:literal $(own $least:literal $habit:literal)? $(: $says:literal)?)?),* $(,)? },
         $(planned: { $($pword:literal : $punit:ty = ($plo:expr, $phi:expr, $pdefault:expr) $(own $pleast:literal $phabit:literal)? $(: $psays:literal)?),* $(,)? },)?
-        $(mods: { $($mname:ident : ($mlo:expr, $mhi:expr)),* $(,)? },)?
         shape: $shape:expr,
         make: $make:expr,
         playable: $playable:expr
@@ -303,7 +247,6 @@ macro_rules! kind {
     }) => {
         impl $kind {
             $crate::kind!(@keys $kind; 0u16; $($name: $unit),*);
-            $($crate::kind!(@mods $kind; 0u16; $($mname),*);)?
         }
         impl $crate::song::Kind for $kind {
             type Hit = $hit;
@@ -313,14 +256,9 @@ macro_rules! kind {
             const PLANNED: &'static [$crate::song::PortSpec] = &[$($(
                 $crate::kind!(@port Block, planned, $punit, $plo, $phi, $pdefault, $pdefault, [], [$pword $(own $pleast $phabit)? $(: $psays)?])
             ),*)?];
-            const MODS: &'static [$crate::song::ModSpec] = &[$($($crate::song::ModSpec {
-                name: stringify!($mname),
-                lo: $mlo,
-                hi: $mhi,
-            }),*)?];
             fn shape(&self) -> $crate::song::Shape {
                 let shape: fn(&$kind) -> $crate::song::Shape = $shape;
-                $crate::song::Shape { ports: Self::PORTS, mods: Self::MODS, ..shape(self) }
+                $crate::song::Shape { ports: Self::PORTS, ..shape(self) }
             }
             fn make(&self, prep: $crate::song::Prepare) -> Box<dyn $crate::song::Node> {
                 let make: fn(&$kind, $crate::song::Prepare) -> _ = $make;
@@ -379,10 +317,5 @@ macro_rules! kind {
     (@keys $kind:ty; $i:expr; $name:ident: $unit:ty $(, $rest:ident: $ru:ty)*) => {
         pub const $name: $crate::song::Port<$kind, $unit> = $crate::song::Port::new($i);
         $crate::kind!(@keys $kind; $i + 1; $($rest: $ru),*);
-    };
-    (@mods $kind:ty; $i:expr; ) => {};
-    (@mods $kind:ty; $i:expr; $name:ident $(, $rest:ident)*) => {
-        pub const $name: $crate::song::ModOut<$kind> = $crate::song::ModOut::new($i);
-        $crate::kind!(@mods $kind; $i + 1; $($rest),*);
     };
 }

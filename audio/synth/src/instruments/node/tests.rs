@@ -401,7 +401,7 @@ impl<K: Kind> Bench<K> {
                     now: t,
                     frames: n,
                 };
-                let mut run = Run::new(EngineFrame(t), 0, n, &events, &[], &mut bufs, outs, &look);
+                let mut run = Run::new(EngineFrame(t), 0, n, &events, &[], &mut bufs, &look);
                 let activity = node.run(&mut run);
                 heard.steals += run.steals();
                 asleep = activity == Activity::Dormant;

@@ -65,23 +65,14 @@ pub struct NodeEntry {
 }
 
 impl NodeEntry {
-    /// Buffers of a node: audio inputs, audio outputs, modulation outputs.
+    /// Buffers of a node: audio inputs, then audio outputs.
     pub fn buffers(&self) -> usize {
-        usize::from(self.shape.audio_in) + usize::from(self.shape.audio_out) + self.shape.mods.len()
+        usize::from(self.shape.audio_in) + usize::from(self.shape.audio_out)
     }
 }
 
-/// Where an in-edge lands on its destination.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
-pub enum Target {
-    /// Summed into this audio input.
-    Input(u16),
-    /// Drives this node-scope port (one edge per port).
-    Port(u16),
-}
-
-/// An edge into a node: the source node's buffer `buf` (an audio or a
-/// modulation output), delayed by `delay` frames so every path into the
+/// An edge into a node: the source node's buffer `buf` (an audio output),
+/// delayed by `delay` frames so every path into the
 /// destination arrives aligned.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct InEdge {
@@ -89,11 +80,9 @@ pub struct InEdge {
     pub from: u32,
     /// The source's buffer index (past its audio inputs).
     pub buf: u16,
-    pub into: Target,
+    /// The audio input it is summed into.
+    pub into: u16,
     pub delay: u32,
-    /// For a port: the source range `(lo, hi)` and where it goes in the
-    /// port's unit `(lo, hi)`.
-    pub map: Option<[f32; 4]>,
 }
 
 /// An edge into an output channel, delayed to the song's latency.
@@ -162,8 +151,6 @@ pub enum Binding {
     Curve(Vec<(u64, f32)>),
     /// Sources composed (song and engine clocks), evaluated per frame.
     Expr(Expr),
-    /// An in-edge from another node (engine clock: the source's state).
-    Edge,
 }
 
 /// Sources composed by sum and product, constants folded.

@@ -850,7 +850,6 @@ const NARROW: &[PortSpec] = &[PortSpec {
 impl Kind for Hand {
     type Hit = ();
     const PORTS: &'static [PortSpec] = HAND_PORTS;
-    const MODS: &'static [ModSpec] = &[];
     fn shape(&self) -> Shape {
         Shape {
             audio_out: 1,
@@ -885,8 +884,8 @@ fn f6_a_kind_has_one_port_table() {
 
 // Slice 1b: graph power.
 
-/// A node with latency `lat`, one input and output, a per-sample and a
-/// block-rate port, and a modulation output.
+/// A node with latency `lat`, one input and output, a per-sample, a
+/// block-rate and a note-scope port.
 #[derive(Debug, Clone, PartialEq)]
 struct Box1 {
     lat: u32,
@@ -898,7 +897,6 @@ kind!(Box1 {
         SLOW: Ratio = Block(0.0, 1.0, 0.5),
         NOTE: Cents = Held(-100.0, 100.0, 0.0),
     },
-    mods: { ENV: (0.0, 1.0) },
     shape: |b| Shape { audio_in: 1, audio_out: 1, latency: b.lat, ..Shape::default() },
     make: |_, _| Quiet,
     playable: |_| true,
@@ -915,7 +913,7 @@ fn plain() -> SongBuilder {
 }
 
 #[test]
-fn build_refuses_bad_modulation_delays_cycles_and_onsets() {
+fn build_refuses_bad_sources_delays_cycles_and_onsets() {
     let refused = |edit: &dyn Fn(&mut SongBuilder)| {
         let mut s = plain();
         edit(&mut s);
@@ -929,26 +927,12 @@ fn build_refuses_bad_modulation_delays_cycles_and_onsets() {
             s.add_as(NodeId(2), Box1 { lat: 0 }),
         )
     };
-    // A modulation edge to a note-scope port, or to a port key forged with the wrong unit.
-    assert!(bad(2)(refused(&|s| {
-        let (a, z) = pair(s);
-        s.modulate(a, Box1::ENV, z, Box1::NOTE, Map::onto(-10.0, 10.0));
-    })));
+    // A port key forged with the wrong unit.
     assert!(bad(0)(refused(&|s| {
-        let (a, z) = pair(s);
-        s.modulate(
-            a,
-            Box1::ENV,
-            z,
-            Port::<Box1, Hz>::new(0),
-            Map::onto(0.0, 1.0),
-        );
+        let (_, z) = pair(s);
+        s.bind(z, Port::<Box1, Hz>::new(0), Curve::constant(0.5));
     })));
-    // A mapping, an oscillator or a live word reaching outside the port's range.
-    assert!(source(0)(refused(&|s| {
-        let (a, z) = pair(s);
-        s.modulate(a, Tap::Audio(0), z, Box1::DEPTH, Map::onto(0.0, 2.0));
-    })));
+    // An oscillator or a live word reaching outside the port's range.
     assert!(source(1)(refused(&|s| {
         let (_, z) = pair(s);
         s.bind(
@@ -982,11 +966,11 @@ fn build_refuses_bad_modulation_delays_cycles_and_onsets() {
             );
         })));
     }
-    // A port driven by an edge and a source.
+    // A port with two sources.
     assert!(bad(0)(refused(&|s| {
-        let (a, z) = pair(s);
-        s.modulate(a, Box1::ENV, z, Box1::DEPTH, Map::onto(0.0, 1.0));
+        let (_, z) = pair(s);
         s.bind(z, Box1::DEPTH, Curve::constant(0.5));
+        s.bind(z, Box1::DEPTH, Curve::constant(0.6));
     })));
     // A delay of zero frames.
     assert_eq!(
@@ -1009,7 +993,7 @@ fn build_refuses_bad_modulation_delays_cycles_and_onsets() {
             let (a, z) = pair(s);
             let d = s.add_as(NodeId(3), Delay { frames: 8 });
             s.audio(a, 0, z, 0);
-            s.modulate(z, Box1::ENV, a, Box1::DEPTH, Map::onto(0.0, 1.0));
+            s.audio(z, 0, a, 0);
             s.audio(z, 0, d, 0);
             s.audio(d, 0, a, 0);
         }),
@@ -1047,7 +1031,7 @@ fn a_loop_through_a_delay_builds_as_one_group_sliced_by_its_shortest_delay() {
     s.audio(z, 0, d1, 0);
     s.audio(d1, 0, a, 0);
     s.audio(z, 0, d2, 0);
-    s.modulate(d2, Tap::Audio(0), a, Box1::DEPTH, Map::onto(0.0, 1.0));
+    s.audio(d2, 0, a, 0);
     s.audio(z, 0, out, 0);
     s.output(out, 0, 0);
     let song = s.build().unwrap();
@@ -1088,11 +1072,11 @@ fn every_path_is_aligned_to_the_latest_and_the_song_reports_its_latency() {
     s.audio(src, 0, mid, 0);
     s.audio(slow, 0, sum, 0);
     s.audio(mid, 0, sum, 0);
-    s.modulate(src, Box1::ENV, sum, Box1::DEPTH, Map::onto(0.0, 1.0));
+    s.audio(src, 0, sum, 0);
     s.output(sum, 0, 0);
     s.output(mid, 0, 1);
     let song = s.build().unwrap();
-    // Paths to `sum`: slow 30, mid 5, the modulation 0: aligned to 30.
+    // Paths to `sum`: slow 30, mid 5, its own 0: aligned to 30.
     let g = song.graph();
     let delays: Vec<(u32, u32)> = g.ins[3].iter().map(|e| (e.from, e.delay)).collect();
     assert_eq!(delays, [(0, 30), (1, 0), (2, 25)]);
