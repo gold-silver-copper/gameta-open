@@ -79,7 +79,7 @@ pub const SOUNDS: super::sounds::Sounds = &[
         &[super::sounds::Draw::Of(&[
             (
                 "as it was made",
-                &[("spread", 0.9, 1.1), ("level", 0.0, 0.0)],
+                &[("spread", 0.9, 1.1), ("trim", 0.0, 0.0)],
             ),
             (
                 "low, a hand on its chamber",
@@ -88,7 +88,7 @@ pub const SOUNDS: super::sounds::Sounds = &[
                     ("eight", 0.3, 0.5),
                     ("musette", 0.0, 0.0),
                     ("chamber", 0.3, 0.5),
-                    ("level", 0.8, 0.8),
+                    ("trim", 0.8, 0.8),
                 ],
             ),
             (
@@ -98,7 +98,7 @@ pub const SOUNDS: super::sounds::Sounds = &[
                     ("eight", 1.0, 1.0),
                     ("musette", 0.1, 0.3),
                     ("four", 0.5, 0.7),
-                    ("level", -1.8, -1.8),
+                    ("trim", -1.8, -1.8),
                 ],
             ),
             (
@@ -109,7 +109,7 @@ pub const SOUNDS: super::sounds::Sounds = &[
                     ("sixteen", 0.4, 0.6),
                     ("attack", -0.7, -0.4),
                     ("chamber", 0.5, 0.7),
-                    ("level", -2.3, -2.3),
+                    ("trim", -2.3, -2.3),
                 ],
             ),
             (
@@ -119,7 +119,7 @@ pub const SOUNDS: super::sounds::Sounds = &[
                     ("spread", 1.8, 2.6),
                     ("musette", 0.9, 1.0),
                     ("bright", 0.3, 0.6),
-                    ("level", 0.0, 0.0),
+                    ("trim", 0.0, 0.0),
                 ],
             ),
             (
@@ -129,7 +129,7 @@ pub const SOUNDS: super::sounds::Sounds = &[
                     ("four", 0.7, 0.9),
                     ("eight", 1.0, 1.0),
                     ("musette", 0.5, 0.7),
-                    ("level", 0.7, 0.7),
+                    ("trim", 0.7, 0.7),
                 ],
             ),
             (
@@ -138,7 +138,7 @@ pub const SOUNDS: super::sounds::Sounds = &[
                     ("chamber", 0.8, 1.0),
                     ("musette", 0.2, 0.4),
                     ("spread", 0.4, 0.8),
-                    ("level", -3.9, -3.9),
+                    ("trim", -3.9, -3.9),
                 ],
             ),
         ])],
@@ -151,7 +151,7 @@ pub const SOUNDS: super::sounds::Sounds = &[
                 &[
                     ("sixteen", 0.55, 0.65),
                     ("eight", 1.0, 1.0),
-                    ("level", 0.0, 0.0),
+                    ("trim", 0.0, 0.0),
                 ],
             ),
             (
@@ -159,7 +159,7 @@ pub const SOUNDS: super::sounds::Sounds = &[
                 &[
                     ("chamber", 0.85, 1.0),
                     ("four", 0.0, 0.2),
-                    ("level", -3.9, -3.9),
+                    ("trim", -3.9, -3.9),
                 ],
             ),
             (
@@ -169,7 +169,7 @@ pub const SOUNDS: super::sounds::Sounds = &[
                     ("eight", 0.6, 0.8),
                     ("four", 1.0, 1.0),
                     ("chamber", -0.8, -0.5),
-                    ("level", 0.3, 0.3),
+                    ("trim", 0.3, 0.3),
                 ],
             ),
             (
@@ -179,7 +179,7 @@ pub const SOUNDS: super::sounds::Sounds = &[
                     ("eight", 0.3, 0.5),
                     ("four", 0.0, 0.0),
                     ("chamber", 0.4, 0.6),
-                    ("level", -0.4, -0.4),
+                    ("trim", -0.4, -0.4),
                 ],
             ),
             (
@@ -188,7 +188,7 @@ pub const SOUNDS: super::sounds::Sounds = &[
                     ("slot", 0.22, 0.35),
                     ("sixteen", 0.2, 0.4),
                     ("chamber", -0.3, 0.0),
-                    ("level", -2.1, -2.1),
+                    ("trim", -2.1, -2.1),
                 ],
             ),
             (
@@ -199,7 +199,7 @@ pub const SOUNDS: super::sounds::Sounds = &[
                     ("sixteen", 0.0, 0.1),
                     ("four", 0.0, 0.1),
                     ("eight", 1.0, 1.0),
-                    ("level", -0.5, -0.5),
+                    ("trim", -0.5, -0.5),
                 ],
             ),
         ])],
@@ -212,7 +212,7 @@ pub const SOUNDS: super::sounds::Sounds = &[
                 &[
                     ("eight", 1.0, 1.0),
                     ("four", 0.45, 0.55),
-                    ("level", 0.0, 0.0),
+                    ("trim", 0.0, 0.0),
                 ],
             ),
             (
@@ -220,7 +220,7 @@ pub const SOUNDS: super::sounds::Sounds = &[
                 &[
                     ("chamber", 0.85, 1.0),
                     ("four", 0.1, 0.3),
-                    ("level", -3.9, -3.9),
+                    ("trim", -3.9, -3.9),
                 ],
             ),
             (
@@ -229,7 +229,7 @@ pub const SOUNDS: super::sounds::Sounds = &[
                     ("slot", 0.22, 0.35),
                     ("attack", 0.5, 1.0),
                     ("chamber", -0.4, -0.1),
-                    ("level", -1.0, -1.0),
+                    ("trim", -1.0, -1.0),
                 ],
             ),
             (
@@ -240,7 +240,7 @@ pub const SOUNDS: super::sounds::Sounds = &[
                     ("musette", 0.3, 0.5),
                     ("spread", 0.6, 1.2),
                     ("chamber", 0.4, 0.6),
-                    ("level", -2.0, -2.0),
+                    ("trim", -2.0, -2.0),
                 ],
             ),
             (
@@ -249,7 +249,7 @@ pub const SOUNDS: super::sounds::Sounds = &[
                     ("sixteen", 0.7, 0.9),
                     ("four", 0.0, 0.1),
                     ("eight", 0.7, 0.9),
-                    ("level", 1.4, 1.4),
+                    ("trim", 1.4, 1.4),
                 ],
             ),
             (
@@ -258,7 +258,7 @@ pub const SOUNDS: super::sounds::Sounds = &[
                     ("four", 0.0, 0.0),
                     ("eight", 1.0, 1.0),
                     ("chamber", 0.15, 0.3),
-                    ("level", -0.6, -0.6),
+                    ("trim", -0.6, -0.6),
                 ],
             ),
         ])],
@@ -268,7 +268,7 @@ pub const SOUNDS: super::sounds::Sounds = &[
         &[super::sounds::Draw::Of(&[
             (
                 "as it was made",
-                &[("hammer", 0.9, 1.1), ("level", 0.0, 0.0)],
+                &[("hammer", 0.9, 1.1), ("trim", 0.0, 0.0)],
             ),
             (
                 "in the middle, only the note",
@@ -276,7 +276,7 @@ pub const SOUNDS: super::sounds::Sounds = &[
                     ("strike", 0.8, 1.0),
                     ("bloom", 0.2, 0.5),
                     ("ring", 1.2, 1.6),
-                    ("level", -1.2, -1.2),
+                    ("trim", -1.2, -1.2),
                 ],
             ),
             (
@@ -285,7 +285,7 @@ pub const SOUNDS: super::sounds::Sounds = &[
                     ("hammer", 2.6, 3.8),
                     ("knock", 2.0, 3.0),
                     ("strike", -0.3, 0.0),
-                    ("level", 1.4, 1.4),
+                    ("trim", 1.4, 1.4),
                 ],
             ),
             (
@@ -294,7 +294,7 @@ pub const SOUNDS: super::sounds::Sounds = &[
                     ("hammer", 0.3, 0.45),
                     ("strike", 0.3, 0.6),
                     ("knock", 0.2, 0.5),
-                    ("level", -0.7, -0.7),
+                    ("trim", -0.7, -0.7),
                 ],
             ),
             (
@@ -303,7 +303,7 @@ pub const SOUNDS: super::sounds::Sounds = &[
                     ("ring", 0.3, 0.45),
                     ("knock", 2.0, 3.0),
                     ("hammer", 1.5, 2.0),
-                    ("level", 3.8, 3.8),
+                    ("trim", 3.8, 3.8),
                 ],
             ),
             (
@@ -312,7 +312,7 @@ pub const SOUNDS: super::sounds::Sounds = &[
                     ("bloom", 1.8, 2.4),
                     ("ring", 1.1, 1.5),
                     ("spread", 1.5, 2.5),
-                    ("level", -2.6, -2.6),
+                    ("trim", -2.6, -2.6),
                 ],
             ),
         ])],
@@ -443,7 +443,7 @@ crate::song::kind!(Hands {
     hit: Tone,
     ports: {
         PITCH: Semitones = Held(-24.0, 24.0, 0.0) [Pitch],
-        GAIN: Db = Held(-60.0, 12.0, 0.0) [Gain],
+        GAIN: Db = Held(-60.0, 12.0, 0.0) [Gain] as "trim",
         TIMBRE: Ratio = Held(-1.0, 1.0, 0.0) [Timbre] as "bright",
         HAMMER: Ratio = Block(0.25, 4.0, 1.0) [Timbre] as "hammer",
         STRIKE: Ratio = Block(-1.0, 1.0, 0.0) [Timbre] as "strike",

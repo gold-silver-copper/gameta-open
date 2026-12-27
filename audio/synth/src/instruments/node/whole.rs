@@ -23,6 +23,9 @@ use super::{Outs, gain};
 use crate::song::{Activity, Db, Node, Occurrence, Port, Ratio, Run, Semitones, What};
 use dsp::Restore;
 
+/// How much of the way to a new trim is gone in a frame.
+const TRIMS: f32 = 0.002;
+
 /// Notes struck on one frame there is room for over the hands, before they are
 /// counted.
 const CHORD: usize = 16;
@@ -74,6 +77,10 @@ pub(crate) trait Instrument: Restore + Clone + Send + 'static {
     /// Every held note's own values at frame `at`.
     fn hold(&mut self, cx: &Run<'_>, at: usize);
     fn frame(&mut self) -> (f32, f32);
+    /// How loud all of it is, after everything else (a factor).
+    fn trim(&self, _cx: &Run<'_>) -> f32 {
+        1.0
+    }
     /// Whether nothing of it sounds, is held or could be heard to begin.
     fn silent(&self) -> bool;
 }
@@ -97,6 +104,8 @@ pub(crate) struct Whole<I> {
     /// Frames it has been silent, and whether it is as made.
     silent: u32,
     settled: bool,
+    /// How loud it is trimmed, on its way.
+    trim: f32,
     out: Outs<2>,
 }
 
@@ -110,6 +119,7 @@ impl<I: Instrument> Whole<I> {
             hands,
             silent: 0,
             settled: true,
+            trim: 1.0,
             out: Outs::new(),
         }
     }
@@ -138,6 +148,10 @@ impl<I: Instrument> Node for Whole<I> {
     fn run(&mut self, cx: &mut Run<'_>) -> Activity {
         self.it.turn(cx);
         self.settled &= self.it.silent();
+        let trim = self.it.trim(cx);
+        if self.settled {
+            self.trim = trim;
+        }
         let mut events = cx.events().iter().peekable();
         for at in 0..cx.frames() {
             while let Some(e) = events.next_if(|e| e.at as usize <= at) {
@@ -186,6 +200,8 @@ impl<I: Instrument> Node for Whole<I> {
             if !self.settled {
                 self.it.hold(cx, at);
                 (l, r) = self.it.frame();
+                self.trim += TRIMS * (trim - self.trim);
+                (l, r) = (self.trim * l, self.trim * r);
                 if !(l.is_finite() && r.is_finite()) {
                     self.reset();
                     self.it.turn(cx);

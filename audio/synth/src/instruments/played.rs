@@ -349,7 +349,7 @@ impl Played {
             ],
             _ => &[],
         };
-        word.is_empty() || word == "bright" || own.contains(&word)
+        word.is_empty() || matches!(word, "bright" | "trim") || own.contains(&word)
     }
 }
 

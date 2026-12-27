@@ -51,31 +51,23 @@ pub const SOUNDS: super::sounds::Sounds = &[(
         Draw::Of(&[
             (
                 "one choir, as it was made",
-                &[("quill", 0.9, 1.2), ("level", 0.0, 0.0)],
+                &[("quill", 0.9, 1.2), ("trim", 0.0, 0.0)],
             ),
             (
                 "two choirs",
                 &[
                     ("eight", 0.55, 0.65),
                     ("second", 0.6, 0.7),
-                    ("level", -0.7, -0.7),
+                    ("trim", -0.7, -0.7),
                 ],
             ),
             (
                 "with the octave over it",
-                &[
-                    ("eight", 0.35, 0.5),
-                    ("four", 0.9, 1.0),
-                    ("level", 1.4, 1.4),
-                ],
+                &[("eight", 0.35, 0.5), ("four", 0.9, 1.0), ("trim", 1.4, 1.4)],
             ),
             (
                 "under the buff",
-                &[
-                    ("buff", 0.5, 0.8),
-                    ("quill", 0.4, 0.55),
-                    ("level", 0.9, 0.9),
-                ],
+                &[("buff", 0.5, 0.8), ("quill", 0.4, 0.55), ("trim", 0.9, 0.9)],
             ),
             (
                 "the further choir alone",
@@ -83,7 +75,7 @@ pub const SOUNDS: super::sounds::Sounds = &[(
                     ("eight", 0.0, 0.0),
                     ("second", 0.6, 0.7),
                     ("strike", 0.6, 1.0),
-                    ("level", -1.2, -1.2),
+                    ("trim", -1.2, -1.2),
                 ],
             ),
             (
@@ -92,7 +84,7 @@ pub const SOUNDS: super::sounds::Sounds = &[(
                     ("quill", 0.25, 0.3),
                     ("strike", 0.4, 0.7),
                     ("bright", -0.6, -0.3),
-                    ("level", -2.0, -2.0),
+                    ("trim", -2.0, -2.0),
                 ],
             ),
         ]),
@@ -104,7 +96,7 @@ crate::song::kind!(Harpsichord {
     hit: Keyed,
     ports: {
         PITCH: Semitones = Held(-12.0, 12.0, 0.0) [Pitch],
-        GAIN: Db = Held(-60.0, 12.0, 0.0) [Gain],
+        GAIN: Db = Held(-60.0, 12.0, 0.0) [Gain] as "trim",
         TIMBRE: Ratio = Held(-1.0, 1.0, 0.0) [Timbre] as "bright",
         EIGHT: Ratio = Strike(0.0, 1.0, 1.0) [Timbre] as "eight": "what sounds at the written pitch: 0 in, 1 drawn",
         SECOND: Ratio = Strike(0.0, 1.0, 0.0) [Timbre] as "second": "a second string at the same pitch, rounder: 0 in, 1 drawn",

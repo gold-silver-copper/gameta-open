@@ -165,6 +165,11 @@ pub const COMMON: &[(&str, &str, &str)] = &[
     ),
     ("release", "Ratio", "how long it takes to go, times its own"),
     (
+        "trim",
+        "Db",
+        "how loud it is against its own, after all it does",
+    ),
+    (
         "spread",
         "Ratio",
         "how far apart its voices are, times its own",

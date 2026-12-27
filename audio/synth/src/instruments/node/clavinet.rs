@@ -49,14 +49,14 @@ pub const SOUNDS: super::sounds::Sounds = &[(
     &[Draw::Of(&[
         (
             "as it was made",
-            &[("round-pickup", 0.4, 0.6), ("level", 0.0, 0.0)],
+            &[("round-pickup", 0.4, 0.6), ("trim", 0.0, 0.0)],
         ),
         (
             "its pickups against each other",
             &[
                 ("round-pickup", -1.0, -0.7),
                 ("bass", 2.0, 5.0),
-                ("level", -0.3, -0.3),
+                ("trim", -0.3, -0.3),
             ],
         ),
         (
@@ -65,7 +65,7 @@ pub const SOUNDS: super::sounds::Sounds = &[(
                 ("mute", 0.5, 0.7),
                 ("hammer", 1.2, 1.6),
                 ("bass", -4.0, -2.0),
-                ("level", 1.4, 1.4),
+                ("trim", 1.4, 1.4),
             ],
         ),
         (
@@ -75,7 +75,7 @@ pub const SOUNDS: super::sounds::Sounds = &[(
                 ("round-pickup", 0.2, 0.4),
                 ("bass", 3.0, 6.0),
                 ("treble", -3.0, 0.0),
-                ("level", -1.9, -1.9),
+                ("trim", -1.9, -1.9),
             ],
         ),
         (
@@ -83,7 +83,7 @@ pub const SOUNDS: super::sounds::Sounds = &[(
             &[
                 ("hammer", 2.2, 2.8),
                 ("treble", 3.0, 6.0),
-                ("level", -0.4, -0.4),
+                ("trim", -0.4, -0.4),
             ],
         ),
         (
@@ -93,7 +93,7 @@ pub const SOUNDS: super::sounds::Sounds = &[(
                 ("round-pickup", 0.25, 0.4),
                 ("hammer", 1.1, 1.5),
                 ("bass", -8.0, -5.0),
-                ("level", 2.9, 2.9),
+                ("trim", 2.9, 2.9),
             ],
         ),
         (
@@ -104,7 +104,7 @@ pub const SOUNDS: super::sounds::Sounds = &[(
                 ("round-pickup", 0.7, 0.8),
                 ("bass", 3.0, 5.0),
                 ("treble", -6.0, -2.0),
-                ("level", -1.5, -1.5),
+                ("trim", -1.5, -1.5),
             ],
         ),
     ])],
@@ -128,6 +128,7 @@ crate::song::kind!(Clavinet {
         DRIVE: Db = Block(0.0, 36.0, 0.0) [Drive] as "drive",
         BASS: Db = Block(-18.0, 18.0, 0.0) [Timbre] as "bass": "how much bottom its amplifier gives, from its own",
         TREBLE: Db = Block(-18.0, 18.0, 0.0) [Timbre] as "treble": "how much top its amplifier gives, from its own",
+        TRIM: Db = Block(-60.0, 12.0, 0.0) [Gain] as "trim",
     },
     shape: |_| Shape {
         audio_out: 2,
@@ -165,6 +166,11 @@ impl Listed for Clavinet {
 
 impl Instrument for dsp::Clavinet {
     type Hit = Tone;
+
+    /// (After its amplifier, which a note's own level drives.)
+    fn trim(&self, cx: &Run<'_>) -> f32 {
+        super::gain(cx.value(Clavinet::TRIM).at(0))
+    }
 
     fn most(&self) -> usize {
         KEYS
