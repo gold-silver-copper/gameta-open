@@ -386,6 +386,51 @@ fn every_way_is_heard_at_the_line_and_nowhere_else() {
     }
 }
 
+/// A guitar may be in the riff to come for a beat or two: it does not play its
+/// first bar whole in the bar before it, or there is nothing left to come.
+fn a_riff_is_given_away(text: &str) -> Option<String> {
+    let (s, plain) = (
+        written(text).unwrap(),
+        written(&without(text, None).0).unwrap(),
+    );
+    let struck = |s: &play::Song, who: &str, from: f64| -> std::collections::BTreeSet<i64> {
+        (s.music.events.iter())
+            .filter(|e| e.part.as_deref() == Some(who) && matches!(e.what, What::Note { .. }))
+            .map(|e| ((e.at.to_f64() - from) * 16.0).round() as i64)
+            .filter(|k| (0..16).contains(k))
+            .collect()
+    };
+    let lines = edges(&s);
+    for line in lines.iter().skip(1) {
+        for who in ["guitars", "twin"] {
+            let (before, coming) = (struck(&s, who, line - 1.0), struck(&s, who, *line));
+            // (What the scene before plays itself is its own.)
+            let own = before == struck(&plain, who, line - 1.0);
+            if !own && coming.len() > 1 && coming.is_subset(&before) {
+                return Some(format!("{who} play all of bar {} before it", line + 1.0));
+            }
+        }
+    }
+    None
+}
+
+#[test]
+fn iron_gives_no_riff_away() {
+    let all = pages("living", "iron", 60);
+    let wrong: Vec<_> = (all.iter())
+        .filter_map(|(n, text)| Some(format!("{n}: {}", a_riff_is_given_away(text)?)))
+        .collect();
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+    // Planted: the first drop as the listener was given it.
+    let text = super::super::page("living", 98_214).unwrap();
+    assert_eq!(a_riff_is_given_away(&text), None);
+    let at = text.find("(seam opening drop ").unwrap();
+    let whole = lists(&text[at..])[0];
+    let printed = "(seam opening drop (closing-in 4 break guitars twin))";
+    let spoilt = a_riff_is_given_away(&text.replacen(whole, printed, 1));
+    assert!(spoilt.is_some_and(|w| w.contains("bar 5 ")));
+}
+
 /// Hand over hand: one lets go and all the others end the scene; one has begun
 /// the next, with the first of it, while they do.
 #[test]

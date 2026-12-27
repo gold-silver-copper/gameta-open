@@ -255,7 +255,8 @@
 (op all-but-first (l) here (if (< (count l) 2) '(,(called l)) (tail l)))
 (op with-singers (way) here
   (all-but-first (item-by-item (vau (w k all) there (if (< k (+ 2 (count way))) w (if (says way w) '(none) w))) '(stop-short stop-short ,@way lead upper other))))
-; (Whoever has the tune ends it, whoever else stops; and it takes somebody new to
+; (A bed that is named first sounds to the end: it is the one that is held over.
+; Whoever has the tune ends it, whoever else stops; and it takes somebody new to
 ; be there already.)
 (op fitted-way (asked old-cast new-cast tunes) here
   (let how (called asked))
@@ -264,7 +265,7 @@
   (let first-name (+ 2 two))
   (let who (item-by-item (vau (w k all) there
       (if (= k 1) w (if (< (- k 1) first-name) '(none) (if (can-go how w old-cast new-cast tunes) w '(none))))) '(who first ,@way)))
-  (let one-only (+ (is how 'upbeat) (is how 'calls) two (is how 'winds-down) (is how 'spins-back)))
+  (let one-only (+ (* (is how 'hinge) (is (nth who 2) 'held)) (is how 'upbeat) (is how 'calls) two (is how 'winds-down) (is how 'spins-back)))
   (if (is how 'stop-short) (if (< (count who) (count old-cast)) '(stop-short ,(nth way 1) ,@(all-but-first who)) '(none))
     (if (+ (< (count who) 2) (* (is how 'already) (nobody-new who old-cast 2))) '(none)
       '(,how ,(nth way 1) ,@(if two '(up ,(nth way 2)) '(up)) ,@(if one-only '(one ,(nth who 2)) (tail who))))))
