@@ -149,12 +149,24 @@ pub struct Wave {
     /// Low-pass cutoff as a multiple of the note, the extra it opens to at
     /// the start, and how fast that closes (seconds); resonance damping.
     pub cutoff: (f32, f32, f32),
+    /// How far the filter goes up with the note: 1 all the way, 0 not at all.
+    /// (Where it stands on [`ANCHOR`] it stands however far it follows.)
+    pub follow: f32,
     pub q: f32,
     pub vibrato: dsp::Vibrato,
     /// Cents between the twin oscillators (0: one oscillator).
     pub detune: f32,
     pub glide: f32,
     pub gain: f32,
+}
+
+/// The note (Hz) a filter that follows less is held at: the D below middle C.
+pub(crate) const ANCHOR: f32 = 146.83;
+
+/// What a filter that goes `follow` of the way with a note of `hz` stands at, times
+/// what it would if it went all the way.
+pub(crate) fn lean(hz: f32, follow: f32) -> f32 {
+    (hz.max(1.0) / ANCHOR).powf(follow - 1.0)
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -173,6 +185,8 @@ pub struct WaveVoice {
     vib: f32,
     glide_k: f32,
     detune_half: f32,
+    /// What its filter stands at, times where the note would take it ([`lean`]).
+    lean: f32,
 }
 
 impl WaveVoice {
@@ -210,16 +224,25 @@ impl WaveVoice {
             vib: 0.0,
             glide_k,
             detune_half,
+            lean: lean(hz, patch.follow),
         }
     }
 
     pub fn slide(&mut self, hz: f32, vel: f32) {
         self.env.resume();
         self.target = hz;
+        self.lean = lean(hz, self.patch.follow);
         self.vel = self.vel.max(vel * 0.8);
         if self.patch.glide <= 0.0 {
             self.hz = hz;
         }
+    }
+
+    /// What sounds is made as `patch` is, from here on (its envelopes are not).
+    pub fn tone(&mut self, patch: &Wave) {
+        (self.patch.morph, self.patch.cutoff) = (patch.morph, patch.cutoff);
+        (self.patch.q, self.patch.follow) = (patch.q, patch.follow);
+        self.lean = lean(self.target, patch.follow);
     }
 
     pub fn retrigger(&mut self, hz: f32, vel: f32) {
@@ -266,7 +289,7 @@ impl WaveVoice {
             self.phase[1] = (self.phase[1] + hz2 / self.rate).fract();
         }
         let open = p.cutoff.0 + p.cutoff.1 * (-self.t / p.cutoff.2.max(0.01)).exp();
-        let cutoff = hz * open * (0.5 + bright) * (0.6 + 0.6 * self.vel);
+        let cutoff = hz * open * (0.5 + bright) * (0.6 + 0.6 * self.vel) * self.lean;
         let low = super::filter(&mut self.filter, self.rate, s, cutoff, p.q).low;
         low * env * p.gain * (0.35 + 0.65 * self.vel)
     }

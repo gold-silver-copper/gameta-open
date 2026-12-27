@@ -800,3 +800,22 @@ fn a_kick_that_clicks_says_so() {
     }
     assert!(wrong.is_empty(), "{wrong:#?}");
 }
+
+/// A filter that follows its note all the way is where the note takes it, to the bit,
+/// and every wavetable row's own does; one that follows a quarter of the way goes up
+/// half an octave where the note goes up two.
+#[test]
+fn a_filter_follows_as_far_as_it_says() {
+    use crate::instruments::rack::wavetable::{ANCHOR, lean};
+    for pitch in 0..=127 {
+        let all_the_way = lean(dsp::hz(pitch as f32), 1.0);
+        assert_eq!(all_the_way.to_bits(), 1f32.to_bits(), "at {pitch}");
+    }
+    for row in crate::instruments::node::synth::WAVE_PRESETS {
+        assert_eq!(row.sound.follow, 1.0, "{}", row.name);
+    }
+    let up = |follow: f32| (4.0 * lean(4.0 * ANCHOR, follow) / lean(ANCHOR, follow)).log2();
+    assert!((up(1.0) - 2.0).abs() < 1e-4, "{}", up(1.0));
+    assert!((up(0.25) - 0.5).abs() < 1e-4, "{}", up(0.25));
+    assert!(up(0.0).abs() < 1e-4, "{}", up(0.0));
+}
