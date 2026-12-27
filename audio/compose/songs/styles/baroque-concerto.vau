@@ -125,13 +125,13 @@
     (if (= k (count shifts)) (ct-runs last-bar by was edges)
       (ct-spun-on spinnings last-bar shifts many k edges
         (ct-laid (nth spinnings (ct-turn-of k many)) by was edges)))))
-; The last bar from the root of its chord, or from the third over it or under
-; it, in whichever octave it fits and is nearest: a run is not to be broken.
+; The last bar from the root of its chord, or from its third or fifth, in
+; whichever octave it fits and is nearest: a run is not to be broken.
 (op ct-runs (last-bar by was edges) here
   (ct-put last-bar (ct-fittest last-bar by was edges 1 by (ct-misfit last-bar by was edges)) edges))
 (op ct-fittest (last-bar by was edges k best least) here
-  (if (+ (= least 0) (< 5 k)) best
-    (ct-fitter last-bar by was edges k best least (+ by (eval (nth '(by 7 -7 2 -2 -5) k) here)))))
+  (if (+ (= least 0) (< 6 k)) best
+    (ct-fitter last-bar by was edges k best least (+ by (eval (nth '(by 7 -7 2 -5 4 -3) k) here)))))
 (op ct-fitter (last-bar by was edges k best least other) here
   (let now-is (ct-misfit last-bar other was edges))
   (if (< now-is least) (ct-fittest last-bar by was edges (+ k 1) other now-is) (ct-fittest last-bar by was edges (+ k 1) best least)))
@@ -152,7 +152,11 @@
 (op ct-put (known by edges) here
   (let moved-on (if (= by 0) (nth known 4) (fg-stepped (nth known 4) by)))
   (if (+ (< (+ by (ct-of known 1)) (ct-of edges 1)) (< (ct-of edges 2) (+ by (ct-of known 2))))
-    (ct-reached moved-on (ct-of edges 1) (ct-of edges 2)) moved-on))
+    (item-by-item (vau (n k all) there
+      (if (is (called n) '-) n '(,(ct-turned (ct-degree n) (ct-of edges 1) (ct-of edges 2)) ,@n))) moved-on) moved-on))
+; What would go over the top turns there, and comes back as it went.
+(op ct-turned (d low-edge high-edge) here
+  (if (< d low-edge) (- (* -2 (floor (- 0 low-edge))) d) (if (< high-edge d) (- (* 2 (floor high-edge)) d) d)))
 ; Two ways answer each other, twice, and then the next two; or `freely`, each bar
 ; another.
 (op ct-turn-of (k many) here (if (= many 1) k (+ 1 (* 2 (floor (/ (- k 1) 4))) (mod (- k 1) 2))))
