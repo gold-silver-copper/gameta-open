@@ -457,6 +457,11 @@ pub fn named(w: &str) -> Option<Prim> {
     PRIMS.iter().find(|(n, _)| *n == w).map(|(_, p)| *p)
 }
 
+/// (For the clock: a word of its table.)
+pub fn own_name(p: Prim) -> &'static str {
+    PRIMS.iter().find(|(_, q)| std::ptr::fn_addr_eq(*q, p)).map_or("?", |(n, _)| *n)
+}
+
 pub fn words() -> impl Iterator<Item = &'static str> {
     PRIMS.iter().map(|(n, _)| *n)
 }

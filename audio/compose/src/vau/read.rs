@@ -120,6 +120,7 @@ const DEEPEST: u32 = 100;
 
 /// Every tree of `text`, in order; remarks among them.
 pub fn read(file: &str, text: &str) -> Result<Vec<Node>, Fault> {
+    let _c = crate::clock::on("reading", 1);
     let mut r = Reader {
         file: file.into(),
         left: text.chars().peekable(),
@@ -292,6 +293,7 @@ const PAGE: usize = 78;
 /// A page that rewrites itself is read while it plays, all of it at once: it
 /// is laid out close.
 pub fn page(nodes: &[Node]) -> String {
+    let _c = crate::clock::on("laying out", 1);
     if nodes.iter().any(rewrites) {
         return close(nodes);
     }
@@ -322,6 +324,7 @@ const CLOSE: usize = 88;
 /// not all on one, has its own. Trees of a kind follow each other with no
 /// blank line between, and the shortest of them share one.
 pub fn close(nodes: &[Node]) -> String {
+    let _c = crate::clock::on("laying out", 1);
     let mut out = String::new();
     let mut before: Option<&Node> = None;
     let mut col = 0;
