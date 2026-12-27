@@ -57,8 +57,6 @@ struct Under {
     rest: usize,
     /// Bars of three: the fourth beat is written and not heard.
     three: bool,
-    /// The fifth held under all of it, if it is.
-    pedal: Option<i32>,
 }
 
 /// A line on the grid of eighths: what sounds, and whether it begins there.
@@ -277,10 +275,6 @@ impl<'a> Desk<'a> {
                 own += 30.0;
             }
         }
-        // (A half tone over a held fifth passes, and does not stand.)
-        if (self.under.pedal).is_some_and(|q| (p - q).rem_euclid(12) == 1) {
-            own += 70.0 * w;
-        }
         let mut sour = 0.0;
         let mut there = 0u16;
         let lowest = self.others.iter().filter_map(|l| l.at(t)).min();
@@ -288,6 +282,17 @@ impl<'a> Desk<'a> {
             let Some(q) = l.at(t) else { continue };
             there |= 1 << q.rem_euclid(12);
             let mut c = clash(p - q);
+            // (A half step passes, and does not stand on a beat, whoever holds it; nor a
+            // second, where a tune is written against one other: they go together into
+            // other modes, and there it may be a half step.)
+            let near = match (p - q).rem_euclid(12) {
+                1 | 11 => true,
+                2 | 10 => self.others.len() == 1,
+                _ => false,
+            };
+            if near && t.is_multiple_of(2) {
+                own += 200.0 * w;
+            }
             // (One held over from before is let fall to its resolution.)
             if c > 0.0 && !l.struck(t) {
                 let next = (t + 1..t + 5).filter_map(|u| l.at(u)).find(|x| *x != q);
@@ -1301,7 +1306,6 @@ fn before() -> Under {
         fresh: vec![false; LEAD],
         rest: usize::MAX,
         three: false,
-        pedal: None,
     }
 }
 
@@ -1389,9 +1393,6 @@ fn weave(
         }
     }
     parts.sort_by_key(|p| seat(p.0));
-    if parts.iter().any(|p| p.1.word() == Some("pedal")) {
-        under.pedal = Some(key.pitch(5));
-    }
     let mut tunes: Vec<Vec<Written>> = Vec::new();
     for (who, does) in parts {
         if does.word() == Some("rests") {
@@ -1609,10 +1610,11 @@ fn chase(
     let first = said(leader, here)?;
     let long = first.notes.iter().map(|n| n.1).sum::<usize>();
     let mut under = before();
+    let mut held = None;
     let most = match ground {
         Some(g) => {
             let (_, key, chords) = grounds(g, here)?;
-            under.pedal = pedal.then(|| key.pitch(5));
+            held = pedal.then(|| key.pitch(5));
             2 * lay(&mut under, &chords, &key)?
         }
         None => usize::MAX,
@@ -1632,10 +1634,15 @@ fn chase(
     }
     let sounds: Vec<i32> = line.on.iter().flatten().copied().collect();
     let middle = sounds.iter().sum::<i32>() / (sounds.len().max(1) as i32);
-    let desk = Desk::new(&under, vec![&line], middle, vec![middle], true, 0);
+    // (The bass that holds the fifth is a voice as any.)
+    let bass = Line {
+        on: vec![held; all],
+        hit: vec![false; all],
+    };
+    let desk = Desk::new(&under, vec![&line, &bass], middle, vec![middle; 2], true, 0);
     let mut best: Option<(f32, Sounds)> = None;
-    for late in [8, 16] {
-        for by in -3..=3 {
+    for late in [8, 16, 24] {
+        for by in -5..=5 {
             let notes = behind(&first, by, late, most);
             // (On its own step, or as an answer: that is how it is known. And
             // the closer behind the better.)

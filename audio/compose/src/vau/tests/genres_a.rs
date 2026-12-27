@@ -793,8 +793,6 @@ struct Fugue {
     wrong: Vec<String>,
     /// Whether it is itself, at home, when it is said for the last time.
     last_at_home: bool,
-    /// Beats of a flat sixth standing over the held fifth.
-    grating: usize,
 }
 
 /// What a phrase is as bar `at` begins: on the page, or as last rewritten.
@@ -1207,25 +1205,6 @@ fn followed(p: &Played, scenes: &[super::Scene]) -> (Vec<&'static str>, Vec<Stri
     (ways, wrong)
 }
 
-/// Notes of a beat or more a half tone over the fifth the bass is holding.
-fn grating(p: &Played, scenes: &[super::Scene]) -> usize {
-    let lines = parts(&p.song);
-    let held = |s: &super::Scene| {
-        as_it_is(p, "cast", s.from).is_some_and(|c| c.to_string().contains("(bass pedal)"))
-    };
-    let mut out = 0;
-    for s in scenes.iter().filter(|s| held(s)) {
-        for (_, notes) in lines.iter().filter(|l| l.0 != "bass") {
-            out += (notes.iter())
-                .filter(|n| s.from - 1e-6 <= n.0.to_f64() && n.0.to_f64() < s.from + s.bars - 1e-6)
-                .filter(|n| n.1.to_f64() > 0.249)
-                .filter(|n| (n.2.round() as i32 - p.song.key).rem_euclid(12) == 8)
-                .count();
-        }
-    }
-    out
-}
-
 fn fugue(p: &Played, g: &'static Genre, d: Draw, number: u64) -> Option<Fugue> {
     let subject = alone(p, g, d, "subject")?.0;
     let voices: Vec<Vec<(Q, Q, f32)>> = (parts(&p.song).into_iter())
@@ -1273,7 +1252,6 @@ fn fugue(p: &Played, g: &'static Genre, d: Draw, number: u64) -> Option<Fugue> {
             let of = |n: Option<Node>| n.and_then(|n| written_tune(&n, p.song.key));
             of(then).is_some_and(|t| Some(t) == of(as_it_is(p, "subject", -1.0)))
         },
-        grating: grating(p, &scenes),
     })
 }
 
@@ -1834,12 +1812,6 @@ fn marks(g: &'static Genre) -> (Vec<String>, Vec<String>) {
                 home == 1.0,
                 format!("B4 the subject itself, at home, when it is last said {home:.2}"),
             );
-            // (4 of 21, when each voice had the whole song written at once.)
-            let grates = share(&f, |x| x.grating > 0);
-            check(
-                grates <= 0.1,
-                format!("B10 a flat sixth stands over the held fifth in {grates:.2}"),
-            );
             let mut kinds: BTreeMap<&str, usize> = BTreeMap::new();
             for w in f.iter().flat_map(|x| &x.ways) {
                 *kinds.entry(w).or_default() += 1;
@@ -2039,6 +2011,81 @@ fn nobody_is_in_the_way_of_a_held_note() {
         assert_eq!((all, wrong.len()), (3, faults), "{line}: {wrong:?}");
     }
     assert!(!heard("(low (chords (4 2)))").1.is_empty());
+}
+
+/// Where two voices are a half step or its octaves apart on a beat, and still are an
+/// eighth later; and how often the two were the subject and what goes with it,
+/// which nobody is free to change. (Not at the end, which slows.)
+fn rubs(p: &Played) -> (Vec<String>, usize) {
+    let lines = parts(&p.song);
+    let at = |line: &[(Q, Q, f32)], t: f64| {
+        let on = |n: &&(Q, Q, f32)| n.0.to_f64() <= t && t < n.0.to_f64() + n.1.to_f64();
+        line.iter().find(on).map(|n| (n.0, n.2))
+    };
+    let (mut free, mut given) = (Vec::new(), 0);
+    let end = super::scenes(&p.page).last().map_or(0.0, |s| s.from);
+    for t in (0..).map(|k| f64::from(k) / 4.0).take_while(|t| *t < end) {
+        let cast = as_it_is(p, "cast", t).map_or(String::new(), |c| c.to_string());
+        let tied = |who: &str| {
+            ["subject", "counter"]
+                .iter()
+                .any(|does| cast.contains(&format!("({who} {does})")))
+        };
+        let on: Vec<_> = (lines.iter())
+            .filter_map(|(who, l)| Some((who, at(l, t + 1e-3)?, at(l, t + 0.125 + 1e-3)?)))
+            .filter(|(_, now, then)| now == then)
+            .collect();
+        for (k, a) in on.iter().enumerate() {
+            for b in &on[..k] {
+                let apart = (a.1.1 - b.1.1).round().rem_euclid(12.0);
+                match (apart == 1.0 || apart == 11.0, tied(a.0) && tied(b.0)) {
+                    (true, true) => given += 1,
+                    (true, false) => {
+                        let bar = t + 1.0;
+                        free.push(format!(
+                            "bar {bar:.2}: {} {} and {} {}",
+                            a.0, a.1.1, b.0, b.1.1
+                        ));
+                    }
+                    _ => {}
+                }
+            }
+        }
+    }
+    (free, given)
+}
+
+/// No free voice of a fugue stands a half step from another.
+#[test]
+fn nobody_in_a_fugue_stands_a_half_step_from_another() {
+    let g = &GENRES[3];
+    let (mut wrong, mut given, mut songs) = (Vec::new(), 0, 0);
+    for n in 700..900 {
+        let p = played(g, Draw::Kind("fugue"), n).unwrap_or_else(|e| panic!("{e}"));
+        let (free, tied) = rubs(&p);
+        (given, songs) = (given + tied, songs + usize::from(!free.is_empty()));
+        wrong.extend(free.into_iter().map(|w| format!("{n} {w}")));
+    }
+    println!(
+        "RUBS {} in {songs} of 200 fugues; subject and counter {given}",
+        wrong.len()
+    );
+    // Planted: for a beat it is caught, and for an eighth it is not.
+    let mut p = played(g, Draw::Kind("fugue"), 700).unwrap();
+    for (line, caught) in [("(7 1) (1 3)", 1), ("(7 1/2) (1 7/2)", 0)] {
+        p.page = format!(
+            "(song t (bpm 60) (key c major) (players (alto viola) (bass cello))
+(section 1 full 0.6 (alto (tune {line})) (bass (low (tune (1 4))))) (section 1 close 0.4 (bass (low (tune (1 4))))))"
+        );
+        p.song = song("page", &p.page, books::shelf).unwrap();
+        assert_eq!(rubs(&p).0.len(), caught, "{line}");
+    }
+    assert!(
+        wrong.is_empty(),
+        "{}: {:#?}",
+        wrong.len(),
+        &wrong[..wrong.len().min(40)]
+    );
 }
 
 /// The marks and a page of each kind, for whoever is writing them.
