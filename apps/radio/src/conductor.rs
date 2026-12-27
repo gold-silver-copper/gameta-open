@@ -11,6 +11,7 @@ use std::task::Poll;
 use std::time::Duration;
 use synth::mixer::Host;
 use synth::song::{EngineFrame, SongFrame};
+use synth::tape::Needs;
 use web_time::Instant;
 
 /// The producer is already a ring ahead of the device. Allow the host time
@@ -59,6 +60,8 @@ struct Playing<S> {
     zero: u64,
     end: u64,
     starved: bool,
+    /// What it needs of reels that are still being recorded.
+    needs: Needs,
 }
 
 pub struct Conductor<B: Band, S> {
@@ -222,6 +225,7 @@ impl<B: Band, S: Sheet> Conductor<B, S> {
                 }
             };
             self.host.drain();
+            self.hold_back();
             if self
                 .playing
                 .as_ref()
@@ -260,6 +264,16 @@ impl<B: Band, S: Sheet> Conductor<B, S> {
             self.refresh();
             Some(wait)
         })
+    }
+
+    /// The sound goes no further than its reels are recorded.
+    fn hold_back(&mut self) {
+        let until = self.playing.as_mut().and_then(|p| {
+            let until = p.needs.until()?;
+            Some(p.start + until)
+        });
+        let until = until.unwrap_or(u64::MAX);
+        self.stats.until.store(until, Ordering::Release);
     }
 
     fn say(&self, t: Told<B, S>) {
@@ -481,7 +495,9 @@ impl<B: Band, S: Sheet> Conductor<B, S> {
             zero,
             end: zero + length,
             starved: false,
+            needs: Needs::of(&written.song),
         });
+        self.hold_back();
         let asked_at = if target.reason == Reason::Ending {
             None
         } else {
@@ -578,6 +594,7 @@ mod tests {
             zero: 0,
             end: 128 * u64::from(RATE),
             starved: false,
+            needs: Needs::default(),
         });
         c
     }
@@ -768,6 +785,80 @@ mod tests {
         assert_eq!(c.work.len(), 1);
         assert_eq!(c.work[0].tune, 58001);
         assert_eq!(c.writing.as_ref().unwrap().tune, 58501);
+    }
+
+    /// A song whose tape is still being recorded is not played past what is on it: the
+    /// sound stands where the recording does, and goes on with it, and no head has
+    /// come to where nothing was. (The fault: nobody holds it back, and heads do.)
+    #[test]
+    fn a_song_waits_for_its_tape() {
+        use synth::song::Pair;
+        use synth::tape::{Capture, Material, Reach, Recording, Tap, TapeBeat};
+        const BEAT: u64 = RATE as u64 / 2;
+        let heard = |held: bool| {
+            let span = Capture {
+                from: Beat::ZERO,
+                to: Beat::whole(16),
+                tail: Beat::ZERO,
+                tap: Tap::Master,
+            };
+            let mut recording = Recording::new(&test_song(0.5).song, span).unwrap();
+            let taken = recording.taken();
+            let mut s = SongBuilder::new(test_song(0.0).song.map().clone());
+            let mut m = Material::<()>::captured(&mut s, &taken, []).unwrap();
+            let grid = m.grid(TapeBeat::sixteenths(1)).unwrap();
+            let straight = m.straight(&grid, Reach::Span).unwrap();
+            m.write(&mut s, Beat::ZERO, Beat::parts::<4>(1), &straight)
+                .unwrap();
+            let sound: Pair = m.deck().pair();
+            s.output_pair(sound, [0, 1]);
+            let song = s.build().unwrap();
+
+            let (host, engine) = Host::new(&crate::sound::engine_config(RATE)).unwrap();
+            let mut c = conducting();
+            c.host = host;
+            let deck = crate::sound::Deck::new(engine, c.stats.clone(), RATE, |_| {});
+            let begun = Arc::new(AtomicBool::new(true));
+            let (mut feeder, mut tap) = crate::sound::split(deck, c.stats.clone(), RATE, begun);
+            c.route.ask(Ask::Next);
+            c.work.push(Ready {
+                tune: c.route.wanted().unwrap().station.tune,
+                written: Written {
+                    song,
+                    ..test_song(0.0)
+                },
+            });
+            c.land_if_ready();
+            let start = c.playing.as_ref().unwrap().start;
+            let mut stands = Vec::new();
+            let mut block = vec![0.0; 2 * 1024];
+            for turn in 0..1200 {
+                // (It is recorded for a while, not at all for a while, and to its end.)
+                if turn < 40 || turn > 400 {
+                    recording.advance();
+                }
+                if held {
+                    c.hold_back();
+                } else {
+                    c.stats.until.store(u64::MAX, Ordering::Relaxed);
+                }
+                while feeder.feed() {}
+                tap.fill(&mut block);
+                let (at, there) = (c.stats.frame(), taken.reel().recorded());
+                if held && there < taken.reel().frames() {
+                    assert!(at <= start + there, "{at} past {start} + {there}");
+                }
+                if turn == 200 || turn == 400 {
+                    stands.push(at);
+                }
+            }
+            (stands, c.stats.frame() - start, taken.reel().missed())
+        };
+        let (stands, played, missed) = heard(true);
+        assert_eq!(stands.first(), stands.last(), "it did not stand");
+        assert!(played > 16 * BEAT, "it stood for good at {played}");
+        assert_eq!(missed, 0);
+        assert!(heard(false).2 > 0, "nobody would have noticed");
     }
 
     /// Where the output keeps sound ahead a song is written once there is enough of

@@ -81,6 +81,10 @@ pub struct Stats {
     pub ahead: Arc<Ahead>,
     /// The engine frame before which nothing is to be played any more.
     pub cut: AtomicU64,
+    /// The engine frame nothing is rendered past yet: what the song needs there is
+    /// still being recorded ([`synth::tape::Needs`]). What is heard falls silent
+    /// there and goes on from there. (`u64::MAX`: no such frame.)
+    pub until: AtomicU64,
     /// Set to stop the producer.
     pub stop: AtomicBool,
     /// Songs the writer wrote, and the longest and total time it took
@@ -166,6 +170,7 @@ impl Stats {
                 ..Ahead::default()
             }),
             cut: AtomicU64::new(0),
+            until: AtomicU64::new(u64::MAX),
             stop: AtomicBool::new(false),
             writes: AtomicU64::new(0),
             write_worst_ms: AtomicU64::new(0),
@@ -609,6 +614,10 @@ impl Feeder {
     /// A quantum rendered into the ring if it is under its target and has
     /// room for one; whether it had.
     pub fn feed(&mut self) -> bool {
+        let next = self.stats.frame() + synth::song::Q as u64;
+        if next > self.stats.until.load(Ordering::Acquire) {
+            return false;
+        }
         let n = 2 * synth::song::Q;
         let held = 2 * MOST - self.ring.slots();
         if held / 2 + synth::song::Q > self.target() || self.tags.slots() == 0 {
