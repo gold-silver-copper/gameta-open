@@ -480,7 +480,6 @@ pub const SOUNDS: super::sounds::Sounds = &[
                     "harmon mute",
                     &[("harmon", 1.0, 1.0), ("bright", -0.2, 0.6)],
                 ),
-                ("plunger", &[("hand", 0.58, 0.46), ("bright", -0.3, 0.3)]),
             ]),
             Draw::Word("breath", 0.88, 1.25),
             Draw::Word("attack", -0.5, 0.6),
