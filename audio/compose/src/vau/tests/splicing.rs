@@ -1057,6 +1057,20 @@ fn held_back(p: &Piece, bar: f64) -> f32 {
     loud((from, to)) - loud((0.0, 4.0 * bar))
 }
 
+/// Which of these songs of a world are less than 6 LU under their first full scene
+/// at the start.
+fn give_away(world: &str, songs: impl Iterator<Item = u64>) -> Vec<String> {
+    let mut near = Vec::new();
+    for n in songs {
+        let (p, s) = played_in(world, n);
+        let by = held_back(&p, s.meter.to_f64());
+        if by < 6.0 {
+            near.push(format!("{world} {n}: {by:.1}"));
+        }
+    }
+    near
+}
+
 /// No song of metal gives its blast away at the start. (70 did, as it was: all of
 /// the wall from its first bar.)
 #[test]
@@ -1064,16 +1078,26 @@ fn metal_holds_its_blast_back() {
     let page = include_str!("homes/metal-70.vau");
     let p = super::super::piece_of("breakcore", 0, page.into()).unwrap_or_else(|e| panic!("{e}"));
     let was = held_back(&p, 1.0);
-    let mut near = Vec::new();
-    for n in (93_800..93_805).chain([93_079]) {
-        let (p, s) = played_in("metal", n);
-        let by = held_back(&p, s.meter.to_f64());
-        if by < 6.0 {
-            near.push(format!("{n}: {by:.1}"));
-        }
-    }
+    let near = give_away("metal", (93_800..93_805).chain([93_079]));
     assert!(
         was < 6.0 && near.is_empty(),
         "70 as it was {was:.1}; {near:?}"
     );
+}
+
+/// Nor do these, but one in ten of them.
+#[test]
+fn mashcore_and_lolicore_hold_their_drop_back() {
+    for world in ["mashcore", "lolicore"] {
+        let near = give_away(world, 93_300..93_310);
+        assert!(near.len() < 2, "{near:?}");
+    }
+}
+
+#[test]
+fn raggacore_and_neurofunk_hold_their_drop_back() {
+    for world in ["raggacore", "neurofunk"] {
+        let near = give_away(world, 93_300..93_310);
+        assert!(near.len() < 2, "{near:?}");
+    }
 }

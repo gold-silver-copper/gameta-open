@@ -106,8 +106,8 @@
 ; ---- Scenes: each is what one of three is told to be, and then it is said ----
 ; (`toasts` is the line of whoever has the tune.)
 (op raggacore-opening (how long) here
-  '(s (rewrite walk (so ,long open ,(warm-about (if (is how 'cold) 0.78 0.34)))
-        ,@(if (is how 'cold) '(l (but bass)) (if (is how 'dub) '(l (but drums lead)) '(l (but drums bass lead))))) walk))
+  '(s (rewrite walk (so ,long open ,(warm-about 0.32))
+        ,@(if (is how 'yard) '(l (but bass) (given (drums (loud -8 (dark 0.6 (loop break)))))) (if (is how 'dub) '(l (but drums lead)) '(l (but drums bass lead))))) walk))
 ; The walk to a drop; the first time as it is, and then to a version of the toast.
 (op raggacore-walk (d turn) here
   '(s ,@(if d '(e (rewrite theme as-written ,(raggacore-version (* 2 d))) ,(raggacore-chords turn)) '(e))
@@ -190,13 +190,14 @@
   (let said-low (- 1 (is who 'trumpet)))
   (let toasts (if said-low '(lead (loop (low (free theme)))) '(lead (loop (free theme)))))
   ; The riddim, dub, a clash, dub again; and home. (Never three drops on end.)
-  (let ways-in (pick 1 2 3 4))
-  (let how (if (= ways-in 3) 'cold (if (= ways-in 2) (pick 'dub 'cold) (pick 'alone 'dub 'cold))))
-  (let begins '(s ,@(if (< ways-in 4) (raggacore-opening how (if (= ways-in 1) 4 8)) '(s))
-    ,@(if (+ (= ways-in 1) (= ways-in 4)) (raggacore-walk 0 turn) '(s)) ,@(if (+ (= ways-in 2) (= ways-in 4)) (raggacore-climb 0) '(s))))
+  ; (It begins with the skank by itself, or on the bass, or as it is heard from the
+  ; yard, and never as loud as it will be.)
+  (let ways-in (pick 1 2 3))
+  (let begins '(s ,@(raggacore-opening (if (= ways-in 3) 'yard (pick 'alone 'dub 'yard)) (if (= ways-in 1) 4 8))
+    ,@(if (= ways-in 1) (raggacore-walk 0 turn) '(s)) ,@(if (= ways-in 2) (raggacore-climb 0) '(s))))
   (let drop (vau (d clash long) there (raggacore-drop d clash long turn first)))
   (let walks (raggacore-walk 2 turn))
-  (let up (raggacore-climb (+ (= ways-in 2) (= ways-in 4))))
+  (let up (raggacore-climb (= ways-in 2)))
   (let bridge (raggacore-bridge turn))
   (let bones (raggacore-bones turn toasts))
   (let some-long (pick 8 16))

@@ -66,9 +66,10 @@
 ; (Never chords there have been; home has its own.)
 (op lolicore-chords (turn) here '(rewrite way (anew ,@(each k 3 '(bar-chorded theme ,(+ turn k -1))))))
 ; ---- Scenes: each is what one of three is told to be, and then it is said ----
-; The jingle, first thing: alone, or with the broken chords, or on the break at once.
+; The jingle, first thing: alone, or with the broken chords, or on a break as small
+; as itself.
 (op lolicore-opens (long) here
-  '(s ,(pick '(rewrite scene (so ,long open ,(warm-about 0.3)) (but drums keys bass)) '(rewrite scene (so ,long open ,(warm-about 0.3)) (but drums bass)) '(rewrite scene (so ,long open ,(warm-about 0.78)) (but bass))) scene))
+  '(s ,(pick '(rewrite scene (so ,long open ,(warm-about 0.3)) (but drums keys bass)) '(rewrite scene (so ,long open ,(warm-about 0.3)) (but drums bass)) '(rewrite scene (so ,long open ,(warm-about 0.3)) (but bass) (given (drums (loud -10 (dark 0.5 (loop break))))))) scene))
 ; The jingle on the break; the first time as it is. (Nobody holds a breath over
 ; its last note: it is to be heard to its end.)
 (op lolicore-ride (first-time long turn) here
