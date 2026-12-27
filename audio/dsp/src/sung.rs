@@ -615,126 +615,128 @@ pub enum Sing {
     Staccato,
 }
 
-/// One singer: folds and a tract.
-#[derive(Clone)]
-struct Singer {
-    /// The waves towards the lips and back, a section each; the
-    /// sections' widths, where they are going, and the joints' shares.
-    out: [f32; MOST],
-    back: [f32; MOST],
-    wide: [f32; MOST],
-    aim: [f32; MOST],
-    to: [f32; MOST],
-    joint: [f32; MOST],
-    n: usize,
-    looked: u32,
-    /// The vowel the mouth drifts towards (its widths and its evening),
-    /// how far it goes and how often (turns a look), and where in its
-    /// drift it is.
-    near: [f32; MOST],
-    near_even: f32,
-    /// Who sings, how many notes he has sung, and how his choir does.
-    who: Person,
-    sang: u32,
-    manner: Manner,
-    drift_to: f32,
-    wander: f32,
-    wandered: f32,
-    /// The nose: its waves up and down, its joints' shares, how many
-    /// sections it has; the section of the tract it branches off at, how
-    /// far the palate is open; the nostrils' low-pass.
-    up: [f32; NOSE],
-    down: [f32; NOSE],
-    nose_joint: [f32; NOSE],
-    nose_n: usize,
-    velum_at: usize,
-    velum: f32,
-    nostrils: f32,
-    /// The lips' low-pass, and what they last let out (two samples,
-    /// for the rate outside).
-    lips: f32,
-    said: (f32, f32),
-    /// The pockets by the collar: a dip's coefficients and its state.
-    dip: [f32; 4],
-    dipped: (f32, f32),
-    /// The folds: where in their period, how often (Hz) and where that
-    /// is going; the flow's own smoothing.
-    phase: f32,
-    hz: f32,
-    to_hz: f32,
-    /// How fast the pitch goes there, how far under it he still is, its
-    /// fine unrest, and how fast his vibrato turns just now (times).
-    going: f32,
-    under: f32,
-    unrest: f32,
-    turning: f32,
-    /// This pulse: whether it is one the false folds close over, and how
-    /// strong it is.
-    odd: bool,
-    pulse: f32,
-    pulses: White,
-    tilt: f32,
-    /// The breath under them and the effort it is going to; how far the
-    /// folds have caught.
-    press: f32,
-    effort: f32,
-    caught: f32,
-    /// Its vibrato: turn, rate (turns a sample), depth (semitones) and
-    /// where that is going, samples until it starts; its drift.
-    vib: f32,
-    vib_rate: f32,
-    depth: f32,
-    depth_to: f32,
-    waits: u32,
-    drift: (f32, f32),
-    drifts: (f32, f32),
-    drifted: f32,
-    /// The flow's, the lips' and the nostrils' low-passes, as they are now.
-    corners: f32,
-    lip: f32,
-    rim: f32,
-    gap: f32,
-    hiss: f32,
-    /// Its own: cents off, samples late, how fast its folds catch.
-    late: u32,
-    catches: f32,
-    /// Samples since its note began, and those it has left.
-    t: u64,
-    hold: u64,
-    noise: White,
-    level: f32,
-    level_to: f32,
-    follow: f32,
-    /// What evens each vowel's loudness on its tract; the evening as
-    /// it is now (it moves with the tract), and where it is going.
-    evens: [f32; 4],
-    even: f32,
-    eased: f32,
-    even_to: f32,
-    /// The note it sings: which (none: 0), its pitch (MIDI) and how it
-    /// was asked; on the choir's clock, when it began and its written
-    /// end; whether it was let go before that (a hush).
-    id: u64,
-    note: f32,
-    sing: Sing,
-    vowel: Vowel,
-    from: u64,
-    until: u64,
-    cut: bool,
-    /// A note it was given this sample, to begin once all are given.
-    next: Option<Asked>,
-    /// What is asked of him over his own ways; how much of his breath is
-    /// heard past the folds (it goes there gently); how big his throat is.
-    led: Led,
-    air: f32,
-    size: f32,
-    /// Whose note he sings, how it is coloured, its pitch as a ratio; the
-    /// tilt's state, and the vowel last shaped.
-    owner: Option<u64>,
-    shade: Shade,
-    push: f32,
-    tilt_lp: f32,
-    shaped: f32,
+crate::restored! {
+    /// One singer: folds and a tract.
+    #[derive(Clone)]
+    struct Singer {
+        /// The waves towards the lips and back, a section each; the
+        /// sections' widths, where they are going, and the joints' shares.
+        out: [f32; MOST],
+        back: [f32; MOST],
+        wide: [f32; MOST],
+        aim: [f32; MOST],
+        to: [f32; MOST],
+        joint: [f32; MOST],
+        n: usize,
+        looked: u32,
+        /// The vowel the mouth drifts towards (its widths and its evening),
+        /// how far it goes and how often (turns a look), and where in its
+        /// drift it is.
+        near: [f32; MOST],
+        near_even: f32,
+        /// Who sings, how many notes he has sung, and how his choir does.
+        who: Person,
+        sang: u32,
+        manner: Manner,
+        drift_to: f32,
+        wander: f32,
+        wandered: f32,
+        /// The nose: its waves up and down, its joints' shares, how many
+        /// sections it has; the section of the tract it branches off at, how
+        /// far the palate is open; the nostrils' low-pass.
+        up: [f32; NOSE],
+        down: [f32; NOSE],
+        nose_joint: [f32; NOSE],
+        nose_n: usize,
+        velum_at: usize,
+        velum: f32,
+        nostrils: f32,
+        /// The lips' low-pass, and what they last let out (two samples,
+        /// for the rate outside).
+        lips: f32,
+        said: (f32, f32),
+        /// The pockets by the collar: a dip's coefficients and its state.
+        dip: [f32; 4],
+        dipped: (f32, f32),
+        /// The folds: where in their period, how often (Hz) and where that
+        /// is going; the flow's own smoothing.
+        phase: f32,
+        hz: f32,
+        to_hz: f32,
+        /// How fast the pitch goes there, how far under it he still is, its
+        /// fine unrest, and how fast his vibrato turns just now (times).
+        going: f32,
+        under: f32,
+        unrest: f32,
+        turning: f32,
+        /// This pulse: whether it is one the false folds close over, and how
+        /// strong it is.
+        odd: bool,
+        pulse: f32,
+        pulses: White,
+        tilt: f32,
+        /// The breath under them and the effort it is going to; how far the
+        /// folds have caught.
+        press: f32,
+        effort: f32,
+        caught: f32,
+        /// Its vibrato: turn, rate (turns a sample), depth (semitones) and
+        /// where that is going, samples until it starts; its drift.
+        vib: f32,
+        vib_rate: f32,
+        depth: f32,
+        depth_to: f32,
+        waits: u32,
+        drift: (f32, f32),
+        drifts: (f32, f32),
+        drifted: f32,
+        /// The flow's, the lips' and the nostrils' low-passes, as they are now.
+        corners: f32,
+        lip: f32,
+        rim: f32,
+        gap: f32,
+        hiss: f32,
+        /// Its own: cents off, samples late, how fast its folds catch.
+        late: u32,
+        catches: f32,
+        /// Samples since its note began, and those it has left.
+        t: u64,
+        hold: u64,
+        noise: White,
+        level: f32,
+        level_to: f32,
+        follow: f32,
+        /// What evens each vowel's loudness on its tract; the evening as
+        /// it is now (it moves with the tract), and where it is going.
+        evens: [f32; 4],
+        even: f32,
+        eased: f32,
+        even_to: f32,
+        /// The note it sings: which (none: 0), its pitch (MIDI) and how it
+        /// was asked; on the choir's clock, when it began and its written
+        /// end; whether it was let go before that (a hush).
+        id: u64,
+        note: f32,
+        sing: Sing,
+        vowel: Vowel,
+        from: u64,
+        until: u64,
+        cut: bool,
+        /// A note it was given this sample, to begin once all are given.
+        next: Option<Asked>,
+        /// What is asked of him over his own ways; how much of his breath is
+        /// heard past the folds (it goes there gently); how big his throat is.
+        led: Led,
+        air: f32,
+        size: f32,
+        /// Whose note he sings, how it is coloured, its pitch as a ratio; the
+        /// tilt's state, and the vowel last shaped.
+        owner: Option<u64>,
+        shade: Shade,
+        push: f32,
+        tilt_lp: f32,
+        shaped: f32,
+    }
 }
 
 impl Singer {
@@ -1397,27 +1399,29 @@ fn begins(s: &mut Singer, asked: &Asked, inside: f32, nose: f32) {
     }
 }
 
-/// A choir singing: its singers, each with folds and a tract of its
-/// own. Mono; nothing allocates after [`Singers::new`].
-#[derive(Clone)]
-pub struct Singers {
-    choir: Choir,
-    rate: f32,
-    /// The tract's rate inside is the rate over this.
-    over: u32,
-    step: u32,
-    /// The singers: `count` a part, part by part.
-    singers: Vec<Singer>,
-    count: usize,
-    /// Samples run, and the notes given so far.
-    now: u64,
-    ids: u64,
-    /// The notes struck this sample, not yet given their singers.
-    asked: [Option<Asked>; ASKED],
-    waiting: usize,
-    hand: usize,
-    steals: u32,
-    tilt_a: f32,
+crate::restored! {
+    /// A choir singing: its singers, each with folds and a tract of its
+    /// own. Mono; nothing allocates after [`Singers::new`].
+    #[derive(Clone)]
+    pub struct Singers {
+        choir: Choir,
+        rate: f32,
+        /// The tract's rate inside is the rate over this.
+        over: u32,
+        step: u32,
+        /// The singers: `count` a part, part by part.
+        singers: Vec<Singer>,
+        count: usize,
+        /// Samples run, and the notes given so far.
+        now: u64,
+        ids: u64,
+        /// The notes struck this sample, not yet given their singers.
+        asked: [Option<Asked>; ASKED],
+        waiting: usize,
+        hand: usize,
+        steals: u32,
+        tilt_a: f32,
+    }
 }
 
 /// A note that sounds, as those who settle the next ones see it.
@@ -2053,105 +2057,6 @@ impl Singers {
         out
     }
 }
-crate::restore_fields!(Singers {
-    choir,
-    rate,
-    over,
-    step,
-    singers,
-    count,
-    now,
-    ids,
-    asked,
-    waiting,
-    hand,
-    steals,
-    tilt_a
-});
-crate::restore_fields!(Singer {
-    out,
-    back,
-    wide,
-    aim,
-    to,
-    joint,
-    n,
-    looked,
-    near,
-    near_even,
-    who,
-    sang,
-    manner,
-    drift_to,
-    wander,
-    wandered,
-    up,
-    down,
-    nose_joint,
-    nose_n,
-    velum_at,
-    velum,
-    nostrils,
-    lips,
-    said,
-    dip,
-    dipped,
-    phase,
-    hz,
-    to_hz,
-    going,
-    under,
-    unrest,
-    turning,
-    odd,
-    pulse,
-    pulses,
-    tilt,
-    press,
-    effort,
-    caught,
-    vib,
-    vib_rate,
-    depth,
-    depth_to,
-    waits,
-    drift,
-    drifts,
-    drifted,
-    corners,
-    lip,
-    rim,
-    gap,
-    hiss,
-    late,
-    catches,
-    t,
-    hold,
-    noise,
-    level,
-    level_to,
-    follow,
-    evens,
-    even,
-    eased,
-    even_to,
-    id,
-    note,
-    sing,
-    vowel,
-    from,
-    until,
-    cut,
-    next,
-    push,
-    led,
-    air,
-    size,
-    owner,
-    shade,
-    tilt_lp,
-    shaped
-});
 crate::restore_copy!(Choir);
 crate::restore_copy!(Asked);
 crate::restore_copy!(Sounds);

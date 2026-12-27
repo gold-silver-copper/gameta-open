@@ -731,24 +731,19 @@ fn let_out(lets: &Lets, hz: f32) -> f32 {
     power.sqrt()
 }
 
-/// One way out, worked out: what it sends back and lets out for a click,
-/// oldest first (as the rings' windows are dotted with them), and of sines.
-#[derive(Clone)]
-struct Out {
-    back: Vec<f32>,
-    gone: Vec<f32>,
-    sines: Vec<[f32; 4]>,
-    lets: Lets,
-    /// How many of its taps are any, the latest ones.
-    long: usize,
+crate::restored! {
+    /// One way out, worked out: what it sends back and lets out for a click,
+    /// oldest first (as the rings' windows are dotted with them), and of sines.
+    #[derive(Clone)]
+    struct Out {
+        back: Vec<f32>,
+        gone: Vec<f32>,
+        sines: Vec<[f32; 4]>,
+        lets: Lets,
+        /// How many of its taps are any, the latest ones.
+        long: usize,
+    }
 }
-crate::restore_fields!(Out {
-    back,
-    gone,
-    sines,
-    lets,
-    long
-});
 
 /// The ways out of one bell: worked out once for its shape and rate and never
 /// changed, so whoever has such a bell has the same ones.
@@ -844,40 +839,29 @@ fn taps(rate: f32, patch: &Patch) -> usize {
     ((4.0 * patch.flare / C + 0.008) * rate) as usize + 64
 }
 
-/// The bell as it is now: a mix of ways, and the mix it is moving to.
-#[derive(Clone)]
-struct Bell {
-    ways: Ways,
-    /// What it sends back and lets out now, and by the end of this move.
-    now: [Vec<f32>; 2],
-    to: [Vec<f32>; 2],
-    /// How many of those taps are any, now and by then.
-    long: [usize; 2],
-    /// Samples of the move left (0: at rest), and where the hand and the
-    /// mutes are.
-    left: u32,
-    at: [f32; 4],
-    own_hand: f32,
-    sines: Sines,
-    /// Those of the bell as the player has it who asks for nothing.
-    own: Sines,
-    /// What it lets out at so many places now, and as the player has it.
-    lets: Lets,
-    own_lets: Lets,
+crate::restored! {
+    /// The bell as it is now: a mix of ways, and the mix it is moving to.
+    #[derive(Clone)]
+    struct Bell {
+        ways: Ways,
+        /// What it sends back and lets out now, and by the end of this move.
+        now: [Vec<f32>; 2],
+        to: [Vec<f32>; 2],
+        /// How many of those taps are any, now and by then.
+        long: [usize; 2],
+        /// Samples of the move left (0: at rest), and where the hand and the
+        /// mutes are.
+        left: u32,
+        at: [f32; 4],
+        own_hand: f32,
+        sines: Sines,
+        /// Those of the bell as the player has it who asks for nothing.
+        own: Sines,
+        /// What it lets out at so many places now, and as the player has it.
+        lets: Lets,
+        own_lets: Lets,
+    }
 }
-crate::restore_fields!(Bell {
-    ways,
-    now,
-    to,
-    left,
-    at,
-    own_hand,
-    sines,
-    own,
-    lets,
-    own_lets,
-    long
-});
 
 /// How much of each way a hand (0 out, 1 stopped; `own` where the player has
 /// it) and so much of each mute make.
@@ -1169,109 +1153,111 @@ struct Tube {
     heard: f32,
 }
 
-/// One player: lips, a mouthpiece and a tube.
-#[derive(Clone)]
-struct Player {
-    /// The wave on its way out to the bell (as it will reach it, a slot
-    /// a sample from now on), and on its way back.
-    out: Ring<f32>,
-    back: Ring<f32>,
-    /// What has reached the bell, as long as the bell's taps.
-    bell: Ring<f32>,
-    tube: Tube,
-    /// The tube's length now, both ways in samples (a slide on its way to
-    /// the note's), how much it grows a sample and for how many more.
-    round: f32,
-    longer: f32,
-    sliding: u32,
-    /// Which of the tube's resonances the lips are locked to.
-    mode: u32,
-    /// What no player holds still: the breath's own drift and the lips',
-    /// each about nothing.
-    drift: [f32; 2],
-    /// Where the rolled tongue, the growling throat and the singing voice
-    /// are, in turns; and how the area between the lips grows with how far
-    /// they are apart (1 as a slit, 2 as a diamond).
-    roll: [f32; 3],
-    grows: f32,
-    /// How far its lips wander.
-    wanders: f32,
-    /// The unevenness of its breath now.
-    rush: f32,
-    /// How many times a second this note is rocked, vibrato asked.
-    rocks: f32,
-    lp: f32,
-    /// The note that sounds or is being moved to (Hz), and the lips' own
-    /// frequency over it.
-    note: f32,
-    hz: f32,
-    /// The lips: where they are (m, shut under zero), how fast they
-    /// move, their frequency now and where it is going (a ratio a
-    /// sample, and the samples left).
-    x: f32,
-    v: f32,
-    lip: f32,
-    glide: f32,
-    glide_left: u32,
-    /// The lips as set for the note: the gap's width (m), their
-    /// stiffness (the pressure that moves them a metre), how sharp
-    /// their resonance is, and how far apart they are held at the
-    /// note's full breath (m).
-    width: f32,
-    stiff: f32,
-    q: f32,
-    apart: f32,
-    /// The ear: how far it has leant the tube and the lips, and how far
-    /// the tube was lengthened to begin with; what it hears of the
-    /// cup's pressure (the note and what is near it, not its harmonics);
-    /// the last sample of that and the samples since it last rose
-    /// through nothing.
-    lean: f32,
-    pulled: f32,
-    bend: f32,
-    ear: Biquad,
-    last: f32,
-    since: f32,
-    /// The mouthpiece: the pressure in the cup and the flow in the
-    /// throat.
-    cup: f32,
-    flow: f32,
-    /// The breath: the pressure in the mouth now, the note's own, and
-    /// how fast a tongued start reaches it.
-    mouth: f32,
-    press: f32,
-    tongue: f32,
-    /// How much of the breath the tongue lets go at once.
-    bite: f32,
-    /// And the seconds in which it is blown up to the rest.
-    opens: f32,
-    breath: Breath,
-    vib: Rock,
-    /// Samples since the note began, those it lasts, those it has left
-    /// and those a short note is blown.
-    t: u64,
-    long: u64,
-    hold: u64,
-    short: u64,
-    /// Samples the tongue is still shut for.
-    shut: u32,
-    /// How far from the note the ear still takes what it hears for the
-    /// note (a logarithm of pitch): three quarters of the way to the
-    /// tube's next resonance at the most, so it never leans another
-    /// resonance onto the note.
-    window: f32,
-    /// The last part of the wave sent to the bell: how many samples
-    /// from now it reaches it, and its pressure.
-    ahead: f32,
-    was: f32,
-    /// What a listener gets of this note's pressure at the bell; and how much
-    /// nearer the listener is for what is in the bell, now and soon.
-    level: f32,
-    near: f32,
-    near_to: f32,
-    noise: White,
-    follow: f32,
-    age: u64,
+crate::restored! {
+    /// One player: lips, a mouthpiece and a tube.
+    #[derive(Clone)]
+    struct Player {
+        /// The wave on its way out to the bell (as it will reach it, a slot
+        /// a sample from now on), and on its way back.
+        out: Ring<f32>,
+        back: Ring<f32>,
+        /// What has reached the bell, as long as the bell's taps.
+        bell: Ring<f32>,
+        tube: Tube,
+        /// The tube's length now, both ways in samples (a slide on its way to
+        /// the note's), how much it grows a sample and for how many more.
+        round: f32,
+        longer: f32,
+        sliding: u32,
+        /// Which of the tube's resonances the lips are locked to.
+        mode: u32,
+        /// What no player holds still: the breath's own drift and the lips',
+        /// each about nothing.
+        drift: [f32; 2],
+        /// Where the rolled tongue, the growling throat and the singing voice
+        /// are, in turns; and how the area between the lips grows with how far
+        /// they are apart (1 as a slit, 2 as a diamond).
+        roll: [f32; 3],
+        grows: f32,
+        /// How far its lips wander.
+        wanders: f32,
+        /// The unevenness of its breath now.
+        rush: f32,
+        /// How many times a second this note is rocked, vibrato asked.
+        rocks: f32,
+        lp: f32,
+        /// The note that sounds or is being moved to (Hz), and the lips' own
+        /// frequency over it.
+        note: f32,
+        hz: f32,
+        /// The lips: where they are (m, shut under zero), how fast they
+        /// move, their frequency now and where it is going (a ratio a
+        /// sample, and the samples left).
+        x: f32,
+        v: f32,
+        lip: f32,
+        glide: f32,
+        glide_left: u32,
+        /// The lips as set for the note: the gap's width (m), their
+        /// stiffness (the pressure that moves them a metre), how sharp
+        /// their resonance is, and how far apart they are held at the
+        /// note's full breath (m).
+        width: f32,
+        stiff: f32,
+        q: f32,
+        apart: f32,
+        /// The ear: how far it has leant the tube and the lips, and how far
+        /// the tube was lengthened to begin with; what it hears of the
+        /// cup's pressure (the note and what is near it, not its harmonics);
+        /// the last sample of that and the samples since it last rose
+        /// through nothing.
+        lean: f32,
+        pulled: f32,
+        bend: f32,
+        ear: Biquad,
+        last: f32,
+        since: f32,
+        /// The mouthpiece: the pressure in the cup and the flow in the
+        /// throat.
+        cup: f32,
+        flow: f32,
+        /// The breath: the pressure in the mouth now, the note's own, and
+        /// how fast a tongued start reaches it.
+        mouth: f32,
+        press: f32,
+        tongue: f32,
+        /// How much of the breath the tongue lets go at once.
+        bite: f32,
+        /// And the seconds in which it is blown up to the rest.
+        opens: f32,
+        breath: Breath,
+        vib: Rock,
+        /// Samples since the note began, those it lasts, those it has left
+        /// and those a short note is blown.
+        t: u64,
+        long: u64,
+        hold: u64,
+        short: u64,
+        /// Samples the tongue is still shut for.
+        shut: u32,
+        /// How far from the note the ear still takes what it hears for the
+        /// note (a logarithm of pitch): three quarters of the way to the
+        /// tube's next resonance at the most, so it never leans another
+        /// resonance onto the note.
+        window: f32,
+        /// The last part of the wave sent to the bell: how many samples
+        /// from now it reaches it, and its pressure.
+        ahead: f32,
+        was: f32,
+        /// What a listener gets of this note's pressure at the bell; and how much
+        /// nearer the listener is for what is in the bell, now and soon.
+        level: f32,
+        near: f32,
+        near_to: f32,
+        noise: White,
+        follow: f32,
+        age: u64,
+    }
 }
 
 impl Player {
@@ -1558,34 +1544,36 @@ impl Player {
     }
 }
 
-/// A brass instrument: players, each with lips on a tube of their own
-/// and its bell. Mono; nothing allocates after [`Brass::new`].
-#[derive(Clone)]
-pub struct Brass {
-    patch: Patch,
-    horn: Horn,
-    players: Vec<Player>,
-    bell: Bell,
-    /// The bell turned away: a low-pass, and its state.
-    aside: f32,
-    /// The beam: what is under it, and the pole of that low-pass.
-    beam: f32,
-    beam_pole: f32,
-    /// How much more of what is over it stands in the beam, and the pole that
-    /// takes the top off a bell that points elsewhere, as it points now.
-    beams: f32,
-    aside_pole: f32,
-    /// What has reached the players' bells, each as near as it is heard
-    /// from (as a player's own), and the samples since any of them sounded.
-    reached: Ring<f32>,
-    quiet: usize,
-    /// What the bell lets out of the middle note of the range, for each
-    /// pascal of it in the cup: what every note's is evened to.
-    middle: f32,
-    clock: u64,
-    /// The lowest and the highest pitch it plays, in Hz.
-    reach: (f32, f32),
-    jitter: White,
+crate::restored! {
+    /// A brass instrument: players, each with lips on a tube of their own
+    /// and its bell. Mono; nothing allocates after [`Brass::new`].
+    #[derive(Clone)]
+    pub struct Brass {
+        patch: Patch,
+        horn: Horn,
+        players: Vec<Player>,
+        bell: Bell,
+        /// The bell turned away: a low-pass, and its state.
+        aside: f32,
+        /// The beam: what is under it, and the pole of that low-pass.
+        beam: f32,
+        beam_pole: f32,
+        /// How much more of what is over it stands in the beam, and the pole that
+        /// takes the top off a bell that points elsewhere, as it points now.
+        beams: f32,
+        aside_pole: f32,
+        /// What has reached the players' bells, each as near as it is heard
+        /// from (as a player's own), and the samples since any of them sounded.
+        reached: Ring<f32>,
+        quiet: usize,
+        /// What the bell lets out of the middle note of the range, for each
+        /// pascal of it in the cup: what every note's is evened to.
+        middle: f32,
+        clock: u64,
+        /// The lowest and the highest pitch it plays, in Hz.
+        reach: (f32, f32),
+        jitter: White,
+    }
 }
 
 impl Brass {
@@ -2108,80 +2096,6 @@ impl Brass {
         self.aside
     }
 }
-crate::restore_fields!(Brass {
-    patch,
-    horn,
-    players,
-    bell,
-    aside,
-    beam,
-    beam_pole,
-    beams,
-    aside_pole,
-    reached,
-    quiet,
-    middle,
-    clock,
-    reach,
-    jitter
-});
-crate::restore_fields!(Player {
-    out,
-    back,
-    bell,
-    tube,
-    round,
-    longer,
-    sliding,
-    mode,
-    drift,
-    roll,
-    grows,
-    wanders,
-    rush,
-    rocks,
-    lp,
-    note,
-    hz,
-    x,
-    v,
-    lip,
-    glide,
-    glide_left,
-    width,
-    stiff,
-    q,
-    apart,
-    lean,
-    pulled,
-    bend,
-    ear,
-    last,
-    since,
-    cup,
-    flow,
-    mouth,
-    press,
-    tongue,
-    bite,
-    opens,
-    breath,
-    vib,
-    t,
-    long,
-    hold,
-    short,
-    shut,
-    window,
-    ahead,
-    was,
-    level,
-    near,
-    near_to,
-    noise,
-    follow,
-    age
-});
 crate::restore_copy!(Patch);
 crate::restore_copy!(Horn);
 crate::restore_copy!(Tube);

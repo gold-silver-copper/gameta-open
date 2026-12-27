@@ -390,55 +390,57 @@ struct Tube {
     heard: f32,
 }
 
-/// One player: a mouth and a tube.
-#[derive(Clone)]
-struct Player {
-    /// The wave on its way down from the mouth to the vent and from the
-    /// vent to the holes, and on its way back up.
-    down: [Ring<f32>; 2],
-    up: [Ring<f32>; 2],
-    /// A cone's stub, and a jet on its way across.
-    stub: Ring<f32>,
-    jet: Ring<f32>,
-    tube: Tube,
-    /// The filters' states: the holes, the walls, the mouth hole's own
-    /// end, the reed's lag.
-    holes: f32,
-    walls: f32,
-    lip: f32,
-    reed: f32,
-    swung: f32,
-    /// The note that sounds (Hz), the pressure in the mouthpiece and
-    /// how wide the reed stands open for the note.
-    note: f32,
-    p: f32,
-    gape: f32,
-    /// The ear: how far it has trimmed the tube, what it hears, the last
-    /// sample of that and the samples since it last rose through nothing.
-    lean: f32,
-    ear: Biquad,
-    last: f32,
-    since: f32,
-    /// The breath now, the note's own, and how fast a tongued start
-    /// reaches it.
-    mouth: f32,
-    press: f32,
-    tongue: f32,
-    breath: Breath,
-    /// The breath a tongued note starts with.
-    pushed: f32,
-    vib: Rock,
-    /// Samples since the note began, those it has left, those a short
-    /// note is blown, those the tongue is shut for, those its push lasts.
-    t: u64,
-    hold: u64,
-    short: u64,
-    shut: u32,
-    burst: u64,
-    level: f32,
-    noise: White,
-    follow: f32,
-    age: u64,
+crate::restored! {
+    /// One player: a mouth and a tube.
+    #[derive(Clone)]
+    struct Player {
+        /// The wave on its way down from the mouth to the vent and from the
+        /// vent to the holes, and on its way back up.
+        down: [Ring<f32>; 2],
+        up: [Ring<f32>; 2],
+        /// A cone's stub, and a jet on its way across.
+        stub: Ring<f32>,
+        jet: Ring<f32>,
+        tube: Tube,
+        /// The filters' states: the holes, the walls, the mouth hole's own
+        /// end, the reed's lag.
+        holes: f32,
+        walls: f32,
+        lip: f32,
+        reed: f32,
+        swung: f32,
+        /// The note that sounds (Hz), the pressure in the mouthpiece and
+        /// how wide the reed stands open for the note.
+        note: f32,
+        p: f32,
+        gape: f32,
+        /// The ear: how far it has trimmed the tube, what it hears, the last
+        /// sample of that and the samples since it last rose through nothing.
+        lean: f32,
+        ear: Biquad,
+        last: f32,
+        since: f32,
+        /// The breath now, the note's own, and how fast a tongued start
+        /// reaches it.
+        mouth: f32,
+        press: f32,
+        tongue: f32,
+        breath: Breath,
+        /// The breath a tongued note starts with.
+        pushed: f32,
+        vib: Rock,
+        /// Samples since the note began, those it has left, those a short
+        /// note is blown, those the tongue is shut for, those its push lasts.
+        t: u64,
+        hold: u64,
+        short: u64,
+        shut: u32,
+        burst: u64,
+        level: f32,
+        noise: White,
+        follow: f32,
+        age: u64,
+    }
 }
 
 impl Player {
@@ -675,18 +677,20 @@ impl Player {
     }
 }
 
-/// A woodwind: players, each with a mouth on a tube of its own. Mono;
-/// nothing allocates after [`Wind::new`].
-#[derive(Clone)]
-pub struct Wind {
-    patch: Patch,
-    shop: Shop,
-    players: Vec<Player>,
-    clock: u64,
-    /// What the holes let out of the middle note of the range: what
-    /// every note's is evened to.
-    middle: f32,
-    jitter: White,
+crate::restored! {
+    /// A woodwind: players, each with a mouth on a tube of its own. Mono;
+    /// nothing allocates after [`Wind::new`].
+    #[derive(Clone)]
+    pub struct Wind {
+        patch: Patch,
+        shop: Shop,
+        players: Vec<Player>,
+        clock: u64,
+        /// What the holes let out of the middle note of the range: what
+        /// every note's is evened to.
+        middle: f32,
+        jitter: White,
+    }
 }
 
 impl Wind {
@@ -1026,48 +1030,6 @@ impl Wind {
         out
     }
 }
-crate::restore_fields!(Wind {
-    patch,
-    shop,
-    players,
-    clock,
-    middle,
-    jitter
-});
-crate::restore_fields!(Player {
-    down,
-    up,
-    stub,
-    jet,
-    tube,
-    holes,
-    walls,
-    lip,
-    reed,
-    swung,
-    note,
-    p,
-    gape,
-    lean,
-    ear,
-    last,
-    since,
-    mouth,
-    press,
-    tongue,
-    breath,
-    pushed,
-    vib,
-    t,
-    hold,
-    short,
-    shut,
-    burst,
-    level,
-    noise,
-    follow,
-    age
-});
 crate::restore_copy!(Patch);
 crate::restore_copy!(Shop);
 crate::restore_copy!(Tube);
