@@ -1,4 +1,4 @@
-//! Twelve instruments, each made from its own excitation and its own
+//! Eleven instruments, each made from its own excitation and its own
 //! body: what the list lacked where its deck was thinnest (the Caribbean,
 //! West African and East Asian voices, the funk and soul keyboards, the
 //! free reeds, the electronic oddities).
@@ -11,9 +11,8 @@
 //!   ivory pick by the bridge, the left hand's press);
 //! - reeds: the accordion (free reeds in musette or master, a bellows and
 //!   its cassotto);
-//! - bowed and blown: the erhu (a bow's Helmholtz saw through a python
-//!   skin, sliding between notes), the shakuhachi (breath locked to the
-//!   bore, the meri scoop, the muraiki burst);
+//! - bowed: the erhu (a bow's Helmholtz saw through a python skin, sliding
+//!   between notes);
 //! - circuits: the theremin (one gliding heterodyne tone), the talkbox (a
 //!   synth through a mouth that shapes a vowel each note), the FM bass
 //!   (an operator whose index falls after the attack).
@@ -40,14 +39,13 @@ pub enum Played {
     MasterAccordion,
     Bandoneon,
     Erhu,
-    Shakuhachi,
     Theremin,
     Talkbox,
     FmBass,
 }
 
 impl Played {
-    pub const ALL: [Played; 12] = [
+    pub const ALL: [Played; 11] = [
         Played::SteelPan,
         Played::TubularBells,
         Played::Kora,
@@ -56,7 +54,6 @@ impl Played {
         Played::MasterAccordion,
         Played::Bandoneon,
         Played::Erhu,
-        Played::Shakuhachi,
         Played::Theremin,
         Played::Talkbox,
         Played::FmBass,
@@ -72,7 +69,6 @@ impl Played {
             Played::MasterAccordion => "master accordion",
             Played::Bandoneon => "bandoneon",
             Played::Erhu => "erhu",
-            Played::Shakuhachi => "shakuhachi",
             Played::Theremin => "theremin",
             Played::Talkbox => "talkbox",
             Played::FmBass => "fm bass",
@@ -92,7 +88,6 @@ impl Played {
             }
             Played::Bandoneon => "a tango's bellows: a reed and its octave, dark and dry",
             Played::Erhu => "a Chinese two-string fiddle: nasal, sliding, singing",
-            Played::Shakuhachi => "a Japanese bamboo flute: breathy, bending into notes",
             Played::Theremin => "an eerie, pure electronic tone that glides between notes",
             Played::Talkbox => "a synth played through a mouth: each note says a vowel",
             Played::FmBass => "a punchy digital bass: a bright twang over a round low",
@@ -114,8 +109,6 @@ impl Played {
             Played::Accordion | Played::MasterAccordion | Played::Bandoneon => (41.0, 93.0),
             // The inner string's D4 up the outer's fingerboard.
             Played::Erhu => (62.0, 93.0),
-            // A 1.8 shakuhachi: D4 in its low register to the third.
-            Played::Shakuhachi => (62.0, 90.0),
             Played::Theremin => (48.0, 96.0),
             Played::Talkbox => (40.0, 84.0),
             Played::FmBass => (24.0, 60.0),
@@ -139,7 +132,6 @@ impl Played {
             Played::Kora | Played::Koto => Family::Plucked,
             Played::Accordion | Played::MasterAccordion | Played::Bandoneon => Family::FreeReed,
             Played::Erhu => Family::Bowed,
-            Played::Shakuhachi => Family::Flute,
             Played::Theremin | Played::Talkbox | Played::FmBass => Family::Synth,
         }
     }
@@ -151,11 +143,9 @@ impl Played {
                 Playing::PolyRing
             }
             Played::Accordion | Played::MasterAccordion | Played::Bandoneon => Playing::PolyHeld,
-            Played::Erhu
-            | Played::Shakuhachi
-            | Played::Theremin
-            | Played::Talkbox
-            | Played::FmBass => Playing::MonoGlide,
+            Played::Erhu | Played::Theremin | Played::Talkbox | Played::FmBass => {
+                Playing::MonoGlide
+            }
         }
     }
 
@@ -181,7 +171,6 @@ impl Played {
             Played::MasterAccordion => (Sounder::Reeds(Reeds::new(MASTER)), 0.035),
             Played::Bandoneon => (Sounder::Reeds(Reeds::new(BANDONEON)), 0.035),
             Played::Erhu => (Sounder::Bow(Bow::new(air)), 0.094),
-            Played::Shakuhachi => (Sounder::Breath(Breath::new(air)), 0.15),
             Played::Theremin => (Sounder::Aether(Aether::default()), 0.3),
             Played::Talkbox => {
                 let first = air.white.sample();
@@ -203,7 +192,6 @@ impl Played {
                 Body::Bellows(Bellows::new(rate))
             }
             Played::Erhu => shell(&ERHU_SHELL),
-            Played::Shakuhachi => shell(&FLUTE_SHELL),
             Played::Theremin | Played::Talkbox => shell(&PLAIN),
             Played::FmBass => shell(&FM_SHELL),
         }
@@ -393,7 +381,6 @@ pub(crate) enum Sounder {
     Wire(Wire),
     Reeds(Reeds),
     Bow(Bow),
-    Breath(Breath),
     Aether(Aether),
     Mouth(Mouth),
     Operator(Operator),
@@ -406,7 +393,6 @@ macro_rules! each {
             Sounder::Wire($e) => $do,
             Sounder::Reeds($e) => $do,
             Sounder::Bow($e) => $do,
-            Sounder::Breath($e) => $do,
             Sounder::Aether($e) => $do,
             Sounder::Mouth($e) => $do,
             Sounder::Operator($e) => $do,
@@ -449,7 +435,6 @@ impl dsp::Restore for Sounder {
             (Sounder::Wire(a), Sounder::Wire(b)) => a.restore(b),
             (Sounder::Reeds(a), Sounder::Reeds(b)) => *a = *b,
             (Sounder::Bow(a), Sounder::Bow(b)) => *a = *b,
-            (Sounder::Breath(a), Sounder::Breath(b)) => *a = *b,
             (Sounder::Aether(a), Sounder::Aether(b)) => *a = *b,
             (Sounder::Mouth(a), Sounder::Mouth(b)) => *a = *b,
             (Sounder::Operator(a), Sounder::Operator(b)) => *a = *b,
@@ -551,7 +536,6 @@ const ERHU_SHELL: [Band; 5] = [
     Band::Peak(3000.0, 2.0, 3.0),
     Band::Low(7000.0, 0.7),
 ];
-const FLUTE_SHELL: [Band; 2] = [Band::High(200.0, 0.7), Band::Low(9000.0, 0.7)];
 const FM_SHELL: [Band; 1] = [Band::High(25.0, 0.7)];
 
 /// The accordion's bellows and its cassotto: the chamber the reeds
@@ -1049,7 +1033,7 @@ impl Engine for Reeds {
 }
 
 // ---------------------------------------------------------------------------
-// Mono leads: the erhu, the shakuhachi, the theremin, the talkbox, the FM bass.
+// Mono leads: the erhu, the theremin, the talkbox, the FM bass.
 
 /// A pitch that slides to where it is sent, in octaves a sample.
 #[derive(Clone, Copy, Debug, Default)]
@@ -1165,107 +1149,6 @@ impl Engine for Bow {
 
     fn sounding(&self) -> bool {
         self.gate || self.env > 1e-5
-    }
-}
-
-/// The shakuhachi: a tone with little over its fundamental, and breath
-/// noise the bore makes ring at the note and its octave; the note is
-/// found from under it (meri to kari) and, blown hard, starts in a burst
-/// of air (muraiki); held, the head sways it (yuri).
-#[derive(Clone, Copy, Debug)]
-pub(crate) struct Breath {
-    pitch: Slide,
-    phase: f32,
-    env: f32,
-    level: f32,
-    gate: bool,
-    age: u32,
-    burst: f32,
-    vib: f32,
-    bore: [Svf; 2],
-    air: f32,
-    tick: u32,
-}
-
-impl Breath {
-    pub(crate) fn new(air: &Air) -> Breath {
-        Breath {
-            pitch: Slide::default(),
-            phase: 0.0,
-            env: 0.0,
-            level: 0.0,
-            gate: false,
-            age: 0,
-            burst: 0.0,
-            vib: 0.0,
-            bore: [Svf::new(air.rate, 1_000.0, 0.707); 2],
-            air: 0.0,
-            tick: 0,
-        }
-    }
-}
-
-impl Engine for Breath {
-    fn enter(&mut self, age: u64, _air: &Air) {
-        if age > 0 && self.gate {
-            (self.env, self.burst) = (self.level, 0.0);
-            self.age = u32::try_from(age).unwrap_or(u32::MAX);
-            self.pitch.landed();
-        }
-    }
-
-    fn start(&mut self, hz: f32, loud: f32, air: &mut Air) {
-        self.pitch.at(hz * 0.944);
-        self.pitch.go(hz, 0.12, air);
-        self.level = loud.min(1.2);
-        self.burst = 0.9 * (loud.min(1.0) - 0.5).max(0.0) * 2.0;
-        self.gate = true;
-        self.age = 0;
-        self.tick = 0;
-    }
-
-    fn glide(&mut self, hz: f32, loud: f32, air: &mut Air) {
-        self.pitch.go(hz, 0.06, air);
-        self.level = loud.min(1.2);
-        self.gate = true;
-        self.age = self.age.min(air.frames(0.2));
-    }
-
-    fn stop(&mut self, _air: &Air) {
-        self.gate = false;
-    }
-
-    fn run(&mut self, air: &mut Air) -> f32 {
-        self.age = self.age.saturating_add(1);
-        self.env = if self.gate {
-            self.env + (self.level - self.env) * air.per(0.09) * 3.0
-        } else {
-            self.env * air.fall(0.4)
-        };
-        self.burst *= air.fall(0.35);
-        let t = self.age as f32 / air.rate;
-        let deep = ((t - 0.35) / 0.5).clamp(0.0, 1.0);
-        turn(&mut self.vib, 4.8 / air.rate);
-        let bend = (deep * 0.25 * sine(self.vib) / 12.0).exp2();
-        let f = self.pitch.hz() * bend * air.bend;
-        if self.tick == 0 {
-            self.bore[0].set(&[f, 16.0]);
-            self.bore[1].set(&[2.0 * f, 14.0]);
-        }
-        self.tick = (self.tick + 1) % 32;
-        turn(&mut self.phase, (f / air.rate).min(0.45));
-        let p = self.phase;
-        let tone = sine(p) + 0.2 * sine(2.0 * p) + 0.08 * sine(3.0 * p);
-        let n = air.white.sample();
-        let [low, high] = &mut self.bore;
-        let ringing = band(low, n, 16.0) * 5.0 + band(high, n, 14.0) * 2.5;
-        self.air += (n - self.air) * air.smooth(5000.0);
-        let air = n - self.air * 0.5;
-        self.env * (0.75 * tone + 0.5 * ringing) + air * (0.06 * self.env + 0.5 * self.burst)
-    }
-
-    fn sounding(&self) -> bool {
-        self.gate || self.env > 1e-5 || self.burst > 1e-4
     }
 }
 

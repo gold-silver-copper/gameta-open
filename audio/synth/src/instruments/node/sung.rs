@@ -298,7 +298,7 @@ crate::song::kind!(Choirs {
         SLIDE: Seconds = Strike(-1.0, 1.5, -1.0) [Pitch]
             as "slide" own 0.02 "each singer's own way, and only voices that slide of themselves",
         SCOOP: Ratio = Strike(0.0, 4.0, 1.0) [Pitch]
-            as "scoop": "how far from under a note it is come to, times the singer's own",
+            as "scoop",
         ATTACK: Ratio = Strike(-1.0, 1.0, 0.0) [Timbre] as "attack",
         SIZE: Ratio = Strike(0.75, 1.2, 1.0) [Timbre]
             as "size": "how big the singer's throat is where a line begins: 0.75 a child's, 1.2 a giant's",

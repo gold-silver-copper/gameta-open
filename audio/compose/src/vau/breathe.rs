@@ -32,7 +32,7 @@ pub fn lungs(instrument: &str) -> Option<f64> {
         "clarinet" => 12.0,
         "oboe" => 14.0,
         "flute" | "bansuri" => 7.5,
-        "ney" => 6.0,
+        "ney" | "shakuhachi" => 6.0,
         _ => return None,
     })
 }
