@@ -451,8 +451,7 @@ impl Guitar {
 /// `age`, `hollow` and `tight` it stands (what is drawn is that or a little off
 /// it). An amp turned right up evens out what goes in, so two guitars differ by
 /// what comes after it. (Chosen as far from each other as they go with the
-/// weight kept and no more bite than the guitar has: 2 dB and more in every ear's
-/// band between any two.)
+/// weight kept and little more bite than the guitar has.)
 macro_rules! kinds {
     ($($name:literal $cab:literal $mic:literal $pickup:literal $age:literal $hollow:literal $tight:literal;)*) => {
         Draw::Of(&[$(($name, &[
