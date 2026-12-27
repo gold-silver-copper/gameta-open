@@ -26,7 +26,7 @@ fn plays(genre: &str) {
         all if all.is_empty() => vec![None],
         all => all.into_iter().map(Some).collect(),
     };
-    let mut wrong = Vec::new();
+    let (mut wrong, mut dealt) = (Vec::new(), false);
     for style in named {
         // (Where a genre does not name its kinds, more of it are asked for.)
         for n in 0..if style.is_some() { EACH } else { 4 * EACH } {
@@ -34,6 +34,7 @@ fn plays(genre: &str) {
                 Some(style) => styled(genre, style, n),
                 None => piece(genre, n),
             };
+            dealt |= (made.as_ref()).is_ok_and(|p| p.page.contains("(phrase sound-of-"));
             let lowered = made.and_then(|p| match lower_unrecorded(&p.score) {
                 Ok(_) => Ok(()),
                 Err(e) => Err(format!("{genre} {n}: it cannot be lowered: {e}")),
@@ -44,6 +45,7 @@ fn plays(genre: &str) {
         }
     }
     assert!(wrong.is_empty(), "{} do not play: {wrong:#?}", wrong.len());
+    assert!(dealt, "nobody has a sound of their own in {genre}");
 }
 
 macro_rules! genres {
