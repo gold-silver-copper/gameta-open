@@ -214,6 +214,8 @@ pub struct View {
     down: bool,
     /// Seconds nobody heard has been about to be in sight.
     lost: f32,
+    /// How many rows were pinned above what scrolls when it last held on.
+    above: u16,
     /// Seconds since laying out expanded code; absent in the folded view.
     expanded_age: Option<f32>,
     /// Seconds since the last discrete layout change on a living page.
@@ -280,6 +282,7 @@ impl View {
             rested: 0.0,
             down: true,
             lost: 0.0,
+            above: 0,
             expanded_age: None,
             living_layout_age: 0.2,
             pinned: Vec::new(),
@@ -1112,14 +1115,15 @@ impl View {
         let most = self.rows.len().saturating_sub(height * 3 / 4);
         let jump = !self.settled || dt <= 0.0;
         // What it holds on to stays where it stands on the screen, whatever
-        // comes and goes above it.
+        // comes and goes above it, among the pinned rows too.
         let before = self.aim;
         // (If that is gone, up among the pinned rows, whatever else was in
         // sight and still is.)
         let held = self.held.iter().find_map(|(held, under)| {
             let at = self.rows.iter().position(|r| r == held)?;
-            Some(at.saturating_sub(*under))
+            Some((at + usize::from(self.pinned_h)).saturating_sub(under + usize::from(self.above)))
         });
+        self.above = self.pinned_h;
         let mut aim = held.unwrap_or(before).min(most);
         self.scroll += aim as f64 - before as f64;
 
