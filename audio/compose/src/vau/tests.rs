@@ -4147,3 +4147,15 @@ fn a_bow_and_a_breath_play_softly_when_asked() {
         assert!(of(who, line).is_none(), "{who}");
     }
 }
+
+/// Scratch: whose pages have their chords ready, and all of breakcore's.
+#[test]
+fn scratch_ready() {
+    for genre in GENRES {
+        println!("READY {genre}: {} of 40, {} of 200", ready(genre, 40).len(), ready(genre, 200).len());
+    }
+    for n in ready("breakcore", 6000) {
+        println!("LOOP {n} {}", loop_of("breakcore", n).join(" "));
+    }
+    panic!("printed");
+}
