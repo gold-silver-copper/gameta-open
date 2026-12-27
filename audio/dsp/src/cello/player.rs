@@ -189,7 +189,7 @@ const GROWS: f64 = 0.30;
 /// How far a finger lands from true (cents, at most), and how far speed,
 /// weight and place wander (shares).
 const TRUE: f32 = 4.0;
-const WANDER: (f32, f32, f32) = (0.03, 0.08, 0.04);
+const WANDER: (f32, f32, f32) = (0.03, 0.08, 0.02);
 
 /// Where a note lies on the instrument.
 #[derive(Clone, Copy, Debug, PartialEq)]
