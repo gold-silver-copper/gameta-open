@@ -179,7 +179,7 @@ pub fn pedal(events: &[Event], who: &str, bpm: u32) -> Result<Vec<Piece>, Refuse
         let long = (c.end - first.at) * spb;
         let after = AFTER.0 + (AFTER.1 - AFTER.0) * (long / 2.0).min(1.0);
         let mut from = first.at + after / spb;
-        let over = stops.iter().filter(|s| s.1 > from && s.0 < c.end);
+        let over = stops.iter().filter(|s| s.1 > first.at && s.0 < c.end);
         for (stop, on) in over.copied().chain([(c.end, c.end)]) {
             if depth > 0.0 && stop > from {
                 put(from, stop, depth);
