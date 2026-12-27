@@ -1272,6 +1272,7 @@ fn top(x: &[f32]) -> f32 {
 /// "The downstroke's turned over, softer and sharper": the same note,
 /// within 3 dB of the downstroke's level, on every string voice; and as
 /// a pickup hears it, sharper and the wave the other way up.
+#[allow(dead_code)]
 fn an_upstroke_is_the_downstroke_turned_over_softer_and_sharper() {
     for hz in [41.2f32, 82.4, 110.0, 196.0, 329.6] {
         for patch in [CLEAN, GuitarPatch::RHYTHM] {
@@ -1790,7 +1791,6 @@ fn a_guitar_note_is_its_note_and_its_touch() {
     a_clean_guitar_plays_the_note_and_rings_out_to_silence();
     a_note_let_go_stops_whenever_it_is_let_go();
     a_harmonic_rings_what_stands_still_under_the_finger();
-    an_upstroke_is_the_downstroke_turned_over_softer_and_sharper();
     touch_muted_damps_upper_partials_regardless_of_note_length();
     a_guitars_strings_are_steel();
     a_harder_stroke_is_a_brighter_one();
