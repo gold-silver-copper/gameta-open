@@ -9,7 +9,6 @@ use crate::mixer::engine::{Fade, Fading, Set, Sounding, Tables};
 use crate::mixer::host::Refusal;
 use crate::song::resolved::{Binding, Graph, Ident, Lane, Looped, NodeEntry, Target};
 use crate::song::{Node, NodeId, PortSpec, Prepare, Q, Shape, Song};
-use std::any::TypeId;
 use std::sync::Arc;
 
 /// Engine frames to song frames in closed form, so a seek, a loop turn and a
@@ -201,7 +200,6 @@ pub(crate) enum Body {
 /// One node on the audio side.
 pub(crate) struct Slot {
     pub id: NodeId,
-    pub kind: TypeId,
     /// Which box this is: a new box gets a new serial at its landing.
     pub serial: u64,
     pub body: Body,
@@ -715,7 +713,6 @@ fn new_slot(song: &Song, k: usize, n: &NodeEntry, keys: &[EdgeKey]) -> Result<Sl
     block.extend(n.shape.ports.iter().map(|p| p.default));
     Ok(Slot {
         id: n.id,
-        kind: n.ident.kind,
         serial: 0,
         body,
         bufs: filled(n.buffers(), [0.0; Q])?,

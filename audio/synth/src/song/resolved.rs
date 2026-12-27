@@ -137,10 +137,6 @@ pub struct OnsetOut {
 
 /// The compiled graph.
 pub struct Graph {
-    /// Unique among the graphs this process compiled: an edit that keeps the
-    /// graph keeps it (the graph is shared), so it names what an injected
-    /// note's onset filters were evaluated against.
-    pub id: u64,
     /// Sorted by id.
     pub nodes: Vec<NodeEntry>,
     /// Per node, in a fixed order: the edges into it.
@@ -437,7 +433,7 @@ impl Looped {
 }
 
 /// What the song alone needs of the engine's tables, counted by `build`. The
-/// host adds what a transition carries over and the injected-note budget.
+/// host adds what a transition carries over.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Caps {
     /// Notes held at once: the written peak, loops unrolled.

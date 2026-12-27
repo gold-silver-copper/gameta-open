@@ -702,10 +702,7 @@ impl Context for SliceContext {
     }
 
     fn hit(&self, hit: HitRef) -> Option<&(dyn Any + Send + Sync)> {
-        let idx = match hit {
-            HitRef::Written(i) | HitRef::Injected(i) => i as usize,
-        };
-        self.hits.get(idx).map(HitPayload::as_any)
+        self.hits.get(hit.0 as usize).map(HitPayload::as_any)
     }
 }
 
@@ -833,7 +830,7 @@ impl Voice for NodeVoice {
             at: 0,
             occ,
             what: What::On {
-                hit: HitRef::Written(i as u32),
+                hit: HitRef(i as u32),
                 velocity: loud,
                 elapsed: 0,
                 span,

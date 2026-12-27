@@ -127,7 +127,7 @@ impl<K> From<ModOut<K>> for Tap<K> {
 }
 
 /// The hit of a node that takes no notes (an effect, a delay): no value of it
-/// exists, so a note or an injected strike for such a node does not compile.
+/// exists, so a note for such a node does not compile.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum NoNotes {}
 
@@ -158,11 +158,11 @@ pub trait Kind: PartialEq + Debug + Send + Sync + 'static {
     fn bypass(&self, _prep: Prepare) -> Option<Box<dyn Node>> {
         None
     }
-    /// Whether a hit is legal (finite, in range); `build` and `Host::inject` refuse one that is not.
+    /// Whether a hit is legal (finite, in range); `build` refuses one that is not.
     fn playable(hit: &Self::Hit) -> bool;
     /// Whether this recipe plays a hit its kind may play: a row of a family
     /// with a range of its own refuses what is outside it. Checked when the
-    /// song is built (an injected note is checked with [`Kind::playable`]).
+    /// song is built.
     fn plays(&self, hit: &Self::Hit) -> bool {
         Self::playable(hit)
     }

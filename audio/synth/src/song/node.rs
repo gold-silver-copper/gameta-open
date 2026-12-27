@@ -168,16 +168,13 @@ pub struct Prepare {
 /// Where an `On`'s hit lives; read it with [`Run::hit`]. Opaque: valid only
 /// for the slice of its event (a node copies what it needs from the hit).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum HitRef {
-    Written(u32),
-    Injected(u32),
-}
+pub struct HitRef(pub(crate) u32);
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum What {
     /// `elapsed` frames of the note have already passed (a late start after a seek,
     /// a swap or a loop turn); the node decides how to start late. `span` is the
-    /// note's written length in frames (0: not known, an injected note): a hint
+    /// note's written length in frames (0: not known): a hint
     /// for an articulation that shapes the whole note (a palm-muted chug, a
     /// mouth that opens over the note). Only the `Off` ends the note.
     On {
@@ -187,7 +184,7 @@ pub enum What {
         span: u64,
     },
     Off,
-    /// A note of another node started on this frame (written or injected),
+    /// A note of another node started on this frame,
     /// through an onset edge (`occ` is that note's occurrence, `velocity` its
     /// velocity).
     Onset {

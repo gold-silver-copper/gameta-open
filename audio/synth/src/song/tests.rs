@@ -877,7 +877,7 @@ fn f6_a_kind_has_one_port_table() {
     let mut s = SongBuilder::new(map);
     let h = s.add_as(NodeId(1), Hand);
     s.output(h, 0, 0);
-    // 0.75 is in the kind's table (what `Host::inject` checks), so build takes it too.
+    // 0.75 is in the kind's table (what the kind plays), so build takes it too.
     s.bind(h, Port::<Hand, Gain>::new(0), Curve::constant(0.75));
     let song = s.build().unwrap();
     assert_eq!(song.graph().nodes[0].shape.ports, HAND_PORTS);

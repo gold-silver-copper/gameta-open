@@ -587,7 +587,7 @@ impl DeckNode {
         let play = p;
         let cut = play.cut;
         let v = if cut.mute { 0.0 } else { v };
-        // (A play of unknown length, injected: its stretch at its speed.)
+        // (A play of unknown length: its stretch at its speed.)
         let gesture = if span > 0 {
             span
         } else {

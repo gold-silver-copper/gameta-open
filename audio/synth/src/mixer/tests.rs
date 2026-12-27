@@ -2,8 +2,8 @@
 //! and a per-note pitch curve) and `Thru` (an input times a level).
 
 use crate::mixer::*;
-use assert_no_alloc::{assert_no_alloc, violation_count};
 use crate::song::*;
+use assert_no_alloc::{assert_no_alloc, violation_count};
 use std::sync::{Arc, Mutex};
 
 /// Counts every allocation and free made inside `assert_no_alloc`.
@@ -267,8 +267,6 @@ fn at(f: u64) -> EngineFrame {
     EngineFrame(f)
 }
 
-
-
 #[test]
 fn twice_in_one_run_is_bit_equal_and_finite() {
     let song = band(0, |_, _| {});
@@ -347,44 +345,35 @@ fn shifting_a_song_by_k_frames_shifts_its_output_by_exactly_k() {
 }
 
 #[test]
-fn a_stale_off_and_value_after_a_steal_are_never_heard() {
-    let mut s = SongBuilder::new(map(0));
-    let t = s.add_as(
-        NodeId(1),
-        Tone {
+fn a_stolen_notes_off_and_value_are_never_heard() {
+    // Note 1 loses the only voice to note 2 at beat 1; it is written to end at
+    // `end` and to bend to `jump` by beat 2. Both are past the steal.
+    let play = |end: i64, jump: f32, bent: f32| {
+        let mut s = SongBuilder::new(map(0));
+        let recipe = Tone {
             cap: Some(1),
             ..tone()
-        },
-    );
-    s.output(t, 0, 0);
-    s.note(t, note(1, Beat::ZERO, Beat::whole(2), 220.0));
-    let song = s.build().unwrap();
-    let play = |stale: bool, bend_successor: bool| {
-        let (mut host, mut e) = start(&song);
+        };
+        let t = s.add_as(NodeId(1), recipe);
+        s.output(t, 0, 0);
+        let to = |cents| Curve::new([(Beat::whole(1), 0.0), (Beat::whole(2), cents)]);
+        let first = note(1, Beat::ZERO, Beat::whole(end), 220.0);
+        s.note(t, first.curve(Tone::PITCH, to(jump)));
+        let second = note(2, Beat::whole(1), Beat::whole(3), 330.0);
+        s.note(t, second.curve(Tone::PITCH, to(bent)));
+        let (host, mut e) = start(&s.build().unwrap());
         let mut out = Vec::new();
-        run(&mut e, 10, &mut out);
-        let a = e.sounding()[0].1;
-        let succ = host.inject(t, Ev::on(Hit(330.0), 0.5)).unwrap();
-        run(&mut e, 10, &mut out);
-        if stale {
-            assert!(host.inject(t, Ev::off(a)).is_ok());
-            assert!(host.inject(t, Ev::set(a, Tone::PITCH, 700.0)).is_ok());
-        }
-        if bend_successor {
-            assert!(host.inject(t, Ev::set(succ, Tone::PITCH, 700.0)).is_ok());
-        }
-        run(&mut e, 900, &mut out);
-        // Once the written note has ended, an Off for it is stale and counted.
-        assert!(host.inject(t, Ev::off(a)).is_ok());
-        run(&mut e, 2, &mut out);
-        (out, host.read().unwrap())
+        run(&mut e, 1_700, &mut out);
+        (out, host.read().unwrap().steals)
     };
-    let (clean, r) = play(false, false);
-    let (stale, _) = play(true, false);
-    assert_eq!(clean, stale);
-    assert_eq!((r.steals, r.stale), (1, 1));
-    let (bent, _) = play(false, true);
-    assert_ne!(clean, bent, "a value for the live occurrence must be heard");
+    let clean = play(4, 0.0, 0.0);
+    assert_eq!(clean.1, 1);
+    assert_eq!(clean, play(3, 700.0, 0.0));
+    assert_ne!(
+        clean,
+        play(4, 0.0, 700.0),
+        "the sounding note's value is heard"
+    );
 }
 
 #[test]
@@ -440,12 +429,8 @@ fn the_garbage_credit_law_holds_after_every_operation() {
         tones(&[1, 2, 3, 4]),
         tones(&[4]),
     ];
-    let t: NodeRef<Tone> = SongBuilder::new(map(0)).add_as(NodeId(2), tone());
     let mut refused = 0;
     for (i, song) in songs.iter().enumerate() {
-        if host.inject(t, Ev::on(Hit(500.0), 0.1)).is_ok() {
-            credit_law(&host);
-        }
         let land = (i as u64 * 20 + 1) * Q as u64;
         let send = |host: &mut Host| match i {
             0 => host.seek_at(song, at(land), SongFrame(0)),
@@ -750,34 +735,6 @@ fn a_continued_note_keeps_its_occurrence_and_reads_the_new_plans_curve() {
 }
 
 #[test]
-fn an_injected_note_lands_on_the_next_quantum_like_a_written_one() {
-    let quanta = 37;
-    let song = |written: bool| {
-        let mut s = SongBuilder::new(map(0));
-        let t = s.add_as(NodeId(1), tone());
-        s.output(t, 0, 0);
-        if written {
-            let at = b(quanta * Q as i64, BEAT as u32);
-            s.note(
-                t,
-                Note::new(at, Beat::whole(1), Hit(440.0))
-                    .id(NoteId(1))
-                    .velocity(0.5),
-            );
-        }
-        (s.build().unwrap(), t)
-    };
-    let (empty, t) = song(false);
-    let (mut host, mut e) = start(&empty);
-    let mut out = Vec::new();
-    run(&mut e, quanta as usize, &mut out);
-    assert!(host.inject(t, Ev::on(Hit(440.0), 0.5)).is_ok());
-    run(&mut e, 200, &mut out);
-    assert_eq!(out, render_q(&song(true).0, quanta as usize + 200));
-    assert!(peak(&out) > 0.1);
-}
-
-#[test]
 fn edges_run_in_dependency_order_whatever_the_ids() {
     let mut s = SongBuilder::new(map(0));
     let half = s.add_as(NodeId(1), Thru);
@@ -975,13 +932,7 @@ fn a1_a_dense_to_sparse_swap_releases_every_note() {
     let t = s.add_as(NodeId(1), tone());
     s.output(t, 0, 0);
     let b2 = s.build().unwrap();
-    // No injected budget: only the rows carried over can hold the 40 notes.
-    let (mut host, mut e) = Host::new(&Config {
-        injected: 0,
-        ..Config::default()
-    })
-    .unwrap();
-    assert_eq!(host.seek_at(&a, at(0), SongFrame(0)), Ok(()));
+    let (mut host, mut e) = start(&a);
     let mut out = Vec::new();
     run(&mut e, 2, &mut out);
     assert_eq!(host.continue_at(&b2, at(2 * Q as u64)), Ok(()));
@@ -1086,108 +1037,6 @@ fn a3_an_equal_plan_landing_on_the_turn_keeps_hold() {
     assert_eq!(host.continue_at(&song, at(40)), Ok(()));
     run(&mut e, 20, &mut out);
     assert_eq!(out, straight);
-}
-
-#[test]
-fn a4_an_injected_tap_queued_before_a_step_leaves_nothing_sounding() {
-    let (t, log) = trace();
-    let song = trace_song(&t, &[], |_, _| {});
-    let tr: NodeRef<Trace> = SongBuilder::new(map(0)).add_as(NodeId(1), t.clone());
-    let (mut host, mut e) = start(&song);
-    let mut out = Vec::new();
-    run(&mut e, 2, &mut out);
-    let occ = host.inject(tr, Ev::on(Hit(300.0), 0.5)).unwrap();
-    assert!(host.inject(tr, Ev::off(occ)).is_ok());
-    run(&mut e, 10, &mut out);
-    assert!(
-        stuck(&log.lock().unwrap()).is_empty(),
-        "{:?}",
-        log.lock().unwrap()
-    );
-}
-
-#[test]
-fn a5_held_injected_notes_cannot_starve_a_written_chord() {
-    let (t, log) = trace();
-    let notes: Vec<(u32, Beat, Beat)> = (0..3)
-        .map(|i| (i, Beat::whole(1), Beat::whole(1)))
-        .collect();
-    let song = trace_song(&t, &notes, |_, _| {});
-    let tr: NodeRef<Trace> = SongBuilder::new(map(0)).add_as(NodeId(1), t.clone());
-    let (mut host, mut e) = start(&song);
-    let mut out = Vec::new();
-    for _ in 0..40 {
-        let _ = host.inject(tr, Ev::on(Hit(300.0), 0.1));
-        run(&mut e, 1, &mut out);
-    }
-    run(&mut e, 400, &mut out);
-    let written = log
-        .lock()
-        .unwrap()
-        .iter()
-        .filter(|s| matches!(s, Seen::On(o, ..) if o.0 < 1 << 63))
-        .count();
-    assert_eq!(
-        written, 3,
-        "the written chord lost notes to held injected ones"
-    );
-    let r = host.read().unwrap();
-    assert_eq!(
-        r.refused, 8,
-        "32 injected notes may sound; the other 8 are refused, visibly"
-    );
-    assert_ne!(r.faults & fault::INJECT_FULL, 0);
-}
-
-#[test]
-fn a5_an_off_through_another_nodes_handle_does_not_reach_this_node() {
-    let (t, log) = trace();
-    let mut s = SongBuilder::new(map(0));
-    let a = s.add_as(NodeId(1), t.clone());
-    let other = s.add_as(NodeId(2), tone());
-    s.output(a, 0, 0);
-    s.output(other, 0, 0);
-    s.note(
-        a,
-        Note::new(Beat::ZERO, Beat::whole(4), Hit(220.0)).id(NoteId(1)),
-    );
-    let song = s.build().unwrap();
-    let (mut host, mut e) = start(&song);
-    let mut out = Vec::new();
-    run(&mut e, 2, &mut out);
-    let occ = e.sounding()[0].1;
-    assert!(host.inject(other, Ev::off(occ)).is_ok());
-    run(&mut e, 2, &mut out);
-    let offs = log
-        .lock()
-        .unwrap()
-        .iter()
-        .filter(|s| matches!(s, Seen::Off(..)))
-        .count();
-    assert_eq!(offs, 0, "node 2's handle released node 1's note");
-}
-
-#[test]
-fn a5_a_stale_typed_handle_after_its_id_is_reused_delivers_nothing_foreign() {
-    let (t, log) = trace();
-    let tone_ref = {
-        let mut s = SongBuilder::new(map(0));
-        s.add_as(NodeId(1), tone())
-    };
-    let song = trace_song(&t, &[], |_, _| {});
-    let (mut host, mut e) = start(&song);
-    let mut out = Vec::new();
-    run(&mut e, 1, &mut out);
-    let _ = host.inject(tone_ref, Ev::on(Hit(300.0), 0.1));
-    run(&mut e, 2, &mut out);
-    // Same hit type here, so check the kind instead: the trace node must not receive a Tone note.
-    let ons = log
-        .lock()
-        .unwrap()
-        .iter()
-        .filter(|s| matches!(s, Seen::On(..)))
-        .count();
-    assert_eq!(ons, 0, "a Tone handle struck a Trace node");
 }
 
 #[test]
@@ -1389,43 +1238,6 @@ fn a8_a_plan_with_fewer_channels_keeps_what_was_rendered() {
 }
 
 #[test]
-fn a9_one_step_consumes_a_bounded_number_of_commands() {
-    use std::sync::atomic::{AtomicBool, Ordering};
-    let (t, _log) = trace();
-    let song = trace_song(&t, &[], |_, _| {});
-    let tr: NodeRef<Trace> = SongBuilder::new(map(0)).add_as(NodeId(1), t.clone());
-    let (mut host, mut e) = Host::new(&Config {
-        inject: 2,
-        ..Config::default()
-    })
-    .unwrap();
-    assert_eq!(host.seek_at(&song, at(0), SongFrame(0)), Ok(()));
-    let stop = Arc::new(AtomicBool::new(false));
-    let s2 = stop.clone();
-    let reader = host.reader();
-    let audio = std::thread::spawn(move || {
-        let mut worst = 0;
-        let mut last = 0;
-        for _ in 0..20_000 {
-            e.step();
-            let r = reader.read().unwrap();
-            worst = worst.max(r.stale - last);
-            last = r.stale;
-        }
-        s2.store(true, Ordering::Release);
-        worst
-    });
-    while !stop.load(Ordering::Acquire) {
-        let _ = host.inject(tr, Ev::off(Occurrence(12345)));
-    }
-    let worst = audio.join().unwrap();
-    assert!(
-        worst <= 2,
-        "one step consumed {worst} commands from a ring of 2"
-    );
-}
-
-#[test]
 fn a10_d2_a_cue_at_or_beyond_the_horizon_is_refused() {
     let song = band(0, |_, _| {});
     let (mut host, mut e) = Host::new(&Config::default()).unwrap();
@@ -1487,58 +1299,6 @@ fn b1_a_continuation_through_the_public_api_cannot_cross_the_transport() {
         out, straight,
         "a no-op continuation built with the public API changed the output"
     );
-}
-
-#[test]
-fn b3_inject_refuses_an_unplayable_hit_a_bad_velocity_and_a_bad_value() {
-    let song = band(0, |_, _| {});
-    let t: NodeRef<Tone> = SongBuilder::new(map(0)).add_as(NodeId(2), tone());
-    let (mut host, _e) = start(&song);
-    assert_eq!(
-        host.inject(t, Ev::on(Hit(f32::NAN), 0.5))
-            .map_err(|b| b.why),
-        Err(Refusal::Unplayable)
-    );
-    assert_eq!(
-        host.inject(t, Ev::on(Hit(220.0), f32::NAN))
-            .map_err(|b| b.why),
-        Err(Refusal::Velocity)
-    );
-    assert_eq!(
-        host.inject(t, Ev::on(Hit(220.0), 1.5)).map_err(|b| b.why),
-        Err(Refusal::Velocity)
-    );
-    let occ = Occurrence(1);
-    assert_eq!(
-        host.inject(t, Ev::set(occ, Tone::PITCH, f32::NAN))
-            .map_err(|b| b.why),
-        Err(Refusal::Port)
-    );
-    assert_eq!(
-        host.inject(t, Ev::set(occ, Tone::PITCH, 9_000.0))
-            .map_err(|b| b.why),
-        Err(Refusal::Port)
-    );
-    assert_eq!(
-        host.inject(t, Ev::set(occ, Tone::LEVEL, 1.0))
-            .map_err(|b| b.why),
-        Err(Refusal::Port),
-        "a node-scope port"
-    );
-    let forged = Port::<Tone, Hz>::new(Tone::PITCH.index());
-    assert_eq!(
-        host.inject(t, Ev::set(occ, forged, 1.0)).map_err(|b| b.why),
-        Err(Refusal::Port),
-        "the wrong unit"
-    );
-    let missing = Port::<Tone, Cents>::new(999);
-    assert_eq!(
-        host.inject(t, Ev::set(occ, missing, 1.0))
-            .map_err(|b| b.why),
-        Err(Refusal::Port),
-        "a port it lacks"
-    );
-    assert!(host.inject(t, Ev::set(occ, Tone::PITCH, 100.0)).is_ok());
 }
 
 #[derive(Clone, PartialEq)]
@@ -1771,9 +1531,6 @@ fn t3_two_channels_pull_interleaved() {
 
 // Round 2 review: each test failed at 5f04388b6.
 
-/// `n` frames as beats at 120 bpm (24,000 frames a beat), exactly.
-
-
 #[test]
 fn f1_a_note_kept_across_every_turn_is_counted_through_the_loop() {
     let (t, log) = trace();
@@ -1797,12 +1554,7 @@ fn f1_a_note_kept_across_every_turn_is_counted_through_the_loop() {
     let song = s.build().unwrap();
     // By frame 4,608 all 16 are held, and so are five passes' strikes.
     assert!(song.pools()[0] >= 21, "pool {}", song.pools()[0]);
-    let (mut host, mut e) = Host::new(&Config {
-        injected: 0,
-        ..Config::default()
-    })
-    .unwrap();
-    assert_eq!(host.seek_at(&song, at(0), SongFrame(0)), Ok(()));
+    let (mut host, mut e) = start(&song);
     let mut out = Vec::new();
     run(&mut e, 73, &mut out);
     let ons = log
@@ -1813,60 +1565,6 @@ fn f1_a_note_kept_across_every_turn_is_counted_through_the_loop() {
         .count();
     assert_eq!(ons, 21, "the fifth strike in the loop was lost");
     assert_eq!(host.read().map(|r| r.faults & fault::TABLE_FULL), Some(0));
-}
-
-fn injected_trace(injected: usize) -> (Host, Engine, NodeRef<Trace>, Arc<Mutex<Vec<Seen>>>) {
-    let (t, log) = trace();
-    let song = trace_song(&t, &[], |_, _| {});
-    let tr: NodeRef<Trace> = SongBuilder::new(map(0)).add_as(NodeId(1), t.clone());
-    let (mut host, e) = Host::new(&Config {
-        injected,
-        ..Config::default()
-    })
-    .unwrap();
-    assert_eq!(host.seek_at(&song, at(0), SongFrame(0)), Ok(()));
-    (host, e, tr, log)
-}
-
-#[test]
-fn f2_a_full_injected_bank_can_release_and_replace_in_one_quantum() {
-    let (mut host, mut e, tr, log) = injected_trace(1);
-    let mut out = Vec::new();
-    let a = host.inject(tr, Ev::on(Hit(300.0), 0.5)).unwrap();
-    run(&mut e, 1, &mut out);
-    assert!(host.inject(tr, Ev::off(a)).is_ok());
-    let b2 = host.inject(tr, Ev::on(Hit(400.0), 0.5)).unwrap();
-    run(&mut e, 2, &mut out);
-    let struck = log
-        .lock()
-        .unwrap()
-        .iter()
-        .any(|s| matches!(s, Seen::On(o, ..) if *o == b2));
-    assert!(struck, "the replacing note never sounded");
-    assert_eq!(host.read().map(|r| (r.faults, r.refused)), Some((0, 0)));
-}
-
-#[test]
-fn f2_a_cancelled_strike_leaves_no_value_behind() {
-    let (mut host, mut e, tr, log) = injected_trace(1);
-    let mut out = Vec::new();
-    let a = host.inject(tr, Ev::on(Hit(300.0), 0.5)).unwrap();
-    assert!(host.inject(tr, Ev::set(a, Trace::TPITCH, 100.0)).is_ok());
-    assert!(host.inject(tr, Ev::off(a)).is_ok());
-    let b2 = host.inject(tr, Ev::on(Hit(400.0), 0.5)).unwrap();
-    assert!(host.inject(tr, Ev::set(b2, Trace::TPITCH, 300.0)).is_ok());
-    run(&mut e, 2, &mut out);
-    let log = log.lock().unwrap();
-    assert!(
-        !log.iter()
-            .any(|s| matches!(s, Seen::On(o, ..) | Seen::Off(o, ..) if *o == a))
-    );
-    let value = log.iter().find_map(|s| match *s {
-        Seen::On(o, _, v) if o == b2 => Some(v),
-        _ => None,
-    });
-    assert_eq!(value, Some(300.0), "the replacing note lost its value");
-    assert_eq!(host.read().map(|r| r.faults), Some(0));
 }
 
 #[test]
@@ -1958,18 +1656,24 @@ fn f5_a_bent_note_continues_across_a_tempo_change_and_two_curves_that_round_alik
 
 #[test]
 fn f3_an_absurd_config_or_transition_is_refused_not_a_panic() {
-    let song = band(0, |_, _| {});
     let absurd = Config {
-        injected: usize::MAX,
+        live: usize::MAX,
         ..Config::default()
     };
     assert_eq!(Host::new(&absurd).err(), Some(Refusal::Config));
-    // Legal on its own, but the tables a plan needs would pass the limit.
-    let big = Config {
-        injected: TABLE_LIMIT,
-        ..Config::default()
-    };
-    let (mut host, _e) = Host::new(&big).unwrap();
+    // Legal on its own, but the events of its landing would pass the limit:
+    // every note starts at once, down 64 onset edges.
+    let mut s = SongBuilder::new(map(0));
+    let (from, to) = (s.add_as(NodeId(1), tone()), s.add_as(NodeId(2), Thru));
+    s.output(to, 0, 0);
+    for _ in 0..64 {
+        s.onsets(from, to, |_| true);
+    }
+    for i in 0..=(TABLE_LIMIT / 64) as u32 {
+        s.note(from, note(i, Beat::ZERO, Beat::whole(1), 220.0));
+    }
+    let song = s.build().unwrap();
+    let (mut host, _e) = Host::new(&Config::default()).unwrap();
     let before = host.credit();
     assert_eq!(
         host.seek_at(&song, at(0), SongFrame(0)),
@@ -3173,12 +2877,7 @@ fn r1_a2_held_occurrences_that_outlive_their_loop_keep_their_rows() {
         s.looped(Beat::ZERO, frames(128), Turn::Hold)
     });
     let unlooped = trace_song(&t, &[(1, Beat::ZERO, frames(4_096))], |_, _| {});
-    let (mut host, mut e) = Host::new(&Config {
-        injected: 0,
-        ..Config::default()
-    })
-    .unwrap();
-    assert_eq!(host.seek_at(&looped, at(0), SongFrame(0)), Ok(()));
+    let (mut host, mut e) = start(&looped);
     let mut out = Vec::new();
     run(&mut e, 16, &mut out);
     assert_eq!(host.continue_at(&unlooped, at(1_024)), Ok(()));
@@ -3350,25 +3049,6 @@ impl Node for GaugeNode {
 }
 
 #[test]
-fn r1_c1_an_injected_note_sends_its_onset() {
-    let (t, _) = trace();
-    let (ducker, log) = trace();
-    let song = drums(&t, &ducker, &[], &[], |_| {});
-    let kit: NodeRef<Trace> = SongBuilder::new(map(0)).add_as(NodeId(1), t.clone());
-    let (mut host, mut e) = start(&song);
-    let mut out = Vec::new();
-    run(&mut e, 3, &mut out);
-    assert!(host.inject(kit, Ev::on(Hit(110.0), 0.5)).is_ok());
-    assert!(host.inject(kit, Ev::on(Hit(220.0), 0.5)).is_ok());
-    run(&mut e, 2, &mut out);
-    assert_eq!(
-        onset_frames(&log),
-        [3 * Q as u64],
-        "only the kick's onset, on its frame"
-    );
-}
-
-#[test]
 fn r1_d1_a_fade_a_full_table_cannot_take_goes_back_to_the_host() {
     // The direct edge 1 -> 3 is aligned by 7 frames (behind 1 -> 2 -> 3):
     // its state owns a ring, which must not be freed on the audio thread.
@@ -3477,18 +3157,35 @@ fn r1_d3_a_composed_source_drives_a_port_on_each_part_s_clock() {
 }
 
 #[test]
-fn r1_a8_an_event_the_host_cannot_send_comes_back() {
+fn a9_one_step_lands_a_bounded_number_of_plans() {
+    use std::sync::atomic::{AtomicBool, Ordering};
+    let song = band(0, |_, _| {});
     let (mut host, mut e) = Host::new(&Config {
-        inject: 1,
+        plans: 2,
         ..Config::default()
     })
     .unwrap();
-    let t: NodeRef<Tone> = SongBuilder::new(map(0)).add_as(NodeId(1), tone());
-    assert!(host.inject(t, Ev::off(Occurrence(5))).is_ok());
-    let back = host.inject(t, Ev::on(Hit(330.0), 0.5)).unwrap_err();
-    assert_eq!(back.why, Refusal::Backpressure);
-    e.step();
-    assert!(host.inject(t, back.ev).is_ok(), "the event came back whole");
+    assert_eq!(host.seek_at(&song, at(0), SongFrame(0)), Ok(()));
+    let stop = Arc::new(AtomicBool::new(false));
+    let s2 = stop.clone();
+    let reader = host.reader();
+    let audio = std::thread::spawn(move || {
+        let (mut worst, mut last) = (0, 0);
+        for _ in 0..20_000 {
+            e.step();
+            let plans = reader.read().unwrap().plans;
+            worst = worst.max(plans - last);
+            last = plans;
+        }
+        s2.store(true, Ordering::Release);
+        (worst, last)
+    });
+    while !stop.load(Ordering::Acquire) {
+        let _ = host.continue_at(&song, at(0));
+    }
+    let (worst, all) = audio.join().unwrap();
+    assert!(all > 1, "no plan but the first landed");
+    assert!(worst <= 2, "one step landed {worst} plans from a ring of 2");
 }
 
 #[test]
@@ -3970,25 +3667,6 @@ fn r2_g1_audio_does_not_depend_on_when_the_host_reads_a_page() {
 }
 
 #[test]
-fn r2_g2_a_cancelled_injected_strike_sends_no_onset() {
-    let (t, _) = trace();
-    let (ducker, log) = trace();
-    let song = drums(&t, &ducker, &[], &[], |_| {});
-    let kit: NodeRef<Trace> = SongBuilder::new(map(0)).add_as(NodeId(1), t.clone());
-    let (mut host, mut e) = start(&song);
-    let mut out = Vec::new();
-    run(&mut e, 2, &mut out);
-    let occ = host.inject(kit, Ev::on(Hit(110.0), 1.0)).unwrap();
-    assert!(host.inject(kit, Ev::off(occ)).is_ok());
-    run(&mut e, 2, &mut out);
-    assert_eq!(
-        onset_frames(&log),
-        [0u64; 0],
-        "an onset for a note that never sounded"
-    );
-}
-
-#[test]
 fn r2_g4_cohorts_queued_ahead_add_up() {
     // neon: Hold loop with 20 notes, then the loop removed with 180 more, then empty, all queued.
     let tone_song = |looped: bool, more: bool, any: bool| {
@@ -4062,81 +3740,6 @@ fn r2_g5_a_replacing_source_under_a_new_name_enters_from_silence() {
         out.iter().all(|&y| (y - 1.0).abs() < 1e-5),
         "peak {}",
         peak(&out)
-    );
-}
-
-#[test]
-fn r2_g6_an_injected_note_through_a_filter_that_allocates_keeps_step_allocation_free() {
-    let (t, _) = trace();
-    let (ducker, log) = trace();
-    let mut s = SongBuilder::new(map(0));
-    let kit = s.add_as(NodeId(1), t.clone());
-    let duck = s.add_as(NodeId(2), ducker.clone());
-    s.output(kit, 0, 0);
-    s.output(duck, 0, 0);
-    let below = 150.0f32;
-    s.onsets(kit, duck, move |h: &Hit| {
-        let scratch: Vec<f32> = std::iter::repeat_n(h.0, 4).collect();
-        scratch.iter().all(|&x| x < below)
-    });
-    let (mut host, mut e) = start(&s.build().unwrap());
-    let mut out = Vec::new();
-    run(&mut e, 3, &mut out);
-    assert!(host.inject(kit, Ev::on(Hit(110.0), 0.5)).is_ok());
-    assert!(host.inject(kit, Ev::on(Hit(220.0), 0.5)).is_ok());
-    // `run` fails on any allocation or free inside `step`.
-    run(&mut e, 2, &mut out);
-    assert_eq!(onset_frames(&log), [3 * Q as u64]);
-}
-
-#[test]
-fn r2_g6_an_injected_note_reads_the_filters_of_the_graph_in_force_when_it_lands() {
-    // The kick's edge is in the queued plan, not the one in force when it is injected.
-    let (t, _) = trace();
-    let (ducker, log) = trace();
-    let plain = drums(&t, &ducker, &[], &[], |_| {});
-    let mut s = SongBuilder::new(map(0));
-    let kit = s.add_as(NodeId(1), t.clone());
-    let duck = s.add_as(NodeId(2), ducker.clone());
-    s.output(kit, 0, 0);
-    s.output(duck, 0, 0);
-    s.onsets(kit, duck, |h: &Hit| h.0 > 150.0);
-    let snares = s.build().unwrap();
-    let (mut host, mut e) = start(&plain);
-    let mut out = Vec::new();
-    run(&mut e, 3, &mut out);
-    assert_eq!(host.continue_at(&snares, at(3 * Q as u64)), Ok(()));
-    assert!(host.inject(kit, Ev::on(Hit(110.0), 0.5)).is_ok());
-    assert!(host.inject(kit, Ev::on(Hit(220.0), 0.5)).is_ok());
-    run(&mut e, 2, &mut out);
-    assert_eq!(
-        onset_frames(&log).len(),
-        1,
-        "only the snare passes the graph in force"
-    );
-    // And with the snares' plan queued for later: the plain graph is in
-    // force when the strikes land, so only the kick passes.
-    let (t, _) = trace();
-    let (ducker, log) = trace();
-    let plain = drums(&t, &ducker, &[], &[], |_| {});
-    let mut s = SongBuilder::new(map(0));
-    let kit = s.add_as(NodeId(1), t.clone());
-    let duck = s.add_as(NodeId(2), ducker.clone());
-    s.output(kit, 0, 0);
-    s.output(duck, 0, 0);
-    s.onsets(kit, duck, |h: &Hit| h.0 > 150.0);
-    let snares = s.build().unwrap();
-    let (mut host, mut e) = start(&plain);
-    let mut out = Vec::new();
-    run(&mut e, 3, &mut out);
-    assert_eq!(host.continue_at(&snares, at(10 * Q as u64)), Ok(()));
-    assert!(host.inject(kit, Ev::on(Hit(110.0), 0.5)).is_ok());
-    assert!(host.inject(kit, Ev::on(Hit(220.0), 0.5)).is_ok());
-    run(&mut e, 2, &mut out);
-    assert_eq!(
-        onset_frames(&log),
-        [3 * Q as u64],
-        "only the kick passes the graph in force"
     );
 }
 

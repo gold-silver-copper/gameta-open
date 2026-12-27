@@ -159,7 +159,7 @@ impl Riser {
 /// Seconds a riser comes in over, and fades out over after its `Off`.
 const EDGE: f64 = 0.01;
 const RELEASE: f64 = 0.03;
-/// Seconds a riser of no written length (injected) sweeps over.
+/// Seconds a riser of no written length sweeps over.
 const UNWRITTEN: f64 = 2.0;
 /// The centre under which a riser's sides fold to one (Hz), and how far
 /// over it they are apart.

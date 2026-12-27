@@ -272,11 +272,7 @@ impl Context for Look<'_> {
     }
 
     fn hit(&self, hit: HitRef) -> Option<&(dyn Any + Send + Sync)> {
-        match hit {
-            HitRef::Written(i) | HitRef::Injected(i) => {
-                self.hits.get(i as usize).map(|h| h.as_ref())
-            }
-        }
+        self.hits.get(hit.0 as usize).map(|h| h.as_ref())
     }
 }
 
@@ -380,13 +376,13 @@ impl<K: Kind> Bench<K> {
                     }),
                     what: match *ev {
                         Ev::On(_, hit, velocity, span) => What::On {
-                            hit: HitRef::Written(hit as u32),
+                            hit: HitRef(hit as u32),
                             velocity,
                             elapsed: 0,
                             span,
                         },
                         Ev::Late(_, hit, velocity, span, elapsed) => What::On {
-                            hit: HitRef::Written(hit as u32),
+                            hit: HitRef(hit as u32),
                             velocity,
                             elapsed,
                             span,

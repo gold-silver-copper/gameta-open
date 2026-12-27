@@ -22,14 +22,14 @@
 //! a landing changed it); a feedback group renders in slices no longer than
 //! its shortest delay, its delays read before it runs and written after.
 
-use crate::mixer::host::{EngineIo, Inj, Injected, Readout, Strike};
+use crate::mixer::host::{EngineIo, Readout};
 use crate::mixer::plan::{Body, Dest, EdgeKey, EdgeState, Env, Plan, Slot};
-use rtrb::PushError;
 use crate::song::resolved::{AtTurn, Binding, Lane, NodeEntry, OnsetOut, Target, Written};
 use crate::song::{
     Activity, Context, EngineFrame, Event, HORIZON, HitRef, NodeId, NoteId, Occurrence, Plain,
     PortSpec, Q, Rate, Run, Value, What,
 };
+use rtrb::PushError;
 use std::any::Any;
 use std::sync::atomic::Ordering;
 
@@ -50,15 +50,12 @@ pub mod fault {
     pub const MISSING: u64 = 1 << 5;
     /// A node asked for an input, output or port it does not have.
     pub const NODE_MISUSE: u64 = 1 << 7;
-    /// An injected note was refused: `Config::injected` notes were already sounding.
-    pub const INJECT_FULL: u64 = 1 << 8;
 }
 
 /// What goes back to the host to be freed there (held only to be dropped).
 pub(crate) enum Garbage {
     Plan(Plan),
     Node(Slot),
-    Hit(Strike),
     /// An edge's state a full table could not take (never, while the host
     /// sizes them). An emergency return: it has no slot reserved in the
     /// garbage credit, so if the ring is full it waits in the pending list,
@@ -71,7 +68,6 @@ impl Garbage {
         match self {
             Garbage::Plan(x) => drop(x),
             Garbage::Node(x) => drop(x),
-            Garbage::Hit(x) => drop(x),
             Garbage::Edge(x) => drop(x),
         }
     }
@@ -82,11 +78,10 @@ impl Garbage {
 pub(crate) struct Sounding {
     node: NodeId,
     occ: Occurrence,
-    /// Its note in the current plan's lane. `None` for an injected note, and for
-    /// a note a landing cut (its per-note values were captured at the cut).
+    /// Its note in the current plan's lane. `None` for a note a
+    /// landing cut (its per-note values were captured at the cut).
     note: Option<u32>,
     id: NoteId,
-    injected: bool,
     /// The engine frame at which the note's elapsed time is zero (before the
     /// engine's start for a note struck late).
     origin: i64,
@@ -101,7 +96,7 @@ pub(crate) struct Sounding {
     off_at: u32,
 }
 
-/// A per-note value that is not read from a curve: injected, or captured when a landing cut its note.
+/// A per-note value that is not read from a curve: captured when a landing cut its note.
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct Set {
     occ: Occurrence,
@@ -204,10 +199,7 @@ pub struct Engine {
     /// One quantum per output channel; its size is the engine's, not a plan's.
     out: Vec<[f32; Q]>,
     pending: Vec<Garbage>,
-    inbox: Vec<Strike>,
     live: Vec<f32>,
-    /// Injected notes that may sound at once.
-    injected: usize,
     next_occ: u64,
     next_serial: u64,
     at_turn: bool,
@@ -250,41 +242,11 @@ struct Rows<'a> {
 }
 
 impl Rows<'_> {
-    /// Commit an `On` event and its row together, or neither.
-    fn strike(
-        &mut self,
-        row: Sounding,
-        at: u64,
-        hit: HitRef,
-        velocity: f32,
-        (elapsed, span): (u64, u64),
-    ) -> bool {
-        let room = self.sounding.len() < self.sounding.capacity()
-            && self.events.len() < self.events.capacity();
-        if !room {
-            *self.faults |= fault::TABLE_FULL;
-            return false;
-        }
-        let what = What::On {
-            hit,
-            velocity,
-            elapsed,
-            span,
-        };
-        self.events.push(Event {
-            node: row.node,
-            at: at as u32,
-            occ: row.occ,
-            what,
-        });
-        self.sounding.push(row);
-        true
-    }
-
-    /// Strike written note `j` of `node` at `at` frames into the slice. A note
-    /// struck on its start (not late) sends its onset down its onset edges.
+    /// Strike note `j` of `node` at `at` frames into the slice: its `On` and
+    /// its row together, or neither. A note struck on its start (not late)
+    /// sends its onset down each onset edge whose bit it has.
     #[allow(clippy::too_many_arguments)]
-    fn written(
+    fn strike(
         &mut self,
         next: &mut u64,
         node: NodeId,
@@ -295,50 +257,44 @@ impl Rows<'_> {
         onsets: &[OnsetOut],
         nodes: &[NodeEntry],
     ) {
-        let occ = Occurrence(*next);
-        let row = Sounding {
+        let room = self.sounding.len() < self.sounding.capacity()
+            && self.events.len() < self.events.capacity();
+        if !room {
+            *self.faults |= fault::TABLE_FULL;
+            return;
+        }
+        let (occ, velocity) = (Occurrence(*next), w.velocity);
+        *next += 1;
+        let event = |node, what| Event {
+            node,
+            at: at as u32,
+            occ,
+            what,
+        };
+        let on = What::On {
+            hit: HitRef(j),
+            velocity,
+            elapsed,
+            span: w.end.saturating_sub(w.start),
+        };
+        self.events.push(event(node, on));
+        self.sounding.push(Sounding {
             node,
             occ,
             note: Some(j),
             id: w.id,
-            injected: false,
             origin: (self.t + at) as i64 - elapsed as i64,
             until: None,
             cut: false,
             gone: false,
             off_at: 0,
-        };
-        let span = w.end.saturating_sub(w.start);
-        if !self.strike(row, at, HitRef::Written(j), w.velocity, (elapsed, span)) {
-            return;
-        }
-        *next += 1;
-        if elapsed == 0 {
-            self.onsets(occ, at, w.velocity, w.onsets, onsets, nodes);
-        }
-    }
-
-    /// Send an onset at `at` frames into the slice down each onset edge whose bit is in `mask`.
-    fn onsets(
-        &mut self,
-        occ: Occurrence,
-        at: u64,
-        velocity: f32,
-        mask: u64,
-        onsets: &[OnsetOut],
-        nodes: &[NodeEntry],
-    ) {
+        });
         for (i, o) in onsets.iter().enumerate().take(64) {
-            let Some(to) = nodes.get(o.to as usize).map(|n| n.id) else {
-                continue;
-            };
-            if mask & (1 << i) != 0 {
-                let e = Event {
-                    node: to,
-                    at: at as u32,
-                    occ,
-                    what: What::Onset { velocity },
-                };
+            if elapsed == 0
+                && w.onsets & (1 << i) != 0
+                && let Some(to) = nodes.get(o.to as usize)
+            {
+                let e = event(to.id, What::Onset { velocity });
                 push_capped(self.events, e, self.faults);
             }
         }
@@ -377,9 +333,7 @@ impl Engine {
             t: Tables::default(),
             out: vec![[0.0; Q]; usize::from(cfg.channels)],
             pending: Vec::with_capacity(cfg.garbage),
-            inbox: Vec::with_capacity(cfg.inject),
             live: vec![0.0; io.live.len()],
-            injected: cfg.injected,
             next_occ: 1,
             next_serial: 1,
             at_turn: false,
@@ -417,12 +371,10 @@ impl Engine {
         for (v, w) in self.live.iter_mut().zip(self.io.live.iter()) {
             *v = w.get();
         }
-        // What the rings hold now is all this quantum takes: a producer that
-        // keeps refilling them cannot keep `step` here.
+        // What the ring holds now is all this quantum takes: a producer that
+        // keeps refilling it cannot keep `step` here.
         let mut plans = self.io.plans.slots();
-        let commands = self.io.inject.slots();
         let mut t = start;
-        let mut first = true;
         while t < end {
             let turned = std::mem::take(&mut self.at_turn);
             if turned {
@@ -435,10 +387,6 @@ impl Engine {
                     self.land(p, t);
                     landed = true;
                 }
-            }
-            if first {
-                self.drain_inject(t, commands);
-                first = false;
             }
             let mut n = end - t;
             if plans > 0
@@ -469,9 +417,6 @@ impl Engine {
             self.render(t, sf, (t - start) as usize, n as usize, start);
             self.at_turn = turn == Some(n);
             t += n;
-        }
-        while let Some(h) = self.inbox.pop() {
-            self.retire(Garbage::Hit(h));
         }
         if self.out.iter().flatten().any(|x| !x.is_finite()) {
             self.out.fill([0.0; Q]);
@@ -578,13 +523,13 @@ impl Engine {
             let Some(s) = self.t.sounding.get(i).copied() else {
                 continue;
             };
-            if s.injected || s.cut || !keep(s.node) {
+            if s.cut || !keep(s.node) {
                 continue;
             }
             let rebind = (!s.gone).then(|| continuation(&p, &s, sf)).flatten();
             let old = self.plan.as_ref();
             if rebind.is_none() {
-                capture(old, &s, t, &self.t.sets, &mut next.sets, faults);
+                capture(old, &s, t, &mut next.sets, faults);
             }
             if let Some(m) = self.t.sounding.get_mut(i) {
                 m.note = rebind;
@@ -642,7 +587,7 @@ impl Engine {
                             }
                             None => {
                                 self.readout.faults |= fault::MISSING;
-                                missing(entry.id, entry.ident.kind)
+                                missing(entry.id)
                             }
                         }
                     }
@@ -794,7 +739,7 @@ impl Engine {
                 });
                 if !struck {
                     let nodes = &plan.graph.nodes;
-                    rows.written(next, entry.id, j, w, 0, sf - w.start, onsets, nodes);
+                    rows.strike(next, entry.id, j, w, 0, sf - w.start, onsets, nodes);
                 }
             }
         }
@@ -840,7 +785,7 @@ impl Engine {
                 }
                 let j = j as u32;
                 let before = rows.sounding.len();
-                rows.written(next, entry.id, j, w, w.start - sf, 0, onsets, nodes);
+                rows.strike(next, entry.id, j, w, w.start - sf, 0, onsets, nodes);
                 if w.end < sf + n && rows.sounding.len() > before {
                     rows.off(before, w.end - sf);
                 }
@@ -963,107 +908,6 @@ impl Engine {
         }
     }
 
-    /// Injected events land on the quantum's first frame, at most `budget` of them.
-    fn drain_inject(&mut self, t: u64, budget: usize) {
-        for _ in 0..budget {
-            let Ok(Injected { node, kind, ev }) = self.io.inject.pop() else {
-                return;
-            };
-            let slot = find(&self.t.slots, node)
-                .and_then(|k| self.t.slots.get(k))
-                .filter(|s| s.kind == kind);
-            let live = |s: &Sounding| s.node == node && !s.gone;
-            match ev {
-                Inj::On {
-                    occ,
-                    strike,
-                    velocity,
-                } => {
-                    let held = self
-                        .t
-                        .sounding
-                        .iter()
-                        .filter(|s| s.injected && !s.gone)
-                        .count();
-                    let room = held < self.injected && self.inbox.len() < self.inbox.capacity();
-                    if slot.is_none() || !room {
-                        self.readout.refused += 1;
-                        if slot.is_some() {
-                            self.readout.faults |= fault::INJECT_FULL;
-                        }
-                        self.retire(Garbage::Hit(strike));
-                        continue;
-                    }
-                    // The onset edges its hit passes in the graph in force, as
-                    // the host found them (no filter runs here).
-                    let mask = self.plan.as_ref().map_or(0, |p| strike.mask(p.graph.id));
-                    let b = self.inbox.len() as u32;
-                    self.inbox.push(strike);
-                    let row = Sounding {
-                        node,
-                        occ,
-                        note: None,
-                        id: NoteId(u32::MAX),
-                        injected: true,
-                        origin: t as i64,
-                        until: None,
-                        cut: false,
-                        gone: false,
-                        off_at: 0,
-                    };
-                    let (plan, mut rows, _) = self.rows(t);
-                    if rows.strike(row, 0, HitRef::Injected(b), velocity, (0, 0))
-                        && let Some(plan) = plan
-                        && let Ok(k) = plan.graph.nodes.binary_search_by_key(&node, |n| n.id)
-                    {
-                        let nodes = &plan.graph.nodes;
-                        rows.onsets(occ, 0, velocity, mask, onsets_of(plan, k), nodes);
-                    }
-                }
-                Inj::Off(occ) => {
-                    let i = self.t.sounding.iter().position(|s| live(s) && s.occ == occ);
-                    let Some(i) = i.filter(|_| slot.is_some()) else {
-                        self.readout.stale += 1;
-                        continue;
-                    };
-                    // An `On` queued in this same quantum: the tap never sounds.
-                    let on = self
-                        .t
-                        .events
-                        .iter()
-                        .position(|e| e.occ == occ && matches!(e.what, What::On { .. }));
-                    match on {
-                        Some(_) => {
-                            // The strike and everything derived from it (its onsets).
-                            self.t.events.retain(|e| e.occ != occ);
-                            self.t.sounding.swap_remove(i);
-                            // Its values go with it: they must not hold a slot another note needs.
-                            self.t.sets.retain(|x| x.occ != occ);
-                        }
-                        None => {
-                            let (_, mut rows, _) = self.rows(t);
-                            rows.off(i, 0);
-                        }
-                    }
-                }
-                Inj::Set { occ, port, value } => {
-                    let held = self.t.sounding.iter().any(|s| live(s) && s.occ == occ);
-                    if !held || slot.is_none() {
-                        self.readout.stale += 1;
-                        continue;
-                    }
-                    let sets = &mut self.t.sets;
-                    match sets.iter_mut().find(|x| x.occ == occ && x.port == port) {
-                        Some(x) => x.value = value,
-                        None => {
-                            push_capped(sets, Set { occ, port, value }, &mut self.readout.faults);
-                        }
-                    }
-                }
-            }
-        }
-    }
-
     /// Render `n` frames, `off` frames into the quantum that starts on engine frame `q`.
     fn render(&mut self, t: u64, sf: u64, off: usize, n: usize, q: u64) {
         let Engine {
@@ -1071,7 +915,6 @@ impl Engine {
             t: tables,
             out,
             live,
-            inbox,
             skip,
             stride,
             readout,
@@ -1101,7 +944,6 @@ impl Engine {
             plan,
             sounding,
             sets,
-            inbox,
             live,
             t,
             sf,
@@ -1205,7 +1047,7 @@ impl Engine {
     /// The written notes held now, as (written id, occurrence), sorted.
     #[cfg(test)]
     pub(crate) fn sounding(&self) -> Vec<(NoteId, Occurrence)> {
-        let held = self.t.sounding.iter().filter(|s| !s.injected && !s.gone);
+        let held = self.t.sounding.iter().filter(|s| !s.gone);
         let mut v: Vec<_> = held.map(|s| (s.id, s.occ)).collect();
         v.sort();
         v
@@ -1278,10 +1120,9 @@ fn reset(o: &mut Slot) {
 }
 
 /// A slot with nothing in it, made without allocating.
-fn missing(id: NodeId, kind: std::any::TypeId) -> Slot {
+fn missing(id: NodeId) -> Slot {
     Slot {
         id,
-        kind,
         serial: 0,
         body: Body::Missing,
         bufs: Vec::new(),
@@ -1332,14 +1173,7 @@ fn continuation(p: &Plan, s: &Sounding, sf: u64) -> Option<u32> {
 
 /// Capture the per-note values row `s` reads from the old plan's lane at
 /// engine frame `t`, so a cut note keeps its own values (never another note's).
-fn capture(
-    old: Option<&Plan>,
-    s: &Sounding,
-    t: u64,
-    sets: &[Set],
-    into: &mut Vec<Set>,
-    faults: &mut u64,
-) {
+fn capture(old: Option<&Plan>, s: &Sounding, t: u64, into: &mut Vec<Set>, faults: &mut u64) {
     let (Some(plan), Some(j)) = (old, s.note) else {
         return;
     };
@@ -1347,9 +1181,6 @@ fn capture(
         return;
     };
     for c in lane.curves_of(j) {
-        if sets.iter().any(|x| x.occ == s.occ && x.port == c.port) {
-            continue;
-        }
         let value = Value::of(&c.points, t as i64 - s.origin, 1).at(0);
         push_capped(
             into,
@@ -1384,7 +1215,6 @@ struct Shared<'a> {
     plan: &'a Plan,
     sounding: &'a [Sounding],
     sets: &'a [Set],
-    inbox: &'a [Strike],
     live: &'a [f32],
     /// The slice's first engine frame and song frame, its length, and the
     /// engine frame its quantum starts on.
@@ -1837,7 +1667,6 @@ fn process(
         lane,
         rows: span(cx.sounding, |s| s.node, id),
         sets: cx.sets,
-        inbox: cx.inbox,
         live: cx.live,
         t: cx.t + a as u64,
         sf: cx.sf + a as u64,
@@ -1908,7 +1737,6 @@ fn run_fading(slot: &mut Slot, cx: &Shared, r: &mut Readout) {
         lane: None,
         rows: &[],
         sets: &[],
-        inbox: &[],
         live: cx.live,
         t: cx.t,
         sf: cx.sf,
@@ -1933,7 +1761,6 @@ struct Lookup<'a> {
     /// The node's held notes, sorted by occurrence.
     rows: &'a [Sounding],
     sets: &'a [Set],
-    inbox: &'a [Strike],
     live: &'a [f32],
     /// The slice's first engine and song frame, and where it lies in the buffers.
     t: u64,
@@ -2013,9 +1840,6 @@ impl Context for Lookup<'_> {
     }
 
     fn hit(&self, hit: HitRef) -> Option<&(dyn Any + Send + Sync)> {
-        match hit {
-            HitRef::Written(j) => self.lane?.hits.get(j as usize).map(|h| h.as_ref()),
-            HitRef::Injected(i) => self.inbox.get(i as usize).map(|h| h.hit.as_ref()),
-        }
+        self.lane?.hits.get(hit.0 as usize).map(|h| h.as_ref())
     }
 }

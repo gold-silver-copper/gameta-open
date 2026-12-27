@@ -1,6 +1,6 @@
 //! The thread boundary. Three things cross it: plans in with garbage out
-//! (garbage slots reserved before a plan is sent), injected events and live
-//! words in, and one readout page out that a reader never sees torn.
+//! (garbage slots reserved before a plan is sent), live words in, and one
+//! readout page out that a reader never sees torn.
 //!
 //! The host makes every plan itself, from a song and the transport of the last
 //! plan it sent, so a plan and its transport cannot be crossed: a caller asks
@@ -9,13 +9,9 @@
 use crate::mixer::FADE;
 use crate::mixer::engine::{Engine, Garbage};
 use crate::mixer::plan::{Decision, Last, Making, Sizes, Transport, decide, make, room};
+use crate::song::resolved::Binding;
+use crate::song::{EngineFrame, HORIZON, NodeId, Q, Song, SongFrame, TABLE_LIMIT};
 use rtrb::{Consumer, Producer, RingBuffer};
-use crate::song::resolved::{Binding, Graph};
-use crate::song::{
-    EngineFrame, HORIZON, Kind, NodeId, NodeRef, Occurrence, Port, Q, Scope, Song, SongFrame,
-    TABLE_LIMIT, Unit,
-};
-use std::any::{Any, TypeId};
 use std::collections::VecDeque;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU32, AtomicU64, Ordering, fence};
@@ -29,10 +25,6 @@ pub struct Config {
     pub channels: u16,
     pub plans: usize,
     pub garbage: usize,
-    /// Injected commands one quantum takes in at most (the inject ring's size).
-    pub inject: usize,
-    /// Injected notes that may sound at once; one more is refused and counted.
-    pub injected: usize,
     pub live: usize,
 }
 
@@ -43,8 +35,6 @@ impl Default for Config {
             channels: 2,
             plans: 8,
             garbage: 64,
-            inject: 256,
-            injected: 32,
             live: 8,
         }
     }
@@ -65,12 +55,6 @@ pub enum Refusal {
     Rate,
     /// A song with more output channels than the engine's.
     Channels,
-    /// An injected hit the kind does not play.
-    Unplayable,
-    /// An injected velocity that is not finite in 0..=1.
-    Velocity,
-    /// An injected value for a port the kind lacks, of another scope or unit, or out of range.
-    Port,
     /// A configuration with no channels or more than 256, an empty ring, a zero
     /// rate, or a size past `TABLE_LIMIT`.
     Config,
@@ -78,99 +62,6 @@ pub enum Refusal {
     Capacity,
     /// A song that reads a live word the engine does not have (`Config::live`).
     Live,
-}
-
-/// An event the host did not send, handed back with why.
-pub struct Bounced<K: Kind> {
-    pub why: Refusal,
-    pub ev: Ev<K>,
-}
-
-impl<K: Kind> std::fmt::Debug for Bounced<K> {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("Bounced")
-            .field("why", &self.why)
-            .field("ev", &self.ev)
-            .finish()
-    }
-}
-
-/// A typed event for one node, delivered on the next quantum's first frame.
-#[derive(Debug)]
-pub struct Ev<K: Kind>(What<K>);
-
-#[derive(Debug)]
-enum What<K: Kind> {
-    On {
-        hit: K::Hit,
-        velocity: f32,
-    },
-    Off(Occurrence),
-    Set {
-        occ: Occurrence,
-        port: u16,
-        unit: &'static str,
-        value: f32,
-    },
-}
-
-impl<K: Kind> Ev<K> {
-    pub fn on(hit: K::Hit, velocity: f32) -> Ev<K> {
-        Ev(What::On { hit, velocity })
-    }
-
-    pub fn off(occ: Occurrence) -> Ev<K> {
-        Ev(What::Off(occ))
-    }
-
-    /// A value for occurrence `occ` on a note-scope port.
-    pub fn set<U: Unit>(occ: Occurrence, port: Port<K, U>, value: f32) -> Ev<K> {
-        Ev(What::Set {
-            occ,
-            port: port.index(),
-            unit: U::NAME,
-            value,
-        })
-    }
-}
-
-/// An injected strike: its hit, and which onset edges of its node the hit
-/// passes in each graph that may be in force when it lands (by graph id), as
-/// the host found them when it took the event in. The engine only looks the
-/// mask up: no filter runs on the audio thread. It goes back to the host
-/// whole, in the garbage slot the strike reserved.
-pub(crate) struct Strike {
-    pub hit: Box<dyn Any + Send + Sync>,
-    pub masks: Vec<(u64, u64)>,
-}
-
-impl Strike {
-    /// The onset edges the hit passes in graph `id` (none for a graph the host
-    /// did not know when it took the event in).
-    pub fn mask(&self, id: u64) -> u64 {
-        self.masks.iter().find(|m| m.0 == id).map_or(0, |m| m.1)
-    }
-}
-
-pub(crate) enum Inj {
-    On {
-        occ: Occurrence,
-        strike: Strike,
-        velocity: f32,
-    },
-    Off(Occurrence),
-    Set {
-        occ: Occurrence,
-        port: u16,
-        value: f32,
-    },
-}
-
-pub(crate) struct Injected {
-    pub node: NodeId,
-    /// The kind the handle was typed with: the engine delivers only to a node of that kind.
-    pub kind: TypeId,
-    pub ev: Inj,
 }
 
 /// One control word: written through the host, read by the engine once a quantum.
@@ -196,10 +87,6 @@ pub struct Readout {
     pub plans: u64,
     /// Bits from [`fault`](crate::mixer::fault).
     pub faults: u64,
-    /// Injected commands that reached no sounding note.
-    pub stale: u64,
-    /// Injected notes refused for want of room, or sent to a node of another kind.
-    pub refused: u64,
     pub steals: u64,
     pub sounding: u64,
     /// Nodes fading out, and drivers fading out (edges and ports' bound sources).
@@ -211,7 +98,7 @@ pub struct Readout {
     pub check: u64,
 }
 
-const WORDS: usize = 13;
+const WORDS: usize = 11;
 
 /// Mixes the numbers of a page into its check word.
 fn mix(w: &[u64]) -> u64 {
@@ -229,8 +116,6 @@ impl Readout {
             r.quanta,
             r.plans,
             r.faults,
-            r.stale,
-            r.refused,
             r.steals,
             r.sounding,
             r.fading,
@@ -255,8 +140,6 @@ impl Readout {
             quanta,
             plans,
             faults,
-            stale,
-            refused,
             steals,
             sounding,
             fading,
@@ -270,8 +153,6 @@ impl Readout {
             quanta,
             plans,
             faults,
-            stale,
-            refused,
             steals,
             sounding,
             fading,
@@ -334,7 +215,6 @@ impl Reader {
 pub(crate) struct EngineIo {
     pub plans: Consumer<crate::mixer::plan::Plan>,
     pub garbage: Producer<Garbage>,
-    pub inject: Consumer<Injected>,
     pub pushed: Arc<AtomicU64>,
     pub live: Arc<[LiveWord]>,
     pub page: Arc<Page>,
@@ -346,12 +226,8 @@ fn at_most(x: u64) -> usize {
     usize::try_from(x).unwrap_or(usize::MAX)
 }
 
-/// What one plan sent can leave in the engine's tables, and its graph.
-#[derive(Clone)]
+/// What one plan sent can leave in the engine's tables.
 struct Sent {
-    /// Its graph: an injected note's onset filters are run against the graph
-    /// of every plan sent and not settled, one of which is in force when it lands.
-    graph: Arc<Graph>,
     /// Notes it can carry into the next landing: its held peak and one quantum's starts and ends.
     carry: usize,
     /// Nodes and drivers that start fading when it lands.
@@ -401,7 +277,6 @@ pub struct Host {
     cfg: Config,
     plans: Producer<crate::mixer::plan::Plan>,
     garbage: Consumer<Garbage>,
-    inject: Producer<Injected>,
     pushed: Arc<AtomicU64>,
     reserved: u64,
     last: Option<Last>,
@@ -425,15 +300,14 @@ pub struct Host {
     ports: usize,
     live: Arc<[LiveWord]>,
     page: Arc<Page>,
-    next_occ: u64,
 }
 
 impl Host {
     /// A host and its engine. A configuration with no channels, no room in a
     /// ring, more than 256 channels, or any size past `TABLE_LIMIT` is refused.
     pub fn new(cfg: &Config) -> Result<(Host, Engine), Refusal> {
-        let sizes = [cfg.plans, cfg.garbage, cfg.inject, cfg.injected, cfg.live];
-        let rings = [cfg.plans, cfg.garbage, cfg.inject];
+        let sizes = [cfg.plans, cfg.garbage, cfg.live];
+        let rings = [cfg.plans, cfg.garbage];
         let legal = cfg.rate > 0
             && (1..=256).contains(&cfg.channels)
             && rings.iter().all(|&r| r > 0)
@@ -444,14 +318,12 @@ impl Host {
         let cfg = *cfg;
         let (ptx, prx) = RingBuffer::new(cfg.plans);
         let (gtx, grx) = RingBuffer::new(cfg.garbage);
-        let (itx, irx) = RingBuffer::new(cfg.inject);
         let pushed = Arc::new(AtomicU64::new(0));
         let live: Arc<[LiveWord]> = (0..cfg.live).map(|_| LiveWord::default()).collect();
         let page = Arc::new(Page::default());
         let io = EngineIo {
             plans: prx,
             garbage: gtx,
-            inject: irx,
             pushed: pushed.clone(),
             live: live.clone(),
             page: page.clone(),
@@ -461,7 +333,6 @@ impl Host {
             cfg,
             plans: ptx,
             garbage: grx,
-            inject: itx,
             pushed,
             reserved: 0,
             last: None,
@@ -476,7 +347,6 @@ impl Host {
             ports: 0,
             live,
             page,
-            next_occ: 1 << 63,
         };
         Ok((host, engine))
     }
@@ -622,7 +492,6 @@ impl Host {
         });
         self.reserved += retire as u64;
         self.sent.push_back(Sent {
-            graph: song.graph().clone(),
             carry: caps.held.saturating_add(caps.window),
             removed,
             faded,
@@ -705,12 +574,9 @@ impl Host {
     /// sent after it can strike since, added (each its held peak plus one
     /// quantum's starts and ends: a cohort one plan holds past a turn can
     /// still be held when the next adds its own). Then the new plan's strikes (its held peak and
-    /// one quantum's starts), and the injected notes: at most `injected` held,
-    /// and as many again released in this quantum and kept until its slice has
-    /// read their values. Events in one slice: an `Off` for every row, the
-    /// strikes, the cursor's starts and ends, each start's onsets, one
-    /// quantum's injected commands and their onsets. Values: one per row per
-    /// note-scope port. Fading nodes and drivers: what the last coherent page
+    /// one quantum's starts). Events in one slice: an `Off` for every row, the
+    /// strikes, the cursor's starts and ends, each start's onsets. Values: one
+    /// per row per note-scope port. Fading nodes and drivers: what the last coherent page
     /// showed fading, plus what every plan not landed by then and this one
     /// start fading. A size past `TABLE_LIMIT` is refused.
     fn sizes(&mut self, song: &Song, keep: &Decision) -> Result<Sizes, Refusal> {
@@ -745,15 +611,13 @@ impl Host {
         let faded = unlanded()
             .try_fold(0usize, |a, s| a.checked_add(s.faded))
             .ok_or(Refusal::Capacity)?;
-        let injected = self.cfg.injected.checked_mul(2).ok_or(Refusal::Capacity)?;
-        let sounding = sum(&[held, cohorts, caps.held, caps.window, injected])?;
+        let sounding = sum(&[held, cohorts, caps.held, caps.window])?;
         let window = caps.window.checked_mul(2).ok_or(Refusal::Capacity)?;
         let onsets = caps
             .window
-            .checked_add(self.cfg.inject)
-            .and_then(|n| n.checked_mul(caps.fanout))
+            .checked_mul(caps.fanout)
             .ok_or(Refusal::Capacity)?;
-        let events = sum(&[sounding, caps.held, window, onsets, self.cfg.inject])?;
+        let events = sum(&[sounding, caps.held, window, onsets])?;
         let ports = self.ports.max(caps.note_ports).max(1);
         let sets = sounding.checked_mul(ports).filter(|&s| s <= TABLE_LIMIT);
         let fades = sum(&[fades_now, faded, keep.faded])?;
@@ -766,114 +630,6 @@ impl Host {
             fading: sum(&[fading_now, removed, keep.removed])?,
             fades,
         })
-    }
-
-    /// Send a typed event; an `On` reserves a garbage slot for its hit and
-    /// names its occurrence. An `On`'s onset filters run here, on this thread,
-    /// once for each graph sent and not settled (the one in force when it
-    /// lands is among them); the engine only looks the result up, so no
-    /// filter runs in `step`. An event not sent comes back with why
-    /// ([`Bounced`]).
-    pub fn inject<K: Kind>(
-        &mut self,
-        node: NodeRef<K>,
-        ev: Ev<K>,
-    ) -> Result<Occurrence, Bounced<K>> {
-        self.drain();
-        let why = match &ev.0 {
-            What::On { hit, velocity } => {
-                if !K::playable(hit) {
-                    Some(Refusal::Unplayable)
-                } else if !(0.0..=1.0).contains(velocity) {
-                    Some(Refusal::Velocity)
-                } else if self.credit().free == 0 {
-                    Some(Refusal::Backpressure)
-                } else {
-                    None
-                }
-            }
-            What::Off(_) => None,
-            What::Set {
-                port, unit, value, ..
-            } => {
-                let spec = K::PORTS.get(usize::from(*port));
-                let fits = spec.is_some_and(|s| {
-                    s.scope == Scope::Note && s.unit == *unit && *value >= s.lo && *value <= s.hi
-                });
-                (!fits).then_some(Refusal::Port)
-            }
-        };
-        if let Some(why) = why {
-            return Err(Bounced { why, ev });
-        }
-        // A strike's onset filters run here, on this thread, never in `step`.
-        let masks = match &ev.0 {
-            What::On { hit, .. } => match self.masks(node.id(), hit) {
-                Ok(m) => m,
-                Err(why) => return Err(Bounced { why, ev }),
-            },
-            _ => Vec::new(),
-        };
-        let Ok(chunk) = self.inject.write_chunk_uninit(1) else {
-            return Err(Bounced {
-                why: Refusal::Backpressure,
-                ev,
-            });
-        };
-        let (occ, inj) = match ev.0 {
-            What::On { hit, velocity } => {
-                let occ = Occurrence(self.next_occ);
-                self.reserved += 1;
-                self.next_occ += 1;
-                let strike = Strike {
-                    hit: Box::new(hit),
-                    masks,
-                };
-                (
-                    occ,
-                    Inj::On {
-                        occ,
-                        strike,
-                        velocity,
-                    },
-                )
-            }
-            What::Off(occ) => (occ, Inj::Off(occ)),
-            What::Set {
-                occ, port, value, ..
-            } => (occ, Inj::Set { occ, port, value }),
-        };
-        let sent = Injected {
-            node: node.id(),
-            kind: TypeId::of::<K>(),
-            ev: inj,
-        };
-        chunk.fill_from_iter(std::iter::once(sent));
-        Ok(occ)
-    }
-
-    /// Which onset edges of `node` the hit passes, in every graph sent and not
-    /// settled (the one in force when the event lands is among them).
-    fn masks(&self, node: NodeId, hit: &dyn Any) -> Result<Vec<(u64, u64)>, Refusal> {
-        let mut masks = room(self.sent.len())?;
-        for s in &self.sent {
-            let g = &s.graph;
-            if masks.iter().any(|m: &(u64, u64)| m.0 == g.id) {
-                continue;
-            }
-            let mut mask = 0u64;
-            if let Ok(k) = g.nodes.binary_search_by_key(&node, |n| n.id)
-                && let Some(edges) = g.onsets.get(k)
-            {
-                for (i, o) in edges.iter().enumerate().take(64) {
-                    if (o.pred)(hit) {
-                        mask |= 1 << i;
-                    }
-                }
-            }
-            masks.push((g.id, mask));
-        }
-        Ok(masks)
     }
 
     pub fn live(&self, word: usize) -> Option<&LiveWord> {

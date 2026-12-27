@@ -21,7 +21,6 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 /// Graphs compiled so far in this process: each takes the next as its id.
-static GRAPHS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
 
 /// Why a song was refused.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -832,13 +831,11 @@ impl SongBuilder {
     }
 
     /// Deliver to `to` an [`Onset`](crate::song::What::Onset) on the frame each
-    /// note of `from` starts (written or injected, but not a late start), for
+    /// note of `from` starts (but not a late start), for
     /// the notes whose hit `filter` passes. The filter may capture state (a
     /// threshold) and should be a pure function of the hit. It never runs on
-    /// the audio thread: it is applied to written notes here, at build, and to
-    /// an injected one when the host takes it in (`Host::inject`), once for
-    /// every graph that may be in force when it lands. An edit that keeps the
-    /// graph keeps its filter.
+    /// the audio thread: it is applied to the notes here, at build. An edit
+    /// that keeps the graph keeps its filter.
     pub fn onsets<A: Kind, B: 'static>(
         &mut self,
         from: NodeRef<A>,
@@ -1264,7 +1261,6 @@ fn compile_graph(a: &Authored) -> Result<Graph, BuildError> {
     let latency = align(&nodes, &mut ins, &mut master, &groups)?;
     let islands = islands(&nodes, &ins, &groups);
     Ok(Graph {
-        id: GRAPHS.fetch_add(1, std::sync::atomic::Ordering::Relaxed),
         nodes,
         ins,
         master,
