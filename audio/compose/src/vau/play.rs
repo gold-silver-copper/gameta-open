@@ -2417,12 +2417,43 @@ fn follow(
 /// however long it goes on.
 const CHUGS: [&str; 4] = ["thall", "eight string", "baritone", "djent"];
 
+/// Scratch.
+pub static HAND: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// A stroke that is left to ring among short ones, from B3 up: the hand stays on it.
+fn stays_on(notes: &mut [Placed<Note>], bpm: u32) {
+    let bar = 240.0 / f64::from(bpm.max(1));
+    notes.sort_by_key(|n| n.at);
+    let mut struck: Vec<(usize, usize)> = Vec::new();
+    for k in 0..notes.len() {
+        match struck.last_mut() {
+            Some(s) if notes[s.0].at == notes[k].at => s.1 = k + 1,
+            _ => struck.push((k, k + 1)),
+        }
+    }
+    let long = |s: (usize, usize), notes: &[Placed<Note>]| {
+        notes[s.0..s.1].iter().map(|n| n.len.to_f64() * bar).fold(0.0, f64::max)
+    };
+    for w in struck.windows(3) {
+        let high = notes[w[1].0..w[1].1].iter().any(|n| n.v.pitch >= 59.0);
+        let lone = (0.2..0.8).contains(&long(w[1], notes)) && long(w[0], notes) < 0.2 && long(w[2], notes) < 0.2;
+        if high && lone {
+            for n in &mut notes[w[1].0..w[1].1] {
+                (n.v.intent.short, n.v.intent.accent, n.v.intent.joined) = (true, false, false);
+            }
+        }
+    }
+}
+
 /// Eight strokes or more as fast as a wrist goes, none with room after it,
 /// are a tremolo: the strings ring under the pick from one to the next.
 /// (Fewer, or with gaps between them, are what they were: short notes under
 /// a palm.)
 fn tremolos(notes: &mut [Placed<Note>], guitar: &str, bpm: u32) -> Result<(), Refused> {
     if CHUGS.contains(&guitar) {
+        if HAND.load(std::sync::atomic::Ordering::Relaxed) {
+            stays_on(notes, bpm);
+        }
         return Ok(());
     }
     notes.sort_by_key(|n| n.at);
