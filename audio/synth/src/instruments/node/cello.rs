@@ -1124,10 +1124,13 @@ crate::song::kind!(CellistPart {
     playable: |_| true,
 });
 
-/// Runtime audio node stepping a pre-planned [`dsp::cello::Cellist`] at 2×
-/// oversampling with zero audio-thread allocations.
+/// Runtime audio node stepping a pre-planned [`dsp::cello::Cellist`] at its
+/// size's oversampling ([`Size::over`]: 2× or none) with zero audio-thread
+/// allocations.
 pub struct CellistNode {
     preset_gain: f32,
+    /// Whether it is run at twice the rate.
+    over: bool,
     rate: f64,
     cellist: DspCellist,
     made: DspCellist,
@@ -1140,7 +1143,7 @@ pub struct CellistNode {
 }
 
 impl CellistNode {
-    /// Plans `asks` upfront on `preset.size` at `rate * 2` (with optional
+    /// Plans `asks` upfront on `preset.size` at its own rate (with optional
     /// closed-loop `rehearse` passes) and builds a zero-alloc [`Node`].
     pub fn from_asks(
         preset: CelloPreset,
@@ -1161,12 +1164,13 @@ impl CellistNode {
         rehearse: usize,
         turns: &Turns,
     ) -> CellistNode {
-        let over_rate = rate * OVER as f32;
+        let over_rate = rate * if preset.size.over > 1 { OVER } else { 1 } as f32;
         let (cellist, _) =
             DspCellist::rehearsed_turned(preset.size, over_rate, seed, asks, rehearse, turns);
         let tilt = Tilt::new(rate, 1_500.0);
         CellistNode {
             preset_gain: preset.gain,
+            over: preset.size.over > 1,
             rate: f64::from(rate),
             made: cellist.clone(),
             cellist,
@@ -1227,13 +1231,17 @@ impl Node for CellistNode {
             let [l, r] = if self.settled {
                 [0.0, 0.0]
             } else {
-                let pair = self.cellist.run_pair();
+                let heard = if self.over {
+                    let pair = self.cellist.run_pair();
+                    [
+                        self.down[0].gather(pair.map(|heard| heard[0])),
+                        self.down[1].gather(pair.map(|heard| heard[1])),
+                    ]
+                } else {
+                    self.cellist.run()
+                };
                 let g = self.preset_gain * level;
-                let raw = [
-                    self.down[0].gather(pair.map(|heard| heard[0])) * g,
-                    self.down[1].gather(pair.map(|heard| heard[1])) * g,
-                ];
-                self.tilt.run(raw)
+                self.tilt.run(heard.map(|x| x * g))
             };
             if !self.settled {
                 let quiet =

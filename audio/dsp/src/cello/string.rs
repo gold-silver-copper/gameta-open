@@ -26,6 +26,7 @@
 
 use super::friction::friction;
 use crate::noise::White;
+use crate::rest::{fallen, kept};
 use std::f32::consts::TAU;
 
 /// The allpasses that make the string stiff.
@@ -64,7 +65,7 @@ const TWIST_DAMP: f32 = 0.3;
 pub const HAIRS: usize = 3;
 
 /// A line of waves: the last values pushed, each a sample further on.
-#[derive(Clone)]
+#[derive(Clone, Debug)]
 struct Line {
     buf: Vec<f32>,
     mask: usize,
@@ -84,7 +85,7 @@ impl Line {
     fn push(&mut self, x: f32) {
         self.at = (self.at + 1) & self.mask;
         if let Some(s) = self.buf.get_mut(self.at) {
-            *s = if x.is_finite() { x } else { 0.0 };
+            *s = if x.is_finite() { kept(x) } else { 0.0 };
         }
     }
 
@@ -107,7 +108,7 @@ impl Line {
 
 /// A place on a line between two of its samples: the nearer one, and the
 /// share of the further.
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Debug)]
 struct Tap {
     ago: usize,
     w: f32,
@@ -140,7 +141,7 @@ impl Tap {
 /// A point on the string: its place on each line, and how much of a push
 /// there the point itself feels at once (the rest reaches it a sample
 /// later): what keeps a point from making energy.
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Debug)]
 struct Point {
     plus: Tap,
     minus: Tap,
@@ -195,7 +196,7 @@ pub struct Strung {
     pub twist: f32,
 }
 
-#[derive(Clone)]
+#[derive(Clone, Debug)]
 pub struct Str {
     plus: Line,
     minus: Line,
@@ -476,7 +477,7 @@ impl Str {
                 }
             }
         }
-        self.ap += self.ap_a * (self.stiffness(far) - self.ap);
+        self.ap = kept(self.ap + self.ap_a * (self.stiffness(far) - self.ap));
         match hair {
             Some(h) if h.force > 1e-5 => self.bow(h, far),
             _ => {
@@ -490,13 +491,13 @@ impl Str {
             }
         }
         // What a string loses going its length and back, then its stiffness.
-        self.lp += self.a * (back - self.lp);
+        self.lp = kept(self.lp + self.a * (back - self.lp));
         let mut x = self.gain * self.top.run(self.lp);
         if self.ap != 0.0 {
             let c = self.ap;
             for (x1, y1) in &mut self.turned {
                 let y = c * x + *x1 - c * *y1;
-                (*x1, *y1) = (x, y);
+                (*x1, *y1) = (x, kept(y));
                 x = y;
             }
         }
@@ -507,7 +508,7 @@ impl Str {
             self.turned = [(0.0, 0.0); STIFF];
         }
         self.arrived = x;
-        self.follow = x.abs().max(self.follow * 0.9998);
+        self.follow = x.abs().max(fallen(self.follow, 0.9998));
         x
     }
 
@@ -529,8 +530,8 @@ impl Str {
             Tap::at(to_bridge).read(&self.twist_bridge),
             Tap::at(to_far).read(&self.twist_far),
         );
-        self.twist_lp.0 += self.twist_a * (near - self.twist_lp.0);
-        self.twist_lp.1 += self.twist_a * (far_end - self.twist_lp.1);
+        self.twist_lp.0 = kept(self.twist_lp.0 + self.twist_a * (near - self.twist_lp.0));
+        self.twist_lp.1 = kept(self.twist_lp.1 + self.twist_a * (far_end - self.twist_lp.1));
         let (from_bridge, from_far) = (-self.twist_lp.0, -self.twist_lp.1);
         // Each place has its share of the weight and of the hair; the hair
         // stretches (a spring from the stick to the place), and the string
@@ -616,7 +617,7 @@ impl Str {
 /// measured, 0.56 s to -60 dB at 2 kHz, 0.053 at 5: this gives 0.51 and 0.049).
 /// It matters to the bow: what a stiff string's top partials, sharp of their
 /// places, do to the corner that runs round it, their losses undo.
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Debug)]
 struct Corner {
     b: f32,
     a1: f32,
@@ -642,8 +643,8 @@ impl Corner {
     fn run(&mut self, x: f32) -> f32 {
         let y = self.b * x + self.z.0;
         self.z = (
-            2.0 * self.b * x - self.a1 * y + self.z.1,
-            self.b * x - self.a2 * y,
+            kept(2.0 * self.b * x - self.a1 * y + self.z.1),
+            kept(self.b * x - self.a2 * y),
         );
         y
     }
