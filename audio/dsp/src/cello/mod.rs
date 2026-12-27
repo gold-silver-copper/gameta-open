@@ -197,7 +197,14 @@ impl Cello {
     /// Its body as loud as `other`'s under `notes` ([`Body::loud`]): which of
     /// them fall on a mode is worth up to 8 dB.
     pub fn as_loud_as(&mut self, other: &Cello, notes: &[(usize, f32, f64)]) {
+        let t = std::time::Instant::now();
+        let [o, w] = [&self.body, &other.body].map(|b| b.loud_one_by_one(self.rate, notes));
+        let was = t.elapsed().as_secs_f64() * 1e3;
+        let t = std::time::Instant::now();
         let [own, wanted] = [&self.body, &other.body].map(|b| b.loud(self.rate, notes));
+        let is = t.elapsed().as_secs_f64() * 1e3;
+        let db = |a: f64, b: f64| 10.0 * (a / b).log10();
+        println!("SHIFT {} {} notes: {:.3} dB now, {:.3} before, off {:.3}; {was:.1} ms before, {is:.1} now", self.size.name, notes.len(), db(wanted, own), db(w, o), db(wanted, own) - db(w, o));
         if own > 0.0 {
             self.body.louder((wanted / own).sqrt());
         }

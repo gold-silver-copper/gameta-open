@@ -318,3 +318,29 @@ fn a_line_that_goes_wrong_in_the_middle_of_a_song_is_caught() {
     let why = off_the_fader(&levels(&ridden(40.0))).unwrap_err();
     assert_eq!(why, "the desk rides to 40 dB in bar 9");
 }
+
+/// A count, not a law: what each bowed player's level comes to, weighed both ways.
+#[test]
+fn count_how_far_the_bows_shift() {
+    use synth::song::{EngineFrame, SongFrame};
+    let config = synth::mixer::Config {
+        rate: RATE,
+        channels: 2,
+        plans: 16,
+        garbage: 4096,
+        live: 0,
+        ..synth::mixer::Config::default()
+    };
+    for genre in GENRES {
+        for n in 1..=if genre == "baroque" { 40 } else { 14 } {
+            let piece = crate::vau::piece(genre, n).unwrap();
+            println!("SONG {genre} {n}");
+            let song = lower_unrecorded(&piece.score).unwrap();
+            let (mut host, _engine) = synth::mixer::Host::new(&config).unwrap();
+            let t = std::time::Instant::now();
+            host.seek_at(&song, EngineFrame(256), SongFrame(0)).unwrap();
+            println!("SEEK {genre} {n}: {:.1} ms", t.elapsed().as_secs_f64() * 1e3);
+        }
+    }
+    panic!("counted");
+}
