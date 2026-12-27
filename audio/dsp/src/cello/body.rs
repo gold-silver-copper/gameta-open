@@ -20,9 +20,9 @@
 
 use super::size::{Size, Wood};
 use super::string::Str;
-use crate::{Biquad, Part as _};
 use crate::noise::White;
 use crate::rest::{Rests, fallen, kept};
+use crate::{Biquad, Part as _};
 use std::f64::consts::TAU;
 use std::iter::Sum;
 use std::ops::{Add, Mul, Neg, Sub};
