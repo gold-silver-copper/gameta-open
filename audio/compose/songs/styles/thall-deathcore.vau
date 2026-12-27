@@ -105,7 +105,7 @@
   (let by-two (pick 0 1))
   (let low-first (pick 0 1))
   (let dead (pick 0 1 0 1 0))
-  (let who (hire 'lead-guitar 'picked-lead 'violin 'square-lead 'horn 'clarinet))
+  (let who (whoever 'lead (reaching 52 84 -1 1) (likelier guitars bowed brass woods)))
   (let goes (with-rests (core-ways said by-two low-first) '(hard verse slam whiplash) 2 (pick 'gap 'hush 'gap)))
   '(page
     ; deathcore: runs, and the slams they are cut to
@@ -143,13 +143,13 @@
       ,(a-world)
       (players
         ,(a-thall-drummer (between 8 10) 2 -22 -14)
-        (guitars ,(hire 'djent 'eight-string 'thall 'baritone) (level ,(between 4 6)) (pan -0.15) (room -26))
-        (twin ,(hire 'scooped 'baritone 'djent) (level ,(between 3 5)) (pan 0.4) (room -22))
-        (bass bassgtr (level ,(between 10 12)))
-        (sub 808-bass (level ,(between 6 8)))
+        (guitars ,(whoever 'riff (likelier djent eight-string thall baritone)) (level ,(between 4 6)) (pan -0.15) (room -26))
+        (twin ,(whoever 'riff (likelier scooped baritone djent)) (level ,(between 3 5)) (pan 0.4) (room -22))
+        (bass ,(whoever 'bass (reaching 25 45) (except lead-guitar lead picked-lead "no floor under the wall: 17 dB less at 25-60 Hz") (except grand stab "dies in the middle of the bar: 5 to 21 dB drop in 40-120 Hz") (likelier bassgtr picked-bass)) (level ,(between 10 12)))
+        (sub ,(whoever 'sub (reaching 24 41) (likelier 808-bass long-808)) (level ,(between 6 8)))
         (lead ,who (level ,(sings-at who)) (room ,(between -14 -8)) (echo ,(between -26 -16)))
-        (held ,(hire 'darkpad 'dark-pads 'pipe-pad 'pipes 'viola 'cello) (level ,(between -12 -8)) (room -6))
-        (keys ,(hire 'clean 'grand 'clean-keys) (level ,(between -7 -4)) (pan 0.18) (room -7)))
+        (held ,(whoever 'pad (reaching 48 72) (singers 1/6) (likelier pads organs bowed)) (level ,(between -12 -8)) (room -6))
+        (keys ,(whoever 'keys (reaching 48 77) (likelier keys)) (level ,(between -7 -4)) (pan 0.18) (room -7)))
       ,@goes
       ,(core-end-of-it way dead
         (if (= meter 1) (if dead 4 8) (if (odd-fours goes '(fours low-end gap ,@(if (= hush-long 4) '(f hush) '(f)))) 4 8))))))))

@@ -89,7 +89,7 @@
   ; its close, if it has the time: three minutes and a half are enough.)
   (let longer (if (< 69 bpm) (pick 0 2 3) (if (< 66 bpm) (pick 0 3) 0)))
   (let room (floor (/ (* 205 bpm) 240)))
-  (let who (hire 'cello 'trombone 'horn 'lead-guitar 'clarinet))
+  (let who (whoever 'lead (reaching 52 84 -1 1) (likelier bowed brass guitars woods)))
   (let goes (with-rests (doom-ways figure said over-it) '(hard weight) 1 (pick 'still 'alone 'still 'alone 'march)))
   (let bars (bars-in goes '(hard weight)))
   '(page
@@ -124,11 +124,11 @@
       ,(a-world)
       (players
         ,(a-thall-drummer (between 8 10) 1 -14 -8)
-        (guitars ,(hire 'sludge 'thall 'eight-string 'baritone) (level ,(between 4 6)) (pan -0.15) (room ,(between -22 -16)))
-        (twin ,(hire 'baritone 'scooped 'sludge) (level ,(between 2 4)) (pan 0.4) (room -18))
-        (bass bassgtr (level ,(between 10 12)))
-        (sub 808-bass (level ,(between 5 7)))
+        (guitars ,(whoever 'riff (likelier sludge thall eight-string baritone)) (level ,(between 4 6)) (pan -0.15) (room ,(between -22 -16)))
+        (twin ,(whoever 'riff (likelier baritone scooped sludge)) (level ,(between 2 4)) (pan 0.4) (room -18))
+        (bass ,(whoever 'bass (reaching 25 45) (except lead-guitar lead picked-lead "no floor under the wall: 17 dB less at 25-60 Hz") (except grand stab "dies in the middle of the bar: 5 to 21 dB drop in 40-120 Hz") (likelier bassgtr picked-bass)) (level ,(between 10 12)))
+        (sub ,(whoever 'sub (reaching 24 41) (likelier 808-bass long-808)) (level ,(between 5 7)))
         (lead ,who (level ,(sings-at who)) (room ,(between -10 -4)) (echo ,(between -24 -14)))
-        (held ,(hire 'pipes 'pipe-pad 'tonewheels 'dark-pads 'pipes 'tonewheels) (level ,(between -11 -7)) (room -4)))
+        (held ,(whoever 'pad (reaching 48 72) (singers 1/6) (likelier organs pads)) (level ,(between -11 -7)) (room -4)))
       ,@goes
       ,(if (= figure 4) (doom-home-close (if (< (+ bars 4) room) 8 4) way) (thall-leaves (if (* (= longer 3) (< (+ bars 4) room)) 8 4) way (about 0.24) motif-is)))))))

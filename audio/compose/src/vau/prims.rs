@@ -12,7 +12,7 @@ use super::ways;
 use crate::pattern::time::Q;
 use crate::pattern::tower::Scale;
 use std::rc::Rc;
-use synth::instruments::node::Drum;
+use synth::instruments::node::{Drum, sounds::Line};
 
 pub type Prim = fn(&mut Eval, &Node, &[Node], &Here) -> R<Value>;
 
@@ -39,6 +39,7 @@ const PRIMS: &[(&str, Prim)] = &[
     ("hire", hire),
     ("whoever", super::chairs::whoever),
     ("drawn-by", drawn_by),
+    ("hired", super::chairs::hired),
     ("octaves-to", super::chairs::octaves_to),
     ("golden", |ev, c, x, h| {
         Ok(number(chance::fine(chance::golden(
@@ -160,6 +161,11 @@ const PRIMS: &[(&str, Prim)] = &[
         let text = tape::struck(&drums, &m).blame(c)?;
         Ok(Value::Text(text.into()))
     }),
+    // `(pulse (rests (their lead)) riff)`: only where the tune breathes.
+    ("rests", |ev, c, x, h| {
+        let m = ev.in_turn(x, h)?;
+        Ok(Value::Text(tape::rests(&m).blame(c)?.into()))
+    }),
     ("edits", |ev, c, x, h| {
         let ([kind], x) = leading(c, x, "(edits brake music)")?;
         let known = kind.word().filter(|k| tape::KINDS.contains(k));
@@ -193,9 +199,9 @@ const PRIMS: &[(&str, Prim)] = &[
             None => c.fault("nothing is called there"),
         }
     }),
-    // What a sound has a word at, `(knob 'drive (source yoi))`: as it says, or
-    // else as its instrument has it by itself.
-    ("knob", |ev, c, x, h| {
+    // What a sound has a word at, `(sound-at 'drive (source yoi))`: as it says, or
+    // else as its instrument has it by itself. (A page says `(knob drive m)`.)
+    ("sound-at", |ev, c, x, h| {
         let [w, s] = operands(c, x, "(knob word sound)")?;
         let (Value::Code(w), Value::Code(s)) = (ev.eval(w, h)?, ev.eval(s, h)?) else {
             return c.fault("(knob word sound)");
@@ -276,6 +282,9 @@ const PRIMS: &[(&str, Prim)] = &[
     ("loop", looped),
     ("at", at),
     ("enters", enters),
+    ("louder", |_, c, _, _| {
+        c.fault("(louder 3) is a line of a section: all of it, so many dB louder")
+    }),
     ("over", |_, c, _, _| {
         c.fault("(over chords) says what a section stands on, and is a line of it")
     }),
@@ -715,6 +724,7 @@ fn written(at: &Node, v: Value) -> R<Node> {
         Value::Num(q) => Form::Num(q, chance::spelt(q).into()),
         Value::Text(t) => Form::Text(t),
         Value::Player(p) => Form::Word(p),
+        Value::Way(w) => return Ok(w.written(at)),
         other => {
             return at.fault(format!("{} cannot be written down", other.kind()));
         }
@@ -1197,7 +1207,7 @@ fn the(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
         Some("now") => w.now,
         // (Beats a minute: what tells a rhythm from a pitch.)
         Some("bpm") => Q::bars(i64::from(ev.song.bpm)),
-        Some("swing") => Q::bars((100.0 * ev.song.swing).round() as i64)
+        Some("swing") => Q::bars((100.0 * w.swing.unwrap_or(ev.song.swing)).round() as i64)
             .over(Q::bars(100))
             .blame(call)?,
         // (How much of a bar this song keeps of four beats.)
@@ -3511,10 +3521,6 @@ pub fn rewritten(ev: &mut Eval, line: &Node, len: Q, here: &Here) -> R<Vec<Told>
             "`{name}` is no phrase: there is nothing to rewrite"
         ));
     };
-    let mut all = Vec::new();
-    for e in edits {
-        edits_in(e, here, 0, &mut all)?;
-    }
     let first = super::eval::version_of(&old.0.at)
         .filter(|v| (ev.song.versions.get(*v)).is_some_and(|v| v.phrase == word))
         .and_then(|v| ev.firsts.get(&v).cloned())
@@ -3527,6 +3533,17 @@ pub fn rewritten(ev: &mut Eval, line: &Node, len: Q, here: &Here) -> R<Vec<Told>
         if far > 64 {
             return name.fault(format!("`{name}` is only ever another name for itself"));
         }
+    }
+    // (A sound can be told by name which of its instrument's kinds to be.)
+    // (But a word the page defines itself is what the page says it is.)
+    let mut kinds = super::sounds::kinds(said.head().or(said.word()).unwrap_or_default());
+    kinds.retain(|k| match here.names.get(&k.0) {
+        Some(Value::Op(op)) => !op.body.first().is_some_and(|b| ev.on_page(&b.at)),
+        _ => true,
+    });
+    let mut all = Vec::new();
+    for e in edits {
+        edits_in(e, here, (&kinds, 0), &mut all)?;
     }
     // (What it is comes from there, as if it were written here.)
     let mut now = said.clone();
@@ -3569,6 +3586,9 @@ pub fn rewritten(ev: &mut Eval, line: &Node, len: Q, here: &Here) -> R<Vec<Told>
             ));
         }
     };
+    // (A sound goes no further than its instrument, and the page says where it is:
+    // or it would stand past the end, and the way back would not be heard.)
+    let now = super::turned::to_its_ends(&now);
     // (It stands in a text of its own from here on, all of it: the page has
     // only what it was at first.)
     let nth = ev.song.versions.len();
@@ -3626,21 +3646,39 @@ fn an_edit(n: &Node, here: &Here) -> bool {
 }
 
 /// The edits an expression names, in order.
-fn edits_in(e: &Node, here: &Here, deep: u32, out: &mut Vec<Node>) -> R<()> {
+fn edits_in(
+    e: &Node,
+    here: &Here,
+    (kinds, deep): (&[(String, Line)], u32),
+    out: &mut Vec<Node>,
+) -> R<()> {
     if deep > 16 || out.len() > 64 {
         return e.fault("a rule of rules without end");
     }
-    if let Some(Value::Phrase(p)) = e.word().and_then(|w| here.names.get(w)) {
+    let phrase = match e.word().and_then(|w| here.names.get(w)) {
+        Some(Value::Phrase(p)) => Some(p),
+        _ => None,
+    };
+    // (`torn` of a sound that has such a kind, before any word for music; but not
+    // before an edit the page itself calls so.)
+    if kinds.iter().any(|k| Some(&*k.0) == e.word())
+        && !phrase.as_ref().is_some_and(|p| an_edit(&p.0, here))
+    {
+        let into = e.saying(Form::Word("turned-into".into()));
+        out.push(e.saying(Form::List([into, e.clone()].into())));
+        return Ok(());
+    }
+    if let Some(p) = phrase {
         // (A tune called what an edit of a book is called is no edit: that is.)
         let hides = e.word().and_then(|w| here.names.under_it(w)).is_some();
         if !hides || an_edit(&p.0, here) {
-            return edits_in(&p.0, here, deep + 1, out);
+            return edits_in(&p.0, here, (kinds, deep + 1), out);
         }
     }
     match e.list() {
         Some([_, parts @ ..]) if e.head() == Some("then") => {
             for p in parts {
-                edits_in(p, here, deep + 1, out)?;
+                edits_in(p, here, (kinds, deep + 1), out)?;
             }
         }
         _ => out.push(e.clone()),
@@ -3941,6 +3979,54 @@ fn stood_on(ev: &mut Eval, over: Option<&Node>, there: &Here) -> R<Here> {
     Ok(changed(there, |w| w.ground = Some(Rc::new(ground))))
 }
 
+/// The paces a scene can have over the song's own clock: strokes that fall on its
+/// sixteenths, or on the triplets between them.
+const PACES: [(i64, i64); 7] = [(1, 2), (2, 3), (3, 4), (1, 1), (4, 3), (3, 2), (2, 1)];
+
+/// How fast a scene of so many bars goes, against the song: `(pace 1/2)`.
+fn paced_by(ev: &mut Eval, says: &[Node], len: Q, there: &Here) -> R<Q> {
+    let ratio = |(a, b): (i64, i64)| Q::bars(a).over(Q::bars(b));
+    if let Some(l) = says.iter().find(|l| l.head() == Some("bpm")) {
+        let Some([_, x]) = l.list() else {
+            return l.fault("a tempo is the song's: a scene has a (pace 1/2) over it");
+        };
+        let asked = ev.num(x, there)?.to_f64() / f64::from(ev.song.bpm.max(1));
+        let far = |p: &(i64, i64)| (asked.max(1e-3) * p.1 as f64 / p.0 as f64).ln().abs();
+        let near = PACES.iter().min_by(|a, b| far(a).total_cmp(&far(b)));
+        let near = near.map_or(Ok(Q::BAR), |p| ratio(*p)).blame(l)?;
+        return l.fault(format!(
+            "a song has one tempo; a scene goes faster or slower over it: (pace {}) is the nearest",
+            chance::spelt(near)
+        ));
+    }
+    let mut paces = says.iter().filter(|l| l.head() == Some("pace"));
+    let Some(l) = paces.next() else {
+        return Ok(Q::BAR);
+    };
+    if let Some(two) = paces.next() {
+        return two.fault("a scene says `pace` once");
+    }
+    let Some([_, x]) = l.list() else {
+        return l.fault("(pace 1/2)");
+    };
+    let speed = ev.num(x, there)?;
+    if !PACES.iter().any(|p| ratio(*p).is_ok_and(|r| r == speed)) {
+        return x.fault(format!(
+            "a scene's pace is 1/2, 2/3, 3/4, 4/3, 3/2 or 2, not {x}"
+        ));
+    }
+    let own = len.scale(speed).blame(l)?;
+    if own.den() != 1 {
+        return l.fault(format!(
+            "at this pace {} bars are {} of its own: give it a number of bars that {} goes into",
+            chance::spelt(len),
+            chance::spelt(own),
+            speed.den()
+        ));
+    }
+    Ok(speed)
+}
+
 /// `(section 16 full lines...)`: its lines all at once, over 16 bars.
 fn section(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
     let ([n, role], lines) = leading(call, x, "(section bars role lines...)")?;
@@ -3971,13 +4057,48 @@ fn section(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
         }
         _ => (there, lines, heat),
     };
+    // (`(louder 3)`: all of it, on its way into the master; `(swing 62)`: all who swing.
+    // `(pace 1/2)`: all of it half as fast, over the song's own clock.)
+    let (says, lines): (Vec<Node>, Vec<Node>) =
+        (lines.iter().cloned()).partition(|l| match (l.head(), l.list()) {
+            (Some("louder" | "swing" | "bpm"), _) => true,
+            // (With music in it, it is a line of its own.)
+            (Some("pace"), Some([_, x])) => x.list().is_none(),
+            _ => false,
+        });
+    let mut own = |word: &str, (least, most): (f64, f64)| -> R<Option<f64>> {
+        let mut of = says.iter().filter(|l| l.head() == Some(word));
+        let Some(one) = of.next() else {
+            return Ok(None);
+        };
+        if let Some(two) = of.next() {
+            return two.fault(format!("a scene says `{word}` once"));
+        }
+        let Some([_, x]) = one.list() else {
+            return one.fault(format!("({word} how-much)"));
+        };
+        let by = ev.num(x, &there)?.to_f64();
+        if !(least..=most).contains(&by) {
+            return x.fault(format!(
+                "a scene's {word} goes from {least} to {most}, not {by}"
+            ));
+        }
+        Ok(Some(by))
+    };
+    let louder = own("louder", (-24.0, 6.0))?.unwrap_or(0.0) as f32;
+    let swing = own("swing", (50.0, 75.0))?;
+    let speed = paced_by(ev, &says, len, &there)?;
+    // (It is worked out in bars of its own, and stretched when all is played.)
+    let whole = len;
+    let len = len.scale(speed).blame(call)?;
+    let there = changed(&there, |w| (w.swing, w.bars) = (swing, len));
     // (What it has rewritten is so before anyone plays, and stays so.)
     let mut changes: std::collections::BTreeMap<Q, Vec<Node>> = Default::default();
     changes.insert(Q::ZERO, Vec::new());
     let mut rewritings = 0;
     let first_round = ev.first_round;
     let mut kept = Vec::new();
-    for l in lines {
+    for l in &lines {
         match rewriting_in(ev, l, len, &there)? {
             Some((lines, times)) => {
                 rewritings += lines.len() * times.len();
@@ -4002,7 +4123,11 @@ fn section(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
     times.push(len);
     for (nth, ((from, edits), to)) in changes.iter().zip(times).enumerate() {
         let long = to.minus(*from).blame(call)?;
-        let now = changed(&later(call, &there, *from)?, |w| w.pass = nth as i64);
+        let when = there.world.now.plus(from.over(speed).blame(call)?);
+        let when = when.blame(call)?;
+        let now = changed(&later(call, &there, *from)?, |w| {
+            (w.pass, w.now) = (nth as i64, when);
+        });
         for l in edits {
             // (An edit can listen to who plays here, as they are before it.)
             let place = ways.last().map_or(&there, |w| &w.place);
@@ -4029,12 +4154,17 @@ fn section(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
             return Err(e);
         }
         let begun = there.world.now;
-        let bar = |at: Q| begun.plus(at).blame(call);
+        let bar = |at: Q| begun.plus(at.over(speed).blame(call)?).blame(call);
         ev.keep(Stretch {
             from: bar(*from)?,
             to: bar(to)?,
             begun,
-            lines: played.clone(),
+            lines: match speed == Q::BAR {
+                true => played.clone(),
+                false => (played.iter())
+                    .map(|m| Ok(Rc::new(m.paced(&[(Q::ZERO, speed)]).blame(call)?)))
+                    .collect::<R<_>>()?,
+            },
         });
         ways.push(Way {
             from: *from,
@@ -4094,15 +4224,20 @@ fn section(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
             pull: Pull::Settles,
         });
     }
+    if speed != Q::BAR {
+        all = all.paced(&[(Q::ZERO, speed)]).blame(call)?;
+    }
     all.events.insert(
         0,
         Event {
             at: Q::ZERO,
-            len,
+            len: whole,
             part: None,
             what: What::Section {
                 role: name.into(),
                 heat: heat as f32,
+                louder,
+                swing,
             },
             by: call.at.clone(),
             light: None,

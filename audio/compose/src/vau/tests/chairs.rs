@@ -19,7 +19,7 @@ fn wrote(line: &str, number: u64) -> Result<String, String> {
     let call = super::read("test", line).unwrap();
     match ev.eval(&call[0], &here) {
         Ok(Value::Code(n)) => Ok(n.to_string()),
-        Ok(other) => Ok(format!("a {}", other.kind())),
+        Ok(other) => Ok(other.kind().to_owned()),
         Err(f) => Err(f.to_string()),
     }
 }
@@ -75,6 +75,14 @@ fn whoever_can_is_hired_and_nobody_without_need_is_not() {
             "{who}"
         );
     }
+    // Bells may sing, and do not where a book wants each note over.
+    let over = hired("(whoever 'lead (let-go))");
+    assert!(anybody.contains_key("dark-bell") && !over.contains_key("dark-bell"));
+    assert!(over.contains_key("vibes"), "{over:?}");
+    let held = hired("(whoever 'bass (lasts))");
+    assert!(
+        held.contains_key("tuba") && !held.contains_key("glass") && !held.contains_key("grand")
+    );
     // Twice as likely, and the others still come.
     let leaning = hired("(whoever 'lead (likelier cello))");
     assert_eq!(leaning.len(), can);
@@ -273,4 +281,33 @@ fn a_tape_hears_nobody_louder_than_before() {
         );
     }
     assert!(taped("cello").is_empty() && taped("saw-lead").is_empty());
+}
+
+/// `(hired 'kin)` counts how many of a kin are already in the band, so a second chair can
+/// stay out with `(when (hired 'kin))`.
+#[test]
+fn hired_counts_a_kin_and_a_when_fence_uses_it() {
+    assert_eq!(wrote("(hired '808s)", 0).unwrap(), "a number");
+    assert!(wrote("(hired 'nobody)", 0).is_err());
+    let line = r#"'(l ,(hired '808s) ,(whoever 'sub (except synths deep-bass "only 808s")) ,(hired '808s) ,(whoever 'sub (except 808s (when (hired '808s)) "at most one 808")))"#;
+    let eights: BTreeSet<&str> = rows()
+        .iter()
+        .filter(|r| r.kin == "808s")
+        .map(|r| &*r.name)
+        .collect();
+    for n in 0..80 {
+        let got = wrote(line, n).unwrap();
+        let parts: Vec<&str> = got
+            .trim_start_matches("(l ")
+            .trim_end_matches(')')
+            .split_whitespace()
+            .collect();
+        assert_eq!(parts[0], "0", "before hiring: {got}");
+        assert!(eights.contains(parts[1]), "first should be an 808: {got}");
+        assert_eq!(parts[2], "1", "after hiring one 808: {got}");
+        assert!(
+            !eights.contains(parts[3]),
+            "second must not be an 808: {got}"
+        );
+    }
 }

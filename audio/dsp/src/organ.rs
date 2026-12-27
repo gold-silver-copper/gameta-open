@@ -328,7 +328,7 @@ impl Registration {
         ],
         low: 36.0,
         top: 96.0,
-        gain: 0.03432,
+        gain: 0.06847,
     };
     /// Soft stops for held chords: a stopped flute and a string, both
     /// 8'. C2 to C7.

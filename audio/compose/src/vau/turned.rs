@@ -56,17 +56,18 @@ pub fn knobs(i: Instrument) -> Vec<&'static PortSpec> {
             Sound::Clavinet => of::<node::Clavinet>(),
             Sound::Tines(_) => of::<node::Tines>(),
             Sound::Choir(_) => of::<node::Choirs>(),
-            Sound::Tone(_) => of::<node::Band>(),
+            Sound::Tone(p) => on(&node::Band::new(p)),
             Sound::Eight(_) => of::<node::Eights>(),
             Sound::Grand => of::<node::Grand>(),
             Sound::Pipes => of::<node::Pipes>(),
             Sound::PipePad => of::<node::PipePads>(),
             Sound::Wheels => of::<node::Tonewheels>(),
-            Sound::Acid => of::<node::AcidSynth>(),
+            Sound::Acid => on(&node::AcidSynth::new(node::synth::ACID)),
             Sound::SawPad | Sound::SawLead => of::<node::Supersaws>(),
             Sound::Hand(p) => on(&node::Hands::new(p)),
             Sound::Wood(_) => of::<node::Woodwind>(),
-            Sound::Sitar | Sound::Pluck => of::<node::FmSynth>(),
+            Sound::Sitar => on(&node::FmSynth::new(node::synth::SITAR)),
+            Sound::Pluck => on(&node::FmSynth::new(node::synth::PLUCK)),
             Sound::Wave(p) => on(&p),
             Sound::Struck(m) => on(&node::Modelled::new(m)),
             Sound::Chip(p) => on(&node::Chip::new(*p)),
@@ -303,6 +304,38 @@ pub fn within(v: &Value, x: &Node, called: &str, (word, least, hi): (&str, f32, 
     }
 }
 
+/// A sound whose numbers are where their words end, if an edit took them further.
+pub fn to_its_ends(sound: &Node) -> Node {
+    let (Some(all), Some((i, _))) = (sound.list(), sound.head().and_then(super::play::instrument))
+    else {
+        return sound.clone();
+    };
+    let knobs = knobs(i);
+    let ends = |word: &str| {
+        let knob = knobs.iter().find(|k| k.word == word);
+        let strip = super::strip::WORDS.iter().find(|w| w.0 == word);
+        (knob.map(|k| (k.least, k.hi))).or(strip.map(|w| (w.1, w.2)))
+    };
+    let held = |s: &Node| -> Option<Node> {
+        let [word, to] = s.list()? else { return None };
+        let ((least, hi), Form::Num(q, _)) = (ends(word.word()?)?, &to.form) else {
+            return None;
+        };
+        let end = match q.to_f64() as f32 {
+            x if x < least => least,
+            x if x > hi => hi,
+            _ => return None,
+        };
+        let q = super::chance::fine(f64::from(end));
+        let number = to.saying(Form::Num(q, super::chance::spelt(q).into()));
+        Some(s.saying(Form::List([word.clone(), number].into())))
+    };
+    let all: Vec<Node> = (all.iter())
+        .map(|s| held(s).unwrap_or_else(|| s.clone()))
+        .collect();
+    sound.saying(Form::List(all.into()))
+}
+
 /// Words that are turned while a song goes on, each piece by piece.
 pub type Moving = Vec<(&'static str, Vec<Piece>)>;
 
@@ -325,7 +358,7 @@ pub fn sound(ev: &mut Eval, i: Instrument, n: &Node, here: &Here) -> R<Settings>
         let strip = super::strip::WORDS.iter().find(|w| Some(w.0) == s.head());
         let (Some((word, least, hi, _)), Some([_, x])) = (strip, s.list()) else {
             return s.fault(format!(
-                "a sound has no {s} here: there are level, room, echo, cut, top; and on its instrument {}",
+                "a sound has no {s} here: there are level, pan, wide, room, echo, cut, top (and the mouth of a bass that wobbles); and on its instrument {}",
                 there_are(i)
             ));
         };

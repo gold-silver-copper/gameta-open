@@ -53,6 +53,38 @@ impl Line {
         }
     }
 
+    /// Where it is at `t` (none: it has no points).
+    pub fn at(&self, t: Q) -> Option<f32> {
+        let k = self.points.partition_point(|p| p.0 <= t);
+        let before = k.checked_sub(1).and_then(|k| self.points.get(k));
+        match (before, self.points.get(k)) {
+            (Some(a), Some(b)) => {
+                let along = (t.to_f64() - a.0.to_f64()) / (b.0.to_f64() - a.0.to_f64());
+                Some(a.1 + (b.1 - a.1) * along as f32)
+            }
+            (a, b) => a.or(b).map(|p| p.1),
+        }
+    }
+
+    /// This line and another as one, `how` they are together at every point
+    /// of either.
+    pub fn with(
+        &self,
+        other: &Line,
+        how: impl Fn(Option<f32>, Option<f32>) -> f32,
+    ) -> Result<Line, Refused> {
+        let mut times: Vec<Q> = (self.points.iter().chain(&other.points))
+            .map(|p| p.0)
+            .collect();
+        times.sort();
+        times.dedup();
+        let mut out = Line::new();
+        for t in times {
+            out.to(t, how(self.at(t), other.at(t)))?;
+        }
+        Ok(out)
+    }
+
     pub fn points(&self) -> &[(Q, f32)] {
         &self.points
     }
