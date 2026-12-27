@@ -524,7 +524,7 @@ static TOO_SHARP: WobblePreset = WobblePreset {
 };
 
 /// Nothing a song can draw of a bass is brighter than the growl the owner knows, as
-/// it is by itself: every kind of every bass, at both ends of what is drawn of it.
+/// it is by itself: every kind of every bass a synth makes, at both ends of what is drawn of it.
 /// (He has not said yet how sharp an edge may be.)
 #[test]
 fn no_bass_is_brighter_than_the_growl_he_knows() {
@@ -540,7 +540,17 @@ fn no_bass_is_brighter_than_the_growl_he_knows() {
     let mut asked = Vec::new();
     for (row, draws) in all() {
         let word = row.replace(' ', "-");
-        if instrument(&word).is_none_or(|(_, chair)| chair != Kind::Bass) {
+        // (The basses a synth makes: a bass guitar's torn amp was heard, and is liked.)
+        let made = |i| match i {
+            Instrument::Sound(s) => {
+                matches!(
+                    s,
+                    Sound::Wub(_) | Sound::Formant(..) | Sound::Eight(_) | Sound::Tone(_)
+                )
+            }
+            _ => false,
+        };
+        if instrument(&word).is_none_or(|(i, chair)| chair != Kind::Bass || !made(i)) {
             continue;
         }
         let mut kinds: Vec<&(&str, Line)> = (draws.iter())
