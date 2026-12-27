@@ -5,7 +5,7 @@
 
 use super::laws::{SECOND, pitch_between, pitch_of, side};
 use super::*;
-use crate::instruments::node::{Listed, Lutes, Plucked};
+use crate::instruments::node::{Listed, Lutes, Plucked, struck};
 use crate::song::{Db, Semitones};
 
 /// The rms of frames `from..to` of a stereo render (both sides).
@@ -748,10 +748,65 @@ fn c1_a_nylon_notes_timbre_moves_its_plucking() {
     );
 }
 
+/// C1: on every lute a note cut short by another on its string is a steal,
+/// counted, however large the hand; its own pitch struck again is none, nor a
+/// slide on from it, nor another string of an instrument with no neck.
+fn c1_a_note_cut_short_on_its_string_is_counted() {
+    for p in struck::LUTE_PRESETS {
+        let open = p.lute.courses().last().unwrap().open;
+        let slide = Plucked {
+            pluck: dsp::Pluck::Slide,
+            ..plucked(open + 1.0)
+        };
+        let steals = |next: Plucked| {
+            Bench::new(Lutes::new(*p), 4, vec![plucked(open), next])
+                .at(0, Ev::On(1, 0, 0.8, 96_000))
+                .at(9_600, Ev::On(2, 1, 0.8, 96_000))
+                .hear(SECOND / 2, false)
+                .steals
+        };
+        let necked = !matches!(p.lute.neck(), dsp::Neck::Open(_));
+        let read = [plucked(open + 1.0), plucked(open), slide].map(steals);
+        assert_eq!(read, [u32::from(necked), 0, 0], "{}", p.name);
+    }
+}
+
+/// C1: a note that takes a held one's string, or goes on from it, on an
+/// instrument that holds all it can takes that one alone: the oldest sounds on,
+/// till its own end. (It was let go as well: two notes gone, one counted.)
+fn c1_a_full_hand_loses_only_the_note_it_takes() {
+    use crate::instruments::node::{Choirs, Sung, sung};
+    fn read<K: Kind>(row: K, hits: Vec<K::Hit>) -> (u32, bool) {
+        let last = hits.len() - 1;
+        let bench = Bench::new(row, 99, hits);
+        let bench = (0..last).fold(bench, |b, k| b.at(0, Ev::On(k as u64 + 1, k, 0.8, 192_000)));
+        let bench = bench.at(48_000, Ev::On(99, last, 0.8, 96_000));
+        let on = bench.hear(2 * SECOND, false);
+        let ended = bench.at(60_000, Ev::Off(1)).hear(2 * SECOND, false);
+        (on.steals, same(&on.out, &ended.out).is_err())
+    }
+    let open = struck::NYLON.lute.courses().iter().map(|c| c.open);
+    let top = open.clone().last().unwrap() + 1.0;
+    let taken = read(nylon(), open.chain([top]).map(plucked).collect());
+    assert_eq!(
+        taken,
+        (1, true),
+        "nylon: steals, and its lowest string held"
+    );
+    let men = [45.0, 52.0, 57.0].map(Sung::at);
+    let next = Sung::at(59.0).sing(dsp::Sing::Legato);
+    let led = read(
+        Choirs::new(sung::CHANT),
+        men.into_iter().chain([next]).collect(),
+    );
+    assert_eq!(led, (0, true), "chant: steals, and its lowest man held");
+}
+
 /// K2: the nylon guitar's hand holds the pool's notes: three strings struck
-/// together in a hand of two let one go; two in a hand of one, one; a third
-/// note in a hand of two, one; a hit with no force changes nothing. A golpe's
-/// level is its note's GAIN.
+/// together in a hand of two let one go; two in a hand of one, one; a new
+/// note on a held string cuts that note alone (one steal, the older note on its
+/// own string sounds on as in a larger hand); a hit with no force changes
+/// nothing. A golpe's level is its note's GAIN.
 fn k2_the_nylon_hand_holds_the_pool() {
     let nylon = nylon();
     let mut failed = Vec::new();
@@ -780,8 +835,11 @@ fn k2_the_nylon_hand_holds_the_pool() {
         format!("two strings in a hand of one: {steals} steals"),
     );
     let replaced = [(0, 40.0, 0.8), (4_800, 45.0, 0.8), (9_600, 47.0, 0.8)];
-    let steals = strings(2, &replaced, SECOND / 4).steals;
-    check(steals == 1, format!("a held string taken: {steals} steals"));
+    let [two, four] = [2, 4].map(|pool| strings(pool, &replaced, SECOND / 4));
+    check(
+        (two.steals, four.steals) == (1, 1) && same(&two.out, &four.out).is_ok(),
+        format!("a held string taken: {} and {} steals", two.steals, four.steals),
+    );
     let alone = strings(1, &[(0, 40.0, 0.8)], SECOND / 2);
     let refused = strings(1, &[(0, 40.0, 0.8), (9_600, 45.0, 0.0)], SECOND / 2);
     check(
@@ -933,6 +991,8 @@ fn a_notes_own_values_are_read_every_frame() {
 #[test]
 fn a_note_is_its_occurrences_and_no_other() {
     c1_a_nylon_notes_timbre_moves_its_plucking();
+    c1_a_note_cut_short_on_its_string_is_counted();
+    c1_a_full_hand_loses_only_the_note_it_takes();
     k2_the_nylon_hand_holds_the_pool();
     a1_a_refused_grand_strike_changes_nothing();
     a2_a_legato_note_after_an_off_on_its_frame_starts_fresh();
