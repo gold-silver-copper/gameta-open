@@ -61,25 +61,20 @@
 ; (A tune can leave but one chord to a bar: then two of them, half a bar each.)
 (op dark-chords (turn) here
   '(rewrite way (anew (harmonised theme ,turn) (harmonised theme ,(+ turn 1)) (harmonised theme ,(+ turn 2)) (harmonised-in-triads theme ,turn) sevenths)))
-; ---- Scenes: two on the page, each told what it is now, and then said ----
-; (Never the same heat twice, nor a quarter, which would be written so.)
-(op dark-hot (hot) here
-  (let warm (+ hot (/ (pick -3 -2 -1 1 2 3) 100)))
-  (if (= (* 4 warm) (floor (* 4 warm))) (+ warm 1/100) warm))
 ; The bows are in all of them, and in nearly all the second slips.
 (op dark-slips (long) here (if (< long 8) '(at 3 (rewrite shadow (slipped figure))) '(every 4 (rewrite shadow (slipped figure)))))
 ; One bow; sometimes the bell with it. (No voice yet: it is to be waited for.)
 (op dark-opening (long) here
-  '(s (rewrite scene (so ,long open ,(dark-hot 0.35)) (but upper) ,@(pick '(e) '(e (given (toll (loop tolling)))))) scene))
+  '(s (rewrite scene (so ,long open ,(warm-about 0.35)) (but upper) ,@(pick '(e) '(e (given (toll (loop tolling)))))) scene))
 ; The other bow, the bell, the break and the voice, one on top of the other.
 (op dark-gathering (long) here
-  '(s (rewrite scene as-written (so ,long quiet ,(dark-hot 0.55)) (given (toll (loop tolling)) (drums (loop break)) (bass (loop deep)) (lead (loop (low (free theme))))) (doing ,(dark-slips long))) scene))
+  '(s (rewrite scene as-written (so ,long quiet ,(warm-about 0.55)) (given (toll (loop tolling)) (drums (loop break)) (bass (loop deep)) (lead (loop (low (free theme))))) (doing ,(dark-slips long))) scene))
 ; The rave: the break under the two of them, cut twice, on the gabber kick or
 ; under the bell; and the voice over it, in a long one when it is half gone.
 ; (The first, if it is short, has none.)
 (op dark-rave (n hot long gabber one other) here
   (let odd (mod n 2))
-  '(s (rewrite rave as-written (so ,long full ,(dark-hot hot)) ,@(if gabber '(e) '(e (but kick)))
+  '(s (rewrite rave as-written (so ,long full ,(warm-about hot)) ,@(if gabber '(e) '(e (but kick)))
         ,@(if (* gabber (= n 1) (< long 16)) '(e) '(e (given
           ,@(if (< long 16) (if (= n 1) '(l) '(l (lead (loop (low (free theme)))))) '(l (lead (enters 9 (loop (low (free theme)))))))
           ,@(if gabber '(l) '(l (toll (loop tolling)))))))
@@ -91,17 +86,17 @@
 ; (Its bones on the chords it had; or it goes somewhere, if there is time.)
 (op dark-hollow (long turn bones) here
   '(s ,@(if bones '(e (rewrite theme bare)) '(e (rewrite theme (back-to motif) ,(dark-turned)) ,(dark-chords turn)))
-      (rewrite scene as-written (so ,long still ,(dark-hot 0.36)) (given (toll (loop tolling)) (lead (loop (low (free theme))))) (doing (at 4 (rewrite shadow (slipped figure))))) scene))
+      (rewrite scene as-written (so ,long still ,(warm-about 0.36)) (given (toll (loop tolling)) (lead (loop (low (free theme))))) (doing (at 4 (rewrite shadow (slipped figure))))) scene))
 ; Breath: one bow and the bell, and nobody sings.
 (op dark-vigil (long) here
-  '(s (rewrite scene as-written (so ,long still ,(dark-hot 0.31)) (but upper) (given (toll (loop tolling)))) scene))
+  '(s (rewrite scene as-written (so ,long still ,(warm-about 0.31)) (but upper) (given (toll (loop tolling)))) scene))
 (op dark-bridge (turn) here
   '(s (rewrite theme (back-to motif) ,(dark-journey)) ,(dark-chords turn)
-      (rewrite scene as-written (so 8 quiet ,(dark-hot 0.52)) (given (drums (loop break)) (bass (loop deep)) (lead (loop (low (free theme))))) (doing (at 4 (rewrite shadow (slipped figure))))) scene))
+      (rewrite scene as-written (so 8 quiet ,(warm-about 0.52)) (given (drums (loop break)) (bass (loop deep)) (lead (loop (low (free theme))))) (doing (at 4 (rewrite shadow (slipped figure))))) scene))
 ; (The second time the laps are half as long.)
 (op dark-climb (closer) here
   '(s ,@(if closer '(e (rewrite climb tighter)) '(e))
-      (rewrite scene as-written (so 4 rise ,(dark-hot 0.63)) (given (drums climb) (bass (loop deep))) (doing (at 3 (rewrite shadow (slipped figure))))) scene))
+      (rewrite scene as-written (so 4 rise ,(warm-about 0.63)) (given (drums climb) (bass (loop deep))) (doing (at 3 (rewrite shadow (slipped figure))))) scene))
 ; Together, in one of three ways: the second bow finds the first and then the
 ; first break is whole over what it has become; it finds it only in the middle
 ; of one long rave; or they meet at once, and the cuts go on round them. (They
@@ -139,8 +134,8 @@
           (lead (seq (take 7 (loop (low (free theme)))) (low (tune (1 8))))) (toll (seq (take 7 (loop tolling)) (low (tune (^1 8)))))))
       rave)
   (pick
-    '(s ,@goes-out (rewrite scene as-written (so 8 close ,(dark-hot 0.35)) (given (drums (loud -6 (scene-stops (loop first-break)))) (lead (loop (low (free theme)))) (toll (loop tolling))) (doing (at 5 (rewrite shadow (anew emptier turned-round)))) all-leave) scene)
-    '(s ,@goes-out (rewrite scene as-written (so 8 close ,(dark-hot 0.3)) (but upper) (given (lead (loop (low (free theme)))) (toll (loop tolling))) (doing (at 5 (rewrite figure (anew emptier turned-round)))) all-leave) scene))))
+    '(s ,@goes-out (rewrite scene as-written (so 8 close ,(warm-about 0.35)) (given (drums (loud -6 (scene-stops (loop first-break)))) (lead (loop (low (free theme)))) (toll (loop tolling))) (doing (at 5 (rewrite shadow (anew emptier turned-round)))) all-leave) scene)
+    '(s ,@goes-out (rewrite scene as-written (so 8 close ,(warm-about 0.3)) (but upper) (given (lead (loop (low (free theme)))) (toll (loop tolling))) (doing (at 5 (rewrite figure (anew emptier turned-round)))) all-leave) scene))))
 (op a-band (bpm) here
   '(players
     (drums ,(pick 'tight-kit 'kit) (level 6) ,(some-skins) (room ,(between -20 -12)))
@@ -204,8 +199,6 @@
   (let breath-two (if hollow-first (dark-vigil next-breath) (hollow next-breath)))
   (let middle (dark-way k (dark-gathering 8) one two three (dark-bridge turn) (dark-climb 0) (dark-climb 1) breath-one breath-two))
   '(page
-    (use "scene")
-    (use "editor")
     (use "rewriting")
     (use "splicing")
     (use "world-dark")

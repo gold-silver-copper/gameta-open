@@ -21,6 +21,7 @@
 ; past its bar. And no strokes come so close that they are a tone nobody
 ; chose (`eased`), unless they are tuned to the key.
 
+(use "splicing")
 ; ---- Numbers a song draws while it plays ----
 ; 0 to 1, this song's own, the same wherever the same key is asked.
 (op ed-lot (key) here (* 0.4999 (+ 1 (drift key))))
@@ -53,8 +54,6 @@
 (op taken-out ('m) here (rest (* 4 (the bars here))))
 ; The tape out so the kick can be heard alone.
 (op cleared ('m) here (rest (* 4 (the bars here))))
-; Another stretch of tape in its place.
-(op borrowed ('other 'm) here (take (the bars here) (eval other here)))
 ; A staircase inside each of three laps, each lap so many semitones on.
 (op stairs-in-stairs (ed-climb 'm) here
   (let lap (/ (the bars here) 3))
@@ -94,17 +93,6 @@
 (op ed-slower (len n ratio there) here
   (if (< n 3) n (if (< (if (= ratio 1) (/ (* len 15) (* n (the bpm there))) (ed-last-stroke len n ratio)) (ed-nearest)) (ed-slower len (- n 1) ratio there) n)))
 
-; ---- Stairs: a figure a song can be about ----
-; An eighth of tape on every eighth, each begun a sixteenth further in
-; (`staircase`): climbing, each stair so many semitones higher; falling,
-; the whole flight backwards; doubled, every stair struck twice; broken,
-; some of the stairs gone; nested, a flight on each of three landings
-; (`stairs-in-stairs`).
-(op stairs-climbing (up 'm) here
-  (step '(for k ,(floor (* 8 (the bars here))) (take 1/8 (transpose (* ,up (- k 1)) (skip (* (- k 1) 1/16) ,(played m here))))) here))
-(op stairs-falling ('m) here (step '(backwards (staircase ,m)) here))
-(op stairs-doubled ('m) here
-  (step '(for k ,(floor (* 8 (the bars here))) (take 1/8 (again 1/16 (skip (* (- k 1) 1/16) ,(played m here))))) here))
 (op stairs-broken ('m) here (step '(mask ,(if (< (the bars here) 3/4) "XxX-" "XxX-X-Xx") (staircase ,m)) here))
 
 ; ---- A roll into the bass ----
@@ -196,9 +184,6 @@
 (op ed-in-metre (step-at meter) here
   (let sooner (- step-at (* 16 (- 1 meter))))
   (if (< step-at 9) step-at (if (< sooner 8) 8 sooner)))
-; Bar `i` of a place's bars, as a place.
-(op ed-bar-at (there i) here (under there (now (+ (the now there) (- i 1)))))
-
 ; ---- Where a kind goes in a window of a bar ----
 ; A move of `kind` in sixteenths w0 .. w0 + room (room 4 or 8), drawn by
 ; `key`; at the window's end if `fill`. `src` is another bar to borrow.
@@ -546,10 +531,6 @@
   (let d (if (* (is (the role here) 'full) (- 1 finale)) (+ 1 (mod (- r 1) (count decks))) 1))
   (step '(loop ,(nth decks d)) here))
 
-; ---- Listening ----
-; Whether `tape` is no tape at all here. (Not whether it runs: a break cut up
-; from end to end is there to be heard.)
-(op ed-silent (tape) here (is (edits hole tape) (edits hole (rest (* 4 (the bars here))))))
 ; The steps of the mode a kick climbs by.
 (op ed-climb (k) here (ed-num-of '(ways 0 0 5 5 7 7 12 12 12 12 12 12 12 12 12 12) (/ (mod (- k 1) 16) 16)))
 ; What `under-it`, played from `from` on, has here.
@@ -653,18 +634,6 @@
           (where (edits scratch tape) pulled
             (where (edits dive tape) pulled
               (where (edits pitched tape) climbs (where (edits backwards tape) sinks (where (edits moved tape) stair (eval m here))))))))))))
-
-; A tune on tape struck where `who`'s kick or snare is heard: a sixteenth
-; of it each time, the rest silence. (The print goes round for as long as the
-; section is: it is only as long as its tune.)
-(op stab ('m) here (take (the bars here) (seq (take 1/16 (eval m here)) (rest (* 4 (the bars here))))))
-; (A bar of silence goes before it, struck once and let go: so there is
-; nothing before the first stroke either, nor where there is none.)
-(op stabs ('who 'print) here
-  (let tape (eval '(their ,who) here))
-  (let whole (played '(loop ,print) here))
-  (if (ed-silent tape) (rest (* 4 (the bars here)))
-    (skip 1 (where (join "x---------------|" (struck (kick snare) tape)) stab (step '(seq (rest 4) ,whole) here)))))
 
 ; ---- One order of changes, for anything ----
 ; Drawn once, written on the page: `(phrase changing ',(an-order))` (`changes` is a word already).
