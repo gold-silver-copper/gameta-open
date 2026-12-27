@@ -8,6 +8,7 @@
 
 use super::eval::{Eval, Here, R, Value, changed, refused};
 use super::ground::{Chord, Ground, nearest};
+use super::hands::staying;
 use super::music::{Event, Joint, Music, Pull, Swing, What};
 use super::play::Instrument;
 use super::prims::{bars, before_the_end};
@@ -245,8 +246,9 @@ pub(super) enum Taken {
     AsItIs,
     /// A tune: its long notes go to the nearest in them.
     Sung,
-    /// What is nearest in them. (But a bass and a guitar, whatever they have,
-    /// strike the root, and its fifth over it.)
+    /// What is nearest in them; but a bass and a guitar strike the root, and its
+    /// fifth over it. (Not a wobble, nor a bass that has the tune: those are
+    /// voices, and keep their word.)
     Played,
 }
 
@@ -269,8 +271,10 @@ pub(super) fn only_for(
     let theirs = |e: &Event| e.part.as_ref().is_some_and(|p| who.contains(p));
     let low = |who: &Rc<str>| {
         let p = ev.song.players.iter().find(|p| p.name == *who);
-        p.is_some_and(|p| {
-            p.chair == Kind::Bass || matches!(p.instrument, Instrument::Sound(Sound::Guitar(_)))
+        p.is_some_and(|p| match p.instrument {
+            Instrument::Sound(Sound::Guitar(_)) => true,
+            Instrument::Sound(Sound::Wub(_) | Sound::Formant(..)) => false,
+            _ => p.chair == Kind::Bass,
         })
     };
     let own = Rc::make_mut(&mut m);
@@ -291,10 +295,14 @@ pub(super) fn only_for(
             .is_some_and(|l| *l < pitch);
         e.pull = match how {
             Taken::AsItIs => e.pull,
-            _ if e.part.as_ref().is_some_and(low) => Pull::Of(if under_it { 5 } else { 1 }),
-            Taken::Played => Pull::In,
-            Taken::Sung if e.pull == Pull::Free => Pull::Settles,
-            Taken::Sung => e.pull,
+            Taken::Played if e.part.as_ref().is_some_and(low) => {
+                Pull::Of(if under_it { 5 } else { 1 })
+            }
+            Taken::Sung if !e.part.as_ref().is_some_and(low) => match e.pull {
+                Pull::Free => Pull::Settles,
+                pull => pull,
+            },
+            _ => Pull::In,
         };
     }
     let others = |t: &super::music::Told| t.who.as_ref().is_some_and(|p| !who.contains(p));
@@ -569,33 +577,6 @@ fn run_on(o: &Event, who: &Rc<str>, swings: &[Swing]) -> Result<Vec<Event>, Refu
         at = to;
     }
     Ok(out)
-}
-
-/// What `who` struck last before bar `line` (a 64th apart is together), as places
-/// in `music`, low to high: of those the ones in the chord `on`, or the highest
-/// if none is.
-pub(super) fn staying(music: &Music, who: &str, line: Q, on: Option<Chord>) -> Vec<usize> {
-    let mut all: Vec<(Q, f32, usize)> = (music.events.iter().enumerate())
-        .filter_map(|(i, e)| match e.what {
-            What::Note { pitch, .. } if e.part.as_deref() == Some(who) && e.at < line => {
-                Some((e.at, pitch, i))
-            }
-            _ => None,
-        })
-        .collect();
-    let Some(last) = all.iter().map(|n| n.0).max() else {
-        return Vec::new();
-    };
-    all.retain(|n| last.minus(n.0).is_ok_and(|d| d <= HAIR));
-    all.sort_by(|a, b| a.1.total_cmp(&b.1));
-    if let Some(on) = on {
-        if all.iter().any(|n| on.has(n.1)) {
-            all.retain(|n| on.has(n.1));
-        } else {
-            all = all.split_off(all.len().saturating_sub(1));
-        }
-    }
-    all.into_iter().map(|n| n.2).collect()
 }
 
 /// Until when a note begun at `from` is in the chords there, if not to `end`.
