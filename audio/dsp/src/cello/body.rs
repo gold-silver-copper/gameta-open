@@ -19,6 +19,8 @@
 //! hear them differently: the instrument's width in a recording.
 
 use super::size::{Size, Wood};
+use super::string::Str;
+use crate::Biquad;
 use crate::noise::White;
 use crate::rest::{Rests, fallen, kept};
 use std::f64::consts::{PI, TAU};
@@ -454,11 +456,18 @@ impl Body {
     /// a string, a pitch (Hz) and how long it is held in all: reckoned partial by
     /// partial. (Played, a whole part's notes took a browser half a second, in
     /// which it gave no sound; played at once, their partials meet.)
-    pub fn loud(&self, rate: f32, notes: &[(usize, f32, f64)]) -> f64 {
+    /// (Each as `strings` round it and as an ear weighs it.)
+    pub fn loud(&self, rate: f32, strings: &[Str], notes: &[(usize, f32, f64)]) -> f64 {
+        let ear = Biquad::k_weighting(rate);
         let of = |&(string, hz, held): &(usize, f32, f64)| {
+            let worn = strings.get(string);
+            let weighs = |k: f64| {
+                let f = k as f32 * hz;
+                f64::from(ear.gain_at(f) * worn.map_or(1.0, |s| s.rounds(f))).powi(2)
+            };
             let w = TAU * f64::from(hz / rate);
             let partials = (1..=PARTIALS).map(f64::from).take_while(|k| k * w < 0.9 * PI);
-            held * partials.map(|k| self.heard(k * w, string) / (k * k)).sum::<f64>()
+            held * partials.map(|k| weighs(k) * self.heard(k * w, string) / (k * k)).sum::<f64>()
         };
         notes.iter().map(of).sum()
     }

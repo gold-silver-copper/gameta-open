@@ -969,7 +969,7 @@ fn the_sizes_are_strung_and_built_as_the_instruments_are() {
 }
 
 /// `size`'s first player under `turns`, at eight notes far apart or going up
-/// twenty half steps: how loud (dB), how much of it lies more than three
+/// twenty half steps: how loud (LUFS), how much of it lies more than three
 /// octaves over the third string (dB), and in each half octave from 60 Hz.
 fn scaled(size: &Size, far: bool, turns: &Turns) -> (f32, f32, Vec<f32>) {
     let open = |s: usize, up: f32| size.midi(s) + up;
@@ -986,7 +986,8 @@ fn scaled(size: &Size, far: bool, turns: &Turns) -> (f32, f32, Vec<f32>) {
     let mut shares = crate::measure::band_power(&heard, R, 8192, 2048, &bands);
     let all = shares[1];
     shares.iter_mut().for_each(|p| *p = 10.0 * (*p / all).max(1e-9).log10());
-    (20.0 * rms(&heard).log10(), shares[0], shares.split_off(2))
+    let both: Vec<f32> = heard.iter().flat_map(|x| [*x, *x]).collect();
+    (crate::measure::loudness(&both, R), shares[0], shares.split_off(2))
 }
 
 /// Strings grow old while a note is held, from new to dead, and its pitch is
@@ -1046,7 +1047,7 @@ fn another_body_is_as_loud() {
 }
 
 /// What another body is made louder by is reckoned from its modes: that is what is
-/// heard of it when it is played, note by note, within 1 dB on every size; and it
+/// heard of it when it is played, as an ear weighs it, note by note, within 1 dB on every size; and it
 /// is not nothing.
 #[test]
 fn a_body_is_reckoned_as_loud_as_it_is_played() {
@@ -1061,11 +1062,13 @@ fn a_body_is_reckoned_as_loud_as_it_is_played() {
         let played = |body: &crate::cello::Body| -> f64 {
             let one = |&(s, hz, held): &(usize, f32, f64)| {
                 let (mut body, mut phase, mut power) = (body.clone(), 0.0f32, 0.0);
+                let mut ears = [crate::Biquad::k_weighting(R); 2];
                 for k in 0..(0.4 * R) as usize {
                     phase = (phase + hz / R).fract();
                     let (_, heard) = body.run(std::array::from_fn(|k| if k == s { 1.0 - 2.0 * phase } else { 0.0 }));
-                    if k as f32 > 0.15 * R {
-                        power += heard.iter().map(|x| f64::from(*x).powi(2)).sum::<f64>();
+                    for (ear, x) in ears.iter_mut().zip(heard) {
+                        let x = f64::from(crate::Part::run(ear, x));
+                        power += if k as f32 > 0.15 * R { x * x } else { 0.0 };
                     }
                 }
                 power * held
@@ -1076,7 +1079,7 @@ fn a_body_is_reckoned_as_loud_as_it_is_played() {
         for by in [[-0.5, 0.0, 0.0], [0.5, 0.0, 0.0], [0.0, -1.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, -1.3], [0.0, 0.0, 1.3]] {
             let other = body(by);
             let db = |own: f64, other: f64| 10.0 * (own / other).log10();
-            let (reckoned, heard) = (db(own.loud(R, &notes), other.loud(R, &notes)), db(played(&own), played(&other)));
+            let (reckoned, heard) = (db(own.loud(R, &[], &notes), other.loud(R, &[], &notes)), db(played(&own), played(&other)));
             println!("{} {by:?}: {reckoned:.2} dB reckoned, {heard:.2} played", size.name);
             most = most.max(heard.abs());
             if (reckoned - heard).abs() > 1.0 {
