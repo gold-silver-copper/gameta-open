@@ -55,22 +55,28 @@ pub const SOUNDS: super::sounds::Sounds = &[(
         (
             "under the mute",
             &[
-                ("mute", 0.4, 0.55),
-                ("hammer", 1.4, 2.0),
-                ("treble", 0.0, 2.0),
+                ("mute", 0.5, 0.7),
+                ("hammer", 1.2, 1.6),
+                ("bass", -4.0, -2.0),
             ],
         ),
         (
             "torn by its amplifier",
-            &[("drive", 14.0, 20.0), ("round-pickup", 0.1, 0.3)],
+            &[
+                ("drive", 15.0, 20.0),
+                ("round-pickup", 0.2, 0.4),
+                ("bass", 3.0, 6.0),
+                ("treble", -3.0, 0.0),
+            ],
         ),
         ("struck hard", &[("hammer", 2.2, 2.8), ("treble", 3.0, 6.0)]),
         (
             "heard at the bridge",
             &[
-                ("pickup-place", 0.55, 0.7),
+                ("pickup-place", 0.55, 0.65),
                 ("round-pickup", 0.25, 0.4),
                 ("hammer", 1.1, 1.5),
+                ("bass", -8.0, -5.0),
             ],
         ),
         (

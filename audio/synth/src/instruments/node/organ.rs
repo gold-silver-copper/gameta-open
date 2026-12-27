@@ -128,8 +128,9 @@ pub const SOUNDS: super::sounds::Sounds = &[
                     "a celeste",
                     &[
                         ("spread", 6.0, 8.0),
-                        ("flute", 0.55, 0.65),
+                        ("flute", 0.5, 0.6),
                         ("gamba", 1.0, 1.0),
+                        ("bright", 0.2, 0.4),
                     ],
                 ),
                 (
@@ -141,11 +142,12 @@ pub const SOUNDS: super::sounds::Sounds = &[
                         ("attack", 0.6, 1.0),
                     ],
                 ),
-                ("dark", &[("gamba", 0.4, 0.6), ("bright", -1.0, -0.7)]),
+                ("dark", &[("gamba", 0.35, 0.5), ("bright", -1.0, -0.8)]),
                 (
                     "let in softly, all breath",
                     &[
-                        ("gamba", 0.15, 0.3),
+                        ("gamba", 0.15, 0.25),
+                        ("bright", 0.3, 0.5),
                         ("attack", -1.0, -0.7),
                         ("air", 1.5, 2.5),
                         ("spread", 3.0, 5.0),
