@@ -8,7 +8,7 @@ use crate::pattern::lower::lower_unrecorded;
 const EACH: u64 = 10;
 
 /// The styles of a genre by name; none where it has no names for them.
-fn styles(genre: &str) -> Vec<&'static str> {
+pub(super) fn styles(genre: &str) -> Vec<&'static str> {
     let book = genre.replace(' ', "-");
     match genre {
         "breakcore" => WORLDS.iter().map(|s| s.0).collect(),
