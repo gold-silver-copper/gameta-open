@@ -1,10 +1,13 @@
-; Dubstep — brostep: two voices and one line between them. The wub calls,
-; `riff`, and the growl answers in the bars it leaves, `retort`. Then they take
+; Dubstep — brostep: two voices and one line between them, and a third that
+; barks into it once in eight bars, `shout`. The wub calls, `riff`, and the growl
+; answers in the bars it leaves, `retort`; after the first calm the growl is
+; another one, `snarl`, and in the finale it is the first again. They take
 ; from each other: one says how it begins on a beat that was the other's, and
 ; the other is rewritten to be silent there, and stays so. The finale begins
 ; with every bar shared by halves; and then each has its own again. Neither
 ; is ever given up its first beat, and they never sound together. The wobble
-; is the beat's own, `sway`: who takes a beat takes that with it.
+; is the beat's own, `sway`, and in each of four bars another: who takes a beat
+; takes that with it.
 (use "seams")
 (use "bending")
 
@@ -102,9 +105,18 @@
 (op wub-takes (which beat) here
   '(l (rewrite riff (taking ,which ,beat) (re-rooted way)) (rewrite retort (yielding-to riff) (re-rooted way))))
 
-; ---- The wobble: two bars of it ----
-(op a-sway () here '(rates ,@(pick '(l 1 2 4 8) '(l 2 2 4 1) '(l 1 3 3 4) '(l 4 1 2 4) '(l 2 4 1/2 1/2) '(l 1 4 2 6))
-                          ,@(pick '(l 4 4 2 1) '(l 3 3 1 2) '(l 8 4 2 1) '(l 2 1 4 4) '(l 1/2 1/2 4 2) '(l 6 2 4 1))))
+; ---- The wobble: four bars of it, for two calls and two answers ----
+; It speeds up or slows down; is in triplets; swells once in two beats; stands
+; open and is bitten off; opens a little further each time, or a little less.
+(op a-sway () here '(rates ,@(broad) ,@(busy) ,@(broad) ,@(busy)))
+(op broad () here
+  (pick '(l 1 2 4 8) '(l 2 2 4 1) '(l 1/2 1/2 2 2) '(l 0 2 0 4) '(l 1 3 1 3) '(l (2 1/3) (2 2/3) 2 4) '(l 1 1 2 1/2) '(l 1/2 1/2 1/2 1/2)))
+(op busy () here
+  (pick '(l 8 4 2 1) '(l 3 3 6 3) '(l 4 (4 2/3) (4 1/3) 2) '(l 6 3 3 1) '(l 4 0 4 2) '(l 3 3 1 2) '(l 2 4 6 8) '(l 4 1/2 1/2 4)))
+; ---- The third voice: two beats, and a mouth of its own ----
+(op a-shout () here
+  (pick '(tune (8 3/2 (bend -12)) (- 1/2)) '(tune (1 1/4) (1 1/4) (8 1/2) (5 1)) '(tune (5 1/2) (8 3/2 (bend -5))) '(tune (8 1/3) (8 1/3) (8 1/3) (1 1))
+        '(tune (3 1/2) (5 1/2) (8 1)) '(tune (8 1/4) (- 1/4) (8 1/4) (- 1/4) (3 1 (bend -3)))))
 
 ; ---- How one scene leads to the next: a question and its answer ----
 ; Before a drop the band is silent for a bar, and of the two the one who will not
@@ -117,18 +129,18 @@
 (op brostep-seams (from to i at-last) here
   (if (is to 'drop)
     (if (is from 'drop)
-      (if at-last '(some (w (asks 4 growl wub) (stop-short 1)) (w (closing-in 4 drums) (stop-short 1)))
-        '(some (w (asks 4 growl wub)) (w (closing-in 2 drums)) (w (stop-short 1/2)) (w (closing-in 1 drums))))
-    (if (is from 'climb) '(some (w (asks 4 growl wub)) (w (sings-in 2 lead)) (w (stop-short 2 wind)))
+      (if at-last '(some (w (asks 4 growl snarl wub) (stop-short 1)) (w (closing-in 4 drums) (stop-short 1)))
+        '(some (w (asks 4 growl snarl wub)) (w (closing-in 2 drums)) (w (stop-short 1/2)) (w (closing-in 1 drums))))
+    (if (is from 'climb) '(some (w (asks 4 growl snarl wub)) (w (sings-in 2 lead)) (w (stop-short 2 wind)))
       (if at-last '(some (w (stop-short 4)) (w (stop-short 3))) '(some (w (stop-short 2)) (w (stop-short 3))))))
   (if (is to 'climb) '(some (w (hinge 4 lead)) (w (already 2 drums)) (w (stays-on 4 held keys)) (w (swells 4 drums)) (w (hinge 2 lead) (already 1 sub)))
-  (if (is to 'leaving) (nth '(l (some (w (stop-short 1))) (some (w (lands 4 drums sub wub growl) (stop-short 1/2))) (some (w (hinge 4 held keys) (lands 8 drums)))) (+ 1 (mod i 3)))
-    '(some (w (runs-down 4 growl wub)) (w (lands 8 drums sub)) (w (stop-short 2)) (w (sings-in 4 lead)))))))
+  (if (is to 'leaving) (nth '(l (some (w (stop-short 1))) (some (w (lands 4 drums sub wub growl snarl) (stop-short 1/2))) (some (w (hinge 4 held keys) (lands 8 drums)))) (+ 1 (mod i 3)))
+    '(some (w (runs-down 4 growl snarl wub)) (w (lands 8 drums sub)) (w (stop-short 2)) (w (sings-in 4 lead)))))))
 ; (Where one of the two is left there is nobody to ask it anything: the hands
 ; close in, or after a build, that is theirs already, there is a hole.)
 (op two-or-none (x) here
   (item-by-item (vau (w k all) there
-      (if (+ (is w '(asks 4 growl)) (is w '(asks 4 wub))) (if (is (nth x 1) 'climb) '(stop-short 3) '(closing-in 4 drums)) w)) x))
+      (if (if (count w) (if (is (called w) 'asks) (= (count w) 2) 0) 0) (if (is (nth x 1) 'climb) '(stop-short 3) '(closing-in 4 drums)) w)) x))
 
 (op whole-song () here
   (let the-sway (a-sway))
@@ -148,7 +160,8 @@
   ; (From the tune as it was first: never further from it than a bar.)
   (let and-on (one-that-moves (pick '(l (in-bar 3 (moved 2)) (in-bar 2 (moved 1)) (in-bar 3 mirrored)) '(l (in-bar 2 (moved -1)) (in-bar 3 mirrored) (in-bar 3 (moved 2))) '(l (in-bar 3 mirrored) (in-bar 3 (moved 2)) (in-bar 2 (moved 1))) '(l (in-bar 2 (moved 1)) (in-bar 3 (moved -1)) (in-bar 3 mirrored))) 1 the-tune '(past ,the-tune ,second-tune)))
   (let third-turn (a-turn-for 'four-of (done-to and-on the-tune) (+ 1 (mod (+ turn 2) 6)) 1 '(past ,first-chords ,second-chords)))
-  (let elsewhere '(l (rewrite theme ,to-there) ,@(follow-by 'four-of second-turn)))
+  ; (And from there on somebody else answers.)
+  (let elsewhere '(l (rewrite theme ,to-there) ,@(follow-by 'four-of second-turn) (rewrite drop (given-to growl snarl))))
   (let further '(l (rewrite theme as-written ,and-on) ,@(follow-by 'four-of third-turn)))
   (let lone '(section ,(pick 4 8) still ,(nearly 0.3) (over way) ,@(pick '(l (lead (loop (far (free theme))))) '(l (keys (loop (arp 1 way))) (lead (loop (far (free theme))))))))
   (let wide '(section 8 quiet ,(nearly 0.42) (over way) (held (loop (low way))) (lead (loop (free theme)))))
@@ -174,7 +187,7 @@
   (let all-the-growls '(l (rewrite retort as-written (taking 1 1) (taking 1 2) (taking 1 3) (taking 1 4) (taking 3 1) (taking 3 2) (taking 3 3) (taking 3 4) (re-rooted way))
     (rewrite sway as-written ,(nth sways 2)) (rewrite drop (hotter 0.03) (left-by lead) (left-by wub) ,stabs) drop))
   (let all-the-wubs '(l (rewrite riff as-written (taking 2 1) (taking 2 2) (taking 2 3) (taking 2 4) (taking 4 1) (taking 4 2) (taking 4 3) (taking 4 4) (re-rooted way))
-    (rewrite sway as-written ,(nth sways 2)) (rewrite drop (hotter 0.03) (left-by lead) (left-by growl) ,stabs) drop))
+    (rewrite sway as-written ,(nth sways 2)) (rewrite drop (hotter 0.03) (left-by lead) (left-by snarl) ,stabs) drop))
   (let hushed '(section 4 still ,(nearly 0.27) (over way) (held (loop (low way))) (lead (loop (far (free theme)))) ,@(pick '(l (breath 2)) '(l))))
   ; Its second half goes one of four ways: every bar shared by halves, before
   ; the calm or after it; or one of them has it all, and gives it back.
@@ -211,6 +224,7 @@
     (phrase riff ,(eval '(re-rooted ,first-chords (quote ,(a-riff))) here))
     (phrase sway ,the-sway)
     (phrase retort ,(eval '(re-rooted ,first-chords (quote ,(a-retort))) here))
+    (phrase shout ,(a-shout))
     (phrase low-line (pulse (strokes-of 'riff) (roots (low (low (low way))))))
     (phrase beat
       (grid (kick ,(a-kick))
@@ -230,7 +244,8 @@
     (phrase drop
       (section 8 full ,(nearly 0.79) (over way)
         (drums (par (loop beats) crash-in)) (sub (loop low-line))
-        (wub (loop (wobbled sway (low (low (free riff)))))) (growl (loop (wobbled sway (low (low (free retort))))))))
+        (wub (making-room (loop (wobbled sway (low (low (free riff))))))) (growl (making-room (loop (wobbled sway (low (low (free retort)))))))
+        (bark (seq (rest 20) (low (low shout))))))
     (song ,(a-name)
       (style ,dialect)
       (bpm ,(between 140 146))
@@ -240,14 +255,16 @@
       (press ,(pick 2 1 1.5) ,(pick 0.17 0.1 0.25))
       ,(a-world)
       (players
-        (drums ,(pick 'tight-kit 'kit 'tr909) (level ,(between 11 13)) ,(some-skins) (room ,(between -18 -13)))
-        (sub long-808 (level ,(between 4 6)) (room ,(between -28 -20)))
-        (wub ,(hire 'smooth-wobble) (level ,(between 13 15)) (cut ,(pick 70 80 90)))
-        (growl ,(hire 'smooth-growl) (level ,(between 10 12)) (cut ,(pick 90 100 120)) (room ,(between -24 -18)))
-        (lead ,(hire 'picked-lead 'viola 'square-lead 'epiano 'clarinet 'lead-guitar) (level ,(between -2 1))
+        (drums ,(pick 'tight-kit 'kit 'tr909 'garage-kit 'studio-kit 'tr808) (level ,(between 11 13)) ,(some-skins) (room ,(between -18 -13)))
+        (sub ,(pick 'long-808 'long-808 '808-glide '808-screw) (level ,(between 4 6)) (room ,(between -28 -20)))
+        (wub ,(hire 'smooth-wobble 'deep-bass 'wobble) (level ,(between 13 15)) (cut ,(pick 70 80 90)))
+        (growl ,(hire 'smooth-growl 'wobble) (level ,(between 10 12)) (cut ,(pick 90 100 120)) (room ,(between -24 -18)))
+        (snarl ,(hire 'smooth-growl 'smooth-wobble 'wobble 'deep-bass) (level ,(between 10 12)) (cut ,(pick 90 110 130)) (room ,(between -22 -16)))
+        (bark ,(hire 'reese-bass 'saw-pluck 'square-lead 'deep-bass) (level ,(between 8 10)) (cut ,(pick 100 130 160)) (room ,(between -18 -12)))
+        (lead ,(hire 'picked-lead 'viola 'square-lead 'epiano 'clarinet 'lead-guitar 'horn 'saw-lead 'flute 'cello) (level ,(between -2 1))
           (pan ,(pick 0 0.12 -0.12)) (room ,(between -16 -6)) (echo ,(between -24 -12)))
-        (held ,(hire 'dark-pads 'darkpad 'pipe-pad 'pad) (level ,(between -9 -6)) (room ,(between -9 -5)))
-        (keys ,(hire 'tonewheels 'clean-keys 'saw-pluck) (level ,(between -5 -2)) (pan ,(pick 0.15 -0.15)) (room ,(between -12 -7)) (echo ,(between -18 -12)))
+        (held ,(hire 'dark-pads 'darkpad 'pipe-pad 'pad 'bowed-low 'air-pads) (level ,(between -9 -6)) (room ,(between -9 -5)))
+        (keys ,(hire 'tonewheels 'clean-keys 'saw-pluck 'worn-keys 'vibes 'clavinet) (level ,(between -5 -2)) (pan ,(pick 0.15 -0.15)) (room ,(between -12 -7)) (echo ,(between -18 -12)))
         (wind noise (level ,(between -7 -5)) (room ,(between -15 -10))))
       ,@(built (breathed a-breather plan))
       ,@(breath-after a-breather plan)

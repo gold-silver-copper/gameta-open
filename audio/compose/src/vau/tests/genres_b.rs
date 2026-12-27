@@ -270,6 +270,9 @@ fn hard_section_jobs(s: &Song) -> Vec<DubstepJob> {
     dubstep_jobs_in(s, &dubstep_hard_spans(s, false))
 }
 
+/// Its voices in the middle, that call and answer.
+const DUBSTEP_BASSES: [&str; 4] = ["wub", "growl", "snarl", "bark"];
+
 /// What one hard stretch of a song does.
 type DubstepJob = (Vec<String>, Option<String>, usize, usize);
 
@@ -325,7 +328,7 @@ fn dubstep_jobs_in(s: &Song, spans: &[(Q, Q)]) -> Vec<DubstepJob> {
                     let entry = pitched_sum.entry(part.to_owned()).or_default();
                     entry.0 += f64::from(pitch);
                     entry.1 += 1;
-                    if matches!(part, "sub" | "wub" | "growl" | "low808") {
+                    if matches!(part, "sub" | "low808") || DUBSTEP_BASSES.contains(&part) {
                         bass_hits += 1;
                     }
                 }
@@ -386,7 +389,7 @@ fn check_bass_floor(s: &Song, sc: &Score, bass_names: &[&str]) -> Result<(), Str
         }
         if let What::Note { pitch, .. } = e.what {
             // (A wobble that calls and answers is a voice in the middle.)
-            let most = if matches!(part, "wub" | "growl") {
+            let most = if DUBSTEP_BASSES.contains(&part) {
                 72.0
             } else {
                 60.0
@@ -529,7 +532,7 @@ fn dubstep_question(s: &Song, line: Q, beats: i64) -> Result<(), String> {
         }
     }
     asks.remove("lead");
-    let one = asks.len() == 1 && asks.iter().all(|w| matches!(*w, "growl" | "wub"));
+    let one = asks.len() == 1 && asks.iter().all(|w| DUBSTEP_BASSES.contains(w));
     if !one || asks.iter().any(|w| begins.contains(w)) {
         return Err(format!("{asks:?} ask at {line:?}, and {begins:?} begin"));
     }
@@ -601,7 +604,7 @@ fn dubstep_drop_gap_ok(s: &Song, page: &str) -> Result<(usize, usize), String> {
         let active = heard(gap_start, *prev_to);
         let loud = active
             .iter()
-            .any(|p| matches!(*p, "drums" | "sub" | "wub" | "growl" | "tape"));
+            .any(|p| matches!(*p, "drums" | "sub" | "tape") || DUBSTEP_BASSES.contains(p));
         if active.len() <= 1 && !loud {
             with_gap += 1;
         } else {
@@ -724,7 +727,7 @@ fn dubstep_marks() -> String {
             let s = song("page", &pg, books::shelf).unwrap_or_else(|e| panic!("{style} {n}: {e}"));
             let (sc, said) = play::score(&s).unwrap();
             assert!(said.is_empty(), "dubstep/{style} {n}: {said:?}");
-            check_bass_floor(&s, &sc, &["sub", "wub", "growl"])
+            check_bass_floor(&s, &sc, &["sub", "wub", "growl", "snarl", "bark"])
                 .unwrap_or_else(|e| panic!("dubstep/{style} {n}: {e}"));
             let secs = duration_secs(&s);
             (shortest, longest) = (shortest.min(secs), longest.max(secs));
@@ -814,18 +817,18 @@ fn a_question_before_a_drop_is_asked_alone() {
                 assert_eq!(dubstep_question(&s, at, beats), Ok(()), "{n} {seam}");
             }
         }
-        let question = "(seam climb drop (asks 4 growl wub)";
-        if !text.contains(question) {
+        let asking = ["growl", "snarl"].map(|w| (w, format!("(seam climb drop (asks 4 {w} wub)")));
+        let Some((who, question)) = asking.iter().find(|q| text.contains(&q.1)) else {
             continue;
-        }
+        };
         asked += 1;
         let bare = super::seams::without(&text, None).0;
-        let company = text.replace(question, "(seam climb drop (already 4 growl)");
+        let company = text.replace(question, &format!("(seam climb drop (already 4 {who})"));
         let refused = |wrong: &str| dubstep_drop_gap_ok(&of(wrong), wrong).is_err();
         assert!(refused(&bare) && refused(&company), "{n}\n{text}");
         // (One of the two begins, and asks in vain.)
         let by = |who: &str| text.replace(question, &format!("(seam climb drop (asks 4 {who})"));
-        assert!(refused(&by("growl")) || refused(&by("wub")), "{n}\n{text}");
+        assert!(refused(&by(who)) || refused(&by("wub")), "{n}\n{text}");
     }
     assert!(asked >= 5, "{asked} songs have a question");
 }
@@ -840,7 +843,9 @@ fn a_bass_alone_before_a_drop_says_something() {
         let notes = s.music.events.iter().filter_map(|e| match e.what {
             What::Note { pitch, .. }
                 if (from..line).contains(&e.at)
-                    && matches!(e.part.as_deref(), Some("wub" | "growl")) =>
+                    && e.part
+                        .as_deref()
+                        .is_some_and(|p| DUBSTEP_BASSES.contains(&p)) =>
             {
                 Some((pitch.round() as i32).rem_euclid(12))
             }
