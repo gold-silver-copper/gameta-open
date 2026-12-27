@@ -81,23 +81,12 @@ fn silence(a: &Asked, s: &Scene) -> f64 {
 }
 
 /// Each charge leaves a hole half as wide again as the last at the least, the
-/// last of them two bars; and then the front is whole.
-fn blown_open(page: String) -> Vec<String> {
-    // (A beat of nobody between two scenes is no hole in either.)
-    let (plain, _) = crate::vau::tests::seams::without(&page, None);
-    let seamed = piece_of("breakcore", 0, page).unwrap();
-    let p = piece_of("breakcore", 0, plain).unwrap();
-    let a = asked(&p);
-    let full: Vec<&Scene> = a.scenes.iter().filter(|s| s.role == "full").collect();
-    let [charges @ .., one, two] = full.as_slice() else {
-        return vec![format!("{} storms", full.len())];
-    };
+/// last of them two bars.
+fn widens(a: &Asked, charges: &[&Scene]) -> Vec<String> {
     let mut wrong = Vec::new();
-    wrong.extend(ends_at_home(&seamed, true));
-    wrong.extend(three_on_end(&a));
     let mut widest = 0.6;
     for s in charges {
-        let hole = silence(&a, s);
+        let hole = silence(a, s);
         if hole < 1.5 * widest {
             wrong.push(format!(
                 "bar {}: {hole:.1} beats of nobody after {widest:.1}",
@@ -109,16 +98,59 @@ fn blown_open(page: String) -> Vec<String> {
     if widest < 6.5 * a.keep {
         wrong.push(format!("never more than {widest:.1} beats of nobody"));
     }
-    for s in [one, two] {
-        let hole = silence(&a, s);
-        if hole > 1.0 {
-            wrong.push(format!(
-                "bar {}: a hole of {hole:.1} at the end",
-                s.from + 1.0
-            ));
+    wrong
+}
+
+/// So it is written, and so it is heard: nobody who comes early to the next scene
+/// fills a hole. And then the front is whole: there is no hole in its scenes, and
+/// between them no more than a beat of nobody besides.
+fn blown_open(page: String) -> Vec<String> {
+    let (plain, _) = crate::vau::tests::seams::without(&page, None);
+    let mut wrong = Vec::new();
+    for (page, seamed) in [(plain, false), (page, true)] {
+        let p = piece_of("breakcore", 0, page).unwrap();
+        let a = asked(&p);
+        let full: Vec<&Scene> = a.scenes.iter().filter(|s| s.role == "full").collect();
+        let [charges @ .., one, two] = full.as_slice() else {
+            return vec![format!("{} storms", full.len())];
+        };
+        let mut said = widens(&a, charges);
+        for s in [one, two] {
+            let hole = silence(&a, s);
+            if hole > 1.0 + f64::from(u8::from(seamed)) {
+                said.push(format!(
+                    "bar {}: a hole of {hole:.1} at the end",
+                    s.from + 1.0
+                ));
+            }
         }
+        said.extend(three_on_end(&a));
+        if seamed {
+            said.extend(ends_at_home(&p, true));
+        }
+        let with = if seamed { "with its seams, " } else { "" };
+        wrong.extend(said.into_iter().map(|w| format!("{with}{w}")));
     }
     wrong
+}
+
+/// A page with these ways in each of its seams.
+fn all_seams(page: &str, ways: &str) -> String {
+    let (mut out, mut rest) = (String::new(), page);
+    while let Some(at) = rest.find("(seam ") {
+        let mut deep = 0;
+        let end = (rest[at..].char_indices())
+            .find(|(_, c)| {
+                deep += i32::from(*c == '(') - i32::from(*c == ')');
+                deep == 0
+            })
+            .map(|(i, _)| at + i + 1)
+            .unwrap();
+        let said: Vec<&str> = rest[at..end].split_whitespace().take(3).collect();
+        out.push_str(&format!("{}{} {ways})", &rest[..at], said.join(" ")));
+        rest = &rest[end..];
+    }
+    out + rest
 }
 
 fn all_of(world: &str, asks: fn(String) -> Vec<String>) {
@@ -250,6 +282,21 @@ fn every_charge_of_war_leaves_a_wider_hole() {
     assert_ne!(page, other);
     let found = blown_open(other);
     assert!(found.iter().any(|w| w.contains("of nobody")), "{found:?}");
+    // (Everybody back two bars before each line: where a charge with its hole late
+    // goes on into another that is filled, and only the seams say so.)
+    let mut filled = 0;
+    for n in FORTY {
+        let page = page_as("breakcore", "war", n).unwrap();
+        let found = blown_open(all_seams(&page, "(already 8 drums saw wall bass)"));
+        let of = |w: &&String| w.contains("of nobody") && w.starts_with("with its seams");
+        filled += usize::from(found.iter().any(|w| of(&w)));
+        assert!(
+            !found.iter().any(|w| w.contains("of nobody") && !of(&w)),
+            "{n}: {found:?}"
+        );
+    }
+    println!("a hole is filled in {filled} of 40");
+    assert!(filled > 5, "{filled} of 40");
     // The still before the finale made a storm, and an end that is not home.
     for (was, is, said) in [
         (" still 0.22)", " full 0.92)", "three storms"),
