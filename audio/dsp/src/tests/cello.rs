@@ -613,8 +613,9 @@ fn phrased(size: &Size, seed: u32, notes: &[(f64, f32, f32, bool)]) -> (Vec<f32>
 /// on twice within its slur (portato), and the same again after it, is as loud
 /// as the note held as long, within 1.5 dB, from its start; so is a slur over
 /// three notes as they are bowed apart, within 2; and the held note is as loud
-/// to its end, within 3, and never sinks more than 3 dB on the way: no turn of
-/// the bow is heard in it. Each lean swells 3 dB at least, and 3 more under a note
+/// to its end, within 3, and never sinks more than 3 dB on the way: the bow
+/// neither turns nor drops to half its pace in it (a turn lost a lone C4 of a
+/// cello 12 dB of its fundamental for a tenth of a second). Each lean swells 3 dB at least, and 3 more under a note
 /// 6 dB louder. About a lean the bow neither stops nor turns, the string does
 /// not stay at its octave (one lean of the twelve may, six on a bass), and the
 /// hand goes on rocking, half as wide at least.
@@ -641,6 +642,9 @@ fn a_phrase_longer_than_a_bow_sings_to_its_end(of: &Of) {
         let mut levels: Vec<f32> = (0..160).map(|k| 10.0 * power(&played[0].0, 0.6 + 0.04 * k as f32, 0.66 + 0.04 * k as f32).log10()).collect();
         levels.sort_by(f32::total_cmp);
         sinks = sinks.max(levels[80] - levels[0]);
+        let drawn = &played[0].2[at(0.6)..at(7.2)];
+        let pace = drawn.iter().sum::<f32>() / drawn.len() as f32;
+        assert!(drawn.iter().all(|v| v / pace > 0.5), "seed {seed}: the bow turns within a note");
         for (sum, from) in ends.iter_mut().zip([0.5, 5.2]) {
             *sum += power(&played[0].0, from, from + 2.0);
         }
