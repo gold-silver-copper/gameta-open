@@ -84,8 +84,8 @@
       ; (Real voices in one song of four; the others hire their choir elsewhere.)
       (players
         (drums ,(pick 'tr808 'kit 'tr909) (level ,(between 7 9)) (skins ,(between -7 -4) -6 -7 -6) (room ,(between -16 -11)))
-        (clap ,(pick 'low-clap 'low-clap 'tr909) (level ,(between 12 14)) (skins 0 ,(between -4 -1) 0 0) (wide 1.6) (room ,(between -4 -1)))
-        (low808 ,(hire 'long-808 'long-808 '808-screw '808-glide) (level ,(between 4 6)))
+        (clap ,(pick 'low-clap 'tr909) (level ,(between 12 14)) (skins 0 ,(between -4 -1) 0 0) (wide 1.6) (room ,(between -4 -1)))
+        (low808 ,(hire 'long-808 '808-screw '808-glide) (level ,(between 4 6)))
         (growl ,(hire '808-zay '808-blown '808-spinz '808-bass) (level ,(between 2 4)) (cut 90) (room -24))
         (lead ,(if (= (pick 0 0 0 1) 1) (hire 'dark-choir 'choir-pads) (hire 'pipe-pad 'cello 'dark-pads 'horn 'tonewheels)) (level ,(between 2 4)) (pump 0.3 0.35) (cut 230) (room ,(between -5 -1)) (echo ,(between -20 -14)))
         (alto ,(hire 'cello 'darkpad 'trombone 'dark-pads 'horn) (level ,(between -2 1)) (pump 0.4 0.4) (cut 210) (room -3))
