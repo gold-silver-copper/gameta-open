@@ -32,6 +32,10 @@
 (op darker (bar d long) here
   ; (Home, the fourth and the seventh are minor in its keys, or darker.)
   '(,d ,long ,@(if (sings bar (+ d 3) 1) '(c) (if (+ (= d 3) (sings bar (+ d 1) 1)) '(c open) (if (+ (= d 1) (= d 4) (= d 7)) '(c) '(c minor))))))
+; The chords for a low end: those on step `from` or over it are an octave under.
+(op deep-way (from 'chords-of) here
+  (eval (item-by-item (vau (c k all) there
+    (if (< (eval (called c) here) from) c '(,(- (eval (called c) here) 7) ,@(tail c)))) (source chords-of here)) here))
 ; Home, a bare fifth, and nowhere else: what a song ends on.
 (op grounded (m) here '(chords (1 8 open)))
 ; Whether it has that step of the key (home is 0), high or low.
