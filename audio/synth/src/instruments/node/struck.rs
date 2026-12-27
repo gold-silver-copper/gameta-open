@@ -33,6 +33,10 @@
 //! instrument's: `MOTOR`, how fast a vibraphone's discs turn (0: they stand
 //! open).
 //!
+//! **Ports (lutes):** of a stroke: `ATTACK` (what plucks: a fingertip to a hard
+//! point), `BRIGHT` (its strings, dull to new), `RING` and `SPREAD` (how far apart
+//! a course is tuned). The whole instrument's: `BODY`, how big its body is.
+//!
 //! **Ports (both):** per note `PITCH` (semitones: a lute's finger slides; a
 //! bar's ring is turned, every mode as one), `GAIN` (dB) and `TIMBRE` (-1
 //! dark .. 1 bright).
@@ -139,8 +143,7 @@ crate::song::kind!(Lutes {
         GAIN: Db = Held(-60.0, 12.0, 0.0) [Gain],
         TIMBRE: Ratio = Held(-1.0, 1.0, 0.0) [Timbre]
             as "bridge": "how near the bridge it is plucked: -1 over the neck, round, 0 its own, 1 by it, thin",
-        PICK_HARDNESS: Ratio = Strike(-1.0, 1.0, 0.0) [Timbre]
-            as "pick-hardness": "how hard what plucks is: -1 a fingertip, 0 its own, 1 a hard point",
+        ATTACK: Ratio = Strike(-1.0, 1.0, 0.0) [Timbre] as "attack",
         BRIGHT: Ratio = Strike(-1.0, 1.0, 0.0) [Timbre] as "bright",
         RING: Ratio = Strike(0.1, 4.0, 1.0) [Decay] as "ring",
         SPREAD: Ratio = Strike(0.0, 8.0, 1.0) [Pitch] as "spread",
@@ -242,7 +245,7 @@ impl Instrument for dsp::Plucked {
             owner,
             (level, timbre, bend),
             Picking {
-                hard: at(Lutes::PICK_HARDNESS),
+                hard: at(Lutes::ATTACK),
                 bright: at(Lutes::BRIGHT),
                 ring: at(Lutes::RING),
                 spread: at(Lutes::SPREAD),
