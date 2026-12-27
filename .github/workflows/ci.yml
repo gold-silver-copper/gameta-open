@@ -231,7 +231,7 @@ jobs:
     runs-on: ubuntu-latest
     # (The audio shards write and render whole songs. vau's laws ask forty
     # songs of each style: they have jobs of their own, dealt out one by one.)
-    timeout-minutes: 30
+    timeout-minutes: 40
     strategy:
       fail-fast: false
       matrix:
