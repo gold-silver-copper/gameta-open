@@ -77,8 +77,9 @@
 //! harmonica's, which swings through a slot and has no tube to speak
 //! of) is not a woodwind of this kind and is not here.
 
-use crate::blown::{self, Blower, Lungs, VIBRATO, rocked};
+use crate::blown::{self, Blower, Lungs, VIBRATO};
 use crate::filter::Biquad;
+use crate::held;
 use crate::noise::White;
 use crate::part::Part as _;
 use crate::ring::Ring;
@@ -152,16 +153,31 @@ pub struct Habits {
 }
 
 impl Habits {
-    /// Breath let go at once behind the tongue, and held dead still.
+    /// Breath let go at once behind the tongue.
     pub const PLAIN: Habits = Habits {
         late: 1.3,
         opens: (1.0, 0.0),
         push: (0.35, 0.03),
         hiss: 0.03,
         air: 0.0,
-        wanders: 0.0,
+        wanders: 0.4,
     };
 }
+
+/// What its player does besides the notes, each times his own.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Turns {
+    /// How hard the tongue lets a note go (0 breath alone, 2 as hard as it
+    /// goes), read as it starts.
+    pub tongue: f32,
+    /// How much air is heard in the note and beside it.
+    pub air: f32,
+    /// How far breath and lips wander.
+    pub unsteady: f32,
+    /// How fast vibrato rocks.
+    pub rock: f32,
+}
+crate::restore_copy!(Turns);
 
 /// A woodwind: its tube, its holes and what sounds it.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -378,6 +394,7 @@ impl Patch {
 #[derive(Clone, Copy)]
 struct Shop {
     lungs: Lungs,
+    turns: Turns,
     /// The samples a bag goes on sounding a note that is over, for the
     /// next to take it up.
     lingers: u64,
@@ -510,11 +527,12 @@ impl Player {
 
     /// One sample: what the holes let out.
     fn run(&mut self, shop: &Shop, patch: &Patch) -> f32 {
-        let habits = patch.habits;
-        let to = self.blower.breathe(&shop.lungs, habits.wanders);
-        let slip = SLIPS * habits.wanders * self.drift[1];
+        let (habits, turns) = (patch.habits, shop.turns);
+        let strays = habits.wanders * turns.unsteady;
+        let to = self.blower.breathe(&shop.lungs, strays);
+        let slip = SLIPS * strays * self.drift[1];
         // The breath as the mouth gives it: rocked by vibrato.
-        let rock = 1.0 + self.vib.step(shop.lungs.swell);
+        let rock = 1.0 + self.blower.rocked(&shop.lungs, turns.rock);
         let breath = self.mouth * rock;
         let tube = self.tube;
         // The wave coming back up to the mouth, less what the walls took.
@@ -527,7 +545,7 @@ impl Player {
             self.walls = 0.0;
         }
         let back = tube.kept * self.walls;
-        let hiss = self.noise.sample();
+        let hiss = turns.air * self.noise.sample();
         // The mouth: what it sends down the tube for what came back.
         let sent = match (patch.mouth, patch.bore) {
             (Mouth::Reed { quick, .. }, bore) => {
@@ -649,7 +667,7 @@ impl Player {
         let air = self.rush.run(self.hush) * self.mouth * self.mouth;
         // (As near as the note is heard from: a high one, which carries, from
         // farther off, and its breath with it.)
-        heard + self.level.min(patch.gain) * habits.air * air
+        heard + self.level.min(patch.gain) * habits.air * turns.air * air
     }
 
     /// Whether anything of it is left to hear.
@@ -704,6 +722,12 @@ impl Wind {
             patch,
             shop: Shop {
                 lungs: Lungs::new(rate),
+                turns: Turns {
+                    tongue: 1.0,
+                    air: 1.0,
+                    unsteady: 1.0,
+                    rock: 1.0,
+                },
                 lingers: if patch.bag { (0.3 * rate) as u64 } else { 0 },
                 short: (0.08 * rate) as u64,
                 hush: pole(rate, HUSH),
@@ -737,7 +761,7 @@ impl Wind {
         let lost = tube::walls(hz, patch.radius, long).clamp(0.5, 0.999);
         // (A knob out of reason is the walls of a plain bore: a pole
         // that is not a number would stop the tube for good.)
-        let walls = crate::held(patch.walls, 0.5, 40.0, 6.0);
+        let walls = held(patch.walls, 0.5, 40.0, 6.0);
         let walls = pole(rate, walls * hz);
         let (late, left) = lag(walls, w);
         // (An end open to the air gives some of every wave to it: a
@@ -892,10 +916,11 @@ impl Wind {
         p.level = patch.gain * (self.middle / tube.heard.max(1e-6)).clamp(0.1, 10.0);
         // The tongue lets the breath go quickly, a soft note's more gently;
         // a jet takes longer to gather.
+        let tongue = shop.turns.tongue;
         let start = match patch.reed() {
             true => 0.008 - 0.004 * vel,
             false => 0.02 - 0.008 * vel,
-        };
+        } * 2f32.powf(1.0 - tongue);
         // (A reed on a cone is started as a bow starts a string, the
         // breath gathering over some periods of the note: let go at
         // once, it starts the tube on a higher resonance and stays
@@ -907,33 +932,37 @@ impl Wind {
         // twice as long).
         let speaks = if patch.reed() { 1 } else { 2 };
         p.short = speaks * shop.short.max((8.0 * rate / hz) as u64);
-        p.vib.depth_to = rocked(shop.lungs.expression.vibrato);
-        let turns = VIBRATO.1 * (1.0 + 0.05 * j1) / rate;
-        (p.vib.wait, p.vib.rate, p.vib.rate_to) = (shop.lungs.wait, turns, turns);
+        p.rocks = VIBRATO.1 * (1.0 + 0.05 * j1);
+        p.vib.wait = shop.lungs.wait;
         p.lean = 0.0;
         p.tube = tube;
         (p.burst, p.bite) = (0, 1.0);
         if slurred {
             return;
         }
+        let (push, pushes) = patch.habits.push;
+        let push = push * tongue;
         if patch.gathers == 0.0 {
             // (A jet's push lasts twelve periods of a low note: it is
             // slower to gather.)
             let periods = if patch.reed() { 0.0 } else { 12.0 };
-            let (push, pushes) = patch.habits.push;
             p.burst = (pushes * rate).max(periods * rate / hz) as u64;
             p.pushed = if patch.reed() {
                 p.press.max(over(push))
             } else {
-                1.5 * p.press
+                (1.0 + 0.5 * tongue) * p.press
             };
         }
-        let (bite, opens) = patch.habits.opens;
-        if opens > 0.0 && breath != Breath::Staccato {
+        // (With less of a tongue than its own a note opens later too.)
+        let (own, opens) = patch.habits.opens;
+        let bite = blown::bites(own, tongue);
+        if bite < 1.0 && breath != Breath::Staccato {
             p.bite = bite;
-            p.opens = 1.0 / (opens * (220.0 / hz).sqrt() * rate);
+            p.opens = 1.0 / (opens.max(0.04) * (220.0 / hz).sqrt() * rate);
             // (The softer the note the more of a push its reed needs.)
-            p.pushed = over(patch.habits.push.0 * (1.5 - vel)).max(bite * p.press);
+            if patch.reed() {
+                p.pushed = over(push * (1.5 - vel)).max(bite * p.press);
+            }
         }
         p.vib.depth = 0.0;
         // A note tongued on a mouth still blowing: the tongue shuts the
@@ -961,10 +990,16 @@ impl Wind {
     /// semitones each way at most).
     pub fn express(&mut self, breath: f32, embouchure: f32, vibrato: f32, ratio: f32) {
         self.shop.lungs.expression = tube::Expression::new(breath, embouchure, vibrato, ratio);
-        let asked = rocked(self.shop.lungs.expression.vibrato);
-        for p in &mut self.players {
-            p.vib.depth_to = asked;
-        }
+    }
+
+    /// What the player does besides the notes, from this sample.
+    pub fn turn(&mut self, turns: Turns) {
+        self.shop.turns = Turns {
+            tongue: held(turns.tongue, 0.0, 2.0, 1.0),
+            air: held(turns.air, 0.0, 6.0, 1.0),
+            unsteady: held(turns.unsteady, 0.0, 4.0, 1.0),
+            rock: held(turns.rock, 0.25, 2.5, 1.0),
+        };
     }
 
     /// Every note it holds let go now: each ends as a breath ends.

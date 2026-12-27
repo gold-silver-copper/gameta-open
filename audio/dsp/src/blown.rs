@@ -30,7 +30,7 @@ const EAR: f32 = 0.15;
 
 /// How deep a note is rocked where the page asks for `vibrato` times the
 /// player's own, which is none: from nothing at one to all of it at four.
-pub(crate) fn rocked(vibrato: f32) -> f32 {
+fn rocked(vibrato: f32) -> f32 {
     VIBRATO.0 * ((vibrato - 1.0) / 3.0).clamp(0.0, 1.0)
 }
 
@@ -89,6 +89,8 @@ crate::restored! {
         pub burst: u64,
         pub breath: Breath,
         pub vib: Rock,
+        /// How many times a second this note is rocked, vibrato asked.
+        pub rocks: f32,
         /// The drift of the breath and of the lips, each about nothing.
         pub drift: [f32; 2],
         /// Samples since the note began, those it has left, those a short
@@ -104,6 +106,16 @@ crate::restored! {
         pub follow: f32,
         /// When the note was asked for, of all of the instrument's.
         pub age: u64,
+    }
+}
+
+/// How much of its breath a note has at once, let go by a tongue `tongue`
+/// times as hard as the player's own, `own`: with none a fifth, with the
+/// hardest all.
+pub(crate) fn bites(own: f32, tongue: f32) -> f32 {
+    match tongue <= 1.0 {
+        true => 0.2 + (own - 0.2) * tongue,
+        false => own + (1.0 - own) * (tongue - 1.0),
     }
 }
 
@@ -124,6 +136,7 @@ impl Blower {
             burst: 0,
             breath: Breath::Long,
             vib: Rock::default(),
+            rocks: VIBRATO.1,
             drift: [0.0; 2],
             t: 0,
             hold: 0,
@@ -188,6 +201,15 @@ impl Blower {
         let to = to * (1.0 + DRIFT * strays * wavers).max(0.0);
         self.mouth += (to * lungs.expression.breath - self.mouth) * speed;
         to
+    }
+
+    /// What the note is rocked by now, `rock` times as quick as the player's
+    /// own (as quick as is asked now, each note a little its own).
+    pub fn rocked(&mut self, lungs: &Lungs, rock: f32) -> f32 {
+        let speed = self.rocks * rock / lungs.rate;
+        self.vib.depth_to = rocked(lungs.expression.vibrato);
+        (self.vib.rate, self.vib.rate_to) = (speed, speed);
+        self.vib.step(lungs.swell)
     }
 
     /// The ear: each time what it hears of `sound`, the pressure at the
