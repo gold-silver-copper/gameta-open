@@ -1169,6 +1169,14 @@ fn plays_on(way: &str, bars: f64, books: fn(&str) -> Option<String>) -> Result<u
     let text = page("", if way.is_empty() { "" } else { &seam });
     let s = super::super::as_written("page", &text, books).map_err(|e| e.to_string())?;
     let (from, line) = (12.0 - bars + 1e-6, 12.0 - 1e-6);
+    // (A hush is everyone's, for as long as it lasts.)
+    let hushed = |e: &Event| {
+        let at = e.at.to_f64();
+        e.what == What::Hush && at <= from && at + e.len.to_f64() >= line
+    };
+    if s.music.events.iter().any(hushed) {
+        return Ok(0);
+    }
     let there = |e: &&Event| {
         let at = e.at.to_f64();
         match e.what {

@@ -246,8 +246,9 @@ pub(super) enum Taken {
     /// A tune: its long notes go to the nearest in them.
     Sung,
     /// What is nearest in them; but a bass and a guitar strike the root, its
-    /// fifth and the root over that, where they will be or have been. (Not a wobble, nor a bass that has the tune: those are
-    /// voices, and keep their word.)
+    /// fifth and the root over that, where they will be or have been. (Not a
+    /// wobble, nor a bass that has the tune: those are voices, and keep their
+    /// word.)
     Played,
 }
 
