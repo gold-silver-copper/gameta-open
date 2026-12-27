@@ -171,6 +171,10 @@ impl Listed for Grand {
         RANGE
     }
 
+    fn lasts(&self) -> bool {
+        false
+    }
+
     fn polyphony(&self) -> Option<usize> {
         Some(KEYS)
     }

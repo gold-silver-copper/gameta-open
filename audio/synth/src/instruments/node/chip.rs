@@ -253,6 +253,10 @@ impl Family for Chip {
             Channel::Triangle => (28.0, 64.0),
         }
     }
+
+    fn lasts(&self) -> bool {
+        true
+    }
 }
 
 /// A console channel.
@@ -514,6 +518,10 @@ impl Family for ChipDrums {
 
     fn range(&self) -> (f32, f32) {
         (60.0, 60.0)
+    }
+
+    fn lasts(&self) -> bool {
+        false
     }
 }
 

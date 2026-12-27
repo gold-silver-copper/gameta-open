@@ -759,8 +759,8 @@ pub const SOUNDS: super::sounds::Sounds = &[
                     "half covered",
                     &[
                         ("covered", 0.8, 1.0),
-                        ("bright", -0.2, -0.05),
-                        ("air", 1.2, 1.5),
+                        ("bright", -0.7, -0.55),
+                        ("air", 1.9, 2.3),
                     ],
                 ),
             ]),
@@ -944,6 +944,10 @@ impl Family for Brass {
     fn range(&self) -> (f32, f32) {
         self.preset.patch.range()
     }
+
+    fn lasts(&self) -> bool {
+        true
+    }
 }
 
 impl Family for Woodwind {
@@ -970,5 +974,9 @@ impl Family for Woodwind {
 
     fn range(&self) -> (f32, f32) {
         self.preset.patch.range()
+    }
+
+    fn lasts(&self) -> bool {
+        true
     }
 }

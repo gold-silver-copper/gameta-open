@@ -591,6 +591,11 @@ impl Listed for Modelled {
         range(self.model)
     }
 
+    fn lasts(&self) -> bool {
+        use Model::{Acid, Lead, Pad, Reese, Sub};
+        matches!(self.model, Acid | Lead | Pad | Reese | Sub)
+    }
+
     fn mono(&self) -> bool {
         self.model.choke(0) == Choke::Mono
     }
@@ -629,6 +634,10 @@ impl Listed for ModelKit {
 
     fn range(&self) -> (f32, f32) {
         (60.0, 60.0)
+    }
+
+    fn lasts(&self) -> bool {
+        false
     }
 
     fn mono(&self) -> bool {
