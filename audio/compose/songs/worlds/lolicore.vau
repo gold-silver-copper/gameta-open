@@ -178,14 +178,14 @@
   (let bones (lolicore-bones tonic))
   (let k (pick 1 2 3 4 5 6))
   (let before-home (if dead-stop bones (lolicore-climb (= k 5) tonic)))
-  (let begins (lolicore-opens (if (= k 3) 4 (pick 4 8))))
+  (let begins (lolicore-opens (if (= k 3) 4 8)))
   (let middle (nth '(ways
     (s ,@(ride 1) ,@(drop 1 16) hush ,@(drop 2 16) ,@bridge ,@before-home)
     (s ,@up ,@(drop 1 16) ,@(ride 0) ,@(drop 2 16) ,@bridge ,@bones)
-    (s ,@(ride 1) ,@(drop 1 8) hush ,@(drop 2 16) ,@(ride 0) ,@(drop 3 8) ,@bridge ,@before-home)
+    (s ,@(ride 1) ,@(drop 1 16) hush ,@(drop 2 16) ,@(ride 0) ,@(drop 3 8) ,@bridge ,@before-home)
     (s ,@(ride 1) ,@(drop 1 16) ,@bridge ,@(drop 2 16) ,@(ride 0) ,@(drop 3 8) ,@bones)
     (s ,@(ride 1) ,@(drop 1 16) hush ,@bridge ,@up ,@(drop 2 16) ,@before-home)
-    (s ,@up ,@(drop 1 8) hush ,@(ride 1) ,@(drop 2 16) ,@bridge ,@bones)) k))
+    (s ,@up ,@(drop 1 16) hush ,@(ride 1) ,@(drop 2 16) ,@bridge ,@bones)) k))
   '(page
     (use "rewriting")
     (use "splicing")
