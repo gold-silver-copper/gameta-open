@@ -15,6 +15,15 @@ fn main() {
             println!("ONE STEP {:.3}-{:.3} {:?} SAID {} WROTE {}", s.from + 1.0, s.to + 1.0, s.who, s.said.chars().take(300).collect::<String>(), s.wrote.chars().take(400).collect::<String>());
         }
     }
+    println!("ONE VERSIONS {}", p.versions.len());
+    for (i, v) in p.versions.iter().enumerate() {
+        println!("ONE VERSION {i} {} from {:.3} {}", v.phrase, v.from + 1.0, v.text.split_whitespace().collect::<Vec<_>>().join(" ").chars().take(160).collect::<String>());
+    }
+    for l in &p.lit {
+        if l.to > from - 1.0 && l.from < to && l.who.as_deref() == Some("drums") {
+            println!("ONE LIT {:.4}-{:.4} line {} col {} version {:?}", l.from + 1.0, l.to + 1.0, l.line, l.col, l.version);
+        }
+    }
     for b in &p.beats {
         if b.at >= from - 1.0 && b.at < to {
             println!("ONE BEAT {:.4} {} {:?}", b.at + 1.0, b.who, b.what);
