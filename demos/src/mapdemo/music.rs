@@ -8,7 +8,7 @@
 use crate::shared::music as sm;
 use engine::music::{BAR, S16, Score, hit, humanize, make_track, onsets, pitch, ride_strips, seconds};
 use synth::score::seq as mixer;
-use synth::score::{Note, Song, Sound};
+use synth::score::{Note, Song};
 
 pub const BAR_SECONDS: f64 = 2.0;
 pub const SONG_BARS: f64 = 94.0;
