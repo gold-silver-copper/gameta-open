@@ -96,50 +96,71 @@
                           ,@(pick '(l 2 2 3 3) '(l 1 2 4 4) '(l 3 3 2 4) '(l 2 4 2 6) '(l 3 3 4 1) '(l 2 2 4 3) '(l 2 2 1 4) '(l 4 2 4 1))))
 
 ; ---- How one scene leads to the next: round the loop ----
-; Into a drop the loop comes near, alone, or there is a hole, or the tune comes to
-; its first note. From drop to drop all else falls away from under it for a bar or
-; half of one, or the hands close in. Out of a drop it goes on, far off, under the
-; tune; or it is alone at the end; or a blow rings where it was. The one beat of
-; nothing is before the last drop.
+; Into a drop there is a hole, or the tune comes to its first note; and before one
+; of them, or two, the loop comes near, alone. From drop to drop all else falls
+; away from under it for a bar or half of one, or the hands close in. Out of a
+; drop it goes on, far off, under the tune; or it is alone at the end; or a blow
+; rings where it was. The one beat of nothing is before the last drop.
 (op riddim-seams (from to i at-last) here
   (if (is to 'drop)
     (if (is from 'drop)
       (if at-last '(some (w (stop-short 1))) '(some (w (stop-short 4 wub)) (w (closing-in 2 drums)) (w (stop-short 2 wub growl)) (w (stop-short 1 drums))))
-      (if at-last '(some (w (comes-near 4 wub) (stop-short 1)) (w (stop-short 2)))
-        (if (is from 'climb) '(some (w (comes-near 4 wub)) (w (stop-short 2 wind)) (w (leads-in 2 lead)))
-          '(some (w (comes-near 4 wub)) (w (stop-short 2)) (w (stop-short 3))))))
+      (if (is from 'climb) '(some (w (leads-in 2 lead)) (w (stop-short 2 wind))) '(some (w (stop-short 2)) (w (stop-short 3)))))
   (if (is to 'climb) '(some (w (hinge 4 lead)) (w (already 1 sub)) (w (stays-on 4 held wub)) (w (swells 4 drums)))
   (if (is to 'leaving) (nth '(l (some (w (stop-short 1))) (some (w (lands 4 drums sub growl) (stop-short 1/2))) (some (w (stays-on 8 wub)) (w (hinge 4 held)) (w (stop-short 2 wub growl)))) (+ 1 (mod i 3)))
     '(some (w (stays-on 8 wub)) (w (lands 8 drums sub growl)) (w (stop-short 4 wub)) (w (stays-on 4 wub) (lands 4 drums)))))))
-
 ; (A loop that stays on does so from far off.)
 (op goes-on-far (x) here
   (item-by-item (vau (w k all) there (if (if (count w) (is (called w) 'stays-on) 0) '(goes-far ,@w) w)) x))
-
-; (It comes near twice in a song at most, and not before one drop and the next:
-; there the tune leads in, or there is a hole; and where there is nobody but the
-; tune, that is what leads in.)
-(op now-and-then (page) here
+; And it does so once at least in a song: if nowhere yet, where it stopped alone.
+(op far-at-least (page) here
   (let lines (nth page (count page)))
   (let scenes (the-scenes page))
+  (let exits (item-by-item (vau (x k all) there (if (if (= k 1) 1 (leaves-for-calm x scenes)) x '(none))) '(l nobody ,@lines)))
+  (let stops (item-by-item (vau (x k all) there (if (if (= k 1) 1 (says x 'stop-short)) x '(none))) exits))
+  (let these (if (< 1 (count stops)) stops exits))
+  (if (+ (says exits 'goes-far) (< (count these) 2)) page
+    '(page ,@(but-last page)
+       ,(item-by-item (vau (x k all) there (if (is x (nth these (count these))) '(seam drop ,(nth x 2) (goes-far 8 wub)) x)) lines))))
+; (Out of a drop, into a calm that has no loop of its own.)
+(op leaves-for-calm (x scenes) here
+  (if (if (count x) (is (called x) 'seam) 0)
+    (if (is (nth x 1) 'drop)
+      (if (+ (is (nth x 2) 'drop) (is (nth x 2) 'climb) (is (nth x 2) 'leaving)) 0
+        (- 1 (says (players-of (nth (nth scenes (scene-is (nth x 2) scenes 2)) 2)) 'wub))) 0) 0))
+; The loop comes near before the last drop that has been built to, which is where
+; it has been away; and in some songs before the first drop too, if that is not
+; the one just before.
+(op loop-comes (first-too page) here
+  (let lines (nth page (count page)))
+  (let into (into-before lines (+ 1 (count lines))))
+  (let built-to (last-climb into (count into)))
+  (let one (if built-to built-to (count into)))
   '(page ,@(but-last page)
      ,(item-by-item (vau (x k all) there
-         (if (if (comes-into x) (says x 'comes-near) 0)
-           (if (too-near (into-before lines k)) (if (sung-alone scenes (nth x 1)) '(none) (not-near x)) x) x)) lines)))
-(op sung-alone (scenes name) here (< (count (players-of (nth (nth scenes (scene-is name scenes 2)) 2))) 3)) ; (`nobody`, and one)
-(op not-near (x) here
-  (item-by-item (vau (w k all) there
-    (if (is w '(comes-near 4 wub)) (if (is (nth x 1) 'climb) '(leads-in 2 lead) '(stop-short 3 lead)) (if (if (count w) (is (called w) 'stop-short) 0) '(none) w))) x))
-; A line that is a seam into a drop, and out of no other.
+         (if (comes-into x) (near-there x (+ 1 (count (into-before lines k))) one first-too) x)) lines)))
+(op near-there (x at-that one first-too) here
+  (if (+ (= at-that one) (* first-too (= at-that 2) (< 3 one)))
+    '(seam ,(nth x 1) drop (comes-near 4 wub) ,@(if (is (nth x 1) 'climb) '(l (stop-short 1/2)) '(l))) x))
+; A line that is a seam into a drop, and out of no other; those before line `k`,
+; after one that is nobody's; and the last of them that is out of a build.
 (op comes-into (x) here
   (if (count x) (if (is (called x) 'seam) (* (is (nth x 2) 'drop) (- 1 (is (nth x 1) 'drop))) 0) 0))
-; Those before line `k`; and whether it came near in the last of them, or in two.
 (op into-before (lines k) here
   (item-by-item (vau (y j all) there
       (if (= j 1) y (if (if (< (- j 1) k) (comes-into y) 0) y '(none)))) '(l nobody ,@lines)))
-(op too-near (seams) here
-  (let near (item-by-item (vau (y j all) there (if (if (= j 1) 1 (says y 'comes-near)) y '(none))) seams))
-  (if (< (count seams) 2) 0 (+ (says (nth seams (count seams)) 'comes-near) (< 2 (count near)))))
+(op last-climb (into k) here
+  (if (< k 2) 0 (if (is (nth (nth into k) 1) 'climb) k (last-climb into (- k 1)))))
+; A scene that a drop falls out of takes a breath: nobody holds the end of the tune
+; into it. It is half a beat, and one whole beat before the last.
+(op with-air (plan) here
+  (item-by-item (vau (x k all) there (if (is-a-scene x) (aired x (next-said plan (+ k 1))) x)) plan))
+(op aired (x next) here
+  (if (is next 'the-last) '(section ,@x (breath 1)) (if (is next 'drop) '(section ,@x (breath 1/2)) x)))
+(op next-said (plan k) here
+  (if (< (count plan) k) 'the-last
+    (if (is (nth plan k) 'drop) 'drop
+      (if (+ (is (nth plan k) 'up) (is-a-scene (nth plan k))) 'another (next-said plan (+ k 1))))))
 
 (op whole-song () here
   (let the-sway (a-sway))
@@ -202,7 +223,7 @@
     '(l ,(a-falling-in) drop ,@elsewhere ,short up ,@growled ,@further ,wide-and-down ,@sung ,@bent-drop ,@way-out-from)))
   ; (A breath, where there would be three drops on end. The loop goes on, from far off.)
   (let a-breather '(section 4 still ,(nearly 0.32) (over way) (wub (loop (far (wobbled sway (low (low (free riff))))))) (lead (loop (far (free theme))))))
-  (now-and-then (each-seam goes-on-far (seamed (named-scenes '(page
+  (loop-comes (pick 0 1) (far-at-least (each-seam goes-on-far (seamed (named-scenes '(page
     ; riddim: one loop, bent further every eight bars
     (use "forms")
     (use "bending")
@@ -251,8 +272,8 @@
           (pan ,(pick 0 0.15 -0.15)) (room ,(between -16 -8)) (echo ,(between -22 -14)))
         (held ,(hire 'dark-pads 'darkpad 'pipe-pad) (level ,(between -9 -6)) (room ,(between -10 -6)))
         (wind noise (level ,(between -8 -5)) (room ,(between -16 -10))))
-      ,@(built (breathed a-breather plan))
-      ,@(breath-after a-breather plan)
+      ,@(built (breathed (aired a-breather 'drop) (with-air plan)))
+      ,@(breath-after (aired a-breather 'the-last) plan)
       (rewrite riff as-written)
       (rewrite theme as-written)
       ,@(if (= (+ second-turn third-turn) 0) '(l) '(l (rewrite way as-written)))
@@ -261,4 +282,4 @@
       (rewrite drop the-finale (joined-by (held (loud -8 (loop (low way))))) (joined-by (lead (loop (free theme)))))
       drop
       ,@(a-parting))))
-    riddim-seams))))
+    riddim-seams)))))

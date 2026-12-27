@@ -1261,6 +1261,72 @@ fn brostep_leaves_its_drops_in_ways_of_their_own() {
     assert!(dubstep_exits(&alike, &of(&alike)).is_some(), "{alike}");
 }
 
+/// What a listener asked of riddim's lines: out of its drops into a calm that has
+/// no loop of its own it goes far once at least, and twice at most; before one
+/// drop at least that has been built to the loop comes near; and no drop falls out
+/// of a calm in which the tune only holds a note.
+fn riddim_never_stops(text: &str, s: &Song) -> Vec<String> {
+    let mut wrong = Vec::new();
+    let seams = dubstep_seams(text, s);
+    let far = |seam: &str| seam.starts_with("(seam drop ") && seam.contains("(goes-far ");
+    let far = seams.iter().filter(|x| far(&x.2)).count();
+    if !(1..=2).contains(&far) {
+        wrong.push(format!("it goes far {far} times"));
+    }
+    let built = |x: &&(Q, String, String)| x.2.starts_with("(seam climb drop ");
+    let built: Vec<_> = seams.iter().filter(built).collect();
+    if !built.is_empty() && !built.iter().any(|x| x.2.contains("(comes-near ")) {
+        wrong.push("no drop that is built to has the loop before it".into());
+    }
+    let secs: Vec<(Q, &str)> = (s.music.events.iter())
+        .filter_map(|e| match &e.what {
+            What::Section { role, .. } => Some((e.at, &**role)),
+            _ => None,
+        })
+        .collect();
+    for w in secs.windows(2) {
+        let (line, beat) = (w[1].0, Q::ratio::<1, 4>());
+        if w[1].1 != "full" || matches!(w[0].1, "full" | "rise") {
+            continue;
+        }
+        let end = line.minus(Q::ratio::<1, 8>()).unwrap();
+        let hushed = |e: &crate::vau::music::Event| {
+            e.what == What::Hush && e.at <= end && e.at.plus(e.len).unwrap() >= line
+        };
+        let holds = |e: &crate::vau::music::Event| {
+            matches!(e.what, What::Note { .. })
+                && e.part.as_deref() == Some("lead")
+                && e.at <= line.minus(beat).unwrap()
+                && e.at.plus(e.len).unwrap() > end
+        };
+        if !s.music.events.iter().any(hushed) && s.music.events.iter().any(holds) {
+            wrong.push(format!("a held note into the drop at {line:?}"));
+        }
+    }
+    wrong
+}
+
+#[test]
+fn riddims_loop_has_not_stopped_for_the_ear() {
+    let of = |text: &str| song("page", text, books::shelf).unwrap();
+    let (mut wrong, mut held) = (Vec::new(), 0);
+    for n in 93_040..93_080 {
+        let text = crate::vau::page_as("dubstep", "riddim", n).unwrap();
+        wrong.extend((riddim_never_stops(&text, &of(&text)).iter()).map(|w| format!("{n}: {w}")));
+        // Planted: nowhere far, and nowhere near; and no breath before a drop.
+        let bare = super::seams::without(&text, None).0;
+        assert!(!riddim_never_stops(&bare, &of(&bare)).is_empty(), "{n}");
+        let on = text.replace(" (breath 1/2)", "").replace(" (breath 1)", "");
+        let on = riddim_never_stops(&on, &of(&on));
+        held += usize::from(on.iter().any(|w| w.starts_with("a held note")));
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+    assert!(
+        held >= 10,
+        "a held note is caught in {held} of forty without a breath"
+    );
+}
+
 /// Riddim's loop comes near before some drops, and not before them all; and it is
 /// alone, goes on, and was far off.
 #[test]
