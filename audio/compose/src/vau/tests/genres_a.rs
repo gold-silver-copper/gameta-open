@@ -105,9 +105,6 @@ enum Draw {
     Kind(&'static str),
     /// Each group of words from a kind of its own, drawn by this number.
     Mixed(u64),
-    /// The concerto as it was at 1db271b: some keys struck once a bar, and
-    /// were silent under the second chord of a close.
-    Bare,
 }
 
 fn op_name(n: &Node) -> Option<&str> {
@@ -293,11 +290,6 @@ fn shelf_for(g: &'static Genre, d: Draw) -> impl Fn(&str) -> Option<String> + Cl
         Draw::Kind(k) if name == styles => Some(format!("(let style '{k})")),
         Draw::Mixed(_) if name == styles => Some("(let style 'mixed)".into()),
         Draw::Mixed(n) if name == mixed_name => Some(mixed(g, n)),
-        Draw::Bare if name == styles => Some("(let style 'concerto)".into()),
-        Draw::Bare if name == "baroque-concerto" => books::shelf(name).map(|t| {
-            let struck = |s: &str| format!("\"x-x-x-x-x-x-x-x-\" \"{s}\" \"--x---x---x---x-\"");
-            t.replace(&struck("x-------x-------"), &struck("x---------------"))
-        }),
         _ => books::shelf(name),
     }
 }
@@ -495,34 +487,6 @@ fn line_of(notes: &[(Q, Q, f32)]) -> Vec<(Q, Q, f32)> {
     top.into_values().collect()
 }
 
-/// Where in `line` the subject's rhythm and its steps (each within a
-/// semitone) are said, not overlapping.
-fn entries(line: &[(Q, Q, f32)], subject: &[(Q, Q, f32)]) -> Vec<(Q, f32)> {
-    let n = subject.len();
-    let mut out = Vec::new();
-    let mut i = 0;
-    while n > 1 && i + n <= line.len() {
-        let w = &line[i..i + n];
-        let rhythm = (0..n - 1).all(|k| {
-            let a = w[k + 1].0.to_f64() - w[k].0.to_f64();
-            let b = subject[k + 1].0.to_f64() - subject[k].0.to_f64();
-            (a - b).abs() < 1e-6
-        });
-        let steps = (0..n - 1).all(|k| {
-            let a = w[k + 1].2 - w[k].2;
-            let b = subject[k + 1].2 - subject[k].2;
-            (a - b).abs() <= 1.0
-        });
-        if rhythm && steps {
-            out.push((w[0].0, w[0].2));
-            i += n;
-        } else {
-            i += 1;
-        }
-    }
-    out
-}
-
 /// Each voice's sounding pitch at each beat.
 fn beats(voices: &[Vec<(Q, Q, f32)>], bars: f64) -> Vec<Vec<Option<f32>>> {
     let n = (bars * 4.0) as usize;
@@ -591,9 +555,6 @@ fn shuffled(voices: &[Vec<(Q, Q, f32)>], draw: u64) -> Vec<Vec<(Q, Q, f32)>> {
 }
 
 struct Fugue {
-    expected: usize,
-    found: usize,
-    exposition_ok: bool,
     parallels: f64,
     parallels_control: f64,
     sour: f64,
@@ -868,20 +829,11 @@ fn concerto(p: &Played) -> Concerto {
         leaps.extend(far_leaps(&own, phrase == "flight"));
     }
     let away = (tuttis.iter().flatten()).any(|t| t.starts_with("(with (key "));
-    play::REACHED.lock().unwrap().clear();
-    let _ = play::score(&p.song);
-    let written = std::mem::take(&mut *play::REACHED.lock().unwrap());
-    let outside = (written.iter())
-        .filter(|(who, ..)| who != "keys")
-        .filter_map(|(who, (lo, hi), _, line)| {
-            let out = line.iter().filter(|n| !(*lo..=*hi).contains(&n.2));
-            let n = out.count();
-            (n > 0).then(|| format!("{who} {n} of {} not in {lo}..{hi}", line.len()))
-        })
-        .collect();
     Concerto {
         wrong,
-        outside,
+        outside: (not_theirs(p).into_iter())
+            .filter(|w| !w.starts_with("keys"))
+            .collect(),
         round: tuttis.first() == Some(&whole) && tuttis.last() == Some(&whole) && away,
         figures: figures.len(),
         solos,
@@ -978,7 +930,7 @@ fn made_of(t: &[(i64, f64)], subject: &[(i64, f64)]) -> Option<&'static str> {
 /// and whoever has it in the cast sings that, note for note; whoever else is
 /// in the cast, and does not rest, is heard.
 fn followed(p: &Played, scenes: &[super::Scene]) -> (Vec<&'static str>, Vec<String>) {
-    let (mut ways, mut wrong) = (Vec::new(), Vec::new());
+    let (mut ways, mut wrong, mut said) = (Vec::new(), Vec::new(), Vec::new());
     let lines = parts(&p.song);
     let seed = as_it_is(p, "subject", -1.0).and_then(|n| written_tune(&n, p.song.key));
     let Some((_, first)) = seed else {
@@ -1016,53 +968,27 @@ fn followed(p: &Played, scenes: &[super::Scene]) -> (Vec<&'static str>, Vec<Stri
                 Some(way) => ways.push(way),
                 None => wrong.push(format!("bar {bar}: not of the subject: {tune:?}")),
             }
-            let mut at = s.from;
-            for (k, (d, beats)) in tune.iter().enumerate() {
-                let Some(n) = sung.get(k) else {
-                    wrong.push(format!("bar {bar}: {who} stops at note {k}"));
-                    break;
-                };
-                let on_time = (n.0.to_f64() - at).abs() < 1e-6;
-                at += beats / 4.0;
-                let Some((d0, n0)) = tune.first().zip(sung.first()) else {
-                    break;
-                };
-                let (up, heard) = (d - d0.0, n.2 - n0.2);
-                let same = (up.signum() as f32 - if heard == 0.0 { 0.0 } else { heard.signum() })
-                    .abs()
-                    < 0.5;
-                // (Its tonic is its key's, whatever its mode.)
-                let home = d.rem_euclid(7) != 1 || (n.2.round() as i32 - key).rem_euclid(12) == 0;
-                if !(on_time && same && home) {
-                    wrong.push(format!("bar {bar}: {who} note {k} is {} for {d}", n.2));
-                    break;
-                }
+            said.push((who.clone(), key));
+            if let Some(w) = sung_as_written(&sung, s.from, 1.0, &[(key, tune)]) {
+                wrong.push(format!("bar {bar}: {who}: {w}"));
             }
         }
+    }
+    // It is said three times and more, first by two voices, a fifth apart.
+    if !matches!(&said[..], [a, b, _, ..] if a.0 != b.0 && matches!((b.1 - a.1).rem_euclid(12), 5 | 7))
+    {
+        wrong.push(format!("no exposition: {said:?}"));
     }
     (ways, wrong)
 }
 
-fn fugue(p: &Played, g: &'static Genre, d: Draw, number: u64) -> Option<Fugue> {
-    let subject = alone(p, g, d, "subject")?.0;
+fn fugue(p: &Played, number: u64) -> Fugue {
     let voices: Vec<Vec<(Q, Q, f32)>> = (parts(&p.song).into_iter())
         .filter(|(who, _)| matches!(&**who, "treble" | "alto" | "tenor" | "bass"))
         .map(|(_, v)| line_of(&v))
         .collect();
     let scenes = super::scenes(&p.page);
     let (ways, wrong) = followed(p, &scenes);
-    let expected = ways.iter().filter(|w| **w == "itself").count();
-    let mut all: Vec<(Q, f32)> = voices.iter().flat_map(|v| entries(v, &subject)).collect();
-    all.sort_by_key(|x| tick(x.0));
-    let found = all.len();
-    let voiced = voices
-        .iter()
-        .filter(|v| !entries(v, &subject).is_empty())
-        .count();
-    let fifth = all.get(1).zip(all.first()).is_some_and(|(b, a)| {
-        let ic = ((b.1 - a.1).round() as i64).rem_euclid(12);
-        matches!(ic, 5 | 7)
-    });
     let bars = p.song.music.len.0.to_f64();
     let (parallels, sour) = motion(&beats(&voices, bars));
     let (parallels_control, sour_control) = motion(&beats(&shuffled(&voices, number), bars));
@@ -1071,10 +997,7 @@ fn fugue(p: &Played, g: &'static Genre, d: Draw, number: u64) -> Option<Fugue> {
     let moved = |n: Option<Node>| n.is_some_and(|n| n.head() == Some("with"));
     let away = (p.song.versions.iter())
         .any(|v| v.phrase == "subject" && v.text.contains("(mode ") && v.from > 0.0);
-    Some(Fugue {
-        expected,
-        found,
-        exposition_ok: found >= 3 && voiced >= 2 && fifth,
+    Fugue {
         parallels,
         parallels_control,
         sour,
@@ -1090,7 +1013,7 @@ fn fugue(p: &Played, g: &'static Genre, d: Draw, number: u64) -> Option<Fugue> {
             let of = |n: Option<Node>| n.and_then(|n| written_tune(&n, p.song.key));
             of(then).is_some_and(|t| Some(t) == of(as_it_is(p, "subject", -1.0)))
         },
-    })
+    }
 }
 
 // ---- The marks ---------------------------------------------------------------
@@ -1462,7 +1385,8 @@ fn marks(g: &'static Genre) -> (Vec<String>, Vec<String>) {
                     let long = who == "keys" || notes.last().is_some_and(|n| n.1 >= HALF);
                     let Some(n) = notes.last() else { continue };
                     let on = (n.2.round() as i32 - p.song.key).rem_euclid(12);
-                    if !matches!(on, 0 | 3 | 4 | 7) || !long {
+                    let home = on == 0 || who != "bass" && matches!(on, 3 | 4 | 7);
+                    if !home || !long {
                         let tail: Vec<(f64, f64, f32)> = (notes.iter().rev().take(4))
                             .map(|n| (n.0.to_f64(), n.1.to_f64(), n.2))
                             .collect();
@@ -1563,47 +1487,33 @@ fn marks(g: &'static Genre) -> (Vec<String>, Vec<String>) {
             );
             // (A beat: the keys may come in after one, and no pattern of
             // theirs leaves more.)
-            let bare = |of: &Of| -> Vec<String> {
-                (of.played.iter().zip(ALL))
-                    .map(|(p, n)| (n, silence_of(&p.song, "keys")))
-                    .filter(|(_, gap)| *gap > 0.25 + 1e-3)
-                    .map(|(n, gap)| format!("{n}: {gap:.2}"))
-                    .collect()
-            };
-            let now = bare(of);
-            check(
-                now.is_empty(),
-                format!("B7 concertos whose keys are silent over a beat: {now:?}"),
-            );
-            let was = bare(&all_of(g, Draw::Bare, ALL));
-            check(
-                !was.is_empty(),
-                format!("B7 the same law on the keys of 1db271b finds {was:?}"),
-            );
-            let home = share(&of.played, |p| {
-                let bass = parts(&p.song).get("bass").and_then(|b| b.last().copied());
-                bass.is_some_and(|b| (b.2.round() as i32 - p.song.key).rem_euclid(12) == 0)
+            let bare = |s: &play::Song| silence_of(s, "keys") > 0.25 + 1e-3;
+            let now: Vec<u64> = (of.played.iter().zip(ALL))
+                .filter(|(p, _)| bare(&p.song))
+                .map(|(_, n)| n)
+                .collect();
+            // (Struck once a bar, as some were, they are silent under the second
+            // chord of a close.)
+            let caught = of.played.iter().any(|p| {
+                let from = p.page.find("(keys (pulse \"").map_or(0, |k| k + 14);
+                let page = format!(
+                    "{}x---------------{}",
+                    &p.page[..from],
+                    &p.page[from + 16..]
+                );
+                song("page", &page, books::shelf).is_ok_and(|s| bare(&s))
             });
             check(
-                home == 1.0,
-                format!("B6 a concerto's last bass note is home {home:.2}"),
+                now.is_empty() && caught,
+                format!(
+                    "B7 concertos whose keys are silent over a beat: {now:?} (planted: {caught})"
+                ),
             );
         }
         if g.book == "baroque" && kind == "fugue" {
             let f: Vec<Fugue> = (of.played.iter().zip(ALL))
-                .filter_map(|(p, n)| fugue(p, g, d, n))
+                .map(|(p, n)| fugue(p, n))
                 .collect();
-            let (e, x) = (
-                f.iter().map(|x| x.expected).sum::<usize>(),
-                f.iter().map(|x| x.found.min(x.expected)).sum::<usize>(),
-            );
-            check(
-                f.len() == of.played.len() && x as f64 >= 0.95 * e as f64,
-                format!(
-                    "B2 entries that are the subject {x} of {e} in {} fugues",
-                    f.len()
-                ),
-            );
             let wrong: Vec<String> = (f.iter().zip(ALL))
                 .flat_map(|(x, n)| x.wrong.iter().map(move |w| format!("{n} {w}")))
                 .collect();
@@ -1634,14 +1544,6 @@ fn marks(g: &'static Genre) -> (Vec<String>, Vec<String>) {
             check(
                 of_three == 1.0,
                 format!("B9 at least three ways of the subject in {of_three:.2}: {kinds:?}"),
-            );
-            check(
-                f.iter().all(|x| x.exposition_ok),
-                format!(
-                    "B2 exposition: 3 entries, 2 voices, answered at a fifth: {}/{}",
-                    f.iter().filter(|x| x.exposition_ok).count(),
-                    f.len()
-                ),
             );
             let mean = |v: Vec<f64>| v.iter().sum::<f64>() / v.len().max(1) as f64;
             let (par, par_c) = (
