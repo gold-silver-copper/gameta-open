@@ -3,6 +3,7 @@
 //! time, and war is blown open wider with every charge.
 
 use super::black_metal::{Asked, asked, ends_at_home};
+use crate::vau::read::{Node, read};
 use crate::vau::tests::Scene;
 use crate::vau::{Beat, Piece, Sound, page_as, piece_of, styled};
 use std::collections::{BTreeMap, BTreeSet};
@@ -145,6 +146,92 @@ fn the_curtain_of_gaze_opens_a_string_at_a_time() {
         found.iter().any(|w| w.contains("three storms")),
         "{found:?}"
     );
+}
+
+/// The items of a list, each as its degree and how long it is.
+fn said(list: &Node) -> Vec<(Option<i64>, f64)> {
+    let long = |n: &Node| {
+        let text = n.to_string();
+        let (a, b) = text.split_once('/').unwrap_or((&text, "1"));
+        a.parse::<f64>().unwrap() / b.parse::<f64>().unwrap()
+    };
+    (list.list().unwrap().iter().skip(1))
+        .map(|n| {
+            let n = n.list().unwrap();
+            (n[0].to_string().parse().ok(), long(&n[1]))
+        })
+        .collect()
+}
+
+/// The bars of a tune (from 0) whose first note lies a half step beside a note
+/// of the chord under it, and is none of the chord.
+fn rubs(mode: &str, tune: &Node, way: &Node) -> Vec<usize> {
+    let steps = match mode {
+        "major" => [0, 2, 4, 5, 7, 9, 11],
+        "lydian" => [0, 2, 4, 6, 7, 9, 11],
+        other => panic!("gaze in {other}"),
+    };
+    let pitch = |d: i64| steps[(d - 1).rem_euclid(7) as usize];
+    let under: Vec<i64> = (said(way).into_iter())
+        .flat_map(|(d, bars)| vec![d.unwrap(); bars as usize])
+        .collect();
+    let bars = tune.list().unwrap().iter().skip(1).enumerate();
+    bars.filter(|(k, bar)| {
+        let Some(note) = said(bar)[0].0.map(pitch) else {
+            return false;
+        };
+        let root = under[k % under.len()];
+        let chord = [0, 2, 4].map(|up| pitch(root + up));
+        let beside = |c: &i32| matches!((note - c).rem_euclid(12), 1 | 11);
+        !chord.contains(&note) && chord.iter().any(beside)
+    })
+    .map(|(k, _)| k)
+    .collect()
+}
+
+/// A chord listens to the tune: where a bar begins, hardly ever does the one
+/// lie a half step beside the other. (Now and then no chord is better.)
+#[test]
+fn the_chords_of_gaze_do_not_rub_against_its_tune() {
+    let (mut all, mut found) = (0, Vec::new());
+    for n in FORTY {
+        let p = styled("breakcore", "gaze", n).unwrap();
+        let key = p.page.split("(key ").nth(1).unwrap();
+        let mode = key.split([' ', ')']).nth(1).unwrap().to_string();
+        let a = asked(&p);
+        let changes = p.versions.iter().filter(|v| v.phrase == "way");
+        for at in changes.map(|v| v.from) {
+            let (tune, way) = (a.now("theme", at).unwrap(), a.now("way", at).unwrap());
+            all += tune.list().unwrap().len() - 1;
+            for k in rubs(&mode, &tune, &way) {
+                found.push(format!(
+                    "{n}, bar {}: {way} under {tune}",
+                    at + k as f64 + 1.0
+                ));
+            }
+        }
+    }
+    println!("{} of {all} bars rub", found.len());
+    assert!(all > 800 && 50 * found.len() < all, "of {all}: {found:#?}");
+    // Nor does it stand still to get out of the way: song 73 did, and a listener
+    // heard it.
+    let p = styled("breakcore", "gaze", 73).unwrap();
+    let ways = p.versions.iter().filter(|v| v.phrase == "way");
+    let ways: Vec<Node> = ways
+        .map(|v| read("way", &v.text).unwrap().remove(0))
+        .collect();
+    assert!(ways.len() > 2, "{ways:?}");
+    for way in ways {
+        let all = said(&way);
+        let round = all.iter().zip(all.iter().cycle().skip(1));
+        assert!(round.into_iter().all(|(a, b)| a.0 != b.0), "{way}");
+    }
+    // Planted: the third over the chord on the fourth, and the fourth over the
+    // one on the first.
+    let one = |text: &str| read("page", text).unwrap().remove(0);
+    let tune = one("(seq (tune (4 4)) (tune (3 3/2) (5 5/2)) (tune (4 5/2) (3 3/2)) (tune (3 4)))");
+    assert_eq!(rubs("major", &tune, &one("(chords (4 2) (1 2))")), [1, 2]);
+    assert!(rubs("major", &tune, &one("(chords (5 2) (6 2))")).len() < 2);
 }
 
 #[test]
