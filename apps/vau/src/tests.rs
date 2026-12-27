@@ -3,6 +3,7 @@
 mod flash;
 mod followed;
 mod living;
+mod probe;
 
 use crate::band::{Selection, Tune};
 use crate::page::{LEAD, OPENING, Page, Steps};
