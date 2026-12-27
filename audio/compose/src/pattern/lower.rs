@@ -694,67 +694,8 @@ fn lower_parts(
                 out(&mut s, &desk, sound, &g.out, &built, score)?;
             }
             Part::Wobble(w) => {
-                let node = s.add(Wobble::new(w.preset));
-                // (What the page says of one is on top of what its vowels do.)
-                let mut free = turned.clone();
-                let mut with = |word: &str, own: &Line, ends: (f32, f32)| {
-                    let said = free.iter().position(|t| t.word == word);
-                    match said.filter(|_| !own.points().is_empty()) {
-                        Some(k) => both((own, 0.0), &free.remove(k).line, ends),
-                        None => Ok(own.clone()),
-                    }
-                };
-                let fold = with("fold", &w.fold, (-1.0, 1.0))?;
-                let throat = with("throat", &w.throat, (-1.0, 1.0))?;
-                let drive = with("drive", &w.drive, (-24.0, 24.0))?;
-                turn(&mut s, node, &free)?;
-                for n in &w.notes {
-                    let len = beat(n.len)?;
-                    let mut note = Note::new(beat(n.at)?, len, Wub::at(n.v.pitch.get() as f32))
-                        .velocity(n.v.vel.get());
-                    if let Some(gl) = n.v.glide {
-                        note = note.curve(Wobble::PITCH, glide(gl, len)?);
-                    }
-                    if n.v.gain != 0.0 {
-                        note = note.curve(Wobble::GAIN, Curve::constant(n.v.gain));
-                    }
-                    note = struck(note, n.at, n.len, &turned)?;
-                    s.note(node, note);
-                }
-                if let Some(m) = &w.mouth {
-                    let periods: Result<Vec<(Beat, Beat)>, Refused> = m
-                        .periods
-                        .iter()
-                        .map(|(t, p)| Ok((beat(*t)?, beat(*p)?)))
-                        .collect();
-                    let mut lfo = Lfo::new(Wave::Sine, periods?).phase(0.75).restart();
-                    for t in &m.struck {
-                        lfo = lfo.retrigger(beat(*t)?);
-                    }
-                    let depth = curve::<Ratio>(&m.depth)?
-                        .map_or(Source::from(Curve::constant(1.0)), Source::from);
-                    // (Held open besides, it hangs from how far it opens at
-                    // most: from there down to shut the port has room, and
-                    // for the two of them on top of each other it has none.)
-                    let mouth = match curve::<Ratio>(&both((&m.depth, 1.0), &m.open, (0.0, 1.0))?)?
-                    {
-                        Some(top) if !m.open.points().is_empty() => {
-                            Source::lfo(lfo, Map::onto(-1.0, 0.0)) * depth + Source::from(top)
-                        }
-                        _ => Source::lfo(lfo, Map::onto(0.0, 1.0)) * depth,
-                    };
-                    s.bind(node, Wobble::MOUTH, mouth);
-                }
-                if let Some(c) = curve(&fold)? {
-                    s.bind(node, Wobble::FOLD, c);
-                }
-                if let Some(c) = curve(&throat)? {
-                    s.bind(node, Wobble::THROAT, c);
-                }
-                if let Some(c) = curve(&drive)? {
-                    s.bind(node, Wobble::DRIVE, c);
-                }
-                let sound = level(&mut s, node.pair(), live, tap, i);
+                let sound = wobbled(&mut s, w, &turned)?;
+                let sound = level(&mut s, sound, live, tap, i);
                 out(&mut s, &desk, sound, &w.out, &built, score)?;
             }
             Part::Voiced { voice, out: o } => {
@@ -775,31 +716,108 @@ fn lower_parts(
                 out(&mut s, &desk, sound, o, &built, score)?;
             }
             Part::Pads(p) => {
-                let (node, chorus) = pad::ensembled(&mut s, played_pad(p.setting));
-                s.voices(node, VOICES);
-                turn(&mut s, node, &turned)?;
-                let keys: Vec<(Q, u32)> = (p.notes.iter())
-                    .map(|n| (n.at, n.v.pitch.get() as u32))
-                    .collect();
-                let ids = names(s.scoped(), &keys);
-                for (k, n) in p.notes.iter().enumerate() {
-                    let hit = Swell {
-                        pitch: n.v.pitch.get() as f32,
-                    };
-                    let mut note =
-                        Note::new(beat(n.at)?, beat(n.len)?, hit).velocity(n.v.vel.get());
-                    note = struck(note, n.at, n.len, &turned)?;
-                    if let Some(id) = ids.as_ref().and_then(|ids| ids.get(k)) {
-                        note = note.id(*id);
-                    }
-                    s.note(node, note);
-                }
-                let sound = level(&mut s, chorus, live, tap, i);
+                let sound = padded(&mut s, p, &turned)?;
+                let sound = level(&mut s, sound, live, tap, i);
                 out(&mut s, &desk, sound, &p.out, &built, score)?;
             }
         }
     }
     s.build().map_err(|e| Refused(format!("{e:?}")))
+}
+
+/// A wobble bass's notes, and its mouth.
+pub(super) fn wobbled(
+    s: &mut SongBuilder,
+    w: &crate::pattern::score::Wobble,
+    turned: &[Turned],
+) -> Result<Pair, Refused> {
+    let node = s.add(Wobble::new(w.preset));
+    // (What the page says of one is on top of what its vowels do.)
+    let mut free = turned.to_vec();
+    let mut with = |word: &str, own: &Line, ends: (f32, f32)| {
+        let said = free.iter().position(|t| t.word == word);
+        match said.filter(|_| !own.points().is_empty()) {
+            Some(k) => both((own, 0.0), &free.remove(k).line, ends),
+            None => Ok(own.clone()),
+        }
+    };
+    let fold = with("fold", &w.fold, (-1.0, 1.0))?;
+    let throat = with("throat", &w.throat, (-1.0, 1.0))?;
+    let drive = with("drive", &w.drive, (-24.0, 24.0))?;
+    turn(s, node, &free)?;
+    for n in &w.notes {
+        let len = beat(n.len)?;
+        let mut note =
+            Note::new(beat(n.at)?, len, Wub::at(n.v.pitch.get() as f32)).velocity(n.v.vel.get());
+        if let Some(gl) = n.v.glide {
+            note = note.curve(Wobble::PITCH, glide(gl, len)?);
+        }
+        if n.v.gain != 0.0 {
+            note = note.curve(Wobble::GAIN, Curve::constant(n.v.gain));
+        }
+        note = struck(note, n.at, n.len, turned)?;
+        s.note(node, note);
+    }
+    if let Some(m) = &w.mouth {
+        let periods: Result<Vec<(Beat, Beat)>, Refused> = m
+            .periods
+            .iter()
+            .map(|(t, p)| Ok((beat(*t)?, beat(*p)?)))
+            .collect();
+        let mut lfo = Lfo::new(Wave::Sine, periods?).phase(0.75).restart();
+        for t in &m.struck {
+            lfo = lfo.retrigger(beat(*t)?);
+        }
+        let depth =
+            curve::<Ratio>(&m.depth)?.map_or(Source::from(Curve::constant(1.0)), Source::from);
+        // (Held open besides, it hangs from how far it opens at
+        // most: from there down to shut the port has room, and
+        // for the two of them on top of each other it has none.)
+        let mouth = match curve::<Ratio>(&both((&m.depth, 1.0), &m.open, (0.0, 1.0))?)? {
+            Some(top) if !m.open.points().is_empty() => {
+                Source::lfo(lfo, Map::onto(-1.0, 0.0)) * depth + Source::from(top)
+            }
+            _ => Source::lfo(lfo, Map::onto(0.0, 1.0)) * depth,
+        };
+        s.bind(node, Wobble::MOUTH, mouth);
+    }
+    if let Some(c) = curve(&fold)? {
+        s.bind(node, Wobble::FOLD, c);
+    }
+    if let Some(c) = curve(&throat)? {
+        s.bind(node, Wobble::THROAT, c);
+    }
+    if let Some(c) = curve(&drive)? {
+        s.bind(node, Wobble::DRIVE, c);
+    }
+    Ok(node.pair())
+}
+
+/// A pad's notes, its ensemble after them.
+pub(super) fn padded(
+    s: &mut SongBuilder,
+    p: &crate::pattern::score::Pads,
+    turned: &[Turned],
+) -> Result<Pair, Refused> {
+    let (node, chorus) = pad::ensembled(s, played_pad(p.setting));
+    s.voices(node, VOICES);
+    turn(s, node, turned)?;
+    let keys: Vec<(Q, u32)> = (p.notes.iter())
+        .map(|n| (n.at, n.v.pitch.get() as u32))
+        .collect();
+    let ids = names(s.scoped(), &keys);
+    for (k, n) in p.notes.iter().enumerate() {
+        let hit = Swell {
+            pitch: n.v.pitch.get() as f32,
+        };
+        let mut note = Note::new(beat(n.at)?, beat(n.len)?, hit).velocity(n.v.vel.get());
+        note = struck(note, n.at, n.len, turned)?;
+        if let Some(id) = ids.as_ref().and_then(|ids| ids.get(k)) {
+            note = note.id(*id);
+        }
+        s.note(node, note);
+    }
+    Ok(chorus)
 }
 
 /// A sound through a bit-crusher, its bits and its rate ridden, if it has one.
@@ -1088,7 +1106,12 @@ fn staged(t: &Take, tapes: &Tapes) -> Result<(Song, Pair), Refused> {
     let mut s = SongBuilder::new(map(t.bpm)?);
     let sum = s.add(Utility::new());
     for (k, p) in t.players.iter().enumerate() {
-        let sound = play_voice(&mut s, p.as_ref(), tapes, &t.turned(k))?;
+        let mut sound = play_voice(&mut s, p.as_ref(), tapes, &t.turned(k))?;
+        if let Some((_, db)) = t.louder.iter().find(|l| l.0 == k) {
+            let down = s.add(Utility::new());
+            s.bind(down, Utility::GAIN, Curve::constant(-*db));
+            sound = s.chain(sound, down);
+        }
         s.wire(sound, sum.pair());
     }
     let out = chain(&mut s, sum.pair(), &t.chain);

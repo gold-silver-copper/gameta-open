@@ -335,6 +335,10 @@ impl Listed for Choirs {
         self.preset.choir.range()
     }
 
+    fn lasts(&self) -> bool {
+        true
+    }
+
     fn mono(&self) -> bool {
         self.preset.alone()
     }
@@ -477,14 +481,14 @@ pub const DARK_CHOIR: ChoirPreset = ChoirPreset {
         (0.2, 0.7),
         false,
         0.0,
-        2.5,
+        9.95,
     ),
 };
 
 pub const DUB_VOCAL: ChoirPreset = ChoirPreset {
     name: "dub vocal",
     says: "four women on ooh, slow and gliding, deep in echo",
-    choir: Choir::of(&[Part::ALTO], 4, Vowel::Ooh, (0.25, 0.75), true, 0.03, 3.2),
+    choir: Choir::of(&[Part::ALTO], 4, Vowel::Ooh, (0.25, 0.75), true, 0.03, 12.74),
 };
 
 pub const HOWL: ChoirPreset = ChoirPreset {
@@ -500,7 +504,7 @@ pub const HOWL: ChoirPreset = ChoirPreset {
 pub const MONKS: ChoirPreset = ChoirPreset {
     name: "monks",
     says: "five low men droning on ooh, one breath into the next",
-    choir: Choir::of(&[Part::BASS], 5, Vowel::Ooh, (0.2, 0.6), true, 0.05, 2.5)
+    choir: Choir::of(&[Part::BASS], 5, Vowel::Ooh, (0.2, 0.6), true, 0.05, 9.95)
         .manner(Manner::CHANT),
 };
 
@@ -514,7 +518,7 @@ const SLOWED: Part = Part {
 pub const WITCH_VOICE: ChoirPreset = ChoirPreset {
     name: "witch voice",
     says: "one old voice slowed until it is too big for a man: ooh, half of it breath",
-    choir: Choir::of(&[SLOWED], 1, Vowel::Ooh, (0.2, 0.6), true, 0.08, 3.2).manner(Manner {
+    choir: Choir::of(&[SLOWED], 1, Vowel::Ooh, (0.2, 0.6), true, 0.08, 12.74).manner(Manner {
         swing: 0.7,
         air: 0.12,
         age: 0.6,

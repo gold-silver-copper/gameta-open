@@ -410,6 +410,46 @@ impl Voice for Dubbed {
     }
 }
 
+/// A pad and a wobble bass as another writer's tape takes them. (Where they go is
+/// the tape's business.)
+macro_rules! taped {
+    ($kind:ident, $sound:ident) => {
+        impl Voice for $kind {
+            fn sound(&self, s: &mut SongBuilder) -> Result<Pair, Refused> {
+                crate::pattern::lower::$sound(s, self, &[])
+            }
+
+            fn sound_turned(
+                &self,
+                s: &mut SongBuilder,
+                turned: &[Turned],
+            ) -> Result<Pair, Refused> {
+                crate::pattern::lower::$sound(s, self, turned)
+            }
+
+            fn cloned(&self) -> Box<dyn Voice> {
+                Box::new(self.clone())
+            }
+
+            fn any(&self) -> &dyn Any {
+                self
+            }
+
+            fn same(&self, o: &dyn Voice) -> bool {
+                o.any().downcast_ref::<$kind>() == Some(self)
+            }
+
+            fn placed(&self) -> Vec<(Q, Q, f32)> {
+                let notes = self.notes.iter();
+                notes.map(|n| (n.at, n.len, n.v.vel.get())).collect()
+            }
+        }
+    };
+}
+
+taped!(Pads, padded);
+taped!(Wobble, wobbled);
+
 /// A guitar's part as another writer's tape takes it: the guitar, its
 /// takes spread apart, its notes (through its rig, as a guitar part is).
 #[derive(Clone, Debug, PartialEq)]
@@ -503,6 +543,8 @@ pub struct Take {
     pub players: Vec<Box<dyn Voice>>,
     /// What they turn while they are recorded: which of them, and what.
     pub turned: Vec<(usize, Turned)>,
+    /// Who comes to it louder than they should be: which of them, and by how much (dB).
+    pub louder: Vec<(usize, f32)>,
     pub chain: Chain,
     pub length: Q,
     pub tail: Q,
