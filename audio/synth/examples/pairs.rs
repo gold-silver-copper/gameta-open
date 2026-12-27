@@ -71,35 +71,16 @@ fn play(mut patch: GuitarPatch, kind: Kind, said: Said, seed: u32) -> Vec<f32> {
 
 /// The row, the kind (none: today's sound), and how it is told apart in a list.
 const HEARD: &[(&str, &str)] = &[
-    ("thall", ""),
-    ("thall", "a big old box, dark and loose"),
-    ("thall", "a small box from its edge, all middle"),
-    ("sludge", ""),
-    ("sludge", "a big old box from its edge, new strings"),
-    ("sludge", "a small box, all middle"),
     ("lead guitar", ""),
-    ("lead guitar", "a small box, all middle, tight"),
-    ("lead guitar", "a big old box, hollow and loose"),
-    ("bassgtr", ""),
-    ("bassgtr", "a pick on new strings, the amp torn"),
-    ("bassgtr", "fingers on old strings, clean"),
-    ("bassgtr", "a pick by the bridge, all middle"),
-    ("djent", "a small box, all middle"),
-    ("djent", "old strings from the cone's edge, hollow"),
-    ("baritone", "a small box, all middle"),
-    ("baritone", "old strings from the cone's edge, hollow"),
-    ("eight string", "a small box, all middle"),
-    ("eight string", "old strings from the cone's edge, hollow"),
-    ("scooped", "a small box, all middle"),
-    ("scooped", "old strings from the cone's edge, hollow"),
-    ("guitar", "a small box, all middle"),
-    ("guitar", "old strings from the cone's edge, hollow"),
-    ("clean", "a hard pick on new strings, by the bridge"),
-    ("clean", "felt on old strings, by the neck"),
-    ("lead", "a small box, all middle, tight"),
-    ("lead", "a big old box, hollow and loose"),
-    ("picked lead", "a small box, all middle, tight"),
-    ("picked lead", "a big old box, hollow and loose"),
+    ("lead", ""),
+    ("picked lead", ""),
+    ("lead guitar", "by the neck, hollow and loose"),
+    ("thall", "a big old box, hollow"),
+    ("eight string", "a big old box, close and loose"),
+    ("scooped", "a big box, close, all middle"),
+    ("sludge", "a big old box, close and loose"),
+    ("baritone", "a big old box, all middle"),
+    ("clean", "fingers on new strings"),
 ];
 
 fn main() {
@@ -127,7 +108,7 @@ fn main() {
             *v *= by * ((frames - i / 2) as f32 / 4_800.0).min(1.0);
         }
         let peak = x.iter().fold(0.0f32, |m, v| m.max(v.abs()));
-        let kind = if kind.is_empty() { "today" } else { kind };
+        let kind = if kind.is_empty() { "its own sound now" } else { kind };
         println!("{:02} {row} - {kind}\t{loud:.1} LUFS made -18\tpeak {peak:.2}", n + 1);
         let mut file = std::io::BufWriter::new(std::fs::File::create(format!("{:02}.wav", n + 1)).unwrap());
         let bytes = 2 * x.len() as u32;
