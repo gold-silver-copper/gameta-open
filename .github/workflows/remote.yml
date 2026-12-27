@@ -90,6 +90,7 @@ jobs:
           sudo apt-get install -y --no-install-recommends linux-tools-common "linux-tools-$(uname -r)" || sudo apt-get install -y linux-tools-azure
           sudo sysctl kernel.perf_event_paranoid=-1 kernel.kptr_restrict=0
           export CARGO_PROFILE_WEB_STRIP=false
+          cp .github/names.py /tmp/names.py
           for k in old-6 old-1 1 2 3; do
             b=feral/tab-$k; case $k in old-*) b=feral/six-${k#old-};; esac
             git checkout -q -f origin/$b
@@ -99,6 +100,6 @@ jobs:
             cargo build --locked --profile web -p vau --bin vau
             # (Whole stacks, by the tables for unwinding: who asked for each comparison of letters.)
             BENCH_BRIEF=1 perf record -q -e cpu-clock -F 1500 --call-graph dwarf,16384 -o /tmp/p-$k target/web/vau --bench 3 > /dev/null
-            perf script -i /tmp/p-$k --no-inline -F ip,sym 2>/dev/null | python3 .github/names.py $k
+            perf script -i /tmp/p-$k --no-inline -F ip,sym 2>/dev/null | python3 /tmp/names.py $k
             rm -f /tmp/p-$k
           done
