@@ -32,7 +32,7 @@ pub struct Tonewheels {
 }
 
 impl Tonewheels {
-    pub const NAME: &'static str = "hammond";
+    pub const NAME: &'static str = "tonewheels";
     pub const SAYS: &'static str = "a tonewheel organ through a spinning speaker: warm, swirling";
     pub const ROLE: Role = Role::Chords;
 
