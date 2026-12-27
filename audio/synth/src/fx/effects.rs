@@ -44,12 +44,6 @@ effect!(
     CROSSOVER: Hz = dsp::Drive::CROSSOVER.moved(0)
 );
 effect!(
-    /// A stereo drive's dry twin (give it the drive's `CROSSOVER`).
-    pub StereoDriveDry = dsp::Stereo<dsp::DriveDry>, Mix,
-    |r| dsp::Stereo::new(|| dsp::Drive::new(r).twin());
-    CROSSOVER: Hz = dsp::Stereo::both(dsp::Drive::CROSSOVER.moved(0))
-);
-effect!(
     /// A state-variable low-pass whose cutoff and Q move every sample.
     pub Filter = dsp::Svf, Effect, |r| dsp::Svf::new(r, 1_000.0, 0.707);
     CUTOFF: Hz, Q: Ratio

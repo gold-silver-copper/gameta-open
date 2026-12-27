@@ -1560,19 +1560,17 @@ fn a_dry_song_with_an_effect_on_a_cycle_builds_and_renders() {
 }
 
 /// Mix stages are kept in a dry song, with what drives them: a width moved by
-/// an oscillator and a drive's dry twin beside it sound the same dry and wet.
+/// an oscillator sounds the same dry and wet.
 #[test]
-fn a_dry_song_keeps_its_mix_stages_and_dry_twins() {
+fn a_dry_song_keeps_its_mix_stages() {
     let mut s = SongBuilder::new(map());
     let n = s.add_as(NodeId(1), Hiss);
     let width = s.add_as(NodeId(2), Width::new());
-    let twin = s.add_as(NodeId(3), StereoDriveDry::new());
     let lfo = Lfo::new(Wave::Sine, [(Beat::ZERO, Beat::ratio(1, 2).unwrap())]);
     s.bind(width, Width::WIDTH, Source::lfo(lfo, Map::onto(0.0, 2.0)));
     for c in 0..2 {
         s.audio(n, c, width, c);
-        s.audio(width, c, twin, c);
-        s.output(twin, c, c);
+        s.output(width, c, c);
     }
     let wet = s.build().unwrap();
     let dry = wet.dry().unwrap();
@@ -1596,41 +1594,6 @@ fn a_dry_song_keeps_its_mix_stages_and_dry_twins() {
     };
     let (narrow, plain) = (side_above(0.0), side_above(1.0));
     assert!(narrow < 0.01 * plain, "width 0: {narrow} of {plain} left");
-
-    // The desk's drive bus made dry is the drive's twin, once: noise across
-    // its crossover through the bus, against the same through one twin.
-    let through = |bus: bool| {
-        let mut s = SongBuilder::new(map());
-        let n = s.add_as(NodeId(1), Hiss);
-        let desk = crate::fx::desk::Desk::new(&mut s, crate::fx::desk::Space::default());
-        let out = if bus {
-            let crossover = 300.0;
-            let b = desk.drive_bus(
-                &mut s,
-                n.pair(),
-                crate::fx::desk::DriveBus {
-                    drive: 1.0,
-                    crossover,
-                },
-            );
-            s.output_pair(b, [0, 1]);
-            s.build().unwrap().dry().unwrap()
-        } else {
-            let twin = s.add_as(NodeId(30), StereoDriveDry::new());
-            s.bind(twin, StereoDriveDry::CROSSOVER, Curve::constant(300.0));
-            for c in 0..2 {
-                s.audio(n, c, twin, c);
-                s.output(twin, c, c);
-            }
-            s.build().unwrap()
-        };
-        rendered(&out, 300)
-    };
-    let ((bl, br), (tl, tr)) = (through(true), through(false));
-    let off = (bl.iter().zip(&tl).chain(br.iter().zip(&tr)))
-        .map(|(a, b)| (a - b).abs())
-        .fold(0.0f32, f32::max);
-    assert!(off < 1e-5, "the dry bus is not its twin: {off}");
 }
 
 #[test]
