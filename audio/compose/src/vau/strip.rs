@@ -14,6 +14,10 @@ use crate::pattern::score::{Out, Part, Strip};
 use crate::pattern::time::{Q, Refused};
 use synth::fx::desk::Bus;
 
+/// (On a stage, `pan` moves what is heard straight from a player; the room goes on
+/// hearing them where they stand. And `wide` widens what has two sides: of a sound
+/// that is the same on both there is nothing to widen.)
+///
 /// The words, from where to where each goes, and where it is with nobody saying: dB
 /// from the player's own, dB into the room and the echo, Hz; where they stand from left
 /// to right, and how wide.
@@ -213,6 +217,52 @@ pub fn over(part: &mut Part, ways: &Moving) -> Result<(), Refused> {
             None => strip.rides.push((bus, way)),
         }
     }
+    crossing(strip)
+}
+
+/// Who goes from side to side takes all of themselves along, and is as loud on the
+/// way: the desk turns one side down, so what was on it is brought to the middle
+/// first, and what is lost is given back. (Who stands still stands as ever.)
+fn crossing(strip: &mut Strip) -> Result<(), Refused> {
+    let Some(pan) = strip.pan.as_deref() else {
+        return Ok(());
+    };
+    let first = pan.points().first().map(|p| p.1);
+    if pan.points().iter().all(|p| Some(p.1) == first) {
+        return Ok(());
+    }
+    let (mut narrow, mut back) = (Line::new(), Line::new());
+    let mut at = |t: Q, pan: f32| -> Result<(), Refused> {
+        let far = pan.abs().min(1.0);
+        narrow.to(t, 1.0 - far)?;
+        back.to(t, -10.0 * ((1.0 + (1.0 - far).powi(2)) / 2.0).log10())
+    };
+    let mut was: Option<(Q, f32)> = None;
+    for (t, to) in pan.points().iter().copied() {
+        if let Some((from, a)) = was {
+            // (Neither goes straight where the pan does.)
+            let steps = ((to - a).abs() * 8.0).ceil().clamp(1.0, 16.0) as i64;
+            for k in 1..steps {
+                let part = Q::bars(k).over(Q::bars(steps))?;
+                let x = a + (to - a) * part.to_f64() as f32;
+                at(from.plus(t.minus(from)?.scale(part)?)?, x)?;
+            }
+        }
+        at(t, to)?;
+        was = Some((t, to));
+    }
+    let wide = match strip.wide.take() {
+        Some(wide) => *wide,
+        None => {
+            let mut own = Line::new();
+            own.to(Q::ZERO, strip.track.width)?;
+            own
+        }
+    };
+    strip.wide = Some(Box::new(both(&wide, &narrow, |wide, narrow| {
+        wide * narrow
+    })?));
+    strip.gain = together(&back, &strip.gain.take().unwrap_or_default())?;
     Ok(())
 }
 
