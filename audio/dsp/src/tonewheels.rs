@@ -105,7 +105,7 @@ const SOUND: f32 = 343.0;
 /// How far the valve's own rise is taken back as it is driven.
 const EVENS: f32 = 0.35;
 
-const GAIN: f32 = 0.0211;
+const GAIN: f32 = 0.084;
 
 /// Wheel `n`'s pitch (Hz), 1 to 91. The last seven have 192 teeth, and the
 /// gears of the notes a fourth over theirs.

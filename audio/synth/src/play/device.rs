@@ -121,6 +121,11 @@ pub struct Ahead {
     pub gain: AtomicU32,
     /// Told by the source each time it is called: the frames it has ready.
     pub stock: AtomicU64,
+    /// Asked of it: to hold more than it does otherwise, for the page is about to
+    /// be at something else for long.
+    pub deep: AtomicBool,
+    /// Told by the output: it is asked for more, and has it.
+    pub full: AtomicBool,
 }
 
 pub(crate) type Source = Box<dyn FnMut(&mut [f32]) -> bool + Send>;

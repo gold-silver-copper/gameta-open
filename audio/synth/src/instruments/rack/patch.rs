@@ -32,6 +32,8 @@ pub struct Acid {
     pub louder: f32,
     pub res: f32,
     pub drive: f32,
+    /// How hard what the filter lets out is driven (1: not at all).
+    pub burn: f32,
     pub amp: super::Adsr,
     pub gain: f32,
 }
@@ -189,21 +191,33 @@ pub fn word(id: u8) -> [Hit; 2] {
             0.9,
         )),
         "t1" => one(noise(
-            head(sweep(hit(crate::instruments::storm::TOMS[0], 0.35, 0.9), 1.12, 0.03)),
+            head(sweep(
+                hit(crate::instruments::storm::TOMS[0], 0.35, 0.9),
+                1.12,
+                0.03,
+            )),
             0.1,
             2500.0,
             1.0,
             0.02,
         )),
         "t2" => one(noise(
-            head(sweep(hit(crate::instruments::storm::TOMS[1], 0.4, 0.9), 1.12, 0.03)),
+            head(sweep(
+                hit(crate::instruments::storm::TOMS[1], 0.4, 0.9),
+                1.12,
+                0.03,
+            )),
             0.1,
             2200.0,
             1.0,
             0.02,
         )),
         "t3" => one(noise(
-            head(sweep(hit(crate::instruments::storm::TOMS[2], 0.5, 1.0), 1.12, 0.03)),
+            head(sweep(
+                hit(crate::instruments::storm::TOMS[2], 0.5, 1.0),
+                1.12,
+                0.03,
+            )),
             0.1,
             2000.0,
             1.0,
@@ -455,7 +469,7 @@ pub const GLASS: SynthPreset<Wave> = SynthPreset {
         morph: (0.8, 0.4, 1.5),
         lfo: (0.2, 0.15),
         detune: 7.0,
-        ..wave(1, adsr(0.004, 2.6, 0.15, 2.2), 0.26)
+        ..wave(1, adsr(0.004, 2.6, 0.15, 2.2), 1.035)
     },
     mono: false,
 };
@@ -499,6 +513,7 @@ pub const ACID: SynthPreset<Acid> = SynthPreset {
         louder: 1.9,
         res: 0.75,
         drive: 1.6,
+        burn: 1.0,
         amp: adsr(0.002, 0.3, 0.6, 0.08),
         gain: 1.4,
     },

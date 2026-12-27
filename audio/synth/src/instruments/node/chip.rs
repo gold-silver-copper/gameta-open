@@ -24,7 +24,7 @@ use crate::instruments::chip::{ChipBass, ChipKit, ChipPulse};
 use crate::instruments::storm::{Hit, KETTLE, TOMS};
 use crate::instruments::{Family as Group, Kind as Role};
 use crate::song::{Class, Db, Ratio, Semitones, Shape};
-use dsp::{Restore, Tag};
+use dsp::{Part as _, Restore, Tag};
 
 /// A console channel's stroke.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -128,12 +128,50 @@ const HELD: u64 = u64::MAX / 4;
 /// The one name a channel's one note has.
 const NOTE: Tag = Tag::MIN;
 
+/// What is drawn of the triangle bass that is hired ([`super::sounds`]).
+pub const SOUNDS: super::sounds::Sounds = &[(
+    "triangle bass",
+    &[super::sounds::Draw::Of(&[
+        ("its own", &[("bright", -0.20, 0.30)]),
+        (
+            "driven",
+            &[("drive", 13.00, 17.00), ("bright", -0.30, 0.10)],
+        ),
+        (
+            "nearly a square",
+            &[("drive", 22.00, 30.00), ("cloth", 0.30, 0.60)],
+        ),
+        (
+            "under cloth",
+            &[("cloth", 0.05, 0.10), ("drive", 0.00, 3.00)],
+        ),
+        (
+            "struck from above",
+            &[
+                ("drop", 12.00, 24.00),
+                ("drive", 4.00, 8.00),
+                ("bright", -1.00, -0.50),
+            ],
+        ),
+        ("all edge", &[("bright", 0.70, 1.00), ("drive", 3.00, 6.00)]),
+        (
+            "driven, under cloth",
+            &[("drive", 16.00, 22.00), ("cloth", 0.08, 0.14)],
+        ),
+    ])],
+)];
+
 crate::song::kind!(Chip {
     hit: Bleep,
     ports: {
         PITCH: Semitones = Held(-24.0, 24.0, 0.0) [Pitch],
         GAIN: Db = Held(-60.0, 12.0, 0.0) [Gain],
-        TIMBRE: Ratio = Held(-1.0, 1.0, 0.0) [Timbre],
+        TIMBRE: Ratio = Held(-1.0, 1.0, 0.0) [Timbre] as "bright",
+        TOP: Ratio = Block(0.05, 1.0, 1.0) [Timbre]
+            as "cloth": "how much of its top gets through what hangs before it: 1 all, 0.05 hardly any",
+        DRIVE: Db = Block(0.0, 30.0, 0.0) [Drive] as "drive",
+        DROP: Semitones = Block(0.0, 36.0, 0.0) [Pitch]
+            as "drop": "how many half steps higher it is struck, to fall onto its note, besides its own",
     },
     shape: |_| Shape {
         audio_out: 2,
@@ -166,7 +204,18 @@ impl Family for Chip {
             voice,
             tilt: Tilt::new(rate, 1_500.0),
             pitch: 0.0,
+            rate: dsp::rate(rate),
+            turned: [1.0, 0.0, 0.0],
+            cloth: dsp::Svf::new(rate, 1_000.0, 0.707),
+            hung: (1.0, 0.0),
+            hz: 100.0,
+            fallen: 0.0,
         }
+    }
+
+    /// (The triangle channel is a bass, and played as one.)
+    fn turns(&self, word: &str) -> bool {
+        matches!(word, "" | "bright") || self.preset.channel == Channel::Triangle
     }
 
     fn hits(&self, pitch: f32) -> Vec<(&'static str, Bleep)> {
@@ -204,6 +253,10 @@ impl Family for Chip {
             Channel::Triangle => (28.0, 64.0),
         }
     }
+
+    fn lasts(&self) -> bool {
+        true
+    }
 }
 
 /// A console channel.
@@ -212,18 +265,38 @@ enum Console {
     Triangle(ChipBass),
 }
 
+/// How loud the triangle channel is at its loudest, and the seconds a drop takes
+/// to fall to a third.
+const CHIP: f32 = 0.19;
+const DROPS: f32 = 0.03;
+
 /// One console channel, as a player.
 pub struct ChipPlayer {
     voice: Console,
     tilt: Tilt,
     pitch: f32,
+    rate: f32,
+    /// `TOP`, `DRIVE`, `DROP`; the cloth, the note's pitch (Hz), and how much of
+    /// its drop is left (1 .. 0).
+    turned: [f32; 3],
+    cloth: dsp::Svf,
+    /// How much of the top gets through now, and how far it is hung (0 .. 1).
+    hung: (f32, f32),
+    hz: f32,
+    fallen: f32,
 }
 
 impl Player for ChipPlayer {
     type Hit = Bleep;
 
     fn start(&mut self, hit: &Bleep, vel: f32, _span: u64, _elapsed: u64) {
+        if self.quiet() {
+            // (Out of silence it hangs already.)
+            let [through, ..] = self.turned;
+            self.hung = (through, if through < 1.0 { 1.0 } else { 0.0 });
+        }
         self.pitch = 0.0;
+        (self.hz, self.fallen) = (dsp::hz(hit.pitch), 1.0);
         let (n, _) = hit.stroke.number();
         match &mut self.voice {
             Console::Pulse(p) => p.strike(hit.pitch, n, vel, HELD, Some(NOTE)),
@@ -253,12 +326,44 @@ impl Player for ChipPlayer {
         self.tilt.set(timbre);
     }
 
-    fn set(&mut self, _settings: &[f32]) {}
+    fn set(&mut self, settings: &[f32]) {
+        for (t, x) in self.turned.iter_mut().zip(settings) {
+            *t = if x.is_finite() { *x } else { *t };
+        }
+    }
 
     fn run(&mut self) -> [f32; 2] {
         let y = match &mut self.voice {
             Console::Pulse(p) => p.run(),
-            Console::Triangle(t) => t.run(),
+            Console::Triangle(t) => {
+                let [through, drive, drop] = self.turned;
+                if drop > 0.0 && self.fallen > 1e-3 {
+                    t.bend(NOTE, self.pitch + drop * self.fallen, 1);
+                    self.fallen *= (-1.0 / (DROPS * self.rate)).exp();
+                    if self.fallen <= 1e-3 {
+                        t.bend(NOTE, self.pitch, 1);
+                    }
+                }
+                let mut y = t.run();
+                if drive > 0.0 {
+                    // (As loud driven as not: it is squarer, not nearer.)
+                    let into = super::gain(drive) / CHIP;
+                    let out = CHIP * (0.6 + 0.4 * (-drive / 10.0).exp());
+                    y = (y * into).tanh() * out;
+                }
+                // (Hung and taken down in a moment, and moved as slowly: a step
+                // of it would click.)
+                let (there, hung) = &mut self.hung;
+                let ease = dsp::coef(self.rate, 0.008);
+                dsp::glide(there, through, ease);
+                dsp::glide(hung, if through < 1.0 { 1.0 } else { 0.0 }, ease);
+                if *hung > 0.0 {
+                    let hz = (self.hz * 40.0 * *there).clamp(60.0, 0.4 * self.rate);
+                    self.cloth.set(&[hz, 0.707]);
+                    y += *hung * (self.cloth.outputs(y).low - y);
+                }
+                y
+            }
         };
         self.tilt.run([y, y])
     }
@@ -279,6 +384,8 @@ impl Player for ChipPlayer {
         }
         self.tilt = made.tilt;
         self.pitch = made.pitch;
+        (self.turned, self.cloth, self.hung) = (made.turned, made.cloth, made.hung);
+        (self.hz, self.fallen) = (made.hz, made.fallen);
     }
 }
 
@@ -411,6 +518,10 @@ impl Family for ChipDrums {
 
     fn range(&self) -> (f32, f32) {
         (60.0, 60.0)
+    }
+
+    fn lasts(&self) -> bool {
+        false
     }
 }
 

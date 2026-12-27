@@ -66,10 +66,10 @@ fn d1_a_constant_node_port_survives_a_rest() {
         s.bind(n, ChipDrums::KICK_LEVEL, Curve::constant(-12.0))
     });
     rest_keeps(
-        "strings cutoff",
+        "strings top",
         WaveSynth::new(crate::instruments::rack::patch::STRINGS),
         Tone::at(60.0),
-        |s, n| s.bind(n, WaveSynth::CUTOFF, Curve::constant(0.25)),
+        |s, n| s.bind(n, WaveSynth::TOP, Curve::constant(0.25)),
     );
     rest_keeps(
         "supersaw spread",
