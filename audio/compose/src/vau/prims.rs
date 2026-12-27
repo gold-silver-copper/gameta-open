@@ -2848,17 +2848,18 @@ fn pulse(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
             .count();
         let at = Q::sixteenths(i);
         let (leant, next_leans) = (step(i) == Some('~'), i + 1 < n && step(i + 1) == Some('~'));
+        let ring = at.plus(Q::sixteenths(rings as i64 + 1));
+        let ring = ring.map_err(|x| refused(call, x))?;
         for e in sounding(&m, at) {
-            let mut e = e.clone();
-            if leant && !rung_into(&mut out, &e, at).map_err(|x| refused(call, x))? {
+            if leant && !rung_into(&mut out, e, at).map_err(|x| refused(call, x))? {
                 return pattern
                     .fault("`~` leans on a note that rings, and here none does: begin with `x`");
             }
-            let until = e.at.plus(e.len).map_err(|x| refused(call, x))?;
-            let ring = Q::sixteenths(rings as i64 + 1);
-            // (It rings no further than the chord it was struck on.)
-            e.len = until.minus(at).map_err(|x| refused(call, x))?.min(ring);
-            e.at = at;
+            // (It rings no further than the chord it was struck on; and what the
+            // note says of itself goes on from where that has got to.)
+            let Some(mut e) = e.within(at, ring).map_err(|x| refused(call, x))? else {
+                continue;
+            };
             if let What::Note {
                 accent,
                 vel,
