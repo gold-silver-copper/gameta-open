@@ -66,7 +66,6 @@ pub fn knobs(i: Instrument) -> Vec<&'static PortSpec> {
             Sound::SawPad | Sound::SawLead => of::<node::Supersaws>(),
             Sound::Koto | Sound::Hand(_) => of::<node::Hands>(),
             Sound::Wood(_) => of::<node::Woodwind>(),
-            Sound::Nylon => of::<node::Nylon>(),
             Sound::Sitar | Sound::Pluck => of::<node::FmSynth>(),
         },
     }
