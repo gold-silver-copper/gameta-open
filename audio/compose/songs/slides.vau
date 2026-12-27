@@ -71,7 +71,7 @@
   (let written (if (< (note-beats to) 4) 0 2))
   (let beats (/ (* seconds distance (the bpm there)) (* 5400 slowed)))
   ; (Onto a short note it is never late: there is little left to rest on.)
-  (let wished (if written (/ (floor (+ 1/2 (* 16 slowed beats))) (* 16 slowed)) (- 0 (/ (floor (* -64 beats)) 64))))
+  (let wished (if written (/ (floor (+ 1/2 (* 16 beats))) 16) (- 0 (/ (floor (* -64 beats)) 64))))
   ; (`in-its-bar`: a bar of it does not begin before that, for in the one before
   ; the 808 may be heard, and in this one not.)
   (let room-for (if (* in-its-bar written) written (- (+ written (note-beats from)) (if said 1/4 1/16))))
@@ -83,16 +83,7 @@
   (let sets-out (if on-an-eighth (if (< room-for near) (/ (floor (* 2 room-for)) 2) near) (if (< room-for wished) room-for wished)))
   (if (+ on-an-eighth (< room-for wished))
     '(way ,(- written sets-out) (m (slide ,(/ (floor (/ (* 540000 sets-out slowed) (* distance (the bpm there)))) 100))))
-    '(way ,(- written (/ (before-it-swings (* slowed wished) there) slowed)) (m ,@(if said '(m (slide ,seconds)) '(m))))))
-; So many beats before a blow it is to be heard: how many before it that is
-; written, for a band that swings takes it along, and an eighth stays in its place.
-(op before-it-swings (beats there) here
-  (let late (/ (- (the swing there) 50) 50))
-  (let eighths (- 0 (floor (* -2 beats))))
-  ; (How far into its eighth, of two sixteenths.)
-  (let into (* 2 (- eighths (* 2 beats))))
-  (let in-it (if (< into (+ 1 late)) (/ into (+ 1 late)) (- 2 (/ (- 2 into) (- 1 late)))))
-  (if (< 0 late) (/ (floor (+ 1/2 (* 32 (- eighths (/ in-it 2))))) 64) beats))
+    '(way ,(- written wished) (m ,@(if said '(m (slide ,seconds)) '(m))))))
 ; A hundred times the seconds until it is there, if it slides in nine tenths.
 (op half-steps-off (from to scale-of) here
   (let far-off (- (steps-up-to scale-of (eval to here)) (steps-up-to scale-of (eval from here))))
