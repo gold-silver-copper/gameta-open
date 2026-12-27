@@ -298,7 +298,7 @@ pub const SOUNDS: super::sounds::Sounds = &[
                     &[
                         ("knock", 2.20, 3.00),
                         ("drop", 10.00, 18.00),
-                        ("bright", 0.20, 0.50),
+                        ("bright", -0.20, 0.10),
                         ("deep", -1.00, 1.00),
                     ],
                 ),

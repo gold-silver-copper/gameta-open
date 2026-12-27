@@ -273,7 +273,7 @@ pub const SOUNDS: super::sounds::Sounds = &[
                 (
                     "through a pipe",
                     &[
-                        ("bite", 0.50, 0.70),
+                        ("bite", 0.40, 0.60),
                         ("bright", -0.80, -0.50),
                         ("shiver", 0.0, 0.2),
                     ],

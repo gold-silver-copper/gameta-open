@@ -300,7 +300,7 @@ pub const SOUNDS: super::sounds::Sounds = &[
                 &[
                     ("core", 3.00, 3.00),
                     ("spread", 1.00, 2.00),
-                    ("drive", 0.00, 3.00),
+                    ("drive", 3.00, 8.00),
                 ],
             ),
             (
