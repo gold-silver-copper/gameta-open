@@ -40,6 +40,10 @@ pub struct Drawing {
 const TREMOLO: f32 = 13.0;
 const PERIODS: f32 = 6.0;
 
+fn knob(k: usize) -> f32 {
+    crate::stroke_knobs::KNOBS.get(k).map_or(1.0, |x| f32::from_bits(x.load(std::sync::atomic::Ordering::Relaxed)))
+}
+
 impl Bowing {
     /// The furthest a slide goes, in semitones: an octave.
     pub const FAR: i8 = crate::FAR;
@@ -54,10 +58,10 @@ impl Bowing {
             // (By the bridge a bow is too light for the string to go its one
             // way: it lets go several times a period, and that is the glass
             // in it. No arm mends it: [`Bowing::mended`].)
-            Bowing::Ponticello => (0.35, 0.5, 1.2),
+            Bowing::Ponticello => (knob(0), knob(1), knob(2)),
             // (No further out than this: beyond it a string lets go twice, and
             // whistles where it should be soft.)
-            Bowing::Tasto => (1.35, 0.6, 0.75),
+            Bowing::Tasto => (knob(3), knob(4), knob(5)),
         };
         Drawing {
             place,
