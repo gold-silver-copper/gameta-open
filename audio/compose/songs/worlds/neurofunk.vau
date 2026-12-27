@@ -113,7 +113,7 @@
     '(l (section 8 close ,(nearly 0.26) (over (seq (take 7 (loop way)) (chords (1 1)))) (lead (leave 4 (loop (far (free theme)))))))
     '(l (section 5 close ,(nearly 0.7) (over (seq (take 3 way) (chords (1 2))))
           (drums (seq (take 3 (loop break)) (grid (kick "X---------------"))))
-          (bass (seq (take 3 (loop deep)) (dynamics ((0 0) (1 -8) (2 -24)) (low (low (low (tune (1 8 hard))))))))
+          (bass (dynamics ((0 0) (3 0) (4 -8) (5 -24)) (seq (take 3 (loop deep)) (low (low (low (tune (1 8 hard))))))))
           (growl (seq (take 3 (loop (wobbled sway (low (low (free snarl)))))) (low (low (tune (1 1/2 hard) (- 7/2))))))))
     '(l (section 4 close ,(nearly 0.4) (over (chords (1 4))) (bass (low (low (low (tune (1 8) (- 8))))))
           (growl (wobbled (rates 4 4 4 4 3 3 2 2 2 2 1 1 1 1 1/2 1/2) (low (low (tune (1 16))))))))

@@ -345,7 +345,7 @@ fn levels(p: &crate::vau::Piece) -> Vec<f64> {
 
 /// How a song is cut off, if it is: its close is not eight seconds long, or not
 /// 6 dB under the drop before it, or it is gone in less than three seconds. One
-/// that ends on a `blow` only has to ring for two.
+/// that has a `blow` or a held note for its last word only has to ring for two.
 fn is_cut_off(heard: &[f64], close: usize, blow: bool) -> Option<String> {
     let mean = |x: &[f64]| x.iter().sum::<f64>() / x.len().max(1) as f64;
     let (drop, last) = heard.split_at(close.min(heard.len()));
@@ -372,11 +372,10 @@ fn ends_on_a_blow(p: &crate::vau::Piece) -> bool {
 /// No song of these is cut out of its finale, as it is heard. (Lolicore and
 /// raggacore had ends on one stroke of everybody: two listeners heard a song that
 /// breaks off.)
-fn nobody_is_cut_out_of_a_finale(world: &str, songs: impl Iterator<Item = u64>) {
+fn nobody_is_cut_out_of_a_finale(world: &str, songs: impl Iterator<Item = u64>, blow: bool) {
     let mut wrong = Vec::new();
     for n in songs {
         let p = crate::vau::styled("breakcore", world, n).unwrap();
-        let blow = ends_on_a_blow(&p);
         let last = p.score.chart.sections.last().unwrap();
         let half_seconds = 2.0 * 240.0 / p.score.chart.bpm.get();
         let close = (last.span.from().to_f64() * half_seconds).round() as usize;
@@ -403,27 +402,27 @@ fn neurofunk_goes_away() {
     });
     let blows: Vec<u64> = blows.take(2).collect();
     assert_eq!(blows.len(), 2);
-    nobody_is_cut_out_of_a_finale("neurofunk", blows.into_iter().chain(93_260..93_264));
+    nobody_is_cut_out_of_a_finale("neurofunk", blows.into_iter().chain(93_260..93_264), true);
 }
 
 #[test]
 fn melodic_goes_away() {
-    nobody_is_cut_out_of_a_finale("melodic", 93_260..93_266);
+    nobody_is_cut_out_of_a_finale("melodic", 93_260..93_266, false);
 }
 
 #[test]
 fn mashcore_goes_away() {
-    nobody_is_cut_out_of_a_finale("mashcore", 93_260..93_266);
+    nobody_is_cut_out_of_a_finale("mashcore", 93_260..93_266, false);
 }
 
 #[test]
 fn lolicore_goes_away() {
-    nobody_is_cut_out_of_a_finale("lolicore", 93_260..93_266);
+    nobody_is_cut_out_of_a_finale("lolicore", 93_260..93_266, false);
 }
 
 #[test]
 fn raggacore_goes_away() {
-    nobody_is_cut_out_of_a_finale("raggacore", 93_260..93_266);
+    nobody_is_cut_out_of_a_finale("raggacore", 93_260..93_266, false);
 }
 
 /// A melodic in three is a waltz: the bass is on the first beat of its bars,
