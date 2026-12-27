@@ -915,30 +915,58 @@ fn dark_stops_on_one_blow_and_lets_it_ring() {
 }
 
 /// The voice of dark is waited for: it is not in the opening, and is away for one
-/// whole still or full at least.
+/// whole still or full at least. (So its scenes are written. What joins two of them
+/// may bring her in, and no sooner than two beats before her own scene.)
+fn dark_waits_for_its_voice(page: &str) -> Result<(), String> {
+    let of = |page: &str| song("page", page, shelf).map_err(|e| e.to_string());
+    let sung = |s: &Song, from: f64, to: f64| {
+        (s.music.events.iter()).any(|e| {
+            let at = e.at.to_f64();
+            e.part.as_deref() == Some("lead")
+                && matches!(e.what, What::Note { .. })
+                && at + e.len.to_f64() > from + 1e-6
+                && at < to - 1e-6
+        })
+    };
+    let (seamed, plain) = (of(page)?, of(&super::seams::without(page, None).0)?);
+    let all = sections(&plain);
+    let opens = sung(&plain, all[0].2, all[0].3);
+    let away = |x: &&(String, f32, f64, f64)| !sung(&plain, x.2, x.3);
+    let waited = all
+        .iter()
+        .filter(away)
+        .any(|x| x.0 == "still" || x.0 == "full");
+    if opens || !waited {
+        return Err(format!("sung at once {opens}, away {waited}"));
+    }
+    match all
+        .iter()
+        .filter(away)
+        .find(|x| sung(&seamed, x.2, x.3 - 0.52))
+    {
+        Some(x) => Err(format!("she comes too soon in the {} at {}", x.0, x.2)),
+        None => Ok(()),
+    }
+}
+
 #[test]
 fn the_voice_of_dark_is_waited_for() {
-    let mut wrong = Vec::new();
+    let (mut wrong, mut planted) = (Vec::new(), 0);
     for n in 93_900..93_940 {
-        let p = super::super::styled("breakcore", "dark", n).unwrap_or_else(|e| panic!("{e}"));
-        let s = song("page", &p.page, shelf).unwrap_or_else(|e| panic!("{n}: {e}"));
-        let sung = |from: f64, to: f64| {
-            (s.music.events.iter()).any(|e| {
-                let at = e.at.to_f64();
-                e.part.as_deref() == Some("lead")
-                    && matches!(e.what, What::Note { .. })
-                    && at + e.len.to_f64() > from + 1e-6
-                    && at < to - 1e-6
-            })
-        };
-        let all = sections(&s);
-        let opens = sung(all[0].2, all[0].3);
-        let away = (all.iter()).any(|x| (x.0 == "still" || x.0 == "full") && !sung(x.2, x.3));
-        if opens || !away {
-            wrong.push(format!("{n}: sung at once {opens}, away {away}"));
+        let page = super::super::page_as("breakcore", "dark", n).unwrap();
+        if let Err(why) = dark_waits_for_its_voice(&page) {
+            wrong.push(format!("{n}: {why}"));
+        }
+        // (Planted: she is there a whole bar before.)
+        if page.contains("(upbeat 2 lead)") {
+            let soon = page.replacen("(upbeat 2 lead)", "(swells 4 lead)", 1);
+            let said = dark_waits_for_its_voice(&soon);
+            assert!(said.is_err_and(|e| e.contains("too soon")), "{n}");
+            planted += 1;
         }
     }
     assert!(wrong.is_empty(), "{wrong:#?}");
+    assert!(planted > 5, "{planted}");
 }
 
 /// Of a song that leaves one player alone in its last scene, two bars there in
