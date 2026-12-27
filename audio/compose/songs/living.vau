@@ -119,6 +119,10 @@
 ; about it the next time it is rewritten, not before.
 (op left-long (scene lines) here
   (if (eval '(+ 0 ,@(each k (count lines) (if (< 2 (count (nth lines k))) (* (is (nth (nth lines k) 1) scene) (is (nth (nth lines k) 2) 'longer)) 0))) here) '(l shorter (left-by at)) '(l)))
+; How a scene lets go at its end, for whoever has no seams. (With them it is taken
+; off again, `edges-gone`; but a choice is known by its wording, and says it still.)
+(op an-edge ('who) here
+  (pick '(l (out 2 ,who)) '(l) '(l (out 1 ,who)) '(l (breath 1)) '(l) '(l (out 4 ,who))))
 (op a-key ('...modes) here
   '(key ,(pick 'c 'c# 'd 'eb 'e 'f) ,(eval (nth modes (between 1 (count modes))) here)))
 ; Whoever holds the chords, and how loud; and whoever has the tune: vibes ring on
@@ -324,8 +328,8 @@
         (upper ,(whoever 'lead (reaching 48 84) (likelier guitars keys bowed)) (level -1) (pan 0.18) (room -9))
         (held ,(whoever 'pad (reaching 48 77) (likelier pads organs)) (level -4) (room -6)))
       ,@(pick
-        '(s (section 4 open ,(about 0.32) (over way) (held (loop (low way))) (lead (loop (far (free theme))))))
-        '(s (section 4 open ,(about 0.4) (over way) (guitars (far (loop riff))) (lead (loop (free theme)))) (section 4 rise ,(about 0.57) (over way) (guitars (loop riff)) (drums (far (loop stomp)))))
+        '(s (section 4 open ,(about 0.32) (over way) (held (loop (low way))) (lead (loop (far (free theme)))) ,@(an-edge held)))
+        '(s (section 4 open ,(about 0.4) (over way) (guitars (far (loop riff))) (lead (loop (free theme)))) (section 4 rise ,(about 0.57) (over way) (guitars (loop riff)) (drums (far (loop stomp))) ,@(an-edge drums)))
         '(s (section 4 open ,(about 0.27) (over way) (lead (loop (far (free theme))))))
         '(s (section 4 open ,(about 0.67) (over way) (guitars (loop riff)) (drums (loop stomp)) (lead (loop (free theme))))))
       hit
