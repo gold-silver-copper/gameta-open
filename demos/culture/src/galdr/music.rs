@@ -16,7 +16,7 @@
 //! glow on the bells and the horn, the hearth flares on the drums, the
 //! corona breathes with the choir.
 
-use engine::music::{Parts as NoteMap, Score, build_song, envelope, humanize, stroke};
+use engine::music::{Parts as NoteMap, Score, build_song, humanize, stroke};
 use synth::score as song;
 use synth::score::seq as mixer;
 use synth::score::{Note, Song, Sound};
@@ -407,46 +407,20 @@ pub fn song() -> Song {
 
 // ---------------------------------------------------------------- pulse
 
-/// What the music is doing at a moment, for the pictures: envelopes, 1 on
-/// an onset and decaying. `kick` the drums, `lead` the horn and the
-/// strings' tunes, `drone` the sub and the choirs, `bell` the bells.
-#[derive(Clone, Copy, Default, Debug)]
-pub struct Pulse {
-    pub kick: f32,
-    pub lead: f32,
-    pub drone: f32,
-    pub bell: f32,
-}
-
-struct Events {
-    kick: Vec<f64>,
-    lead: Vec<f64>,
-    drone: Vec<f64>,
-    bell: Vec<f64>,
-}
-
-fn events() -> &'static Events {
-    static EVENTS: std::sync::OnceLock<Events> = std::sync::OnceLock::new();
-    EVENTS.get_or_init(|| {
+engine::follow! {
+    once
+    /// What the music is doing at a moment, for the pictures: envelopes, 1 on
+    /// an onset and decaying. `kick` the drums, `lead` the horn and the
+    /// strings' tunes, `drone` the sub and the choirs, `bell` the bells.
+    pub struct Pulse {
+        kick: 5.0 = of(&[TAPAN, TIMPANI]),
+        lead: 2.0 = of(&[HORN, VIOLA, FIDDLE]),
+        drone: 0.6 = of(&[SUB, CHOIR, DCHOIR]),
+        bell: 2.5 = of(&[TBELL, VIBES]),
+    }
+    given {
         let p = parts();
         let of = |ids: &[u64]| p.0.onsets_of(ids, BPM);
-        Events {
-            kick: of(&[TAPAN, TIMPANI]),
-            lead: of(&[HORN, VIOLA, FIDDLE]),
-            drone: of(&[SUB, CHOIR, DCHOIR]),
-            bell: of(&[TBELL, VIBES]),
-        }
-    })
-}
-
-/// The pulse at `t` seconds into the song.
-pub fn pulse(t: f64) -> Pulse {
-    let e = events();
-    Pulse {
-        kick: envelope(&e.kick, t, 5.0),
-        lead: envelope(&e.lead, t, 2.0),
-        drone: envelope(&e.drone, t, 0.6),
-        bell: envelope(&e.bell, t, 2.5),
     }
 }
 
