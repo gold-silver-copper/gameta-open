@@ -561,8 +561,8 @@ engine::follow! {
     once
     /// Cached drum onset pulse for crisp beat-locked needle stitching and tapestry thumps.
     pub struct Pulse {
-        drum: 8.0 = parts().onsets_of(&[TAPAN, BODHRAN], BPM),
-        fiddle: 6.0 = parts().onsets_of(&[FIDDLE], BPM),
+        drum: 8.0 = parts().0.onsets_of(&[TAPAN, BODHRAN], BPM),
+        fiddle: 6.0 = parts().0.onsets_of(&[FIDDLE], BPM),
     }
     given {}
 }
