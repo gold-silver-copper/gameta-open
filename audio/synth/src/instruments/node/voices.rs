@@ -181,6 +181,11 @@ pub trait Family: Kind<Hit: Copy> + Clone + Debug + PartialEq {
         false
     }
 
+    /// Whether this row has what a port's `word` turns ([`super::Listed::turns`]).
+    fn turns(&self, _word: &str) -> bool {
+        true
+    }
+
     /// The string (bar, course, note area) `hit` sounds on, where the
     /// instrument has one a pitch: a note at a pitch already sounding
     /// strikes that string again and takes it over (no steal), as a

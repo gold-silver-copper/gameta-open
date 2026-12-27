@@ -14,11 +14,13 @@
 //! **Ports:** per note `PITCH` (semitones), `GAIN` (dB) and `TIMBRE` (the
 //! FM's modulator depth, the wavetable's and acid's filter opening: -1
 //! half, 0 as written, 1 twice). For the node, at once on what sounds: the
-//! FM's `INDEX` (times every modulator's depth) and `RATIO` (times every
-//! modulator's frequency ratio); the wavetable's `POSITION` (added to its
-//! position); the wavetable's and the acid's `CUTOFF` and `RESONANCE`
-//! (times the filter's); and on all three, from the next note, `ATTACK` and
-//! `RELEASE` (times the envelopes' times).
+//! FM's `ROUGH` (every modulator's depth, two octaves either way) and
+//! `OVERTONES` (times every modulator's frequency ratio); the wavetable's
+//! `MORPH` (added to its position); the wavetable's and the acid's `TOP`
+//! (times the filter's cutoff) and `BITE` (its resonance, two octaves either
+//! way); the acid's `OPENS` (times what a note opens its filter by). From the
+//! next note: the acid's `DRIVE` (dB), the twins' `SPREAD`, `VIBRATO`, and on
+//! all three `ONSET` and `RELEASE` (their envelopes).
 //!
 //! **Outputs:** one stereo pair (the voices sound in the middle).
 
@@ -110,11 +112,11 @@ pub const ACID_PRESETS: &[SynthPreset<Acid>] = &[ACID];
 /// How a kind's node values are laid out, by engine.
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum Layout {
-    /// `INDEX`, `RATIO`, `ATTACK`, `RELEASE`.
+    /// `ROUGH`, `OVERTONES`, `VIBRATO`, then `ONSET`, `RELEASE`.
     Fm,
-    /// `POSITION`, `CUTOFF`, `RESONANCE`, `ATTACK`, `RELEASE`.
+    /// `MORPH`, `TOP`, `BITE`, `SPREAD`, `VIBRATO`, then `ONSET`, `RELEASE`.
     Wave,
-    /// `CUTOFF`, `RESONANCE`, `ATTACK`, `RELEASE`.
+    /// `TOP`, `BITE`, `OPENS`, `DRIVE`, then `ONSET`, `RELEASE`.
     Acid,
 }
 
@@ -154,10 +156,10 @@ macro_rules! synth_kind {
             ports: {
                 PITCH: Semitones = Held(-24.0, 24.0, 0.0) [Pitch],
                 GAIN: Db = Held(-60.0, 12.0, 0.0) [Gain],
-                TIMBRE: Ratio = Held(-1.0, 1.0, 0.0) [Timbre],
+                TIMBRE: Ratio = Held(-1.0, 1.0, 0.0) [Timbre] as "bright",
                 $($ports)*
-                ATTACK: Ratio = Block(0.1, LONGEST, 1.0) [Attack],
-                RELEASE: Ratio = Block(0.1, LONGEST, 1.0) [Decay],
+                ONSET: Ratio = Block(-1.0, 1.0, 0.0) [Attack] as "attack",
+                RELEASE: Ratio = Block(0.1, LONGEST, 1.0) [Decay] as "release",
             },
             shape: |s| Shape {
                 audio_out: 2,
@@ -188,6 +190,21 @@ macro_rules! synth_kind {
                 hit.legato
             }
 
+            /// (One oscillator has none beside it, and what is not rocked is not
+            /// rocked further.)
+            fn turns(&self, word: &str) -> bool {
+                let (twins, rocked) = match self.preset.sound.sound() {
+                    Sound::Fm(f) => (false, f.vibrato.depth > 0.0),
+                    Sound::Wave(w) => (w.detune != 0.0, w.vibrato.depth > 0.0),
+                    Sound::Acid(_) => (false, false),
+                };
+                match word {
+                    "spread" => twins,
+                    "vibrato" => rocked,
+                    _ => true,
+                }
+            }
+
             fn hits(&self, pitch: f32) -> Vec<(&'static str, Tone)> {
                 vec![
                     ("note", Tone::at(pitch)),
@@ -203,19 +220,29 @@ macro_rules! synth_kind {
 }
 
 synth_kind!(FmSynth, Fm, FM_PRESETS, Fm, "A four-operator FM synth: a row of [`FM_PRESETS`].", {
-    INDEX: Ratio = Block(0.0, 4.0, 1.0) [Timbre],
-    RATIO: Ratio = Block(0.25, 4.0, 1.0) [Timbre],
+    ROUGH: Ratio = Block(-1.0, 1.0, 0.0) [Timbre]
+        as "rough": "how far its sine is pushed about: -1 smooth, 0 its own, 1 rough",
+    OVERTONES: Ratio = Block(0.25, 4.0, 1.0) [Timbre]
+        as "overtones": "how far up what pushes it about lies, times its own: a whole number stays in tune",
+    VIBRATO: Ratio = Block(0.0, 4.0, 1.0) [Vibrato] as "vibrato",
 });
 
 synth_kind!(WaveSynth, Wave, WAVE_PRESETS, Wave, "A wavetable synth: a row of [`WAVE_PRESETS`].", {
-    POSITION: Ratio = Block(-1.0, 1.0, 0.0) [Timbre],
-    CUTOFF: Ratio = Block(0.25, 4.0, 1.0) [Timbre],
-    RESONANCE: Ratio = Block(0.25, 4.0, 1.0) [Timbre],
+    MORPH: Ratio = Block(-1.0, 1.0, 0.0) [Timbre]
+        as "morph": "which of its waves it plays: 0 its own, lower down and higher up",
+    TOP: Ratio = Block(0.05, 4.0, 1.0) [Timbre]
+        as "top": "how high its filter stands over the note, times its own",
+    BITE: Ratio = Block(-1.0, 1.0, 0.0) [Timbre] as "bite",
+    SPREAD: Ratio = Block(0.0, 4.0, 1.0) [Timbre] as "spread",
+    VIBRATO: Ratio = Block(0.0, 4.0, 1.0) [Vibrato] as "vibrato",
 });
 
 synth_kind!(AcidSynth, Acid, ACID_PRESETS, Acid, "The 303's acid line: a row of [`ACID_PRESETS`].", {
-    CUTOFF: Ratio = Block(0.25, 4.0, 1.0) [Timbre],
-    RESONANCE: Ratio = Block(0.25, 4.0, 1.0) [Timbre],
+    TOP: Ratio = Block(0.05, 4.0, 1.0) [Timbre]
+        as "top": "how high its filter stands over the note, times its own",
+    BITE: Ratio = Block(-1.0, 1.0, 0.0) [Timbre] as "bite",
+    OPENS: Ratio = Block(0.0, 4.0, 1.0) [Timbre] as "opens",
+    DRIVE: Db = Block(-12.0, 18.0, 0.0) [Drive] as "drive",
 });
 
 /// What a voice sounds now.
@@ -283,37 +310,15 @@ impl SynthPlayer {
 
 /// `made` as the node's values set it, laid out as `layout` says.
 fn shaped(made: Sound, layout: Layout, v: &[f32]) -> Sound {
-    let at = |i: usize, or: f32| v.get(i).copied().unwrap_or(or);
-    let (index, ratio_of, position, cutoff, res, attack, release) = match layout {
-        Layout::Fm => (
-            at(0, 1.0),
-            at(1, 1.0),
-            0.0,
-            1.0,
-            1.0,
-            at(2, 1.0),
-            at(3, 1.0),
-        ),
-        Layout::Wave => (
-            1.0,
-            1.0,
-            at(0, 0.0),
-            at(1, 1.0),
-            at(2, 1.0),
-            at(3, 1.0),
-            at(4, 1.0),
-        ),
-        Layout::Acid => (
-            1.0,
-            1.0,
-            0.0,
-            at(0, 1.0),
-            at(1, 1.0),
-            at(2, 1.0),
-            at(3, 1.0),
-        ),
+    let at = |i: usize, or: f32| v.get(i).copied().filter(|x| x.is_finite()).unwrap_or(or);
+    let after = match layout {
+        Layout::Fm => 3,
+        Layout::Wave => 5,
+        Layout::Acid => 4,
     };
-    let (attack, release) = (ratio(attack, 0.1, LONGEST), ratio(release, 0.1, LONGEST));
+    let (onset, release) = (at(after, 0.0), ratio(at(after + 1, 1.0), 0.1, LONGEST));
+    // (Softly: sixteen times as slow. Hard: an eighth.)
+    let attack = if onset < 0.0 { -4.0 * onset } else { -3.0 * onset }.exp2();
     let times = |e: crate::instruments::rack::Adsr| crate::instruments::rack::Adsr {
         a: e.a * attack,
         r: e.r * release,
@@ -321,33 +326,34 @@ fn shaped(made: Sound, layout: Layout, v: &[f32]) -> Sound {
     };
     match made {
         Sound::Fm(mut f) => {
-            let index = ratio(index, 0.0, 4.0);
-            let ratio_of = ratio(ratio_of, 0.25, 4.0);
+            let index = (2.0 * at(0, 0.0)).exp2();
+            let overtones = ratio(at(1, 1.0), 0.25, 4.0);
             for (i, o) in f.ops.iter_mut().enumerate() {
                 if f.carriers & (1 << i) == 0 {
                     o.level *= index;
-                    o.ratio *= ratio_of;
+                    o.ratio *= overtones;
                 }
                 o.env = times(o.env);
             }
+            f.vibrato.depth *= at(2, 1.0);
             Sound::Fm(f)
         }
         Sound::Wave(mut w) => {
-            let shift = if position.is_finite() {
-                position.clamp(-1.0, 1.0)
-            } else {
-                0.0
-            };
+            let shift = at(0, 0.0);
             w.morph.0 = (w.morph.0 + shift).clamp(0.0, 1.0);
             w.morph.1 = (w.morph.1 + shift).clamp(0.0, 1.0);
-            w.cutoff.0 *= ratio(cutoff, 0.25, 4.0);
-            w.q /= ratio(res, 0.25, 4.0);
+            w.cutoff.0 *= ratio(at(1, 1.0), 0.05, 4.0);
+            w.q /= (2.0 * at(2, 0.0)).exp2();
+            w.detune *= at(3, 1.0);
+            w.vibrato.depth *= at(4, 1.0);
             w.amp = times(w.amp);
             Sound::Wave(w)
         }
         Sound::Acid(mut a) => {
-            a.cutoff *= ratio(cutoff, 0.25, 4.0);
-            a.res = (a.res * ratio(res, 0.25, 4.0)).clamp(0.0, 1.0);
+            a.cutoff *= ratio(at(0, 1.0), 0.05, 4.0);
+            a.res = (a.res * (2.0 * at(1, 0.0)).exp2()).clamp(0.0, 1.0);
+            a.sweep *= at(2, 1.0);
+            a.drive *= super::gain(at(3, 0.0));
             a.amp = times(a.amp);
             Sound::Acid(a)
         }
