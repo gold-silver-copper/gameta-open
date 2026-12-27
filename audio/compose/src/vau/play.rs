@@ -13,8 +13,8 @@ use crate::pattern::body::{Clock, Drummer, Stroke as Struck};
 use crate::pattern::form::{Line as Curve, Placed};
 use crate::pattern::line::{Intent, Line, Note, Sweep};
 use crate::pattern::score::{
-    Bpm, Chain, Desk, Dubbed, Glide, Mark, Mouth, Out, Part, Rigged, Role, Score, Section,
-    Sounding, Strip, Take, Tape, Vel, Voice, Voiced,
+    Bpm, Chain, Desk, Dubbed, Glide, Mark, Mouth, Out, Part, Role, Score, Section, Sounding, Strip,
+    Take, Tape, Vel, Voice, Voiced,
 };
 use crate::pattern::time::{Q, Refused, Span};
 use crate::pattern::tower::genre::{BASSES, OWN, Sound};
@@ -2959,7 +2959,10 @@ fn played(
                 lasting(&format!("{name} {n} {k}"))
             };
             let mut part = part.clone();
-            if let Part::Wobble(w) = &mut part {
+            if let Part::Voiced { voice, .. } = &mut part
+                && let Some(w) = voice.any().downcast_ref::<crate::pattern::score::Wobble>()
+            {
+                let mut w = w.clone();
                 if let Some((open, swing)) = super::strip::mouth(&p.strip_goes)? {
                     let own = w.mouth.get_or_insert_with(|| Mouth {
                         periods: vec![(Q::ZERO, Q::BAR)],
@@ -2973,13 +2976,16 @@ fn played(
                     };
                     own.open = open;
                 }
-                w.mouth = swayed(w, &sways)?;
+                w.mouth = swayed(&w, &sways)?;
+                *voice = Box::new(w);
             }
             out.push((n, part, own.clone()));
         }
     }
     if let Some(first) = events.iter().find(|e| matches!(e.what, What::Sway { .. }))
-        && !out.iter().any(|(_, p, _)| matches!(p, Part::Wobble(_)))
+        && !out
+            .iter()
+            .any(|(_, p, _)| p.voice::<crate::pattern::score::Wobble>().is_some())
     {
         return Err(Refused(format!(
             "{}: {} has no mouth to open and shut: only a bass that wobbles is wobbled",
@@ -4394,14 +4400,6 @@ fn record(
                     }
                     players.push(voice);
                 }
-                Part::Guitars(g) => players.push(Box::new(Rigged {
-                    guitar: g.guitar,
-                    takes: g.takes,
-                    spread: 1.0,
-                    notes: g.notes,
-                })),
-                Part::Pads(p) => players.push(Box::new(p)),
-                Part::Wobble(w) => players.push(Box::new(w)),
                 Part::Tape { .. } => {
                     return Err(Refused(format!(
                         "{}: {} cannot be put on tape",
@@ -4590,9 +4588,9 @@ mod tests {
         assert_eq!(duet.parts().len(), 2);
         let mut first = Vec::new();
         for (_, part) in duet.parts() {
-            let Part::Guitars(g) = part else { panic!() };
+            let g = part.voice::<crate::pattern::score::Rigged>().unwrap();
             first.push(g.notes[0].v.pitch.get());
-            let Out::Strip(s) = &g.out else { panic!() };
+            let Out::Strip(s) = part.out() else { panic!() };
             let gain = s.gain.as_ref().unwrap();
             assert!((sample_curve(gain, Q::ZERO, 0.) + 3.01).abs() < 0.01);
             assert_eq!(sample_curve(gain, Q::BAR, 0.), 0.);
@@ -4627,9 +4625,8 @@ mod tests {
             assert!(pair[1].slur);
             assert_eq!(pair[1].accent, 0.0);
         }
-        let Part::Pads(pad) = play("pad") else {
-            panic!()
-        };
+        let pad = play("pad");
+        let pad = pad.voice::<crate::pattern::score::Pads>().unwrap();
         assert_eq!(pad.notes.len(), 4);
         assert_eq!(pad.notes[1].v.pitch.get(), pad.notes[0].v.pitch.get() - 2);
         for name in ["grand", "pipes", "pipe-pad"] {
@@ -4987,10 +4984,8 @@ mod tests {
                             }
                         }
                     }
-                    Part::Guitars(g) if *name == "guitars" => {
-                        for n in &g.notes {
-                            guitars.push(n.at.to_f64());
-                        }
+                    Part::Voiced { voice, .. } if *name == "guitars" => {
+                        guitars.extend(voice.placed().iter().map(|n| n.0.to_f64()));
                     }
                     _ => {}
                 }

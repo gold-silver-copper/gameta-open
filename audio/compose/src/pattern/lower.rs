@@ -295,12 +295,7 @@ fn places(score: &Score) -> Vec<[f32; 3]> {
         Out::Bus { .. } => None,
     };
     let buses = score.buses().iter().map(|(_, b)| b.strip.track.place);
-    let parts = score.parts().iter().map(|(_, p)| match p {
-        Part::Guitars(g) => of(&g.out),
-        Part::Voiced { out, .. } | Part::Tape { out, .. } => of(out),
-        Part::Wobble(w) => of(&w.out),
-        Part::Pads(p) => of(&p.out),
-    });
+    let parts = score.parts().iter().map(|(_, p)| of(p.out()));
     let mut all: Vec<[f32; 3]> = Vec::new();
     for at in buses.chain(parts).flatten() {
         if !all.contains(&at) {
@@ -395,7 +390,6 @@ impl Tapes {
                         batch.need(self, &dub.tape.take);
                     }
                 }
-                _ => {}
             }
         }
         batch
@@ -654,23 +648,9 @@ fn lower_parts(
     for (i, (_, p)) in score.parts().iter().enumerate() {
         s.scope(scope(PARTS, i)?);
         let turned = score.turned(i);
-        match p {
-            Part::Guitars(g) => {
-                let sound = guitars(&mut s, (g.guitar, g.takes, 1.0), &g.notes, &turned)?;
-                let sound = level(&mut s, sound, live, tap, i);
-                out(&mut s, &desk, sound, &g.out, &built, score)?;
-            }
-            Part::Wobble(w) => {
-                let sound = wobbled(&mut s, w, &turned)?;
-                let sound = level(&mut s, sound, live, tap, i);
-                out(&mut s, &desk, sound, &w.out, &built, score)?;
-            }
-            Part::Voiced { voice, out: o } => {
-                let sound = play_voice(&mut s, voice.as_ref(), tapes, &turned)?;
-                let sound = level(&mut s, sound, live, tap, i);
-                out(&mut s, &desk, sound, o, &built, score)?;
-            }
-            Part::Tape { tape: tp, out: o } => {
+        let sound = match p {
+            Part::Voiced { voice, .. } => play_voice(&mut s, voice.as_ref(), tapes, &turned)?,
+            Part::Tape { tape: tp, .. } => {
                 if tapes.find(&tp.take).is_none() {
                     let taken = record(&tp.take)?;
                     tapes.remember(tp.take.clone(), Arc::new(taken));
@@ -678,16 +658,11 @@ fn lower_parts(
                 let Some(taken) = tapes.find(&tp.take) else {
                     return refuse("a take kept and gone");
                 };
-                let deck = spooled(&mut s, taken, tp, chart.bpm.get())?;
-                let sound = level(&mut s, deck, live, tap, i);
-                out(&mut s, &desk, sound, o, &built, score)?;
+                spooled(&mut s, taken, tp, chart.bpm.get())?
             }
-            Part::Pads(p) => {
-                let sound = padded(&mut s, p, &turned)?;
-                let sound = level(&mut s, sound, live, tap, i);
-                out(&mut s, &desk, sound, &p.out, &built, score)?;
-            }
-        }
+        };
+        let sound = level(&mut s, sound, live, tap, i);
+        out(&mut s, &desk, sound, p.out(), &built, score)?;
     }
     s.build().map_err(|e| Refused(format!("{e:?}")))
 }
@@ -1406,12 +1381,12 @@ fn within(line: &[(f64, f32)], (from, to): (f32, f32)) -> Vec<(f64, f32)> {
 /// part's, stepped by 18 a take, wrapping past the last), every note on
 /// each; takes spread hard apart, each up by the power its silent side
 /// lost.
-pub(crate) fn guitars(
+pub(super) fn guitars(
     s: &mut SongBuilder,
-    (guitar, takes, spread): (Guitar, u8, f32),
-    notes: &[Placed<Fretted>],
+    g: &crate::pattern::score::Rigged,
     turned: &[Turned],
 ) -> Result<Pair, Refused> {
+    let (guitar, takes, spread, notes) = (g.guitar, g.takes, g.spread, &g.notes[..]);
     if takes == 0 {
         return refuse("a guitar part with no take");
     }

@@ -4,7 +4,7 @@
 
 use super::apart::told_apart;
 use crate::pattern::measure;
-use crate::pattern::score::{Part, Score};
+use crate::pattern::score::{Score, Wobble};
 use crate::pattern::time::Q;
 use crate::vau::books::{self, DUBSTEP_STYLES, TRAP_STYLES};
 use crate::vau::eval::{Eval, Here, Names, World};
@@ -366,17 +366,11 @@ fn check_bass_floor(s: &Song, sc: &Score, bass_names: &[&str]) -> Result<(), Str
         if !bass_names.contains(&base) {
             continue;
         }
-        match part {
-            Part::Wobble(w) => {
-                for n in &w.notes {
-                    let p = n.v.pitch.get();
-                    if !(24..=72).contains(&p) {
-                        return Err(format!("score wobble {name} pitch {p} outside 24..=72"));
-                    }
-                }
+        for n in part.voice::<Wobble>().iter().flat_map(|w| &w.notes) {
+            let p = n.v.pitch.get();
+            if !(24..=72).contains(&p) {
+                return Err(format!("score wobble {name} pitch {p} outside 24..=72"));
             }
-            Part::Voiced { .. } => {}
-            _ => {}
         }
     }
     Ok(())

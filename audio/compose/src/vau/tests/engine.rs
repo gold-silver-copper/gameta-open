@@ -10,7 +10,7 @@ use super::super::play::{self, Song};
 use super::super::{GENRES, page, score, style, told};
 use crate::pattern::form::Line;
 use crate::pattern::lower::{RATE, Tapes, lower_unrecorded};
-use crate::pattern::score::{Out, Part, Score};
+use crate::pattern::score::{Out, Score};
 use crate::pattern::time::Q;
 use std::collections::BTreeMap;
 use synth::mixer::{Config, Host, Render};
@@ -75,12 +75,7 @@ fn levels(score: &Score) -> Vec<(String, &Line, [f32; 2])> {
     const FADER: [f32; 2] = [-96.0, 24.0];
     let mut all = vec![("the desk".to_owned(), &score.chart.desk.level, FADER)];
     for (name, part) in score.parts() {
-        let out = match part {
-            Part::Guitars(g) => &g.out,
-            Part::Voiced { out, .. } | Part::Tape { out, .. } => out,
-            Part::Wobble(w) => &w.out,
-            Part::Pads(p) => &p.out,
-        };
+        let out = part.out();
         // (Its swells, its level and its tether are one ride by now.)
         if let Out::Strip(strip) = out
             && let Some(line) = &strip.gain

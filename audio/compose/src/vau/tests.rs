@@ -253,7 +253,6 @@ fn heard(s: &Score, to: Q) -> Vec<String> {
                     .filter(|n| n.0 < to)
                     .map(|n| format!("{name} {n:?}")),
             ),
-            _ => {}
         }
     }
     out

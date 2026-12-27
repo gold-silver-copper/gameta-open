@@ -28,9 +28,6 @@ impl Report {
     // including where a high voice was taken before the bass.
     fn absorb(&mut self, local: Report, base: usize, played: &Part) -> Result<(), Refused> {
         let sounded = match played {
-            Part::Guitars(g) => g.notes.len(),
-            Part::Wobble(w) => w.notes.len(),
-            Part::Pads(p) => p.notes.len(),
             Part::Voiced { voice, .. } => voice.placed().len(),
             Part::Tape { tape, .. } => tape.take.players.iter().map(|v| v.placed().len()).sum(),
         };

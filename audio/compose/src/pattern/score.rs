@@ -208,15 +208,6 @@ pub struct BusDecl {
     pub strip: Strip,
 }
 
-/// Several takes of one guitar playing the same notes, spread hard apart.
-#[derive(Clone, Debug, PartialEq)]
-pub struct Guitars {
-    pub guitar: Guitar,
-    pub takes: u8,
-    pub notes: Vec<Placed<Fretted>>,
-    pub out: Out,
-}
-
 /// The wobble's mouth: its oscillator's period (in bars) from each time
 /// on, started again shut at each change, times a depth (0..1).
 #[derive(Clone, Debug, PartialEq)]
@@ -238,14 +229,12 @@ pub struct Wobble {
     pub throat: Line,
     /// dB.
     pub drive: Line,
-    pub out: Out,
 }
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Pads {
     pub setting: pad::Setting,
     pub notes: Vec<Placed<Swelled>>,
-    pub out: Out,
 }
 
 /// A note of an instrument of the engine: its own hit (what the instrument
@@ -406,9 +395,8 @@ impl Voice for Dubbed {
     }
 }
 
-/// A pad and a wobble bass as another writer's tape takes them. (Where they go is
-/// the tape's business.)
-macro_rules! taped {
+/// Those with more to them than notes: a guitar's rig, a pad's ensemble, a wobble's mouth.
+macro_rules! rigged {
     ($kind:ident, $sound:ident) => {
         impl Voice for $kind {
             fn sound(&self, s: &mut SongBuilder) -> Result<Pair, Refused> {
@@ -443,11 +431,11 @@ macro_rules! taped {
     };
 }
 
-taped!(Pads, padded);
-taped!(Wobble, wobbled);
+rigged!(Rigged, guitars);
+rigged!(Pads, padded);
+rigged!(Wobble, wobbled);
 
-/// A guitar's part as another writer's tape takes it: the guitar, its
-/// takes spread apart, its notes (through its rig, as a guitar part is).
+/// Several takes of one guitar playing the same notes, spread apart, through its rig.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Rigged {
     pub guitar: Guitar,
@@ -455,35 +443,6 @@ pub struct Rigged {
     /// How far apart its takes are spread (1: hard left and right).
     pub spread: f32,
     pub notes: Vec<Placed<Fretted>>,
-}
-
-impl Voice for Rigged {
-    fn sound(&self, s: &mut SongBuilder) -> Result<Pair, Refused> {
-        self.sound_turned(s, &[])
-    }
-
-    fn sound_turned(&self, s: &mut SongBuilder, turned: &[Turned]) -> Result<Pair, Refused> {
-        let rig = (self.guitar, self.takes, self.spread);
-        crate::pattern::lower::guitars(s, rig, &self.notes, turned)
-    }
-
-    fn cloned(&self) -> Box<dyn Voice> {
-        Box::new(self.clone())
-    }
-
-    fn any(&self) -> &dyn Any {
-        self
-    }
-
-    fn same(&self, o: &dyn Voice) -> bool {
-        o.any().downcast_ref::<Rigged>() == Some(self)
-    }
-
-    fn placed(&self) -> Vec<(Q, Q, f32)> {
-        (self.notes.iter())
-            .map(|n| (n.at, n.len, n.v.vel.get()))
-            .collect()
-    }
 }
 
 impl Clone for Box<dyn Voice> {
@@ -634,20 +593,32 @@ pub struct Tape {
 /// A part of a score.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Part {
-    Guitars(Guitars),
     /// Any instrument of the engine, and where it goes.
-    Voiced {
-        voice: Box<dyn Voice>,
-        out: Out,
-    },
+    Voiced { voice: Box<dyn Voice>, out: Out },
     /// A take on tape, cut, and where the deck goes. (Boxed: it holds its
     /// take.)
-    Tape {
-        tape: Box<Tape>,
-        out: Out,
-    },
-    Wobble(Wobble),
-    Pads(Pads),
+    Tape { tape: Box<Tape>, out: Out },
+}
+
+impl Part {
+    /// Where it goes.
+    pub fn out(&self) -> &Out {
+        let (Part::Voiced { out, .. } | Part::Tape { out, .. }) = self;
+        out
+    }
+
+    pub fn out_mut(&mut self) -> &mut Out {
+        let (Part::Voiced { out, .. } | Part::Tape { out, .. }) = self;
+        out
+    }
+
+    /// Who plays it, where that is a `V`.
+    pub fn voice<V: Voice>(&self) -> Option<&V> {
+        match self {
+            Part::Voiced { voice, .. } => voice.any().downcast_ref(),
+            Part::Tape { .. } => None,
+        }
+    }
 }
 
 /// A handle on a bus of a score: good for that score alone (equal where

@@ -24,13 +24,7 @@ fn page(before_the_loud: &str) -> String {
 fn faders(s: &play::Song) -> Vec<(String, Vec<(f64, f32)>)> {
     let score = play::score(s).unwrap().0;
     let of = |(name, part): &(&'static str, Part)| {
-        let out = match part {
-            Part::Voiced { out, .. } | Part::Tape { out, .. } => out,
-            Part::Pads(p) => &p.out,
-            Part::Wobble(w) => &w.out,
-            Part::Guitars(g) => &g.out,
-        };
-        let Out::Strip(strip) = out else {
+        let Out::Strip(strip) = part.out() else {
             return None;
         };
         let line = strip.fader.points().iter();

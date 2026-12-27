@@ -1249,30 +1249,6 @@ fn silent_players_read_zero_while_active_players_move_across_every_genre() {
                 continue;
             }
             match part {
-                Part::Guitars(g) => {
-                    for n in &g.notes {
-                        let at = n.at.to_f64() / meter;
-                        if at < before_bar {
-                            bump((n.at.to_f64() + n.len.to_f64()) / meter);
-                        }
-                    }
-                }
-                Part::Wobble(w) => {
-                    for n in &w.notes {
-                        let at = n.at.to_f64() / meter;
-                        if at < before_bar {
-                            bump((n.at.to_f64() + n.len.to_f64()) / meter);
-                        }
-                    }
-                }
-                Part::Pads(p) => {
-                    for n in &p.notes {
-                        let at = n.at.to_f64() / meter;
-                        if at < before_bar {
-                            bump((n.at.to_f64() + n.len.to_f64()) / meter);
-                        }
-                    }
-                }
                 Part::Voiced { voice, .. } => {
                     for (at_q, len_q, _) in voice.placed() {
                         let at = at_q.to_f64() / meter;

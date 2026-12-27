@@ -156,13 +156,7 @@ fn line(pieces: &[Piece], octaves: bool) -> Result<Line, Refused> {
 
 /// The strip a part goes out on, if it has one of its own.
 pub fn of(part: &mut Part) -> Option<&mut Strip> {
-    let out = match part {
-        Part::Voiced { out, .. } | Part::Tape { out, .. } => out,
-        Part::Pads(p) => &mut p.out,
-        Part::Wobble(w) => &mut w.out,
-        Part::Guitars(g) => &mut g.out,
-    };
-    match out {
+    match part.out_mut() {
         Out::Strip(strip) => Some(strip),
         Out::Bus { .. } => None,
     }
