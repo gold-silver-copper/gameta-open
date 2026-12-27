@@ -157,6 +157,10 @@ impl Dials {
             Wave::Sine => 1.2,
         };
         t.amp *= loud(own) / loud(t.wave);
+        if t.wave == Wave::Sine && own != Wave::Sine {
+            // (A filter that rings lifts what has overtones, and a sine not.)
+            t.amp *= (t.q / 1.4).max(1.0).powf(0.25);
+        }
         t.cut *= (1.5 * top).exp2();
         t.q = (t.q * (1.5 * bite).exp2()).clamp(0.5, 12.0);
         t.fenv = 1.0 + (t.fenv - 1.0) * opens;
@@ -212,10 +216,10 @@ pub const SOUNDS: super::sounds::Sounds = &[
                 (
                     "biting",
                     &[
-                        ("bite", 0.40, 0.80),
-                        ("bright", -0.80, -0.40),
-                        ("opens", 1.50, 2.20),
-                        ("shuts", 0.40, 0.80),
+                        ("bite", 0.80, 1.00),
+                        ("bright", -1.00, -0.70),
+                        ("opens", 2.20, 3.00),
+                        ("shuts", 0.40, 0.70),
                     ],
                 ),
                 (
@@ -265,7 +269,7 @@ pub const SOUNDS: super::sounds::Sounds = &[
                     &[
                         ("opens", 1.40, 1.80),
                         ("shuts", 3.00, 5.00),
-                        ("bite", -1.00, -0.70),
+                        ("bite", -0.90, -0.60),
                         ("bright", -0.20, 0.00),
                     ],
                 ),
@@ -286,7 +290,7 @@ pub const SOUNDS: super::sounds::Sounds = &[
                     &[
                         ("core", 3.00, 3.00),
                         ("opens", 0.60, 1.00),
-                        ("bright", 0.00, 0.30),
+                        ("bright", 0.60, 0.90),
                     ],
                 ),
             ]),
@@ -386,7 +390,7 @@ pub const SOUNDS: super::sounds::Sounds = &[
                 (
                     "nasal",
                     &[
-                        ("bite", 0.80, 1.00),
+                        ("bite", 0.70, 0.90),
                         ("bright", -1.00, -0.85),
                         ("opens", 1.00, 1.30),
                         ("vibrato", 0.40, 1.00),

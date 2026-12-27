@@ -169,7 +169,7 @@ pub const SOUNDS: super::sounds::Sounds = &[
                         ("tremolo", 0.40, 0.80),
                         ("vibrato", 0.00, 0.30),
                         ("reedy", 7.00, 8.00),
-                        ("bright", -1.00, -0.80),
+                        ("bright", -0.20, 0.00),
                     ],
                 ),
                 (
@@ -184,8 +184,8 @@ pub const SOUNDS: super::sounds::Sounds = &[
                 (
                     "a hoarse one",
                     &[
-                        ("reedy", 7.00, 8.00),
-                        ("bright", 0.70, 1.00),
+                        ("reedy", 17.00, 21.00),
+                        ("bright", 0.00, 0.30),
                         ("vibrato", 0.30, 0.70),
                     ],
                 ),
@@ -223,7 +223,7 @@ crate::song::kind!(Hands {
         VIBRATO_SPEED: Ratio = Block(0.25, 3.0, 1.0) [Vibrato] as "vibrato-speed",
         HAND: Ratio = Block(0.1, 8.0, 1.0) [Pitch]
             as "glide": "how slow the hand is on its way to the next note, times its own",
-        REEDY: Ratio = Block(0.0, 8.0, 1.0) [Timbre]
+        REEDY: Ratio = Block(0.0, 24.0, 1.0) [Timbre]
             as "reedy": "how much it has over its one pure tone, times its own: 0 nothing",
         SIZE: Ratio = Block(-1.0, 1.0, 0.0) [Timbre]
             as "mouth-size": "how big the mouth is that says it: -1 large and dark, 0 its own, 1 small",
@@ -411,7 +411,7 @@ fn turned(played: Played, settings: &[f32]) -> Turned {
         2 => 3.6,
         3 => 2.3,
         4 => 7.5,
-        5 => 6.5,
+        5 => 5.6,
         _ => 0.0,
     };
     Turned {

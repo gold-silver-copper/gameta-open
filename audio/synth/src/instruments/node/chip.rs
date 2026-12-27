@@ -133,7 +133,10 @@ pub const SOUNDS: super::sounds::Sounds = &[(
     "triangle bass",
     &[super::sounds::Draw::Of(&[
         ("its own", &[("bright", -0.20, 0.30)]),
-        ("driven", &[("drive", 9.00, 14.00), ("bright", -0.30, 0.10)]),
+        (
+            "driven",
+            &[("drive", 13.00, 17.00), ("bright", -0.30, 0.10)],
+        ),
         (
             "nearly a square",
             &[("drive", 22.00, 30.00), ("cloth", 0.30, 0.60)],

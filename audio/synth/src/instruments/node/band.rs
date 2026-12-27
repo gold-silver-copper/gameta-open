@@ -315,8 +315,8 @@ pub const SOUNDS: super::sounds::Sounds = &[
                 "opening and shutting",
                 &[
                     ("sway", 0.70, 1.00),
-                    ("bite", 0.40, 0.80),
-                    ("bright", -0.70, -0.30),
+                    ("bite", 0.80, 1.00),
+                    ("bright", -0.10, 0.20),
                 ],
             ),
             (
@@ -355,7 +355,7 @@ pub const SOUNDS: super::sounds::Sounds = &[
             ),
             (
                 "growling",
-                &[("drive", 8.00, 14.00), ("bright", -0.60, -0.20)],
+                &[("drive", 8.00, 14.00), ("bright", 0.30, 0.60)],
             ),
             (
                 "under a blanket",
@@ -386,7 +386,14 @@ pub const SOUNDS: super::sounds::Sounds = &[
                 "its own",
                 &[("bright", -0.50, -0.10), ("vibrato", 0.70, 1.20)],
             ),
-            ("of saws", &[("core", 1.00, 1.00), ("bright", -0.80, -0.40)]),
+            (
+                "of saws",
+                &[
+                    ("core", 1.00, 1.00),
+                    ("bright", -0.80, -0.40),
+                    ("under", 0.00, 0.20),
+                ],
+            ),
             (
                 "a whistled one",
                 &[
@@ -524,8 +531,8 @@ pub const SOUNDS: super::sounds::Sounds = &[
                 "reeds",
                 &[
                     ("wave", 3.00, 3.00),
-                    ("bright", -1.00, -0.60),
-                    ("body", -0.40, 0.00),
+                    ("bright", -0.30, 0.00),
+                    ("body", -0.80, -0.40),
                 ],
             ),
             (
