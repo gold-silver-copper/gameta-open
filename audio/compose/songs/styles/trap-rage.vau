@@ -46,8 +46,8 @@
 (op a-band (glides bpm) here
   (the-band glides
     '(d (kick ,(pick 'tr808 'tr808 'tr909) (level ,(between 8 10)) (skins ,(between -4 -1) 0 0 0) (room ,(between -30 -22)))
-      (clap ,(pick 'low-clap 'low-clap 'tr808 'tr909) (level ,(between 7 9)) (skins 0 ,(between -7 -3) 0 0) (wide 1.8) (room ,(between -14 -8)))
-      (hats dull-hat (level ,(between 1 3)) (afterimage ,(/ (between 30 60) 100)) (skins 0 0 0 ,(between -3 2)) (pan ,(pick 0.08 -0.08 0.05 -0.05)) (room ,(between -26 -20))))
+      (clap ,(a-clap) (level ,(between 7 9)) (skins 0 ,(between -7 -3) 0 0) (wide 1.8) (room ,(between -14 -8)))
+      (hats ,(some-hats) (level ,(between 1 3)) (afterimage ,(/ (between 30 60) 100)) (skins 0 0 0 ,(between -3 2)) (pan ,(pick 0.08 -0.08 0.05 -0.05)) (room ,(between -26 -20))))
     (whoever 'lead (reaching 57 79) (likelier saw-lead square-lead lead-guitar) (except glockenspiel music-box "they squeak, and nothing here is bright")) (whose-tune) (whoever 'keys (reaching 46 72) (likelier plucked)) -8))
 ; ---- From one scene to the next ----
 ; It hammers at the line: the wall of the coming drop is broken off sooner and

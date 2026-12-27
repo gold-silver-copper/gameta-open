@@ -148,6 +148,9 @@
     (held ,(whoever 'pad (reaching 46 72) (singers 1/9)) (cut 400) (pump 0.5 0.1) (level ,(between -5 -2)) (room ,(+ wet (between -7 -3))))
     (keys ,at-keys (cut 400) (pump 0.5 0.1) (hands block) (level ,(between -4 -1)) (pan ,(pick -0.10 0.10 -0.08 0.08)) (room ,(+ wet (between -10 -6))))
     (toll ,(whoever 'bell (reaching 36 42) (likelier gongs)) (level ,(between -1 2)) (room -4))))
+; Who claps, and whose hats they are, where a style does not say.
+(op a-clap () here (whoever 'clap (likelier low-clap tr808 tr909)))
+(op some-hats () here (whoever 'hats (likelier dull-hat)))
 ; Whoever has the tune, and whoever answers it. (Nothing here is bright.)
 (op whose-tune () here
   (whoever 'lead (reaching 57 79) (except glockenspiel music-box "they squeak, and nothing here is bright")))
