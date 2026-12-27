@@ -6,7 +6,7 @@
 //! interludes in D Dorian, Carpathian Lydian-minor (raised 4th G#), and a luminous
 //! D Major sunset resolution.
 
-use engine::music::{Parts as NoteMap, Score, TrackSpec, build_song, envelope, onsets, stroke};
+use engine::music::{Parts as NoteMap, Score, TrackSpec, build_song, stroke};
 use synth::score as song;
 use synth::score::seq as mixer;
 use synth::score::{Note, Song, Sound};
@@ -557,27 +557,14 @@ pub fn song() -> Song {
     build_song(BPM, bus, BARS as usize, &TRACKS, |id| p.of(id).to_vec())
 }
 
-/// Cached drum onset pulse for crisp beat-locked needle stitching and tapestry thumps.
-pub struct Pulse {
-    pub drum: f32,
-    pub fiddle: f32,
-}
-
-pub fn pulse(seconds: f64) -> Pulse {
-    static DRUMS: OnceLock<Vec<f64>> = OnceLock::new();
-    static FIDDLES: OnceLock<Vec<f64>> = OnceLock::new();
-    let drums = DRUMS.get_or_init(|| {
-        let mut v = onsets(parts().of(TAPAN), BPM);
-        v.extend(onsets(parts().of(BODHRAN), BPM));
-        v.sort_by(f64::total_cmp);
-        v.dedup();
-        v
-    });
-    let fiddles = FIDDLES.get_or_init(|| onsets(parts().of(FIDDLE), BPM));
-    Pulse {
-        drum: envelope(drums, seconds, 8.0),
-        fiddle: envelope(fiddles, seconds, 6.0),
+engine::follow! {
+    once
+    /// Cached drum onset pulse for crisp beat-locked needle stitching and tapestry thumps.
+    pub struct Pulse {
+        drum: 8.0 = parts().onsets_of(&[TAPAN, BODHRAN], BPM),
+        fiddle: 6.0 = parts().onsets_of(&[FIDDLE], BPM),
     }
+    given {}
 }
 
 /// The RUSHNYK soundtrack as an `engine::music::Score`.

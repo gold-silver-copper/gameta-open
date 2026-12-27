@@ -6,7 +6,7 @@
 //! on every kick by riding their strip levels.
 
 use crate::shared::music as sm;
-use engine::music::{BAR, S16, Score, envelope, hit, humanize, make_track, onsets, pitch, ride_strips, seconds};
+use engine::music::{BAR, S16, Score, hit, humanize, make_track, onsets, pitch, ride_strips, seconds};
 use synth::score::seq as mixer;
 use synth::score::{Note, Song, Sound};
 
@@ -258,73 +258,26 @@ fn sec(bar: u32) -> Sec {
     }
 }
 
-/// What the music is doing at a moment, for the pictures to hit on:
-/// envelopes (1 at a hit, decaying) of the kick, snare, crash and lead,
-/// the lead's pitch, and whether this is a breath.
-#[derive(Clone, Copy, Default)]
-pub struct Pulse {
-    pub kick: f32,
-    pub snare: f32,
-    pub crash: f32,
-    pub lead: f32,
-    pub breath: bool,
-}
-
-struct Events {
-    kick: Vec<f64>,
-    snare: Vec<f64>,
-    crash: Vec<f64>,
-    lead: Vec<(f64, f32)>,
-}
-
-
 fn secs(ticks: u32) -> f64 {
     seconds(ticks, BPM)
 }
 
-fn events() -> &'static Events {
-    static EVENTS: std::sync::OnceLock<Events> = std::sync::OnceLock::new();
-    EVENTS.get_or_init(|| {
+engine::follow! {
+    once
+    /// What the music is doing at a moment, for the pictures to hit on:
+    /// envelopes (1 at a hit, decaying) of the kick, snare, crash and lead,
+    /// and whether this is a breath.
+    pub struct Pulse {
+        kick: 7.0 = onsets(&p.kick, BPM),
+        snare: 9.0 = onsets(&p.snare, BPM),
+        crash: 2.5 = p.crashes.iter().map(|&c| secs(c)).collect(),
+        lead: 6.0 = onsets(&p.lead, BPM),
+    }
+    given {
         let p = parts();
-        let times = |notes: &[Note]| onsets(notes, BPM);
-        let mut lead: Vec<(f64, f32)> = p
-            .lead
-            .iter()
-            .map(|n| {
-                let midi = match n.sound {
-                    Sound::Pitch(m) => m,
-                    _ => 0.0,
-                };
-                (secs(n.at), midi)
-            })
-            .collect();
-        lead.sort_by(|a, b| a.0.total_cmp(&b.0));
-        Events {
-            kick: times(&p.kick),
-            snare: times(&p.snare),
-            crash: p.crashes.iter().map(|&c| secs(c)).collect(),
-            lead,
-        }
-    })
-}
-
-pub fn pulse(t: f64) -> Pulse {
-    let e = events();
-    let env = |list: &[f64], rate: f64| envelope(list, t, rate);
-    let li = e.lead.partition_point(|x| x.0 <= t);
-    let lead = li
-        .checked_sub(1)
-        .and_then(|j| e.lead.get(j))
-        .map(|&(at, _)| (-(t - at) * 6.0).exp() as f32)
-        .unwrap_or(0.0);
-    let bar = (t / BAR_SECONDS).floor().max(0.0) as u32;
-    let in_bar = (t / BAR_SECONDS).fract();
-    Pulse {
-        kick: env(&e.kick, 7.0),
-        snare: env(&e.snare, 9.0),
-        crash: env(&e.crash, 2.5),
-        lead,
-        breath: sec(bar).breath && in_bar >= 0.75,
+    }
+    and |t, _e| {
+        breath: bool = sec((t / BAR_SECONDS).floor().max(0.0) as u32).breath && (t / BAR_SECONDS).fract() >= 0.75,
     }
 }
 
