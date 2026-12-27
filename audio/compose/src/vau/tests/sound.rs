@@ -2072,8 +2072,10 @@ fn live_drums_have_early_strokes_whole_flams_live_mics_and_exact_band_slams() {
     );
 }
 
-/// `SOUNDS`-driven drums on `witch house/static`, `living/night`, solo `low-clap`
-/// and `dull-hat` vary per song, stay dark, and fail red on five planted pages.
+/// `SOUNDS`-driven drums on `trap/ukdrill`, `trap/pluggnb`, `witch house/static`,
+/// `living/night`, and solo `low-clap` vary per song, keep snare/clap crack
+/// (`0.8-2.5 kHz` over `120-400 Hz` body) separate from `>6 kHz` darkness, and
+/// fail red on six planted regressions (including boxy/over-aged snare).
 #[test]
 fn drums_vary_and_stay_dark() {
     use crate::vau::music::What;
@@ -2082,8 +2084,16 @@ fn drums_vary_and_stay_dark() {
 
     let erb_hz =
         |i| ((10.0f64.powf((1.4253 + 37.8742 * i as f64 / 24.0) / 21.4) - 1.0) / 0.00437) as f32;
+    // 0:tot, 1:sub, 2:kick-body, 3:snare-1-3k, 4:click, 5:2-6k, 6:hats, 7:>6k, 8:body(120-400), 9:crack(0.8-2.5k)
     let lo = [(20., 20e3), (20., 60.), (30., 120.), (1e3, 3e3)];
-    let hi = [(1500., 8e3), (2e3, 6e3), (4e3, 12e3), (6e3, 20e3)];
+    let hi = [
+        (1500., 8e3),
+        (2e3, 6e3),
+        (4e3, 12e3),
+        (6e3, 20e3),
+        (120., 400.),
+        (800., 2500.),
+    ];
     let mut bands: Vec<(f32, f32)> = lo.into_iter().chain(hi).collect();
     bands.extend((0..24).map(|i| (erb_hz(i), erb_hz(i + 1))));
     let dist = |a: &[f64], b: &[f64]| {
@@ -2107,11 +2117,26 @@ fn drums_vary_and_stay_dark() {
         let mono: Vec<_> = seg.chunks(2).map(|c| 0.5 * (c[0] + c[1])).collect();
         let p = dsp::measure::band_power(&mono, RATE_F, 4096, 2048, &bands);
         let tot = f64::from(p[0]).max(1e-24);
-        let etot = p[8..].iter().map(|&v| f64::from(v)).sum::<f64>().max(1e-24);
+        let etot = p[10..]
+            .iter()
+            .map(|&v| f64::from(v))
+            .sum::<f64>()
+            .max(1e-24);
         let pct = |k| 100. * f64::from(p[k]) / tot;
         let clk = db(f64::from(p[4]) / f64::from(p[2]).max(1e-24));
-        let mut out = vec![pct(1), pct(3), pct(5), pct(7), clk, f64::from(p[6])];
-        out.extend(p[8..].iter().map(|&v| db((f64::from(v) / etot).max(1e-5))));
+        let crk = db(f64::from(p[9]) / f64::from(p[8]).max(1e-24));
+        // [0:sub%, 1:1-3k%, 2:2-6k%, 3:>6k%, 4:clk_db, 5:hats_pow, 6:crk/body_db, 7:0.8-2.5k%, 8..32:erb]
+        let mut out = vec![
+            pct(1),
+            pct(3),
+            pct(5),
+            pct(7),
+            clk,
+            f64::from(p[6]),
+            crk,
+            pct(9),
+        ];
+        out.extend(p[10..].iter().map(|&v| db((f64::from(v) / etot).max(1e-5))));
         out
     };
     let only = |s: &Song, keep: &dyn Fn(&play::Player) -> bool| {
@@ -2140,7 +2165,70 @@ fn drums_vary_and_stay_dark() {
     };
     let page = |src: &str| crate::vau::song("p", src, crate::vau::books::shelf).unwrap();
 
-    // 1. living/night (6 songs): varied and dark (>6 kHz)
+    // 1. trap/ukdrill and trap/pluggnb (6 songs each):
+    //    varied, dark (>6 kHz and 2-6 kHz), AND crisp snare/clap crack (0.8-2.5 kHz over body)
+    // (genre, style, min_erb, max_26k, max_hi6, min_lift, min_ksub, max_kclk, min_mean_crk, min_each_crk)
+    let styles = [
+        (
+            "trap", "ukdrill", 1.2, 3.80, 2.00, 2.0, 12.0, -18.0, 1.0, -2.5,
+        ),
+        (
+            "trap", "pluggnb", 1.2, 2.80, 2.40, 1.0, 0.0, 0.0, -99.0, -99.0,
+        ),
+    ];
+    let mut faults = Vec::new();
+    for (g, st, pair, hi26, hi6, h_lift, k_sub, k_clk, mean_crk, each_crk) in styles {
+        let mut buses = Vec::new();
+        let mut crks = Vec::new();
+        for seed in 93040..93046u64 {
+            let s = page(&crate::vau::page_as(g, st, seed).unwrap());
+            if h_lift > 0.0 && lift(&s, 8) < h_lift {
+                faults.push(format!("{g}/{st} #{seed}: hats lift {:.2}", lift(&s, 8)));
+            }
+            if k_sub > 0.0 {
+                let km = solo(&s, "kick", 4);
+                if km[0] < k_sub || (k_clk < 0.0 && km[4] > k_clk) {
+                    faults.push(format!(
+                        "{g}/{st} #{seed}: kick sub={:.1}% clk={:.1}dB",
+                        km[0], km[4]
+                    ));
+                }
+            }
+            if mean_crk > -50.0 {
+                let cm = solo(&s, "clap", 4);
+                crks.push(cm[6]);
+                if cm[6] < each_crk {
+                    faults.push(format!(
+                        "{g}/{st} #{seed}: clap crack/body={:+.1}dB (<{each_crk:+.1})",
+                        cm[6]
+                    ));
+                }
+            }
+            buses.push(measure(&only(&s, &kicks), 8));
+        }
+        let min_c = buses
+            .windows(2)
+            .map(|w| dist(&w[0][8..], &w[1][8..]))
+            .fold(99., f64::min);
+        let m26 = buses.iter().map(|b| b[2]).sum::<f64>() / 6.0;
+        let m6 = buses.iter().map(|b| b[3]).sum::<f64>() / 6.0;
+        if min_c < pair || m26 > hi26 || m6 > hi6 {
+            faults.push(format!(
+                "{g}/{st}: min={min_c:.2} 2-6={m26:.2}% >6={m6:.2}%"
+            ));
+        }
+        if !crks.is_empty() {
+            let mc = crks.iter().sum::<f64>() / crks.len() as f64;
+            if mc < mean_crk {
+                faults.push(format!(
+                    "{g}/{st}: mean clap crack/body={mc:+.1}dB (<{mean_crk:+.1})"
+                ));
+            }
+        }
+    }
+    assert!(faults.is_empty(), "{}", faults.join("\n"));
+
+    // 2. living/night (6 songs): varied and dark (>6 kHz)
     let mut night_buses = Vec::new();
     for seed in 93040..93300u64 {
         if crate::vau::style("living", seed).as_deref() == Some("night") {
@@ -2153,7 +2241,7 @@ fn drums_vary_and_stay_dark() {
     }
     let night_min = night_buses
         .windows(2)
-        .map(|w| dist(&w[0][6..], &w[1][6..]))
+        .map(|w| dist(&w[0][8..], &w[1][8..]))
         .fold(99., f64::min);
     let night_6 = night_buses.iter().map(|b| b[3]).sum::<f64>() / 6.0;
     assert!(
@@ -2161,7 +2249,7 @@ fn drums_vary_and_stay_dark() {
         "living/night: min={night_min:.2} >6={night_6:.2}"
     );
 
-    // 2. Solo low-clap and dull-hat drawn via SOUNDS stay dark (vs 40% >6k on main)
+    // 3. Solo low-clap drawn via SOUNDS stays dark (vs 40% >6k on main)
     let clap_tpl = read("c", r#"(song t (bpm 120) (key d minor) (players (clap low-clap)) (section 1 full (clap (grid (clap "----X-------X---") (snare "----X-------X---")))))"#).unwrap();
     let clap_hi6: f64 = (93040..93046u64)
         .map(|n| {
@@ -2175,7 +2263,7 @@ fn drums_vary_and_stay_dark() {
         "low-clap SOUNDS too bright: >6k={clap_hi6:.2}%"
     );
 
-    // 3. Five small-page plants
+    // 4. Six small-page plants (frozen, bright, buried hats, clicky kick, muffled snare, boxy over-aged snare)
     let kit = |p: &str, k: &str| {
         page(&format!(
             r#"(use "forms") (song t (bpm 140) (key d minor) (swing 50) (seed 1) (players {p}) (section 1 full (kick (grid (kick "{k}"))) (clap (grid (clap "--------X-------") (snare "--------X-------"))) (hats (grid (hats "x-x-x-x-x-x-x-x-")))))"#
@@ -2187,12 +2275,17 @@ fn drums_vary_and_stay_dark() {
     let bu = "(kick tr808 (level 9)) (clap tr909 (level 8)) (hats dull-hat (level -10))";
     let ck_p = "(kick tr909 (kick-tune 3) (ring 0.26) (damp 0.66) (hammer 1.8) (strike 0.6) (drive 9) (level 9)) (clap low-clap) (hats dull-hat)";
     let ms_p = "(kick tr808) (clap low-clap (clap-tune -8) (snare-tune -8) (ring 0.44) (damp 0.56) (hammer 0.54) (wires 0.18) (drive 4) (level 8)) (hats dull-hat)";
+    let bx_p = "(kick tr808) (clap tr909 (clap-tune 2) (snare-tune 2) (ring 0.30) (damp 0.60) (hammer 0.80) (age 0.80) (wires 0.08) (level 8)) (hats dull-hat)";
     let a = measure(&kit(base, k0), 1);
     let b = measure(&kit(base, "----X-----X-----"), 1);
-    assert!(dist(&a[6..], &b[6..]) < 1.2, "plant: frozen");
+    assert!(dist(&a[8..], &b[8..]) < 1.2, "plant: frozen");
     assert!(measure(&kit(br, k0), 1)[3] > 2.78, "plant: bright");
     assert!(lift(&kit(bu, k0), 1) < 2.0, "plant: buried");
     let ck = solo(&kit(ck_p, k0), "kick", 1);
     assert!(ck[4] > -18.0 || ck[0] < 12.0, "plant: clicky");
     assert!(solo(&kit(ms_p, k0), "clap", 1)[1] < 25.0, "plant: muffled");
+    assert!(
+        solo(&kit(bx_p, k0), "clap", 1)[6] < -2.5,
+        "plant: boxy over-aged snare"
+    );
 }

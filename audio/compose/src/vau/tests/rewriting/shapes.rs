@@ -149,6 +149,21 @@ fn what_is_not_there_is_refused_where_it_stands() {
             "each lasts from 1/8",
         ),
         ("cello", play("(shape 1 2)"), "is how something is turned"),
+        (
+            "cello",
+            "(section 1 full (shaped wibble (shape 2) (lead (tune (1 4)))))".into(),
+            "not round them: (lead (shaped ...))",
+        ),
+        (
+            "cello) (other viola",
+            "(section 1 full (shaped bow-force (shape 2) (lead (tune (1 4))) (other (tune (1 4)))))".into(),
+            "not round them: (lead (shaped ...))",
+        ),
+        (
+            "smooth-growl",
+            "(section 1 full (wobbled (rates 1) (lead (tune (1 4)))))".into(),
+            "not round them: (lead (wobbled ...))",
+        ),
     ] {
         let e = of(&format!("(lead {player})"), "", &line).err();
         let e = e.unwrap_or_else(|| panic!("{player} {line} is played"));
