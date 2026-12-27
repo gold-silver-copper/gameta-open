@@ -33,9 +33,9 @@ use crate::fx::{
     Band, Both, Ducker, Echo, Fx, HighPass, Master, Room, Send, StereoDrive, StereoDriveDry,
     Utility, Width,
 };
-use crate::song::{Curve, Db, Kind, NodeRef, Pair, Seconds, SongBuilder, Source};
 use dsp::MasterSettings;
 use dsp::space::{MOST_SOURCES, Mic, Room as Walls};
+use crate::song::{Curve, Db, Kind, NodeRef, Pair, Seconds, SongBuilder, Source};
 
 /// The corner under which a strip's low-mono leaves no side (Hz).
 pub const LOW_MONO: f32 = 120.0;
