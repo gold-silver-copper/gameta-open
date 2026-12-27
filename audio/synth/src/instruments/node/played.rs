@@ -184,8 +184,8 @@ pub const SOUNDS: super::sounds::Sounds = &[
                 (
                     "a hoarse one",
                     &[
-                        ("reedy", 17.00, 21.00),
-                        ("bright", 0.00, 0.30),
+                        ("reedy", 22.00, 24.00),
+                        ("bright", 0.60, 1.00),
                         ("vibrato", 0.30, 0.70),
                     ],
                 ),

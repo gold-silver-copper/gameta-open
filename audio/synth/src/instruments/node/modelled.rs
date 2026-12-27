@@ -243,7 +243,7 @@ pub const SOUNDS: super::sounds::Sounds = &[
                     "wide apart",
                     &[
                         ("spread", 1.60, 2.00),
-                        ("bright", -0.10, 0.20),
+                        ("bright", 0.30, 0.60),
                         ("bite", -0.60, -0.20),
                     ],
                 ),
