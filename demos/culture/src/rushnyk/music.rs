@@ -57,7 +57,7 @@ pub const TRACKS: [TrackSpec; 14] = [
     (BELL, "bell", "bell", 0.36, 0.72, 0.24, false),
     (TBELL, "temple bell", "temple bell", -0.34, 0.78, 0.30, false),
     (TAPAN, "tapan", "tapan", -0.05, 0.42, 0.44, false),
-    (BODHRAN, "bodhran", "bodhran", 0.12, 0.36, 0.44, false),
+    (BODHRAN, "bodhran", "bodhran", 0.12, 0.36, 0.7, false),
 ];
 
 // ---------------------------------------------------------------- scales
