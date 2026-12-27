@@ -338,60 +338,6 @@ fn a_short_note_is_over_while_a_long_one_is_blown() {
 }
 
 #[test]
-fn a_swell_grows_and_arrives_at_the_note() {
-    for (name, patch) in FAMILY {
-        let (low, top) = patch.range();
-        let n = ((low + top) / 2.0).round();
-        let plain = note(patch, Breath::Long, n, 0.8, 2.0, 2.0);
-        let swell = note(patch, Breath::Swell, n, 0.8, 2.0, 2.0);
-        let (begun, grown) = (level(&swell, 0.2, 0.4), level(&swell, 1.6, 2.0));
-        assert!(grown > begun + 8.0, "{name}: {begun} dB to {grown} dB");
-        assert!((grown - level(&plain, 1.6, 2.0)).abs() < 1.0, "{name}");
-        // It grows all the way: each fifth of a second louder than the
-        // last, until it has arrived.
-        let steps: Vec<f32> = (1..7)
-            .map(|k| level(&swell, k as f32 * 0.2, k as f32 * 0.2 + 0.2))
-            .collect();
-        assert!(steps.windows(2).all(|p| p[1] > p[0]), "{name}: {steps:?}");
-        assert!(
-            cents(span(&swell, 0.3, 0.6), hz(n)).abs() < 15.0,
-            "{name}: soft, it is the note"
-        );
-    }
-}
-
-#[test]
-fn a_fall_drops_away_and_a_rip_climbs_into_the_note() {
-    for (name, patch) in FAMILY {
-        let (low, top) = patch.range();
-        let n = ((low + top) / 2.0).round();
-        let f = hz(n);
-        let wide = |x: &[f32]| 1200.0 * (loudest(x, R, f * 0.4, f * 1.3) / f).log2();
-        // A fall: the note, then its last third of a second under it and
-        // dying.
-        let fall = note(patch, Breath::Fall, n, 0.8, 1.5, 1.6);
-        assert!(cents(span(&fall, 0.6, 1.1), f).abs() < 10.0, "{name}");
-        let under = wide(span(&fall, 1.35, 1.5));
-        assert!(under < -300.0, "{name}: a fall ends {under} cents off");
-        assert!(
-            level(&fall, 1.4, 1.5) < level(&fall, 0.6, 1.1) - 6.0,
-            "{name}"
-        );
-        // A rip: from well under the note, and on it within a fifth of a
-        // second, as loud as a tongued note.
-        let rip = note(patch, Breath::Rip, n, 0.8, 1.0, 1.0);
-        let from = wide(span(&rip, 0.02, 0.07));
-        assert!(from < -400.0, "{name}: a rip starts {from} cents off");
-        assert!(cents(span(&rip, 0.5, 1.0), f).abs() < 10.0, "{name}");
-        let plain = note(patch, Breath::Long, n, 0.8, 1.0, 1.0);
-        assert!(
-            (level(&rip, 0.5, 1.0) - level(&plain, 0.5, 1.0)).abs() < 1.0,
-            "{name}"
-        );
-    }
-}
-
-#[test]
 fn a_slur_is_one_breath_and_a_tongued_note_a_new_one() {
     for (name, patch) in FAMILY {
         let (low, top) = patch.range();
@@ -525,66 +471,6 @@ fn a_slur_after_a_choke_is_a_tongued_note() {
     }
 }
 
-/// A note sung (cantabile): begun gently and blown up to the note, then
-/// held with vibrato; a plain note is straight.
-#[test]
-fn a_sung_note_swells_in_and_has_vibrato_once_held() {
-    // How far the pitch of a held note wanders, over 80 ms every 40 ms,
-    // once it has been held two seconds: read on the strongest of its
-    // first six harmonics (little of a low note's first gets out of the
-    // bell).
-    let wander = |x: &[f32], n: f32| {
-        let whole = span(x, 2.0, 2.9);
-        let strongest = (1..=6).max_by(|a, b| {
-            let of = |k: &usize| tone(whole, R, hz(n) * *k as f32);
-            of(a).total_cmp(&of(b))
-        });
-        let f = hz(n) * strongest.unwrap_or(1) as f32;
-        let pitches: Vec<f32> = (0..20)
-            .map(|k| {
-                let at = 2.0 + k as f32 * 0.04;
-                let s = span(x, at, at + 0.08);
-                1200.0 * (loudest(s, R, f * 0.97, f * 1.03) / f).log2()
-            })
-            .collect();
-        let high = pitches.iter().copied().fold(f32::MIN, f32::max);
-        high - pitches.iter().copied().fold(f32::MAX, f32::min)
-    };
-    for (name, patch) in FAMILY {
-        let (low, top) = patch.range();
-        let n = ((low + top) / 2.0).round();
-        let sung = note(patch, Breath::Sung, n, 0.7, 3.0, 3.0);
-        let plain = note(patch, Breath::Long, n, 0.7, 3.0, 3.0);
-        // About an eighth of a semitone either side, and a plain note
-        // under half of that.
-        let (rocked, straight) = (wander(&sung, n), wander(&plain, n));
-        assert!(
-            rocked > 10.0 && rocked < 50.0,
-            "{name}: sung, the pitch wanders {rocked} cents"
-        );
-        assert!(
-            straight < 0.5 * rocked,
-            "{name}: plain, it wanders {straight} cents"
-        );
-        // It begins softer than a tongued note, is at the note's level
-        // by half a second, and is the note from the start.
-        let (gentle, tongued) = (level(&sung, 0.05, 0.15), level(&plain, 0.05, 0.15));
-        assert!(
-            gentle < tongued - 3.0,
-            "{name}: begun at {gentle} dB, tongued {tongued} dB"
-        );
-        let (arrived, held) = (level(&sung, 0.5, 0.9), level(&plain, 0.5, 0.9));
-        assert!(
-            (arrived - held).abs() < 1.5,
-            "{name}: {arrived} dB against {held} dB"
-        );
-        let early = cents(span(&sung, 0.1, 0.25), hz(n));
-        // (Begun at under half the breath, it is up to a quarter of a
-        // semitone under until the ear has it.)
-        assert!(early.abs() < 25.0, "{name}: {early} cents off as it begins");
-    }
-}
-
 /// A short note is blown until it has spoken, on the lowest notes too,
 /// where a note takes longest to speak.
 #[test]
@@ -684,15 +570,7 @@ fn the_same_seed_is_the_same_sound_at_any_rate_and_nonsense_stays_finite() {
     }
     let mut rand = Rand::new(9);
     let mut b = Brass::new(R, BrassPatch::TUBA, 2);
-    let breaths = [
-        Breath::Long,
-        Breath::Staccato,
-        Breath::Swell,
-        Breath::Fall,
-        Breath::Rip,
-        Breath::Slur,
-        Breath::Sung,
-    ];
+    let breaths = [Breath::Long, Breath::Staccato, Breath::Slur];
     for _ in 0..300 {
         let hold = rand.wild(1.0, 20_000.0);
         let hold = if hold.is_finite() {
@@ -701,7 +579,7 @@ fn the_same_seed_is_the_same_sound_at_any_rate_and_nonsense_stays_finite() {
             u64::MAX
         };
         b.play(
-            breaths[rand.below(7)],
+            breaths[rand.below(3)],
             rand.wild(30.0, 400.0),
             rand.wild(0.0, 1.0),
             hold,

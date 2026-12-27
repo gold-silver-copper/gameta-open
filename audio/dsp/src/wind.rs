@@ -80,7 +80,6 @@
 use crate::filter::Biquad;
 use crate::modulate::Rock;
 use crate::noise::White;
-use crate::osc::sin_turns;
 use crate::part::Part as _;
 use crate::ring::Ring;
 use crate::smooth::coef;
@@ -91,11 +90,9 @@ use crate::tube::{self, C, lag, pole};
 pub const PLAYERS: usize = tube::PLAYERS;
 use std::f32::consts::TAU;
 
-/// How far the breath's pressure rocks either way in a note that is
-/// sung, as a share of it, and how many times a second.
+/// How far the breath's pressure rocks either way where vibrato is asked
+/// for, as a share of it, and how many times a second.
 const VIBRATO: (f32, f32) = (0.12, 5.0);
-/// How many times a second a rolling tongue breaks the breath.
-const FLUTTER: f32 = 26.0;
 /// How far the ear trims the tube either way, as a share of its length.
 const LEAN: f32 = 0.08;
 /// What each vent leaves of a wave a round trip (found by the least
@@ -105,8 +102,6 @@ const VENTED: f32 = 0.945;
 /// nothing for a slur to go on from, and a tongued note need not shut
 /// it off first.
 const BLOWING: f32 = 0.02;
-/// A semitone, as a ratio of pitch.
-const SEMITONE: f32 = 1.059_463_1;
 
 /// A plain note has no vibrato of its own. Only the request above one
 /// rocks the breath; the player multiplies this depth by the request.
@@ -340,22 +335,9 @@ pub enum Breath {
     Long,
     /// Tongued and short, however long the note is written.
     Staccato,
-    /// Begun softly and blown harder as it goes: at its loudest two
-    /// thirds through.
-    Swell,
     /// Not tongued: the breath of the note before goes on and the
     /// fingers move. With nobody sounding, a long note.
     Slur,
-    /// Sung (cantabile): begun gently and blown up to the note over its
-    /// first third (0.4 s at the most), the breath rocking (vibrato)
-    /// once it has been held a quarter of a second.
-    Sung,
-    /// The tongue rolling: the breath broken some 26 times a second.
-    Flutter,
-    /// A finger flicked off a hole above as the note starts: the note
-    /// begins two semitones up for a twentieth of a second (the cut of
-    /// pipes and flutes).
-    Cut,
 }
 
 /// What the instrument shares across all its players.
@@ -373,10 +355,8 @@ struct Shop {
     /// How fast vibrato grows once it starts, and the samples before.
     swell: f32,
     wait: u32,
-    /// The samples a short note is blown, at the least, and those a cut
-    /// lasts.
+    /// The samples a short note is blown, at the least.
     short: u64,
-    cut: u32,
     /// How much of what it hears the ear trims, a period.
     ear: f32,
     /// The holes' low-pass, a sample; the stub of a cone, in samples
@@ -457,27 +437,16 @@ struct Player {
     press: f32,
     tongue: f32,
     breath: Breath,
-    /// The least breath that sounds the tube, and the breath a tongued
-    /// note starts with.
-    floor: f32,
+    /// The breath a tongued note starts with.
     pushed: f32,
-    /// Vibrato, and a rolling tongue: its phase and speed in turns.
     vib: Rock,
-    roll: f32,
-    roll_rate: f32,
-    /// Samples since the note began, those it lasts, those it has left,
-    /// those a short note is blown, those a sung note rises over, those
-    /// the tongue is shut for, those a cut has left.
+    /// Samples since the note began, those it has left, those a short
+    /// note is blown, those the tongue is shut for, those its push lasts.
     t: u64,
-    long: u64,
     hold: u64,
     short: u64,
-    rise: u64,
     shut: u32,
-    cut: u32,
     burst: u64,
-    /// The tube the note comes down to after a cut.
-    after: Tube,
     level: f32,
     noise: White,
     follow: f32,
@@ -524,20 +493,13 @@ impl Player {
             press: 0.0,
             tongue: 1.0,
             breath: Breath::Long,
-            floor: 0.0,
             pushed: 0.0,
             vib: Rock::default(),
-            roll: 0.0,
-            roll_rate: 0.0,
             t: 0,
-            long: 0,
             hold: 0,
             short: 0,
-            rise: 0,
             shut: 0,
-            cut: 0,
             burst: 0,
-            after: tube,
             level: 0.0,
             noise: White::new(seed),
             follow: 0.0,
@@ -558,21 +520,7 @@ impl Player {
         if self.t < self.burst {
             return (self.pushed, shop.quick);
         }
-        let through = self.t as f32 / self.long.max(1) as f32;
-        // How much of the note's breath, over the least that sounds.
-        let share = match self.breath {
-            Breath::Staccato if self.t >= self.short => return (0.0, shop.stop),
-            // (A soft start, and the note at its loudest two thirds
-            // through.)
-            Breath::Swell => {
-                let grown = (through / 0.67).min(1.0);
-                0.4 + 0.6 * grown * grown
-            }
-            // (Begun gently, and at the note by the end of its rise.)
-            Breath::Sung => 0.6 + 0.4 * (self.t as f32 / self.rise.max(1) as f32).min(1.0),
-            _ => 1.0,
-        };
-        (self.floor + (self.press - self.floor) * share, self.tongue)
+        (self.press, self.tongue)
     }
 
     /// The ear: each time what it hears of the mouthpiece's pressure
@@ -586,7 +534,7 @@ impl Player {
             let period = self.since - part;
             self.since = part;
             let off = (period * self.note / shop.rate).ln();
-            if self.hold > 0 && self.cut == 0 && off.abs() < 0.05 && self.follow > 0.02 {
+            if self.hold > 0 && off.abs() < 0.05 && self.follow > 0.02 {
                 self.lean = (self.lean + shop.ear * off).clamp(-LEAN, LEAN);
             }
         }
@@ -595,12 +543,6 @@ impl Player {
 
     /// One sample: what the holes let out.
     fn run(&mut self, shop: &Shop, patch: &Patch) -> f32 {
-        if self.cut > 0 {
-            self.cut -= 1;
-            if self.cut == 0 {
-                self.tube = self.after;
-            }
-        }
         self.shut = self.shut.saturating_sub(1);
         // (A short note is over once it has been blown, however long it
         // was written: its player is free when the tube has rung out.)
@@ -609,16 +551,9 @@ impl Player {
         }
         let (to, speed) = self.blowing(shop);
         self.mouth += (to * shop.expression.breath - self.mouth) * speed;
-        // The breath as the mouth gives it: rocked by vibrato, broken by
-        // a rolling tongue.
+        // The breath as the mouth gives it: rocked by vibrato.
         let rock = 1.0 + self.vib.step(shop.swell) * shop.expression.vibrato;
-        let mut breath = self.mouth * rock;
-        // (The tongue takes away most of what the breath is over the
-        // least that sounds, and gives it back.)
-        if self.breath == Breath::Flutter && self.hold > 0 && breath > self.floor {
-            self.roll = (self.roll + self.roll_rate).fract();
-            breath = self.floor + (breath - self.floor) * (0.6 + 0.4 * sin_turns(self.roll));
-        }
+        let breath = self.mouth * rock;
         let tube = self.tube;
         // The wave coming back up to the mouth, less what the walls took.
         let reach = tube.reach
@@ -805,7 +740,6 @@ impl Wind {
                 swell: coef(rate, 0.2),
                 wait: (0.25 * rate) as u32,
                 short: (0.08 * rate) as u64,
-                cut: (0.05 * rate) as u32,
                 ear: 0.15,
                 holes: pole(rate, patch.holes),
                 stub,
@@ -950,22 +884,13 @@ impl Wind {
     /// tongued note on a mouth still blowing begins with the tongue
     /// shut.
     pub fn play(&mut self, breath: Breath, hz: f32, vel: f32, hold: u64) {
-        self.play_from(breath, hz, vel, (hold, 0, 0));
+        self.play_from(breath, hz, vel, (hold, 0));
     }
 
-    /// `play` with the gate and the gesture apart: `(hold, span, age)`:
-    /// held `hold` samples (or until `let_go`), its gesture (the rise of a
-    /// swell, a fall's moment, a sung note's growth) written `span` long
-    /// (0: the hold), and entered `age` samples in (a seek: the breath
-    /// already blowing, the vibrato grown).
-    pub fn play_from(
-        &mut self,
-        breath: Breath,
-        hz: f32,
-        vel: f32,
-        (hold, span, age): (u64, u64, u64),
-    ) {
-        let gesture = if span > 0 { span } else { hold };
+    /// `play` entered `age` samples in (a seek: the breath already blowing,
+    /// the vibrato grown): `(hold, age)`, held `hold` samples or until
+    /// `let_go`.
+    pub fn play_from(&mut self, breath: Breath, hz: f32, vel: f32, (hold, age): (u64, u64)) {
         let (low, top) = self.patch.range();
         let note = 69.0 + 12.0 * (hz / 440.0).log2();
         if !(hz.is_finite() && note >= low - 0.5 && note <= top + 0.5) {
@@ -976,16 +901,11 @@ impl Wind {
         let (patch, shop, clock) = (self.patch, self.shop, self.clock);
         let rate = shop.rate;
         let tube = self.tube(note);
-        let above = self.tube((note + 2.0).min(top));
         let j1 = self.jitter.sample();
         // A bag's breath is the bag's: its player has the fingers only,
-        // and any stroke but a cut is the note. (The one place that
-        // says so: what a player may ask of a bagpipe is this.)
-        let breath = match breath {
-            Breath::Cut => Breath::Cut,
-            _ if patch.bag => Breath::Long,
-            breath => breath,
-        };
+        // and any stroke is the note. (The one place that says so: what a
+        // player may ask of a bagpipe is this.)
+        let breath = if patch.bag { Breath::Long } else { breath };
         // (A slur is taken from whoever played last, while there is
         // still breath in that mouth: a note that sounds, or one let go
         // a moment ago. With nobody blowing it is a tongued note. A
@@ -1008,16 +928,9 @@ impl Wind {
         p.note = hz;
         p.ear.set(&[hz, 4.0, 0.0]);
         let share = soft + (hard - soft) * vel.powf(1.3);
-        // (The least breath that sounds: a jet's is the softest note's
-        // over how many times that throws it what the tube needs.)
-        p.floor = match patch.mouth {
-            Mouth::Reed { .. } => tube.least,
-            Mouth::Jet { thrown, .. } => soft / thrown.max(1.0),
-        };
-        p.press = p.floor + (1.0 - p.floor) * share;
-        if !patch.reed() {
-            p.press = share;
-        }
+        // (Over the least breath that sounds a reed's tube.)
+        let over = |share: f32| tube.least + (1.0 - tube.least) * share;
+        p.press = if patch.reed() { over(share) } else { share };
         // What a listener gets: every note as near as lets as much of
         // it out as of the middle note of the range (holes let little
         // of a low note out).
@@ -1026,12 +939,11 @@ impl Wind {
             Bore::Cylinder => tube.gape,
         };
         p.level = patch.gain * (self.middle / tube.heard.max(1e-6)).clamp(0.1, 10.0);
-        // The tongue lets the breath go quickly, a soft note's and a
-        // sung one's more gently; a jet takes longer to gather.
-        let start = match (breath, patch.reed()) {
-            (Breath::Sung, _) => 0.03,
-            (_, true) => 0.008 - 0.004 * vel,
-            (_, false) => 0.02 - 0.008 * vel,
+        // The tongue lets the breath go quickly, a soft note's more gently;
+        // a jet takes longer to gather.
+        let start = match patch.reed() {
+            true => 0.008 - 0.004 * vel,
+            false => 0.02 - 0.008 * vel,
         };
         // (A reed on a cone is started as a bow starts a string, the
         // breath gathering over some periods of the note: let go at
@@ -1041,7 +953,6 @@ impl Wind {
         p.tongue = coef(rate, start);
         p.breath = breath;
         p.t = 0;
-        p.long = gesture.max(1);
         p.hold = hold.max(1).saturating_add(shop.lingers);
         p.age = clock;
         // A short note is blown until it has spoken: eight periods of a
@@ -1049,33 +960,22 @@ impl Wind {
         // twice as long).
         let speaks = if patch.reed() { 1 } else { 2 };
         p.short = speaks * shop.short.max((8.0 * rate / hz) as u64);
-        p.rise = (gesture / 3).clamp(1, (0.4 * rate) as u64);
-        p.vib.depth_to = if breath == Breath::Sung {
-            VIBRATO.0
-        } else {
-            requested_depth(shop.expression.vibrato)
-        };
+        p.vib.depth_to = requested_depth(shop.expression.vibrato);
         let turns = VIBRATO.1 * (1.0 + 0.05 * j1) / rate;
         (p.vib.wait, p.vib.rate, p.vib.rate_to) = (shop.wait, turns, turns);
-        p.roll_rate = FLUTTER / rate;
         p.lean = 0.0;
-        // A cut: the note begins on the hole two semitones up.
-        if breath == Breath::Cut && (hz * SEMITONE * SEMITONE) < crate::hz(top + 0.5) {
-            (p.tube, p.after, p.cut) = (above, tube, shop.cut);
-        } else {
-            (p.tube, p.after, p.cut) = (tube, tube, 0);
-        }
+        p.tube = tube;
         p.burst = 0;
         if slurred {
             return;
         }
-        if !matches!(breath, Breath::Sung | Breath::Swell) && patch.gathers == 0.0 {
+        if patch.gathers == 0.0 {
             // (A jet's push lasts twelve periods of a low note: it is
             // slower to gather.)
             let periods = if patch.reed() { 0.0 } else { 12.0 };
             p.burst = (0.03 * rate).max(periods * rate / hz) as u64;
             p.pushed = if patch.reed() {
-                p.press.max(p.floor + 0.35 * (1.0 - p.floor))
+                p.press.max(over(0.35))
             } else {
                 1.5 * p.press
             };
@@ -1108,9 +1008,7 @@ impl Wind {
         self.shop.expression = tube::Expression::new(breath, embouchure, vibrato, ratio);
         let asked = requested_depth(self.shop.expression.vibrato);
         for p in &mut self.players {
-            if p.breath != Breath::Sung {
-                p.vib.depth_to = asked;
-            }
+            p.vib.depth_to = asked;
         }
     }
 
@@ -1173,20 +1071,13 @@ crate::restore_fields!(Player {
     press,
     tongue,
     breath,
-    floor,
     pushed,
     vib,
-    roll,
-    roll_rate,
     t,
-    long,
     hold,
     short,
-    rise,
     shut,
-    cut,
     burst,
-    after,
     level,
     noise,
     follow,

@@ -4,8 +4,7 @@
 //! holes ([`dsp::Wind`]: clarinet, oboe, flute, bansuri, ney, the gaida's
 //! chanter). One player blows each: mono.
 //!
-//! **Hit:** a [`Blow`]: a pitch and its breath (long, staccato, a swell, a
-//! slur, sung; a brass fall or rip; a woodwind's flutter or cut).
+//! **Hit:** a [`Blow`]: a pitch and its breath (long, staccato, a slur).
 //!
 //! **Ownership:** the shape's, mono: a new note takes the player over. A
 //! slurred note is legato: it carries on the breath and the tube moves to
@@ -50,8 +49,8 @@ pub trait Tube: Restore + Send + 'static {
     type Breath: Copy + PartialEq + Debug + Send + Sync + 'static;
     /// The slur: a note carried on from the one before.
     const SLUR: Self::Breath;
-    /// A note held `hold` samples (or until `let_go`), its gesture `span`
-    /// long (0: the hold), entered `age` samples in.
+    /// A note held `hold` samples (or until `let_go`), written `span` long
+    /// (0: the hold), entered `age` samples in.
     fn play(&mut self, breath: Self::Breath, hz: f32, vel: f32, gate: (u64, u64, u64));
     fn express(&mut self, breath: f32, embouchure: f32, vibrato: f32, ratio: f32);
     /// What its player does besides: the note's own values past those four,
@@ -111,7 +110,7 @@ impl Tube for dsp::Wind {
     type Breath = Blowing;
     const SLUR: Blowing = Blowing::Slur;
     fn play(&mut self, breath: Blowing, hz: f32, vel: f32, gate: (u64, u64, u64)) {
-        dsp::Wind::play_from(self, breath, hz, vel, gate);
+        dsp::Wind::play_from(self, breath, hz, vel, (gate.0, gate.2));
     }
     fn express(&mut self, breath: f32, embouchure: f32, vibrato: f32, ratio: f32) {
         dsp::Wind::express(self, breath, embouchure, vibrato, ratio);
@@ -480,11 +479,7 @@ impl Family for Brass {
         [
             ("long", Breath::Long),
             ("staccato", Breath::Staccato),
-            ("swell", Breath::Swell),
-            ("fall", Breath::Fall),
-            ("rip", Breath::Rip),
             ("slur", Breath::Slur),
-            ("sung", Breath::Sung),
         ]
         .into_iter()
         .map(|(n, breath)| (n, Blow { pitch, breath }))
@@ -518,11 +513,7 @@ impl Family for Woodwind {
         [
             ("long", Blowing::Long),
             ("staccato", Blowing::Staccato),
-            ("swell", Blowing::Swell),
             ("slur", Blowing::Slur),
-            ("sung", Blowing::Sung),
-            ("flutter", Blowing::Flutter),
-            ("cut", Blowing::Cut),
         ]
         .into_iter()
         .map(|(n, breath)| (n, Blow { pitch, breath }))

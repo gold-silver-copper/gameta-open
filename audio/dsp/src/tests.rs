@@ -468,22 +468,22 @@ fn no_block_allocates_while_it_processes() {
                     firm: 1.0,
                 };
                 pluck = crate::cello::Pluck::new(2.0);
-                let breath = [Breath::Long, Breath::Slur, Breath::Rip, Breath::Fall];
+                let breath = [Breath::Long, Breath::Slur];
                 brass.play(
-                    breath[key as usize % 4],
+                    breath[key as usize % 2],
                     110.0 * (1.0 + key as f32),
                     0.7,
                     2500,
                 );
-                let blowing = [Blowing::Long, Blowing::Slur, Blowing::Cut, Blowing::Flutter];
+                let blowing = [Blowing::Long, Blowing::Slur];
                 reed.play(
-                    blowing[key as usize % 4],
+                    blowing[key as usize % 2],
                     262.0 * (1.0 + 0.2 * key as f32),
                     0.7,
                     2500,
                 );
                 jet.play(
-                    blowing[key as usize % 4],
+                    blowing[key as usize % 2],
                     440.0 * (1.0 + 0.3 * key as f32),
                     0.7,
                     2500,

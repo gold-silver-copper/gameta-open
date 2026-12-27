@@ -105,12 +105,12 @@ const SLOW: u64 = 32;
 const ROLLED: f32 = 26.0;
 const GROWLED: f32 = 68.0;
 
-/// How far the pitch rocks either side of a note that is sung, in
-/// semitones, and how many times a second.
+/// How far the pitch rocks either side of a note where vibrato is asked
+/// for, in semitones, and how many times a second.
 const VIBRATO: (f32, f32) = (0.12, 5.0);
-/// How deep a note that is not sung is rocked where the page asks for
-/// `vibrato` times the player's own, which on such a note is none: from
-/// nothing at one to a sung note's at four (that times is taken after).
+/// How deep a note is rocked where the page asks for `vibrato` times the
+/// player's own, which is none: from nothing at one to all of it at four
+/// (that times is taken after).
 fn asked(vibrato: f32) -> f32 {
     VIBRATO.0 * ((vibrato - 1.0) / 3.0).clamp(0.0, 1.0)
 }
@@ -353,24 +353,10 @@ pub enum Breath {
     Long,
     /// Tongued and short, however long the note is written.
     Staccato,
-    /// Begun softly and blown harder as it goes: the note is reached at
-    /// its loudest two thirds through.
-    Swell,
-    /// A long note let fall at its end: the lips slacken and the pitch
-    /// drops through the tube's resonances as the breath gives out.
-    Fall,
-    /// The lips start slack, an octave under, and tighten up through the
-    /// tube's resonances into the note.
-    Rip,
     /// Not tongued: the breath of the note before goes on, and the lips
     /// (and the valves) move to this one. With nobody sounding, a long
     /// note.
     Slur,
-    /// Sung (cantabile), as a player gives a slow tune: begun gently at
-    /// under half the breath and blown up to the note over its first
-    /// third (0.4 s at the most), then held, the lips rocking the pitch
-    /// (vibrato) once it has been held a quarter of a second.
-    Sung,
 }
 
 /// What stands in the bell. Each is a shape of the way the air has left:
@@ -1276,14 +1262,11 @@ struct Player {
     breath: Breath,
     vib: Rock,
     /// Samples since the note began, those it lasts, those it has left
-    /// and those at its end over which it is let fall; those a short
-    /// note is blown, and those a sung note rises over.
+    /// and those a short note is blown.
     t: u64,
     long: u64,
     hold: u64,
-    fall: u64,
     short: u64,
-    rise: u64,
     /// Samples the tongue is still shut for.
     shut: u32,
     /// How far from the note the ear still takes what it hears for the
@@ -1360,9 +1343,7 @@ impl Player {
             t: 0,
             long: 0,
             hold: 0,
-            fall: 0,
             short: 0,
-            rise: 0,
             shut: 0,
             window: 0.08,
             ahead: 0.0,
@@ -1386,23 +1367,8 @@ impl Player {
         if self.shut > 0 {
             return (0.0, horn.quick);
         }
-        let through = self.t as f32 / self.long.max(1) as f32;
         match self.breath {
             Breath::Staccato if self.t >= self.short => (0.0, horn.stop),
-            // (Begun at under half the breath, and at the note by the
-            // end of its rise.)
-            Breath::Sung => {
-                let risen = (self.t as f32 / self.rise.max(1) as f32).min(1.0);
-                (self.press * (0.45 + 0.55 * risen), self.tongue)
-            }
-            // (A soft start, and the note at its loudest two thirds
-            // through.)
-            Breath::Swell => {
-                let grown = (through / 0.67).min(1.0);
-                (self.press * (0.25 + 0.75 * grown * grown), self.tongue)
-            }
-            // (The breath gives out over the fall.)
-            _ if self.falling() => (0.5 * self.press, horn.stop * 0.25),
             // (The tongue lets go of so much of the breath at once, and
             // the player blows the note up to the rest.)
             _ => {
@@ -1410,12 +1376,6 @@ impl Player {
                 (self.press * (1.0 - (1.0 - self.bite) * grown), self.tongue)
             }
         }
-    }
-
-    /// Whether a note let fall has begun to: its gesture's last part, while
-    /// it is held.
-    fn falling(&self) -> bool {
-        self.fall > 0 && self.hold > 0 && self.t.saturating_add(self.fall) >= self.long
     }
 
     /// The pressure behind the lips, with what tongue, throat and voice make
@@ -1502,7 +1462,7 @@ impl Player {
             self.since = part;
             // (Against the note as the vibrato has it now.)
             let off = (period * self.note * self.bend * horn.dt).ln();
-            let steady = self.glide_left == 0 && !self.falling() && self.hold > 0;
+            let steady = self.glide_left == 0 && self.hold > 0;
             if steady && off.abs() < self.window && self.follow > 20.0 {
                 self.lean = (self.lean + horn.ear * off).clamp(-LEAN, LEAN);
             }
@@ -1513,19 +1473,11 @@ impl Player {
     /// One sample: the wave reaching the bell, as near as this note is
     /// heard from.
     fn run(&mut self, horn: &Horn, bell: &Bell) -> f32 {
-        if self.fall > 0 && self.hold > 0 && self.t.saturating_add(self.fall) == self.long {
-            // The lips slacken an octave over the fall.
-            let over = u32::try_from(self.fall).unwrap_or(u32::MAX);
-            self.glide = 0.5f32.powf(1.0 / over as f32);
-            self.glide_left = over;
-        }
         if self.glide_left > 0 {
             self.hz *= self.glide;
             self.glide_left -= 1;
         }
-        if self.breath != Breath::Sung {
-            self.vib.depth_to = asked(horn.expression.vibrato);
-        }
+        self.vib.depth_to = asked(horn.expression.vibrato);
         // (As quick as is asked now, each note a little its own.)
         let speed = self.rocks * horn.turns.rock * horn.dt;
         (self.vib.rate, self.vib.rate_to) = (speed, speed);
@@ -1672,8 +1624,8 @@ impl Brass {
     pub fn new(rate: f32, patch: Patch, seed: u32) -> Brass {
         let rate = tube::rate(rate);
         let (low, top) = patch.range();
-        // (A fall and a rip go an octave under the note: the tube's
-        // lines hold that.)
+        // (The tube's lines hold an octave under it: a mute or a slide
+        // makes the tube longer than the note asks.)
         let lowest = crate::hz(low) * 0.5;
         let bell = Bell::new(rate, &patch, crate::hz(top) * 2.5);
         let taps = bell.now.first().map_or(1, Vec::len);
@@ -1871,9 +1823,8 @@ impl Brass {
         self.play_from(breath, hz, vel, (hold, 0, 0));
     }
 
-    /// `play` with the gate and the gesture apart: `(hold, span, age)`:
-    /// held `hold` samples (or until `let_go`), its gesture (the rise of a
-    /// swell, a fall's moment, a sung note's growth) written `span` long
+    /// `play` with the gate and the written length apart: `(hold, span, age)`:
+    /// held `hold` samples (or until `let_go`), written `span` long
     /// (0: the hold), and entered `age` samples in (a seek: the breath
     /// already blowing, the vibrato grown).
     pub fn play_from(
@@ -1883,7 +1834,6 @@ impl Brass {
         vel: f32,
         (hold, span, age): (u64, u64, u64),
     ) {
-        let gesture = if span > 0 { span } else { hold };
         // (No tube of it is long or short enough for a note out of its
         // range: nothing is played, rather than another pitch.)
         if !(hz.is_finite() && hz >= self.reach.0 && hz <= self.reach.1) {
@@ -1966,10 +1916,6 @@ impl Brass {
         p.level = patch.gain * nearer * (self.middle / lets_out.max(1e-6)).clamp(0.25, 8.0) * eased;
         // The tongue lets the breath go all but at once, a soft note's
         // more gently.
-        let start = match breath {
-            Breath::Sung => 0.012,
-            _ => 0.005 - 0.003 * vel,
-        };
         // (With no tongue a fifth of it at once, with the hardest all.)
         let (own, tongue) = (patch.opens.0, horn.turns.tongue);
         p.bite = match tongue <= 1.0 {
@@ -1977,30 +1923,18 @@ impl Brass {
             false => own + (1.0 - own) * (tongue - 1.0),
         };
         p.opens = patch.opens.1.max(0.001);
-        p.tongue = coef(rate, start);
+        p.tongue = coef(rate, 0.005 - 0.003 * vel);
         // A short note is blown until it has spoken: eight periods of a
         // low note, where that is longer.
         p.short = horn.short.max((8.0 * rate / hz) as u64);
-        p.rise = (gesture / 3).clamp(1, (0.4 * rate) as u64);
         // (Three quarters of the way to the tube's next resonance up,
         // the nearer one: a neighbour is never taken for the note.)
         p.window = (0.75 * ((mode as f32 + 1.0) / mode as f32).ln()).min(0.08);
         p.breath = breath;
         p.t = 0;
-        p.long = gesture.max(1);
+        p.long = if span > 0 { span } else { hold }.max(1);
         p.hold = hold.max(1);
         p.age = clock;
-        // A note is let fall over its last third, a third of a second
-        // at the most.
-        p.fall = match breath {
-            Breath::Fall => (gesture / 3).min((rate / 3.0) as u64),
-            _ => 0,
-        };
-        p.vib.depth_to = if breath == Breath::Sung {
-            VIBRATO.0
-        } else {
-            0.0
-        };
         p.rocks = VIBRATO.1 * (1.0 + 0.05 * j1);
         p.vib.wait = horn.wait;
         let set = hz * set;
@@ -2025,32 +1959,14 @@ impl Brass {
         p.near = p.near_to;
         (p.sliding, p.mode, p.round) = (0, mode, tube.round);
         // (The tongue's stroke sets the lips going, as hard as it is.)
-        // (A rip is let slip in, not struck.)
-        let struck = if breath == Breath::Rip {
-            0.0
-        } else {
-            patch.struck
-        };
-        p.v += struck * horn.turns.tongue * p.apart * TAU * set;
+        p.v += patch.struck * horn.turns.tongue * p.apart * TAU * set;
         // A note tongued on lips that are still blowing: the tongue
         // shuts the breath off first, for a hundredth of a second or two.
         if p.mouth > 1.0 {
             p.shut = horn.shut;
         }
-        match breath {
-            Breath::Rip => {
-                let over = ((0.14 * rate) as u32)
-                    .min(u32::try_from(hold).unwrap_or(u32::MAX))
-                    .max(1);
-                p.hz = set * 0.5;
-                p.glide = 2f32.powf(1.0 / over as f32);
-                p.glide_left = over;
-            }
-            _ => {
-                p.hz = set * (1.0 + 0.003 * j2);
-                p.glide_left = 0;
-            }
-        }
+        p.hz = set * (1.0 + 0.003 * j2);
+        p.glide_left = 0;
         if age > 0 {
             self.enter(age);
         }
@@ -2271,9 +2187,7 @@ crate::restore_fields!(Player {
     t,
     long,
     hold,
-    fall,
     short,
-    rise,
     shut,
     window,
     ahead,

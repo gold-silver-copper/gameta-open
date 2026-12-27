@@ -12,8 +12,7 @@
 //! choir's own vowel is not held still: each singer's mouth drifts a
 //! little of the way towards a neighbouring vowel and back, slowly (once
 //! in three to six seconds), so over a phrase the formants move and no
-//! harmonic sits on one for long. (A vowel asked by name is held as
-//! asked.)
+//! harmonic sits on one for long.
 //!
 //! Over the soft palate a side tube branches off to the nose (a third
 //! of the way from the folds to the lips, as Pink Trombone has it:
@@ -571,13 +570,6 @@ pub enum Sing {
     Legato,
     /// A short "ha", however long the note is written.
     Staccato,
-    /// Begun softly and sung harder as it goes: at its loudest two
-    /// thirds through.
-    Swell,
-    /// On this vowel.
-    On(Vowel),
-    /// Begun on "aah" and turned to "ooh" half way through.
-    Turn,
 }
 
 /// One singer: folds and a tract.
@@ -590,8 +582,6 @@ struct Singer {
     wide: [f32; MOST],
     aim: [f32; MOST],
     to: [f32; MOST],
-    then: [f32; MOST],
-    turns: u64,
     joint: [f32; MOST],
     n: usize,
     looked: u32,
@@ -645,7 +635,6 @@ struct Singer {
     /// folds have caught.
     press: f32,
     effort: f32,
-    swells: bool,
     caught: f32,
     /// Its vibrato: turn, rate (turns a sample), depth (semitones) and
     /// where that is going, samples until it starts; its drift.
@@ -666,22 +655,19 @@ struct Singer {
     /// Its own: cents off, samples late, how fast its folds catch.
     late: u32,
     catches: f32,
-    /// Samples since its note began, those it lasts and has left.
+    /// Samples since its note began, and those it has left.
     t: u64,
-    long: u64,
     hold: u64,
     noise: White,
     level: f32,
     level_to: f32,
     follow: f32,
     /// What evens each vowel's loudness on its tract; the evening as
-    /// it is now (it moves with the tract), where it is going, and
-    /// where it goes when its note turns to its second vowel.
+    /// it is now (it moves with the tract), and where it is going.
     evens: [f32; 4],
     even: f32,
     eased: f32,
     even_to: f32,
-    turned: f32,
     /// The note it sings: which (none: 0), its pitch (MIDI) and how it
     /// was asked; on the choir's clock, when it began and its written
     /// end; whether it was let go before that (a hush).
@@ -719,8 +705,6 @@ impl Singer {
             wide: [1.0; MOST],
             aim: [1.0; MOST],
             to: [1.0; MOST],
-            then: [1.0; MOST],
-            turns: u64::MAX,
             joint: [0.0; MOST],
             n: 8,
             looked: 0,
@@ -761,7 +745,6 @@ impl Singer {
             tilt: 0.0,
             press: 0.0,
             effort: 0.5,
-            swells: false,
             caught: 0.0,
             vib: 0.0,
             vib_rate: 0.0,
@@ -779,7 +762,6 @@ impl Singer {
             late: 0,
             catches: 0.01,
             t: 0,
-            long: 1,
             hold: 0,
             noise: White::new(1),
             level: 0.0,
@@ -789,7 +771,6 @@ impl Singer {
             even: 1.0,
             eased: 1.0,
             even_to: 1.0,
-            turned: 1.0,
             id: 0,
             note: 0.0,
             sing: Sing::Note,
@@ -846,12 +827,7 @@ impl Singer {
     /// One sample of the tract's own rate: what the lips let out.
     fn tick(&mut self, inside: f32) -> f32 {
         let n = self.n.clamp(2, MOST);
-        // The widths move to where they are going (and half way through
-        // a turned note, to the vowel it turns to).
-        if self.t == self.turns {
-            self.to = self.then;
-            self.even_to = self.turned;
-        }
+        // The widths move to where they are going.
         self.looked += 1;
         if self.looked >= LOOKS {
             self.looked = 0;
@@ -910,14 +886,8 @@ impl Singer {
                 self.joints();
             }
         }
-        // The breath: up as the note begins (for a swell, by how far
-        // through it is), out as it ends.
-        let through = self.t as f32 / self.long.max(1) as f32;
-        let pressed = (self.effort * self.led.breath).min(1.0);
-        let effort = match self.swells {
-            true => pressed * (0.35 + 0.65 * (through / 0.67).min(1.0).powi(2)),
-            false => pressed,
-        };
+        // The breath: up as the note begins, out as it ends.
+        let effort = (self.effort * self.led.breath).min(1.0);
         let singing = self.hold > 0 && self.t >= u64::from(self.late);
         let to = if singing { effort } else { 0.0 };
         let speed = if singing {
@@ -1128,13 +1098,10 @@ struct Asked {
     /// rate.
     frames: u64,
     hold: u64,
-    /// The gesture's length (a turn turns halfway through it, a swell
-    /// rises over it) and how far into it the note begins (a note entered
-    /// late), in samples of the tract's rate.
-    long: u64,
+    /// How far into it the note begins (a note entered late), in samples
+    /// of the tract's rate.
     age: u64,
     vowel: Vowel,
-    then: Option<Vowel>,
     /// What a listener gets of a singer of it, before its vowel's
     /// evening.
     level: f32,
@@ -1208,7 +1175,7 @@ fn turns_back(wide: f32) -> f32 {
 /// other, and is evened by this.
 fn rings(inside: f32, n: usize, wide: [f32; MOST], velum: f32) -> f32 {
     let mut s = Singer::new();
-    (s.n, s.wide, s.to, s.then, s.near) = (n, wide, wide, wide, wide);
+    (s.n, s.wide, s.to, s.near) = (n, wide, wide, wide);
     s.aim = wide;
     s.nose(velum);
     (s.level, s.level_to) = (1.0, 1.0);
@@ -1256,37 +1223,27 @@ fn asks(s: &mut Singer, asked: &Asked, inside: f32) {
     s.sang = s.sang.wrapping_add(1);
     s.led = asked.led;
     let who = s.body();
-    let wide = tract(inside, &who, asked.vowel).1;
-    let then = asked.then.map(|v| tract(inside, &who, v).1);
-    s.to = wide;
-    s.then = then.unwrap_or(wide);
+    s.to = tract(inside, &who, asked.vowel).1;
     s.to_hz = asked.hz;
     // (Nobody sings a note twice as hard.)
     let hard = 1.0 + 0.06 * (2.0 * who.today(s.sang, 2) - 1.0);
     s.effort = (asked.effort * hard).clamp(0.0, 1.0);
-    s.swells = asked.sing == Sing::Swell;
-    (s.long, s.hold, s.t) = (asked.long, asked.hold, 0);
-    s.turns = match then {
-        Some(_) => asked.long / 2,
-        None => u64::MAX,
-    };
+    (s.hold, s.t) = (asked.hold, 0);
     let evens = |v: Vowel| s.evens.get(v.at()).copied().unwrap_or(1.0);
     // (The vowel the mouth drifts towards, the singer's own of the two
-    // beside it; none for a vowel asked by name, one that turns, or a
-    // short "ha".)
+    // beside it; none for a short "ha".)
     let [one, other] = asked.vowel.near();
     let near = if who.leans { one } else { other };
     s.near = tract(inside, &who, near).1;
     s.near_even = evens(near);
-    s.drift_to = match (then, asked.sing) {
-        (Some(_), _) | (_, Sing::Staccato | Sing::On(_)) => 0.0,
+    s.drift_to = match asked.sing {
+        Sing::Staccato => 0.0,
         _ => who.roams,
     };
     s.level_to = asked.level;
     s.even_to = evens(asked.vowel);
-    s.turned = evens(asked.then.unwrap_or(asked.vowel));
     (s.note, s.sing) = (asked.note, asked.sing);
-    s.vowel = asked.then.unwrap_or(asked.vowel);
+    s.vowel = asked.vowel;
     s.owner = asked.owner;
     s.gain = asked.gain;
     s.timbre = asked.timbre;
@@ -1332,25 +1289,14 @@ fn shape_singer(s: &mut Singer, inside: f32, vowel: f32) {
         }
         s.even_to = evens(a) + (evens(b) - evens(a)) * t;
     }
-    s.then = s.to;
-    s.turns = u64::MAX;
 }
 
-/// A note entered `asked.age` into its gesture (a seek into it): the
-/// singer is where it would be by then, singing, with no attack: breath
-/// up, folds together, vibrato grown, a turn taken if its moment is past.
+/// A note entered `asked.age` in (a seek into it): the singer is where it
+/// would be by then, singing, with no attack: breath up, folds together,
+/// vibrato grown.
 fn enters(s: &mut Singer, asked: &Asked) {
     s.t = asked.age;
-    if s.turns != u64::MAX && asked.age >= s.turns {
-        s.to = s.then;
-        s.aim = s.then;
-        s.turns = u64::MAX;
-    }
-    let through = s.t as f32 / s.long.max(1) as f32;
-    s.press = match s.swells {
-        true => s.effort * (0.35 + 0.65 * (through / 0.67).min(1.0).powi(2)),
-        false => s.effort,
-    };
+    s.press = s.effort;
     (s.caught, s.late, s.waits) = (1.0, 0, 0);
     (s.hz, s.level, s.depth) = (s.to_hz, s.level_to, s.depth_to);
     (s.going, s.under) = (0.0, 0.0);
@@ -1533,7 +1479,7 @@ impl Singers {
         let mut s = Singer::new();
         let who = self.singers[part * self.count + singer].who;
         let (n, wide) = tract(inside, &who, vowel);
-        (s.n, s.wide, s.to, s.then, s.near) = (n, wide, wide, wide, wide);
+        (s.n, s.wide, s.to, s.near) = (n, wide, wide, wide);
         s.aim = wide;
         (s.level, s.level_to) = (1.0, 1.0);
         s.looked = LOOKS;
@@ -1606,18 +1552,17 @@ impl Singers {
     /// lasting `hold` samples, sung as `sing` says. Who sings it is
     /// settled with the other notes of this sample, as the next is run.
     pub fn play(&mut self, sing: Sing, hz: f32, vel: f32, hold: u64) {
-        self.play_from(sing, hz, vel, hold, 0, 0);
+        self.play_from(sing, hz, vel, hold, 0);
     }
 
-    /// [`Singers::play`] with the gate and the gesture apart: held `hold`
-    /// samples (or until [`Singers::let_go`]), its gesture written `span`
-    /// long (0: the hold), entered `age` samples into it (0: from its
+    /// [`Singers::play`] held `hold` samples (or until
+    /// [`Singers::let_go`]), entered `age` samples into it (0: from its
     /// start).
-    pub fn play_from(&mut self, sing: Sing, hz: f32, vel: f32, hold: u64, span: u64, age: u64) {
+    pub fn play_from(&mut self, sing: Sing, hz: f32, vel: f32, hold: u64, age: u64) {
         self.play_owned(
             sing,
             (hz, vel),
-            (hold, span, age),
+            (hold, age),
             None,
             (1.0, 0.0, 0.0, 1.0, -1.0),
             Led::OWN,
@@ -1631,7 +1576,7 @@ impl Singers {
         &mut self,
         sing: Sing,
         (hz, vel): (f32, f32),
-        (hold, span, age): (u64, u64, u64),
+        (hold, age): (u64, u64),
         owner: Option<u64>,
         (gain, timbre, pitch_semi, vibrato, shape): (f32, f32, f32, f32, f32),
         led: Led,
@@ -1649,11 +1594,6 @@ impl Singers {
             _ => hold,
         }
         .max(1);
-        let (vowel, then) = match sing {
-            Sing::On(vowel) => (vowel, None),
-            Sing::Turn => (Vowel::Aah, Some(Vowel::Ooh)),
-            _ => (choir.vowel, None),
-        };
         let p = if pitch_semi.is_finite() {
             pitch_semi.clamp(-12.0, 12.0)
         } else {
@@ -1667,10 +1607,8 @@ impl Singers {
             effort: choir.effort.0 + (choir.effort.1 - choir.effort.0) * vel,
             frames,
             hold: (frames / u64::from(self.over).max(1)).max(1),
-            long: (if span > 0 { span } else { frames } / u64::from(self.over).max(1)).max(1),
             age: age / u64::from(self.over).max(1),
-            vowel,
-            then,
+            vowel: choir.vowel,
             // What a listener gets of a singer: the lips let out more
             // of a high note than of a low one, and a low voice sings
             // as loud as a high one (found by measuring the parts'
@@ -2248,8 +2186,6 @@ crate::restore_fields!(Singer {
     wide,
     aim,
     to,
-    then,
-    turns,
     joint,
     n,
     looked,
@@ -2285,7 +2221,6 @@ crate::restore_fields!(Singer {
     tilt,
     press,
     effort,
-    swells,
     caught,
     vib,
     vib_rate,
@@ -2303,7 +2238,6 @@ crate::restore_fields!(Singer {
     late,
     catches,
     t,
-    long,
     hold,
     noise,
     level,
@@ -2313,7 +2247,6 @@ crate::restore_fields!(Singer {
     even,
     eased,
     even_to,
-    turned,
     id,
     note,
     sing,

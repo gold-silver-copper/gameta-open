@@ -183,7 +183,7 @@ fn a_clarinet_overblows_a_twelfth() {
     for (patch, n, under) in [(CLARINET, 76.0, 19.0), (CLARINET, 80.0, 19.0)] {
         assert_eq!(patch.resonance(n), 2);
         let shut = WindPatch { vent: 1.0, ..patch };
-        let x = note(shut, Blowing::Swell, n, 0.3, 1.5, 1.5);
+        let x = note(shut, Blowing::Long, n, 0.3, 1.5, 1.5);
         let s = span(&x, 1.0, 1.5);
         let lower = hz(n - under);
         let heard = loudest(s, R, lower * 0.7, hz(n) * 1.3);
@@ -363,31 +363,6 @@ fn a_short_note_is_over_while_a_long_one_is_blown() {
     }
 }
 
-#[test]
-fn a_swell_grows_and_arrives_at_the_note() {
-    for (which, patch) in BLOWN.iter().enumerate() {
-        let n = middle(patch);
-        let long = note(*patch, Blowing::Long, n, 0.7, 2.0, 2.0);
-        let swell = note(*patch, Blowing::Swell, n, 0.7, 2.0, 2.0);
-        let at = [
-            level(&swell, 0.2, 0.4),
-            level(&swell, 0.6, 0.8),
-            level(&swell, 1.0, 1.2),
-            level(&swell, 1.6, 1.9),
-        ];
-        assert!(
-            at[0] < at[1] && at[1] < at[2] && at[2] <= at[3] + 0.2 && at[0] < at[3] - 2.5,
-            "{which}: a swell at {at:?} dB"
-        );
-        let arrived = level(&long, 1.6, 1.9);
-        assert!(
-            (at[3] - arrived).abs() < 1.0,
-            "{which}: {} against {arrived}",
-            at[3]
-        );
-    }
-}
-
 /// Two notes, the second a major second up half a second in, `how`:
 /// the least a hundredth of a second gets across the join against the
 /// level before it, and how far off the second note is.
@@ -423,119 +398,6 @@ fn a_slur_is_one_breath_and_a_tongued_note_a_new_one() {
     let alone = note(FLUTE, Blowing::Slur, 72.0, 0.6, 0.6, 0.6);
     let plain = note(FLUTE, Blowing::Long, 72.0, 0.6, 0.6, 0.6);
     assert_eq!(alone, plain);
-}
-
-/// A note sung (cantabile) is begun gently and held with vibrato, the
-/// breath rocking five times a second, once it has been held a quarter
-/// of a second; a plain note is straight.
-#[test]
-fn a_sung_note_is_begun_gently_and_has_vibrato_once_held() {
-    for (which, patch) in BLOWN.iter().enumerate() {
-        let n = middle(patch);
-        let plain = note(*patch, Blowing::Long, n, 0.7, 2.0, 2.0);
-        let sung = note(*patch, Blowing::Sung, n, 0.7, 2.0, 2.0);
-        let (early, held) = (level(&sung, 0.04, 0.12), level(&sung, 1.0, 2.0));
-        assert!(
-            early < level(&plain, 0.04, 0.12) - 1.0,
-            "{which}: sung begins at {early}, plain at {}",
-            level(&plain, 0.04, 0.12)
-        );
-        assert!(
-            (held - level(&plain, 1.0, 2.0)).abs() < 1.0,
-            "{which}: {held}"
-        );
-        let rocks = |x: &[f32]| {
-            let (most, least) = swing(x, 1.0, 2.0, 0.02);
-            most - least
-        };
-        assert!(
-            rocks(&sung) > 1.5,
-            "{which}: a sung note rocks {} dB",
-            rocks(&sung)
-        );
-        assert!(
-            rocks(&plain) < 0.7,
-            "{which}: a plain note rocks {} dB",
-            rocks(&plain)
-        );
-        // (Five times a second: the level crosses its middle ten times.)
-        let levels: Vec<f32> = (0..50)
-            .map(|k| level(&sung, 1.0 + k as f32 * 0.02, 1.02 + k as f32 * 0.02))
-            .collect();
-        let mid = levels.iter().sum::<f32>() / 50.0;
-        let crossings = levels
-            .windows(2)
-            .filter(|w| (w[0] - mid) * (w[1] - mid) < 0.0)
-            .count();
-        assert!(
-            (8..=12).contains(&crossings),
-            "{which}: {crossings} crossings a second"
-        );
-    }
-}
-
-/// A rolling tongue breaks the breath some 26 times a second.
-#[test]
-fn a_flutter_breaks_the_breath() {
-    for (which, patch) in BLOWN.iter().enumerate() {
-        let n = middle(patch);
-        let x = note(*patch, Blowing::Flutter, n, 0.7, 1.5, 1.5);
-        let plain = note(*patch, Blowing::Long, n, 0.7, 1.5, 1.5);
-        // (The level in windows of 12 ms, a step of 6 ms.)
-        let levels: Vec<f32> = (0..125)
-            .map(|k| level(&x, 0.6 + k as f32 * 0.006, 0.612 + k as f32 * 0.006))
-            .collect();
-        let mid = levels.iter().sum::<f32>() / levels.len() as f32;
-        let ups = levels
-            .windows(2)
-            .filter(|w| w[0] < mid && w[1] >= mid)
-            .count();
-        // (0.75 s: 19 or 20 rolls.)
-        assert!((16..=23).contains(&ups), "{which}: {ups} rolls in 0.75 s");
-        let (most, least) = levels
-            .iter()
-            .fold((f32::MIN, f32::MAX), |(a, b), l| (a.max(*l), b.min(*l)));
-        assert!(
-            most - least > 2.0,
-            "{which}: a flutter of {} dB",
-            most - least
-        );
-        assert!(level(&x, 0.6, 1.4) < level(&plain, 0.6, 1.4), "{which}");
-    }
-}
-
-/// A cut: the note begins on the hole two semitones up, for a twentieth
-/// of a second, and is then the note. At the top of the range, where
-/// there is no hole above, it is a plain note.
-#[test]
-fn a_cut_begins_a_step_above() {
-    for (which, patch) in FAMILY.iter().enumerate() {
-        let n = middle(patch) + 3.0;
-        // (A piper's cut is on a pipe that sounds already: a chanter's
-        // is heard after the note under it; the others' from silence.)
-        let mut wind = Wind::new(R, *patch, 7);
-        if patch.bag {
-            wind.play(Blowing::Long, hz(n - 2.0), 0.7, (0.5 * R) as u64);
-            take((0.5 * R) as usize, || wind.run());
-        }
-        wind.play(Blowing::Cut, hz(n), 0.7, R as u64);
-        let x = take(R as usize, || wind.run());
-        let early = loudest(span(&x, 0.01, 0.045), R, hz(n) * 0.8, hz(n) * 1.4);
-        let up = 1200.0 * (early / hz(n)).log2();
-        assert!(
-            (100.0..300.0).contains(&up),
-            "{which}: a cut begins {up} cents over the note"
-        );
-        let off = cents(span(&x, 0.3, 1.0), hz(n));
-        assert!(off.abs() < 5.0, "{which}: {off} cents after a cut");
-        let top = patch.range().1;
-        let cut = note(*patch, Blowing::Cut, top, 0.7, 0.5, 0.5);
-        assert_eq!(
-            cut,
-            note(*patch, Blowing::Long, top, 0.7, 0.5, 0.5),
-            "{which}"
-        );
-    }
 }
 
 /// A chanter's breath is the bag's: no note is softer than another, a
@@ -575,19 +437,11 @@ fn a_chanter_is_blown_from_its_bag() {
         "two notes on one chanter"
     );
     assert_eq!(both, note(CHANTER, Blowing::Long, 74.0, 0.7, 1.0, 1.0));
-    // Its breath is the bag's whatever the player asks: a short note, a
-    // sung one, a swell, a rolling tongue are the note; a cut is a cut.
+    // Its breath is the bag's whatever the player asks.
     let plain = note(CHANTER, Blowing::Long, 72.0, 0.7, 0.8, 1.0);
-    for how in [
-        Blowing::Staccato,
-        Blowing::Sung,
-        Blowing::Swell,
-        Blowing::Flutter,
-        Blowing::Slur,
-    ] {
+    for how in [Blowing::Staccato, Blowing::Slur] {
         assert_eq!(note(CHANTER, how, 72.0, 0.7, 0.8, 1.0), plain, "{how:?}");
     }
-    assert_ne!(note(CHANTER, Blowing::Cut, 72.0, 0.7, 0.8, 1.0), plain);
 }
 
 #[test]
@@ -704,12 +558,12 @@ fn the_same_seed_is_the_same_sound_at_any_rate_and_nonsense_stays_finite() {
             let (low, _) = patch.range();
             wind.play(Blowing::Slur, hz(low + 3.0), f32::NAN, u64::MAX);
             wind.play(Blowing::Long, f32::NAN, 0.5, 100);
-            wind.play(Blowing::Cut, f32::INFINITY, 0.5, 100);
-            wind.play(Blowing::Flutter, -440.0, 2.0, 0);
-            wind.play(Blowing::Sung, hz(low + 5.0), -3.0, 0);
+            wind.play(Blowing::Long, f32::INFINITY, 0.5, 100);
+            wind.play(Blowing::Staccato, -440.0, 2.0, 0);
+            wind.play(Blowing::Long, hz(low + 5.0), -3.0, 0);
             wind.choke();
             wind.play(Blowing::Slur, hz(low + 7.0), 9.0, u64::MAX);
-            wind.play(Blowing::Swell, hz(low + 8.0), 1.0, u64::MAX);
+            wind.play(Blowing::Long, hz(low + 8.0), 1.0, u64::MAX);
             assert!(
                 take(3000, || wind.run())
                     .iter()
@@ -852,17 +706,16 @@ fn edge(x: &[f32]) -> f32 {
 /// How a note starts. A tongued flute chiffs: for its first fiftieth
 /// of a second there is the jet's noise and no tone yet (as fast as
 /// noise is, three times the steady note or more; heard, within 30 dB
-/// of the note), and a note sung, begun gently, has less of it. A
+/// of the note). A
 /// tongued clarinet chirps: the breath held behind the tongue is let go
 /// harder than a soft note is held, so the note begins brighter than it
-/// stays and a little over its level, and a note sung does not. (An
+/// stays and a little over its level. (An
 /// oboe has neither: its breath gathers.)
 #[test]
 fn a_tongued_note_starts_with_a_chiff_or_a_chirp() {
     for (which, patch) in [FLUTE, BANSURI, NEY].iter().enumerate() {
         for n in [patch.range().0 + 5.0, middle(patch)] {
             let tongued = note(*patch, Blowing::Long, n, 0.3, 1.0, 1.0);
-            let sung = note(*patch, Blowing::Sung, n, 0.3, 1.0, 1.0);
             let (start, steady) = (
                 edge(span(&tongued, 0.0, 0.02)),
                 edge(span(&tongued, 0.6, 1.0)),
@@ -876,16 +729,10 @@ fn a_tongued_note_starts_with_a_chiff_or_a_chirp() {
                 chiff > held - 30.0,
                 "{which}: {n}: a chiff at {chiff} dB, the note at {held}"
             );
-            let gentle = level(&sung, 0.0, 0.02);
-            assert!(
-                gentle < chiff - 3.0,
-                "{which}: {n}: sung starts at {gentle} dB, tongued {chiff}"
-            );
         }
     }
     for n in [55.0, 60.0, 66.0] {
         let tongued = note(CLARINET, Blowing::Long, n, 0.3, 1.0, 1.0);
-        let sung = note(CLARINET, Blowing::Sung, n, 0.3, 1.0, 1.0);
         let (start, steady) = (
             edge(span(&tongued, 0.0, 0.04)),
             edge(span(&tongued, 0.6, 1.0)),
@@ -898,11 +745,6 @@ fn a_tongued_note_starts_with_a_chiff_or_a_chirp() {
         assert!(
             pushed > held + 1.0,
             "clarinet {n}: begins at {pushed} dB, held {held}"
-        );
-        let gentle = level(&sung, 0.02, 0.06);
-        assert!(
-            gentle < level(&sung, 0.6, 1.0),
-            "clarinet {n}: sung begins at {gentle} dB"
         );
     }
 }

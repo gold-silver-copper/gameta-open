@@ -24,6 +24,31 @@ fn note(choir: Choir, sing: Sing, note: f32, vel: f32, held: f32, seconds: f32) 
     take((seconds * R) as usize, || singers.run())
 }
 
+/// The same choir on `vowel`.
+fn vowelled(vowel: Vowel, choir: Choir) -> Choir {
+    Choir { vowel, ..choir }
+}
+
+/// `seconds` of a note begun on "aah" and turned to "ooh" half way
+/// through, as a page's `vowel` asks it.
+fn turned(choir: Choir, note: f32, seconds: f32) -> Vec<f32> {
+    let mut singers = Singers::new(R, choir, 1);
+    let asked = (1.0, 0.0, 0.0, 1.0, 0.0);
+    singers.play_owned(
+        Sing::Note,
+        (hz(note), 0.7),
+        ((seconds * R) as u64, 0),
+        Some(1),
+        asked,
+        Led::OWN,
+    );
+    let half = (0.5 * seconds * R) as usize;
+    let mut x = take(half, || singers.run());
+    singers.express_owner(1, 0.0, 1.0, 0.0, 1.0, 2.0);
+    x.extend(take(half, || singers.run()));
+    x
+}
+
 use super::span;
 
 use super::span_level as level;
@@ -175,7 +200,7 @@ fn the_formants_stay_where_they_are_as_the_pitch_changes() {
     let (rate, ring) = singers.rings(0, 0, Vowel::Aah, 4096);
     let f1 = formants(rate, &ring)[0];
     for n in [45.0, 50.0, 57.0] {
-        let x = note(choir, Sing::On(Vowel::Aah), n, 0.8, 4.0, 4.0);
+        let x = note(vowelled(Vowel::Aah, choir), Sing::Note, n, 0.8, 4.0, 4.0);
         let s = span(&x, 1.0, 4.0);
         let f = hz(n);
         let top = (1000.0 / f) as usize;
@@ -208,7 +233,7 @@ fn the_formants_stay_where_they_are_as_the_pitch_changes() {
 fn a_vowel_change_moves_the_formants_through_what_lies_between() {
     let choir = alone(Choir::CHANT);
     let (n, f) = (50.0, hz(50.0));
-    let x = note(choir, Sing::Turn, n, 0.7, 2.0, 2.0);
+    let x = turned(choir, n, 2.0);
     let at = |t: f32| bright(span(&x, t, t + 0.04), f);
     let (aah, ooh) = (at(0.6), at(1.6));
     assert!(aah > 1.5 * ooh, "aah at {aah} Hz, ooh at {ooh}");
@@ -227,7 +252,7 @@ fn a_vowel_change_moves_the_formants_through_what_lies_between() {
     // the way. (Two fixed sounds faded across have the one's strongest
     // or the other's and nothing between.)
     let low = hz(43.0);
-    let x = note(choir, Sing::Turn, 43.0, 0.7, 2.0, 2.0);
+    let x = turned(choir, 43.0, 2.0);
     let peak = |t: f32| {
         let s = span(&x, t, t + 0.04);
         let harmonics = (200.0 / low).ceil() as usize..=(1000.0 / low) as usize;
@@ -252,12 +277,12 @@ fn a_vowel_change_moves_the_formants_through_what_lies_between() {
     // And the vowels a choir is asked for are heard: an "aah" is
     // brighter than an "oh", an "oh" than an "ooh"; an "eeh" has more
     // around 2 kHz than an "ooh".
-    let on = |vowel: Vowel| note(choir, Sing::On(vowel), n, 0.7, 2.0, 2.0);
+    let sung = |vowel: Vowel| note(vowelled(vowel, choir), Sing::Note, n, 0.7, 2.0, 2.0);
     let (a, o, u, e) = (
-        on(Vowel::Aah),
-        on(Vowel::Oh),
-        on(Vowel::Ooh),
-        on(Vowel::Eeh),
+        sung(Vowel::Aah),
+        sung(Vowel::Oh),
+        sung(Vowel::Ooh),
+        sung(Vowel::Eeh),
     );
     let b = |x: &[f32]| bright(span(x, 0.8, 2.0), f);
     assert!(
@@ -545,10 +570,9 @@ fn a_glide_has_no_second_attack() {
     assert_eq!(lone, note(one, Sing::Note, 50.0, 0.6, 0.5, 0.5));
 }
 
-/// A short "ha" is over while a note is held; a swell grows to the
-/// note.
+/// A short "ha" is over while a note is held.
 #[test]
-fn a_short_note_is_short_and_a_swell_grows() {
+fn a_short_note_is_short() {
     for choir in CHOIRS {
         let n = choir.range().0 + 12.0;
         let long = note(choir, Sing::Note, n, 0.6, 1.5, 1.5);
@@ -560,19 +584,6 @@ fn a_short_note_is_short_and_a_swell_grows() {
             "{}",
             level(&short, 0.03, 0.2)
         );
-        // (One singer: several are now with and now against each other.)
-        let one = alone(choir);
-        let swell = note(one, Sing::Swell, n, 0.6, 3.0, 3.0);
-        let at = [
-            level(&swell, 0.3, 0.6),
-            level(&swell, 1.0, 1.3),
-            level(&swell, 2.2, 2.9),
-        ];
-        assert!(
-            at[0] < at[1] && at[1] < at[2] && at[0] < at[2] - 3.0,
-            "{at:?}"
-        );
-        assert!((at[2] - level(&note(one, Sing::Note, n, 0.6, 3.0, 3.0), 2.2, 2.9)).abs() < 1.0);
     }
 }
 
@@ -632,11 +643,11 @@ fn any_rate_and_nonsense_stay_finite_in_tune_and_without_a_steady_part() {
             let low = choir.range().0;
             singers.play(Sing::Legato, hz(low + 3.0), f32::NAN, u64::MAX);
             singers.play(Sing::Note, f32::NAN, 0.5, 100);
-            singers.play(Sing::Turn, f32::INFINITY, 0.5, 100);
-            singers.play(Sing::Swell, -440.0, 2.0, 0);
+            singers.play(Sing::Note, f32::INFINITY, 0.5, 100);
+            singers.play(Sing::Note, -440.0, 2.0, 0);
             singers.play(Sing::Staccato, hz(low + 5.0), -3.0, 0);
-            singers.play(Sing::Turn, hz(low + 7.0), 9.0, u64::MAX);
-            singers.play(Sing::On(Vowel::Eeh), hz(low + 9.0), 1.0, 1);
+            singers.play(Sing::Note, hz(low + 7.0), 9.0, u64::MAX);
+            singers.play(Sing::Note, hz(low + 9.0), 1.0, 1);
             assert!(
                 take(3000, || singers.run())
                     .iter()
@@ -990,8 +1001,13 @@ fn singers_go_from_a_chord_to_the_next_without_a_step() {
 fn the_vowels_are_as_loud_as_each_other() {
     let mut sums = [0.0f32; 4];
     for n in [38.0, 43.0, 48.0, 53.0, 57.0, 62.0, 67.0, 72.0, 79.0] {
-        let levels =
-            VOWELS.map(|v| level(&note(Choir::CHOIR, Sing::On(v), n, 0.7, 3.0, 3.0), 1.0, 3.0));
+        let levels = VOWELS.map(|v| {
+            level(
+                &note(vowelled(v, Choir::CHOIR), Sing::Note, n, 0.7, 3.0, 3.0),
+                1.0,
+                3.0,
+            )
+        });
         println!("vowels: note {n}: aah, ooh, eeh, oh at {levels:?} dB");
         sums = [0, 1, 2, 3].map(|k| sums[k] + levels[k] / 9.0);
     }
@@ -1190,8 +1206,8 @@ fn a_turned_vowel_ends_as_loud_as_the_vowel_it_turns_to() {
         (Choir::CHOIR, 64.0),
         (Choir::CHANT, 50.0),
     ] {
-        let turned = note(choir, Sing::Turn, n, 0.7, 6.0, 6.0);
-        let ooh = note(choir, Sing::On(Vowel::Ooh), n, 0.7, 6.0, 6.0);
+        let turned = turned(choir, n, 6.0);
+        let ooh = note(vowelled(Vowel::Ooh, choir), Sing::Note, n, 0.7, 6.0, 6.0);
         let (a, b) = (level(&turned, 4.0, 6.0), level(&ooh, 4.0, 6.0));
         assert!(
             (a - b).abs() < 2.0,
@@ -1203,24 +1219,16 @@ fn a_turned_vowel_ends_as_loud_as_the_vowel_it_turns_to() {
 /// A held vowel moves: one singer's "aah" held four seconds has the
 /// middle of its power (where its formants are, read over 0.6 s at a
 /// time: a few turns of its vibrato) moved from where it was a second
-/// in by a twentieth and more, ten times as far as the same "aah" asked
-/// for by name moves it (held as asked: only its vibrato and its breath
-/// move it).
+/// in by a twentieth and more.
 #[test]
-fn a_held_vowel_drifts_and_one_asked_by_name_holds() {
+fn a_held_vowel_drifts() {
     let one = alone(Choir::CHOIR);
-    let moved = |sing: Sing| {
-        let x = note(one, sing, 55.0, 0.7, 4.0, 4.0);
-        let at = |from: f32| spectrum(span(&x, from, from + 0.6), R, 0.0).0;
-        let first = at(1.0);
-        let later = [1.6, 2.2, 2.8, 3.4].map(|t| (at(t) / first).ln().abs());
-        later.into_iter().fold(0.0, f32::max)
-    };
-    let (drifts, holds) = (moved(Sing::Note), moved(Sing::On(Vowel::Aah)));
-    assert!(
-        drifts > 0.05 && drifts > 10.0 * holds,
-        "held, its brightness moves {drifts} (a log), asked by name {holds}"
-    );
+    let x = note(one, Sing::Note, 55.0, 0.7, 4.0, 4.0);
+    let at = |from: f32| spectrum(span(&x, from, from + 0.6), R, 0.0).0;
+    let first = at(1.0);
+    let later = [1.6, 2.2, 2.8, 3.4].map(|t| (at(t) / first).ln().abs());
+    let drifts = later.into_iter().fold(0.0, f32::max);
+    assert!(drifts > 0.05, "held, its brightness moves {drifts} (a log)");
 }
 
 /// A choir comes in together, not as one: the singers of a part each
@@ -1334,7 +1342,7 @@ fn a_growl_is_an_octave_under_and_no_louder() {
             },
             ..alone(Choir::CHANT)
         };
-        note(choir, Sing::On(Vowel::Aah), 46.0, 0.7, 3.0, 3.0)
+        note(vowelled(Vowel::Aah, choir), Sing::Note, 46.0, 0.7, 3.0, 3.0)
     };
     let under = |x: &[f32]| {
         let (s, f) = (span(x, 1.0, 3.0), hz(46.0));
@@ -1370,8 +1378,8 @@ fn a_mans_strong_note_rings() {
     };
     let men: Vec<(f32, f32)> = (0..9)
         .map(|k| {
-            let mut singers = Singers::new(R, solo, 2 * k + 1);
-            singers.play(Sing::On(Vowel::Aah), hz(57.0), 1.0, (2.0 * R) as u64);
+            let mut singers = Singers::new(R, vowelled(Vowel::Aah, solo), 2 * k + 1);
+            singers.play(Sing::Note, hz(57.0), 1.0, (2.0 * R) as u64);
             let x = ran(&mut singers, 1.5);
             let s = span(&x, 0.7, 1.5);
             let power = |from: usize, to: usize| -> f32 {

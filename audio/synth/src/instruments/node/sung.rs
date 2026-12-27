@@ -4,8 +4,7 @@
 //! and voice-lead smoothly across legato lines.
 //!
 //! **Hit:** a [`Sung`]: a pitch and how it is sung ([`Sing`]: a note, a
-//! legato, staccato, a swell, a turn, or on a vowel of its own: aah, ooh,
-//! eeh, oh).
+//! legato, staccato).
 //!
 //! **Ownership:** each note occurrence owns the singers assigned to it.
 //! Simultaneous chord tones share the choir's fixed headcount; a legato
@@ -17,7 +16,7 @@
 //!
 //! **Ports:** per note `PITCH` (semitones), `GAIN` (dB), `TIMBRE` (a tilt:
 //! -1 dark, 1 bright), `VIBRATO` (times the singers' own depth) and `VOWEL`
-//! (under 0 the hit's own; 0 to 3 through aah, oh, ooh and eeh, and
+//! (under 0 the choir's own; 0 to 3 through aah, oh, ooh and eeh, and
 //! between: a held note's mouths move there), and how its singers are led
 //! ([`Led`]): `BREATH`, `AIR`, `GROWL`, `VIBRATO_SPEED` and `UNSTEADY` while
 //! it is held, `SLIDE`, `SCOOP`, `ATTACK` and `SIZE` where it begins. A page
@@ -156,12 +155,6 @@ impl Listed for Choirs {
             ("note", n),
             ("legato", n.sing(Sing::Legato)),
             ("staccato", n.sing(Sing::Staccato)),
-            ("swell", n.sing(Sing::Swell)),
-            ("turn", n.sing(Sing::Turn)),
-            ("aah", n.sing(Sing::On(Vowel::Aah))),
-            ("ooh", n.sing(Sing::On(Vowel::Ooh))),
-            ("eeh", n.sing(Sing::On(Vowel::Eeh))),
-            ("oh", n.sing(Sing::On(Vowel::Oh))),
         ]
     }
 
@@ -252,7 +245,6 @@ impl Node for ChoirsNode {
                     What::On {
                         hit,
                         velocity,
-                        span,
                         elapsed,
                         ..
                     } => {
@@ -264,7 +256,7 @@ impl Node for ChoirsNode {
                         self.singers.play_owned(
                             s.sing,
                             (dsp::hz(s.pitch), velocity),
-                            (HELD, span, elapsed),
+                            (HELD, elapsed),
                             Some(e.occ.0),
                             (level, timbre, pitch, vibrato, vowel),
                             led(cx, e.occ, i),
