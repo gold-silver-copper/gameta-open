@@ -499,7 +499,7 @@ fn variety(w: &'static str) -> Vec<String> {
 #[test]
 #[ignore = "a report, run by hand"]
 fn worlds_a_report() {
-    let (said, _) = marks();
+    let (_, said, _) = marks(&MINE);
     let mut out = said;
     out.push("VARIETY over 60 songs a world (500..559)".into());
     for w in MINE {

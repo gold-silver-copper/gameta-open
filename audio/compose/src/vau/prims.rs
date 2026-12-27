@@ -512,7 +512,7 @@ fn handed(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
 }
 
 /// `what` as the last operand of the call `how` is waiting to be.
-fn given_last(how: &Node, what: Node) -> Node {
+pub(super) fn given_last(how: &Node, what: Node) -> Node {
     let mut all = match how.list() {
         Some(l) if how.head().is_some_and(|h| h != "vau") => l.to_vec(),
         _ => vec![how.clone()],

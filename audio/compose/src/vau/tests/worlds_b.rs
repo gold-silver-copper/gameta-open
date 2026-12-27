@@ -3,7 +3,7 @@
 //! instruments or tempo), and held to the shared marks agreed in
 //! ~/code/notes/gameta-open/vau/better/worlds-a.md and worlds-b.md.
 
-use super::worlds_a::{Of, played, shelf_for, theme, written};
+use super::worlds_a::{Of, played, shelf_for, written};
 use crate::pattern::time::Q;
 use crate::vau::music::What;
 use crate::vau::read::{Form, Node, page, read};
