@@ -9,7 +9,7 @@ use super::read::{Form, Node};
 use crate::pattern::time::Q;
 use crate::pattern::tower::genre::Sound;
 use std::sync::OnceLock;
-use synth::instruments::{Family, Kind};
+use synth::instruments::{Family, Kind, Model};
 
 /// What can be heard of an instrument.
 #[derive(Clone, Debug)]
@@ -68,7 +68,7 @@ fn heard(i: Instrument) -> (&'static str, bool, bool, bool) {
         Sound::SawPad => ("synths", true, false, true),
         Sound::SawLead => ("synths", true, true, true),
         Sound::Acid => ("synths", true, true, false),
-        Sound::Lute(_) | Sound::Koto | Sound::Sitar | Sound::Pluck | Sound::Upright => {
+        Sound::Lute(_) | Sound::Sitar | Sound::Pluck | Sound::Upright => {
             ("plucked", false, true, true)
         }
         Sound::Bars(p) if p.family == Family::Gong => ("gongs", false, true, true),
@@ -81,6 +81,9 @@ fn heard(i: Instrument) -> (&'static str, bool, bool, bool) {
         Sound::PipePad => ("organs", true, false, true),
         Sound::Pipes | Sound::Wheels => ("organs", true, true, true),
         Sound::Wood(_) => ("woods", true, true, true),
+        Sound::Wave(_) => ("synths", true, false, true),
+        Sound::Struck(m) => ("synths", m != Model::Stab, true, m.chordal()),
+        Sound::Chip(_) => ("synths", true, true, false),
         Sound::Hand(p) => ("hands", !p.struck(), true, !p.mono()),
         Sound::Violin | Sound::Viola | Sound::Cello => bowed,
         Sound::BowedLow => ("bowed", true, false, true),
