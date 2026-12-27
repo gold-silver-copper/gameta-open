@@ -109,8 +109,7 @@ impl Setup {
     /// it.
     pub fn held(self) -> Setup {
         let d = Setup::STAGE;
-        let to =
-            |x: f32, lo: f32, hi: f32, or: f32| if x.is_finite() { x.clamp(lo, hi) } else { or };
+        let to = crate::held;
         Setup {
             hammer: to(self.hammer, 0.25, 4.0, d.hammer),
             strike: to(self.strike, PLACES.0, PLACES.1, d.strike),
@@ -572,11 +571,7 @@ impl Tines {
             ..self.setup
         }
         .held();
-        let vel = if vel.is_finite() {
-            vel.clamp(0.0, 1.0)
-        } else {
-            0.0
-        };
+        let vel = crate::unit(vel);
         let Some(key) = Tines::key_of(note).and_then(|k| self.keys.get_mut(k)) else {
             return false;
         };
@@ -827,8 +822,7 @@ impl Key {
     }
 
     fn express(&mut self, (bend, level, tilt): (f32, f32, f32), rate: f64, setup: &Setup) {
-        let held =
-            |x: f32, lo: f32, hi: f32, or: f32| if x.is_finite() { x.clamp(lo, hi) } else { or };
+        let held = crate::held;
         self.level = held(level, 0.0, 16.0, 1.0);
         self.tilt = held(tilt, -1.0, 1.0, 0.0);
         let bend = held(bend, -BENDS, BENDS, 0.0);

@@ -7,9 +7,8 @@
 //! fingerboard, by the bridge, a rest stroke, an upstroke, a rasgueado; on a
 //! neck a slide or a hammer-on; on the guitar a golpe, the hand struck flat on
 //! its top: no string plucked, its pitch nothing).
-//! Notes on the same course replace what was sounding there (a steal,
-//! counted, as is a note past the song's pool: the hand lets the oldest go);
-//! chords struck on one frame strum across courses; a slide or hammer-on hands the nearest
+//! Notes on the same course replace what was sounding there; chords struck on
+//! one frame strum across courses; a slide or hammer-on hands the nearest
 //! ringing course within a hand's reach to the new note with no new stroke.
 //! A lute with no neck refuses slides and hammer-ons when the song is built.
 //! A note rings until its `Off`, then the hand stops its course.
@@ -40,13 +39,11 @@
 //!
 //! **Outputs:** one stereo pair.
 
-use super::voices::{SETTLE_FRAMES, SETTLE_LEVEL};
-use super::{Listed, Outs, gain};
+use super::Listed;
+use super::whole::{Instrument, On, Whole, shade};
 use crate::instruments::{Family as Group, Kind as Role};
-use crate::song::{
-    Activity, Class, Db, Node, Occurrence, Port, Prepare, Ratio, Run, Semitones, Shape, What,
-};
-use dsp::{Idiophone, Lute, Neck, Pluck, Restore, Stick, Stroke};
+use crate::song::{Class, Db, Occurrence, Port, Ratio, Run, Semitones, Shape};
+use dsp::{Idiophone, Lute, Neck, Pluck, Stick, Stroke};
 
 /// What a note held until its `Off` is played as: longer than any song.
 const HELD: u64 = u64::MAX / 4;
@@ -149,7 +146,7 @@ crate::song::kind!(Lutes {
         class: Class::Voice,
         ..Shape::default()
     },
-    make: |l, prep| LutesNode::new(l, prep),
+    make: |l, prep| Whole::new(dsp::Plucked::new(prep.rate as f32, l.preset.lute, l.seed), prep.pool),
     playable: |p| p.pitch.is_finite() && (0.0..=127.0).contains(&p.pitch),
     plays: |l, p| {
         let (lo, hi) = l.preset.lute.range();
@@ -212,110 +209,43 @@ impl Listed for Lutes {
     }
 }
 
-/// One persistent lute node backed by a single [`dsp::Plucked`].
-pub struct LutesNode {
-    lute: dsp::Plucked,
-    made: dsp::Plucked,
-    silent: u32,
-    settled: bool,
-    out: Outs<2>,
-}
+impl Instrument for dsp::Plucked {
+    type Hit = Plucked;
 
-impl LutesNode {
-    fn new(l: &Lutes, prep: Prepare) -> LutesNode {
-        let mut lute = dsp::Plucked::new(prep.rate as f32, l.preset.lute, l.seed);
-        lute.hand(prep.pool);
-        LutesNode {
-            made: lute.clone(),
-            lute,
-            silent: 0,
-            settled: true,
-            out: Outs::new(),
-        }
-    }
-}
-
-/// A lute note's own bend, linear gain, and timbre at frame `at`.
-fn lute_shade(cx: &Run<'_>, occ: Occurrence, at: usize) -> (f32, f32, f32) {
-    let pitch = cx.note_value(occ, Lutes::PITCH).at(at);
-    let level = gain(cx.note_value(occ, Lutes::GAIN).at(at));
-    let timbre = cx.note_value(occ, Port::<Lutes, Ratio>::new(2)).at(at);
-    (pitch, level, timbre)
-}
-
-/// Applies per-note expression to every course held by `owner` (or all held courses).
-fn express_lute(lute: &mut dsp::Plucked, cx: &Run<'_>, owner: Option<u64>, at: usize) {
-    for k in 0..lute.courses_total() {
-        let Some(held) = lute.held_by(k) else {
-            continue;
-        };
-        if owner.is_none_or(|o| o == held) {
-            let (pitch, level, timbre) = lute_shade(cx, Occurrence(held), at);
-            lute.express_course(k, pitch, level, timbre);
-        }
-    }
-}
-
-impl Node for LutesNode {
-    fn reset(&mut self) {
-        self.lute.restore(&self.made);
-        (self.silent, self.settled) = (0, true);
+    fn strike(&mut self, cx: &Run<'_>, hit: &Plucked, on: On) {
+        let (bend, level, timbre) = shade::<Lutes>(cx, on.occ, on.at);
+        let (hz, owner) = (dsp::hz(hit.pitch), Some(on.occ.0));
+        self.play_at(
+            hit.pluck,
+            hz,
+            on.velocity,
+            HELD,
+            owner,
+            (level, timbre, bend),
+        );
     }
 
-    fn run(&mut self, cx: &mut Run<'_>) -> Activity {
-        let n = cx.frames();
-        let events = cx.events();
-        let mut next = 0;
-        let mut steals = 0u32;
-        for i in 0..n {
-            while let Some(e) = events.get(next).filter(|e| e.at as usize <= i) {
-                next += 1;
-                match e.what {
-                    What::On { hit, velocity, .. } => {
-                        let Some(p) = cx.hit::<Plucked>(hit) else {
-                            continue;
-                        };
-                        self.settled = false;
-                        let (bend, level, timbre) = lute_shade(cx, e.occ, i);
-                        let hz = dsp::hz(p.pitch);
-                        let owner = Some(e.occ.0);
-                        let shade = (level, timbre, bend);
-                        self.lute.play_at(p.pluck, hz, velocity, HELD, owner, shade);
-                    }
-                    What::Off => {
-                        express_lute(&mut self.lute, cx, Some(e.occ.0), i);
-                        self.lute.release_note(e.occ.0);
-                    }
-                    What::Onset { .. } => {}
-                }
+    fn release(&mut self, cx: &Run<'_>, occ: Occurrence, at: usize) {
+        self.hold(cx, at);
+        self.release_note(occ.0);
+    }
+
+    fn hold(&mut self, cx: &Run<'_>, at: usize) {
+        for k in 0..self.courses_total() {
+            if let Some(held) = self.held_by(k) {
+                let (bend, level, timbre) = shade::<Lutes>(cx, Occurrence(held), at);
+                self.express_course(k, bend, level, timbre);
             }
-            express_lute(&mut self.lute, cx, None, i);
-            let y = if self.settled { 0.0 } else { self.lute.run() };
-            if !self.settled {
-                let quiet = y.abs() < SETTLE_LEVEL && self.lute.quiet();
-                self.silent = if quiet {
-                    self.silent.saturating_add(1)
-                } else {
-                    0
-                };
-                if self.silent >= SETTLE_FRAMES {
-                    self.lute.restore(&self.made);
-                    (self.silent, self.settled) = (0, true);
-                }
-            }
-            self.out.put(0, i, y);
-            self.out.put(1, i, y);
         }
-        steals = steals.saturating_add(self.lute.steals());
-        for _ in 0..steals {
-            cx.steal();
-        }
-        self.out.send(cx);
-        if self.settled {
-            Activity::Dormant
-        } else {
-            Activity::Advance
-        }
+    }
+
+    fn frame(&mut self) -> (f32, f32) {
+        let y = self.run();
+        (y, y)
+    }
+
+    fn silent(&self) -> bool {
+        self.quiet()
     }
 }
 
@@ -524,7 +454,15 @@ crate::song::kind!(Bars {
         class: Class::Voice,
         ..Shape::default()
     },
-    make: |b, prep| BarsNode::new(b, prep),
+    make: |b, prep| {
+        let bank = Bank {
+            holds: b.preset.turns("water"),
+            motor: b.preset.turns("tremolo-speed"),
+            bowed: b.preset.turns("bow"),
+            bars: dsp::Struck::new(prep.rate as f32, b.preset.body, b.seed),
+        };
+        Whole::new(bank, prep.pool)
+    },
     playable: |s| s.pitch.is_finite() && (0.0..=127.0).contains(&s.pitch),
     plays: |b, s| {
         let (lo, hi) = b.preset.body.range();
@@ -570,35 +508,15 @@ impl Listed for Bars {
     }
 }
 
-/// One persistent bars-and-bells node backed by a single [`dsp::Struck`].
-pub struct BarsNode {
-    /// Which of the words that not all have this one has: it holds water, it
-    /// has a motor, a bow is drawn on it.
-    holds: bool,
-    motor: bool,
-    bowed: bool,
-    struck: dsp::Struck,
-    made: dsp::Struck,
-    silent: u32,
-    settled: bool,
-    out: Outs<2>,
-}
-
-impl BarsNode {
-    fn new(b: &Bars, prep: Prepare) -> BarsNode {
-        let rate = prep.rate as f32;
-        let mut struck = dsp::Struck::new(rate, b.preset.body, b.seed);
-        struck.hand(prep.pool);
-        BarsNode {
-            holds: b.preset.turns("water"),
-            motor: b.preset.turns("tremolo-speed"),
-            bowed: b.preset.turns("bow"),
-            made: struck.clone(),
-            struck,
-            silent: 0,
-            settled: true,
-            out: Outs::new(),
-        }
+dsp::restored! {
+    /// A bank of bars and which of the words that not all have it has: it
+    /// holds water, it has a motor, a bow is drawn on it.
+    #[derive(Clone)]
+    struct Bank {
+        bars: dsp::Struck,
+        holds: bool,
+        motor: bool,
+        bowed: bool,
     }
 }
 
@@ -615,120 +533,84 @@ fn sunk(full: f32) -> f32 {
     }
 }
 
-/// A bar note's own bend, linear gain, and timbre at frame `at`.
-fn bar_shade(cx: &Run<'_>, occ: Occurrence, at: usize, holds: bool) -> (f32, f32, f32) {
-    let water = match holds {
-        true => sunk(cx.note_value(occ, Bars::WATER).at(at)),
-        false => 0.0,
-    };
-    let pitch = cx.note_value(occ, Bars::PITCH).at(at) + water;
-    let level = gain(cx.note_value(occ, Bars::GAIN).at(at));
-    let timbre = cx.note_value(occ, Port::<Bars, Ratio>::new(2)).at(at);
-    (pitch, level, timbre)
-}
-
-/// Applies per-note expression to every bar held by `owner` (or all held
-/// bars); `holds` water and is `bowed` if it can be.
-fn express_bars(
-    struck: &mut dsp::Struck,
-    cx: &Run<'_>,
-    owner: Option<u64>,
-    at: usize,
-    (holds, bowed): (bool, bool),
-) {
-    for k in 0..struck.bars_total() {
-        let Some(held) = struck.held_by(k) else {
-            continue;
+impl Bank {
+    /// A note's own bend (its water in it), level and timbre at frame `at`.
+    fn shade(&self, cx: &Run<'_>, occ: Occurrence, at: usize) -> (f32, f32, f32) {
+        let (bend, level, timbre) = shade::<Bars>(cx, occ, at);
+        let water = match self.holds {
+            true => sunk(cx.note_value(occ, Bars::WATER).at(at)),
+            false => 0.0,
         };
-        if owner.is_none_or(|o| o == held) {
-            let (pitch, level, timbre) = bar_shade(cx, Occurrence(held), at, holds);
-            struck.express_bar(k, pitch, level, timbre);
-            struck.lay_hand(k, cx.note_value(Occurrence(held), Bars::DAMP).at(at));
-            if bowed {
-                struck.bow(k, cx.note_value(Occurrence(held), Bars::BOW).at(at));
-            }
+        (bend + water, level, timbre)
+    }
+
+    /// How hard a bow leans on a note's bar at frame `at`.
+    fn leans(&self, cx: &Run<'_>, occ: Occurrence, at: usize) -> f32 {
+        match self.bowed {
+            true => cx.note_value(occ, Bars::BOW).at(at),
+            false => 0.0,
         }
     }
 }
 
-impl Node for BarsNode {
-    fn reset(&mut self) {
-        self.struck.restore(&self.made);
-        (self.silent, self.settled) = (0, true);
+impl Instrument for Bank {
+    type Hit = Struck;
+
+    fn turn(&mut self, cx: &Run<'_>) {
+        if self.motor {
+            self.bars.motor(cx.value(Bars::MOTOR).at(0));
+        }
     }
 
-    fn run(&mut self, cx: &mut Run<'_>) -> Activity {
-        let n = cx.frames();
-        let events = cx.events();
-        let mut next = 0;
-        let mut steals = 0u32;
-        let has = (self.holds, self.bowed);
-        if self.motor {
-            self.struck.motor(cx.value(Bars::MOTOR).at(0));
-        }
-        for i in 0..n {
-            while let Some(e) = events.get(next).filter(|e| e.at as usize <= i) {
-                next += 1;
-                match e.what {
-                    What::On { hit, velocity, .. } => {
-                        let Some(s) = cx.hit::<Struck>(hit) else {
-                            continue;
-                        };
-                        self.settled = false;
-                        let (pitch, level, timbre) = bar_shade(cx, e.occ, i, has.0);
-                        let stick = Stick {
-                            hard: cx.note_value(e.occ, Bars::HAMMER).at(i),
-                            weight: cx.note_value(e.occ, Bars::WEIGHT).at(i),
-                            place: cx.note_value(e.occ, Bars::PLACE).at(i),
-                            ring: cx.note_value(e.occ, Bars::RING).at(i),
-                            bow: match self.bowed {
-                                true => cx.note_value(e.occ, Bars::BOW).at(i),
-                                false => 0.0,
-                            },
-                        };
-                        self.struck.play_at(
-                            s.stroke,
-                            dsp::hz(s.pitch),
-                            velocity,
-                            HELD,
-                            Some(e.occ.0),
-                            (level, timbre, pitch),
-                            stick,
-                        );
-                    }
-                    What::Off => {
-                        express_bars(&mut self.struck, cx, Some(e.occ.0), i, has);
-                        self.struck.release_owner(e.occ.0);
-                    }
-                    What::Onset { .. } => {}
-                }
+    /// (Its bar: struck again, the same bar takes the mallet.)
+    fn key(hit: &Struck) -> Option<i32> {
+        Some(hit.pitch.round() as i32)
+    }
+
+    fn strike(&mut self, cx: &Run<'_>, hit: &Struck, on: On) {
+        let (bend, level, timbre) = self.shade(cx, on.occ, on.at);
+        let at = |port: Port<Bars, Ratio>| cx.note_value(on.occ, port).at(on.at);
+        let stick = Stick {
+            hard: at(Bars::HAMMER),
+            weight: at(Bars::WEIGHT),
+            place: at(Bars::PLACE),
+            ring: at(Bars::RING),
+            bow: self.leans(cx, on.occ, on.at),
+        };
+        self.bars.play_at(
+            hit.stroke,
+            dsp::hz(hit.pitch),
+            on.velocity,
+            HELD,
+            Some(on.occ.0),
+            (level, timbre, bend),
+            stick,
+        );
+    }
+
+    fn release(&mut self, cx: &Run<'_>, occ: Occurrence, at: usize) {
+        self.hold(cx, at);
+        self.bars.release_owner(occ.0);
+    }
+
+    fn hold(&mut self, cx: &Run<'_>, at: usize) {
+        for k in 0..self.bars.bars_total() {
+            if let Some(held) = self.bars.held_by(k).map(Occurrence) {
+                let (bend, level, timbre) = self.shade(cx, held, at);
+                self.bars.express_bar(k, bend, level, timbre);
+                self.bars
+                    .lay_hand(k, cx.note_value(held, Bars::DAMP).at(at));
+                self.bars.bow(k, self.leans(cx, held, at));
             }
-            express_bars(&mut self.struck, cx, None, i, has);
-            let y = if self.settled { 0.0 } else { self.struck.run() };
-            if !self.settled {
-                let quiet = y.abs() < SETTLE_LEVEL && self.struck.quiet();
-                self.silent = if quiet {
-                    self.silent.saturating_add(1)
-                } else {
-                    0
-                };
-                if self.silent >= SETTLE_FRAMES {
-                    self.struck.restore(&self.made);
-                    (self.silent, self.settled) = (0, true);
-                }
-            }
-            self.out.put(0, i, y);
-            self.out.put(1, i, y);
         }
-        steals = steals.saturating_add(self.struck.steals());
-        for _ in 0..steals {
-            cx.steal();
-        }
-        self.out.send(cx);
-        if self.settled {
-            Activity::Dormant
-        } else {
-            Activity::Advance
-        }
+    }
+
+    fn frame(&mut self) -> (f32, f32) {
+        let y = self.bars.run();
+        (y, y)
+    }
+
+    fn silent(&self) -> bool {
+        self.bars.quiet()
     }
 }

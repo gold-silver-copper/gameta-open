@@ -886,8 +886,7 @@ impl Stick {
 
     /// The same within its bounds (what is no number is the mallet's own).
     fn held(self) -> Stick {
-        let within =
-            |v: f32, (lo, hi): (f32, f32)| if v.is_finite() { v.clamp(lo, hi) } else { 1.0 };
+        let within = |v: f32, (lo, hi): (f32, f32)| crate::held(v, lo, hi, 1.0);
         Stick {
             hard: within(self.hard, Stick::HARD),
             weight: within(self.weight, Stick::WEIGHT),
@@ -1149,12 +1148,11 @@ crate::restored! {
         /// The plate's swing where its modes meet.
         swing: f64,
         /// Per-bar expression: pitch bend ratio, linear output level, tilt
-        /// timbre (-1..1), tilt 1-pole state, and clock when held.
+        /// timbre (-1..1), tilt 1-pole state.
         bent: f64,
         level: f32,
         timbre: f32,
         tilt_lp: f32,
-        held_at: u64,
     }
 }
 
@@ -1177,9 +1175,6 @@ crate::restored! {
         open: f64,
         clock: u64,
         strokes: u32,
-        /// Max simultaneous held bars (for pool stealing) and steals since last read.
-        hand: usize,
-        steals: u32,
         /// One-pole tilt coefficient at 1500 Hz.
         tilt_a: f32,
     }
@@ -1206,8 +1201,6 @@ impl Struck {
             open: 1.0,
             clock: 1,
             strokes: 0,
-            hand: usize::MAX,
-            steals: 0,
             tilt_a: (1.0 - (-TAU * 1_500.0 / rate).exp()) as f32,
         }
     }
@@ -1275,8 +1268,7 @@ impl Struck {
     /// last `hold` samples, `owner`'s (none: nobody's) for
     /// [`Struck::release_owner`], its level (a factor), timbre and bend
     /// (semitones) as [`Struck::express_bar`] gives them after. Nothing for a
-    /// pitch it has no bar for, or for no loudness; a note past the hand
-    /// ([`Struck::hand`]) takes the oldest held bar's place. False only when
+    /// pitch it has no bar for, or for no loudness. False only when
     /// the stroke was asked and could not be played: its bar has every mallet
     /// it can have on the way to it or on it ([`MALLETS`]: eight strokes
     /// within a few thousandths of a second on one bar).
@@ -1295,11 +1287,7 @@ impl Struck {
         let Some(k) = self.bar_of(hz) else {
             return true;
         };
-        let vel = if vel.is_finite() {
-            vel.clamp(0.0, 1.5)
-        } else {
-            0.0
-        };
+        let vel = crate::held(vel, 0.0, 1.5, 0.0);
         if vel <= 0.0 {
             return true;
         }
@@ -1318,34 +1306,6 @@ impl Struck {
         if !bar.free(paired) {
             return false;
         }
-        // Enforce pool limit across other held bars.
-        if owner.is_some() && self.hand < usize::MAX {
-            loop {
-                let mut held = 0usize;
-                let mut oldest: Option<(u64, usize)> = None;
-                for (idx, b) in self.bars.iter().enumerate() {
-                    if idx != k && b.owner.is_some() && b.left > 0 {
-                        held += 1;
-                        if oldest.is_none_or(|(at, _)| b.held_at < at) {
-                            oldest = Some((b.held_at, idx));
-                        }
-                    }
-                }
-                if held < self.hand {
-                    break;
-                }
-                let Some((_, victim)) = oldest else {
-                    break;
-                };
-                if let Some(b) = self.bars.get_mut(victim) {
-                    if b.live {
-                        self.steals = self.steals.saturating_add(1);
-                    }
-                    b.owner = None;
-                    b.ends();
-                }
-            }
-        }
         if self.body.motor() {
             self.turns = stroke != Stroke::Still;
         }
@@ -1358,7 +1318,6 @@ impl Struck {
         };
         bar.owner = owner;
         bar.left = hold.max(1);
-        bar.held_at = clock;
         bar.damps = match stroke {
             Stroke::Damped => true,
             Stroke::Ring => false,
@@ -1417,17 +1376,6 @@ impl Struck {
         if speed.is_finite() {
             self.speed = f64::from(speed.clamp(0.0, 8.0));
         }
-    }
-
-    /// Limits how many bars may be held simultaneously; notes beyond
-    /// `notes` steal the oldest held bar (counted in [`Struck::steals`]).
-    pub fn hand(&mut self, notes: usize) {
-        self.hand = notes.max(1);
-    }
-
-    /// Steals counted since the last call.
-    pub fn steals(&mut self) -> u32 {
-        std::mem::take(&mut self.steals)
     }
 
     /// Number of bars in this instrument.
@@ -1762,7 +1710,6 @@ fn bar(rate: f64, body: &Idiophone, hz: f32) -> Bar {
         level: 1.0,
         timbre: 0.0,
         tilt_lp: 0.0,
-        held_at: 0,
         owner: None,
         modes,
     }
@@ -1825,16 +1772,15 @@ impl Bar {
     /// Its note's own bend (semitones), level (a factor) and timbre; what is
     /// no number is as if nothing were said.
     fn express(&mut self, bend: f32, gain: f32, timbre: f32) {
-        let or = |v: f32, own: f32| if v.is_finite() { v } else { own };
         // (Given each sample: a note that is not bent costs no power.)
-        let bend = or(bend, 0.0).clamp(-12.0, 12.0);
+        let bend = crate::held(bend, -12.0, 12.0, 0.0);
         self.bend_to(if bend == 0.0 {
             1.0
         } else {
             f64::from(2f32.powf(bend / 12.0))
         });
-        self.level = or(gain, 1.0).clamp(0.0, 16.0);
-        self.timbre = or(timbre, 0.0).clamp(-1.0, 1.0);
+        self.level = crate::held(gain, 0.0, 16.0, 1.0);
+        self.timbre = crate::held(timbre, -1.0, 1.0, 0.0);
     }
 
     /// Turns this bar's modes and resonator tube to pitch ratio `ratio`.

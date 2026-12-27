@@ -574,11 +574,7 @@ impl Sounding {
 
 /// A level given as a factor: 0 .. 4, none for no number.
 fn level(gain: f32) -> f32 {
-    if gain.is_finite() {
-        gain.clamp(0.0, 4.0)
-    } else {
-        0.0
-    }
+    crate::held(gain, 0.0, 4.0, 0.0)
 }
 
 /// Where a stroke placed at `at` plucks with `timbre` (-1 .. 1): toward
@@ -649,10 +645,6 @@ crate::restored! {
         stir: f32,
         /// A hand struck on the top, to be heard next sample (a golpe).
         knocked: f32,
-        /// Notes lost since asked ([`Plucked::steals`]), and the most notes
-        /// its hand holds ([`Plucked::hand`]).
-        stolen: u32,
-        hand: usize,
     }
 }
 
@@ -747,8 +739,6 @@ impl Plucked {
             edges: (pole(rate, CLICKS.0), pole(rate, CLICKS.1)),
             stir: 0.0,
             knocked: 0.0,
-            stolen: 0,
-            hand: usize::MAX,
         };
         // (Strings that answer the bridge before anything is played on
         // them ring as their open strings do.)
@@ -1000,9 +990,8 @@ impl Plucked {
         self.clock += 1;
         let hand = self.seed ^ (self.clock as u32).wrapping_mul(0x9E37_79B9);
         for (found, struck) in on.into_iter().zip(notes.iter().flatten()) {
-            // (A note the frame's courses left none for is lost: counted.)
+            // (A note the frame's courses left none for is lost.)
             let Some((k, goes_on)) = found else {
-                self.stolen = self.stolen.saturating_add(1);
                 continue;
             };
             let Struck {
@@ -1023,11 +1012,6 @@ impl Plucked {
             // finger has left it.)
             let slid = goes_on && pluck == Pluck::Slide;
             c.stopped = necked && (slid || (note - open).abs() > 0.02);
-            // (A course another note still held, taken for this one: a
-            // steal. Not its own string struck again, nor a note gone on
-            // from with a slide or a hammer.)
-            let held = c.hold > 0 && !c.cut && c.owner.is_some_and(|o| Some(o) != tag);
-            let stolen = held && !goes_on && (c.base - note).abs() > 0.01;
             (c.vel, c.hold, c.age) = (vel, hold, clock);
             (c.pluck, c.cut, c.again) = (pluck, false, false);
             (c.owner, c.base) = (tag, note);
@@ -1089,20 +1073,6 @@ impl Plucked {
             if bend != 0.0 {
                 self.bend_course(k, bend, RETUNE.into());
             }
-            self.stolen = self.stolen.saturating_add(u32::from(stolen));
-        }
-        // (A hand that holds no more: the notes held longest let go, each
-        // counted, now the frame's courses are known.)
-        for _ in 0..self.courses.len() {
-            let held = (0..self.courses.len()).filter(|k| self.held_by(*k).is_some());
-            if held.clone().count() <= self.hand {
-                break;
-            }
-            let oldest = held.min_by_key(|k| self.courses.get(*k).map_or(u64::MAX, |c| c.age));
-            if let Some(c) = oldest.and_then(|k| self.courses.get_mut(k)) {
-                c.stop();
-                self.stolen = self.stolen.saturating_add(1);
-            }
         }
     }
 
@@ -1140,20 +1110,6 @@ impl Plucked {
         }
         c.bent = pitch;
         self.bend_course(k, pitch, RETUNE.into());
-    }
-
-    /// The most notes its hand holds at once (a node's pool; at least
-    /// one): a frame's notes past that let go the notes held longest, each
-    /// a steal, counted once the frame's courses are known.
-    pub fn hand(&mut self, notes: usize) {
-        self.hand = notes.max(1);
-    }
-
-    /// How many notes it lost since it was last asked: a course another
-    /// note still held, taken; a note left with no course of its frame's;
-    /// a note let go past its hand ([`Plucked::hand`]).
-    pub fn steals(&mut self) -> u32 {
-        std::mem::take(&mut self.stolen)
     }
 
     /// Nothing sounds, nothing is on its way, and the box is still.

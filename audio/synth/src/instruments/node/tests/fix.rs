@@ -725,21 +725,11 @@ fn plucked(pitch: f32) -> Plucked {
     }
 }
 
-/// The nylon guitar's courses are who holds what: a line along one string
-/// (E4, then F4 while it is held) takes that string from the held note, a
-/// steal, counted, however large the hand; and a note's timbre moves where
-/// its strokes pluck while it sounds (a tremolo turned to the bridge
-/// halfway is another tremolo from there, and the same before).
-fn c1_the_nylon_guitar_owns_its_strings() {
+/// A note's timbre moves where its strokes pluck while it sounds (a tremolo
+/// turned to the bridge halfway is another tremolo from there, and the same
+/// before).
+fn c1_a_nylon_notes_timbre_moves_its_plucking() {
     let nylon = nylon();
-    let line = Bench::new(nylon, 4, vec![plucked(64.0), plucked(65.0)])
-        .at(0, Ev::On(1, 0, 0.8, 96_000))
-        .at(9_600, Ev::On(2, 1, 0.8, 96_000))
-        .hear(SECOND / 2, false);
-    assert_eq!(
-        line.steals, 1,
-        "a line on one string takes it from the held note"
-    );
     let tremolo = Plucked {
         pluck: dsp::Pluck::Tremolo,
         ..plucked(57.0)
@@ -768,12 +758,10 @@ fn c1_the_nylon_guitar_owns_its_strings() {
     );
 }
 
-/// K2: the nylon guitar's hand holds the pool's notes, counted once the
-/// frame's strings are known: three strings struck together in a hand of
-/// two let one go; two in a hand of one, one; a new note on a held string
-/// takes that string alone (one steal, the older note on its own string
-/// still held); a hit with no force changes
-/// nothing. A golpe's level is its note's GAIN.
+/// K2: the nylon guitar's hand holds the pool's notes: three strings struck
+/// together in a hand of two let one go; two in a hand of one, one; a third
+/// note in a hand of two, one; a hit with no force changes nothing. A golpe's
+/// level is its note's GAIN.
 fn k2_the_nylon_hand_holds_the_pool() {
     let nylon = nylon();
     let mut failed = Vec::new();
@@ -954,7 +942,7 @@ fn a_notes_own_values_are_read_every_frame() {
 /// A1–A4, A6, D5, C1, K2, K4: who owns a voice, a key, a roll or a string is the occurrence (a string's pitch, its own note's).
 #[test]
 fn a_note_is_its_occurrences_and_no_other() {
-    c1_the_nylon_guitar_owns_its_strings();
+    c1_a_nylon_notes_timbre_moves_its_plucking();
     k2_the_nylon_hand_holds_the_pool();
     a1_a_refused_grand_strike_changes_nothing();
     a2_a_legato_note_after_an_off_on_its_frame_starts_fresh();
