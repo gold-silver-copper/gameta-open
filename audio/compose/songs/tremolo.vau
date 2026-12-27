@@ -7,16 +7,17 @@
 (use "rewriting")
 (use "forms")
 ; ---- The string ----
-; A beat of it, a step faster and a step slower.
-(op beat-faster (c) here
-  (if (is c "X---") "X-x-" (if (is c "x---") "x-x-" (if (is c "X-x-") "X-xx" (if (is c "x-x-") "x-xx" (if (is c "X-xx") "Xxxx" "xxxx"))))))
-(op beat-slower (c) here
-  (if (is c "Xxxx") "X-xx" (if (is c "xxxx") "x-xx" (if (is c "X-xx") "X-x-" (if (is c "x-xx") "x-x-" (if (is c "X-x-") "X---" "x---"))))))
+; A beat of it, a step faster (2) and a step slower (-2); it is looked for from
+; the third on, and there is none beyond the ends.
+(op beat-stepped (by c) here (beat-from c by 3))
+(op beat-from (c by k) here
+  (let paces '(paces "x---" "X---" "x---" "X---" "x-x-" "X-x-" "x-xx" "X-xx" "xxxx" "Xxxx" "xxxx" "Xxxx"))
+  (if (is c (eval (nth paces k) here)) (eval (nth paces (+ k by)) here) (beat-from c by (+ k 1))))
 (op beat-by-beat ('how m) here
   (let s (source m here))
-  '(join ,@(each k (count s) (eval '(,how ,(nth s k)) here))))
-(op quickened (m) here (beat-by-beat beat-faster m))
-(op slackened (m) here (beat-by-beat beat-slower m))
+  '(join ,@(each k (count s) (eval (handed how (nth s k)) here))))
+(op quickened (m) here (beat-by-beat (beat-stepped 2) m))
+(op slackened (m) here (beat-by-beat (beat-stepped -2) m))
 ; No more than eighths, however fast it was: no note of a tune is between them.
 (op beat-in-two (c) here (if (+ (is c "Xxxx") (is c "X-xx") (is c "X-x-") (is c "X---")) "X-x-" "x-x-"))
 (op in-eighths (m) here (beat-by-beat beat-in-two m))
@@ -53,6 +54,11 @@
   (let b (source m here))
   (step '(seq (,(called b) ,@b (crash "X---------------")) (for k 6 ,m) (par (grid ,(nth b 1)) ,spills)) here))
 ; ---- The tune ----
+; Its bones: where a bar stands, and nothing else; and every one of them.
+(op one-note (m) here '(tune (,(called (nth m 1)) 4)))
+(op worn (m) here (item-by-item (vau (b k all) there (one-note b)) (source m here)))
+; How many beats of a bar are gone by where its note `k` begins.
+(op gone-by (m k) here (if (< k 2) 0 (+ (gone-by m (- k 1)) (note-beats (nth m (- k 1))))))
 ; Where a bar stands, and a bar of it from there on the way to the next.
 (op stand-of (bar) here (eval (called (nth bar 1)) here))
 (op next-door (x y) here (if (< x y) (+ x 1) (if (< y x) (- x 1) x)))
@@ -146,3 +152,16 @@
       (led-on (eval (called one) here) (eval (called (nth c (+ k 1))) here) (eval (nth one 1) here) off)) c)) here))
 (op led-on (d to long off) here
   '(several ,@(each j (- long 1) '(,d 4)) (,d ,(- 4 off)) (,(if (= d to) d (next-door to d)) ,off)))
+; ---- What every song of black metal says ----
+; The tune, what it is when it sets out, and the chords under it.
+(op the-tune-is (tune-of at-first) here
+  '(l (phrase motif ,tune-of) (phrase theme motif) (phrase way ,at-first)))
+; The head of its song.
+(op a-song (how-fast key-line meter band) here
+  '(l ,(a-name) (style ,style) (bpm ,how-fast) ,key-line (seed ,(between 1 9999)) ,@(a-room)
+    (tether ,(/ (between 48 100) 100) ,(/ (between 12 28) 100))
+    (meter ,meter) (slows ,(pick 0 0 1)) ,(a-world) ,band))
+; Its chords may stop short of home: they get there as it leaves.
+(op leads-home (at-first) here
+  (if (= (eval (called (nth at-first 4)) here) 1) '(l) '(l (rewrite way brought-home))))
+(op beaten-by (feet hands) here '(rewrite beat (played-by kick ,feet) (played-by snare ,hands)))
