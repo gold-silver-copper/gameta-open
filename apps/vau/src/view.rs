@@ -1221,7 +1221,7 @@ impl View {
         // is seldom anybody.)
         let edge = ahead + 1.2 / bar_secs;
         let turns = (page.phrases.iter().flat_map(|p| &p.versions))
-            .any(|v| self.bar < v.from && v.from <= edge);
+            .any(|v| self.bar < v.from && v.from <= edge) && TRY[1].load(std::sync::atomic::Ordering::Relaxed) == 1;
         let scene_stays = !turns && focus.map(|f| f.0) == self.focus(edge).map(|f| f.0);
         let worth_it = |top: usize| {
             let far = top.abs_diff(aim) as f32 / height.max(1) as f32;
@@ -1240,7 +1240,7 @@ impl View {
         };
         if let Some((there, _, top)) = best
             && (!self.settled || there > here)
-            && (jump || worth_it(top) || self.lost > 0.12)
+            && (jump || worth_it(top) || self.lost > 0.001 * TRY[0].load(std::sync::atomic::Ordering::Relaxed) as f32 || TRY[2].load(std::sync::atomic::Ordering::Relaxed) == 1 && self.lost > 0.0 && !self.phrase_state.iter().any(|s| s.morph.is_some()))
         {
             self.lost = 0.0;
             self.down = top > aim;
@@ -3623,3 +3623,5 @@ pub(crate) fn morph_row_cells(
         }
     }
 }
+
+pub(crate) static TRY: [std::sync::atomic::AtomicU32; 3] = [const { std::sync::atomic::AtomicU32::new(0) }; 3];

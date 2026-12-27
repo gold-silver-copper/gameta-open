@@ -146,8 +146,27 @@ fn listen(heard: &Page, shown: Arc<Page>, unfolded: bool, at: impl Fn(f64) -> f6
     out
 }
 
-#[test]
-fn somebody_sounding_is_always_in_sight_and_the_scroll_is_calm() {
+macro_rules! tried {
+    ($($name:ident $w:literal $turns:literal $morph:literal;)*) => {$(
+        #[test]
+        fn $name() {
+            for (slot, v) in crate::view::TRY.iter().zip([$w, $turns, $morph]) {
+                slot.store(v, Ordering::Relaxed);
+            }
+            all_of_them();
+        }
+    )*};
+}
+tried! {
+    tried_wait0_turns 0 1 0;
+    tried_wait0_free 0 0 0;
+    tried_wait60_turns 60 1 0;
+    tried_wait60_free 60 0 0;
+    tried_wait120_turns 120 1 0;
+    tried_morph120_turns 120 1 1;
+    tried_morph120_free 120 0 1;
+}
+fn all_of_them() {
     let songs = songs();
     let next = AtomicUsize::new(0);
     let faults = std::sync::Mutex::new(Vec::new());
