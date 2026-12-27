@@ -1024,7 +1024,9 @@ fn blame(t: &Take, e: &impl std::fmt::Debug) -> String {
         let Ok(tempo) = map(t.bpm) else { continue };
         let mut s = SongBuilder::new(tempo);
         let sum = s.add(Utility::new());
-        let Ok(sound) = p.sound(&mut s) else { continue };
+        let Ok(sound) = p.sound_turned(&mut s, &t.turned(i)) else {
+            continue;
+        };
         s.wire(sound, sum.pair());
         if let Err(own) = s.build() {
             return format!("a take's player {i}: {own:?} (in the take {e:?}): {p:?}");
@@ -1039,8 +1041,8 @@ fn blame(t: &Take, e: &impl std::fmt::Debug) -> String {
 fn staged(t: &Take, tapes: &Tapes) -> Result<(Song, Pair), Refused> {
     let mut s = SongBuilder::new(map(t.bpm)?);
     let sum = s.add(Utility::new());
-    for p in &t.players {
-        let sound = play_voice(&mut s, p.as_ref(), tapes, &[])?;
+    for (k, p) in t.players.iter().enumerate() {
+        let sound = play_voice(&mut s, p.as_ref(), tapes, &t.turned(k))?;
         s.wire(sound, sum.pair());
     }
     let out = chain(&mut s, sum.pair(), &t.chain);

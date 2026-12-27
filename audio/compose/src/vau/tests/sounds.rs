@@ -3,12 +3,13 @@
 
 use super::super::books::{shelf, write_as};
 use super::super::play::{Instrument, instrument};
-use super::super::read::{page, read};
+use super::super::read::{Node, page, read};
 use super::super::sounds::{Song, dressed};
 use super::super::turned::knobs;
 use super::super::{piece_of, song};
-use crate::pattern::lower::RATE;
+use crate::pattern::lower::{RATE, lower_unrecorded};
 use crate::pattern::measure::render;
+use crate::pattern::score::Part;
 use crate::pattern::time::Q;
 use crate::pattern::tower::genre::Sound;
 use std::collections::BTreeSet;
@@ -58,7 +59,7 @@ fn what_is_drawn_is_there_to_be_turned() {
 
 /// What a page says of one player's `word`, in the phrase that is their sound.
 fn of(page: &str, who: &str, word: &str) -> Vec<f64> {
-    let named = format!("{who}-sound");
+    let named = format!("sound-of-{who}");
     let trees = read("page", page).unwrap();
     let sounds = (trees.iter().filter(|n| n.head() == Some("phrase")))
         .filter(|n| n.list().unwrap()[1].word() == Some(&*named));
@@ -75,7 +76,7 @@ fn songs_near_each_other_have_other_sounds_and_a_song_its_own() {
         .collect();
     assert_eq!(pages[3], write_as("dubstep", "brostep", 3).unwrap());
     let sound = |p: &String| {
-        let from = p.find("(phrase growl-sound").unwrap();
+        let from = p.find("(phrase sound-of-growl").unwrap();
         p[from..].split("\n(").next().unwrap().to_owned()
     };
     let sounds: BTreeSet<String> = pages.iter().map(sound).collect();
@@ -98,7 +99,7 @@ fn a_page_keeps_what_it_says_itself() {
         folds.insert((100.0 * fold) as i64);
         assert_eq!(of(&made, "growl", "spread").len(), 1, "{made}");
         // The second drop has another, the third the first again.
-        let lines: Vec<&str> = made.split("(rewrite growl-sound").collect();
+        let lines: Vec<&str> = made.split("(rewrite sound-of-growl").collect();
         assert_eq!(lines.len(), 3, "{made}");
         let (second, third) = (lines[1], lines[2].trim_start());
         assert!(
@@ -108,8 +109,8 @@ fn a_page_keeps_what_it_says_itself() {
         assert!(!second.contains("drive"), "{made}");
         assert!(third.starts_with("as-written"), "{made}");
         for kept in [
-            "(growl growl-sound (level 3))",
-            "(tape kit (tape 90 0.2))",
+            "(growl sound-of-growl (level 3))",
+            "(tape sound-of-tape (tape 90 0.2))",
             "(lead yoi)",
         ] {
             assert!(made.contains(kept), "{kept}: {made}");
@@ -254,50 +255,188 @@ fn ear(audio: &[f32], floor: f64) -> Vec<f64> {
     power.iter().map(db).collect()
 }
 
+/// How far two are from each other (dB).
+fn between(a: &[f64], b: &[f64]) -> f64 {
+    let all: f64 = a.iter().zip(b).map(|(a, b)| (a - b).powi(2)).sum();
+    (all / a.len() as f64).sqrt()
+}
+
 /// How far each of these is from the one `gap` after it (dB).
 fn apart(sounds: &[Vec<f32>], gap: usize, floor: f64) -> Vec<f64> {
     let ears: Vec<Vec<f64>> = sounds.iter().map(|a| ear(a, floor)).collect();
-    let far = |(a, b): (&Vec<f64>, &Vec<f64>)| {
-        let all: f64 = a.iter().zip(b).map(|(a, b)| (a - b).powi(2)).sum();
-        (all / a.len() as f64).sqrt()
-    };
-    ears.iter().zip(&ears[gap..]).map(far).collect()
+    let pairs = ears.iter().zip(&ears[gap..]);
+    pairs.map(|(a, b)| between(a, b)).collect()
 }
 
-/// A bar of the same riff by this instrument as each of these songs has it, and
-/// nothing else of theirs: no level, no room.
-fn riffs(word: &str, chair: Kind, numbers: impl Iterator<Item = u64>) -> Vec<Vec<f32>> {
+/// A page with a bar of the same riff by this instrument, `set` so, and nothing
+/// else: no level, no room.
+fn riff(word: &str, chair: Kind, set: &str) -> String {
     let line = match (instrument(word).unwrap().0, chair) {
         (Instrument::Sound(Sound::Wub(_) | Sound::Formant(..)), _) => {
             "(wobbled (rates 4) (low (low (tune (1 1) (1 1) (5 1) (4 1)))))"
         }
         (Instrument::Noise(_), _) => "(rise 1)",
-        (Instrument::Gabber(_), _) => "(grid (kick \"X---X---X---X---\"))",
+        (Instrument::Gabber(_), _) => "(low (low (tune (1 1) (1 1) (1 1) (1 1))))",
         (_, Kind::Bass) => "(low (low (tune (1 1) (5 1/2) (4 1/2) (1 1) (3 1))))",
+        (_, Kind::Drums) if word == "low-clap" => {
+            "(grid (clap \"----X-------X---\") (snare \"----X-------X---\"))"
+        }
+        (_, Kind::Drums) if word == "dull-hat" => "(grid (hats \"x-x-x-x-x-x-x-x-\"))",
         (_, Kind::Drums) => {
             "(grid (kick \"X-------X-------\") (snare \"----X-------X---\") (hats \"x-x-x-x-x-x-x-x-\"))"
         }
         (_, Kind::Pad | Kind::Chords) => "(low (chords (1 2) (5 2)))",
         (_, Kind::Lead | Kind::Colour) => "(tune (1 1) (3 1/2) (5 1/2) (8 1) (5 1))",
     };
-    let text = format!(
-        "(song t (bpm 120) (key d minor) (players (v {word})) (section 1 full (v {line})))"
-    );
-    let trees = read("t", &text).unwrap();
+    format!(
+        "(song t (bpm 120) (key d minor) (players (v {word}{set})) (section 1 full (v {line})))"
+    )
+}
+
+/// That bar as it is heard.
+fn heard(word: &str, number: u64, page: String) -> Vec<f32> {
+    let p = piece_of("test", number, page).unwrap_or_else(|e| panic!("{word}: {e}"));
+    render(&p.score, 0.0).unwrap()
+}
+
+/// That bar as each of these songs has it.
+fn riffs(word: &str, chair: Kind, numbers: impl Iterator<Item = u64>) -> Vec<Vec<f32>> {
+    let trees = read("t", &riff(word, chair, "")).unwrap();
     let sung = |number| {
         let book = seed::from_text("dubstep");
-        let page = page(&dressed(&trees, Song { book, number }).unwrap());
-        let p = piece_of("test", number, page).unwrap_or_else(|e| panic!("{word}: {e}"));
-        render(&p.score, 0.0).unwrap()
+        heard(
+            word,
+            number,
+            page(&dressed(&trees, Song { book, number }).unwrap()),
+        )
     };
     numbers.map(sung).collect()
+}
+
+/// Rows with fewer selves than six, whatever is done. How they are dealt cannot
+/// keep songs near each other apart: of these every two kinds are to differ, and no
+/// style hires one with nobody else for its chair. (None is added here but by the
+/// lead.)
+const FEW: [&str; 4] = ["gaida", "tuba", "oboe", "balafon"];
+
+/// The most kinds something drawn of a row has.
+fn kinds(draws: &[Draw]) -> usize {
+    let of = |d: &Draw| match d {
+        Draw::Of(all) => all.len(),
+        Draw::Word(..) => 0,
+    };
+    draws.iter().map(of).max().unwrap_or(0)
+}
+
+/// The two kinds of a row that lie nearest, and how near (dB), each halfway along.
+fn nearest_kinds(word: &str, chair: Kind, draws: &[Draw]) -> (f64, String) {
+    let mut near = (f64::INFINITY, String::new());
+    for draw in draws {
+        let Draw::Of(all) = draw else { continue };
+        let ears: Vec<Vec<f64>> = (all.iter())
+            .map(|(_, line)| {
+                let set: String = (line.iter())
+                    .map(|(w, from, to)| format!(" ({w} {:.3})", 0.5 * (from + to)))
+                    .collect();
+                ear(&heard(word, 0, riff(word, chair, &set)), 50.0)
+            })
+            .collect();
+        for (k, a) in ears.iter().enumerate() {
+            for (n, b) in ears.iter().enumerate().skip(k + 1) {
+                let far = between(a, b);
+                if far < near.0 {
+                    near = (far, format!("{} and {}", all[k].0, all[n].0));
+                }
+            }
+        }
+    }
+    near
+}
+
+/// What is wrong with calling these `few`: one that has six kinds as others have,
+/// and one that a style hires with nobody else for its chair.
+fn not_few(few: &[&str], styles: &[(String, String)]) -> Vec<String> {
+    let mut wrong = Vec::new();
+    for row in few {
+        match all().find(|r| r.0 == *row).map(|r| kinds(r.1)) {
+            Some(1..6) => {}
+            has => wrong.push(format!("{row} has {has:?} kinds")),
+        }
+    }
+    fn words(n: &Node, out: &mut BTreeSet<String>) {
+        let kind = |w: &&str| instrument(w).is_some();
+        out.extend(n.word().filter(kind).map(str::to_owned));
+        (n.list().unwrap_or_default().iter()).for_each(|x| words(x, out));
+    }
+    fn alone(n: &Node, few: &[&str], out: &mut Vec<String>) {
+        let l = n.list().unwrap_or_default();
+        let mut hired = BTreeSet::new();
+        match n.head() {
+            Some("hire") => words(n, &mut hired),
+            Some("players") => {
+                for p in l.iter().filter_map(Node::list) {
+                    let named = p.get(1).and_then(Node::word);
+                    out.extend(named.filter(|w| few.contains(w)).map(str::to_owned));
+                }
+            }
+            _ => {}
+        }
+        if let (1, Some(one)) = (hired.len(), hired.first()) {
+            out.extend(few.contains(&one.as_str()).then(|| one.clone()));
+        }
+        l.iter().for_each(|x| alone(x, few, out));
+    }
+    for (name, text) in styles {
+        let mut out = Vec::new();
+        (read(name, text).unwrap().iter()).for_each(|n| alone(n, few, &mut out));
+        wrong.extend(
+            out.iter()
+                .map(|w| format!("{name}: {w} has its chair alone")),
+        );
+    }
+    wrong
+}
+
+/// The list of the few is no way round the law: a row like any other is refused on
+/// it, and so is one of them that a style has nobody else for.
+#[test]
+fn the_few_are_few_and_never_hired_alone() {
+    let mut styles = Vec::new();
+    let songs = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("songs");
+    super::shelf::all_songs(&songs, &mut styles);
+    // (What is written by hand is as it is.)
+    styles.retain(|s| !s.0.contains("/hand/") && !s.0.contains("/edits/"));
+    assert!(styles.len() > 40, "only {} books read", styles.len());
+    let wrong = not_few(&FEW[..], &styles);
+    assert!(wrong.is_empty(), "{wrong:#?}");
+    let page = |p: &str| [("planted".to_owned(), p.to_owned())];
+    for (few, planted, why) in [
+        (&["bell"][..], "", "bell has Some(6) kinds"),
+        (&["no such row"][..], "", "no such row has None kinds"),
+        (&FEW[..], "(let x (hire 'oboe))", "oboe has its chair alone"),
+        (
+            &FEW[..],
+            "(let x (hire 'tuba 'tuba))",
+            "tuba has its chair alone",
+        ),
+        (
+            &FEW[..],
+            "(players (lead gaida (level 2)))",
+            "gaida has its chair alone",
+        ),
+    ] {
+        let said = not_few(few, &page(planted));
+        assert!(said.iter().any(|s| s.contains(why)), "{why}: {said:?}");
+    }
+    assert!(not_few(&FEW[..], &page("(let x (hire 'oboe 'flute))")).is_empty());
 }
 
 /// The owner's own question: eight songs in a row, and does each have another
 /// sound? One style is heard with one to five numbers from song to song, so it is
 /// asked at every such distance. Every row that says what is drawn of it is asked,
 /// one riff at the same loudness: 3 dB apart in the mean, no two side by side
-/// nearer than 1.5, and none that is heard next nearer than 1.
+/// nearer than 1.5, and none that is heard next nearer than 1. Of the [`FEW`] it is
+/// asked that no two of their kinds are nearer than 1.5.
 #[test]
 fn eight_songs_in_a_row_have_eight_sounds() {
     let least = |far: &[f64]| far.iter().copied().fold(f64::INFINITY, f64::min);
@@ -307,19 +446,27 @@ fn eight_songs_in_a_row_have_eight_sounds() {
         let Some((_, chair)) = instrument(&word).filter(|_| !draws.is_empty()) else {
             continue;
         };
+        if FEW.contains(row) {
+            let (near, which) = nearest_kinds(&word, chair, draws);
+            let said = format!(
+                "{row}: {} kinds, {near:.1} dB between {which}",
+                kinds(draws)
+            );
+            println!("{said}");
+            if near < 1.5 {
+                wrong.push(said);
+            }
+            continue;
+        }
         let sounds = riffs(&word, chair, 93_040..93_048);
         let each: Vec<Vec<f64>> = (1..6).map(|gap| apart(&sounds, gap, 50.0)).collect();
         let all = each.concat();
         let mean = all.iter().sum::<f64>() / all.len() as f64;
         let nearest: Vec<String> = each.iter().map(|e| format!("{:.1}", least(e))).collect();
-        let kinds = draws.iter().map(|d| match d {
-            Draw::Of(all) => all.len(),
-            Draw::Word(..) => 0,
-        });
         let said = format!(
             "{row}: {mean:.1} dB apart; the nearest at 1 to 5 songs {}; {} kinds",
             nearest.join(" "),
-            kinds.max().unwrap_or(0)
+            kinds(draws)
         );
         println!("{said}");
         if mean < 3.0 || least(&each[0]) < 1.5 || least(&all) < 1.0 {
@@ -516,23 +663,67 @@ fn a_sound_can_become_a_kind_of_its_instrument() {
         );
         piece_of("test", 0, page).map(|p| p.versions.last().unwrap().text.clone())
     };
-    let torn = made("(turned-into torn)").unwrap();
+    let square = made("(turned-into driven-to-a-square)").unwrap();
     let says = |w: &str| {
-        let from = torn.find(&format!("({w} ")).unwrap() + w.len() + 2;
-        let to = torn[from..].find(')').unwrap() + from;
-        torn[from..to].parse::<f64>().unwrap()
+        let from = square.find(&format!("({w} ")).unwrap() + w.len() + 2;
+        let to = square[from..].find(')').unwrap() + from;
+        square[from..to].parse::<f64>().unwrap()
     };
     assert!(
-        (3.0..=7.0).contains(&says("drive")) && (0.2..=0.9).contains(&says("edge")),
-        "{torn}"
+        (9.0..=14.0).contains(&says("drive")) && (0.4..=0.9).contains(&says("edge")),
+        "{square}"
     );
     assert!(
-        (says("octave") - 0.2).abs() < 1e-9 && torn.matches("(edge").count() == 1,
-        "{torn}"
+        (says("octave") - 0.2).abs() < 1e-9 && square.matches("(edge").count() == 1,
+        "{square}"
     );
     let said = made("(turned-into nonsense)").unwrap_err();
     assert!(
-        said.contains("there are") && said.contains("torn"),
+        said.contains("there are") && said.contains("driven-to-a-square"),
         "{said}"
     );
+}
+
+/// Who is heard from tape is recorded with the sound they have when it is first
+/// heard, whichever way they get onto it: and a tape taken stays as it was taken.
+#[test]
+fn a_tape_is_taken_with_the_sounds_of_who_is_on_it() {
+    let text = "(phrase bowed (cello (bow-force 1.4)))
+        (phrase first (reel 120 0.2 (lead (tune (1 4)))))
+        (phrase later (reel 120 0.2 (lead (tune (5 4)))))
+        (song t (bpm 120) (key d minor) (players (lead bowed) (deck tape-deck))
+          (section 2 full (deck first)) (rewrite bowed (set bow-force 0.8))
+          (section 2 full (deck first)) (section 2 full (deck later)))";
+    let p = piece_of("test", 0, text.to_owned()).unwrap();
+    let mut forces = Vec::new();
+    for (_, part) in p.score.parts() {
+        let Part::Tape { tape, .. } = part else {
+            panic!("somebody plays live");
+        };
+        let line = (tape.take.turned(0).into_iter()).find(|t| t.word == "bow-force");
+        forces.push(line.unwrap().at(Q::ratio::<1, 2>()).unwrap());
+    }
+    assert_eq!(forces, [1.4, 0.8]);
+    lower_unrecorded(&p.score).unwrap();
+    // (Songs of four bars and more: a take is never shorter.)
+    // Dealt by a book: a drummer in the music's own reel, and one with a tape.
+    let text = "(song t (bpm 160) (key d minor)
+        (players (drums tight-kit) (other kit (tape 140 0.3)) (keys grand))
+        (section 2 full (drums (reel 150 0.2 (drums (grid (kick \"X-------\"))))))
+        (section 2 full (other (reel 140 0.3 (grid (snare \"X-------\"))))))";
+    let takes = |number: u64| {
+        let made = dressed(&read("t", text).unwrap(), Song { book: 7, number }).unwrap();
+        let p = piece_of("test", 0, page(&made)).unwrap();
+        lower_unrecorded(&p.score).unwrap();
+        let turned = p.score.parts().iter().filter_map(|(_, part)| match part {
+            Part::Tape { tape, .. } => Some(tape.take.turned(0)),
+            _ => None,
+        });
+        turned.collect::<Vec<_>>()
+    };
+    let (one, two) = (takes(0), takes(1));
+    assert_eq!((one.len(), two.len()), (2, 2));
+    for (a, b) in one.iter().zip(&two) {
+        assert!(!a.is_empty() && a != b, "{a:?} {b:?}");
+    }
 }

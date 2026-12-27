@@ -51,8 +51,8 @@ pub(crate) trait Instrument: Restore + Clone + Send + 'static {
     /// Whether a frame's notes are given their strings together, once all are
     /// known: its hands are counted then.
     const TOGETHER: bool = false;
-    /// The notes it lost by that since last asked: cut short while held by one
-    /// on their string, or left with none.
+    /// The notes it lost since last asked, though it could have held more: cut
+    /// short while held by one on their string, or left with no string or singer.
     fn lost(&mut self) -> u32 {
         0
     }

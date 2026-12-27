@@ -7,6 +7,7 @@ use super::music::{Air, Event, Music, Pull, Taken, What};
 use super::prims::{mode, tonic};
 use super::read::{At, Form, Node};
 use super::tape::{self, How};
+use super::ways::Piece;
 use crate::pattern::band::Reason;
 use crate::pattern::body::{Clock, Drummer, Stroke as Struck};
 use crate::pattern::form::{Line as Curve, Placed};
@@ -41,6 +42,14 @@ pub struct Player {
     pub mics: Option<[f32; 4]>,
     /// Pedals under the drummer's feet.
     pub feet: u32,
+    /// How often the drummer slips ghost strokes between beats (0..1).
+    pub ghosts: Option<f64>,
+    /// Where the drummer sits against the beat (-1 pushing ahead .. 1 laid back).
+    pub pocket: Option<f64>,
+    /// How far off the grid the drummer's strokes wander (0 tight .. 1 loose).
+    pub loose: Option<f64>,
+    /// How wide the drummer's dynamic touch is (0 flat heavy .. 1 delicate hands).
+    pub touch: Option<f64>,
     /// Fraction of the cymbal accent remembered one bar later.
     pub afterimage: Option<f64>,
     /// Nothing of it under this (Hz), where something else has the bottom.
@@ -68,6 +77,34 @@ impl Player {
         let said = self.turned.iter().rev().find(|t| t.0 == knob.word);
         let own = said.and_then(|t| t.1.still());
         own.map_or(knob.default, |x| x as f32)
+    }
+
+    /// Who they are to a machine that records `long` bars of them at `at`: their
+    /// sound is what it is then, and goes no further on the tape.
+    fn taken(&self, at: Q, long: Q) -> Result<Player, Refused> {
+        let end = long.plus(Q::bars(4))?;
+        let mut then = self.clone();
+        for (_, pieces) in &mut then.sounds {
+            let now = pieces.partition_point(|p| p.end <= at);
+            let to = (pieces.get(now).or(pieces.last())).map(|p| p.value(at));
+            *pieces = (to.into_iter())
+                .map(|to| Piece {
+                    at: Q::ZERO,
+                    end,
+                    from: to,
+                    to,
+                })
+                .collect();
+        }
+        Ok(then)
+    }
+
+    /// Whether what they turn is heard on this. (A player's sweeps are wind, whatever
+    /// is played.)
+    fn turns(&self, part: &Part) -> bool {
+        let wind = matches!(part, Part::Voiced { voice, .. }
+            if voice.any().is::<Voiced<node::Riser>>());
+        !wind || matches!(self.instrument, Instrument::Noise(_))
     }
 
     /// Whether it is somebody at a kit, and not a machine.
@@ -99,7 +136,13 @@ impl Player {
         body.then_some(Drummer {
             double: self.feet > 1,
             // (Someone who listens: ghosts, but no showing off.)
-            ghosts: by.ghosts.max(0.25),
+            ghosts: self.ghosts.unwrap_or_else(|| by.ghosts.max(0.25)),
+            back: self.pocket.map_or(by.back, |p| 0.012 * (1.0 + p)),
+            push: self.pocket.map_or(by.push, |p| 0.012 * p),
+            steady: self.loose.map_or(by.steady, |l| 0.001 + 0.013 * l),
+            sway: self.loose.map_or(by.sway, |l| 0.012 * l),
+            shade: self.touch.map_or(by.shade, |t| 0.65 * t),
+            weak: self.touch.map_or(by.weak, |t| 0.98 - 0.36 * t),
             ..by
         })
     }
@@ -741,6 +784,10 @@ fn player(ev: &mut Eval, p: &Node, here: &Here) -> R<Player> {
         skins: [0.0; 4],
         mics: None,
         feet: 1,
+        ghosts: None,
+        pocket: None,
+        loose: None,
+        touch: None,
         afterimage: None,
         cut: None,
         tape: None,
@@ -813,6 +860,10 @@ fn player(ev: &mut Eval, p: &Node, here: &Here) -> R<Player> {
             }
             ("afterimage", [r]) => out.afterimage = Some(f64::from(r.clamp(0.0, 0.98))),
             ("feet", [n]) => out.feet = *n as u32,
+            ("ghosts", [x]) => out.ghosts = Some(f64::from(x.clamp(0.0, 1.0))),
+            ("pocket", [x]) => out.pocket = Some(f64::from(x.clamp(-1.0, 1.0))),
+            ("loose", [x]) => out.loose = Some(f64::from(x.clamp(0.0, 1.0))),
+            ("touch", [x]) => out.touch = Some(f64::from(x.clamp(0.0, 1.0))),
             ("cut", [hz]) => out.cut = Some(hz.clamp(20.0, 2_000.0)),
             ("tape", [bpm, worn]) => out.tape = Some((*bpm as u32, *worn)),
             ("pump", [amount, release]) => {
@@ -1136,13 +1187,10 @@ pub(super) fn scored(
             (own.into_iter()).partition(|e| matches!(e.what, What::Read(_)));
         if !tape.is_empty() {
             let turns = |e: &&Event| matches!(e.what, What::Turn { .. });
-            if let Some(at) = live.iter().find(turns).map(|e| &e.by).or_else(|| {
-                let set = !p.turned.is_empty() && live.is_empty();
-                set.then_some(&p.at)
-            }) {
+            if let Some(e) = live.iter().find(turns) {
                 return Err(Refused(format!(
-                    "{at}: {} plays from tape, and what is on it cannot be turned",
-                    p.name
+                    "{}: {} plays from tape, and what is on it cannot be turned",
+                    e.by, p.name
                 )));
             }
             let ride = Ride::of(song, &plan, &short, &leans, &tape)?;
@@ -1167,11 +1215,9 @@ pub(super) fn scored(
                 if let Some(ref c) = pump {
                     apply_pump(&mut t, c)?;
                 }
-                // (A player's sweeps are wind, whatever is played.)
-                let wind = matches!(&t, Part::Voiced { voice, .. }
-                    if voice.any().is::<Voiced<node::Riser>>());
+                let turns = p.turns(&t);
                 score.push(part, t)?;
-                if !wind || matches!(p.instrument, Instrument::Noise(_)) {
+                if turns {
                     score.turn(&turned);
                 }
             }
@@ -3301,7 +3347,9 @@ fn taped(
     for (i, (take, reads)) in decks.iter().enumerate() {
         let mut strip = p.strip()?;
         let (bpm, worn) = take.reel.or(p.tape).unwrap_or((song.bpm, 0.2));
-        let recorded = record(song, p, take, (bpm, worn), plan)?;
+        // (Everybody on it sounds as they do where it is first heard.)
+        let at = reads.iter().map(|e| e.at).min().unwrap_or(Q::ZERO);
+        let recorded = record(song, p, take, (bpm, worn), plan, at)?;
         // (What the deck's own compressor makes up is taken back at its
         // fader: the players come off it as loud as they went on.)
         if matches!(p.instrument, Instrument::Deck) {
@@ -4051,6 +4099,7 @@ fn record(
     take: &Taken,
     (bpm, worn): (u32, f32),
     plan: &Plan,
+    at: Q,
 ) -> Result<Take, Refused> {
     let clock = Clock {
         bpm: f64::from(bpm),
@@ -4063,6 +4112,7 @@ fn record(
         ..p.clone()
     };
     let mut players: Vec<Box<dyn Voice>> = Vec::new();
+    let mut turned = Vec::new();
     let mut marks = Vec::new();
     let own: Vec<Event> = (take.music.events.iter())
         .filter(|e| e.part.is_none() && !matches!(e.what, What::Read(_)))
@@ -4077,6 +4127,9 @@ fn record(
         };
         let bar = (song.meter.to_f64() * 16.0).round() as i64;
         let (voice, struck) = drummed(&closed, kit, &own, clock, bar, seed, None)?;
+        let taken = p.taken(at, take.music.len.0)?;
+        let theirs = super::turned::lines(&taken, &own, &[])?;
+        turned.extend(theirs.into_iter().map(|t| (players.len(), t)));
         players.push(Box::new(voice));
         marks = struck;
     }
@@ -4099,7 +4152,7 @@ fn record(
         marks.extend(struck.iter().map(|(at, d, _)| (*at, mark(*d))));
         for (i, (inner, reads)) in reels(&reads).into_iter().enumerate() {
             let speed = inner.reel.or(p.tape).unwrap_or((song.bpm, 0.2));
-            let first = record(song, p, &inner, speed, plan)?;
+            let first = record(song, p, &inner, speed, plan, at)?;
             let deck = tape::deck(&first, &reads, Q::BAR)?;
             players.push(Box::new(Dubbed {
                 tape: Tape {
@@ -4123,7 +4176,12 @@ fn record(
         }
         let mut said = Vec::new();
         let mut has_kit_marks = false;
-        for (_, part, _) in played(song, q, lasting(&q.name), &events, plan, false, &mut said)? {
+        let taken = q.taken(at, take.music.len.0)?;
+        for (_, part, own) in played(song, q, lasting(&q.name), &events, plan, false, &mut said)? {
+            if q.turns(&part) {
+                let theirs = super::turned::lines(&taken, &events, &own)?;
+                turned.extend(theirs.into_iter().map(|t| (players.len(), t)));
+            }
             match part {
                 Part::Voiced { voice, .. } => {
                     if let Some(kv) = voice.any().downcast_ref::<Voiced<Kit>>() {
@@ -4164,6 +4222,7 @@ fn record(
     Ok(Take {
         bpm: Bpm::whole(bpm)?,
         players,
+        turned,
         chain: Chain {
             room,
             decay: tail,
