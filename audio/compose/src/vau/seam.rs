@@ -246,8 +246,8 @@ pub(super) enum Taken {
     AsItIs,
     /// A tune: its long notes go to the nearest in them.
     Sung,
-    /// What is nearest in them; but a bass and a guitar strike the root, and its
-    /// fifth over it. (Not a wobble, nor a bass that has the tune: those are
+    /// What is nearest in them; but a bass and a guitar strike the root, its
+    /// fifth and the root over that, where they will be or have been. (Not a wobble, nor a bass that has the tune: those are
     /// voices, and keep their word.)
     Played,
 }
@@ -279,25 +279,26 @@ pub(super) fn only_for(
     };
     let own = Rc::make_mut(&mut m);
     own.events.retain(theirs);
-    let mut lowest: BTreeMap<(Option<Rc<str>>, Q), f32> = BTreeMap::new();
+    let mut strokes: BTreeMap<(Option<Rc<str>>, Q), Vec<f32>> = BTreeMap::new();
     for e in &own.events {
         if let What::Note { pitch, .. } = e.what {
-            let l = lowest.entry((e.part.clone(), e.at)).or_insert(pitch);
-            *l = l.min(pitch);
+            let stroke = strokes.entry((e.part.clone(), e.at)).or_default();
+            stroke.push(pitch);
         }
     }
     for e in &mut own.events {
         let What::Note { pitch, .. } = e.what else {
             continue;
         };
-        let under_it = lowest
-            .get(&(e.part.clone(), e.at))
-            .is_some_and(|l| *l < pitch);
+        let stroke = strokes.get(&(e.part.clone(), e.at));
+        let under_it = stroke.map_or(0, |s| s.iter().filter(|p| **p < pitch).count());
         e.pull = match how {
             Taken::AsItIs => e.pull,
-            Taken::Played if e.part.as_ref().is_some_and(low) => {
-                Pull::Of(if under_it { 5 } else { 1 })
-            }
+            Taken::Played if e.part.as_ref().is_some_and(low) => Pull::Of(match under_it {
+                0 => 1,
+                1 => 5,
+                _ => 8,
+            }),
             Taken::Sung if !e.part.as_ref().is_some_and(low) => match e.pull {
                 Pull::Free => Pull::Settles,
                 pull => pull,
@@ -395,8 +396,10 @@ pub(super) fn joined(
     }
     // (Before the line on the chords that are there still, after it on the new.)
     let mut events = seam.events.clone();
-    stand(&mut events, song, line, key, |e| e.at < Q::ZERO)?;
-    stand(&mut events, &scene, Q::ZERO, key, |e| e.at >= Q::ZERO)?;
+    stand(&mut events, (song, &scene), line, key, |e| e.at < Q::ZERO)?;
+    stand(&mut events, (&scene, song), Q::ZERO, key, |e| {
+        e.at >= Q::ZERO
+    })?;
     for e in &events {
         let from = line.plus(e.at)?;
         if let What::Out(who) = &e.what {
@@ -464,12 +467,31 @@ fn under(chords: &[Chord], t: Q) -> Option<Chord> {
 /// No root is sought under this: a bass guitar goes no lower.
 const LOW: f32 = 25.0;
 
+/// The lowest `who` strikes nearest the line in what is `across` it: first in the
+/// scene to come (or, `last`, last in the one that was).
+fn across_it(across: &Music, who: Option<&Rc<str>>, last: bool) -> Option<f32> {
+    let theirs = across.events.iter().filter(|e| e.part.as_ref() == who);
+    let mut near: Option<(Q, f32)> = None;
+    for e in theirs {
+        let What::Note { pitch, .. } = e.what else {
+            continue;
+        };
+        near = match near {
+            Some((at, low)) if at == e.at => Some((at, low.min(pitch))),
+            Some((at, _)) if (e.at < at) == last => near,
+            _ => Some((e.at, pitch)),
+        };
+    }
+    near.map(|n| n.1)
+}
+
 /// Whoever plays in a seam, on that `side` of its line, stands on the chords there
 /// are in `m` (the line at its bar `line`), but what is told to stand on its own
-/// feet; and what the hands play lasts as long as it is in them.
+/// feet; and what the hands play lasts as long as it is in them. A bass and a
+/// guitar strike the root nearest to what they play `across` the line.
 fn stand(
     events: &mut [Event],
-    m: &Music,
+    (m, across): (&Music, &Music),
     line: Q,
     key: u16,
     side: impl Fn(&Event) -> bool,
@@ -496,18 +518,28 @@ fn stand(
             }
         }
         ground.settle(&mut theirs, line)?;
+        // (After the line it is asked where they were.)
+        let place = across_it(across, who.as_ref(), line == Q::ZERO);
         for (i, n) in at.into_iter().zip(theirs.events) {
             let Some(e) = events.get_mut(i) else { continue };
-            let was = std::mem::replace(&mut e.what, n.what);
-            let (What::Note { pitch: was, .. }, What::Note { pitch, .. }) = (was, &mut e.what)
-            else {
+            e.what = n.what;
+            let What::Note { pitch, .. } = &mut e.what else {
                 continue;
             };
-            if *pitch < LOW && *pitch < was {
-                *pitch += 12.0;
+            let from = line.plus(e.at)?;
+            if let (Pull::Of(k), Some(c)) = (e.pull, under(&ground.chords, from)) {
+                let root = nearest(place.unwrap_or(*pitch), 1 << c.root, None);
+                let root = if root < LOW { root + 12.0 } else { root };
+                // (A fifth that is not whole is no power chord.)
+                let whole = c.has_class(c.root + 7);
+                *pitch = root
+                    + match k {
+                        1 => 0.0,
+                        5 if whole => 7.0,
+                        _ => 12.0,
+                    };
             }
             if matches!(e.pull, Pull::Of(_) | Pull::In) {
-                let from = line.plus(e.at)?;
                 e.len = in_them(&ground.chords, *pitch, from, from.plus(e.len)?).minus(from)?;
             }
         }
