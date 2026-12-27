@@ -692,8 +692,8 @@ fn a_tape_is_taken_with_the_sounds_of_who_is_on_it() {
         (phrase first (reel 120 0.2 (growl (tune (d2 4)))))
         (phrase later (reel 120 0.2 (growl (tune (f2 4)))))
         (song t (bpm 120) (key d minor) (players (growl yoi) (deck tape-deck))
-          (section 1 full (deck first)) (rewrite yoi (set drive 5))
-          (section 1 full (deck first)) (section 1 full (deck later)))";
+          (section 2 full (deck first)) (rewrite yoi (set drive 5))
+          (section 2 full (deck first)) (section 2 full (deck later)))";
     let p = piece_of("test", 0, text.to_owned()).unwrap();
     let mut drives = Vec::new();
     for (_, part) in p.score.parts() {
@@ -705,11 +705,12 @@ fn a_tape_is_taken_with_the_sounds_of_who_is_on_it() {
     }
     assert_eq!(drives, [3.0, 5.0]);
     lower_unrecorded(&p.score).unwrap();
+    // (Songs of four bars and more: a take is never shorter.)
     // Dealt by a book: a drummer in the music's own reel, and one with a tape.
     let text = "(song t (bpm 160) (key d minor)
         (players (drums tight-kit) (other kit (tape 140 0.3)) (keys grand))
-        (section 1 full (drums (reel 150 0.2 (drums (grid (kick \"X-------\"))))))
-        (section 1 full (other (reel 140 0.3 (grid (snare \"X-------\"))))))";
+        (section 2 full (drums (reel 150 0.2 (drums (grid (kick \"X-------\"))))))
+        (section 2 full (other (reel 140 0.3 (grid (snare \"X-------\"))))))";
     let takes = |number: u64| {
         let made = dressed(&read("t", text).unwrap(), Song { book: 7, number }).unwrap();
         let p = piece_of("test", 0, page(&made)).unwrap();
