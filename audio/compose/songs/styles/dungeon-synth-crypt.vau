@@ -67,7 +67,7 @@
   ; ---- Who is down there, each where all of their part can be played ----
   (let lead-is (ds-lead tonic -4 9))
   (let second-is (ds-second tonic))
-  (let bass-is (ds-bass))
+  (let bass-is (ds-bass 0))
   (let monks-are (ds-monks tonic))
   (let bass-too (pick 1 1 0 1))
   (let bell-is (ds-bell tonic))
@@ -75,12 +75,12 @@
   (let organ-is (ds-organ))
   (let organ-line '(organ (loop ,(pick '(low way) 'way '(low way)))))
   (let monks-line (ds-chanted monks-are tonic (pick 0 1 0)))
-  (let bell-line '(bell (pulse toll (loop (roots ,(ds-seated bell-is (- tonic 12) 0 11 '(low way)))))))
-  (let bass-line '(bass (loop ,(ds-seated bass-is (- tonic 24) 0 22 '(low (low ground))))))
-  (let harp-line '(harp (loop ,(ds-seated harp-is tonic 0 23 'figure))))
-  (let by-lead (vau (m) there '(lead (loop ,(ds-seated lead-is tonic -4 9 m)))))
-  (let by-second (vau (m) there '(second (loop ,(ds-seated second-is tonic -4 9 m)))))
-  (let beside-it '(second (loop ,(ds-seated second-is tonic -11 19 '(free shadow)))))
+  (let bell-line '(bell (pulse toll (loop (roots ,(ds-seated bell-is (- tonic 12) 0 11 89 '(low way)))))))
+  (let bass-line '(bass (loop ,(ds-seated bass-is (- tonic 24) 0 22 60 '(low (low ground))))))
+  (let harp-line '(harp (loop ,(ds-seated harp-is tonic 0 23 89 'figure))))
+  (let by-lead (vau (m) there '(lead (loop ,(ds-seated lead-is tonic -4 9 91 m)))))
+  (let by-second (vau (m) there '(second (loop ,(ds-seated second-is tonic -4 9 77 m)))))
+  (let beside-it '(second (loop ,(ds-seated second-is tonic -11 19 77 '(free shadow)))))
   (let voices-of '(l (against way) (in-organum way) as-tenor))
   ; ---- The order of the rooms ----
   ; What is before the first vault, nothing, a room, a long one or two of them; and

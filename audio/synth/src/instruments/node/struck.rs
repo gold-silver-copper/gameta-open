@@ -654,6 +654,10 @@ impl Listed for Bars {
         false
     }
 
+    fn rings(&self) -> bool {
+        [BELL, DARK_BELL, TEMPLE_BELL, BOWL, TAM_TAM].contains(&self.preset)
+    }
+
     fn mono(&self) -> bool {
         false
     }

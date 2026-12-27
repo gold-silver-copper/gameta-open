@@ -24,6 +24,8 @@ pub(super) struct Row {
     pub reach: Option<(f32, f32)>,
     /// Whether a note is there as long as it is written, or dies away by itself.
     pub lasts: bool,
+    /// Whether a note let go rings on over the next ones.
+    pub rings: bool,
     /// Whether it speaks at once, or swells.
     pub quick: bool,
     /// Whether it plays more notes than one at a time.
@@ -96,7 +98,9 @@ pub(super) fn rows() -> &'static [Row] {
             .filter_map(|name| {
                 let (i, role) = instrument(&name)?;
                 let (kin, quick, many) = heard(i);
+                let rings = all.iter().any(|e| e.name() == row_of(i) && e.rings());
                 Some(Row {
+                    rings,
                     role,
                     kin,
                     reach: compass(i, role),
@@ -135,9 +139,10 @@ pub(super) const CHAIRS: &[Chair] = &[
     ("growl", None, |r| r.is(&["wobbles"])),
     // A riff through an amp.
     ("riff", None, |r| r.is(&["amps"])),
-    // A tune: at once, and an octave and more over the middle.
+    // A tune: at once, and an octave and more over the middle; and a note is over
+    // before the next. (Heard: a dark bell's tune is a cluster an octave under it.)
     ("lead", Some((62.0, 76.0)), |r| {
-        r.quick && r.role != Kind::Bass && !r.is(&["amps", "wobbles"])
+        r.quick && !r.rings && r.role != Kind::Bass && !r.is(&["amps", "wobbles"])
     }),
     // A tune of long notes: they last, and may swell.
     ("singer", Some((62.0, 74.0)), |r| {
@@ -249,9 +254,11 @@ fn octaves(reach: (f32, f32), least: f32, most: f32, ups: (i64, i64)) -> Option<
 
 /// `(octaves-to horn 57 74)`: how many octaves up an instrument has a part between
 /// these two notes, the fewest there are; 9 if in none.
+/// `(octaves-to horn 57 74 69)`: of those in which nothing is over the last, if there
+/// are any.
 pub(super) fn octaves_to(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
-    let [who, least, most] = x else {
-        return call.fault("(octaves-to who least most)");
+    let [who, least, most, top @ ..] = x else {
+        return call.fault("(octaves-to who least most) or (octaves-to who least most top)");
     };
     let word = match ev.eval(who, here)? {
         Value::Code(n) => n.head().or(n.word()).unwrap_or_default().to_owned(),
@@ -262,7 +269,13 @@ pub(super) fn octaves_to(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) ->
     };
     let least = ev.num(least, here)?.to_f64() as f32;
     let most = ev.num(most, here)?.to_f64() as f32;
-    let up = row.reach.and_then(|r| octaves(r, least, most, (-3, 2)));
+    // (Under `top`, if they have it there: a low part is low, whoever plays it.)
+    let under = match top {
+        [t] => (((ev.num(t, here)?.to_f64() as f32 - most) / 12.0).floor() as i64).min(2),
+        _ => 2,
+    };
+    let in_reach = |ups| row.reach.and_then(|r| octaves(r, least, most, ups));
+    let up = in_reach((-3, under)).or_else(|| in_reach((-3, 2)));
     Ok(Value::Num(Q::bars(up.unwrap_or(9))))
 }
 
