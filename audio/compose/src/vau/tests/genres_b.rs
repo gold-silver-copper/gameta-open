@@ -1262,16 +1262,33 @@ fn brostep_leaves_its_drops_in_ways_of_their_own() {
 }
 
 /// What a listener asked of riddim's lines: out of its drops into a calm that has
-/// no loop of its own it goes far once at least, and twice at most; before one
+/// no loop of its own it goes far once at least, and twice at most, each bar of it
+/// begun on the root of the chord that is there; before one
 /// drop at least that has been built to the loop comes near; and no drop falls out
 /// of a calm in which the tune only holds a note.
 fn riddim_never_stops(text: &str, s: &Song) -> Vec<String> {
     let mut wrong = Vec::new();
     let seams = dubstep_seams(text, s);
     let far = |seam: &str| seam.starts_with("(seam drop ") && seam.contains("(goes-far ");
-    let far = seams.iter().filter(|x| far(&x.2)).count();
-    if !(1..=2).contains(&far) {
-        wrong.push(format!("it goes far {far} times"));
+    let far: Vec<Q> = (seams.iter().filter(|x| far(&x.2)).map(|x| x.0)).collect();
+    if !(1..=2).contains(&far.len()) {
+        wrong.push(format!("it goes far {} times", far.len()));
+    }
+    for bar in far.iter().flat_map(|at| [*at, at.plus(Q::BAR).unwrap()]) {
+        let there = |e: &&crate::vau::music::Event| e.at == bar;
+        let root = (s.music.events.iter().filter(there)).find_map(|e| match &e.what {
+            What::Stands(c) => Some(c.root),
+            _ => None,
+        });
+        let struck = (s.music.events.iter().filter(there)).find_map(|e| match e.what {
+            What::Note { pitch, .. } if e.part.as_deref() == Some("wub") => Some(pitch),
+            _ => None,
+        });
+        if let (Some(root), Some(pitch)) = (root, struck)
+            && (pitch.round() as i32 - root).rem_euclid(12) != 0
+        {
+            wrong.push(format!("a tail off its chord at {bar:?}"));
+        }
     }
     let built = |x: &&(Q, String, String)| x.2.starts_with("(seam climb drop ");
     let built: Vec<_> = seams.iter().filter(built).collect();
@@ -1323,6 +1340,17 @@ fn riddims_loop_has_not_stopped_for_the_ear() {
         let on = text.replace(" (breath 1/2)", "").replace(" (breath 1)", "");
         let on = riddim_never_stops(&on, &of(&on));
         held += usize::from(on.iter().any(|w| w.starts_with("a held note")));
+        // (And a loop that is not on the chords.)
+        let mut off = of(&text);
+        for e in &mut off.music.events {
+            if let What::Note { pitch, .. } = &mut e.what
+                && e.part.as_deref() == Some("wub")
+            {
+                *pitch += 1.0;
+            }
+        }
+        let off = riddim_never_stops(&text, &off);
+        assert!(off.iter().any(|w| w.starts_with("a tail off")), "{n}");
     }
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
     assert!(

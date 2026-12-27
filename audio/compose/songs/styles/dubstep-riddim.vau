@@ -134,23 +134,20 @@
         (- 1 (says (players-of (nth (nth scenes (scene-is (nth x 2) scenes 2)) 2)) 'wub))) 0) 0))
 ; The loop comes near before the last drop that has been built to, which is where
 ; it has been away; and in some songs before the first drop too, if that is not
-; the one just before, and always if there is nobody in the opening but the tune.
-; (`comes-near 2` is only asked for: it becomes this, or a hole, or nothing.)
+; the one just before. A drop that falls out of a calm at the end has the tune
+; alone before it, and then nothing.
+; (`comes-near 2` is only asked for: it becomes this, or a hole.)
 (op loop-comes (first-too page) here
   (let lines (nth page (count page)))
   (let into (into-before lines (+ 1 (count lines))))
-  (let built-to (last-climb into (count into)))
-  (let one (if built-to built-to (count into)))
-  (let scenes (the-scenes page))
+  (let one (last-climb into (count into)))
   '(page ,@(but-last page)
      ,(item-by-item (vau (x k all) there
-         (if (comes-into x) (near-there x (+ 1 (count (into-before lines k))) one first-too (sung-alone scenes (nth x 1))) x)) lines)))
-(op near-there (x at-that one first-too alone) here
-  (if (+ (= at-that one) (* (+ first-too alone) (= at-that 2) (< 3 one)))
+         (if (comes-into x) (near-there x (+ 1 (count (into-before lines k))) one first-too) x)) lines)))
+(op near-there (x at-that one first-too) here
+  (if (+ (= at-that one) (* first-too (= at-that 2) (< 3 one)))
     '(seam ,(nth x 1) drop (comes-near 4 wub) ,@(if (is (nth x 1) 'climb) '(l (stop-short 1/2)) '(l)))
-    (if (says x 'comes-near) (if alone '(none) '(seam ,(nth x 1) drop (stop-short 3 lead))) x)))
-; (`nobody`, and one.)
-(op sung-alone (scenes name) here (< (count (players-of (nth (nth scenes (scene-is name scenes 2)) 2))) 3))
+    (if (says x 'comes-near) '(seam ,(nth x 1) drop (stop-short 3 lead)) x)))
 ; A line that is a seam into a drop, and out of no other; those before line `k`,
 ; after one that is nobody's; and the last of them that is out of a build.
 (op comes-into (x) here
