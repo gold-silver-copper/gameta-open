@@ -1493,8 +1493,6 @@ fn every_preset_plays_every_hit_finite_and_bounded() {
         Touch::Picked
         | Touch::Dead
         | Touch::Harmonic
-        | Touch::Bend(_)
-        | Touch::Slide(_)
         | Touch::Up
         | Touch::Tremolo
         | Touch::Finger
@@ -1504,8 +1502,6 @@ fn every_preset_plays_every_hit_finite_and_bounded() {
         Touch::Picked,
         Touch::Dead,
         Touch::Harmonic,
-        Touch::Bend(2),
-        Touch::Slide(-3),
         Touch::Up,
         Touch::Tremolo,
         Touch::Finger,
@@ -1869,12 +1865,11 @@ fn a_repicked_string_leaves_every_other_note_its_own() {
     }
 }
 
-/// A2. A bend struck as a note of its own at the pitch another note holds
-/// takes that string (the hand picks it again, then bends it): its `Off`
-/// reaches it, and the old note's `Off` after that is nothing.
+/// A2. A note struck at the pitch another note holds takes that string (the
+/// hand picks it again): its `Off` reaches it, and the old note's `Off` after that is nothing.
 #[test]
-fn a_same_pitch_bend_is_a_note_of_its_own() {
-    let hits = vec![Pick::at(40.0), Pick::at(40.0).touch(Touch::Bend(2))];
+fn a_note_at_the_same_pitch_is_a_note_of_its_own() {
+    let hits = vec![Pick::at(40.0), Pick::at(40.0).touch(Touch::Up)];
     let hear = |off_new: bool, off_old: bool| {
         let mut b = Bench::new(Guitar::with(guitar::GUITAR.patch), 4, hits.clone())
             .at(0, Ev::On(1, 0, 1.0, 96_000))
@@ -2127,13 +2122,7 @@ fn a_guitar_node_plays_its_presets_patch_as_written() {
         (12.0 * (b / a).log2()).abs()
     };
     let scoop = at_pitch(Pick::at(76.0), 480);
-    let bend = at_pitch(Pick::at(76.0).touch(Touch::Bend(4)), 48_000);
-    // (Within a tenth of a semitone: a bend entered at its start pitch and
-    // put right at the next retune, 32 frames on, reads a quarter off.)
-    assert!(
-        scoop < 0.1 && bend < 0.1,
-        "a seek into a scoop {scoop}, a bend {bend} semitones off"
-    );
+    assert!(scoop < 0.1, "a seek into a scoop is {scoop} semitones off");
     // Raw, as a generator meets it (through its rig, no desk), every row
     // struck hard sits between -14 and -4 LUFS, on every note of its
     // register: no row needs 25 dB more than another to be heard beside it.

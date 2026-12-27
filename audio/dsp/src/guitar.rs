@@ -376,16 +376,6 @@ pub enum Touch {
     /// hold that low, the string an octave under, touched at its middle),
     /// and rings what stands still there.
     Harmonic,
-    /// Not picked: the string that sounds the note is pushed across the
-    /// fret (or let back, or its pitch taken down by a bar or a pedal, as
-    /// far under the open string as that goes) until it sounds this many
-    /// semitones higher (lower, below zero; [`Touch::FAR`] at most), in
-    /// the time the stroke lasts, evenly. With no string sounding the
-    /// note, it is picked first.
-    Bend(i8),
-    /// As [`Touch::Bend`], with the finger moving along the neck: the
-    /// pitch goes fret by fret, a semitone at a time.
-    Slide(i8),
     /// An upstroke: the pick comes back up through the string. The
     /// string is pulled the other way, so the wave it is let go with is
     /// the downstroke's turned over (a pickup's pulse of the other sign:
@@ -443,37 +433,6 @@ impl Way {
             Touch::Finger => Way::Finger,
             _ => Way::Down,
         }
-    }
-}
-
-impl Touch {
-    /// The furthest a bend or a slide takes a string, in semitones: an
-    /// octave. A guitar's strings hold that far under its lowest note.
-    pub const FAR: i8 = crate::FAR;
-}
-
-/// A string on its way from one pitch to another ([`Touch::Bend`]).
-#[derive(Clone, Copy)]
-struct Glide {
-    from: f32,
-    /// Samples it takes, and those left.
-    over: u32,
-    left: u32,
-    frets: bool,
-}
-
-impl Glide {
-    /// Where a string gliding to `target` is: so much of the way (in pitch)
-    /// as of its time is gone; a slide, the frets passed.
-    fn at(&self, target: f32) -> f32 {
-        let gone = 1.0 - self.left as f32 / self.over.max(1) as f32;
-        let way = 12.0 * (target / self.from).log2();
-        let at = if self.frets {
-            (gone * way).trunc()
-        } else {
-            gone * way
-        };
-        self.from * 2f32.powf(at / 12.0)
     }
 }
 
@@ -536,9 +495,8 @@ struct Slot {
     nut: f32,
     /// The note it was struck for, its owner (a node's occurrence, or an
     /// old caller's [`Tag`]; none: none said), and the pitch it was struck
-    /// at: what a bend of that note moves it from. A string's owner is the
-    /// one authority on whose it is: a note's `Off` and its own values reach
-    /// the strings it owns and no other.
+    /// at. A string's owner is the one authority on whose it is: a note's
+    /// `Off` and its own values reach the strings it owns and no other.
     owner: Option<u64>,
     /// Let go (its note's `Off`, a choke): held by no one from that moment,
     /// though its hand is still damping it.
@@ -587,7 +545,6 @@ struct Slot {
     /// Samples until the hand's next stroke of a tremolo reaches it, if
     /// one is on its way: the string rings and is held meanwhile.
     again: Option<u32>,
-    glide: Option<Glide>,
     /// Samples until it is picked (a strum or the late take), if waiting.
     wait: Option<u32>,
     /// Samples until the fretting hand lets go.
@@ -888,7 +845,7 @@ impl Guitar {
                 ks: {
                     let mut ks = KsString::new(
                     rate,
-                    lowest * 2f32.powf(-f32::from(Touch::FAR) / 12.0),
+                    lowest * 2f32.powf(-f32::from(crate::FAR) / 12.0),
                     110.0,
                     patch.ring,
                     patch.bright,
@@ -923,7 +880,6 @@ impl Guitar {
                 root: 0.0,
                 over: i % per >= strings,
                 again: None,
-                glide: None,
                 wait: None,
                 hold: 0,
                 open: 1.0,
@@ -1266,7 +1222,6 @@ impl Guitar {
             s.nth = nth;
             s.root = root;
             s.again = None;
-            s.glide = None;
             s.wait = Some(wait);
             s.hold = HELD;
             s.age = clock;
@@ -1291,15 +1246,14 @@ impl Guitar {
 
     /// A node's note, `owner` its occurrence: at `hz`, `vel` 0..1, held until
     /// [`Guitar::release`] (`hold` is how it is played: a short one
-    /// palm-muted, a tremolo's strokes, a bend's time), with `touch`. Which
+    /// palm-muted, a tremolo's strokes), with `touch`. Which
     /// string it takes is the hand's choice among courses that can reach
     /// the pitch. A repeated note re-picks its course; taking a different
     /// held pitch counts a steal. Pitch decides which string a
     /// note takes, never which note a command reaches. With `legato`, on a
     /// patch that glides, the latest held string is the new note's and
     /// slides there (its old note no longer has it); without a glide, an
-    /// electric hammers on or pulls off. A bend or a slide is a new pick,
-    /// then that string moved: the note is its own from the start.
+    /// electric hammers on or pulls off.
     pub fn start(
         &mut self,
         owner: u64,
@@ -1309,21 +1263,11 @@ impl Guitar {
         legato: bool,
         elapsed: u64,
     ) {
-        let fresh = match touch {
-            Touch::Bend(by) | Touch::Slide(by) => {
-                self.pick(hz, vel, hold, false, Touch::Picked, Some(owner));
-                self.bend_owned(owner, by, hold, matches!(touch, Touch::Slide(_)));
-                false
-            }
-            // (Legato where there is a string to slide; where there is none,
-            // a pick of its own.)
-            Touch::Picked => !self.pick(hz, vel, hold, legato, touch, Some(owner)),
-            _ => {
-                self.pick(hz, vel, hold, false, touch, Some(owner));
-                false
-            }
-        };
-        if fresh {
+        // (Legato where there is a string to slide; where there is none, a
+        // pick of its own.)
+        let plain = touch == Touch::Picked;
+        let slid = self.pick(hz, vel, hold, legato && plain, touch, Some(owner));
+        if plain && !slid {
             self.scoop_owned(owner, vel);
         }
         if elapsed > 0 {
@@ -1336,7 +1280,7 @@ impl Guitar {
     /// same pick and the same drive into an amp), now, with the energy the
     /// string's ring has left them by then, their onset rung through unheard
     /// ([`LATE_AGING`] of it), and at the pitch their gesture has reached (a
-    /// scoop or a bend that far along, a vibrato that far in).
+    /// scoop that far along, a vibrato that far in).
     fn enter_late(&mut self, owner: u64, elapsed: u64) {
         let rate = self.rate;
         let (glide, vibrato) = (self.patch.glide, self.patch.vibrato.0);
@@ -1350,23 +1294,9 @@ impl Guitar {
             (s.wait, s.nth, s.aging) = (Some(0), None, aging);
             s.t = by;
             s.vib = (vibrato * s.own[0] * by as f32 / rate).fract();
-            match s.glide.as_mut() {
-                Some(g) => {
-                    g.left = g.left.saturating_sub(by);
-                    if g.left == 0 {
-                        s.hz = s.target;
-                        s.glide = None;
-                    } else {
-                        s.hz = g.at(s.target);
-                    }
-                }
-                // (A scoop rising into its note, as far as it has.)
-                None if glide > 0.0 => {
-                    let left = (-(by as f32) / (glide * rate)).exp();
-                    s.hz = s.target + (s.hz - s.target) * left;
-                }
-                None => s.hz = s.target,
-            }
+            // (A scoop rising into its note, as far as it has.)
+            let left = if glide > 0.0 { (-(by as f32) / (glide * rate)).exp() } else { 0.0 };
+            s.hz = s.target + (s.hz - s.target) * left;
         }
     }
 
@@ -1383,24 +1313,6 @@ impl Guitar {
         let its = |s: &&mut Slot| s.owner == Some(owner) && s.held();
         for s in self.slots.iter_mut().filter(its) {
             s.hz = s.target * low;
-        }
-    }
-
-    /// The strings `owner` holds start for `by` semitones from where they
-    /// were struck, to be there in `over` samples.
-    fn bend_owned(&mut self, owner: u64, by: i8, over: u64, frets: bool) {
-        let by = by.clamp(-Touch::FAR, Touch::FAR);
-        let ratio = 2f32.powf(f32::from(by) / 12.0);
-        let over = u32::try_from(over).unwrap_or(u32::MAX).max(1);
-        let its = |s: &&mut Slot| s.owner == Some(owner) && s.held();
-        for s in self.slots.iter_mut().filter(its) {
-            s.glide = Some(Glide {
-                from: s.hz,
-                over,
-                left: over,
-                frets,
-            });
-            s.target *= ratio;
         }
     }
 
@@ -1450,7 +1362,6 @@ impl Guitar {
             let detune = tuning.get(s.take).copied().unwrap_or(1.0);
             let root = hz * detune;
             let to = root * above(s);
-            s.glide = None;
             (s.target, s.base, s.root) = (to, to, root);
             (s.hold, s.owner) = (HELD, owner);
             (s.level, s.push) = (1.0, 1.0);
@@ -1839,15 +1750,9 @@ impl Guitar {
             } else if s.wait.is_none() && s.hold > 0 {
                 s.hold -= 1;
                 s.t = s.t.saturating_add(1);
-                // A bend is there on the sample its time is over,
-                // wherever that falls between two retunings.
-                let lands = s.glide.as_mut().is_some_and(|g| {
-                    g.left = g.left.saturating_sub(1);
-                    g.left == 0
-                });
                 let turns = s.t.is_multiple_of(RETUNE);
                 // (What the hands do is worked out when the string is retuned.)
-                if turns || lands || s.t == sharp_samples {
+                if turns || s.t == sharp_samples {
                     let to_be = s.palm_to_be();
                     let moves = s.lies != to_be;
                     if moves && turns {
@@ -1873,19 +1778,15 @@ impl Guitar {
                         || settling
                         || s.push != s.pushed
                     {
-                        match s.glide {
-                            // A bend: so much of the way (in pitch) as of
-                            // its time is gone; a slide, the frets passed.
-                            Some(g) if !lands => s.hz = g.at(s.target),
-                            Some(_) => s.hz = s.target,
-                            // (Asked for in seconds, it is there but for a
-                            // twentieth of the way when they are over.)
-                            None if s.pick.slide > 0.0 => {
-                                let over = s.pick.slide * self.rate / 3.0;
-                                s.hz += (s.target - s.hz) * (1.0 - (-(RETUNE as f32) / over).exp());
-                            }
-                            None => s.hz += (s.target - s.hz) * slide,
-                        }
+                        // (Asked for in seconds, a slide is there but for a
+                        // twentieth of the way when they are over.)
+                        let slide = if s.pick.slide > 0.0 {
+                            let over = s.pick.slide * self.rate / 3.0;
+                            1.0 - (-(RETUNE as f32) / over).exp()
+                        } else {
+                            slide
+                        };
+                        s.hz += (s.target - s.hz) * slide;
                         let [fast, wide, soon] = s.own;
                         s.vib = (s.vib + rocks * fast * RETUNE as f32 / self.rate).fract();
                         let (after, rise) = p.vibrato_in;
@@ -1907,9 +1808,6 @@ impl Guitar {
                         s.pushed = s.push;
                         s.ks.tune(s.hz * sharp * s.push * 2f32.powf(wobble / 12.0), s.ring);
                     }
-                }
-                if lands {
-                    s.glide = None;
                 }
             }
             // A string let go and rung out is skipped: no cost, and no
@@ -1968,11 +1866,11 @@ impl Guitar {
     }
 }
 
-crate::restore_copy!(Patch, Pick, Way, Glide, Ways);
+crate::restore_copy!(Patch, Pick, Way, Ways);
 crate::restore_fields!(Slot {
     ks, take, nut, owner, released, base, hz, target, ring, vel, palm, habit, asked, lies, pick,
     rock, rocked, feed, howl, last, dead, node, way, force, tremolo, brushed, nth, root, over,
-    again, glide, wait, hold, open, age, t, vib, own, aging, push, pushed, level,
+    again, wait, hold, open, age, t, vib, own, aging, push, pushed, level,
 });
 crate::restore_fields!(Guitar {
     rate, patch, made, lowest, slots, keys, tone, coil, magnetic, seed, clock, chord, struck,

@@ -2,8 +2,7 @@
 //! bass guitar, each a preset of dsp's modelled guitar ([`dsp::Guitar`]).
 //!
 //! **Hit:** a [`Pick`]: a pitch, the hands' [`Touch`] (picked, dead,
-//! harmonic, bent, slid, up, tremolo, fingered, muted) and whether it is
-//! played legato.
+//! harmonic, up, tremolo, fingered, muted) and whether it is played legato.
 //!
 //! **Ownership:** a note is a string (a string a take), and the strings are
 //! the one table of who owns what: a note's `Off` and its own values reach
@@ -12,9 +11,7 @@
 //! instrument the hand chooses among the courses that reach the note,
 //! re-picking a repeated pitch and otherwise preferring a free course.
 //! Taking a held string at a different pitch counts a steal. An unstrung
-//! keyboard part has the polyphony of the song. A bend or a
-//! slide struck as a note is a pick of a string of its own (by the same
-//! rule), then that string moved. A preset that chokes ([`dsp::GuitarPatch`]
+//! keyboard part has the polyphony of the song. A preset that chokes ([`dsp::GuitarPatch`]
 //! `choke`) stops every string held when a new note is struck, as one
 //! fretting hand on a riff. A legato note on a preset that glides slides the
 //! latest held string to its pitch and takes it: the string is the new
