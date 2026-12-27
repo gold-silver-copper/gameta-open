@@ -192,6 +192,8 @@ struct Ahead {
     /// (Until it is.)
     song: Option<radio::Written<Page>>,
     since: Instant,
+    /// When it was: nobody hears it sooner.
+    handed: Option<Instant>,
 }
 
 impl Tune {
@@ -266,20 +268,33 @@ impl Plan {
         let began = Instant::now();
         let slice = if alone { ALONE } else { SLICE };
         let going = || active.load(Ordering::Acquire) && (!page || began.elapsed() < slice);
-        if let Some(Ahead { takes, song, since }) = &mut self.ahead {
+        if let Some(ahead) = &mut self.ahead {
+            let Ahead {
+                takes,
+                song,
+                since,
+                handed,
+            } = ahead;
             let through = takes.record_while(going).map_err(said)?;
             let paced = since.elapsed();
             let keeps = if alone { KEEPS } else { KEEPS_ON };
             let pace = keeps * takes.work() / paced.as_secs_f64().max(1e-3);
-            if let Some(written) = song.take_if(|_| through || paced > PACED && takes.enough(pace))
+            if let Some(written) =
+                song.take_if(|_| through || paced > PACED && takes.enough(pace, 0.0))
             {
+                *handed = Some(Instant::now());
                 return Ok(Step::Ahead(written));
             }
+            // (Far enough before the song, the pictures come first: at half this pace
+            // it still would be. The pace is that of all the time since it began, and
+            // so falls as it waits, until it does not any more.)
+            let played = handed.map_or(0.0, |at| at.elapsed().as_secs_f64());
+            let easy = takes.enough(0.5 * pace, played);
             if through && let Some(Ahead { takes, .. }) = self.ahead.take() {
                 takes.keep(tapes);
                 return Ok(Step::Through);
             }
-            return Ok(Step::More);
+            return Ok(if easy { Step::Easy } else { Step::More });
         }
         let mut takes = (self.takes.take()).unwrap_or_else(|| tapes.prepare(&self.piece.score));
         if page && !takes.through() {
@@ -290,6 +305,7 @@ impl Plan {
                 takes,
                 song: Some(song),
                 since: Instant::now(),
+                handed: None,
             });
             return Ok(Step::More);
         }
@@ -397,7 +413,7 @@ fn a_page_hands_a_taped_song_over_before_its_takes_are_through() {
         let (mut steps, mut left) = (0, None);
         loop {
             match plan.step(&mut tapes, &active, true, page).unwrap() {
-                Step::More => steps += 1,
+                Step::More | Step::Easy => steps += 1,
                 Step::Ahead(_) => {
                     assert!(page && left.is_none());
                     left = plan.ahead.as_ref().map(|a| !a.takes.through());

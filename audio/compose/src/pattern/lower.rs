@@ -428,12 +428,14 @@ impl Recordings {
         self.reels.iter().map(done).sum()
     }
 
-    /// Whether that song can begin, with `pace` as much work done in a second as it
-    /// plays: it comes to nothing that is not there by then.
-    pub fn enough(&self, pace: f64) -> bool {
+    /// Whether that song can go on from `played` seconds in, with `pace` as much work
+    /// done in a second as it plays: it comes to nothing that is not there by then.
+    pub fn enough(&self, pace: f64, played: f64) -> bool {
         let done = self.work();
-        let there = |(at, work): &(u64, f64)| work - done <= pace * *at as f64 / f64::from(RATE);
-        self.wants.iter().all(there)
+        self.wants.iter().all(|(at, work)| {
+            let left = *at as f64 / f64::from(RATE) - played;
+            *work <= done || work - done <= pace * left
+        })
     }
 
     fn need(&mut self, cached: &Tapes, take: &Take) {

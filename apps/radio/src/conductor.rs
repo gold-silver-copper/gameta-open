@@ -142,10 +142,13 @@ impl<B: Band, S: Sheet> Conductor<B, S> {
                 && active.load(Ordering::Acquire)
             {
                 match finish(&mut plan, &active) {
-                    Ok(Step::More) => {
+                    Ok(more @ (Step::More | Step::Easy)) => {
                         resting = Some((active, plan));
                         if !timed.asked.load(Ordering::Relaxed) {
-                            return Some(Duration::ZERO);
+                            return Some(match more {
+                                Step::Easy => TURN,
+                                _ => Duration::ZERO,
+                            });
                         }
                     }
                     Ok(_) => {}
@@ -185,7 +188,7 @@ impl<B: Band, S: Sheet> Conductor<B, S> {
             let written = match plan {
                 Err(why) => Err(why),
                 Ok(mut plan) => match finish(&mut plan, &job.active) {
-                    Ok(Step::More) => {
+                    Ok(Step::More | Step::Easy) => {
                         pending = Some((job, began, Some(Ok(plan))));
                         return Some(Duration::ZERO);
                     }

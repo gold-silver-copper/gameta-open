@@ -59,6 +59,8 @@ pub struct Written<S> {
 pub enum Step<S> {
     /// It is asked again.
     More,
+    /// It is asked again, and can wait for a picture.
+    Easy,
     /// The song, and all of it.
     Written(Written<S>),
     /// The song, which can begin before all it needs is there: it is asked again until

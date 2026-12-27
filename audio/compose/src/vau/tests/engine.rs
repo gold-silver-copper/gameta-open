@@ -400,3 +400,24 @@ fn a_song_built_ahead_of_its_tapes_is_the_same_song() {
     println!("{taped} songs on tape, waited {waited} times, {hurt} hurt by not waiting");
     assert!(taped >= 3 && waited > 0 && hurt == taped);
 }
+
+/// Whether a song on tape can begin is a matter of the pace its takes are recorded at,
+/// and whether it can go on of where it is: at no pace not before all is there, at a
+/// great one with next to nothing; and one far into it with nothing done cannot.
+#[test]
+fn a_taped_song_begins_when_its_takes_will_keep_ahead_of_it() {
+    let score = crate::vau::piece("breakcore", 1).unwrap().score;
+    let mut takes = Tapes::default().prepare(&score);
+    takes.lower_ahead(&score, None).unwrap();
+    assert!(!takes.enough(0.0, 0.0) && !takes.enough(1e12, 1e6));
+    let (mut slow, mut quick) = (0.0, None);
+    while !takes.advance().unwrap() {
+        if quick.is_none() && takes.enough(1e9, 0.0) {
+            quick = Some(takes.work());
+        }
+        assert!(!takes.enough(0.0, 0.0) || takes.work() > slow);
+        slow = takes.work();
+    }
+    assert!(takes.enough(0.0, 0.0) && takes.enough(0.0, 1e6));
+    assert!(quick.is_some_and(|q| q < 0.5 * takes.work()), "{quick:?}");
+}
