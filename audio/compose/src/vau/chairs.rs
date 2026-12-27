@@ -252,7 +252,8 @@ fn octaves(reach: (f32, f32), least: f32, most: f32, ups: (i64, i64)) -> Option<
 }
 
 /// `(hired '808s)` (or an instrument's own name): how many of that kin (or that
-/// instrument) are already in the band.
+/// instrument) are already in the band: whom the page names itself, and whoever was
+/// hired before this is asked. (Who is hired after it is not counted: the order counts.)
 pub(super) fn hired(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
     let [who] = x else {
         return call.fault("(hired who)");
@@ -264,14 +265,13 @@ pub(super) fn hired(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Va
     if !rows().iter().any(|r| r.name == word || r.kin == word) {
         return who.fault(format!("`{word}` is no instrument, and nobody's kin"));
     }
-    let n = (ev.hired.iter())
-        .filter(|h| {
-            rows()
-                .iter()
-                .any(|r| r.name == **h && (r.name == word || r.kin == word))
-        })
-        .count() as i64;
-    Ok(Value::Num(Q::bars(n)))
+    let is = |h: &&String| {
+        let mut all = rows().iter();
+        all.any(|r| r.name == **h && (r.name == word || r.kin == word))
+    };
+    Ok(Value::Num(Q::bars(
+        ev.hired.iter().filter(is).count() as i64
+    )))
 }
 
 /// `(octaves-to horn 57 74)`: how many octaves up an instrument has a part between

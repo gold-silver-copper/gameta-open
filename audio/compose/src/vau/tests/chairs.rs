@@ -19,7 +19,7 @@ fn wrote(line: &str, number: u64) -> Result<String, String> {
     let call = super::read("test", line).unwrap();
     match ev.eval(&call[0], &here) {
         Ok(Value::Code(n)) => Ok(n.to_string()),
-        Ok(other) => Ok(format!("a {}", other.kind())),
+        Ok(other) => Ok(other.kind().to_owned()),
         Err(f) => Err(f.to_string()),
     }
 }
@@ -285,7 +285,7 @@ fn a_tape_hears_nobody_louder_than_before() {
 fn hired_counts_a_kin_and_a_when_fence_uses_it() {
     assert_eq!(wrote("(hired '808s)", 0).unwrap(), "a number");
     assert!(wrote("(hired 'nobody)", 0).is_err());
-    let line = r#"'(l ,(hired '808s) ,(whoever 'sub (except deep-bass reese-bass acid struck-acid struck-reese "only 808s")) ,(hired '808s) ,(whoever 'sub (except 808s (when (hired '808s)) "at most one 808")))"#;
+    let line = r#"'(l ,(hired '808s) ,(whoever 'sub (except synths deep-bass "only 808s")) ,(hired '808s) ,(whoever 'sub (except 808s (when (hired '808s)) "at most one 808")))"#;
     let eights: BTreeSet<&str> = rows()
         .iter()
         .filter(|r| r.kin == "808s")
