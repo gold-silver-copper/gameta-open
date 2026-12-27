@@ -1,10 +1,6 @@
 ; What witch house does to a tune, its drums, its tape and its chords: edits
 ; from source to source. (The page has `rewriting` too.)
 (use "slides")
-; A tune with these edits done to it, one after another.
-(op then-all ('m '...hows) here (then-from m hows 1 here))
-(op then-from (m hows k there) here
-  (if (< (count hows) k) m (then-from (eval (handed (nth hows k) '(quote ,m)) there) hows (+ k 1) there)))
 ; ---- A tune ----
 ; A syllable that sticks: the bar gets as far as its note `which`, and says
 ; that until the bar is over.
@@ -64,11 +60,10 @@
   (if (* (= from 2) (- 1 (note-slid n))) (note-strokes (note-gone n))
     (if (* (is (nth n 2) 'soft) (- 1 (note-rests n))) (eval '(join "x" ,@(tail (letters (note-strokes n)))) here) (note-strokes n))))
 ; ---- A low line, and its slides ----
-; Eight bars of what a string strikes, on the roots, with these edits done to it.
-; The 808, the feet and what growls all read them.
-(op trodden ('steps '...hows) here (then-from (blows-of (eval steps here)) hows 1 here))
-(op blows-of (steps) here
-  (let all (item-by-item (vau (c k all) there (if (is c "|") '(none) c)) (letters steps)))
+; Eight bars of what a string strikes, on the roots: the 808, the feet and what
+; growls all read them.
+(op blows-of ('steps m) here
+  (let all (item-by-item (vau (c k all) there (if (is c "|") '(none) c)) (letters (eval steps here))))
   '(seq ,@(each b 8 (blows-in '(w ,@(each i 16 (nth all (+ i (* 16 (- b 1))))))))))
 (op blows-in (bar) here
   '(tune ,@(item-by-item (vau (c k all) there

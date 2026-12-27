@@ -43,10 +43,11 @@
   ; octave under the tune's last word, never where it did in the scene before;
   ; twice where all of it sinks; and in the last bar, up if a blow comes next and
   ; down if a gap does, unless somebody stops the 808 there.
-  (let leans (pick '(w (in-bar 4 octave-down) (leaning-into 6 way) (leaning-into 2 way)) '(w (leaning-into 2 way) (in-bar 4 octave-down) (leaning-into 6 way)) '(w (leaning-into 6 way) (leaning-into 2 way) (in-bar 4 octave-down))
-    '(w (in-bar 4 octave-down) (leaning-into 2 way) (leaning-into 6 way)) '(w (leaning-into 2 way) (leaning-into 6 way) (in-bar 4 octave-down)) '(w (leaning-into 6 way) (in-bar 4 octave-down) (leaning-into 2 way))))
-  (let tread-in (vau (j) there
-    '(trodden toll ,(nth leans j) ,@(if (is (nth order (- j 1)) 'drag) '(l ,(nth leans (+ j 1))) '(l))
+  (let leans (pick '(w 4 6 2) '(w 2 4 6) '(w 6 2 4) '(w 4 2 6) '(w 2 6 4) '(w 6 4 2)))
+  (let lean (vau (j chords-now) there
+    (if (= (eval (nth leans j) here) 4) '(in-bar 4 octave-down) '(leaning-into ,(nth leans j) ,chords-now))))
+  (let tread-in (vau (j steps chords-now) there
+    '(l (blows-of ,steps) ,(lean j chords-now) ,@(if (is (nth order (- j 1)) 'drag) '(l ,(lean (+ j 1) chords-now)) '(l))
       ,@(if (* (< j 5) (< (how-left j) 4)) '(l (in-bar 8 ,(if (is (nth rooms j) '-) 'octave-up 'octave-down))) '(l)))))
   (let roll-of (vau (k) there (nth '(o (in-bar 2 (in-line hats (rolled 4))) (in-bar 4 (in-line hats (rolled 2))) (in-bar 3 (in-line hats (rolled 3)))) (+ k shade))))
   ; What else changes with each: who sings it, what the string and tape do.
@@ -57,17 +58,18 @@
     (if (is what 'stick) '(l (rewrite hat-bars ,(roll-of k)))
       (if (is what 'drag) '(l (rewrite slab sunk-tape) (rewrite toll heavier)) '(l (rewrite toll (the-rhythm-of theme)))))))
   (let turn-of (vau (k) there
-    '(l ,@(next-turn k rooms sayings ways shade) ,@(changes-of (nth order k) k) (rewrite tread (back-to ,(tread-in (+ k 1))))
+    '(l ,@(next-turn k rooms sayings ways shade) ,@(changes-of (nth order k) k) (rewrite tread ,@(tread-in (+ k 1) 'toll 'way))
         (rewrite slam (hotter ,(pick 0.02 0.03 0.04)) ,@(mended k) ,@(with-it k) ,@(nth ways-out (how-left (+ k 1))))
         slam)))
+  (let strikes '(join ,(pick "X-----x---" "X--x------" "X---------" "X--------x" "X----x----") ,(pick "------" "----X-" "X-----" "--x---") "|"
+    ,(pick "X---------" "X-----X---" "x---X-----" "X--------x") ,(pick "X-----" "--X---" "----X-" "----xx")))
   '(page
     ; drag: drums on a tape that is slowed, under a tune that sticks
     ,@(first-phrases dirge (nth ways 1))
     ; One string: the kick, the 808 and what growls tread on it.
-    (phrase first-toll (join ,(pick "X-----x---" "X--x------" "X---------" "X--------x" "X----x----") ,(pick "------" "----X-" "X-----" "--x---") "|"
-      ,(pick "X---------" "X-----X---" "x---X-----" "X--------x") ,(pick "X-----" "--X---" "----X-" "----xx")))
+    (phrase first-toll ,strikes)
     (phrase toll first-toll)
-    (phrase tread ,(tread-in 1))
+    (phrase tread ,(eval '(then-all (l) ,@(tread-in 1 strikes (nth ways 1))) here))
     (phrase groove (grid (kick (under-feet tread)) (snare "--------X-------") (,(pick 'tom3 'tom2 'timpani 'ride) ,(pick "--------------x-|------------x-x-" "----------------|----------x---x-" "-----x----------|--------------xx" "----x-----------|------------x---"))))
     (phrase slab (reel ,(floor (* bpm (pick 1.2 1.26 1.34 1.42))) ,(pick 0.45 0.55 0.65) groove))
     (phrase claps (grid (clap ,(pick "--------X-------|--------X------o" "--------X-------|--------X--o----" "--------X-------" "--------X-----o-|--------X-------" "--------X-------|-------oX-------"))))
@@ -106,7 +108,7 @@
       ; Home, once, and against itself; and what is left of it.
       ,@(next-turn 4 rooms sayings ways shade)
       (rewrite toll (back-to first-toll))
-      (rewrite tread (back-to ,(tread-in 5)))
+      (rewrite tread ,@(tread-in 5 'toll 'way))
       (rewrite slab sunk-tape)
       (rewrite shadow (against way) (moved 0))
       (rewrite hat-bars (in-bar 1 (in-line hats (rolled 4))))
