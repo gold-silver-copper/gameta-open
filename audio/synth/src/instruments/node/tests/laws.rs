@@ -1180,21 +1180,23 @@ fn the_tonewheels_keep_the_voices_laws() {
 
 /// Every instrument that is one under all its notes holds as many as it says,
 /// or the song's pool if that is fewer, and one more takes one, counted: struck
-/// together, spread over its range. (Seventeen keys on sixteen contacts were a
-/// note lost and nobody told.)
+/// together, spread over its range. (Seventeen keys on a tonewheel organ's
+/// sixteen were a note lost and nobody told, twenty-four were eight.)
 #[test]
 fn one_note_more_than_an_instrument_holds_is_one_steal() {
     use crate::instruments::node::*;
-    fn holds<F: Listed>(row: F, pool: usize, most: usize) {
-        let along = |k: usize| pitch_of(&row, k as f32 / most as f32);
-        let hit = |k| row.hits(along(k)).first().map(|h| h.1).unwrap();
-        let steals = |notes: usize| {
-            let all = (0..notes).map(hit).collect();
-            let bench = Bench::new(row.clone(), pool, all);
-            let bench = (0..notes).fold(bench, |b, k| b.at(0, Ev::On(k as u64 + 1, k, 1.0, 96_000)));
-            bench.hear(2 * Q, false).steals
+    fn steals<F: Listed>(row: &F, pool: usize, notes: usize) -> u32 {
+        let hit = |k| {
+            let pitch = pitch_of(row, k as f32 / notes as f32);
+            row.hits(pitch).first().map(|h| h.1).unwrap()
         };
-        assert_eq!((steals(most), steals(most + 1)), (0, 1), "{row:?}");
+        let bench = Bench::new(row.clone(), pool, (0..notes).map(hit).collect());
+        let struck = |b: Bench<F>, k| b.at(0, Ev::On(k as u64 + 1, k, 1.0, 96_000));
+        (0..notes).fold(bench, struck).hear(2 * Q, false).steals
+    }
+    fn holds<F: Listed>(row: F, pool: usize, most: usize) {
+        let counted = [most, most + 1].map(|notes| steals(&row, pool, notes));
+        assert_eq!(counted, [0, 1], "{row:?}");
     }
     // (Those with a string or a pipe a key hold them all: the pool's bound.)
     holds(Grand::new(), 8, 8);
@@ -1205,6 +1207,7 @@ fn one_note_more_than_an_instrument_holds_is_one_steal() {
     holds(Bars::new(struck::VIBES), 8, 8);
     // (Those with fewer hands than a song may ask for: their own.)
     holds(Tonewheels::new(), 99, 16);
+    assert_eq!(steals(&Tonewheels::new(), 99, 24), 8);
     holds(Lutes::new(struck::OUD), 99, struck::OUD.lute.courses().len());
     holds(Choirs::new(sung::CHOIR), 99, 12);
     holds(Choirs::new(sung::CHANT), 99, 3);
