@@ -36,9 +36,9 @@
 //! amp a take) set to the preset's voicing, so a song can share one amp across
 //! guitars, run a clean and a dirty path in parallel, or replace the amp.
 
-use crate::instruments::{Family, Kind};
+use crate::instruments::Kind;
 use dsp::{GuitarPatch, Restore, Touch, Voicing};
-use crate::fx::{Rig, StereoRig};
+use crate::fx::{Both, Effect, Fx, Port, Rig};
 use crate::song::{
     Activity, Class, Curve, Db, Node, NodeRef, Occurrence, Pair, Plain, Prepare, Ratio, Run, Seconds,
     Semitones, Shape, SongBuilder, Value, What,
@@ -46,13 +46,12 @@ use crate::song::{
 
 use super::{Outs, Step, gain, steps};
 
-/// A guitar's preset: its name, family, band role and description, and the
+/// A guitar's preset: its name, band role and description, and the
 /// guitar it is ([`GuitarPatch`]; its voicing is the rig [`rigged`] wires
 /// after it).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct GuitarPreset {
     pub name: &'static str,
-    pub family: Family,
     pub kind: Kind,
     pub says: &'static str,
     pub patch: GuitarPatch,
@@ -75,7 +74,6 @@ const fn strung(voicing: Option<Voicing>, gain: f32) -> GuitarPatch {
 /// Rhythm guitars: tight and bright.
 pub const GUITAR: GuitarPreset = GuitarPreset {
     name: "guitar",
-    family: Family::Guitar,
     kind: Kind::Chords,
     says: "distorted strings, tight and bright: the plain riff sound",
     patch: GuitarPatch {
@@ -95,7 +93,6 @@ pub const GUITAR: GuitarPreset = GuitarPreset {
 /// Thall: an 8-string's low end kept through a saturated amp.
 pub const THALL: GuitarPreset = GuitarPreset {
     name: "thall",
-    family: Family::Guitar,
     kind: Kind::Chords,
     says: "a very low eight-string through an amp pushed hard",
     patch: GuitarPatch {
@@ -113,7 +110,6 @@ pub const THALL: GuitarPreset = GuitarPreset {
 /// stroke stops the last, so a chug ends where it is written.
 pub const EIGHT_STRING: GuitarPreset = GuitarPreset {
     name: "eight string",
-    family: Family::Guitar,
     kind: Kind::Chords,
     says: "low and huge, double-tracked left and right, chugs stop dead",
     patch: GuitarPatch {
@@ -135,27 +131,20 @@ pub const EIGHT_STRING: GuitarPreset = GuitarPreset {
 /// draws it.)
 pub const BARITONE: GuitarPreset = GuitarPreset {
     name: "baritone",
-    family: Family::Guitar,
-    kind: Kind::Chords,
     says: "a low guitar, double-tracked, scooped mids, cut short",
     patch: GuitarPatch {
         touch: 75.0,
         bright: 0.8,
-        ring: 9.0,
-        palm: 0.22,
         mute: 600.0,
-        pickup: true,
-        double: 4.0,
-        late: 0.003,
-        choke: true,
-        ..strung(Some(Voicing::WIDE), 1.0)
+        voicing: Some(Voicing::WIDE),
+        ..EIGHT_STRING.patch
     },
+    ..EIGHT_STRING
 };
 
 /// Djent: a light palm, mids forward, no boom.
 pub const DJENT: GuitarPreset = GuitarPreset {
     name: "djent",
-    family: Family::Guitar,
     kind: Kind::Chords,
     says: "a lightly muted chug, nasal and forward, with no boom",
     patch: GuitarPatch {
@@ -173,7 +162,6 @@ pub const DJENT: GuitarPreset = GuitarPreset {
 /// Sludge: a heavy hand, a dark string, a loose amp flat out.
 pub const SLUDGE: GuitarPreset = GuitarPreset {
     name: "sludge",
-    family: Family::Guitar,
     kind: Kind::Chords,
     says: "a heavy hand on dark strings, a loose amp turned right up",
     patch: GuitarPatch {
@@ -190,7 +178,6 @@ pub const SLUDGE: GuitarPreset = GuitarPreset {
 /// Scooped: lows and highs, the mids out.
 pub const SCOOPED: GuitarPreset = GuitarPreset {
     name: "scooped",
-    family: Family::Guitar,
     kind: Kind::Chords,
     says: "lows and highs with the middle taken out: a hollow roar",
     patch: GuitarPatch {
@@ -206,7 +193,6 @@ pub const SCOOPED: GuitarPreset = GuitarPreset {
 
 pub const LEAD: GuitarPreset = GuitarPreset {
     name: "lead",
-    family: Family::Guitar,
     kind: Kind::Lead,
     says: "a singing distorted guitar: long sustain and vibrato",
     patch: GuitarPatch {
@@ -225,18 +211,12 @@ pub const LEAD: GuitarPreset = GuitarPreset {
 /// it.)
 pub const PICKED_LEAD: GuitarPreset = GuitarPreset {
     name: "picked lead",
-    family: Family::Guitar,
-    kind: Kind::Lead,
     says: "a sharper singing guitar, every stroke of the pick heard",
     patch: GuitarPatch {
-        touch: 55.0,
         bright: 0.85,
-        ring: 10.0,
-        pickup: true,
-        vibrato: (5.5, 0.35),
-        glide: 0.05,
-        ..strung(Some(Voicing::LEAD), 0.8)
+        ..LEAD.patch
     },
+    ..LEAD
 };
 
 /// The lead guitar: one string in the middle (a new note stops the last),
@@ -244,14 +224,9 @@ pub const PICKED_LEAD: GuitarPreset = GuitarPreset {
 /// note is held: black metal's lead.
 pub const LEAD_GUITAR: GuitarPreset = GuitarPreset {
     name: "lead guitar",
-    family: Family::Guitar,
-    kind: Kind::Lead,
     says: "one singing string: hard notes scooped up into, vibrato as it holds",
     patch: GuitarPatch {
-        touch: 55.0,
         bright: 0.8,
-        ring: 10.0,
-        pickup: true,
         vibrato: (5.5, 0.25),
         glide: 0.033,
         choke: true,
@@ -259,14 +234,14 @@ pub const LEAD_GUITAR: GuitarPreset = GuitarPreset {
         single: true,
         // (The old row's: vibrato from a quarter second, full a third on.)
         vibrato_in: (0.25, 0.33),
-        ..strung(Some(Voicing::LEAD), 0.8)
+        ..LEAD.patch
     },
+    ..LEAD
 };
 
 /// Two clean takes, a few cents apart.
 pub const CLEAN: GuitarPreset = GuitarPreset {
     name: "clean",
-    family: Family::Guitar,
     kind: Kind::Lead,
     says: "an undistorted guitar, double-tracked a little apart, soft",
     patch: GuitarPatch {
@@ -285,7 +260,6 @@ pub const CLEAN: GuitarPreset = GuitarPreset {
 /// softly, growling at 1.5 to 4 kHz played hard.
 pub const BASSGTR: GuitarPreset = GuitarPreset {
     name: "bassgtr",
-    family: Family::Guitar,
     kind: Kind::Bass,
     says: "a picked electric bass, full, its amp growling when dug in",
     patch: GuitarPatch {
@@ -640,55 +614,43 @@ pub fn rigged(s: &mut SongBuilder, guitar: Guitar) -> (NodeRef<Guitar>, Pair) {
     let Some(v) = guitar.patch.voicing else {
         return (g, g.pair());
     };
-    // (The rig's table: the amp's nine, then the cab's three.)
-    let [
-        gain,
-        tight,
-        boost,
-        bass,
-        mid,
-        treble,
-        presence,
-        master,
-        level,
-        mic,
-        cone,
-        low,
-    ] = v.values();
-    // (The amp is the preset's sound, not an effect on it: kept in a dry
-    // song.)
-    macro_rules! set {
-        ($rig:ident, $r:expr) => {{
-            s.keep_dry($r);
-            for (port, value) in [
-                ($rig::GAIN, gain),
-                ($rig::TIGHT, tight),
-                ($rig::BASS, bass),
-                ($rig::MID, mid),
-                ($rig::TREBLE, treble),
-                ($rig::PRESENCE, presence),
-                ($rig::MASTER, master),
-                ($rig::MIC, mic),
-                ($rig::CONE, cone),
-            ] {
-                s.bind($r, port, Curve::constant(value));
-            }
-            s.bind($r, $rig::BOOST, Curve::constant(boost));
-            s.bind($r, $rig::LEVEL, Curve::constant(level));
-            s.bind($r, $rig::LOW, Curve::constant(low));
-        }};
-    }
     // (One take is the same on both sides: one amp plays it, heard on both.)
     if guitar.takes() == 1 {
         let r = s.add(Rig::new());
         s.audio(g, 0, r, 0);
-        set!(Rig, r);
+        voiced(s, r, v);
         return (g, r.channels(0, 0));
     }
-    let r = s.add(StereoRig::new());
+    let r = s.add(Both::<Rig>::new());
     s.wire(g.pair(), r.pair());
-    set!(StereoRig, r);
+    voiced(s, r, v);
     (g, r.pair())
+}
+
+/// Sets a rig (or one on each side) to `v`, and keeps it in a dry song: the
+/// amp is the preset's sound, not an effect on it.
+fn voiced<E: Effect + 'static>(s: &mut SongBuilder, r: NodeRef<Fx<E>>, v: Voicing) {
+    fn on<E, U>(key: Port<Fx<Rig>, U>) -> Port<Fx<E>, U> {
+        Port::new(key.index())
+    }
+    s.keep_dry(r);
+    let [gain, tight, boost, bass, mid, treble, presence, master, level, mic, cone, low] = v.values();
+    for (port, value) in [
+        (Rig::GAIN, gain),
+        (Rig::TIGHT, tight),
+        (Rig::BASS, bass),
+        (Rig::MID, mid),
+        (Rig::TREBLE, treble),
+        (Rig::PRESENCE, presence),
+        (Rig::MASTER, master),
+        (Rig::MIC, mic),
+        (Rig::CONE, cone),
+    ] {
+        s.bind(r, on(port), Curve::constant(value));
+    }
+    s.bind(r, on(Rig::BOOST), Curve::constant(boost));
+    s.bind(r, on(Rig::LEVEL), Curve::constant(level));
+    s.bind(r, on(Rig::LOW), Curve::constant(low));
 }
 
 #[test]
