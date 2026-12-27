@@ -709,6 +709,7 @@ fn written(at: &Node, v: Value) -> R<Node> {
         Value::Num(q) => Form::Num(q, chance::spelt(q).into()),
         Value::Text(t) => Form::Text(t),
         Value::Player(p) => Form::Word(p),
+        Value::Way(w) => return Ok(w.written(at)),
         other => {
             return at.fault(format!("{} cannot be written down", other.kind()));
         }
