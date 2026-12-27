@@ -1488,6 +1488,9 @@ joined! {
     stumble: ("living", "stumble"),
     atlanta: ("trap", "atlanta"),
     void: ("thall", "void"),
+    doom: ("thall", "doom"),
+    deathcore: ("thall", "deathcore"),
+    melodeath: ("thall", "melodeath"),
 }
 
 /// "Same sort of switch ups": no two songs in forty go the same way from
