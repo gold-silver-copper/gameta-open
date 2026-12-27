@@ -270,7 +270,8 @@ impl Patch {
             hiss: 0.002,
             air: 0.02,
             wanders: 0.7,
-            scoop: 0.12,
+            // (Hardly any: longer by a hair as it starts, its reed may squeak.)
+            scoop: 0.03,
         },
         gain: 1.13,
     };
