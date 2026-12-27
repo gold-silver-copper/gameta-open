@@ -23,6 +23,11 @@ impl Listed for Guitar {
         let low = (0..=127).find(|p| dsp::hz(*p as f32) >= self.lowest);
         (low.unwrap_or(128) as f32, 127.0)
     }
+
+    fn lasts(&self) -> bool {
+        // (An amp turned up holds a string's note up as it fades.)
+        self.patch.voicing.is_some_and(|v| v.gain >= 0.3)
+    }
     fn mono(&self) -> bool {
         self.strings == Some(1)
     }
@@ -50,6 +55,10 @@ impl Listed for Wobble {
     fn range(&self) -> (f32, f32) {
         dsp::WobblePatch::RANGE
     }
+
+    fn lasts(&self) -> bool {
+        true
+    }
     fn mono(&self) -> bool {
         true
     }
@@ -67,6 +76,10 @@ impl Listed for Pad {
     }
     fn range(&self) -> (f32, f32) {
         (0.0, 127.0)
+    }
+
+    fn lasts(&self) -> bool {
+        true
     }
     fn mono(&self) -> bool {
         false

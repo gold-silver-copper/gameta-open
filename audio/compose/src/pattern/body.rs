@@ -173,15 +173,24 @@ pub struct Stroke {
 /// What turns sixteenths into seconds: the tempo (beats a minute) and the
 /// swing (percent of a pair of sixteenths the first takes; 50 is straight).
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub struct Clock {
+pub struct Clock<'a> {
     pub bpm: f64,
     pub swing: f64,
+    /// Where it swings otherwise: from which sixteenth on, and how (in order; none:
+    /// nowhere).
+    pub scenes: &'a [(i64, f64)],
 }
 
-impl Clock {
+impl Clock<'_> {
     /// A straight clock at `bpm`.
-    pub fn straight(bpm: f64) -> Clock {
-        Clock { bpm, swing: 50.0 }
+    pub fn straight(bpm: f64) -> Clock<'static> {
+        Clock { bpm, swing: 50.0, scenes: &[] }
+    }
+
+    /// How it swings on sixteenth `step`.
+    pub fn swing_on(self, step: i64) -> f64 {
+        let here = self.scenes.iter().rfind(|s| s.0 <= step);
+        here.map_or(self.swing, |s| s.1)
     }
 
     /// A sixteenth (seconds).
@@ -194,7 +203,7 @@ impl Clock {
     /// by the swing.
     pub fn at(self, step: i64, late: i64) -> f64 {
         let swung = if step.rem_euclid(2) == 1 {
-            2.0 * (self.swing - 50.0) / 100.0
+            2.0 * (self.swing_on(step) - 50.0) / 100.0
         } else {
             0.0
         };
@@ -1948,7 +1957,7 @@ mod tests {
     fn a_drummer_is_himself() {
         for strokes in passages() {
             for bpm in TEMPOS {
-                let clock = Clock { bpm, swing: 55.0 };
+                let clock = Clock { bpm, swing: 55.0, scenes: &[] };
                 let one = Drummer::new(11).perform(&strokes, clock);
                 assert_eq!(one, Drummer::new(11).perform(&strokes, clock));
                 for seed in 20..24u64 {
@@ -2431,6 +2440,7 @@ mod tests {
         let clock = Clock {
             bpm: 150.0,
             swing: 56.0,
+            scenes: &[],
         };
         assert!((clock.sixteenth() - 0.1).abs() < 1e-12);
         assert!((clock.at(2, 0) - 0.2).abs() < 1e-12);

@@ -11,7 +11,7 @@ use super::prims::operands;
 use super::read::{Fault, Form, Node, read};
 use super::turned::knobs;
 use std::collections::BTreeMap;
-use synth::instruments::node::sounds::{Draw, of};
+use synth::instruments::node::sounds::{Draw, Line, of};
 
 /// The song being written: its book, and its number there.
 #[derive(Clone, Copy)]
@@ -193,6 +193,14 @@ fn hired(p: &Node, song: Song) -> Result<Hired, Fault> {
     let Some([name, what, said @ ..]) = p.list() else {
         return Ok(as_it_is());
     };
+    // (`(lead (cello (bow-force 1.4)) (level 3))`: hired with what is said of how they
+    // play here.)
+    if let Some([row, own @ ..]) = what.list()
+        && row.word().is_some_and(|w| instrument(w).is_some())
+    {
+        let all = [&[name.clone(), row.clone()], own, said].concat();
+        return hired(&p.saying(Form::List(all.into())), song);
+    }
     let (Some(who), Some(word)) = (name.word(), what.word()) else {
         return Ok(as_it_is());
     };
@@ -251,6 +259,17 @@ fn number(n: &Node) -> Option<f32> {
     }
 }
 
+/// The kinds there are of an instrument, by the words a page has for them (`a hard
+/// blow, then round` is `a-hard-blow-then-round`), and what makes each.
+pub fn kinds(row: &str) -> Vec<(String, Line)> {
+    let kinds = of(row).iter().flat_map(|d| match d {
+        Draw::Of(all) => all.iter(),
+        Draw::Word(..) => [].iter(),
+    });
+    let word = |name: &str| name.replace(',', "").replace(' ', "-");
+    kinds.map(|k| (word(k.0), k.1)).collect()
+}
+
 /// `(rewrite yoi (turned-into torn))`: a sound as that kind of its instrument, one of
 /// those its row has: what makes it is set, and all else is left as it was. (How
 /// far along the kind it is, is the song's own.)
@@ -260,13 +279,7 @@ pub fn turned_into(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Val
         return sound.fault("a sound is an instrument and its settings");
     };
     let row = sound.head().or(sound.word()).unwrap_or_default();
-    let kinds = of(row).iter().flat_map(|d| match d {
-        Draw::Of(all) => all.iter(),
-        Draw::Word(..) => [].iter(),
-    });
-    // (As a page can write it: `a hard blow, then round` is `a-hard-blow-then-round`.)
-    let word = |name: &str| name.replace(',', "").replace(' ', "-");
-    let kinds: Vec<_> = kinds.map(|k| (word(k.0), k.1)).collect();
+    let kinds = kinds(row);
     let Some((_, line)) = kinds.iter().find(|k| Some(&*k.0) == name.word()) else {
         let there: Vec<&str> = kinds.iter().map(|k| &*k.0).collect();
         return name.fault(match there.is_empty() {

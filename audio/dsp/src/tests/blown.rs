@@ -98,7 +98,7 @@ const fn wood(name: &'static str, patch: WindPatch) -> Row {
 }
 
 /// (The chanter last: its breath is the bag's, no player's.)
-const ROWS: [Row; 10] = [
+const ROWS: [Row; 11] = [
     brass("trumpet", BrassPatch::TRUMPET, 0.12),
     brass("trombone", BrassPatch::TROMBONE, 0.12),
     brass("horn", BrassPatch::HORN, 0.16),
@@ -117,6 +117,7 @@ const ROWS: [Row; 10] = [
     wood("flute", WindPatch::FLUTE),
     wood("bansuri", WindPatch::BANSURI),
     wood("ney", WindPatch::NEY),
+    wood("shakuhachi", WindPatch::SHAKUHACHI),
     wood("chanter", WindPatch::CHANTER),
 ];
 

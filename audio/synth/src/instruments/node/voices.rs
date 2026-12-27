@@ -48,7 +48,7 @@ use std::fmt::Debug;
 /// The most per-note values of a family's own, past `PITCH`, `GAIN` and
 /// `TIMBRE`; and the most node values.
 pub const MOST_EXTRAS: usize = 8;
-pub const MOST_SETTINGS: usize = 24;
+pub const MOST_SETTINGS: usize = 32;
 
 /// Where a family's own three per-note ports sit, if it has them, found by
 /// their role and unit: the first per-note port of role `Pitch` in
@@ -189,12 +189,25 @@ pub trait Family: Kind<Hit: Copy> + Clone + Debug + PartialEq {
         None
     }
 
+    /// Whether it has what a port's `word` turns ([`super::Listed::turns`]).
+    fn turns(&self, _word: &str) -> bool {
+        true
+    }
+
     /// Every kind of hit it plays, by name, at MIDI `pitch` (a pitch inside
     /// [`Family::range`]): what a list of the catalogue shows.
     fn hits(&self, pitch: f32) -> Vec<(&'static str, Self::Hit)>;
 
     /// The lowest and highest pitch it plays (MIDI).
     fn range(&self) -> (f32, f32);
+
+    /// Whether a note is there for as long as it is held, or dies away by itself.
+    fn lasts(&self) -> bool;
+
+    /// Whether a note let go rings on over the next ones. (A law measures it.)
+    fn rings(&self) -> bool {
+        false
+    }
 }
 
 /// A family's hit, as its player takes it.
@@ -272,7 +285,7 @@ impl<F: Family> Voices<F> {
         let (note, node) = scopes(F::PORTS);
         assert!(
             note <= MOST_EXTRAS + 3 && node <= MOST_SETTINGS,
-            "a voices family has at most 8 per-note ports of its own and 24 node ports"
+            "a voices family has at most 8 per-note ports of its own and 32 node ports"
         );
     };
 
