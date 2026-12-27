@@ -209,14 +209,14 @@
 (op melodic-goes (three glow-alone) here
   (let way-out (if three (between 1 5) (between 4 5)))
   ; (The break goes on for four bars, further off: nobody falls off an edge.)
-  (let fewer '(drums (take 4 (loud -6 (loop first-break)))))
+  (let fewer '(drums (take 4 (loud -10 (loop first-break)))))
   '(s (rewrite theme every-other-gone) ,@(if (+ (= way-out 1) (= way-out 5)) '(e) '(e (rewrite way brought-home)))
-      (rewrite scene as-written (so 8 close ,(warm-about 0.35))
+      (rewrite scene as-written (so ,(if three 16 8) close ,(warm-about 0.3))
         ,@(nth '(ways
           (l (but keys bass) (given (drums (loop (grid (kick "x---------------") (ride "----x---x-------")))) ,glow-alone))
           (l (but bass) (given (drums (loop (grid (ride "x---x---x-------"))))))
           (l (but bass) (given ,fewer ,glow-alone))
-          (l (given (drums (loop first-break)) ,glow-alone))
+          (l (given (drums (loud -8 (loop first-break))) ,glow-alone))
           (l (but keys) (given ,fewer ,glow-alone))) way-out) all-leave) scene))
 (op a-band (bpm lead-is keys-is) here
   '(players
