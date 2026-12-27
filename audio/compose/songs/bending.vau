@@ -212,6 +212,11 @@
   (if (says (players-of ending) 'lead) parting
     '(l ,(item-by-item (vau (line k all) there
         (if (if (count line) (is (called line) 'sub) 0) '(sub (seq (take 6 (loop (roots (low (low (low way)))))) ,(nth (nth line 1) 2))) line)) ending))))
+; A way up through the four bars of a build: one long breath of noise; four of
+; them, each half of what is left; or the growl by itself, quicker and quicker.
+(op a-way-up () here
+  (pick '(wind (rise 4)) '(wind (seq (rise 2) (rise 1) (rise 1/2) (rise 1/2)))
+        '(growl (loud -7 (wobbled (rates 1 1 1 1 2 2 2 2 3 3 4 4 6 6 8 8) (low (loop (roots (low way)))))))))
 ; What is over a build, and a scene, that nobody leaves before their end, since a
 ; seam says who stops; and with somebody under a tune that was alone.
 (op edge-for-a-seam (edge) here

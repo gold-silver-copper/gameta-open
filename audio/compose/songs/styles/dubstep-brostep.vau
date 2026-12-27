@@ -65,11 +65,11 @@
 
 ; ---- What differs from song to song ----
 (op an-edge () here
-  (edge-for-a-seam (pick '(l (held (loop (low way))) (wind (last 4 (rise 4))) (out 2 drums sub held))
+  (edge-for-a-seam (pick '(l (held (loop (low way))) ,(a-way-up) (out 2 drums sub held))
         '(l (held (loop (low way))) (out 2 drums sub))
-        '(l (keys (loop (arp 1/2 way))) (wind (last 4 (rise 4))) (out 2 drums sub keys))
+        '(l (keys (loop (arp 1/2 way))) ,(a-way-up) (out 2 drums sub keys))
         '(l (lead (last 1/2 (far (free theme)))) (out 2 drums sub))
-        '(l (held (loop (low way))) (wind (last 4 (rise 4))) (breath 2)))))
+        '(l (held (loop (low way))) ,(a-way-up) (breath 2)))))
 (op an-opening () here
   (pick '(section 8 open ,(nearly 0.34) (over way) (lead (loop (free theme))))
         '(section 8 open ,(nearly 0.38) (over way) (held (build 4 (loop (low way)))) (lead (loop (free theme))))
@@ -241,7 +241,7 @@
       ,(a-world)
       (players
         (drums ,(pick 'tight-kit 'kit 'tr909 'garage-kit 'studio-kit 'tr808) (level ,(between 11 13)) ,(some-skins) (room ,(between -18 -13)))
-        (sub ,(pick 'long-808 'long-808 '808-glide '808-screw) (level ,(between 4 6)) (room ,(between -28 -20)))
+        (sub ,(pick 'long-808 '808-screw '808-spinz '808-zay) (level ,(between 4 6)) (room ,(between -28 -20)))
         (wub ,(hire 'smooth-wobble 'deep-bass 'wobble) (level ,(between 13 15)) (cut ,(pick 70 80 90)))
         (growl ,(hire 'smooth-growl 'wobble) (level ,(between 10 12)) (cut ,(pick 90 100 120)) (room ,(between -24 -18)))
         (snarl ,(hire 'smooth-growl 'smooth-wobble 'wobble 'deep-bass) (level ,(between 10 12)) (cut ,(pick 90 110 130)) (room ,(between -22 -16)))
