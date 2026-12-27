@@ -7,7 +7,6 @@
 ; (One in three is slow.)
 (op a-tempo () here (+ (between 0 8) (pick 106 117 121)))
 (op a-mode () here (pick 'phrygian 'locrian 'phrygian 'harmonic 'phrygian))
-(op a-key (mode) here '(key ,(pick 'c# 'd 'eb 'e 'f) ,mode))
 ; ---- The tune: round and round a note ----
 (op a-call () here
   (pick '(c (2 1/2) (1 3/2) (- 2)) '(c (1 3/4) (2 3/4) (1 1) (- 3/2)) '(c (- 1) (2 1/2) (1 1) (- 1/2) (1 1)) '(c (6 3/4) (5 9/4) (- 1)) '(c (1 3/2) (2 3/2) (- 1))
@@ -18,8 +17,6 @@
   (pick '(c (7 1) (8 1) (- 2)) '(c (8 3/2) (7 1/2) (6 1) (- 1)) '(c (- 1) (7 1/2) (8 3/2) (- 1)) '(c (7 3/4) (8 3/4) (7 1/2) (- 1) (5 1))))
 (op a-home () here
   (pick '(c (3 1/2) (2 1/2) (1 1) (- 2)) '(c (2 3/4) (3 3/4) (2 1/2) (1 1) (- 1)) '(c (- 1/2) (2 1) (1 3/2) (- 1)) '(c (2 1/2) (0 1/2) (1 3/2) (- 3/2))))
-(op new-ends () here
-  (pick '(then (in-bar 4 (moved 2)) (in-bar 8 (moved 1))) '(then (in-bar 2 mirrored) (in-bar 8 (moved -1))) '(then (in-bar 6 (moved 2)) (in-bar 8 (moved 1)))))
 (op far-off () here (pick '(then darkened (moved 1)) '(then darkened (moved -1)) '(then mirrored darkened) '(then darkened insisted)))
 ; ---- The 808: it lopes ----
 (op a-slide-bar () here
@@ -32,179 +29,54 @@
         '(c (^1 1/2 hard) (^1 2) (^1 1/2 hard) (^5 1))
         '(c (^1 5/2 hard) (^1 1/2 hard) (^5 1/2) (^1 1/2))
         '(c (^1 3/2 hard) (^1 3/2 hard) (^5 1))))
-(op a-low-line () here
-  (let one '(tune ,@(a-slide-bar)))
-  (let two '(tune ,@(a-slide-bar)))
-  '(seq ,one ,two ,one (tune ,@(a-turning-bar))))
-; (Between 100 and 400 Hz there is the 808, and the tune; the others keep out.)
-; (What growls is the 808 an octave up and driven: what of it a small speaker
-; has.)
-(op a-band (bpm) here
-  '(players
-    (low808 808-zay (level ,(between 2 4)) (room ,(between -26 -20)))
-    (growl 808-blown (cut 110) (level ,(between 1 3)) (room -30))
-    (toll gong (level ,(between -1 2)) (room -4))
-    (kick ,(pick 'tr808 'tr808 'tr909) (level ,(between 6 8)) (skins ,(between -6 -3) 0 0 0) (room ,(between -30 -22)))
-    (clap low-clap (level ,(between 6 8)) (skins 0 ,(between -7 -3) 0 0) (wide 1.4) (room ,(between -14 -8)))
-    (hats dull-hat (level ,(between 4 6))
-      (afterimage ,(/ (between 40 75) 100)) (skins 0 0 0 ,(between -3 2))
-      (pan ,(pick 0.08 -0.08 0.05 -0.05)) (room ,(between -22 -16)))
-    (tape ,(pick 'tight-kit 'kit) (cut 420) (pump 0.5 0.09) (level ,(between 3 5)) (skins -3 -2 -3 -4) (mics ,(between -14 -8) ,(pick 0.6 0.9 1.4) ,(pick 5000 6000 7000) 0.8) (room ,(between -18 -12))
-      (tape ,(floor (* bpm (pick 1.12 1.2 1.3))) ,(pick 0.7 0.8 0.9)))
-    (lead ,(hire 'dark-bell 'bowl 'tonewheels 'worn-keys) (cut 250) (pump 0.5 0.1) (level ,(between 3 5))
-      (pan ,(pick 0 0.04 -0.04)) (room ,(between -11 -6)) (echo ,(between -18 -12)))
-    (other ,(hire 'cello 'horn 'trombone 'dark-bell 'tonewheels) (cut 300) (pump 0.5 0.1) (level ,(between 0 2))
-      (pan ,(pick 0.10 -0.10 0.08 -0.08)) (room ,(between -10 -6)) (echo ,(between -18 -12)))
-    ,(if (a-voice)
-      '(held ,(pick 'choir-pads 'choir) (cut 400) (pump 0.5 0.1) (level -3) (room -4))
-      '(held ,(hire 'dark-pads 'darkpad 'pipe-pad 'pad) (cut 400) (pump 0.5 0.1) (level ,(between -6 -3)) (room ,(between -7 -3))))))
-; The tape's habit moves on in the drop after it is told to, and is said there.
-(op tape-said (lines) here
-  (item-by-item (vau (l k all) there
-    (if (is l '(rewrite habit moved-on)) '(none)
-      (if (if (a-rewrite l) (is (nth l 1) 'drop) 0) '(rewrite drop ,@(tail l) (tape-turns ,(if (told-to-turn lines (- k 1)) 2 1))) l))) lines))
-(op told-to-turn (lines k) here
-  (if (a-rewrite (nth lines k)) (if (is (nth lines k) '(rewrite habit moved-on)) 1 (told-to-turn lines (- k 1))) 0))
-(op whole-song () here
-  (let mode (a-mode))
-  (let bpm (a-tempo))
-  (let the-hook (a-haunted-hook mode 3 12))
-  (let turn (between 1 6))
-  (let haze '(held (loop (low way))))
-  ; What a drop has that the one before had not; no two of a song the same.
-  (let seven-things '(all
-    (l (rewrite ticks-on as-written (in-bar 2 (ratchet 4 1)) (in-bar 6 (ratchet 4 4))))
-    (l (rewrite ticks-on as-written thinned))
-    (l (rewrite low-line (in-bar 2 jumped) (in-bar 4 (slid -1))))
-    (l (rewrite low-line (in-bar 2 leant-on) (in-bar 3 leant-on)))
-    (l (rewrite claps (in-bar 2 (snared "--------X--o--x-")) (in-bar 6 (snared "-------oX---x---"))))
-    (l (rewrite drop (joined-by (toll (loop (low (low (tune (1 4)))))))))
-    (l (rewrite drop (joined-by (out 2 tape))))))
-  (let from (between 0 6))
-  (let by (pick 1 2 3))
-  (let first-thing (the-switch seven-things from by 0))
-  (let second-thing (the-switch seven-things from by 1))
-  (let third-thing (the-switch seven-things from by 2))
-  (let the-way (eval '(chorded ,the-hook ,turn ,mode plain 0) here))
-  ; (Besides its drops: the 808 by itself, a drop that breaks off, both of them
-  ; or neither; soon after the hook has come in, or late, before the last build.)
-  (let soon (pick '(l) '(l) '(l alone) '(l feint)))
-  ; (One of them a song: its page has enough on it.)
-  (let at-last (if (count soon) '(l) (pick '(l alone) '(l) '(l feint))))
-  (let has-alone (+ (is (nth '(x ,@soon none) 1) 'alone) (is (nth '(x ,@at-last none) 1) 'alone)))
-  (let has-feint (+ (is (nth '(x ,@soon none) 1) 'feint) (is (nth '(x ,@at-last none) 1) 'feint)))
-  ; (At the end the tape is the last to stop: it runs on by itself, and is
-  ; braked.)
-  ; (Its `reply` is empty: nobody plays it before the song has written it.)
-  '(page
-    (use "rewriting")
-    (use "forms")
-    (use "trapping")
-    (phrase theme ,the-hook)
-    (phrase reply (tune (- 4)))
-    (phrase way ,the-way)
-    (phrase around (then (chorded theme ,turn ,mode plain)))
-    (phrase break-beat ,(groove-of (pick 'half 'back)))
-    (phrase run (razor break-beat "abcd" "efgh" "ijkl" "mnop"))
-    (phrase cuts (seq run run run run))
-    (phrase habit (then (in-bar 1 (,(pick 'stuttered 'hiccuped) ,(pick 2 3))) (in-bar ,(pick 3 4) (,(pick 'rolled 'hiccuped) 4))))
-    (phrase low-line ,(a-low-line))
-    (phrase feet (grid (kick (struck-by low-line))))
-    (phrase snap (grid (clap ,(pick "--------X-------" "-------oX-------"))))
-    (phrase claps (seq ,@(each k 8 'snap)))
-    (phrase tick (grid (hats (join ,(pick "x--o" "x---") ,(pick "x---" "x--o") ,(pick "x--o" "x-2-") "x--o"))))
-    (phrase ticks-on (seq ,@(each k 8 'tick)))
-    (phrase hat-line (pocket ,(pick 0.9 1.0 1.1) ,(pick 0.8 0.95) feet ticks-on))
-    (phrase climb (section 4 rise ,(warmish 0.57) (over way)
-      (tape (build 4 (loop cuts))) (clap (gathering clap ,(pick 1 2))) (hats (gathering hats ,(pick 2 3))) ,@(pick '(l (breath 1)) '(l (out 1 clap hats)) '(l (out 1 clap hats tape)))))
-    (phrase drop (section 8 full ,(warmish 0.79) (over way)
-      (tape (loop cuts)) (low808 (loop (low (low (low low-line))))) (growl (loop (low (low (rooted low-line))))) (kick (loop feet)) (clap (loop claps)) (hats (loop hat-line))
-      (at 5 (rewrite habit moved-on) (rewrite cuts as-written habit))))
-    ,@(if has-alone '(l (phrase alone (section 4 still ,(warmish 0.36) (over way) (low808 (loop (low (low (low low-line))))) (growl (loop (low (low (rooted low-line))))) ,@(pick '(l) '(l (held (loop (low way)))))))) '(l))
-    ,@(if has-feint '(l (phrase feint (section 4 full ,(warmish 0.72) (over way) (low808 (loop (low (low (low low-line))))) (kick (loop feet)) (clap (loop claps)) (lead (loop (free theme))) (breath 2)))) '(l))
-    (phrase syrup (section 8 quiet ,(warmish 0.41) (over way)
-      (tape (loop cuts)) (lead (loop (free theme))) ,@(pick '(l ,haze) '(l (low808 (loop (low (low (low (roots way))))))) '(l ,haze (low808 (loop (low (low (low (roots way)))))))) ,@(pick '(l) '(l (out 2 tape)) '(l (out 1 lead)))))
-    (song ,@(tape-said (said-once '(l ,(a-name)
-      (style ,dialect)
-      (bpm ,bpm)
-      ,(a-key mode)
-      (swing ,(between 58 62))
-      (seed ,(between 1 9999))
-      (hall ,(pick 3.4 4.5 5.5) 1.6 ,(pick 0.75 0.85))
-      (press 1 0.2)
-      ,(a-world)
-      ,(a-band bpm)
-      ,(pick
-        '(section 8 open ,(warmish 0.38) (over way) (low808 (take 1 (low (low (low low-line))))) (tape (loop cuts)) (lead (loop (free theme))) (breath 1))
-        '(section 8 open ,(warmish 0.44) (over way) (low808 (take 1 (low (low (low low-line))))) (tape (loop cuts)) (lead (loop (free theme))) ,haze (breath 1))
-        '(section 8 open ,(warmish 0.48) (over way) (tape (far (loop cuts))) (low808 (loop (low (low (low low-line))))) (lead (loop (free theme))) (out 1 low808 tape))
-        '(section 8 open ,(warmish 0.68) (over way) (tape (loop cuts)) (low808 (loop (low (low (low low-line))))) (lead (loop (free theme))) (out 1 low808 tape)))
-      (rewrite cuts habit)
-      ,@(maybe climb)
-      drop
-      ,@(pick
-        ; (The tune comes in on the tape, slows down with it, and comes back.)
-        '(s
-          (rewrite habit moved-on)
-          ,@first-thing
-          (rewrite drop (hotter 0.04) (joined-by (lead (loop (free theme)))))
-          drop
-          ,@soon
-          ,@(it-becomes '(e augmented) turn mode 'around)
-          (rewrite cuts as-written screwed)
-          syrup
-          ,@(it-becomes '(e as-written ,(new-ends)) turn mode 'around)
-          (rewrite cuts as-written habit)
-          climb
-          ,@second-thing
-          (rewrite reply (answering theme way))
-          (rewrite drop (hotter 0.03) (joined-by (other (loop reply))))
-          drop)
-        ; (Slow at once; then twice at speed, the second time far off.)
-        '(s
-          ,@(it-becomes '(e augmented) turn mode 'around)
-          (rewrite cuts as-written screwed)
-          syrup
-          ,@(it-becomes '(e as-written ,(new-ends)) turn mode 'around)
-          (rewrite cuts as-written habit)
-          climb
-          (rewrite habit moved-on)
-          ,@first-thing
-          (rewrite drop (hotter 0.04) (joined-by (lead (loop (free theme)))))
-          drop
-          ,@soon
-          ,@(it-sinks '(e as-written ,(far-off)) turn mode 'around)
-          ,@second-thing
-          (rewrite reply (answering theme way) sunken)
-          (rewrite drop (hotter 0.03) (joined-by (other (loop reply))))
-          drop)
-        ; (Two drops of it, and slow just before the end.)
-        '(s
-          (rewrite habit moved-on)
-          ,@first-thing
-          (rewrite drop (hotter 0.04) (joined-by (lead (loop (free theme)))))
-          drop
-          ,@soon
-          ,@(it-sinks '(e ,(far-off)) turn mode 'around)
-          ,@second-thing
-          (rewrite reply (answering theme way) sunken)
-          (rewrite drop (hotter 0.03) (joined-by (other (loop reply))))
-          drop
-          ,@(it-becomes '(e as-written augmented) turn mode 'around)
-          (rewrite cuts as-written screwed)
-          syrup
-          (rewrite cuts as-written habit)))
-      (rewrite tick (ratchet 4 6))
-      ,@at-last
-      climb
-      ,@(it-comes-home turn mode 'around)
-      (rewrite habit moved-on)
-      (rewrite claps (in-bar 8 (snared ,(pick "-------oX--oX--X" "------x-X--o--XX" "-------oX-x-X--X"))))
-      ,@third-thing
-      (rewrite drop the-finale (joined-by (lead (loop (free theme)))) (joined-by (other (loop reply))) (joined-by (held (moving 0.5 (loop (low way))))))
-      drop
-      ,(pick
-        '(section 8 close ,(warmish 0.33) (over way) (tape (seq (take 7 cuts) (brake (take 1 cuts)))) (lead (leave 4 (loop (free theme)))) (out 2 lead))
-        '(section 8 close ,(warmish 0.24) (over way) (tape (seq (take 7 cuts) (brake (take 1 cuts)))) (lead (loop (far (free theme)))) (out 4 lead))
-        '(section 8 close ,(warmish 0.33) (over way) (tape (seq (take 7 cuts) (brake (take 1 cuts)))) (held (leave 4 (loop (low way)))) (lead (loop (free theme))) (out 3 held lead))
-        '(section 8 close ,(warmish 0.42) (over way) (tape (seq (take 7 cuts) (brake (take 1 cuts)))) (low808 (loop (low (low (low low-line))))) (kick (loop feet)) (lead (loop (free theme))) (out 4 low808 kick lead)))))))))
+; ---- Who plays, and how ----
+(op a-comping () here '(join "X---" ,(pick "----" "--x-") ,(pick "X---" "----") ,(pick "----" "--x-")))
+(op a-tick () here '(grid (hats (join ,(pick "x--o" "x---" "x-x-") ,(pick "x---" "x--o" "--x-") ,(pick "x--o" "x-2-" "x---") ,(pick "x--o" "x---")))))
+(op the-claps () here '(l (phrase snap (grid (clap ,(pick "--------X-------" "-------oX-------")))) (phrase claps (seq ,@(each k 8 'snap)))))
+(op own-things () here '(l (l (rewrite drop (joined-by (out 2 tape))))))
+; The tape is in all of it. Its habit moves on half way through a drop, and by one
+; more with each; and in the air it is at half its speed, the tune slowed with it.
+(op own-phrases () here
+  '(l (phrase break-beat ,(groove-of (pick 'half 'back)))
+      (phrase run (razor break-beat "abcd" "efgh" "ijkl" "mnop"))
+      (phrase cuts (seq run run run run))
+      (phrase habit (then (in-bar 1 (,(pick 'stuttered 'hiccuped) ,(pick 2 3))) (in-bar ,(pick 3 4) (,(pick 'rolled 'hiccuped) 4))))))
+(op always-there () here '(l (tape (loop cuts))))
+(op a-finger () here '(l))
+(op half-way () here '(at 5 (rewrite habit moved-on) (rewrite cuts as-written habit)))
+(op each-drop (k) here '(l (rewrite drop (tape-turns ,k))))
+(op new-ends () here 'augmented)
+(op to-the-air () here '(l (rewrite cuts as-written screwed)))
+(op from-the-air () here '(l (rewrite cuts as-written habit)))
+(op a-bed () here (pick '(held (loop (low way))) '(keys (loop comping))))
+(op the-room () here '(s (swing ,(between 58 62)) (hall ,(pick 3.4 4.5 5.5) 1.6 ,(pick 0.75 0.85)) (press 1 0.2)))
+; At the end the tape is the last to stop: it runs on by itself, and is braked.
+(op a-close () here
+  (let runs-out '(tape (seq (take 7 cuts) (brake (take 1 cuts)))))
+  (pick
+    '(section 8 close ,(warmish 0.33) (over way) ,runs-out (lead (leave 4 (loop (free theme)))) (out 2 lead))
+    '(section 8 close ,(warmish 0.24) (over way) ,runs-out (lead (loop (far (free theme)))) (out 4 lead))
+    '(section 8 close ,(warmish 0.33) (over way) ,runs-out (held (leave 4 (loop (low way)))) (lead (loop (free theme))) (out 3 held lead))
+    '(section 8 close ,(warmish 0.42) (over way) ,runs-out (low808 (loop deep)) (kick (loop feet)) (lead (loop (free theme))) (out 4 low808 kick lead))))
+(op a-band (glides bpm) here
+  (the-band glides
+    '(d (kick ,(pick 'tr808 'tr808 'tr909) (level ,(between 6 8)) (skins ,(between -6 -3) 0 0 0) (room ,(between -30 -22)))
+      (clap ,(pick 'low-clap 'low-clap 'tr808 'tr909) (level ,(between 6 8)) (skins 0 ,(between -7 -3) 0 0) (wide 1.4) (room ,(between -14 -8)))
+      (hats dull-hat (level ,(between 4 6)) (afterimage ,(/ (between 40 75) 100)) (skins 0 0 0 ,(between -3 2)) (pan ,(pick 0.08 -0.08 0.05 -0.05)) (room ,(between -22 -16)))
+      (tape ,(pick 'tight-kit 'kit) (cut 420) (pump 0.5 0.09) (level ,(between 3 5)) (skins -3 -2 -3 -4) (mics ,(between -14 -8) ,(pick 0.6 0.9 1.4) ,(pick 5000 6000 7000) 0.8) (room ,(between -18 -12))
+        (tape ,(floor (* bpm (pick 1.12 1.2 1.3))) ,(pick 0.7 0.8 0.9))))
+    (whose-tune) (whose-tune) (at-the-keys) 0))
+; ---- From one scene to the next ----
+; The tape is the thread: it runs on over the line, is wound down, is spun back to
+; where it was, or is cut and starts again a beat too soon. The 808 is thrown in
+; under it.
+(op the-seams () here '(ways
+  (r any finale (w (spins-back 2 tape) (stop-short 1/2 lead)) (w (winds-down 4 tape) (upbeat 2 lead)) (w (closing-in 4 tape) (stop-short 1/2 lead)) (w (swells 4 low808 growl) (stop-short 1/2 lead)) (w (stop-short 2 tape)))
+  (r any leaving (w (lands 6 low808 growl kick) (hinge 4 other held)) (w (hinge 8 growl low808)) (w (stays-on 1 clap hats) (hinge 4 other held)))
+  (r any air (w (winds-down 4 tape) (lands 4 growl kick)) (w (winds-down 2 tape) (hinge 6 growl)) (w (lands 4 kick) (hinge 4 lead other held keys low808)) (w (stays-on 2 hats)))
+  (r any climb (w (hinge 4 lead other held keys low808)) (w (spins-back 1 tape)) (w (hinge 6 low808 held lead)) (w (stays-on 2 low808)))
+  (r climb any (w (spins-back 1 tape)) (w (stop-short 1 tape)) (w (swells 2 low808 growl) (stop-short 1/2 tape)) (w (upbeat 2 lead other) (stop-short 1 lead other)) (w (closing-in 4 tape) (stop-short 1/2)))
+  (r any alone (w (winds-down 2 tape)) (w (stop-short 1 low808 growl)) (w (lands 4 kick) (hinge 4 lead other held keys low808)))
+  (r feint any (w (stop-short 2 lead)) (w (already 1 tape) (stop-short 1/2 tape)) (w (already 2 tape)))
+  (r drop any (w (spins-back 1 tape)) (w (stop-short 1 lead tape)) (w (closing-in 2 tape hats)) (w (stop-short 1/2 tape low808)))
+  (r any any (w (closing-in 4 hats)) (w (spins-back 2 tape)) (w (swells 4 growl) (stop-short 1/2 tape lead)) (w (already 2 kick clap)) (w (winds-down 2 tape) (already 1 low808)))))

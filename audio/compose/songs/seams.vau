@@ -44,6 +44,10 @@
 (op put-for (word thing m) here
   (if (count m) (item-by-item (vau (x k all) there (put-for word thing x)) m) (if (is m word) thing m)))
 ; ---- Before the line ----
+; The first blow of who has the low end, come to from so far off (-5: from five
+; semitones under it), and sliding home as the scene begins.
+(op slides ('old 'new beats from 'who) here
+  (if (line-of new who here) '(leading-in ,beats (free (bend ,(- 0 from) (transpose ,from (first-stroke (only-for ,new ,who)))))) '(par)))
 ; The coming tune's first notes, last of them first: whoever will sing it comes
 ; to its first note by the way the tune itself will leave it.
 (op upbeat ('old 'new beats '...who) here
@@ -290,7 +294,7 @@
 (op fitted-way (asked old-cast new-cast tunes come) here
   (let how (called asked))
   (let way (if (is how 'stop-short) (with-singers asked) asked))
-  (let two (is how 'leans))
+  (let two (+ (is how 'leans) (is how 'slides)))
   (let first-name (+ 2 two))
   (let who (item-by-item (vau (w k all) there
       (if (= k 1) w (if (< (- k 1) first-name) '(none) (if (+ (can-go how w old-cast new-cast tunes) (* (is how 'stop-short) (says come w) (says new-cast w))) w '(none))))) '(who first ,@way)))
