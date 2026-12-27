@@ -57,12 +57,6 @@ fn voice_events(voice: &dyn Voice) -> Vec<Event> {
             }
         });
     }
-    if let Some(events) = pitched::<node::Nylon>(voice, |hit| match hit {
-        node::Fingered::Note { pitch, .. } => *pitch,
-        node::Fingered::Golpe => panic!("a golpe is not a pitched note"),
-    }) {
-        return events;
-    }
     macro_rules! pitch_field {
         ($($instrument:ident),+ $(,)?) => {
             $(if let Some(events) = pitched::<node::$instrument>(voice, |h| h.pitch) {
