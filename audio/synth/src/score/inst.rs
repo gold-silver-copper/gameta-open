@@ -2,8 +2,8 @@
 //! gameta's latest `audio/instruments/src/node`.
 
 use crate::instruments::node::{
-    AcidSynth, Band, BandPreset, Bars, Blow, Brass, BrassPreset, Cello, CelloPreset, ChoirPreset,
-    Choirs, Drawn, FmSynth, Grand, Guitar, GuitarPreset, Harpsichord, Key, Keyed, Kit, KitPreset,
+    AcidSynth, Band, BandPreset, Bars, Blow, Brass, BrassPreset, CellistNode, CellistPart, CelloPreset, ChoirPreset,
+    Choirs, FmSynth, Grand, Guitar, GuitarPreset, Harpsichord, Key, Keyed, Kit, KitPreset,
     LutePreset, Lutes, Machine, MachinePreset, ModelKit, Modelled, Pad, PadPreset, Pick, PipePedal,
     Pipes, Plucked, Sounded, Stroke as KitStroke, Struck, StruckPreset, Sung, Supersaws, Swell,
     SynthPreset, Tines, TinesPreset, Tone, WaveSynth, WoodPreset, Woodwind, Word, band, blown,
@@ -16,6 +16,7 @@ use crate::song::{
     Q, Run, Value, What,
 };
 use dsp::SR;
+use dsp::cello::Ask;
 use std::any::Any;
 
 /// What a note asks an instrument to play.
@@ -43,6 +44,13 @@ pub trait Voice: Send {
     fn render(&mut self, out: &mut [f32]);
     /// Silences all sounding voices immediately.
     fn hush(&mut self);
+    /// Taken up `seconds` into what it was given to read whole (nothing for one
+    /// that is struck note by note).
+    fn take_up(&mut self, _seconds: f64) {}
+    /// Whether it reads its line whole, and plays it from there on by itself.
+    fn reads(&self) -> bool {
+        false
+    }
     /// Whether notes sustain for their written duration (pads, strings, winds,
     /// brass, organs, choirs) so seeking mid-note re-triggers the remainder.
     fn holds(&self) -> bool {
@@ -417,6 +425,38 @@ impl Instrument {
     pub fn voice(self) -> Box<dyn Voice> {
         Box::new(NodeVoice::new(self))
     }
+
+    /// The voice of one who reads the whole line first (none for an instrument
+    /// that is struck note by note): `line` is each note's start and length
+    /// (seconds), pitch and loudness. Planned here, off the audio thread, and at
+    /// the tempo these seconds were counted at: another tempo is another voice.
+    pub fn reads(self, line: &[(f64, f64, f32, f32)]) -> Option<Box<dyn Voice>> {
+        let Entry(_, _, Recipe::Bowed(preset)) = self.entry() else {
+            return None;
+        };
+        let (lo, hi) = preset.sings();
+        let mut asks: Vec<Ask> = Vec::with_capacity(line.len());
+        for &(at, len, pitch, loud) in line {
+            // (One bow: a note ends where the next begins, and of those that
+            // begin together the last is played.)
+            if let Some(last) = asks.last_mut() {
+                last.len = last.len.min(at - last.at);
+            }
+            asks.retain(|a| a.len > 0.0);
+            asks.push(Ask {
+                loud: cello::loud(loud),
+                vibrato: 0.5,
+                ..Ask::new(at, len.max(0.03), fold_pitch(pitch, Some((lo, hi))))
+            });
+        }
+        let node = CellistNode::new(&CellistPart::new(preset, asks), SR);
+        Some(Box::new(Line {
+            node,
+            gain: level_gain(preset.name),
+            frame: 0,
+            enters: Some(0),
+        }))
+    }
 }
 
 const HOLDS: bool = true;
@@ -436,6 +476,7 @@ enum Recipe {
     Acid(SynthPreset<AcidPatch>),
     Band(BandPreset, usize),
     Supersaws(BandPreset),
+    /// A line, read whole before it is played ([`Line`]).
     Bowed(CelloPreset),
     Brass(BrassPreset),
     Wood(WoodPreset),
@@ -470,7 +511,8 @@ impl Recipe {
             Recipe::Supersaws(p) => {
                 make_node(Supersaws::new(p), 12, Adapter::Tone, level_gain(p.name))
             }
-            Recipe::Bowed(p) => make_node(Cello::new(p), 8, Adapter::Bow, level_gain(p.name)),
+            // (One who was given no line to read plays nothing.)
+            Recipe::Bowed(p) => make_node(CellistPart::new(p, []), 1, Adapter::Key, 1.0),
             Recipe::Brass(p) => make_node(Brass::new(p), 8, Adapter::Brass, level_gain(p.name)),
             Recipe::Wood(p) => make_node(Woodwind::new(p), 8, Adapter::Wind, level_gain(p.name)),
             Recipe::Pipes => make_node(Pipes::new(), 12, Adapter::Key, level_gain("organ")),
@@ -511,7 +553,6 @@ impl Recipe {
 #[derive(Clone, Copy)]
 enum HitPayload {
     Tone(Tone),
-    Bow(Drawn),
     Brass(Blow<dsp::Breath>),
     Wind(Blow<dsp::Blowing>),
     Sung(Sung),
@@ -531,7 +572,6 @@ impl HitPayload {
     fn as_any(&self) -> &(dyn Any + Send + Sync) {
         match self {
             HitPayload::Tone(h) => h,
-            HitPayload::Bow(h) => h,
             HitPayload::Brass(h) => h,
             HitPayload::Wind(h) => h,
             HitPayload::Sung(h) => h,
@@ -552,7 +592,6 @@ impl HitPayload {
 #[derive(Clone, Copy)]
 enum Adapter {
     Tone,
-    Bow,
     Brass,
     Wind,
     Sung,
@@ -601,7 +640,6 @@ impl Adapter {
         let pitch = fold_pitch(raw_pitch, range);
         let payload = match self {
             Adapter::Tone => HitPayload::Tone(Tone::at(pitch)),
-            Adapter::Bow => HitPayload::Bow(Drawn::at(pitch)),
             Adapter::Brass => HitPayload::Brass(Blow {
                 pitch,
                 breath: dsp::Breath::Long,
@@ -706,6 +744,61 @@ impl Context for SliceContext {
             HitRef::Written(i) | HitRef::Injected(i) => i as usize,
         };
         self.hits.get(idx).map(HitPayload::as_any)
+    }
+}
+
+/// One who plays a line read beforehand ([`Instrument::reads`]).
+struct Line {
+    node: CellistNode,
+    gain: f32,
+    frame: u64,
+    /// How far into the line it is to be taken up, before the next sample.
+    enters: Option<u64>,
+}
+
+impl Voice for Line {
+    fn strike(&mut self, _: Sound, _: f32, _: u64) {}
+
+    fn render(&mut self, out: &mut [f32]) {
+        for part in out.chunks_mut(2 * Q) {
+            let on = self.enters.take().map(|elapsed| Event {
+                node: NodeId(1),
+                at: 0,
+                occ: Occurrence(1),
+                what: What::On {
+                    hit: HitRef::Written(0),
+                    velocity: 1.0,
+                    elapsed,
+                    span: u64::MAX,
+                },
+            });
+            let ctx = SliceContext {
+                ports: CellistPart::PORTS,
+                hits: Vec::new(),
+            };
+            let mut heard = [[0.0; Q]; 2];
+            let (now, n) = (EngineFrame(self.frame), part.len() / 2);
+            let mut run = Run::new(now, 0, n, on.as_slice(), &[], &mut heard, 2, &ctx);
+            let _ = self.node.run(&mut run);
+            self.frame += n as u64;
+            for (k, d) in part.as_chunks_mut::<2>().0.iter_mut().enumerate() {
+                for (d, side) in d.iter_mut().zip(&heard) {
+                    *d += self.gain * side.get(k).copied().unwrap_or(0.0);
+                }
+            }
+        }
+    }
+
+    fn hush(&mut self) {
+        self.node.reset();
+    }
+
+    fn reads(&self) -> bool {
+        true
+    }
+
+    fn take_up(&mut self, seconds: f64) {
+        self.enters = Some((seconds.max(0.0) * f64::from(SR)) as u64);
     }
 }
 

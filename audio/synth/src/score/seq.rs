@@ -1,7 +1,7 @@
 //! Real-time and offline multi-track score playback on `audio/dsp`,
 //! `audio/instruments`, `audio/song` and `audio/play`.
 
-use crate::score::inst::{Instrument, Voice};
+use crate::score::inst::{Instrument, Sound, Voice};
 use crate::score::{BAR, Bus, Note, Song, Strip, TICKS};
 use dsp::{
     Biquad, Compressor, Echo, Master, MasterSettings, Part, Reverb, SR, Stereo, Tape, coef,
@@ -393,7 +393,20 @@ impl Seq {
         let mut tracks = Vec::with_capacity(song.tracks.len());
         for t in &song.tracks {
             let notes: Arc<[Note]> = t.all_notes().into();
-            let mut tr = Track::new(t.id, Sounding::Built(t.instrument), t.strip, notes);
+            // (A player who reads the line first is given it, at this tempo.)
+            let beat = 60.0 / f64::from(bpm);
+            let secs = |ticks: u32| f64::from(ticks) / f64::from(TICKS) * beat;
+            let line: Vec<_> = (notes.iter())
+                .filter_map(|n| match n.sound {
+                    Sound::Pitch(p) => Some((secs(n.at), secs(n.len), p, n.loud)),
+                    _ => None,
+                })
+                .collect();
+            let sounding = match t.instrument.reads(&line) {
+                Some(voice) => Sounding::Own(voice),
+                None => Sounding::Built(t.instrument),
+            };
+            let mut tr = Track::new(t.id, sounding, t.strip, notes);
             tr.name = t.name.clone();
             tr.pan = clamp_finite(t.pan, -1.0, 1.0, 0.0);
             tr.room = clamp_finite(t.room, 0.0, 1.0, 0.0);
@@ -532,6 +545,7 @@ impl Seq {
 
         for t in &mut self.tracks {
             t.voice.hush();
+            t.voice.take_up(beat * 60.0 / f64::from(self.bpm.max(20.0)));
             t.inserts.reset();
             if let Some(d) = &mut t.duck {
                 d.reset();
@@ -644,7 +658,10 @@ impl Seq {
                 continue;
             };
             scratch.fill(0.0);
-            t.voice.render(scratch);
+            // (One who reads a line waits where the song does.)
+            if self.playing || !t.voice.reads() {
+                t.voice.render(scratch);
+            }
             t.inserts.run(scratch);
             if let Some(duck) = &mut t.duck {
                 duck.run(scratch);
@@ -795,7 +812,6 @@ pub fn export(seq: &mut Seq, seconds: f64, dir: &Path) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::score::inst::Sound;
 
     #[test]
     fn renders_built_in_nodes_with_finite_signal() {

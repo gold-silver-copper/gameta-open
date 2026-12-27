@@ -5,7 +5,7 @@
 //! Each family keeps its rows as typed constants in its own module (its
 //! `PRESETS`); a row added there is in the catalogue with no other edit. A
 //! family is one line of [`catalogue`]. Typed use goes through the family's
-//! own types (`FmSynth::new(synth::BASS)`, `Cello::new(cello::CELLO)`); this is
+//! own types (`FmSynth::new(synth::BASS)`, `Pad::of(pad::WARM)`); this is
 //! the erased view: what a list shows, and what a tour plays.
 
 use super::Listed;
@@ -14,13 +14,14 @@ use super::{
     PipePedal, Riser, Supersaws, Tines, Tonewheels, WaveSynth, gabber, modelled, riser,
 };
 use super::{
-    Band, Bars, Brass, Cello, Chip, Choirs, Drum, EightPreset, Eights, Guitar, Kit, Lutes, Machine,
+    Band, Bars, Brass, CellistPart, CelloPreset, Chip, Choirs, Drum, EightPreset, Eights, Guitar, Kit, Lutes, Machine,
     Pad, Pick, Pipes, Stroke, Swell, Wobble, Woodwind, Wub, band, blown, cello, chip, eight, guitar,
     kit, machine, pad, played, struck, sung, synth, tines, wobble,
 };
 use crate::instruments::Kind as Role;
 use crate::fx::desk::{Desk, Track};
 use crate::song::{Beat, Kind, Note, Pair, PortSpec, SongBuilder};
+use dsp::cello::Ask;
 
 /// One row of the catalogue, erased.
 pub trait Entry: Send + Sync {
@@ -310,6 +311,48 @@ impl Entry for Own<Guitar> {
     }
 }
 
+impl Entry for Own<CelloPreset> {
+    fn name(&self) -> &'static str {
+        self.name
+    }
+    fn says(&self) -> &'static str {
+        self.says
+    }
+    fn kind(&self) -> &'static str {
+        self.kind
+    }
+    fn shape(&self) -> &'static str {
+        "a line: four strings on one body under a player who has read it"
+    }
+    fn role(&self) -> Role {
+        self.role
+    }
+    fn hits(&self) -> Vec<&'static str> {
+        vec!["bowed", "tremolo", "plucked"]
+    }
+    fn ports(&self) -> &'static [PortSpec] {
+        CellistPart::PORTS
+    }
+    fn tour(&self, s: &mut SongBuilder, desk: &mut Desk, from: i64) -> Result<usize, String> {
+        let level = authored(self.name)?;
+        let r = root(self.recipe.range(), self.role);
+        let line = (phrase(self.role).iter())
+            .map(|&(k, len, up, slur)| {
+                let ask = Ask {
+                    slur,
+                    loud: cello::loud(0.8),
+                    vibrato: 0.5,
+                    ..Ask::new(0.0, 0.0, r + up)
+                };
+                (at(from + k), at(len), ask)
+            })
+            .collect();
+        let n = cello::play(s, self.recipe, 1, line, &[]);
+        route(desk, s, n.pair(), self.role, level);
+        Ok(phrase(self.role).iter().map(|n| (n.0 + n.1) as usize).max().unwrap_or(0))
+    }
+}
+
 impl Entry for Own<Pad> {
     fn name(&self) -> &'static str {
         self.name
@@ -472,9 +515,15 @@ pub fn catalogue() -> Vec<Box<dyn Entry>> {
     all.extend(rows(band::SUPERSAWS, "Supersaws", |p| {
         (Supersaws::new(*p), p.name, p.says, p.kind)
     }));
-    all.extend(rows(cello::PRESETS, "Cello", |p| {
-        (Cello::new(*p), p.name, p.says, p.kind)
-    }));
+    for p in cello::PRESETS {
+        all.push(Box::new(Own {
+            recipe: *p,
+            name: p.name,
+            says: p.says,
+            kind: "CellistPart",
+            role: p.kind,
+        }));
+    }
     all.extend(rows(blown::BRASS_PRESETS, "Brass", |p| {
         (Brass::new(*p), p.name, p.says, p.kind)
     }));

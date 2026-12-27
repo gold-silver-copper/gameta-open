@@ -213,7 +213,7 @@ pub mod wobble;
 pub use band::{Band, BandPreset, Supersaws};
 pub use blown::{Blow, Brass, BrassPreset, WoodPreset, Woodwind};
 pub use catalogue::{Entry, catalogue};
-pub use cello::{CellistNode, CellistPart, Cello, CelloNode, CelloPreset, Drawn};
+pub use cello::{CellistNode, CellistPart, CelloPreset};
 pub use chip::{Bleep, Chip, ChipDrums, ChipPreset};
 pub use clavinet::Clavinet;
 pub use eight::{EightPreset, Eights};
