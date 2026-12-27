@@ -16,6 +16,7 @@
 //! **Outputs:** one stereo pair, the same on both sides.
 
 use super::Listed;
+use super::sounds::Draw;
 use super::voices::Tone;
 use super::whole::{Instrument, On, Whole, shade};
 use crate::song::{Class, Db, Occurrence, Port, Ratio, Run, Semitones, Shape};
@@ -43,7 +44,47 @@ impl Default for Clavinet {
 }
 
 /// What is drawn of a row here that is hired ([`super::sounds`]).
-pub const SOUNDS: super::sounds::Sounds = &[];
+pub const SOUNDS: super::sounds::Sounds = &[(
+    "clavinet",
+    &[Draw::Of(&[
+        ("as it was made", &[("round-pickup", 0.4, 0.6)]),
+        (
+            "its pickups against each other",
+            &[("round-pickup", -1.0, -0.7), ("bass", 2.0, 5.0)],
+        ),
+        (
+            "under the mute",
+            &[
+                ("mute", 0.4, 0.55),
+                ("hammer", 1.4, 2.0),
+                ("treble", 0.0, 2.0),
+            ],
+        ),
+        (
+            "torn by its amplifier",
+            &[("drive", 14.0, 20.0), ("round-pickup", 0.1, 0.3)],
+        ),
+        ("struck hard", &[("hammer", 2.2, 2.8), ("treble", 3.0, 6.0)]),
+        (
+            "heard at the bridge",
+            &[
+                ("pickup-place", 0.55, 0.7),
+                ("round-pickup", 0.25, 0.4),
+                ("hammer", 1.1, 1.5),
+            ],
+        ),
+        (
+            "heard far in, deep",
+            &[
+                ("pickup-place", 1.35, 1.5),
+                ("thin-pickup", 0.3, 0.5),
+                ("round-pickup", 0.7, 0.8),
+                ("bass", 3.0, 5.0),
+                ("treble", -6.0, -2.0),
+            ],
+        ),
+    ])],
+)];
 
 crate::song::kind!(Clavinet {
     hit: Tone,

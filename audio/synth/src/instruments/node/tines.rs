@@ -17,6 +17,7 @@
 //!
 //! **Outputs:** one stereo pair, swung across by the tremolo.
 
+use super::sounds::Draw;
 use super::whole::{Instrument, On, Whole, shade};
 use super::{Keyed, Listed};
 use crate::instruments::{Family as Group, Kind as Role};
@@ -107,7 +108,182 @@ impl Tines {
 }
 
 /// What is drawn of a row here that is hired ([`super::sounds`]).
-pub const SOUNDS: super::sounds::Sounds = &[];
+pub const SOUNDS: super::sounds::Sounds = &[
+    (
+        "epiano",
+        &[
+            Draw::Of(&[
+                ("as it was made", &[("hammer", 0.95, 1.1)]),
+                (
+                    "far from its pickups, swinging",
+                    &[
+                        ("near", 0.4, 0.6),
+                        ("hammer", 0.65, 0.9),
+                        ("treble", -4.0, -1.0),
+                        ("tremolo", 0.3, 0.5),
+                    ],
+                ),
+                (
+                    "all bell",
+                    &[
+                        ("chime", 1.5, 2.5),
+                        ("voicing", 0.15, 0.4),
+                        ("hammer", 1.2, 1.5),
+                        ("treble", 1.0, 4.0),
+                    ],
+                ),
+                ("barking", &[("near", 1.5, 1.75), ("hammer", 1.0, 1.1)]),
+                (
+                    "torn by its amplifier",
+                    &[
+                        ("drive", 26.0, 34.0),
+                        ("near", 1.1, 1.4),
+                        ("bass", -4.0, -1.0),
+                    ],
+                ),
+                (
+                    "thin and swinging",
+                    &[
+                        ("voicing", 2.0, 2.8),
+                        ("strike", -0.8, -0.4),
+                        ("treble", 2.0, 5.0),
+                        ("tremolo", 0.2, 0.4),
+                    ],
+                ),
+                (
+                    "short and knocking",
+                    &[
+                        ("ring", 0.35, 0.45),
+                        ("hammer", 1.2, 1.3),
+                        ("knock", 1.5, 2.5),
+                    ],
+                ),
+                (
+                    "old and round",
+                    &[
+                        ("age", 0.5, 0.8),
+                        ("knock", 2.0, 3.0),
+                        ("voicing", 0.5, 0.7),
+                        ("bass", 6.0, 10.0),
+                        ("chime", 0.2, 0.5),
+                    ],
+                ),
+            ]),
+            Draw::Word("tremolo-speed", 0.7, 1.3),
+        ],
+    ),
+    (
+        "clean keys",
+        &[
+            Draw::Of(&[
+                ("as they were made", &[("hammer", 0.95, 1.1)]),
+                (
+                    "glass bells",
+                    &[
+                        ("voicing", 0.15, 0.35),
+                        ("hammer", 1.15, 1.3),
+                        ("treble", 1.0, 4.0),
+                        ("chime", 1.2, 2.0),
+                    ],
+                ),
+                (
+                    "soft and round, swinging",
+                    &[
+                        ("hammer", 0.48, 0.6),
+                        ("treble", -10.0, -6.0),
+                        ("chime", 0.1, 0.3),
+                        ("tremolo", 0.2, 0.4),
+                    ],
+                ),
+                ("close to the pickups", &[("near", 1.9, 2.4)]),
+                (
+                    "thin",
+                    &[
+                        ("voicing", 2.3, 2.8),
+                        ("strike", -1.0, -0.6),
+                        ("treble", 4.0, 8.0),
+                        ("hammer", 1.35, 1.6),
+                    ],
+                ),
+                (
+                    "short and snappy",
+                    &[
+                        ("ring", 0.38, 0.48),
+                        ("knock", 1.5, 2.5),
+                        ("treble", 6.0, 10.0),
+                        ("hammer", 1.35, 1.55),
+                    ],
+                ),
+                (
+                    "deep",
+                    &[
+                        ("bass", 5.0, 7.5),
+                        ("strike", 0.3, 0.7),
+                        ("chime", 0.1, 0.4),
+                    ],
+                ),
+                (
+                    "torn by their amplifier",
+                    &[
+                        ("drive", 25.0, 31.0),
+                        ("near", 1.3, 1.6),
+                        ("bass", -3.0, 0.0),
+                    ],
+                ),
+            ]),
+            Draw::Word("tremolo-speed", 0.6, 1.2),
+        ],
+    ),
+    (
+        "worn keys",
+        &[
+            Draw::Of(&[
+                ("as they were made", &[("hammer", 0.95, 1.1)]),
+                ("dark", &[("hammer", 0.65, 0.75), ("treble", -4.0, 0.0)]),
+                ("barking", &[("near", 1.6, 2.2)]),
+                (
+                    "torn by their amplifier",
+                    &[
+                        ("drive", 25.0, 32.0),
+                        ("treble", 2.0, 6.0),
+                        ("near", 1.2, 1.5),
+                    ],
+                ),
+                (
+                    "bells left in them",
+                    &[("voicing", 0.2, 0.5), ("hammer", 1.4, 1.8)],
+                ),
+                (
+                    "thin",
+                    &[
+                        ("voicing", 2.0, 2.6),
+                        ("strike", -0.7, -0.3),
+                        ("hammer", 1.4, 1.7),
+                    ],
+                ),
+                (
+                    "short and knocking",
+                    &[
+                        ("ring", 0.38, 0.48),
+                        ("hammer", 1.25, 1.45),
+                        ("knock", 1.5, 2.5),
+                        ("treble", 6.0, 10.0),
+                    ],
+                ),
+                (
+                    "deep and hollow",
+                    &[
+                        ("bass", 4.0, 8.0),
+                        ("voicing", 0.1, 0.25),
+                        ("chime", 0.0, 0.3),
+                        ("hammer", 0.85, 0.95),
+                    ],
+                ),
+            ]),
+            Draw::Word("tremolo-speed", 0.7, 1.4),
+        ],
+    ),
+];
 
 crate::song::kind!(Tines {
     hit: Keyed,

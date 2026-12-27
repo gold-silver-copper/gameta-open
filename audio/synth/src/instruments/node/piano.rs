@@ -24,6 +24,7 @@
 //! **Outputs:** one stereo pair (the board heard by two microphones).
 
 use super::Listed;
+use super::sounds::Draw;
 use super::whole::{Instrument, On, Whole};
 use crate::song::{Class, Db, Occurrence, Port, Ratio, Run, Shape};
 use dsp::piano::{Blow, KEYS, Piano, RANGE, Stand, Touch};
@@ -54,7 +55,68 @@ impl Default for Grand {
 }
 
 /// What is drawn of a row here that is hired ([`super::sounds`]).
-pub const SOUNDS: super::sounds::Sounds = &[];
+pub const SOUNDS: super::sounds::Sounds = &[(
+    "grand",
+    &[
+        Draw::Of(&[
+            ("as it was made", &[("hammer", 0.95, 1.1)]),
+            (
+                "an old upright, its lid shut",
+                &[
+                    ("hammer", 0.7, 0.95),
+                    ("lid", 0.0, 0.15),
+                    ("age", 0.4, 0.65),
+                    ("knock", 1.4, 2.0),
+                    ("ring", 0.6, 0.8),
+                ],
+            ),
+            (
+                "felt between hammer and string",
+                &[
+                    ("hammer", 0.28, 0.36),
+                    ("knock", 1.8, 2.6),
+                    ("bright", -0.6, -0.4),
+                ],
+            ),
+            (
+                "hard and close",
+                &[
+                    ("hammer", 2.4, 3.2),
+                    ("strike", -0.9, -0.6),
+                    ("bright", 0.4, 0.7),
+                ],
+            ),
+            (
+                "dark, struck far in",
+                &[
+                    ("strike", 0.8, 1.0),
+                    ("hammer", 0.45, 0.6),
+                    ("bright", -1.0, -0.7),
+                    ("lid", 0.3, 0.5),
+                ],
+            ),
+            (
+                "tacks in its hammers",
+                &[
+                    ("hammer", 3.4, 4.0),
+                    ("spread", 4.5, 6.0),
+                    ("age", 0.25, 0.4),
+                    ("bright", 0.2, 0.4),
+                    ("lid", 0.0, 0.1),
+                ],
+            ),
+            (
+                "hollow and keen",
+                &[
+                    ("strike", 0.85, 1.0),
+                    ("hammer", 1.3, 1.8),
+                    ("bright", 0.7, 1.0),
+                ],
+            ),
+        ]),
+        Draw::Word("sympathy", 0.5, 2.5),
+    ],
+)];
 
 crate::song::kind!(Grand {
     hit: Keyed,

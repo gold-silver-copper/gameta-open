@@ -17,6 +17,7 @@
 //! **Outputs:** one stereo pair.
 
 use super::Listed;
+use super::sounds::Draw;
 use super::voices::Tone;
 use super::whole::{Instrument, On, Whole, shade};
 use crate::instruments::Kind as Role;
@@ -48,7 +49,104 @@ impl Default for Tonewheels {
 }
 
 /// What is drawn of a row here that is hired ([`super::sounds`]).
-pub const SOUNDS: super::sounds::Sounds = &[];
+pub const SOUNDS: super::sounds::Sounds = &[(
+    "tonewheels",
+    &[
+        Draw::Of(&[
+            (
+                "three drawbars and the stroke",
+                &[
+                    ("sixteen", 0.95, 1.0),
+                    ("fifth", 0.9, 1.0),
+                    ("eight", 1.0, 1.0),
+                    ("ping", 0.8, 1.3),
+                ],
+            ),
+            (
+                "soft, across the room",
+                &[
+                    ("sixteen", 0.9, 1.0),
+                    ("fifth", 0.0, 0.0),
+                    ("eight", 1.0, 1.0),
+                    ("chorus", 0.5, 0.9),
+                    ("distance", 0.4, 0.8),
+                    ("ping", 0.0, 0.0),
+                ],
+            ),
+            (
+                "bottom and whistle",
+                &[
+                    ("sixteen", 1.0, 1.0),
+                    ("fifth", 0.0, 0.0),
+                    ("eight", 0.8, 0.9),
+                    ("one", 0.8, 1.0),
+                    ("ping", 0.0, 0.3),
+                ],
+            ),
+            (
+                "hollow",
+                &[
+                    ("sixteen", 0.0, 0.1),
+                    ("fifth", 0.0, 0.0),
+                    ("eight", 1.0, 1.0),
+                    ("twelfth", 0.8, 1.0),
+                    ("tierce", 0.5, 0.7),
+                    ("quint", 0.3, 0.5),
+                ],
+            ),
+            (
+                "all out, turning fast",
+                &[
+                    ("sixteen", 0.95, 1.0),
+                    ("fifth", 0.8, 1.0),
+                    ("eight", 1.0, 1.0),
+                    ("four", 0.7, 0.9),
+                    ("twelfth", 0.4, 0.7),
+                    ("two", 0.5, 0.8),
+                    ("one", 0.6, 0.9),
+                    ("spin", 0.8, 1.0),
+                ],
+            ),
+            (
+                "torn, turning fast",
+                &[
+                    ("sixteen", 0.9, 1.0),
+                    ("fifth", 0.9, 1.0),
+                    ("eight", 1.0, 1.0),
+                    ("four", 0.3, 0.6),
+                    ("drive", 12.0, 18.0),
+                    ("spin", 0.7, 1.0),
+                ],
+            ),
+            (
+                "octaves",
+                &[
+                    ("sixteen", 0.2, 0.3),
+                    ("fifth", 0.0, 0.0),
+                    ("eight", 1.0, 1.0),
+                    ("four", 1.0, 1.0),
+                    ("two", 0.8, 1.0),
+                    ("ping", 0.0, 0.2),
+                    ("distance", 0.2, 0.7),
+                ],
+            ),
+            (
+                "clicking, short of stroke",
+                &[
+                    ("ping", 1.5, 2.0),
+                    ("ping-length", 0.25, 0.45),
+                    ("knock", 2.0, 3.0),
+                    ("sixteen", 0.4, 0.6),
+                    ("fifth", 0.4, 0.6),
+                    ("eight", 1.0, 1.0),
+                    ("four", 0.9, 1.0),
+                ],
+            ),
+        ]),
+        Draw::Word("spin-speed", 0.8, 1.25),
+        Draw::Word("chorus-speed", 0.7, 1.4),
+    ],
+)];
 
 crate::song::kind!(Tonewheels {
     hit: Tone,
