@@ -943,16 +943,15 @@ impl Guitar {
     }
 
     /// How it is set up, each -1..1 and 0 its own: where the `pickup` sits (1
-    /// an octave nearer the neck, round; as loud wherever it is), the strings'
-    /// `age` (1 long worn, -1 new) and how far `apart` its two takes are.
-    pub fn set_up(&mut self, words: [f32; 3]) {
-        let [pickup, age, apart] =
+    /// an octave nearer the neck, round; as loud wherever it is) and the
+    /// strings' `age` (1 long worn, -1 new).
+    pub fn set_up(&mut self, words: [f32; 2]) {
+        let [pickup, age] =
             words.map(|x| if x.is_finite() { x.clamp(-1.0, 1.0) } else { 0.0 });
         let (m, p) = (self.made, &mut self.patch);
         p.place = (m.place * 2f32.powf(pickup)).clamp(0.04, 0.4);
         p.gain = m.gain * 2f32.powf(-0.5 * pickup);
         p.wear = (m.wear + 10.0 * age).max(0.0);
-        (p.double, p.late) = (m.double * 2f32.powf(1.5 * apart), m.late * 2f32.powf(apart));
         let (place, wear) = (p.place, p.wear);
         for s in &mut self.slots {
             s.ks.listen([place - COILS, place + COILS]);

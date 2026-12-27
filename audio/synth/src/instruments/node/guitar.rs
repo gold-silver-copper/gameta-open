@@ -28,7 +28,7 @@
 //! touch) and `GAIN` (dB); for the node `BRIGHT` (added to the preset's
 //! brightness), `RING` (times the preset's ring), `DRIVE` (dB into its amp),
 //! its amp's `HOLLOW`, `TIGHT`, `CAB` and `MIC`, and how it is set up:
-//! `PICKUP`, `AGE` and `APART`. What the hands do, per
+//! `PICKUP` and `AGE`. What the hands do, per
 //! note: `PALM`, `VIBRATO`, `FEEDBACK` while it is held, `PICK_PLACE` and
 //! `PICK_HARDNESS` as it is struck, and `SLIDE`, the seconds a legato note
 //! takes to its pitch (0 hammered, under 0 as the preset has it).
@@ -58,12 +58,10 @@ pub struct GuitarPreset {
 }
 
 impl GuitarPreset {
-    /// Whether there is anything on it that `word` turns: an amp, a second
-    /// take.
+    /// Whether there is anything on it that `word` turns: an amp.
     pub fn turns(&self, word: &str) -> bool {
         match word {
             "drive" | "hollow" | "tight" | "cab" | "mic" => self.patch.voicing.is_some(),
-            "apart" => Guitar::with(self.patch).takes() == 2,
             _ => true,
         }
     }
@@ -484,7 +482,7 @@ const BASSES: Draw = Draw::Of(&[
         ("pick-hardness", 0.3, 0.8), ("pick-place", -0.5, -0.1),
     ]),
     ("fingers on old strings, clean", &[
-        ("drive", -10.0, -6.0), ("cab", -1.0, -0.7), ("mic", -0.8, -0.4), ("pickup", 0.5, 1.0), ("age", 0.4, 0.9),
+        ("drive", -8.0, -5.0), ("cab", -0.7, -0.4), ("mic", -0.6, -0.2), ("pickup", 0.4, 0.7), ("age", 0.3, 0.6),
         ("pick-hardness", -1.0, -0.7), ("pick-place", 0.4, 0.8),
     ]),
     ("fingers by the bridge, growling", &[
@@ -514,15 +512,15 @@ const LEADS: &[Draw] = &[
 pub const SOUNDS: super::sounds::Sounds = &[
     ("guitar", &[BOXES, Word("hollow", -0.8, 1.0), Word("tight", -1.0, 0.4), Word("drive", -6.0, 6.0), Word("age", 0.0, 0.8)]),
     ("thall", &[DARKER, Word("hollow", -0.8, 0.7), Word("tight", -1.0, 0.5), Word("age", 0.0, 0.6)]),
-    ("eight string", &[BOXES, Word("hollow", -1.0, 0.8), Word("tight", -1.0, 0.3), Word("apart", -0.5, 1.0)]),
-    ("baritone", &[BOXES, Word("hollow", -1.0, 1.0), Word("tight", -1.0, 0.3), Word("apart", -0.5, 1.0)]),
+    ("eight string", &[BOXES, Word("hollow", -1.0, 0.8), Word("tight", -1.0, 0.3), Word("age", 0.0, 0.8)]),
+    ("baritone", &[BOXES, Word("hollow", -1.0, 1.0), Word("tight", -1.0, 0.3), Word("age", 0.0, 0.8)]),
     ("djent", &[BOXES, Word("hollow", -0.8, 1.0), Word("tight", -1.0, 0.2), Word("age", 0.0, 0.8)]),
     ("sludge", &[FURTHER, Word("hollow", -1.0, 1.0), Word("tight", 0.0, 1.0), Word("age", 0.0, 0.8)]),
     ("scooped", &[BOXES, Word("hollow", -1.0, 0.6), Word("tight", -1.0, 0.4), Word("age", 0.0, 0.8)]),
     ("lead", LEADS),
     ("picked lead", LEADS),
     ("lead guitar", LEADS),
-    ("clean", &[Word("bright", -0.25, 0.2), Word("pickup", -0.6, 0.8), Word("age", -0.5, 0.6), Word("apart", -0.6, 0.4)]),
+    ("clean", &[Word("bright", -0.25, 0.2), Word("pickup", -0.6, 0.8), Word("age", -0.5, 0.6)]),
     ("bassgtr", &[BASSES, Word("hollow", -1.0, 1.0)]),
 ];
 
@@ -555,10 +553,7 @@ crate::song::kind!(Guitar {
             "where the speaker is heard from: -1 off its edge, dark, 0 its own, 1 close on its centre",
         PICKUP: Ratio = Block(-1.0, 1.0, 0.0) [Timbre] as "pickup":
             "where the pickup sits: -1 by the bridge, thin, 0 its own, 1 by the neck, round",
-        AGE: Ratio = Block(-1.0, 1.0, 0.0) [Timbre] as "age":
-            "how old the strings are: -1 new, 0 its own, 1 long worn, dull",
-        APART: Ratio = Block(-1.0, 1.0, 0.0) [Timbre] as "apart":
-            "how far its two takes are from each other: -1 nearly one, 0 its own, 1 two players",
+        AGE: Ratio = Block(-1.0, 1.0, 0.0) [Timbre] as "age",
     },
     shape: |g| Shape {
         audio_out: 2,
@@ -579,7 +574,7 @@ struct GuitarNode {
     /// An amp and cab a take; none for a clean guitar.
     amps: Vec<dsp::Rig>,
     /// What the page has turned: the guitar's words, then its amp's.
-    voiced: [f32; 5],
+    voiced: [f32; 4],
     amped: [f32; 5],
     voicing: Option<Voicing>,
     /// Which strings' values move within a stretch without events.
@@ -606,9 +601,8 @@ fn hands(cx: &Run<'_>, guitar: &mut dsp::Guitar, k: usize, owner: u64, i: usize)
     still
 }
 
-/// What a guitar's own words are when nothing is said: bright, ring, pickup,
-/// age, apart.
-const OWN: [f32; 5] = [0.0, 1.0, 0.0, 0.0, 0.0];
+/// What a guitar's own words are when nothing is said: bright, ring, pickup, age.
+const OWN: [f32; 4] = [0.0, 1.0, 0.0, 0.0];
 
 impl GuitarNode {
     /// Its amps set as `words` say ([`Voicing::turned`]).
@@ -653,7 +647,7 @@ impl Node for GuitarNode {
     }
 
     fn run(&mut self, cx: &mut Run<'_>) -> Activity {
-        let voiced = [Guitar::BRIGHT, Guitar::RING, Guitar::PICKUP, Guitar::AGE, Guitar::APART]
+        let voiced = [Guitar::BRIGHT, Guitar::RING, Guitar::PICKUP, Guitar::AGE]
             .map(|port| cx.value(port).at(0));
         if voiced.map(f32::to_bits) != self.voiced.map(f32::to_bits) {
             self.voiced = voiced;
