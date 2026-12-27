@@ -83,6 +83,7 @@ fn looked_drums() {
             println!("METER bar {:.3}: {}", k as f64 * (block.len() / 2) as f64 / fpb, p.join(" "));
         }
     }
+    panic!("looked");
 }
 
 #[test]
@@ -134,6 +135,7 @@ fn looked_jumps() {
             }
         }
     }
+    panic!("looked");
 }
 
 #[test]
@@ -166,4 +168,5 @@ fn looked_chord() {
             println!("MARK x {x0:.0}..{x1:.0} y {y0:.0}..{y1:.0} ({:.0} by {:.0}) colour {:.2?}", x1 - x0, y1 - y0, m.color);
         }
     }
+    panic!("looked");
 }
