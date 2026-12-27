@@ -67,7 +67,7 @@
 //! (their second, sideways motion), the player's mouth and throat as
 //! tubes of their own, a mute's walls as anything but still.
 
-use crate::blown::{self, Blower, Lungs, VIBRATO, rocked};
+use crate::blown::{self, Blower, Lungs, VIBRATO};
 use crate::held;
 use crate::noise::White;
 use crate::ring::Ring;
@@ -1155,8 +1155,6 @@ crate::restored! {
         wanders: f32,
         /// The unevenness of its breath now.
         rush: f32,
-        /// How many times a second this note is rocked, vibrato asked.
-        rocks: f32,
         lp: f32,
         /// The lips' own frequency over the note's.
         hz: f32,
@@ -1237,7 +1235,6 @@ impl Player {
             grows: 1.0,
             wanders: 1.0,
             rush: 0.0,
-            rocks: VIBRATO.1,
             lp: 0.0,
             hz: 440.0,
             x: 0.0,
@@ -1339,11 +1336,9 @@ impl Player {
             self.hz *= self.glide;
             self.glide_left -= 1;
         }
-        self.vib.depth_to = rocked(horn.lungs.expression.vibrato);
-        // (As quick as is asked now, each note a little its own.)
-        let speed = self.rocks * horn.turns.rock * horn.dt;
-        (self.vib.rate, self.vib.rate_to) = (speed, speed);
-        let x = SEMITONE * self.vib.step(horn.lungs.swell) * horn.lungs.expression.vibrato
+        let x = SEMITONE
+            * self.blower.rocked(&horn.lungs, horn.turns.rock)
+            * horn.lungs.expression.vibrato
             + (horn.lungs.expression.ratio - 1.0);
         self.bend = 1.0 + x;
         // The ear leans the tube and the lips together; the tube starts
@@ -1738,12 +1733,7 @@ impl Brass {
         p.level = patch.gain * nearer * (self.middle / lets_out.max(1e-6)).clamp(0.25, 8.0) * eased;
         // The tongue lets the breath go all but at once, a soft note's
         // more gently.
-        // (With no tongue a fifth of it at once, with the hardest all.)
-        let (own, tongue) = (patch.opens.0, horn.turns.tongue);
-        p.bite = match tongue <= 1.0 {
-            true => 0.2 + (own - 0.2) * tongue,
-            false => own + (1.0 - own) * (tongue - 1.0),
-        };
+        p.bite = blown::bites(patch.opens.0, horn.turns.tongue);
         p.opens = 1.0 / (patch.opens.1.max(0.001) * rate);
         p.tongue = coef(rate, 0.005 - 0.003 * vel);
         // A short note is blown until it has spoken: eight periods of a

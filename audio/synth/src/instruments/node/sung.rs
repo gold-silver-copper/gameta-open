@@ -99,7 +99,7 @@ crate::song::kind!(Choirs {
     ports: {
         PITCH: Semitones = Held(-12.0, 12.0, 0.0) [Pitch],
         GAIN: Db = Held(-60.0, 12.0, 0.0) [Gain],
-        TIMBRE: Ratio = Held(-1.0, 1.0, 0.0) [Timbre],
+        TIMBRE: Ratio = Held(-1.0, 1.0, 0.0) [Timbre] as "bright",
         VIBRATO: Ratio = Held(0.0, 4.0, 1.0) [Vibrato] as "vibrato",
         VOWEL: Ratio = Held(-1.0, 3.0, -1.0) [Timbre]
             as "vowel" own 0.0 "the vowel it is known by, its mouths drifting a little"

@@ -108,7 +108,7 @@ pub use tonewheels::{Drawn as Drawbars, Speaker, Tonewheels};
 pub use truepeak::TruePeak;
 pub use width::{Crush, Send, Utility, Width, WidthDry};
 pub use tube::Breath;
-pub use wind::{Bore, Mouth, Patch as WindPatch, Wind};
+pub use wind::{Bore, Habits, Mouth, Patch as WindPatch, Turns as WindTurns, Wind};
 pub use wobble::{Mouth as Wobbling, Patch as WobblePatch, Wobble};
 
 /// The name a note is given as it is played, by which it is bent or
