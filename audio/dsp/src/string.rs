@@ -334,6 +334,11 @@ impl KsString {
         self.ring.back(ago)
     }
 
+    /// (Scratch: one look more into the ring.)
+    pub fn look(&self, ago: usize) -> f32 {
+        self.ring.back(ago)
+    }
+
     /// How loud it rings now (a peak follower with a 50 ms fall), to know
     /// when a voice is free.
     pub fn level(&self) -> f32 {

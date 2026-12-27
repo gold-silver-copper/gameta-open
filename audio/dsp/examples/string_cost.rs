@@ -917,6 +917,50 @@ fn who() {
     println!("@P program kept: {}", kept.is_ok());
 }
 
+/// Whether the far ring's one look more, at its bridge, is all that parts it from
+/// KsString on a plain string.
+fn one_look_more(pass: usize) {
+    let n = RATE as usize / 2;
+    for (name, stiff) in [("plain", 0.0), ("stiff", 1e-4)] {
+        let a = plucked(Set {
+            hz: 110.0,
+            stiff,
+            palm: None,
+            wear: 0.0,
+            coils: false,
+        });
+        let b = FarRing::of(&a);
+        let half = black_box(200usize);
+        table(
+            &format!("pass {pass}: one look more, {name}"),
+            n,
+            f64::from(RATE),
+            vec![
+                ("KsString", Box::new(|| timed(&a, n, |s| s.run(0.0)))),
+                ("itself again", Box::new(|| timed(&a, n, |s| s.run(0.0)))),
+                (
+                    "KsString, one look more",
+                    Box::new(|| {
+                        timed(&a, n, |s| {
+                            s.run(0.0);
+                            s.look(half)
+                        })
+                    }),
+                ),
+                (
+                    "far ring, as it was",
+                    Box::new(|| {
+                        timed(&b, n, |s| {
+                            s.step();
+                            s.at_bridge()
+                        })
+                    }),
+                ),
+            ],
+        );
+    }
+}
+
 fn main() {
     who();
     far_ring_is_the_string();
@@ -925,6 +969,7 @@ fn main() {
         why(pass);
         known_costs(pass);
         plucked_tables(pass);
+        one_look_more(pass);
     }
     bowed_tables(1);
 }
