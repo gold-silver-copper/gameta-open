@@ -109,7 +109,11 @@ const ROWS: [Row; 10] = [
         moves: 2.0,
         ..wood("clarinet", WindPatch::CLARINET)
     },
-    wood("oboe", WindPatch::OBOE),
+    // (Its highest, softest notes come a little later than the rest.)
+    Row {
+        soon: 0.3,
+        ..wood("oboe", WindPatch::OBOE)
+    },
     wood("flute", WindPatch::FLUTE),
     wood("bansuri", WindPatch::BANSURI),
     wood("ney", WindPatch::NEY),

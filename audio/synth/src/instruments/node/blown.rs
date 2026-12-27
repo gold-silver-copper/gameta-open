@@ -407,7 +407,6 @@ pub const SOUNDS: super::sounds::Sounds = &[
                     "a straight mute",
                     &[("mute", 1.0, 1.0), ("bright", -0.3, 0.0)],
                 ),
-                ("a cup mute", &[("cup", 1.0, 1.0), ("bright", -0.5, -0.2)]),
                 (
                     "a harmon mute",
                     &[("harmon", 1.0, 1.0), ("bright", -0.3, 0.0)],
@@ -428,8 +427,7 @@ pub const SOUNDS: super::sounds::Sounds = &[
                 ("open", &[("away", 0.0, 0.35), ("bright", 0.0, 0.3)]),
                 ("turned away", &[("away", 0.6, 1.0), ("bright", -0.3, 0.0)]),
                 ("a straight mute", &[("mute", 1.0, 1.0)]),
-                ("a cup mute", &[("cup", 1.0, 1.0), ("bright", -0.3, 0.0)]),
-                ("half behind a plunger", &[("hand", 0.2, 0.4)]),
+                ("half behind a plunger", &[("hand", 0.4, 0.55)]),
             ]),
             Draw::Word("breath", 0.85, 1.2),
             Draw::Word("attack", -0.7, 0.6),
@@ -442,8 +440,8 @@ pub const SOUNDS: super::sounds::Sounds = &[
         "tuba",
         &[
             Draw::Of(&[
-                ("round", &[("bright", -0.5, -0.1), ("away", 0.2, 0.8)]),
-                ("with an edge", &[("bright", 0.1, 0.5)]),
+                ("round", &[("bright", -0.6, -0.3), ("away", 0.2, 0.8)]),
+                ("with an edge", &[("bright", 0.3, 0.6)]),
                 ("muted", &[("mute", 1.0, 1.0)]),
             ]),
             Draw::Word("breath", 0.85, 1.25),
@@ -466,13 +464,21 @@ pub const SOUNDS: super::sounds::Sounds = &[
                     ],
                 ),
                 (
-                    "clear",
-                    &[("air", 0.4, 0.9), ("bright", 0.0, 0.3), ("lip", 0.2, 0.6)],
+                    "veiled",
+                    &[
+                        ("covered", 0.6, 1.0),
+                        ("bright", -0.5, -0.2),
+                        ("air", 0.5, 0.8),
+                    ],
                 ),
-                ("veiled", &[("covered", 0.5, 1.0), ("bright", -0.2, 0.0)]),
                 (
                     "open and forward",
-                    &[("covered", -0.9, -0.4), ("bright", 0.0, 0.2)],
+                    &[
+                        ("covered", -1.0, -0.6),
+                        ("bright", 0.1, 0.3),
+                        ("air", 0.4, 0.9),
+                        ("lip", 0.0, 0.4),
+                    ],
                 ),
             ]),
             Draw::Word("breath", 0.85, 1.25),
@@ -495,13 +501,21 @@ pub const SOUNDS: super::sounds::Sounds = &[
                     ],
                 ),
                 (
-                    "clear",
-                    &[("air", 0.4, 0.9), ("bright", 0.0, 0.3), ("lip", 0.2, 0.6)],
+                    "veiled",
+                    &[
+                        ("covered", 0.6, 1.0),
+                        ("bright", -0.5, -0.2),
+                        ("air", 0.5, 0.8),
+                    ],
                 ),
-                ("veiled", &[("covered", 0.5, 1.0), ("bright", -0.2, 0.0)]),
                 (
                     "open and forward",
-                    &[("covered", -0.9, -0.4), ("bright", 0.0, 0.2)],
+                    &[
+                        ("covered", -1.0, -0.6),
+                        ("bright", 0.1, 0.3),
+                        ("air", 0.4, 0.9),
+                        ("lip", 0.0, 0.4),
+                    ],
                 ),
             ]),
             Draw::Word("breath", 0.85, 1.25),
@@ -524,13 +538,21 @@ pub const SOUNDS: super::sounds::Sounds = &[
                     ],
                 ),
                 (
-                    "clear",
-                    &[("air", 0.4, 0.9), ("bright", 0.0, 0.3), ("lip", 0.2, 0.6)],
+                    "veiled",
+                    &[
+                        ("covered", 0.6, 1.0),
+                        ("bright", -0.5, -0.2),
+                        ("air", 0.5, 0.8),
+                    ],
                 ),
-                ("veiled", &[("covered", 0.5, 1.0), ("bright", -0.2, 0.0)]),
                 (
                     "open and forward",
-                    &[("covered", -0.9, -0.4), ("bright", 0.0, 0.2)],
+                    &[
+                        ("covered", -1.0, -0.6),
+                        ("bright", 0.1, 0.3),
+                        ("air", 0.4, 0.9),
+                        ("lip", 0.0, 0.4),
+                    ],
                 ),
             ]),
             Draw::Word("breath", 0.82, 1.25),
@@ -553,13 +575,21 @@ pub const SOUNDS: super::sounds::Sounds = &[
                     ],
                 ),
                 (
-                    "clear",
-                    &[("air", 0.4, 0.9), ("bright", 0.0, 0.3), ("lip", 0.2, 0.6)],
+                    "veiled",
+                    &[
+                        ("covered", 0.6, 1.0),
+                        ("bright", -0.5, -0.2),
+                        ("air", 0.5, 0.8),
+                    ],
                 ),
-                ("veiled", &[("covered", 0.5, 1.0), ("bright", -0.2, 0.0)]),
                 (
                     "open and forward",
-                    &[("covered", -0.9, -0.4), ("bright", 0.0, 0.2)],
+                    &[
+                        ("covered", -1.0, -0.6),
+                        ("bright", 0.1, 0.3),
+                        ("air", 0.4, 0.9),
+                        ("lip", 0.0, 0.4),
+                    ],
                 ),
             ]),
             Draw::Word("breath", 0.82, 1.25),
@@ -582,13 +612,21 @@ pub const SOUNDS: super::sounds::Sounds = &[
                     ],
                 ),
                 (
-                    "clear",
-                    &[("air", 0.4, 0.9), ("bright", 0.0, 0.3), ("lip", 0.2, 0.6)],
+                    "veiled",
+                    &[
+                        ("covered", 0.6, 1.0),
+                        ("bright", -0.5, -0.2),
+                        ("air", 0.5, 0.8),
+                    ],
                 ),
-                ("veiled", &[("covered", 0.5, 1.0), ("bright", -0.2, 0.0)]),
                 (
                     "open and forward",
-                    &[("covered", -0.9, -0.4), ("bright", 0.0, 0.2)],
+                    &[
+                        ("covered", -1.0, -0.6),
+                        ("bright", 0.1, 0.3),
+                        ("air", 0.4, 0.9),
+                        ("lip", 0.0, 0.4),
+                    ],
                 ),
             ]),
             Draw::Word("breath", 0.82, 1.25),
@@ -603,21 +641,21 @@ pub const SOUNDS: super::sounds::Sounds = &[
         &[
             Draw::Of(&[
                 (
-                    "near and breathy",
+                    "veiled",
                     &[
-                        ("air", 1.5, 2.4),
-                        ("bright", -0.4, -0.1),
-                        ("lip", -0.6, -0.2),
+                        ("covered", 0.6, 1.0),
+                        ("bright", -0.5, -0.2),
+                        ("air", 0.5, 0.8),
                     ],
                 ),
                 (
-                    "clear",
-                    &[("air", 0.4, 0.9), ("bright", 0.0, 0.3), ("lip", 0.2, 0.6)],
-                ),
-                ("veiled", &[("covered", 0.5, 1.0), ("bright", -0.2, 0.0)]),
-                (
                     "open and forward",
-                    &[("covered", -0.9, -0.4), ("bright", 0.0, 0.2)],
+                    &[
+                        ("covered", -1.0, -0.6),
+                        ("bright", 0.1, 0.3),
+                        ("air", 0.4, 0.9),
+                        ("lip", 0.0, 0.4),
+                    ],
                 ),
             ]),
             Draw::Word("breath", 0.85, 1.2),

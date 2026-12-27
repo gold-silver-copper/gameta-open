@@ -86,10 +86,10 @@ fn said<K: Listed + Clone>(row: &K, set: &[(&str, f32)]) -> Said {
     let third = |k: i32| 80.0 * 2f32.powf(k as f32 / 3.0);
     let thirds: Vec<(f32, f32)> = (0..23).map(|k| (third(k), third(k + 1))).collect();
     let thirds = band_power(&mono, r, 4_096, 1_024, &thirds);
-    let all: f32 = thirds.iter().sum();
+    let heard: f32 = thirds.iter().sum();
     let colour = thirds
         .iter()
-        .map(|p| 10.0 * (p / all + 1e-9).log10())
+        .map(|p| 10.0 * (p / heard + 1e-9).log10())
         .collect();
     let part = SECOND / 200;
     let speaks = mono[..SECOND]
