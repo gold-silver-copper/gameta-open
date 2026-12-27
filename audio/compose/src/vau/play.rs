@@ -1923,7 +1923,8 @@ fn ringing(song: &Song, plan: &Plan, hushes: &[Span], leans: &[Lean]) -> Result<
     };
     for h in hushes.iter().filter(falls) {
         let secs = (h.to().to_f64() - h.from().to_f64()) * 240.0 / f64::from(song.bpm.max(1));
-        let short = (0.9 * secs as f32).clamp(0.3, 8.0);
+        let by = if sharp(h, song.bpm) { 0.9 } else { 2.0 };
+        let short = (by * secs as f32).clamp(0.3, 8.0);
         let mut most = Knots::default();
         most.to(h.from(), 8.0);
         most.to(h.from().plus(EDGE)?, short);
