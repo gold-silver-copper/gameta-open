@@ -279,8 +279,8 @@
   (let n (the bars here))
   (step '(on ,(- n 2) ,n brake ,m) here))
 ; Whether a word is said anywhere in it.
-(op names-it (m what) here (if (count m) (names-any m what 1) (is m what)))
-(op names-any (m what k) here (if (< (count m) k) 0 (if (names-it (nth m k) what) 1 (names-any m what (+ k 1)))))
+(op names-it (m what) here
+  (if (count m) (< 0 (count (item-by-item (vau (x k all) there (if (names-it x what) '(l) '(none))) m))) (is m what)))
 ; What stands at the head of every song of ours: its pace, its key, its hall and
 ; its band. (The words are the book's and the world's own.)
 (op scene-setting (bpm meter swung) here
@@ -294,6 +294,6 @@
   (if (= (* 4 warm) (floor (* 4 warm))) (+ warm 1/100) warm))
 ; What is done in a scene before a drop: at its end everyone holds their breath,
 ; or some of them drop out; now and then they go straight on.
-(op a-gap (edits) here
-  (let all '(e ,@edits ,@(pick '(e) '(e (breath 2)) '(e (out 2 drums)) '(e (out 2 bass)) '(e (out 4 drums bass)))))
+(op a-gap (first-done) here
+  (let all '(e ,@first-done ,@(pick '(e) '(e (breath 2)) '(e (out 2 drums)) '(e (out 2 bass)) '(e (out 4 drums bass)))))
   (if (count all) '(e (doing ,@all)) '(e)))
