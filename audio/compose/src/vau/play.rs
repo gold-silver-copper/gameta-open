@@ -4592,10 +4592,8 @@ mod tests {
             assert_eq!(score.parts().len(), 1);
             score.parts()[0].1.clone()
         };
-        let Part::Voiced { voice, .. } = play("cello") else {
-            panic!()
-        };
-        let asks = voice.any().downcast_ref::<PerformedCello>().unwrap().asks();
+        let part = play("cello");
+        let asks = part.voice::<PerformedCello>().unwrap().asks();
         assert_eq!(asks.len(), 4);
         for (pair, by) in asks.as_chunks::<2>().0.iter().zip([-2.0, 7.0]) {
             assert_eq!(pair[1].pitch, pair[0].pitch + by);
@@ -4619,13 +4617,8 @@ mod tests {
             assert_eq!(notes[2].0.plus(notes[2].1).unwrap(), Q::bars(2));
             assert!(notes[2].2 < notes[1].2);
         }
-        let Part::Voiced { voice, .. } = play("tonewheels") else {
-            panic!()
-        };
-        let organ = voice
-            .any()
-            .downcast_ref::<Voiced<node::Tonewheels>>()
-            .unwrap();
+        let part = play("tonewheels");
+        let organ = part.voice::<Voiced<node::Tonewheels>>().unwrap();
         assert_eq!(organ.notes.len(), 2);
         assert_eq!(organ.notes[0].v.glide.unwrap().to(), -2.0);
     }
@@ -5272,10 +5265,7 @@ mod tests {
                             && matches!(p.instrument, Instrument::Kit(_))
                             && !p.sits_at_a_kit()
                     });
-                    if is_mach
-                        && let Part::Voiced { voice, .. } = part
-                        && let Some(kv) = voice.any().downcast_ref::<Voiced<Kit>>()
-                    {
+                    if is_mach && let Some(kv) = part.voice::<Voiced<Kit>>() {
                         for n in &kv.notes {
                             if n.v.hit.drum == Drum::Kick {
                                 kicks.push(n.at.to_f64());
@@ -5317,8 +5307,7 @@ mod tests {
         let mut kicks = Vec::new();
         for (name, part) in sc.parts() {
             if *name == "drums"
-                && let Part::Voiced { voice, .. } = part
-                && let Some(kv) = voice.any().downcast_ref::<Voiced<Kit>>()
+                && let Some(kv) = part.voice::<Voiced<Kit>>()
             {
                 for n in &kv.notes {
                     if n.v.hit.drum == Drum::Kick {
@@ -5451,10 +5440,7 @@ mod tests {
                             && matches!(p.instrument, Instrument::Kit(_))
                             && !p.sits_at_a_kit()
                     });
-                    if is_mach
-                        && let Part::Voiced { voice, .. } = part
-                        && let Some(kv) = voice.any().downcast_ref::<Voiced<Kit>>()
-                    {
+                    if is_mach && let Some(kv) = part.voice::<Voiced<Kit>>() {
                         for n in &kv.notes {
                             if n.v.hit.drum == Drum::Kick {
                                 kicks.push(n.at.to_f64());
@@ -5497,8 +5483,7 @@ mod tests {
         let mut kicks = Vec::new();
         for (name, part) in sc.parts() {
             if *name == "kick"
-                && let Part::Voiced { voice, .. } = part
-                && let Some(kv) = voice.any().downcast_ref::<Voiced<Kit>>()
+                && let Some(kv) = part.voice::<Voiced<Kit>>()
             {
                 for n in &kv.notes {
                     if n.v.hit.drum == Drum::Kick {
@@ -5578,10 +5563,7 @@ mod tests {
                         && matches!(p.instrument, Instrument::Kit(_))
                         && !p.sits_at_a_kit()
                 });
-                if is_mach
-                    && let Part::Voiced { voice, .. } = part
-                    && let Some(kv) = voice.any().downcast_ref::<Voiced<Kit>>()
-                {
+                if is_mach && let Some(kv) = part.voice::<Voiced<Kit>>() {
                     for n in &kv.notes {
                         if n.v.hit.drum == Drum::Kick {
                             kicks.push(n.at.to_f64());
@@ -5607,8 +5589,7 @@ mod tests {
         let mut kicks = Vec::new();
         for (name, part) in sc.parts() {
             if *name == "drums"
-                && let Part::Voiced { voice, .. } = part
-                && let Some(kv) = voice.any().downcast_ref::<Voiced<Kit>>()
+                && let Some(kv) = part.voice::<Voiced<Kit>>()
             {
                 for n in &kv.notes {
                     if n.v.hit.drum == Drum::Kick {
@@ -5726,10 +5707,7 @@ mod tests {
                         && matches!(p.instrument, Instrument::Kit(_))
                         && !p.sits_at_a_kit()
                 });
-                if is_mach
-                    && let Part::Voiced { voice, .. } = part
-                    && let Some(kv) = voice.any().downcast_ref::<Voiced<Kit>>()
-                {
+                if is_mach && let Some(kv) = part.voice::<Voiced<Kit>>() {
                     for n in &kv.notes {
                         out.push((n.v.hit.drum, n.at.to_f64()));
                     }
@@ -6072,10 +6050,7 @@ mod tests {
                         && matches!(p.instrument, Instrument::Kit(_))
                         && !p.sits_at_a_kit()
                 });
-                if is_mach
-                    && let Part::Voiced { voice, .. } = part
-                    && let Some(kv) = voice.any().downcast_ref::<Voiced<Kit>>()
-                {
+                if is_mach && let Some(kv) = part.voice::<Voiced<Kit>>() {
                     let entry = map.entry(base.to_string()).or_default();
                     for n in &kv.notes {
                         entry.push((n.v.hit.drum, n.at.to_f64()));

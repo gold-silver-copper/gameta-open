@@ -302,10 +302,7 @@ mod tests {
         let line = Line::pitched(Role::Lead, notes).unwrap();
         let out = Strip::plain(Track::LOW);
         let (part, report) = player.perform(&line, &plan, out).unwrap();
-        let Part::Voiced { voice, .. } = part else {
-            panic!("missing solo")
-        };
-        let solo = voice.any().downcast_ref::<PerformedCello>().unwrap();
+        let solo = part.voice::<PerformedCello>().unwrap();
         (solo.clone(), report)
     }
 
