@@ -22,6 +22,7 @@ mod neurofunk;
 mod raggacore;
 mod rewriting;
 mod ringing;
+mod seams;
 mod shelf;
 mod sound;
 mod sounds;
@@ -1670,7 +1671,12 @@ fn in_fours(song: &Song, s: &Scene) -> bool {
     let played = |e: &&music::Event| {
         !matches!(
             e.what,
-            What::Section { .. } | What::Stands(_) | What::Hush | What::Out(_)
+            What::Section { .. }
+                | What::Stands(_)
+                | What::Hush
+                | What::Out(_)
+                | What::Over(..)
+                | What::Joins(_)
         )
     };
     let all = || song.music.events.iter().filter(played);

@@ -413,6 +413,38 @@ impl Body {
         (re * re + im * im).sqrt() as f32
     }
 
+    /// How much is heard of it (a power) under `notes` as a bow pulls them, each
+    /// a string, a pitch (Hz) and how long it is held in all.
+    pub fn loud(&self, rate: f32, notes: &[(usize, f32, f64)]) -> f64 {
+        let mut body = self.clone();
+        let n = (0.15 * rate) as usize;
+        let of = |&(s, hz, held): &(usize, f32, f64)| {
+            body.still();
+            let (mut phase, mut power) = (0.0f32, 0.0);
+            for k in 0..n {
+                phase = (phase + hz / rate).fract();
+                let pull = 1.0 - 2.0 * phase;
+                let (_, heard) = body.run(std::array::from_fn(|k| if k == s { pull } else { 0.0 }));
+                // (Once its modes have gathered.)
+                if 3 * k > n {
+                    power += heard.iter().map(|x| f64::from(*x).powi(2)).sum::<f64>();
+                }
+            }
+            power * held
+        };
+        notes.iter().map(of).sum()
+    }
+
+    /// It moves `by` times as much air.
+    pub fn louder(&mut self, by: f64) {
+        for g in &mut self.groups {
+            (g.air0, g.air1) = (g.air0.map(|x| x * by), g.air1.map(|x| x * by));
+        }
+        for g in &mut self.upper {
+            (g.air0, g.air1) = (g.air0.map(|x| x * by as f32), g.air1.map(|x| x * by as f32));
+        }
+    }
+
     /// Whether anything of it still moves.
     pub fn sounds(&self) -> bool {
         self.follow > 1e-10
