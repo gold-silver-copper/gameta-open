@@ -14,7 +14,7 @@ use std::any::Any;
 use std::sync::Arc;
 use synth::fx::desk::{Bus as Send, Desk, Pump as DeskPump, Strip as DeskStrip};
 use synth::fx::{Both, Compressor, Crush, Gate, HighPass, LowPass, Room, StereoDrive, Utility};
-use synth::instruments::node::guitar::{self, Guitar, Pick};
+use synth::instruments::node::guitar::{Guitar, Pick};
 use synth::instruments::node::kit::{self, Drum, Kit, Stroke};
 use synth::instruments::node::pad::{self, Pad, Swell};
 use synth::instruments::node::wobble::{Wobble, Wub};
