@@ -116,26 +116,31 @@ impl Ring<f32> {
     /// is no number is 1).
     #[inline]
     pub fn read(&self, ago: f32) -> f32 {
-        if self.len < 4 {
-            return 0.0;
-        }
-        let most = (self.len - 3) as f32;
-        let ago = ago.max(1.0).min(most);
-        let whole = ago as usize;
-        self.read_at(whole, ago - whole as f32)
+        let (whole, frac) = self.place(ago);
+        lagrange(self.taps(whole), frac)
     }
 
-    /// [`Ring::read`] at a place already taken apart: `whole` samples back (1
-    /// ..= `len - 3`; past that, silence) and `frac` of one more.
+    /// Where [`Ring::read`] reads for `ago`: whole samples back, and how much
+    /// further. (For a reader that stays there: many places read by one loop.)
     #[inline]
-    pub(crate) fn read_at(&self, whole: usize, frac: f32) -> f32 {
+    pub(crate) fn place(&self, ago: f32) -> (usize, f32) {
+        let most = self.len.saturating_sub(3).max(1) as f32;
+        let ago = ago.max(1.0).min(most);
+        let whole = ago as usize;
+        (whole, ago - whole as f32)
+    }
+
+    /// The four values [`lagrange`] reads at a [`Ring::place`] (zeros where the
+    /// ring holds none).
+    #[inline]
+    pub(crate) fn taps(&self, whole: usize) -> [f32; 4] {
         let Some(base) = (self.at + self.len).checked_sub(whole + 3) else {
-            return 0.0;
+            return [0.0; 4];
         };
-        let Some(&[t3, t2, t1, t0]) = self.buf.get(base..base + 4) else {
-            return 0.0;
-        };
-        lagrange([t0, t1, t2, t3], frac)
+        match self.buf.get(base..base + 4) {
+            Some(&[t3, t2, t1, t0]) => [t0, t1, t2, t3],
+            _ => [0.0; 4],
+        }
     }
 }
 

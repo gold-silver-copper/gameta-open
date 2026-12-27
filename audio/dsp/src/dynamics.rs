@@ -12,30 +12,32 @@ fn gain_of(db: f32) -> f32 {
     10f32.powf(db / 20.0)
 }
 
-/// A stereo compressor whose two sides share one gain (the image stays put).
-/// It follows the level of its key, the louder side's magnitude (rising at
-/// `ATTACK`, falling at `RELEASE`), and presses what is over `THRESHOLD` to
-/// `RATIO`:1, along the quadratic soft knee of Giannoulis, Massberg and Reiss
-/// (JAES 2012) over `KNEE` dB about the threshold; `MAKEUP` gives the level
-/// back, gliding to a new value over some 50 ms so a turned knob never
-/// clicks. Its key is what it compresses, unless a sidechain gives another
-/// (the bass pumped by the kick).
-#[derive(Clone, Debug)]
-pub struct Compressor {
-    rate: f32,
-    env: f32,
-    attack: f32,
-    release: f32,
-    threshold_db: f32,
-    below_knee: f32,
-    slope: f32,
-    knee: f32,
-    /// The make-up gain now, where it glides to, and how fast.
-    makeup: f32,
-    target: f32,
-    glide: f32,
-    /// Whether the last frame it pressed was silence.
-    silent: bool,
+crate::restored! {
+    /// A stereo compressor whose two sides share one gain (the image stays put).
+    /// It follows the level of its key, the louder side's magnitude (rising at
+    /// `ATTACK`, falling at `RELEASE`), and presses what is over `THRESHOLD` to
+    /// `RATIO`:1, along the quadratic soft knee of Giannoulis, Massberg and Reiss
+    /// (JAES 2012) over `KNEE` dB about the threshold; `MAKEUP` gives the level
+    /// back, gliding to a new value over some 50 ms so a turned knob never
+    /// clicks. Its key is what it compresses, unless a sidechain gives another
+    /// (the bass pumped by the kick).
+    #[derive(Clone, Debug)]
+    pub struct Compressor {
+        rate: f32,
+        env: f32,
+        attack: f32,
+        release: f32,
+        threshold_db: f32,
+        below_knee: f32,
+        slope: f32,
+        knee: f32,
+        /// The make-up gain now, where it glides to, and how fast.
+        makeup: f32,
+        target: f32,
+        glide: f32,
+        /// Whether the last frame it pressed was silence.
+        silent: bool,
+    }
 }
 
 /// Seconds a new make-up gain takes to arrive (most of the way).
@@ -337,17 +339,3 @@ impl Part for Limiter {
             && self.peaks.iter().all(TruePeak::silent)
     }
 }
-crate::restore_fields!(Compressor {
-    rate,
-    env,
-    attack,
-    release,
-    threshold_db,
-    below_knee,
-    slope,
-    knee,
-    makeup,
-    target,
-    glide,
-    silent
-});
