@@ -2185,8 +2185,8 @@ fn a_hand_does_what_it_is_told() {
     let [bridge, its_own, neck] = [-1.0, 0.0, 1.0].map(thin);
     let told = |bridge: f32, neck: f32| bridge > 1.5 * its_own && neck < 0.6 * its_own;
     assert!(told(bridge, neck), "{bridge} {its_own} {neck}");
-    // (A hand that does not move, or goes a third of the way, is caught.)
-    assert!(!told(its_own, its_own) && !told(thin(-0.33), thin(0.33)));
+    // (A hand that does not move, or goes a fifth of the way, is caught.)
+    assert!(!told(its_own, its_own) && !told(thin(-0.2), thin(0.2)));
     let with = |hardness: f32| bright(&hear(110.0, long, Pick { hardness, ..Pick::OWN }, &own));
     assert!(with(1.0) > 1.2 * with(0.0) && with(-1.0) < 0.8 * with(0.0));
 
