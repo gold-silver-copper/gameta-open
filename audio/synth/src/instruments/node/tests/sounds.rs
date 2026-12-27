@@ -113,7 +113,7 @@ fn said<K: Listed + Clone>(row: &K, set: &[(&str, f32)]) -> Said {
 /// some seventy either way, and what is held is not all of its turns.)
 fn offered<K: Listed + Clone>(name: &str, row: &K, swing: f32, faults: &mut Vec<String>) {
     let own = said(row, &[]);
-    let mut tell = |what: &str, set: &[(&str, f32)]| {
+    let mut tell = |what: &str, set: &[(&str, f32)], most: f32| {
         let s = said(row, set);
         let line = format!(
             "{name}: {what}: {:+.1} dB, over 3 kHz {:.1} % of {:.1}, {:+.0} cents, step {:.2} of {:.2}, speaks in {:.0} ms of {:.0}",
@@ -127,7 +127,7 @@ fn offered<K: Listed + Clone>(name: &str, row: &K, swing: f32, faults: &mut Vec<
             1e3 * own.soon
         );
         println!("{line}");
-        let wrong = (s.loud - own.loud).abs() > 4.0
+        let wrong = (s.loud - own.loud).abs() > most
             || s.top > 0.06 + 1.5 * own.top
             || (s.off - own.off).abs() > swing
             || s.step > 0.5 + 2.0 * own.step
@@ -137,7 +137,8 @@ fn offered<K: Listed + Clone>(name: &str, row: &K, swing: f32, faults: &mut Vec<
         }
     };
     let mut alike = Vec::new();
-    for draw in of(&name.replace(' ', "-")) {
+    let draws = of(&name.replace(' ', "-"));
+    for draw in draws {
         let chars: Vec<(&str, Line)> = match draw {
             Draw::Of(all) => all.to_vec(),
             Draw::Word(..) => Vec::new(),
@@ -158,8 +159,23 @@ fn offered<K: Listed + Clone>(name: &str, row: &K, swing: f32, faults: &mut Vec<
         }
         for (what, line) in chars {
             for end in [0.0, 1.0] {
-                let set = along(line, end);
-                tell(&format!("{what} {set:?}"), &set);
+                let mut set = along(line, end);
+                tell(&format!("{what} {set:?}"), &set, 4.0);
+                // (And with all else he may have at one end or the other: a
+                // breath is softer or louder too.)
+                for all in [0.0, 1.0] {
+                    set.truncate(line.len());
+                    set.extend(draws.iter().filter_map(|d| match d {
+                        Draw::Word(w, a, b) => Some((*w, a + (b - a) * all)),
+                        Draw::Of(_) => None,
+                    }));
+                    let which = if all < 0.5 { "least" } else { "most" };
+                    tell(
+                        &format!("{what} at {end}, all else at its {which}"),
+                        &set,
+                        7.0,
+                    );
+                }
             }
         }
         if let Draw::Word(w, a, b) = draw {
@@ -171,7 +187,7 @@ fn offered<K: Listed + Clone>(name: &str, row: &K, swing: f32, faults: &mut Vec<
                 } else {
                     &rocks[..1]
                 };
-                tell(&format!("{w} {x}"), of);
+                tell(&format!("{w} {x}"), of, 4.0);
             }
         }
     }
