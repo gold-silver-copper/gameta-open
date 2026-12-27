@@ -10,7 +10,7 @@
 
 use super::Listed;
 use super::{
-    AcidSynth, ChipDrums, FmSynth, Gabber, Grand, Hands, Harpsichord, ModelKit, Modelled, Nylon, PipePads,
+    AcidSynth, ChipDrums, Clavinet, FmSynth, Gabber, Grand, Hands, Harpsichord, ModelKit, Modelled, PipePads,
     PipePedal, Riser, Supersaws, Tines, Tonewheels, WaveSynth, gabber, modelled, riser,
 };
 use super::{
@@ -19,7 +19,6 @@ use super::{
     kit, machine, pad, played, struck, sung, synth, tines, wobble,
 };
 use crate::instruments::Kind as Role;
-use crate::instruments::Played;
 use crate::fx::desk::{Desk, Track};
 use crate::song::{Beat, Kind, Note, Pair, PortSpec, SongBuilder};
 
@@ -498,7 +497,7 @@ pub fn catalogue() -> Vec<Box<dyn Entry>> {
         (Chip::new(*p), p.name, p.says, p.kind)
     }));
     all.extend(rows(struck::LUTE_PRESETS, "Lutes", |p| {
-        (Lutes::new(*p), p.name, p.says, p.kind())
+        (Lutes::new(*p), p.name, p.says, p.kind)
     }));
     all.extend(rows(struck::STRUCK_PRESETS, "Bars", |p| {
         (Bars::new(*p), p.name, p.says, p.kind)
@@ -509,8 +508,8 @@ pub fn catalogue() -> Vec<Box<dyn Entry>> {
     all.extend(rows(&played::HANDS, "Hands", |p| {
         (Hands::new(*p), p.name(), p.says(), p.kind())
     }));
-    all.extend(rows(&[Played::Hammond], "Tonewheels", |p| {
-        (Tonewheels::new(), p.name(), p.says(), p.kind())
+    all.extend(rows([Tonewheels::new()], "Tonewheels", |t| {
+        (t, Tonewheels::NAME, Tonewheels::SAYS, Tonewheels::ROLE)
     }));
     all.extend(rows(&modelled::PITCHED, "Modelled", |m| {
         let row = Modelled::new(*m);
@@ -520,12 +519,11 @@ pub fn catalogue() -> Vec<Box<dyn Entry>> {
         let says = "a concert grand: felt hammers on long steel strings, pedal";
         (g, "grand piano", says, Role::Chords)
     }));
+    all.extend(rows([Clavinet::new()], "Clavinet", |c| {
+        (c, Clavinet::NAME, Clavinet::SAYS, Role::Chords)
+    }));
     all.extend(rows([Harpsichord::new()], "Harpsichord", |h| {
         (h, Harpsichord::NAME, Harpsichord::SAYS, Role::Chords)
-    }));
-    all.extend(rows([Nylon::new()], "Nylon", |g| {
-        let says = "a Spanish guitar under the fingers: plucked, strummed, rasgueado, golpe";
-        (g, "nylon guitar", says, Role::Chords)
     }));
     all.extend(rows([ChipDrums::new()], "ChipDrums", |d| {
         let says = "8-bit console noise percussion: short thump, snare, ticks";

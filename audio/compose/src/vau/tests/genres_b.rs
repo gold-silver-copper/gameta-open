@@ -1159,6 +1159,49 @@ fn a_question_before_a_drop_is_asked_alone() {
     assert!(asked >= 5, "{asked} songs have a question");
 }
 
+/// A bass that is alone before a drop says something: most questions, and most
+/// loops that come near, have more than one note. (On the root of the chord, as a
+/// bass under a band is, every one of them had one, and all laws held.)
+#[test]
+fn a_bass_alone_before_a_drop_says_something() {
+    let says = |s: &Song, line: Q| {
+        let from = line.minus(Q::BAR).unwrap();
+        let notes = s.music.events.iter().filter_map(|e| match e.what {
+            What::Note { pitch, .. }
+                if (from..line).contains(&e.at)
+                    && matches!(e.part.as_deref(), Some("wub" | "growl")) =>
+            {
+                Some((pitch.round() as i32).rem_euclid(12))
+            }
+            _ => None,
+        });
+        notes.collect::<BTreeSet<i32>>().len() > 1
+    };
+    for (style, way) in [("brostep", "(asks ")] {
+        let (mut all, mut said) = (0, 0);
+        for n in 93_040..93_080 {
+            let text = crate::vau::page_as("dubstep", style, n).unwrap();
+            let s = song("page", &text, books::shelf).unwrap();
+            // (Planted: the same strokes on one note.)
+            let mut flat = s.clone();
+            for e in &mut flat.music.events {
+                if let What::Note { pitch, .. } = &mut e.what {
+                    *pitch = 36.0;
+                }
+            }
+            for (line, _, seam) in dubstep_seams(&text, &s) {
+                if seam.contains(way) {
+                    all += 1;
+                    said += usize::from(says(&s, line));
+                    assert!(!says(&flat, line), "{style} {n}");
+                }
+            }
+        }
+        println!("{style}: {said} of {all} say something");
+        assert!(all >= 10 && 2 * said > all, "{style}: {said} of {all}");
+    }
+}
+
 /// What is wrong with how a song leaves its drops, and how often it stops.
 fn dubstep_exits(text: &str, s: &Song) -> Option<String> {
     let seams = dubstep_seams(text, s);

@@ -8,6 +8,7 @@ mod basics;
 mod bass808;
 mod brass;
 mod cello;
+mod clavinet;
 mod drums;
 mod dynamics;
 mod effects;
@@ -29,18 +30,13 @@ mod space;
 mod struck;
 mod sung;
 mod tines;
+mod tonewheels;
 mod wind;
 mod wobble;
 
-use crate::Tag;
 use crate::White;
 pub use crate::measure::{peak, rms};
 use std::f64::consts::TAU;
-
-/// The name `n` of a note (never 0).
-fn named(n: u32) -> Tag {
-    Tag::new(n).unwrap()
-}
 
 pub const RATE: f32 = 48_000.0;
 /// The rates the README names.
@@ -52,6 +48,26 @@ pub const CD_RATE: f32 = 44_100.0;
 /// Slice of `x` from `from` to `to` seconds at [`CD_RATE`], clamped to `x.len()`.
 pub fn span(x: &[f32], from: f32, to: f32) -> &[f32] {
     &x[(from * CD_RATE) as usize..((to * CD_RATE) as usize).min(x.len())]
+}
+
+/// From `from` to `to` seconds of `x` at [`RATE`].
+pub fn part(x: &[f32], from: f32, to: f32) -> &[f32] {
+    &x[(from * RATE) as usize..((to * RATE) as usize).min(x.len())]
+}
+
+/// How `loud` (dB) each of `keys` is, none `most` dB louder or softer than the
+/// next.
+pub fn assert_even(
+    keys: std::ops::RangeInclusive<u8>,
+    most: f32,
+    loud: impl Fn(f32) -> f32,
+) -> Vec<f32> {
+    let all: Vec<f32> = keys.clone().map(|n| loud(f32::from(n))).collect();
+    for (key, w) in keys.zip(all.windows(2)) {
+        let step = w[1] - w[0];
+        assert!(step.abs() < most, "{step} dB after key {key}");
+    }
+    all
 }
 
 /// RMS level in dBFS of `span(x, from, to)`.
@@ -324,6 +340,8 @@ fn no_block_allocates_while_it_processes() {
     );
     let mut harpsichord = Harpsichord::new(r, 9);
     let mut organ = Organ::new(r, Registration::ORGAN);
+    let mut wheels = Tonewheels::new(r, 9);
+    let mut clavinet = Clavinet::new(r, 9);
     let mut pad = Pad::new(r, 10);
     let mut ensemble = Ensemble::new(r);
     let mut supersaw = Supersaw::pad(r, 10);
@@ -369,6 +387,13 @@ fn no_block_allocates_while_it_processes() {
         hat.hit(0.9);
         harpsichord.play(60.0, 0.8, true, None, HarpsichordPluck::PLAIN);
         organ.play(Press::Note, 130.8, 3000);
+        clavinet.play(48.0, 0.8, 1, ClavinetBlow::PLAIN);
+        wheels.play(48.0, 0.8, 1, false);
+        wheels.draw(Drawbars {
+            chorus: 1.0,
+            spin: 1.0,
+            ..Drawbars::JAZZ
+        });
         choir.play(Sing::Note, 196.0, 0.7, 3000);
         choir.play(Sing::Legato, 220.0, 0.7, 3000);
         for (k, pluck) in [Pluck::Note, Pluck::Slide, Pluck::Tremolo, Pluck::Muted]
@@ -397,7 +422,7 @@ fn no_block_allocates_while_it_processes() {
                 None,
             );
         }
-        nylon.knock(0.8, 1.0);
+        nylon.play(Pluck::Golpe, 220.0, 0.8, 1, None);
         for (k, how) in [Stroke::Note, Stroke::Roll, Stroke::Dead, Stroke::Still]
             .into_iter()
             .enumerate()
@@ -517,7 +542,9 @@ fn no_block_allocates_while_it_processes() {
             let (pl, pr) = pad.run();
             let (sl, sr) = supersaw.run_stereo();
             let [el, er] = ensemble.run([pl + sl, pr + sr]);
-            sum += harpsichord.run() + organ.run() + choir.run() + el + er;
+            let (wl, wr) = wheels.run();
+            sum +=
+                harpsichord.run() + organ.run() + choir.run() + el + er + wl + wr + clavinet.run();
             sum += oud.run() + kanun.run() + nylon.run();
             sum += vibes.run() + tam_tam.run();
             let (pl, pr) = piano.run();

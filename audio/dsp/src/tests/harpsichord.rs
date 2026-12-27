@@ -4,11 +4,6 @@
 use super::*;
 use crate::harpsichord::{Harpsichord, KEYS, Pluck, RANGE, Stand, Stops};
 
-/// From `from` to `to` seconds of `x` at [`RATE`].
-fn part(x: &[f32], from: f32, to: f32) -> &[f32] {
-    &x[(from * RATE) as usize..((to * RATE) as usize).min(x.len())]
-}
-
 /// One key held `held` seconds of `seconds`.
 fn plucked(how: Pluck, note: f32, vel: f32, (held, seconds): (f32, f32)) -> Vec<f32> {
     let mut it = Harpsichord::new(RATE, 7);

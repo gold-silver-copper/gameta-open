@@ -5,7 +5,7 @@
 
 use super::laws::{SECOND, pitch_between, pitch_of, side};
 use super::*;
-use crate::instruments::node::Listed;
+use crate::instruments::node::{Listed, Lutes, Plucked};
 use crate::song::{Db, Semitones};
 
 /// The rms of frames `from..to` of a stereo render (both sides).
@@ -84,11 +84,11 @@ fn d1_a_constant_node_port_survives_a_rest() {
     rest_keeps("organ stop", Pipes::new(), key, |s, n| {
         s.bind(n, Pipes::EIGHT, Curve::constant(0.0))
     });
-    rest_keeps("hammond 16'", Tonewheels::new(), Tone::at(60.0), |s, n| {
+    rest_keeps("tonewheels 16'", Tonewheels::new(), Tone::at(60.0), |s, n| {
         s.bind(n, Tonewheels::BAR_16, Curve::constant(0.0))
     });
     rest_keeps("leslie", Tonewheels::new(), Tone::at(60.0), |s, n| {
-        s.bind(n, Tonewheels::LESLIE, Curve::constant(1.0))
+        s.bind(n, Tonewheels::SPIN, Curve::constant(1.0))
     });
 }
 
@@ -192,7 +192,7 @@ fn d2_a_late_sustained_note_enters_at_its_age() {
             "accordion",
         ),
         enters_held(crate::instruments::node::Hands::new(crate::instruments::Played::Erhu), "erhu"),
-        enters_held(crate::instruments::node::Tonewheels::new(), "hammond"),
+        enters_held(crate::instruments::node::Tonewheels::new(), "tonewheels"),
         enters_held(crate::instruments::node::Eights::new(crate::instruments::node::eight::PLAIN), "808 bass"),
         enters_held(band("reese bass"), "reese bass"),
         enters_held(band("saw lead"), "saw lead"),
@@ -659,20 +659,18 @@ fn b2_an_organ_reed_bends() {
 /// A clavinet's note struck again at its pitch re-strikes its string: in a
 /// pool of one, no steal.
 fn d5_a_clavinet_struck_again_restrikes_its_string() {
-    use crate::instruments::node::{Hands, Tone};
-    for p in [
-        crate::instruments::Played::Clavinet,
-        crate::instruments::Played::Kora,
-        crate::instruments::Played::Koto,
-    ] {
-        let heard = Bench::new(Hands::new(p), 1, vec![Tone::at(64.0)])
+    use crate::instruments::Played;
+    use crate::instruments::node::{Clavinet, Hands, Tone};
+    fn steals<K: Kind<Hit = Tone> + Clone>(row: K) -> u32 {
+        Bench::new(row, 1, vec![Tone::at(64.0)])
             .at(0, Ev::On(1, 0, 1.0, 96_000))
             .at(9_600, Ev::On(2, 0, 1.0, 96_000))
-            .hear(SECOND, false);
-        assert_eq!(
-            heard.steals, 0,
-            "{p:?}: the same string struck again was a steal"
-        );
+            .hear(SECOND, false)
+            .steals
+    }
+    assert_eq!(steals(Clavinet::new()), 0, "the clavinet's string");
+    for p in [Played::Kora, Played::Koto] {
+        assert_eq!(steals(Hands::new(p)), 0, "{p:?}: the same string struck again was a steal");
     }
 }
 
@@ -716,27 +714,27 @@ fn c2_a_held_choir_note_morphs_its_vowel() {
 
 // ---- C1: the nylon guitar's strings ---------------------------------------
 
-/// The nylon guitar's courses are who holds what: a line along one string
-/// (E4, then F4 while it is held) takes that string from the held note, a
-/// steal, counted, however large the hand; and a note's timbre moves where
-/// its strokes pluck while it sounds (a tremolo turned to the bridge
-/// halfway is another tremolo from there, and the same before).
-fn c1_the_nylon_guitar_owns_its_strings() {
-    use crate::instruments::node::{Fingered, Nylon};
-    let nylon = Nylon::new();
-    let line = Bench::new(nylon, 4, vec![Fingered::at(64.0), Fingered::at(65.0)])
-        .at(0, Ev::On(1, 0, 0.8, 96_000))
-        .at(9_600, Ev::On(2, 1, 0.8, 96_000))
-        .hear(SECOND / 2, false);
-    assert_eq!(
-        line.steals, 1,
-        "a line on one string takes it from the held note"
-    );
-    let tremolo = Fingered::Note {
-        pitch: 57.0,
+fn nylon() -> Lutes {
+    Lutes::new(crate::instruments::node::struck::NYLON)
+}
+
+fn plucked(pitch: f32) -> Plucked {
+    Plucked {
+        pitch,
+        pluck: dsp::Pluck::Note,
+    }
+}
+
+/// A note's timbre moves where its strokes pluck while it sounds (a tremolo
+/// turned to the bridge halfway is another tremolo from there, and the same
+/// before).
+fn c1_a_nylon_notes_timbre_moves_its_plucking() {
+    let nylon = nylon();
+    let tremolo = Plucked {
         pluck: dsp::Pluck::Tremolo,
+        ..plucked(57.0)
     };
-    let timbre = <Nylon as Kind>::PORTS
+    let timbre = <Lutes as Kind>::PORTS
         .iter()
         .position(|p| p.name == "TIMBRE")
         .unwrap() as u16;
@@ -760,15 +758,12 @@ fn c1_the_nylon_guitar_owns_its_strings() {
     );
 }
 
-/// K2: the nylon guitar's hand holds the pool's notes, counted once the
-/// frame's strings are known: three strings struck together in a hand of
-/// two let one go; two in a hand of one, one; a new note on a held string
-/// takes that string alone (one steal, the older note on its own string
-/// still held); a hit with no force changes
-/// nothing. A golpe's level is its note's GAIN.
+/// K2: the nylon guitar's hand holds the pool's notes: three strings struck
+/// together in a hand of two let one go; two in a hand of one, one; a third
+/// note in a hand of two, one; a hit with no force changes nothing. A golpe's
+/// level is its note's GAIN.
 fn k2_the_nylon_hand_holds_the_pool() {
-    use crate::instruments::node::{Fingered, Nylon};
-    let nylon = Nylon::new();
+    let nylon = nylon();
     let mut failed = Vec::new();
     let mut check = |ok: bool, what: String| {
         if !ok {
@@ -776,7 +771,7 @@ fn k2_the_nylon_hand_holds_the_pool() {
         }
     };
     let strings = |pool: usize, hits: &[(u64, f32, f32)], frames: usize| {
-        let fingered: Vec<Fingered> = hits.iter().map(|h| Fingered::at(h.1)).collect();
+        let fingered = hits.iter().map(|h| plucked(h.1)).collect();
         let mut b = Bench::new(nylon, pool, fingered);
         for (k, (at, _, vel)) in hits.iter().enumerate() {
             b = b.at(*at, Ev::On(k as u64 + 1, k, *vel, 96_000));
@@ -807,12 +802,16 @@ fn k2_the_nylon_hand_holds_the_pool() {
             same(&refused.out, &alone.out).is_err()
         ),
     );
-    let gain = <Nylon as Kind>::PORTS
+    let gain = <Lutes as Kind>::PORTS
         .iter()
         .position(|p| p.name == "GAIN")
         .unwrap() as u16;
     let golpe = |db: f32| {
-        let mut b = Bench::new(nylon, 4, vec![Fingered::Golpe]).at(0, Ev::On(1, 0, 0.8, 9_600));
+        let golpe = Plucked {
+            pluck: dsp::Pluck::Golpe,
+            ..plucked(57.0)
+        };
+        let mut b = Bench::new(nylon, 4, vec![golpe]).at(0, Ev::On(1, 0, 0.8, 9_600));
         b.notes.push((1, gain, db, 0));
         rms(&b.hear(SECOND / 4, false).out)
     };
@@ -943,7 +942,7 @@ fn a_notes_own_values_are_read_every_frame() {
 /// A1–A4, A6, D5, C1, K2, K4: who owns a voice, a key, a roll or a string is the occurrence (a string's pitch, its own note's).
 #[test]
 fn a_note_is_its_occurrences_and_no_other() {
-    c1_the_nylon_guitar_owns_its_strings();
+    c1_a_nylon_notes_timbre_moves_its_plucking();
     k2_the_nylon_hand_holds_the_pool();
     a1_a_refused_grand_strike_changes_nothing();
     a2_a_legato_note_after_an_off_on_its_frame_starts_fresh();
