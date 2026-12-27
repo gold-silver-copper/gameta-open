@@ -1137,7 +1137,8 @@ fn dubstep_fall(close: &str) -> Vec<f64> {
     loud.take_while(|l| *l > -65.0).collect()
 }
 
-/// What a listener called a fault in a fall: it comes up again, or breaks off.
+/// What a listener called a fault in a fall: it comes up again, or breaks off. (What
+/// he called a cut was 36 dB and more; a dry hall alone goes down by 13.)
 fn dubstep_fall_is_broken(fall: &[f64]) -> Option<String> {
     let (mut least, mut up) = (f64::INFINITY, 0.0f64);
     for l in fall {
@@ -1150,7 +1151,7 @@ fn dubstep_fall_is_broken(fall: &[f64]) -> Option<String> {
     if up > 2.5 {
         return Some(format!("up again by {up:.1} dB: {said}"));
     }
-    (step > 12.0).then(|| format!("down by {step:.0} dB at once: {said}"))
+    (step > 14.0).then(|| format!("down by {step:.0} dB at once: {said}"))
 }
 
 /// After the last blow a song only falls, and does not break off. (A listener heard
