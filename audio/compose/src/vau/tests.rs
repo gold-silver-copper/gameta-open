@@ -3969,3 +3969,58 @@ fn a_bow_and_a_breath_play_softly_when_asked() {
         assert!(of(who, line).is_none(), "{who}");
     }
 }
+
+/// Scratch: the share of bars on one chord, by how many songs and by world.
+#[test]
+fn scratch_chords() {
+    use std::collections::{BTreeMap, BTreeSet};
+    type Loops = Vec<(u64, String, Vec<String>)>;
+    let genre = "breakcore";
+    let style = |n: u64| super::style(genre, n).unwrap_or_default();
+    let written: Loops = ready(genre, 400)
+        .into_iter()
+        .map(|n| (n, style(n), loop_of(genre, n)))
+        .collect();
+    let heard: Loops = (Heard::all(genre, 400).iter().zip(0u64..))
+        .map(|(h, n)| (n, style(n), h.home().iter().map(ToString::to_string).collect()))
+        .collect();
+    let say = |how: &str, all: &[&(u64, String, Vec<String>)]| {
+        if all.is_empty() {
+            println!("CHORDS {how}: none");
+            return;
+        }
+        let loops: Vec<Vec<String>> = all.iter().map(|x| x.2.clone()).collect();
+        let mut each: BTreeMap<&str, usize> = BTreeMap::new();
+        loops.iter().flatten().for_each(|c| *each.entry(c).or_default() += 1);
+        let of: usize = each.values().sum();
+        let mut each: Vec<_> = each.into_iter().collect();
+        each.sort_by_key(|x| std::cmp::Reverse(x.1));
+        let top: Vec<String> = (each.iter().take(4))
+            .map(|x| format!("{} {:.3}", x.0, x.1 as f64 / of as f64))
+            .collect();
+        let differ: BTreeSet<_> = loops.iter().collect();
+        println!(
+            "CHORDS {how}: {} songs, share {:.4}, {} loops, {top:?}",
+            loops.len(),
+            heard::on_one_chord(&loops),
+            differ.len()
+        );
+    };
+    for (how, all) in [("written", &written), ("heard", &heard)] {
+        for to in [40, 200, 400] {
+            let some: Vec<_> = all.iter().filter(|x| x.0 < to).collect();
+            say(&format!("{how} 0..{to}"), &some);
+        }
+        let worlds: BTreeSet<&String> = all.iter().map(|x| &x.1).collect();
+        for w in worlds {
+            let some: Vec<_> = all.iter().filter(|x| x.1 == *w).collect();
+            say(&format!("{how} 0..400 {w}"), &some);
+            let few: Vec<_> = all.iter().filter(|x| x.1 == *w && x.0 < 40).collect();
+            say(&format!("{how} 0..40 {w}"), &few);
+        }
+    }
+    for x in written.iter().filter(|x| x.0 < 40) {
+        println!("CHORDS song {} {} {:?}", x.0, x.1, x.2);
+    }
+    panic!("printed");
+}
