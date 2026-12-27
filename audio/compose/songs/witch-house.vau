@@ -69,10 +69,10 @@
 (op a-second (span) here
   (if (* (= (pick 0 0 0 0 0 0 0 0 0 1) 1) (< 39 (eval (nth span 1) here))) nylon (a-singer span '(l) '(l))))
 ; Somebody, so loud, and by how much less when the kick hits. (A listener wants the nylon guitar four under the others, and a
-; violin that leads three.)
+; violin that leads three; and the bandoneon four over them, or the low end has her.)
 (op seated (who how-loud when-hit) here
   (let name (if (count who) (called who) who))
-  '(l ,who (level (+ ,(- how-loud (* 4 (is name 'nylon-guitar)) (* 3 (is name 'violin))) (hit-by kick 0 ,when-hit 3/5)))))
+  '(l ,who (level (+ ,(- how-loud (* 4 (is name 'nylon-guitar)) (* 3 (is name 'violin)) (* -4 (+ (is name 'bandoneon) (is name 'accordion) (is name 'master-accordion)))) (hit-by kick 0 ,when-hit 3/5)))))
 (op a-haze () here (whoever 'pad (likelier pads organs)))
 ; One that is all there is of a quiet room: wide (its sides 0.45 of its middle or
 ; more) and dark (8 dB of it or more under the rest over 2.5 kHz), measured.
