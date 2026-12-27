@@ -276,3 +276,43 @@
   (join "X---" (pick "----" "--X-" "----" "---x") (pick "----" "--X-" "---x" "-X--") (pick "----" "--X-" "x---" "-x--" "---x")))
 (op a-snare () here
   (join (pick "--------" "----o---" "------o-" "-------o" "--o-----" "--------") (pick "X-------" "X-----x-" "X--x----" "X----x--" "X------x" "X---x---" "X--o--o-")))
+; ---- How a drop begins ----
+; Everybody in a drop goes round from its first bar; how it begins is who is held
+; back there, for how many beats, and what they have instead. `(begins blow)`, said
+; of a drop before it is played, writes that into its lines, and takes out what the
+; drop before had: `(wub (begun 4 INSTEAD LINE))` is the line from its second bar on.
+(op begun (beats 'instead 'm '...besides) here
+  (step '(seq (take ,(/ beats 4) ,instead) (par (onward ,(/ beats 4) (take 8 ,m)) ,@besides)) here))
+; Somebody who is there for these bars and then no more.
+(op just-for (long 'm) here (step '(take ,long ,m) here))
+; The same wobble with its mouth nearly shut, and a little less from beat to beat.
+(op opening-up ('m) here
+  (eval (put-for 'sway '(rates (1 0.12) (1 0.16) (2 0.2) (2 0.26) (2 0.34) (4 0.45) (4 0.6) (4 0.8)) m) here))
+; A way says for whom it holds what back: beats, what they have meanwhile (`it` is
+; their own line), and what is struck as they come in; `bass` is each of the voices
+; that is not named. `(and LINE)` is somebody besides, if they are not there. No hole
+; is empty: a blow rings, and under a false one the tune goes on and a hat counts.
+(op ways-to-begin () here '(ways
+  (straight)
+  (blow (drums 4 (grid (kick "X-------------x-") (crash "X---------------")) crash-in) (sub 4 (pulse "X-----------...." (roots (low (low (low way))))))
+    (wub 4 (wobbled (rates 4 2 1 1) (pulse "X-----------...." (roots (low (low way)))))) (bass 4 (rest 4)) (keys 4 (pulse "X-----------...." way))
+    (and (held (just-for 1 (loop (low way))))))
+  (fake (drums 4 (grid (kick "X---------------") (snare "X-----------x-xx") (hats "--------x---x---")) crash-in) (sub 4 (pulse "X-.............." (roots (low (low (low way))))))
+    (wub 4 (wobbled (rates 4) (pulse "X-.............." (roots (low (low way)))))) (bass 4 (rest 4)) (keys 4 (rest 4)) (held 4 (far it))
+    (and (lead (just-for 1 (far (free theme))))) (and (held (just-for 1 (far (low way))))))
+  (late-bass (bass 2 (rest 2)))
+  (drums-first (sub 4 (rest 4)) (bass 4 (rest 4)) (held 4 (rest 4)) (keys 4 (rest 4)))
+  (grows (drums 8 (dynamics ((0 -18) (7/4 -4)) it) crash-in) (sub 8 (seq (rest 4) (loud -8 (onward 1 it)))) (bark 8 (rest 8)) (bass 8 (far (opening-up it)))
+    (held 8 (dynamics ((0 -10) (2 -2)) it)) (keys 8 (dynamics ((0 -14) (2 -3)) it)))))
+(op begins ('how m) here
+  (let way-in (line-from (ways-to-begin) how 1))
+  (let plain (item-by-item (vau (l k all) there (if (if (count l) (is-player l) 0) (as-it-goes-on l (nth l 1)) l)) m))
+  '(section ,@(item-by-item (vau (l k all) there (if (if (count l) (is-player l) 0) (begun-by (begins-with way-in (called l)) l (nth l 1)) l)) plain)
+     ,@(all-but-first (item-by-item (vau (l k all) there (if (= k 1) 'first (if (is (called l) 'and) (if (says (players-of plain) (called (nth l 1))) '(none) (nth l 1)) '(none)))) '(l first ,@way-in)))))
+(op as-it-goes-on (l what) here
+  (if (count what) (if (is (called what) 'just-for) '(none) (if (is (called what) 'begun) '(,(called l) ,(nth what 3)) l)) l))
+(op begins-with (way-in who) here
+  (let own (line-from way-in who 1))
+  (if own own (if (says '(w wub growl snarl bark) who) (line-from way-in 'bass 1) 0)))
+(op begun-by (row l what) here
+  (if row '(,(called l) (begun ,(nth row 1) ,(if (says row 'it) (put-for 'it what (nth row 2)) (nth row 2)) ,what ,@(if (< 2 (count row)) (tail (tail row)) '(none)))) l))
