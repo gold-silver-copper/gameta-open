@@ -10,7 +10,7 @@
 (op moving (n 'm) here (eval m (under here (moving n))))
 ; Heard from another room.
 (op far ('m) here
-  (eval m (under here (loud (- (the loud here) 4)) (room (+ (the room here) 10)) (echo (+ (the echo here) 8)) (dark 0.35))))
+  (eval m (under here (loud (- (the loud here) 4)) (room (+ (the room here) 0)) (echo (+ (the echo here) 0)) (dark 0.35))))
 ; From nothing (0) to right here (1): the less, the cooler and darker.
 (op nearer (x 'm) here
   (eval m (under here (heat x) (room (* 9 (- 1 x))) (dark (* 0.5 (- 1 x))))))
