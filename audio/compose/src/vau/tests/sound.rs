@@ -502,6 +502,40 @@ fn style(page: &str) -> Option<String> {
     said.list()?.get(1)?.word().map(str::to_owned)
 }
 
+/// A timing, not a law.
+#[test]
+fn what_a_look_costs() {
+    let now = std::time::Instant::now;
+    let ms = |t: std::time::Instant| t.elapsed().as_secs_f64() * 1e3;
+    for genre in crate::vau::GENRES {
+        let (mut whole, mut worst, mut draft, mut looks, mut most) = (0.0, 0.0f64, 0.0, 0, 0);
+        let mut styles = Vec::new();
+        for n in 1..41u64 {
+            let t = now();
+            let page = crate::vau::page(genre, n).unwrap();
+            let one = ms(t);
+            whole += one;
+            worst = worst.max(one);
+            styles.push(style(&page));
+            let t = now();
+            let _ = ();
+            draft += ms(t);
+        }
+        for k in 0..28 {
+            let far = (1..=12).find(|n| styles[k + n] != styles[k]).unwrap_or(12);
+            looks += far;
+            most = most.max(far);
+        }
+        println!(
+            "LOOK {genre}: page {:.2} ms, worst {worst:.2}; draft {:.2}; looks {:.2}, most {most}",
+            whole / 40.0,
+            draft / 40.0,
+            f64::from(looks as u32) / 28.0
+        );
+    }
+    panic!("timed");
+}
+
 /// Two breakcore songs of a world (by their style), each through the
 /// master: every section's loudness, the arc, and each bass's lowest note
 /// as written and as played.
