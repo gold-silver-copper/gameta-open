@@ -31,24 +31,21 @@
 //! `PICK_HARDNESS` as it is struck, and `SLIDE`, the seconds a legato note
 //! takes to its pitch (0 hammered, under 0 as the preset has it).
 //!
-//! **Outputs:** two, each take dry (a preset of one take gives it on both).
-//! The amp and cab are not in the node: [`rigged`] wires a rig after it (an
-//! amp a take) set to the preset's voicing, so a song can share one amp across
-//! guitars, run a clean and a dirty path in parallel, or replace the amp.
+//! **Outputs:** two, a take a side, each through an amp and cab of its own
+//! ([`dsp::Rig`]) set to the preset's voicing. A preset of one take is the
+//! same on both sides, and one amp plays it.
 
 use crate::instruments::Kind;
-use dsp::{GuitarPatch, Restore, Touch, Voicing};
-use crate::fx::{Both, Effect, Fx, Port, Rig};
+use dsp::{GuitarPatch, Part as _, Restore, Touch, Voicing};
 use crate::song::{
-    Activity, Class, Curve, Db, Node, NodeRef, Occurrence, Pair, Plain, Prepare, Ratio, Run, Seconds,
-    Semitones, Shape, SongBuilder, Value, What,
+    Activity, Class, Db, Node, Occurrence, Plain, Prepare, Ratio, Run, Seconds,
+    Semitones, Shape, Value, What,
 };
 
 use super::{Outs, Step, gain, steps};
 
 /// A guitar's preset: its name, band role and description, and the
-/// guitar it is ([`GuitarPatch`]; its voicing is the rig [`rigged`] wires
-/// after it).
+/// guitar it is ([`GuitarPatch`]; its voicing is its amp and cab).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct GuitarPreset {
     pub name: &'static str,
@@ -457,8 +454,9 @@ crate::song::kind!(Guitar {
             "how near the amp the strings are: 0 none of it gets back, 1 they sing on by themselves",
         DRIVE: Db = Block(-24.0, 12.0, 0.0) [Drive] as "drive",
     },
-    shape: |_| Shape {
+    shape: |g| Shape {
         audio_out: 2,
+        latency: g.patch.voicing.map_or(0, |_| <dsp::Rig as dsp::Part>::LATENCY as u32),
         tail: TAIL,
         class: Class::Voice,
         ..Shape::default()
@@ -472,6 +470,8 @@ struct GuitarNode {
     guitar: dsp::Guitar,
     /// The guitar as made: what a reset puts it back to.
     made: dsp::Guitar,
+    /// An amp and cab a take; none for a clean guitar.
+    amps: Vec<dsp::Rig>,
     voiced: [f32; 2],
     /// Which strings' values move within a stretch without events.
     moves: Vec<bool>,
@@ -510,6 +510,7 @@ impl GuitarNode {
         let guitar = if g.strings.is_none() { guitar.as_keys() } else { guitar };
         GuitarNode {
             made: guitar.clone(),
+            amps: g.patch.voicing.map_or(Vec::new(), |v| vec![dsp::guitar::rig(rate, v); g.takes()]),
             moves: vec![false; guitar.strings_total()],
             guitar,
             voiced: [0.0, 1.0],
@@ -521,6 +522,7 @@ impl GuitarNode {
 impl Node for GuitarNode {
     fn reset(&mut self) {
         self.guitar.restore(&self.made);
+        self.amps.iter_mut().for_each(dsp::Part::reset);
         self.voiced = [0.0, 1.0];
     }
 
@@ -536,7 +538,7 @@ impl Node for GuitarNode {
         }
         self.guitar.drive(gain(cx.value(Guitar::DRIVE).at(0)));
         let GuitarNode {
-            guitar, out, moves, ..
+            guitar, amps, out, moves, ..
         } = self;
         steps(cx, |step| match step {
             Step::Frames(a, b) => {
@@ -558,7 +560,11 @@ impl Node for GuitarNode {
                             }
                         }
                     }
-                    let [l, r] = guitar.run_takes();
+                    let [l, r] = match (amps.as_mut_slice(), guitar.run_takes()) {
+                        ([one], [l, _]) => [one.run(l); 2],
+                        ([a, b], [l, r]) => [a.run(l), b.run(r)],
+                        (_, dry) => dry,
+                    };
                     out.put(0, i, l);
                     out.put(1, i, r);
                 }
@@ -594,60 +600,12 @@ impl Node for GuitarNode {
             cx.steal();
         }
         self.out.send(cx);
-        if self.guitar.quiet() {
+        if self.guitar.quiet() && self.amps.iter().all(dsp::Part::quiet) {
             Activity::Dormant
         } else {
             Activity::Advance
         }
     }
-}
-
-/// Adds a guitar with a rig after it set to the preset's voicing (an amp a
-/// take), and gives back the guitar (to write its notes to) and its sound:
-/// the rig's outputs, the guitar as the preset sounds, in a dry song too ([`SongBuilder::keep_dry`]); a clean preset's
-/// sound is the guitar's own (it has no rig).
-pub fn rigged(s: &mut SongBuilder, guitar: Guitar) -> (NodeRef<Guitar>, Pair) {
-    let g = s.add(guitar);
-    let Some(v) = guitar.patch.voicing else {
-        return (g, g.pair());
-    };
-    // (One take is the same on both sides: one amp plays it, heard on both.)
-    if guitar.takes() == 1 {
-        let r = s.add(Rig::new());
-        s.audio(g, 0, r, 0);
-        voiced(s, r, v);
-        return (g, r.channels(0, 0));
-    }
-    let r = s.add(Both::<Rig>::new());
-    s.wire(g.pair(), r.pair());
-    voiced(s, r, v);
-    (g, r.pair())
-}
-
-/// Sets a rig (or one on each side) to `v`, and keeps it in a dry song: the
-/// amp is the preset's sound, not an effect on it.
-fn voiced<E: Effect + 'static>(s: &mut SongBuilder, r: NodeRef<Fx<E>>, v: Voicing) {
-    fn on<E, U>(key: Port<Fx<Rig>, U>) -> Port<Fx<E>, U> {
-        Port::new(key.index())
-    }
-    s.keep_dry(r);
-    let [gain, tight, boost, bass, mid, treble, presence, master, level, mic, cone, low] = v.values();
-    for (port, value) in [
-        (Rig::GAIN, gain),
-        (Rig::TIGHT, tight),
-        (Rig::BASS, bass),
-        (Rig::MID, mid),
-        (Rig::TREBLE, treble),
-        (Rig::PRESENCE, presence),
-        (Rig::MASTER, master),
-        (Rig::MIC, mic),
-        (Rig::CONE, cone),
-    ] {
-        s.bind(r, on(port), Curve::constant(value));
-    }
-    s.bind(r, on(Rig::BOOST), Curve::constant(boost));
-    s.bind(r, on(Rig::LEVEL), Curve::constant(level));
-    s.bind(r, on(Rig::LOW), Curve::constant(low));
 }
 
 #[test]

@@ -1669,7 +1669,7 @@ fn within(line: &[(f64, f32)], (from, to): (f32, f32)) -> Vec<(f64, f32)> {
     out
 }
 
-/// A guitar's part in a song: each take its own rigged guitar (its seed the
+/// A guitar's part in a song: each take a guitar of its own (its seed the
 /// part's, stepped by 18 a take, wrapping past the last), every note on
 /// each; takes spread hard apart, each up by the power its silent side
 /// lost.
@@ -1682,13 +1682,13 @@ pub(crate) fn guitars(
     if takes == 0 {
         return refuse("a guitar part with no take");
     }
-    let rigs: Vec<(NodeRef<Guitar>, Pair)> = (0..takes)
+    let nodes: Vec<NodeRef<Guitar>> = (0..takes)
         .map(|t| {
             let seed = guitar.seed.wrapping_add(18 * u32::from(t));
-            guitar::rigged(s, guitar.seed(seed))
+            s.add(guitar.seed(seed))
         })
         .collect();
-    for (node, _) in &rigs {
+    for node in &nodes {
         turn(s, *node, turned)?;
     }
     let slurred = slurs(notes, turned)?;
@@ -1699,7 +1699,7 @@ pub(crate) fn guitars(
             Some((o, _)) => beat(o.at.minus(n.at)?.plus(Q::ratio::<1, 1024>())?)?,
             None => beat(n.len)?,
         };
-        for (node, _) in &rigs {
+        for node in &nodes {
             let pick = Pick::at(n.v.pitch.get() as f32);
             let pick = match slur {
                 Some(_) => pick.legato(),
@@ -1713,20 +1713,17 @@ pub(crate) fn guitars(
             s.note(*node, note);
         }
     }
-    if rigs.len() == 1 {
-        return rigs
-            .first()
-            .map(|t| t.1)
-            .ok_or_else(|| Refused("a guitar part with no take".into()));
+    if let [one] = nodes[..] {
+        return Ok(one.pair());
     }
     let sum = s.add(Utility::new());
-    let of = rigs.len();
-    for (k, (_, take)) in rigs.iter().enumerate() {
+    let of = nodes.len();
+    for (k, take) in nodes.iter().enumerate() {
         let place = s.add(Utility::new());
         let side = spread * (-1.0 + 2.0 * k as f32 / (of - 1) as f32);
         s.bind(place, Utility::BALANCE, Curve::constant(side));
         s.bind(place, Utility::GAIN, Curve::constant(10.0 * 2f32.log10()));
-        let placed = s.chain(*take, place);
+        let placed = s.chain(take.pair(), place);
         s.wire(placed, sum.pair());
     }
     Ok(sum.pair())
