@@ -35,6 +35,8 @@ fn drop(old: bool, who: &[(GuitarPreset, u32, f32)]) -> Song {
     for (preset, seed, up) in who {
         let mut patch = preset.patch;
         patch.double = 0.0;
+        // (A guitar that has no amp in its node stops no chug dead: so neither does.)
+        (patch.palm, patch.choke) = (0.0, false);
         let voicing = patch.voicing.unwrap();
         if old {
             patch.voicing = None;
