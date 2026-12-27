@@ -36,6 +36,11 @@ fn main() {
             render.pull(&mut second, 2);
             took.push(format!("{:.2}", began.elapsed().as_secs_f64() * 1000.0));
             peak = second.iter().fold(peak, |p, x| p.max(x.abs()));
+            if let Ok(to) = std::env::var("DUMP") {
+                use std::io::Write;
+                let bytes: Vec<u8> = second.iter().flat_map(|x| x.to_le_bytes()).collect();
+                std::fs::OpenOptions::new().create(true).append(true).open(to).unwrap().write_all(&bytes).unwrap();
+            }
             for x in &second { mark = (mark ^ u64::from(x.to_bits())).wrapping_mul(0x100_0000_01b3); }
             host.drain();
         }

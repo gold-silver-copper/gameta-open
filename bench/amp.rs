@@ -15,6 +15,8 @@ fn main() {
     let p = best(|| for s in &x { black_box(peak.read(*s)); });
     let mut up = Resampler::<4>::new();
     let u = best(|| for s in &x { black_box(up.up(*s)); });
+    let faint: Vec<f32> = x.iter().map(|v| v * 1e-22).collect();
+    let f = best(|| for s in &faint { black_box(peak.read(*s)); });
     let _ = (Biquad::lowpass(rate, 1.0, 1.0), std::any::type_name::<Wobble>());
-    println!("AMP {a:6.2} | cab {c:5.2} | drive {d:6.2} | true peak {p:5.2} | up alone {u:5.2}");
+    println!("AMP {a:6.2} | cab {c:5.2} | drive {d:6.2} | true peak {p:5.2} | up alone {u:5.2} | true peak, faint {f:5.2}");
 }
