@@ -38,11 +38,13 @@ impl Hand<'_> {
         seed::mix(self.song.book, which)
     }
 
-    /// How far along, 0..1; again: a third of the way from there at the least,
-    /// whichever way it goes.
-    fn along(self, what: &str) -> f64 {
+    /// How far along, 0..1, the setting `what` is that is the first number's of so
+    /// many; again: a third of the way from there at the least, whichever way it
+    /// goes.
+    fn along(self, what: &str, place: (usize, usize)) -> f64 {
         let off = 0.35 + 0.3 * self.dealt(&format!("{what} again"));
-        (self.dealt(what) + if self.again { off } else { 0.0 }).fract()
+        let first = chance::along(self.choice(what), self.song.number, place);
+        (first + if self.again { off } else { 0.0 }).fract()
     }
 
     /// Which of so many; again: another.
@@ -68,7 +70,7 @@ impl Hand<'_> {
                     all.get(which).map_or(&[][..], |c| c.1)
                 }
             };
-            let along = self.along(line.first().map_or("", |l| l.0));
+            let along = self.along(line.first().map_or("", |l| l.0), (k, draws.len()));
             for l in line.iter().filter(|l| !pinned.contains(&l.0)) {
                 out += &setting(l, along);
             }
@@ -201,13 +203,13 @@ fn hired(p: &Node, song: Song) -> Result<Hired, Fault> {
     let mut again = hand(true).settings(of(word), &pinned);
     let mut line = vec![name.clone(), what.clone()];
     let mut then = None;
-    for s in said {
+    for (k, s) in said.iter().enumerate() {
         match s.list() {
             Some([t, role]) if t.word() == Some("then") => then = role.word(),
             Some([w, to @ ..]) if w.word().is_some_and(|w| words.contains(&w)) => {
                 let two = (to.first().and_then(number), to.get(1).and_then(number));
                 if let (Some(w), (Some(a), Some(b))) = (w.word(), two) {
-                    let one = |again| setting(&(w, a, b), hand(again).along(w));
+                    let one = |again| setting(&(w, a, b), hand(again).along(w, (k, said.len())));
                     sound += &one(false);
                     again += &one(true);
                 } else {

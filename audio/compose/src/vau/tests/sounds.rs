@@ -69,24 +69,17 @@ fn of(page: &str, who: &str, word: &str) -> Vec<f64> {
 }
 
 #[test]
-fn songs_side_by_side_have_other_sounds_and_a_song_its_own() {
+fn songs_near_each_other_have_other_sounds_and_a_song_its_own() {
     let pages: Vec<String> = (0..16)
         .map(|n| write_as("dubstep", "brostep", n).unwrap())
         .collect();
     assert_eq!(pages[3], write_as("dubstep", "brostep", 3).unwrap());
-    for (word, long) in [("drive", 11.0), ("fold", 0.45), ("throat", 0.7)] {
-        let all: Vec<f64> = pages.iter().map(|p| of(p, "growl", word)[0]).collect();
-        for (n, w) in all.windows(2).enumerate() {
-            // (Dealt round a ring: one end of a range lies beside the other.)
-            let off = (w[1] - w[0]).abs() / long;
-            assert!(
-                off.min(1.0 - off) > 0.1,
-                "{n}: {word} {} then {}",
-                w[0],
-                w[1]
-            );
-        }
-    }
+    let sound = |p: &String| {
+        let from = p.find("(phrase growl-sound").unwrap();
+        p[from..].split("\n(").next().unwrap().to_owned()
+    };
+    let sounds: BTreeSet<String> = pages.iter().map(sound).collect();
+    assert_eq!(sounds.len(), pages.len(), "{sounds:#?}");
 }
 
 #[test]
@@ -192,17 +185,55 @@ fn a_sound_is_a_phrase_and_is_rewritten_like_one() {
     }
 }
 
-/// However few a row has, no two songs side by side have the same one, and all
-/// of them come round.
+/// Two songs of a style are heard with a few numbers between them. However few
+/// kinds a row has, side by side they differ; of six and more, up to four songs
+/// apart always and five apart nearly always; all of them come round; and two
+/// chairs of six do not always meet in the same pairs.
 #[test]
-fn songs_side_by_side_have_other_kinds() {
+fn songs_near_each_other_have_other_kinds() {
     use crate::vau::chance::one_of;
-    for of in 2..12 {
-        for which in 0..40u64 {
-            let which = seed::mix(which, 0x50);
-            let all: Vec<usize> = (0..200).map(|n| one_of(which, n, of)).collect();
-            assert!(all.windows(2).all(|w| w[0] != w[1]), "{of}: {all:?}");
+    let which = |k: u64| seed::mix(k, 0x50);
+    for of in 2..15 {
+        let mut five = 0;
+        for k in 0..40 {
+            let all: Vec<usize> = (93_000..93_200).map(|n| one_of(which(k), n, of)).collect();
+            let same = |gap: usize| all.iter().zip(&all[gap..]).filter(|(a, b)| a == b).count();
+            assert_eq!(same(1), 0, "{of}: {all:?}");
             assert_eq!(all.iter().collect::<BTreeSet<_>>().len(), of);
+            if of >= 6 {
+                assert_eq!([same(2), same(3), same(4)], [0; 3], "{of}: {all:?}");
+                five += same(5);
+            }
+        }
+        assert!(five < 40 * 200 / 10, "{of}: {five}");
+    }
+    let bands = |k: u64| {
+        let pairs = (0..600).map(|n| (one_of(which(0), n, 6), one_of(which(k), n, 6)));
+        pairs.collect::<BTreeSet<_>>().len()
+    };
+    let all: Vec<usize> = (1..21).map(bands).collect();
+    assert!(
+        all.iter().sum::<usize>() >= 12 * all.len(),
+        "pairs of thirty-six: {all:?}"
+    );
+}
+
+/// All settings of a row together are never near where they were a few songs ago.
+#[test]
+fn settings_do_not_come_back_soon() {
+    use crate::vau::chance::along;
+    for of in 1..7 {
+        for number in 93_000..93_200 {
+            let at = |n: u64| (0..of).map(move |k| along(7 + k as u64, n, (k, of)));
+            for gap in 1..6 {
+                let off = |(a, b): (f64, f64)| (a - b).abs().min(1.0 - (a - b).abs()).powi(2);
+                let all: f64 = at(number).zip(at(number + gap)).map(off).sum();
+                let far = (all / of as f64).sqrt();
+                assert!(
+                    far > if of == 1 { 0.08 } else { 0.18 },
+                    "{of} settings, {gap} apart: {far:.2}"
+                );
+            }
         }
     }
 }
@@ -223,14 +254,14 @@ fn ear(audio: &[f32], floor: f64) -> Vec<f64> {
     power.iter().map(db).collect()
 }
 
-/// How far each of these is from the one after it (dB).
-fn apart(sounds: &[Vec<f32>], floor: f64) -> Vec<f64> {
+/// How far each of these is from the one `gap` after it (dB).
+fn apart(sounds: &[Vec<f32>], gap: usize, floor: f64) -> Vec<f64> {
     let ears: Vec<Vec<f64>> = sounds.iter().map(|a| ear(a, floor)).collect();
-    let far = |a: &[f64], b: &[f64]| {
+    let far = |(a, b): (&Vec<f64>, &Vec<f64>)| {
         let all: f64 = a.iter().zip(b).map(|(a, b)| (a - b).powi(2)).sum();
         (all / a.len() as f64).sqrt()
     };
-    ears.windows(2).map(|w| far(&w[0], &w[1])).collect()
+    ears.iter().zip(&ears[gap..]).map(far).collect()
 }
 
 /// A bar of the same riff by this instrument as each of these songs has it, and
@@ -262,14 +293,13 @@ fn riffs(word: &str, chair: Kind, numbers: impl Iterator<Item = u64>) -> Vec<Vec
 }
 
 /// The owner's own question: eight songs in a row, and does each have another
-/// sound? Every row that says what is drawn of it is asked, one riff at the same
-/// loudness: no two neighbours nearer than 1.5 dB, and 3 dB apart in the mean.
+/// sound? One style is heard with one to five numbers from song to song, so it is
+/// asked at every such distance. Every row that says what is drawn of it is asked,
+/// one riff at the same loudness: 3 dB apart in the mean, no two side by side
+/// nearer than 1.5, and none that is heard next nearer than 1.
 #[test]
 fn eight_songs_in_a_row_have_eight_sounds() {
-    let near = |far: &[f64]| {
-        let least = far.iter().copied().fold(f64::INFINITY, f64::min);
-        (least, far.iter().sum::<f64>() / far.len() as f64)
-    };
+    let least = |far: &[f64]| far.iter().copied().fold(f64::INFINITY, f64::min);
     let mut wrong = Vec::new();
     for (row, draws) in all() {
         let word = row.replace(' ', "-");
@@ -277,18 +307,30 @@ fn eight_songs_in_a_row_have_eight_sounds() {
             continue;
         };
         let sounds = riffs(&word, chair, 93_040..93_048);
-        let ((least, mean), (l, m)) = (near(&apart(&sounds, 50.0)), near(&apart(&sounds, 80.0)));
+        let each: Vec<Vec<f64>> = (1..6).map(|gap| apart(&sounds, gap, 50.0)).collect();
+        let all = each.concat();
+        let mean = all.iter().sum::<f64>() / all.len() as f64;
+        let nearest: Vec<String> = each.iter().map(|e| format!("{:.1}", least(e))).collect();
+        let kinds = draws.iter().map(|d| match d {
+            Draw::Of(all) => all.len(),
+            Draw::Word(..) => 0,
+        });
         let said = format!(
-            "{row}: {mean:.1} dB apart, the nearest two {least:.1} (down to -80 dB: {m:.1}, {l:.1})"
+            "{row}: {mean:.1} dB apart; the nearest at 1 to 5 songs {}; {} kinds",
+            nearest.join(" "),
+            kinds.max().unwrap_or(0)
         );
         println!("{said}");
-        if least < 1.5 || mean < 3.0 {
+        if mean < 3.0 || least(&each[0]) < 1.5 || least(&all) < 1.0 {
             wrong.push(said);
         }
     }
     // (One song eight times has one.)
     let one = riffs("smooth-growl", Kind::Bass, std::iter::repeat_n(93_040, 3));
-    assert!(near(&apart(&one, 50.0)).1 < 0.01, "a song is not itself");
+    assert!(
+        apart(&one, 1, 50.0).iter().all(|d| *d < 0.01),
+        "a song is not itself"
+    );
     assert!(wrong.is_empty(), "{wrong:#?}");
 }
 
