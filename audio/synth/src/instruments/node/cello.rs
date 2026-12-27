@@ -300,61 +300,75 @@ impl Cello {
 /// each size's own: what makes one dark is its strings and its bridge. Strings
 /// newer than these let go twice a period under a low bow, and so does a bow
 /// over the fingerboard: none of them is drawn there.)
-const KINDS: &[Draw] = &[Draw::Of(&[
-    (
-        "old and dark",
-        &[
-            ("box", 0.35, 0.5),
-            ("age", 0.5, 0.9),
-            ("box-bright", -0.6, -0.3),
-        ],
-    ),
-    (
-        "small and bright",
-        &[
-            ("box", -0.5, -0.35),
-            ("age", -0.1, 0.0),
-            ("box-bright", 0.4, 0.8),
-        ],
-    ),
-    (
-        "big and open",
-        &[
-            ("box", 0.25, 0.4),
-            ("age", -0.1, 0.0),
-            ("box-bright", 0.5, 0.8),
-        ],
-    ),
-    (
-        "small and worn",
-        &[
-            ("box", -0.4, -0.25),
-            ("age", 0.6, 1.0),
-            ("box-bright", -0.3, 0.0),
-        ],
-    ),
-    (
-        "glassy",
-        &[
-            ("box", -0.12, 0.0),
-            ("bow-place", 0.3, 0.6),
-            ("box-bright", 0.3, 0.6),
-            ("box-ring", 0.6, 1.2),
-        ],
-    ),
-    (
-        "veiled",
-        &[
-            ("box", 0.05, 0.18),
-            ("box-bright", -1.0, -0.7),
-            ("box-ring", -1.2, -0.6),
-        ],
-    ),
-])];
+type Kind = (&'static str, super::sounds::Line);
+const OLD: Kind = (
+    "old and dark",
+    &[
+        ("box", 0.35, 0.5),
+        ("age", 0.5, 0.9),
+        ("box-bright", -0.6, -0.3),
+    ],
+);
+const BRIGHT: Kind = (
+    "small and bright",
+    &[
+        ("box", -0.5, -0.35),
+        ("age", -0.1, 0.0),
+        ("box-bright", 0.4, 0.8),
+    ],
+);
+const OPEN: Kind = (
+    "big and open",
+    &[
+        ("box", 0.25, 0.4),
+        ("age", -0.1, 0.0),
+        ("box-bright", 0.5, 0.8),
+    ],
+);
+const WORN: Kind = (
+    "small and worn",
+    &[
+        ("box", -0.4, -0.25),
+        ("age", 0.6, 1.0),
+        ("box-bright", -0.3, 0.0),
+    ],
+);
+const GLASSY: Kind = (
+    "glassy",
+    &[
+        ("box", -0.12, 0.0),
+        ("bow-place", 0.3, 0.6),
+        ("box-bright", 0.3, 0.6),
+        ("box-ring", 0.6, 1.2),
+    ],
+);
+const VEILED: Kind = (
+    "veiled",
+    &[
+        ("box", 0.05, 0.18),
+        ("box-bright", -1.0, -0.7),
+        ("box-ring", -1.2, -0.6),
+    ],
+);
+const KINDS: &[Draw] = &[Draw::Of(&[OLD, BRIGHT, OPEN, WORN, GLASSY, VEILED])];
+/// The violin's own: she sings so high that a small bright box with worn strings
+/// left the fifth partial bare, a whistle over the note; veiled and dry it does
+/// not. (As many kinds, in the same order and by the same first word, or every
+/// violin there is would be drawn anew.)
+const VIOLIN_WORN: Kind = (
+    "small and worn",
+    &[
+        ("box", -0.4, -0.25),
+        ("age", 0.6, 1.0),
+        ("box-bright", -1.0, -0.7),
+        ("box-ring", -1.2, -0.6),
+    ],
+);
+const VIOLIN_KINDS: &[Draw] = &[Draw::Of(&[OLD, BRIGHT, OPEN, VIOLIN_WORN, GLASSY, VEILED])];
 
 /// What is drawn of a row here that is hired ([`super::sounds`]).
 pub const SOUNDS: super::sounds::Sounds = &[
-    ("violin", KINDS),
+    ("violin", VIOLIN_KINDS),
     ("viola", KINDS),
     ("cello", KINDS),
     ("double bass", KINDS),
