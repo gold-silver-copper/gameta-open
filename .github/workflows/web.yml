@@ -14,16 +14,17 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: actions/checkout@v7
-        with: { ref: eb91ab7ea1dc458502652c453fcd980f443e5270, path: B }
+        with: { ref: 5d49f41c447ae983fd8e11477e9081adc943967e, path: B }
       - run: sudo apt-get update -qq && sudo apt-get install -y -qq libasound2-dev libudev-dev pkg-config xvfb pulseaudio pulseaudio-utils imagemagick libgl1-mesa-dri libegl1 > /dev/null
       - uses: dtolnay/rust-toolchain@stable
         with: { targets: wasm32-unknown-unknown }
       - uses: actions/download-artifact@v4
-        with: { name: web-vau, path: site/A, run-id: 52015506368, github-token: "${{ github.token }}" }
+        with: { name: web-vau, path: site/A, run-id: 52026550922, github-token: "${{ github.token }}" }
       - name: The orchestra's page, and the songs
         run: |
           (cd B && web/build.sh vau > /dev/null); mkdir -p site/B; cp -r B/dist/vau site/B/; ls -la site/*/vau
-          python3 -c "import json;open('cost-B.jsonl','w').write(json.dumps({'song':'trap:2','ms':[0]*149})+'\n')"; echo trap:2 > browser.txt
+          for f in site/*/vau/game_bg.wasm; do ls -l $f; done
+          printf '%s\n' black-metal:1 baroque:1 breakcore:1 trap:2 > browser.txt; python3 -c "import json;[print(json.dumps({'song':s.strip(),'ms':[0]*70})) for s in open('browser.txt')]" > cost-B.jsonl
       - run: bash bench/run.sh
       - if: always()
         run: mkdir -p out; true
