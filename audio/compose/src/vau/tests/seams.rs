@@ -1559,23 +1559,26 @@ fn stops(text: &str) -> impl Iterator<Item = &str> {
     all.map(|t| &t[..=t.find(')').unwrap()])
 }
 
-/// A stop in metal leaves somebody: its hall is too short to fill a hole.
+/// A stop of these leaves somebody: their halls are too short to fill a hole.
 #[test]
-fn metal_is_never_left_empty() {
+fn metal_and_melodeath_are_never_left_empty() {
     let empty = |text: &str| stops(text).any(|s| s.split_whitespace().count() < 3);
-    let mut planted = 0;
-    for (n, text) in pages("breakcore", "metal", 60) {
-        assert!(!empty(&text), "{n}: {:?}", stops(&text).collect::<Vec<_>>());
-        // (Planted: the lead was to go on, where nobody led.)
-        if let Some(stop) = stops(&text).next() {
-            assert!(
-                empty(&text.replacen(stop, "(stop-short 1)", 1)),
-                "{n}: {stop}"
-            );
-            planted += 1;
+    for (genre, style) in [("breakcore", "metal"), ("thall", "melodeath")] {
+        let mut planted = 0;
+        for (n, text) in pages(genre, style, 60) {
+            let all: Vec<_> = stops(&text).collect();
+            assert!(!empty(&text), "{style} {n}: {all:?}");
+            // (Planted: the lead was to go on, where nobody led.)
+            if let Some(stop) = all.first() {
+                assert!(
+                    empty(&text.replacen(stop, "(stop-short 1)", 1)),
+                    "{n}: {stop}"
+                );
+                planted += 1;
+            }
         }
+        assert!(planted > 30, "{style}: {planted}");
     }
-    assert!(planted > 30, "{planted}");
 }
 
 /// "Same sort of switch ups": no two songs in forty go the same way from
