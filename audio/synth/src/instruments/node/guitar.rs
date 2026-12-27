@@ -498,7 +498,7 @@ const DEEP: Draw = kinds! {
     "close and dry"      0.36  0.65 -0.37  0.37 -0.62  0.76;
     "big and close"     -0.58  0.37 -0.48  0.46 -0.90  0.68;
     "small and thin"     0.89 -0.08 -0.58  0.63 -0.31  0.60;
-    "small and close"    0.63  0.60 -0.41  0.50 -0.57  0.15;
+    "small and close"    0.70  0.60 -0.41  0.50 -0.57 -0.20;
 };
 /// (Its mic is close already: no closer, or it squeaks.)
 const THALLS: Draw = kinds! {
