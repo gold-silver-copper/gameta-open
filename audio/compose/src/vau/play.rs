@@ -608,7 +608,7 @@ pub fn song(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
 }
 
 /// The chords of `music` held by the hands of the song's players.
-pub(super) fn held(music: &mut Music, song: &Song) -> Result<(), Refused> {
+pub fn held(music: &mut Music, song: &Song) -> Result<(), Refused> {
     let chords: BTreeSet<&str> = (music.events.iter())
         .filter(|e| e.pull == Pull::Chord)
         .filter_map(|e| e.part.as_deref())

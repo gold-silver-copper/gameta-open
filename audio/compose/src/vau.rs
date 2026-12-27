@@ -64,7 +64,7 @@ pub fn song(
 
 /// The song a text writes before anyone's hands or breath are in it, and
 /// at one pace to its end: for whoever reads it.
-fn as_written(
+pub fn as_written(
     file: &str,
     text: &str,
     books: impl Fn(&str) -> Option<String> + 'static,
