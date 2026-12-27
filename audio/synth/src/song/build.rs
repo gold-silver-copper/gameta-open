@@ -12,7 +12,7 @@ use crate::song::resolved::{
     AtTurn, Binding, Caps, Expr, Graph, Group, Ident, InEdge, Island, Lane, Looped, Make,
     MasterEdge, NodeEntry, NoteCurve, OnsetOut, Origin, Pred, Same, Song, Turn, Written, same,
 };
-use crate::song::source::{Curve, Edge, Line, Map, Source, Src, compile_osc, within};
+use crate::song::source::{Curve, Edge, Line, Source, Src, compile_osc, within};
 use crate::song::time::{Beat, TempoMap, TimeError};
 use crate::song::typed::{Kind, NoNotes, NodeId, NodeRef, NoteId, Pair, Port, Unit};
 use std::any::{Any, TypeId};
