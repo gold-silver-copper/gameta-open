@@ -1120,6 +1120,8 @@ impl View {
             let at = self.rows.iter().position(|r| r == held)?;
             Some((at + usize::from(self.pinned_h)).saturating_sub(under + usize::from(self.above)))
         });
+        // (More pinned rows cover some of what was in sight.)
+        let covered = self.pinned_h > self.above;
         self.above = self.pinned_h;
         let mut aim = held.unwrap_or(before).min(most);
         self.scroll += aim as f64 - before as f64;
@@ -1230,7 +1232,10 @@ impl View {
         };
         if let Some((there, _, top)) = best
             && (!self.settled || there > here)
-            && (jump || worth_it(top) || here < SOMEBODY && there >= SOMEBODY)
+            && (jump
+                || worth_it(top)
+                || here < SOMEBODY && there >= SOMEBODY
+                || covered && here < 4 * SOMEBODY && there >= 4 * SOMEBODY)
         {
             self.down = top > aim;
             self.rested = 0.0;
