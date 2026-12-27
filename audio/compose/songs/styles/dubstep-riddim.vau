@@ -105,7 +105,7 @@
   (if (is to 'drop)
     (if (is from 'drop)
       (if at-last '(some (w (stop-short 1))) '(some (w (stop-short 4 wub)) (w (closing-in 2 drums)) (w (stop-short 2 wub growl)) (w (stop-short 1 drums))))
-      (if (is from 'climb) '(some (w (leads-in 2 lead)) (w (stop-short 2 wind))) '(some (w (stop-short 2)) (w (stop-short 3)))))
+      (if (is from 'climb) '(some (w (leads-in 2 lead)) (w (stop-short 2 wind))) '(some (w (stop-short 2)) (w (stop-short 3)) (w (comes-near 2 wub)))))
   (if (is to 'climb) '(some (w (hinge 4 lead)) (w (already 1 sub)) (w (stays-on 4 held wub)) (w (swells 4 drums)))
   (if (is to 'leaving) (nth '(l (some (w (stop-short 1))) (some (w (lands 4 drums sub growl) (stop-short 1/2))) (some (w (stays-on 8 wub)) (w (hinge 4 held)) (w (stop-short 2 wub growl)))) (+ 1 (mod i 3)))
     '(some (w (stays-on 8 wub)) (w (lands 8 drums sub growl)) (w (stop-short 4 wub)) (w (stays-on 4 wub) (lands 4 drums)))))))
@@ -130,18 +130,23 @@
         (- 1 (says (players-of (nth (nth scenes (scene-is (nth x 2) scenes 2)) 2)) 'wub))) 0) 0))
 ; The loop comes near before the last drop that has been built to, which is where
 ; it has been away; and in some songs before the first drop too, if that is not
-; the one just before.
+; the one just before, and always if there is nobody in the opening but the tune.
+; (`comes-near 2` is only asked for: it becomes this, or a hole, or nothing.)
 (op loop-comes (first-too page) here
   (let lines (nth page (count page)))
   (let into (into-before lines (+ 1 (count lines))))
   (let built-to (last-climb into (count into)))
   (let one (if built-to built-to (count into)))
+  (let scenes (the-scenes page))
   '(page ,@(but-last page)
      ,(item-by-item (vau (x k all) there
-         (if (comes-into x) (near-there x (+ 1 (count (into-before lines k))) one first-too) x)) lines)))
-(op near-there (x at-that one first-too) here
-  (if (+ (= at-that one) (* first-too (= at-that 2) (< 3 one)))
-    '(seam ,(nth x 1) drop (comes-near 4 wub) ,@(if (is (nth x 1) 'climb) '(l (stop-short 1/2)) '(l))) x))
+         (if (comes-into x) (near-there x (+ 1 (count (into-before lines k))) one first-too (sung-alone scenes (nth x 1))) x)) lines)))
+(op near-there (x at-that one first-too alone) here
+  (if (+ (= at-that one) (* (+ first-too alone) (= at-that 2) (< 3 one)))
+    '(seam ,(nth x 1) drop (comes-near 4 wub) ,@(if (is (nth x 1) 'climb) '(l (stop-short 1/2)) '(l)))
+    (if (says x 'comes-near) (if alone '(none) '(seam ,(nth x 1) drop (stop-short 3 lead))) x)))
+; (`nobody`, and one.)
+(op sung-alone (scenes name) here (< (count (players-of (nth (nth scenes (scene-is name scenes 2)) 2))) 3))
 ; A line that is a seam into a drop, and out of no other; those before line `k`,
 ; after one that is nobody's; and the last of them that is out of a build.
 (op comes-into (x) here
@@ -191,7 +196,7 @@
   (let growled '(l ,filling ,@bend-it (rewrite drop (hotter 0.02) (joined-by (held (loud -8 (loop (low way)))))) drop))
   (let sung '(l ,@bend-it (rewrite sway ,(nth sways 1)) ,@singing drop))
   ; (The last calm, and what is between it and the last drop: a build or nothing.)
-  (let to-the-last (pick '(l ,wide up) '(l ,lone up) '(l ,wide-and-down) '(l ,lone)))
+  (let to-the-last (pick '(l ,wide up) '(l ,lone up) '(l ,wide-and-down) '(l ,short)))
   (let wildest '(l (rewrite riff as-written bends (re-rooted way))
     (rewrite sway as-written ,(nth sways 2))
     (rewrite bark ,(pick 'turned-round 'retrograde))
@@ -218,8 +223,8 @@
     '(l ,(an-opening) up drop ,@growled ,@elsewhere ,short up ,@sung ,@way-out)
     ; (Falls into its first drop, and out of the calm into its second.)
     '(l ,(a-falling-in) drop ,@growled ,@elsewhere ,wide-and-down ,@sung ,@bent-drop ,@way-out)
-    ; (One long drop with three bends in it, straight after the tune alone.)
-    '(l ,(an-opening) up drop ,@elsewhere ,lone ,@growled ,@bent-drop ,@sung ,@late-way-out)
+    ; (One long drop with three bends in it, straight after the tune.)
+    '(l ,(an-opening) up drop ,@elsewhere ,short ,@growled ,@bent-drop ,@sung ,@late-way-out)
     '(l ,(a-falling-in) drop ,@elsewhere ,short up ,@growled ,@further ,wide-and-down ,@sung ,@bent-drop ,@way-out-from)))
   ; (A breath, where there would be three drops on end. The loop goes on, from far off.)
   (let a-breather '(section 4 still ,(nearly 0.32) (over way) (wub (loop (far (wobbled sway (low (low (free riff))))))) (lead (loop (far (free theme))))))

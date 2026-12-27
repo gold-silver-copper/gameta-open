@@ -1289,6 +1289,10 @@ fn riddim_never_stops(text: &str, s: &Song) -> Vec<String> {
         if w[1].1 != "full" || matches!(w[0].1, "full" | "rise") {
             continue;
         }
+        let led = seams.iter().any(|x| x.0 == line);
+        if !led {
+            wrong.push(format!("nothing leads into the drop at {line:?}"));
+        }
         let end = line.minus(Q::ratio::<1, 8>()).unwrap();
         let hushed = |e: &crate::vau::music::Event| {
             e.what == What::Hush && e.at <= end && e.at.plus(e.len).unwrap() >= line
