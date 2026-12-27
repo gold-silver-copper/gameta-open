@@ -697,6 +697,10 @@ impl Cellist {
             // other way is heard to, a tenth of a second and 12 dB on a note held
             // alone.)
             let long = spend > how.hair - 2.0 * how.ends;
+            // (Laid on the string anew, it is laid where the stroke has room.)
+            if rested {
+                along = 0.5 * (how.hair - way * spend.min(how.hair - 2.0 * how.ends));
+            }
             let room = if way > 0.0 { how.hair - how.ends - along } else { along - how.ends };
             let middle = (0.5 * how.hair - along) * way / (0.5 * how.hair);
             let steer = (1.0 + 0.35 * middle).clamp(0.7, 1.4);
