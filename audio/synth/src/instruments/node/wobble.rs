@@ -432,8 +432,8 @@ pub const SOUNDS: super::sounds::Sounds = &[
                     "its own",
                     &[
                         ("voice", 0.0, 0.0),
-                        ("bite", -0.6, 0.2),
-                        ("bright", -0.60, -0.10),
+                        ("bite", -0.80, -0.30),
+                        ("bright", -0.90, -0.40),
                     ],
                 ),
                 (
@@ -508,8 +508,9 @@ pub const SOUNDS: super::sounds::Sounds = &[
                     "hollow",
                     &[
                         ("voice", 4.00, 4.00),
-                        ("bite", 0.20, 0.70),
-                        ("rough", 0.30, 0.80),
+                        ("bite", 0.10, 0.40),
+                        ("rough", -0.10, 0.30),
+                        ("bright", -0.60, -0.30),
                     ],
                 ),
                 (
@@ -602,7 +603,7 @@ pub const SOUNDS: super::sounds::Sounds = &[
                         ("rough", -1.00, -0.60),
                     ],
                 ),
-                ("bright", &[("voice", 14.0, 14.0), ("bite", -0.70, -0.10)]),
+                ("bright", &[("voice", 14.0, 14.0), ("bite", -0.80, -0.30)]),
                 ("a bell", &[("voice", 7.0, 7.0), ("bite", -0.3, 0.3)]),
                 (
                     "under water",
@@ -617,7 +618,7 @@ pub const SOUNDS: super::sounds::Sounds = &[
                     &[("voice", 1.00, 1.00), ("bite", -0.40, 0.30)],
                 ),
             ]),
-            Draw::Word("bright", -0.5, 0.0),
+            Draw::Word("bright", -0.6, -0.15),
             Draw::Word("drive", -3.0, 4.0),
             Draw::Word("chest", -0.2, 0.4),
         ],
@@ -703,7 +704,7 @@ pub const SOUNDS: super::sounds::Sounds = &[
                     "breathing",
                     &[
                         ("hiss", 0.70, 1.00),
-                        ("bright", 0.40, 0.70),
+                        ("bright", 0.10, 0.40),
                         ("bite", -0.80, -0.40),
                         ("mouth-size", -0.60, -0.30),
                     ],
@@ -788,7 +789,7 @@ pub const SOUNDS: super::sounds::Sounds = &[
                 ("dull", &[("rough", -1.0, -0.6), ("bright", -0.7, -0.3)]),
                 (
                     "bright sheet",
-                    &[("rough", 0.20, 0.50), ("bright", -0.20, 0.10)],
+                    &[("rough", 0.00, 0.25), ("bright", -0.30, -0.05)],
                 ),
                 (
                     "ringing",
@@ -960,7 +961,7 @@ pub const SOUNDS: super::sounds::Sounds = &[
                 ),
                 (
                     "half open",
-                    &[("bright", 0.00, 0.20), ("rough", -0.20, 0.30)],
+                    &[("bright", -0.25, -0.05), ("rough", -0.30, 0.00)],
                 ),
                 (
                     "ringing",
@@ -1369,7 +1370,7 @@ pub const SOUNDS: super::sounds::Sounds = &[
             (
                 "ringing",
                 &[
-                    ("bite", 0.50, 0.80),
+                    ("bite", 0.40, 0.65),
                     ("bright", -1.00, -0.70),
                     ("spread", 0.4, 0.9),
                 ],
@@ -1387,8 +1388,8 @@ pub const SOUNDS: super::sounds::Sounds = &[
                 &[
                     ("throat", 0.25, 0.35),
                     ("mouth-size", 0.50, 0.90),
-                    ("bright", -0.50, -0.20),
-                    ("bite", 0.30, 0.50),
+                    ("bright", -0.70, -0.40),
+                    ("bite", 0.00, 0.25),
                 ],
             ),
             (
