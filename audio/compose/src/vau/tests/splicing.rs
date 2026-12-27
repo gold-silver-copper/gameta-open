@@ -198,7 +198,7 @@ fn mashcore(n: u64) -> (Piece, Song) {
 fn sections(s: &Song) -> Vec<(String, f32, f64, f64)> {
     (s.music.events.iter())
         .filter_map(|e| match &e.what {
-            What::Section { role, heat } => {
+            What::Section { role, heat, .. } => {
                 let at = e.at.to_f64();
                 Some((role.to_string(), *heat, at, at + e.len.to_f64()))
             }
