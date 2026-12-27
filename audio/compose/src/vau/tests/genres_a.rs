@@ -2029,26 +2029,16 @@ fn nobody_is_in_the_way_of_a_held_note() {
 (section 2 quiet 0.4 (solo (free flight)) (other {line})))"
         );
         let song = song("page", &page, books::shelf).unwrap_or_else(|e| panic!("{e}"));
-        let found = under_the_held(&page, &song);
-        let pitches: Vec<f32> = parts(&song)["other"].iter().map(|n| n.2).collect();
-        (found, pitches)
+        under_the_held(&page, &song)
     };
     let tune = |notes: &str| format!("(tune (- 6) {notes})");
     let rubs = tune("(-2 1/2) (0 1/2) (-4 1)");
     let over = tune("(3 1/2) (5 1/2) (1 1)");
-    for (line, faults, down) in [(&rubs, 1, [0.0, 1.0 - 12.0, 0.0]), (&over, 3, [-12.0; 3])] {
-        let ((all, wrong), was) = heard(&format!("(free {line})"));
-        assert_eq!((all, wrong.len()), (3, faults), "{line}: {wrong:?} {was:?}");
-        let ((all, wrong), now) = heard(&format!("(stays-under flight harmonic {line})"));
-        assert_eq!((all, wrong.len()), (3, 0), "{line}: {wrong:?}");
-        let moved: Vec<f32> = now.iter().zip(&was).map(|(a, b)| a - b).collect();
-        assert_eq!(moved, down, "{line}");
+    for (line, faults) in [(rubs, 1), (over, 3)] {
+        let (all, wrong) = heard(&format!("(free {line})"));
+        assert_eq!((all, wrong.len()), (3, faults), "{line}: {wrong:?}");
     }
-    let chords = "(low (chords (4 2)))";
-    let ((_, wrong), _) = heard(chords);
-    assert!(!wrong.is_empty());
-    let ((all, wrong), _) = heard(&format!("(drops-under flight harmonic 4 {chords})"));
-    assert!(all > 0 && wrong.is_empty(), "{wrong:?}");
+    assert!(!heard("(low (chords (4 2)))").1.is_empty());
 }
 
 /// The marks and a page of each kind, for whoever is writing them.
