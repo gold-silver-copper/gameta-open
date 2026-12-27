@@ -1056,7 +1056,7 @@ fn dubstep_breaks_off(s: &Song) -> Option<String> {
     };
     let late = end.minus(Q::ratio::<1, 8>()).unwrap();
     // (And it is not over at once: somebody holds a chord there.)
-    if !notes("held").iter().any(|n| n.0 >= end) {
+    if !notes("toll").iter().any(|n| n.0 >= end) {
         return Some(format!("nothing rings at {end:?}"));
     }
     (DUBSTEP_BASSES.iter().chain(&["sub"])).find_map(|who| {
@@ -1143,11 +1143,10 @@ fn dubstep_swells_after(close: &str) -> f64 {
 }
 
 /// After the last blow a song only falls. (A listener heard a chord go to -42 dB
-/// and come up again by five over a second: it was struck twice, by a pad.)
+/// and come up again by five over a second: a pad held it, and struck it twice.)
 #[test]
 fn a_loud_close_of_dubstep_does_not_swell_again() {
-    let chord = "(rest 23) (far (low (chords (1 9/4))))";
-    let twice = "(rest 24) (loud -4 (low (chords (1 1)))) (far (loud -10 (low (chords (1 1)))))";
+    let (chord, twice) = ("(chords (1 2))", "(chords (1 1) (1 1))");
     let (mut wrong, mut most) = (Vec::new(), 0.0f64);
     for (style, _) in DUBSTEP_STYLES {
         let closes = (93_040..93_080u64).filter_map(|n| {
