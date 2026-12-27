@@ -128,7 +128,7 @@
 ; thinner and thinner.
 (op dark-ending (cut) here
   (let one-blow '(tune (^1 1/2 hard) (- 15/2)))
-  (let goes-out '(e (rewrite theme let-go) (rewrite way brought-home)))
+  (let goes-out '(e (rewrite theme every-other-gone) (rewrite way brought-home)))
   (if cut
     '(s (rewrite way brought-home)
       (rewrite rave as-written (so 9 close 0.99)
