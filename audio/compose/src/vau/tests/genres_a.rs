@@ -1811,7 +1811,10 @@ fn under_the_held(page: &str, song: &play::Song) -> (usize, Vec<String>) {
                 let few = who == "keys" && line.iter().filter(again).count() < 4;
                 if n.2 > held.2 || n.2 == held.2 && !few || apart == 1.0 || apart == 11.0 {
                     let bar = n.0.to_f64() + 1.0;
-                    wrong.push(format!("{who} {} by {} at {bar:.2}", n.2, held.2));
+                    let what = song.players.iter().find(|p| &*p.name == who.as_str()).map_or(String::new(), |p| format!("{:?}", p.instrument));
+                    let when = if n.0.to_f64() < from - 2e-3 { "BEFORE" } else { "DURING" };
+                    let gone = from - n.0.to_f64();
+                    wrong.push(format!("{who} {} by {} at {bar:.2} {when} {gone:.2} lasts {:.2} {}", n.2, held.2, n.1.to_f64(), &what[..what.len().min(16)]));
                 }
             }
         }
