@@ -129,6 +129,13 @@ impl Drum {
             .unwrap_or("")
     }
 
+    /// What a player calls it.
+    pub fn name(self) -> &'static str {
+        let word = self.word();
+        let piece = crate::instruments::KIT_PIECES.iter().find(|(w, _)| *w == word);
+        piece.map_or(word, |(_, name)| *name)
+    }
+
     /// The group whose output and trims it sounds in.
     pub fn group(self) -> Group {
         Group::of(self.hit())

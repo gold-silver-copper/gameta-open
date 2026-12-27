@@ -12,8 +12,9 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 use synth::fx::Utility;
 use synth::instruments::node::{
-    Band as Keys, Harpsichord, Keyed, ModelKit, Piece, Tines, Tone, levels,
+    Band as Keys, Drum, Harpsichord, Keyed, Kit, ModelKit, Piece, Stroke, Tines, Tone, kit, levels,
 };
+use synth::instruments::storm::Group;
 use synth::mixer::{Config, Host, LiveWord, Q, Render};
 use synth::play::Out;
 use synth::play::time::Clock;
@@ -83,7 +84,8 @@ impl synth::play::Source for Front {
 #[derive(Clone, Copy)]
 enum Node {
     None,
-    Kit(NodeRef<ModelKit>, u8),
+    Drums(NodeRef<Kit>),
+    Kettles(NodeRef<ModelKit>, u8),
     Keys(NodeRef<Keys>),
     Tines(NodeRef<Tines>),
     Harpsichord(NodeRef<Harpsichord>),
@@ -134,11 +136,24 @@ fn base(voices: &[Voice; CHAIRS]) -> Option<(Song, [Node; CHAIRS])> {
     let mut s = SongBuilder::new(map);
     let mut nodes = [Node::None; CHAIRS];
     for (c, (voice, node)) in voices.iter().zip(&mut nodes).enumerate() {
+        // (A kit's groups after its first, each on outputs of its own.)
+        let mut others = Vec::new();
         let sound = match voice {
+            Voice::Kit(name) if *name == kit::METAL.name => {
+                let n = s.add(Kit::new(kit::METAL));
+                *node = Node::Drums(n);
+                let mut groups = Group::ALL
+                    .map(Kit::output)
+                    .map(|o| n.channels(o, o + 1))
+                    .into_iter();
+                let first = groups.next();
+                others.extend(groups);
+                first
+            }
             Voice::Kit(name) => ModelKit::named(name).map(|kit| {
                 let count = u8::try_from(kit.pieces().len()).unwrap_or(u8::MAX);
                 let n = s.add(kit);
-                *node = Node::Kit(n, count);
+                *node = Node::Kettles(n, count);
                 n.pair()
             }),
             Voice::Keys(name) => match (Keys::named(name), Tines::named(name)) {
@@ -171,6 +186,9 @@ fn base(voices: &[Voice; CHAIRS]) -> Option<(Song, [Node; CHAIRS])> {
             Source::live(word, Map::onto(-1.0, 1.0)),
         );
         let sound = s.chain(sound, strip);
+        for group in others {
+            s.wire(group, strip.pair());
+        }
         s.output_pair(sound, [0, 1]);
     }
     Some((s.build().ok()?, nodes))
@@ -389,7 +407,15 @@ impl Hits {
                 0.5
             };
             match self.nodes.get(cue.chair) {
-                Some(Node::Kit(node, count)) if cue.hit.drum < *count => {
+                Some(Node::Drums(node)) => {
+                    let Some(drum) = Drum::ALL.get(usize::from(cue.hit.drum)) else {
+                        continue;
+                    };
+                    let stroke = Stroke::of(*drum).tuned((high - 0.5) * 4.0);
+                    let note = Note::new(at, len, stroke).velocity(vel).id(NoteId(cue.id));
+                    s.note(*node, note);
+                }
+                Some(Node::Kettles(node, count)) if cue.hit.drum < *count => {
                     let piece = Piece {
                         piece: cue.hit.drum,
                         tune: (high - 0.5) * 4.0,

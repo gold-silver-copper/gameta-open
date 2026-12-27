@@ -385,7 +385,7 @@ fn a_band_expected_has_its_song_at_once_and_its_instruments_take_the_hits() {
     assert_eq!(music.voice(chair::DRUMS), Some(Voice::Kit("kettle drums")));
     music.band(&church);
     assert!(music.ready.is_some(), "the song kept is the next");
-    assert_eq!(music.voice(chair::DRUMS), Some(Voice::Kit("drum kit")));
+    assert_eq!(music.voice(chair::DRUMS), Some(Voice::Kit("metal kit")));
     music.next_song();
     run(&mut music, 12.0);
     assert_eq!(music.song().genre, "baroque");

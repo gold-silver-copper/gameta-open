@@ -6,7 +6,7 @@ const REEL: &[TrackSpec] = &[
     (1, "Bow", "fiddle", -0.28, 0.32, 0.53, true),
     (2, "Breath", "flute", 0.24, 0.45, 0.44, true),
     (3, "Wire", "kanun", 0.35, 0.31, 0.42, false),
-    (4, "Skin", "bodhran", -0.14, 0.19, 0.63, false),
+    (4, "Skin", "bodhran", -0.14, 0.19, 0.45, false),
     (5, "Open D", "strings", 0., 0.48, 0.42, false),
 ];
 const AIR: &[TrackSpec] = &[

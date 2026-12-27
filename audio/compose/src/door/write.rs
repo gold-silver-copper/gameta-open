@@ -23,14 +23,14 @@ use crate::pattern::score::{
 use crate::pattern::time::{Q, Refused};
 use crate::pattern::tower::genre::{FormSpec, GenreSpec, HarmonySpec, Modulation};
 use crate::pattern::tower::{
-    Arrangement, Band as TowerBand, GuitarPlayer, ListedPlayer, PadPlayer, Plan as TowerPlan,
-    Player as TowerPlayer, Report, Scale as TowerScale, catalog, compose,
+    Arrangement, Band as TowerBand, GuitarPlayer, KitPlayer, ListedPlayer, PadPlayer,
+    Plan as TowerPlan, Player as TowerPlayer, Report, Scale as TowerScale, catalog, compose,
 };
 use synth::fx::desk::{Space, Track};
 use synth::instruments::Kind as RoleKind;
 use synth::instruments::node::{
     Band as Keys, Cello, Drum, Guitar, Harpsichord, ModelKit, PipePads, PipePedal, band, cello,
-    guitar, levels, pad,
+    guitar, kit, levels, pad,
 };
 
 /// How far the tempo goes from the song's own with [`crate::door::Param::Speed`],
@@ -87,6 +87,9 @@ impl Voice {
     /// here. None for a pitched voice.
     pub fn drums(&self) -> Vec<&'static str> {
         match self {
+            Voice::Kit(name) if *name == kit::METAL.name => {
+                Drum::ALL.iter().map(|d| d.name()).collect()
+            }
             Voice::Kit(name) => ModelKit::named(name).map_or(Vec::new(), |k| k.pieces()),
             Voice::Keys(_) => Vec::new(),
         }
@@ -182,7 +185,7 @@ pub const BLACK_METAL: Genre = Genre {
     name: "black metal",
     composer: Composer::BlackMetal,
     players: [
-        Player::new("blast drummer", Voice::Kit("drum kit"), Hand::Blast),
+        Player::new("blast drummer", Voice::Kit(kit::METAL.name), Hand::Blast),
         Player::new("bass", Voice::Keys("picked bass"), Hand::Picked),
         Player::new("tremolo guitars", Voice::Keys("saw pluck"), Hand::Tremolo),
         Player::new("cold pad", Voice::Keys("clean keys"), Hand::AirPad),
@@ -607,15 +610,7 @@ fn track_chair(name: &str) -> Option<usize> {
 
 fn drum_stroke(hand: Hand, drum: Drum) -> Option<&'static str> {
     Some(match (hand, drum) {
-        (Hand::Blast, Drum::Kick) => "kick",
-        (Hand::Blast, Drum::Snare | Drum::Clap) => "snare",
-        (Hand::Blast, Drum::Ghost) => "ghost",
-        (Hand::Blast, Drum::Hat) => "hat",
-        (Hand::Blast, Drum::OpenHat) => "open hat",
-        (Hand::Blast, Drum::Ride | Drum::Cowbell | Drum::Agogo) => "ride",
-        (Hand::Blast, Drum::Crash) => "crash",
-        (Hand::Blast, Drum::China) => "china",
-        (Hand::Blast, _) => "tom",
+        (Hand::Blast, _) => drum.name(),
         (Hand::Kettle, Drum::Timpani) => "kettle drum",
         (Hand::Kettle, Drum::Kick | Drum::HighTom | Drum::MidTom | Drum::FloorTom) => "war drum",
         _ => return None,
@@ -741,7 +736,7 @@ fn track(row: &str, chair: usize) -> Track {
     };
     let adjust = match row {
         "guitar" => -4.0,
-        "drum kit" => -2.0,
+        "metal kit" => -2.0,
         _ => 0.0,
     };
     Track {
@@ -833,7 +828,7 @@ fn seat_hand(
     match hand {
         Hand::Silent => b,
         Hand::Kettle => put!(KitSeat(hand, "kettle drums")),
-        Hand::Blast => put!(KitSeat(hand, "drum kit")),
+        Hand::Blast => put!(KitPlayer::written(kit::METAL)),
         Hand::Pedal => put!("organ pedal", PipePedal::new(), None),
         Hand::OrganPad => put!("organ pads", PipePads::new(), None),
         Hand::Picked => put!("picked bass", Keys::new(band::PICKED_BASS), kp),
