@@ -19,7 +19,7 @@
 //!   delay drift against the beat.
 
 use engine::clock::{Tempo, TempoMap};
-use engine::music::{Parts as NoteMap, Score, T, build_song, envelope, humanize, tick};
+use engine::music::{Parts as NoteMap, Score, T, build_song, humanize, tick};
 use synth::score as song;
 use synth::score::seq as mixer;
 use synth::score::{Note, Song, Sound};
@@ -504,43 +504,18 @@ fn song() -> Song {
 
 // ---------------------------------------------------------------- pulse
 
-/// What the music is doing, for the pictures: envelopes 1 on an onset.
-#[derive(Clone, Copy, Default, Debug)]
-pub struct Pulse {
-    pub kick: f32,
-    pub ping: f32,
-    pub hat: f32,
-    pub lead: f32,
-}
-
-struct Events {
-    kick: Vec<f64>,
-    ping: Vec<f64>,
-    hat: Vec<f64>,
-    lead: Vec<f64>,
-}
-
-fn events() -> &'static Events {
-    static E: OnceLock<Events> = OnceLock::new();
-    E.get_or_init(|| {
+engine::follow! {
+    once
+    /// What the music is doing, for the pictures: envelopes 1 on an onset.
+    pub struct Pulse {
+        kick: 8.0 = of(&[KICK]),
+        ping: 3.0 = of(&[PING]),
+        hat: 14.0 = of(&[HAT, OPEN, CLAP]),
+        lead: 6.0 = of(&[SQUARE, BOX, SYNTH]),
+    }
+    given {
         let p = parts();
         let of = |ids: &[u64]| p.notes.onsets_of(ids, BPM);
-        Events {
-            kick: of(&[KICK]),
-            ping: of(&[PING]),
-            hat: of(&[HAT, OPEN, CLAP]),
-            lead: of(&[SQUARE, BOX, SYNTH]),
-        }
-    })
-}
-
-pub fn pulse(t: f64) -> Pulse {
-    let e = events();
-    Pulse {
-        kick: envelope(&e.kick, t, 8.0),
-        ping: envelope(&e.ping, t, 3.0),
-        hat: envelope(&e.hat, t, 14.0),
-        lead: envelope(&e.lead, t, 6.0),
     }
 }
 
