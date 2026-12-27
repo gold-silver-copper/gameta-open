@@ -128,7 +128,6 @@ const SCRAPE: f32 = 0.05;
 const AIR: (f32, f32) = (55.0, 9_000.0);
 /// Seconds a string rings under its damper in the middle of the keys.
 const DAMPED: f32 = 0.09;
-const HUSHED: f32 = 0.01;
 /// Seconds a staccato key is held.
 const SHORT: f32 = 0.05;
 /// Under this a key is over.
@@ -502,19 +501,6 @@ impl Harpsichord {
         }
     }
 
-    /// Every string stopped at once, with no jack heard.
-    pub fn choke(&mut self) {
-        (self.action, self.falls) = ((0.0, 0.0), 0.0);
-        for key in self.keys.iter_mut().filter(|k| k.live) {
-            (key.owner, key.down, key.short) = (None, false, None);
-            for wire in &mut key.wires {
-                wire.on = false;
-                wire.string.damp(HUSHED);
-            }
-        }
-        self.wood.damp(0.05);
-    }
-
     pub fn quiet(&self) -> bool {
         self.silent
     }
@@ -587,21 +573,6 @@ impl Harpsichord {
         let y = self.top.0 - self.air.0;
         self.air.1 += self.poles.0 * (y - self.air.1);
         let y = GAIN * (y - self.air.1);
-        if !y.is_finite() {
-            self.choke();
-            for key in &mut self.keys {
-                key.live = false;
-                for wire in &mut key.wires {
-                    wire.string.silence();
-                    wire.comb.clear();
-                }
-            }
-            self.wood.silence();
-            (self.top, self.air) = ((0.0, 0.0), (0.0, 0.0));
-            (self.act, self.crisp, self.eased) = (0.0, 0.0, 0.0);
-            self.silent = true;
-            return 0.0;
-        }
         self.silent = !any;
         y
     }

@@ -170,10 +170,8 @@ const KEEPS: f32 = 0.12;
 /// Where along the string the hammer lands, and how many times nearer the
 /// end or the middle it can be set to.
 const PLACE: (f32, f32) = (0.122, 2.2);
-/// Seconds a damped string rings: the bass dampers, the top ones, and a
-/// hand letting go of everything at once.
+/// Seconds a damped string rings: the bass dampers and the top ones.
 const DAMPED: (f32, f32) = (0.45, 0.15);
-const HUSHED: f32 = 0.03;
 /// The longest a staccato key stays down (seconds), and how much faster
 /// its damper takes the note.
 const STACCATO: (f32, f32) = (0.09, 0.6);
@@ -482,7 +480,6 @@ struct Key {
     hold: u64,
     pedalled: bool,
     damper: f32,
-    choked: bool,
     hammer: Hammer,
     /// Samples a wave takes to come back from the bridge to the hammer.
     round: usize,
@@ -525,7 +522,6 @@ impl Key {
             hold: 0,
             pedalled: false,
             damper: 1.0,
-            choked: false,
             hammer: Hammer::default(),
             round: 1,
             comb: Ring::new(COMB),
@@ -571,10 +567,8 @@ impl Key {
 pub struct Piano {
     rate: f32,
     keys: Vec<Key>,
-    /// How it is set, and how far the pedal is down now (by hand or by a
-    /// pedalled note).
+    /// How it is set.
     stand: Stand,
-    down: f32,
     sympathy: Vec<KsString>,
     sympathy_freq: [f32; SYMPATHY],
     sympathy_gives: [f32; SYMPATHY],
@@ -643,7 +637,6 @@ impl Piano {
             rate,
             keys,
             stand: Stand::PLAIN,
-            down: 0.0,
             sympathy,
             sympathy_freq,
             sympathy_gives,
@@ -769,7 +762,6 @@ impl Piano {
         key.damped =
             (DAMPED.0 + (DAMPED.1 - DAMPED.0) * at) * if staccato { STACCATO.1 } else { 1.0 };
         key.damper = 0.0;
-        key.choked = false;
         key.sets(&stand);
         // The hammer: shifted by the soft pedal onto softer felt, and off a
         // three-string note's first string.
@@ -908,36 +900,12 @@ impl Piano {
         let stand = stand.held();
         let was = std::mem::replace(&mut self.stand, stand);
         if (was.ring, was.release) != (stand.ring, stand.release) {
-            for key in self.keys.iter_mut().filter(|k| k.count > 0 && !k.choked) {
+            for key in self.keys.iter_mut().filter(|k| k.count > 0) {
                 key.sets(&stand);
             }
             // (Set again where they are heard next.)
             self.sympathy_damper = -1.0;
         }
-    }
-
-    /// Every key and the pedal let go, and every string damped at once.
-    pub fn choke(&mut self) {
-        self.stand.pedal = 0.0;
-        self.down = 0.0;
-        self.thump = 0.0;
-        for k in &mut self.keys {
-            k.hold = 0;
-            k.pedalled = false;
-            k.pushing = 0;
-            k.hammer.left = 0;
-            k.comb.clear();
-            k.damper = 1.0;
-            k.choked = true;
-            for s in k.strings.iter_mut().take(k.count) {
-                s.damp(HUSHED);
-            }
-        }
-        for s in &mut self.sympathy {
-            s.damp(HUSHED);
-        }
-        self.sympathy_damper = 1.0;
-        self.wood.silence();
     }
 
     /// How loud it rings now (its strings' peak).
@@ -952,7 +920,6 @@ impl Piano {
     pub fn run(&mut self) -> (f32, f32) {
         let pedalled = self.keys.iter().any(|k| k.pedalled && k.hold > 0);
         let down = if pedalled { 1.0 } else { self.stand.pedal };
-        self.down = down;
         let (mut left, mut right) = (0.0f32, 0.0f32);
         // What every string brings the bridge.
         let mut bridge = 0.0f32;
@@ -962,7 +929,6 @@ impl Piano {
             // holding the sustain pedal until its written hold expires.)
             if !key.sounds() {
                 key.count = 0;
-                key.choked = false;
                 if key.pedalled && key.hold > 0 {
                     key.hold -= 1;
                 } else {
@@ -971,15 +937,12 @@ impl Piano {
                 continue;
             }
             // The key: down, or up with its damper on its strings unless
-            // the pedal lifts it (or the note has none). A choked key stays
-            // hushed even above UNDAMPED.
+            // the pedal lifts it (or the note has none).
             if key.hold > 0 {
                 key.hold -= 1;
             }
-            if !key.choked {
-                let free = key.hold > 0 || key.note >= UNDAMPED;
-                key.damp(if free { 0.0 } else { 1.0 - down }, &self.stand);
-            }
+            let free = key.hold > 0 || key.note >= UNDAMPED;
+            key.damp(if free { 0.0 } else { 1.0 - down }, &self.stand);
             let at = key.note - SYMPATHY_LOW;
             if (0.0..SYMPATHY as f32 - 0.5).contains(&at) {
                 struck |= 1 << at.round() as u32;
@@ -1127,27 +1090,6 @@ impl Piano {
             *o = GAIN * (*o - *air);
         }
         let [l, r] = out;
-        if !(l.is_finite() && r.is_finite()) {
-            self.choke();
-            for k in &mut self.keys {
-                for s in &mut k.strings {
-                    s.silence();
-                }
-                k.count = 0;
-                k.level = 0.0;
-            }
-            for s in &mut self.sympathy {
-                s.silence();
-            }
-            self.sympathy_level = 0.0;
-            self.thump_lp = (0.0, 0.0);
-            self.top = [(0.0, 0.0); 2];
-            (self.steady, self.air) = ([0.0; 2], [0.0; 2]);
-            self.wood.silence();
-            self.board.0.silence();
-            self.board.1.silence();
-            return (0.0, 0.0);
-        }
         (l, r)
     }
 }
@@ -1197,7 +1139,6 @@ crate::restore_fields!(Piano {
     rate,
     keys,
     stand,
-    down,
     sympathy,
     sympathy_freq,
     sympathy_gives,
@@ -1241,7 +1182,6 @@ crate::restore_fields!(Key {
     hold,
     pedalled,
     damper,
-    choked,
     hammer,
     round,
     comb,

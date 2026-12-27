@@ -475,17 +475,6 @@ impl Clavinet {
         let y = (soft(push * y + LEAN) - soft(LEAN)) * evens / PUSH;
         self.blocked += self.blocks * (y - self.blocked);
         let y = GAIN * (y - self.blocked);
-        if !y.is_finite() {
-            for key in &mut self.keys {
-                (key.live, key.owner, key.down) = (false, None, false);
-                key.string.silence();
-                key.line.clear();
-                (key.heard, key.dark, key.pushed) = (0.0, 0.0, (0.0, 0.0));
-            }
-            (self.tone, self.knock, self.blocked) = ((0.0, 0.0), (0.0, 0.0), 0.0);
-            self.silent = true;
-            return 0.0;
-        }
         self.silent = !any && self.blocked.abs() < 1e-5;
         y
     }

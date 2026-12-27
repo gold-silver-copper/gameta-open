@@ -845,11 +845,9 @@ pub struct Organ {
     drawn: f32,
     gives: f32,
     tuned: f32,
-    /// The tremulant's turn, how many samples it still rocks and how far
-    /// in it has eased; the swell box: how far open, how far it is going
+    /// The tremulant's turn and how far in it has eased; the swell box: how far open, how far it is going
     /// and how fast.
     rocks: f32,
-    rocking: u64,
     rocked: f32,
     shut: f32,
     opens: f32,
@@ -875,7 +873,6 @@ pub struct Organ {
     trunk: f32,
     acts: f32,
     acted: (f32, f32),
-    push: f32,
     /// One-pole coefficient for per-pipe tilt at 1500 Hz.
     tilt_a: f32,
 }
@@ -956,7 +953,6 @@ impl Organ {
             gives: 0.0,
             tuned: 1.0,
             rocks: 0.0,
-            rocking: 0,
             rocked: 0.0,
             shut: 0.0,
             opens: 0.0,
@@ -977,7 +973,6 @@ impl Organ {
             trunk: pole(rate, BREATH.1),
             acts: (-1.0 / (ACTION.1 * rate)).exp(),
             acted: (0.0, 0.0),
-            push: 1.0,
             tilt_a: pole(rate, 1_500.0),
         }
     }
@@ -1001,16 +996,6 @@ impl Organ {
         if !self.pipes.iter().any(Pipe::sounds) {
             self.drawn_now = self.drawn_out;
         }
-    }
-
-    /// Every pipe's pitch `ratio` times its key's (held to two semitones
-    /// each way: a pipe bends no further than its wind bends it).
-    pub fn bend(&mut self, ratio: f32) {
-        self.push = if ratio.is_finite() {
-            ratio.clamp(0.89, 1.123)
-        } else {
-            1.0
-        };
     }
 
     /// Every key it holds let go now.
@@ -1100,7 +1085,6 @@ impl Organ {
     pub fn quiet(&self) -> bool {
         !self.stirred
             && self.live.is_empty()
-            && self.rocking == 0
             && self.rocked < 1e-4
             && self.boxed.abs() < 1e-5
             && self.blows.0 < 1e-4
@@ -1246,20 +1230,15 @@ impl Organ {
     /// samples, with `touch`: every stop that is drawn gives it a pipe.
     /// A key played again while it sounds is the same pipes.
     pub fn play(&mut self, touch: Press, hz: f32, hold: u64) {
-        self.play_from(touch, hz, (hold, 0, 0));
+        self.play_owned(touch, hz, (hold, 0, 0), None, (1.0, 0.0, 0.0));
     }
 
-    /// [`Organ::play`] with the gate and the gesture apart: `(hold, span,
-    /// age)`: the key held `hold` samples (or until [`Organ::let_go`]), its
+    /// [`Organ::play`] for the note `owner`, with its first expression `(gain,
+    /// timbre, pitch in semitones)` and the gate and the gesture apart: `(hold,
+    /// span, age)`: the key held `hold` samples (or until it is let go), its
     /// gesture (a swell's opening) written `span` long (0: the hold), and
     /// entered `age` samples in (a seek: the pallet open, the pipe
     /// speaking, the box as far open as it would be by then).
-    pub fn play_from(&mut self, touch: Press, hz: f32, gate: (u64, u64, u64)) {
-        self.play_owned(touch, hz, gate, None, (1.0, 0.0, 0.0));
-    }
-
-    /// [`Organ::play_from`] with a note occurrence owner and initial
-    /// expression `(gain, timbre, pitch_semitones)`.
     pub fn play_owned(
         &mut self,
         touch: Press,
@@ -1283,9 +1262,6 @@ impl Organ {
         }
         .max(1);
         let tremulant = touch == Press::Tremulant;
-        if tremulant && owner.is_none() {
-            self.rocking = self.rocking.max(hold);
-        }
         let (pipe_push, pipe_gain, pipe_timbre) = expression((pitch_semi, gain, timbre));
         if !self.pipes.is_empty() && !self.registration.stops.is_empty() {
             self.acted.0 = self.acted.0.max(ACTION.0 * self.loft.knock);
@@ -1408,19 +1384,6 @@ impl Organ {
         self.voiced(&drawn.rank, hz, stop, note).round
     }
 
-    /// Every key is let go.
-    pub fn choke(&mut self) {
-        for p in &mut self.pipes {
-            p.hold = 0;
-            p.owner = None;
-            p.tremulant = false;
-        }
-        self.rocking = 0;
-        // (And the box is open: what is played next is not in a swell
-        // that was left.)
-        (self.shut, self.shutting) = (0.0, 0);
-    }
-
     /// The wind in the chest, as a share of the bellows'.
     pub fn wind(&self) -> f32 {
         self.wind
@@ -1459,12 +1422,11 @@ impl Organ {
             let pipe = self.pipes.get(usize::from(*at));
             pipe.is_some_and(|p| p.hold > 0 && p.tremulant)
         };
-        let rocks = if self.rocking > 0 || self.live.iter().any(shaken) {
+        let rocks = if self.live.iter().any(shaken) {
             1.0
         } else {
             0.0
         };
-        self.rocking = self.rocking.saturating_sub(1);
         self.rocked = kept(self.rocked + (rocks - self.rocked) / (EASES * rate));
         self.deep = kept(self.deep + (DEEPEST * self.loft.tremulant - self.deep) / (EASES * rate));
         let rocked = (TREMULANT.0 * self.rocked).max(self.deep);
@@ -1474,7 +1436,6 @@ impl Organ {
         }
         let mut out = 0.0;
         let mut drawn = 0.0;
-        let push = self.push;
         let tilt_a = self.tilt_a;
         for (now, to) in self.drawn_now.iter_mut().zip(self.drawn_out) {
             if *now != to {
@@ -1498,7 +1459,7 @@ impl Organ {
                 continue;
             }
             p.wakes();
-            let y = p.run(rate, wind, flat, push * p.push, how) * stop;
+            let y = p.run(rate, wind, flat, p.push, how) * stop;
             p.heard = kept(p.heard + p.voiced.far * (y - p.heard));
             let mut y = p.heard;
             p.tilt_lp = kept(p.tilt_lp + tilt_a * (y - p.tilt_lp));
@@ -1556,7 +1517,6 @@ crate::restore_fields!(Organ {
     gives,
     tuned,
     rocks,
-    rocking,
     rocked,
     shut,
     opens,
@@ -1575,7 +1535,6 @@ crate::restore_fields!(Organ {
     trunk,
     acts,
     acted,
-    push,
     tilt_a
 });
 crate::restore_fields!(Pipe {

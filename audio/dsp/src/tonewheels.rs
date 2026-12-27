@@ -651,12 +651,6 @@ impl Tonewheels {
         (self.horn.speed, self.drum.speed)
     }
 
-    /// Every key up, at once.
-    pub fn choke(&mut self) {
-        self.keys = [Key::STILL; KEYS];
-        self.charge = 1.0;
-    }
-
     /// One sample, left and right.
     pub fn run(&mut self) -> (f32, f32) {
         let rate = self.rate;

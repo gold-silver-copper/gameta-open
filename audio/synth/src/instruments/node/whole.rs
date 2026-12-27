@@ -10,6 +10,8 @@
 //!   the oldest is let go (a steal, counted). A note on a key that is held
 //!   takes that key over (no steal), and the one before it is no one's.
 //! - **No velocity, no note:** nothing is touched.
+//! - **No number, no sound:** an instrument that gives what is no number is
+//!   put back as made.
 //! - **Honest dormancy, reset in place:** silent under [`SETTLE_LEVEL`] for
 //!   [`SETTLE_FRAMES`], it is put back as made and sleeps till a note or a
 //!   setting (a pedal) wakes it.
@@ -139,6 +141,11 @@ impl<I: Instrument> Node for Whole<I> {
             if !self.settled {
                 self.it.hold(cx, at);
                 (l, r) = self.it.frame();
+                if !(l.is_finite() && r.is_finite()) {
+                    self.reset();
+                    self.it.turn(cx);
+                    (l, r) = (0.0, 0.0);
+                }
                 let quiet = l.abs().max(r.abs()) < SETTLE_LEVEL && self.it.silent();
                 self.silent = if quiet { self.silent + 1 } else { 0 };
                 if self.silent >= SETTLE_FRAMES {
