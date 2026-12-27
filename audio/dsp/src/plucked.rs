@@ -368,7 +368,7 @@ impl Lute {
         top: 5000.0,
         direct: 0.6,
         knock: 0.25,
-        gain: 0.334,
+        gain: 0.3344,
     };
 
     pub fn range(&self) -> (f32, f32) {

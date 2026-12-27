@@ -293,7 +293,7 @@ impl Choir {
         effort: (0.15, 0.55),
         glides: false,
         nose: 0.08,
-        gain: 4.54,
+        gain: 4.538,
         manner: Manner::CHOIR,
     };
     /// Men chanting in unison on "oh", note to note in one breath.

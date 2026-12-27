@@ -194,6 +194,32 @@ pub const LEVELS: &[(&str, f32)] = &[
     ("909", -4.2),
 ];
 
+/// How much louder at the source some rows are than they were when tapes were first
+/// made with them (dB). A take turns them down by it, so that how hard its compressor
+/// grips is not up to how loud a row happens to be made.
+pub const RAISED: &[(&str, f32)] = &[
+    ("glass", 12.0),
+    ("harpsichord", 12.0),
+    ("clavinet", 12.0),
+    ("tonewheels", 12.0),
+    ("tambura", 12.0),
+    ("nylon guitar", 12.0),
+    ("organ", 6.0),
+    ("organ pads", 12.0),
+    ("choir pads", 12.0),
+    ("chant", 12.0),
+    ("dark choir", 12.0),
+    ("dub vocal", 12.0),
+    ("monks", 12.0),
+    ("witch voice", 12.0),
+];
+
+/// How much louder row `name` is made than it was (dB).
+pub fn raised(name: &str) -> f32 {
+    let row = RAISED.iter().find(|(n, _)| *n == name);
+    row.map_or(0.0, |(_, db)| *db)
+}
+
 /// Row `name`'s level, if it has one.
 pub fn of(name: &str) -> Option<f32> {
     LEVELS.iter().find(|(n, _)| *n == name).map(|(_, db)| *db)

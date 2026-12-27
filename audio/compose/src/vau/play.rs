@@ -3590,7 +3590,7 @@ fn deck_level(song: &Song, p: &Player, take: &Taken) -> f32 {
     };
     let said = p.channel.level - own_level(p.instrument);
     let live = sum(&|q| q.channel.level - own_level(q.instrument));
-    let raw = sum(&|q| -own_level(q.instrument));
+    let raw = sum(&|q| -own_level(q.instrument) - node::levels::raised(row_of(q.instrument)));
     match (live, raw) {
         (Some(live), Some(raw)) => said + live - raw,
         _ => p.channel.level,
@@ -4296,7 +4296,7 @@ fn record(
         ..p.clone()
     };
     let mut players: Vec<Box<dyn Voice>> = Vec::new();
-    let mut turned = Vec::new();
+    let (mut turned, mut louder) = (Vec::new(), Vec::new());
     let mut marks = Vec::new();
     let own: Vec<Event> = (take.music.events.iter())
         .filter(|e| e.part.is_none() && !matches!(e.what, What::Read(_)))
@@ -4361,6 +4361,7 @@ fn record(
         let mut said = Vec::new();
         let mut has_kit_marks = false;
         let taken = q.taken(at, take.music.len.0)?;
+        let first = players.len();
         for (_, part, own) in played(song, q, lasting(&q.name), &events, plan, false, &mut said)? {
             if q.turns(&part) {
                 let theirs = super::turned::lines(&taken, &events, &own)?;
@@ -4392,6 +4393,10 @@ fn record(
                 }
             }
         }
+        let raised = node::levels::raised(row_of(q.instrument));
+        if raised > 0.0 {
+            louder.extend((first..players.len()).map(|k| (k, raised)));
+        }
         if !has_kit_marks {
             for e in &events {
                 let struck = match &e.what {
@@ -4409,6 +4414,7 @@ fn record(
         bpm: Bpm::whole(bpm)?,
         players,
         turned,
+        louder,
         chain: Chain {
             room,
             decay: tail,
