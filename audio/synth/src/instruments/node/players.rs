@@ -11,8 +11,6 @@ impl Listed for Guitar {
             ("muted", pick.touch(Touch::Muted)),
             ("tremolo", pick.touch(Touch::Tremolo)),
             ("harmonic", pick.touch(Touch::Harmonic)),
-            ("finger", pick.touch(Touch::Finger)),
-            ("dead", pick.touch(Touch::Dead)),
         ];
         if self.patch.glide > 0.0 {
             hits.push(("legato", pick.legato()));

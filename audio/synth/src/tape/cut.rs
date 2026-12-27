@@ -16,13 +16,13 @@
 //! material's name is its deck's, a play's grain seed its deck's and its
 //! place's, so the same song built twice is the same song.
 
+use crate::song::{Beat, Curve, Db, Lineage, NodeId, NodeRef, Note, SongBuilder, TempoMap};
 use crate::tape::TapeError;
-use crate::tape::deck::{Deck, MOST_TAKE};
+use crate::tape::deck::Deck;
 use crate::tape::path::Path;
 use crate::tape::reel::{Reel, Span, TapeFrame};
-use crate::tape::take::{Bends, Brake, Choke, Cloud, Cut, Dir, Edges, Gate, Glide, Is, MOST_FALL};
+use crate::tape::take::{Bends, Brake, Choke, Cloud, Cut, Dir, Edges, Gate, Glide, MOST_FALL};
 use crate::tape::take::{MOST_PITCH, MOST_SPEED, Motion, Play, Reader, Speed, Strokes, Take};
-use crate::song::{Beat, Curve, Db, Lineage, NodeId, NodeRef, Note, SongBuilder, TempoMap};
 use std::num::NonZeroU32;
 use std::sync::Arc;
 
@@ -45,25 +45,6 @@ impl TapeBeat {
 
     pub fn beat(self) -> Beat {
         self.0
-    }
-}
-
-/// How many song beats a beat of the material is performed over (5/4: at
-/// four fifths of the song's tempo): a ratio above nothing.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct Scale(Beat);
-
-impl Scale {
-    /// The material in the song's own beats.
-    pub const SAME: Scale = Scale(Beat::whole(1));
-
-    /// A scale of `song` beats a material beat, or refused.
-    pub fn new(song: Beat) -> Result<Scale, TapeError> {
-        if song > Beat::ZERO {
-            Ok(Scale(song))
-        } else {
-            Err(TapeError::BadClock)
-        }
     }
 }
 
@@ -99,8 +80,7 @@ struct Stroke<L> {
 }
 
 /// A reel on a deck and its clock: how its frames fall in its own beats, its
-/// strokes (each with what the writer calls it), and from which song frame
-/// on its frames are there to be played.
+/// strokes (each with what the writer calls it).
 pub struct Material<L> {
     deck: NodeRef<Deck>,
     /// The builder's lineage it writes into, and its own identity.
@@ -111,14 +91,9 @@ pub struct Material<L> {
     length: u64,
     /// Reel frames a song frame as recorded (the reel's rate over the song's).
     base: f64,
-    /// The clock it was performed on, where its beat 0 is, and how many of
-    /// that clock's beats one of its beats is.
+    /// The clock it was performed on, and where its beat 0 is.
     clock: TempoMap,
     origin: Beat,
-    scale: Beat,
-    /// The song frame its first frame is written on (a recording; none:
-    /// all there from the start).
-    written: Option<u64>,
     strokes: Vec<Stroke<L>>,
     /// Every play written, in order: what its heard strokes are reckoned from.
     plays: Vec<Written<L>>,
@@ -135,7 +110,6 @@ struct Written<L> {
     b: u64,
     steps: u32,
     label: Option<L>,
-    moves: Vec<Move>,
     path: Path,
     velocity: f32,
 }
@@ -168,13 +142,8 @@ impl Captured {
 }
 
 /// The reel frame `at` is on a clock whose beat `origin` is the reel's frame 0.
-fn on_clock(
-    clock: &TempoMap,
-    origin: Beat,
-    scale: Beat,
-    at: TapeBeat,
-) -> Result<TapeFrame, TapeError> {
-    let b = origin.checked_add(at.0.checked_mul(scale)?)?;
+fn on_clock(clock: &TempoMap, origin: Beat, at: TapeBeat) -> Result<TapeFrame, TapeError> {
+    let b = origin.checked_add(at.0)?;
     let (f, o) = (clock.frame(b)?.0, clock.frame(origin)?.0);
     Ok(TapeFrame(f.saturating_sub(o)))
 }
@@ -183,13 +152,12 @@ fn on_clock(
 fn laid<L: Copy>(
     clock: &TempoMap,
     origin: Beat,
-    scale: Beat,
     frames: u64,
     strokes: impl IntoIterator<Item = (TapeBeat, L)>,
 ) -> Result<Vec<Stroke<L>>, TapeError> {
     let mut out = Vec::new();
     for (beat, label) in strokes {
-        let frame = on_clock(clock, origin, scale, beat)?;
+        let frame = on_clock(clock, origin, beat)?;
         if frame.0 >= frames {
             return Err(TapeError::Outside {
                 from: frame,
@@ -214,52 +182,6 @@ fn seed(deck: NodeId, at: Beat, step: u32, slice: usize) -> u64 {
 }
 
 impl<L: Copy + Ord> Material<L> {
-    /// A deck recording its inputs inside the song from song beat `from`,
-    /// `length` beats of material performed `scale` song beats to a beat,
-    /// struck as `strokes` say (their beats of the material, and names).
-    /// The recording is the deck's note over that span; wire what it
-    /// records into the deck's two inputs ([`Material::deck`]). Refused,
-    /// adding nothing, for a take longer than [`MOST_TAKE`] frames or a
-    /// stroke past it.
-    pub fn record(
-        s: &mut SongBuilder,
-        from: Beat,
-        scale: Scale,
-        length: TapeBeat,
-        strokes: impl IntoIterator<Item = (TapeBeat, L)>,
-    ) -> Result<Material<L>, TapeError> {
-        if length.0 <= Beat::ZERO {
-            return Err(TapeError::BadClock);
-        }
-        let map = s.map().clone();
-        let len = length.0.checked_mul(scale.0)?;
-        let to = from.checked_add(len)?;
-        let (a, b) = (map.frame(from)?.0, map.frame(to)?.0);
-        let frames = b - a;
-        let take = u32::try_from(frames)
-            .ok()
-            .filter(|f| *f <= MOST_TAKE)
-            .ok_or(TapeError::TooLong { frames })?;
-        let strokes = laid(&map, from, scale.0, frames, strokes)?;
-        let deck = s.add(Deck::recording(take));
-        s.note(deck, Note::new(from, len, Take(Is::Record)));
-        Ok(Material {
-            deck,
-            frames,
-            length: frames,
-            base: 1.0,
-            clock: map,
-            origin: from,
-            scale: scale.0,
-            written: Some(a),
-            strokes,
-            plays: Vec::new(),
-            map: None,
-            lineage: s.lineage().clone(),
-            provenance: Provenance(Arc::new(())),
-        })
-    }
-
     /// A deck playing `reel`, its material on `clock` (a map at the reel's
     /// rate; the reel's frame 0 at its beat 0), struck as `strokes` say.
     pub fn given(
@@ -297,7 +219,7 @@ impl<L: Copy + Ord> Material<L> {
             return Err(TapeError::BadClock);
         }
         let frames = reel.frames();
-        let strokes = laid(&clock, origin, Beat::whole(1), frames, strokes)?;
+        let strokes = laid(&clock, origin, frames, strokes)?;
         let base = f64::from(reel.rate()) / f64::from(s.map().rate());
         let deck = s.add(Deck::playing(reel));
         Ok(Material {
@@ -307,8 +229,6 @@ impl<L: Copy + Ord> Material<L> {
             base,
             clock,
             origin,
-            scale: Beat::whole(1),
-            written: None,
             strokes,
             plays: Vec::new(),
             map: None,
@@ -317,7 +237,7 @@ impl<L: Copy + Ord> Material<L> {
         })
     }
 
-    /// The deck: wire into it what a recording records, and its outputs out.
+    /// The deck: wire its outputs out.
     pub fn deck(&self) -> NodeRef<Deck> {
         self.deck
     }
@@ -327,15 +247,9 @@ impl<L: Copy + Ord> Material<L> {
         self.frames
     }
 
-    /// The song beat a beat of the material is performed on (a recording's:
-    /// where to write the notes it records).
-    pub fn song_beat(&self, at: TapeBeat) -> Result<Beat, TapeError> {
-        Ok(self.origin.checked_add(at.0.checked_mul(self.scale)?)?)
-    }
-
     /// The reel frame of a beat of the material.
     pub fn frame(&self, at: TapeBeat) -> Result<TapeFrame, TapeError> {
-        on_clock(&self.clock, self.origin, self.scale, at)
+        on_clock(&self.clock, self.origin, at)
     }
 
     /// The material cut on a grid of `step` beats: slice `i` stands for beat
@@ -432,7 +346,6 @@ impl<L: Copy + Ord> Material<L> {
                     slice: i,
                     reach,
                     velocity: 1.0,
-                    moves: Vec::new(),
                     gain: None,
                 })
             })
@@ -502,10 +415,10 @@ impl<L: Copy + Ord> Material<L> {
                 return Err(TapeError::StrokesCollide { at: start });
             }
             // The fit: a beat of the material to a beat of the song.
-            let material = self.clock.frames_per_beat(self.song_beat(slice.beat)?)?;
+            let material = (self.clock).frames_per_beat(self.origin.checked_add(slice.beat.0)?)?;
             let song = map.frames_per_beat(start)?;
             // (Reel frames a song frame: the clock's frames are the reel's.)
-            let fit = self.scale.to_f64() * (material / song) / self.base;
+            let fit = material / song / self.base;
             let play = Play {
                 cut,
                 base: self.base,
@@ -519,12 +432,6 @@ impl<L: Copy + Ord> Material<L> {
                 return Err(TapeError::TooFast { at: start });
             }
             let path = Path::new(play, gesture, 0.0);
-            if let Some(first) = self.written {
-                let reach = path_reach(&path);
-                if a < first || ((a - first) as f64) < reach {
-                    return Err(TapeError::NotYetRecorded { at: start });
-                }
-            }
             if let Choke::Group(g) = cut.choke {
                 for o in &plays {
                     // (Of two plays of a group that meet, the later must
@@ -536,7 +443,7 @@ impl<L: Copy + Ord> Material<L> {
                     }
                 }
             }
-            let mut note = Note::new(start, len, Take(Is::Play(play))).velocity(p.velocity);
+            let mut note = Note::new(start, len, Take(play)).velocity(p.velocity);
             if let Some(gain) = p.gain.clone() {
                 note = note.curve(Deck::GAIN, gain);
             }
@@ -547,7 +454,6 @@ impl<L: Copy + Ord> Material<L> {
                 b,
                 steps: p.steps,
                 label: slice.label,
-                moves: p.moves.clone(),
                 path,
                 velocity: p.velocity,
             });
@@ -597,7 +503,6 @@ impl<L: Copy + Ord> Material<L> {
                 at: w.at,
                 steps: w.steps,
                 label: w.label,
-                moves: w.moves.clone(),
                 sounds,
                 cut,
             });
@@ -695,18 +600,6 @@ fn beat_at(map: &TempoMap, start: Beat, frame: u64) -> Beat {
         .unwrap_or(start)
 }
 
-/// How far a play's head reads into its reel over its gesture (the end it
-/// reaches furthest along its reading, a reader's wing past it).
-fn path_reach(path: &Path) -> f64 {
-    let mut most = path.start();
-    let mut g = 0u64;
-    while g <= path.gesture {
-        most = most.max(path.head(g as f64));
-        g += 64;
-    }
-    most.max(path.head(path.gesture as f64)) + 1.0
-}
-
 /// A stroke of the material a play sounds: where in the song, on which of
 /// the play's strokes, what it is, how loud (0..1).
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -720,64 +613,14 @@ pub struct Sounded<L> {
     pub nominal: bool,
 }
 
-/// What an operation did to a play, with what it did: what the rest of the
-/// band answers (a bass that stops where the tape stops, a kick under a
-/// drill).
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub enum Move {
-    /// It reads another slice of the ground than its step's (borrowed, or swapped).
-    Take {
-        slice: usize,
-    },
-    /// It lasts this many steps.
-    Hold {
-        steps: u32,
-    },
-    Reverse,
-    Pitch {
-        semis: f32,
-    },
-    /// Struck again: its strokes, `fall` semitones a stroke.
-    Strike {
-        strokes: Strokes,
-        fall: f32,
-    },
-    /// Braked to a stop: silence at its end.
-    Stop(Brake),
-    /// Only so much of a brake.
-    Part {
-        from: f32,
-        to: f32,
-    },
-    Bend(Bends),
-    Glide(Glide),
-    Grains(Cloud),
-    Gate(Gate),
-    /// Cut to silence.
-    Rest,
-    Layer,
-    Choke {
-        group: u8,
-    },
-    Velocity {
-        v: f32,
-    },
-    /// Its level moved over it.
-    Gain,
-    Edges(Edges),
-    Reader(Reader),
-    Reach(Reach),
-}
-
 /// One play of a phrase as it was written: where it starts in the song, its
-/// steps, what was struck on the slice it starts on, what was done to it,
-/// the strokes it sounds, and the cut. What the rest of the band answers.
+/// steps, what was struck on the slice it starts on, the strokes it sounds,
+/// and the cut. What the rest of the band answers.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Heard<L> {
     pub at: Beat,
     pub steps: u32,
     pub label: Option<L>,
-    pub moves: Vec<Move>,
     pub sounds: Vec<Sounded<L>>,
     pub cut: Cut,
 }
@@ -788,15 +631,10 @@ impl<L> Heard<L> {
     pub fn sounds(&self) -> bool {
         !self.sounds.is_empty()
     }
-
-    /// Whether the tape stops in it.
-    pub fn stops(&self) -> bool {
-        self.moves.iter().any(|m| matches!(m, Move::Stop(_)))
-    }
 }
 
 /// One play of a phrase: a cut, the step it starts on and how many it
-/// lasts, the slice of the ground it reads from, how hard, what was done.
+/// lasts, the slice of the ground it reads from, how hard.
 #[derive(Debug, Clone, PartialEq)]
 struct Item {
     cut: Cut,
@@ -805,7 +643,6 @@ struct Item {
     slice: usize,
     reach: Reach,
     velocity: f32,
-    moves: Vec<Move>,
     /// Its own level over it (dB, beats from its start): writing, kept dry.
     gain: Option<Curve<Db>>,
 }
@@ -813,8 +650,7 @@ struct Item {
 /// A run of plays, one after another over a ground (the slices the uncut
 /// tape plays a step each), each addressed by the step it starts on.
 /// [`Reach`] determines what each play reads, [`Phrase::hold`] how long it lasts.
-/// Every operation returns a new phrase and notes the move it made
-/// on the play ([`Heard::moves`]), or refuses by name.
+/// Every operation returns a new phrase, or refuses by name.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Phrase<L> {
     of: Provenance,
@@ -890,19 +726,16 @@ impl<L: Copy> Phrase<L> {
         Ok((slice, cut))
     }
 
-    /// The play starting on `step`, changed by `f` (refused if it refuses),
-    /// noting `m`.
+    /// The play starting on `step`, changed by `f` (refused if it refuses).
     fn at(
         mut self,
         step: u32,
-        m: Move,
         f: impl FnOnce(&mut Item) -> Result<(), TapeError>,
     ) -> Result<Phrase<L>, TapeError> {
         let it = (self.plays.iter_mut())
             .find(|p| p.step == step)
             .ok_or(TapeError::NoPlayAt { step })?;
         f(it)?;
-        it.moves.push(m);
         Ok(self)
     }
 
@@ -912,7 +745,7 @@ impl<L: Copy> Phrase<L> {
         if slice >= self.ground.len() {
             return Err(TapeError::NoSlice { slice });
         }
-        self.at(step, Move::Take { slice }, |it| {
+        self.at(step, |it| {
             it.slice = slice;
             Ok(())
         })
@@ -960,14 +793,13 @@ impl<L: Copy> Phrase<L> {
             .cloned()
             .ok_or(TapeError::NoPlayAt { step })?;
         held.steps = n;
-        held.moves.push(Move::Hold { steps: held.steps });
         self.plays.splice(i..i + inside, [held]);
         Ok(self)
     }
 
     /// The play on `step` backwards: from its end back to its stroke.
     pub fn reverse(self, step: u32) -> Result<Phrase<L>, TapeError> {
-        self.at(step, Move::Reverse, |it| {
+        self.at(step, |it| {
             it.cut.dir = Dir::Reverse;
             Ok(())
         })
@@ -976,7 +808,7 @@ impl<L: Copy> Phrase<L> {
     /// The play on `step` `semis` semitones off (as a tape: faster or
     /// slower), its own pitch staying inside [`MOST_PITCH`].
     pub fn pitch(self, step: u32, semis: f32) -> Result<Phrase<L>, TapeError> {
-        self.at(step, Move::Pitch { semis }, |it| {
+        self.at(step, |it| {
             let p = it.cut.pitch + semis;
             let last = p + it.cut.fall * f32::from(it.cut.strokes.count() - 1);
             if !p.is_finite() || p.abs() > MOST_PITCH || last.abs() > MOST_PITCH {
@@ -990,7 +822,7 @@ impl<L: Copy> Phrase<L> {
     /// The play on `step` struck as `strokes` say over its steps, each
     /// stroke `fall` semitones under the one before (a stutter, a drill).
     pub fn strike(self, step: u32, strokes: Strokes, fall: f32) -> Result<Phrase<L>, TapeError> {
-        self.at(step, Move::Strike { strokes, fall }, |it| {
+        self.at(step, |it| {
             let last = it.cut.pitch + fall * f32::from(strokes.count() - 1);
             if !fall.is_finite() || fall.abs() > MOST_FALL || last.abs() > MOST_PITCH {
                 return Err(TapeError::BadPitch);
@@ -1003,7 +835,7 @@ impl<L: Copy> Phrase<L> {
 
     /// The play on `step` braked to a stop over its steps, into silence.
     pub fn brake(self, step: u32, brake: Brake) -> Result<Phrase<L>, TapeError> {
-        self.at(step, Move::Stop(brake), |it| {
+        self.at(step, |it| {
             it.cut.speed = Speed::Brake(brake);
             Ok(())
         })
@@ -1014,7 +846,7 @@ impl<L: Copy> Phrase<L> {
     /// sounds cut out of it, or heard backwards (a tape run up from its stop)
     /// where `to` comes before `from`.
     pub fn part(self, step: u32, from: f32, to: f32) -> Result<Phrase<L>, TapeError> {
-        self.at(step, Move::Part { from, to }, |it| {
+        self.at(step, |it| {
             let inside = |x: f32| (0.0..=1.0).contains(&x);
             let moves = it.cut.speed != Speed::Steady && it.cut.strokes.count() == 1;
             if !moves || !inside(from) || !inside(to) || from == to {
@@ -1033,7 +865,7 @@ impl<L: Copy> Phrase<L> {
         }
         let own = self.ground.len();
         self.ground.push(slice);
-        self.at(step, Move::Take { slice: own }, |it| {
+        self.at(step, |it| {
             it.slice = own;
             it.reach = Reach::Slices(NonZeroU32::MIN);
             Ok(())
@@ -1042,7 +874,7 @@ impl<L: Copy> Phrase<L> {
 
     /// The play on `step`'s speed bent through `bends`.
     pub fn bend(self, step: u32, bends: Bends) -> Result<Phrase<L>, TapeError> {
-        self.at(step, Move::Bend(bends), |it| {
+        self.at(step, |it| {
             it.cut.speed = Speed::Bend(bends);
             Ok(())
         })
@@ -1050,7 +882,7 @@ impl<L: Copy> Phrase<L> {
 
     /// The play on `step`'s pitch moved through `glide` (semitones).
     pub fn glide(self, step: u32, glide: Glide) -> Result<Phrase<L>, TapeError> {
-        self.at(step, Move::Glide(glide), |it| {
+        self.at(step, |it| {
             it.cut.speed = Speed::Glide(glide);
             Ok(())
         })
@@ -1059,7 +891,7 @@ impl<L: Copy> Phrase<L> {
     /// The play on `step` in grains: its head crosses the tape at the play's
     /// speed, the grains read at the material's own pitch (plus the cloud's).
     pub fn grains(self, step: u32, cloud: Cloud) -> Result<Phrase<L>, TapeError> {
-        self.at(step, Move::Grains(cloud), |it| {
+        self.at(step, |it| {
             it.cut.motion = Motion::Grains(cloud);
             Ok(())
         })
@@ -1067,7 +899,7 @@ impl<L: Copy> Phrase<L> {
 
     /// The play on `step` cut by `gate`.
     pub fn gate(self, step: u32, gate: Gate) -> Result<Phrase<L>, TapeError> {
-        self.at(step, Move::Gate(gate), |it| {
+        self.at(step, |it| {
             it.cut.gate = gate;
             Ok(())
         })
@@ -1076,7 +908,7 @@ impl<L: Copy> Phrase<L> {
     /// The play on `step` cut to silence: it takes its group's gain, and
     /// nothing plays for its steps.
     pub fn rest(self, step: u32) -> Result<Phrase<L>, TapeError> {
-        self.at(step, Move::Rest, |it| {
+        self.at(step, |it| {
             it.cut.mute = true;
             Ok(())
         })
@@ -1084,7 +916,7 @@ impl<L: Copy> Phrase<L> {
 
     /// The play on `step` this loud (0..=1).
     pub fn velocity(self, step: u32, v: f32) -> Result<Phrase<L>, TapeError> {
-        self.at(step, Move::Velocity { v }, |it| {
+        self.at(step, |it| {
             if !(0.0..=1.0).contains(&v) {
                 return Err(TapeError::BadLevel);
             }
@@ -1096,7 +928,7 @@ impl<L: Copy> Phrase<L> {
     /// The play on `step`'s own level over it (dB; beats from its start):
     /// its `GAIN`, for it alone.
     pub fn gain(self, step: u32, curve: Curve<Db>) -> Result<Phrase<L>, TapeError> {
-        self.at(step, Move::Gain, |it| {
+        self.at(step, |it| {
             it.gain = Some(curve);
             Ok(())
         })
@@ -1104,7 +936,7 @@ impl<L: Copy> Phrase<L> {
 
     /// The play on `step`'s edges.
     pub fn edges(self, step: u32, edges: Edges) -> Result<Phrase<L>, TapeError> {
-        self.at(step, Move::Edges(edges), |it| {
+        self.at(step, |it| {
             it.cut.edges = edges;
             Ok(())
         })
@@ -1112,7 +944,7 @@ impl<L: Copy> Phrase<L> {
 
     /// The play on `step` read by `reader`.
     pub fn reader(self, step: u32, reader: Reader) -> Result<Phrase<L>, TapeError> {
-        self.at(step, Move::Reader(reader), |it| {
+        self.at(step, |it| {
             it.cut.reader = reader;
             Ok(())
         })
@@ -1121,7 +953,7 @@ impl<L: Copy> Phrase<L> {
     /// The play on `step` layered over what sounds (it hands over from none,
     /// and none from it).
     pub fn layer(self, step: u32) -> Result<Phrase<L>, TapeError> {
-        self.at(step, Move::Layer, |it| {
+        self.at(step, |it| {
             it.cut.choke = Choke::Layer;
             Ok(())
         })
@@ -1129,16 +961,8 @@ impl<L: Copy> Phrase<L> {
 
     /// The play on `step` reading as `reach` says.
     pub fn reach(self, step: u32, reach: Reach) -> Result<Phrase<L>, TapeError> {
-        self.at(step, Move::Reach(reach), |it| {
+        self.at(step, |it| {
             it.reach = reach;
-            Ok(())
-        })
-    }
-
-    /// The play on `step` in choke group `group` (every play starts in 0).
-    pub fn choke(self, step: u32, group: u8) -> Result<Phrase<L>, TapeError> {
-        self.at(step, Move::Choke { group }, |it| {
-            it.cut.choke = Choke::Group(group);
             Ok(())
         })
     }

@@ -868,7 +868,6 @@ fn every_chip_row_keeps_the_voices_laws() {
     );
 }
 
-/// The lutes, and the nylon guitar: six strings on one body.
 #[test]
 fn every_lute_row_keeps_the_voices_laws() {
     rows_laws(
@@ -876,7 +875,6 @@ fn every_lute_row_keeps_the_voices_laws() {
             .iter()
             .map(|p| (crate::instruments::node::Lutes::new(*p), p.name.to_string())),
     );
-    rows_laws([(crate::instruments::node::Nylon::new(), "nylon guitar".to_string())]);
 }
 
 /// The struck rows `chunk` of three (each test well under the gate's two
@@ -933,7 +931,6 @@ const KINDS: &[&str] = &[
     "Clavinet",
     "Modelled",
     "Grand",
-    "Nylon",
     "ChipDrums",
     "ModelKit",
     "Machine",
@@ -1162,8 +1159,43 @@ fn the_clavinet_keeps_the_voices_laws() {
 }
 
 #[test]
-fn the_hammond_keeps_the_voices_laws() {
-    rows_laws([(crate::instruments::node::Tonewheels::new(), "hammond".to_string())]);
+fn the_tonewheels_keep_the_voices_laws() {
+    rows_laws([(crate::instruments::node::Tonewheels::new(), "tonewheels".to_string())]);
+}
+
+/// Every instrument that is one under all its notes holds as many as it says,
+/// or the song's pool if that is fewer, and one more takes one, counted: struck
+/// together, spread over its range. (Seventeen keys on a tonewheel organ's
+/// sixteen were a note lost and nobody told, twenty-four were eight.)
+#[test]
+fn one_note_more_than_an_instrument_holds_is_one_steal() {
+    use crate::instruments::node::*;
+    fn steals<F: Listed>(row: &F, pool: usize, notes: usize) -> u32 {
+        let hit = |k| {
+            let pitch = pitch_of(row, k as f32 / notes as f32);
+            row.hits(pitch).first().map(|h| h.1).unwrap()
+        };
+        let bench = Bench::new(row.clone(), pool, (0..notes).map(hit).collect());
+        let struck = |b: Bench<F>, k| b.at(0, Ev::On(k as u64 + 1, k, 1.0, 96_000));
+        (0..notes).fold(bench, struck).hear(2 * Q, false).steals
+    }
+    fn holds<F: Listed>(row: F, pool: usize, most: usize) {
+        let counted = [most, most + 1].map(|notes| steals(&row, pool, notes));
+        assert_eq!(counted, [0, 1], "{row:?}");
+    }
+    // (Those with a string or a pipe a key hold them all: the pool's bound.)
+    holds(Grand::new(), 8, 8);
+    holds(Tines::new(tines::EPIANO), 8, 8);
+    holds(Harpsichord::new(), 8, 8);
+    holds(Clavinet::new(), 8, 8);
+    holds(Pipes::new(), 12, 12);
+    holds(Bars::new(struck::VIBES), 8, 8);
+    // (Those with fewer hands than a song may ask for: their own.)
+    holds(Tonewheels::new(), 99, 16);
+    assert_eq!(steals(&Tonewheels::new(), 99, 24), 8);
+    holds(Lutes::new(struck::OUD), 99, struck::OUD.lute.courses().len());
+    holds(Choirs::new(sung::CHOIR), 99, 12);
+    holds(Choirs::new(sung::CHANT), 99, 3);
 }
 
 /// The strongest pitch (Hz) of one side of `x` between `lo` and `hi` Hz: the

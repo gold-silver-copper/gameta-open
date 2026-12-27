@@ -561,7 +561,7 @@ macro_rules! worlds {
     };
 }
 
-worlds! { dark gaze lolicore mashcore melodic metal neurofunk original raggacore war witch }
+worlds! { dark gaze lolicore mashcore melodic metal neurofunk raggacore war witch }
 
 macro_rules! surveys {
     ($($m:ident $genre:literal;)*) => {$(

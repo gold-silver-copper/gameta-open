@@ -116,6 +116,9 @@ impl<K: Listed> Player for ListedPlayer<K> {
     fn polyphony(&self) -> Option<usize> {
         self.recipe.polyphony()
     }
+    fn compass(&self) -> Option<(f32, f32)> {
+        Some(self.recipe.range())
+    }
     fn accepts(&self, music: &Line) -> bool {
         matches!(music, Line::Sweeps(_)) == (&self.recipe as &dyn std::any::Any).is::<node::Riser>()
     }
@@ -201,6 +204,9 @@ impl Player for GuitarPlayer {
     }
     fn polyphony(&self) -> Option<usize> {
         self.guitar.polyphony()
+    }
+    fn compass(&self) -> Option<(f32, f32)> {
+        Some(self.guitar.range())
     }
     fn perform(&self, music: &Line, _: &Plan, out: Out) -> Result<(Part, Report), Refused> {
         let mut report = Report::default();
@@ -299,6 +305,9 @@ impl Player for PadPlayer {
     }
     fn polyphony(&self) -> Option<usize> {
         node::Pad::with(self.setting).polyphony()
+    }
+    fn compass(&self) -> Option<(f32, f32)> {
+        Some(node::Pad::with(self.setting).range())
     }
     fn perform(&self, music: &Line, plan: &Plan, mut out: Out) -> Result<(Part, Report), Refused> {
         // In open space let the upper partials flower towards the hand-off.
@@ -520,6 +529,9 @@ impl Player for WobblePlayer {
     }
     fn polyphony(&self) -> Option<usize> {
         Some(1)
+    }
+    fn compass(&self) -> Option<(f32, f32)> {
+        Some(node::Wobble::new(self.preset).range())
     }
     fn perform(&self, music: &Line, plan: &Plan, out: Out) -> Result<(Part, Report), Refused> {
         let mut report = Report::default();

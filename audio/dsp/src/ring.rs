@@ -160,13 +160,15 @@ pub(crate) fn dot(a: &[f32], b: &[f32]) -> f32 {
     a.iter().zip(b).map(|(x, y)| x * y).sum()
 }
 
-/// A ring of samples that counts the frames it has been written only
-/// silence (a value under [`TINY`] is written as exact zero): past its length,
-/// it holds nothing. A delay line's state, for knowing when it is quiet.
-#[derive(Clone, Debug)]
-pub(crate) struct QuietRing {
-    pub(crate) ring: Ring<f32>,
-    still: usize,
+crate::restored! {
+    /// A ring of samples that counts the frames it has been written only
+    /// silence (a value under [`TINY`] is written as exact zero): past its length,
+    /// it holds nothing. A delay line's state, for knowing when it is quiet.
+    #[derive(Clone, Debug)]
+    pub(crate) struct QuietRing {
+        pub(crate) ring: Ring<f32>,
+        still: usize,
+    }
 }
 
 impl QuietRing {
@@ -206,4 +208,3 @@ impl<T: Copy> crate::Restore for Ring<T> {
         (self.len, self.at) = (made.len, made.at);
     }
 }
-crate::restore_fields!(QuietRing { ring, still });
