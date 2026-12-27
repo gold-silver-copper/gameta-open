@@ -266,7 +266,7 @@ pub const SOUNDS: super::sounds::Sounds = &[
                 ),
                 (
                     "deep and dark",
-                    &[("bright", -1.0, -0.8), ("body", 0.4, 0.9)],
+                    &[("bright", -1.0, -0.8), ("body", 0.30, 0.70)],
                 ),
                 (
                     "high strings",

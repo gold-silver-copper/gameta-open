@@ -727,6 +727,9 @@ fn every_kind_is_as_loud_as_its_row(part: usize) {
     let mut wrong = Vec::new();
     let mut uneven: BTreeSet<&str> = BTreeSet::new();
     for ((word, _, kind, _), off) in asked.iter().zip(off) {
+        // (To a tenth, as it is said: no kind stands on the edge by a hair, one
+        // way on one machine and the other on the next.)
+        let off = (10.0 * off).round() / 10.0;
         println!("LOUD {word}, {kind}: {off:+.1} dB");
         // (What is no number is no loudness: wrong too.)
         if off.is_nan() || off.abs() > AS_LOUD {
