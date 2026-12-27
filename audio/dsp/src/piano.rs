@@ -450,54 +450,56 @@ impl Hammer {
     }
 }
 
-/// A note: its strings, the hammer on them, its damper.
-#[derive(Clone)]
-struct Key {
-    strings: [KsString; STRINGS],
-    /// How many strings it has, how much of the hammer each takes, how
-    /// much of each the board hears, and what of what they bring the
-    /// bridge together it takes from each.
-    count: usize,
-    share: [f32; STRINGS],
-    hear: [f32; STRINGS],
-    /// (As its root: what two strings give each other is the product.)
-    gives: f32,
-    came: [f32; STRINGS],
-    /// How loud the note is voiced for its place on the keys.
-    loud: f32,
-    /// How much of its hammer the wood takes.
-    knocks: f32,
-    /// The note (MIDI), its tuning (Hz) and how long its strings ring
-    /// undamped and damped.
-    note: f32,
-    freq: [f32; STRINGS],
-    rings: f32,
-    damped: f32,
-    /// The name it was played by, how long its key is yet down
-    /// (samples), whether it holds the pedal, whether its damper is on
-    /// its strings, and when it was struck.
-    owner: Option<u64>,
-    hold: u64,
-    pedalled: bool,
-    damper: f32,
-    hammer: Hammer,
-    /// Samples a wave takes to come back from the bridge to the hammer.
-    round: usize,
-    /// The hammer's push, kept to be taken off again as it comes back
-    /// from the string's near end (the comb of the strike's place).
-    comb: Ring<f32>,
-    gap: usize,
-    /// Samples yet that the hammer's push is on its way round.
-    pushing: u32,
-    /// Where it is heard (left, right gains).
-    pan: (f32, f32),
-    level: f32,
-    /// Its note's own level (a factor) and how much brighter or darker its
-    /// strings are than its place on the keys makes them (-1 .. 1).
-    gain: f32,
-    tilt: f32,
-    /// What of it lies under the tilt's corner.
-    dark: f32,
+crate::restored! {
+    /// A note: its strings, the hammer on them, its damper.
+    #[derive(Clone)]
+    struct Key {
+        strings: [KsString; STRINGS],
+        /// How many strings it has, how much of the hammer each takes, how
+        /// much of each the board hears, and what of what they bring the
+        /// bridge together it takes from each.
+        count: usize,
+        share: [f32; STRINGS],
+        hear: [f32; STRINGS],
+        /// (As its root: what two strings give each other is the product.)
+        gives: f32,
+        came: [f32; STRINGS],
+        /// How loud the note is voiced for its place on the keys.
+        loud: f32,
+        /// How much of its hammer the wood takes.
+        knocks: f32,
+        /// The note (MIDI), its tuning (Hz) and how long its strings ring
+        /// undamped and damped.
+        note: f32,
+        freq: [f32; STRINGS],
+        rings: f32,
+        damped: f32,
+        /// The name it was played by, how long its key is yet down
+        /// (samples), whether it holds the pedal, whether its damper is on
+        /// its strings, and when it was struck.
+        owner: Option<u64>,
+        hold: u64,
+        pedalled: bool,
+        damper: f32,
+        hammer: Hammer,
+        /// Samples a wave takes to come back from the bridge to the hammer.
+        round: usize,
+        /// The hammer's push, kept to be taken off again as it comes back
+        /// from the string's near end (the comb of the strike's place).
+        comb: Ring<f32>,
+        gap: usize,
+        /// Samples yet that the hammer's push is on its way round.
+        pushing: u32,
+        /// Where it is heard (left, right gains).
+        pan: (f32, f32),
+        level: f32,
+        /// Its note's own level (a factor) and how much brighter or darker its
+        /// strings are than its place on the keys makes them (-1 .. 1).
+        gain: f32,
+        tilt: f32,
+        /// What of it lies under the tilt's corner.
+        dark: f32,
+    }
 }
 
 impl Key {
@@ -561,39 +563,41 @@ impl Key {
     }
 }
 
-/// A concert grand piano ([`crate::piano`]). Stereo; allocates only in
-/// [`Piano::new`].
-#[derive(Clone)]
-pub struct Piano {
-    rate: f32,
-    keys: Vec<Key>,
-    /// How it is set.
-    stand: Stand,
-    sympathy: Vec<KsString>,
-    sympathy_freq: [f32; SYMPATHY],
-    sympathy_gives: [f32; SYMPATHY],
-    sympathy_came: [f32; SYMPATHY],
-    sympathy_loud: [f32; SYMPATHY],
-    sympathy_damper: f32,
-    sympathy_level: f32,
-    wood: Modal<26>,
-    knock: f32,
-    lid: f32,
-    glide: f32,
-    air: [f32; 2],
-    airy: f32,
-    tilts: f32,
-    board: (Modal<10>, Modal<10>),
-    top: [(f32, f32); 2],
-    direct: f32,
-    shut: f32,
-    steady: [f32; 2],
-    slow: f32,
-    thump: f32,
-    thump_falls: f32,
-    thump_lp: (f32, f32),
-    thump_pole: f32,
-    noise: White,
+crate::restored! {
+    /// A concert grand piano ([`crate::piano`]). Stereo; allocates only in
+    /// [`Piano::new`].
+    #[derive(Clone)]
+    pub struct Piano {
+        rate: f32,
+        keys: Vec<Key>,
+        /// How it is set.
+        stand: Stand,
+        sympathy: Vec<KsString>,
+        sympathy_freq: [f32; SYMPATHY],
+        sympathy_gives: [f32; SYMPATHY],
+        sympathy_came: [f32; SYMPATHY],
+        sympathy_loud: [f32; SYMPATHY],
+        sympathy_damper: f32,
+        sympathy_level: f32,
+        wood: Modal<26>,
+        knock: f32,
+        lid: f32,
+        glide: f32,
+        air: [f32; 2],
+        airy: f32,
+        tilts: f32,
+        board: (Modal<10>, Modal<10>),
+        top: [(f32, f32); 2],
+        direct: f32,
+        shut: f32,
+        steady: [f32; 2],
+        slow: f32,
+        thump: f32,
+        thump_falls: f32,
+        thump_lp: (f32, f32),
+        thump_pole: f32,
+        noise: White,
+    }
 }
 
 impl Piano {
@@ -1135,62 +1139,4 @@ fn bright(note: f32) -> f32 {
 fn voiced(note: f32) -> f32 {
     along(&VOICED, note) as f32
 }
-crate::restore_fields!(Piano {
-    rate,
-    keys,
-    stand,
-    sympathy,
-    sympathy_freq,
-    sympathy_gives,
-    sympathy_came,
-    sympathy_loud,
-    sympathy_damper,
-    sympathy_level,
-    wood,
-    knock,
-    lid,
-    glide,
-    air,
-    airy,
-    tilts,
-    board,
-    top,
-    direct,
-    shut,
-    steady,
-    slow,
-    thump,
-    thump_falls,
-    thump_lp,
-    thump_pole,
-    noise
-});
-crate::restore_fields!(Key {
-    strings,
-    count,
-    share,
-    hear,
-    gives,
-    came,
-    loud,
-    knocks,
-    note,
-    freq,
-    rings,
-    damped,
-    owner,
-    hold,
-    pedalled,
-    damper,
-    hammer,
-    round,
-    comb,
-    gap,
-    pushing,
-    pan,
-    level,
-    gain,
-    tilt,
-    dark
-});
 crate::restore_copy!(Hammer, Stand);

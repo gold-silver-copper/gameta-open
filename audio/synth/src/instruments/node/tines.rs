@@ -176,14 +176,14 @@ fn toward(own: f32, by: f32, (lo, hi): (f32, f32)) -> f32 {
     }
 }
 
-/// An electric piano and the row's own setup, which the ports turn.
-#[derive(Clone)]
-struct Stage {
-    piano: dsp::Tines,
-    own: Setup,
+dsp::restored! {
+    /// An electric piano and the row's own setup, which the ports turn.
+    #[derive(Clone)]
+    struct Stage {
+        piano: dsp::Tines,
+        own: Setup,
+    }
 }
-
-dsp::restore_fields!(Stage { piano, own });
 
 impl Stage {
     /// The row's own setting, turned as the ports are.
