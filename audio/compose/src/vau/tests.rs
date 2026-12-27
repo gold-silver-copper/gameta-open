@@ -8,6 +8,7 @@ mod apart;
 mod count;
 mod engine;
 mod engines;
+mod every_style;
 mod forms;
 mod forty;
 mod genres_a;
