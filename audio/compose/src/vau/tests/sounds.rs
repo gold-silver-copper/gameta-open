@@ -2,14 +2,17 @@
 //! same.
 
 use super::super::books::{shelf, write_as};
-use super::super::play::instrument;
+use super::super::play::{Instrument, instrument};
 use super::super::read::{Node, page, read};
 use super::super::sounds::{Song, dressed};
 use super::super::turned::knobs;
 use super::super::{piece_of, song};
+use crate::pattern::lower::RATE;
 use crate::pattern::measure::render;
 use crate::pattern::time::Q;
+use crate::pattern::tower::genre::Sound;
 use std::collections::BTreeSet;
+use synth::instruments::Kind;
 use synth::instruments::node::sounds::{Draw, all};
 
 /// Every row is an instrument a page can hire, every word one it turns, and no
@@ -135,9 +138,93 @@ fn in_every_other_scene_of_a_role_a_player_has_the_other_sound() {
     }
 }
 
+/// How much of a sound is in each of 24 bands as wide as an ear hears them (dB
+/// under the whole); what is further down than `floor` is not there.
+fn ear(audio: &[f32], floor: f64) -> Vec<f64> {
+    let hz = |i: usize| {
+        let erb = (1.4253 + 37.8742 * i as f64 / 24.0) / 21.4;
+        ((10f64.powf(erb) - 1.0) / 0.004_37) as f32
+    };
+    let bands: Vec<(f32, f32)> = (0..24).map(|i| (hz(i), hz(i + 1))).collect();
+    let mono: Vec<f32> = audio.chunks(2).map(|c| c.iter().sum()).collect();
+    let power = dsp::measure::band_power(&mono, RATE as f32, 4_096, 2_048, &bands);
+    let all: f64 = power.iter().map(|p| f64::from(*p)).sum();
+    assert!(all > 1e-9, "silent");
+    let db = |p: &f32| (10.0 * (f64::from(*p) / all).max(1e-20).log10()).max(-floor);
+    power.iter().map(db).collect()
+}
+
+/// How far each of these is from the one after it (dB).
+fn apart(sounds: &[Vec<f32>], floor: f64) -> Vec<f64> {
+    let ears: Vec<Vec<f64>> = sounds.iter().map(|a| ear(a, floor)).collect();
+    let far = |a: &[f64], b: &[f64]| {
+        let all: f64 = a.iter().zip(b).map(|(a, b)| (a - b).powi(2)).sum();
+        (all / a.len() as f64).sqrt()
+    };
+    ears.windows(2).map(|w| far(&w[0], &w[1])).collect()
+}
+
+/// A bar of the same riff by this instrument as each of these songs has it, and
+/// nothing else of theirs: no level, no room.
+fn riffs(word: &str, chair: Kind, numbers: impl Iterator<Item = u64>) -> Vec<Vec<f32>> {
+    let line = match (instrument(word).unwrap().0, chair) {
+        (Instrument::Sound(Sound::Wub(_) | Sound::Formant(..)), _) => {
+            "(wobbled 4 (low (low (tune (1 1) (1 1) (5 1) (4 1)))))"
+        }
+        (Instrument::Gabber(_), _) => "(grid (kick \"X---X---X---X---\"))",
+        (_, Kind::Bass) => "(low (low (tune (1 1) (5 1/2) (4 1/2) (1 1) (3 1))))",
+        (_, Kind::Drums) => {
+            "(grid (kick \"X-------X-------\") (snare \"----X-------X---\") (hats \"x-x-x-x-x-x-x-x-\"))"
+        }
+        (_, Kind::Pad | Kind::Chords) => "(low (chords (1 2) (5 2)))",
+        (_, Kind::Lead | Kind::Colour) => "(tune (1 1) (3 1/2) (5 1/2) (8 1) (5 1))",
+    };
+    let text = format!(
+        "(song t (bpm 120) (key d minor) (players (v {word})) (section 1 full (v {line})))"
+    );
+    let trees = read("t", &text).unwrap();
+    let sung = |number| {
+        let book = seed::from_text("dubstep");
+        let page = page(&dressed(&trees, Song { book, number }).unwrap());
+        let p = piece_of("test", number, page).unwrap_or_else(|e| panic!("{word}: {e}"));
+        render(&p.score, 0.0).unwrap()
+    };
+    numbers.map(sung).collect()
+}
+
+/// The owner's own question: eight songs in a row, and does each have another
+/// sound? Every row that says what is drawn of it is asked, one riff at the same
+/// loudness: no two neighbours nearer than 1.5 dB, and 3 dB apart in the mean.
+#[test]
+fn eight_songs_in_a_row_have_eight_sounds() {
+    let near = |far: &[f64]| {
+        let least = far.iter().copied().fold(f64::INFINITY, f64::min);
+        (least, far.iter().sum::<f64>() / far.len() as f64)
+    };
+    let mut wrong = Vec::new();
+    for (row, draws) in all() {
+        let word = row.replace(' ', "-");
+        let Some((_, chair)) = instrument(&word).filter(|_| !draws.is_empty()) else {
+            continue;
+        };
+        let sounds = riffs(&word, chair, 93_040..93_048);
+        let ((least, mean), (l, m)) = (near(&apart(&sounds, 50.0)), near(&apart(&sounds, 80.0)));
+        let said = format!(
+            "{row}: {mean:.1} dB apart, the nearest two {least:.1} (down to -80 dB: {m:.1}, {l:.1})"
+        );
+        println!("{said}");
+        if least < 1.5 || mean < 3.0 {
+            wrong.push(said);
+        }
+    }
+    // (One song eight times has one.)
+    let one = riffs("smooth-growl", Kind::Bass, std::iter::repeat_n(93_040, 3));
+    assert!(near(&apart(&one, 50.0)).1 < 0.01, "a song is not itself");
+    assert!(wrong.is_empty(), "{wrong:#?}");
+}
+
 /// Every word of a growl reaches what is heard: what it changes is no further
-/// than 20 dB under the growl itself. (Whether songs are far enough apart is
-/// measured by ear bands, elsewhere.)
+/// than 20 dB under the growl itself.
 #[test]
 fn a_growl_is_as_it_is_set() {
     let sung = |settings: &str| {
