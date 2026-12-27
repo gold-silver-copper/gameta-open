@@ -167,6 +167,8 @@ pub struct Names {
     /// Operators whose names mean something else besides by now.
     hidden: Frame,
     up: Option<Rc<Names>>,
+    /// Whether they are among what an evaluator lets go of ([`Eval::defined`]).
+    kept: Cell<bool>,
     /// One for all the names of an evaluator.
     journal: Rc<Journal>,
 }
@@ -177,6 +179,7 @@ impl Names {
             own: Frame::default(),
             hidden: Frame::default(),
             up: Some(up.clone()),
+            kept: Cell::new(false),
             journal: up.journal.clone(),
         })
     }
@@ -462,6 +465,7 @@ impl Drop for Eval {
         for names in &self.defined {
             names.own.borrow_mut().clear();
             names.hidden.borrow_mut().clear();
+            names.kept.set(false);
         }
     }
 }
@@ -470,7 +474,7 @@ impl Eval {
     /// Defines an operator or a phrase where `here` is.
     pub fn define(&mut self, name: &str, v: Value, here: &Here) {
         here.names.set(name.into(), v);
-        if !self.defined.iter().any(|n| Rc::ptr_eq(n, &here.names)) {
+        if !here.names.kept.replace(true) {
             self.defined.push(here.names.clone());
         }
     }
@@ -546,7 +550,9 @@ impl Eval {
         self.said.truncate(said);
         self.calls.truncate(calls);
         self.aside.truncate(aside);
-        self.defined.truncate(defined);
+        for names in self.defined.drain(defined..) {
+            names.kept.set(false);
+        }
         (self.site, self.rewriting) = (site, rewriting);
         (self.section, self.seam, self.scene) = (section, seam, scene);
         self.stretches = stretches;
@@ -603,12 +609,12 @@ impl Eval {
         self.may(node)?;
         self.depth += 1;
         let mine = self.on_page(&node.at);
-        let outer = self.site.clone();
-        if mine {
-            self.site = Some(node.at.clone());
-        }
+        // (Who changes it puts it back: off the page it stays where it was.)
+        let outer = mine.then(|| self.site.replace(node.at.clone()));
         let v = self.step(node, here);
-        self.site = outer;
+        if let Some(outer) = outer {
+            self.site = outer;
+        }
         self.depth -= 1;
         match v? {
             Value::Music(mut m) if mine => {
@@ -649,10 +655,15 @@ impl Eval {
                 None => node.fault(unknown(w, here)),
             },
             Form::List(items) => {
-                let items: Vec<Node> = (items.iter())
-                    .filter(|x| !matches!(x.form, Form::Remark(_)))
-                    .cloned()
-                    .collect();
+                // (Copied only where a remark is to be left out: few lists have one.)
+                let remark = |x: &&Node| matches!(x.form, Form::Remark(_));
+                let said: Vec<Node>;
+                let items = if items.iter().any(|x| remark(&x)) {
+                    said = items.iter().filter(|x| !remark(x)).cloned().collect();
+                    &said[..]
+                } else {
+                    &items[..]
+                };
                 let Some((head, operands)) = items.split_first() else {
                     return Ok(Value::Nothing);
                 };
