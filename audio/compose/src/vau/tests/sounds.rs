@@ -545,7 +545,13 @@ fn no_bass_is_brighter_than_the_growl_he_knows() {
             Instrument::Sound(s) => {
                 matches!(
                     s,
-                    Sound::Wub(_) | Sound::Formant(..) | Sound::Eight(_) | Sound::Tone(_)
+                    Sound::Wub(_)
+                        | Sound::Formant(..)
+                        | Sound::Eight(_)
+                        | Sound::Tone(_)
+                        | Sound::Acid
+                        | Sound::Struck(_)
+                        | Sound::Chip(_)
                 )
             }
             _ => false,
