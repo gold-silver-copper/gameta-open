@@ -14,8 +14,9 @@ use std::rc::Rc;
 #[derive(Clone)]
 pub enum Way {
     Still(f64),
-    /// `(ramp 8 200 3000)`: over so many bars from here to there, and it stays.
-    Ramp(Q, f64, f64),
+    /// `(ramp 8 200 3000)`: over so many bars from here to there, and it stays;
+    /// `(ramp whole 200 3000)`: over as long as the sound is this one.
+    Ramp(Option<Q>, f64, f64),
     /// `(shape 0.6 1 (1.6 0.6))`: where it is in each beat, round and round.
     Shape(Vec<(f64, f64)>),
     /// `(ripple 1/8 0.2 0.9)`: from the first to the second and back in so long, over
@@ -90,8 +91,12 @@ pub fn way(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
     };
     let way = match call.head() {
         Some("ramp") => {
-            let [bars, a, b] = operands(call, x, "(ramp bars from to)")?;
-            let ((a, b), bars) = (ends(ev, a, b)?, long(ev, bars)?);
+            let [bars, a, b] = operands(call, x, "(ramp bars from to) or (ramp whole from to)")?;
+            let (a, b) = ends(ev, a, b)?;
+            let bars = match bars.word() {
+                Some("whole") => None,
+                _ => Some(long(ev, bars)?),
+            };
             Way::Ramp(bars, a, b)
         }
         Some("ripple") => {
@@ -195,7 +200,10 @@ impl Way {
         match self {
             Way::Still(x) => out.push(whole(*x, *x)),
             Way::Ramp(bars, a, b) => {
-                let there = song.since.plus(*bars).blame(by)?;
+                let there = match bars {
+                    Some(bars) => song.since.plus(*bars).blame(by)?,
+                    None => end.min(song.music.len.0),
+                };
                 let ramp = Piece {
                     at: song.since,
                     end: there,

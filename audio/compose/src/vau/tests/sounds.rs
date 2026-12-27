@@ -413,6 +413,12 @@ fn a_sound_moves_as_it_is_written() {
     let mut wrong = Vec::new();
     for (set, others, beats, want) in [
         (
+            "(ramp whole 0 0.8)",
+            "",
+            &[0.0, 2.0, 4.0, 8.0][..],
+            &[0.0, 0.2, 0.4, 0.8][..],
+        ),
+        (
             "(ramp 1 0 0.8)",
             "",
             &[0.0, 2.0, 4.0, 7.0][..],
@@ -495,4 +501,37 @@ fn a_sound_moves_as_it_is_written() {
         }
     }
     assert!(wrong.is_empty(), "{wrong:#?}");
+}
+
+/// A page asks for a kind by its name, and has what makes it; else it is told which
+/// there are.
+#[test]
+fn a_sound_can_become_a_kind_of_its_instrument() {
+    let made = |edit: &str| {
+        let page = format!(
+            "(phrase deep (long-808 (octave 0.2) (edge -0.5)))
+             (song t (bpm 120) (key d minor) (players (sub deep)) (section 1 full (sub (tune (d2 4))))
+               (rewrite deep {edit}) (section 1 full (sub (tune (d2 4)))))"
+        );
+        piece_of("test", 0, page).map(|p| p.versions.last().unwrap().text.clone())
+    };
+    let torn = made("(turned-into torn)").unwrap();
+    let says = |w: &str| {
+        let from = torn.find(&format!("({w} ")).unwrap() + w.len() + 2;
+        let to = torn[from..].find(')').unwrap() + from;
+        torn[from..to].parse::<f64>().unwrap()
+    };
+    assert!(
+        (3.0..=7.0).contains(&says("drive")) && (0.2..=0.9).contains(&says("edge")),
+        "{torn}"
+    );
+    assert!(
+        (says("octave") - 0.2).abs() < 1e-9 && torn.matches("(edge").count() == 1,
+        "{torn}"
+    );
+    let said = made("(turned-into nonsense)").unwrap_err();
+    assert!(
+        said.contains("there are") && said.contains("torn"),
+        "{said}"
+    );
 }

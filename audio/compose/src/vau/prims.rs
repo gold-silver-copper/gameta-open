@@ -197,6 +197,7 @@ const PRIMS: &[(&str, Prim)] = &[
             None => c.fault(format!("{s} has no `{w}` to set")),
         }
     }),
+    ("turned-into", super::sounds::turned_into),
     ("nth", nth),
     ("count", count),
     ("override", override_lines),
