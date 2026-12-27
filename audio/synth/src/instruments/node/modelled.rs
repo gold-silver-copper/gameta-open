@@ -222,8 +222,8 @@ pub const SOUNDS: super::sounds::Sounds = &[
                     "biting",
                     &[
                         ("bite", 0.90, 1.00),
-                        ("bright", -0.40, -0.10),
-                        ("opens", 2.40, 3.00),
+                        ("bright", -0.50, -0.25),
+                        ("opens", 2.30, 2.80),
                         ("shuts", 0.50, 0.80),
                     ],
                 ),
