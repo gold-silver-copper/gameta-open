@@ -103,7 +103,7 @@
 (op mashcore-ride (first-time stairs turn) here
   '(s ,@(if first-time '(e) '(e (rewrite theme ,(mashcore-turned)) (rewrite way (chorded-anew theme ,turn))))
       (rewrite scene as-written (so 8 quiet ,(warm-about 0.54))
-        ,@(a-gap (if (* first-time stairs) '(e (at 4 (rewrite break (stairs-at 4 staircase)))) '(e))))
+        ,@(a-gap (if first-time (if stairs '(e (at 4 (rewrite break (stairs-at 4 staircase)))) '(e)) '(e (at 5 (rewrite organ turned-round))))))
       scene))
 (op mashcore-climb (closer long) here
   '(s ,@(if closer '(e (rewrite climb tighter)) '(e))
