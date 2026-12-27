@@ -682,3 +682,41 @@ fn a_sound_can_become_a_kind_of_its_instrument() {
         "{said}"
     );
 }
+
+/// Scratch: the struck and plucked rows over many songs, and every kind.
+#[test]
+fn struck_rows_far() {
+    for (row, draws) in synth::instruments::node::struck::SOUNDS.iter().filter(|r| ["gong", "tam-tam", "kempul", "kenong", "bonang", "temple bell"].contains(&r.0)) {
+        let word = row.replace(' ', "-");
+        let (_, chair) = instrument(&word).unwrap();
+        let sounds = riffs(&word, chair, 93_000..93_048);
+        let mean = |v: &[f64]| v.iter().sum::<f64>() / v.len() as f64;
+        let each: Vec<String> = (1..6)
+            .map(|gap| {
+                let mut far = apart(&sounds, gap, 50.0);
+                far.sort_by(f64::total_cmp);
+                let under = far.iter().filter(|d| **d < if gap == 1 { 1.5 } else { 1.0 }).count();
+                format!("{:.1}/{:.1}/{under}", far[0], mean(&far))
+            })
+            .collect();
+        println!("FAR {row}: least/mean/under at 1..5: {}", each.join(" "));
+        for draw in *draws {
+            let Draw::Of(all) = draw else { continue };
+            let at = |line: &[(&str, f32, f32)], to: f32| {
+                let set: String = (line.iter()).map(|(w, a, b)| format!(" ({w} {:.3})", a + to * (b - a))).collect();
+                let page = format!("(song t (bpm 120) (key d minor) (players (v {word}{set})) (section 1 full (v (tune (1 1) (3 1/2) (5 1/2) (8 1) (5 1)))))");
+                render(&piece_of("test", 0, page).unwrap().score, 0.0).unwrap()
+            };
+            let own = f64::from(dsp::measure::loudness(&at(&[], 0.0), RATE as f32));
+            let ears: Vec<Vec<f64>> = all.iter().map(|k| ear(&at(k.1, 0.5), 50.0)).collect();
+            let far = |a: &[f64], b: &[f64]| between(a, b);
+            for (k, (name, line)) in all.iter().enumerate() {
+                let to: Vec<String> = ears.iter().map(|o| format!("{:.1}", far(&ears[k], o))).collect();
+                let wide = far(&ear(&at(line, 0.0), 50.0), &ear(&at(line, 1.0), 50.0));
+                let loud = f64::from(dsp::measure::loudness(&at(line, 0.5), RATE as f32)) - own;
+                println!("FARKIND {row} {}: loud {loud:+.1} wide {wide:.1} apart {} | {name}", k + 1, to.join(" "));
+            }
+        }
+    }
+    panic!("to be read");
+}
