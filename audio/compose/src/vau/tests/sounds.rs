@@ -959,8 +959,13 @@ fn a_kind_is_a_word_in_a_rewrite_of_its_sound() {
     }
     assert!(wrong.is_empty(), "{}: {wrong:#?}", wrong.len());
     let (row, kind) = ("long-808", kinds_of("long-808")[0].0.clone());
-    let own = made(row, &kind, &format!("(phrase {kind} (set drive 9))")).unwrap();
-    assert!(own.contains("(drive 9)"), "{own}");
+    for own in [
+        format!("(phrase {kind} (set drive 9))"),
+        format!("(op {kind} (m) here (set drive 9 m))"),
+    ] {
+        let text = made(row, &kind, &own).unwrap();
+        assert!(text.contains("(drive 9)"), "{own}: {text}");
+    }
     let tune = made(row, &kind, &format!("(phrase {kind} (tune (1 4)))")).unwrap();
     assert!(!tune.contains("tune"), "{tune}");
 }
