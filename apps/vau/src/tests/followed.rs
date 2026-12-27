@@ -153,7 +153,9 @@ fn listen(heard: &Page, shown: Arc<Page>, unfolded: bool, at: impl Fn(f64) -> f6
 
 #[test]
 fn somebody_sounding_is_always_in_sight_and_the_scroll_is_calm() {
-    let songs = songs(3);
+    let mut songs = songs(3);
+    // (Its snarl asks alone out of a seam, more than a window from where it is lit.)
+    songs.push(("dubstep", "tearout".into(), 58_013));
     let next = AtomicUsize::new(0);
     let faults = std::sync::Mutex::new(Vec::new());
     std::thread::scope(|scope| {
