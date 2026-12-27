@@ -1144,7 +1144,7 @@ pub(super) fn row_of(i: Instrument) -> &'static str {
 
 /// The catalogue's measured level of an instrument, by its own row: at a
 /// level of 0 any two are about as loud.
-fn own_level(i: Instrument) -> f32 {
+pub(super) fn own_level(i: Instrument) -> f32 {
     // (Measured on held chords, which these are far quieter on than on the
     // phrases the catalogue levels them by. Held-chord audit vs pad median
     // -27.0 LUFS at level 0: air-pads -24.4, dark-pads -25.3, trombone -26.2,

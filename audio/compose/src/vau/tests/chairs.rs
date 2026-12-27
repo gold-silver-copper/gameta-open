@@ -163,3 +163,15 @@ fn whoever_sings_goes_on_tape() {
         crate::pattern::lower::takes_play(&score).unwrap_or_else(|e| panic!("{who}: {e:?}"));
     }
 }
+
+/// A page's word has room over every instrument's own level: the fader ends at 24 dB.
+#[test]
+fn no_instrument_begins_near_the_end_of_its_fader() {
+    use super::super::play::{instrument, own_level};
+    let high: Vec<String> = (instruments().iter())
+        .map(|n| (n, own_level(instrument(n).unwrap().0)))
+        .filter(|x| x.1 > 10.0)
+        .map(|(n, db)| format!("{n}: {db:.1} dB of its own"))
+        .collect();
+    assert!(high.is_empty(), "{high:#?}");
+}
