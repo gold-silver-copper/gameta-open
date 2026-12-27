@@ -204,6 +204,13 @@ impl Tune {
     }
 }
 
+/// How long a page's one thread records at a stretch: between two songs' frames and
+/// blocks, and with nothing to be heard yet. (It is given back by a timer, which a
+/// browser never lets go off sooner than in 4 ms: of a first song's 17 s, 6 went by
+/// waiting for it.)
+const SLICE: Duration = Duration::from_millis(5);
+const ALONE: Duration = Duration::from_millis(40);
+
 impl Plan {
     fn layout(&self) -> (Page, u64) {
         let began = Instant::now();
@@ -211,10 +218,12 @@ impl Plan {
         (page, began.elapsed().as_millis() as u64)
     }
 
+    /// Its next step; `alone` while no song has been heard yet.
     pub fn advance(
         &mut self,
         tapes: &mut Tapes,
         active: &AtomicBool,
+        alone: bool,
     ) -> Result<Poll<radio::Written<Page>>, String> {
         // Layout is another whole-page pass. On a browser give input and
         // audio a turn after it, before committing to any recording.
@@ -223,13 +232,14 @@ impl Plan {
             return Ok(Poll::Pending);
         }
         let began = Instant::now();
+        let slice = if alone { ALONE } else { SLICE };
         let takes = self
             .takes
             .get_or_insert_with(|| tapes.prepare(&self.piece.score));
         let ready = takes
             .record_while(|| {
                 active.load(Ordering::Acquire)
-                    && (!cfg!(target_family = "wasm") || began.elapsed() < Duration::from_millis(5))
+                    && (!cfg!(target_family = "wasm") || began.elapsed() < slice)
             })
             .map_err(|e| e.to_string())?;
         self.recording += began.elapsed();

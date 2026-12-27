@@ -14,6 +14,10 @@ use web_sys::{AudioContext, AudioContextOptions, AudioContextState, AudioParam, 
 /// Seconds of sound handed over ahead: longer than any single stop of the
 /// page's thread.
 const AHEAD: f64 = 0.35;
+/// And while it is asked for more ([`Ahead::deep`]): a song was written here in
+/// 0.41 s at the most, on a page half as fast that is 0.8, and there are others who
+/// take their turn before it is this one's again.
+const DEEP: f64 = 1.0;
 /// The frames of a block.
 const BLOCK: usize = 1024;
 /// Seconds what is taken back takes to fall silent, and a pause or another
@@ -170,7 +174,11 @@ impl Playing {
         // any more, and says how much is ready.)
         self.held.run(&mut []);
         let block = BLOCK as f64 / f64::from(self.rate);
-        for _ in 0..(AHEAD / block).ceil() as usize {
+        let most = match self.ahead.deep.load(Ordering::Relaxed) {
+            true => DEEP,
+            false => AHEAD,
+        };
+        for _ in 0..(most / block).ceil() as usize {
             let left = self.until.map(|until| until - now);
             // (The first only with some more behind it: the page may be at
             // something else when the second is due.)
@@ -178,12 +186,14 @@ impl Playing {
             let ready = self.ahead.stock.load(Ordering::Relaxed) >= blocks * BLOCK as u64;
             // (Short, and the sound about to end: what there is, faded out.)
             let must = left.is_some_and(|left| (0.0..block).contains(&left));
-            if left.is_some_and(|left| left >= AHEAD) || !(ready || must) {
+            if left.is_some_and(|left| left >= most) || !(ready || must) {
                 break;
             }
             let start = self.until.filter(|until| *until > now);
             self.hand_over(start.unwrap_or(now + FIRST))?;
         }
+        let full = self.until.is_some_and(|until| until - now >= DEEP - block);
+        self.ahead.full.store(full, Ordering::Relaxed);
         // (While it waits for a first block, what is heard stands still.)
         if let Some(until) = self.until {
             // (Not `outputLatency`: Firefox stops the page's one thread until its
