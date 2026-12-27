@@ -126,7 +126,8 @@
 ; home; 2: a step down), by all of these who have the chords then.
 (op leans ('old 'new beats up '...who) here
   (let those (those-in new who 1 here))
-  (let to (+ 1 (mod (+ (begins-on here) up -2) 7)))
+  ; (The sixth and the seventh stand under home: over it they are out of reach.)
+  (let to (- (mod (+ (begins-on here) up) 7) 1))
   (if (count those) '(leading-in ,beats (heat ,(heat-of old here)
       (par ,@(each k (count those) '(,(nth those k) (free ,@(put-for 'way '(chords (,to ,(/ beats 4))) (line-of new (nth those k) here)))))))) '(par)))
 ; Nobody but those: a hole, or, if it names none, a stop with the hall in it. (One

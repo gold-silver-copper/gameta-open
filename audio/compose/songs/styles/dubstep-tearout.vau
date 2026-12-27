@@ -148,7 +148,7 @@
   (r any (l drop finale) (w (stop-short 2)) (w (stop-short 3)) (w (asks 2 wub snarl)))
   (r any climb (w (hinge 4 lead)) (w (already 2 drums)) (w (swells 4 drums)) (w (stays-on 4 held)))
   (r any leaving (w (stop-short 1)) (w (lands 4 drums sub wub growl snarl) (stop-short 1/2)) (w (hinge 4 held keys) (lands 8 drums)) (w (stays-on 2 drums)))
-  (r any any (w (stop-short 1)) (w (lands 8 drums sub growl)) (w (runs-down 4 wub snarl growl)) (w (sings-in 2 lead) (lands 4 drums sub)) (w (stays-on 2 drums)))))
+  (r any any (w (stop-short 1)) (w (lands 8 drums sub growl)) (w (runs-down 4 wub snarl growl)) (w (leaves-early 4 sub)) (w (stays-on 2 drums)))))
 (op whole-song () here
   ; (Where the third voice is, from which beat of the eight bars and for how long: at
   ; first, from the first calm on, and from the next.)
