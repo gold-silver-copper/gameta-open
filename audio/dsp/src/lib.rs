@@ -91,7 +91,7 @@ pub use osc::{FmPair, Osc, Phase, Unison, Wave};
 pub use pan::equal_power;
 pub use part::{Changed, Control, Driven, Frame, Io, Key, Onset, Param, Part, Rate, Table};
 pub use piano::{Blow as PianoBlow, Piano, Stand as PianoStand, Touch as Keystroke};
-pub use plucked::{Course, Lute, Neck, Pluck, Plucked};
+pub use plucked::{Course, Lute, Neck, Picking, Pluck, Plucked};
 pub use resample::Resampler;
 pub use restore::Restore;
 pub use reverb::{Plate, Reverb};
