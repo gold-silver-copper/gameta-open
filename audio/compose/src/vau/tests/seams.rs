@@ -1688,3 +1688,39 @@ fn a_faulty_seam_is_caught() {
     );
     assert!(tunes_are_whole(&late).is_err());
 }
+
+fn brought(part: usize) {
+    for (genre, style) in JOINED.iter().skip(part).step_by(4) {
+        let mut some = Vec::new();
+        for (n, text) in pages(genre, style, 100) {
+            crate::vau::seam::DOWN.with(|d| d.borrow_mut().clear());
+            song("page", &text, shelf).unwrap();
+            let own = crate::vau::seam::DOWN.with(|d| d.borrow().clone());
+            if !own.is_empty() {
+                some.push(format!("{n}: {}", own.join(", ")));
+            }
+        }
+        println!(
+            "DOWN|{genre} {style}|{} of 100|{}",
+            some.len(),
+            some.join("; ")
+        );
+    }
+    panic!("counted");
+}
+#[test]
+fn brought_1() {
+    brought(0)
+}
+#[test]
+fn brought_2() {
+    brought(1)
+}
+#[test]
+fn brought_3() {
+    brought(2)
+}
+#[test]
+fn brought_4() {
+    brought(3)
+}
