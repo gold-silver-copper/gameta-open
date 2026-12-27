@@ -195,16 +195,6 @@
     (small-and-worn (box -0.4 -0.25) (age 0.6 1) (box-bright -0.3 0))
     (glassy (box -0.12 0) (bow-place 0.3 0.6) (box-bright 0.3 0.6) (box-ring 0.6 1.2))
     (veiled (box 0.05 0.18) (box-bright -1 -0.7) (box-ring -1.2 -0.6))))
-; ---- An old console ----
-(kinds triangle-bass
-  (one-of
-    (its-own (bright -0.2 0.3))
-    (driven (drive 13 17) (bright -0.3 0.1))
-    (nearly-a-square (drive 22 30) (cloth 0.3 0.6))
-    (under-cloth (cloth 0.05 0.1) (drive 0 3))
-    (struck-from-above (drop 12 24) (drive 4 8) (bright -1 -0.5))
-    (all-edge (bright 0.7 1) (drive 3 6))
-    (driven-under-cloth (drive 16 22) (cloth 0.08 0.14))))
 ; ---- Clavinet ----
 (kinds clavinet
   (one-of

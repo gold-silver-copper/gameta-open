@@ -639,7 +639,6 @@ fn no_bass_is_brighter_than_the_growl_he_knows() {
                         | Sound::Tone(_)
                         | Sound::Acid
                         | Sound::Struck(_)
-                        | Sound::Chip(_)
                 )
             }
             _ => false,
