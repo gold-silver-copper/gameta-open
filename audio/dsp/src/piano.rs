@@ -264,6 +264,9 @@ const AIR: f32 = 38.0;
 /// A lid shut: where the sound's top is taken off (Hz), and how much of the
 /// bridge's own sound is left.
 const SHUT: (f32, f32) = (1_300.0, 0.6);
+/// What a lid shut takes of its loudness, given back: it is darker and no
+/// further off.
+const NEARER: f32 = 1.73;
 /// Cents a note is off its tuning and its strings off one another, worn out.
 const WORN: (f32, f32) = (24.0, 9.0);
 /// Seconds a string rings with felt laid over it.
@@ -1094,9 +1097,10 @@ impl Piano {
             *o = moved - *steady;
         }
         // (A board this size hardly moves the air at its lowest notes.)
+        let loud = GAIN * (1.0 + (NEARER - 1.0) * shut);
         for (o, air) in out.iter_mut().zip(&mut self.air) {
             *air += self.airy * (*o - *air);
-            *o = GAIN * (*o - *air);
+            *o = loud * (*o - *air);
         }
         let [l, r] = out;
         (l, r)
