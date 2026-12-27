@@ -50,11 +50,11 @@
 (op sub-by () here -3)
 (op a-band (glides bpm) here
   (the-band glides
-    '(d (kick ,(pick 'tr808 'tr808 'tr909) (kick-tune -8 -2) (kick-level 0) (ring 0.34 0.80) (damp 0.14 0.56) (hammer 0.50 0.60) (age -0.05 0.10) (attack -0.20 0.0) (drive 0 4) (level ,(between 13 15)) (room ,(between -22 -14)))
-      (clap ,(pick 'tr909 'tr808 'low-clap) (clap-tune -5 -1) (snare-tune -5 -1) (clap-level 0) (snare-level 0) (ring 0.60 1.20) (damp 0.12 0.30) (hammer 0.74 0.90) (age 0.0 0.20) (attack -0.15 0.05) (wires 0.36 0.60) (drive 0 1) (wide 1.75) (level ,(between 10 12)) (room ,(between -8 -3)))
-      (hats dull-hat (hats-tune -3 3) (hats-level 0) (ring 0.80 1.40) (damp 0.02 0.16) (hammer 0.92 1.14) (age 0.10 0.35) (attack -0.25 0.0) (drive 0) (level ,(between 15 16)) (afterimage 0.60) (pan ,(pick 0.08 -0.08 0.05 -0.05)) (room ,(between -15 -9))))
+    '(d (kick ,(pick 'tr808 'tr808 'tr909) (kick-tune -8 -2) (kick-level 0) (ring 0.34 0.80) (damp 0.14 0.56) (hammer 0.50 0.60) (age -0.05 0.10) (attack -0.20 0.0) (drive 0 4) (level ,(between 14 16)) (room ,(between -22 -14)))
+      (clap ,(pick 'tr909 'tr808 'low-clap) (clap-tune -5 -1) (snare-tune -5 -1) (clap-level 0) (snare-level 0) (ring 0.60 1.20) (damp 0.12 0.30) (hammer 0.74 0.90) (age 0.0 0.20) (attack -0.15 0.05) (wires 0.27 0.45) (drive 0 1) (wide 1.75) (level ,(between 10 12)) (room ,(between -8 -3)))
+      (hats dull-hat (hats-tune -3 3) (hats-level 0) (ring 0.80 1.40) (damp 0.02 0.16) (hammer 0.92 1.14) (age 0.10 0.35) (attack -0.25 0.0) (drive 0) (level ,(between 14 15)) (afterimage 0.60) (pan ,(pick 0.08 -0.08 0.05 -0.05)) (room ,(between -15 -9))))
     (pick (hire 'cello 'horn 'worn-keys 'tonewheels 'pipes 'epiano) (whose-tune))
-    (pick (hire 'cello 'vibes 'pipes 'tonewheels 'worn-keys 'epiano) (whose-tune))
+    (pick (hire 'cello 'pipes 'tonewheels 'worn-keys 'epiano) (whose-tune))
     (pick (hire 'worn-keys 'tonewheels 'epiano 'pipes) (at-the-keys)) 5))
 ; ---- From one scene to the next ----
 ; Everything hangs in a big room, so nothing is cut there: the last chord lies over
