@@ -190,9 +190,9 @@ const PRIMS: &[(&str, Prim)] = &[
             None => c.fault("nothing is called there"),
         }
     }),
-    // What a sound has a word at, `(knob 'drive (source yoi))`: as it says, or
-    // else as its instrument has it by itself.
-    ("knob", |ev, c, x, h| {
+    // What a sound has a word at, `(sound-at 'drive (source yoi))`: as it says, or
+    // else as its instrument has it by itself. (A page says `(knob drive m)`.)
+    ("sound-at", |ev, c, x, h| {
         let [w, s] = operands(c, x, "(knob word sound)")?;
         let (Value::Code(w), Value::Code(s)) = (ev.eval(w, h)?, ev.eval(s, h)?) else {
             return c.fault("(knob word sound)");

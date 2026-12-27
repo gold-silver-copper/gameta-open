@@ -851,6 +851,26 @@ fn a_way_is_hit_as_hard_as_the_stroke() {
     near("(hit-by snare 0.1 0.5)", tape, beats, &[0.1; 6]);
 }
 
+/// What a sound has a word at is asked for by its bare name, as it is set: what it
+/// says, or what the instrument has by itself.
+#[test]
+fn a_knob_is_asked_for_by_name() {
+    let made = |op: &str| {
+        let page = format!(
+            "(op gentler (m) here {op}) (phrase yoi (smooth-growl (drive 4)))
+             (song t (bpm 120) (key d minor) (players (growl yoi)) (section 1 full (growl (tune (d2 4))))
+               (rewrite yoi (gentler)) (section 1 full (growl (tune (d2 4)))))"
+        );
+        piece_of("test", 0, page).map(|p| p.versions.last().unwrap().text.clone())
+    };
+    let half = made("(set drive (* 1/2 (knob drive m)) m)").unwrap();
+    assert!(half.contains("(drive 2)"), "{half}");
+    let own = made("(set drive (knob drive (called m)) m)").unwrap();
+    assert!(!own.contains("(drive 4)"), "{own}");
+    let said = made("(set drive (knob nonsense m) m)").unwrap_err();
+    assert!(said.contains("has no `nonsense` to set"), "{said}");
+}
+
 /// The strip of the first part of a page in which a growl is set so, and its sound.
 fn stripped(player: &str, sound: &str, lines: &str) -> Result<Strip, String> {
     let page = format!(
