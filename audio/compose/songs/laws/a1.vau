@@ -16,7 +16,7 @@
   (players
     (drums tight-kit (level 9) (afterimage 0.75) (skins -3 2 -2 -1) (room -18))
     (sub long-808 (level 7))
-    (wub wobble (level 8) (cut 80))
+    (wub wobble (level 3) (cut 80))
     (lead cello (level 3) (room -9) (echo -16))
     (keys grand (level 1) (room -10))
     (held dark-pads (level -2) (room -9)))

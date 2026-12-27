@@ -27,6 +27,15 @@ use synth::instruments::Kind;
 use synth::instruments::node::wobble::CHARACTERS;
 use synth::instruments::node::{self, Drum, Gabber, Kit, KitPreset, Stroke};
 
+/// The wobble by itself, as loud as the characters it may turn into.
+static BARE: node::WobblePreset = node::WobblePreset {
+    patch: dsp::wobble::Patch {
+        makeup: 1.8,
+        ..dsp::wobble::Patch::WOBBLE
+    },
+    ..node::wobble::WOBBLE
+};
+
 /// One of the song's players: what it plays and where it stands.
 #[derive(Clone, Debug)]
 pub struct Player {
@@ -945,7 +954,7 @@ pub fn instrument(word: &str) -> Option<(Instrument, Kind)> {
         "supersaw-pad" => Some((Sound::SawPad, Kind::Pad)),
         "supersaw-lead" => Some((Sound::SawLead, Kind::Lead)),
         "tonewheels" => Some((Sound::Wheels, Kind::Chords)),
-        "wobble" => Some((Sound::Wub(&node::wobble::WOBBLE), Kind::Bass)),
+        "wobble" => Some((Sound::Wub(&BARE), Kind::Bass)),
         "futuregarage-bass" => Some((Sound::Wub(&node::wobble::GROWL), Kind::Bass)),
         "bowed-low" => Some((Sound::BowedLow, Kind::Pad)),
         "dark-bell" => Some((Sound::Bars(&struck::DARK_BELL), Kind::Colour)),
