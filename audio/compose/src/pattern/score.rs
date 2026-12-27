@@ -729,6 +729,9 @@ pub struct OwnEcho {
     pub time: Line,
     pub back: Line,
     pub heard: Line,
+    /// Whether its first repeat comes on the right, and not on the left as in the echo
+    /// all share. (Each after it is on the other side.)
+    pub right: bool,
 }
 
 /// A tempo, exactly: thousandths of a beat a minute.

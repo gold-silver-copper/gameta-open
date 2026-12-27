@@ -677,7 +677,11 @@ fn lower_parts(
         if let Some(c) = curve(&e.heard)? {
             s.bind(back, Utility::GAIN, c);
         }
-        s.wire(echo.pair(), back.pair());
+        let sound = match e.right {
+            true => echo.channels(1, 0),
+            false => echo.pair(),
+        };
+        s.wire(sound, back.pair());
         s.wire(back.pair(), desk.bus().pair());
         echoes.push(echo);
     }

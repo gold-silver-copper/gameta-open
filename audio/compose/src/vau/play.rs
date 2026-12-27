@@ -2191,7 +2191,17 @@ fn turned_echo(
     Ok((time.line()?, back.line()?, heard.line()?))
 }
 
-/// What a desk makes for a player who has an echo to themselves.
+/// How much louder (dB) all repeats of an echo are together, if so much comes back, than
+/// the usual one's.
+fn piled(back: f32) -> f32 {
+    let all = |g: f32| -10.0 * (1.0 - g * g).log10();
+    all(back) - all(0.35)
+}
+
+/// What a desk makes for a player who has an echo to themselves. It begins on the other
+/// side from where they stand, or its repeats would only thicken them; and of one in the
+/// middle on the right, for the one all share begins on the left. And the more of it
+/// comes back, the less is given in: a held line would drown in its own repeats.
 fn own_echo(p: &Player, hushes: &[Span], bpm: u32) -> Result<OwnEcho, Refused> {
     let beat = 60.0 / f64::from(bpm.max(1));
     let each: Vec<(Q, (f64, f32))> = (p.echoes.iter())
@@ -2204,7 +2214,23 @@ fn own_echo(p: &Player, hushes: &[Span], bpm: u32) -> Result<OwnEcho, Refused> {
         back.to(Q::ZERO, first.1)?;
     }
     let heard = both(&let_go_in(hushes)?, &heard, f32::min)?;
-    Ok(OwnEcho { time, back, heard })
+    let mut less = Knots::default();
+    let mut was = first.1;
+    less.to(Q::ZERO, -piled(was));
+    for (t, (_, back)) in p.echoes.iter().filter(|e| e.0 > Q::ZERO) {
+        if *back != was {
+            less.to(t.minus(Q::ratio::<1, 2048>())?, -piled(was));
+            less.to(*t, -piled(*back));
+            was = *back;
+        }
+    }
+    let heard = both(&less.line()?, &heard, |a, b| (a + b).clamp(-60.0, 6.0))?;
+    Ok(OwnEcho {
+        time,
+        back,
+        heard,
+        right: p.channel.pan <= 0.0,
+    })
 }
 
 /// An echo's return over the song's stops: it has no end of its own to be told, and is

@@ -1614,6 +1614,52 @@ fn an_echo_of_ones_own() {
         strips.contains(&None) && strips.contains(&Some(0)),
         "{strips:?}"
     );
+    // It begins across from its player, and the more comes back the less is given in.
+    let desk = |line: &str| {
+        let p = made(&format!("(drums tr808 {line}) (lead cello)"), "").unwrap();
+        let e = p.score.chart.desk.echoes[0].clone();
+        (e.right, e.heard.points()[0].1)
+    };
+    assert!(
+        desk("(pan -0.4) (echoes 1/2)").0
+            && desk("(echoes 1/2)").0
+            && !desk("(pan 0.4) (echoes 1/2)").0
+    );
+    let (usual, much) = (desk("(echoes 1/2 0.35)").1, desk("(echoes 1/2 0.7)").1);
+    assert!(
+        usual.abs() < 0.01 && (much + 2.35).abs() < 0.05,
+        "{usual} {much}"
+    );
+    let sides = |line: &str| {
+        let p = made(
+            &format!("(drums tr808 (echo 0) (room -60) {line}) (lead cello)"),
+            "",
+        )
+        .unwrap();
+        let audio = render(&p.score, 0.0).unwrap();
+        // (The first repeat, half a beat after the stroke.)
+        let at = (0.505 * 0.5 * f64::from(RATE)) as usize;
+        let of = |k: usize| {
+            audio[2 * at..2 * (at + RATE as usize / 25)]
+                .iter()
+                .skip(k)
+                .step_by(2)
+                .map(|x| f64::from(*x).powi(2))
+                .sum::<f64>()
+        };
+        10.0 * (of(1) / of(0)).log10()
+    };
+    let (from_left, from_right) = (
+        sides("(pan -0.4) (echoes 1/2 0.5)"),
+        sides("(pan 0.4) (echoes 1/2 0.5)"),
+    );
+    println!(
+        "the first repeat, right over left: {from_left:.1} dB of one on the left, {from_right:.1} on the right"
+    );
+    assert!(
+        from_left > 3.0 && from_right < -3.0,
+        "{from_left:.1} {from_right:.1}"
+    );
     // It can be rewritten; and a third is refused by name.
     let turned = made(
         "(drums clatter) (lead cello)",
