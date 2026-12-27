@@ -204,6 +204,7 @@ impl Family for Chip {
             rate: dsp::rate(rate),
             turned: [1.0, 0.0, 0.0],
             cloth: dsp::Svf::new(rate, 1_000.0, 0.707),
+            hung: (1.0, 0.0),
             hz: 100.0,
             fallen: 0.0,
         }
@@ -272,6 +273,8 @@ pub struct ChipPlayer {
     /// its drop is left (1 .. 0).
     turned: [f32; 3],
     cloth: dsp::Svf,
+    /// How much of the top gets through now, and how far it is hung (0 .. 1).
+    hung: (f32, f32),
     hz: f32,
     fallen: f32,
 }
@@ -336,10 +339,16 @@ impl Player for ChipPlayer {
                     let out = 0.8 * CHIP + 0.2 * CHIP * (-drive / 6.0).exp();
                     y = (y * into).tanh() * out;
                 }
-                if through < 1.0 {
-                    let hz = (self.hz * 40.0 * through).clamp(60.0, 0.4 * self.rate);
+                // (Hung and taken down in a moment, and moved as slowly: a step
+                // of it would click.)
+                let (there, hung) = &mut self.hung;
+                let ease = dsp::coef(self.rate, 0.008);
+                dsp::glide(there, through, ease);
+                dsp::glide(hung, if through < 1.0 { 1.0 } else { 0.0 }, ease);
+                if *hung > 0.0 {
+                    let hz = (self.hz * 40.0 * *there).clamp(60.0, 0.4 * self.rate);
                     self.cloth.set(&[hz, 0.707]);
-                    y = self.cloth.outputs(y).low;
+                    y += *hung * (self.cloth.outputs(y).low - y);
                 }
                 y
             }
@@ -363,7 +372,7 @@ impl Player for ChipPlayer {
         }
         self.tilt = made.tilt;
         self.pitch = made.pitch;
-        (self.turned, self.cloth) = (made.turned, made.cloth);
+        (self.turned, self.cloth, self.hung) = (made.turned, made.cloth, made.hung);
         (self.hz, self.fallen) = (made.hz, made.fallen);
     }
 }
