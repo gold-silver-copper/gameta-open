@@ -24,7 +24,7 @@
 
 use super::voices::{Family, Player, Room, Tilt, Tone, Voices};
 use crate::instruments::played::{Air, Body, Engine, Played, Sounder, Turned};
-use crate::song::{Class, Db, Ratio, Semitones, Shape};
+use crate::song::{Class, Db, Kind as _, Ratio, Scope, Semitones, Shape};
 use dsp::Restore as _;
 
 /// The rows of [`Hands`]: every instrument made in [`crate::instruments::played`].
@@ -253,7 +253,7 @@ impl Family for Hands {
     type Room = Shelled;
 
     fn room(&self, rate: f32) -> Shelled {
-        Shelled(self.played.body(rate))
+        Shelled(self.played.body(rate), self.played)
     }
 
     fn mono(&self) -> bool {
@@ -294,11 +294,11 @@ impl Family for Hands {
 
 /// An instrument's body as the shape's room: its voices' sum in (one
 /// side: they are the same), two sides out.
-pub struct Shelled(Body);
+pub struct Shelled(Body, Played);
 
 impl Room for Shelled {
     fn set(&mut self, settings: &[f32]) {
-        self.0.set(&turned(settings));
+        self.0.set(&turned(self.1, settings));
     }
 
     fn run(&mut self, x: [f32; 2]) -> [f32; 2] {
@@ -313,6 +313,7 @@ impl Room for Shelled {
 
 /// One note of one of them: its engine, in its own air.
 pub struct HandsPlayer {
+    played: Played,
     engine: Sounder,
     air: Air,
     /// The instrument's level, and its range (a note's pitch is kept in
@@ -329,6 +330,7 @@ impl HandsPlayer {
         let mut air = Air::new(rate, seed);
         let (engine, level) = played.engine(&mut air);
         HandsPlayer {
+            played,
             engine,
             air,
             level,
@@ -355,9 +357,17 @@ impl HandsPlayer {
     }
 }
 
-/// The node's values, in the order of its ports.
-fn turned(settings: &[f32]) -> Turned {
-    let Some((all, rest)) = settings.split_first_chunk::<17>() else {
+/// The node's values, in the order of its ports; what `played` has not is as it is
+/// with nobody turning it (two of them may be one engine, and only one have the
+/// word).
+fn turned(played: Played, settings: &[f32]) -> Turned {
+    let mut said = [0.0; 27];
+    let ports = (Hands::PORTS.iter()).filter(|p| p.scope == Scope::Node);
+    for ((s, port), x) in said.iter_mut().zip(ports).zip(settings) {
+        let has = played.turns(port.word) && x.is_finite();
+        *s = if has { *x } else { port.default };
+    }
+    let Some((all, rest)) = said.split_first_chunk::<17>() else {
         return Turned::PLAIN;
     };
     let [
@@ -441,7 +451,7 @@ impl Player for HandsPlayer {
     type Hit = Tone;
 
     fn set(&mut self, settings: &[f32]) {
-        self.air.turned = turned(settings);
+        self.air.turned = turned(self.played, settings);
     }
 
     fn start(&mut self, hit: &Tone, vel: f32, _span: u64, elapsed: u64) {
