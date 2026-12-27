@@ -89,6 +89,9 @@ use crate::tube::{self, Breath, C, lag, pole};
 use std::f32::consts::TAU;
 use std::ops::{Deref, DerefMut};
 
+/// Over what (Hz) a jet's noise dies away: it is heard from one and a half to
+/// five kHz, and no hiss over that.
+const SOFT: f32 = 6500.0;
 /// How far a player's lips drift, as a share of the tube.
 const SLIPS: f32 = 0.0012;
 /// Where the breath beside a note lies: strongest at 2 kHz, as recorded, and
@@ -410,8 +413,9 @@ struct Shop {
     lingers: u64,
     /// The samples a short note is blown, at the least.
     short: u64,
-    /// The low-pass of the breath beside a note, a sample.
+    /// The low-pass of the breath beside a note, a sample, and of a jet's noise.
     hush: f32,
+    soft: f32,
     /// The holes' low-pass, a sample; the stub of a cone, in samples
     /// both ways.
     holes: f32,
@@ -482,6 +486,8 @@ crate::restored! {
         /// The breath beside the note.
         rush: Biquad,
         hush: f32,
+        /// A jet's noise, softened twice.
+        soft: [f32; 2],
     }
 }
 
@@ -532,6 +538,7 @@ impl Player {
             gape: 0.4,
             rush: Biquad::bandpass(rate, RUSH.0, RUSH.1),
             hush: 0.0,
+            soft: [0.0; 2],
         }
     }
 
@@ -619,7 +626,10 @@ impl Player {
                 let whole = cross as usize;
                 let part = cross - whole as f32;
                 let (near, next) = (self.jet.back(whole), self.jet.back(whole + 1));
-                let aside = near + (next - near) * part + noise * breath * hiss;
+                let [once, soft] = &mut self.soft;
+                *once += shop.soft * (hiss - *once);
+                *soft += shop.soft * (*once - *soft);
+                let aside = near + (next - near) * part + noise * breath * *soft;
                 // Into the tube or past it, no further than it is wide.
                 // (The player holds the lips so near the edge that the
                 // softest breath throws the jet `thrown` times as far
@@ -742,6 +752,7 @@ impl Wind {
                 lingers: if patch.bag { (0.3 * rate) as u64 } else { 0 },
                 short: (0.08 * rate) as u64,
                 hush: pole(rate, HUSH),
+                soft: pole(rate, SOFT),
                 holes: 0.0,
                 stub,
                 lips: 0.0,

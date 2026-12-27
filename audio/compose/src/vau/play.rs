@@ -679,7 +679,14 @@ pub fn song(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
     }
     for p in ev.song.players.clone() {
         let each = became(ev, &p, &music, &there)?;
-        let sounds = super::turned::sounded(ev, &p, &each, &music)?;
+        let mut sounds = super::turned::sounded(ev, &p, &each, &music)?;
+        // (A pianist has a foot, unless the page says where it is.)
+        let told = each.iter().flat_map(|e| &e.1).chain(&p.turned);
+        let own = matches!(p.instrument, Instrument::Sound(Sound::Grand)) && !ev.as_written;
+        if own && !told.map(|s| s.0).any(|w| w == "pedal") {
+            let foot = super::foot::pedal(&music.events, &p.name, ev.song.bpm).blame(call)?;
+            sounds.push(("pedal", foot));
+        }
         let strip_goes = super::strip::moved(ev, &p, &each, &music)?;
         if let Some(own) = ev.song.players.iter_mut().find(|q| q.name == p.name) {
             (own.sounds, own.strip_goes) = (sounds, strip_goes);
