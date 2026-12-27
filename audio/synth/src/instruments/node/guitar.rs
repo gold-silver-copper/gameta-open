@@ -27,7 +27,7 @@
 //! **Ports:** per note `PITCH` (semitones, a bend of its own beside any
 //! touch) and `GAIN` (dB); for the node `BRIGHT` (added to the preset's
 //! brightness), `RING` (times the preset's ring), `DRIVE` (dB into its amp),
-//! its amp's `SCOOP`, `TIGHT`, `CAB` and `MIC`, and how it is set up:
+//! its amp's `HOLLOW`, `TIGHT`, `CAB` and `MIC`, and how it is set up:
 //! `PICKUP`, `AGE` and `APART`. What the hands do, per
 //! note: `PALM`, `VIBRATO`, `FEEDBACK` while it is held, `PICK_PLACE` and
 //! `PICK_HARDNESS` as it is struck, and `SLIDE`, the seconds a legato note
@@ -61,7 +61,7 @@ impl GuitarPreset {
     /// take.
     pub fn turns(&self, word: &str) -> bool {
         match word {
-            "drive" | "scoop" | "tight" | "cab" | "mic" => self.patch.voicing.is_some(),
+            "drive" | "hollow" | "tight" | "cab" | "mic" => self.patch.voicing.is_some(),
             "apart" => Guitar::with(self.patch).takes() == 2,
             _ => true,
         }
@@ -467,7 +467,7 @@ crate::song::kind!(Guitar {
         FEEDBACK: Ratio = Held(0.0, 1.0, 0.0) [Drive] as "feedback":
             "how near the amp the strings are: 0 none of it gets back, 1 they sing on by themselves",
         DRIVE: Db = Block(-24.0, 12.0, 0.0) [Drive] as "drive",
-        SCOOP: Ratio = Block(-1.0, 1.0, 0.0) [Timbre] as "scoop":
+        HOLLOW: Ratio = Block(-1.0, 1.0, 0.0) [Timbre] as "hollow":
             "how much of the middle its amp takes out: -1 all middle, 0 its own, 1 hollow",
         TIGHT: Ratio = Block(-1.0, 1.0, 0.0) [Timbre] as "tight":
             "its low end: -1 loose and slow, 0 its own, 1 hard and dry",
@@ -582,7 +582,7 @@ impl Node for GuitarNode {
             self.guitar.voice(bright, ring);
             self.guitar.set_up(set_up);
         }
-        let amped = [Guitar::SCOOP, Guitar::TIGHT, Guitar::CAB, Guitar::MIC]
+        let amped = [Guitar::HOLLOW, Guitar::TIGHT, Guitar::CAB, Guitar::MIC]
             .map(|port| cx.value(port).at(0));
         if amped.map(f32::to_bits) != self.amped.map(f32::to_bits) {
             self.amp(amped);
