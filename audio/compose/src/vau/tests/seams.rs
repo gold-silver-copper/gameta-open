@@ -310,7 +310,7 @@ fn a_swell_begins_with_a_song_and_a_stop_near_a_line_stops() {
     assert!(at(own, 0.01) < at(own, 0.99) - 20.0, "{own:?}");
     // A bar of three, and a stop of two beats in it, a beat after its line.
     let s = of(
-        "(song t (bpm 120) (key c major) (meter 3/4) (players (lead cello))
+        "(song t (bpm 240) (key c major) (meter 3/4) (players (lead cello))
   (section 1 full (lead (hold 1))) (section 1 quiet (lead (hold 2))) (only-left 2)
   (section 1 full (lead (hold 3))) (section 1 full (lead (hold 3))))",
     );

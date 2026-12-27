@@ -6,10 +6,14 @@ use crate::pattern::time::Refused;
 /// A score lowered and rendered whole, and `tail` seconds past its end:
 /// interleaved stereo at the engine's rate, the song's latency taken off.
 pub fn render(score: &Score, tail: f32) -> Result<Vec<f32>, Refused> {
-    let song = crate::pattern::lower::lower(score)?;
     let rate = crate::pattern::lower::RATE as f32;
-    let end = frame(score.chart.end.to_f64(), score.chart.bpm.get(), rate)
-        + (tail.max(0.0) * rate) as usize;
+    let end = frame(score.chart.end.to_f64(), score.chart.bpm.get(), rate);
+    first(score, end + (tail.max(0.0) * rate) as usize)
+}
+
+/// The same of its first `end` frames alone.
+pub fn first(score: &Score, end: usize) -> Result<Vec<f32>, Refused> {
+    let song = crate::pattern::lower::lower(score)?;
     let late = song.latency() as usize;
     let all = synth::mixer::render(&song, end + late, 2).map_err(|e| Refused(format!("{e:?}")))?;
     let ch = (all.len() / (end + late).max(1)).max(1);

@@ -3,6 +3,7 @@
 //! instruments or tempo), and held to the shared marks agreed in
 //! ~/code/notes/gameta-open/vau/better/worlds-a.md and worlds-b.md.
 
+use super::as_hired;
 use super::worlds_a::{Of, played, shelf_for, written};
 use crate::pattern::time::Q;
 use crate::vau::music::What;
@@ -199,7 +200,7 @@ fn marks() -> (Vec<String>, Vec<String>) {
 }
 
 fn hired_voice(page_text: &str, voice_names: &BTreeSet<String>) -> Option<String> {
-    let trees = read("page", page_text).ok()?;
+    let trees = as_hired(page_text);
     let song_node = trees.iter().find(|t| t.head() == Some("song"))?;
     let players = song_node
         .list()?

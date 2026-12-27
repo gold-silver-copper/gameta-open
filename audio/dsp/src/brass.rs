@@ -635,11 +635,13 @@ fn lets_mixed(ways: &[Out], mix: &[f32; WAYS]) -> Lets {
 }
 
 /// How much nearer a listener goes to a note of which the bell lets out
-/// `heard` where the player's own lets out `own`: all but an eighth of the
-/// loss in dB, so that a mute is another sound and not a lost one (and as much farther
-/// off where what is in the bell rings with the note).
+/// `heard` where the player's own lets out `own`: all but an eighth of the first
+/// 10 dB lost and a third of the rest, so that a mute is another sound and not a
+/// lost one, and what is all but shut in stays so (and as much farther off where
+/// what is in the bell rings with the note).
 fn nearer(own: f32, heard: f32) -> f32 {
-    (own / heard.max(1e-9)).powf(0.88).clamp(0.4, 20.0)
+    let lost = own / heard.max(1e-9);
+    (lost.min(3.0).powf(0.88) * (lost / 3.0).max(1.0).powf(0.35)).clamp(0.4, 20.0)
 }
 
 /// The way there is most of. What comes back up the tube is this one's alone:
@@ -1498,7 +1500,7 @@ impl Brass {
                 short: (0.09 * size.powf(-0.3) * rate) as u64,
                 shut: (0.012 * size.powf(-0.4) * rate) as u32,
                 rush: tube::pole(rate, RUSH),
-                nearer: coef(rate, 0.08),
+                nearer: coef(rate, 0.02),
                 cylinder: held(patch.cylinder, 0.0, 1.0, 1.0),
             },
             players,
@@ -1924,9 +1926,15 @@ impl Brass {
         // Pointed elsewhere, a bell keeps its top to itself: what is shorter
         // than it is wide goes where it points.
         self.aside += (heard - self.aside) * self.aside_pole;
-        // (And who listens goes nearer to a bell turned away, or shut.)
+        // (And who listens goes nearer to a bell turned away, to one with a mute
+        // and to a hand half in; a plunger swells the low notes by itself.)
         let turns = &self.horn.turns;
-        let shut = 0.4 * turns.hand.max(0.0) + 0.5 * turns.harmon;
+        let hand = if self.patch.hand_in {
+            turns.hand.max(0.0)
+        } else {
+            0.0
+        };
+        let shut = 2.2 * hand * (0.8 - hand) + 1.5 * turns.harmon.powi(3) + 0.2 * turns.mute;
         self.aside * (1.0 + 0.4 * turns.away + shut)
     }
 }

@@ -8,9 +8,6 @@
 (op a-drummer ('name bpm level) here
   '(,name ,(pick 'tight-kit 'kit) (level ,level) ,(some-skins) ,(some-mics) (room ,(between -26 -12))
     (tape ,(floor (/ bpm (pick 1 1.07 1.15 1.24 1.33))) ,(pick 0.05 0.2 0.35 0.5 0.7))))
-; A machine, tuned.
-(op a-machine ('name level) here
-  '(,name ,(pick 'tr808 'tr909) (level ,level) ,(some-skins) (room ,(between -28 -16))))
 ; Two bars nobody wrote: kicks and snares where they belong, each song's own
 ; choice of the places, and an automaton's ghosts between.
 (op a-groove () here (groove-of (pick 'back 'back 'back 'half)))
