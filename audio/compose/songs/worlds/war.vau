@@ -77,7 +77,8 @@
     (wall ,(whoever 'riff) (level ,(between 4 6)) (pan ,(* side (- 0 wide))) (room ,(between -16 -10)))
     (bass bassgtr (level ,(between 4 6)) (room ,(between -22 -14)))
     (drone ,(whoever 'pad (reaching (- tonic 26) (+ tonic 1))) (level ,(between -5 -2)) (room -4))
-    (horn ,(whoever 'singer (reaching (- tonic 14) (+ tonic 1)) (likelier brass bowed) (singers 1/6)) (level ,(between 0 2)) (room ,(between -6 -3)))
+    (horn ,(whoever 'singer (reaching (- tonic 14) (+ tonic 1)) (likelier brass bowed) (singers 1/6)
+      (except dark-pads pad darkpad accordion master-accordion bandoneon "no horn call: 5 to 12 dB less at 250-1600 Hz than a trombone, a horn or a cello")) (level ,(between 0 2)) (room ,(between -6 -3)))
     (deck tape-deck (level ,(between -1 1)) (room ,(between -12 -6)))))
 (op whole-song () here
   (let meter (a-meter))
