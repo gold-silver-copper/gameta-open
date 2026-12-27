@@ -339,13 +339,6 @@ const fn by_hand(lead: GuitarPreset) -> GuitarPreset {
     }
 }
 
-impl GuitarPreset {
-    /// The preset of `name`.
-    pub fn named(name: &str) -> Option<&'static GuitarPreset> {
-        PRESETS.iter().find(|p| p.name == name)
-    }
-}
-
 /// The note a guitar is asked to play: a pitch (MIDI, fractional for
 /// microtones) played with `touch`, legato or not.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -409,11 +402,6 @@ impl Guitar {
             strings: None,
             seed: 0x5EED,
         }
-    }
-
-    /// The preset of `name`, if there is one.
-    pub fn named(name: &str) -> Option<Guitar> {
-        GuitarPreset::named(name).map(|p| Guitar::with(p.patch))
     }
 
     /// How many takes it plays at once: two where it is doubled, a side each;

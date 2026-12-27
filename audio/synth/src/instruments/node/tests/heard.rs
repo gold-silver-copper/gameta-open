@@ -98,7 +98,7 @@ fn the_low_end_is_heard_where_it_is_written() {
             above(name, n, &heard(&row, &[(0, 24_000, hit, 0.9)], SECOND / 2));
         }
     }
-    let bassgtr = crate::instruments::node::Guitar::named("bassgtr").unwrap();
+    let bassgtr = Guitar::with(guitar::BASSGTR.patch);
     for n in 28..=40 {
         above(
             "bassgtr",
@@ -107,7 +107,7 @@ fn the_low_end_is_heard_where_it_is_written() {
         );
     }
 
-    let thall = crate::instruments::node::Guitar::named("thall").unwrap();
+    let thall = Guitar::with(guitar::THALL.patch);
     for low in [28.0, 30.0, 32.0] {
         let chugs: Vec<_> = (0..12).map(|k| (k * 7_200, 4_320, low, 0.9)).collect();
         let x = rigged(thall, &chugs, 2 * SECOND);
