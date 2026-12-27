@@ -298,7 +298,8 @@ impl Cello {
 
 /// Six instruments each of them could be. (Which way a box turns the sound is
 /// each size's own: what makes one dark is its strings and its bridge. Strings
-/// newer than these let go twice a period under a low bow.)
+/// newer than these let go twice a period under a low bow, and so does a bow
+/// over the fingerboard: none of them is drawn there.)
 const KINDS: &[Draw] = &[Draw::Of(&[
     (
         "old and dark",
@@ -345,7 +346,6 @@ const KINDS: &[Draw] = &[Draw::Of(&[
         "veiled",
         &[
             ("box", 0.05, 0.18),
-            ("bow-place", -0.5, -0.3),
             ("box-bright", -1.0, -0.7),
             ("box-ring", -1.2, -0.6),
         ],
