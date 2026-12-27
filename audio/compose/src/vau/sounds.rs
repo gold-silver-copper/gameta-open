@@ -30,20 +30,26 @@ struct Hand<'a> {
 impl Hand<'_> {
     /// Dealt as every choice is: the songs beside this one are far from it.
     fn dealt(self, what: &str) -> f64 {
-        let which = seed::from_text(&format!("the sound of {}: {what}", self.who));
-        chance::share(seed::mix(self.song.book, which), self.song.number)
+        chance::share(self.choice(what), self.song.number)
     }
 
-    /// How far along, 0..1; again: a third of the way from there at the least,
-    /// whichever way it goes.
-    fn along(self, what: &str) -> f64 {
+    fn choice(self, what: &str) -> u64 {
+        let which = seed::from_text(&format!("the sound of {}: {what}", self.who));
+        seed::mix(self.song.book, which)
+    }
+
+    /// How far along, 0..1, the setting `what` is that is the first number's of so
+    /// many; again: a third of the way from there at the least, whichever way it
+    /// goes.
+    fn along(self, what: &str, place: (usize, usize)) -> f64 {
         let off = 0.35 + 0.3 * self.dealt(&format!("{what} again"));
-        (self.dealt(what) + if self.again { off } else { 0.0 }).fract()
+        let first = chance::along(self.choice(what), self.song.number, place);
+        (first + if self.again { off } else { 0.0 }).fract()
     }
 
     /// Which of so many; again: another.
     fn which(self, what: &str, of: usize) -> usize {
-        let one = |what: &str, of: usize| (self.dealt(what) * of as f64) as usize;
+        let one = |what: &str, of: usize| chance::one_of(self.choice(what), self.song.number, of);
         let first = one(what, of);
         if self.again && of > 1 {
             (first + 1 + one(&format!("{what} again"), of - 1)) % of
@@ -64,7 +70,7 @@ impl Hand<'_> {
                     all.get(which).map_or(&[][..], |c| c.1)
                 }
             };
-            let along = self.along(line.first().map_or("", |l| l.0));
+            let along = self.along(line.first().map_or("", |l| l.0), (k, draws.len()));
             for l in line.iter().filter(|l| !pinned.contains(&l.0)) {
                 out += &setting(l, along);
             }
@@ -197,13 +203,13 @@ fn hired(p: &Node, song: Song) -> Result<Hired, Fault> {
     let mut again = hand(true).settings(of(word), &pinned);
     let mut line = vec![name.clone(), what.clone()];
     let mut then = None;
-    for s in said {
+    for (k, s) in said.iter().enumerate() {
         match s.list() {
             Some([t, role]) if t.word() == Some("then") => then = role.word(),
             Some([w, to @ ..]) if w.word().is_some_and(|w| words.contains(&w)) => {
                 let two = (to.first().and_then(number), to.get(1).and_then(number));
                 if let (Some(w), (Some(a), Some(b))) = (w.word(), two) {
-                    let one = |again| setting(&(w, a, b), hand(again).along(w));
+                    let one = |again| setting(&(w, a, b), hand(again).along(w, (k, said.len())));
                     sound += &one(false);
                     again += &one(true);
                 } else {
