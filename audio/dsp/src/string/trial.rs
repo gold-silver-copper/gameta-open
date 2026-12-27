@@ -34,8 +34,7 @@ pub struct FarRing {
     /// A pickup: the wave on its way to the bridge, and where each coil
     /// hears it come back.
     near: usize,
-    ears: [(usize, f32); 2],
-    /// The same, whole samples and parts of one kept apart.
+    /// (Whole samples and parts of one kept apart, as in [`KsString`].)
     wholes: [usize; 2],
     parts: [f32; 2],
 }
@@ -53,7 +52,7 @@ impl FarRing {
     /// `s` as it is this moment, its wave and all.
     pub fn of(s: &KsString) -> FarRing {
         let bridge = s.whole / 2;
-        let gap = s.ears.map(|(whole, _)| whole.saturating_sub(s.whole));
+        let gap = s.ears.0.map(|whole| whole.saturating_sub(s.whole));
         let near = bridge.saturating_sub((gap[0] + gap[1]) / 4).max(1);
         FarRing {
             ring: s.ring.clone(),
@@ -75,9 +74,8 @@ impl FarRing {
             follow: s.follow,
             follow_fall: s.follow_fall,
             near,
-            ears: [0, 1].map(|k| (near + gap[k], s.ears[k].1)),
             wholes: gap.map(|g| near + g),
-            parts: s.ears.map(|(_, part)| part),
+            parts: s.ears.1,
         }
     }
 
@@ -143,14 +141,6 @@ impl FarRing {
 
     /// What its two coils hear.
     pub fn heard(&self) -> f32 {
-        let came = self.ring.back(self.near);
-        let [a, b] = self.ears;
-        let one = |(whole, frac): (usize, f32)| came - lagrange(self.ring.taps(whole), frac);
-        0.5 * (one(a) + one(b))
-    }
-
-    /// [`FarRing::heard`], from places kept apart.
-    pub fn heard_apart(&self) -> f32 {
         let came = self.ring.back(self.near);
         let ([a, b], [x, y]) = (self.wholes, self.parts);
         let one = |whole: usize, part: f32| came - lagrange(self.ring.taps(whole), part);

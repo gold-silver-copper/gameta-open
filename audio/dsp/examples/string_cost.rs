@@ -904,15 +904,6 @@ fn why(pass: usize) {
                     })
                 }),
             ),
-            (
-                "far ring, places kept apart",
-                Box::new(|| {
-                    timed(&far, n, |s| {
-                        s.step();
-                        s.heard_apart()
-                    })
-                }),
-            ),
         ],
     );
 }
