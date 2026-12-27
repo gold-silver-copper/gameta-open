@@ -104,16 +104,16 @@
         '(section 8 open ,(nearly 0.32) (over way) (bass (loop deep)) (lead (loop (free theme))) (out 2 bass))
         '(section 8 open ,(nearly 0.38) (over way) (growl (loop (far (wobbled sway (low (low (free snarl))))))) (lead (loop (free theme))) (out 2 growl))
         '(section 8 open ,(nearly 0.35) (over way) (drums (loud -10 (dark 0.6 (loop break)))) (lead (loop (free theme))) (out 2 drums))))
-; Six ways to end. The tune leaves, near or from afar; it is all cut dead on a
-; kick; the bass is held and its mouth runs down; the hands go on alone, with
+; Six ways to end. The tune leaves, near or from afar; all of it stops on a
+; kick, and the bass rings away; the bass is held and its mouth runs down; the hands go on alone, with
 ; fewer and fewer strokes; or what they stumbled on has the last word.
 (op a-parting () here
   (pick
     '(l (section 8 close ,(nearly 0.3) (over (seq (take 7 (loop way)) (chords (1 1)))) (pad (leave 4 (till-home (low way) (low (chords (1 1)))))) (lead (leave 4 (loop (free theme))))))
     '(l (section 8 close ,(nearly 0.26) (over (seq (take 7 (loop way)) (chords (1 1)))) (lead (leave 4 (loop (far (free theme)))))))
-    '(l (section 4 close ,(nearly 0.7) (over (seq (take 3 way) (chords (1 1))))
+    '(l (section 5 close ,(nearly 0.7) (over (seq (take 3 way) (chords (1 2))))
           (drums (seq (take 3 (loop break)) (grid (kick "X---------------"))))
-          (bass (seq (take 3 (loop deep)) (low (low (low (tune (1 1/2 hard) (- 7/2)))))))
+          (bass (seq (take 3 (loop deep)) (dynamics ((0 0) (1 -8) (2 -24)) (low (low (low (tune (1 8 hard))))))))
           (growl (seq (take 3 (loop (wobbled sway (low (low (free snarl)))))) (low (low (tune (1 1/2 hard) (- 7/2))))))))
     '(l (section 4 close ,(nearly 0.4) (over (chords (1 4))) (bass (low (low (low (tune (1 8) (- 8))))))
           (growl (wobbled (rates 4 4 4 4 3 3 2 2 2 2 1 1 1 1 1/2 1/2) (low (low (tune (1 16))))))))
