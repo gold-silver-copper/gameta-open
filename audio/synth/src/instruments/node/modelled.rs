@@ -291,7 +291,8 @@ impl Listed for Modelled {
     }
 
     fn lasts(&self) -> bool {
-        toned(self.model) && self.model != Model::Stab
+        use Model::{Acid, Lead, Pad, Reese, Sub};
+        matches!(self.model, Acid | Lead | Pad | Reese | Sub)
     }
 
     fn mono(&self) -> bool {
