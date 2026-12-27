@@ -649,3 +649,184 @@ fn a_filter_ride_stays_inside_each_players_sound() -> Result<(), Refused> {
     );
     Ok(())
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::pattern::line::Sweep;
+    use crate::pattern::score::{Bpm, Section, Strip, Vel};
+    use crate::pattern::time::Span;
+    use synth::fx::desk::Track;
+
+    fn plan(energy: f32) -> Plan {
+        let section = Section {
+            name: "drop",
+            role: SectionRole::Hard,
+            span: Span::new(Q::ZERO, Q::bars(2)).unwrap(),
+            energy,
+        };
+        Plan::new(Bpm::whole(120).unwrap(), 0, Q::bars(2), vec![section]).unwrap()
+    }
+
+    fn out() -> Out {
+        Out::Strip(Strip::plain(Track::LOW))
+    }
+
+    fn line(role: Role, notes: &[(i64, f32)]) -> Line {
+        let note = |&(at, pitch): &(i64, f32)| Placed {
+            at: Q::sixteenths(at),
+            len: Q::sixteenths(2),
+            v: Note {
+                pitch,
+                vel: Vel::pct::<80>(),
+                intent: Intent::default(),
+            },
+        };
+        Line::pitched(role, notes.iter().map(note).collect()).unwrap()
+    }
+
+    /// Whatever they sit at, players play what they can reach as it is written:
+    /// when, how long and how high.
+    #[test]
+    fn a_player_plays_what_is_written() {
+        let lead = Role::Lead;
+        let guitar = node::Guitar::with(node::guitar::GUITAR.patch);
+        let keys = ListedPlayer {
+            name: "keys",
+            role: lead,
+            recipe: node::Grand::new(),
+            pitch: None,
+        };
+        let players: [(Box<dyn Player>, f32); 4] = [
+            (
+                Box::new(GuitarPlayer {
+                    name: "guitar",
+                    role: lead,
+                    guitar,
+                    takes: 1,
+                }),
+                52.0,
+            ),
+            (
+                Box::new(WobblePlayer {
+                    name: "bass",
+                    role: lead,
+                    preset: node::wobble::GROWL,
+                    vowel: None,
+                }),
+                36.0,
+            ),
+            (Box::new(keys), 67.0),
+            (
+                Box::new(PadPlayer {
+                    name: "pad",
+                    role: lead,
+                    setting: node::pad::DARK.pad,
+                }),
+                55.0,
+            ),
+        ];
+        for (player, root) in players {
+            let notes = [0, 2, 5].map(|k| (2 * k, root + k as f32));
+            let (part, report) = player
+                .perform(&line(lead, &notes), &plan(0.5), out())
+                .unwrap();
+            assert_eq!((report.given, report.missed.len()), (3, 0));
+            assert_eq!(report.voices, [Some(0)], "{}", player.name());
+            let high = |p: Pitch| p.get() as f32;
+            let is: Vec<(Q, Q, f32)> = match &part {
+                Part::Guitars(g) => (g.notes.iter())
+                    .map(|n| (n.at, n.len, high(n.v.pitch)))
+                    .collect(),
+                Part::Wobble(w) => (w.notes.iter())
+                    .map(|n| (n.at, n.len, high(n.v.pitch)))
+                    .collect(),
+                Part::Pads(p) => (p.notes.iter())
+                    .map(|n| (n.at, n.len, high(n.v.pitch)))
+                    .collect(),
+                Part::Voiced { voice, .. } => (voice.placed().into_iter().zip(notes))
+                    .map(|((at, len, _), n)| (at, len, n.1))
+                    .collect(),
+                Part::Tape { .. } => panic!("a tape"),
+            };
+            let two = Q::sixteenths(2);
+            let want = notes.map(|(at, pitch)| (Q::sixteenths(at), two, pitch));
+            assert_eq!(is, want, "{}", player.name());
+        }
+    }
+
+    /// A mouth opens wider the hotter the scene, and is shut at the next stroke
+    /// even where that falls between two beats.
+    #[test]
+    fn a_mouth_goes_by_the_scene_and_the_next_stroke() {
+        let player = WobblePlayer {
+            name: "bass",
+            role: Role::Bass,
+            preset: node::wobble::GROWL,
+            vowel: None,
+        };
+        let play = |energy, notes: &[(i64, f32)]| {
+            let music = line(Role::Bass, notes);
+            let (Part::Wobble(w), _) = player.perform(&music, &plan(energy), out()).unwrap() else {
+                panic!("no wobble")
+            };
+            let mouth = w.mouth.unwrap();
+            let first = |l: &Curve| l.points()[0].1;
+            let wide = [&mouth.depth, &w.fold, &w.throat].map(first);
+            (mouth.periods[0], wide)
+        };
+        let two = [(0, 36.0), (2, 36.0)];
+        let ((start, period), loud) = play(0.9, &two);
+        let (_, quiet) = play(0.1, &two);
+        assert!(
+            loud.iter().zip(quiet).all(|(l, q)| *l > q),
+            "{loud:?} {quiet:?}"
+        );
+        let ((_, alone), _) = play(0.9, &two[..1]);
+        assert!(period < alone, "{period:?} against {alone:?}");
+        let turns = Q::sixteenths(2).minus(start).unwrap().over(period).unwrap();
+        assert_eq!(turns.den(), 1, "open at the second stroke");
+    }
+
+    /// Wind goes from where it is told to where it is told, up or down, and only
+    /// who has wind is given any.
+    #[test]
+    fn a_sweep_keeps_its_ends_and_its_way() {
+        let ways = [(250.0, 9_000.0), (9_000.0, 250.0)];
+        let sweep = |(i, (from_hz, to_hz))| Placed {
+            at: Q::bars(i),
+            len: Q::BAR,
+            v: Sweep {
+                from_hz,
+                to_hz,
+                vel: Vel::pct::<70>(),
+            },
+        };
+        let music = Line::Sweeps((0..).zip(ways).map(sweep).collect());
+        let wind = ListedPlayer {
+            name: "wind",
+            role: Role::Colour,
+            recipe: node::Riser::new(node::riser::NOISE),
+            pitch: None,
+        };
+        let keys = ListedPlayer {
+            name: "keys",
+            role: Role::Colour,
+            recipe: node::Grand::new(),
+            pitch: None,
+        };
+        assert!(wind.accepts(&music) && !keys.accepts(&music));
+        let (Part::Voiced { voice, .. }, report) = wind.perform(&music, &plan(0.5), out()).unwrap()
+        else {
+            panic!("no wind")
+        };
+        assert_eq!((report.given, report.missed.len()), (2, 0));
+        let blown = voice.any().downcast_ref::<Voiced<node::Riser>>().unwrap();
+        for (n, (from, to)) in blown.notes.iter().zip(ways) {
+            let hit = n.v.hit;
+            assert_eq!((hit.low, hit.high), (from.min(to), from.max(to)));
+            assert_eq!(hit.way == node::Way::Up, from < to);
+            assert_eq!((n.len, n.v.vel), (Q::BAR, Vel::pct::<70>()));
+        }
+    }
+}
