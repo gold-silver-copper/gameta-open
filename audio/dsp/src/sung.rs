@@ -2058,7 +2058,8 @@ impl Singers {
             if s.shade.timbre != 0.0 {
                 y = s.tilt_lp + (1.0 + s.shade.timbre) * (y - s.tilt_lp);
             }
-            out += y * s.shade.gain;
+            // (Breath takes from the voice: a whisperer comes nearer.)
+            out += y * s.shade.gain * (1.0 + 0.5 * (s.led.air - 1.0).max(0.0));
         }
         out
     }

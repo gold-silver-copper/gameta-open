@@ -2,9 +2,10 @@
 //! same.
 
 use super::super::books::{shelf, write_as};
+use super::super::music::What;
 use super::super::play::{Instrument, instrument, score};
 use super::super::read::{Node, page, read};
-use super::super::sounds::{Song, dressed};
+use super::super::sounds::{Song, dressed, kinds as kinds_of};
 use super::super::turned::knobs;
 use super::super::{piece_of, song};
 use crate::pattern::form::Line as Curve;
@@ -176,7 +177,10 @@ fn a_sound_is_a_phrase_and_is_rewritten_like_one() {
         (then("(nudge nonsense 1)"), "has no `nonsense`"),
         (then("(back-to other)"), "stays on its instrument"),
         (with(bar).replace("(fold 0.1)", "(fold 3)"), "goes from"),
-        (with(bar).replace("(fold 0.1)", "(pan 3)"), "has no (pan 3)"),
+        (
+            with(bar).replace("(fold 0.1)", "(feet 3)"),
+            "has no (feet 3)",
+        ),
         (
             with(bar).replace("yoi", "grand"),
             "an instrument and a phrase",
@@ -185,6 +189,84 @@ fn a_sound_is_a_phrase_and_is_rewritten_like_one() {
         let said = song("t", &page, shelf).map(|_| ()).unwrap_err().to_string();
         assert!(said.contains(why), "{why}: {said}\n{page}");
     }
+}
+
+/// What moves can be rewritten as what stands still can: it goes on moving, so much
+/// further or so many times itself, and a rule may say so again and again.
+#[test]
+fn what_moves_can_be_rewritten() {
+    let page = |first: &str, edits: &str| {
+        format!(
+            "(use \"rewriting\") (phrase yoi (smooth-growl {first}))
+             (phrase bar (section 1 full 0.8 (growl (tune (d2 1) (d2 3))) (drums (grid (kick \"X-------X-------\"))) (lead (tune (1 2) (- 2)))))
+             (song t (bpm 120) (key d minor) (players (growl yoi) (drums tr808) (lead cello)) bar {edits} bar)"
+        )
+    };
+    // (The second bar, an eighth at a time.)
+    let second = |page: &str| -> Vec<f32> {
+        let p = piece_of("test", 0, page.to_owned()).unwrap_or_else(|e| panic!("{e}\n{page}"));
+        let turned = (0..p.score.parts().len()).flat_map(|k| p.score.turned(k));
+        let line = turned.into_iter().find(|t| t.word == "fold").unwrap();
+        let at = |k: i64| Q::bars(17 + 2 * k).over(Q::bars(16)).unwrap();
+        (0..8).map(|k| line.at(at(k)).unwrap()).collect()
+    };
+    let near = |a: &[f32], b: &[f32]| a.iter().zip(b).all(|(a, b)| (a - b).abs() < 2e-3);
+    for way in [
+        "(ramp 1 0 0.4)",
+        "(ramp whole 0.1 0.4)",
+        "(shape 0.1 (0.2 0.4))",
+        "(ripple 1/3 0.1 0.4)",
+        "(hit-by kick 0.1 0.4)",
+        "(hit-by kick 0.1 0.4 1)",
+        "(while lead 0.1 0.4)",
+        "(+ (while lead 0 0.2) (hit-by kick 0 0.2))",
+        "(* 1/2 (ripple 1 0 0.8))",
+        "(+ 0.1 (* 1/3 (ripple 1 0 0.8)))",
+    ] {
+        let is = |edits: &str, by: f32, times: f32| {
+            let own = second(&page(
+                "(fold 0)",
+                &format!("(rewrite yoi (set fold '{way}))"),
+            ));
+            assert!(own.iter().any(|x| *x != own[0]), "{way}: {own:?}");
+            let want: Vec<f32> = own.iter().map(|x| times * x + by).collect();
+            let got = second(&page(&format!("(fold {way})"), edits));
+            assert!(near(&got, &want), "{way} {edits}: {got:?}, not {want:?}");
+        };
+        is(&format!("(rewrite yoi (set fold {way}))"), 0.0, 1.0);
+        is("(rewrite yoi (nudge fold 0.1))", 0.1, 1.0);
+        is("(rewrite yoi (nudge fold 0.1) (nudge fold 0.2))", 0.3, 1.0);
+        is(
+            "(rewrite yoi (times fold 1/2) (times fold 3/5) (nudge fold -0.1))",
+            -0.1,
+            0.3,
+        );
+    }
+    // Past its end it stops there, as a number does.
+    let far = second(&page(
+        "(fold (while lead 0.1 0.5))",
+        "(rewrite yoi (nudge fold 0.7))",
+    ));
+    assert!(
+        near(&far, &[0.8, 0.8, 0.8, 0.8, 1.0, 1.0, 1.0, 1.0]),
+        "{far:?}"
+    );
+    // What piles up is one number, and is said so on the page.
+    let said = piece_of(
+        "test",
+        0,
+        page(
+            "(fold (while lead 0.1 0.5))",
+            "(rewrite yoi (nudge fold 0.1)) bar (rewrite yoi (nudge fold 0.1))",
+        ),
+    )
+    .unwrap();
+    let last = said.versions.iter().rfind(|v| v.phrase == "yoi").unwrap();
+    assert!(
+        last.text.contains("(+ 0.2 (while lead 0.1 1/2))"),
+        "{}",
+        last.text
+    );
 }
 
 /// Two songs of a style are heard with a few numbers between them. However few
@@ -808,14 +890,17 @@ fn a_sound_can_become_a_kind_of_its_instrument() {
     };
     for (name, line) in kinds.unwrap() {
         let name = name.replace(',', "").replace(' ', "-");
-        let text = made(&format!("(turned-into {name})")).unwrap();
-        assert!(text.contains("(level -1)"), "{text}");
-        for (word, from, to) in *line {
-            let said: Vec<&str> = text.split(&format!("({word} ")).skip(1).collect();
-            assert_eq!(said.len(), 1, "{name}, {word}: {text}");
-            let to_: f32 = said[0].split(')').next().unwrap().parse().unwrap();
-            let (a, b) = (from.min(*to) - 0.051, from.max(*to) + 0.051);
-            assert!((a..=b).contains(&to_), "{name}, {word}: {text}");
+        // (By its name alone, too.)
+        for text in [made(&format!("(turned-into {name})")), made(&name)] {
+            let text = text.unwrap();
+            assert!(text.contains("(level -1)"), "{text}");
+            for (word, from, to) in *line {
+                let said: Vec<&str> = text.split(&format!("({word} ")).skip(1).collect();
+                assert_eq!(said.len(), 1, "{name}, {word}: {text}");
+                let to_: f32 = said[0].split(')').next().unwrap().parse().unwrap();
+                let (a, b) = (from.min(*to) - 0.051, from.max(*to) + 0.051);
+                assert!((a..=b).contains(&to_), "{name}, {word}: {text}");
+            }
         }
     }
     let said = made("(turned-into nonsense)").unwrap_err();
@@ -849,6 +934,84 @@ fn a_way_is_hit_as_hard_as_the_stroke() {
     );
     // A drum that is not on the tape hits nobody.
     near("(hit-by snare 0.1 0.5)", tape, beats, &[0.1; 6]);
+}
+
+/// Every kind of every row is told by its name alone, whatever the books call so;
+/// but what the page itself calls so goes before it, if it is an edit.
+#[test]
+fn a_kind_is_a_word_in_a_rewrite_of_its_sound() {
+    let made = |row: &str, edit: &str, before: &str| {
+        let page = format!(
+            "{before} (phrase s ({row})) (song t (bpm 120) (key d minor) (players (x s) (lead cello))
+               (section 1 full (lead (tune (1 4)))) (rewrite s {edit}) (section 1 full (lead (tune (1 4)))))"
+        );
+        let song = song("t", &page, shelf).map_err(|e| e.to_string())?;
+        Ok::<_, String>(song.versions.last().unwrap().text.clone())
+    };
+    let mut wrong = Vec::new();
+    for (row, _) in all() {
+        let word = row.replace(' ', "-");
+        for (kind, line) in kinds_of(&word) {
+            match made(&word, &kind, "(use \"rewriting\")") {
+                Ok(text) if line.iter().all(|l| text.contains(&format!("({} ", l.0))) => {}
+                got => wrong.push(format!("{word}, {kind}: {got:?}")),
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{}: {wrong:#?}", wrong.len());
+    let (row, kind) = ("long-808", kinds_of("long-808")[0].0.clone());
+    for own in [
+        format!("(phrase {kind} (set drive 9))"),
+        format!("(op {kind} (m) here (set drive 9 m))"),
+    ] {
+        let text = made(row, &kind, &own).unwrap();
+        assert!(text.contains("(drive 9)"), "{own}: {text}");
+    }
+    let tune = made(row, &kind, &format!("(phrase {kind} (tune (1 4)))")).unwrap();
+    assert!(!tune.contains("tune"), "{tune}");
+}
+
+/// An edit that wants more than an instrument has gets what there is; the page says
+/// so, and the way back begins there.
+#[test]
+fn a_rule_ends_where_its_word_does() {
+    let bar = "(section 1 full (growl (tune (d2 4))))";
+    let texts = |edits: &[&str]| -> Vec<String> {
+        let each: String = edits
+            .iter()
+            .map(|e| format!("(rewrite yoi {e}) {bar} "))
+            .collect();
+        let page = format!(
+            "(phrase yoi (smooth-growl (drive 4) (level 2)))
+             (song t (bpm 120) (key d minor) (players (growl yoi)) {bar} {each})"
+        );
+        let p = piece_of("test", 0, page).unwrap();
+        p.versions.iter().map(|v| v.text.clone()).collect()
+    };
+    let got = texts(&["(nudge drive 40)", "(nudge drive -3)", "(nudge level -90)"]);
+    assert!(got[0].contains("(drive 24)"), "{got:?}");
+    assert!(got[1].contains("(drive 21)"), "{got:?}");
+    assert!(got[2].contains("(level -60)"), "{got:?}");
+}
+
+/// What a sound has a word at is asked for by its bare name, as it is set: what it
+/// says, or what the instrument has by itself.
+#[test]
+fn a_knob_is_asked_for_by_name() {
+    let made = |op: &str| {
+        let page = format!(
+            "(op gentler (m) here {op}) (phrase yoi (smooth-growl (drive 4)))
+             (song t (bpm 120) (key d minor) (players (growl yoi)) (section 1 full (growl (tune (d2 4))))
+               (rewrite yoi (gentler)) (section 1 full (growl (tune (d2 4)))))"
+        );
+        piece_of("test", 0, page).map(|p| p.versions.last().unwrap().text.clone())
+    };
+    let half = made("(set drive (* 1/2 (knob drive m)) m)").unwrap();
+    assert!(half.contains("(drive 2)"), "{half}");
+    let own = made("(set drive (knob drive (called m)) m)").unwrap();
+    assert!(!own.contains("(drive 4)"), "{own}");
+    let said = made("(set drive (knob nonsense m) m)").unwrap_err();
+    assert!(said.contains("has no `nonsense` to set"), "{said}");
 }
 
 /// The strip of the first part of a page in which a growl is set so, and its sound.
@@ -923,18 +1086,95 @@ fn a_strip_moves_as_it_is_written() {
     near(room, &[(4.0, from + 10.0), (8.0, from + 20.0)], 0.1);
     near(&s.highpass, &[(0.0, 50.0), (4.0, 200.0), (8.0, 800.0)], 8.0);
     near(&s.lowpass, &[(4.0, 3_000.0)], 1.0);
+    // From side to side and back, all of them; and out from the middle.
+    let s = stripped("(pan (ripple 2 -1 1))", "", scene).unwrap();
+    near(
+        &s.pan.unwrap(),
+        &[(0.0, -1.0), (2.0, 0.0), (4.0, 1.0), (6.0, 0.0)],
+        0.02,
+    );
+    near(
+        &s.wide.unwrap(),
+        &[(0.0, 0.0), (2.0, s.track.width), (4.0, 0.0)],
+        0.03,
+    );
+    near(
+        &s.gain.unwrap(),
+        &[(0.0, 3.01), (2.0, 0.0), (4.0, 3.01)],
+        0.1,
+    );
+    let s = stripped("", "(wide (ramp 2 0 2)) (pan 0.5)", scene).unwrap();
+    near(
+        &s.wide.unwrap(),
+        &[(0.0, 0.0), (4.0, 1.0), (7.9, 1.97)],
+        0.02,
+    );
+    assert!(s.gain.is_none(), "who stands still is as loud as ever");
     // Still ones are where they always were.
     let still = stripped("(level 3) (room -12) (cut 90)", "", scene).unwrap();
     assert!(still.gain.is_none() && still.track.room == Some(-12.0));
     for (player, sound, why) in [
         ("(level (ramp 1 0 40))", "", "goes from -60 to 24, not 40"),
-        ("(pan (ripple 1 -1 1))", "", "should be a number"),
+        ("(pan (ripple 1 -2 1))", "", "goes from -1 to 1, not -2"),
         ("(place (ripple 1 0 1) 1 1)", "", "should be a number"),
         ("", "(top 9)", "goes from 200 to 18000"),
     ] {
         let said = stripped(player, sound, scene).map(|_| ()).unwrap_err();
         assert!(said.contains(why), "{player}{sound}: {said}");
     }
+}
+
+/// The power of the left side of a song's bars, and of the right, and of what is not
+/// the same on both (dB).
+fn sided(player: &str, settings: &str, more: &str, bars: std::ops::Range<usize>) -> [f64; 3] {
+    let page = format!(
+        "(song t (bpm 120) (key d minor) {more} (players (x {player} {settings}))
+         (section 4 full (x (loop (hold 1)))))"
+    );
+    let audio = render(&piece_of("test", 0, page).unwrap().score, 0.0).unwrap();
+    let bar = audio.len() / 8;
+    let part = &audio[2 * bar * bars.start..2 * bar * bars.end];
+    let db = |of: &dyn Fn(&[f32]) -> f32| {
+        let sum: f64 = part.chunks(2).map(|x| f64::from(of(x)).powi(2)).sum();
+        10.0 * (sum / (part.len() / 2) as f64 + 1e-12).log10()
+    };
+    [db(&|x| x[0]), db(&|x| x[1]), db(&|x| (x[0] - x[1]) / 2.0)]
+}
+
+/// Who goes from one side to the other is heard on the one and then on the other,
+/// and about as loud in between: with a room around them, and on a stage.
+#[test]
+fn a_player_crosses_from_side_to_side() {
+    let all = |s: [f64; 3]| 10.0 * (10f64.powf(s[0] / 10.0) + 10f64.powf(s[1] / 10.0)).log10();
+    for more in ["", "(stage)"] {
+        let still = sided("supersaw-pad", "", more, 1..3);
+        let way = "(pan (ramp 4 -1 1))";
+        let [first, middle, last] =
+            [0..1, 1..3, 3..4].map(|bars| sided("supersaw-pad", way, more, bars));
+        println!("{more}: still {still:.1?}, crossing {first:.1?} {middle:.1?} {last:.1?}");
+        assert!((still[0] - still[1]).abs() < 2.0, "{still:?}");
+        assert!(
+            first[0] - first[1] > 4.0 && last[1] - last[0] > 4.0,
+            "{more}"
+        );
+        for s in [middle, last] {
+            assert!(
+                (all(s) - all(still)).abs() < 2.5,
+                "{more}: {s:?}, {still:?}"
+            );
+        }
+    }
+}
+
+/// `wide` is heard: nothing is left of what differs from side to side, or more.
+#[test]
+fn a_player_grows_wide() {
+    let of = |wide: &str| sided("supersaw-pad", wide, "", 1..3)[2];
+    let (shut, own, open) = (of("(wide 0)"), of("(wide 1)"), of("(wide 2)"));
+    let moved = of("(wide (ramp 1 0 2))");
+    println!("side: {shut:.1} shut, {own:.1} own, {open:.1} open, {moved:.1} opened");
+    assert!(shut < own - 6.0 && open > own + 2.0, "{shut} {own} {open}");
+    assert!((moved - open).abs() < 1.0, "{moved} {open}");
 }
 
 /// A scene whose players all step back is as much quieter to who balances the
@@ -957,6 +1197,148 @@ fn a_level_that_moves_is_heard_in_the_scenes() {
         "the second scene against the first: {even:.1} dB, and {down:.1} once it has gone down"
     );
     assert!(down < even - 2.0, "{even:.1} {down:.1}");
+}
+
+/// A scene swings as it says, a machine and somebody at a kit, and the next one as
+/// the song does again.
+#[test]
+fn a_scene_swings_as_it_says() {
+    for kit in ["tr808", "tight-kit"] {
+        let bar = "(drums (loop (grid (hats \"xxxxxxxxxxxxxxxx\"))))";
+        let page = format!(
+            "(song t (bpm 100) (key d minor) (players (drums {kit}))
+             (section 2 full {bar}) (section 2 full (swing 66) {bar}) (section 2 full {bar}))"
+        );
+        let p = piece_of("test", 0, page).unwrap();
+        let Part::Voiced { voice, .. } = &p.score.parts()[0].1 else {
+            panic!("no kit");
+        };
+        let mut late = [(0.0, 0); 3];
+        for (at, _, _) in voice.placed() {
+            // (How far behind its own sixteenth: every second one is asked.)
+            let step = 16.0 * at.to_f64();
+            let own = (step - 0.15).round();
+            let scene = (own / 32.0).floor() as usize;
+            if (own as i64) % 2 == 1 && scene < 3 {
+                late[scene].0 += step - own;
+                late[scene].1 += 1;
+            }
+        }
+        let late = late.map(|(sum, many)| sum / f64::from(many.max(1)));
+        println!("{kit}: {late:.2?} of a sixteenth late");
+        assert!(
+            late[0].abs() < 0.12 && late[2].abs() < 0.12,
+            "{kit}: {late:?}"
+        );
+        assert!((late[1] - 0.32).abs() < 0.12, "{kit}: {late:?}");
+    }
+}
+
+/// A scene can go half as fast over the song's own clock, chords and rewritings and
+/// all, and in triplets; and the next one goes as the song does.
+#[test]
+fn a_scene_has_a_pace_of_its_own() {
+    let page = |says: &str| {
+        format!(
+            "(use \"rewriting\") (phrase way (chords (1 4) (5 4))) (phrase t (tune (1 1) (2 1) (3 2)))
+             (song t (bpm 120) (key d minor) (players (lead cello) (sub long-808) (drums tr808))
+               (section 6 full {says} (over (loop way)) (lead (loop t)) (sub (low (low (loop (roots way)))))
+                 (drums (loop (grid (kick \"X-------X-------\")))) (at 2 (rewrite t (moved 1))))
+               (section 2 full (lead (loop t))))"
+        )
+    };
+    let heard = |says: &str, who: &str| -> Vec<(f64, f32)> {
+        let s = song("t", &page(says), shelf).unwrap();
+        assert_eq!(s.music.len.0, Q::bars(8), "{says}");
+        let mut all: Vec<(f64, f32)> = (s.music.events.iter())
+            .filter(|e| e.part.as_deref() == Some(who))
+            .filter_map(|e| match e.what {
+                What::Note { pitch, .. } => Some((e.at.to_f64(), pitch)),
+                What::Hit { .. } => Some((e.at.to_f64(), 0.0)),
+                _ => None,
+            })
+            .collect();
+        all.sort_by(|a, b| a.0.total_cmp(&b.0));
+        all
+    };
+    for (says, speed) in [
+        ("(pace 1/2)", 0.5),
+        ("(pace 2/3)", 2.0 / 3.0),
+        ("(pace 3/2)", 1.5),
+    ] {
+        for who in ["lead", "sub", "drums"] {
+            let scene = |all: Vec<(f64, f32)>, to: f64| -> Vec<(f64, f32)> {
+                all.into_iter().filter(|n| n.0 < to - 1e-6).collect()
+            };
+            // (What the song's own bars would have had, as far as the scene gets.)
+            let own: f64 = 6.0 * speed;
+            let mut plain = heard("", who);
+            if own > 6.0 {
+                plain = heard("", who).into_iter().filter(|n| n.0 < 6.0).collect();
+            }
+            let plain = scene(plain, own.min(6.0));
+            let got = scene(heard(says, who), own.min(6.0) / speed);
+            assert_eq!(got.len(), plain.len(), "{says} {who}: {got:?} {plain:?}");
+            for (a, b) in got.iter().zip(&plain) {
+                assert!(
+                    (a.0 * speed - b.0).abs() < 1e-3 && a.1 == b.1,
+                    "{says} {who}: {a:?} {b:?}"
+                );
+            }
+        }
+        // The next scene is as it ever was, but for how far the tune has got.
+        let after = |says: &str| -> Vec<f64> {
+            let all = heard(says, "lead").into_iter();
+            all.map(|n| n.0).filter(|t| *t >= 6.0 - 1e-6).collect()
+        };
+        assert_eq!(after(says), after(""), "{says}");
+    }
+    let s = song("t", &page("(pace 1/2)"), shelf).unwrap();
+    assert_eq!(
+        s.versions[0].from, 2.0,
+        "the second bar of its own is the third there is"
+    );
+    for (says, why) in [
+        ("(pace 5/7)", "1/2, 2/3, 3/4, 4/3, 3/2 or 2"),
+        ("(pace 3/4)", "a number of bars that 4 goes into"),
+        ("(pace 2) (pace 2)", "says `pace` once"),
+        ("(bpm 63)", "(pace 1/2) is the nearest"),
+        ("(bpm 170)", "(pace 3/2) is the nearest"),
+    ] {
+        let said = song("t", &page(says), shelf).map(|_| ()).unwrap_err();
+        assert!(said.to_string().contains(why), "{says}: {said}");
+    }
+}
+
+/// A scene can be louder or quieter as a whole, and nobody evens it out again.
+#[test]
+fn a_scene_is_as_loud_as_it_says() {
+    let made = |says: &str| {
+        let scene = "(growl (tune (d2 16))) (lead (tune (1 16)))";
+        let page = format!(
+            "(song t (bpm 120) (key d minor) (players (growl smooth-growl) (lead cello))
+             (section 4 full 0.8 {scene}) (section 4 full 0.8 {says} {scene}))"
+        );
+        piece_of("test", 0, page)
+    };
+    let second = |says: &str| {
+        let audio = render(&made(says).unwrap().score, 0.0).unwrap();
+        let half = audio.len() / 4 * 2;
+        let power =
+            |a: &[f32]| a.iter().map(|x| f64::from(*x).powi(2)).sum::<f64>() / a.len() as f64;
+        10.0 * (power(&audio[half..]) / power(&audio[..half])).log10()
+    };
+    let (even, down) = (second(""), second("(louder -8)"));
+    println!("the second scene: {even:.1} dB, and {down:.1} where it is to be 8 less");
+    assert!(down < even - 5.0, "{even:.1} {down:.1}");
+    for (says, why) in [
+        ("(louder 40)", "louder goes from -24 to 6, not 40"),
+        ("(louder 1) (louder 2)", "says `louder` once"),
+        ("(swing 90)", "swing goes from 50 to 75, not 90"),
+    ] {
+        let said = made(says).map(|_| ()).unwrap_err();
+        assert!(said.contains(why), "{says}: {said}");
+    }
 }
 
 /// What a player's level is worth to a scene is the mean of it over each note, not

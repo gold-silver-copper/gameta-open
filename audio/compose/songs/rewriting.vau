@@ -236,7 +236,7 @@
   (let got (eval (nth ways k) there))
   (if got got (if (< k (count ways)) (either-from ways (+ k 1) there) 0)))
 (op chord-for (bar from close not-this nor-this never) here
-  (let rests (resting bar 0))
+  (let rested-on (resting bar 0))
   (let long-ones (resting bar 1))
   (let all-asked (resting bar 2))
   (let x (root-of not-this))
@@ -244,10 +244,10 @@
   (if close
     (either (sought all-asked from 1 0 x y never) (sought all-asked from 1 0 0 0 never)
             (sought all-asked from 1 1 x y never) (sought all-asked from 1 1 0 0 never)
-            (sought rests from 1 0 x y never) (sought rests from 1 0 0 0 never) (sought rests from 1 1 0 0 never) (sought rests from 1 1 0 0 0))
+            (sought rested-on from 1 0 x y never) (sought rested-on from 1 0 0 0 never) (sought rested-on from 1 1 0 0 never) (sought rested-on from 1 1 0 0 0))
     (either (sought all-asked from 1 0 x y never) (sought long-ones from 1 0 x y never)
             (sought all-asked from 1 0 0 0 never) (sought long-ones from 1 0 0 0 never)
-            (sought rests from 1 0 x y never) (sought rests from 1 0 0 0 never) (sought rests from 1 1 0 0 never) (sought rests from 1 1 0 0 0))))
+            (sought rested-on from 1 0 x y never) (sought rested-on from 1 0 0 0 never) (sought rested-on from 1 1 0 0 never) (sought rested-on from 1 1 0 0 0))))
 ; (0 is none.)
 (op root-of (chord) here (if (is chord 0) 0 (eval (called chord) here)))
 ; A chord with all these notes, a seventh one if `sevens`, and none of three.

@@ -163,6 +163,11 @@ pub const COMMON: &[(&str, &str, &str)] = &[
         "Db",
         "how loud the clap and hand drums sit in the kit",
     ),
+    (
+        "scoop",
+        "Ratio",
+        "how far from under a note it is come to, times its player's own",
+    ),
     ("release", "Ratio", "how long it takes to go, times its own"),
     (
         "spread",
