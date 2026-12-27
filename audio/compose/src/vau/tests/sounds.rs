@@ -628,30 +628,22 @@ fn no_bass_is_brighter_than_the_growl_he_knows() {
 
 /// Rows with kinds that are not as loud as they are yet, each to be levelled in its
 /// own instrument. This list only gets shorter: a row that is even is taken off it.
-const UNEVEN: [&str; 36] = [
-    "bansuri",
+const UNEVEN: [&str; 24] = [
     "bassgtr",
     "boom-kick",
     "bowed-low",
     "cello",
-    "chant",
-    "choir",
     "clavinet",
     "clean",
     "clean-keys",
-    "deejay",
     "double-bass",
     "dull-hat",
     "epiano",
-    "gaida",
     "garage-kit",
     "hard-kick",
-    "howl",
     "kanun",
     "kit",
     "low-clap",
-    "monks",
-    "oboe",
     "pipe-pad",
     "pipes",
     "punch-kick",
@@ -659,12 +651,8 @@ const UNEVEN: [&str; 36] = [
     "tight-kit",
     "tonewheels",
     "tr909",
-    "trombone",
-    "trumpet",
-    "tuba",
     "viola",
     "violin",
-    "witch-voice",
 ];
 
 /// How much louder or quieter than itself a kind may be (dB).
