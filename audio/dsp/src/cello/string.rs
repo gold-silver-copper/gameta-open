@@ -373,6 +373,11 @@ impl Str {
         near + (next - near) * (x - k as f32)
     }
 
+    /// How much of a wave of `freq` Hz its top lets by, once over.
+    pub fn rounds(&self, freq: f32) -> f32 {
+        self.top.gain_at(TAU * freq / self.rate)
+    }
+
     /// See [`super::Cello::age`].
     pub fn age(&mut self, age: f32) {
         let age = if age.is_finite() { age.clamp(-1.0, 1.0) } else { 0.0 };
@@ -698,6 +703,15 @@ impl Corner {
     /// As it is after `x` has been put in for a long time.
     fn settle(&mut self, x: f32) {
         self.z = ((1.0 - self.b) * x, (self.b - self.a2) * x);
+    }
+
+    /// Its gain at `w` radians a sample.
+    fn gain_at(&self, w: f32) -> f32 {
+        let (s, c) = w.sin_cos();
+        let (s2, c2) = (2.0 * w).sin_cos();
+        // (b (1 + z^-1)^2 over the poles.)
+        let (re, im) = (1.0 + self.a1 * c + self.a2 * c2, self.a1 * s + self.a2 * s2);
+        self.b * 2.0 * (1.0 + c) / (re * re + im * im).sqrt()
     }
 
     /// Its phase delay at `w` radians a sample, in samples.

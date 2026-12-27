@@ -215,10 +215,15 @@ impl Cello {
     /// Its body as loud as `other`'s under `notes` ([`Body::loud`]): which of
     /// them fall on a mode is worth up to 8 dB.
     pub fn as_loud_as(&mut self, other: &Cello, notes: &[(usize, f32, f64)]) {
-        let [own, wanted] = [&self.body, &other.body].map(|b| b.loud(self.rate, notes));
+        let [own, wanted] = [&*self, other].map(|c| c.body.loud(self.rate, &c.strings, notes));
         if own > 0.0 {
             self.body.louder((wanted / own).sqrt());
         }
+    }
+
+    /// Its body `by` times as loud.
+    pub fn louder(&mut self, by: f64) {
+        self.body.louder(by);
     }
 
     /// The strings as old as `age` says: -1 new, 0 as they were made, 1 dead.
