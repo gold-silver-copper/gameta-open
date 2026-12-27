@@ -47,6 +47,12 @@ fn heard(s: &play::Song) -> std::collections::BTreeSet<(i64, String, String)> {
                 format!("{pitch}")
             }
             What::Read(_) => String::new(),
+            // (A rise that is over sooner began where it did: its end tells it.)
+            What::Sweep { up, .. } => {
+                all.insert((step(e.at), who.clone(), format!("sweeps {up}")));
+                all.insert((step(end), who, format!("has swept {up}")));
+                continue;
+            }
             other => {
                 all.insert((step(e.at), who, format!("{other:?} {:?}", e.len)));
                 continue;
@@ -356,6 +362,7 @@ fn every_way_is_heard_at_the_line_and_nowhere_else() {
     for (way, from, to) in [
         ("(upbeat 2 lead)", 3.5, 4.0),
         ("(already 1 drums)", 3.75, 4.0),
+        ("(goes-ahead 4 drums bass)", 3.0, 4.0),
         ("(already 2 bass drums)", 3.5, 4.0),
         ("(closing-in 4 drums)", 3.0, 4.0),
         ("(swells 4 lead)", 3.0, 4.0),
@@ -375,6 +382,7 @@ fn every_way_is_heard_at_the_line_and_nowhere_else() {
         ("(stays-on 2 drums)", 12.0, 12.5),
         ("(hinge 4 lead)", 11.0, 13.0),
         ("(stop-short 2 lead)", 11.0, 12.0),
+        ("(leaves-early 2 bass)", 11.5, 12.0),
     ] {
         let s = sung(&page("", &format!("(seam drop calm {way})")));
         let Some((a, b)) = apart(&plain, &s) else {
@@ -382,6 +390,129 @@ fn every_way_is_heard_at_the_line_and_nowhere_else() {
         };
         assert!(a >= from - 0.02 && b <= to + 0.02, "{way}: {a} to {b}");
     }
+}
+
+/// A guitar may be in the riff to come for a beat or two: whatever a seam gives it
+/// to strike before a line it strikes in the last two beats, or there is nothing
+/// left to come.
+fn a_riff_is_given_away(text: &str) -> Option<String> {
+    let bare = written(&without(text, None).0).unwrap();
+    let s = written(text).unwrap();
+    // (By step and pitch, in a bar from there.)
+    let struck = |s: &play::Song, who: &str, from: f64| -> std::collections::BTreeSet<(i64, i64)> {
+        (s.music.events.iter())
+            .filter(|e| e.part.as_deref() == Some(who))
+            .filter_map(|e| match e.what {
+                What::Note { pitch, .. } => Some((
+                    ((e.at.to_f64() - from) * 16.0).round() as i64,
+                    (pitch * 100.0).round() as i64,
+                )),
+                _ => None,
+            })
+            .filter(|n| (0..16).contains(&n.0))
+            .collect()
+    };
+    for line in edges(&s).iter().skip(1) {
+        for who in ["guitars", "twin"] {
+            let own = struck(&bare, who, line - 1.0);
+            let given = struck(&s, who, line - 1.0);
+            if let Some(n) = given.difference(&own).find(|n| n.0 < 8) {
+                let bar = line + 1.0;
+                return Some(format!(
+                    "{who} are in bar {bar} from step {} before it",
+                    n.0
+                ));
+            }
+        }
+    }
+    None
+}
+
+#[test]
+fn iron_gives_no_riff_away() {
+    let all = pages("living", "iron", 60);
+    let wrong: Vec<_> = (all.iter())
+        .filter_map(|(n, text)| Some(format!("{n}: {}", a_riff_is_given_away(text)?)))
+        .collect();
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+    // Planted: what the listener was given, wherever such a line stands: the riff
+    // of a drop or of a climb all through the bar before it, by both or by one.
+    let mut planted = std::collections::BTreeMap::new();
+    for (n, text) in all.iter().take(30) {
+        for (at, printed) in [
+            ("opening drop", "(closing-in 4 break guitars twin)"),
+            ("air climb", "(closing-in 4 break guitars twin)"),
+            (
+                "air climb",
+                "(goes-ahead 4 twin) (swells 4 break) (leaves-early 4 bass)",
+            ),
+        ] {
+            // (An opening may have the riff already.)
+            let opens = text.split("(phrase ").find(|p| p.starts_with("opening "));
+            if at.starts_with("opening") && opens.is_none_or(|p| p.contains("(guitars ")) {
+                continue;
+            }
+            let Some(from) = text.find(&format!("(seam {at}")) else {
+                continue;
+            };
+            let whole = lists(&text[from..])[0];
+            let spoilt = text.replacen(whole, &format!("(seam {at} {printed})"), 1);
+            let said = a_riff_is_given_away(&spoilt);
+            assert!(said.is_some(), "{n}: {at} {printed}");
+            *planted.entry((at, printed)).or_insert(0) += 1;
+        }
+    }
+    assert!(
+        planted.len() == 3 && planted.values().all(|k| *k > 2),
+        "{planted:?}"
+    );
+}
+
+/// Whoever plays in a seam is lit there, by name and for as long: a page shows
+/// where they are though nobody else sounds.
+#[test]
+fn who_plays_in_a_seam_is_lit_there() {
+    let text = page("(seam calm drop (upbeat 2 lead) (stop-short 1 lead))", "");
+    let p = piece_of("living", 0, text).unwrap();
+    let row =
+        |l: &Lit| p.page.lines().nth(l.line as usize - 1).unwrap()[l.col as usize - 1..].to_owned();
+    let lit: Vec<(f64, f64)> = (p.lit.iter())
+        .filter(|l| l.version.is_none() && row(l).starts_with("(seam "))
+        .filter(|l| l.who.as_deref() == Some("lead"))
+        .map(|l| (l.from, l.to))
+        .collect();
+    assert_eq!(lit, [(3.5, 4.0)]);
+}
+
+/// Hand over hand: one lets go and all the others end the scene; one has begun
+/// the next, with the first of it, while they do.
+#[test]
+fn one_lets_go_and_one_goes_ahead() {
+    let struck = |s: &play::Song, who: &str, from: f64, to: f64| -> Vec<f64> {
+        let mut all: Vec<f64> = (s.music.events.iter())
+            .filter(|e| e.part.as_deref() == Some(who))
+            .filter(|e| matches!(e.what, What::Note { .. } | What::Hit { .. }))
+            .map(|e| e.at.to_f64())
+            .filter(|t| (from..to).contains(t))
+            .map(|t| t - from)
+            .collect();
+        all.sort_by(f64::total_cmp);
+        all
+    };
+    let plain = sung(&page("", ""));
+    let s = sung(&page("", "(seam drop calm (leaves-early 4 bass))"));
+    assert!(!struck(&plain, "bass", 11.0, 12.0).is_empty());
+    assert!(struck(&s, "bass", 11.0, 12.0).is_empty());
+    for who in ["drums", "lead"] {
+        assert_eq!(struck(&s, who, 11.0, 12.0), struck(&plain, who, 11.0, 12.0));
+    }
+    let s = sung(&page("(seam calm drop (goes-ahead 4 bass))", ""));
+    assert_eq!(struck(&s, "bass", 3.0, 4.0), struck(&s, "bass", 4.0, 5.0));
+    assert!(!struck(&s, "bass", 3.0, 4.0).is_empty());
+    assert_eq!(
+        struck(&s, "held", 3.0, 4.0),
+        struck(&plain, "held", 3.0, 4.0)
+    );
 }
 
 #[test]
@@ -873,7 +1004,13 @@ fn early_ones_are_on_the_chords(
         let Some(seam) = seam_before(text, k) else {
             continue;
         };
-        let ways = ["(already ", "(closing-in ", "(swells ", "(asks "];
+        let ways = [
+            "(already ",
+            "(goes-ahead ",
+            "(closing-in ",
+            "(swells ",
+            "(asks ",
+        ];
         let named: Vec<&str> = (lists(&seam[1..seam.len() - 1]).into_iter())
             .filter(|w| ways.iter().any(|x| w.starts_with(x)))
             .flat_map(|w| w.trim_end_matches(')').split_whitespace().skip(2))
@@ -890,7 +1027,13 @@ fn early_ones_are_on_the_chords(
             for n in early {
                 let near = |d: &i32| matches!((d - n.2).rem_euclid(12), 0 | 1 | 11);
                 if !own.iter().any(near) {
-                    return Err(format!("{who} at {} is {} over the root; {seam}", n.1, n.2));
+                    let there =
+                        |n: &&(String, f64, i32)| n.0 == who && (end - 1.0..end).contains(&n.1);
+                    let last: Vec<_> = have.iter().filter(there).map(|n| (n.1, n.2)).collect();
+                    return Err(format!(
+                        "{who} at {} is {} over the root; {seam}; in the scene {own:?}, in its last bar {last:?}",
+                        n.1, n.2
+                    ));
                 }
             }
         }

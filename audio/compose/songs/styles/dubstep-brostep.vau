@@ -62,8 +62,11 @@
 
 ; ---- What differs from song to song ----
 (op an-edge () here
-  (pick '(l (held (loop (low way))) (wind (last 2 (rise 2)))) '(l (held (loop (low way)))) '(l (keys (loop (arp 1/2 way))) (wind (last 2 (rise 2))))
-        '(l (keys (loop (arp 1/2 way)))) '(l (wind (last 2 (rise 2))))))
+  (edge-for-a-seam (pick '(l (held (loop (low way))) (wind (last 4 (rise 4))) (out 2 drums sub held))
+        '(l (held (loop (low way))) (out 2 drums sub))
+        '(l (keys (loop (arp 1/2 way))) (wind (last 4 (rise 4))) (out 2 drums sub keys))
+        '(l (lead (last 1/2 (far (free theme)))) (out 2 drums sub))
+        '(l (held (loop (low way))) (wind (last 4 (rise 4))) (breath 2)))))
 (op an-opening () here
   (pick '(section 8 open ,(nearly 0.34) (over way) (lead (loop (free theme))))
         '(section 8 open ,(nearly 0.38) (over way) (held (build 4 (loop (low way)))) (lead (loop (free theme))))
@@ -81,8 +84,8 @@
 ; (The growl's line is its `retort`; the endings are drawn by an older name.)
 (op a-parting () here
   (reword (if (= (between 1 4) 1)
-    (over-its-sub (pick (a-last-blow (lead (seq (take 6 (loop (free theme))) (free (tune (1 4))))) (wub (seq (rest 24) (wobbled sway (low (low (free (tune (1 8 hard)))))))) (growl (seq (rest 24) (wobbled sway (low (low (free (tune (1 8 hard)))))))))
-          (a-last-blow (wub (seq (take 6 (loop (wobbled sway (low (low (free riff)))))) (wobbled sway (low (low (free (tune (1 8 hard)))))))) (growl (seq (take 6 (loop (wobbled sway (low (low (free reply)))))) (wobbled sway (low (low (free (tune (1 8 hard)))))))))))
+    (over-its-sub (pick (closing-blow (lead (seq (take 6 (loop (free theme))) (free (tune (1 4))))) (wub (seq (rest 24) (wobbled sway (low (low (free (tune (1 8 hard)))))))) (growl (seq (rest 24) (wobbled sway (low (low (free (tune (1 8 hard)))))))))
+          (closing-blow (wub (seq (take 6 (loop (wobbled sway (low (low (free riff)))))) (wobbled sway (low (low (free (tune (1 8 hard)))))))) (growl (seq (take 6 (loop (wobbled sway (low (low (free reply)))))) (wobbled sway (low (low (free (tune (1 8 hard)))))))))))
   (pick
     '(l (section 8 close ,(nearly 0.28) (over (seq (take 7 (loop way)) (chords (1 1)))) (held (leave 4 (till-home (low way) (low (chords (1 1)))))) (lead (leave 4 (loop (free theme))))))
     '(l (section 8 close ,(nearly 0.25) (over (seq (take 7 (loop way)) (chords (1 1)))) (lead (leave 4 (loop (far (free theme)))))))
@@ -197,7 +200,7 @@
     '(l ,(a-falling-in) drop ,@growl-first ,@elsewhere ,wide-and-down ,@(wub-takes 2 4) ,@singing drop ,@further ,short up ,@(growl-takes then-taken 3) ,@stabbed ,@way-out-from)))
   ; (A breath, where there would be three drops on end. The tune over broken chords.)
   (let a-breather '(section 4 still ,(nearly 0.32) (over way) (keys (loop (arp 1 way))) (lead (loop (far (free theme))))))
-  (each-seam two-or-none (seamed (named-scenes '(page
+  (each-seam two-or-none (seams-along (scenes-named '(page
     ; brostep: what one of the two takes, the other gives up
     (use "forms")
     (use "bending")

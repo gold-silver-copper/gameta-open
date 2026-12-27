@@ -197,11 +197,23 @@ pub(super) fn held_over(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> 
 }
 
 /// `(only-left 1 hats lead)`: for the last beat nobody but those; and if it
-/// names nobody, a stop, in which the hall is heard.
-pub(super) fn only_left(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
+/// names nobody, a stop, in which the hall is heard. `(silent-are 4 guitars)`:
+/// for the last four beats those are silent, and everybody else plays on.
+pub(super) fn only_left(
+    ev: &mut Eval,
+    call: &Node,
+    x: &[Node],
+    here: &Here,
+    but: bool,
+) -> R<Value> {
     let (len, left) = beats(ev, call, x, here)?;
     let left = players(ev, left)?;
-    let what = if left.is_empty() {
+    let what = if but {
+        if left.is_empty() {
+            return call.fault("(silent-are beats player...)");
+        }
+        What::Out(left.into())
+    } else if left.is_empty() {
         What::Hush
     } else {
         let others = ev.song.players.iter().map(|p| p.name.clone());
@@ -271,9 +283,9 @@ pub(super) fn only_for(
     Ok(Value::Music(m))
 }
 
-/// `(one-blow music)`: what is struck in it at the very first, and rings for as
+/// `(first-stroke music)`: what is struck in it at the very first, and rings for as
 /// long as the bars there are.
-pub(super) fn one_blow(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
+pub(super) fn first_stroke(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
     let m = ev.together(x, here)?;
     let mut out = Music::rest(here.world.bars);
     for e in m.events.iter().filter(|e| e.at <= HAIR) {
@@ -398,6 +410,19 @@ pub(super) fn joined(
             len,
             ..t.clone()
         });
+    }
+    // (And whose it is: whoever it gives something to is there, and nowhere in the
+    // scenes, for as long.)
+    let own = |t: &&super::music::Told| t.wrote.is_none() && t.who.is_none();
+    if let Some(t) = seam.told.iter().find(own) {
+        for (who, (from, to)) in given(&seam.events)? {
+            song.told.push(super::music::Told {
+                at: line.plus(from)?,
+                len: to.minus(from)?,
+                who: Some(who),
+                ..t.clone()
+            });
+        }
     }
     Ok(scene)
 }

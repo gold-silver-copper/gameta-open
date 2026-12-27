@@ -42,7 +42,11 @@
 ; and it never says a bar three times running; else another is looked for.
 (op a-haunted-hook (mode least left) here
   (let made (a-hook))
-  (if (+ (< left 1) (* (< (- least 1) (creeping made 1 mode here)) (= (thrice made 1 here) 0))) made (a-haunted-hook mode least (- left 1))))
+  (if (if (+ (< left 1) (* (< (- least 1) (creeping made 1 mode here)) (= (thrice made 1 here) 0))) (if (< left 1) 1 (- 1 (thin made here))) 0) made (a-haunted-hook mode least (- left 1))))
+; (And one that is not thin.)
+(op a-full-hook (left) here
+  (let made (a-hook))
+  (if (if (< left 1) 1 (- 1 (thin made here))) made (a-full-hook (- left 1))))
 (op thrice (sung k there) here
   (if (< 6 k) 0 (+ (* (alike sung k there) (alike sung (+ k 1) there)) (thrice sung (+ k 1) there))))
 (op alike (sung k there) here (is (words-of (written-out (nth sung k) there)) (words-of (written-out (nth sung (+ k 1)) there))))
@@ -77,6 +81,22 @@
     (if (a-rewrite (nth lines k))
       '(e ,@(edits-before what lines (- k 1)) ,@(if (is (nth (nth lines k) 1) what) (tail (nth lines k)) '(e)))
       '(e))))
+; Where the 808 is alone it has its long fall, and that does most before a rise:
+; if it is alone earlier in a song it is so before the last build instead. But
+; it stays where three drops would be left without a breath.
+(op falls-late (lines) here
+  (let early (first-said 'alone lines 1))
+  (let last-rise (last-said 'climb lines (count lines)))
+  (if (if (* early last-rise) (< (+ (drops-beside lines (- early 1) -1) (drops-beside lines (+ early 1) 1)) 3) 0)
+    (item-by-item (vau (l k all) there (if (= k early) '(none) (if (= k last-rise) '(several alone climb) l))) lines)
+    lines))
+(op falls-late-if (it-does lines) here (if it-does (falls-late lines) lines))
+(op first-said (what lines k) here (if (< (count lines) k) 0 (if (is (nth lines k) what) k (first-said what lines (+ k 1)))))
+(op last-said (what lines k) here (if (< k 1) 0 (if (is (nth lines k) what) k (last-said what lines (- k 1)))))
+(op drops-beside (lines k by) here
+  (if (+ (< k 1) (< (count lines) k)) 0
+    (if (+ (is (nth lines k) 'drop) (is (nth lines k) 'feint)) (+ 1 (drops-beside lines (+ k by) by))
+      (if (a-rewrite (nth lines k)) (drops-beside lines (+ k by) by) 0))))
 ; An end with no fade: the hook goes home by itself, and then one blow of
 ; everybody rings out in the hall.
 (op one-last-blow () here
@@ -91,11 +111,13 @@
 ; answered more fully.
 ; (A page that asks for the same chords each time has a name for the asking.)
 (op chords-by (turn mode mark) here (if (+ (is mark 'plain) (is mark 'seven)) '(chorded theme ,turn ,mode ,mark) mark))
+; (Held twice as long it is meant to stand still.)
+(op still-moving (hows) here (if (is (nth hows (count hows)) 'augmented) '(e) '(e (kept-moving drop))))
 (op it-becomes (hows turn mode mark) here
   (if (is mark 'seven)
     ; (Where its chords would be what they were, they are without their sevenths.)
-    '(l (rewrite theme ,@hows) (rewrite way (anew (chorded theme ,turn ,mode seven) (chorded theme ,turn ,mode plain))))
-    '(l (rewrite theme ,@hows) (rewrite way ,(chords-by turn mode mark)))))
+    '(l (rewrite theme ,@hows ,@(still-moving hows)) (rewrite way (anew (chorded theme ,turn ,mode seven) (chorded theme ,turn ,mode plain))))
+    '(l (rewrite theme ,@hows ,@(still-moving hows)) (rewrite way ,(chords-by turn mode mark)))))
 ; The same, and all of it a semitone down.
 (op it-sinks (hows turn mode mark) here
   '(l (rewrite theme ,@hows sunken) (rewrite way ,(chords-by turn mode mark) sunken)))

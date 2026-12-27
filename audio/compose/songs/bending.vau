@@ -8,11 +8,11 @@
 (op next-of ('rule m) here (eval (handed (nth (source rule here) (count (past))) '(quote ,m)) here))
 ; One stroke left out; the end falling to the root and further; the first
 ; half of a bar at half its pace.
-(op opened (which m) here
+(op gapped (which m) here
   (item-by-item (vau (n k all) there (if (= k which) (note-gone n) n)) (source m here)))
 (op sunk (m) here
   (item-by-item (vau (n k all) there (if (= k all) '(,(called (nth (source m here) 1)) ,(note-beats n) (bend -12)) n)) (source m here)))
-(op dragged (m) here '(tune ,@(drawn (source m here) 1 4)))
+(op half-pace (m) here '(tune ,@(drawn (source m here) 1 4)))
 (op drawn (m k left) here
   (let long (* 2 (note-beats (nth m k))))
   (if (< long left)
@@ -61,7 +61,7 @@
 (op follow-by (kind turn) here (if (= turn 0) '(l) '(l (rewrite way (,kind theme ,turn)))))
 ; A word in every hole of a line, as long as the hole is, and nowhere else: on
 ; the root its bar begins on.
-(op answering (line word) here
+(op answering-with (line word) here
   (item-by-item (vau (b k all) there
     (moved (- (eval (first-degree (source b here) here) here) 1)
       (item-by-item (vau (n i of) there
@@ -69,7 +69,7 @@
           '(several ,@(item-by-item (vau (w j more) there '(,(called w) ,(* (note-beats n) (note-beats w)))) word))
           '(- ,(note-beats n)))) (source b here)))) line))
 (op answer-of ('line 'word) here
-  (step '(low (low (free ,(answering (source line here) (source word here))))) here))
+  (step '(low (low (free ,(answering-with (source line here) (source word here))))) here))
 ; The kick of each bar where a line strikes, but not on the snare.
 (op kicked-with ('what m) here
   (let whole (source what here))
@@ -127,7 +127,7 @@
 ; A page whose song has its scenes written out in it, `(section ...)`, with a
 ; phrase for each of them instead, and one for those that are the same: the
 ; first is the `opening`, the last the `leaving`, and between them are calms.
-(op named-scenes (page) here
+(op scenes-named (page) here
   (let lines (nth page (count page)))
   (let found (scenes-found lines 1 '(found first)))
   '(page ,@(each k (- (count page) 1) (nth page k)) ,@(tail found)
@@ -178,7 +178,7 @@
 ; An end that is not a fade: the tune or the bass is left without drums, six bars
 ; of it; and then everybody strikes once, at home, and it rings out with its
 ; mouth still moving.
-(op a-last-blow ('...lines) here
+(op closing-blow ('...lines) here
   '(l (section 8 close ,(nearly 0.7) (over (seq (take 6 (loop way)) (chords (1 2)))) ,@lines
         (drums (seq (rest 24) (grid (kick "X---------------") (crash "X---------------"))))
         (sub (seq (rest 24) (low (low (low (free (tune (1 8 hard)))))))))))
@@ -190,10 +190,13 @@
   (if (says (players-of ending) 'lead) parting
     '(l ,(item-by-item (vau (line k all) there
         (if (if (count line) (is (called line) 'sub) 0) '(sub (seq (take 6 (loop (roots (low (low (low way)))))) ,(nth (nth line 1) 2))) line)) ending))))
-; A scene that nobody leaves before its end, since a seam says who stops; and with
-; somebody under a tune that was alone.
+; What is over a build, and a scene, that nobody leaves before their end, since a
+; seam says who stops; and with somebody under a tune that was alone.
+(op edge-for-a-seam (edge) here
+  (item-by-item (vau (line k all) there
+      (if (says '(all out breath) (called line)) '(none) (if (says '(all wind lead) (called line)) '(wind (last 2 (rise 2))) line))) edge))
 (op left-to-a-seam (scene under-it) here
-  (let whole (item-by-item (vau (line k all) there (if (if (count line) (is (called line) 'out) 0) '(none) line)) scene))
+  (let whole (edgeless scene))
   (if (< (count (players-of whole)) 3) '(section ,@whole ,under-it) whole))
 ; ---- A bar of half-time drums ----
 ; A kick on the one and some more, none under the snare; the snare on three,
