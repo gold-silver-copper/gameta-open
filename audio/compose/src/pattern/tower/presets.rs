@@ -160,11 +160,6 @@ impl Sound {
                 node::Supersaws::new(band::SUPERSAW_LEAD),
                 Some(node::Supersaws::PITCH)
             ),
-            Koto => row!(
-                "koto",
-                node::Hands::new(::synth::instruments::Played::Koto),
-                Some(node::Hands::PITCH)
-            ),
             Wood(p) => row!(p.name, node::Woodwind::new(p), Some(node::Woodwind::PITCH)),
             Hand(p) => row!(p.name(), node::Hands::new(p), Some(node::Hands::PITCH)),
             Sitar => row!(
@@ -177,6 +172,13 @@ impl Sound {
                 node::FmSynth::new(synth::PLUCK),
                 Some(node::FmSynth::PITCH)
             ),
+            Wave(p) => row!(p.preset.name, p, Some(node::WaveSynth::PITCH)),
+            Struck(m) => row!(
+                node::modelled::name_of(m),
+                node::Modelled::new(m),
+                Some(node::Modelled::PITCH)
+            ),
+            Chip(p) => row!(p.name, node::Chip::new(*p), Some(node::Chip::PITCH)),
         }
     }
 }

@@ -23,9 +23,10 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
 use std::sync::Mutex;
 use synth::fx::desk::{Bus, Track as Channel};
-use synth::instruments::Kind;
+use synth::instruments::node::modelled::name_of;
 use synth::instruments::node::wobble::CHARACTERS;
 use synth::instruments::node::{self, Drum, Gabber, Kit, KitPreset, Stroke};
+use synth::instruments::{Kind, Model};
 
 /// The wobble by itself, as loud as the characters it may turn into.
 static BARE: node::WobblePreset = node::WobblePreset {
@@ -937,11 +938,14 @@ fn player(ev: &mut Eval, p: &Node, here: &Here) -> R<Player> {
     Ok(out)
 }
 
+/// The struck synths a page can hire.
+const STRUCK_SYNTHS: [Model; 4] = [Model::Reese, Model::Acid, Model::Stab, Model::Lead];
+
 /// An instrument by its catalogue name, spaces written `-`, and the chair
 /// it sits in.
 pub fn instrument(word: &str) -> Option<(Instrument, Kind)> {
     use Instrument as I;
-    use node::{band, blown, eight, gabber, guitar, kit, pad, struck, sung, tines};
+    use node::{band, blown, chip, eight, gabber, guitar, kit, pad, struck, sung, synth, tines};
     if word == "tape-deck" {
         return Some((I::Deck, Kind::Colour));
     }
@@ -978,6 +982,17 @@ pub fn instrument(word: &str) -> Option<(Instrument, Kind)> {
         "futuregarage-bass" => Some((Sound::Wub(&node::wobble::GROWL), Kind::Bass)),
         "bowed-low" => Some((Sound::BowedLow, Kind::Pad)),
         "dark-bell" => Some((Sound::Bars(&struck::DARK_BELL), Kind::Colour)),
+        "pluck" => Some((Sound::Pluck, synth::PLUCK.kind)),
+        "strings" => Some((
+            Sound::Wave(node::WaveSynth::new(synth::STRINGS)),
+            synth::STRINGS.kind,
+        )),
+        "glass" => Some((
+            Sound::Wave(node::WaveSynth::new(synth::GLASS)),
+            synth::GLASS.kind,
+        )),
+        "acid" => Some((Sound::Acid, synth::ACID.kind)),
+        "triangle-bass" => Some((Sound::Chip(&chip::TRIANGLE_BASS), Kind::Bass)),
         _ => None,
     };
     if let Some((s, k)) = fixed {
@@ -1027,6 +1042,12 @@ pub fn instrument(word: &str) -> Option<(Instrument, Kind)> {
     if let Some(p) = struck::LUTE_PRESETS.iter().find(|p| is(p.name)) {
         return sound(Sound::Lute(*p), Kind::Colour);
     }
+    if let Some(p) = node::played::HANDS.iter().find(|p| is(p.name())) {
+        return sound(Sound::Hand(*p), p.kind());
+    }
+    if let Some(m) = STRUCK_SYNTHS.iter().find(|m| is(name_of(**m))) {
+        return sound(Sound::Struck(*m), m.role());
+    }
     let p = blown::WOOD_PRESETS.iter().find(|p| is(p.name))?;
     sound(Sound::Wood(*p), Kind::Lead)
 }
@@ -1074,6 +1095,13 @@ fn own_level(i: Instrument) -> f32 {
             Sound::Tines(p) => p.name,
             Sound::Choir(p) => p.name,
             Sound::Wood(p) => p.name,
+            Sound::Hand(p) => p.name(),
+            Sound::Wave(p) => p.preset.name,
+            Sound::Struck(m) => name_of(m),
+            Sound::Chip(p) => p.name,
+            Sound::Pluck => "pluck",
+            Sound::Acid => "acid",
+            Sound::Sitar => "sitar",
             Sound::Violin => "violin",
             Sound::Viola => "viola",
             Sound::Cello => "cello",
@@ -1086,7 +1114,6 @@ fn own_level(i: Instrument) -> f32 {
             Sound::SawPad => "supersaw pad",
             Sound::SawLead => "supersaw lead",
             Sound::Wheels => "tonewheels",
-            _ => "",
         },
     };
     // (Measured on held chords, which these are far quieter on than on the
@@ -1106,6 +1133,9 @@ fn own_level(i: Instrument) -> f32 {
         Instrument::Sound(Sound::Pipes) => 4.5,
         // (Struck, and gone: quieter than what is held.)
         Instrument::Sound(Sound::Grand) => 3.0,
+        // (Measured on a bass's riff and on a lead's line, beside the others.)
+        Instrument::Sound(Sound::Acid) => 6.0,
+        Instrument::Sound(Sound::Hand(synth::instruments::Played::Talkbox)) => -5.0,
         // (The 808s of trap drops stand over a plain one.)
         Instrument::Sound(Sound::Eight(p)) if p.name != "808 bass" => 7.0,
         _ => 0.0,
@@ -1133,6 +1163,11 @@ pub fn instruments() -> Vec<String> {
         "dull-hat",
         "bowed-low",
         "dark-bell",
+        "pluck",
+        "strings",
+        "glass",
+        "acid",
+        "triangle-bass",
         "noise",
         "tape-deck",
         "wobble",
@@ -1159,6 +1194,8 @@ pub fn instruments() -> Vec<String> {
     add(struck::LUTE_PRESETS.iter().map(|p| p.name).collect());
     add(blown::BRASS_PRESETS.iter().map(|p| p.name).collect());
     add(blown::WOOD_PRESETS.iter().map(|p| p.name).collect());
+    add(node::played::HANDS.iter().map(|p| p.name()).collect());
+    add(STRUCK_SYNTHS.iter().map(|m| name_of(*m)).collect());
     all
 }
 
@@ -1647,7 +1684,10 @@ fn as_played(song: &Song, plan: &Plan) -> Vec<f32> {
                         | Sound::Violin
                         | Sound::Viola
                         | Sound::Cello
-                        | Sound::Acid,
+                        | Sound::Acid
+                        | Sound::Wave(_)
+                        | Sound::Struck(_)
+                        | Sound::Chip(_),
                     ) => (BASE + SUST_OFF + said + vdb + low + high, dur),
                     Instrument::Sound(Sound::Tone(_) | Sound::Eight(_))
                         if matches!(pl.chair, Kind::Lead | Kind::Pad) =>

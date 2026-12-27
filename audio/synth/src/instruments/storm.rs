@@ -53,6 +53,82 @@ pub fn pick(note: f32, vel: f32, harmony: Option<f32>) -> [(f32, f32, f32); 3] {
     [note, harmony.unwrap_or(note + 7.0), note + 12.0].map(|n| (n, vel, 0.5))
 }
 
+// ---------------------------------------------------------------- turned
+
+/// What a bass, a lead or a pluck here is turned to, from its own sound; each has
+/// some of these.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Turned {
+    /// What it is made of, from its next note: 0 its own, 1 saws, 2 squares, 3
+    /// sines.
+    pub core: u8,
+    /// Factors: how far its filter opens and how sharp it is there, how far apart
+    /// its voices are, how far it opens and shuts by itself, its vibrato, what
+    /// sounds under it, how hard it is driven, how long it rings.
+    pub open: f32,
+    pub sharp: f32,
+    pub spread: f32,
+    pub sway: f32,
+    pub vibrato: f32,
+    pub under: f32,
+    pub drive: f32,
+    pub ring: f32,
+}
+
+impl Turned {
+    pub const OWN: Turned = Turned {
+        core: 0,
+        open: 1.0,
+        sharp: 1.0,
+        spread: 1.0,
+        sway: 1.0,
+        vibrato: 1.0,
+        under: 1.0,
+        drive: 1.0,
+        ring: 1.0,
+    };
+
+    /// What is taken back of what `under` makes it louder by, where that is so many
+    /// times as strong as the rest (its power).
+    fn floor(&self, strong: f32) -> f32 {
+        ((1.0 + strong) / (1.0 + strong * self.under * self.under)).sqrt()
+    }
+
+    /// The same of its wave: a square is louder than a saw, and a sine is not.
+    pub fn even(&self, own: Wave) -> f32 {
+        let loud = |w: Wave| match w {
+            Wave::Saw => 1.0,
+            Wave::Sine | Wave::Triangle => 0.95,
+            Wave::Square | Wave::Pulse(_) => 1.45,
+        };
+        match self.core {
+            0 => 1.0,
+            _ => loud(own) / loud(self.wave(own)),
+        }
+    }
+
+    /// The same of being driven: what is full of overtones is louder for it, and a
+    /// sine hardly.
+    fn pressed(&self) -> f32 {
+        match self.core {
+            3 => 1.0,
+            _ => self.drive.max(1.0).powf(-0.3),
+        }
+    }
+
+    /// The wave it plays, where its own is `own`.
+    pub fn wave(&self, own: Wave) -> Wave {
+        match self.core {
+            1 => Wave::Saw,
+            2 => Wave::Square,
+            3 => Wave::Sine,
+            _ => own,
+        }
+    }
+}
+
+dsp::restore_copy!(Turned);
+
 // ---------------------------------------------------------------- bass
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -130,6 +206,10 @@ pub struct Bass {
     /// How hard it was last struck.
     struck: f32,
     pub level: f32,
+    pub turned: Turned,
+    /// How loud what sounds under it is now: on its way to what it is
+    /// turned to (none: not begun).
+    floor: Option<f32>,
 }
 
 impl Bass {
@@ -163,6 +243,8 @@ impl Bass {
             target: 0.0,
             struck: 0.0,
             level: 0.4,
+            turned: Turned::OWN,
+            floor: None,
         }
     }
 
@@ -189,6 +271,7 @@ impl Bass {
         self.bend_left = 0;
         self.age = 0;
         (self.target, self.struck) = (vel, vel);
+        self.saws.wave = self.turned.wave(Wave::Saw);
         if self.kind == BassKind::Picked {
             self.string.tune(hz(midi), BASS_RING);
             self.string.pulse(0.5 + 0.5 * vel, 0.2, 0.6);
@@ -277,29 +360,49 @@ impl Bass {
                 let x = self.string.run(0.0);
                 let low = self.low.outputs(x).low;
                 let [low, _] = self.press.run([low, low]);
-                let grit = soft(self.grit.outputs(x).high * 6.0);
-                soft(low * 8.0) * 0.3 + self.drive.outputs(grit).low * 0.08
+                let floor = self.floor.get_or_insert(self.turned.under);
+                dsp::glide(floor, self.turned.under, dsp::coef(self.rate, 0.01));
+                let by = Turned {
+                    under: *floor,
+                    ..self.turned
+                };
+                if stride {
+                    self.drive.set(&[BASS_TOP * by.open, 0.7]);
+                }
+                let grit = soft(self.grit.outputs(x).high * 6.0 * by.drive);
+                (soft(low * 8.0) * 0.3 * by.under + self.drive.outputs(grit).low * 0.08)
+                    * by.floor(5.0)
             }
             BassKind::Reese => {
                 let a = self.amp.next(self.target);
                 let fq = self.freq.next(f);
                 if stride {
-                    let wob = 1600.0 + 1000.0 * (t * 1.7).sin();
+                    let by = self.turned;
+                    let wob = 1600.0 + 1000.0 * by.sway * (t * 1.7).sin();
+                    let res = (REESE_RES * by.sharp).clamp(0.0, 0.85);
                     for l in &mut self.ladders {
-                        l.track(&[wob, REESE_RES]);
+                        l.track(&[wob * by.open, res]);
                     }
+                    self.saws.detune = 8.0 * by.spread;
                 }
                 let (l, r) = self.saws.next(fq);
                 let [ll, lr] = &mut self.ladders;
                 let [gl, gr] = &mut self.drives;
-                let sub = self.sine.next(fq) * 0.48;
+                let floor = self.floor.get_or_insert(self.turned.under);
+                dsp::glide(floor, self.turned.under, dsp::coef(self.rate, 0.01));
+                let by = Turned {
+                    under: *floor,
+                    ..self.turned
+                };
+                let sub = self.sine.next(fq) * 0.48 * by.under;
+                let hard = REESE_DRIVE * self.turned.drive;
                 let side = |x: f32, ladder: &mut Ladder, drive: &mut AdaaTanh| {
-                    drive.run(ladder.run(x * 0.6) * REESE_DRIVE) * 0.5 / REESE_DRIVE.tanh()
+                    drive.run(ladder.run(x * 0.6) * hard) * 0.5 / hard.tanh()
                 };
                 let (l, r) = (side(l, ll, gl), side(r, lr, gr));
                 let mid = 0.5 * (l + r) + sub;
                 let wide = self.under.iter_mut().fold(0.5 * (l - r), |x, f| f.run(x));
-                let gain = a * finite(self.level);
+                let gain = a * finite(self.level) * by.floor(3.7) * by.pressed();
                 return ((mid + wide) * gain, (mid - wide) * gain);
             }
         };
@@ -2570,6 +2673,8 @@ pub struct Mono {
     hold: u32,
     vel: f32,
     pub level: f32,
+    own: Wave,
+    pub turned: Turned,
 }
 
 impl Mono {
@@ -2593,6 +2698,8 @@ impl Mono {
             hold: 0,
             vel: 0.0,
             level: 0.16,
+            own: wave,
+            turned: Turned::OWN,
         }
     }
 
@@ -2606,6 +2713,7 @@ impl Mono {
         if !slurred {
             self.freq.set(hz(midi));
             self.age = 0;
+            self.osc.wave = self.turned.wave(self.own);
         }
         self.glide_to = hz(midi);
         self.target = 1.0;
@@ -2635,14 +2743,19 @@ impl Mono {
         if self.age > self.hold {
             self.target = 0.0;
         }
-        let vib =
-            1.0 + 0.006 * (t * 5.5 * std::f32::consts::TAU).sin() * (t * 3.0 - 0.4).clamp(0.0, 1.0);
+        let by = self.turned;
+        let vib = 1.0
+            + 0.006
+                * by.vibrato
+                * (t * 5.5 * std::f32::consts::TAU).sin()
+                * (t * 3.0 - 0.4).clamp(0.0, 1.0);
         let f = self.freq.next(self.glide_to) * vib * self.push;
         let a = self.amp.next(self.target);
-        let x = self.osc.next(f) + 0.4 * self.sub.next(f * 0.5);
+        let x = self.osc.next(f) + 0.4 * by.under * self.sub.next(f * 0.5);
         let cut = 1800.0 + 7500.0 * self.vel * (0.45 + 0.55 * fall(t, 4.0));
-        self.filter.set(&[cut, 1.2]);
-        self.filter.outputs(x).low * a * self.level
+        self.filter
+            .set(&[(cut * by.open).min(0.4 * self.rate), 1.2 * by.sharp]);
+        self.filter.outputs(x).low * a * self.level * by.floor(0.2) * by.even(self.own)
     }
 }
 
@@ -2767,7 +2880,9 @@ dsp::restore_fields!(Bass {
     amp,
     target,
     struck,
-    level
+    level,
+    turned,
+    floor
 });
 dsp::restore_fields!(Mono {
     rate,
@@ -2782,5 +2897,7 @@ dsp::restore_fields!(Mono {
     age,
     hold,
     vel,
-    level
+    level,
+    own,
+    turned
 });
