@@ -471,7 +471,7 @@ const TURNS: [Port<Wobble, Ratio>; 10] = [
 const UNTURNED: (f32, [f32; 10]) = (0.0, [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0]);
 
 /// `own` (or the character asked for) turned as the ports say.
-fn turned(own: Patch, (db, turns): (f32, [f32; 10])) -> Patch {
+pub fn turned(own: Patch, (db, turns): (f32, [f32; 10])) -> Patch {
     let [
         fold,
         throat,
