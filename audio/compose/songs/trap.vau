@@ -92,7 +92,7 @@
 ; (Held twice as long it is meant to stand still.)
 (op still-moving (hows) here (if (is (nth hows (count hows)) 'augmented) '(e) '(e (kept-moving drop))))
 (op it-becomes (hows turn mode mark) here
-  '(l (rewrite theme ,@hows ,@(still-moving hows)) (rewrite way (anew (chorded theme ,turn ,mode ,mark) (chorded theme ,(+ turn 1) ,mode plain) (chorded theme ,(+ turn 2) ,mode seven)))))
+  '(l (rewrite theme ,@hows ,@(still-moving hows)) (rewrite way (anew (chorded theme ,(+ turn 1) ,mode ,mark) (chorded theme ,(+ turn 2) ,mode plain) (chorded theme ,(+ turn 3) ,mode seven)))))
 (op it-sinks (hows turn mode mark) here
   '(l (rewrite theme ,@hows sunken) (rewrite way (chorded theme ,turn ,mode ,mark) sunken)))
 (op it-comes-home (turn mode mark) here
@@ -164,8 +164,8 @@
   (let all (always-there))
   (pick
     '(section ,(if (< bpm 130) 4 8) open ,(warmish 0.24) (over way) ,sings ,@all)
-    '(section 8 open ,(warmish 0.38) (over way) (low808 (seq (rest 28) (take 1 deep))) ,sings (held (loop (low way))) ,@all)
-    '(section 8 open ,(warmish 0.44) (over way) (low808 (seq (rest 24) (take 2 deep))) ,sings (keys (far (loop comping))) ,@all)
+    '(section 8 open ,(warmish 0.38) (over way) (low808 (enters 8 (loop deep))) ,sings (held (loop (low way))) ,@all)
+    '(section 8 open ,(warmish 0.44) (over way) (low808 (enters 7 (loop deep))) ,sings (keys (far (loop comping))) ,@all)
     '(section 8 open ,(warmish 0.47) (over way) ,sings (low808 (loop deep)) ,@all)
     '(section 8 open ,(warmish 0.5) (over way) ,sings (hats (far (loop hat-line))) (held (loop (low way))) ,@all)
     ; (Hot, and yet the low end is what the drop brings.)
