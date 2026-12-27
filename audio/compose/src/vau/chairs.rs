@@ -251,6 +251,29 @@ fn octaves(reach: (f32, f32), least: f32, most: f32, ups: (i64, i64)) -> Option<
         .find(there)
 }
 
+/// `(hired '808s)` (or an instrument's own name): how many of that kin (or that
+/// instrument) are already in the band.
+pub(super) fn hired(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
+    let [who] = x else {
+        return call.fault("(hired who)");
+    };
+    let word = match ev.eval(who, here)? {
+        Value::Code(n) => n.to_string(),
+        _ => String::new(),
+    };
+    if !rows().iter().any(|r| r.name == word || r.kin == word) {
+        return who.fault(format!("`{word}` is no instrument, and nobody's kin"));
+    }
+    let n = (ev.hired.iter())
+        .filter(|h| {
+            rows()
+                .iter()
+                .any(|r| r.name == **h && (r.name == word || r.kin == word))
+        })
+        .count() as i64;
+    Ok(Value::Num(Q::bars(n)))
+}
+
 /// `(octaves-to horn 57 74)`: how many octaves up an instrument has a part between
 /// these two notes, the fewest there are; 9 if in none.
 /// `(octaves-to horn 57 74 69)`: of those in which nothing is over the last, if there

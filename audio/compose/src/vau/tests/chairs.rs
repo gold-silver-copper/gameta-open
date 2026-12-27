@@ -278,3 +278,32 @@ fn a_tape_hears_nobody_louder_than_before() {
     }
     assert!(taped("cello").is_empty() && taped("saw-lead").is_empty());
 }
+
+/// `(hired 'kin)` counts how many of a kin are already in the band, so a second chair can
+/// stay out with `(when (hired 'kin))`.
+#[test]
+fn hired_counts_a_kin_and_a_when_fence_uses_it() {
+    assert_eq!(wrote("(hired '808s)", 0).unwrap(), "a number");
+    assert!(wrote("(hired 'nobody)", 0).is_err());
+    let line = r#"'(l ,(hired '808s) ,(whoever 'sub (except deep-bass reese-bass acid struck-acid struck-reese "only 808s")) ,(hired '808s) ,(whoever 'sub (except 808s (when (hired '808s)) "at most one 808")))"#;
+    let eights: BTreeSet<&str> = rows()
+        .iter()
+        .filter(|r| r.kin == "808s")
+        .map(|r| &*r.name)
+        .collect();
+    for n in 0..80 {
+        let got = wrote(line, n).unwrap();
+        let parts: Vec<&str> = got
+            .trim_start_matches("(l ")
+            .trim_end_matches(')')
+            .split_whitespace()
+            .collect();
+        assert_eq!(parts[0], "0", "before hiring: {got}");
+        assert!(eights.contains(parts[1]), "first should be an 808: {got}");
+        assert_eq!(parts[2], "1", "after hiring one 808: {got}");
+        assert!(
+            !eights.contains(parts[3]),
+            "second must not be an 808: {got}"
+        );
+    }
+}
