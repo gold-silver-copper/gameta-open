@@ -48,6 +48,9 @@ const DIFFUSERS: [f32; 4] = [151.0, 211.0, 307.0, 419.0];
 /// How far each line's length wanders (samples at size 1): slow enough to
 /// stay in tune, enough to smear the modes so nothing rings.
 const WANDER: f32 = 12.0;
+/// How far `STIR` goes in one step of the wander: from none to all in some two
+/// seconds, so that no line is heard to slide.
+const STIRS: f32 = 1.0 / 6_000.0;
 /// The wander moves every this many frames (by under a twentieth of a
 /// sample, so the steps are inaudible), on frames that are multiples of it.
 const STEP: u64 = 16;
@@ -220,7 +223,8 @@ crate::restored! {
     /// (0.1 to 2) scales every length, the room's size; a new size takes hold on
     /// the next frame (every line read anew at its new length: in a tail this
     /// dense that is heard as no click, where a glide in length is heard as a
-    /// slide in pitch). The wander
+    /// slide in pitch). `STIR` is how much of the wander there is: with less, a held
+    /// note swells and fades less, and is louder where it falls on a resonance. The wander
     /// is a function of the absolute frame (engine time: it runs on through a
     /// seek or a loop, as a hardware unit's would), so two reverbs given the same
     /// frames wander alike whatever each was fed. Once its lines are all under
@@ -247,6 +251,9 @@ crate::restored! {
         lows: Shelves,
         highs: Shelves,
         wander: f32,
+        /// How much of the wander there is now, and how much there is to be.
+        stirred: f32,
+        stir: f32,
         /// The sample rate over 44.1 kHz, and the size.
         scale: f32,
         size: f32,
@@ -279,6 +286,7 @@ crate::params!(Reverb {
     LOW_CUT: Hz = Block(20.0, 1_000.0, 200.0),
     FREEZE: Ratio = Block(0.0, 1.0, 0.0),
     SIZE: Ratio = Block(0.1, 2.0, 1.0),
+    STIR: Ratio = Block(0.0, 1.0, 1.0),
 });
 
 impl Reverb {
@@ -325,6 +333,8 @@ impl Reverb {
             lows: Shelves::default(),
             highs: Shelves::default(),
             wander: WANDER,
+            stirred: 1.0,
+            stir: 1.0,
             scale,
             size: 1.0,
             k: (tan(LOW_BAND), tan(HIGH_BAND)),
@@ -441,11 +451,16 @@ impl Reverb {
     fn wander(&mut self, now: u64) {
         let epoch = now / STEP;
         if self.epoch != Some(epoch) {
+            if self.stirred != self.stir {
+                let by = (self.stir - self.stirred).clamp(-STIRS, STIRS);
+                self.stirred += by;
+            }
+            let wander = self.wander * self.stirred;
             let places = self.whole.iter_mut().zip(&mut self.frac);
             for (k, (line, (whole, frac))) in self.lines.iter_mut().zip(places).enumerate() {
                 let phase = (start(k) + epoch as f64 * f64::from(line.rate)).fract() as f32;
                 let t = 2. * phase - 1.;
-                line.delay = line.len + self.wander * 4. * t * (1. - t.abs());
+                line.delay = line.len + wander * 4. * t * (1. - t.abs());
                 (*whole, *frac) = line.ring.place(line.delay);
             }
             self.epoch = Some(epoch);
@@ -496,8 +511,13 @@ impl Part for Reverb {
             }
             self.target = predelay.min(MOST_PREDELAY) * self.rate;
             self.early = early;
+            self.stir = p
+                .get(usize::from(Reverb::STIR.index()))
+                .copied()
+                .unwrap_or(1.0);
             if self.quiet() {
                 self.wait = self.target;
+                self.stirred = self.stir;
             }
         }
     }
