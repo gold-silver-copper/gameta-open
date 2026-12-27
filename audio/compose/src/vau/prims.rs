@@ -11,7 +11,9 @@ use super::tape::{self, Read};
 use super::ways;
 use crate::pattern::time::Q;
 use crate::pattern::tower::Scale;
+use std::collections::HashMap;
 use std::rc::Rc;
+use std::sync::OnceLock;
 use synth::instruments::node::{Drum, sounds::Line};
 
 pub type Prim = fn(&mut Eval, &Node, &[Node], &Here) -> R<Value>;
@@ -454,7 +456,11 @@ const PRIMS: &[(&str, Prim)] = &[
 ];
 
 pub fn named(w: &str) -> Option<Prim> {
-    PRIMS.iter().find(|(n, _)| *n == w).map(|(_, p)| *p)
+    static NAMED: OnceLock<HashMap<&str, Prim>> = OnceLock::new();
+    NAMED
+        .get_or_init(|| PRIMS.iter().copied().collect())
+        .get(w)
+        .copied()
 }
 
 pub fn words() -> impl Iterator<Item = &'static str> {

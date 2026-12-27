@@ -1892,6 +1892,53 @@ fn a_pitch_out_of_all_reason_is_refused() {
     }
 }
 
+/// What stands before operands: whoever names a thing as a built-in word means that
+/// thing; an operator is still called under anything else of its name; and it is as
+/// many steps as ever.
+#[test]
+fn a_word_before_operands_means_what_it_meant() {
+    let asked = |text: &str| {
+        let here = Here {
+            names: Rc::new(Names::default()),
+            world: Rc::new(World::default()),
+        };
+        let mut ev = Eval::new(Box::new(|_| None));
+        ev.learn(WORDS, &here).unwrap();
+        let (node, before) = (read("t", text).unwrap().remove(0), ev.steps());
+        let said = match ev.eval(&node, &here) {
+            Ok(eval::Value::Num(n)) => format!("{n:?}"),
+            Ok(v) => v.kind().to_owned(),
+            Err(f) => f.said,
+        };
+        (said, ev.steps() - before)
+    };
+    let num = |n: i64| format!("{:?}", Q::bars(n));
+    for (text, said, steps) in [
+        // A built-in, and an operand that is one, or is an operator.
+        ("(+ 1 2)", num(3), 4),
+        ("((vau (f) there (f 1 2)) +)", num(3), 8),
+        (
+            "((vau (f) there (f 2)) (vau (x) there (* x x)))",
+            num(4),
+            12,
+        ),
+        // An operand called as one is that operand, and nothing to call.
+        (
+            "((vau (count) there (count '(of a b))) 3)",
+            "count is a number, not an operator".to_owned(),
+            6,
+        ),
+        ("(nonesuch 1)", "no word `nonesuch`".to_owned(), 2),
+    ] {
+        let got = asked(text);
+        assert!(got.0.starts_with(&said), "{text}: {got:?}");
+        assert_eq!(got.1, steps, "{text}: {got:?}");
+    }
+    // (An operator of the word book is still called under a number.)
+    let (under, _) = asked("((vau (low) there (low (tune 1))) 3)");
+    assert_eq!(under, "music");
+}
+
 #[test]
 fn a_form_of_sections_longer_than_any_song_is_refused() {
     let f =
