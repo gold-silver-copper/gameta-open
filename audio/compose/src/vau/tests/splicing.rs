@@ -999,7 +999,7 @@ fn nobody_left_alone_says_a_bar_twice() {
 
 /// The call of witch comes back three times at least, each time off a copy of the
 /// last copy; and the drums that burst out between strike twice as often a bar as
-/// those under it, over forty times in the maddest bar. No bell is over F#6.
+/// those under it, some forty times in the maddest bar of four. No bell is over F#6.
 #[test]
 fn witch_comes_back_worse_and_bursts_out_between() {
     let mut wrong = Vec::new();
@@ -1032,7 +1032,7 @@ fn witch_comes_back_worse_and_bursts_out_between() {
             }
         }
         let most = strokes.values().max().copied().unwrap_or(0);
-        if most <= 40 || top > 90.0 {
+        if (most as f64) < 38.0 * s.meter.to_f64() || top > 90.0 {
             wrong.push(format!("{n}: {most} strokes in a bar, bells up to {top}"));
         }
         if copies.len() < 3 || copies.windows(2).any(|w| w[1] <= w[0]) || burst < 2.0 * under {

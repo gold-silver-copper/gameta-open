@@ -200,7 +200,7 @@
         (snare "--------X-------")
         (hats ,(pick "x---x---x---x---" "x---x---x---x-x-" "--x---x---x---x-")))))))
     (phrase beat
-      (grid (kick ,(join "X-" (pick "x-" "-x" "xx") "----" (pick "X-x-" "--X-" "-xX-") (pick "--x-" "---x" "----") "|" "X-" (pick "x-" "-x") (pick "--x-" "-x--") (pick "X-x-" "--X-" "x-X-") (pick "--x-" "-xx-")))
+      (grid (kick ,(join "X-" (pick "x-" "-x" "xx") "----" (pick "X-x-" "--X-" "-xX-") (pick "--x-" "---x" "----") "|" "X-" (pick "x-" "-x") (pick "--x-" "-x--") (pick "X-x-" "X--x" "x-X-") (pick "--x-" "-xx-")))
         (snare ,(pick "----X--x-x--X---|----X--x-x--X-xx" "----X-xx----X--x|--x-X--x-x--X-x-" "----X--x--x-X--x|----X-x--x--X-xx"))
         (ghost "--x------x----x-")
         (hats "x-x-x-x-x-x-x-x-")))

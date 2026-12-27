@@ -11,8 +11,9 @@ fn heard(number: u64) -> Song {
 }
 
 /// Twenty songs of each world: between two drops there are 32 seconds at the most,
-/// nothing is as hot as the last of them, and nobody plays for no longer than a
-/// bar and a half, but where a song has ended.
+/// nothing is as hot as the last of them, and nowhere is nobody heard for more than
+/// two seconds and a half. (War holds its breath for two bars before its last blow:
+/// about two seconds, as whoever listened to it wanted.)
 #[test]
 fn a_song_keeps_its_drops_near_and_does_not_fall_silent() {
     let mut songs: BTreeMap<String, usize> = BTreeMap::new();
@@ -51,7 +52,7 @@ fn a_song_keeps_its_drops_near_and_does_not_fall_silent() {
         on.sort_by(|a, b| a.0.total_cmp(&b.0));
         let mut to = 0.0f64;
         for (from, end) in on {
-            if from - to > 1.5 * song.meter.to_f64() {
+            if (from - to) * second > 2.5 {
                 wrong.push(format!("{world} {n}: silent from {to:.1} to {from:.1}"));
             }
             to = to.max(end);
