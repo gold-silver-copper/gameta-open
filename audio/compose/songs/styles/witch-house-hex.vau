@@ -26,7 +26,7 @@
   (let reply-line '(upper (loop (low (free reply)))))
   (let the-blow '(l (low808 (loop low-line)) (growl (loop grind))))
   (let edge (pick '(l) '(l (out 4 drums low808 growl)) '(l (out 2 drums low808 growl)) '(l (breath 1))))
-  ; Three sayings of the circle: the spell with a word more, or two; or undone,
+  ; Three turns of the circle: the spell with a word more, or two; or undone,
   ; and then the blow is its rhythm.
   (let word '(one-word-more ,on-by))
   (let undoing (pick '(e mirrored) '(e turned-round) '(e (climbing -1)) '(e (moved -2))))

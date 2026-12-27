@@ -61,8 +61,8 @@
 ; The tune worn to its bones in a room.
 (op room-before (k rooms) here
   (if (is (nth rooms k) '-) '(l) '(l (rewrite theme (anew bare droned turned-round)) ,(nth rooms k))))
-; The scenes after the first are the tune with the edits of `sayings`, the last with none. The
-; chords of all five, found once.
+; The scenes after the first are the tune with the edits of `sayings`, the last
+; with none. The chords of all five, found once.
 (op ways-of (melody sayings shade) here
   (let found (each k 4 (eval '(gloom ,(eval '(then-all ,melody ,@(nth sayings k)) here) ,shade 0) here)))
   '(ways ,(nth found 4) ,@found))
