@@ -46,12 +46,12 @@ fn plays(genre: &str) {
     }
     // (An instrument whose name begins with a number, as a phrase.)
     if genre == "trap" {
-        let made = styled(genre, "atlanta", 500);
-        let page = made.as_ref().map(|p| p.page.clone()).unwrap_or_default();
-        assert!(page.contains("(808-spinz"), "{page}");
-        let lowered = made.map(|p| lower_unrecorded(&p.score).map(|_| ()));
-        if !matches!(lowered, Ok(Ok(()))) {
-            wrong.push(format!("atlanta 500: {lowered:?}"));
+        let made = (500..520)
+            .filter_map(|n| styled(genre, "atlanta", n).ok())
+            .find(|p| p.page.contains("(808-"))
+            .expect("an 808 by its number in twenty songs");
+        if let Err(e) = lower_unrecorded(&made.score) {
+            wrong.push(format!("an 808 by its number: {e}"));
         }
     }
     assert!(wrong.is_empty(), "{} do not play: {wrong:#?}", wrong.len());

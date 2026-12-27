@@ -337,16 +337,20 @@ fn a_slow_trap_has_one_long_glide_or_none() {
         for n in (500..540u64).chain([93_044]) {
             let p = super::styled("trap", style, n).unwrap_or_else(|e| panic!("{style} {n}: {e}"));
             let mut all = long_glides(&p);
-            // (Where there is to be none, an 808 that hangs over a seam and steps
-            // to the chords there is no long glide.)
-            if *some.end() == 0 {
-                all.retain(|g| !is_none(g));
-            }
+            let bar = 240.0 / p.score.chart.bpm.get();
+            let alone = |g: &(f64, f64, f32)| {
+                (p.score.chart.sections.iter()).any(|s| {
+                    let (from, to) = (s.span.from().to_f64() * bar, s.span.to().to_f64() * bar);
+                    s.name.starts_with("still") && (from..to).contains(&g.0)
+                })
+            };
+            // (An 808 that hangs over a seam and steps to the chords there is no long
+            // glide. Where it is alone, each has to be one, if there is to be any.)
+            all.retain(|g| !is_none(g) || *some.end() > 0 && alone(g));
             gliding += usize::from(n < 540 && !all.is_empty());
             if all.len() > 1 {
                 wrong.push(format!("{style} {n}: {} glides", all.len()));
             }
-            let bar = 240.0 / p.score.chart.bpm.get();
             for glide in all {
                 let (from, to, down) = glide;
                 let scenes = &p.score.chart.sections;
