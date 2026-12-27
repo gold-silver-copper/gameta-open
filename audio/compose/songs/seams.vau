@@ -166,8 +166,8 @@
 ; 4 hats)))` is out of a climb into anything, and the first row that fits is
 ; asked; the last is `(r any any ..)`. (`finale` is the scene that is one,
 ; whatever its name.) A way names only who is there to go it; what it is to the
-; ear is its first word. A song takes any that it has not gone yet, and where all
-; are gone never the one it went just now; if nobody can there is no seam.
+; ear is its first word. A song goes no way twice: it takes any that it has not
+; gone yet, and where all are gone, or nobody can, it cuts straight in.
 (op seamed (page rows) here (seams-along (named-scenes page) rows))
 ; (The book writes its page and its choices as if there were no seams: a choice is
 ; drawn by its wording, and to reword one is to draw every song anew. What is
@@ -233,19 +233,13 @@
 (op fits-in (those name) here (if (says those 'any) 1 (says those name)))
 (op ways-between (was is-now lines rows so-far old-cast new-cast tunes) here
   (let last-one (said-between lines (eval (nth was 2) here) (eval (nth is-now 2) here) 'the-finale))
-  (let can (item-by-item (vau (one k n) there (if (= k 1) one (if-any (fitted-ways one old-cast new-cast tunes))))
-      '(can first ,@(ways-for rows (nth was 1) (if last-one 'finale (nth is-now 1)) 1))))
-  (if (< (count can) 2) '(w) (not-yet-said can so-far (between 0 11) 0)))
-(op if-any (ways) here (if (count ways) ways '(none)))
-(op not-yet-said (can so-far turn k) here
-  (let many (- (count can) 1))
-  (let one (nth can (+ 2 (mod (+ turn k) many))))
-  (if (= k many) (not-just-said can (nth so-far (count so-far)) turn 0)
-    (if (says so-far (nth one 1)) (not-yet-said can so-far turn (+ k 1)) one)))
-(op not-just-said (can last-one turn k) here
-  (let many (- (count can) 1))
-  (let one (nth can (+ 2 (mod (+ turn k) many))))
-  (if (if (= k many) 0 (says last-one (nth one 1))) (not-just-said can last-one turn (+ k 1)) one))
+  (let ways (ways-for rows (nth was 1) (if last-one 'finale (nth is-now 1)) 1))
+  (way-that ways (between 0 11) 1 so-far old-cast new-cast tunes))
+; From one of them on, the first that can be gone and is not among these.
+(op way-that (ways turn k gone old-cast new-cast tunes) here
+  (let one (fitted-ways (nth ways (+ 1 (mod (+ turn k) (count ways)))) old-cast new-cast tunes))
+  (if (if (count one) (- 1 (says gone (nth one 1))) 0) one
+    (if (= k (count ways)) '(w) (way-that ways turn (+ k 1) gone old-cast new-cast tunes))))
 ; Who plays in a scene when the song says it: who has a line in it, and who was
 ; joined to it, taken out of it or given another's line since.
 ; And who has a tune in it, whoever that is: a bass may.

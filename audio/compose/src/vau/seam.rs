@@ -519,8 +519,9 @@ fn stand(
         let place = across_it(across, who.as_ref(), line == Q::ZERO);
         for (i, n) in at.into_iter().zip(theirs.events) {
             let Some(e) = events.get_mut(i) else { continue };
-            e.what = n.what;
-            let What::Note { pitch, .. } = &mut e.what else {
+            let was = std::mem::replace(&mut e.what, n.what);
+            let (What::Note { pitch: was, .. }, What::Note { pitch, .. }) = (was, &mut e.what)
+            else {
                 continue;
             };
             let from = line.plus(e.at)?;
@@ -535,6 +536,8 @@ fn stand(
                         5 if whole => 7.0,
                         _ => 12.0,
                     };
+            } else if *pitch < LOW && *pitch < was {
+                *pitch += 12.0;
             }
             if matches!(e.pull, Pull::Of(_) | Pull::In) {
                 e.len = in_them(&ground.chords, *pitch, from, from.plus(e.len)?).minus(from)?;
