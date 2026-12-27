@@ -305,17 +305,7 @@ pub struct Turned {
 impl Turned {
     /// Where it is at `t`.
     pub fn at(&self, t: Q) -> Option<f32> {
-        let pts = self.line.points();
-        let k = pts.partition_point(|p| p.0 <= t);
-        let b = pts.get(k);
-        let Some(a) = k.checked_sub(1).and_then(|k| pts.get(k)) else {
-            return b.map(|b| b.1);
-        };
-        let Some(b) = b else {
-            return Some(a.1);
-        };
-        let along = (t.to_f64() - a.0.to_f64()) / (b.0.to_f64() - a.0.to_f64());
-        Some(a.1 + (b.1 - a.1) * along as f32)
+        self.line.at(t)
     }
 }
 
