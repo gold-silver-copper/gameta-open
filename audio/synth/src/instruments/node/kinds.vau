@@ -1,0 +1,1111 @@
+; What an instrument may sound like where nobody says: of each what is drawn when it is
+; hired, so that no two songs have it alike. A page's rule may ask for a kind by its name.
+; (kinds row ...) or (kinds (row row) ...): of each row
+;   (word 0.1 0.4)        that setting by itself, from here to there;
+;   (one-of (name (word 0.1 0.4) (word 2)) ...)   one of these kinds, its words together:
+;     bright and thin at one end, say, dark and full at the other;
+;   (one-of (columns word word) (name 0.1..0.4 2) ...)   the same as a table;
+;   (one-of (columns-within 0.08 word word) (name 0.3 -0.2) ...)   each that far either way.
+; All of a range is in tune, clean and about as loud: whatever is drawn can stay as it is.
+; What is drawn hangs on a kind's place among the others, how many there are and the first
+; word in it, not on its name: a kind put in between draws every one after it anew.
+; ---- Leads and basses of saws ----
+(kinds supersaw-pad
+  (one-of
+    (its-own (bright -0.1 0.2) (body -0.2 0.3))
+    (hollow (wave 2) (bright -0.7 -0.2) (body 0 0.3))
+    (glass (wave 1) (octave 0.6 1) (bright -0.1 0.3))
+    (reeds (wave 3) (bright -0.5 -0.1) (body -0.9 -0.5))
+    (singing-on-ah (sung 0.7 1) (bright -0.3 0.1) (body -0.4 0))
+    (humming (sung -1 -0.7) (bright -0.9 -0.5))
+    (wind-in-it (wind 0.8 1) (bright 0 0.4))
+    (opening-and-shutting (sway 0.6 1) (bite 0.6 0.9) (bright -0.9 -0.6))
+    (deep-and-dark (bright -1 -0.8) (body 0.3 0.7))
+    (high-strings (octave 0.6 1) (body -1 -0.6) (bright -0.3 0.1)))
+  (spread 0.6 1.4))
+(kinds reese-bass
+  (one-of
+    (its-own (bright -0.5 -0.1) (spread 0.8 1.3))
+    (hollow (core 2) (bright -0.7 -0.3) (spread 0.4 0.8))
+    (a-pair-of-sines (core 3) (spread 1 2) (drive 3 8))
+    (standing-still (sway -1 -0.8) (bright -1 -0.7) (bite -0.5 0))
+    (opening-and-shutting (sway 0.7 1) (bite 0.8 1) (bright -0.1 0.2))
+    (torn-low (drive 9 15) (bright -1 -0.8) (under 0.6 1))
+    (without-its-floor (under 0 0.15) (bright -0.2 0.1) (spread 1.5 2.2))
+    (all-floor (under 2 2.8) (bright -1 -0.7) (spread 0.5 1))))
+(kinds picked-bass
+  (one-of
+    (its-own (bright -0.2 0.2))
+    (clean-fingers (drive -12 -8) (bright -0.5 -0.1))
+    (growling (drive 8 14) (bright 0.3 0.6))
+    (under-a-blanket (bright -1 -0.8) (drive -3 2))
+    (thin-and-wiry (under 0.2 0.4) (bright 0.2 0.5) (drive 0 4))
+    (heavy (under 1.6 2.2) (drive -6 -2) (bright -0.8 -0.5))))
+(kinds square-lead
+  (one-of
+    (its-own (bright -0.5 -0.1) (vibrato 0.7 1.2))
+    (of-saws (core 1) (bright -0.8 -0.4) (under 0 0.2))
+    (a-whistled-one (core 3) (under 0 0.3) (vibrato 0.8 1.6))
+    (nasal (bite 0.6 1) (bright -1 -0.8) (under 0.3 0.8))
+    (still-and-dark (vibrato 0 0.2) (bright -1 -0.85) (under 1.2 1.8))
+    (with-its-octave-under (under 2.2 3) (bright -0.6 -0.3))
+    (alone-open (under 0 0.1) (bright 0 0.2) (vibrato 1.2 1.8))))
+(kinds saw-lead
+  (one-of
+    (its-own (bright -0.5 -0.1) (vibrato 0.7 1.2))
+    (hollow (core 2) (bright -0.7 -0.3) (under 0.4 1))
+    (a-whistled-one (core 3) (under 0 0.3) (vibrato 0.8 1.6))
+    (nasal (bite 0.6 1) (bright -1 -0.8) (under 0.3 0.8))
+    (still-and-dark (vibrato 0 0.2) (bright -1 -0.85) (under 1.2 1.8))
+    (with-its-octave-under (under 2.2 3) (bright -0.6 -0.3))
+    (alone-open (under 0 0.1) (bright 0 0.2) (vibrato 1.2 1.8))))
+(kinds saw-pluck
+  (one-of
+    (its-own (bright -0.4 0) (ring 0.8 1.2))
+    (hollow (core 2) (bright -0.6 -0.2) (ring 0.8 1.4))
+    (a-drop (core 3) (ring 0.7 1.2))
+    (ringing-on (ring 2.2 3.5) (bright -0.8 -0.5))
+    (a-tick (ring 0.25 0.4) (bright -0.2 0.2))
+    (nasal (bite 0.6 1) (bright -1 -0.7))
+    (under-cloth (bright -1 -0.85) (bite -1 -0.6) (ring 1.2 1.8))))
+(kinds supersaw-lead
+  (one-of
+    (its-own (bright -0.6 -0.2))
+    (hollow (wave 2) (bright -0.9 -0.5))
+    (glass (wave 1) (octave 0.5 0.9) (bright -0.4 0))
+    (reeds (wave 3) (bright -0.3 0) (body -0.8 -0.4))
+    (singing-on-ah (sung 0.4 0.6) (bright -0.8 -0.4) (body -0.4 0))
+    (nearly-one (spread 0.1 0.3) (bright -1 -0.7) (bite 0.2 0.5))
+    (far-off (bright -1 -0.9) (body 0.4 0.9))
+    (an-octave-up (octave 0.7 1) (body -1 -0.6) (bright -0.7 -0.3))))
+; ---- Brass and woodwinds ----
+(kinds horn
+  (one-of
+    (open (away 0.3 0) (hand -0.3 0) (bright -0.3 0.15))
+    (far-off (away 0.4 0.65) (hand 0.18 0.3) (bright -0.35 0.2))
+    (bells-up (hand -1 -0.7) (bright 0.1 0.55))
+    (muted (mute 1) (away 0.3 0) (bright -0.4 0.35))
+    (stopped (hand 0.53 0.58) (bright -0.2 0.35))
+    (dark (away 0.85 1) (bright -0.6 -0.4) (hand -0.2 0)))
+  (breath 0.88 1.2) (attack -0.5 0.6) (vibrato 1 3.2) (vibrato-speed 0.8 1.25) (unsteady 0.6 2))
+(kinds trumpet
+  (one-of
+    (open (away 0.3 0) (bright -0.2 0.2))
+    (into-the-stand (away 0.6 0.8) (bright -0.4 -0.1))
+    (straight-mute (mute 1) (bright -0.33 0.05))
+    (cup-mute (cup 1) (bright -0.8 -0.6))
+    (harmon-mute (harmon 1) (bright -0.5 0.1))
+    (plunger (hand 0.44 0.34) (bright -0.2 0.3)))
+  (breath 0.88 1.2) (attack -0.5 0.6) (vibrato 1 3.2) (vibrato-speed 0.8 1.25) (unsteady 0.6 2))
+(kinds trombone
+  (one-of
+    (edged (bright 0.3 0.6) (away 0 0.2))
+    (turned-away (away 0.7 1) (bright -0.4 -0.1))
+    (straight-mute (mute 1) (bright -0.4 0.4))
+    (harmon-mute (harmon 1) (bright -0.4 0.4))
+    (plunger (hand 0.55 0.4) (bright -0.3 0.3))
+    (rough (growl 0.4 0.65) (bright -0.4 0.1)))
+  (breath 0.88 1.2) (attack -0.5 0.6) (vibrato 1 3.2) (vibrato-speed 0.8 1.25) (unsteady 0.6 2))
+(kinds tuba
+  (one-of
+    (round (bright -0.9 -0.25) (away 0.8 0.1))
+    (edged (bright 0.2 0.9))
+    (muted (mute 1) (bright -0.45 0.5))
+    (harmon-mute (harmon 1) (bright -0.2 0.6)))
+  (breath 0.88 1.25) (attack -0.5 0.6) (vibrato 1 3.2) (vibrato-speed 0.8 1.25) (unsteady 0.6 2))
+(kinds clarinet
+  (one-of
+    (breathy (air 4 5.5) (bright -0.45 0) (lip -0.4 0))
+    (veiled (covered 0.6 1) (bright -0.5 -0.2) (air 0.5 0.8))
+    (forward (covered -1 -0.6) (bright 0.1 0.3) (air 0.4 0.9) (lip 0 0.4))
+    (pure (lip -1 -0.8) (air 0.2 0.4) (bright -0.95 -0.45))
+    (firm (lip 0.8 1) (bright 0.6 0.85) (air 0.3 0.6))
+    (half-covered (covered 0.6 1) (bright 0.4 0.6) (air 4 5.5)))
+  (breath 0.93 1.25) (attack -0.5 0.6) (vibrato 1 4) (vibrato-speed 0.8 1.25) (unsteady 0.6 2))
+(kinds oboe
+  (one-of
+    (veiled (covered 1 0.4) (bright -0.7 -0.05) (air 0.5 0.8))
+    (forward (covered -0.8 -0.5) (bright -0.05 0.25) (air 0.4 0.9) (lip 0 0.4))
+    (pure (lip -1 -0.8) (air 0.2 0.4) (bright -0.85 -0.35))
+    (half-covered (covered 0.6 1) (bright 0.05 0.5) (air 4 5.5)))
+  (breath 0.85 1.25) (attack -0.5 0.6) (vibrato 1 4) (vibrato-speed 0.8 1.25) (unsteady 0.6 2))
+(kinds flute
+  (one-of
+    (breathy (covered -0.4 -0.2) (air 2.3 2.9) (bright -0.1 0.1) (lip -0.4 0))
+    (veiled (covered 0.6 1) (bright -0.5 -0.2) (air 0.5 0.8))
+    (forward (covered -1 -0.6) (bright 0.1 0.3) (air 0.4 0.9) (lip 0 0.4))
+    (pure (lip -1 -0.8) (air 0.2 0.4) (bright -0.7 -0.5))
+    (firm (lip 0.8 1) (bright 0.4 0.6) (air 0.3 0.6))
+    (half-covered (covered 0.8 1) (bright 0.4 0.6) (air 1.5 2)))
+  (breath 0.82 1.25) (attack -0.5 0.6) (vibrato 1 4) (vibrato-speed 0.8 1.25) (unsteady 0.6 2))
+(kinds bansuri
+  (one-of
+    (breathy (covered -0.5 -0.3) (air 1.5 2.1) (bright -0.1 0.1) (lip -0.4 0))
+    (veiled (covered 0.4 0.7) (bright -0.5 -0.2) (air 0.5 0.8))
+    (forward (covered -1 -0.6) (bright 0.1 0.3) (air 0.4 0.9) (lip 0 0.4))
+    (pure (lip -1 -0.8) (air 0.2 0.4) (bright -0.7 -0.5))
+    (firm (lip 0.8 1) (bright 0.2 0.35) (air 0.3 0.6))
+    (half-covered (covered 0.5 0.7) (bright 0.2 0.35) (air 1.3 1.9)))
+  (breath 0.82 1.25) (attack -0.5 0.6) (vibrato 1 4) (vibrato-speed 0.8 1.25) (unsteady 0.6 2))
+(kinds shakuhachi
+  (one-of
+    (breathy (covered -0.3 -0.1) (air 1.9 2.3) (bright -0.1 0.1) (lip -0.3 0))
+    (veiled (covered 0.4 0.7) (bright -0.5 -0.2) (air 0.5 0.8))
+    (forward (covered -1 -0.6) (bright 0.1 0.25) (air 0.4 0.6))
+    (pure (lip -1 -0.8) (air 0.2 0.4) (bright -0.7 -0.5))
+    (firm (lip 0.8 0.95) (bright 0.05 0.2) (air 0.3 0.5))
+    (half-covered (covered 0.8 1) (bright -0.7 -0.55) (air 1.9 2.3)))
+  (scoop 0.4 1.7) (breath 0.82 1.25) (attack -0.5 0.6) (vibrato 1 4) (vibrato-speed 0.8 1.25)
+  (unsteady 0.6 2))
+(kinds ney
+  (one-of
+    (breathy (air 1.8 2.1) (bright -0.1 0.05) (lip -0.4 0))
+    (veiled (covered 0.6 1) (bright -0.5 -0.2) (air 0.5 0.8))
+    (forward (covered -1 -0.6) (bright 0.1 0.3) (air 0.4 0.9) (lip 0 0.4))
+    (pure (lip -1 -0.8) (air 0.2 0.4) (bright -0.7 -0.5)))
+  (breath 0.82 1.25) (attack -0.5 0.6) (vibrato 1 4) (vibrato-speed 0.8 1.25) (unsteady 0.6 2))
+(kinds gaida
+  (one-of (columns covered bright)
+    (veiled   0.8..0.35    -0.6..-0.15)
+    (forward  -0.4..-0.85  -0.1..0.18))
+  (breath 0.85 1.2) (attack -0.5 0.6) (vibrato 1 4) (vibrato-speed 0.8 1.25) (unsteady 0.6 2))
+; ---- Bowed strings ----
+; Six instruments each of them could be. (Which way a box turns the sound is each size's
+; own: what makes one dark is its strings and its bridge. Strings newer than these let go
+; twice a period under a low bow, and so does a bow over the fingerboard: none of them is
+; drawn there.)
+; She sings so high that a small bright box with worn strings left the fifth partial bare,
+; a whistle over the note; veiled and dry it does not. (As many kinds as the others have,
+; in the same order and by the same first word, or every violin there is would be drawn
+; anew.) Glassy by where it is drawn and by its bridge: a box that rings on as well put
+; the fifth partial of an E5 11 dB over the note.
+(kinds violin
+  (one-of
+    (old-and-dark (box 0.35 0.5) (age 0.5 0.9) (box-bright -0.6 -0.3))
+    (small-and-bright (box -0.5 -0.35) (age -0.1 0) (box-bright 0.4 0.8))
+    (big-and-open (box 0.25 0.4) (age -0.1 0) (box-bright 0.5 0.8))
+    (small-and-worn (box -0.4 -0.25) (age 0.6 1) (box-bright -1 -0.7) (box-ring -1.2 -0.6))
+    (glassy (box -0.12 0) (bow-place 0.4 0.7) (box-bright 0.4 0.7) (box-ring -1.2 -0.8))
+    (veiled (box 0.05 0.18) (box-bright -1 -0.7) (box-ring -1.2 -0.6))))
+(kinds (viola cello double-bass bowed-low)
+  (one-of
+    (old-and-dark (box 0.35 0.5) (age 0.5 0.9) (box-bright -0.6 -0.3))
+    (small-and-bright (box -0.5 -0.35) (age -0.1 0) (box-bright 0.4 0.8))
+    (big-and-open (box 0.25 0.4) (age -0.1 0) (box-bright 0.5 0.8))
+    (small-and-worn (box -0.4 -0.25) (age 0.6 1) (box-bright -0.3 0))
+    (glassy (box -0.12 0) (bow-place 0.3 0.6) (box-bright 0.3 0.6) (box-ring 0.6 1.2))
+    (veiled (box 0.05 0.18) (box-bright -1 -0.7) (box-ring -1.2 -0.6))))
+; ---- An old console ----
+(kinds triangle-bass
+  (one-of
+    (its-own (bright -0.2 0.3))
+    (driven (drive 13 17) (bright -0.3 0.1))
+    (nearly-a-square (drive 22 30) (cloth 0.3 0.6))
+    (under-cloth (cloth 0.05 0.1) (drive 0 3))
+    (struck-from-above (drop 12 24) (drive 4 8) (bright -1 -0.5))
+    (all-edge (bright 0.7 1) (drive 3 6))
+    (driven-under-cloth (drive 16 22) (cloth 0.08 0.14))))
+; ---- Clavinet ----
+(kinds clavinet
+  (one-of
+    (as-it-was-made (round-pickup 0.4 0.6) (trim 0))
+    (its-pickups-against-each-other (round-pickup -1 -0.7) (bass 2 5) (trim -0.3))
+    (under-the-mute (mute 0.5 0.7) (hammer 1.2 1.6) (bass -4 -2) (trim 1.4))
+    (torn-by-its-amplifier (drive 15 20) (round-pickup 0.2 0.4) (bass 3 6) (treble -3 0) (trim -1.9))
+    (struck-hard (hammer 2.2 2.8) (treble 3 6) (trim -0.4))
+    (heard-at-the-bridge (pickup-place 0.55 0.65) (round-pickup 0.25 0.4) (hammer 1.1 1.5) (bass -8 -5)
+      (trim 2.9))
+    (heard-far-in-deep (pickup-place 1.35 1.5) (thin-pickup 0.3 0.5) (round-pickup 0.7 0.8) (bass 3 5)
+      (treble -6 -2) (trim -1.5))))
+; ---- 808s ----
+; All round their own drive: how it breaks, how dark it is and how it is struck.
+(kinds (808-spinz 808-zay 808-glide 808-screw)
+  (one-of
+    (hardly-broken (drive -13 -9) (edge -0.4 0) (bright -0.2 0.2) (deep 1 3))
+    (dark (bright -1 -0.8) (deep 2 4) (drive 0 4))
+    (nearly-a-square (drive 4 9) (edge 0.4 0.8) (dirt 0.5 0.9) (bright 0 0.3))
+    (leaning-one-way (uneven 0.4 0.7) (dirt 0.2 0.5) (bright 0.1 0.3) (deep -6 -4))
+    (its-octave-with-it (octave 0.7 1) (drive -7 -3) (bright -0.3 0.1))
+    (a-hard-blow-then-round (knock 3 4) (drop 10 18) (drive -15 -11) (bright 0.1 0.3) (deep -3 -1)))
+  (punch 0.3 1) (sigh 0.4 1.4))
+(kinds 808-bass
+  (one-of
+    (a-clean-sine (drive -3 -1) (deep 2 5) (bright -1 -0.6))
+    (its-octave-with-it (octave 0.6 1) (drive 2 6) (bright 0.2 0.6) (deep -4 -2))
+    (warm (drive 9 13) (dirt 0.4 0.8) (bright -0.8 -0.4) (deep 0 2))
+    (leaning-one-way (drive 14 19) (uneven 0.4 0.7) (dirt 0.4 0.7) (bright 0.4 0.8) (deep -6 -4))
+    (a-hard-blow-then-round (knock 2.2 3) (drop 10 18) (bright -0.2 0.1) (deep -1 1))
+    (nearly-a-square (drive 19 24) (edge 0.5 0.9) (dirt 0.7 1) (bright 0.6 1)))
+  (punch 0.3 1) (sigh 0.4 1.4))
+(kinds 808-blown
+  (one-of
+    (behind-a-wall (bright -1 -0.8) (deep 4 6) (drive -4 0))
+    (a-hard-square (edge 0.2 0.4) (uneven -0.45 -0.3) (dirt 0.6 1) (bright -0.1 0.2))
+    (torn-to-one-side (uneven 0.3 0.5) (bright 0.1 0.3) (edge -0.9 -0.6) (deep -4 -2))
+    (half-blown (drive -20 -15) (edge -0.6 -0.3) (bright -0.3 0.1))
+    (its-octave-with-it (octave 0.5 0.9) (drive -8 -4) (bright -0.5 -0.1))
+    (a-hard-blow-then-round (knock 2.4 3.6) (drive -14 -10) (drop 4 10) (bright -0.9 -0.5) (deep 1 3))
+    (thin-and-torn (deep -11 -8) (bright 0.2 0.4) (drive -9 -5)))
+  (punch 0.3 1) (sigh 0.4 1.4))
+(kinds long-808
+  (one-of
+    (a-clean-sine (drive -9 -6) (deep -3 -1) (bright 0 0.3))
+    (its-octave-with-it (octave 0.35 0.7) (drive -8 -4) (deep -2 0))
+    (warm-and-even (drive 1 5) (dirt 0.5 0.9) (edge -0.8 -0.3) (bright -0.1 0.2) (deep -2 0))
+    (driven-to-a-square (drive 9 14) (edge 0.4 0.9) (dirt 0.6 0.9) (bright 0 0.4))
+    (leaning-one-way (drive 8 12) (uneven 0.4 0.7) (dirt 0.2 0.5) (bright 0.2 0.5) (deep -6 -4))
+    (a-hard-blow-then-round (knock 2.2 3.6) (drive -6 -2) (drop 6 14) (deep 1 3))
+    (deep-and-dark (deep 7 10) (bright -1 -0.8) (drive -1 3)))
+  (punch 0.3 1) (sigh 0.4 1.4))
+; ---- Hard kicks ----
+(kinds (gabber-kick hard-kick boom-kick punch-kick distorted-punch-kick speedcore-kick terror-kick)
+  (one-of (columns bright drive sub sweep)
+    (deep-sub-rumble        -0.9..-0.5    -9..-3   2..6     1.4..2.6)
+    (mid-bite-crunch        -0.15..0.25   2..8     -6..-1   0.75..1.3)
+    (sharp-laser-punch      0.45..0.9     5..12    -12..-5  0.3..0.65)
+    (hollow-woody-thump     -0.6..-0.2    -13..-6  -3..2    0.45..0.9)
+    (blown-industrial-wall  0.15..0.55    10..17   -18..-9  1.1..2)
+    (dark-rubber-bounce     -0.45..-0.05  -3..3    0..4.5   0.35..0.75))
+  (ring 0.45 2) (tight 0 0.85))
+; ---- Guitars ----
+; Of a guitar with an amp, each was found among some hundreds played and measured: first
+; those a listener would want (a riff's 140 to 340 Hz no more than 6 dB over its 340 to
+; 800, or it is wool; a lead's 2.2 to 3.6 kHz 10 dB and more under the whole, or it
+; squeaks), and of them the ones furthest apart.
+(kinds guitar
+  (one-of (columns-within 0.08 cab mic pickup age hollow firm)
+    (old-box          -0.38  0.66   -0.54   0.04  -0.25   0.21)
+    (small-and-nasal  0.87   -0.75  0.1     0.2   -0.9    0.68)
+    (small-and-loose  0.67   -0.03  -0.03   0.02  -0.46   -0.54)
+    (close-and-dry    0.36   0.65   -0.37   0.37  -0.62   0.76)
+    (old-and-firm     0.31   -0.26  -0.18   0.76  -0.06   0.74)
+    (big-and-nasal    -0.84  -0.43  -0.34   0.59  -0.76   -0.08))
+  (drive -6 6))
+; Its mic is close already: no closer, or it squeaks.
+(kinds thall
+  (one-of (columns-within 0.08 cab mic pickup age hollow firm)
+    (its-own          0      -0.08  0       0     0       0)
+    (big-and-firm     -0.78  -0.44  -0.07   0.15  -0.9    0.78)
+    (small-and-dark   0.84   -0.88  -0.12   0.57  0.51    -0.38)
+    (big-and-thin     -0.71  -0.85  -0.35   0.14  -0.53   -0.39)
+    (big-and-hollow   -0.82  -0.48  -0.29   0.52  0.59    -0.48)
+    (small-and-round  0.68   -0.61  0.55    0.5   0.44    0.66)
+    (small-and-firm   0.72   -0.08  0.35    0.18  -0.42   0.73)))
+; With little middle of their own they are wool before any other, so there is less to
+; choose from.
+(kinds (eight-string scooped)
+  (one-of (columns-within 0.08 cab mic pickup age hollow firm)
+    (small-and-worn   0.83   -0.32  -0.28   0.68  -0.85   -0.26)
+    (big-and-loose    -0.87  0.5    -0.25   0.08  -0.76   -0.52)
+    (close-and-dry    0.36   0.65   -0.37   0.37  -0.62   0.76)
+    (big-and-close    -0.58  0.37   -0.48   0.46  -0.9    0.68)
+    (small-and-thin   0.89   -0.08  -0.58   0.63  -0.31   0.8)
+    (small-and-close  0.7    0.6    -0.41   0.5   -0.57   -0.2)))
+(kinds (baritone djent)
+  (one-of (columns-within 0.08 cab mic pickup age hollow firm)
+    (its-own          0      0      0       0     0       0)
+    (small-and-firm   0.64   -0.18  0.05    0.45  0.38    0.5)
+    (big-and-nasal    -0.81  -0.71  0.03    0.42  -0.9    -0.14)
+    (small-and-nasal  0.87   -0.75  0.1     0.2   -0.9    0.68)
+    (big-and-firm     -0.78  -0.08  -0.07   0.15  -0.9    0.78)
+    (small-and-worn   0.86   -0.28  0.22    0.79  -0.78   -0.69)
+    (close-and-dry    0.36   0.65   -0.37   0.37  -0.62   0.76)))
+(kinds sludge
+  (one-of (columns-within 0.08 cab mic pickup age hollow firm)
+    (its-own          0      0      0       0     0       0)
+    (small-and-worn   0.74   -0.37  0.11    0.65  -0.51   -0.34)
+    (small-and-nasal  0.87   -0.75  0.1     0.2   -0.9    0.68)
+    (big-and-loose    -0.87  0.5    -0.1    0.11  -0.67   -0.49)
+    (big-and-nasal    -0.88  -0.63  0.03    0.64  -0.9    0.12)
+    (small-and-close  0.82   0.69   -0.31   0.64  -0.71   -0.2)))
+; Counted from a lead that is all middle out of a small box already.
+(kinds (lead picked-lead lead-guitar)
+  (one-of (columns-within 0.08 cab mic pickup age hollow firm)
+    (its-own           0      0      0       0      0       0)
+    (hollow-and-loose  -0.18  -0.42  0.19    -0.19  0.65    -0.71)
+    (round-and-hollow  -0.45  -0.25  0.9     0.4    0.82    -0.57)
+    (dark-and-firm     0.08   -0.87  0.05    -0.12  0.08    0.75)
+    (dark-and-big      -0.4   -0.9   0.65    0.38   0.54    -0.3)
+    (round-and-old     -0.01  -0.74  0.76    0.64   0.08    -0.25))
+  (drive -3 3))
+; With no amp it is all in the hands, the strings and the pickup. (No hard pick by the
+; bridge: it is spiky.)
+(kinds clean
+  (one-of (columns bright pickup age pick-hardness pick-place)
+    (its-own       -0.05..0.05   -0.05..0.1    -0.05..0.1  -0.1..0.05     -0.05..0.1)
+    (felt          -0.2..-0.1    0.4..0.6      0.4..0.7    -0.8..-0.5     0..0.2)
+    (dark-fingers  -0.25..-0.2   0.55..0.75    0.4..0.55   -0.6..-0.4     0.85..1)
+    (new-strings   0..0.05       -0.2..-0.1    -0.5..-0.4  -0.85..-0.7    -0.25..-0.1)
+    (round-pick    0.05..0.1     0.45..0.65    0.5..0.65   0.05..0.2      0.45..0.65)
+    (thin-fingers  -0.12..-0.04  -0.55..-0.45  -0.4..-0.3  -0.55..-0.4    0.75..0.9)))
+; Who plays it, on what strings, into what. (Its box only gets bigger: a small one has no
+; bottom.)
+(kinds bassgtr
+  (one-of (columns drive cab mic pickup age pick-hardness pick-place hollow)
+    (torn              5..8    -0.2..0.2   0.2..0.5    -0.4..0     -1..-0.6   0.3..0.8       -0.5..-0.1  0.4..0.8)
+    (fingers           -8..-5  -0.7..-0.4  -0.6..-0.2  0.4..0.7    0.3..0.6   -1..-0.7       0.4..0.8    -0.2..0.2)
+    (growling-fingers  4..7    -1..-0.7    0.5..0.9    -0.4..-0.1  -0.3..0.2  -0.8..-0.5     -0.6..-0.2  -0.4..0)
+    (clean-pick        -9..-5  0..0.3      -0.2..0.2   0.2..0.6    -1..-0.7   0.3..0.8       0.2..0.5    0.4..0.8)
+    (big-and-worn      6..10   -1..-0.7    -1..-0.6    0.5..1      0.4..0.8   0..0.4         0..0.4      0.2..0.6)
+    (nasal-pick        1..4    0.1..0.3    -1..-0.7    -0.4..-0.1  0.4..0.7   0.6..1         -1..-0.6    -0.8..-0.5)))
+; ---- Harpsichord ----
+(kinds harpsichord
+  (one-of
+    (one-choir-as-it-was-made (quill 0.9 1.2) (trim 0))
+    (two-choirs (eight 0.55 0.65) (second 0.6 0.7) (trim -0.7))
+    (with-the-octave-over-it (eight 0.35 0.5) (four 0.9 1) (trim 1.4))
+    (under-the-buff (buff 0.5 0.8) (quill 0.4 0.55) (trim 0.9))
+    (the-further-choir-alone (eight 0) (second 0.6 0.7) (strike 0.6 1) (trim -1.2))
+    (plucked-by-leather (quill 0.25 0.3) (strike 0.4 0.7) (bright -0.6 -0.3) (trim -2.7)))
+  (ring 0.7 1.3))
+; ---- Kits ----
+(kinds kit
+  (one-of (columns kick-tune snare-tune hats-tune kick-level hats-level age damp hammer)
+    (deep-wool-doom        -7..-4     -7..-4      -7..-4     2..4.5      -6..-3      0.55..1       0.15..0.4   0.4..0.65)
+    (crisp-piccolo-funk    1..4       4..7        2..5       -2..0.5     -1..1.5     -0.95..-0.45  0.5..0.82   1.3..1.75)
+    (big-open-hall-rock    -3..0      -1..2       0..3       0.5..2.5    1.5..4      -0.35..0.15   0..0.15     1.15..1.55)
+    (dead-muted-tape       0..3       -6..-3      -5..-2     -3..-0.5    -5..-2      0.65..1       0.65..0.95  0.38..0.62)
+    (bright-cutting-metal  -5..-2     3..6        4..7       1.5..3.5    2..4.5      -1..-0.6      0.12..0.35  1.5..2)
+    (warm-woody-jazz       3..6       0..3        -3..0      -3.5..-1    0..2.5      0.25..0.75    0.05..0.28  0.58..0.88))
+  (wires 0.3 1.75) (overhead 0.2 1.75) (drive 0 10) (attack -0.8 0.85) (ring 0.4 1.75)
+  (toms-tune -6 5) (cymbals-tune -6 5))
+(kinds tight-kit
+  (one-of (columns kick-tune snare-tune hats-tune kick-level snare-level hats-level damp age hammer)
+    (dead-dry-funk     1..4       3..6        2..5       -2.5..0     1.5..3.5     -4..-1.5    0.65..0.95  0.35..0.85    0.55..0.85)
+    (heavy-sub-thump   -9..-6     -6..-3      -6..-3     3..5.5      -2.5..0      -7.5..-4.5  0.2..0.48   0.5..1        0.38..0.65)
+    (snappy-breakbeat  -2..1      5..8        3..6       0..2        2..4         1.5..4      0.1..0.32   -0.95..-0.45  1.45..1.95)
+    (dark-muted-tape   -5..-2     -9..-6      -9..-5     0..2.5      0.5..2.5     -6.5..-3.5  0.6..0.92   0.7..1        0.32..0.55)
+    (sharp-club-crack  2..5       -1..2       5..8       1.5..3.5    -1.5..1      3..5.5      0..0.22     -1..-0.55     1.6..2.15)
+    (high-woody-bop    4..7       -3..0       -3..0      -4.5..-2    -1..1.5      1..3.5      0.08..0.3   -0.25..0.25   0.85..1.15))
+  (wires 0.25 1.75) (overhead 0.1 1.65) (drive 0 11) (attack -0.8 0.9) (ring 0.35 1.65)
+  (toms-tune -6 5) (cymbals-tune -6 5))
+(kinds metal-kit
+  (one-of (columns kick-tune snare-tune hats-tune kick-level snare-level hats-level hammer age damp)
+    (modern-click-cannon    1..4       3..6        3..6       2..4        0.5..2.5     1.5..4      1.55..2.15  -1..-0.55     0.15..0.42)
+    (cavernous-doom-bash    -9..-6     -8..-5      -8..-4     3..5.5      -1.5..1      -7.5..-4.5  0.38..0.65  0.6..1        0..0.18)
+    (raw-black-blast        -2..1      -1..2       2..5       -4..-1.5    0..2.5       2.5..5      1.15..1.55  0.2..0.7      0.3..0.6)
+    (tight-djent-brass      -5..-2     5..8        -4..-1     0.5..2.5    2..4.5       -4.5..-2    1.25..1.7   -0.65..-0.15  0.55..0.9)
+    (sludge-basement-crush  -6..-3     -5..-2      -5..-2     1..3        1.5..3.5     -3..-0.5    0.65..0.95  0.45..0.9     0.12..0.38)
+    (dry-thrash-snare       3..6       1..4        5..8       -2..0.5     -2..0.5      2..4.5      1.35..1.85  -0.9..-0.4    0.45..0.8))
+  (wires 0.35 1.85) (overhead 0.2 1.75) (drive 1 12) (attack -0.55 0.95) (ring 0.4 1.7)
+  (toms-tune -6 5) (cymbals-tune -6 5))
+(kinds garage-kit
+  (one-of (columns kick-tune snare-tune hats-tune kick-level hats-level age damp hammer)
+    (booming-basement        -7..-4     -6..-3      -6..-3     2..4        -5.5..-2.5  0.5..1       0..0.2      0.48..0.78)
+    (rattle-punk-crack       0..3       2..5        1..4       -1.5..1     0.5..3      -0.85..-0.3  0.15..0.42  1.25..1.7)
+    (choked-lo-fi-cardboard  -3..0      -7..-4      -7..-4     -0.5..2     -5.5..-2.5  0.65..1      0.6..0.92   0.4..0.65)
+    (sloshy-trash-rehearsal  -4..-1     0..3        3..6       -1.5..1     1.5..4      0..0.45      0.05..0.25  1.05..1.45)
+    (tight-post-punk-box     2..5       4..7        -2..1      -2.5..0     -2.5..0     -0.4..0.1    0.45..0.78  0.95..1.35)
+    (bright-raw-live-room    -1..2      -2..1       4..7       1..3        1..3.5      -1..-0.5     0..0.18     1.4..1.85))
+  (wires 0.35 1.9) (overhead 0.3 1.8) (drive 1 12) (attack -0.65 0.85) (ring 0.5 1.8)
+  (toms-tune -6 4) (cymbals-tune -6 4))
+(kinds studio-kit
+  (one-of (columns kick-tune snare-tune hats-tune kick-level hats-level age damp hammer)
+    (silky-warm-jazz        2..5       1..4        -3..0      -3..-0.5    -1.5..1.5   0.35..0.85    0.15..0.42  0.5..0.8)
+    (deep-wool-pocket       -7..-4     -7..-4      -7..-4     2..4        -5.5..-2.5  0.6..1        0.5..0.85   0.38..0.65)
+    (bright-crisp-session   -2..1      4..7        3..6       0..2        1..3.5      -0.95..-0.45  0.25..0.55  1.25..1.7)
+    (open-woody-soul        -4..-1     -2..1       -1..2      0.5..2.5    -2..0.5     -0.2..0.3     0..0.22     0.85..1.2)
+    (tight-neo-soul-crack   0..3       -4..-1      2..5       1..3        -3.5..-1    0.15..0.6     0.55..0.88  0.7..1)
+    (sparkling-fusion-room  -3..0      2..5        4..7       -1..1.5     1.5..4      -1..-0.55     0.02..0.22  1.4..1.85))
+  (wires 0.3 1.55) (overhead 0.25 1.7) (drive 0 8) (attack -0.75 0.8) (ring 0.45 1.7)
+  (toms-tune -5 4) (cymbals-tune -5 4))
+(kinds tr808
+  (one-of (columns kick-tune snare-tune hats-tune kick-level hats-level hammer age damp)
+    (deep-dark-boom        -8..-5     -7..-4      -7..-3     2..4        -5.5..-2.5  0.42..0.68  0.45..0.95    0.05..0.25)
+    (tight-snappy-electro  -1..2      1..4        1..4       -1..1.5     0.5..3      1.15..1.55  -0.85..-0.35  0.45..0.78)
+    (warm-saturated-tape   -5..-2     -4..-1      -4..0      0.5..2.5    -3..-0.5    0.65..0.95  0.25..0.75    0.2..0.48)
+    (crisp-high-punch      2..5       3..6        3..6       -1.5..1     1.5..4      1.35..1.85  -1..-0.5      0.15..0.42)
+    (heavy-sub-minimalist  -9..-6     0..3        -8..-4     2..4.5      -6..-3      0.55..0.82  0.1..0.6      0.3..0.62)
+    (dry-muted-miami       0..3       -5..-2      -2..2      -2.5..0     -1.5..1     0.8..1.15   0.35..0.85    0.55..0.88))
+  (wires 0.25 1.7) (drive 0 12) (attack -0.75 0.85) (ring 0.4 1.6) (clap-tune -6 4))
+(kinds tr909
+  (one-of
+    (dark-club-thump (kick-tune -7 -4) (snare-tune -7 -4) (hats-tune -6 -3) (kick-level -0.5 1.5)
+      (snare-level -3.5 -1.5) (hats-level -8 -5) (hammer 0.45 0.75) (age 0.45 0.95) (damp 0.25 0.55))
+    (classic-house-punch (kick-tune -2 1) (snare-tune 0 3) (hats-tune 0 3) (kick-level -5 -3)
+      (snare-level -6 -4) (hats-level -5 -2.5) (hammer 1 1.35) (age -0.45 0.1) (damp 0.1 0.35))
+    (sharp-techno-click (kick-tune 2 5) (snare-tune 3 6) (hats-tune 3 6) (kick-level -3.5 -1.5)
+      (snare-level -5 -3) (hats-level -2.5 0) (hammer 1.4 1.9) (age -1 -0.5) (damp 0.35 0.68))
+    (dusty-muted-warehouse (kick-tune -4 -1) (snare-tune -5 -2) (hats-tune -7 -3) (kick-level -1.5 1)
+      (hats-level -5.5 -2.5) (hammer 0.4 0.66) (age 0.6 1) (damp 0.55 0.88))
+    (raw-driven-rave (kick-tune -1 2) (snare-tune -2 1) (hats-tune 3 6) (kick-level -6.5 -4.5)
+      (snare-level -8.5 -6.5) (hats-level -6.5 -4) (hammer 1.15 1.55) (age -0.25 0.3) (damp 0 0.22))
+    (tight-chicago-snap (kick-tune 0 3) (snare-tune 4 7) (hats-tune -2 1) (kick-level -4.5 -2)
+      (snare-level -3.5 -1.5) (hats-level -4.5 -2) (hammer 0.85 1.2) (age -0.6 -0.1) (damp 0.48 0.8)))
+  (wires 0.3 1.75) (drive 0 13) (attack -0.7 0.9) (ring 0.4 1.55) (clap-tune -6 4))
+(kinds low-clap
+  (one-of (columns clap-tune snare-tune clap-level snare-level hammer damp wires age attack)
+    (deep-muted-808-slap  -10..-7    -10..-7     10..12      10..12       0.36..0.54  0.48..0.78  0.02..0.08  0.55..0.98  -0.8..-0.25)
+    (woody-dark-rim-clap  -4..-1     -3..0       6.5..9      6.5..9       0.58..0.8   0.58..0.88  0.02..0.07  0.3..0.7    0.15..0.7)
+    (thick-vintage-snap   -7..-4     -6..-3      6..8.5      6..8.5       0.55..0.78  0.2..0.45   0.1..0.2    0.35..0.75  -0.15..0.35)
+    (heavy-low-body-thud  -12..-9    -11..-8     8..10.5     8..10.5      0.4..0.6    0.05..0.25  0.12..0.24  0.45..0.9   -0.55..0.05)
+    (tight-dry-crack      0..2       0..2        5..7.5      5..7.5       0.65..0.88  0.6..0.9    0.04..0.12  0.2..0.55   0.25..0.8)
+    (velvet-dark-tail     -2..1      -5..-2      4..6.5      4..6.5       0.34..0.52  0.02..0.2   0.08..0.18  0.65..1     -0.95..-0.4))
+  (ring 0.4 1.65) (drive 0 3.5) (strike -0.7 0.5))
+(kinds dull-hat
+  (one-of
+    (tight-dark-tick (hats-tune -7 -4) (hats-level 1.8 3.8) (damp 0.45 0.75) (hammer 0.62 0.88)
+      (age 0.25 0.65) (attack 0.25 0.8) (strike -0.75 -0.25))
+    (dusty-vintage-chick (hats-tune -4 -1) (hats-level 1.2 3.2) (damp 0.22 0.48) (hammer 0.48 0.74)
+      (age 0.55 0.98) (attack -0.6 -0.1) (strike 0.15 0.75))
+    (low-woody-plate (hats-tune -11 -7) (damp 0.05 0.28) (hammer 0.45 0.72) (age 0.35 0.8)
+      (attack -0.4 0.2) (strike -0.35 0.35))
+    (crisp-dark-needle (hats-tune 1 4) (hats-level 0.9 2.9) (damp 0.4 0.7) (hammer 0.85 1.15)
+      (age 0 0.35) (attack 0.35 0.92) (strike -0.9 -0.35))
+    (loose-shadowed-sizzle (hats-tune -2 1) (hats-level -3.5 -1.5) (damp 0 0.16) (hammer 0.65 0.95)
+      (age 0.3 0.75) (attack -0.25 0.35) (strike 0.35 0.95))
+    (warm-brushed-velvet (hats-tune -5 -2) (hats-level 0.9 2.9) (damp 0.15 0.38) (hammer 0.36 0.58)
+      (age 0.5 0.95) (attack -0.95 -0.45) (strike 0 0.6)))
+  (ring 0.45 1.6) (drive 0 8))
+; ---- Struck synths ----
+(kinds struck-reese
+  (one-of
+    (its-own (bright -0.4 0) (opens 0.7 1.2))
+    (hollow (core 2) (bright -0.4 -0.1) (spread 0.3 0.7))
+    (a-pair-of-sines (core 3) (spread 0.5 1.2))
+    (biting (bite 0.9 1) (bright -0.5 -0.25) (opens 2.3 2.8) (shuts 0.5 0.8))
+    (shut-in (bright -1 -0.8) (opens 0.2 0.6) (bite -0.4 0))
+    (wide-apart (spread 1.6 2) (bright 0.3 0.6) (bite -0.6 -0.2)))
+  (attack -0.3 0.4))
+(kinds struck-acid
+  (one-of
+    (its-own (opens 0.8 1.1) (bite -0.2 0.1))
+    (hollow (core 2) (opens 0.6 1) (bite -0.3 0.1))
+    (wide-open (opens 1.4 1.8) (shuts 3 5) (bite -0.9 -0.6) (bright -0.45 -0.25))
+    (hardly-opening (opens 0.1 0.4) (bright -0.2 0.2))
+    (snapping (opens 1.4 2) (shuts 0.3 0.6) (bite 0.1 0.35))
+    (soft (core 3) (opens 0.6 1) (bright 0.6 0.9)))
+  (release 1 3))
+(kinds stab
+  (one-of
+    (its-own (bright -0.3 0.1) (release 1.3 2))
+    (hollow (core 2) (bright -0.4 0) (release 1.2 2))
+    (wide (spread 1.6 2) (bright 0.6 1) (bite -1 -0.7) (release 1.3 2))
+    (behind-a-door (bright -0.9 -0.7) (release 1.5 2.5))
+    (sharp (bite 0.8 1) (opens 1.4 1.9) (shuts 0.5 0.8) (bright -0.3 0) (release 1.2 1.8))
+    (a-long-one (release 3 5) (shuts 5 8) (opens 2 3) (bite 0.4 0.7) (bright -0.9 -0.6)))
+  (attack -0.5 -0.2) (pressed 0.5 0.8))
+(kinds synth-lead
+  (one-of
+    (its-own (bright -0.4 0) (vibrato 0.6 1.1))
+    (of-saws (core 1) (bright -0.6 -0.2) (vibrato 0.5 1))
+    (a-whistled-one (core 3) (vibrato 0.5 1.2))
+    (still (vibrato 0 0.2) (bright -0.7 -0.5) (bite -1 -0.7))
+    (nasal (bite 0.6 0.8) (bright -1 -0.85) (opens 1 1.3) (vibrato 0.4 1))
+    (sobbing (vibrato 1.4 2) (bright -0.3 0) (opens 0.1 0.4))
+    (far-off (bright -1 -0.85) (vibrato 0.6 1.2) (opens 0 0.3)))
+  (attack -0.5 0.2) (release 1 3))
+; ---- Organs ----
+(kinds pipes
+  (one-of
+    (the-chorus (swell 0.95 1) (trim 0))
+    (plain-let-in-softly (two 0) (quint 0) (one 0) (four 0.8 1) (flute 1) (attack -0.8 -0.4) (trim 0.9))
+    (flutes (eight 0) (four 0) (quint 0) (one 0) (flute 1) (sixteen 0.2 0.3) (two 0.7 0.9) (chiff 1.2 2)
+      (trim 1.7))
+    (a-reed-over-them (two 0) (quint 0) (one 0) (trumpet 0.9 1) (four 0.6 0.8) (flute 0.6 1) (trim 1.8))
+    (deep (sixteen 0.8 1) (flute 0.8 1) (eight 0.4 0.7) (four 0) (two 0) (quint 0) (one 0) (trim 1.3))
+    (a-gap-in-the-middle (eight 0) (four 0) (two 0) (flute 1) (quint 0.8 1) (one 0.5 0.8)
+      (trumpet 0.25 0.35) (trim 2.4))
+    (shaken (tremolo 0.25 0.4) (flute 1) (eight 0.2 0.4) (four 0.8 1) (quint 0) (one 0) (two 0.3 0.5)
+      (trim 1.2))
+    (broad (sixteen 0.3 0.45) (trumpet 0.5 0.8) (spread 3 6) (trim -0.1))))
+(kinds pipe-pad
+  (one-of
+    (both-stops (flute 0.95 1) (trim 0.1))
+    (the-flute-alone (gamba 0 0.05) (chiff 0.6 1.2) (trim 0.4))
+    (a-celeste (spread 6 8) (flute 0.5 0.6) (gamba 1) (bright 0.2 0.4) (trim 2.5))
+    (keen-quick-to-speak (flute 0.5 0.6) (bright 0.8 1) (chiff 2.5 3.5) (attack 0.6 1) (trim 2.5))
+    (dark (gamba 0.35 0.5) (bright -1 -0.8) (trim 1.5))
+    (let-in-softly-all-breath (gamba 0.15 0.25) (bright 0.3 0.5) (attack -1 -0.7) (air 1.5 2.5)
+      (spread 3 5) (trim 0.2)))
+  (tremolo 0 0.15))
+; ---- Pads ----
+; All round its own height: another wave, another mouth, another breath.
+(kinds (darkpad pad dark-pads air-pads)
+  (one-of
+    (its-own (bright -0.2 0.2) (body -0.2 0.3))
+    (hollow (wave 2) (bright -0.1 0.4) (body 0 0.3))
+    (glass (wave 1) (octave 0.6 1) (bright 0.4 0.9))
+    (reeds (wave 3) (bright 0 0.4) (body -0.3 0.1))
+    (singing-on-ah (sung 0.7 1) (bright 0.4 0.8) (body -0.4 0))
+    (humming (sung -1 -0.7) (bright -0.3 0.1))
+    (wind-in-it (wind 0.8 1) (bright 0.6 1))
+    (opening-and-shutting (sway 0.6 1) (bite 0.6 0.9) (bright -0.1 0.4))
+    (deep-and-dark (bright -1 -0.6) (body 0.4 0.9))
+    (high-strings (octave 0.7 1) (body -1 -0.7) (bright 0.7 1)))
+  (spread 0.6 1.4) (attack -0.1 0.4))
+; ---- Piano ----
+(kinds grand
+  (one-of
+    (as-it-was-made (hammer 0.95 1.1) (trim 0))
+    (an-old-upright-its-lid-shut (hammer 0.7 0.95) (lid 0 0.15) (age 0.4 0.65) (knock 1.4 2)
+      (ring 0.6 0.8) (trim 0.9))
+    (felt-between-hammer-and-string (hammer 0.28 0.36) (knock 1.8 2.6) (bright -0.6 -0.4) (trim 1.9))
+    (hard-and-close (hammer 2.4 3.2) (strike -0.9 -0.6) (bright 0.4 0.7) (trim -0.8))
+    (dark-struck-far-in (strike 0.8 1) (hammer 0.45 0.6) (bright -1 -0.7) (lid 0.3 0.5) (trim -0.2))
+    (tacks-in-its-hammers (hammer 3.4 4) (spread 4.5 6) (age 0.25 0.4) (bright 0.2 0.4) (lid 0 0.1)
+      (trim -0.2))
+    (hollow-and-keen (strike 0.85 1) (hammer 1.3 1.8) (bright 0.7 1) (trim -1.5)))
+  (sympathy 0.5 2.5))
+; ---- Free reeds, pans, and what is played by hand ----
+(kinds accordion
+  (one-of
+    (as-it-was-made (spread 0.9 1.1) (trim 0))
+    (low-a-hand-on-its-chamber (sixteen 1) (eight 0.3 0.5) (musette 0) (chamber 0.3 0.5) (trim 1.7))
+    (thin (slot 0.25 0.4) (eight 1) (musette 0.1 0.3) (four 0.5 0.7) (trim -1.8))
+    (old-its-bellows-leaking (age 0.6 0.9) (unsteady 3 5) (sixteen 0.4 0.6) (attack -0.7 -0.4)
+      (chamber 0.5 0.7) (trim -2.3))
+    (wide-open-very-wet (chamber -1 -0.8) (spread 1.8 2.6) (musette 0.9 1) (bright 0.3 0.6) (trim 2))
+    (all-its-reeds (sixteen 0.9 1) (four 0.7 0.9) (eight 1) (musette 0.5 0.7) (trim 0.7))
+    (shut-in-its-chamber (chamber 0.8 1) (musette 0.2 0.4) (spread 0.4 0.8) (trim -3.9))))
+(kinds master-accordion
+  (one-of
+    (as-it-was-made (sixteen 0.55 0.65) (eight 1) (trim 0))
+    (shut-in-its-chamber (chamber 0.85 1) (four 0 0.2) (trim -3.9))
+    (high-and-open (sixteen 0) (eight 0.6 0.8) (four 1) (chamber -0.8 -0.5) (trim 0.3))
+    (low (sixteen 1) (eight 0.3 0.5) (four 0) (chamber 0.4 0.6) (trim -0.4))
+    (thin (slot 0.22 0.35) (sixteen 0.2 0.4) (chamber -0.3 0) (trim -2.9))
+    (one-reed-shaken (tremolo 0.45 0.7) (slot 1.3 1.6) (sixteen 0 0.1) (four 0 0.1) (eight 1) (trim -1.3))))
+(kinds bandoneon
+  (one-of
+    (as-it-was-made (eight 1) (four 0.45 0.55) (trim 0))
+    (shut-in-its-chamber (chamber 0.85 1) (four 0.1 0.3) (trim -3.9))
+    (sharp (slot 0.22 0.35) (attack 0.5 1) (chamber -0.4 -0.1) (trim -1.8))
+    (old-its-bellows-leaking (age 0.6 0.9) (unsteady 3 5) (musette 0.3 0.5) (spread 0.6 1.2)
+      (chamber 0.4 0.6) (trim -2))
+    (low (sixteen 0.7 0.9) (four 0 0.1) (eight 0.7 0.9) (trim 1.4))
+    (one-reed-alone (four 0) (eight 1) (chamber 0.15 0.3) (trim -0.6))))
+(kinds steel-pan
+  (one-of
+    (as-it-was-made (hammer 0.9 1.1) (trim 0))
+    (in-the-middle-only-the-note (strike 0.8 1) (bloom 0.2 0.5) (ring 1.2 1.6) (trim -1.2))
+    (a-hard-stick (hammer 2.6 3.8) (knock 2 3) (strike -0.3 0) (trim 1.4))
+    (a-soft-stick (hammer 0.3 0.45) (strike 0.3 0.6) (knock 0.2 0.5) (trim -0.7))
+    (short-and-clicking (ring 0.3 0.45) (knock 2 3) (hammer 1.5 2) (trim 3.8))
+    (blooming (bloom 1.8 2.4) (ring 1.1 1.5) (spread 1.5 2.5) (trim -2.6))))
+(kinds talkbox
+  (one-of
+    (ah (says 1) (mouth-size -0.3 0.2) (bright -0.4 0))
+    (oh-a-big-one (says 3) (mouth-size -1 -0.6) (bright -0.3 0.1))
+    (ee-softly (says 4) (mouth-size -0.6 -0.2) (bite -0.7 -0.3) (bright -0.6 -0.3))
+    (a-small-mouth (says 5) (mouth-size 0.3 0.7) (bright -0.5 -0.2))
+    (hollow (core 2) (says 2) (mouth-size -0.5 0) (bright -0.4 0))
+    (slow-to-open (mouth-speed 0.12 0.25) (says 5) (mouth-size -1 -0.7) (bite -0.4 0) (bright -0.3 0.1))
+    (a-pure-one (core 3) (says 3) (bite -0.6 -0.2)))
+  (release 0.8 2))
+(kinds theremin
+  (one-of
+    (its-own (reedy 0.8 1.4) (vibrato 0.7 1.1))
+    (pure (reedy 0 0.1) (vibrato 0.3 0.8) (glide 1.5 3))
+    (reedy (reedy 2.5 3.1) (vibrato 0.6 1) (bright -0.1 0.1))
+    (trembling (tremolo 0.4 0.8) (vibrato 0 0.3) (reedy 7 8) (bright -0.2 0))
+    (a-slow-hand (glide 4 8) (vibrato 1.2 1.8) (vibrato-speed 0.6 0.85) (reedy 0.28 0.38))
+    (a-hoarse-one (reedy 22 24) (bright 0.6 1) (vibrato 0.3 0.7)))
+  (attack -0.6 0.2) (release 0.8 1.8))
+; ---- Noise and sirens ----
+(kinds noise
+  (one-of
+    (a-wide-wash (bite -1 -0.6) (width 1.2 1.4) (bright -0.2 0.4))
+    (a-dark-wind (bite -0.9 -0.5) (width 0.6 1.2) (bright -1 -0.7))
+    (a-low-roar (bright -1 -0.85) (bite 0.1 0.35) (width 0.9 1.3))
+    (a-fluttering-one (shiver 0.5 0.9) (bite 0.2 0.5) (bright -0.1 0.3))
+    (one-in-the-middle (width 0 0.2) (bite -0.4 0) (bright 0.6 1))
+    (a-storm-far-off (bright -0.6 -0.3) (bite 0.3 0.45) (shiver 0.3 0.6) (width 0.9 1.3)))
+  (climb -0.7 0.8))
+(kinds air-raid-siren
+  (one-of
+    (far-off (bright -1 -0.6) (bite -1 -0.7))
+    (overhead (bright 0 0.4) (bite -0.2 0.3))
+    (through-a-horn (bite 0.6 1) (bright 0 0.4))
+    (behind-the-houses (bright -1 -0.8) (bite 0.4 0.7) (shiver 0.3 0.6))
+    (in-the-wind (shiver 0.5 0.9) (bright -0.2 0.3) (bite -0.5 0))
+    (bare (bite -1 -0.7) (bright 0.3 0.7)))
+  (width 0.5 1.25) (climb -0.6 0.6))
+(kinds rave-siren
+  (one-of
+    (deep (bright -1 -0.6) (bite -0.4 0.2))
+    (open (bright -0.2 0.2) (bite -0.8 -0.3))
+    (nasal (bite 0.4 0.8) (bright -0.5 -0.1))
+    (stuttering (shiver 0.5 0.9) (bright -0.4 0.1) (bite -0.1 0.3))
+    (through-a-pipe (bite 0.4 0.6) (bright -0.8 -0.5) (shiver 0 0.2))
+    (bare-and-bright (bite -1 -0.8) (bright 0.3 0.7) (shiver 0 0.3)))
+  (width 0.4 1.1))
+; ---- Lutes, bells and bars ----
+; How a lute is plucked, strung and built.
+(kinds (oud tres tambura)
+  (one-of
+    (a-fingertip-over-the-neck (attack -0.95 -0.75) (bridge -0.35 -0.15) (ring 0.8 0.6))
+    (a-fingertip-by-the-bridge (attack -0.8 -0.65) (bridge 0.5 0.75) (ring 1.4 1.9))
+    (a-small-tight-body-picked-hard (attack 0.4 0.9) (bridge -0.25 -0.1) (body-size 0.72 0.6)
+      (ring 0.5 0.38))
+    (a-big-body-that-rings (attack -0.15 0.1) (body-size 1.6 1.95) (ring 1.5 1.9))
+    (old-strings (bright -0.8 -1) (attack -0.4 -0.3) (body-size 1.2 1.35) (bridge -0.2 0))
+    (a-hard-point-at-the-bridge (attack 0.5 1) (bridge 0.5 0.7) (body-size 0.8 0.9) (ring 1.7 2.1)))
+  (spread 0 3))
+(kinds kanun
+  (one-of
+    (a-fingertip-over-the-neck (attack -0.95 -0.75) (bridge -0.35 -0.15) (ring 0.8 0.6))
+    (a-fingertip-by-the-bridge (attack -0.8 -0.65) (bridge 0.5 0.75) (ring 1.4 1.9))
+    (a-small-tight-body-picked-hard (attack 0.4 0.9) (bridge -0.25 -0.1) (body-size 0.72 0.6)
+      (ring 0.5 0.38))
+    (a-big-body-that-rings (attack -0.15 0.1) (body-size 1.6 1.95) (ring 1.5 1.9))
+    (old-strings (bright -0.8 -1) (attack -0.4 -0.3) (body-size 1.2 1.35) (bridge -0.2 0))
+    (a-hard-point-at-the-bridge (attack 0.5 1) (bridge 0.5 0.7) (body-size 0.8 0.9) (ring 1.7 2.1)))
+  (spread 0 2.5))
+(kinds nylon-guitar
+  (one-of
+    (a-fingertip-over-the-neck (attack -0.95 -0.75) (bridge -0.35 -0.15) (ring 0.8 0.6))
+    (a-fingertip-by-the-bridge (attack -0.8 -0.65) (bridge 0.5 0.75) (ring 1.4 1.9))
+    (a-small-tight-body-picked-hard (attack 0.4 0.9) (bridge -0.25 -0.1) (body-size 0.72 0.6)
+      (ring 0.5 0.38))
+    (a-big-body-that-rings (attack -0.15 0.1) (body-size 1.6 1.95) (ring 1.5 1.9))
+    (old-strings (bright -0.8 -1) (attack -0.4 -0.3) (body-size 1.2 1.35) (bridge -0.2 0))
+    (a-hard-point-at-the-bridge (attack 0.5 1) (bridge 0.5 0.7) (body-size 0.8 0.9) (ring 1.7 2.1))))
+; What strikes a church bell, and where. (What is soft is heavier, or it would be the
+; quieter.)
+(kinds (bell dark-bell)
+  (one-of
+    (a-clapper-in-leather (hammer 0.5 0.6) (mallet-weight 1.65 1.45))
+    (a-muffled-clapper-short (hammer 0.72 0.82) (mallet-weight 1.4 1.3) (ring 0.42 0.55))
+    (its-own-long (hammer 0.95 1.05) (mallet-weight 0.92 0.85) (ring 1.6 2))
+    (a-bare-clapper (hammer 1.25 1.45) (mallet-weight 0.92 0.85))
+    (a-hand-laid-on-it (hammer 0.8 0.9) (mallet-weight 2 2.05) (damp 0.07 0.11))
+    (struck-on-its-shoulder (hammer 1.1 1.2) (mallet-weight 1.7 1.9) (strike-place 0.42 0.52))))
+(kinds temple-bell
+  (one-of
+    (a-beam-in-cloth-on-its-shoulder (hammer 0.52 0.62) (mallet-weight 2.3 2.1) (strike-place 0.42 0.52))
+    (a-bare-beam (hammer 1.5 1.75) (mallet-weight 1 0.95))
+    (a-beam-in-cloth (hammer 0.64 0.74) (mallet-weight 1.2 1.1))
+    (a-hard-beam-long (hammer 2.4 2.8) (mallet-weight 0.95 0.85) (ring 1.4 1.8))
+    (its-own-short (hammer 0.98 1.12) (mallet-weight 1.25 1.1) (ring 0.35 0.5))
+    (a-hard-beam-and-a-hand-on-it (hammer 3.5 4) (mallet-weight 1.25 1.4) (damp 0.08 0.15))))
+(kinds bowl
+  (one-of
+    (a-stick-in-thick-felt (hammer 0.55 0.62) (mallet-weight 1.7 1.5))
+    (a-stick-in-felt-long (hammer 0.75 0.85) (mallet-weight 1.05 0.95) (ring 1.4 1.7))
+    (its-own-short (hammer 0.95 1.05) (mallet-weight 1.5 1.4) (ring 0.35 0.45))
+    (a-bare-stick (hammer 1.35 1.55) (mallet-weight 0.85 0.75))
+    (a-finger-on-its-rim (hammer 0.9 1) (mallet-weight 2 2.3) (damp 0.03 0.05))
+    (struck-on-its-wall (hammer 1 1.1) (mallet-weight 1.75 1.95) (strike-place 0.48 0.56))))
+(kinds music-box
+  (one-of
+    (teeth-in-felt (hammer 0.25 0.29))
+    (softer-teeth-long (hammer 0.38 0.46) (ring 1.4 1.8))
+    (its-own-short (hammer 0.9 1) (mallet-weight 1.4 1.25) (ring 0.25 0.36))
+    (its-own-long (hammer 1 1.1) (mallet-weight 0.9 0.85) (ring 1.7 2))
+    (a-hand-on-the-comb (hammer 0.7 0.8) (mallet-weight 2.1 2.35) (damp 0.14 0.2))
+    (felt-and-a-hand-on-the-comb (hammer 0.3 0.34) (mallet-weight 2.4 2.7) (damp 0.1 0.15))))
+; The mallets of a marimba or a vibraphone.
+(kinds marimba
+  (one-of
+    (soft-yarn (hammer 0.36 0.43) (mallet-weight 1.15 1.1))
+    (yarn-long (hammer 0.58 0.68) (ring 1.5 1.9))
+    (their-own-short (hammer 0.95 1.1) (mallet-weight 1.4 1.3) (ring 0.3 0.4))
+    (hard-cord (hammer 1.4 1.65))
+    (beside-the-cord (hammer 0.8 0.9) (mallet-weight 1.1 1.2) (strike-place 0.18 0.26))
+    (yarn-at-the-bar's-end (hammer 0.6 0.7) (mallet-weight 0.9 0.85) (strike-place 0.95 1))))
+(kinds vibes
+  (one-of
+    (soft-yarn (hammer 0.36 0.43) (mallet-weight 1.15 1.1))
+    (yarn-long (hammer 0.58 0.68) (ring 1.5 1.9))
+    (their-own-short (hammer 0.95 1.1) (mallet-weight 1.4 1.3) (ring 0.3 0.4))
+    (hard-cord (hammer 1.4 1.65))
+    (beside-the-cord (hammer 0.8 0.9) (mallet-weight 1.1 1.2) (strike-place 0.18 0.26))
+    (yarn-at-the-bar's-end (hammer 0.6 0.7) (mallet-weight 0.9 0.85) (strike-place 0.95 1)))
+  (tremolo-speed 0.4 1.8))
+; The hammers and sticks of small bars.
+(kinds (glockenspiel saron)
+  (one-of
+    (in-thick-cloth (hammer 0.45 0.54) (mallet-weight 1.35 1.2))
+    (in-cloth-long (hammer 0.68 0.76) (mallet-weight 1.05 1) (ring 1.4 1.7))
+    (their-own-short (hammer 0.95 1.1) (mallet-weight 1.5 1.4) (ring 0.35 0.45))
+    (bare (hammer 1.6 1.95))
+    (beside-the-cord (hammer 0.8 0.9) (mallet-weight 1.2 1.35) (strike-place 0.12 0.2))
+    (in-cloth-at-the-bar's-end (hammer 0.6 0.7) (mallet-weight 0.9 0.85) (strike-place 0.95 1))))
+; It has no more: its gourds buzz over what else a stick does.
+(kinds balafon
+  (one-of
+    (sticks-in-thick-rubber (hammer 0.34 0.55) (mallet-weight 1.65 1.3))
+    (its-own-short (hammer 0.9 1.3) (mallet-weight 1.9 1.35) (ring 0.24 0.5))
+    (bare-sticks (hammer 2 4))
+    (its-own-at-the-bar's-end-long (hammer 0.7 1.2) (mallet-weight 0.7 0.55) (strike-place 0.95 1)
+      (ring 1.3 2))))
+; What strikes a gong or a pot of the gamelan, and where. (They go from dark to bright, one
+; line: those next to each other in the list, which songs side by side draw, are far from
+; each other on it.)
+(kinds (bonang kenong kempul gong)
+  (one-of
+    (a-soft-beater-at-its-edge (hammer 0.58 0.66) (mallet-weight 2.45 2.25) (strike-place 0.68 0.78))
+    (a-firm-one (hammer 1.5 1.75) (mallet-weight 0.92 0.88))
+    (a-soft-beater (hammer 0.75 0.85) (mallet-weight 1.3 1.15))
+    (a-hard-one-long (hammer 2.5 2.9) (mallet-weight 0.82 0.78) (ring 1.4 1.8))
+    (its-own-short (hammer 1.02 1.15) (mallet-weight 1.35 1.15) (ring 0.3 0.5))
+    (bare-wood-and-a-hand-on-it (hammer 3.5 4) (mallet-weight 1.2 1.35) (damp 0.1 0.2))))
+(kinds tam-tam
+  (one-of
+    (a-great-soft-beater (hammer 0.47 0.54) (mallet-weight 1.6 1.45))
+    (a-hand-laid-on-it (hammer 1.25 1.35) (mallet-weight 1.2 1.25) (damp 0.05 0.08))
+    (its-own-short (hammer 1.12 1.22) (ring 0.33 0.43) (mallet-weight 1.15 1.1))
+    (a-firm-one (hammer 1.8 2.1) (mallet-weight 0.85 0.8))
+    (a-soft-one-long (hammer 0.84 0.86) (ring 1.22 1.28))
+    (bare-wood (hammer 2.8 3.6) (mallet-weight 0.85 0.8))))
+; ---- Voices ----
+(kinds choir
+  (one-of
+    (small-aah (vowel 0 0.3) (size 0.88 0.94))
+    (big-aah (vowel 0 0.3) (size 1.08 1.14))
+    (small-oh (vowel 0.75 1.05) (size 0.88 0.94))
+    (big-oh (vowel 0.75 1.05) (size 1.08 1.14))
+    (ooh (vowel 1.95 2.05) (size 1.08 1.14))
+    (whispered (vowel 0 0.3) (air 1.4 1.7)))
+  (breath 0.85 1.15) (attack -0.4 0.5) (vibrato 0.5 1.5) (vibrato-speed 0.8 1.25) (unsteady 0.5 2))
+(kinds choir-pads
+  (one-of
+    (small-ooh (vowel 1.95 2.05) (size 0.88 0.94))
+    (big-ooh (vowel 1.95 2.05) (size 1.08 1.14))
+    (small-oh (vowel 0.75 1.05) (size 0.88 0.94))
+    (big-oh (vowel 0.75 1.05) (size 1.08 1.14))
+    (half-ooh (vowel 1.3 1.7))
+    (whispered (vowel 1.95 2.05) (air 1.4 1.7)))
+  (breath 0.85 1.15) (attack -0.4 0.5) (vibrato 0.5 1.5) (vibrato-speed 0.8 1.25) (unsteady 0.5 2))
+(kinds chant
+  (one-of
+    (small-oh (vowel 1.05 1.25) (size 0.88 0.94))
+    (big-oh (vowel 1 1.2) (size 1.08 1.14))
+    (small-aah (vowel 0.3 0.5) (size 0.88 0.94))
+    (big-aah (vowel 0.5 0.65) (size 1.08 1.14))
+    (whispered (vowel 0.75 1.05) (air 1.4 1.7))
+    (rough (vowel 0.75 1.05) (growl 0.65 0.85)))
+  (breath 0.85 1.15) (attack -0.4 0.5) (vibrato 0.5 1.5) (vibrato-speed 0.8 1.25) (unsteady 0.5 2))
+(kinds dark-choir
+  (one-of
+    (small-oh (vowel 0.75 1.05) (size 0.88 0.94))
+    (big-oh (vowel 0.75 1.05) (size 1.08 1.14))
+    (small-aah (vowel 0 0.3) (size 0.88 0.94))
+    (big-aah (vowel 0 0.3) (size 1.08 1.14))
+    (whispered (vowel 0.75 1.05) (air 1.4 1.7))
+    (rough (vowel 0.75 1.05) (growl 0.3 0.45)))
+  (breath 0.85 1.15) (attack -0.4 0.5) (vibrato 0.5 1.5) (vibrato-speed 0.8 1.25) (unsteady 0.5 2))
+(kinds dub-vocal
+  (one-of
+    (small-ooh (vowel 1.95 2.05) (size 0.88 0.94))
+    (big-ooh (vowel 1.95 2.05) (size 1.08 1.14))
+    (small-oh (vowel 0.75 1.05) (size 0.88 0.94))
+    (big-oh (vowel 0.75 1.05) (size 1.08 1.14))
+    (whispered (vowel 1.95 2.05) (air 1.4 1.7))
+    (rough (vowel 1.95 2.05) (growl 0.3 0.45)))
+  (breath 0.85 1.15) (attack -0.4 0.5) (vibrato 0.5 1.5) (vibrato-speed 0.8 1.25) (unsteady 0.5 2))
+(kinds monks
+  (one-of
+    (small-ooh (vowel 1.95 2.05) (size 0.88 0.94))
+    (big-ooh (vowel 1.95 2.05) (size 1.08 1.14))
+    (small-oh (vowel 1.25 1.4) (size 0.88 0.94))
+    (big-oh (vowel 0.75 1.05) (size 1.08 1.14))
+    (whispered (vowel 0.75 1.05) (air 1.4 1.7))
+    (rough (vowel 1.95 2.05) (growl 0.75 0.95)))
+  (breath 0.85 1.15) (attack -0.4 0.5) (vibrato 0.5 1.5) (vibrato-speed 0.8 1.25) (unsteady 0.5 2))
+(kinds witch-voice
+  (one-of
+    (small-ooh (vowel 1.95 2.05) (size 0.88 0.94))
+    (big-ooh (vowel 1.95 2.05) (size 1.08 1.14))
+    (small-oh (vowel 0.75 1.05) (size 0.88 0.94))
+    (big-oh (vowel 1.05 1.25) (size 1.08 1.14))
+    (whispered (vowel 1.95 2.05) (air 1.3 1.5))
+    (rough (vowel 1.95 2.05) (growl 0.3 0.45)))
+  (breath 0.85 1.15) (attack -0.4 0.5) (vibrato 0.5 1.5) (vibrato-speed 0.8 1.25) (unsteady 0.5 2))
+(kinds diva
+  (one-of
+    (small (size 0.88 0.94))
+    (big (size 1.08 1.14))
+    (dark (vowel 0.75 1.05))
+    (rough (growl 0.4 0.55))
+    (near-ooh (vowel 1.6 1.9)))
+  (breath 0.85 1.15) (attack -0.4 0.5) (vibrato 0.5 1.5) (vibrato-speed 0.8 1.25) (unsteady 0.5 2))
+(kinds deejay
+  (one-of
+    (small (size 0.88 0.94))
+    (big (size 1.08 1.14))
+    (breathy (air 1.8 2.1))
+    (dark (vowel 0.75 1.05))
+    (rough (growl 0.4 0.55))
+    (near-ooh (vowel 1.6 1.9)))
+  (breath 0.85 1.15) (attack -0.4 0.5) (vibrato 0.5 1.5) (vibrato-speed 0.8 1.25) (unsteady 0.5 2))
+(kinds howl
+  (one-of
+    (small (size 0.88 0.94))
+    (big (size 1.08 1.14))
+    (breathy (air 2 2.3))
+    (dark (vowel 0.75 1.05))
+    (rough (growl 0.8 0.95))
+    (near-ooh (vowel 1.6 1.9)))
+  (breath 0.85 1.15) (attack -0.4 0.5) (vibrato 0.5 1.5) (vibrato-speed 0.8 1.25) (unsteady 0.5 2))
+; ---- Waves, FM and acid ----
+(kinds pluck
+  (one-of
+    (its-own (rough -0.3 0.1))
+    (wooden (rough -1 -0.7) (bright -0.6 -0.2))
+    (of-metal (overtones 2) (rough -0.3 0))
+    (a-fifth-under-it (overtones 0.5) (rough -0.2 0.3))
+    (hard (rough 0.3 0.6) (release 0.8 1.2))
+    (high-and-thin (overtones 3) (rough -0.6 -0.3)))
+  (attack -0.4 0.2))
+(kinds strings
+  (one-of
+    (its-own (morph -0.05 0.1) (cutoff 0.8 1.2))
+    (under-cloth (cutoff 0.25 0.4) (bite -0.4 0))
+    (higher-in-its-waves (morph 0.45 0.6) (cutoff 1 1.4))
+    (ringing (bite 0.4 0.7) (cutoff 0.35 0.55))
+    (a-still-pair (vibrato 0 0.2) (spread 0.1 0.4) (morph 0.15 0.3) (cutoff 0.5 0.8))
+    (open-and-wide (spread 1.5 2) (cutoff 2.4 3.4) (morph -0.15 0)))
+  (attack -0.3 0.3) (release 0.8 1.6))
+(kinds glass
+  (one-of
+    (crystalline (cutoff 0.6 0.9) (morph -0.1 0.1))
+    (its-own-darker (cutoff 0.12 0.2) (morph -0.1 0.1))
+    (deep-under (cutoff 0.06 0.09) (morph -0.3 -0.1))
+    (softer-in-its-waves (morph -0.7 -0.5) (cutoff 0.15 0.3))
+    (ringing (bite 0.4 0.7) (cutoff 0.08 0.13))
+    (one-alone (spread 0) (morph 0.1 0.2) (cutoff 0.3 0.4) (bite -0.9 -0.6))
+    (half-shut (morph -0.45 -0.3) (cutoff 0.08 0.14) (bite 0 0.3)))
+  (attack -0.8 0) (release 0.8 1.6))
+(kinds acid
+  (one-of
+    (its-own (cutoff 0.7 1.1) (opens 0.8 1.2))
+    (wide-open (opens 3 4) (cutoff 0.5 0.8) (bite -0.3 -0.1))
+    (driven (drive 10 16) (cutoff 0.9 1.3) (opens 1.2 1.8) (bite -0.1 0.1))
+    (shut (cutoff 0.2 0.35) (opens 0.5 1.5))
+    (without-its-bite (bite -1 -0.7) (cutoff 0.8 1.4))
+    (clean-and-high (drive -9 -5) (cutoff 1.3 1.9) (bite -0.3 -0.1)))
+  (release 0.8 3))
+; ---- Electric pianos ----
+(kinds epiano
+  (one-of
+    (as-it-was-made (hammer 0.95 1.1) (trim 0))
+    (far-from-its-pickups-swinging (near 0.4 0.6) (hammer 0.65 0.9) (treble -4 -1) (tremolo 0.3 0.5)
+      (trim 2.3))
+    (all-bell (chime 1.5 2.5) (voicing 0.15 0.4) (hammer 1.2 1.5) (treble 1 4) (trim 2.2))
+    (barking (near 1.5 1.75) (hammer 1 1.1) (trim -1.1))
+    (torn-by-its-amplifier (drive 26 34) (near 1.1 1.4) (bass -4 -1) (trim 0.7))
+    (thin-and-swinging (voicing 2 2.8) (strike -0.8 -0.4) (treble 2 5) (tremolo 0.2 0.4) (trim 1.1))
+    (short-and-knocking (ring 0.35 0.45) (hammer 1.2 1.3) (knock 1.5 2.5) (trim 2.4))
+    (old-and-round (age 0.5 0.8) (knock 2 3) (voicing 0.5 0.7) (bass 6 10) (chime 0.2 0.5) (trim -0.4)))
+  (tremolo-speed 0.7 1.3))
+(kinds clean-keys
+  (one-of
+    (as-they-were-made (hammer 0.95 1.1) (trim 0))
+    (glass-bells (voicing 0.15 0.35) (hammer 1.15 1.3) (treble 1 4) (chime 1.2 2) (trim 1.5))
+    (soft-and-round-swinging (hammer 0.48 0.6) (treble -10 -6) (chime 0.1 0.3) (tremolo 0.2 0.4) (trim 3))
+    (close-to-the-pickups (near 1.9 2.4) (trim -1.6))
+    (thin (voicing 2.3 2.8) (strike -1 -0.6) (treble 4 8) (hammer 1.35 1.6) (trim 2.2))
+    (short-and-snappy (ring 0.38 0.48) (knock 1.5 2.5) (treble 6 10) (hammer 1.35 1.55) (trim 1.1))
+    (deep (bass 5 7.5) (strike 0.3 0.7) (chime 0.1 0.4) (trim -3.5))
+    (torn-by-their-amplifier (drive 25 31) (near 1.3 1.6) (bass -3 0) (trim -1)))
+  (tremolo-speed 0.6 1.2))
+(kinds worn-keys
+  (one-of
+    (as-they-were-made (hammer 0.95 1.1) (trim 0))
+    (dark (hammer 0.65 0.75) (treble -4 0) (trim 0.7))
+    (barking (near 1.6 2.2) (trim -0.9))
+    (torn-by-their-amplifier (drive 25 32) (treble 2 6) (near 1.2 1.5) (trim -1.4))
+    (bells-left-in-them (voicing 0.2 0.5) (hammer 1.4 1.8) (trim -1.2))
+    (thin (voicing 2 2.6) (strike -0.7 -0.3) (hammer 1.4 1.7) (trim 1.4))
+    (short-and-knocking (ring 0.38 0.48) (hammer 1.25 1.45) (knock 1.5 2.5) (treble 6 10) (trim 1.4))
+    (deep-and-hollow (bass 4 8) (voicing 0.1 0.25) (chime 0 0.3) (hammer 0.85 0.95) (trim 1.7)))
+  (tremolo-speed 0.7 1.4))
+; ---- Tonewheels ----
+(kinds tonewheels
+  (one-of
+    (three-drawbars-and-the-stroke (sixteen 0.95 1) (fifth 0.9 1) (eight 1) (ping 0.8 1.3) (trim 0.4))
+    (soft-across-the-room (sixteen 0.9 1) (fifth 0) (eight 1) (chorus 0.5 0.9) (distance 0.4 0.8)
+      (ping 0) (trim 0.7))
+    (bottom-and-whistle (sixteen 1) (fifth 0) (eight 0.8 0.9) (one 0.8 1) (ping 0 0.3) (trim 0.6))
+    (hollow (sixteen 0 0.1) (fifth 0) (eight 1) (twelfth 0.8 1) (tierce 0.5 0.7) (quint 0.3 0.5) (trim 2))
+    (all-out-turning-fast (sixteen 0.95 1) (fifth 0.8 1) (eight 1) (four 0.7 0.9) (twelfth 0.4 0.7)
+      (two 0.5 0.8) (one 0.6 0.9) (spin 0.8 1) (trim -0.3))
+    (torn-turning-fast (sixteen 0.9 1) (fifth 0.9 1) (eight 1) (four 0.3 0.6) (drive 12 18) (spin 0.7 1)
+      (trim -1.1))
+    (octaves (sixteen 0.2 0.3) (fifth 0) (eight 1) (four 1) (two 0.8 1) (ping 0 0.2) (distance 0.2 0.7)
+      (trim 1.9))
+    (clicking-short-of-stroke (ping 1.5 2) (ping-length 0.25 0.45) (knock 2 3) (sixteen 0.4 0.6)
+      (fifth 0.4 0.6) (eight 1) (four 0.9 1) (trim 2)))
+  (spin-speed 0.8 1.25) (chorus-speed 0.7 1.4))
+; ---- Growls and wobbles ----
+; Whose sound it has, by `voice`, and how that one is set.
+(kinds smooth-growl
+  (one-of
+    (its-own (voice 0) (bite -0.8 -0.3) (bright -0.9 -0.4))
+    (yoi (voice 1) (mouth-size -0.5 0.4) (throat -0.1 0.3) (bright -0.1 0.2))
+    (talking (voice 2) (mouth-size 0.3 0.7) (throat -0.1 0.3) (bite 0.3 0.6) (bright -0.4 -0.1))
+    (metallic (voice 3) (rough -0.4 0.3) (bright -0.7 -0.2))
+    (torn (voice 6) (rough -0.5 0.3) (bright -0.6 -0.1))
+    (a-broken-radio (voice 10) (hiss -0.15 0.2) (mouth-size -0.4 0.4))
+    (a-grinder (voice 11) (rough -0.6 0.4) (bright -0.2 0.1) (chest 0.5 0.9))
+    (a-horn (voice 12) (mouth-size -0.4 0.3) (bright -0.4 0.3))
+    (wide (voice 5) (bite 0.4 0.8) (bright 0 0.4))
+    (hollow (voice 4) (bite 0.1 0.4) (rough -0.1 0.3) (bright -0.6 -0.3))
+    (ringing-metal (voice 3) (bite 0.4 0.7) (bright -1 -0.7)))
+  (drive -3 4) (spread 0.5 1.8))
+(kinds wobble
+  (one-of
+    (its-own (voice 0) (bite -0.8 -0.2) (bright -0.6 -0.1))
+    (talking (voice 2) (mouth-size 0.3 0.7) (bright -0.4 -0.1) (bite 0.3 0.6))
+    (metallic (voice 3) (rough -0.4 0.3) (bright -0.7 -0.2))
+    (torn (voice 6) (rough -0.5 0.3) (bright -0.6 -0.1))
+    (a-grinder (voice 11) (rough -0.5 0.3) (bright -0.2 0.1) (chest 0.5 0.9))
+    (wide (voice 5) (bite 0.3 0.8) (bright 0 0.4))
+    (a-pluck (voice 8) (bite -0.4 0.2))
+    (under-water (voice 9) (bite -0.4 0.3)))
+  (drive -3 4) (spread 0.5 1.6))
+(kinds smooth-wobble
+  (one-of
+    (its-own (voice 0) (bite -0.6 0.3))
+    (hollow (voice 4) (bite -0.8 -0.3))
+    (one-dry-saw (voice 8) (bite -0.7 0.3))
+    (a-horn (voice 12) (bite 0.4 0.8))
+    (plain (voice 13) (bite -0.3 0.3) (rough -1 -0.6))
+    (bright (voice 14) (bite -0.8 -0.3))
+    (a-bell (voice 7) (bite -0.3 0.3))
+    (under-water (voice 9) (bite -0.5 0.3))
+    (far-out-of-tune (voice 5) (bite -0.3 0.5))
+    (through-a-throat (voice 1) (bite -0.4 0.3)))
+  (bright -0.6 -0.15) (drive -3 4) (chest -0.2 0.4))
+(kinds deep-bass
+  (one-of
+    (its-own (voice 0) (bite -0.5 0.4))
+    (under-water (voice 9) (bite -0.5 0.4))
+    (far-out-of-tune (voice 5) (bite -0.2 0.6))
+    (plain (voice 13) (bite -0.3 0.3) (rough -1 -0.6))
+    (a-bell (voice 7) (bite -0.3 0.3))
+    (hollow (voice 4) (bite -0.8 0))
+    (a-horn (voice 12) (bite -1 -0.6))
+    (talking-low (voice 2) (bite 0.5 0.9)))
+  (bright -0.5 0.3) (spread 0.5 1.6) (drive -3 3))
+(kinds yoi-bass
+  (one-of
+    (from-far-back (mouth-size -0.9 -0.5) (bright -0.8 -0.3) (bite -0.4 0.1))
+    (near-and-open (mouth-size 0.2 0.6) (bright -0.2 0.2) (throat 0.1 0.3))
+    (ringing (bite 0.4 0.7) (mouth-size -0.3 0.1) (bright -1 -0.7))
+    (small-and-high (mouth-size 0.7 1) (bright 0.3 0.7) (bite -0.5 -0.2))
+    (gargling (rough 0.7 1) (drive 3 7) (bright -0.35 -0.15) (bite -0.1 0.1) (chest -0.2 0))
+    (breathing (hiss 0.7 1) (bright 0 0.25) (bite -0.8 -0.4) (mouth-size -0.6 -0.3))
+    (from-the-chest (chest 0.5 0.9) (throat -0.4 -0.2) (bright -0.6 -0.2)))
+  (spread 0.5 1.8))
+(kinds talking-bass
+  (one-of
+    (a-big-mouth (mouth-size -0.9 -0.5) (bright 0.4 0.7) (chest 0.3 0.6) (throat 0.1 0.3))
+    (a-small-one (mouth-size 0.5 0.9) (chest -0.45 -0.2) (bright 0.1 0.4))
+    (ringing (bite 0.5 0.8) (bright -0.9 -0.5) (throat 0 0.3))
+    (gruff (drive 8 12) (rough 0.3 0.8) (mouth-size -0.4 0) (bright -0.9 -0.6))
+    (whispering (hiss 0.8 1) (bright 0.4 0.7) (bite -0.9 -0.6) (mouth-size 0 0.3) (chest -1 -0.7)
+      (throat -0.6 -0.4))
+    (mumbling (throat -0.5 -0.3) (bright -1 -0.8) (chest 0.6 1)))
+  (spread 0.5 1.8))
+(kinds metallic-bass
+  (one-of
+    (dull (rough -1 -0.6) (bright -0.7 -0.3))
+    (bright-sheet (rough 0 0.25) (bright -0.3 -0.05))
+    (ringing (bite 0.5 0.8) (rough -0.3 0.1) (bright -1 -0.7))
+    (bowed (hiss 0.7 1) (rough -1 -0.7) (bright 0.2 0.5) (bite -0.8 -0.4) (chest 0.2 0.5))
+    (a-struck-tank (chest 0.5 0.9) (rough -0.5 -0.1) (bright -0.8 -0.5) (bite 0.4 0.8))
+    (driven-scrap (drive 7 11) (rough 0.5 0.9) (bright -0.8 -0.5) (chest 0.3 0.6))
+    (through-a-throat (throat 0.25 0.35) (mouth-size 0.5 0.9) (bright -0.5 -0.2) (bite 0.1 0.4)))
+  (spread 0.5 1.8))
+(kinds hollow-bass
+  (one-of
+    (soft-wood (bite -1 -0.6) (bright -0.6 -0.2) (chest 0.1 0.4))
+    (ringing-air (bite 0.1 0.4) (bright 0.1 0.6))
+    (rough-reed (rough 0.5 1) (bite -0.6 -0.2) (bright 0.2 0.7))
+    (blown-across (hiss 0.7 1) (bright 0.6 1) (bite -1 -0.7))
+    (through-a-throat (throat 0.25 0.35) (mouth-size 0.5 0.9) (bite 0.2 0.5) (bright -1 -0.7))
+    (driven-hard (drive 5 9) (bright -0.3 0.2) (bite -0.3 0.1))
+    (full-and-low (chest 0.6 1) (bright -1 -0.7) (bite -0.5 0)))
+  (spread 0.5 1.8))
+(kinds wide-reese
+  (one-of
+    (close-and-dark (spread 0.4 0.7) (bright -1 -0.6) (chest 0.2 0.5))
+    (far-apart (spread 1.2 1.6) (bright 0.5 0.9))
+    (driven (bright 0.4 0.7) (bite 0.7 1) (chest -0.5 -0.2))
+    (breathing (hiss 0.7 1) (bright 0 0.3) (bite -0.9 -0.6) (spread 0.3 0.5))
+    (through-a-throat (throat 0.25 0.35) (mouth-size -0.8 -0.4) (bright -0.5 -0.2) (bite 0.8 1)
+      (spread 0.5 0.8))
+    (driven-hard (drive 8 12) (bright -0.6 -0.3) (spread 0.6 0.9) (chest 0.5 0.9))))
+(kinds torn-bass
+  (one-of
+    (behind-a-thick-door (bright -1 -0.6) (rough -0.5 0))
+    (half-open (bright -0.25 -0.05) (rough -0.3 0))
+    (ringing (bite 0.4 0.7) (bright -0.7 -0.4) (hiss -0.2 0))
+    (hissing (hiss 0.4 0.7) (bright 0.4 0.6) (bite -0.8 -0.5))
+    (through-a-throat (throat 0.25 0.35) (mouth-size 0.6 1) (bright -0.3 -0.1) (bite -0.6 -0.3)
+      (chest 0.6 1) (rough -0.6 -0.3))
+    (hardly-torn (drive -9 -5) (rough -1 -0.7) (bright -0.2 0.3)))
+  (spread 0.5 1.8))
+(kinds bell-bass
+  (one-of
+    (a-soft-one (rough -1 -0.6) (chest 0.1 0.4))
+    (a-hard-one (rough 0.5 1) (chest -0.5 -0.2) (bright 0 0.4))
+    (a-dull-one (bright -1 -0.7) (rough 0 0.4))
+    (through-a-throat (throat 0.25 0.35) (mouth-size -0.8 -0.4) (rough -0.2 0.3) (bright -0.2 0.1))
+    (a-struck-pipe (bite 0.6 1) (bright -0.8 -0.5) (rough -0.3 0.2))
+    (cracked (drive 6 10) (rough -0.1 0.4) (bright -0.2 0.3)))
+  (spread 0.5 1.8))
+(kinds pluck-bass
+  (one-of
+    (round (bite -1 -0.6) (chest 0.1 0.4) (bright -0.5 -0.1))
+    (ringing (bite 0.1 0.35) (bright -0.2 0.3) (chest -0.5 -0.2))
+    (two-a-little-apart (spread 2.5 4) (bite -0.7 -0.3) (bright 0.3 0.8))
+    (scraped (hiss 0.4 0.8) (bright -0.1 0.3) (bite -0.5 -0.1))
+    (through-a-throat (throat 0.2 0.35) (mouth-size -0.8 -0.4) (bite -0.5 -0.1) (chest 0.4 0.8)
+      (bright -0.7 -0.4))
+    (driven-hard (drive 5 9) (bright -0.3 0.2) (bite -0.6 -0.2))))
+(kinds underwater-bass
+  (one-of
+    (very-deep (bright -1 -0.6) (bite -0.6 -0.2))
+    (near-the-top (bright 0.6 1) (bite -0.4 0))
+    (ringing (bite 0.3 0.7) (chest -0.5 -0.2) (bright -0.2 0.2))
+    (through-a-throat (throat 0.25 0.35) (mouth-size -0.9 -0.5) (bright -0.6 -0.3) (bite -0.2 0.1))
+    (a-full-belly (chest 0.6 1) (bright 0.1 0.4) (bite -1 -0.7))
+    (driven-hard (drive 8 12) (bright 0.5 0.8) (bite -0.6 -0.3) (chest 0 0.3)))
+  (spread 0.5 1.8))
+(kinds broken-radio
+  (one-of
+    (a-small-speaker (mouth-size 0.4 0.9) (bright 0.2 0.6) (hiss -0.2 0.1))
+    (a-dull-one (mouth-size -0.8 -0.4) (bright -0.7 -0.3) (hiss -0.4 -0.1))
+    (between-stations (hiss 0.2 0.5) (bite 0.2 0.6) (bright -0.4 0.1))
+    (clean-for-once (drive -12 -8) (hiss -1 -0.6) (bright 0.2 0.5) (mouth-size -0.4 0))
+    (an-old-set-in-a-box (chest 0.5 0.9) (bright -0.9 -0.5) (bite 0.3 0.7))
+    (overloaded (drive 5 9) (rough 0.5 0.9) (bright -0.3 0.1))))
+(kinds grinder-bass
+  (one-of
+    (slow-and-smooth (rough -1 -0.6) (bright -0.4 0.2))
+    (grinding (rough 0.3 0.7) (bright 0.3 0.9) (chest -0.5 -0.2))
+    (ringing (bite 0.6 1) (bright 0 0.5) (rough -0.3 0.1))
+    (through-a-throat (throat 0.25 0.35) (mouth-size 0.5 0.9) (bright -0.6 -0.3) (bite 0.1 0.4))
+    (dry-gears (hiss 0.5 0.8) (bright 0.8 1) (rough -0.2 0.2) (bite -0.7 -0.4))
+    (under-the-floor (chest 0.5 0.9) (bright -1 -0.7) (rough -0.3 0.3)))
+  (spread 0.5 1.8))
+(kinds horn-bass
+  (one-of
+    (a-low-section (mouth-size -0.9 -0.5) (bright -0.8 -0.4))
+    (a-bright-one (mouth-size 0.2 0.6) (bright 0.3 0.8) (bite 0.2 0.6))
+    (one-in-a-hand (bite 0.5 0.9) (mouth-size -0.4 0) (bright -0.6 -0.2))
+    (breathy (hiss 0.7 1) (bright 0.7 1) (bite -0.8 -0.4) (mouth-size -0.2 0.2))
+    (blaring (drive 8 12) (bright 0.1 0.4) (mouth-size 0.6 0.9) (chest 0.3 0.6))
+    (from-the-chest (chest 0.6 1) (throat -0.5 -0.3) (bright -0.3 0) (bite -1 -0.7)))
+  (spread 0.5 1.8))
+(kinds plain-bass
+  (one-of
+    (round (chest 0.2 0.6) (rough -1 -0.7) (bright -1 -0.7))
+    (with-a-reed-in-it (rough 0.6 1) (drive 4 8) (bright 0.5 1))
+    (thin (chest -1 -0.7) (bright -0.7 -0.4) (bite -0.5 0))
+    (breathing (hiss 0.6 0.9) (bright 0.7 1) (rough -1 -0.7))
+    (through-a-throat (throat 0.25 0.35) (mouth-size 0.5 0.9) (rough 0 0.3) (bright 0.7 1) (bite 0.3 0.6))
+    (far-apart (spread 3 4) (rough -0.5 -0.2) (bright -0.2 0.1))))
+(kinds bright-bass
+  (one-of
+    (half-shut (bright -1 -0.6) (bite -0.3 0.2))
+    (open (bright -0.2 0.1) (spread 1 1.8))
+    (ringing (bite 0.4 0.65) (bright -1 -0.7) (spread 0.4 0.9))
+    (breathing (hiss 0.7 1) (bright 0.2 0.6) (bite -0.7 -0.3))
+    (through-a-throat (throat 0.25 0.35) (mouth-size 0.5 0.9) (bright -0.4 -0.2) (bite -0.4 -0.1)
+      (chest 0.6 1))
+    (driven-hard (drive 8 12) (bright -0.5 -0.25) (spread 0.6 1.2) (chest -0.4 -0.1))))

@@ -16,7 +16,6 @@
 //!
 //! **Outputs:** one stereo pair, the same on both sides.
 
-use super::sounds::Draw;
 use super::whole::{Instrument, On, Whole, shade};
 use super::{Keyed, Listed};
 use crate::song::{Class, Db, Occurrence, Port, Ratio, Run, Semitones, Shape};
@@ -43,54 +42,6 @@ impl Default for Harpsichord {
         Harpsichord::new()
     }
 }
-
-/// What is drawn of a row here that is hired ([`super::sounds`]).
-pub const SOUNDS: super::sounds::Sounds = &[(
-    "harpsichord",
-    &[
-        Draw::Of(&[
-            (
-                "one choir, as it was made",
-                &[("quill", 0.9, 1.2), ("trim", 0.0, 0.0)],
-            ),
-            (
-                "two choirs",
-                &[
-                    ("eight", 0.55, 0.65),
-                    ("second", 0.6, 0.7),
-                    ("trim", -0.7, -0.7),
-                ],
-            ),
-            (
-                "with the octave over it",
-                &[("eight", 0.35, 0.5), ("four", 0.9, 1.0), ("trim", 1.4, 1.4)],
-            ),
-            (
-                "under the buff",
-                &[("buff", 0.5, 0.8), ("quill", 0.4, 0.55), ("trim", 0.9, 0.9)],
-            ),
-            (
-                "the further choir alone",
-                &[
-                    ("eight", 0.0, 0.0),
-                    ("second", 0.6, 0.7),
-                    ("strike", 0.6, 1.0),
-                    ("trim", -1.2, -1.2),
-                ],
-            ),
-            (
-                "plucked by leather",
-                &[
-                    ("quill", 0.25, 0.3),
-                    ("strike", 0.4, 0.7),
-                    ("bright", -0.6, -0.3),
-                    ("trim", -2.7, -2.7),
-                ],
-            ),
-        ]),
-        Draw::Word("ring", 0.7, 1.3),
-    ],
-)];
 
 crate::song::kind!(Harpsichord {
     hit: Keyed,

@@ -31,7 +31,7 @@ fn what_is_drawn_is_there_to_be_turned() {
         if !rows.insert(row) {
             wrong.push(format!("{row} stands twice"));
         }
-        let Some((i, _)) = instrument(&row.replace(' ', "-")) else {
+        let Some((i, _)) = instrument(row) else {
             wrong.push(format!("{row} is no instrument"));
             continue;
         };
@@ -531,7 +531,7 @@ fn eight_songs_in_a_row_have_eight_sounds() {
     let least = |far: &[f64]| far.iter().copied().fold(f64::INFINITY, f64::min);
     let mut wrong = Vec::new();
     for (row, draws) in all() {
-        let word = row.replace(' ', "-");
+        let word = (*row).to_owned();
         let Some((_, chair)) = instrument(&word).filter(|_| !draws.is_empty()) else {
             continue;
         };
@@ -627,7 +627,7 @@ fn no_bass_is_brighter_than_the_growl_he_knows() {
     let most = sung("smooth-growl", "", None) + 1.0;
     let mut asked = Vec::new();
     for (row, draws) in all() {
-        let word = row.replace(' ', "-");
+        let word = (*row).to_owned();
         // (The basses a synth makes: a bass guitar's torn amp was heard, and is liked.)
         let made = |i| match i {
             Instrument::Sound(s) => {
@@ -748,7 +748,7 @@ fn every_kind_is_as_loud_as_its_row(part: usize) {
     };
     let mut asked = Vec::new();
     for (row, draws) in all().skip(part).step_by(LOUD_PARTS) {
-        let word = row.replace(' ', "-");
+        let word = (*row).to_owned();
         let Some((_, chair)) = instrument(&word) else {
             continue;
         };
@@ -820,9 +820,8 @@ const LOUD_PARTS: usize = 4;
 #[test]
 fn every_kind_is_as_loud_as_its_row_0() {
     for row in UNEVEN {
-        let is = |r: &(&str, &[Draw])| r.0.replace(' ', "-") == row;
         assert!(
-            all().any(is),
+            all().any(|r| r.0 == row),
             "{row} is no row, and stands as an uneven one"
         );
     }
@@ -1017,7 +1016,7 @@ fn a_sound_moves_as_it_is_written() {
 /// else its sound says stays; and it is told which there are.
 #[test]
 fn a_sound_can_become_a_kind_of_its_instrument() {
-    let row = all().find(|r| r.0 == "long 808").unwrap();
+    let row = all().find(|r| r.0 == "long-808").unwrap();
     let kinds = row.1.iter().find_map(|d| match d {
         Draw::Of(all) => Some(*all),
         Draw::Word(..) => None,
@@ -1030,13 +1029,12 @@ fn a_sound_can_become_a_kind_of_its_instrument() {
         );
         piece_of("test", 0, page).map(|p| p.versions.last().unwrap().text.clone())
     };
-    for (name, line) in kinds.unwrap() {
-        let name = name.replace(',', "").replace(' ', "-");
+    for &(name, line) in kinds.unwrap() {
         // (By its name alone, too.)
-        for text in [made(&format!("(turned-into {name})")), made(&name)] {
+        for text in [made(&format!("(turned-into {name})")), made(name)] {
             let text = text.unwrap();
             assert!(text.contains("(level -1)"), "{text}");
-            for (word, from, to) in *line {
+            for (word, from, to) in line {
                 let said: Vec<&str> = text.split(&format!("({word} ")).skip(1).collect();
                 assert_eq!(said.len(), 1, "{name}, {word}: {text}");
                 let to_: f32 = said[0].split(')').next().unwrap().parse().unwrap();
@@ -1068,11 +1066,9 @@ fn a_kinds_trim_leaves_the_pages_level() {
         for (kind, trim) in kinds {
             let trim = trim.unwrap_or_else(|| panic!("{row}, {kind} has no trim"));
             let page = format!(
-                "(phrase own ({} (level -4) (trim 5.5)))
+                "(phrase own ({row} (level -4) (trim 5.5)))
                  (song t (bpm 120) (key d minor) (players (v own)) (section 1 full (v (tune (1 4))))
-                   (rewrite own (turned-into {})) (section 1 full (v (tune (1 4)))))",
-                row.replace(' ', "-"),
-                kind.replace(',', "").replace(' ', "-")
+                   (rewrite own (turned-into {kind})) (section 1 full (v (tune (1 4)))))"
             );
             let p = piece_of("test", 0, page).unwrap_or_else(|e| panic!("{row}, {kind}: {e}"));
             let text = &p.versions.last().unwrap().text;
@@ -1137,24 +1133,23 @@ fn a_kind_is_a_word_in_a_rewrite_of_its_sound() {
     };
     let mut wrong = Vec::new();
     for (row, _) in all() {
-        let word = row.replace(' ', "-");
-        for (kind, line) in kinds_of(&word) {
-            match made(&word, &kind, "(use \"rewriting\")") {
+        for (kind, line) in kinds_of(row) {
+            match made(row, kind, "(use \"rewriting\")") {
                 Ok(text) if line.iter().all(|l| text.contains(&format!("({} ", l.0))) => {}
-                got => wrong.push(format!("{word}, {kind}: {got:?}")),
+                got => wrong.push(format!("{row}, {kind}: {got:?}")),
             }
         }
     }
     assert!(wrong.is_empty(), "{}: {wrong:#?}", wrong.len());
-    let (row, kind) = ("long-808", kinds_of("long-808")[0].0.clone());
+    let (row, kind) = ("long-808", kinds_of("long-808")[0].0);
     for own in [
         format!("(phrase {kind} (set drive 9))"),
         format!("(op {kind} (m) here (set drive 9 m))"),
     ] {
-        let text = made(row, &kind, &own).unwrap();
+        let text = made(row, kind, &own).unwrap();
         assert!(text.contains("(drive 9)"), "{own}: {text}");
     }
-    let tune = made(row, &kind, &format!("(phrase {kind} (tune (1 4)))")).unwrap();
+    let tune = made(row, kind, &format!("(phrase {kind} (tune (1 4)))")).unwrap();
     assert!(!tune.contains("tune"), "{tune}");
 }
 
