@@ -35,8 +35,10 @@ fn hired(line: &str) -> BTreeMap<String, usize> {
 
 #[test]
 fn every_instrument_has_a_chair_or_a_reason() {
-    let sat: BTreeSet<&str> = (CHAIRS.iter())
-        .flat_map(|c| who_can(c, None, (0, 0)))
+    // (Some have few notes, a bagpipe ten of them: they have a chair where a book's line
+    // is one of theirs.)
+    let sat: BTreeSet<&str> = (rows().iter())
+        .filter(|r| CHAIRS.iter().any(|c| c.2(r)))
         .map(|r| &*r.name)
         .collect();
     for c in CHAIRS {
