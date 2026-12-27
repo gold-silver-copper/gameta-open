@@ -1382,8 +1382,9 @@ const CLIMB: f32 = 3.0;
 /// is played and leant together: a drop is louder than what it drops from.
 const DROP: f32 = 3.0;
 /// The longest stop that shuts the hall too (seconds): in a longer one what
-/// was played rings out, as it would in a hall.
-const SHARP: f64 = 1.0;
+/// was played rings out, as it would in a hall. (A third of a second of nothing
+/// hits; eight tenths of it are a hole.)
+const SHARP: f64 = 0.5;
 
 /// Each section's lean, by its heat against the song's hottest: as loud
 /// as it is hot (heat is amplitude: half as hot, `DEPTH` times 6 dB down),
