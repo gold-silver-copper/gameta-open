@@ -804,3 +804,18 @@ fn two_drummers_never_play_at_once() {
     let both: BTreeSet<_> = halves.values().flatten().collect();
     assert_eq!(both.len(), 2, "{halves:?}");
 }
+
+#[test]
+fn scratch_beginnings() {
+    let songs: Vec<Beginning> = (0..200).map(Beginning::of).collect();
+    let count = |f: &dyn Fn(&Beginning) -> String| songs.iter().map(f).collect::<BTreeSet<_>>().len();
+    println!("BEGIN kinds {} openers {} bands {} dark {} bars4 {} many {:?}", count(&|s| format!("{} {} {} {}", s.with, s.bars, s.dark, s.who.split(' ').count())), count(&|s| s.with.clone()), count(&|s| s.who.clone()), songs.iter().filter(|s| s.dark).count(), songs.iter().filter(|s| s.bars == 4).count(), (1..6).map(|k| songs.iter().filter(|s| s.who.split(' ').count() == k).count()).collect::<Vec<_>>());
+    let mut w: BTreeMap<&str, BTreeSet<String>> = BTreeMap::new();
+    for s in &songs { w.entry(&s.world).or_default().insert(format!("{} {} {}", s.who, s.bars, s.dark)); }
+    for (k, v) in &w { println!("BEGIN {k}: {} ways", v.len()); }
+    let mut n: BTreeMap<&str, usize> = BTreeMap::new(); for s in &songs { *n.entry(&s.who).or_default() += 1; }
+    println!("BEGIN commonest {:?}", n.iter().max_by_key(|x| x.1));
+    // Any two hundred in a row, for how much it moves by the dice.
+    for from in [1_000u64, 2_000, 3_000] { let more: Vec<Beginning> = (from..from + 200).map(Beginning::of).collect(); let k = more.iter().map(|s| (s.with.clone(), s.bars, s.dark, s.who.split(' ').count())).collect::<BTreeSet<_>>().len(); println!("BEGIN from {from}: {k} kinds, said {:?}", beginnings_alike(&more)); }
+    println!("BEGIN said {:?}", beginnings_alike(&songs)); panic!("shown");
+}
