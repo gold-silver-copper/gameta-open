@@ -91,6 +91,9 @@ use std::ops::{Deref, DerefMut};
 
 /// How soon a player who comes to a note from under it is there (s).
 const NODS: f32 = 0.045;
+/// Over what (Hz) a jet's noise dies away: it is heard from one and a half to
+/// five kHz, and no hiss over that.
+const SOFT: f32 = 6500.0;
 /// How far a player's lips drift, as a share of the tube.
 const SLIPS: f32 = 0.0012;
 /// Where the breath beside a note lies: strongest at 2 kHz, as recorded, and
@@ -412,7 +415,7 @@ impl Patch {
         breath: (0.5, 1.2),
         bag: false,
         habits: Habits {
-            wanders: 0.8,
+            wanders: 1.6,
             scoop: 0.9,
             ..Habits::PLAIN
         },
@@ -449,8 +452,9 @@ struct Shop {
     short: u64,
     /// How fast a nod under a note comes up to it, a sample.
     nods: f32,
-    /// The low-pass of the breath beside a note, a sample.
+    /// The low-pass of the breath beside a note, a sample, and of a jet's noise.
     hush: f32,
+    soft: f32,
     /// The holes' low-pass, a sample; the stub of a cone, in samples
     /// both ways.
     holes: f32,
@@ -523,6 +527,8 @@ crate::restored! {
         /// The breath beside the note.
         rush: Biquad,
         hush: f32,
+        /// A jet's noise, softened twice.
+        soft: [f32; 2],
     }
 }
 
@@ -574,6 +580,7 @@ impl Player {
             under: 0.0,
             rush: Biquad::bandpass(rate, RUSH.0, RUSH.1),
             hush: 0.0,
+            soft: [0.0; 2],
         }
     }
 
@@ -661,7 +668,10 @@ impl Player {
                 let whole = cross as usize;
                 let part = cross - whole as f32;
                 let (near, next) = (self.jet.back(whole), self.jet.back(whole + 1));
-                let aside = near + (next - near) * part + noise * breath * hiss;
+                let [once, soft] = &mut self.soft;
+                *once += shop.soft * (hiss - *once);
+                *soft += shop.soft * (*once - *soft);
+                let aside = near + (next - near) * part + noise * breath * *soft;
                 // Into the tube or past it, no further than it is wide.
                 // (The player holds the lips so near the edge that the
                 // softest breath throws the jet `thrown` times as far
@@ -787,6 +797,7 @@ impl Wind {
                 short: (0.08 * rate) as u64,
                 nods: coef(rate, NODS),
                 hush: pole(rate, HUSH),
+                soft: pole(rate, SOFT),
                 holes: 0.0,
                 stub,
                 lips: 0.0,
