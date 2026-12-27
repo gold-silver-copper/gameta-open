@@ -90,9 +90,6 @@
 (op middle-on (b k best near-by dear d) here
   (if (< d near-by) (middlemost b (+ k 1) k d dear) (middlemost b (+ k 1) best near-by dear)))
 (op last-stroke (b k) here (if (< k 2) 1 (if (struck-there (nth b k)) k (last-stroke b (- k 1)))))
-(op widest (b k best most) here
-  (if (< (count b) k) best
-    (if (< most (long-of (nth b k))) (widest b (+ k 1) k (long-of (nth b k))) (widest b (+ k 1) best most))))
 ; (But the last stroke a bar has where it stands on the neck is not taken
 ; before the others: the low end would be left off its chord.)
 (op dearness (b) here
@@ -111,13 +108,6 @@
       (barred-again b (whole-bar (item-by-item (vau (one i n) there
           (if (= beat (+ 1 (floor (/ (begins-at (tail b) i) 4)))) '(hole ,(long-of one)) one)) (tail b))))
       b)) (source m here)))
-; What was widest gapes wider, and all after it comes later; what no longer
-; fits before the line is lost. Late against the bar.
-(op widened (which more m) here
-  (bars-of which m (vau (b k) there
-    (whole-bar (item-by-item (vau (one i all) there (if (= i (widest b 1 1 0)) (as-long-as one (+ more (long-of one))) one)) b)))))
-(op shoved (which more m) here
-  (bars-of which m (vau (b k) there (if (= k 1) b (whole-bar '(bar (hole ,more) ,@b))))))
 ; Half of the bar, at half its pace.
 (op dragged (which m) here
   (bars-of which m (vau (b k) there
