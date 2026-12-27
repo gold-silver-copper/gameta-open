@@ -512,7 +512,7 @@ fn no_block_allocates_while_it_processes() {
                 let mut knobs = Amp::TABLE.defaults();
                 knobs[0] = 0.2 * key as f32;
                 amp.set(&knobs);
-                cab.set(&[0.2 * key as f32, 1.0, 90.0, 0.0, 0.0]);
+                cab.set(&[0.2 * key as f32, 1.0, 90.0, 0.0, 0.0, 0.5 * key as f32]);
                 master.set(
                     &MasterSettings {
                         shelf_db: key as f32,

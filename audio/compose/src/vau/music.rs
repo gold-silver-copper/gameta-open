@@ -96,6 +96,8 @@ pub enum What {
         heat: f32,
         louder: f32,
         swing: Option<f64>,
+        /// How many beats apart the echo's repeats are, and how much of each the next is.
+        echoes: Option<(f64, f32)>,
     },
     /// The chord a section stands on from here (its own time is not used).
     Stands(super::ground::Chord),
