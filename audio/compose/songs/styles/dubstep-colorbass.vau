@@ -222,7 +222,7 @@
       (press ,(pick 2 1 1.5) ,(pick 0.17 0.1 0.25))
       ,(a-world)
       ; (Whoever can play it, but for some one hears a reason against: `bending`.)
-      (players
+      ,(one-chair-each '(players
         (drums ,(pick 'kit 'tight-kit 'studio-kit 'metal-kit 'tr808 'tr909 'garage-kit) (level ,(between 10 12)) ,(some-skins) (room ,(between -16 -10)))
         ,(a-sub (pick 'long-808 '808-zay '808-bass '808-screw '808-glide '808-spinz) (between 4 6) (between -28 -20))
         (wub ,(hire 'bright-bass 'underwater-bass 'deep-bass 'grinder-bass 'wobble 'smooth-wobble 'metallic-bass 'pluck-bass 'bell-bass 'torn-bass 'smooth-growl 'plain-bass 'broken-radio 'yoi-bass 'talking-bass 'horn-bass 'hollow-bass 'wide-reese) (bright -0.6 0) (chest 0.2 0.7) (then full) (level ,(between 12 14)) (cut ,(pick 90 110 130)))
@@ -234,7 +234,7 @@
         (held ,(hire 'dark-pads 'air-pads 'pad 'horn 'tonewheels 'darkpad 'pipe-pad 'pipes 'trombone 'bowed-low 'supersaw-pad) (level ,(between -7 -4)) (room ,(between -8 -4)))
         (keys ,(hire 'marimba 'vibes 'tonewheels 'epiano 'grand 'music-box 'saw-pluck 'harpsichord 'clean-keys 'pipes 'worn-keys) (level ,(between -4 -1)) (pan ,(pick 0.15 -0.15 0.18)) (room ,(between -10 -6)) (echo ,(between -16 -10)))
         ,@(if (says parting 'toll) '(l (toll ,(pick 'grand 'worn-keys) (level 0) (room 14))) '(l))
-        (wind noise (level ,(between -8 -5)) (room ,(between -14 -8))))
+        (wind noise (level ,(between -8 -5)) (room ,(between -14 -8)))))
       ,@(built (breathed a-breather plan))
       ,@(breath-after a-breather plan)
       (rewrite theme as-written)
