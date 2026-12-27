@@ -42,8 +42,9 @@
   ; Where the 808 slides in each of five hard scenes: into another root, or down an
   ; octave under the tune's last word, never where it did in the scene before;
   ; twice where all of it sinks; and in the last bar, up if a blow comes next and
-  ; down if a gap does, unless somebody stops the 808 there.
-  (let leans (pick '(w 4 6 2) '(w 2 4 6) '(w 6 2 4) '(w 4 2 6) '(w 2 6 4) '(w 6 4 2)))
+  ; down if a gap does, unless somebody stops the 808 there. (The last of the
+  ; five never falls in the fourth: the song's end does.)
+  (let leans (pick '(w 4 6 2) '(w 6 2 4) '(w 4 2 6) '(w 2 6 4)))
   (let lean (vau (j chords-now) there
     (if (= (eval (nth leans j) here) 4) '(in-bar 4 octave-down) '(leaning-into ,(nth leans j) ,chords-now))))
   (let tread-in (vau (j steps chords-now) there
