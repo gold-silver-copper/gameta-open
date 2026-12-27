@@ -231,7 +231,7 @@ synth_kind!(WaveSynth, Wave, WAVE_PRESETS, Wave, "A wavetable synth: a row of [`
     MORPH: Ratio = Block(-1.0, 1.0, 0.0) [Timbre]
         as "morph": "which of its waves it plays: 0 its own, lower down and higher up",
     TOP: Ratio = Block(0.05, 4.0, 1.0) [Timbre]
-        as "top": "how high its filter stands over the note, times its own",
+        as "cutoff": "how high its filter stands over the note, times its own",
     BITE: Ratio = Block(-1.0, 1.0, 0.0) [Timbre] as "bite",
     SPREAD: Ratio = Block(0.0, 4.0, 1.0) [Timbre] as "spread",
     VIBRATO: Ratio = Block(0.0, 4.0, 1.0) [Vibrato] as "vibrato",
@@ -239,7 +239,7 @@ synth_kind!(WaveSynth, Wave, WAVE_PRESETS, Wave, "A wavetable synth: a row of [`
 
 synth_kind!(AcidSynth, Acid, ACID_PRESETS, Acid, "The 303's acid line: a row of [`ACID_PRESETS`].", {
     TOP: Ratio = Block(0.05, 4.0, 1.0) [Timbre]
-        as "top": "how high its filter stands over the note, times its own",
+        as "cutoff": "how high its filter stands over the note, times its own",
     BITE: Ratio = Block(-1.0, 1.0, 0.0) [Timbre] as "bite",
     OPENS: Ratio = Block(0.0, 4.0, 1.0) [Timbre] as "opens",
     DRIVE: Db = Block(-12.0, 18.0, 0.0) [Drive] as "drive",
@@ -277,27 +277,30 @@ pub const SOUNDS: super::sounds::Sounds = &[
         "strings",
         &[
             super::sounds::Draw::Of(&[
-                ("its own", &[("morph", -0.05, 0.10), ("top", 0.80, 1.20)]),
-                ("under cloth", &[("top", 0.25, 0.40), ("bite", -0.40, 0.00)]),
+                ("its own", &[("morph", -0.05, 0.10), ("cutoff", 0.80, 1.20)]),
+                (
+                    "under cloth",
+                    &[("cutoff", 0.25, 0.40), ("bite", -0.40, 0.00)],
+                ),
                 (
                     "higher in its waves",
-                    &[("morph", 0.35, 0.60), ("top", 0.60, 0.90)],
+                    &[("morph", 0.35, 0.60), ("cutoff", 0.60, 0.90)],
                 ),
-                ("ringing", &[("bite", 0.40, 0.70), ("top", 0.35, 0.55)]),
+                ("ringing", &[("bite", 0.40, 0.70), ("cutoff", 0.35, 0.55)]),
                 (
                     "a still pair",
                     &[
                         ("vibrato", 0.00, 0.20),
                         ("spread", 0.10, 0.40),
                         ("morph", 0.15, 0.30),
-                        ("top", 0.50, 0.80),
+                        ("cutoff", 0.50, 0.80),
                     ],
                 ),
                 (
                     "open and wide",
                     &[
                         ("spread", 1.50, 2.00),
-                        ("top", 1.60, 2.40),
+                        ("cutoff", 1.60, 2.40),
                         ("morph", -0.15, 0.00),
                     ],
                 ),
@@ -312,23 +315,23 @@ pub const SOUNDS: super::sounds::Sounds = &[
             super::sounds::Draw::Of(&[
                 (
                     "its own, darker",
-                    &[("top", 0.12, 0.20), ("morph", -0.10, 0.10)],
+                    &[("cutoff", 0.12, 0.20), ("morph", -0.10, 0.10)],
                 ),
                 (
                     "deep under",
-                    &[("top", 0.06, 0.09), ("morph", -0.30, -0.10)],
+                    &[("cutoff", 0.06, 0.09), ("morph", -0.30, -0.10)],
                 ),
                 (
                     "softer in its waves",
-                    &[("morph", -0.70, -0.50), ("top", 0.15, 0.30)],
+                    &[("morph", -0.70, -0.50), ("cutoff", 0.15, 0.30)],
                 ),
-                ("ringing", &[("bite", 0.40, 0.70), ("top", 0.08, 0.13)]),
+                ("ringing", &[("bite", 0.40, 0.70), ("cutoff", 0.08, 0.13)]),
                 (
                     "one alone",
                     &[
                         ("spread", 0.00, 0.00),
                         ("morph", 0.10, 0.20),
-                        ("top", 0.10, 0.16),
+                        ("cutoff", 0.10, 0.16),
                         ("bite", -0.30, 0.00),
                     ],
                 ),
@@ -336,7 +339,7 @@ pub const SOUNDS: super::sounds::Sounds = &[
                     "half shut",
                     &[
                         ("morph", -0.45, -0.30),
-                        ("top", 0.08, 0.14),
+                        ("cutoff", 0.08, 0.14),
                         ("bite", 0.00, 0.30),
                     ],
                 ),
@@ -349,12 +352,12 @@ pub const SOUNDS: super::sounds::Sounds = &[
         "acid",
         &[
             super::sounds::Draw::Of(&[
-                ("its own", &[("top", 0.70, 1.10), ("opens", 0.80, 1.20)]),
+                ("its own", &[("cutoff", 0.70, 1.10), ("opens", 0.80, 1.20)]),
                 (
                     "wide open",
                     &[
                         ("opens", 3.00, 4.00),
-                        ("top", 0.50, 0.80),
+                        ("cutoff", 0.50, 0.80),
                         ("bite", -0.30, -0.10),
                     ],
                 ),
@@ -362,20 +365,20 @@ pub const SOUNDS: super::sounds::Sounds = &[
                     "driven",
                     &[
                         ("drive", 9.00, 15.00),
-                        ("top", 0.50, 0.80),
+                        ("cutoff", 0.50, 0.80),
                         ("bite", -0.20, 0.00),
                     ],
                 ),
-                ("shut", &[("top", 0.20, 0.35), ("opens", 0.50, 1.50)]),
+                ("shut", &[("cutoff", 0.20, 0.35), ("opens", 0.50, 1.50)]),
                 (
                     "without its bite",
-                    &[("bite", -1.00, -0.70), ("top", 0.80, 1.40)],
+                    &[("bite", -1.00, -0.70), ("cutoff", 0.80, 1.40)],
                 ),
                 (
                     "clean and high",
                     &[
                         ("drive", -9.00, -5.00),
-                        ("top", 1.30, 1.90),
+                        ("cutoff", 1.30, 1.90),
                         ("bite", -0.30, -0.10),
                     ],
                 ),

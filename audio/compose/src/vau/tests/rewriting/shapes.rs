@@ -212,7 +212,8 @@ fn a_word_means_one_thing_on_every_instrument() {
             if !(k.lo <= k.least && k.least < k.hi && (k.lo..=k.hi).contains(&k.default)) {
                 wrong.push(format!("{name}: {} is not in its own reach", k.word));
             }
-            if others.contains(&k.word) {
+            let strips = crate::vau::strip::WORDS.iter().any(|w| w.0 == k.word);
+            if strips || others.contains(&k.word) {
                 wrong.push(format!(
                     "{name}: `{}` is a player's setting already",
                     k.word

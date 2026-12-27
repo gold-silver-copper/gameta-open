@@ -309,6 +309,15 @@ pub const SOUNDS: super::sounds::Sounds = &[
                     ],
                 ),
                 (
+                    "wide",
+                    &[
+                        ("spread", 1.60, 2.00),
+                        ("bright", 0.60, 1.00),
+                        ("bite", -1.00, -0.70),
+                        ("release", 1.30, 2.00),
+                    ],
+                ),
+                (
                     "behind a door",
                     &[("bright", -1.00, -0.80), ("release", 1.50, 2.50)],
                 ),
@@ -337,15 +346,6 @@ pub const SOUNDS: super::sounds::Sounds = &[
                         ("opens", 2.00, 3.00),
                         ("bite", 0.40, 0.70),
                         ("bright", -0.90, -0.60),
-                    ],
-                ),
-                (
-                    "wide",
-                    &[
-                        ("spread", 1.50, 2.00),
-                        ("bright", 0.10, 0.40),
-                        ("bite", -0.60, -0.20),
-                        ("release", 1.30, 2.00),
                     ],
                 ),
             ]),

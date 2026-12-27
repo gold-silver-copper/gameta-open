@@ -198,7 +198,7 @@ pub struct Bass {
     struck: f32,
     pub level: f32,
     pub turned: Turned,
-    /// How loud what sounds under the reese is now: on its way to what it is
+    /// How loud what sounds under it is now: on its way to what it is
     /// turned to (none: not begun).
     floor: Option<f32>,
 }
@@ -351,7 +351,12 @@ impl Bass {
                 let x = self.string.run(0.0);
                 let low = self.low.outputs(x).low;
                 let [low, _] = self.press.run([low, low]);
-                let by = self.turned;
+                let floor = self.floor.get_or_insert(self.turned.under);
+                dsp::glide(floor, self.turned.under, dsp::coef(self.rate, 0.01));
+                let by = Turned {
+                    under: *floor,
+                    ..self.turned
+                };
                 if stride {
                     self.drive.set(&[BASS_TOP * by.open, 0.7]);
                 }
