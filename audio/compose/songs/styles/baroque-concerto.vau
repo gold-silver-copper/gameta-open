@@ -110,33 +110,28 @@
 (op ct-spun (spinnings last-bar shifts many k was edges) here
   (let by (eval (nth shifts k) here))
   (if (< (count shifts) k) '(none)
-    (if (= k (count shifts)) (ct-runs last-bar by was edges)
+    (if (= k (count shifts)) (ct-laid last-bar by was edges)
       (ct-spun-on spinnings last-bar shifts many k edges
         (ct-laid (nth spinnings (ct-turn-of k many)) by was edges)))))
-; The last bar from the root of its chord, or from the third over it or under
-; it, in whichever octave it fits and is nearest: a run is not to be broken.
-(op ct-runs (last-bar by was edges) here
-  (ct-put last-bar (ct-fittest last-bar by was edges 1 by (ct-misfit last-bar by was edges)) edges))
-(op ct-fittest (last-bar by was edges k best least) here
+; A bar so many steps on, or a third over that or under it, in whichever octave
+; it fits and is nearest to the note before, `was`; a stray note an octave nearer.
+(op ct-laid (known by was edges) here
+  (let before (if (is was 'nothing) (+ by (ct-of known 3)) was))
+  (ct-put known (ct-fittest known by before edges 1 by (ct-misfit known by before edges)) edges))
+(op ct-fittest (known by was edges k best least) here
   (if (+ (= least 0) (< 5 k)) best
-    (ct-fitter last-bar by was edges k best least (+ by (eval (nth '(by 7 -7 2 -2 -5) k) here)))))
-(op ct-fitter (last-bar by was edges k best least other) here
-  (let now-is (ct-misfit last-bar other was edges))
-  (if (< now-is least) (ct-fittest last-bar by was edges (+ k 1) other now-is) (ct-fittest last-bar by was edges (+ k 1) best least)))
+    (ct-fitter known by was edges k best least (+ by (eval (nth '(by 7 -7 2 -2 -5) k) here)))))
+(op ct-fitter (known by was edges k best least other) here
+  (let now-is (ct-misfit known other was edges))
+  (if (< now-is least) (ct-fittest known by was edges (+ k 1) other now-is) (ct-fittest known by was edges (+ k 1) best least)))
 (op ct-over (d most) here (if (< most d) (- d most) 0))
 (op ct-misfit (known by was edges) here
   (let far-off (- (+ by (ct-of known 3)) was))
   (+ (* 9 (ct-over (+ by (ct-of known 2)) (ct-of edges 2))) (* 9 (ct-over (ct-of edges 1) (+ by (ct-of known 1))))
-     (* 4 (ct-over (if (< far-off 0) (- 0 far-off) far-off) 7))))
+     (* 20 (ct-over (if (< far-off 0) (- 0 far-off) far-off) 7))))
 ; A bar and what is asked of it: its lowest degree, its highest and its first.
 (op ct-known (piece) here '(known ,(- 0 (furthest piece 1 -1)) ,(furthest piece 1 1) ,(ct-degree (nth piece 1)) ,piece))
 (op ct-of (known k) here (eval (nth known k) here))
-; It so many steps on, in the octave where all of it is in reach and no more
-; than one from the note before, `was`; and a stray note an octave nearer.
-(op ct-laid (known by was edges) here
-  (let seated (+ by (if (< (+ by (ct-of known 1)) (ct-of edges 1)) 7 (if (< (ct-of edges 2) (+ by (ct-of known 2))) -7 0))))
-  (let far-off (if (is was 'nothing) 0 (- (+ seated (ct-of known 3)) was)))
-  (ct-put known (+ seated (if (< 7 far-off) -7 (if (< far-off -7) 7 0))) edges))
 (op ct-put (known by edges) here
   (let moved-on (if (= by 0) (nth known 4) (fg-stepped (nth known 4) by)))
   (if (+ (< (+ by (ct-of known 1)) (ct-of edges 1)) (< (ct-of edges 2) (+ by (ct-of known 2))))
