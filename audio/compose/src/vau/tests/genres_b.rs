@@ -1077,10 +1077,14 @@ fn no_close_of_dubstep_breaks_off() {
             let text = crate::vau::page_as("dubstep", style, n).unwrap();
             let mut s = song("page", &text, books::shelf).unwrap();
             wrong.extend(dubstep_breaks_off(&s).map(|w| format!("{style} {n}: {w}")));
-            // (Planted: every stroke as hard as the first.)
+            // (Planted: whoever strikes at last holds it to the end of the page.)
+            let end = s.music.len.0;
             for e in &mut s.music.events {
-                if let What::Note { vel, .. } = &mut e.what {
-                    *vel = 1.0;
+                let low = |p: &&str| DUBSTEP_BASSES.contains(p) || *p == "sub";
+                if e.part.as_deref().is_some_and(|p| low(&p))
+                    && e.at >= end.minus(Q::bars(2)).unwrap()
+                {
+                    e.len = end.minus(e.at).unwrap();
                 }
             }
             caught += usize::from(dubstep_breaks_off(&s).is_some());
