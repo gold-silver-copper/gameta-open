@@ -125,11 +125,6 @@ fn slid(asks: &[Ask], i: usize) -> f64 {
     }
 }
 
-/// How long each of the `bows` a note is drawn in lasts (seconds).
-fn each_of(ask: &Ask, bows: usize) -> f32 {
-    ask.len as f32 / bows.max(1) as f32
-}
-
 /// How often a bow that is turned within a note is put anew (seconds).
 const PUT: f64 = 0.04;
 /// How often a mute that is moved is put anew (samples).
@@ -731,7 +726,6 @@ impl Cellist {
             let middle = (0.5 * how.hair - along) * way / (0.5 * how.hair);
             let steer = (1.0 + 0.35 * middle).clamp(0.7, 1.4);
             let fit = (steer).min(room.max(0.02) / spend.max(1e-6)).clamp(0.2, 1.4);
-            let mut t_bow = along;
             let (mut leant, mut drawn) = (0.0, 0.0);
             for (k, ((a, l), (v, near))) in stroke.iter().zip(where_).zip(&wants).enumerate() {
                 let s = usize::from(l.string);
@@ -850,11 +844,6 @@ impl Cellist {
                         place.key(t, then * sounding * size.length, PUT);
                     }
                 }
-                // (Two bows end where they began. So they do under a leaned
-                // phrase, though they are turned beside its leans and not
-                // evenly: a player who means to turn there spares the longer
-                // ones, and does not begin the next phrase out of hair.)
-                t_bow += if bows % 2 == 1 { way * v * each_of(a, bows) } else { 0.0 };
                 // The lean: to this note's string, ahead of it.
                 let was = if k == 0 { i.checked_sub(1) } else { Some(i + k - 1) };
                 let from = was.and_then(|j| lies.get(j)).map_or(l.string, |p| p.string);
@@ -973,7 +962,10 @@ impl Cellist {
                     }
                 }
             }
-            along = t_bow.clamp(how.ends, how.hair - how.ends);
+            // (Two bows end where they began: a player who turns beside the leans,
+            // and not evenly, spares the longer ones.)
+            let drawn = if bows % 2 == 1 { start * spend * fit } else { 0.0 };
+            along = (along + drawn).clamp(how.ends, how.hair - how.ends);
             way = way_at(f64::INFINITY);
             last_end = stroke.last().map_or(ask.at, |a| a.at + a.len);
             // (A rest after it: the bow comes off the string.)
