@@ -568,6 +568,10 @@ impl Page {
         } else {
             (Vec::new(), vec![None; line_count])
         };
+        for lit in lead_into_lines(&phrases, &chars, &lits) {
+            let at = lits.partition_point(|l| l.from <= lit.from);
+            lits.insert(at, lit);
+        }
         let phrase_widest = phrases
             .iter()
             .flat_map(|p| p.versions.iter())
@@ -640,7 +644,7 @@ impl Page {
             phrases,
             line_phrase,
         };
-        page.lines = lines(chars, &read, &page.lits);
+        page.lines = lines(chars, &read, &page.lits, &page.phrases);
         for line in &mut page.lines {
             line.names = names(line, &page.players);
         }
@@ -931,7 +935,7 @@ fn climbs(said: String, by: &str) -> String {
 
 /// The lines laid out in time: what sounds where, and when each is
 /// written.
-fn lines(chars: Vec<Vec<char>>, read: &Read, lits: &[Lit]) -> Vec<Line> {
+fn lines(chars: Vec<Vec<char>>, read: &Read, lits: &[Lit], phrases: &[Phrase]) -> Vec<Line> {
     let mut lines: Vec<Line> = chars
         .into_iter()
         .zip(&read.class)
@@ -990,6 +994,20 @@ fn lines(chars: Vec<Vec<char>>, read: &Read, lits: &[Lit]) -> Vec<Line> {
         for l in lit.start.line..=last {
             if let Some(line) = lines.get_mut(l as usize) {
                 line.first = Some(line.first.map_or(lit.from, |f| f.min(lit.from)));
+            }
+        }
+    }
+    // (And a phrase when any version of it does: written over before it is ever
+    // played as it stands here, it was not on the page until it was, if at all.)
+    for phrase in phrases {
+        let lits = phrase.versions.iter().flat_map(|v| &v.lits);
+        let first = lits.map(|l| l.from).reduce(f64::min);
+        let (Some(first), Some((from, to))) = (first, phrase.page_span) else {
+            continue;
+        };
+        for l in from..=to {
+            if let Some(line) = lines.get_mut(l as usize) {
+                line.first = Some(line.first.map_or(first, |f| f.min(first)));
             }
         }
     }
@@ -2323,23 +2341,78 @@ fn carry_lits(phrase: &mut Phrase) {
     }
 }
 
+/// The scene that comes after the seam `lit` stands on, if it does on one.
+fn seam_into(page: &[Vec<char>], lit: &Lit) -> Option<String> {
+    let line = page.get(lit.start.line as usize)?;
+    let said: String = line.iter().skip(lit.start.col as usize).collect();
+    let mut words = said.split_whitespace();
+    let seam = words.next() == Some("(seam");
+    words.nth(1).filter(|_| seam).map(str::to_owned)
+}
+
+/// The same ([`lead_in`]) of a scene that is never written over, and so is no phrase
+/// that lives but lines of the page: who is lit there besides.
+fn lead_into_lines(phrases: &[Phrase], page: &[Vec<char>], lits: &[Lit]) -> Vec<Lit> {
+    let head = |line: &Vec<char>| -> Option<String> {
+        let said: String = line.iter().collect();
+        let mut words = said.split_whitespace();
+        (words.next() == Some("(phrase")).then(|| words.next().map(str::to_owned))?
+    };
+    let heads: Vec<(usize, String)> = (page.iter().enumerate())
+        .filter_map(|(l, line)| Some((l, head(line)?)))
+        .collect();
+    let lives = |l: usize| {
+        let on = |(a, b): (u32, u32)| (a as usize..=b as usize).contains(&l);
+        phrases.iter().any(|p| p.page_span.is_some_and(on))
+    };
+    let mut out = Vec::new();
+    for lit in lits.iter().filter(|l| l.ink.is_some()) {
+        let Some(coming) = seam_into(page, lit) else {
+            continue;
+        };
+        let Some(at) = heads.iter().position(|h| h.1 == coming) else {
+            continue;
+        };
+        let Some(&(first, _)) = heads.get(at).filter(|h| !lives(h.0)) else {
+            continue;
+        };
+        let next = heads.get(at + 1).map_or(page.len(), |h| h.0);
+        let here = |l: &&Lit| (first..next).contains(&(l.start.line as usize)) && l.ink == lit.ink;
+        let far = |l: &&Lit| (l.from - lit.to).abs();
+        let own = lits.iter().filter(here);
+        let own = own.min_by(|a, b| far(a).total_cmp(&far(b)).then(b.depth.cmp(&a.depth)));
+        let (start, end, depth) = own.map_or_else(
+            || {
+                let line = first as u32;
+                let end = page.get(first).map_or(0, |l| l.len().saturating_sub(1)) as u32;
+                (Pos { line, col: 0 }, Pos { line, col: end }, 1)
+            },
+            |l| (l.start, l.end, l.depth),
+        );
+        out.push(Lit {
+            start,
+            end,
+            depth,
+            ..lit.clone()
+        });
+    }
+    out
+}
+
 /// Who plays out of a seam, `(seam climb drop (upbeat 2 lead))`, leads into the
-/// scene that comes: they are lit there too, where they will begin.
+/// scene that comes, or rings on into it: they are lit there too, where they will
+/// begin, or at its head if they have no line in it (yet, or any more).
 fn lead_in(phrases: &mut [Phrase], page: &[Vec<char>], lits: &[Lit]) {
     for lit in lits.iter().filter(|l| l.ink.is_some()) {
-        let line = page.get(lit.start.line as usize).into_iter().flatten();
-        let said: String = line.skip(lit.start.col as usize).collect();
-        let mut words = said.split_whitespace();
-        let (Some("(seam"), Some(_), Some(coming)) = (words.next(), words.next(), words.next())
-        else {
+        let Some(coming) = seam_into(page, lit) else {
             continue;
         };
         let called = |p: &&mut Phrase| {
-            let head: String = (p.versions.iter().take(1))
-                .flat_map(|v| v.rows.iter().take(1).flatten())
-                .collect();
+            // (One that is written on the way has nothing in its first.)
+            let head = p.versions.iter().find_map(|v| v.rows.first());
+            let head: String = head.into_iter().flatten().collect();
             let mut words = head.split_whitespace();
-            words.next() == Some("(phrase") && words.next() == Some(coming)
+            words.next() == Some("(phrase") && words.next() == Some(&coming)
         };
         let Some(scene) = phrases.iter_mut().find(called) else {
             continue;
@@ -2359,7 +2432,20 @@ fn lead_in(phrases: &mut [Phrase], page: &[Vec<char>], lits: &[Lit]) {
             let far = |l: &&Lit| (l.from - lit.to).abs();
             let begins = v.lits.iter().filter(inner);
             let begins = begins.min_by(|a, b| far(a).total_cmp(&far(b))).cloned();
-            let Some(mut begins) = begins else { continue };
+            if v.rows.is_empty() {
+                continue;
+            }
+            let head = || {
+                let end = v.rows.first().map_or(0, |r| r.len().saturating_sub(1)) as u32;
+                let (start, end) = (Pos { line: 0, col: 0 }, Pos { line: 0, col: end });
+                Lit {
+                    start,
+                    end,
+                    depth: 1,
+                    ..lit.clone()
+                }
+            };
+            let mut begins = begins.unwrap_or_else(head);
             (begins.from, begins.to) = (lit.from, lit.to);
             let at = v.lits.partition_point(|l| l.from <= begins.from);
             v.lits.insert(at, begins);

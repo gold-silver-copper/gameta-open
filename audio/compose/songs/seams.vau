@@ -281,7 +281,7 @@
   (let new-cast (cast-of scene since))
   (let new-tunes (who-has-it scene since))
   (ways-along (+ i 1) found scenes lines made-over rows
-    '(ways ,@so-far ,(ways-between (nth found (- i 1)) is-now from to lines rows so-far old-cast new-cast '(tunes ,@old-tunes ,@new-tunes))) to new-cast new-tunes))
+    '(ways ,@so-far ,(ways-between (nth found (- i 1)) is-now from to lines rows so-far old-cast '(casts ,new-cast ,(at-once new-cast)) '(tunes ,@old-tunes ,@new-tunes))) to new-cast new-tunes))
 ; A scene by what was `found`: its name, and which line of the song says it.
 (op scene-of (one scenes) here (nth (nth scenes (scene-is (nth one 1) scenes 2)) 2))
 ; (The finale is where the page has written `the-finale` since the scene before.)
@@ -325,7 +325,11 @@
   (if (if (is-player l) (sings-it l) 0) (called l) '(none)))
 (op players-of (scene) here
   (item-by-item (vau (l k all) there
-      (if (= k 1) 'nobody (if (is-player l) (called l) '(none)))) '(cast first ,@scene)))
+      (if (= k 1) 'nobody (if (is-player l) (as-cast l) '(none)))) '(cast first ,@scene)))
+; Whoever `enters` it only later is of it, `(later lead)`, but does not come at its
+; line: they go on as one who was there, and nobody hears them begin.
+(op as-cast (l) here (if (is (called-if (nth l 1)) 'enters) '(later ,(called l)) (called l)))
+(op at-once (cast) here (item-by-item (vau (w k all) there (if (count w) '(none) w)) cast))
 (op is-player (l) here
   (if (count l) (- 1 (says '(all over rewrite at every last out breath silence) (called l))) 0))
 (op edits-of (one made-over) here
@@ -349,9 +353,9 @@
     cast)))
 (op joined-all (cast e k) here
   (if (< (count e) k) cast
-    (joined-all (if (is-player (nth e k)) '(,(called cast) ,@(cast-but cast (called (nth e k))) ,(called (nth e k))) cast) e (+ k 1))))
+    (joined-all (if (is-player (nth e k)) '(,(called cast) ,@(cast-but cast (called (nth e k))) ,(as-cast (nth e k))) cast) e (+ k 1))))
 (op gone-all (cast e k) here (if (< (count e) k) cast (gone-all (cast-but cast (nth e k)) e (+ k 1))))
-(op cast-but (cast name) here (all-but-first (item-by-item (vau (w k all) there (if (is w name) '(none) w)) '(cast first ,@cast))))
+(op cast-but (cast name) here (all-but-first (item-by-item (vau (w k all) there (if (says w name) '(none) w)) '(cast first ,@cast))))
 ; Of some ways those that somebody can go, each with nobody named who cannot.
 (op fitted-ways (ways old-cast new-cast tunes) here
   (let come (item-by-item (vau (way k all) there (if (= k 1) 'nobody
@@ -372,7 +376,7 @@
   (let two (is how 'leans))
   (let needs (way-needs how))
   (let who (item-by-item (vau (w k all) there
-      (if (= k 1) w (if (< k (+ 3 two)) '(none) (if (if (can-go needs w old-cast new-cast tunes) 1 (if stops (* (says come w) (says new-cast w)) 0)) w '(none))))) '(who first ,@way)))
+      (if (= k 1) w (if (< k (+ 3 two)) '(none) (if (if (can-go needs w old-cast new-cast tunes) 1 (if stops (* (says come w) (says (nth new-cast 2) w)) 0)) w '(none))))) '(who first ,@way)))
   (if stops (if (< (count who) (count old-cast)) '(stop-short ,(nth way 1) ,@(all-but-first who)) '(none))
     (if (if (< (count who) 2) 1 (if (is how 'already) (nobody-new who old-cast 2) 0)) '(none)
       '(,how ,(nth way 1) ,@(if two '(up ,(nth way 2)) '(up))
@@ -383,9 +387,9 @@
 ; neither comes early nor goes when it has it, before the line or after.)
 (op can-go (needs w old-cast new-cast tunes) here
   (if (if (is (nth needs 2) 'tunes-stay) (if (says tunes w) (- 1 (says '(all lead upper other) w)) 0) 0) 0
-    (if (is (nth needs 1) 'comes) (if (says new-cast w) (- 1 (says old-cast w)) 0)
-    (if (is (nth needs 1) 'goes) (if (says old-cast w) (- 1 (says new-cast w)) 0)
-    (if (is (nth needs 1) 'was) (says old-cast w) (says new-cast w))))))
+    (if (is (nth needs 1) 'comes) (if (says (nth new-cast 2) w) (- 1 (says old-cast w)) 0)
+    (if (is (nth needs 1) 'goes) (if (says old-cast w) (- 1 (says (nth new-cast 1) w)) 0)
+    (if (is (nth needs 1) 'was) (says old-cast w) (says (nth new-cast 2) w))))))
 (op way-needs (how) here
   '(needs ,(if (says '(all upbeat calls swells) how) 'comes (if (says '(all hinge runs-down lands stays-on) how) 'goes
       (if (says '(all winds-down spins-back stop-short leaves-early) how) 'was 'is-there)))
