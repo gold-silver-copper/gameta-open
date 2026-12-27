@@ -248,7 +248,7 @@
         (bark ,(hire 'pluck-bass 'bell-bass 'hollow-bass 'metallic-bass) (level ,(between 8 10)) (cut ,(pick 100 130 160)) (room ,(between -18 -12)))
         (lead ,(hire 'picked-lead 'viola 'square-lead 'epiano 'clarinet 'lead-guitar 'horn 'saw-lead 'flute 'cello) (level ,(between -2 1))
           (pan ,(pick 0 0.12 -0.12)) (room ,(between -16 -6)) (echo ,(between -24 -12)))
-        (held ,(hire 'dark-pads 'darkpad 'pipe-pad 'pad 'bowed-low 'air-pads) (level ,(between -9 -6)) (room ,(between -9 -5)))
+        (held ,(hire 'dark-pads 'tonewheels 'bowed-low 'supersaw-pad 'pipe-pad 'horn) (level ,(between -9 -6)) (room ,(between -9 -5)))
         (keys ,(hire 'tonewheels 'clean-keys 'saw-pluck 'worn-keys 'vibes 'clavinet) (level ,(between -5 -2)) (pan ,(pick 0.15 -0.15)) (room ,(between -12 -7)) (echo ,(between -18 -12)))
         (wind noise (level ,(between -7 -5)) (room ,(between -15 -10))))
       ,@(built (breathed a-breather plan))
