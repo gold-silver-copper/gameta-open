@@ -240,6 +240,18 @@ pub use wobble::{Wobble, WobblePreset, Wub};
 
 use crate::song::{Event, Q, Run};
 
+/// `pitch` by whole octaves into a compass, by the fewest: as it is where it is
+/// in it, and none where no octave of it is (nor of what is no number).
+pub fn octave_in(pitch: f32, (lo, hi): (f32, f32)) -> Option<f32> {
+    let octaves = match pitch {
+        p if p < lo => ((lo - p) / 12.0).ceil(),
+        p if p > hi => -((p - hi) / 12.0).ceil(),
+        _ => 0.0,
+    };
+    let there = pitch + 12.0 * octaves;
+    (lo..=hi).contains(&there).then_some(there)
+}
+
 /// What the catalogue and the laws know of a row, whatever its shape: the
 /// kinds of hit it plays at a pitch (by name), the pitches it plays, whether
 /// it plays one note at a time, which hits are legato, the string a hit

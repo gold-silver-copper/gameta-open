@@ -612,38 +612,12 @@ pub(super) fn held(music: &mut Music, song: &Song) -> Result<(), Refused> {
         .filter_map(|e| e.part.as_deref())
         .collect();
     let mut players = Vec::new();
-    // (What they reach is asked of them in four bars of nothing.)
-    let mut empty = Music::rest(Q::bars(4));
-    empty.events.push(Event {
-        at: Q::ZERO,
-        len: Q::bars(4),
-        part: None,
-        what: What::Section {
-            role: "full".into(),
-            heat: 1.0,
-        },
-        by: At {
-            file: "".into(),
-            line: 0,
-            col: 0,
-        },
-        light: None,
-        line: None,
-        pull: Pull::Settles,
-    });
-    let asked = plan(&Song {
-        bpm: song.bpm,
-        key: song.key,
-        mode: song.mode,
-        music: empty,
-        ..Song::default()
-    })?;
     for p in &song.players {
         if p.hands == Manner::Block || !chords.contains(&*p.name) {
             continue;
         }
-        let (lo, hi) =
-            reach(p.bench(p.chair, p.strip()?), p.chair, &asked)?.unwrap_or((0.0, 127.0));
+        let band = p.bench(p.chair, p.strip()?);
+        let (lo, hi) = band.compass(p.chair).unwrap_or((0.0, 127.0));
         players.push(hands::Player {
             name: p.name.clone(),
             manner: p.hands,
@@ -2591,7 +2565,7 @@ fn played(
                 // where the player can reach it, and nobody else's notes
                 // move: before the band seats them, which moves whole
                 // parts.)
-                let range = reach(bench(p.chair, strip.clone()), p.chair, plan)?;
+                let range = bench(p.chair, strip.clone()).compass(p.chair);
                 if let Some(reach) = range {
                     let line: Vec<(Q, Q, f32)> =
                         notes.iter().map(|n| (n.at, n.len, n.v.pitch)).collect();
@@ -3201,54 +3175,10 @@ fn heard_moved(line: impl FnOnce() -> String) {
     let _ = line;
 }
 
-/// The lowest and the highest note a player seated in `band` reaches, asked
-/// of it one sixteenth of a bar's quarter apart (none where the song is too
-/// short to ask in, or it reaches none).
-fn reach(band: Band, chair: Kind, plan: &Plan) -> Result<Option<(f32, f32)>, Refused> {
-    let step = Q::ratio::<1, 64>();
-    if plan.end < step.times(128)? {
-        return Ok(None);
-    }
-    let mut asked = Vec::new();
-    for k in 0..128i64 {
-        asked.push(Placed {
-            at: step.times(k)?,
-            len: step,
-            v: Note {
-                pitch: k as f32,
-                vel: Vel::new(0.75)?,
-                intent: Intent::default(),
-            },
-        });
-    }
-    let line = Line::pitched(chair, asked)?;
-    let reports = band
-        .perform(&Arrangement {
-            plan: plan.clone(),
-            tracks: vec![Track::new("reach", line)],
-        })?
-        .1;
-    let out: BTreeSet<usize> = (reports.iter().flat_map(|r| &r.missed))
-        .filter(|m| m.1 == Reason::Compass)
-        .map(|m| m.0)
-        .collect();
-    let mut reached = (0..128usize).filter(|k| !out.contains(k));
-    let lo = reached.next();
-    let hi = reached.next_back().or(lo);
-    Ok(lo.zip(hi).map(|(lo, hi)| (lo as f32, hi as f32)))
-}
-
 /// A pitch moved by whole octaves into `lo..=hi`, where it can be (as it
 /// is where it is already, or where no octave of it is).
-pub(super) fn reached(pitch: f32, (lo, hi): (f32, f32)) -> f32 {
-    let mut p = pitch;
-    while p < lo && p + 12.0 <= hi {
-        p += 12.0;
-    }
-    while p > hi && p - 12.0 >= lo {
-        p -= 12.0;
-    }
-    if (lo..=hi).contains(&p) { p } else { pitch }
+pub(super) fn reached(pitch: f32, reach: (f32, f32)) -> f32 {
+    node::octave_in(pitch, reach).unwrap_or(pitch)
 }
 
 /// Moves the notes a player could not reach an octave towards those it
