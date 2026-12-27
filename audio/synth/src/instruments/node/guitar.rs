@@ -1,8 +1,8 @@
 //! The guitar family as a node: the electric and acoustic guitars and the
 //! bass guitar, each a preset of dsp's modelled guitar ([`dsp::Guitar`]).
 //!
-//! **Hit:** a [`Pick`]: a pitch, the hands' [`Touch`] (picked, dead,
-//! harmonic, up, tremolo, fingered, muted) and whether it is played legato.
+//! **Hit:** a [`Pick`]: a pitch, the hands' [`Touch`] (picked,
+//! harmonic, up, tremolo, muted) and whether it is played legato.
 //!
 //! **Ownership:** a note is a string (a string a take), and the strings are
 //! the one table of who owns what: a note's `Off` and its own values reach
@@ -26,8 +26,7 @@
 //!
 //! **Ports:** per note `PITCH` (semitones, a bend of its own beside any
 //! touch) and `GAIN` (dB); for the node `BRIGHT` (added to the preset's
-//! brightness), `RING` and `MUTE` (times the preset's ring and palm
-//! pressure) and `DRIVE` (dB into what follows). What the hands do, per
+//! brightness), `RING` (times the preset's ring) and `DRIVE` (dB into what follows). What the hands do, per
 //! note: `PALM`, `VIBRATO`, `FEEDBACK` while it is held, `PICK_PLACE` and
 //! `PICK_HARDNESS` as it is struck, and `SLIDE`, the seconds a legato note
 //! takes to its pitch (0 hammered, under 0 as the preset has it).
@@ -486,7 +485,6 @@ crate::song::kind!(Guitar {
         GAIN: Db = Held(-60.0, 12.0, 0.0) [Gain],
         BRIGHT: Ratio = Block(-1.0, 1.0, 0.0) [Timbre] as "bright",
         RING: Ratio = Block(0.1, 4.0, 1.0) [Decay] as "ring",
-        MUTE: Ratio = Block(0.25, 4.0, 1.0) [Timbre],
         PALM: Ratio = Held(-1.0, 1.0, -1.0) [Timbre, Decay] as "palm"
             own 0.0 "a short note is muted, a long one is not":
             "how much of the palm lies on the strings: 0 none, 1 all its weight",
@@ -515,7 +513,7 @@ struct GuitarNode {
     guitar: dsp::Guitar,
     /// The guitar as made: what a reset puts it back to.
     made: dsp::Guitar,
-    voiced: [f32; 3],
+    voiced: [f32; 2],
     /// Which strings' values move within a stretch without events.
     moves: Vec<bool>,
     out: Outs<2>,
@@ -555,7 +553,7 @@ impl GuitarNode {
             made: guitar.clone(),
             moves: vec![false; guitar.strings_total()],
             guitar,
-            voiced: [0.0, 1.0, 1.0],
+            voiced: [0.0, 1.0],
             out: Outs::new(),
         }
     }
@@ -564,19 +562,18 @@ impl GuitarNode {
 impl Node for GuitarNode {
     fn reset(&mut self) {
         self.guitar.restore(&self.made);
-        self.voiced = [0.0, 1.0, 1.0];
+        self.voiced = [0.0, 1.0];
     }
 
     fn run(&mut self, cx: &mut Run<'_>) -> Activity {
         let voiced = [
             cx.value(Guitar::BRIGHT).at(0),
             cx.value(Guitar::RING).at(0),
-            cx.value(Guitar::MUTE).at(0),
         ];
         if voiced.map(f32::to_bits) != self.voiced.map(f32::to_bits) {
             self.voiced = voiced;
-            let [b, r, m] = voiced;
-            self.guitar.voice(b, r, m);
+            let [b, r] = voiced;
+            self.guitar.voice(b, r);
         }
         self.guitar.drive(gain(cx.value(Guitar::DRIVE).at(0)));
         let GuitarNode {

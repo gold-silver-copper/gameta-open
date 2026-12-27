@@ -1076,14 +1076,13 @@ fn one_take_is_one_signal_and_needs_one_amp() {
 #[test]
 fn the_guitars_ports_are_neutral_at_rest_and_bounded() {
     laws::reads_as_declared(&guitar(), &[Pick::at(40.0)], "guitar", &|_| true);
-    let with = |ports: Option<[f32; 5]>| {
+    let with = |ports: Option<[f32; 4]>| {
         let song = solo(guitar(), |s, g| {
             let n = note(1, 0, 12_000, Pick::at(40.0));
             let n = match ports {
-                Some([b, r, m, pitch, gain]) => {
+                Some([b, r, pitch, gain]) => {
                     s.bind(g, Guitar::BRIGHT, Curve::constant(b));
                     s.bind(g, Guitar::RING, Curve::constant(r));
-                    s.bind(g, Guitar::MUTE, Curve::constant(m));
                     n.curve(Guitar::PITCH, Curve::constant(pitch))
                         .curve(Guitar::GAIN, Curve::constant(gain))
                 }
@@ -1095,14 +1094,14 @@ fn the_guitars_ports_are_neutral_at_rest_and_bounded() {
         play(&song, RATE as usize)
     };
     assert_same(
-        &with(Some([0.0, 1.0, 1.0, 0.0, 0.0])),
+        &with(Some([0.0, 1.0, 0.0, 0.0])),
         &with(None),
         "defaults",
     );
     for p in [
-        [-1.0, 0.1, 0.25, -24.0, -60.0],
-        [1.0, 4.0, 4.0, 24.0, 12.0],
-        [1.0, 0.1, 4.0, -24.0, 12.0],
+        [-1.0, 0.1, -24.0, -60.0],
+        [1.0, 4.0, 24.0, 12.0],
+        [1.0, 0.1, -24.0, 12.0],
     ] {
         let out = with(Some(p));
         assert!(out.iter().all(|v| v.is_finite()));
@@ -1491,20 +1490,16 @@ fn every_preset_plays_every_hit_finite_and_bounded() {
     // listed.)
     let every = |t: Touch| match t {
         Touch::Picked
-        | Touch::Dead
         | Touch::Harmonic
         | Touch::Up
         | Touch::Tremolo
-        | Touch::Finger
         | Touch::Muted => t,
     };
     let touches = [
         Touch::Picked,
-        Touch::Dead,
         Touch::Harmonic,
         Touch::Up,
         Touch::Tremolo,
-        Touch::Finger,
         Touch::Muted,
     ]
     .map(every);

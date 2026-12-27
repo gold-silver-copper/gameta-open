@@ -1139,29 +1139,6 @@ fn a_chug_is_over_before_the_next_on_every_rhythm_rig() {
     }
 }
 
-fn a_dead_stroke_is_a_pick_and_no_note() {
-    // The same stroke held and dead, on a clean guitar and on a rig heard
-    // by a pickup: the pick is there, and nothing rings after it.
-    let rig = GuitarPatch {
-        pickup: true,
-        double: 0.0,
-        ..GuitarPatch::RHYTHM
-    };
-    for patch in [CLEAN, rig] {
-        let hear = |touch: Touch| {
-            let mut guitar = Hand::new(RATE, patch, 40.0, 3);
-            guitar.play(touch, 82.4, 0.9, 24_000);
-            play(&mut guitar, 24_000).0
-        };
-        let (open, dead) = (hear(Touch::Picked), hear(Touch::Dead));
-        assert_finite(&dead);
-        assert!(peak(&dead[..2400]) > 0.3 * peak(&open[..2400]));
-        // A tenth of a second on, the open note rings and the dead one
-        // is gone, though both are written as long.
-        assert!(rms(&dead[4800..9600]) < 0.01 * rms(&open[4800..9600]));
-    }
-}
-
 fn a_harmonic_rings_what_stands_still_under_the_finger() {
     // A harmonic at 440: the string two octaves under (110), touched a
     // quarter of the way along. 440 and its multiples ring; 110, 220 and
@@ -1431,28 +1408,6 @@ fn strokes(x: &[f32], period: usize) -> Vec<(usize, bool)> {
         }
     }
     found
-}
-
-/// "A fingertip is wide and soft where a pick is narrow and hard, and
-/// plucks further from the bridge": the same note about as loud, with
-/// less top, on every string voice.
-fn a_fingertip_is_rounder_than_a_pick() {
-    for hz in [41.2f32, 55.0, 110.0, 220.0] {
-        for patch in [PICKUP, CLEAN] {
-            let hear = |touch: Touch| {
-                let mut guitar = Hand::new(RATE, patch, 30.0, 4);
-                guitar.play(touch, hz, 0.9, 48_000);
-                play(&mut guitar, 24_000).0
-            };
-            let (pick, finger) = (hear(Touch::Picked), hear(Touch::Finger));
-            assert_finite(&finger);
-            let pitch = |x: &[f32]| loudest(x, RATE, 0.9 * hz, 1.1 * hz);
-            assert!((pitch(&finger) / pitch(&pick)).ln().abs() < 0.01);
-            assert_near(rms(&finger), rms(&pick), 2.0);
-            let (a, b) = (top(&finger[..4800]), top(&pick[..4800]));
-            assert!(a < 0.7 * b, "{hz} Hz: a finger's top {a}, a pick's {b}");
-        }
-    }
 }
 
 /// "When the strokes fall is the player's: a tremolo is a row of such
@@ -1867,16 +1822,14 @@ fn repeated_chugs_are_never_copies_but_a_seed_is_a_take() {
 
 // ---- The laws: a guitar played as a song's node plays it, its cases ---------
 
-/// A note is its pitch, rung out and let go as written, as its touch strikes it (palm, dead, harmonic, upstroke, fingertip, muted, hard), its strings steel, its patch its tone, its seed its take.
+/// A note is its pitch, rung out and let go as written, as its touch strikes it (palm, harmonic, upstroke, muted, hard), its strings steel, its patch its tone, its seed its take.
 #[test]
 fn a_guitar_note_is_its_note_and_its_touch() {
     a_clean_guitar_plays_the_note_and_rings_out_to_silence();
     short_notes_are_palm_muted();
     a_note_let_go_stops_whenever_it_is_let_go();
-    a_dead_stroke_is_a_pick_and_no_note();
     a_harmonic_rings_what_stands_still_under_the_finger();
     an_upstroke_is_the_downstroke_turned_over_softer_and_sharper();
-    a_fingertip_is_rounder_than_a_pick();
     touch_muted_damps_upper_partials_regardless_of_note_length();
     a_guitars_strings_are_steel();
     a_harder_stroke_is_a_brighter_one();
@@ -2265,9 +2218,9 @@ fn a_hand_does_what_it_is_told() {
     let driven = set(&|g| g.drive(2.0));
     assert_near(rms(&driven[second / 10..]), 2.0 * rms(&itself[second / 10..]), 1.02);
     let tail = |x: &[f32]| rms(&x[second..]) / rms(&x[..second / 10]);
-    let ring = |by: f32| tail(&set(&move |g| g.voice(0.0, by, 1.0)));
+    let ring = |by: f32| tail(&set(&move |g| g.voice(0.0, by)));
     assert!(ring(0.3) < 0.5 * tail(&itself) && ring(3.0) > 1.3 * tail(&itself));
-    let top = |by: f32| bright(&set(&move |g| g.voice(by, 1.0, 1.0)));
+    let top = |by: f32| bright(&set(&move |g| g.voice(by, 1.0)));
     assert!(top(-0.6) < 0.7 * bright(&itself) && top(0.2) > 1.05 * bright(&itself));
 
     // A slide is under way half through its time and there at the end; at 0 it

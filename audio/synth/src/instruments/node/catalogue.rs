@@ -283,8 +283,7 @@ impl Entry for Own<Guitar> {
     }
     fn hits(&self) -> Vec<&'static str> {
         vec![
-            "picked", "dead", "harmonic", "bend", "slide", "up", "tremolo", "finger", "muted",
-            "legato",
+            "picked", "harmonic", "up", "tremolo", "muted", "legato",
         ]
     }
     fn ports(&self) -> &'static [PortSpec] {

@@ -3,8 +3,7 @@
 //! [`Guitar::release`] it, [`Guitar::express_string`] its own values, and
 //! [`Guitar::run_takes`] each take dry), with palm muting, strummed chords,
 //! slides and vibrato, the strokes of both hands ([`Touch`]: down and up
-//! strokes, tremolo picking, fingerstyle, dead strokes, harmonics and
-//! bends), and double-tracking: two takes of the part, the second a little
+//! strokes, tremolo picking and harmonics), and double-tracking: two takes of the part, the second a little
 //! late and a few cents off. The rig ([`Rig`]: an [`Amp`] into a [`Cab`],
 //! set by a [`Voicing`]) is after it, not in it: a take a side. Two takes
 //! that differ are what make a pair of guitars wide; the same take twice
@@ -363,11 +362,6 @@ pub enum Touch {
     /// floor and the body with the weight of the arm, and a chord's
     /// strings are struck from the lowest to the highest.
     Picked,
-    /// A dead stroke: the fretting hand lies across the string without
-    /// pressing it to a fret, and the pick strikes it. The fingers take
-    /// every partial at once, so there is the pick and a thud and no note
-    /// to speak of: what a riff's picking hand plays between its notes.
-    Dead,
     /// A harmonic: the string two octaves under the note is picked with a
     /// finger on it a quarter of the way along (where the string cannot
     /// hold that low, the string an octave under, touched at its middle),
@@ -396,37 +390,12 @@ pub enum Touch {
     /// the song: what is uneven does not add up), and a little harder
     /// or softer ([`UNEVEN`]).
     Tremolo,
-    /// Fingerstyle: plucked with a fingertip, which is wide and soft
-    /// where a pick is narrow and hard (the wave is let go rounder:
-    /// [`FINGER_SOFT`]) and plucks further from the bridge
-    /// ([`FINGER_AT`]), the string pulled as far aside as a pick takes
-    /// it: there it takes less to pull it so far, so the note has less
-    /// in it than a picked one.
-    Finger,
     /// Palm-muted: the side of the picking hand rests on the string by
     /// the bridge as the pick strikes, regardless of note length: the
     /// bridge end of the string is damped, so each pass loses its top
     /// first and more of everything (a shorter sustain), and the pick
     /// pushes the string a little sharp, falling back as it settles.
     Muted,
-}
-
-/// How the picking hand sets a string going.
-#[derive(Clone, Copy, PartialEq)]
-enum Way {
-    Down,
-    Up,
-    Finger,
-}
-
-impl Way {
-    fn of(touch: Touch) -> Way {
-        match touch {
-            Touch::Up => Way::Up,
-            Touch::Finger => Way::Finger,
-            _ => Way::Down,
-        }
-    }
 }
 
 impl Patch {
@@ -515,12 +484,11 @@ struct Slot {
     feed: f32,
     howl: Biquad,
     last: f32,
-    /// A dead stroke, and the node a harmonic is touched at (0: none).
-    dead: bool,
+    /// The node a harmonic is touched at (0: none).
     node: u32,
     /// How it is struck next, and how hard against `vel` (a tremolo's
     /// strokes are not all as hard).
-    way: Way,
+    up: bool,
     force: f32,
     /// Its next stroke's pick lies on it before it lets go.
     brushed: bool,
@@ -563,11 +531,11 @@ impl Slot {
     }
 
     /// How much of the palm is to lie on it: what is asked, or by habit half
-    /// of it on a muted note and none on another. (None under dead fingers,
-    /// or on a harmonic.)
+    /// of it on a muted note and none on another. (None on a
+    /// harmonic.)
     fn palm_to_be(&self) -> f32 {
         match self.asked >= 0.0 {
-            _ if self.dead || self.node > 0 => 0.0,
+            _ if self.node > 0 => 0.0,
             true => self.asked,
             false if self.habit => 0.5,
             false => 0.0,
@@ -667,10 +635,6 @@ const ROCKS: (f32, f32) = (4.8, 0.15);
 /// settling time in seconds.
 const PALM_SHARP: f32 = 0.012;
 const PALM_SHARP_T: f32 = 0.025;
-/// Seconds a string rings under the fretting hand's fingers (a dead
-/// stroke): the fingers lie on the middle of it, where every partial
-/// moves, and it is still within a few periods.
-const DEAD_RING: f32 = 0.05;
 /// Where the pick lands, as a part of the string from the bridge, and how
 /// far that moves from one stroke to the next.
 const PICK_AT: f32 = 0.12;
@@ -686,10 +650,6 @@ pub const UP_TIP: f32 = 0.1;
 /// How much slower the string slides off a tremolo's pick, held at a slant
 /// so that it gets through.
 const SLANT: f32 = 1.4;
-/// Where a fingertip plucks, as a part of the string from the bridge, and
-/// how soft it is against the pick (the pick's hardness times this).
-pub const FINGER_AT: f32 = 0.25;
-pub const FINGER_SOFT: f32 = 0.2;
 /// Strokes a second of tremolo picking, and how uneven a hand going that
 /// fast is: each stroke comes this part of the time between two early or
 /// late at most, and lands this part harder or softer.
@@ -842,9 +802,8 @@ impl Guitar {
                 feed: 0.0,
                 howl: Biquad::bandpass(rate, HOWLS, 2.0),
                 last: 0.0,
-                dead: false,
                 node: 0,
-                way: Way::Down,
+                up: false,
                 force: 1.0,
                 brushed: false,
                 nth: None,
@@ -978,15 +937,13 @@ impl Guitar {
 
     /// Its patch moved from the one it was made with, from the next pick:
     /// `bright` added to its brightness (and its pickup's or body's tone
-    /// with it), its ring and its palm's pressure (the frequency a muted
-    /// note keeps) times `ring` and `mute`.
-    pub fn voice(&mut self, bright: f32, ring: f32, mute: f32) {
+    /// with it), its ring times `ring`.
+    pub fn voice(&mut self, bright: f32, ring: f32) {
         let m = self.made;
         let finite = |x: f32, or: f32| if x.is_finite() { x } else { or };
         let bright = (m.bright + finite(bright, 0.0)).clamp(0.0, 1.0);
         self.patch.bright = bright;
         self.patch.ring = m.ring * finite(ring, 1.0).clamp(0.1, 4.0);
-        self.patch.mute = m.mute * finite(mute, 1.0).clamp(0.25, 4.0);
         for t in &mut self.tone {
             t.set(&[400.0 * 2f32.powf(5.0 * bright)]);
         }
@@ -1087,7 +1044,7 @@ impl Guitar {
         (hz, vel): (f32, f32),
         hold: u64,
         (wait, nth): (u32, Option<usize>),
-        (touch, way): (Touch, Way),
+        (touch, up): (Touch, bool),
         owner: Option<u64>,
     ) {
         self.clock += 1;
@@ -1118,10 +1075,8 @@ impl Guitar {
         }
         self.settled = false;
         let p = self.patch;
-        let dead = touch == Touch::Dead;
         let short = (hold as f32) < p.palm * self.rate;
-        let palm =
-            !dead && node == 0 && touch != Touch::Tremolo && (touch == Touch::Muted || short);
+        let palm = node == 0 && touch != Touch::Tremolo && (touch == Touch::Muted || short);
         // (Between two players' slowest and fastest; none drawn for a patch
         // without a hand, which plays as it always has.)
         let own_vibrato = if p.hand > 0.0 {
@@ -1163,7 +1118,6 @@ impl Guitar {
             s.hz = hz;
             s.target = hz;
             s.ring = match (palm, p.pickup) {
-                _ if dead => DEAD_RING,
                 (true, true) => PALM_RING,
                 (true, false) => 0.22,
                 (false, _) => p.ring,
@@ -1175,9 +1129,8 @@ impl Guitar {
             s.pick = Pick { slide: -1.0, ..held_pick };
             (s.feed, s.last) = (0.0, 0.0);
             s.howl.reset();
-            s.dead = dead;
             s.node = node;
-            s.way = way;
+            s.up = up;
             s.force = 1.0;
             s.brushed = brushed;
             s.nth = nth;
@@ -1331,7 +1284,7 @@ impl Guitar {
                 // Estimated contact times and transverse speed fractions.
                 let (speed, time) = if to > s.hz { (0.3, 0.001) } else { (-0.4, 0.002) };
                 (s.hz, s.pushed, s.ring) = (to, 1.0, patch.ring);
-                (s.palm, s.dead, s.node) = (false, false, 0);
+                (s.palm, s.node) = (false, 0);
                 s.ks.palm_on(None);
                 s.ks.stiffen(stiffness(patch.stiff, s.nut, to / detune));
                 s.ks.tune(to, s.ring);
@@ -1371,12 +1324,7 @@ impl Guitar {
         if self.chord == 0 {
             self.last_up = tremolo.then(|| self.last_up.is_some_and(|up| !up));
         }
-        let way = match self.last_up {
-            Some(true) => Way::Up,
-            Some(false) => Way::Down,
-            None => Way::of(touch),
-        };
-        let up = way == Way::Up;
+        let up = self.last_up.unwrap_or(touch == Touch::Up);
         let ordered = self.struck.get_mut(nth).map(|at| *at = (hz, up));
         let strum = match ordered {
             Some(()) => 0,
@@ -1417,7 +1365,7 @@ impl Guitar {
                     strum.saturating_add(late),
                 )
             };
-            let (wait, how) = (wait.saturating_add(uneven), (touch, way));
+            let (wait, how) = (wait.saturating_add(uneven), (touch, up));
             self.strike(take, (hz, vel), hold, (wait, nth), how, owner);
         }
         false
@@ -1524,24 +1472,16 @@ impl Guitar {
         let mut pick = |s: &mut Slot, vel: f32, bright: f32| {
             let hardness = (0.3 + 0.65 * bright) * (0.15 + 0.85 * vel.clamp(0.0, 1.0));
             let place = if pickup { PLECTRUM_AT } else { PICK_AT };
-            let (force, at, hardness) = match s.way {
-                Way::Down => (s.force, place, hardness),
-                Way::Up => (-UP_FORCE * s.force, place, hardness + UP_TIP),
-                // (As far aside as a pick: the wave is as much lower
-                // as it is wider.)
-                Way::Finger => {
-                    // (A pickup hears a rounded wave weaker for its width:
-                    // less is taken off.)
-                    let wider = if pickup { 0.6 } else { PICK_AT / FINGER_AT };
-                    let force = s.force * wider;
-                    (force, FINGER_AT, hardness * FINGER_SOFT)
-                }
-            };
-            let Pick { place, hardness: by, .. } = s.pick;
-            let (at, hardness, slip) = if place == 0.0 && by == 0.0 {
-                (at, hardness, p.slip)
+            let (force, hardness) = if s.up {
+                (-UP_FORCE * s.force, hardness + UP_TIP)
             } else {
-                let at = (at * 4f32.powf(place)).clamp(0.025, 0.48);
+                (s.force, hardness)
+            };
+            let Pick { place: to, hardness: by, .. } = s.pick;
+            let (at, hardness, slip) = if to == 0.0 && by == 0.0 {
+                (place, hardness, p.slip)
+            } else {
+                let at = (place * 4f32.powf(to)).clamp(0.025, 0.48);
                 (at, (hardness + 0.3 * by).clamp(0.02, 1.0), p.slip * 2f32.powf(-1.5 * by))
             };
             let (at, hardness) = (
@@ -1577,7 +1517,7 @@ impl Guitar {
                     s.pushed = s.push;
                     s.lies = s.palm_to_be();
                     let mut own = s.habit.then_some(mute_hz);
-                    if s.asked >= 0.0 && !s.dead && s.node == 0 {
+                    if s.asked >= 0.0 && s.node == 0 {
                         s.palm = s.lies > 0.25;
                         (own, s.ring) = Slot::laid(s.lies, mute_hz, p.ring, muted);
                     }
@@ -1699,7 +1639,7 @@ impl Guitar {
             // chokes: only there, and only into an amp, is the string's
             // sound taken out at once. A note let go rings down as a
             // string does.
-            if hand && (s.palm || s.dead || p.choke) && s.wait.is_none() && s.hold == 0 {
+            if hand && (s.palm || p.choke) && s.wait.is_none() && s.hold == 0 {
                 s.open = if s.open > 1e-6 { s.open * stop } else { 0.0 };
             }
             // What the amp puts back into a held string, open under the palm:
@@ -1746,10 +1686,10 @@ impl Guitar {
     }
 }
 
-crate::restore_copy!(Patch, Pick, Way, Ways);
+crate::restore_copy!(Patch, Pick, Ways);
 crate::restore_fields!(Slot {
     ks, take, nut, owner, released, base, hz, target, ring, vel, palm, habit, asked, lies, pick,
-    rock, rocked, feed, howl, last, dead, node, way, force, brushed, nth,
+    rock, rocked, feed, howl, last, node, up, force, brushed, nth,
     wait, hold, open, age, t, vib, own, aging, push, pushed, level,
 });
 crate::restore_fields!(Guitar {
