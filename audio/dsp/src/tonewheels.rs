@@ -89,9 +89,13 @@ const DRUM_TAKES: (f32, f32) = (1.9, 1.6);
 /// How far out they sound (m; estimates).
 const HORN_REACH: f32 = 0.19;
 const DRUM_REACH: f32 = 0.12;
-/// Where the two microphones are (m, the speaker in the middle), and the
-/// cabinet's back and side walls.
-const MICS: [(f32, f32); 2] = [(-0.45, 0.55), (0.45, 0.55)];
+/// How far to either side of the speaker the two microphones are (m), how far
+/// before it they stand near and far, what of the way there they go between two
+/// looks, and what one hears a metre off (it is turned up as it is further). Then the cabinet's back and side walls.
+const WIDE: f32 = 0.45;
+const STAND: (f32, f32) = (0.55, 2.2);
+const WALKS: f32 = 0.002;
+const HEARS: f32 = 0.844;
 const BACK: f32 = -0.33;
 const SIDE: f32 = 0.38;
 /// Samples between two looks at where the speaker has turned to.
@@ -142,6 +146,8 @@ pub struct Drawn {
     /// that itself: fast under three keys and more.
     pub spin: f32,
     pub auto: bool,
+    /// How far from the speaker it is heard (0 near, 1 across the room).
+    pub far: f32,
     /// How hard the valve is driven (dB, 0 to 36).
     pub drive: f32,
     /// How loud its keys click, times their own (0 to 4).
@@ -158,6 +164,7 @@ impl Drawn {
         chorus: 0.0,
         spin: 0.0,
         auto: false,
+        far: 0.0,
         drive: 0.0,
         knock: 1.0,
         age: 0.0,
@@ -170,6 +177,7 @@ impl Drawn {
             chorus: held(self.chorus, 0.0, 1.0, 0.0),
             spin: held(self.spin, 0.0, 1.0, 0.0),
             auto: self.auto,
+            far: held(self.far, 0.0, 1.0, 0.0),
             drive: held(self.drive, 0.0, 36.0, 0.0),
             knock: held(self.knock, 0.0, 4.0, 1.0),
             age: held(self.age, -1.0, 1.0, 0.0),
@@ -273,6 +281,7 @@ crate::restored! {
         turns: f32,
         speed: f32,
         air: Ring<f32>,
+        far: f32,
         /// To each microphone: straight, off the back, off the side.
         paths: [[Path; 3]; 2],
     }
@@ -309,12 +318,13 @@ const DRUM_BUILD: Build = Build {
 };
 
 impl Rotor {
-    fn new(rate: f32, build: &Build, turns: f32) -> Rotor {
+    fn new(rate: f32, build: &Build, turns: f32, far: f32) -> Rotor {
         let mut rotor = Rotor {
             turns,
             speed: build.speeds.0,
-            // (The longest path, off the far wall, is under 2 m.)
-            air: Ring::new((rate * 2.0 / SOUND) as usize + 8),
+            // (Off the far wall is under 2 m longer than straight.)
+            air: Ring::new((rate * (STAND.1 + 2.0) / SOUND) as usize + 8),
+            far,
             paths: [[Path::default(); 3]; 2],
         };
         rotor.look(rate, build);
@@ -345,7 +355,9 @@ impl Rotor {
         let (sin, cos) = (sin_turns(self.turns), sin_turns(self.turns + 0.25));
         let at = (build.reach * cos, build.reach * sin);
         let step = 1.0 / LOOKS as f32;
-        for ((ways, mic), side) in self.paths.iter_mut().zip(MICS).zip([-SIDE, SIDE]) {
+        let loud = HEARS * WIDE.hypot(self.far);
+        for (ways, way) in self.paths.iter_mut().zip([-1.0, 1.0]) {
+            let (mic, side) = ((way * WIDE, self.far), way * SIDE);
             // (A wall is a second speaker behind it, turning the other way:
             // the back, and the side nearer this microphone.)
             let images = [
@@ -359,7 +371,7 @@ impl Rotor {
                 let facing = 0.5 + 0.5 * (x * faces.0 + y * faces.1) / far;
                 let to = (
                     far / SOUND * rate,
-                    gives * (0.6 / far) * (build.behind + (1.0 - build.behind) * facing),
+                    gives * (loud / far) * (build.behind + (1.0 - build.behind) * facing),
                     0.25 + 0.75 * facing,
                 );
                 path.delay.1 = (to.0 - path.delay.0) * step;
@@ -401,11 +413,17 @@ crate::restored! {
         dulls: (f32, f32),
         /// How fast it is sent to turn, 0 slow to 1 fast: it takes its time.
         pub spin: f32,
+        /// How far from it the microphones are sent (0 to 1).
+        pub far: f32,
     }
 }
 
 impl Speaker {
-    pub fn new(rate: f32) -> Speaker {
+    /// Heard by two microphones `far` from it (0 near, 1 across the room): near,
+    /// it swings from side to side; further off it does so less, and still
+    /// swells.
+    pub fn new(rate: f32, far: f32) -> Speaker {
+        let at = STAND.0 + (STAND.1 - STAND.0) * far;
         let rate = tube::rate(rate);
         let half = std::f32::consts::FRAC_1_SQRT_2;
         Speaker {
@@ -413,11 +431,12 @@ impl Speaker {
             low: Biquad::lowpass(rate, CROSSES, half),
             high: Biquad::highpass(rate, CROSSES, half),
             voice: Biquad::lowpass(rate, 5200.0, 0.9),
-            horn: Rotor::new(rate, &HORN_BUILD, 0.0),
-            drum: Rotor::new(rate, &DRUM_BUILD, 0.3),
+            horn: Rotor::new(rate, &HORN_BUILD, 0.0, at),
+            drum: Rotor::new(rate, &DRUM_BUILD, 0.3, at),
             looks: 0,
             dulls: (pole(rate, 1800.0), pole(rate, 400.0)),
             spin: 0.0,
+            far,
         }
     }
 
@@ -425,12 +444,16 @@ impl Speaker {
     fn settle(&mut self) {
         let at = |b: &Build| b.speeds.0 + (b.speeds.1 - b.speeds.0) * self.spin;
         (self.horn.speed, self.drum.speed) = (at(&HORN_BUILD), at(&DRUM_BUILD));
+        self.horn.far = STAND.0 + (STAND.1 - STAND.0) * self.far;
     }
 
     /// One sample in, left and right out.
     pub fn run(&mut self, x: f32) -> (f32, f32) {
         if self.looks == 0 {
             self.looks = LOOKS;
+            let at = STAND.0 + (STAND.1 - STAND.0) * self.far;
+            self.horn.far += WALKS * (at - self.horn.far);
+            self.drum.far = self.horn.far;
             self.horn.turn(self.rate, &HORN_BUILD, self.spin);
             self.drum.turn(self.rate, &DRUM_BUILD, self.spin);
         }
@@ -528,7 +551,7 @@ impl Tonewheels {
             blocked: 0.0,
             blocks: pole(rate, 18.0),
             tilts: pole(rate, 1500.0),
-            speaker: Speaker::new(rate),
+            speaker: Speaker::new(rate, 0.0),
             hiss: White::new(seed ^ 0x5EED),
         }
     }
@@ -555,6 +578,7 @@ impl Tonewheels {
         (self.knock, self.age, self.chorus) = (d.knock, d.age, d.chorus);
         self.drive = self.to_drive;
         self.speaker.spin = if d.auto { 0.0 } else { d.spin };
+        self.speaker.far = d.far;
         self.speaker.settle();
     }
 
@@ -822,6 +846,7 @@ impl Tonewheels {
             true => f32::from(self.chord as f32 > 0.5 * rate),
             false => d.spin,
         };
+        self.speaker.far = d.far;
         let (l, r) = self.speaker.run(y);
         (GAIN * l, GAIN * r)
     }
