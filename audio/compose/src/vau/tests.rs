@@ -2769,6 +2769,10 @@ fn songs_written_by_hand_are_judged_as_any_other() {
             "the-toll-road",
             include_str!("../../songs/hand/the-toll-road.vau"),
         ),
+        (
+            "torn-open",
+            include_str!("../../songs/hand/torn-open.vau"),
+        ),
     ] {
         let facts = super::facts::facts(name, text, books).unwrap();
         for c in super::facts::judge(super::CLAIMS, facts).unwrap() {
