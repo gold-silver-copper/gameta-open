@@ -12,7 +12,7 @@ use super::ways;
 use crate::pattern::time::Q;
 use crate::pattern::tower::Scale;
 use std::rc::Rc;
-use synth::instruments::node::Drum;
+use synth::instruments::node::{Drum, sounds::Line};
 
 pub type Prim = fn(&mut Eval, &Node, &[Node], &Here) -> R<Value>;
 
@@ -3495,10 +3495,6 @@ pub fn rewritten(ev: &mut Eval, line: &Node, len: Q, here: &Here) -> R<Vec<Told>
             "`{name}` is no phrase: there is nothing to rewrite"
         ));
     };
-    let mut all = Vec::new();
-    for e in edits {
-        edits_in(e, here, 0, &mut all)?;
-    }
     let first = super::eval::version_of(&old.0.at)
         .filter(|v| (ev.song.versions.get(*v)).is_some_and(|v| v.phrase == word))
         .and_then(|v| ev.firsts.get(&v).cloned())
@@ -3511,6 +3507,12 @@ pub fn rewritten(ev: &mut Eval, line: &Node, len: Q, here: &Here) -> R<Vec<Told>
         if far > 64 {
             return name.fault(format!("`{name}` is only ever another name for itself"));
         }
+    }
+    // (A sound can be told by name which of its instrument's kinds to be.)
+    let kinds = super::sounds::kinds(said.head().or(said.word()).unwrap_or_default());
+    let mut all = Vec::new();
+    for e in edits {
+        edits_in(e, here, (&kinds, 0), &mut all)?;
     }
     // (What it is comes from there, as if it were written here.)
     let mut now = said.clone();
@@ -3610,21 +3612,39 @@ fn an_edit(n: &Node, here: &Here) -> bool {
 }
 
 /// The edits an expression names, in order.
-fn edits_in(e: &Node, here: &Here, deep: u32, out: &mut Vec<Node>) -> R<()> {
+fn edits_in(
+    e: &Node,
+    here: &Here,
+    (kinds, deep): (&[(String, Line)], u32),
+    out: &mut Vec<Node>,
+) -> R<()> {
     if deep > 16 || out.len() > 64 {
         return e.fault("a rule of rules without end");
     }
-    if let Some(Value::Phrase(p)) = e.word().and_then(|w| here.names.get(w)) {
+    let phrase = match e.word().and_then(|w| here.names.get(w)) {
+        Some(Value::Phrase(p)) => Some(p),
+        _ => None,
+    };
+    // (`torn` of a sound that has such a kind, before any word for music; but not
+    // before an edit the page itself calls so.)
+    if kinds.iter().any(|k| Some(&*k.0) == e.word())
+        && !phrase.as_ref().is_some_and(|p| an_edit(&p.0, here))
+    {
+        let into = e.saying(Form::Word("turned-into".into()));
+        out.push(e.saying(Form::List([into, e.clone()].into())));
+        return Ok(());
+    }
+    if let Some(p) = phrase {
         // (A tune called what an edit of a book is called is no edit: that is.)
         let hides = e.word().and_then(|w| here.names.under_it(w)).is_some();
         if !hides || an_edit(&p.0, here) {
-            return edits_in(&p.0, here, deep + 1, out);
+            return edits_in(&p.0, here, (kinds, deep + 1), out);
         }
     }
     match e.list() {
         Some([_, parts @ ..]) if e.head() == Some("then") => {
             for p in parts {
-                edits_in(p, here, deep + 1, out)?;
+                edits_in(p, here, (kinds, deep + 1), out)?;
             }
         }
         _ => out.push(e.clone()),

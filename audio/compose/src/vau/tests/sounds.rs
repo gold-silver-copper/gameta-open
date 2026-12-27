@@ -4,7 +4,7 @@
 use super::super::books::{shelf, write_as};
 use super::super::play::{Instrument, instrument, score};
 use super::super::read::{Node, page, read};
-use super::super::sounds::{Song, dressed};
+use super::super::sounds::{Song, dressed, kinds as kinds_of};
 use super::super::turned::knobs;
 use super::super::{piece_of, song};
 use crate::pattern::form::Line as Curve;
@@ -811,14 +811,17 @@ fn a_sound_can_become_a_kind_of_its_instrument() {
     };
     for (name, line) in kinds.unwrap() {
         let name = name.replace(',', "").replace(' ', "-");
-        let text = made(&format!("(turned-into {name})")).unwrap();
-        assert!(text.contains("(level -1)"), "{text}");
-        for (word, from, to) in *line {
-            let said: Vec<&str> = text.split(&format!("({word} ")).skip(1).collect();
-            assert_eq!(said.len(), 1, "{name}, {word}: {text}");
-            let to_: f32 = said[0].split(')').next().unwrap().parse().unwrap();
-            let (a, b) = (from.min(*to) - 0.051, from.max(*to) + 0.051);
-            assert!((a..=b).contains(&to_), "{name}, {word}: {text}");
+        // (By its name alone, too.)
+        for text in [made(&format!("(turned-into {name})")), made(&name)] {
+            let text = text.unwrap();
+            assert!(text.contains("(level -1)"), "{text}");
+            for (word, from, to) in *line {
+                let said: Vec<&str> = text.split(&format!("({word} ")).skip(1).collect();
+                assert_eq!(said.len(), 1, "{name}, {word}: {text}");
+                let to_: f32 = said[0].split(')').next().unwrap().parse().unwrap();
+                let (a, b) = (from.min(*to) - 0.051, from.max(*to) + 0.051);
+                assert!((a..=b).contains(&to_), "{name}, {word}: {text}");
+            }
         }
     }
     let said = made("(turned-into nonsense)").unwrap_err();
@@ -852,6 +855,36 @@ fn a_way_is_hit_as_hard_as_the_stroke() {
     );
     // A drum that is not on the tape hits nobody.
     near("(hit-by snare 0.1 0.5)", tape, beats, &[0.1; 6]);
+}
+
+/// Every kind of every row is told by its name alone, whatever the books call so;
+/// but what the page itself calls so goes before it, if it is an edit.
+#[test]
+fn a_kind_is_a_word_in_a_rewrite_of_its_sound() {
+    let made = |row: &str, edit: &str, before: &str| {
+        let page = format!(
+            "{before} (phrase s ({row})) (song t (bpm 120) (key d minor) (players (x s) (lead cello))
+               (section 1 full (lead (tune (1 4)))) (rewrite s {edit}) (section 1 full (lead (tune (1 4)))))"
+        );
+        let song = song("t", &page, shelf).map_err(|e| e.to_string())?;
+        Ok::<_, String>(song.versions.last().unwrap().text.clone())
+    };
+    let mut wrong = Vec::new();
+    for (row, _) in all() {
+        let word = row.replace(' ', "-");
+        for (kind, line) in kinds_of(&word) {
+            match made(&word, &kind, "(use \"rewriting\")") {
+                Ok(text) if line.iter().all(|l| text.contains(&format!("({} ", l.0))) => {}
+                got => wrong.push(format!("{word}, {kind}: {got:?}")),
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{}: {wrong:#?}", wrong.len());
+    let (row, kind) = ("long-808", kinds_of("long-808")[0].0.clone());
+    let own = made(row, &kind, &format!("(phrase {kind} (set drive 9))")).unwrap();
+    assert!(own.contains("(drive 9)"), "{own}");
+    let tune = made(row, &kind, &format!("(phrase {kind} (tune (1 4)))")).unwrap();
+    assert!(!tune.contains("tune"), "{tune}");
 }
 
 /// What a sound has a word at is asked for by its bare name, as it is set: what it
