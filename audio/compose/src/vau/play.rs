@@ -121,8 +121,15 @@ impl Player {
     /// It alone on a stage, in one of the chairs.
     fn bench(&self, role: Kind, strip: Strip) -> Band {
         let seed = seed::from_text(&self.name);
+        self.instrument.seated(role, strip, seed)
+    }
+}
+
+impl Instrument {
+    /// The band of one it makes, in this chair.
+    fn seated(self, role: Kind, strip: Strip, seed: u64) -> Band {
         let band = Band::with_desk("song", plain_desk());
-        match self.instrument {
+        match self {
             Instrument::Kit(k) => Sound::Kit(k).seat(band, role, strip, seed),
             Instrument::Sound(s) => s.seat(band, role, strip, seed),
             Instrument::Brass(b) => band.seat(
@@ -135,6 +142,19 @@ impl Player {
                 strip,
             ),
             Instrument::Gabber(_) | Instrument::Noise | Instrument::Deck => band,
+        }
+    }
+
+    /// What its row in the catalogue is called.
+    fn row(self) -> &'static str {
+        match self {
+            Instrument::Kit(k) => k.name,
+            Instrument::Gabber(g) => g.name,
+            Instrument::Noise | Instrument::Deck => "noise riser",
+            Instrument::Sound(_) | Instrument::Brass(_) => {
+                let band = self.seated(Kind::Lead, Strip::plain(Channel::PLAIN), 0);
+                band.sits(Kind::Lead).map_or("", |p| p.name())
+            }
         }
     }
 }
@@ -863,50 +883,15 @@ fn bend_reach(i: Instrument) -> f32 {
             | Sound::Clavinet
             | Sound::Choir(_)
             | Sound::Lute(_)
-            | Sound::Nylon
             | Sound::Cello,
         ) => 12.0,
         _ => 24.0,
     }
 }
 
-/// The catalogue's measured level of an instrument, by its own row: at a
-/// level of 0 any two are about as loud.
+/// The catalogue's measured level of an instrument: at a level of 0 any two are
+/// about as loud.
 fn own_level(i: Instrument) -> f32 {
-    let row = match i {
-        Instrument::Kit(k) if matches!(k.name, "low clap" | "dull hat") => "808",
-        Instrument::Kit(k) => k.name,
-        Instrument::Gabber(g) => g.name,
-        Instrument::Noise | Instrument::Deck => "noise riser",
-        Instrument::Brass(b) => b.name,
-        Instrument::Sound(s) => match s {
-            Sound::Eight(p) => p.name,
-            Sound::Tone(p) => p.name,
-            Sound::Guitar(p) => p.name,
-            Sound::Wub(p) | Sound::Formant(p, _) => p.name,
-            Sound::Cloud(p) => p.name,
-            Sound::Lute(p) => p.name,
-            Sound::Bars(p) if p.name == "dark bell" => "bell",
-            Sound::Bars(p) => p.name,
-            Sound::BowedLow => "bowed low",
-            Sound::Tines(p) => p.name,
-            Sound::Choir(p) => p.name,
-            Sound::Wood(p) => p.name,
-            Sound::Violin => "violin",
-            Sound::Viola => "viola",
-            Sound::Cello => "cello",
-            Sound::Upright => "double bass",
-            Sound::Grand => "grand piano",
-            Sound::Harpsichord => "harpsichord",
-            Sound::Clavinet => "clavinet",
-            Sound::Pipes => "organ",
-            Sound::PipePad => "organ pads",
-            Sound::SawPad => "supersaw pad",
-            Sound::SawLead => "supersaw lead",
-            Sound::Wheels => "tonewheels",
-            _ => "",
-        },
-    };
     // (Measured on held chords, which these are far quieter on than on the
     // phrases the catalogue levels them by. Held-chord audit vs pad median
     // -27.0 LUFS at level 0: air-pads -24.4, dark-pads -25.3, trombone -26.2,
@@ -928,7 +913,7 @@ fn own_level(i: Instrument) -> f32 {
         Instrument::Sound(Sound::Eight(p)) if p.name != "808 bass" => 7.0,
         _ => 0.0,
     };
-    node::levels::of(row).unwrap_or(0.0) + held
+    node::levels::of(i.row()).unwrap_or(0.0) + held
 }
 
 /// Every instrument there is, as a song writes it.
@@ -1487,8 +1472,7 @@ fn as_played(song: &Song, plan: &Plan) -> Vec<f32> {
                         | Sound::Wood(_)
                         | Sound::Violin
                         | Sound::Viola
-                        | Sound::Cello
-                        | Sound::Acid,
+                        | Sound::Cello,
                     ) => (BASE + SUST_OFF + said + vdb + low + high, dur),
                     Instrument::Sound(Sound::Tone(_) | Sound::Eight(_))
                         if matches!(pl.chair, Kind::Lead | Kind::Pad) =>
@@ -6395,5 +6379,16 @@ mod tests {
             !check_run(&bad_trip, &w_trip).is_empty(),
             "planted triplet overlap was missed"
         );
+    }
+
+    /// Whoever a page can hire is in the table of levels by the name of their own
+    /// row; one that is not there would be taken for as loud as it comes.
+    #[test]
+    fn every_instrument_has_a_level() {
+        let without: Vec<String> = (instruments().into_iter())
+            .filter(|w| node::levels::of(instrument(w).unwrap().0.row()).is_none())
+            .collect();
+        assert!(without.is_empty(), "no level: {without:?}");
+        assert!(node::levels::of("grand").is_none(), "that is no row's name");
     }
 }

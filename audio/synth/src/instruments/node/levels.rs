@@ -83,6 +83,7 @@ pub const LEVELS: &[(&str, f32)] = &[
     ("gong", 1.0),
     ("tam-tam", 0.5),
     ("bell", 1.6),
+    ("dark bell", 1.6),
     ("temple bell", -2.5),
     ("bowl", -5.7),
     ("epiano", -6.6),
@@ -189,6 +190,8 @@ pub const LEVELS: &[(&str, f32)] = &[
     ("garage kit", -6.7),
     ("studio kit", -3.3),
     ("808", -3.4),
+    ("low clap", -3.4),
+    ("dull hat", -3.4),
     ("909", -4.2),
 ];
 

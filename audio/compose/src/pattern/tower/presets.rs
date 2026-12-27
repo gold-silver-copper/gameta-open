@@ -329,9 +329,9 @@ impl Sound {
             ),
             Tone(p) => row!(p.name, node::Band::new(p), Some(node::Band::PITCH)),
             Eight(p) => row!(p.name, node::Eights::new(p), Some(node::Eights::PITCH)),
-            Grand => row!("grand", node::Grand::new(), None),
-            Pipes => row!("pipes", node::Pipes::new(), None),
-            PipePad => row!("pipe pad", node::PipePads::new(), None),
+            Grand => row!("grand piano", node::Grand::new(), None),
+            Pipes => row!("organ", node::Pipes::new(), None),
+            PipePad => row!("organ pads", node::PipePads::new(), None),
             Wheels => row!(
                 "tonewheels",
                 node::Tonewheels::new(),
@@ -366,7 +366,7 @@ impl Sound {
                 Some(node::FmSynth::PITCH)
             ),
             Pluck => row!(
-                "FM pluck",
+                "pluck",
                 node::FmSynth::new(synth::PLUCK),
                 Some(node::FmSynth::PITCH)
             ),

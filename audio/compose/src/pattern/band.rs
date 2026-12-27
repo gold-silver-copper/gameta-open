@@ -229,10 +229,15 @@ impl Band {
         )
     }
 
-    /// The lowest and the highest whole note of who sits in this chair.
+    /// Who sits in this chair.
+    pub fn sits(&self, role: Role) -> Option<&dyn Player> {
+        let mut all = self.seats.iter().map(|s| &*s.player);
+        all.find(|p| p.role() == role)
+    }
+
+    /// The lowest and the highest whole note they play.
     pub fn compass(&self, role: Role) -> Option<(f32, f32)> {
-        let seat = self.seats.iter().find(|s| s.player.role() == role)?;
-        let (lo, hi) = seat.player.compass()?;
+        let (lo, hi) = self.sits(role)?.compass()?;
         Some((lo.ceil(), hi.floor()))
     }
 
