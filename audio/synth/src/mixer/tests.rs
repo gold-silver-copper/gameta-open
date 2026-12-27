@@ -2326,19 +2326,13 @@ fn an_onset_edge_delivers_only_matching_starts_on_their_frames_across_turns_and_
 
 #[test]
 fn a_no_op_swap_with_every_feature_in_play_is_bit_equal() {
-    let song = rig(0);
-    let with_block = |song: &Song| {
-        let mut e = song.edit();
-        let p: NodeRef<Probe> = SongBuilder::new(map(0)).add_as(NodeId(10), Probe);
-        e.unbind(p, Probe::B);
-        e.bind(
-            p,
-            Probe::B,
-            Curve::new([(Beat::ZERO, 0.0), (Beat::whole(2), 0.5)]),
-        );
-        e.build().unwrap()
-    };
-    let song = with_block(&song);
+    // The rig, and a port read once a quantum that moves all along.
+    let mut e = rig(0).edit();
+    let p = e.add_as(NodeId(10), Probe);
+    let ramp = Curve::new([(Beat::ZERO, 0.0), (Beat::whole(2), 0.5)]);
+    e.bind(p, Probe::B, ramp);
+    e.output(p, 0, 0);
+    let song = e.build().unwrap();
     let straight = one(&song, 800);
     let (mut host, mut e) = start(&song);
     let mut out = Vec::new();

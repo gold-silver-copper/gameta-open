@@ -884,8 +884,8 @@ fn f6_a_kind_has_one_port_table() {
 
 // Slice 1b: graph power.
 
-/// A node with latency `lat`, one input and output, a per-sample, a
-/// block-rate and a note-scope port.
+/// A node with latency `lat`, one input and output, a per-sample and a
+/// block-rate port.
 #[derive(Debug, Clone, PartialEq)]
 struct Box1 {
     lat: u32,
@@ -895,7 +895,6 @@ kind!(Box1 {
     ports: {
         DEPTH: Ratio = Audio(0.0, 1.0, 0.5),
         SLOW: Ratio = Block(0.0, 1.0, 0.5),
-        NOTE: Cents = Held(-100.0, 100.0, 0.0),
     },
     shape: |b| Shape { audio_in: 1, audio_out: 1, latency: b.lat, ..Shape::default() },
     make: |_, _| Quiet,
