@@ -786,7 +786,7 @@ fn c1_a_full_hand_loses_only_the_note_it_takes() {
         (on.steals, same(&on.out, &ended.out).is_err())
     }
     let open = struck::NYLON.lute.courses().iter().map(|c| c.open);
-    let top = open.clone().last().unwrap() + 1.0;
+    let top = open.clone().next_back().unwrap() + 1.0;
     let taken = read(nylon(), open.chain([top]).map(plucked).collect());
     println!("PLANT nylon full: {taken:?}, wants (1, true)");
     let men = [45.0, 52.0, 57.0].map(Sung::at);
