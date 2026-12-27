@@ -10,7 +10,7 @@ use crate::mixer::{Config, Engine, Host};
 use crate::song::{Beat, EngineFrame, Pair, Song, SongFrame, TempoMap};
 use crate::tape::TapeError;
 use crate::tape::cut::Captured;
-use crate::tape::reel::Reel;
+use crate::tape::reel::{Onto, Reel};
 use std::sync::Arc;
 
 /// Where a capture listens: the song's channels 0 and 1 (after its
@@ -32,15 +32,16 @@ pub struct Capture {
     pub tap: Tap,
 }
 
-/// A capture in progress. Dropping one cancels it, without publishing a
-/// partial reel. The same engine runs straight through every turn, keeping
+/// A capture in progress. What it takes may be played before it is through
+/// ([`Recording::taken`]); dropping one cancels it. The same engine runs straight through every turn, keeping
 /// room tails, voices, alignments and the state of any other decks intact.
 pub struct Recording {
     engine: Engine,
     left: usize,
     skip: usize,
     remaining: usize,
-    kept: Vec<f32>,
+    reel: Arc<Reel>,
+    onto: Onto,
     clock: TempoMap,
     origin: Beat,
     length: u64,
@@ -91,9 +92,7 @@ impl Recording {
         let late = song.latency();
         let skip = usize::try_from(a + late).map_err(|_| TapeError::TooLong { frames: a })?;
         let keep = usize::try_from(z - a).map_err(|_| TapeError::TooLong { frames: z - a })?;
-        let room = keep
-            .checked_mul(2)
-            .ok_or(TapeError::TooLong { frames: z - a })?;
+        let reel = Arc::new(Reel::blank(map.rate(), keep)?);
         let config = Config {
             rate: song.rate(),
             channels: u16::try_from(width).map_err(|_| TapeError::Tap)?,
@@ -107,7 +106,8 @@ impl Recording {
             left,
             skip,
             remaining: keep,
-            kept: Vec::with_capacity(room),
+            reel,
+            onto: Onto::default(),
             clock: map.clone(),
             origin: from,
             length: b - a,
@@ -128,25 +128,32 @@ impl Recording {
             let l = block.get(self.left);
             let r = block.get(self.left + 1);
             for i in start..start + n {
-                self.kept
-                    .push(l.and_then(|x| x.get(i)).copied().unwrap_or(0.0));
-                self.kept
-                    .push(r.and_then(|x| x.get(i)).copied().unwrap_or(0.0));
+                let frame = [l, r].map(|x| x.and_then(|x| x.get(i)).copied().unwrap_or(0.0));
+                self.onto.put(&self.reel, frame);
             }
             self.remaining -= n;
         }
         self.remaining == 0
     }
 
+    /// What it takes, for a song to be built on now: its reel is as long as it will
+    /// be, and there as far as it is recorded ([`Reel::recorded`]). Whoever plays it
+    /// sees to it that no head comes further.
+    pub fn taken(&self) -> Captured {
+        Captured {
+            reel: self.reel.clone(),
+            clock: self.clock.clone(),
+            origin: self.origin,
+            length: self.length,
+        }
+    }
+
     /// Complete the capture if necessary, then publish its reel and clock.
     pub fn finish(mut self) -> Result<Captured, TapeError> {
         while !self.advance() {}
-        let reel = Reel::stereo(self.clock.rate(), &self.kept)?;
-        Ok(Captured {
-            reel: Arc::new(reel),
-            clock: self.clock,
-            origin: self.origin,
-            length: self.length,
-        })
+        if self.onto.bad {
+            return Err(TapeError::BadReel);
+        }
+        Ok(self.taken())
     }
 }

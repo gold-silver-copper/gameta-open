@@ -180,7 +180,7 @@ fn spray(seed: u64, k: u16, j: u64) -> f64 {
 /// What reads the reel: the play's reader, over its frames.
 struct Heads<'a> {
     sinc: &'a Sinc,
-    ch: [&'a [f32]; 2],
+    reel: &'a Reel,
     /// Sinc taps left this quantum ([`TAPS`]): past them, the cubic reads.
     taps: &'a Cell<u64>,
 }
@@ -193,23 +193,24 @@ impl Heads<'_> {
         if sinc {
             self.taps.set(self.taps.get() - cost);
         }
+        // (Exactly: what a piece starts at is a whole frame.)
+        let Some((ch, from)) = self.reel.around(pos) else {
+            return [0.0; 2];
+        };
         match sinc {
-            true => self.sinc.read_all(self.ch, pos, speed),
-            false => self.ch.map(|c| cubic(c, pos)),
+            true => self.sinc.read_all(ch, pos - from, speed),
+            false => ch.map(|c| cubic(c, pos - from)),
         }
     }
 
     /// One past the reel's last frame.
     fn end(&self) -> f64 {
-        self.ch.first().map_or(0.0, |c| c.len() as f64)
+        self.reel.frames() as f64
     }
 
     /// Both channels summed at whole reel frame `i` (silence off the reel).
     fn mono(&self, i: i64) -> f32 {
-        let at = usize::try_from(i).ok();
-        (self.ch.iter())
-            .map(|c| at.and_then(|i| c.get(i)).copied().unwrap_or(0.0))
-            .sum()
+        self.reel.at(i).iter().sum()
     }
 
     /// Where near `at` (up to `reach` frames either way) the reel read
@@ -686,8 +687,7 @@ impl DeckNode {
             let mut sum = [0.0f32; 2];
             handoff(heads, ghosts, rate, weights);
             {
-                let ch = reel.channels();
-                let reading = Heads { sinc, ch, taps };
+                let reading = Heads { sinc, reel, taps };
                 let mut n = 0;
                 heads.retain_mut(|h| {
                     let weight = weights.get(n).copied().unwrap_or(1.0);
