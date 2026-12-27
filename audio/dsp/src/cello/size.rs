@@ -120,10 +120,6 @@ pub struct Playing {
     pub top: i8,
     /// What moving the hand costs: at all, and a semitone moved.
     pub shift: (f32, f32),
-    /// The bow's hair that is played on (m), and where a stroke may not
-    /// go past at either end.
-    pub hair: f32,
-    pub ends: f32,
     /// A plain mezzo-forte: the bow's speed over its place (as a share of
     /// the string from the bridge), in m/s; and that place.
     pub plain: f32,
@@ -138,9 +134,6 @@ pub struct Playing {
     /// string: the share of the hair on it goes as this power of the length
     /// that sounds (0: not at all).
     pub leans: f32,
-    /// How much further from the bridge, as well as faster, the bow is drawn
-    /// on a stroke that brings it back to its middle (0: only faster).
-    pub out: f32,
     /// The least weight a stroke starts with, of a plain bow's, until the
     /// string has settled.
     pub catches: f32,
@@ -422,14 +415,11 @@ impl Size {
             high: 8,
             top: 19,
             shift: (1.6, 0.45),
-            hair: 0.62,
-            ends: 0.04,
             plain: 2.4,
             place: 0.105,
             weight: 0.85,
             flat: 0.6,
             leans: 0.5,
-            out: 1.0,
             catches: 0.9,
             dips: 0.5,
             lets: 1.0,
@@ -673,7 +663,6 @@ impl Size {
             high: 7,
             top: 15,
             shift: (1.0, 0.35),
-            hair: 0.53,
             place: 0.085,
             weight: 0.9,
             dips: 0.6,
