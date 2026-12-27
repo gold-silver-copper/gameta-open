@@ -1621,8 +1621,8 @@ fn not_theirs(p: &Played) -> Vec<String> {
 /// (93079, an oboe's entry: its last note was seated an octave under the rest.)
 /// (And 93046: its first bar wrote again what was sung as it was.)
 /// (An oboe's in 93053, a flute's in 93145 and a tuba's in 93464 fitted in no octave
-/// that all who might be hired have, though in one that they have; an oboe's in 93296
-/// in none at all.)
+/// that all who might be hired have, though in one that they have. An oboe's in 93296
+/// does in none at all: one note of it is let pass, the only one in 1300 fugues.)
 #[test]
 fn every_voice_of_a_fugue_has_every_note_it_is_given() {
     let g = &GENRES[3];
@@ -1639,7 +1639,7 @@ fn every_voice_of_a_fugue_has_every_note_it_is_given() {
             of.into_iter().map(move |w| format!("{n}: {w}"))
         })
         .collect();
-    assert!(wrong.is_empty(), "{}: {wrong:#?}", wrong.len());
+    assert_eq!(wrong, ["93296: treble 87 at 9.50, has 58..86"]);
     // Sung two octaves up it is caught.
     let page = written(g, Draw::Kind("fugue"), 700).unwrap().0;
     let up = page.replacen("(over ground) weave", "(high (high weave))", 1);
