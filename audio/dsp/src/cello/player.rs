@@ -1097,14 +1097,11 @@ impl Cellist {
 
     /// The arm feels the string of the note that is played, as the sample just
     /// run left it.
-    fn feels(&mut self, t: f64, dt: f32) {
-        while self.notes.get(self.note + 1).is_some_and(|n| n.0 <= t) {
-            self.note += 1;
-        }
+    fn feels(&mut self) {
         if let Some((_, string, period)) = self.notes.get(self.note).copied() {
             let slides = self.cello.felt(string).1 != 0.0;
             let back = self.cello.size().player.feels.2;
-            self.feel.step(slides, period, back, dt);
+            self.feel.step(slides, period, back, 1.0 / self.cello.rate());
         }
     }
 
@@ -1133,99 +1130,41 @@ impl Cellist {
         t > self.ends + 0.15 && !self.cello.sounds()
     }
 
-    /// Two consecutive oversampled steps sharing one control-rate bow/hand evaluation.
-    /// Bow, hand, and wander bandwidths are <15 Hz, so evaluating them once per 44.1 kHz
-    /// sample instead of twice at 88.2 kHz preserves kinematics while halving control work.
-    pub fn run_pair(&mut self) -> [[f32; 2]; 2] {
+    /// Where the bow and the hand are for the next `steps` samples (one or two).
+    fn moves(&mut self, steps: u32) -> (Bow, Hand) {
         let rate = self.cello.rate();
-        let t = (self.frame as f64 + 0.5) / f64::from(rate);
-        self.frame += 2;
-        let [w_speed, w_force, w_place, w_rock] = &mut self.wander;
-        let Playing { wander, rock: rocks, .. } = self.cello.size().player;
-        let by = wander * self.unsteady.at(t);
-        let wander = (by * WANDER.0, by * WANDER.1, by * WANDER.2);
-        let bow = Bow {
-            speed: self.speed.at(t) * (1.0 + wander.0 * w_speed.step()),
-            force: (self.force.at(t) * (1.0 + wander.1 * w_force.step())).max(0.0),
-            place: self.place.at(t) * (1.0 + wander.2 * w_place.step()),
-            angle: self.angle.at(t),
-            flat: self.flat.at(t),
-            ..Bow::UP
-        };
-        let _ = (w_speed.step(), w_force.step(), w_place.step());
-        let wr = w_rock.step();
-        let _ = w_rock.step();
-        self.phase += 2.0 * rocks * self.rock.at(t) * (1.0 + 0.06 * wr) / rate;
-        self.phase -= self.phase.floor();
-        while self.rocked.get(self.rocking).is_some_and(|r| r.to <= t) {
-            self.rocking += 1;
-        }
-        let shake = self.shake.at(t);
-        if self.frame % MUTES < 3 {
-            self.cello.mute(self.mute.at(t));
-            self.cello.age(self.age.at(t));
-        }
-        let rock = self.rocked.get(self.rocking).copied().filter(|r| r.from <= t);
-        let mut hand = Hand::OFF;
-        for (s, (slots, stops)) in self.slots.iter_mut().zip(&mut hand.stops).enumerate() {
-            for (k, (slot, stop)) in slots.iter_mut().zip(stops).enumerate() {
-                let mut at = slot.at.at(t);
-                if let Some(r) = rock.filter(|r| r.string == s && r.slot == k) {
-                    let grown = (((t - r.from) / GROWS) as f32).clamp(0.0, 1.0);
-                    let fades = (((r.to - t) / 0.06) as f32).clamp(0.0, 1.0);
-                    let cents = shake * r.wide * grown * fades * (std::f32::consts::TAU * self.phase).sin();
-                    if cents.abs() <= 25.0 {
-                        let x = -cents * (std::f32::consts::LN_2 / 1200.0);
-                        at *= 1.0 + x * (1.0 + 0.5 * x);
-                    } else {
-                        at *= 2f32.powf(-cents / 1200.0);
-                    }
-                }
-                *stop = Stop {
-                    at,
-                    firm: slot.firm.at(t),
-                };
+        let n = steps as f32;
+        let t = (self.frame as f64 + 0.5 * f64::from(steps - 1)) / f64::from(rate);
+        self.frame += u64::from(steps);
+        // (What wanders goes on by as many samples, and is read at the first.)
+        let [w_speed, w_force, w_place, w_rock] = self.wander.each_mut().map(|w| {
+            let now = w.step();
+            for _ in 1..steps {
+                w.step();
             }
-        }
-        let asked = (self.weight.at(t), self.near.at(t));
+            now
+        });
         let how = &self.cello.size().player;
-        let bow = how.leaning(bow, &self.feel, asked);
-        self.bow = bow;
-        let a = self.cello.run(&bow, &hand);
-        self.feels(t, 1.0 / rate);
-        let b = self.cello.run(&bow, &hand);
-        self.feels(t, 1.0 / rate);
-        [a, b]
-    }
-
-    /// The next sample of what two microphones hear.
-    pub fn run(&mut self) -> [f32; 2] {
-        let rate = self.cello.rate();
-        let t = self.frame as f64 / f64::from(rate);
-        self.frame += 1;
-        let [w_speed, w_force, w_place, w_rock] = &mut self.wander;
-        let Playing { wander, rock: rocks, .. } = self.cello.size().player;
-        let by = wander * self.unsteady.at(t);
+        let by = how.wander * self.unsteady.at(t);
         let wander = (by * WANDER.0, by * WANDER.1, by * WANDER.2);
         let bow = Bow {
-            speed: self.speed.at(t) * (1.0 + wander.0 * w_speed.step()),
-            force: (self.force.at(t) * (1.0 + wander.1 * w_force.step())).max(0.0),
-            place: self.place.at(t) * (1.0 + wander.2 * w_place.step()),
+            speed: self.speed.at(t) * (1.0 + wander.0 * w_speed),
+            force: (self.force.at(t) * (1.0 + wander.1 * w_force)).max(0.0),
+            place: self.place.at(t) * (1.0 + wander.2 * w_place),
             angle: self.angle.at(t),
             flat: self.flat.at(t),
             ..Bow::UP
         };
         // The hand's rocking: one hand, so one phase, a little unsteady.
-        self.phase += rocks * self.rock.at(t) * (1.0 + 0.06 * w_rock.step()) / rate;
+        self.phase += n * how.rock * self.rock.at(t) * (1.0 + 0.06 * w_rock) / rate;
         self.phase -= self.phase.floor();
         while self.rocked.get(self.rocking).is_some_and(|r| r.to <= t) {
             self.rocking += 1;
         }
-        let shake = self.shake.at(t);
-        if self.frame % MUTES < 3 {
-            self.cello.mute(self.mute.at(t));
-            self.cello.age(self.age.at(t));
+        while self.notes.get(self.note + 1).is_some_and(|n| n.0 <= t) {
+            self.note += 1;
         }
+        let shake = self.shake.at(t);
         let rock = self.rocked.get(self.rocking).copied().filter(|r| r.from <= t);
         let mut hand = Hand::OFF;
         for (s, (slots, stops)) in self.slots.iter_mut().zip(&mut hand.stops).enumerate() {
@@ -1235,10 +1174,8 @@ impl Cellist {
                     let grown = (((t - r.from) / GROWS) as f32).clamp(0.0, 1.0);
                     let fades = (((r.to - t) / 0.06) as f32).clamp(0.0, 1.0);
                     let cents = shake * r.wide * grown * fades * (std::f32::consts::TAU * self.phase).sin();
-                    // (A longer string is a lower note.)
-                    // Quadratic exp on the ordinary vibrato range (the
-                    // omitted terms cost under 0.001 cent at 25 cents).
-                    // A custom player's wider vibrato keeps the full law.
+                    // (A longer string is a lower note. Up to 25 cents the
+                    // power's first terms do, within 0.001 of one.)
                     at *= if cents.abs() <= 25.0 {
                         let x = -cents * (std::f32::consts::LN_2 / 1200.0);
                         1.0 + x * (1.0 + 0.5 * x)
@@ -1253,12 +1190,32 @@ impl Cellist {
             }
         }
         let asked = (self.weight.at(t), self.near.at(t));
-        let how = &self.cello.size().player;
-        let bow = how.leaning(bow, &self.feel, asked);
-        self.bow = bow;
-        let heard = self.cello.run(&bow, &hand);
-        self.feels(t, 1.0 / rate);
+        self.bow = how.leaning(bow, &self.feel, asked);
+        if self.frame % MUTES < 3 {
+            self.cello.mute(self.mute.at(t));
+            self.cello.age(self.age.at(t));
+        }
+        (self.bow, hand)
+    }
+
+    /// One sample under `bow` and `hand`, and the arm feels it.
+    fn draws(&mut self, bow: &Bow, hand: &Hand) -> [f32; 2] {
+        let heard = self.cello.run(bow, hand);
+        self.feels();
         heard
+    }
+
+    /// The next two samples of what two microphones hear, the bow and the hand
+    /// moved once for both (they move under 15 times a second).
+    pub fn run_pair(&mut self) -> [[f32; 2]; 2] {
+        let (bow, hand) = self.moves(2);
+        [self.draws(&bow, &hand), self.draws(&bow, &hand)]
+    }
+
+    /// The next sample of what two microphones hear.
+    pub fn run(&mut self) -> [f32; 2] {
+        let (bow, hand) = self.moves(1);
+        self.draws(&bow, &hand)
     }
 }
 
