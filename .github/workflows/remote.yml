@@ -84,36 +84,21 @@ jobs:
           shared-key: remote-${{ inputs.mode }}
           cache-on-failure: true
 
-      - name: Builds in turn
-        shell: bash
-        run: |
-          set -euo pipefail
-          for k in 1 2 3; do
-            git checkout -q origin/feral/tab-$k
-            cargo build --locked --profile web -p vau --bin vau
-            cp target/web/vau /tmp/vau-$k
-          done
-          order=(1 2 3)
-          for t in 0 1 2 3 4 5 6 7 8 9 10 11 12 13 14; do
-            for j in 0 1 2; do
-              k=${order[$(( (t + j) % 3 ))]}
-              BENCH_BRIEF=1 /tmp/vau-$k --bench 1 | sed "s/^BENCH|/SIX|$k|$t|/"
-            done
-          done
       - name: By function
         shell: bash
-        continue-on-error: true
         run: |
           sudo apt-get install -y --no-install-recommends linux-tools-common "linux-tools-$(uname -r)" || sudo apt-get install -y linux-tools-azure
           sudo sysctl kernel.perf_event_paranoid=-1 kernel.kptr_restrict=0
           export CARGO_PROFILE_WEB_STRIP=false
-          for k in 1 2 3; do
-            git checkout -q -f origin/feral/tab-$k
+          for k in old-6 old-1 1 2 3; do
+            b=feral/tab-$k; case $k in old-*) b=feral/six-${k#old-};; esac
+            git checkout -q -f origin/$b
             sed -i -E 's/^( *)(pub )?fn (get|under_it|under_and_shown|operator|set|put|lookup|on_page|step|operate|define)\(/\1#[inline(never)]\n&/' audio/compose/src/vau/eval.rs
             [ ! -e audio/compose/src/vau/table.rs ] || sed -i -E 's/^( *)pub fn (get|insert)\(/\1#[inline(never)]\n&/' audio/compose/src/vau/table.rs
             sed -i -E 's/^pub fn named\(/#[inline(never)]\n&/' audio/compose/src/vau/prims.rs
             cargo build --locked --profile web -p vau --bin vau
-            BENCH_BRIEF=1 perf record -q -e cpu-clock -F 4000 -g -o /tmp/p-$k target/web/vau --bench 6 > /dev/null
-            perf report -i /tmp/p-$k --no-children -g none --stdio --percent-limit 0.3 2>/dev/null | grep -v '^#' | grep . | head -90 | sed "s/^/SELF|$k|/"
-            perf report -i /tmp/p-$k --children -g none --stdio --percent-limit 0.5 2>/dev/null | grep -v '^#' | grep . | grep -E 'compose|vau::' | head -90 | sed "s/^/INCL|$k|/"
+            # (Whole stacks, by the tables for unwinding: who asked for each comparison of letters.)
+            BENCH_BRIEF=1 perf record -q -e cpu-clock -F 1500 --call-graph dwarf,16384 -o /tmp/p-$k target/web/vau --bench 3 > /dev/null
+            perf script -i /tmp/p-$k --no-inline -F ip,sym 2>/dev/null | python3 .github/names.py $k
+            rm -f /tmp/p-$k
           done
