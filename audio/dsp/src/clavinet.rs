@@ -68,7 +68,10 @@ const TONE: (f32, f32) = (260.0, 2_200.0);
 const LOWEST: f32 = 45.0;
 const LEAN: f32 = 0.15;
 const PUSH: f32 = 0.7;
-const EVENS: f32 = 0.45;
+const EVENS: f32 = 0.2;
+/// How much more is taken back once it gives way, and by what drive most of it
+/// is (dB).
+const GIVES: (f32, f32) = (4.5, 10.0);
 const STILL: f32 = 1e-4;
 const GAIN: f32 = 0.047;
 
@@ -344,12 +347,13 @@ impl Clavinet {
         if panel == was {
             return;
         }
+        let gives = GIVES.0 * (1.0 - (-panel.drive / GIVES.1).exp());
         self.to = [
             panel.thin,
             panel.round,
             factor(panel.drive),
             // (Driven, it breaks up and is about as loud; muted as well.)
-            factor(HUSHED * panel.mute - EVENS * panel.drive),
+            factor(HUSHED * panel.mute - EVENS * panel.drive - gives),
             factor(panel.bass),
             factor(panel.treble),
             panel.place,

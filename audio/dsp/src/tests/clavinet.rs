@@ -202,7 +202,7 @@ fn all_its_keys_driven_hard_stay_bounded_and_go_out() {
     }
     x.extend(take(RATE as usize, || it.run()));
     assert_finite(&x);
-    assert!(peak(&x) > 0.05 && peak(&x) < 2.0, "{}", peak(&x));
+    assert!(peak(&x) > 0.025 && peak(&x) < 2.0, "{}", peak(&x));
     for k in 0..KEYS {
         assert!(it.let_go(k as u64));
     }
