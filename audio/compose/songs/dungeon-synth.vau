@@ -35,9 +35,9 @@
 ; Whoever can, with all of their part in some octave; the old instruments likelier.
 ; (Who leads is no lower than it is written: the tune is over the rest.)
 (op ds-lead (tonic least most) here
-  (whoever 'lead (reaching (+ tonic least) (+ tonic most) 0 2) (likelier woods brass bowed)))
+  (whoever 'lead (let-go) (reaching (+ tonic least) (+ tonic most) 0 2) (likelier woods brass bowed)))
 (op ds-second (tonic) here
-  (whoever 'lead (reaching (- tonic 11) (+ tonic 19) -3 2) (likelier brass bowed)))
+  (whoever 'lead (let-go) (reaching (- tonic 11) (+ tonic 19) -3 2) (likelier brass bowed)))
 (op ds-bass (drums) here
   (whoever 'bass (likelier bowed tuba)
     (except 808s (when drums) "their long low tone beats against the march's drum: heard")))

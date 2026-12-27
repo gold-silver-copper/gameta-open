@@ -139,10 +139,9 @@ pub(super) const CHAIRS: &[Chair] = &[
     ("growl", None, |r| r.is(&["wobbles"])),
     // A riff through an amp.
     ("riff", None, |r| r.is(&["amps"])),
-    // A tune: at once, and an octave and more over the middle; and a note is over
-    // before the next. (Heard: a dark bell's tune is a cluster an octave under it.)
+    // A tune: at once, and an octave and more over the middle.
     ("lead", Some((62.0, 76.0)), |r| {
-        r.quick && !r.rings && r.role != Kind::Bass && !r.is(&["amps", "wobbles"])
+        r.quick && r.role != Kind::Bass && !r.is(&["amps", "wobbles"])
     }),
     // A tune of long notes: they last, and may swell.
     ("singer", Some((62.0, 74.0)), |r| {
@@ -288,6 +287,7 @@ pub(super) fn octaves_to(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) ->
 ///   `(reaching 43 69)`: the line's own lowest and highest note, in the place of the
 ///   chair's: only who has all of it as it is written, or `(reaching 43 69 -1 2)` in
 ///   the nearest octave from one down to two up (the book moves it: `octaves-to`);
+///   `(let-go)`: only whose note is over when it is let go: a bell's tune is a cluster;
 ///   `(singers 1/6)`: real voices, in one song of six, and else in none;
 ///   `(kicks-every 0.5)`: so many seconds from kick to kick, and a kick that sounds
 ///   for two fifths of them is twice as likely.
@@ -308,7 +308,7 @@ pub(super) fn whoever(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<
     };
     let (mut out, mut twice, mut pinned) = (Vec::new(), Vec::new(), Vec::new());
     let (mut line, mut ups) = (None, (0, 0));
-    let mut voices = false;
+    let (mut voices, mut let_go) = (false, false);
     for s in said {
         match (s.head(), s.list()) {
             (Some("except"), Some([_, who @ .., why])) => {
@@ -344,6 +344,7 @@ pub(super) fn whoever(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<
                 let fills = |r: &&Row| r.kick.is_some_and(|k| k >= 0.4 * apart);
                 twice.extend(rows().iter().filter(fills).map(|r| &*r.name));
             }
+            (Some("let-go"), Some([_])) => let_go = true,
             (Some("singers"), Some([_, share])) => {
                 let share = ev.num(share, here)?.to_f64();
                 voices = ev.draw_as(&format!("singers in {call}")) < share;
@@ -352,14 +353,14 @@ pub(super) fn whoever(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<
             _ => {
                 return s.fault(
                     "(whoever chair (except who \"why\") (likelier who) (reaching least most) \
-                     (singers 1/6) (kicks-every 0.5) (instrument (setting 1)))",
+                     (let-go) (singers 1/6) (kicks-every 0.5) (instrument (setting 1)))",
                 );
             }
         }
     }
     let is = |all: &[&str], r: &Row| all.iter().any(|n| *n == r.name || *n == r.kin);
     let mut can = who_can(chair, line, ups);
-    can.retain(|r| !is(&out, r));
+    can.retain(|r| !is(&out, r) && !(let_go && r.rings));
     // (Real voices, if any have the line: else it is somebody else's.)
     let voices = voices && can.iter().any(|r| r.kin == "singers");
     can.retain(|r| (r.kin == "singers") == voices);
