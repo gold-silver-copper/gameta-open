@@ -11,8 +11,8 @@
 //!   (congas, tabla, gongs, bells...) as patches of a small voice;
 //! - [`chip`]: the 8-bit console's channels;
 //! - [`played`]: twelve instruments each from its own excitation and
-//!   body (the steel pan, the kora, the Hammond...);
-//! - and the models in `dsp` (bowed strings, brass, winds, the organ,
+//!   body (the steel pan, the kora, the accordion...);
+//! - and the models in `dsp` (bowed strings, brass, winds, the organs,
 //!   singers, lutes, bars, the grand piano).
 //!
 //! Adding an instrument: a row of a node's presets (one row, one preset);

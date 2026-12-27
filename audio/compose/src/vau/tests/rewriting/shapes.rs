@@ -299,11 +299,19 @@ fn asked() -> Vec<(String, Instrument, &'static PortSpec)> {
 fn heard_and_no_click(part: usize) {
     let mut wrong = Vec::new();
     for (name, i, k) in asked().into_iter().skip(part).step_by(PARTS) {
-        // (How quick a swing is that by itself does not swing is heard
-        // while it does: the one word is turned with the other drawn.)
+        // (What says how another word is done is heard while that is: how quick
+        // a swing is that by itself does not swing, and where a voice sings.
+        // The one word is turned with the other drawn.)
         let swing = (k.word.strip_suffix("-speed"))
-            .and_then(|w| (knobs(i).into_iter()).find(|k| k.word == w && k.default == 0.0))
-            .map_or(String::new(), |k| format!("({} 0.5)", k.word));
+            .and_then(|w| (knobs(i).into_iter()).find(|k| k.word == w))
+            .map_or(String::new(), |k| match k.default == 0.0 {
+                true => format!("({} 0.5)", k.word),
+                false => format!("({} {})", k.word, k.hi.min(3.0)),
+            });
+        let swing = match k.word {
+            "sung-at" => "(sing 1)".to_owned(),
+            _ => swing,
+        };
         let played = |tune: &str, set: &str, shape: &str| -> Vec<f32> {
             let line = match shape {
                 "" => tune.to_owned(),

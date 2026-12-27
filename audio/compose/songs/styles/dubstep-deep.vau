@@ -208,7 +208,7 @@
         (lead ,(if (+ (is tonic 'd) (is tonic 'eb)) (hire 'viola 'clarinet 'horn 'epiano) (hire 'viola 'clarinet 'flute 'viola 'epiano)) (level ,(between -1 2))
           (pan ,(pick 0 0.15 -0.15)) (room ,(between -12 -5)) (echo ,(between -18 -10)))
         (held ,(hire 'dark-pads 'darkpad 'air-pads 'pipe-pad 'pad) (level ,(between -8 -5)) (room ,(between -7 -3)))
-        (keys ,(hire 'epiano 'clean-keys 'tonewheels 'vibes) (level ,(between -4 -1)) (pan ,(pick 0.15 -0.15 0.18)) (room ,(between -10 -5)) (echo ,(between -14 -8)))
+        (keys ,(hire 'epiano 'clean-keys 'tonewheels 'vibes) (hands block) (level ,(between -4 -1)) (pan ,(pick 0.15 -0.15 0.18)) (room ,(between -10 -5)) (echo ,(between -14 -8)))
         (wind noise (level ,(between -8 -5)) (room ,(between -12 -6))))
       ,@(built (breathed a-breather plan))
       ,@(breath-after a-breather plan)
