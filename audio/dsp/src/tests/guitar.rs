@@ -1786,39 +1786,25 @@ fn repeated_chugs_are_never_copies_but_a_seed_is_a_take() {
 /// A note is its pitch, rung out and let go as written, as its touch strikes it (palm, harmonic, upstroke, muted, hard), its strings steel, its patch its tone, its seed its take.
 #[test]
 fn a_guitar_note_is_its_note_and_its_touch() {
-    a_clean_guitar_plays_the_note_and_rings_out_to_silence();
-    a_note_let_go_stops_whenever_it_is_let_go();
-    a_harmonic_rings_what_stands_still_under_the_finger();
-    an_upstroke_is_the_downstroke_turned_over_softer_and_sharper();
-    touch_muted_damps_upper_partials_regardless_of_note_length();
-    a_guitars_strings_are_steel();
-    a_harder_stroke_is_a_brighter_one();
-    a_patch_sets_the_tone_the_ring_and_the_level();
-    a_seed_is_a_take();
+    let laws: &[fn()] = &[a_clean_guitar_plays_the_note_and_rings_out_to_silence, a_note_let_go_stops_whenever_it_is_let_go, a_harmonic_rings_what_stands_still_under_the_finger, an_upstroke_is_the_downstroke_turned_over_softer_and_sharper, touch_muted_damps_upper_partials_regardless_of_note_length, a_guitars_strings_are_steel, a_harder_stroke_is_a_brighter_one, a_patch_sets_the_tone_the_ring_and_the_level, a_seed_is_a_take];
+    let bad = laws.iter().filter(|f| std::panic::catch_unwind(**f).is_err()).count();
+    assert_eq!(bad, 0);
 }
 
 /// The hand: two takes a side, a chord strummed in the strings' order, a new strike choking the last, a stop, a legato slide, a tremolo, a vibrato, a bend or a slide struck moving its string in its time and as far as written, a lead's scoop.
 #[test]
 fn a_guitars_hand_strums_doubles_slides_and_chokes() {
-    two_takes_differ_one_a_side();
-    a_chord_is_strummed_and_a_new_strike_chokes_the_last();
-    a_stop_silences_every_string();
-    a_held_note_can_slide_and_wobble();
-    a_doubled_rhythm_guitar_is_wide();
-    a_hard_note_on_a_leads_hand_rises_into_it();
-    a_strum_strikes_the_strings_in_their_order_down_and_up();
-    a_tremolo_written_stroke_by_stroke_keeps_the_songs_time();
+    let laws: &[fn()] = &[two_takes_differ_one_a_side, a_chord_is_strummed_and_a_new_strike_chokes_the_last, a_stop_silences_every_string, a_held_note_can_slide_and_wobble, a_doubled_rhythm_guitar_is_wide, a_hard_note_on_a_leads_hand_rises_into_it, a_strum_strikes_the_strings_in_their_order_down_and_up, a_tremolo_written_stroke_by_stroke_keeps_the_songs_time];
+    let bad = laws.iter().filter(|f| std::panic::catch_unwind(**f).is_err()).count();
+    assert_eq!(bad, 0);
 }
 
 /// Through the rig its voicing makes: a pedal before the drive, a chug over before the next, thall's bottom left to the bass, a bass's growl, finite on every rig, no two chugs alike.
 #[test]
 fn a_rigged_guitar_sounds_as_its_voicing() {
-    a_pedal_in_front_lifts_the_pick_over_the_low_end_before_the_drive();
-    a_chug_is_over_before_the_next_on_every_rhythm_rig();
-    thall_leaves_the_bottom_to_the_bass_and_its_low_mids_level_with_its_pick();
-    an_electric_bass_growls_when_played_hard_over_a_solid_low_end();
-    high_gain_chords_and_bends_stay_finite_on_every_rig();
-    repeated_chugs_are_never_copies_but_a_seed_is_a_take();
+    let laws: &[fn()] = &[a_pedal_in_front_lifts_the_pick_over_the_low_end_before_the_drive, a_chug_is_over_before_the_next_on_every_rhythm_rig, thall_leaves_the_bottom_to_the_bass_and_its_low_mids_level_with_its_pick, an_electric_bass_growls_when_played_hard_over_a_solid_low_end, high_gain_chords_and_bends_stay_finite_on_every_rig, repeated_chugs_are_never_copies_but_a_seed_is_a_take];
+    let bad = laws.iter().filter(|f| std::panic::catch_unwind(**f).is_err()).count();
+    assert_eq!(bad, 0);
 }
 
 /// Give opposite histories the same next stroke: what survives in their
