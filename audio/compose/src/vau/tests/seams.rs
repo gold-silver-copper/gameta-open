@@ -1065,13 +1065,26 @@ fn seams_are_on_the_chords(text: &str, books: fn(&str) -> Option<String>) -> Res
         if from > end - 0.03 || sings && (own.is_some() || passes) {
             continue;
         }
-        // (A chord that leans home is meant to be another, and so is a note that slides
-        // there.)
+        // (A chord that leans home is meant to be another; and a note that slides home is
+        // on the chord where it comes to.)
         let k = lines.partition_point(|l| *l <= at + 1e-6);
         let seam = seam_before(text, k).unwrap_or_default();
-        let leans = (lists(seam.get(1..).unwrap_or_default()).iter())
-            .any(|w| ["(leans ", "(slides "].iter().any(|l| w.starts_with(l)) && w.contains(&who));
-        if own.is_none() && leans && lines.get(k).is_some_and(|l| at > l - 1.01) {
+        let ways = lists(seam.get(1..).unwrap_or_default());
+        let way = |name: &str| (ways.iter()).find(|w| w.starts_with(name) && w.contains(&who));
+        let before_it = own.is_none() && lines.get(k).is_some_and(|l| at > l - 1.01);
+        if before_it && way("(leans ").is_some() {
+            continue;
+        }
+        if before_it && let Some(w) = way("(slides ") {
+            let from: f32 = w.split(' ').nth(2).unwrap().parse().unwrap();
+            let c = chords.partition_point(|c| c.0 <= lines[k] + 1e-6).max(1) - 1;
+            if !chords[c].1.has(pitch - from) {
+                let home = pitch - from;
+                return Err(format!(
+                    "{who} slides to {home} over {:?}; {seam}",
+                    chords[c]
+                ));
+            }
             continue;
         }
         let to = if sings { from + 1e-6 } else { end - 0.03 };
@@ -1132,6 +1145,31 @@ fn who_is_beside_the_chords_is_caught() {
         let seam = without(&text, Some(0)).1.unwrap();
         assert_eq!(seams_are_on_the_chords(&text, shelf), Ok(()), "{seam}");
         assert!(seams_are_on_the_chords(&text, as_it_is).is_err(), "{seam}");
+    }
+}
+
+/// Drill's 808 slides to the root of the chord that comes; to the step over it, it is
+/// caught.
+#[test]
+fn a_slide_comes_home() {
+    fn astray(book: &str) -> Option<String> {
+        const HOME: &str = "(tune (,(begins-on here) ,beats hard";
+        let text = shelf(book)?;
+        if book != "seams" {
+            return Some(text);
+        }
+        assert!(text.contains(HOME));
+        Some(text.replace(HOME, "(tune (,(+ 1 (begins-on here)) ,beats hard"))
+    }
+    let sliding = pages("trap", "ukdrill", 40).into_iter();
+    let sliding: Vec<_> = sliding
+        .filter(|p| p.1.contains("(slides "))
+        .take(5)
+        .collect();
+    assert_eq!(sliding.len(), 5);
+    for (n, text) in sliding {
+        assert_eq!(seams_are_on_the_chords(&text, shelf), Ok(()), "{n}");
+        assert!(seams_are_on_the_chords(&text, astray).is_err(), "{n}");
     }
 }
 
