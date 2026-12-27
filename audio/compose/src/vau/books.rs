@@ -2,6 +2,7 @@
 
 use super::eval::{Eval, Here, Names, Value, World};
 use super::read::{Fault, Form, Node, page, read};
+use super::sounds::{Song, dressed};
 use std::rc::Rc;
 
 /// The draw and the books it can name come from one shelf.
@@ -293,6 +294,14 @@ pub(super) fn hired(song: &Node, page: &[Node]) -> Node {
     with(song, lines.iter().map(kept).collect())
 }
 
+/// The page a book wrote, as it is read: who never plays is not on it, whoever
+/// does has a sound of their own, and what is written has time in its metre.
+pub(super) fn finished(written: &Node, song: Song) -> Result<String, Fault> {
+    let all = written.list().and_then(|l| l.get(1..)).unwrap_or_default();
+    let all: Vec<Node> = all.iter().map(|n| hired(n, all)).collect();
+    Ok(page(&super::metre::fitted(dressed(&all, song)?)))
+}
+
 /// The page of song `number` of a genre, as its book writes it.
 pub fn write(genre: &str, number: u64) -> Result<String, String> {
     written(genre, number, shelf)
@@ -349,9 +358,11 @@ pub(super) fn written(
     };
     match ev.eval(call, &here).map_err(told)? {
         Value::Code(c) => {
-            let all = c.list().and_then(|l| l.get(1..)).unwrap_or_default();
-            let all: Vec<Node> = all.iter().map(|n| hired(n, all)).collect();
-            Ok(page(&super::metre::fitted(all)))
+            let song = Song {
+                book: ev.book,
+                number,
+            };
+            finished(&c, song).map_err(told)
         }
         other => Err(format!("{genre} {number}: its book wrote {}", other.kind())),
     }

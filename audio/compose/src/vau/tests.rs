@@ -23,6 +23,7 @@ mod ringing;
 mod seams;
 mod shelf;
 mod sound;
+mod sounds;
 mod splicing;
 mod struck;
 mod sung;

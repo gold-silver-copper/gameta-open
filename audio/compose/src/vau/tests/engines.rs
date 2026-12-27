@@ -3,9 +3,9 @@
 
 use super::super::books::{self, shelf};
 use super::super::eval::{Eval, Here, Names, Value, World};
-use super::super::metre::fitted;
 use super::super::prims::{mode, tonic};
 use super::super::read::{Node, page, read};
+use super::super::sounds::Song;
 use super::super::{Piece, Sound, WORDS, piece_of};
 use super::{scenes, shape};
 use std::collections::{BTreeMap, BTreeSet};
@@ -30,8 +30,8 @@ fn written(kind: &str, number: u64) -> String {
     let call = read("engines", &format!("({kind})")).unwrap();
     match ev.eval(&call[0], &here) {
         Ok(Value::Code(c)) => {
-            let all = &c.list().unwrap()[1..];
-            page(&fitted(all.iter().map(|n| books::hired(n, all)).collect()))
+            let book = ev.book;
+            books::finished(&c, Song { book, number }).unwrap()
         }
         Ok(other) => panic!("{kind} {number} wrote {}", other.kind()),
         Err(f) => panic!("{kind} {number}: {f}"),

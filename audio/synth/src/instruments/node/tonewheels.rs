@@ -47,6 +47,9 @@ impl Default for Tonewheels {
     }
 }
 
+/// What is drawn of a row here that is hired ([`super::sounds`]).
+pub const SOUNDS: super::sounds::Sounds = &[];
+
 crate::song::kind!(Tonewheels {
     hit: Tone,
     ports: {
