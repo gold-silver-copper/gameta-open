@@ -7,7 +7,6 @@ use super::super::read::{Node, page, read};
 use super::super::sounds::{Song, dressed};
 use super::super::turned::knobs;
 use super::super::{piece_of, song};
-use crate::pattern::lower::RATE;
 use crate::pattern::measure::render;
 use crate::pattern::time::Q;
 use std::collections::BTreeSet;
@@ -136,21 +135,32 @@ fn in_every_other_scene_of_a_role_a_player_has_the_other_sound() {
     }
 }
 
-/// What is said of a growl is heard: how much of it is over its bottom.
+/// Every word of a growl reaches what is heard: what it changes is no further
+/// than 20 dB under the growl itself. (Whether songs are far enough apart is
+/// measured by ear bands, elsewhere.)
 #[test]
 fn a_growl_is_as_it_is_set() {
-    let over = |settings: &str| {
+    let sung = |settings: &str| {
         let page = format!(
             "(song t (bpm 120) (key d minor) (players (growl smooth-growl {settings}))
              (section 2 full (growl (tune (d2 8)))))"
         );
-        let audio = render(&piece_of("test", 0, page).unwrap().score, 0.0).unwrap();
-        let mono: Vec<f32> = audio.chunks(2).map(|c| c.iter().sum()).collect();
-        let bands = [(20.0, 400.0), (400.0, 5_000.0)];
-        let b = dsp::measure::band_power(&mono, RATE as f32, 8_192, 4_096, &bands);
-        10.0 * f64::from(b[1] / b[0].max(1e-20)).log10()
+        render(&piece_of("test", 0, page).unwrap().score, 0.0).unwrap()
     };
-    let (own, set) = (over(""), over("(drive 6) (fold 0.45) (throat 0.7)"));
-    println!("over its bottom: {own:.1} dB of its own, {set:.1} as it is set");
-    assert!((set - own).abs() > 2.0, "{own:.1} {set:.1}");
+    let own = sung("");
+    let changes = |settings: &str| {
+        let power = |x: f32| f64::from(x).powi(2);
+        let set = sung(settings);
+        let off: f64 = own.iter().zip(&set).map(|(a, b)| power(a - b)).sum();
+        10.0 * (off / own.iter().map(|x| power(*x)).sum::<f64>()).log10()
+    };
+    for word in ["(drive 6)", "(drive -5)", "(fold 0.45)", "(throat 0.7)"] {
+        let by = changes(word);
+        println!("{word}: {by:.1} dB");
+        assert!(by > -20.0, "{word}: {by:.1} dB");
+    }
+    assert!(
+        changes("(level 0)") < -60.0,
+        "nothing said, and it is another"
+    );
 }
