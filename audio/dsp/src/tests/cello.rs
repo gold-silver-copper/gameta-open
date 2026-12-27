@@ -134,7 +134,7 @@ impl Of {
                 flat: player.tilted(1.0, sounding),
                 ..bow
             };
-            cello.run(&player.leaning(now, &feel), &hand);
+            cello.run(&player.leaning(now, &feel, (1.0, 0.0)), &hand);
             let (_, slip, at_bridge) = cello.felt(string);
             feel.step(slip != 0.0, period, player.feels.2, 1.0 / R);
             pull.push(at_bridge);

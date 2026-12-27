@@ -1032,7 +1032,7 @@ impl CelloNode {
             along: self.bow_along,
             flat: self.bow_flat,
         };
-        let heard = self.cello.run(&how.leaning(bow, &self.feel), &hand);
+        let heard = self.cello.run(&how.leaning(bow, &self.feel, (self.expr_force, 0.0)), &hand);
         if let Some(a) = self
             .active
             .filter(|a| a.bowing != Bowing::Pizzicato && a.bowing.mended())

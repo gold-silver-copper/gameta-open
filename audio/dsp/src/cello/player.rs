@@ -363,6 +363,9 @@ pub struct Cellist {
     /// how far the hands drift, likewise; and the strings' age.
     rock: Track,
     unsteady: Track,
+    /// The weight and the place the page asks for ([`Turns`]).
+    weight: Track,
+    near: Track,
     age: Track,
     speed: Track,
     force: Track,
@@ -978,12 +981,14 @@ impl Cellist {
             track.ready();
             track
         };
-        let [shake, mute, rock, unsteady, age] = [
+        let [shake, mute, rock, unsteady, age, weight, near] = [
             (&turns.vibrato, 1.0),
             (&turns.mute, 0.0),
             (&turns.rock, 1.0),
             (&turns.unsteady, 1.0),
             (&turns.age, 0.0),
+            (&turns.force, 1.0),
+            (&turns.place, 0.0),
         ]
         .map(|(line, own)| along_line(line, own));
         cello.age(turned(&turns.age, 0.0, 0.0));
@@ -998,6 +1003,8 @@ impl Cellist {
             cello,
             rock,
             unsteady,
+            weight,
+            near,
             age,
             speed,
             force,
@@ -1160,8 +1167,9 @@ impl Cellist {
                 };
             }
         }
+        let asked = (self.weight.at(t), self.near.at(t));
         let how = &self.cello.size().player;
-        let bow = how.leaning(bow, &self.feel);
+        let bow = how.leaning(bow, &self.feel, asked);
         self.bow = bow;
         let a = self.cello.run(&bow, &hand);
         self.feels(t, 1.0 / rate);
@@ -1224,8 +1232,9 @@ impl Cellist {
                 };
             }
         }
+        let asked = (self.weight.at(t), self.near.at(t));
         let how = &self.cello.size().player;
-        let bow = how.leaning(bow, &self.feel);
+        let bow = how.leaning(bow, &self.feel, asked);
         self.bow = bow;
         let heard = self.cello.run(&bow, &hand);
         self.feels(t, 1.0 / rate);
@@ -1264,6 +1273,8 @@ impl crate::Restore for Cellist {
         self.mute.restore(&made.mute);
         self.rock.restore(&made.rock);
         self.unsteady.restore(&made.unsteady);
+        self.weight.restore(&made.weight);
+        self.near.restore(&made.near);
         self.age.restore(&made.age);
         for (a, b) in self.slots.iter_mut().zip(&made.slots) {
             a.restore(b);
