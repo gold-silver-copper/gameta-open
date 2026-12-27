@@ -742,12 +742,12 @@ fn step(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
     let Value::Code(code) = ev.eval(code, here)? else {
         return code.fault("a step is to an expression");
     };
-    let said = ev.said.last().cloned().unwrap_or_default();
-    ev.said.push(code.to_string());
+    ev.said.push(code.clone());
     let v = ev.eval(&code, &there);
     ev.said.pop();
     match v? {
         Value::Music(mut m) => {
+            let said = ev.said.last().map_or_else(String::new, Node::to_string);
             let told = ev.wrote(&said, &code.to_string(), Q::ZERO, m.len.0, &there);
             Rc::make_mut(&mut m).told.splice(0..0, told);
             Ok(Value::Music(m))

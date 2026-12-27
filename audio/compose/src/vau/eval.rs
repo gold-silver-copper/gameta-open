@@ -406,8 +406,9 @@ pub struct Eval {
     /// Where operators and phrases were defined: each holds its names and
     /// is held by them, so they are let go together.
     pub defined: Vec<Rc<Names>>,
-    /// The calls being evaluated, as they were said.
-    pub said: Vec<String>,
+    /// The calls being evaluated, and what an operator has written and plays: the
+    /// innermost is what is told of a step. (Written out there, and nowhere else.)
+    pub said: Vec<Node>,
     /// What each of them has played to cut up, told once however many
     /// pieces of it there are.
     pub aside: Vec<Vec<Told>>,
@@ -711,7 +712,7 @@ impl Eval {
             names,
             world: here.world.clone(),
         };
-        self.said.push(call.to_string());
+        self.said.push(call.clone());
         self.calls.push(call.clone());
         self.aside.push(Vec::new());
         let mut last = Ok(Value::Nothing);
