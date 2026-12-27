@@ -168,7 +168,7 @@
     (dark-left-alone 'voice))))
 ; (The two bows are of one kind, always: they part and meet, and two colours would
 ; never be heard to become one.)
-(op a-band (bpm tonic) here
+(op a-band (bpm tonic cut) here
   '(players
     (drums ,(whoever 'drummer) (level 6) ,(some-skins) (room ,(between -20 -12)))
     (bows cello (level ,(between 3 5)) (pan ,(pick -0.14 -0.17 -0.2)) (room ,(between -10 -6)))
@@ -176,7 +176,8 @@
     (bass ,(whoever 'bass (reaching (- tonic 36) (- tonic 25)) (likelier synths)
       (except lead lead-guitar picked-lead bassgtr clean double-bass tuba epiano grand harpsichord clavinet stab glass struck-acid "no floor under the rave: 3 to 25 dB less at 25-65 Hz than its own reese")
       (except clean-keys worn-keys triangle-bass "the floor goes in some keys: 8 to 12 dB less at 25-65 Hz")) (level ,(between 4 6)) (room ,(between -22 -16)))
-    (toll ,(if (pick 0 1) (whoever 'bell (reaching (- tonic 12) (- tonic 1))) (whoever 'keys (reaching (- tonic 12) (- tonic 1))
+    (toll ,(if (pick 0 1) (whoever 'bell (reaching (- tonic 12) (- tonic 1))
+      (except bowl bell dark-bell temple-bell (when cut) "rings on for seconds when all has stopped on one blow")) (whoever 'keys (reaching (- tonic 12) (- tonic 1))
       (except clavinet "gone before the hole after the last blow is over: 6 dB less in it than a grand"))) (level ,(between -3 1)) (room -2))
     (lead ,(whoever 'singer (reaching (- tonic 19) tonic) (likelier brass) (singers 1/6)
       (except dark-pads pad darkpad air-pads pipe-pad strings accordion master-accordion bandoneon tonewheels theremin talkbox "too soft over the rave: 5 to 13 dB less at 250-1600 Hz than a horn or a trombone")) (level ,(between 2 4)) (room ,(between -8 -3)) (echo ,(between -22 -14)))
@@ -261,7 +262,7 @@
     (phrase scene (section 8 quiet 0.55 (over way) (bows (loop (low (low figure)))) (upper (loop (low shadow)))))
     (phrase rave (section 8 full 0.8 (over way) (bows (loop (low (low figure)))) (upper (loop (low shadow))) (drums (loop break)) (bass (loop deep)) (kick (loop stomps))))
     (song ,(a-name)
-      ,@(scene-setting bpm 1 (between 50 56) key-line (a-band bpm (tonic-note (nth key-line 1))))
+      ,@(scene-setting bpm 1 (between 50 56) key-line (a-band bpm (tonic-note (nth key-line 1)) cut))
       ,@(dark-opening opens)
       ,@middle
       ,@(dark-finale turn which cut last-long)
