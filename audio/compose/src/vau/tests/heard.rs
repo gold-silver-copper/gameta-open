@@ -901,3 +901,15 @@ pub fn first_chords(h: &Heard) -> Vec<i32> {
     let all = h.scenes.iter().map(|s| h.chord_at(h.span(s).0 + 0.01));
     all.filter(|d| *d != 0).collect()
 }
+
+/// Scratch: whether the first scene that stands on chords stands on the song's
+/// own, as most of its scenes do; and how many scenes do.
+pub fn begins_on_its_own(h: &Heard) -> Option<(bool, usize, usize)> {
+    let home = h.home();
+    let all: Vec<Vec<i32>> = (h.scenes.iter().map(|s| h.chords(s)))
+        .filter(|c| c.iter().any(|d| *d != 0))
+        .collect();
+    let own = |c: &Vec<i32>| c.iter().zip(&home).all(|(a, b)| a == b);
+    let first = all.first()?;
+    Some((own(first), all.iter().filter(|c| own(c)).count(), all.len()))
+}

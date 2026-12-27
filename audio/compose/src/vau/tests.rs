@@ -3888,32 +3888,30 @@ fn a_bow_and_a_breath_play_softly_when_asked() {
     }
 }
 
-/// Scratch: where songs begin, by style, and how many kinds of step they take from
-/// the first chord of a scene to the next one's.
+/// Scratch: whether songs begin on their own chords, by style.
 #[test]
 fn scratch_begins() {
-    use std::collections::{BTreeMap, BTreeSet};
+    use std::collections::BTreeMap;
     for genre in GENRES {
         let mut by: BTreeMap<String, [usize; 3]> = BTreeMap::new();
-        let mut kinds: BTreeMap<usize, usize> = BTreeMap::new();
-        for n in 0..200 {
+        let (mut own, mut of, mut away) = (0, 0, Vec::new());
+        let many = if genre == "black metal" { 600 } else { 200 };
+        for n in 0..many {
             let h = Heard::of(genre, n);
-            let of = by.entry(super::style(genre, n).unwrap_or_default()).or_default();
-            let k = match heard::begins_at_home(&h) {
-                Some(true) => 0,
-                Some(false) => 1,
+            let k = match heard::begins_on_its_own(&h) {
+                Some((first, some, all)) => {
+                    own += some;
+                    of += all;
+                    usize::from(!first)
+                }
                 None => 2,
             };
-            of[k] += 1;
-            let firsts: Vec<i32> = heard::first_chords(&h);
-            let steps: BTreeSet<i32> = (firsts.windows(2))
-                .map(|w| (w[1] - w[0]).rem_euclid(7))
-                .filter(|s| *s != 0)
-                .collect();
-            *kinds.entry(steps.len()).or_default() += 1;
+            if k == 1 && away.len() < 12 {
+                away.push(n);
+            }
+            by.entry(super::style(genre, n).unwrap_or_default()).or_default()[k] += 1;
         }
-        println!("BEGINS {genre} home/elsewhere/no chord {by:?}");
-        println!("KINDS {genre} kinds of step: songs {kinds:?}");
+        println!("OWN {genre} own/other/none {by:?}; {own} of {of} scenes on their own; away {away:?}");
     }
     panic!("printed");
 }
