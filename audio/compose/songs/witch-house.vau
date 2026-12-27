@@ -70,9 +70,9 @@
   (if (* (= (pick 0 0 0 0 0 0 0 0 0 1) 1) (< 39 (eval (nth span 1) here))) nylon (a-singer span '(l) '(l))))
 ; Somebody, so loud. (A listener wants the nylon guitar four under the others, and a
 ; violin that leads three.)
-(op seated (who loud) here
+(op seated (who how-loud) here
   (let name (if (count who) (called who) who))
-  '(l ,who (level ,(- loud (* 4 (is name 'nylon-guitar)) (* 3 (is name 'violin))))))
+  '(l ,who (level ,(- how-loud (* 4 (is name 'nylon-guitar)) (* 3 (is name 'violin))))))
 (op a-haze () here (whoever 'pad (likelier pads organs)))
 (op an-808 () here (whoever 'sub (except synths deep-bass "nothing else falls for a second and lands")))
 ; Who tolls the roots, an octave higher if that is where they begin.
