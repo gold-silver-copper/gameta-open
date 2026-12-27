@@ -2025,7 +2025,7 @@ fn nobody_is_in_the_way_of_a_held_note() {
         let page = format!(
             "(use \"baroque-concerto\")
 (phrase flight (seq (tune (1 4)) (tune (3 1) (2 1) (1 2))))
-(song t (bpm 90) (key d harmonic) (players (solo oboe) (other viola))
+(song t (bpm 90) (key d harmonic) (players (solo oboe) (other viola (hands block)))
 (section 2 quiet 0.4 (solo (free flight)) (other {line})))"
         );
         let song = song("page", &page, books::shelf).unwrap_or_else(|e| panic!("{e}"));
