@@ -220,10 +220,10 @@
       (rewrite rush the-finale longer (joined-by (upper (loop (free shadow)))))
       ,(if (count way-up)
         '(seam climb rush ,@(pick '(w (closing-in 4 break sub) (stop-short 1/2)) '(w (stop-short 2)) '(w (upbeat 2 lead upper) (stop-short 1 lead upper)) '(w (spins-back 2 break) (swells 2 sub)) '(w (calls 4 upper) (stop-short 1/2 upper))))
-        '(seam either rush ,@(pick '(w (closing-in 1/2 break sub)) '(w (stop-short 1/2 lead upper)) '(w (calls 4 upper) (stop-short 1/2 lead upper)) '(w (leaves-early 2 sub) (closing-in 1/2 break)))))
+        '(seam either rush ,@(pick '(w (closing-in 1/2 break sub)) '(w (stop-short 1/2 lead upper)) '(w (closing-in 2 sub) (stop-short 1/2 lead upper)) '(w (closing-in 4 sub) (closing-in 1/2 break)))))
       rush
       ,@(nth parting 2)
-      (seam rush ,(nth parting 3) ,@(pick '(w (lands 8 break sub) (hinge 2 lead upper)) '(w (winds-down 1/2 break) (lands 8 sub)) '(w (leaves-early 2 sub) (lands 4 break) (hinge 2 lead upper)) '(w (hinge 2 sub) (stays-on 1 break)) '(w (stop-short 1/2 lead upper) (lands 8 break sub))))
+      (seam rush ,(nth parting 3) ,@(pick '(w (lands 8 break sub) (hinge 2 lead upper)) '(w (winds-down 1/2 break) (lands 8 sub)) '(w (leaves-early 2 sub) (lands 4 break sub) (hinge 2 lead upper)) '(w (hinge 2 lead upper) (stays-on 1 break sub)) '(w (stop-short 1/2 lead upper) (lands 8 break sub))))
       ,(nth parting 3))))
 ; ---- Stumble ----
 ; A break goes round with a straight face, the same bar again and again, and
