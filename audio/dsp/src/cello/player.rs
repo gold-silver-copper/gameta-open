@@ -1104,7 +1104,7 @@ impl Cellist {
             }
         }
         let how = &self.cello.size().player;
-        let bow = how.leaning(bow, self.feel.lean());
+        let bow = how.leaning(bow, &self.feel);
         self.bow = bow;
         let a = self.cello.run(&bow, &hand);
         self.feels(t, 1.0 / rate);
@@ -1166,7 +1166,7 @@ impl Cellist {
             }
         }
         let how = &self.cello.size().player;
-        let bow = how.leaning(bow, self.feel.lean());
+        let bow = how.leaning(bow, &self.feel);
         self.bow = bow;
         let heard = self.cello.run(&bow, &hand);
         self.feels(t, 1.0 / rate);

@@ -47,7 +47,7 @@
 //! the first centimetres a second. Neither has been shown: read a weight
 //! as a share of what the string takes, not as what an arm would feel.
 
-use super::Bow;
+use super::{Bow, Feel};
 use super::body::STRINGS;
 use super::player::Ear;
 use super::string::Strung;
@@ -179,14 +179,15 @@ pub struct Playing {
 }
 
 impl Playing {
-    /// `bow` under an arm that leans in by `lean`: heavier, nearer the bridge,
-    /// and slower, or a string that began wrong could stay so to its end.
-    pub fn leaning(&self, bow: Bow, lean: f32) -> Bow {
-        let (heavier, lean) = ((1.0 + self.feels.0 * lean).max(0.2), lean.max(0.0));
+    /// `bow` under an arm that feels the string so: it leans in, heavier and
+    /// nearer the bridge, and where that is not enough draws slower, or a
+    /// string that began wrong could stay so to its end.
+    pub fn leaning(&self, bow: Bow, feel: &Feel) -> Bow {
+        let lean = feel.lean();
         Bow {
-            speed: bow.speed * (1.0 - 0.3 * lean),
-            force: bow.force * heavier,
-            place: bow.place * (1.0 - self.feels.1 * lean),
+            speed: bow.speed * (1.0 - 0.3 * feel.slows()),
+            force: bow.force * (1.0 + self.feels.0 * lean).max(0.2),
+            place: bow.place * (1.0 - self.feels.1 * lean.max(0.0)),
             ..bow
         }
     }
