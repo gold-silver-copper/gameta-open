@@ -233,7 +233,7 @@
         (sub ,(whoever 'sub (reaching 24 41) (likelier 808-bass long-808)) (level ,(between 5 7)))
         (lead ,who (level ,(sings-at who)) (pan ,(pick 0 0.15 -0.15)) (room ,(between -14 -4)) (echo ,(between -28 -11)))
         (held ,(whoever 'pad (reaching 48 72) (singers 1/6) (likelier bowed pads organs)) (level ,(between -14 -10)) (room -6))
-        (keys ,(whoever 'keys (reaching 48 77) (likelier keys organs)) (level ,(between -7 -4)) (pan ,(pick 0.18 -0.18)) (room -7)))
+        (keys ,(whoever 'keys (reaching 45 88) (likelier keys organs)) (level ,(between -7 -4)) (pan ,(pick 0.18 -0.18)) (room -7)))
       ,@goes
       ,(if (= figure 4) (void-home-close long way) (void-close long way))))))
     (void-seams (if (line-from (nth goes 1) 'guitars 1) 1 0))))

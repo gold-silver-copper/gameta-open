@@ -110,6 +110,8 @@ pub enum Joint {
     Grown,
     /// Still in the section before.
     Late,
+    /// The same, struck once, and it rings out.
+    Rung,
     /// Holding what they struck there, and it dies away.
     Held,
     /// They hold on over it, and are running down: half as hard from the line on.

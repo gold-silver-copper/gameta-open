@@ -427,6 +427,7 @@ const PRIMS: &[(&str, Prim)] = &[
         super::seam::leading_in(ev, c, x, h, true)
     }),
     ("overhanging", super::seam::overhanging),
+    ("ringing-out", super::seam::ringing_out),
     ("held-over", super::seam::held_over),
     ("only-left", |ev, c, x, h| {
         super::seam::only_left(ev, c, x, h, false)
@@ -443,7 +444,6 @@ const PRIMS: &[(&str, Prim)] = &[
     ("taken-over", |ev, c, x, h| {
         super::seam::only_for(ev, c, x, h, super::seam::Taken::Played)
     }),
-    ("first-stroke", super::seam::first_stroke),
     ("just-said", super::seam::just_said),
     // The song.
     ("section", section),
