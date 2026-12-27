@@ -46,32 +46,37 @@
 (op song-head (bpm home scale-of) here
   '(l (style ,style) (bpm ,bpm) (key ,home ,scale-of) (seed ,(between 1 9999)) (press 0 0.1) ,(a-world)))
 ; ---- Who plays ----
-; Everyone who can and is dark enough; what is said of who is not is what is heard.
-; (Every 808 slides as slowly as it is told to.)
-(op an-808 () here (hire '808-bass 'long-808 '808-spinz '808-zay '808-glide '808-blown '808-screw))
-; (A metal kit clicks and cuts.)
-(op a-dark-kit () here (pick 'tr808 'tr909 'kit 'tight-kit 'garage-kit 'studio-kit))
-(op a-dark-clap () here (pick 'low-clap 'tr808 'tr909 'kit 'tight-kit 'garage-kit 'studio-kit))
-(op a-dark-hat () here (pick 'dull-hat 'tr808 'tr909 'kit 'tight-kit 'garage-kit 'studio-kit))
-; Who sings a tune, an octave down. Three end at the C under home, and have no part
-; that goes `far-down`; and what is a cloud, no note by note, goes on no tape.
-; (A trumpet, a violin and the high woods end sooner. Who is plucked: the listener
-; is asked.)
-(op a-singer (far-down) here (eval '(hire ,@(who-lasts far-down) 'dark-pads 'darkpad) here))
-(op who-lasts (far-down) here
-  '(l 'cello 'horn 'trombone 'pipes 'pipe-pad 'tonewheels 'lead-guitar 'epiano 'worn-keys ,@(if far-down '(l) '(l 'saw-lead 'square-lead 'viola))))
-; (Real voices in one song of six: more was too much. Monks end before the tune,
-; and a witch in the higher keys.)
-(op who-is-a-witch (far-down) here (if far-down '(l 'witch-voice) '(l)))
-(op a-lead (far-down) here (if (= (pick 0 0 0 0 0 1) 1) (eval '(hire 'choir-pads 'dark-choir ,@(who-is-a-witch far-down)) here) (a-singer far-down)))
-(op a-taped-lead (far-down) here (if (= (pick 0 0 0 0 0 1) 1) (eval '(hire 'dark-choir ,@(who-is-a-witch far-down)) here) (eval '(hire ,@(who-lasts far-down)) here)))
-(op a-haze () here (hire 'dark-pads 'darkpad 'pad 'pipe-pad 'tonewheels 'air-pads 'pipes 'supersaw-pad))
-; Who tolls the roots; three of them an octave higher, where they begin. (Vibes ping
-; at three thousand hertz. A gong and a tam-tam have too few notes for it.)
-(op a-toll () here (hire 'temple-bell 'bell 'bowl 'dark-bell 'bonang 'saron 'music-box))
-(op tolled-by (who) here
-  (let high-up (+ (is who 'bonang) (is who 'saron) (is who 'music-box)))
-  '(bells (loop (pulse knell (roots ,(if high-up 'way '(low way)))))))
+; Whoever can, `whoever`; here is who is likelier, and who stays out and why.
+; The notes of these tunes as their singers have them, an octave down: the lowest
+; and the highest (steps of the scale as half steps, never too few).
+(op span-of (melodies home) here
+  (let base-note (nth '(n 48 49 50 52 53 54 55 56) (+ 1 (is home 'c#) (* 2 (is home 'd)) (* 3 (is home 'e)) (* 4 (is home 'f)) (* 5 (is home 'f#)) (* 6 (is home 'g)) (* 7 (is home 'g#)))))
+  (let least (- 0 (far-of melodies 1 -1 here)))
+  (let most (far-of melodies 1 1 here))
+  '(span ,(+ (eval base-note here) (eval (nth '(low -7 -6 -4 -2 0 1 3 5 6 8 10 12 13 15) (+ least 4)) here))
+         ,(+ (eval base-note here) (eval (nth '(high -5 -5 -3 -1 0 2 4 6 7 9 11 12 14 16) (+ most 4)) here))))
+(op far-of (melodies k side there) here
+  (if (< (count melodies) k) -99 (the-larger (reaches (nth melodies k) side there) (far-of melodies (+ k 1) side there))))
+; Who sings it. Real voices in one song of six: more was too much. (Heard and
+; chosen by a listener: these four as they are said here.)
+(op a-singer (span share leans) here
+  (eval '(whoever 'singer (reaching ,(nth span 1) ,(nth span 2)) ,@share ,@leans
+    (viola (mute 1) (bright -0.5)) (violin (mute 1) (bright -0.6)) (trumpet (away 0.9) (bright -0.5) (attack -0.5))
+    (clarinet (covered 0.8) (bright -0.5) (air 0.6))) here))
+(op a-lead (span leans) here (a-singer span '(l (singers 1/6)) leans))
+; (A nylon guitar that rings long may answer, no more: it is quieter than who sings.)
+(op a-second (span) here
+  (if (* (= (pick 0 0 0 0 0 0 0 0 0 1) 1) (< 39 (eval (nth span 1) here))) '(nylon-guitar (ring 3) (bridge -0.7) (bright -0.6)) (a-singer span '(l) '(l))))
+(op a-haze () here (whoever 'pad (likelier pads organs)))
+(op an-808 () here (whoever 'sub (except synths deep-bass "nothing else falls for a second and lands")))
+; Who tolls the roots, an octave higher if that is where they begin.
+(op a-toll (home) here
+  (let first-one (nth (span-of '(l (seq (tune (1 4)))) home) 1))
+  (eval '(whoever 'bell (reaching ,first-one (+ 11 ,first-one) 0 1) (except marimba balafon (guess "wood is gone before the next stroke"))
+    (vibes (hammer 0.35) (mallet-weight 2) (ring 1.5))) here))
+(op tolled-by (who home) here
+  (let first-one (eval (nth (span-of '(l (seq (tune (1 4)))) home) 1) here))
+  '(bells (loop (pulse knell (roots ,(if (= 1 (octaves-to who first-one (+ 11 first-one))) 'way '(low way)))))))
 ; ---- The way through a song ----
 ; Five hard scenes; and what lies before each of the last four, `-` if they
 ; follow on: no more than two of them stand together. These rooms have four
@@ -88,10 +93,13 @@
 (op room-before (k rooms) here
   (if (is (nth rooms k) '-) '(l) '(l (rewrite theme (anew bare droned turned-round)) ,(nth rooms k))))
 ; The scenes after the first are the tune with the edits of `sayings`, the last
-; with none. The chords of all five, found once.
-(op ways-of (melody sayings shade) here
-  (let found (each k 4 (eval '(gloom ,(eval '(then-all ,melody ,@(nth sayings k)) here) ,shade 0) here)))
+; with none: all these tunes; and the chords of all five, found once.
+(op tunes-of (melody sayings) here '(tunes ,@(each k (count sayings) (eval '(then-all ,melody ,@(nth sayings k)) here))))
+(op ways-of (tunes shade) here
+  (let found (each k 4 (eval '(gloom ,(nth tunes k) ,shade 0) here)))
   '(ways ,(nth found 4) ,@found))
+; The tune against itself, as the end has it.
+(op shadow-of (melody way) here (eval '(then-all ,melody (against ,way) (moved 0)) here))
 ; Out of scene `k`: a room, the tune as it is now, and its chords if they are others.
 (op next-turn (k rooms sayings ways shade) here
   '(l ,@(room-before k rooms) (rewrite theme (back-to motif) ,@(nth sayings k))
