@@ -23,6 +23,8 @@ mkdir -p "$tools"
 [ -x "$opt" ] ||
   fetch "https://github.com/WebAssembly/binaryen/releases/download/$binaryen/binaryen-$binaryen-x86_64-linux.tar.gz"
 
+# Four numbers at a time, as natively (every browser since Safari 16.4, 2023).
+export RUSTFLAGS="${RUSTFLAGS:-} -C target-feature=+simd128"
 for package in "$@"; do
   bin=$(jq -r --arg p "$package" 'map(select(.package == $p))[0].bin // $p' web/programs.json)
   cargo build --locked --profile web --target wasm32-unknown-unknown -p "$package" --bin "$bin"
