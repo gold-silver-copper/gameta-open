@@ -1,0 +1,104 @@
+(use "rewriting") (use "splicing") (use "world-metal")
+
+(phrase way (chords (6 1) (7 1 seven) (3 1) (4 1) (4 1) (7 1 seven) (1 1) (6 1)))
+(phrase motif (seq (tune (8 1) (7 1) (6 1/2) (5 3/2)) (tune (6 1/2) (7 1/2) (8 1) (7 2))
+  (tune (10 5/2) (9 3/2)) (tune (8 1) (7 1) (6 1/2) (5 3/2))))
+(phrase theme motif)
+
+; The riff, a cell at a time. The feet play it; the guitars and the bass
+; are wherever the feet are heard.
+(phrase first-picking (join "xxx." "xx.." "xxx." "x.x." "xxx." "xx.." "x.xx" "x.xx"))
+(phrase picking first-picking)
+(phrase groove (grid
+  (kick picking)
+  (snare "--x-X--x--x-X--x")
+  (hats "x-x-x-x-x-x-x-x-")
+  (crash "X---------------|----------------|----------------|----------------")))
+(phrase riff (pulse (struck kick (their drums)) (loop (fifths (low (low way))))))
+(phrase riff-below
+  (pulse (struck kick (their drums)) (loop (roots (low (low (low way)))))))
+(phrase rung (pulse "X---------------" (fifths (low (low way)))))
+
+; (A trombone has the root: it plays one note, and the rest is too high.)
+(phrase holding (roots (low way)))
+(phrase chug (pulse "xx.x............" (fifths (low (low way)))))
+(phrase answer (pulse "........X-------" holding))
+
+; Four bars of it on tape, to be cut in their text.
+(phrase first-break (spliced (reel 130 0.15 (drums groove)) (bar 1 2 3 4) (bar 1 2 3 4)
+  (bar 1 2 3 4) (bar 1 2 3 4)))
+(phrase break first-break)
+(phrase climb (closing (laps 1 1/2 1/4) break))
+
+; What the riff falls apart on: nothing is cut in it.
+(phrase falling (reel 130 0.35
+  (drums (grid (kick picking) (snare "--------X--x----") (china "X---X---X---X---")))))
+
+; The one scene of this song.
+(phrase scene (section 8 quiet 0.6 (over way)
+  (drums (loop break))
+  (guitars (loop riff))
+  (twin (loop riff))
+  (bass (loop riff-below))))
+
+(song broken-harbour
+  (style metal) (bpm 130) (key e phrygian) (swing 50) (seed 7328) (hall 3.4 1)
+  (press 3 0.56) (meter 1) (world (varied 1/2) (loose 0.7) (moving 0.4))
+  (players (drums tight-kit (level 7) (skins 0 1 -1 -3) (feet 2) (room -21))
+    (guitars baritone (level 5) (pan -0.6) (room -23))
+    (twin sludge (level 5) (pan 1/2) (room -20)) (bass bassgtr (level 7) (room -24))
+    (lead picked-lead (level 3) (room -13) (echo -19))
+    (second violin (level 0) (pan 0.18) (room -11) (echo -23))
+    (held trombone (level -3) (room -6)))
+  (rewrite scene (so 4 open 0.67)) scene
+  (rewrite scene as-written (so 4 rise 0.61) (but bass)
+    (given (drums climb) (held (build 4 (loop holding)))))
+  scene
+  (rewrite scene as-written (so 8 full 0.85) (given (held (loop holding)))
+    (doing (rewrite picking tremolo) (at 2 (rewrite break (cut-half 2 (roll 3 1 0))))
+      (at 5 (rewrite picking (as-before 1)))))
+  scene
+  (rewrite scene as-written (so 8 full 0.89)
+    (given (held (loop holding)) (lead (loop (free theme))))
+    (doing
+      (at 3 (rewrite picking
+        (anew (both (without 2) (said-twice 5)) (traded 4 7) (traded 2 3)
+          (both (without 8) (said-twice 6)))))
+      (at 6 (rewrite break along))))
+  scene (rewrite theme bare)
+  (rewrite scene as-written (so 4 still 0.34) (but drums)
+    (given (guitars (loop rung)) (twin (loop rung)) (bass (loop (roots (low rung))))
+      (held (loop holding)) (lead (loop (free theme)))))
+  scene (rewrite theme (back-to motif) (anew (climbing 1) (climbing -1)))
+  (rewrite way (harmonised-anew theme 1))
+  (rewrite scene as-written (so 8 quiet 0.54)
+    (given (lead (loop (free theme))) (second (loop (with (shift 2) (free theme)))))
+    (doing (at 4 (rewrite break (cut-half 4 backwards)))
+      (at 5 (rewrite picking
+        (anew (traded 2 4) (traded 3 6) (both (without 4) (said-twice 6)) (traded 7 8)
+          (both (without 8) (said-twice 3)))))))
+  scene
+  (rewrite scene as-written (so 16 full 0.89) (given (drums (loop falling)))
+    (doing (rewrite picking thinner) (every 4 (rewrite picking thinner))))
+  scene
+  (rewrite scene as-written (so 4 rise 0.6) (but twin)
+    (given (drums (loop falling)) (held (build 4 (loop holding))))
+    (doing (at 2 (rewrite picking (as-before 1))) (at 3 (rewrite picking (as-before 3)))
+      (at 4 (rewrite picking (as-before 6)))))
+  scene
+  (rewrite scene as-written (so 4 still 0.36) (but drums bass)
+    (given (guitars (loop chug)) (twin (loop chug)) (held (loop answer))))
+  scene (rewrite theme (back-to motif)) (rewrite way (harmonised theme 1))
+  (rewrite scene as-written (so 8 full 0.95)
+    (given (lead (loop (free theme))) (held (loop holding))
+      (second (loop (with (shift 2) (free theme)))))
+    (doing (at 3 (rewrite picking (back-to first-picking)))
+      (at 5 (rewrite break (back-to first-break)))))
+  scene
+  (rewrite scene as-written (so 4 full 0.99)
+    (given (drums (loop falling)) (lead (loop (free theme))) (held (loop holding))))
+  scene (rewrite theme every-other-gone) (rewrite way home-open)
+  (rewrite scene as-written (so 8 close 0.33)
+    (given (drums (loud -6 (scene-stops (loop break)))) (lead (loop (free theme))))
+    (doing (at 5 (rewrite picking thinner))) all-leave)
+  scene)

@@ -228,6 +228,21 @@ enum Gen {
     Acid(AcidVoice),
 }
 
+impl Gen {
+    /// Its next sample, and whether it has died away.
+    fn next(&mut self, sets: &[WaveSet], bright: f32) -> (f32, bool) {
+        match self {
+            Gen::Fm(f) => (f.next(bright * 2.0), f.done()),
+            Gen::Wave(w) => (w.next(sets, bright), w.done()),
+            Gen::Acid(a) => (a.next(bright), a.done()),
+            Gen::Idle => (0.0, true),
+        }
+    }
+}
+
+/// Seconds a note takes to go where the next one takes its voice.
+const LEAVES: f32 = 0.005;
+
 /// One voice of a synth.
 pub struct SynthPlayer {
     rate: f32,
@@ -236,6 +251,9 @@ pub struct SynthPlayer {
     made: Sound,
     sound: Sound,
     voice: Gen,
+    /// The note it was taken from, its level, its brightness and how much of it
+    /// is left (1 .. 0): cut off where it was, it would click.
+    leaving: Option<(Gen, f32, f32, f32)>,
     sets: Arc<Vec<WaveSet>>,
     /// Its note's level from its velocity, and its brightness.
     vel: f32,
@@ -255,6 +273,7 @@ impl SynthPlayer {
             made: sound,
             sound,
             voice: Gen::Idle,
+            leaving: None,
             sets: crate::instruments::rack::sets(),
             vel: 0.0,
             bright: 0.5,
@@ -345,6 +364,9 @@ impl Player for SynthPlayer {
         } else {
             0.0
         };
+        if !matches!(self.voice, Gen::Idle) {
+            self.leaving = Some((self.voice, self.vel, self.bright, 1.0));
+        }
         self.vel = vel.powf(1.4);
         let rate = self.rate;
         self.voice = match self.sound {
@@ -424,26 +446,31 @@ impl Player for SynthPlayer {
     }
 
     fn run(&mut self) -> [f32; 2] {
-        let (y, done) = match &mut self.voice {
-            Gen::Fm(f) => (f.next(self.bright * 2.0), f.done()),
-            Gen::Wave(w) => (w.next(&self.sets, self.bright), w.done()),
-            Gen::Acid(a) => (a.next(self.bright), a.done()),
-            Gen::Idle => (0.0, true),
-        };
+        let (y, done) = self.voice.next(&self.sets, self.bright);
         if done {
             self.voice = Gen::Idle;
         }
-        let y = y * self.vel;
+        let mut y = y * self.vel;
+        if let Some((voice, vel, bright, left)) = &mut self.leaving {
+            // (Down as a cosine falls: no corner at either end.)
+            let level = 0.5 - 0.5 * (std::f32::consts::PI * *left).cos();
+            y += voice.next(&self.sets, *bright).0 * *vel * level;
+            *left -= 1.0 / (LEAVES * self.rate);
+            if *left <= 0.0 {
+                self.leaving = None;
+            }
+        }
         [y, y]
     }
 
     fn quiet(&self) -> bool {
-        matches!(self.voice, Gen::Idle)
+        matches!(self.voice, Gen::Idle) && self.leaving.is_none()
     }
 
     fn restore(&mut self, made: &SynthPlayer) {
         (self.made, self.sound, self.voice) = (made.made, made.sound, made.voice);
         (self.vel, self.bright, self.rate) = (made.vel, made.bright, made.rate);
         self.layout = made.layout;
+        self.leaving = made.leaving;
     }
 }

@@ -410,7 +410,6 @@
   (let air (maybe (held (loop (low way)))))
   (let who (hire 'epiano 'vibes 'square-lead 'worn-keys 'viola 'clarinet))
   (let long (pick 4 8))
-  (let hats-are (pick 'tr808 'tr909 'dull-hat))
   (let rolls '(rewrite hat-bars (in-bar 3 (in-line hats (rolled 4)))))
   (let opening (pick
     '(s (section 4 open ,(about 0.33) (over way) (lead (loop (far (free theme)))) (held (build 4 (loop (low way))))) ,rolls climb)
@@ -453,9 +452,9 @@
       ,(a-world)
       (players
         (low808 ,(pick 'long-808 '808-bass '808-zay '808-spinz '808-glide '808-screw) (level 0) (room -24))
-        ,(a-machine kick 6)
-        ,(a-machine clap 8)
-        (hats ,hats-are (level ,(if (is hats-are 'dull-hat) 11 9)) (pan 0.08) (room -20))
+        (kick ,(pick 'tr808 'tr909) (kick-tune -9 -4) (hammer 0.45 0.60) (age 0.35 0.90) (drive 6 13) (level ,(between 7 9)) (room ,(between -28 -20)))
+        (clap ,(pick 'tr909 'tr808 'low-clap) (clap-tune -8 -2) (snare-tune -8 -2) (hammer 0.48 0.68) (age 0.40 0.90) (wires 0.22 0.42) (drive 4 10) (wide 1.65) (level ,(between 7 9)) (room ,(between -14 -8)))
+        (hats dull-hat (hats-tune -4 3) (hammer 0.80 1.15) (drive 0 1) (afterimage 0.45) (pan ,(pick 0.08 -0.08 0.05 -0.05)) (level ,(between 6 8)) (room ,(between -24 -18)))
         (lead ,who (level ,(by-ring who 8)) (room -10) (echo -14))
         (upper ,(hire 'saw-pluck 'clean-keys 'epiano 'clean) (level 4) (pan -0.18) (room -8) (echo -14))
         (held ,(hire 'dark-pads 'darkpad 'air-pads 'pad) (level -2) (room -7))
