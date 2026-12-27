@@ -321,30 +321,36 @@ impl Way {
                     a.pieces(ev, song, by, (at, end))?,
                     b.pieces(ev, song, by, (at, end))?,
                 );
-                let mut cuts: Vec<Q> = a.iter().chain(&b).flat_map(|p| [p.at, p.end]).collect();
-                cuts.sort_unstable();
-                cuts.dedup();
-                let on = |all: &[Piece], t: Q| {
-                    let k = all.partition_point(|p| p.end <= t);
-                    all.get(k).filter(|p| p.at <= t).copied()
-                };
-                for w in cuts.windows(2) {
-                    let [from, to] = *w else { continue };
-                    let (Some(a), Some(b)) = (on(&a, from), on(&b, from)) else {
-                        continue;
-                    };
-                    let both = |x: f64, y: f64| if sum { x + y } else { x * y };
-                    out.push(Piece {
-                        at: from,
-                        end: to,
-                        from: both(a.value(from), b.value(from)),
-                        to: both(a.value(to), b.value(to)),
-                    });
-                }
+                out = joined(&a, &b, |a, b| if sum { a + b } else { a * b });
             }
         }
         Ok(out)
     }
+}
+
+/// Two ways over the same bars, `how` one and the other come to.
+pub fn joined(a: &[Piece], b: &[Piece], how: impl Fn(f64, f64) -> f64) -> Vec<Piece> {
+    let mut cuts: Vec<Q> = a.iter().chain(b).flat_map(|p| [p.at, p.end]).collect();
+    cuts.sort_unstable();
+    cuts.dedup();
+    let on = |all: &[Piece], t: Q| {
+        let k = all.partition_point(|p| p.end <= t);
+        all.get(k).filter(|p| p.at <= t).copied()
+    };
+    let mut out = Vec::new();
+    for w in cuts.windows(2) {
+        let [at, end] = *w else { continue };
+        let (Some(a), Some(b)) = (on(a, at), on(b, at)) else {
+            continue;
+        };
+        out.push(Piece {
+            at,
+            end,
+            from: how(a.value(at), b.value(at)),
+            to: how(a.value(end), b.value(end)),
+        });
+    }
+    out
 }
 
 /// What of a piece is between two bars.

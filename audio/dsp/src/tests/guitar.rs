@@ -400,7 +400,8 @@ fn a_rig_is_an_amp_into_a_cab_set_by_its_voicing() {
             a[MASTER] = v.master;
             a[BOOST] = v.boost;
         });
-        let mut cab = cab(v.mic, v.cone, 45.0 + 90.0 * v.tight);
+        let mut cab = Cab::new(RATE);
+        cab.set(&[v.mic, v.cone, 45.0 + 90.0 * v.tight, v.size, 0.0]);
         let y: Vec<f32> = x.iter().map(|s| rig.run(0.3 * s)).collect();
         assert!(
             x.iter()

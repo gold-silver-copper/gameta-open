@@ -88,6 +88,14 @@ impl Voice for PerformedCello {
                 "bow-place" => part.turns.place = line,
                 "vibrato" => part.turns.vibrato = line,
                 "mute" => part.turns.mute = line,
+                "vibrato-speed" => part.turns.rock = line,
+                "unsteady" => part.turns.unsteady = line,
+                "attack" => part.turns.attack = line,
+                "age" => part.turns.age = line,
+                // (A body does not grow while it sounds.)
+                "box" => part.turns.body[0] = line.first().map_or(0.0, |p| p.1),
+                "box-bright" => part.turns.body[1] = line.first().map_or(0.0, |p| p.1),
+                "box-ring" => part.turns.body[2] = line.first().map_or(0.0, |p| p.1),
                 "slide" => {
                     let mut asks = part.asks.to_vec();
                     for (a, n) in asks.iter_mut().zip(&self.notes) {
