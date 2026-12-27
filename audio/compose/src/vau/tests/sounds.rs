@@ -56,23 +56,16 @@ fn what_is_drawn_is_there_to_be_turned() {
     assert!(wrong.is_empty(), "{wrong:#?}");
 }
 
-/// What a page says of one player's `word`.
+/// What a page says of one player's `word`, in the phrase that is their sound.
 fn of(page: &str, who: &str, word: &str) -> Vec<f64> {
-    fn find(n: &Node, who: &str, word: &str, out: &mut Vec<f64>) {
-        let l = n.list().unwrap_or_default();
-        if n.head() == Some("players") {
-            let settings = l.iter().filter(|p| p.head() == Some(who));
-            for s in settings.flat_map(|p| p.list().unwrap()) {
-                if s.head() == Some(word) {
-                    out.push(s.list().unwrap()[1].to_string().parse().unwrap());
-                }
-            }
-        }
-        l.iter().for_each(|x| find(x, who, word, out));
-    }
-    let mut out = Vec::new();
-    (read("page", page).unwrap().iter()).for_each(|n| find(n, who, word, &mut out));
-    out
+    let named = format!("{who}-sound");
+    let trees = read("page", page).unwrap();
+    let sounds = (trees.iter().filter(|n| n.head() == Some("phrase")))
+        .filter(|n| n.list().unwrap()[1].word() == Some(&*named));
+    (sounds.flat_map(|n| n.list().unwrap()[2].list().unwrap()))
+        .filter(|s| s.head() == Some(word))
+        .map(|s| s.list().unwrap()[1].to_string().parse().unwrap())
+        .collect()
 }
 
 #[test]
@@ -98,7 +91,10 @@ fn songs_side_by_side_have_other_sounds_and_a_song_its_own() {
 
 #[test]
 fn a_page_keeps_what_it_says_itself() {
-    let text = "(song t (players (growl smooth-growl (drive 3) (fold 0.1 0.2) (then full)) (tape kit (tape 90 0.2))))";
+    let text = "(phrase drop (section 1 full (growl (hold 1))))
+        (song t (players (growl smooth-growl (level 3) (drive 3) (fold 0.1 0.2) (then full))
+                         (tape kit (tape 90 0.2)) (lead yoi))
+          drop (section 1 open (growl (hold 1))) drop drop)";
     let mut folds = BTreeSet::new();
     for number in 0..40 {
         let song = Song { book: 7, number };
@@ -108,33 +104,91 @@ fn a_page_keeps_what_it_says_itself() {
         assert!((0.1..=0.2).contains(&fold), "{made}");
         folds.insert((100.0 * fold) as i64);
         assert_eq!(of(&made, "growl", "throat").len(), 1, "{made}");
-        let then = &made[made.find("(then full").unwrap()..];
-        assert!(then.contains("(fold") && then.contains("(throat"), "{made}");
-        assert!(!then.contains("(drive"), "{made}");
-        assert!(made.contains("(tape kit (tape 90 0.2))"), "{made}");
+        // The second drop has another, the third the first again.
+        let lines: Vec<&str> = made.split("(rewrite growl-sound").collect();
+        assert_eq!(lines.len(), 3, "{made}");
+        let (second, third) = (lines[1], lines[2].trim_start());
+        assert!(
+            second.contains("(set fold") && second.contains("(set throat"),
+            "{made}"
+        );
+        assert!(!second.contains("drive"), "{made}");
+        assert!(third.starts_with("as-written"), "{made}");
+        for kept in [
+            "(growl growl-sound (level 3))",
+            "(tape kit (tape 90 0.2))",
+            "(lead yoi)",
+        ] {
+            assert!(made.contains(kept), "{kept}: {made}");
+        }
     }
     assert!(folds.len() > 5, "{folds:?}");
 }
 
-#[test]
-fn in_every_other_scene_of_a_role_a_player_has_the_other_sound() {
-    let page = "(song t (bpm 120) (key d minor)
-        (players (growl smooth-growl (fold 0.1) (then full (fold 0.4))))
-        (section 1 full (growl (tune (d2 4)))) (section 1 open (growl (tune (d2 4))))
-        (section 1 full (growl (tune (d2 4)))) (section 1 full (growl (tune (d2 4)))))";
-    let p = piece_of("test", 0, page.to_owned()).unwrap();
+/// Where `fold` is in the middle of each of these bars.
+fn fold_in(page: &str, bars: i64) -> Vec<f32> {
+    let p = piece_of("test", 0, page.to_owned()).unwrap_or_else(|e| panic!("{e}\n{page}"));
     let mut turned = p.score.turned(0).into_iter();
     let line = turned.find(|t| t.word == "fold").unwrap();
-    let at = |half: i64| line.at(Q::bars(half).over(Q::bars(2)).unwrap()).unwrap();
-    assert_eq!([at(1), at(3), at(5), at(7)], [0.1, 0.1, 0.4, 0.1]);
-    for (then, why) in [
-        ("(then full (nonsense 1))", "has no"),
-        ("(then full (fold 3))", "goes from"),
-        ("(then)", "then full"),
+    (0..bars)
+        .map(|b| {
+            line.at(Q::bars(2 * b + 1).over(Q::bars(2)).unwrap())
+                .unwrap()
+        })
+        .collect()
+}
+
+#[test]
+fn a_sound_is_a_phrase_and_is_rewritten_like_one() {
+    let bar = "(section 1 full (growl (tune (d2 4))))";
+    let with = |lines: &str| {
+        format!(
+            "(use \"rewriting\") (phrase yoi (smooth-growl (drive 2) (fold 0.1)))
+             (phrase other (deep-bass (drive 1)))
+             (op torn (m) here (set drive 6 (nudge fold 0.3 m)))
+             (song t (bpm 120) (key d minor) (players (growl yoi (level 2))) {lines})"
+        )
+    };
+    let is = |lines: &str, want: &[f32]| {
+        let got = fold_in(&with(lines), want.len() as i64);
+        let near = got.iter().zip(want).all(|(a, b)| (a - b).abs() < 1e-3);
+        assert!(near, "{lines}: {got:?}");
+    };
+    is(
+        &format!(
+            "{bar} (rewrite yoi (set fold 0.4)) {bar} (rewrite yoi (nudge fold -0.2)) {bar}
+             (rewrite yoi as-written) {bar} (rewrite yoi as-written torn) {bar}"
+        ),
+        &[0.1, 0.4, 0.2, 0.1, 0.4],
+    );
+    // At a bar of a scene; and a gesture goes before the sound.
+    is(
+        "(section 4 full (at 2 (rewrite yoi (set fold 0.3)))
+          (growl (seq (tune (d2 8)) (shaped (fold 4) (shape 0.5) (tune (d2 4))) (tune (d2 4)))))",
+        &[0.1, 0.3, 0.5, 0.3],
+    );
+    // An edit goes as far as there is, and no further.
+    is(
+        &format!("{bar} (rewrite yoi (nudge fold 7)) {bar}"),
+        &[0.1, 1.0],
+    );
+    let then = |edit: &str| with(&format!("{bar} (rewrite yoi {edit}) {bar}"));
+    for (page, why) in [
+        (then("(set nonsense 1)"), "has no (nonsense 1)"),
+        (then("(nudge nonsense 1)"), "has no `nonsense`"),
+        (then("(back-to other)"), "stays on its instrument"),
+        (with(bar).replace("(fold 0.1)", "(fold 3)"), "goes from"),
+        (
+            with(bar).replace("(fold 0.1)", "(level 3)"),
+            "has no (level 3)",
+        ),
+        (
+            with(bar).replace("yoi", "grand"),
+            "an instrument and a phrase",
+        ),
     ] {
-        let page = page.replace("(then full (fold 0.4))", then);
-        let said = song("t", &page, shelf).unwrap_err().to_string();
-        assert!(said.contains(why), "{then}: {said}");
+        let said = song("t", &page, shelf).map(|_| ()).unwrap_err().to_string();
+        assert!(said.contains(why), "{why}: {said}\n{page}");
     }
 }
 
