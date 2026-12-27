@@ -164,12 +164,12 @@ impl Habits {
     };
 }
 
-/// What its player does besides the notes, each times his own.
+/// What its player does besides the notes, all but the first times his own.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Turns {
-    /// How hard the tongue lets a note go (0 breath alone, 2 as hard as it
-    /// goes), read as it starts.
-    pub tongue: f32,
+    /// How a note begins: -1 let in softly, 0 the player's own way, 1 as hard
+    /// as he can.
+    pub attack: f32,
     /// How much air is heard in the note and beside it.
     pub air: f32,
     /// How far breath and lips wander.
@@ -723,7 +723,7 @@ impl Wind {
             shop: Shop {
                 lungs: Lungs::new(rate),
                 turns: Turns {
-                    tongue: 1.0,
+                    attack: 0.0,
                     air: 1.0,
                     unsteady: 1.0,
                     rock: 1.0,
@@ -916,11 +916,11 @@ impl Wind {
         p.level = patch.gain * (self.middle / tube.heard.max(1e-6)).clamp(0.1, 10.0);
         // The tongue lets the breath go quickly, a soft note's more gently;
         // a jet takes longer to gather.
-        let tongue = shop.turns.tongue;
+        let attack = shop.turns.attack;
         let start = match patch.reed() {
             true => 0.008 - 0.004 * vel,
             false => 0.02 - 0.008 * vel,
-        } * 2f32.powf(1.0 - tongue);
+        } * 2f32.powf(-attack);
         // (A reed on a cone is started as a bow starts a string, the
         // breath gathering over some periods of the note: let go at
         // once, it starts the tube on a higher resonance and stays
@@ -941,7 +941,7 @@ impl Wind {
             return;
         }
         let (push, pushes) = patch.habits.push;
-        let push = push * tongue;
+        let push = push * (1.0 + attack);
         if patch.gathers == 0.0 {
             // (A jet's push lasts twelve periods of a low note: it is
             // slower to gather.)
@@ -950,12 +950,12 @@ impl Wind {
             p.pushed = if patch.reed() {
                 p.press.max(over(push))
             } else {
-                (1.0 + 0.5 * tongue) * p.press
+                (1.5 + 0.5 * attack) * p.press
             };
         }
-        // (With less of a tongue than its own a note opens later too.)
+        // (Let in softly a note opens later too.)
         let (own, opens) = patch.habits.opens;
-        let bite = blown::bites(own, tongue);
+        let bite = blown::bites(own, attack);
         if bite < 1.0 && breath != Breath::Staccato {
             p.bite = bite;
             p.opens = 1.0 / (opens.max(0.04) * (220.0 / hz).sqrt() * rate);
@@ -995,7 +995,7 @@ impl Wind {
     /// What the player does besides the notes, from this sample.
     pub fn turn(&mut self, turns: Turns) {
         self.shop.turns = Turns {
-            tongue: held(turns.tongue, 0.0, 2.0, 1.0),
+            attack: held(turns.attack, -1.0, 1.0, 0.0),
             air: held(turns.air, 0.0, 6.0, 1.0),
             unsteady: held(turns.unsteady, 0.0, 4.0, 1.0),
             rock: held(turns.rock, 0.25, 2.5, 1.0),

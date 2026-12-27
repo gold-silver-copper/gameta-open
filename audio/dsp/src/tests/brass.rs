@@ -461,8 +461,8 @@ fn what_a_player_turns_is_heard_and_stays_a_sound() {
             ),
             ("growl", BrassTurns { growl: 1.0, ..own }),
             ("sing", BrassTurns { sing: 1.0, ..own }),
-            ("tongue", BrassTurns { tongue: 0.0, ..own }),
-            ("tongue 2", BrassTurns { tongue: 2.0, ..own }),
+            ("softly", BrassTurns { attack: -1.0, ..own }),
+            ("hard", BrassTurns { attack: 1.0, ..own }),
         ];
         for (what, turns) in turns {
             let x = turned(patch, n, 0.7, turns, 1.0);

@@ -19,7 +19,7 @@
 //! `EMBOUCHURE` (the lips or the jet set off the note: -1 a semitone flat,
 //! 1 sharp: what the tube's resonance answers is the colour and the
 //! pitch's lean) and `VIBRATO` (times the player's depth), and, read as it
-//! starts, `TONGUE` (how hard it is let go). A brass note has besides:
+//! starts, `ATTACK` (how it begins). A brass note has besides:
 //! `FLUTTER` (the tongue rolled), `GROWL` (the throat's rattle), `SING` (the
 //! voice into it) and, read as it starts, `SLIDE` (the seconds to it from the
 //! note it is slurred from). The instrument has `AIR`, `UNSTEADY` and
@@ -77,12 +77,12 @@ impl Tube for dsp::Brass {
     fn turn(&mut self, note: &[f32], node: &[f32]) {
         let own = BrassTurns::default();
         let mut turns = own;
-        if let [flutter, growl, sing, tongue, slide] = *note {
+        if let [flutter, growl, sing, attack, slide] = *note {
             turns = BrassTurns {
                 flutter,
                 growl,
                 sing,
-                tongue,
+                attack,
                 slide,
                 ..turns
             };
@@ -119,12 +119,12 @@ impl Tube for dsp::Wind {
         dsp::Wind::express(self, breath, embouchure, vibrato, ratio);
     }
     fn turn(&mut self, note: &[f32], node: &[f32]) {
-        if let ([tongue], [air, unsteady, rock]) = (note, node) {
-            let (tongue, air, unsteady, rock) = (*tongue, *air, *unsteady, *rock);
+        if let ([attack], [air, unsteady, rock]) = (note, node) {
+            let (attack, air, unsteady, rock) = (*attack, *air, *unsteady, *rock);
             dsp::Wind::turn(
                 self,
                 WindTurns {
-                    tongue,
+                    attack,
                     air,
                     unsteady,
                     rock,
@@ -379,7 +379,7 @@ crate::song::kind!(Brass {
         FLUTTER: Ratio = Held(0.0, 1.0, 0.0) [Timbre] as "flutter": "how much the tongue is rolled in it: 0 not at all, 1 all of it",
         GROWL: Ratio = Held(0.0, 1.0, 0.0) [Timbre] as "growl",
         SING: Ratio = Held(0.0, 1.0, 0.0) [Timbre] as "sing": "how loud the player sings into it: 0 silent, 1 as loud as a voice goes",
-        TONGUE: Ratio = Strike(0.0, 2.0, 1.0) [Drive] as "tongue": "how hard the tongue lets a note go: 0 breath alone, 1 the player's own, 2 as hard as it goes",
+        ATTACK: Ratio = Strike(-1.0, 1.0, 0.0) [Drive] as "attack",
         SLIDE: Seconds = Strike(0.005, 2.0, 0.03) [Pitch] as "slide",
         HAND: Ratio = Block(-1.0, 1.0, 0.0) [Timbre] as "hand": "the hand in the bell, or a plunger before it: -1 out, 0 the player's own, 1 shut",
         MUTE: Ratio = Block(0.0, 1.0, 0.0) [Timbre] as "mute",
@@ -414,7 +414,7 @@ crate::song::kind!(Woodwind {
         BREATH: Ratio = Held(0.25, 2.0, 1.0) [Drive, Timbre] as "breath",
         EMBOUCHURE: Ratio = Held(-1.0, 1.0, 0.0) [Timbre] as "embouchure",
         VIBRATO: Ratio = Held(0.0, 4.0, 1.0) [Vibrato] as "vibrato",
-        TONGUE: Ratio = Strike(0.0, 2.0, 1.0) [Drive] as "tongue": "how hard the tongue lets a note go: 0 breath alone, 1 the player's own, 2 as hard as it goes",
+        ATTACK: Ratio = Strike(-1.0, 1.0, 0.0) [Drive] as "attack",
         AIR: Ratio = Block(0.0, 6.0, 1.0) [Timbre] as "air",
         UNSTEADY: Ratio = Block(0.0, 4.0, 1.0) [Timbre] as "unsteady",
         VIBRATO_SPEED: Ratio = Block(0.25, 2.5, 1.0) [Vibrato] as "vibrato-speed",

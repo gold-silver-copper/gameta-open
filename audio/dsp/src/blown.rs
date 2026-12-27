@@ -109,13 +109,13 @@ crate::restored! {
     }
 }
 
-/// How much of its breath a note has at once, let go by a tongue `tongue`
-/// times as hard as the player's own, `own`: with none a fifth, with the
-/// hardest all.
-pub(crate) fn bites(own: f32, tongue: f32) -> f32 {
-    match tongue <= 1.0 {
-        true => 0.2 + (own - 0.2) * tongue,
-        false => own + (1.0 - own) * (tongue - 1.0),
+/// How much of its breath a note has at once, begun `attack` harder than the
+/// player's own way, `own`: let in softly (-1) a fifth, as hard as he can (1)
+/// all.
+pub(crate) fn bites(own: f32, attack: f32) -> f32 {
+    match attack <= 0.0 {
+        true => own + (own - 0.2) * attack,
+        false => own + (1.0 - own) * attack,
     }
 }
 

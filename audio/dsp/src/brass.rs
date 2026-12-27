@@ -990,9 +990,9 @@ pub struct Turns {
     /// their own.
     pub air: f32,
     pub unsteady: f32,
-    /// How hard the tongue lets the breath go: 0 not at all, 1 the
-    /// player's own, 2 as hard as it goes.
-    pub tongue: f32,
+    /// How a note begins: -1 let in softly, 0 the player's own way, 1 as hard
+    /// as he can.
+    pub attack: f32,
     /// How much the tongue is rolled, the throat growls, the voice sings
     /// into it (and so many semitones over the note).
     pub flutter: f32,
@@ -1015,7 +1015,7 @@ impl Default for Turns {
             away: 0.0,
             air: 1.0,
             unsteady: 1.0,
-            tongue: 1.0,
+            attack: 0.0,
             flutter: 0.0,
             growl: 0.0,
             sing: 0.0,
@@ -1038,7 +1038,7 @@ impl Turns {
             away: held(self.away, 0.0, 1.0, own.away),
             air: held(self.air, 0.0, 6.0, own.air),
             unsteady: held(self.unsteady, 0.0, 4.0, own.unsteady),
-            tongue: held(self.tongue, 0.0, 2.0, own.tongue),
+            attack: held(self.attack, -1.0, 1.0, own.attack),
             flutter: held(self.flutter, 0.0, 1.0, own.flutter),
             growl: held(self.growl, 0.0, 1.0, own.growl),
             sing: held(self.sing, 0.0, 1.0, own.sing),
@@ -1733,7 +1733,7 @@ impl Brass {
         p.level = patch.gain * nearer * (self.middle / lets_out.max(1e-6)).clamp(0.25, 8.0) * eased;
         // The tongue lets the breath go all but at once, a soft note's
         // more gently.
-        p.bite = blown::bites(patch.opens.0, horn.turns.tongue);
+        p.bite = blown::bites(patch.opens.0, horn.turns.attack);
         p.opens = 1.0 / (patch.opens.1.max(0.001) * rate);
         p.tongue = coef(rate, 0.005 - 0.003 * vel);
         // A short note is blown until it has spoken: eight periods of a
@@ -1766,7 +1766,7 @@ impl Brass {
         p.near = p.near_to;
         (p.sliding, p.mode, p.round) = (0, mode, tube.round);
         // (The tongue's stroke sets the lips going, as hard as it is.)
-        p.v += patch.struck * horn.turns.tongue * p.apart * TAU * set;
+        p.v += patch.struck * (1.0 + horn.turns.attack) * p.apart * TAU * set;
         // A note tongued on lips that are still blowing: the tongue
         // shuts the breath off first, for a hundredth of a second or two.
         if p.mouth > BLOWING {
