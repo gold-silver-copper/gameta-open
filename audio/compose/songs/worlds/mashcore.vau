@@ -194,8 +194,10 @@
   ; short all drops are long.)
   (let gabber (pick 0 1))
   (let drop (vau (d) there (mashcore-drop d (if (= d 1) 1 (if (= d 3) (- 1 gabber) gabber)) (if (< bar-secs 1) 16 (pick 8 16)) meter)))
-  (let climbs-first (pick 0 1))
-  (let rides-first (if (* climbs-first (= meter 7/8)) 0 (if climbs-first (pick 0 1) 1)))
+  ; (In short bars nobody climbs into the first drop: it is over before the page has
+  ; turned to it.)
+  (let climbs-first (if (= meter 1) (pick 0 1) 0))
+  (let rides-first (if climbs-first (pick 0 1) 1))
   (let begins '(s ,@(mashcore-opening (if rides-first four-or-so 8)) ,@(if rides-first (mashcore-ride 1 stairs turn) '(s)) ,@(if climbs-first (mashcore-climb 0 four-or-so) '(s))))
   (let ride (mashcore-ride 0 stairs turn))
   (let bridge (mashcore-bridge turn))
