@@ -2,10 +2,11 @@
 //! the other from any page that reads both, and nobody is told until a page
 //! needs the one that is hidden.
 
-use super::super::GENRES;
 use super::super::read::{Node, read};
+use super::super::{GENRES, WORDS, books, eval};
 use std::collections::BTreeMap;
 use std::path::Path;
+use std::rc::Rc;
 
 /// The words a book defines, each at its line.
 fn defined(book: &str, text: &str) -> Vec<(String, u32)> {
@@ -186,4 +187,61 @@ fn nobody_says_a_word_by_the_name_it_had() {
     // One's own word is one's own, and the other book's is the other book's.
     assert!(old_words("a", "(use \"splicing\") (op let-go (m) here m) (let-go 1)").is_empty());
     assert!(old_words("a", "(use \"forms\") (rewrite air let-go)").is_empty());
+}
+
+/// The names a text gives (`let`, `op`, `phrase`, wherever they stand, in what a book
+/// writes too) that are words of the language already: no song is written there.
+fn words_given_again(file: &str, text: &str) -> Vec<String> {
+    let mut ev = eval::Eval::new(Box::new(books::shelf));
+    let here = eval::Here {
+        names: Rc::new(eval::Names::default()),
+        world: Rc::new(eval::World::default()),
+    };
+    ev.learn(WORDS, &here).unwrap();
+    fn walk(ev: &eval::Eval, n: &Node, out: &mut Vec<String>) {
+        let given = n.list().and_then(|l| l.get(1)).and_then(Node::word);
+        if let (Some("let" | "op" | "phrase"), Some(name)) = (n.head(), given)
+            && let Err(f) = ev.fresh(n, name)
+        {
+            out.push(f.to_string());
+        }
+        for x in n.list().unwrap_or_default() {
+            walk(ev, x, out);
+        }
+    }
+    let mut out = Vec::new();
+    for n in read(file, text).unwrap() {
+        walk(&ev, &n, &mut out);
+    }
+    out
+}
+
+/// Every text there is, those of the books' rare turns too: a clash in one branch of one
+/// kind is met by one song in many.
+#[test]
+fn no_book_gives_a_word_of_the_language_a_second_meaning() {
+    let (mut todo, mut wrong, mut asked) = (
+        vec![Path::new(env!("CARGO_MANIFEST_DIR")).join("songs")],
+        Vec::new(),
+        0,
+    );
+    while let Some(dir) = todo.pop() {
+        for f in std::fs::read_dir(dir).unwrap() {
+            let f = f.unwrap().path();
+            let name = f.display().to_string();
+            if f.is_dir() {
+                todo.push(f);
+            } else if name.ends_with(".vau") && !name.ends_with("words.vau") {
+                asked += 1;
+                wrong.extend(words_given_again(
+                    &name,
+                    &std::fs::read_to_string(&f).unwrap(),
+                ));
+            }
+        }
+    }
+    assert!(asked > 60, "{asked} texts");
+    assert!(wrong.is_empty(), "{wrong:#?}");
+    let planted = "(op whole-song () here (let who 1) '(page (let hired (hire 'cello))))";
+    assert_eq!(words_given_again("planted", planted).len(), 1);
 }
