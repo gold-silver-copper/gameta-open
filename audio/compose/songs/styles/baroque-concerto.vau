@@ -332,12 +332,12 @@
     '(n ,@(ct-bar-of bars (+ k 2) (nth circling k) (+ (nth circling k) 2) turned all) ,@(ct-circle circling bars turned all (+ k 1)))))
 (op a-band (plan soloist) here
   '(players
-    (solo ,soloist (level ,(between 2 5)) (pan ,(pick 0 0.1 -0.1)) (room ,(between -12 -6)))
-    (violins ,(hire 'violin 'oboe 'flute) (level ,(between 0 3)) (pan ,(pick -0.35 -0.25)) (room ,(between -14 -8)))
-    (violas ,(hire 'viola 'horn) (level ,(between -2 1)) (pan ,(pick 0.3 0.2)) (room ,(between -14 -8)))
+    (solo ,@(of-the-time soloist) (level ,(between 2 5)) (pan ,(pick 0 0.1 -0.1)) (room ,(between -12 -6)))
+    (violins ,@(of-the-time (hire 'violin 'oboe 'flute)) (level ,(between 0 3)) (pan ,(pick -0.35 -0.25)) (room ,(between -14 -8)))
+    (violas ,@(of-the-time (hire 'viola 'horn)) (level ,(between -2 1)) (pan ,(pick 0.3 0.2)) (room ,(between -14 -8)))
     (cellos cello (level ,(between 0 3)) (pan ,(pick 0.1 -0.1)) (room -12))
-    (bass ,(hire 'double-bass 'tuba) (level ,(between 2 4)) (room -12))
-    (keys ,(hire 'harpsichord 'grand 'pipes) (hands four) (level ,(between -3 0)) (pan ,(pick 0.25 -0.25)) (room -10))))
+    (bass ,@(of-the-time (hire 'double-bass 'tuba)) (level ,(between 2 4)) (room -12))
+    (keys ,@(of-the-time (hire 'harpsichord 'grand 'pipes)) (hands four) (level ,(between -3 0)) (pan ,(pick 0.25 -0.25)) (room -10))))
 ; What each soloist has, but for its shrillest notes.
 (op ct-compass (who) here
   (if (is who 'flute) '(from-to 60 89) (if (is who 'violin) '(from-to 55 88) (if (is who 'oboe) '(from-to 58 86)
