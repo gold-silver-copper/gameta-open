@@ -1,4 +1,4 @@
 (phrase the-tune (tune (1 2) (3 1) (4 1) (5 3) (4 1) (3 2) (1 1) (2 1) (1 4)))
 (song h-flute-breathy (bpm 96) (key d minor) (seed 67) (hall 2 1.2) (press 0 0)
-  (players (lead flute (air 2.6) (lip -0.2) (level 0) (room -14)))
+  (players (lead flute (covered -0.3) (air 2.6) (lip -0.2) (level 0) (room -14)))
   (section 4 full 0.7 (lead the-tune)))
