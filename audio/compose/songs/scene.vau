@@ -1,60 +1,8 @@
-; Scenes: what every world's songs share of their form. A world says what
-; its musicians play in a scene of each kind (`kit`, `plays`), how it cuts
-; (`cut`) and in what order the scenes come (`form`); this book makes the
-; sections of it: how long, how hot, over which chords, and where the edits
-; fall. (See ~/code/notes/gameta-open/vau/better/contract.md.)
-;
-; A scene is written (scene KIND HOW SECONDS):
-;   open    alone | cold | fade     close   cut | fade | alone | tape
-;   bridge  back | gone (the rest of the song stays on the other chords)
-;   ride build switch assault relief finale   plain
-; ---- Time measured in seconds ----
-; So many seconds at this tempo and metre, in whole steps of bars: fours (a
-; tune is eight: what is left over is half of it, which `loop` ends it
-; with), and eights of 7/8, which make whole bars again. A build may be six:
-; room for its edits to close in. An assault is eight or more: its bass
-; comes in at the fifth.
-(op scene-bars (kind secs bpm meter) here
-  (let unit (if (= (* 4 meter) (floor (* 4 meter))) 4 8))
-  (let long (/ (* secs bpm) (* 240 meter)))
-  (let steps (floor (+ 1/2 (/ long unit))))
-  (if (* (= meter 1) (is kind 'build) (< long 7)) 6
-    (if (* (= unit 4) (is kind 'assault) (< steps 2)) 8
-      (* unit (if (< steps 1) 1 steps)))))
-; ---- A tune that can be sung, from a world's own rhythms and moves ----
-; Eight bars: a cell of four notes said twice, a climb by steps to the one
-; peak, two above the cell's highest, and down by steps. `rhythms` is a
-; written list of rhythms, each four lengths filling eight beats,
-; `(rhythms (r 3 1 2 2) ...)`; `moves` the steps a cell may take,
-; `(w 1 -1 2)`. A world is told by its rhythms and moves.
+; The scenes of a song, from its form: what each is to it, how long and how hot,
+; and what is said on the page of each (mashcore, melodic, lolicore).
 ; One of `n` ways, thrown from the song's own seed: `key` names the choice.
-(op scene-thrown (n key) here (+ 1 (floor (* n (ed-lot key)))))
+(op scene-thrown (n key) here (+ 1 (floor (* n 0.4999 (+ 1 (drift key))))))
 (op scene-one-of (l) here (nth l (between 1 (count l))))
-(op scene-higher (x y) here (if (< x y) y x))
-(op scene-lower (x y) here (if (< x y) x y))
-; These notes in the lengths of one of those rhythms, to be spliced.
-(op scene-cell (lengths '...notes) here
-  '(notes ,@(each k (count notes) '(,(eval (nth notes k) here) ,(nth lengths k)))))
-(op scene-line (start rhythms moves) here
-  (let a (scene-one-of rhythms))
-  (let b (scene-one-of rhythms))
-  (let c (scene-one-of rhythms))
-  (let n1 start)
-  (let n2 (+ n1 (eval (scene-one-of moves) here)))
-  (let n3 (+ n2 (eval (scene-one-of moves) here)))
-  (let n4 (+ n3 (eval (scene-one-of moves) here)))
-  (let p (+ 2 (scene-higher (scene-higher n1 n2) (scene-higher n3 n4))))
-  (let cell '(notes (,n1 ,(nth a 1)) (,n2 ,(nth a 2)) (,n3 ,(nth a 3)) (,n4 ,(nth a 4))))
-  '(tune ,@cell ,@cell
-         (,(- p 3) ,(nth b 1)) (,(- p 2) ,(nth b 2)) (,(- p 1) ,(nth b 3)) (,p ,(nth b 4))
-         (,(- p 1) ,(nth c 1)) (,(- p 2) ,(nth c 2)) (,(- p 3) ,(nth c 3)) (,(- p 4) ,(nth c 4))))
-; ---- Hardly a drum ----
-; What is left of a break in the air after a drop: a foot, a hand, and a
-; cymbal far apart.
-(op some-air () here
-  '(grid (kick ,(pick "X---------------" "X---------x-----" "X---------------|----------x-----"))
-         (snare ,(pick "--------X-------" "----------------|--------X-------"))
-         (ride ,(pick "x-------x-------" "x---------------" "----x-------x---"))))
 ; ---- What a scene is to the song ----
 (op scene-role (kind how) here
   (if (is kind 'open) 'open
@@ -74,96 +22,7 @@
   (if (is kind 'switch) 0.85
   (if (is kind 'assault) 0.87
     0.97)))))))))
-; ---- The printed tape, in the editor's words ----
-; The printed theme cut by the song's own hand, and struck where the
-; drums strike (the editor's words), round and round for as long as the scene.
-(op scene-chopped ('m) here (step '(cuts cutting (loop ,m)) here))
-(op scene-stabbed ('m) here (step '(stabs drums ,m) here))
-; ---- Development: one edit, the same places, whoever it is done to ----
-; In a build the edits close in on the landing: a bar of it four bars out,
-; half a bar two out, a quarter, an eighth. A switch is cut at its middle
-; and its end; a finale at the end of every fourth bar; an assault all over,
-; its own way each time round. Elsewhere it is left as it is.
-; Where the song's own flight of stairs is (every eight bars the fourth and
-; the seventh) the edit gives way: a finale's comes only every eighth bar. And
-; where the hand has cut stairs of whatever kind in a switch's middle, that comes
-; a bar later, or two; if there are stairs all the way, not at all.
-(op develop ('kind 'how 'm) here
-  (let n (the bars here))
-  ; (The last bar of a shorter metre is over before it is written to be.)
-  (let heard-end (- n (- 1 (the meter here))))
-  (let eased-how '(eased ,how))
-  (if (is kind 'build)
-    (step '(on ,(- n 4) ,(- n 3) ,eased-how
-            (on ,(- n 2) ,(- n 3/2) ,eased-how
-            (on ,(- n 1) ,(- n 3/4) ,eased-how
-            (on ,(- heard-end 1/4) ,(- heard-end 1/8) ,eased-how ,m)))) here)
-  (if (is kind 'switch)
-    (step (scene-in-the-middle (scene-middle (eval (nth m 1) here) (floor (/ n 2)) n here) eased-how
-            '(on ,(- n 1) ,n ,eased-how ,m)) here)
-  (if (is kind 'finale)
-    (step '(where ,(if (ed-about-stairs)
-                     "................|................|................|................|................|................|................|........x-------"
-                     "................|................|................|........x-------") ,eased-how ,m) here)
-  (if (is kind 'assault)
-    (step '(where ,(pick "x---....x-..x-x-|....x---..x-x---" "..x-x-....x---..|x-x-..x-....x-x-" "x-..x-..x-..x---|........x-x-x-x-") ,eased-how ,m) here)
-    (eval m here))))))
-; Where the middle of `n` bars ends: with bar `i`, or the first after it that
-; the hand has cut no stairs in the end of; none before the last: 0.
-(op scene-middle (kinds i n there) here
-  (if (< (- n 1) i) 0
-    (if (scene-has-stairs (ed-bar-moves kinds i n there)) (scene-middle kinds (+ i 1) n there) i)))
-(op scene-in-the-middle (ends how m) here
-  (if (= ends 0) m '(on ,(- ends 1/2) ,ends ,how ,m)))
-; Whether one of a bar's moves is a flight of stairs that goes past its half.
-(op scene-has-stairs (moves) here
-  (< 0 (eval '(+ 0 ,@(each k (count moves) (scene-is-stairs (nth moves k)))) here)))
-(op scene-is-stairs (mv) here
-  (let kind (nth mv 1))
-  (* (< 8 (+ (ed-field mv 2) (ed-field mv 3)))
-     (+ (is kind 'staircase) (is kind 'climbing) (is kind 'falling) (is kind 'doubled) (is kind 'broken) (is kind 'stairs))))
-; The hearing of `m` as far into the song as this is: plainly the first
-; two times, then by the song's order of changes (the editor's
-; `developing`), counted on across the scenes by where the song has got to,
-; one hearing every two of its lengths.
-(op developed (scale 'm) here
-  (step '(developing changing ,(+ 1 (floor (/ (the now here) (* 2 scale)))) ,scale ,m) here))
-; Its last two bars running down to a stop.
-(op scene-stops ('m) here
-  (let n (the bars here))
-  (step '(on ,(- n 2) ,n brake ,m) here))
 ; ---- The lines a scene adds to the world's ----
-; The editor cuts the drums as the scene asks: in a switch and a finale the
-; world's own gesture is placed over its ordinary cutting; a build closes in
-; as the song's builds do; an assault is the editor's alone, since there the
-; band answers each kind of cut; a relief is let be; a tape ending unwinds.
-; Two songs in three play an assault on a copy: the break as it was cut,
-; printed on worse tape, and that cut again. (A copy is four bars: it goes
-; round, or there is nothing left to cut at the scene's end.)
-(op scene-drums (kind how d edit) here
-  (if (is d 0) '(lines)
-  (if (is kind 'open)
-    (if (is how 'fade) '(lines (drums (build 4 ,d))) '(lines (drums (cut-up cutting ,d))))
-  (if (is kind 'close)
-    (if (is how 'fade) '(lines (drums (leave 4 ,d)))
-    (if (is how 'tape) '(lines (drums (unwinding ,d)))
-      '(lines (drums (cut-up cutting ,d)))))
-  (if (is kind 'relief) '(lines (drums ,d))
-  (if (is kind 'assault) '(lines (drums (cut-up cutting ,(pick d '(loop (dub ,(pick 0.5 0.7 0.9) (cuts-printed cutting ,d))) '(loop (dub ,(pick 0.6 0.8) (cuts-printed cutting ,d)))))))
-  (if (scene-cut-here kind) '(lines (drums (develop ,kind ,edit (cuts cutting ,d))))
-    '(lines (drums (cut-up cutting ,d))))))))))
-; The kinds of scene the world's own cut is placed in.
-(op scene-cut-here (kind) here
-  (if (is kind 'switch) 1 (is kind 'finale)))
-; (A drop that was added to a short song has the printed theme whole.)
-(op scene-deck (kind how edit) here
-  (if (is how 'said) '(lines (deck (loop tape)))
-  (if (is kind 'switch) '(lines (deck (scene-chopped tape)))
-  (if (is kind 'assault) '(lines (deck (scene-stabbed tape)))
-  (if (is kind 'finale) '(lines (deck (loop tape)))
-  (if (is kind 'build) '(lines (deck (develop build ,edit (far (loop tape)))))
-  (if (is kind 'close) (if (is how 'tape) '(lines (deck (scene-stops (loop tape)))) '(lines))
-    '(lines))))))))
 ; Into a much hotter scene some of those who are playing drop out for its
 ; last beats, or everyone holds their breath (where there are three of them at
 ; least: one or two alone only seem to have stopped); now and then the drums go
@@ -182,137 +41,13 @@
 ; Whether `who` has one of these lines.
 (op scene-there (who lines k) here
   (if (< (count lines) k) 0 (if (is (called (nth lines k)) who) 1 (scene-there who lines (+ k 1)))))
-; Everyone stops dead on the last bar of a cut ending.
-(op scene-air (kind how) here
-  (if (is kind 'close) (if (is how 'cut) '(lines (breath 4)) '(lines)) '(lines)))
-; ---- Everybody hears the drums ----
-; Where the tape is cut hard, a line that does not listen yet is made to:
-; the bass by `sub-under`, the others by `band-under`. What only holds a
-; chord in the background goes on holding it.
-(op scene-hears (lines) here '(lines ,@(each k (count lines) (scene-heard (nth lines k)))))
-(op scene-heard (line) here
-  (let who (called line))
-  (let what (nth line 1))
-  (let word (if (< (count what) 1) 'loop (called what)))
-  (if (+ (is who 'held) (is who 'pad) (is who 'drone) (is who 'kick) (is who 'deck)
-         (is word 'sub-under) (is word 'band-under) (is word 'where) (is word 'kick-under)) line
-    (if (is who 'bass) '(bass (sub-under drums ,what)) '(,who (band-under drums ,what)))))
-(op scene-cut-hard (kind) here
-  (if (is kind 'build) 1 (if (is kind 'switch) 1 (if (is kind 'assault) 1 (is kind 'finale)))))
-; ---- The one flight to follow ----
-; It is `first` in the first ride or drop there is room for it in, and comes
-; `again` in the finale, on the finale's own break both times (the editor's
-; `flown`), the bass going with it.
-(op scene-flown (flight lines) here
-  (if (+ (is flight 'none) (< (count lines) 1)) lines
-    '(lines (drums (flown ,flight ,(kit 'finale 'plain) ,(nth (nth lines 1) 1))))))
-(op scene-climbs (flight lines) here '(lines ,@(each k (count lines) (scene-climber flight (nth lines k)))))
-(op scene-climber (flight line) here
-  (if (is (called line) 'bass) '(bass (up-with-it ,flight ,(nth line 1))) line))
-; Which scene of a form has it first: 0 for none.
-(op scene-flight-at (all k bpm meter) here
-  (if (< (count all) k) 0
-    (if (scene-has-room (nth all k) bpm meter) k (scene-flight-at all (+ k 1) bpm meter))))
-(op scene-has-room (one bpm meter) here
-  (let kind (nth one 1))
-  (* (+ (is kind 'ride) (is kind 'switch) (is kind 'assault)) (< 4 (scene-bars kind (eval (nth one 3) here) bpm meter))))
 ; ---- A scene, and the song's scenes in turn ----
-; (Over the other chords the world's lines are reworded; a finale still
-; says the theme itself.)
-(op scene-section (kind how secs on-chords bpm meter edge flight) here
-  (let bars (scene-bars kind secs bpm meter))
-  (let edit (cut kind))
-  (let drums (scene-flown flight (scene-drums kind how (kit kind how) edit)))
-  (let deck (scene-deck kind how edit))
-  (let heard (if (scene-cut-hard kind) (scene-hears (plays kind how)) (plays kind how)))
-  (let lines (if (is flight 'none) heard (scene-climbs flight heard)))
-  (let all '(lines ,@drums ,@deck ,@lines ,@(scene-air kind how)))
-  ; (No two songs' scenes of a kind quite as hot; never a round number, so
-  ; it is written as a decimal. The finale is the hottest of them all, and
-  ; moves no further than that allows.)
-  (let warmth (+ (scene-heat kind how) (/ (if (is kind 'finale) (pick -1 0 1) (pick -7 -6 -4 -3 -2 -1 1 2 3 4 6 7)) 100)))
-  '(section ,bars ,(scene-role kind how) ,(if (< 1 warmth) 1 warmth) (over ,on-chords)
-     ,@(scene-edge edge all)
-     ,@(if (is on-chords 'way) all
-         (if (is kind 'finale) (reword all (way other-way) (deep other-deep))
-           (reword all (way other-way) (theme other-theme) (deep other-deep))))))
-; The scenes of `(form)`: a bridge stands on the other chords, and after a
-; bridge that is `gone` everything does.
-(op scenes (bpm meter) here
-  (let all (scene-enough (form)))
-  (scene-walk all 1 'way bpm meter 0 (scene-flight-at all 1 bpm meter)))
 ; Nobody waits long for the next drop. Between two of them there are two
 ; scenes at the most (a ride goes first, then the relief where a bridge is
 ; the air already), and no more than some 24 seconds.
 (op scene-kind (all k) here (nth (nth all k) 1))
-(op scene-secs (all k) here (eval (nth (nth all k) 3) here))
-(op scene-drops (kind) here (+ (is kind 'switch) (is kind 'assault) (is kind 'finale)))
-; The drop before scene `k`, and the one after it: 0 for none.
-(op scene-drop-before (all k) here
-  (if (< k 2) 0 (if (scene-drops (scene-kind all (- k 1))) (- k 1) (scene-drop-before all (- k 1)))))
-(op scene-drop-after (all k) here
-  (if (< (count all) (+ k 1)) 0 (if (scene-drops (scene-kind all (+ k 1))) (+ k 1) (scene-drop-after all (+ k 1)))))
-; How long it is between scenes `a` and `b`, and whether a `kind` is there.
-(op scene-between (all a b) here
-  (if (< (+ a 1) b) (+ (scene-secs all (+ a 1)) (scene-between all (+ a 1) b)) 0))
 (op scene-has (all a b kind) here
   (if (< (+ a 1) b) (if (is (scene-kind all (+ a 1)) kind) 1 (scene-has all (+ a 1) b kind)) 0))
-(op scene-in-gap (all k) here
-  (if (scene-drops (scene-kind all k)) 0 (* (< 0 (scene-drop-before all k)) (< 0 (scene-drop-after all k)))))
-(op scene-too-many (all k) here
-  (if (scene-in-gap all k)
-    (scene-goes (scene-kind all k) all (scene-drop-before all k) (scene-drop-after all k)) 0))
-(op scene-goes (kind all a b) here
-  (if (< (- b a) 4) 0
-    (if (is kind 'ride) 1 (if (is kind 'relief) (scene-has all a b 'bridge) 0))))
-(op scene-thinned (all) here
-  '(scenes ,@(scene-kept all 1)))
-(op scene-kept (all k) here
-  (if (< (count all) k) '(scenes)
-    (if (scene-too-many all k) (scene-kept all (+ k 1)) '(scenes ,(nth all k) ,@(scene-kept all (+ k 1))))))
-(op scene-tight (all) here '(scenes ,@(each k (count all) (scene-tightened all k))))
-(op scene-tightened (all k) here
-  (let waited (if (scene-in-gap all k) (scene-between all (scene-drop-before all k) (scene-drop-after all k)) 0))
-  (if (< 24 waited)
-    '(scene ,(scene-kind all k) ,(nth (nth all k) 2) ,(floor (/ (* 24 (scene-secs all k)) waited)))
-    (nth all k)))
-; A form that comes out short has another drop, of the kind its last was not,
-; after a little air; never more waiting.
-(op scene-total (all k) here
-  (if (< (count all) k) 0 (+ (scene-secs all k) (scene-total all (+ k 1)))))
-(op scene-enough (all) here (scene-filled (scene-tight (scene-thinned all))))
-(op scene-filled (all) here
-  (if (< (scene-total all 1) 112) (scene-filled-at all (scene-last-drop all)) all))
-(op scene-filled-at (all d) here
-  (if (< d 1) all
-    (scene-filled '(scenes ,@(scene-take all d 1) (scene relief plain 9)
-      (scene ,(if (is (scene-kind all d) 'assault) 'switch 'assault) said 13)
-      ,@(scene-take all (count all) (+ d 1))))))
-; The last drop there is before the finale.
-(op scene-last-drop (all) here (scene-drop-before all (scene-finale-at all (count all))))
-(op scene-finale-at (all k) here
-  (if (< k 1) 0 (if (is (scene-kind all k) 'finale) k (scene-finale-at all (- k 1)))))
-; Scenes `from` to `to` of a form, as a form.
-(op scene-take (all to from) here
-  (if (< to from) '(scenes) '(scenes ,(nth all from) ,@(scene-take all to (+ from 1)))))
-(op scene-walk (all k on-chords bpm meter bridged flight-at) here
-  (if (< (count all) k) '(sections)
-    (scene-next all k (nth all k) on-chords bpm meter bridged flight-at)))
-; (A finale that comes back to its own chords after a bridge is told so: it
-; comes `home`, and the world may bring back the bridge's tune, over home's
-; chords. After a bridge that is `gone` nobody is home.)
-(op scene-next (all k one on-chords bpm meter bridged flight-at) here
-  (let kind (nth one 1))
-  (let how (if (* bridged (is (nth one 1) 'finale) (is on-chords 'way)) 'home (nth one 2)))
-  (let now-bridged (if (is kind 'bridge) 1 bridged))
-  (let secs (eval (nth one 3) here))
-  (let next (if (< k (count all)) (nth all (+ k 1)) '(scene close plain 0)))
-  (let climb (- (scene-heat (nth next 1) (nth next 2)) (scene-heat kind how)))
-  (let now-on (if (is kind 'bridge) 'other-way on-chords))
-  (let later-on (if (is how 'gone) 'other-way on-chords))
-  (let flight (if (= k flight-at) 'first (if (is kind 'finale) 'again 'none)))
-  '(sections ,(scene-section kind how secs now-on bpm meter (< 0.12 climb) flight)
-     ,@(scene-walk all (+ k 1) later-on bpm meter now-bridged flight-at)))
 ; ---- Songs that write themselves ----
 ; A form's scenes as the parts they are played in: a drop is twice eight bars,
 ; `lands` and `leaves` (or eight, `at-once`), a finale `against` and `whole`;
@@ -348,9 +83,6 @@
   (if (is kind 'finale) (if (is how 'against) 0.95 0.99)
     (+ (if (is kind 'ride) 0.52 (if (is kind 'build) 0.62 (if (is kind 'close) 0.35 (scene-heat kind how))))
        (/ (pick -4 -3 -2 -1 1 2 3 4) 100)))))
-; Whether a word is said anywhere in it.
-(op names-it (m what) here (if (count m) (names-any m what 1) (is m what)))
-(op names-any (m what k) here (if (< (count m) k) 0 (if (names-it (nth m k) what) 1 (names-any m what (+ k 1)))))
 ; Whether any part is of this kind, or goes so.
 (op scene-any (parts what) here (scene-any-from parts what 1))
 (op scene-any-from (parts what k) here
@@ -399,11 +131,3 @@
     (if (= k from) '(several (s ride again 8) (s ,(if (scene-first-is parts 1 'switch) 'assault 'switch) at-once 8) ,one) one)) parts))
 (op scene-first-is (parts k kind) here
   (if (scene-hard (nth parts k)) (is (nth (nth parts k) 1) kind) (scene-first-is parts (+ k 1) kind)))
-; What stands at the head of every song of ours: its pace, its key, its hall and
-; its band. (The words are the book's and the world's own.)
-(op scene-setting (bpm meter swung) here
-  '(s (style ,dialect) (bpm ,bpm) ,(a-key) (swing ,swung) (seed ,(between 1 9999))
-    (hall ,(pick 1.2 1.8 2.6 3.4) ,(pick 0.7 1 1.4)) (press ,(pick 3 2.0 3.5) ,(pick 0.4 0.2 0.56))
-    (meter ,meter) ,(a-world) ,(a-band bpm)))
-; A tape or a tune that nobody has cut yet: eight bars.
-(op scene-uncut () here '(b ,@(each k 8 '(bar 1 2 3 4))))

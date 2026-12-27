@@ -1,4 +1,4 @@
-(use "scene") (use "editor") (use "rewriting") (use "splicing") (use "world-dark")
+(use "rewriting") (use "splicing") (use "world-dark")
 
 (phrase way (chords (7 1 seven) (5 1 seven) (5 1 seven) (6 1) (7 1 seven) (5 1 seven)
   (5 1 seven) (6 1)))

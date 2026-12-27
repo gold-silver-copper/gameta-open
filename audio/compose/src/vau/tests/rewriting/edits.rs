@@ -24,7 +24,6 @@ const BREAK: &str = "(seq run run run run)";
 const CHORDS: &str = "(chords (1 1) (4 1) (6 1) (5 1))";
 const RULE: &str = "(then (in-bar 2 (stuttered 2)) (in-bar 3 (rolled 4)))";
 const SCENE: &str = "(section 8 full 0.6 (over way) (drums (loop groove)) (lead (loop theme)))";
-const HALVED: &str = "(section 8 full 0.6 (drums (half-time (seq (loop groove)))) (lead theme))";
 
 /// Each edit as it is said, and what it is done to.
 const EDITS: &[(&str, &str)] = &[
@@ -70,9 +69,6 @@ const EDITS: &[(&str, &str)] = &[
     ("replied", TUNE),
     ("(back-to other)", TUNE),
     ("(home-in 2 other)", TUNE),
-    ("wider", SHAPE),
-    ("narrower", SHAPE),
-    ("(shape-spread 2)", SHAPE),
     ("turned-round", SHAPE),
     ("(traded 1 3)", SHAPE),
     ("(said-twice 2)", SHAPE),
@@ -80,7 +76,6 @@ const EDITS: &[(&str, &str)] = &[
     ("(harmonised-in-triads theme 2)", CHORDS),
     ("(harmonised-closely theme 2)", CHORDS),
     ("(dread theme 2)", CHORDS),
-    ("(harmonised-over 2 theme 2)", CHORDS),
     ("brought-home", CHORDS),
     ("homeward", CHORDS),
     ("(against way)", TUNE),
@@ -91,7 +86,6 @@ const EDITS: &[(&str, &str)] = &[
     ("(the-rhythm-of theme)", RIFF),
     ("half-timed", BEAT),
     ("full-timed", BEAT),
-    ("(filled 1)", BEAT),
     ("(snared \"X---\")", BEAT),
     ("(piece-at 2 \"aaaa\")", CUT),
     ("(stuttered 3)", CUT),
@@ -118,7 +112,6 @@ const EDITS: &[(&str, &str)] = &[
     ("retrograde", BAR),
     ("last-first", TUNE),
     ("(late-by 1)", TUNE),
-    ("(on-roots way)", TUNE),
     ("holes", RIFF),
     ("(anew (moved 0) (moved 1))", TUNE),
     ("longer", SCENE),
@@ -132,8 +125,6 @@ const EDITS: &[(&str, &str)] = &[
     ("(as-a still)", SCENE),
     ("(joined-by (upper (loop theme)))", SCENE),
     ("(left-by drums)", SCENE),
-    ("(half-paced drums)", SCENE),
-    ("(full-paced drums)", HALVED),
     ("(welcoming guests)", SCENE),
     ("let-go", SCENE),
     ("(recut blades)", BREAK),

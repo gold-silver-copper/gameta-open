@@ -246,7 +246,6 @@
   (let parts (scene-grown (scene-parts (mashcore-form (= meter 7/8)) bar-secs (= meter 7/8)) bar-secs))
   '(page
     (use "scene")
-    (use "editor")
     (use "rewriting")
     (use "splicing")
     (phrase way ,(eval '(chorded-twice ,the-tune ,turn 0) here))

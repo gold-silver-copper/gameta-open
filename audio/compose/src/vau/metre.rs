@@ -55,15 +55,12 @@ pub fn refitted(now: &Node, first: &Node, keep: f64) -> Result<Node, Node> {
 fn refit(n: &Node, keep: f64) -> Node {
     match n.list() {
         Some(l) if n.head() == Some("tune") => match (lost(n, keep), l.split_first()) {
-            (Some(_), Some((head, notes))) => Node {
-                at: n.at.clone(),
-                form: Form::List(
-                    std::iter::once(head.clone())
-                        .chain(bar_by_bar(notes, keep))
-                        .collect::<Vec<Node>>()
-                        .into(),
-                ),
-            },
+            (Some(_), Some((head, notes))) => n.saying(Form::List(
+                std::iter::once(head.clone())
+                    .chain(bar_by_bar(notes, keep))
+                    .collect::<Vec<Node>>()
+                    .into(),
+            )),
             _ => n.clone(),
         },
         Some(l) if n.head() != Some("use") => {
@@ -71,16 +68,8 @@ fn refit(n: &Node, keep: f64) -> Node {
                 Form::Text(t) => Form::Text(strokes(t, keep).into()),
                 _ => refit(x, keep).form,
             };
-            let all: Vec<Node> = (l.iter())
-                .map(|x| Node {
-                    at: x.at.clone(),
-                    form: part(x),
-                })
-                .collect();
-            Node {
-                at: n.at.clone(),
-                form: Form::List(all.into()),
-            }
+            let all: Vec<Node> = (l.iter()).map(|x| x.saying(part(x))).collect();
+            n.saying(Form::List(all.into()))
         }
         _ => fit(n, keep),
     }
@@ -159,19 +148,13 @@ fn fit(n: &Node, keep: f64) -> Node {
     let Some(l) = n.list().filter(|_| n.head() != Some("use")) else {
         return n.clone();
     };
-    let list = |l: Vec<Node>| Node {
-        at: n.at.clone(),
-        form: Form::List(l.into()),
-    };
+    let list = |l: Vec<Node>| n.saying(Form::List(l.into()));
     if let (Some("tune"), Some((head, notes))) = (n.head(), l.split_first()) {
         let sung = tune(notes, BEATS * (1.0 - keep), 16).unwrap_or_else(|| notes.to_vec());
         return list(std::iter::once(head.clone()).chain(sung).collect());
     }
     let struck = |x: &Node| match &x.form {
-        Form::Text(t) => Node {
-            at: x.at.clone(),
-            form: Form::Text(strokes(t, keep).into()),
-        },
+        Form::Text(t) => x.saying(Form::Text(strokes(t, keep).into())),
         _ => fit(x, keep),
     };
     list(l.iter().map(struck).collect())

@@ -6,6 +6,7 @@
 
 mod basics;
 mod bass808;
+mod blown;
 mod brass;
 mod cello;
 mod clavinet;
@@ -18,7 +19,6 @@ mod guitar;
 mod harpsichord;
 mod instruments;
 mod kitbody;
-mod lowend;
 mod measure;
 mod organ;
 mod parts;
@@ -34,15 +34,9 @@ mod tonewheels;
 mod wind;
 mod wobble;
 
-use crate::Tag;
 use crate::White;
 pub use crate::measure::{peak, rms};
 use std::f64::consts::TAU;
-
-/// The name `n` of a note (never 0).
-fn named(n: u32) -> Tag {
-    Tag::new(n).unwrap()
-}
 
 pub const RATE: f32 = 48_000.0;
 /// The rates the README names.
@@ -54,6 +48,26 @@ pub const CD_RATE: f32 = 44_100.0;
 /// Slice of `x` from `from` to `to` seconds at [`CD_RATE`], clamped to `x.len()`.
 pub fn span(x: &[f32], from: f32, to: f32) -> &[f32] {
     &x[(from * CD_RATE) as usize..((to * CD_RATE) as usize).min(x.len())]
+}
+
+/// From `from` to `to` seconds of `x` at [`RATE`].
+pub fn part(x: &[f32], from: f32, to: f32) -> &[f32] {
+    &x[(from * RATE) as usize..((to * RATE) as usize).min(x.len())]
+}
+
+/// How `loud` (dB) each of `keys` is, none `most` dB louder or softer than the
+/// next.
+pub fn assert_even(
+    keys: std::ops::RangeInclusive<u8>,
+    most: f32,
+    loud: impl Fn(f32) -> f32,
+) -> Vec<f32> {
+    let all: Vec<f32> = keys.clone().map(|n| loud(f32::from(n))).collect();
+    for (key, w) in keys.zip(all.windows(2)) {
+        let step = w[1] - w[0];
+        assert!(step.abs() < most, "{step} dB after key {key}");
+    }
+    all
 }
 
 /// RMS level in dBFS of `span(x, from, to)`.
@@ -308,7 +322,6 @@ fn no_block_allocates_while_it_processes() {
     let mut guitar = Guitar::for_node(
         r,
         GuitarPatch {
-            octave: 0.5,
             vibrato: (5.0, 0.3),
             glide: 0.05,
             ..GuitarPatch::RHYTHM
@@ -408,7 +421,7 @@ fn no_block_allocates_while_it_processes() {
                 None,
             );
         }
-        nylon.knock(0.8, 1.0);
+        nylon.play(Pluck::Golpe, 220.0, 0.8, 1, None);
         for (k, how) in [Stroke::Note, Stroke::Roll, Stroke::Dead, Stroke::Still]
             .into_iter()
             .enumerate()
@@ -468,22 +481,21 @@ fn no_block_allocates_while_it_processes() {
                     firm: 1.0,
                 };
                 pluck = crate::cello::Pluck::new(2.0);
-                let breath = [Breath::Long, Breath::Slur, Breath::Rip, Breath::Fall];
+                let breath = [Breath::Long, Breath::Slur];
                 brass.play(
-                    breath[key as usize % 4],
+                    breath[key as usize % 2],
                     110.0 * (1.0 + key as f32),
                     0.7,
                     2500,
                 );
-                let blowing = [Blowing::Long, Blowing::Slur, Blowing::Cut, Blowing::Flutter];
                 reed.play(
-                    blowing[key as usize % 4],
+                    breath[key as usize % 2],
                     262.0 * (1.0 + 0.2 * key as f32),
                     0.7,
                     2500,
                 );
                 jet.play(
-                    blowing[key as usize % 4],
+                    breath[key as usize % 2],
                     440.0 * (1.0 + 0.3 * key as f32),
                     0.7,
                     2500,

@@ -1,17 +1,13 @@
-//! Example line-ups. The order of declarations within a chair is the
-//! order of spill. No seat knows which writer supplied the line.
+//! Whoever is named, given a seat.
 use super::cello::CelloPlayer;
-use super::genre::{Palette, Sound};
-use super::tape::TapePlayer;
-use ::synth::instruments::Kind;
-
-use super::{Band, GuitarPlayer, KitPlayer, ListedPlayer, PadPlayer, WobblePlayer};
+use super::genre::Sound;
+use super::{Band, GuitarPlayer, ListedPlayer, PadPlayer, WobblePlayer};
 use crate::pattern::form::Line;
 use crate::pattern::score::{Desk, Strip};
 use ::synth::fx::desk::{Space, Track};
 use ::synth::instruments::{
-    Kind::*,
-    node::{self, band, eight, guitar, kit, pad, wobble},
+    Kind::{self, *},
+    node::{self, band, cello, pad},
 };
 
 pub fn plain_desk() -> Desk {
@@ -24,193 +20,6 @@ pub fn plain_desk() -> Desk {
         room_return: Line::new(),
         room_decay: Line::new(),
         level: Line::new(),
-    }
-}
-
-fn strip(level: f32, room: Option<f32>) -> Strip {
-    Strip::plain(Track {
-        level,
-        room,
-        ..Track::LOW
-    })
-}
-
-fn placed_strip(level: f32, pan: f32, width: f32, room: Option<f32>) -> Strip {
-    Strip::plain(Track {
-        level,
-        pan: pan.clamp(-0.65, 0.65),
-        width: width.clamp(0.75, 1.45),
-        room,
-        ..Track::LOW
-    })
-}
-
-pub fn electric() -> Band {
-    let guitar = |role, name, preset: node::GuitarPreset, takes| GuitarPlayer {
-        role,
-        name,
-        guitar: node::Guitar::with(preset.patch).tuned(26.0),
-        takes,
-    };
-    Band::with_desk("electric", plain_desk())
-        .seat(KitPlayer::new(kit::TIGHT, 1), strip(-3.0, None))
-        .seat(guitar(Bass, "bass", guitar::BASSGTR, 1), strip(-4.0, None))
-        .seat(
-            guitar(Chords, "rhythm", guitar::THALL, 2),
-            strip(-5.0, None),
-        )
-        .seat(
-            guitar(Lead, "lead", guitar::LEAD, 1),
-            strip(-6.0, Some(-12.0)),
-        )
-        .seat(
-            PadPlayer {
-                role: Pad,
-                name: "pad",
-                setting: pad::DARK.pad,
-            },
-            strip(-13.0, Some(-8.0)),
-        )
-        .seat(
-            guitar(Colour, "colour", guitar::LEAD, 1),
-            strip(-9.0, Some(-10.0)),
-        )
-}
-
-pub fn electronic() -> Band {
-    let pad = |role, name| PadPlayer {
-        role,
-        name,
-        setting: pad::DARK.pad,
-    };
-    let bass = |role, name, preset| WobblePlayer {
-        role,
-        name,
-        preset,
-        vowel: None,
-    };
-    Band::with_desk("electronic", plain_desk())
-        .seat(KitPlayer::new(kit::TR909, 1), strip(-3.0, None))
-        .seat(bass(Bass, "sub", wobble::WOBBLE), strip(-3.0, None))
-        .seat(bass(Chords, "growl", wobble::GROWL), strip(-4.0, None))
-        .seat(pad(Chords, "upper chords"), strip(-8.0, Some(-10.0)))
-        .seat(pad(Lead, "lead"), strip(-6.0, Some(-9.0)))
-        .seat(pad(Pad, "pad"), strip(-9.0, Some(-10.0)))
-        .seat(pad(Colour, "colour"), strip(-10.0, Some(-8.0)))
-        .seat(
-            ListedPlayer {
-                role: Colour,
-                name: "sweep",
-                recipe: node::Riser::new(node::riser::NOISE),
-                pitch: Some(node::Riser::PITCH),
-            },
-            strip(-14.0, Some(-10.0)),
-        )
-}
-
-pub fn eight_oh_eight() -> Band {
-    let keys = |role, name| ListedPlayer {
-        role,
-        name,
-        recipe: node::Grand::new(),
-        pitch: None,
-    };
-    Band::with_desk("808", plain_desk())
-        .seat(KitPlayer::new(kit::TR808, 1), strip(-4.0, None))
-        .seat(
-            ListedPlayer {
-                role: Bass,
-                name: "808",
-                recipe: node::Eights::new(eight::PLAIN),
-                pitch: Some(node::Eights::PITCH),
-            },
-            strip(-3.0, None),
-        )
-        .seat(keys(Chords, "piano"), strip(-6.0, Some(-14.0)))
-        .seat(keys(Lead, "keys"), strip(-5.0, Some(-12.0)))
-        .seat(
-            PadPlayer {
-                role: Pad,
-                name: "pad",
-                setting: pad::WARM.pad,
-            },
-            strip(-9.0, Some(-10.0)),
-        )
-        .seat(keys(Colour, "colour"), strip(-10.0, Some(-12.0)))
-}
-
-impl Palette {
-    /// A shuffle bag per chair with organic stereo stage placement and subtle
-    /// continuous timbre nuance per seed. Each successive block of N seeds
-    /// hears all N choices, and adding a choice affects no other chair.
-    pub(super) fn draw(&self, seed: u64) -> Band {
-        let mut band = Band::with_desk(self.name, plain_desk());
-        let mut stage_rng = seed::Rng::stream(seed, seed::from_text("stage"), 0);
-        let flip = if stage_rng.chance(0.5) { 1.0f32 } else { -1.0 };
-        let spread = stage_rng.range(0.72, 1.35);
-        for (role, choices, level, base_pan, width, room) in [
-            (Drums, self.drums, -3.0, 0.0, 1.0, None),
-            (Bass, self.bass, -3.0, 0.0, 0.9, None),
-            (
-                Chords,
-                self.chords,
-                -6.0,
-                -0.25 * flip * spread,
-                1.18,
-                Some(-16.0),
-            ),
-            (
-                Lead,
-                self.lead,
-                -6.0,
-                0.20 * flip * spread,
-                1.14,
-                Some(-12.0),
-            ),
-            (
-                Pad,
-                self.pad,
-                -12.0,
-                -0.12 * flip * spread,
-                1.35,
-                Some(-9.0),
-            ),
-            (
-                Colour,
-                self.colour,
-                -10.0,
-                0.36 * flip * spread,
-                1.24,
-                Some(-10.0),
-            ),
-        ] {
-            if choices.is_empty() {
-                continue;
-            }
-            let n = choices.len() as u64;
-            let index = seed.saturating_sub(1);
-            let mut rng = seed::Rng::stream(index / n, seed::from_text("chairs"), role as u64);
-            let mut bag = choices.to_vec();
-            rng.shuffle(&mut bag);
-            if let Some(sound) = bag.get((index % n) as usize) {
-                let jitter = if matches!(role, Drums | Bass) {
-                    0.0
-                } else {
-                    stage_rng.range(-0.07, 0.07)
-                };
-                let out = placed_strip(level, base_pan + jitter, width, room);
-                band = sound.seat(band, role, out, seed);
-            }
-        }
-        band.seat(
-            ListedPlayer {
-                role: Colour,
-                name: "noise riser",
-                recipe: node::Riser::new(node::riser::NOISE),
-                pitch: Some(node::Riser::PITCH),
-            },
-            placed_strip(-13.0, 0.0, 1.25, Some(-10.0)),
-        )
     }
 }
 
@@ -231,12 +40,13 @@ impl Sound {
                 )
             };
         }
+        let bowed = |name, preset| CelloPlayer {
+            role,
+            name,
+            preset,
+            seed: seed as u32,
+        };
         match self {
-            Kit(k) => band.seat(KitPlayer::new(k, seed), out),
-            Reel(k, mut edits) => {
-                edits.seed = seed::mix(seed, edits.seed);
-                band.seat(TapePlayer::new(k, edits), out)
-            }
             Wub(p) | Formant(p, _) => {
                 let vowel = match self {
                     Formant(_, v) => Some((v, seed)),
@@ -265,7 +75,11 @@ impl Sound {
                             role,
                             setting: pad::DARK.pad,
                         },
-                        strip(-9.0, Some(-12.0)),
+                        Strip::plain(Track {
+                            level: -9.0,
+                            room: Some(-12.0),
+                            ..Track::LOW
+                        }),
                     )
                 } else {
                     band
@@ -298,17 +112,11 @@ impl Sound {
                 },
                 out,
             ),
-            Violin => band.seat(CelloPlayer::violin(role, "violin").seed(seed as u32), out),
-            Viola => band.seat(CelloPlayer::viola(role, "viola").seed(seed as u32), out),
-            Cello => band.seat(CelloPlayer::cello(role, "cello").seed(seed as u32), out),
-            Upright => band.seat(
-                CelloPlayer::bass(role, "double bass").seed(seed as u32),
-                out,
-            ),
-            BowedLow => band.seat(
-                CelloPlayer::new(role, "bowed low", node::cello::BOWED_LOW).seed(seed as u32),
-                out,
-            ),
+            Violin => band.seat(bowed("violin", cello::VIOLIN), out),
+            Viola => band.seat(bowed("viola", cello::VIOLA), out),
+            Cello => band.seat(bowed("cello", cello::CELLO), out),
+            Upright => band.seat(bowed("double bass", cello::BASS), out),
+            BowedLow => band.seat(bowed("bowed low", cello::BOWED_LOW), out),
             Lute(p) => row!(p.name, node::Lutes::new(p), Some(node::Lutes::PITCH)),
             Bars(p) => row!(p.name, node::Bars::new(*p), Some(node::Bars::PITCH)),
             Clavinet => row!(
@@ -358,7 +166,6 @@ impl Sound {
                 Some(node::Hands::PITCH)
             ),
             Wood(p) => row!(p.name, node::Woodwind::new(p), Some(node::Woodwind::PITCH)),
-            Nylon => row!("nylon guitar", node::Nylon::new(), Some(node::Nylon::PITCH)),
             Hand(p) => row!(p.name(), node::Hands::new(p), Some(node::Hands::PITCH)),
             Sitar => row!(
                 "sitar",

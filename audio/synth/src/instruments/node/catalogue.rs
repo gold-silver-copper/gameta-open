@@ -10,7 +10,7 @@
 
 use super::Listed;
 use super::{
-    AcidSynth, ChipDrums, Clavinet, FmSynth, Gabber, Grand, Hands, Harpsichord, ModelKit, Modelled, Nylon, PipePads,
+    AcidSynth, ChipDrums, Clavinet, FmSynth, Gabber, Grand, Hands, Harpsichord, ModelKit, Modelled, PipePads,
     PipePedal, Riser, Supersaws, Tines, Tonewheels, WaveSynth, gabber, modelled, riser,
 };
 use super::{
@@ -283,8 +283,7 @@ impl Entry for Own<Guitar> {
     }
     fn hits(&self) -> Vec<&'static str> {
         vec![
-            "picked", "dead", "harmonic", "bend", "slide", "up", "tremolo", "finger", "muted",
-            "legato",
+            "picked", "harmonic", "up", "tremolo", "muted", "legato",
         ]
     }
     fn ports(&self) -> &'static [PortSpec] {
@@ -497,7 +496,7 @@ pub fn catalogue() -> Vec<Box<dyn Entry>> {
         (Chip::new(*p), p.name, p.says, p.kind)
     }));
     all.extend(rows(struck::LUTE_PRESETS, "Lutes", |p| {
-        (Lutes::new(*p), p.name, p.says, p.kind())
+        (Lutes::new(*p), p.name, p.says, p.kind)
     }));
     all.extend(rows(struck::STRUCK_PRESETS, "Bars", |p| {
         (Bars::new(*p), p.name, p.says, p.kind)
@@ -524,10 +523,6 @@ pub fn catalogue() -> Vec<Box<dyn Entry>> {
     }));
     all.extend(rows([Harpsichord::new()], "Harpsichord", |h| {
         (h, Harpsichord::NAME, Harpsichord::SAYS, Role::Chords)
-    }));
-    all.extend(rows([Nylon::new()], "Nylon", |g| {
-        let says = "a Spanish guitar under the fingers: plucked, strummed, rasgueado, golpe";
-        (g, "nylon guitar", says, Role::Chords)
     }));
     all.extend(rows([ChipDrums::new()], "ChipDrums", |d| {
         let says = "8-bit console noise percussion: short thump, snare, ticks";

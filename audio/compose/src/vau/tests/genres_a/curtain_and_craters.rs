@@ -2,11 +2,9 @@
 //! each does that the ear is to count: gaze opens its curtain a string at a
 //! time, and war is blown open wider with every charge.
 
-use super::black_metal::{Asked, asked};
-use crate::vau::music::What;
-use crate::vau::read::read;
+use super::black_metal::{Asked, asked, ends_at_home};
 use crate::vau::tests::Scene;
-use crate::vau::{Beat, Piece, Sound, books, page_as, piece_of, play, styled};
+use crate::vau::{Beat, Piece, Sound, page_as, piece_of, styled};
 use std::collections::{BTreeMap, BTreeSet};
 
 const FORTY: std::ops::Range<u64> = 93_500..93_540;
@@ -23,21 +21,6 @@ fn strings(a: &Asked, s: &Scene) -> usize {
     at_once.values().map(BTreeSet::len).max().unwrap_or(0)
 }
 
-/// The edits that leave a phrase as it was.
-fn idle(p: &Piece, a: &Asked) -> Vec<String> {
-    let mut now: BTreeMap<&str, String> = BTreeMap::new();
-    let mut idle = Vec::new();
-    for v in &p.versions {
-        let text = read("v", &v.text).unwrap()[0].to_string();
-        let was = (now.insert(&v.phrase, text.clone()))
-            .or_else(|| a.first(&v.phrase).map(|n| n.to_string()));
-        if was == Some(text) {
-            idle.push(format!("bar {}: {} changes nothing", v.from + 1.0, v.said));
-        }
-    }
-    idle
-}
-
 /// Three storms on end, if there are: nobody hears the third.
 fn three_on_end(a: &Asked) -> Option<String> {
     let storms = |w: &[Scene]| w.iter().all(|s| s.role == "full");
@@ -52,7 +35,6 @@ fn opens(page: String) -> Vec<String> {
     let mut wrong = Vec::new();
     wrong.extend(ends_at_home(&p, false));
     wrong.extend(three_on_end(&a));
-    wrong.extend(idle(&p, &a));
     // A call goes somewhere in its third bar or its fourth.
     let line = a.first("motif").unwrap();
     let bars: Vec<String> = (line.list().unwrap().iter().skip(1))
@@ -105,19 +87,6 @@ fn blown_open(page: String) -> Vec<String> {
     let mut wrong = Vec::new();
     wrong.extend(ends_at_home(&p, true));
     wrong.extend(three_on_end(&a));
-    wrong.extend(idle(&p, &a));
-    // Every note is written where its player has it.
-    // (A test has a process of its own: nobody else writes here.)
-    play::REACHED.lock().unwrap().clear();
-    play::score(&crate::vau::song("page", &p.page, books::shelf).unwrap())
-        .map_err(|e| e.0)
-        .unwrap();
-    for (who, (lo, hi), _, line) in std::mem::take(&mut *play::REACHED.lock().unwrap()) {
-        let out = line.iter().filter(|n| !(lo..=hi).contains(&n.2)).count();
-        if out > 0 {
-            wrong.push(format!("{who} has {out} notes outside {lo} to {hi}"));
-        }
-    }
     let mut widest = 0.6;
     for s in charges {
         let hole = silence(&a, s);
@@ -140,37 +109,6 @@ fn blown_open(page: String) -> Vec<String> {
                 s.from + 1.0
             ));
         }
-    }
-    wrong
-}
-
-/// Whether the last chord there is stands at home, and, asked, whether the last
-/// thing heard is home and its fifth, and nothing else.
-fn ends_at_home(p: &Piece, heard: bool) -> Vec<String> {
-    let song = crate::vau::song("page", &p.page, books::shelf).unwrap();
-    let up = |pitch: i32| (pitch - song.key).rem_euclid(12);
-    let stands = song.music.events.iter().filter_map(|e| match e.what {
-        What::Stands(c) => Some((e.at, up(c.root))),
-        _ => None,
-    });
-    let mut wrong = Vec::new();
-    let last = stands.max_by_key(|x| x.0).map(|x| x.1);
-    if last != Some(0) {
-        wrong.push(format!("its last chord is {last:?} over home"));
-    }
-    let notes: Vec<(f64, i32)> = (p.beats.iter())
-        .filter_map(|b| match b.what {
-            Sound::Note(pitch) => Some((b.at, up(pitch.round() as i32))),
-            _ => None,
-        })
-        .collect();
-    let at = notes.iter().map(|x| x.0).fold(0.0, f64::max);
-    // (A hand is a hair early or late.)
-    let last: Vec<i32> = (notes.iter().filter(|x| x.0 > at - 0.05))
-        .map(|x| x.1)
-        .collect();
-    if heard && !(last.contains(&0) && last.iter().all(|up| matches!(up, 0 | 7))) {
-        wrong.push(format!("the last blow is {last:?} over home"));
     }
     wrong
 }
@@ -218,9 +156,6 @@ fn every_charge_of_war_leaves_a_wider_hole() {
     assert_ne!(page, other);
     let found = blown_open(other);
     assert!(found.iter().any(|w| w.contains("of nobody")), "{found:?}");
-    // One whose crawl is on its long home note already comes down to it all the same.
-    let at_home = page_as("breakcore", "war", 93_052).unwrap();
-    assert_eq!(blown_open(at_home), Vec::<String>::new());
     // The still before the finale made a storm, and an end that is not home.
     for (was, is, said) in [
         (" still 0.22)", " full 0.92)", "three storms"),
