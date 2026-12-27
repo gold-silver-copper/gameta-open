@@ -125,8 +125,6 @@
         (horn (seq (rest ,(if eights 24 (if after-a-hole 12 8))) (low (free last-blow)) ,@(if eights '(s (rest 4)) (if after-a-hole '(s) '(s (rest 4))))))))
     blast))
   '(page
-    (use "scene")
-    (use "editor")
     (use "rewriting")
     (use "splicing")
     (use "world-war")

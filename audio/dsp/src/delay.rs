@@ -20,8 +20,8 @@ const GLIDE: f32 = 0.05;
 /// `PING` 0 keeps each side's repeats on its side; at 1 both inputs go in on
 /// the left and each repeat crosses to the other side (a ping-pong), between
 /// them a blend. `TIME` (seconds, up to [`LONGEST`]) glides to a new value
-/// over some 50 ms. What it gives is the repeats alone (mix it with
-/// [`crate::WetDry`], or send to it).
+/// over some 50 ms. What it gives is the repeats alone (send
+/// to it).
 #[derive(Clone, Debug)]
 pub struct Echo {
     rate: f32,

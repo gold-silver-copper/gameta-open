@@ -11,7 +11,7 @@ use super::super::{Beat, Piece, Sound, song};
 /// Songs of the world about one break.
 const SONGS: std::ops::Range<u64> = 84_000..84_016;
 
-const PAGE: &str = "(use \"editor\") (use \"rewriting\") (use \"splicing\")
+const PAGE: &str = "(use \"rewriting\") (use \"splicing\")
 (phrase amen (reel 150 0.3 (grid (kick \"X---------------\") (snare \"----X-------X---\"))))
 (phrase rush (reel 150 0.3 (grid (kick \"XXXXXXXXXXXXXXXX\"))))
 (phrase first-break (spliced amen (bar 1 2 3 4) (bar 1 2 3 4)))
@@ -102,8 +102,6 @@ fn an_edit_writes_what_it_does_to_the_beat_it_does_it_to() {
             "{edit}"
         );
     }
-    let worn = became("1", "break", "(worn-by 0.15)");
-    assert!(worn.starts_with("(spliced (reel 150 0.45 "), "{worn}");
     // (A copy is a tape nobody has cut, and need not say its bars.)
     let copy = became("1", "break", "(cut-half 1 backwards) (dubbed 0.6)");
     assert_eq!(
@@ -116,14 +114,6 @@ fn an_edit_writes_what_it_does_to_the_beat_it_does_it_to() {
         three,
         "(spliced amen (bar 1 (backwards 2) (backwards 3) 4) (bar 1 2 3 4))"
     );
-}
-
-#[test]
-fn a_rule_moves_on_and_finds_another_way() {
-    let on = became("1", "rule", "(shifted 7)");
-    assert_eq!(on, "(then (cut-half 1 (roll 2 1 0)))");
-    let by = became("1", "rule", "(shifted 1) (cut-by backwards)");
-    assert_eq!(by, "(then (cut-half 3 backwards))");
 }
 
 #[test]
@@ -399,7 +389,7 @@ fn no_cut_of_the_break_buzzes() {
 
 /// The worlds that write themselves, each with these numbers.
 fn worlds(numbers: &std::ops::Range<u64>) -> Vec<(&'static str, u64)> {
-    (["mashcore", "metal", "dark"].iter())
+    (["mashcore", "metal", "dark", "witch"].iter())
         .flat_map(|w| numbers.clone().map(|n| (*w, n)))
         .collect()
 }
@@ -450,7 +440,8 @@ fn no_edit_writes_what_was_there() {
     let mashcore = (84_000..84_040).map(|n| ("mashcore", n));
     let metal = (93_800..93_840).map(|n| ("metal", n));
     let dark = (93_900..93_940).map(|n| ("dark", n));
-    for (world, n) in mashcore.chain(metal).chain(dark) {
+    let witch = (94_000..94_040).map(|n| ("witch", n));
+    for (world, n) in mashcore.chain(metal).chain(dark).chain(witch) {
         let p = super::super::styled("breakcore", world, n).unwrap();
         // (Three times: away, home again, and let go of. A tune that has been
         // nowhere cannot come home.)
@@ -982,7 +973,7 @@ fn said_twice_alone(p: &Piece, s: &Song) -> (usize, Option<String>) {
     (all.len(), twice)
 }
 
-/// Whoever is left alone at the end of a dark song says nothing twice. (93079
+/// Whoever is left alone at the end of a dark song, or a witch's, says nothing twice. (93079
 /// did, as it was: its tune's third bar ended as her way home began.)
 #[test]
 fn nobody_left_alone_says_a_bar_twice() {
@@ -991,12 +982,64 @@ fn nobody_left_alone_says_a_bar_twice() {
     let s = song("page", page, shelf).unwrap_or_else(|e| panic!("{e}"));
     let (_, wrong) = said_twice_alone(&p, &s);
     assert!(wrong.unwrap().contains("bars 2 and 3"));
-    let (mut wrong, mut alone) = (Vec::new(), 0);
-    for n in 93_040..93_240 {
-        let (p, s) = played_in("dark", n);
-        let (bars, twice) = said_twice_alone(&p, &s);
-        alone += usize::from(bars > 0);
-        wrong.extend(twice.map(|w| format!("{n}: {w}")));
+    for world in ["dark", "witch"] {
+        let (mut wrong, mut alone) = (Vec::new(), 0);
+        for n in 93_040..93_240 {
+            let (p, s) = played_in(world, n);
+            let (bars, twice) = said_twice_alone(&p, &s);
+            alone += usize::from(bars > 0);
+            wrong.extend(twice.map(|w| format!("{n}: {w}")));
+        }
+        assert!(
+            wrong.is_empty() && alone >= 20,
+            "{world}, {alone} alone: {wrong:#?}"
+        );
     }
-    assert!(wrong.is_empty() && alone >= 20, "{alone} alone: {wrong:#?}");
+}
+
+/// The call of witch comes back three times at least, each time off a copy of the
+/// last copy; and the drums that burst out between strike twice as often a bar as
+/// those under it, some forty times in the maddest bar of four. No bell is over F#6.
+#[test]
+fn witch_comes_back_worse_and_bursts_out_between() {
+    let mut wrong = Vec::new();
+    for n in 94_000..94_040 {
+        let (p, s) = played_in("witch", n);
+        let copies: Vec<usize> = (p.versions.iter())
+            .filter(|v| v.phrase == "worn-call")
+            .map(|v| v.text.matches("(dub ").count())
+            .collect();
+        let a_bar = |role: &str| {
+            let of: Vec<_> = sections(&s).into_iter().filter(|x| x.0 == role).collect();
+            let struck = (p.beats.iter())
+                .filter(|b| b.who == "drums" && matches!(b.what, Sound::Kick | Sound::Snare))
+                .filter(|b| of.iter().any(|x| (x.2 - 1e-6..x.3 - 1e-6).contains(&b.at)));
+            struck.count() as f64 / of.iter().map(|x| x.3 - x.2).sum::<f64>()
+        };
+        let (burst, under) = (a_bar("full"), a_bar("quiet"));
+        let mut strokes = std::collections::BTreeMap::<i64, usize>::new();
+        let mut top = 0.0f32;
+        for b in &p.beats {
+            match b.what {
+                Sound::Note(pitch) if b.who == "bells" => top = top.max(pitch),
+                Sound::Note(_) => {}
+                _ if b.who == "drums" => {
+                    *strokes
+                        .entry((b.at / s.meter.to_f64() + 1e-6) as i64)
+                        .or_default() += 1;
+                }
+                _ => {}
+            }
+        }
+        let most = strokes.values().max().copied().unwrap_or(0);
+        if (most as f64) < 38.0 * s.meter.to_f64() || top > 90.0 {
+            wrong.push(format!("{n}: {most} strokes in a bar, bells up to {top}"));
+        }
+        if copies.len() < 3 || copies.windows(2).any(|w| w[1] <= w[0]) || burst < 2.0 * under {
+            wrong.push(format!(
+                "{n}: copies {copies:?}, strokes {burst:.1} against {under:.1}"
+            ));
+        }
+    }
+    assert!(wrong.is_empty(), "{wrong:#?}");
 }

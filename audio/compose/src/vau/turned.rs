@@ -35,8 +35,6 @@ pub fn knobs(i: Instrument) -> Vec<&'static PortSpec> {
         Instrument::Noise => of::<node::Riser>(),
         Instrument::Deck => Vec::new(),
         Instrument::Sound(s) => match s {
-            Sound::Kit(k) => kit_knobs(k),
-            Sound::Reel(..) => of::<node::Kit>(),
             Sound::Wub(_) | Sound::Formant(..) => of::<node::Wobble>(),
             // (With no amp after it there is nothing to drive it into.)
             Sound::Guitar(g) => {

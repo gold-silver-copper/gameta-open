@@ -1120,6 +1120,8 @@ impl View {
             let at = self.rows.iter().position(|r| r == held)?;
             Some((at + usize::from(self.pinned_h)).saturating_sub(under + usize::from(self.above)))
         });
+        // (More pinned rows cover some of what was in sight.)
+        let covered = self.pinned_h > self.above;
         self.above = self.pinned_h;
         let mut aim = held.unwrap_or(before).min(most);
         self.scroll += aim as f64 - before as f64;
@@ -1212,13 +1214,14 @@ impl View {
         let best = (0..=most)
             .map(|top| (score(top), std::cmp::Reverse(top.abs_diff(liked)), top))
             .max();
-        // (Not for the last second of a scene, or of what a phrase says: the
-        // next one would call it straight back; and not far off within the
-        // scene, which would lose whoever is in sight on the way, unless that
-        // is seldom anybody.)
+        // (Not for the last second of a scene, or before a phrase begins to be
+        // rewritten, nor while it is: the lines move then, and the next one
+        // would call it straight back; and not far off within the scene, which
+        // would lose whoever is in sight on the way, unless that is seldom
+        // anybody.)
         let edge = ahead + 1.2 / bar_secs;
         let turns = (page.phrases.iter().flat_map(|p| &p.versions))
-            .any(|v| self.bar < v.from && v.from <= edge);
+            .any(|v| self.bar < v.from && v.anim_start <= edge);
         let scene_stays = !turns && focus.map(|f| f.0) == self.focus(edge).map(|f| f.0);
         let worth_it = |top: usize| {
             let far = top.abs_diff(aim) as f32 / height.max(1) as f32;
@@ -1229,7 +1232,10 @@ impl View {
         };
         if let Some((there, _, top)) = best
             && (!self.settled || there > here)
-            && (jump || worth_it(top) || here < SOMEBODY && there >= SOMEBODY)
+            && (jump
+                || worth_it(top)
+                || here < SOMEBODY && there >= SOMEBODY
+                || covered && here < 4 * SOMEBODY && there >= 4 * SOMEBODY)
         {
             self.down = top > aim;
             self.rested = 0.0;

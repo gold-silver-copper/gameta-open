@@ -216,6 +216,10 @@ impl Stage {
 impl Instrument for Stage {
     type Hit = Keyed;
 
+    fn most(&self) -> usize {
+        KEYS
+    }
+
     fn key(&self, hit: &Self::Hit) -> Option<i32> {
         Some(hit.pitch.round() as i32)
     }
