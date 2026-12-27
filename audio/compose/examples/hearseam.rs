@@ -94,6 +94,10 @@ fn wind<K: Kind + Clone>(name: &str, row: K, hit: impl Fn(f32, bool) -> K::Hit) 
     }
 }
 fn main() {
+    if std::env::args().any(|arg| arg == "tails") {
+        tails();
+        return;
+    }
     fraction();
     chord("tone", Tonewheels::new(), Tone::at);
     chord("pipe", Pipes::new(), Key::at);
@@ -173,5 +177,81 @@ fn fraction() {
     }
     if !found {
         eprintln!("FRACTION none");
+    }
+}
+/// Under this (-60 dB) a song is not heard ringing any more.
+pub const QUIET: f32 = 0.001;
+/// Seconds after its last bar a song makes way: at least, and at the most.
+const REST: f64 = 1.5;
+const RINGS: f64 = 6.0;
+
+/// The frame a song makes way at whose last bar ends at `end`: half a second
+/// after it was last heard ([`QUIET`]; so far: at `loud`), within [`REST`] and
+/// [`RINGS`].
+pub fn makes_way(end: u64, loud: u64, rate: f64) -> u64 {
+    let after = |from: u64, secs: f64| from.saturating_add((secs * rate) as u64);
+    after(loud, 0.5).clamp(after(end, REST), after(end, RINGS))
+}
+
+/// The level at frame `n` of a song that ends at `end`: one still ringing goes
+/// down over its last second before [`RINGS`].
+pub fn ringing(n: u64, end: u64, rate: f64) -> f32 {
+    let past = n.saturating_sub(end) as f64 / rate;
+    (RINGS - past).clamp(0.0, 1.0) as f32
+}
+fn tails() {
+    use compose::{
+        pattern::{lower::RATE, measure},
+        vau,
+    };
+    for (g, n) in [
+        ("witch house", 15),
+        ("black metal", 3),
+        ("breakcore", 6),
+        ("baroque", 2),
+        ("witch house", 1),
+        ("dungeon synth", 0),
+        ("thall", 3),
+        ("trap", 8),
+        ("dubstep", 1),
+        ("living", 11),
+    ] {
+        let p = vau::piece(g, n).unwrap();
+        let rate = f64::from(RATE);
+        let end = measure::frame(
+            p.score.chart.end.to_f64(),
+            p.score.chart.bpm.get(),
+            RATE as f32,
+        );
+        let mut x = measure::render(&p.score, 6.).unwrap();
+        let mut loud = 0;
+        let mut first = None;
+        for (i, f) in x.as_chunks_mut::<2>().0.iter_mut().enumerate() {
+            let n = i as u64;
+            if f.iter().any(|y| y.abs() > QUIET) {
+                loud = n;
+            }
+            *f = f.map(|y| y * ringing(n, end as u64, rate));
+            let stop = makes_way(end as u64, loud, rate);
+            if n + ((0.08 * rate) as u64) >= stop && first.is_none() {
+                first = Some(stop);
+            }
+        }
+        let stop = makes_way(end as u64, loud, rate) as usize;
+        let tail = &x[2 * end..];
+        let last = &x[2 * stop - 2..2 * stop];
+        let last20 = db(&x[2 * stop - RATE as usize / 25..2 * stop]);
+        let peak = x[2 * (first.unwrap() as usize)..]
+            .iter()
+            .map(|v| v.abs())
+            .fold(0., f32::max);
+        eprintln!(
+            "TAIL {g}:{n} air={:.5} live={:.5} end20={last20:.2} last={last:?} after={peak:.6} levels={:?}",
+            (stop - end) as f64 / rate,
+            (first.unwrap() as usize - end) as f64 / rate,
+            tail.chunks(RATE as usize)
+                .map(|v| db(v).round() as i32)
+                .collect::<Vec<_>>()
+        );
     }
 }
