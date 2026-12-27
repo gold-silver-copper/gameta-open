@@ -231,9 +231,9 @@ pub const SOUNDS: super::sounds::Sounds = &[
                     "opening slowly",
                     &[
                         ("opens", -0.80, -0.70),
-                        ("shuts", 0.30, 0.45),
-                        ("bright", 0.60, 0.80),
-                        ("bite", 0.10, 0.40),
+                        ("shuts", 0.60, 0.90),
+                        ("bright", 0.50, 0.70),
+                        ("bite", 0.30, 0.50),
                     ],
                 ),
                 (
