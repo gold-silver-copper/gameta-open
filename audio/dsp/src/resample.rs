@@ -34,6 +34,9 @@ fn bessel(x: f64) -> f64 {
     sum
 }
 
+/// A tap under this is none: the least there is in earnest is over 1e-7.
+const FAINT: f32 = 1e-12;
+
 /// What a sum of no products is (as [`Iterator::sum`] has it).
 const NONE: f32 = -0.0;
 
@@ -88,7 +91,10 @@ impl<const N: usize> Resampler<N> {
                 };
                 let edge = x / mid;
                 let w = bessel(BETA * (1.0 - edge * edge).max(0.0).sqrt()) / bessel(BETA);
-                (sinc * w) as f32
+                // (Where the sinc is nothing its sine gives some 1e-17: times a
+                // sound nearly gone that is next to nothing: `crate::rest`.)
+                let tap = (sinc * w) as f32;
+                if tap.abs() < FAINT { 0.0 } else { tap }
             })
             .collect();
         let sum: f32 = h.iter().sum();
@@ -229,6 +235,26 @@ impl<const N: usize> Resampler<N> {
 mod tests {
     use super::*;
     use crate::noise::White;
+
+    /// A tap is nothing or worth having, so what is kept of a sound, times it,
+    /// is never next to nothing.
+    #[test]
+    fn a_tap_is_nothing_or_no_small_thing() {
+        fn taps<const N: usize>() {
+            let r = Resampler::<N>::new();
+            let down = r.down.iter().flatten().chain([&r.edge]);
+            for t in r.up.iter().flatten().chain(down.clone()) {
+                let least = *t * crate::rest::SOUND as f32;
+                assert!(*t == 0.0 || least.is_normal(), "{N}: {t:e}");
+                assert!(*t == 0.0 || t.abs() > 1e-7, "{N}: {t:e}");
+            }
+            // (Every N-th from the middle: the 48 frames beside it.)
+            assert_eq!(down.filter(|t| **t == 0.0).count(), DELAY, "{N}");
+        }
+        taps::<2>();
+        taps::<4>();
+        taps::<8>();
+    }
 
     /// Every output is, to the bit, the sum over the history of its products,
     /// oldest first, up and down, whichever sample of a group it comes with.
