@@ -245,8 +245,8 @@ pub(super) enum Taken {
     AsItIs,
     /// A tune: its long notes go to the nearest in them.
     Sung,
-    /// A bass and a guitar strike their root, whatever the riff stands on, and
-    /// its fifth over it; all other hands what is nearest in them.
+    /// What is nearest in them. (But a bass and a guitar, whatever they have,
+    /// strike the root, and its fifth over it.)
     Played,
 }
 
@@ -290,10 +290,11 @@ pub(super) fn only_for(
             .get(&(e.part.clone(), e.at))
             .is_some_and(|l| *l < pitch);
         e.pull = match how {
+            Taken::AsItIs => e.pull,
+            _ if e.part.as_ref().is_some_and(low) => Pull::Of(if under_it { 5 } else { 1 }),
+            Taken::Played => Pull::In,
             Taken::Sung if e.pull == Pull::Free => Pull::Settles,
-            Taken::Played if !e.part.as_ref().is_some_and(low) => Pull::In,
-            Taken::Played => Pull::Of(if under_it { 5 } else { 1 }),
-            _ => e.pull,
+            Taken::Sung => e.pull,
         };
     }
     let others = |t: &super::music::Told| t.who.as_ref().is_some_and(|p| !who.contains(p));
@@ -452,8 +453,8 @@ fn under(chords: &[Chord], t: Q) -> Option<Chord> {
     chords.get(past.saturating_sub(1)).copied()
 }
 
-/// The lowest note there is no reason to go under: a bass guitar's.
-const LOW: f32 = 28.0;
+/// No root is sought under this: a bass guitar goes no lower.
+const LOW: f32 = 25.0;
 
 /// Whoever plays in a seam, on that `side` of its line, stands on the chords there
 /// are in `m` (the line at its bar `line`), but what is told to stand on its own
@@ -494,7 +495,7 @@ fn stand(
             else {
                 continue;
             };
-            if *pitch < LOW && LOW <= was {
+            if *pitch < LOW && *pitch < was {
                 *pitch += 12.0;
             }
             if matches!(e.pull, Pull::Of(_) | Pull::In) {
@@ -655,8 +656,7 @@ fn hold(
             e.len = end.minus(e.at)?;
             continue;
         };
-        // (It ends where the scene does, and is taken on from there.)
-        e.len = line.minus(e.at)?;
+        let touches = e.at.plus(e.len)? == line;
         let mut next = e.clone();
         if let What::Note {
             pitch,
@@ -669,7 +669,7 @@ fn hold(
         {
             let there = if many == 0 { 1 << c.root } else { c.tones };
             *pitch = nearest(*pitch, there, None);
-            (*joined, *accent, *bend, *marks) = (true, false, 0.0, None);
+            (*joined, *accent, *bend, *marks) = (touches, false, 0.0, None);
         }
         next.at = line;
         next.len = in_them(chords, pitch_of(&next), line, to).minus(line)?;
