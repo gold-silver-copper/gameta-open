@@ -16,6 +16,8 @@
   (let home (pick 'f 'g 'g#))
   ; (No 808 goes under the C that is a fourth or a fifth under home.)
   (let low-way '(deep-way ,(if (is home 'f) 6 4) way))
+  ; (A hat that is not dull by itself is struck softer, lower and older.)
+  (let hat (a-dark-hat))
   (let shade (between 1 6))
   ; Where it drops out at first, never less than three times a bar; and the
   ; steps it loses after that, one after another.
@@ -69,7 +71,7 @@
         (deck tape-deck (level ,(between 0 2)) (pump 0.5 0.3) (room ,(between -12 -8)))
         (drums ,(a-dark-kit) (kick-tune -6 -2) (snare-tune -7 -3) (toms-tune -7 -4) (hats-tune -8 -5) (kick-level 1 3) (snare-level -3 -1) (hats-level -6 -3) (ring 0.42 0.95) (damp 0.15 0.45) (hammer 0.50 0.68) (age 0.18 0.45) (attack -0.25 0.10) (wires 0.24 0.42) (drive 4 8) (mics -13 0.7 3200 0.55) (level ,(between 8 10)) (room ,(between -22 -16)))
         (clap ,(a-dark-clap) (clap-tune -5 -2) (snare-tune -5 -2) (clap-level 0) (snare-level 0) (ring 0.50 1.05) (damp 0.18 0.45) (hammer 0.58 0.74) (age 0.18 0.42) (attack -0.20 0.10) (wires 0.18 0.36) (drive 2 6) (wide 1.6) (level ,(between 10 12)) (room ,(between -4 -1)))
-        (hats ,(a-dark-hat) (hats-tune -4 0) (hats-level 0) (ring 0.75 1.30) (damp 0.08 0.28) (hammer 0.85 1.08) (age 0.15 0.42) (attack -0.25 0.05) (drive 0 1) (pan ,(pick 0.08 -0.08 0.05 -0.05)) (level ,(between 11 13)) (room -16))
+        (hats ,hat ,@(if (is hat 'dull-hat) '(l (hats-tune -4 0) (hammer 0.85 1.08) (age 0.15 0.42)) '(l (hats-tune -8 -4) (hammer 0.45 0.65) (age 0.30 0.65))) (hats-level 0) (ring 0.75 1.30) (damp 0.08 0.28) (attack -0.25 0.05) (drive 0 1) (pan ,(pick 0.08 -0.08 0.05 -0.05)) (level ,(between 11 13)) (room -16))
         (low808 ,(an-808) (level ,(between 3 5)))
         (growl ,(an-808) (level ,(between 2 4)) (cut 90) (room -24))
         (lead ,(a-taped-lead (is home 'f)) (level ,(between -1 1)) (pump 0.3 0.25) (cut 180) (room ,(between -10 -6)) (echo ,(between -18 -13)))
