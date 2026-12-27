@@ -296,6 +296,7 @@ pub(super) fn hired(song: &Node, page: &[Node]) -> Node {
 /// The page a book wrote, as it is read: who never plays is not on it, whoever
 /// does has a sound of their own, and what is written has time in its metre.
 pub(super) fn finished(written: &Node, song: Song) -> Result<String, Fault> {
+    let _c = crate::clock::on("dressing", 1);
     let all = written.list().and_then(|l| l.get(1..)).unwrap_or_default();
     let all: Vec<Node> = all.iter().map(|n| hired(n, all)).collect();
     Ok(page(&super::metre::fitted(dressed(&all, song)?)))
@@ -339,6 +340,8 @@ pub(super) fn written(
     let book = genre.replace(' ', "-");
     let text = shelf(&book).ok_or_else(|| format!("no book of {genre}"))?;
     let told = |f: Fault| format!("{genre} {number}: {f}");
+    let _p = crate::clock::phase("book");
+    let _c = crate::clock::on("evaluating", 1);
     let mut ev = Eval::new(Box::new(shelf));
     ev.song.seed = seed::mix(seed::from_text(genre), number);
     ev.number = number;
@@ -355,7 +358,9 @@ pub(super) fn written(
     let Some(call) = call.first() else {
         return Err("no call to write".into());
     };
-    match ev.eval(call, &here).map_err(told)? {
+    let wrote = ev.eval(call, &here).map_err(told)?;
+    crate::clock::count("steps", ev.steps().into());
+    match wrote {
         Value::Code(c) => {
             let song = Song {
                 book: ev.book,
