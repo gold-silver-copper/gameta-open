@@ -62,8 +62,6 @@
     (snare ,(pick "----X--x-x--X---|----X--x-x--X--x" "----X-------X-x-|----X--x----X---" "----X--x----X--x|--x-X-------X-x-" "----X----x--X---|----X--x-x-xX---"))
     (,(pick 'ride 'hats 'ride) ,(pick "x-x-x-x-x-x-x-x-" "x---x---x---x---" "x-xxx-x-x-xxx-x-"))
     (crash "X---------------|----------------|----------------|----------------")))
-; ---- Who sings: whoever has the line, as it is written or an octave down ----
-(op gaze-reach (who least most what) here (if (< (octaves-to who least most) 0) '(low ,what) what))
 (op a-band (singer other) here
   (let side (pick 1 -1))
   '(players
@@ -85,14 +83,17 @@
   (let tonic-is (nth key-line 1))
   (let sour (if (is (nth key-line 2) 'lydian) 4 7))
   (let tonic (tonic-note tonic-is))
-  (let singer (whoever 'singer (reaching (- tonic 3) (+ tonic 18) -1 0) (likelier bowed) (singers 1/6)))
-  (let other (whoever 'lead (reaching (- tonic 5) (+ tonic 18) -1 0) (likelier guitars)))
+  ; (In A and B the line would go up to a high F, thin and sharp: there everybody
+  ; has it an octave down.)
+  (let down (if (< 67 tonic) -1 0))
+  (let singer (whoever 'singer (reaching (- tonic 3) (+ tonic 18) down down) (likelier bowed) (singers 1/6)))
+  (let other (whoever 'lead (reaching (- tonic 5) (+ tonic 18) down down) (likelier guitars)))
+  (let the-line (if (< down 0) '(low (free theme)) '(free theme)))
   (let the-tune (gaze-line meter))
   (let turn (between 1 6))
   (let refit '(rewrite way (carried-on theme ,turn ,sour)))
-  (let sung (gaze-reach singer (- tonic 3) (+ tonic 18) '(free theme)))
-  (let line '(lead (loop ,sung)))
-  (let far-line '(lead (far (loop ,sung))))
+  (let line '(lead (loop ,the-line)))
+  (let far-line '(lead (far (loop ,the-line))))
   (let far-wall '(wall (loud -3 (loop (low (low (curtain courses wrist)))))))
   (let harp (gaze-harp))
   (let ways-to-cut (pick 0 1 2 3 4))
@@ -122,12 +123,12 @@
     wave)))
   ; It drifts: the break in front, two strings, nobody sings.
   (let adrift '(s ,(strings-now 2)
-    (rewrite wave as-written (so ,(some) quiet ,(gaze-hot 0.6)) (given (second (loop ,(gaze-reach other (- tonic 5) (+ tonic 18) '(free theme))))) (doing (rewrite break along)))
+    (rewrite wave as-written (so ,(some) quiet ,(gaze-hot 0.6)) (given (second (loop ,the-line))) (doing (rewrite break along)))
     wave))
   (let one (pick 8 16 16))
   (let two (if (= one 8) 16 (pick 8 16)))
   (let at-the-start (pick
-    '(s (rewrite wave (so ,(some) open ,(gaze-hot 0.32)) (but drums bass) (given (lead (loud -5 (far (loop ,sung)))) ,far-wall)) wave)
+    '(s (rewrite wave (so ,(some) open ,(gaze-hot 0.32)) (but drums bass) (given (lead (loud -5 (far (loop ,the-line)))) ,far-wall)) wave)
     '(s (rewrite wave (so ,short-one open ,(gaze-hot 0.36)) (but bass)) wave)
     '(s (rewrite wave (so ,(some) open ,(gaze-hot 0.4)) (but drums) (given ,line ,far-wall)) wave)
     '(s (rewrite wave (so ,short-one open ,(gaze-hot 0.3)) (but drums bass) (given (held (loop way)) ,far-wall)) wave)))
@@ -182,7 +183,7 @@
       ; break by turns with a rush of it, and then whole over what has become of it.
       (rewrite theme (back-to motif)) (rewrite way as-written) ,(strings-now 5)
       (rewrite wave as-written (so 8 full 0.95) (given (drums (by-turns first-break rush)) ,sky-too ,line)) wave
-      (rewrite wave as-written (so ,(pick 8 16 16) full 0.99) (given (drums (loop first-break)) (deck (only-cut break)) ,sky-too ,line (second (loop (with (shift -2) ,(gaze-reach other (- tonic 5) (+ tonic 18) '(free theme))))) (held (loop way))))
+      (rewrite wave as-written (so ,(pick 8 16 16) full 0.99) (given (drums (loop first-break)) (deck (only-cut break)) ,sky-too ,line (second (loop (with (shift -2) ,the-line))) (held (loop way))))
       wave
       ,@(pick
         '(s ,@homing ,(strings-now 1) (rewrite wave as-written (so 8 close ,(gaze-hot 0.32)) (but drums bass) (given ,line) all-leave) wave)
