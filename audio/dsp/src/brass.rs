@@ -70,7 +70,6 @@
 use crate::blown::{self, Blower, Lungs, VIBRATO, rocked};
 use crate::held;
 use crate::noise::White;
-use crate::part::Part as _;
 use crate::ring::Ring;
 use crate::smooth::coef;
 use crate::tube::{self, Breath, C};
