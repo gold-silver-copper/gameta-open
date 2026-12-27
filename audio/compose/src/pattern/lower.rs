@@ -12,7 +12,9 @@ use crate::pattern::time::{Q, Refused, refuse};
 use std::any::Any;
 use std::sync::Arc;
 use synth::fx::desk::{Bus as Send, Desk, Strip as DeskStrip};
-use synth::fx::{Both, Compressor, Crush, Gate, HighPass, LowPass, Room, StereoDrive, Utility};
+use synth::fx::{
+    Both, Compressor, Crush, Gate, HighPass, LowPass, Room, StereoDrive, Utility, Width,
+};
 use synth::instruments::node::KitAir;
 use synth::instruments::node::guitar::{Guitar, Pick};
 use synth::instruments::node::kit::{Kit, Stroke};
@@ -63,29 +65,9 @@ fn curve<U: Unit>(line: &Line) -> Result<Option<Curve<U>>, Refused> {
 /// Two lines on top of each other, no further than those ends (the first is `none`
 /// where it has no points).
 fn both((one, none): (&Line, f32), other: &Line, ends: (f32, f32)) -> Result<Line, Refused> {
-    let at = |line: &Line, t: Q, none: f32| -> f32 {
-        let pts = line.points();
-        let k = pts.partition_point(|p| p.0 <= t);
-        match (k.checked_sub(1).and_then(|k| pts.get(k)), pts.get(k)) {
-            (Some(a), Some(b)) => {
-                let along = (t.to_f64() - a.0.to_f64()) / (b.0.to_f64() - a.0.to_f64());
-                a.1 + (b.1 - a.1) * along as f32
-            }
-            (Some(p), None) | (None, Some(p)) => p.1,
-            (None, None) => none,
-        }
-    };
-    let mut times: Vec<Q> = (one.points().iter().chain(other.points()))
-        .map(|p| p.0)
-        .collect();
-    times.sort();
-    times.dedup();
-    let mut out = Line::new();
-    for t in times {
-        let sum = at(one, t, none) + at(other, t, 0.0);
-        out.to(t, sum.clamp(ends.0, ends.1))?;
-    }
-    Ok(out)
+    one.with(other, |a, b| {
+        (a.unwrap_or(none) + b.unwrap_or(0.0)).clamp(ends.0, ends.1)
+    })
 }
 
 /// What a player turns, on the node it is turned on: what moves is driven by
@@ -227,38 +209,12 @@ fn strip(s: &mut SongBuilder, desk: &Desk, sound: Pair, st: &Strip) -> Result<()
     let sound = crushed(s, sound, st.crush.as_deref())?;
     let sound = match st.mics.as_deref() {
         Some(&[room_db, tail, top, press]) => {
-            let press_node = s.add(Compressor::new());
-            s.bind(
-                press_node,
-                Compressor::THRESHOLD,
-                Curve::constant(-12.0 - 16.0 * press),
-            );
-            s.bind(
-                press_node,
-                Compressor::RATIO,
-                Curve::constant(2.5 + 5.0 * press),
-            );
-            s.bind(press_node, Compressor::ATTACK, Curve::constant(0.004));
-            s.bind(press_node, Compressor::RELEASE, Curve::constant(0.08));
-            s.bind(press_node, Compressor::MAKEUP, Curve::constant(2.5 * press));
-            let send = s.add(synth::fx::Send::new());
-            s.bind(send, synth::fx::Send::GAIN, Curve::constant(room_db));
-            let room = s.add(Room::new());
-            s.bind(room, Room::DECAY, Curve::constant(tail));
-            s.bind(
-                room,
-                Room::SIZE,
-                Curve::constant(0.25 + 0.35 * tail.min(2.0)),
-            );
-            s.bind(room, Room::DAMP, Curve::constant(0.4));
-            s.bind(room, Room::LOW_CUT, Curve::constant(250.0));
-            s.wire(sound, press_node.pair());
-            let sent = s.chain(sound, send);
-            let wet = s.chain(sent, room);
-            s.wire(wet, press_node.pair());
+            let press = [-12.0 - 16.0 * press, 2.5 + 5.0 * press, 0.004, 2.5 * press];
+            let room = [room_db, tail, 0.25 + 0.35 * tail.min(2.0)];
+            let pressed = pressed(s, sound, press, room);
             let tone = s.add(LowPass::new());
             s.bind(tone, LowPass::CUTOFF, Curve::constant(top));
-            s.chain(press_node.pair(), tone)
+            s.chain(pressed, tone)
         }
         None => sound,
     };
@@ -269,6 +225,17 @@ fn strip(s: &mut SongBuilder, desk: &Desk, sound: Pair, st: &Strip) -> Result<()
         }
         s.unbind(made.fader(), Utility::GAIN);
         s.bind(made.fader(), Utility::GAIN, c);
+    }
+    if let Some(c) = st.pan.as_deref().map(curve).transpose()?.flatten() {
+        s.unbind(made.fader(), Utility::BALANCE);
+        s.bind(made.fader(), Utility::BALANCE, c);
+    }
+    if let Some(c) = st.wide.as_deref().map(curve).transpose()?.flatten() {
+        let Some(width) = made.mono() else {
+            return refuse("a strip's width ridden that has none of its own");
+        };
+        s.unbind(width, Width::WIDTH);
+        s.bind(width, Width::WIDTH, c);
     }
     silence(s, &made, st)?;
     ride(s, desk, &mut made, &st.rides)
@@ -1125,34 +1092,42 @@ fn begin(t: &Take, tapes: &Tapes) -> Result<Recording, Refused> {
     Recording::new(&song, what).map_err(taped)
 }
 
-/// The way to tape as a chain declares it: the take and a send of it into
-/// a short room, both into the compressor; then the drive, then the
-/// cassette on each side.
-fn chain(s: &mut SongBuilder, take: Pair, c: &Chain) -> Pair {
+/// A sound and a send of it into a short room (dB, seconds, size), both into a
+/// compressor (its threshold, ratio, attack and make-up): how a kit is miked.
+fn pressed(
+    s: &mut SongBuilder,
+    sound: Pair,
+    [threshold, ratio, attack, makeup]: [f32; 4],
+    [send_db, decay, size]: [f32; 3],
+) -> Pair {
     let press = s.add(Compressor::new());
-    for (port, v) in [
-        (Compressor::THRESHOLD, c.threshold),
-        (Compressor::MAKEUP, c.makeup),
-    ] {
-        s.bind(press, port, Curve::constant(v));
-    }
-    s.bind(press, Compressor::RATIO, Curve::constant(c.ratio));
-    s.bind(press, Compressor::ATTACK, Curve::constant(0.003));
+    s.bind(press, Compressor::THRESHOLD, Curve::constant(threshold));
+    s.bind(press, Compressor::RATIO, Curve::constant(ratio));
+    s.bind(press, Compressor::ATTACK, Curve::constant(attack));
     s.bind(press, Compressor::RELEASE, Curve::constant(0.08));
+    s.bind(press, Compressor::MAKEUP, Curve::constant(makeup));
     let send = s.add(synth::fx::Send::new());
-    s.bind(send, synth::fx::Send::GAIN, Curve::constant(c.room));
+    s.bind(send, synth::fx::Send::GAIN, Curve::constant(send_db));
     let room = s.add(Room::new());
-    s.bind(room, Room::DECAY, Curve::constant(c.decay));
-    s.bind(room, Room::SIZE, Curve::constant(c.size));
+    s.bind(room, Room::DECAY, Curve::constant(decay));
+    s.bind(room, Room::SIZE, Curve::constant(size));
     s.bind(room, Room::DAMP, Curve::constant(0.4));
     s.bind(room, Room::LOW_CUT, Curve::constant(250.0));
-    s.wire(take, press.pair());
-    let sent = s.chain(take, send);
+    s.wire(sound, press.pair());
+    let sent = s.chain(sound, send);
     let wet = s.chain(sent, room);
     s.wire(wet, press.pair());
+    press.pair()
+}
+
+/// The way to tape as a chain declares it: the take in its room, pressed; then
+/// the drive, then the cassette on each side.
+fn chain(s: &mut SongBuilder, take: Pair, c: &Chain) -> Pair {
+    let press = [c.threshold, c.ratio, 0.003, c.makeup];
+    let pressed = pressed(s, take, press, [c.room, c.decay, c.size]);
     let drive = s.add(StereoDrive::new());
     s.bind(drive, StereoDrive::DRIVE, Curve::constant(c.drive));
-    let driven = s.chain(press.pair(), drive);
+    let driven = s.chain(pressed, drive);
     let tone = s.add(LowPass::new());
     s.bind(tone, LowPass::CUTOFF, Curve::constant(c.tone));
     let toned = s.chain(driven, tone);
