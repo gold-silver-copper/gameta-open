@@ -313,7 +313,8 @@ fn hired_counts_a_kin_and_a_when_fence_uses_it() {
 }
 
 /// Whoever plays notes comes off a tape as loud as a saw lead at the least, on a new one
-/// and on a worn one, and nobody is lowered for it.
+/// and on a worn one, and nobody is lowered for it. (But for two whose book has them up on
+/// its own page: [`synth::instruments::node::levels::LIFTED`] says why.)
 #[test]
 fn nobody_comes_off_a_tape_under_the_others() {
     use super::super::play::{Instrument, instrument};
@@ -335,6 +336,7 @@ fn nobody_comes_off_a_tape_under_the_others() {
     let plays = |n: &String| {
         let i = instrument(n).unwrap().0;
         matches!(i, Instrument::Sound(_) | Instrument::Brass(_))
+            && !["accordion", "master-accordion"].contains(&&**n)
     };
     let all: Vec<(String, f32)> = (instruments().into_iter().filter(plays))
         .zip([0.6, 0.3, 0.85].into_iter().cycle())

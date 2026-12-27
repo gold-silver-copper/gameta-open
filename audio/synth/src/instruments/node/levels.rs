@@ -224,16 +224,19 @@ pub fn raised(name: &str) -> f32 {
 /// decibel over a saw lead, and nobody is lowered. What goes on the tape is as it was, so
 /// what it plays is as lively as it was. (Measured on one tune, at ordinary strength, on a
 /// tape worn 0.6. A listener chose the louder lead three times of three.)
+///
+/// Not here, though they come off 2 dB under it: the accordion and the master accordion.
+/// Witch house, the one book that tapes them, has them 4 dB up on its page, by a listener;
+/// that counts after the tape, and the same line plays them live as well, so it cannot be
+/// less there. And no bass has been heard lifted: look at its sub and its peaks first.
 pub const LIFTED: &[(&str, f32)] = &[
     ("saw lead", 1.0),
     ("thall", 1.0),
     ("808 bass", 1.4),
     ("gong", 1.6),
-    ("master accordion", 1.6),
     ("temple bell", 1.7),
     ("fm bass", 1.7),
     ("kenong", 1.9),
-    ("accordion", 1.9),
     ("tam-tam", 2.1),
     ("saw pluck", 2.6),
     ("pad", 2.6),
