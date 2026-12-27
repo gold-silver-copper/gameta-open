@@ -60,9 +60,11 @@
 (op a-singer (far-down) here (eval '(hire ,@(who-lasts far-down) 'dark-pads 'darkpad) here))
 (op who-lasts (far-down) here
   '(l 'cello 'horn 'trombone 'pipes 'pipe-pad 'tonewheels 'lead-guitar 'epiano 'worn-keys ,@(if far-down '(l) '(l 'saw-lead 'square-lead 'viola))))
-; (Real voices in one song of six: more was too much. Monks end before the tune.)
-(op a-lead (far-down) here (if (= (pick 0 0 0 0 0 1) 1) (hire 'choir-pads 'dark-choir 'witch-voice) (a-singer far-down)))
-(op a-taped-lead (far-down) here (if (= (pick 0 0 0 0 0 1) 1) (hire 'dark-choir 'witch-voice) (eval '(hire ,@(who-lasts far-down)) here)))
+; (Real voices in one song of six: more was too much. Monks end before the tune,
+; and a witch in the higher keys.)
+(op who-is-a-witch (far-down) here (if far-down '(l 'witch-voice) '(l)))
+(op a-lead (far-down) here (if (= (pick 0 0 0 0 0 1) 1) (eval '(hire 'choir-pads 'dark-choir ,@(who-is-a-witch far-down)) here) (a-singer far-down)))
+(op a-taped-lead (far-down) here (if (= (pick 0 0 0 0 0 1) 1) (eval '(hire 'dark-choir ,@(who-is-a-witch far-down)) here) (eval '(hire ,@(who-lasts far-down)) here)))
 (op a-haze () here (hire 'dark-pads 'darkpad 'pad 'pipe-pad 'tonewheels 'air-pads 'pipes 'supersaw-pad))
 ; Who tolls the roots; three of them an octave higher, where they begin. (Vibes ping
 ; at three thousand hertz. A gong and a tam-tam have too few notes for it.)
