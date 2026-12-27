@@ -52,7 +52,9 @@ type Strike<'a> = dyn Fn(&str, &[(i64, &str, f32)]) -> Option<Vec<f32>> + 'a;
 /// if it has one.
 pub(super) fn hit_named<F: Listed>(row: &F, name: &str) -> Option<F::Hit> {
     let pitch = super::laws::pitch_of(row, 0.5);
-    let word = crate::instruments::model::KIT_PIECES.iter().find(|(_, n)| *n == name);
+    let word = crate::instruments::model::KIT_PIECES
+        .iter()
+        .find(|(_, n)| *n == name);
     let is = |n: &str| n == name || word.is_some_and(|(w, _)| *w == n);
     row.hits(pitch)
         .into_iter()
@@ -62,7 +64,11 @@ pub(super) fn hit_named<F: Listed>(row: &F, name: &str) -> Option<F::Hit> {
 
 /// The left side of a guitar playing each `(at, len, pitch,
 /// velocity)` (frames), `frames` long.
-fn guitar_playing(guitar: crate::instruments::node::Guitar, picks: &[(i64, i64, f32, f32)], frames: usize) -> Vec<f32> {
+fn guitar_playing(
+    guitar: crate::instruments::node::Guitar,
+    picks: &[(i64, i64, f32, f32)],
+    frames: usize,
+) -> Vec<f32> {
     let mut s = SongBuilder::new(map());
     let g = s.add(guitar);
     s.output_pair(g.pair(), [0, 1]);
@@ -80,11 +86,46 @@ fn guitar_playing(guitar: crate::instruments::node::Guitar, picks: &[(i64, i64, 
 /// of the whole, the best lead of all at -12.
 fn wool_and_squeak(patch: dsp::GuitarPatch, lead: bool, words: &[(&str, f32)]) -> (f32, f32) {
     let riff: &[(i64, i64, &[f32])] = if lead {
-        &[(0, 4, &[64.0]), (4, 4, &[67.0]), (8, 8, &[71.0]), (16, 2, &[69.0]), (18, 2, &[67.0]), (20, 4, &[66.0]), (24, 6, &[59.0]), (32, 12, &[76.0]), (46, 2, &[74.0]), (48, 4, &[71.0]), (52, 12, &[67.0])]
+        &[
+            (0, 4, &[64.0]),
+            (4, 4, &[67.0]),
+            (8, 8, &[71.0]),
+            (16, 2, &[69.0]),
+            (18, 2, &[67.0]),
+            (20, 4, &[66.0]),
+            (24, 6, &[59.0]),
+            (32, 12, &[76.0]),
+            (46, 2, &[74.0]),
+            (48, 4, &[71.0]),
+            (52, 12, &[67.0]),
+        ]
     } else {
-        &[(0, 1, &[30.0]), (2, 1, &[30.0]), (3, 1, &[30.0]), (4, 4, &[30.0, 37.0]), (8, 1, &[31.0]), (10, 1, &[30.0]), (12, 4, &[33.0, 40.0, 45.0]), (16, 1, &[30.0]), (17, 1, &[30.0]), (18, 1, &[30.0]), (20, 10, &[36.0, 43.0, 48.0]), (32, 1, &[30.0]), (34, 1, &[30.0]), (36, 1, &[42.0]), (38, 8, &[30.0, 37.0]), (48, 1, &[30.0]), (50, 1, &[30.0]), (51, 1, &[30.0]), (52, 12, &[30.0, 37.0, 42.0])]
+        &[
+            (0, 1, &[30.0]),
+            (2, 1, &[30.0]),
+            (3, 1, &[30.0]),
+            (4, 4, &[30.0, 37.0]),
+            (8, 1, &[31.0]),
+            (10, 1, &[30.0]),
+            (12, 4, &[33.0, 40.0, 45.0]),
+            (16, 1, &[30.0]),
+            (17, 1, &[30.0]),
+            (18, 1, &[30.0]),
+            (20, 10, &[36.0, 43.0, 48.0]),
+            (32, 1, &[30.0]),
+            (34, 1, &[30.0]),
+            (36, 1, &[42.0]),
+            (38, 8, &[30.0, 37.0]),
+            (48, 1, &[30.0]),
+            (50, 1, &[30.0]),
+            (51, 1, &[30.0]),
+            (52, 12, &[30.0, 37.0, 42.0]),
+        ]
     };
-    let patch = dsp::GuitarPatch { double: 0.0, ..patch };
+    let patch = dsp::GuitarPatch {
+        double: 0.0,
+        ..patch
+    };
     let song = solo(Guitar::with(patch).tuned(26.0), |s, g| {
         for (word, x) in words {
             assert!(s.turn(g, word, vec![(at(0), *x)]), "{word}");
@@ -92,12 +133,23 @@ fn wool_and_squeak(patch: dsp::GuitarPatch, lead: bool, words: &[(&str, f32)]) -
         for (k, (from, long, pitches)) in riff.iter().enumerate() {
             for (n, pitch) in pitches.iter().enumerate() {
                 let id = (4 * k + n + 1) as u32;
-                s.note(g, note(id, 6_000 * from, 5_400 * long, Pick::at(*pitch)).velocity(0.9));
+                s.note(
+                    g,
+                    note(id, 6_000 * from, 5_400 * long, Pick::at(*pitch)).velocity(0.9),
+                );
             }
         }
     });
     let x = side(&play(&song, 8 * SECOND), 0, 8 * SECOND);
-    let b = bands(&x, &[(140.0, 340.0), (340.0, 800.0), (2_200.0, 3_600.0), (20.0, 20_000.0)]);
+    let b = bands(
+        &x,
+        &[
+            (140.0, 340.0),
+            (340.0, 800.0),
+            (2_200.0, 3_600.0),
+            (20.0, 20_000.0),
+        ],
+    );
     (b[0] - b[1], b[2] - b[3])
 }
 
@@ -110,7 +162,10 @@ fn no_drawn_guitar_is_wool_and_no_lead_squeaks() {
     use crate::instruments::Kind::{Chords, Lead};
     use crate::instruments::node::sounds::{Draw, of};
     let turned = |x: [f32; 6]| -> Vec<(&str, f32)> {
-        ["cab", "mic", "pickup", "age", "hollow", "firm"].into_iter().zip(x).collect()
+        ["cab", "mic", "pickup", "age", "hollow", "firm"]
+            .into_iter()
+            .zip(x)
+            .collect()
     };
     // (Frozen as he heard it: thall as it was on 26 December 2026, straight into
     // its amp.)
@@ -168,16 +223,20 @@ fn no_drawn_guitar_is_wool_and_no_lead_squeaks() {
     let (_, squeak) = wool_and_squeak(shrill, true, &turned([-0.9, -0.9, -0.3, 0.4, 0.9, -0.9]));
     assert!(squeak > -8.0, "the lead he called squeaky: {squeak}");
     let faults: Vec<String> = std::thread::scope(|all| {
-        let rows = guitar::PRESETS.iter().filter(|p| p.patch.voicing.is_some() && matches!(p.kind, Chords | Lead));
+        let rows = guitar::PRESETS
+            .iter()
+            .filter(|p| p.patch.voicing.is_some() && matches!(p.kind, Chords | Lead));
         let asked: Vec<_> = rows
             .map(|p| {
                 all.spawn(move || {
                     let draws = of(&p.name.replace(' ', "-"));
                     assert!(!draws.is_empty(), "nothing is drawn of {}", p.name);
-                    let alone = |end: usize| draws.iter().filter_map(move |d| match d {
-                        Draw::Word(w, a, b) => Some((*w, [*a, *b][end])),
-                        Draw::Of(_) => None,
-                    });
+                    let alone = |end: usize| {
+                        draws.iter().filter_map(move |d| match d {
+                            Draw::Word(w, a, b) => Some((*w, [*a, *b][end])),
+                            Draw::Of(_) => None,
+                        })
+                    };
                     let kinds = draws.iter().flat_map(|d| match d {
                         Draw::Of(kinds) => *kinds,
                         Draw::Word(..) => &[],
@@ -189,8 +248,13 @@ fn no_drawn_guitar_is_wool_and_no_lead_squeaks() {
                             let words: Vec<(&str, f32)> = its.chain(alone(end)).collect();
                             let (wool, squeak) = wool_and_squeak(p.patch, p.kind == Lead, &words);
                             println!("{} - {kind}: wool {wool:.1}, bite {squeak:.1}", p.name);
-                            if (p.kind == Chords && wool > 6.0) || (p.kind == Lead && squeak > -10.0) {
-                                faults.push(format!("{} - {kind}: wool {wool:.1}, bite {squeak:.1}", p.name));
+                            if (p.kind == Chords && wool > 6.0)
+                                || (p.kind == Lead && squeak > -10.0)
+                            {
+                                faults.push(format!(
+                                    "{} - {kind}: wool {wool:.1}, bite {squeak:.1}",
+                                    p.name
+                                ));
                             }
                         }
                     }
@@ -198,7 +262,10 @@ fn no_drawn_guitar_is_wool_and_no_lead_squeaks() {
                 })
             })
             .collect();
-        asked.into_iter().flat_map(|row| row.join().unwrap()).collect()
+        asked
+            .into_iter()
+            .flat_map(|row| row.join().unwrap())
+            .collect()
     });
     assert!(faults.is_empty(), "{faults:#?}");
 }
@@ -208,7 +275,11 @@ fn no_drawn_guitar_is_wool_and_no_lead_squeaks() {
 /// has from 150 to 1200 (dB). Up high such a line was as loud as the guitar: "a
 /// dentist's drill".
 fn drill(patch: dsp::GuitarPatch, pitch: f32) -> f32 {
-    let patch = dsp::GuitarPatch { double: 0.0, contact: 0.003, ..patch };
+    let patch = dsp::GuitarPatch {
+        double: 0.0,
+        contact: 0.003,
+        ..patch
+    };
     let song = solo(Guitar::with(patch).tuned(26.0), |s, g| {
         for k in 0..40 {
             let pick = Pick::at(pitch).touch(dsp::Touch::Tremolo);
@@ -216,7 +287,10 @@ fn drill(patch: dsp::GuitarPatch, pitch: f32) -> f32 {
         }
     });
     let x = side(&play(&song, 3 * SECOND), SECOND / 2, 3 * SECOND);
-    let lines: Vec<(f32, f32)> = (0..108).map(|k| 2_103.0 + 12.0 * k as f32).map(|f| (f - 6.0, f + 6.0)).collect();
+    let lines: Vec<(f32, f32)> = (0..108)
+        .map(|k| 2_103.0 + 12.0 * k as f32)
+        .map(|f| (f - 6.0, f + 6.0))
+        .collect();
     let of = |over: &[(f32, f32)]| dsp::measure::band_power(&x, RATE as f32, 32_768, 8_192, over);
     let line = of(&lines).into_iter().fold(0.0f32, f32::max);
     10.0 * (line / of(&[(150.0, 1_200.0)])[0].max(1e-20)).log10()
@@ -227,7 +301,11 @@ fn drill(patch: dsp::GuitarPatch, pitch: f32) -> f32 {
 /// 2026.
 fn as_it_was(patch: dsp::GuitarPatch) -> dsp::GuitarPatch {
     let voicing = patch.voicing.map(|v| dsp::Voicing { body: 0.0, ..v });
-    dsp::GuitarPatch { stays: false, voicing, ..patch }
+    dsp::GuitarPatch {
+        stays: false,
+        voicing,
+        ..patch
+    }
 }
 
 /// A high tune is less of a drill on every amp, from B3 to G5, than when the
@@ -237,7 +315,9 @@ fn as_it_was(patch: dsp::GuitarPatch) -> dsp::GuitarPatch {
 fn a_high_tune_is_no_drill_on_any_amp() {
     let rows: Vec<_> = guitar::PRESETS
         .iter()
-        .filter(|p| p.patch.voicing.is_some() && p.kind != crate::instruments::Kind::Bass && !p.patch.single)
+        .filter(|p| {
+            p.patch.voicing.is_some() && p.kind != crate::instruments::Kind::Bass && !p.patch.single
+        })
         .collect();
     let said: Vec<(String, f32)> = std::thread::scope(|all| {
         let asked: Vec<_> = rows
@@ -245,13 +325,17 @@ fn a_high_tune_is_no_drill_on_any_amp() {
             .map(|p| {
                 all.spawn(move || {
                     let notes = [59.0, 62.0, 64.0, 67.0, 71.0, 74.0, 79.0];
-                    let each = notes.map(|n| {
-                        (drill(p.patch, n), drill(as_it_was(p.patch), n))
-                    });
+                    let each = notes.map(|n| (drill(p.patch, n), drill(as_it_was(p.patch), n)));
                     let mean = |of: fn(&(f32, f32)) -> f32| each.iter().map(of).sum::<f32>() / 7.0;
                     let worst = each.iter().map(|e| e.0).fold(f32::MIN, f32::max);
                     let less = mean(|e| e.1) - mean(|e| e.0);
-                    (format!("{}: {each:.1?}, at the worst {worst:.1}, {less:.1} dB less", p.name), less)
+                    (
+                        format!(
+                            "{}: {each:.1?}, at the worst {worst:.1}, {less:.1} dB less",
+                            p.name
+                        ),
+                        less,
+                    )
                 })
             })
             .collect();
@@ -260,7 +344,11 @@ fn a_high_tune_is_no_drill_on_any_amp() {
     said.iter().for_each(|(row, _)| println!("{row}"));
     // (How far under is far enough is a listener's to say, of whole songs: here
     // each only has to be under what it was.)
-    let wrong: Vec<&String> = said.iter().filter(|(_, less)| *less <= 0.0).map(|s| &s.0).collect();
+    let wrong: Vec<&String> = said
+        .iter()
+        .filter(|(_, less)| *less <= 0.0)
+        .map(|s| &s.0)
+        .collect();
     assert!(wrong.is_empty(), "{wrong:#?}");
 }
 
@@ -273,14 +361,28 @@ fn limp(patch: dsp::GuitarPatch, before: &mut dyn FnMut(f32) -> f32) -> f32 {
         45.0, 45.0, 45.0, 45.0, 48.0, 45.0, 43.0, 45.0, 45.0, 45.0, 47.0, 45.0, 45.0, 43.0, 45.0,
         45.0, 45.0, 45.0, 45.0, 45.0, 50.0, 48.0, 47.0, 45.0, 45.0, 45.0, 43.0, 43.0, 45.0,
     ];
-    let patch = dsp::GuitarPatch { double: 0.0, ..patch };
+    let patch = dsp::GuitarPatch {
+        double: 0.0,
+        ..patch
+    };
     let mut guitar = dsp::Guitar::for_node(RATE as f32, patch, dsp::hz(26.0), 11, 8);
     let mut amp = dsp::guitar::rig(RATE as f32, patch.voicing.unwrap());
     let eighth = RATE as usize / 4;
     let levels = NOTES.iter().enumerate().map(|(k, note)| {
-        let touch = if k % 2 == 1 { dsp::Touch::Up } else { dsp::Touch::Picked };
+        let touch = if k % 2 == 1 {
+            dsp::Touch::Up
+        } else {
+            dsp::Touch::Picked
+        };
         guitar.release(k as u64);
-        guitar.start(k as u64 + 1, touch, (dsp::hz(*note), 0.85), eighth as u64, false, 0);
+        guitar.start(
+            k as u64 + 1,
+            touch,
+            (dsp::hz(*note), 0.85),
+            eighth as u64,
+            false,
+            0,
+        );
         let x: Vec<f32> = (0..eighth)
             .map(|_| dsp::Part::run(&mut amp, before(guitar.run_takes()[0])))
             .collect();
@@ -300,7 +402,10 @@ fn limp(patch: dsp::GuitarPatch, before: &mut dyn FnMut(f32) -> f32) -> f32 {
 fn no_hand_limps() {
     for preset in [guitar::GUITAR, guitar::EIGHT_STRING] {
         let plain = &mut |x: f32| x;
-        let (now, was) = (limp(preset.patch, plain), limp(as_it_was(preset.patch), plain));
+        let (now, was) = (
+            limp(preset.patch, plain),
+            limp(as_it_was(preset.patch), plain),
+        );
         let rate = RATE as f32;
         let mut bells = [(240.0, 0.7, -3.0), (700.0, 0.8, 6.0)].map(|(hz, q, db)| {
             let mut bell = dsp::Biquad::new(dsp::Mode::Peak, rate);
@@ -308,13 +413,23 @@ fn no_hand_limps() {
             bell
         });
         let straight = as_it_was(preset.patch).voicing;
-        let heard = dsp::GuitarPatch { voicing: straight, ..preset.patch };
+        let heard = dsp::GuitarPatch {
+            voicing: straight,
+            ..preset.patch
+        };
         let limps = limp(heard, &mut |x| {
             0.631 * bells.iter_mut().fold(x, |x, bell| dsp::Part::run(bell, x))
         });
-        println!("{}: {now:.2} dB from note to note, was {was:.2}, limping {limps:.2}", preset.name);
+        println!(
+            "{}: {now:.2} dB from note to note, was {was:.2}, limping {limps:.2}",
+            preset.name
+        );
         assert!(now <= was + 0.1, "{}: {now} dB, was {was}", preset.name);
-        assert!(limps > was + 0.1, "{}: the limp is not caught: {limps}, {was}", preset.name);
+        assert!(
+            limps > was + 0.1,
+            "{}: the limp is not caught: {limps}, {was}",
+            preset.name
+        );
     }
 }
 
@@ -560,7 +675,11 @@ fn an_808_is_struck() {
             .map(|v| over.iter_mut().fold(*v, |y, f| dsp::Part::run(f, y)))
             .collect();
         let (first, after) = (top(&knock[..480]), top(&knock[2_400..]));
-        assert!(first > after, "{}: a knock of {first}, {after} after", row.name);
+        assert!(
+            first > after,
+            "{}: a knock of {first}, {after} after",
+            row.name
+        );
     }
 }
 
@@ -600,7 +719,8 @@ fn pitched_rows_are_heard_as_said() {
     assert!(s > m - 12.0, "the reese over 400 Hz: mid {m}, side {s}");
     // The supersaw pad through its string machine's ensemble: its sides
     // swung apart (their correlation under 0.3).
-    let pad = crate::instruments::node::Supersaws::new(crate::instruments::node::band::SUPERSAW_PAD);
+    let pad =
+        crate::instruments::node::Supersaws::new(crate::instruments::node::band::SUPERSAW_PAD);
     let tone = pad.hits(57.0)[0].1;
     let x = play(
         &solo(pad, |s, n| s.note(n, note(1, 0, 96_000, tone))),
@@ -746,13 +866,28 @@ fn a_struck_synth_is_what_it_is_turned_to() {
     use crate::instruments::Model;
     use crate::instruments::node::{Modelled, Sounded};
     let mut wrong = Vec::new();
-    for model in [Model::Reese, Model::Acid, Model::Stab, Model::Lead, Model::Sub, Model::Sitar] {
+    for model in [
+        Model::Reese,
+        Model::Acid,
+        Model::Stab,
+        Model::Lead,
+        Model::Sub,
+        Model::Sitar,
+    ] {
         let row = Modelled::new(model);
-        let pitch = if model == Model::Lead || model == Model::Stab { 62.0 } else { 38.0 };
+        let pitch = if model == Model::Lead || model == Model::Stab {
+            62.0
+        } else {
+            38.0
+        };
         let sung = |port: Option<(u16, f32)>| {
             let song = solo(row, |s, n| {
                 if let Some((i, x)) = port {
-                    s.bind(n, crate::song::Port::<Modelled, crate::song::Ratio>::new(i), Curve::constant(x));
+                    s.bind(
+                        n,
+                        crate::song::Port::<Modelled, crate::song::Ratio>::new(i),
+                        Curve::constant(x),
+                    );
                 }
                 s.note(n, note(1, 0, 24_000, Sounded { pitch, stroke: 0 }));
             });
@@ -766,7 +901,11 @@ fn a_struck_synth_is_what_it_is_turned_to() {
                 .map(|e| loud(&diff(e, &own)) / loud(&own))
                 .fold(0.0f32, f32::max);
             let name = format!("{} {}", row.model.name(), p.word);
-            println!("{name}: {by:.3} of itself, {:.2} and {:.2} as loud", loud(&ends[0]) / loud(&own), loud(&ends[1]) / loud(&own));
+            println!(
+                "{name}: {by:.3} of itself, {:.2} and {:.2} as loud",
+                loud(&ends[0]) / loud(&own),
+                loud(&ends[1]) / loud(&own)
+            );
             if (by > 0.01) != row.turns(p.word) {
                 wrong.push(format!("{name}: changed by {by:.4}"));
             }
@@ -799,4 +938,23 @@ fn a_kick_that_clicks_says_so() {
         }
     }
     assert!(wrong.is_empty(), "{wrong:#?}");
+}
+
+/// A filter that follows its note all the way is where the note takes it, to the bit,
+/// and every wavetable row's own does; one that follows a quarter of the way goes up
+/// half an octave where the note goes up two.
+#[test]
+fn a_filter_follows_as_far_as_it_says() {
+    use crate::instruments::rack::wavetable::{ANCHOR, lean};
+    for pitch in 0..=127 {
+        let all_the_way = lean(dsp::hz(pitch as f32), 1.0);
+        assert_eq!(all_the_way.to_bits(), 1f32.to_bits(), "at {pitch}");
+    }
+    for row in crate::instruments::node::synth::WAVE_PRESETS {
+        assert_eq!(row.sound.follow, 1.0, "{}", row.name);
+    }
+    let up = |follow: f32| (4.0 * lean(4.0 * ANCHOR, follow) / lean(ANCHOR, follow)).log2();
+    assert!((up(1.0) - 2.0).abs() < 1e-4, "{}", up(1.0));
+    assert!((up(0.25) - 0.5).abs() < 1e-4, "{}", up(0.25));
+    assert!(up(0.0).abs() < 1e-4, "{}", up(0.0));
 }
