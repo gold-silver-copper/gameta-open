@@ -267,11 +267,12 @@ pub fn setting(
     let Some(way) = Way::of(&v) else {
         return x.fault(format!("{x} should be a number and is {}", v.kind()));
     };
-    let bounds = f64::from(k.least)..=f64::from(k.hi);
+    // (As exactly as the port has it: its 0.4 is not quite the page's.)
+    let within = |x: f64| (k.least..=k.hi).contains(&(x as f32));
     let made = super::eval::version_of(&s.at).is_some();
     match way.ends() {
-        Some((a, b)) if !(bounds.contains(&a) && bounds.contains(&b)) && !made => {
-            let out = if bounds.contains(&a) { b } else { a };
+        Some((a, b)) if !(within(a) && within(b)) && !made => {
+            let out = if within(a) { b } else { a };
             x.fault(format!(
                 "{called}'s {} goes from {} to {}, not {out}",
                 k.word, k.least, k.hi
