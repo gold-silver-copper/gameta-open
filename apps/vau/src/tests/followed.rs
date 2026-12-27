@@ -319,3 +319,41 @@ fn light_glides_with_its_letters() {
     println!("{asked} asked");
     assert!(asked > 0, "no line glides while it sounds");
 }
+
+/// Scratch: every move of one song, and how often a world's pages turn back.
+#[test]
+fn scratch_where_it_turns() {
+    let mut out = Vec::new();
+    let piece = compose::vau::styled("breakcore", "mashcore", 58_003).unwrap();
+    let page = Arc::new(Page::of(Tune { genre: "breakcore", number: 58_003 }, &piece));
+    let bar_secs = page.seconds() / page.bars;
+    let mut view = View::new(Selection::Any, page.clone());
+    let mut terminal = Terminal::new(TestBackend::new(106, 36)).unwrap();
+    terminal.draw(|f| view.draw(f)).unwrap();
+    let mut was = (0, 0);
+    for k in 0..(11.0 * bar_secs * FPS as f64) as usize {
+        view.bar = k as f64 / FPS as f64 / bar_secs;
+        view.listen(1.0 / FPS as f32);
+        terminal.draw(|f| view.draw(f)).unwrap();
+        let rows = on_screen(&view);
+        let now = (view.top(), view.pinned_height());
+        if now != was {
+            let ink = |k: usize| view.places().get(k).map(|p| format!("{p:?}")).unwrap_or_default();
+            out.push(format!("TURN bar {:.2} top {} pinned {} lines {}..{} holds {:?} places {}", view.bar, now.0, now.1,
+                rows.first().map_or(0, |r| line(&view, *r)), rows.last().map_or(0, |r| line(&view, *r)), view.holds(),
+                (0..7).map(ink).collect::<Vec<_>>().join(" ")));
+        }
+        was = now;
+    }
+    for world in ["mashcore", "lolicore", "raggacore", "melodic", "neurofunk"] {
+        for n in 58_000..58_020u64 {
+            let piece = compose::vau::styled("breakcore", world, n).unwrap();
+            let page = Arc::new(Page::of(Tune { genre: "breakcore", number: n }, &piece));
+            for unfolded in [false, true] {
+                let s = listen(&page, page.clone(), unfolded, |bar| bar);
+                out.push(format!("RATE {world} {n} {unfolded} moves {} unseen {:.2} nervous {:.1?}", s.moves, s.longest.0, s.nervous));
+            }
+        }
+    }
+    panic!("{}", out.join("\n"));
+}
