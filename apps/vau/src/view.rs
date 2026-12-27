@@ -884,7 +884,7 @@ impl View {
     /// The row the eye should be on: the start of the busiest expression
     /// sounding at bar `bar` (below the song's own), the one with the most
     /// sounding inside it; of those, the latest begun. And its last row.
-    fn focus(&self, bar: f64) -> Option<(usize, usize)> {
+    pub(crate) fn focus(&self, bar: f64) -> Option<(usize, usize)> {
         let page = &self.page;
         let in_scroll = |line: u32| -> bool {
             page.line_phrase

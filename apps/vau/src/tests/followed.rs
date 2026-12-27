@@ -16,6 +16,9 @@ const FPS: usize = 20;
 const UNSEEN: f64 = 0.25;
 /// A move of the scroll taken back within this is a nervous one (seconds).
 const CALM: f64 = 1.0;
+/// The longest that a scene may play before it is in sight (seconds): the rest after
+/// a move, and a longer one before a journey.
+const LATE: f64 = 3.5;
 /// (Fewer lines than this are not a move: rows open and fold away.)
 const MOVE: i64 = 4;
 
@@ -385,4 +388,77 @@ fn a_phrase_that_sounds_is_on_the_page() {
     }
     assert!(wrong.is_empty(), "{wrong:#?}");
     assert!(caught > 0, "the fault was not seen");
+}
+
+/// How long the scene that plays was out of sight from where it began, the longest
+/// of the song's, and the bar that one began at: on a screen of so many `rows` that
+/// shows the bar `at` says.
+fn latest_scene(page: &Arc<Page>, rows: u16, at: impl Fn(f64) -> f64) -> (f64, f64) {
+    let dt = 1.0 / FPS as f64;
+    let bar_secs = page.seconds() / page.bars;
+    let mut view = View::new(Selection::Any, page.clone());
+    let mut terminal = Terminal::new(TestBackend::new(106, rows)).unwrap();
+    terminal.draw(|f| view.draw(f)).unwrap();
+    let (mut out, mut scene, mut seen) = ((0.0, 0.0), 0.0, true);
+    for k in 0..(page.seconds() * FPS as f64) as usize {
+        let bar = k as f64 * dt / bar_secs;
+        view.bar = at(bar);
+        view.listen(dt as f32);
+        terminal.draw(|f| view.draw(f)).unwrap();
+        let of = page.sections.iter().find(|s| (s.from..s.to).contains(&bar));
+        if let Some(of) = of.filter(|s| s.from != scene) {
+            (scene, seen) = (of.from, false);
+        }
+        let height = usize::from(view.body.height - view.pinned_height());
+        let shown = view.top()..view.top() + height;
+        // (With none among the rows that scroll it is pinned, and always there. Of one
+        // longer than the window any part will do.)
+        seen |= view.focus(bar).is_none_or(|(head, last)| {
+            shown.contains(&head) || (last - head >= height && (head..=last).contains(&shown.start))
+        });
+        let late = (bar - scene) * bar_secs;
+        if !seen && late > out.0 {
+            out = (late, scene);
+        }
+    }
+    out
+}
+
+/// A scene is in sight soon after it begins, in a high window and in a low one. (A
+/// rise that rewrites its beat to the end was over before the page went there. The
+/// fault: a page that learns four seconds late what plays.)
+#[test]
+fn a_scene_is_in_sight_soon_after_it_begins() {
+    const ROWS: [u16; 2] = [36, 31];
+    let songs = songs(3);
+    let next = AtomicUsize::new(0);
+    let wrong = std::sync::Mutex::new(Vec::new());
+    std::thread::scope(|scope| {
+        for _ in 0..4 {
+            scope.spawn(|| {
+                while let Some((genre, style, n)) = songs.get(next.fetch_add(1, Ordering::Relaxed))
+                {
+                    let page = Arc::new(page_of(genre, *n));
+                    for rows in ROWS {
+                        let (late, bar) = latest_scene(&page, rows, |bar| bar);
+                        if late > LATE {
+                            wrong.lock().unwrap().push(format!(
+                                "{genre} {style} {n}, {rows} rows: {late:.1} s at bar {bar:.1}"
+                            ));
+                        }
+                    }
+                }
+            });
+        }
+    });
+    let wrong = wrong.into_inner().unwrap();
+    assert!(wrong.is_empty(), "{}: {wrong:#?}", wrong.len());
+    let mut caught = 0;
+    for genre in GENRES {
+        let page = Arc::new(page_of(genre, 58_000));
+        let lag = 4.0 * page.bars / page.seconds();
+        caught += usize::from(latest_scene(&page, 36, |bar| (bar - lag).max(0.0)).0 > LATE);
+    }
+    println!("{caught} late of {}", GENRES.len());
+    assert!(caught > GENRES.len() / 2, "late pages found: {caught}");
 }
