@@ -6,7 +6,15 @@ fn main() {
     for spec in std::env::args().skip(1) {
         let p: Vec<&str> = spec.split(':').collect();
         let (genre, style, n) = (p[0].replace('_', " "), p[1], p[2].parse().unwrap());
-        let page = vau::page_as(&genre, style, n).unwrap();
+        // (GENRE:STYLE:N:WHICH is the page examples/same/GENRE-STYLE-N-WHICH.vau.)
+        let which = p.get(3).map_or(String::new(), |w| format!("-{w}"));
+        let page = if which.is_empty() {
+            vau::page_as(&genre, style, n).unwrap()
+        } else {
+            let at = env!("CARGO_MANIFEST_DIR");
+            let file = format!("{at}/examples/same/{}-{style}-{n}{which}.vau", p[0]);
+            std::fs::read_to_string(file).unwrap()
+        };
         let s = vau::song("page", &page, vau::shelf).unwrap();
         let (score, _) = vau::play::score(&s).unwrap();
         let mut x = measure::render(&score, 3.0).unwrap();
@@ -24,7 +32,7 @@ fn main() {
                 println!("  {role} at {:.1} s", e.at.to_f64() * secs);
             }
         }
-        let name = format!("{}-{style}-{n}", genre.replace(' ', "-"));
+        let name = format!("{}-{style}-{n}{which}", genre.replace(' ', "-"));
         std::fs::write(format!("{name}.vau"), &page).unwrap();
         let path = format!("{name}.wav");
         let mut w = synth::play::wav::Writer::create_new(std::path::Path::new(&path)).unwrap();
