@@ -3537,7 +3537,7 @@ pub fn rewritten(ev: &mut Eval, line: &Node, len: Q, here: &Here) -> R<Vec<Told>
     // (A sound can be told by name which of its instrument's kinds to be.)
     // (But a word the page defines itself is what the page says it is.)
     let mut kinds = super::sounds::kinds(said.head().or(said.word()).unwrap_or_default());
-    kinds.retain(|k| match here.names.get(&k.0) {
+    kinds.retain(|k| match here.names.get(k.0) {
         Some(Value::Op(op)) => !op.body.first().is_some_and(|b| ev.on_page(&b.at)),
         _ => true,
     });
@@ -3649,7 +3649,7 @@ fn an_edit(n: &Node, here: &Here) -> bool {
 fn edits_in(
     e: &Node,
     here: &Here,
-    (kinds, deep): (&[(String, Line)], u32),
+    (kinds, deep): (&[(&str, Line)], u32),
     out: &mut Vec<Node>,
 ) -> R<()> {
     if deep > 16 || out.len() > 64 {
@@ -3661,7 +3661,7 @@ fn edits_in(
     };
     // (`torn` of a sound that has such a kind, before any word for music; but not
     // before an edit the page itself calls so.)
-    if kinds.iter().any(|k| Some(&*k.0) == e.word())
+    if kinds.iter().any(|k| Some(k.0) == e.word())
         && !phrase.as_ref().is_some_and(|p| an_edit(&p.0, here))
     {
         let into = e.saying(Form::Word("turned-into".into()));

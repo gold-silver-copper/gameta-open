@@ -16,7 +16,6 @@
 //! **Outputs:** one stereo pair, the same on both sides.
 
 use super::Listed;
-use super::sounds::Draw;
 use super::voices::Tone;
 use super::whole::{Instrument, On, Whole, shade};
 use crate::song::{Class, Db, Occurrence, Port, Ratio, Run, Semitones, Shape};
@@ -42,73 +41,6 @@ impl Default for Clavinet {
         Clavinet::new()
     }
 }
-
-/// What is drawn of a row here that is hired ([`super::sounds`]).
-pub const SOUNDS: super::sounds::Sounds = &[(
-    "clavinet",
-    &[Draw::Of(&[
-        (
-            "as it was made",
-            &[("round-pickup", 0.4, 0.6), ("trim", 0.0, 0.0)],
-        ),
-        (
-            "its pickups against each other",
-            &[
-                ("round-pickup", -1.0, -0.7),
-                ("bass", 2.0, 5.0),
-                ("trim", -0.3, -0.3),
-            ],
-        ),
-        (
-            "under the mute",
-            &[
-                ("mute", 0.5, 0.7),
-                ("hammer", 1.2, 1.6),
-                ("bass", -4.0, -2.0),
-                ("trim", 1.4, 1.4),
-            ],
-        ),
-        (
-            "torn by its amplifier",
-            &[
-                ("drive", 15.0, 20.0),
-                ("round-pickup", 0.2, 0.4),
-                ("bass", 3.0, 6.0),
-                ("treble", -3.0, 0.0),
-                ("trim", -1.9, -1.9),
-            ],
-        ),
-        (
-            "struck hard",
-            &[
-                ("hammer", 2.2, 2.8),
-                ("treble", 3.0, 6.0),
-                ("trim", -0.4, -0.4),
-            ],
-        ),
-        (
-            "heard at the bridge",
-            &[
-                ("pickup-place", 0.55, 0.65),
-                ("round-pickup", 0.25, 0.4),
-                ("hammer", 1.1, 1.5),
-                ("bass", -8.0, -5.0),
-                ("trim", 2.9, 2.9),
-            ],
-        ),
-        (
-            "heard far in, deep",
-            &[
-                ("pickup-place", 1.35, 1.5),
-                ("thin-pickup", 0.3, 0.5),
-                ("round-pickup", 0.7, 0.8),
-                ("bass", 3.0, 5.0),
-                ("treble", -6.0, -2.0),
-                ("trim", -1.5, -1.5),
-            ],
-        ),
-    ])],
-)];
 
 crate::song::kind!(Clavinet {
     hit: Tone,
