@@ -88,32 +88,16 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          for k in 1 2 3; do
-            git checkout -q origin/feral/tab-$k
+          n=0
+          for b in tab-1 again-1-2 again-1-3 tab-3 again-3-2 again-3-3; do
+            n=$((n + 1))
+            git checkout -q origin/feral/$b
             cargo build --locked --profile web -p vau --bin vau
-            cp target/web/vau /tmp/vau-$k
+            cp target/web/vau /tmp/vau-$n
           done
-          order=(1 2 3)
-          for t in 0 1 2 3 4 5 6 7 8 9 10 11 12 13 14; do
-            for j in 0 1 2; do
-              k=${order[$(( (t + j) % 3 ))]}
+          for t in 0 1 2 3 4 5 6 7 8 9 10 11; do
+            for j in 0 1 2 3 4 5; do
+              k=$(( (t + j) % 6 + 1 ))
               BENCH_BRIEF=1 /tmp/vau-$k --bench 1 | sed "s/^BENCH|/SIX|$k|$t|/"
             done
-          done
-      - name: By function
-        shell: bash
-        continue-on-error: true
-        run: |
-          sudo apt-get install -y --no-install-recommends linux-tools-common "linux-tools-$(uname -r)" || sudo apt-get install -y linux-tools-azure
-          sudo sysctl kernel.perf_event_paranoid=-1 kernel.kptr_restrict=0
-          export CARGO_PROFILE_WEB_STRIP=false
-          for k in 1 2 3; do
-            git checkout -q -f origin/feral/tab-$k
-            sed -i -E 's/^( *)(pub )?fn (get|under_it|under_and_shown|operator|set|put|lookup|on_page|step|operate|define)\(/\1#[inline(never)]\n&/' audio/compose/src/vau/eval.rs
-            [ ! -e audio/compose/src/vau/table.rs ] || sed -i -E 's/^( *)pub fn (get|insert)\(/\1#[inline(never)]\n&/' audio/compose/src/vau/table.rs
-            sed -i -E 's/^pub fn named\(/#[inline(never)]\n&/' audio/compose/src/vau/prims.rs
-            cargo build --locked --profile web -p vau --bin vau
-            BENCH_BRIEF=1 perf record -q -e cpu-clock -F 4000 -g -o /tmp/p-$k target/web/vau --bench 6 > /dev/null
-            perf report -i /tmp/p-$k --no-children -g none --stdio --percent-limit 0.3 2>/dev/null | grep -v '^#' | grep . | head -90 | sed "s/^/SELF|$k|/"
-            perf report -i /tmp/p-$k --children -g none --stdio --percent-limit 0.5 2>/dev/null | grep -v '^#' | grep . | grep -E 'compose|vau::' | head -90 | sed "s/^/INCL|$k|/"
           done
