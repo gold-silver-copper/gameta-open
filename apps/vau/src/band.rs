@@ -530,3 +530,84 @@ fn takes_are_recorded_evenly_while_their_song_plays() {
     assert!(heard(0.0, true).1 > 0.9, "nobody would have noticed");
     assert!(heard(3.0, false).0, "nobody would have noticed");
 }
+
+/// (Scratch.) What it takes to write songs, layer by layer, and what they are.
+pub fn bench(rounds: u32) -> Result<(), String> {
+    use compose::clock;
+    use std::fmt::Write;
+    struct Hash(u64);
+    impl Write for Hash {
+        fn write_str(&mut self, s: &str) -> std::fmt::Result {
+            for b in s.bytes() {
+                self.0 = (self.0 ^ u64::from(b)).wrapping_mul(0x100_0000_01b3);
+            }
+            Ok(())
+        }
+    }
+    let ms = |t: Instant| t.elapsed().as_secs_f64() * 1e3;
+    let look = Instant::now();
+    for _ in 0..100_000 {
+        std::hint::black_box(Instant::now());
+    }
+    clock::tell(&format!("BENCH-CLOCK|{:.1} ns a look", ms(look) * 10.0));
+    let mut songs: Vec<Tune> = Vec::new();
+    for number in 1..=4 {
+        songs.extend(GENRES.iter().map(|genre| Tune { genre, number }));
+    }
+    songs.extend([("thall", 84), ("dubstep", 93_044), ("breakcore", 5)].map(|(genre, number)| Tune { genre, number }));
+    // (Brief: the first pass only, and no tape: for builds that take turns.)
+    let brief = std::env::var_os("BENCH_BRIEF").is_some();
+    for round in 0..rounds {
+        for tune in &songs {
+            for level in [1, 2, 3] {
+                if level == 3 && round > 0 || brief && level > 1 {
+                    continue;
+                }
+                clock::start(level);
+                let t = Instant::now();
+                let mut plan = tune.prepare()?;
+                let wrote = ms(t);
+                let said = clock::said();
+                clock::start(0);
+                if level > 1 {
+                    clock::tell(&format!("BENCH|{}|{}|{round}|{level}|{wrote:.3}|{said}", tune.genre, tune.number));
+                    continue;
+                }
+                let t = Instant::now();
+                plan.layout = Some(plan.layout());
+                let layout = ms(t);
+                let mut tapes = Tapes::default();
+                let t = Instant::now();
+                let mut takes = tapes.prepare(&plan.piece.score);
+                let taped = !takes.through();
+                let song = if taped {
+                    plan.built(true, |s, tap| takes.lower_ahead(s, tap).map(|x| x.0))?
+                } else {
+                    let ready = std::mem::take(&mut takes);
+                    plan.built(true, |s, tap| ready.lower(s, tap, &mut tapes))?
+                };
+                let build = ms(t);
+                std::hint::black_box(&song);
+                let t = Instant::now();
+                while taped && !brief && !takes.advance().map_err(|e| e.to_string())? {
+                    let went = t.elapsed();
+                    if went > PACED && takes.enough(KEEPS * takes.work() / went.as_secs_f64(), 0.0) {
+                        break;
+                    }
+                }
+                let record = if taped { ms(t) } else { 0.0 };
+                let mut hash = Hash(0xcbf2_9ce4_8422_2325);
+                if round == 0 {
+                    write!(hash, "{:?}", plan.piece).map_err(|e| e.to_string())?;
+                }
+                let style = compose::vau::style(tune.genre, tune.number).unwrap_or_default();
+                clock::tell(&format!(
+                    "BENCH|{}|{}|{round}|1|{wrote:.3}|layout={layout:.3}|build={build:.3}|record={record:.1}|style={style}|hash={:016x}|{said}",
+                    tune.genre, tune.number, hash.0
+                ));
+            }
+        }
+    }
+    clock::tell("BENCH-OVER");
+    Ok(())
+}

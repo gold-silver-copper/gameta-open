@@ -670,6 +670,7 @@ pub fn song(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
         }
     }
     if !ev.as_written {
+        let _c = crate::clock::on("hands", 1);
         held(&mut music, &ev.song).blame(call)?;
     }
     // (A tape played slower and slower would sink with it: a song that ends
@@ -685,16 +686,19 @@ pub fn song(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
     super::seam::held(&mut music).blame(call)?;
     for p in ev.song.players.iter().filter(|_| !ev.as_written) {
         if let Some(air) = p.air() {
+            let _c = crate::clock::on("breath", 1);
             super::breathe::breathe(&mut music.events, &p.name, air, ev.song.bpm).blame(call)?;
         }
     }
     for p in ev.song.players.clone() {
+        let _c = crate::clock::on("ways", 1);
         let each = became(ev, &p, &music, &there)?;
         let mut sounds = super::turned::sounded(ev, &p, &each, &music)?;
         // (A pianist has a foot, unless the page says where it is.)
         let told = each.iter().flat_map(|e| &e.1).chain(&p.turned);
         let own = matches!(p.instrument, Instrument::Sound(Sound::Grand)) && !ev.as_written;
         if own && !told.map(|s| s.0).any(|w| w == "pedal") {
+            let _c = crate::clock::on("foot", 1);
             let foot = super::foot::pedal(&music.events, &p.name, ev.song.bpm).blame(call)?;
             sounds.push(("pedal", foot));
         }
@@ -705,6 +709,7 @@ pub fn song(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
         }
     }
     if let Some(params) = ev.song.tether.filter(|_| !ev.as_written) {
+        let _c = crate::clock::on("tether", 1);
         let mut touches = super::tether::DEFAULT_TOUCHES;
         for p in &ev.song.players {
             if let Some(h) = super::tether::hand_of(Some(&p.name))
@@ -1276,6 +1281,7 @@ fn lasting(name: &str) -> &'static str {
 
 /// The song as the engine plays it, and what its players could not do.
 pub fn score(song: &Song) -> Result<(Score, Vec<String>), Refused> {
+    let _c = crate::clock::on("score", 1);
     scored(song, &|l: Vec<Lean>| l)
 }
 
@@ -1655,6 +1661,7 @@ fn master_press(raw_db: f64, (makeup, drive): (f32, f32)) -> f32 {
 /// with amp compression on distorted guitars, ring length by instrument class,
 /// and the master's glue and drive as a soft limit.
 fn as_played(song: &Song, plan: &Plan) -> Vec<f32> {
+    let _c = crate::clock::on("scene loudness", 1);
     const BASE: f64 = -12.5;
     const GDIST_OFF: f64 = -2.4;
     const GDIST_VEL: f64 = 0.34;
