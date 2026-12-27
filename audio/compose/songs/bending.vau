@@ -97,13 +97,13 @@
   (pick '(l (every 1 (rewrite tap twice-as-fast))) '(l (at 2 (rewrite tap twice-as-fast)) (at 4 (rewrite tap twice-as-fast twice-as-fast))) '(l (at 3 (rewrite tap twice-as-fast twice-as-fast)) (at 4 (rewrite tap twice-as-fast)))
         '(l (at 3 (rewrite tap twice-as-fast)) (at 4 (rewrite tap twice-as-fast twice-as-fast))) '(l (at 2 (rewrite tap twice-as-fast twice-as-fast)) (at 4 (rewrite tap twice-as-fast)))))
 ; ---- Who is not hired in dubstep, and why ----
-; Everybody else who can play a chair is in its list, in every style.
-; `talking-bass`, `torn-bass`, `broken-radio`, `grinder-bass`: harsh, until their owner
-; has heard them; `smooth-growl` and `deep-bass` can come as one of those. `wobble` has
-; one sound. As a third voice, that comes to surprise, whoever is darker than what he
-; interrupts: `underwater-bass`, `plain-bass`, `wide-reese`. As a sub `808-blown`, all
-; dirt, and `808-bass`, far softer than the others. As a lead the horn, the cello and the
-; flute: they do not reach all of a tune here. No singers.
+; Everybody else who can play a chair is in its list, in every style. As a third voice,
+; that comes to surprise, whoever is darker than what he interrupts is out:
+; `underwater-bass`, `plain-bass`, `wide-reese`, `deep-bass`. As a sub `808-blown`, until
+; somebody has heard a drop on it. In a high key the horn and the cello do not reach a
+; tune's top, in a low one the flute not its bottom. Singers are rare: none here.
+; The sub, with some weight under it; the plain 808 is as much softer by itself.
+(op a-sub (who level room) here '(sub ,who (deep 1 3) (level ,(+ level (if (is who '808-bass) 7 0))) (room ,room)))
 ; ---- What differs from song to song ----
 (op nearly (hot) here
   (let warm (+ hot (/ (pick -5 -4 -3 -2 -1 1 2 3 4 5) 100)))
