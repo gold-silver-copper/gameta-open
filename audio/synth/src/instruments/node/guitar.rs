@@ -470,60 +470,60 @@ macro_rules! kinds {
 }
 
 const GUITARS: Draw = kinds! {
-    "old box"          -0.38  0.66 -0.54  0.04 -0.25  0.21;
-    "small and nasal"      0.87 -0.75  0.10  0.20 -0.90  0.68;
-    "small and loose"                         0.67 -0.03 -0.03  0.02 -0.46 -0.54;
-    "close and dry"                              0.36  0.65 -0.37  0.37 -0.62  0.76;
-    "old and firm"                         0.31 -0.26 -0.18  0.76 -0.06  0.74;
-    "big and nasal"                 -0.84 -0.43 -0.34  0.59 -0.76 -0.08;
+    "old box"           -0.38  0.66 -0.54  0.04 -0.25  0.21;
+    "small and nasal"    0.87 -0.75  0.10  0.20 -0.90  0.68;
+    "small and loose"    0.67 -0.03 -0.03  0.02 -0.46 -0.54;
+    "close and dry"      0.36  0.65 -0.37  0.37 -0.62  0.76;
+    "old and firm"       0.31 -0.26 -0.18  0.76 -0.06  0.74;
+    "big and nasal"     -0.84 -0.43 -0.34  0.59 -0.76 -0.08;
 };
 /// (Baritone and djent.)
 const DOWNTUNED: Draw = kinds! {
-    "its own"                                    0.0   0.0   0.0   0.0   0.0   0.0;
-    "small and firm"            0.64 -0.18  0.05  0.45  0.38  0.50;
-    "big and nasal"                 -0.81 -0.71  0.03  0.42 -0.90 -0.14;
-    "small and nasal"      0.87 -0.75  0.10  0.20 -0.90  0.68;
-    "big and firm"          -0.78 -0.08 -0.07  0.15 -0.90  0.78;
-    "small and worn"            0.86 -0.28  0.22  0.79 -0.78 -0.69;
-    "close and dry"                              0.36  0.65 -0.37  0.37 -0.62  0.76;
+    "its own"             0.0   0.0   0.0   0.0   0.0   0.0;
+    "small and firm"     0.64 -0.18  0.05  0.45  0.38  0.50;
+    "big and nasal"     -0.81 -0.71  0.03  0.42 -0.90 -0.14;
+    "small and nasal"    0.87 -0.75  0.10  0.20 -0.90  0.68;
+    "big and firm"      -0.78 -0.08 -0.07  0.15 -0.90  0.78;
+    "small and worn"     0.86 -0.28  0.22  0.79 -0.78 -0.69;
+    "close and dry"      0.36  0.65 -0.37  0.37 -0.62  0.76;
 };
 /// (Eight string and scooped: with little middle of their own they are wool
 /// before any other, so there is less to choose from.)
 const DEEP: Draw = kinds! {
-    "small and worn"            0.83 -0.12 -0.28  0.68 -0.85 -0.26;
-    "big and loose"            -0.87  0.50 -0.25  0.08 -0.76 -0.52;
-    "close and dry"                              0.36  0.65 -0.37  0.37 -0.62  0.76;
-    "big and close"              -0.58  0.37 -0.48  0.46 -0.90  0.68;
-    "small and thin"           0.89 -0.08 -0.58  0.63 -0.31  0.60;
-    "small and close"                         0.63  0.60 -0.41  0.50 -0.57  0.15;
+    "small and worn"     0.83 -0.12 -0.28  0.68 -0.85 -0.26;
+    "big and loose"     -0.87  0.50 -0.25  0.08 -0.76 -0.52;
+    "close and dry"      0.36  0.65 -0.37  0.37 -0.62  0.76;
+    "big and close"     -0.58  0.37 -0.48  0.46 -0.90  0.68;
+    "small and thin"     0.89 -0.08 -0.58  0.63 -0.31  0.60;
+    "small and close"    0.63  0.60 -0.41  0.50 -0.57  0.15;
 };
 /// (Its mic is close already: no closer, or it squeaks.)
 const THALLS: Draw = kinds! {
-    "its own"                                    0.0  -0.08  0.0   0.0   0.0   0.0;
-    "big and firm"          -0.78 -0.44 -0.07  0.15 -0.90  0.78;
+    "its own"             0.0 -0.08   0.0   0.0   0.0   0.0;
+    "big and firm"      -0.78 -0.44 -0.07  0.15 -0.90  0.78;
     "small and dark"     0.84 -0.88 -0.12  0.57  0.51 -0.38;
-    "big and thin"              -0.71 -0.85 -0.35  0.14 -0.53 -0.39;
-    "big and hollow"                     -0.82 -0.48 -0.29  0.52  0.59 -0.48;
-    "small and round"            0.68 -0.61  0.55  0.50  0.44  0.66;
-    "small and firm"             0.72 -0.08  0.35  0.18 -0.42  0.73;
+    "big and thin"      -0.71 -0.85 -0.35  0.14 -0.53 -0.39;
+    "big and hollow"    -0.82 -0.48 -0.29  0.52  0.59 -0.48;
+    "small and round"    0.68 -0.61  0.55  0.50  0.44  0.66;
+    "small and firm"     0.72 -0.08  0.35  0.18 -0.42  0.73;
 };
 const SLUDGES: Draw = kinds! {
-    "its own"                                    0.0   0.0   0.0   0.0   0.0   0.0;
-    "small and worn"            0.74 -0.37  0.11  0.65 -0.51 -0.34;
-    "small and nasal"      0.87 -0.75  0.10  0.20 -0.90  0.68;
-    "big and loose"            -0.87  0.50 -0.10  0.11 -0.67 -0.49;
-    "big and nasal"   -0.88 -0.63  0.03  0.64 -0.90  0.12;
-    "small and close"            0.82  0.69 -0.31  0.64 -0.71 -0.20;
+    "its own"             0.0   0.0   0.0   0.0   0.0   0.0;
+    "small and worn"     0.74 -0.37  0.11  0.65 -0.51 -0.34;
+    "small and nasal"    0.87 -0.75  0.10  0.20 -0.90  0.68;
+    "big and loose"     -0.87  0.50 -0.10  0.11 -0.67 -0.49;
+    "big and nasal"     -0.88 -0.63  0.03  0.64 -0.90  0.12;
+    "small and close"    0.82  0.69 -0.31  0.64 -0.71 -0.20;
 };
 /// (Counted from a lead that is all middle out of a small box already.)
 const LEADS: &[Draw] = &[
     kinds! {
-        "its own"                                0.0   0.0   0.0   0.0   0.0   0.0;
-        "hollow and loose"                    -0.18 -0.42  0.19 -0.19  0.65 -0.71;
-        "round and hollow"         -0.45 -0.25  0.90  0.40  0.82 -0.57;
-        "dark and firm"            0.08 -0.87  0.05 -0.12  0.08  0.75;
-        "dark and big"            -0.40 -0.90  0.65  0.38  0.54 -0.30;
-        "round and old"               -0.01 -0.74  0.76  0.64  0.08 -0.25;
+        "its own"             0.0   0.0   0.0   0.0   0.0   0.0;
+        "hollow and loose"  -0.18 -0.42  0.19 -0.19  0.65 -0.71;
+        "round and hollow"  -0.45 -0.25  0.90  0.40  0.82 -0.57;
+        "dark and firm"      0.08 -0.87  0.05 -0.12  0.08  0.75;
+        "dark and big"      -0.40 -0.90  0.65  0.38  0.54 -0.30;
+        "round and old"     -0.01 -0.74  0.76  0.64  0.08 -0.25;
     },
     Word("drive", -3.0, 3.0),
 ];
