@@ -4,6 +4,24 @@ use compose::{
 };
 fn main() {
     let args: Vec<_> = std::env::args().skip(1).collect();
+    if args.is_empty() {
+        for n in 0..100 {
+            for (genre, style) in [
+                ("baroque", "concerto"),
+                ("breakcore", "dark"),
+                ("black metal", "depressive"),
+                ("witch house", "static"),
+                ("witch house", "drag"),
+            ] {
+                let id = format!("{style}:{n}");
+                eprintln!("SONG {id}");
+                if let Err(e) = run(genre, n, &id, false) {
+                    eprintln!("ERROR {id} {e}");
+                }
+            }
+        }
+        return;
+    }
     for genre in vau::GENRES {
         for n in 0..100 {
             let id = format!("{}:{n}", genre.replace(' ', "-"));
@@ -18,7 +36,11 @@ fn main() {
     }
 }
 fn run(genre: &str, n: u64, id: &str, audio: bool) -> Result<(), String> {
-    let page = vau::page(genre, n)?;
+    let page = if audio {
+        vau::page(genre, n)?
+    } else {
+        vau::page_as(genre, id.split(':').next().unwrap(), n)?
+    };
     let song = vau::song("page", &page, vau::shelf).map_err(|e| e.to_string())?;
     let (score, said) = vau::play::score(&song).map_err(|e| e.0)?;
     for s in said {
@@ -89,6 +111,101 @@ fn run(genre: &str, n: u64, id: &str, audio: bool) -> Result<(), String> {
             )
         {
             eprintln!("PART {id} {style} {name} {instr} {count} {played} {last:.4} {end:.4}");
+        }
+    }
+    if style == "concerto" {
+        use compose::pattern::score::Voiced;
+        use synth::instruments::node::{Grand, Harpsichord, Pipes};
+        let mut keys = Vec::new();
+        for (who, part) in score.parts() {
+            if !who.starts_with("keys") {
+                continue;
+            }
+            let Part::Voiced { voice, .. } = part else {
+                continue;
+            };
+            macro_rules! get {
+                ($k:ty) => {
+                    if let Some(row) = voice.any().downcast_ref::<Voiced<$k>>() {
+                        keys.extend(
+                            row.notes
+                                .iter()
+                                .map(|e| (e.at.to_f64(), e.len.to_f64(), e.v.hit.pitch)),
+                        );
+                    }
+                };
+            }
+            get!(Grand);
+            get!(Pipes);
+            get!(Harpsichord);
+        }
+        let mut covered = 0;
+        for e in &song.music.events {
+            if !matches!(&e.what,What::Section{role,..}if role.to_string()=="quiet") {
+                continue;
+            }
+            let end = e.at.to_f64() + e.len.to_f64() - 0.001;
+            let Some((from, solo)) = song
+                .music
+                .events
+                .iter()
+                .filter_map(|q| match q.what {
+                    What::Note { pitch, .. }
+                        if q.part.as_deref() == Some("solo") && q.at.to_f64() < end =>
+                    {
+                        Some((q.at.to_f64() + 0.001, pitch))
+                    }
+                    _ => None,
+                })
+                .max_by(|a, b| a.0.total_cmp(&b.0))
+            else {
+                continue;
+            };
+            if end - from < 0.497 {
+                continue;
+            }
+            for &(a, l, k) in &keys {
+                if a >= end || a + l <= from {
+                    continue;
+                }
+                covered += 1;
+                let gap = (k - solo).round().rem_euclid(12.0);
+                if k >= solo || gap == 1. || gap == 11. {
+                    eprintln!("RUB {id} {from} {end} {solo} {k} {a} {l}");
+                }
+            }
+        }
+        eprintln!("KEYS {id} {} {covered}", keys.len());
+    }
+    if style == "dark" && !audio {
+        use std::collections::{BTreeMap, BTreeSet};
+        let p = vau::styled(genre, style, n)?;
+        let from = song
+            .music
+            .events
+            .iter()
+            .filter(|e| matches!(e.what, What::Section { .. }))
+            .map(|e| e.at.to_f64())
+            .fold(0f64, f64::max);
+        let mut bars = BTreeMap::<i64, Vec<String>>::new();
+        let mut names = BTreeSet::new();
+        for b in &p.beats {
+            if b.at >= from - 1e-6 && b.at < end - 1e-6 {
+                names.insert(b.who.as_str());
+                let into = (b.at - from) / song.meter.to_f64() + 1e-6;
+                bars.entry(into.floor() as i64).or_default().push(format!(
+                    "{} {:?}",
+                    (into.fract() * 64.).round(),
+                    b.what
+                ));
+            }
+        }
+        if names.len() == 1 {
+            eprintln!(
+                "LONE {id} {names:?} {} {}",
+                bars.len(),
+                bars.values().collect::<BTreeSet<_>>().len()
+            );
         }
     }
     if !audio {
