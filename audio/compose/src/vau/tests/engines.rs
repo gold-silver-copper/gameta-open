@@ -4,7 +4,7 @@
 use super::super::books::{self, shelf};
 use super::super::eval::{Eval, Here, Names, Value, World};
 use super::super::prims::{mode, tonic};
-use super::super::read::{Node, page, read};
+use super::super::read::{Form, Node, page, read};
 use super::super::sounds::Song;
 use super::super::{Piece, Sound, WORDS, piece_of};
 use super::{scenes, shape};
@@ -60,6 +60,28 @@ fn first(p: &Piece, name: &str) -> String {
     }
 }
 
+/// The page as its book wrote it: each player on the instrument they were hired
+/// with, and none of the sounds drawn for them.
+fn as_hired(p: &Piece) -> Vec<Node> {
+    fn back(n: &Node, sounds: &BTreeMap<String, Node>) -> Node {
+        match n.list() {
+            Some(l) => n.saying(Form::List(l.iter().map(|x| back(x, sounds)).collect())),
+            None => (n.word().and_then(|w| sounds.get(w)).cloned()).unwrap_or_else(|| n.clone()),
+        }
+    }
+    let (mut sounds, mut theirs) = (BTreeMap::new(), Vec::new());
+    for n in read("page", &p.page).unwrap() {
+        let name = n.list().and_then(|l| l.get(1)?.word()).unwrap_or_default();
+        if n.head() == Some("phrase") && name.starts_with("sound-of-") {
+            let of = n.list().unwrap()[2].list().unwrap()[0].clone();
+            sounds.insert(name.to_owned(), of);
+        } else {
+            theirs.push(n);
+        }
+    }
+    theirs.iter().map(|n| back(n, &sounds)).collect()
+}
+
 /// What it has become, one after another, each from its bar.
 fn became(p: &Piece, name: &str) -> Vec<(f64, String)> {
     let of = p.versions.iter().filter(|v| v.phrase == name);
@@ -98,14 +120,10 @@ fn a_page_of_forty_lines_is_a_whole_song() {
     for kind in KINDS {
         let (mut most, mut all, mut long) = (0, 0, Vec::new());
         for (n, p) in each(kind) {
-            // (What the book wrote: the sounds drawn for its players are not.)
-            let trees = read("page", &p.page).unwrap();
-            let drawn = |n: &&Node| {
-                let name = n.list().and_then(|l| l.get(1)?.word());
-                n.head() == Some("phrase") && name.is_some_and(|w| w.starts_with("sound-of-"))
-            };
-            let theirs: Vec<Node> = trees.iter().filter(|n| !drawn(n)).cloned().collect();
-            let lines = page(&theirs).lines().filter(|l| !l.is_empty()).count();
+            let lines = page(&as_hired(&p))
+                .lines()
+                .filter(|l| !l.is_empty())
+                .count();
             (most, all) = (most.max(lines), all + lines);
             let seconds = p.score.chart.end.to_f64() * 240.0 / p.score.chart.bpm.get();
             long.push(seconds as i64);
@@ -495,7 +513,7 @@ fn a_stumble_is_on_no_page_and_its_song_is_made_of_it() {
             answers += 1;
         }
         when.push(from / p.beats.iter().map(|b| b.at).fold(1.0, f64::max));
-        let page = read("page", &p.page).unwrap();
+        let page = as_hired(&p);
         let song = page.iter().find(|t| t.head() == Some("song")).unwrap();
         let line = |head: &str| {
             let players = song
