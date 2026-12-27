@@ -33,10 +33,6 @@ const PRIMS: &[(&str, Prim)] = &[
     ("become", becomes),
     ("each", drafted),
     // Chance, and the mathematics of wandering.
-    ("dice", |ev, c, x, _| {
-        none(c, x)?;
-        Ok(number(chance::fine(ev.draw(c))))
-    }),
     ("between", between),
     ("pick", pick),
     ("hire", hire),
@@ -167,7 +163,6 @@ const PRIMS: &[(&str, Prim)] = &[
         }
         Ok(Value::Text(text))
     }),
-    ("head", |ev, c, x, h| part_of(ev, c, x, h, |l| l.get(..1))),
     ("tail", |ev, c, x, h| part_of(ev, c, x, h, |l| l.get(1..))),
     ("but-last", |ev, c, x, h| {
         part_of(ev, c, x, h, |l| l.get(..l.len().saturating_sub(1)))
@@ -232,7 +227,6 @@ const PRIMS: &[(&str, Prim)] = &[
     ("par", |ev, _, x, h| music(ev.together(x, h)?)),
     ("hold", hold),
     ("loop", looped),
-    ("share", share),
     ("at", at),
     ("enters", enters),
     ("over", |_, c, _, _| {
@@ -2437,23 +2431,6 @@ fn put(n: &Node, was: &Node, next: &Node, found: &mut bool) -> Node {
         )),
         None => n.clone(),
     }
-}
-
-/// `(share a b c d)`: the bars there are, shared out evenly.
-fn share(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
-    let n = Q::bars(x.len().max(1) as i64);
-    let each = here.world.bars.over(n).blame(call)?;
-    let mut all = Music::default();
-    for (k, node) in x.iter().enumerate() {
-        let from = all.len.0;
-        let there = changed(&later(call, here, from)?, |w| {
-            (w.bars, w.pass) = (each, k as i64);
-        });
-        let m = ev.music(node, &there)?;
-        let m = m.slice(Q::ZERO, each).blame(call)?;
-        all.then(&m).blame(call)?;
-    }
-    music(all)
 }
 
 /// What `x` plays from `from` bars in, over whatever else is going on.
