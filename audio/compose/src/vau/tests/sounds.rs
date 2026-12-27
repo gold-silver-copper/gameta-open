@@ -688,22 +688,22 @@ fn a_sound_can_become_a_kind_of_its_instrument() {
 /// heard, whichever way they get onto it: and a tape taken stays as it was taken.
 #[test]
 fn a_tape_is_taken_with_the_sounds_of_who_is_on_it() {
-    let text = "(phrase yoi (smooth-growl (drive 3)))
-        (phrase first (reel 120 0.2 (growl (tune (d2 4)))))
-        (phrase later (reel 120 0.2 (growl (tune (f2 4)))))
-        (song t (bpm 120) (key d minor) (players (growl yoi) (deck tape-deck))
-          (section 2 full (deck first)) (rewrite yoi (set drive 5))
+    let text = "(phrase bowed (cello (bow-force 1.4)))
+        (phrase first (reel 120 0.2 (lead (tune (1 4)))))
+        (phrase later (reel 120 0.2 (lead (tune (5 4)))))
+        (song t (bpm 120) (key d minor) (players (lead bowed) (deck tape-deck))
+          (section 2 full (deck first)) (rewrite bowed (set bow-force 0.8))
           (section 2 full (deck first)) (section 2 full (deck later)))";
     let p = piece_of("test", 0, text.to_owned()).unwrap();
-    let mut drives = Vec::new();
+    let mut forces = Vec::new();
     for (_, part) in p.score.parts() {
         let Part::Tape { tape, .. } = part else {
             panic!("somebody plays live");
         };
-        let line = (tape.take.turned(0).into_iter()).find(|t| t.word == "drive");
-        drives.push(line.unwrap().at(Q::ratio::<1, 2>()).unwrap());
+        let line = (tape.take.turned(0).into_iter()).find(|t| t.word == "bow-force");
+        forces.push(line.unwrap().at(Q::ratio::<1, 2>()).unwrap());
     }
-    assert_eq!(drives, [3.0, 5.0]);
+    assert_eq!(forces, [1.4, 0.8]);
     lower_unrecorded(&p.score).unwrap();
     // (Songs of four bars and more: a take is never shorter.)
     // Dealt by a book: a drummer in the music's own reel, and one with a tape.
