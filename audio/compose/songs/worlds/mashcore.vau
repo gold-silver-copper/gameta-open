@@ -97,13 +97,13 @@
 (op mashcore-whole () here '(lead (dark 0.3 (loop (free theme)))))
 ; The break at once, and the tune over it, but through a wall: the drop is where
 ; the door opens. The organ is there with them, or not yet. (Five songs in eight are
-; in the room already, with nobody under the break; it is taped softly there, for a
-; tape is as loud as it was taped, whatever a scene says.)
-(op mashcore-opening (long rides) here
-  ; (Where nobody rides the break before the first drop, it is said here, as it is.)
-  (let inside (* (pick 1 0 1 0 1 1 0 1) rides))
-  '(s (rewrite scene (so ,long open ,(+ (warm-about 0.3) (if inside 0.38 0))) ,(pick '(but bass) '(but bass keys))
-        (given (drums ,(if inside '(loop door) '(loud -8 (dark 0.6 (loop break))))) (lead (loud -4 (dark 0.5 (loop (free theme))))))) scene))
+; in the room already: the bare break and the tune, with nobody under them.)
+(op mashcore-opening (long) here
+  (let inside (pick 1 0 1 0 1 1 0 1))
+  (let cool (warm-about 0.3))
+  (let without (pick '(but bass) '(but bass keys)))
+  '(s (rewrite scene (so ,long open ,(if inside (if (< cool 0.3) 0.62 0.64) cool)) ,(if inside '(but bass keys) without)
+        (given (drums ,(if inside '(dark 0.85 (loop break)) '(loud -8 (dark 0.6 (loop break))))) (lead (loud -4 (dark 0.5 (loop (free theme))))))) scene))
 ; The tune on the riding bass. (In the first the flight of stairs is heard plainly.)
 (op mashcore-ride (first-time stairs turn) here
   '(s ,@(if first-time '(e) '(e (rewrite theme ,(mashcore-turned)) (rewrite way (chorded-anew theme ,turn))))
@@ -202,7 +202,7 @@
   ; turned to it.)
   (let climbs-first (if (= meter 1) (pick 0 1) 0))
   (let rides-first (if climbs-first (pick 0 1) 1))
-  (let begins '(s ,@(mashcore-opening (if rides-first four-or-so 8) rides-first) ,@(if rides-first (mashcore-ride 1 stairs turn) '(s)) ,@(if climbs-first (mashcore-climb 0 four-or-so) '(s))))
+  (let begins '(s ,@(mashcore-opening (if rides-first four-or-so 8)) ,@(if rides-first (mashcore-ride 1 stairs turn) '(s)) ,@(if climbs-first (mashcore-climb 0 four-or-so) '(s))))
   (let ride (mashcore-ride 0 stairs turn))
   (let bridge (mashcore-bridge turn))
   (let bones (mashcore-bones turn))
@@ -228,7 +228,6 @@
     (phrase first-break
       (spliced (dark 0.2 (reel ,(pick 150 156 162) 0.35 (drums (seq (take 3 (loop beat)) (take 1 (turned-over ,(pick "----X--x--x-X-xx" "----X-----xxx-xx" "----X--x-xx-xxxx") beat))))))))
     (phrase break first-break)
-    ,@(if (names-it begins 'door) '(p (phrase door (spliced (dark 0.35 (reel 156 0.35 (loud -5 (drums beat))))))) '(p))
     (phrase rush (dark 0.2 (reel ,(pick 146 154 160) 0.45 (drums (rushing beat)))))
     (phrase air (dark 0.2 (reel ,bpm 0.4 (airy beat))))
     ,@(if (names-it '(s ,@begins ,@middle) 'climb) '(p (phrase climb (closing (laps 1 1/2 1/4) break))) '(p))
