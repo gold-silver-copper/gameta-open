@@ -38,6 +38,7 @@ const PRIMS: &[(&str, Prim)] = &[
     ("pick", pick),
     ("hire", hire),
     ("whoever", super::chairs::whoever),
+    ("hired", super::chairs::hired),
     ("octaves-to", super::chairs::octaves_to),
     ("golden", |ev, c, x, h| {
         Ok(number(chance::fine(chance::golden(

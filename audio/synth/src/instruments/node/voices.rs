@@ -198,6 +198,11 @@ pub trait Family: Kind<Hit: Copy> + Clone + Debug + PartialEq {
 
     /// Whether a note is there for as long as it is held, or dies away by itself.
     fn lasts(&self) -> bool;
+
+    /// Whether a note let go rings on over the next ones. (A law measures it.)
+    fn rings(&self) -> bool {
+        false
+    }
 }
 
 /// A family's hit, as its player takes it.

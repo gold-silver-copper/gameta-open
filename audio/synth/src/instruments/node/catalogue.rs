@@ -36,6 +36,10 @@ pub trait Entry: Send + Sync {
     fn hits(&self) -> Vec<&'static str>;
     /// Whether a note is there for as long as it is held, or dies away by itself.
     fn lasts(&self) -> bool;
+    /// Whether a note let go rings on over the next ones.
+    fn rings(&self) -> bool {
+        false
+    }
     /// Its ports (unit, range, rate, scope, roles), in index order.
     fn ports(&self) -> &'static [PortSpec];
     /// Its own level on a strip (dB): authored a row
@@ -163,6 +167,9 @@ impl<F: Listed> Entry for Row<F> {
     }
     fn lasts(&self) -> bool {
         self.recipe.lasts()
+    }
+    fn rings(&self) -> bool {
+        self.recipe.rings()
     }
 
     fn hits(&self) -> Vec<&'static str> {
