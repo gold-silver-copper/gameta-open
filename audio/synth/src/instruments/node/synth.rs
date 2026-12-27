@@ -286,7 +286,14 @@ pub const SOUNDS: super::sounds::Sounds = &[
                     "higher in its waves",
                     &[("morph", 0.45, 0.60), ("cutoff", 1.00, 1.40)],
                 ),
-                ("ringing", &[("bite", 0.80, 1.00), ("cutoff", 1.10, 1.50)]),
+                (
+                    "ringing",
+                    &[
+                        ("bite", 0.80, 1.00),
+                        ("cutoff", 1.10, 1.50),
+                        ("morph", -0.15, -0.05),
+                    ],
+                ),
                 (
                     "a still pair",
                     &[
@@ -368,9 +375,9 @@ pub const SOUNDS: super::sounds::Sounds = &[
                 (
                     "driven",
                     &[
-                        ("drive", 12.00, 17.00),
-                        ("cutoff", 0.60, 0.85),
-                        ("opens", 0.90, 1.30),
+                        ("drive", 10.00, 16.00),
+                        ("cutoff", 0.90, 1.30),
+                        ("opens", 1.20, 1.80),
                         ("bite", -0.10, 0.10),
                     ],
                 ),
@@ -497,8 +504,9 @@ fn shaped(made: Sound, layout: Layout, v: &[f32]) -> Sound {
             w.morph.1 = (w.morph.1 + shift).clamp(0.0, 1.0);
             w.cutoff.0 *= ratio(at(1, 1.0), 0.05, 4.0);
             w.q /= (2.0 * at(2, 0.0)).exp2();
-            // (What rings is louder: taken back.)
-            w.gain *= super::gain(-4.0 * at(2, 0.0).max(0.0) + 6.0 * (shift - 0.15).max(0.0));
+            // (What rings is louder, and the more the lower it rings: taken back.)
+            let low = 1.0 - 0.6 * at(1, 1.0).clamp(0.0, 1.0);
+            w.gain *= super::gain(-4.0 * low * at(2, 0.0).max(0.0) + 6.0 * (shift - 0.15).max(0.0));
             w.detune *= at(3, 1.0);
             w.vibrato.depth *= at(4, 1.0);
             w.amp = times(w.amp);
