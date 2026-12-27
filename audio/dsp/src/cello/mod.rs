@@ -121,15 +121,17 @@ impl Hand {
     };
 }
 
-/// The cello, or another of its family ([`Size`]).
-#[derive(Clone, Debug)]
-pub struct Cello {
-    size: Size,
-    normals: [(f32, f32); 2],
-    in_flight: u32,
-    strings: Vec<Str>,
-    body: Body,
-    rate: f32,
+crate::restored! {
+    /// The cello, or another of its family ([`Size`]).
+    #[derive(Clone, Debug)]
+    pub struct Cello {
+        size: Size,
+        normals: [(f32, f32); 2],
+        in_flight: u32,
+        strings: Vec<Str>,
+        body: Body,
+        rate: f32,
+    }
 }
 
 impl Cello {
@@ -360,14 +362,6 @@ crate::restore_copy!(Size);
 crate::restore_copy!(Bow);
 crate::restore_copy!(Hand);
 crate::restore_copy!(Pull);
-crate::restore_fields!(Cello {
-    size,
-    normals,
-    in_flight,
-    strings,
-    body,
-    rate
-});
 
 /// A bow can leave before the first wave reaches the bridge. Silence at
 /// the microphones then must not freeze the wave in the delay line.

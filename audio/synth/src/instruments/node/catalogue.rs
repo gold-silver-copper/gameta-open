@@ -5,7 +5,7 @@
 //! Each family keeps its rows as typed constants in its own module (its
 //! `PRESETS`); a row added there is in the catalogue with no other edit. A
 //! family is one line of [`catalogue`]. Typed use goes through the family's
-//! own types (`FmSynth::new(synth::BASS)`, `Cello::named("cello")`); this is
+//! own types (`FmSynth::new(synth::BASS)`, `Cello::new(cello::CELLO)`); this is
 //! the erased view: what a list shows, and what a tour plays.
 
 use super::Listed;

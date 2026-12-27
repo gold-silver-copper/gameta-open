@@ -236,16 +236,18 @@ fn eased(s: f32) -> f32 {
     s * s * s * (10.0 + s * (6.0 * s - 15.0))
 }
 
-/// A value that moves: from where it is to each target in turn, each over
-/// its own time, as a hand moves (no jerk at either end).
-#[derive(Clone)]
-struct Track {
-    keys: Vec<(f64, f32, f64)>,
-    next: usize,
-    from: f32,
-    to: f32,
-    since: f64,
-    over: f64,
+crate::restored! {
+    /// A value that moves: from where it is to each target in turn, each over
+    /// its own time, as a hand moves (no jerk at either end).
+    #[derive(Clone)]
+    struct Track {
+        keys: Vec<(f64, f32, f64)>,
+        next: usize,
+        from: f32,
+        to: f32,
+        since: f64,
+        over: f64,
+    }
 }
 
 impl Track {
@@ -290,15 +292,17 @@ impl Track {
     }
 }
 
-/// A slow wander round 0, about one unit wide: noise through two
-/// low-passes, as an arm's unsteadiness is.
-#[derive(Clone)]
-struct Wander {
-    noise: White,
-    a: f32,
-    one: f32,
-    two: f32,
-    scale: f32,
+crate::restored! {
+    /// A slow wander round 0, about one unit wide: noise through two
+    /// low-passes, as an arm's unsteadiness is.
+    #[derive(Clone)]
+    struct Wander {
+        noise: White,
+        a: f32,
+        one: f32,
+        two: f32,
+        scale: f32,
+    }
 }
 
 impl Wander {
@@ -321,11 +325,13 @@ impl Wander {
     }
 }
 
-/// A finger's place on a string through time.
-#[derive(Clone)]
-struct Slot {
-    at: Track,
-    firm: Track,
+crate::restored! {
+    /// A finger's place on a string through time.
+    #[derive(Clone)]
+    struct Slot {
+        at: Track,
+        firm: Track,
+    }
 }
 
 /// A held note's vibrato: on which string and slot, from when to when, how
@@ -339,39 +345,41 @@ struct Rocked {
     wide: f32,
 }
 
-/// The cellist, with the piece planned.
-#[derive(Clone)]
-pub struct Cellist {
-    cello: Cello,
-    /// How fast this player's hand rocks a held note (a second).
-    rock: f32,
-    speed: Track,
-    force: Track,
-    place: Track,
-    angle: Track,
-    flat: Track,
-    slots: Vec<[Slot; STOPS]>,
-    rocked: Vec<Rocked>,
-    rocking: usize,
-    /// How wide it rocks, times what was planned.
-    shake: Track,
-    /// The mute on the bridge.
-    mute: Track,
-    phase: f32,
-    wander: [Wander; 4],
-    lies: Vec<Lies>,
-    /// Which string each note is on, its period (seconds) and when it starts;
-    /// which of them is played, and what the arm feels of it.
-    notes: Vec<(f64, usize, f32)>,
-    note: usize,
-    feel: Feel,
-    /// The bow as it last was.
-    bow: Bow,
-    /// How far from true each finger was put down (cents; 0 for an open
-    /// string).
-    missed: Vec<f32>,
-    frame: u64,
-    ends: f64,
+crate::restored! {
+    /// The cellist, with the piece planned.
+    #[derive(Clone)]
+    pub struct Cellist {
+        cello: Cello,
+        /// How fast this player's hand rocks a held note (a second).
+        rock: f32,
+        speed: Track,
+        force: Track,
+        place: Track,
+        angle: Track,
+        flat: Track,
+        slots: Vec<[Slot; STOPS]>,
+        rocked: Vec<Rocked>,
+        rocking: usize,
+        /// How wide it rocks, times what was planned.
+        shake: Track,
+        /// The mute on the bridge.
+        mute: Track,
+        phase: f32,
+        wander: [Wander; 4],
+        lies: Vec<Lies>,
+        /// Which string each note is on, its period (seconds) and when it starts;
+        /// which of them is played, and what the arm feels of it.
+        notes: Vec<(f64, usize, f32)>,
+        note: usize,
+        feel: Feel,
+        /// The bow as it last was.
+        bow: Bow,
+        /// How far from true each finger was put down (cents; 0 for an open
+        /// string).
+        missed: Vec<f32>,
+        frame: u64,
+        ends: f64,
+    }
 }
 
 /// Every way `ask` can lie on an instrument of `size`, each with what it
@@ -1216,43 +1224,5 @@ impl Cellist {
     }
 }
 
-impl crate::Restore for Track {
-    fn restore(&mut self, made: &Track) {
-        self.next = made.next;
-        self.from = made.from;
-        self.to = made.to;
-        self.since = made.since;
-        self.over = made.over;
-    }
-}
-
-crate::restore_fields!(Wander {
-    noise,
-    a,
-    one,
-    two,
-    scale
-});
-crate::restore_fields!(Slot { at, firm });
-
-impl crate::Restore for Cellist {
-    fn restore(&mut self, made: &Cellist) {
-        self.cello.restore(&made.cello);
-        self.speed.restore(&made.speed);
-        self.force.restore(&made.force);
-        self.place.restore(&made.place);
-        self.angle.restore(&made.angle);
-        self.flat.restore(&made.flat);
-        self.shake.restore(&made.shake);
-        self.mute.restore(&made.mute);
-        for (a, b) in self.slots.iter_mut().zip(&made.slots) {
-            a.restore(b);
-        }
-        self.rocking = made.rocking;
-        self.phase = made.phase;
-        self.wander.restore(&made.wander);
-        (self.note, self.feel) = (made.note, made.feel);
-        self.bow = made.bow;
-        self.frame = made.frame;
-    }
-}
+crate::restore_copy!(Rocked);
+crate::restore_copy!(Lies);

@@ -147,10 +147,6 @@ pub const BOWED_LOW: CelloPreset = CelloPreset {
 pub const PRESETS: &[CelloPreset] = &[VIOLIN, VIOLA, CELLO, BASS, FIDDLE];
 
 impl CelloPreset {
-    pub fn named(name: &str) -> Option<&'static CelloPreset> {
-        PRESETS.iter().find(|p| p.name == name)
-    }
-
     pub fn family(&self) -> Group {
         Group::Bowed
     }
@@ -284,10 +280,6 @@ impl Cello {
 
     pub fn bass() -> Cello {
         Cello::new(BASS)
-    }
-
-    pub fn named(name: &str) -> Option<Cello> {
-        CelloPreset::named(name).map(|p| Cello::new(*p))
     }
 
     pub fn seed(self, seed: u32) -> Cello {

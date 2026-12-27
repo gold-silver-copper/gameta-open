@@ -150,39 +150,40 @@ fn total<T: Real, const N: usize>(lanes: &[T; N]) -> T {
 /// Samples between two looks through the modes ([`Body::run`]).
 const LOOKS: u32 = 128;
 
-/// The body: its modes, driven at the bridge by four strings.
-#[derive(Clone, Debug)]
-pub struct Body {
-    /// The first `low` of its modes, and the rest ([`FINE`]).
-    groups: Vec<Modes<f64, 4>>,
-    upper: Vec<Modes<f32, 8>>,
-    low: usize,
-    count: usize,
-    /// Cached `sum_k s1[k]` and `sum_k rock[k] * s1[k]` from the previous
-    /// sample, giving `held[s] = h_sum + ARM[s] * h_tilt` in O(1).
-    h_sum: f64,
-    h_tilt: f64,
-    /// `(1 + G Z)^-1` and `G Z`: instantaneous bridge admittance solve.
-    solve: [[f64; STRINGS]; STRINGS],
-    gz: [[f64; STRINGS]; STRINGS],
-    z: [f64; STRINGS],
-    /// Air radiation high-pass and bridge-hill low-pass per microphone.
-    last: [f64; EARS],
-    air_state: [f64; EARS],
-    air_a: f64,
-    hill: [[f64; 2]; EARS],
-    hill_c: [f64; 5],
-    bounce: [f64; EARS],
-    bounce_a: f64,
-    /// What the bridge is without a mute (its resonance as a share of the
-    /// rate, how sharp, what it passes as one piece, its bounce as a share
-    /// of the rate), and the mute on it now.
-    bare: [f64; 4],
-    muted: f64,
-    scale: f64,
-    follow: f64,
-    /// Samples until its modes are looked through for what has died away.
-    looks: u32,
+crate::restored! {
+    /// The body: its modes, driven at the bridge by four strings.
+    #[derive(Clone, Debug)]
+    pub struct Body {
+        /// The first `low` of its modes, and the rest ([`FINE`]).
+        groups: Vec<Modes<f64, 4>>,
+        upper: Vec<Modes<f32, 8>>,
+        low: usize,
+        count: usize,
+        /// Cached `sum_k s1[k]` and `sum_k rock[k] * s1[k]` from the previous
+        /// sample, giving `held[s] = h_sum + ARM[s] * h_tilt` in O(1).
+        h_sum: f64,
+        h_tilt: f64,
+        /// `(1 + G Z)^-1` and `G Z`: instantaneous bridge admittance solve.
+        solve: [[f64; STRINGS]; STRINGS],
+        gz: [[f64; STRINGS]; STRINGS],
+        z: [f64; STRINGS],
+        /// Air radiation high-pass and bridge-hill low-pass per microphone.
+        last: [f64; EARS],
+        air_state: [f64; EARS],
+        air_a: f64,
+        hill: [[f64; 2]; EARS],
+        hill_c: [f64; 5],
+        bounce: [f64; EARS],
+        bounce_a: f64,
+        /// What the bridge is without a mute (its resonance as a share of the
+        /// rate, how sharp, what it passes as one piece, its bounce as a share
+        /// of the rate), and the mute on it now.
+        bare: [f64; 4],
+        muted: f64,
+        follow: f64,
+        /// Samples until its modes are looked through for what has died away.
+        looks: u32,
+    }
 }
 
 impl Body {
@@ -231,7 +232,6 @@ impl Body {
             bounce_a: 1.0 - (-TAU * wood.bounce / rate).exp(),
             bare: [bridge / rate, wood.hill, wood.solid, wood.bounce / rate],
             muted: 0.0,
-            scale: 1.0,
             follow: 0.0,
             looks: LOOKS,
         };
@@ -285,7 +285,6 @@ impl Body {
             }
         }
         body.solve = inverse(m);
-        body.scale = 1.0;
         body
     }
 
@@ -377,7 +376,7 @@ impl Body {
             hill[0] = kept(b1 * *air - a1 * y + hill[1]);
             hill[1] = kept(b2 * *air - a2 * y);
             *bounce = kept(*bounce + self.bounce_a * (y - *bounce));
-            *h = (self.scale * *bounce) as f32;
+            *h = *bounce as f32;
         }
         if !s0.is_finite() || !s1.is_finite() {
             self.still();
@@ -491,26 +490,8 @@ fn passes(f: f64, q: f64, solid: f64) -> [f64; 5] {
     ]
 }
 
-impl crate::Restore for Body {
-    fn restore(&mut self, made: &Body) {
-        for (dst, src) in self.groups.iter_mut().zip(&made.groups) {
-            dst.s1 = src.s1;
-            dst.s2 = src.s2;
-        }
-        for (dst, src) in self.upper.iter_mut().zip(&made.upper) {
-            (dst.s1, dst.s2) = (src.s1, src.s2);
-        }
-        self.h_sum = made.h_sum;
-        self.h_tilt = made.h_tilt;
-        self.last = made.last;
-        self.air_state = made.air_state;
-        self.hill = made.hill;
-        self.bounce = made.bounce;
-        (self.hill_c, self.bounce_a, self.muted) = (made.hill_c, made.bounce_a, made.muted);
-        self.follow = made.follow;
-        self.looks = made.looks;
-    }
-}
+crate::restore_copy!(Modes<f64, 4>);
+crate::restore_copy!(Modes<f32, 8>);
 
 #[cfg(test)]
 mod tests {

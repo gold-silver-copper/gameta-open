@@ -64,12 +64,14 @@ const TWIST_DAMP: f32 = 0.3;
 /// does not move alike.
 pub const HAIRS: usize = 3;
 
-/// A line of waves: the last values pushed, each a sample further on.
-#[derive(Clone, Debug)]
-struct Line {
-    buf: Vec<f32>,
-    mask: usize,
-    at: usize,
+crate::restored! {
+    /// A line of waves: the last values pushed, each a sample further on.
+    #[derive(Clone, Debug)]
+    struct Line {
+        buf: Vec<f32>,
+        mask: usize,
+        at: usize,
+    }
 }
 
 impl Line {
@@ -203,52 +205,54 @@ pub struct Strung {
     pub bends: usize,
 }
 
-#[derive(Clone, Debug)]
-pub struct Str {
-    plus: Line,
-    minus: Line,
-    rate: f32,
-    made: Strung,
-    /// Samples of travel from the bridge to the nut.
-    nut: f32,
-    /// Its losses at the bridge end: a gain and a low-pass (its
-    /// coefficient, its state).
-    gain: f32,
-    a: f32,
-    lp: f32,
-    /// Its top ([`Strung::top`]).
-    top: Corner,
-    /// Its stiffness: the allpasses' coefficient now and their state, and
-    /// the coefficient for each length that may be left sounding
-    /// ([`Str::stiffness`]).
-    ap: f32,
-    bends: [f32; BENDS],
-    /// How fast the coefficient follows a finger, a sample.
-    ap_a: f32,
-    turned: [(f32, f32); STIFF],
-    /// The twist's two sides (to the bridge and back, to the finger and
-    /// back).
-    twist_bridge: Line,
-    twist_far: Line,
-    /// The low-pass on what comes back of the twist from each end: its
-    /// coefficient and its two states.
-    twist_a: f32,
-    twist_lp: (f32, f32),
-    /// Across the hair's width: whether each place holds the string, and
-    /// what it pulled with a sample ago (N). The rosin's grit.
-    stuck: [bool; HAIRS],
-    held: [f32; HAIRS],
-    grit: White,
-    /// What the nut sends back this sample, held between the two halves
-    /// of a step.
-    from_nut: f32,
-    arrived: f32,
-    /// The bow's last force on it (N) and how fast the string slid under
-    /// the hair (m/s): for whoever measures.
-    pub pull: f32,
-    pub slip: f32,
-    /// A follower of how much it moves.
-    follow: f32,
+crate::restored! {
+    #[derive(Clone, Debug)]
+    pub struct Str {
+        plus: Line,
+        minus: Line,
+        rate: f32,
+        made: Strung,
+        /// Samples of travel from the bridge to the nut.
+        nut: f32,
+        /// Its losses at the bridge end: a gain and a low-pass (its
+        /// coefficient, its state).
+        gain: f32,
+        a: f32,
+        lp: f32,
+        /// Its top ([`Strung::top`]).
+        top: Corner,
+        /// Its stiffness: the allpasses' coefficient now and their state, and
+        /// the coefficient for each length that may be left sounding
+        /// ([`Str::stiffness`]).
+        ap: f32,
+        bends: [f32; BENDS],
+        /// How fast the coefficient follows a finger, a sample.
+        ap_a: f32,
+        turned: [(f32, f32); STIFF],
+        /// The twist's two sides (to the bridge and back, to the finger and
+        /// back).
+        twist_bridge: Line,
+        twist_far: Line,
+        /// The low-pass on what comes back of the twist from each end: its
+        /// coefficient and its two states.
+        twist_a: f32,
+        twist_lp: (f32, f32),
+        /// Across the hair's width: whether each place holds the string, and
+        /// what it pulled with a sample ago (N). The rosin's grit.
+        stuck: [bool; HAIRS],
+        held: [f32; HAIRS],
+        grit: White,
+        /// What the nut sends back this sample, held between the two halves
+        /// of a step.
+        from_nut: f32,
+        arrived: f32,
+        /// The bow's last force on it (N) and how fast the string slid under
+        /// the hair (m/s): for whoever measures.
+        pub pull: f32,
+        pub slip: f32,
+        /// A follower of how much it moves.
+        follow: f32,
+    }
 }
 
 /// The phase delay, in samples, of a one-pole low-pass of coefficient `a`
@@ -712,34 +716,6 @@ fn stiffen(b: f32, w: f32, rate: f32, bends: usize) -> f32 {
     0.5 * (near + far)
 }
 
-crate::restore_fields!(Line { buf, mask, at });
 crate::restore_copy!(Strung);
 crate::restore_copy!(Corner);
 crate::restore_copy!(Stop);
-crate::restore_fields!(Str {
-    plus,
-    minus,
-    rate,
-    made,
-    nut,
-    gain,
-    a,
-    lp,
-    top,
-    ap,
-    bends,
-    ap_a,
-    turned,
-    twist_bridge,
-    twist_far,
-    twist_a,
-    twist_lp,
-    stuck,
-    held,
-    grit,
-    from_nut,
-    arrived,
-    pull,
-    slip,
-    follow
-});
