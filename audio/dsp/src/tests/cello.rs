@@ -35,6 +35,10 @@ struct Of {
     /// period by the strict count ([`lettings_go`]), not only by
     /// [`one_slip`]'s.
     settles: bool,
+    /// Held notes that went over to letting go twice a period under one bow or
+    /// the other before this one ([`held_as_songs_ask_a_string_stays_itself`]):
+    /// string, half steps up it, dB, the page's place and weight, slid into.
+    strays: [(usize, f32, f32, f32, f32, bool); 12],
 }
 
 /// (A violin's third string keeps its one slip under a lighter bow than
@@ -48,6 +52,7 @@ const VIOLIN: Of = Of {
     drags: 100.0,
     more: 2.0,
     settles: true,
+    strays: [(1, 3.0, -5.0, -0.6, 0.7, false), (3, 3.0, 0.0, -0.6, 1.4, false), (3, 3.0, -5.0, 0.0, 1.0, false), (3, 9.0, 0.0, -0.6, 1.8, true), (3, 9.0, 0.0, 0.0, 1.8, true), (3, 9.0, 0.0, 0.5, 1.8, true), (2, 5.0, 0.0, -0.6, 1.8, true), (2, 5.0, 0.0, 0.0, 1.8, true), (2, 5.0, 0.0, 0.5, 1.8, true), (1, 3.0, 0.0, 0.0, 1.8, true), (1, 3.0, 0.0, 0.5, 1.8, true), (3, 3.0, 0.0, -0.6, 1.8, true)],
 };
 const VIOLA: Of = Of {
     size: Size::VIOLA,
@@ -55,6 +60,7 @@ const VIOLA: Of = Of {
     drags: 100.0,
     more: 2.0,
     settles: true,
+    strays: [(1, 3.0, 0.0, -0.6, 0.7, true), (1, 3.0, 0.0, -0.6, 1.0, true), (2, 5.0, -5.0, -0.6, 0.7, true), (2, 5.0, -5.0, -0.6, 0.7, false), (2, 5.0, -5.0, -0.6, 1.0, false), (1, 3.0, 0.0, -0.6, 0.7, false), (3, 9.0, 0.0, -0.6, 1.8, true), (3, 9.0, 0.0, 0.0, 1.8, true), (3, 9.0, 0.0, 0.5, 1.8, true), (1, 3.0, 0.0, -0.6, 1.4, false), (2, 5.0, 0.0, -0.6, 1.8, true), (2, 5.0, 0.0, 0.0, 1.8, true)],
 };
 const CELLO: Of = Of {
     size: Size::CELLO,
@@ -62,6 +68,7 @@ const CELLO: Of = Of {
     drags: 100.0,
     more: 2.0,
     settles: true,
+    strays: [(3, 3.0, -5.0, -0.6, 0.7, false), (1, 3.0, 0.0, -0.6, 1.4, true), (1, 3.0, 0.0, -0.6, 1.4, false), (1, 3.0, -5.0, -0.6, 1.8, false), (3, 9.0, -5.0, -0.6, 1.8, false), (1, 3.0, 0.0, -0.6, 1.8, true), (3, 3.0, -5.0, 0.0, 0.7, false), (1, 3.0, 0.0, 0.0, 1.8, true), (3, 9.0, 0.0, -0.6, 1.8, true), (3, 9.0, 0.0, 0.0, 1.8, true), (3, 9.0, 0.0, 0.5, 1.8, true), (3, 3.0, 0.0, -0.6, 1.8, true)],
 };
 /// (A semitone under the octave of a bass's second string, 104 Hz, lies
 /// on its box's strongest resonance, which rings on by itself: the octave
@@ -76,6 +83,7 @@ const BASS: Of = Of {
     drags: 20.0,
     more: 1.5,
     settles: false,
+    strays: [(2, 5.0, -5.0, 0.5, 0.7, false), (1, 3.0, -5.0, -0.6, 1.8, true), (1, 3.0, -5.0, -0.6, 1.8, false), (1, 3.0, -5.0, -0.6, 1.4, false), (1, 3.0, 0.0, -0.6, 1.0, false), (2, 5.0, -5.0, -0.6, 1.0, false), (1, 3.0, -5.0, -0.6, 1.0, true), (1, 3.0, -5.0, -0.6, 1.0, false), (2, 5.0, -5.0, 0.0, 0.7, false), (2, 5.0, 0.0, -0.6, 1.8, true), (2, 5.0, 0.0, 0.0, 1.8, true), (2, 5.0, 0.0, 0.5, 1.8, true)],
 };
 
 impl Of {
@@ -692,6 +700,91 @@ fn a_phrase_longer_than_a_bow_sings_to_its_end(of: &Of) {
     assert!(strays <= if of.settles { 1 } else { 6 } && rocks[1] > 0.5 * rocks[0], "{said}");
 }
 
+/// What `player`'s string `s` gives the bridge from second `from` to `to`, and
+/// whether it slides, drawn two samples at a time as in a song.
+fn held(player: &mut Cellist, s: usize, from: f32, to: f32) -> (Vec<f32>, Vec<bool>) {
+    let (mut pull, mut slid) = (Vec::new(), Vec::new());
+    for k in 0..(to * R / 2.0) as usize {
+        player.run_pair();
+        if 2.0 * k as f32 >= from * R {
+            let (_, slip, force) = player.cello().felt(s);
+            pull.push(force);
+            slid.push(slip != 0.0);
+        }
+    }
+    (pull, slid)
+}
+
+/// The share of `slid` (every second sample) in which a string of this pitch
+/// lets go of the hair another number of times than once a period, eight
+/// periods at a time.
+fn astray(slid: &[bool], hz: f32) -> f32 {
+    let period = 0.5 * R / hz;
+    let goes: Vec<f32> = slid.chunks_exact((8.0 * period) as usize).map(|c| lettings_go(c, period)).collect();
+    goes.iter().filter(|g| !(0.7..=1.4).contains(*g)).count() as f32 / goes.len() as f32
+}
+
+/// A held note stays itself at the weights and places songs ask for, slid into
+/// or begun anew: the string goes over to letting go twice a period (its odd
+/// partials gone, a whistle an octave and two over it) in none of them for
+/// half its length, and in two of twelve at most for a fifth.
+fn held_as_songs_ask_a_string_stays_itself(of: &Of) {
+    let mut wrong = Vec::new();
+    for (string, up, loud, place, force, slid) in of.strays {
+        let note = of.size.midi(string) + up;
+        let one = |at: f64, len: f64, pitch: f32| Ask { loud, vibrato: 0.46, string: Some(string as u8), ..Ask::new(at, len, pitch) };
+        let slide = if slid { 0.3 } else { 0.0 };
+        let asks = [one(0.1, 1.0, note + 2.0), Ask { slur: slid, slide, ..one(1.1, 1.9, note) }];
+        let turns = Turns { force: vec![(0.0, force)], place: vec![(0.0, place)], ..Turns::default() };
+        let (mut player, _) = Cellist::rehearsed_turned(&of.size, R, 7, &asks, 0, &turns);
+        let share = astray(&held(&mut player, string, 1.5, 2.9).1, crate::hz(note));
+        if share > 0.2 {
+            wrong.push((share, string, up, loud, place, force, slid));
+        }
+    }
+    println!("{}: {wrong:?}", of.size.name);
+    assert!(wrong.len() <= 2 && wrong.iter().all(|w| w.0 < 0.5), "{}: {wrong:?}", of.size.name);
+}
+
+/// A phrase of a song as its page asks for it (depressive black metal, 3): an
+/// open D, then a D and a C slurred to it, softly and far over the
+/// fingerboard. A listener heard a thin C two octaves over the last of them:
+/// its odd partials were gone, its fourth 28 dB over its first. Both notes let
+/// go once a period, and the first partial leads the fourth, on every hand.
+#[test]
+fn a_soft_phrase_over_the_fingerboard_does_not_whistle() {
+    let soft = |at: f64, pitch: f32| Ask { loud: -4.6, vibrato: 0.46, tone: 0.93, ..Ask::new(at, 1.5, pitch) };
+    let asks = [
+        Ask { loud: 0.3, vibrato: 0.8, tone: 1.2, ..Ask::new(0.1, 3.0, 50.0) },
+        soft(3.1, 62.0),
+        Ask { slur: true, slide: 0.4, ..soft(4.6, 60.0) },
+        Ask { len: 2.25, ..soft(6.1, 57.0) },
+    ];
+    let turns = Turns {
+        force: vec![(0.0, 1.8), (3.05, 1.2), (3.1, 1.0)],
+        place: vec![(0.0, 0.0), (3.05, 0.0), (3.1, -0.6)],
+        vibrato: vec![(0.0, 2.0), (3.05, 1.25), (3.1, 0.0), (5.35, 0.8)],
+        ..Turns::default()
+    };
+    let mut wrong = Vec::new();
+    for seed in [1, 2, 4, 456_182_813] {
+        let (mut player, _) = Cellist::rehearsed_turned(&Size::CELLO, R, seed, &asks, 0, &turns);
+        let (pull, slid) = held(&mut player, 3, 0.0, 6.1);
+        for (from, to, note) in [(3.5f32, 4.1f32, 62.0f32), (4.8, 6.0, 60.0)] {
+            let at = |t: f32| (t * R / 2.0) as usize;
+            let hz = crate::hz(note);
+            let near = |k: f32| (hz * k * 0.96, hz * k * 1.04);
+            let power = crate::measure::band_power(&pull[at(from)..at(to)], R / 2.0, 8192, 2048, &[near(1.0), near(4.0)]);
+            let (share, leads) = (astray(&slid[at(from)..at(to)], hz), 10.0 * (power[0] / power[1]).log10());
+            println!("seed {seed}, {note}: astray {share:.2}, the first leads by {leads:.1} dB");
+            if share > 0.2 || leads < 3.0 {
+                wrong.push((seed, note, share, leads));
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{wrong:?}");
+}
+
 /// A player who leans on the bow brightens the note, and one who draws it
 /// lightly keeps it: at half a plain weight, at a plain one and at a third
 /// more the string lets go once a period; what it pulls the bridge with over
@@ -854,6 +947,7 @@ macro_rules! laws {
                 a_stopped_string_is_as_stiff_as_its_length_makes_it,
                 a_players_notes_are_well_bowed,
                 a_phrase_longer_than_a_bow_sings_to_its_end,
+                held_as_songs_ask_a_string_stays_itself,
                 a_harder_bow_is_brighter_and_a_light_one_keeps_the_note,
             ];)*
         }
