@@ -688,6 +688,7 @@ impl Cellist {
         // find its motion again, a tenth of a second and 12 dB.)
         let (mut way, mut last_end) = (-1.0f32, f64::NEG_INFINITY);
         let mut clears: Vec<((usize, u32), [f32; 14])> = Vec::new();
+        let mut along = 0.5 * how.hair;
         let mut i = 0;
         while let Some(ask) = asks.get(i) {
             // The stroke: this note and every note slurred on from it.
@@ -719,6 +720,17 @@ impl Cellist {
                     (drive * Self::sounding(a, l, &open).sqrt() * near, near)
                 })
                 .collect();
+            // (Bench: slowed to save hair as the live one is, never turned within a note.)
+            let spend: f32 = (stroke.iter().zip(&wants)).map(|(a, w)| w.0 * a.len as f32).sum();
+            let hair = how.hair - 2.0 * how.ends;
+            let bows = if n == 1 { (spend / hair).ceil().clamp(1.0, 64.0) as usize } else { 1 };
+            let spend = spend / bows as f32;
+            let room = if way > 0.0 { how.hair - how.ends - along } else { along - how.ends };
+            let middle = (0.5 * how.hair - along) * way / (0.5 * how.hair);
+            let steer = (1.0 + 0.35 * middle).clamp(0.7, 1.4);
+            let fit = steer.min(room.max(0.02) / spend.max(1e-6)).clamp(0.2, 1.4);
+            if bows % 2 == 1 { along = (along + way * spend * fit).clamp(how.ends, how.hair - how.ends); }
+            let wants: Vec<(f32, f32)> = wants.into_iter().map(|(v, near)| (v * fit, (near * fit).clamp(0.04, OUT * how.place))).collect();
             // (A note of its own pitch under the same bow: the finger stays,
             // and the bow lets up and leans in anew. Seconds it lets up over.)
             let anew = |i: usize| {
