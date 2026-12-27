@@ -338,7 +338,7 @@ fn first_stroke(m: &Music, long: Q) -> Result<Music, Refused> {
         let mut e = e.clone();
         if matches!(e.what, What::Note { .. }) {
             e.len = long.minus(e.at)?;
-            if matches!(e.pull, Pull::Free | Pull::Settles) {
+            if e.pull == Pull::Settles {
                 e.pull = Pull::In;
             }
         }
