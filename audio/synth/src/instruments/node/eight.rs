@@ -192,53 +192,54 @@ const DRIVEN: &[Draw] = &[
         (
             "hardly broken",
             &[
-                ("drive", -15.0, -10.0),
-                ("edge", -0.3, 0.0),
-                ("bright", -0.4, 0.0),
-                ("deep", 0.0, 1.5),
+                ("drive", -22.00, -17.00),
+                ("edge", -0.40, 0.00),
+                ("bright", -0.20, 0.20),
+                ("deep", 1.00, 3.00),
             ],
         ),
         (
             "dark",
             &[
-                ("bright", -1.0, -0.7),
-                ("deep", 1.0, 3.0),
-                ("drive", -3.0, 2.0),
+                ("bright", -1.00, -0.80),
+                ("deep", 2.00, 4.00),
+                ("drive", 0.00, 4.00),
             ],
         ),
         (
             "nearly a square",
             &[
-                ("drive", 3.0, 8.0),
-                ("edge", 0.3, 0.7),
-                ("dirt", 0.3, 0.7),
-                ("bright", -0.3, 0.1),
+                ("drive", 4.00, 9.00),
+                ("edge", 0.40, 0.80),
+                ("dirt", 0.50, 0.90),
+                ("bright", 0.00, 0.30),
             ],
         ),
         (
             "leaning one way",
             &[
-                ("uneven", 0.25, 0.5),
-                ("dirt", 0.2, 0.5),
-                ("bright", -0.2, 0.3),
-                ("deep", -2.0, 0.0),
+                ("uneven", 0.40, 0.70),
+                ("dirt", 0.20, 0.50),
+                ("bright", 0.10, 0.30),
+                ("deep", -6.00, -4.00),
             ],
         ),
         (
             "its octave with it",
             &[
-                ("octave", 0.35, 0.7),
-                ("drive", -9.0, -5.0),
-                ("bright", -0.5, -0.1),
+                ("octave", 0.70, 1.00),
+                ("drive", -7.00, -3.00),
+                ("bright", -0.30, 0.10),
             ],
         ),
         (
             "a hard blow, then round",
             &[
-                ("knock", 2.0, 3.4),
-                ("drop", 5.0, 12.0),
-                ("drive", -9.0, -5.0),
-                ("bright", -0.6, -0.2),
+                ("knock", 3.00, 4.00),
+                ("drop", 10.00, 18.00),
+                ("drive", -15.00, -11.00),
+                ("bright", 0.10, 0.30),
+                ("deep", -3.00, -1.00),
             ],
         ),
     ]),
@@ -259,51 +260,55 @@ pub const SOUNDS: super::sounds::Sounds = &[
                 (
                     "a clean sine",
                     &[
-                        ("drive", -3.0, -1.0),
-                        ("deep", 0.0, 3.0),
-                        ("bright", -0.6, -0.1),
+                        ("drive", -3.00, -1.00),
+                        ("deep", 2.00, 5.00),
+                        ("bright", -1.00, -0.60),
                     ],
                 ),
                 (
                     "its octave with it",
                     &[
-                        ("octave", 0.3, 0.65),
-                        ("bright", 0.0, 0.5),
-                        ("deep", -2.0, 0.0),
+                        ("octave", 0.60, 1.00),
+                        ("drive", 2.00, 6.00),
+                        ("bright", 0.20, 0.60),
+                        ("deep", -4.00, -2.00),
                     ],
                 ),
                 (
                     "warm",
                     &[
-                        ("drive", 8.0, 12.0),
-                        ("dirt", 0.4, 0.8),
-                        ("bright", -0.3, 0.2),
+                        ("drive", 9.00, 13.00),
+                        ("dirt", 0.40, 0.80),
+                        ("bright", -0.80, -0.40),
+                        ("deep", 0.00, 2.00),
                     ],
                 ),
                 (
                     "leaning one way",
                     &[
-                        ("drive", 11.0, 16.0),
-                        ("uneven", 0.25, 0.5),
-                        ("dirt", 0.3, 0.6),
-                        ("bright", 0.2, 0.7),
+                        ("drive", 14.00, 19.00),
+                        ("uneven", 0.40, 0.70),
+                        ("dirt", 0.40, 0.70),
+                        ("bright", 0.40, 0.80),
+                        ("deep", -6.00, -4.00),
                     ],
                 ),
                 (
                     "a hard blow, then round",
                     &[
-                        ("knock", 2.0, 3.4),
-                        ("drop", 6.0, 14.0),
-                        ("bright", 0.0, 0.4),
+                        ("knock", 3.00, 4.00),
+                        ("drop", 10.00, 18.00),
+                        ("bright", 0.60, 1.00),
+                        ("deep", -1.00, 1.00),
                     ],
                 ),
                 (
                     "nearly a square",
                     &[
-                        ("drive", 15.0, 20.0),
-                        ("edge", 0.4, 0.8),
-                        ("dirt", 0.5, 0.8),
-                        ("bright", 0.0, 0.5),
+                        ("drive", 19.00, 24.00),
+                        ("edge", 0.50, 0.90),
+                        ("dirt", 0.70, 1.00),
+                        ("bright", 0.60, 1.00),
                     ],
                 ),
             ]),
@@ -322,10 +327,10 @@ pub const SOUNDS: super::sounds::Sounds = &[
                 (
                     "a hard square",
                     &[
-                        ("edge", 0.2, 0.4),
-                        ("uneven", -0.45, -0.3),
-                        ("dirt", 0.3, 0.6),
-                        ("bright", -0.4, 0.0),
+                        ("edge", 0.20, 0.40),
+                        ("uneven", -0.45, -0.30),
+                        ("dirt", 0.60, 1.00),
+                        ("bright", -0.10, 0.20),
                     ],
                 ),
                 (
@@ -339,9 +344,9 @@ pub const SOUNDS: super::sounds::Sounds = &[
                 (
                     "half blown",
                     &[
-                        ("drive", -14.0, -9.0),
-                        ("edge", -0.6, -0.3),
-                        ("bright", -0.4, 0.0),
+                        ("drive", -20.00, -15.00),
+                        ("edge", -0.60, -0.30),
+                        ("bright", -0.30, 0.10),
                     ],
                 ),
                 (
@@ -350,6 +355,24 @@ pub const SOUNDS: super::sounds::Sounds = &[
                         ("octave", 0.5, 0.9),
                         ("drive", -8.0, -4.0),
                         ("bright", -0.5, -0.1),
+                    ],
+                ),
+                (
+                    "a hard blow, then round",
+                    &[
+                        ("knock", 2.4, 3.6),
+                        ("drive", -14.0, -10.0),
+                        ("drop", 4.0, 10.0),
+                        ("bright", -0.9, -0.5),
+                        ("deep", 1.0, 3.0),
+                    ],
+                ),
+                (
+                    "thin and torn",
+                    &[
+                        ("deep", -7.0, -4.0),
+                        ("bright", 0.0, 0.3),
+                        ("uneven", 0.1, 0.4),
                     ],
                 ),
             ]),
@@ -364,9 +387,9 @@ pub const SOUNDS: super::sounds::Sounds = &[
                 (
                     "a clean sine",
                     &[
-                        ("drive", -11.0, -8.0),
-                        ("deep", 0.0, 3.0),
-                        ("bright", -0.6, -0.2),
+                        ("drive", -14.00, -10.00),
+                        ("deep", -1.00, 1.00),
+                        ("bright", -0.40, 0.00),
                     ],
                 ),
                 (
@@ -398,10 +421,11 @@ pub const SOUNDS: super::sounds::Sounds = &[
                 (
                     "leaning one way",
                     &[
-                        ("drive", 3.0, 7.0),
-                        ("uneven", 0.3, 0.6),
-                        ("dirt", 0.2, 0.5),
-                        ("bright", -0.2, 0.3),
+                        ("drive", 8.00, 12.00),
+                        ("uneven", 0.40, 0.70),
+                        ("dirt", 0.20, 0.50),
+                        ("bright", 0.20, 0.50),
+                        ("deep", -6.00, -4.00),
                     ],
                 ),
                 (
@@ -416,9 +440,9 @@ pub const SOUNDS: super::sounds::Sounds = &[
                 (
                     "deep and dark",
                     &[
-                        ("deep", 4.0, 7.0),
-                        ("bright", -1.0, -0.6),
-                        ("drive", 2.0, 6.0),
+                        ("deep", 4.00, 7.00),
+                        ("bright", -1.00, -0.80),
+                        ("drive", 8.00, 12.00),
                     ],
                 ),
             ]),

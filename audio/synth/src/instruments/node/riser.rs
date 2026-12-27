@@ -207,6 +207,15 @@ pub const SOUNDS: super::sounds::Sounds = &[
                         ("bright", -0.3, 0.3),
                     ],
                 ),
+                (
+                    "a storm far off",
+                    &[
+                        ("bright", -1.0, -0.7),
+                        ("bite", 0.3, 0.7),
+                        ("flutter", 0.3, 0.6),
+                        ("width", 0.9, 1.3),
+                    ],
+                ),
             ]),
             Draw::Word("climb", -0.7, 0.8),
         ],
@@ -221,6 +230,23 @@ pub const SOUNDS: super::sounds::Sounds = &[
                     "through a horn",
                     &[("bite", 0.6, 1.0), ("bright", -0.5, -0.1)],
                 ),
+                (
+                    "behind the houses",
+                    &[
+                        ("bright", -0.8, -0.4),
+                        ("bite", 0.4, 0.8),
+                        ("flutter", 0.2, 0.5),
+                    ],
+                ),
+                (
+                    "in the wind",
+                    &[
+                        ("flutter", 0.5, 0.9),
+                        ("bright", -0.2, 0.3),
+                        ("bite", -0.5, 0.0),
+                    ],
+                ),
+                ("bare", &[("bite", -1.0, -0.7), ("bright", 0.3, 0.7)]),
             ]),
             Draw::Word("width", 0.5, 1.25),
             Draw::Word("climb", -0.6, 0.6),
@@ -233,9 +259,32 @@ pub const SOUNDS: super::sounds::Sounds = &[
                 ("deep", &[("bright", -1.0, -0.6), ("bite", -0.4, 0.2)]),
                 ("open", &[("bright", -0.2, 0.2), ("bite", -0.8, -0.3)]),
                 ("nasal", &[("bite", 0.4, 0.8), ("bright", -0.5, -0.1)]),
+                (
+                    "stuttering",
+                    &[
+                        ("flutter", 0.5, 0.9),
+                        ("bright", -0.4, 0.1),
+                        ("bite", -0.1, 0.3),
+                    ],
+                ),
+                (
+                    "through a pipe",
+                    &[
+                        ("bite", 0.8, 1.0),
+                        ("bright", -1.0, -0.7),
+                        ("flutter", 0.0, 0.2),
+                    ],
+                ),
+                (
+                    "bare and bright",
+                    &[
+                        ("bite", -1.0, -0.8),
+                        ("bright", 0.3, 0.7),
+                        ("flutter", 0.0, 0.3),
+                    ],
+                ),
             ]),
             Draw::Word("width", 0.4, 1.1),
-            Draw::Word("flutter", 0.0, 0.6),
         ],
     ),
 ];

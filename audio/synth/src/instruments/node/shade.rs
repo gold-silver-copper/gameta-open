@@ -57,6 +57,7 @@ pub struct Shade {
     mouth: [[Biquad; 3]; 2],
     chested: bool,
     sung: bool,
+    level: f32,
 }
 
 impl Shade {
@@ -67,11 +68,15 @@ impl Shade {
             mouth: [AH.map(|(hz, _)| Biquad::peak(rate, hz, 3.0, 0.0)); 2],
             chested: false,
             sung: false,
+            level: 1.0,
         }
     }
 
     pub fn set(&mut self, to: Turned) {
-        let Turned([.., chest, vowel]) = to;
+        let Turned([_, _, octave, air, bite, _, chest, vowel]) = to;
+        // (What each word makes a pad louder by, measured, taken back.)
+        let louder = 3.4 * vowel.abs() - 2.6 * air + 1.6 * chest + 1.5 * bite - 0.3 * octave;
+        self.level = super::gain(-louder);
         (self.chested, self.sung) = (chest != 0.0, vowel != 0.0);
         for f in &mut self.chest {
             f.set(&[CHEST_HZ, 0.6, CHEST_DB * chest]);
@@ -86,7 +91,7 @@ impl Shade {
 
     /// Whether anything is heard through it.
     pub fn on(&self) -> bool {
-        self.chested || self.sung
+        self.chested || self.sung || self.level != 1.0
     }
 
     /// Nothing left ringing in it, set as it is.
@@ -106,6 +111,6 @@ impl Shade {
             l = a.iter_mut().fold(l, |x, f| f.run(x));
             r = b.iter_mut().fold(r, |x, f| f.run(x));
         }
-        [l, r]
+        [l * self.level, r * self.level]
     }
 }

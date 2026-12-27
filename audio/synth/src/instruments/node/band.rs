@@ -217,7 +217,10 @@ pub const SOUNDS: super::sounds::Sounds = &[(
     "supersaw pad",
     &[
         Draw::Of(&[
-            ("its own", &[("bright", -0.4, 0.1), ("chest", -0.2, 0.3)]),
+            (
+                "its own",
+                &[("bright", -0.10, 0.20), ("chest", -0.20, 0.30)],
+            ),
             (
                 "hollow",
                 &[
@@ -237,9 +240,9 @@ pub const SOUNDS: super::sounds::Sounds = &[(
             (
                 "reeds",
                 &[
-                    ("wave", 3.0, 3.0),
-                    ("bright", -0.6, -0.2),
-                    ("chest", -0.5, -0.1),
+                    ("wave", 3.00, 3.00),
+                    ("bright", -0.50, -0.10),
+                    ("chest", -0.90, -0.50),
                 ],
             ),
             (
@@ -255,9 +258,9 @@ pub const SOUNDS: super::sounds::Sounds = &[(
             (
                 "opening and shutting",
                 &[
-                    ("breath", 0.6, 1.0),
-                    ("bite", 0.4, 0.7),
-                    ("bright", -0.7, -0.3),
+                    ("breath", 0.60, 1.00),
+                    ("bite", 0.60, 0.90),
+                    ("bright", -0.90, -0.60),
                 ],
             ),
             (

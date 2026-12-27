@@ -144,30 +144,46 @@ pub fn share(which: u64, number: u64) -> f64 {
     (place as f64 + dice(seed::mix(which, seed::mix(0x5EED, hand)), k)) / 16.0
 }
 
-/// Which of `of` choice `which` comes to in song `number`: every one of them
-/// once in a round of so many songs, each round in an order of its own, and
-/// never the same one twice running. (Read off [`share`], two songs side by side
-/// had the same one wherever there were fewer than eight.)
+/// Where a point that goes `by` of the way round from each song to the next is in
+/// this one, 0..1, begun anywhere.
+fn round(which: u64, number: u64, by: f64) -> f64 {
+    let whole = 2f64.powi(64);
+    // (In whole numbers, so that it is as true in the last song as in the first.)
+    let at =
+        ((dice(which, 0) * whole) as u64).wrapping_add(number.wrapping_mul((by * whole) as u64));
+    at as f64 / whole
+}
+
+/// How far round a choice of so many (from two on) goes from song to song, so that
+/// it comes to the same again as late as it can.
+const STEPS: [f64; 11] = [
+    0.5, 0.3334, 0.4375, 0.4364, 0.1667, 0.1429, 0.1459, 0.1482, 0.15, 0.1516, 0.1528,
+];
+
+/// Which of `of` choice `which` comes to in song `number`. Who listens to one style
+/// hears songs a few numbers apart, so not only two side by side have to differ:
+/// of six or more no two of any five songs in a row have the same, and those five
+/// apart seldom. (Of fewer some must.) Each choice goes round a hair faster than
+/// the other ones, or two chairs of as many kinds would always meet in pairs.
 pub fn one_of(which: u64, number: u64, of: usize) -> usize {
-    let all = of.max(1) as u64;
-    if all < 3 {
-        return ((number % all + which % all) % all) as usize;
-    }
-    let dealt = |round: u64| {
-        let deal = seed::mix(which, seed::mix(0xDEA1, round));
-        let mut hand: Vec<usize> = (0..of).collect();
-        for i in (1..of).rev() {
-            hand.swap(i, (dice(deal, i as u64) * (i + 1) as f64) as usize);
-        }
-        hand
+    let step = match of {
+        0 | 1 => return 0,
+        _ => STEPS.get(of - 2).copied().unwrap_or(0.077),
     };
-    let (round, k) = (number / all, (number % all) as usize);
-    let mut hand = dealt(round);
-    // (Its last is where it was, so the round after sees it as it is.)
-    if round > 0 && hand.first() == dealt(round - 1).last() {
-        hand.swap(0, 1);
+    let hair = if of < 3 { 0.0 } else { 0.002 * dice(which, 1) };
+    ((round(which, number, step + hair) * of as f64) as usize).min(of - 1)
+}
+
+/// How far along the `nth` of `of` settings is in song `number`, 0..1: all of them
+/// together as far as can be from where they were in any song a little before.
+/// (Each goes round by a power of the number whose next power is itself and one
+/// more: no small number of songs brings them all back.)
+pub fn along(which: u64, number: u64, (nth, of): (usize, usize)) -> f64 {
+    let mut root = 2f64;
+    for _ in 0..60 {
+        root = (1.0 + root).powf(1.0 / (of as f64 + 1.0));
     }
-    hand.get(k).copied().unwrap_or(0)
+    round(which, number, root.powi(-(nth as i32 + 1)))
 }
 
 /// Whether two places are nearer than [`APART`].

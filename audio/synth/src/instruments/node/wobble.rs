@@ -144,7 +144,7 @@ pub static CHARACTERS: [WobblePreset; 14] = [
             open: 0.6,
             sub: 0.9,
             floor: 160.0,
-            makeup: 4.07,
+            makeup: 3.42,
             ..SINES
         },
     },
@@ -164,7 +164,7 @@ pub static CHARACTERS: [WobblePreset; 14] = [
             unison: 2.0,
             open: 0.8,
             sub: 0.95,
-            makeup: 3.23,
+            makeup: 3.50,
             ..SINES
         },
     },
@@ -207,7 +207,7 @@ pub static CHARACTERS: [WobblePreset; 14] = [
             open: 0.5,
             sub: 1.1,
             floor: 220.0,
-            makeup: 4.07,
+            makeup: 3.63,
             ..SAWS
         },
     },
@@ -245,7 +245,7 @@ pub static CHARACTERS: [WobblePreset; 14] = [
             after_q: 0.9,
             open: 1.4,
             sub: 1.15,
-            makeup: 4.28,
+            makeup: 3.73,
             ..SAWS
         },
     },
@@ -265,7 +265,7 @@ pub static CHARACTERS: [WobblePreset; 14] = [
             sub: 1.3,
             octave: 0.0,
             warmth: 0.3,
-            makeup: 3.02,
+            makeup: 3.80,
             ..SAWS
         },
     },
@@ -492,6 +492,30 @@ pub const SOUNDS: super::sounds::Sounds = &[
                         ("bright", -0.4, 0.3),
                     ],
                 ),
+                (
+                    "wide",
+                    &[
+                        ("voice", 5.00, 5.00),
+                        ("bite", -0.30, 0.40),
+                        ("bright", -0.30, 0.40),
+                    ],
+                ),
+                (
+                    "hollow",
+                    &[
+                        ("voice", 4.00, 4.00),
+                        ("bite", -0.40, 0.30),
+                        ("rough", -0.30, 0.50),
+                    ],
+                ),
+                (
+                    "ringing metal",
+                    &[
+                        ("voice", 3.00, 3.00),
+                        ("bite", 0.60, 1.00),
+                        ("bright", -0.70, -0.30),
+                    ],
+                ),
             ]),
             Draw::Word("drive", -3.0, 4.0),
             Draw::Word("spread", 0.5, 1.8),
@@ -508,6 +532,18 @@ pub const SOUNDS: super::sounds::Sounds = &[
                 ("plain", &[("voice", 13.0, 13.0), ("bite", -0.3, 0.3)]),
                 ("bright", &[("voice", 14.0, 14.0), ("bite", -0.3, 0.5)]),
                 ("a bell", &[("voice", 7.0, 7.0), ("bite", -0.3, 0.3)]),
+                (
+                    "under water",
+                    &[("voice", 9.00, 9.00), ("bite", -0.50, 0.30)],
+                ),
+                (
+                    "far out of tune",
+                    &[("voice", 5.00, 5.00), ("bite", -0.30, 0.50)],
+                ),
+                (
+                    "through a throat",
+                    &[("voice", 1.00, 1.00), ("bite", -0.40, 0.30)],
+                ),
             ]),
             Draw::Word("bright", -0.5, 0.3),
             Draw::Word("drive", -3.0, 4.0),
@@ -526,6 +562,12 @@ pub const SOUNDS: super::sounds::Sounds = &[
                 ),
                 ("plain", &[("voice", 13.0, 13.0), ("bite", -0.3, 0.3)]),
                 ("a bell", &[("voice", 7.0, 7.0), ("bite", -0.3, 0.3)]),
+                ("hollow", &[("voice", 4.00, 4.00), ("bite", -0.80, 0.00)]),
+                ("a horn", &[("voice", 12.00, 12.00), ("bite", -0.40, 0.20)]),
+                (
+                    "talking low",
+                    &[("voice", 2.00, 2.00), ("bite", -0.40, 0.20)],
+                ),
             ]),
             Draw::Word("bright", -0.5, 0.3),
             Draw::Word("spread", 0.5, 1.6),
@@ -560,8 +602,39 @@ pub const SOUNDS: super::sounds::Sounds = &[
                         ("bright", -0.4, 0.0),
                     ],
                 ),
+                (
+                    "small and high",
+                    &[
+                        ("vowel", 0.70, 1.00),
+                        ("bright", 0.30, 0.70),
+                        ("bite", -0.50, -0.20),
+                    ],
+                ),
+                (
+                    "gargling",
+                    &[
+                        ("rough", 0.60, 1.00),
+                        ("drive", 3.00, 7.00),
+                        ("bright", -0.20, 0.30),
+                    ],
+                ),
+                (
+                    "breathing",
+                    &[
+                        ("hiss", 0.40, 0.80),
+                        ("bright", 0.10, 0.50),
+                        ("throat", -0.20, 0.10),
+                    ],
+                ),
+                (
+                    "from the chest",
+                    &[
+                        ("chest", 0.50, 0.90),
+                        ("throat", -0.40, -0.20),
+                        ("bright", -0.60, -0.20),
+                    ],
+                ),
             ]),
-            Draw::Word("drive", -4.0, 4.0),
             Draw::Word("spread", 0.5, 1.8),
         ],
     ),
@@ -593,8 +666,31 @@ pub const SOUNDS: super::sounds::Sounds = &[
                         ("throat", 0.0, 0.3),
                     ],
                 ),
+                (
+                    "gruff",
+                    &[
+                        ("drive", 5.00, 9.00),
+                        ("rough", 0.30, 0.80),
+                        ("vowel", -0.30, 0.10),
+                    ],
+                ),
+                (
+                    "whispering",
+                    &[
+                        ("hiss", 0.40, 0.80),
+                        ("bright", 0.10, 0.50),
+                        ("chest", -0.30, -0.10),
+                    ],
+                ),
+                (
+                    "mumbling",
+                    &[
+                        ("throat", -0.50, -0.30),
+                        ("bright", -1.00, -0.70),
+                        ("chest", 0.40, 0.80),
+                    ],
+                ),
             ]),
-            Draw::Word("drive", -4.0, 4.0),
             Draw::Word("spread", 0.5, 1.8),
         ],
     ),
@@ -612,8 +708,39 @@ pub const SOUNDS: super::sounds::Sounds = &[
                         ("bright", -0.5, -0.1),
                     ],
                 ),
+                (
+                    "bowed",
+                    &[
+                        ("hiss", 0.40, 0.80),
+                        ("rough", -0.20, 0.20),
+                        ("bright", 0.00, 0.40),
+                    ],
+                ),
+                (
+                    "a struck tank",
+                    &[
+                        ("chest", 0.50, 0.90),
+                        ("rough", -0.50, -0.10),
+                        ("bright", -0.80, -0.40),
+                    ],
+                ),
+                (
+                    "driven scrap",
+                    &[
+                        ("drive", 5.00, 9.00),
+                        ("rough", 0.50, 0.90),
+                        ("bright", -0.30, 0.10),
+                    ],
+                ),
+                (
+                    "through a throat",
+                    &[
+                        ("throat", 0.20, 0.35),
+                        ("vowel", -0.40, 0.40),
+                        ("bright", 0.10, 0.50),
+                    ],
+                ),
             ]),
-            Draw::Word("drive", -4.0, 4.0),
             Draw::Word("spread", 0.5, 1.8),
         ],
     ),
@@ -638,35 +765,87 @@ pub const SOUNDS: super::sounds::Sounds = &[
                         ("bright", 0.2, 0.7),
                     ],
                 ),
+                (
+                    "blown across",
+                    &[
+                        ("hiss", 0.40, 0.80),
+                        ("bright", 0.10, 0.50),
+                        ("bite", -0.50, -0.10),
+                    ],
+                ),
+                (
+                    "through a throat",
+                    &[
+                        ("throat", 0.20, 0.35),
+                        ("vowel", -0.40, 0.40),
+                        ("bite", -0.70, -0.30),
+                    ],
+                ),
+                (
+                    "driven hard",
+                    &[
+                        ("drive", 5.00, 9.00),
+                        ("bright", -0.30, 0.20),
+                        ("bite", -0.30, 0.10),
+                    ],
+                ),
+                (
+                    "full and low",
+                    &[
+                        ("chest", 0.60, 1.00),
+                        ("bright", -1.00, -0.70),
+                        ("bite", -0.50, 0.00),
+                    ],
+                ),
             ]),
-            Draw::Word("drive", -4.0, 4.0),
             Draw::Word("spread", 0.5, 1.8),
         ],
     ),
     (
         "wide reese",
-        &[
-            Draw::Of(&[
-                (
-                    "close and dark",
-                    &[
-                        ("spread", 0.4, 0.7),
-                        ("bright", -1.0, -0.6),
-                        ("chest", 0.2, 0.5),
-                    ],
-                ),
-                ("far apart", &[("spread", 1.2, 1.6), ("bright", 0.0, 0.4)]),
-                (
-                    "driven",
-                    &[
-                        ("bright", 0.6, 1.0),
-                        ("bite", 0.3, 0.8),
-                        ("chest", -0.5, -0.2),
-                    ],
-                ),
-            ]),
-            Draw::Word("drive", -4.0, 4.0),
-        ],
+        &[Draw::Of(&[
+            (
+                "close and dark",
+                &[
+                    ("spread", 0.4, 0.7),
+                    ("bright", -1.0, -0.6),
+                    ("chest", 0.2, 0.5),
+                ],
+            ),
+            ("far apart", &[("spread", 1.2, 1.6), ("bright", 0.0, 0.4)]),
+            (
+                "driven",
+                &[
+                    ("bright", 0.6, 1.0),
+                    ("bite", 0.3, 0.8),
+                    ("chest", -0.5, -0.2),
+                ],
+            ),
+            (
+                "breathing",
+                &[
+                    ("hiss", 0.40, 0.80),
+                    ("bright", -0.20, 0.30),
+                    ("bite", -0.50, 0.00),
+                ],
+            ),
+            (
+                "through a throat",
+                &[
+                    ("throat", 0.20, 0.35),
+                    ("vowel", -0.40, 0.40),
+                    ("bright", -0.30, 0.20),
+                ],
+            ),
+            (
+                "driven hard",
+                &[
+                    ("drive", 5.00, 9.00),
+                    ("bright", -0.50, -0.10),
+                    ("spread", 0.80, 1.10),
+                ],
+            ),
+        ])],
     ),
     (
         "torn bass",
@@ -685,8 +864,24 @@ pub const SOUNDS: super::sounds::Sounds = &[
                         ("hiss", -0.2, 0.0),
                     ],
                 ),
+                ("hissing", &[("hiss", 0.30, 0.60), ("bright", 0.00, 0.40)]),
+                (
+                    "through a throat",
+                    &[
+                        ("throat", 0.20, 0.35),
+                        ("vowel", -0.40, 0.40),
+                        ("bright", -0.40, 0.10),
+                    ],
+                ),
+                (
+                    "hardly torn",
+                    &[
+                        ("drive", -9.00, -5.00),
+                        ("rough", -1.00, -0.70),
+                        ("bright", -0.20, 0.30),
+                    ],
+                ),
             ]),
-            Draw::Word("drive", -4.0, 4.0),
             Draw::Word("spread", 0.5, 1.8),
         ],
     ),
@@ -704,42 +899,86 @@ pub const SOUNDS: super::sounds::Sounds = &[
                     ],
                 ),
                 ("a dull one", &[("bright", -1.0, -0.7), ("rough", 0.0, 0.4)]),
+                (
+                    "through a throat",
+                    &[
+                        ("throat", 0.20, 0.35),
+                        ("vowel", -0.40, 0.40),
+                        ("rough", -0.20, 0.30),
+                    ],
+                ),
+                (
+                    "a struck pipe",
+                    &[
+                        ("bite", 0.50, 0.90),
+                        ("bright", -0.50, -0.10),
+                        ("rough", -0.30, 0.20),
+                    ],
+                ),
+                (
+                    "cracked",
+                    &[
+                        ("drive", 6.00, 10.00),
+                        ("rough", -0.10, 0.40),
+                        ("bright", -0.20, 0.30),
+                    ],
+                ),
             ]),
-            Draw::Word("drive", -4.0, 4.0),
             Draw::Word("spread", 0.5, 1.8),
         ],
     ),
     (
         "pluck bass",
-        &[
-            Draw::Of(&[
-                (
-                    "round",
-                    &[
-                        ("bite", -1.0, -0.6),
-                        ("chest", 0.1, 0.4),
-                        ("bright", -0.5, -0.1),
-                    ],
-                ),
-                (
-                    "ringing",
-                    &[
-                        ("bite", 0.1, 0.35),
-                        ("bright", -0.2, 0.3),
-                        ("chest", -0.5, -0.2),
-                    ],
-                ),
-                (
-                    "two, a little apart",
-                    &[
-                        ("spread", 2.5, 4.0),
-                        ("bite", -0.7, -0.3),
-                        ("bright", 0.3, 0.8),
-                    ],
-                ),
-            ]),
-            Draw::Word("drive", -4.0, 4.0),
-        ],
+        &[Draw::Of(&[
+            (
+                "round",
+                &[
+                    ("bite", -1.0, -0.6),
+                    ("chest", 0.1, 0.4),
+                    ("bright", -0.5, -0.1),
+                ],
+            ),
+            (
+                "ringing",
+                &[
+                    ("bite", 0.1, 0.35),
+                    ("bright", -0.2, 0.3),
+                    ("chest", -0.5, -0.2),
+                ],
+            ),
+            (
+                "two, a little apart",
+                &[
+                    ("spread", 2.5, 4.0),
+                    ("bite", -0.7, -0.3),
+                    ("bright", 0.3, 0.8),
+                ],
+            ),
+            (
+                "scraped",
+                &[
+                    ("hiss", 0.40, 0.80),
+                    ("bright", 0.10, 0.50),
+                    ("bite", -0.50, -0.10),
+                ],
+            ),
+            (
+                "through a throat",
+                &[
+                    ("throat", 0.20, 0.35),
+                    ("vowel", -0.40, 0.40),
+                    ("bite", -0.50, -0.10),
+                ],
+            ),
+            (
+                "driven hard",
+                &[
+                    ("drive", 5.00, 9.00),
+                    ("bright", -0.30, 0.20),
+                    ("bite", -0.60, -0.20),
+                ],
+            ),
+        ])],
     ),
     (
         "underwater bass",
@@ -755,42 +994,86 @@ pub const SOUNDS: super::sounds::Sounds = &[
                         ("bright", -0.2, 0.2),
                     ],
                 ),
+                (
+                    "through a throat",
+                    &[
+                        ("throat", 0.20, 0.35),
+                        ("vowel", -0.60, 0.10),
+                        ("bright", -0.20, 0.30),
+                    ],
+                ),
+                (
+                    "a full belly",
+                    &[
+                        ("chest", 0.50, 0.90),
+                        ("bright", -0.40, 0.00),
+                        ("bite", -0.90, -0.50),
+                    ],
+                ),
+                (
+                    "driven hard",
+                    &[
+                        ("drive", 6.00, 10.00),
+                        ("bright", 0.00, 0.40),
+                        ("bite", -0.30, 0.10),
+                    ],
+                ),
             ]),
-            Draw::Word("drive", -4.0, 4.0),
             Draw::Word("spread", 0.5, 1.8),
         ],
     ),
     (
         "broken radio",
-        &[
-            Draw::Of(&[
-                (
-                    "a small speaker",
-                    &[
-                        ("vowel", 0.4, 0.9),
-                        ("bright", 0.2, 0.6),
-                        ("hiss", -0.2, 0.1),
-                    ],
-                ),
-                (
-                    "a dull one",
-                    &[
-                        ("vowel", -0.8, -0.4),
-                        ("bright", -0.7, -0.3),
-                        ("hiss", -0.4, -0.1),
-                    ],
-                ),
-                (
-                    "between stations",
-                    &[
-                        ("hiss", 0.4, 0.9),
-                        ("bite", 0.2, 0.6),
-                        ("bright", -0.2, 0.3),
-                    ],
-                ),
-            ]),
-            Draw::Word("drive", -4.0, 4.0),
-        ],
+        &[Draw::Of(&[
+            (
+                "a small speaker",
+                &[
+                    ("vowel", 0.4, 0.9),
+                    ("bright", 0.2, 0.6),
+                    ("hiss", -0.2, 0.1),
+                ],
+            ),
+            (
+                "a dull one",
+                &[
+                    ("vowel", -0.8, -0.4),
+                    ("bright", -0.7, -0.3),
+                    ("hiss", -0.4, -0.1),
+                ],
+            ),
+            (
+                "between stations",
+                &[
+                    ("hiss", 0.4, 0.9),
+                    ("bite", 0.2, 0.6),
+                    ("bright", -0.2, 0.3),
+                ],
+            ),
+            (
+                "clean for once",
+                &[
+                    ("drive", -9.00, -5.00),
+                    ("hiss", -0.50, -0.30),
+                    ("bright", 0.00, 0.40),
+                ],
+            ),
+            (
+                "an old set in a box",
+                &[
+                    ("chest", 0.50, 0.90),
+                    ("bright", -0.90, -0.50),
+                    ("bite", 0.30, 0.70),
+                ],
+            ),
+            (
+                "overloaded",
+                &[
+                    ("drive", 5.00, 9.00),
+                    ("rough", 0.50, 0.90),
+                    ("bright", -0.30, 0.10),
+                ],
+            ),
+        ])],
     ),
     (
         "grinder bass",
@@ -816,8 +1099,31 @@ pub const SOUNDS: super::sounds::Sounds = &[
                         ("rough", -0.3, 0.1),
                     ],
                 ),
+                (
+                    "through a throat",
+                    &[
+                        ("throat", 0.20, 0.35),
+                        ("vowel", -0.40, 0.40),
+                        ("bright", -0.20, 0.20),
+                    ],
+                ),
+                (
+                    "dry gears",
+                    &[
+                        ("hiss", 0.30, 0.60),
+                        ("bright", 0.10, 0.50),
+                        ("rough", -0.20, 0.30),
+                    ],
+                ),
+                (
+                    "under the floor",
+                    &[
+                        ("chest", 0.50, 0.90),
+                        ("bright", -1.00, -0.70),
+                        ("rough", -0.30, 0.30),
+                    ],
+                ),
             ]),
-            Draw::Word("drive", -4.0, 4.0),
             Draw::Word("spread", 0.5, 1.8),
         ],
     ),
@@ -845,8 +1151,31 @@ pub const SOUNDS: super::sounds::Sounds = &[
                         ("bright", -0.6, -0.2),
                     ],
                 ),
+                (
+                    "breathy",
+                    &[
+                        ("hiss", 0.40, 0.80),
+                        ("bright", 0.00, 0.40),
+                        ("vowel", -0.20, 0.20),
+                    ],
+                ),
+                (
+                    "blaring",
+                    &[
+                        ("drive", 5.00, 9.00),
+                        ("bright", 0.40, 0.80),
+                        ("vowel", -0.20, 0.20),
+                    ],
+                ),
+                (
+                    "from the chest",
+                    &[
+                        ("chest", 0.50, 0.90),
+                        ("throat", -0.50, -0.30),
+                        ("bright", -0.50, -0.10),
+                    ],
+                ),
             ]),
-            Draw::Word("drive", -4.0, 4.0),
             Draw::Word("spread", 0.5, 1.8),
         ],
     ),
@@ -870,25 +1199,59 @@ pub const SOUNDS: super::sounds::Sounds = &[
                     ("drive", -3.0, 0.0),
                 ],
             ),
+            ("breathing", &[("hiss", 0.30, 0.60), ("bright", 0.20, 0.70)]),
+            (
+                "through a throat",
+                &[
+                    ("throat", 0.20, 0.35),
+                    ("vowel", -0.40, 0.40),
+                    ("rough", 0.50, 0.90),
+                ],
+            ),
+            (
+                "far apart",
+                &[
+                    ("spread", 3.00, 4.00),
+                    ("rough", 0.40, 0.80),
+                    ("bright", -0.30, 0.10),
+                ],
+            ),
         ])],
     ),
     (
         "bright bass",
-        &[
-            Draw::Of(&[
-                ("half shut", &[("bright", -1.0, -0.6), ("bite", -0.3, 0.2)]),
-                ("open", &[("bright", -0.1, 0.3), ("spread", 1.0, 1.8)]),
-                (
-                    "ringing",
-                    &[
-                        ("bite", 0.6, 1.0),
-                        ("bright", -0.5, -0.1),
-                        ("spread", 0.4, 0.9),
-                    ],
-                ),
-            ]),
-            Draw::Word("drive", -4.0, 4.0),
-        ],
+        &[Draw::Of(&[
+            ("half shut", &[("bright", -1.0, -0.6), ("bite", -0.3, 0.2)]),
+            ("open", &[("bright", -0.1, 0.3), ("spread", 1.0, 1.8)]),
+            (
+                "ringing",
+                &[
+                    ("bite", 0.6, 1.0),
+                    ("bright", -0.5, -0.1),
+                    ("spread", 0.4, 0.9),
+                ],
+            ),
+            (
+                "breathing",
+                &[("hiss", 0.40, 0.80), ("bright", -0.40, 0.00)],
+            ),
+            (
+                "through a throat",
+                &[
+                    ("throat", 0.20, 0.35),
+                    ("vowel", -0.40, 0.40),
+                    ("bright", -0.40, 0.00),
+                ],
+            ),
+            (
+                "driven hard",
+                &[
+                    ("drive", 5.00, 9.00),
+                    ("bright", -0.60, -0.20),
+                    ("spread", 0.60, 1.20),
+                ],
+            ),
+        ])],
     ),
 ];
 
