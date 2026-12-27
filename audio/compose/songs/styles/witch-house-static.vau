@@ -13,6 +13,8 @@
 (op whole-song () here
   (let bpm (between 114 126))
   (let scrap (a-scrap))
+  ; (In E only those sing who can go far under it.)
+  (let home (pick 'e 'g 'g#))
   (let shade (between 1 6))
   ; Where it drops out at first, never less than three times a bar; and the
   ; steps it loses after that, one after another.
@@ -61,7 +63,7 @@
     ,@(room-if rooms 'cold '(section ,long still ,(about 0.3) (over way) ,haze ,far-voice ,@(pick '(l) '(l (wind (fall 4))) '(l (out 4 lead)))))
     ,@(room-if rooms 'reel-room '(section ,long quiet ,(about 0.44) (over way) ,haze (deck (loop tape)) (low808 (take 1 low-line)) ,@(pick '(l) '(l (breath 2)) '(l (out 4 deck)))))
     (song ,(a-name)
-      ,@(song-head bpm (pick 'g 'g#) (pick 'phrygian 'locrian 'harmonic 'phrygian))
+      ,@(song-head bpm home (pick 'phrygian 'locrian 'harmonic 'phrygian))
       (hall ,(pick 5 6 6.8) 1.8 0.85)
       (players
         (deck tape-deck (level ,(between 0 2)) (pump 0.5 0.3) (room ,(between -12 -8)))
@@ -70,8 +72,8 @@
         (hats dull-hat (level ,(between 10 12)) (skins 0 0 0 ,(between -4 0)) (pan 0.08) (room -16))
         (low808 808-blown (level ,(between 3 5)))
         (growl ,(pick '808-zay '808-spinz '808-screw) (level ,(between 2 4)) (cut 90) (room -24))
-        (lead ,(hire 'saw-lead 'square-lead 'saw-lead 'square-lead 'tonewheels 'lead-guitar) (level ,(between -1 1)) (pump 0.3 0.25) (cut 180) (room ,(between -10 -6)) (echo ,(between -18 -13)))
-        (upper ,(hire 'cello 'saw-lead 'square-lead 'viola 'horn) (level ,(between -2 0)) (pump 0.45 0.35) (cut 220) (pan ,(pick -0.16 0.16)) (room -6))
+        (lead ,(if (is home 'e) (hire 'tonewheels 'lead-guitar) (hire 'saw-lead 'square-lead)) (level ,(between -1 1)) (pump 0.3 0.25) (cut 180) (room ,(between -10 -6)) (echo ,(between -18 -13)))
+        (upper ,(hire 'cello 'horn 'trombone 'lead-guitar) (level ,(between -2 0)) (pump 0.45 0.35) (cut 220) (pan ,(pick -0.16 0.16)) (room -6))
         (held ,(hire 'darkpad 'dark-pads 'tonewheels 'pipe-pad 'air-pads) (hands close) (level ,(between -3 0)) (pump 0.74 0.45) (cut 260) (room -5))
         (wind noise (level -9) (room -8)))
       ; (The 808 is there within the first bar, whoever waits.)

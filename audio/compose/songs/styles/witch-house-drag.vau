@@ -15,6 +15,8 @@
 (op whole-song () here
   (let bpm (between 106 118))
   (let dirge (a-dirge))
+  ; (In E only those sing who can go far under it.)
+  (let home (pick 'e 'g 'g#))
   (let scale-of (pick 'phrygian 'harmonic 'locrian 'phrygian))
   (let shade (between 1 6))
   ; (Some songs have a bell.)
@@ -79,7 +81,7 @@
     ,@(room-if rooms 'sinking '(section 8 quiet ,(about 0.49) (over (half-time way)) (held (half-time (loop (low way)))) (drums (half-time (loop slab))) (low808 (half-time (loop (landing-at-half ,scale-of tread way)))) (lead (half-time (loop (far (low (free theme))))))))
     ,@(room-if rooms 'halted '(section ,long still ,(about 0.37) (over way) (low808 (loop low-line)) ,voice ,@(pick '(l) '(l (breath 2)))))
     (song ,(a-name)
-      ,@(song-head bpm (pick 'g 'g#) scale-of)
+      ,@(song-head bpm home scale-of)
       (swing ,(pick 50 54 57))
       (hall ,(pick 6 6.8 7.6) 2 0.85)
       (players
@@ -88,8 +90,8 @@
         (hats ,(pick 'tr808 'tr909 'tight-kit) (level ,(between 8 10)) (skins 0 0 0 ,(between -8 -4)) (pan 0.08) (room -16))
         (low808 808-screw (level ,(between 4 6)))
         (growl ,(pick '808-blown '808-zay '808-spinz) (level ,(between 2 4)) (cut 90) (room -24))
-        (lead ,(if (= (pick 0 0 0 0 0 1) 1) 'choir-pads (hire 'square-lead 'saw-lead 'square-lead 'saw-lead 'square-lead 'saw-lead 'pipes 'tonewheels 'lead-guitar 'cello)) (level ,(between -1 1)) (pump 0.3 0.3) (cut 180) (room ,(between -5 0)) (echo ,(between -16 -10)))
-        (upper ,(hire 'cello 'saw-lead 'square-lead 'viola 'horn 'tonewheels) (level ,(between -2 0)) (pump 0.45 0.4) (cut 220) (pan ,(pick -0.16 0.16)) (room -3))
+        (lead ,(if (is home 'e) (hire 'pipes 'tonewheels 'lead-guitar 'cello 'choir-pads) (hire 'square-lead 'saw-lead 'square-lead 'saw-lead 'pipes 'lead-guitar)) (level ,(between -1 1)) (pump 0.3 0.3) (cut 180) (room ,(between -5 0)) (echo ,(between -16 -10)))
+        (upper ,(hire 'cello 'horn 'tonewheels 'trombone) (level ,(between -2 0)) (pump 0.45 0.4) (cut 220) (pan ,(pick -0.16 0.16)) (room -3))
         (held ,(hire 'dark-pads 'darkpad 'pipe-pad 'tonewheels 'air-pads 'pipes) (hands close) (level ,(between -3 0)) (pump 0.72 0.5) (cut 260) (room -4))
         (bells ,(hire 'temple-bell 'bell 'bowl 'vibes) (level ,(between 3 6)) (pump 0.45 0.5) (pan ,(pick -0.14 0.14)) (room -1)))
       ,(pick
