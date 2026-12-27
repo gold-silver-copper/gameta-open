@@ -141,9 +141,18 @@ pub struct Playing {
     /// How much further from the bridge, as well as faster, the bow is drawn
     /// on a stroke that brings it back to its middle (0: only faster).
     pub out: f32,
+    /// Over the fingerboard: how far from the bridge, how hard, and how much
+    /// of the hair lies on the string (times a plain bow's).
+    pub board: (f32, f32, f32),
     /// The least weight a stroke starts with, of a plain bow's, until the
     /// string has settled.
     pub catches: f32,
+    /// How much of its speed the bow keeps where it lets up between two notes
+    /// of one pitch in one bow (of its weight: the root of that). (The most it
+    /// can let up and the string still goes to its octave no more often than
+    /// under a slur without a lean: measured at half its speed on the three
+    /// smaller; a bass's two low strings want more of it.)
+    pub dips: f32,
     /// How long a held note is let in, times the ordinary
     /// ([`Playing::gathers`]).
     pub lets: f32,
@@ -288,18 +297,18 @@ const TONE: &[(u8, i8, f32)] = &[(1, 0, 0.0), (2, 1, 0.0), (4, 2, 0.0)];
 /// that broke while it was listened to is no place's own.)
 const VIOLIN_EAR: Ear = Ear {
     off: [
-        [10.0, 10.0, 10.0, 10.0, 11.0, 13.0, 13.0, 15.0, 15.0, 16.0, 16.0, 17.0, 17.0, 19.0, 16.0, 19.0, 16.0, 14.0, 9.0, 7.0, 7.0, 8.0, 9.0, 10.0, 10.0],
-        [7.0, 7.0, 4.0, 4.0, 4.0, 4.0, 4.0, 4.0, 4.0, 4.0, 4.0, 4.0, 5.0, 5.0, 5.0, 5.0, 5.0, 5.0, 4.0, 4.0, 4.0, 5.0, 6.0, 8.0, 6.0],
-        [1.0, 4.0, 4.0, 4.0, 4.0, 5.0, 5.0, 5.0, 6.0, 5.0, 5.0, 4.0, 4.0, 4.0, 7.0, 8.0, 8.0, 8.0, 7.0, 8.0, 9.0, 8.0, 10.0, 11.0, 11.0],
-        [0.0, 6.0, 6.0, 7.0, 6.0, 7.0, 8.0, 8.0, 8.0, 8.0, 8.0, 8.0, 7.0, 7.0, 7.0, 7.0, 7.0, 10.0, 12.0, 13.0, 14.0, 14.0, 14.0, 16.0, 14.0],
+        [8.0, 9.0, 11.0, 11.0, 11.0, 11.0, 11.0, 12.0, 12.0, 13.0, 14.0, 14.0, 15.0, 17.0, 17.0, 17.0, 17.0, 17.0, 15.0, 15.0, 15.0, 15.0, 14.0, 14.0, 10.0],
+        [6.0, 7.0, 7.0, 4.0, 4.0, 4.0, 4.0, 5.0, 6.0, 6.0, 7.0, 7.0, 6.0, 9.0, 8.0, 8.0, 9.0, 10.0, 10.0, 10.0, 10.0, 10.0, 9.0, 9.0, 8.0],
+        [1.0, 5.0, 6.0, 6.0, 6.0, 6.0, 6.0, 6.0, 6.0, 7.0, 8.0, 7.0, 8.0, 8.0, 8.0, 8.0, 8.0, 9.0, 9.0, 9.0, 9.0, 9.0, 10.0, 13.0, 10.0],
+        [-1.0, 6.0, 6.0, 6.0, 6.0, 7.0, 7.0, 8.0, 8.0, 8.0, 8.0, 8.0, 10.0, 10.0, 11.0, 11.0, 12.0, 12.0, 12.0, 12.0, 12.0, 12.0, 12.0, 12.0, 10.0],
     ],
 };
 const VIOLA_EAR: Ear = Ear {
     off: [
-        [12.0, 13.0, 13.0, 13.0, 14.0, 13.0, 14.0, 14.0, 15.0, 16.0, 16.0, 16.0, 15.0, 15.0, 15.0, 17.0, 17.0, 17.0, 16.0, 16.0, 16.0, 16.0, 16.0, 16.0, 14.0],
-        [7.0, 9.0, 9.0, 10.0, 10.0, 10.0, 11.0, 11.0, 11.0, 12.0, 13.0, 15.0, 17.0, 17.0, 17.0, 7.0, 7.0, 7.0, 6.0, 3.0, 3.0, 3.0, 6.0, 8.0, 8.0],
-        [6.0, 6.0, 5.0, 4.0, 4.0, 4.0, 4.0, 5.0, 5.0, 4.0, 4.0, 4.0, 4.0, 5.0, 5.0, 7.0, 8.0, 8.0, 8.0, 8.0, 7.0, 6.0, 6.0, 7.0, 5.0],
-        [1.0, 5.0, 5.0, 5.0, 5.0, 4.0, 4.0, 3.0, 3.0, 6.0, 8.0, 6.0, 6.0, 5.0, 4.0, 4.0, 5.0, 12.0, 12.0, 12.0, 8.0, 8.0, 8.0, 11.0, 11.0],
+        [11.0, 11.0, 12.0, 12.0, 12.0, 13.0, 13.0, 14.0, 14.0, 14.0, 14.0, 15.0, 15.0, 17.0, 19.0, 19.0, 19.0, 19.0, 19.0, 19.0, 19.0, 19.0, 21.0, 25.0, 25.0],
+        [7.0, 9.0, 9.0, 9.0, 10.0, 10.0, 11.0, 11.0, 11.0, 13.0, 14.0, 15.0, 17.0, 17.0, 17.0, 8.0, 8.0, 7.0, 6.0, 3.0, 3.0, 3.0, 5.0, 9.0, 9.0],
+        [5.0, 3.0, 3.0, 3.0, 3.0, 4.0, 5.0, 5.0, 5.0, 6.0, 6.0, 6.0, 6.0, 6.0, 6.0, 6.0, 6.0, 7.0, 7.0, 9.0, 9.0, 7.0, 7.0, 10.0, 7.0],
+        [0.0, 4.0, 5.0, 5.0, 4.0, 5.0, 6.0, 6.0, 6.0, 7.0, 7.0, 7.0, 7.0, 7.0, 7.0, 8.0, 8.0, 8.0, 8.0, 9.0, 9.0, 9.0, 10.0, 11.0, 11.0],
     ],
 };
 const CELLO_EAR: Ear = Ear {
@@ -359,6 +368,7 @@ impl Size {
                 stiff: 9e-5,
                 top: 3900.0,
                 twist: 2.5,
+                bends: 1,
             },
             Strung {
                 hz: 293.665,
@@ -367,6 +377,7 @@ impl Size {
                 stiff: 6e-5,
                 top: 6700.0,
                 twist: 2.5,
+                bends: 1,
             },
             Strung {
                 hz: 440.0,
@@ -375,6 +386,7 @@ impl Size {
                 stiff: 4e-5,
                 top: 11_400.0,
                 twist: 2.5,
+                bends: 1,
             },
             Strung {
                 hz: 659.255,
@@ -383,6 +395,7 @@ impl Size {
                 stiff: 2e-5,
                 top: 26_000.0,
                 twist: 3.7,
+                bends: 1,
             },
         ],
         length: 0.325,
@@ -435,7 +448,9 @@ impl Size {
             flat: 0.6,
             leans: 0.5,
             out: 1.0,
+            board: (1.7, 0.9, 1.0),
             catches: 0.9,
+            dips: 0.5,
             lets: 1.0,
             wander: 1.0,
             feels: (0.5, 0.25, 0.12),
@@ -485,6 +500,7 @@ impl Size {
                 stiff: 8e-5,
                 top: 2700.0,
                 twist: 2.5,
+                bends: 1,
             },
             Strung {
                 hz: 195.998,
@@ -493,6 +509,7 @@ impl Size {
                 stiff: 6e-5,
                 top: 4500.0,
                 twist: 2.5,
+                bends: 4,
             },
             Strung {
                 hz: 293.665,
@@ -501,6 +518,7 @@ impl Size {
                 stiff: 4e-5,
                 top: 7600.0,
                 twist: 2.5,
+                bends: 2,
             },
             Strung {
                 hz: 440.0,
@@ -509,6 +527,7 @@ impl Size {
                 stiff: 3e-5,
                 top: 12_600.0,
                 twist: 2.5,
+                bends: 1,
             },
         ],
         length: 0.37,
@@ -561,7 +580,9 @@ impl Size {
             flat: 0.6,
             leans: 0.5,
             out: 1.0,
+            board: (1.7, 0.9, 1.0),
             catches: 0.9,
+            dips: 0.5,
             lets: 1.0,
             wander: 1.0,
             feels: (0.5, 0.25, 0.12),
@@ -597,6 +618,7 @@ impl Size {
                 stiff: 7e-5,
                 top: 1500.0,
                 twist: 3.3,
+                bends: 4,
             },
             Strung {
                 hz: 97.999,
@@ -605,6 +627,7 @@ impl Size {
                 stiff: 7.5e-5,
                 top: 2700.0,
                 twist: 3.3,
+                bends: 4,
             },
             Strung {
                 hz: 146.832,
@@ -613,6 +636,7 @@ impl Size {
                 stiff: 5.6e-5,
                 top: 3700.0,
                 twist: 3.3,
+                bends: 4,
             },
             Strung {
                 hz: 220.0,
@@ -621,6 +645,7 @@ impl Size {
                 stiff: 3.7e-5,
                 top: 5900.0,
                 twist: 3.3,
+                bends: 4,
             },
         ],
         length: 0.69,
@@ -673,7 +698,9 @@ impl Size {
             flat: 0.6,
             leans: 0.5,
             out: 1.0,
+            board: (1.7, 0.9, 1.0),
             catches: 0.9,
+            dips: 0.5,
             lets: 1.0,
             wander: 1.0,
             feels: (0.5, 0.25, 0.12),
@@ -735,6 +762,7 @@ impl Size {
                 stiff: 7e-5,
                 top: 1300.0,
                 twist: 2.5,
+                bends: 4,
             },
             Strung {
                 hz: 55.0,
@@ -743,6 +771,7 @@ impl Size {
                 stiff: 7.5e-5,
                 top: 1800.0,
                 twist: 2.5,
+                bends: 4,
             },
             Strung {
                 hz: 73.416,
@@ -751,6 +780,7 @@ impl Size {
                 stiff: 5.6e-5,
                 top: 2400.0,
                 twist: 2.5,
+                bends: 4,
             },
             Strung {
                 hz: 97.999,
@@ -759,6 +789,7 @@ impl Size {
                 stiff: 3.7e-5,
                 top: 3500.0,
                 twist: 2.5,
+                bends: 4,
             },
         ],
         length: 1.06,
@@ -811,7 +842,9 @@ impl Size {
             flat: 0.6,
             leans: 0.5,
             out: 1.0,
+            board: (1.9, 0.4, 1.6),
             catches: 0.9,
+            dips: 0.6,
             lets: 1.0,
             wander: 1.0,
             feels: (0.5, 0.4, 0.12),
@@ -843,6 +876,7 @@ impl Size {
         player: Playing {
             up: 22,
             sings: 22,
+            dips: 0.6,
             top: 18,
             place: 0.16,
             weight: 0.75,
