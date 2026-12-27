@@ -3,6 +3,7 @@
 //! `~/code/notes/gameta-open/vau/better/genres-b.md` before results.
 
 use super::apart::told_apart;
+use crate::pattern::measure;
 use crate::pattern::score::{Part, Score};
 use crate::pattern::time::Q;
 use crate::vau::books::{self, DUBSTEP_STYLES, TRAP_STYLES};
@@ -1092,6 +1093,84 @@ fn no_close_of_dubstep_breaks_off() {
     }
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
     assert!(caught >= 20, "{caught} of 200 are caught");
+}
+
+/// A song's page on one line, and nothing of the song in it but its close.
+fn dubstep_close_alone(text: &str) -> String {
+    let bare: Vec<&str> = (text.lines()).filter(|l| !l.starts_with(';')).collect();
+    let trees = read("page", &bare.join("\n")).unwrap();
+    let only = |n: &Node| match n.list().filter(|_| n.head() == Some("song")) {
+        Some(l) => {
+            let scenes = ["rewrite", "seam", "section"];
+            let said = |x: &&Node| x.head().is_some_and(|h| !scenes.contains(&h));
+            let (first, last) = (l[..2].iter(), l.last().into_iter());
+            let all = first
+                .chain(l[2..l.len() - 1].iter().filter(said))
+                .chain(last);
+            Form::List(all.cloned().collect())
+        }
+        None => n.form.clone(),
+    };
+    let trees: Vec<Node> = (trees.iter())
+        .map(|n| Node {
+            at: n.at.clone(),
+            form: only(n),
+        })
+        .collect();
+    let text = page(&trees);
+    text.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
+/// How far (dB) a close comes up again after its blow, two bars before its end:
+/// from the least it has been by then, a quarter of a second at a time.
+fn dubstep_swells_after(close: &str) -> f64 {
+    let s = song("page", close, books::shelf).unwrap_or_else(|e| panic!("{e}\n{close}"));
+    let audio = measure::render(&play::score(&s).unwrap().0, 2.0).unwrap();
+    let rate = crate::pattern::lower::RATE as f32;
+    let blow = measure::frame(s.music.len.0.to_f64() - 2.0, f64::from(s.bpm), rate);
+    // (The strokes themselves are over in half a second.)
+    let from = 2 * (blow + rate as usize / 2);
+    let loud = (audio[from..].chunks(2 * (rate as usize / 4))).map(|x| {
+        let power = x.iter().map(|v| f64::from(v * v)).sum::<f64>() / x.len() as f64;
+        10.0 * power.max(1e-7).log10()
+    });
+    let (mut least, mut most) = (f64::INFINITY, 0.0f64);
+    for l in loud {
+        least = least.min(l);
+        most = most.max(l - least);
+    }
+    most
+}
+
+/// After the last blow a song only falls. (A listener heard a chord go to -42 dB
+/// and come up again by five over a second: it was struck twice, by a pad.)
+#[test]
+fn a_loud_close_of_dubstep_does_not_swell_again() {
+    let chord = "(rest 23) (far (low (chords (1 9/4))))";
+    let twice = "(rest 24) (loud -4 (low (chords (1 1)))) (far (loud -10 (low (chords (1 1)))))";
+    let (mut wrong, mut most) = (Vec::new(), 0.0f64);
+    for (style, _) in DUBSTEP_STYLES {
+        let closes = (93_040..93_080u64).filter_map(|n| {
+            let text = dubstep_close_alone(&crate::vau::page_as("dubstep", style, n).unwrap());
+            let heat = text.split_once("(section 8 close ")?.1.split(' ').next()?;
+            (heat.parse::<f64>().ok()? >= 0.45).then_some((n, text))
+        });
+        for (n, close) in closes.take(3) {
+            let by = dubstep_swells_after(&close);
+            println!("{style} {n}: {by:.1} dB");
+            if by > 2.5 {
+                wrong.push(format!("{style} {n}: up again by {by:.1} dB"));
+            }
+            if close.contains(chord) {
+                most = most.max(dubstep_swells_after(&close.replace(chord, twice)));
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+    assert!(
+        most > 2.5,
+        "struck twice, it comes up by {most:.1} dB at the most"
+    );
 }
 
 /// The most full scenes on end.

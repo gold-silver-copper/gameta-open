@@ -94,7 +94,7 @@
     '(l (section 8 close ,(nearly 0.35) (over (seq (take 7 (loop way)) (chords (1 1)))) (keys (leave 4 (till-home (arp 1 way) (arp 1 (chords (1 1)))))) (lead (leave 4 (loop (far (free theme)))))))
     '(l (section 8 close ,(nearly 0.48) (over (seq (take 6 (loop way)) (chords (1 2))))
           (drums (seq (take 6 (loop beats)) (grid (kick "X---------------") (crash "X---------------"))))
-          (held (seq (rest 24) (ringing-on (low (chords (1 1))))))
+          (held (seq (rest 23) (far (low (chords (1 9/4))))))
           (sub (seq (take 6 (loop low-line)) (low (low (low (free (tune (1 1 hard) (- 7))))))))
           (growl (take 6 (loop (wobbled sway (low (low (free reply)))))))
           (wub (seq (take 6 (loop (wobbled sway (low (low (free riff)))))) (wobbled (rates 4) (low (low (free (tune (1 1 hard) (- 7)))))))))))) (reply retort)))
@@ -240,7 +240,7 @@
       ; (Whoever can play it, but for some one hears a reason against: `bending`.)
       (players
         (drums ,(pick 'garage-kit 'tr808 'metal-kit 'tight-kit 'kit 'tr909 'studio-kit) (drive 0 4) (attack -0.5 0.1) (hats-level -6 -2) (level ,(between 11 13)) ,(some-skins) (room ,(between -18 -13)))
-        ,(a-sub (pick '808-screw 'long-808 '808-bass '808-glide '808-zay '808-spinz) (between 4 6) (between -28 -20))
+        ,(a-sub (pick '808-screw 'long-808 '808-bass '808-glide '808-zay '808-spinz) (between 5 7) (between -28 -20))
         (wub ,(hire 'pluck-bass 'hollow-bass 'yoi-bass 'broken-radio 'plain-bass 'bell-bass 'smooth-growl 'bright-bass 'smooth-wobble 'horn-bass 'torn-bass 'underwater-bass 'grinder-bass 'talking-bass 'deep-bass 'wide-reese 'wobble 'metallic-bass) (then full) (level ,(between 13 15)) (cut ,(pick 70 80 90)))
         (growl ,(hire 'yoi-bass 'broken-radio 'pluck-bass 'wobble 'torn-bass 'underwater-bass 'metallic-bass 'talking-bass 'grinder-bass 'horn-bass 'hollow-bass 'wide-reese 'bell-bass 'plain-bass 'bright-bass 'smooth-growl 'smooth-wobble 'deep-bass) (level ,(between 10 12)) (cut ,(pick 90 100 120)) (room ,(between -24 -18)))
         (snarl ,(hire 'wobble 'talking-bass 'torn-bass 'hollow-bass 'plain-bass 'bright-bass 'broken-radio 'bell-bass 'horn-bass 'underwater-bass 'deep-bass 'pluck-bass 'metallic-bass 'wide-reese 'yoi-bass 'smooth-growl 'grinder-bass 'smooth-wobble) (level ,(between 10 12)) (cut ,(pick 90 110 130)) (room ,(between -22 -16)))

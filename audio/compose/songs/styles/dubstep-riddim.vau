@@ -93,7 +93,7 @@
     '(l (section 8 close ,(nearly 0.36) (over (seq (take 7 (loop way)) (chords (1 1)))) (held (leave 4 (till-home (low way) (low (chords (1 1)))))) (wub (leave 4 (till-home (wobbled sway (low (low (free riff)))) (wobbled sway (low (low (free (tune (1 4)))))))))))
     '(l (section 8 close ,(nearly 0.48) (over (seq (take 6 (loop way)) (chords (1 2))))
           (drums (seq (take 6 (loop beats)) (grid (kick "X---------------") (crash "X---------------"))))
-          (held (seq (rest 24) (ringing-on (low (chords (1 1))))))
+          (held (seq (rest 23) (far (low (chords (1 9/4))))))
           (sub (seq (take 6 (loop low-line)) (low (low (low (free (tune (1 1 hard) (- 7))))))))
           (wub (seq (take 6 (loop (wobbled sway (low (low (free riff)))))) (wobbled (rates 4) (low (low (free (tune (1 1 hard) (- 7)))))))))))))
 

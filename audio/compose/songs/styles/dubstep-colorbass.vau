@@ -95,7 +95,7 @@
     '(l (section 8 close ,(nearly 0.29) (over (seq (take 7 (loop way)) (chords (1 1)))) (held (leave 4 (till-home way (tune (1 4))))) (lead (leave 4 (loop (free theme))))))
     '(l (section 8 close ,(nearly 0.26) (over (seq (take 7 (loop way)) (chords (1 1)))) (held (leave 4 (till-home way (tune (1 4)))))))
     '(l (section 8 close ,(nearly 0.33) (over (seq (take 7 (loop way)) (chords (1 1)))) (held (leave 4 (till-home way (tune (1 4))))) (keys (leave 4 (till-home (arp 1 way) (arp 1 (chords (1 1))))))))
-    '(l (section 8 close ,(nearly 0.48) (over (seq (take 6 (loop way)) (chords (1 2)))) (held (seq (take 6 (loop way)) (ringing-on (chords (1 1)))))
+    '(l (section 8 close ,(nearly 0.48) (over (seq (take 6 (loop way)) (chords (1 2)))) (held (seq (take 23/4 (loop way)) (far (chords (1 9/4)))))
           (drums (seq (take 6 (loop beats)) (grid (kick "X---------------") (crash "X---------------"))))
           (sub (seq (take 6 (loop low-line)) (low (low (low (free (tune (1 1 hard) (- 7))))))))
           (wub (take 6 (loop (wobbled sway (leaps-of leap))))))))))
