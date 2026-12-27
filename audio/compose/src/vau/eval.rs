@@ -603,12 +603,12 @@ impl Eval {
         self.may(node)?;
         self.depth += 1;
         let mine = self.on_page(&node.at);
-        let outer = self.site.clone();
-        if mine {
-            self.site = Some(node.at.clone());
-        }
+        // (Who changes it puts it back: off the page it stays where it was.)
+        let outer = mine.then(|| self.site.replace(node.at.clone()));
         let v = self.step(node, here);
-        self.site = outer;
+        if let Some(outer) = outer {
+            self.site = outer;
+        }
         self.depth -= 1;
         match v? {
             Value::Music(mut m) if mine => {
