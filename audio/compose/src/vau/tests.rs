@@ -162,25 +162,44 @@ fn a_fault_names_the_expression_and_the_word_meant() {
     assert!(f.said.contains("never closed"), "{f}");
 }
 
+/// A stop of half a second and less is nothing at all; in a longer one everyone
+/// stops, and the hall alone rings on and dies away.
 #[test]
 fn silence_stops_everyone_and_their_tails() {
-    let s = write(
-        2,
-        "",
-        "(lead (hold 1)) (drums (loop (grid (kick \"X---\")))) (at 2 (silence 2))",
-    );
-    let (score, said) = play::score(&s.unwrap()).unwrap();
-    assert!(said.is_empty(), "{said:?}");
-    let audio = crate::pattern::measure::render(&score, 1.0).unwrap();
     let rate = crate::pattern::lower::RATE as usize;
-    let level = |from: f64, to: f64| {
+    let sung = |level: i32, stop: &str| {
+        let text = format!(
+            "(song t (bpm 120) (key d minor) (players (lead cello (level {level})) (drums tight-kit (level {level})))
+             (section 2 full (lead (hold 1)) (drums (loop (grid (kick \"X---\")))) {stop}))"
+        );
+        let (score, said) = play::score(&song("t", &text, books).unwrap()).unwrap();
+        assert!(said.is_empty(), "{said:?}");
+        crate::pattern::measure::render(&score, 1.0).unwrap()
+    };
+    let level = |audio: &[f32], from: f64, to: f64| {
         let x = &audio[2 * (from * rate as f64) as usize..2 * (to * rate as f64) as usize];
         x.iter().fold(0f32, |m, v| m.max(v.abs()))
     };
-    // (Bar 2 starts at 2 s; its first half is silent.)
-    assert!(level(1.0, 1.9) > 0.05);
-    assert!(level(2.1, 2.95) < 1e-3, "{}", level(2.1, 2.95));
-    assert!(level(3.05, 3.9) > 0.05);
+    // (Bar 2 starts at 2 s; a beat of it is half a second.)
+    let short = sung(0, "(at 2 (silence 1))");
+    assert!(level(&short, 1.0, 1.9) > 0.05);
+    let left = level(&short, 2.1, 2.45);
+    assert!(left < 1e-3, "{left}");
+    assert!(level(&short, 2.55, 3.4) > 0.05);
+    // How loud it is soon after a stop, and how loud at its end.
+    let dies = |audio: &[f32]| {
+        let (soon, late) = (level(audio, 2.1, 2.4), level(audio, 2.65, 2.95));
+        println!("{soon} soon, {late} late");
+        soon < 0.05 && late < 0.5 * soon
+    };
+    let long = sung(0, "(at 2 (silence 2))");
+    assert!(level(&long, 1.0, 1.9) > 0.05);
+    assert!(dies(&long), "somebody plays on");
+    assert!(level(&long, 3.05, 3.9) > 0.05);
+    // Somebody who does play on is found, however softly.
+    for level in [0, -30] {
+        assert!(!dies(&sung(level, "")), "nobody stopped, at {level} dB");
+    }
 }
 
 #[test]
