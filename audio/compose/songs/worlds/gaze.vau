@@ -70,7 +70,7 @@
     ; (Two songs in three have its own guitars, one of them clean: that is no amp, and
     ; `riff` knows only those.)
     (wall ,(if (pick 1 1 0) (hire 'guitar 'scooped 'clean) (whoever 'riff)) (level ,(between -1 1)) (pan ,(* side (pick 0.3 0.4 0.5))) (room ,(between -8 -3)))
-    (sky ,(if (pick 1 0 1) (hire 'guitar 'clean 'scooped) (whoever 'riff)) (level ,(between -3 -1)) (pan ,(* side (pick -0.3 -0.4 -0.5))) (room ,(between -8 -3)))
+    (sky ,(if (pick 1 0 1) (hire 'guitar 'clean 'scooped) (whoever 'riff (except eight-string baritone djent "no air in the sky: 8 to 20 dB less at 4-11 kHz than a clean guitar"))) (level ,(between -3 -1)) (pan ,(* side (pick -0.3 -0.4 -0.5))) (room ,(between -8 -3)))
     (bass bassgtr (level ,(between 7 9)) (room ,(between -20 -12)))
     (lead ,singer (level ,(between 3 5)) (room ,(between -8 -2)) (echo ,(between -20 -12)))
     (second ,other (level 0) (pan ,(* side 0.16)) (room -5))
