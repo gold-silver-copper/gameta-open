@@ -1529,9 +1529,10 @@ impl Engine for Bow {
     }
 
     fn start(&mut self, hz: f32, loud: f32, air: &mut Air) {
-        // (A bowed note is found from a little under it.)
+        // (A bowed note is found from a little under it: slowly by a slow hand,
+        // if not as slowly as it goes from note to note.)
         self.pitch.at(hz * 0.966);
-        self.pitch.go(hz, 0.05, air);
+        self.pitch.go(hz, 0.05 * air.turned.hand.sqrt(), air);
         self.level = loud.min(1.2).powf(0.8);
         self.gate = true;
         self.age = 0;
