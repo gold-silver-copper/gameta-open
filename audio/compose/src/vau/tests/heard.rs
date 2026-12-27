@@ -42,11 +42,6 @@ impl Heard {
         }
     }
 
-    /// Whether its page writes anything anew as it goes.
-    pub fn rewrites(&self) -> bool {
-        !self.song.versions.is_empty()
-    }
-
     fn keep(&self) -> f64 {
         self.song.meter.to_f64()
     }
@@ -635,6 +630,17 @@ pub fn ends_away(h: &Heard) -> bool {
     !places(h).1 && !rests
 }
 
+/// Whether it begins on its own chords: the first scene that stands on any stands
+/// on those most of its scenes do, and is not the only one. (Whichever degree they
+/// begin on.) None if it stands on no chord at all.
+pub fn begins_at_home(h: &Heard) -> Option<bool> {
+    let home = h.home();
+    let mut all = h.scenes.iter().map(|s| h.chords(s));
+    let own = |c: &Vec<i32>| c.iter().zip(&home).all(|(a, b)| a == b);
+    let first = all.find(|c| c.iter().any(|d| *d != 0))?;
+    Some(own(&first) && all.any(|c| own(&c)))
+}
+
 // ---- That they tell a faulty song from a sound one ----------------------
 
 /// A small song: `lines` in a big scene, `more` after it.
@@ -773,6 +779,29 @@ fn a_broken_chord_is_not_the_tune_of_a_song() {
     // Where nobody sings, it is what there is.
     let alone = song(&(with("full", "") + &with("full", "")));
     assert_eq!(tune_of(&alone).unwrap().0, "keys");
+}
+
+/// A song shifted to another degree at its start does not begin at home, though it
+/// is home after; one that opens over nothing begins where its chords do.
+#[test]
+fn where_a_song_begins_is_heard() {
+    let song = |scenes: &[&str]| {
+        let scenes: String = (scenes.iter())
+            .map(|over| format!("(section 8 full {over} (lead (loop (tune (1 4) (5 4)))))"))
+            .collect();
+        begins_at_home(&Heard::read(format!(
+            "(phrase way (chords (6 2) (2 2) (4 2) (5 2)))
+(phrase away (chords (2 2) (5 2) (7 2) (1 2)))
+(song t (bpm 120) (key d minor) (players (lead cello)) {scenes})"
+        )))
+    };
+    let (home, away) = ("(over way)", "(over away)");
+    assert_eq!(song(&[home, away, home]), Some(true));
+    assert_eq!(song(&[away, home, home]), Some(false));
+    assert_eq!(song(&["", home, away, home]), Some(true));
+    // (One that is never heard again is nobody's home.)
+    assert_eq!(song(&[home, away]), Some(false));
+    assert_eq!(song(&["", ""]), None);
 }
 
 #[test]
