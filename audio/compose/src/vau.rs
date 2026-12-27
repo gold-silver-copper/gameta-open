@@ -83,6 +83,8 @@ fn told(
     books: impl Fn(&str) -> Option<String> + 'static,
     as_written: bool,
 ) -> Result<(Song, Vec<Told>), read::Fault> {
+    let _p = crate::clock::phase("page");
+    let evaluating = crate::clock::on("evaluating", 1);
     let mut ev = Eval::new(Box::new(books));
     ev.as_written = as_written;
     ev.page = file.into();
@@ -96,6 +98,9 @@ fn told(
         ..words
     };
     ev.text(file, text, &here)?;
+    drop(evaluating);
+    crate::clock::count("steps", ev.steps().into());
+    let _c = crate::clock::on("telling", 1);
     // (An evaluator lets go of its names when it is dropped.)
     let mut song = std::mem::take(&mut ev.song);
     let mut told = std::mem::take(&mut song.music.told);
@@ -360,6 +365,8 @@ pub fn styled(genre: &str, style: &str, number: u64) -> Result<Piece, String> {
 
 /// What a page is, played.
 fn piece_of(genre: &'static str, number: u64, page: String) -> Result<Piece, String> {
+    let _p = crate::clock::phase("page");
+    let _c = crate::clock::on("telling", 1);
     let (mut song, told) =
         told("page", &page, books::shelf, false).map_err(|f| format!("{genre} {number}: {f}"))?;
     let (versions, now) = in_time(std::mem::take(&mut song.versions));

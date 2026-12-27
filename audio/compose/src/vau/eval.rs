@@ -579,13 +579,19 @@ impl Eval {
     }
 
     /// How many steps it has taken: what a page costs, whoever's machine it is.
-    #[cfg(test)]
     pub fn steps(&self) -> u32 {
         self.steps
     }
 
+<<<<<<< ours
     /// One step more, and one deeper, if it may.
     fn may(&mut self, node: &Node) -> R<()> {
+||||||| base
+    pub fn eval(&mut self, node: &Node, here: &Here) -> R<Value> {
+=======
+    pub fn eval(&mut self, node: &Node, here: &Here) -> R<Value> {
+        let _c = crate::clock::on("evaluator", 2);
+>>>>>>> theirs
         self.steps += 1;
         if self.steps > MOST {
             return node.fault(format!(
@@ -672,7 +678,11 @@ impl Eval {
                 };
                 match head_is {
                     Value::Op(op) => self.operate(&op, node, operands, here),
-                    Value::Prim(p) => p(self, node, operands, here),
+                    Value::Prim(p) => {
+                        let _c = crate::clock::on("builtin", 2);
+                        let _w = crate::clock::on(prims::own_name(p), 3);
+                        p(self, node, operands, here)
+                    }
                     Value::Player(name) => prims::given(self, node, &name, operands, here),
                     other => head.fault(format!("{head} is {}, not an operator", other.kind())),
                 }
@@ -761,6 +771,7 @@ impl Eval {
 
     /// The word book, its words from now on taken.
     pub fn learn(&mut self, words: &str, here: &Here) -> R<()> {
+        let _c = crate::clock::on("word book", 1);
         self.text("words.vau", words, here)?;
         self.words = here.names.own.borrow().keys().cloned().collect();
         self.words.extend(prims::words().map(Rc::from));
