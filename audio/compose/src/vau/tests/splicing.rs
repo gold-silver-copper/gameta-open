@@ -6,7 +6,7 @@ use super::super::music::{Event, What};
 use super::super::play::Song;
 use super::super::read::read;
 use super::super::tape::heads;
-use super::super::{Beat, Piece, Sound, song};
+use super::super::{Beat, Piece, Sound, piece_of, song};
 
 /// Songs of the world about one break.
 const SONGS: std::ops::Range<u64> = 84_000..84_016;
@@ -626,23 +626,57 @@ fn a_metal_riff_falls_silent_and_grows_back() {
     assert!(wrong.is_empty(), "{wrong:#?}");
 }
 
-/// Twice in a song the drums are gone and somebody holds a chord; and it ends
-/// at home, the lead and the lowest there is.
+/// Twice in a song the drums are gone and somebody holds a chord. (So its scenes are
+/// written. What joins two of them may leave the drums two beats of it, or bring them
+/// in, and no sooner than a bar before the next.)
+fn metal_breathes_twice(page: &str) -> Result<(), String> {
+    let of = |page: String| piece_of("breakcore", 0, page).unwrap();
+    let (seamed, plain) = (of(page.to_owned()), of(super::seams::without(page, None).0));
+    let s = song("page", &plain.page, shelf).unwrap();
+    let plays = |p: &Piece, who: &str, from: f64, to: f64| {
+        (p.beats.iter()).any(|b| b.who == who && (from - 1e-6..to - 1e-6).contains(&b.at))
+    };
+    let all = sections(&s);
+    let breaths: Vec<_> = (all.iter())
+        .filter(|x| x.0 == "still" && !plays(&plain, "drums", x.2, x.3))
+        .filter(|x| plays(&plain, "held", x.2, x.3))
+        .collect();
+    if breaths.len() != 2 {
+        return Err(format!("{} breaths", breaths.len()));
+    }
+    let bar = s.meter.to_f64();
+    let drummed = |x: &&&(String, f32, f64, f64)| {
+        plays(&seamed, "drums", x.2 + bar / 2.0 + 0.03, x.3 - bar - 0.03)
+    };
+    match breaths.iter().find(drummed) {
+        Some(x) => Err(format!("the drums are back too soon after {}", x.2)),
+        None => Ok(()),
+    }
+}
+
+/// And it ends at home, the lead and the lowest there is.
 #[test]
 fn metal_breathes_twice_and_comes_home() {
-    let mut wrong = Vec::new();
+    let (mut wrong, mut planted) = (Vec::new(), 0);
     // (And five in locrian, whose own fifth is none.)
     let locrian = [93_042, 93_049, 93_052, 93_055, 93_063];
     for n in (93_800..93_840).chain(locrian) {
         let (p, s) = metal(n);
         let all = sections(&s);
-        let has = |who: &str, x: &(String, f32, f64, f64)| {
-            (p.beats.iter()).any(|b| b.who == who && (x.2 - 1e-6..x.3 - 1e-6).contains(&b.at))
+        if let Err(why) = metal_breathes_twice(&p.page) {
+            wrong.push(format!("{n}: {why}"));
+        }
+        // (Planted: they come in two bars before.)
+        let comes = |k: usize| {
+            let seam = super::seams::seam_before(&p.page, k).unwrap_or_default();
+            all[k - 1].0 == "still" && seam.contains("(closing-in 4 drums")
         };
-        let still = |x: &&(String, f32, f64, f64)| x.0 == "still" && !has("drums", x);
-        let breaths = all.iter().filter(still).filter(|x| has("held", x)).count();
-        if breaths != 2 {
-            wrong.push(format!("{n}: {breaths} breaths"));
+        let stills = all.iter().filter(|x| x.0 == "still").count();
+        if stills == 2 && (1..all.len()).any(comes) {
+            let soon = p.page.replace("(closing-in 4 drums", "(closing-in 8 drums");
+            let said = metal_breathes_twice(&soon);
+            assert!(said.is_err_and(|e| e.contains("too soon")), "{n}");
+            planted += 1;
         }
         let end = all.last().unwrap().3;
         let last = |who: &str| {
@@ -668,6 +702,7 @@ fn metal_breathes_twice_and_comes_home() {
         }
     }
     assert!(wrong.is_empty(), "{wrong:#?}");
+    assert!(planted > 5, "{planted}");
 }
 
 /// Mashcore does not wait: the gabber kick is in its first drop, twenty
