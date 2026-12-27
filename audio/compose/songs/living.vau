@@ -119,6 +119,8 @@
 ; about it the next time it is rewritten, not before.
 (op left-long (scene lines) here
   (if (eval '(+ 0 ,@(each k (count lines) (if (< 2 (count (nth lines k))) (* (is (nth (nth lines k) 1) scene) (is (nth (nth lines k) 2) 'longer)) 0))) here) '(l shorter (left-by at)) '(l)))
+(op an-edge ('who) here
+  (pick '(l (out 2 ,who)) '(l) '(l (out 1 ,who)) '(l (breath 1)) '(l) '(l (out 4 ,who))))
 (op a-key ('...modes) here
   '(key ,(pick 'c 'c# 'd 'eb 'e 'f) ,(eval (nth modes (between 1 (count modes))) here)))
 ; Whoever holds the chords, and how loud; and whoever has the tune: vibes ring on
