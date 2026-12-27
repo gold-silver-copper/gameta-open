@@ -451,7 +451,7 @@ impl Guitar {
 
 /// What a guitar is heard through, drawn as one: an amp turned right up evens
 /// out what goes in, so two guitars differ most by their box and where it is
-/// miked (each of these is 2 dB and more from any other, in every band).
+/// miked.
 const BOXES: Draw = Draw::Of(&[
     ("its own", &[("cab", -0.2, 0.2), ("mic", -0.1, 0.1), ("pickup", -0.1, 0.1)]),
     ("a big old box from its edge", &[("cab", -1.0, -0.7), ("mic", -0.9, -0.5), ("pickup", -0.2, 0.2)]),
@@ -477,6 +477,7 @@ const LEADS: &[Draw] = &[
     Word("age", 0.0, 0.5),
 ];
 
+/// What is drawn of a row here that is hired ([`super::sounds`]).
 pub const SOUNDS: super::sounds::Sounds = &[
     ("guitar", &[BOXES, Word("hollow", -0.8, 1.0), Word("tight", -1.0, 0.4), Word("drive", -6.0, 6.0), Word("age", 0.0, 0.8)]),
     ("thall", &[DARKER, Word("hollow", -0.8, 0.7), Word("tight", -1.0, 0.5), Word("age", 0.0, 0.6)]),
