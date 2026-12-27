@@ -250,7 +250,7 @@
           (pan ,(pick 0 0.12 -0.12)) (room ,(between -16 -6)) (echo ,(between -24 -12)))
         (held ,(hire 'bowed-low 'pad 'air-pads 'darkpad 'pipes 'horn 'supersaw-pad 'tonewheels 'dark-pads 'trombone 'pipe-pad) (level ,(between -9 -6)) (room ,(between -9 -5)))
         (keys ,(hire 'epiano 'grand 'worn-keys 'tonewheels 'clavinet 'vibes 'marimba 'music-box 'saw-pluck 'clean-keys 'pipes 'harpsichord) (level ,(between -5 -2)) (pan ,(pick 0.15 -0.15)) (room ,(between -12 -7)) (echo ,(between -18 -12)))
-        ,@(if (says parting 'toll) '(l (toll ,(pick 'grand 'worn-keys) (level 2) (room 4))) '(l))
+        ,@(if (says parting 'toll) '(l (toll ,(pick 'grand 'worn-keys) (level 0) (room 14))) '(l))
         (wind noise (level ,(between -7 -5)) (room ,(between -15 -10))))
       ,@(built (breathed a-breather plan))
       ,@(breath-after a-breather plan)
