@@ -1122,8 +1122,8 @@ fn individual_kit_pieces_sound_and_take_their_trims() {
         assert!(peak(&out) > 1e-4);
         rms(&out)
     }
-    let deep = ModelKit::named("deep kit").unwrap();
-    strike(deep, deep.piece("kick").unwrap());
+    let kit = ModelKit::named("drum kit").unwrap();
+    strike(kit, kit.piece("kick").unwrap());
     let chip = ChipDrums::new();
     strike(chip, super::heard::hit_named(&chip, "hat").unwrap());
 

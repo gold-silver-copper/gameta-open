@@ -193,7 +193,7 @@ fn the_drums_are_heard_as_drums() {
     }
     // The modelled kits and drums: each piece it has.
     let mut choked = 0;
-    let mut each = |name: &str, chokes: bool, strike: &Strike<'_>| {
+    let mut each = |name: &str, strike: &Strike<'_>| {
         let one = |w: &str| strike(w, &[(0, w, 0.9)]);
         if let Some(x) = one("kick") {
             kick(name, &x);
@@ -207,11 +207,7 @@ fn the_drums_are_heard_as_drums() {
         }
         // A ringing piece damped by a soft stroke after it: what it rings
         // from 40 to 140 ms after, struck and not.
-        let damped: &[(&str, &str)] = match chokes {
-            true => &[("open hat", "hat"), ("kick", "kick")],
-            false => &[],
-        };
-        for (ring, damp) in damped {
+        for (ring, damp) in [("open hat", "hat"), ("kick", "kick")] {
             let rung = |choke: bool| {
                 let strokes: &[(i64, &str, f32)] = match choke {
                     true => &[(0, ring, 1.0), (1_920, damp, 0.05)],
@@ -233,7 +229,7 @@ fn the_drums_are_heard_as_drums() {
     };
     let kits: Vec<_> = crate::instruments::node::ModelKit::all();
     for k in &kits {
-        each(k.name, true, &|_, strokes| {
+        each(k.name, &|_, strokes| {
             let hits: Option<Vec<_>> = strokes
                 .iter()
                 .map(|(at, w, v)| hit_named(k, w).map(|h| (*at, 4_800, h, *v)))
@@ -241,9 +237,10 @@ fn the_drums_are_heard_as_drums() {
             hits.map(|h| heard(k, &h, SECOND / 2))
         });
     }
-    // (The storm kits and the modelled kits that have a kick; the chokes of every modelled kit with an open hat or a kick.)
+    // (The storm kits and the modelled one; its hats and its kick, and the
+    // machine's hats.)
     assert!(heard_kicks >= 8, "{heard_kicks} kicks heard");
-    assert!(choked >= 8, "{choked} chokes heard");
+    assert!(choked >= 3, "{choked} chokes heard");
 }
 
 /// Struck once and bent down an octave ([`pitched_rows_are_heard_as_said`]).
