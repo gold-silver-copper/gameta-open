@@ -895,3 +895,9 @@ fn whether_a_song_goes_anywhere_is_heard() {
     assert_eq!((places(&settles).1, ends_away(&settles)), (false, false));
     assert!(!ends_away(&stays));
 }
+
+/// Scratch: the chord each scene begins on, of those that stand on any.
+pub fn first_chords(h: &Heard) -> Vec<i32> {
+    let all = h.scenes.iter().map(|s| h.chord_at(h.span(s).0 + 0.01));
+    all.filter(|d| *d != 0).collect()
+}
