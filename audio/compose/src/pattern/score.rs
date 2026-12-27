@@ -581,8 +581,10 @@ pub struct Cuts {
 /// written as phrases fitted to the song's tempo by its speed, as a record
 /// is (its pitch with it). Each play is kept inside its slices: shut before
 /// its head would read on into the stroke that follows them on the reel (a
-/// slice that starts late on its swung stroke, a play pitched up, a join the
-/// tape does not go on through).
+/// slice that starts late on its swung stroke, a join the tape does not go on
+/// through). But one pitched up that reads a stretch of its own ([`Play::reads`],
+/// as all of vau's do) runs on into the next stroke, by up to 21 ms: that was
+/// mended and heard blind, and the scrap is some of its bite.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Tape {
     pub take: Take,
