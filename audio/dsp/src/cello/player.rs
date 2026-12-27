@@ -159,10 +159,10 @@ const LIGHTER: f32 = 0.8;
 const LETS_UP: (f64, f64, f64) = (0.09, 12.0, 0.4);
 const GOES_IN: f64 = 10.0;
 const EARLY: f64 = 0.35;
-const LEANS_IN: (f32, f32) = (4.5, 0.5);
-const EASES: (f32, f64) = (0.85, 0.4);
+const LEANS_IN: (f32, f32) = (6.0, 0.5);
+const EASES: (f32, f64) = (0.8, 0.6);
 /// How long after a lean at the soonest the bow is turned (seconds).
-const CLEAR: f64 = 0.7;
+const CLEAR: f64 = 0.9;
 /// What it costs to slide to another string than the finger is on.
 const ASTRAY: f32 = 8.0;
 /// How long before a separate bow its finger is down.
@@ -803,7 +803,7 @@ impl Cellist {
                     let rise = rise.max(long).min(0.35 * a.len);
                     let turn = on - EARLY * rise;
                     let into = 10f32.powf((LEANS_IN.0 + LEANS_IN.1 * a.loud) / 20.0);
-                    let into = into.clamp(1.1, 1.9) * (1.0 + 0.2 * a.accent);
+                    let into = into.clamp(1.1, 2.1) * (1.0 + 0.2 * a.accent);
                     let ease = EASES.1.min(0.4 * a.len);
                     speed.key(turn - over, way * how.dips * v.min(drawn), over);
                     force.key(turn - over, how.dips.sqrt() * press.min(leant), over);
@@ -852,20 +852,11 @@ impl Cellist {
                         place.key(t, then * sounding * size.length, PUT);
                     }
                 }
-                // (Two bows end where they began.)
-                t_bow += match n {
-                    1 if bows % 2 == 0 => 0.0,
-                    1 => way * v * each_of(a, bows),
-                    _ => {
-                        let mut signed = 0.0;
-                        let mut from = a.at;
-                        for to in turns_at.iter().copied().filter(here).chain([a.at + a.len]) {
-                            signed += way_at(from) * (to - from) as f32;
-                            from = to;
-                        }
-                        v * signed
-                    }
-                };
+                // (Two bows end where they began. So they do under a leaned
+                // phrase, though they are turned beside its leans and not
+                // evenly: a player who means to turn there spares the longer
+                // ones, and does not begin the next phrase out of hair.)
+                t_bow += if bows % 2 == 1 { way * v * each_of(a, bows) } else { 0.0 };
                 // The lean: to this note's string, ahead of it.
                 let was = if k == 0 { i.checked_sub(1) } else { Some(i + k - 1) };
                 let from = was.and_then(|j| lies.get(j)).map_or(l.string, |p| p.string);
