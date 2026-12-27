@@ -463,9 +463,7 @@ impl Body {
             let worn = strings.get(string);
             let weighs = |k: f64| {
                 let f = k as f32 * hz;
-                // (Twice over: worn strings were heard 1.2 dB softer still when
-                // it was reckoned once, on twelve instruments of three sizes.)
-                f64::from(ear.gain_at(f) * worn.map_or(1.0, |s| s.rounds(f)).powi(2)).powi(2)
+                f64::from(ear.gain_at(f) * worn.map_or(1.0, |s| s.rounds(f))).powi(2)
             };
             let w = TAU * f64::from(hz / rate);
             let partials = (1..=PARTIALS).map(f64::from).take_while(|k| k * w < 0.9 * PI);
