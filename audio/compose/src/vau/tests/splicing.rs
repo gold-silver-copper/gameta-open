@@ -1153,3 +1153,60 @@ fn what_is_to_come_is_held_back() {
         "70 as it was {was:.1}; {near:?}"
     );
 }
+
+/// A look, not a law.
+#[test]
+fn look_at_dark() {
+    let mut said = Vec::new();
+    for n in 93_900..93_940 {
+        let page = super::super::page_as("breakcore", "dark", n).unwrap();
+        said.push(format!(
+            "DARK|{n}|real {:?}",
+            dark_waits_for_its_voice(&page)
+        ));
+        let at: Vec<usize> = page.match_indices("(upbeat 2 lead)").map(|m| m.0).collect();
+        for (k, at) in at.iter().enumerate() {
+            let (before, after) = page.split_at(*at);
+            let soon = format!(
+                "{before}{}",
+                after.replacen("(upbeat 2 lead)", "(swells 4 lead)", 1)
+            );
+            let seam = before
+                .rfind("(seam ")
+                .map(|i| page[i..].chars().take(90).collect::<String>());
+            said.push(format!(
+                "DARK|{n}|plant {k} {:?}|{seam:?}",
+                dark_waits_for_its_voice(&soon)
+            ));
+        }
+        if n == 93_905 {
+            let plain = song("page", &super::seams::without(&page, None).0, shelf).unwrap();
+            let seamed = song("page", &page, shelf).unwrap();
+            let soon = song(
+                "page",
+                &page.replacen("(upbeat 2 lead)", "(swells 4 lead)", 1),
+                shelf,
+            )
+            .unwrap();
+            for (what, s) in [("plain", &plain), ("seamed", &seamed), ("soon", &soon)] {
+                for x in sections(s) {
+                    let lead: Vec<String> = (s.music.events.iter())
+                        .filter(|e| {
+                            e.part.as_deref() == Some("lead") && matches!(e.what, What::Note { .. })
+                        })
+                        .map(|e| (e.at.to_f64(), e.at.to_f64() + e.len.to_f64()))
+                        .filter(|t| t.1 > x.2 && t.0 < x.3)
+                        .map(|t| format!("{:.2}-{:.2}", t.0, t.1))
+                        .collect();
+                    let ends = lead.iter().rev().take(2).cloned().collect::<Vec<_>>();
+                    said.push(format!(
+                        "DARK|{n}|{what}|{x:?}|{} notes, first {:?}, last {ends:?}",
+                        lead.len(),
+                        lead.first()
+                    ));
+                }
+            }
+        }
+    }
+    panic!("looked:\n{}", said.join("\n"));
+}
