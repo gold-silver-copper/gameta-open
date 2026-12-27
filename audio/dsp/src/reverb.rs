@@ -10,13 +10,15 @@ use std::f64::consts::PI;
 /// The rate the delay lengths below are given at; other rates scale them.
 const BASE: f32 = 44_100.0;
 
-/// A Schroeder allpass: smears a click into a burst without colouring it.
-#[derive(Clone, Debug)]
-struct Diffuser {
-    ring: Ring<f32>,
-    /// Its length in samples at size 1 and 44.1 kHz, and now.
-    base: f32,
-    len: usize,
+crate::restored! {
+    /// A Schroeder allpass: smears a click into a burst without colouring it.
+    #[derive(Clone, Debug)]
+    struct Diffuser {
+        ring: Ring<f32>,
+        /// Its length in samples at size 1 and 44.1 kHz, and now.
+        base: f32,
+        len: usize,
+    }
 }
 
 impl Diffuser {
@@ -171,19 +173,21 @@ fn hadamard(y: [f32; LINES]) -> [f32; LINES] {
     out
 }
 
-/// One of the tail's lines: its ring, length and wander.
-#[derive(Clone, Debug)]
-struct Line {
-    ring: Ring<f32>,
-    /// Its length in samples at size 1 and 44.1 kHz, and now.
-    base: f32,
-    len: f32,
-    /// Where it is read now: its length plus the wander; and, frozen, the
-    /// whole sample it was read at when the freeze began.
-    delay: f32,
-    held: usize,
-    /// How far its wander's phase moves a step.
-    rate: f32,
+crate::restored! {
+    /// One of the tail's lines: its ring, length and wander.
+    #[derive(Clone, Debug)]
+    struct Line {
+        ring: Ring<f32>,
+        /// Its length in samples at size 1 and 44.1 kHz, and now.
+        base: f32,
+        len: f32,
+        /// Where it is read now: its length plus the wander; and, frozen, the
+        /// whole sample it was read at when the freeze began.
+        delay: f32,
+        held: usize,
+        /// How far its wander's phase moves a step.
+        rate: f32,
+    }
 }
 
 /// Where line `k`'s wander starts: spread by the golden ratio, so no two
@@ -192,76 +196,78 @@ fn start(k: usize) -> f64 {
     ((k + 1) as f64 * 0.618_034).fract()
 }
 
-/// A feedback delay network, stereo in and out: each side waits out a
-/// pre-delay, sounds as eight early reflections (the first walls, 5 to 35 ms
-/// after it, apart on either side) and, from the middle of those on, is
-/// smeared by four allpasses of its own, then recirculates through sixteen
-/// slowly wandering delay lines (the middle of the two sides feeds them all,
-/// their difference feeds them turned over every other line) mixed into each
-/// other every pass by a Hadamard matrix, which loses nothing, so the echoes
-/// multiply into a dense tail with no metallic ring.
-///
-/// Each line loses its middle at the rate `DECAY` says (seconds to fall 60
-/// dB), its lows at `BASS` times that (under 1: a room whose lows do not muddy
-/// the band) and its highs sooner as `DAMP` rises (at 1, in an eighth of the
-/// time), through a low and a high first-order shelf at 250 Hz and 3 kHz.
-/// A first-order filter never passes more than its larger end, so no line
-/// passes more than its loudest band and the tail never grows: a change of
-/// decay is 48 exponentials, cheap enough for block rate. `FREEZE` over a half
-/// holds the tail as it is: every gain exactly 1, nothing more sent in (not
-/// even what was on its way through the pre-delay and diffusers), and each
-/// line read at the whole sample it was read at when the freeze began (a
-/// read between samples would dull the highs a little every pass). `SIZE`
-/// (0.1 to 2) scales every length, the room's size; a new size takes hold on
-/// the next frame (every line read anew at its new length: in a tail this
-/// dense that is heard as no click, where a glide in length is heard as a
-/// slide in pitch). The wander
-/// is a function of the absolute frame (engine time: it runs on through a
-/// seek or a loop, as a hardware unit's would), so two reverbs given the same
-/// frames wander alike whatever each was fed. Once its lines are all under
-/// -140 dB for longer than a pass through it (checked on frames that are
-/// multiples of 16), it empties at once and is quiet.
-#[derive(Clone, Debug)]
-pub struct Reverb {
-    rate: f32,
-    /// The tail hears little below `LOW_CUT`, so it never muddies the lows.
-    floor: [OnePole; 2],
-    /// Each side as it was, for the pre-delay and the reflections; the
-    /// reflections' lengths (samples) and loudness.
-    early_rings: [Ring<f32>; 2],
-    early_at: [(f32, f32, f32); 8],
-    diffusers: [[Diffuser; 4]; 2],
-    lines: [Line; LINES],
-    /// Where each line's ring is read now ([`Ring::place`] of its delay).
-    whole: [usize; LINES],
-    frac: [f32; LINES],
-    /// What each line gave last pass (for knowing when all is still), its
-    /// middle gain a pass and its two shelves.
-    store: [f32; LINES],
-    mid: [f64; LINES],
-    lows: Shelves,
-    highs: Shelves,
-    wander: f32,
-    /// The sample rate over 44.1 kHz, and the size.
-    scale: f32,
-    size: f32,
-    /// The shelves' turning points, `tan(pi f / rate)`.
-    k: (f64, f64),
-    /// The pre-delay now (samples) and where it glides to.
-    wait: f32,
-    target: f32,
-    glide: f32,
-    early: f32,
-    frozen: bool,
-    /// The frame the next sample is at, and the wander's step it was set for.
-    now: u64,
-    epoch: Option<u64>,
-    /// Frames the whole network has been under `STILL`; past `settle` it is
-    /// emptied and stops moving. Whether it is empty: set only by an actual
-    /// clear, unset by any sound coming in; it is what quiet means.
-    idle: u64,
-    settle: u64,
-    empty: bool,
+crate::restored! {
+    /// A feedback delay network, stereo in and out: each side waits out a
+    /// pre-delay, sounds as eight early reflections (the first walls, 5 to 35 ms
+    /// after it, apart on either side) and, from the middle of those on, is
+    /// smeared by four allpasses of its own, then recirculates through sixteen
+    /// slowly wandering delay lines (the middle of the two sides feeds them all,
+    /// their difference feeds them turned over every other line) mixed into each
+    /// other every pass by a Hadamard matrix, which loses nothing, so the echoes
+    /// multiply into a dense tail with no metallic ring.
+    ///
+    /// Each line loses its middle at the rate `DECAY` says (seconds to fall 60
+    /// dB), its lows at `BASS` times that (under 1: a room whose lows do not muddy
+    /// the band) and its highs sooner as `DAMP` rises (at 1, in an eighth of the
+    /// time), through a low and a high first-order shelf at 250 Hz and 3 kHz.
+    /// A first-order filter never passes more than its larger end, so no line
+    /// passes more than its loudest band and the tail never grows: a change of
+    /// decay is 48 exponentials, cheap enough for block rate. `FREEZE` over a half
+    /// holds the tail as it is: every gain exactly 1, nothing more sent in (not
+    /// even what was on its way through the pre-delay and diffusers), and each
+    /// line read at the whole sample it was read at when the freeze began (a
+    /// read between samples would dull the highs a little every pass). `SIZE`
+    /// (0.1 to 2) scales every length, the room's size; a new size takes hold on
+    /// the next frame (every line read anew at its new length: in a tail this
+    /// dense that is heard as no click, where a glide in length is heard as a
+    /// slide in pitch). The wander
+    /// is a function of the absolute frame (engine time: it runs on through a
+    /// seek or a loop, as a hardware unit's would), so two reverbs given the same
+    /// frames wander alike whatever each was fed. Once its lines are all under
+    /// -140 dB for longer than a pass through it (checked on frames that are
+    /// multiples of 16), it empties at once and is quiet.
+    #[derive(Clone, Debug)]
+    pub struct Reverb {
+        rate: f32,
+        /// The tail hears little below `LOW_CUT`, so it never muddies the lows.
+        floor: [OnePole; 2],
+        /// Each side as it was, for the pre-delay and the reflections; the
+        /// reflections' lengths (samples) and loudness.
+        early_rings: [Ring<f32>; 2],
+        early_at: [(f32, f32, f32); 8],
+        diffusers: [[Diffuser; 4]; 2],
+        lines: [Line; LINES],
+        /// Where each line's ring is read now ([`Ring::place`] of its delay).
+        whole: [usize; LINES],
+        frac: [f32; LINES],
+        /// What each line gave last pass (for knowing when all is still), its
+        /// middle gain a pass and its two shelves.
+        store: [f32; LINES],
+        mid: [f64; LINES],
+        lows: Shelves,
+        highs: Shelves,
+        wander: f32,
+        /// The sample rate over 44.1 kHz, and the size.
+        scale: f32,
+        size: f32,
+        /// The shelves' turning points, `tan(pi f / rate)`.
+        k: (f64, f64),
+        /// The pre-delay now (samples) and where it glides to.
+        wait: f32,
+        target: f32,
+        glide: f32,
+        early: f32,
+        frozen: bool,
+        /// The frame the next sample is at, and the wander's step it was set for.
+        now: u64,
+        epoch: Option<u64>,
+        /// Frames the whole network has been under `STILL`; past `settle` it is
+        /// emptied and stops moving. Whether it is empty: set only by an actual
+        /// clear, unset by any sound coming in; it is what quiet means.
+        idle: u64,
+        settle: u64,
+        empty: bool,
+    }
 }
 
 crate::params!(Reverb {
@@ -622,43 +628,6 @@ impl Part for Reverb {
         self.empty
     }
 }
-crate::restore_fields!(Reverb {
-    rate,
-    floor,
-    early_rings,
-    early_at,
-    diffusers,
-    lines,
-    whole,
-    frac,
-    store,
-    mid,
-    lows,
-    highs,
-    wander,
-    scale,
-    size,
-    k,
-    wait,
-    target,
-    glide,
-    early,
-    frozen,
-    now,
-    epoch,
-    idle,
-    settle,
-    empty
-});
-crate::restore_fields!(Diffuser { ring, base, len });
-crate::restore_fields!(Line {
-    ring,
-    base,
-    len,
-    delay,
-    held,
-    rate
-});
 const DATTORRO: f32 = 29_761.0;
 
 /// A fractional-delay Schroeder allpass for [`Plate`]'s reverberation tank.
