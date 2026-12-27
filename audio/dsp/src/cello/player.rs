@@ -157,6 +157,8 @@ const GOES_IN: f64 = 10.0;
 const EARLY: f64 = 0.35;
 const LEANS_IN: (f32, f32) = (6.0, 0.5);
 const EASES: f64 = 0.6;
+/// How fast a stroke longer than a bow is drawn, of what its notes ask for.
+const PACE: f32 = 0.7;
 /// What it costs to slide to another string than the finger is on.
 const ASTRAY: f32 = 8.0;
 /// How long before a separate bow its finger is down.
@@ -691,18 +693,16 @@ impl Cellist {
                 let period = 1.0 / f64::from(crate::hz(a.pitch));
                 (a.slur && stays).then(|| LETS_UP.0.max(LETS_UP.1 * period).min(LETS_UP.2 * was.len))
             };
-            // (What is longer than a bow, one note or a slur, is drawn as fast as
-            // in the several it takes: on one it would creep, and hardly sound.
-            // But it does not turn: a player hides that, and a string that has
-            // to find its motion again the other way is heard to, a tenth of a
-            // second and 12 dB on a note held alone.)
-            let hair = how.hair - 2.0 * how.ends;
-            let bows = (spend / hair).ceil().clamp(1.0, 64.0) as usize;
-            let spend = spend / bows as f32;
+            // (What is longer than a bow, one note or a slur, is drawn on as if the
+            // hair had no end, at the pace of a player who changes bows in it: a
+            // player hides that change, and a string that has to find its motion
+            // again the other way is heard to, a tenth of a second and 12 dB on
+            // a note held alone.)
+            let long = spend > how.hair - 2.0 * how.ends;
             let room = if way > 0.0 { how.hair - how.ends - along } else { along - how.ends };
             let middle = (0.5 * how.hair - along) * way / (0.5 * how.hair);
             let steer = (1.0 + 0.35 * middle).clamp(0.7, 1.4);
-            let fit = (steer).min(room.max(0.02) / spend.max(1e-6)).clamp(0.2, 1.4);
+            let fit = if long { PACE } else { steer.min(room.max(0.02) / spend.max(1e-6)).clamp(0.2, 1.4) };
             let (mut leant, mut drawn) = (0.0, 0.0);
             for (k, ((a, l), (v, near))) in stroke.iter().zip(where_).zip(&wants).enumerate() {
                 let s = usize::from(l.string);
@@ -926,9 +926,9 @@ impl Cellist {
                     }
                 }
             }
-            // (Two bows end where they began.)
-            let drawn = if bows % 2 == 1 { way * spend * fit } else { 0.0 };
-            along = (along + drawn).clamp(how.ends, how.hair - how.ends);
+            if !long {
+                along = (along + way * spend * fit).clamp(how.ends, how.hair - how.ends);
+            }
             last_end = stroke.last().map_or(ask.at, |a| a.at + a.len);
             // (A rest after it: the bow comes off the string.)
             let next = asks.get(i + n).map_or(f64::INFINITY, |a| a.at);
