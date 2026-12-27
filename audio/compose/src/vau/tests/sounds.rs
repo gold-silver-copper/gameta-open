@@ -541,7 +541,7 @@ fn a_growl_is_as_it_is_set() {
 fn folded(set: &str, others: &str, beats: &[f64]) -> Result<Vec<f32>, String> {
     let page = format!(
         "(phrase yoi (smooth-growl (fold {set})))
-         (song t (bpm 120) (key d minor) (players (growl yoi) (drums tr808) (lead cello))
+         (song t (bpm 120) (key d minor) (players (growl yoi) (drums tr808) (lead cello) (deck tape-deck))
            (section 2 full (growl (tune (d2 1) (d2 3) (d2 4))) {others}))"
     );
     let p = piece_of("test", 0, page)?;
@@ -681,6 +681,35 @@ fn a_sound_can_become_a_kind_of_its_instrument() {
     }
     let said = made("(turned-into nonsense)").unwrap_err();
     assert!(said.contains("has no kind `nonsense`: there are"), "{said}");
+}
+
+/// Who is hit by something is hit as hard as it strikes, from a tape as from a
+/// hand; and a soft stroke lets go of nothing that a hard one still holds.
+#[test]
+fn a_way_is_hit_as_hard_as_the_stroke() {
+    let hand = "(drums (grid (kick \"X-------o-------\")))";
+    let tape = "(deck (reel 120 0.2 (drums (grid (kick \"X-------o-------\")))))";
+    let beats: &[f64] = &[0.0, 0.25, 1.0, 2.0, 2.25, 3.0];
+    let want: &[f32] = &[0.5, 0.3, 0.1, 0.32, 0.21, 0.1];
+    let near = |set: &str, others: &str, beats: &[f64], want: &[f32]| {
+        let got = folded(set, others, beats).unwrap();
+        let same = got.iter().zip(want).all(|(a, b)| (a - b).abs() < 0.02);
+        assert!(same, "{set} {others}: {got:?}, not {want:?}");
+    };
+    near("(hit-by kick 0.1 0.5)", hand, beats, want);
+    for who in ["kick", "drums", "deck"] {
+        near(&format!("(hit-by {who} 0.1 0.5)"), tape, beats, want);
+    }
+    // (Three tenths are left of the hard one when the soft one, of 0.22, falls.)
+    let close = "(drums (grid (kick \"X-o-------------\")))";
+    near(
+        "(hit-by kick 0.1 0.5 2)",
+        close,
+        &[0.0, 0.5, 1.5, 2.5],
+        &[0.5, 0.4, 0.25, 0.1],
+    );
+    // A drum that is not on the tape hits nobody.
+    near("(hit-by snare 0.1 0.5)", tape, beats, &[0.1; 6]);
 }
 
 /// The strip of the first part of a page in which a growl is set so, and its sound.
