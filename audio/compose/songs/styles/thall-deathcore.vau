@@ -100,9 +100,9 @@
 ; come is said in bits, each half as long; the low end drops out under the end of
 ; it, and what is left at a rest is one blow.
 (op core-seams () here '(ways
-  (r any finale (w (closing-in 4 drums guitars twin bass sub) (stop-short 1/2 lead)) (w (stop-short 1 lead)) (w (leans 2 2 held) (stop-short 1/2 lead held)) (w (upbeat 2 lead)) (w (leaves-early 4 bass sub)) (w (already 2 drums guitars twin bass sub)))
+  (r any finale (w (closing-in 4 drums guitars twin bass sub) (stop-short 1/2 lead)) (w (stop-short 1 lead)) (w (leans 2 2 held)) (w (upbeat 2 lead)) (w (leaves-early 4 bass sub)) (w (already 2 drums guitars twin bass sub)))
   (r any leaving (w (lands 4 drums guitars twin bass sub)) (w (stop-short 1 lead)) (w (leaves-early 4 bass sub) (lands 4 drums guitars twin)) (w (hinge 2 lead)) (w (stop-short 1/2 lead)))
-  (r (verse slam whiplash) (verse slam whiplash) (w (stop-short 1 lead)) (w (stop-short 1/2 lead)) (w (leaves-early 4 bass sub)) (w (upbeat 2 lead)) (w (swells 4 held)) (w (leaves-early 2 bass sub) (stop-short 1/2 lead)))
+  (r (verse slam whiplash) (verse slam whiplash) (w (stop-short 1 lead)) (w (stop-short 1/2 lead)) (w (leaves-early 4 bass sub)) (w (upbeat 2 lead)) (w (swells 4 held)))
   (r (verse slam whiplash) hush (w (lands 4 drums guitars twin bass sub)) (w (stays-on 2 drums guitars twin)) (w (leaves-early 4 bass sub) (lands 4 drums guitars twin)) (w (stop-short 1 lead)) (w (swells 4 held keys) (lands 4 drums guitars twin)))
   (r (verse slam whiplash) any (w (lands 4 drums twin bass sub)) (w (hinge 2 lead)) (w (swells 4 held)) (w (leaves-early 4 bass sub)) (w (stays-on 2 drums twin)))
   (r hush any (w (closing-in 4 drums guitars twin bass sub)) (w (swells 4 drums guitars twin bass sub)) (w (already 2 drums guitars twin bass sub)) (w (stop-short 1 lead)) (w (closing-in 4 drums guitars twin bass sub) (stop-short 1/2 lead)))

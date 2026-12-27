@@ -86,7 +86,7 @@
   (r any leaving (w (lands 8 drums guitars twin bass sub)) (w (hinge 2 twin held) (lands 4 drums guitars bass sub)) (w (leaves-early 4 bass sub) (lands 4 drums guitars twin)) (w (stop-short 1 lead)) (w (leans 2 2 held)))
   (r weight weight (w (stop-short 1/2 lead)) (w (stop-short 1 lead)) (w (leaves-early 4 bass sub)) (w (swells 4 held)) (w (leans 2 2 held)))
   (r weight still (w (lands 8 drums guitars twin bass sub)) (w (stays-on 2 drums guitars twin)) (w (leaves-early 4 bass sub) (lands 4 drums guitars twin)) (w (stop-short 1 lead)) (w (upbeat 2 lead)))
-  (r weight any (w (lands 4 drums guitars twin bass sub)) (w (hinge 2 lead)) (w (leaves-early 4 bass sub) (lands 4 drums guitars twin)) (w (swells 4 held)))
+  (r weight any (w (lands 4 drums guitars twin bass sub)) (w (stays-on 2 drums twin bass sub)) (w (leaves-early 4 bass sub) (lands 4 drums guitars twin)) (w (swells 4 held)))
   (r (alone march opening) any (w (stop-short 1 lead)) (w (already 2 drums guitars twin bass sub)) (w (closing-in 4 drums guitars twin bass sub)) (w (swells 4 held)) (w (leans 2 2 held)) (w (upbeat 2 lead)))
   (r any weight (w (swells 4 drums guitars twin bass sub)) (w (closing-in 4 drums guitars twin bass sub)) (w (already 2 drums guitars twin bass sub)) (w (stop-short 1 lead)) (w (leans 2 2 held)))
   (r any any (w (hinge 2 lead)) (w (swells 4 drums guitars bass sub)) (w (stays-on 4 held sub)) (w (stop-short 1 lead)))))
