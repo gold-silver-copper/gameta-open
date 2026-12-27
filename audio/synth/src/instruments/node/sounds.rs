@@ -7,7 +7,7 @@
 
 use super::{
     band, blown, cello, clavinet, eight, gabber, guitar, harpsichord, kit, organ, pad, piano,
-    struck, sung, tines, tonewheels, wobble,
+    riser, struck, sung, tines, tonewheels, wobble,
 };
 
 /// Words an instrument turns, each from one number to the other, together: bright
@@ -41,6 +41,7 @@ const FAMILIES: &[Sounds] = &[
     organ::SOUNDS,
     pad::SOUNDS,
     piano::SOUNDS,
+    riser::SOUNDS,
     struck::SOUNDS,
     sung::SOUNDS,
     tines::SOUNDS,

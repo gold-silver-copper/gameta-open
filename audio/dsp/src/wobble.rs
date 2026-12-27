@@ -119,6 +119,14 @@ pub struct Patch {
     /// harmonic it has (against its first).
     pub sub: f32,
     pub warmth: f32,
+    /// Where what speaks is cut off under, Hz, so that it leaves the bottom
+    /// to the sub.
+    pub floor: f32,
+    /// How loud all of it goes into the last ceiling, and how much louder it
+    /// is after it (factors): under the ceiling a patch keeps its own sound,
+    /// and after it two patches are made as loud as each other.
+    pub level: f32,
+    pub makeup: f32,
 }
 
 impl Patch {
@@ -152,6 +160,9 @@ impl Patch {
         open: 1.0,
         sub: 0.7,
         warmth: 0.12,
+        floor: 110.0,
+        level: 1.0,
+        makeup: 1.0,
     };
 
     /// A modulated sine fed back on itself beside detuned sawtooths, a
@@ -179,6 +190,9 @@ impl Patch {
         open: 2.0,
         sub: 0.72,
         warmth: 0.15,
+        floor: 110.0,
+        level: 1.0,
+        makeup: 1.0,
     };
 }
 
@@ -267,9 +281,6 @@ const FORMANT_Q: f32 = 3.5;
 /// How loud the vowel's peaks are over the driven sound at their loudest
 /// (the throat at 1): twice it.
 const VOWEL: f32 = 1.0;
-/// Where what speaks is cut off under so that it leaves the bottom to the
-/// sub, Hz.
-const FLOOR: f32 = 110.0;
 /// The first of a low-pass's two filters: no resonance of its own.
 const FLAT_Q: f32 = 0.707;
 /// Over this the voice is wide (Hz).
@@ -340,6 +351,9 @@ fn ceiling(x: f32) -> f32 {
     bent.copysign(x)
 }
 
+/// Where the three saws start, turns: apart, so that they do not pile up at the
+/// start of every note.
+const APART: [f32; 3] = [0.0, 0.37, 0.71];
 /// Each channel's noise.
 const SEEDS: [u32; 2] = [0x5EED_0001, 0x5EED_0002];
 
@@ -376,7 +390,7 @@ struct Chain {
 impl Chain {
     fn new(rate: f32, p: &Patch, seed: u32) -> Chain {
         Chain {
-            saws: [Phase::default(); 3],
+            saws: APART.map(Phase::from),
             carrier: Phase::default(),
             modulator: Phase::default(),
             fed: 0.0,
@@ -398,14 +412,14 @@ impl Chain {
                 Svf::new(rate, p.after.0, p.after_q),
                 Svf::new(rate, p.after.0, p.after_q),
             ],
-            floor: OnePole::new(rate, FLOOR),
+            floor: OnePole::new(rate, p.floor),
         }
     }
 
     /// As made, in place (allocating nothing): every filter at rest, the
     /// oscillators from the start, the noise from `seed`.
     fn reset(&mut self, rate: f32, p: &Patch, seed: u32) {
-        self.saws = [Phase::default(); 3];
+        self.saws = APART.map(Phase::from);
         (self.carrier, self.modulator, self.fed) = (Phase::default(), Phase::default(), 0.0);
         self.noise = White::new(seed);
         self.hiss = OnePole::new(rate, HISS);
@@ -424,7 +438,7 @@ impl Chain {
             Svf::new(rate, p.after.0, p.after_q),
             Svf::new(rate, p.after.0, p.after_q),
         ];
-        self.floor = OnePole::new(rate, FLOOR);
+        self.floor = OnePole::new(rate, p.floor);
     }
 
     /// One sample of this channel's voice, its oscillators at `hz`.
@@ -559,14 +573,7 @@ const ATTACK_HEARD: f32 = 3.0 * SPEAK;
 
 impl Wobble {
     pub fn new(rate: f32, patch: Patch) -> Wobble {
-        let half = 0.5 * patch.unison / 1200.0;
-        let apart = (patch.detune / 1200.0).exp2();
-        let log_pair = |shut: f32, open: f32| {
-            let s = shut.max(1.0);
-            (s, (open.max(1.0) / s).log2())
-        };
-        let ((shut_a, shut_b), (open_a, open_b)) = patch.formants;
-        Wobble {
+        let mut made = Wobble {
             rate,
             patch,
             chains: SEEDS.map(|seed| Chain::new(rate, &patch, seed)),
@@ -593,14 +600,16 @@ impl Wobble {
             handed: 0.0,
             handing: false,
             lift: Smoother::new(rate, FOLLOW, 1.0),
-            octave_scale: patch.octave.exp2(),
-            unison: [(-half).exp2(), half.exp2()],
-            apart: (apart, 1.0 / apart),
+            octave_scale: 1.0,
+            unison: [1.0; 2],
+            apart: (1.0, 1.0),
             handoff_fall: (-1.0 / (HANDOFF * rate)).exp(),
-            cutoff_log: log_pair(patch.cutoff.0, patch.cutoff.1),
-            formants_log: [log_pair(shut_a, open_a), log_pair(shut_b, open_b)],
-            after_log: log_pair(patch.after.0, patch.after.1),
-        }
+            cutoff_log: (1.0, 0.0),
+            formants_log: [(1.0, 0.0); 2],
+            after_log: (1.0, 0.0),
+        };
+        made.tune();
+        made
     }
 
     /// The note as played from outside, from the next sample: `mouth` added
@@ -633,22 +642,37 @@ impl Wobble {
         self.handing = true;
     }
 
-    /// The patch's drive (the gain into it), fold (0 a soft clip .. 1 a
-    /// wavefolder) and throat (the vowel's level), from the next sample.
-    pub fn shape(&mut self, drive: f32, fold: f32, throat: f32) {
-        let fold = crate::unit(fold);
-        if fold != self.patch.fold {
-            self.patch.fold = fold;
+    /// Its patch is `patch` from the next sample: it sounds on, nothing in it
+    /// starts again.
+    pub fn set(&mut self, patch: Patch) {
+        if patch.floor != self.patch.floor {
             for c in &mut self.chains {
-                c.over.set(&[fold]);
+                c.floor.set(&[patch.floor]);
             }
         }
-        self.patch.drive = if drive.is_finite() {
-            drive.clamp(0.0, 16.0)
-        } else {
-            self.patch.drive
+        for c in &mut self.chains {
+            c.over.set(&[crate::unit(patch.fold)]);
+        }
+        self.patch = patch;
+        self.tune();
+    }
+
+    /// What its patch says, as [`Wobble::run_stereo`] reads it.
+    fn tune(&mut self) {
+        let p = &self.patch;
+        let log_pair = |shut: f32, open: f32| {
+            let s = shut.max(1.0);
+            (s, (open.max(1.0) / s).log2())
         };
-        self.patch.throat = crate::unit(throat);
+        let half = 0.5 * p.unison / 1200.0;
+        let apart = (p.detune / 1200.0).exp2();
+        let ((shut_a, shut_b), (open_a, open_b)) = p.formants;
+        self.octave_scale = p.octave.exp2();
+        self.unison = [(-half).exp2(), half.exp2()];
+        self.apart = (apart, 1.0 / apart);
+        self.cutoff_log = log_pair(p.cutoff.0, p.cutoff.1);
+        self.formants_log = [log_pair(shut_a, open_a), log_pair(shut_b, open_b)];
+        self.after_log = log_pair(p.after.0, p.after.1);
     }
 
     /// Clears every bit of state in place (allocating nothing): as made,
@@ -853,13 +877,16 @@ impl Wobble {
         self.sub.advance(self.rate, note);
         let turns = self.sub.turns();
         let sub = 0.35 * p.sub * (sin_turns(turns) + p.warmth * sin_turns(2.0 * turns));
-        let level = level * self.gain;
+        let level = level * self.gain * p.level;
         // (The open mouth's lift smoothed: a mouth that steps does not step
         // the level with it.)
         let voice = VOICE * self.lift.next(1.0 + p.open.max(0.0) * mouth);
         let middle = (voice * middle + sub) * level;
         let side = voice * side * level;
-        (ceiling(middle + side), ceiling(middle - side))
+        (
+            p.makeup * ceiling(middle + side),
+            p.makeup * ceiling(middle - side),
+        )
     }
 
     /// The mouth this sample: the gesture (smoothed) plus what drives it from
