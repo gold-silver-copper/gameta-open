@@ -341,7 +341,6 @@ impl Music {
             plans: 16,
             garbage: 4096,
             live: LEVELS,
-            ..Config::default()
         };
         let clock = out.clock();
         // (Refused never: the sizes above are the engine's own. Without a

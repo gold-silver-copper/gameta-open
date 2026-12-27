@@ -530,7 +530,6 @@ fn every_chair_sounds_alone_and_falls_silent_when_muted() {
         plans: 16,
         garbage: 4096,
         live: LEVELS,
-        ..Config::default()
     };
     for band in &bands {
         let written = band.song(3, &write::Asked::default(), &mut tapes).unwrap();

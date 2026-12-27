@@ -190,7 +190,6 @@ impl Hits {
             plans: 64,
             garbage: 1024,
             live: CHAIRS,
-            ..Config::default()
         };
         let told = Arc::new(Told::default());
         let (host, words, front) = match Host::new(&cfg) {

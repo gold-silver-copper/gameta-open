@@ -41,7 +41,6 @@ fn played(score: &Score, seconds: f64) -> Result<Vec<f32>, String> {
         plans: 16,
         garbage: 4096,
         live: 0,
-        ..Config::default()
     };
     let (mut host, engine) = Host::new(&config).map_err(|e| format!("no engine: {e:?}"))?;
     host.seek_at(&song, EngineFrame(0), SongFrame(0))
