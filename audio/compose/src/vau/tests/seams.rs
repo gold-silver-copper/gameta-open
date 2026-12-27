@@ -1076,7 +1076,7 @@ fn who_is_beside_the_chords_is_caught() {
 }
 
 /// The seam before a song's `k`-th scene (the first is 0).
-fn seam_before(text: &str, k: usize) -> Option<String> {
+pub(super) fn seam_before(text: &str, k: usize) -> Option<String> {
     let (mut seam, mut scenes) = (None, 0);
     for l in lines(text) {
         if l.starts_with("(seam ") {
@@ -1369,6 +1369,8 @@ joined! {
     night: ("living", "night"),
     atlanta: ("trap", "atlanta"),
     void: ("thall", "void"),
+    brostep: ("dubstep", "brostep"),
+    riddim: ("dubstep", "riddim"),
 }
 
 /// "Same sort of switch ups": no two songs in forty go the same way from

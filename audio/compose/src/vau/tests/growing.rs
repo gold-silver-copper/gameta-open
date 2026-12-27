@@ -870,8 +870,11 @@ pub(super) fn every_edit_is_heard(p: &Piece) -> Wrong {
             continue;
         };
         // Compare whole parts: editing sway changes the wobble's mouth
-        // (periods and depth), not the notes it plays.
-        if s.parts() == p.score.parts() && (relabelled || s.chart.end == p.score.chart.end) {
+        // (periods and depth), not the notes it plays; and editing a sound what
+        // its player turns.
+        let same = s.parts() == p.score.parts()
+            && (0..s.parts().len()).all(|k| s.turned(k) == p.score.turned(k));
+        if same && (relabelled || s.chart.end == p.score.chart.end) {
             faults.push(format!("{} is not heard", at()));
         } else if v.text.starts_with("(rates ") || (p.genre == "dubstep" && v.phrase == "sway") {
             let written = original
@@ -1066,7 +1069,7 @@ fn calls(n: &Node, phrase: &str, player: &str, plain: bool, out: &mut BTreeMap<(
     let plain = match n.head() {
         Some(
             "free" | "loop" | "low" | "high" | "far" | "with" | "enters" | "dark" | "loud" | "bend"
-            | "wobbled" | "shaped",
+            | "wobbled" | "shaped" | "making-room",
         ) => plain,
         Some("seq") if n.list().is_some_and(|l| l.len() == 2) => plain,
         Some("phrase") => phrase == "riff" && arg(1) == Some("wall"),
