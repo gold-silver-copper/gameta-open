@@ -580,7 +580,7 @@ pub const SOUNDS: super::sounds::Sounds = &[
                     &[
                         ("lip", -1.0, -0.8),
                         ("air", 0.2, 0.4),
-                        ("bright", -1.0, -0.4),
+                        ("bright", -0.85, -0.35),
                     ],
                 ),
                 (
@@ -711,7 +711,12 @@ pub const SOUNDS: super::sounds::Sounds = &[
             Draw::Of(&[
                 (
                     "breathy",
-                    &[("air", 1.5, 1.9), ("bright", -0.1, 0.1), ("lip", -0.4, 0.0)],
+                    &[
+                        ("covered", -0.3, -0.1),
+                        ("air", 1.7, 2.0),
+                        ("bright", -0.1, 0.1),
+                        ("lip", -0.3, 0.0),
+                    ],
                 ),
                 (
                     "veiled",
@@ -725,9 +730,8 @@ pub const SOUNDS: super::sounds::Sounds = &[
                     "forward",
                     &[
                         ("covered", -1.0, -0.6),
-                        ("bright", 0.1, 0.3),
-                        ("air", 0.4, 0.9),
-                        ("lip", 0.0, 0.4),
+                        ("bright", 0.1, 0.25),
+                        ("air", 0.4, 0.6),
                     ],
                 ),
                 (
@@ -740,14 +744,14 @@ pub const SOUNDS: super::sounds::Sounds = &[
                 ),
                 (
                     "firm",
-                    &[("lip", 0.7, 0.9), ("bright", 0.05, 0.2), ("air", 0.3, 0.5)],
+                    &[("lip", 0.8, 0.95), ("bright", 0.05, 0.2), ("air", 0.3, 0.5)],
                 ),
                 (
                     "half covered",
                     &[
-                        ("covered", 0.4, 0.7),
-                        ("bright", -0.05, 0.1),
-                        ("air", 1.2, 1.5),
+                        ("covered", 0.8, 0.85),
+                        ("bright", 0.1, 0.11),
+                        ("air", 1.0, 1.04),
                     ],
                 ),
             ]),

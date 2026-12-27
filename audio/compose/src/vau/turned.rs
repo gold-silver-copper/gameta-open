@@ -106,6 +106,21 @@ fn place(ev: &mut Eval, n: &Node, here: &Here) -> R<(f32, f32)> {
     }
 }
 
+/// The music a gesture is made over: a player's hand makes it, so nobody is
+/// inside it. (Round one it would be nobody's, and turn nothing.)
+pub(super) fn in_hand(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Music> {
+    let m = ev.in_turn(x, here)?;
+    match m.events.iter().find_map(|e| e.part.as_deref()) {
+        Some(who) => {
+            let how = call.head().unwrap_or("shaped");
+            call.fault(format!(
+                "a gesture is made in a player's hands, not round them: ({who} ({how} ...))"
+            ))
+        }
+        None => Ok(m),
+    }
+}
+
 /// `(shaped bow-force bowing music)`: what a player turns, turned as `bowing`
 /// says while the music lasts, a phrase or a list `(shape 0.6 1 - (1.6 0.6))`:
 /// where it is in each beat, from the one place to the other, or `-`, as if
@@ -150,7 +165,7 @@ pub fn shaped(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
         }
         _ => return how.fault(format!("{how} is no shape: (shape 0.6 1 1.6)")),
     };
-    let mut m = ev.in_turn(x, here)?;
+    let mut m = in_hand(ev, call, x, here)?;
     let mut each = Vec::new();
     for n in &items {
         let to = match n.word() {
