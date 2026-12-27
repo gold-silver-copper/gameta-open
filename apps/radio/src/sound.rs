@@ -85,6 +85,8 @@ pub struct Stats {
     /// still being recorded ([`synth::tape::Needs`]). What is heard falls silent
     /// there and goes on from there. (`u64::MAX`: no such frame.)
     pub until: AtomicU64,
+    /// Somebody waits for a song that is not written yet.
+    pub asked: AtomicBool,
     /// Set to stop the producer.
     pub stop: AtomicBool,
     /// Songs the writer wrote, and the longest and total time it took
@@ -171,6 +173,7 @@ impl Stats {
             }),
             cut: AtomicU64::new(0),
             until: AtomicU64::new(u64::MAX),
+            asked: AtomicBool::new(false),
             stop: AtomicBool::new(false),
             writes: AtomicU64::new(0),
             write_worst_ms: AtomicU64::new(0),

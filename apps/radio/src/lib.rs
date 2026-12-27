@@ -55,6 +55,18 @@ pub struct Written<S> {
     pub took: [u64; 3],
 }
 
+/// What a writer has done in a turn of its.
+pub enum Step<S> {
+    /// It is asked again.
+    More,
+    /// The song, and all of it.
+    Written(Written<S>),
+    /// The song, which can begin before all it needs is there: it is asked again until
+    /// it is through, for as long as somebody may hear that song.
+    Ahead(Written<S>),
+    Through,
+}
+
 /// The window's wrapper: an app's cells in a window, F11 for borderless
 /// fullscreen.
 pub struct Window<A>(pub tui::Shell<A>);

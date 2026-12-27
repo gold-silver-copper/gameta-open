@@ -24,7 +24,7 @@ use synth::song::{
 };
 use synth::tape::take::{Bends, Dir, Motion, Speed};
 use synth::tape::{
-    Brake, Capture, Captured, Material, Need, Needs, Phrase, Reach, Recording, Strokes, Tap,
+    Brake, Capture, Captured, Material, Need, Needs, Phrase, Reach, Recording, Reel, Strokes, Tap,
     TapeBeat, TapeError,
 };
 
@@ -443,9 +443,32 @@ pub struct Recordings {
     todo: Vec<Take>,
     recording: Option<Recording>,
     done: Tapes,
+    /// For a song built ahead: its reels in the order they are recorded, and the work
+    /// a frame of each is (its players); and by when how much of all that is needed.
+    reels: Vec<(Arc<Reel>, f64)>,
+    wants: Vec<(u64, f64)>,
 }
 
 impl Recordings {
+    /// Whether nothing is left to be recorded.
+    pub fn through(&self) -> bool {
+        self.todo.is_empty()
+    }
+
+    /// The work done for a song built ahead (in players' frames).
+    pub fn work(&self) -> f64 {
+        let done = |(reel, each): &(Arc<Reel>, f64)| each * reel.recorded() as f64;
+        self.reels.iter().map(done).sum()
+    }
+
+    /// Whether that song can begin, with `pace` as much work done in a second as it
+    /// plays: it comes to nothing that is not there by then.
+    pub fn enough(&self, pace: f64) -> bool {
+        let done = self.work();
+        let there = |(at, work): &(u64, f64)| work - done <= pace * *at as f64 / f64::from(RATE);
+        self.wants.iter().all(there)
+    }
+
     fn need(&mut self, cached: &Tapes, take: &Take) {
         if self.done.find(take).is_some() || self.todo.contains(take) {
             return;
@@ -574,6 +597,23 @@ impl Recordings {
         late.sort_by_cached_key(first);
         for take in &late {
             queue(take, &late, &mut self.todo);
+        }
+        for take in &self.todo {
+            if let Some(taken) = self.done.find(take) {
+                let each = take.players.len().max(1) as f64;
+                self.reels.push((taken.reel().clone(), each));
+            }
+        }
+        for need in needs.each() {
+            let mut work = 0.0;
+            for (reel, each) in &self.reels {
+                if Arc::ptr_eq(reel, &need.reel) {
+                    work += each * need.to as f64;
+                    break;
+                }
+                work += each * reel.frames() as f64;
+            }
+            self.wants.push((need.at, work));
         }
         Ok((song, needs))
     }
