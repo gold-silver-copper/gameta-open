@@ -55,7 +55,7 @@ impl Manner {
             Instrument::Sound(S::Guitar(_) | S::Wub(_) | S::Formant(..) | S::Acid)
             | Instrument::Kit(_)
             | Instrument::Gabber(_)
-            | Instrument::Noise
+            | Instrument::Noise(_)
             | Instrument::Deck => Manner::Block,
             _ if chair == Kind::Bass => Manner::Block,
             Instrument::Brass(_)

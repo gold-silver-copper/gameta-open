@@ -136,7 +136,7 @@ impl Player {
                 },
                 strip,
             ),
-            Instrument::Gabber(_) | Instrument::Noise | Instrument::Deck => band,
+            Instrument::Gabber(_) | Instrument::Noise(_) | Instrument::Deck => band,
         }
     }
 }
@@ -147,8 +147,8 @@ pub enum Instrument {
     Kit(KitPreset),
     Gabber(node::GabberPreset),
     Brass(node::BrassPreset),
-    /// Wind alone: it plays rises and falls.
-    Noise,
+    /// Wind or a siren alone: it plays rises and falls.
+    Noise(node::riser::RiserPreset),
     /// A deck alone: it plays what others put on tape.
     Deck,
 }
@@ -805,7 +805,7 @@ pub fn instrument(word: &str) -> Option<(Instrument, Kind)> {
         return Some((I::Deck, Kind::Colour));
     }
     if word == "noise" {
-        return Some((I::Noise, Kind::Colour));
+        return Some((I::Noise(node::riser::NOISE), Kind::Colour));
     }
     if word == "low-clap" {
         return Some((I::Kit(kit::LOW_CLAP), Kind::Drums));
@@ -857,6 +857,9 @@ pub fn instrument(word: &str) -> Option<(Instrument, Kind)> {
     }
     if let Some(g) = gabber::PRESETS.iter().find(|g| is(g.name)) {
         return Some((I::Gabber(*g), Kind::Bass));
+    }
+    if let Some(r) = node::riser::SIRENS.iter().find(|r| is(r.name)) {
+        return Some((I::Noise(*r), Kind::Colour));
     }
     if let Some(b) = eight::PRESETS.iter().find(|b| is(b.name)) {
         return sound(Sound::Eight(*b), Kind::Bass);
@@ -912,7 +915,8 @@ fn own_level(i: Instrument) -> f32 {
         Instrument::Kit(k) if matches!(k.name, "low clap" | "dull hat") => "808",
         Instrument::Kit(k) => k.name,
         Instrument::Gabber(g) => g.name,
-        Instrument::Noise | Instrument::Deck => "noise riser",
+        Instrument::Noise(r) => r.name,
+        Instrument::Deck => "noise riser",
         Instrument::Brass(b) => b.name,
         Instrument::Sound(s) => match s {
             Sound::Eight(p) => p.name,
@@ -1000,6 +1004,7 @@ pub fn instruments() -> Vec<String> {
         .collect());
     add(vec!["tr808", "tr909"]);
     add(CHARACTERS.iter().map(|c| c.name).collect());
+    add(node::riser::SIRENS.iter().map(|r| r.name).collect());
     add(gabber::PRESETS.iter().map(|p| p.name).collect());
     add(eight::PRESETS.iter().map(|p| p.name).collect());
     add(band::PRESETS.iter().map(|p| p.name).collect());
@@ -1132,7 +1137,7 @@ pub(super) fn scored(
                 let wind = matches!(&t, Part::Voiced { voice, .. }
                     if voice.any().is::<Voiced<node::Riser>>());
                 score.push::<Part>(part, t)?;
-                if !wind || matches!(p.instrument, Instrument::Noise) {
+                if !wind || matches!(p.instrument, Instrument::Noise(_)) {
                     score.turn(&turned);
                 }
             }
@@ -1510,7 +1515,7 @@ fn as_played(song: &Song, plan: &Plan) -> Vec<f32> {
                         (BASE + BASS_OFF + said + vdb + low + high, dur.min(1.5))
                     }
                     Instrument::Brass(_)
-                    | Instrument::Noise
+                    | Instrument::Noise(_)
                     | Instrument::Sound(
                         Sound::Cloud(_)
                         | Sound::Choir(_)
@@ -2424,6 +2429,11 @@ fn played(
     let mut notes = Vec::new();
     let mut hits = Vec::new();
     let mut sweeps = Vec::new();
+    // (A siren wails between two low notes, wind goes all the way.)
+    let (low, high) = match p.instrument {
+        Instrument::Noise(r) if r.cycle > 0.0 => (110.0, 440.0),
+        _ => (250.0, 9_000.0),
+    };
     let mut sways: Vec<Sway> = Vec::new();
     let sung = |e: &&Event| matches!(e.what, What::Note { .. });
     let free: Vec<bool> = (events.iter().filter(sung))
@@ -2491,8 +2501,8 @@ fn played(
                 at: e.at,
                 len: e.len,
                 v: Sweep {
-                    from_hz: if *up { 250.0 } else { 9_000.0 },
-                    to_hz: if *up { 9_000.0 } else { 250.0 },
+                    from_hz: if *up { low } else { high },
+                    to_hz: if *up { high } else { low },
                     vel: Vel::new(f64::from(*vel))?,
                 },
             }),
@@ -2580,7 +2590,7 @@ fn played(
                     p.at, p.name
                 )));
             }
-            Instrument::Noise => {
+            Instrument::Noise(_) => {
                 return Err(Refused(format!(
                     "{}: {} is wind and is given notes",
                     p.at, p.name
@@ -2691,11 +2701,15 @@ fn played(
         }
     }
     if !sweeps.is_empty() {
+        let wind = match p.instrument {
+            Instrument::Noise(preset) => preset,
+            _ => node::riser::NOISE,
+        };
         let band = Band::with_desk("song", plain_desk()).seat(
             ListedPlayer {
                 role: Kind::Colour,
                 name: "sweep",
-                recipe: node::Riser::new(node::riser::NOISE),
+                recipe: node::Riser::new(wind),
                 pitch: Some(node::Riser::PITCH),
             },
             strip.clone(),
