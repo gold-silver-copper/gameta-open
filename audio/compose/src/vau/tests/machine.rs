@@ -66,7 +66,7 @@ fn a_song_keeps_its_drops_near_and_does_not_fall_silent() {
 
 #[test]
 fn a_finale_stands_on_one_ground() {
-    let mut heard = BTreeMap::new();
+    let mut asked = BTreeMap::new();
     for (world, a, b) in [("gaze", "wall", "held"), ("war", "saw", "drone")] {
         let own = (50_000..50_400)
             .filter(|n| crate::vau::style("breakcore", *n).as_deref() == Some(world));
@@ -99,13 +99,13 @@ fn a_finale_stands_on_one_ground() {
                     x.is_subset(&y) || y.is_subset(&x),
                     "{world} {n} bar {k} of its finale: {x:?} {y:?}"
                 );
-                *heard.entry(world).or_insert(0) += 1;
+                *asked.entry(world).or_insert(0) += 1;
             }
         }
     }
     assert!(
-        heard.len() == 2 && heard.values().all(|n| *n > 40),
-        "{heard:?}"
+        asked.len() == 2 && asked.values().all(|n| *n > 40),
+        "{asked:?}"
     );
 }
 

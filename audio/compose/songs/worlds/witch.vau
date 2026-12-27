@@ -8,7 +8,7 @@
 (use "splicing")
 (op a-tempo () here (between 158 165))
 (op a-meter () here (pick 1 1 1 1 7/8))
-(op a-key () here '(key ,(pick 'd 'e 'f 'g 'c#) ,(pick 'harmonic 'hijaz 'phrygian 'harmonic)))
+(op a-key () here '(key ,(pick 'e 'f 'f# 'g) ,(pick 'harmonic 'hijaz 'phrygian 'harmonic)))
 ; ---- The call: four bars, held notes and a turn, and a breath at its end ----
 (op witch-bar (x y z w how) here '(tune (,x ,(nth how 1)) (,y ,(nth how 2)) (,z ,(nth how 3)) (,w ,(nth how 4))))
 (op witch-hold (x) here (pick '(tune (,x 2) (,(- x 1) 1) (,(- x 2) 1)) '(tune (,x 2) (,(- x 1) 3/2) (,(- x 2) 1/2)) '(tune (,x 3) (,(- x 1) 1/2) (,(- x 2) 1/2))))
@@ -79,12 +79,12 @@
 (op witch-still (long turn) here
   '(s (rewrite theme ,(pick 'bare '(then (in-bar 1 mirrored) (in-bar 3 (moved -2))) '(then (in-bar 2 (moved 2)) (in-bar 3 mirrored)))) ,(witch-chords turn)
       (rewrite rite as-written (so ,long still ,(warm-about 0.35)) (but drums deck bass)
-        (given (held (loop (low way))) (lead (loop (far (free theme)))) (answer (enters 3 (loop (free reply)))) (bells (loop bells-line))) (doing (at 3 ,(answering-now))))
+        (given (held (loop (low way))) (lead (loop (far (free theme)))) (answer (enters 3 (loop (low (free reply))))) (bells (loop bells-line))) (doing (at 3 ,(answering-now))))
       rite))
 ; And further away still, over the drums. (The answer waits till it knows the chords.)
 (op witch-stray (turn) here
   '(s (rewrite theme (back-to motif) ,(pick '(anew (climbing -1) (climbing 1)) '(anew (both mirrored (moved 2)) (climbing 1)) '(anew (climbing 1) (climbing -1)) '(anew (both (moved -3) (in-bar 2 mirrored)) (climbing 1)))) ,(witch-chords turn)
-      (rewrite burst as-written (so 8 quiet ,(warm-about 0.56)) (but bells) (given (drums (torn-off (loop slow-beat))) (lead (loop (free theme))) (answer (enters 3 (loop (free reply))))) (doing (at 3 ,(answering-now)) (breath 1)))
+      (rewrite burst as-written (so 8 quiet ,(warm-about 0.56)) (but bells) (given (drums (torn-off (loop slow-beat))) (lead (loop (free theme))) (answer (enters 3 (loop (low (free reply)))))) (doing (at 3 ,(answering-now)) (breath 1)))
       burst))
 (op witch-climb () here
   '(s (rewrite rite as-written (so 4 rise ,(warm-about 0.64)) (but deck) (given (drums climb) (held (build 4 (loop way))))) rite))
@@ -94,7 +94,7 @@
 ; whole again it goes mad: two bars of four rolled, over forty strokes in each.)
 (op witch-finale (turn which how) here
   (let mad '(at 4 (rewrite break (cut-half 3 (roll 8 1 0)) (cut-half 4 (roll 8 1 0)))))
-  (let waits '(answer (enters 3 (loop (free reply)))))
+  (let waits '(answer (enters 3 (loop (low (free reply))))))
   (let duel '(l (lead (loop (free theme))) (held (loop way)) (kick (loop stomps))))
   '(s (rewrite theme (back-to motif)) (rewrite way (harmonised theme ,turn))
       ,@(nth '(ways
@@ -135,8 +135,8 @@
   '(players
     (drums ,(pick 'tr808 'tr909 'kit) (level 6) ,(some-skins) (room ,(between -18 -10)))
     (bass ,(pick 'long-808 '808-bass 'long-808) (level ,(between 4 6)))
-    (lead ,(hire 'dark-choir 'oboe 'ney 'choir 'bansuri) (level 4) (room ,(between -4 2)) (echo ,(between -18 -12)))
-    (answer ,(hire 'cello 'viola 'clarinet 'horn) (level ,(between 1 3)) (pan ,(pick -0.35 0.35)) (room -6))
+    (lead ,(hire 'oboe 'ney 'bansuri) (level 4) (room ,(between -4 2)) (echo ,(between -18 -12)))
+    (answer ,(hire 'cello 'horn) (level ,(between 1 3)) (pan ,(pick -0.35 0.35)) (room -6))
     (held ,(hire 'dark-pads 'darkpad 'pad) (level ,(between -5 -1)) (room -4))
     (bells ,(hire 'music-box 'epiano 'clean) (level ,(between -5 -2)) (pan ,(pick 0.4 -0.4)) (room 0))
     (kick ,(hire 'gabber-kick 'hard-kick 'punch-kick) (level ,(between 1 3)) (room ,(between -28 -22)))
@@ -185,7 +185,7 @@
     (phrase way ,the-way)
     (phrase motif ,the-tune)
     (phrase theme motif)
-    ; The answer: the call upside down within each chord. And the call on tape,
+    ; The answer, an octave under the voice: the call upside down within each chord. And the call on tape,
     ; as it was first sung, whatever becomes of it. (A copy from the start: a copy is
     ; so much softer than the first tape that the next would be lost.)
     (phrase reply ,(eval '(against ,the-way (quote ,the-tune)) here))
@@ -209,7 +209,7 @@
     ,@(if (names-it rondo 'climb) '(p (phrase climb (closing (laps 1 1/2 1/4) break))) '(p))
     ; The two scenes of this song: a return of the tape, and what bursts out.
     (phrase rite (section 8 quiet 0.55 (over way) (drums (torn-off (loop slow-beat))) (deck (loop worn-call)) (held (loop way)) (bass (loop deep))))
-    (phrase burst (section 8 full 0.8 (over way) (drums (loop break)) (answer (loop (free reply))) (bass (loop deep)) (bells (loop bells-line))))
+    (phrase burst (section 8 full 0.8 (over way) (drums (loop break)) (answer (loop (low (free reply)))) (bass (loop deep)) (bells (loop bells-line))))
     (song ,(a-name)
       ,@(scene-setting bpm meter (between 50 54) (a-key) (a-band bpm))
       ,@(witch-first opens)
