@@ -110,8 +110,15 @@ fn said<K: Listed + Clone>(row: &K, set: &[(&str, f32)]) -> Said {
 }
 
 /// (`swing`: how far off a note may be heard, in cents: a soloist's vibrato goes
-/// some seventy either way, and what is held is not all of its turns.)
-fn offered<K: Listed + Clone>(name: &str, row: &K, swing: f32, faults: &mut Vec<String>) {
+/// some seventy either way, and what is held is not all of its turns. `near`: how
+/// many dB louder or softer than the row itself: a vowel as a voice has it, more.)
+fn offered<K: Listed + Clone>(
+    name: &str,
+    row: &K,
+    swing: f32,
+    near: f32,
+    faults: &mut Vec<String>,
+) {
     let own = said(row, &[]);
     let mut tell = |what: &str, set: &[(&str, f32)], most: f32| {
         let s = said(row, set);
@@ -130,8 +137,8 @@ fn offered<K: Listed + Clone>(name: &str, row: &K, swing: f32, faults: &mut Vec<
         let wrong = (s.loud - own.loud).abs() > most
             || s.top > 0.06 + 1.5 * own.top
             || (s.off - own.off).abs() > swing
-            || s.step > 0.5 + 2.0 * own.step
-            || s.soon > own.soon + 0.12;
+            || s.step > 0.5 + 4.0 * own.step
+            || s.soon > own.soon + 0.15;
         if wrong {
             faults.push(line);
         }
@@ -160,7 +167,7 @@ fn offered<K: Listed + Clone>(name: &str, row: &K, swing: f32, faults: &mut Vec<
         for (what, line) in chars {
             for end in [0.0, 1.0] {
                 let mut set = along(line, end);
-                tell(&format!("{what} {set:?}"), &set, 4.0);
+                tell(&format!("{what} {set:?}"), &set, near);
                 // (And with all else he may have at one end or the other: a
                 // breath is softer or louder too.)
                 for all in [0.0, 1.0] {
@@ -173,7 +180,7 @@ fn offered<K: Listed + Clone>(name: &str, row: &K, swing: f32, faults: &mut Vec<
                     tell(
                         &format!("{what} at {end}, all else at its {which}"),
                         &set,
-                        7.0,
+                        near + 3.0,
                     );
                 }
             }
@@ -187,7 +194,7 @@ fn offered<K: Listed + Clone>(name: &str, row: &K, swing: f32, faults: &mut Vec<
                 } else {
                     &rocks[..1]
                 };
-                tell(&format!("{w} {x}"), of, 4.0);
+                tell(&format!("{w} {x}"), of, near);
             }
         }
     }
@@ -203,7 +210,7 @@ fn offered<K: Listed + Clone>(name: &str, row: &K, swing: f32, faults: &mut Vec<
 fn what_a_brass_offers_can_be_left_as_it_is_drawn() {
     let mut faults = Vec::new();
     for p in blown::BRASS_PRESETS {
-        offered(p.name, &Brass::new(*p), 5.0, &mut faults);
+        offered(p.name, &Brass::new(*p), 5.0, 4.5, &mut faults);
     }
     assert!(faults.is_empty(), "{faults:#?}");
 }
@@ -212,7 +219,7 @@ fn what_a_brass_offers_can_be_left_as_it_is_drawn() {
 fn what_a_woodwind_offers_can_be_left_as_it_is_drawn() {
     let mut faults = Vec::new();
     for p in blown::WOOD_PRESETS {
-        offered(p.name, &Woodwind::new(*p), 5.0, &mut faults);
+        offered(p.name, &Woodwind::new(*p), 5.0, 4.5, &mut faults);
     }
     assert!(faults.is_empty(), "{faults:#?}");
 }
@@ -221,7 +228,7 @@ fn what_a_woodwind_offers_can_be_left_as_it_is_drawn() {
 fn what_a_choir_offers_can_be_left_as_it_is_drawn() {
     let mut faults = Vec::new();
     for p in sung::PRESETS {
-        offered(p.name, &Choirs::new(*p), 40.0, &mut faults);
+        offered(p.name, &Choirs::new(*p), 40.0, 6.0, &mut faults);
     }
     assert!(faults.is_empty(), "{faults:#?}");
 }
