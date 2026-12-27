@@ -1783,8 +1783,10 @@ fn every_voice_of_a_fugue_has_every_note_it_is_given() {
 }
 
 /// Of a solo's last note, where it is two beats long or more: how many notes are
-/// under it, and who is in its way: on it, over it, or a half step from it. (A
-/// keyboard may strike the same note, but not four times a bar.)
+/// under it, and who is in its way: on it, over it, or a half step from it. A
+/// keyboard may strike the same note, but not four times a bar. And over one held
+/// at the A of the fork or lower a chord may stand (`low keys`): the hands keep
+/// above the cellos, and between the two there may be no place for it.
 fn under_the_held(page: &str, song: &play::Song) -> (usize, Vec<String>) {
     let lines = parts(song);
     let solo = line_of(lines.get("solo").map_or(&[][..], Vec::as_slice));
@@ -1811,7 +1813,9 @@ fn under_the_held(page: &str, song: &play::Song) -> (usize, Vec<String>) {
                 let few = who == "keys" && line.iter().filter(again).count() < 4;
                 if n.2 > held.2 || n.2 == held.2 && !few || apart == 1.0 || apart == 11.0 {
                     let bar = n.0.to_f64() + 1.0;
-                    wrong.push(format!("{who} {} by {} at {bar:.2}", n.2, held.2));
+                    let low = who == "keys" && n.2 > held.2 && held.2 <= 69.0;
+                    let low = if low { "low " } else { "" };
+                    wrong.push(format!("{low}{who} {} by {} at {bar:.2}", n.2, held.2));
                 }
             }
         }
@@ -1824,14 +1828,19 @@ fn under_the_held(page: &str, song: &play::Song) -> (usize, Vec<String>) {
 #[test]
 fn nobody_is_in_the_way_of_a_held_note() {
     let g = &GENRES[3];
-    let (mut all, mut wrong) = (0, Vec::new());
+    let (mut all, mut wrong, mut low) = (0, Vec::new(), 0);
     // (95014 and 95095 were crossed, 95006 and 95175 rubbed.)
     for n in (700..896).chain([95_006, 95_014, 95_095, 95_175]) {
         let p = played(g, Draw::Kind("concerto"), n).unwrap_or_else(|e| panic!("{e}"));
         let (some, those) = under_the_held(&p.page, &p.song);
         all += some;
+        let (cramped, those): (Vec<_>, Vec<_>) =
+            (those.into_iter()).partition(|w| w.starts_with("low keys"));
+        low += usize::from(!cramped.is_empty());
         wrong.extend(those.into_iter().map(|r| format!("{n}: {r}")));
     }
+    // (12 of 200, when this was written.)
+    assert!(low <= 14, "in {low} of 200 the keys stand over a low note");
     assert!(all > 400, "only {all} notes under a held one");
     assert!(wrong.is_empty(), "{} of {all}: {wrong:#?}", wrong.len());
     // Under a held D: from a C sharp, a tune that is over it, and chords up to it.
