@@ -1125,8 +1125,8 @@ fn an_early_guitar_strikes_a_power_chord() {
     assert!(!of("2").contains(&7.0) && !of("2").contains(&6.0));
 }
 
-/// A way is to the ear what it begins with, and a stop as long as it is: void and
-/// iron, that have few players, go no way twice in a song.
+/// A way is to the ear what it begins with, and a stop as long as it is: no song
+/// goes one twice.
 #[test]
 fn no_way_is_gone_twice() {
     let first = |way: &String| -> String {
@@ -1134,7 +1134,12 @@ fn no_way_is_gone_twice() {
         let long = if words[0] == "(stop-short" { 2 } else { 1 };
         words[..long.min(words.len())].join(" ")
     };
-    for (genre, style) in [("thall", "void"), ("living", "iron")] {
+    for (genre, style) in [
+        ("thall", "void"),
+        ("living", "iron"),
+        ("living", "night"),
+        ("trap", "atlanta"),
+    ] {
         let mut twice = Vec::new();
         for (n, text) in pages(genre, style, 40) {
             let mut all: Vec<_> = ways(&text).iter().map(first).collect();
