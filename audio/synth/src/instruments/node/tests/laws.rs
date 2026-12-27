@@ -1174,8 +1174,8 @@ fn the_clavinet_keeps_the_voices_laws() {
 }
 
 #[test]
-fn the_hammond_keeps_the_voices_laws() {
-    rows_laws([(crate::instruments::node::Tonewheels::new(), "hammond".to_string())]);
+fn the_tonewheels_keep_the_voices_laws() {
+    rows_laws([(crate::instruments::node::Tonewheels::new(), "tonewheels".to_string())]);
 }
 
 /// The strongest pitch (Hz) of one side of `x` between `lo` and `hi` Hz: the

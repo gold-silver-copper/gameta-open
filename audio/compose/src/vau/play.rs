@@ -942,7 +942,7 @@ fn own_level(i: Instrument) -> f32 {
     // witch-voice -30.7, choir-pads -33.4. Soft vocal
     // rows are intentionally left unboosted.)
     let held = match i {
-        Instrument::Sound(Sound::Wheels) => 14.0,
+        Instrument::Sound(Sound::Wheels) => 2.5,
         // (Louder on a song's long notes than on what the catalogue plays.)
         Instrument::Sound(Sound::Viola) => -1.9,
         Instrument::Sound(Sound::Cello) => -2.7,
