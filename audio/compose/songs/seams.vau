@@ -202,7 +202,8 @@
     (item-by-item (vau (l k all) there (if (if (count l) (says '(all out breath) (called l)) 0) '(none) l)) scene)))
 ; (What goes round `until` it is long enough is gone along twice: whole, and then
 ; as far as it will have come when it stops, which its tempo and its scenes say.
-; It begins with a scene, and the seam to that, once more, is the last thing in it.)
+; It begins with a scene: the seam to that stands before it all, and the one to it
+; once more is the last thing in it.)
 (op seams-along (page rows) here
   (let lines (nth page (count page)))
   (let u (until-in lines))
@@ -219,9 +220,9 @@
   '(page ,@(but-last page)
      ,(item-by-item (vau (x k all) there
          (if (= k u)
-           '(until ,(nth x 1) ,(nth x 2)
-              ,@(item-by-item (vau (y j those) inner '(several ,@(seam-at (+ u j -1) found ways) ,y)) round)
-              ,@(seam-at (+ u (count round)) found ways))
+           '(several ,@(seam-at u found ways) (until ,(nth x 1) ,(nth x 2)
+              ,@(item-by-item (vau (y j those) inner (if (= j 1) y '(several ,@(seam-at (+ u j -1) found ways) ,y))) round)
+              ,@(seam-at (+ u (count round)) found ways)))
            '(several ,@(seam-at (if (* (< 0 u) (< u k)) (+ k more) k) found ways) ,x))) lines)))
 (op seam-at (k found ways) here
   (let i (place-of k found 1))
