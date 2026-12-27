@@ -91,6 +91,12 @@
 (op restrung (m) here
   (let m (source m here))
   (item-by-item (vau (n k all) there '(,(called (nth m (+ k 1))) ,@n)) m))
+; As far off as `far`, for a bow with nobody else there: one held note comes back
+; from a hall swelling and fading by up to 15 dB, and is heard as a bow that is
+; moved in it. With so much less of the hall he does not. (What that takes away the
+; scene gives back: `louder`.)
+(op far-off-alone ('m) here
+  (eval m (under here (loud (- (the loud here) 4)) (room (- (the room here) 12)) (echo (- (the echo here) 12)) (dark 0.35))))
 ; An octave down, whatever it is that is played so.
 (op an-octave-down (m) here '(low ,m))
 ; ---- The clean guitar ----
@@ -288,6 +294,6 @@
       grief
       ,@(pick
         '(l ,fingered (rewrite way homeward) (section 4 close ,(warmth 0.23) (over way) (upper (leave 4 (loop ,figure))) ,@(if (< 0 (count padded)) '(l (held (leave 4 (loop (low way))))) '(l))))
-        '(l (section 8 close ,(warmth 0.26) (over ,(brought-home at-first)) (bow (leave 4 (loop (far ,howl-says))))))
+        '(l (section 8 close ,(warmth 0.26) (over ,(brought-home at-first)) ,@(if a-bow '(l (louder 6)) '(l)) (bow (leave 4 (loop (,(if a-bow 'far-off-alone 'far) ,howl-says))))))
         '(l ,fingered ,@(if (count hollow-cut) '(l (rewrite way homeward)) homing) (rewrite hollow (as-a close) (cooler 0.06) (left-by bow) let-go) hollow)
         '(l ,@homing ,(beaten-by 'heavy 'swaying) (section 8 close ,(warmth 0.5) (over way) (drums (take 4 (loop (eight beat spill)))) (guitars (leave 4 (loop sung))) (bass (leave 4 (loop low-end)))))))))
