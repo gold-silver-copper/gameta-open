@@ -471,20 +471,33 @@ fn marks() -> (Vec<String>, Vec<String>) {
     }
     // (The control was songs made of the worlds' words, shuffled: a world that
     // writes itself has none to give away. The same is asked of a world under
-    // two names, which is none that can be told apart.)
+    // two names, which is none that can be told apart. Of forty songs chance
+    // alone said more than 0.70 once in thirty times the law was asked; of 120
+    // it says more than 0.65 once in 160: 1,000 draws from 400 songs of each.)
     for (k, of) in &ours {
-        let twice: Vec<(usize, Vec<f64>)> = (of.played.iter().enumerate())
+        let more = all_of(Draw::World(MINE[*k]), 560..640);
+        let twice: Vec<(usize, Vec<f64>)> = (of.played.iter().chain(&more.played).enumerate())
             .map(|(n, p)| (n % 2, features(&p.song)))
             .collect();
         let (control, _) = told_apart(&twice);
         check(
-            control <= 0.7,
+            twice.len() == 120 && control <= 0.65,
             format!(
-                "CONTROL {} from itself {control:.3} (chance 0.50)",
-                MINE[*k]
+                "CONTROL {} from itself {control:.3} of {} (chance 0.50)",
+                MINE[*k],
+                twice.len()
             ),
         );
     }
+    // (And two worlds under one name are caught: every other song another's.)
+    let two: Vec<(usize, Vec<f64>)> = (ours[0].1.played.iter().zip(&ours[1].1.played))
+        .flat_map(|(a, b)| [(0, features(&a.song)), (1, features(&b.song))])
+        .collect();
+    let (caught, _) = told_apart(&two);
+    check(
+        caught > 0.65,
+        format!("CONTROL two worlds under one name {caught:.3}, to be over 0.65"),
+    );
 
     // Q1: the tunes can be sung.
     for (k, of) in &ours {

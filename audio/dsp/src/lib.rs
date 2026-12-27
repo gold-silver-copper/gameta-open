@@ -37,6 +37,7 @@ pub mod piano;
 pub mod plucked;
 pub mod read;
 pub mod resample;
+pub mod rest;
 pub mod restore;
 pub mod reverb;
 pub mod ring;

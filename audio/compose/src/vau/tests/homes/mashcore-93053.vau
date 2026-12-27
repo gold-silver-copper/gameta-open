@@ -1,0 +1,125 @@
+(use "scene") (use "editor") (use "rewriting") (use "splicing")
+
+(phrase way
+  (chords (1 1) (4 1) (2 1/2) (3 1/2) (7 1) (3 1) (2 1) (5 1) (4 1/2) (1 1/2)))
+(phrase motif (seq (tune (5 1/2 short) (6 1/2 short) (5 1/2 short) (4 1/2 short) (3 2))
+  (tune (4 1) (5 1) (4 2)) (tune (4 1) (5 1/2 short) (4 1/2 short) (3 2))
+  (tune (4 1/2 short) (5 1/2 short) (4 1/2 short) (3 1/2 short) (4 2))
+  (tune (5 1/2 short) (6 1/2 short) (5 1/2 short) (4 1/2 short) (3 2))
+  (tune (4 1) (5 1) (4 2)) (tune (5 1) (6 1/2 short) (5 1/2 short) (9 2 hard))
+  (tune (6 1) (5 1) (3 2))))
+(phrase theme motif) (phrase singing (spliced theme))
+(phrase deep (pulse "X..x.X...x.X.x.." (roots (low (low (low way))))))
+(phrase organ (pulse "X.X...x..X.X...x" way))
+(phrase stomps (pulse "X---X---X---X---" (low (low (roots way)))))
+(phrase stabs (pulse (struck (kick snare) (their drums)) (loop way)))
+(phrase beat (grid
+  (kick "X----x---x------|X--x--X---x-----")
+  (snare "----X-------X---|----X-------X--x")
+  (clap "----X-----X-----|----X-------X-X-")
+  (china "X-------X-------")))
+(phrase first-break (spliced
+  (dark 0.35
+    (reel 162 0.35
+      (drums
+        (seq (take 3 (loop beat)) (take 1 (turned-over "----X--x-xx-xxxx" beat))))))))
+(phrase break first-break)
+(phrase rush (dark 0.35 (reel 154 0.45 (drums (rushing beat)))))
+(phrase air (dark 0.35 (reel 198 0.4 (airy beat))))
+(phrase climb (closing (laps 1 1/2 1/4) break))
+
+; What cuts the break and the tune, and what cuts the bars it leaves.
+(phrase rule (then (cut-half 2 (again 1/8))))
+(phrase blade (then (cut-half 4 (roll 4 1 0))))
+
+; The scenes of this song.
+(phrase scene (section 8 quiet 0.52 (over way)
+  (drums (loop break))
+  (bass (with-stairs break (loop deep)))
+  (lead (dark 0.45 (loop (free singing))))
+  (keys (dark 0.45 (loop organ)))))
+(phrase blitz (section 8 full 0.8 (over way)
+  (drums (loop break))
+  (bass (with-stairs break (loop deep)))
+  (kick (loop stomps))
+  (lead (dark 0.45 (loop (free singing))))
+  (keys stabs)))
+(phrase hush (section 8 still 0.33 (over way)
+  (drums (loop air))
+  (bass (loop (roots (low (low (low way))))))
+  (keys (far (loop organ)))))
+
+(song black-letter
+  (style mashcore) (bpm 198) (key bb harmonic) (swing 53) (seed 267) (hall 1.2 0.7)
+  (press 7/2 0.2) (meter 1) (world (varied 0.95) (loose 0.35) (moving 0.4))
+  (players (drums kit (level 6) (skins -4 5 0 0) (mics -9 1/4 12500 0.6) (room -21))
+    (bass reese-bass (level 4) (room -24)) (kick hard-kick (level 2) (room -26))
+    (deck tape-deck (level 0) (room -18))
+    (lead square-lead (level 3) (pan 0.12) (room -16) (echo -22))
+    (keys harpsichord (level -3) (pan 0) (room -14))
+    (pad darkpad (level -2) (room -10)))
+  (rewrite scene as-written (so 4 open 0.27) (but drums bass)
+    (given (lead (dark 0.45 (loop (free theme)))) (keys (far (loop organ)))))
+  scene (rewrite scene as-written (so 8 quiet 0.49) (doing (breath 2))) scene
+  (rewrite blitz as-written (so 8 full 0.8) (but lead)
+    (doing (at 2 (rewrite break (ruled-by rule)))
+      (at 5 (rewrite deep (struck-like beat)))))
+  blitz
+  (rewrite blitz as-written (so 8 full 0.82)
+    (doing (rewrite singing rule) (at 4 (rewrite break (ruled-by blade)))
+      (at 6 (rewrite break (let-in rush 6))) (at 8 (rewrite break (let-in rush 8)))))
+  blitz hush
+  (rewrite blitz as-written (so 8 full 0.82) (but kick) (given (pad (loop (low way))))
+    (doing (rewrite break further)
+      (at 3 (rewrite rule next-cut) (rewrite break (ruled-by rule)))
+      (at 4 (rewrite singing along rule))
+      (at 5 (rewrite blade next-cut) (rewrite break (ruled-by blade)))))
+  blitz
+  (rewrite scene as-written (so 8 quiet 0.53)
+    (doing (rewrite theme (then (in-bar 2 (moved -2)) (in-bar 6 (moved 3))))
+      (rewrite way (chorded-anew theme 1)) (out 2 bass)))
+  scene
+  (rewrite blitz as-written (so 8 full 0.86) (but lead)
+    (doing (rewrite break further)
+      (at 4 (rewrite rule next-cut) (rewrite break (ruled-by rule)))
+      (at 5 (rewrite deep fuller))))
+  blitz
+  (rewrite blitz as-written (so 8 full 0.88)
+    (doing (rewrite singing along rule)
+      (at 2 (rewrite blade next-cut) (rewrite break (ruled-by blade)))
+      (at 8 (rewrite break (let-in rush 8))) (at 6 (rewrite break (let-in rush 6)))))
+  blitz
+  (rewrite scene as-written (so 8 quiet 0.52)
+    (given (lead (dark 0.45 (loop (free theme)))))
+    (doing (rewrite theme (then (moved -3) turned-round))
+      (rewrite way (chorded-anew theme 1)) (at 5 (rewrite organ turned-round))))
+  scene
+  (rewrite hush as-written (so 8 still 0.36) (but drums keys)
+    (given (pad (loop (low way))) (lead (far (loop (free theme)))))
+    (doing (rewrite theme bare) (rewrite way (chorded-anew theme 1))))
+  hush
+  (rewrite blitz as-written (so 8 full 0.89) (but kick) (given (pad (loop (low way))))
+    (doing (rewrite break further)
+      (at 5 (rewrite rule next-cut) (rewrite break (ruled-by rule)))
+      (at 7 (rewrite blade next-cut) (rewrite break (ruled-by blade)))))
+  blitz
+  (rewrite scene as-written (so 4 rise 0.59) (but lead)
+    (given (drums climb) (pad (loop (pulse "X..x..X..x..X..." (low way)))))
+    (doing (out 4 drums bass)))
+  scene
+  (rewrite blitz as-written (so 8 full 0.95)
+    (given (drums (by-turns first-break break)) (lead (dark 0.45 (loop (free theme)))))
+    (doing (rewrite theme (back-to motif)) (rewrite way (chorded-twice theme 1))
+      (at 3 (rewrite break (cut-half 3 (roll 4 0.8 1))))))
+  blitz
+  (rewrite blitz as-written (so 8 full 0.99)
+    (given (drums (loop first-break)) (deck (only-cut break))
+      (lead (dark 0.45 (loop (free theme)))) (keys (dark 0.45 (loop organ)))
+      (pad (loop (free theme))))
+    (doing (at 5 (rewrite break (cut-half 5 (roll 3 0.8 0))))))
+  blitz
+  (rewrite scene as-written (so 8 close 0.37) (but drums bass)
+    (given (keys (leave 4 (loop organ)))
+      (lead (leave 4 (dark 0.45 (loop (free theme))))))
+    (doing (rewrite theme every-other-gone)))
+  scene)

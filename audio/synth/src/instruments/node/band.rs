@@ -393,7 +393,8 @@ impl Pluck {
         let cut = 900.0 + 7_500.0 * self.vel * (-t * 4.5).exp();
         self.filter.set(&[cut, 1.8]);
         let y = self.filter.outputs(self.osc.next(self.hz * self.push)).low;
-        let y = y * (-t * 4.0).exp() * self.vel * 1.05 * self.fade;
+        // (Long held, it is gone, not next to nothing.)
+        let y = y * dsp::rest::fallen((-t * 4.0).exp(), 1.0) * self.vel * 1.05 * self.fade;
         if self.fade < 1.0 {
             self.fade = (self.fade - 1.0 / (0.025 * self.rate)).max(0.0);
         }
