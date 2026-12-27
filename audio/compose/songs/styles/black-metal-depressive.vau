@@ -114,7 +114,7 @@
     (guitars ,(hire 'scooped 'guitar 'baritone) (level ,(between 2 4)) (room ,(between -12 -8)))
     ,@(at-both-hands (hire 'scooped 'sludge 'thall 'guitar) (hire 'scooped 'sludge 'thall 'guitar) (between -5 -2) wide -14)
     (bass bassgtr (level ,(between 3 5)) (room ,(between -18 -12)))
-    (bow ,howler (level ,(+ (between 2 4) (if a-bow 2 0))) (room ,(between -8 -2)) (echo ,(between -20 -12)))
+    (bow ,howler (level ,(+ (between 2 4) (if a-bow 2 0))) (room ,(- (between -8 -2) 24)) (echo ,(- (between -20 -12) 24)))
     (upper ,(hire 'clean 'clean-keys 'grand 'clean) (level ,(between -2 1)) (pan ,(pick 0 0.05 -0.05)) (room ,(between -6 -2)))
     ,(a-pad (hire 'dark-pads 'pipe-pad 'darkpad 'air-pads) (between -7 -4))))
 ; Eight bars of a bow and nobody else are how some of these songs end: one that
@@ -218,7 +218,7 @@
     (phrase grief
       (section 8 full ,(warmth 0.88) (over way) (drums (loop (eight beat spill))) (guitars (loop sung)) (bass (loop low-end)) ,@bed))
     (phrase hollow
-      (section 8 still ,(warmth 0.31) (over way) (upper (loop ,figure)) ,@(pick padded '(l) padded) (bow (loop (far ,howl-says)))))
+      (section 8 still ,(warmth 0.31) (over way) (upper (loop ,figure)) ,@(pick padded '(l) padded) (bow (loop ,howl-says))))
     (song ,(a-name)
       (style ,style)
       (bpm ,how-fast)
