@@ -422,7 +422,7 @@ impl Patch {
         habits: Habits {
             wanders: 1.6,
             scoop: 0.9,
-            chiff: 1.0,
+            chiff: 0.5,
             ..Habits::PLAIN
         },
         gain: 0.07,
