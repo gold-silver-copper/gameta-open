@@ -2328,47 +2328,100 @@ fn loop_of(genre: &str, n: u64) -> Vec<String> {
     out
 }
 
+/// What is wrong with the chords of so many songs of a genre: too few loops, or
+/// two songs too often on one chord in the same bar.
+fn alike_in_chords(genre: &str, how: &str, loops: &[Vec<String>]) -> Vec<String> {
+    let staged = matches!(genre, "thall" | "black metal" | "dungeon synth");
+    let least = if staged { 20 } else { 30 };
+    // (Eight loops for every song made this 0.32; thall stays at home, and
+    // trap and riddim go back there every other bar.)
+    let most = match genre {
+        "thall" => 0.42,
+        "trap" => 0.29,
+        "breakcore" => 0.24,
+        _ => 0.27,
+    };
+    assert!(loops.iter().all(|l| l.len() == 8), "{genre} {how}");
+    let all: std::collections::BTreeSet<_> = loops.iter().collect();
+    let (share, of) = (heard::on_one_chord(loops), loops.len());
+    println!(
+        "{genre}, {how}: {share:.3}, {} loops in {of} songs",
+        all.len()
+    );
+    let mut wrong = Vec::new();
+    if all.len() < mark(least, 40, of) {
+        wrong.push(format!("{genre}, {how}: {} loops in {of} songs", all.len()));
+    }
+    if share >= most {
+        wrong.push(format!(
+            "{genre}, {how}: two of {of} songs are on one chord in {share:.3} of their bars"
+        ));
+    }
+    wrong
+}
+
+/// So many songs with their chords ready on the page are enough to be asked. (Of
+/// four of breakcore's, one set of dice in five is too alike by chance; of
+/// fifteen one in a hundred, and of the nineteen among its first two hundred one
+/// in a hundred too, counted with all that has fewer loops: 594 songs, drawn
+/// from again and again.)
+const ENOUGH_READY: usize = 15;
+
+/// The songs of a genre whose written chords are asked: of its first forty, or
+/// its first two hundred if that is too few. None if those are too few as well:
+/// its pages write themselves, and what is heard of them is asked alone.
+fn asked_as_written(genre: &str) -> Vec<u64> {
+    let forty = ready(genre, 40);
+    if forty.is_empty() || forty.len() >= ENOUGH_READY {
+        return forty;
+    }
+    let more = ready(genre, 200);
+    if more.len() < ENOUGH_READY {
+        return Vec::new();
+    }
+    more
+}
+
 #[test]
 fn songs_have_chords_of_their_own() {
     let mut missed = Vec::new();
     // (A fugue stands on its subject, a concerto on its ritornello.)
     for genre in GENRES.into_iter().filter(|g| *g != "baroque") {
-        let staged = matches!(genre, "thall" | "black metal" | "dungeon synth");
-        let least = if staged { 20 } else { 30 };
-        // (Eight loops for every song made this 0.32; thall stays at home, and
-        // trap and riddim go back there every other bar.)
-        let most = match genre {
-            "thall" => 0.42,
-            "trap" => 0.29,
-            "breakcore" => 0.24,
-            _ => 0.27,
-        };
-        let mut asked = |how: &str, loops: &[Vec<String>]| {
-            assert!(loops.iter().all(|l| l.len() == 8), "{genre} {how}");
-            let all: std::collections::BTreeSet<_> = loops.iter().collect();
-            let share = heard::on_one_chord(loops);
-            println!("{genre}, {how}: {share:.3}, {} loops", all.len());
-            if all.len() < mark(least, 40, loops.len()) {
-                let of = loops.len();
-                missed.push(format!("{genre}, {how}: {} loops in {of} songs", all.len()));
-            }
-            if share >= most {
-                missed.push(format!(
-                    "{genre}, {how}: {share:.3} of the bars on one chord"
-                ));
-            }
-        };
-        let written: Vec<_> = ready(genre, 40)
-            .iter()
+        let written: Vec<_> = (asked_as_written(genre).iter())
             .map(|n| loop_of(genre, *n))
             .collect();
-        asked("written", &written);
+        if written.is_empty() {
+            println!("{genre}: its pages write themselves, and are asked as they are heard");
+        } else {
+            missed.extend(alike_in_chords(genre, "written", &written));
+        }
         let heard: Vec<Vec<String>> = (Heard::all(genre, 40).iter())
             .map(|h| h.home().iter().map(ToString::to_string).collect())
             .collect();
-        asked("heard", &heard);
+        missed.extend(alike_in_chords(genre, "heard", &heard));
     }
     assert!(missed.is_empty(), "{missed:?}");
+}
+
+/// Forty songs on one loop are caught by what is heard, and forty on two by turns;
+/// forty that each have their own are not.
+#[test]
+fn songs_that_share_their_chords_are_caught() {
+    let of = |song: usize, loops: usize| -> Vec<String> {
+        let k = song % loops;
+        (0..8)
+            .map(|b| (1 + (k * (b + 1) + k / 7 + b) % 7).to_string())
+            .collect()
+    };
+    for genre in GENRES {
+        let wrong = |loops: usize| {
+            let all: Vec<Vec<String>> = (0..40).map(|n| of(n, loops)).collect();
+            alike_in_chords(genre, "planted", &all)
+        };
+        assert_eq!(wrong(1).len(), 2, "{genre}: one loop for all");
+        assert_eq!(wrong(2).len(), 2, "{genre}: two loops by turns");
+        assert!(wrong(40).is_empty(), "{genre}: {:?}", wrong(40));
+    }
 }
 
 #[test]
