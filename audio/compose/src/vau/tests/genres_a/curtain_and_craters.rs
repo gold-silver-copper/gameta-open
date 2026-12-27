@@ -31,10 +31,14 @@ fn three_on_end(a: &Asked) -> Option<String> {
 /// Each storm has more strings than the one before (but the last, which has all
 /// there were), and in a clearing there is one.
 fn opens(page: String) -> Vec<String> {
-    let p = piece_of("breakcore", 0, page).unwrap();
-    let a = asked(&p);
     let mut wrong = Vec::new();
+    // (What joins two scenes is neither of them: the sky of a storm rings on into a
+    // clearing, or comes up at the end of it.)
+    let (plain, _) = crate::vau::tests::seams::without(&page, None);
+    let p = piece_of("breakcore", 0, page).unwrap();
     wrong.extend(ends_at_home(&p, false));
+    let p = piece_of("breakcore", 0, plain).unwrap();
+    let a = asked(&p);
     wrong.extend(three_on_end(&a));
     // A call goes somewhere in its third bar or its fourth.
     let line = a.first("motif").unwrap();
