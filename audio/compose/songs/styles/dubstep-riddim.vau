@@ -6,7 +6,7 @@
 ; that nobody has heard; and then the loop is as it was, on the chords it had,
 ; and stays so. The loop never stops: what changes from scene to scene is what is
 ; round it, who is under it, who answers, how much air it has. Once in eight bars
-; it is a third voice that answers, `bark`; and from the first calm to the finale
+; a third voice takes a beat or two of it, `bark`, and the feet go on; and from the first calm to the finale
 ; the growl is another one, `snarl`.
 (use "bending")
 (use "seams")
@@ -171,7 +171,7 @@
 (op whole-song () here
   ; (Where the third voice is, from which beat of the eight bars and for how long: at
   ; first, from the first calm on, and from the next.)
-  (let places (pick '(l (l 20 4) (l 12 4) (l 4 4)) '(l (l 12 4) (l 4 4) (l 20 4)) '(l (l 4 4) (l 20 4) (l 12 4))))
+  (let places (pick '(l (l 21 1) (l 14 2) (l 6 2)) '(l (l 14 2) (l 5 1) (l 22 2)) '(l (l 6 2) (l 22 2) (l 13 1)) '(l (l 22 2) (l 13 1) (l 5 2))))
   (let the-sway (a-sway))
   (let moved-sway (one-that-moves (pick '(l (traded 3 4) turned-round) '(l turned-round (traded 2 4)) '(l (traded 2 7) turned-round) '(l (traded 4 8) turned-round)) 1 the-sway '(past ,the-sway)))
   ; (Where the wobble is twice as quick, in the middle or at the end; or it is
@@ -234,7 +234,7 @@
     '(l ,(a-falling-in) drop ,@elsewhere ,short up ,@growled ,@further ,wide-and-down ,@sung ,@bent-drop ,@way-out-from)))
   ; (A breath, where there would be three drops on end. The loop goes on, from far off.)
   (let a-breather '(section 4 still ,(nearly 0.32) (over way) (wub (loop (far (wobbled sway (low (low (free riff))))))) (lead (loop (far (free theme))))))
-  (loop-comes (pick 0 1) (far-at-least (each-seam goes-on-far (seams-along (scenes-named '(page
+  (loop-comes (pick 0 1) (far-at-least (each-seam goes-on-far (never-cold (seams-along (scenes-named '(page
     ; riddim: one loop, bent further every eight bars
     (use "forms")
     (use "bending")
@@ -264,10 +264,9 @@
       '(l))
     (phrase drop
       (section 8 full ,(nearly 0.79) (over way)
-        (drums (par (loop beats) crash-in)) (sub (loop low-line)) (wub (loop (wobbled sway (low (low (free riff))))))
-        ; (The answer of one bar is somebody else's.)
+        (drums (par (loop beats) crash-in)) (sub (loop low-line)) (wub (making-room ,@(nth places 1) (loop (wobbled sway (low (low (free riff)))))))
         (growl (making-room ,@(nth places 1) (dark 0.15 (loop (wobbled-as turned-round sway (answer-of riff saying))))))
-        (bark (barking ,@(nth places 1) (loop (answer-of riff yap))))))
+        (bark (barking ,@(nth places 1) (loop (low (low yap)))))))
     (song ,(a-name)
       (style ,dialect)
       (bpm ,(between 140 144))
@@ -283,7 +282,7 @@
         (growl ,(hire 'metallic-bass 'hollow-bass 'pluck-bass) (level ,(between 10 11)) (cut ,(pick 100 120 140)) (room ,(between -24 -18)))
         (snarl ,(hire 'horn-bass 'yoi-bass 'wide-reese) (level ,(between 10 11)) (cut ,(pick 90 110 130)) (room ,(between -22 -16)))
         (bark ,(hire 'yoi-bass 'bright-bass 'bell-bass) (level ,(between 8 10)) (cut ,(pick 100 130 160)) (room ,(between -26 -20)))
-        (lead ,(hire 'square-lead 'picked-lead 'clean-keys 'viola 'clarinet 'epiano 'music-box 'saw-lead 'flute 'marimba) (level ,(between -3 0))
+        (lead ,(hire 'square-lead 'picked-lead 'clean-keys 'viola 'clarinet 'epiano 'music-box 'saw-lead 'marimba) (level ,(between -3 0))
           (pan ,(pick 0 0.15 -0.15)) (room ,(between -16 -8)) (echo ,(between -22 -14)))
         (held ,(hire 'pipe-pad 'bowed-low 'darkpad 'tonewheels 'horn 'supersaw-pad) (level ,(between -9 -6)) (room ,(between -10 -6)))
         (wind noise (level ,(between -8 -5)) (room ,(between -16 -10))))
@@ -297,4 +296,4 @@
       (rewrite drop the-finale (given-to snarl growl) (joined-by (held (loud -8 (loop (low way))))) (joined-by (lead (loop (free theme)))))
       drop
       ,@(a-parting))))
-    (riddim-seams))))))
+    (riddim-seams)))))))

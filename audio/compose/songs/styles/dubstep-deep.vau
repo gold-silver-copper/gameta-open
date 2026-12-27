@@ -194,7 +194,7 @@
     ,@(if (ups-before plan (+ 1 (count plan))) '(l
     (phrase tap (grid (snare "X---------------") (tom2 "X---------------")))
     (phrase climb
-      (section 4 rise ,(nearly 0.5) (over way) ,@(a-ramp)
+      (section 4 rise ,(nearly 0.5) (over way) ,@(a-long-ramp)
         (drums (loop tap)) (sub (loud -6 (loop (roots (low (low (low way))))))) ,@(an-edge))))
       '(l))
     (phrase drop

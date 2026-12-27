@@ -195,7 +195,7 @@
     '(l ,(a-falling-in) drop ,@growl-first ,@elsewhere ,wide-and-down ,@(wub-takes 2 4) ,@singing drop ,@further ,short up ,@(growl-takes then-taken 3) ,@stabbed ,@way-out-from)))
   ; (A breath, where there would be three drops on end. The tune over broken chords.)
   (let a-breather '(section 4 still ,(nearly 0.32) (over way) (keys (loop (arp 1 way))) (lead (loop (far (free theme))))))
-  (seams-along (scenes-named '(page
+  (never-cold (seams-along (scenes-named '(page
     ; brostep: what one of the two takes, the other gives up
     (use "forms")
     (use "bending")
@@ -244,7 +244,7 @@
         (growl ,(hire 'yoi-bass 'smooth-growl 'horn-bass) (voice 0) (level ,(between 10 12)) (cut ,(pick 90 100 120)) (room ,(between -24 -18)))
         (snarl ,(hire 'metallic-bass 'wide-reese 'bright-bass) (level ,(between 10 12)) (cut ,(pick 90 110 130)) (room ,(between -22 -16)))
         (bark ,(hire 'bright-bass 'metallic-bass 'pluck-bass) (level ,(between 8 10)) (cut ,(pick 100 130 160)) (room ,(between -18 -12)))
-        (lead ,(hire 'picked-lead 'viola 'square-lead 'epiano 'clarinet 'lead-guitar 'horn 'saw-lead 'flute 'cello) (level ,(between -2 1))
+        (lead ,(hire 'picked-lead 'viola 'square-lead 'epiano 'clarinet 'lead-guitar 'saw-lead 'worn-keys) (level ,(between -2 1))
           (pan ,(pick 0 0.12 -0.12)) (room ,(between -16 -6)) (echo ,(between -24 -12)))
         (held ,(hire 'dark-pads 'tonewheels 'bowed-low 'supersaw-pad 'pipe-pad 'horn) (level ,(between -9 -6)) (room ,(between -9 -5)))
         (keys ,(hire 'tonewheels 'clean-keys 'saw-pluck 'worn-keys 'vibes 'clavinet) (level ,(between -5 -2)) (pan ,(pick 0.15 -0.15)) (room ,(between -12 -7)) (echo ,(between -18 -12)))
@@ -260,4 +260,4 @@
       (rewrite drop as-written the-finale (barks-at ,@(nth places 3)) (joined-by (held (loud -8 (loop (low way))))) ,stabs (joined-by (lead (loop (free theme)))))
       drop
       ,@(a-parting))))
-    (brostep-seams)))
+    (brostep-seams))))

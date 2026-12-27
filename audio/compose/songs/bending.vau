@@ -88,10 +88,14 @@
   (if (count m) (item-by-item (vau (l k all) there
       (if (if (count l) (+ (is (called l) 'making-room) (is (called l) 'barking)) 0)
         '(,(called l) ,at-beat ,long ,(nth l 3)) (barks-at at-beat long l))) m) m))
-; How a build closes in: which of its bars go twice as fast as the one before.
+; How a build closes in: in which of its bars it goes twice as fast. (Where its last
+; bar can be a question or a hole nobody would hear it there; the other one begins
+; at half the pace, and goes on to the end.)
 (op a-ramp () here
-  (pick '(l (at 2 (rewrite tap twice-as-fast)) (at 3 (rewrite tap twice-as-fast))) '(l (at 3 (rewrite tap twice-as-fast)) (at 4 (rewrite tap twice-as-fast)))
-        '(l (every 1 (rewrite tap twice-as-fast))) '(l (at 4 (rewrite tap twice-as-fast twice-as-fast))) '(l (at 3 (rewrite tap twice-as-fast twice-as-fast)))))
+  (pick '(l (at 2 (rewrite tap twice-as-fast)) (at 3 (rewrite tap twice-as-fast))) '(l (at 2 (rewrite tap twice-as-fast twice-as-fast))) '(l (at 3 (rewrite tap twice-as-fast twice-as-fast))) '(l (at 3 (rewrite tap twice-as-fast)))))
+(op a-long-ramp () here
+  (pick '(l (every 1 (rewrite tap twice-as-fast))) '(l (at 2 (rewrite tap twice-as-fast)) (at 4 (rewrite tap twice-as-fast twice-as-fast))) '(l (at 3 (rewrite tap twice-as-fast twice-as-fast)) (at 4 (rewrite tap twice-as-fast)))
+        '(l (at 3 (rewrite tap twice-as-fast)) (at 4 (rewrite tap twice-as-fast twice-as-fast))) '(l (at 2 (rewrite tap twice-as-fast twice-as-fast)) (at 4 (rewrite tap twice-as-fast)))))
 ; The last stroke of a song, for two bars: struck on every beat again, each time
 ; softer. (A note that is held to the end of a page is cut there.)
 (op ringing () here
@@ -165,7 +169,17 @@
 (op each-seam ('how page) here
   '(page ,@(but-last page)
      ,(item-by-item (vau (x k all) there
-         (if (if (count x) (is (called x) 'seam) 0) (eval (handed how '(quote ,x)) here) x)) (nth page (count page)))))
+         (if (a-seam x) (eval (handed how '(quote ,x)) here) x)) (nth page (count page)))))
+; A song that would be cut straight into a drop from somewhere that is none: there
+; is a hole before it, or whoever has the tune is alone.
+(op never-cold (page) here
+  (let lines (nth page (count page)))
+  '(page ,@(but-last page)
+     ,(item-by-item (vau (x k all) there
+         (if (if (is x 'drop) (* (- 1 (a-seam (nth lines (- k 1)))) (- 1 (is (scene-ahead lines (- k 1)) 'drop))) 0)
+           '(several (seam ,(scene-ahead lines (- k 1)) drop (stop-short 2 lead)) drop) x)) lines)))
+(op a-seam (x) here (if (count x) (is (called x) 'seam) 0))
+(op scene-ahead (lines k) here (if (count (nth lines k)) (scene-ahead lines (- k 1)) (nth lines k)))
 ; A page whose song has its scenes written out in it, `(section ...)`, with a
 ; phrase for each of them instead, and one for those that are the same: the
 ; first is the `opening`, the last the `leaving`, and between them are calms.

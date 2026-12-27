@@ -219,7 +219,7 @@
     ,@(if (ups-before plan (+ 1 (count plan))) '(l
     (phrase tap (grid (kick "X-------X-------") (snare "X-------X-------") (china "X-------X-------")))
     (phrase climb
-      (section 4 rise ,(nearly 0.53) (over way) ,@(a-ramp)
+      (section 4 rise ,(nearly 0.53) (over way) ,@(a-long-ramp)
         (drums (loop tap)) (sub (loud -6 (loop (roots (low (low (low way))))))) ,@(an-edge))))
       '(l))
     (phrase drop
@@ -244,7 +244,7 @@
         (growl ,(hire 'horn-bass 'wobble 'metallic-bass) (level ,(between 9 11)) (cut ,(pick 100 120 140)) (room ,(between -22 -16)))
         (snarl ,(hire 'yoi-bass 'bright-bass 'smooth-wobble) (level ,(between 12 14)) (cut ,(pick 90 110 130)) (room ,(between -22 -16)))
         (bark ,(hire 'pluck-bass 'bright-bass 'bell-bass) (level ,(between 8 10)) (cut ,(pick 100 130 160)) (room ,(between -18 -12)))
-        (lead ,(hire 'lead-guitar 'square-lead 'saw-lead 'viola 'picked-lead 'clarinet 'horn 'cello) (level ,(between -3 0))
+        (lead ,(hire 'lead-guitar 'square-lead 'saw-lead 'viola 'picked-lead 'clarinet 'worn-keys) (level ,(between -3 0))
           (pan ,(pick 0 0.15 -0.15)) (room ,(between -14 -8)) (echo ,(between -22 -14)))
         (held ,(hire 'bowed-low 'supersaw-pad 'horn 'dark-pads 'pipe-pad 'tonewheels) (level ,(between -9 -6)) (room ,(between -10 -6)))
         (keys ,(hire 'saw-pluck 'tonewheels 'pipes 'epiano 'clean-keys 'clavinet 'worn-keys) (hands block) (level ,(between -5 -2)) (pan ,(pick 0.18 -0.18)) (room ,(between -14 -8)))
