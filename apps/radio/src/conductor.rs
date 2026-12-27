@@ -82,8 +82,8 @@ const LOOK: Duration = Duration::from_millis(10);
 
 impl<B: Band, S: Sheet> Conductor<B, S> {
     /// A conductor of `wired`, opening on song `initial` of `selection`, its
-    /// songs prepared and finished on a thread of their own.
-    pub(crate) fn staged<P: Send + 'static>(
+    /// songs prepared and finished on a thread of its own.
+    pub(crate) fn new<P: Send + 'static>(
         wired: Wired<B, S>,
         selection: B,
         initial: B::Tune,
@@ -528,7 +528,7 @@ mod tests {
     }
 
     fn conducting() -> Conductor<Channel, SlowBar> {
-        let mut c = Conductor::staged(wired(), Channel(false), 58000, Ok, |_, _| {
+        let mut c = Conductor::new(wired(), Channel(false), 58000, Ok, |_, _| {
             Ok(Poll::Ready(test_song(0.5)))
         })
         .unwrap();
@@ -734,7 +734,7 @@ mod tests {
 
     #[test]
     fn a_missed_prediction_does_not_spin_or_disable_an_explicit_request() {
-        let mut c = Conductor::staged(wired(), Channel(false), 58000, Ok, |t, _| {
+        let mut c = Conductor::new(wired(), Channel(false), 58000, Ok, |t, _| {
             if *t == 58500 {
                 Err("missing".into())
             } else {
@@ -762,7 +762,7 @@ mod tests {
         let (scored, wait) = mpsc::channel();
         let (resume, gate) = mpsc::channel();
         let (lowered, writes) = mpsc::channel();
-        let mut c = Conductor::staged(
+        let mut c = Conductor::new(
             wired(),
             Channel(false),
             58000,

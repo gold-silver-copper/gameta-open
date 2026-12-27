@@ -1,16 +1,14 @@
 //! Whole-part players. Only the player knows how its instrument speaks.
-use super::{Plan, Player, Reason, Report, Seating};
-use crate::pattern::body::{Clock, Drummer, Stroke, Why};
+use super::{Plan, Player, Reason, Report};
 use crate::pattern::form::{Line as Curve, Placed};
 use crate::pattern::line::{Intent, Line, Note};
-use crate::pattern::score::Role as SectionRole;
 use crate::pattern::score::{
-    Fretted, GroupStrip, Growled, Guitars, Kit, KitStrips, Mouth, Out, Pads, Part, Pitch, Sounding,
-    Swelled, Vel, Voiced, Wobble,
+    Fretted, Growled, Guitars, Mouth, Out, Pads, Part, Pitch, Role as SectionRole, Sounding,
+    Swelled, Voiced, Wobble,
 };
 use crate::pattern::time::{Q, Refused, refuse};
 use synth::instruments::Kind as Role;
-use synth::instruments::node::{self, KitPreset, Listed};
+use synth::instruments::node::{self, Listed};
 use synth::song::{Kind, Port, Semitones};
 
 fn integer(p: f32) -> Result<Pitch, Refused> {
@@ -31,16 +29,8 @@ fn play<K: Listed>(
     joins: bool,
     report: &mut Report,
 ) -> Result<Attacks<K::Hit>, Refused> {
-    let voices = match music {
-        Line::Notes(_, voices) => voices,
-        Line::Drums(_) => return refuse("pitched player needs notes"),
-        Line::Sweeps(notes) => {
-            report.given = notes.len();
-            report
-                .missed
-                .extend((0..notes.len()).map(|i| (i, Reason::NoHit)));
-            return Ok(Vec::new());
-        }
+    let Line::Notes(_, voices) = music else {
+        return refuse("pitched player needs notes");
     };
     if row.polyphony().is_some_and(|n| voices.len() > n) {
         return refuse("too many voices for one seat");
@@ -56,11 +46,7 @@ fn play<K: Listed>(
                 (count, -octave.abs())
             })
             .unwrap_or(0);
-        report.voices.push(Some(Seating {
-            seat: report.name,
-            part: report.name,
-            octaves,
-        }));
+        report.voices.push(Some(octaves));
         for n in voice {
             let i = report.given;
             report.given += 1;
@@ -77,14 +63,11 @@ fn play<K: Listed>(
                 .hits(pitch)
                 .into_iter()
                 .filter(|(_, h)| !unpitched && row.plays(h) && (joins || !row.legato(h)))
-                .min_by_key(|(word, h)| concessions(intent, word, row.legato(h), bends).count());
-            let Some((word, hit)) = choice else {
+                .min_by_key(|(word, h)| concessions(intent, word, row.legato(h), bends));
+            let Some((_, hit)) = choice else {
                 report.missed.push((i, Reason::NoHit));
                 continue;
             };
-            report
-                .gestures
-                .extend(concessions(intent, word, row.legato(&hit), bends).map(|r| (i, r)));
             notes.push((
                 Placed {
                     at: n.at,
@@ -103,16 +86,17 @@ fn play<K: Listed>(
     Ok(notes)
 }
 
-fn concessions(ask: Intent, word: &str, joined: bool, bends: bool) -> impl Iterator<Item = Reason> {
+/// How much of what is asked for a hit cannot do.
+fn concessions(ask: Intent, word: &str, joined: bool, bends: bool) -> usize {
     [
-        (ask.joined && !joined).then_some(Reason::NoJoin),
-        (ask.short && !matches!(word, "short" | "muted" | "staccato" | "dead" | "shut"))
-            .then_some(Reason::NoMute),
-        (ask.accent && !matches!(word, "hard" | "open" | "picked")).then_some(Reason::NoAccent),
-        (ask.glide.is_some() && !bends).then_some(Reason::NoGlide),
+        ask.joined && !joined,
+        ask.short && !matches!(word, "short" | "muted" | "staccato" | "dead" | "shut"),
+        ask.accent && !matches!(word, "hard" | "open" | "picked"),
+        ask.glide.is_some() && !bends,
     ]
     .into_iter()
-    .flatten()
+    .filter(|lost| *lost)
+    .count()
 }
 
 pub struct ListedPlayer<K: Listed> {
@@ -139,7 +123,7 @@ impl<K: Listed> Player for ListedPlayer<K> {
         matches!(music, Line::Sweeps(_)) == (&self.recipe as &dyn std::any::Any).is::<node::Riser>()
     }
     fn perform(&self, music: &Line, _: &Plan, out: Out) -> Result<(Part, Report), Refused> {
-        let mut report = Report::new(self.name, self.role);
+        let mut report = Report::default();
         if let (Line::Sweeps(sweeps), Some(recipe)) = (
             music,
             (&self.recipe as &dyn std::any::Any).downcast_ref::<node::Riser>(),
@@ -172,7 +156,6 @@ impl<K: Listed> Player for ListedPlayer<K> {
                 recipe: *recipe,
                 notes,
                 pitch: Some(node::Riser::PITCH),
-                levels: Vec::new(),
             };
             return Ok((
                 Part::Voiced {
@@ -190,7 +173,6 @@ impl<K: Listed> Player for ListedPlayer<K> {
             recipe: self.recipe.clone(),
             notes,
             pitch: self.pitch,
-            levels: Vec::new(),
         };
         Ok((
             Part::Voiced {
@@ -227,7 +209,7 @@ impl Player for GuitarPlayer {
         Some(self.guitar.range())
     }
     fn perform(&self, music: &Line, _: &Plan, out: Out) -> Result<(Part, Report), Refused> {
-        let mut report = Report::new(self.name, self.role);
+        let mut report = Report::default();
         let mut notes = Vec::new();
         let mut guitar = self.guitar;
         // A rigged part has no hammer flag. Record that concession, and
@@ -346,7 +328,7 @@ impl Player for PadPlayer {
             }
             strip.lowpass = under_ride(ceiling, &strip.lowpass)?;
         }
-        let mut report = Report::new(self.name, self.role);
+        let mut report = Report::default();
         let mut notes = Vec::new();
         for (n, _) in play(
             &node::Pad::with(self.setting),
@@ -422,7 +404,7 @@ impl Vowels {
         let vowel = voice.map(|(v, _)| v);
         let beat = Q::ratio::<1, 4>();
         let mut next = 0;
-        for (pass, section) in super::compose::occurrences(plan) {
+        for (pass, section) in plan.passes() {
             let beats = section.span.len()?.times(4)?.floor();
             let mut minimum = 4;
             let mut syncopation = seed::Rng::stream(
@@ -552,7 +534,7 @@ impl Player for WobblePlayer {
         Some(node::Wobble::new(self.preset).range())
     }
     fn perform(&self, music: &Line, plan: &Plan, out: Out) -> Result<(Part, Report), Refused> {
-        let mut report = Report::new(self.name, self.role);
+        let mut report = Report::default();
         let mut out = out;
         if let Out::Strip(strip) = &mut out {
             if let Some((v, _)) = self.vowel {
@@ -614,169 +596,23 @@ impl Player for WobblePlayer {
     }
 }
 
-pub struct KitPlayer {
-    preset: KitPreset,
-    drummer: Option<Drummer>,
-}
-
-impl KitPlayer {
-    pub fn new(preset: KitPreset, seed: u64) -> Self {
-        let acoustic = node::KitAir::of(&node::Kit::new(preset)).shares();
-        Self {
-            preset,
-            drummer: acoustic.then(|| Drummer::new(seed).plain()),
-        }
-    }
-    /// Transcribe an existing performance including its feel, not a
-    /// new interpretation. Drum machines always do this.
-    pub fn written(preset: KitPreset) -> Self {
-        Self {
-            preset,
-            drummer: None,
-        }
-    }
-}
-
-impl Player for KitPlayer {
-    fn name(&self) -> &'static str {
-        self.preset.name
-    }
-    fn role(&self) -> Role {
-        Role::Drums
-    }
-    fn polyphony(&self) -> Option<usize> {
-        None
-    }
-    fn perform(&self, music: &Line, plan: &Plan, out: Out) -> Result<(Part, Report), Refused> {
-        let Line::Drums(strokes) = music else {
-            return refuse("a kit needs strokes");
-        };
-        let mut report = Report::new(self.name(), Role::Drums);
-        report.given = strokes.len();
-        let recipe = node::Kit::new(self.preset);
-        let mut source = Vec::new();
-        let mut notes = Vec::new();
-        for (i, n) in strokes.iter().enumerate() {
-            let hit = node::Stroke::of(n.v.drum)
-                .tuned(n.v.tune)
-                .roll(n.v.roll.unwrap_or(0.0));
-            if recipe.plays(&hit) {
-                source.push(i);
-                notes.push(n.clone());
-            } else {
-                report.missed.push((i, Reason::InvalidStroke));
-            }
-        }
-        if let Some(drummer) = &self.drummer {
-            let written: Vec<_> = notes
-                .iter()
-                .map(|n| {
-                    let at = n.at.to_f64() * 16.0;
-                    let step = at.round() as i64;
-                    Stroke {
-                        step,
-                        late: ((at - step as f64) * 8.0).round() as i64,
-                        piece: n.v.drum,
-                        loud: f64::from(n.v.vel.get()),
-                    }
-                })
-                .collect();
-            let performance = drummer.perform(&written, Clock::straight(plan.bpm.get()));
-            let mut played = Vec::new();
-            for hit in performance.played {
-                let Some(n) = hit.from.and_then(|i| notes.get(i)) else {
-                    return refuse("unattributed drummer stroke");
-                };
-                let mut n = n.clone();
-                // Realise sticking and dynamic limits on the written grid:
-                // an onset is a promise, not a suggestion to humanise.
-                n.v.vel = Vel::new(hit.loud)?;
-                played.push(n);
-            }
-            for d in performance.dropped {
-                let Some(&i) = source.get(d.index) else {
-                    return refuse("unknown dropped stroke");
-                };
-                report.missed.push((
-                    i,
-                    match d.why {
-                        Why::Fast => Reason::Fast,
-                        Why::Crowded => Reason::Crowded,
-                        Why::Reach => Reason::Reach,
-                    },
-                ));
-            }
-            played.sort_by_key(|n| n.at);
-            notes = played;
-        }
-        let Out::Strip(strip) = out else {
-            return refuse("kit needs group strips");
-        };
-        let group = || GroupStrip {
-            track: strip.track,
-            rides: strip.rides.clone(),
-        };
-        let mut groups = KitStrips {
-            kick: group(),
-            snare: group(),
-            hands: group(),
-            hats: group(),
-            toms: group(),
-            cymbals: group(),
-        };
-        let mut echo = Curve::new();
-        for s in &plan.sections {
-            if s.throw() {
-                let at = s.span.from();
-                if at > Q::sixteenths(1) {
-                    echo.to(at.minus(Q::ratio::<1, 1024>())?, -60.0)?;
-                }
-                echo.to(at, 0.0)?;
-                echo.to(at.plus(Q::sixteenths(4))?, 0.0)?;
-                echo.to(
-                    at.plus(Q::sixteenths(4))?.plus(Q::ratio::<1, 2048>())?,
-                    -60.0,
-                )?;
-            }
-        }
-        if !echo.points().is_empty() {
-            groups.snare.rides.push((synth::fx::desk::Bus::Echo, echo));
-        }
-        Ok((
-            Part::Kit(Box::new(Kit {
-                preset: self.preset,
-                notes,
-                groups,
-            })),
-            report,
-        ))
-    }
-}
-
 #[test]
 fn a_filter_ride_stays_inside_each_players_sound() -> Result<(), Refused> {
-    use super::{
-        BarChord, PlannedSection, RoleMask, Scale,
-        genre::{BASSES, Sound},
-    };
+    use super::genre::{BASSES, Sound};
     use crate::pattern::{
-        score::{Bpm, Strip},
+        score::{Bpm, Section, Strip},
         time::Span,
     };
     let plan = Plan::new(
         Bpm::whole(140)?,
         0,
-        Scale::Major,
         Q::BAR,
-        vec![PlannedSection {
+        vec![Section {
             name: "drop",
             role: SectionRole::Hard,
             span: Span::new(Q::ZERO, Q::BAR)?,
             energy: 1.,
-            active: RoleMask::ALL,
         }],
-        vec![BarChord::default()],
-        vec![],
     )?;
     let mut ride = Strip::plain(synth::fx::desk::Track::LOW);
     let half = Q::sixteenths(8);
