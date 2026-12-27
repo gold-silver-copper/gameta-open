@@ -756,15 +756,18 @@ fn lines(text: &str) -> Vec<String> {
 /// Its seams, each by its ways alone, and the empty text where two scenes have
 /// none between them.
 fn ways(text: &str) -> Vec<String> {
-    let (mut out, mut seam, mut scenes) = (Vec::new(), String::new(), 0);
+    let (mut out, mut seam, mut was) = (Vec::new(), String::new(), String::new());
     for l in lines(text) {
         if l.starts_with("(seam ") {
             seam = l.splitn(4, ' ').nth(3).unwrap_or_default().to_owned();
         } else if !l.starts_with('(') {
-            if scenes > 0 {
+            // (A bar of nobody is a seam itself.)
+            if was.starts_with("hanging") || l.starts_with("hanging") {
+                out.push(format!("(nobody from {was} to {l})"));
+            } else if !was.is_empty() {
                 out.push(std::mem::take(&mut seam));
             }
-            scenes += 1;
+            was = l;
         }
     }
     out
@@ -1370,6 +1373,7 @@ joined! {
     razor: ("living", "razor"),
     weight: ("living", "weight"),
     tide: ("living", "tide"),
+    stumble: ("living", "stumble"),
     atlanta: ("trap", "atlanta"),
     void: ("thall", "void"),
 }

@@ -177,13 +177,25 @@
 ; whoever a scene sent out at its end, or the breath it held there, is its seam's
 ; to say. But how a song ends is its own.)
 (op named-scenes (page) here
-  (let song-lines (nth page (count page)))
-  '(page ,@(each k (- (count page) 1) (edge-gone (nth page k)))
-     ,@(all-but-first (item-by-item (vau (x k all) there
-         (if (= k 1) 'first (if (a-section x) '(phrase ,(name-for x) ,(edgeless x)) '(none)))) song-lines))
-     ,(item-by-item (vau (x k all) there (if (a-section x) (name-for x) x)) song-lines)))
+  (let lines (nth page (count page)))
+  (let found (scenes-found lines 1 '(found first)))
+  '(page ,@(each k (- (count page) 1) (edge-gone (nth page k))) ,@(tail found)
+     ,(item-by-item (vau (x k all) there (if (a-section x) (nth (nth found (scene-among (edgeless x) found 2)) 1) x)) lines)))
 (op a-section (x) here (if (count x) (is (called x) 'section) 0))
-(op name-for (scene) here (if (is (nth scene 2) 'close) 'leaving (if (is (nth scene 2) 'rise) 'first-climb 'opening)))
+; (A phrase for each, and one for those that are the same: the first is the
+; `opening`, the last the `leaving`; one that climbs is a `first-climb`, one of a
+; bar is `hanging`, and the others are calms.)
+(op scenes-found (lines k found) here
+  (let x (if (a-section (nth lines k)) (edgeless (nth lines k)) 0))
+  (if (< (count lines) k) found
+    (scenes-found lines (+ k 1)
+      (if (if (count x) (- 1 (scene-among x found 2)) 0) '(found ,@found (phrase ,(first-free (names-for x found) found 1) ,x)) found))))
+(op scene-among (x found k) here
+  (if (< (count found) k) 0 (if (is (nth (nth found k) 2) x) k (scene-among x found (+ k 1)))))
+(op names-for (x found) here
+  (if (* (is (nth x 2) 'open) (= 1 (count found))) '(names opening) (if (is (nth x 2) 'close) '(names leaving)
+    (if (is (nth x 2) 'rise) '(names first-climb second-climb) (if (= 1 (eval (nth x 1) here)) '(names hanging hanging-on hanging-still) '(names calm lull haze fog vale))))))
+(op first-free (names found k) here (if (says found (nth names k)) (first-free names found (+ k 1)) (nth names k)))
 (op edge-gone (p) here
   (if (if (count p) (if (is (called p) 'phrase) (a-section (nth p 2)) 0) 0) '(phrase ,(nth p 1) ,(edgeless (nth p 2))) p))
 (op edgeless (scene) here
@@ -236,8 +248,8 @@
   (let last-one (said-between lines (eval (nth was 2) here) (eval (nth is-now 2) here) 'the-finale))
   (let ways (ways-for rows (nth was 1) (if last-one 'finale (nth is-now 1)) 1))
   (let turn (between 0 11))
-  (let unsaid (way-that ways turn 1 so-far old-cast new-cast tunes))
-  (if (if (count unsaid) 1 (- 1 (says so-far '(w)))) unsaid
+  (let unsaid (if (count ways) (way-that ways turn 1 so-far old-cast new-cast tunes) '(w)))
+  (if (if (count unsaid) 1 (+ (= 0 (count ways)) (- 1 (says so-far '(w))))) unsaid
     (way-that ways turn 1 (nth so-far (count so-far)) old-cast new-cast tunes)))
 ; From one of them on, the first that can be gone and is not among these.
 (op way-that (ways turn k gone old-cast new-cast tunes) here

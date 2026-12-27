@@ -196,6 +196,22 @@
 ; second an answer; or the bass has heard it before the guitars.
 (op a-trip () here
   '(razor groove "abcd" ,(pick "e-ee" "eee-" "-eee" "e-e-" "ee-e") ,(pick "i-e-" "-ee-" "ee--" "i--e" "-e-e" "e---") ,(pick "m-mm" "-mm-" "mm-m" "m--m" "--m-" "mmm-")))
+; How it goes from scene to scene. Nothing touches what it trips on: the bar of
+; nobody has nobody, and the eight bars before it have a straight face.
+(op stumble-ways () here '(ways
+  (r (hanging hanging-on hanging-still) any)
+  (r any (hanging hanging-on hanging-still))
+  (r any finale (w (closing-in 4 drums guitars bass) (stop-short 1/2 lead upper)) (w (stop-short 1 lead upper)) (w (upbeat 2 upper lead) (stop-short 1 lead upper)) (w (calls 4 upper lead) (closing-in 2 drums guitars bass)))
+  (r any leaving (w (lands 8 drums guitars bass) (hinge 2 upper lead)) (w (stays-on 2 drums guitars bass) (hinge 2 upper lead)) (w (hinge 2 upper lead)))
+  (r together topples (w (lands 4 drums guitars bass)) (w (stop-short 1 lead upper)))
+  (r any topples (w (stop-short 1 break lead)) (w (stop-short 1/2 break lead)))
+  (r any walks (w (already 1 break)) (w (upbeat 2 lead) (stop-short 1 lead)) (w (swells 4 break sub)) (w (closing-in 2 break sub)) (w (stop-short 1 lead upper)))
+  (r walks any (w (lands 4 break sub)) (w (hinge 2 sub)) (w (leaves-early 2 break) (hinge 2 sub)) (w (stays-on 1 break) (hinge 2 sub)))
+  (r together alone (w (lands 4 drums guitars)) (w (hinge 2 bass)) (w (stop-short 1 lead upper)))
+  (r any alone (w (already 2 guitars)) (w (swells 2 guitars)) (w (closing-in 4 guitars)))
+  (r any first-climb (w (hinge 2 lead upper guitars bass)) (w (swells 2 drums guitars)) (w (stop-short 1 lead upper)))
+  (r together any (w (stop-short 1 lead upper)) (w (leaves-early 4 bass)) (w (stop-short 1/2 lead upper)) (w (lands 4 drums guitars bass)))
+  (r any any (w (upbeat 2 lead) (stop-short 1 lead)) (w (swells 4 drums bass)) (w (already 2 drums bass)) (w (stop-short 1)))))
 (op a-stumble () here
   (let the-tune (a-motif (a-bar) (an-end)))
   (let turn (between 1 6))
@@ -230,9 +246,10 @@
           (rewrite reply (accident break snare ,usual)) ,hanging-low alone)
       '(l ,@walk-on ,@trips ,heard ,hanging (section 4 quiet ,(about 0.44) (over way) (break (loop said)) (bass (loop (roots (low riff)))))
           alone (rewrite stumble landed) together ,@grow-on)))
-  '(page
+  (seamed '(page
     ; stumble: a break trips over itself once, and the band makes its song of it
     (use "forms")
+    (use "seams")
     (phrase way ,(eval '(harmonised ,the-tune ,turn 0) here))
     (phrase motif ,the-tune)
     (phrase theme motif)
@@ -278,7 +295,7 @@
         '(l (section 4 open ,(about 0.36) (over way) (keys (loop (arp 1 way))) (lead (loop (free theme))))))
       ,@scenes
       ,@(pick '(l)
-        '(l (section 4 rise ,(about 0.6) (over way) (drums (build 4 (loop feet))) ,@(an-edge drums)))
+        '(l (section 4 rise ,(about 0.6) (over way) (drums (build 4 (loop feet)))))
         '(l (section 4 open ,(about 0.45) (over way) (lead (loop (free theme)))))
         '(l (section 4 rise ,(about 0.57) (over way) (guitars (far (loop riff))) (out 1 guitars)))
         '(l (section 8 rise ,(about 0.57) (over way) (drums (build 8 (loop feet))))))
@@ -288,4 +305,4 @@
       ,@(pick
         '(l (section 8 close ,(about 0.3) (over way) (held (leave 4 (loop (low way)))) (bass (leave 4 (loop (roots (low riff))))) (lead (leave 4 (loop (free theme))))))
         '(l (section 8 close ,(about 0.27) (over way) (guitars (leave 4 (loop riff))) (lead (leave 4 (loop (far (free theme)))))))
-        '(l (section 4 close ,(about 0.38) (over way) (break (loop said)) (breath 3)))))))
+        '(l (section 4 close ,(about 0.38) (over way) (break (loop said)) (breath 3)))))) (stumble-ways)))
