@@ -19,8 +19,6 @@ use std::any::{Any, TypeId};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 
-/// Graphs compiled so far in this process: each takes the next as its id.
-
 /// Why a song was refused.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum BuildError {

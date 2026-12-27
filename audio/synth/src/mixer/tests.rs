@@ -1554,7 +1554,7 @@ fn f1_a_note_kept_across_every_turn_is_counted_through_the_loop() {
     let song = s.build().unwrap();
     // By frame 4,608 all 16 are held, and so are five passes' strikes.
     assert!(song.pools()[0] >= 21, "pool {}", song.pools()[0]);
-    let (mut host, mut e) = start(&song);
+    let (host, mut e) = start(&song);
     let mut out = Vec::new();
     run(&mut e, 73, &mut out);
     let ons = log
