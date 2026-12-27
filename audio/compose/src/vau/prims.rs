@@ -3973,6 +3973,10 @@ fn stood_on(ev: &mut Eval, over: Option<&Node>, there: &Here) -> R<Here> {
 
 /// `(echoes 3/8)`, `(echoes 3/4 0.6)`: so many beats apart, and so much of each comes
 /// back again. (Never so much that it does not die away.)
+///   An echo belongs in the tune's gaps, not on its peaks: triplets under a quick tune
+/// chatter, and what comes a beat and a half late lags behind. Three quarters of a beat
+/// is what a song has if it says nothing, and good for most; a scene wants another where
+/// its tune is sparse, `(echoes 1 0.75)` under long notes. (By a listener, blind.)
 pub fn echoes(ev: &mut Eval, l: &Node, there: &Here) -> R<(f64, f32)> {
     let (x, back) = match l.list() {
         Some([_, x]) => (x, None),
