@@ -13,6 +13,7 @@ use crate::pattern::score::Turned;
 use crate::pattern::time::{Q, Refused};
 use crate::pattern::tower::genre::Sound;
 use std::collections::BTreeSet;
+use synth::instruments::node::Listed;
 use synth::instruments::{node, words};
 use synth::song::{Kind, PortSpec};
 
@@ -21,6 +22,11 @@ pub fn knobs(i: Instrument) -> Vec<&'static PortSpec> {
     fn of<K: Kind>() -> Vec<&'static PortSpec> {
         let all = K::PORTS.iter().chain(K::PLANNED);
         all.filter(|p| !p.word.is_empty()).collect()
+    }
+    /// Those that turn something on this row of its kind.
+    fn on<K: Listed>(row: &K) -> Vec<&'static PortSpec> {
+        let all = of::<K>().into_iter();
+        all.filter(|k| row.turns(k.word)).collect()
     }
     fn kit_knobs(k: node::KitPreset) -> Vec<&'static PortSpec> {
         of::<node::Kit>()
@@ -45,10 +51,7 @@ pub fn knobs(i: Instrument) -> Vec<&'static PortSpec> {
                 of::<node::CellistPart>()
             }
             Sound::Lute(_) => of::<node::Lutes>(),
-            Sound::Bars(p) => of::<node::Bars>()
-                .into_iter()
-                .filter(|k| p.turns(k.word))
-                .collect(),
+            Sound::Bars(p) => on(&node::Bars::new(*p)),
             Sound::Harpsichord => of::<node::Harpsichord>(),
             Sound::Clavinet => of::<node::Clavinet>(),
             Sound::Tines(_) => of::<node::Tines>(),
@@ -61,9 +64,12 @@ pub fn knobs(i: Instrument) -> Vec<&'static PortSpec> {
             Sound::Wheels => of::<node::Tonewheels>(),
             Sound::Acid => of::<node::AcidSynth>(),
             Sound::SawPad | Sound::SawLead => of::<node::Supersaws>(),
-            Sound::Koto | Sound::Hand(_) => of::<node::Hands>(),
+            Sound::Hand(p) => on(&node::Hands::new(p)),
             Sound::Wood(_) => of::<node::Woodwind>(),
             Sound::Sitar | Sound::Pluck => of::<node::FmSynth>(),
+            Sound::Wave(p) => on(&p),
+            Sound::Struck(m) => on(&node::Modelled::new(m)),
+            Sound::Chip(p) => on(&node::Chip::new(*p)),
         },
     }
 }
