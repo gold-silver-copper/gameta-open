@@ -124,8 +124,19 @@ fn a_long_stop_is_no_hole() {
         let held = &all.iter().find(|f| f.0 == "held").unwrap().1;
         assert_eq!(at(held, 3.9) < -80.0, shut, "{breath} {held:?}");
     }
-    let s = sung(&page("(breath 2)"));
-    assert!(hall(&s, 3.6) > 0.7 && hall(&s, 3.9) < 1.0);
+    // What is left soon after a stop and at its end, and the blow (dB).
+    let left = |breath: &str, soon: f64| {
+        let score = play::score(&sung(&page(breath))).unwrap().0;
+        let audio = crate::pattern::measure::render(&score, 0.0).unwrap();
+        let of = |from: f64, to: f64| power(&audio, 120.0, (from, to));
+        (of(soon, soon + 0.05), of(3.93, 3.98), of(4.0, 4.1))
+    };
+    let (long, short) = (left("(breath 2)", 3.55), left("(breath 1)", 3.8));
+    println!("two beats {long:?}, one {short:?}");
+    // It gets quieter, is still there, and is far under the blow. (Of four songs a
+    // listener heard, it was 33 to 58 dB under it, and hung over in none.)
+    assert!(long.1 < long.0 - 6.0 && long.1 > short.1 + 10.0);
+    assert!(long.1 < long.2 - 30.0, "{long:?}");
 }
 
 #[test]
