@@ -350,10 +350,6 @@ fn slot(bus: Bus) -> usize {
 }
 
 impl Desk {
-    pub fn master(&self) -> NodeRef<Fx<Master>> {
-        self.master
-    }
-
     /// The mix bus (before what is inserted after it).
     pub fn bus(&self) -> NodeRef<Fx<Utility>> {
         self.bus
@@ -361,10 +357,6 @@ impl Desk {
 
     pub fn room(&self) -> NodeRef<Fx<Room>> {
         self.room
-    }
-
-    pub fn echo(&self) -> NodeRef<Fx<Echo>> {
-        self.echo
     }
 
     /// The return of `bus` onto the mix bus.

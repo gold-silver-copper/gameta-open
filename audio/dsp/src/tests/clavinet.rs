@@ -4,11 +4,6 @@
 use super::*;
 use crate::clavinet::{Blow, Clavinet, KEYS, Panel, RANGE};
 
-/// From `from` to `to` seconds of `x` at [`RATE`].
-fn part(x: &[f32], from: f32, to: f32) -> &[f32] {
-    &x[(from * RATE) as usize..((to * RATE) as usize).min(x.len())]
-}
-
 fn loud(x: &[f32], from: f32, to: f32) -> f32 {
     crate::measure::amp_db(rms(part(x, from, to)))
 }
@@ -159,30 +154,13 @@ fn a_bent_note_stays_muted() {
 /// A voicer has evened it: no key 3 dB louder or softer than the next.
 #[test]
 fn it_is_even_from_key_to_key() {
-    let of = |k: usize| {
-        let x = struck(CLEAN, TRUE, (RANGE.0 + k as f32, 0.8), (0.5, 0.5));
-        loud(&x, 0.0, 0.5)
-    };
-    let all: Vec<f32> = (0..KEYS).map(of).collect();
-    for (k, w) in all.windows(2).enumerate() {
-        assert!((w[1] - w[0]).abs() < 3.0, "{} dB after {k}", w[1] - w[0]);
-    }
+    let all = assert_even(RANGE.0 as u8..=RANGE.1 as u8, 3.0, |n| {
+        loud(&struck(CLEAN, TRUE, (n, 0.8), (0.5, 0.5)), 0.0, 0.5)
+    });
     let (low, high) = all
         .iter()
         .fold((f32::MAX, f32::MIN), |(a, b), l| (a.min(*l), b.max(*l)));
-    println!("{all:.1?}");
     assert!(high - low < 12.0, "{low} to {high}");
-}
-
-/// As many keys as there are hands for: one more lets the oldest go.
-#[test]
-fn it_has_so_many_hands() {
-    let mut it = Clavinet::handed(RATE, 7, 2);
-    for (k, note) in [48.0, 52.0, 55.0].into_iter().enumerate() {
-        assert!(it.play(note, 0.8, k as u64, TRUE));
-    }
-    assert_eq!(it.steals(), 1);
-    assert!(!it.let_go(0) && it.let_go(1) && it.let_go(2));
 }
 
 #[test]

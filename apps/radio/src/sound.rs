@@ -69,6 +69,10 @@ pub struct Stats {
     /// nothing at each and comes back, over [`FADE_SECS`] each way.
     pub ducks: [AtomicU64; DUCKS],
     pub duck_next: AtomicU64,
+    /// The engine frame the last bar of the song that landed last ends at, and
+    /// the last one heard over [`QUIET`].
+    pub end: AtomicU64,
+    pub loud: AtomicU64,
     pub paused: AtomicBool,
     /// Output gain (f32 bits).
     pub gain: AtomicU32,
@@ -110,6 +114,27 @@ pub fn dip(n: u64, ducks: &[u64], fade: f32) -> f32 {
         .fold(1.0f32, f32::min)
 }
 
+/// Under this (-60 dB) a song is not heard ringing any more.
+pub const QUIET: f32 = 0.001;
+/// Seconds after its last bar a song makes way: at least, and at the most.
+const REST: f64 = 1.5;
+const RINGS: f64 = 6.0;
+
+/// The frame a song makes way at whose last bar ends at `end`: half a second
+/// after it was last heard ([`QUIET`]; so far: at `loud`), within [`REST`] and
+/// [`RINGS`].
+pub fn makes_way(end: u64, loud: u64, rate: f64) -> u64 {
+    let after = |from: u64, secs: f64| from.saturating_add((secs * rate) as u64);
+    after(loud, 0.5).clamp(after(end, REST), after(end, RINGS))
+}
+
+/// The level at frame `n` of a song that ends at `end`: one still ringing goes
+/// down over its last second before [`RINGS`].
+pub fn ringing(n: u64, end: u64, rate: f64) -> f32 {
+    let past = n.saturating_sub(end) as f64 / rate;
+    (RINGS - past).clamp(0.0, 1.0) as f32
+}
+
 /// Swaps whose dips are kept at once.
 pub const DUCKS: usize = 4;
 
@@ -132,6 +157,8 @@ impl Stats {
             load: AtomicU32::new(0),
             ducks: std::array::from_fn(|_| AtomicU64::new(NO_DUCK)),
             duck_next: AtomicU64::new(0),
+            end: AtomicU64::new(u64::MAX),
+            loud: AtomicU64::new(0),
             paused: AtomicBool::new(false),
             gain: AtomicU32::new(gain.to_bits()),
             ahead: Arc::new(Ahead {
@@ -278,6 +305,8 @@ pub struct Deck {
     level: f32,
     step: f32,
     fade: u64,
+    /// Where the song that sounds ends.
+    end: u64,
     /// Rendering time and frames rendered since the load was last said.
     busy: f64,
     done: f64,
@@ -294,6 +323,7 @@ impl Deck {
             level: 0.0,
             step: (1.0 / fade) as f32,
             fade: fade as u64,
+            end: u64::MAX,
             busy: 0.0,
             done: 0.0,
         }
@@ -322,6 +352,8 @@ impl Deck {
         }
         let start = s.frames.load(Ordering::Relaxed);
         self.render.pull(out, 2);
+        // (The end said is that of the last to land, whose dip was said before.)
+        let end = s.end.load(Ordering::Acquire);
         let ducks: [u64; DUCKS] = std::array::from_fn(|k| {
             s.ducks
                 .get(k)
@@ -334,7 +366,13 @@ impl Deck {
                 (self.level - self.step).max(target)
             };
             let n = start + k as u64;
-            let dip = dip(n, &ducks, self.fade as f32);
+            if ducks.iter().all(|at| *at == NO_DUCK || *at <= n) {
+                self.end = end;
+            }
+            if f.iter().any(|x| x.abs() > QUIET) {
+                s.loud.store(n, Ordering::Relaxed);
+            }
+            let dip = dip(n, &ducks, self.fade as f32) * ringing(n, self.end, self.rate);
             for x in f.iter_mut() {
                 // (Bounded before the device: nothing past full scale, nothing
                 // not a number.)

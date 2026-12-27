@@ -3,7 +3,7 @@
 //! behind its neighbours; and of five times forty songs, since one forty can be
 //! lucky or not by two or three.
 
-use super::super::{GENRES, page, style};
+use super::super::{GENRES, page};
 use super::scenes;
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -26,19 +26,24 @@ const NARROW: &[(&str, &str, usize, usize)] =
 /// The first songs of each style of a genre, by their forms: of the styles that
 /// fall to this part of `parts`.
 fn forms(genre: &str, part: usize, parts: usize) -> BTreeMap<String, Vec<String>> {
-    let mut by: BTreeMap<String, Vec<u64>> = BTreeMap::new();
+    let mut by: BTreeMap<String, Vec<String>> = BTreeMap::new();
     for n in 94_000..99_000 {
         if n >= 94_100 && by.values().all(|v| v.len() == 40 * FORTIES) {
             break;
         }
-        let said = style(genre, n).unwrap_or_else(|| panic!("{genre} {n} says no style"));
-        let of = by.entry(said).or_default();
+        let page = page(genre, n).unwrap();
+        let said = page
+            .split("(style ")
+            .nth(1)
+            .and_then(|s| s.split(')').next());
+        let said = said.unwrap_or_else(|| panic!("{genre} {n} says no style"));
+        let of = by.entry(said.to_owned()).or_default();
         if of.len() < 40 * FORTIES {
-            of.push(n);
+            of.push(page);
         }
     }
-    let form = |n: &u64| {
-        let all = scenes(&page(genre, *n).unwrap());
+    let form = |page: &String| {
+        let all = scenes(page);
         let form = all.iter().map(|s| format!("{} {}", s.role, s.bars));
         form.collect::<Vec<_>>().join(", ")
     };

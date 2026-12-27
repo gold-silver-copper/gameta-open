@@ -1,7 +1,7 @@
 //! The bowed strings as a node: four strings over a bridge on a wood body
 //! ([`dsp::cello::Cello`]) in every size, under a player who has read the whole
 //! line before the first note ([`dsp::cello::Cellist`]): which finger on which
-//! string, how much bow each stroke may spend, where the arm leans ahead. All of
+//! string, how fast each stroke is drawn, where the arm leans ahead. All of
 //! that is planned when the node is made; playing and [`Node::reset`] allocate
 //! nothing.
 //!

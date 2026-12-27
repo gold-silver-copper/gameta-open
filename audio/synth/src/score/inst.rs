@@ -513,8 +513,8 @@ impl Recipe {
             }
             // (One who was given no line to read plays nothing.)
             Recipe::Bowed(p) => make_node(CellistPart::new(p, []), 1, Adapter::Key, 1.0),
-            Recipe::Brass(p) => make_node(Brass::new(p), 8, Adapter::Brass, level_gain(p.name)),
-            Recipe::Wood(p) => make_node(Woodwind::new(p), 8, Adapter::Wind, level_gain(p.name)),
+            Recipe::Brass(p) => make_node(Brass::new(p), 8, Adapter::Blow, level_gain(p.name)),
+            Recipe::Wood(p) => make_node(Woodwind::new(p), 8, Adapter::Blow, level_gain(p.name)),
             Recipe::Pipes => make_node(Pipes::new(), 12, Adapter::Key, level_gain("organ")),
             Recipe::PipePedal => {
                 make_node(PipePedal::new(), 8, Adapter::Key, level_gain("organ pedal"))
@@ -553,8 +553,7 @@ impl Recipe {
 #[derive(Clone, Copy)]
 enum HitPayload {
     Tone(Tone),
-    Brass(Blow<dsp::Breath>),
-    Wind(Blow<dsp::Blowing>),
+    Blow(Blow),
     Sung(Sung),
     Plucked(Plucked),
     Struck(Struck),
@@ -572,8 +571,7 @@ impl HitPayload {
     fn as_any(&self) -> &(dyn Any + Send + Sync) {
         match self {
             HitPayload::Tone(h) => h,
-            HitPayload::Brass(h) => h,
-            HitPayload::Wind(h) => h,
+            HitPayload::Blow(h) => h,
             HitPayload::Sung(h) => h,
             HitPayload::Plucked(h) => h,
             HitPayload::Struck(h) => h,
@@ -592,8 +590,7 @@ impl HitPayload {
 #[derive(Clone, Copy)]
 enum Adapter {
     Tone,
-    Brass,
-    Wind,
+    Blow,
     Sung,
     Plucked,
     Struck,
@@ -640,13 +637,9 @@ impl Adapter {
         let pitch = fold_pitch(raw_pitch, range);
         let payload = match self {
             Adapter::Tone => HitPayload::Tone(Tone::at(pitch)),
-            Adapter::Brass => HitPayload::Brass(Blow {
+            Adapter::Blow => HitPayload::Blow(Blow {
                 pitch,
                 breath: dsp::Breath::Long,
-            }),
-            Adapter::Wind => HitPayload::Wind(Blow {
-                pitch,
-                breath: dsp::Blowing::Long,
             }),
             Adapter::Sung => HitPayload::Sung(Sung::at(pitch)),
             Adapter::Plucked => HitPayload::Plucked(Plucked {

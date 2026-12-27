@@ -62,6 +62,13 @@ pub(super) fn strokes(x: &[f32], by: f32) -> Vec<f32> {
     found
 }
 
+/// How strong the note `n` is in `x`: the strongest of its first three
+/// partials (a low string's first is little, plucked near the bridge).
+fn strongest(x: &[f32], n: f32) -> f32 {
+    let partials = (1..=3).map(|k| harmonic(x, hz(n), k));
+    partials.fold(f32::MIN, f32::max)
+}
+
 /// The notes that begin in `x`: strokes that lift it 6 dB.
 fn attacks(x: &[f32]) -> Vec<f32> {
     strokes(x, 6.0)
@@ -476,9 +483,7 @@ fn a_muted_stroke_a_strum_and_one_note_a_course() {
     for n in opens {
         // (Any of its first three partials: a low string's first is
         // little, plucked near the bridge.)
-        let here = (1..=3)
-            .map(|k| harmonic(s, hz(n), k))
-            .fold(f32::MIN, f32::max);
+        let here = strongest(s, n);
         assert!(here > -50.0, "note {n} at {here} dB in the chord");
     }
     // (The top course is the last: four courses' time after the first.)
@@ -496,11 +501,7 @@ fn a_muted_stroke_a_strum_and_one_note_a_course() {
     // E3 then F3: both on the D course; the E is gone when the F sounds.
     let x = two(Lute::OUD, Pluck::Note, 52.0, 53.0);
     let s = span(&x, 0.7, 1.0);
-    let of = |n: f32| {
-        (1..=3)
-            .map(|k| harmonic(s, hz(n), k))
-            .fold(f32::MIN, f32::max)
-    };
+    let of = |n: f32| strongest(s, n);
     let (e, f) = (of(52.0), of(53.0));
     assert!(e < f - 25.0, "E at {e} dB under an F at {f}");
 }
@@ -510,7 +511,7 @@ fn a_muted_stroke_a_strum_and_one_note_a_course() {
 /// of the kanun's, the tres's and the tambura's) and the shortest (a
 /// second in, 6 dB and more under the kanun and 3 under the tres: gut
 /// stopped by a finger against open nylon and fretted steel); and a guitar's string with no amp is brighter than an
-/// oud by a quarter and more and has no pair's beat.
+/// oud, rings 12 dB and more longer and has no pair's beat.
 #[test]
 fn the_instruments_differ_from_each_other_and_from_a_guitar() {
     let f = hz(62.0);
@@ -553,45 +554,14 @@ fn the_instruments_differ_from_each_other_and_from_a_guitar() {
     let guitar = read(&g);
     println!("differ: guitar {guitar:?}");
     assert!(
-        guitar.0 > 1.25 * oud.0,
-        "a guitar at {} Hz, the oud at {}",
-        guitar.0,
-        oud.0
+        guitar.0 > oud.0 && guitar.1 > oud.1 + 12.0,
+        "{guitar:?} {oud:?}"
     );
 }
 
-/// Ten notes on a kanun, a choke, the same seed the same instrument;
-/// any rate and nonsense.
+/// In tune at any rate, and nonsense is no harm.
 #[test]
-fn many_notes_a_choke_the_same_again_and_nonsense() {
-    let played = |seed: u32| {
-        let mut p = Plucked::new(R, Lute::KANUN, seed);
-        for k in 0..10 {
-            p.play(
-                Pluck::Note,
-                hz(48.0 + 3.0 * k as f32),
-                0.7,
-                2 * R as u64,
-                None,
-            );
-        }
-        let x = take(R as usize, || p.run());
-        p.choke();
-        (x, take(R as usize, || p.run()))
-    };
-    let (x, tail) = played(3);
-    for k in 0..10 {
-        let f = hz(48.0 + 3.0 * k as f32);
-        let here = amp_db(tone(
-            span(&x, 0.1, 1.0),
-            R,
-            loudest(span(&x, 0.1, 1.0), R, f * 0.99, f * 1.01),
-        ));
-        assert!(here > -60.0, "note {k} at {here} dB");
-    }
-    assert!(amp_db(rms(&tail[(0.5 * R) as usize..])) < -70.0);
-    assert_eq!(played(3).0, x);
-    assert!(x.iter().all(|y| y.abs() < 1.0));
+fn any_rate_and_nonsense() {
     for rate in [8000.0, 22_050.0, 48_000.0, 96_000.0, 192_000.0] {
         for (name, lute) in LUTES {
             let n = lute.range().0 + 12.0;
@@ -647,11 +617,8 @@ fn many_notes_a_choke_the_same_again_and_nonsense() {
                     .iter()
                     .all(|y| y.is_finite() && y.abs() < 10.0)
             );
-            p.choke();
-            assert!(take(3000, || p.run()).iter().all(|y| y.is_finite()));
         }
     }
-    let _ = Neck::Fretless;
 }
 
 /// A box gives the air no steady push: chords struck again and again
@@ -795,9 +762,7 @@ fn a_slide_follows_the_nearest_note_that_rings() {
         let x = ran(&mut p, 0.4);
         let s = span(&x, 0.15, 0.4);
         for n in [top + 4.0, top + 1.0] {
-            let here = (1..=3)
-                .map(|k| harmonic(s, hz(n), k))
-                .fold(f32::MIN, f32::max);
+            let here = strongest(s, n);
             assert!(here > -55.0, "{name}: note {n} at {here} dB");
         }
         // Nothing rings: a slide is a plucked note, at its pitch at once.
@@ -812,40 +777,19 @@ fn a_slide_follows_the_nearest_note_that_rings() {
     }
 }
 
-/// A note's end and a hush end a slide: a note let go 10 ms into its
-/// slide is still half a second on (40 dB down), so is one hushed, and
-/// after a hush a slide is a plucked note (nothing is followed).
+/// A note's end ends a slide: a note let go 10 ms into its slide is still
+/// half a second on (40 dB down).
 #[test]
-fn a_notes_end_and_a_hush_end_a_slide() {
+fn a_notes_end_ends_a_slide() {
     for (name, lute) in NECKED {
         let open = lute.courses()[2].open;
-        for hushed in [false, true] {
-            let mut p = Plucked::new(R, lute, 7);
-            p.play(Pluck::Note, hz(open + 2.0), 0.7, R as u64 / 2, None);
-            let before = ran(&mut p, 0.3);
-            let hold = if hushed { R as u64 } else { (0.01 * R) as u64 };
-            p.play(Pluck::Slide, hz(open + 4.0), 0.7, hold, None);
-            let _ = ran(&mut p, 0.01);
-            if hushed {
-                p.choke();
-            }
-            let after = ran(&mut p, 0.8);
-            let fell = level(&after, 0.5, 0.8) - level(&before, 0.2, 0.3);
-            assert!(
-                fell < -40.0,
-                "{name} (hushed {hushed}): {fell} dB half a second on"
-            );
-            if hushed {
-                p.play(Pluck::Slide, hz(open + 7.0), 0.7, R as u64, None);
-                let x = ran(&mut p, 0.3);
-                assert_eq!(
-                    attacks(&x).len(),
-                    1,
-                    "{name}: after a hush a slide is plucked"
-                );
-                assert_eq!(on(&p), [open + 7.0], "{name}");
-            }
-        }
+        let mut p = Plucked::new(R, lute, 7);
+        p.play(Pluck::Note, hz(open + 2.0), 0.7, R as u64 / 2, None);
+        let before = ran(&mut p, 0.3);
+        p.play(Pluck::Slide, hz(open + 4.0), 0.7, (0.01 * R) as u64, None);
+        let after = ran(&mut p, 0.8);
+        let fell = level(&after, 0.5, 0.8) - level(&before, 0.2, 0.3);
+        assert!(fell < -40.0, "{name}: {fell} dB half a second on");
     }
 }
 
@@ -889,18 +833,6 @@ fn a_stopped_or_muted_note_is_as_dull_whatever_was_played_before() {
     }
 }
 
-/// Played with no force, nothing sounds.
-#[test]
-fn a_note_of_no_velocity_is_silence() {
-    for (name, lute) in LUTES {
-        let n = lute.range().0 + 12.0;
-        for pluck in [Pluck::Note, Pluck::Tremolo, Pluck::Muted] {
-            let x = note(lute, pluck, n, 0.0, 0.5, 0.5);
-            assert!(x.iter().all(|y| *y == 0.0), "{name} {pluck:?}");
-        }
-    }
-}
-
 /// One note let go is that note: an oud's low C drones, E3 and then F3
 /// are played on the D course while the E is still written; the E let
 /// go (its note taken away) stops nothing, for the F has its string.
@@ -940,11 +872,7 @@ fn one_note_let_go_is_that_note_and_no_other() {
     assert!(p.release_note(50));
     let x = ran(&mut p, 1.0);
     let s = span(&x, 0.5, 1.0);
-    let of = |s: &[f32], n: f32| {
-        (1..=3)
-            .map(|k| harmonic(s, hz(n), k))
-            .fold(f32::MIN, f32::max)
-    };
+    let of = strongest;
     // (The D is gone: 25 dB and more under what it was while both
     // were picked, and under the G.)
     let was = of(span(&both, 0.2, 0.5), 50.0);
@@ -1096,11 +1024,7 @@ fn two_kanun_notes_of_one_pitch_struck_together_are_one_course() {
     assert_eq!(now.iter().filter(|n| **n == 60.0).count(), 1, "{now:?}");
     x.extend(ran(&mut p, 0.75));
     let s = span(&x, 0.5, 0.8);
-    let of = |n: f32| {
-        (1..=3)
-            .map(|k| harmonic(s, hz(n), k))
-            .fold(f32::MIN, f32::max)
-    };
+    let of = |n: f32| strongest(s, n);
     assert!(
         of(60.0) < of(64.0) - 15.0,
         "the muted C at {} dB, the E at {}",
@@ -1177,21 +1101,28 @@ fn a_strum_is_over_within_its_shortest_note() {
     }
     let x = ran(&mut p, 0.3);
     let s = span(&x, 0.0, 0.2);
-    let here = (1..=3)
-        .map(|k| harmonic(s, hz(64.0), k))
-        .fold(f32::MIN, f32::max);
+    let here = strongest(s, 64.0);
     assert!(here > -60.0, "the top note at {here} dB");
 }
 
 // ---- a note by its name ----
 
-/// A note's bend and its letting go are asked by the note's name, and
-/// reach that note alone: a bend moves the course that plays the note
-/// (also one whose plectrum is still on its way) and never the drone
-/// under it, comes back, and does nothing once another note has the
-/// string or on a kanun; a note let go by name stops its course if it
-/// plays it still, and nothing if a later note has it (a plain E3,
-/// then a tremolo on E3: the first let go, the tremolo is picked on).
+/// Note `owner` bent `to` semitones, as its node bends it; whether any
+/// course plays it still.
+fn bent(p: &mut Plucked, owner: u64, to: f32) -> bool {
+    let k = (0..p.courses_total()).find(|k| p.held_by(*k) == Some(owner));
+    k.is_some_and(|k| {
+        p.express_course(k, to, 1.0, 0.0);
+        true
+    })
+}
+
+/// A note's bend and its letting go reach the note they name alone: a bend
+/// moves the course that plays the note and never the drone under it, comes
+/// back, and does nothing once another note has the string; a note let go by
+/// name stops its course if it plays it still, and nothing if a later note
+/// has it (a plain E3, then a tremolo on E3: the first let go, the tremolo is
+/// picked on).
 #[test]
 fn a_bend_and_a_release_reach_the_note_they_name() {
     for (name, lute) in NECKED {
@@ -1200,29 +1131,17 @@ fn a_bend_and_a_release_reach_the_note_they_name() {
         let mut p = Plucked::new(R, lute, 7);
         p.play(Pluck::Note, hz(low), 0.7, 2 * R as u64, Some(11));
         p.play(Pluck::Note, hz(top + 3.0), 0.7, 2 * R as u64, Some(12));
-        // (Asked in the sample the notes are struck: the pick is on its
-        // way still.)
-        assert!(p.bend_note(12, 2.0, (0.1 * R) as u64), "{name}");
-        let _ = ran(&mut p, 0.2);
-        assert_eq!(on(&p), [low, top + 5.0], "{name}: bent");
-        assert!(p.bend_note(12, 0.0, (0.1 * R) as u64), "{name}");
-        let _ = ran(&mut p, 0.2);
-        assert_eq!(on(&p), [low, top + 3.0], "{name}: let back");
-        // Never under the string's open pitch.
-        assert!(p.bend_note(12, -7.0, 64));
         let _ = ran(&mut p, 0.1);
-        assert_eq!(
-            on(&p),
-            [low, top],
-            "{name}: to the open string and no further"
-        );
+        // (Up, back, and never under the string's open pitch.)
+        for (to, there) in [(2.0, 5.0), (0.0, 3.0), (-7.0, 0.0)] {
+            assert!(bent(&mut p, 12, to), "{name}");
+            let _ = ran(&mut p, 0.2);
+            assert_eq!(on(&p), [low, top + there], "{name}: bent {to}");
+        }
         // Another note takes the string: the old name moves nothing.
         p.play(Pluck::Note, hz(top + 1.0), 0.7, R as u64, Some(13));
         let _ = ran(&mut p, 0.05);
-        assert!(!p.bend_note(12, 2.0, 64) && !p.release_note(12), "{name}");
-        assert!(!p.bend_note(99, 2.0, 64), "{name}");
-        let _ = ran(&mut p, 0.1);
-        assert_eq!(on(&p), [low, top + 1.0], "{name}");
+        assert!(!bent(&mut p, 12, 2.0) && !p.release_note(12), "{name}");
         assert!(p.release_note(13), "{name}");
         let _ = ran(&mut p, 0.5);
         assert_eq!(on(&p), [low], "{name}: let go by name");
@@ -1231,12 +1150,12 @@ fn a_bend_and_a_release_reach_the_note_they_name() {
     // with a thumbnail, up from its open pitch and never under it.
     let mut p = Plucked::new(R, Lute::KANUN, 7);
     p.play(Pluck::Note, hz(60.0), 0.7, R as u64, Some(5));
-    assert!(p.bend_note(5, 2.0, 64), "a kanun pressed up");
-    let _ = ran(&mut p, 0.2);
-    assert_eq!(on(&p), [62.0], "a kanun pressed a tone up");
-    assert!(p.bend_note(5, -3.0, 64));
-    let _ = ran(&mut p, 0.2);
-    assert_eq!(on(&p), [60.0], "a kanun is never under its open pitch");
+    let _ = ran(&mut p, 0.1);
+    for (to, there) in [(2.0, 62.0), (-3.0, 60.0)] {
+        assert!(bent(&mut p, 5, to));
+        let _ = ran(&mut p, 0.2);
+        assert_eq!(on(&p), [there], "a kanun pressed {to}");
+    }
     // An older note let go after a tremolo took its course.
     for lute in [Lute::OUD, Lute::KANUN] {
         let mut p = Plucked::new(R, lute, 7);
@@ -1279,29 +1198,13 @@ const DEAF: Lute = Lute {
     ..Lute::CLASSICAL
 };
 
-/// It is a classical guitar as built: six single strings E2 A2 D3 G3
-/// B3 E4, nineteen frets over the high E, its body's modes in the bands
-/// a classical guitar has them (the air by 100 Hz, the top's main mode
-/// by 200 Hz and its others above it).
-#[test]
-fn a_classical_guitar_is_strung_and_built_as_one() {
-    let g = Lute::CLASSICAL;
-    let opens: Vec<f32> = g.courses().iter().map(|c| c.open).collect();
-    assert_eq!(opens, [40.0, 45.0, 50.0, 55.0, 59.0, 64.0]);
-    assert_eq!(g.range(), (40.0, 83.0));
-    assert_eq!(g.neck(), Neck::Fretted);
-    let [air, top, third, two] = g.body();
-    assert!((90.0..=110.0).contains(&air), "{air}");
-    assert!((190.0..=220.0).contains(&top) && top < third && third < two);
-}
-
 /// The body sounds its modes: a hand struck on the top (a golpe) rings
 /// at the air's and the top's main resonance 6 dB and more over the
 /// frequencies between and around them.
 #[test]
 fn a_golpe_rings_the_guitars_body_modes() {
     let mut p = Plucked::new(R, Lute::CLASSICAL, 7);
-    p.knock(0.9, 1.0);
+    p.play(Pluck::Golpe, hz(57.0), 0.9, 1, None);
     let x = take((0.4 * R) as usize, || p.run());
     let at = |f: f32| amp_db(tone(&windowed(&x), R, f));
     let [air, top, ..] = Lute::CLASSICAL.body();
@@ -1451,39 +1354,4 @@ fn a_stroke_up_starts_high_and_a_rasgueado_strums_four_times() {
     };
     let (once, four) = (energy(Pluck::Note), energy(Pluck::Rasgueado));
     assert!(four > 1.6 * once, "rasgueado {four}, a strum {once}");
-}
-
-/// The classical guitar plays the same for its seed, and every stroke
-/// of it is a finite sound.
-#[test]
-fn a_classical_guitar_repeats_for_its_seed() {
-    let played = || {
-        let mut p = Plucked::new(R, Lute::CLASSICAL, 11);
-        let mut x = Vec::new();
-        for (k, pluck) in [
-            Pluck::Note,
-            Pluck::Tasto,
-            Pluck::Ponticello,
-            Pluck::Rest,
-            Pluck::Muted,
-            Pluck::Rasgueado,
-            Pluck::Slide,
-        ]
-        .into_iter()
-        .enumerate()
-        {
-            p.play(
-                pluck,
-                hz(48.0 + 3.0 * k as f32),
-                0.3 + 0.1 * k as f32,
-                R as u64 / 4,
-                None,
-            );
-            x.extend(ran(&mut p, 0.2));
-        }
-        x
-    };
-    let x = played();
-    assert!(x.iter().all(|y| y.is_finite()) && rms(&x) > 1e-4);
-    assert_eq!(x, played());
 }

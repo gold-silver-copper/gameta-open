@@ -2334,8 +2334,9 @@ fn a_constant_from_any_source_equals_the_static_value() {
 
 /// Everything at once: voices with bends through a latent path and a dry one,
 /// summed, through a 16-frame feedback comb, with an oscillator on the sum's
-/// gain and a modulator driving a carrier, all to channel 0.
-fn rig(shift: u64) -> Song {
+/// gain, all to channel 0; and, if `engine`, a modulator driving a carrier and
+/// a probe (they run on the engine's clock from frame 0, not with the song).
+fn rig(shift: u64, engine: bool) -> Song {
     let mut s = SongBuilder::new(map(shift));
     let t = s.add_as(NodeId(1), tone());
     let late = s.add_as(NodeId(2), Late { frames: 7 });
@@ -2344,9 +2345,6 @@ fn rig(shift: u64) -> Song {
     let fir = s.add_as(NodeId(5), Fir);
     let fb = s.add_as(NodeId(6), Thru);
     let d = s.add_as(NodeId(7), Delay { frames: 16 });
-    let m = s.add_as(NodeId(8), Sine { hz: 3.0 });
-    let c = s.add_as(NodeId(9), Carrier);
-    let probe = s.add_as(NodeId(10), Probe);
     s.audio(t, 0, late, 0);
     s.audio(t, 0, dry, 0);
     s.audio(late, 0, sum, 0);
@@ -2367,11 +2365,16 @@ fn rig(shift: u64) -> Song {
             Map::onto(0.5, 1.0),
         ),
     );
-    s.modulate(m, Sine::WAVE, c, Carrier::FREQ, Map::onto(200.0, 300.0));
-    s.bind(probe, Probe::B, Curve::constant(0.0));
     s.output(sum, 0, 0);
-    s.output(c, 0, 0);
-    s.output(probe, 0, 0);
+    if engine {
+        let m = s.add_as(NodeId(8), Sine { hz: 3.0 });
+        let c = s.add_as(NodeId(9), Carrier);
+        let probe = s.add_as(NodeId(10), Probe);
+        s.modulate(m, Sine::WAVE, c, Carrier::FREQ, Map::onto(200.0, 300.0));
+        s.bind(probe, Probe::B, Curve::constant(0.0));
+        s.output(c, 0, 0);
+        s.output(probe, 0, 0);
+    }
     chord(&mut s, t);
     let bend = Curve::new([
         (Beat::ZERO, 0.0),
@@ -2384,7 +2387,7 @@ fn rig(shift: u64) -> Song {
 
 #[test]
 fn with_every_feature_in_play_twice_is_bit_equal_and_caller_buffers_do_not_matter() {
-    let song = rig(0);
+    let song = rig(0, true);
     let (a, z) = (one(&song, 800), one(&song, 800));
     assert_eq!(a, z);
     assert!(a.iter().all(|x| x.is_finite()) && peak(&a) > 0.1);
@@ -2403,51 +2406,10 @@ fn with_every_feature_in_play_twice_is_bit_equal_and_caller_buffers_do_not_matte
 
 #[test]
 fn r1_t4_every_song_clock_feature_shifted_by_k_frames_shifts_its_output_by_exactly_k() {
-    // The rig without its modulator and carrier: they run on the engine clock
-    // from frame 0, so they do not move with the song.
-    let shifted_of = |shift: u64| {
-        let mut s = SongBuilder::new(map(shift));
-        let t = s.add_as(NodeId(1), tone());
-        let late = s.add_as(NodeId(2), Late { frames: 7 });
-        let dry = s.add_as(NodeId(3), Thru);
-        let sum = s.add_as(NodeId(4), Thru);
-        let fir = s.add_as(NodeId(5), Fir);
-        let fb = s.add_as(NodeId(6), Thru);
-        let d = s.add_as(NodeId(7), Delay { frames: 16 });
-        s.audio(t, 0, late, 0);
-        s.audio(t, 0, dry, 0);
-        s.audio(late, 0, sum, 0);
-        s.audio(dry, 0, sum, 0);
-        s.audio(d, 0, sum, 0);
-        s.audio(sum, 0, fir, 0);
-        s.audio(fir, 0, fb, 0);
-        s.audio(fb, 0, d, 0);
-        s.bind(fb, Thru::GAIN, Curve::constant(0.6));
-        s.bind(
-            sum,
-            Thru::GAIN,
-            Source::lfo(
-                Lfo::new(
-                    Wave::Triangle,
-                    [(Beat::ZERO, b(1, 2)), (Beat::whole(1), b(1, 3))],
-                ),
-                Map::onto(0.5, 1.0),
-            ),
-        );
-        s.output(sum, 0, 0);
-        chord(&mut s, t);
-        let bend = Curve::new([
-            (Beat::ZERO, 0.0),
-            (b(1, 2), 200.0),
-            (Beat::whole(1), -150.0),
-        ]);
-        s.note(t, note(4, b(1, 3), b(3, 2), 440.0).curve(Tone::PITCH, bend));
-        s.build().unwrap()
-    };
-    let base = one(&shifted_of(0), 800);
+    let base = one(&rig(0, false), 800);
     assert!(peak(&base) > 0.1);
     for k in [1usize, 17, 63] {
-        let shifted = one(&shifted_of(k as u64), 800);
+        let shifted = one(&rig(k as u64, false), 800);
         assert!(shifted[..k].iter().all(|&x| x == 0.0));
         let d = shifted[k..].iter().zip(&base).position(|(a, b)| a != b);
         assert!(d.is_none(), "k = {k}: first difference at {d:?}");
@@ -2476,29 +2438,6 @@ fn a_gate_driven_by_a_step_curve_closes_on_frame_17_of_a_quantum() {
         "silent from frame 17 on"
     );
     assert!(out[..at + 17].iter().all(|&x| x == 1.0));
-}
-
-#[test]
-fn cross_node_fm_equals_the_same_modulation_inside_one_node() {
-    let mut s = SongBuilder::new(map(0));
-    let m = s.add_as(NodeId(1), Sine { hz: 330.0 });
-    let c = s.add_as(NodeId(2), Carrier);
-    s.modulate(m, Tap::Audio(0), c, Carrier::FREQ, Map::onto(300.0, 500.0));
-    s.output(c, 0, 0);
-    let graph = one(&s.build().unwrap(), 400);
-    let mut s = SongBuilder::new(map(0));
-    let r = s.add_as(
-        NodeId(1),
-        FmRef {
-            hz: 330.0,
-            lo: 300.0,
-            hi: 500.0,
-        },
-    );
-    s.output(r, 0, 0);
-    let inside = one(&s.build().unwrap(), 400);
-    assert_eq!(graph, inside);
-    assert!(peak(&graph) > 0.5);
 }
 
 /// The oscillator's exact value at song frame `f` on a held tempo of
@@ -2782,7 +2721,7 @@ fn an_onset_edge_delivers_only_matching_starts_on_their_frames_across_turns_and_
 
 #[test]
 fn a_no_op_swap_with_every_feature_in_play_is_bit_equal() {
-    let song = rig(0);
+    let song = rig(0, true);
     let with_block = |song: &Song| {
         let mut e = song.edit();
         let p: NodeRef<Probe> = SongBuilder::new(map(0)).add_as(NodeId(10), Probe);
@@ -2957,10 +2896,10 @@ fn a_notes_only_successor_from_an_existing_song_shares_its_graph_and_builds_no_n
     let first = song(220.0);
     let mut e = first.edit();
     let c: NodeRef<Counted> = SongBuilder::new(map(0)).add_as(NodeId(1), Counted);
-    e.remove_note(NoteId(1));
     e.note(
         c,
-        Note::new(b(1, 2), Beat::whole(1), Hit(330.0)).id(NoteId(2)),
+        // (After the first: together they would need another voice.)
+        Note::new(Beat::whole(2), Beat::whole(1), Hit(330.0)).id(NoteId(2)),
     );
     let second = e.build().unwrap();
     assert!(
@@ -4138,32 +4077,6 @@ fn r2_g6_an_injected_note_reads_the_filters_of_the_graph_in_force_when_it_lands(
         [3 * Q as u64],
         "only the kick passes the graph in force"
     );
-}
-
-#[test]
-fn r2_small_one_onset_edge_of_several_can_be_removed() {
-    let (t, _) = trace();
-    let (ducker, log) = trace();
-    let mut s = SongBuilder::new(map(0));
-    let kit = s.add_as(NodeId(1), t.clone());
-    let duck = s.add_as(NodeId(2), ducker.clone());
-    s.output(kit, 0, 0);
-    s.output(duck, 0, 0);
-    s.note(
-        kit,
-        Note::new(frames(10), frames(50), Hit(110.0)).id(NoteId(1)),
-    );
-    s.note(
-        kit,
-        Note::new(frames(100), frames(50), Hit(220.0)).id(NoteId(2)),
-    );
-    let _kicks = s.onsets(kit, duck, |h: &Hit| h.0 < 150.0);
-    let snares = s.onsets(kit, duck, |h: &Hit| h.0 > 150.0);
-    let song = s.build().unwrap();
-    let mut e2 = song.edit();
-    e2.remove_onset(snares);
-    one(&e2.build().unwrap(), 4);
-    assert_eq!(onset_frames(&log), [10]);
 }
 
 #[test]

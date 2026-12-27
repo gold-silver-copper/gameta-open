@@ -1,11 +1,24 @@
 //! A tube of air, as the brass, the woodwinds and the organ's pipes have
 //! it: what the models take as given.
 
+use crate::held;
+
 /// The speed of sound (m/s).
 pub(crate) const C: f32 = 343.0;
-/// Players (a mouth and a tube each) an instrument has: the notes it
-/// sounds at once.
-pub(crate) const PLAYERS: usize = 8;
+
+/// What the player does for a note.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Breath {
+    /// Tongued, blown for as long as the note lasts, then stopped.
+    Long,
+    /// Tongued and short, however long the note is written.
+    Staccato,
+    /// Not tongued: the breath of the note before goes on, and the lips,
+    /// the valves or the fingers move to this one. With nobody sounding,
+    /// a long note.
+    Slur,
+}
+crate::restore_copy!(Breath);
 
 /// One set of controls for the instrument, including its ringing players.
 #[derive(Clone, Copy)]
@@ -18,8 +31,6 @@ pub(crate) struct Expression {
 
 impl Expression {
     pub fn new(breath: f32, embouchure: f32, vibrato: f32, ratio: f32) -> Self {
-        let held =
-            |x: f32, lo: f32, hi: f32, or: f32| if x.is_finite() { x.clamp(lo, hi) } else { or };
         Self {
             breath: held(breath, 0.25, 2.0, 1.0),
             set: held(embouchure, -1.0, 1.0, 0.0) * (2f32.powf(1.0 / 12.0) - 1.0),

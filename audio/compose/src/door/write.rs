@@ -48,8 +48,16 @@ impl Scale {
     pub const PHRYGIAN: Scale = Scale::of("phrygian", [0, 1, 3, 5, 7, 8, 10]);
     pub const HARMONIC_MINOR: Scale = Scale::of("harmonic minor", [0, 2, 3, 5, 7, 8, 11]);
     pub const MAJOR: Scale = Scale::of("major", [0, 2, 4, 5, 7, 9, 11]);
-    pub const LYDIAN: Scale = Scale::of("lydian", [0, 2, 4, 6, 7, 9, 11]);
-    pub const LOCRIAN: Scale = Scale::of("locrian", [0, 1, 3, 5, 6, 8, 10]);
+    pub(super) const LYDIAN: Scale = Scale::of("lydian", [0, 2, 4, 6, 7, 9, 11]);
+    pub(super) const LOCRIAN: Scale = Scale::of("locrian", [0, 1, 3, 5, 6, 8, 10]);
+    /// Those a game may hold its songs to.
+    const HELD: [Scale; 5] = [
+        Scale::AEOLIAN,
+        Scale::DORIAN,
+        Scale::PHRYGIAN,
+        Scale::HARMONIC_MINOR,
+        Scale::MAJOR,
+    ];
 
     pub const fn of(name: &'static str, steps: [i32; 7]) -> Scale {
         Scale { name, steps }
@@ -334,11 +342,12 @@ impl Band {
             spec.bass.masks = [0x0001, 0x0001];
             spec.bass.locked = true;
         }
-        let scales = self.setting.scale.as_slice();
-        let scales = if scales.is_empty() {
-            spec.scales
-        } else {
-            scales
+        let scales = match &self.setting.scale {
+            None => spec.scales,
+            Some(s) if Scale::HELD.iter().any(|held| held.steps == s.steps) => {
+                std::slice::from_ref(s)
+            }
+            Some(s) => return Err(Refused(format!("unsupported scale: {}", s.name))),
         };
         let song = compose::song(&spec, scales, seed)?;
         let plan = &song.plan;
