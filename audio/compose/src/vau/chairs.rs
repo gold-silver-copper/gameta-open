@@ -311,6 +311,7 @@ pub(super) fn octaves_to(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) ->
 ///   chair's: only who has all of it as it is written, or `(reaching 43 69 -1 2)` in
 ///   the nearest octave from one down to two up (the book moves it: `octaves-to`);
 ///   `(let-go)`: only whose note is over when it is let go: a bell's tune is a cluster;
+///   `(lasts)`: only whose note is there as long as it is written;
 ///   `(singers 1/6)`: real voices, in one song of six, and else in none;
 ///   `(kicks-every 0.5)`: so many seconds from kick to kick, and a kick that sounds
 ///   for two fifths of them is twice as likely.
@@ -331,7 +332,7 @@ pub(super) fn whoever(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<
     };
     let (mut out, mut twice, mut pinned) = (Vec::new(), Vec::new(), Vec::new());
     let (mut line, mut ups) = (None, (0, 0));
-    let (mut voices, mut let_go) = (false, false);
+    let (mut voices, mut let_go, mut lasts) = (false, false, false);
     for s in said {
         match (s.head(), s.list()) {
             (Some("except"), Some([_, who @ .., why])) => {
@@ -368,6 +369,7 @@ pub(super) fn whoever(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<
                 twice.extend(rows().iter().filter(fills).map(|r| &*r.name));
             }
             (Some("let-go"), Some([_])) => let_go = true,
+            (Some("lasts"), Some([_])) => lasts = true,
             (Some("singers"), Some([_, share])) => {
                 let share = ev.num(share, here)?.to_f64();
                 voices = ev.draw_as(&format!("singers in {call}")) < share;
@@ -376,14 +378,14 @@ pub(super) fn whoever(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<
             _ => {
                 return s.fault(
                     "(whoever chair (except who \"why\") (likelier who) (reaching least most) \
-                     (let-go) (singers 1/6) (kicks-every 0.5) (instrument (setting 1)))",
+                     (let-go) (lasts) (singers 1/6) (kicks-every 0.5) (instrument (setting 1)))",
                 );
             }
         }
     }
     let is = |all: &[&str], r: &Row| all.iter().any(|n| *n == r.name || *n == r.kin);
     let mut can = who_can(chair, line, ups);
-    can.retain(|r| !is(&out, r) && !(let_go && r.rings));
+    can.retain(|r| !is(&out, r) && !(let_go && r.rings) && (r.lasts || !lasts));
     // (Real voices, if any have the line: else it is somebody else's.)
     let voices = voices && can.iter().any(|r| r.kin == "singers");
     can.retain(|r| (r.kin == "singers") == voices);
