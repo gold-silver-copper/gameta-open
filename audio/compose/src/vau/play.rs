@@ -840,8 +840,8 @@ pub fn instrument(word: &str) -> Option<(Instrument, Kind)> {
     if let Some((_, bass)) = BASSES.iter().find(|(name, _)| *name == word) {
         return sound(*bass, Kind::Bass);
     }
-    if let Some(c) = CHARACTERS.iter().find(|c| is(c.preset.name)) {
-        return sound(Sound::Formant(&c.preset, &OWN), Kind::Bass);
+    if let Some(c) = CHARACTERS.iter().find(|c| is(c.name)) {
+        return sound(Sound::Formant(c, &OWN), Kind::Bass);
     }
     if let Some(b) = blown::BRASS_PRESETS.iter().find(|b| is(b.name)) {
         return Some((I::Brass(*b), Kind::Lead));
@@ -993,7 +993,7 @@ pub fn instruments() -> Vec<String> {
         .filter(|n| n.parse::<u32>().is_err())
         .collect());
     add(vec!["tr808", "tr909"]);
-    add(CHARACTERS.iter().map(|c| c.preset.name).collect());
+    add(CHARACTERS.iter().map(|c| c.name).collect());
     add(gabber::PRESETS.iter().map(|p| p.name).collect());
     add(eight::PRESETS.iter().map(|p| p.name).collect());
     add(band::PRESETS.iter().map(|p| p.name).collect());

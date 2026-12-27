@@ -566,14 +566,7 @@ const ATTACK_HEARD: f32 = 3.0 * SPEAK;
 
 impl Wobble {
     pub fn new(rate: f32, patch: Patch) -> Wobble {
-        let half = 0.5 * patch.unison / 1200.0;
-        let apart = (patch.detune / 1200.0).exp2();
-        let log_pair = |shut: f32, open: f32| {
-            let s = shut.max(1.0);
-            (s, (open.max(1.0) / s).log2())
-        };
-        let ((shut_a, shut_b), (open_a, open_b)) = patch.formants;
-        Wobble {
+        let mut made = Wobble {
             rate,
             patch,
             chains: SEEDS.map(|seed| Chain::new(rate, &patch, seed)),
@@ -600,14 +593,16 @@ impl Wobble {
             handed: 0.0,
             handing: false,
             lift: Smoother::new(rate, FOLLOW, 1.0),
-            octave_scale: patch.octave.exp2(),
-            unison: [(-half).exp2(), half.exp2()],
-            apart: (apart, 1.0 / apart),
+            octave_scale: 1.0,
+            unison: [1.0; 2],
+            apart: (1.0, 1.0),
             handoff_fall: (-1.0 / (HANDOFF * rate)).exp(),
-            cutoff_log: log_pair(patch.cutoff.0, patch.cutoff.1),
-            formants_log: [log_pair(shut_a, open_a), log_pair(shut_b, open_b)],
-            after_log: log_pair(patch.after.0, patch.after.1),
-        }
+            cutoff_log: (1.0, 0.0),
+            formants_log: [(1.0, 0.0); 2],
+            after_log: (1.0, 0.0),
+        };
+        made.tune();
+        made
     }
 
     /// The note as played from outside, from the next sample: `mouth` added
@@ -640,22 +635,37 @@ impl Wobble {
         self.handing = true;
     }
 
-    /// The patch's drive (the gain into it), fold (0 a soft clip .. 1 a
-    /// wavefolder) and throat (the vowel's level), from the next sample.
-    pub fn shape(&mut self, drive: f32, fold: f32, throat: f32) {
-        let fold = crate::unit(fold);
-        if fold != self.patch.fold {
-            self.patch.fold = fold;
+    /// Its patch is `patch` from the next sample: it sounds on, nothing in it
+    /// starts again.
+    pub fn set(&mut self, patch: Patch) {
+        if patch.floor != self.patch.floor {
             for c in &mut self.chains {
-                c.over.set(&[fold]);
+                c.floor.set(&[patch.floor]);
             }
         }
-        self.patch.drive = if drive.is_finite() {
-            drive.clamp(0.0, 16.0)
-        } else {
-            self.patch.drive
+        for c in &mut self.chains {
+            c.over.set(&[crate::unit(patch.fold)]);
+        }
+        self.patch = patch;
+        self.tune();
+    }
+
+    /// What its patch says, as [`Wobble::run_stereo`] reads it.
+    fn tune(&mut self) {
+        let p = &self.patch;
+        let log_pair = |shut: f32, open: f32| {
+            let s = shut.max(1.0);
+            (s, (open.max(1.0) / s).log2())
         };
-        self.patch.throat = crate::unit(throat);
+        let half = 0.5 * p.unison / 1200.0;
+        let apart = (p.detune / 1200.0).exp2();
+        let ((shut_a, shut_b), (open_a, open_b)) = p.formants;
+        self.octave_scale = p.octave.exp2();
+        self.unison = [(-half).exp2(), half.exp2()];
+        self.apart = (apart, 1.0 / apart);
+        self.cutoff_log = log_pair(p.cutoff.0, p.cutoff.1);
+        self.formants_log = [log_pair(shut_a, open_a), log_pair(shut_b, open_b)];
+        self.after_log = log_pair(p.after.0, p.after.1);
     }
 
     /// Clears every bit of state in place (allocating nothing): as made,
