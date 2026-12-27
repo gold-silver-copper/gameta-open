@@ -124,7 +124,8 @@ pub const SOUNDS: super::sounds::Sounds = &[
                     "slow to open",
                     &[
                         ("mouth-speed", 0.12, 0.25),
-                        ("says", 1.00, 1.00),
+                        ("says", 5.00, 5.00),
+                        ("mouth-size", -1.00, -0.70),
                         ("bite", -0.40, 0.00),
                         ("bright", -0.30, 0.10),
                     ],
@@ -157,9 +158,9 @@ pub const SOUNDS: super::sounds::Sounds = &[
                 (
                     "reedy",
                     &[
-                        ("reedy", 3.00, 4.00),
+                        ("reedy", 2.50, 3.10),
                         ("vibrato", 0.60, 1.00),
-                        ("bright", -1.00, -0.60),
+                        ("bright", -0.10, 0.10),
                     ],
                 ),
                 (
@@ -167,8 +168,8 @@ pub const SOUNDS: super::sounds::Sounds = &[
                     &[
                         ("tremolo", 0.40, 0.80),
                         ("vibrato", 0.00, 0.30),
-                        ("reedy", 5.00, 6.00),
-                        ("bright", -0.20, 0.10),
+                        ("reedy", 7.00, 8.00),
+                        ("bright", -1.00, -0.80),
                     ],
                 ),
                 (
@@ -177,15 +178,14 @@ pub const SOUNDS: super::sounds::Sounds = &[
                         ("glide", 4.00, 8.00),
                         ("vibrato", 1.20, 1.80),
                         ("vibrato-speed", 0.60, 0.85),
-                        ("reedy", 2.00, 2.60),
-                        ("bright", 0.60, 1.00),
+                        ("reedy", 0.28, 0.38),
                     ],
                 ),
                 (
                     "a hoarse one",
                     &[
                         ("reedy", 7.00, 8.00),
-                        ("bright", 0.50, 1.00),
+                        ("bright", 0.70, 1.00),
                         ("vibrato", 0.30, 0.70),
                     ],
                 ),

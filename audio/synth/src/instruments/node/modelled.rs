@@ -221,9 +221,10 @@ pub const SOUNDS: super::sounds::Sounds = &[
                 (
                     "opening slowly",
                     &[
-                        ("bright", -1.00, -0.70),
-                        ("opens", 2.00, 3.00),
-                        ("shuts", 3.00, 6.00),
+                        ("bright", -0.90, -0.60),
+                        ("opens", 3.00, 4.00),
+                        ("shuts", 5.00, 8.00),
+                        ("bite", 0.40, 0.70),
                     ],
                 ),
                 (
@@ -262,10 +263,10 @@ pub const SOUNDS: super::sounds::Sounds = &[
                 (
                     "wide open",
                     &[
-                        ("opens", 1.20, 1.70),
-                        ("shuts", 2.00, 4.00),
-                        ("bite", -0.70, -0.30),
-                        ("bright", -0.80, -0.50),
+                        ("opens", 1.40, 1.80),
+                        ("shuts", 3.00, 5.00),
+                        ("bite", -1.00, -0.70),
+                        ("bright", -0.20, 0.00),
                     ],
                 ),
                 (
@@ -283,9 +284,9 @@ pub const SOUNDS: super::sounds::Sounds = &[
                 (
                     "soft",
                     &[
-                        ("bite", -1.00, -0.70),
+                        ("core", 3.00, 3.00),
                         ("opens", 0.60, 1.00),
-                        ("bright", 0.20, 0.50),
+                        ("bright", 0.00, 0.30),
                     ],
                 ),
             ]),
@@ -324,9 +325,10 @@ pub const SOUNDS: super::sounds::Sounds = &[
                 (
                     "sharp",
                     &[
-                        ("bite", 0.50, 0.90),
-                        ("opens", 1.20, 1.70),
-                        ("bright", -0.50, -0.20),
+                        ("bite", 0.80, 1.00),
+                        ("opens", 2.00, 2.60),
+                        ("shuts", 0.40, 0.70),
+                        ("bright", -1.00, -0.70),
                         ("release", 1.20, 1.80),
                     ],
                 ),
@@ -377,16 +379,16 @@ pub const SOUNDS: super::sounds::Sounds = &[
                     "still",
                     &[
                         ("vibrato", 0.00, 0.20),
-                        ("bright", -0.80, -0.50),
-                        ("bite", -0.50, -0.10),
+                        ("bright", -0.70, -0.50),
+                        ("bite", -1.00, -0.70),
                     ],
                 ),
                 (
                     "nasal",
                     &[
-                        ("bite", 0.40, 0.80),
-                        ("bright", -0.80, -0.50),
-                        ("opens", 0.60, 1.00),
+                        ("bite", 0.80, 1.00),
+                        ("bright", -1.00, -0.85),
+                        ("opens", 1.00, 1.30),
                         ("vibrato", 0.40, 1.00),
                     ],
                 ),
