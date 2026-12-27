@@ -3,12 +3,9 @@
 //! guitars and the chords written from it again each time; and a string that
 //! guitars, feet and bass all read.
 
-use crate::vau::eval::version_file;
 use crate::vau::music::What;
-use crate::vau::play;
 use crate::vau::prims::{mode, tonic};
 use crate::vau::read::{Node, read};
-use crate::vau::tests::rewriting::{never_said, unheard};
 use crate::vau::tests::{Scene, scenes, shape};
 use crate::vau::turned;
 use crate::vau::{Beat, Piece, Sound, books, page_as, piece_of, styled};
@@ -171,7 +168,8 @@ fn sung(a: &Asked) -> (usize, Vec<String>) {
     (of, wrong)
 }
 
-/// What is wrong with a song that is to write itself, if anything is.
+/// What is wrong with a song that is to write itself, if anything is, besides
+/// what every style is asked (`growing`).
 fn not_itself(p: &Piece) -> Vec<String> {
     let a = asked(p);
     let mut wrong = Vec::new();
@@ -180,9 +178,6 @@ fn not_itself(p: &Piece) -> Vec<String> {
             wrong.push(what);
         }
     };
-    say(!p.page.contains("other-"), "a way ready in advance".into());
-    let never = never_said(&a.page);
-    say(never.is_empty(), format!("never said: {never:?}"));
     let (bars, off) = sung(&a);
     say(bars >= 24, format!("{bars} bars of a tune"));
     say(
@@ -193,54 +188,6 @@ fn not_itself(p: &Piece) -> Vec<String> {
             off.first()
         ),
     );
-    // It sets out from home, is in four other places at least, and is home
-    // again at the end: the tune, or the chords under it.
-    let place = |at: f64| {
-        let of = |name| a.now(name, at).unwrap().to_string();
-        (
-            of("theme"),
-            of("way"),
-            a.now("riff", at).map(|n| n.to_string()),
-        )
-    };
-    let end = p.score.chart.end.to_f64();
-    let all: BTreeSet<_> = (p.versions.iter().map(|v| place(v.from))).collect();
-    say(
-        all.len() >= 5,
-        format!("it is only ever in {} places", all.len()),
-    );
-    let home = a.first("motif").unwrap().to_string();
-    say(
-        place(0.0).0 == home,
-        "it does not set out from its tune".into(),
-    );
-    say(place(end).0 == home, "the tune never comes home".into());
-    // Nothing is rewritten to what it was, and all of it is heard.
-    let mut now: BTreeMap<&str, String> = BTreeMap::new();
-    for v in &p.versions {
-        let text = read("v", &v.text).unwrap()[0].to_string();
-        let was = (now.insert(&v.phrase, text.clone()))
-            .or_else(|| a.first(&v.phrase).map(|n| n.to_string()));
-        say(
-            was != Some(text),
-            format!("bar {}: {} changes nothing", v.from + 1.0, v.said),
-        );
-    }
-    // Every note is written where its player has it: none is moved an octave.
-    // (A test has a process of its own: nobody else writes here.)
-    play::REACHED.lock().unwrap().clear();
-    let song = crate::vau::song("page", &p.page, books::shelf).unwrap();
-    play::score(&song).map_err(|e| e.0).unwrap();
-    for (who, (lo, hi), _, line) in std::mem::take(&mut *play::REACHED.lock().unwrap()) {
-        let out = line.iter().filter(|n| !(lo..=hi).contains(&n.2)).count();
-        say(
-            out == 0,
-            format!("{who} has {out} notes outside {lo} to {hi}"),
-        );
-    }
-    let (edits, idle) = unheard(p);
-    say(edits >= 8, format!("{edits} edits"));
-    say(idle.is_empty(), format!("nobody hears {idle:?}"));
     // The guitars at either hand and whoever sings strike where the first
     // guitar does.
     for s in a.scenes.iter().filter(|s| s.role == "full") {
@@ -308,8 +255,6 @@ fn not_itself(p: &Piece) -> Vec<String> {
     }
     let bpm = p.score.chart.bpm.get();
     let secs = |bars: f64| bars * 240.0 / bpm;
-    let long = secs(end);
-    say((90.0..=215.0).contains(&long), format!("{long:.0} s"));
     let second = a.scenes.get(1).map_or(f64::MAX, |s| s.from);
     let change = p.versions.first().map_or(f64::MAX, |v| v.from);
     let early = secs(second.min(change));
@@ -349,58 +294,45 @@ fn not_itself(p: &Piece) -> Vec<String> {
         }
     }
     // The tune comes home over the chords it set out on, and all of it ends at
-    // home: its chords, or whoever sings the tune alone.
+    // home.
     let back = p.versions.iter().rfind(|v| v.phrase == "theme").unwrap();
+    let way = |at: f64| a.now("way", at).unwrap().to_string();
     say(
-        place(back.from).1 == place(0.0).1,
+        way(back.from) == way(0.0),
         format!("bar {}: home, over other chords", back.from + 1.0),
     );
-    let song = crate::vau::as_written("page", &p.page, books::shelf).unwrap();
-    let home = |pitch: i32| (pitch - song.key).rem_euclid(12) == 0;
-    let last = song.music.events.iter().rev().find_map(|e| match e.what {
-        What::Stands(c) => Some(c.root),
+    wrong.extend(ends_at_home(p, false));
+    wrong
+}
+
+/// Whether the last chord there is stands at home, and, asked, whether the last
+/// thing heard is home and its fifth, and nothing else.
+pub(super) fn ends_at_home(p: &Piece, heard: bool) -> Vec<String> {
+    let song = crate::vau::song("page", &p.page, books::shelf).unwrap();
+    let up = |pitch: i32| (pitch - song.key).rem_euclid(12);
+    let stands = song.music.events.iter().filter_map(|e| match e.what {
+        What::Stands(c) => Some((e.at, up(c.root))),
         _ => None,
     });
-    let close = a.scenes.last().unwrap();
-    let sung = p.beats.iter().rev().find_map(|b| match b.what {
-        Sound::Note(p) => Some(p.round() as i32),
-        _ => None,
-    });
-    let alone = !close.lines.iter().any(|l| {
-        let said = l.to_string();
-        said.contains("way") && !said.starts_with("(over")
-            // (A tune an octave down, `(low (free theme))`, is still a tune.)
-            || ["low-end", "fingers", "axe"].iter().any(|w| said.contains(w))
-    });
-    say(
-        last.is_some_and(home) || alone && sung.is_some_and(home),
-        format!("ends on {sung:?} over {last:?}"),
-    );
-    // From its second minute most of what is played stands in what has been
-    // rewritten.
-    let news: BTreeSet<&str> = p.versions.iter().map(|v| v.phrase.as_str()).collect();
-    let (mut old, mut new) = (0, 0);
-    for e in song
-        .music
-        .events
-        .iter()
-        .filter(|e| secs(e.at.to_f64()) >= 60.0)
-    {
-        if matches!(e.what, What::Note { .. } | What::Hit { .. }) {
-            let by = (0..p.versions.len()).any(|k| *e.by.file == *version_file("page", k));
-            // (A tune written while it is played stands nowhere: it is told by
-            // the line it is in.)
-            match by || &*e.by.file != "page" {
-                true => new += 1,
-                false => old += 1,
-            }
-        }
+    let mut wrong = Vec::new();
+    let last = stands.max_by_key(|x| x.0).map(|x| x.1);
+    if last != Some(0) {
+        wrong.push(format!("its last chord is {last:?} over home"));
     }
-    let share = f64::from(new) / f64::from((old + new).max(1));
-    say(
-        share >= 0.5 && news.len() >= 5,
-        format!("{share:.2} of it from what {news:?} became"),
-    );
+    let notes: Vec<(f64, i32)> = (p.beats.iter())
+        .filter_map(|b| match b.what {
+            Sound::Note(pitch) => Some((b.at, up(pitch.round() as i32))),
+            _ => None,
+        })
+        .collect();
+    let at = notes.iter().map(|x| x.0).fold(0.0, f64::max);
+    // (A hand is a hair early or late.)
+    let last: Vec<i32> = (notes.iter().filter(|x| x.0 > at - 0.05))
+        .map(|x| x.1)
+        .collect();
+    if heard && !(last.contains(&0) && last.iter().all(|up| matches!(up, 0 | 7))) {
+        wrong.push(format!("the last blow is {last:?} over home"));
+    }
     wrong
 }
 
@@ -440,8 +372,6 @@ fn forgets(p: &Piece) -> Vec<String> {
 fn hold(style: &str) {
     let mut wrong = Vec::new();
     let mut unlike: BTreeMap<&str, BTreeSet<String>> = BTreeMap::new();
-    let mut band: BTreeMap<String, (usize, usize)> = BTreeMap::new();
-    let (mut waltzes, mut bars) = (0, 0.0);
     for n in FORTY {
         let p = match styled("black metal", style, n) {
             Ok(p) => p,
@@ -463,28 +393,6 @@ fn hold(style: &str) {
         }
         let all = all.into_iter();
         wrong.extend(all.map(|w| format!("{n}: {w}")));
-        // Who is in it, and in how much of it (a held chord sounds on).
-        waltzes += usize::from(a.keep < 1.0);
-        bars += p.score.chart.end.to_f64() / a.keep;
-        let song = crate::vau::as_written("page", &p.page, books::shelf).unwrap();
-        let mut there: BTreeMap<String, BTreeSet<i64>> = BTreeMap::new();
-        for e in &song.music.events {
-            let (from, long) = (e.at.to_f64() / a.keep, e.len.to_f64() / a.keep);
-            if let Some(who) = e.part.as_deref() {
-                let to = (from + long - 1e-3).max(from).floor() as i64;
-                let own = there.entry(who.to_owned()).or_default();
-                own.extend((from + 1e-3).floor() as i64..=to);
-            }
-        }
-        for (who, own) in there {
-            let of = band.entry(who).or_default();
-            *of = (of.0 + 1, of.1 + own.len());
-        }
-    }
-    println!("{style}: {waltzes} of 40 are in three");
-    for (who, (songs, own)) in &band {
-        let share = 100.0 * *own as f64 / bars;
-        println!("{style}: {who} in {songs} songs, {share:.0} % of all bars");
     }
     for (what, least) in [("form", 36), ("motif", 36), ("wrist", 24), ("way", 20)] {
         let n = unlike.get(what).map_or(0, BTreeSet::len);
@@ -520,19 +428,12 @@ fn a_black_metal_song_that_does_not_is_caught() {
         not_itself(&piece_of("black metal", 0, other).unwrap())
     };
     for (was, is, all, said) in [
-        ("(back-to motif)", "(moved-by 1)", true, "never comes home"),
         ("(free theme)", "theme", true, "not the page's"),
         (
             "(pulse wrist (free line))",
             "(pulse \"-x--\" (free line))",
             false,
             "strikes",
-        ),
-        (
-            "(rewrite wrist quickened)",
-            "(rewrite wrist (then))",
-            false,
-            "changes nothing",
         ),
         (
             "(eight beat spill)",
@@ -566,225 +467,126 @@ fn a_lament_that_only_the_page_forgets_is_caught() {
     }
 }
 
-/// Who plays where a bow might, and what is wrong with how it is drawn: its
-/// sighs are slurred, and its weight and its finger are turned.
-fn drawn(p: &Piece) -> (String, Vec<String>) {
-    let page = read("page", &p.page).unwrap();
-    let song = page.iter().find(|t| t.head() == Some("song")).unwrap();
-    let players = (song.list().unwrap().iter())
-        .find(|l| l.head() == Some("players"))
-        .unwrap();
-    let bow = (players.list().unwrap().iter())
-        .find(|l| l.head() == Some("bow"))
-        .unwrap();
-    let who = bow.list().unwrap()[1].to_string();
-    let bowed = matches!(who.as_str(), "cello" | "viola");
+/// What is wrong with how a lament is bowed. Sighs are slurred, and weight,
+/// finger and slide are turned, by a bow and by nobody else. The finger slides
+/// only down, a fifth at the most, into a note under the same bow; while all of
+/// the tune is there, in one bar of four to one of two; and once for long
+/// wherever next to nobody is left, with nobody else in the way before the end.
+fn ill_bowed(p: &Piece) -> Vec<String> {
+    let a = asked(p);
     let song = crate::vau::song("page", &p.page, books::shelf).unwrap();
-    let mut slurred = 0;
-    let mut turned = BTreeSet::new();
-    let events = song.music.events.iter();
-    for e in events.flat_map(|e| std::iter::once(e.clone()).chain(turned::own(e))) {
-        let bow = e.part.as_deref() == Some("bow");
-        match &e.what {
-            What::Note { joined: true, .. } if bow => slurred += 1,
-            What::Turn { word, .. } if bow => {
-                turned.insert(word.to_string());
+    let mut notes = Vec::new();
+    let mut words = BTreeSet::new();
+    let mut slides = Vec::new();
+    let mut beside = Vec::new();
+    let mut wrong = Vec::new();
+    // (What a note says of itself stands on the note.)
+    let all = song.music.events.iter();
+    for e in all.flat_map(|e| std::iter::once(e.clone()).chain(turned::own(e))) {
+        let (from, to) = (e.at.to_f64(), e.at.plus(e.len).unwrap().to_f64());
+        match (e.part.as_deref(), &e.what) {
+            (Some("bow"), What::Note { pitch, joined, .. }) => {
+                notes.push((from, to, *pitch, *joined));
+            }
+            (Some("upper"), What::Note { .. }) => beside.push((from, to)),
+            (Some("bow"), What::Turn { word, to, .. }) => {
+                words.insert(word.to_string());
+                let long = to.map_or(0.0, |(a, b)| a.max(b));
+                if &**word == "slide" && long > 0.0 {
+                    slides.push((from, long));
+                }
+            }
+            (who, What::Turn { word, .. }) if &**word == "slide" => {
+                wrong.push(format!("bar {:.2}: {who:?} slides", from + 1.0));
             }
             _ => {}
         }
     }
-    let mut wrong = Vec::new();
-    if bowed != (slurred > 0) {
-        wrong.push(format!("a {who} slurs {slurred} notes"));
-    }
-    let all = (["bow-force", "vibrato", "slide"].iter()).all(|w| turned.contains(*w));
-    if bowed && !all || !bowed && !turned.is_empty() {
-        wrong.push(format!("a {who} turns {turned:?}"));
-    }
-    (who, wrong)
-}
-
-#[test]
-fn a_lament_is_bowed_as_a_bow_would() {
-    let (mut cellos, mut wrong) = (0, Vec::new());
-    for n in FORTY {
-        let (who, faults) = drawn(&styled("black metal", "depressive", n).unwrap());
-        cellos += usize::from(who == "cello");
-        wrong.extend(faults.into_iter().map(|w| format!("{n}: {w}")));
-    }
-    assert!(wrong.is_empty(), "{wrong:#?}");
-    assert!((7..=20).contains(&cellos), "{cellos} cellos in forty songs");
-}
-
-#[test]
-fn a_stroke_is_struck_whatever_it_is_slurred_to() {
-    let slurred = |line: &str| {
-        let page = format!(
-            "(use \"forms\") (song t (bpm 120) (key d minor) (players (lead cello))
-             (section 1 full (lead {line})))"
-        );
-        let song = crate::vau::song("page", &page, books::shelf).unwrap();
-        let joined =
-            |e: &&crate::vau::music::Event| matches!(e.what, What::Note { joined: true, .. });
-        song.music.events.iter().filter(joined).count()
-    };
-    assert_eq!(slurred("(tune (2 2) (1 2 joined))"), 1);
-    assert_eq!(
-        slurred("(pulse \"x-x-x-x-x-x-x-x-\" (tune (2 2) (1 2 joined)))"),
-        0
-    );
-    // Under `=` the notes are the music's own, and stay slurred.
-    assert_eq!(
-        slurred("(pulse \"================\" (tune (2 2) (1 2 joined)))"),
-        1
-    );
-}
-
-/// What is wrong with where a bow's finger slides: it does so only down, a
-/// fifth at the most, into a note under the same bow; and while all of the tune
-/// is there, in one bar of four to one of two. How many slides there are, too.
-fn slides(p: &Piece) -> (usize, Vec<String>) {
-    let song = crate::vau::song("page", &p.page, books::shelf).unwrap();
-    let mine = |e: &&crate::vau::music::Event| e.part.as_deref() == Some("bow");
-    let mut notes: Vec<(f64, f64, f32, bool)> = (song.music.events.iter().filter(mine))
-        .filter_map(|e| match e.what {
-            What::Note { pitch, joined, .. } => Some((
-                e.at.to_f64(),
-                e.at.plus(e.len).unwrap().to_f64(),
-                pitch,
-                joined,
-            )),
-            _ => None,
-        })
-        .collect();
     notes.sort_by(|a, b| a.0.total_cmp(&b.0));
-    let mut wrong = Vec::new();
-    let mut at = Vec::new();
-    let slid = |e: &crate::vau::music::Event| matches!(&e.what, What::Turn { word, .. } if &**word == "slide");
-    let others = song.music.events.iter().filter(|e| !mine(e));
-    let others = others.flat_map(turned::own).filter(slid).count();
-    if others > 0 {
-        wrong.push(format!("{others} notes of the others are slid into"));
-    }
-    // (What a note says of itself stands on the note.)
-    let bow = song.music.events.iter().filter(mine);
-    for e in bow.flat_map(|e| std::iter::once(e.clone()).chain(turned::own(e))) {
-        let What::Turn { word, to, .. } = &e.what else {
-            continue;
-        };
-        if &**word != "slide" || to.is_none_or(|(a, b)| a.max(b) <= 0.0) {
-            continue;
+    let slurred = notes.iter().any(|n| n.3);
+    if !p.page.contains("(bow cello ") && !p.page.contains("(bow viola ") {
+        if slurred || !words.is_empty() {
+            wrong.push(format!("a guitar bows: {words:?}"));
         }
-        let from = e.at.to_f64();
-        at.push((from, to.map_or(0.0, |(a, b)| a.max(b))));
-        let Some(k) = notes.iter().position(|n| (n.0 - from).abs() < 1e-6) else {
+        return wrong;
+    }
+    if !slurred
+        || !["bow-force", "vibrato", "slide"]
+            .iter()
+            .all(|w| words.contains(*w))
+    {
+        wrong.push(format!("a bow only turns {words:?}"));
+    }
+    let last = a.scenes.iter().rposition(|s| s.role == "full").unwrap();
+    for (from, long) in &slides {
+        let into = notes.iter().position(|n| (n.0 - from).abs() < 1e-6);
+        let Some([before, note]) = into.and_then(|k| notes.get(k.checked_sub(1)?..=k)) else {
             wrong.push(format!("bar {:.2}: a slide into nothing", from + 1.0));
             continue;
         };
-        let (_, _, pitch, joined) = notes[k];
-        let before = k.checked_sub(1).map(|j| notes[j]);
-        let fall = before.map_or(0.0, |b| b.2 - pitch);
-        if !joined || before.is_none_or(|b| b.1 < from - 1e-6) || !(0.5..=7.5).contains(&fall) {
+        let fall = before.2 - note.2;
+        if !note.3 || before.1 < from - 1e-6 || !(0.5..=7.5).contains(&fall) {
             wrong.push(format!(
                 "bar {:.2}: a slide over {fall} half steps",
                 from + 1.0
             ));
         }
-    }
-    let a = asked(p);
-    let last = a.scenes.iter().rfind(|s| s.role == "full").unwrap();
-    let there = at
-        .iter()
-        .filter(|x| (last.from..a.end(last)).contains(&x.0));
-    let share = there.count() as f64 / last.bars;
-    if !(0.25..=0.5).contains(&share) {
-        wrong.push(format!("it slides in {share:.2} of the last storm's bars"));
-    }
-    // One long one wherever the bow is left with next to nobody and has a sigh
-    // to give, and none where the band is.
-    for s in &a.scenes {
-        let within = |t: f64| (s.from..a.end(s)).contains(&t);
-        let long = at.iter().filter(|x| within(x.0) && x.1 > 0.3).count();
-        let sighs = notes.iter().any(|n| within(n.0) && n.3);
-        let due = usize::from(s.role == "still" && sighs);
-        if s.role != "close" && long != due {
-            wrong.push(format!(
-                "bar {}: {long} long slides for {due}",
-                s.from + 1.0
-            ));
-        }
-    }
-    // Before all of it returns nobody is in the way of the long one: whoever
-    // plays with the bow there rests under it.
-    if let Some(s) = a.scenes.iter().rfind(|s| s.from < last.from) {
-        for (from, _) in at
-            .iter()
-            .filter(|x| x.1 > 0.3 && (s.from..last.from).contains(&x.0))
-        {
-            let end = notes
-                .iter()
-                .find(|n| (n.0 - from).abs() < 1e-6)
-                .map_or(*from, |n| n.1);
-            let under = song.music.events.iter().filter(|e| {
-                let there = (e.at.to_f64(), e.at.plus(e.len).unwrap().to_f64());
-                e.part.as_deref() == Some("upper")
-                    && matches!(e.what, What::Note { .. })
-                    && there.0 < end - 0.02
-                    && there.1 > from + 0.02
-            });
-            let under = under.count();
-            if under > 0 {
-                wrong.push(format!(
-                    "bar {:.2}: {under} notes under the long sigh",
-                    from + 1.0
-                ));
+        let returns = a.scenes[last].from;
+        if *long > 0.3 && (a.scenes[last - 1].from..returns).contains(from) {
+            let under = |n: &(f64, f64)| n.0 < note.1 - 0.02 && n.1 > from + 0.02;
+            if beside.iter().any(under) {
+                wrong.push(format!("bar {:.2}: notes under the long sigh", from + 1.0));
             }
         }
     }
-    (at.len(), wrong)
+    for (k, s) in a.scenes.iter().enumerate() {
+        let within = |t: f64| (s.from..a.end(s)).contains(&t);
+        let here = || slides.iter().filter(|x| within(x.0));
+        let long = here().filter(|x| x.1 > 0.3).count();
+        let sighs = notes.iter().any(|n| within(n.0) && n.3);
+        let share = here().count() as f64 / s.bars;
+        if s.role != "close" && long != usize::from(s.role == "still" && sighs)
+            || k == last && !(0.25..=0.5).contains(&share)
+        {
+            let bar = s.from + 1.0;
+            wrong.push(format!(
+                "bar {bar}: {long} long slides, in {share:.2} of its bars"
+            ));
+        }
+    }
+    wrong
 }
 
 #[test]
-fn a_finger_slides_only_where_a_lament_falls() {
-    let (mut wrong, mut bowed, mut parted) = (Vec::new(), None, None);
-    for n in FORTY {
-        let page = page_as("black metal", "depressive", n).unwrap();
-        if !page.contains("bow-force") {
-            assert!(
-                !page.contains("(slide "),
-                "{n}: a guitar that slides as a bow"
-            );
-            continue;
-        }
-        let (_, faults) = slides(&piece_of("black metal", 0, page.clone()).unwrap());
-        wrong.extend(faults.into_iter().map(|w| format!("{n}: {w}")));
-        if page.contains("(out-of-its-way ") {
-            parted = Some(page.clone());
-        }
-        bowed = Some(page);
-    }
+fn a_lament_is_bowed_as_a_bow_would() {
+    let pages = FORTY.map(|n| page_as("black metal", "depressive", n).unwrap());
+    let pages: Vec<String> = pages.collect();
+    let asked = |page: &str| ill_bowed(&piece_of("black metal", 0, page.into()).unwrap());
+    let wrong: Vec<_> = pages
+        .iter()
+        .map(|p| asked(p))
+        .filter(|w| !w.is_empty())
+        .collect();
     assert!(wrong.is_empty(), "{wrong:#?}");
-    // At the end the tune upside down, its marks where they were: it slides up.
-    let page = bowed.expect("a lament with a bow");
+    let cellos = pages.iter().filter(|p| p.contains("(bow cello ")).count();
+    assert!((7..=20).contains(&cellos), "{cellos} cellos in forty songs");
+    // The tune upside down at the end, its marks where they were; and the other
+    // one playing on under the long sigh.
     let home = "(rewrite theme (back-to motif))";
-    let other = page.replacen(home, "(rewrite theme (back-to motif) turned-under)", 1);
-    assert_ne!(page, other);
-    let faults = piece_of("black metal", 0, other).map(|p| slides(&p).1);
-    assert!(
-        faults
-            .as_ref()
-            .is_ok_and(|f| f.iter().any(|w| w.contains("half steps"))),
-        "{faults:?}"
-    );
-    // The other one playing on under the long sigh.
-    let page = parted.expect("a bow with somebody beside it before all returns");
-    let other = page.replacen("(out-of-its-way fingers)", "fingers", 1);
-    assert_ne!(page, other);
-    let (_, faults) = slides(&piece_of("black metal", 0, other).unwrap());
-    assert!(
-        faults.iter().any(|w| w.contains("under the long sigh")),
-        "{faults:?}"
-    );
+    for (was, is, said) in [
+        (
+            home,
+            "(rewrite theme (back-to motif) turned-under)",
+            "half steps",
+        ),
+        ("(out-of-its-way fingers)", "fingers", "under the long sigh"),
+    ] {
+        let page = pages
+            .iter()
+            .find(|p| p.contains("(bow cello ") && p.contains(was));
+        let found = asked(&page.unwrap().replacen(was, is, 1));
+        assert!(found.iter().any(|w| w.contains(said)), "{was}: {found:?}");
+    }
 }
 
 /// Every time what is forgotten moves on, it is heard before it moves again:

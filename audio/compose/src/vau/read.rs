@@ -69,6 +69,14 @@ impl Node {
         }
     }
 
+    /// Something else in the same place.
+    pub fn saying(&self, form: Form) -> Node {
+        Node {
+            at: self.at.clone(),
+            form,
+        }
+    }
+
     /// The word a list starts with.
     pub fn head(&self) -> Option<&str> {
         self.list()?.first()?.word()

@@ -10,7 +10,7 @@
 
 use super::Listed;
 use super::{
-    AcidSynth, ChipDrums, Clavinet, FmSynth, Gabber, Grand, Hands, Harpsichord, ModelKit, Modelled, Nylon, PipePads,
+    AcidSynth, ChipDrums, Clavinet, FmSynth, Gabber, Grand, Hands, Harpsichord, ModelKit, Modelled, PipePads,
     PipePedal, Riser, Supersaws, Tines, Tonewheels, WaveSynth, gabber, modelled, riser,
 };
 use super::{
@@ -276,7 +276,7 @@ impl Entry for Own<Guitar> {
         self.kind
     }
     fn shape(&self) -> &'static str {
-        "strings: a string a note, a rig after it"
+        "strings: a string a note, an amp a take"
     }
     fn role(&self) -> Role {
         self.role
@@ -291,7 +291,7 @@ impl Entry for Own<Guitar> {
     }
     fn tour(&self, s: &mut SongBuilder, desk: &mut Desk, at: i64) -> Result<usize, String> {
         let level = authored(self.name)?;
-        let (g, sound) = guitar::rigged(s, self.recipe);
+        let g = s.add(self.recipe);
         let r = if self.role == Role::Bass { 28.0 } else { 40.0 };
         // (Chugs a sixteenth short with rests, a fifth let ring, an octave.)
         for (from, len, up) in [
@@ -304,7 +304,7 @@ impl Entry for Own<Guitar> {
         ] {
             s.note(g, note(at + from, len, Pick::at(r + up)).velocity(0.9));
         }
-        route(desk, s, sound, self.role, level);
+        route(desk, s, g.pair(), self.role, level);
         Ok(24)
     }
 }
@@ -496,7 +496,7 @@ pub fn catalogue() -> Vec<Box<dyn Entry>> {
         (Chip::new(*p), p.name, p.says, p.kind)
     }));
     all.extend(rows(struck::LUTE_PRESETS, "Lutes", |p| {
-        (Lutes::new(*p), p.name, p.says, p.kind())
+        (Lutes::new(*p), p.name, p.says, p.kind)
     }));
     all.extend(rows(struck::STRUCK_PRESETS, "Bars", |p| {
         (Bars::new(*p), p.name, p.says, p.kind)
@@ -523,10 +523,6 @@ pub fn catalogue() -> Vec<Box<dyn Entry>> {
     }));
     all.extend(rows([Harpsichord::new()], "Harpsichord", |h| {
         (h, Harpsichord::NAME, Harpsichord::SAYS, Role::Chords)
-    }));
-    all.extend(rows([Nylon::new()], "Nylon", |g| {
-        let says = "a Spanish guitar under the fingers: plucked, strummed, rasgueado, golpe";
-        (g, "nylon guitar", says, Role::Chords)
     }));
     all.extend(rows([ChipDrums::new()], "ChipDrums", |d| {
         let says = "8-bit console noise percussion: short thump, snare, ticks";

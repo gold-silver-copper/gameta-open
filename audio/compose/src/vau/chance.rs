@@ -124,17 +124,6 @@ pub fn changes(from: usize, rows: usize) -> String {
     out.join("|")
 }
 
-/// Per Nørgård's infinity series: a melody that holds itself at every speed
-/// (every second note of it is the whole of it upside down, every fourth
-/// the whole of it).
-pub fn infinity(n: u64) -> i64 {
-    let mut x = 0;
-    for k in (0..64 - n.leading_zeros()).rev() {
-        x = if n >> k & 1 == 1 { x + 1 } else { -x };
-    }
-    x
-}
-
 /// How far a choice is at least, in sixteenths of its range (round the ring),
 /// from where it was a song ago.
 const APART: u64 = 3;

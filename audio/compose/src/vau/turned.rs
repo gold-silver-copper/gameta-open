@@ -3,7 +3,7 @@
 //! their bounds and what they do stand on the instruments' own ports
 //! ([`synth::instruments::words`]): here they are said, and put on a line.
 
-use super::eval::{Eval, Here, R, Value, refused};
+use super::eval::{Blame, Eval, Here, R, Value};
 use super::music::{Event, Mark, Pull, What};
 use super::play::{Instrument, Player};
 use super::read::{Form, Node};
@@ -37,12 +37,10 @@ pub fn knobs(i: Instrument) -> Vec<&'static PortSpec> {
             Sound::Kit(k) => kit_knobs(k),
             Sound::Reel(..) => of::<node::Kit>(),
             Sound::Wub(_) | Sound::Formant(..) => of::<node::Wobble>(),
-            // (With no amp after it there is nothing to drive it into.)
-            Sound::Guitar(g) => {
-                let mut all = of::<node::Guitar>();
-                all.retain(|k| k.word != "drive" || g.patch.voicing.is_some());
-                all
-            }
+            Sound::Guitar(g) => of::<node::Guitar>()
+                .into_iter()
+                .filter(|k| g.turns(k.word))
+                .collect(),
             Sound::Cloud(_) => of::<node::Pad>(),
             Sound::Violin | Sound::Viola | Sound::Cello | Sound::Upright | Sound::BowedLow => {
                 of::<node::CellistPart>()
@@ -66,7 +64,6 @@ pub fn knobs(i: Instrument) -> Vec<&'static PortSpec> {
             Sound::SawPad | Sound::SawLead => of::<node::Supersaws>(),
             Sound::Koto | Sound::Hand(_) => of::<node::Hands>(),
             Sound::Wood(_) => of::<node::Woodwind>(),
-            Sound::Nylon => of::<node::Nylon>(),
             Sound::Sitar | Sound::Pluck => of::<node::FmSynth>(),
         },
     }
@@ -123,9 +120,8 @@ fn place(ev: &mut Eval, n: &Node, here: &Here) -> R<(f32, f32)> {
 /// nothing were said; round and round. `(shaped (bow-force 4) bowing music)`:
 /// each for four beats. Each is lit while it lasts.
 pub fn shaped(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
-    let [what, how, x @ ..] = x else {
-        return call.fault("(shaped bow-force (shape 0.6 1 1.6) music)");
-    };
+    let ([what, how], x) =
+        super::prims::leading(call, x, "(shaped bow-force (shape 0.6 1 1.6) music)")?;
     let (word, beats) = match what.list() {
         None => (what.word(), Q::bars(1)),
         Some([w, long]) => (w.word(), ev.num(long, here)?),
@@ -174,7 +170,7 @@ pub fn shaped(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
         }
         each.push((n, to));
     }
-    let long = beats.over(Q::bars(4)).map_err(|e| refused(call, e))?;
+    let long = beats.over(Q::bars(4)).blame(call)?;
     let mut at = Q::ZERO;
     let mut turn = each.iter().cycle();
     while at < m.len.0 {
@@ -182,7 +178,7 @@ pub fn shaped(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
             break;
         };
         ev.making(call, 1)?;
-        let end = at.plus(long).map_err(|e| refused(call, e))?;
+        let end = at.plus(long).blame(call)?;
         let what = match to {
             to if word == "mouth" => What::Sway {
                 period: Q::ZERO,
@@ -205,7 +201,7 @@ pub fn shaped(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
             line: None,
             pull: Pull::Free,
         };
-        let heard = whole.within(at, m.len.0).map_err(|e| refused(call, e))?;
+        let heard = whole.within(at, m.len.0).blame(call)?;
         m.events.extend(heard);
         at = end;
     }

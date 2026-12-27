@@ -60,12 +60,12 @@ pub(super) fn hit_named<F: Listed>(row: &F, name: &str) -> Option<F::Hit> {
         .map(|h| h.1)
 }
 
-/// The left side of a guitar through its rig playing each `(at, len, pitch,
+/// The left side of a guitar playing each `(at, len, pitch,
 /// velocity)` (frames), `frames` long.
-fn rigged(guitar: crate::instruments::node::Guitar, picks: &[(i64, i64, f32, f32)], frames: usize) -> Vec<f32> {
+fn guitar_playing(guitar: crate::instruments::node::Guitar, picks: &[(i64, i64, f32, f32)], frames: usize) -> Vec<f32> {
     let mut s = SongBuilder::new(map());
-    let (g, sound) = crate::instruments::node::guitar::rigged(&mut s, guitar);
-    s.output_pair(sound, [0, 1]);
+    let g = s.add(guitar);
+    s.output_pair(g.pair(), [0, 1]);
     for (k, (at, len, pitch, v)) in picks.iter().enumerate() {
         let pick = crate::instruments::node::Pick::at(*pitch);
         s.note(g, note(k as u32 + 1, *at, *len, pick).velocity(*v));
@@ -103,14 +103,14 @@ fn the_low_end_is_heard_where_it_is_written() {
         above(
             "bassgtr",
             n,
-            &rigged(bassgtr, &[(0, 24_000, n as f32, 0.9)], SECOND / 2),
+            &guitar_playing(bassgtr, &[(0, 24_000, n as f32, 0.9)], SECOND / 2),
         );
     }
 
     let thall = Guitar::with(guitar::THALL.patch);
     for low in [28.0, 30.0, 32.0] {
         let chugs: Vec<_> = (0..12).map(|k| (k * 7_200, 4_320, low, 0.9)).collect();
-        let x = rigged(thall, &chugs, 2 * SECOND);
+        let x = guitar_playing(thall, &chugs, 2 * SECOND);
         let db = bands(
             &x,
             &[
@@ -339,7 +339,7 @@ fn an_808_is_struck() {
 #[test]
 fn pitched_rows_are_heard_as_said() {
     // The dive.
-    use crate::instruments::node::{Band, Eights};
+    use crate::instruments::node::{Band, Eights, Lutes, struck::NYLON};
     dives(Eights::named("808 bass").unwrap(), "808 bass");
     dives(Band::named("reese bass").unwrap(), "reese bass");
     // The reese's width.
@@ -405,7 +405,7 @@ fn pitched_rows_are_heard_as_said() {
         "a triangle: second {second}, third {third}"
     );
     // The fingers.
-    let nylon = crate::instruments::node::Nylon::new();
+    let nylon = Lutes::new(NYLON);
     let bright = |hit: &str, v: f32| {
         let hit = hit_named(&nylon, hit).unwrap();
         let x = heard(&nylon, &[(0, 24_000, hit, v)], SECOND / 2);

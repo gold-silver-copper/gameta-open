@@ -529,8 +529,6 @@ pub enum Sound {
     Koto,
     /// A woodwind row (flute, bansuri, ney, clarinet, oboe).
     Wood(node::WoodPreset),
-    /// The nylon-string guitar.
-    Nylon,
     /// One of the hand-played instruments (kora, shakuhachi, steel pan).
     Hand(synth::instruments::Played),
     Sitar,

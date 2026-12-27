@@ -4,8 +4,7 @@
 //! holes ([`dsp::Wind`]: clarinet, oboe, flute, bansuri, ney, the gaida's
 //! chanter). One player blows each: mono.
 //!
-//! **Hit:** a [`Blow`]: a pitch and its breath (long, staccato, a swell, a
-//! slur, sung; a brass fall or rip; a woodwind's flutter or cut).
+//! **Hit:** a [`Blow`]: a pitch and its breath (long, staccato, a slur).
 //!
 //! **Ownership:** the shape's, mono: a new note takes the player over. A
 //! slurred note is legato: it carries on the breath and the tube moves to
@@ -31,28 +30,35 @@
 //! **Outputs:** one stereo pair (the instrument in the middle).
 
 use super::voices::{Family, Player, Tilt, Voices};
-use crate::instruments::{Family as Group, Kind as Role};
+use crate::instruments::Kind as Role;
 use crate::song::{Class, Db, Ratio, Seconds, Semitones, Shape};
-use dsp::{Blowing, BrassPatch, BrassTurns, Breath, Restore, WindPatch};
-use std::fmt::Debug;
+use dsp::{BrassPatch, BrassTurns, Breath, Restore, WindPatch};
 
-/// What a note of a brass or woodwind is: a pitch (MIDI) and its breath
-/// (the model's own: [`dsp::Breath`] for brass, [`dsp::Blowing`] for the
-/// woodwinds).
+/// What a note of a brass or woodwind is: a pitch (MIDI) and its breath.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub struct Blow<B> {
+pub struct Blow {
     pub pitch: f32,
-    pub breath: B,
+    pub breath: Breath,
+}
+
+impl Blow {
+    /// The strokes a player has.
+    fn strokes(pitch: f32) -> Vec<(&'static str, Blow)> {
+        [
+            ("long", Breath::Long),
+            ("staccato", Breath::Staccato),
+            ("slur", Breath::Slur),
+        ]
+        .map(|(name, breath)| (name, Blow { pitch, breath }))
+        .to_vec()
+    }
 }
 
 /// What both models are to a player.
 pub trait Tube: Restore + Send + 'static {
-    type Breath: Copy + PartialEq + Debug + Send + Sync + 'static;
-    /// The slur: a note carried on from the one before.
-    const SLUR: Self::Breath;
-    /// A note held `hold` samples (or until `let_go`), its gesture `span`
-    /// long (0: the hold), entered `age` samples in.
-    fn play(&mut self, breath: Self::Breath, hz: f32, vel: f32, gate: (u64, u64, u64));
+    /// A note held `hold` samples (or until `let_go`), entered `age` samples
+    /// in.
+    fn play(&mut self, breath: Breath, hz: f32, vel: f32, gate: (u64, u64));
     fn express(&mut self, breath: f32, embouchure: f32, vibrato: f32, ratio: f32);
     /// What its player does besides: the note's own values past those four,
     /// and the instrument's, each in its ports' order.
@@ -62,9 +68,7 @@ pub trait Tube: Restore + Send + 'static {
 }
 
 impl Tube for dsp::Brass {
-    type Breath = Breath;
-    const SLUR: Breath = Breath::Slur;
-    fn play(&mut self, breath: Breath, hz: f32, vel: f32, gate: (u64, u64, u64)) {
+    fn play(&mut self, breath: Breath, hz: f32, vel: f32, gate: (u64, u64)) {
         dsp::Brass::play_from(self, breath, hz, vel, gate);
     }
     fn express(&mut self, breath: f32, embouchure: f32, vibrato: f32, ratio: f32) {
@@ -108,9 +112,7 @@ impl Tube for dsp::Brass {
 }
 
 impl Tube for dsp::Wind {
-    type Breath = Blowing;
-    const SLUR: Blowing = Blowing::Slur;
-    fn play(&mut self, breath: Blowing, hz: f32, vel: f32, gate: (u64, u64, u64)) {
+    fn play(&mut self, breath: Breath, hz: f32, vel: f32, gate: (u64, u64)) {
         dsp::Wind::play_from(self, breath, hz, vel, gate);
     }
     fn express(&mut self, breath: f32, embouchure: f32, vibrato: f32, ratio: f32) {
@@ -140,7 +142,7 @@ pub struct BlowPlayer<T: Tube> {
     settings_count: usize,
     /// A note given and not yet blown: how it is tongued or slid to is its
     /// own, and known only with its first frame's values.
-    given: Option<(Blow<T::Breath>, f32, u64, u64)>,
+    given: Option<(Blow, f32, u64)>,
 }
 
 /// The most values a note has past the first four, and an instrument.
@@ -150,14 +152,14 @@ const SETTINGS: usize = 9;
 impl<T: Tube> BlowPlayer<T> {
     /// The note given, if any, blown now.
     fn blow(&mut self) {
-        let Some((hit, vel, span, elapsed)) = self.given.take() else {
+        let Some((hit, vel, elapsed)) = self.given.take() else {
             return;
         };
         // One breath, even if the written gates overlap. Letting go does
         // not advance the tube: a slur can still take that breath over.
         self.tube.let_go();
         self.tube
-            .play(hit.breath, dsp::hz(hit.pitch), vel, (HELD, span, elapsed));
+            .play(hit.breath, dsp::hz(hit.pitch), vel, (HELD, elapsed));
     }
 
     /// Its tube told what its player does besides the notes.
@@ -181,10 +183,10 @@ fn kept(new: &[f32], old: &mut [f32], count: &mut usize) -> bool {
 }
 
 impl<T: Tube> Player for BlowPlayer<T> {
-    type Hit = Blow<T::Breath>;
+    type Hit = Blow;
 
-    fn start(&mut self, hit: &Blow<T::Breath>, vel: f32, span: u64, elapsed: u64) {
-        self.given = Some((*hit, vel, span, elapsed));
+    fn start(&mut self, hit: &Blow, vel: f32, _span: u64, elapsed: u64) {
+        self.given = Some((*hit, vel, elapsed));
     }
 
     fn release(&mut self) {
@@ -270,22 +272,11 @@ pub const TUBA: BrassPreset = BrassPreset {
 
 pub const BRASS_PRESETS: &[BrassPreset] = &[HORN, TRUMPET, TROMBONE, TUBA];
 
-impl BrassPreset {
-    pub fn named(name: &str) -> Option<&'static BrassPreset> {
-        BRASS_PRESETS.iter().find(|p| p.name == name)
-    }
-
-    pub fn family(&self) -> Group {
-        Group::Brass
-    }
-}
-
-/// A woodwind row: its name, family, band role, description and
+/// A woodwind row: its name, band role, description and
 /// instrument.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct WoodPreset {
     pub name: &'static str,
-    pub family: Group,
     pub kind: Role,
     pub says: &'static str,
     pub patch: WindPatch,
@@ -293,54 +284,42 @@ pub struct WoodPreset {
 
 pub const CLARINET: WoodPreset = WoodPreset {
     name: "clarinet",
-    family: Group::Reed,
     kind: Role::Lead,
     says: "one reed on a straight tube: hollow and dark low down",
     patch: WindPatch::CLARINET,
 };
 pub const OBOE: WoodPreset = WoodPreset {
     name: "oboe",
-    family: Group::Reed,
     kind: Role::Lead,
     says: "two reeds on a narrow cone: nasal, bright, it carries",
     patch: WindPatch::OBOE,
 };
 pub const FLUTE: WoodPreset = WoodPreset {
     name: "flute",
-    family: Group::Flute,
     kind: Role::Lead,
     says: "breath across a hole: pure and soft low, bright high",
     patch: WindPatch::FLUTE,
 };
 pub const BANSURI: WoodPreset = WoodPreset {
     name: "bansuri",
-    family: Group::Flute,
     kind: Role::Lead,
     says: "an Indian bamboo flute blown across: warm and breathy",
     patch: WindPatch::BANSURI,
 };
 pub const NEY: WoodPreset = WoodPreset {
     name: "ney",
-    family: Group::Flute,
     kind: Role::Lead,
     says: "a Middle Eastern cane flute blown over its rim: mostly air",
     patch: WindPatch::NEY,
 };
 pub const GAIDA: WoodPreset = WoodPreset {
     name: "gaida",
-    family: Group::Reed,
     kind: Role::Lead,
     says: "a Balkan bagpipe's chanter: nasal, never stops for breath",
     patch: WindPatch::CHANTER,
 };
 
 pub const WOOD_PRESETS: &[WoodPreset] = &[CLARINET, OBOE, FLUTE, BANSURI, NEY, GAIDA];
-
-impl WoodPreset {
-    pub fn named(name: &str) -> Option<&'static WoodPreset> {
-        WOOD_PRESETS.iter().find(|p| p.name == name)
-    }
-}
 
 /// A brass node: a row, its breath's noise from `seed`.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -356,10 +335,6 @@ impl Brass {
             seed: 0xB2A5,
         }
     }
-
-    pub fn named(name: &str) -> Option<Brass> {
-        BrassPreset::named(name).map(|p| Brass::new(*p))
-    }
 }
 
 /// A woodwind node: a row, its breath's noise from `seed`.
@@ -373,17 +348,13 @@ impl Woodwind {
     pub fn new(preset: WoodPreset) -> Woodwind {
         Woodwind { preset, seed: 0x3D }
     }
-
-    pub fn named(name: &str) -> Option<Woodwind> {
-        WoodPreset::named(name).map(|p| Woodwind::new(*p))
-    }
 }
 
 /// A breath ending, a tube ringing out: what a note sounds after its `Off`.
 const TAIL: u32 = 96_000;
 
 crate::song::kind!(Brass {
-    hit: Blow<Breath>,
+    hit: Blow,
     ports: {
         PITCH: Semitones = Held(-2.0, 2.0, 0.0) [Pitch],
         GAIN: Db = Held(-60.0, 12.0, 0.0) [Gain],
@@ -421,7 +392,7 @@ crate::song::kind!(Brass {
 });
 
 crate::song::kind!(Woodwind {
-    hit: Blow<Blowing>,
+    hit: Blow,
     ports: {
         PITCH: Semitones = Held(-2.0, 2.0, 0.0) [Pitch],
         GAIN: Db = Held(-60.0, 12.0, 0.0) [Gain],
@@ -472,23 +443,12 @@ impl Family for Brass {
         player(dsp::Brass::new(rate, self.preset.patch, self.seed), rate)
     }
 
-    fn legato(&self, hit: &Blow<Breath>) -> bool {
-        hit.breath == dsp::Brass::SLUR
+    fn legato(&self, hit: &Blow) -> bool {
+        hit.breath == Breath::Slur
     }
 
-    fn hits(&self, pitch: f32) -> Vec<(&'static str, Blow<Breath>)> {
-        [
-            ("long", Breath::Long),
-            ("staccato", Breath::Staccato),
-            ("swell", Breath::Swell),
-            ("fall", Breath::Fall),
-            ("rip", Breath::Rip),
-            ("slur", Breath::Slur),
-            ("sung", Breath::Sung),
-        ]
-        .into_iter()
-        .map(|(n, breath)| (n, Blow { pitch, breath }))
-        .collect()
+    fn hits(&self, pitch: f32) -> Vec<(&'static str, Blow)> {
+        Blow::strokes(pitch)
     }
 
     fn range(&self) -> (f32, f32) {
@@ -510,23 +470,12 @@ impl Family for Woodwind {
         player(dsp::Wind::new(rate, self.preset.patch, self.seed), rate)
     }
 
-    fn legato(&self, hit: &Blow<Blowing>) -> bool {
-        hit.breath == dsp::Wind::SLUR
+    fn legato(&self, hit: &Blow) -> bool {
+        hit.breath == Breath::Slur
     }
 
-    fn hits(&self, pitch: f32) -> Vec<(&'static str, Blow<Blowing>)> {
-        [
-            ("long", Blowing::Long),
-            ("staccato", Blowing::Staccato),
-            ("swell", Blowing::Swell),
-            ("slur", Blowing::Slur),
-            ("sung", Blowing::Sung),
-            ("flutter", Blowing::Flutter),
-            ("cut", Blowing::Cut),
-        ]
-        .into_iter()
-        .map(|(n, breath)| (n, Blow { pitch, breath }))
-        .collect()
+    fn hits(&self, pitch: f32) -> Vec<(&'static str, Blow)> {
+        Blow::strokes(pitch)
     }
 
     fn range(&self) -> (f32, f32) {
