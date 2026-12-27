@@ -393,10 +393,7 @@ pub struct Tonewheels {
     /// Samples its motor has turned.
     clock: u64,
     keys: [Key; KEYS],
-    /// How many of them it may hold.
-    hands: usize,
     pressed: u64,
-    steals: usize,
     drawn: Drawn,
     /// Its drawbars and its drive as factors, and as they are now.
     to_bars: [f32; BARS],
@@ -442,11 +439,6 @@ pub struct Tonewheels {
 
 impl Tonewheels {
     pub fn new(rate: f32, seed: u32) -> Tonewheels {
-        Tonewheels::keyed(rate, seed, KEYS)
-    }
-
-    /// One that holds `keys` at once (1 to [`KEYS`]).
-    pub fn keyed(rate: f32, seed: u32, keys: usize) -> Tonewheels {
         let rate = tube::rate(rate);
         let half = std::f32::consts::FRAC_1_SQRT_2;
         let leaks = LEAKY.map(|n| (own(seed, n as u32, 3), (wheel(n) / f64::from(rate)) as f32));
@@ -455,9 +447,7 @@ impl Tonewheels {
             seed,
             clock: 0,
             keys: [Key::STILL; KEYS],
-            hands: keys.clamp(1, KEYS),
             pressed: 0,
-            steals: 0,
             drawn: Drawn::JAZZ,
             to_bars: Drawn::JAZZ.bars.map(loud),
             to_drive: (1.0, 1.0),
@@ -531,18 +521,14 @@ impl Tonewheels {
         }
         self.fresh = false;
         self.pressed += 1;
-        let hands = self.hands;
-        let quiet = self.keys.iter().take(hands).position(|k| !k.sounds());
+        let quiet = self.keys.iter().position(|k| !k.sounds());
         let oldest = || {
-            let all = self.keys.iter().take(hands).enumerate();
+            let all = self.keys.iter().enumerate();
             all.min_by_key(|(_, k)| (k.held, k.age)).map(|(k, _)| k)
         };
         let Some(at) = quiet.or_else(oldest) else {
             return false;
         };
-        if self.keys.get(at).is_some_and(|k| k.held) {
-            self.steals += 1;
-        }
         let vel = if vel.is_finite() {
             vel.clamp(0.0, 1.0)
         } else {
@@ -663,11 +649,6 @@ impl Tonewheels {
     /// How fast the horn and the drum turn (Hz).
     pub fn speeds(&self) -> (f32, f32) {
         (self.horn.speed, self.drum.speed)
-    }
-
-    /// Keys taken from under a hand since the last call.
-    pub fn steals(&mut self) -> usize {
-        std::mem::take(&mut self.steals)
     }
 
     /// Every key up, at once.
@@ -834,9 +815,7 @@ crate::restore_fields!(Tonewheels {
     seed,
     clock,
     keys,
-    hands,
     pressed,
-    steals,
     drawn,
     to_bars,
     to_drive,

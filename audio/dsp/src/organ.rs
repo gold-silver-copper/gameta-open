@@ -876,10 +876,6 @@ pub struct Organ {
     acts: f32,
     acted: (f32, f32),
     push: f32,
-    /// Max simultaneous held notes (for pool stealing) and steals since
-    /// last read.
-    hand: usize,
-    steals: u32,
     /// One-pole coefficient for per-pipe tilt at 1500 Hz.
     tilt_a: f32,
 }
@@ -931,18 +927,17 @@ impl Organ {
         Organ::keyed(rate, registration, NOTES)
     }
 
-    /// An organ sized for at least `notes` simultaneous keys (`hand`).
+    /// An organ sized for at least `notes` keys at once.
     /// Nothing allocates after this.
     pub fn keyed(rate: f32, registration: Registration, notes: usize) -> Organ {
         let rate = tube::rate(rate);
-        let hand = notes.max(1);
         let longest = registration
             .stops
             .iter()
             .map(|s| s.feet)
             .fold(8.0, f32::max);
         let lowest = crate::hz(registration.low) * 8.0 / longest;
-        let count = (registration.stops.len() * hand.max(NOTES)).max(1);
+        let count = (registration.stops.len() * notes.max(NOTES)).max(1);
         let mut drawn_out = [1.0; STOPS];
         for (d, stop) in drawn_out.iter_mut().zip(registration.stops) {
             *d = stop.drawn;
@@ -983,8 +978,6 @@ impl Organ {
             acts: (-1.0 / (ACTION.1 * rate)).exp(),
             acted: (0.0, 0.0),
             push: 1.0,
-            hand,
-            steals: 0,
             tilt_a: pole(rate, 1_500.0),
         }
     }
@@ -1101,11 +1094,6 @@ impl Organ {
                 self.live.push(k);
             }
         }
-    }
-
-    /// Steals counted since the last call.
-    pub fn steals(&mut self) -> u32 {
-        std::mem::take(&mut self.steals)
     }
 
     /// Whether every pipe is silent and no key is held.
@@ -1301,45 +1289,6 @@ impl Organ {
         let (pipe_push, pipe_gain, pipe_timbre) = expression((pitch_semi, gain, timbre));
         if !self.pipes.is_empty() && !self.registration.stops.is_empty() {
             self.acted.0 = self.acted.0.max(ACTION.0 * self.loft.knock);
-        }
-        // Enforce pool limit across distinct held owners on other keys.
-        if owner.is_some() {
-            loop {
-                let mut distinct = 0usize;
-                let mut oldest: Option<(u64, u64)> = None;
-                for i in 0..self.pipes.len() {
-                    let Some(p) = self.pipes.get(i) else {
-                        continue;
-                    };
-                    let Some(o) = p.owner.filter(|_| p.hold > 0 && p.key != key) else {
-                        continue;
-                    };
-                    let seen = self.pipes.get(..i).is_some_and(|pre| {
-                        pre.iter()
-                            .any(|q| q.owner == Some(o) && q.hold > 0 && q.key != key)
-                    });
-                    if !seen {
-                        distinct += 1;
-                        if oldest.is_none_or(|(a, _)| p.age < a) {
-                            oldest = Some((p.age, o));
-                        }
-                    }
-                }
-                if distinct < self.hand {
-                    break;
-                }
-                let Some((_, victim)) = oldest else {
-                    break;
-                };
-                let sounding = self
-                    .pipes
-                    .iter()
-                    .any(|p| p.owner == Some(victim) && p.sounds());
-                if sounding {
-                    self.steals = self.steals.saturating_add(1);
-                }
-                self.release_note(victim);
-            }
         }
         if touch == Press::Swell {
             // The box is shut for the note's start and open two thirds
@@ -1627,8 +1576,6 @@ crate::restore_fields!(Organ {
     acts,
     acted,
     push,
-    hand,
-    steals,
     tilt_a
 });
 crate::restore_fields!(Pipe {

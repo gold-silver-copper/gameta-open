@@ -574,7 +574,6 @@ pub struct Piano {
     /// How it is set, and how far the pedal is down now (by hand or by a
     /// pedalled note).
     stand: Stand,
-    steals: usize,
     down: f32,
     sympathy: Vec<KsString>,
     sympathy_freq: [f32; SYMPATHY],
@@ -644,7 +643,6 @@ impl Piano {
             rate,
             keys,
             stand: Stand::PLAIN,
-            steals: 0,
             down: 0.0,
             sympathy,
             sympathy_freq,
@@ -715,8 +713,6 @@ impl Piano {
             return false;
         };
         let same = key.count > 0 && (key.note - note).abs() < 0.01;
-        // (A key another note holds down, taken for this one.)
-        self.steals += usize::from(!same && key.hold > 0 && key.sounds());
         if !same {
             for string in &mut key.strings {
                 string.silence();
@@ -882,11 +878,6 @@ impl Piano {
         self.stand.pedal == 0.0
             && self.level() < 1e-6
             && !self.keys.iter().any(|k| k.owner.is_some() && k.hold > 0)
-    }
-
-    /// Keys taken from under a hand since the last call.
-    pub fn steals(&mut self) -> usize {
-        std::mem::take(&mut self.steals)
     }
 
     /// `owner`'s key comes up (if it still has one: a key taken by another
@@ -1206,7 +1197,6 @@ crate::restore_fields!(Piano {
     rate,
     keys,
     stand,
-    steals,
     down,
     sympathy,
     sympathy_freq,

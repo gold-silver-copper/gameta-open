@@ -67,7 +67,7 @@ crate::song::kind!(Harpsichord {
         ..Shape::default()
     },
     make: |h, prep| {
-        Whole::new(dsp::Harpsichord::new(prep.rate as f32, h.seed).handed(prep.pool))
+        Whole::new(dsp::Harpsichord::new(prep.rate as f32, h.seed), prep.pool)
     },
     playable: |k| k.pitch.is_finite() && (0.0..=127.0).contains(&k.pitch),
     plays: |_, k| {
@@ -101,6 +101,10 @@ impl Listed for Harpsichord {
 
 impl Instrument for dsp::Harpsichord {
     type Hit = Keyed;
+
+    fn key(hit: &Self::Hit) -> Option<i32> {
+        Some(hit.pitch.round() as i32)
+    }
 
     fn turn(&mut self, cx: &Run<'_>) {
         let at = |port: Port<Harpsichord, Ratio>| cx.value(port).at(0);
@@ -144,9 +148,5 @@ impl Instrument for dsp::Harpsichord {
 
     fn silent(&self) -> bool {
         self.quiet()
-    }
-
-    fn stolen(&mut self) -> usize {
-        self.steals()
     }
 }

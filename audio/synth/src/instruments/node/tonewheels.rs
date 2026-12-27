@@ -78,7 +78,7 @@ crate::song::kind!(Tonewheels {
         ..Shape::default()
     },
     make: |t, prep| {
-        Whole::new(dsp::Tonewheels::keyed(prep.rate as f32, t.seed, prep.pool))
+        Whole::new(dsp::Tonewheels::new(prep.rate as f32, t.seed), prep.pool)
     },
     playable: |t| t.pitch.is_finite() && (0.0..=127.0).contains(&t.pitch),
     plays: |_, t| (RANGE.0..=RANGE.1).contains(&t.pitch),
@@ -156,9 +156,5 @@ impl Instrument for dsp::Tonewheels {
 
     fn silent(&self) -> bool {
         self.quiet()
-    }
-
-    fn stolen(&mut self) -> usize {
-        self.steals()
     }
 }

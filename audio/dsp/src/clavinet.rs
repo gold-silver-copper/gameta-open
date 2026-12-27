@@ -168,7 +168,6 @@ struct Key {
     live: bool,
     owner: Option<u64>,
     down: bool,
-    when: u64,
     bend: f32,
     gain: f32,
     tilt: f32,
@@ -207,7 +206,6 @@ impl Key {
             live: false,
             owner: None,
             down: false,
-            when: 0,
             bend: 0.0,
             gain: 1.0,
             tilt: 0.0,
@@ -284,10 +282,6 @@ impl Key {
 pub struct Clavinet {
     rate: f32,
     keys: Vec<Key>,
-    /// How many keys it is played with at once, and who was taken from.
-    hands: usize,
-    pressed: u64,
-    steals: usize,
     panel: Panel,
     /// What of it glides: the pickups, the drive and what evens it, the bottom
     /// and the top.
@@ -308,11 +302,6 @@ pub struct Clavinet {
 
 impl Clavinet {
     pub fn new(rate: f32, seed: u32) -> Clavinet {
-        Clavinet::handed(rate, seed, KEYS)
-    }
-
-    /// One on which `hands` keys are held at once at most.
-    pub fn handed(rate: f32, seed: u32, hands: usize) -> Clavinet {
         let rate = crate::tube::rate(rate);
         let d = Panel::PLAIN;
         let now = [d.thin, d.round, 1.0, 1.0, 1.0, 1.0];
@@ -321,9 +310,6 @@ impl Clavinet {
             keys: (0..KEYS)
                 .map(|k| Key::new(rate, RANGE.0 + k as f32, seed))
                 .collect(),
-            hands: hands.clamp(1, KEYS),
-            pressed: 0,
-            steals: 0,
             panel: d,
             now,
             to: now,
@@ -379,13 +365,9 @@ impl Clavinet {
         }
         let (rate, panel) = (self.rate, self.panel);
         let at = (note - RANGE.0).round().max(0.0) as usize;
-        self.frees(at);
-        self.pressed += 1;
-        let when = self.pressed;
         let Some(key) = self.keys.get_mut(at) else {
             return false;
         };
-        key.when = when;
         (key.owner, key.down, key.live) = (Some(owner), true, true);
         (key.bend, key.gain, key.tilt) = (0.0, 1.0, 0.0);
         let hammer = held(how.hammer, 0.25, 4.0, 1.0);
@@ -408,26 +390,6 @@ impl Clavinet {
         self.knock.0 = self.knock.0.max(KNOCK.0 * vel * panel.knock);
         self.silent = false;
         true
-    }
-
-    /// The oldest key comes up where as many are down as there are hands for,
-    /// if the key about to be played is not one of them.
-    fn frees(&mut self, at: usize) {
-        let down = self.keys.iter().filter(|k| k.down).count();
-        if down < self.hands || self.keys.get(at).is_none_or(|k| k.down) {
-            return;
-        }
-        let of = self.panel;
-        let held = self.keys.iter_mut().filter(|k| k.down);
-        if let Some(key) = held.min_by_key(|k| k.when) {
-            key.up(&of);
-            self.steals += 1;
-        }
-    }
-
-    /// Keys taken from under a hand since the last call.
-    pub fn steals(&mut self) -> usize {
-        std::mem::take(&mut self.steals)
     }
 
     /// The key `owner` holds comes up. True if there is one.
@@ -551,7 +513,6 @@ crate::restore_fields!(Key {
     live,
     owner,
     down,
-    when,
     bend,
     gain,
     tilt,
@@ -560,9 +521,6 @@ crate::restore_fields!(Key {
 crate::restore_fields!(Clavinet {
     rate,
     keys,
-    hands,
-    pressed,
-    steals,
     panel,
     now,
     to,

@@ -137,7 +137,7 @@ crate::song::kind!(Tines {
     make: |t, prep| {
         let own = t.preset.setup;
         let piano = dsp::Tines::new(prep.rate as f32, own, t.seed);
-        Whole::new(Stage { piano, own })
+        Whole::new(Stage { piano, own }, prep.pool)
     },
     playable: |k| k.pitch.is_finite() && (0.0..=127.0).contains(&k.pitch),
     plays: |_, k| (RANGE.0..=RANGE.1).contains(&k.pitch) && k.touch != Touch::UnaCorda,
@@ -212,6 +212,10 @@ impl Stage {
 
 impl Instrument for Stage {
     type Hit = Keyed;
+
+    fn key(hit: &Self::Hit) -> Option<i32> {
+        Some(hit.pitch.round() as i32)
+    }
 
     fn turn(&mut self, cx: &Run<'_>) {
         self.piano.set(self.setup(cx));

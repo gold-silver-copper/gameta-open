@@ -76,7 +76,7 @@ crate::song::kind!(Grand {
         class: Class::Voice,
         ..Shape::default()
     },
-    make: |g, prep| Whole::new(Piano::keyed(prep.rate as f32, g.seed, prep.pool)),
+    make: |g, prep| Whole::new(Piano::keyed(prep.rate as f32, g.seed, prep.pool), prep.pool),
     playable: |k| k.pitch.is_finite() && (0.0..=127.0).contains(&k.pitch),
     plays: |_, k| (RANGE.0..=RANGE.1).contains(&k.pitch),
 });
@@ -107,6 +107,11 @@ impl Listed for Grand {
 
 impl Instrument for Piano {
     type Hit = Keyed;
+
+    fn key(hit: &Self::Hit) -> Option<i32> {
+        // (Strings a hundredth of a semitone apart are not the same ones.)
+        Some((hit.pitch * 100.0).round() as i32)
+    }
 
     fn turn(&mut self, cx: &Run<'_>) {
         let at = |port: Port<Grand, Ratio>| cx.value(port).at(0);
@@ -148,10 +153,6 @@ impl Instrument for Piano {
 
     fn silent(&self) -> bool {
         self.quiet()
-    }
-
-    fn stolen(&mut self) -> usize {
-        self.steals()
     }
 }
 

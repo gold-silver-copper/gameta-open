@@ -6,6 +6,10 @@
 //!   events as the engine orders them, then every held note's own values, then
 //!   the sound.
 //! - **Off:** a note's values on its last frame are its release's.
+//! - **Hands:** as many notes are held as the song's pool has: one more, and
+//!   the oldest is let go (a steal, counted). A note on a key that is held
+//!   takes that key over (no steal), and the one before it is no one's.
+//! - **No velocity, no note:** nothing is touched.
 //! - **Honest dormancy, reset in place:** silent under [`SETTLE_LEVEL`] for
 //!   [`SETTLE_FRAMES`], it is put back as made and sleeps till a note or a
 //!   setting (a pedal) wakes it.
@@ -32,6 +36,11 @@ pub(crate) trait Instrument: Restore + Clone + Send + 'static {
     /// What is set on all of it, sounding or not.
     fn turn(&mut self, _cx: &Run<'_>) {}
     fn strike(&mut self, cx: &Run<'_>, hit: &Self::Hit, on: On);
+    /// The key (its pipes, its strings) `hit` is played on, where a note of the
+    /// same key is the same thing sounding.
+    fn key(_hit: &Self::Hit) -> Option<i32> {
+        None
+    }
     /// `occ`'s own values at frame `at` given it, and then let go.
     fn release(&mut self, cx: &Run<'_>, occ: Occurrence, at: usize);
     /// Every held note's own values at frame `at`.
@@ -39,10 +48,6 @@ pub(crate) trait Instrument: Restore + Clone + Send + 'static {
     fn frame(&mut self) -> (f32, f32);
     /// Whether nothing of it sounds, is held or could be heard to begin.
     fn silent(&self) -> bool;
-    /// Notes taken from under a hand since the last call.
-    fn stolen(&mut self) -> usize {
-        0
-    }
 }
 
 /// A note's own bend (semitones), level (a factor) and tilt at frame `at`, of
@@ -58,6 +63,9 @@ pub(crate) fn shade<K>(cx: &Run<'_>, occ: Occurrence, at: usize) -> (f32, f32, f
 pub(crate) struct Whole<I> {
     it: I,
     made: I,
+    /// The notes held, oldest first, and their keys; at most so many.
+    held: Vec<(Occurrence, Option<i32>)>,
+    hands: usize,
     /// Frames it has been silent, and whether it is as made.
     silent: u32,
     settled: bool,
@@ -65,10 +73,12 @@ pub(crate) struct Whole<I> {
 }
 
 impl<I: Instrument> Whole<I> {
-    pub(crate) fn new(it: I) -> Whole<I> {
+    pub(crate) fn new(it: I, hands: usize) -> Whole<I> {
         Whole {
             made: it.clone(),
             it,
+            held: Vec::with_capacity(hands.max(1)),
+            hands: hands.max(1),
             silent: 0,
             settled: true,
             out: Outs::new(),
@@ -79,6 +89,7 @@ impl<I: Instrument> Whole<I> {
 impl<I: Instrument> Node for Whole<I> {
     fn reset(&mut self) {
         self.it.restore(&self.made);
+        self.held.clear();
         (self.silent, self.settled) = (0, true);
     }
 
@@ -94,7 +105,7 @@ impl<I: Instrument> Node for Whole<I> {
                         velocity,
                         elapsed,
                         span,
-                    } => {
+                    } if velocity > 0.0 => {
                         if let Some(hit) = cx.hit::<I::Hit>(hit) {
                             let on = On {
                                 occ: e.occ,
@@ -103,12 +114,25 @@ impl<I: Instrument> Node for Whole<I> {
                                 span,
                                 elapsed,
                             };
+                            let key = I::key(hit);
+                            self.held.retain(|h| key.is_none() || h.1 != key);
+                            if self.held.len() >= self.hands {
+                                let (oldest, _) = self.held.remove(0);
+                                self.it.release(cx, oldest, at);
+                                cx.steal();
+                            }
+                            self.held.push((e.occ, key));
                             self.it.strike(cx, hit, on);
                             self.settled = false;
                         }
                     }
-                    What::Off => self.it.release(cx, e.occ, at),
-                    What::Onset { .. } => {}
+                    What::Off => {
+                        if let Some(k) = self.held.iter().position(|h| h.0 == e.occ) {
+                            self.held.remove(k);
+                            self.it.release(cx, e.occ, at);
+                        }
+                    }
+                    What::On { .. } | What::Onset { .. } => {}
                 }
             }
             let (mut l, mut r) = (0.0, 0.0);
@@ -124,9 +148,6 @@ impl<I: Instrument> Node for Whole<I> {
             }
             self.out.put(0, at, l);
             self.out.put(1, at, r);
-        }
-        for _ in 0..self.it.stolen() {
-            cx.steal();
         }
         self.out.send(cx);
         if self.settled {

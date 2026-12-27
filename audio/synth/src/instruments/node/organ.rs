@@ -145,7 +145,8 @@ macro_rules! organ_kind {
                 ..Shape::default()
             },
             make: |p, prep| {
-                Whole::new(dsp::Organ::keyed(prep.rate as f32, p.preset.registration, prep.pool))
+                let organ = dsp::Organ::keyed(prep.rate as f32, p.preset.registration, prep.pool);
+                Whole::new(organ, prep.pool)
             },
             playable: |k| k.pitch.is_finite() && (0.0..=127.0).contains(&k.pitch),
             plays: |p, k| (p.preset.registration.low..=p.preset.registration.top).contains(&k.pitch),
@@ -192,6 +193,10 @@ organ_kind!(PipePedal, ORGAN_PEDAL, "The organ's pedal ([`ORGAN_PEDAL`]): three 
 /// (The three kinds have their first ports alike, so one's names are all's.)
 impl Instrument for dsp::Organ {
     type Hit = Key;
+
+    fn key(hit: &Self::Hit) -> Option<i32> {
+        Some(hit.pitch.round() as i32)
+    }
 
     fn turn(&mut self, cx: &Run<'_>) {
         let at = |port: Port<Pipes, Ratio>| cx.value(port).at(0);
@@ -240,9 +245,5 @@ impl Instrument for dsp::Organ {
 
     fn silent(&self) -> bool {
         self.quiet()
-    }
-
-    fn stolen(&mut self) -> usize {
-        self.steals() as usize
     }
 }
