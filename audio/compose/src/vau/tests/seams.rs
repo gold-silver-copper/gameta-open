@@ -1550,7 +1550,6 @@ joined! {
     tide: ("living", "tide"),
     hammer: ("living", "hammer"),
     engine: ("living", "engine"),
-    stumble: ("living", "stumble"),
     atlanta: ("trap", "atlanta"),
     war: ("breakcore", "war"),
     gaze: ("breakcore", "gaze"),
