@@ -81,7 +81,7 @@ fn songs_side_by_side_have_other_sounds_and_a_song_its_own() {
         .map(|n| write_as("dubstep", "brostep", n).unwrap())
         .collect();
     assert_eq!(pages[3], write_as("dubstep", "brostep", 3).unwrap());
-    for (word, long) in [("drive", 11.0), ("fold", 0.45), ("throat", 0.7)] {
+    for (word, long) in [("drive", 7.0), ("spread", 1.3)] {
         let all: Vec<f64> = pages.iter().map(|p| of(p, "growl", word)[0]).collect();
         for (n, w) in all.windows(2).enumerate() {
             // (Dealt round a ring: one end of a range lies beside the other.)
@@ -107,9 +107,9 @@ fn a_page_keeps_what_it_says_itself() {
         let fold = of(&made, "growl", "fold")[0];
         assert!((0.1..=0.2).contains(&fold), "{made}");
         folds.insert((100.0 * fold) as i64);
-        assert_eq!(of(&made, "growl", "throat").len(), 1, "{made}");
+        assert_eq!(of(&made, "growl", "spread").len(), 1, "{made}");
         let then = &made[made.find("(then full").unwrap()..];
-        assert!(then.contains("(fold") && then.contains("(throat"), "{made}");
+        assert!(then.contains("(fold") && then.contains("(spread"), "{made}");
         assert!(!then.contains("(drive"), "{made}");
         assert!(made.contains("(tape kit (tape 90 0.2))"), "{made}");
     }
@@ -171,6 +171,7 @@ fn riffs(word: &str, chair: Kind, numbers: impl Iterator<Item = u64>) -> Vec<Vec
         (Instrument::Sound(Sound::Wub(_) | Sound::Formant(..)), _) => {
             "(wobbled 4 (low (low (tune (1 1) (1 1) (5 1) (4 1)))))"
         }
+        (Instrument::Noise(_), _) => "(rise 1)",
         (Instrument::Gabber(_), _) => "(grid (kick \"X---X---X---X---\"))",
         (_, Kind::Bass) => "(low (low (tune (1 1) (5 1/2) (4 1/2) (1 1) (3 1))))",
         (_, Kind::Drums) => {
