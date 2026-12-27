@@ -1218,6 +1218,9 @@ fn the(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
         Some("now") => w.now,
         // (Beats a minute: what tells a rhythm from a pitch.)
         Some("bpm") => Q::bars(i64::from(ev.song.bpm)),
+        Some("swing") => Q::bars((100.0 * ev.song.swing).round() as i64)
+            .over(Q::bars(100))
+            .map_err(|e| refused(call, e))?,
         // (How much of a bar this song keeps of four beats.)
         Some("meter") => ev.song.meter,
         Some("round") => Q::bars(w.round),
