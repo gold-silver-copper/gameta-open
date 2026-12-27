@@ -324,14 +324,15 @@ impl Plan {
                     return Ok(Step::Ahead(written));
                 }
             }
+            let step = handed.map_or(Step::More, |(at, pace)| {
+                let needed = takes.needed(at.elapsed().as_secs_f64(), SPARE);
+                Step::Rest(pace.rest(turn, needed))
+            });
             if through && let Some(Ahead { takes, .. }) = self.ahead.take() {
                 takes.keep(tapes);
                 return Ok(Step::Through);
             }
-            return Ok(handed.map_or(Step::More, |(at, pace)| {
-                let needed = takes.needed(at.elapsed().as_secs_f64(), SPARE);
-                Step::Rest(pace.rest(turn, needed))
-            }));
+            return Ok(step);
         }
         let mut takes = (self.takes.take()).unwrap_or_else(|| tapes.prepare(&self.piece.score));
         if page && !takes.through() {
