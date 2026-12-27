@@ -1200,10 +1200,7 @@ fn one_choice_does_not_tie_another() {
 #[test]
 fn nobody_sits_in_two_chairs() {
     for genre in GENRES {
-        // (Dungeon synth sends for another where one cannot reach: in the old
-        // book he had a chair already in 11 of 800.)
-        let many = if genre == "dungeon synth" { 800 } else { 40 };
-        for n in 0..many {
+        for n in 0..40 {
             let mut who: Vec<String> = instruments_of(genre, n).into_iter().map(|p| p.1).collect();
             who.retain(|w| {
                 !matches!(
@@ -1223,6 +1220,22 @@ fn nobody_sits_in_two_chairs() {
             assert_eq!(who.len(), all, "{genre} {n}: {who:?}");
         }
     }
+}
+
+/// Dungeon synth sends for another where one cannot reach: he is hired too.
+#[test]
+fn who_stands_in_for_another_has_no_other_chair() {
+    let mut twice = Vec::new();
+    for n in 0..800 {
+        let mut who: Vec<String> = (instruments_of("dungeon synth", n).into_iter())
+            .map(|p| p.1)
+            .collect();
+        who.sort();
+        if who.windows(2).any(|w| w[0] == w[1]) {
+            twice.push(format!("{n}: {who:?}"));
+        }
+    }
+    assert!(twice.is_empty(), "{} of 800: {twice:#?}", twice.len());
 }
 
 #[test]
