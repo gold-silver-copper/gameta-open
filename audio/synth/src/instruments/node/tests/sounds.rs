@@ -4,7 +4,7 @@
 
 use super::laws::SECOND;
 use super::*;
-use crate::instruments::node::sounds::{Draw, Line, of};
+use crate::instruments::node::sounds::{BOOK, Draw, Line, of, read};
 use crate::instruments::node::{Brass, Choirs, Listed, Woodwind, blown, sung};
 use dsp::measure::{band_power, loudness};
 
@@ -179,9 +179,6 @@ fn offered<K: Listed + Clone>(
             .collect();
         // (What is called breathy or rough is so to an ear, not by a hair.)
         for (what, x) in &middles {
-            // (A page asks for it by name.)
-            let says = |c: char| c.is_ascii_lowercase() || c == ' ';
-            assert!(what.chars().all(says), "{name}: no page can say {what}");
             let (far, of) = match *what {
                 "breathy" => {
                     let more = 10.0 * (x.breath / own.breath).log10();
@@ -239,6 +236,54 @@ fn offered<K: Listed + Clone>(
         if apart < 2.0 {
             faults.push(line);
         }
+    }
+}
+
+/// The book of kinds is read whole, each of the ways it may be written; and one that
+/// is not written so is refused with what is wrong.
+#[test]
+fn the_book_of_kinds_is_read() {
+    let rows = read(BOOK).unwrap();
+    assert!(rows.len() > 130, "{}", rows.len());
+    let empty: Vec<_> = rows.iter().filter(|r| r.1.is_empty()).collect();
+    assert!(empty.is_empty(), "{empty:?}");
+    let said = |text: &'static str| read(text).map(|rows| format!("{rows:?}"));
+    let plain =
+        said("(kinds (a-row b) (one-of (its-own (x 0.5 1.5) (y 2)) (other (x -1))) (z 3 4))");
+    let mut both = String::new();
+    for row in ["a-row", "b"] {
+        let kinds = r#"Of([("its-own", [("x", 0.5, 1.5), ("y", 2.0, 2.0)]), ("other", [("x", -1.0, -1.0)])])"#;
+        both += &format!(r#"("{row}", [{kinds}, Word("z", 3.0, 4.0)]), "#);
+    }
+    assert_eq!(plain.unwrap(), format!("[{}]", both.trim_end_matches(", ")));
+    // A table says what the same kinds say one by one.
+    let same = [
+        "; (a remark\n(kinds r (one-of (columns x y) (a 0..1 2) (b 3 4..5))) ; and another)",
+        "(kinds r\n  (one-of (a (x 0 1) (y 2)) (b (x 3) (y 4 5))))",
+    ];
+    assert_eq!(said(same[0]), said(same[1]));
+    let same = [
+        "(kinds r (one-of (columns-within 0.5 x y) (a 1 2)))",
+        "(kinds r (one-of (a (x 0.5 1.5) (y 1.5 2.5))))",
+    ];
+    assert_eq!(said(same[0]), said(same[1]));
+    for (text, why) in [
+        ("(kinds r (x 0 1)", "never closed"),
+        ("(kinds r (x 0 1)))", "line 1: a ) too many"),
+        ("(kind r (x 0 1))", "is not (kinds row ...)"),
+        ("(kinds r (x 0 one))", "one is no number"),
+        ("(kinds r (x 0 1 2))", "is not (word from to)"),
+        (
+            "(kinds r (one-of (columns x y) (a 1)))",
+            "a has not one of each",
+        ),
+        (
+            "(kinds r (one-of (columns-within 1 x) (a (1))))",
+            "should be a word",
+        ),
+    ] {
+        let wrong = said(text).unwrap_err();
+        assert!(wrong.contains(why), "{text}: {wrong}");
     }
 }
 

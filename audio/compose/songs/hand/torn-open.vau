@@ -15,7 +15,7 @@
   (section 16 full 0.86 (over (loop way)) (drums (loop beat)) (guitars with-the-kick) (sub (low with-the-kick)) (lead (loop (low (free theme))))
     (every 4 (rewrite torn (times palm 3/5) (nudge drive 2)) (rewrite feet turned-round))))
 (phrase air
-  (section 8 still 0.3 (echoes 1 0.75) (over (loop way)) (lead (loop (low (free theme)))) (held (loop (low way)))))
+  (section 8 still 0.3 (over (loop way)) (lead (loop (low (free theme)))) (held (loop (low way)))))
 (phrase edge
   (section 4 rise 0.55 (over (loop way)) (drums (build 4 (loop beat))) (lead (loop (low (free theme)))) (guitars (build 4 with-the-kick)) (out 1 drums guitars)))
 (song torn-open
