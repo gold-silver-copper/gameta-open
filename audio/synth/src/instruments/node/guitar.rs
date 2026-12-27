@@ -493,11 +493,11 @@ const DOWNTUNED: Draw = kinds! {
 /// (Eight string and scooped: with little middle of their own they are wool
 /// before any other, so there is less to choose from.)
 const DEEP: Draw = kinds! {
-    "small and worn"     0.83 -0.12 -0.28  0.68 -0.85 -0.26;
+    "small and worn"     0.83 -0.32 -0.28  0.68 -0.85 -0.26;
     "big and loose"     -0.87  0.50 -0.25  0.08 -0.76 -0.52;
     "close and dry"      0.36  0.65 -0.37  0.37 -0.62  0.76;
     "big and close"     -0.58  0.37 -0.48  0.46 -0.90  0.68;
-    "small and thin"     0.89 -0.08 -0.58  0.63 -0.31  0.60;
+    "small and thin"     0.89 -0.08 -0.58  0.63 -0.31  0.80;
     "small and close"    0.70  0.60 -0.41  0.50 -0.57 -0.20;
 };
 /// (Its mic is close already: no closer, or it squeaks.)
