@@ -404,10 +404,18 @@ fn a_riff_is_given_away(text: &str) -> Option<String> {
     for line in lines.iter().skip(1) {
         for who in ["guitars", "twin"] {
             let (before, coming) = (struck(&s, who, line - 1.0), struck(&s, who, *line));
-            // (What the scene before plays itself is its own.)
-            let own = before == struck(&plain, who, line - 1.0);
-            if !own && coming.len() > 1 && coming.is_subset(&before) {
-                return Some(format!("{who} play all of bar {} before it", line + 1.0));
+            // (What the scene before plays itself is its own; and who comes in the
+            // last two beats has not played a bar, whatever stood before them.)
+            let own = struck(&plain, who, line - 1.0);
+            let half = |x: &std::collections::BTreeSet<i64>| -> Vec<i64> {
+                x.iter().copied().filter(|k| *k < 8).collect()
+            };
+            let from_the_one = half(&before) != half(&own);
+            if from_the_one && coming.len() > 1 && coming.is_subset(&before) {
+                return Some(format!(
+                    "{who} play all of bar {} before it: {own:?} is {before:?}, then {coming:?}",
+                    line + 1.0
+                ));
             }
         }
     }
