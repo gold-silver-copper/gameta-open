@@ -85,7 +85,11 @@ fn one(id: &str, listen: bool, force: bool) -> Result<(), String> {
     let genre = g.replace('-', " ");
     let n = k.parse::<u64>().unwrap();
     let t = Instant::now();
-    let page = vau::page(&genre, n)?;
+    let page = if n >= 93000 {
+        vau::page_as(&genre, "raggacore", n)?
+    } else {
+        vau::page(&genre, n)?
+    };
     let page_ms = t.elapsed().as_secs_f64() * 1000.;
     let song = vau::song("page", &page, vau::shelf).map_err(|e| e.to_string())?;
     let (score, said) = vau::play::score(&song).map_err(|e| e.0)?;
@@ -233,6 +237,65 @@ fn one(id: &str, listen: bool, force: bool) -> Result<(), String> {
         );
         all.extend(edges);
     }
+    for (j, sec) in score.chart.sections.iter().enumerate() {
+        let a = sec.span.from();
+        let b = sec.span.to();
+        println!(
+            "SCENE {id} {j} {} {} {} {:?}",
+            a.to_f64(),
+            b.to_f64(),
+            sec.name,
+            sec.role
+        );
+        for player in &song.players {
+            let name: &str = player.name.as_ref();
+            let mut notes = DefaultHasher::new();
+            let mut shape = DefaultHasher::new();
+            let mut read = DefaultHasher::new();
+            let mut count = 0;
+            let mut heads = 0;
+            let mut hits = 0;
+            let mut dur = 0.;
+            for e in song
+                .music
+                .events
+                .iter()
+                .filter(|e| e.part.as_deref() == Some(name) && e.at >= a && e.at < b)
+            {
+                let at = e.at.to_f64() - a.to_f64();
+                match &e.what {
+                    What::Note { pitch, vel, .. } => {
+                        count += 1;
+                        dur += e.len.to_f64();
+                        notes.write(format!("{at:.7} {:?} {pitch:?} {vel:?}", e.len).as_bytes());
+                        shape.write(format!("{at:.7} {:?}", e.len).as_bytes());
+                    }
+                    What::Read(r) => {
+                        heads += 1;
+                        dur += e.len.to_f64();
+                        read.write(
+                            format!(
+                                "{at:.7} {:?} {:?} {:?} {:?}",
+                                e.len,
+                                r.cue,
+                                r.how,
+                                cache.get(&(std::rc::Rc::as_ptr(&r.reel) as usize))
+                            )
+                            .as_bytes(),
+                        );
+                    }
+                    What::Hit { .. } => hits += 1,
+                    _ => {}
+                }
+            }
+            println!(
+                "SECTION {id} {j} {name} {count} {heads} {hits} {dur:.5} {:016x} {:016x} {:016x}",
+                notes.finish(),
+                shape.finish(),
+                read.finish()
+            );
+        }
+    }
     let bars = score.chart.end.to_f64();
     let bpm = score.chart.bpm.get();
     let sec = 240. / bpm as f64;
@@ -318,6 +381,11 @@ fn audio(id: &str, score: &Score) -> Result<(), String> {
             .max(1e-15)
             .log10()
     };
+    for (j, sec) in score.chart.sections.iter().enumerate() {
+        let at = |bar| 2 * measure::frame(bar, score.chart.bpm.get(), rate as f32);
+        let out = &y[at(sec.span.from().to_f64())..at(sec.span.to().to_f64())];
+        println!("RMS {id} {j} {:.3}", rms(out));
+    }
     let avg = |a: &[u64]| a.iter().sum::<u64>() as f64 / a.len() as f64 / 1000.;
     let window = times.chunks_exact(128).map(avg).fold(0., f64::max);
     times.sort_unstable();

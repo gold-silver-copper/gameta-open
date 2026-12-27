@@ -155,12 +155,9 @@ jobs:
               if [ "$BIN" = example:nightwatch ] && [ "${run_args[1]:-}" = compare ]; then
                 cp audio/compose/examples/nightwatch.rs reference/audio/compose/examples/nightwatch.rs
                 (cd reference && cargo build --locked --release -p compose --example nightwatch)
-                reference/target/release/examples/nightwatch 1 signatures >out/reference.scores &
-                job=$!
-                target/release/examples/nightwatch 1 signatures >out/candidate.scores
-                wait "$job"
-                wc -l out/*.scores
-                diff -U0 out/reference.scores out/candidate.scores || test "$?" = 1
+                echo 'REV before'
+                reference/target/release/examples/nightwatch "${run_args[@]}" | tee out/reference.txt
+                echo 'REV after'
               fi
               (cd out && "$exe" "${run_args[@]}" | tee log.txt)
               # Sound is kept as FLAC: a tenth of the size, the same samples.
