@@ -56,7 +56,7 @@ pub fn knobs(i: Instrument) -> Vec<&'static PortSpec> {
             Sound::Clavinet => of::<node::Clavinet>(),
             Sound::Tines(_) => of::<node::Tines>(),
             Sound::Choir(_) => of::<node::Choirs>(),
-            Sound::Tone(_) => of::<node::Band>(),
+            Sound::Tone(p) => on(&node::Band::new(p)),
             Sound::Eight(_) => of::<node::Eights>(),
             Sound::Grand => of::<node::Grand>(),
             Sound::Pipes => of::<node::Pipes>(),
