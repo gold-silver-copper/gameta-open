@@ -117,10 +117,10 @@ pub fn name_of(model: Model) -> &'static str {
 /// How a struck synth is turned from its own sound, from its next note on: what
 /// its ports say, in their order from `CORE`.
 #[derive(Clone, Copy, Debug, PartialEq)]
-struct Dials([f32; 9]);
+struct Dials([f32; 10]);
 
 impl Dials {
-    const OWN: Dials = Dials([0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0, 0.0, 1.0]);
+    const OWN: Dials = Dials([0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0, 0.0, 1.0, 0.0]);
 
     /// `t` so turned (a sound with no tone in it: as it is).
     fn turn(self, mut t: Tone) -> Tone {
@@ -138,6 +138,7 @@ impl Dials {
                 vibrato,
                 onset,
                 release,
+                _,
             ],
         ) = self;
         let own = t.wave;
@@ -346,7 +347,8 @@ pub const SOUNDS: super::sounds::Sounds = &[
                     ],
                 ),
             ]),
-            super::sounds::Draw::Word("attack", -0.90, -0.60),
+            super::sounds::Draw::Word("attack", -0.50, -0.20),
+            super::sounds::Draw::Word("pressed", 0.50, 0.80),
         ],
     ),
     (
@@ -426,6 +428,8 @@ crate::song::kind!(Modelled {
         VIBRATO: Ratio = Block(0.0, 4.0, 1.0) [Vibrato] as "vibrato",
         ONSET: Ratio = Block(-1.0, 1.0, 0.0) [Attack] as "attack",
         RELEASE: Ratio = Block(0.25, 8.0, 1.0) [Decay] as "release",
+        PRESSED: Ratio = Block(0.0, 1.0, 0.0) [Drive]
+            as "pressed": "how far its peaks are held down, all its notes together: 0 not at all, 1 nearly flat",
     },
     shape: |_| Shape {
         audio_out: 2,
@@ -606,6 +610,8 @@ impl Listed for Modelled {
             "" => true,
             "spread" => toned(self.model) && !matches!(self.model, Acid | Sub),
             "vibrato" => matches!(self.model, Lead | Pad),
+            // (A chord's saws begin together, and pile up there.)
+            "pressed" => self.model == Model::Stab,
             "core" | "opens" | "shuts" => toned(self.model) && self.model != Sub,
             _ => toned(self.model),
         }
@@ -807,6 +813,8 @@ pub struct Parts {
     levels: [f32; 6],
     tunes: [f32; 6],
     dials: Dials,
+    /// How far it is pressed now: on its way to what it is turned to.
+    pressed: f32,
     trims: PieceTrims,
     /// The level of the piece being struck (its trim, a gain).
     piece: f32,
@@ -910,6 +918,7 @@ impl Parts {
             levels: [1.0; 6],
             tunes: [1.0; 6],
             dials: Dials::OWN,
+            pressed: 0.0,
             trims,
             piece: 1.0,
             scratch: [0.0; 2 * CHUNK],
@@ -1309,6 +1318,13 @@ impl Parts {
         let len = to.saturating_sub(from).min(CHUNK);
         let mut acc = [[0.0f32; 2]; CHUNK];
         let (own, levels) = (self.own, self.levels);
+        let Dials([.., pressed]) = self.dials;
+        let pressed = if self.model == Model::Stab {
+            pressed
+        } else {
+            0.0
+        };
+        let ease = dsp::coef(self.rate, 0.01);
         for s in self.slots.iter_mut().chain(self.roll_slots.iter_mut()) {
             render(
                 s,
@@ -1337,12 +1353,26 @@ impl Parts {
                     }
                     glue.run(*l, *r)
                 }
-                None => (*l, *r),
+                None => {
+                    dsp::glide(&mut self.pressed, pressed, ease);
+                    (press(*l, self.pressed), press(*r, self.pressed))
+                }
             };
             self.out.put(0, from + k, l);
             self.out.put(1, from + k, r);
         }
     }
+}
+
+/// `x` with its peaks held down as far as `by` says (0: as it is), and about as
+/// loud for it.
+fn press(x: f32, by: f32) -> f32 {
+    if by <= 0.0 {
+        return x;
+    }
+    let ceiling = 0.45 * (-3.0 * by).exp2();
+    let held = ceiling * (x / ceiling).tanh() * (1.2 * by).exp2();
+    x + (4.0 * by).min(1.0) * (held - x)
 }
 
 /// A held voice's note values at frame `at`, taken: its bend, gain and
@@ -1435,7 +1465,7 @@ impl Node for Parts {
             *r = None;
         }
         (self.levels, self.tunes) = ([1.0; 6], [1.0; 6]);
-        self.dials = Dials::OWN;
+        (self.dials, self.pressed) = (Dials::OWN, 0.0);
     }
 
     fn run(&mut self, cx: &mut Run<'_>) -> Activity {
