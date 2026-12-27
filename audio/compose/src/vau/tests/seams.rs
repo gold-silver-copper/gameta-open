@@ -1157,6 +1157,88 @@ fn no_way_is_gone_twice() {
     }
 }
 
+/// Every way a whole band can be stopped, and for how many bars before the line.
+const WHOLE_STOPS: [(&str, f64); 6] = [
+    ("(stop-short 1/2)", 0.125),
+    ("(stop-short 1)", 0.25),
+    ("(stop-short 2)", 0.5),
+    ("(stop-short 4)", 1.0),
+    // (Left to one who does not play there.)
+    ("(stop-short 1 held)", 0.25),
+    ("(leaves-early 2 drums bass lead)", 0.5),
+];
+
+/// Whoever strikes or still sounds in these bars before the calm that ends it.
+fn plays_on(way: &str, bars: f64, books: fn(&str) -> Option<String>) -> Result<usize, String> {
+    let seam = format!("(seam drop calm {way})");
+    let text = page("", if way.is_empty() { "" } else { &seam });
+    let s = super::super::as_written("page", &text, books).map_err(|e| e.to_string())?;
+    let (from, line) = (12.0 - bars + 1e-6, 12.0 - 1e-6);
+    let there = |e: &&Event| {
+        let at = e.at.to_f64();
+        match e.what {
+            What::Note { .. } => at < line && at + e.len.to_f64() > from,
+            What::Hit { .. } => (from - 2e-6..line).contains(&at),
+            _ => false,
+        }
+    };
+    Ok(s.music.events.iter().filter(there).count())
+}
+
+#[test]
+fn a_whole_band_can_be_stopped() {
+    // The line that once tripped over a stop which names nobody.
+    fn tripping(book: &str) -> Option<String> {
+        let is = "(only-left ,beats ,@left)";
+        let was = "(only-left ,beats ,@(if (is (nth left 1) 'nobody) '(l) left))";
+        let text = shelf(book)?;
+        assert!(book != "seams" || text.contains(is));
+        Some(text.replace(is, was))
+    }
+    for (way, bars) in WHOLE_STOPS {
+        assert_eq!(plays_on(way, bars, shelf), Ok(0), "{way}");
+        assert_ne!(plays_on("", bars, shelf), Ok(0), "{way}");
+        // Planted.
+        let names_nobody = way.starts_with("(stop-short") && way.split(' ').count() == 2;
+        assert_eq!(
+            plays_on(way, bars, tripping).is_err(),
+            names_nobody,
+            "{way}"
+        );
+    }
+}
+
+/// Every style that writes a seam has its songs played, and its stops with them,
+/// by the laws under `joined!`.
+#[test]
+fn whoever_writes_seams_is_played() {
+    let mut writes = std::collections::BTreeSet::new();
+    for genre in crate::vau::GENRES {
+        for n in 98_000..98_040 {
+            let text = crate::vau::page(genre, n).unwrap();
+            let style = text.split_once("(style ").and_then(|t| t.1.split_once(')'));
+            if text.contains("(seam ") {
+                writes.insert((genre.to_owned(), style.unwrap_or_default().0.to_owned()));
+            }
+        }
+    }
+    let missed = |played: &[(&str, &str)]| -> Vec<String> {
+        (writes.iter())
+            .filter(|w| !played.contains(&(w.0.as_str(), w.1.as_str())))
+            .map(|w| format!("{} {}", w.0, w.1))
+            .collect()
+    };
+    assert_eq!(missed(JOINED), Vec::<String>::new());
+    // Planted: one left out.
+    for k in 0..JOINED.len() {
+        let less: Vec<_> = (JOINED.iter().copied().enumerate())
+            .filter(|(i, _)| *i != k)
+            .map(|x| x.1)
+            .collect();
+        assert_eq!(missed(&less).len(), 1, "{:?}", JOINED[k]);
+    }
+}
+
 /// The edits of a song that are heard but for its seams: one stands on the only
 /// bar where it is.
 fn a_seam_covers_an_edit(p: &Piece) -> Option<String> {
@@ -1202,6 +1284,8 @@ fn a_seam_that_covers_an_edit_is_caught() {
 
 macro_rules! joined {
     ($($name:ident: ($genre:literal, $style:literal)),* $(,)?) => {
+        const JOINED: &[(&str, &str)] = &[$(($genre, $style)),*];
+
         $(mod $name {
             use super::*;
 
