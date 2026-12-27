@@ -37,6 +37,8 @@ const PRIMS: &[(&str, Prim)] = &[
     ("between", between),
     ("pick", pick),
     ("hire", hire),
+    ("whoever", super::chairs::whoever),
+    ("octaves-to", super::chairs::octaves_to),
     ("golden", |ev, c, x, h| {
         Ok(number(chance::fine(chance::golden(
             one(ev, c, x, h)?.to_f64(),

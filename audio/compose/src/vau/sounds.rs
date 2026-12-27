@@ -193,6 +193,14 @@ fn hired(p: &Node, song: Song) -> Result<Hired, Fault> {
     let Some([name, what, said @ ..]) = p.list() else {
         return Ok(as_it_is());
     };
+    // (`(lead (cello (bow-force 1.4)) (level 3))`: hired with what is said of how they
+    // play here.)
+    if let Some([row, own @ ..]) = what.list()
+        && row.word().is_some_and(|w| instrument(w).is_some())
+    {
+        let all = [&[name.clone(), row.clone()], own, said].concat();
+        return hired(&p.saying(Form::List(all.into())), song);
+    }
     let (Some(who), Some(word)) = (name.word(), what.word()) else {
         return Ok(as_it_is());
     };

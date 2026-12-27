@@ -5,6 +5,7 @@ use crate::pattern::time::Q;
 
 mod alike;
 mod apart;
+mod chairs;
 mod count;
 mod engine;
 mod engines;

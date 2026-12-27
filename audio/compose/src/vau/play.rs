@@ -970,8 +970,36 @@ pub fn instrument(word: &str) -> Option<(Instrument, Kind)> {
     if let Some(p) = struck::LUTE_PRESETS.iter().find(|p| is(p.name)) {
         return sound(Sound::Lute(*p), Kind::Colour);
     }
+    if let Some(p) = node::played::HANDS.iter().find(|p| is(p.name())) {
+        return sound(Sound::Hand(*p), p.kind());
+    }
     let p = blown::WOOD_PRESETS.iter().find(|p| is(p.name))?;
     sound(Sound::Wood(*p), Kind::Lead)
+}
+
+/// The lowest and the highest note of an instrument in a chair, if it plays notes.
+pub(super) fn compass(i: Instrument, role: Kind) -> Option<(f32, f32)> {
+    let band = Band::new(plain_desk());
+    let strip = Strip::plain(Channel::PLAIN);
+    let band = match i {
+        Instrument::Sound(s) => s.seat(band, role, strip, 0),
+        Instrument::Brass(b) => {
+            let recipe = node::Brass::new(b);
+            let pitch = Some(node::Brass::PITCH);
+            let name = b.name;
+            band.seat(
+                ListedPlayer {
+                    role,
+                    name,
+                    recipe,
+                    pitch,
+                },
+                strip,
+            )
+        }
+        _ => return None,
+    };
+    band.compass(role)
 }
 
 /// How many half steps an instrument can bend a note, up or down: what its
@@ -1017,6 +1045,7 @@ fn own_level(i: Instrument) -> f32 {
             Sound::Tines(p) => p.name,
             Sound::Choir(p) => p.name,
             Sound::Wood(p) => p.name,
+            Sound::Hand(p) => p.name(),
             Sound::Violin => "violin",
             Sound::Viola => "viola",
             Sound::Cello => "cello",
@@ -1102,6 +1131,7 @@ pub fn instruments() -> Vec<String> {
     add(struck::LUTE_PRESETS.iter().map(|p| p.name).collect());
     add(blown::BRASS_PRESETS.iter().map(|p| p.name).collect());
     add(blown::WOOD_PRESETS.iter().map(|p| p.name).collect());
+    add(node::played::HANDS.iter().map(|p| p.name()).collect());
     all
 }
 
