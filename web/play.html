@@ -78,9 +78,9 @@
     if (over || (browsers && !document.pointerLockElement)) e.stopImmediatePropagation();
   }, true);
 
-  // The smallest program with a vector instruction (web/build.sh): whether
-  // this browser takes one.
-  const lanes = WebAssembly.validate(new Uint8Array([
+  // Whether this browser takes the smallest program with a vector instruction
+  // (web/build.sh), and has what load() counts with (Firefox: since 102).
+  const recent = 'TransformStream' in self && WebAssembly.validate(new Uint8Array([
     0, 97, 115, 109, 1, 0, 0, 0, 1, 5, 1, 96, 0, 1, 123, 3, 2, 1, 0, 10, 10, 1, 8, 0,
     65, 0, 253, 15, 253, 98, 11,
   ]));
@@ -107,7 +107,7 @@
     try {
       const draws = navigator.gpu || document.createElement('canvas').getContext('webgl2');
       if (!draws) throw new Error('This needs WebGL2 or WebGPU, and this browser offers neither.');
-      if (!lanes) throw new Error('This browser is too old for it: it needs Chrome or Edge 91, Firefox 89, Safari 16.4, or newer.');
+      if (!recent) throw new Error('This browser is too old for it: it needs Chrome or Edge 91, Firefox 102, Safari 16.4, or newer.');
       say('Loading');
       const { default: start } = await import(`./game.js${bust}`);
       const program = await load();
