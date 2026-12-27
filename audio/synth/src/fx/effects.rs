@@ -14,15 +14,14 @@
 //! on through a seek or a loop, as a hardware unit's would; a sweep locked
 //! to the song is a song-clock source on a port.
 //!
-//! A path beside a drive or a width that is to sum with it (a parallel drive
-//! bus, a dry blend) goes through the part's dry twin, registered here too:
-//! `source -> DriveDry` beside `source -> Drive`, given the same `CROSSOVER`.
-//! The drive's and width's crossovers turn the phase even when neutral; a dry
-//! path without the twin cancels them at the crossover. Every other part's
-//! twin is a plain delay of its latency, which the graph already adds.
+//! A path beside a drive or a width that is to sum with it (a dry blend) goes
+//! through the part's dry twin ([`dsp::Dry::twin`]), registered as any part is
+//! and given the same `CROSSOVER`. The drive's and width's crossovers turn the
+//! phase even when neutral; a dry path without the twin cancels them at the
+//! crossover. Every other part's twin is a plain delay of its latency, which
+//! the graph already adds.
 
 use crate::fx::effect;
-use dsp::Dry;
 use dsp::filter::Mode;
 
 effect!(
@@ -36,12 +35,6 @@ effect!(
     DRIVE: Ratio = dsp::Stereo::both(dsp::Drive::DRIVE),
     CROSSOVER: Hz = dsp::Stereo::both(dsp::Drive::CROSSOVER),
     TONE: Ratio = dsp::Stereo::both(dsp::Drive::TONE)
-);
-effect!(
-    /// A drive's dry twin: the path beside a [`Drive`] that sums with it
-    /// coherently (give it the drive's `CROSSOVER`).
-    pub DriveDry = dsp::DriveDry, Mix, |r| dsp::Drive::new(r).twin();
-    CROSSOVER: Hz = dsp::Drive::CROSSOVER.moved(0)
 );
 effect!(
     /// A state-variable low-pass whose cutoff and Q move every sample.
@@ -105,12 +98,6 @@ effect!(
     /// Stereo width over a crossover.
     pub Width = dsp::Width, Mix, dsp::Width::new;
     WIDTH: Ratio, CROSSOVER: Hz, WIDEN: Ratio, LOW: Ratio
-);
-effect!(
-    /// A width's dry twin: the path beside a [`Width`] that sums with it
-    /// coherently (give it the width's `CROSSOVER`).
-    pub WidthDry = dsp::WidthDry, Mix, |r| dsp::Width::new(r).twin();
-    CROSSOVER: Hz = dsp::Width::CROSSOVER.moved(0)
 );
 effect!(
     /// A stereo compressor, keyable.

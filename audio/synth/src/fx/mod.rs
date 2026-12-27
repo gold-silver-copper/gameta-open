@@ -15,9 +15,9 @@ pub mod record;
 pub mod stage;
 
 pub use effects::{
-    Amp, Band, BandPass, Chorus, Compressor, Crush, Drive, DriveDry, Ducker, Dust, Echo, Ensemble,
-    Filter, Follower, Gate, HighPass, Ladder, Limiter, LowPass, Master, Phaser, Room, Send,
-    StereoDrive, Tape, Utility, Width, WidthDry,
+    Amp, Band, BandPass, Chorus, Compressor, Crush, Drive, Ducker, Dust, Echo, Ensemble, Filter,
+    Follower, Gate, HighPass, Ladder, Limiter, LowPass, Master, Phaser, Room, Send, StereoDrive,
+    Tape, Utility, Width,
 };
 
 /// An effect node's recipe: the part it is made of, its name, its

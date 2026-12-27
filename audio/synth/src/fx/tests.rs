@@ -252,9 +252,15 @@ fn a_node_renders_its_part_bit_for_bit() {
     check("room", &song, direct::<Room>(&song, 1, quanta));
 }
 
-/// A source through a drive and through the drive's dry twin into one sum
-/// (the parallel drive bus): the compiler aligns the two by their declared
-/// latency and the twin turns as the drive's crossover does, so over the
+effect!(
+    /// A drive's dry twin: the path beside a [`Drive`] that sums with it
+    /// coherently (give it the drive's `CROSSOVER`).
+    DriveDry = dsp::DriveDry, Mix, |r| dsp::Dry::twin(&dsp::Drive::new(r));
+    CROSSOVER: Hz = dsp::Drive::CROSSOVER.moved(0)
+);
+
+/// A source through a drive and through the drive's dry twin into one sum:
+/// the compiler aligns the two by their declared latency and the twin turns as the drive's crossover does, so over the
 /// whole band they sum coherently. At no drive the sum is twice the twin's
 /// path alone, bit for bit, every frame; a tone at the crossover comes out at
 /// twice its level within 0.1 dB (a plain dry path there cancels it); driven,
