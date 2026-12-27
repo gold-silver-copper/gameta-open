@@ -24,6 +24,7 @@
 //!
 //! **Outputs:** one stereo pair (the choir in the middle).
 
+use super::sounds::Draw;
 use super::whole::{Instrument, On, Whole};
 use super::{Listed, gain};
 use crate::instruments::Kind as Role;
@@ -95,7 +96,163 @@ impl Choirs {
 const HELD: u64 = u64::MAX / 4;
 
 /// What is drawn of a row here that is hired ([`super::sounds`]).
-pub const SOUNDS: super::sounds::Sounds = &[];
+pub const SOUNDS: super::sounds::Sounds = &[
+    (
+        "choir",
+        &[
+            Draw::Of(&[
+                ("on aah", &[("vowel", 0.0, 0.35)]),
+                ("on oh", &[("vowel", 0.7, 1.3)]),
+                ("on ooh", &[("vowel", 1.6, 2.05)]),
+            ]),
+            Draw::Word("size", 0.9, 1.1),
+            Draw::Word("air", 0.6, 1.6),
+            Draw::Word("breath", 0.8, 1.2),
+            Draw::Word("attack", -0.7, 0.5),
+            Draw::Word("vibrato", 0.5, 1.5),
+            Draw::Word("vibrato-speed", 0.8, 1.25),
+            Draw::Word("unsteady", 0.5, 2.0),
+        ],
+    ),
+    (
+        "choir pads",
+        &[
+            Draw::Of(&[
+                ("on ooh", &[("vowel", 1.6, 2.05)]),
+                ("on oh", &[("vowel", 0.7, 1.3)]),
+                ("from oh to aah", &[("vowel", 0.35, 0.7)]),
+            ]),
+            Draw::Word("size", 0.9, 1.12),
+            Draw::Word("air", 0.6, 1.6),
+            Draw::Word("breath", 0.75, 1.2),
+            Draw::Word("attack", -0.7, 0.5),
+            Draw::Word("vibrato", 0.5, 1.5),
+            Draw::Word("vibrato-speed", 0.8, 1.25),
+            Draw::Word("unsteady", 0.5, 2.0),
+        ],
+    ),
+    (
+        "chant",
+        &[
+            Draw::Of(&[
+                ("on oh", &[("vowel", 0.7, 1.3)]),
+                ("on ooh", &[("vowel", 1.6, 2.05)]),
+                ("on aah", &[("vowel", 0.0, 0.35)]),
+            ]),
+            Draw::Word("size", 0.92, 1.15),
+            Draw::Word("air", 0.6, 1.6),
+            Draw::Word("growl", 0.0, 0.25),
+            Draw::Word("breath", 0.8, 1.2),
+            Draw::Word("attack", -0.7, 0.5),
+            Draw::Word("vibrato", 0.5, 1.5),
+            Draw::Word("vibrato-speed", 0.8, 1.25),
+            Draw::Word("unsteady", 0.5, 2.0),
+        ],
+    ),
+    (
+        "dark choir",
+        &[
+            Draw::Of(&[
+                ("on oh", &[("vowel", 0.7, 1.3)]),
+                ("on ooh", &[("vowel", 1.6, 2.05)]),
+            ]),
+            Draw::Word("size", 0.95, 1.18),
+            Draw::Word("air", 0.6, 1.6),
+            Draw::Word("growl", 0.0, 0.3),
+            Draw::Word("breath", 0.75, 1.2),
+            Draw::Word("attack", -0.7, 0.5),
+            Draw::Word("vibrato", 0.5, 1.5),
+            Draw::Word("vibrato-speed", 0.8, 1.25),
+            Draw::Word("unsteady", 0.5, 2.0),
+        ],
+    ),
+    (
+        "dub vocal",
+        &[
+            Draw::Of(&[
+                ("on ooh", &[("vowel", 1.6, 2.05)]),
+                ("on oh", &[("vowel", 0.7, 1.3)]),
+            ]),
+            Draw::Word("size", 0.92, 1.12),
+            Draw::Word("air", 0.7, 1.6),
+            Draw::Word("breath", 0.75, 1.2),
+            Draw::Word("attack", -0.7, 0.5),
+            Draw::Word("vibrato", 0.5, 1.5),
+            Draw::Word("vibrato-speed", 0.8, 1.25),
+            Draw::Word("unsteady", 0.5, 2.0),
+        ],
+    ),
+    (
+        "monks",
+        &[
+            Draw::Of(&[
+                ("on ooh", &[("vowel", 1.6, 2.05)]),
+                ("on oh", &[("vowel", 0.7, 1.3)]),
+            ]),
+            Draw::Word("size", 0.95, 1.18),
+            Draw::Word("air", 0.5, 1.5),
+            Draw::Word("growl", 0.0, 0.35),
+            Draw::Word("breath", 0.75, 1.25),
+            Draw::Word("attack", -0.7, 0.5),
+            Draw::Word("vibrato", 0.5, 1.5),
+            Draw::Word("vibrato-speed", 0.8, 1.25),
+            Draw::Word("unsteady", 0.5, 2.0),
+        ],
+    ),
+    (
+        "witch voice",
+        &[
+            Draw::Of(&[
+                ("on ooh", &[("vowel", 1.6, 2.05)]),
+                ("on oh", &[("vowel", 0.7, 1.3)]),
+            ]),
+            Draw::Word("size", 0.95, 1.18),
+            Draw::Word("air", 0.6, 1.3),
+            Draw::Word("growl", 0.0, 0.3),
+            Draw::Word("breath", 0.8, 1.2),
+            Draw::Word("attack", -0.7, 0.5),
+            Draw::Word("vibrato", 0.5, 1.5),
+            Draw::Word("vibrato-speed", 0.8, 1.25),
+            Draw::Word("unsteady", 0.5, 2.0),
+        ],
+    ),
+    (
+        "diva",
+        &[
+            Draw::Word("size", 0.92, 1.12),
+            Draw::Word("air", 0.6, 1.5),
+            Draw::Word("breath", 0.8, 1.15),
+            Draw::Word("attack", -0.7, 0.5),
+            Draw::Word("vibrato", 0.5, 1.5),
+            Draw::Word("vibrato-speed", 0.8, 1.25),
+            Draw::Word("unsteady", 0.5, 2.0),
+        ],
+    ),
+    (
+        "deejay",
+        &[
+            Draw::Word("size", 0.92, 1.12),
+            Draw::Word("air", 0.6, 1.5),
+            Draw::Word("breath", 0.8, 1.15),
+            Draw::Word("attack", -0.7, 0.5),
+            Draw::Word("vibrato", 0.5, 1.5),
+            Draw::Word("vibrato-speed", 0.8, 1.25),
+            Draw::Word("unsteady", 0.5, 2.0),
+        ],
+    ),
+    (
+        "howl",
+        &[
+            Draw::Word("size", 0.92, 1.12),
+            Draw::Word("air", 0.6, 1.5),
+            Draw::Word("breath", 0.8, 1.15),
+            Draw::Word("attack", -0.7, 0.5),
+            Draw::Word("vibrato", 0.5, 1.5),
+            Draw::Word("vibrato-speed", 0.8, 1.25),
+            Draw::Word("unsteady", 0.5, 2.0),
+        ],
+    ),
+];
 
 crate::song::kind!(Choirs {
     hit: Sung,

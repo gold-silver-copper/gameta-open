@@ -29,6 +29,7 @@
 //!
 //! **Outputs:** one stereo pair (the instrument in the middle).
 
+use super::sounds::Draw;
 use super::voices::{Family, Player, Tilt, Voices};
 use crate::instruments::Kind as Role;
 use crate::song::{Class, Db, Ratio, Seconds, Semitones, Shape};
@@ -368,7 +369,191 @@ impl Woodwind {
 const TAIL: u32 = 96_000;
 
 /// What is drawn of a row here that is hired ([`super::sounds`]).
-pub const SOUNDS: super::sounds::Sounds = &[];
+pub const SOUNDS: super::sounds::Sounds = &[
+    (
+        "horn",
+        &[
+            Draw::Of(&[
+                (
+                    "open, across the room",
+                    &[("away", 0.0, 0.35), ("hand", -0.4, 0.1)],
+                ),
+                (
+                    "far off, the hand deep in the bell",
+                    &[("away", 0.4, 0.8), ("hand", 0.2, 0.45)],
+                ),
+                ("bells up", &[("hand", -1.0, -0.6), ("bright", 0.0, 0.35)]),
+                ("muted", &[("mute", 1.0, 1.0), ("away", 0.0, 0.3)]),
+            ]),
+            Draw::Word("breath", 0.8, 1.25),
+            Draw::Word("attack", -0.7, 0.6),
+            Draw::Word("vibrato", 1.0, 2.2),
+            Draw::Word("vibrato-speed", 0.8, 1.25),
+            Draw::Word("unsteady", 0.6, 2.0),
+        ],
+    ),
+    (
+        "trumpet",
+        &[
+            Draw::Of(&[
+                ("open", &[("away", 0.0, 0.35)]),
+                (
+                    "into the stand",
+                    &[("away", 0.6, 1.0), ("bright", -0.4, -0.1)],
+                ),
+                (
+                    "a straight mute",
+                    &[("mute", 1.0, 1.0), ("bright", -0.3, 0.0)],
+                ),
+                ("a cup mute", &[("cup", 1.0, 1.0), ("bright", -0.5, -0.2)]),
+                (
+                    "a harmon mute",
+                    &[("harmon", 1.0, 1.0), ("bright", -0.3, 0.0)],
+                ),
+                ("half behind a plunger", &[("hand", 0.25, 0.45)]),
+            ]),
+            Draw::Word("breath", 0.75, 1.25),
+            Draw::Word("attack", -0.7, 0.6),
+            Draw::Word("vibrato", 1.0, 2.2),
+            Draw::Word("vibrato-speed", 0.8, 1.25),
+            Draw::Word("unsteady", 0.6, 2.0),
+        ],
+    ),
+    (
+        "trombone",
+        &[
+            Draw::Of(&[
+                ("open", &[("away", 0.0, 0.35), ("bright", 0.0, 0.3)]),
+                ("turned away", &[("away", 0.6, 1.0), ("bright", -0.3, 0.0)]),
+                ("a straight mute", &[("mute", 1.0, 1.0)]),
+                ("a cup mute", &[("cup", 1.0, 1.0), ("bright", -0.3, 0.0)]),
+                ("half behind a plunger", &[("hand", 0.2, 0.4)]),
+            ]),
+            Draw::Word("breath", 0.8, 1.25),
+            Draw::Word("attack", -0.7, 0.6),
+            Draw::Word("vibrato", 1.0, 2.2),
+            Draw::Word("vibrato-speed", 0.8, 1.25),
+            Draw::Word("unsteady", 0.6, 2.0),
+        ],
+    ),
+    (
+        "tuba",
+        &[
+            Draw::Of(&[
+                ("round", &[("bright", -0.5, -0.1), ("away", 0.2, 0.8)]),
+                ("with an edge", &[("bright", 0.1, 0.5)]),
+                ("muted", &[("mute", 1.0, 1.0)]),
+            ]),
+            Draw::Word("breath", 0.8, 1.3),
+            Draw::Word("attack", -0.7, 0.6),
+            Draw::Word("vibrato", 1.0, 2.2),
+            Draw::Word("vibrato-speed", 0.8, 1.25),
+            Draw::Word("unsteady", 0.6, 2.0),
+        ],
+    ),
+    (
+        "clarinet",
+        &[
+            Draw::Of(&[
+                (
+                    "near and breathy",
+                    &[("air", 1.5, 2.4), ("bright", -0.5, -0.1)],
+                ),
+                ("clear", &[("air", 0.4, 0.9), ("bright", 0.0, 0.35)]),
+            ]),
+            Draw::Word("breath", 0.85, 1.25),
+            Draw::Word("attack", -0.7, 0.6),
+            Draw::Word("vibrato", 1.0, 3.0),
+            Draw::Word("vibrato-speed", 0.8, 1.25),
+            Draw::Word("unsteady", 0.6, 2.0),
+        ],
+    ),
+    (
+        "oboe",
+        &[
+            Draw::Of(&[
+                (
+                    "near and breathy",
+                    &[("air", 1.5, 2.4), ("bright", -0.5, -0.1)],
+                ),
+                ("clear", &[("air", 0.4, 0.9), ("bright", 0.0, 0.35)]),
+            ]),
+            Draw::Word("breath", 0.85, 1.25),
+            Draw::Word("attack", -0.7, 0.6),
+            Draw::Word("vibrato", 1.0, 3.0),
+            Draw::Word("vibrato-speed", 0.8, 1.25),
+            Draw::Word("unsteady", 0.6, 2.0),
+        ],
+    ),
+    (
+        "flute",
+        &[
+            Draw::Of(&[
+                (
+                    "near and breathy",
+                    &[("air", 1.5, 2.4), ("bright", -0.5, -0.1)],
+                ),
+                ("clear", &[("air", 0.4, 0.9), ("bright", 0.0, 0.35)]),
+            ]),
+            Draw::Word("breath", 0.75, 1.25),
+            Draw::Word("attack", -0.7, 0.6),
+            Draw::Word("vibrato", 1.0, 3.0),
+            Draw::Word("vibrato-speed", 0.8, 1.25),
+            Draw::Word("unsteady", 0.6, 2.0),
+        ],
+    ),
+    (
+        "bansuri",
+        &[
+            Draw::Of(&[
+                (
+                    "near and breathy",
+                    &[("air", 1.5, 2.4), ("bright", -0.5, -0.1)],
+                ),
+                ("clear", &[("air", 0.4, 0.9), ("bright", 0.0, 0.35)]),
+            ]),
+            Draw::Word("breath", 0.75, 1.25),
+            Draw::Word("attack", -0.7, 0.6),
+            Draw::Word("vibrato", 1.0, 3.0),
+            Draw::Word("vibrato-speed", 0.8, 1.25),
+            Draw::Word("unsteady", 0.6, 2.0),
+        ],
+    ),
+    (
+        "ney",
+        &[
+            Draw::Of(&[
+                (
+                    "near and breathy",
+                    &[("air", 1.5, 2.4), ("bright", -0.5, -0.1)],
+                ),
+                ("clear", &[("air", 0.4, 0.9), ("bright", 0.0, 0.35)]),
+            ]),
+            Draw::Word("breath", 0.75, 1.25),
+            Draw::Word("attack", -0.7, 0.6),
+            Draw::Word("vibrato", 1.0, 3.0),
+            Draw::Word("vibrato-speed", 0.8, 1.25),
+            Draw::Word("unsteady", 0.6, 2.0),
+        ],
+    ),
+    (
+        "gaida",
+        &[
+            Draw::Of(&[
+                (
+                    "near and breathy",
+                    &[("air", 1.5, 2.4), ("bright", -0.5, -0.1)],
+                ),
+                ("clear", &[("air", 0.4, 0.9), ("bright", 0.0, 0.35)]),
+            ]),
+            Draw::Word("breath", 0.85, 1.2),
+            Draw::Word("attack", -0.7, 0.6),
+            Draw::Word("vibrato", 1.0, 3.0),
+            Draw::Word("vibrato-speed", 0.8, 1.25),
+            Draw::Word("unsteady", 0.6, 2.0),
+        ],
+    ),
+];
 
 crate::song::kind!(Brass {
     hit: Blow,
