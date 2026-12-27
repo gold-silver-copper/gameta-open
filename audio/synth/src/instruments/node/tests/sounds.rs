@@ -17,7 +17,8 @@ struct Said {
     off: f32,
     step: f32,
     soon: f32,
-    /// How much lies from 3 to 8 kHz, where a breath is heard; and how far (dB)
+    /// How much lies from 5 to 12 kHz, where a breath is heard and hardly a note's
+    /// overtones; and how far (dB)
     /// 12 to 18 kHz lies under 4 to 7, hertz for hertz: near none is a hiss.
     breath: f32,
     falls: f32,
@@ -68,7 +69,7 @@ fn said<K: Listed + Clone>(row: &K, set: &[(&str, f32)]) -> Said {
     );
     let of = [
         (20.0, 20_000.0),
-        (3_000.0, 8_000.0),
+        (5_000.0, 12_000.0),
         (4_000.0, 7_000.0),
         (12_000.0, 18_000.0),
     ];
@@ -184,7 +185,7 @@ fn offered<K: Listed + Clone>(
             let (far, of) = match *what {
                 "breathy" => {
                     let more = 10.0 * (x.breath / own.breath).log10();
-                    (more, "more of it from 3 to 8 kHz")
+                    (more, "more of it from 5 to 12 kHz")
                 }
                 "rough" => (x.apart(&own), "from its own"),
                 _ => continue,
