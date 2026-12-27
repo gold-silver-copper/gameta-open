@@ -13,20 +13,12 @@
   '(,name ,(pick 'tr808 'tr909) (level ,level) ,(some-skins) (room ,(between -28 -16))))
 ; Two bars nobody wrote: kicks and snares where they belong, each song's own
 ; choice of the places, and an automaton's ghosts between.
-(op a-groove () here (groove-of (pick 'back 'back 'back 'half)))
 (op groove-of (feel) here
   '(grid
     (kick ,(kicks (pick 2 3 3 4) feel))
     (snare ,(snares feel))
     (ghost ,(cells (pick 18 26 90 146) 16 4 (between 1 4000)))
     (,(pick 'ride 'hats 'hats) ,(ticks))))
-(op a-stomp () here
-  (let feel (pick 'half 'half 'back))
-  '(grid
-    (kick ,(kicks (pick 3 4 5 6) feel))
-    (snare ,(snares feel))
-    (,(pick 'china 'ride 'open 'crash) ,(pick "X---x---X---x---" "--x---x---x---x-" "X-------x-------" "X-----x-----x---"))
-    (,(pick 'tom3 'tom2) ,(pick "--------------x-" "----------x---x-|--------------xx" "-----x-----x----" "----------------|----------x-xx--"))))
 ; ---- Everyone else, one from each chair ----
 (op another () here
   (hire 'violin 'cello 'trumpet 'viola 'clean 'horn 'flute 'cello 'tonewheels 'viola 'clarinet))
