@@ -183,7 +183,7 @@
          (if (= k 1) 'first (if (a-section x) '(phrase ,(name-for x) ,(edgeless x)) '(none)))) song-lines))
      ,(item-by-item (vau (x k all) there (if (a-section x) (name-for x) x)) song-lines)))
 (op a-section (x) here (if (count x) (is (called x) 'section) 0))
-(op name-for (scene) here (if (is (nth scene 2) 'close) 'leaving 'opening))
+(op name-for (scene) here (if (is (nth scene 2) 'close) 'leaving (if (is (nth scene 2) 'rise) 'first-climb 'opening)))
 (op edge-gone (p) here
   (if (if (count p) (if (is (called p) 'phrase) (a-section (nth p 2)) 0) 0) '(phrase ,(nth p 1) ,(edgeless (nth p 2))) p))
 (op edgeless (scene) here

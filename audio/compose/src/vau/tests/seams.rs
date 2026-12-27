@@ -1367,6 +1367,9 @@ macro_rules! joined {
 joined! {
     iron: ("living", "iron"),
     night: ("living", "night"),
+    razor: ("living", "razor"),
+    weight: ("living", "weight"),
+    tide: ("living", "tide"),
     atlanta: ("trap", "atlanta"),
     void: ("thall", "void"),
 }
