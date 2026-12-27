@@ -281,6 +281,9 @@ const PRIMS: &[(&str, Prim)] = &[
     ("loop", looped),
     ("at", at),
     ("enters", enters),
+    ("echoes", |_, c, _, _| {
+        c.fault("(echoes 3/4 0.5) is a line of a song or of a section: beats apart, and how much comes back")
+    }),
     ("louder", |_, c, _, _| {
         c.fault("(louder 3) is a line of a section: all of it, so many dB louder")
     }),
@@ -3968,6 +3971,35 @@ fn stood_on(ev: &mut Eval, over: Option<&Node>, there: &Here) -> R<Here> {
     Ok(changed(there, |w| w.ground = Some(Rc::new(ground))))
 }
 
+/// `(echoes 3/8)`, `(echoes 3/4 0.6)`: so many beats apart, and so much of each comes
+/// back again. (Never so much that it does not die away.)
+pub fn echoes(ev: &mut Eval, l: &Node, there: &Here) -> R<(f64, f32)> {
+    let (x, back) = match l.list() {
+        Some([_, x]) => (x, None),
+        Some([_, x, back]) => (x, Some(back)),
+        _ => return l.fault("(echoes beats how-much-comes-back)"),
+    };
+    let beats = ev.num(x, there)?.to_f64();
+    let most = f64::from(dsp::delay::LONGEST) * f64::from(ev.song.bpm) / 60.0;
+    if !(0.125..=most).contains(&beats) {
+        return x.fault(format!(
+            "at {} beats a minute an echo comes after 1/8 of a beat to {:.1} beats, not {x}",
+            ev.song.bpm,
+            (10.0 * most).floor() / 10.0
+        ));
+    }
+    let Some(back) = back else {
+        return Ok((beats, 0.35));
+    };
+    let much = ev.num(back, there)?.to_f64();
+    if !(0.0..=0.85).contains(&much) {
+        return back.fault(format!(
+            "of an echo 0 to 0.85 comes back, or it never ends; not {back}"
+        ));
+    }
+    Ok((beats, much as f32))
+}
+
 /// The paces a scene can have over the song's own clock: strokes that fall on its
 /// sixteenths, or on the triplets between them.
 const PACES: [(i64, i64); 7] = [(1, 2), (2, 3), (3, 4), (1, 1), (4, 3), (3, 2), (2, 1)];
@@ -4050,7 +4082,7 @@ fn section(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
     // `(pace 1/2)`: all of it half as fast, over the song's own clock.)
     let (says, lines): (Vec<Node>, Vec<Node>) =
         (lines.iter().cloned()).partition(|l| match (l.head(), l.list()) {
-            (Some("louder" | "swing" | "bpm"), _) => true,
+            (Some("louder" | "swing" | "bpm" | "echoes"), _) => true,
             // (With music in it, it is a line of its own.)
             (Some("pace"), Some([_, x])) => x.list().is_none(),
             _ => false,
@@ -4077,6 +4109,12 @@ fn section(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
     let louder = own("louder", (-24.0, 6.0))?.unwrap_or(0.0) as f32;
     let swing = own("swing", (50.0, 75.0))?;
     let speed = paced_by(ev, &says, len, &there)?;
+    let mut of = says.iter().filter(|l| l.head() == Some("echoes"));
+    let echo = match (of.next(), of.next()) {
+        (_, Some(two)) => return two.fault("a scene says `echoes` once"),
+        (Some(l), None) => Some(echoes(ev, l, &there)?),
+        (None, None) => None,
+    };
     // (It is worked out in bars of its own, and stretched when all is played.)
     let whole = len;
     let len = len.scale(speed).blame(call)?;
@@ -4227,6 +4265,7 @@ fn section(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
                 heat: heat as f32,
                 louder,
                 swing,
+                echoes: echo,
             },
             by: call.at.clone(),
             light: None,

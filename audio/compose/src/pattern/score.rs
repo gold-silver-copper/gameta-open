@@ -705,6 +705,10 @@ pub struct Desk {
     pub room_low_cut: Option<f32>,
     /// Echo return fader (dB), independent of the dry mix.
     pub echo_return: Line,
+    /// How long after each other its repeats come (s), and how much of each the next
+    /// is, ridden (none: its space's own).
+    pub echo_time: Line,
+    pub echo_back: Line,
     /// The room's return (dB) and its decay (s) ridden.
     pub room_return: Line,
     pub room_decay: Line,

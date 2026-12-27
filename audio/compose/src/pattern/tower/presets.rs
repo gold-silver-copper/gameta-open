@@ -17,6 +17,8 @@ pub fn plain_desk() -> Desk {
         stage: None,
         room_low_cut: Some(240.0),
         echo_return: Line::new(),
+        echo_time: Line::new(),
+        echo_back: Line::new(),
         room_return: Line::new(),
         room_decay: Line::new(),
         level: Line::new(),

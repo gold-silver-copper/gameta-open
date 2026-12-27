@@ -1310,6 +1310,66 @@ fn a_scene_has_a_pace_of_its_own() {
     }
 }
 
+/// An echo comes as far apart as the scene says, and no nearer to for ever than it may;
+/// where its time changes nothing is heard of the old one, and no pitch bends.
+#[test]
+fn an_echo_comes_as_a_scene_says() {
+    let made = |song: &str, second: &str| {
+        let page = format!(
+            "(song t (bpm 120) (key d minor) {song} (players (drums tr808 (echo 0) (room -60)))
+             (section 2 full (drums (grid (snare \"X-------|--------\"))))
+             (section 2 full {second} (drums (grid (snare \"X-------|--------\")))))"
+        );
+        piece_of("test", 0, page)
+    };
+    // How loud 20 ms are, so many beats after the stroke of the second scene.
+    let after = |song: &str, second: &str| {
+        let audio = render(&made(song, second).unwrap().score, 0.0).unwrap();
+        move |beats: f64| {
+            let at = ((8.0 + beats) * 0.5 * f64::from(RATE)) as usize;
+            let some = &audio[2 * at..2 * (at + RATE as usize / 50)];
+            let power = some.iter().map(|x| f64::from(*x).powi(2)).sum::<f64>();
+            10.0 * (power / some.len() as f64 + 1e-12).log10()
+        }
+    };
+    let (own, third) = (after("", ""), after("", "(echoes 1/3 0.7)"));
+    println!(
+        "3/4: {:.1} {:.1}; 1/3: {:.1} {:.1}",
+        own(0.76),
+        own(0.68),
+        third(0.68),
+        third(0.76)
+    );
+    assert!(
+        own(0.76) > own(0.68) + 10.0,
+        "its own is three quarters of a beat"
+    );
+    assert!(
+        third(0.68) > own(0.68) + 10.0,
+        "and here the second of a third"
+    );
+    let (dry, long) = (after("", "(echoes 1/2 0)"), after("", "(echoes 1/2 0.85)"));
+    assert!(
+        long(3.01) > dry(3.01) + 10.0,
+        "{:.1} {:.1}",
+        long(3.01),
+        dry(3.01)
+    );
+    // The song's own, said once; and a scene that says the same changes nothing.
+    let song = after("(echoes 1/3 0.7)", "");
+    assert!((song(0.68) - third(0.68)).abs() < 1.5);
+    let same = made("", "(echoes 3/4 0.35)").unwrap();
+    assert!(same.score.chart.desk.echo_time.points().is_empty());
+    for (says, why) in [
+        ("(echoes 9)", "1/8 of a beat to 4.0 beats, not 9"),
+        ("(echoes 1/2 0.95)", "0 to 0.85 comes back"),
+        ("(echoes 1/2) (echoes 1)", "says `echoes` once"),
+    ] {
+        let said = made("", says).map(|_| ()).unwrap_err();
+        assert!(said.contains(why), "{says}: {said}");
+    }
+}
+
 /// A scene can be louder or quieter as a whole, and nobody evens it out again.
 #[test]
 fn a_scene_is_as_loud_as_it_says() {

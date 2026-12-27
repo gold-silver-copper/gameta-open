@@ -13,7 +13,7 @@ use std::any::Any;
 use std::sync::Arc;
 use synth::fx::desk::{Bus as Send, Desk, Strip as DeskStrip};
 use synth::fx::{
-    Both, Compressor, Crush, Gate, HighPass, LowPass, Room, StereoDrive, Utility, Width,
+    Both, Compressor, Crush, Echo, Gate, HighPass, LowPass, Room, StereoDrive, Utility, Width,
 };
 use synth::instruments::node::KitAir;
 use synth::instruments::node::guitar::{Guitar, Pick};
@@ -607,6 +607,14 @@ fn lower_parts(
     if let Some(c) = curve(&d.echo_return)? {
         desk.ride_return(&mut s, Send::Echo, c)
             .map_err(|e| Refused(e.to_string()))?;
+    }
+    if let Some(c) = curve(&d.echo_time)? {
+        s.unbind(desk.echo(), Echo::TIME);
+        s.bind(desk.echo(), Echo::TIME, c);
+    }
+    if let Some(c) = curve(&d.echo_back)? {
+        s.unbind(desk.echo(), Echo::FEEDBACK);
+        s.bind(desk.echo(), Echo::FEEDBACK, c);
     }
     if let Some(c) = curve(&d.room_return)? {
         desk.ride_return(&mut s, Send::Room, c)

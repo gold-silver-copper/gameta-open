@@ -227,6 +227,9 @@ pub struct Song {
     pub press: (f32, f32),
     /// dB more (or less) of the bottom under 90 Hz, out of the master.
     pub weight: f32,
+    /// How many beats apart the echo's repeats are, and how much of each the next is,
+    /// where the page says.
+    pub echoes: Option<(f64, f32)>,
     /// Whether the players stand in a live room, its walls heard from
     /// where each stands, rather than in the hall alone.
     pub stage: bool,
@@ -256,6 +259,7 @@ impl Default for Song {
             hall_damp: None,
             press: (0.0, 0.0),
             weight: 0.0,
+            echoes: None,
             stage: false,
             tether: None,
             tether_rides: None,
@@ -588,6 +592,7 @@ pub fn song(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
             Some(("weight", [db])) => {
                 ev.song.weight = (ev.num(db, &there)?.to_f64() as f32).clamp(-6.0, 6.0);
             }
+            Some(("echoes", _)) => ev.song.echoes = Some(super::prims::echoes(ev, l, &there)?),
             Some(("stage", [])) => ev.song.stage = true,
             Some(("tether", [coupling, lock])) => {
                 let (c, l) = (ev.num(coupling, &there)?, ev.num(lock, &there)?);
@@ -2028,7 +2033,62 @@ fn desk(song: &Song, plan: &Plan, hushes: &[Span], leans: &[Lean]) -> Result<Des
         d.echo_return = both(&d.echo_return, &echoes.line()?, f32::min)?;
     }
     d.room_decay = ringing(song, plan, hushes, leans)?;
+    echoing(song, &mut d)?;
     Ok(d)
+}
+
+/// The echo as the song and its scenes have it. Its time turned while it sounds would
+/// bend it in pitch, and what goes round in it would come back at the new one: so as a
+/// scene with another time begins the old one is let go, and nothing of it is heard or
+/// kept until the first of the new could be there.
+fn echoing(song: &Song, d: &mut Desk) -> Result<(), Refused> {
+    let beat = 60.0 / f64::from(song.bpm.max(1));
+    let secs = |e: Option<(f64, f32)>| e.map(|(beats, back)| (beats * beat, back));
+    let own = secs(song.echoes).unwrap_or((f64::from(d.space.echo), d.space.feedback));
+    (d.space.echo, d.space.feedback) = (own.0 as f32, own.1);
+    let turn = Q::ratio::<1, 2048>();
+    let (mut time, mut back, mut heard) = (Knots::default(), Knots::default(), Knots::default());
+    let mut was = own;
+    for e in &song.music.events {
+        let What::Section { echoes, .. } = &e.what else {
+            continue;
+        };
+        let now = secs(*echoes).unwrap_or(own);
+        if now == was {
+            continue;
+        }
+        if e.at <= Q::ZERO {
+            time.to(Q::ZERO, now.0 as f32);
+            back.to(Q::ZERO, now.1);
+            was = now;
+            continue;
+        }
+        let before = e.at.minus(turn)?;
+        time.on(Q::ZERO, was.0 as f32);
+        back.on(Q::ZERO, was.1);
+        time.to(before, was.0 as f32);
+        time.to(e.at, now.0 as f32);
+        back.to(before, was.1);
+        if now.0 != was.0 {
+            let first = e.at.plus(bars_of(now.0, song.bpm)?)?.minus(turn)?;
+            back.to(e.at, 0.0);
+            back.to(first.minus(turn)?, 0.0);
+            back.to(first, now.1);
+            heard.to(e.at.minus(Q::ratio::<1, 32>())?, 0.0);
+            heard.to(before, -60.0);
+            heard.to(first.minus(turn)?, -60.0);
+            heard.to(first, 0.0);
+        } else {
+            back.to(e.at, now.1);
+        }
+        was = now;
+    }
+    (d.echo_time, d.echo_back) = (time.line()?, back.line()?);
+    let heard = heard.line()?;
+    if !heard.points().is_empty() {
+        d.echo_return = both(&d.echo_return, &heard, f32::min)?;
+    }
+    Ok(())
 }
 
 /// The rides a player's notes ask for: each setting held from the note that
