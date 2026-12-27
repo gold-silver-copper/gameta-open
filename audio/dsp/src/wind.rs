@@ -176,6 +176,13 @@ pub struct Turns {
     pub unsteady: f32,
     /// How fast vibrato rocks.
     pub rock: f32,
+    /// How the lips are set: -1 loose (a reed that stands open, a jet in the
+    /// middle of its edge), 0 his own way, 1 firm (a closer, quicker reed; a
+    /// jet aimed off the middle, with more of the even harmonics).
+    pub lip: f32,
+    /// How covered the open holes are: -1 wide open, bright, 1 half covered,
+    /// veiled.
+    pub covered: f32,
 }
 crate::restore_copy!(Turns);
 
@@ -277,7 +284,10 @@ impl Patch {
         registers: [(72.5, 2), (f32::MAX, 1)],
         breath: (0.4, 0.82),
         bag: false,
-        habits: Habits::PLAIN,
+        habits: Habits {
+            air: 0.015,
+            ..Habits::PLAIN
+        },
         gain: 0.22,
     };
     /// A bagpipe's chanter (a gaida's): a reed on a cone, blown from
@@ -681,6 +691,8 @@ crate::restored! {
     /// nothing allocates after [`Wind::new`].
     #[derive(Clone)]
     pub struct Wind {
+        /// The instrument as it is, and as its player has it now.
+        own: Patch,
         patch: Patch,
         shop: Shop,
         players: Vec<Player>,
@@ -714,11 +726,8 @@ impl Wind {
             Bore::Cone(tip) => (2.0 * tip / C * rate).round() as usize,
             Bore::Cylinder => 0,
         };
-        let aimed = match patch.mouth {
-            Mouth::Jet { aimed, .. } => aimed,
-            Mouth::Reed { .. } => 0.0,
-        };
         let mut wind = Wind {
+            own: patch,
             patch,
             shop: Shop {
                 lungs: Lungs::new(rate),
@@ -727,23 +736,55 @@ impl Wind {
                     air: 1.0,
                     unsteady: 1.0,
                     rock: 1.0,
+                    lip: 0.0,
+                    covered: 0.0,
                 },
                 lingers: if patch.bag { (0.3 * rate) as u64 } else { 0 },
                 short: (0.08 * rate) as u64,
                 hush: pole(rate, HUSH),
-                holes: pole(rate, patch.holes),
+                holes: 0.0,
                 stub,
-                lips: pole(rate, 1.5 * patch.holes),
-                aimed: aimed.tanh(),
-                softest: patch.breath.0 * (1.0 - aimed.tanh().powi(2)),
+                lips: 0.0,
+                aimed: 0.0,
+                softest: 1.0,
             },
             players,
             clock: 0,
             middle: 1.0,
             jitter: White::new(seed ^ 0x5bd1_e995),
         };
+        wind.fit();
         wind.middle = wind.tube((0.5 * (low + top)).round()).heard;
         wind
+    }
+
+    /// The instrument as its player's lips and fingers have it.
+    fn fit(&mut self) {
+        let (own, turns, rate) = (self.own, self.shop.turns, self.shop.lungs.rate);
+        self.patch.holes = own.holes * 1.6f32.powf(-turns.covered);
+        self.patch.mouth = match own.mouth {
+            Mouth::Reed { open, quick } => Mouth::Reed {
+                open: open * 1.35f32.powf(-turns.lip),
+                quick: quick * 1.5f32.powf(turns.lip),
+            },
+            Mouth::Jet {
+                thrown,
+                aimed,
+                noise,
+            } => Mouth::Jet {
+                thrown,
+                aimed: aimed + 0.45 * turns.lip,
+                noise,
+            },
+        };
+        let aimed = match self.patch.mouth {
+            Mouth::Jet { aimed, .. } => aimed.tanh(),
+            Mouth::Reed { .. } => 0.0,
+        };
+        let shop = &mut self.shop;
+        shop.holes = pole(rate, self.patch.holes);
+        shop.lips = pole(rate, 1.5 * self.patch.holes);
+        (shop.aimed, shop.softest) = (aimed, own.breath.0 * (1.0 - aimed * aimed));
     }
 
     /// The tube as it is fingered for a note (MIDI): as long as puts the
@@ -999,7 +1040,10 @@ impl Wind {
             air: held(turns.air, 0.0, 6.0, 1.0),
             unsteady: held(turns.unsteady, 0.0, 4.0, 1.0),
             rock: held(turns.rock, 0.25, 2.5, 1.0),
+            lip: held(turns.lip, -1.0, 1.0, 0.0),
+            covered: held(turns.covered, -1.0, 1.0, 0.0),
         };
+        self.fit();
     }
 
     /// Every note it holds let go now: each ends as a breath ends.

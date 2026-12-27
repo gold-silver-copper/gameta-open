@@ -1,6 +1,6 @@
 //! What a row offers ([`super::super::sounds`]) can be left as it is drawn: at
 //! both ends of every range it is in tune, about as loud as the row itself, no
-//! shriller than an ear likes, and clean.
+//! shriller than an ear likes, and clean; and no two characters are alike.
 
 use super::laws::SECOND;
 use super::*;
@@ -17,6 +17,21 @@ struct Said {
     off: f32,
     step: f32,
     soon: f32,
+    /// Its colour: the level (dB) of each third of an octave from 80 Hz, over the
+    /// whole.
+    colour: Vec<f32>,
+}
+
+impl Said {
+    /// How far (dB) its colour is from another's, over what is heard of either.
+    fn apart(&self, other: &Said) -> f32 {
+        let heard = |x: &f32| x.max(-50.0);
+        let both = self.colour.iter().zip(&other.colour);
+        let (sum, n) = (both.filter(|(a, b)| a.max(**b) > -45.0))
+            .map(|(a, b)| (heard(a) - heard(b)).powi(2))
+            .fold((0.0, 0.0), |s, d| (s.0 + d, s.1 + 1.0));
+        (sum / f32::max(n, 1.0)).sqrt()
+    }
 }
 
 fn said<K: Listed + Clone>(row: &K, set: &[(&str, f32)]) -> Said {
@@ -68,6 +83,14 @@ fn said<K: Listed + Clone>(row: &K, set: &[(&str, f32)]) -> Said {
     });
     let rms = |x: &[f32]| (x.iter().map(|v| v * v).sum::<f32>() / x.len() as f32).sqrt();
     let whole = rms(&mono);
+    let third = |k: i32| 80.0 * 2f32.powf(k as f32 / 3.0);
+    let thirds: Vec<(f32, f32)> = (0..23).map(|k| (third(k), third(k + 1))).collect();
+    let thirds = band_power(&mono, r, 4_096, 1_024, &thirds);
+    let all: f32 = thirds.iter().sum();
+    let colour = thirds
+        .iter()
+        .map(|p| 10.0 * (p / all + 1e-9).log10())
+        .collect();
     let part = SECOND / 200;
     let speaks = mono[..SECOND]
         .chunks(part)
@@ -82,6 +105,7 @@ fn said<K: Listed + Clone>(row: &K, set: &[(&str, f32)]) -> Said {
             .fold(0.0, f32::max)
             / whole,
         soon: speaks.unwrap_or(200) as f32 / 200.0,
+        colour,
     }
 }
 
@@ -110,17 +134,29 @@ fn offered<K: Listed + Clone>(name: &str, row: &K, faults: &mut Vec<String>) {
             faults.push(line);
         }
     };
+    let mut alike = Vec::new();
     for draw in of(&name.replace(' ', "-")) {
         let chars: Vec<(&str, Line)> = match draw {
             Draw::Of(all) => all.to_vec(),
             Draw::Word(..) => Vec::new(),
         };
+        let along = |line: Line, x: f32| -> Vec<(&str, f32)> {
+            line.iter().map(|(w, a, b)| (*w, a + (b - a) * x)).collect()
+        };
+        let middles: Vec<(&str, Said)> = (chars.iter())
+            .map(|(what, line)| (*what, said(row, &along(line, 0.5))))
+            .collect();
+        for (k, (a, x)) in middles.iter().enumerate() {
+            for (b, y) in middles.iter().skip(k + 1) {
+                alike.push((
+                    x.apart(y),
+                    format!("{name}: {a} and {b}: {:.1} dB apart", x.apart(y)),
+                ));
+            }
+        }
         for (what, line) in chars {
             for end in [0.0, 1.0] {
-                let set: Vec<_> = line
-                    .iter()
-                    .map(|(w, a, b)| (*w, a + (b - a) * end))
-                    .collect();
+                let set = along(line, end);
                 tell(&format!("{what} {set:?}"), &set);
             }
         }
@@ -135,6 +171,12 @@ fn offered<K: Listed + Clone>(name: &str, row: &K, faults: &mut Vec<String>) {
                 };
                 tell(&format!("{w} {x}"), of);
             }
+        }
+    }
+    for (apart, line) in alike {
+        println!("{line}");
+        if apart < 2.0 {
+            faults.push(line);
         }
     }
 }
