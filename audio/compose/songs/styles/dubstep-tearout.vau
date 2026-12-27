@@ -1,6 +1,7 @@
 ; Dubstep — tearout: stabs in sixteenths, a bar of them and a bar of nothing.
 ; The growl says them, `riff`, and in the empty bars the wub says them back,
-; begun a beat later; the sub is struck on every stab of both, the kick on those
+; begun a beat later; from the first calm to the finale it is `snarl` that does.
+; Once in eight bars both leave two beats to a third, `bark`. The sub is struck on every stab of both, the kick on those
 ; on the eighths that leave the snare alone. Every eight bars of a drop the riff is hit:
 ; a beat of it bursts into four, or two beats change places. For the crush it
 ; is at half its speed, two bars of the growl against two of the wub. The
@@ -98,11 +99,11 @@
 
 ; ---- What differs from song to song ----
 (op an-edge () here
-  (pick '(l (held (loop (low way))) (wind (last 4 (rise 4))) (out 2 drums sub held))
-        '(l (wind (last 4 (rise 4))) (out 2 drums sub))
+  (pick '(l (held (loop (low way))) ,(a-way-up) (out 2 drums sub held growl))
+        '(l ,(a-way-up) (out 2 drums sub growl))
         '(l (held (loop (low way))) (out 2 drums sub))
         '(l (lead (last 1/2 (far (free theme)))) (out 2 drums sub))
-        '(l (wind (last 4 (rise 4))) (breath 2))))
+        '(l ,(a-way-up) (breath 2))))
 (op an-opening () here
   (pick '(section 8 open ,(nearly 0.33) (over way) (lead (loop (free theme))))
         '(section 4 open ,(nearly 0.3) (over way) (lead (loop (free theme))))
@@ -131,9 +132,8 @@
           (growl (take 7 (loop (wobbled sway (low (low (free riff)))))))
           (wub (seq (take 7 (loop (wobbled-as (then turned-round faster) sway (echo-of riff)))) (low (low (free (tune (1 4 hard))))))))))))
 
-; ---- The wobble: two bars of it ----
-(op a-sway () here '(rates ,@(pick '(l 4 4 2 4) '(l 4 2 4 6) '(l 2 4 4 3) '(l 4 6 4 2) '(l 4 4 6 2) '(l 3 3 4 4))
-                          ,@(pick '(l 4 4 2 1) '(l 2 4 6 4) '(l 4 3 3 4) '(l 6 4 2 4) '(l 1 4 4 6) '(l 4 2 2 4))))
+; ---- The wobble: the stabs have the quick ones ----
+(op a-sway () here '(rates ,@(busy) ,@(broad) ,@(busy) ,@(broad)))
 
 (op whole-song () here
   (let the-sway (a-sway))
@@ -154,7 +154,7 @@
   ; (From the tune as it was first: never further from it than a bar.)
   (let and-on (one-that-moves (pick '(l (in-bar 3 (moved 2)) (in-bar 2 (moved 1)) (in-bar 3 mirrored)) '(l (in-bar 2 (moved -1)) (in-bar 3 mirrored) (in-bar 3 (moved 2))) '(l (in-bar 3 mirrored) (in-bar 3 (moved 2)) (in-bar 2 (moved 1))) '(l (in-bar 2 (moved 1)) (in-bar 3 (moved -1)) (in-bar 3 mirrored))) 1 the-tune '(past ,the-tune ,second-tune)))
   (let third-turn (a-turn-for 'four-of (done-to and-on the-tune) (+ 1 (mod (+ turn 2) 6)) 1 '(past ,first-chords ,second-chords)))
-  (let elsewhere '(l (rewrite theme ,to-there) ,@(follow-by 'four-of second-turn)))
+  (let elsewhere '(l (rewrite theme ,to-there) ,@(follow-by 'four-of second-turn) (rewrite drop (given-to wub snarl))))
   (let further '(l (rewrite theme as-written ,and-on) ,@(follow-by 'four-of third-turn)))
   (let lone '(section ,(pick 4 8) still ,(nearly 0.3) (over way) (lead (loop (far (free theme))))))
   (let wide '(section 8 quiet ,(nearly 0.41) (over way) (held (loop (low way))) (lead (loop (free theme)))))
@@ -198,6 +198,7 @@
     (phrase theme ,the-tune)
     (phrase riff ,(eval '(re-rooted ,first-chords (quote ,(a-riff))) here))
     (phrase sway ,the-sway)
+    (phrase shout ,(a-shout))
     (phrase blows ,(some-blows))
     (phrase low-line (pulse (strokes-of (both-of riff)) (roots (low (low (low way))))))
     (phrase beat
@@ -221,7 +222,8 @@
     (phrase drop
       (section 8 full ,(nearly 0.79) (over way)
         (drums (par (loop beats) crash-in)) (sub (loop low-line))
-        (growl (loop (wobbled sway (low (low (free riff)))))) (wub (loop (wobbled-as (then turned-round faster) sway (echo-of riff))))))
+        (growl (making-room (loop (wobbled sway (low (low (free riff))))))) (wub (making-room (loop (wobbled-as (then turned-round faster) sway (echo-of riff)))))
+        (bark (seq (rest 20) (low (low shout))))))
     (song ,(a-name)
       (style ,dialect)
       (bpm ,bpm)
@@ -231,15 +233,17 @@
       (press ,(pick 2 1 1.5) ,(pick 0.17 0.1 0.25))
       ,(a-world)
       (players
-        (drums ,(pick 'tight-kit 'tr909 'kit) (level ,(between 11 13)) ,(some-skins) (room ,(between -18 -12)))
+        (drums ,(pick 'tight-kit 'tr909 'kit 'metal-kit 'garage-kit 'studio-kit) (level ,(between 11 13)) ,(some-skins) (room ,(between -18 -12)))
         ,(a-drummer tape bpm (between 4 7))
-        (sub long-808 (level ,(between 4 6)) (room ,(between -26 -20)))
-        (wub ,(hire 'smooth-wobble 'smooth-wobble 'deep-bass) (level ,(between 13 15)) (cut ,(pick 80 100 120)))
-        (growl ,(hire 'smooth-growl) (level ,(between 9 11)) (cut ,(pick 100 120 140)) (room ,(between -22 -16)))
-        (lead ,(hire 'lead-guitar 'square-lead 'saw-lead 'viola 'picked-lead 'clarinet) (level ,(between -3 0))
+        (sub ,(pick 'long-808 '808-screw '808-spinz '808-zay) (level ,(between 4 6)) (room ,(between -26 -20)))
+        (wub ,(hire 'wide-reese 'horn-bass 'smooth-wobble) (then full) (level ,(between 13 15)) (cut ,(pick 80 100 120)))
+        (growl ,(hire 'metallic-bass 'yoi-bass 'smooth-growl) (level ,(between 9 11)) (cut ,(pick 100 120 140)) (room ,(between -22 -16)))
+        (snarl ,(hire 'horn-bass 'wide-reese 'hollow-bass) (level ,(between 12 14)) (cut ,(pick 90 110 130)) (room ,(between -22 -16)))
+        (bark ,(hire 'pluck-bass 'hollow-bass 'bell-bass) (level ,(between 8 10)) (cut ,(pick 100 130 160)) (room ,(between -18 -12)))
+        (lead ,(hire 'lead-guitar 'square-lead 'saw-lead 'viola 'picked-lead 'clarinet 'horn 'cello) (level ,(between -3 0))
           (pan ,(pick 0 0.15 -0.15)) (room ,(between -14 -8)) (echo ,(between -22 -14)))
-        (held ,(hire 'dark-pads 'darkpad 'pipe-pad) (level ,(between -9 -6)) (room ,(between -10 -6)))
-        (keys ,(hire 'saw-pluck 'tonewheels 'pipes 'epiano 'clean-keys) (hands block) (level ,(between -5 -2)) (pan ,(pick 0.18 -0.18)) (room ,(between -14 -8)))
+        (held ,(hire 'dark-pads 'darkpad 'pipe-pad 'bowed-low 'air-pads) (level ,(between -9 -6)) (room ,(between -10 -6)))
+        (keys ,(hire 'saw-pluck 'tonewheels 'pipes 'epiano 'clean-keys 'clavinet 'worn-keys) (hands block) (level ,(between -5 -2)) (pan ,(pick 0.18 -0.18)) (room ,(between -14 -8)))
         (wind noise (level ,(between -6 -4)) (room ,(between -14 -8))))
       ,@(built (breathed a-breather plan))
       ,@(breath-after a-breather plan)
@@ -247,6 +251,6 @@
       (rewrite theme as-written)
       ,@(if (= (+ second-turn third-turn) 0) '(l) '(l (rewrite way as-written)))
       (rewrite sway as-written)
-      (rewrite drop the-finale (joined-by (held (loud -8 (loop (low way))))) (joined-by (keys (loop (pulse "X-----X---------" way)))) (joined-by (lead (loop (free theme)))))
+      (rewrite drop the-finale (given-to snarl wub) (joined-by (held (loud -8 (loop (low way))))) (joined-by (keys (loop (pulse "X-----X---------" way)))) (joined-by (lead (loop (free theme)))))
       drop
       ,@(a-parting))))

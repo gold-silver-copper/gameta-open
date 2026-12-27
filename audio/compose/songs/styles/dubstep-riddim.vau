@@ -241,7 +241,7 @@
     (phrase riff ,(eval '(re-rooted ,first-chords (quote ,(a-loop))) here))
     (phrase sway ,the-sway)
     (phrase bends ,(some-bends))
-    (phrase yap ,(pick '(tune (1 1/2) (8 1/2)) '(tune (8 1/3) (5 1/3) (1 1/3)) '(tune (5 1)) '(tune (8 3/4) (1 1/4)) '(tune (1 1/4) (1 1/4) (3 1/4) (5 1/4))))
+    (phrase yap ,(a-yap))
     (phrase saying ,(pick '(tune (8 1/2) (5 1/4) (8 1/4)) '(tune (8 1/4) (8 1/4) (5 1/2)) '(tune (8 1/4) (5 1/4) (8 1/2)) '(tune (8 1/4) (8 1/4) (8 1/4) (5 1/4))))
     (phrase low-line (pulse (strokes-of 'riff) (roots (low (low (low way))))))
     (phrase beat
