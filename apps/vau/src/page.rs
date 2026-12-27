@@ -2324,7 +2324,8 @@ fn carry_lits(phrase: &mut Phrase) {
 }
 
 /// Who plays out of a seam, `(seam climb drop (upbeat 2 lead))`, leads into the
-/// scene that comes: they are lit there too, where they will begin.
+/// scene that comes, or rings on into it: they are lit there too, where they will
+/// begin, or at its head if they have no line in it (yet, or any more).
 fn lead_in(phrases: &mut [Phrase], page: &[Vec<char>], lits: &[Lit]) {
     for lit in lits.iter().filter(|l| l.ink.is_some()) {
         let line = page.get(lit.start.line as usize).into_iter().flatten();
@@ -2359,7 +2360,17 @@ fn lead_in(phrases: &mut [Phrase], page: &[Vec<char>], lits: &[Lit]) {
             let far = |l: &&Lit| (l.from - lit.to).abs();
             let begins = v.lits.iter().filter(inner);
             let begins = begins.min_by(|a, b| far(a).total_cmp(&far(b))).cloned();
-            let Some(mut begins) = begins else { continue };
+            let head = || {
+                let end = v.rows.first().map_or(0, |r| r.len().saturating_sub(1)) as u32;
+                let (start, end) = (Pos { line: 0, col: 0 }, Pos { line: 0, col: end });
+                Lit {
+                    start,
+                    end,
+                    depth: 1,
+                    ..lit.clone()
+                }
+            };
+            let mut begins = begins.unwrap_or_else(head);
             (begins.from, begins.to) = (lit.from, lit.to);
             let at = v.lits.partition_point(|l| l.from <= begins.from);
             v.lits.insert(at, begins);
