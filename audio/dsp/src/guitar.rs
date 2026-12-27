@@ -41,6 +41,8 @@ pub struct Voicing {
     pub mic: f32,
     /// How much of the cone's upper-mid peak the cab has, 1 all of it.
     pub cone: f32,
+    /// Which box the cone is in: -1 a big old one, 1 a small hard one ([`Cab`]).
+    pub size: f32,
     /// How hard the power amp is driven: past about 0.7 it clips flat what
     /// the tone stack has shaped ([`Amp`]).
     pub master: f32,
@@ -55,7 +57,7 @@ impl Voicing {
     }
 
     /// The same as a player has it, each -1..1 and 0 its own: `hollow` (1 the
-    /// middle taken out, -1 pushed forward), `tight` (its low end), `cab` (1 a
+    /// middle taken out, -1 pushed forward), `firm` (its low end), `cab` (1 a
     /// small hard box, -1 a big old one) and `mic` (1 at the cone's centre,
     /// close; -1 off its edge and further back).
     /// `drive` is the dB more it is played into it, which a clean amp gives
@@ -83,7 +85,7 @@ impl Voicing {
             unit(self.mic + 0.4 * mic),
             (self.cone + mic).clamp(-1.0, 1.0),
             45.0 + 90.0 * tight,
-            cab,
+            (self.size + cab).clamp(-1.0, 1.0),
             mic,
         ]
     }
@@ -101,6 +103,7 @@ impl Voicing {
         presence: 0.0,
         mic: 0.6,
         cone: 0.0,
+        size: 0.0,
         master: 0.5,
         level: 1.57,
     };
@@ -121,6 +124,7 @@ impl Voicing {
         presence: 0.23,
         mic: 0.85,
         cone: 0.93,
+        size: 0.0,
         master: 0.5,
         level: 0.92,
     };
@@ -137,6 +141,7 @@ impl Voicing {
         presence: 0.18,
         mic: 0.3,
         cone: -1.0,
+        size: 0.0,
         master: 0.5,
         level: 1.58,
     };
@@ -153,6 +158,7 @@ impl Voicing {
         presence: 0.39,
         mic: 0.25,
         cone: -0.92,
+        size: 0.0,
         master: 0.5,
         level: 1.54,
     };
@@ -168,6 +174,7 @@ impl Voicing {
         presence: 0.49,
         mic: 0.5,
         cone: 1.0,
+        size: 0.0,
         master: 0.5,
         level: 1.3,
     };
@@ -183,6 +190,7 @@ impl Voicing {
         presence: 0.06,
         mic: 0.2,
         cone: -0.35,
+        size: 0.0,
         master: 0.5,
         level: 1.33,
     };
@@ -199,22 +207,26 @@ impl Voicing {
         presence: 0.16,
         mic: 0.55,
         cone: -0.2,
+        size: 0.0,
         master: 0.5,
         level: 1.54,
     };
-    /// A singing lead: mids forward, less tight.
+    /// A singing lead, warm: all the middle there is and little of anything
+    /// else, out of a small hard box. (Its bite, 2.2 to 3.6 kHz, is what
+    /// squeaks: 12 dB and more under the whole.)
     pub const LEAD: Voicing = Voicing {
         gain: 0.35,
-        tight: 0.3,
+        tight: 0.57,
         boost: 0.0,
-        bass: 0.32,
-        mid: 0.72,
-        treble: 0.62,
-        presence: 0.1,
-        mic: 0.55,
-        cone: 0.1,
+        bass: 0.05,
+        mid: 1.0,
+        treble: 0.46,
+        presence: 0.0,
+        mic: 0.35,
+        cone: -0.5,
+        size: 0.9,
         master: 0.5,
-        level: 1.28,
+        level: 1.22,
     };
     /// An electric bass into a bass amp: nothing cut under it (the low
     /// string's fundamental is the band's floor), a little drive that
@@ -232,6 +244,7 @@ impl Voicing {
         presence: 0.3,
         mic: 0.35,
         cone: 0.6,
+        size: 0.0,
         master: 1.0,
         level: 0.64,
     };
