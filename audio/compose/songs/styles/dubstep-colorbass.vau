@@ -91,15 +91,15 @@
 ; (One song in four ends on a blow.)
 (op a-parting () here
   (if (= (between 1 4) 1)
-    (pick (closing-blow (lead (seq (take 6 (loop (free theme))) (free (tune (1 4))))) (held (seq (take 6 (loop way)) (free (tune (1 8))))) (wub (seq (rest 24) (wobbled (rates 4 (4 2/3) (3 1/2) (2 1/2) (2 1/3) (1 1/4) - -) (low (low (ringing)))))))
-          (closing-blow (held (seq (take 6 (loop way)) (free (tune (1 8))))) (wub (seq (rest 24) (wobbled (rates 4 (4 2/3) (3 1/2) (2 1/2) (2 1/3) (1 1/4) - -) (low (low (ringing))))))))
+    (pick (closing-blow (lead (seq (take 6 (loop (free theme))) (far (free (tune (1 8)))))) (wub (seq (rest 24) (wobbled (rates 4) (low (low (free (tune (1 1 hard) (- 7)))))))))
+          (closing-blow (wub (seq (rest 24) (wobbled (rates 4) (low (low (free (tune (1 1 hard) (- 7))))))))))
   (pick
     '(l (section 8 close ,(nearly 0.29) (over (seq (take 7 (loop way)) (chords (1 1)))) (held (leave 4 (till-home way (tune (1 4))))) (lead (leave 4 (loop (free theme))))))
     '(l (section 8 close ,(nearly 0.26) (over (seq (take 7 (loop way)) (chords (1 1)))) (held (leave 4 (till-home way (tune (1 4)))))))
     '(l (section 8 close ,(nearly 0.33) (over (seq (take 7 (loop way)) (chords (1 1)))) (held (leave 4 (till-home way (tune (1 4))))) (keys (leave 4 (till-home (arp 1 way) (arp 1 (chords (1 1))))))))
-    '(l (section 8 close ,(nearly 0.48) (over (seq (take 6 (loop way)) (chords (1 2)))) (held (seq (take 6 (loop way)) (tune (1 8))))
+    '(l (section 8 close ,(nearly 0.48) (over (seq (take 6 (loop way)) (chords (1 2)))) (held (seq (take 6 (loop way)) (chords (1 2))))
           (drums (seq (take 6 (loop beats)) (grid (kick "X---------------") (crash "X---------------"))))
-          (sub (seq (take 6 (loop low-line)) (low (low (low (ringing))))))
+          (sub (seq (take 6 (loop low-line)) (low (low (low (free (tune (1 1 hard) (- 7))))))))
           (wub (take 6 (loop (wobbled sway (leaps-of leap))))))))))
 
 ; ---- How one scene leads to the next: the chords do ----
@@ -119,7 +119,7 @@
   ; first, from the first calm on, and from the next.)
   (let places (pick '(l (l 12 4) (l 20 4) (l 8 4)) '(l (l 24 4) (l 12 4) (l 4 4)) '(l (l 8 4) (l 24 4) (l 16 4)) '(l (l 16 4) (l 4 4) (l 20 4))))
   (let the-sway (a-sway))
-  (let moved-sway (one-that-moves (pick '(l (traded 3 4) turned-round) '(l turned-round (traded 2 4)) '(l (traded 2 7) turned-round) '(l (traded 4 8) turned-round)) 1 the-sway '(past ,the-sway)))
+  (let moved-sway (one-that-moves (pick '(l (traded 3 4) turned-round) '(l turned-round (traded 2 4)) '(l (traded 2 7) turned-round) '(l turned-round (traded 4 8))) 1 the-sway '(past ,the-sway)))
   ; (Said back to front, if that is any other wobble.)
   (let said-back (one-that-moves '(l last-first turned-round) 1 the-sway '(past ,the-sway)))
   ; (What becomes of the wobble: in the middle of the song, and before the end.)
@@ -222,7 +222,7 @@
       ,(a-world)
       (players
         (drums ,(pick 'tight-kit 'tr909 'tr808 'kit 'garage-kit 'studio-kit) (level ,(between 10 12)) ,(some-skins) (room ,(between -16 -10)))
-        (sub ,(pick '808-screw '808-zay 'long-808 '808-spinz) (level ,(between 4 6)) (room ,(between -28 -20)))
+        (sub ,(pick '808-screw '808-zay 'long-808 '808-spinz) (deep 1 3) (level ,(between 4 6)) (room ,(between -28 -20)))
         (wub ,(hire 'bright-bass 'smooth-wobble 'bell-bass) (then full) (level ,(between 12 14)) (cut ,(pick 90 110 130)))
         (growl ,(hire 'bell-bass 'bright-bass 'yoi-bass) (level ,(between 9 11)) (cut ,(pick 110 130 150)) (room ,(between -20 -14)))
         (snarl ,(hire 'horn-bass 'hollow-bass 'wide-reese) (level ,(between 9 11)) (cut ,(pick 100 120 140)) (room ,(between -18 -12)))

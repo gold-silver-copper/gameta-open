@@ -96,11 +96,6 @@
 (op a-long-ramp () here
   (pick '(l (every 1 (rewrite tap twice-as-fast))) '(l (at 2 (rewrite tap twice-as-fast)) (at 4 (rewrite tap twice-as-fast twice-as-fast))) '(l (at 3 (rewrite tap twice-as-fast twice-as-fast)) (at 4 (rewrite tap twice-as-fast)))
         '(l (at 3 (rewrite tap twice-as-fast)) (at 4 (rewrite tap twice-as-fast twice-as-fast))) '(l (at 2 (rewrite tap twice-as-fast twice-as-fast)) (at 4 (rewrite tap twice-as-fast)))))
-; The last stroke of a song and its echoes, off the beat and each softer, for two
-; bars. (A note that is held to the end of a page is cut there; and one that touches
-; the one before is as loud as that, however it is struck.)
-(op ringing () here
-  (step '(dynamics ((0 0) (3/8 -8) (11/8 -32)) (free (tune (1 1 hard) (- 1/2) (1 1/2) (- 1/2) (1 1/2) (- 1/2) (1 1/2) (- 1/2) (1 1/2) (- 1/2) (1 1/2) (- 2)))) here))
 ; ---- What differs from song to song ----
 (op nearly (hot) here
   (let warm (+ hot (/ (pick -5 -4 -3 -2 -1 1 2 3 4 5) 100)))
@@ -235,12 +230,15 @@
 ; home.
 (op till-home ('line 'at-home) here (step '(seq (take 7 (loop ,line)) (free ,at-home)) here))
 ; An end that is not a fade: the tune or the bass is left without drums, six bars
-; of it; and then everybody strikes once, at home, and it rings out with its
-; mouth still moving.
+; of it, over chords from far off; and then everybody strikes once, at home, and it
+; is the chord that rings, on over the end of the page. (Nobody else can: a bass that
+; is held there is cut, and how hard a wobble is struck says how far it opens, and
+; not how loud it is.)
 (op closing-blow ('...lines) here
   '(l (section 8 close ,(nearly 0.7) (over (seq (take 6 (loop way)) (chords (1 2)))) ,@lines
+        (held (seq (take 6 (far (loop (low way)))) (loud -4 (low (chords (1 2))))))
         (drums (seq (rest 24) (grid (kick "X---------------") (crash "X---------------"))))
-        (sub (seq (rest 24) (low (low (low (ringing)))))))))
+        (sub (seq (rest 24) (low (low (low (free (tune (1 1 hard) (- 7)))))))))))
 ; (A choice is drawn by how it is written: what is changed in one of the things it
 ; chooses from is changed after it, and no song is another for it.)
 ; A last blow after the basses alone: with the sub under them.
