@@ -1271,7 +1271,7 @@ fn a_scene_has_a_pace_of_its_own() {
                 all.into_iter().filter(|n| n.0 < to - 1e-6).collect()
             };
             // (What the song's own bars would have had, as far as the scene gets.)
-            let own = 6.0 * speed;
+            let own: f64 = 6.0 * speed;
             let mut plain = heard("", who);
             if own > 6.0 {
                 plain = heard("", who).into_iter().filter(|n| n.0 < 6.0).collect();
