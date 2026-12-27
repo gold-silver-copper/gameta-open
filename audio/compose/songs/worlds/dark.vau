@@ -170,7 +170,7 @@
 ; (The two bows are of one kind, always: they part and meet, and two colours would
 ; never be heard to become one.)
 ; (The bass is one of these three. Heard: an 808, an acid, a clean or a bass guitar
-; there was too heavy or too thin in five songs of six, and the tune lost under it.)
+; there was too heavy or too thin in five songs of seven, and the tune lost under it.)
 (op a-band (bpm tonic cut) here
   '(players
     (drums ,(whoever 'drummer) (level 6) ,(some-skins) (room ,(between -20 -12)))
