@@ -801,6 +801,122 @@ fn plucked_tables(pass: usize) -> Vec<bool> {
     dearer
 }
 
+/// Why a pickup may cost five times as much on one machine: sound that has died
+/// away, or a whole number read as a float. Every one of them the same code but
+/// for what is said.
+fn why(pass: usize) {
+    let n = RATE as usize / 2;
+    let set = Set {
+        hz: 110.0,
+        stiff: 1e-4,
+        palm: None,
+        wear: 0.0,
+        coils: true,
+    };
+    let loud = plucked(set);
+    let after = |seconds: usize| {
+        let mut s = loud.clone();
+        let (mut most, mut small) = (0.0f32, 0u32);
+        for i in 0..seconds * RATE as usize {
+            s.run(0.0);
+            let heard = s.heard();
+            small += u32::from(heard.is_subnormal());
+            if i + 4410 > seconds * RATE as usize {
+                most = most.max(heard.abs());
+            }
+        }
+        if pass == 1 {
+            println!("@P after {seconds} s: still {most:e} loud, {small} subnormal samples so far");
+        }
+        s
+    };
+    // (It rings 8 s to -60 dB, and is nothing at -480.)
+    let (old, older, last) = (after(8), after(40), after(62));
+    let far = FarRing::of(&loud);
+    table(
+        &format!("pass {pass}: why, under a pickup, stiff, 110 Hz"),
+        n,
+        f64::from(RATE),
+        vec![
+            (
+                "KsString",
+                Box::new(|| {
+                    timed(&loud, n, |s| {
+                        s.run(0.0);
+                        s.heard()
+                    })
+                }),
+            ),
+            (
+                "itself again",
+                Box::new(|| {
+                    timed(&loud, n, |s| {
+                        s.run(0.0);
+                        s.heard()
+                    })
+                }),
+            ),
+            (
+                "KsString, 60 dB down",
+                Box::new(|| {
+                    timed(&old, n, |s| {
+                        s.run(0.0);
+                        s.heard()
+                    })
+                }),
+            ),
+            (
+                "KsString, 300 dB down",
+                Box::new(|| {
+                    timed(&older, n, |s| {
+                        s.run(0.0);
+                        s.heard()
+                    })
+                }),
+            ),
+            (
+                "KsString, 465 dB down",
+                Box::new(|| {
+                    timed(&last, n, |s| {
+                        s.run(0.0);
+                        s.heard()
+                    })
+                }),
+            ),
+            (
+                "KsString, no pickup",
+                Box::new(|| timed(&loud, n, |s| s.run(0.0))),
+            ),
+            (
+                "one real subnormal a step",
+                Box::new(|| {
+                    timed(&loud, n, |s| {
+                        s.run(0.0) + black_box(1e-40f32) * black_box(0.7f32)
+                    })
+                }),
+            ),
+            (
+                "far ring",
+                Box::new(|| {
+                    timed(&far, n, |s| {
+                        s.step();
+                        s.heard()
+                    })
+                }),
+            ),
+            (
+                "far ring, places kept apart",
+                Box::new(|| {
+                    timed(&far, n, |s| {
+                        s.step();
+                        s.heard_apart()
+                    })
+                }),
+            ),
+        ],
+    );
+}
+
 /// Which processor this is, and the program itself, to be read afterwards.
 fn who() {
     let cpu = std::fs::read_to_string("/proc/cpuinfo").unwrap_or_default();
@@ -814,19 +930,10 @@ fn main() {
     who();
     far_ring_is_the_string();
     one_ring_is_two_lines();
-    let mut passes = Vec::new();
     for pass in 1..=3 {
+        why(pass);
         known_costs(pass);
-        passes.push(plucked_tables(pass));
-        bowed_tables(pass);
+        plucked_tables(pass);
     }
-    let tables = passes[0].len();
-    let always = (0..tables).filter(|t| passes.iter().all(|p| p[*t])).count();
-    let once = (0..tables).filter(|t| passes.iter().any(|p| p[*t])).count();
-    println!(
-        "\n@S of {tables} ruled tables the far ring is dearer in {always} in every pass, in {once} in one or more"
-    );
-    println!(
-        "@S not shown here: the strings kora, koto, sitar and tanpura have today, and what any of it costs in a browser"
-    );
+    bowed_tables(1);
 }

@@ -35,6 +35,9 @@ pub struct FarRing {
     /// hears it come back.
     near: usize,
     ears: [(usize, f32); 2],
+    /// The same, whole samples and parts of one kept apart.
+    wholes: [usize; 2],
+    parts: [f32; 2],
 }
 
 /// A place on the string: how far before and behind the bridge, and how a
@@ -73,6 +76,8 @@ impl FarRing {
             follow_fall: s.follow_fall,
             near,
             ears: [0, 1].map(|k| (near + gap[k], s.ears[k].1)),
+            wholes: gap.map(|g| near + g),
+            parts: s.ears.map(|(_, part)| part),
         }
     }
 
@@ -142,6 +147,14 @@ impl FarRing {
         let [a, b] = self.ears;
         let one = |(whole, frac): (usize, f32)| came - lagrange(self.ring.taps(whole), frac);
         0.5 * (one(a) + one(b))
+    }
+
+    /// [`FarRing::heard`], from places kept apart.
+    pub fn heard_apart(&self) -> f32 {
+        let came = self.ring.back(self.near);
+        let ([a, b], [x, y]) = (self.wholes, self.parts);
+        let one = |whole: usize, part: f32| came - lagrange(self.ring.taps(whole), part);
+        0.5 * (one(a, x) + one(b, y))
     }
 
     /// Something lies on it at `at` and takes `grip` of its motion there, as
