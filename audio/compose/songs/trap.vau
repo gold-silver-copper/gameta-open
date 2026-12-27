@@ -130,6 +130,8 @@
 (op blows-last () here 0)
 ; Whether who has the chords stays when the tune comes in.
 (op bed-stays () here 0)
+; How loud the tune is.
+(op sings-at () here (between 3 5))
 ; ---- The band ----
 ; Whoever can play a part and sounds here may be hired for it; who may not, for a
 ; reason one can hear, has it beside him. But a style is known by its voices: in
@@ -148,7 +150,7 @@
     (growl ,(if glides (any-808) (a-growl)) (cut 110) (level ,(between 1 3)) (room -30))
     (rasp ,(a-growl) (cut 110) (level ,(between 1 3)) (room -30))
     ,@drums
-    (lead ,leads (cut 250) (level (+ ,(between 3 5) (hit-by kick 0 -6 1/6))) (pan ,(pick 0 0.04 -0.04))
+    (lead ,leads (cut 250) (level (+ ,(sings-at) (hit-by kick 0 -6 1/6))) (pan ,(pick 0 0.04 -0.04))
       (room ,(+ wet (between -10 -5))) (echo ,(+ wet (between -20 -13))))
     (other ,others (cut 300) (level (+ ,(between 0 2) (hit-by kick 0 -6 1/6))) (pan ,(pick 0.10 -0.10 0.08 -0.08))
       (room ,(+ wet (between -10 -5))) (echo ,(+ wet (between -20 -14))))
@@ -164,11 +166,12 @@
 (op at-the-keys () here (whoever 'keys (reaching 46 72)))
 ; ---- The song ----
 ; Its ends: whoever is always there plays in all of them.
+(op short-opening (bpm) here (if (< bpm 130) 4 8))
 (op an-opening (bpm) here
   (let sings '(lead (loop (free theme))))
   (let all (always-there))
   (pick
-    '(section ,(if (< bpm 130) 4 8) open ,(warmish 0.24) (over way) ,sings ,@all)
+    '(section ,(short-opening bpm) open ,(warmish 0.24) (over way) ,sings ,@all)
     '(section 8 open ,(warmish 0.38) (over way) ,sings (held (loop (low way))) ,@all)
     '(section 8 open ,(warmish 0.44) (over way) ,sings (keys (far (loop comping))) ,@all)
     '(section 8 open ,(warmish 0.47) (over way) ,sings (low808 (loop deep)) ,@all)
@@ -200,12 +203,13 @@
 ; of them round it.
 ; There are seven orders of its scenes. The styles share these lines, and one number
 ; to begin with, but not what is drawn: each sets out from an order of its own. (And
-; three more that a style can have to itself: it breaks off in a drop that is half of
+; six more that a style can have to itself: it breaks off in a drop that is half of
 ; one, and the 808 is by itself soon after the first.)
 (op where-it-starts () here
   (+ (is dialect 'rage) (* 2 (is dialect 'phonk)) (* 3 (is dialect 'pluggnb))))
 (op whole-song () here
-  (drawn-by dialect (the-song (its-order (between 0 6)))))
+  (let n (between 0 6))
+  (drawn-by dialect (the-song (its-order n))))
 (op its-order (n) here (+ 1 (mod (+ n (where-it-starts)) 7)))
 (op the-song (order) here
   (let mode (a-mode))
@@ -295,9 +299,12 @@
         (s ,@second-drop ,@(becomes '(e)) air ,@(from-the-air) ,@sinks ,@(third-drop sunk) climb ,@home)
         (s alone ,@changed ,@second-drop feint ,@sinks ,@(to-the-air) air ,@(from-the-air) climb ,@(third-drop sunk) climb ,@home)
         (s ,@changed ,@second-drop feint ,@sinks alone climb ,@(third-drop sunk) ,@(to-the-air) air ,@(from-the-air) climb ,@home)
-        (s ,@(becomes '(e)) air ,@(from-the-air) climb ,@second-drop feint ,@sinks alone climb ,@(third-drop sunk) climb ,@home)) order)
+        (s ,@(becomes '(e)) air ,@(from-the-air) climb ,@second-drop feint ,@sinks alone climb ,@(third-drop sunk) climb ,@home)
+        (s ,@changed ,@second-drop alone climb ,@sinks ,@(third-drop sunk) feint ,@(to-the-air) air ,@(from-the-air) climb ,@home)
+        (s alone climb ,@changed ,@second-drop feint ,@sinks ,@(to-the-air) air ,@(from-the-air) climb ,@(third-drop sunk) climb ,@home)
+        (s ,@(becomes '(e)) air ,@(from-the-air) ,@second-drop alone climb ,@sinks ,@(third-drop sunk) feint climb ,@home)) order)
       ,@(the-switch things from by 2)
-      (rewrite drop the-finale ,@(if (= order 3) '(e longer) '(e)) (joined-by (lead (loop (free theme)))) (joined-by (other (loop reply))) (joined-by (held (moving 0.7 (loop (low way))))) (joined-by (keys (loop comping))))
+      (rewrite drop the-finale ,@(if (+ (= order 3) (= order 7)) '(e longer) '(e)) (joined-by (lead (loop (free theme)))) (joined-by (other (loop reply))) (joined-by (held (moving 0.7 (loop (low way))))) (joined-by (keys (loop comping))))
       drop
       ,(a-close)))))
     (the-seams)))
