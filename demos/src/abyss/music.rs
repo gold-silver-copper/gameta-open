@@ -691,7 +691,8 @@ fn write_bar(p: &mut Parts, bar: u32) {
     };
     if let Some(line) = phrase.get((bar.saturating_sub(first) as usize) % phrase.len().max(1)) {
         for &(i, len, n) in line.iter() {
-            let loud = if s.lead == Lead::Last { 0.7 } else { 0.75 * humanize(bar, i) };
+            // (The last melody softly: the vibraphone rings on in near silence.)
+            let loud = if s.lead == Lead::Last { 0.55 } else { 0.75 * humanize(bar, i) };
             let oct = if matches!(s.lead, Lead::Ridge | Lead::Vents) { 12 } else { 0 };
             out.push(pitch(at16(i), len * S16 - S16 / 4, n + tr + oct, loud));
         }

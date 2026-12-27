@@ -21,6 +21,7 @@ pub mod eval;
 pub mod facts;
 pub mod ground;
 pub mod grow;
+pub mod hands;
 mod metre;
 pub mod music;
 pub mod play;
@@ -414,6 +415,9 @@ fn piece_of(genre: &'static str, number: u64, page: String) -> Result<Piece, Str
 #[cfg(test)]
 mod tests;
 
+#[cfg(test)]
+#[path = "vau/tests/slides.rs"]
+mod slides;
 #[cfg(test)]
 #[path = "vau/tests/witch_house.rs"]
 mod witch_house;

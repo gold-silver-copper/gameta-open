@@ -2,6 +2,7 @@
 //! one resampler.
 
 use crate::resample::Resampler;
+use crate::rest::squarable;
 
 /// Points read a sample: four times the rate, as ITU-R BS.1770 reads a true peak.
 const POINTS: usize = 4;
@@ -63,7 +64,8 @@ impl TruePeak {
             return 0.0;
         }
         // (The top lies half a point either way at most: b is the highest.)
-        b - 0.125 * (a - c) * (a - c) / bend
+        let lean = squarable(a - c);
+        b - 0.125 * lean * lean / bend
     }
 
     pub fn clear(&mut self) {

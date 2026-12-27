@@ -132,6 +132,10 @@
   (item-by-item (vau (one k all) there
     (if (< k i) one (if (= k i) '(rung ,(steps-up one) ,(long-from b i)) '(none)))) b))
 (op steps-up (one) here (if (+ (is (called one) 'hit) (is (called one) 'run)) 0 (eval (nth one 1) here)))
+; No stroke of it choked: each rings for as long as it has.
+(op let-ring ('m) here
+  (eval (item-by-item (vau (b k all) there
+    (item-by-item (vau (one i n) w (if (= i 1) one (if (struck-there one) '(rung ,(steps-up one) ,(long-of one)) one))) b)) (source m here)) here))
 ; One last blow, and nothing after it.
 (op ended (m) here
   (item-by-item (vau (b k all) there (if (= k all) '(bar ,(nth b 1) (rung 0 ,(room-in there))) b)) (source m here)))
@@ -208,9 +212,10 @@
   (if (< (count b) k) best
     (if (* (is (called (nth b k)) 'run) (< most (long-of (nth b k)))) (longest-run b (+ k 1) k (long-of (nth b k)))
       (longest-run b (+ k 1) best most))))
+; (One with no room for so many stops for two, if it has room for those.)
 (op stopped-at (b i more) here
   (if (= i 0) b
-    (if (< (long-of (nth b i)) (+ more 2)) b
+    (if (< (long-of (nth b i)) (+ more 2)) (if (* (< 2 more) (< 3 (long-of (nth b i)))) (stopped-at b i 2) b)
       (item-by-item (vau (one k all) there (if (= k i) (run-in-two (long-of one) more) one)) b))))
 (op run-in-two (n more) here
   (let first-part (floor (/ (- n more) 2)))
