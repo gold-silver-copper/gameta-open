@@ -56,6 +56,11 @@ pub(crate) trait Instrument: Restore + Clone + Send + 'static {
     /// Every held note's own values at frame `at`.
     fn hold(&mut self, cx: &Run<'_>, at: usize);
     fn frame(&mut self) -> (f32, f32);
+    /// Notes since the last call it had no way to play, though it could have
+    /// held more: as good as taken.
+    fn lost(&mut self) -> u32 {
+        0
+    }
     /// Whether nothing of it sounds, is held or could be heard to begin.
     fn silent(&self) -> bool;
 }
@@ -166,6 +171,9 @@ impl<I: Instrument> Node for Whole<I> {
             }
             self.out.put(0, at, l);
             self.out.put(1, at, r);
+        }
+        for _ in 0..self.it.lost() {
+            cx.steal();
         }
         self.out.send(cx);
         if self.settled {

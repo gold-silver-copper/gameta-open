@@ -1211,6 +1211,11 @@ fn one_note_more_than_an_instrument_holds_is_one_steal() {
     holds(Lutes::new(struck::OUD), 99, struck::OUD.lute.courses().len());
     holds(Choirs::new(sung::CHOIR), 99, 12);
     holds(Choirs::new(sung::CHANT), 99, 3);
+    // (Four notes under the tenors: the choir has three basses.)
+    let low = (36..40).map(|n| Choirs::new(sung::CHOIR).hits(n as f32)[0].1).collect();
+    let choir = Bench::new(Choirs::new(sung::CHOIR), 99, low);
+    let choir = (0..4).fold(choir, |b, k| b.at(0, Ev::On(k as u64 + 1, k, 1.0, 96_000)));
+    assert_eq!(choir.hear(2 * Q, false).steals, 1);
 }
 
 /// The strongest pitch (Hz) of one side of `x` between `lo` and `hi` Hz: the
