@@ -97,7 +97,7 @@
         '(section 8 open ,(nearly 0.35) (over way) (drums (loud -10 (dark 0.6 (loop break)))) (bass (loud -6 (loop deep))) (lead (loop (free theme))))
         '(section 4 open ,(nearly 0.4) (over way) (pad (loop (low way))) (lead (loop (free theme))))
         '(section 8 open ,(nearly 0.37) (over way) (lead (loop (free theme))) (growl (loop (far (wobbled sway (low (low (free snarl))))))))
-        '(section 4 open ,(nearly 0.35) (over way) (growl (loop (far (wobbled sway (low (low (free snarl))))))))))
+        '(section 4 open ,(nearly 0.35) (over way) (growl (loop (far (wobbled sway (low (low (free snarl))))))) (lead (loop (free theme))))))
 ; One that falls into the drop as it is: the tune is alone at its end.
 (op a-falling-in () here
   (pick '(section 8 open ,(nearly 0.35) (over way) (pad (loop (low way))) (lead (loop (free theme))) (out 2 pad))

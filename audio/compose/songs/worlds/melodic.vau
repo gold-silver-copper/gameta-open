@@ -265,7 +265,7 @@
     (s ,@(ride 1) ,@(drop 1 8) ,@air-is ,@(drop 2 16) ,@valley)
     (s ,@(ride 1) ,@up ,@(drop 1 8) ,@air-is ,@(drop 2 16) ,@valley)
     (s ,@(ride 1) ,@(drop 1 8) ,@air-is ,@(ride 0) ,@(drop 2 16) ,@valley)
-    (s ,@up ,@(drop 1 8) ,@air-is ,@(ride 1) ,@(drop 2 8) ,@air-is ,@(drop 3 8) ,@valley)) k))
+    (s ,@up ,@(drop 1 8) ,@air-is ,@(ride 1) ,@(drop 2 16) ,@valley)) k))
   '(page
     (use "rewriting")
     (use "splicing")
@@ -300,5 +300,5 @@
       ,@(scene-setting bpm (if three 3/4 1) (between 50 56) key-of (a-band bpm lead-is keys-is))
       ,@begins
       ,@middle
-      ,@(melodic-finale cast (if (= k 6) 1 0) turn three spins 8 answers)
+      ,@(melodic-finale cast 0 turn three spins 8 answers)
       ,@(melodic-goes three glow-alone))))

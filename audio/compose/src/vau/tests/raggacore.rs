@@ -123,7 +123,7 @@ fn nobody_in_three_hundred_riddims_is_sent_out_of_reach() {
     // A trumpet in b is caught.
     let high = (93_000..93_300).map(|n| raggacore(n).0).find(|p| {
         p.page.contains("(lead trumpet") && p.page.contains("(key a ") && {
-            let up = p.page.replace("(key a ", "(key c ");
+            let up = p.page.replace("(key a ", "(key d ");
             crate::vau::piece_of("breakcore", 0, up).is_ok_and(|p| out(&p).is_some())
         }
     });
