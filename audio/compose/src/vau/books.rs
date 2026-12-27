@@ -282,10 +282,7 @@ pub(super) fn hired(song: &Node, page: &[Node]) -> Node {
         p.head()
             .is_none_or(|who| far.contains(who) || sections.clone().any(|s| says(s, who)))
     };
-    let with = |n: &Node, l: Vec<Node>| Node {
-        at: n.at.clone(),
-        form: Form::List(l.into()),
-    };
+    let with = |n: &Node, l: Vec<Node>| n.saying(Form::List(l.into()));
     let kept = |l: &Node| match l.list() {
         Some(all) if l.head() == Some("players") => {
             with(l, all.iter().filter(|p| plays(p)).cloned().collect())

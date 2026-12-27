@@ -3,290 +3,16 @@
 //! instruments or tempo), and held to the shared marks agreed in
 //! ~/code/notes/gameta-open/vau/better/worlds-a.md and worlds-b.md.
 
-use super::sung;
+use super::worlds_a::{Of, played, shelf_for, written};
 use crate::pattern::time::Q;
-use crate::pattern::tower::Scale;
 use crate::vau::music::What;
 use crate::vau::read::{Form, Node, page, read};
-use crate::vau::{books, facts, play, song, tape};
+use crate::vau::{books, play, song};
 use std::collections::{BTreeMap, BTreeSet};
-use std::time::Instant;
-use synth::instruments::node::Drum;
 
 const MINE: [&str; 5] = ["melodic", "mashcore", "lolicore", "neurofunk", "raggacore"];
-const ORIGINAL: &str = include_str!("../../../songs/worlds/original.vau");
-
-#[derive(Clone, Copy)]
-enum Draw {
-    World(&'static str),
-    /// The book before there were worlds.
-    Original,
-}
-
-/// The shelf with the world forced to `d`.
-fn shelf_for(d: Draw) -> impl Fn(&str) -> Option<String> + Clone + 'static {
-    move |name: &str| match (name, d) {
-        ("worlds", Draw::World(w)) => Some(format!("(let dialect '{w})")),
-        ("worlds", Draw::Original) => Some("(let dialect 'original)".into()),
-        ("world-original", Draw::Original) => Some(ORIGINAL.into()),
-        ("breakcore", Draw::Original) => books::shelf("breakcore").map(|t| {
-            t.replace("(use \"scene\")\n", "")
-                .replace("(scenes bpm meter)", "(scenes meter)")
-        }),
-        _ => books::shelf(name),
-    }
-}
-
-/// The page breakcore song `number` writes when its world is forced to `d`.
-fn written(d: Draw, number: u64) -> Result<String, String> {
-    books::written("breakcore", number, shelf_for(d))
-}
-
-struct Played {
-    page: String,
-    song: play::Song,
-}
-
-fn played(d: Draw, number: u64) -> Result<Played, String> {
-    let page = written(d, number)?;
-    let s = song("page", &page, shelf_for(d)).map_err(|e| format!("{number}: {e}"))?;
-    play::score(&s).map_err(|e| format!("{number}: {}", e.0))?;
-    Ok(Played { page, song: s })
-}
-
-fn tick(t: Q) -> i64 {
-    (t.to_f64() * 3840.0).round() as i64
-}
-
-// ---- Blinded feature vector (no names, instruments, or tempo) ---------------
-
-fn strikes(drums: &[Drum], m: &crate::vau::music::Music) -> Vec<usize> {
-    let text = tape::struck(drums, m).unwrap_or_default().replace('|', "");
-    (text.chars().enumerate())
-        .filter(|(_, c)| *c != '-')
-        .map(|(i, _)| i)
-        .collect()
-}
-
-/// Rhythm, harmony and form of a song: matches worlds_a.rs exactly.
-fn features(s: &play::Song) -> Vec<f64> {
-    let m = &s.music;
-    let bars = m.len.0.to_f64().max(1.0);
-    let kick = strikes(&[Drum::Kick], m);
-    let snare = strikes(&[Drum::Snare], m);
-    let all = strikes(
-        &[
-            Drum::Kick,
-            Drum::Snare,
-            Drum::Ghost,
-            Drum::Clap,
-            Drum::Hat,
-            Drum::OpenHat,
-            Drum::Ride,
-            Drum::Crash,
-            Drum::China,
-            Drum::HighTom,
-            Drum::MidTom,
-            Drum::FloorTom,
-            Drum::Timpani,
-        ],
-        m,
-    );
-    let at = |i: &usize, k: usize| i % 16 == k;
-    let on3 = snare.iter().filter(|i| at(i, 8)).count() as f64;
-    let on24 = snare.iter().filter(|i| at(i, 4) || at(i, 12)).count() as f64;
-    let odd = all.iter().filter(|i| *i % 2 == 1).count() as f64;
-    let mut out = vec![
-        kick.len() as f64 / bars,
-        snare.len() as f64 / bars,
-        all.len() as f64 / bars,
-        on3 / (on3 + on24 + 1.0),
-        odd / (all.len() as f64 + 1.0),
-    ];
-    let mut parts: BTreeMap<String, Vec<(Q, Q, f32)>> = BTreeMap::new();
-    for e in &m.events {
-        if let What::Note { pitch, .. } = e.what {
-            let who = e.part.as_deref().unwrap_or("").to_owned();
-            parts.entry(who).or_default().push((e.at, e.len, pitch));
-        }
-    }
-    let notes: Vec<(Q, Q, f32)> = parts.values().flatten().copied().collect();
-    let n = notes.len().max(1) as f64;
-    out.push(notes.len() as f64 / bars);
-    let mut lens: Vec<f64> = notes.iter().map(|x| x.1.to_f64()).collect();
-    lens.sort_by(f64::total_cmp);
-    out.push(lens.get(lens.len() / 2).copied().unwrap_or(0.0));
-    let mut classes = [0.0; 12];
-    for x in &notes {
-        let pc = (x.2.round() as i64 - i64::from(s.key)).rem_euclid(12);
-        classes[pc as usize] += 1.0 / n;
-    }
-    out.extend(classes);
-    out.push(notes.iter().filter(|x| x.2 < 48.0).count() as f64 / n);
-    let mut at_once: BTreeMap<i64, Vec<f32>> = BTreeMap::new();
-    for x in &notes {
-        at_once.entry(tick(x.0)).or_default().push(x.2);
-    }
-    let chords: Vec<&Vec<f32>> = at_once.values().filter(|p| p.len() > 1).collect();
-    let thirds = chords.iter().filter(|p| {
-        p.iter().any(|a| {
-            p.iter().any(|b| {
-                let ic = ((a - b).abs().round() as i64) % 12;
-                matches!(ic, 3 | 4 | 8 | 9)
-            })
-        })
-    });
-    out.push(thirds.count() as f64 / (chords.len() as f64 + 1.0));
-    let mean =
-        |v: &Vec<(Q, Q, f32)>| v.iter().map(|x| f64::from(x.2)).sum::<f64>() / v.len() as f64;
-    let top = (parts.values().filter(|v| v.len() >= 16)).max_by(|a, b| mean(a).total_cmp(&mean(b)));
-    let (steps, leaps) = top.map_or((0.0, 0.0), |v| {
-        let mut v = v.clone();
-        v.sort_by_key(|x| tick(x.0));
-        let d: Vec<f32> = v.windows(2).map(|w| (w[1].2 - w[0].2).abs()).collect();
-        let k = d.len().max(1) as f64;
-        (
-            d.iter().filter(|x| **x <= 2.0).count() as f64 / k,
-            d.iter().filter(|x| **x > 7.0).count() as f64 / k,
-        )
-    });
-    out.push(steps);
-    out.push(leaps);
-    let sections: Vec<(&str, f64)> = (m.events.iter())
-        .filter_map(|e| match &e.what {
-            What::Section { role, .. } => Some((&**role, e.len.to_f64())),
-            _ => None,
-        })
-        .collect();
-    let share = |r: &str| {
-        sections
-            .iter()
-            .filter(|x| x.0 == r)
-            .map(|x| x.1)
-            .sum::<f64>()
-            / bars
-    };
-    let mut roles: Vec<&str> = sections.iter().map(|x| x.0).collect();
-    roles.sort_unstable();
-    roles.dedup();
-    let first_full = (sections.iter())
-        .position(|x| x.0 == "full")
-        .map_or(1.0, |k| k as f64 / sections.len().max(1) as f64);
-    out.extend([
-        sections.len() as f64,
-        share("full"),
-        share("still") + share("quiet"),
-        roles.len() as f64,
-        first_full,
-        s.meter.to_f64(),
-    ]);
-    out
-}
-
-/// Leave-one-out, three nearest, z-scored: overall accuracy and per-world recall.
-fn told_apart(rows: &[(usize, Vec<f64>)]) -> (f64, Vec<f64>) {
-    let dims = rows.first().map_or(0, |r| r.1.len());
-    let n = rows.len() as f64;
-    let mut z: Vec<Vec<f64>> = rows.iter().map(|r| r.1.clone()).collect();
-    for d in 0..dims {
-        let mean = rows.iter().map(|r| r.1[d]).sum::<f64>() / n;
-        let sd = (rows.iter().map(|r| (r.1[d] - mean).powi(2)).sum::<f64>() / n).sqrt();
-        for row in &mut z {
-            row[d] = if sd > 1e-9 { (row[d] - mean) / sd } else { 0.0 };
-        }
-    }
-    let worlds = rows.iter().map(|r| r.0).max().map_or(0, |m| m + 1);
-    let (mut right, mut per, mut of) = (0usize, vec![0.0_f64; worlds], vec![0.0_f64; worlds]);
-    for (i, (label, _)) in rows.iter().enumerate() {
-        let mut near: Vec<(f64, usize)> = (rows.iter().enumerate())
-            .filter(|(j, _)| *j != i)
-            .map(|(j, r)| {
-                let d: f64 = (z[i].iter().zip(&z[j])).map(|(a, b)| (a - b).powi(2)).sum();
-                (d, r.0)
-            })
-            .collect();
-        near.sort_by(|a, b| a.0.total_cmp(&b.0));
-        let mut votes = vec![0usize; worlds];
-        for x in near.iter().take(3) {
-            votes[x.1] += 1;
-        }
-        let best = *votes.iter().max().unwrap();
-        let guess = near.iter().take(3).find(|x| votes[x.1] == best).unwrap().1;
-        of[*label] += 1.0;
-        if guess == *label {
-            right += 1;
-            per[*label] += 1.0;
-        }
-    }
-    let recall = per
-        .iter()
-        .zip(&of)
-        .map(|(r, o)| r / o.max(1.0_f64))
-        .collect();
-    (right as f64 / n, recall)
-}
 
 // ---- Quality marks ----------------------------------------------------------
-
-fn theme(p: &Played, d: Draw) -> Option<(Vec<sung::Note>, i32, Scale)> {
-    let start = p.page.find("(song ")?;
-    let key = p.page[start..].find("(key ")?;
-    let end = p.page[start + key..].find(')')?;
-    let key = &p.page[start + key..start + key + end + 1];
-    let text = format!(
-        "{}\n(song t (bpm 120) {key} (players (lead cello) (saw cello)) (section 16 full (lead theme)))",
-        &p.page[..start]
-    );
-    let s = song("t", &text, shelf_for(d)).ok()?;
-    let mut top: BTreeMap<i64, (Q, Q, f32)> = BTreeMap::new();
-    for e in &s.music.events {
-        if let What::Note { pitch, .. } = e.what {
-            let x = top.entry(tick(e.at)).or_insert((e.at, e.len, pitch));
-            if pitch > x.2 {
-                *x = (e.at, e.len, pitch);
-            }
-        }
-    }
-    Some((top.into_values().collect(), s.key, s.mode))
-}
-
-fn silent(p: &Played) -> Vec<String> {
-    let Ok(trees) = read("page", &p.page) else {
-        return vec!["unreadable".into()];
-    };
-    let players: Vec<&str> = p.song.players.iter().map(|x| &*x.name).collect();
-    let sections: Vec<&Node> = (trees.iter())
-        .filter(|t| t.head() == Some("song"))
-        .flat_map(|t| t.list().unwrap_or_default())
-        .filter(|t| t.head() == Some("section"))
-        .collect();
-    let mut out = Vec::new();
-    for (k, s) in sections.iter().enumerate() {
-        for l in s.list().unwrap_or_default() {
-            if !l.head().is_some_and(|h| players.contains(&h)) {
-                continue;
-            }
-            let heard = p.song.music.events.iter().any(|e| {
-                e.line.as_ref() == Some(&l.at)
-                    && matches!(e.what, What::Note { .. } | What::Hit { .. } | What::Read(_))
-            });
-            if !heard {
-                out.push(format!("section {} {}", k + 1, l.head().unwrap_or("")));
-            }
-        }
-    }
-    out
-}
-
-fn leans_on_the_chord(p: &Played, d: Draw) -> bool {
-    let Ok(f) = facts::facts("page", &p.page, shelf_for(d)) else {
-        return false;
-    };
-    let Ok(claims) = facts::judge(crate::vau::CLAIMS, f) else {
-        return false;
-    };
-    (claims.iter()).any(|c| c.said == "whoever leans, leans on the chord" && c.holds)
-}
 
 fn phrase_text(page_text: &str, name: &str) -> String {
     let Ok(trees) = read("page", page_text) else {
@@ -389,189 +115,17 @@ fn form_signature(song: &play::Song) -> String {
 
 // ---- The marks --------------------------------------------------------------
 
-const NUMBERS: std::ops::Range<u64> = 500..540;
-
-struct Of {
-    played: Vec<Played>,
-    faults: Vec<String>,
-    secs: f64,
-}
-
-fn all_of(d: Draw, numbers: impl Iterator<Item = u64>) -> Of {
-    let t = Instant::now();
-    let mut of = Of {
-        played: Vec::new(),
-        faults: Vec::new(),
-        secs: 0.0,
-    };
-    for n in numbers {
-        match played(d, n) {
-            Ok(p) => of.played.push(p),
-            Err(e) => of.faults.push(e),
-        }
-    }
-    of.secs = t.elapsed().as_secs_f64();
-    of
-}
-
-fn median(mut v: Vec<f64>) -> f64 {
-    v.sort_by(f64::total_cmp);
-    v.get(v.len() / 2).copied().unwrap_or(0.0)
-}
-
+/// The marks of every world (see [`super::worlds_a`]), and these worlds' own.
 fn marks() -> (Vec<String>, Vec<String>) {
-    let (mut said, mut failed) = (Vec::new(), Vec::new());
+    let (ours, mut said, mut failed) = super::worlds_a::marks(&MINE);
+    let ours: Vec<(usize, Of)> = ours.into_iter().enumerate().collect();
+    let mut aside = Vec::new();
     let mut check = |ok: bool, line: String| {
         if !ok {
             failed.push(line.clone());
         }
         said.push(format!("{} {line}", if ok { "ok  " } else { "FAIL" }));
     };
-    let original = all_of(Draw::Original, NUMBERS);
-    let ours: Vec<(usize, Of)> = (MINE.iter().enumerate())
-        .map(|(k, w)| (k, all_of(Draw::World(w), NUMBERS)))
-        .collect();
-
-    // Q4: every song writes and plays (500..540, plus 540..560).
-    for (k, of) in &ours {
-        let extra = all_of(Draw::World(MINE[*k]), 540..560);
-        let ok = of.faults.is_empty() && extra.faults.is_empty();
-        check(
-            ok,
-            format!(
-                "Q4 {} plays {}/60 {:?}",
-                MINE[*k],
-                of.played.len() + extra.played.len(),
-                of.faults.first().or(extra.faults.first())
-            ),
-        );
-    }
-
-    // Main: told apart, and not when the contract words are shuffled.
-    let rows: Vec<(usize, Vec<f64>)> = (ours.iter())
-        .flat_map(|(k, of)| of.played.iter().map(|p| (*k, features(&p.song))))
-        .collect();
-    let (acc, recall) = told_apart(&rows);
-    let recall_s: Vec<String> = (MINE.iter().zip(&recall))
-        .map(|(w, r)| format!("{w} {r:.2}"))
-        .collect();
-    check(
-        acc >= 0.7 && recall.iter().all(|r| *r >= 0.5),
-        format!(
-            "MAIN told apart {acc:.3} (chance 0.20), recall {}",
-            recall_s.join(" ")
-        ),
-    );
-    let mut aside = Vec::new();
-    for (what, from, to) in [("rhythm", 0, 7), ("harmony", 7, 23), ("form", 23, 29)] {
-        let part: Vec<(usize, Vec<f64>)> = (rows.iter())
-            .map(|(k, f)| (*k, f.get(from..to).unwrap_or_default().to_vec()))
-            .collect();
-        aside.push(format!("     {what} alone {:.3}", told_apart(&part).0));
-    }
-    // (The control was songs made of the worlds' words, shuffled: a world that
-    // writes itself has none to give away. The same is asked of a world under
-    // two names, which is none that can be told apart. Of forty songs chance
-    // alone said more than 0.70 once in thirty times the law was asked; of 120
-    // it says more than 0.65 once in 160: 1,000 draws from 400 songs of each.)
-    for (k, of) in &ours {
-        let more = all_of(Draw::World(MINE[*k]), 560..640);
-        let twice: Vec<(usize, Vec<f64>)> = (of.played.iter().chain(&more.played).enumerate())
-            .map(|(n, p)| (n % 2, features(&p.song)))
-            .collect();
-        let (control, _) = told_apart(&twice);
-        check(
-            twice.len() == 120 && control <= 0.65,
-            format!(
-                "CONTROL {} from itself {control:.3} of {} (chance 0.50)",
-                MINE[*k],
-                twice.len()
-            ),
-        );
-    }
-    // (And two worlds under one name are caught: every other song another's.)
-    let two: Vec<(usize, Vec<f64>)> = (ours[0].1.played.iter().zip(&ours[1].1.played))
-        .flat_map(|(a, b)| [(0, features(&a.song)), (1, features(&b.song))])
-        .collect();
-    let (caught, _) = told_apart(&two);
-    check(
-        caught > 0.65,
-        format!("CONTROL two worlds under one name {caught:.3}, to be over 0.65"),
-    );
-
-    // Q1: the tunes can be sung.
-    for (k, of) in &ours {
-        let d = Draw::World(MINE[*k]);
-        let fails: Vec<String> = (of.played.iter())
-            .filter_map(|p| match theme(p, d) {
-                Some((t, key, mode)) => sung::singable(&t, key, mode).err(),
-                None => Some("no theme".into()),
-            })
-            .collect();
-        let share = 1.0 - fails.len() as f64 / of.played.len().max(1) as f64;
-        check(
-            share >= 0.8,
-            format!("Q1 {} singable {share:.2} {:?}", MINE[*k], fails.first()),
-        );
-    }
-
-    // Q2: no more clashes than the original.
-    let rate = |of: &Of, d: Draw| {
-        of.played
-            .iter()
-            .filter(|p| leans_on_the_chord(p, d))
-            .count() as f64
-            / of.played.len().max(1) as f64
-    };
-    let was = rate(&original, Draw::Original);
-    for (k, of) in &ours {
-        let r = rate(of, Draw::World(MINE[*k]));
-        check(
-            r >= was - 0.05,
-            format!(
-                "Q2 {} leans on the chord {r:.2} (original {was:.2})",
-                MINE[*k]
-            ),
-        );
-    }
-
-    // Q3: nobody named is silent.
-    for (k, of) in &ours {
-        let quiet: Vec<String> = of.played.iter().flat_map(silent).collect();
-        check(
-            quiet.is_empty(),
-            format!(
-                "Q3 {} silent lines {} {:?}",
-                MINE[*k],
-                quiet.len(),
-                quiet.first()
-            ),
-        );
-    }
-
-    // Q5, Q6: readable pages, no slower to write.
-    let size = |of: &Of| median(of.played.iter().map(|p| p.page.len() as f64).collect());
-    let (was_size, was_secs) = (size(&original), original.secs);
-    for (k, of) in &ours {
-        let s = size(of);
-        check(
-            s <= 1.5 * was_size,
-            format!("Q5 {} page {s:.0} bytes (original {was_size:.0})", MINE[*k]),
-        );
-        check(
-            // (The editor thinks for a tenth of a second a song, and the radio
-            // writes the next one while minutes of this one play: a quarter of a
-            // second each is the budget, not what a book without it took.)
-            // (As in worlds_a: on a busy machine, against the first book's time
-            // beside it.)
-            of.secs <= (0.25 * 40.0f64).max(10.0 * was_secs),
-            format!(
-                "Q6 {} {:.2} s for 40 (original {was_secs:.2})",
-                MINE[*k], of.secs
-            ),
-        );
-    }
-
     // Q7: two songs of one world differ in tune, chords, and form.
     for (k, of) in &ours {
         let ways: Vec<String> = of
@@ -695,7 +249,7 @@ fn rewrite_where_bass(node: &Node, mode: &str) -> Node {
     }
 }
 
-fn bass_notes(page_text: &str, d: Draw) -> Result<Vec<(Q, Q, i32)>, String> {
+fn bass_notes(page_text: &str, d: &'static str) -> Result<Vec<(Q, Q, i32)>, String> {
     let s = song("page", page_text, shelf_for(d)).map_err(|e| e.to_string())?;
     let (sc, _) = play::score(&s).map_err(|e| e.0)?;
     for (name, p) in sc.parts() {
@@ -723,7 +277,7 @@ fn bass_notes(page_text: &str, d: Draw) -> Result<Vec<(Q, Q, i32)>, String> {
 }
 
 fn check_assault_bass(w: &'static str, n: u64) -> String {
-    let d = Draw::World(w);
+    let d = w;
     let Ok(cur_page) = written(d, n) else {
         return format!("BASS-CHECK {w} {n}: write failed");
     };
@@ -993,7 +547,7 @@ fn worlds_b_report() {
         }
     }
     for w in MINE {
-        match played(Draw::World(w), 500) {
+        match played(w, 500) {
             Ok(p) => out.push(format!("==== {w} 500\n{}", p.page)),
             Err(e) => out.push(format!("==== {w} 500: {e}")),
         }
