@@ -438,6 +438,22 @@ impl Recordings {
         })
     }
 
+    /// How much work is to be done in each second from `played` seconds in, for the
+    /// song to come to nothing that has not been there for `spare` seconds.
+    pub fn needed(&self, played: f64, spare: f64) -> f64 {
+        let done = self.work();
+        let late = self.wants.iter().filter(|(_, work)| *work > done);
+        let each = late.map(|(at, work)| {
+            let left = *at as f64 / f64::from(RATE) - played - spare;
+            if left > 0.0 {
+                (work - done) / left
+            } else {
+                f64::INFINITY
+            }
+        });
+        each.fold(0.0, f64::max)
+    }
+
     fn need(&mut self, cached: &Tapes, take: &Take) {
         if self.done.find(take).is_some() || self.todo.contains(take) {
             return;

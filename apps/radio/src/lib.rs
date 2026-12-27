@@ -17,6 +17,8 @@ pub mod sound;
 #[cfg(test)]
 mod route_laws;
 
+use std::time::Duration;
+
 /// What a radio's songs are called: a choice of station (a genre, or any)
 /// and the songs (tunes) it names by number.
 pub trait Band: Copy + Eq + std::fmt::Debug + Send + 'static {
@@ -59,8 +61,8 @@ pub struct Written<S> {
 pub enum Step<S> {
     /// It is asked again.
     More,
-    /// It is asked again, and can wait for a picture.
-    Easy,
+    /// It is asked again after so long: until then there is time for all else.
+    Rest(Duration),
     /// The song, and all of it.
     Written(Written<S>),
     /// The song, which can begin before all it needs is there: it is asked again until

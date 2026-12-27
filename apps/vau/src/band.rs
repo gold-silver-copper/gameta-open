@@ -7,7 +7,7 @@ use compose::pattern::score::Score;
 use compose::pattern::time::Refused;
 use compose::vau::GENRES;
 use radio::Step;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::time::Duration;
 use web_time::Instant;
 
@@ -192,8 +192,29 @@ struct Ahead {
     /// (Until it is.)
     song: Option<radio::Written<Page>>,
     since: Instant,
-    /// When it was: nobody hears it sooner.
-    handed: Option<Instant>,
+    /// When it was, for nobody hears it sooner; and the pace it was recorded at before.
+    handed: Option<(Instant, Pace)>,
+    /// How many times a little of it was recorded.
+    times: u32,
+}
+
+/// What a page records in a second with nothing to be heard: how much work, in how
+/// many times a little.
+#[derive(Clone, Copy)]
+struct Pace {
+    work: f64,
+    times: f64,
+}
+
+impl Pace {
+    /// How long to rest after so many `times`, for a song that needs so much work done
+    /// a second: it is recorded evenly, hardly sooner than it must be. (As fast as it
+    /// went, metal's many takes came in bursts, and a slow page drew next to nothing.)
+    fn rest(self, times: u32, needed: f64) -> Duration {
+        let share = (AMPLE * needed / self.work).clamp(LEAST, 1.0);
+        let took = f64::from(times) / self.times;
+        Duration::try_from_secs_f64(took * (1.0 / share - 1.0)).unwrap_or_default()
+    }
 }
 
 impl Tune {
@@ -230,6 +251,11 @@ const ALONE: Duration = Duration::from_millis(40);
 /// makes sound in half its time has the other for all else, its pictures first.)
 const KEEPS: f64 = 0.3;
 const KEEPS_ON: f64 = 0.7;
+/// While it is heard: how much more than it needs is recorded, the least of that pace
+/// it is recorded at, and how many seconds before it comes to it (see [`Pace::rest`]).
+const AMPLE: f64 = 1.25;
+const LEAST: f64 = 0.2;
+const SPARE: f64 = 1.0;
 /// Before this it has not recorded for long enough to say how fast it does.
 const PACED: Duration = Duration::from_millis(100);
 
@@ -267,34 +293,45 @@ impl Plan {
         }
         let began = Instant::now();
         let slice = if alone { ALONE } else { SLICE };
-        let going = || active.load(Ordering::Acquire) && (!page || began.elapsed() < slice);
+        let turn = AtomicU32::new(0);
+        let going = || {
+            let on = active.load(Ordering::Acquire) && (!page || began.elapsed() < slice);
+            turn.fetch_add(u32::from(on), Ordering::Relaxed);
+            on
+        };
         if let Some(ahead) = &mut self.ahead {
             let Ahead {
                 takes,
                 song,
                 since,
                 handed,
+                times,
             } = ahead;
             let through = takes.record_while(going).map_err(said)?;
-            let paced = since.elapsed();
-            let keeps = if alone { KEEPS } else { KEEPS_ON };
-            let pace = keeps * takes.work() / paced.as_secs_f64().max(1e-3);
-            if let Some(written) =
-                song.take_if(|_| through || paced > PACED && takes.enough(pace, 0.0))
-            {
-                *handed = Some(Instant::now());
-                return Ok(Step::Ahead(written));
+            let turn = turn.load(Ordering::Relaxed);
+            *times += turn;
+            if song.is_some() {
+                let paced = since.elapsed();
+                let secs = paced.as_secs_f64().max(1e-3);
+                let pace = Pace {
+                    work: takes.work() / secs,
+                    times: f64::from(*times) / secs,
+                };
+                let keeps = if alone { KEEPS } else { KEEPS_ON };
+                let ready = through || paced > PACED && takes.enough(keeps * pace.work, 0.0);
+                if let Some(written) = song.take_if(|_| ready) {
+                    *handed = Some((Instant::now(), pace));
+                    return Ok(Step::Ahead(written));
+                }
             }
-            // (Far enough before the song, the pictures come first: at half this pace
-            // it still would be. The pace is that of all the time since it began, and
-            // so falls as it waits, until it does not any more.)
-            let played = handed.map_or(0.0, |at| at.elapsed().as_secs_f64());
-            let easy = takes.enough(0.5 * pace, played);
             if through && let Some(Ahead { takes, .. }) = self.ahead.take() {
                 takes.keep(tapes);
                 return Ok(Step::Through);
             }
-            return Ok(if easy { Step::Easy } else { Step::More });
+            return Ok(handed.map_or(Step::More, |(at, pace)| {
+                let needed = takes.needed(at.elapsed().as_secs_f64(), SPARE);
+                Step::Rest(pace.rest(turn, needed))
+            }));
         }
         let mut takes = (self.takes.take()).unwrap_or_else(|| tapes.prepare(&self.piece.score));
         if page && !takes.through() {
@@ -306,6 +343,7 @@ impl Plan {
                 song: Some(song),
                 since: Instant::now(),
                 handed: None,
+                times: 0,
             });
             return Ok(Step::More);
         }
@@ -413,7 +451,7 @@ fn a_page_hands_a_taped_song_over_before_its_takes_are_through() {
         let (mut steps, mut left) = (0, None);
         loop {
             match plan.step(&mut tapes, &active, true, page).unwrap() {
-                Step::More | Step::Easy => steps += 1,
+                Step::More | Step::Rest(_) => steps += 1,
                 Step::Ahead(_) => {
                     assert!(page && left.is_none());
                     left = plan.ahead.as_ref().map(|a| !a.takes.through());
@@ -433,4 +471,60 @@ fn a_page_hands_a_taped_song_over_before_its_takes_are_through() {
         let again = tapes.prepare(&plan.piece.score);
         assert!(again.through() || !page, "its takes were not kept");
     }
+}
+
+/// A song with many takes, on a page so slow that recording them is a tenth of the
+/// song: they are recorded evenly while it plays. No head comes to a take before it is
+/// there, and in no second is it half of what the page does. (The faults: it never
+/// rests, and it rests three times as long.)
+#[cfg(test)]
+#[test]
+fn takes_are_recorded_evenly_while_their_song_plays() {
+    // (Seconds a little takes there, and how many of them are a turn.)
+    const EACH: f64 = 0.0027;
+    const TURN: u32 = 4;
+    let score = compose::vau::piece("breakcore", 5).unwrap().score;
+    let heard = |rests: f64| {
+        let mut takes = Tapes::default().prepare(&score);
+        takes.lower_ahead(&score, None).unwrap();
+        let (mut times, mut now) = (0u32, 0.0);
+        let pace = loop {
+            assert!(!takes.advance().unwrap(), "it was through before it began");
+            times += 1;
+            now += EACH;
+            let pace = Pace {
+                work: takes.work() / now,
+                times: f64::from(times) / now,
+            };
+            if now > PACED.as_secs_f64() && takes.enough(KEEPS * pace.work, 0.0) {
+                break pace;
+            }
+        };
+        let (first, mut late, mut busy) = (now, false, Vec::new());
+        now = 0.0;
+        let mut through = false;
+        while !through {
+            let mut turn = 0;
+            while turn < TURN && !through {
+                through = takes.advance().unwrap();
+                turn += 1;
+            }
+            busy.resize(now as usize + 1, 0.0);
+            if let Some(second) = busy.last_mut() {
+                *second += f64::from(turn) * EACH;
+            }
+            now += f64::from(turn) * EACH;
+            late |= !takes.enough(f64::MAX, now);
+            now += rests * pace.rest(turn, takes.needed(now, SPARE)).as_secs_f64();
+        }
+        let most = busy.iter().copied().fold(0.0, f64::max);
+        println!(
+            "rests {rests}: begins after {first:.2} s, late {late}, through at {now:.0} s, busiest second {most:.2}"
+        );
+        (late, most)
+    };
+    let (late, most) = heard(1.0);
+    assert!(!late && most < 0.5, "late {late}, busiest second {most}");
+    assert!(heard(0.0).1 > 0.9, "nobody would have noticed");
+    assert!(heard(3.0).0, "nobody would have noticed");
 }
