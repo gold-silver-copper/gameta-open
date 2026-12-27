@@ -27,6 +27,7 @@ pub mod play;
 mod prims;
 pub mod read;
 pub mod recoil;
+mod sounds;
 pub mod tape;
 pub mod tether;
 mod tunes;
@@ -34,6 +35,7 @@ pub mod turned;
 mod unfold;
 mod voices;
 mod walk;
+mod ways;
 
 /// The shelf the genres' pages find their books on.
 pub use books::shelf;

@@ -246,28 +246,6 @@ impl MasterSettings {
         drive: 0.66,
         ..MasterSettings::DARK
     };
-    /// Melodic: half driven, half a decibel less made up (its drops at
-    /// a crest of 9 dB, his 7.7 to 9; the whole song 9.7 to 10.7, his 9.4
-    /// to 10.8).
-    pub const BREAKCORE_MELODIC: MasterSettings = MasterSettings {
-        glue_db: -12.0,
-        makeup_db: 3.0,
-        drive: 0.5,
-        ..MasterSettings::MELODIC
-    };
-    /// Witch house: driven fully, as his are pressed hardest of all (its
-    /// drops at a crest of 6 dB, his 5 to 6).
-    pub const BREAKCORE_WITCH: MasterSettings = MasterSettings {
-        glue_db: -12.0,
-        makeup_db: 9.0,
-        ..MasterSettings::MELODIC
-    };
-    /// Metal: the dark master three decibels less made up.
-    pub const BREAKCORE_METAL: MasterSettings = MasterSettings {
-        makeup_db: 11.0,
-        ..MasterSettings::DARK
-    };
-
     /// The master's values, in its table's order (each written through the
     /// key of the part it belongs to, so a stage moved in the chain cannot
     /// set another's).

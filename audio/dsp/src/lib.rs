@@ -24,7 +24,6 @@ pub mod guitar;
 pub mod harpsichord;
 pub mod instrument;
 pub mod kitbody;
-pub mod lowend;
 pub mod machine;
 pub mod master;
 pub mod measure;
@@ -80,7 +79,7 @@ pub use guitar::{Guitar, Patch as GuitarPatch, Rig, Touch, Voicing};
 pub use harpsichord::{
     Harpsichord, Pluck as HarpsichordPluck, Stand as HarpsichordStand, Stops as HarpsichordStops,
 };
-pub use instrument::{Pad, Supersaw};
+pub use instrument::{Pad, Supersaw, Wash};
 pub use machine::{Clap808, Cowbell808, Cymbal808, Hat808, Kick808, Snare808, Tom808};
 pub use machine::{Clap909, Hat909, Kick909, Ride909, Snare909, Tom909};
 pub use master::{Clip, Glue, Master, MasterSettings, master};
@@ -92,7 +91,7 @@ pub use osc::{FmPair, Osc, Phase, Unison, Wave};
 pub use pan::equal_power;
 pub use part::{Changed, Control, Driven, Frame, Io, Key, Onset, Param, Part, Rate, Table};
 pub use piano::{Blow as PianoBlow, Piano, Stand as PianoStand, Touch as Keystroke};
-pub use plucked::{Course, Lute, Neck, Pluck, Plucked};
+pub use plucked::{Course, Lute, Neck, Picking, Pluck, Plucked};
 pub use resample::Resampler;
 pub use restore::Restore;
 pub use reverb::{Plate, Reverb};
@@ -108,7 +107,7 @@ pub use tonewheels::{Drawn as Drawbars, Speaker, Tonewheels};
 pub use truepeak::TruePeak;
 pub use width::{Crush, Send, Utility, Width, WidthDry};
 pub use tube::Breath;
-pub use wind::{Bore, Mouth, Patch as WindPatch, Wind};
+pub use wind::{Bore, Habits, Mouth, Patch as WindPatch, Turns as WindTurns, Wind};
 pub use wobble::{Mouth as Wobbling, Patch as WobblePatch, Wobble};
 
 /// The name a note is given as it is played, by which it is bent or

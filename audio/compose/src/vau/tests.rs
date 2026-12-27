@@ -6,7 +6,6 @@ use crate::pattern::time::Q;
 mod alike;
 mod apart;
 mod count;
-mod editor;
 mod engine;
 mod engines;
 mod forms;
@@ -23,6 +22,7 @@ mod rewriting;
 mod ringing;
 mod shelf;
 mod sound;
+mod sounds;
 mod splicing;
 mod struck;
 mod sung;
@@ -2768,6 +2768,10 @@ fn songs_written_by_hand_are_judged_as_any_other() {
         (
             "the-toll-road",
             include_str!("../../songs/hand/the-toll-road.vau"),
+        ),
+        (
+            "torn-open",
+            include_str!("../../songs/hand/torn-open.vau"),
         ),
     ] {
         let facts = super::facts::facts(name, text, books).unwrap();

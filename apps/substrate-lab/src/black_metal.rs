@@ -232,10 +232,10 @@ fn song() -> Result<Song, Refused> {
     let k = s.add(Kit::new(kit::STAGE));
     // (Single takes, bright: each tremolo stroke heard, each line on its
     // side.)
-    let upper = guitar::rigged(&mut s, Guitar::with(guitar::GUITAR.patch).seed(5));
-    let lower = guitar::rigged(&mut s, Guitar::with(guitar::GUITAR.patch).seed(17));
-    let bass = guitar::rigged(&mut s, Guitar::with(guitar::BASSGTR.patch));
-    let lead = guitar::rigged(&mut s, Guitar::with(guitar::LEAD_GUITAR.patch).seed(2));
+    let upper = s.add(Guitar::with(guitar::GUITAR.patch).seed(5));
+    let lower = s.add(Guitar::with(guitar::GUITAR.patch).seed(17));
+    let bass = s.add(Guitar::with(guitar::BASSGTR.patch));
+    let lead = s.add(Guitar::with(guitar::LEAD_GUITAR.patch).seed(2));
     let (p, chorus) = pad::ensembled(&mut s, Pad::with(COLD));
 
     kit::mixed(&desk, &mut s, k, |group| match group {
@@ -266,20 +266,20 @@ fn song() -> Result<Song, Refused> {
             room: Some(-6.0),
             ..Track::LOW
         };
-        desk.track(&mut s, take.1, t);
+        desk.track(&mut s, take.pair(), t);
     }
     let low = Track {
         level: -11.1,
         ..Track::LOW
     };
-    desk.track(&mut s, bass.1, low);
+    desk.track(&mut s, bass.pair(), low);
     let lone = Track {
         level: -3.1,
         room: Some(-4.0),
         echo: Some(-16.0),
         ..Track::PLAIN
     };
-    desk.track(&mut s, lead.1, lone);
+    desk.track(&mut s, lead.pair(), lone);
     let pads = Track {
         level: -8.0,
         room: Some(-4.0),
@@ -291,8 +291,8 @@ fn song() -> Result<Song, Refused> {
 
     write_kit(&mut s, k, &kicks, &snares, &metal);
     for (g, (first, half)) in [
-        (upper.0, (UPPER, UPPER_HALF)),
-        (lower.0, (LOWER, LOWER_HALF)),
+        (upper, (UPPER, UPPER_HALF)),
+        (lower, (LOWER, LOWER_HALF)),
     ] {
         let last = tremolo(&mut s, g, 0, first);
         let last = tremolo(&mut s, g, last, half);
@@ -302,12 +302,12 @@ fn song() -> Result<Song, Refused> {
     }
     let roots = ROOTS.iter().chain(&ROOTS_HALF).chain(&ROOTS).chain([&LAST]);
     let bars: Vec<(usize, f32)> = roots.map(|r| (4, *r)).collect();
-    tremolo(&mut s, bass.0, 0, &bars);
+    tremolo(&mut s, bass, 0, &bars);
     let mut at = HALF * GRID;
     for (beats, pitch, v) in LEAD {
         let len = 4 * beats;
         let note = Note::new(sixteenths(at), sixteenths(len), Pick::at(*pitch));
-        s.note(lead.0, note.velocity(*v));
+        s.note(lead, note.velocity(*v));
         at += len;
     }
     for (bar, bars, chord) in PAD {

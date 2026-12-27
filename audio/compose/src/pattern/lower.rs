@@ -1,76 +1,31 @@
 //! The one lowering: a written score made into a mixed `synth::song::Song`. It
 //! wires and validates what the score declares (instruments, notes, strips,
-//! buses, pumps, rides, the desk) and decides nothing musical; it takes no
-//! genre and cannot tell which wrote the score.
+//! buses, rides, the desk) and decides nothing musical; it cannot tell who
+//! wrote the score.
 
-use crate::pattern::form::{Line, Placed, Points};
+use crate::pattern::form::{Line, Placed};
 use crate::pattern::score::{
-    Bpm, BusDecl, Chain, Chart, Dubbed, Edit, Fit, Fretted, Glide, Mark, Meet, Out, Part, Play,
-    Score, Stretch, Strip, Take, Turned, Voice, Voiced,
+    Bpm, BusDecl, Chain, Chart, Dubbed, Edit, Fretted, Glide, Mark, Out, Part, Play, Score,
+    Stretch, Strip, Take, Turned, Voice, Voiced,
 };
 use crate::pattern::time::{Q, Refused, refuse};
-use dsp::lowend::Cure;
 use std::any::Any;
 use std::sync::Arc;
-use synth::fx::desk::{Bus as Send, Desk, Pump as DeskPump, Strip as DeskStrip};
+use synth::fx::desk::{Bus as Send, Desk, Strip as DeskStrip};
 use synth::fx::{Both, Compressor, Crush, Gate, HighPass, LowPass, Room, StereoDrive, Utility};
-use synth::instruments::node::guitar::{self, Guitar, Pick};
-use synth::instruments::node::kit::{self, Drum, Kit, Stroke};
+use synth::instruments::node::KitAir;
+use synth::instruments::node::guitar::{Guitar, Pick};
+use synth::instruments::node::kit::{Kit, Stroke};
 use synth::instruments::node::pad::{self, Pad, Swell};
 use synth::instruments::node::wobble::{Wobble, Wub};
-use synth::instruments::node::{Gabber, KitAir};
 use synth::song::{
     Beat, Curve, Edge, Kind, Lfo, Map, NodeRef, Note, NoteId, Pair, Ratio, Song, SongBuilder,
     SongFrame, Source, Tempo, TempoMap, Unit, Wave,
 };
 use synth::tape::take::{Bends, Dir, Motion, Speed};
 use synth::tape::{
-    Brake, Capture, Captured, Cloud, Material, Phrase, Reach, Recording, Reel, Strokes, Tap,
-    TapeBeat, TapeError,
+    Brake, Capture, Captured, Material, Phrase, Reach, Recording, Strokes, Tap, TapeBeat, TapeError,
 };
-
-synth::fx::effect!(
-    /// Where a kick and a sub meet: the kick on its left, the sub on its
-    /// right, a cure between them ([`dsp::lowend::LowEnd`]).
-    pub LowEnd = dsp::lowend::LowEnd, Mix, dsp::lowend::LowEnd::new;
-    CURE: Ratio, CROSSOVER: Hz, ATTACK: Seconds, RELEASE: Seconds, DEPTH: Db
-);
-
-/// The two low ends of a meeting: one for each side of the sub (a sub may
-/// be wide), the kick into both.
-type Lows = [NodeRef<synth::fx::Fx<LowEnd>>; 2];
-
-/// A met part's sound through the meeting's low ends (made with the first
-/// of the two parts), and on at the meeting's lift: the kick (mono) from
-/// the first, the sub's sides from one each. Each enters by one wire a
-/// side, so neither is doubled.
-fn met(s: &mut SongBuilder, lows: &mut Option<Lows>, m: &Meet, sound: Pair, kick: bool) -> Pair {
-    let [a, b] = *lows.get_or_insert_with(|| {
-        [(); 2].map(|()| {
-            let low = s.add(LowEnd::new());
-            s.bind(low, LowEnd::CURE, Curve::constant(m.cure.value()));
-            low
-        })
-    });
-    let from = s.add(Utility::new());
-    s.wire(sound, from.pair());
-    let to = s.add(Utility::new());
-    if m.lift != 0.0 {
-        s.bind(to, Utility::GAIN, Curve::constant(m.lift));
-    }
-    if kick {
-        s.audio(from, 0, a, 0);
-        s.audio(from, 0, b, 0);
-        s.audio(a, 0, to, 0);
-        s.audio(a, 0, to, 1);
-    } else {
-        s.audio(from, 0, a, 1);
-        s.audio(from, 1, b, 1);
-        s.audio(a, 1, to, 0);
-        s.audio(b, 1, to, 1);
-    }
-    to.pair()
-}
 
 /// The rate songs are made at.
 pub const RATE: u32 = dsp::SR as u32;
@@ -105,8 +60,9 @@ fn curve<U: Unit>(line: &Line) -> Result<Option<Curve<U>>, Refused> {
     Ok((!out.is_empty()).then(|| Curve::new(out)))
 }
 
-/// Two lines on top of each other, at most 1 (a depth of no points is 1).
-fn both(depth: &Line, open: &Line) -> Result<Line, Refused> {
+/// Two lines on top of each other, no further than those ends (the first is `none`
+/// where it has no points).
+fn both((one, none): (&Line, f32), other: &Line, ends: (f32, f32)) -> Result<Line, Refused> {
     let at = |line: &Line, t: Q, none: f32| -> f32 {
         let pts = line.points();
         let k = pts.partition_point(|p| p.0 <= t);
@@ -119,14 +75,15 @@ fn both(depth: &Line, open: &Line) -> Result<Line, Refused> {
             (None, None) => none,
         }
     };
-    let mut times: Vec<Q> = (depth.points().iter().chain(open.points()))
+    let mut times: Vec<Q> = (one.points().iter().chain(other.points()))
         .map(|p| p.0)
         .collect();
     times.sort();
     times.dedup();
     let mut out = Line::new();
     for t in times {
-        out.to(t, (at(depth, t, 1.0) + at(open, t, 0.0)).min(1.0))?;
+        let sum = at(one, t, none) + at(other, t, 0.0);
+        out.to(t, sum.clamp(ends.0, ends.1))?;
     }
     Ok(out)
 }
@@ -160,7 +117,9 @@ fn slurs(notes: &[Placed<Fretted>], turned: &[Turned]) -> Result<Vec<Option<Q>>,
     let alone = |at: Q| notes.iter().filter(|n| n.at == at).count() == 1;
     let mut out = Vec::new();
     for n in notes {
-        let said = slide.at(n.at.plus(Q::ratio::<1, 1024>())?).is_some_and(|s| s >= 0.0);
+        let said = slide
+            .at(n.at.plus(Q::ratio::<1, 1024>())?)
+            .is_some_and(|s| s >= 0.0);
         let mut from = None;
         if n.v.joined && said && alone(n.at) {
             for b in notes.iter().filter(|b| b.at < n.at && alone(b.at)) {
@@ -198,7 +157,7 @@ fn struck<K: Kind>(
 /// A gate's thresholds held from each time, a tick's edge between (a later
 /// value at the same time replaces the earlier; a step to the value held is
 /// none).
-fn steps<U: Unit>(p: &Points) -> Result<Option<Curve<U>>, Refused> {
+fn steps<U: Unit>(p: &[(Q, f32)]) -> Result<Option<Curve<U>>, Refused> {
     let mut out: Vec<(Beat, f32)> = Vec::new();
     for (t, v) in p {
         let b = beat(*t)?;
@@ -240,14 +199,7 @@ struct Built {
     clean: NodeRef<synth::fx::Fx<Utility>>,
 }
 
-fn strip(
-    s: &mut SongBuilder,
-    desk: &Desk,
-    sound: Pair,
-    st: &Strip,
-    score: &Score,
-    kits: &[Option<NodeRef<Kit>>],
-) -> Result<(), Refused> {
+fn strip(s: &mut SongBuilder, desk: &Desk, sound: Pair, st: &Strip) -> Result<(), Refused> {
     let sound = match curve(&st.highpass)? {
         Some(c) => {
             let f = s.add(HighPass::new());
@@ -310,20 +262,7 @@ fn strip(
         }
         None => sound,
     };
-    let mut made: DeskStrip = match st.pump {
-        Some(p) => {
-            let Some(Some(k)) = kits.get(score.kit_index(p.by)?).copied() else {
-                return refuse("a pump by a part that is not a kit");
-            };
-            let pump = DeskPump {
-                depth: p.depth,
-                release: p.release,
-                ..kit::kick_pump(k)
-            };
-            desk.pumped(s, sound, st.track, pump)
-        }
-        None => desk.track(s, sound, st.track),
-    };
+    let mut made = desk.track(s, sound, st.track);
     if let Some(c) = curve(&st.fader)? {
         if !st.silent.is_empty() {
             return refuse("a strip silent in places and its fader ridden");
@@ -389,17 +328,11 @@ fn places(score: &Score) -> Vec<[f32; 3]> {
         Out::Bus { .. } => None,
     };
     let buses = score.buses().iter().map(|(_, b)| b.strip.track.place);
-    let parts = score.parts().iter().flat_map(|(_, p)| match p {
-        Part::Guitars(g) => vec![of(&g.out)],
-        Part::Voiced { out, .. } | Part::Tape { out, .. } => vec![of(out)],
-        Part::Wobble(w) => vec![of(&w.out)],
-        Part::Pads(p) => vec![of(&p.out)],
-        Part::Kit(k) => {
-            let g = &k.groups;
-            [&g.kick, &g.snare, &g.hats, &g.toms, &g.cymbals, &g.hands]
-                .map(|st| st.track.place)
-                .to_vec()
-        }
+    let parts = score.parts().iter().map(|(_, p)| match p {
+        Part::Guitars(g) => of(&g.out),
+        Part::Voiced { out, .. } | Part::Tape { out, .. } => of(out),
+        Part::Wobble(w) => of(&w.out),
+        Part::Pads(p) => of(&p.out),
     });
     let mut all: Vec<[f32; 3]> = Vec::new();
     for at in buses.chain(parts).flatten() {
@@ -418,10 +351,9 @@ fn out(
     o: &Out,
     built: &[Built],
     score: &Score,
-    kits: &[Option<NodeRef<Kit>>],
 ) -> Result<(), Refused> {
     match o {
-        Out::Strip(st) => strip(s, desk, sound, st, score, kits),
+        Out::Strip(st) => strip(s, desk, sound, st),
         Out::Bus { bus, gain, driven } => {
             let Some(b) = built.get(score.bus_index(*bus)?) else {
                 return refuse("a part into a bus that is not there");
@@ -437,11 +369,9 @@ fn out(
 }
 
 /// The scopes a lowering names its nodes by: the desk's, the buses' from
-/// [`BUSES`], the kits' own nodes from [`KITS`], the parts' from [`PARTS`]
-/// (each by its place among them).
+/// [`BUSES`], the parts' from [`PARTS`] (each by its place among them).
 const DESK: u32 = 1;
 const BUSES: u32 = 16;
-const KITS: u32 = 256;
 const PARTS: u32 = 512;
 
 /// The scope of the `k`th of a kind from `base`, or refused past the
@@ -460,16 +390,7 @@ const VOICES: u32 = 64;
 
 /// A score as a mixed song.
 pub fn lower(score: &Score) -> Result<Song, Refused> {
-    lower_seen(score, None, &mut Tapes::default()).map(|(song, _)| song)
-}
-
-/// What a lowering shows of a tape part: its place among the score's parts,
-/// its captured reel, and the slices of its grid (reel frames from, to, and
-/// what was struck there).
-pub struct Seen {
-    pub part: usize,
-    pub reel: Arc<Reel>,
-    pub slices: Vec<(u64, u64, Option<Mark>)>,
+    lower_with(score, None, &mut Tapes::default())
 }
 
 /// Recent tape recordings, reused when another song uses the same take.
@@ -630,28 +551,29 @@ impl Recordings {
         score: &Score,
         tap: Option<PartTap<'_>>,
         tapes: &mut Tapes,
-    ) -> Result<(Song, Vec<Seen>), Refused> {
+    ) -> Result<Song, Refused> {
         if !self.todo.is_empty() {
             return refuse("unfinished recording");
         }
-        let lowered = lower_parts(score, tap, &mut self.done, None)?;
+        let song = lower_parts(score, tap, &mut self.done, false)?;
         for (take, reel) in self.done.kept {
             tapes.remember(take, reel);
         }
-        Ok(lowered)
+        Ok(song)
     }
 }
 
 /// Live level words reserved for the game-music door's chair controls.
 pub(crate) const LEVELS: usize = 16;
 
-/// Lower a score, returning the captured tapes needed for visualization.
-pub fn lower_seen(
+/// A score as a mixed song, each part through `tap`, what is on tape recorded
+/// where `tapes` does not have it.
+pub fn lower_with(
     score: &Score,
     tap: Option<PartTap<'_>>,
     tapes: &mut Tapes,
-) -> Result<(Song, Vec<Seen>), Refused> {
-    lower_parts(score, tap, tapes, None)
+) -> Result<Song, Refused> {
+    lower_parts(score, tap, tapes, false)
 }
 
 /// A score lowered whole with nothing recorded: every take is set up as it
@@ -676,18 +598,12 @@ pub(crate) fn lower_unrecorded(score: &Score) -> Result<Song, Refused> {
         let reel = Arc::new(reel.map_err(taped)?);
         batch.done.kept.push((take, reel));
     }
-    let lowered = batch.lower(score, None, &mut Tapes::default());
-    lowered.map(|(song, _)| song)
+    batch.lower(score, None, &mut Tapes::default())
 }
 
-/// Games use per-part live words for their chair controls. A part of a
-/// chair absent from the current game arrangement can be skipped entirely.
-pub(crate) fn lower_for_door(
-    score: &Score,
-    silent: &[usize],
-    tapes: &mut Tapes,
-) -> Result<Song, Refused> {
-    lower_parts(score, None, tapes, Some(silent)).map(|(song, _)| song)
+/// A game's song: each part's level on a live word of its own.
+pub(crate) fn lower_for_door(score: &Score) -> Result<Song, Refused> {
+    lower_parts(score, None, &mut Tapes::default(), true)
 }
 
 /// The score carries a patch, not a name. Restore the catalogue's
@@ -703,9 +619,8 @@ fn lower_parts(
     score: &Score,
     tap: Option<PartTap<'_>>,
     tapes: &mut Tapes,
-    door_silence: Option<&[usize]>,
-) -> Result<(Song, Vec<Seen>), Refused> {
-    let mut seen = Vec::new();
+    live: bool,
+) -> Result<Song, Refused> {
     let chart: &Chart = &score.chart;
     let mut s = SongBuilder::new(map(chart.bpm)?);
     // (Every node and note is named by what it is: the desk's, a bus's, a
@@ -738,15 +653,6 @@ fn lower_parts(
         s.bind(desk.bus(), Utility::GAIN, c);
     }
 
-    // The kits first: what a strip may be pumped by.
-    let mut kits: Vec<Option<NodeRef<Kit>>> = Vec::new();
-    for (i, (_, p)) in score.parts().iter().enumerate() {
-        s.scope(scope(KITS, i)?);
-        kits.push(match p {
-            Part::Kit(k) => Some(s.add(Kit::new(k.preset))),
-            _ => None,
-        });
-    }
     // The buses: a driven and a clean input, a drive on the driven, a gate.
     let mut built = Vec::new();
     for (k, (_, b)) in score.buses().iter().enumerate() {
@@ -774,88 +680,34 @@ fn lower_parts(
             }
             None => sum.pair(),
         };
-        strip(&mut s, &desk, sound, st, score, &kits)?;
+        strip(&mut s, &desk, sound, st)?;
         built.push(Built { driven, clean });
     }
 
-    // (Where a kick and a sub meet under a cure: none, and nothing is added.)
-    let meeting = score.met().filter(|m| m.cure != Cure::Off);
-    let mut lows: Option<Lows> = None;
     for (i, (_, p)) in score.parts().iter().enumerate() {
         s.scope(scope(PARTS, i)?);
-        if door_silence.is_some_and(|parts| parts.contains(&i)) {
-            continue;
-        }
         let turned = score.turned(i);
         match p {
-            Part::Kit(k) => {
-                let Some(Some(node)) = kits.get(i).copied() else {
-                    return refuse("a kit with no node");
-                };
-                turn(&mut s, node, &turned)?;
-                let g = &k.groups;
-                let track = |x: synth::instruments::storm::Group| {
-                    use synth::instruments::storm::Group as KG;
-                    match x {
-                        KG::Kick => g.kick.track,
-                        KG::Snare => g.snare.track,
-                        KG::Hats => g.hats.track,
-                        KG::Toms => g.toms.track,
-                        KG::Cymbals => g.cymbals.track,
-                        KG::Hands => g.hands.track,
-                    }
-                };
-                // (A kit's level on its live word: each group's, together.)
-                if let Some(word) = word(door_silence.is_some(), i) {
-                    for port in Kit::LEVELS {
-                        s.bind(node, port, Source::live(word, Map::onto(-60.0, 0.0)));
-                    }
-                }
-                let mut strips = match part_kit_air(&mut s, node, k) {
-                    Some(air) => {
-                        let mut one = |group: synth::instruments::storm::Group| {
-                            let o = KitAir::pair(group);
-                            desk.track(&mut s, air.channels(o, o + 1), track(group))
-                        };
-                        kit::Strips {
-                            kick: one(synth::instruments::storm::Group::Kick),
-                            snare: one(synth::instruments::storm::Group::Snare),
-                            hats: one(synth::instruments::storm::Group::Hats),
-                            toms: one(synth::instruments::storm::Group::Toms),
-                            cymbals: one(synth::instruments::storm::Group::Cymbals),
-                            hands: one(synth::instruments::storm::Group::Hands),
-                        }
-                    }
-                    None => kit::mixed(&desk, &mut s, node, track),
-                };
-                for (made, st) in [
-                    (&mut strips.kick, &g.kick),
-                    (&mut strips.snare, &g.snare),
-                    (&mut strips.hats, &g.hats),
-                    (&mut strips.toms, &g.toms),
-                    (&mut strips.cymbals, &g.cymbals),
-                    (&mut strips.hands, &g.hands),
-                ] {
-                    ride(&mut s, &desk, made, &st.rides)?;
-                }
-                for n in &k.notes {
-                    let mut stroke = Stroke::of(n.v.drum).tuned(n.v.tune);
-                    if let Some(r) = n.v.roll {
-                        stroke = stroke.roll(r);
-                    }
-                    let note = Note::new(beat(n.at)?, beat(n.len)?, stroke);
-                    let note = struck(note, n.at, n.len, &turned)?;
-                    s.note(node, note.velocity(n.v.vel.get()));
-                }
-            }
             Part::Guitars(g) => {
                 let sound = guitars(&mut s, (g.guitar, g.takes, 1.0), &g.notes, &turned)?;
-                let sound = level(&mut s, sound, door_silence.is_some(), tap, i);
-                out(&mut s, &desk, sound, &g.out, &built, score, &kits)?;
+                let sound = level(&mut s, sound, live, tap, i);
+                out(&mut s, &desk, sound, &g.out, &built, score)?;
             }
             Part::Wobble(w) => {
                 let node = s.add(Wobble::new(w.preset));
-                turn(&mut s, node, &turned)?;
+                // (What the page says of one is on top of what its vowels do.)
+                let mut free = turned.clone();
+                let mut with = |word: &str, own: &Line, ends: (f32, f32)| {
+                    let said = free.iter().position(|t| t.word == word);
+                    match said.filter(|_| !own.points().is_empty()) {
+                        Some(k) => both((own, 0.0), &free.remove(k).line, ends),
+                        None => Ok(own.clone()),
+                    }
+                };
+                let fold = with("fold", &w.fold, (-1.0, 1.0))?;
+                let throat = with("throat", &w.throat, (-1.0, 1.0))?;
+                let drive = with("drive", &w.drive, (-24.0, 24.0))?;
+                turn(&mut s, node, &free)?;
                 for n in &w.notes {
                     let len = beat(n.len)?;
                     let mut note = Note::new(beat(n.at)?, len, Wub::at(n.v.pitch.get() as f32))
@@ -884,7 +736,8 @@ fn lower_parts(
                     // (Held open besides, it hangs from how far it opens at
                     // most: from there down to shut the port has room, and
                     // for the two of them on top of each other it has none.)
-                    let mouth = match curve::<Ratio>(&both(&m.depth, &m.open)?)? {
+                    let mouth = match curve::<Ratio>(&both((&m.depth, 1.0), &m.open, (0.0, 1.0))?)?
+                    {
                         Some(top) if !m.open.points().is_empty() => {
                             Source::lfo(lfo, Map::onto(-1.0, 0.0)) * depth + Source::from(top)
                         }
@@ -892,28 +745,22 @@ fn lower_parts(
                     };
                     s.bind(node, Wobble::MOUTH, mouth);
                 }
-                if let Some(c) = curve(&w.fold)? {
+                if let Some(c) = curve(&fold)? {
                     s.bind(node, Wobble::FOLD, c);
                 }
-                if let Some(c) = curve(&w.throat)? {
+                if let Some(c) = curve(&throat)? {
                     s.bind(node, Wobble::THROAT, c);
                 }
-                if let Some(c) = curve(&w.drive)? {
+                if let Some(c) = curve(&drive)? {
                     s.bind(node, Wobble::DRIVE, c);
                 }
-                let sound = level(&mut s, node.pair(), door_silence.is_some(), tap, i);
-                out(&mut s, &desk, sound, &w.out, &built, score, &kits)?;
+                let sound = level(&mut s, node.pair(), live, tap, i);
+                out(&mut s, &desk, sound, &w.out, &built, score)?;
             }
             Part::Voiced { voice, out: o } => {
                 let sound = play_voice(&mut s, voice.as_ref(), tapes, &turned)?;
-                let sound = level(&mut s, sound, door_silence.is_some(), tap, i);
-                let sound = match &meeting {
-                    Some(m) if m.kick == i || m.sub == i => {
-                        met(&mut s, &mut lows, m, sound, m.kick == i)
-                    }
-                    _ => sound,
-                };
-                out(&mut s, &desk, sound, o, &built, score, &kits)?;
+                let sound = level(&mut s, sound, live, tap, i);
+                out(&mut s, &desk, sound, o, &built, score)?;
             }
             Part::Tape { tape: tp, out: o } => {
                 if tapes.find(&tp.take).is_none() {
@@ -923,15 +770,9 @@ fn lower_parts(
                 let Some(taken) = tapes.find(&tp.take) else {
                     return refuse("a take kept and gone");
                 };
-                let bpm = chart.bpm.get();
-                let (deck, slices) = spooled(&mut s, taken, tp, bpm)?;
-                seen.push(Seen {
-                    part: i,
-                    reel: taken.reel().clone(),
-                    slices,
-                });
-                let sound = level(&mut s, deck, door_silence.is_some(), tap, i);
-                out(&mut s, &desk, sound, o, &built, score, &kits)?;
+                let deck = spooled(&mut s, taken, tp, chart.bpm.get())?;
+                let sound = level(&mut s, deck, live, tap, i);
+                out(&mut s, &desk, sound, o, &built, score)?;
             }
             Part::Pads(p) => {
                 let (node, chorus) = pad::ensembled(&mut s, played_pad(p.setting));
@@ -953,13 +794,12 @@ fn lower_parts(
                     }
                     s.note(node, note);
                 }
-                let sound = level(&mut s, chorus, door_silence.is_some(), tap, i);
-                out(&mut s, &desk, sound, &p.out, &built, score, &kits)?;
+                let sound = level(&mut s, chorus, live, tap, i);
+                out(&mut s, &desk, sound, &p.out, &built, score)?;
             }
         }
     }
-    let song = s.build().map_err(|e| Refused(format!("{e:?}")))?;
-    Ok((song, seen))
+    s.build().map_err(|e| Refused(format!("{e:?}")))
 }
 
 /// A sound through a bit-crusher, its bits and its rate ridden, if it has one.
@@ -977,25 +817,18 @@ fn crushed(s: &mut SongBuilder, sound: Pair, how: Option<&(Line, Line)>) -> Resu
     Ok(s.chain(sound, c))
 }
 
-/// A tape's slices, as [`Seen`] shows them.
-type Slices = Vec<(u64, u64, Option<Mark>)>;
-
-/// A tape on a deck of its own, its phrases written into a song at `bpm`:
-/// the deck's sound, and the slices of its grid.
+/// A tape on a deck of its own, its phrases written into a song at `bpm`.
 fn spooled(
     s: &mut SongBuilder,
     taken: &Captured,
     tp: &crate::pattern::score::Tape,
     bpm: f64,
-) -> Result<(Pair, Slices), Refused> {
+) -> Result<Pair, Refused> {
     let marks = (tp.take.marks.iter())
         .map(|(q, m)| Ok((TapeBeat::new(beat(*q)?), *m)))
         .collect::<Result<Vec<_>, Refused>>()?;
     let mut m = Material::captured(s, taken, marks).map_err(taped)?;
     let grid = m.grid(TapeBeat::new(beat(tp.grid)?)).map_err(taped)?;
-    let slices = (grid.iter())
-        .map(|g| (g.span.from().0, g.span.to().0, g.label))
-        .collect();
     // (Each phrase's notes named from its bar: a phrase two songs
     // write alike keeps its names whatever comes before it, 256
     // a bar from the second (the recording's are first); where
@@ -1032,44 +865,17 @@ fn spooled(
                 p = read(p, play.step, x, &m)?;
             }
         }
-        // (Fitted in grains: every play but a stop, whose pitch
-        // falls with the tape, sounds the fit's semitones over
-        // the take at the song's tempo.)
-        if let Fit::Hybrid { semis } = tp.fit {
-            // (Short aligned grains, 35 ms, four over each
-            // other and sprayed by 4 ms: two of 30 ms buzzed at
-            // their 67 Hz rate. Short, so a cut after a play in
-            // grains is not filled by its last ones. Struck: a
-            // grain comes in under its window, and the drum at
-            // a slice's head, 26 ms of swell in its place, was
-            // never heard; the first grain of a stroke is open.)
-            let cloud = Cloud::new(0.035, 4.0 / 0.035, 0.004, semis, true)
-                .map_err(taped)?
-                .struck();
-            let mut fit = Vec::new();
-            for play in m.cuts(&p) {
-                let (at, _, cut) = play.map_err(taped)?;
-                if cut.motion() == Motion::Tape && cut.speed() == Speed::Steady {
-                    fit.push(at);
-                }
-            }
-            for at in fit {
-                p = p.grains(at, cloud).map_err(taped)?;
-            }
-        }
-        if tp.inside {
-            // (Reel frames a step of the phrase crosses at the
-            // take's own speed, and the share of a step the
-            // next play takes to take the gain: a millisecond.)
-            let crossed = m.frame(TapeBeat::new(beat(c.step)?)).map_err(taped)?.0;
-            let step = beat(c.step)?;
-            let handed = 0.001 * bpm / 60.0 / step.to_f64().max(1e-9);
-            let how = (crossed as f64, step, handed);
-            p = inside(p, (c, tp.phrases.get(k + 1)), &m, how)?;
-        }
+        // (Reel frames a step of the phrase crosses at the take's own speed,
+        // and the share of a step the next play takes to take the gain: a
+        // millisecond.)
+        let crossed = m.frame(TapeBeat::new(beat(c.step)?)).map_err(taped)?.0;
+        let step = beat(c.step)?;
+        let handed = 0.001 * bpm / 60.0 / step.to_f64().max(1e-9);
+        let how = (crossed as f64, step, handed);
+        p = inside(p, (c, tp.phrases.get(k + 1)), &m, how)?;
         m.write(s, beat(c.at)?, beat(c.step)?, &p).map_err(taped)?;
     }
-    Ok((m.deck().pair(), slices))
+    Ok(m.deck().pair())
 }
 
 /// A cut tape in the song it is copied from: its take recorded first.
@@ -1096,7 +902,7 @@ fn play_voice(
 }
 
 fn copy(s: &mut SongBuilder, d: &Dubbed, taken: &Captured) -> Result<Pair, Refused> {
-    let (sound, _) = spooled(s, taken, &d.tape, d.bpm.get())?;
+    let sound = spooled(s, taken, &d.tape, d.bpm.get())?;
     crushed(s, sound, d.crush.as_deref())
 }
 
@@ -1182,37 +988,10 @@ pub(crate) fn voiced<K: Kind + Clone>(
 where
     K::Hit: Clone,
 {
-    voiced_node(s, v, turned).map(|(_, pair)| pair)
-}
-
-/// A gabber cut within a few milliseconds of each note's end (its `CUT` at
-/// 1): a barrage a row of kicks, not a buzz (s5/instruments.md 0b2fdd1e0).
-pub(crate) fn cut_kick(
-    s: &mut SongBuilder,
-    v: &Voiced<Gabber>,
-    turned: &[Turned],
-) -> Result<Pair, Refused> {
-    let (node, pair) = voiced_node(s, v, turned)?;
-    s.bind(node, Gabber::CUT, Curve::constant(1.0));
-    Ok(pair)
-}
-
-/// A voiced part's node and its sound.
-fn voiced_node<K: Kind + Clone>(
-    s: &mut SongBuilder,
-    v: &Voiced<K>,
-    turned: &[Turned],
-) -> Result<(NodeRef<K>, Pair), Refused>
-where
-    K::Hit: Clone,
-{
     let outs = v.recipe.shape().audio_out;
     let node = s.add(v.recipe.clone());
     s.voices(node, VOICES);
     turn(s, node, turned)?;
-    for (port, level) in &v.levels {
-        s.bind(node, *port, Curve::constant(*level));
-    }
     let keys: Vec<(Q, u32)> = v.notes.iter().map(|n| (n.at, 0)).collect();
     let ids = names(s.scoped(), &keys);
     for (k, n) in v.notes.iter().enumerate() {
@@ -1232,8 +1011,8 @@ where
     }
     match outs {
         0 => refuse("a voice with no sound"),
-        1 => Ok((node, node.channels(0, 0))),
-        2 => Ok((node, node.pair())),
+        1 => Ok(node.channels(0, 0)),
+        2 => Ok(node.pair()),
         _ => {
             let sum = s.add(Utility::new());
             // (An acoustic kit is heard through its air: what its pieces
@@ -1250,53 +1029,9 @@ where
                     }
                 }
             }
-            Ok((node, sum.pair()))
+            Ok(sum.pair())
         }
     }
-}
-
-/// The air a kit part stands in ([`KitAir`]), added around it where the kit is
-/// acoustic (`air.shares()`): each head tuned to the strokes written for it.
-/// None for a drum machine, whose circuits share nothing.
-fn part_kit_air(
-    s: &mut SongBuilder,
-    node: NodeRef<Kit>,
-    k: &crate::pattern::score::Kit,
-) -> Option<NodeRef<KitAir>> {
-    let recipe = Kit::new(k.preset);
-    let mut air = KitAir::of(&recipe);
-    if !air.shares() {
-        return None;
-    }
-    let ratio = |st: f32| {
-        if st.is_finite() {
-            2f32.powf(st.clamp(-24.0, 24.0) / 12.0)
-        } else {
-            1.0
-        }
-    };
-    let tune_of = |pred: fn(Drum) -> bool| -> f32 {
-        k.notes
-            .iter()
-            .find(|n| pred(n.v.drum))
-            .map_or(0.0, |n| n.v.tune)
-    };
-    air.tuning.kick *= ratio(tune_of(|d| d == Drum::Kick));
-    air.tuning.snare *= ratio(tune_of(|d| matches!(d, Drum::Snare | Drum::Ghost)));
-    for (hz, drum) in air
-        .tuning
-        .toms
-        .iter_mut()
-        .zip([Drum::HighTom, Drum::MidTom, Drum::FloorTom])
-    {
-        let st = k
-            .notes
-            .iter()
-            .find(|n| n.v.drum == drum)
-            .map_or(0.0, |n| n.v.tune);
-        *hz *= ratio(st);
-    }
-    Some(KitAir::around(s, node, air))
 }
 
 /// The air a voiced kit stands in ([`KitAir`]), added around it: its heads
@@ -1448,9 +1183,7 @@ fn cut(p: Phrase<Mark>, play: &Play) -> Result<Phrase<Mark>, TapeError> {
                 p.strike(at, strokes, fall)?
             }
             Edit::Brake(power) => p.brake(at, Brake::new(power)?)?,
-            Edit::Gate { cells, mask } => p.gate(at, synth::tape::Gate::cells(cells, mask)?)?,
             Edit::Rest => p.rest(at)?,
-            Edit::Velocity(v) => p.velocity(at, v)?,
             Edit::Smear(cloud) => p.grains(at, cloud)?,
             Edit::Bend(bends) => p.bend(at, bends)?,
             Edit::Slide(slide) => p.glide(at, slide)?,
@@ -1511,12 +1244,12 @@ fn inside(
     material: &Material<Mark>,
     (crossed, step, handed): (f64, Beat, f64),
 ) -> Result<Phrase<Mark>, Refused> {
-    // (Whether the play on step `at` of `of` is the chop's own: nothing
-    // done to it but its loudness.)
+    // (Whether the play on step `at` of `of` is the chop's own: nothing done
+    // to it.)
     let plain = |of: &crate::pattern::score::Cuts, at: u32| {
         (of.plays.iter())
             .filter(|pl| pl.step == at)
-            .all(|pl| pl.reads.is_none() && pl.edits.iter().all(|e| matches!(e, Edit::Velocity(_))))
+            .all(|pl| pl.reads.is_none() && pl.edits.is_empty())
     };
     // (The slice of the take's grid the play after step `to` reads, where
     // it is plain.)
@@ -1669,7 +1402,7 @@ fn within(line: &[(f64, f32)], (from, to): (f32, f32)) -> Vec<(f64, f32)> {
     out
 }
 
-/// A guitar's part in a song: each take its own rigged guitar (its seed the
+/// A guitar's part in a song: each take a guitar of its own (its seed the
 /// part's, stepped by 18 a take, wrapping past the last), every note on
 /// each; takes spread hard apart, each up by the power its silent side
 /// lost.
@@ -1682,24 +1415,25 @@ pub(crate) fn guitars(
     if takes == 0 {
         return refuse("a guitar part with no take");
     }
-    let rigs: Vec<(NodeRef<Guitar>, Pair)> = (0..takes)
+    let nodes: Vec<NodeRef<Guitar>> = (0..takes)
         .map(|t| {
             let seed = guitar.seed.wrapping_add(18 * u32::from(t));
-            guitar::rigged(s, guitar.seed(seed))
+            s.add(guitar.seed(seed))
         })
         .collect();
-    for (node, _) in &rigs {
+    for node in &nodes {
         turn(s, *node, turned)?;
     }
     let slurred = slurs(notes, turned)?;
     for (n, slur) in notes.iter().zip(&slurred) {
         // (Held a hair into a note slurred from it, which takes its string.)
-        let into = (notes.iter().zip(&slurred)).find(|(o, s)| s.is_some_and(|from| from == n.at) && o.at > n.at);
+        let into = (notes.iter().zip(&slurred))
+            .find(|(o, s)| s.is_some_and(|from| from == n.at) && o.at > n.at);
         let len = match into {
             Some((o, _)) => beat(o.at.minus(n.at)?.plus(Q::ratio::<1, 1024>())?)?,
             None => beat(n.len)?,
         };
-        for (node, _) in &rigs {
+        for node in &nodes {
             let pick = Pick::at(n.v.pitch.get() as f32);
             let pick = match slur {
                 Some(_) => pick.legato(),
@@ -1713,20 +1447,17 @@ pub(crate) fn guitars(
             s.note(*node, note);
         }
     }
-    if rigs.len() == 1 {
-        return rigs
-            .first()
-            .map(|t| t.1)
-            .ok_or_else(|| Refused("a guitar part with no take".into()));
+    if let [one] = nodes[..] {
+        return Ok(one.pair());
     }
     let sum = s.add(Utility::new());
-    let of = rigs.len();
-    for (k, (_, take)) in rigs.iter().enumerate() {
+    let of = nodes.len();
+    for (k, take) in nodes.iter().enumerate() {
         let place = s.add(Utility::new());
         let side = spread * (-1.0 + 2.0 * k as f32 / (of - 1) as f32);
         s.bind(place, Utility::BALANCE, Curve::constant(side));
         s.bind(place, Utility::GAIN, Curve::constant(10.0 * 2f32.log10()));
-        let placed = s.chain(*take, place);
+        let placed = s.chain(take.pair(), place);
         s.wire(placed, sum.pair());
     }
     Ok(sum.pair())
@@ -1736,6 +1467,7 @@ pub(crate) fn guitars(
 mod tests {
     use super::*;
     use crate::pattern::score::Cuts;
+    use synth::tape::Reel;
 
     #[test]
     fn cloud_pads_keep_the_swell_on_a_shared_tone() {
@@ -1749,43 +1481,83 @@ mod tests {
         assert_eq!(played_pad(custom), Pad::with(custom));
     }
 
+    /// A play whose head would leave its slice while it sounds is shut there:
+    /// where the tape does not go on, on a slice that ends early (a swung
+    /// stroke), pitched up. However its edits are grouped.
     #[test]
-    fn containing_a_play_does_not_depend_on_how_its_edits_are_grouped() {
+    fn a_play_is_kept_inside_its_slice() {
         let clock = map(Bpm::whole(120).unwrap()).unwrap();
         let mut song = SongBuilder::new(clock.clone());
         let reel = Reel::stereo(RATE, &vec![0.0; RATE as usize]).unwrap();
         let m = Material::<Mark>::given(&mut song, Arc::new(reel), clock, []).unwrap();
         let step = TapeBeat::sixteenths(1);
-        let ground = [m.slice(TapeBeat::sixteenths(0), step).unwrap()];
-        let straight = m.straight(&ground, Reach::Span).unwrap();
         let how = (m.frame(step).unwrap().0 as f64, step.beat(), 0.008);
+        let cuts = |at, ground: &[usize], plays: Vec<Play>| Cuts {
+            at: Q::sixteenths(at),
+            step: Q::sixteenths(1),
+            ground: ground.to_vec(),
+            plays,
+        };
+        // (Whether it is held in at all; `long`: how much of a sixteenth each
+        // slice lasts.)
+        let straight = |c: &Cuts, long: f64| {
+            let slice = |k: &usize| {
+                let end = Beat::ratio((400.0 * (*k as f64 + long)) as i64, 1600).unwrap();
+                m.slice(TapeBeat::sixteenths(*k as i64), TapeBeat::new(end))
+                    .unwrap()
+            };
+            let ground: Vec<_> = c.ground.iter().map(slice).collect();
+            let p = m.straight(&ground, Reach::Span).unwrap();
+            c.plays.iter().try_fold(p, cut).unwrap()
+        };
+        let held = |c: &Cuts, next: &Cuts, long: f64| {
+            inside(straight(c, long), (c, Some(next)), &m, how).unwrap()
+        };
+        let shut = |c: &Cuts, next: &Cuts, long: f64| held(c, next, long) != straight(c, long);
+        let on = cuts(0, &[0, 1], vec![]);
+        assert!(!shut(&on, &cuts(2, &[2], vec![]), 1.0), "it runs on");
+        assert!(shut(&on, &cuts(2, &[5], vec![]), 1.0), "a join");
+        assert!(shut(&cuts(0, &[0, 3], vec![]), &cuts(2, &[4], vec![]), 1.0));
+        assert!(shut(&on, &cuts(2, &[2], vec![]), 0.8), "swung");
         let play = |edits| Play {
             reads: None,
             step: 0,
             steps: 1,
             edits,
         };
-        let apply = |plays: &[Play]| plays.iter().try_fold(straight.clone(), cut).unwrap();
-        let contain = |plays| {
-            let c = Cuts {
-                at: Q::ZERO,
-                step: Q::sixteenths(1),
-                ground: vec![0],
-                plays,
-            };
-            inside(apply(&c.plays), (&c, None), &m, how).unwrap()
-        };
-        let v = Edit::Velocity(0.8);
-        let up = Edit::Pitch(12.0);
-        let joined = vec![play(vec![v, up])];
-        assert_ne!(contain(joined.clone()), apply(&joined));
-        assert_eq!(
-            contain(joined),
-            contain(vec![play(vec![v]), play(vec![up])])
-        );
+        let (up, back) = (Edit::Pitch(12.0), Edit::Reverse);
+        let next = cuts(1, &[1], vec![]);
+        let one = cuts(0, &[0], vec![play(vec![back, up])]);
+        assert!(shut(&one, &next, 1.0), "pitched up");
+        let two = cuts(0, &[0], vec![play(vec![back]), play(vec![up])]);
+        assert_eq!(held(&one, &next, 1.0), held(&two, &next, 1.0));
         // Reverse sets direction, rather than toggling it. A backward
         // stroke ending exactly on the line needs no forward join fade.
-        let reverse = vec![play(vec![v]), play(vec![Edit::Reverse, Edit::Reverse])];
-        assert_eq!(contain(reverse.clone()), apply(&reverse));
+        let twice = cuts(0, &[0], vec![play(vec![back, back])]);
+        assert!(!shut(&twice, &cuts(1, &[4], vec![]), 1.0));
+    }
+
+    /// A kit somebody sits at is heard through its air; a machine is not.
+    #[test]
+    fn a_kit_stands_in_its_air_and_a_machine_does_not() {
+        use synth::instruments::node::kit;
+        let airs = |preset| {
+            let mut s = SongBuilder::new(map(Bpm::whole(120).unwrap()).unwrap());
+            let notes = Vec::new();
+            let v = Voiced {
+                recipe: Kit::new(preset),
+                notes,
+                pitch: None,
+            };
+            voiced(&mut s, &v, &[]).unwrap();
+            let air = std::any::TypeId::of::<KitAir>();
+            let song = s.build().unwrap();
+            let nodes = song.graph().nodes.iter();
+            nodes.filter(|n| n.ident.kind == air).count()
+        };
+        for acoustic in [kit::TIGHT, kit::STAGE, kit::METAL, kit::GARAGE, kit::STUDIO] {
+            assert_eq!(airs(acoustic), 1, "{}", acoustic.name);
+        }
+        assert_eq!([airs(kit::TR909), airs(kit::TR808)], [0, 0]);
     }
 }
