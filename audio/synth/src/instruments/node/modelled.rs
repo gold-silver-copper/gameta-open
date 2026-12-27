@@ -312,8 +312,10 @@ pub const SOUNDS: super::sounds::Sounds = &[
                     "a long one",
                     &[
                         ("release", 3.00, 5.00),
-                        ("shuts", 4.00, 8.00),
-                        ("bright", -0.60, -0.20),
+                        ("shuts", 5.00, 8.00),
+                        ("opens", 2.00, 3.00),
+                        ("bite", 0.40, 0.70),
+                        ("bright", -0.90, -0.60),
                     ],
                 ),
                 (

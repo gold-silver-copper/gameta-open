@@ -178,7 +178,8 @@ pub const SOUNDS: super::sounds::Sounds = &[
                         ("glide", 4.00, 8.00),
                         ("vibrato", 1.20, 1.80),
                         ("vibrato-speed", 0.60, 0.85),
-                        ("reedy", 1.50, 2.50),
+                        ("reedy", 2.00, 2.60),
+                        ("bright", 0.60, 1.00),
                     ],
                 ),
                 (

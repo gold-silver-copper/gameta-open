@@ -1431,6 +1431,11 @@ pub(crate) struct Mouth {
     vowel: usize,
     formants: [Svf; 3],
     tick: u32,
+    /// What its note says and is made of, as it was struck (a mouth does not say
+    /// another in the middle of one), and how loud it is let out now.
+    says: usize,
+    core: u8,
+    out: Option<f32>,
 }
 
 impl Mouth {
@@ -1445,6 +1450,9 @@ impl Mouth {
             vowel: ((first * 0.5 + 0.5) * 5.0) as usize % 5,
             formants: [Svf::new(air.rate, 1_000.0, 0.707); 3],
             tick: 0,
+            says: 0,
+            core: 0,
+            out: None,
         }
     }
 }
@@ -1459,7 +1467,8 @@ impl Engine for Mouth {
         }
     }
 
-    fn start(&mut self, hz: f32, loud: f32, _air: &mut Air) {
+    fn start(&mut self, hz: f32, loud: f32, air: &mut Air) {
+        (self.says, self.core) = (air.turned.says, air.turned.core);
         self.pitch.at(hz);
         self.level = loud.min(1.2);
         self.gate = true;
@@ -1491,7 +1500,7 @@ impl Engine for Mouth {
             self.open *= air.fall(0.25 / air.turned.quick);
         }
         if self.tick == 0 {
-            let says = air.turned.says.checked_sub(1).unwrap_or(self.vowel);
+            let says = self.says.checked_sub(1).unwrap_or(self.vowel);
             let to = VOWELS.get(says).copied().unwrap_or(SHUT);
             for ((f, (shut, vowel)), q) in self
                 .formants
@@ -1506,7 +1515,7 @@ impl Engine for Mouth {
         self.tick = (self.tick + 1) % 16;
         let dt = (self.pitch.hz() * air.bend / air.rate).min(0.45);
         turn(&mut self.phase, dt);
-        let source = match air.turned.core {
+        let source = match self.core {
             1 => saw(self.phase, dt),
             2 => 0.7 * pulse(self.phase, dt, 0.5),
             // (A sine through a mouth: enough of one to be heard there.)
@@ -1519,7 +1528,9 @@ impl Engine for Mouth {
             let q = q * air.turned.sharp;
             y += g * band(f, source, q) * q.sqrt();
         }
-        y * self.env * air.turned.level
+        let out = self.out.get_or_insert(air.turned.level);
+        *out += (air.turned.level - *out) * (air.per(0.02) * 3.0).min(1.0);
+        y * self.env * *out
     }
 
     fn sounding(&self) -> bool {
