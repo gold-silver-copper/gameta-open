@@ -74,6 +74,12 @@ struct StyleEntry {
     style: Option<String>,
 }
 
+impl StyleEntry {
+    fn is(&self, genre: &str, number: u64) -> bool {
+        self.genre == genre && self.number == number
+    }
+}
+
 static STYLES: std::sync::Mutex<Vec<StyleEntry>> = std::sync::Mutex::new(Vec::new());
 static STYLE_MISSES: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 static STYLE_US: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
@@ -88,9 +94,7 @@ pub fn style_stats() -> (u64, u64) {
 /// Called by the conductor, not by the audio callback or drawing code.
 pub(crate) fn style(genre: &'static str, number: u64) -> Option<String> {
     if let Ok(cache) = STYLES.lock()
-        && let Some(hit) = cache
-            .iter()
-            .find(|e| e.genre == genre && e.number == number)
+        && let Some(hit) = cache.iter().find(|e| e.is(genre, number))
     {
         return hit.style.clone();
     }
@@ -100,7 +104,7 @@ pub(crate) fn style(genre: &'static str, number: u64) -> Option<String> {
     STYLE_MISSES.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
     STYLE_US.fetch_add(us, std::sync::atomic::Ordering::Relaxed);
     if let Ok(mut cache) = STYLES.lock()
-        && !cache.iter().any(|e| e.genre == genre && e.number == number)
+        && !cache.iter().any(|e| e.is(genre, number))
     {
         if cache.len() >= STYLE_CACHE {
             cache.remove(0);
@@ -151,6 +155,15 @@ impl radio::Band for Selection {
         } else {
             Kind::Unique(tune.number)
         }
+    }
+
+    fn known(self, tune: Tune) -> bool {
+        let asks = self == Selection::Genre(tune.genre);
+        // (With no cache there is nothing to learn it into: it is asked when needed.)
+        !asks
+            || STYLES.lock().map_or(true, |all| {
+                all.iter().any(|e| e.is(tune.genre, tune.number))
+            })
     }
 
     fn said(tune: Tune) -> String {
