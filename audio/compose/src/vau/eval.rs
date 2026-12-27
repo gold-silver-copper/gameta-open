@@ -465,6 +465,7 @@ impl Drop for Eval {
         for names in &self.defined {
             names.own.borrow_mut().clear();
             names.hidden.borrow_mut().clear();
+            names.kept.set(false);
         }
     }
 }

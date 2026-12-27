@@ -1906,8 +1906,11 @@ fn a_place_is_kept_once() {
     ev.define("a", two(), &here);
     ev.define("b", two(), &here);
     assert_eq!(ev.defined.len(), 1);
-    ev.imagined(&there, |ev| Ok(ev.define("c", two(), &there)))
-        .unwrap();
+    let imagined = ev.imagined(&there, |ev| {
+        ev.define("c", two(), &there);
+        Ok(())
+    });
+    assert!(imagined.is_ok());
     assert_eq!(ev.defined.len(), 1);
     ev.define("c", two(), &there);
     assert_eq!(ev.defined.len(), 2);
