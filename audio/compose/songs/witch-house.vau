@@ -55,15 +55,18 @@
 (op a-dark-clap () here (pick 'low-clap 'tr808 'tr909 'kit 'tight-kit 'garage-kit 'studio-kit))
 (op a-dark-hat () here (pick 'dull-hat 'tr808 'tr909 'kit 'tight-kit 'garage-kit 'studio-kit))
 ; Who sings a tune, an octave down. Three end at the C under home, and have no part
-; that goes `far-down`. (A trumpet, a violin and the high woods squeak or end
-; sooner; what is plucked is gone before the next word.)
-(op a-singer (far-down) here
-  (eval '(hire 'cello 'horn 'trombone 'pipes 'pipe-pad 'tonewheels 'dark-pads 'darkpad 'lead-guitar 'sludge 'epiano ,@(if far-down '(l) '(l 'saw-lead 'square-lead 'viola))) here))
-; (Real voices in one song of six: more was too much.)
-(op a-lead (far-down) here (if (= (pick 0 0 0 0 0 1) 1) (hire 'choir-pads 'dark-choir 'witch-voice 'monks) (a-singer far-down)))
+; that goes `far-down`; and what is a cloud, no note by note, goes on no tape.
+; (A trumpet, a violin and the high woods end sooner. Who is plucked: the listener
+; is asked.)
+(op a-singer (far-down) here (eval '(hire ,@(who-lasts far-down) 'dark-pads 'darkpad) here))
+(op who-lasts (far-down) here
+  '(l 'cello 'horn 'trombone 'pipes 'pipe-pad 'tonewheels 'lead-guitar 'sludge 'epiano 'worn-keys ,@(if far-down '(l) '(l 'saw-lead 'square-lead 'viola))))
+; (Real voices in one song of six: more was too much. Monks end before the tune.)
+(op a-lead (far-down) here (if (= (pick 0 0 0 0 0 1) 1) (hire 'choir-pads 'dark-choir 'witch-voice) (a-singer far-down)))
+(op a-taped-lead (far-down) here (if (= (pick 0 0 0 0 0 1) 1) (hire 'dark-choir 'witch-voice) (eval '(hire ,@(who-lasts far-down)) here)))
 (op a-haze () here (hire 'dark-pads 'darkpad 'pad 'pipe-pad 'tonewheels 'air-pads 'pipes 'supersaw-pad))
 ; (Vibes ping at three thousand hertz.)
-(op a-toll () here (hire 'temple-bell 'bell 'bowl 'dark-bell))
+(op a-toll () here (hire 'temple-bell 'bell 'bowl 'dark-bell 'tam-tam 'gong 'kenong 'bonang 'saron 'music-box))
 ; ---- The way through a song ----
 ; Five hard scenes; and what lies before each of the last four, `-` if they
 ; follow on: no more than two of them stand together. These rooms have four

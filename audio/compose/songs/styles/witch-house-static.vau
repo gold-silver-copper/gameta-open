@@ -72,7 +72,7 @@
         (hats ,(a-dark-hat) (level ,(between 10 12)) (skins 0 0 0 ,(between -4 0)) (pan 0.08) (room -16))
         (low808 ,(an-808) (level ,(between 3 5)))
         (growl ,(an-808) (level ,(between 2 4)) (cut 90) (room -24))
-        (lead ,(a-lead (is home 'f)) (level ,(between -1 1)) (pump 0.3 0.25) (cut 180) (room ,(between -10 -6)) (echo ,(between -18 -13)))
+        (lead ,(a-taped-lead (is home 'f)) (level ,(between -1 1)) (pump 0.3 0.25) (cut 180) (room ,(between -10 -6)) (echo ,(between -18 -13)))
         (upper ,(a-singer (is home 'f)) (level ,(between -2 0)) (pump 0.45 0.35) (cut 220) (pan ,(pick -0.16 0.16)) (room -6))
         (held ,(a-haze) (hands close) (level ,(between -3 0)) (pump 0.74 0.45) (cut 260) (room -5))
         (wind noise (level -9) (room -8)))
