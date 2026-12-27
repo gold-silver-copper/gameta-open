@@ -5,10 +5,12 @@
 
 use super::eval::{Blame, Eval, Here, R, Value};
 use super::music::{Event, Music, What};
+use super::play::{is_kick, struck};
 use super::prims::{drum_named, operands};
 use super::read::{Form, Node};
 use crate::pattern::time::Q;
 use std::rc::Rc;
+use synth::instruments::node::Drum;
 
 /// How something goes as time does.
 #[derive(Clone)]
@@ -22,8 +24,9 @@ pub enum Way {
     /// `(ripple 1/8 0.2 0.9)`: from the first to the second and back in so long, over
     /// and over, from the song's first bar.
     Ripple(Q, f64, f64),
-    /// `(hit-by kick 2 6)`: at the second when they strike, back at the first
-    /// after half a beat, or after so many: `(hit-by kick 2 6 1)`.
+    /// `(hit-by kick 2 6)`: at the second when they strike as hard as they can, less
+    /// far when softer, and back at the first after half a beat, or after so many:
+    /// `(hit-by kick 2 6 1)`. A tape's strokes are strokes.
     HitBy(Rc<str>, f64, f64, Q),
     /// `(while lead 0.2 1)`: the first while they sound, the second while not.
     While(Rc<str>, f64, f64),
@@ -261,24 +264,24 @@ impl Way {
                 }
             }
             Way::HitBy(who, rest, hit, fall) => {
-                let mut struck: Vec<Q> = theirs(song.music, who, by)?.map(|e| e.at).collect();
-                struck.sort_unstable();
-                struck.dedup();
-                out.extend(cut(
-                    whole(*rest, *rest),
-                    at,
-                    struck.first().map_or(end, |s| end.min(*s)),
-                ));
-                for (k, s) in struck.iter().enumerate() {
+                let struck = strokes(ev, song.music, who, by)?;
+                let first = struck.first().map_or(end, |s| end.min(s.0));
+                out.extend(cut(whole(*rest, *rest), at, first));
+                let mut was: Option<Piece> = None;
+                for (k, (s, vel)) in struck.iter().enumerate() {
                     ev.making(by, 1)?;
-                    let next = struck.get(k + 1).map_or(end, |n| end.min(*n));
+                    let next = struck.get(k + 1).map_or(end, |n| end.min(n.0));
                     let down = s.plus(*fall).blame(by)?;
+                    // (A soft one after a hard one does not let go of what it holds.)
+                    let far = (hit - rest) * f64::from(vel.clamp(0.0, 1.0));
+                    let held = was.map_or(0.0, |w| w.value(*s) - rest);
                     let falls = Piece {
                         at: *s,
                         end: down,
-                        from: *hit,
+                        from: rest + if held.abs() > far.abs() { held } else { far },
                         to: *rest,
                     };
+                    was = Some(falls);
                     out.extend(cut(falls, at, next));
                     out.extend(cut(whole(*rest, *rest), down.max(*s), next));
                 }
@@ -366,6 +369,27 @@ fn cut(p: Piece, from: Q, to: Q) -> Option<Piece> {
 
 fn sounds(e: &Event) -> bool {
     matches!(e.what, What::Note { .. } | What::Hit { .. })
+}
+
+/// When somebody strikes, or a drum is struck, whoever has it, and how hard: what is
+/// on a tape too, when it runs.
+fn strokes(ev: &Eval, music: &Music, who: &str, by: &Node) -> R<Vec<(Q, f32)>> {
+    let drum = drum_named(who);
+    let own = |e: &Event| e.part.as_deref() == Some(who);
+    let plays = music.events.iter().any(|e| match &e.what {
+        What::Read(r) => own(e) || r.reel.music.events.iter().any(own),
+        _ => own(e),
+    });
+    if !plays && drum.is_none() {
+        return by.fault(format!("nobody called `{who}` plays, and it is no drum"));
+    }
+    let is = |e: &Event| match e.what {
+        _ if plays => own(e),
+        _ if drum == Some(Drum::Kick) => is_kick(&ev.song.players, e),
+        What::Hit { drum: d, .. } => Some(d) == drum,
+        _ => false,
+    };
+    struck(music, &is).blame(by)
 }
 
 /// All that a player strikes and sings, or all strokes of a drum, whoever has it.
