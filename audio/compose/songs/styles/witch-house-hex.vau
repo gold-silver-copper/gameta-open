@@ -67,7 +67,7 @@
         (growl ,(an-808) (level ,(between 5 7)) (cut 90) (room -24))
         (lead ,@(seated (a-lead span '(l)) (between -1 2)) (pump 0.3 0.35) (cut 170) (room ,(between -5 -1)) (echo ,(between -14 -9)))
         (upper ,@(seated (a-second span) (between -4 -1)) (pump 0.45 0.4) (cut 170) (pan ,(pick -0.16 0.16)) (room -4))
-        (held ,(a-haze) (hands close) (level ,(between -4 -1)) (pump 0.72 0.5) (cut 240) (room -4)))
+        (held ,(a-wide-haze) (hands close) (level ,(between -4 -1)) (pump 0.72 0.5) (cut 240) (room -4)))
       ; (The 808 is there within the first bar, whoever waits.)
       ,(pick
         '(section 4 open ,(about 0.3) (over way) ,haze (low808 (take 1 low-line)) ,far-voice)

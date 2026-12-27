@@ -74,6 +74,11 @@
   (let name (if (count who) (called who) who))
   '(l ,who (level ,(- how-loud (* 4 (is name 'nylon-guitar)) (* 3 (is name 'violin))))))
 (op a-haze () here (whoever 'pad (likelier pads organs)))
+; One that is all there is of a quiet room: wide (its sides 0.45 of its middle or
+; more) and dark (8 dB of it or more under the rest over 2.5 kHz), measured.
+(op a-wide-haze () here
+  (whoever 'pad (except brass hands woods strings viola bowed-low pipes pipe-pad "0.35 or less: a drone in the middle")
+    (except cello supersaw-lead "too much of it over 2.5 kHz") (likelier pads)))
 (op an-808 () here (whoever 'sub (except synths deep-bass "nothing else falls for a second and lands")))
 ; Who tolls the roots, an octave higher if that is where they begin.
 (op a-toll (home) here
