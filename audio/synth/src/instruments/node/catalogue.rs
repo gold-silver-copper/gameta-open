@@ -40,6 +40,10 @@ pub trait Entry: Send + Sync {
     fn rings(&self) -> bool {
         false
     }
+    /// Whether it plays one line: a chord is so many of it.
+    fn mono(&self) -> bool {
+        false
+    }
     /// Its ports (unit, range, rate, scope, roles), in index order.
     fn ports(&self) -> &'static [PortSpec];
     /// Its own level on a strip (dB): authored a row
@@ -170,6 +174,9 @@ impl<F: Listed> Entry for Row<F> {
     }
     fn rings(&self) -> bool {
         self.recipe.rings()
+    }
+    fn mono(&self) -> bool {
+        self.recipe.mono()
     }
 
     fn hits(&self) -> Vec<&'static str> {

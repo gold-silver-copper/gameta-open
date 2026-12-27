@@ -148,7 +148,7 @@
         (bass ,(whoever 'bass (reaching 25 45) (except lead-guitar lead picked-lead "no floor under the wall: 17 dB less at 25-60 Hz") (except grand stab "dies in the middle of the bar: 5 to 21 dB drop in 40-120 Hz") (likelier bassgtr picked-bass)) (level ,(between 10 12)))
         (sub ,(whoever 'sub (reaching 24 41) (likelier 808-bass long-808)) (level ,(between 6 8)))
         (lead ,who (level ,(sings-at who)) (room ,(between -14 -8)) (echo ,(between -26 -16)))
-        (held ,(whoever 'pad (reaching 48 72) (singers 1/6) (likelier pads organs bowed)) (level ,(between -12 -8)) (room -6))
+        (held ,(whoever 'pad (one-body) (reaching 48 72) (singers 1/6) (likelier pads organs bowed)) (level ,(between -12 -8)) (room -6))
         (keys ,(whoever 'keys (reaching 48 88) (likelier keys)) (level ,(between -7 -4)) (pan 0.18) (room -7)))
       ,@goes
       ,(core-end-of-it way dead
