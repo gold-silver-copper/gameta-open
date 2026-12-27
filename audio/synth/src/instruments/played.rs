@@ -1570,6 +1570,8 @@ impl Engine for Bow {
         self.dull += (string - self.dull) * air.smooth(1_600.0);
         let top = if turned.age > 0.0 { 0.9 } else { 0.7 };
         let string = string - top * turned.age * (string - self.dull);
+        // (An old one is drawn harder, to be as loud.)
+        let string = string * (0.3 * turned.age).exp2();
         let noise = air.white.sample();
         let hair = band(&mut self.hair, noise, 1.2);
         (string + 0.25 * turned.hair * hair) * self.env
