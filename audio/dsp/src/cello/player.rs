@@ -175,7 +175,8 @@ const OUT: f32 = 1.15;
 fn between(clear: &[f32], place: f32, most: f32) -> f32 {
     let within = clear.iter().copied().filter(|c| *c <= most);
     let near = within.min_by(|a, b| (a - place).abs().total_cmp(&(b - place).abs()));
-    near.unwrap_or(place).clamp(0.88 * place, 1.12 * place).min(most)
+    let _ = near;
+    place.min(most)
 }
 /// What it costs to slide to another string than the finger is on.
 const ASTRAY: f32 = 8.0;
