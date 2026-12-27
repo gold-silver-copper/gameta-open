@@ -169,7 +169,8 @@
     (dark-left-alone 'voice))))
 ; (The two bows are of one kind, always: they part and meet, and two colours would
 ; never be heard to become one.)
-; (The 808s of a trap drop stand 7 dB over a plain one: not under a rave.)
+; (All 808s but the plain one come 7 dB up, for trap's drops, `own_level` in
+; play.rs: under a rave that is taken off again.)
 (op a-band (bpm tonic cut) here
   '(players
     (drums ,(whoever 'drummer) (level 6) ,(some-skins) (room ,(between -20 -12)))
