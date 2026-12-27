@@ -12,27 +12,11 @@
   (title (sunken forgotten moss candle ashen grey winter owl stone last hollow)
          (keep chapel procession stair crown well oath lantern barrow gate ledger)))
 ; ---- Where each player sits ----
-; The lowest and the highest note an old instrument has. (Those with more
-; than any part here asks are not told apart.)
-(op ds-reach (who) here
-  (if (is who 'gong) '(r 28 48) (if (is who 'tuba) '(r 28 58) (if (is who 'monks) '(r 36 64) (if (is who 'dark-pads) '(r 36 69)
-  (if (is who 'temple-bell) '(r 36 67) (if (is who 'double-bass) '(r 28 60) (if (is who 'trombone) '(r 40 74)
-  (if (is who 'cello) '(r 36 76) (if (is who 'horn) '(r 35 77) (if (is who 'oud) '(r 36 79)
-  (if (is who 'bansuri) '(r 59 81) (if (is who 'clarinet) '(r 50 82) (if (is who 'trumpet) '(r 52 84)
-  (if (is who 'bowl) '(r 48 84) (if (is who 'oboe) '(r 58 86) (if (is who 'ney) '(r 57 86)
-  (if (is who 'viola) '(r 48 86) (if (is who 'kanun) '(r 45 88) (if (is who 'flute) '(r 60 91)
-  '(r 36 89)))))))))))))))))))))
 (op ds-tonic (of-it) here
   (if (is of-it 'c) 60 (if (is of-it 'd) 62 (if (is of-it 'e) 64 (if (is of-it 'f) 65 (if (is of-it 'g) 67 (if (is of-it 'a) 69 71)))))))
-; Whether a part from `least` to `most` semitones over the tonic is all there,
-; so many octaves up; and how many octaves up it is, the fewest there are.
-(op ds-there (who tonic least most up) here
-  (let r (ds-reach who))
-  (if (< (+ tonic least (* 12 up)) (eval (nth r 1) here)) 0 (if (< (eval (nth r 2) here) (+ tonic most (* 12 up))) 0 1)))
-(op ds-octave (who tonic least most) here (ds-seek who tonic least most '(o 0 -1 1 -2 2 -3) 1))
-(op ds-seek (who tonic least most ups k) here
-  (if (< (count ups) k) 9
-    (if (ds-there who tonic least most (eval (nth ups k) here)) (eval (nth ups k) here) (ds-seek who tonic least most ups (+ k 1)))))
+; How many octaves up `who` has a part from `least` to `most` semitones over the
+; tonic, the fewest there are.
+(op ds-octave (who tonic least most) here (octaves-to who (+ tonic least) (+ tonic most)))
 ; The monks' chair, men or pads or whoever has it: in fifths where they are to
 ; be `hollow` and have them, or in chords.
 (op ds-chanted (who tonic hollow) here
@@ -46,13 +30,21 @@
 (op ds-seated (who tonic least most line) here (ds-moved (ds-octave who tonic least most) line))
 (op ds-moved (up line) here
   (if (= up 9) line (if (= up 0) line (if (< up 0) (ds-moved (+ up 1) '(low ,line)) (ds-moved (- up 1) '(high ,line))))))
-; Who was asked, if there is an octave for it, or the other; and for whoever
-; leads, one no lower than it is written: the tune is over the rest. (The other
-; is hired as well: nobody asks him for a second chair.)
-(op ds-able (who other tonic least most) here (if (= 9 (ds-octave who tonic least most)) (hire other) who))
-(op ds-leading (who other tonic least most) here
-  (let up (ds-octave who tonic least most))
-  (if (+ (< up 0) (= up 9)) (hire other) who))
+; ---- Who sits where ----
+; Whoever can, with all of their part in some octave; the old instruments likelier.
+; (Who leads is no lower than it is written: the tune is over the rest.)
+(op ds-lead (tonic least most) here
+  (whoever 'lead (reaching (+ tonic least) (+ tonic most) 0 2) (likelier woods brass bowed)))
+(op ds-second (tonic) here
+  (whoever 'lead (reaching (- tonic 11) (+ tonic 19) -3 2) (likelier brass bowed)))
+(op ds-bass () here (whoever 'bass (likelier bowed tuba)))
+(op ds-organ () here (whoever 'pad (likelier organs)))
+(op ds-monks (tonic) here
+  (whoever 'pad (reaching (- tonic 12) (+ tonic 7) -3 2) (singers 1/6) (likelier bowed brass)))
+(op ds-bell (tonic) here
+  (whoever 'bell (reaching (- tonic 12) (- tonic 1) -3 2) (likelier gongs)))
+(op ds-harp (tonic) here
+  (whoever 'keys (reaching tonic (+ tonic 23) -3 2) (likelier plucked harpsichord)))
 ; ---- What every kind says alike ----
 ; A player's line from far off, and one that goes away.
 (op ds-from-far (l) here '(,(called l) (far (seq ,@l))))

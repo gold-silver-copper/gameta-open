@@ -588,3 +588,23 @@ fn a_note_that_takes_a_voice_does_not_click() {
         assert!(*cut > 2.0, "{name}: cut off, it is not found: {cut:.2}");
     }
 }
+
+/// A kit whose kick is a beater's click says so: from 1.5 to 8 kHz it is less than
+/// 18 dB under its weight.
+#[test]
+fn a_kick_that_clicks_says_so() {
+    let mut wrong = Vec::new();
+    for p in crate::instruments::node::kit::PRESETS {
+        let song = solo(crate::instruments::node::Kit::new(*p), |s, n| {
+            s.note(n, note(1, 0, 4_800, Stroke::of(Drum::Kick)).velocity(0.9))
+        });
+        let x = side(&play(&song, SECOND / 2), 0, SECOND / 2);
+        let db = bands(&x, &[(30.0, 120.0), (1_500.0, 8_000.0)]);
+        let under = db[0] - db[1];
+        println!("{}: {under:.1} dB under, says {}", p.name, p.clicks());
+        if (under < 18.0) != p.clicks() {
+            wrong.push(format!("{}: {under:.1} dB under its weight", p.name));
+        }
+    }
+    assert!(wrong.is_empty(), "{wrong:#?}");
+}

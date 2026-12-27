@@ -330,7 +330,7 @@ impl Lute {
         top: 7000.0,
         direct: 0.9,
         knock: 0.5,
-        gain: 0.165,
+        gain: 0.657,
     };
     /// A classical (Spanish) guitar: six single strings of nylon, E2 A2
     /// D3 G3 B3 E4 (the trebles plain, the basses wound), nineteen
@@ -368,7 +368,7 @@ impl Lute {
         top: 5000.0,
         direct: 0.6,
         knock: 0.25,
-        gain: 0.084,
+        gain: 0.334,
     };
 
     pub fn range(&self) -> (f32, f32) {

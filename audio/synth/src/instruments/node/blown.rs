@@ -878,6 +878,10 @@ impl Family for Brass {
     fn range(&self) -> (f32, f32) {
         self.preset.patch.range()
     }
+
+    fn lasts(&self) -> bool {
+        true
+    }
 }
 
 impl Family for Woodwind {
@@ -904,5 +908,9 @@ impl Family for Woodwind {
 
     fn range(&self) -> (f32, f32) {
         self.preset.patch.range()
+    }
+
+    fn lasts(&self) -> bool {
+        true
     }
 }
