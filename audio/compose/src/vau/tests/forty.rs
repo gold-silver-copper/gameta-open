@@ -670,3 +670,113 @@ fn two_drummers_never_play_at_once() {
     let both: BTreeSet<_> = halves.values().flatten().collect();
     assert_eq!(both.len(), 2, "{halves:?}");
 }
+// ---- How breakcore begins ----
+
+/// A beginning: whose it is, who is there, with what, for how many bars, and whether
+/// it is heard from far off or through a wall.
+#[derive(Clone)]
+struct Beginning {
+    world: String,
+    who: String,
+    with: String,
+    bars: i64,
+    dark: bool,
+}
+
+impl Beginning {
+    fn of(number: u64) -> Self {
+        let page = super::super::page("breakcore", number).unwrap();
+        let word = |after: &str| -> Option<String> {
+            let rest = page.split_once(after)?.1;
+            let word = rest.split_whitespace().next()?;
+            Some(word.trim_matches(['(', ')']).to_owned())
+        };
+        let band = page.split_once("(players").unwrap().1;
+        let plays = |chair: &str| -> String {
+            let said = band.split_once(&format!("({chair} ")).unwrap().1;
+            let said = said.split_whitespace().next().unwrap();
+            let said = said.trim_matches(['(', ')']);
+            // (A sound of their own is a phrase, and its first word is who they are.)
+            match said.starts_with("sound-of-") {
+                true => word(&format!("(phrase {said}")).unwrap(),
+                false => said.to_owned(),
+            }
+        };
+        let first = &scenes(&page)[0];
+        let there = first
+            .lines
+            .iter()
+            .filter(|l| gives_something(&l.to_string()));
+        let who: BTreeSet<&str> = there.clone().filter_map(Node::head).collect();
+        let with: Vec<String> = who.iter().map(|w| plays(w)).collect();
+        let far = |l: &Node| {
+            ["(dark ", "(far "]
+                .iter()
+                .any(|w| l.to_string().contains(w))
+        };
+        Self {
+            world: word("(style ").unwrap(),
+            who: who.into_iter().collect::<Vec<_>>().join(" "),
+            with: with.join(" "),
+            bars: first.bars as i64,
+            dark: there.clone().any(far),
+        }
+    }
+}
+
+/// What is too much alike in how these songs begin, in the order a station has them.
+/// Breakcore holds its drop back: of eight pairs a listener took the quiet beginning in
+/// seven. So its beginnings are not asked to be hot, but to differ: in who opens, how
+/// long, how dark, and how many are there.
+fn beginnings_alike(songs: &[Beginning]) -> Vec<String> {
+    let mut wrong = Vec::new();
+    let of = songs.len();
+    let how_many = |s: &Beginning| s.who.split(' ').count();
+    let kinds = songs.iter().map(|s| (&s.with, s.bars, s.dark, how_many(s)));
+    let kinds = kinds.collect::<BTreeSet<_>>().len();
+    if kinds * 200 < LEAST_BEGINNINGS * of {
+        wrong.push(format!("{kinds} kinds of beginning in {of} songs"));
+    }
+    let mut worlds: BTreeMap<&str, BTreeSet<_>> = BTreeMap::new();
+    let mut bands: BTreeMap<&str, usize> = BTreeMap::new();
+    for s in songs {
+        worlds
+            .entry(&s.world)
+            .or_default()
+            .insert((&s.who, s.bars, s.dark));
+        *bands.entry(&s.who).or_default() += 1;
+    }
+    for (world, ways) in worlds.iter().filter(|w| w.1.len() < 3) {
+        wrong.push(format!("{world} begins in {} ways: {ways:?}", ways.len()));
+    }
+    for (who, n) in bands.iter().filter(|b| b.1 * 5 >= of) {
+        wrong.push(format!("{who} begin {n} of {of}"));
+    }
+    let again = songs
+        .windows(2)
+        .filter(|w| w[0].who == w[1].who && w[0].bars == w[1].bars);
+    let again = again.count();
+    if again * 20 > of {
+        wrong.push(format!("{again} of {of} begin as the one before"));
+    }
+    wrong
+}
+
+/// Different beginnings in two hundred songs, at the least.
+const LEAST_BEGINNINGS: usize = 120;
+
+
+#[test]
+fn scratch_beginnings() {
+    let songs: Vec<Beginning> = (0..200).map(Beginning::of).collect();
+    let count = |f: &dyn Fn(&Beginning) -> String| songs.iter().map(f).collect::<BTreeSet<_>>().len();
+    println!("BEGIN kinds {} openers {} bands {} dark {} bars4 {} many {:?}", count(&|s| format!("{} {} {} {}", s.with, s.bars, s.dark, s.who.split(' ').count())), count(&|s| s.with.clone()), count(&|s| s.who.clone()), songs.iter().filter(|s| s.dark).count(), songs.iter().filter(|s| s.bars == 4).count(), (1..6).map(|k| songs.iter().filter(|s| s.who.split(' ').count() == k).count()).collect::<Vec<_>>());
+    let mut w: BTreeMap<&str, BTreeSet<String>> = BTreeMap::new();
+    for s in &songs { w.entry(&s.world).or_default().insert(format!("{} {} {}", s.who, s.bars, s.dark)); }
+    for (k, v) in &w { println!("BEGIN {k}: {} ways", v.len()); }
+    let mut n: BTreeMap<&str, usize> = BTreeMap::new(); for s in &songs { *n.entry(&s.who).or_default() += 1; }
+    println!("BEGIN commonest {:?}", n.iter().max_by_key(|x| x.1));
+    // Any two hundred in a row, for how much it moves by the dice.
+    for from in [1_000u64, 2_000, 3_000] { let more: Vec<Beginning> = (from..from + 200).map(Beginning::of).collect(); let k = more.iter().map(|s| (s.with.clone(), s.bars, s.dark, s.who.split(' ').count())).collect::<BTreeSet<_>>().len(); println!("BEGIN from {from}: {k} kinds, said {:?}", beginnings_alike(&more)); }
+    println!("BEGIN said {:?}", beginnings_alike(&songs)); panic!("shown");
+}
