@@ -284,9 +284,10 @@ pub const SOUNDS: super::sounds::Sounds = &[
                 (
                     "soft",
                     &[
-                        ("core", 3.00, 3.00),
-                        ("opens", 0.60, 1.00),
-                        ("bright", 0.60, 0.90),
+                        ("opens", 0.50, 0.70),
+                        ("shuts", 1.20, 1.80),
+                        ("bite", -0.80, -0.60),
+                        ("bright", -0.10, 0.10),
                     ],
                 ),
             ]),

@@ -286,7 +286,7 @@ pub const SOUNDS: super::sounds::Sounds = &[
                     "higher in its waves",
                     &[("morph", 0.45, 0.60), ("cutoff", 1.00, 1.40)],
                 ),
-                ("ringing", &[("bite", 0.40, 0.70), ("cutoff", 0.35, 0.55)]),
+                ("ringing", &[("bite", 0.80, 1.00), ("cutoff", 1.10, 1.50)]),
                 (
                     "a still pair",
                     &[
@@ -329,7 +329,7 @@ pub const SOUNDS: super::sounds::Sounds = &[
                     "softer in its waves",
                     &[("morph", -0.70, -0.50), ("cutoff", 0.15, 0.30)],
                 ),
-                ("ringing", &[("bite", 0.40, 0.70), ("cutoff", 0.08, 0.13)]),
+                ("ringing", &[("bite", 0.80, 1.00), ("cutoff", 0.35, 0.50)]),
                 (
                     "one alone",
                     &[
@@ -361,16 +361,16 @@ pub const SOUNDS: super::sounds::Sounds = &[
                     "wide open",
                     &[
                         ("opens", 3.00, 4.00),
-                        ("cutoff", 0.50, 0.80),
-                        ("bite", -0.30, -0.10),
+                        ("cutoff", 1.10, 1.50),
+                        ("bite", -0.10, 0.10),
                     ],
                 ),
                 (
                     "driven",
                     &[
-                        ("drive", 10.00, 16.00),
-                        ("cutoff", 0.90, 1.30),
-                        ("opens", 1.20, 1.80),
+                        ("drive", 12.00, 17.00),
+                        ("cutoff", 0.60, 0.85),
+                        ("opens", 0.90, 1.30),
                         ("bite", -0.10, 0.10),
                     ],
                 ),
