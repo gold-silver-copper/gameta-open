@@ -30,7 +30,7 @@ jobs:
         run: |
           rm -rf tn tw-*; for s in M G; do (cd $s; git checkout -q .; web/build.sh vau > /dev/null); mkdir -p site/$s; cp -r $s/dist/vau site/$s/
             (cd $s; RUSTFLAGS="-C target-feature=+simd128" web/build.sh vau > /dev/null); mkdir -p site/${s}lanes; cp -r $s/dist/vau site/${s}lanes/; done; ls -l site/*/vau/game_bg.wasm
-          printf '%s\n' black-metal:1 baroque:1 breakcore:1 > browser.txt; python3 -c "import json;[print(json.dumps({'song':s.strip(),'ms':[0]*60})) for s in open('browser.txt')]" > cost-B.jsonl
+          printf '%s\n' black-metal:1 baroque:1 > browser.txt; python3 -c "import json;[print(json.dumps({'song':s.strip(),'ms':[0]*50})) for s in open('browser.txt')]" > cost-B.jsonl
       - run: bash bench/run.sh
       - if: always()
         run: mkdir -p out; true

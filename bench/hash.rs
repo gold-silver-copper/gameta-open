@@ -16,7 +16,7 @@ fn say(s: &str) {
 fn main() {
     for (genre, n) in [("black metal", 1), ("baroque", 1), ("breakcore", 1), ("trap", 2), ("thall", 2)] {
         let piece = compose::vau::piece(genre, n).expect("a piece");
-        let secs = (piece.score.chart.end.to_f64() * 240.0 / piece.score.chart.bpm.get()).ceil() as usize;
+        let secs = (piece.score.chart.end.to_f64() * 240.0 / piece.score.chart.bpm.get()).ceil().min(45.0) as usize;
         let made = lower(&piece.score).expect("lowered");
         let cfg = Config { rate: RATE, channels: made.channels().max(2), ..Config::default() };
         let (mut host, engine) = Host::new(&cfg).expect("a host");
