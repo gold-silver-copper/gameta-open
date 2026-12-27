@@ -2119,27 +2119,6 @@ fn rides(strip: &mut Strip, airs: &[(Q, Air)]) -> Result<(), Refused> {
     Ok(())
 }
 
-/// Evaluate a piecewise-linear [`Curve`] at `t`, defaulting to `fallback` if empty.
-fn sample_curve(c: &Curve, t: Q, fallback: f32) -> f32 {
-    let pts = c.points();
-    let Some(&(t0, v0)) = pts.first() else {
-        return fallback;
-    };
-    if t <= t0 {
-        return v0;
-    }
-    let idx = pts.partition_point(|&(pt, _)| pt <= t);
-    let Some(&(ta, va)) = pts.get(idx.saturating_sub(1)) else {
-        return v0;
-    };
-    let Some(&(tb, vb)) = pts.get(idx) else {
-        return va;
-    };
-    let span = (tb.to_f64() - ta.to_f64()).max(1e-9);
-    let u = ((t.to_f64() - ta.to_f64()) / span).clamp(0.0, 1.0) as f32;
-    va + u * (vb - va)
-}
-
 /// Apply continuous post-amp gain (dB) and lowpass warmth rides from `tether`.
 fn apply_tether_rides(strip: &mut Strip, pts: &[(Q, f32, f32)]) -> Result<(), Refused> {
     if pts.iter().any(|&(_, g, _)| g.abs() > 1e-4) {
@@ -2153,7 +2132,7 @@ fn apply_tether_rides(strip: &mut Strip, pts: &[(Q, f32, f32)]) -> Result<(), Re
         let mut hz = Curve::new();
         for &(t, _, d) in pts {
             let tether_hz = 18_000.0 * (350.0f32 / 18_000.0).powf(d);
-            let cur_hz = sample_curve(&strip.lowpass, t, 18_000.0);
+            let cur_hz = strip.lowpass.at(t).unwrap_or(18_000.0);
             hz.to(t, cur_hz.min(tether_hz))?;
         }
         strip.lowpass = hz;
@@ -2344,19 +2323,7 @@ pub(super) fn both(
     other: &Curve,
     how: impl Fn(f32, f32) -> f32,
 ) -> Result<Curve, Refused> {
-    let mut at: Vec<Q> = (one.points().iter().chain(other.points()))
-        .map(|p| p.0)
-        .collect();
-    at.sort();
-    at.dedup();
-    let mut out = Curve::new();
-    for t in at {
-        out.to(
-            t,
-            how(sample_curve(one, t, 0.0), sample_curve(other, t, 0.0)),
-        )?;
-    }
-    Ok(out)
+    one.with(other, |a, b| how(a.unwrap_or(0.0), b.unwrap_or(0.0)))
 }
 
 /// Whether that is a kick, of a kit or of who plays nothing else.
@@ -3093,7 +3060,7 @@ fn swayed(w: &crate::pattern::score::Wobble, sways: &[Sway]) -> Result<Option<Mo
                      from: Q,
                      to: Option<Q>|
      -> Result<(), Refused> {
-        let sampled = |t: Q| sample_curve(theirs, t, none);
+        let sampled = |t: Q| theirs.at(t).unwrap_or(none);
         let shut = match to {
             Some(to) => Some(to.minus(slope(from, to)?)?),
             None => None,
@@ -4592,8 +4559,8 @@ mod tests {
             first.push(g.notes[0].v.pitch.get());
             let Out::Strip(s) = part.out() else { panic!() };
             let gain = s.gain.as_ref().unwrap();
-            assert!((sample_curve(gain, Q::ZERO, 0.) + 3.01).abs() < 0.01);
-            assert_eq!(sample_curve(gain, Q::BAR, 0.), 0.);
+            assert!((gain.at(Q::ZERO).unwrap() + 3.01).abs() < 0.01);
+            assert_eq!(gain.at(Q::BAR), Some(0.));
         }
         first.sort();
         assert_eq!(first, [62, 69]);
@@ -4777,7 +4744,7 @@ mod tests {
         assert!(let_down(None, &line(1), 120).unwrap().is_none());
         for len in [2, 8, 16] {
             let ride = let_down(None, &line(len), 120).unwrap().unwrap();
-            let at = |t: Q| sample_curve(&ride, t, 0.0);
+            let at = |t: Q| ride.at(t).unwrap();
             let all = Q::sixteenths(len);
             for k in 0..4 {
                 let from = all.times(k).unwrap();
@@ -4845,7 +4812,7 @@ mod tests {
         two.to(Q::ZERO, 2.0).unwrap();
         let of = |vel: f64, tremolo: bool| {
             let gain = eased(Some(Box::new(two.clone())), &line(vel, tremolo)).unwrap();
-            sample_curve(&gain.unwrap(), Q::ratio::<1, 2>(), 0.0)
+            gain.unwrap().at(Q::ratio::<1, 2>()).unwrap()
         };
         assert_eq!(of(0.9, true), 2.0);
         assert_eq!(of(0.3, false), 2.0);
