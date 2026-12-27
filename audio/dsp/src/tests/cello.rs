@@ -745,6 +745,29 @@ fn held_as_songs_ask_a_string_stays_itself(of: &Of) {
     assert!(wrong.len() <= 2 && wrong.iter().all(|w| w.0 < 0.5), "{}: {wrong:?}", of.size.name);
 }
 
+/// The bow keeps off the nodes: on a cello's open A a bow left at one place
+/// was found to let the seventh, the sixth and the fifth partial take over at
+/// 0.084, 0.105 and 0.139 of the string (34 places tried, three hands), and at
+/// 0.092 and 0.120, between them, none. Those are the nodes reckoned, and from
+/// wherever the bow is wanted it is put nearer to the middle between two.
+#[test]
+fn the_bow_is_put_between_the_nodes() {
+    let cello = Cello::of(&Size::CELLO, R, 1);
+    let long = Size::CELLO.length;
+    let node = |k: f32| cello.node(3, 220.0, k) / long;
+    let nodes = [7.0, 6.0, 5.0].map(node);
+    println!("nodes at {nodes:.4?}");
+    for (got, found) in nodes.into_iter().zip([0.084, 0.105, 0.139]) {
+        assert!((got - found).abs() < 0.005, "{nodes:?}");
+    }
+    for k in 0..40 {
+        let at = 0.07 + 0.002 * k as f32;
+        let put = cello.between_nodes(3, 220.0, at * long) / long;
+        let clear = (2..16).map(|k| (node(k as f32) - put).abs() / put).fold(1.0f32, f32::min);
+        assert!(clear > 0.04 && (put / at - 1.0).abs() < 0.13, "{at}: {put}, {clear} from a node");
+    }
+}
+
 /// A phrase of a song as its page asks for it (depressive black metal, 3): an
 /// open D, then a D and a C slurred to it, softly and far over the
 /// fingerboard. A listener heard a thin C two octaves over the last of them:

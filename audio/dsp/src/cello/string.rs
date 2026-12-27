@@ -381,6 +381,16 @@ impl Str {
         f / (k * hz)
     }
 
+    /// How far from the bridge partial `k` has its first node when the string
+    /// is stopped to sound `hz` (samples of travel): nearer than a `k`th of its
+    /// length by what is held back at the bridge of a wave as quick as that.
+    pub fn node(&self, hz: f32, k: f32) -> f32 {
+        let f = k * hz * self.stretched(hz, k);
+        let w = TAU * f / self.rate;
+        let ap = self.made.bends as f32 * allpass_delay(self.stiffness(self.length(hz)), w);
+        0.5 * (self.rate / f - lowpass_delay(self.a, w) - self.top.delay(w) - ap)
+    }
+
     /// The string tuned (at its peg) so that it would sound `hz` open by
     /// [`Str::length`]'s reckoning.
     pub fn tune(&mut self, hz: f32) {

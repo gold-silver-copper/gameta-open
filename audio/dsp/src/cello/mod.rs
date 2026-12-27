@@ -173,21 +173,26 @@ impl Cello {
             .map_or(0.0, |s| s.length(hz).min(s.open()))
     }
 
-    /// The place nearest to `place` (m from the bridge), within a tenth or so
-    /// of the way, at which a bow on `string` sounding `hz` is on none of its
-    /// partials' nodes. (Drawn there it does not hold that partial, which then
-    /// grows over the note: on a cello's open A the sixth by 15 dB. What the
-    /// string holds a wave back by is all at the bridge, so the bow is further
-    /// out than it looks by as much.)
+    /// Where partial `k` of `string`, sounding `hz`, has its first node (m from
+    /// the bridge; [`Str::node`]).
+    pub fn node(&self, string: usize, hz: f32, k: f32) -> f32 {
+        self.strings.get(string).map_or(0.0, |s| s.node(hz, k) * self.size.length / s.open())
+    }
+
+    /// The place nearest to `place` (m from the bridge), within an eighth of
+    /// the way, at which a bow on `string` sounding `hz` is half way from the
+    /// node of one partial to the next one's. (Drawn on a node it does not hold
+    /// that partial, which then grows over the note: on a cello's open A the
+    /// sixth by 15 dB.)
     pub fn between_nodes(&self, string: usize, hz: f32, place: f32) -> f32 {
         let Some(s) = self.strings.get(string) else {
             return place;
         };
-        let (half, unit) = (0.5 * self.rate / hz, s.open() / self.size.length);
-        let held = half - self.stop(string, hz);
-        let of = half / (place * unit + held);
-        let clear = (half / ((of - 0.5).round() + 0.5) - held) / unit;
-        clear.clamp(0.88 * place, 1.12 * place)
+        let unit = self.size.length / s.open();
+        let nodes = (2..16).map(|k| s.node(hz, k as f32) * unit);
+        let halves = nodes.clone().zip(nodes.skip(1)).map(|(a, b)| 0.5 * (a + b));
+        let near = halves.min_by(|a, b| (a - place).abs().total_cmp(&(b - place).abs()));
+        near.unwrap_or(place).clamp(0.88 * place, 1.12 * place)
     }
 
     /// How far from `k` times the note partial `k` of `string` lies by itself,
