@@ -84,7 +84,7 @@ pub const SOUNDS: super::sounds::Sounds = &[(
                     ("quill", 0.25, 0.3),
                     ("strike", 0.4, 0.7),
                     ("bright", -0.6, -0.3),
-                    ("trim", -2.0, -2.0),
+                    ("trim", -2.7, -2.7),
                 ],
             ),
         ]),

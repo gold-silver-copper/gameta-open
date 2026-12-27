@@ -246,7 +246,7 @@ pub const SOUNDS: super::sounds::Sounds = &[
                         ("bass", 5.0, 7.5),
                         ("strike", 0.3, 0.7),
                         ("chime", 0.1, 0.4),
-                        ("trim", -2.9, -2.9),
+                        ("trim", -3.5, -3.5),
                     ],
                 ),
                 (
