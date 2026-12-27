@@ -419,3 +419,13 @@ mod slides;
 #[cfg(test)]
 #[path = "vau/tests/witch_house.rs"]
 mod witch_house;
+
+/// Scratch.
+pub static PHASES: std::sync::Mutex<[f64; 7]> = std::sync::Mutex::new([0.0; 7]);
+fn phase(k: usize, t: std::time::Instant) {
+    if let Ok(mut all) = PHASES.lock()
+        && let Some(x) = all.get_mut(k)
+    {
+        *x += t.elapsed().as_secs_f64() * 1e3;
+    }
+}
