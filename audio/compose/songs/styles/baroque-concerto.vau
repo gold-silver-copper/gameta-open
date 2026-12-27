@@ -152,7 +152,11 @@
 (op ct-put (known by edges) here
   (let moved-on (if (= by 0) (nth known 4) (fg-stepped (nth known 4) by)))
   (if (+ (< (+ by (ct-of known 1)) (ct-of edges 1)) (< (ct-of edges 2) (+ by (ct-of known 2))))
-    (ct-reached moved-on (ct-of edges 1) (ct-of edges 2)) moved-on))
+    (item-by-item (vau (n k all) there
+      (if (is (called n) '-) n '(,(ct-turned (ct-degree n) (ct-of edges 1) (ct-of edges 2)) ,@n))) moved-on) moved-on))
+; What would go over the top turns there, and comes back as it went.
+(op ct-turned (d low-edge high-edge) here
+  (if (< d low-edge) (- (* -2 (floor (- 0 low-edge))) d) (if (< high-edge d) (- (* 2 (floor high-edge)) d) d)))
 ; Two ways answer each other, twice, and then the next two; or `freely`, each bar
 ; another.
 (op ct-turn-of (k many) here (if (= many 1) k (+ 1 (* 2 (floor (/ (- k 1) 4))) (mod (- k 1) 2))))

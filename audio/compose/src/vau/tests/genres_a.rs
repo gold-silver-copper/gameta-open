@@ -768,6 +768,39 @@ fn far_leaps(line: &[(f64, f32)], solo: bool) -> Vec<f32> {
     line.windows(2).filter_map(far).collect()
 }
 
+/// Notes of a solo that were put an octave off alone, because they lay outside the
+/// player's compass: there each would be a step from one of its neighbours, and
+/// where it is it leaps from both.
+fn folded(line: &[f32], (low, high): (f32, f32)) -> Vec<f32> {
+    let alone = |w: &&[f32]| {
+        let far = |x: f32| (x - w[1]).abs();
+        [w[1] - 12.0, w[1] + 12.0].into_iter().any(|own| {
+            let near = |x: f32| (x - own).abs() <= 2.0;
+            !(low..=high).contains(&own)
+                && (near(w[0]) || near(w[2]))
+                && far(w[0]).min(far(w[2])) >= 5.0
+        })
+    };
+    line.windows(3).filter(alone).map(|w| w[1]).collect()
+}
+
+/// (Concertos 95004, 95014 and 741, at 634506292.)
+#[test]
+fn a_note_folded_at_the_top_of_a_run_is_caught() {
+    for (line, compass, note) in [
+        (
+            &[79.0, 81.0, 82.0, 72.0, 82.0, 81.0][..],
+            (50.0, 82.0),
+            72.0,
+        ),
+        (&[88.0, 86.0, 88.0, 78.0, 84.0, 81.0], (55.0, 88.0), 78.0),
+        (&[80.0, 82.0, 83.0, 73.0, 83.0], (52.0, 84.0), 73.0),
+    ] {
+        assert_eq!(folded(line, compass), [note], "{line:?}");
+    }
+    assert!(folded(&[79.0, 81.0, 82.0, 81.0, 79.0], (50.0, 82.0)).is_empty());
+}
+
 /// (Concerto 95069 at 3e0d110e did so eight times: down to a C at the end of a
 /// bar, and from the C over it on.)
 #[test]
@@ -791,6 +824,13 @@ fn concerto(p: &Played) -> Concerto {
     let of = |who: &str| line_of(lines.get(who).unwrap_or(&none));
     let (solo, violins) = (of("solo"), of("violins"));
     let page = as_it_is(p, "ritornello", -1.0);
+    let compass = as_it_is(p, "compass", -1.0).and_then(|c| match c.list()? {
+        [_, low, high] => Some((
+            low.to_string().parse().ok()?,
+            high.to_string().parse().ok()?,
+        )),
+        _ => None,
+    });
     let whole = page.as_ref().map(ToString::to_string);
     let (mut wrong, mut leaps) = (Vec::new(), Vec::new());
     let (mut tuttis, mut figures) = (Vec::new(), std::collections::BTreeSet::new());
@@ -827,6 +867,16 @@ fn concerto(p: &Played) -> Concerto {
             .map(|n| ((n.0.to_f64() - from) / keep, n.2))
             .collect();
         leaps.extend(far_leaps(&own, phrase == "flight"));
+        if let Some(compass) = compass.filter(|_| phrase == "flight") {
+            // (After the two bars it quotes, which are the band's.)
+            let spun = own.iter().skip_while(|n| n.0 < 2.0 - 1e-3);
+            let spun: Vec<f32> = spun.map(|n| n.1).collect();
+            let off = folded(&spun, compass);
+            wrong.extend(
+                off.iter()
+                    .map(|n| format!("solo at {:.2}: {n} is folded", s.from + 1.0)),
+            );
+        }
     }
     let away = (tuttis.iter().flatten()).any(|t| t.starts_with("(with (key "));
     Concerto {
