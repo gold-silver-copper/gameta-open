@@ -411,6 +411,19 @@ pub(super) fn joined(
             ..t.clone()
         });
     }
+    // (And whose it is: whoever it gives something to is there, and nowhere in the
+    // scenes, for as long.)
+    let own = |t: &&super::music::Told| t.wrote.is_none() && t.who.is_none();
+    if let Some(t) = seam.told.iter().find(own) {
+        for (who, (from, to)) in given(&seam.events)? {
+            song.told.push(super::music::Told {
+                at: line.plus(from)?,
+                len: to.minus(from)?,
+                who: Some(who),
+                ..t.clone()
+            });
+        }
+    }
     Ok(scene)
 }
 

@@ -468,6 +468,22 @@ fn iron_gives_no_riff_away() {
     );
 }
 
+/// Whoever plays in a seam is lit there, by name and for as long: a page shows
+/// where they are though nobody else sounds.
+#[test]
+fn who_plays_in_a_seam_is_lit_there() {
+    let text = page("(seam calm drop (upbeat 2 lead) (stop-short 1 lead))", "");
+    let p = piece_of("living", 0, text).unwrap();
+    let row =
+        |l: &Lit| p.page.lines().nth(l.line as usize - 1).unwrap()[l.col as usize - 1..].to_owned();
+    let lit: Vec<(f64, f64)> = (p.lit.iter())
+        .filter(|l| l.version.is_none() && row(l).starts_with("(seam "))
+        .filter(|l| l.who.as_deref() == Some("lead"))
+        .map(|l| (l.from, l.to))
+        .collect();
+    assert_eq!(lit, [(3.5, 4.0)]);
+}
+
 /// Hand over hand: one lets go and all the others end the scene; one has begun
 /// the next, with the first of it, while they do.
 #[test]
