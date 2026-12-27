@@ -2167,18 +2167,73 @@ fn repeating_a_chord_is_not_a_change() {
     assert!(more_than_one_chord(&still).unwrap().contains("one chord"));
 }
 
-/// Forty songs seldom draw the one bar that is too high. (A player is hired
-/// before the tune is written.)
+/// What is not stately in a dungeon: a room or a road where nobody holds the
+/// harmony; and in a march a chord that is no plain triad, or a bass that is on
+/// neither its root nor its fifth when the bar begins.
+fn not_stately(p: &Piece) -> Vec<String> {
+    let s = song("page", &p.page, shelf).unwrap();
+    let meter = s.meter.to_f64();
+    let begins =
+        |who: &str, at: f64| (p.beats.iter()).find(|b| b.who == who && (b.at - at).abs() < 0.03);
+    let mut wrong = Vec::new();
+    for e in &s.music.events {
+        let (at, bar) = (e.at.to_f64(), e.at.to_f64() / meter + 1.0);
+        match &e.what {
+            What::Section { role, .. } if !matches!(&**role, "open" | "close") => {
+                if !["organ", "monks", "harp"]
+                    .iter()
+                    .any(|w| begins(w, at).is_some())
+                {
+                    wrong.push(format!("bar {bar}: nobody holds the harmony"));
+                }
+            }
+            What::Stands(c) if p.page.contains("(style procession)") => {
+                if c.tones.count_ones() != 3 || !c.has_class((c.root + 7).rem_euclid(12)) {
+                    wrong.push(format!("bar {bar}: no plain triad"));
+                }
+                if let Some(Sound::Note(x)) = begins("bass", at).map(|b| b.what)
+                    && ![0, 7].contains(&(x.round() as i32 - c.root).rem_euclid(12))
+                {
+                    wrong.push(format!("bar {bar}: the bass stalls"));
+                }
+            }
+            _ => {}
+        }
+    }
+    wrong
+}
+
 #[test]
-fn nobody_in_two_hundred_marches_and_crypts_is_out_of_reach() {
+fn two_hundred_marches_and_crypts_are_stately_and_in_reach() {
     let mut wrong = Vec::new();
     for style in ["procession", "crypt"] {
         for n in 93040..93240 {
             let p = styled("dungeon synth", style, n).unwrap();
-            wrong.extend(every_part_is_in_reach(&p).map(|w| format!("{style} {n}: {w}")));
+            // (Forty songs seldom draw the one bar that is too high for its player.)
+            let of = (not_stately(&p).into_iter()).chain(every_part_is_in_reach(&p));
+            wrong.extend(of.map(|w| format!("{style} {n}: {w}")));
         }
     }
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+    // A seventh is caught, and a bass that walks from the third.
+    let page = super::super::page_as("dungeon synth", "procession", 93040).unwrap();
+    for (was, is, said) in [
+        (
+            "(phrase way (chords (",
+            "(phrase way (chords (4 1 seven) (",
+            "no plain triad",
+        ),
+        (
+            "(phrase ground (tune (^1",
+            "(phrase ground (tune (^3",
+            "stalls",
+        ),
+    ] {
+        let other = page.replacen(was, is, 1);
+        assert_ne!(page, other, "no `{was}` to break");
+        let found = not_stately(&piece_of("dungeon synth", 0, other).unwrap());
+        assert!(found.iter().any(|w| w.contains(said)), "{was}: {found:?}");
+    }
 }
 
 /// The jingle is heard to its end before it changes, and comes home as it
@@ -2266,7 +2321,7 @@ fn growing(genre: &str, style: &str, phrase: &str, player: &str, hand: usize) {
             nobody_is_named_and_silent(&p),
             journey(&p, phrase, player),
             match style {
-                "mashcore" | "dark" => journey(&p, "break", "drums|deck"),
+                "mashcore" | "dark" | "witch" => journey(&p, "break", "drums|deck"),
                 "neurofunk" => journey(&p, "theme", "lead"),
                 "metal" => journey(&p, "break", "drums"),
                 _ if matches!(genre, "dubstep" | "thall") => journey(&p, "theme", "lead"),
@@ -2318,6 +2373,7 @@ converted! {
     neurofunk: ("breakcore", "neurofunk", "snarl", "growl"),
     metal: ("breakcore", "metal", "theme", "lead"),
     dark: ("breakcore", "dark", "theme", "lead"),
+    witch: ("breakcore", "witch", "theme", "lead"),
     crypt: ("dungeon synth", "crypt", "theme", "lead|second"),
     procession: ("dungeon synth", "procession", "theme", "lead|second"),
     fugue: ("baroque", "fugue", "subject", "treble|alto|tenor|bass"),

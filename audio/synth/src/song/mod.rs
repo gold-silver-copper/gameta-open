@@ -97,7 +97,7 @@ mod time;
 mod typed;
 
 pub use build::{
-    BuildError, DELAY_LIMIT, Lineage, Note, OnsetId, SCOPE_NODES, SCOPE_NOTES, SCOPES, SongBuilder,
+    BuildError, DELAY_LIMIT, Lineage, Note, SCOPE_NODES, SCOPE_NOTES, SCOPES, SongBuilder,
     TABLE_LIMIT,
 };
 pub use delay::Delay;

@@ -95,6 +95,7 @@
 ; the least: three even strokes on a last beat are any countdown. Where it has gone
 ; on softly nobody swells in; and where the sub goes on, the bass does.
 (op void-seams (riff-first) here '(ways
+  (r near any (w (stop-short 1 lead)) (w (already 2 drums guitars twin bass sub)) (w (closing-in 4 drums guitars twin bass sub)) (w (stop-short 2 lead)) (w (leans 2 2 held)) (w (stays-on 2 keys)) (w (hinge 2 keys)) (w (swells 4 held)))
   (r missing finale (w (leans 2 2 held)) (w (closing-in 4 drums guitars twin bass sub) (stop-short 1/2 lead)) (w (already 2 drums guitars twin bass sub)) (w (swells 4 drums guitars twin bass sub)) (w (upbeat 2 lead)) (w (stop-short 1)))
   (r ruin finale (w (upbeat 2 lead) (stop-short 1 lead)) (w (leans 2 2 held) (stop-short 1/2 lead held)) (w (swells 4 keys held)) (w (stop-short 2)))
   (r peak finale (w (leans 2 2 held) (stop-short 1/2 lead held)) (w (stop-short 1 lead)) (w (leaves-early 4 bass sub) (stop-short 1/2 lead)) (w (stop-short 1/2 lead)) (w (swells 4 keys held)) (w (upbeat 2 lead)))
@@ -107,7 +108,6 @@
   (r climb any (w (stop-short 1)) (w (upbeat 2 lead) (already 2 bass sub)) (w (already 4 bass sub)) (w (swells 4 bass sub)) (w (closing-in 4 bass sub)) (w (stop-short 2)))
   ,@(if riff-first '(l (r opening any (w (already 4 drums bass sub)) (w (already 4 drums)) (w (upbeat 2 lead) (already 4 sub)))) '(l))
   (r peak peak (w (stop-short 1/2 lead)) (w (stop-short 1 lead)) (w (leaves-early 4 bass sub)) (w (swells 4 held keys)) (w (leans 2 2 held)))
-  (r near peak (w (stop-short 1 lead)) (w (already 2 drums guitars twin bass sub)) (w (closing-in 4 drums guitars twin bass sub)) (w (stop-short 2 lead)) (w (leans 2 2 held)) (w (stays-on 2 keys)) (w (hinge 2 keys)))
   (r any peak (w (leaves-early 4 sub)) (w (stop-short 1 lead)) (w (swells 4 drums guitars twin bass sub)) (w (closing-in 4 drums guitars twin bass sub)) (w (already 2 drums guitars twin bass sub)) (w (upbeat 2 lead) (already 2 drums guitars twin bass sub)) (w (stop-short 2 lead)) (w (leans 2 2 held)) (w (goes-ahead 2 drums guitars twin bass sub)))
   (r any air (w (lands 4 drums guitars twin)) (w (stays-on 2 drums guitars twin)) (w (leaves-early 4 bass sub) (lands 4 drums guitars twin)) (w (stop-short 1 lead)) (w (stop-short 1/2 lead) (lands 8 drums guitars twin)) (w (swells 4 held keys) (lands 4 drums guitars twin)) (w (upbeat 2 lead)))
   (r any any (w (lands 4 drums guitars twin bass sub)) (w (leaves-early 4 bass sub) (lands 4 drums)) (w (stop-short 1/2 lead)) (w (swells 4 held keys) (lands 4 drums guitars twin bass sub)) (w (stop-short 1 lead)) (w (hinge 2 lead)) (w (stays-on 2 drums guitars twin)))))
