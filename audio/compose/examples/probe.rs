@@ -1022,6 +1022,47 @@ fn apart(a: &[f64; 24], b: &[f64; 24]) -> f64 {
     (d.iter().sum::<f64>() / d.len().max(1) as f64).sqrt()
 }
 
+/// `name=character:word,from,to;.../character:...|name=...`: every character at
+/// both ends of its line against the instrument's own sound, and all of them
+/// against each other in the middle.
+fn cmd_chars(spec: &str) {
+    for row in spec.split('|') {
+        let (name, chars) = row.split_once('=').expect("name=characters");
+        let (_, bands, lufs) = take_of(name, "");
+        println!("CHARS {name}: own {lufs:.1} LUFS");
+        let mut all = vec![("own", bands)];
+        for c in chars.split('/') {
+            let (what, words) = c.split_once(':').expect("character:words");
+            let set = |way: f64| -> String {
+                (words.split(';'))
+                    .map(|w| {
+                        let p: Vec<&str> = w.split(',').collect();
+                        let (a, b): (f64, f64) = (p[1].parse().unwrap(), p[2].parse().unwrap());
+                        format!("({} {:.3})", p[0], a + (b - a) * way)
+                    })
+                    .collect::<Vec<_>>()
+                    .join(" ")
+            };
+            let said: Vec<String> = [0.0, 0.5, 1.0]
+                .map(|way| {
+                    let (x, b, l) = take_of(name, &set(way));
+                    let c = click_metrics(&x);
+                    if way == 0.5 {
+                        write_wav_equal_lufs(&format!("{name}-{what}.wav"), &x, RATE, -20.0);
+                        all.push((what, b));
+                    }
+                    format!("{:4.1} apart {:+5.1} loud step {:.1}", apart(&bands, &b), l - lufs, c.step_over_rms)
+                })
+                .to_vec();
+            println!("CHARS   {what:<9} {}", said.join(" | "));
+        }
+        for (what, a) in &all {
+            let d: Vec<String> = all.iter().map(|(_, b)| format!("{:5.1}", apart(a, b))).collect();
+            println!("CHARS   {what:<9}{}", d.join(""));
+        }
+    }
+}
+
 /// `name:word,from,to;word,from,to|name:...`: each setting's ends against the
 /// instrument's own sound, and eight drawn in a row against their neighbours.
 fn cmd_vary(spec: &str) {
@@ -1212,6 +1253,7 @@ fn main() {
         ["turns"] => cmd_turns(),
         ["ears", tag, names] => cmd_ears(tag, names),
         ["vary", spec] => cmd_vary(spec),
+        ["chars", spec] => cmd_chars(spec),
         ["reviews", names] => names.split(',').for_each(|n| cmd_review(n, false, None)),
         ["review", name] => cmd_review(name, force_vau, wav_out.as_deref()),
         ["song", genre, style, n] => {
