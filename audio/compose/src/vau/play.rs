@@ -13,7 +13,7 @@ use crate::pattern::body::{Clock, Drummer, Stroke as Struck};
 use crate::pattern::form::{Line as Curve, Placed};
 use crate::pattern::line::{Intent, Line, Note, Sweep};
 use crate::pattern::score::{
-    Bpm, Chain, Desk, Dubbed, Glide, Mark, Mouth, Out, Part, Role, Score, Section, Sounding, Strip,
+    Bpm, Chain, Desk, Dubbed, Glide, Mark, Mouth, Part, Role, Score, Section, Sounding, Strip,
     Take, Tape, Vel, Voice, Voiced,
 };
 use crate::pattern::time::{Q, Refused, Span};
@@ -1968,9 +1968,7 @@ impl Ride {
 
     /// `part` played so.
     fn over(&self, part: &mut Part) -> Result<(), Refused> {
-        let Some(strip) = super::strip::of(part) else {
-            return Ok(());
-        };
+        let strip = part.out_mut();
         let on = |ride: &Curve, by: f32| -> Result<Curve, Refused> {
             let mut out = Curve::new();
             for (t, v) in ride.points() {
@@ -2698,7 +2696,7 @@ fn played(
             name,
             Part::Voiced {
                 voice: Box::new(voice),
-                out: Out::Strip(live_strip),
+                out: live_strip,
             },
             Vec::new(),
         ));
@@ -3446,7 +3444,7 @@ fn kicks(g: node::GabberPreset, notes: &[Placed<Note>], strip: Strip) -> Result<
     };
     Ok(Part::Voiced {
         voice: Box::new(v),
-        out: Out::Strip(strip),
+        out: strip,
     })
 }
 
@@ -3495,7 +3493,7 @@ fn taped(
             name,
             Part::Tape {
                 tape: Box::new(tape),
-                out: Out::Strip(strip),
+                out: strip,
             },
         ));
     }
@@ -4571,7 +4569,7 @@ mod tests {
         for (_, part) in duet.parts() {
             let g = part.voice::<crate::pattern::score::Rigged>().unwrap();
             first.push(g.notes[0].v.pitch.get());
-            let Out::Strip(s) = part.out() else { panic!() };
+            let s = part.out();
             let gain = s.gain.as_ref().unwrap();
             assert!((gain.at(Q::ZERO).unwrap() + 3.01).abs() < 0.01);
             assert_eq!(gain.at(Q::BAR), Some(0.));

@@ -2,7 +2,7 @@
 //! turned, in the hall or out of it, and a stop is a stop.
 
 use super::*;
-use crate::pattern::score::{Out, Part};
+use crate::pattern::score::Part;
 use crate::vau::play;
 
 fn sung(page: &str) -> play::Song {
@@ -24,16 +24,11 @@ fn page(before_the_loud: &str) -> String {
 pub(super) fn faders(s: &play::Song) -> Vec<(String, Vec<(f64, f32)>)> {
     let score = play::score(s).unwrap().0;
     let of = |(name, part): &(&'static str, Part)| {
-        let Out::Strip(strip) = part.out() else {
-            return None;
-        };
-        let line = strip.fader.points().iter();
-        Some((
-            (*name).to_owned(),
-            line.map(|(t, v)| (t.to_f64(), *v)).collect(),
-        ))
+        let line = part.out().fader.points().iter();
+        let line = line.map(|(t, v)| (t.to_f64(), *v)).collect();
+        ((*name).to_owned(), line)
     };
-    score.parts().iter().filter_map(of).collect()
+    score.parts().iter().map(of).collect()
 }
 
 pub(super) fn at(line: &[(f64, f32)], t: f64) -> f32 {

@@ -1207,11 +1207,9 @@ fn who_is_hit_by_the_kick_goes_down_with_it_live_and_from_tape_and_comes_back() 
     let plain = make("(phrase beat groove)", "0");
     let plain_score = play::score(&plain).unwrap().0;
     for (name, part) in plain_score.parts() {
-        if *name == "pad"
-            && let crate::pattern::score::Out::Strip(s) = part.out()
-        {
+        if *name == "pad" {
             assert!(
-                s.gain.is_none(),
+                part.out().gain.is_none(),
                 "a pad nobody hits must keep strip.gain None"
             );
         }
@@ -1229,11 +1227,10 @@ fn who_is_hit_by_the_kick_goes_down_with_it_live_and_from_tape_and_comes_back() 
         let mut max_db = f32::NEG_INFINITY;
         let mut saw_pad = false;
         for (name, part) in score.parts() {
-            if *name == "pad"
-                && let crate::pattern::score::Out::Strip(s) = part.out()
-            {
+            if *name == "pad" {
                 saw_pad = true;
-                let g = s
+                let g = part
+                    .out()
                     .gain
                     .as_ref()
                     .expect("a pad that is hit must have a gain curve");

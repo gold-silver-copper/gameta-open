@@ -3,7 +3,7 @@ use super::{Plan, Player, Reason, Report};
 use crate::pattern::form::{Line as Curve, Placed};
 use crate::pattern::line::{Intent, Line, Note};
 use crate::pattern::score::{
-    Fretted, Growled, Mouth, Out, Pads, Part, Pitch, Rigged, Role as SectionRole, Sounding,
+    Fretted, Growled, Mouth, Pads, Part, Pitch, Rigged, Role as SectionRole, Sounding, Strip,
     Swelled, Voiced, Wobble,
 };
 use crate::pattern::time::{Q, Refused, refuse};
@@ -122,7 +122,7 @@ impl<K: Listed> Player for ListedPlayer<K> {
     fn accepts(&self, music: &Line) -> bool {
         matches!(music, Line::Sweeps(_)) == (&self.recipe as &dyn std::any::Any).is::<node::Riser>()
     }
-    fn perform(&self, music: &Line, _: &Plan, out: Out) -> Result<(Part, Report), Refused> {
+    fn perform(&self, music: &Line, _: &Plan, out: Strip) -> Result<(Part, Report), Refused> {
         let mut report = Report::default();
         if let (Line::Sweeps(sweeps), Some(recipe)) = (
             music,
@@ -208,7 +208,7 @@ impl Player for GuitarPlayer {
     fn compass(&self) -> Option<(f32, f32)> {
         Some(self.guitar.range())
     }
-    fn perform(&self, music: &Line, _: &Plan, out: Out) -> Result<(Part, Report), Refused> {
+    fn perform(&self, music: &Line, _: &Plan, out: Strip) -> Result<(Part, Report), Refused> {
         let mut report = Report::default();
         let mut notes = Vec::new();
         let mut guitar = self.guitar;
@@ -289,11 +289,14 @@ impl Player for PadPlayer {
     fn compass(&self) -> Option<(f32, f32)> {
         Some(node::Pad::with(self.setting).range())
     }
-    fn perform(&self, music: &Line, plan: &Plan, mut out: Out) -> Result<(Part, Report), Refused> {
+    fn perform(
+        &self,
+        music: &Line,
+        plan: &Plan,
+        mut out: Strip,
+    ) -> Result<(Part, Report), Refused> {
         // In open space let the upper partials flower towards the hand-off.
-        if self.role == Role::Pad
-            && let Out::Strip(strip) = &mut out
-        {
+        if self.role == Role::Pad {
             let mut ceiling = Curve::new();
             for s in &plan.sections {
                 let top = 1250.0 + 4800.0 * s.energy;
@@ -306,7 +309,7 @@ impl Player for PadPlayer {
                 ceiling.reach(s.span.from(), from, Q::ratio::<1, 2048>())?;
                 ceiling.to(s.span.to(), to)?;
             }
-            strip.lowpass = under_ride(ceiling, &strip.lowpass)?;
+            out.lowpass = under_ride(ceiling, &out.lowpass)?;
         }
         let mut report = Report::default();
         let mut notes = Vec::new();
@@ -515,25 +518,27 @@ impl Player for WobblePlayer {
     fn compass(&self) -> Option<(f32, f32)> {
         Some(node::Wobble::new(self.preset).range())
     }
-    fn perform(&self, music: &Line, plan: &Plan, out: Out) -> Result<(Part, Report), Refused> {
+    fn perform(
+        &self,
+        music: &Line,
+        plan: &Plan,
+        mut out: Strip,
+    ) -> Result<(Part, Report), Refused> {
         let mut report = Report::default();
-        let mut out = out;
-        if let Out::Strip(strip) = &mut out {
-            if let Some((v, _)) = self.vowel {
-                strip.track.width = v.width;
-                strip.track.crossover = 150.0;
-                strip.track.low_mono = true;
-            }
-            // Keep the formants, roll off the fold's upper partials.
-            let mut ceiling = Curve::new();
-            for s in &plan.sections {
-                ceiling.to(
-                    s.span.from(),
-                    1500.0 + (self.vowel.map_or(6000.0, |(v, _)| v.ceiling_hz) - 1500.0) * s.energy,
-                )?;
-            }
-            strip.lowpass = under_ride(ceiling, &strip.lowpass)?;
+        if let Some((v, _)) = self.vowel {
+            out.track.width = v.width;
+            out.track.crossover = 150.0;
+            out.track.low_mono = true;
         }
+        // Keep the formants, roll off the fold's upper partials.
+        let mut ceiling = Curve::new();
+        for s in &plan.sections {
+            ceiling.to(
+                s.span.from(),
+                1500.0 + (self.vowel.map_or(6000.0, |(v, _)| v.ceiling_hz) - 1500.0) * s.energy,
+            )?;
+        }
+        out.lowpass = under_ride(ceiling, &out.lowpass)?;
         let hits = play(
             &node::Wobble::new(self.preset),
             music,
@@ -613,12 +618,8 @@ fn a_filter_ride_stays_inside_each_players_sound() -> Result<(), Refused> {
             preset: *preset,
             vowel: Some((v, 0)),
         };
-        let (part, _) = player.perform(
-            &Line::Notes(Role::Bass, vec![]),
-            &plan,
-            Out::Strip(ride.clone()),
-        )?;
-        let Out::Strip(s) = part.out() else { panic!() };
+        let (part, _) = player.perform(&Line::Notes(Role::Bass, vec![]), &plan, ride.clone())?;
+        let s = part.out();
         assert_eq!(s.track.width, v.width, "{name}");
         assert_eq!(
             s.lowpass.points(),
@@ -635,8 +636,8 @@ fn a_filter_ride_stays_inside_each_players_sound() -> Result<(), Refused> {
         role: Role::Pad,
         setting: node::pad::WARM.pad,
     };
-    let (part, _) = pad.perform(&Line::Notes(Role::Pad, vec![]), &plan, Out::Strip(ride))?;
-    let Out::Strip(s) = part.out() else { panic!() };
+    let (part, _) = pad.perform(&Line::Notes(Role::Pad, vec![]), &plan, ride)?;
+    let s = part.out();
     let from = 0.6 * 6050.;
     let to = 0.45 * 6050.;
     assert_eq!(
@@ -668,8 +669,8 @@ mod tests {
         Plan::new(Bpm::whole(120).unwrap(), 0, Q::bars(2), vec![section]).unwrap()
     }
 
-    fn out() -> Out {
-        Out::Strip(Strip::plain(Track::LOW))
+    fn out() -> Strip {
+        Strip::plain(Track::LOW)
     }
 
     fn line(role: Role, notes: &[(i64, f32)]) -> Line {

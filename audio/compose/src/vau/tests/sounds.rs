@@ -1209,8 +1209,8 @@ fn stripped(player: &str, sound: &str, lines: &str) -> Result<Strip, String> {
     );
     let p = piece_of("test", 0, page)?;
     let named = |(n, _): &&(&'static str, Part)| n.starts_with("growl");
-    let mut part = p.score.parts().iter().find(named).unwrap().1.clone();
-    Ok(super::super::strip::of(&mut part).unwrap().clone())
+    let part = p.score.parts().iter().find(named).unwrap();
+    Ok(part.1.out().clone())
 }
 
 /// What moves on a strip is where it is said, is on top of what else moves there,
