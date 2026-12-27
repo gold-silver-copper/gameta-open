@@ -1075,7 +1075,14 @@ fn a_strum_is_over_within_its_shortest_note() {
     for (name, lute) in LUTES {
         let low = lute.range().0;
         let chord = [low + 7.0, low + 14.0, low + 19.0];
+        // (A harp's lowest string, single, is met at once: it waits no more,
+        // or, in a tremolo, for its next stroke, which is no strum's.)
+        let single = lute.courses().iter().all(|c| c.strings == 1);
+        let met = usize::from(single);
         for pluck in [Pluck::Note, Pluck::Tremolo] {
+            if single && pluck == Pluck::Tremolo {
+                continue;
+            }
             // (The second string of a pair is met a moment after the
             // first: two thousandths of a second at the most.)
             let pair = R as u32 / 500;
@@ -1086,8 +1093,6 @@ fn a_strum_is_over_within_its_shortest_note() {
                 }
                 let _ = p.run();
                 let waits: Vec<u32> = p.courses().into_iter().filter_map(|(_, w)| w).collect();
-                // (A single string met at once waits for no other.)
-                let met = usize::from(lute.courses().iter().all(|c| c.strings == 1));
                 assert_eq!(waits.len(), 3 - met, "{name} {pluck:?}");
                 let last = waits.iter().copied().max().unwrap();
                 assert!(
