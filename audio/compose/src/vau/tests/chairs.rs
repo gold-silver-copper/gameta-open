@@ -311,3 +311,45 @@ fn hired_counts_a_kin_and_a_when_fence_uses_it() {
         );
     }
 }
+
+/// A player's level counts as much on a copy of a copy as on the first tape, and so does
+/// who they are: what is off by a dB on one is off by it on all.
+#[test]
+fn a_level_counts_the_same_on_every_copy() {
+    use crate::pattern::score::{Out, Part};
+    let deck = |who: &str, level: i32, copies: usize| -> f32 {
+        let first = "(reel 120 0.3 (lead hook))".to_owned();
+        let print = (0..copies).fold(first, |m, _| format!("(dub 0.3 {m})"));
+        let page = format!(
+            "(phrase hook (tune (1 2) (3 2) (5 2) (4 2))) (phrase print {print})
+             (song t (bpm 120) (key d minor)
+               (players (lead {who} (level {level})) (deck tape-deck (level 1)))
+               (section 4 full (deck (loop print))))"
+        );
+        let song = super::super::song("t", &page, |_| None).unwrap();
+        let (score, _) =
+            super::super::play::score(&song).unwrap_or_else(|e| panic!("{who}: {e:?}"));
+        let mut tapes = score.parts().iter().filter_map(|(_, p)| match p {
+            Part::Tape {
+                out: Out::Strip(s), ..
+            } => Some(s.track.level),
+            _ => None,
+        });
+        tapes.next().unwrap()
+    };
+    for who in ["oboe", "theremin", "tonewheels", "cello"] {
+        let first = deck(who, 4, 0);
+        for copies in [1, 3] {
+            let is = deck(who, 4, copies);
+            assert!(
+                (is - first).abs() < 1e-3,
+                "{who}, copy {copies}: {is} dB, first {first}"
+            );
+            let softer = deck(who, -5, copies);
+            assert!(
+                (is - softer - 9.0).abs() < 1e-3,
+                "{who}, copy {copies}: {is}, {softer}"
+            );
+        }
+    }
+}
