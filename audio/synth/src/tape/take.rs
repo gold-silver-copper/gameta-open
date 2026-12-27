@@ -733,15 +733,7 @@ impl Cut {
 /// song's beats and the reel's, so a note cannot name a stretch it was not
 /// checked against.
 #[derive(Debug, Clone, Copy, PartialEq)]
-pub struct Take(pub(crate) Is);
-
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub(crate) enum Is {
-    /// The deck's input written into its reel from the note's start, a frame
-    /// a frame, until its `Off`.
-    Record,
-    Play(Play),
-}
+pub struct Take(pub(crate) Play);
 
 /// A cut as its deck plays it: `base` reel frames a song frame as recorded
 /// (the reel's rate over the song's), `fit` the song's tempo over the

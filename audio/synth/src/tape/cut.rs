@@ -16,13 +16,13 @@
 //! material's name is its deck's, a play's grain seed its deck's and its
 //! place's, so the same song built twice is the same song.
 
+use crate::song::{Beat, Curve, Db, Lineage, NodeId, NodeRef, Note, SongBuilder, TempoMap};
 use crate::tape::TapeError;
-use crate::tape::deck::{Deck, MOST_TAKE};
+use crate::tape::deck::Deck;
 use crate::tape::path::Path;
 use crate::tape::reel::{Reel, Span, TapeFrame};
-use crate::tape::take::{Bends, Brake, Choke, Cloud, Cut, Dir, Edges, Gate, Glide, Is, MOST_FALL};
+use crate::tape::take::{Bends, Brake, Choke, Cloud, Cut, Dir, Edges, Gate, Glide, MOST_FALL};
 use crate::tape::take::{MOST_PITCH, MOST_SPEED, Motion, Play, Reader, Speed, Strokes, Take};
-use crate::song::{Beat, Curve, Db, Lineage, NodeId, NodeRef, Note, SongBuilder, TempoMap};
 use std::num::NonZeroU32;
 use std::sync::Arc;
 
@@ -45,25 +45,6 @@ impl TapeBeat {
 
     pub fn beat(self) -> Beat {
         self.0
-    }
-}
-
-/// How many song beats a beat of the material is performed over (5/4: at
-/// four fifths of the song's tempo): a ratio above nothing.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct Scale(Beat);
-
-impl Scale {
-    /// The material in the song's own beats.
-    pub const SAME: Scale = Scale(Beat::whole(1));
-
-    /// A scale of `song` beats a material beat, or refused.
-    pub fn new(song: Beat) -> Result<Scale, TapeError> {
-        if song > Beat::ZERO {
-            Ok(Scale(song))
-        } else {
-            Err(TapeError::BadClock)
-        }
     }
 }
 
@@ -99,8 +80,7 @@ struct Stroke<L> {
 }
 
 /// A reel on a deck and its clock: how its frames fall in its own beats, its
-/// strokes (each with what the writer calls it), and from which song frame
-/// on its frames are there to be played.
+/// strokes (each with what the writer calls it).
 pub struct Material<L> {
     deck: NodeRef<Deck>,
     /// The builder's lineage it writes into, and its own identity.
@@ -111,14 +91,9 @@ pub struct Material<L> {
     length: u64,
     /// Reel frames a song frame as recorded (the reel's rate over the song's).
     base: f64,
-    /// The clock it was performed on, where its beat 0 is, and how many of
-    /// that clock's beats one of its beats is.
+    /// The clock it was performed on, and where its beat 0 is.
     clock: TempoMap,
     origin: Beat,
-    scale: Beat,
-    /// The song frame its first frame is written on (a recording; none:
-    /// all there from the start).
-    written: Option<u64>,
     strokes: Vec<Stroke<L>>,
     /// Every play written, in order: what its heard strokes are reckoned from.
     plays: Vec<Written<L>>,
@@ -168,13 +143,8 @@ impl Captured {
 }
 
 /// The reel frame `at` is on a clock whose beat `origin` is the reel's frame 0.
-fn on_clock(
-    clock: &TempoMap,
-    origin: Beat,
-    scale: Beat,
-    at: TapeBeat,
-) -> Result<TapeFrame, TapeError> {
-    let b = origin.checked_add(at.0.checked_mul(scale)?)?;
+fn on_clock(clock: &TempoMap, origin: Beat, at: TapeBeat) -> Result<TapeFrame, TapeError> {
+    let b = origin.checked_add(at.0)?;
     let (f, o) = (clock.frame(b)?.0, clock.frame(origin)?.0);
     Ok(TapeFrame(f.saturating_sub(o)))
 }
@@ -183,13 +153,12 @@ fn on_clock(
 fn laid<L: Copy>(
     clock: &TempoMap,
     origin: Beat,
-    scale: Beat,
     frames: u64,
     strokes: impl IntoIterator<Item = (TapeBeat, L)>,
 ) -> Result<Vec<Stroke<L>>, TapeError> {
     let mut out = Vec::new();
     for (beat, label) in strokes {
-        let frame = on_clock(clock, origin, scale, beat)?;
+        let frame = on_clock(clock, origin, beat)?;
         if frame.0 >= frames {
             return Err(TapeError::Outside {
                 from: frame,
@@ -214,52 +183,6 @@ fn seed(deck: NodeId, at: Beat, step: u32, slice: usize) -> u64 {
 }
 
 impl<L: Copy + Ord> Material<L> {
-    /// A deck recording its inputs inside the song from song beat `from`,
-    /// `length` beats of material performed `scale` song beats to a beat,
-    /// struck as `strokes` say (their beats of the material, and names).
-    /// The recording is the deck's note over that span; wire what it
-    /// records into the deck's two inputs ([`Material::deck`]). Refused,
-    /// adding nothing, for a take longer than [`MOST_TAKE`] frames or a
-    /// stroke past it.
-    pub fn record(
-        s: &mut SongBuilder,
-        from: Beat,
-        scale: Scale,
-        length: TapeBeat,
-        strokes: impl IntoIterator<Item = (TapeBeat, L)>,
-    ) -> Result<Material<L>, TapeError> {
-        if length.0 <= Beat::ZERO {
-            return Err(TapeError::BadClock);
-        }
-        let map = s.map().clone();
-        let len = length.0.checked_mul(scale.0)?;
-        let to = from.checked_add(len)?;
-        let (a, b) = (map.frame(from)?.0, map.frame(to)?.0);
-        let frames = b - a;
-        let take = u32::try_from(frames)
-            .ok()
-            .filter(|f| *f <= MOST_TAKE)
-            .ok_or(TapeError::TooLong { frames })?;
-        let strokes = laid(&map, from, scale.0, frames, strokes)?;
-        let deck = s.add(Deck::recording(take));
-        s.note(deck, Note::new(from, len, Take(Is::Record)));
-        Ok(Material {
-            deck,
-            frames,
-            length: frames,
-            base: 1.0,
-            clock: map,
-            origin: from,
-            scale: scale.0,
-            written: Some(a),
-            strokes,
-            plays: Vec::new(),
-            map: None,
-            lineage: s.lineage().clone(),
-            provenance: Provenance(Arc::new(())),
-        })
-    }
-
     /// A deck playing `reel`, its material on `clock` (a map at the reel's
     /// rate; the reel's frame 0 at its beat 0), struck as `strokes` say.
     pub fn given(
@@ -297,7 +220,7 @@ impl<L: Copy + Ord> Material<L> {
             return Err(TapeError::BadClock);
         }
         let frames = reel.frames();
-        let strokes = laid(&clock, origin, Beat::whole(1), frames, strokes)?;
+        let strokes = laid(&clock, origin, frames, strokes)?;
         let base = f64::from(reel.rate()) / f64::from(s.map().rate());
         let deck = s.add(Deck::playing(reel));
         Ok(Material {
@@ -307,8 +230,6 @@ impl<L: Copy + Ord> Material<L> {
             base,
             clock,
             origin,
-            scale: Beat::whole(1),
-            written: None,
             strokes,
             plays: Vec::new(),
             map: None,
@@ -317,7 +238,7 @@ impl<L: Copy + Ord> Material<L> {
         })
     }
 
-    /// The deck: wire into it what a recording records, and its outputs out.
+    /// The deck: wire its outputs out.
     pub fn deck(&self) -> NodeRef<Deck> {
         self.deck
     }
@@ -327,15 +248,9 @@ impl<L: Copy + Ord> Material<L> {
         self.frames
     }
 
-    /// The song beat a beat of the material is performed on (a recording's:
-    /// where to write the notes it records).
-    pub fn song_beat(&self, at: TapeBeat) -> Result<Beat, TapeError> {
-        Ok(self.origin.checked_add(at.0.checked_mul(self.scale)?)?)
-    }
-
     /// The reel frame of a beat of the material.
     pub fn frame(&self, at: TapeBeat) -> Result<TapeFrame, TapeError> {
-        on_clock(&self.clock, self.origin, self.scale, at)
+        on_clock(&self.clock, self.origin, at)
     }
 
     /// The material cut on a grid of `step` beats: slice `i` stands for beat
@@ -502,10 +417,10 @@ impl<L: Copy + Ord> Material<L> {
                 return Err(TapeError::StrokesCollide { at: start });
             }
             // The fit: a beat of the material to a beat of the song.
-            let material = self.clock.frames_per_beat(self.song_beat(slice.beat)?)?;
+            let material = (self.clock).frames_per_beat(self.origin.checked_add(slice.beat.0)?)?;
             let song = map.frames_per_beat(start)?;
             // (Reel frames a song frame: the clock's frames are the reel's.)
-            let fit = self.scale.to_f64() * (material / song) / self.base;
+            let fit = material / song / self.base;
             let play = Play {
                 cut,
                 base: self.base,
@@ -519,12 +434,6 @@ impl<L: Copy + Ord> Material<L> {
                 return Err(TapeError::TooFast { at: start });
             }
             let path = Path::new(play, gesture, 0.0);
-            if let Some(first) = self.written {
-                let reach = path_reach(&path);
-                if a < first || ((a - first) as f64) < reach {
-                    return Err(TapeError::NotYetRecorded { at: start });
-                }
-            }
             if let Choke::Group(g) = cut.choke {
                 for o in &plays {
                     // (Of two plays of a group that meet, the later must
@@ -536,7 +445,7 @@ impl<L: Copy + Ord> Material<L> {
                     }
                 }
             }
-            let mut note = Note::new(start, len, Take(Is::Play(play))).velocity(p.velocity);
+            let mut note = Note::new(start, len, Take(play)).velocity(p.velocity);
             if let Some(gain) = p.gain.clone() {
                 note = note.curve(Deck::GAIN, gain);
             }
@@ -693,18 +602,6 @@ fn beat_at(map: &TempoMap, start: Beat, frame: u64) -> Beat {
     Beat::ratio(near, 192)
         .and_then(|o| start.checked_add(o))
         .unwrap_or(start)
-}
-
-/// How far a play's head reads into its reel over its gesture (the end it
-/// reaches furthest along its reading, a reader's wing past it).
-fn path_reach(path: &Path) -> f64 {
-    let mut most = path.start();
-    let mut g = 0u64;
-    while g <= path.gesture {
-        most = most.max(path.head(g as f64));
-        g += 64;
-    }
-    most.max(path.head(path.gesture as f64)) + 1.0
 }
 
 /// A stroke of the material a play sounds: where in the song, on which of

@@ -1,9 +1,8 @@
 //! Tape in the song engine.
 //!
-//! - A [`Deck`] is a node that plays a reel: one given when the song is
-//!   built ([`Reel`], or a [`capture`] of a song rendered off the audio
-//!   thread), or one it records inside the song from its two inputs. A play
-//!   is a note on it, its hit a [`Take`]: a stretch of the reel read at any
+//! - A [`Deck`] is a node that plays a reel given when the song is built
+//!   ([`Reel`], or a [`capture`] of a song rendered off the audio thread). A
+//!   play is a note on it, its hit a [`Take`]: a stretch of the reel read at any
 //!   speed and either way, struck again (a stutter, a drill), braked to a
 //!   stop, bent, glided in pitch, gated, or crossed in a grain cloud, by a
 //!   sinc whose cut-off follows the speed or by the one cubic. See [`deck`]
@@ -16,19 +15,18 @@
 //!
 //! A hit is made only here, against its reel and the song's beats: every
 //! part of one is made by a constructor that refuses what cannot play, and
-//! writing refuses, by name ([`TapeError`]), a play of another material, of
-//! material not yet recorded when it starts, or faster than a head reads. A
-//! wrong-unit binding on a deck's port does not compile:
+//! writing refuses, by name ([`TapeError`]), a play of another material, or
+//! faster than a head reads. A wrong-unit binding on a deck's port does not
+//! compile:
 //!
 //! ```compile_fail,E0308
 //! use crate::song::{Beat, Curve, Hz, SongBuilder, SongFrame, Tempo, TempoMap};
-//! use tape::{Material, Scale, TapeBeat};
+//! use tape::{Deck, Material};
 //! let map = TempoMap::anchored(48_000, (Beat::ZERO, SongFrame(0)),
 //!     &[(Beat::ZERO, Tempo::hold(120_000).unwrap())]).unwrap();
 //! let mut s = SongBuilder::new(map);
-//! let m = Material::<()>::record(&mut s, Beat::ZERO, Scale::SAME, TapeBeat::sixteenths(4), [])
-//!     .unwrap();
-//! s.bind(m.deck(), tape::Deck::GAIN, Curve::<Hz>::constant(440.0));
+//! let m = Material::<()>::given(&mut s, reel, clock, []).unwrap();
+//! s.bind(m.deck(), Deck::GAIN, Curve::<Hz>::constant(440.0));
 //! ```
 //!
 //! Nor can a hit, or a deck, be made outside this crate:
@@ -38,7 +36,7 @@
 //! ```
 //!
 //! ```compile_fail,E0624
-//! let d = tape::Deck::recording(48_000);
+//! let d = tape::Deck::playing(reel);
 //! ```
 
 mod capture;
@@ -49,7 +47,7 @@ mod reel;
 pub mod take;
 
 pub use capture::{Capture, Recording, Tap, capture};
-pub use cut::{Captured, Heard, Material, Move, Phrase, Reach, Scale, Slice, Sounded, TapeBeat};
+pub use cut::{Captured, Heard, Material, Move, Phrase, Reach, Slice, Sounded, TapeBeat};
 pub use deck::Deck;
 pub use reel::{Reel, Span, TapeFrame};
 pub use take::{Bends, Brake, Cloud, Edges, Gate, Glide, Reader, Speed, Strokes, Take};
@@ -70,15 +68,10 @@ pub enum TapeError {
     /// A speed bend with no points or more than [`take::MOST_BENDS`], out of
     /// order, or past [`take::MOST_BEND`].
     BadSpeed,
-    /// A clock with no length, step or scale.
+    /// A clock with no length or step.
     BadClock,
     /// A cut of one material written as a play of another.
     OtherReel,
-    /// A play starting at this song beat reads material its deck has not
-    /// recorded by then.
-    NotYetRecorded {
-        at: crate::song::Beat,
-    },
     /// A beat the song's map cannot place.
     Time(TimeError),
     /// A capture the song could not render.
@@ -87,8 +80,7 @@ pub enum TapeError {
     Tap,
     /// Material written into a builder of another song than its own.
     OtherSong,
-    /// A take or a capture longer than a deck holds ([`deck::MOST_TAKE`]),
-    /// or than this machine's memory.
+    /// A capture longer than this machine's memory.
     TooLong {
         frames: u64,
     },
