@@ -8,6 +8,7 @@
 ;   open    alone | cold | fade     close   cut | fade | alone | tape
 ;   bridge  back | gone (the rest of the song stays on the other chords)
 ;   ride build switch assault relief finale   plain
+(use "splicing")
 ; ---- Time measured in seconds ----
 ; So many seconds at this tempo and metre, in whole steps of bars: fours (a
 ; tune is eight: what is left over is half of it, which `loop` ends it
@@ -128,10 +129,6 @@
 ; one hearing every two of its lengths.
 (op developed (scale 'm) here
   (step '(developing changing ,(+ 1 (floor (/ (the now here) (* 2 scale)))) ,scale ,m) here))
-; Its last two bars running down to a stop.
-(op scene-stops ('m) here
-  (let n (the bars here))
-  (step '(on ,(- n 2) ,n brake ,m) here))
 ; ---- The lines a scene adds to the world's ----
 ; The editor cuts the drums as the scene asks: in a switch and a finale the
 ; world's own gesture is placed over its ordinary cutting; a build closes in
@@ -348,9 +345,6 @@
   (if (is kind 'finale) (if (is how 'against) 0.95 0.99)
     (+ (if (is kind 'ride) 0.52 (if (is kind 'build) 0.62 (if (is kind 'close) 0.35 (scene-heat kind how))))
        (/ (pick -4 -3 -2 -1 1 2 3 4) 100)))))
-; Whether a word is said anywhere in it.
-(op names-it (m what) here (if (count m) (names-any m what 1) (is m what)))
-(op names-any (m what k) here (if (< (count m) k) 0 (if (names-it (nth m k) what) 1 (names-any m what (+ k 1)))))
 ; Whether any part is of this kind, or goes so.
 (op scene-any (parts what) here (scene-any-from parts what 1))
 (op scene-any-from (parts what k) here
@@ -399,11 +393,5 @@
     (if (= k from) '(several (s ride again 8) (s ,(if (scene-first-is parts 1 'switch) 'assault 'switch) at-once 8) ,one) one)) parts))
 (op scene-first-is (parts k kind) here
   (if (scene-hard (nth parts k)) (is (nth (nth parts k) 1) kind) (scene-first-is parts (+ k 1) kind)))
-; What stands at the head of every song of ours: its pace, its key, its hall and
-; its band. (The words are the book's and the world's own.)
-(op scene-setting (bpm meter swung) here
-  '(s (style ,dialect) (bpm ,bpm) ,(a-key) (swing ,swung) (seed ,(between 1 9999))
-    (hall ,(pick 1.2 1.8 2.6 3.4) ,(pick 0.7 1 1.4)) (press ,(pick 3 2.0 3.5) ,(pick 0.4 0.2 0.56))
-    (meter ,meter) ,(a-world) ,(a-band bpm)))
 ; A tape or a tune that nobody has cut yet: eight bars.
 (op scene-uncut () here '(b ,@(each k 8 '(bar 1 2 3 4))))

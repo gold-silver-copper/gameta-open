@@ -82,32 +82,27 @@
 (op metal-journey () here
   (pick '(anew (climbing 1) (climbing -1)) '(anew (climbing -1) (climbing 1)) '(anew (both mirrored (moved 2)) (climbing -1))
         '(anew (both replied (moved -1)) (climbing 1)) '(anew (both (moved 3) (in-bar 3 mirrored)) (climbing -1))))
-; ---- Scenes: each is what the one scene is told to be, and then it is said ----
-; (Never the same heat twice, nor a quarter, which would be written so.)
-(op metal-hot (hot) here
-  (let warm (+ hot (/ (pick -3 -2 -1 1 2 3) 100)))
-  (if (= (* 4 warm) (floor (* 4 warm))) (+ warm 1/100) warm))
 (op metal-chords (turn) here '(rewrite way (harmonised-anew theme ,turn)))
 ; (Where a bar is cut short by an eighth only eights are whole bars.)
 ; How it begins: the riff alone, or the feet and the tune, or all of the wall.
 ; (The riff alone only before a verse: what is first heard of the break is what
 ; it comes home to, and that is not to be a blast.)
 (op metal-opening (long before-a-verse) here
-  (let with-feet '(rewrite scene (so ,long open ,(metal-hot 0.4)) (but guitars twin bass) (given (lead (loop (free theme))))))
-  '(s ,(pick (if before-a-verse '(rewrite scene (so ,long open ,(metal-hot 0.45)) (but drums bass) (given (guitars (loop riff-alone)) (twin (loop riff-alone)))) with-feet)
+  (let with-feet '(rewrite scene (so ,long open ,(warm-about 0.4)) (but guitars twin bass) (given (lead (loop (free theme))))))
+  '(s ,(pick (if before-a-verse '(rewrite scene (so ,long open ,(warm-about 0.45)) (but drums bass) (given (guitars (loop riff-alone)) (twin (loop riff-alone)))) with-feet)
              with-feet
-             '(rewrite scene (so ,long open ,(metal-hot 0.68)))) scene))
+             '(rewrite scene (so ,long open ,(warm-about 0.68)))) scene))
 ; A verse: one guitar rings while the other picks, and the tune is said.
 (op metal-verse (nth-time long turn how) here
   '(s ,@(if (= nth-time 1) '(e) '(e (rewrite theme (back-to motif) ,(metal-turned)) ,(metal-chords turn)))
-      (rewrite scene as-written (so ,long quiet ,(metal-hot 0.6)) (given (twin (loop rung)) (lead (loop (free theme))))
+      (rewrite scene as-written (so ,long quiet ,(warm-about 0.6)) (given (twin (loop rung)) (lead (loop (free theme))))
         (doing (at 4 (rewrite break (cut-half 4 ,how))) (at 5 (rewrite picking ,(metal-riffed)))))
       scene))
 ; A blast: every cell full for four bars, and the riff slammed back in under
 ; the lead; in eight bars, or with eight more in which the riff goes on. The
 ; tune is as it was first said, or `away`.
 (op metal-blast (hot how turn away long) here
-  (let warm (metal-hot hot))
+  (let warm (warm-about hot))
   '(s ,@(if away '(e ,(metal-elsewhere) ,(metal-chords turn)) '(e))
       (rewrite scene as-written (so 8 full ,warm) (given (held (loop holding)) ,@(if (= long 8) '(l (lead (loop (free theme)))) '(l)))
         (doing (rewrite picking tremolo) (at 2 (rewrite break (cut-half 2 ,how))) (at 5 (rewrite picking (as-before 1)))))
@@ -118,30 +113,30 @@
 ; The breakdown, and the riff grown back: by the same road, `as-before`, in
 ; eight bars; or in four, one more of them on one blow and the last a leap.
 (op metal-breakdown (grows) here
-  '(s (rewrite scene as-written (so 16 full ,(metal-hot 0.88)) (given (drums (loop falling)))
+  '(s (rewrite scene as-written (so 16 full ,(warm-about 0.88)) (given (drums (loop falling)))
         (doing (rewrite picking thinner) (every 4 (rewrite picking thinner))))
       scene
-      (rewrite scene as-written (so ,grows rise ,(metal-hot 0.63)) (but twin) (given (drums (loop falling)) (held (build 4 (loop holding))))
+      (rewrite scene as-written (so ,grows rise ,(warm-about 0.63)) (but twin) (given (drums (loop falling)) (held (build 4 (loop holding))))
         (doing ,@(if (= grows 8) '(e (rewrite picking (as-before 1)) (at 3 (rewrite picking (as-before 3))) (at 5 (rewrite picking (as-before 5))) (at 7 (rewrite picking (as-before 7))))
           '(e (at 2 (rewrite picking (as-before 1))) (at 3 (rewrite picking (as-before 3))) (at 4 (rewrite picking (as-before 6)))))))
       scene))
 ; Breath: a chug and nothing, brass to answer it; and the tune far off, if there
 ; is time.
 (op metal-breath (long) here
-  '(s (rewrite scene as-written (so ,long still ,(metal-hot 0.37)) (but drums bass)
+  '(s (rewrite scene as-written (so ,long still ,(warm-about 0.37)) (but drums bass)
         (given (guitars (loop chug)) (twin (loop chug)) (held (loop answer)) ,@(if (= long 8) '(l (lead (enters 5 (far (loop (free theme)))))) '(l))))
       scene))
 ; Air: the guitars let ring, brass between them, the tune's bones on the chords
 ; it had.
 (op metal-air (long) here
   '(s (rewrite theme bare)
-      (rewrite scene as-written (so ,long still ,(metal-hot 0.33)) (but drums)
+      (rewrite scene as-written (so ,long still ,(warm-about 0.33)) (but drums)
         (given (guitars (loop rung)) (twin (loop rung)) (bass (loop (roots (low rung)))) (held (loop holding)) (lead (loop (free theme)))))
       scene))
 ; Two leads, a third apart, a long way from home.
 (op metal-solo (turn how) here
   '(s (rewrite theme (back-to motif) ,(metal-journey)) ,(metal-chords turn)
-      (rewrite scene as-written (so 8 quiet ,(metal-hot 0.57)) (given (lead (loop (free theme))) (second (loop (with (shift 2) (free theme)))))
+      (rewrite scene as-written (so 8 quiet ,(warm-about 0.57)) (given (lead (loop (free theme))) (second (loop (with (shift 2) (free theme)))))
         (doing (at 4 (rewrite break (cut-half 4 ,how))) (at 5 (rewrite picking ,(metal-riffed)))))
       scene))
 ; Home, in one of four ways: twice, the second lead with it the second time;
@@ -170,8 +165,8 @@
 ; Its end: the riff thins out under the tune, or the guitars are left ringing.
 (op metal-ending () here
   '(s (rewrite theme every-other-gone) (rewrite way home-open)
-      ,(pick '(rewrite scene as-written (so 8 close ,(metal-hot 0.36)) (given (drums (loud -6 (scene-stops (loop break)))) (lead (loop (free theme)))) (doing (at 5 (rewrite picking thinner))) all-leave)
-             '(rewrite scene as-written (so 8 close ,(metal-hot 0.32)) (but drums) (given (guitars (loop rung)) (twin (loop rung)) (bass (loop (roots (low rung)))) (lead (loop (free theme)))) all-leave))
+      ,(pick '(rewrite scene as-written (so 8 close ,(warm-about 0.36)) (given (drums (loud -6 (scene-stops (loop break)))) (lead (loop (free theme)))) (doing (at 5 (rewrite picking thinner))) all-leave)
+             '(rewrite scene as-written (so 8 close ,(warm-about 0.32)) (but drums) (given (guitars (loop rung)) (twin (loop rung)) (bass (loop (roots (low rung)))) (lead (loop (free theme)))) all-leave))
       scene))
 (op a-band (bpm) here
   '(players
@@ -242,15 +237,13 @@
     (vau (away long) there (metal-blast 0.84 (metal-how first 2) turn away long))
     (metal-solo turn (metal-how first 4))
     ; (In seven eighths a climb is eight bars, and there is no time for one.)
-    (if eights '(s) '(s (rewrite scene as-written (so 4 rise ,(metal-hot 0.62)) (but bass) (given (drums climb) (held (build 4 (loop holding))))) scene))
+    (if eights '(s) '(s (rewrite scene as-written (so 4 rise ,(warm-about 0.62)) (but bass) (given (drums climb) (held (build 4 (loop holding))))) scene))
     (metal-breakdown grows) still-one still-two))
   ; What the left hand plays.
   (let hands (pick "----X--x-x--X--x" "----X-x--x--X-xx" "--x-X--x--x-X--x" "----X--xx---X-x-|--x-X--x-x--X-xx"))
   (let begins (metal-opening opens (+ (= k 1) (= k 4) (= k 5) (= k 8) (= k 9) (= k 11) (= k 13) (= k 14))))
-  (let setting (scene-setting bpm meter (between 50 54)))
+  (let setting (scene-setting bpm meter (between 50 54) (a-key) (a-band bpm)))
   '(page
-    (use "scene")
-    (use "editor")
     (use "rewriting")
     (use "splicing")
     (use "world-metal")
