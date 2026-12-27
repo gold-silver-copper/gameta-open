@@ -129,7 +129,7 @@ need a new common word, send its line to L.
       (bpm 92) (key d minor) (hall 2.6 1.2)
       (players (lead cello (bow-place -0.3)) (guitars djent) (drums kit))
       (section 8 open 0.3 (over way) (lead (loop sung)))
-      (rewrite bowing (traded 1 3)) (rewrite shaking turned-round)
+      (rewrite bowing turned-round) (rewrite shaking turned-round)
       (section 8 full 0.7 (over way)
         (lead (loop sung)) (drums (loop groove))
         (guitars (shaped palm (following drums 0.9 0.2) (loop riff))))

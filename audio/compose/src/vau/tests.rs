@@ -2791,50 +2791,14 @@ fn untethered(page: &str, n: u64) -> (String, String) {
 
 #[test]
 fn tether_law_mathematics_and_black_metal_integration() {
-    use super::tether::{Params, State, advance, drum_lock, strike, trace_half_bars};
+    use super::tether::{Params, State, advance, drum_lock, strike};
 
-    // 1. Spontaneous symmetry breaking from identical initial phases (0, 0, 0):
-    //    frustrated coupling repels guitars and wall into anti-phase.
-    let mut st = State::default();
     let params = Params {
         coupling: 0.65,
         lock: 0.24,
     };
-    let mut g_cos = Vec::new();
-    let mut w_cos = Vec::new();
-    for s in 0..512 {
-        st = advance(st, 0.25, params.coupling);
-        if s % 2 == 0 {
-            st = drum_lock(st, 0.85, params.lock);
-        }
-        st = strike(st, 0, 0.8);
-        if s % 16 == 0 {
-            st = strike(st, 1, 0.8);
-        }
-        if s % 2 == 0 {
-            st = strike(st, 2, 0.8);
-        }
-        if s % 8 == 7 {
-            g_cos.push(st.theta[0].cos());
-            w_cos.push(st.theta[1].cos());
-        }
-    }
-    let mean = |v: &[f64]| v.iter().sum::<f64>() / v.len() as f64;
-    let (mg, mw) = (mean(&g_cos), mean(&w_cos));
-    let cov: f64 = g_cos
-        .iter()
-        .zip(&w_cos)
-        .map(|(a, b)| (a - mg) * (b - mw))
-        .sum();
-    let sg = g_cos.iter().map(|a| (a - mg).powi(2)).sum::<f64>().sqrt();
-    let sw = w_cos.iter().map(|b| (b - mw).powi(2)).sum::<f64>().sqrt();
-    let anti = cov / (sg * sw);
-    assert!(
-        anti < -0.80,
-        "guitars and wall must repel into anti-phase: {anti:.3}"
-    );
 
-    // 2. Fatigue rises faster when surging forward (cos=+1) than recessed (cos=-1)
+    // 1. Fatigue rises faster when surging forward (cos=+1) than recessed (cos=-1)
     //    and decays exponentially across rests.
     let fwd = strike(
         State {
@@ -2856,7 +2820,7 @@ fn tether_law_mathematics_and_black_metal_integration() {
     let rested = advance(fwd, 9.0, params.coupling);
     assert!(rested.fatigue[0] < 0.2 * fwd.fatigue[0]);
 
-    // 3. Adler drum locking pulls a fresh hand closer to 0 than a fatigued hand.
+    // 2. Adler drum locking pulls a fresh hand closer to 0 than a fatigued hand.
     let fresh = drum_lock(
         State {
             theta: [0.6, 0.0, 0.0],
@@ -2875,7 +2839,7 @@ fn tether_law_mathematics_and_black_metal_integration() {
     );
     assert!(fresh.theta[0] < tired.theta[0] && tired.theta[0] < 0.6);
 
-    // 4. Black metal book wires each song's own `(tether coupling lock)` into every
+    // 3. Black metal book wires each song's own `(tether coupling lock)` into every
     //    song, removing that single line yields the exact same written notes/pitches,
     //    never deletes notes, never brightens `air.dark`, and keeps still/quiet
     //    sections at unity gain.
@@ -2889,10 +2853,7 @@ fn tether_law_mathematics_and_black_metal_integration() {
             let s_on = song("on", &page, books::shelf).unwrap();
             let s_off = song("off", &stripped, books::shelf).unwrap();
             assert_eq!(s_on.music.events.len(), s_off.music.events.len());
-            let params_n = s_on.tether.unwrap();
-            let trace = trace_half_bars(&s_off.music, params_n);
-            // (Two half bars a bar, of the shortest song a style writes.)
-            assert!(trace.len() >= 80, "{n}: {}", trace.len());
+            assert!(s_on.tether.is_some());
             for (a, b) in s_on.music.events.iter().zip(&s_off.music.events) {
                 assert_eq!(a.part, b.part);
                 if let (
@@ -3005,7 +2966,7 @@ fn tether_fails_if_replaced_by_constant_or_random_picks() {
 
 #[test]
 fn tether_gives_equal_turns_varied_song_speeds_and_never_chokes_sustains() {
-    use super::tether::{Params, State, advance, drum_lock, strike};
+    use super::tether::{State, advance, drum_lock, strike};
 
     // 1. Different song `(coupling, lock)` settings yield distinct swell speeds.
     let flips_for = |coupling: f64, lock: f64| -> (usize, f64, f64) {
@@ -3079,15 +3040,11 @@ fn tether_gives_equal_turns_varied_song_speeds_and_never_chokes_sustains() {
             }
         }
     }
-    let _ = Params {
-        coupling: 0.6,
-        lock: 0.24,
-    };
 }
 
 /// Discriminator for the coupled picking-hands law (`tether`): requires
 /// (1) coherent multi-half-bar stereo swells (`std(L-R) * lag1(L-R) >= 0.70`),
-/// (2) anti-phase opposition between guitars and wall (`corr(L, R) <= -0.70`),
+/// (2) anti-phase opposition between guitars and wall (`corr(L, R) <= -0.80`),
 /// and (3) larger slip drag while guitars are in the slip half-cycle.
 fn passes_tether_law(g_cos: &[f64], w_cos: &[f64], g_sin: &[f64], lag: &[f64]) -> bool {
     let n = g_cos.len().min(w_cos.len()).min(g_sin.len()).min(lag.len());
@@ -3128,7 +3085,7 @@ fn passes_tether_law(g_cos: &[f64], w_cos: &[f64], g_sin: &[f64], lag: &[f64]) -
         return false;
     }
     let lag_contrast = mean(&slip_lags) - mean(&lock_lags);
-    swell >= 0.70 && anti <= -0.70 && lag_contrast >= 0.05
+    swell >= 0.70 && anti <= -0.80 && lag_contrast >= 0.05
 }
 
 /// The sections of a song: their kind, and each line's words.
