@@ -721,14 +721,6 @@ fn number(q: Q) -> Value {
     Value::Num(q)
 }
 
-fn none(call: &Node, x: &[Node]) -> R<()> {
-    if x.is_empty() {
-        Ok(())
-    } else {
-        call.fault("this takes nothing")
-    }
-}
-
 /// `(between 3 7)`: a whole number, either end among them.
 fn between(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
     let [a, b] = operands(call, x, "(between least most)")?;
