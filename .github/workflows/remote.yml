@@ -82,7 +82,47 @@ jobs:
           shared-key: remote-${{ inputs.mode }}
           cache-on-failure: true
 
+      - uses: actions/checkout@v7
+        if: inputs.mode == 'run' && inputs.bin == 'example:landings'
+        with:
+          ref: c4b064f9b24c587200fd9df9f5bde633b2661d4e
+          path: old
+          persist-credentials: false
+      - uses: actions/checkout@v7
+        if: inputs.mode == 'run' && inputs.bin == 'example:landings'
+        with:
+          ref: 0ebf0b4d6590baac6821dd6a6041f88cd3c461d4
+          path: before
+          persist-credentials: false
+      - name: Measure radio seek times with a previous song in flight
+        if: inputs.mode == 'run' && inputs.bin == 'example:landings'
+        env:
+          SONGS: ${{ inputs.args }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          read -r -a songs <<< "$SONGS"
+          lscpu
+          for tree in old before .; do
+            if [ "$tree" != . ]; then
+              cp audio/compose/examples/landings.rs "$tree/audio/compose/examples/landings.rs"
+            fi
+            (cd "$tree" && cargo build --locked --release -p compose --example landings)
+          done
+          before/target/release/examples/landings signatures >before.scores &
+          job=$!
+          target/release/examples/landings signatures >after.scores
+          wait "$job"
+          wc -l before.scores after.scores
+          diff -U0 before.scores after.scores || test "$?" = 1
+
+          for tree in old before .; do
+            echo "REV $tree"
+            "$tree/target/release/examples/landings" "${songs[@]}"
+          done
+
       - name: Run remote ${{ inputs.mode }}
+        if: inputs.mode != 'run' || inputs.bin != 'example:landings'
         shell: bash
         env:
           MODE: ${{ inputs.mode }}
@@ -159,7 +199,7 @@ jobs:
           esac
 
       - name: Keep what it wrote
-        if: inputs.mode == 'run'
+        if: inputs.mode == 'run' && inputs.bin != 'example:landings'
         uses: actions/upload-artifact@v4
         with:
           name: run-out
