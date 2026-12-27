@@ -132,6 +132,14 @@ fn drawn(cx: &Run<'_>) -> Drawbars {
 impl Instrument for dsp::Tonewheels {
     type Hit = Tone;
 
+    fn most(&self) -> usize {
+        KEYS
+    }
+
+    fn holds(&self, occ: Occurrence) -> bool {
+        self.holds(occ.0)
+    }
+
     fn turn(&mut self, cx: &Run<'_>) {
         self.draw(drawn(cx));
     }

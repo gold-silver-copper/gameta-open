@@ -89,9 +89,12 @@ const DRUM_TAKES: (f32, f32) = (1.9, 1.6);
 /// How far out they sound (m; estimates).
 const HORN_REACH: f32 = 0.19;
 const DRUM_REACH: f32 = 0.12;
-/// Where the two microphones are (m, the speaker in the middle), and the
-/// cabinet's back and side walls.
-const MICS: [(f32, f32); 2] = [(-0.45, 0.55), (0.45, 0.55)];
+/// How far to either side of the speaker the two microphones are (m), how far
+/// before it the organ's own stand, and what one hears a metre off (it is
+/// turned up as it is further). Then the cabinet's back and side walls.
+const WIDE: f32 = 0.45;
+const NEAR: f32 = 0.55;
+const HEARS: f32 = 0.844;
 const BACK: f32 = -0.33;
 const SIDE: f32 = 0.38;
 /// Samples between two looks at where the speaker has turned to.
@@ -273,6 +276,7 @@ crate::restored! {
         turns: f32,
         speed: f32,
         air: Ring<f32>,
+        far: f32,
         /// To each microphone: straight, off the back, off the side.
         paths: [[Path; 3]; 2],
     }
@@ -309,12 +313,13 @@ const DRUM_BUILD: Build = Build {
 };
 
 impl Rotor {
-    fn new(rate: f32, build: &Build, turns: f32) -> Rotor {
+    fn new(rate: f32, build: &Build, turns: f32, far: f32) -> Rotor {
         let mut rotor = Rotor {
             turns,
             speed: build.speeds.0,
-            // (The longest path, off the far wall, is under 2 m.)
-            air: Ring::new((rate * 2.0 / SOUND) as usize + 8),
+            // (Off the far wall is under 2 m longer than straight.)
+            air: Ring::new((rate * (far + 2.0) / SOUND) as usize + 8),
+            far,
             paths: [[Path::default(); 3]; 2],
         };
         rotor.look(rate, build);
@@ -345,7 +350,9 @@ impl Rotor {
         let (sin, cos) = (sin_turns(self.turns), sin_turns(self.turns + 0.25));
         let at = (build.reach * cos, build.reach * sin);
         let step = 1.0 / LOOKS as f32;
-        for ((ways, mic), side) in self.paths.iter_mut().zip(MICS).zip([-SIDE, SIDE]) {
+        let loud = HEARS * WIDE.hypot(self.far);
+        for (ways, way) in self.paths.iter_mut().zip([-1.0, 1.0]) {
+            let (mic, side) = ((way * WIDE, self.far), way * SIDE);
             // (A wall is a second speaker behind it, turning the other way:
             // the back, and the side nearer this microphone.)
             let images = [
@@ -359,7 +366,7 @@ impl Rotor {
                 let facing = 0.5 + 0.5 * (x * faces.0 + y * faces.1) / far;
                 let to = (
                     far / SOUND * rate,
-                    gives * (0.6 / far) * (build.behind + (1.0 - build.behind) * facing),
+                    gives * (loud / far) * (build.behind + (1.0 - build.behind) * facing),
                     0.25 + 0.75 * facing,
                 );
                 path.delay.1 = (to.0 - path.delay.0) * step;
@@ -405,7 +412,9 @@ crate::restored! {
 }
 
 impl Speaker {
-    pub fn new(rate: f32) -> Speaker {
+    /// Heard by two microphones `far` before it (m): near, it swings from side
+    /// to side; further off it does so less, and still swells.
+    pub fn new(rate: f32, far: f32) -> Speaker {
         let rate = tube::rate(rate);
         let half = std::f32::consts::FRAC_1_SQRT_2;
         Speaker {
@@ -413,8 +422,8 @@ impl Speaker {
             low: Biquad::lowpass(rate, CROSSES, half),
             high: Biquad::highpass(rate, CROSSES, half),
             voice: Biquad::lowpass(rate, 5200.0, 0.9),
-            horn: Rotor::new(rate, &HORN_BUILD, 0.0),
-            drum: Rotor::new(rate, &DRUM_BUILD, 0.3),
+            horn: Rotor::new(rate, &HORN_BUILD, 0.0, far),
+            drum: Rotor::new(rate, &DRUM_BUILD, 0.3, far),
             looks: 0,
             dulls: (pole(rate, 1800.0), pole(rate, 400.0)),
             spin: 0.0,
@@ -528,7 +537,7 @@ impl Tonewheels {
             blocked: 0.0,
             blocks: pole(rate, 18.0),
             tilts: pole(rate, 1500.0),
-            speaker: Speaker::new(rate),
+            speaker: Speaker::new(rate, NEAR),
             hiss: White::new(seed ^ 0x5EED),
         }
     }
@@ -634,6 +643,11 @@ impl Tonewheels {
         (k.held, k.since) = (false, 0);
         self.rob();
         true
+    }
+
+    /// Whether `owner`'s key is down.
+    pub fn holds(&self, owner: u64) -> bool {
+        self.keys.iter().any(|k| k.held && k.owner == Some(owner))
     }
 
     /// The newest key still down, whoever's it is.

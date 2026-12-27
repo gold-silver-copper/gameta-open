@@ -96,13 +96,13 @@ fn a_page_keeps_what_it_says_itself() {
         let fold = of(&made, "growl", "fold")[0];
         assert!((0.1..=0.2).contains(&fold), "{made}");
         folds.insert((100.0 * fold) as i64);
-        assert_eq!(of(&made, "growl", "throat").len(), 1, "{made}");
+        assert_eq!(of(&made, "growl", "spread").len(), 1, "{made}");
         // The second drop has another, the third the first again.
         let lines: Vec<&str> = made.split("(rewrite growl-sound").collect();
         assert_eq!(lines.len(), 3, "{made}");
         let (second, third) = (lines[1], lines[2].trim_start());
         assert!(
-            second.contains("(set fold") && second.contains("(set throat"),
+            second.contains("(set fold") && second.contains("(set spread"),
             "{made}"
         );
         assert!(!second.contains("drive"), "{made}");
@@ -271,6 +271,7 @@ fn riffs(word: &str, chair: Kind, numbers: impl Iterator<Item = u64>) -> Vec<Vec
         (Instrument::Sound(Sound::Wub(_) | Sound::Formant(..)), _) => {
             "(wobbled (rates 4) (low (low (tune (1 1) (1 1) (5 1) (4 1)))))"
         }
+        (Instrument::Noise(_), _) => "(rise 1)",
         (Instrument::Gabber(_), _) => "(grid (kick \"X---X---X---X---\"))",
         (_, Kind::Bass) => "(low (low (tune (1 1) (5 1/2) (4 1/2) (1 1) (3 1))))",
         (_, Kind::Drums) => {

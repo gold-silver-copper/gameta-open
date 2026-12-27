@@ -86,7 +86,7 @@ impl Hand<'_> {
 fn setting((word, from, to): &(&str, f32, f32), along: f64) -> String {
     let (from, to) = (f64::from(*from), f64::from(*to));
     let places = match (to - from).abs() {
-        far if far >= 100.0 => 0,
+        far if far >= 100.0 || (far == 0.0 && from.fract() == 0.0) => 0,
         far if far >= 5.0 => 1,
         _ => 2,
     };

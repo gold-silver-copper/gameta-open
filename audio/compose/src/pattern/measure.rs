@@ -1,4 +1,4 @@
-//! Shared score render and measurements used by the song example and the laws.
+//! Shared score render and measurements used by the examples and the laws.
 
 use crate::pattern::score::Score;
 use crate::pattern::time::Refused;
@@ -28,14 +28,6 @@ pub fn render(score: &Score, tail: f32) -> Result<Vec<f32>, Refused> {
 /// The frame bar `bar` starts on at a held `bpm`, four beats a bar.
 pub fn frame(bar: f64, bpm: f64, rate: f32) -> usize {
     (bar * 4.0 * 60.0 / bpm * f64::from(rate)).round().max(0.0) as usize
-}
-
-/// The `p`th percentile (0..1) of `v`.
-pub fn percentile(v: &[f32], p: f64) -> f32 {
-    let mut s = v.to_vec();
-    s.sort_by(f32::total_cmp);
-    let i = ((s.len().max(1) - 1) as f64 * p).round() as usize;
-    s.get(i).copied().unwrap_or(0.0)
 }
 
 /// The loudness (LUFS) of bars `from..to` of a render.

@@ -19,7 +19,6 @@ mod guitar;
 mod harpsichord;
 mod instruments;
 mod kitbody;
-mod lowend;
 mod measure;
 mod organ;
 mod parts;
@@ -323,7 +322,6 @@ fn no_block_allocates_while_it_processes() {
     let mut guitar = Guitar::for_node(
         r,
         GuitarPatch {
-            octave: 0.5,
             vibrato: (5.0, 0.3),
             glide: 0.05,
             ..GuitarPatch::RHYTHM
@@ -514,7 +512,7 @@ fn no_block_allocates_while_it_processes() {
                 let mut knobs = Amp::TABLE.defaults();
                 knobs[0] = 0.2 * key as f32;
                 amp.set(&knobs);
-                cab.set(&[0.2 * key as f32, 1.0, 90.0]);
+                cab.set(&[0.2 * key as f32, 1.0, 90.0, 0.0, 0.0]);
                 master.set(
                     &MasterSettings {
                         shelf_db: key as f32,

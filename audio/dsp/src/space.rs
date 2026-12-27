@@ -329,13 +329,6 @@ impl Room {
         }
         power
     }
-
-    /// How far from a player (m) the direct sound is as strong as all the
-    /// reflections together, by band: the critical distance.
-    pub fn critical(&self) -> [f32; BANDS] {
-        self.reverberant()
-            .map(|power| power.max(1e-9).sqrt().recip())
-    }
 }
 
 /// What a microphone hears of each direction.
@@ -399,18 +392,6 @@ impl Mic {
     pub fn spaced(middle: [f32; 3], apart: f32) -> [Mic; 2] {
         let [x, y, z] = middle;
         [-0.5, 0.5].map(|side| Mic::omni([x + side * apart, y, z]))
-    }
-
-    /// A near-coincident pair: two cardioids `apart` metres from each
-    /// other about `middle`, each turned out by half of `spread` degrees
-    /// from straight ahead (0.17 m and 110 degrees is the French radio's).
-    pub fn crossed(middle: [f32; 3], apart: f32, spread: f32) -> [Mic; 2] {
-        let [x, y, z] = middle;
-        let (sin, cos) = (0.5 * spread).to_radians().sin_cos();
-        [-1.0, 1.0].map(|side| {
-            let at = [x + 0.5 * side * apart, y, z];
-            Mic::cardioid(at, [side * sin, cos, 0.0])
-        })
     }
 
     /// The microphone as the room has it: inside it, its aim one long.

@@ -254,9 +254,9 @@ fn song() -> Result<Song, Refused> {
     s.bind(desk.room(), synth::fx::Room::LOW_CUT, Curve::constant(300.0));
     let k = s.add(Kit::new(kit::TIGHT));
     let takes =
-        [11, 29].map(|seed| guitar::rigged(&mut s, Guitar::with(guitar::THALL.patch).seed(seed)));
-    let (bass, bass_sound) = guitar::rigged(&mut s, Guitar::with(guitar::BASSGTR.patch));
-    let (lead, lead_sound) = guitar::rigged(&mut s, Guitar::with(guitar::LEAD.patch).seed(7));
+        [11, 29].map(|seed| s.add(Guitar::with(guitar::THALL.patch).seed(seed)));
+    let bass = s.add(Guitar::with(guitar::BASSGTR.patch));
+    let lead = s.add(Guitar::with(guitar::LEAD.patch).seed(7));
     let upper = s.add(Guitar::with(guitar::CLEAN.patch).seed(3));
     let (p, chorus) = pad::ensembled(&mut s, Pad::with(pad::DARK.pad));
 
@@ -282,7 +282,7 @@ fn song() -> Result<Song, Refused> {
     // kick on each of its notes: no pump, they are one stroke); the
     // stutter cutting the band, one strip mono under 120 Hz.
     let bus = s.add(Utility::new());
-    for ((_, sound), side) in takes.into_iter().zip([-1.0, 1.0]) {
+    for (g, side) in takes.into_iter().zip([-1.0, 1.0]) {
         let place = s.add(Utility::new());
         // (Hard to one side, and up by the half of its power the silent
         // side took, 10 log10 2 dB: a dry sum of two takes is as loud as
@@ -292,7 +292,7 @@ fn song() -> Result<Song, Refused> {
         // (The placement is the wet's: dry, both takes in the middle.)
         s.drop_bound_dry(place, Utility::BALANCE);
         s.drop_bound_dry(place, Utility::GAIN);
-        let placed = s.chain(sound, place);
+        let placed = s.chain(g.pair(), place);
         s.wire(placed, bus.pair());
     }
     let grit = DriveBus {
@@ -305,7 +305,7 @@ fn song() -> Result<Song, Refused> {
     let gate = s.add(Gate::new());
     s.bind(gate, Gate::THRESHOLD, cuts(&stutter));
     s.bind(gate, Gate::HOLD, Curve::constant(0.0));
-    let bass_under = s.chain(bass_sound, under);
+    let bass_under = s.chain(bass.pair(), under);
     s.wire(bass_under, gate.pair());
     s.wire(gritty, gate.pair());
     let guitars = Track {
@@ -321,7 +321,7 @@ fn song() -> Result<Song, Refused> {
         echo: Some(-16.0),
         ..Track::PLAIN
     };
-    let mut leads = desk.track(&mut s, lead_sound, lone);
+    let mut leads = desk.track(&mut s, lead.pair(), lone);
     let swell = Curve::new([(pos(5, 0), -18.0), (pos(8, 0), 0.0)]);
     desk.ride_send(&mut s, &mut leads, Bus::Room, swell)
         .map_err(|e| e.to_string())?;
@@ -346,7 +346,7 @@ fn song() -> Result<Song, Refused> {
         },
     );
 
-    write_riff(&mut s, takes.map(|(g, _)| g), bass, &riff);
+    write_riff(&mut s, takes, bass, &riff);
     write_kit(&mut s, k, &riff, &snare, &metal);
     write_sung(&mut s, lead, LEAD, 0.85);
     write_sung(&mut s, upper, UPPER, 0.55);

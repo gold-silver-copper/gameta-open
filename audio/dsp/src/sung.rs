@@ -418,8 +418,9 @@ pub struct Led {
     pub unsteady: f32,
     /// Read where a note begins: how long the way is to it from the note
     /// before (s; under 0 their own, and no choir slides that does not of
-    /// itself), how far from under they come, how slowly the folds catch,
-    /// and, where a line begins, how big their throats are.
+    /// itself), how far from under they come, how it
+    /// begins (-1 let in softly, 0 their own way, 1 as hard as they can), and,
+    /// where a line begins, how big their throats are.
     pub slide: f32,
     pub scoop: f32,
     pub attack: f32,
@@ -435,7 +436,7 @@ impl Led {
         unsteady: 1.0,
         slide: -1.0,
         scoop: 1.0,
-        attack: 1.0,
+        attack: 0.0,
         size: 1.0,
     };
 
@@ -450,7 +451,7 @@ impl Led {
             unsteady: held(self.unsteady, 0.0, 4.0, own.unsteady),
             slide: held(self.slide, -1.0, 1.5, own.slide),
             scoop: held(self.scoop, 0.0, 4.0, own.scoop),
-            attack: held(self.attack, 0.25, 4.0, own.attack),
+            attack: held(self.attack, -1.0, 1.0, own.attack),
             size: held(self.size, 0.75, 1.2, own.size),
         }
     }
@@ -596,6 +597,13 @@ impl Person {
         }
     }
 
+    /// The vowel his mouth drifts towards from `vowel`: his own of the two
+    /// beside it.
+    fn near(&self, vowel: Vowel) -> Vowel {
+        let [one, other] = vowel.near();
+        if self.leans { one } else { other }
+    }
+
     /// A trait of his `sang`-th note, 0 to 1: nobody sings a note twice the
     /// same.
     fn today(&self, sang: u32, which: u32) -> f32 {
@@ -629,11 +637,11 @@ crate::restored! {
         joint: [f32; MOST],
         n: usize,
         looked: u32,
-        /// The vowel the mouth drifts towards (its widths and its evening),
-        /// how far it goes and how often (turns a look), and where in its
-        /// drift it is.
+        /// The vowel the mouth drifts towards (its widths), what its evening
+        /// is times as much as far as it goes there; how far that is and how
+        /// often (turns a look), and where in its drift it is.
         near: [f32; MOST],
-        near_even: f32,
+        strayed: f32,
         /// Who sings, how many notes he has sung, and how his choir does.
         who: Person,
         sang: u32,
@@ -706,9 +714,11 @@ crate::restored! {
         level: f32,
         level_to: f32,
         follow: f32,
-        /// What evens each vowel's loudness on its tract; the evening as
-        /// it is now (it moves with the tract), and where it is going.
-        evens: [f32; 4],
+        /// What evens each vowel's loudness on its tract, and how many times
+        /// that evens it drifted as far as he lets it (a mouth all but shut is
+        /// far louder a little open); the evening as it is now (it moves with
+        /// the tract), and where it is going.
+        evens: [(f32, f32); 4],
         even: f32,
         eased: f32,
         even_to: f32,
@@ -740,6 +750,11 @@ crate::restored! {
 }
 
 impl Singer {
+    /// Whether the note he is on can be heard at `now`, begun before it.
+    fn heard(&self, now: u64) -> bool {
+        !self.cut && self.from < now && self.caught > 0.5
+    }
+
     fn new() -> Singer {
         Singer {
             out: [0.0; MOST],
@@ -751,7 +766,7 @@ impl Singer {
             n: 8,
             looked: 0,
             near: [1.0; MOST],
-            near_even: 1.0,
+            strayed: 1.0,
             who: Person::of(0, &Part::MEN, (0, 0), 1, &Manner::CHOIR),
             sang: 0,
             manner: Manner::CHOIR,
@@ -807,7 +822,7 @@ impl Singer {
             level: 0.0,
             level_to: 0.0,
             follow: 0.0,
-            evens: [1.0; 4],
+            evens: [(1.0, 1.0); 4],
             even: 1.0,
             eased: 1.0,
             even_to: 1.0,
@@ -825,6 +840,18 @@ impl Singer {
             tilt_lp: 0.0,
             shaped: -1.0,
         }
+    }
+
+    /// What evens `vowel`, held and drifted.
+    fn evened(&self, vowel: Vowel) -> (f32, f32) {
+        self.evens.get(vowel.at()).copied().unwrap_or((1.0, 1.0))
+    }
+
+    /// His mouth drifts from `vowel`.
+    fn strays(&mut self, inside: f32, vowel: Vowel) {
+        let who = self.body();
+        self.near = tract(inside, &who, who.near(vowel)).1;
+        self.strayed = self.evened(vowel).1;
     }
 
     /// How much of his breath goes by unsung: his own, or less, and past
@@ -919,7 +946,7 @@ impl Singer {
                 *wide += (*aim - *wide) * moves;
             }
             // (The evening of the vowel's loudness goes with them.)
-            let even_to = self.even_to * (self.near_even / self.even_to.max(1e-9)).powf(drifted);
+            let even_to = self.even_to * self.strayed.powf(drifted / self.who.roams);
             self.eased += (even_to - self.eased) * moves;
             self.even += (self.eased - self.even) * moves;
             if moved {
@@ -1266,19 +1293,15 @@ fn asks(s: &mut Singer, asked: &Asked, inside: f32) {
     let hard = 1.0 + 0.06 * (2.0 * who.today(s.sang, 2) - 1.0);
     s.effort = (asked.effort * hard).clamp(0.0, 1.0);
     (s.hold, s.t) = (asked.hold, 0);
-    let evens = |v: Vowel| s.evens.get(v.at()).copied().unwrap_or(1.0);
     // (The vowel the mouth drifts towards, the singer's own of the two
     // beside it; none for a short "ha".)
-    let [one, other] = asked.vowel.near();
-    let near = if who.leans { one } else { other };
-    s.near = tract(inside, &who, near).1;
-    s.near_even = evens(near);
+    s.strays(inside, asked.vowel);
     s.drift_to = match asked.sing {
         Sing::Staccato => 0.0,
         _ => who.roams,
     };
     s.level_to = asked.level;
-    s.even_to = evens(asked.vowel);
+    s.even_to = s.evened(asked.vowel).0;
     (s.note, s.sing) = (asked.note, asked.sing);
     s.vowel = asked.vowel;
     s.owner = asked.owner;
@@ -1298,10 +1321,10 @@ fn shape_singer(s: &mut Singer, inside: f32) {
         return;
     }
     const ORDER: [Vowel; 4] = [Vowel::Aah, Vowel::Oh, Vowel::Ooh, Vowel::Eeh];
-    let evens = |v: Vowel| s.evens.get(v.at()).copied().unwrap_or(1.0);
     if vowel < 0.0 {
         s.to = tract(inside, &s.body(), s.vowel).1;
-        s.even_to = evens(s.vowel);
+        s.even_to = s.evened(s.vowel).0;
+        s.strays(inside, s.vowel);
     } else {
         let low = (vowel.floor() as usize).min(2);
         let (Some(a), Some(b)) = (ORDER.get(low).copied(), ORDER.get(low + 1).copied()) else {
@@ -1313,7 +1336,9 @@ fn shape_singer(s: &mut Singer, inside: f32) {
         for ((to, x), y) in s.to.iter_mut().zip(ta).zip(tb) {
             *to = x + (y - x) * t;
         }
-        s.even_to = evens(a) + (evens(b) - evens(a)) * t;
+        let (from, to) = (s.evened(a).0, s.evened(b).0);
+        s.even_to = from + (to - from) * t;
+        s.strays(inside, if t < 0.5 { a } else { b });
     }
 }
 
@@ -1362,7 +1387,7 @@ fn begins(s: &mut Singer, asked: &Asked, inside: f32, nose: f32) {
         Sing::Staccato => 0.35,
         _ => 1.0,
     };
-    let slow = who.catches * asked.led.attack * (1.0 + 0.25 * today(8)) * quick;
+    let slow = who.catches * 4f32.powf(-asked.led.attack) * (1.0 + 0.25 * today(8)) * quick;
     s.catches = 1.0 / (slow * inside);
     if sounds {
         s.late = parts_for(inside, s);
@@ -1452,8 +1477,14 @@ impl Singers {
             for vowel in [Vowel::Aah, Vowel::Ooh, Vowel::Eeh, Vowel::Oh] {
                 let (n, wide) = tract(inside, &singer.who, vowel);
                 let velum = choir.nose * singer.who.velum;
+                let mut drifted = wide;
+                let near = tract(inside, &singer.who, singer.who.near(vowel)).1;
+                for (wide, near) in drifted.iter_mut().zip(near) {
+                    *wide += (near - *wide) * singer.who.roams;
+                }
+                let on = |wide| rings(inside, n, wide, velum).max(1e-9);
                 if let Some(evens) = singer.evens.get_mut(vowel.at()) {
-                    *evens = RINGS / rings(inside, n, wide, velum).max(1e-9);
+                    *evens = (RINGS / on(wide), on(wide) / on(drifted));
                 }
             }
         }
@@ -1557,14 +1588,6 @@ impl Singers {
         }
     }
 
-    /// Every mouth stays on its vowel.
-    #[cfg(test)]
-    pub(crate) fn stays(&mut self) {
-        for s in &mut self.singers {
-            s.who.roams = 0.0;
-        }
-    }
-
     /// Only singer `j` of every part is heard from now on.
     #[cfg(test)]
     pub(crate) fn only(&mut self, j: usize) {
@@ -1631,9 +1654,30 @@ impl Singers {
         }
     }
 
-    /// Whether it is one singer.
-    pub fn alone(&self) -> bool {
-        self.singers.len() == 1
+    /// How many singers it has: each can hold a note of his own.
+    pub fn singers(&self) -> usize {
+        self.singers.len()
+    }
+
+    /// Whether anyone sings, or is about to, the note owned by `owner`.
+    pub fn holds(&self, owner: u64) -> bool {
+        self.singers.iter().any(|s| s.owner == Some(owner))
+            || self.asked.iter().flatten().any(|a| a.owner == Some(owner))
+    }
+
+    /// Whether a note asked legato at `note` would go on from one that is held:
+    /// one heard, of a part that has the pitch, that no other goes on from.
+    pub fn goes_on(&self, note: f32) -> bool {
+        let led = |a: &Asked| a.sing == Sing::Legato;
+        let mut singers = self.singers.iter().enumerate();
+        !self.asked.iter().flatten().any(led)
+            && singers.any(|(k, s)| {
+                let part = self.choir.parts.get(k / self.count.max(1));
+                s.owner.is_some()
+                    && s.heard(self.now)
+                    && self.now < s.until
+                    && part.is_some_and(|p| (p.low..=p.top).contains(&note))
+            })
     }
 
     /// Releases the note owned by `owner`: its singers breathe out while
@@ -1650,10 +1694,9 @@ impl Singers {
                 found = true;
             }
         }
-        for a in self.asked.iter_mut().flatten() {
-            if a.owner == Some(owner) {
-                a.owner = None;
-                a.hold = 1;
+        // (Asked for and not begun: nobody sings it.)
+        for a in &mut self.asked {
+            if a.take_if(|a| a.owner == Some(owner)).is_some() {
                 found = true;
             }
         }
@@ -1802,7 +1845,7 @@ impl Singers {
         // near as that allows (the least way in all, a note with nobody
         // to follow counting as two octaves).
         let ending = (ENDING * self.rate) as u64;
-        let heard = |s: &Singer| !s.cut && s.from < now && s.caught > 0.5;
+        let heard = |s: &Singer| s.heard(now);
         let ends = |s: &Singer| {
             heard(s)
                 && s.until <= now.saturating_add(ending)
