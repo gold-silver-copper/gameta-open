@@ -634,7 +634,8 @@ impl Cellist {
         }
         let rate = cello.rate();
         let lies = fingering_of(size, asks);
-        if turns.body != [0.0; 3] {
+        cello.age(turned(&turns.age, 0.0, 0.0));
+        if turns.body != [0.0; 3] || !turns.age.is_empty() {
             let mut notes: Vec<(usize, f32, f64)> = Vec::new();
             for (a, l) in asks.iter().zip(&lies) {
                 let (s, hz) = (usize::from(l.string), crate::hz(a.pitch));
@@ -1008,7 +1009,6 @@ impl Cellist {
             (&turns.age, 0.0),
         ]
         .map(|(line, own)| along_line(line, own));
-        cello.age(turned(&turns.age, 0.0, 0.0));
         cello.mute(turned(&turns.mute, 0.0, 0.0));
         for s in slots.iter_mut().flatten() {
             s.at.ready();

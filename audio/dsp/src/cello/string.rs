@@ -373,6 +373,13 @@ impl Str {
         near + (next - near) * (x - k as f32)
     }
 
+    /// What its top makes of what the bow gives it, once over.
+    pub fn rounds(&self) -> impl FnMut(f32) -> f32 + use<> {
+        let mut top = self.top;
+        top.settle(0.0);
+        move |x| top.run(x)
+    }
+
     /// See [`super::Cello::age`].
     pub fn age(&mut self, age: f32) {
         let age = if age.is_finite() { age.clamp(-1.0, 1.0) } else { 0.0 };
