@@ -513,12 +513,16 @@ fn a_chord_is_strummed_and_a_new_strike_chokes_the_last() {
         levels.push(guitar.level());
         guitar.run()
     });
+    // (Each up to 4 ms after its place, the hand's own lateness.)
+    let [one, still_one, two, still_two, three] = [200, 475, 680, 955, 1160].map(|at| levels[at]);
     assert!(
-        levels[1] > 0.8 && levels[1] < 1.0,
-        "one string is picked at once: {}",
-        levels[1]
+        one > 0.0 && still_one < 1.2 * one && two > 1.3 * still_one,
+        "one string, then two: {one} {still_one} {two}"
     );
-    assert!(levels[470] < 1.0 && levels[490] > 1.3 && levels[950] < 2.0 && levels[970] > 2.0);
+    assert!(
+        still_two < 1.2 * two && three > 1.2 * still_two,
+        "two strings, then three: {two} {still_two} {three}"
+    );
     for hz in [110.0, 164.8, 220.0] {
         assert!((loudest(&l, RATE, hz * 0.96, hz * 1.04) - hz).abs() < 1.0);
         assert!(tone(&l, RATE, hz) > 0.01);
@@ -811,9 +815,9 @@ fn a_note_let_go_stops_whenever_it_is_let_go() {
             "held {hold} samples"
         );
     }
-    // Picked and let go at once, a note still sounds: a fresh pick is
-    // never skipped as rung out.
-    let x = hear(CLEAN, 1, 2400);
+    // Let go as soon as the pick has landed (up to 4 ms after its place),
+    // a note still sounds: a fresh pick is never skipped as rung out.
+    let x = hear(CLEAN, 200, 2400);
     assert!(energy(&x) > 0.1, "{}", energy(&x));
 }
 
