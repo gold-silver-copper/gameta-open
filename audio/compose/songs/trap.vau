@@ -145,7 +145,7 @@
   (let low-end (the-808))
   '(players
     (low808 ,low-end (level ,(between 2 4)) (room ,(between -30 -24)) (then full))
-    (growl ,(if glides (the-808) (a-growl)) (cut 110) (level ,(between 1 3)) (room -30))
+    (growl ,(if glides (any-808) (a-growl)) (cut 110) (level ,(between 1 3)) (room -30))
     (rasp ,(a-growl) (cut 110) (level ,(between 1 3)) (room -30))
     ,@drums
     (lead ,leads (cut 250) (level (+ ,(between 3 5) (hit-by kick 0 -6 1/6))) (pan ,(pick 0 0.04 -0.04))

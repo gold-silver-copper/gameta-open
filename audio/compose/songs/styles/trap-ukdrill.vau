@@ -5,6 +5,7 @@
 ; and which bars the kick lets go by; the few notes themselves, until their
 ; top is gone and all of it has sunk.
 (op a-tempo () here (between 137 142))
+(op a-key (mode) here '(key ,(pick 'c# 'd 'eb 'e) ,mode))
 (op a-mode () here (pick 'phrygian 'harmonic 'phrygian 'locrian 'minor))
 ; ---- What they say: three, three and two (the two is mostly the other's) ----
 (op a-call () here
@@ -32,8 +33,8 @@
         '(c (^1 5/2 hard) (^5 1/2 hard) (^8 1 (bend -1))) '(c (^1 3/4 hard) (^1 3/4 hard) (^5 3/2 hard (bend -1)) (^8 1 (bend -12)))))
 ; ---- Who plays, and how ----
 (op a-comping () here '(join "x---" ,(pick "--x-" "----") ,(pick "----" "--x-") ,(pick "x---" "--x-")))
-; (The hats go in threes: three, three and two.)
-(op a-tick () here '(grid (hats (join "x--x" "--x-" ,(pick "x--x" "x---" "----") ,(pick "--x-" "--3-" "--xx")))))
+; (The hats go in threes, three and three and two, and then there is a gap.)
+(op a-tick () here '(grid (hats (join "x--x" "--x-" ,(pick "----" "x---" "----") ,(pick "----" "--x-" "--3-")))))
 ; The snare is on three, and late in every second bar: later in each drop.
 (op the-claps () here
   '(l (phrase on-three (grid (clap "--------X-------") (snare "--------X-------")))
