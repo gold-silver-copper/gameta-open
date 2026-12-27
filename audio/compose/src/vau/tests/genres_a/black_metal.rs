@@ -294,34 +294,45 @@ fn not_itself(p: &Piece) -> Vec<String> {
         }
     }
     // The tune comes home over the chords it set out on, and all of it ends at
-    // home: its chords, or whoever sings the tune alone.
+    // home.
     let back = p.versions.iter().rfind(|v| v.phrase == "theme").unwrap();
     let way = |at: f64| a.now("way", at).unwrap().to_string();
     say(
         way(back.from) == way(0.0),
         format!("bar {}: home, over other chords", back.from + 1.0),
     );
-    let song = crate::vau::as_written("page", &p.page, books::shelf).unwrap();
-    let home = |pitch: i32| (pitch - song.key).rem_euclid(12) == 0;
-    let last = song.music.events.iter().rev().find_map(|e| match e.what {
-        What::Stands(c) => Some(c.root),
+    wrong.extend(ends_at_home(p, false));
+    wrong
+}
+
+/// Whether the last chord there is stands at home, and, asked, whether the last
+/// thing heard is home and its fifth, and nothing else.
+pub(super) fn ends_at_home(p: &Piece, heard: bool) -> Vec<String> {
+    let song = crate::vau::song("page", &p.page, books::shelf).unwrap();
+    let up = |pitch: i32| (pitch - song.key).rem_euclid(12);
+    let stands = song.music.events.iter().filter_map(|e| match e.what {
+        What::Stands(c) => Some((e.at, up(c.root))),
         _ => None,
     });
-    let close = a.scenes.last().unwrap();
-    let sung = p.beats.iter().rev().find_map(|b| match b.what {
-        Sound::Note(p) => Some(p.round() as i32),
-        _ => None,
-    });
-    let alone = !close.lines.iter().any(|l| {
-        let said = l.to_string();
-        said.contains("way") && !said.starts_with("(over")
-            // (A tune an octave down, `(low (free theme))`, is still a tune.)
-            || ["low-end", "fingers", "axe"].iter().any(|w| said.contains(w))
-    });
-    say(
-        last.is_some_and(home) || alone && sung.is_some_and(home),
-        format!("ends on {sung:?} over {last:?}"),
-    );
+    let mut wrong = Vec::new();
+    let last = stands.max_by_key(|x| x.0).map(|x| x.1);
+    if last != Some(0) {
+        wrong.push(format!("its last chord is {last:?} over home"));
+    }
+    let notes: Vec<(f64, i32)> = (p.beats.iter())
+        .filter_map(|b| match b.what {
+            Sound::Note(pitch) => Some((b.at, up(pitch.round() as i32))),
+            _ => None,
+        })
+        .collect();
+    let at = notes.iter().map(|x| x.0).fold(0.0, f64::max);
+    // (A hand is a hair early or late.)
+    let last: Vec<i32> = (notes.iter().filter(|x| x.0 > at - 0.05))
+        .map(|x| x.1)
+        .collect();
+    if heard && !(last.contains(&0) && last.iter().all(|up| matches!(up, 0 | 7))) {
+        wrong.push(format!("the last blow is {last:?} over home"));
+    }
     wrong
 }
 
