@@ -8,7 +8,7 @@ use super::super::sounds::{Song, dressed};
 use super::super::turned::knobs;
 use super::super::{piece_of, song};
 use crate::pattern::form::Line;
-use crate::pattern::lower::RATE;
+use crate::pattern::lower::{RATE, lower_unrecorded};
 use crate::pattern::measure::render;
 use crate::pattern::score::{Part, Strip};
 use crate::pattern::time::Q;
@@ -61,7 +61,7 @@ fn what_is_drawn_is_there_to_be_turned() {
 
 /// What a page says of one player's `word`, in the phrase that is their sound.
 fn of(page: &str, who: &str, word: &str) -> Vec<f64> {
-    let named = format!("{who}-sound");
+    let named = format!("sound-of-{who}");
     let trees = read("page", page).unwrap();
     let sounds = (trees.iter().filter(|n| n.head() == Some("phrase")))
         .filter(|n| n.list().unwrap()[1].word() == Some(&*named));
@@ -78,7 +78,7 @@ fn songs_near_each_other_have_other_sounds_and_a_song_its_own() {
         .collect();
     assert_eq!(pages[3], write_as("dubstep", "brostep", 3).unwrap());
     let sound = |p: &String| {
-        let from = p.find("(phrase growl-sound").unwrap();
+        let from = p.find("(phrase sound-of-growl").unwrap();
         p[from..].split("\n(").next().unwrap().to_owned()
     };
     let sounds: BTreeSet<String> = pages.iter().map(sound).collect();
@@ -101,7 +101,7 @@ fn a_page_keeps_what_it_says_itself() {
         folds.insert((100.0 * fold) as i64);
         assert_eq!(of(&made, "growl", "spread").len(), 1, "{made}");
         // The second drop has another, the third the first again.
-        let lines: Vec<&str> = made.split("(rewrite growl-sound").collect();
+        let lines: Vec<&str> = made.split("(rewrite sound-of-growl").collect();
         assert_eq!(lines.len(), 3, "{made}");
         let (second, third) = (lines[1], lines[2].trim_start());
         assert!(
@@ -111,8 +111,8 @@ fn a_page_keeps_what_it_says_itself() {
         assert!(!second.contains("drive"), "{made}");
         assert!(third.starts_with("as-written"), "{made}");
         for kept in [
-            "(growl growl-sound (level 3))",
-            "(tape kit (tape 90 0.2))",
+            "(growl sound-of-growl (level 3))",
+            "(tape sound-of-tape (tape 90 0.2))",
             "(lead yoi)",
         ] {
             assert!(made.contains(kept), "{kept}: {made}");
@@ -844,4 +844,48 @@ fn a_strip_ends_somewhere_and_says_whose_it_is() {
         .map(|_| ())
         .unwrap_err();
     assert!(said.contains("only heard from tape"), "{said}");
+}
+
+/// Who is heard from tape is recorded with the sound they have when it is first
+/// heard, whichever way they get onto it: and a tape taken stays as it was taken.
+#[test]
+fn a_tape_is_taken_with_the_sounds_of_who_is_on_it() {
+    let text = "(phrase bowed (cello (bow-force 1.4)))
+        (phrase first (reel 120 0.2 (lead (tune (1 4)))))
+        (phrase later (reel 120 0.2 (lead (tune (5 4)))))
+        (song t (bpm 120) (key d minor) (players (lead bowed) (deck tape-deck))
+          (section 2 full (deck first)) (rewrite bowed (set bow-force 0.8))
+          (section 2 full (deck first)) (section 2 full (deck later)))";
+    let p = piece_of("test", 0, text.to_owned()).unwrap();
+    let mut forces = Vec::new();
+    for (_, part) in p.score.parts() {
+        let Part::Tape { tape, .. } = part else {
+            panic!("somebody plays live");
+        };
+        let line = (tape.take.turned(0).into_iter()).find(|t| t.word == "bow-force");
+        forces.push(line.unwrap().at(Q::ratio::<1, 2>()).unwrap());
+    }
+    assert_eq!(forces, [1.4, 0.8]);
+    lower_unrecorded(&p.score).unwrap();
+    // (Songs of four bars and more: a take is never shorter.)
+    // Dealt by a book: a drummer in the music's own reel, and one with a tape.
+    let text = "(song t (bpm 160) (key d minor)
+        (players (drums tight-kit) (other kit (tape 140 0.3)) (keys grand))
+        (section 2 full (drums (reel 150 0.2 (drums (grid (kick \"X-------\"))))))
+        (section 2 full (other (reel 140 0.3 (grid (snare \"X-------\"))))))";
+    let takes = |number: u64| {
+        let made = dressed(&read("t", text).unwrap(), Song { book: 7, number }).unwrap();
+        let p = piece_of("test", 0, page(&made)).unwrap();
+        lower_unrecorded(&p.score).unwrap();
+        let turned = p.score.parts().iter().filter_map(|(_, part)| match part {
+            Part::Tape { tape, .. } => Some(tape.take.turned(0)),
+            _ => None,
+        });
+        turned.collect::<Vec<_>>()
+    };
+    let (one, two) = (takes(0), takes(1));
+    assert_eq!((one.len(), two.len()), (2, 2));
+    for (a, b) in one.iter().zip(&two) {
+        assert!(!a.is_empty() && a != b, "{a:?} {b:?}");
+    }
 }
