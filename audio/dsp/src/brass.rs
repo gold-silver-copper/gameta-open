@@ -635,11 +635,13 @@ fn lets_mixed(ways: &[Out], mix: &[f32; WAYS]) -> Lets {
 }
 
 /// How much nearer a listener goes to a note of which the bell lets out
-/// `heard` where the player's own lets out `own`: all but an eighth of the
-/// loss in dB, so that a mute is another sound and not a lost one (and as much farther
-/// off where what is in the bell rings with the note).
+/// `heard` where the player's own lets out `own`: all but an eighth of the first
+/// 12 dB lost and half of the rest, so that a mute is another sound and not a
+/// lost one, and what is all but shut in stays so (and as much farther off where
+/// what is in the bell rings with the note).
 fn nearer(own: f32, heard: f32) -> f32 {
-    (own / heard.max(1e-9)).powf(0.88).clamp(0.4, 20.0)
+    let lost = own / heard.max(1e-9);
+    (lost.min(4.0).powf(0.88) * (lost / 4.0).max(1.0).sqrt()).clamp(0.4, 20.0)
 }
 
 /// The way there is most of. What comes back up the tube is this one's alone:
@@ -1924,11 +1926,15 @@ impl Brass {
         // Pointed elsewhere, a bell keeps its top to itself: what is shorter
         // than it is wide goes where it points.
         self.aside += (heard - self.aside) * self.aside_pole;
-        // (And who listens goes nearer to a bell turned away, or half shut; not
-        // to one all but shut, where the lips' own knocks are what is left.)
+        // (And who listens goes nearer to a bell turned away, to a harmon mute
+        // and to a hand half in; a plunger swells the low notes by itself.)
         let turns = &self.horn.turns;
-        let hand = turns.hand.max(0.0);
-        let shut = 2.2 * hand * (0.8 - hand) + 0.5 * turns.harmon;
+        let hand = if self.patch.hand_in {
+            turns.hand.max(0.0)
+        } else {
+            0.0
+        };
+        let shut = 2.2 * hand * (0.8 - hand) + 0.9 * turns.harmon;
         self.aside * (1.0 + 0.4 * turns.away + shut)
     }
 }
