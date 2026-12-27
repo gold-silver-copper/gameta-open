@@ -199,12 +199,13 @@
 ; bright notes, all of it sinks a semitone, and it comes home as it was, with more
 ; of them round it.
 ; There are seven orders of its scenes. The styles share these lines, and one number
-; to begin with, but not what is drawn: each sets out from an order of its own.
+; to begin with, but not what is drawn: each sets out from an order of its own. (And
+; three more that a style can have to itself.)
 (op where-it-starts () here
-  (+ (is dialect 'rage) (* 2 (is dialect 'phonk)) (* 3 (is dialect 'pluggnb)) (* 4 (is dialect 'ukdrill))))
+  (+ (is dialect 'rage) (* 2 (is dialect 'phonk)) (* 3 (is dialect 'pluggnb))))
 (op whole-song () here
-  (let order (+ 1 (mod (+ (between 0 6) (where-it-starts)) 7)))
-  (drawn-by dialect (the-song order)))
+  (drawn-by dialect (the-song (its-order (between 0 6)))))
+(op its-order (n) here (+ 1 (mod (+ n (where-it-starts)) 7)))
 (op the-song (order) here
   (let mode (a-mode))
   (let bpm (a-tempo))
@@ -218,8 +219,9 @@
   (let all (always-there))
   (let few (gathers))
   (let lone (- 1 (+ (is order 3) (is order 7))))
-  (let glide (if lone (a-glide) 0))
-  (let feints (if (+ (= order 1) (= order 4) (= order 6)) (pick 0 0 1) 0))
+  ; (It glides only into a way up.)
+  (let glide (if (* lone (- 1 (is order 8))) (a-glide) 0))
+  (let feints (if (< 7 order) 1 (if (+ (= order 1) (= order 4) (= order 6)) (pick 0 0 1) 0)))
   (let a-feint (if feints '(l feint) '(l)))
   (let becomes (vau (first-of-all) there '(l ,@(it-becomes '(e ,@first-of-all ,(new-ends)) turn mode mark) ,@(to-the-air))))
   (let changed (it-becomes '(e ,(ends-in-a-drop)) turn mode mark))
@@ -289,7 +291,12 @@
         (s ,@(becomes '(e)) air ,@(from-the-air) ,@second-drop ,@a-feint ,@sinks climb ,@(third-drop sunk) alone climb ,@home)
         (s ,@second-drop ,@sinks alone climb ,@(third-drop sunk) ,@(becomes '(e as-written)) air ,@(from-the-air) climb ,@home)
         (s alone climb ,@changed ,@second-drop ,@a-feint ,@sinks ,@(to-the-air) air ,@(from-the-air) climb ,@home ,@(third-drop '(e)))
-        (s ,@second-drop ,@(becomes '(e)) air ,@(from-the-air) ,@sinks ,@(third-drop sunk) climb ,@home)) order)
+        (s ,@second-drop ,@(becomes '(e)) air ,@(from-the-air) ,@sinks ,@(third-drop sunk) climb ,@home)
+        ; (It breaks off, and more than once: a drop that is half of one, and the 808 by
+        ; itself soon after the first.)
+        (s alone ,@changed ,@second-drop feint ,@sinks ,@(to-the-air) air ,@(from-the-air) climb ,@(third-drop sunk) climb ,@home)
+        (s ,@changed ,@second-drop feint ,@sinks alone climb ,@(third-drop sunk) ,@(to-the-air) air ,@(from-the-air) climb ,@home)
+        (s ,@(becomes '(e)) air ,@(from-the-air) climb ,@second-drop feint ,@sinks alone climb ,@(third-drop sunk) climb ,@home)) order)
       ,@(the-switch things from by 2)
       (rewrite drop the-finale ,@(if (= order 3) '(e longer) '(e)) (joined-by (lead (loop (free theme)))) (joined-by (other (loop reply))) (joined-by (held (moving 0.7 (loop (low way))))) (joined-by (keys (loop comping))))
       drop

@@ -1249,14 +1249,14 @@ fn trap_song(style: &str, n: u64) -> (String, Song) {
 /// The scenes of song `n` of each style, one after another; `alike`, all styles set
 /// out from the same order.
 fn trap_scenes(n: u64, alike: bool) -> Vec<Vec<(String, Q)>> {
-    const FROM: &str = "(mod (+ (between 0 6) (where-it-starts)) 7)";
+    const FROM: &str = "(mod (+ n (where-it-starts)) 7)";
     let of = |style: &'static str| {
         let page = books::written("trap", n, move |name| match name {
             "trap-styles" => Some(format!("(let dialect '{style})")),
             "trap" if alike => {
                 let text = books::shelf(name)?;
                 assert!(text.contains(FROM), "the plant finds nothing to change");
-                Some(text.replace(FROM, "(between 0 6)"))
+                Some(text.replace(FROM, "(mod n 7)"))
             }
             _ => books::shelf(name),
         });

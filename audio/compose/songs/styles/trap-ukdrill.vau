@@ -54,6 +54,8 @@
   '(l (rewrite tick (ratchet 4 6)) (rewrite claps (in-bar 8 (snared ,(pick "--------X--X--XX" "----x---X---X-XX" "--------X-X-X-XX"))))))
 (op the-room () here '(s (swing 50) (hall ,(pick 2.6 3.4 4.5) 1.4 ,(pick 0.6 0.75)) (press 1 0.2)))
 (op own-phrases () here '(l))
+; It breaks off where the others go on: its orders are nobody else's.
+(op its-order (n) here (nth '(orders 8 9 10 9 8 10 9) (+ n 1)))
 ; (In one song in three where it is alone, it glides: once, and longer than a bar.)
 (op a-glide () here (pick 9/5 2 0 0 0 0))
 (op own-808 () here '808-glide)
@@ -65,7 +67,7 @@
     '(d (kick tr808 (kick-tune -6 -3) (kick-level 0) (ring 0.28 0.40) (damp 0.65 0.80) (hammer 0.55 0.70) (age -0.05 0.05) (attack -0.15 0.0) (drive 2 5) (level ,(between 9 11)) (room ,(between -34 -26)))
       (clap ,uk-clap (clap-tune ,@ct) (snare-tune ,@ct) (clap-level 0) (snare-level 0) (ring 0.30 0.48) (damp 0.20 0.42) (hammer 0.88 1.05) (age -0.15 0.0) (attack -0.05 0.15) (wires ,@cw) (drive 1 4) (wide 1.35) (level ,(between 8 10)) (room ,(between -26 -18)))
       (hats dull-hat (hats-tune 2 6) (hats-level 0) (ring 0.90 1.35) (damp 0.02 0.14) (hammer 0.95 1.15) (age 0.05 0.25) (attack -0.15 0.0) (drive 0) (level ,(between 11 12)) (afterimage 0.55) (pan ,(pick 0.08 -0.08 0.05 -0.05)) (room ,(between -28 -21))))
-    (pick (hire 'cello 'grand 'horn 'pipes) (whose-tune))
+    (pick (hire 'grand 'horn 'pipes 'trombone) (whose-tune))
     (pick (hire 'trombone 'cello 'worn-keys 'tonewheels 'clean 'dark-bell) (whose-tune))
     (pick (hire 'grand 'worn-keys 'tonewheels 'pipes) (at-the-keys)) 1))
 ; ---- From one scene to the next ----
