@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
     inputs:
       shards:
-        description: "Comma-separated test shards to run, or 'all' / 'none'"
+        description: "Comma-separated test shards to run, or 'all' / 'none'; 'audio-vau' is all of its parts, and only some of them are run if 'some' is said too"
         required: false
         default: "all"
 
@@ -88,6 +88,8 @@ jobs:
               "film",
           ]
 
+          VAU = [s for s in ALL_SHARDS if s.startswith("audio-vau-")]
+
           event = os.environ["EVENT_NAME"]
           shards = []
           run_clippy = True
@@ -99,11 +101,16 @@ jobs:
               elif raw == "none" or not raw:
                   shards = []
               else:
-                  asked = [s.strip() for s in raw.split(",") if s.strip()]
+                  words = [s.strip() for s in raw.split(",") if s.strip()]
+                  asked = [s for w in words if w != "some" for s in (VAU if w == "audio-vau" else [w])]
                   unknown = [s for s in asked if s not in ALL_SHARDS]
                   if unknown or not asked:
                       sys.exit(f"::error::no such shard: {unknown or raw!r}; there are {', '.join(ALL_SHARDS)}")
-                  shards = asked
+                  # (Some of vau's laws, all green, look like all of them.)
+                  missing = [s for s in VAU if s not in asked]
+                  if missing and len(missing) < len(VAU) and "some" not in words:
+                      sys.exit(f"::error::without {', '.join(missing)}: ask for audio-vau, or say 'some' too")
+                  shards = [s for s in ALL_SHARDS if s in asked]
           elif event == "pull_request":
               repo = os.environ["REPO"]
               pr = os.environ["PR_NUMBER"]
@@ -167,6 +174,10 @@ jobs:
 
           print("run_clippy:", run_clippy)
           print("shards:", shards)
+          parts = sum(s in VAU for s in shards)
+          if parts:
+              level = "notice" if parts == len(VAU) else "warning"
+              print(f"::{level}::audio-vau: {parts} of {len(VAU)} parts asked")
           with open(os.environ["GITHUB_OUTPUT"], "a") as out:
               out.write(f"run_clippy={'true' if run_clippy else 'false'}\n")
               out.write(f"run_tests={'true' if shards else 'false'}\n")
