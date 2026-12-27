@@ -1498,7 +1498,7 @@ impl Brass {
                 short: (0.09 * size.powf(-0.3) * rate) as u64,
                 shut: (0.012 * size.powf(-0.4) * rate) as u32,
                 rush: tube::pole(rate, RUSH),
-                nearer: coef(rate, 0.08),
+                nearer: coef(rate, 0.02),
                 cylinder: held(patch.cylinder, 0.0, 1.0, 1.0),
             },
             players,
@@ -1924,9 +1924,11 @@ impl Brass {
         // Pointed elsewhere, a bell keeps its top to itself: what is shorter
         // than it is wide goes where it points.
         self.aside += (heard - self.aside) * self.aside_pole;
-        // (And who listens goes nearer to a bell turned away, or shut.)
+        // (And who listens goes nearer to a bell turned away, or half shut; not
+        // to one all but shut, where the lips' own knocks are what is left.)
         let turns = &self.horn.turns;
-        let shut = 0.4 * turns.hand.max(0.0) + 0.5 * turns.harmon;
+        let hand = turns.hand.max(0.0);
+        let shut = 2.2 * hand * (0.8 - hand) + 0.5 * turns.harmon;
         self.aside * (1.0 + 0.4 * turns.away + shut)
     }
 }
