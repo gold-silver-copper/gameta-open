@@ -88,6 +88,25 @@ impl Turned {
         ring: 1.0,
     };
 
+    /// What is taken back of what `under` makes it louder by, where that is so many
+    /// times as strong as the rest (its power).
+    fn floor(&self, strong: f32) -> f32 {
+        ((1.0 + strong) / (1.0 + strong * self.under * self.under)).sqrt()
+    }
+
+    /// The same of its wave: a square is louder than a saw, and a sine is not.
+    pub fn even(&self, own: Wave) -> f32 {
+        let loud = |w: Wave| match w {
+            Wave::Saw => 1.0,
+            Wave::Sine | Wave::Triangle => 0.95,
+            Wave::Square | Wave::Pulse(_) => 1.45,
+        };
+        match self.core {
+            0 => 1.0,
+            _ => loud(own) / loud(self.wave(own)),
+        }
+    }
+
     /// The wave it plays, where its own is `own`.
     pub fn wave(&self, own: Wave) -> Wave {
         match self.core {
@@ -333,7 +352,8 @@ impl Bass {
                     self.drive.set(&[BASS_TOP * by.open, 0.7]);
                 }
                 let grit = soft(self.grit.outputs(x).high * 6.0 * by.drive);
-                soft(low * 8.0) * 0.3 * by.under + self.drive.outputs(grit).low * 0.08
+                (soft(low * 8.0) * 0.3 * by.under + self.drive.outputs(grit).low * 0.08)
+                    * by.floor(5.0)
             }
             BassKind::Reese => {
                 let a = self.amp.next(self.target);
@@ -358,7 +378,7 @@ impl Bass {
                 let (l, r) = (side(l, ll, gl), side(r, lr, gr));
                 let mid = 0.5 * (l + r) + sub;
                 let wide = self.under.iter_mut().fold(0.5 * (l - r), |x, f| f.run(x));
-                let gain = a * finite(self.level);
+                let gain = a * finite(self.level) * self.turned.floor(3.7);
                 return ((mid + wide) * gain, (mid - wide) * gain);
             }
         };
@@ -2711,7 +2731,7 @@ impl Mono {
         let cut = 1800.0 + 7500.0 * self.vel * (0.45 + 0.55 * fall(t, 4.0));
         self.filter
             .set(&[(cut * by.open).min(0.4 * self.rate), 1.2 * by.sharp]);
-        self.filter.outputs(x).low * a * self.level
+        self.filter.outputs(x).low * a * self.level * by.floor(0.2) * by.even(self.own)
     }
 }
 

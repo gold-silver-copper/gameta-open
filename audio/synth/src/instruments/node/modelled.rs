@@ -1012,6 +1012,10 @@ impl Parts {
         let hz = hz * tune * (self.trims.semitones(piece) / 12.0).exp2();
         self.piece = self.trims.gain(piece);
         self.clock += 1;
+        if self.slots.iter().all(|s| !s.voice.live) {
+            // (Out of silence it is pressed already.)
+            self.pressed = self.asked();
+        }
         // (A one-at-a-time model takes every voice over: the rule, no
         // room to make.)
         let takes_over = extra.is_none() && model.choke(stroke) == Choke::Mono;
@@ -1129,6 +1133,16 @@ impl Parts {
             steals += u32::from(self.start(part, owner, (choke_group, group), age));
         }
         steals
+    }
+
+    /// How far it is turned to be pressed (a stab: the others are not).
+    fn asked(&self) -> f32 {
+        let Dials([.., pressed]) = self.dials;
+        if self.model == Model::Stab {
+            pressed
+        } else {
+            0.0
+        }
     }
 
     /// Room for one more note: where the pool's notes are all held, the
@@ -1320,12 +1334,7 @@ impl Parts {
         let len = to.saturating_sub(from).min(CHUNK);
         let mut acc = [[0.0f32; 2]; CHUNK];
         let (own, levels) = (self.own, self.levels);
-        let Dials([.., pressed]) = self.dials;
-        let pressed = if self.model == Model::Stab {
-            pressed
-        } else {
-            0.0
-        };
+        let pressed = self.asked();
         let ease = dsp::coef(self.rate, 0.01);
         for s in self.slots.iter_mut().chain(self.roll_slots.iter_mut()) {
             render(

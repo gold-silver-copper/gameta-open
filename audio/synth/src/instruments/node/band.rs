@@ -791,6 +791,8 @@ impl Pluck {
         // (Long held, it is gone, not next to nothing.)
         let y =
             y * dsp::rest::fallen((-t * 4.0 / by.ring).exp(), 1.0) * self.vel * 1.05 * self.fade;
+        // (Longer is louder: taken back, as its wave is.)
+        let y = y * by.ring.powf(-0.35) * by.even(Wave::Saw);
         if self.fade < 1.0 {
             self.fade = (self.fade - 1.0 / (0.025 * self.rate)).max(0.0);
         }
