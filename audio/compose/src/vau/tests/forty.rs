@@ -12,6 +12,8 @@ struct One {
     p: Piece,
     /// Its page, read.
     trees: Vec<read::Node>,
+    /// The same, each player on the instrument their book hired them with.
+    hired: Vec<read::Node>,
     heard: Heard,
     facts: Facts,
     shape: Vec<(String, Vec<String>)>,
@@ -24,12 +26,14 @@ impl One {
 
     fn read(p: Piece) -> Self {
         let trees = read("page", &p.page).unwrap();
+        let hired = as_hired(&p.page);
         let heard = Heard::read(p.page.clone());
         Self {
             facts: facts("page", &p.page, books).unwrap(),
             shape: shape_of(&heard.song, &trees, &heard.scenes),
             p,
             trees,
+            hired,
             heard,
         }
     }
@@ -41,7 +45,9 @@ impl One {
 
     /// Its players as the page has them: name, instrument, and how they are set.
     fn players(&self) -> impl Iterator<Item = &[read::Node]> {
-        let all = self.song().iter().find(|l| l.head() == Some("players"));
+        let song = self.hired.iter().find(|t| t.head() == Some("song"));
+        let lines = song.unwrap().list().unwrap();
+        let all = lines.iter().find(|l| l.head() == Some("players"));
         all.unwrap().list().unwrap()[1..]
             .iter()
             .map(|p| p.list().unwrap())

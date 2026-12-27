@@ -52,7 +52,7 @@ pub struct Piece {
 }
 
 impl Piece {
-    fn value(&self, t: Q) -> f64 {
+    pub fn value(&self, t: Q) -> f64 {
         let long = self.end.to_f64() - self.at.to_f64();
         let along = ((t.to_f64() - self.at.to_f64()) / long.max(1e-9)).clamp(0.0, 1.0);
         self.from + (self.to - self.from) * along
