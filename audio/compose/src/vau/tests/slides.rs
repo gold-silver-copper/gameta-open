@@ -106,21 +106,25 @@ fn a_scale_it_does_not_know_is_refused() {
     assert!(said.contains("no-808-knows-this-scale"), "{said}");
 }
 
-/// The long glides of a trap song: when each sets out, as the band swings, and
-/// lands (seconds), and how far down it goes (half steps).
-fn long_glides(p: &super::Piece) -> Vec<(f64, f64, f32)> {
-    let played = song("page", &p.page, books::shelf).unwrap();
-    let bar = 240.0 / f64::from(played.bpm);
-    // (Where the 808 is heard, which is not where it is written if it swings.)
-    let heard: Vec<f64> = (p.score.parts().iter())
-        .filter(|(name, _)| name.split(' ').next() == Some("low808"))
+/// Where a player is heard (bars), which is not where it is written if it swings.
+fn heard(p: &super::Piece, who: &str) -> Vec<f64> {
+    (p.score.parts().iter())
+        .filter(|(name, _)| name.split(' ').next() == Some(who))
         .filter_map(|(_, part)| match part {
             crate::pattern::score::Part::Voiced { voice, .. } => Some(voice.placed()),
             _ => None,
         })
         .flatten()
         .map(|n| n.0.to_f64())
-        .collect();
+        .collect()
+}
+
+/// The long glides of a trap song: when each sets out, as the band swings, and
+/// lands (seconds), and how far down it goes (half steps).
+fn long_glides(p: &super::Piece) -> Vec<(f64, f64, f32)> {
+    let played = song("page", &p.page, books::shelf).unwrap();
+    let bar = 240.0 / f64::from(played.bpm);
+    let heard = heard(p, "low808");
     let mut low: Vec<(f64, f32, bool, f64)> = Vec::new();
     for e in &played.music.events {
         let What::Note { pitch, joined, .. } = e.what else {
@@ -259,6 +263,35 @@ fn a_glide_that_swings_is_late() {
     assert!((odd - 0.2 * bar / 16.0).abs() < 2e-3, "{odd}");
     let even = lands(60, "13/2", "19/2") - lands(50, "13/2", "19/2");
     assert!(even.abs() < 1e-6, "{even}");
+}
+
+/// In a song that swings, a glide is there when the kick it meets is played;
+/// one that sets out where it did before the band swung is late for it.
+#[test]
+fn a_glide_meets_the_kick_as_it_is_played() {
+    let bar = 240.0 / 109.0;
+    let off = |low: &str| {
+        let page = format!(
+            "(use \"rewriting\") (use \"trapping\") (use \"slides\")
+(phrase way (chords (1 4) (1 4) (1 4) (1 4) (1 4) (1 4) (1 4) (1 4)))
+(song slides (bpm 109) (key e minor) (swing 57) (players (kick tr808) (low808 808-glide))
+(section 4 still 0.4 (over way) (kick (grid (kick \"X---------------|----------------|--------X-------|----------------\")))
+  (low808 {low})))"
+        );
+        let p = super::piece_of("trap", 0, page).unwrap_or_else(|e| panic!("{low}: {e}"));
+        let all = long_glides(&p);
+        assert_eq!(all.len(), 1, "{low}: {all:?}");
+        assert_eq!(all[0].2, 12.0, "{low}");
+        let kicks = heard(&p, "kick");
+        let blow = kicks.iter().find(|k| (**k - 2.5).abs() < 1.0 / 32.0);
+        all[0].1 - blow.expect("nobody plays the kick") * bar
+    };
+    let now = off("(loop (one-long-glide 11/5 minor way))");
+    assert!(now.abs() < 0.03, "{now:.3} s off");
+    let then = off(
+        "(free (low (low (low (tune (1 4 hard) (8 29/16) (1 99/16 joined hard (slide 2.2)) (1 4))))))",
+    );
+    assert!(then > 0.03, "{then:.3} s off");
 }
 
 /// One long glide, where the 808 is by itself, in about half of the slow songs
