@@ -10,12 +10,20 @@
 //! comes back down right after its own first high-rate sample went through,
 //! which is what makes the delay whole. The histories are [`Ring`]s, so every
 //! dot product reads one contiguous slice.
+//!
+//! Every `N`th tap from the middle is nothing (the sinc crosses zero there), so
+//! no sum has it: phase 0 on the way up is the input itself, at the middle tap,
+//! and the way down is a product shorter by one in `N`. What is left is added
+//! up in the order it always was, and comes to the same to the last bit.
 
-use crate::ring::{Ring, dot};
+use crate::ring::Ring;
 
 /// Frames (at the low rate) the resampler delays by, up and down together:
 /// the filter's `48 N` high-rate samples of delay, half each way.
 pub const DELAY: usize = 48;
+
+/// Where the filter's middle is, in frames at the low rate.
+const MIDDLE: usize = DELAY / 2;
 
 /// The Kaiser window's shape.
 const BETA: f64 = 8.0;
@@ -108,8 +116,17 @@ impl<const N: usize> Resampler<N> {
         let span = Self::SPAN;
         let window = self.input.window(span);
         let mut out = [0.0; N];
-        for (o, row) in out.iter_mut().zip(self.up.chunks_exact(span)) {
-            *o = dot(row, window);
+        let mut rows = out.iter_mut().zip(self.up.chunks_exact(span));
+        // (Of the first row only the middle tap is anything.)
+        if let Some((o, row)) = rows.next()
+            && let (Some(t), Some(x)) = (row.get(MIDDLE), window.get(MIDDLE))
+        {
+            *o = t * x;
+        }
+        for (o, row) in rows {
+            // (And of the others the first is past the filter's end.)
+            let of = row.iter().zip(window).skip(1);
+            *o = of.map(|(t, x)| t * x).sum();
         }
         out
     }
@@ -121,7 +138,22 @@ impl<const N: usize> Resampler<N> {
 
     /// The low-rate sample the high-rate ones pushed so far come down to.
     pub fn down(&self) -> f32 {
-        dot(&self.down, self.output.window(Self::TAPS))
+        let (taps, _) = self.down.as_chunks::<N>();
+        let (window, _) = self.output.window(Self::TAPS).as_chunks::<N>();
+        // (Each chunk's first tap is nothing, but for the middle one.)
+        let add = |sum: f32, (taps, xs): (&[f32; N], &[f32; N])| {
+            let of = taps.iter().zip(xs).skip(1);
+            of.fold(sum, |sum, (t, x)| sum + t * x)
+        };
+        let mut chunks = taps.iter().zip(window);
+        let mut sum = chunks.by_ref().take(MIDDLE).fold(0.0, add);
+        if let Some((taps, xs)) = chunks.next() {
+            if let (Some(t), Some(x)) = (taps.first(), xs.first()) {
+                sum += t * x;
+            }
+            sum = add(sum, (taps, xs));
+        }
+        chunks.fold(sum, add)
     }
 
     /// Both histories back to zero.
@@ -161,5 +193,52 @@ mod tests {
         taps::<2>();
         taps::<4>();
         taps::<8>();
+    }
+
+    /// The sums leave out the taps that are nothing, and those only: they are the
+    /// whole products to the bit, of noise, a sound dying away, silence and what
+    /// comes after it. (The fault: a filter with something at every tap.)
+    #[test]
+    fn the_sums_without_the_nothings_are_the_whole_ones() {
+        fn dot(a: &[f32], b: &[f32]) -> f32 {
+            a.iter().zip(b).map(|(x, y)| x * y).sum()
+        }
+        fn whole<const N: usize>(r: &mut Resampler<N>, noise: &mut u32) -> usize {
+            let mut wrong = 0;
+            for i in 0..6_000 {
+                *noise = noise.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+                let x = (*noise >> 8) as f32 / (1 << 23) as f32 - 1.0;
+                let x = match i / 1_000 {
+                    0 | 5 => x,
+                    1 => x * 0.98f32.powi(i % 1_000),
+                    2 => 0.0,
+                    3 => 40.0 * x,
+                    _ => -0.0,
+                };
+                let up = r.up(x);
+                let window = r.input.window(Resampler::<N>::SPAN);
+                let rows = r.up.chunks_exact(Resampler::<N>::SPAN);
+                let all = rows.zip(up).filter(|(row, y)| dot(row, window) != *y);
+                wrong += all.count();
+                for y in up {
+                    r.push(y);
+                    let all = dot(&r.down, r.output.window(Resampler::<N>::TAPS));
+                    wrong += usize::from(all != r.down());
+                }
+            }
+            wrong
+        }
+        fn both<const N: usize>() {
+            let mut noise = 7;
+            assert_eq!(whole(&mut Resampler::<N>::new(), &mut noise), 0, "{N}");
+            let mut full = Resampler::<N>::new();
+            for t in full.up.iter_mut().chain(&mut full.down) {
+                *t += 1e-3;
+            }
+            assert!(whole(&mut full, &mut noise) > 1_000, "{N}: not seen");
+        }
+        both::<2>();
+        both::<4>();
+        both::<8>();
     }
 }
