@@ -100,8 +100,6 @@ pub fn name_of(model: Model) -> &'static str {
     match model {
         Model::Bass => "tumbao bass",
         Model::Sitar => "struck sitar",
-        Model::Tabla => "struck tabla",
-        Model::Darbuka => "struck darbuka",
         Model::Tanpura => "struck tanpura",
         Model::Sub => "struck sub",
         Model::Reese => "struck reese",

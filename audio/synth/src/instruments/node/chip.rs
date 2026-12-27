@@ -16,7 +16,6 @@
 //!
 //! **Outputs:** one stereo pair (the channel in the middle).
 
-use super::machine::{Word, group};
 use super::trims::PieceTrims;
 use super::voices::{Family, Player, Tilt, Voices};
 use crate::instruments::KIT_PIECES;
@@ -282,8 +281,46 @@ impl Player for ChipPlayer {
     }
 }
 
+/// A stroke of the console's kit: a drum word (an index into [`KIT_PIECES`])
+/// tuned by `tune` semitones.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Word {
+    pub word: u8,
+    pub tune: f32,
+}
+
+impl Word {
+    /// The stroke a word names, at its own tuning.
+    pub fn named(word: &str) -> Option<Word> {
+        let i = KIT_PIECES.iter().position(|(w, _)| *w == word)?;
+        Some(Word {
+            word: u8::try_from(i).ok()?,
+            tune: 0.0,
+        })
+    }
+}
+
+/// A drum word's place among [`KIT_PIECES`], by its word ("k") or its name
+/// ("kick").
+fn word_at(name: &str) -> Option<usize> {
+    KIT_PIECES
+        .iter()
+        .position(|(w, n)| *w == name || *n == name)
+}
+
+/// The group of drum word `word`, in port order.
+fn group(word: u8) -> usize {
+    match KIT_PIECES.get(usize::from(word)).map_or("", |p| p.0) {
+        "k" | "boom" | "ak" => 0,
+        "s" | "g" | "as" | "ag" | "cl" => 1,
+        "h" | "o" | "sh" => 2,
+        "t1" | "t2" | "t3" | "timp" | "war" => 3,
+        _ => 4,
+    }
+}
+
 /// The console's noise channel as a kit: every drum word it has a burst
-/// for ([`chip_drum`]), struck as the drum machine's are ([`Word`]); one
+/// for ([`chip_drum`]), struck by its [`Word`]; one
 /// burst at a time (a new one replaces the last: mono, the rule), its noise
 /// from `seed`.
 ///
@@ -311,7 +348,7 @@ impl ChipDrums {
     /// The same kit with the word `piece` (its word or its name) at `db`
     /// and tuned `semitones`; refused for a word it has no burst for.
     pub fn trim(self, piece: &str, db: f32, semitones: f32) -> Result<ChipDrums, String> {
-        let at = super::machine::word_at(piece)
+        let at = word_at(piece)
             .filter(|k| u8::try_from(*k).is_ok_and(|w| chip_drum(w, 0.0).is_some()))
             .ok_or_else(|| format!("the chip kit has no \"{piece}\""))?;
         Ok(ChipDrums {

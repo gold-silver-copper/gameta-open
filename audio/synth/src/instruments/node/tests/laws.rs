@@ -951,7 +951,6 @@ const KINDS: &[&str] = &[
     "Nylon",
     "ChipDrums",
     "ModelKit",
-    "Machine",
     "Guitar",
     "Pad",
     "Wobble",
@@ -1034,15 +1033,6 @@ fn the_catalogue_lists_and_plays_every_row_1() {
     within_a_role(&catalogue_law(1));
 }
 
-#[test]
-fn every_drum_machine_row_keeps_the_voices_laws() {
-    rows_laws(
-        crate::instruments::node::machine::PRESETS
-            .iter()
-            .map(|p| (crate::instruments::node::Machine::new(*p), p.name.to_string())),
-    );
-}
-
 /// Each group's level and tuning move that group's strokes and no other's:
 /// a stroke of every group, each alone, with one group's port moved, is the
 /// same bit for bit where it is another group's, and not where it is its
@@ -1078,30 +1068,6 @@ fn group_ports_move_their_own_group<F: Listed>(strokes: &[(F, F::Hit, usize)], w
             }
         }
     }
-}
-
-#[test]
-fn every_drum_machine_group_port_moves_its_own_group_and_only_it() {
-    use crate::instruments::node::machine::{MACHINE, TABLA};
-    use crate::instruments::node::{Machine, Word};
-    // (Each word's group as a drummer has it, not as the code says.)
-    let strokes: Vec<_> = [
-        ("k", 0),
-        ("s", 1),
-        ("h", 2),
-        ("t1", 3),
-        ("cr", 4),
-        ("dha", 5),
-    ]
-    .iter()
-    .filter_map(|(w, g)| {
-        let hit = Word::named(w)?;
-        let row = Machine::new(if *w == "dha" { TABLA } else { MACHINE });
-        Some((row, hit, *g))
-    })
-    .collect();
-    assert_eq!(strokes.len(), 6);
-    group_ports_move_their_own_group(&strokes, "drum machine");
 }
 
 #[test]
@@ -1382,7 +1348,7 @@ fn the_chip_kit_keeps_the_laws() {
     rows_laws([(crate::instruments::node::ChipDrums::new(), "chip kit".to_string())]);
 }
 
-/// Each source sounds on its own; trimming the snare or cowbell lowers it.
+/// Each source sounds on its own; trimming the snare lowers it.
 #[test]
 fn individual_kit_pieces_sound_and_take_their_trims() {
     fn strike<K: Kind + Clone>(kit: K, hit: K::Hit) -> f32 {
@@ -1396,11 +1362,6 @@ fn individual_kit_pieces_sound_and_take_their_trims() {
     strike(deep, deep.piece("kick").unwrap());
     let chip = ChipDrums::new();
     strike(chip, super::heard::hit_named(&chip, "hat").unwrap());
-    let machine = Machine::new(machine::MACHINE);
-    strike(machine, super::heard::hit_named(&machine, "kick").unwrap());
-    let bell = super::heard::hit_named(&machine, "cowbell").unwrap();
-    let quieter = machine.trim("cowbell", -12.0, 0.0).unwrap();
-    assert!(strike(quieter, bell) < 0.9 * strike(machine, bell));
 
     let tight = Kit::new(kit::TIGHT);
     let snare = Stroke::of(Drum::Snare);
@@ -1415,7 +1376,7 @@ fn an_unplayable_hit_is_refused_at_build() {
     use crate::instruments::Played;
     use crate::instruments::node::voices::Tone;
     use crate::instruments::node::{
-        ChipDrums, Grand, Hands, Keyed, Machine, ModelKit, Modelled, Piece, Sounded, Word, machine,
+        ChipDrums, Grand, Hands, Keyed, ModelKit, Modelled, Piece, Sounded, Word,
     };
     fn refused<K: Kind + Clone>(row: K, hit: K::Hit) -> bool {
         let mut s = SongBuilder::new(map());
@@ -1457,12 +1418,10 @@ fn an_unplayable_hit_is_refused_at_build() {
             tune: 0.0
         }
     ));
-    let Some(dha) = Word::named("dha") else {
-        panic!("dha")
+    let Some(bell) = Word::named("c") else {
+        panic!("a cowbell")
     };
-    assert!(refused(Machine::new(machine::MACHINE), dha));
-    assert!(!refused(Machine::new(machine::TABLA), dha));
-    assert!(refused(ChipDrums::new(), dha));
+    assert!(refused(ChipDrums::new(), bell));
 }
 
 /// A roll is its note's: struck on until the note's `Off`, then rung out (a

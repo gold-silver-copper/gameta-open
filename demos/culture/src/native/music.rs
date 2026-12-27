@@ -99,7 +99,7 @@ impl Score for Study {
                 let skin = if *self == Self::Cedar {
                     stroke("tapan", "boom")
                 } else {
-                    stroke("bodhran", "bodhran")
+                    stroke("bodhran", "boom")
                 };
                 p.hit(3, t, 0.8, skin, strength);
                 if act > 0 && act < 4 {

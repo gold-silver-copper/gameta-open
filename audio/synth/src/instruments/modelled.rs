@@ -936,6 +936,7 @@ impl Strike for Instr {
             Atsimevu => 160.0,
             Kick => 48.0,
             Tapan => 72.0,
+            Bodhran => 82.0,
             Darbuka => 120.0,
             Cajon => 88.0,
             Surdo => 56.0,
@@ -1367,6 +1368,36 @@ impl Strike for Instr {
                         gain: v * if pad { 0.22 } else { 0.6 },
                     });
                 }
+            }
+            Bodhran => {
+                // (The stick's end on the open skin, on the skin near the
+                // edge, and on the wooden hoop.)
+                let (p, gain) = match s {
+                    0 => (
+                        Patch {
+                            mallet: 0.005 * hard,
+                            strike_noise: 0.2,
+                            ..membrane(f, 0.36, 0.9, 6)
+                        },
+                        1.0,
+                    ),
+                    1 => (
+                        Patch {
+                            mallet: 0.002 * hard,
+                            strike_noise: 0.4,
+                            ..membrane(f * 1.7, 0.12, 0.4, 8)
+                        },
+                        0.6,
+                    ),
+                    _ => (
+                        Patch {
+                            noise: noise(0.2, Pass::Band, 3000.0, 1.2, 0.0005, 0.02),
+                            ..body(f * 11.0, 0.0006, &[m(1.0, 0.5, 0.04), m(1.7, 0.25, 0.025)])
+                        },
+                        0.5,
+                    ),
+                };
+                one(emit, p, v * gain);
             }
             Tapan => {
                 let p = if s == 0 {

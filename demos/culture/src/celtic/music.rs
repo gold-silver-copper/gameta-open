@@ -86,14 +86,7 @@ impl Study {
                             4,
                             at,
                             0.3,
-                            stroke(
-                                "bodhran",
-                                if i.is_multiple_of(4) {
-                                    "bodhran"
-                                } else {
-                                    "bodhran tap"
-                                },
-                            ),
+                            stroke("bodhran", if i.is_multiple_of(4) { "boom" } else { "tap" }),
                             lift,
                         );
                     }
@@ -121,7 +114,7 @@ impl Study {
                                 3,
                                 t + dt,
                                 0.46,
-                                stroke("bodhran", if dt == 0. { "bodhran" } else { "bodhran rim" }),
+                                stroke("bodhran", if dt == 0. { "boom" } else { "rim" }),
                                 0.57,
                             );
                         }

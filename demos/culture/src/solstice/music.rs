@@ -65,7 +65,7 @@ struct Hits {
 fn hits() -> Hits {
     Hits {
         boom: stroke("tapan", "boom"),
-        bom: stroke("bodhran", "bom"),
+        bom: stroke("bodhran", "boom"),
         tap: stroke("bodhran", "tap"),
         rim: stroke("bodhran", "rim"),
     }
@@ -364,7 +364,7 @@ mod tests {
             );
         }
         assert!(stroke("tapan", "boom").is_some());
-        assert!(stroke("bodhran", "bom").is_some());
+        assert!(stroke("bodhran", "boom").is_some());
         assert!(stroke("bodhran", "tap").is_some());
         assert!(stroke("bodhran", "rim").is_some());
     }

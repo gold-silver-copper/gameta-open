@@ -146,9 +146,9 @@ impl Strokes {
             lo: stroke("woodblock", "low"),
             hi: stroke("woodblock", "high"),
             moku: stroke("mokugyo", "hit"),
-            bom: stroke("bodhran", "bodhran"),
-            tap: stroke("bodhran", "bodhran tap"),
-            rim: stroke("bodhran", "bodhran rim"),
+            bom: stroke("bodhran", "boom"),
+            tap: stroke("bodhran", "tap"),
+            rim: stroke("bodhran", "rim"),
         }
     }
 }
