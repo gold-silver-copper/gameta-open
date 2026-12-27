@@ -1563,7 +1563,7 @@ fn an_echo_comes_as_a_scene_says() {
 fn an_echo_of_ones_own() {
     let made = |players: &str, more: &str| {
         let page = format!(
-            "(phrase struck (tr808 (echoes 1/3 0.7)))
+            "(phrase clatter (tr808 (echoes 1/3 0.7)))
              (song t (bpm 120) (key d minor) (players {players})
                (section 2 full (drums (grid (snare \"X-------|--------\"))) (lead (rest 8))) {more})"
         );
@@ -1581,7 +1581,7 @@ fn an_echo_of_ones_own() {
     let shared = after("(drums tr808 (echo 0) (room -60)) (lead cello)");
     for own in [
         "(drums tr808 (echo 0) (room -60) (echoes 1/3 0.7)) (lead cello)",
-        "(drums struck (echo 0) (room -60)) (lead cello)",
+        "(drums clatter (echo 0) (room -60)) (lead cello)",
     ] {
         let own = after(own);
         println!(
@@ -1616,8 +1616,8 @@ fn an_echo_of_ones_own() {
     );
     // It can be rewritten; and a third is refused by name.
     let turned = made(
-        "(drums struck) (lead cello)",
-        "(rewrite struck (set echoes 1/2)) (section 1 full (drums (grid (snare \"X-------\"))))",
+        "(drums clatter) (lead cello)",
+        "(rewrite clatter (set echoes 1/2)) (section 1 full (drums (grid (snare \"X-------\"))))",
     )
     .unwrap();
     assert_eq!(turned.score.chart.desk.echoes[0].time.points().len(), 3);
