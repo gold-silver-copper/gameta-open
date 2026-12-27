@@ -321,6 +321,10 @@ impl<F: voices::Family + Send + Sync> Listed for F {
         voices::Family::string(self, hit)
     }
 
+    fn turns(&self, word: &str) -> bool {
+        voices::Family::turns(self, word)
+    }
+
     fn shape_name(&self) -> &'static str {
         if voices::Family::mono(self) {
             "voices, mono"

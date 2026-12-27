@@ -192,7 +192,7 @@ const DRIVEN: &[Draw] = &[
         (
             "hardly broken",
             &[
-                ("drive", -22.00, -17.00),
+                ("drive", -13.00, -9.00),
                 ("edge", -0.40, 0.00),
                 ("bright", -0.20, 0.20),
                 ("deep", 1.00, 3.00),
@@ -296,9 +296,9 @@ pub const SOUNDS: super::sounds::Sounds = &[
                 (
                     "a hard blow, then round",
                     &[
-                        ("knock", 3.00, 4.00),
+                        ("knock", 2.20, 3.00),
                         ("drop", 10.00, 18.00),
-                        ("bright", 0.60, 1.00),
+                        ("bright", -0.20, 0.10),
                         ("deep", -1.00, 1.00),
                     ],
                 ),
@@ -392,8 +392,8 @@ pub const SOUNDS: super::sounds::Sounds = &[
                 (
                     "a clean sine",
                     &[
-                        ("drive", -14.00, -10.00),
-                        ("deep", -4.00, -2.00),
+                        ("drive", -9.00, -6.00),
+                        ("deep", -3.00, -1.00),
                         ("bright", 0.00, 0.30),
                     ],
                 ),
@@ -552,6 +552,8 @@ impl Family for Eights {
 /// `UNEVEN`, `WEIGHT`, `TUNE`.
 const PLAYED: [f32; 8] = [0.0, 0.0, 0.0, 0.0, -1.0, 0.0, 1.0, 1.0];
 const BUILT: [f32; 9] = [1.0, 1.0, 1.0, 1.0, 1.0, 0.0, 0.0, 0.0, 0.0];
+/// The drive (dB) from which on more of it makes an 808 no louder.
+const FULL: f32 = 25.0;
 /// Octaves the top moves at the most.
 const BRIGHTER: f32 = 1.5;
 
@@ -590,10 +592,12 @@ impl EightPlayer {
         self.bass.push(self.pitch + tune);
         // (What each makes it louder by, measured over all seven rows: taken
         // back, so that a sound may be drawn and the mix stands.)
-        let louder = 0.36 * drive + 0.5 * weight - 0.9 * bright + 2.6 * octave
+        // (Driven as far as that it is full: further is squarer and no louder.)
+        let driven = (own.drive + drive).min(FULL) - own.drive.min(FULL);
+        let louder = 0.36 * driven + 0.5 * weight - 0.9 * bright + 3.2 * octave
             - 1.6 * hold
             - 2.0 * knee
-            - 0.4 * (click - 1.0);
+            - 0.1 * (click - 1.0);
         self.bass.set(Tone808 {
             ring: own.ring * ring,
             stop: own.stop * release,

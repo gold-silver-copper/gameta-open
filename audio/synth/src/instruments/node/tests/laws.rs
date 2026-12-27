@@ -595,8 +595,9 @@ pub(super) fn voices_laws<F: Listed>(row: F, name: &str) -> BTreeSet<&'static st
         // (Each kind of hit in turn, until one is moved: a vibrato is sung
         // on a sung note only.)
         // (Either end of its range: the one farther from its default
-        // first; a filter already open does not open further.)
-        let moves = ends.iter().any(|&v| {
+        // first; a filter already open does not open further. And the least a page
+        // says: what is drawn already is heard to go in.)
+        let moves = ends.into_iter().chain([p.least]).any(|v| {
             let set = |s: &mut SongBuilder, n: NodeRef<F>, held: Note<F>| {
                 if p.scope == Scope::Node {
                     bind_any(s, n, i, &[(Beat::ZERO, v)]);
