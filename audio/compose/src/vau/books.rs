@@ -295,9 +295,20 @@ pub(super) fn hired(song: &Node, page: &[Node]) -> Node {
 /// The page a book wrote, as it is read: who never plays is not on it, whoever
 /// does has a sound of their own, and what is written has time in its metre.
 pub(super) fn finished(written: &Node, song: Song) -> Result<String, Fault> {
+    let t = std::time::Instant::now();
     let all = written.list().and_then(|l| l.get(1..)).unwrap_or_default();
     let all: Vec<Node> = all.iter().map(|n| hired(n, all)).collect();
-    Ok(page(&super::metre::fitted(dressed(&all, song)?)))
+    super::phase(3, t);
+    let t = std::time::Instant::now();
+    let all = dressed(&all, song)?;
+    super::phase(4, t);
+    let t = std::time::Instant::now();
+    let all = super::metre::fitted(all);
+    super::phase(5, t);
+    let t = std::time::Instant::now();
+    let text = page(&all);
+    super::phase(6, t);
+    Ok(text)
 }
 
 /// The page of song `number` of a genre, as its book writes it.
@@ -346,15 +357,22 @@ pub(super) fn written(
         names: Rc::new(Names::default()),
         world: Rc::new(World::default()),
     };
+    let t = std::time::Instant::now();
     ev.learn(super::WORDS, &here).map_err(told)?;
+    super::phase(0, t);
+    let t = std::time::Instant::now();
     ev.text(&book, &text, &here).map_err(told)?;
+    super::phase(1, t);
     let own = here.names.get(WHOLE).is_some();
     let call = format!("({})", if own { WHOLE } else { "write" });
     let call: Vec<Node> = read(&book, &call).map_err(told)?;
     let Some(call) = call.first() else {
         return Err("no call to write".into());
     };
-    match ev.eval(call, &here).map_err(told)? {
+    let t = std::time::Instant::now();
+    let made = ev.eval(call, &here).map_err(told)?;
+    super::phase(2, t);
+    match made {
         Value::Code(c) => {
             let song = Song {
                 book: ev.book,
