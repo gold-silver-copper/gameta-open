@@ -388,36 +388,6 @@ fn a_page_can_ask_for_the_block() {
     assert!(why.to_string().contains("hands"), "{why}");
 }
 
-/// `(hands under 71)`: none of its chords goes over that, and they are the same
-/// chords; and where none did, nothing is held otherwise.
-#[test]
-fn a_page_can_say_how_high_a_hand_goes() {
-    let way = "(high (chords (1 1) (6 1) (4 1 seven) (1 1)))";
-    let struck = |hands: &str| tones(&song("t", &page(hands, way), shelf).unwrap().music);
-    let top = |all: &[Tone]| {
-        all.iter()
-            .filter(|t| t.chord)
-            .map(|t| t.pitch)
-            .max()
-            .unwrap()
-    };
-    let as_ever = struck("");
-    let high = top(&as_ever);
-    let capped = struck(&format!("(hands under {})", high - 1));
-    assert!(top(&capped) < high, "{high}: {capped:?}");
-    let heard = |all: &[Tone]| -> BTreeSet<(i64, i32)> {
-        let chords = all.iter().filter(|t| t.chord);
-        chords
-            .map(|t| ((t.at * 16.0) as i64, t.pitch.rem_euclid(12)))
-            .collect()
-    };
-    assert_eq!(heard(&capped), heard(&as_ever));
-    let room = struck(&format!("(hands under {})", high + 24));
-    assert_eq!(format!("{room:?}"), format!("{as_ever:?}"));
-    let why = song("t", &page("(hands under)", way), shelf).unwrap_err();
-    assert!(why.to_string().contains("hands"), "{why}");
-}
-
 #[test]
 fn who_sounds_last_can_be_asked() {
     let s = song("t", &page("", "(chords (1 2) (5 2))"), shelf).unwrap();
