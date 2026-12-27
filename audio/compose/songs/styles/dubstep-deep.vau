@@ -207,7 +207,6 @@
       (hall ,(pick 2.6 3.4 4.2) 1.2)
       (press ,(pick 1 0.5 1.5) ,(pick 0.1 0.17 0.25))
       ,(a-world)
-      ; (`voice 0`: as whoever it is, and nobody harsher, until that is wanted.)
       ; (Whoever can play it, but for some one hears a reason against: `bending`.)
       (players
         (drums ,(pick 'tight-kit 'metal-kit 'kit 'tr909 'tr808 'garage-kit 'studio-kit) (level ,(between 9 11)) ,(some-skins) (room ,(between -14 -8)))
