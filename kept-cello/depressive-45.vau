@@ -1,0 +1,102 @@
+; depressive: a lament that is forgotten, note by note
+(use "black-metal-depressive")
+
+(phrase motif (seq
+  (tune (10 5/2) (9 1/2 joined) (8 1 joined (slide (lingers theme 1 0 0.41))))
+  (tune (8 5/2) (7 1/2 joined) (6 1 joined (slide (lingers theme 2 0.17 0.41))))
+  (tune (5 5/2) (4 1/2 joined) (3 1 joined (slide (lingers theme 3 0 0.41))))
+  (tune (7 3) (6 1 joined (slide (lingers theme 4 0.17 0.41))))
+  (tune (8 5/2) (7 1/2 joined) (6 1 joined (slide (lingers theme 5 0 0.41))))
+  (tune (5 5/2) (4 1/2 joined) (3 1 joined (slide (lingers theme 6 0.17 0.41))))
+  (tune (5 3) (4 1 joined (slide (lingers theme 7 0 0.41)))) (tune (1 4))))
+(phrase theme motif)
+(phrase way (chords (6 2) (3 2) (1 2) (1 2)))
+(phrase line motif)
+(phrase loss (then (in-bar 4 one-note) (in-bar 6 one-note)))
+(phrase wrist (join "Xxxx" "Xxxx" "x-xx" "Xxxx"))
+(phrase sung (pulse wrist (free theme)))
+(phrase shade (pulse wrist (free line)))
+(phrase tremolo (pulse wrist (free (fifths (low (low way))))))
+(phrase low-end (pulse (heavy wrist) (low (low (low (free (led way)))))))
+(phrase fingers (tune (^1 1/2) (^3 1/2) (^5 1/2) (^8 1/2) (^5 1/2) (^3 3/2)))
+(phrase leaning (shape (0.7 1.1) (1.1 1.4) 1.4 (1.3 0.7)))
+(phrase rocking (shape 0.3 (0.3 1.4) 1.4 (1.4 0.4)))
+(phrase pressing (shape (1.1 1.5) (1.5 1.8) 1.8 (1.8 1.2)))
+(phrase shaking (shape (0.6 1.4) (1.4 2) 2 (2 1.2)))
+(phrase beat (grid (kick (heavy wrist)) (snare (halving wrist)) (hats "x-x-")))
+(phrase spill
+  (grid (snare "--------x-x-xxxx") (tom2 "--x---x---------") (tom3 "---x------x---xx")))
+(phrase lament (section 8 quiet 0.52 (over way)
+  (drums (loop (eight beat spill)))
+  (guitars (loud -5/2 (loop tremolo)))
+  (bass (loop low-end))
+  (upper (loop (low fingers)))
+  (bow (loop (shaped bow-force leaning (shaped vibrato rocking (low (free theme))))))))
+(phrase grief (section 8 full 0.87 (over way)
+  (drums (loop (eight beat spill)))
+  (guitars (loop sung))
+  (bass (loop low-end))
+  (held (loop (low way)))))
+(phrase hollow (section 8 still 0.28 (over way)
+  (upper (loop (low fingers)))
+  (held (loop (low way)))
+  (bow
+    (loop
+      (far
+        (shaped bow-place (shape -0.6)
+          (shaped vibrato (shape 0 0 (0 0.8) 0.8) (low (free theme)))))))))
+
+(song ember-hymn
+  (style depressive) (bpm 77) (key c# minor) (seed 1986) (hall 13/2 1.8) (press 3 0.3)
+  (tether 0.92 0.28) (meter 1) (slows 1) (world (varied 1/2) (loose 0.7) (moving 0.4))
+  (players (drums kit (level 4) (skins -2 2 0 0) (feet 2) (room -10))
+    (guitars guitar (level 4) (room -10))
+    (wall scooped (level -2) (pan 0.45) (room -14))
+    (mate thall (level -1) (pan -0.45) (room -14)) (bass bassgtr (level 4) (room -16))
+    (bow cello (level 5) (room -7) (echo -17))
+    (upper grand (level -2) (pan 0.05) (room -2)) (held pipe-pad (level -5) (room -4)))
+  ; (A cello is alone with it at first in every other song that has one.)
+  (section 4 open 0.27 (over way)
+    (bow (loop (shaped bow-force leaning (shaped vibrato rocking (low (free theme)))))))
+  ; 1 three falls, each from lower, and a clean guitar between them; 2 it storms
+  ; at once, and is left with less each time; 3 the tune alone, then the wall,
+  ; and down; 4 two storms with a hollow between them, and a third that has
+  ; forgotten how; 5 it is forgotten in the middle of the storm, which goes on
+  ; without it; 6 quiet for long, one storm, and quieter still. (In the list
+  ; itself a remark would be counted as one of them.)
+  (rewrite beat (played-by kick treading) (played-by snare halving)) grief
+  (rewrite theme loss (moved-by -1)) (rewrite way (carried theme 5 2))
+  (rewrite beat (played-by kick heavy) (played-by snare halving))
+  (rewrite lament shorter) lament (rewrite loss further)
+  (rewrite theme loss (moved-by -1)) (rewrite way (carried theme 5 2))
+  (rewrite wrist in-eighths)
+  (rewrite beat (forgets hats) (played-by kick stepping) (played-by snare halving))
+  (rewrite grief (cooler 0.06) (joined-by (drums (loop beat)))
+    (joined-by
+      (bow
+        (loop (shaped bow-force leaning (shaped vibrato rocking (low (free theme)))))))
+    (joined-by (at 5 (rewrite beat (forgets snare) (played-by kick heavy)))))
+  grief (rewrite theme loss (moved-by -1)) (rewrite way (carried theme 5 2))
+  (rewrite fingers restrung) (rewrite hollow shorter) hollow
+  ; What is left of it, and next to nobody; then all of it at once, the
+  ; deepest: every note, every stroke, and a wall at either side.
+  (rewrite theme hollowed) (rewrite wrist slackened)
+  (section 4 still 0.31 (over way) (drums (loop beat)) (guitars (loop sung)))
+  (rewrite theme (back-to motif)) (rewrite way as-written)
+  (rewrite line (back-to theme) (countering way)) (rewrite wrist as-written)
+  (rewrite beat as-written (played-by kick treading) (played-by snare blasted))
+  (rewrite grief the-finale (left-by at) (joined-by (drums (loop (eight beat spill))))
+    (joined-by (guitars (loud -3 (loop sung))))
+    (joined-by (wall (loud -3 (loop shade)))) (joined-by (mate (loud -3 (loop shade))))
+    (joined-by
+      (bow
+        (loop (shaped bow-force pressing (shaped vibrato shaking (low (free theme)))))))
+    longer (joined-by (at 9 (rewrite line (back-to theme) (beneath way)))))
+  grief
+  (section 8 close 0.32 (over (chords (6 2) (3 2) (1 2) (1 2)))
+    (bow
+      (leave 4
+        (loop
+          (far
+            (shaped bow-place (shape -0.6)
+              (shaped vibrato (shape 0 0 (0 0.8) 0.8) (low (free theme))))))))))
