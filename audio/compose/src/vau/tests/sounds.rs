@@ -1749,6 +1749,35 @@ fn an_old_echo_is_let_go() {
     assert!(gone < goes_on - 30.0, "{gone:.1}, {goes_on:.1}");
 }
 
+/// A song that is over is over, however long the echo its page has asked for: of the song,
+/// of its last scene or of a player's own. It is heard at the end, and then let go.
+#[test]
+fn a_long_echo_ends_with_its_song() {
+    for (song, scene, own) in [
+        ("(echoes 1 0.85)", "", ""),
+        ("", "(echoes 1 0.85)", ""),
+        ("", "", "(echoes 1 0.85)"),
+    ] {
+        let page = format!(
+            "(song t (bpm 120) (key d minor) {song} (players (drums tr808 (echo 0) (room -60) {own}))
+             (section 2 full {scene} (drums (grid (snare \"--------|----X---\")))))"
+        );
+        let audio = render(&piece_of("test", 0, page).unwrap().score, 4.5).unwrap();
+        // (It ends at 4 s; a beat is half a second.)
+        let power = |from: f64| {
+            let at = (from * f64::from(RATE)) as usize;
+            let some = &audio[2 * at..2 * (at + RATE as usize / 2)];
+            let power = some.iter().map(|x| f64::from(*x).powi(2)).sum::<f64>();
+            10.0 * (power / some.len() as f64 + 1e-12).log10()
+        };
+        let (at_the_end, after) = (power(4.0), power(7.75));
+        println!("{song}{scene}{own}: {at_the_end:.1} dB as it ends, {after:.1} two bars later");
+        assert!(at_the_end > -50.0, "{at_the_end:.1}");
+        // (Of itself it would have lost some 30 by then.)
+        assert!(after < at_the_end - 45.0, "{at_the_end:.1} {after:.1}");
+    }
+}
+
 /// What a scene says of itself is no player: an edit of its form leaves it as it is,
 /// and does not count it among who is there.
 #[test]
