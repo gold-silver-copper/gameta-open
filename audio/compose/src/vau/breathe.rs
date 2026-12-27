@@ -211,12 +211,12 @@ fn longest(places: &[Place], total: f64, taken: &[usize]) -> f64 {
         .fold(0.0, f64::max)
 }
 
-fn beats(q: Q) -> f64 {
+pub(super) fn beats(q: Q) -> f64 {
     4.0 * q.to_f64()
 }
 
 /// Beats as a time, to a 3840th of a bar.
-fn time(b: f64) -> Q {
+pub(super) fn time(b: f64) -> Q {
     let n = (b / 4.0 * 3840.0).round() as i64;
     Q::sixteenths(n).over(Q::bars(240)).unwrap_or(Q::ZERO)
 }

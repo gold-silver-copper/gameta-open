@@ -6,8 +6,8 @@
 //! and about as loud, so that whatever is drawn from it can stay as it is.
 
 use super::{
-    band, blown, cello, clavinet, eight, gabber, guitar, harpsichord, kit, organ, pad, piano,
-    riser, struck, sung, tines, tonewheels, wobble,
+    band, blown, cello, chip, clavinet, eight, gabber, guitar, harpsichord, kit, modelled, organ,
+    pad, piano, played, riser, struck, sung, synth, tines, tonewheels, wobble,
 };
 
 /// Words an instrument turns, each from one number to the other, together: bright
@@ -32,18 +32,22 @@ const FAMILIES: &[Sounds] = &[
     band::SOUNDS,
     blown::SOUNDS,
     cello::SOUNDS,
+    chip::SOUNDS,
     clavinet::SOUNDS,
     eight::SOUNDS,
     gabber::SOUNDS,
     guitar::SOUNDS,
     harpsichord::SOUNDS,
     kit::SOUNDS,
+    modelled::SOUNDS,
     organ::SOUNDS,
     pad::SOUNDS,
     piano::SOUNDS,
+    played::SOUNDS,
     riser::SOUNDS,
     struck::SOUNDS,
     sung::SOUNDS,
+    synth::SOUNDS,
     tines::SOUNDS,
     tonewheels::SOUNDS,
     wobble::SOUNDS,
