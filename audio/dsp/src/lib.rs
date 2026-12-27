@@ -59,7 +59,7 @@ pub mod wobble;
 
 pub use amp::{Amp, Cab, Triodes};
 pub use bass808::{Bass808, Tone808};
-pub use brass::{Brass, Breath, Patch as BrassPatch, Turns as BrassTurns};
+pub use brass::{Brass, Patch as BrassPatch, Turns as BrassTurns};
 pub use cello::Bowing;
 pub use chorus::{Chorus, Ensemble, Phaser, Rotary};
 pub use clavinet::{Blow as ClavinetBlow, Clavinet, Panel};
@@ -106,7 +106,8 @@ pub use tines::{Press as TinePress, Setup as TineSetup, Tines, Tremolo};
 pub use tonewheels::{Drawn as Drawbars, Tonewheels};
 pub use truepeak::TruePeak;
 pub use width::{Crush, Send, Utility, Width, WidthDry};
-pub use wind::{Bore, Breath as Blowing, Mouth, Patch as WindPatch, Wind};
+pub use tube::Breath;
+pub use wind::{Bore, Mouth, Patch as WindPatch, Wind};
 pub use wobble::{Mouth as Wobbling, Patch as WobblePatch, Wobble};
 
 /// The name a note is given as it is played, by which it is bent or

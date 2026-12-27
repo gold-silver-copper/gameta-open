@@ -83,7 +83,7 @@ use crate::noise::White;
 use crate::part::Part as _;
 use crate::ring::Ring;
 use crate::smooth::coef;
-use crate::tube::{self, C, lag, pole};
+use crate::tube::{self, Breath, C, lag, pole};
 
 /// Players (a mouth and a tube each) an instrument has: the notes it
 /// sounds at once.
@@ -326,18 +326,6 @@ impl Patch {
     fn reed(&self) -> bool {
         matches!(self.mouth, Mouth::Reed { .. })
     }
-}
-
-/// What the player does for a note.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Breath {
-    /// Tongued, blown for as long as the note lasts, then stopped.
-    Long,
-    /// Tongued and short, however long the note is written.
-    Staccato,
-    /// Not tongued: the breath of the note before goes on and the
-    /// fingers move. With nobody sounding, a long note.
-    Slur,
 }
 
 /// What the instrument shares across all its players.
@@ -1086,4 +1074,3 @@ crate::restore_fields!(Player {
 crate::restore_copy!(Patch);
 crate::restore_copy!(Shop);
 crate::restore_copy!(Tube);
-crate::restore_copy!(Breath);

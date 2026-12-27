@@ -17,7 +17,7 @@ const FAMILY: [WindPatch; 6] = [CLARINET, OBOE, CHANTER, FLUTE, BANSURI, NEY];
 const BLOWN: [WindPatch; 5] = [CLARINET, OBOE, FLUTE, BANSURI, NEY];
 
 /// `seconds` of a note of MIDI `note` held `held` seconds.
-fn note(patch: WindPatch, how: Blowing, note: f32, vel: f32, held: f32, seconds: f32) -> Vec<f32> {
+fn note(patch: WindPatch, how: Breath, note: f32, vel: f32, held: f32, seconds: f32) -> Vec<f32> {
     let mut wind = Wind::new(R, patch, 7);
     wind.play(how, hz(note), vel, (held * R) as u64);
     take((seconds * R) as usize, || wind.run())
@@ -98,7 +98,7 @@ fn the_six_have_their_ranges_and_their_registers() {
         assert_eq!(patch.range(), range);
         // A note it does not reach is not played.
         for out in [range.0 - 1.0, range.1 + 1.0] {
-            let x = note(*patch, Blowing::Long, out, 0.7, 0.4, 0.4);
+            let x = note(*patch, Breath::Long, out, 0.7, 0.4, 0.4);
             assert_eq!(rms(&x), 0.0, "{range:?}: {out}");
         }
     }
@@ -121,7 +121,7 @@ fn a_note_speaks_is_in_tune_and_holds_its_level() {
         // (Every note of a chanter: it has few.)
         for n in notes(patch, if patch.bag { 1 } else { 2 }) {
             for vel in [0.0, 0.5, 1.0] {
-                let x = note(*patch, Blowing::Long, n, vel, 1.0, 1.0);
+                let x = note(*patch, Breath::Long, n, vel, 1.0, 1.0);
                 let off = cents(span(&x, 0.6, 1.0), hz(n));
                 assert!(
                     off.abs() < 5.0,
@@ -147,7 +147,7 @@ fn a_note_speaks_is_in_tune_and_holds_its_level() {
 fn a_cylinders_reed_gives_the_odd_harmonics_and_a_cones_all() {
     for n in (50..=62).step_by(2).map(|n| n as f32) {
         for vel in [0.0, 0.3, 0.6, 1.0] {
-            let x = note(CLARINET, Blowing::Long, n, vel, 1.0, 1.0);
+            let x = note(CLARINET, Breath::Long, n, vel, 1.0, 1.0);
             let s = span(&x, 0.6, 1.0);
             let h = [1.0, 2.0, 3.0, 4.0, 5.0].map(|k| harmonic(s, hz(n), k));
             // The even ones 14 dB under the note however it is blown;
@@ -162,7 +162,7 @@ fn a_cylinders_reed_gives_the_odd_harmonics_and_a_cones_all() {
     for patch in [OBOE, CHANTER] {
         let (low, _) = patch.range();
         for n in [low, low + 4.0, low + 8.0] {
-            let x = note(patch, Blowing::Long, n, 0.5, 1.0, 1.0);
+            let x = note(patch, Breath::Long, n, 0.5, 1.0, 1.0);
             let s = span(&x, 0.6, 1.0);
             let (first, second) = (harmonic(s, hz(n), 1.0), harmonic(s, hz(n), 2.0));
             let third = harmonic(s, hz(n), 3.0);
@@ -183,7 +183,7 @@ fn a_clarinet_overblows_a_twelfth() {
     for (patch, n, under) in [(CLARINET, 76.0, 19.0), (CLARINET, 80.0, 19.0)] {
         assert_eq!(patch.resonance(n), 2);
         let shut = WindPatch { vent: 1.0, ..patch };
-        let x = note(shut, Blowing::Long, n, 0.3, 1.5, 1.5);
+        let x = note(shut, Breath::Long, n, 0.3, 1.5, 1.5);
         let s = span(&x, 1.0, 1.5);
         let lower = hz(n - under);
         let heard = loudest(s, R, lower * 0.7, hz(n) * 1.3);
@@ -193,7 +193,7 @@ fn a_clarinet_overblows_a_twelfth() {
             "note {n} with its vent shut: {heard} Hz, {off} cents from {lower}"
         );
         // With the vent open it is the note.
-        let open = note(patch, Blowing::Long, n, 0.3, 1.5, 1.5);
+        let open = note(patch, Breath::Long, n, 0.3, 1.5, 1.5);
         let heard = loudest(span(&open, 1.0, 1.5), R, lower * 0.7, hz(n) * 1.3);
         assert!((heard / hz(n)).log2().abs() < 0.01, "note {n}: {heard} Hz");
     }
@@ -234,7 +234,7 @@ fn louder_is_louder_and_brighter_at_every_step() {
     for (which, patch) in BLOWN.iter().enumerate() {
         for n in notes(patch, 3) {
             let steps = [0.0, 0.2, 0.4, 0.6, 0.8, 1.0].map(|vel| {
-                let x = note(*patch, Blowing::Long, n, vel, 1.0, 1.0);
+                let x = note(*patch, Breath::Long, n, vel, 1.0, 1.0);
                 (level(&x, 0.6, 1.0), bright(span(&x, 0.6, 1.0), hz(n)))
             });
             for pair in steps.windows(2) {
@@ -259,12 +259,12 @@ fn louder_is_louder_and_brighter_at_every_step() {
 #[test]
 fn a_flute_is_nearly_a_sine_played_softly_and_has_its_breath_in_it() {
     let f = hz(62.0);
-    let soft = note(FLUTE, Blowing::Long, 62.0, 0.0, 1.0, 1.0);
+    let soft = note(FLUTE, Breath::Long, 62.0, 0.0, 1.0, 1.0);
     let s = span(&soft, 0.6, 1.0);
     let others: f32 = (2..=12).map(|k| tone(s, R, f * k as f32).powi(2)).sum();
     let share = tone(s, R, f).powi(2) / (tone(s, R, f).powi(2) + others);
     assert!(share > 0.75, "the note is {share} of a soft low flute");
-    let hard = note(FLUTE, Blowing::Long, 62.0, 1.0, 1.0, 1.0);
+    let hard = note(FLUTE, Breath::Long, 62.0, 1.0, 1.0, 1.0);
     let h = span(&hard, 0.6, 1.0);
     assert!(
         bright(h, f) > bright(s, f) + 0.15,
@@ -275,7 +275,7 @@ fn a_flute_is_nearly_a_sine_played_softly_and_has_its_breath_in_it() {
     assert!(harmonic(h, f, 2.0) > harmonic(h, f, 1.0) - 12.0);
     // The noise between the harmonics, against the note's own level.
     let between = |patch: WindPatch, n: f32| {
-        let x = note(patch, Blowing::Long, n, 0.5, 1.0, 1.0);
+        let x = note(patch, Breath::Long, n, 0.5, 1.0, 1.0);
         let s = span(&x, 0.5, 1.0);
         let noise: f32 = (1..=12)
             .map(|k| at(s, hz(n) * (k as f32 + 0.5)).powi(2))
@@ -325,7 +325,7 @@ fn a_line_is_even_from_note_to_note() {
         let mut levels: Vec<(f32, f32)> = notes(patch, 1)
             .map(|n| {
                 (
-                    level(&note(*patch, Blowing::Long, n, 0.6, 0.8, 0.8), 0.5, 0.8),
+                    level(&note(*patch, Breath::Long, n, 0.6, 0.8, 0.8), 0.5, 0.8),
                     n,
                 )
             })
@@ -344,8 +344,8 @@ fn a_line_is_even_from_note_to_note() {
 fn a_short_note_is_over_while_a_long_one_is_blown() {
     for (which, patch) in BLOWN.iter().enumerate() {
         for n in [patch.range().0, middle(patch)] {
-            let long = note(*patch, Blowing::Long, n, 0.6, 1.0, 1.0);
-            let short = note(*patch, Blowing::Staccato, n, 0.6, 1.0, 1.0);
+            let long = note(*patch, Breath::Long, n, 0.6, 1.0, 1.0);
+            let short = note(*patch, Breath::Staccato, n, 0.6, 1.0, 1.0);
             let held = level(&long, 0.6, 1.0);
             // It has spoken (the lowest note too) and it is over.
             let (most, _) = swing(&short, 0.0, 0.2, 0.01);
@@ -366,9 +366,9 @@ fn a_short_note_is_over_while_a_long_one_is_blown() {
 /// Two notes, the second a major second up half a second in, `how`:
 /// the least a hundredth of a second gets across the join against the
 /// level before it, and how far off the second note is.
-fn joined(patch: WindPatch, n: f32, how: Blowing) -> (f32, f32) {
+fn joined(patch: WindPatch, n: f32, how: Breath) -> (f32, f32) {
     let mut wind = Wind::new(R, patch, 7);
-    wind.play(Blowing::Long, hz(n), 0.6, (0.5 * R) as u64);
+    wind.play(Breath::Long, hz(n), 0.6, (0.5 * R) as u64);
     let mut x = take((0.5 * R) as usize, || wind.run());
     wind.play(how, hz(n + 2.0), 0.6, (0.6 * R) as u64);
     x.extend(take((0.6 * R) as usize, || wind.run()));
@@ -385,8 +385,8 @@ fn joined(patch: WindPatch, n: f32, how: Blowing) -> (f32, f32) {
 fn a_slur_is_one_breath_and_a_tongued_note_a_new_one() {
     for (which, patch) in BLOWN.iter().enumerate() {
         let n = patch.range().0 + 3.0;
-        let (slurred, off) = joined(*patch, n, Blowing::Slur);
-        let (tongued, _) = joined(*patch, n, Blowing::Long);
+        let (slurred, off) = joined(*patch, n, Breath::Slur);
+        let (tongued, _) = joined(*patch, n, Breath::Long);
         assert!(off.abs() < 5.0, "{which}: {off} cents after a slur");
         assert!(slurred > -9.0, "{which}: a slur dips {slurred} dB");
         assert!(
@@ -395,8 +395,8 @@ fn a_slur_is_one_breath_and_a_tongued_note_a_new_one() {
         );
     }
     // A slur with nobody sounding is a tongued note.
-    let alone = note(FLUTE, Blowing::Slur, 72.0, 0.6, 0.6, 0.6);
-    let plain = note(FLUTE, Blowing::Long, 72.0, 0.6, 0.6, 0.6);
+    let alone = note(FLUTE, Breath::Slur, 72.0, 0.6, 0.6, 0.6);
+    let plain = note(FLUTE, Breath::Long, 72.0, 0.6, 0.6, 0.6);
     assert_eq!(alone, plain);
 }
 
@@ -405,10 +405,10 @@ fn a_slur_is_one_breath_and_a_tongued_note_a_new_one() {
 /// for the next to take it up (0.3 s; then the piper stops the bag).
 #[test]
 fn a_chanter_is_blown_from_its_bag() {
-    let soft = note(CHANTER, Blowing::Long, 72.0, 0.0, 1.0, 1.0);
-    let hard = note(CHANTER, Blowing::Long, 72.0, 1.0, 1.0, 1.0);
+    let soft = note(CHANTER, Breath::Long, 72.0, 0.0, 1.0, 1.0);
+    let hard = note(CHANTER, Breath::Long, 72.0, 1.0, 1.0, 1.0);
     assert_eq!(soft, hard);
-    for how in [Blowing::Long, Blowing::Staccato, Blowing::Slur] {
+    for how in [Breath::Long, Breath::Staccato, Breath::Slur] {
         let (dip, off) = joined(CHANTER, 72.0, how);
         assert!(
             dip > -3.0 && off.abs() < 5.0,
@@ -416,30 +416,30 @@ fn a_chanter_is_blown_from_its_bag() {
         );
     }
     let held = level(&soft, 0.6, 1.0);
-    let x = note(CHANTER, Blowing::Long, 72.0, 0.7, 0.5, 1.5);
+    let x = note(CHANTER, Breath::Long, 72.0, 0.7, 0.5, 1.5);
     let after = level(&x, 0.6, 0.7);
     assert!(
         after > held - 1.0,
         "{after} dB a tenth of a second after, of {held}"
     );
     assert!(level(&x, 1.0, 1.5) < held - 50.0);
-    let reed = note(OBOE, Blowing::Long, 72.0, 0.7, 0.5, 1.5);
+    let reed = note(OBOE, Breath::Long, 72.0, 0.7, 0.5, 1.5);
     assert!(level(&reed, 0.6, 0.7) < level(&reed, 0.2, 0.5) - 50.0);
     // A chanter is one voice: of two notes asked at once, on a pipe
     // that does not sound yet, the second is the one that sounds.
     let mut pipe = Wind::new(R, CHANTER, 7);
-    pipe.play(Blowing::Long, hz(69.0), 0.7, R as u64);
-    pipe.play(Blowing::Long, hz(74.0), 0.7, R as u64);
+    pipe.play(Breath::Long, hz(69.0), 0.7, R as u64);
+    pipe.play(Breath::Long, hz(74.0), 0.7, R as u64);
     let both = take(R as usize, || pipe.run());
     let s = span(&both, 0.5, 1.0);
     assert!(
         at(s, hz(69.0)) < 0.02 * at(s, hz(74.0)),
         "two notes on one chanter"
     );
-    assert_eq!(both, note(CHANTER, Blowing::Long, 74.0, 0.7, 1.0, 1.0));
+    assert_eq!(both, note(CHANTER, Breath::Long, 74.0, 0.7, 1.0, 1.0));
     // Its breath is the bag's whatever the player asks.
-    let plain = note(CHANTER, Blowing::Long, 72.0, 0.7, 0.8, 1.0);
-    for how in [Blowing::Staccato, Blowing::Slur] {
+    let plain = note(CHANTER, Breath::Long, 72.0, 0.7, 0.8, 1.0);
+    for how in [Breath::Staccato, Breath::Slur] {
         assert_eq!(note(CHANTER, how, 72.0, 0.7, 0.8, 1.0), plain, "{how:?}");
     }
 }
@@ -452,11 +452,11 @@ fn eight_notes_sound_at_once_and_a_choke_stops_them() {
     for patch in [CLARINET, FLUTE] {
         let mut wind = Wind::new(R, patch, 3);
         for n in chord {
-            wind.play(Blowing::Long, hz(n), 0.6, (2.0 * R) as u64);
+            wind.play(Breath::Long, hz(n), 0.6, (2.0 * R) as u64);
         }
         let x = take(R as usize, || wind.run());
         for n in chord {
-            let alone = note(patch, Blowing::Long, n, 0.6, 1.0, 1.0);
+            let alone = note(patch, Breath::Long, n, 0.6, 1.0, 1.0);
             let (here, there) = (
                 harmonic(span(&x, 0.5, 1.0), hz(n), 1.0),
                 harmonic(span(&alone, 0.5, 1.0), hz(n), 1.0),
@@ -481,9 +481,9 @@ fn a_note_played_again_is_tongued_again() {
     for patch in [CLARINET, OBOE, FLUTE] {
         let n = middle(&patch);
         let mut wind = Wind::new(R, patch, 7);
-        wind.play(Blowing::Long, hz(n), 0.6, R as u64);
+        wind.play(Breath::Long, hz(n), 0.6, R as u64);
         let mut x = take((0.5 * R) as usize, || wind.run());
-        wind.play(Blowing::Long, hz(n), 0.6, R as u64);
+        wind.play(Breath::Long, hz(n), 0.6, R as u64);
         x.extend(take((0.6 * R) as usize, || wind.run()));
         let (_, least) = swing(&x, 0.48, 0.62, 0.01);
         let before = level(&x, 0.3, 0.45);
@@ -506,8 +506,8 @@ fn a_quick_note_speaks_and_is_its_pitch() {
         // longest.)
         let low = patch.range().0.max(58.0) as i32;
         for n in (low..low + 4).chain((62..=84).step_by(2)).map(|n| n as f32) {
-            let x = note(*patch, Blowing::Long, n, 0.4, 0.14, 0.3);
-            let held = level(&note(*patch, Blowing::Long, n, 0.4, 1.0, 1.0), 0.6, 1.0);
+            let x = note(*patch, Breath::Long, n, 0.4, 0.14, 0.3);
+            let held = level(&note(*patch, Breath::Long, n, 0.4, 1.0, 1.0), 0.6, 1.0);
             let (most, _) = swing(&x, 0.04, 0.16, 0.01);
             assert!(
                 most > held - 6.0,
@@ -526,7 +526,7 @@ fn a_quick_note_speaks_and_is_its_pitch() {
 fn the_same_seed_is_the_same_sound_at_any_rate_and_nonsense_stays_finite() {
     let sound = |seed: u32| {
         let mut wind = Wind::new(R, NEY, seed);
-        wind.play(Blowing::Long, hz(69.0), 0.7, 20_000);
+        wind.play(Breath::Long, hz(69.0), 0.7, 20_000);
         take(20_000, || wind.run())
     };
     assert_eq!(sound(5), sound(5));
@@ -540,7 +540,7 @@ fn the_same_seed_is_the_same_sound_at_any_rate_and_nonsense_stays_finite() {
             (FLUTE, 80.0),
         ] {
             let mut wind = Wind::new(rate, patch, 1);
-            wind.play(Blowing::Long, hz(n), 0.6, rate as u64);
+            wind.play(Breath::Long, hz(n), 0.6, rate as u64);
             let x = take(rate as usize, || wind.run());
             let s = &x[(0.6 * rate) as usize..];
             let off = 1200.0 * (loudest(s, rate, hz(n) * 0.8, hz(n) * 1.25) / hz(n)).log2();
@@ -556,14 +556,14 @@ fn the_same_seed_is_the_same_sound_at_any_rate_and_nonsense_stays_finite() {
         for patch in FAMILY {
             let mut wind = Wind::new(rate, patch, 1);
             let (low, _) = patch.range();
-            wind.play(Blowing::Slur, hz(low + 3.0), f32::NAN, u64::MAX);
-            wind.play(Blowing::Long, f32::NAN, 0.5, 100);
-            wind.play(Blowing::Long, f32::INFINITY, 0.5, 100);
-            wind.play(Blowing::Staccato, -440.0, 2.0, 0);
-            wind.play(Blowing::Long, hz(low + 5.0), -3.0, 0);
+            wind.play(Breath::Slur, hz(low + 3.0), f32::NAN, u64::MAX);
+            wind.play(Breath::Long, f32::NAN, 0.5, 100);
+            wind.play(Breath::Long, f32::INFINITY, 0.5, 100);
+            wind.play(Breath::Staccato, -440.0, 2.0, 0);
+            wind.play(Breath::Long, hz(low + 5.0), -3.0, 0);
             wind.choke();
-            wind.play(Blowing::Slur, hz(low + 7.0), 9.0, u64::MAX);
-            wind.play(Blowing::Long, hz(low + 8.0), 1.0, u64::MAX);
+            wind.play(Breath::Slur, hz(low + 7.0), 9.0, u64::MAX);
+            wind.play(Breath::Long, hz(low + 8.0), 1.0, u64::MAX);
             assert!(
                 take(3000, || wind.run())
                     .iter()
@@ -580,14 +580,7 @@ fn walls_out_of_reason_still_let_the_tube_speak() {
     for walls in [f32::NAN, f32::NEG_INFINITY, f32::INFINITY] {
         for patch in [CLARINET, FLUTE] {
             let n = middle(&patch);
-            let x = note(
-                WindPatch { walls, ..patch },
-                Blowing::Long,
-                n,
-                0.6,
-                1.0,
-                1.0,
-            );
+            let x = note(WindPatch { walls, ..patch }, Breath::Long, n, 0.6, 1.0, 1.0);
             assert!(x.iter().all(|y| y.is_finite()), "{walls}: not finite");
             let db = level(&x, 0.5, 1.0);
             assert!(db > -35.0, "{walls}: {db} dB");
@@ -610,7 +603,7 @@ fn the_notes_at_a_registers_edge_speak_their_own_resonance() {
         for edge in edges.collect::<Vec<f32>>() {
             for n in [edge - 1.0, edge, edge + 1.0, edge + 2.0] {
                 for vel in [0.0, 1.0] {
-                    let x = note(*patch, Blowing::Long, n, vel, 1.0, 1.0);
+                    let x = note(*patch, Breath::Long, n, vel, 1.0, 1.0);
                     let off = cents(span(&x, 0.6, 1.0), hz(n));
                     assert!(
                         off.abs() < 5.0,
@@ -641,7 +634,7 @@ fn the_notes_at_a_registers_edge_speak_their_own_resonance() {
 fn a_flute_with_its_vent_shut_falls_towards_the_octave_under() {
     for n in [76.0, 80.0] {
         let shut = WindPatch { vent: 1.0, ..FLUTE };
-        let x = note(shut, Blowing::Long, n, 0.4, 1.5, 1.5);
+        let x = note(shut, Breath::Long, n, 0.4, 1.5, 1.5);
         let heard = loudest(span(&x, 1.0, 1.5), R, hz(n) * 0.4, hz(n) * 1.3);
         let off = 1200.0 * (heard / hz(n)).log2();
         assert!(
@@ -658,16 +651,16 @@ fn a_slur_after_a_choke_is_a_tongued_note() {
     for patch in [FLUTE, CLARINET, OBOE] {
         let n = middle(&patch);
         let mut wind = Wind::new(R, patch, 7);
-        wind.play(Blowing::Long, hz(n), 0.0, u64::MAX);
+        wind.play(Breath::Long, hz(n), 0.0, u64::MAX);
         wind.choke();
-        wind.play(Blowing::Slur, hz(n), 0.6, (0.5 * R) as u64);
+        wind.play(Breath::Slur, hz(n), 0.6, (0.5 * R) as u64);
         let slurred = take((0.5 * R) as usize, || wind.run());
-        assert_eq!(slurred, note(patch, Blowing::Long, n, 0.6, 0.5, 0.5));
+        assert_eq!(slurred, note(patch, Breath::Long, n, 0.6, 0.5, 0.5));
         // Two notes asked at once, the second a slur: nobody is
         // blowing yet, so both are tongued.
         let mut wind = Wind::new(R, patch, 7);
-        wind.play(Blowing::Long, hz(n), 0.6, (0.5 * R) as u64);
-        wind.play(Blowing::Slur, hz(n + 4.0), 0.6, (0.5 * R) as u64);
+        wind.play(Breath::Long, hz(n), 0.6, (0.5 * R) as u64);
+        wind.play(Breath::Slur, hz(n + 4.0), 0.6, (0.5 * R) as u64);
         let both = take((0.5 * R) as usize, || wind.run());
         let s = span(&both, 0.3, 0.5);
         assert!(at(s, hz(n)) > 0.01 && at(s, hz(n + 4.0)) > 0.01, "{n}");
@@ -681,8 +674,8 @@ fn a_slur_after_a_choke_is_a_tongued_note() {
 fn a_short_note_is_no_louder_and_its_player_is_done_when_it_is_over() {
     for (which, patch) in BLOWN.iter().enumerate() {
         let n = middle(patch);
-        let long = note(*patch, Blowing::Long, n, 0.6, 1.0, 1.0);
-        let short = note(*patch, Blowing::Staccato, n, 0.6, 10.0, 2.0);
+        let long = note(*patch, Breath::Long, n, 0.6, 1.0, 1.0);
+        let short = note(*patch, Breath::Staccato, n, 0.6, 10.0, 2.0);
         let (most, _) = swing(&short, 0.0, 0.3, 0.01);
         let (held, _) = swing(&long, 0.0, 1.0, 0.01);
         assert!(
@@ -715,7 +708,7 @@ fn edge(x: &[f32]) -> f32 {
 fn a_tongued_note_starts_with_a_chiff_or_a_chirp() {
     for (which, patch) in [FLUTE, BANSURI, NEY].iter().enumerate() {
         for n in [patch.range().0 + 5.0, middle(patch)] {
-            let tongued = note(*patch, Blowing::Long, n, 0.3, 1.0, 1.0);
+            let tongued = note(*patch, Breath::Long, n, 0.3, 1.0, 1.0);
             let (start, steady) = (
                 edge(span(&tongued, 0.0, 0.02)),
                 edge(span(&tongued, 0.6, 1.0)),
@@ -732,7 +725,7 @@ fn a_tongued_note_starts_with_a_chiff_or_a_chirp() {
         }
     }
     for n in [55.0, 60.0, 66.0] {
-        let tongued = note(CLARINET, Blowing::Long, n, 0.3, 1.0, 1.0);
+        let tongued = note(CLARINET, Breath::Long, n, 0.3, 1.0, 1.0);
         let (start, steady) = (
             edge(span(&tongued, 0.0, 0.04)),
             edge(span(&tongued, 0.6, 1.0)),
@@ -755,8 +748,8 @@ fn a_tongued_note_starts_with_a_chiff_or_a_chirp() {
 #[test]
 fn a_chanter_is_brighter_than_an_oboe() {
     for n in (67..=81).step_by(2).map(|n| n as f32) {
-        let chanter = note(CHANTER, Blowing::Long, n, 0.5, 1.0, 1.0);
-        let oboe = note(OBOE, Blowing::Long, n, 0.5, 1.0, 1.0);
+        let chanter = note(CHANTER, Breath::Long, n, 0.5, 1.0, 1.0);
+        let oboe = note(OBOE, Breath::Long, n, 0.5, 1.0, 1.0);
         let (c, o) = (
             bright(span(&chanter, 0.6, 1.0), hz(n)),
             bright(span(&oboe, 0.6, 1.0), hz(n)),
@@ -772,11 +765,11 @@ fn a_chanter_is_brighter_than_an_oboe() {
 #[test]
 fn a_consort_voice_has_its_upper_mids() {
     for (name, x) in [
-        ("flute", note(FLUTE, Blowing::Long, 72.0, 0.6, 1.5, 1.5)),
-        ("oboe", note(OBOE, Blowing::Long, 72.0, 0.6, 1.5, 1.5)),
+        ("flute", note(FLUTE, Breath::Long, 72.0, 0.6, 1.5, 1.5)),
+        ("oboe", note(OBOE, Breath::Long, 72.0, 0.6, 1.5, 1.5)),
         (
             "clarinet",
-            note(CLARINET, Blowing::Long, 67.0, 0.6, 1.5, 1.5),
+            note(CLARINET, Breath::Long, 67.0, 0.6, 1.5, 1.5),
         ),
     ] {
         let (_, over) = spectrum(span(&x, 0.5, 1.25), R, 1000.0);
@@ -790,12 +783,12 @@ fn held_vibrato_survives_a_change_of_note() {
     for patch in [CLARINET, FLUTE] {
         let mut wind = Wind::new(R, patch, 7);
         let pitch = middle(&patch);
-        wind.play(Blowing::Long, hz(pitch - 2.0), 0.7, R as u64);
+        wind.play(Breath::Long, hz(pitch - 2.0), 0.7, R as u64);
         wind.express(1.0, 0.0, 4.0, 1.0);
         for _ in 0..R as usize {
             wind.run();
         }
-        wind.play(Blowing::Long, hz(pitch), 0.7, 2 * R as u64);
+        wind.play(Breath::Long, hz(pitch), 0.7, 2 * R as u64);
         let next = take(2 * R as usize, || wind.run());
         let (most, least) = swing(&next, 1.0, 2.0, 0.02);
         assert!(most - least > 1.5, "held vibrato rocks {} dB", most - least);

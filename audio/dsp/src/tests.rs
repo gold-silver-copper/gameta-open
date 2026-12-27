@@ -475,15 +475,14 @@ fn no_block_allocates_while_it_processes() {
                     0.7,
                     2500,
                 );
-                let blowing = [Blowing::Long, Blowing::Slur];
                 reed.play(
-                    blowing[key as usize % 2],
+                    breath[key as usize % 2],
                     262.0 * (1.0 + 0.2 * key as f32),
                     0.7,
                     2500,
                 );
                 jet.play(
-                    blowing[key as usize % 2],
+                    breath[key as usize % 2],
                     440.0 * (1.0 + 0.3 * key as f32),
                     0.7,
                     2500,
