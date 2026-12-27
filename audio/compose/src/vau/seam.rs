@@ -600,6 +600,14 @@ fn brought_down(events: &mut [Event], reach: impl Fn(&str) -> Option<(f32, f32)>
         let down = ((own.1 - hi) / 12.0).ceil().max(0.0) * 12.0;
         let fits = own.0 - down >= lo;
         own.0 = down;
+        if down > 0.0 {
+            DOWN.with(|d| {
+                d.borrow_mut().push(format!(
+                    "{who} {down} {}",
+                    if fits { "down" } else { "too wide" }
+                ))
+            });
+        }
         down > 0.0 && fits
     });
     for e in events.iter_mut().filter(|e| e.pull == Pull::In) {
@@ -756,4 +764,8 @@ fn hold(
     }
     music.events.extend(steps);
     Ok(true)
+}
+
+thread_local! {
+    pub static DOWN: std::cell::RefCell<Vec<String>> = const { std::cell::RefCell::new(Vec::new()) };
 }
