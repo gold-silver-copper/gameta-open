@@ -256,11 +256,23 @@
   (if (says (players-of ending) 'lead) parting
     '(l ,(item-by-item (vau (line k all) there
         (if (if (count line) (is (called line) 'sub) 0) '(sub (seq (take 6 (loop (roots (low (low (low way)))))) ,(nth (nth line 1) 2))) line)) ending))))
-; A way up through the four bars of a build: one long breath of noise; four of
-; them, each half of what is left; or the growl by itself, quicker and quicker.
+; A way up through the four bars of a build: one long breath of noise; a
+; shorter one and two short; or the growl by itself, quicker and quicker.
 (op a-way-up () here
-  (pick '(wind (rise 4)) '(wind (seq (rise 2) (rise 1) (rise 1/2) (rise 1/2)))
-        '(growl (loud -7 (wobbled (rates 1 1 1 1 2 2 2 2 3 3 4 4 6 6 8 8) (low (loop (roots (low way)))))))))
+  (landing (pick '(wind (rise 4)) '(wind (seq (rise 2) (rise 1) (rise 1/2) (rise 1/2)))
+        '(growl (loud -7 (wobbled (rates 1 1 1 1 2 2 2 2 3 3 4 4 6 6 8 8) (low (loop (roots (low way))))))))))
+; (The noise is written from where it lands: its last breath is the last bar.)
+(op landing (line) here
+  (if (is line '(wind (rise 4))) '(wind (last 4 (rise 4)))
+    (if (is (called line) 'wind) '(wind (par (seq (rise 2) (rise 1) (rest 1)) (last 1 (rise 1)))) line)))
+; Players of whom nobody sits in two chairs: if whoever is to strike the last blow
+; has the tune or the keys already, the other one strikes it; an `epiano` if both have.
+(op one-chair-each (band) here
+  (let sitting (item-by-item (vau (l k all) there (if (says '(l lead keys) (called l)) l '(none))) band))
+  (item-by-item (vau (l k all) there
+    (if (is (called l) 'toll) '(toll ,(who-strikes (nth l 1) sitting) ,@(tail l)) l)) band))
+(op who-strikes (who sitting) here
+  (if (says sitting who) (if (says sitting 'grand) (if (says sitting 'worn-keys) 'epiano 'worn-keys) 'grand) who))
 ; What is over a build, and a scene, that nobody leaves before their end, since a
 ; seam says who stops; and with somebody under a tune that was alone.
 (op edge-for-a-seam (edge) here
