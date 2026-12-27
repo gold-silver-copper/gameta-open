@@ -56,6 +56,13 @@ fn items(page: &str) -> Vec<(usize, usize)> {
 }
 
 fn begun(page: &str, ways: &str) -> String {
+    // (As it was before a page said so itself.)
+    let mut plain = page.to_owned();
+    while let Some(i) = plain.find("(rewrite drop (begins ") {
+        let end = i + plain[i..].find("))").expect("its end") + 2;
+        plain.replace_range(i..end, "");
+    }
+    let page = plain.as_str();
     let all = items(page);
     let said = |k: usize| &page[all[k].0..all[k].1];
     let mut page_out = page.to_owned();
