@@ -1497,6 +1497,35 @@ fn a_scene_has_a_pace_of_its_own() {
     }
 }
 
+/// What a scene says of itself is no player: an edit of its form leaves it as it is,
+/// and does not count it among who is there.
+#[test]
+fn a_scenes_own_words_are_nobodys_line() {
+    let made = |edit: &str| {
+        let page = format!(
+            "(use \"forms\") (phrase air (section 4 still 0.3 (louder -2) (swing 60) (pace 1/2) (lead (loop (tune (1 4)))) (held (loop (hold 1)))))
+             (song t (bpm 120) (key d minor) (players (lead cello) (held dark-pads)) air (rewrite air {edit}) air)"
+        );
+        let p = piece_of("test", 0, page).unwrap_or_else(|e| panic!("{edit}: {e}"));
+        p.versions.last().unwrap().text.clone()
+    };
+    for edit in [
+        "longer",
+        "(hotter 0.1)",
+        "(as-a close)",
+        "let-go",
+        "(left-by held)",
+    ] {
+        let text = made(edit);
+        for own in ["(louder -2)", "(swing 60)", "(pace 1/2)"] {
+            assert!(text.contains(own), "{edit}: {text}");
+        }
+    }
+    assert!(made("let-go").contains("(leave 4"));
+    // (The last player stays, whatever else is said.)
+    assert!(made("(left-by held) (left-by lead)").contains("(lead "));
+}
+
 /// A scene can be louder or quieter as a whole, and nobody evens it out again.
 #[test]
 fn a_scene_is_as_loud_as_it_says() {
