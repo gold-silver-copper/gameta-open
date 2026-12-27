@@ -1339,14 +1339,24 @@ macro_rules! joined {
             #[test]
             fn covers_no_edit() { covered(0); }
             #[test]
-            fn covers_no_edit_later() { covered(1); }
+            fn covers_no_edit_a_second() { covered(1); }
             #[test]
-            fn covers_no_edit_at_last() { covered(2); }
+            fn covers_no_edit_a_third() { covered(2); }
+            #[test]
+            fn covers_no_edit_a_fourth() { covered(3); }
+            #[test]
+            fn covers_no_edit_a_fifth() { covered(4); }
+            #[test]
+            fn covers_no_edit_a_sixth() { covered(5); }
+            #[test]
+            fn covers_no_edit_a_seventh() { covered(6); }
+            #[test]
+            fn covers_no_edit_an_eighth() { covered(7); }
 
-            /// Seventy-two songs, twenty-four at a time.
+            /// Seventy-two songs, nine at a time.
             fn covered(nth: usize) {
-                let wrong: Vec<String> = (pages($genre, $style, 24 * (nth + 1)).into_iter())
-                    .skip(24 * nth)
+                let wrong: Vec<String> = (pages($genre, $style, 9 * (nth + 1)).into_iter())
+                    .skip(9 * nth)
                     .filter_map(|(n, text)| {
                         let p = piece_of($genre, n, text).unwrap();
                         Some(format!("{n}: {}", a_seam_covers_an_edit(&p)?))

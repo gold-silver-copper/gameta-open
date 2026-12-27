@@ -116,9 +116,9 @@
   (r drop finale (w (stop-short 2 keys)) (w (leaves-early 4 sub wub)) (w (stop-short 1)))
   (r drop drop (w (leaves-early 4 sub wub)) (w (stop-short 2 sub)) (w (closing-in 2 drums)) (w (stop-short 1 keys)) (w (stop-short 1/2)))
   (r any (l drop finale) (w (stop-short 2)) (w (stop-short 3)) (w (sings-in 2 lead)))
-  (r any climb (w (hinge 4 lead)) (w (stays-on 4 keys)) (w (swells 4 drums)) (w (stop-short 1 held)))
-  (r any leaving (w (hinge 8 sub)) (w (lands 8 drums)) (w (stays-on 8 keys)) (w (leaves-early 4 drums) (hinge 4 sub)))
-  (r any any (w (hinge 8 sub)) (w (lands 8 drums sub)) (w (goes-far 8 wub)) (w (stays-on 4 keys)) (w (leaves-early 4 drums sub)))))
+  (r any climb (w (hinge 4 lead)) (w (stays-on 4 held)) (w (swells 4 drums)) (w (stop-short 1 held)) (w (leaves-early 4 held keys)))
+  (r any leaving (w (hinge 8 sub)) (w (lands 8 drums)) (w (leans 2 2 held)) (w (leaves-early 4 drums) (hinge 4 sub)))
+  (r any any (w (hinge 8 sub)) (w (lands 8 drums sub)) (w (goes-far 8 wub)) (w (leans 2 2 held)) (w (leaves-early 4 drums sub)))))
 (op whole-song () here
   ; (Where the third voice is, from which beat of the eight bars and for how long: at
   ; first, from the first calm on, and in the finale.)
