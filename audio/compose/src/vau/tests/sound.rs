@@ -2166,6 +2166,18 @@ fn drums_vary_and_stay_dark() {
         (
             "trap", "pluggnb", 1.2, 2.80, 2.40, 1.0, 0.0, 0.0, -99.0, -99.0,
         ),
+        (
+            "witch house",
+            "static",
+            1.0,
+            3.90,
+            2.00,
+            0.0,
+            0.0,
+            0.0,
+            8.0,
+            2.0,
+        ),
     ];
     let mut faults = Vec::new();
     for (g, st, pair, hi26, hi6, h_lift, k_sub, k_clk, mean_crk, each_crk) in styles {
