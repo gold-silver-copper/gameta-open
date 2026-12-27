@@ -80,6 +80,22 @@
     (if (a-rewrite (nth lines k))
       '(e ,@(edits-before what lines (- k 1)) ,@(if (is (nth (nth lines k) 1) what) (tail (nth lines k)) '(e)))
       '(e))))
+; Where the 808 is alone it has its long fall, and that does most before a rise:
+; if it is alone earlier in a song it is so before the last build instead. But
+; it stays where three drops would be left without a breath.
+(op falls-late (lines) here
+  (let early (first-said 'alone lines 1))
+  (let last-rise (last-said 'climb lines (count lines)))
+  (if (if (* early last-rise) (< (+ (drops-beside lines (- early 1) -1) (drops-beside lines (+ early 1) 1)) 3) 0)
+    (item-by-item (vau (l k all) there (if (= k early) '(none) (if (= k last-rise) '(several alone climb) l))) lines)
+    lines))
+(op falls-late-if (it-does lines) here (if it-does (falls-late lines) lines))
+(op first-said (what lines k) here (if (< (count lines) k) 0 (if (is (nth lines k) what) k (first-said what lines (+ k 1)))))
+(op last-said (what lines k) here (if (< k 1) 0 (if (is (nth lines k) what) k (last-said what lines (- k 1)))))
+(op drops-beside (lines k by) here
+  (if (+ (< k 1) (< (count lines) k)) 0
+    (if (+ (is (nth lines k) 'drop) (is (nth lines k) 'feint)) (+ 1 (drops-beside lines (+ k by) by))
+      (if (a-rewrite (nth lines k)) (drops-beside lines (+ k by) by) 0))))
 ; An end with no fade: the hook goes home by itself, and then one blow of
 ; everybody rings out in the hall.
 (op one-last-blow () here
