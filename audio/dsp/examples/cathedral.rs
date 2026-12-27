@@ -105,7 +105,7 @@ fn main() {
     let mut manual: [Organ; 3] = std::array::from_fn(|_| Organ::new(SR, Registration::PADS));
     let mut melody = Organ::new(SR, Registration::ORGAN);
     pedal.play(Press::Note, hz(root - 12.0), u64::MAX / 2);
-    let (mut old, mut new) = (Rotary::new(SR), Speaker::new(SR));
+    let (mut old, mut new) = (Rotary::new(SR), Speaker::new(SR, 1.4));
     let (mut a, mut b) = (Vec::new(), Vec::new());
     for i in 0..(20.0 * SR) as usize {
         for (k, (o, up)) in manual.iter_mut().zip([7.0, 12.0, 19.0]).enumerate() {
