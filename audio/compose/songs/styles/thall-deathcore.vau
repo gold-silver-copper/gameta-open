@@ -99,7 +99,10 @@
 ; It is chopped off. A run stops dead a beat before it is slammed, or the riff to
 ; come is said in bits, each half as long; the low end drops out under the end of
 ; it, and what is left at a rest is one blow.
-(op core-seams () here '(ways
+; (A riff is said whole the first time it is said, if that is in the `opening`:
+; nobody touches the guitars then.)
+(op core-seams (riff-first) here '(ways
+  ,@(if riff-first '(l (r opening any (w (already 4 drums bass sub)) (w (swells 4 held)) (w (upbeat 2 lead)) (w (leans 2 2 held)))) '(l))
   (r any finale (w (closing-in 4 drums guitars twin bass sub) (stop-short 1/2 lead)) (w (stop-short 1 lead)) (w (leans 2 2 held)) (w (upbeat 2 lead)) (w (leaves-early 4 bass sub)) (w (already 2 drums guitars twin bass sub)))
   (r any leaving (w (lands 4 drums guitars twin bass sub)) (w (stop-short 1 lead)) (w (leaves-early 4 bass sub) (lands 4 drums guitars twin)) (w (hinge 2 lead)) (w (stop-short 1/2 lead)))
   (r (verse slam whiplash) (verse slam whiplash) (w (stop-short 1 lead)) (w (stop-short 1/2 lead)) (w (leaves-early 4 bass sub)) (w (upbeat 2 lead)) (w (swells 4 held)))
@@ -166,4 +169,4 @@
         (keys ,(hire 'clean 'grand 'clean-keys) (level ,(between -7 -4)) (pan 0.18) (room -7)))
       ,@goes
       ,(core-end-of-it way dead
-        (if (= meter 1) (if dead 4 8) (if (odd-fours goes '(fours low-end gap ,@(if (= hush-long 4) '(f hush) '(f)))) 4 8))))))) (core-seams)))
+        (if (= meter 1) (if dead 4 8) (if (odd-fours goes '(fours low-end gap ,@(if (= hush-long 4) '(f hush) '(f)))) 4 8))))))) (core-seams (if (line-from (nth goes 1) 'guitars 1) 1 0))))
