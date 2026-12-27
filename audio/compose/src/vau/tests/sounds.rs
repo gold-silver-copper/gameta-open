@@ -1497,6 +1497,276 @@ fn a_scene_has_a_pace_of_its_own() {
     }
 }
 
+/// An echo comes as far apart as the scene says, and no nearer to for ever than it may;
+/// where its time changes nothing is heard of the old one, and no pitch bends.
+#[test]
+fn an_echo_comes_as_a_scene_says() {
+    let made = |song: &str, second: &str| {
+        let page = format!(
+            "(song t (bpm 120) (key d minor) {song} (players (drums tr808 (echo 0) (room -60)))
+             (section 2 full (drums (grid (snare \"X-------|--------\"))))
+             (section 2 full {second} (drums (grid (snare \"X-------|--------\")))))"
+        );
+        piece_of("test", 0, page)
+    };
+    // How loud 20 ms are, so many beats after the stroke of the second scene.
+    let after = |song: &str, second: &str| {
+        let audio = render(&made(song, second).unwrap().score, 0.0).unwrap();
+        move |beats: f64| {
+            let at = ((8.0 + beats) * 0.5 * f64::from(RATE)) as usize;
+            let some = &audio[2 * at..2 * (at + RATE as usize / 50)];
+            let power = some.iter().map(|x| f64::from(*x).powi(2)).sum::<f64>();
+            10.0 * (power / some.len() as f64 + 1e-12).log10()
+        }
+    };
+    let (own, third) = (after("", ""), after("", "(echoes 1/3 0.7)"));
+    println!(
+        "3/4: {:.1} {:.1}; 1/3: {:.1} {:.1}",
+        own(0.76),
+        own(0.68),
+        third(0.68),
+        third(0.76)
+    );
+    assert!(
+        own(0.76) > own(0.68) + 10.0,
+        "its own is three quarters of a beat"
+    );
+    assert!(
+        third(0.68) > own(0.68) + 10.0,
+        "and here the second of a third"
+    );
+    let (dry, long) = (after("", "(echoes 1/2 0)"), after("", "(echoes 1/2 0.85)"));
+    assert!(
+        long(3.01) > dry(3.01) + 10.0,
+        "{:.1} {:.1}",
+        long(3.01),
+        dry(3.01)
+    );
+    // The song's own, said once; and a scene that says the same changes nothing.
+    let song = after("(echoes 1/3 0.7)", "");
+    assert!((song(0.68) - third(0.68)).abs() < 1.5);
+    let same = made("", "(echoes 3/4 0.35)").unwrap();
+    assert!(same.score.chart.desk.echo_time.points().is_empty());
+    for (says, why) in [
+        ("(echoes 9)", "1/8 of a beat to 4.0 beats, not 9"),
+        ("(echoes 1/2 0.95)", "0 to 0.85 comes back"),
+        ("(echoes 1/2) (echoes 1)", "says `echoes` once"),
+    ] {
+        let said = made("", says).map(|_| ()).unwrap_err();
+        assert!(said.contains(why), "{says}: {said}");
+    }
+}
+
+/// A player can have an echo to themselves: it is theirs alone, two of a song may, and
+/// who says nothing has the one all share, to the bit.
+#[test]
+fn an_echo_of_ones_own() {
+    let made = |players: &str, more: &str| {
+        let page = format!(
+            "(phrase clatter (tr808 (echoes 1/3 0.7)))
+             (song t (bpm 120) (key d minor) (players {players})
+               (section 2 full (drums (grid (snare \"X-------|--------\"))) (lead (rest 8))) {more})"
+        );
+        piece_of("test", 0, page)
+    };
+    let after = |players: &str| {
+        let audio = render(&made(players, "").unwrap().score, 0.0).unwrap();
+        move |beats: f64| {
+            let at = (beats * 0.5 * f64::from(RATE)) as usize;
+            let some = &audio[2 * at..2 * (at + RATE as usize / 50)];
+            let power = some.iter().map(|x| f64::from(*x).powi(2)).sum::<f64>();
+            10.0 * (power / some.len() as f64 + 1e-12).log10()
+        }
+    };
+    let shared = after("(drums tr808 (echo 0) (room -60)) (lead cello)");
+    for own in [
+        "(drums tr808 (echo 0) (room -60) (echoes 1/3 0.7)) (lead cello)",
+        "(drums clatter (echo 0) (room -60)) (lead cello)",
+    ] {
+        let own = after(own);
+        println!(
+            "shared {:.1} {:.1}, own {:.1} {:.1}",
+            shared(0.68),
+            shared(0.76),
+            own(0.68),
+            own(0.76)
+        );
+        assert!(
+            own(0.68) > shared(0.68) + 10.0,
+            "the second of a third of a beat"
+        );
+        assert!(
+            own(0.76) < shared(0.76) - 3.0 || own(1.51) < shared(1.51) - 3.0,
+            "and not the other's"
+        );
+    }
+    // Somebody else's own echo leaves the drums as they were.
+    let other = made(
+        "(drums tr808 (echo -10)) (lead cello (echoes 1/2 0.5))",
+        "(section 1 full (lead (tune (1 4))))",
+    )
+    .unwrap();
+    assert_eq!(other.score.chart.desk.echoes.len(), 1);
+    let strips: Vec<Option<usize>> = (other.score.parts().iter())
+        .map(|(_, part)| super::super::strip::of(&mut part.clone()).unwrap().own_echo)
+        .collect();
+    assert!(
+        strips.contains(&None) && strips.contains(&Some(0)),
+        "{strips:?}"
+    );
+    // It begins across from its player, and leans to neither side of one in the middle;
+    // and the more comes back the less is given in.
+    let desk = |line: &str| {
+        let p = made(&format!("(drums tr808 {line}) (lead cello)"), "").unwrap();
+        let e = p.score.chart.desk.echoes[0].clone();
+        (e.right, e.even, e.heard.points()[0].1)
+    };
+    let near = |a: f32, b: f32| (a - b).abs() < 0.05;
+    let (right, even, less) = desk("(pan -0.4) (echoes 1/2 0.7)");
+    assert!(
+        right && even == 0.0 && near(less, -2.36),
+        "{right} {even} {less}"
+    );
+    let (right, even, less) = desk("(pan 0.4) (echoes 1/2 0.35)");
+    assert!(
+        !right && even == 0.0 && near(less, 0.0),
+        "{right} {even} {less}"
+    );
+    let (_, even, less) = desk("(echoes 1/2 0.7)");
+    assert!(near(even, 0.44) && near(less, 0.32), "{even} {less}");
+    let sides = |line: &str| {
+        let p = made(
+            &format!("(drums tr808 (echo 0) (room -60) {line}) (lead cello)"),
+            "",
+        )
+        .unwrap();
+        let audio = render(&p.score, 0.0).unwrap();
+        // (The first repeat, half a beat after the stroke.)
+        let at = (0.505 * 0.5 * f64::from(RATE)) as usize;
+        let of = |k: usize| {
+            audio[2 * at..2 * (at + RATE as usize / 25)]
+                .iter()
+                .skip(k)
+                .step_by(2)
+                .map(|x| f64::from(*x).powi(2))
+                .sum::<f64>()
+        };
+        10.0 * (of(1) / of(0)).log10()
+    };
+    let (from_left, from_right) = (
+        sides("(pan -0.4) (echoes 1/2 0.5)"),
+        sides("(pan 0.4) (echoes 1/2 0.5)"),
+    );
+    println!(
+        "the first repeat, right over left: {from_left:.1} dB of one on the left, {from_right:.1} on the right"
+    );
+    assert!(
+        from_left > 3.0 && from_right < -3.0,
+        "{from_left:.1} {from_right:.1}"
+    );
+    // All of them together, from the first on, of one in the middle: even for a tune.
+    // (And nearly for a snare, which loses more of itself each time round.)
+    let lean = |who: &str, plays: &str| {
+        let page = format!(
+            "(song t (bpm 120) (key d minor) (players (x {who} (echo 0) (room -60) (echoes 1/2 0.7)))
+               (section 2 full (x {plays})))"
+        );
+        let audio = render(&piece_of("test", 0, page).unwrap().score, 0.0).unwrap();
+        let from = (0.5 * 0.5 * f64::from(RATE)) as usize;
+        let of = |k: usize| -> f64 {
+            let side = audio[2 * from..].iter().skip(k).step_by(2);
+            side.map(|x| f64::from(*x).powi(2)).sum()
+        };
+        10.0 * (of(1) / of(0)).log10()
+    };
+    let tune = lean("square-lead", "(tune (1 1/4) (- 31/4))");
+    let snare = lean("tr808", "(grid (snare \"X-------|--------\"))");
+    println!("and in all, of one in the middle: {tune:.1} dB for a tune, {snare:.1} for a snare");
+    assert!(tune.abs() < 1.0, "{tune:.1}");
+    assert!((-2.0..1.0).contains(&snare), "{snare:.1}");
+    // It can be rewritten; and a third is refused by name.
+    let turned = made(
+        "(drums clatter) (lead cello)",
+        "(rewrite clatter (set echoes 1/2)) (section 1 full (drums (grid (snare \"X-------\"))))",
+    )
+    .unwrap();
+    assert_eq!(turned.score.chart.desk.echoes[0].time.points().len(), 3);
+    let three = made(
+        "(drums tr808 (echoes 1/3)) (lead cello (echoes 1/2)) (held dark-pads (echoes 1))",
+        "(section 1 full (lead (tune (1 4))) (held (hold 1)))",
+    );
+    let said = three.map(|_| ()).unwrap_err();
+    assert!(
+        said.contains("held would be the third") && said.contains("drums and lead"),
+        "{said}"
+    );
+}
+
+/// Of an echo that is still sounding nothing goes over into a scene whose echo comes
+/// at another time: not as it was, and not at the new time.
+#[test]
+fn an_old_echo_is_let_go() {
+    // The last beat of the first scene is struck, and nobody plays in the second.
+    let heard = |second: &str| {
+        let page = format!(
+            "(song t (bpm 120) (key d minor) (echoes 1/2 0.85) (players (drums tr808 (echo 0) (room -60)))
+             (section 2 full (drums (seq (rest 4) (grid (snare \"--------|----X---\")))))
+             (section 2 full {second} (drums (rest 8))))"
+        );
+        let audio = render(&piece_of("test", 0, page).unwrap().score, 0.0).unwrap();
+        // The loudest tenth of a second from a quarter of a beat into it.
+        let from = (8.25 * 0.5 * f64::from(RATE)) as usize;
+        let power =
+            |x: &[f32]| x.iter().map(|x| f64::from(*x).powi(2)).sum::<f64>() / x.len() as f64;
+        let most = audio[2 * from..]
+            .chunks(RATE as usize / 5)
+            .map(power)
+            .fold(0.0, f64::max);
+        10.0 * (most + 1e-12).log10()
+    };
+    let (goes_on, gone) = (heard(""), heard("(echoes 1/3 0.85)"));
+    println!("into the next scene: {goes_on:.1} dB as it was, {gone:.1} at another time");
+    assert!(
+        goes_on > -50.0,
+        "the echo itself is to be heard: {goes_on:.1}"
+    );
+    assert!(gone < goes_on - 30.0, "{gone:.1}, {goes_on:.1}");
+}
+
+/// What a scene says of itself is no player: an edit of its form leaves it as it is,
+/// and does not count it among who is there.
+#[test]
+fn a_scenes_own_words_are_nobodys_line() {
+    let made = |edit: &str| {
+        let page = format!(
+            "(use \"forms\") (phrase air (section 4 still 0.3 (louder -2) (swing 60) (pace 1/2) (echoes 1/3 0.6) (lead (loop (tune (1 4)))) (held (loop (hold 1)))))
+             (song t (bpm 120) (key d minor) (players (lead cello) (held dark-pads)) air (rewrite air {edit}) air)"
+        );
+        let p = piece_of("test", 0, page).unwrap_or_else(|e| panic!("{edit}: {e}"));
+        p.versions.last().unwrap().text.clone()
+    };
+    for edit in [
+        "longer",
+        "(hotter 0.1)",
+        "(as-a close)",
+        "let-go",
+        "(left-by held)",
+    ] {
+        let text = made(edit);
+        for own in [
+            "(louder -2)",
+            "(swing 60)",
+            "(pace 1/2)",
+            "(echoes 1/3 0.6)",
+        ] {
+            assert!(text.contains(own), "{edit}: {text}");
+        }
+    }
+    assert!(made("let-go").contains("(leave 4"));
+    // (The last player stays, whatever else is said.)
+    assert!(made("(left-by held) (left-by lead)").contains("(lead "));
+}
+
 /// A scene can be louder or quieter as a whole, and nobody evens it out again.
 #[test]
 fn a_scene_is_as_loud_as_it_says() {
