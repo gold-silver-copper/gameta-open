@@ -530,3 +530,45 @@ fn takes_are_recorded_evenly_while_their_song_plays() {
     assert!(heard(0.0, true).1 > 0.9, "nobody would have noticed");
     assert!(heard(3.0, false).0, "nobody would have noticed");
 }
+
+/// (Scratch.) What every song costs to play, second by second, natively.
+pub fn dearest(each: u64) {
+    use synth::song::{EngineFrame, Q, SongFrame};
+    let mut songs: Vec<Tune> = Vec::new();
+    for number in 1..=each {
+        songs.extend(GENRES.iter().map(|genre| Tune { genre, number }));
+    }
+    let more = [("thall", 84), ("dubstep", 93_044), ("dubstep", 93_042), ("black metal", 86)];
+    songs.extend(more.map(|(genre, number)| Tune { genre, number }));
+    let next = std::sync::atomic::AtomicUsize::new(0);
+    let one = |t: &Tune| -> Result<String, String> {
+        let w = t.write(true, &mut Tapes::default())?;
+        let rate = compose::pattern::lower::RATE;
+        let (mut host, mut engine) = synth::mixer::Host::new(&radio::sound::engine_config(rate)).map_err(|e| format!("{e:?}"))?;
+        host.seek_at(&w.song, EngineFrame(0), SongFrame(0)).map_err(|e| format!("{e:?}"))?;
+        let mut secs = Vec::new();
+        for _ in 0..w.sheet.seconds() as usize {
+            let at = Instant::now();
+            for _ in 0..rate as usize / Q {
+                std::hint::black_box(engine.step());
+                host.drain();
+            }
+            secs.push(at.elapsed().as_secs_f64() * 1e3);
+        }
+        let mean = secs.iter().sum::<f64>() / secs.len().max(1) as f64;
+        let ten = secs.windows(10).map(|w| w.iter().sum::<f64>() / 10.0).enumerate();
+        let ten = ten.max_by(|a, b| a.1.total_cmp(&b.1)).unwrap_or((0, 0.0));
+        let worst = secs.iter().copied().fold(0.0, f64::max);
+        let style = compose::vau::style(t.genre, t.number).unwrap_or_default();
+        Ok(format!("DEAR|{}|{}|{style}|{}|{mean:.1}|{:.1}|{}|{worst:.1}", t.genre, t.number, secs.len(), ten.1, ten.0))
+    };
+    std::thread::scope(|scope| {
+        for _ in 0..2 {
+            scope.spawn(|| {
+                while let Some(t) = songs.get(next.fetch_add(1, Ordering::Relaxed)) {
+                    println!("{}", one(t).unwrap_or_else(|e| format!("DEAR-NOT|{e}")));
+                }
+            });
+        }
+    });
+}

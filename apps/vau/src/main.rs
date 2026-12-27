@@ -151,6 +151,10 @@ fn parse(args: &[String]) -> Result<Asked, String> {
                 null_rate = Some(r);
                 None
             }
+            "--dear" => {
+                band::dearest(amount(flag, value()?)? as u64);
+                std::process::exit(0);
+            }
             "--gain" => {
                 asked.gain = (amount(flag, value()?)? as f32).min(1.0);
                 None
