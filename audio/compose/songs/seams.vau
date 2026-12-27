@@ -93,6 +93,11 @@
 (op already ('old 'new beats '...who) here
   (let those (those-in new who 1 here))
   (if (count those) '(leading-in ,beats ,(taken-from new those here)) '(par)))
+; They have begun already: the first of what they will play, while whoever is with
+; them still ends the old scene.
+(op goes-ahead ('old 'new beats '...who) here
+  (let those (those-in new who 1 here))
+  (if (count those) '(leading-in ,beats (take ,(/ beats 4) ,(taken-from new those here))) '(par)))
 ; What they will begin with, broken off sooner each time: so much of it as half
 ; of these beats, a quarter, and twice an eighth; softly first. (Of one beat a
 ; half and two quarters: no foot goes faster than sixteenths.)
@@ -126,6 +131,10 @@
   (if one '(leading-in ,beats (heat ,(heat-of old here) (,one (free ,@(put-for 'way '(chords (,to ,(/ beats 4))) (line-of new one here)))))) '(par)))
 ; Nobody but those: a hole, or, if none of them plays, a stop with the hall in it.
 (op stop-short ('old 'new beats '...left) here '(only-left ,beats ,@(those-in old left 1 here)))
+; They let go before the others do, and leave them the end of it.
+(op leaves-early ('old 'new beats '...who) here
+  (let those (those-in old who 1 here))
+  (if (count those) '(silent-are ,beats ,@those) '(par)))
 ; ---- Over the line ----
 ; What the first of them who goes and sounds still struck last goes on while
 ; everything under it changes.
@@ -144,7 +153,7 @@
 ; Those who go strike once more, on the one of the new scene, and it rings.
 (op lands ('old 'new beats '...who) here
   (let those (who-goes old new who here))
-  (if (count those) '(overhanging ,beats (one-blow ,(taken-from old those here))) '(par)))
+  (if (count those) '(overhanging ,beats (first-stroke ,(taken-from old those here))) '(par)))
 ; They go on into the new scene for so long, and only then are gone.
 (op stays-on ('old 'new beats '...who) here
   (let those (who-goes old new who here))
@@ -157,13 +166,34 @@
 ; (w (closing-in 4 hats)))`. Of those that somebody there can do a song takes any
 ; that it has not taken yet, and never the same twice running; a way names only
 ; who is there to go it, and if there is nobody it is not on the page.
-(op seamed (page ways-for) here
+(op seamed (page ways-for) here (seams-along (named-scenes page) ways-for))
+; (The book writes its page and its choices as if there were no seams: a choice is
+; drawn by its wording, and to reword one is to draw every song anew. What is
+; between its scenes is seen to here, when all is drawn: a scene written in the
+; song itself, how it opens and how it is left, is a phrase with a name; and
+; whoever a scene sent out at its end, or the breath it held there, is its seam's
+; to say. But how a song ends is its own.)
+(op named-scenes (page) here
+  (let song-lines (nth page (count page)))
+  '(page ,@(each k (- (count page) 1) (edge-gone (nth page k)))
+     ,@(all-but-first (item-by-item (vau (x k all) there
+         (if (= k 1) 'first (if (a-section x) '(phrase ,(name-for x) ,(edgeless x)) '(none)))) song-lines))
+     ,(item-by-item (vau (x k all) there (if (a-section x) (name-for x) x)) song-lines)))
+(op a-section (x) here (if (count x) (is (called x) 'section) 0))
+(op name-for (scene) here (if (is (nth scene 2) 'close) 'leaving 'opening))
+(op edge-gone (p) here
+  (if (if (count p) (if (is (called p) 'phrase) (a-section (nth p 2)) 0) 0) '(phrase ,(nth p 1) ,(edgeless (nth p 2))) p))
+(op edgeless (scene) here
+  (if (is (nth scene 2) 'close) scene
+    (item-by-item (vau (l k all) there (if (if (count l) (says '(all out breath) (called l)) 0) '(none) l)) scene)))
+(op seams-along (page ways-for) here
   (let scenes (the-scenes page))
   (let lines (nth page (count page)))
   (let found (item-by-item (vau (x k all) there
       (if (if (= k 1) 0 (scene-is x scenes 2)) '(found ,x ,k) '(none))) lines))
   (let ways (ways-along 2 found scenes lines ways-for '(ways first)
-      (recast (players-of (scene-of (nth found 1) scenes)) (edits-of (nth found 1) lines) 2)))
+      (recast (players-of (scene-of (nth found 1) scenes)) (edits-of (nth found 1) lines) 2)
+      (who-has-it (scene-of (nth found 1) scenes) (edits-of (nth found 1) lines))))
   '(page ,@(but-last page)
      ,(item-by-item (vau (x k all) there
          (if (count x) x (with-its-seam x (place-of k found 1) found ways))) lines)))
@@ -181,14 +211,15 @@
   (if (< (count found) i) 0 (if (= (eval (nth (nth found i) 2) here) k) i (place-of k found (+ i 1)))))
 (op seam-to (is-now was ways) here
   (if (count ways) '(several (seam ,was ,is-now ,@ways) ,is-now) is-now))
-(op ways-along (i found scenes lines ways-for so-far old-cast) here
+(op ways-along (i found scenes lines ways-for so-far old-cast old-tunes) here
   (let is-now (nth found i))
   (let scene (scene-of is-now scenes))
   (let since (edits-of is-now lines))
   (let new-cast (recast (players-of scene) since 2))
+  (let new-tunes (who-has-it scene since))
   (if (< (count found) i) so-far
     (ways-along (+ i 1) found scenes lines ways-for
-      '(ways ,@so-far ,(ways-between (nth found (- i 1)) is-now i lines ways-for so-far old-cast new-cast (who-has-it scene since))) new-cast)))
+      '(ways ,@so-far ,(ways-between (nth found (- i 1)) is-now i lines ways-for so-far old-cast new-cast '(tunes ,@old-tunes ,@new-tunes))) new-cast new-tunes)))
 ; A scene by what was `found`: its name, and which line of the song says it.
 (op scene-of (one scenes) here (nth (nth scenes (scene-is (nth one 1) scenes 2)) 2))
 ; (The finale is where the page has written `the-finale` since the scene before.)
@@ -244,7 +275,8 @@
 (op all-but-first (l) here (if (< (count l) 2) '(,(called l)) (tail l)))
 (op with-singers (way) here
   (all-but-first (item-by-item (vau (w k all) there (if (< k (+ 2 (count way))) w (if (says way w) '(none) w))) '(stop-short stop-short ,@way lead upper other))))
-; (Whoever has the tune ends it, whoever else stops; and it takes somebody new to
+; (A bed that is named first sounds to the end: it is the one that is held over.
+; Whoever has the tune ends it, whoever else stops; and it takes somebody new to
 ; be there already.)
 (op fitted-way (asked old-cast new-cast tunes) here
   (let how (called asked))
@@ -253,18 +285,18 @@
   (let first-name (+ 2 two))
   (let who (item-by-item (vau (w k all) there
       (if (= k 1) w (if (< (- k 1) first-name) '(none) (if (can-go how w old-cast new-cast tunes) w '(none))))) '(who first ,@way)))
-  (let one-only (+ (is how 'upbeat) (is how 'calls) two (is how 'winds-down) (is how 'spins-back)))
+  (let one-only (+ (* (is how 'hinge) (is (nth who 2) 'held)) (is how 'upbeat) (is how 'calls) two (is how 'winds-down) (is how 'spins-back)))
   (if (is how 'stop-short) (if (< (count who) (count old-cast)) '(stop-short ,(nth way 1) ,@(all-but-first who)) '(none))
     (if (+ (< (count who) 2) (* (is how 'already) (nobody-new who old-cast 2))) '(none)
       '(,how ,(nth way 1) ,@(if two '(up ,(nth way 2)) '(up)) ,@(if one-only '(one ,(nth who 2)) (tail who))))))
 (op nobody-new (who old-cast k) here
   (if (< (count who) k) 1 (if (says old-cast (nth who k)) (nobody-new who old-cast (+ k 1)) 0)))
-; (A tune is not begun before it begins: the low end does not come early when it
-; has it.)
+; (A tune is not begun before it begins, nor left before it ends: the low end
+; neither comes early nor goes when it has it, before the line or after.)
 (op can-go (how w old-cast new-cast tunes) here
   (let was (says old-cast w))
   (let is-now (says new-cast w))
-  (if (* (says tunes w) (- 1 (says '(all lead upper other) w)) (+ (is how 'already) (is how 'closing-in) (is how 'swells))) 0
+  (if (* (says tunes w) (- 1 (says '(all lead upper other) w)) (+ (is how 'already) (is how 'goes-ahead) (is how 'closing-in) (is how 'swells) (is how 'leaves-early))) 0
   (if (+ (is how 'upbeat) (is how 'calls) (is how 'swells)) (* is-now (- 1 was))
   (if (+ (is how 'hinge) (is how 'runs-down) (is how 'lands) (is how 'stays-on)) (* was (- 1 is-now))
-  (if (+ (is how 'winds-down) (is how 'spins-back) (is how 'stop-short)) was is-now)))))
+  (if (+ (is how 'winds-down) (is how 'spins-back) (is how 'stop-short) (is how 'leaves-early)) was is-now)))))
