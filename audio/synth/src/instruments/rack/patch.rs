@@ -455,7 +455,7 @@ pub const GLASS: SynthPreset<Wave> = SynthPreset {
         morph: (0.8, 0.4, 1.5),
         lfo: (0.2, 0.15),
         detune: 7.0,
-        ..wave(1, adsr(0.004, 2.6, 0.15, 2.2), 0.26)
+        ..wave(1, adsr(0.004, 2.6, 0.15, 2.2), 1.035)
     },
     mono: false,
 };
