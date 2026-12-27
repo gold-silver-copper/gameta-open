@@ -651,8 +651,10 @@ impl Eval {
                     None => self.eval(head, here)?,
                 };
                 match head_is {
-                    Value::Op(op) => self.operate(&op, node, operands, here),
-                    Value::Prim(p) => p(self, node, operands, here),
+                    Value::Op(op) => {
+                        tallied(self, node, |ev| ev.operate(&op, node, operands, here))
+                    }
+                    Value::Prim(p) => tallied(self, node, |ev| p(ev, node, operands, here)),
                     Value::Player(name) => prims::given(self, node, &name, operands, here),
                     other => head.fault(format!("{head} is {}, not an operator", other.kind())),
                 }
@@ -1020,4 +1022,44 @@ pub fn distance(a: &str, b: &str) -> usize {
         row = next;
     }
     row.last().copied().unwrap_or(0)
+}
+
+/// Scratch: calls, steps and time of each word, its own and with all under it.
+#[derive(Default)]
+pub struct Tally {
+    pub on: bool,
+    pub by: std::collections::BTreeMap<String, [u64; 5]>,
+    under: Vec<(u64, u64)>,
+}
+thread_local! {
+    pub static TALLY: std::cell::RefCell<Tally> = std::cell::RefCell::default();
+}
+fn tallied(ev: &mut Eval, call: &Node, f: impl FnOnce(&mut Eval) -> R<Value>) -> R<Value> {
+    if !TALLY.with(|t| t.borrow().on) {
+        return f(ev);
+    }
+    TALLY.with(|t| t.borrow_mut().under.push((0, 0)));
+    let (from, began) = (ev.steps, std::time::Instant::now());
+    let v = f(ev);
+    let (steps, ns) = (
+        u64::from(ev.steps - from),
+        began.elapsed().as_nanos() as u64,
+    );
+    TALLY.with(|t| {
+        let mut t = t.borrow_mut();
+        let (s, n) = t.under.pop().unwrap_or_default();
+        if let Some(u) = t.under.last_mut() {
+            (u.0, u.1) = (u.0 + steps, u.1 + ns);
+        }
+        let own =
+            t.by.entry(call.head().unwrap_or("(..)").to_owned())
+                .or_default();
+        for (o, x) in own
+            .iter_mut()
+            .zip([1, steps - s.min(steps), steps, ns - n.min(ns), ns])
+        {
+            *o += x;
+        }
+    });
+    v
 }
