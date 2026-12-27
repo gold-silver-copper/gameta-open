@@ -8,6 +8,8 @@ use std::collections::BTreeSet;
 use synth::instruments::node::EightPreset;
 
 const STYLES: &[&str] = &["drag", "chapel", "static", "hex"];
+/// Those whose 808 slides.
+const SLIDING: &[&str] = &["drag", "chapel"];
 const SONGS: std::ops::Range<u64> = 96000..96040;
 
 type Wrong = Option<String>;
@@ -172,7 +174,10 @@ fn short_enough(p: &Piece) -> Wrong {
 
 /// Every law of every song of a style: all that is wrong at once.
 fn hold(style: &str) {
-    let laws = [one_blow, it_begins, low_down, short_enough];
+    let mut laws = vec![one_blow, it_begins, low_down, short_enough];
+    if SLIDING.contains(&style) {
+        laws.extend([it_slides, it_falls_in_time]);
+    }
     let mut wrong = Vec::new();
     let mut forms = BTreeSet::new();
     for n in SONGS {
@@ -236,15 +241,7 @@ fn it_falls_in_time(p: &Piece) -> Wrong {
 }
 
 #[test]
-fn the_808_falls_in_time() {
-    let mut wrong = Vec::new();
-    for style in ["drag", "chapel"] {
-        for n in SONGS {
-            let p = styled("witch house", style, n).unwrap();
-            wrong.extend(it_falls_in_time(&p).map(|w| format!("{style} {n}: {w}")));
-        }
-    }
-    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+fn a_fall_that_is_out_of_time_is_heard() {
     // A second 808 that is all blips.
     let mut p = styled("witch house", "drag", SONGS.start).unwrap();
     p.page = p.page.replace(
@@ -255,15 +252,7 @@ fn the_808_falls_in_time() {
 }
 
 #[test]
-fn the_808_slides() {
-    let mut wrong = Vec::new();
-    for style in ["drag", "chapel"] {
-        for n in SONGS {
-            let p = styled("witch house", style, n).unwrap();
-            wrong.extend(it_slides(&p).map(|w| format!("{style} {n}: {w}")));
-        }
-    }
-    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+fn a_slide_that_is_none_is_heard() {
     // One that only strikes, and one whose slides are struck through.
     let still = styled("witch house", "static", SONGS.start).unwrap();
     assert!(it_slides(&still).is_some());
