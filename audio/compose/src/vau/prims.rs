@@ -8,6 +8,7 @@ use super::eval::{
 use super::music::{Event, Length, Music, Pull, Taken, Told, What};
 use super::read::{At, Form, Node};
 use super::tape::{self, Read};
+use super::ways;
 use crate::pattern::time::Q;
 use crate::pattern::tower::Scale;
 use std::rc::Rc;
@@ -210,6 +211,7 @@ const PRIMS: &[(&str, Prim)] = &[
             None => c.fault(format!("{s} has no `{w}` to set")),
         }
     }),
+    ("turned-into", super::sounds::turned_into),
     ("nth", nth),
     ("count", count),
     ("override", override_lines),
@@ -232,12 +234,19 @@ const PRIMS: &[(&str, Prim)] = &[
         )
     }),
     // Numbers.
-    ("+", |ev, c, x, h| fold(ev, c, x, h, |a, b| a.plus(b))),
-    ("-", |ev, c, x, h| fold(ev, c, x, h, |a, b| a.minus(b))),
-    ("*", |ev, c, x, h| fold(ev, c, x, h, |a, b| a.scale(b))),
-    ("/", |ev, c, x, h| fold(ev, c, x, h, |a, b| a.over(b))),
+    ("+", |ev, c, x, h| {
+        fold(ev, c, x, h, |a, b| a.plus(b), Some(ways::Way::Sum))
+    }),
+    ("-", |ev, c, x, h| {
+        fold(ev, c, x, h, |a, b| a.minus(b), None)
+    }),
+    ("*", |ev, c, x, h| {
+        fold(ev, c, x, h, |a, b| a.scale(b), Some(ways::Way::Times))
+    }),
+    ("/", |ev, c, x, h| fold(ev, c, x, h, |a, b| a.over(b), None)),
     ("mod", |ev, c, x, h| {
-        fold(ev, c, x, h, |a, b| a.minus(b.times(a.over(b)?.floor())?))
+        let rest = |a: Q, b: Q| a.minus(b.times(a.over(b)?.floor())?);
+        fold(ev, c, x, h, rest, None)
     }),
     ("floor", |ev, c, x, h| {
         Ok(number(Q::bars(one(ev, c, x, h)?.floor())))
@@ -391,7 +400,13 @@ const PRIMS: &[(&str, Prim)] = &[
         c.fault("(rates 1 2 4) is how often a bass's mouth opens in each beat: (wobbled (rates 1 2 4) music)")
     }),
     ("wobbled", wobbled),
-    ("shape", super::turned::shape),
+    // How a number moves, wherever a sound sets one.
+    ("shape", super::ways::way),
+    ("ramp", super::ways::way),
+    ("ripple", super::ways::way),
+    ("hit-by", super::ways::way),
+    ("while", super::ways::way),
+    ("each-note", super::ways::way),
     ("shaped", super::turned::shaped),
     // Between two sections (see `seam`).
     ("leading-in", |ev, c, x, h| {
@@ -1755,6 +1770,8 @@ fn reworded(n: &Node, to: &[(String, Form)]) -> Node {
 // ---- Numbers -----------------------------------------------------------
 
 type Sum = Result<Q, crate::pattern::time::Refused>;
+/// What two ways are together.
+type Joined = fn(Rc<ways::Way>, Rc<ways::Way>) -> ways::Way;
 
 fn fold(
     ev: &mut Eval,
@@ -1762,16 +1779,37 @@ fn fold(
     x: &[Node],
     here: &Here,
     how: impl Fn(Q, Q) -> Sum,
+    of_ways: Option<Joined>,
 ) -> R<Value> {
     let Some((first, rest)) = x.split_first() else {
         return call.fault("of what?");
     };
-    let mut all = ev.num(first, here)?;
-    for n in rest {
-        let b = ev.num(n, here)?;
-        all = how(all, b).blame(call)?;
+    let mut all = ev.eval(first, here)?;
+    if !matches!(all, Value::Way(_)) {
+        all = Value::Num(number_of(first, all)?);
     }
-    Ok(Value::Num(all))
+    for n in rest {
+        let b = ev.eval(n, here)?;
+        all = match (&all, &b, of_ways) {
+            (Value::Num(a), Value::Num(b), _) => Value::Num(how(*a, *b).blame(call)?),
+            (_, _, Some(join)) => match (ways::Way::of(&all), ways::Way::of(&b)) {
+                (Some(a), Some(b)) => Value::Way(Rc::new(join(Rc::new(a), Rc::new(b)))),
+                _ => Value::Num(number_of(n, b)?),
+            },
+            _ => {
+                number_of(first, all)?;
+                Value::Num(number_of(n, b)?)
+            }
+        };
+    }
+    Ok(all)
+}
+
+pub(super) fn number_of(n: &Node, v: Value) -> R<Q> {
+    match v {
+        Value::Num(q) => Ok(q),
+        other => n.fault(format!("{n} should be a number and is {}", other.kind())),
+    }
 }
 
 fn test(
@@ -2103,7 +2141,7 @@ fn grid(ev: &mut Eval, _: &Node, x: &[Node], here: &Here) -> R<Value> {
     music(out)
 }
 
-fn drum_named(w: &str) -> Option<Drum> {
+pub(super) fn drum_named(w: &str) -> Option<Drum> {
     Some(match w {
         "kick" => Drum::Kick,
         "snare" => Drum::Snare,

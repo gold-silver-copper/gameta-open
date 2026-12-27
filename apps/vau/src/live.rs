@@ -42,7 +42,7 @@ pub struct App {
 pub fn start(tune: Tune, opening: &Opening, device: &Device) -> Result<App, String> {
     crate::meter::reset();
     let mut tapes = compose::pattern::lower::Tapes::default();
-    let live = radio::live::start_staged(
+    let live = radio::live::start(
         tune,
         opening,
         device,

@@ -1,11 +1,13 @@
 //! Whoever is hired brings a sound of their own: what their row may be set to
 //! ([`synth::instruments::node::sounds`]) is drawn by song and by player, and
-//! stands on the page as a phrase, `(phrase growl-sound (smooth-growl (drive
+//! stands on the page as a phrase, `(phrase sound-of-growl (smooth-growl (drive
 //! 2.1)))`, which rules can rewrite as they do a tune. What the page says itself is
 //! left alone, and a page that no book wrote says all there is.
 
 use super::chance;
+use super::eval::{Eval, Here, R, Value};
 use super::play::instrument;
+use super::prims::operands;
 use super::read::{Fault, Form, Node, read};
 use super::turned::knobs;
 use std::collections::BTreeMap;
@@ -180,8 +182,9 @@ fn in_other_scenes(lines: Vec<Node>, page: &[Node], sounds: &[Sound]) -> Result<
 /// `(growl smooth-growl (level 11) (drive 2 5) (then full))`: a player as they
 /// come. What is set on the instrument goes into their sound; a setting of two
 /// numbers is the page's own range for it; and in every other scene of that role
-/// they have another. (What is played from tape was turned as it was taken, or not
-/// at all; and whoever is hired by a phrase has a sound already.)
+/// they have another. (Who is
+/// heard from tape is recorded with it; and whoever is hired by a phrase has a sound
+/// already.)
 fn hired(p: &Node, song: Song) -> Result<Hired, Fault> {
     let as_it_is = || Hired {
         line: p.clone(),
@@ -194,7 +197,7 @@ fn hired(p: &Node, song: Song) -> Result<Hired, Fault> {
         return Ok(as_it_is());
     };
     let pinned: Vec<&str> = said.iter().filter_map(Node::head).collect();
-    let Some((row, _)) = instrument(word).filter(|_| !pinned.contains(&"tape")) else {
+    let Some((row, _)) = instrument(word) else {
         return Ok(as_it_is());
     };
     let words: Vec<&str> = knobs(row).iter().map(|k| k.word).collect();
@@ -225,7 +228,7 @@ fn hired(p: &Node, song: Song) -> Result<Hired, Fault> {
             sound: None,
         });
     }
-    let named = format!("{who}-sound");
+    let named = format!("sound-of-{who}");
     if let Some(what) = line.get_mut(1) {
         *what = what.saying(Form::Word(named.as_str().into()));
     }
@@ -246,4 +249,43 @@ fn number(n: &Node) -> Option<f32> {
         Form::Num(q, _) => Some(q.to_f64() as f32),
         _ => None,
     }
+}
+
+/// `(rewrite yoi (turned-into torn))`: a sound as that kind of its instrument, one of
+/// those its row has: what makes it is set, and all else is left as it was. (How
+/// far along the kind it is, is the song's own.)
+pub fn turned_into(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
+    let [name, sound] = operands(call, x, "(turned-into torn sound)")?;
+    let Value::Code(sound) = ev.eval(sound, here)? else {
+        return sound.fault("a sound is an instrument and its settings");
+    };
+    let row = sound.head().or(sound.word()).unwrap_or_default();
+    let kinds = of(row).iter().flat_map(|d| match d {
+        Draw::Of(all) => all.iter(),
+        Draw::Word(..) => [].iter(),
+    });
+    // (As a page can write it: `a hard blow, then round` is `a-hard-blow-then-round`.)
+    let word = |name: &str| name.replace(',', "").replace(' ', "-");
+    let kinds: Vec<_> = kinds.map(|k| (word(k.0), k.1)).collect();
+    let Some((_, line)) = kinds.iter().find(|k| Some(&*k.0) == name.word()) else {
+        let there: Vec<&str> = kinds.iter().map(|k| &*k.0).collect();
+        return name.fault(match there.is_empty() {
+            true => format!("`{row}` has no kinds"),
+            false => format!(
+                "`{row}` has no kind `{name}`: there are {}",
+                there.join(", ")
+            ),
+        });
+    };
+    let along = ev.draw(call);
+    let mut all: Vec<Node> = match sound.list() {
+        Some(l) => l.to_vec(),
+        None => vec![sound.clone()],
+    };
+    for l in *line {
+        let new = read(&call.at.file, &setting(l, along))?;
+        all.retain(|s| s.head() != Some(l.0));
+        all.extend(new);
+    }
+    Ok(Value::Code(sound.saying(Form::List(all.into()))))
 }

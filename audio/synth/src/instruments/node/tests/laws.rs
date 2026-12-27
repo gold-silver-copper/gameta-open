@@ -446,7 +446,11 @@ pub(super) fn voices_laws<F: Listed>(row: F, name: &str) -> BTreeSet<&'static st
     let (heard, stated) = (after(&order.out), after(&before.out));
     // (Within 1 dB; a bow's one string within 3: started a frame apart it may
     // settle into another motion.)
-    let within = if row.mono() && row.string(&first).is_some() { 1.42 } else { 1.12 };
+    let within = if row.mono() && row.string(&first).is_some() {
+        1.42
+    } else {
+        1.12
+    };
     assert!(
         heard > stated / within && heard < within * stated,
         "{name}: after an Off and an On on one frame {heard}, the Off a frame before {stated}"
@@ -654,8 +658,8 @@ pub(super) fn voices_laws<F: Listed>(row: F, name: &str) -> BTreeSet<&'static st
                     _ => false,
                 }
             });
-        // (A node port that says how another of the note's is done, as where
-        // a voice sings: heard with that one turned up.)
+        // (A node port that says how another is done, as where a voice sings
+        // or how quick a chorus swirls: heard with that one turned up.)
         let moves = moves
             || (p.scope == Scope::Node
                 && F::PORTS.iter().enumerate().any(|(k, other)| {
@@ -665,16 +669,24 @@ pub(super) fn voices_laws<F: Listed>(row: F, name: &str) -> BTreeSet<&'static st
                                 if bound {
                                     bind_any(s, n, i, &[(Beat::ZERO, v)]);
                                 }
+                                let at = [(Beat::ZERO, other.hi)];
+                                if other.scope == Scope::Node {
+                                    bind_any(s, n, k as u16, &at);
+                                }
                                 if let Some((_, hit)) = hits.first() {
-                                    let held = note(1, 0, 36_000, *hit);
-                                    let at = [(Beat::ZERO, other.hi)];
-                                    s.note(n, curve_any(held, k as u16, &at));
+                                    let mut held = note(1, 0, 36_000, *hit);
+                                    if other.scope == Scope::Note {
+                                        held = curve_any(held, k as u16, &at);
+                                    }
+                                    s.note(n, held);
                                 }
                             }),
                             3 * SECOND / 2,
                         )
                     };
-                    other.scope == Scope::Note && same(&up(true), &up(false)).is_err()
+                    let its =
+                        other.scope == Scope::Note || (other.name != p.name && row.turns(p.word));
+                    its && same(&up(true), &up(false)).is_err()
                 }));
         if moves {
             moved.insert(p.name);
@@ -811,7 +823,12 @@ fn every_woodwind_row_keeps_the_voices_laws() {
     rows_laws(
         crate::instruments::node::blown::WOOD_PRESETS
             .iter()
-            .map(|p| (crate::instruments::node::Woodwind::new(*p), p.name.to_string())),
+            .map(|p| {
+                (
+                    crate::instruments::node::Woodwind::new(*p),
+                    p.name.to_string(),
+                )
+            }),
     );
 }
 
@@ -822,8 +839,9 @@ fn every_organ_row_keeps_the_voices_laws() {
     rows_laws([(PipePads::new(), "organ pads".to_string())]);
     rows_laws([(PipePedal::new(), "organ pedal".to_string())]);
     // (A stop port a stop: as many as each registration draws.)
-    let stops =
-        |ports: &[crate::song::PortSpec]| ports.iter().filter(|p| p.says.ends_with("1 drawn")).count();
+    let stops = |ports: &[crate::song::PortSpec]| {
+        ports.iter().filter(|p| p.says.ends_with("1 drawn")).count()
+    };
     assert_eq!(stops(Pipes::PORTS), dsp::Registration::ORGAN.stops.len());
     assert_eq!(stops(PipePads::PORTS), dsp::Registration::PADS.stops.len());
     assert_eq!(
@@ -836,12 +854,12 @@ fn every_organ_row_keeps_the_voices_laws() {
 /// minutes).
 fn choir_rows(chunk: usize) {
     let rows = crate::instruments::node::sung::PRESETS;
-    rows_laws(
-        rows.iter()
-            .skip(chunk)
-            .step_by(6)
-            .map(|p| (crate::instruments::node::Choirs::new(*p), p.name.to_string())),
-    );
+    rows_laws(rows.iter().skip(chunk).step_by(6).map(|p| {
+        (
+            crate::instruments::node::Choirs::new(*p),
+            p.name.to_string(),
+        )
+    }));
 }
 
 #[test]
@@ -1033,11 +1051,12 @@ fn the_catalogue_lists_and_plays_every_row_1() {
 
 #[test]
 fn every_drum_machine_row_keeps_the_voices_laws() {
-    rows_laws(
-        crate::instruments::node::machine::PRESETS
-            .iter()
-            .map(|p| (crate::instruments::node::Machine::new(*p), p.name.to_string())),
-    );
+    rows_laws(crate::instruments::node::machine::PRESETS.iter().map(|p| {
+        (
+            crate::instruments::node::Machine::new(*p),
+            p.name.to_string(),
+        )
+    }));
 }
 
 /// Each group's level and tuning move that group's strokes and no other's:
@@ -1144,7 +1163,12 @@ fn played_rows(part: usize) {
             .iter()
             .skip(part * 4)
             .take(4)
-            .map(|p| (crate::instruments::node::Hands::new(*p), p.name().to_string())),
+            .map(|p| {
+                (
+                    crate::instruments::node::Hands::new(*p),
+                    p.name().to_string(),
+                )
+            }),
     );
 }
 
@@ -1165,17 +1189,26 @@ fn every_played_row_keeps_the_voices_laws_2() {
 
 #[test]
 fn the_harpsichord_keeps_the_voices_laws() {
-    rows_laws([(crate::instruments::node::Harpsichord::new(), "harpsichord".to_string())]);
+    rows_laws([(
+        crate::instruments::node::Harpsichord::new(),
+        "harpsichord".to_string(),
+    )]);
 }
 
 #[test]
 fn the_clavinet_keeps_the_voices_laws() {
-    rows_laws([(crate::instruments::node::Clavinet::new(), "clavinet".to_string())]);
+    rows_laws([(
+        crate::instruments::node::Clavinet::new(),
+        "clavinet".to_string(),
+    )]);
 }
 
 #[test]
 fn the_tonewheels_keep_the_voices_laws() {
-    rows_laws([(crate::instruments::node::Tonewheels::new(), "tonewheels".to_string())]);
+    rows_laws([(
+        crate::instruments::node::Tonewheels::new(),
+        "tonewheels".to_string(),
+    )]);
 }
 
 /// Every instrument that is one under all its notes holds as many as it says,
@@ -1208,9 +1241,28 @@ fn one_note_more_than_an_instrument_holds_is_one_steal() {
     // (Those with fewer hands than a song may ask for: their own.)
     holds(Tonewheels::new(), 99, 16);
     assert_eq!(steals(&Tonewheels::new(), 99, 24), 8);
-    holds(Lutes::new(struck::OUD), 99, struck::OUD.lute.courses().len());
-    holds(Choirs::new(sung::CHOIR), 99, 12);
+    holds(
+        Lutes::new(struck::OUD),
+        99,
+        struck::OUD.lute.courses().len(),
+    );
     holds(Choirs::new(sung::CHANT), 99, 3);
+    // (A choir holds what its parts can divide: a note a singer, and one more
+    // takes one; of four under the tenors its three basses sing three.)
+    let sung = |notes: &[f32]| {
+        let hits = notes.iter().map(|n| sung::Sung::at(*n)).collect();
+        let bench = Bench::new(Choirs::new(sung::CHOIR), 99, hits);
+        let struck = |b: Bench<Choirs>, k| b.at(0, Ev::On(k as u64 + 1, k, 1.0, 96_000));
+        (0..notes.len())
+            .fold(bench, struck)
+            .hear(2 * Q, false)
+            .steals
+    };
+    let all = [
+        38.0, 41.0, 44.0, 49.0, 51.0, 53.0, 55.0, 57.0, 59.0, 62.0, 65.0, 68.0, 36.0,
+    ];
+    assert_eq!([sung(&all[..12]), sung(&all)], [0, 1]);
+    assert_eq!([sung(&all[..3]), sung(&[36.0, 38.0, 41.0, 44.0])], [0, 1]);
 }
 
 /// The strongest pitch (Hz) of one side of `x` between `lo` and `hi` Hz: the
@@ -1343,15 +1395,25 @@ fn a_slurred_bow_goes_on_to_any_note() {
             });
             let x = play(&song, ms(1.4));
             let name = preset.name;
-            let hz = pitch_between(&side(&x, ms(1.0), ms(1.3)), dsp::hz(b) * 0.9, dsp::hz(b) * 1.1);
+            let hz = pitch_between(
+                &side(&x, ms(1.0), ms(1.3)),
+                dsp::hz(b) * 0.9,
+                dsp::hz(b) * 1.1,
+            );
             let cents = 1200.0 * (hz / dsp::hz(b)).log2();
-            assert!(cents.abs() < 50.0, "{name} {a} to {b}: {cents:.0} cents off");
+            assert!(
+                cents.abs() < 50.0,
+                "{name} {a} to {b}: {cents:.0} cents off"
+            );
             let level = |from: f32, to: f32| rms(&side(&x, ms(from), ms(to)));
             let steady = level(0.3, 0.58).min(level(1.0, 1.3));
             let least = (0..11)
                 .map(|k| level(0.58 + 0.02 * k as f32, 0.6 + 0.02 * k as f32))
                 .fold(f32::MAX, f32::min);
-            assert!(least > 0.25 * steady, "{name} {a} to {b}: {least} under {steady}");
+            assert!(
+                least > 0.25 * steady,
+                "{name} {a} to {b}: {least} under {steady}"
+            );
         }
         let alone = |hit: Drawn| {
             let song = solo(row, |s, n| s.note(n, note(1, 0, ms(0.5) as i64, hit)));
@@ -1406,12 +1468,18 @@ fn every_modelled_kit_row_keeps_the_laws_3() {
 
 #[test]
 fn the_grand_keeps_the_laws() {
-    rows_laws([(crate::instruments::node::Grand::new(), "grand piano".to_string())]);
+    rows_laws([(
+        crate::instruments::node::Grand::new(),
+        "grand piano".to_string(),
+    )]);
 }
 
 #[test]
 fn the_chip_kit_keeps_the_laws() {
-    rows_laws([(crate::instruments::node::ChipDrums::new(), "chip kit".to_string())]);
+    rows_laws([(
+        crate::instruments::node::ChipDrums::new(),
+        "chip kit".to_string(),
+    )]);
 }
 
 /// Each source sounds on its own; trimming the snare or cowbell lowers it.
@@ -1594,7 +1662,10 @@ fn the_grands_dampers_fall_on_a_key_let_up_unless_the_pedal_holds_it() {
 #[test]
 fn a_held_modelled_note_dies_away_at_its_off() {
     use crate::instruments::node::{Modelled, Sounded};
-    for model in [crate::instruments::Model::Pad, crate::instruments::Model::Tanpura] {
+    for model in [
+        crate::instruments::Model::Pad,
+        crate::instruments::Model::Tanpura,
+    ] {
         let after = |len: i64| {
             let song = solo(Modelled::new(model), |s, n| {
                 s.note(
@@ -1616,4 +1687,537 @@ fn a_held_modelled_note_dies_away_at_its_off() {
         let (gone, held) = (after(24_000), after(4 * 48_000));
         assert!(gone < 0.1 * held, "{model:?}: {gone} against {held}");
     }
+}
+
+/// Every kit, drum machine, gabber kick, and modelled kit row struck on all its
+/// pieces with no word said matches release-4 (`13ce40c7`) to the bit or within
+/// `-120 dB`. Also checks a planted `1 / tanh(1)` gain distortion (the exact
+/// `Metal::hit_tuned` regression that inflated plain cymbals by +2.37 dB) fails
+/// the `-120 dB` bound.
+#[test]
+fn plain_drums_match_release_4() {
+    use crate::instruments::node::gabber::{Boom, Gabber, PRESETS as GABBER_PRESETS};
+    use crate::instruments::node::kit::{
+        DULL_HAT, Drum, Kit, LOW_CLAP, PRESETS as KIT_PRESETS, Stroke,
+    };
+    use crate::instruments::node::machine::{Machine, PRESETS as MACHINE_PRESETS, Word};
+    use crate::instruments::node::modelled::ModelKit;
+
+    const STEP: i64 = 7_200; // 0.15 s per piece
+
+    let fp = |audio: &[f32]| -> (u64, f64, [f64; 8]) {
+        let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
+        let mut sum_sq: f64 = 0.0;
+        let mut proj = [0.0f64; 8];
+        let mut st: u64 = 0x9e37_79b9_7f4a_7c15;
+        for &s in audio {
+            let bits = if s == 0.0 { 0u32 } else { s.to_bits() };
+            hash ^= u64::from(bits);
+            hash = hash.wrapping_mul(0x0100_0000_01b3);
+            let x = f64::from(s);
+            sum_sq += x * x;
+            st = st.wrapping_add(0x9e37_79b9_7f4a_7c15);
+            let mut z = st;
+            z = (z ^ (z >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
+            z = (z ^ (z >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb);
+            z ^= z >> 31;
+            for (k, p) in proj.iter_mut().enumerate() {
+                let sign = if ((z >> k) & 1) == 0 { 1.0 } else { -1.0 };
+                *p += x * sign;
+            }
+        }
+        let scale = 1.0 / (audio.len().max(1) as f64).sqrt();
+        for p in &mut proj {
+            *p *= scale;
+        }
+        (hash, sum_sq.sqrt(), proj)
+    };
+
+    let err_db = |len: usize, norm: f64, a: &[f64; 8], b: &[f64; 8]| -> f64 {
+        let mse = a
+            .iter()
+            .zip(b.iter())
+            .map(|(x, y)| (x - y).powi(2))
+            .sum::<f64>()
+            / 8.0;
+        let rms_ref = norm / (len.max(1) as f64).sqrt();
+        20.0 * (mse.sqrt() / rms_ref.max(1e-30)).max(1e-12).log10()
+    };
+
+    fn render_all<K: Kind<Hit: Copy> + Clone>(row: K, hits: &[K::Hit]) -> Vec<f32> {
+        let song = solo(row, |s, n| {
+            for (i, &h) in hits.iter().enumerate() {
+                s.note(n, note(i as u32 + 1, i as i64 * STEP, STEP / 2, h));
+            }
+        });
+        play(&song, hits.len() * STEP as usize + SECOND / 2)
+    }
+
+    // Stored release-4 (13ce40c7) fingerprints: (kind, name, fnv64, l2_norm, 8 Rademacher projections)
+    const R4: &[(&str, &str, u64, f64, [f64; 8])] = &[
+        (
+            "kit",
+            "kit",
+            0x9e9d072f7e198e33,
+            1.189216391166e2,
+            [
+                1.602411156239e-1,
+                3.860595653157e-1,
+                -1.308457975678e-1,
+                3.288262140924e-1,
+                1.079218235558e-1,
+                -2.824814506451e-2,
+                1.221368098997e-1,
+                3.264625046870e-1,
+            ],
+        ),
+        (
+            "kit",
+            "tight kit",
+            0x17eb64b8d3ef7955,
+            1.159354396188e2,
+            [
+                -6.217462884576e-3,
+                1.950902539200e-1,
+                -3.853592626112e-2,
+                5.627455827851e-2,
+                2.347350043089e-1,
+                -4.309077060128e-1,
+                1.137116449947e-1,
+                -9.863336248388e-3,
+            ],
+        ),
+        (
+            "kit",
+            "metal kit",
+            0xdfd6d2be1e463d7d,
+            1.316853373731e2,
+            [
+                2.677523429009e-1,
+                5.242824969617e-1,
+                2.567587220054e-2,
+                3.315212168394e-1,
+                -9.689834522552e-2,
+                3.924100105086e-2,
+                4.308166130623e-1,
+                3.417675501457e-1,
+            ],
+        ),
+        (
+            "kit",
+            "garage kit",
+            0x2a49a031ee9a994f,
+            1.418535806569e2,
+            [
+                3.609742003617e-1,
+                3.911202635702e-1,
+                9.553725771938e-2,
+                3.121170256868e-1,
+                3.652822524931e-1,
+                1.245771317510e-1,
+                -1.921830933467e-1,
+                2.907001070646e-1,
+            ],
+        ),
+        (
+            "kit",
+            "studio kit",
+            0x48b65afe9aa5a1aa,
+            1.160167266024e2,
+            [
+                2.155028847981e-1,
+                3.459411087427e-1,
+                1.462855402100e-1,
+                1.783205720176e-1,
+                -4.674847030382e-2,
+                -2.402137608997e-1,
+                1.316224917773e-1,
+                2.421322657103e-1,
+            ],
+        ),
+        (
+            "kit",
+            "808",
+            0x0c8c90f5c4a7853a,
+            9.050976629223e1,
+            [
+                1.399660866160e-1,
+                4.731666049253e-1,
+                -1.536997261378e-1,
+                1.868878439943e-1,
+                -2.086190282646e-1,
+                1.134627198056e-1,
+                9.941380746300e-3,
+                -3.215364336913e-1,
+            ],
+        ),
+        (
+            "kit",
+            "909",
+            0x4895614fa54eb12c,
+            9.802731715300e1,
+            [
+                2.170122839856e-1,
+                3.423872129043e-1,
+                5.619996395011e-2,
+                1.410563839949e-1,
+                -1.885030982915e-1,
+                6.243424083832e-2,
+                -3.324744158772e-2,
+                -1.291391534711e-1,
+            ],
+        ),
+        (
+            "kit",
+            "low clap",
+            0xaf4913b2f4f2bc05,
+            8.969731221570e1,
+            [
+                1.377174552990e-1,
+                4.594431521782e-1,
+                -1.529985010277e-1,
+                1.814720402872e-1,
+                -2.270064065983e-1,
+                1.178666480712e-1,
+                2.634471502793e-2,
+                -3.088022511238e-1,
+            ],
+        ),
+        (
+            "kit",
+            "dull hat",
+            0xbdf92d107cc8f4b3,
+            8.996499346925e1,
+            [
+                1.368098897540e-1,
+                4.796086804871e-1,
+                -1.633155761296e-1,
+                1.631454805155e-1,
+                -2.285545260344e-1,
+                1.191628741938e-1,
+                -1.222115487513e-4,
+                -2.923729086442e-1,
+            ],
+        ),
+        (
+            "machine",
+            "drum machine",
+            0xe8dc2204ad368df5,
+            3.776980549624e2,
+            [
+                -1.224143676317e0,
+                2.861126808204e-1,
+                -1.789310971355e-1,
+                1.752620643652e0,
+                4.207624045814e-1,
+                -2.496297547224e-1,
+                -5.011277632650e-1,
+                1.797920855999e-1,
+            ],
+        ),
+        (
+            "machine",
+            "tabla",
+            0x985c959b9fb77e2b,
+            3.061600275416e2,
+            [
+                1.419349473880e-1,
+                3.817282101938e-1,
+                -6.281675024814e-1,
+                -4.005486672286e-1,
+                -5.841037431720e-1,
+                1.276168340822e0,
+                -2.882934609695e-1,
+                5.537256864191e-1,
+            ],
+        ),
+        (
+            "machine",
+            "darbuka",
+            0xb9f70e9206d74c3d,
+            9.058165773244e1,
+            [
+                3.337973547773e-1,
+                4.995835095207e-1,
+                -2.335136766773e-1,
+                2.687252496494e-1,
+                2.545477320640e-1,
+                2.593941791090e-1,
+                -2.002694025230e-1,
+                -5.469029922834e-1,
+            ],
+        ),
+        (
+            "machine",
+            "bodhran",
+            0x8d3e34f5db2b3aa7,
+            9.583757538680e1,
+            [
+                6.524478035505e-2,
+                4.499081275517e-1,
+                5.804368324182e-2,
+                1.044731309960e-1,
+                7.212992086604e-2,
+                -2.793581739665e-1,
+                6.265471049854e-2,
+                -1.587227800950e-1,
+            ],
+        ),
+        (
+            "machine",
+            "kendhang",
+            0xdae616ff5e3f1643,
+            1.082022179381e2,
+            [
+                2.459132876029e-1,
+                5.929430256516e-2,
+                -1.647570665374e-1,
+                -1.804124088704e-1,
+                -7.259045090404e-2,
+                7.238973560065e-1,
+                -6.950113493734e-2,
+                -2.101129692171e-2,
+            ],
+        ),
+        (
+            "gabber",
+            "gabber kick",
+            0xabaf2f1786c01c41,
+            8.733024871775e1,
+            [
+                -4.875235602932e-2,
+                -2.721887537739e-1,
+                2.419262865929e-1,
+                2.367918515331e-1,
+                -4.255805004792e-1,
+                -1.582388976132e-1,
+                -8.633484415926e-1,
+                -3.646093462589e-1,
+            ],
+        ),
+        (
+            "gabber",
+            "hard kick",
+            0xf60edf5becd2830f,
+            9.303658820721e1,
+            [
+                2.671560101392e-1,
+                -5.041066006961e-3,
+                -2.080015625016e-2,
+                -5.727253549986e-1,
+                -1.186735174469e-1,
+                -1.581091828964e-1,
+                3.611865994687e-1,
+                1.316310528525e-1,
+            ],
+        ),
+        (
+            "gabber",
+            "boom kick",
+            0x67bd29990a8796a7,
+            8.614142455831e1,
+            [
+                -4.758647507010e-1,
+                -4.656808636987e-1,
+                2.383668899061e-1,
+                -4.227307529515e-1,
+                -8.349823099546e-2,
+                3.109699239109e-1,
+                -3.624031666430e-1,
+                -3.854431394945e-2,
+            ],
+        ),
+        (
+            "gabber",
+            "punch kick",
+            0xf26bea8b044a1cd5,
+            6.966466372375e1,
+            [
+                1.787462235128e-2,
+                3.957113216835e-1,
+                2.757047351855e-1,
+                2.168839492448e-1,
+                -2.508066856128e-1,
+                -1.580085094991e-1,
+                1.697274066670e-1,
+                -1.633510665851e-2,
+            ],
+        ),
+        (
+            "gabber",
+            "distorted punch kick",
+            0xa1e57eb50c45a367,
+            8.833376976283e1,
+            [
+                7.174023844300e-2,
+                1.396929890151e-1,
+                -6.045688137686e-3,
+                1.909933748060e-2,
+                2.174576305490e-1,
+                -5.341200402374e-2,
+                -3.174413777031e-1,
+                2.160086726244e-1,
+            ],
+        ),
+        (
+            "gabber",
+            "speedcore kick",
+            0x47f4906076240eed,
+            8.788102555028e1,
+            [
+                1.641120020672e-1,
+                -2.832811660394e-1,
+                9.404145376191e-2,
+                4.754125571489e-2,
+                -5.779782254226e-1,
+                2.350057425306e-1,
+                -3.563030606986e-1,
+                -3.666273993215e-1,
+            ],
+        ),
+        (
+            "gabber",
+            "terror kick",
+            0xf4168ea28209ad2d,
+            8.521357491671e1,
+            [
+                2.006209018788e-1,
+                -3.649950879944e-2,
+                4.815690827862e-3,
+                -5.711021315709e-1,
+                -1.949538060703e-1,
+                -1.570732056681e-1,
+                2.844783872207e-1,
+                3.227457829554e-2,
+            ],
+        ),
+        (
+            "modelkit",
+            "drum kit",
+            0xc4201aba8ca502c3,
+            1.334447448020e2,
+            [
+                1.430058274770e-1,
+                1.188396053643e-1,
+                2.414036507415e-1,
+                -1.126604346200e-1,
+                4.498490183458e-1,
+                8.656965600484e-2,
+                -2.189224676733e-1,
+                2.523460996095e-1,
+            ],
+        ),
+        (
+            "modelkit",
+            "deep kit",
+            0xcf0bcdfd05ca7a64,
+            1.659468617429e2,
+            [
+                3.716023705482e-1,
+                -9.442687503534e-3,
+                -1.820862242259e-1,
+                -5.705920846011e-1,
+                -1.264900003891e-1,
+                4.472280355720e-2,
+                -5.544338056527e-2,
+                -4.895211510103e-3,
+            ],
+        ),
+        (
+            "modelkit",
+            "snap kit",
+            0xa6741a8d0e505748,
+            1.144792037982e2,
+            [
+                7.662476175530e-2,
+                9.593023271313e-3,
+                1.220307241280e-1,
+                -9.092723485027e-2,
+                -6.866682932083e-3,
+                -3.081023652919e-1,
+                -3.624053114004e-1,
+                3.425536526264e-2,
+            ],
+        ),
+        (
+            "modelkit",
+            "break kit",
+            0xf7106f837f2d6dc8,
+            1.131631327337e2,
+            [
+                -3.501986460454e-2,
+                3.748420940137e-1,
+                5.420187330189e-2,
+                -4.861565758432e-2,
+                -1.241760954654e-1,
+                1.581525585271e-1,
+                -6.519195637945e-2,
+                7.975481028289e-3,
+            ],
+        ),
+    ];
+
+    let mut actual: Vec<(&str, &str, Vec<f32>)> = Vec::new();
+    let kit_hits: Vec<Stroke> = Drum::ALL.iter().map(|&d| Stroke::of(d)).collect();
+    for preset in KIT_PRESETS.iter().copied().chain([LOW_CLAP, DULL_HAT]) {
+        actual.push(("kit", preset.name, render_all(Kit::new(preset), &kit_hits)));
+    }
+    for preset in MACHINE_PRESETS.iter().copied() {
+        let hits: Vec<Word> = preset.words.iter().filter_map(|w| Word::named(w)).collect();
+        actual.push((
+            "machine",
+            preset.name,
+            render_all(Machine::new(preset), &hits),
+        ));
+    }
+    let gab_hits = [Boom { pitch: 36.0 }, Boom { pitch: 43.0 }];
+    for preset in GABBER_PRESETS.iter().copied() {
+        actual.push((
+            "gabber",
+            preset.name,
+            render_all(Gabber::new(preset), &gab_hits),
+        ));
+    }
+    for name in ["drum kit", "deep kit", "snap kit", "break kit"] {
+        let mk = ModelKit::named(name).expect("model kit");
+        let hits: Vec<_> = mk
+            .pieces()
+            .into_iter()
+            .filter_map(|p| mk.piece(p))
+            .collect();
+        actual.push(("modelkit", name, render_all(mk, &hits)));
+    }
+
+    assert_eq!(actual.len(), R4.len(), "row count changed vs release-4");
+    let mut drifted = Vec::new();
+    for ((kind, name, audio), &(ek, en, eh, enorm, eproj)) in actual.iter().zip(R4.iter()) {
+        assert_eq!((*kind, *name), (ek, en), "row order mismatch");
+        let (h, norm, proj) = fp(audio);
+        if h == eh {
+            continue;
+        }
+        let db = err_db(audio.len(), enorm, &proj, &eproj);
+        let gain_db = 20.0 * (norm / enorm.max(1e-30)).max(1e-12).log10();
+        if db > -120.0 {
+            drifted.push(format!(
+                "{kind}/{name}: drifted {db:+.1} dB (level {gain_db:+.2} dB, hash {h:#018x} vs {eh:#018x})"
+            ));
+        }
+    }
+    assert!(
+        drifted.is_empty(),
+        "plain drum rows drifted from release-4 (13ce40c7):\n{}",
+        drifted.join("\n")
+    );
+
+    // Plant: the exact `1 / tanh(1)` gain error from `Metal::hit_tuned` (+2.37 dB)
+    // applied to a plain kit fails well above -120 dB.
+    let (_, _, ref kit_audio) = actual[0];
+    let planted: Vec<f32> = kit_audio.iter().map(|&s| s / 1.0_f32.tanh()).collect();
+    let (_, _, p_proj) = fp(&planted);
+    let p_db = err_db(kit_audio.len(), R4[0].3, &p_proj, &R4[0].4);
+    assert!(
+        p_db > -120.0,
+        "plant (`1 / tanh(1)`) was not caught: {p_db:+.1} dB"
+    );
 }

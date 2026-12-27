@@ -1,24 +1,22 @@
-//! Whole-part bowed-string player (`CelloPlayer`) wrapping
+//! Whole-part bowed-string player ([`CelloPlayer`]) wrapping
 //! [`synth::instruments::node::CellistPart`] across all four sizes (violin, viola,
-//! cello, double bass), plus the acoustic [`chamber`] band preset.
+//! cello, double bass).
 //!
 //! Each `CelloPlayer` seat is monophonic (`polyphony() == Some(1)`), plans
 //! its whole part upfront via `dsp::cello::Cellist` (DP fingering, bow
 //! alternation/budgeting, crossing pre-lean, slurs, vibrato), and emits
-//! `Part::Voiced` through [`PerformedCello`] with 100% note accounting and
-//! zero changes to `lower.rs`.
+//! `Part::Voiced` through [`PerformedCello`] with every note accounted for.
 
-use super::{Band, KitPlayer, ListedPlayer, Plan, Player, Reason, Report, Seating, plain_desk};
+use super::{Plan, Player, Reason, Report};
 use crate::pattern::form::Placed;
 use crate::pattern::line::{Line, Note};
 use crate::pattern::lower::beat;
-use crate::pattern::score::{Out, Part, Strip, Turned, Voice};
+use crate::pattern::score::{Out, Part, Turned, Voice};
 use crate::pattern::time::{Q, Refused, refuse};
 use dsp::cello::Ask;
 use std::any::Any;
-use synth::fx::desk::Track;
 use synth::instruments::Kind as Role;
-use synth::instruments::node::{self, CellistPart, CelloPreset, cello, kit, struck};
+use synth::instruments::node::{CellistPart, CelloPreset};
 use synth::song::{Beat, NodeRef, Note as SongNote, Pair, SongBuilder};
 
 /// Whole-part coupled bowed-string player for any of the four sizes
@@ -29,46 +27,6 @@ pub struct CelloPlayer {
     pub name: &'static str,
     pub preset: CelloPreset,
     pub seed: u32,
-    /// Closed-loop pitch rehearsal passes (0 = fast unrehearsed default).
-    pub rehearse: usize,
-}
-
-impl CelloPlayer {
-    pub const fn new(role: Role, name: &'static str, preset: CelloPreset) -> Self {
-        Self {
-            role,
-            name,
-            preset,
-            seed: 0xCE11_0001,
-            rehearse: 0,
-        }
-    }
-
-    pub const fn violin(role: Role, name: &'static str) -> Self {
-        Self::new(role, name, cello::VIOLIN)
-    }
-
-    pub const fn viola(role: Role, name: &'static str) -> Self {
-        Self::new(role, name, cello::VIOLA)
-    }
-
-    pub const fn cello(role: Role, name: &'static str) -> Self {
-        Self::new(role, name, cello::CELLO)
-    }
-
-    pub const fn bass(role: Role, name: &'static str) -> Self {
-        Self::new(role, name, cello::BASS)
-    }
-
-    pub const fn seed(mut self, seed: u32) -> Self {
-        self.seed = seed;
-        self
-    }
-
-    pub const fn rehearse(mut self, times: usize) -> Self {
-        self.rehearse = times;
-        self
-    }
 }
 
 /// A pre-planned [`CellistPart`] wrapped as a [`Voice`] so it slots cleanly
@@ -83,15 +41,6 @@ pub struct PerformedCello {
 }
 
 impl PerformedCello {
-    pub fn part(&self) -> &CellistPart {
-        &self.part
-    }
-
-    #[cfg(test)]
-    pub(in crate::pattern) fn notes(&self) -> &[Placed<Note>] {
-        &self.notes
-    }
-
     pub fn asks(&self) -> &[Ask] {
         &self.part.asks
     }
@@ -139,6 +88,14 @@ impl Voice for PerformedCello {
                 "bow-place" => part.turns.place = line,
                 "vibrato" => part.turns.vibrato = line,
                 "mute" => part.turns.mute = line,
+                "vibrato-speed" => part.turns.rock = line,
+                "unsteady" => part.turns.unsteady = line,
+                "attack" => part.turns.attack = line,
+                "age" => part.turns.age = line,
+                // (A body does not grow while it sounds.)
+                "box" => part.turns.body[0] = line.first().map_or(0.0, |p| p.1),
+                "box-bright" => part.turns.body[1] = line.first().map_or(0.0, |p| p.1),
+                "box-ring" => part.turns.body[2] = line.first().map_or(0.0, |p| p.1),
                 "slide" => {
                     let mut asks = part.asks.to_vec();
                     for (a, n) in asks.iter_mut().zip(&self.notes) {
@@ -205,21 +162,14 @@ impl Player for CelloPlayer {
     }
 
     fn perform(&self, music: &Line, plan: &Plan, out: Out) -> Result<(Part, Report), Refused> {
-        let mut report = Report::new(self.name, self.role);
+        let mut report = Report::default();
         let voice = match music {
             Line::Notes(_, voices) => match voices.as_slice() {
                 [] => None,
                 [one] => Some(one),
                 _ => return refuse("cello player takes one monophonic voice per seat"),
             },
-            Line::Drums(_) => return refuse("cello player needs pitched notes"),
-            Line::Sweeps(notes) => {
-                report.given = notes.len();
-                report
-                    .missed
-                    .extend((0..notes.len()).map(|i| (i, Reason::NoHit)));
-                None
-            }
+            _ => return refuse("cello player needs pitched notes"),
         };
 
         let (lo, hi) = self.preset.sings();
@@ -240,11 +190,7 @@ impl Player for CelloPlayer {
                     (count, -oct.abs())
                 })
                 .unwrap_or(0);
-            report.voices.push(Some(Seating {
-                seat: self.name,
-                part: self.name,
-                octaves,
-            }));
+            report.voices.push(Some(octaves));
 
             // A join belongs to the arrival. Only an unshortened departure
             // at that exact score time can keep the same bow moving.
@@ -260,12 +206,6 @@ impl Player for CelloPlayer {
                 }
                 let intent = n.v.intent;
                 let slur = intent.joined && join_at == Some(n.at);
-                if intent.joined && !slur {
-                    report.gestures.push((idx, Reason::NoJoin));
-                }
-                if intent.glide.is_some() {
-                    report.gestures.push((idx, Reason::NoGlide));
-                }
                 let energy = section_energy(plan, n.at);
                 let at = n.at.to_f64() * sec_per_bar;
                 let raw_len = (n.len.to_f64() * sec_per_bar).max(0.03);
@@ -307,9 +247,7 @@ impl Player for CelloPlayer {
             }
         }
 
-        let part = CellistPart::new(self.preset, asks)
-            .seed(self.seed)
-            .rehearse(self.rehearse);
+        let part = CellistPart::new(self.preset, asks).seed(self.seed);
         let performed = PerformedCello {
             part,
             notes: seated_notes,
@@ -332,183 +270,47 @@ fn section_energy(plan: &Plan, at: Q) -> f32 {
         .map_or(0.6, |s| s.energy)
 }
 
-fn strip(level: f32, room: Option<f32>) -> Strip {
-    Strip::plain(Track {
-        level,
-        room,
-        ..Track::LOW
-    })
-}
-
-/// An acoustic chamber ensemble showcasing coupled bowed strings
-/// (`CelloPlayer` violin/viola/cello/bass) alongside single-instance
-/// `PipePads`, `Lutes`, `Bars`, and an acoustic `STAGE` drum kit.
-pub fn chamber() -> Band {
-    Band::with_desk("chamber", plain_desk())
-        .seat(KitPlayer::new(kit::STAGE, 1), strip(-5.0, Some(-12.0)))
-        .seat(
-            CelloPlayer::bass(Role::Bass, "double bass").seed(0xBA55),
-            strip(-4.0, Some(-14.0)),
-        )
-        .seat(
-            CelloPlayer::cello(Role::Chords, "cello").seed(0xCE11),
-            strip(-5.0, Some(-10.0)),
-        )
-        .seat(
-            CelloPlayer::viola(Role::Chords, "viola").seed(0x710A),
-            strip(-5.0, Some(-10.0)),
-        )
-        .seat(
-            CelloPlayer::violin(Role::Lead, "violin").seed(0x7101),
-            strip(-4.0, Some(-10.0)),
-        )
-        .seat(
-            ListedPlayer {
-                role: Role::Pad,
-                name: "organ pads",
-                recipe: node::PipePads::new(),
-                pitch: Some(node::PipePads::PITCH),
-            },
-            strip(-4.0, Some(-10.0)),
-        )
-        .seat(
-            ListedPlayer {
-                role: Role::Colour,
-                name: "oud",
-                recipe: node::Lutes::new(struck::OUD),
-                pitch: Some(node::Lutes::PITCH),
-            },
-            strip(-5.0, Some(-10.0)),
-        )
-        .seat(
-            ListedPlayer {
-                role: Role::Colour,
-                name: "vibes",
-                recipe: node::Bars::new(struck::VIBES),
-                pitch: Some(node::Bars::PITCH),
-            },
-            strip(-6.0, Some(-10.0)),
-        )
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::pattern::line::Intent;
-    use crate::pattern::measure::render;
-    use crate::pattern::score::{Bpm, Role as SectionRole, Vel};
+    use crate::pattern::score::{Bpm, Role as SectionRole, Section, Strip, Vel};
     use crate::pattern::time::Span;
-    use crate::pattern::tower::{
-        Arrangement, BarChord, PlannedSection, RoleMask, Scale, Track as ArrTrack,
-    };
-    use web_time::Instant;
+    use synth::fx::desk::Track;
+    use synth::instruments::node::cello::{CELLO, VIOLA};
 
-    fn verify_chamber_cross(label: &str, arr: &Arrangement) {
-        let band = chamber();
-        let (score, reports) = band.perform(arr).unwrap();
-        assert_eq!(reports.len(), arr.tracks.len());
-        // 100% note accounting across every track.
-        for (track, rep) in arr.tracks.iter().zip(&reports) {
-            assert_eq!(rep.given, track.music.count(), "{label}: {}", track.name);
-        }
-        // Confirm at least one CelloPlayer realized a PerformedCello part.
-        let cello_parts: Vec<&PerformedCello> = score
-            .parts()
-            .iter()
-            .filter_map(|(_, p)| match p {
-                Part::Voiced { voice, .. } => voice.any().downcast_ref::<PerformedCello>(),
-                _ => None,
-            })
-            .collect();
-        assert!(
-            !cello_parts.is_empty(),
-            "{label}: expected PerformedCello parts in chamber score"
-        );
-        let total_asks: usize = cello_parts.iter().map(|c| c.asks().len()).sum();
-        assert!(total_asks > 0, "{label}: cello parts had zero asks");
-
-        let cpu_ns = || -> Option<u64> {
-            std::fs::read_to_string("/proc/thread-self/schedstat")
-                .ok()?
-                .split_whitespace()
-                .next()?
-                .parse()
-                .ok()
-        };
-        let started = Instant::now();
-        let before = cpu_ns();
-        let audio = render(&score, 0.0).unwrap();
-        let elapsed = before.zip(cpu_ns()).map_or_else(
-            || started.elapsed().as_secs_f32(),
-            |(a, b)| (b.saturating_sub(a) as f64 * 1e-9) as f32,
-        );
-        let secs = (audio.len() / 2) as f32 / crate::pattern::lower::RATE as f32;
-        let cpu = elapsed / secs.max(1e-6);
-
-        assert!(
-            audio.iter().all(|v| v.is_finite()),
-            "{label}: non-finite audio"
-        );
-        let peak = audio.iter().fold(0.0f32, |m, v| m.max(v.abs()));
-        assert!(peak > 1e-3, "{label}: audio silent (peak={peak})");
-        assert!(cpu < 1.0, "{label}: render too slow ({cpu:.3} s/s)");
-
-        // Same-run determinism on the lowered render.
-        let again = render(&score, 0.0).unwrap();
-        assert_eq!(
-            audio.len(),
-            again.len(),
-            "{label}: determinism length mismatch"
-        );
-        assert!(
-            audio
-                .iter()
-                .zip(&again)
-                .all(|(a, b)| a.to_bits() == b.to_bits()),
-            "{label}: not same-run deterministic"
-        );
-
-        let lufs = dsp::measure::loudness(&audio, crate::pattern::lower::RATE as f32);
-        eprintln!(
-            "{label}: cello_parts={}, asks={total_asks}, duration={secs:.1}s, lufs={lufs:.1}, peak={peak:.3}, cpu={cpu:.3} s/s",
-            cello_parts.len()
-        );
-    }
-
-    #[test]
-    fn chamber_thall_performs_and_renders() {
-        let thall_arr = crate::pattern::tests::audit::thall_page(1);
-        verify_chamber_cross("chamber thall", &thall_arr);
-    }
-
-    #[test]
-    fn classical_trap_performs_and_renders() {
-        let trap_arr = crate::pattern::tests::audit::trap_page(1);
-        verify_chamber_cross("classical trap", &trap_arr);
-    }
-
-    fn two_bars() -> Plan {
-        Plan::new(
+    /// What a solo player makes of `notes` in two bars.
+    fn solo(preset: CelloPreset, notes: Vec<Placed<Note>>) -> (PerformedCello, Report) {
+        let plan = Plan::new(
             Bpm::whole(120).unwrap(),
             0,
-            Scale::Aeolian,
             Q::bars(2),
-            vec![PlannedSection {
+            vec![Section {
                 name: "hard",
                 role: SectionRole::Hard,
                 span: Span::new(Q::ZERO, Q::bars(2)).unwrap(),
                 energy: 0.8,
-                active: RoleMask::ALL,
             }],
-            vec![BarChord::default(); 2],
-            Vec::new(),
         )
-        .unwrap()
+        .unwrap();
+        let player = CelloPlayer {
+            role: Role::Lead,
+            name: "solo",
+            preset,
+            seed: 1,
+        };
+        let line = Line::pitched(Role::Lead, notes).unwrap();
+        let out = Out::Strip(Strip::plain(Track::LOW));
+        let (part, report) = player.perform(&line, &plan, out).unwrap();
+        let Part::Voiced { voice, .. } = part else {
+            panic!("missing solo")
+        };
+        let solo = voice.any().downcast_ref::<PerformedCello>().unwrap();
+        (solo.clone(), report)
     }
 
     #[test]
     fn a_join_needs_a_preceding_stroke_at_the_arrival() {
-        let player = CelloPlayer::cello(Role::Lead, "solo");
         let note = |at, pitch, short, joined| Placed {
             at: Q::sixteenths(at),
             len: Q::sixteenths(4),
@@ -524,8 +326,8 @@ mod tests {
         };
         // No predecessor, then unbroken, a rest, a shortened departure,
         // and a missing note. None of the gaps may silently extend the bow.
-        let line = Line::pitched(
-            Role::Lead,
+        let (solo, report) = solo(
+            CELLO,
             vec![
                 note(0, 48., false, true),
                 note(4, 50., false, true),
@@ -535,93 +337,11 @@ mod tests {
                 note(24, 55., false, true),
                 note(28, 57., false, true),
             ],
-        )
-        .unwrap();
-        let (part, report) = player
-            .perform(&line, &two_bars(), Out::Strip(strip(-3., None)))
-            .unwrap();
+        );
         assert_eq!(report.given, 7);
         assert_eq!(report.missed, [(4, Reason::Compass)]);
-        assert_eq!(report.gestures, [0, 2, 3, 5].map(|i| (i, Reason::NoJoin)));
-        let Part::Voiced { voice, .. } = part else {
-            panic!("missing solo")
-        };
-        let solo = voice.any().downcast_ref::<PerformedCello>().unwrap();
         let bows: Vec<_> = solo.asks().iter().map(|a| a.slur).collect();
         assert_eq!(bows, [false, true, false, false, false, true]);
-    }
-
-    #[test]
-    fn cello_player_preserves_slurs_and_accounts_for_compass() {
-        let plan = two_bars();
-        let notes = vec![
-            Placed {
-                at: Q::ZERO,
-                len: Q::sixteenths(4),
-                v: Note {
-                    pitch: 48.0,
-                    vel: Vel::pct::<80>(),
-                    intent: Intent::default(),
-                },
-            },
-            Placed {
-                at: Q::sixteenths(4),
-                len: Q::sixteenths(4),
-                v: Note {
-                    pitch: 50.0,
-                    vel: Vel::pct::<80>(),
-                    intent: Intent {
-                        joined: true,
-                        ..Intent::default()
-                    },
-                },
-            },
-            Placed {
-                at: Q::sixteenths(8),
-                len: Q::sixteenths(8),
-                v: Note {
-                    pitch: 55.0,
-                    vel: Vel::pct::<90>(),
-                    intent: Intent {
-                        joined: true,
-                        accent: true,
-                        ..Intent::default()
-                    },
-                },
-            },
-        ];
-        let music = Line::pitched(Role::Lead, notes).unwrap();
-        let arr = Arrangement {
-            plan,
-            tracks: vec![ArrTrack::new("melody", music)],
-        };
-        let band = Band::with_desk("solo cello", plain_desk())
-            .seat(CelloPlayer::cello(Role::Lead, "cello"), strip(-3.0, None));
-        let (score, reports) = band.perform(&arr).unwrap();
-        assert_eq!(reports[0].given, 3);
-        assert!(reports[0].missed.is_empty());
-        // Native slur support: zero Reason::NoJoin concessions!
-        assert!(
-            !reports[0]
-                .gestures
-                .iter()
-                .any(|(_, r)| *r == Reason::NoJoin),
-            "CelloPlayer must preserve slurs without NoJoin concession: {:?}",
-            reports[0].gestures
-        );
-        let (_, part) = &score.parts()[0];
-        let Part::Voiced { voice, .. } = part else {
-            panic!("expected Part::Voiced");
-        };
-        let performed = voice.any().downcast_ref::<PerformedCello>().unwrap();
-        assert_eq!(performed.asks().len(), 3);
-        assert!(!performed.asks()[0].slur);
-        assert!(performed.asks()[1].slur);
-        assert!(performed.asks()[2].slur);
-
-        let audio = render(&score, 0.0).unwrap();
-        assert!(audio.iter().all(|v| v.is_finite()));
-        assert!(audio.iter().any(|v| v.abs() > 1e-3));
     }
 
     /// A tune over where a viola sings is played an octave lower, all of it;
@@ -641,16 +361,8 @@ mod tests {
                         intent: Intent::default(),
                     },
                 });
-            let music = Line::pitched(Role::Lead, notes.collect()).unwrap();
-            let player = CelloPlayer::viola(Role::Lead, "viola");
-            let (_, report) = player
-                .perform(&music, &two_bars(), Out::Strip(strip(0.0, None)))
-                .unwrap();
-            assert_eq!(
-                report.voices[0].as_ref().map(|s| s.octaves),
-                Some(octaves),
-                "up to {top}"
-            );
+            let (_, report) = solo(VIOLA, notes.collect());
+            assert_eq!(report.voices, [Some(octaves)], "up to {top}");
             assert!(report.missed.is_empty(), "up to {top}: {:?}", report.missed);
         }
     }

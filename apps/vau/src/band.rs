@@ -239,9 +239,9 @@ impl Plan {
         };
         let tap_ref: Option<compose::pattern::lower::PartTap<'_>> =
             scopes.then_some(&tap as compose::pattern::lower::PartTap<'_>);
-        let (song, _) = match self.takes.take() {
+        let song = match self.takes.take() {
             Some(ready) => ready.lower(&piece.score, tap_ref, tapes),
-            None => compose::pattern::lower::lower_seen(&piece.score, tap_ref, tapes),
+            None => compose::pattern::lower::lower_with(&piece.score, tap_ref, tapes),
         }
         .map_err(|e| format!("{} {}: {e}", tune.genre, tune.number))?;
         let lowered = (clock.elapsed() + self.recording).as_millis() as u64;

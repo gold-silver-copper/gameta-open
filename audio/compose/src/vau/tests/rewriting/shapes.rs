@@ -111,7 +111,7 @@ fn what_is_not_there_is_refused_where_it_stands() {
         (
             "cello (palm 1)",
             play(tune),
-            "there are bright, bow-force, bow-place, vibrato, mute, slide, string",
+            "there are bright, bow-force, bow-place, vibrato, mute, vibrato-speed, unsteady, attack, age, box, box-bright, box-ring, slide, string",
         ),
         (
             "clean (drive 6)",
@@ -297,6 +297,8 @@ fn heard_and_no_click(part: usize) {
             });
         let swing = match k.word {
             "sung-at" => "(sing 1)".to_owned(),
+            // (Strings nobody struck answer once the dampers are off them.)
+            "sympathy" => "(pedal 1)".to_owned(),
             _ => swing,
         };
         let played = |tune: &str, set: &str, shape: &str| -> Vec<f32> {
@@ -312,7 +314,8 @@ fn heard_and_no_click(part: usize) {
         // (One pair is joined: what is done between two notes is asked too.)
         let own_tune = match i {
             Instrument::Kit(_) => {
-                r#"(grid (kick "X---X---") (snare "--X---X-") (hats "x-x-x-x-") (crash "X-------"))"#
+                r#"(grid (kick "X---X---") (snare "--X---X-") (hats "x-x-x-x-") (crash "X-------")
+                    (tom1 "---X----") (tom3 "-----X--") (clap "-------X"))"#
             }
             Instrument::Noise(_) => "(rise 2)",
             _ => "(tune (1 1) (3 1 joined) (5 2) (4 4))",

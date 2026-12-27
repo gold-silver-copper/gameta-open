@@ -46,8 +46,8 @@ const CHOIRS: usize = 3;
 const PITCHES: [f32; CHOIRS] = [0.0, 0.0, 12.0];
 const PLACES: [f32; CHOIRS] = [0.13, 0.21, 0.15];
 const STAGGER: [f32; CHOIRS] = [0.0, 0.004, 0.007];
-/// The longest way (samples) from the quill to the near end and back.
-const COMB: usize = 1536;
+/// How many times nearer an end, or further in, the quills can be set.
+const MOVES: f32 = 2.2;
 /// Seconds a string rings, in the end and at first (measured, by the note).
 const RINGS: [(f32, f32); 6] = [
     (29.0, 22.0),
@@ -168,6 +168,8 @@ pub struct Pluck {
     pub touch: f32,
     /// -1 just tuned, 0 as it stands, 1 long out of tune.
     pub age: f32,
+    /// Where the strings are plucked: -1 nearer their ends, 1 further in.
+    pub place: f32,
 }
 
 impl Pluck {
@@ -181,6 +183,7 @@ impl Pluck {
         quill: 1.0,
         touch: 0.15,
         age: 0.0,
+        place: 0.0,
     };
 
     fn held(self) -> Pluck {
@@ -195,6 +198,7 @@ impl Pluck {
             quill: held(self.quill, 0.25, 4.0, d.quill),
             touch: held(self.touch, 0.0, 1.0, d.touch),
             age: held(self.age, -1.0, 1.0, d.age),
+            place: held(self.place, -1.0, 1.0, d.place),
         }
     }
 }
@@ -206,6 +210,8 @@ pub struct Stand {
     pub ring: f32,
     pub release: f32,
     pub knock: f32,
+    /// How loud its case rings, times its own (0 to 4).
+    pub wood: f32,
 }
 
 impl Stand {
@@ -213,6 +219,7 @@ impl Stand {
         ring: 1.0,
         release: 1.0,
         knock: 1.0,
+        wood: 1.0,
     };
 
     fn held(self) -> Stand {
@@ -220,6 +227,7 @@ impl Stand {
             ring: held(self.ring, 0.05, 2.0, 1.0),
             release: held(self.release, 0.25, 32.0, 1.0),
             knock: held(self.knock, 0.0, 4.0, 1.0),
+            wood: held(self.wood, 0.0, 4.0, 1.0),
         }
     }
 }
@@ -241,6 +249,8 @@ crate::restored! {
         loads: u32,
         slips: f32,
         on: bool,
+        /// Samples from its quill to the near end and back: as made, and now.
+        own_gap: f32,
         gap: usize,
         comb: Ring<f32>,
         came: f32,
@@ -272,8 +282,9 @@ impl Wire {
             loads: 1,
             slips: 1.0,
             on: false,
-            gap: ((place * rate / freq).round() as usize).clamp(1, COMB - 1),
-            comb: Ring::new(((place * rate / freq) as usize + 8).min(COMB)),
+            own_gap: place * rate / freq,
+            gap: 1,
+            comb: Ring::new((MOVES * place * rate / freq) as usize + 8),
             came: 0.0,
             pushed: 0,
         }
@@ -465,6 +476,7 @@ impl Harpsichord {
             if wire.on {
                 wire.wait = (STAGGER.get(c).copied().unwrap_or(0.0) * rate) as u32;
                 wire.age = 0;
+                wire.gap = (wire.own_gap * MOVES.powf(how.place)).round().max(1.0) as usize;
                 wire.loads = (LOADS * rate).max(1.0) as u32;
                 wire.slips = (SLIPS / (how.quill * how.quill) * rate).max(1.0);
                 wire.pushed =
@@ -566,7 +578,7 @@ impl Harpsichord {
         self.act += self.poles.2 * (white * (self.action.1 + self.falls) - self.act);
         let wood = self
             .wood
-            .run(BODY * out + KNOCK * knock * self.stand.knock + self.act);
+            .run(self.stand.wood * (BODY * out + KNOCK * knock * self.stand.knock) + self.act);
         any |= self.wood.level() > 1e-5;
         // The board's own reach: neither the lowest nor the highest.
         let y = out + wood;

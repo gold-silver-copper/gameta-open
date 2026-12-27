@@ -46,9 +46,9 @@ fn song() -> Result<Song, Refused> {
     let k = s.add(Kit::new(kit::STAGE));
     let takes = [(5, -0.5), (17, 0.5)].map(|(seed, side)| {
         let g = Guitar::with(guitar::GUITAR.patch).seed(seed);
-        (guitar::rigged(&mut s, g), side)
+        (s.add(g), side)
     });
-    let bass = guitar::rigged(&mut s, Guitar::with(guitar::BASSGTR.patch));
+    let bass = s.add(Guitar::with(guitar::BASSGTR.patch));
     let choir = s.add(Choirs::new(sung::CHOIR_PADS));
     kit::mixed(&desk, &mut s, k, |group| match group {
         Group::Kick => Track {
@@ -66,10 +66,10 @@ fn song() -> Result<Song, Refused> {
             ..Track::PLAIN
         },
     });
-    for ((_, sound), side) in takes {
+    for (g, side) in takes {
         let place = s.add(Utility::new());
         s.bind(place, Utility::BALANCE, Curve::constant(side));
-        let placed = s.chain(sound, place);
+        let placed = s.chain(g.pair(), place);
         let t = Track {
             level: -8.0,
             low_mono: true,
@@ -82,7 +82,7 @@ fn song() -> Result<Song, Refused> {
         level: -8.0,
         ..Track::LOW
     };
-    desk.track(&mut s, bass.1, low);
+    desk.track(&mut s, bass.pair(), low);
     let far = Track {
         level: -10.0,
         room: Some(-4.0),
@@ -92,7 +92,7 @@ fn song() -> Result<Song, Refused> {
     let bar = sixteenths(GRID);
     for (b, root) in ROOTS.iter().enumerate() {
         for st in 0..GRID {
-            for ((g, _), _) in takes {
+            for (g, _) in takes {
                 for p in [root, &(root + 7.0), &(root + 12.0)] {
                     let stroke = Pick::at(*p).touch(Touch::Tremolo);
                     s.note(
@@ -103,7 +103,7 @@ fn song() -> Result<Song, Refused> {
             }
             let bow = Pick::at(root - 12.0).touch(Touch::Tremolo);
             s.note(
-                bass.0,
+                bass,
                 Note::new(pos(b, st), sixteenths(1), bow).velocity(0.8),
             );
             let drum = if st % 2 == 0 { Drum::Kick } else { Drum::Snare };

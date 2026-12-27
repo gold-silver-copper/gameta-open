@@ -29,7 +29,6 @@ fn faders(s: &play::Song) -> Vec<(String, Vec<(f64, f32)>)> {
             Part::Pads(p) => &p.out,
             Part::Wobble(w) => &w.out,
             Part::Guitars(g) => &g.out,
-            Part::Kit(_) => return None,
         };
         let Out::Strip(strip) = out else {
             return None;

@@ -36,12 +36,12 @@ use super::{Listed, Outs};
 use crate::instruments::Model;
 use crate::instruments::modelled::{self, Choke, Drums, Glued, Strike as _};
 use crate::instruments::synth::Voice as Sounding;
-use dsp::Restore as _;
-use seed::Rng;
 use crate::song::{
     Activity, Class, Db, HitRef, Node, Occurrence, Port, Prepare, Ratio, Run, Semitones, Shape,
     What,
 };
+use dsp::Restore as _;
+use seed::Rng;
 
 /// A note of a pitched modelled instrument: a MIDI pitch, played with one
 /// of its strokes ([`Model::stroke_word`]: 0 is its plain note).
@@ -250,19 +250,19 @@ crate::song::kind!(ModelKit {
     hit: Piece,
     ports: {
         GAIN: Db = Held(-60.0, 12.0, 0.0) [Gain],
-        TIMBRE: Ratio = Held(-1.0, 1.0, 0.0) [Timbre],
-        KICK_LEVEL: Db = Block(-60.0, 12.0, 0.0) [Gain],
-        SNARE_LEVEL: Db = Block(-60.0, 12.0, 0.0) [Gain],
-        HATS_LEVEL: Db = Block(-60.0, 12.0, 0.0) [Gain],
-        TOMS_LEVEL: Db = Block(-60.0, 12.0, 0.0) [Gain],
-        CYMBALS_LEVEL: Db = Block(-60.0, 12.0, 0.0) [Gain],
-        HANDS_LEVEL: Db = Block(-60.0, 12.0, 0.0) [Gain],
-        KICK_TUNE: Semitones = Block(-12.0, 12.0, 0.0) [Pitch],
-        SNARE_TUNE: Semitones = Block(-12.0, 12.0, 0.0) [Pitch],
-        HATS_TUNE: Semitones = Block(-12.0, 12.0, 0.0) [Pitch],
-        TOMS_TUNE: Semitones = Block(-12.0, 12.0, 0.0) [Pitch],
-        CYMBALS_TUNE: Semitones = Block(-12.0, 12.0, 0.0) [Pitch],
-        HANDS_TUNE: Semitones = Block(-12.0, 12.0, 0.0) [Pitch],
+        TIMBRE: Ratio = Held(-1.0, 1.0, 0.0) [Timbre] as "bright",
+        KICK_LEVEL: Db = Block(-60.0, 12.0, 0.0) [Gain] as "kick-level",
+        SNARE_LEVEL: Db = Block(-60.0, 12.0, 0.0) [Gain] as "snare-level",
+        HATS_LEVEL: Db = Block(-60.0, 12.0, 0.0) [Gain] as "hats-level",
+        TOMS_LEVEL: Db = Block(-60.0, 12.0, 0.0) [Gain] as "toms-level",
+        CYMBALS_LEVEL: Db = Block(-60.0, 12.0, 0.0) [Gain] as "cymbals-level",
+        HANDS_LEVEL: Db = Block(-60.0, 12.0, 0.0) [Gain] as "clap-level",
+        KICK_TUNE: Semitones = Block(-12.0, 12.0, 0.0) [Pitch] as "kick-tune",
+        SNARE_TUNE: Semitones = Block(-12.0, 12.0, 0.0) [Pitch] as "snare-tune",
+        HATS_TUNE: Semitones = Block(-12.0, 12.0, 0.0) [Pitch] as "hats-tune",
+        TOMS_TUNE: Semitones = Block(-12.0, 12.0, 0.0) [Pitch] as "toms-tune",
+        CYMBALS_TUNE: Semitones = Block(-12.0, 12.0, 0.0) [Pitch] as "cymbals-tune",
+        HANDS_TUNE: Semitones = Block(-12.0, 12.0, 0.0) [Pitch] as "clap-tune",
     },
     shape: |_| Shape {
         audio_out: 2,
