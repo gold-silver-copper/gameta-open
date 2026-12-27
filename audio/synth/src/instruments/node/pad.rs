@@ -179,16 +179,13 @@ const LONGEST: f32 = 2.0;
 /// mouth, another breath.
 const CLOUD: &[Draw] = &[
     Draw::Of(&[
-        (
-            "its own",
-            &[("bright", -0.20, 0.20), ("chest", -0.20, 0.30)],
-        ),
+        ("its own", &[("bright", -0.20, 0.20), ("body", -0.20, 0.30)]),
         (
             "hollow",
             &[
                 ("wave", 2.0, 2.0),
                 ("bright", -0.1, 0.4),
-                ("chest", 0.0, 0.3),
+                ("body", 0.0, 0.3),
             ],
         ),
         (
@@ -204,36 +201,39 @@ const CLOUD: &[Draw] = &[
             &[
                 ("wave", 3.00, 3.00),
                 ("bright", 0.00, 0.40),
-                ("chest", -0.30, 0.10),
+                ("body", -0.30, 0.10),
             ],
         ),
         (
             "singing on ah",
             &[
-                ("vowel", 0.7, 1.0),
+                ("sung", 0.7, 1.0),
                 ("bright", 0.4, 0.8),
-                ("chest", -0.4, 0.0),
+                ("body", -0.4, 0.0),
             ],
         ),
-        ("humming", &[("vowel", -1.0, -0.7), ("bright", -0.3, 0.1)]),
-        ("wind in it", &[("air", 0.80, 1.00), ("bright", 0.60, 1.00)]),
+        ("humming", &[("sung", -1.0, -0.7), ("bright", -0.3, 0.1)]),
+        (
+            "wind in it",
+            &[("wind", 0.80, 1.00), ("bright", 0.60, 1.00)],
+        ),
         (
             "opening and shutting",
             &[
-                ("breath", 0.60, 1.00),
+                ("sway", 0.60, 1.00),
                 ("bite", 0.60, 0.90),
                 ("bright", -0.10, 0.40),
             ],
         ),
         (
             "deep and dark",
-            &[("bright", -1.0, -0.6), ("chest", 0.4, 0.9)],
+            &[("bright", -1.0, -0.6), ("body", 0.4, 0.9)],
         ),
         (
             "high strings",
             &[
                 ("octave", 0.70, 1.00),
-                ("chest", -1.00, -0.70),
+                ("body", -1.00, -0.70),
                 ("bright", 0.70, 1.00),
             ],
         ),
@@ -257,27 +257,27 @@ crate::song::kind!(Pad {
         GAIN: Db = Held(-60.0, 12.0, 0.0) [Gain],
         BRIGHT: Ratio = Held(-1.0, 1.0, 0.0) [Timbre],
         SPREAD: Ratio = Block(0.0, 4.0, 1.0) [Timbre]
-            as "spread": "how far out of tune with each other they are, times its own",
+            as "spread",
         ATTACK: Ratio = Block(0.05, 4.0, 1.0) [Attack],
         RELEASE: Ratio = Block(0.05, LONGEST, 1.0) [Decay],
         OPEN: Ratio = Block(-1.0, 1.0, 0.0) [Timbre]
-            as "bright": "how far its filter opens: -1 shut and dark, 0 its own, 1 open",
+            as "bright",
         WAVE: Ratio = Block(0.0, 3.0, 0.0) [Timbre]
             as "wave": "what it plays: 0 saws, 1 round and glassy, 2 hollow as a clarinet, 3 thin as a reed",
         OCTAVE: Ratio = Block(0.0, 1.0, 0.0) [Timbre]
-            as "octave": "how much of it is an octave up: 0 none, 1 nearly half",
+            as "octave": "how much of the octave above is heard with it: 0 none, 1 as much as the note",
         AIR: Ratio = Block(0.0, 1.0, 0.0) [Timbre]
-            as "air": "how much breath is blown through it",
+            as "wind": "how much breath is blown through it",
         BITE: Ratio = Block(0.0, 1.0, 0.0) [Timbre]
-            as "bite": "how much its filter rings, from its own up",
+            as "bite",
         BREATH: Ratio = Block(-1.0, 1.0, 0.0) [Timbre]
-            as "breath": "how far it opens and shuts by itself: -1 not at all, 0 its own, 1 wide",
+            as "sway": "how far it opens and shuts by itself: -1 not at all, 0 its own, 1 wide",
         CHEST: Ratio = Block(-1.0, 1.0, 0.0) [Timbre]
-            as "chest": "how much of it is low: -1 thin, 0 its own, 1 full",
+            as "body": "how much of it is low: -1 thin, 0 its own, 1 full",
         VOWEL: Ratio = Block(-1.0, 1.0, 0.0) [Timbre]
-            as "vowel": "how much it sings: -1 on oo, 0 not at all, 1 on ah",
+            as "sung": "how much it sings: -1 on oo, 0 not at all, 1 on ah",
         ONSET: Ratio = Block(-1.0, 1.0, 0.0) [Attack]
-            as "attack": "how a note begins: -1 let in softly, 0 its own way, 1 as hard as it goes",
+            as "attack",
     },
     shape: |p| Shape {
         audio_out: 2,
