@@ -457,6 +457,168 @@ impl<const ONE: bool> Four<ONE> {
     }
 }
 
+/// (Second build only.) A small cost of known size: the same string for some
+/// steps more, told as if it were as many.
+fn known_costs(pass: usize) {
+    let n = RATE as usize / 2;
+    let a = plucked(Set {
+        hz: 110.0,
+        stiff: 1e-4,
+        palm: None,
+        wear: 0.0,
+        coils: false,
+    });
+    table(
+        &format!("pass {pass}: known costs, against a wall, stiff, 110 Hz"),
+        n,
+        f64::from(RATE),
+        vec![
+            ("KsString", Box::new(|| timed(&a, n, |s| s.run(0.0)))),
+            ("itself again", Box::new(|| timed(&a, n, |s| s.run(0.0)))),
+            (
+                "3 % more steps",
+                Box::new(|| timed(&a, n + n * 3 / 100, |s| s.run(0.0))),
+            ),
+            (
+                "6 % more steps",
+                Box::new(|| timed(&a, n + n * 6 / 100, |s| s.run(0.0))),
+            ),
+        ],
+    );
+}
+
+fn bowed_tables(pass: usize) {
+    // Every sort of string on one note at one rate, each with four stiffness
+    // filters, and nobody touching it.
+    let n = RATE as usize / 2;
+    let a = plucked(Set {
+        hz: 110.0,
+        stiff: 5e-5,
+        palm: None,
+        wear: 0.0,
+        coils: false,
+    });
+    let far = FarRing::of(&a);
+    let made = dsp::cello::Strung {
+        hz: 110.0,
+        ..Size::CELLO.strings[1]
+    };
+    let (mut two, mut one) = (
+        Str::<false>::new(RATE, made, 1),
+        Str::<true>::new(RATE, made, 1),
+    );
+    for _ in 0..4000 {
+        two.pull_aside(20.0, 0.1);
+        one.pull_aside(20.0, 0.1);
+        two.arrive(&NONE, None);
+        one.arrive(&NONE, None);
+        two.depart(0.0);
+        one.depart(0.0);
+    }
+    table(
+        &format!("pass {pass}: every sort, 110 Hz at 44.1 kHz, ringing"),
+        n,
+        f64::from(RATE),
+        vec![
+            (
+                "KsString",
+                Box::new(|| {
+                    timed(&a, n, |s| {
+                        let came = s.arrive();
+                        s.leave(black_box(0.0));
+                        came
+                    })
+                }),
+            ),
+            (
+                "itself again",
+                Box::new(|| {
+                    timed(&a, n, |s| {
+                        let came = s.arrive();
+                        s.leave(black_box(0.0));
+                        came
+                    })
+                }),
+            ),
+            (
+                "far ring",
+                Box::new(|| {
+                    timed(&far, n, |s| {
+                        s.step();
+                        let came = s.at_bridge();
+                        s.give(black_box(0.0));
+                        came
+                    })
+                }),
+            ),
+            (
+                "cello's, two lines",
+                Box::new(|| {
+                    timed(&two, n, |s| {
+                        let came = s.arrive(black_box(&NONE), None);
+                        s.depart(black_box(0.0));
+                        came
+                    })
+                }),
+            ),
+            (
+                "cello's, one ring",
+                Box::new(|| {
+                    timed(&one, n, |s| {
+                        let came = s.arrive(black_box(&NONE), None);
+                        s.depart(black_box(0.0));
+                        came
+                    })
+                }),
+            ),
+        ],
+    );
+    // As played: twice the rate for the cello, once for the one called low.
+    for size in [Size::CELLO, Size::LOW] {
+        let rate = RATE * size.over as f32;
+        let n = rate as usize / 4;
+        for (name, under) in [
+            ("all four ring", None),
+            ("the lowest bowed", Some(0)),
+            ("the highest bowed", Some(3)),
+        ] {
+            let two = Four::<false>::new(&size, rate, under);
+            let one = Four::<true>::new(&size, rate, under);
+            let body = Body::of(&size.body, rate, size.strings.map(|s| s.z), 1);
+            if pass == 1 {
+                println!(
+                    "@P {} {name}: two lines {}; one ring {}",
+                    size.name,
+                    two.said(n),
+                    one.said(n)
+                );
+            }
+            let hz = size.strings[2].hz / rate;
+            table(
+                &format!("pass {pass}: {}, four strings on a body, {name}", size.name),
+                n,
+                f64::from(rate),
+                vec![
+                    ("two lines", Box::new(|| timed(&two, n, |s| s.step()))),
+                    ("itself again", Box::new(|| timed(&two, n, |s| s.step()))),
+                    ("one ring", Box::new(|| timed(&one, n, |s| s.step()))),
+                    (
+                        "the body alone",
+                        Box::new(|| {
+                            timed(&(body.clone(), 0.0f32), n, |(b, at)| {
+                                *at = (*at + hz).fract();
+                                let x =
+                                    black_box([0.01 * *at, 0.001 * *at, 0.3 - 0.3 * *at, 0.002]);
+                                b.run(x).1[0]
+                            })
+                        }),
+                    ),
+                ],
+            );
+        }
+    }
+}
+
 /// Whether each ruled table's far ring was dearer.
 fn plucked_tables(pass: usize) -> Vec<bool> {
     let mut dearer = Vec::new();
@@ -639,143 +801,12 @@ fn plucked_tables(pass: usize) -> Vec<bool> {
     dearer
 }
 
-fn bowed_tables(pass: usize) {
-    // Every sort of string on one note at one rate, each with four stiffness
-    // filters, and nobody touching it.
-    let n = RATE as usize / 2;
-    let a = plucked(Set {
-        hz: 110.0,
-        stiff: 5e-5,
-        palm: None,
-        wear: 0.0,
-        coils: false,
-    });
-    let far = FarRing::of(&a);
-    let made = dsp::cello::Strung {
-        hz: 110.0,
-        ..Size::CELLO.strings[1]
-    };
-    let (mut two, mut one) = (
-        Str::<false>::new(RATE, made, 1),
-        Str::<true>::new(RATE, made, 1),
-    );
-    for _ in 0..4000 {
-        two.pull_aside(20.0, 0.1);
-        one.pull_aside(20.0, 0.1);
-        two.arrive(&NONE, None);
-        one.arrive(&NONE, None);
-        two.depart(0.0);
-        one.depart(0.0);
-    }
-    table(
-        &format!("pass {pass}: every sort, 110 Hz at 44.1 kHz, ringing"),
-        n,
-        f64::from(RATE),
-        vec![
-            (
-                "KsString",
-                Box::new(|| {
-                    timed(&a, n, |s| {
-                        let came = s.arrive();
-                        s.leave(black_box(0.0));
-                        came
-                    })
-                }),
-            ),
-            (
-                "itself again",
-                Box::new(|| {
-                    timed(&a, n, |s| {
-                        let came = s.arrive();
-                        s.leave(black_box(0.0));
-                        came
-                    })
-                }),
-            ),
-            (
-                "far ring",
-                Box::new(|| {
-                    timed(&far, n, |s| {
-                        s.step();
-                        let came = s.at_bridge();
-                        s.give(black_box(0.0));
-                        came
-                    })
-                }),
-            ),
-            (
-                "cello's, two lines",
-                Box::new(|| {
-                    timed(&two, n, |s| {
-                        let came = s.arrive(black_box(&NONE), None);
-                        s.depart(black_box(0.0));
-                        came
-                    })
-                }),
-            ),
-            (
-                "cello's, one ring",
-                Box::new(|| {
-                    timed(&one, n, |s| {
-                        let came = s.arrive(black_box(&NONE), None);
-                        s.depart(black_box(0.0));
-                        came
-                    })
-                }),
-            ),
-        ],
-    );
-    // As played: twice the rate for the cello, once for the one called low.
-    for size in [Size::CELLO, Size::LOW] {
-        let rate = RATE * size.over as f32;
-        let n = rate as usize / 4;
-        for (name, under) in [
-            ("all four ring", None),
-            ("the lowest bowed", Some(0)),
-            ("the highest bowed", Some(3)),
-        ] {
-            let two = Four::<false>::new(&size, rate, under);
-            let one = Four::<true>::new(&size, rate, under);
-            let body = Body::of(&size.body, rate, size.strings.map(|s| s.z), 1);
-            if pass == 1 {
-                println!(
-                    "@P {} {name}: two lines {}; one ring {}",
-                    size.name,
-                    two.said(n),
-                    one.said(n)
-                );
-            }
-            let hz = size.strings[2].hz / rate;
-            table(
-                &format!("pass {pass}: {}, four strings on a body, {name}", size.name),
-                n,
-                f64::from(rate),
-                vec![
-                    ("two lines", Box::new(|| timed(&two, n, |s| s.step()))),
-                    ("itself again", Box::new(|| timed(&two, n, |s| s.step()))),
-                    ("one ring", Box::new(|| timed(&one, n, |s| s.step()))),
-                    (
-                        "the body alone",
-                        Box::new(|| {
-                            timed(&(body.clone(), 0.0f32), n, |(b, at)| {
-                                *at = (*at + hz).fract();
-                                let x =
-                                    black_box([0.01 * *at, 0.001 * *at, 0.3 - 0.3 * *at, 0.002]);
-                                b.run(x).1[0]
-                            })
-                        }),
-                    ),
-                ],
-            );
-        }
-    }
-}
-
 fn main() {
     far_ring_is_the_string();
     one_ring_is_two_lines();
     let mut passes = Vec::new();
     for pass in 1..=3 {
+        known_costs(pass);
         passes.push(plucked_tables(pass));
         bowed_tables(pass);
     }
