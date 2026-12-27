@@ -48,7 +48,9 @@ fn main() {
             for e in &s.music.events {
                 let (at, len) = (e.at.to_f64(), e.len.to_f64());
                 match &e.what {
-                    What::Section { role, heat } => secs.push((at, len, role.to_string(), *heat)),
+                    What::Section { role, heat, .. } => {
+                        secs.push((at, len, role.to_string(), *heat))
+                    }
                     What::Note { .. } => {
                         spans.push((at, at + len));
                         match e.part.as_deref() {
