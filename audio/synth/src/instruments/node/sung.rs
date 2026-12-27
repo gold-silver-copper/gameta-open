@@ -1,7 +1,7 @@
 //! The sung voices as one instrument under all their notes
-//! ([`super::whole`]): one [`dsp::Singers`] choir per node, with a fixed headcount of singers
-//! (each with vocal folds and a vocal tract) that divide across chord tones
-//! and voice-lead smoothly across legato lines.
+//! ([`super::whole`]): one [`dsp::Singers`] choir per node, with a fixed
+//! headcount of singers (each with vocal folds and a vocal tract) that
+//! divide across chord tones and voice-lead smoothly across legato lines.
 //!
 //! **Hit:** a [`Sung`]: a pitch and how it is sung ([`Sing`]: a note, a
 //! legato, staccato).
