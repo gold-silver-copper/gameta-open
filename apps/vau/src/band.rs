@@ -389,9 +389,10 @@ fn an_interrupted_capture_cannot_publish_a_partial_reel() {
 #[cfg(test)]
 #[test]
 fn a_page_hands_a_taped_song_over_before_its_takes_are_through() {
+    // (Of no more takes than are kept.)
     let tune = Tune {
         genre: "breakcore",
-        number: 5,
+        number: 1,
     };
     let active = AtomicBool::new(true);
     for page in [true, false] {
