@@ -728,7 +728,12 @@ fn shape_of(song: &Song, trees: &[read::Node], scenes: &[Scene]) -> Vec<(String,
             });
             let mut who: Vec<String> = who
                 .chain(within)
-                .filter(|w| !matches!(&**w, "breath" | "silence" | "out" | "over"))
+                .filter(|w| {
+                    !matches!(
+                        &**w,
+                        "breath" | "silence" | "out" | "over" | "louder" | "swing" | "bpm"
+                    )
+                })
                 .collect();
             who.sort();
             (s.bars.to_string(), who)
@@ -2985,9 +2990,11 @@ fn named_and_silent_in(
                 }
             } else {
                 let heard = s.lines.iter().any(|h| l.contains(&h.said));
-                let nobody = ["(over", "(out", "(breath", "(at"]
-                    .iter()
-                    .any(|h| l.starts_with(h))
+                let nobody = [
+                    "(over", "(out", "(breath", "(at", "(louder", "(swing", "(bpm",
+                ]
+                .iter()
+                .any(|h| l.starts_with(h))
                     || edits(&l);
                 if !heard && !nobody && !(sent && l.contains("(rest ")) {
                     missed.push(l.clone());

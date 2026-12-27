@@ -611,6 +611,38 @@ fn no_riff_guitar_carries_a_tune_where_it_squeals() {
     assert!(squeals(&piece_of("black metal", 0, was).unwrap()).is_some());
 }
 
+/// The scenes where a bow is quite alone, and whether it is `far` in one: there the
+/// hall would swell and fade under each held note, as if the bow did.
+fn alone_and_far(page: &str) -> (usize, usize) {
+    let p = piece_of("black metal", 0, page.into()).unwrap();
+    if !is_bowed(bower(page)) {
+        return (0, 0);
+    }
+    let all = asked(&p).scenes;
+    let written = all.iter().map(|s| s.written.to_string());
+    let others = ["drums", "guitars", "wall", "mate", "bass", "upper", "held"];
+    let alone =
+        |s: &String| s.contains("(bow ") && !others.iter().any(|w| s.contains(&format!("({w} ")));
+    let alone: Vec<String> = written.filter(alone).collect();
+    let far = alone.iter().filter(|s| s.contains("(far "));
+    (alone.len(), far.count())
+}
+
+#[test]
+fn a_bow_left_alone_is_not_far_off_in_its_hall() {
+    let pages: Vec<String> = (0..60)
+        .map(|n| page_as("black metal", "depressive", n).unwrap())
+        .collect();
+    let said: Vec<(usize, usize)> = pages.iter().map(|p| alone_and_far(p)).collect();
+    assert!(said.iter().all(|s| s.1 == 0), "{said:?}");
+    let own = "(far-off-alone";
+    let page = pages
+        .iter()
+        .find(|p| p.contains(own))
+        .expect("a bow left alone");
+    assert_eq!(alone_and_far(&page.replace(own, "(far")).1, 1);
+}
+
 #[test]
 fn a_lament_is_bowed_as_a_bow_would() {
     let pages = FORTY.map(|n| page_as("black metal", "depressive", n).unwrap());
