@@ -224,26 +224,28 @@ impl Stand {
     }
 }
 
-/// One string, its quill, and the way from the quill to its near end.
-#[derive(Clone, Debug)]
-struct Wire {
-    string: KsString,
-    freq: f32,
-    open: f32,
-    /// The root of what the bridge takes of it a pass.
-    gives: f32,
-    /// How hard its quill pulls (0: its register is in), and samples: until
-    /// it begins, since it began, the loading, the slip.
-    pull: f32,
-    wait: u32,
-    age: u32,
-    loads: u32,
-    slips: f32,
-    on: bool,
-    gap: usize,
-    comb: Ring<f32>,
-    came: f32,
-    pushed: u32,
+crate::restored! {
+    /// One string, its quill, and the way from the quill to its near end.
+    #[derive(Clone, Debug)]
+    struct Wire {
+        string: KsString,
+        freq: f32,
+        open: f32,
+        /// The root of what the bridge takes of it a pass.
+        gives: f32,
+        /// How hard its quill pulls (0: its register is in), and samples: until
+        /// it begins, since it began, the loading, the slip.
+        pull: f32,
+        wait: u32,
+        age: u32,
+        loads: u32,
+        slips: f32,
+        on: bool,
+        gap: usize,
+        comb: Ring<f32>,
+        came: f32,
+        pushed: u32,
+    }
 }
 
 impl Wire {
@@ -306,44 +308,48 @@ impl Wire {
     }
 }
 
-#[derive(Clone, Debug)]
-struct Key {
-    wires: [Wire; CHOIRS],
-    note: f32,
-    owner: Option<u64>,
-    down: bool,
-    /// Samples a staccato key is yet held.
-    short: Option<u32>,
-    live: bool,
-    buff: f32,
-    /// Its note's own bend (semitones), level and tilt.
-    bend: f32,
-    gain: f32,
-    tilt: f32,
-    drift: f32,
+crate::restored! {
+    #[derive(Clone, Debug)]
+    struct Key {
+        wires: [Wire; CHOIRS],
+        note: f32,
+        owner: Option<u64>,
+        down: bool,
+        /// Samples a staccato key is yet held.
+        short: Option<u32>,
+        live: bool,
+        buff: f32,
+        /// Its note's own bend (semitones), level and tilt.
+        bend: f32,
+        gain: f32,
+        tilt: f32,
+        drift: f32,
+    }
 }
 
-/// A harpsichord. Mono (one board); allocates only in [`Harpsichord::new`].
-#[derive(Clone, Debug)]
-pub struct Harpsichord {
-    rate: f32,
-    low: f32,
-    keys: Vec<Key>,
-    stand: Stand,
-    wood: Modal<28>,
-    noise: White,
-    /// The action's noise: how loud now, and as it swells.
-    action: (f32, f32),
-    fades: (f32, f32),
-    falls: f32,
-    act: f32,
-    crisp: f32,
-    eased: f32,
-    eases: f32,
-    top: (f32, f32),
-    air: (f32, f32),
-    poles: (f32, f32, f32),
-    silent: bool,
+crate::restored! {
+    /// A harpsichord. Mono (one board); allocates only in [`Harpsichord::new`].
+    #[derive(Clone, Debug)]
+    pub struct Harpsichord {
+        rate: f32,
+        low: f32,
+        keys: Vec<Key>,
+        stand: Stand,
+        wood: Modal<28>,
+        noise: White,
+        /// The action's noise: how loud now, and as it swells.
+        action: (f32, f32),
+        fades: (f32, f32),
+        falls: f32,
+        act: f32,
+        crisp: f32,
+        eased: f32,
+        eases: f32,
+        top: (f32, f32),
+        air: (f32, f32),
+        poles: (f32, f32, f32),
+        silent: bool,
+    }
 }
 
 impl Harpsichord {
@@ -616,52 +622,4 @@ impl Key {
     }
 }
 
-crate::restore_fields!(Harpsichord {
-    rate,
-    low,
-    keys,
-    stand,
-    wood,
-    noise,
-    action,
-    fades,
-    falls,
-    act,
-    crisp,
-    eased,
-    eases,
-    top,
-    air,
-    poles,
-    silent
-});
-crate::restore_fields!(Key {
-    wires,
-    note,
-    owner,
-    down,
-    short,
-    live,
-    buff,
-    bend,
-    gain,
-    tilt,
-    drift
-});
-crate::restore_fields!(Wire {
-    string,
-    freq,
-    open,
-    gives,
-    pull,
-    wait,
-    age,
-    loads,
-    slips,
-    on,
-    gap,
-    comb,
-    came,
-    pushed
-});
 crate::restore_copy!(Stand);

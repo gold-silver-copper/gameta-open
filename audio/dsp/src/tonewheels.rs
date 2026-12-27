@@ -266,14 +266,16 @@ struct Path {
     dull: f32,
 }
 
-/// A horn or a drum that turns.
-#[derive(Clone, Debug)]
-struct Rotor {
-    turns: f32,
-    speed: f32,
-    air: Ring<f32>,
-    /// To each microphone: straight, off the back, off the side.
-    paths: [[Path; 3]; 2],
+crate::restored! {
+    /// A horn or a drum that turns.
+    #[derive(Clone, Debug)]
+    struct Rotor {
+        turns: f32,
+        speed: f32,
+        air: Ring<f32>,
+        /// To each microphone: straight, off the back, off the side.
+        paths: [[Path; 3]; 2],
+    }
 }
 
 /// How a rotor is made.
@@ -385,19 +387,21 @@ impl Rotor {
     }
 }
 
-/// The speaker: a horn and a drum that turn, heard by two microphones.
-#[derive(Clone, Debug)]
-pub struct Speaker {
-    rate: f32,
-    low: Biquad,
-    high: Biquad,
-    voice: Biquad,
-    horn: Rotor,
-    drum: Rotor,
-    looks: u32,
-    dulls: (f32, f32),
-    /// How fast it is sent to turn, 0 slow to 1 fast: it takes its time.
-    pub spin: f32,
+crate::restored! {
+    /// The speaker: a horn and a drum that turn, heard by two microphones.
+    #[derive(Clone, Debug)]
+    pub struct Speaker {
+        rate: f32,
+        low: Biquad,
+        high: Biquad,
+        voice: Biquad,
+        horn: Rotor,
+        drum: Rotor,
+        looks: u32,
+        dulls: (f32, f32),
+        /// How fast it is sent to turn, 0 slow to 1 fast: it takes its time.
+        pub spin: f32,
+    }
 }
 
 impl Speaker {
@@ -441,49 +445,51 @@ impl Speaker {
     }
 }
 
-/// The organ. Nothing allocates after it is made.
-#[derive(Clone, Debug)]
-pub struct Tonewheels {
-    rate: f32,
-    seed: u32,
-    /// Samples its motor has turned.
-    clock: u64,
-    keys: [Key; KEYS],
-    pressed: u64,
-    drawn: Drawn,
-    /// Its drawbars and its drive as factors, and as they are now.
-    to_bars: [f32; BARS],
-    to_drive: (f32, f32),
-    /// Nothing has been heard of it since it was made: what is set is so at
-    /// once.
-    fresh: bool,
-    bars: [f32; BARS],
-    set: f32,
-    knock: f32,
-    age: f32,
-    /// The percussion's condenser, and what of it is heard.
-    charge: f32,
-    ping: f32,
-    falls: f32,
-    fills: f32,
-    leak: f32,
-    leaks: [(f32, f32); LEAKY.len()],
-    through: f32,
-    gentle: f32,
-    /// How long three keys have been down.
-    chord: u32,
-    /// The scanner's line, how far round it is, how deep it is.
-    line: Ring<f32>,
-    scans: f32,
-    chorus: f32,
-    lined: f32,
-    line_pole: f32,
-    drive: (f32, f32),
-    blocked: f32,
-    blocks: f32,
-    tilts: f32,
-    speaker: Speaker,
-    hiss: White,
+crate::restored! {
+    /// The organ. Nothing allocates after it is made.
+    #[derive(Clone, Debug)]
+    pub struct Tonewheels {
+        rate: f32,
+        seed: u32,
+        /// Samples its motor has turned.
+        clock: u64,
+        keys: [Key; KEYS],
+        pressed: u64,
+        drawn: Drawn,
+        /// Its drawbars and its drive as factors, and as they are now.
+        to_bars: [f32; BARS],
+        to_drive: (f32, f32),
+        /// Nothing has been heard of it since it was made: what is set is so at
+        /// once.
+        fresh: bool,
+        bars: [f32; BARS],
+        set: f32,
+        knock: f32,
+        age: f32,
+        /// The percussion's condenser, and what of it is heard.
+        charge: f32,
+        ping: f32,
+        falls: f32,
+        fills: f32,
+        leak: f32,
+        leaks: [(f32, f32); LEAKY.len()],
+        through: f32,
+        gentle: f32,
+        /// How long three keys have been down.
+        chord: u32,
+        /// The scanner's line, how far round it is, how deep it is.
+        line: Ring<f32>,
+        scans: f32,
+        chorus: f32,
+        lined: f32,
+        line_pole: f32,
+        drive: (f32, f32),
+        blocked: f32,
+        blocks: f32,
+        tilts: f32,
+        speaker: Speaker,
+        hiss: White,
+    }
 }
 
 impl Tonewheels {
@@ -816,56 +822,4 @@ impl Tonewheels {
     }
 }
 
-crate::restore_fields!(Rotor {
-    turns,
-    speed,
-    air,
-    paths
-});
-crate::restore_fields!(Speaker {
-    rate,
-    low,
-    high,
-    voice,
-    horn,
-    drum,
-    looks,
-    dulls,
-    spin
-});
 crate::restore_copy!(Key, Path, Drawn);
-crate::restore_fields!(Tonewheels {
-    rate,
-    seed,
-    clock,
-    keys,
-    pressed,
-    drawn,
-    to_bars,
-    to_drive,
-    fresh,
-    bars,
-    set,
-    knock,
-    age,
-    charge,
-    ping,
-    falls,
-    fills,
-    leak,
-    leaks,
-    through,
-    gentle,
-    chord,
-    line,
-    scans,
-    chorus,
-    lined,
-    line_pole,
-    drive,
-    blocked,
-    blocks,
-    tilts,
-    speaker,
-    hiss
-});

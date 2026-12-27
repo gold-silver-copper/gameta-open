@@ -465,17 +465,7 @@ fn a_reed_pipe_is_a_bright_falling_row_of_harmonics() {
 }
 
 #[test]
-fn any_rate_and_nonsense_stay_finite_and_in_tune() {
-    for rate in [22_050.0, 48_000.0, 96_000.0] {
-        for (registration, n) in [(Registration::PADS, 60.0), (Registration::PEDAL, 36.0)] {
-            let mut organ = Organ::new(rate, registration);
-            organ.play(Press::Note, hz(n), rate as u64 * 2);
-            let x = take(rate as usize * 2, || organ.run());
-            let s = &x[rate as usize..];
-            let off = 1200.0 * (loudest(s, rate, hz(n) * 0.8, hz(n) * 1.25) / hz(n)).log2();
-            assert!(off.abs() < 4.0, "{n} at {rate}: {off} cents");
-        }
-    }
+fn nonsense_stays_finite() {
     for rate in [f32::NAN, -1.0, 0.0, 1.0, f32::INFINITY] {
         for registration in [Registration::ORGAN, Registration::PADS, Registration::PEDAL] {
             let mut organ = Organ::new(rate, registration);
@@ -508,28 +498,7 @@ fn any_rate_and_nonsense_stay_finite_and_in_tune() {
     assert!(take(2000, || bare.run()).iter().all(|y| *y == 0.0));
 }
 
-/// The mixture's ranks over their whole compass, breaks and all: each
-/// pipe sounds the pitch its stop gives the key, or that pitch octaves
-/// under where no pipe can be so small (the highest pipe there is),
-/// within 4 cents.
-#[test]
-fn the_mixtures_ranks_are_in_tune_over_their_compass() {
-    for feet in [4.0 / 3.0, 1.0] {
-        for n in (36..=96).step_by(3).map(|n| n as f32) {
-            let want = crate::organ::pitch(hz(n) * 8.0 / feet, Pipe::Open, R);
-            let x = note(alone(Rank::MIXTURE, feet), Press::Note, n, 1.5, 1.5);
-            let off = cents(span(&x, 0.8, 1.5), want);
-            assert!(
-                off.abs() < 4.0,
-                "{feet}' key {n}: {off} cents from {want} Hz"
-            );
-        }
-    }
-    // (A break: the 1' rank's top octave is the octave under's pipes.)
-    assert!(crate::organ::pitch(hz(96.0) * 8.0, Pipe::Open, R) < hz(96.0) * 8.0);
-}
-
-/// The top of every rank of every registration, at every kind of rate
+/// Every rank of every registration, at every kind of rate
 /// an organ is made for: each pipe sounds the pitch its stop gives the
 /// key, or that pitch octaves under where no pipe can be so small (the
 /// highest pipe there is, or the shortest the rate can carry), within
@@ -544,7 +513,15 @@ fn every_rank_is_in_tune_to_its_top_at_every_rate() {
     ] {
         for registration in [Registration::ORGAN, Registration::PADS, Registration::PEDAL] {
             for stop in registration.stops {
-                for n in [registration.top, registration.top - 7.0, registration.low] {
+                // (At the usual rate all over its keys, breaks and all.)
+                let (low, top) = (registration.low, registration.top);
+                let few = vec![top, top - 7.0, low];
+                let all = || {
+                    (0..)
+                        .map(|k| low + 3.0 * k as f32)
+                        .take_while(|n| *n <= top)
+                };
+                for n in if rate == R { all().collect() } else { few } {
                     let want = crate::organ::pitch(hz(n) * 8.0 / stop.feet, stop.rank.kind, rate);
                     let only: &'static [Stop] = Box::leak(Box::new([Stop {
                         drawn: 1.0,

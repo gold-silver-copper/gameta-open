@@ -121,12 +121,40 @@
               '(s (rewrite rave as-written (so ,long full 0.97) ,everybody (doing (rewrite shadow (back-to figure)) (at 3 (rewrite break along)) (at ,(if (< long 16) 5 9) (rewrite break (back-to first-break))))) rave)
               '(s (rewrite rave as-written (so 8 full 0.95) ,everybody (doing (rewrite shadow (back-to figure)) (at 5 (rewrite break along)))) rave
                   (rewrite rave (so ,long full 0.99) ,last-word (doing (at 5 (rewrite break along)))) rave)))) which)))
+; The step of the key a bar of a tune ends on.
+(op last-degree (bar there) here (eval (called (nth bar (count bar))) there))
+; One after another they go, the low end, the second bow, and the bell with the
+; break as its tape runs down; and whoever is left has been slowing down with it.
+; The first bow: from its bar to notes of a beat, of two, of four, and home, which
+; it holds (and if the chord before that is home already, `home-early`, the fifth
+; of it, or it would come home twice). Or the voice: she has her tune out over the
+; two bows, that hold an open fifth, at home; and by herself she says the third
+; bar of it again, half as fast, and goes down by step from wherever that has left her, `third-ends` (from the
+; second straight home, and never what she has just said once more), and stays.
+(op dark-exit (who third-ends home-early) here
+  (let way-down (if (= third-ends 2) '(l) (if (= third-ends 3) '(l (2 4)) '(l (3 2) (2 2)))))
+  (let till-home (if (= third-ends 2) 2 3))
+  (let going '(l (drums (loud -6 (scene-stops (loop first-break)))) (lead (loop (low (free theme)))) (bass (take 1 (loop deep)))))
+  (if (is who 'bow)
+    '(s (rewrite way brought-home)
+        (rewrite scene as-written (so 4 close ,(dark-hot 0.36))
+          (given ,@going (toll (loop tolling)) (upper (take 2 (loop (low shadow))))
+            (bows (seq (take 2 (loop (low (low figure)))) (low (low (tune (^1 1) (^5 1) (^3 1) (^5 1)))) (low (low (tune (^1 2) (^5 2)))))))) scene
+        (rewrite scene as-written (so 4 close ,(dark-hot 0.29)) (but upper)
+          (given (over (seq (skip 5 (take 7 way)) (skip 7 (take 8 way)) (skip 7 (take 8 way))))
+            (bows (dynamics ((0 0) (2 0) (4 -12)) (low (low (tune (^3 2) (^5 2) (,(if home-early '^5 '^1) 4) (^1 8)))))))) scene)
+    '(s (rewrite scene as-written (so 4 close ,(dark-hot 0.36))
+          (given ,@going (over (seq (take 2 way) (chords (1 2)))) (toll (seq (take 2 (loop tolling)) (low (tune (^1 8))))) (bows (seq (take 2 (loop (low (low figure)))) (low (low (tune (^1 8)))))) (upper (seq (take 2 (loop (low shadow))) (low (tune (^5 8))))))) scene
+        (rewrite scene as-written (so ,(+ till-home 2) close ,(dark-hot 0.29)) (but bows upper)
+          (given (over (chords (1 ,(+ till-home 2)))) (lead (dynamics ((0 0) (,till-home 0) (,(+ till-home 2) -9)) (seq (stretch 2 (skip 2 (take 3 (low (free theme))))) (low (free (tune ,@way-down (1 8))))))))) scene)))
 ; Its end, half the time, is the height of it: the rave goes on, the first break
 ; whole, and all of it stops on one blow, nobody late for it; and over that hang
 ; the voice, at home, and the bell, a bar longer than anybody expects. Or it goes
-; out: the break runs down like a tape under the bows; or one bow is alone at last,
-; thinner and thinner.
-(op dark-ending (cut) here
+; out: the break runs down like a tape under the bows; or one bow is left with the
+; voice and the bell, thinner and thinner; or they all go, one after another,
+; till somebody is left (`dark-exit`).
+(op dark-ending (cut third-ends home-early) here
+  (let dark-left-alone (vau (who) there (dark-exit who third-ends home-early)))
   (let one-blow '(tune (^1 1/2 hard) (- 15/2)))
   (let goes-out '(e (rewrite theme every-other-gone) (rewrite way brought-home)))
   (if cut
@@ -140,7 +168,9 @@
       rave)
   (pick
     '(s ,@goes-out (rewrite scene as-written (so 8 close ,(dark-hot 0.35)) (given (drums (loud -6 (scene-stops (loop first-break)))) (lead (loop (low (free theme)))) (toll (loop tolling))) (doing (at 5 (rewrite shadow (anew emptier turned-round)))) all-leave) scene)
-    '(s ,@goes-out (rewrite scene as-written (so 8 close ,(dark-hot 0.3)) (but upper) (given (lead (loop (low (free theme)))) (toll (loop tolling))) (doing (at 5 (rewrite figure (anew emptier turned-round)))) all-leave) scene))))
+    '(s ,@goes-out (rewrite scene as-written (so 8 close ,(dark-hot 0.3)) (but upper) (given (lead (loop (low (free theme)))) (toll (loop tolling))) (doing (at 5 (rewrite figure (anew emptier turned-round)))) all-leave) scene)
+    (dark-left-alone 'bow)
+    (dark-left-alone 'voice))))
 (op a-band (bpm) here
   '(players
     (drums ,(pick 'tight-kit 'kit) (level 6) ,(some-skins) (room ,(between -20 -12)))
@@ -235,4 +265,4 @@
       ,@(dark-opening opens)
       ,@middle
       ,@(dark-finale turn which cut last-long)
-      ,@(dark-ending cut))))
+      ,@(dark-ending cut (last-degree (nth the-tune 3) here) (= (eval (called (nth (eval '(harmonised ,the-tune ,turn 0) here) 7)) here) 1)))))

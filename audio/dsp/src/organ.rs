@@ -403,7 +403,7 @@ pub enum Press {
 }
 
 /// A pipe, as it is voiced for the note it has been given.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, Default)]
 struct Voiced {
     stopped: bool,
     hz: f32,
@@ -444,57 +444,59 @@ struct Voiced {
     far: f32,
 }
 
-/// One pipe of the pool.
-#[derive(Clone, Debug)]
-struct Pipe {
-    tube: Ring<f32>,
-    jet: Ring<f32>,
-    voiced: Voiced,
-    /// The filters' states.
-    wall: f32,
-    far: f32,
-    lip: f32,
-    swing: f32,
-    swung: f32,
-    steady: f32,
-    edge: f32,
-    /// A reed's tongue: how far off the shallot (1 at rest) and how
-    /// fast it moves; and how far the ear has tuned it.
-    off: f32,
-    moves: f32,
-    wire: f32,
-    /// The ear.
-    ear: Biquad,
-    lean: f32,
-    last: f32,
-    since: f32,
-    /// The periods the ear still listens: a pipe is in tune well
-    /// within them, and stays as it is.
-    tunes: u32,
-    /// Its wind: how far its valve is open, and the samples its key is
-    /// still down; how far its jet still is from formed (1 as its wind
-    /// arrives).
-    valve: f32,
-    forming: f32,
-    hold: u64,
-    follow: f32,
-    noise: White,
-    age: u64,
-    /// The key that sounds it (MIDI) and which of the stops it is of.
-    key: f32,
-    stop: usize,
-    /// The note occurrence that owns this pipe, if any, and its own
-    /// expression (level factor, pitch bend ratio, tilt timbre and filter
-    /// state, and whether its key asked for the tremulant).
-    owner: Option<u64>,
-    gain: f32,
-    push: f32,
-    timbre: f32,
-    tilt_lp: f32,
-    tremulant: bool,
-    /// Its stop is in: it waits for its wind.
-    asleep: bool,
-    heard: f32,
+crate::restored! {
+    /// One pipe of the pool.
+    #[derive(Clone, Debug)]
+    struct Pipe {
+        tube: Ring<f32>,
+        jet: Ring<f32>,
+        voiced: Voiced,
+        /// The filters' states.
+        wall: f32,
+        far: f32,
+        lip: f32,
+        swing: f32,
+        swung: f32,
+        steady: f32,
+        edge: f32,
+        /// A reed's tongue: how far off the shallot (1 at rest) and how
+        /// fast it moves; and how far the ear has tuned it.
+        off: f32,
+        moves: f32,
+        wire: f32,
+        /// The ear.
+        ear: Biquad,
+        lean: f32,
+        last: f32,
+        since: f32,
+        /// The periods the ear still listens: a pipe is in tune well
+        /// within them, and stays as it is.
+        tunes: u32,
+        /// Its wind: how far its valve is open, and the samples its key is
+        /// still down; how far its jet still is from formed (1 as its wind
+        /// arrives).
+        valve: f32,
+        forming: f32,
+        hold: u64,
+        follow: f32,
+        noise: White,
+        age: u64,
+        /// The key that sounds it (MIDI) and which of the stops it is of.
+        key: f32,
+        stop: usize,
+        /// The note occurrence that owns this pipe, if any, and its own
+        /// expression (level factor, pitch bend ratio, tilt timbre and filter
+        /// state, and whether its key asked for the tremulant).
+        owner: Option<u64>,
+        gain: f32,
+        push: f32,
+        timbre: f32,
+        tilt_lp: f32,
+        tremulant: bool,
+        /// Its stop is in: it waits for its wind.
+        asleep: bool,
+        heard: f32,
+    }
 }
 
 impl Pipe {
@@ -503,32 +505,7 @@ impl Pipe {
         Pipe {
             tube: Ring::new(len),
             jet: Ring::new(len),
-            voiced: Voiced {
-                stopped: false,
-                hz: 440.0,
-                round: 16.0,
-                walls: 1.0,
-                kept: 0.9,
-                top: 1.0,
-                lips: 1.0,
-                sums: 0.1,
-                cross: 4.0,
-                near: 1.0,
-                aimed: 0.0,
-                rests: 0.0,
-                noise: 0.0,
-                cut: 1.0,
-                speaks: 1.0,
-                settles: 1.0,
-                forms: 1.0,
-                reed: false,
-                stub: 1,
-                tongue: 0.1,
-                dies: 0.1,
-                draws: 0.0,
-                level: 0.0,
-                far: 1.0,
-            },
+            voiced: Voiced::default(),
             wall: 0.0,
             far: 0.0,
             lip: 0.0,
@@ -746,17 +723,22 @@ impl Pipe {
         self.hold > 0 || self.follow > 1e-4 || self.valve > 1e-3
     }
 
+    /// Nothing moves in it, and its ear has heard nothing.
+    fn still(&mut self) {
+        self.tube.clear();
+        self.jet.clear();
+        (self.wall, self.far, self.lip, self.lean, self.follow) = (0.0, 0.0, 0.0, 0.0, 0.0);
+        (self.swing, self.swung, self.steady, self.edge) = (0.0, 0.0, 0.0, 0.0);
+        (self.off, self.moves, self.wire, self.valve) = (1.0, 0.0, 0.0, 0.0);
+        (self.last, self.since) = (0.0, 0.0);
+        (self.tilt_lp, self.heard) = (0.0, 0.0);
+    }
+
     /// Its stop is in: silent, its key counted on.
     fn sleeps(&mut self) {
         if !self.asleep {
             self.asleep = true;
-            self.tube.clear();
-            self.jet.clear();
-            (self.wall, self.far, self.lip, self.lean, self.follow) = (0.0, 0.0, 0.0, 0.0, 0.0);
-            (self.swing, self.swung, self.steady, self.edge) = (0.0, 0.0, 0.0, 0.0);
-            (self.off, self.moves, self.wire, self.valve) = (1.0, 0.0, 0.0, 0.0);
-            (self.last, self.since) = (0.0, 0.0);
-            (self.tilt_lp, self.heard) = (0.0, 0.0);
+            self.still();
         }
         self.hold = self.hold.saturating_sub(1);
     }
@@ -825,56 +807,58 @@ const GUSTS: (f32, f32) = (0.012, 4.0);
 /// Seconds a stop takes to come on or go.
 const SLIDES: f32 = 0.03;
 
-/// A pipe organ with some stops drawn: pipes for ten notes at once, on
-/// one wind. Mono; nothing allocates after [`Organ::new`].
-#[derive(Clone, Debug)]
-pub struct Organ {
-    registration: Registration,
-    rate: f32,
-    pipes: Vec<Pipe>,
-    /// The pipes that sound, and whether that is to be looked up again.
-    live: Vec<u16>,
-    stirred: bool,
-    looked: u32,
-    clock: u64,
-    /// The wind in the chest, as a share of the bellows' (1 with nothing
-    /// sounding); what the pipes draw of it; what the reservoir's
-    /// regulator gives over the duct's own; the wind the pipes are in
-    /// tune on (the chest's, followed slowly).
-    wind: f32,
-    drawn: f32,
-    gives: f32,
-    tuned: f32,
-    /// The tremulant's turn and how far in it has eased; the swell box: how far open, how far it is going
-    /// and how fast.
-    rocks: f32,
-    rocked: f32,
-    shut: f32,
-    opens: f32,
-    boxed: f32,
-    /// The samples its shutters are still closing.
-    shutting: u64,
-    /// How far each stop is drawn (0 in, 1 out: a drawbar's share), in
-    /// the registration's order; and every pipe's pitch, as a ratio (a
-    /// bend of the wind: two semitones at most each way).
-    drawn_out: [f32; STOPS],
-    drawn_now: [f32; STOPS],
-    slides: f32,
-    loft: Loft,
-    /// The tremulant and the box as they are on their way.
-    deep: f32,
-    boxes: f32,
-    hiss: White,
-    blows: (f32, f32),
-    /// The wind's wandering, and the low-pass that slows it with what makes
-    /// up for it.
-    gust: f32,
-    gusts: (f32, f32),
-    trunk: f32,
-    acts: f32,
-    acted: (f32, f32),
-    /// One-pole coefficient for per-pipe tilt at 1500 Hz.
-    tilt_a: f32,
+crate::restored! {
+    /// A pipe organ with some stops drawn: pipes for ten notes at once, on
+    /// one wind. Mono; nothing allocates after [`Organ::new`].
+    #[derive(Clone, Debug)]
+    pub struct Organ {
+        registration: Registration,
+        rate: f32,
+        pipes: Vec<Pipe>,
+        /// The pipes that sound, and whether that is to be looked up again.
+        live: Vec<u16>,
+        stirred: bool,
+        looked: u32,
+        clock: u64,
+        /// The wind in the chest, as a share of the bellows' (1 with nothing
+        /// sounding); what the pipes draw of it; what the reservoir's
+        /// regulator gives over the duct's own; the wind the pipes are in
+        /// tune on (the chest's, followed slowly).
+        wind: f32,
+        drawn: f32,
+        gives: f32,
+        tuned: f32,
+        /// The tremulant's turn and how far in it has eased; the swell box:
+        /// how far open, how far it is going and how fast.
+        rocks: f32,
+        rocked: f32,
+        shut: f32,
+        opens: f32,
+        boxed: f32,
+        /// The samples its shutters are still closing.
+        shutting: u64,
+        /// How far each stop is drawn (0 in, 1 out: a drawbar's share), in
+        /// the registration's order; and every pipe's pitch, as a ratio (a
+        /// bend of the wind: two semitones at most each way).
+        drawn_out: [f32; STOPS],
+        drawn_now: [f32; STOPS],
+        slides: f32,
+        loft: Loft,
+        /// The tremulant and the box as they are on their way.
+        deep: f32,
+        boxes: f32,
+        hiss: White,
+        blows: (f32, f32),
+        /// The wind's wandering, and the low-pass that slows it with what makes
+        /// up for it.
+        gust: f32,
+        gusts: (f32, f32),
+        trunk: f32,
+        acts: f32,
+        acted: (f32, f32),
+        /// One-pole coefficient for per-pipe tilt at 1500 Hz.
+        tilt_a: f32,
+    }
 }
 
 /// The pitch a pipe asked to sound `hz` sounds: itself, or as many
@@ -1322,46 +1306,26 @@ impl Organ {
             let Some(p) = pipe else {
                 return;
             };
-            if same(p) && p.sounds() {
-                // The key again while its pipe sounds. Still down (a
-                // note over a note): it stays down until the last note
-                // on it ends, and nothing is heard of the second
-                // press. Up already: the wind comes on again, and the
-                // pipe speaks.
-                p.hold = if owner.is_some() {
-                    hold
-                } else {
-                    p.hold.max(hold)
-                };
-                p.age = clock;
-                p.owner = owner;
-                p.gain = pipe_gain;
-                p.push = pipe_push;
-                p.timbre = pipe_timbre;
-                p.tremulant = tremulant;
+            // The key again while its pipe sounds. Still down (a note over a
+            // note): it stays down until the last note on it ends, and
+            // nothing is heard of the second press. Up already: the wind
+            // comes on again, and the pipe speaks.
+            let again = same(p) && p.sounds();
+            p.hold = match owner {
+                None if again => p.hold.max(hold),
+                _ => hold,
+            };
+            (p.age, p.owner, p.tremulant) = (clock, owner, tremulant);
+            (p.gain, p.push, p.timbre) = (pipe_gain, pipe_push, pipe_timbre);
+            if again {
                 continue;
             }
-            p.tube.clear();
-            p.jet.clear();
-            (p.wall, p.far, p.lip, p.lean, p.follow, p.valve) = (0.0, 0.0, 0.0, 0.0, 0.0, 0.0);
-            (p.swing, p.swung, p.steady, p.edge) = (0.0, 0.0, 0.0, 0.0);
-            (p.off, p.moves, p.wire) = (1.0, 0.0, 0.0);
-            (p.last, p.since) = (0.0, 0.0);
-            p.tunes = TUNES;
-            p.forming = 1.0;
+            p.still();
+            (p.tunes, p.forming, p.asleep) = (TUNES, 1.0, false);
             p.noise = White::new(seed);
             p.ear = Biquad::bandpass(rate, voiced.hz, 4.0);
             p.voiced = voiced;
             (p.key, p.stop) = (key, k);
-            p.hold = hold;
-            p.age = clock;
-            p.owner = owner;
-            p.gain = pipe_gain;
-            p.push = pipe_push;
-            p.timbre = pipe_timbre;
-            (p.tilt_lp, p.heard) = (0.0, 0.0);
-            p.tremulant = tremulant;
-            p.asleep = false;
             if age > 0 {
                 // (Entered late: the pallet is open and the pipe speaks.)
                 p.valve = 1.0;
@@ -1504,74 +1468,5 @@ impl Organ {
         out
     }
 }
-crate::restore_fields!(Organ {
-    registration,
-    rate,
-    pipes,
-    live,
-    stirred,
-    looked,
-    clock,
-    wind,
-    drawn,
-    gives,
-    tuned,
-    rocks,
-    rocked,
-    shut,
-    opens,
-    boxed,
-    shutting,
-    drawn_out,
-    drawn_now,
-    slides,
-    loft,
-    deep,
-    boxes,
-    hiss,
-    blows,
-    gust,
-    gusts,
-    trunk,
-    acts,
-    acted,
-    tilt_a
-});
-crate::restore_fields!(Pipe {
-    tube,
-    jet,
-    voiced,
-    wall,
-    far,
-    lip,
-    swing,
-    swung,
-    steady,
-    edge,
-    off,
-    moves,
-    wire,
-    ear,
-    lean,
-    last,
-    since,
-    tunes,
-    valve,
-    forming,
-    hold,
-    follow,
-    noise,
-    age,
-    key,
-    stop,
-    owner,
-    gain,
-    push,
-    timbre,
-    tilt_lp,
-    tremulant,
-    asleep,
-    heard
-});
 crate::restore_copy!(Registration, Loft);
 crate::restore_copy!(Voiced);

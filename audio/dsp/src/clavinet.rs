@@ -140,38 +140,40 @@ fn factor(db: f32) -> f32 {
     10f32.powf(db / 20.0)
 }
 
-#[derive(Clone, Debug)]
-struct Key {
-    string: KsString,
-    note: f32,
-    freq: f32,
-    open: f32,
-    drift: f32,
-    /// What its string is tuned to, and how far the mute bar is on it.
-    /// (`stands`: unbent.)
-    stands: f32,
-    tuned: f32,
-    muted: f32,
-    /// What has come to the bridge, and how far back in it (periods) each
-    /// pickup hears it come again.
-    line: Ring<f32>,
-    places: (f32, f32),
-    period: f32,
-    hears: f32,
-    heard: f32,
-    /// The throw: how hard, how far through (samples of a period), and how
-    /// sharp.
-    throws: f32,
-    thrown: u32,
-    sharp: f32,
-    pushed: (f32, f32),
-    live: bool,
-    owner: Option<u64>,
-    down: bool,
-    bend: f32,
-    gain: f32,
-    tilt: f32,
-    dark: f32,
+crate::restored! {
+    #[derive(Clone, Debug)]
+    struct Key {
+        string: KsString,
+        note: f32,
+        freq: f32,
+        open: f32,
+        drift: f32,
+        /// What its string is tuned to, and how far the mute bar is on it.
+        /// (`stands`: unbent.)
+        stands: f32,
+        tuned: f32,
+        muted: f32,
+        /// What has come to the bridge, and how far back in it (periods) each
+        /// pickup hears it come again.
+        line: Ring<f32>,
+        places: (f32, f32),
+        period: f32,
+        hears: f32,
+        heard: f32,
+        /// The throw: how hard, how far through (samples of a period), and how
+        /// sharp.
+        throws: f32,
+        thrown: u32,
+        sharp: f32,
+        pushed: (f32, f32),
+        live: bool,
+        owner: Option<u64>,
+        down: bool,
+        bend: f32,
+        gain: f32,
+        tilt: f32,
+        dark: f32,
+    }
 }
 
 impl Key {
@@ -277,27 +279,29 @@ impl Key {
     }
 }
 
-/// The instrument. Mono; allocates only in [`Clavinet::new`].
-#[derive(Clone, Debug)]
-pub struct Clavinet {
-    rate: f32,
-    keys: Vec<Key>,
-    panel: Panel,
-    /// What of it glides: the pickups, the drive and what evens it, the bottom
-    /// and the top.
-    now: [f32; 6],
-    to: [f32; 6],
-    glide: f32,
-    noise: White,
-    knock: (f32, f32),
-    fades: f32,
-    knocks: f32,
-    tone: (f32, f32),
-    poles: (f32, f32),
-    tilts: f32,
-    blocked: f32,
-    blocks: f32,
-    silent: bool,
+crate::restored! {
+    /// The instrument. Mono; allocates only in [`Clavinet::new`].
+    #[derive(Clone, Debug)]
+    pub struct Clavinet {
+        rate: f32,
+        keys: Vec<Key>,
+        panel: Panel,
+        /// What of it glides: the pickups, the drive and what evens it, the bottom
+        /// and the top.
+        now: [f32; 6],
+        to: [f32; 6],
+        glide: f32,
+        noise: White,
+        knock: (f32, f32),
+        fades: f32,
+        knocks: f32,
+        tone: (f32, f32),
+        poles: (f32, f32),
+        tilts: f32,
+        blocked: f32,
+        blocks: f32,
+        silent: bool,
+    }
 }
 
 impl Clavinet {
@@ -481,47 +485,3 @@ impl Clavinet {
 }
 
 crate::restore_copy!(Panel);
-crate::restore_fields!(Key {
-    string,
-    note,
-    freq,
-    open,
-    drift,
-    stands,
-    tuned,
-    muted,
-    line,
-    places,
-    period,
-    hears,
-    heard,
-    throws,
-    thrown,
-    sharp,
-    pushed,
-    live,
-    owner,
-    down,
-    bend,
-    gain,
-    tilt,
-    dark
-});
-crate::restore_fields!(Clavinet {
-    rate,
-    keys,
-    panel,
-    now,
-    to,
-    glide,
-    noise,
-    knock,
-    fades,
-    knocks,
-    tone,
-    poles,
-    tilts,
-    blocked,
-    blocks,
-    silent
-});
