@@ -157,8 +157,8 @@ pub struct Habits {
     pub wanders: f32,
     /// How far under a tongued note its player comes to it from (semitones).
     pub scoop: f32,
-    /// How much of a jet's noise a tongued note begins with as it is made, before
-    /// it is softened: the chiff.
+    /// How much more of a jet's noise a tongued note begins with, times what it
+    /// has: the chiff.
     pub chiff: f32,
 }
 
@@ -422,7 +422,7 @@ impl Patch {
         habits: Habits {
             wanders: 1.6,
             scoop: 0.9,
-            chiff: 0.6,
+            chiff: 1.0,
             ..Habits::PLAIN
         },
         gain: 0.07,
@@ -681,7 +681,8 @@ impl Player {
                 let [once, soft] = &mut self.soft;
                 *once += shop.soft * (hiss - *once);
                 *soft += shop.soft * (*once - *soft);
-                let rough = *soft + self.chiff * (hiss - *soft);
+                // (More of the breath, and a little of it as it is made.)
+                let rough = *soft * (1.0 + self.chiff) + 0.12 * self.chiff * hiss;
                 let aside = near + (next - near) * part + noise * breath * rough;
                 // Into the tube or past it, no further than it is wide.
                 // (The player holds the lips so near the edge that the

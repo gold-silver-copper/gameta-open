@@ -759,8 +759,8 @@ pub const SOUNDS: super::sounds::Sounds = &[
                     "half covered",
                     &[
                         ("covered", 0.8, 1.0),
-                        ("bright", -0.45, -0.3),
-                        ("air", 1.2, 1.5),
+                        ("bright", -0.5, -0.35),
+                        ("air", 1.9, 2.3),
                     ],
                 ),
             ]),
