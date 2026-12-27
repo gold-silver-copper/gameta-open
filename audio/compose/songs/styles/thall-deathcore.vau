@@ -149,7 +149,7 @@
         (sub ,(whoever 'sub (reaching 24 41) (likelier 808-bass long-808)) (level ,(between 6 8)))
         (lead ,who (level ,(sings-at who)) (room ,(between -14 -8)) (echo ,(between -26 -16)))
         (held ,(whoever 'pad (reaching 48 72) (singers 1/6) (likelier pads organs bowed)) (level ,(between -12 -8)) (room -6))
-        (keys ,(whoever 'keys (reaching 48 77) (likelier keys)) (level ,(between -7 -4)) (pan 0.18) (room -7)))
+        (keys ,(whoever 'keys (reaching 48 88) (likelier keys)) (level ,(between -7 -4)) (pan 0.18) (room -7)))
       ,@goes
       ,(core-end-of-it way dead
         (if (= meter 1) (if dead 4 8) (if (odd-fours goes '(fours low-end gap ,@(if (= hush-long 4) '(f hush) '(f)))) 4 8))))))))
