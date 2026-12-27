@@ -102,7 +102,7 @@ fn a_page_of_forty_lines_is_a_whole_song() {
             let trees = read("page", &p.page).unwrap();
             let drawn = |n: &&Node| {
                 let name = n.list().and_then(|l| l.get(1)?.word());
-                n.head() == Some("phrase") && name.is_some_and(|w| w.ends_with("-sound"))
+                n.head() == Some("phrase") && name.is_some_and(|w| w.starts_with("sound-of-"))
             };
             let theirs: Vec<Node> = trees.iter().filter(|n| !drawn(n)).cloned().collect();
             let lines = page(&theirs).lines().filter(|l| !l.is_empty()).count();

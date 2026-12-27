@@ -44,6 +44,16 @@ fn plays(genre: &str) {
             }
         }
     }
+    // (An instrument whose name begins with a number, as a phrase.)
+    if genre == "trap" {
+        let made = styled(genre, "atlanta", 500);
+        let page = made.as_ref().map(|p| p.page.clone()).unwrap_or_default();
+        assert!(page.contains("(808-spinz"), "{page}");
+        let lowered = made.map(|p| lower_unrecorded(&p.score).map(|_| ()));
+        if !matches!(lowered, Ok(Ok(()))) {
+            wrong.push(format!("atlanta 500: {lowered:?}"));
+        }
+    }
     assert!(wrong.is_empty(), "{} do not play: {wrong:#?}", wrong.len());
     assert!(dealt, "nobody has a sound of their own in {genre}");
 }

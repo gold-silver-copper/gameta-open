@@ -1311,6 +1311,10 @@ fn genres_b_trap_phrases_and_builds() {
                 if matches!(expr.head(), Some("section" | "then" | "join")) {
                     continue;
                 }
+                // (Nor is a player's sound.)
+                if expr.head().is_some_and(|w| play::instrument(w).is_some()) {
+                    continue;
+                }
                 if expr.head() == Some("pocket") {
                     expr = &expr.list().unwrap()[4];
                 }
