@@ -56,9 +56,11 @@ jobs:
   run:
     name: Remote ${{ inputs.mode }} (${{ inputs.packages }})
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
 
       - name: Install Linux audio/input/TLS/headless-Vulkan libraries & mold linker
         run: |
@@ -82,86 +84,20 @@ jobs:
           shared-key: remote-${{ inputs.mode }}
           cache-on-failure: true
 
-      - name: Run remote ${{ inputs.mode }}
+      - name: Six builds in turn
         shell: bash
-        env:
-          MODE: ${{ inputs.mode }}
-          RAW_PACKAGES: ${{ inputs.packages }}
-          FILTER: ${{ inputs.filter }}
-          PARTITION: ${{ inputs.partition }}
-          INCLUDE_IGNORED: ${{ inputs.include_ignored }}
-          BIN: ${{ inputs.bin }}
-          RUN_ARGS: ${{ inputs.args }}
         run: |
           set -euo pipefail
-          pkg_args=()
-          for pkg in ${RAW_PACKAGES//,/ }; do
-            [ -n "$pkg" ] && pkg_args+=("-p" "$pkg")
+          for k in 1 2 3 4 5 6; do
+            git checkout -q origin/feral/six-$k
+            cargo build --locked --profile web -p vau --bin vau
+            cp target/web/vau /tmp/vau-$k
           done
-          if [ "${#pkg_args[@]}" -eq 0 ]; then
-            echo "No packages specified" >&2
-            exit 1
-          fi
-
-          case "$MODE" in
-            test)
-              extra=()
-              if [ "$INCLUDE_IGNORED" = "true" ]; then
-                extra+=("--run-ignored" "all")
-              fi
-              if [ -n "$FILTER" ]; then
-                extra+=("-E" "$FILTER")
-              fi
-              if [ -n "$PARTITION" ]; then
-                extra+=("--partition" "$PARTITION")
-              fi
-              cargo nextest run --profile ci "${pkg_args[@]}" "${extra[@]}"
-              ;;
-            clippy)
-              cargo clippy --no-deps --all-targets "${pkg_args[@]}" -- -D warnings
-              ;;
-            check)
-              cargo check --all-targets "${pkg_args[@]}"
-              ;;
-            release-build)
-              cargo build --locked --release "${pkg_args[@]}"
-              ;;
-            run)
-              if [ -z "$BIN" ]; then
-                echo "mode=run needs a bin" >&2
-                exit 1
-              fi
-              case "$BIN" in
-                example:*)
-                  name="${BIN#example:}"
-                  cargo build --locked --release "${pkg_args[@]}" --example "$name"
-                  exe="../target/release/examples/$name"
-                  ;;
-                *)
-                  cargo build --locked --release "${pkg_args[@]}" --bin "$BIN"
-                  exe="../target/release/$BIN"
-                  ;;
-              esac
-              mkdir -p out
-              # (Its arguments as words, never through a shell.)
-              read -r -a run_args <<< "$RUN_ARGS"
-              (cd out && "$exe" "${run_args[@]}" | tee log.txt)
-              # Sound is kept as FLAC: a tenth of the size, the same samples.
-              for wav in out/*.wav; do
-                [ -e "$wav" ] && flac --silent --best --delete-input-file "$wav"
-              done
-              ls -l out
-              ;;
-            *)
-              echo "Unknown mode: $MODE" >&2
-              exit 1
-              ;;
-          esac
-
-      - name: Keep what it wrote
-        if: inputs.mode == 'run'
-        uses: actions/upload-artifact@v4
-        with:
-          name: run-out
-          path: out/
-          retention-days: 14
+          # (Another first each time, so that nobody is always the warm one.)
+          for t in 0 1 2 3 4 5 6 7 8 9 10 11; do
+            for j in 0 1 2 3 4 5; do
+              k=$(( (t + j) % 6 + 1 ))
+              BENCH_BRIEF=1 /tmp/vau-$k --bench 1 | sed "s/^BENCH|/SIX|$k|$t|/"
+            done
+          done
+          for k in 1 2 3 4 5 6; do /tmp/vau-$k --bench 1 | grep '^BENCH' | sed "s/^BENCH|/DEEP|$k|0|/"; done
