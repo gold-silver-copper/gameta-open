@@ -1150,7 +1150,7 @@ pub(super) fn scored(
     let short: Vec<Span> = (hushes.iter().copied())
         .filter(|s| sharp(s, song.bpm))
         .collect();
-    let mut score = Score::new(plan.chart(desk(song, &plan, &short, &leans)?));
+    let mut score = Score::new(plan.chart(desk(song, &plan, &hushes, &leans)?));
     let mut said = Vec::new();
     let kicks = if song.players.iter().any(|p| p.pump.is_some()) {
         kick_hits(song, &hushes)?
