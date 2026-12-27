@@ -23,7 +23,7 @@ mod view;
 mod tests;
 
 use band::{Selection, Tune};
-use radio::sound::Device;
+use radio::sound::{Device, QUIET, makes_way, ringing};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU32, AtomicUsize, Ordering};
@@ -203,17 +203,27 @@ fn fresh(path: &Path, what: &str) -> Result<(), String> {
     }
 }
 
-/// The song rendered offline to a stereo WAV file at `path`: all of it and
-/// two seconds after it for its tails, or its first `seconds`.
+/// The song rendered offline to a stereo WAV file at `path`: all of it until it
+/// has rung out, as the radio plays it, or its first `seconds`.
 fn export(tune: Tune, path: &Path, seconds: Option<f64>) -> Result<(), String> {
     fresh(path, "an export")?;
     let w = tune.write(false, &mut compose::pattern::lower::Tapes::default())?;
     let rate = f64::from(w.song.rate());
     let late = w.song.latency() as usize;
-    let whole = w.sheet.seconds() + 2.0;
-    let frames = (seconds.map_or(whole, |s| s.min(whole)) * rate).round() as usize;
-    let all = synth::mixer::render(&w.song, frames + late, 2).map_err(|e| format!("{e:?}"))?;
-    let audio = all.get(2 * late..).unwrap_or(&[]);
+    let end = (w.sheet.seconds() * rate).round() as u64;
+    let most = makes_way(end, u64::MAX, rate);
+    let most = seconds.map_or(most, |s| most.min((s * rate).round() as u64)) as usize;
+    let mut all = synth::mixer::render(&w.song, most + late, 2).map_err(|e| format!("{e:?}"))?;
+    let audio = all.get_mut(2 * late..).unwrap_or(&mut []);
+    let mut loud = 0;
+    for (n, f) in (0u64..).zip(audio.as_chunks_mut::<2>().0) {
+        if f.iter().any(|x| x.abs() > QUIET) {
+            loud = n;
+        }
+        *f = f.map(|x| x * ringing(n, end, rate));
+    }
+    let frames = most.min(makes_way(end, loud, rate) as usize);
+    let audio = audio.get(..2 * frames).unwrap_or(&[]);
     let said = |e: std::io::Error| format!("{}: {e}", path.display());
     let mut out = synth::play::wav::Writer::create_new(path).map_err(said)?;
     let wrote = out.push(audio).and_then(|()| out.finish());
