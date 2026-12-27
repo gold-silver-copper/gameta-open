@@ -1213,6 +1213,8 @@ impl View {
             && (jump
                 || worth_it(top)
                 || here < SOMEBODY && there >= SOMEBODY
+                // (Somebody alone out of a seam, a scene away: longer than a blink.)
+                || here < 2 * SOMEBODY && there >= 4 * SOMEBODY
                 || covered && here < 4 * SOMEBODY && there >= 4 * SOMEBODY
                 || (bare || keeps(top)) && here < 3 * SOMEBODY && there >= 4 * SOMEBODY)
         {

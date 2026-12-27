@@ -7,11 +7,10 @@
 use crate::conductor::{Conductor, Told, Wired};
 use crate::route::Ask;
 use crate::sound::{self, Deck, Device, Ear, Stats};
-use crate::{Band, Sheet, Written};
+use crate::{Band, Sheet, Step};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, Receiver, Sender};
-use std::task::Poll;
 use web_time::Instant;
 
 /// How a radio's music starts.
@@ -59,7 +58,7 @@ pub struct Live<B: Band, S> {
 /// The engine, its sound on `device` (heard first by `ear`), and its
 /// conductor, opening on song `tune`. A writer can yield between preparation
 /// and finishing, or partway through a long recording. `finish` may stop when
-/// its flag goes false. Returning `Pending` on a browser yields to the event
+/// its flag goes false. Returning [`Step::More`] on a browser yields to the event
 /// loop.
 pub fn start<B: Band, S: Sheet, P: Send + 'static>(
     tune: B::Tune,
@@ -67,7 +66,7 @@ pub fn start<B: Band, S: Sheet, P: Send + 'static>(
     device: &Device,
     ear: Ear,
     prepare: impl FnMut(B::Tune) -> Result<P, String> + Send + 'static,
-    finish: impl FnMut(&mut P, &AtomicBool) -> Result<Poll<Written<S>>, String> + Send + 'static,
+    finish: impl FnMut(&mut P, &AtomicBool) -> Result<Step<S>, String> + Send + 'static,
 ) -> Result<Live<B, S>, String> {
     let rate = compose::pattern::lower::RATE;
     let (host, engine) = synth::mixer::Host::new(&sound::engine_config(rate))

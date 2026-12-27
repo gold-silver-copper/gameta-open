@@ -42,6 +42,7 @@
 mod capture;
 mod cut;
 pub mod deck;
+mod needs;
 mod path;
 mod reel;
 pub mod take;
@@ -49,6 +50,7 @@ pub mod take;
 pub use capture::{Capture, Recording, Tap, capture};
 pub use cut::{Captured, Heard, Material, Phrase, Reach, Slice, Sounded, TapeBeat};
 pub use deck::Deck;
+pub use needs::{Need, Needs};
 pub use reel::{Reel, Span, TapeFrame};
 pub use take::{Bends, Brake, Cloud, Edges, Gate, Glide, Reader, Speed, Strokes, Take};
 
