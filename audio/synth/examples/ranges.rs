@@ -10,7 +10,7 @@ use synth::instruments::node::sounds::Draw;
 const RATE: f32 = 48_000.0;
 const SEGMENT: usize = 6;
 
-const WORDS: [&str; 9] = ["drive", "bright", "hollow", "tight", "cab", "mic", "pickup", "string-age", "apart"];
+const WORDS: [&str; 9] = ["drive", "bright", "hollow", "tight", "cab", "mic", "pickup", "age", "apart"];
 /// What each word says, in the order of `WORDS`.
 type Said = [f32; 9];
 
