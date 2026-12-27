@@ -312,14 +312,7 @@ fn heard_and_no_click(part: usize) {
             "sung-at" => "(sing 1)".to_owned(),
             _ => swing,
         };
-        let render = |set: &str, shape: &str| -> Vec<f32> {
-            // (One pair is joined: what is done between two notes is asked too.)
-            let tune = match i {
-                Instrument::Kit(_) => {
-                    r#"(grid (kick "X---X---") (snare "--X---X-") (hats "x-x-x-x-") (crash "X-------"))"#
-                }
-                _ => "(tune (1 1) (3 1 joined) (5 2) (4 4))",
-            };
+        let played = |tune: &str, set: &str, shape: &str| -> Vec<f32> {
             let line = match shape {
                 "" => tune.to_owned(),
                 _ => format!("(shaped {} {shape} {tune})", k.word),
@@ -329,6 +322,14 @@ fn heard_and_no_click(part: usize) {
                 .unwrap_or_else(|e| panic!("{name} {}: {e}", k.word));
             measure::render(&p.score, 0.5).unwrap_or_else(|e| panic!("{name} {}: {e}", k.word))
         };
+        // (One pair is joined: what is done between two notes is asked too.)
+        let own_tune = match i {
+            Instrument::Kit(_) => {
+                r#"(grid (kick "X---X---") (snare "--X---X-") (hats "x-x-x-x-") (crash "X-------"))"#
+            }
+            _ => "(tune (1 1) (3 1 joined) (5 2) (4 4))",
+        };
+        let render = |set: &str, shape: &str| played(own_tune, set, shape);
         let plain = render("", "");
         let ends = [k.least, k.hi].map(|x| render(&format!("({} {x})", k.word), ""));
         let (lo, hi) = (k.least, k.hi);
@@ -353,6 +354,13 @@ fn heard_and_no_click(part: usize) {
                 let x = lo + (hi - lo) * third / 3.0;
                 heard = apart(&render(&format!("({} {x})", k.word), ""));
             }
+        }
+        // (Or it is heard only on the way from a note to one joined to it.)
+        if heard < 0.02 && !matches!(i, Instrument::Kit(_)) {
+            let line = "(tune (1 2) (5 2 joined) (3 4 joined))";
+            let ends = [lo, hi].map(|x| played(line, &format!("({} {x})", k.word), ""));
+            let off: Vec<f32> = ends[0].iter().zip(&ends[1]).map(|(a, b)| a - b).collect();
+            heard = loud(&off) / loud(&ends[0]).max(1e-9);
         }
         if heard < 0.02 {
             wrong.push(format!("{name}: {} does nothing ({heard:.4})", k.word));

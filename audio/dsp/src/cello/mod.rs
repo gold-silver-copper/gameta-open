@@ -122,7 +122,7 @@ impl Hand {
 }
 
 /// The cello, or another of its family ([`Size`]).
-#[derive(Clone)]
+#[derive(Clone, Debug)]
 pub struct Cello {
     size: Size,
     normals: [(f32, f32); 2],

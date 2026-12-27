@@ -109,7 +109,7 @@
     (let rule-at (if (= ruled 5) 5 (- ruled 4)))
     (let blade-at (if (= bladed 5) 5 (- bladed 4)))
     (let new-chords '(rewrite way (chorded-anew theme ,turn)))
-    (let home-chords '(rewrite way (chorded theme ,turn)))
+    (let home-chords '(rewrite way (chorded-twice theme ,turn)))
     (if (is kind 'ride)
       ; (The first flight is up a break nobody has cut.)
       (if (= d 0) (if (* stairs (= n 1)) '(e (at 4 (rewrite break (stairs-at 4 staircase)))) '(e))
@@ -133,7 +133,7 @@
       '(e (rewrite theme (back-to motif)) ,home-chords
           (at ,(if odd 4 3) (rewrite break ,(if stairs '(stairs-at ,(if odd 4 3) ,(mashcore-stairs)) '(cut-half ,(if odd 4 3) (roll 4 0.8 1))))))
     (if (is how 'whole) '(e (at ,(if odd 6 5) (rewrite break (cut-half ,(if odd 6 5) (roll 3 0.8 0)))))
-    (if (is kind 'close) '(e (rewrite theme let-go)) '(e))))))))))))
+    (if (is kind 'close) '(e (rewrite theme every-other-gone)) '(e))))))))))))
 
 ; ---- Who plays what ----
 ; The three scenes of a song: the tune sung over the break, the blitz, and the
@@ -203,6 +203,23 @@
       '(f ,ride ,@maybe-climbs (scene ,other-one plain 18) ,bridge ,still))
     (scene finale plain ,(pick 18 27)) (scene close ,(pick 'tape 'tape 'alone) 9)))
 
+; A song that opens without its drums says its break for the first time in the
+; ride after: all of it, up to the drop. Nobody holds the drums' breath there, or
+; there is no whole break to come home to; whoever else was to hold it, the bass
+; does, and comes in with the kick.
+(op mashcore-first-whole (parts said) here
+  (let late (* (is (nth (nth parts 1) 2) 'alone) (is (nth (nth parts 2) 1) 'ride) (scene-hot (nth parts 3))))
+  (if late (item-by-item (vau (l k all) there (if (= k 3) (mashcore-runs-on l) l)) said) said))
+(op mashcore-runs-on (l) here
+  (item-by-item (vau (x k all) there (if (form-says x 'doing) (mashcore-drums-on x) x)) l))
+(op mashcore-drums-on (x) here
+  (if (* (= (count x) 1) (mashcore-drums-out (nth x 1) 1)) '(none)
+    (item-by-item (vau (y k all) there
+      (if (mashcore-drums-out y 1) '(none)
+        (if (+ (form-says y 'breath) (mashcore-drums-out y 2)) '(out ,(nth y 1) bass) y))) x)))
+; Whether these are told to be out: the drums, and so many in all.
+(op mashcore-drums-out (y many) here
+  (if (form-says y 'out) (* (= (count y) (+ many 1)) (is (nth y 2) 'drums)) 0))
 (op a-band (bpm) here
   (let side (pick 1 -1))
   '(players
@@ -232,7 +249,7 @@
     (use "editor")
     (use "rewriting")
     (use "splicing")
-    (phrase way ,(eval '(chorded ,the-tune ,turn 0) here))
+    (phrase way ,(eval '(chorded-twice ,the-tune ,turn 0) here))
     (phrase motif ,the-tune)
     (phrase theme motif)
     (phrase singing (spliced theme))
@@ -265,4 +282,4 @@
       (meter ,meter)
       ,(a-world)
       ,(a-band bpm)
-      ,@(scene-parts-said parts (vau (one) there (if (scene-hot one) (mashcore-blitz) (if (is (nth one 1) 'relief) (mashcore-hush) (mashcore-scene)))) mashcore-lines (mashcore-edits-of stairs meter turn)))))
+      ,@(mashcore-first-whole parts (scene-parts-said parts (vau (one) there (if (scene-hot one) (mashcore-blitz) (if (is (nth one 1) 'relief) (mashcore-hush) (mashcore-scene)))) mashcore-lines (mashcore-edits-of stairs meter turn))))))

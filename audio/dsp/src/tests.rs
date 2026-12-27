@@ -25,6 +25,7 @@ mod parts;
 mod piano;
 mod plucked;
 mod resonators;
+mod rest;
 mod space;
 mod struck;
 mod sung;
