@@ -7,7 +7,7 @@
 //! is printed through its glue (room, compressor, tape).
 //!
 //! - [`Modelled`]: the pitched ones (the tumbao bass, the sitar, the
-//!   tanpura, the synths, the timpani), hit by a [`Sounded`]: a pitch and
+//!   tanpura, the stab, the timpani), hit by a [`Sounded`]: a pitch and
 //!   one of the instrument's strokes.
 //! - [`ModelKit`]: the drums and kits (the hand drums, the Ewe and samba
 //!   drums, the machine's pieces, "drum kit" and its other kits, the
@@ -17,7 +17,7 @@
 //! `Off` lets its voices go (a held instrument's die away; a struck one's
 //! ring on) and ends its roll. A new stroke takes the quietest voice; one
 //! still held by a note is a steal, counted. A one-at-a-time instrument
-//! (the basses, the leads, the sitar) takes every voice over (the rule).
+//! (the bass, the sitar) takes every voice over (the rule).
 //!
 //! **One order a frame:** its `Off`s, then a roll's stroke that is due,
 //! then its `On`s.
@@ -60,16 +60,11 @@ pub struct Piece {
 }
 
 /// The pitched modelled instruments that are rows of [`Modelled`].
-pub const PITCHED: [Model; 10] = [
+pub const PITCHED: [Model; 5] = [
     Model::Bass,
     Model::Tanpura,
     Model::Sitar,
-    Model::Acid,
     Model::Stab,
-    Model::Sub,
-    Model::Pad,
-    Model::Reese,
-    Model::Lead,
     Model::Timpani,
 ];
 
@@ -101,10 +96,6 @@ pub fn name_of(model: Model) -> &'static str {
         Model::Bass => "tumbao bass",
         Model::Sitar => "struck sitar",
         Model::Tanpura => "struck tanpura",
-        Model::Sub => "struck sub",
-        Model::Reese => "struck reese",
-        Model::Acid => "struck acid",
-        Model::Pad => "struck pad",
         m => m.name(),
     }
 }
@@ -369,10 +360,6 @@ const ROLL_SOFT: f32 = 0.45;
 /// roll.
 const ROLL_VOICES: usize = 48;
 
-/// How long a held model's tone is written to hold before its `Off`: the
-/// gate is the `Off`, so longer than any song.
-const HELD_SECONDS: f32 = 1.0e6;
-
 /// A roll under way: its note's, its pitch as written (unbent), how hard,
 /// frames until its next stroke, how many it has struck, its group and
 /// when it began (for the one taken when every roll is under way).
@@ -499,13 +486,9 @@ pub struct Parts {
     out: Outs<2>,
 }
 
-/// Whether `model`'s notes are held until their `Off` (a pad, a drone, the
-/// held synths), not let ring.
+/// Whether `model`'s notes are held until their `Off` (a drone), not let ring.
 fn holds(model: Model) -> bool {
-    matches!(
-        model,
-        Model::Pad | Model::Tanpura | Model::Reese | Model::Lead | Model::Sub | Model::Acid
-    )
+    model == Model::Tanpura
 }
 
 /// The most parts a stroke of `model` makes (a strum, a flam, a chord), by
@@ -524,7 +507,7 @@ fn most_parts(model: Model, drums: bool) -> usize {
             dur: 10.0,
         };
         let mut count = 0usize;
-        model.strike(hit, &[model.base_hz()], &mut rng, &mut |_| count += 1);
+        model.strike(hit, &mut rng, &mut |_| count += 1);
         most = most.max(count);
     }
     most.min(MOST_PARTS)
@@ -613,14 +596,12 @@ impl Parts {
     }
 
     /// Starts `part` on the quietest voice of the pool for `owner`, in
-    /// `group` (its choke group `choke`), `age` samples into it (a held
-    /// part sought into; a struck one is 0); true if that was a steal.
+    /// `group` (its choke group `choke`); true if that was a steal.
     fn start(
         &mut self,
         part: modelled::Part,
         owner: Occurrence,
         (choke, group): (u8, usize),
-        age: u64,
     ) -> bool {
         self.plate(&part);
         let Some((i, stole)) = self.quietest() else {
@@ -630,7 +611,6 @@ impl Parts {
         let trim = self.piece;
         if let Some(s) = self.slots.get_mut(i) {
             s.take(part, (wait, self.clock), owner, choke, group);
-            s.voice.enter(age);
             s.trim = trim;
         }
         stole
@@ -655,14 +635,13 @@ impl Parts {
     }
 
     /// Strikes `aim` as hard as `vel` for `owner`, its note written `span`
-    /// frames long and landing `elapsed` frames into it. Returns the
-    /// steals.
+    /// frames long. Returns the steals.
     fn strike(
         &mut self,
         owner: Occurrence,
         aim: Aim,
         vel: f32,
-        (span, elapsed): (u64, u64),
+        span: u64,
     ) -> u32 {
         let Aim {
             stroke,
@@ -715,7 +694,7 @@ impl Parts {
                 delay: 0.0,
                 gain: vel,
             };
-            return made_room + u32::from(self.start(part, owner, (choke, group), 0));
+            return made_room + u32::from(self.start(part, owner, (choke, group)));
         }
         // A timpani's roll: struck now and every [`ROLL_GAP`] until its
         // note is let go; each note's roll its own.
@@ -780,22 +759,12 @@ impl Parts {
             }),
             None => {
                 let mut rng = self.rng;
-                model.strike(hit, &[hz], &mut rng, &mut keep);
+                model.strike(hit, &mut rng, &mut keep);
                 self.rng = rng;
             }
         }
-        let held = self.holds;
-        for mut part in parts.into_iter().flatten() {
-            // (Held until its `Off`, whatever was written; sought into, it
-            // is where it would be by then.)
-            let age = match held && part.patch.tone.amp > 0.0 {
-                true => {
-                    part.patch.tone.hold = HELD_SECONDS;
-                    elapsed
-                }
-                false => 0,
-            };
-            steals += u32::from(self.start(part, owner, (choke_group, group), age));
+        for part in parts.into_iter().flatten() {
+            steals += u32::from(self.start(part, owner, (choke_group, group)));
         }
         steals
     }
@@ -895,7 +864,7 @@ impl Parts {
         let mut count = 0usize;
         let mut rng = self.rng;
         self.model
-            .strike(hit, &[hz], &mut rng, &mut |mut part: modelled::Part| {
+            .strike(hit, &mut rng, &mut |mut part: modelled::Part| {
                 part.patch = part.patch.damped(0.32);
                 if let Some(p) = parts.get_mut(count) {
                     *p = Some(part);
@@ -1162,11 +1131,11 @@ impl Node for Parts {
                     hit,
                     velocity,
                     span,
-                    elapsed,
+                    ..
                 } = e.what
                     && let Some(aim) = self.resolve(cx, hit)
                 {
-                    steals += self.strike(e.occ, aim, velocity, (span, elapsed));
+                    steals += self.strike(e.occ, aim, velocity, span);
                 }
             }
             next = end;

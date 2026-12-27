@@ -1516,12 +1516,12 @@ fn the_grands_dampers_fall_on_a_key_let_up_unless_the_pedal_holds_it() {
     );
 }
 
-/// A pad's or a drone's note dies away after its `Off` (over its own
+/// A drone's note dies away after its `Off` (over its own
 /// release), where the note held still sounds.
 #[test]
 fn a_held_modelled_note_dies_away_at_its_off() {
     use crate::instruments::node::{Modelled, Sounded};
-    for model in [crate::instruments::Model::Pad, crate::instruments::Model::Tanpura] {
+    for model in [crate::instruments::Model::Tanpura] {
         let after = |len: i64| {
             let song = solo(Modelled::new(model), |s, n| {
                 s.note(

@@ -360,7 +360,7 @@ impl Instrument {
             I::Lead => Entry("saw lead", STRIKES, R::Band(band::SAW_LEAD, 12)),
             I::Mono => Entry("square lead", STRIKES, R::Band(band::SQUARE_LEAD, 8)),
             I::Pluck => Entry("pluck", STRIKES, R::Fm(synth::PLUCK, 12)),
-            I::Stab => Entry("stab", STRIKES, R::Pitched(Model::Stab)),
+            I::Stab => Entry("stab", STRIKES, R::Model(Model::Stab)),
             I::Guitar | I::Riff => Entry("guitar", STRIKES, R::Guitar(guitar::GUITAR, "guitar")),
             I::Thall => Entry("thall", STRIKES, R::Guitar(guitar::THALL, "thall")),
             I::Clean => Entry("clean", STRIKES, R::Guitar(guitar::CLEAN, "clean")),
@@ -450,8 +450,6 @@ enum Recipe {
     /// A guitar, and the level row it reads (not always its preset's name).
     Guitar(GuitarPreset, &'static str),
     Kit(KitPreset),
-    /// A pitched model that names no strokes of its own.
-    Pitched(Model),
     /// A model: a pitched one is a row of [`Modelled`], the rest kits.
     Model(Model),
 }
@@ -491,11 +489,11 @@ impl Recipe {
                 make_node(Guitar::with(p.patch), 8, Adapter::Pick, level_gain(level))
             }
             Recipe::Kit(p) => make_node(Kit::new(p), 16, Adapter::Kit, 1.0),
-            Recipe::Pitched(m) | Recipe::Model(m) if modelled::PITCHED.contains(&m) => {
+            Recipe::Model(m) if modelled::PITCHED.contains(&m) => {
                 let row = Modelled::new(m);
                 make_node(row, 12, Adapter::Sounded, level_gain(row.name()))
             }
-            Recipe::Pitched(m) | Recipe::Model(m) => {
+            Recipe::Model(m) => {
                 let kit_node = ModelKit::new(m);
                 let pieces = u8::try_from(m.stroke_count().max(1)).unwrap_or(1);
                 let g = level_gain(kit_node.name);

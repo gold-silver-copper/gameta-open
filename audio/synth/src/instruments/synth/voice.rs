@@ -6,7 +6,7 @@
 //! - a noise layer: filtered noise in bursts and grains (claps, shakers,
 //!   guiro scrapes, snare wires);
 //! - a string or a tone: a plucked waveguide, or oscillators through an
-//!   enveloped filter (acid bass, stabs, a reed drone);
+//!   enveloped filter (stabs, the hum under a plucked bass);
 //! - a cymbal: dsp's plate, which no ten modes make, struck as hard as the
 //!   note is loud (a soft stroke is a duller plate, not only a quieter one);
 //! - a drum: dsp's struck head (a kit's kick, snare and toms), whose pitch
@@ -109,7 +109,6 @@ impl NoiseLayer {
 pub enum Wave {
     #[default]
     Saw,
-    Square,
     Sine,
 }
 
@@ -128,9 +127,6 @@ pub struct Tone {
     /// Held this long, then released over `release`.
     pub hold: f32,
     pub release: f32,
-    /// Vibrato depth in cents and rate in Hz.
-    pub vib: f32,
-    pub vib_rate: f32,
 }
 
 impl Tone {
@@ -145,8 +141,6 @@ impl Tone {
         attack: 0.005,
         hold: 0.1,
         release: 0.1,
-        vib: 0.0,
-        vib_rate: 5.0,
     };
 }
 
@@ -337,13 +331,9 @@ pub struct Voice {
     /// its body, string and tone are tuned to.
     push: f32,
     tuned: f32,
-    /// When its held tone was let go (s) and its level then: its release
-    /// falls from there.
-    off: Option<(f32, f32)>,
 }
 
-/// A held tone's level `t` seconds in, by its patch alone: its attack, its
-/// hold, its release after the hold.
+/// A tone's level `t` seconds in: its attack, its hold, its release.
 fn tone_level(tn: &Tone, t: f32) -> f32 {
     if t < tn.attack {
         t / tn.attack.max(1e-5)
@@ -385,7 +375,6 @@ impl Voice {
             plates: seed,
             push: 1.0,
             tuned: 1.0,
-            off: None,
         }
     }
 
@@ -397,19 +386,6 @@ impl Voice {
             plates: seed,
             ..self
         }
-    }
-
-    /// The note entered `age` samples in (a held tone sought into): its
-    /// tone where it would be by then, its wait spent first; none of it
-    /// rendered. A struck one-shot is struck from its start: not entered.
-    pub fn enter(&mut self, age: u64) {
-        if age == 0 || !self.live {
-            return;
-        }
-        let waited = u64::from(self.wait).min(age);
-        self.wait -= waited as u32;
-        let into = u32::try_from(age - waited).unwrap_or(u32::MAX);
-        self.t = into.min(self.end.saturating_sub(1));
     }
 
     /// How loud it may still be: for stealing the least audible voice.
@@ -448,7 +424,6 @@ impl Voice {
         self.contact = patch.mallet.min(0.5 / lowest.max(1.0));
         self.group = group;
         self.t = 0;
-        self.off = None;
         self.choked = false;
         (self.push, self.tuned) = (1.0, 1.0);
         self.fade = 1.0;
@@ -526,25 +501,14 @@ impl Voice {
         self.fade_step = 1.0 / (seconds.max(0.002) * self.sr);
     }
 
-    /// Its note let go: a held tone (its patch's hold long) begins its
-    /// release now, from the level it has reached (in its attack, never
-    /// rising further), a string is damped, a struck body dies in a tenth
-    /// of a second. (A struck one-shot is let go by not being touched.)
+    /// Its note let go: a string is damped. (What is struck rings out.)
     pub fn let_go(&mut self) {
         if !self.live {
             return;
         }
-        let sr = self.sr;
-        let t = self.t as f32 / sr;
-        let tone = self.patch.tone;
-        if tone.amp > 0.0 && self.off.is_none() && t < tone.attack + tone.hold {
-            self.off = Some((t, tone_level(&tone, t)));
-            let end = t + tone.release * 2.0 + 0.05;
-            self.end = self.end.min((end * sr) as u32).max(self.t + 1);
-        }
         if self.patch.string.amp > 0.0 {
             self.string.tune(self.patch.freq * self.tuned, 0.3);
-            self.end = self.end.min(self.t + (0.4 * sr) as u32);
+            self.end = self.end.min(self.t + (0.4 * self.sr) as u32);
         }
     }
 
@@ -738,11 +702,6 @@ impl Voice {
             // Oscillators through an enveloped filter.
             let tn = p.tone;
             if tn.amp > 0.0 {
-                let vib = if tn.vib > 0.0 {
-                    (tn.vib / 1200.0 * (TAU * tn.vib_rate * t).sin()).exp2()
-                } else {
-                    1.0
-                };
                 let mut osc = 0.0;
                 let n = if tn.detune != 0.0 { 2 } else { 1 };
                 // (Two oscillators sit either side of the note, half the
@@ -750,11 +709,10 @@ impl Voice {
                 let half = tone_half;
                 for (k, ph) in self.phase.iter_mut().enumerate().take(n) {
                     let det = if k == 1 { half } else { 1.0 / half };
-                    let inc = p.freq * self.tuned * vib * det / sr;
+                    let inc = p.freq * self.tuned * det / sr;
                     *ph = (*ph + inc).fract();
                     osc += match tn.wave {
                         Wave::Saw => dsp::osc::saw(*ph, inc),
-                        Wave::Square => dsp::osc::square(*ph, inc),
                         Wave::Sine => dsp::osc::sin_turns(*ph),
                     };
                 }
@@ -764,13 +722,7 @@ impl Voice {
                     self.tf.set(&[(tn.cut * fe).min(sr * 0.45), tn.q]);
                 }
                 let f = self.tf.outputs(osc).low;
-                let amp = match self.off {
-                    Some((at, from)) if t >= at => {
-                        from * (-(t - at) / tn.release.max(1e-4) * 4.0).exp()
-                    }
-                    _ => tone_level(&tn, t),
-                };
-                s += f * amp * tn.amp;
+                s += f * tone_level(&tn, t) * tn.amp;
             }
 
             let level = self.gain * self.fade;
@@ -817,7 +769,6 @@ dsp::restore_fields!(Voice {
     choked,
     plates,
     push,
-    tuned,
-    off
+    tuned
 });
 dsp::restore_copy!(Patch);

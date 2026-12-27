@@ -166,9 +166,9 @@ fn rises_fresh<F: Listed>(row: F, what: &str) -> Option<String> {
 }
 
 /// D2, K1, K3: a sustained note entered late (a seek) sounds as held, on
-/// every shape (the parts shape's held models too); struck afresh it rises.
+/// every shape; struck afresh it rises.
 fn d2_a_late_sustained_note_enters_at_its_age() {
-    use crate::instruments::node::{Brass, Cello, Choirs, Modelled, Pipes, WaveSynth, blown, sung};
+    use crate::instruments::node::{Brass, Cello, Choirs, Pipes, WaveSynth, blown, sung};
     let band = |name: &str| crate::instruments::node::Band::named(name).unwrap_or_else(|| panic!("{name}"));
     let failed: Vec<String> = [
         enters_held(Cello::violin(), "violin"),
@@ -191,9 +191,6 @@ fn d2_a_late_sustained_note_enters_at_its_age() {
         enters_held(band("reese bass"), "reese bass"),
         enters_held(band("saw lead"), "saw lead"),
         enters_held(band("square lead"), "square lead"),
-        enters_held(Modelled::new(crate::instruments::Model::Pad), "modelled pad"),
-        enters_held(Modelled::new(crate::instruments::Model::Reese), "modelled reese"),
-        enters_held(Modelled::new(crate::instruments::Model::Lead), "modelled lead"),
         rises_fresh(band("reese bass"), "reese bass"),
         rises_fresh(band("saw lead"), "saw lead"),
         rises_fresh(band("square lead"), "square lead"),
@@ -210,7 +207,7 @@ fn d2_a_late_sustained_note_enters_at_its_age() {
 /// buffer size (and so on every frame, not once a chunk).
 fn d3_a_moving_gain_on_a_modelled_note_is_the_same_at_every_buffer_size() {
     use crate::instruments::node::{Modelled, Sounded};
-    let song = solo(Modelled::new(crate::instruments::Model::Reese), |s, n| {
+    let song = solo(Modelled::new(crate::instruments::Model::Tanpura), |s, n| {
         let fade = Curve::<Db>::new([(at(0), 0.0), (at(24_017), -24.0)]);
         let n1 = note(
             1,
@@ -224,13 +221,13 @@ fn d3_a_moving_gain_on_a_modelled_note_is_the_same_at_every_buffer_size() {
         .curve(Modelled::GAIN, fade);
         s.note(n, n1);
     });
-    every_law("reese with a gain ramp", &song, SECOND);
+    every_law("tanpura with a gain ramp", &song, SECOND);
 }
 
-/// A held pad's and a roll's pitch follow their `PITCH` after the start.
-fn d3_a_bend_moves_a_held_pad_and_a_roll() {
+/// A held drone's and a roll's pitch follow their `PITCH` after the start.
+fn d3_a_bend_moves_a_held_drone_and_a_roll() {
     use crate::instruments::node::{Modelled, Sounded};
-    for (model, stroke) in [(crate::instruments::Model::Pad, 0), (crate::instruments::Model::Timpani, 1)] {
+    for (model, stroke) in [(crate::instruments::Model::Tanpura, 0), (crate::instruments::Model::Timpani, 1)] {
         let hear = |bend: bool| {
             let song = solo(Modelled::new(model), |s, n| {
                 let mut held = note(
@@ -261,58 +258,6 @@ fn d3_a_bend_moves_a_held_pad_and_a_roll() {
             &format!("{model:?}"),
         );
     }
-}
-
-/// A held modelled synth sounds until its `Off`, whatever its written span.
-fn d3_a_held_modelled_synth_is_gated_by_its_off() {
-    use crate::instruments::node::{Modelled, Sounded};
-    for model in [
-        crate::instruments::Model::Reese,
-        crate::instruments::Model::Pad,
-        crate::instruments::Model::Sub,
-        crate::instruments::Model::Lead,
-    ] {
-        let x = spanned(
-            &Modelled::new(model),
-            Sounded {
-                pitch: 45.0,
-                stroke: 0,
-            },
-            12_000,
-            36_000,
-        );
-        let (early, late) = (level(&x, 4_000, 10_000), level(&x, 26_000, 34_000));
-        assert!(
-            late > 0.3 * early,
-            "{model:?}: falls before its Off: {early} then {late}"
-        );
-    }
-}
-
-/// K5: a held model let go early in its attack releases from where it is:
-/// a modelled pad let go 50 ms into its 900 ms attack is never louder after
-/// its `Off` than in the 10 ms before it.
-fn k5_an_early_off_releases_from_where_it_is() {
-    use crate::instruments::node::{Modelled, Sounded};
-    let off = SECOND / 20;
-    let x = spanned(
-        &Modelled::new(crate::instruments::Model::Pad),
-        Sounded {
-            pitch: 50.0,
-            stroke: 0,
-        },
-        4 * SECOND as u64,
-        off as u64,
-    );
-    let window = SECOND / 100;
-    let before = level(&x, off - window, off);
-    let after = (0..50)
-        .map(|k| level(&x, off + k * window, off + (k + 1) * window))
-        .fold(0.0, f32::max);
-    assert!(
-        after <= 1.1 * before,
-        "the pad swelled after its Off: {after} against {before}"
-    );
 }
 
 /// A note's own gain set on the frame of its `Off` is its release's, and
@@ -347,8 +292,8 @@ fn d3_the_off_frames_value_is_the_releases() {
         }
     }
     let sounded = |pitch| Sounded { pitch, stroke: 0 };
-    let pad = Modelled::new(crate::instruments::Model::Pad);
-    tails(pad, [sounded(50.0), sounded(43.0), sounded(57.0)], 1, "pad");
+    let drone = Modelled::new(crate::instruments::Model::Tanpura);
+    tails(drone, [sounded(50.0), sounded(43.0), sounded(57.0)], 1, "drone");
     let key = |pitch| Keyed {
         pitch,
         touch: dsp::piano::Touch::Note,
@@ -917,10 +862,8 @@ fn a_note_keeps_its_settings_its_gesture_and_its_age() {
 #[test]
 fn a_notes_own_values_are_read_every_frame() {
     d3_a_moving_gain_on_a_modelled_note_is_the_same_at_every_buffer_size();
-    d3_a_bend_moves_a_held_pad_and_a_roll();
-    d3_a_held_modelled_synth_is_gated_by_its_off();
+    d3_a_bend_moves_a_held_drone_and_a_roll();
     d3_the_off_frames_value_is_the_releases();
-    k5_an_early_off_releases_from_where_it_is();
 }
 
 /// A1–A4, A6, D5, C1, K2, K4: who owns a voice, a key, a roll or a string is the occurrence (a string's pitch, its own note's).

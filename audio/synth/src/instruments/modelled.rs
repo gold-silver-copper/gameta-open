@@ -904,7 +904,7 @@ pub trait Strike {
     /// A drum's natural head pitch (pitched instruments take theirs from the scale).
     fn base_hz(self) -> f32;
     /// The sound of `hit`: one or more parts.
-    fn strike(self, hit: Hit, chord: &[f32], rng: &mut Rng, emit: &mut impl FnMut(Part));
+    fn strike(self, hit: Hit, rng: &mut Rng, emit: &mut impl FnMut(Part));
 }
 
 impl Strike for Instr {
@@ -914,7 +914,7 @@ impl Strike for Instr {
             Hat | OpenHat => Choke::Hat,
             Kit if matches!(self.stroke_name(stroke), 'h' | 'o') => Choke::Hat,
             Kit if self.stroke_name(stroke) == 'k' => Choke::Kick,
-            Bass | Reese | Lead | Acid | Sub | Sitar => Choke::Mono,
+            Bass | Sitar => Choke::Mono,
             _ => Choke::None,
         }
     }
@@ -936,7 +936,7 @@ impl Strike for Instr {
             Atsimevu => 160.0,
             Kick => 48.0,
             Tapan => 72.0,
-            Bodhran => 82.0,
+            Bodhran => 74.0,
             Darbuka => 120.0,
             Cajon => 88.0,
             Surdo => 56.0,
@@ -951,7 +951,7 @@ impl Strike for Instr {
         }
     }
 
-    fn strike(self, hit: Hit, chord: &[f32], rng: &mut Rng, emit: &mut impl FnMut(Part)) {
+    fn strike(self, hit: Hit, rng: &mut Rng, emit: &mut impl FnMut(Part)) {
         use Instr::*;
         let f = hit.hz;
         let v = hit.vel;
@@ -1304,98 +1304,40 @@ impl Strike for Instr {
                 };
                 one(emit, p, v * 0.45);
             }
-            Acid => {
-                let accent = s == 1 || v > 0.95;
+            Stab => {
                 let p = Patch {
                     freq: f,
                     tone: Tone {
-                        amp: 0.62,
-                        cut: 340.0,
-                        q: 6.5,
-                        fenv: if accent { 10.5 } else { 8.0 },
-                        fdecay: if accent { 0.22 } else { 0.14 },
-                        attack: 0.002,
-                        hold: (hit.dur * 0.7).max(0.04),
-                        release: 0.04,
-                        ..Tone::NONE
+                        amp: 0.35,
+                        wave: Wave::Saw,
+                        detune: 14.0,
+                        cut: 900.0,
+                        q: 1.6,
+                        fenv: 4.0,
+                        fdecay: 0.07,
+                        attack: 0.003,
+                        hold: 0.04,
+                        release: 0.18,
                     },
                     ..Patch::SILENT
                 };
-                one(emit, p, v * 0.7);
-            }
-            Sub => {
-                let p = Patch {
-                    freq: f,
-                    tone: Tone {
-                        amp: 0.9,
-                        wave: Wave::Sine,
-                        cut: 300.0,
-                        attack: 0.004,
-                        hold: (hit.dur * 0.85).max(0.05),
-                        release: 0.05,
-                        ..Tone::NONE
-                    },
-                    ..Patch::SILENT
-                };
-                one(emit, p, v * 0.75);
-            }
-            Stab | Pad => {
-                let pad = self == Pad;
-                for (i, hz) in chord.iter().enumerate() {
-                    let p = Patch {
-                        freq: *hz,
-                        tone: Tone {
-                            amp: 0.35,
-                            wave: Wave::Saw,
-                            detune: if pad { 9.0 } else { 14.0 },
-                            cut: if pad { 700.0 } else { 900.0 },
-                            q: if pad { 0.8 } else { 1.6 },
-                            fenv: if pad { 1.6 } else { 4.0 },
-                            fdecay: if pad { 1.5 } else { 0.07 },
-                            attack: if pad { 0.9 } else { 0.003 },
-                            hold: if pad { hit.dur * 0.9 } else { 0.04 },
-                            release: if pad { 2.2 } else { 0.18 },
-                            vib: if pad { 4.0 } else { 0.0 },
-                            vib_rate: 0.3 + i as f32 * 0.07,
-                        },
-                        ..Patch::SILENT
-                    };
-                    emit(Part {
-                        patch: p,
-                        delay: 0.0,
-                        // (A stab is there and gone: as loud as a struck
-                        // chord's attack is, which is louder than a held pad.)
-                        gain: v * if pad { 0.22 } else { 0.6 },
-                    });
-                }
+                one(emit, p, v * 0.6);
             }
             Bodhran => {
-                // (The stick's end on the open skin, on the skin near the
-                // edge, and on the wooden hoop.)
+                // (A tipper on a skin a hand is behind: it gives as it is
+                // struck, and the pitch with it. Nearer the edge, higher and
+                // short; on the hoop, a small dry tick.)
+                let skin = |hz: f32, ring: f32, hand: f32| Patch {
+                    mallet: 0.004 * hard,
+                    strike_noise: 0.25,
+                    glide: 1.0 + hand,
+                    glide_time: 0.07,
+                    ..membrane(hz, ring, 0.9, 6)
+                };
                 let (p, gain) = match s {
-                    0 => (
-                        Patch {
-                            mallet: 0.005 * hard,
-                            strike_noise: 0.2,
-                            ..membrane(f, 0.36, 0.9, 6)
-                        },
-                        1.0,
-                    ),
-                    1 => (
-                        Patch {
-                            mallet: 0.002 * hard,
-                            strike_noise: 0.4,
-                            ..membrane(f * 1.7, 0.12, 0.4, 8)
-                        },
-                        0.6,
-                    ),
-                    _ => (
-                        Patch {
-                            noise: noise(0.2, Pass::Band, 3000.0, 1.2, 0.0005, 0.02),
-                            ..body(f * 11.0, 0.0006, &[m(1.0, 0.5, 0.04), m(1.7, 0.25, 0.025)])
-                        },
-                        0.5,
-                    ),
+                    0 => (skin(f, 0.4, 0.22), 1.0),
+                    1 => (skin(f * 1.6, 0.14, 0.1), 0.6),
+                    _ => (body(f * 9.0, 0.001, &[m(1.0, 0.4, 0.03), m(1.6, 0.2, 0.02)]), 0.35),
                 };
                 one(emit, p, v * gain);
             }
@@ -1478,42 +1420,6 @@ impl Strike for Instr {
             Kit => {
                 let studio = crate::instruments::modelled::Drums::STUDIO;
                 one(emit, studio.stroke(self.stroke_name(s), f), v);
-            }
-            Reese | Lead => {
-                let tone = match self {
-                    Reese => Tone {
-                        amp: 0.52,
-                        detune: 24.0,
-                        cut: 1150.0,
-                        q: 1.4,
-                        fenv: 2.2,
-                        fdecay: 0.4,
-                        attack: 0.008,
-                        hold: hit.dur * 0.95,
-                        release: 0.08,
-                        ..Tone::NONE
-                    },
-                    _ => Tone {
-                        amp: 0.4,
-                        wave: Wave::Square,
-                        detune: 7.0,
-                        cut: 2600.0,
-                        q: 2.0,
-                        fenv: 2.4,
-                        fdecay: 0.15,
-                        attack: 0.004,
-                        hold: hit.dur * 0.9,
-                        release: 0.15,
-                        vib: 14.0,
-                        vib_rate: 5.6,
-                    },
-                };
-                let p = Patch {
-                    freq: f,
-                    tone,
-                    ..Patch::SILENT
-                };
-                one(emit, p, v * 0.6);
             }
             Timpani => {
                 let kettle = |freq: f32, mallet: f32, ring: f32| Patch {
@@ -1620,7 +1526,6 @@ mod tests {
                         hz: 110.0,
                         dur,
                     },
-                    &[],
                     &mut rng,
                     &mut |p| parts.push(p),
                 );

@@ -52,9 +52,7 @@ pub enum Model {
     Clap,
     Hat,
     OpenHat,
-    Acid,
     Stab,
-    Sub,
     Tapan,
     Bodhran,
     Darbuka,
@@ -68,10 +66,7 @@ pub enum Model {
     Repinique,
     Woodblock,
     Mokugyo,
-    Pad,
     Kit,
-    Reese,
-    Lead,
     Timpani,
     /// Orchestral kettle drums (timpani + war drum), addressed by piece
     /// without rock-kit drums.
@@ -80,7 +75,7 @@ pub enum Model {
 
 impl Model {
     /// Every modelled instrument, in the order the list shows them.
-    pub const ALL: [Model; 43] = [
+    pub const ALL: [Model; 38] = [
         Model::Conga,
         Model::Bongo,
         Model::Cowbell,
@@ -102,9 +97,7 @@ impl Model {
         Model::Clap,
         Model::Hat,
         Model::OpenHat,
-        Model::Acid,
         Model::Stab,
-        Model::Sub,
         Model::Tapan,
         Model::Bodhran,
         Model::Darbuka,
@@ -118,10 +111,7 @@ impl Model {
         Model::Repinique,
         Model::Woodblock,
         Model::Mokugyo,
-        Model::Pad,
         Model::Kit,
-        Model::Reese,
-        Model::Lead,
         Model::Timpani,
         Model::Kettles,
     ];
@@ -150,9 +140,7 @@ impl Model {
             Clap => "clap",
             Hat => "hat",
             OpenHat => "open hat",
-            Acid => "acid",
             Stab => "stab",
-            Sub => "sub",
             Tapan => "tapan",
             Bodhran => "bodhran",
             Darbuka => "darbuka",
@@ -166,10 +154,7 @@ impl Model {
             Repinique => "repinique",
             Woodblock => "woodblock",
             Mokugyo => "mokugyo",
-            Pad => "pad",
             Kit => "drum kit",
-            Reese => "reese bass",
-            Lead => "synth lead",
             Timpani => "timpani",
             Kettles => "kettle drums",
         }
@@ -189,7 +174,7 @@ impl Model {
             Timpani => F::Membrane,
             Bass => F::Plucked,
             Tanpura | Sitar => F::Jawari,
-            Acid | Stab | Sub | Pad | Reese | Lead => F::Synth,
+            Stab => F::Synth,
         })
     }
 
@@ -214,7 +199,6 @@ impl Model {
             Sogo => "opb",
             Atsimevu => "ospgk",
             Hat => "xo",
-            Acid => "xa",
             Tapan => "bs",
             Bodhran => "btr",
             Darbuka => "dtk",
@@ -292,7 +276,6 @@ impl Model {
             (Atsimevu, 'p') => "press",
             (Atsimevu, 'g') => "shell",
             (Atsimevu, 'k') => "rim",
-            (Acid, 'a') => "accent",
             (Tapan | Bodhran, 'b') => "boom",
             (Bodhran, 't') => "tap",
             (Bodhran, 'r') => "rim",
@@ -341,9 +324,7 @@ impl Model {
             Model::Clap => "a machine's hands struck together, several a moment apart",
             Model::Hat => "a short metallic tick, or a longer hiss played open",
             Model::OpenHat => "a metallic hiss that rings on for a moment",
-            Model::Acid => "a squelchy synth line: each note snaps open, more on accents",
             Model::Stab => "a short bright synth chord, hit and gone",
-            Model::Sub => "a pure deep hum held for the note's length, no edge at all",
             Model::Tapan => "a big two-sided Balkan drum: a deep boom and a thin tick",
             Model::Bodhran => "an Irish frame drum under a stick: a thud, a tap, its rim",
             Model::Darbuka => "a goblet hand drum: a deep centre note and sharp rim snaps",
@@ -357,10 +338,7 @@ impl Model {
             Model::Repinique => "a high samba drum played with a stick: open notes and slaps",
             Model::Woodblock => "a hollow block of wood: a high or a low knock, very short",
             Model::Mokugyo => "a hollow wooden fish from Buddhist temples: a round knock",
-            Model::Pad => "a soft synth chord wash: slow attack, long release",
             Model::Kit => "a studio set of drums: full kick, mid snare, clear cymbals",
-            Model::Reese => "a low growl that opens a little at the start of each note",
-            Model::Lead => "a bright hollow lead voice with strong vibrato",
             Model::Timpani => "a kettle drum tuned to a note: a deep round boom or roll",
             Model::Kettles => "orchestral timpani and war drum, tuned, no rock kit",
         }
@@ -371,10 +349,10 @@ impl Model {
         use crate::instruments::Kind;
         match self {
             m if !m.pitched() => Kind::Drums,
-            Model::Bass | Model::Sub | Model::Reese | Model::Acid => Kind::Bass,
-            Model::Lead | Model::Sitar => Kind::Lead,
-            Model::Pad | Model::Tanpura => Kind::Pad,
-            m if m.chordal() => Kind::Chords,
+            Model::Bass => Kind::Bass,
+            Model::Sitar => Kind::Lead,
+            Model::Tanpura => Kind::Pad,
+            Model::Stab => Kind::Chords,
             _ => Kind::Colour,
         }
     }
@@ -382,10 +360,5 @@ impl Model {
     /// Whether it plays the piece's scale.
     pub fn pitched(self) -> bool {
         self.family().is_some()
-    }
-
-    /// It plays chords rather than single notes.
-    pub fn chordal(self) -> bool {
-        matches!(self, Model::Stab | Model::Pad)
     }
 }
