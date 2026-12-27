@@ -22,6 +22,15 @@ fn main() {
         }
         return;
     }
+    for n in [12, 18] {
+        let id = format!("dark:{n}");
+        if args.contains(&id) {
+            eprintln!("SONG {id}");
+            if let Err(e) = run("breakcore", n, &id, true) {
+                eprintln!("ERROR {id} {e}");
+            }
+        }
+    }
     for genre in vau::GENRES {
         for n in 0..100 {
             let id = format!("{}:{n}", genre.replace(' ', "-"));
@@ -36,7 +45,7 @@ fn main() {
     }
 }
 fn run(genre: &str, n: u64, id: &str, audio: bool) -> Result<(), String> {
-    let page = if audio {
+    let page = if audio && !id.starts_with("dark:") {
         vau::page(genre, n)?
     } else {
         vau::page_as(genre, id.split(':').next().unwrap(), n)?
@@ -226,7 +235,13 @@ fn run(genre: &str, n: u64, id: &str, audio: bool) -> Result<(), String> {
         eprintln!("TAIL {id} {i} {:.2}", db(x));
     }
     for (name, _) in score.parts() {
-        if !matches!(*name, "bow" | "held" | "solo" | "toll" | "lead") {
+        let target = match id {
+            "dark:12" => "bows",
+            "dark:18" => "lead",
+            "black-metal:3" => "bow",
+            _ => "held",
+        };
+        if *name != target {
             continue;
         }
         let mut delta =
