@@ -258,6 +258,8 @@ pub struct View {
     pub meters_rect: Rect,
 }
 
+thread_local! { pub static TRACE: std::cell::Cell<bool> = const { std::cell::Cell::new(false) }; }
+
 impl View {
     pub fn new(selection: Selection, page: Arc<Page>) -> View {
         View {
@@ -1239,6 +1241,11 @@ impl View {
                 && (far <= 1.0 || !in_scene(aim) || here < 3 * SOMEBODY)
                 && self.rested >= 1.0 + back + far.min(4.0)
         };
+        if TRACE.with(|t| t.get()) {
+            let looks: Vec<String> = moments.iter().map(|(h, p, rows)| format!("{h:b}/{p:b}/{:b}", seen(rows, aim..aim + height))).collect();
+            let now_r = self.lit_in(&self.rows, self.bar);
+            println!("TURN FRAME bar {:.3} heard {:b} | aim {aim} scroll {:.1} height {height} pins {} rows {} | here {here} best {best:?} covered {covered} bare {bare} keeps {} turns {turns} rested {:.2} looks {looks:?} focus {focus:?} where {:?}", self.bar, self.heard(self.bar, self.bar), self.scroll, self.pinned_h, self.rows.len(), best.is_some_and(|b| keeps(b.2)), self.rested, now_r.iter().enumerate().filter(|x| *x.1 != 0).map(|(k, w)| format!("{k}:{w:b}")).collect::<Vec<_>>());
+        }
         if let Some((there, _, top)) = best
             && (!self.settled || there > here)
             && (jump
