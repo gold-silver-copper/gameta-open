@@ -179,6 +179,10 @@ fn different_genres_do_not_all_answer_a_repeated_cell_the_same_way() {
                 songs.entry(turns(reply)).or_default().push(number);
             }
         }
+        // (Heard in 55 to 62 of the 64, in living in 38: with none it would hold
+        // of anything.)
+        let least = if genre == "living" { 34 } else { 50 };
+        assert!(draws.len() >= least, "{genre}: {} answers", draws.len());
         for (shape, ids) in songs {
             let p = at_least(
                 ids.len(),
