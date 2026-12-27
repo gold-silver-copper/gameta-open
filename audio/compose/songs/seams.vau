@@ -169,22 +169,25 @@
 ; ear is its first word. A song goes no way twice: it takes any that it has not
 ; gone yet, and where all are gone it cuts straight in; but only once, and then
 ; it takes any but the one it went just now. If nobody can there is no seam.
-(op seamed (page rows) here (seams-along (named-scenes page) rows))
+(op seamed (page rows) here (seams-along (named-scenes (edges-gone page)) rows))
 ; (The book writes its page and its choices as if there were no seams: a choice is
 ; drawn by its wording, and to reword one is to draw every song anew. What is
-; between its scenes is seen to here, when all is drawn: a scene written in the
-; song itself, how it opens and how it is left, is a phrase with a name; and
-; whoever a scene sent out at its end, or the breath it held there, is its seam's
-; to say. But how a song ends is its own.)
+; between its scenes is seen to here, when all is drawn.)
+; A page whose song has scenes written in it, with a phrase for each of them
+; instead, and one for those that are the same.
 (op named-scenes (page) here
   (let lines (nth page (count page)))
-  (let found (scenes-found (all-but-first (item-by-item (vau (x k all) there (if (= k 1) 'first (if (a-section x) (edgeless x) '(none)))) '(these first ,@lines))) 1 '(found first)))
-  '(page ,@(each k (- (count page) 1) (edge-gone (nth page k))) ,@(all-but-first found)
-     ,(item-by-item (vau (x k all) there (if (a-section x) (nth (nth found (scene-among (edgeless x) found 2)) 1) x)) lines)))
+  (let found (scenes-found (all-but-first (item-by-item (vau (x k all) there (if (= k 1) 'first (if (a-section x) x '(none)))) '(these first ,@lines))) 1 '(found first)))
+  '(page ,@(but-last page) ,@(all-but-first found)
+     ,(item-by-item (vau (x k all) there (if (a-section x) (nth (nth found (scene-among x found 2)) 1) x)) lines)))
+; A page whose scenes send nobody out at their end, and hold no breath there: that
+; is their seams' to say. (But how a song ends is its own.)
+(op edges-gone (page) here
+  '(page ,@(each k (- (count page) 1) (edge-gone (nth page k)))
+     ,(item-by-item (vau (x k all) there (if (a-section x) (edgeless x) x)) (nth page (count page)))))
 (op a-section (x) here (if (count x) (is (called x) 'section) 0))
-; (A phrase for each, and one for those that are the same: the first is the
-; `opening`, the last the `leaving`; one that climbs is a `first-climb`, one of a
-; bar is `hanging`, and the others are calms.)
+; (The first is the `opening`, the last the `leaving`; one that climbs is a
+; `first-climb`, one of a bar is `hanging`, and the others are calms.)
 (op scenes-found (these k found) here
   (if (< (count these) k) found
     (scenes-found these (+ k 1)
