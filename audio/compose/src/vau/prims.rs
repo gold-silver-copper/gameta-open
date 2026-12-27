@@ -68,7 +68,6 @@ const PRIMS: &[(&str, Prim)] = &[
         }
         _ => c.fault("(changes from rows)"),
     }),
-    ("infinity", infinity),
     ("title", title),
     ("voices", super::voices::voices),
     ("kicks", |ev, c, x, h| match x {
@@ -845,33 +844,6 @@ fn cells(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
     let rule = u8::try_from(rule).unwrap_or(110);
     let text = chance::cells(rule, steps as usize, rows as usize, start as u64);
     Ok(Value::Text(text.into()))
-}
-
-/// `(infinity 21 16 1/2)`: sixteen notes of the infinity series from its
-/// 21st, half a beat each, as a tune: a degree a step.
-fn infinity(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
-    let [from, notes, beats] = x else {
-        return call.fault("(infinity from notes beats)");
-    };
-    let from = ev.whole(from, here)?.max(0) as u64;
-    let notes = ev.whole(notes, here)?.clamp(1, 256) as u64;
-    let beats = written(beats, Value::Num(ev.num(beats, here)?))?;
-    let mut out = vec![Node {
-        at: call.at.clone(),
-        form: Form::Word("tune".into()),
-    }];
-    let list = |items: Vec<Node>| Node {
-        at: call.at.clone(),
-        form: Form::List(items.into()),
-    };
-    for n in from..from + notes {
-        // (Folded into what can be sung, by reflection.)
-        let d = (chance::infinity(n) + 3).rem_euclid(24);
-        let d = if d > 12 { 24 - d } else { d } - 1;
-        let d = written(call, Value::Num(Q::bars(d)))?;
-        out.push(list(vec![d, beats.clone()]));
-    }
-    Ok(Value::Code(list(out)))
 }
 
 /// `(title (cold night) (water signal))`: a name of one of each, and no name

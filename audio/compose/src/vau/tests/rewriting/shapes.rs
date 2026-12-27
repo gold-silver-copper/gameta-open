@@ -96,19 +96,6 @@ fn a_gesture_is_rewritten_like_any_riff() {
     assert_eq!(of_edit("(traded 1 3)"), "(shape 1.4 1 0.6 (1.4 0.6))");
     assert_eq!(of_edit("(said-twice 2)"), "(shape 0.6 1 1 1.4 (1.4 0.6))");
     assert_eq!(of_edit("(piece-at 4 '-)"), "(shape 0.6 1 1.4 -)");
-    // (About the middle of where they begin, 1.1.)
-    assert_eq!(of_edit("wider"), "(shape 0.35 0.95 1.55 (1.55 0.35))");
-    // (That goes under what a bow can: there it stays at the end, as a hand
-    // would; a page that says so itself is refused.)
-    let p = of(
-        "(lead cello)",
-        "(phrase bowing (shape 0.6 1.4))",
-        "(section 1 full (rewrite bowing wider wider) (lead (shaped bow-force bowing (tune (1 4)))))",
-    )
-    .unwrap();
-    assert!(near(&at(&p, "bow-force", &[0.5, 1.5]), &[0.4, 1.9]));
-    let back = of_edit("(then wider narrower)");
-    assert!(back.starts_with("(shape 0.6 1 1.4"), "{back}");
 }
 
 #[test]

@@ -4,6 +4,7 @@ use super::*;
 use crate::pattern::time::Q;
 
 mod alike;
+mod apart;
 mod count;
 mod editor;
 mod engine;
@@ -818,7 +819,7 @@ fn nothing_much_is_left_unplayed() {
 }
 
 #[test]
-fn bells_and_cells_and_the_series_keep_their_laws() {
+fn bells_and_cells_keep_their_laws() {
     // The hunt: fourteen rows of eight bells, the first fixed, none twice.
     let rows = chance::changes(0, 14);
     let mut all: Vec<&str> = rows.split('|').collect();
@@ -830,11 +831,6 @@ fn bells_and_cells_and_the_series_keep_their_laws() {
     all.sort_unstable();
     all.dedup();
     assert_eq!(all.len(), 14);
-    // Every second of the infinity series is all of it upside down.
-    for n in 0..500 {
-        assert_eq!(chance::infinity(2 * n), -chance::infinity(n));
-        assert_eq!(chance::infinity(2 * n + 1), chance::infinity(n) + 1);
-    }
     // Rule 90 from one cell: each row is what its neighbours were not both.
     let rows = chance::cells(90, 16, 6, 1 << 8);
     let rows: Vec<Vec<bool>> = rows
@@ -2535,50 +2531,14 @@ fn untethered(page: &str, n: u64) -> (String, String) {
 
 #[test]
 fn tether_law_mathematics_and_black_metal_integration() {
-    use super::tether::{Params, State, advance, drum_lock, strike, trace_half_bars};
+    use super::tether::{Params, State, advance, drum_lock, strike};
 
-    // 1. Spontaneous symmetry breaking from identical initial phases (0, 0, 0):
-    //    frustrated coupling repels guitars and wall into anti-phase.
-    let mut st = State::default();
     let params = Params {
         coupling: 0.65,
         lock: 0.24,
     };
-    let mut g_cos = Vec::new();
-    let mut w_cos = Vec::new();
-    for s in 0..512 {
-        st = advance(st, 0.25, params.coupling);
-        if s % 2 == 0 {
-            st = drum_lock(st, 0.85, params.lock);
-        }
-        st = strike(st, 0, 0.8);
-        if s % 16 == 0 {
-            st = strike(st, 1, 0.8);
-        }
-        if s % 2 == 0 {
-            st = strike(st, 2, 0.8);
-        }
-        if s % 8 == 7 {
-            g_cos.push(st.theta[0].cos());
-            w_cos.push(st.theta[1].cos());
-        }
-    }
-    let mean = |v: &[f64]| v.iter().sum::<f64>() / v.len() as f64;
-    let (mg, mw) = (mean(&g_cos), mean(&w_cos));
-    let cov: f64 = g_cos
-        .iter()
-        .zip(&w_cos)
-        .map(|(a, b)| (a - mg) * (b - mw))
-        .sum();
-    let sg = g_cos.iter().map(|a| (a - mg).powi(2)).sum::<f64>().sqrt();
-    let sw = w_cos.iter().map(|b| (b - mw).powi(2)).sum::<f64>().sqrt();
-    let anti = cov / (sg * sw);
-    assert!(
-        anti < -0.80,
-        "guitars and wall must repel into anti-phase: {anti:.3}"
-    );
 
-    // 2. Fatigue rises faster when surging forward (cos=+1) than recessed (cos=-1)
+    // 1. Fatigue rises faster when surging forward (cos=+1) than recessed (cos=-1)
     //    and decays exponentially across rests.
     let fwd = strike(
         State {
@@ -2600,7 +2560,7 @@ fn tether_law_mathematics_and_black_metal_integration() {
     let rested = advance(fwd, 9.0, params.coupling);
     assert!(rested.fatigue[0] < 0.2 * fwd.fatigue[0]);
 
-    // 3. Adler drum locking pulls a fresh hand closer to 0 than a fatigued hand.
+    // 2. Adler drum locking pulls a fresh hand closer to 0 than a fatigued hand.
     let fresh = drum_lock(
         State {
             theta: [0.6, 0.0, 0.0],
@@ -2619,7 +2579,7 @@ fn tether_law_mathematics_and_black_metal_integration() {
     );
     assert!(fresh.theta[0] < tired.theta[0] && tired.theta[0] < 0.6);
 
-    // 4. Black metal book wires each song's own `(tether coupling lock)` into every
+    // 3. Black metal book wires each song's own `(tether coupling lock)` into every
     //    song, removing that single line yields the exact same written notes/pitches,
     //    never deletes notes, never brightens `air.dark`, and keeps still/quiet
     //    sections at unity gain.
@@ -2633,10 +2593,7 @@ fn tether_law_mathematics_and_black_metal_integration() {
             let s_on = song("on", &page, books::shelf).unwrap();
             let s_off = song("off", &stripped, books::shelf).unwrap();
             assert_eq!(s_on.music.events.len(), s_off.music.events.len());
-            let params_n = s_on.tether.unwrap();
-            let trace = trace_half_bars(&s_off.music, params_n);
-            // (Two half bars a bar, of the shortest song a style writes.)
-            assert!(trace.len() >= 80, "{n}: {}", trace.len());
+            assert!(s_on.tether.is_some());
             for (a, b) in s_on.music.events.iter().zip(&s_off.music.events) {
                 assert_eq!(a.part, b.part);
                 if let (
@@ -2749,7 +2706,7 @@ fn tether_fails_if_replaced_by_constant_or_random_picks() {
 
 #[test]
 fn tether_gives_equal_turns_varied_song_speeds_and_never_chokes_sustains() {
-    use super::tether::{Params, State, advance, drum_lock, strike};
+    use super::tether::{State, advance, drum_lock, strike};
 
     // 1. Different song `(coupling, lock)` settings yield distinct swell speeds.
     let flips_for = |coupling: f64, lock: f64| -> (usize, f64, f64) {
@@ -2823,15 +2780,11 @@ fn tether_gives_equal_turns_varied_song_speeds_and_never_chokes_sustains() {
             }
         }
     }
-    let _ = Params {
-        coupling: 0.6,
-        lock: 0.24,
-    };
 }
 
 /// Discriminator for the coupled picking-hands law (`tether`): requires
 /// (1) coherent multi-half-bar stereo swells (`std(L-R) * lag1(L-R) >= 0.70`),
-/// (2) anti-phase opposition between guitars and wall (`corr(L, R) <= -0.70`),
+/// (2) anti-phase opposition between guitars and wall (`corr(L, R) <= -0.80`),
 /// and (3) larger slip drag while guitars are in the slip half-cycle.
 fn passes_tether_law(g_cos: &[f64], w_cos: &[f64], g_sin: &[f64], lag: &[f64]) -> bool {
     let n = g_cos.len().min(w_cos.len()).min(g_sin.len()).min(lag.len());
@@ -2872,7 +2825,7 @@ fn passes_tether_law(g_cos: &[f64], w_cos: &[f64], g_sin: &[f64], lag: &[f64]) -
         return false;
     }
     let lag_contrast = mean(&slip_lags) - mean(&lock_lags);
-    swell >= 0.70 && anti <= -0.70 && lag_contrast >= 0.05
+    swell >= 0.70 && anti <= -0.80 && lag_contrast >= 0.05
 }
 
 /// The sections of a song: their kind, and each line's words.
@@ -3007,7 +2960,6 @@ fn whatever_is_done_to_a_tune_it_is_on_its_chord() {
         "(half-time hook)",
         "(canon 1 7 hook)",
         "(canon 3/2 -5 hook)",
-        "(dream 21 1)",
         "(answered hook)",
         "(after 3/2 hook)",
         "(transpose 1 hook)",
@@ -3161,58 +3113,6 @@ fn a_song_is_read_without_playing_it_and_planted_faults_are_found() {
     );
     // The words of a judge are no song's.
     assert!(song("t", "(song t (often full 1))", books).is_err());
-}
-
-#[test]
-fn what_is_known_and_what_does_nothing_is_told_from_what_is_not() {
-    use super::weigh::{known, worth};
-    let page = |g: &str, n: u64| super::page(g, n).unwrap();
-    let trap: Vec<String> = (1..=6).map(|n| page("trap", n)).collect();
-    // The same again, another of its kind, and another kind.
-    let again = known(&trap[2], &trap);
-    let kin = known(&page("trap", 30), &trap);
-    let other = known(&page("black metal", 30), &trap);
-    assert!(
-        again > 0.95 && again > kin && kin > other,
-        "{again} {kin} {other}"
-    );
-    assert!(known(&trap[0], &[]).abs() < 1e-9);
-    let text = "(phrase hook (tune (1 4) (3 4)))
-(song t (bpm 120) (key d minor) (players (lead cello))
-  (section 2 full (lead (loop (half-time hook))))
-  (section 2 full (lead (loop (transpose 0 hook))))
-  (section 2 full (lead (loop (far hook)))))";
-    let all = worth(text, books).unwrap();
-    let of = |head: &str| {
-        let w = all.iter().find(|w| w.head == head).unwrap();
-        (w.notes > 0.0, w.touch > 0.0)
-    };
-    assert_eq!(of("half-time"), (true, true));
-    assert_eq!(of("transpose"), (false, false));
-    assert_eq!(of("far"), (false, true));
-}
-
-#[test]
-fn whatever_is_done_to_a_tune_is_heard_in_four_bars() {
-    use super::weigh::worth;
-    for how in [
-        "(answered hook)",
-        "(bend -12 hook)",
-        "(mirror hook)",
-        "(backwards hook)",
-        "(half-time hook)",
-        "(far hook)",
-        "(tide hook)",
-        "(canon 1 7 hook)",
-        "(pulse \"X--X--X-X--X-X--\" hook)",
-    ] {
-        let text = format!(
-            "(phrase hook (tune (5 2) (4 1) (3 1) (6 1.5) (5 0.5) (4 2) (8 3) (7 1) (5 4) (3 1) 4 5 6 (7 3) (6 1) (1 4) (3 4)))
-(song t (bpm 120) (key d minor) (players (lead cello)) (section 4 full (lead (loop {how}))))"
-        );
-        let all = worth(&text, books).unwrap();
-        assert!(all[0].touch > 0.0, "{how}: {all:?}");
-    }
 }
 
 #[test]

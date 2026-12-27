@@ -31,7 +31,6 @@ pub mod tape;
 pub mod tether;
 pub mod turned;
 mod voices;
-pub mod weigh;
 
 /// The shelf the genres' pages find their books on.
 pub use books::shelf;

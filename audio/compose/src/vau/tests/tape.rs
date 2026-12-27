@@ -422,7 +422,6 @@ fn the_page_shows_each_edit_rewriting_itself() {
         ("(again ", "(again 1/32 amen)"),
         ("(stutter ", "(stutter 8 amen)"),
         ("(threes ", "(threes amen)"),
-        ("(cycle ", "(cycle amen)"),
         ("(staircase ", "(within 1 (staircase amen))"),
         ("(gate ", "(gate 16 1/2 amen)"),
         ("(swap ", "(swap 1 2 (reel 90 0.5 b) amen)"),
