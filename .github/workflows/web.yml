@@ -13,30 +13,21 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: actions/checkout@v7
-        with: { ref: eb91ab7ea1dc458502652c453fcd980f443e5270, path: A }
+        with: { ref: 2f2ff1b94536b8d6bc46946dc0d48a4f56231d19, path: A }
       - uses: actions/checkout@v7
-        with: { ref: 6f5c1d96d9a55f513f511e408acf2616a3ac6d5c, path: B }
+        with: { ref: c8674ac5ea4e7b473f66a5fe0059fa7dbd1b3006, path: B }
       - uses: actions/checkout@v7
-        with: { ref: inst/guitars-fast2, path: C }
+        with: { ref: 81bfbf3a3bd60150385bd306498973635d8be323, path: C }
+      - uses: actions/checkout@v7
+        with: { ref: 0f2a4b0915c63c78d317c055e40796bc668f7a90, path: D }
       - run: sudo apt-get update -qq && sudo apt-get install -y -qq libasound2-dev libudev-dev pkg-config > /dev/null
       - uses: dtolnay/rust-toolchain@stable
         with: { targets: wasm32-wasip1 }
       - run: |
-          set -e; git -C C rev-parse HEAD
-          for v in B C; do mkdir -p $v/audio/dsp/examples; cp bench/amp.rs $v/audio/dsp/examples/amp_time.rs
-            (cd $v; cargo build --locked --release -p dsp --example amp_time; cp target/release/examples/amp_time ../amp-$v
-             RUSTFLAGS="-C no-vectorize-loops -C no-vectorize-slp" cargo build --locked --release -p dsp --example amp_time --target-dir target/flat; cp target/flat/release/examples/amp_time ../amp-$v-flat
-             for f in + -; do RUSTFLAGS="-C target-feature=${f}simd128" cargo build --locked --release -p dsp --example amp_time --target wasm32-wasip1 --target-dir target/w$f; cp target/w$f/wasm32-wasip1/release/examples/amp_time.wasm ../amp-$v-simd$f.wasm; done); done
-          node --version
-          for i in 1 2 3; do for v in B C; do echo "$v native lanes     $(./amp-$v)"; echo "$v native one by one $(./amp-$v-flat)"; for f in + -; do echo "$v wasm simd128 $f    $(node --no-warnings bench/wasi.mjs amp-$v-simd$f.wasm)"; done; done; done
-      - run: |
-          set -e; git -C C rev-parse HEAD
-          for v in A B C; do mkdir -p $v/audio/synth/examples; cp bench/bill.rs $v/audio/synth/examples/; cp bench/cost.rs $v/audio/compose/examples/cost.rs; (cd $v && cargo build --locked --release -p compose --example cost && cargo build --locked --release -p synth --example bill && cp target/release/examples/cost ../cost-$v && cp target/release/examples/bill ../bill-$v); done
-      - run: |
           set -e
-          lscpu | grep "Model name"; for v in A B C A B C; do echo "== $v"; ./bill-$v; done
-          ./cost-C --who $(for n in $(seq 12); do for g in breakcore trap dubstep thall black-metal baroque living witch-house; do echo $g:$n; done; done) > who.txt
-          find(){ grep -E "\\((\\S+ )?($1)\\b" who.txt | head -$2 | cut -f1; }
-          songs="$( (echo black-metal:1; echo black-metal:2; echo thall:2; find 'wobble|growl|smooth-wobble|smooth-growl|reese-wobble' 3; find 'cello|viola|violin|double-bass|solo-cello|solo-violin' 3; find 'trumpet|trombone|horn|tuba|brass' 3) | awk '!s[$0]++')"; echo "$songs"; for s in $songs; do grep "^$s	" who.txt | cut -c1-400; done
-          for s in $songs; do for v in A B C A B C; do ./cost-$v --cost $s >> cost-$v.jsonl; done; done
-          python3 bench/three.py
+          for v in A B C D; do mkdir -p $v/audio/synth/examples; cp bench/bill.rs $v/audio/synth/examples/; cp bench/cost.rs $v/audio/compose/examples/cost.rs; (cd $v && cargo build --locked --release -p compose --example cost && cargo build --locked --release -p synth --example bill && cp target/release/examples/cost ../cost-$v && cp target/release/examples/bill ../bill-$v && rm -rf target); done
+      - run: |
+          set -e; lscpu | grep "Model name"
+          for v in A B C D A B C D; do echo "== $v"; ./bill-$v; done
+          for s in black-metal:1 black-metal:2 thall:2 thall:1 dubstep:1 baroque:1; do for v in A B C D A B C D; do ./cost-$v --cost $s >> cost-$v.jsonl; done; done
+          python3 bench/four.py

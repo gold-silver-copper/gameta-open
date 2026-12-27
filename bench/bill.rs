@@ -7,6 +7,11 @@ fn best(mut f: impl FnMut()) -> f64 {
 }
 fn main() {
     let rate = 48_000usize;
+    for size in [0.3f32, 1e-20, 1e-24] {
+        let x: Vec<f32> = (0..rate).map(|i| size * (i as f32 * 0.02).sin()).collect();
+        let mut p = dsp::TruePeak::default();
+        println!("BILL true peak of {size:e}: {:.2}", best(|| for s in &x { black_box(p.read(*s)); }));
+    }
     for name in ["guitar", "thall", "eight string", "bassgtr"] {
         let p = PRESETS.iter().find(|p| p.name == name).unwrap();
         for notes in [1usize, 3] {
