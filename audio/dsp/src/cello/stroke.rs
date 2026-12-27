@@ -59,7 +59,7 @@ impl Bowing {
             // once a period all the same, that is the glass in it, and no arm
             // mends it: [`Bowing::mended`].)
             Bowing::Ponticello => (0.5, 1.2, 1.2, 0.5),
-            Bowing::Tasto => (1.7, 0.9, 0.75, 1.0),
+            Bowing::Tasto => (1.7, 0.6, 0.75, 1.0),
         };
         Drawing {
             place,
