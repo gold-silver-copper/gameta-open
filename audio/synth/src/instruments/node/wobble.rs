@@ -523,6 +523,65 @@ pub const SOUNDS: super::sounds::Sounds = &[
         ],
     ),
     (
+        "wobble",
+        &[
+            Draw::Of(&[
+                (
+                    "its own",
+                    &[
+                        ("voice", 0.0, 0.0),
+                        ("bite", -0.8, -0.2),
+                        ("bright", -0.4, 0.2),
+                    ],
+                ),
+                (
+                    "talking",
+                    &[
+                        ("voice", 2.0, 2.0),
+                        ("mouth-size", -0.4, 0.5),
+                        ("bright", -0.5, 0.0),
+                    ],
+                ),
+                (
+                    "metallic",
+                    &[
+                        ("voice", 3.0, 3.0),
+                        ("rough", -0.3, 0.6),
+                        ("bright", -0.3, 0.3),
+                    ],
+                ),
+                (
+                    "torn",
+                    &[
+                        ("voice", 6.0, 6.0),
+                        ("rough", -0.4, 0.5),
+                        ("bright", -0.4, 0.2),
+                    ],
+                ),
+                (
+                    "a grinder",
+                    &[
+                        ("voice", 11.0, 11.0),
+                        ("rough", -0.5, 0.3),
+                        ("bright", -0.2, 0.3),
+                    ],
+                ),
+                (
+                    "wide",
+                    &[
+                        ("voice", 5.0, 5.0),
+                        ("bite", 0.3, 0.8),
+                        ("bright", 0.2, 0.6),
+                    ],
+                ),
+                ("a pluck", &[("voice", 8.0, 8.0), ("bite", -0.4, 0.2)]),
+                ("under water", &[("voice", 9.0, 9.0), ("bite", -0.4, 0.3)]),
+            ]),
+            Draw::Word("drive", -3.0, 4.0),
+            Draw::Word("spread", 0.5, 1.6),
+        ],
+    ),
+    (
         "smooth wobble",
         &[
             Draw::Of(&[
