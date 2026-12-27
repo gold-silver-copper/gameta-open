@@ -581,10 +581,8 @@ pub fn bench(rounds: u32) -> Result<(), String> {
                 let song = if taped {
                     plan.built(true, |s, tap| takes.lower_ahead(s, tap).map(|x| x.0))?
                 } else {
-                    let takes = takes;
-                    let song = plan.built(true, |s, tap| takes.lower(s, tap, &mut tapes))?;
-                    takes = Tapes::default().prepare(&plan.piece.score);
-                    song
+                    let ready = std::mem::take(&mut takes);
+                    plan.built(true, |s, tap| ready.lower(s, tap, &mut tapes))?
                 };
                 let build = ms(t);
                 std::hint::black_box(&song);

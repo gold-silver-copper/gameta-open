@@ -51,7 +51,7 @@ pub fn tell(text: &str) {
     println!("{text}");
     #[cfg(target_family = "wasm")]
     {
-        use js_sys::wasm_bindgen::{JsCast, JsValue};
+        use wasm_bindgen::{JsCast, JsValue};
         let of = |x: &JsValue, k: &str| js_sys::Reflect::get(x, &JsValue::from_str(k)).ok();
         if let Some(console) = of(&js_sys::global(), "console")
             && let Some(log) = of(&console, "log").and_then(|f| f.dyn_into::<js_sys::Function>().ok())
