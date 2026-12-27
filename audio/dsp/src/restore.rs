@@ -2,9 +2,8 @@
 //! reset does on the audio thread, so it allocates and frees nothing.
 //!
 //! A type that holds memory (a delay line, a pool) is restored field by
-//! field from a copy kept as it was made ([`restore_fields!`], which names
-//! every field: one added later is a compile error until it is restored
-//! too); a plain value is copied ([`restore_copy!`]). Containers restore
+//! field from a copy kept as it was made ([`restored!`] restores every
+//! field); a plain value is copied ([`restore_copy!`]). Containers restore
 //! what they hold in place: a `Vec` keeps its memory and takes made's
 //! length (cut back, or filled out within the room it was made with).
 
@@ -28,22 +27,32 @@ macro_rules! restore_copy {
     )*};
 }
 
+/// Declare a struct and restore every field in place. A new field must
+/// implement [`Restore`] too. Put the struct's docs and derives inside.
+#[macro_export]
+macro_rules! restored {
+    ($(#[$attr:meta])* $vis:vis struct $name:ident {
+        $($(#[$doc:meta])* $fv:vis $field:ident: $ty:ty),* $(,)?
+    }) => {
+        $(#[$attr])*
+        $vis struct $name {
+            $($(#[$doc])* $fv $field: $ty,)*
+        }
+
+        impl $crate::Restore for $name {
+            fn restore(&mut self, made: &Self) {
+                $($crate::Restore::restore(&mut self.$field, &made.$field);)*
+            }
+        }
+    };
+}
+
 /// [`Restore`] for a struct, field by field (every field named: the
-/// pattern makes a forgotten one a compile error). Invoked in the module
-/// that defines the struct. Generic structs give their parameters first:
-/// `restore_fields!([const N: usize] Pool<N> { a, b });`
+/// pattern makes a forgotten one a compile error).
 #[macro_export]
 macro_rules! restore_fields {
     ($t:ident { $($f:ident),* $(,)? }) => {
         impl $crate::Restore for $t {
-            fn restore(&mut self, made: &Self) {
-                let $t { $($f),* } = made;
-                $( $crate::Restore::restore(&mut self.$f, $f); )*
-            }
-        }
-    };
-    ([$($g:tt)*] $t:ident<$($p:tt),*> { $($f:ident),* $(,)? }) => {
-        impl<$($g)*> $crate::Restore for $t<$($p),*> {
             fn restore(&mut self, made: &Self) {
                 let $t { $($f),* } = made;
                 $( $crate::Restore::restore(&mut self.$f, $f); )*

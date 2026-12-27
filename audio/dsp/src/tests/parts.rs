@@ -415,7 +415,6 @@ fn every_part_keeps_the_laws_of_a_part() {
         || Series(Biquad::new(Mode::Highpass, r), OnePole::new(r, 2_000.0)),
         &[200.0, 0.7, 0.0, 2_000.0],
     );
-    laws("wet/dry", || WetDry::new(Late::<5>::default()), &[0.5]);
     laws(
         "oversampled",
         || Oversampled::<4, AdaaTanh>::new(AdaaTanh::default()),
@@ -513,19 +512,11 @@ fn every_parts_latency_is_what_it_measures() {
     assert_eq!(<Oversampled<2, Late<2>> as Part>::LATENCY, 49);
 }
 
-/// `WetDry` at a half of an identity part with latency L is the input
-/// delayed by L exactly (no comb); `Oversampled` of identity is a pure delay
+/// `Oversampled` of identity is a pure delay
 /// of its latency within 0.01 dB up to 0.4 of the rate; `Stereo` of a mono part
 /// is two runs of it.
 #[test]
 fn the_combinators_keep_time_and_sides() {
-    let x: Vec<f32> = signal::<f32>(3, 4_000);
-    let mut wd = WetDry::new(Late::<17>::default());
-    wd.set(&[0.5]);
-    let y: Vec<f32> = x.iter().map(|v| wd.run(*v)).collect();
-    for t in 17..4_000 {
-        assert_eq!(y[t], x[t - 17], "frame {t}");
-    }
     for freq in [100.0, 1_000.0, 8_000.0, 15_000.0, 19_200.0] {
         let mut o = Oversampled::<4, Identity<f32>>::new(Identity::default());
         let s = sine(RATE, freq, 9_600);
@@ -563,7 +554,6 @@ fn the_combinators_keep_time_and_sides() {
         Chain::PARAMS.slice()[Chain::second(Drive::TONE).index() as usize],
         Drive::PARAMS.slice()[Drive::TONE.index() as usize]
     );
-    assert_eq!(WetDry::<Reverb>::MIX.index() as usize, Reverb::PARAMS.len());
 }
 
 /// The state-variable filter and the ladders stay finite and bounded while
@@ -1037,13 +1027,6 @@ impl<P> Counting<P> {
     }
 }
 
-impl<P: Part> Dry for Counting<P> {
-    type Twin = Delayed<Counting<P>>;
-    fn twin(&self) -> Delayed<Counting<P>> {
-        Delayed::default()
-    }
-}
-
 impl<P: Part> Part for Counting<P> {
     type Frame = P::Frame;
     const PARAMS: Table = P::PARAMS;
@@ -1113,18 +1096,6 @@ fn a_part_hears_of_its_own_changes_alone() {
     let (biquad, pole) = (&d.part().0, &d.part().1);
     assert_eq!((biquad.sets, biquad.tracks), (2, 0));
     assert_eq!(pole.sets, 1);
-    // Only a wet/dry's mix moving: the part inside hears nothing.
-    let mut d = Driven::new(WetDry::new(Counting::new(Biquad::new(Mode::Lowpass, RATE))));
-    let mix: Vec<f32> = (0..64).map(|t| t as f32 / 64.0).collect();
-    let c = [
-        Control::Constant(2_000.0),
-        Control::Constant(0.7),
-        Control::Constant(0.0),
-        Control::Signal(&mix),
-    ];
-    let mut x = vec![0.1f32; 64];
-    d.process(0, Io::new(&mut x), &c);
-    assert_eq!(d.part().wet().sets + d.part().wet().tracks, 1);
 }
 
 /// With no key given, every part of a chain listens to its own input: a
@@ -1257,54 +1228,6 @@ fn the_driver_gives_a_part_only_legal_values() {
         d.process(64 * k as u64, Io::new(chunk), &c);
     }
     assert!(x.iter().flatten().all(|v| v.is_finite() && v.abs() < 20.0));
-}
-
-/// A part that turns what it hears down to 2^-30.
-#[derive(Default)]
-struct Tiny;
-
-impl Dry for Tiny {
-    type Twin = Delayed<Tiny>;
-    fn twin(&self) -> Delayed<Tiny> {
-        Delayed::default()
-    }
-}
-
-impl Part for Tiny {
-    type Frame = f32;
-    const PARAMS: Table = Table::EMPTY;
-    fn set(&mut self, _: &[f32]) {}
-    fn run(&mut self, x: f32) -> f32 {
-        x * 2f32.powi(-30)
-    }
-    fn reset(&mut self) {}
-    fn quiet(&self) -> bool {
-        true
-    }
-}
-
-/// At its ends a wet/dry is the path it selects exactly, however quiet the
-/// path and however loud the other; between them it never leaves the two.
-#[test]
-fn wet_dry_at_its_ends_is_the_path_it_selects() {
-    let mut wd = WetDry::new(Tiny);
-    wd.set(&[1.0]);
-    assert_eq!(wd.run(1.0), 2f32.powi(-30));
-    wd.set(&[0.0]);
-    assert_eq!(wd.run(0.25), 0.25);
-    for m in [0.1, 0.5, 0.9] {
-        let mut wd = WetDry::new(Late::<3>::default());
-        wd.set(&[m]);
-        let x: Vec<f32> = signal::<f32>(4, 500);
-        for (t, v) in x.iter().enumerate() {
-            let y = wd.run(*v);
-            let d = if t >= 3 { x[t - 3] } else { 0.0 };
-            assert!(
-                (y - d).abs() <= 1e-6 * d.abs().max(1e-30),
-                "{m} at {t}: {y} not {d}"
-            );
-        }
-    }
 }
 
 /// A part whose onset captures its audio-rate value and its clock, and which
@@ -1777,10 +1700,36 @@ fn side_gain_of<P: Part<Frame = [f32; 2]>>(make: impl Fn() -> P, v: &[f32], freq
     tone(&side[48_000..], RATE, freq) / 0.5
 }
 
+/// A part half mixed with its dry twin.
+struct Half<P: Dry>(P, P::Twin);
+
+fn half<P: Dry>(part: P) -> Half<P> {
+    let twin = part.twin();
+    assert_eq!(<P::Twin as Part>::LATENCY, P::LATENCY);
+    Half(part, twin)
+}
+
+impl<P: Dry> Part for Half<P> {
+    type Frame = P::Frame;
+    const PARAMS: Table = P::PARAMS;
+    fn set(&mut self, p: &[f32]) {
+        self.0.set(p);
+        self.1.set(p);
+    }
+    fn run(&mut self, x: P::Frame) -> P::Frame {
+        let (wet, dry) = (self.0.run(x), self.1.run(x));
+        P::Frame::from_fn(|c| 0.5 * (wet.channel(c) + dry.channel(c)))
+    }
+    fn reset(&mut self) {}
+    fn quiet(&self) -> bool {
+        false
+    }
+}
+
 /// A drive and a width sum coherently with their dry twins. A neutral drive
 /// (drive 0) is its twin bit for bit, and so is a neutral width (width 1, no
 /// widening), so a twin beside either is twice the twin, at the crossover as
-/// everywhere. Half mixed with its twin (`WetDry`), a neutral drive or width
+/// everywhere. Half mixed with its twin ([`Half`]), a neutral drive or width
 /// is flat from 20 Hz to 16 kHz within 0.02 dB, the crossover included; at
 /// full drive, and at width 0 and 2, the half mix has no notch at the
 /// crossover (it is no quieter there than either side of it, less half a dB).
@@ -1810,18 +1759,18 @@ fn a_drive_and_a_width_sum_coherently_with_their_dry_twins() {
             "a neutral width is not its twin"
         );
     }
-    let wet_drive = || WetDry::new(Drive::new(RATE));
-    let wet_width = || WetDry::new(Width::new(RATE));
+    let wet_drive = || half(Drive::new(RATE));
+    let wet_width = || half(Width::new(RATE));
     for freq in [
         20.0, 75.0, 140.0, 150.0, 160.0, 300.0, 1_000.0, 5_000.0, 16_000.0,
     ] {
-        let g = gain_of(wet_drive, &[0.0, 150.0, 0.0, 0.5], freq, 0.5);
+        let g = gain_of(wet_drive, &[0.0, 150.0, 0.0], freq, 0.5);
         assert!(
             db(g).abs() < 0.02,
             "drive, half mixed, at {freq} Hz: {} dB",
             db(g)
         );
-        let g = side_gain_of(wet_width, &[1.0, 150.0, 0.0, 1.0, 0.5], freq);
+        let g = side_gain_of(wet_width, &[1.0, 150.0, 0.0, 1.0], freq);
         assert!(
             db(g).abs() < 0.02,
             "width, half mixed, at {freq} Hz: {} dB",
@@ -1839,13 +1788,13 @@ fn a_drive_and_a_width_sum_coherently_with_their_dry_twins() {
         );
     };
     no_notch("full drive, half mixed", &|f| {
-        gain_of(wet_drive, &[1.0, 150.0, 0.0, 0.5], f, 0.001)
+        gain_of(wet_drive, &[1.0, 150.0, 0.0], f, 0.001)
     });
     no_notch("width 0, half mixed", &|f| {
-        side_gain_of(wet_width, &[0.0, 150.0, 0.0, 1.0, 0.5], f)
+        side_gain_of(wet_width, &[0.0, 150.0, 0.0, 1.0], f)
     });
     no_notch("width 2, half mixed", &|f| {
-        side_gain_of(wet_width, &[2.0, 150.0, 0.0, 1.0, 0.5], f)
+        side_gain_of(wet_width, &[2.0, 150.0, 0.0, 1.0], f)
     });
 }
 

@@ -7,7 +7,7 @@
 
 use super::{OPEN, Osc, SR, hash};
 use dsp::osc::sin_turns;
-use dsp::{Adsr, Brown, Formant, Kick, KsString, Organ, Press, Registration, Rotary, Smoother, Svf, hz};
+use dsp::{Adsr, Brown, Formant, Kick, KsString, Organ, Press, Registration, Smoother, Speaker, Svf, hz};
 
 /// What the learning measures, as one sample hears it.
 pub(super) struct Hear {
@@ -84,7 +84,7 @@ pub(super) enum Kit {
     Galaxies { pads: [Osc; 8], shimmer: [Osc; 4], line: Line },
     /// The CNN cathedral and its deep dream: a pipe organ, pedal and
     /// manual, through a turning speaker that spins faster as it dreams.
-    Cathedral { pedal: Organ, pedal_on: bool, manual: [Organ; 3], held: [f32; 3], melody: Organ, off_at: f32, rotary: Rotary },
+    Cathedral { pedal: Organ, pedal_on: bool, manual: [Organ; 3], held: [f32; 3], melody: Organ, off_at: f32, speaker: Speaker },
     /// The SOM cloth: a harp.
     Harp { strings: [KsString; 8], next: usize, pan: [f32; 8] },
     /// The walking creatures: footsteps, stumbling at first, finding a groove.
@@ -150,7 +150,7 @@ impl Kit {
                 let pedal = Organ::new(SR, Registration::PEDAL);
                 let manual = std::array::from_fn(|_| Organ::new(SR, Registration::PADS));
                 let melody = Organ::new(SR, Registration::ORGAN);
-                Kit::Cathedral { pedal, pedal_on: false, manual, held: [-99.0; 3], melody, off_at: f32::INFINITY, rotary: Rotary::new(SR) }
+                Kit::Cathedral { pedal, pedal_on: false, manual, held: [-99.0; 3], melody, off_at: f32::INFINITY, speaker: Speaker::new(SR) }
             }
             6 => Kit::Harp {
                 strings: std::array::from_fn(|k| KsString::new(SR, 60.0, 220.0, 3.5, 0.55, seed + 80 + k as u32)),
@@ -385,7 +385,7 @@ impl Kit {
                 let star = 0.05 * e * (a.sine(f) + 0.25 * b.sine(f * 4.0));
                 (l + star * 0.7, r + star)
             }
-            Kit::Cathedral { pedal, pedal_on, manual, held, melody, off_at, rotary } => {
+            Kit::Cathedral { pedal, pedal_on, manual, held, melody, off_at, speaker } => {
                 // The pedal holds the root; the manual the chord's voices, a
                 // voice entering with each third learned; the melody the
                 // chorale. The speaker turns fast while the dream runs.
@@ -408,9 +408,8 @@ impl Kit {
                     *off_at = f32::INFINITY;
                 }
                 s += 0.6 * melody.run();
-                rotary.fast = t > 0.5 * h.len && tension > 0.15;
-                let (l, r) = rotary.run(0.22 * s);
-                (l, r)
+                speaker.spin = f32::from(t > 0.5 * h.len && tension > 0.15);
+                speaker.run(0.22 * s)
             }
             Kit::Harp { strings, pan, .. } => {
                 let (mut l, mut r) = (0.0, 0.0);

@@ -358,7 +358,6 @@ impl Sound {
                 Some(node::Hands::PITCH)
             ),
             Wood(p) => row!(p.name, node::Woodwind::new(p), Some(node::Woodwind::PITCH)),
-            Nylon => row!("nylon guitar", node::Nylon::new(), Some(node::Nylon::PITCH)),
             Hand(p) => row!(p.name(), node::Hands::new(p), Some(node::Hands::PITCH)),
             Sitar => row!(
                 "sitar",

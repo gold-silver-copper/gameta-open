@@ -1014,9 +1014,4 @@ impl Formant {
         out
     }
 }
-crate::restore_copy!(Svf);
-crate::restore_copy!(Formant);
-crate::restore_copy!(Ladder);
-crate::restore_copy!(Biquad);
-crate::restore_copy!(OnePole);
-crate::restore_copy!(Mode);
+crate::restore_copy!(Svf, Formant, Ladder, Biquad, OnePole, Mode);
