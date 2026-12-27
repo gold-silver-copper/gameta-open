@@ -1334,6 +1334,9 @@ pub(crate) struct Aether {
     gate: bool,
     age: u32,
     vib: f32,
+    /// What it has over its tone and how deep it trembles, on their way to what
+    /// they are turned to: a step of either would click.
+    over: Option<(f32, f32)>,
 }
 
 impl Engine for Aether {
@@ -1387,10 +1390,15 @@ impl Engine for Aether {
             (self.pitch.hz() * bend * air.bend / air.rate).min(0.45),
         );
         let s = sine(self.phase);
-        let over = by.reedy * (0.15 * s * s - 0.075 + 0.05 * sine(3.0 * self.phase));
-        let swell = (1.0 - by.tremolo * (0.5 - 0.5 * sway)) * (1.0 + 0.6 * by.tremolo);
+        let (reedy, trembles) = self.over.get_or_insert((by.reedy, by.tremolo));
+        let ease = (air.per(0.02) * 3.0).min(1.0);
+        *reedy += (by.reedy - *reedy) * ease;
+        *trembles += (by.tremolo - *trembles) * ease;
+        let (reedy, trembles) = (*reedy, *trembles);
+        let over = reedy * (0.15 * s * s - 0.075 + 0.05 * sine(3.0 * self.phase));
+        let swell = (1.0 - trembles * (0.5 - 0.5 * sway)) * (1.0 + 0.6 * trembles);
         // (Fuller, not louder.)
-        (s + over) / (1.0 + 0.05 * (by.reedy - 1.0).max(0.0)) * swell * self.env
+        (s + over) / (1.0 + 0.05 * (reedy - 1.0).max(0.0)) * swell * self.env
     }
 
     fn sounding(&self) -> bool {

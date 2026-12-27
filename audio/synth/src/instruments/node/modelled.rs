@@ -261,10 +261,10 @@ pub const SOUNDS: super::sounds::Sounds = &[
                 (
                     "wide open",
                     &[
-                        ("opens", 1.60, 2.40),
+                        ("opens", 1.20, 1.70),
                         ("shuts", 2.00, 4.00),
                         ("bite", -0.70, -0.30),
-                        ("bright", -0.50, -0.10),
+                        ("bright", -0.80, -0.50),
                     ],
                 ),
                 (

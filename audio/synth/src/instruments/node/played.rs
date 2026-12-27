@@ -152,15 +152,15 @@ pub const SOUNDS: super::sounds::Sounds = &[
                     &[
                         ("reedy", 0.00, 0.10),
                         ("vibrato", 0.30, 0.80),
-                        ("hand", 1.50, 3.00),
+                        ("glide", 1.50, 3.00),
                     ],
                 ),
                 (
                     "reedy",
                     &[
-                        ("reedy", 6.00, 8.00),
+                        ("reedy", 3.00, 4.00),
                         ("vibrato", 0.60, 1.00),
-                        ("bright", -0.30, 0.20),
+                        ("bright", -1.00, -0.60),
                     ],
                 ),
                 (
@@ -168,13 +168,14 @@ pub const SOUNDS: super::sounds::Sounds = &[
                     &[
                         ("tremolo", 0.40, 0.80),
                         ("vibrato", 0.00, 0.30),
-                        ("reedy", 2.50, 4.00),
+                        ("reedy", 5.00, 6.00),
+                        ("bright", -0.20, 0.10),
                     ],
                 ),
                 (
                     "a slow hand",
                     &[
-                        ("hand", 4.00, 8.00),
+                        ("glide", 4.00, 8.00),
                         ("vibrato", 1.20, 1.80),
                         ("vibrato-speed", 0.60, 0.85),
                         ("reedy", 1.50, 2.50),
@@ -183,8 +184,8 @@ pub const SOUNDS: super::sounds::Sounds = &[
                 (
                     "a hoarse one",
                     &[
-                        ("reedy", 4.50, 6.00),
-                        ("bright", 0.60, 1.00),
+                        ("reedy", 7.00, 8.00),
+                        ("bright", 0.50, 1.00),
                         ("vibrato", 0.30, 0.70),
                     ],
                 ),
@@ -204,7 +205,7 @@ crate::song::kind!(Hands {
         VIBRATO: Ratio = Block(0.0, 4.0, 1.0) [Vibrato] as "vibrato",
         VIBRATO_SPEED: Ratio = Block(0.25, 3.0, 1.0) [Vibrato] as "vibrato-speed",
         HAND: Ratio = Block(0.1, 8.0, 1.0) [Pitch]
-            as "hand": "how slow the hand is on its way to the next note, times its own",
+            as "glide": "how slow the hand is on its way to the next note, times its own",
         REEDY: Ratio = Block(0.0, 8.0, 1.0) [Timbre]
             as "reedy": "how much it has over its one pure tone, times its own: 0 nothing",
         TREMOLO: Ratio = Block(0.0, 1.0, 0.0) [Timbre] as "tremolo",
@@ -249,7 +250,7 @@ impl Family for Hands {
         match word {
             "" | "bright" => true,
             "attack" | "release" => matches!(self.played, Played::Theremin | Played::Talkbox),
-            "vibrato" | "vibrato-speed" | "hand" | "reedy" | "tremolo" => {
+            "vibrato" | "vibrato-speed" | "glide" | "reedy" | "tremolo" => {
                 self.played == Played::Theremin
             }
             _ => self.played == Played::Talkbox,
