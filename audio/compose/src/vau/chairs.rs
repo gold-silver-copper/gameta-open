@@ -165,10 +165,10 @@ fn one_piece(r: &Row) -> bool {
 pub(super) const KEPT_OUT: &[(&str, &str)] = &[
     ("tape-deck", "it plays what others put on tape"),
     ("harmonica", "it clicks where a note ends"),
-    ("brostep-bass", "too harsh: the smooth ones are of it"),
-    ("riddim-bass", "too harsh: the smooth ones are of it"),
-    ("tearout-bass", "too harsh: the smooth ones are of it"),
-    ("colorbass-bass", "too harsh: the smooth ones are of it"),
+    ("brostep-bass", "the owner decides on harsh basses"),
+    ("riddim-bass", "the owner decides on harsh basses"),
+    ("tearout-bass", "the owner decides on harsh basses"),
+    ("colorbass-bass", "the owner decides on harsh basses"),
 ];
 
 /// Who can sit in a chair.
