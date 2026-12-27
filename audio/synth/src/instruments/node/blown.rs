@@ -518,7 +518,7 @@ pub const SOUNDS: super::sounds::Sounds = &[
                     "near and breathy",
                     &[
                         ("air", 4.0, 5.5),
-                        ("bright", -0.55, -0.1),
+                        ("bright", -0.45, 0.0),
                         ("lip", -0.4, 0.0),
                     ],
                 ),
@@ -549,13 +549,13 @@ pub const SOUNDS: super::sounds::Sounds = &[
                 ),
                 (
                     "firm, all edge",
-                    &[("lip", 0.8, 1.0), ("bright", 0.75, 1.0), ("air", 0.3, 0.6)],
+                    &[("lip", 0.8, 1.0), ("bright", 0.6, 0.85), ("air", 0.3, 0.6)],
                 ),
                 (
                     "half covered, near",
                     &[
                         ("covered", 0.6, 1.0),
-                        ("bright", 0.3, 0.45),
+                        ("bright", 0.4, 0.6),
                         ("air", 4.0, 5.5),
                     ],
                 ),
