@@ -95,7 +95,7 @@
 (op witch-finale (turn which how) here
   (let mad '(at 4 (rewrite break (cut-half 3 (roll 8 1 0)) (cut-half 4 (roll 8 1 0)))))
   (let waits '(answer (enters 3 (loop (low (free reply))))))
-  (let duel '(l (lead (loud 3 (loop (free theme)))) (held (loop way)) (kick (loop stomps))))
+  (let duel '(l (lead (loop (free theme))) (held (loop way)) (kick (loop stomps))))
   '(s (rewrite theme (back-to motif)) (rewrite way (harmonised theme ,turn))
       ,@(nth '(ways
         (s (rewrite burst as-written (so 8 full 0.95) (given ,@duel ,waits) (doing (at 3 ,(answering-now)) ,mad (at 5 ,(witch-copied 4 how)))) burst
