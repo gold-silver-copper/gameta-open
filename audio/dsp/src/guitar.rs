@@ -253,6 +253,9 @@ pub struct Patch {
     /// How slowly the pick lets the string go, against a guitar's plectrum
     /// ([`KsString::plectrum`]); 0: at once.
     pub slip: f32,
+    /// What the strings wear off their top, in dB a second at 1 kHz
+    /// ([`KsString::wear`]): round-wound steel some 8.
+    pub wear: f32,
     /// Seconds an open note rings.
     pub ring: f32,
     /// Notes held shorter than this many seconds are palm-muted: picked as
@@ -331,6 +334,7 @@ impl Patch {
         stiff: 1e-4,
         place: 0.065,
         slip: 1.0,
+        wear: 0.0,
         ring: 3.0,
         palm: 0.2,
         mute: 400.0,
@@ -497,6 +501,7 @@ impl Patch {
             hand: held(self.hand, 1.0),
             contact: held(self.contact, LONGEST_CONTACT),
             slip: held(self.slip, 4.0),
+            wear: held(self.wear, 100.0),
             octave: if self.single { 0.0 } else { self.octave },
             double: if self.single { 0.0 } else { self.double },
             ..self
@@ -610,6 +615,12 @@ impl Slot {
     /// Whether its note holds it: struck (or about to be) and not let go.
     fn held(&self) -> bool {
         !self.released && (self.hold > 0 || self.wait.is_some())
+    }
+
+    /// Neither struck, held nor about to be, and rung out: a sample of it is
+    /// nothing and changes nothing.
+    fn idle(&self) -> bool {
+        self.hold == 0 && self.wait.is_none() && self.again.is_none() && self.ks.level() < 1e-6
     }
 
     /// How much of the palm is to lie on it: what is asked, or by habit half
@@ -958,14 +969,18 @@ impl Guitar {
                 owner: None,
                 released: false,
                 base: 0.0,
-                ks: KsString::new(
+                ks: {
+                    let mut ks = KsString::new(
                     rate,
                     lowest * 2f32.powf(-f32::from(Touch::FAR) / 12.0),
                     110.0,
                     patch.ring,
                     patch.bright,
                     seed,
-                ),
+                );
+                    ks.wear(patch.wear);
+                    ks
+                },
                 take: i / per,
                 hz: 110.0,
                 // No note yet: an unplayed string is at no pitch.
@@ -1046,6 +1061,11 @@ impl Guitar {
             settled: false,
         };
         guitar.ways.tuning = [guitar.tuned(0, 1.0), guitar.tuned(1, 1.0)];
+        if guitar.magnetic {
+            for s in &mut guitar.slots {
+                s.ks.listen([patch.place - COILS, patch.place + COILS]);
+            }
+        }
         guitar
     }
 
@@ -1780,12 +1800,13 @@ impl Guitar {
         }
         let g = self.patch.gain * self.pushed;
         let b = if self.takes() == 2 { b } else { a };
-        let rung_out = self
-            .slots
-            .iter()
-            .all(|s| s.wait.is_none() && s.hold == 0 && s.again.is_none() && s.ks.level() < 1e-6);
-        if rung_out && self.next_stroke == 0 && self.chord == 0 && a.abs() < 1e-7 && b.abs() < 1e-7
-        {
+        // (Its sound first: while there is any, nobody asks the strings.)
+        let rung_out = a.abs() < 1e-7
+            && b.abs() < 1e-7
+            && self.next_stroke == 0
+            && self.chord == 0
+            && self.slots.iter().all(Slot::idle);
+        if rung_out {
             self.tone.iter_mut().for_each(OnePole::reset);
             self.coil.iter_mut().for_each(Biquad::reset);
             self.settled = true;
@@ -1806,7 +1827,7 @@ impl Guitar {
                 self.shake();
             }
         }
-        let p = self.patch;
+        let p = &self.patch;
         let Ways {
             slide,
             stop,
@@ -1872,6 +1893,9 @@ impl Guitar {
             }
         };
         for s in &mut self.slots {
+            if s.idle() {
+                continue;
+            }
             match s.wait {
                 Some(0) => {
                     s.wait = None;
@@ -1953,63 +1977,68 @@ impl Guitar {
                     g.left = g.left.saturating_sub(1);
                     g.left == 0
                 });
-                let to_be = s.palm_to_be();
-                let moves = s.lies != to_be;
-                if moves && s.t.is_multiple_of(RETUNE) {
-                    let by = RETUNE as f32 / (PALM_MOVES * self.rate);
-                    s.lies += (to_be - s.lies).clamp(-by, by);
-                    let (hz, ring) = Slot::laid(s.lies, mute_hz, p.ring, muted);
-                    s.ring = ring;
-                    s.palm = s.lies > 0.25;
-                    s.ks.palm_on(hz);
-                }
-                // (One that is not rocked by itself is, from more than its own.)
-                let (rocks, wide_as) = if p.vibrato.1 > 0.0 {
-                    (p.vibrato.0, p.vibrato.1 * s.rock)
-                } else {
-                    (ROCKS.0, ROCKS.1 * (s.rock - 1.0).max(0.0))
-                };
-                let settling = s.palm && s.t <= sharp_samples;
-                if (s.t.is_multiple_of(RETUNE) || lands || s.t == sharp_samples)
-                    && (p.vibrato.1 > 0.0
+                let turns = s.t.is_multiple_of(RETUNE);
+                // (What the hands do is worked out when the string is retuned.)
+                if turns || lands || s.t == sharp_samples {
+                    let to_be = s.palm_to_be();
+                    let moves = s.lies != to_be;
+                    if moves && turns {
+                        let by = RETUNE as f32 / (PALM_MOVES * self.rate);
+                        s.lies += (to_be - s.lies).clamp(-by, by);
+                        let (hz, ring) = Slot::laid(s.lies, mute_hz, p.ring, muted);
+                        s.ring = ring;
+                        s.palm = s.lies > 0.25;
+                        s.ks.palm_on(hz);
+                    }
+                    // (One that is not rocked by itself is, from more than its own.)
+                    let (rocks, wide_as) = if p.vibrato.1 > 0.0 {
+                        (p.vibrato.0, p.vibrato.1 * s.rock)
+                    } else {
+                        (ROCKS.0, ROCKS.1 * (s.rock - 1.0).max(0.0))
+                    };
+                    let settling = s.palm && s.t <= sharp_samples;
+                    if p.vibrato.1 > 0.0
                         || wide_as > 0.0
                         || s.rocked
                         || moves
-                        || s.target != s.hz || settling || s.push != s.pushed)
-                {
-                    match s.glide {
-                        // A bend: so much of the way (in pitch) as of
-                        // its time is gone; a slide, the frets passed.
-                        Some(g) if !lands => s.hz = g.at(s.target),
-                        Some(_) => s.hz = s.target,
-                        // (Asked for in seconds, it is there but for a
-                        // twentieth of the way when they are over.)
-                        None if s.pick.slide > 0.0 => {
-                            let over = s.pick.slide * self.rate / 3.0;
-                            s.hz += (s.target - s.hz) * (1.0 - (-(RETUNE as f32) / over).exp());
+                        || s.target != s.hz
+                        || settling
+                        || s.push != s.pushed
+                    {
+                        match s.glide {
+                            // A bend: so much of the way (in pitch) as of
+                            // its time is gone; a slide, the frets passed.
+                            Some(g) if !lands => s.hz = g.at(s.target),
+                            Some(_) => s.hz = s.target,
+                            // (Asked for in seconds, it is there but for a
+                            // twentieth of the way when they are over.)
+                            None if s.pick.slide > 0.0 => {
+                                let over = s.pick.slide * self.rate / 3.0;
+                                s.hz += (s.target - s.hz) * (1.0 - (-(RETUNE as f32) / over).exp());
+                            }
+                            None => s.hz += (s.target - s.hz) * slide,
                         }
-                        None => s.hz += (s.target - s.hz) * slide,
+                        let [fast, wide, soon] = s.own;
+                        s.vib = (s.vib + rocks * fast * RETUNE as f32 / self.rate).fract();
+                        let (after, rise) = p.vibrato_in;
+                        // (A hand that rocks it wider begins the sooner.)
+                        let after = after * soon / s.rock.max(1.0);
+                        let ramp = ((s.t as f32 / self.rate - after) / rise.max(1e-3)).clamp(0.0, 1.0);
+                        let round = std::f32::consts::TAU * s.vib;
+                        // (A finger's: from the note up and back to it.)
+                        let up = 0.5 - 0.5 * round.cos();
+                        let hand = if p.vibrato.1 > 0.0 { p.hand } else { 1.0 };
+                        let sway = round.sin() + hand * (up - round.sin());
+                        let wobble = wide_as * wide * ramp * sway;
+                        s.rocked = wobble != 0.0;
+                        let sharp = if s.palm && s.t < sharp_samples {
+                            1.0 + PALM_SHARP * (-(s.t as f32) / (PALM_SHARP_T * self.rate)).exp()
+                        } else {
+                            1.0
+                        };
+                        s.pushed = s.push;
+                        s.ks.tune(s.hz * sharp * s.push * 2f32.powf(wobble / 12.0), s.ring);
                     }
-                    let [fast, wide, soon] = s.own;
-                    s.vib = (s.vib + rocks * fast * RETUNE as f32 / self.rate).fract();
-                    let (after, rise) = p.vibrato_in;
-                    // (A hand that rocks it wider begins the sooner.)
-                    let after = after * soon / s.rock.max(1.0);
-                    let ramp = ((s.t as f32 / self.rate - after) / rise.max(1e-3)).clamp(0.0, 1.0);
-                    let round = std::f32::consts::TAU * s.vib;
-                    // (A finger's: from the note up and back to it.)
-                    let up = 0.5 - 0.5 * round.cos();
-                    let hand = if p.vibrato.1 > 0.0 { p.hand } else { 1.0 };
-                    let sway = round.sin() + hand * (up - round.sin());
-                    let wobble = wide_as * wide * ramp * sway;
-                    s.rocked = wobble != 0.0;
-                    let sharp = if s.palm && s.t < sharp_samples {
-                        1.0 + PALM_SHARP * (-(s.t as f32) / (PALM_SHARP_T * self.rate)).exp()
-                    } else {
-                        1.0
-                    };
-                    s.pushed = s.push;
-                    s.ks.tune(s.hz * sharp * s.push * 2f32.powf(wobble / 12.0), s.ring);
                 }
                 if lands {
                     s.glide = None;
@@ -2048,7 +2077,7 @@ impl Guitar {
                 s.ks.brush(PLECTRUM_AT, GRIP * (1.0 - left / contact));
             }
             let y = if self.magnetic {
-                0.5 * (s.ks.pickup(p.place - COILS) + s.ks.pickup(p.place + COILS))
+                s.ks.heard()
             } else {
                 y
             };

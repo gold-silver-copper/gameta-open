@@ -20,6 +20,9 @@ pub const DELAY: usize = 48;
 /// The Kaiser window's shape.
 const BETA: f64 = 8.0;
 
+/// A tap under this is none: the least there is in earnest is over 1e-6.
+const NONE: f32 = 1e-12;
+
 /// The modified Bessel function of the first kind, order 0 (its series).
 fn bessel(x: f64) -> f64 {
     let (mut sum, mut term) = (1.0f64, 1.0f64);
@@ -72,7 +75,10 @@ impl<const N: usize> Resampler<N> {
                 };
                 let edge = x / mid;
                 let w = bessel(BETA * (1.0 - edge * edge).max(0.0).sqrt()) / bessel(BETA);
-                (sinc * w) as f32
+                // (Where the sinc is nothing its sine gives some 1e-17: times a
+                // sound nearly gone that is next to nothing: `crate::rest`.)
+                let tap = (sinc * w) as f32;
+                if tap.abs() < NONE { 0.0 } else { tap }
             })
             .collect();
         let sum: f32 = h.iter().sum();
@@ -132,5 +138,28 @@ impl<const N: usize> Resampler<N> {
     /// Whether the input history is zero.
     pub fn input_silent(&self) -> bool {
         self.input.silent()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A tap is nothing or worth having, so what is kept of a sound, times it,
+    /// is never next to nothing.
+    #[test]
+    fn a_tap_is_nothing_or_no_small_thing() {
+        fn taps<const N: usize>() {
+            let r = Resampler::<N>::new();
+            for t in r.up.iter().chain(&r.down) {
+                let least = *t * crate::rest::SOUND as f32;
+                assert!(*t == 0.0 || least.is_normal(), "{N}: {t:e}");
+                assert!(*t == 0.0 || t.abs() > 1e-7, "{N}: {t:e}");
+            }
+            assert!(r.down.contains(&0.0));
+        }
+        taps::<2>();
+        taps::<4>();
+        taps::<8>();
     }
 }
