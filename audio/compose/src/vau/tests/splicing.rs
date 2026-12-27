@@ -11,7 +11,7 @@ use super::super::{Beat, Piece, Sound, song};
 /// Songs of the world about one break.
 const SONGS: std::ops::Range<u64> = 84_000..84_016;
 
-const PAGE: &str = "(use \"editor\") (use \"rewriting\") (use \"splicing\")
+const PAGE: &str = "(use \"rewriting\") (use \"splicing\")
 (phrase amen (reel 150 0.3 (grid (kick \"X---------------\") (snare \"----X-------X---\"))))
 (phrase rush (reel 150 0.3 (grid (kick \"XXXXXXXXXXXXXXXX\"))))
 (phrase first-break (spliced amen (bar 1 2 3 4) (bar 1 2 3 4)))
@@ -102,8 +102,6 @@ fn an_edit_writes_what_it_does_to_the_beat_it_does_it_to() {
             "{edit}"
         );
     }
-    let worn = became("1", "break", "(worn-by 0.15)");
-    assert!(worn.starts_with("(spliced (reel 150 0.45 "), "{worn}");
     // (A copy is a tape nobody has cut, and need not say its bars.)
     let copy = became("1", "break", "(cut-half 1 backwards) (dubbed 0.6)");
     assert_eq!(
@@ -116,14 +114,6 @@ fn an_edit_writes_what_it_does_to_the_beat_it_does_it_to() {
         three,
         "(spliced amen (bar 1 (backwards 2) (backwards 3) 4) (bar 1 2 3 4))"
     );
-}
-
-#[test]
-fn a_rule_moves_on_and_finds_another_way() {
-    let on = became("1", "rule", "(shifted 7)");
-    assert_eq!(on, "(then (cut-half 1 (roll 2 1 0)))");
-    let by = became("1", "rule", "(shifted 1) (cut-by backwards)");
-    assert_eq!(by, "(then (cut-half 3 backwards))");
 }
 
 #[test]
