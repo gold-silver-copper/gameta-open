@@ -220,13 +220,13 @@ impl Voicing {
         boost: 0.0,
         bass: 0.05,
         mid: 1.0,
-        treble: 0.55,
-        presence: 0.05,
-        mic: 0.5,
-        cone: -0.1,
+        treble: 0.46,
+        presence: 0.0,
+        mic: 0.45,
+        cone: -0.15,
         size: 0.9,
         master: 0.5,
-        level: 1.17,
+        level: 1.22,
     };
     /// An electric bass into a bass amp: nothing cut under it (the low
     /// string's fundamental is the band's floor), a little drive that

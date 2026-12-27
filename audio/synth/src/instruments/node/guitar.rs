@@ -452,62 +452,81 @@ impl Guitar {
 
 /// Kinds of one electric guitar, a line each: where on `cab`, `mic`, `pickup`,
 /// `age`, `hollow` and `tight` it stands (what is drawn is that or a little off
-/// it). An amp turned right up evens out what goes in, so two guitars differ by
-/// what comes after it. (Chosen as far from each other as they go with the
-/// weight kept and little more bite than the guitar has.)
+/// it). Each was found among some hundreds played and measured: first those a
+/// listener would want (a riff's 140 to 340 Hz no more than 6 dB over its 340 to
+/// 800, or it is wool; a lead's 2.2 to 3.6 kHz 10 dB and more under the whole, or
+/// it squeaks), and of them the ones furthest apart.
 macro_rules! kinds {
     ($($name:literal $cab:literal $mic:literal $pickup:literal $age:literal $hollow:literal $tight:literal;)*) => {
         Draw::Of(&[$(($name, &[
-            ("cab", $cab - 0.1, $cab + 0.1),
-            ("mic", $mic - 0.1, $mic + 0.1),
-            ("pickup", $pickup - 0.1, $pickup + 0.1),
-            ("age", $age - 0.1, $age + 0.1),
-            ("hollow", $hollow - 0.1, $hollow + 0.1),
-            ("tight", $tight - 0.1, $tight + 0.1),
+            ("cab", $cab - 0.08, $cab + 0.08),
+            ("mic", $mic - 0.08, $mic + 0.08),
+            ("pickup", $pickup - 0.08, $pickup + 0.08),
+            ("age", $age - 0.08, $age + 0.08),
+            ("hollow", $hollow - 0.08, $hollow + 0.08),
+            ("tight", $tight - 0.08, $tight + 0.08),
         ])),*])
     };
 }
 
-const RIFFS: Draw = kinds! {
-    "its own"                                  0.0  0.0  0.0  0.0  0.0  0.0;
-    "a small box, all middle"                  0.7  0.0  0.7  0.0 -0.8  0.2;
-    "a big old box from its edge, all middle" -0.8 -0.7  0.7  0.0 -0.8 -0.8;
-    "old strings from the cone's edge, hollow" 0.0 -0.7  0.7  0.6  0.7 -0.8;
-    "a big old box, close, hollow"            -0.8  0.4  0.7  0.6  0.7 -0.8;
-    "a small box from its edge, all middle"    0.7 -0.7  0.7  0.0 -0.8 -0.8;
-    "a small box, old strings, hollow"         0.7  0.0  0.7  0.6  0.7 -0.8;
+const GUITARS: Draw = kinds! {
+    "an old box, close, by the bridge"          -0.38  0.66 -0.54  0.04 -0.25  0.21;
+    "a small box from its edge, all middle"      0.87 -0.75  0.10  0.20 -0.90  0.68;
+    "a small box, loose"                         0.67 -0.03 -0.03  0.02 -0.46 -0.54;
+    "close and dry"                              0.36  0.65 -0.37  0.37 -0.62  0.76;
+    "old strings, tight"                         0.31 -0.26 -0.18  0.76 -0.06  0.74;
+    "a big old box, all middle"                 -0.84 -0.43 -0.34  0.59 -0.76 -0.08;
+};
+/// (Baritone and djent.)
+const DOWNTUNED: Draw = kinds! {
+    "its own"                                    0.0   0.0   0.0   0.0   0.0   0.0;
+    "a small box, old strings, tight"            0.64 -0.18  0.05  0.45  0.38  0.50;
+    "a big old box, all middle"                 -0.81 -0.71  0.17  0.47 -0.85 -0.12;
+    "a small box from its edge, all middle"      0.87 -0.75  0.10  0.20 -0.90  0.68;
+    "a big old box, all middle, tight"          -0.78 -0.08 -0.07  0.15 -0.90  0.78;
+    "a small box, old strings, loose"            0.86 -0.28  0.22  0.79 -0.78 -0.69;
+    "close and dry"                              0.36  0.65 -0.37  0.37 -0.62  0.76;
+};
+/// (Eight string and scooped: with little middle of their own they are wool
+/// before any other, so there is less to choose from.)
+const DEEP: Draw = kinds! {
+    "a small box, old strings, loose"            0.83 -0.12 -0.28  0.68 -0.85 -0.26;
+    "a big old box, close and loose"            -0.87  0.50 -0.10  0.11 -0.67 -0.49;
+    "close and dry"                              0.36  0.65 -0.37  0.37 -0.62  0.76;
+    "a big box, close, all middle"              -0.58  0.37 -0.36  0.54 -0.90  0.62;
+    "a small box by the bridge, tight"           0.89 -0.08 -0.58  0.63 -0.31  0.60;
+    "a small box, close"                         0.63  0.60 -0.41  0.50 -0.57  0.15;
 };
 /// (Its mic is close already: no closer, or it squeaks.)
 const THALLS: Draw = kinds! {
-    "its own"                                  0.0 -0.1  0.0  0.0  0.0  0.0;
-    "a small box, old strings, hollow"         0.7 -0.1 -0.2  0.6  0.7  0.2;
-    "a big old box, dark and loose"           -0.8 -0.8  0.7  0.6  0.7 -0.8;
-    "a big old box, all middle"               -0.8 -0.8 -0.2  0.6 -0.8 -0.8;
-    "a small box from its edge, all middle"    0.7 -0.8 -0.2  0.0 -0.8  0.2;
-    "a small box, dark and loose"              0.7 -0.8  0.7  0.6  0.7 -0.8;
-    "by the neck, hollow and loose"            0.0 -0.1  0.7  0.0  0.7 -0.8;
+    "its own"                                    0.0  -0.08  0.0   0.0   0.0   0.0;
+    "a big old box, all middle, tight"          -0.78 -0.44 -0.07  0.15 -0.90  0.78;
+    "a small box from its edge, old strings"     0.84 -0.88 -0.12  0.57  0.51 -0.38;
+    "a big old box, by the bridge"              -0.71 -0.85 -0.35  0.14 -0.53 -0.39;
+    "a big old box, hollow"                     -0.82 -0.48 -0.29  0.52  0.59 -0.48;
+    "a small box, by the neck, tight"            0.68 -0.61  0.55  0.50  0.44  0.66;
+    "a small box, all middle, tight"             0.72 -0.08  0.35  0.18 -0.42  0.73;
 };
+const SLUDGES: Draw = kinds! {
+    "its own"                                    0.0   0.0   0.0   0.0   0.0   0.0;
+    "a small box, old strings, loose"            0.74 -0.37  0.11  0.65 -0.51 -0.34;
+    "a small box from its edge, all middle"      0.87 -0.75  0.10  0.20 -0.90  0.68;
+    "a big old box, close and loose"            -0.87  0.50 -0.10  0.11 -0.67 -0.49;
+    "a big old box from its edge, all middle"   -0.88 -0.63  0.03  0.64 -0.90  0.12;
+    "a small box, close, old strings"            0.82  0.69 -0.31  0.64 -0.71 -0.20;
+};
+/// (Counted from a lead that is all middle out of a small box already.)
 const LEADS: &[Draw] = &[
     kinds! {
-        "its own"                                 0.0 -0.1  0.0  0.0  0.0  0.0;
-        "a big old box, by the neck, tight"      -0.9 -0.9  0.9  0.4  0.0  0.9;
-        "a small box, all middle, tight"          0.9 -0.1  0.9  0.4 -0.9  0.9;
-        "by the neck, hollow and loose"           0.0 -0.9  0.9  0.4  0.9 -0.9;
-        "a small box, all middle, loose"          0.9 -0.9 -0.3  0.0 -0.9 -0.9;
-        "a big old box, hollow and loose"        -0.9 -0.9 -0.3  0.4  0.9 -0.9;
-        "a small box, dark, hollow"               0.9 -0.9  0.9  0.4  0.9  0.9;
+        "its own"                                0.0   0.0   0.0   0.0   0.0   0.0;
+        "less middle, loose"                    -0.18 -0.42  0.19 -0.19  0.65 -0.71;
+        "by the neck, hollow and loose"         -0.45 -0.25  0.90  0.40  0.82 -0.57;
+        "from the cone's edge, tight"            0.08 -0.87  0.05 -0.12  0.08  0.75;
+        "a bigger box from its edge"            -0.40 -0.90  0.65  0.38  0.54 -0.30;
+        "old strings by the neck"               -0.01 -0.74  0.76  0.64  0.08 -0.25;
     },
-    Word("drive", -6.0, 4.0),
+    Word("drive", -3.0, 3.0),
 ];
-/// (So much gain that it takes the ends of everything to tell two apart.)
-const SLUDGES: Draw = kinds! {
-    "close, hollow and tight"                 0.0  0.9 -0.3  0.7  0.9  0.9;
-    "a small box from its edge, dark"         0.9 -0.9  0.9  0.7  0.0  0.9;
-    "a big old box from its edge, new strings" -0.9 -0.9  0.9  0.0  0.9 -0.4;
-    "a small box, all middle"                 0.9  0.0 -0.3  0.7 -0.9  0.9;
-    "a big old box, all middle"              -0.9 -0.9 -0.3  0.7 -0.9  0.9;
-    "by the neck, hollow and loose"           0.0  0.0  0.9  0.7  0.9 -0.4;
-};
 
 /// A bass guitar's: who plays it, on what strings, into what. (Its box only gets
 /// bigger: a small one has no bottom.)
@@ -538,37 +557,38 @@ const BASSES: Draw = Draw::Of(&[
     ]),
 ]);
 
-/// With no amp it is all in the hands, the strings and the pickup.
+/// With no amp it is all in the hands, the strings and the pickup. (No hard pick
+/// by the bridge: it is spiky.)
 const CLEANS: Draw = Draw::Of(&[
     ("its own", &[
-        ("bright", -0.05, 0.05), ("pickup", -0.1, 0.1), ("age", -0.1, 0.1), ("pick-hardness", -0.1, 0.1), ("pick-place", -0.1, 0.1),
+        ("bright", -0.05, 0.05), ("pickup", -0.05, 0.1), ("age", -0.05, 0.1), ("pick-hardness", -0.1, 0.05), ("pick-place", -0.05, 0.1),
     ]),
     ("felt on old strings, by the neck", &[
-        ("bright", -0.2, -0.1), ("pickup", 0.4, 0.6), ("age", 0.4, 0.7), ("pick-hardness", -0.7, -0.5), ("pick-place", 0.0, 0.2),
+        ("bright", -0.2, -0.1), ("pickup", 0.4, 0.6), ("age", 0.4, 0.7), ("pick-hardness", -0.8, -0.5), ("pick-place", 0.0, 0.2),
     ]),
-    ("a hard pick on new strings, by the bridge", &[
-        ("bright", 0.0, 0.05), ("pickup", -0.45, -0.3), ("age", -0.3, -0.1), ("pick-hardness", 0.0, 0.2), ("pick-place", -0.1, 0.0),
+    ("fingers halfway along, dark", &[
+        ("bright", -0.25, -0.2), ("pickup", 0.55, 0.75), ("age", 0.4, 0.55), ("pick-hardness", -0.6, -0.4), ("pick-place", 0.85, 1.0),
     ]),
-    ("a hard pick by the bridge, heard by the neck", &[
-        ("bright", 0.0, 0.1), ("pickup", 0.6, 0.8), ("age", -0.3, 0.0), ("pick-hardness", 0.2, 0.4), ("pick-place", -0.5, -0.3),
+    ("fingers on new strings", &[
+        ("bright", 0.0, 0.05), ("pickup", -0.2, -0.1), ("age", -0.5, -0.4), ("pick-hardness", -0.85, -0.7), ("pick-place", -0.25, -0.1),
+    ]),
+    ("a pick over the neck", &[
+        ("bright", 0.05, 0.1), ("pickup", 0.45, 0.65), ("age", 0.5, 0.65), ("pick-hardness", 0.05, 0.2), ("pick-place", 0.45, 0.65),
     ]),
     ("fingers over the neck, heard by the bridge", &[
-        ("bright", -0.2, -0.1), ("pickup", -0.6, -0.45), ("age", 0.3, 0.6), ("pick-hardness", -0.7, -0.5), ("pick-place", 0.4, 0.6),
-    ]),
-    ("a pick halfway along, hollow", &[
-        ("bright", 0.0, 0.1), ("pickup", 0.0, 0.2), ("age", -0.2, 0.1), ("pick-hardness", -0.2, 0.2), ("pick-place", 0.8, 1.0),
+        ("bright", -0.12, -0.04), ("pickup", -0.55, -0.45), ("age", -0.4, -0.3), ("pick-hardness", -0.55, -0.4), ("pick-place", 0.75, 0.9),
     ]),
 ]);
 
 /// What is drawn of a row here that is hired ([`super::sounds`]).
 pub const SOUNDS: super::sounds::Sounds = &[
-    ("guitar", &[RIFFS, Word("drive", -6.0, 6.0)]),
+    ("guitar", &[GUITARS, Word("drive", -6.0, 6.0)]),
     ("thall", &[THALLS]),
-    ("eight string", &[RIFFS]),
-    ("baritone", &[RIFFS]),
-    ("djent", &[RIFFS]),
+    ("eight string", &[DEEP]),
+    ("baritone", &[DOWNTUNED]),
+    ("djent", &[DOWNTUNED]),
     ("sludge", &[SLUDGES]),
-    ("scooped", &[RIFFS]),
+    ("scooped", &[DEEP]),
     ("lead", LEADS),
     ("picked lead", LEADS),
     ("lead guitar", LEADS),
