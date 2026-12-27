@@ -115,12 +115,26 @@ fn a_stop_is_a_stop_and_the_hall_dies_away_in_it() {
     assert!(hall(&s, 3.9) < 0.5 && hall(&s, 3.7) > 1.0 && hall(&s, 5.0) > 1.0);
 }
 
+/// Two beats of nothing at all are a hole: the hall rings on in them, and dies away
+/// before the blow; in one beat it is shut as well.
+#[test]
+fn a_long_stop_is_no_hole() {
+    for (breath, shut) in [("(breath 1)", true), ("(breath 2)", false)] {
+        let s = sung(&page(breath));
+        let all = faders(&s);
+        let held = &all.iter().find(|f| f.0 == "held").unwrap().1;
+        assert_eq!(at(held, 3.9) < -80.0, shut, "{breath} {held:?}");
+    }
+    let s = sung(&page("(breath 2)"));
+    assert!(hall(&s, 3.6) > 0.7 && hall(&s, 3.9) < 1.0);
+}
+
 #[test]
 fn a_stop_soon_after_a_line_stops_too() {
     // (In a bar of three, a beat after its line, while the hall is still going
     // over from the scene before.)
     let s = sung(
-        "(song t (bpm 120) (key c major) (meter 3/4) (players (lead cello))
+        "(song t (bpm 240) (key c major) (meter 3/4) (players (lead cello))
   (section 1 full (lead (hold 1))) (section 1 quiet (lead (hold 2)) (breath 2))
   (section 1 full (lead (hold 3))) (section 1 full (lead (hold 3))))",
     );
