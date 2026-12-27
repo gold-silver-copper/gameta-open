@@ -285,25 +285,34 @@
   (step '(seq (take ,(/ beats 4) ,instead) (par (onward ,(/ beats 4) (take 8 ,m)) ,@besides)) here))
 ; Somebody who is there for these bars and then no more.
 (op just-for (long 'm) here (step '(take ,long ,m) here))
-; The same wobble with its mouth nearly shut, and a little less from beat to beat.
-(op opening-up ('m) here
-  (eval (put-for 'sway '(rates (1 0.12) (1 0.16) (2 0.2) (2 0.26) (2 0.34) (4 0.45) (4 0.6) (4 0.8)) m) here))
+; Blows on the root of the chord there is, a bar of them: of the sub, and of a mouth.
+(op low-blows (steps) here (step '(pulse ,steps (take 1 (roots (low (low (low way)))))) here))
+(op mouth-blows ('sways steps) here (step '(wobbled ,sways (pulse ,steps (take 1 (roots (low (low way)))))) here))
+; (Six to a bar where eighths are eight: a bar and a half, played in one.)
+(op in-thirds ('m) here (step '(stretch 2/3 (take 3/2 ,m)) here))
 ; A way says for whom it holds what back: beats, what they have meanwhile (`it` is
-; their own line), and what is struck as they come in; `bass` is each of the voices
-; that is not named. `(and LINE)` is somebody besides, if they are not there. No hole
-; is empty: a blow rings, and under a false one the tune goes on and a hat counts.
+; their own line), and what is struck as they come in; `other` is the voice that is
+; not the wub, whoever it is. `(and LINE)` is somebody besides, if they are not there.
+; What differs is what hits, never how hard: two beats after the line at the latest
+; the sub and a bass are there, all of them. (A listener heard a fault in every drop
+; that was without weight for longer.)
 (op ways-to-begin () here '(ways
   (straight)
-  (blow (drums 4 (grid (kick "X-------------x-") (crash "X---------------")) crash-in) (sub 4 (pulse "X-----------...." (roots (low (low (low way))))))
-    (wub 4 (wobbled (rates 4 2 1 1) (pulse "X-----------...." (roots (low (low way)))))) (bass 4 (rest 4)) (keys 4 (pulse "X-----------...." way))
-    (and (held (just-for 1 (loop (low way))))))
-  (fake (drums 4 (grid (kick "X---------------") (snare "X-----------x-xx") (hats "--------x---x---")) crash-in) (sub 4 (pulse "X-.............." (roots (low (low (low way))))))
-    (wub 4 (wobbled (rates 4) (pulse "X-.............." (roots (low (low way)))))) (bass 4 (rest 4)) (keys 4 (rest 4)) (held 4 (far it))
-    (and (lead (just-for 1 (far (free theme))))) (and (held (just-for 1 (far (low way))))))
-  (late-bass (sub 2 (rest 2)) (bass 2 (rest 2)))
-  (drums-first (drums 4 (par it (grid (hats "x-xxx-xxx-xxx-xx"))) crash-in) (sub 4 (rest 4)) (bass 4 (rest 4)) (held 4 (rest 4)) (keys 4 (rest 4)))
-  (grows (drums 8 (dynamics ((0 -18) (7/4 -4)) it) crash-in) (sub 8 (seq (rest 4) (coming-up (take 1 (onward 1 it))))) (bark 8 (rest 8)) (bass 8 (coming-up (opening-up (take 2 it))))
-    (held 8 (coming-up (take 2 it))) (keys 8 (coming-up (take 2 it))) (and (held (just-for 2 (far (loop (low way)))))))))
+  (blow (drums 4 (grid (kick "X---------------") (snare "--------------xx") (crash "X---------------")) crash-in) (sub 4 (low-blows "X-------------.."))
+    (wub 4 (mouth-blows (rates 4 2 1 1) "X-------------..")) (other 4 (rest 4)) (keys 4 (pulse "X-------------.." way)) (and (held (just-for 1 (loop (low way))))))
+  (late-bass (sub 2 (rest 2)) (wub 2 (rest 2)) (other 2 (rest 2)))
+  (three-blows (drums 4 (grid (kick "X--X--X-------x-") (snare "--------X-------") (hats "--------x-x-x-x-") (crash "X-----X---------"))) (sub 4 (low-blows "X--X--X---------"))
+    (wub 4 (mouth-blows (rates 2 4 4 8) "X--X--X---------")) (other 4 (rest 4)))
+  (thirds (drums 4 (in-thirds (grid (kick "X---X---X-------X---X---") (snare "------------X-----------") (hats "x---x---x---x---x---x---") (crash "X-----------------------"))))
+    (sub 4 (in-thirds (low-blows "X---"))) (wub 4 (wobbled (rates 3) (in-thirds (pulse "X---" (take 1 (roots (low (low way)))))))) (other 4 (rest 4)))
+  (off-beat (drums 4 (grid (kick "X-X---X---X---X-") (snare "--------X-------") (hats "x---x---x---x---") (crash "X---------------"))) (sub 4 (low-blows "X-X---X---X---X-"))
+    (wub 4 (mouth-blows (rates 4) "X-X---X---X---X-")) (other 4 (rest 4)))
+  (falls (sub 4 (low-blows "X-------X--X--X-"))
+    (wub 4 (wobbled (rates 1 1 4 4) (seq (bend -12 (take 1/2 (roots (low way)))) (take 1/2 (pulse "X--X--X-" (take 1 (roots (low (low way))))))))) (other 4 (rest 4)))
+  (other-leads (sub 4 (low-blows "X---X-X-X--X--X-")) (other 4 (mouth-blows (rates 4) "X---X-X-........")) (wub 4 (mouth-blows (rates 2) "........X--X--X-")))
+  (double (drums 4 (stretch 1/2 (take 2 it))) (sub 4 (low-blows "X-x-X-x-X-x-X-x-")) (wub 4 (mouth-blows (rates 2) "X-x-X-x-X-x-X-x-")) (other 4 (rest 4)))
+  (barks (sub 4 (low-blows "X-------X---X---")) (bark 4 (seq (take 1/2 (low (low shout))) (rest 2))) (wub 4 (mouth-blows (rates 4) "........X---X---")) (other 4 (rest 4)))
+  (all-on-two (drums 1 (rest 1) crash-in) (wub 1 (rest 1)) (other 1 (rest 1)) (held 1 (rest 1)) (keys 1 (rest 1)))))
 (op begins ('how m) here
   (let way-in (line-from (ways-to-begin) how 1))
   (let plain (item-by-item (vau (l k all) there (if (if (count l) (is-player l) 0) (as-it-goes-on l (nth l 1)) l)) m))
@@ -313,6 +322,6 @@
   (if (count what) (if (is (called what) 'just-for) '(none) (if (is (called what) 'begun) '(,(called l) ,(nth what 3)) l)) l))
 (op begins-with (way-in who) here
   (let own (line-from way-in who 1))
-  (if own own (if (says '(w wub growl snarl bark) who) (line-from way-in 'bass 1) 0)))
+  (if own own (if (says '(w growl snarl) who) (line-from way-in 'other 1) 0)))
 (op begun-by (row l what) here
   (if row '(,(called l) (begun ,(nth row 1) ,(if (says row 'it) (put-for 'it what (nth row 2)) (nth row 2)) ,what ,@(if (< 2 (count row)) (tail (tail row)) '(none)))) l))

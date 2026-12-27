@@ -132,16 +132,6 @@ pub(super) fn leading_in(
     Ok(Value::Music(Rc::new(out)))
 }
 
-/// `(coming-up music)`: a player's own, in the middle of a scene as before a line:
-/// out of nothing, louder and louder until it is over. (How hard a bass that wobbles
-/// is struck says how far its mouth opens: that alone makes nobody quiet.)
-pub(super) fn coming_up(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
-    let mut m = super::turned::in_hand(ev, call, x, here)?;
-    let grown = What::Joins(Joint::Grown);
-    m.events.push(mark(call, None, Q::ZERO, m.len.0, grown));
-    super::prims::music(m)
-}
-
 /// `(overhanging 4 music)`: its first four beats, over the scene that begins,
 /// as loud as the one that ends.
 pub(super) fn overhanging(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
