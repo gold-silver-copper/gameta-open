@@ -1388,9 +1388,6 @@ pub struct Singers {
     /// Samples run, and the notes given so far.
     now: u64,
     ids: u64,
-    /// The vowel [`Singers::shape`] last sang the held notes on (under 0:
-    /// their own; no number: not yet, for a note just asked).
-    shaped: f32,
     /// The notes struck this sample, not yet given their singers.
     asked: [Option<Asked>; ASKED],
     waiting: usize,
@@ -1451,7 +1448,6 @@ impl Singers {
             count,
             now: 0,
             ids: 0,
-            shaped: -1.0,
             asked: [None; ASKED],
             waiting: 0,
             hand: usize::MAX,
@@ -1552,24 +1548,19 @@ impl Singers {
     /// lasting `hold` samples, sung as `sing` says. Who sings it is
     /// settled with the other notes of this sample, as the next is run.
     pub fn play(&mut self, sing: Sing, hz: f32, vel: f32, hold: u64) {
-        self.play_from(sing, hz, vel, hold, 0);
-    }
-
-    /// [`Singers::play`] held `hold` samples (or until
-    /// [`Singers::let_go`]), entered `age` samples into it (0: from its
-    /// start).
-    pub fn play_from(&mut self, sing: Sing, hz: f32, vel: f32, hold: u64, age: u64) {
         self.play_owned(
             sing,
             (hz, vel),
-            (hold, age),
+            (hold, 0),
             None,
             (1.0, 0.0, 0.0, 1.0, -1.0),
             Led::OWN,
         );
     }
 
-    /// [`Singers::play_from`] with a note occurrence owner and initial
+    /// [`Singers::play`] held `hold` samples (or until
+    /// [`Singers::let_go`]), entered `age` samples into it (0: from its
+    /// start), with a note occurrence owner and initial
     /// expression `(gain, timbre, pitch_semitones, vibrato, vowel)`, and how
     /// it is led ([`Led`]).
     pub fn play_owned(
@@ -1581,8 +1572,6 @@ impl Singers {
         (gain, timbre, pitch_semi, vibrato, shape): (f32, f32, f32, f32, f32),
         led: Led,
     ) {
-        // (A new note takes the shaped vowel too, at the next shape.)
-        self.shaped = f32::NAN;
         let note = 69.0 + 12.0 * (hz / 440.0).log2();
         if self.choir.part(note).is_none() || !hz.is_finite() || self.count == 0 {
             return;
@@ -2071,54 +2060,6 @@ impl Singers {
         }
     }
 
-    /// One sample.
-    /// Every note it sings, from this sample: its pitch `ratio` times its
-    /// note's, its vibrato `vibrato` times as deep (none to four times).
-    pub fn express(&mut self, ratio: f32, vibrato: f32) {
-        let ratio = if ratio.is_finite() {
-            ratio.clamp(0.25, 4.0)
-        } else {
-            1.0
-        };
-        let vibrato = if vibrato.is_finite() {
-            vibrato.clamp(0.0, 4.0)
-        } else {
-            1.0
-        };
-        for s in &mut self.singers {
-            (s.push, s.deep) = (ratio, vibrato);
-        }
-    }
-
-    /// The vowel every held note is sung on, from this sample: `vowel`
-    /// from 0 to 3 through aah, oh, ooh and eeh (between two, between their
-    /// mouths); under 0, the note's own (as its hit asked). The mouths move
-    /// there as a singer's do.
-    pub fn shape(&mut self, vowel: f32) {
-        let vowel = if vowel.is_finite() {
-            vowel.clamp(-1.0, 3.0)
-        } else {
-            -1.0
-        };
-        if vowel.to_bits() == self.shaped.to_bits() {
-            return;
-        }
-        let was = self.shaped;
-        // (A note asked this sample has its singers only as the next is
-        // run: until then it is not shaped, and the shape is asked again.)
-        self.shaped = if self.waiting > 0 { f32::NAN } else { vowel };
-        // (Its own vowel, and not shaped before: the notes are as asked, a
-        // turn turning.)
-        if vowel < 0.0 && (was.is_nan() || was < 0.0) {
-            return;
-        }
-        let inside = self.rate / self.over as f32;
-        for s in self.singers.iter_mut().filter(|s| s.hold > 0) {
-            s.shaped = f32::NAN;
-            shape_singer(s, inside, vowel);
-        }
-    }
-
     /// Every note it holds let go now (and one asked for and not yet
     /// begun, at once when it begins): each singer breathes out.
     pub fn let_go(&mut self) {
@@ -2132,6 +2073,7 @@ impl Singers {
         }
     }
 
+    /// One sample.
     pub fn run(&mut self) -> f32 {
         if self.waiting > 0 {
             self.settle();
@@ -2173,7 +2115,6 @@ crate::restore_fields!(Singers {
     count,
     now,
     ids,
-    shaped,
     asked,
     waiting,
     hand,
