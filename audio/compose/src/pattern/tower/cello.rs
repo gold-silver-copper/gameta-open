@@ -94,8 +94,8 @@ impl Voice for PerformedCello {
                 "age" => part.turns.age = line,
                 // (A body does not grow while it sounds.)
                 "box" => part.turns.body[0] = line.first().map_or(0.0, |p| p.1),
-                "bridge" => part.turns.body[1] = line.first().map_or(0.0, |p| p.1),
-                "wood" => part.turns.body[2] = line.first().map_or(0.0, |p| p.1),
+                "box-bright" => part.turns.body[1] = line.first().map_or(0.0, |p| p.1),
+                "box-ring" => part.turns.body[2] = line.first().map_or(0.0, |p| p.1),
                 "slide" => {
                     let mut asks = part.asks.to_vec();
                     for (a, n) in asks.iter_mut().zip(&self.notes) {
