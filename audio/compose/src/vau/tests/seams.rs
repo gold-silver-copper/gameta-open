@@ -1724,3 +1724,27 @@ fn brought_3() {
 fn brought_4() {
     brought(3)
 }
+
+/// The song this began with, and its neighbours: who is brought down, and whether all are in reach then.
+#[test]
+fn control_gaze() {
+    for n in 93_040..93_140 {
+        let text = page_as("breakcore", "gaze", n).unwrap();
+        crate::vau::seam::DOWN.with(|d| d.borrow_mut().clear());
+        song("page", &text, shelf).unwrap();
+        let own = crate::vau::seam::DOWN.with(|d| d.borrow().clone());
+        if !own.is_empty() || n == 93_050 {
+            let p = piece_of("breakcore", n, text.clone()).unwrap();
+            let out = super::growing::every_part_is_in_reach(&p);
+            let held: Vec<&str> = text
+                .lines()
+                .filter(|l| l.contains("sound-of-held ("))
+                .collect();
+            println!(
+                "CONTROL|{n}|{}|out of reach: {out:?}|{held:?}",
+                own.join(", ")
+            );
+        }
+    }
+    panic!("counted");
+}
