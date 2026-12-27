@@ -4,11 +4,6 @@
 use super::*;
 use crate::tines::{KEYS, PLACES, Press, RANGE, Setup, Tines, Tremolo};
 
-/// From `from` to `to` seconds of `x` at [`RATE`].
-fn part(x: &[f32], from: f32, to: f32) -> &[f32] {
-    &x[(from * RATE) as usize..((to * RATE) as usize).min(x.len())]
-}
-
 /// A setup whose keys are all voiced and tuned alike, with no tremolo.
 const EVEN: Setup = Setup {
     age: 0.0,

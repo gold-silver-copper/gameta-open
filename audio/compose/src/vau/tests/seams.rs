@@ -969,7 +969,7 @@ fn told_from_each_other(all: &[Vec<String>]) -> Result<(), String> {
 /// What a seam gives anybody to play is on the chords that stand there, before its
 /// line and after it: a note of the hands or the low end is in them for as long as
 /// it sounds, a long one that is sung as it is struck. (One only held longer is
-/// asked from where it would have ended; who sings may hang.)
+/// asked from the line on; who sings may hang.)
 fn seams_are_on_the_chords(text: &str, books: fn(&str) -> Option<String>) -> Result<(), String> {
     let of = |text: &str| super::super::as_written("page", text, books).map_err(|e| e.to_string());
     let (s, plain) = (of(text)?, of(&without(text, None).0)?);
@@ -997,7 +997,9 @@ fn seams_are_on_the_chords(text: &str, books: fn(&str) -> Option<String>) -> Res
         let own = same.filter(|h| h.3 <= at + 1e-6 && h.4 > at);
         let own = own.map(|h| h.4).reduce(f64::max);
         let sings = SINGERS.contains(&who.as_str());
-        let from = own.unwrap_or(at);
+        // (A stroke of the scene before may ring to its line.)
+        let over = |o: f64| lines.iter().copied().find(|l| *l > o - 1e-6 && *l < end);
+        let from = own.map_or(at, |o| over(o).unwrap_or(o));
         let passes = e.len < Q::ratio::<1, 4>() || !super::super::ground::Ground::leans(e.at, &e);
         if from > end - 0.03 || sings && (own.is_some() || passes) {
             continue;

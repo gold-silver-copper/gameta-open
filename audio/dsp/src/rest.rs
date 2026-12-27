@@ -45,6 +45,13 @@ pub fn kept<T: Rests>(state: T) -> T {
     state.over(SOUND)
 }
 
+/// `x` where it is about to be squared: nothing once its square would be next
+/// to nothing.
+#[inline]
+pub fn squarable<T: Rests>(x: T) -> T {
+    x.over(LEVEL)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -60,6 +67,10 @@ mod tests {
             assert!(sound == 0.0 || sound.is_normal());
         }
         assert!(level == 0.0 && wide == 0.0 && sound == 0.0);
+        for down in 0..380 {
+            let x = squarable(10f32.powf(-0.1 * down as f32));
+            assert!(x == 0.0 || (0.125 * x * x).is_normal(), "{down}: {x:e}");
+        }
         // (-440 dB, and what is no number, pass as they are.)
         for x in [1.0f32, -1e-10, 1e-22] {
             assert_eq!(kept(x).to_bits(), x.to_bits());

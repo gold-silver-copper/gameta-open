@@ -59,7 +59,6 @@
 //! strings' coupling, the loudness by register. Not in the model: the
 //! key's own noise, the frame, the lid, the room.
 
-use crate::hz;
 use crate::modal::Modal;
 use crate::noise::White;
 use crate::pan::equal_power;
@@ -67,6 +66,7 @@ use crate::ring::Ring;
 use crate::string::KsString;
 use crate::tines::along;
 use crate::tube::{own, pole};
+use crate::{held, hz};
 
 /// The keys: A0 to C8 (MIDI).
 pub const RANGE: (f32, f32) = (21.0, 108.0);
@@ -170,10 +170,8 @@ const KEEPS: f32 = 0.12;
 /// Where along the string the hammer lands, and how many times nearer the
 /// end or the middle it can be set to.
 const PLACE: (f32, f32) = (0.122, 2.2);
-/// Seconds a damped string rings: the bass dampers, the top ones, and a
-/// hand letting go of everything at once.
+/// Seconds a damped string rings: the bass dampers and the top ones.
 const DAMPED: (f32, f32) = (0.45, 0.15);
-const HUSHED: f32 = 0.03;
 /// The longest a staccato key stays down (seconds), and how much faster
 /// its damper takes the note.
 const STACCATO: (f32, f32) = (0.09, 0.6);
@@ -306,15 +304,6 @@ const THUMP: (f32, f32, f32) = (4.5, 220.0, 0.012);
 /// The whole instrument's loudness.
 const GAIN: f32 = 0.0102;
 
-/// What a key asked of [`Piano::play`] came to.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Pressed {
-    /// Not played: no key was touched.
-    Refused,
-    /// Struck: on a key another owner held down (`from_held`) or not.
-    Took { from_held: bool },
-}
-
 /// How a key is played.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Touch {
@@ -356,15 +345,12 @@ impl Blow {
     };
 
     fn held(self) -> Blow {
-        let to = |x: f32, lo: f32, hi: f32, or: f32| {
-            if x.is_finite() { x.clamp(lo, hi) } else { or }
-        };
         Blow {
-            hammer: to(self.hammer, 0.25, 4.0, 1.0),
-            place: to(self.place, -1.0, 1.0, 0.0),
-            mute: to(self.mute, 0.0, 1.0, 0.0),
-            spread: to(self.spread, 0.0, 8.0, 1.0),
-            age: to(self.age, -1.0, 1.0, 0.0),
+            hammer: held(self.hammer, 0.25, 4.0, 1.0),
+            place: held(self.place, -1.0, 1.0, 0.0),
+            mute: held(self.mute, 0.0, 1.0, 0.0),
+            spread: held(self.spread, 0.0, 8.0, 1.0),
+            age: held(self.age, -1.0, 1.0, 0.0),
         }
     }
 }
@@ -394,15 +380,12 @@ impl Stand {
     };
 
     fn held(self) -> Stand {
-        let to = |x: f32, lo: f32, hi: f32, or: f32| {
-            if x.is_finite() { x.clamp(lo, hi) } else { or }
-        };
         Stand {
-            pedal: to(self.pedal, 0.0, 1.0, 0.0),
-            ring: to(self.ring, 0.05, 2.0, 1.0),
-            release: to(self.release, 0.25, 16.0, 1.0),
-            knock: to(self.knock, 0.0, 4.0, 1.0),
-            lid: to(self.lid, 0.0, 1.0, 1.0),
+            pedal: held(self.pedal, 0.0, 1.0, 0.0),
+            ring: held(self.ring, 0.05, 2.0, 1.0),
+            release: held(self.release, 0.25, 16.0, 1.0),
+            knock: held(self.knock, 0.0, 4.0, 1.0),
+            lid: held(self.lid, 0.0, 1.0, 1.0),
         }
     }
 }
@@ -467,55 +450,56 @@ impl Hammer {
     }
 }
 
-/// A note: its strings, the hammer on them, its damper.
-#[derive(Clone)]
-struct Key {
-    strings: [KsString; STRINGS],
-    /// How many strings it has, how much of the hammer each takes, how
-    /// much of each the board hears, and what of what they bring the
-    /// bridge together it takes from each.
-    count: usize,
-    share: [f32; STRINGS],
-    hear: [f32; STRINGS],
-    /// (As its root: what two strings give each other is the product.)
-    gives: f32,
-    came: [f32; STRINGS],
-    /// How loud the note is voiced for its place on the keys.
-    loud: f32,
-    /// How much of its hammer the wood takes.
-    knocks: f32,
-    /// The note (MIDI), its tuning (Hz) and how long its strings ring
-    /// undamped and damped.
-    note: f32,
-    freq: [f32; STRINGS],
-    rings: f32,
-    damped: f32,
-    /// The name it was played by, how long its key is yet down
-    /// (samples), whether it holds the pedal, whether its damper is on
-    /// its strings, and when it was struck.
-    owner: Option<u64>,
-    hold: u64,
-    pedalled: bool,
-    damper: f32,
-    choked: bool,
-    hammer: Hammer,
-    /// Samples a wave takes to come back from the bridge to the hammer.
-    round: usize,
-    /// The hammer's push, kept to be taken off again as it comes back
-    /// from the string's near end (the comb of the strike's place).
-    comb: Ring<f32>,
-    gap: usize,
-    /// Samples yet that the hammer's push is on its way round.
-    pushing: u32,
-    /// Where it is heard (left, right gains).
-    pan: (f32, f32),
-    level: f32,
-    /// Its note's own level (a factor) and how much brighter or darker its
-    /// strings are than its place on the keys makes them (-1 .. 1).
-    gain: f32,
-    tilt: f32,
-    /// What of it lies under the tilt's corner.
-    dark: f32,
+crate::restored! {
+    /// A note: its strings, the hammer on them, its damper.
+    #[derive(Clone)]
+    struct Key {
+        strings: [KsString; STRINGS],
+        /// How many strings it has, how much of the hammer each takes, how
+        /// much of each the board hears, and what of what they bring the
+        /// bridge together it takes from each.
+        count: usize,
+        share: [f32; STRINGS],
+        hear: [f32; STRINGS],
+        /// (As its root: what two strings give each other is the product.)
+        gives: f32,
+        came: [f32; STRINGS],
+        /// How loud the note is voiced for its place on the keys.
+        loud: f32,
+        /// How much of its hammer the wood takes.
+        knocks: f32,
+        /// The note (MIDI), its tuning (Hz) and how long its strings ring
+        /// undamped and damped.
+        note: f32,
+        freq: [f32; STRINGS],
+        rings: f32,
+        damped: f32,
+        /// The name it was played by, how long its key is yet down
+        /// (samples), whether it holds the pedal, whether its damper is on
+        /// its strings, and when it was struck.
+        owner: Option<u64>,
+        hold: u64,
+        pedalled: bool,
+        damper: f32,
+        hammer: Hammer,
+        /// Samples a wave takes to come back from the bridge to the hammer.
+        round: usize,
+        /// The hammer's push, kept to be taken off again as it comes back
+        /// from the string's near end (the comb of the strike's place).
+        comb: Ring<f32>,
+        gap: usize,
+        /// Samples yet that the hammer's push is on its way round.
+        pushing: u32,
+        /// Where it is heard (left, right gains).
+        pan: (f32, f32),
+        level: f32,
+        /// Its note's own level (a factor) and how much brighter or darker its
+        /// strings are than its place on the keys makes them (-1 .. 1).
+        gain: f32,
+        tilt: f32,
+        /// What of it lies under the tilt's corner.
+        dark: f32,
+    }
 }
 
 impl Key {
@@ -540,7 +524,6 @@ impl Key {
             hold: 0,
             pedalled: false,
             damper: 1.0,
-            choked: false,
             hammer: Hammer::default(),
             round: 1,
             comb: Ring::new(COMB),
@@ -580,41 +563,41 @@ impl Key {
     }
 }
 
-/// A concert grand piano ([`crate::piano`]). Stereo; allocates only in
-/// [`Piano::new`].
-#[derive(Clone)]
-pub struct Piano {
-    rate: f32,
-    keys: Vec<Key>,
-    /// How it is set, and how far the pedal is down now (by hand or by a
-    /// pedalled note).
-    stand: Stand,
-    down: f32,
-    sympathy: Vec<KsString>,
-    sympathy_freq: [f32; SYMPATHY],
-    sympathy_gives: [f32; SYMPATHY],
-    sympathy_came: [f32; SYMPATHY],
-    sympathy_loud: [f32; SYMPATHY],
-    sympathy_damper: f32,
-    sympathy_level: f32,
-    wood: Modal<26>,
-    knock: f32,
-    lid: f32,
-    glide: f32,
-    air: [f32; 2],
-    airy: f32,
-    tilts: f32,
-    board: (Modal<10>, Modal<10>),
-    top: [(f32, f32); 2],
-    direct: f32,
-    shut: f32,
-    steady: [f32; 2],
-    slow: f32,
-    thump: f32,
-    thump_falls: f32,
-    thump_lp: (f32, f32),
-    thump_pole: f32,
-    noise: White,
+crate::restored! {
+    /// A concert grand piano ([`crate::piano`]). Stereo; allocates only in
+    /// [`Piano::new`].
+    #[derive(Clone)]
+    pub struct Piano {
+        rate: f32,
+        keys: Vec<Key>,
+        /// How it is set.
+        stand: Stand,
+        sympathy: Vec<KsString>,
+        sympathy_freq: [f32; SYMPATHY],
+        sympathy_gives: [f32; SYMPATHY],
+        sympathy_came: [f32; SYMPATHY],
+        sympathy_loud: [f32; SYMPATHY],
+        sympathy_damper: f32,
+        sympathy_level: f32,
+        wood: Modal<26>,
+        knock: f32,
+        lid: f32,
+        glide: f32,
+        air: [f32; 2],
+        airy: f32,
+        tilts: f32,
+        board: (Modal<10>, Modal<10>),
+        top: [(f32, f32); 2],
+        direct: f32,
+        shut: f32,
+        steady: [f32; 2],
+        slow: f32,
+        thump: f32,
+        thump_falls: f32,
+        thump_lp: (f32, f32),
+        thump_pole: f32,
+        noise: White,
+    }
 }
 
 impl Piano {
@@ -658,7 +641,6 @@ impl Piano {
             rate,
             keys,
             stand: Stand::PLAIN,
-            down: 0.0,
             sympathy,
             sympathy_freq,
             sympathy_gives,
@@ -694,17 +676,9 @@ impl Piano {
     /// `hold` samples, played as `touch` says, for `owner` (whoever plays
     /// it: the key is theirs, let go by them, [`Piano::let_go`]). Struck
     /// again while it sounds, it is the same strings (and now `owner`'s).
-    /// What happened: refused (a pitch off the keys, a velocity of
-    /// nothing: no key is touched), or struck, taking a key another owner
-    /// held down or not.
-    pub fn play(
-        &mut self,
-        touch: Touch,
-        hz: f32,
-        vel: f32,
-        hold: u64,
-        owner: Option<u64>,
-    ) -> Pressed {
+    /// False where it is refused (a pitch off the keys, a velocity of
+    /// nothing: no key is touched).
+    pub fn play(&mut self, touch: Touch, hz: f32, vel: f32, hold: u64, owner: Option<u64>) -> bool {
         self.play_with(touch, hz, vel, hold, owner, Blow::PLAIN)
     }
 
@@ -717,27 +691,25 @@ impl Piano {
         hold: u64,
         owner: Option<u64>,
         blow: Blow,
-    ) -> Pressed {
+    ) -> bool {
         let blow = blow.held();
         let stand = self.stand;
         let note = 69.0 + 12.0 * (hz / 440.0).log2();
         if !(note.is_finite() && (RANGE.0 - 0.01..=RANGE.1 + 0.01).contains(&note)) {
-            return Pressed::Refused;
+            return false;
         }
         let vel = crate::unit(vel);
         if vel <= 0.0 {
-            return Pressed::Refused;
+            return false;
         }
         let rate = self.rate;
         let Some(k) = self.key_for(note) else {
-            return Pressed::Refused;
+            return false;
         };
         let Some(key) = self.keys.get_mut(k) else {
-            return Pressed::Refused;
+            return false;
         };
         let same = key.count > 0 && (key.note - note).abs() < 0.01;
-        // (A key another note holds down, taken for this one.)
-        let took = !same && key.hold > 0 && key.sounds();
         if !same {
             for string in &mut key.strings {
                 string.silence();
@@ -794,7 +766,6 @@ impl Piano {
         key.damped =
             (DAMPED.0 + (DAMPED.1 - DAMPED.0) * at) * if staccato { STACCATO.1 } else { 1.0 };
         key.damper = 0.0;
-        key.choked = false;
         key.sets(&stand);
         // The hammer: shifted by the soft pedal onto softer felt, and off a
         // three-string note's first string.
@@ -854,7 +825,7 @@ impl Piano {
         key.level = key.level.max(STILL * 2.0);
         // The key on its bed: a hard stroke knocks.
         self.thump += THUMP.0 * vel * vel * vel;
-        Pressed::Took { from_held: took }
+        true
     }
 
     /// Every key held down by an owner, given its owner's own level (a
@@ -881,13 +852,8 @@ impl Piano {
     }
 
     fn shade(k: &mut Key, gain: f32, tilt: f32) {
-        k.gain = if gain.is_finite() { gain.max(0.0) } else { 1.0 };
-        let tilt = if tilt.is_finite() {
-            tilt.clamp(-1.0, 1.0)
-        } else {
-            0.0
-        };
-        k.tilt = tilt;
+        k.gain = held(gain, 0.0, f32::MAX, 1.0);
+        k.tilt = held(tilt, -1.0, 1.0, 0.0);
     }
 
     /// The key a note is played on: the one that sounds that note (its
@@ -903,16 +869,11 @@ impl Piano {
         same.or_else(free).or_else(up).or_else(any).map(|(k, _)| k)
     }
 
-    /// Whether `owner` still has a key held down.
-    pub fn holds(&self, owner: u64) -> bool {
-        self.keys
-            .iter()
-            .any(|k| k.owner == Some(owner) && k.hold > 0)
-    }
-
-    /// Whether any key is held down by an owner.
-    pub fn held(&self) -> bool {
-        self.keys.iter().any(|k| k.owner.is_some() && k.hold > 0)
+    /// Whether nothing rings, no key is held and no pedal down.
+    pub fn quiet(&self) -> bool {
+        self.stand.pedal == 0.0
+            && self.level() < 1e-6
+            && !self.keys.iter().any(|k| k.owner.is_some() && k.hold > 0)
     }
 
     /// `owner`'s key comes up (if it still has one: a key taken by another
@@ -943,36 +904,12 @@ impl Piano {
         let stand = stand.held();
         let was = std::mem::replace(&mut self.stand, stand);
         if (was.ring, was.release) != (stand.ring, stand.release) {
-            for key in self.keys.iter_mut().filter(|k| k.count > 0 && !k.choked) {
+            for key in self.keys.iter_mut().filter(|k| k.count > 0) {
                 key.sets(&stand);
             }
             // (Set again where they are heard next.)
             self.sympathy_damper = -1.0;
         }
-    }
-
-    /// Every key and the pedal let go, and every string damped at once.
-    pub fn choke(&mut self) {
-        self.stand.pedal = 0.0;
-        self.down = 0.0;
-        self.thump = 0.0;
-        for k in &mut self.keys {
-            k.hold = 0;
-            k.pedalled = false;
-            k.pushing = 0;
-            k.hammer.left = 0;
-            k.comb.clear();
-            k.damper = 1.0;
-            k.choked = true;
-            for s in k.strings.iter_mut().take(k.count) {
-                s.damp(HUSHED);
-            }
-        }
-        for s in &mut self.sympathy {
-            s.damp(HUSHED);
-        }
-        self.sympathy_damper = 1.0;
-        self.wood.silence();
     }
 
     /// How loud it rings now (its strings' peak).
@@ -987,7 +924,6 @@ impl Piano {
     pub fn run(&mut self) -> (f32, f32) {
         let pedalled = self.keys.iter().any(|k| k.pedalled && k.hold > 0);
         let down = if pedalled { 1.0 } else { self.stand.pedal };
-        self.down = down;
         let (mut left, mut right) = (0.0f32, 0.0f32);
         // What every string brings the bridge.
         let mut bridge = 0.0f32;
@@ -997,7 +933,6 @@ impl Piano {
             // holding the sustain pedal until its written hold expires.)
             if !key.sounds() {
                 key.count = 0;
-                key.choked = false;
                 if key.pedalled && key.hold > 0 {
                     key.hold -= 1;
                 } else {
@@ -1006,15 +941,12 @@ impl Piano {
                 continue;
             }
             // The key: down, or up with its damper on its strings unless
-            // the pedal lifts it (or the note has none). A choked key stays
-            // hushed even above UNDAMPED.
+            // the pedal lifts it (or the note has none).
             if key.hold > 0 {
                 key.hold -= 1;
             }
-            if !key.choked {
-                let free = key.hold > 0 || key.note >= UNDAMPED;
-                key.damp(if free { 0.0 } else { 1.0 - down }, &self.stand);
-            }
+            let free = key.hold > 0 || key.note >= UNDAMPED;
+            key.damp(if free { 0.0 } else { 1.0 - down }, &self.stand);
             let at = key.note - SYMPATHY_LOW;
             if (0.0..SYMPATHY as f32 - 0.5).contains(&at) {
                 struck |= 1 << at.round() as u32;
@@ -1162,27 +1094,6 @@ impl Piano {
             *o = GAIN * (*o - *air);
         }
         let [l, r] = out;
-        if !(l.is_finite() && r.is_finite()) {
-            self.choke();
-            for k in &mut self.keys {
-                for s in &mut k.strings {
-                    s.silence();
-                }
-                k.count = 0;
-                k.level = 0.0;
-            }
-            for s in &mut self.sympathy {
-                s.silence();
-            }
-            self.sympathy_level = 0.0;
-            self.thump_lp = (0.0, 0.0);
-            self.top = [(0.0, 0.0); 2];
-            (self.steady, self.air) = ([0.0; 2], [0.0; 2]);
-            self.wood.silence();
-            self.board.0.silence();
-            self.board.1.silence();
-            return (0.0, 0.0);
-        }
         (l, r)
     }
 }
@@ -1228,64 +1139,4 @@ fn bright(note: f32) -> f32 {
 fn voiced(note: f32) -> f32 {
     along(&VOICED, note) as f32
 }
-crate::restore_fields!(Piano {
-    rate,
-    keys,
-    stand,
-    down,
-    sympathy,
-    sympathy_freq,
-    sympathy_gives,
-    sympathy_came,
-    sympathy_loud,
-    sympathy_damper,
-    sympathy_level,
-    wood,
-    knock,
-    lid,
-    glide,
-    air,
-    airy,
-    tilts,
-    board,
-    top,
-    direct,
-    shut,
-    steady,
-    slow,
-    thump,
-    thump_falls,
-    thump_lp,
-    thump_pole,
-    noise
-});
-crate::restore_fields!(Key {
-    strings,
-    count,
-    share,
-    hear,
-    gives,
-    came,
-    loud,
-    knocks,
-    note,
-    freq,
-    rings,
-    damped,
-    owner,
-    hold,
-    pedalled,
-    damper,
-    choked,
-    hammer,
-    round,
-    comb,
-    gap,
-    pushing,
-    pan,
-    level,
-    gain,
-    tilt,
-    dark
-});
 crate::restore_copy!(Hammer, Stand);

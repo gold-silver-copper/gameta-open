@@ -31,7 +31,22 @@ use super::span;
 
 use super::span_level as level;
 
-fn cents(x: &[f32], near: f32) -> f32 { super::cents_within(x, near, 0.75, 1.33) }
+fn cents(x: &[f32], near: f32) -> f32 {
+    super::cents_within(x, near, 0.75, 1.33)
+}
+
+/// A held note of a player who neither drifts nor hisses: what is left
+/// is the instrument's own.
+fn still(patch: BrassPatch, n: f32, vel: f32, seconds: f32) -> Vec<f32> {
+    let mut b = Brass::new(R, patch, 7);
+    b.turn(BrassTurns {
+        unsteady: 0.0,
+        air: 0.0,
+        ..BrassTurns::default()
+    });
+    b.play(Breath::Long, hz(n), vel, (seconds * R) as u64);
+    take((seconds * R) as usize, || b.run())
+}
 
 /// The notes of a patch's range, every `step`th.
 fn notes(patch: &BrassPatch, step: usize) -> impl Iterator<Item = f32> {
@@ -75,8 +90,14 @@ fn the_four_sizes_have_their_tubes_and_their_ranges() {
 #[test]
 fn the_bell_sends_long_waves_back_and_lets_short_ones_out() {
     for (name, patch) in FAMILY {
-        let b = Brass::new(R, patch, 1);
-        let taps = b.bell();
+        // (With no hand in it: a horn player's own sends more back.)
+        let mut b = Brass::new(R, patch, 1);
+        b.turn(BrassTurns {
+            hand: -1.0,
+            ..BrassTurns::default()
+        });
+        let _ = take((0.1 * R) as usize, || b.run());
+        let [taps, gone] = b.bell();
         // What it sends back of a sine of `f` Hz.
         let back = |f: f32| {
             let (mut re, mut im) = (0.0f32, 0.0f32);
@@ -102,14 +123,14 @@ fn the_bell_sends_long_waves_back_and_lets_short_ones_out() {
         // 3 kHz than of 60 Hz.
         let out = |f: f32| {
             let (mut re, mut im) = (0.0f32, 0.0f32);
-            for (i, t) in b.lets_out().iter().enumerate() {
+            for (i, t) in gone.iter().enumerate() {
                 let w = std::f32::consts::TAU * f * i as f32 / R;
                 re += t * w.cos();
                 im += t * w.sin();
             }
             re.hypot(im)
         };
-        let still: f32 = b.lets_out().iter().sum();
+        let still: f32 = gone.iter().sum();
         assert!(
             still.abs() < 0.05,
             "{name}: {still} of a standing pressure gets out"
@@ -189,11 +210,12 @@ fn a_note_is_its_tubes_harmonics() {
     for (name, patch) in FAMILY {
         let (low, top) = patch.range();
         for n in [low + 3.0, (low + top) / 2.0, top - 3.0] {
-            let x = note(patch, Breath::Long, n.round(), 0.7, 1.0, 1.0);
+            let x = still(patch, n.round(), 0.7, 1.0);
             let s = span(&x, 0.5, 1.0);
             let f = loudest(s, R, hz(n.round()) * 0.97, hz(n.round()) * 1.03);
-            // All but a hundredth of it (the hiss of the breath) is at
-            // whole multiples of the note.
+            // Played dead still and without air, all but three hundredths of
+            // it (the ear still settles the pitch by a hair) is at whole
+            // multiples of the note.
             let count = ((0.45 * R / f) as usize).min(60);
             let harmonics: f32 = (1..=count)
                 .map(|k| 0.5 * tone(s, R, f * k as f32).powi(2))
@@ -236,13 +258,22 @@ fn louder_is_louder_and_brighter_and_soft_is_still_heard() {
             let levels = [0.05, 0.35, 0.7, 1.0].map(at);
             for pair in levels.windows(2) {
                 assert!(pair[1].0 > pair[0].0 + 0.2, "{name} note {n}: {levels:?}");
-                assert!(pair[1].1 > pair[0].1, "{name} note {n}: {levels:?}");
+                // (Blown hard a trumpet is at its brightest before it is at
+                // its loudest: recorded, 1343 Hz at mf and 1361 at ff.)
+                assert!(pair[1].1 > 0.98 * pair[0].1, "{name} note {n}: {levels:?}");
             }
             let (soft, hard) = (levels[0], levels[3]);
             // The middle of the hardest note's power lies a quarter
             // higher up its harmonics than the softest's, and it is no
             // more than 16 dB louder: the softest is plainly heard.
-            assert!(hard.1 > 1.25 * soft.1, "{name} note {n}: {levels:?}");
+            // (Recorded, from pp to ff: a trumpet's by 1.15 to 1.26, a horn's
+            // high up by 1.28, lower by more.)
+            let more = match name {
+                "trumpet" => 1.15,
+                "horn" => 1.2,
+                _ => 1.25,
+            };
+            assert!(hard.1 > more * soft.1, "{name} note {n}: {levels:?}");
             assert!(hard.0 - soft.0 < 16.0, "{name} note {n}: {levels:?}");
         }
         // At the bottom of its range, louder is louder and no duller.
@@ -460,7 +491,8 @@ fn a_note_played_again_is_tongued_again() {
         // What is heard dips and comes back to where it was, and it
         // is one player: no louder than the note was.
         let (was, back) = (level(&first, 0.3, 0.5), level(&again, 0.4, 0.6));
-        let dip = (0..6).map(|k| level(&again, k as f32 * 0.005, k as f32 * 0.005 + 0.01));
+        // (Over 80 ms: down a tuba's tube the gap itself takes 16 to come out.)
+        let dip = (0..14).map(|k| level(&again, k as f32 * 0.005, k as f32 * 0.005 + 0.01));
         let dip = dip.fold(f32::MAX, f32::min);
         assert!(dip < was - 3.0, "{name}: {was} dB dips only to {dip} dB");
         assert!((back - was).abs() < 1.5, "{name}: {was} dB, then {back} dB");
@@ -605,8 +637,10 @@ fn what_is_heard_is_what_the_bell_lets_out() {
     for (name, patch) in FAMILY {
         let low = patch.range().0;
         for (n, vel) in [(low + 1.0, 1.0), (low + 12.0, 1.0), (low + 12.0, 0.3)] {
-            let x = note(patch, Breath::Long, n, vel, 1.5, 1.5);
-            let s = span(&x, 0.5, 1.5);
+            let x = still(patch, n, vel, 3.5);
+            // (Once the ear has settled: a pitch still moving by a hair is
+            // no whole multiple of itself.)
+            let s = span(&x, 2.5, 3.5);
             let f = loudest(s, R, hz(n) * 0.97, hz(n) * 1.03);
             let whole = rms(s);
             assert!(
@@ -735,5 +769,382 @@ fn pp_to_ff_brings_up_the_upper_partials() {
             up > 6.0 && hard > 1.4 * soft,
             "{name} {n}: over 1.5 kHz {up:+} dB, the middle {soft} to {hard} Hz"
         );
+    }
+}
+
+/// A held note with the player doing `turns` from its start.
+fn turned(patch: BrassPatch, n: f32, vel: f32, turns: BrassTurns, seconds: f32) -> Vec<f32> {
+    let mut b = Brass::new(R, patch, 7);
+    b.turn(turns);
+    // (The hand is where it is asked before the note.)
+    let _ = take((0.1 * R) as usize, || b.run());
+    b.play(Breath::Long, hz(n), vel, (seconds * R) as u64);
+    take((seconds * R) as usize, || b.run())
+}
+
+/// How much of a sine of `f` Hz the bell sends back with the player doing
+/// `turns`.
+fn sent_back(patch: BrassPatch, turns: BrassTurns, f: f32) -> f32 {
+    let mut b = Brass::new(R, patch, 1);
+    b.turn(turns);
+    let _ = take((0.1 * R) as usize, || b.run());
+    let [taps, _] = b.bell();
+    let (mut re, mut im) = (0.0f32, 0.0f32);
+    for (i, t) in taps.iter().enumerate() {
+        let w = std::f32::consts::TAU * f * i as f32 / R;
+        re += t * w.cos();
+        im += t * w.sin();
+    }
+    re.hypot(im)
+}
+
+/// Dell and others 2010, after Backus: with no hand in its bell a horn's
+/// resonances over 450 Hz are far weaker and over 750 Hz gone; with a hand
+/// there they go on. And nothing that stands in a bell sends back more than
+/// reaches it.
+#[test]
+fn a_hand_in_the_horns_bell_keeps_its_high_resonances() {
+    let with = |hand: f32| BrassTurns {
+        hand,
+        ..BrassTurns::default()
+    };
+    for (f, more) in [(600.0, 1.05), (750.0, 1.1), (900.0, 1.15)] {
+        let (out, own, shut) = (
+            sent_back(BrassPatch::HORN, with(-1.0), f),
+            sent_back(BrassPatch::HORN, with(0.0), f),
+            sent_back(BrassPatch::HORN, with(1.0), f),
+        );
+        assert!(
+            own > more * out && shut > 0.95 * own,
+            "{f} Hz: {out} with no hand, {own} with one, {shut} stopped"
+        );
+    }
+    for (name, patch) in FAMILY {
+        for hand in [-1.0, 0.0, 0.5, 1.0] {
+            for (mute, cup, harmon) in [
+                (0.0, 0.0, 0.0),
+                (1.0, 0.0, 0.0),
+                (0.0, 1.0, 0.0),
+                (0.0, 0.0, 1.0),
+                (0.5, 0.5, 0.5),
+            ] {
+                let turns = BrassTurns {
+                    hand,
+                    mute,
+                    cup,
+                    harmon,
+                    ..BrassTurns::default()
+                };
+                for f in [50.0, 120.0, 300.0, 700.0, 1500.0, 4000.0] {
+                    let back = sent_back(patch, turns, f);
+                    assert!(back < 1.01, "{name} {turns:?}: {back} of {f} Hz comes back");
+                }
+            }
+        }
+    }
+}
+
+/// Every turn at either end is heard, stays a sound, and is still the note
+/// where the pitch is not what it changes.
+#[test]
+fn what_a_player_turns_is_heard_and_stays_a_sound() {
+    let own = BrassTurns::default();
+    for (name, patch) in FAMILY {
+        let (low, top) = patch.range();
+        let n = ((low + top) / 2.0).round();
+        let plain = turned(patch, n, 0.7, own, 1.0);
+        let turns = [
+            ("mute", BrassTurns { mute: 1.0, ..own }),
+            ("cup", BrassTurns { cup: 1.0, ..own }),
+            ("harmon", BrassTurns { harmon: 1.0, ..own }),
+            ("hand", BrassTurns { hand: 1.0, ..own }),
+            ("away", BrassTurns { away: 1.0, ..own }),
+            ("air", BrassTurns { air: 6.0, ..own }),
+            (
+                "unsteady",
+                BrassTurns {
+                    unsteady: 4.0,
+                    ..own
+                },
+            ),
+            (
+                "flutter",
+                BrassTurns {
+                    flutter: 1.0,
+                    ..own
+                },
+            ),
+            ("growl", BrassTurns { growl: 1.0, ..own }),
+            ("sing", BrassTurns { sing: 1.0, ..own }),
+            ("tongue", BrassTurns { tongue: 0.0, ..own }),
+            ("tongue 2", BrassTurns { tongue: 2.0, ..own }),
+        ];
+        for (what, turns) in turns {
+            let x = turned(patch, n, 0.7, turns, 1.0);
+            assert_finite(&x);
+            assert!(peak(&x) < 2.0, "{name} {what}: peak {}", peak(&x));
+            let heard = level(&x, 0.5, 1.0);
+            let was = level(&plain, 0.5, 1.0);
+            assert!(heard > was - 40.0, "{name} {what}: {heard} dB from {was}");
+            let other: Vec<f32> = x.iter().zip(&plain).map(|(a, b)| a - b).collect();
+            assert!(
+                level(&other, 0.0, 1.0) > was - 30.0,
+                "{name} {what}: nothing of it is heard"
+            );
+            if !matches!(what, "flutter" | "growl" | "sing" | "hand") {
+                let off = cents(span(&x, 0.5, 1.0), hz(n));
+                assert!(off.abs() < 30.0, "{name} {what}: {off} cents off");
+            }
+        }
+    }
+}
+
+/// Measured on a trombone sung into (Velut and others 2016): tones appear
+/// that neither the lips nor the voice makes, at their sum and difference.
+#[test]
+fn a_voice_sung_into_it_makes_tones_of_its_own_with_the_note() {
+    let n = 53.0;
+    let own = BrassTurns::default();
+    let plain = turned(BrassPatch::TROMBONE, n, 0.7, own, 1.5);
+    let sung = turned(
+        BrassPatch::TROMBONE,
+        n,
+        0.7,
+        BrassTurns { sing: 1.0, ..own },
+        1.5,
+    );
+    let f = hz(n);
+    // (A fifth over the note: half the note, once and a half, two and a half.)
+    let voice = 2f32.powf(7.0 / 12.0) * f;
+    for between in [voice - f, voice, voice + f] {
+        // (Tapered at both ends, or the note itself, a hundred times as
+        // strong, spills over what lies beside it.)
+        let near = |x: &[f32]| {
+            let held = span(x, 0.5, 1.5);
+            let turn = std::f32::consts::TAU / held.len() as f32;
+            let x: Vec<f32> = (held.iter().enumerate())
+                .map(|(i, v)| v * (1.0 - (turn * i as f32).cos()))
+                .collect();
+            tone(&x, R, loudest(&x, R, between * 0.98, between * 1.02))
+        };
+        assert!(
+            near(&sung) > 4.0 * near(&plain),
+            "{between} Hz: {} sung, {} not",
+            near(&sung),
+            near(&plain)
+        );
+    }
+}
+
+/// A slide goes through every pitch between two notes on one resonance: no
+/// step in it, the breath never stopping.
+#[test]
+fn a_trombones_slide_goes_through_what_lies_between() {
+    let (from, to) = (hz(46.0), hz(50.0));
+    let mut b = Brass::new(R, BrassPatch::TROMBONE, 7);
+    b.turn(BrassTurns {
+        slide: 0.6,
+        ..BrassTurns::default()
+    });
+    b.play(Breath::Long, to, 0.7, (2.0 * R) as u64);
+    let _ = take((0.6 * R) as usize, || b.run());
+    b.play(Breath::Slur, from, 0.7, (2.0 * R) as u64);
+    let x = take((1.2 * R) as usize, || b.run());
+    let pitches: Vec<f32> = (0..7)
+        .map(|k| {
+            let at = 0.02 + k as f32 * 0.1;
+            let s = span(&x, at, at + 0.09);
+            let near = loudest(s, R, 1.9 * from, 2.1 * to) / 2.0;
+            12.0 * (near / from).log2()
+        })
+        .collect();
+    assert!(
+        pitches
+            .windows(2)
+            .all(|p| p[1] < p[0] + 0.3 && p[0] - p[1] < 1.6),
+        "semitones over the note it goes to: {pitches:?}"
+    );
+    assert!(cents(span(&x, 0.9, 1.2), from).abs() < 12.0);
+}
+
+/// Vibrato asked for rocks any note, begun with it or held already, as
+/// quick as is asked; none asked, a plain note does not rock.
+#[test]
+fn vibrato_asked_for_rocks_a_plain_note() {
+    // How much of the pitch's wander is at `speed`, in cents: the pitch
+    // every 20 ms, over two seconds.
+    let rocks = |x: &[f32], f: f32, speed: f32| {
+        let pitches: Vec<f32> = (0..100)
+            .map(|k| {
+                let at = 1.0 + k as f32 * 0.02;
+                let s = span(x, at, at + 0.06);
+                1200.0 * (loudest(s, R, f * 2.0 * 0.96, f * 2.0 * 1.04) / (2.0 * f)).log2()
+            })
+            .collect();
+        let middle = mean(&pitches);
+        let about: Vec<f32> = pitches.iter().map(|p| p - middle).collect();
+        tone(&about, 50.0, speed)
+    };
+    for (name, patch) in FAMILY {
+        let (low, top) = patch.range();
+        let n = ((low + top) / 2.0).round();
+        let play = |vibrato: f32, rock: f32| {
+            let mut b = Brass::new(R, patch, 7);
+            b.turn(BrassTurns {
+                rock,
+                unsteady: 0.0,
+                ..BrassTurns::default()
+            });
+            b.play(Breath::Long, hz(n), 0.6, (3.1 * R) as u64);
+            // (Asked half a second into the note.)
+            let mut x = take((0.5 * R) as usize, || b.run());
+            b.express(1.0, 0.0, vibrato, 1.0);
+            x.extend(take((2.6 * R) as usize, || b.run()));
+            x
+        };
+        let near = |x: &[f32], hertz: f32| {
+            (-4..=4)
+                .map(|k| rocks(x, hz(n), hertz * (1.0 + k as f32 * 0.02)))
+                .fold(0.0, f32::max)
+        };
+        let (still, wide, quick) = (play(1.0, 1.0), play(4.0, 1.0), play(4.0, 1.5));
+        assert!(
+            near(&wide, 5.0) > 10.0 && near(&wide, 5.0) > 6.0 * near(&still, 5.0),
+            "{name}: {} cents asked, {} not",
+            near(&wide, 5.0),
+            near(&still, 5.0)
+        );
+        assert!(
+            near(&quick, 7.5) > 2.0 * near(&quick, 5.0),
+            "{name}: half as quick again, {} cents at 7.5 a second, {} at 5",
+            near(&quick, 7.5),
+            near(&quick, 5.0)
+        );
+    }
+}
+
+/// As recorded: of Iowa's horn, 32 notes each, 0.4 to 6 hundredths of the
+/// power lie over 1 kHz played mf (the middle note 1.7), 2 to 21 played ff
+/// (the middle one 7). Ours is held to that band, so it cannot drift back to
+/// the bright horn it was (over 20 hundredths at mf).
+#[test]
+fn a_horn_is_dark_until_it_is_blown_hard() {
+    let over = |n: f32, vel: f32| {
+        let x = note(BrassPatch::HORN, Breath::Long, n, vel, 1.5, 1.5);
+        spectrum(span(&x, 0.5, 1.25), R, 1000.0).1
+    };
+    let read = [42.0, 47.0, 52.0, 57.0, 62.0, 67.0].map(|n| (n, over(n, 0.5), over(n, 1.0)));
+    println!("{read:?}");
+    for (n, middling, hard) in read {
+        assert!(
+            middling < 0.09 && hard < 0.25 && hard > middling,
+            "note {n}: {middling} of it over 1 kHz, {hard} blown hard"
+        );
+    }
+    let middle = |mut x: [f32; 6]| {
+        x.sort_by(f32::total_cmp);
+        0.5 * (x[2] + x[3])
+    };
+    let (middling, hard) = (middle(read.map(|r| r.1)), middle(read.map(|r| r.2)));
+    assert!(
+        (0.004..0.05).contains(&middling) && (0.02..0.21).contains(&hard),
+        "the middle notes: {middling} over 1 kHz, {hard} blown hard"
+    );
+}
+
+/// A mute mutes: every note a little at the least (it takes more of one than
+/// of another), and all of them together plainly. One taken out of the bell
+/// in a held note leaves that note, in tune and near as loud: the player
+/// follows with tube and lips.
+#[test]
+fn a_mute_is_softer_and_comes_out_again() {
+    let own = BrassTurns::default();
+    for (name, patch) in FAMILY {
+        let (low, top) = patch.range();
+        let mut taken = [0.0f32; 3];
+        for n in [low + 7.0, ((low + top) / 2.0).round(), top - 6.0] {
+            let open = level(&turned(patch, n, 0.6, own, 1.0), 0.5, 1.0);
+            for (which, (what, turns)) in [
+                ("mute", BrassTurns { mute: 1.0, ..own }),
+                ("cup", BrassTurns { cup: 1.0, ..own }),
+                ("harmon", BrassTurns { harmon: 1.0, ..own }),
+            ]
+            .into_iter()
+            .enumerate()
+            {
+                let mut b = Brass::new(R, patch, 7);
+                b.turn(turns);
+                let _ = take((0.1 * R) as usize, || b.run());
+                b.play(Breath::Long, hz(n), 0.6, (3.0 * R) as u64);
+                let muted = level(&take(R as usize, || b.run()), 0.5, 1.0);
+                if let Some(taken) = taken.get_mut(which) {
+                    *taken += (open - muted) / 3.0;
+                }
+                assert!(
+                    muted < open - 1.0,
+                    "{name} note {n}: {open} dB open, {muted} dB with a {what}"
+                );
+                b.turn(own);
+                let x = take((1.5 * R) as usize, || b.run());
+                let after = level(&x, 1.0, 1.5);
+                let off = cents(span(&x, 1.0, 1.5), hz(n));
+                assert!(
+                    (after - open).abs() < 2.5 && off.abs() < 10.0,
+                    "{name} note {n}: {open} dB open, {after} dB with the {what} out again, {off} cents off"
+                );
+            }
+        }
+        println!("{name}: straight, cup and harmon take {taken:?} dB");
+        assert!(taken.iter().all(|t| *t > 3.0), "{name}: {taken:?}");
+    }
+}
+
+/// A mute or a hand anywhere on its way in leaves a note a note: it speaks, in
+/// tune, softer than the open one by no more than would lose it.
+#[test]
+fn a_mute_half_in_leaves_every_note() {
+    // (A player who does not drift: what is read is the note's own.)
+    let own = BrassTurns {
+        unsteady: 0.0,
+        ..BrassTurns::default()
+    };
+    for (name, patch) in FAMILY {
+        for n in notes(&patch, 5) {
+            let open = level(&turned(patch, n, 0.6, own, 0.8), 0.4, 0.8);
+            for x in [0.25, 0.5, 0.75, 1.0] {
+                for (what, turns) in [
+                    ("mute", BrassTurns { mute: x, ..own }),
+                    ("cup", BrassTurns { cup: x, ..own }),
+                    ("harmon", BrassTurns { harmon: x, ..own }),
+                    ("hand", BrassTurns { hand: x, ..own }),
+                ] {
+                    // (Behind a half-shut plunger a low note swells: its wah.)
+                    let more = if what == "hand" { 6.0 } else { 4.0 };
+                    let y = turned(patch, n, 0.6, turns, 0.8);
+                    let s = span(&y, 0.4, 0.8);
+                    let heard = level(&y, 0.4, 0.8);
+                    // (On the strongest of its harmonics: a mute can take
+                    // nearly all of the first.)
+                    let of = |k: usize| tone(s, R, hz(n) * k as f32);
+                    let most = (1..=8).max_by(|a, b| of(*a).total_cmp(&of(*b)));
+                    let f = hz(n) * most.unwrap_or(1) as f32;
+                    let off = 1200.0 * (loudest(s, R, f * 0.97, f * 1.03) / f).log2();
+                    // Heard in its octave: its odd harmonics are there.
+                    let sum = |from: usize| {
+                        let all = (from..=12).step_by(2).map(|k| of(k).powi(2));
+                        all.sum::<f32>().sqrt()
+                    };
+                    let odd = amp_db(sum(1) / sum(2).max(1e-9));
+                    assert!(
+                        what == "hand" || odd > -18.0,
+                        "{name} note {n}, {what} {x}: its odd harmonics are {odd} dB"
+                    );
+                    assert!(
+                        heard > open - 26.0 && heard < open + more && off.abs() < 20.0,
+                        "{name} note {n}, {what} {x}: {heard} dB, {open} open, {off} cents off"
+                    );
+                }
+            }
+        }
     }
 }

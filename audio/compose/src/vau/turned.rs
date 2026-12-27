@@ -53,6 +53,7 @@ pub fn knobs(i: Instrument) -> Vec<&'static PortSpec> {
                 .filter(|k| p.turns(k.word))
                 .collect(),
             Sound::Harpsichord => of::<node::Harpsichord>(),
+            Sound::Clavinet => of::<node::Clavinet>(),
             Sound::Tines(_) => of::<node::Tines>(),
             Sound::Choir(_) => of::<node::Choirs>(),
             Sound::Tone(_) => of::<node::Band>(),
@@ -65,7 +66,6 @@ pub fn knobs(i: Instrument) -> Vec<&'static PortSpec> {
             Sound::SawPad | Sound::SawLead => of::<node::Supersaws>(),
             Sound::Koto | Sound::Hand(_) => of::<node::Hands>(),
             Sound::Wood(_) => of::<node::Woodwind>(),
-            Sound::Nylon => of::<node::Nylon>(),
             Sound::Sitar | Sound::Pluck => of::<node::FmSynth>(),
         },
     }
