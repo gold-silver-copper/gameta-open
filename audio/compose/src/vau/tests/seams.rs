@@ -1555,7 +1555,6 @@ joined! {
     war: ("breakcore", "war"),
     gaze: ("breakcore", "gaze"),
     metal: ("breakcore", "metal"),
-    dark: ("breakcore", "dark"),
     void: ("thall", "void"),
     brostep: ("dubstep", "brostep"),
     riddim: ("dubstep", "riddim"),
