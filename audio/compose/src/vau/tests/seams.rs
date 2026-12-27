@@ -47,6 +47,12 @@ fn heard(s: &play::Song) -> std::collections::BTreeSet<(i64, String, String)> {
                 format!("{pitch}")
             }
             What::Read(_) => String::new(),
+            // (A rise that is over sooner began where it did: its end tells it.)
+            What::Sweep { up, .. } => {
+                all.insert((step(e.at), who.clone(), format!("sweeps {up}")));
+                all.insert((step(end), who, format!("has swept {up}")));
+                continue;
+            }
             other => {
                 all.insert((step(e.at), who, format!("{other:?} {:?}", e.len)));
                 continue;
@@ -429,39 +435,37 @@ fn iron_gives_no_riff_away() {
         .filter_map(|(n, text)| Some(format!("{n}: {}", a_riff_is_given_away(text)?)))
         .collect();
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
-    // Planted: the four the listener was given, as they were printed.
-    for (n, at, printed, bar) in [
-        (
-            98_214,
-            "opening drop",
-            "(closing-in 4 break guitars twin)",
-            5,
-        ),
-        (
-            98_206,
-            "drop drop",
-            "(goes-ahead 4 twin) (leaves-early 2 guitars)",
-            13,
-        ),
-        (98_206, "air climb", "(closing-in 4 break guitars twin)", 37),
-        (
-            98_217,
-            "air climb",
-            "(goes-ahead 4 twin) (swells 4 break) (leaves-early 4 bass)",
-            45,
-        ),
-    ] {
-        let text = super::super::page("living", n).unwrap();
-        assert_eq!(a_riff_is_given_away(&text), None, "{n}");
-        let from = text.find(&format!("(seam {at} ")).unwrap();
-        let whole = lists(&text[from..])[0];
-        let spoilt = text.replacen(whole, &format!("(seam {at} {printed})"), 1);
-        let said = a_riff_is_given_away(&spoilt).unwrap_or_default();
-        assert!(
-            said.contains(&format!("in bar {bar} ")),
-            "{n} {bar}: {said}"
-        );
+    // Planted: what the listener was given, wherever such a line stands: the riff
+    // of a drop or of a climb all through the bar before it, by both or by one.
+    let mut planted = std::collections::BTreeMap::new();
+    for (n, text) in all.iter().take(30) {
+        for (at, printed) in [
+            ("opening drop", "(closing-in 4 break guitars twin)"),
+            ("air climb", "(closing-in 4 break guitars twin)"),
+            (
+                "air climb",
+                "(goes-ahead 4 twin) (swells 4 break) (leaves-early 4 bass)",
+            ),
+        ] {
+            // (An opening may have the riff already.)
+            let opens = text.split("(phrase ").find(|p| p.starts_with("opening "));
+            if at.starts_with("opening") && opens.is_none_or(|p| p.contains("(guitars ")) {
+                continue;
+            }
+            let Some(from) = text.find(&format!("(seam {at}")) else {
+                continue;
+            };
+            let whole = lists(&text[from..])[0];
+            let spoilt = text.replacen(whole, &format!("(seam {at} {printed})"), 1);
+            let said = a_riff_is_given_away(&spoilt);
+            assert!(said.is_some(), "{n}: {at} {printed}");
+            *planted.entry((at, printed)).or_insert(0) += 1;
+        }
     }
+    assert!(
+        planted.len() == 3 && planted.values().all(|k| *k > 2),
+        "{planted:?}"
+    );
 }
 
 /// Hand over hand: one lets go and all the others end the scene; one has begun
@@ -1001,7 +1005,13 @@ fn early_ones_are_on_the_chords(
             for n in early {
                 let near = |d: &i32| matches!((d - n.2).rem_euclid(12), 0 | 1 | 11);
                 if !own.iter().any(near) {
-                    return Err(format!("{who} at {} is {} over the root; {seam}", n.1, n.2));
+                    let there =
+                        |n: &&(String, f64, i32)| n.0 == who && (end - 1.0..end).contains(&n.1);
+                    let last: Vec<_> = have.iter().filter(there).map(|n| (n.1, n.2)).collect();
+                    return Err(format!(
+                        "{who} at {} is {} over the root; {seam}; in the scene {own:?}, in its last bar {last:?}",
+                        n.1, n.2
+                    ));
                 }
             }
         }

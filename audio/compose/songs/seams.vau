@@ -166,7 +166,27 @@
 ; (w (closing-in 4 hats)))`. Of those that somebody there can do a song takes any
 ; that it has not taken yet, and never the same twice running; a way names only
 ; who is there to go it, and if there is nobody it is not on the page.
-(op seamed (page ways-for) here
+(op seamed (page ways-for) here (seams-along (named-scenes page) ways-for))
+; (The book writes its page and its choices as if there were no seams: a choice is
+; drawn by its wording, and to reword one is to draw every song anew. What is
+; between its scenes is seen to here, when all is drawn: a scene written in the
+; song itself, how it opens and how it is left, is a phrase with a name; and
+; whoever a scene sent out at its end, or the breath it held there, is its seam's
+; to say. But how a song ends is its own.)
+(op named-scenes (page) here
+  (let song-lines (nth page (count page)))
+  '(page ,@(each k (- (count page) 1) (edge-gone (nth page k)))
+     ,@(all-but-first (item-by-item (vau (x k all) there
+         (if (= k 1) 'first (if (a-section x) '(phrase ,(name-for x) ,(edgeless x)) '(none)))) song-lines))
+     ,(item-by-item (vau (x k all) there (if (a-section x) (name-for x) x)) song-lines)))
+(op a-section (x) here (if (count x) (is (called x) 'section) 0))
+(op name-for (scene) here (if (is (nth scene 2) 'close) 'leaving 'opening))
+(op edge-gone (p) here
+  (if (if (count p) (if (is (called p) 'phrase) (a-section (nth p 2)) 0) 0) '(phrase ,(nth p 1) ,(edgeless (nth p 2))) p))
+(op edgeless (scene) here
+  (if (is (nth scene 2) 'close) scene
+    (item-by-item (vau (l k all) there (if (if (count l) (says '(all out breath) (called l)) 0) '(none) l)) scene)))
+(op seams-along (page ways-for) here
   (let scenes (the-scenes page))
   (let lines (nth page (count page)))
   (let found (item-by-item (vau (x k all) there

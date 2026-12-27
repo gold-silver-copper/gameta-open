@@ -455,8 +455,6 @@
     ,@(if (+ (is-said 'climb opening) (is-said 'climb goes)) '(l (phrase climb (section 4 rise ,(about 0.58) (over way) (hats (loop hat-bars)) ,@(pick '(l (clap (loop claps))) '(l (held (build 4 (loop (low way)))))) (wind (last 4 (rise 4)))))) '(l))
     (phrase drop (section 8 full ,(about 0.79) (over way) ,@beat-of (lead (loop (free theme))) ,@air))
     (phrase calm (section ,long still ,(about 0.31) (over way) (lead (loop (far (free theme)))) (held (loop way))))
-    (phrase opening ,(nth opening 1))
-    (phrase leaving ,(an-end-of (kick (loop feet)) (low808 (loop low-line))))
     (song ,(a-name)
       (style night)
       (bpm ,(between 126 152))
@@ -475,10 +473,10 @@
         (upper ,(hire 'saw-pluck 'clean-keys 'epiano 'clean) (level 4) (pan -0.18) (room -8) (echo -14))
         (held ,(hire 'dark-pads 'darkpad 'air-pads 'pad) (level -2) (room -7))
         (wind noise (level -8) (room -12)))
-      opening ,@(all-but-first opening)
+      ,@opening
       drop
       ,@goes
-      leaving)) night-ways))
+      ,(an-end-of (kick (loop feet)) (low808 (loop low-line))))) night-ways))
 ; Where a song of `tide` goes before its tune is found again: near, out and worn
 ; away; worn away first and out over a climb; far off at once, near again, and
 ; out; out over a climb at once, and further, another an octave over it; out over a climb
@@ -642,14 +640,12 @@
   (let turn (a-turn-for the-tune (between 1 6) 5))
   (let wall '(l (break (loop cuts)) (guitars axe) (twin axe) (bass axe-low)))
   (let opening (pick
-    '(s (section 4 open ,(about 0.33) (over way) (held (loop (low way))) (lead (loop (far (free theme))))))
+    '(s (section 4 open ,(about 0.33) (over way) (held (loop (low way))) (lead (loop (far (free theme)))) ,@(an-edge held)))
     '(s (section 4 open ,(about 0.56) (over way) (break (loop cuts)) (bass axe-low) (lead (loop (free theme)))))
     '(s (section 4 open ,(about 0.29) (over way) (held (build 4 (loop (low way)))) (lead (loop (free theme)))))
     '(s (section 4 open ,(about 0.41) (over way) (break (far (loop cuts))) (guitars (far axe)) (twin (far axe)) (lead (loop (free theme)))))
     '(s (section 8 open ,(about 0.37) (over way) (bass (loop (roots (low (low (low way)))))) (held (build 4 (loop (low way)))) (lead (loop (free theme)))))
     '(s climb)))
-  ; (Some begin with the climb itself.)
-  (let begins (nth opening 1))
   (let way-out (an-irons-way turn))
   (let goes '(s ,@way-out ,@(an-irons-home turn (is (nth way-out (count way-out)) 'air))))
   (seamed '(page
@@ -675,12 +671,6 @@
     ,@(if (+ (is-said 'climb opening) (is-said 'climb goes)) '(l (phrase climb (section ,(pick 4 4 8) rise ,(about 0.6) (over way) (break (build 4 (loop cuts))) (guitars (far axe)) (twin (far axe))))) '(l))
     (phrase drop (section 8 full ,(about 0.82) (over way) (rewrite cuts (back-to uncut) habit) (at 5 (rewrite habit moved-on)) (at 5 (rewrite cuts (back-to uncut) habit)) ,@wall (lead (loop (free theme)))))
     (phrase air (section 8 quiet ,(about 0.42) (over way) (upper (loop (free theme))) (guitars (loop (pulse "X---------------" (fifths (low (low way)))))) (twin (loop (pulse "X---------------" (fifths (low (low way)))))) ,@(maybe (held (loop (low way)))) (bass (loop (pulse ,(pick "X-----X---------" "X---------------" "X---------X-----" "X-------X-----X-" "X--X------------") (roots (low (low (low way)))))))))
-    ,@(if (count begins) '(l (phrase opening ,begins)) '(l))
-    (phrase leaving ,(pick
-        '(section 8 close ,(about 0.36) (over way) (guitars (leave 4 (loop (pulse "X-------X-------" (fifths (low (low way))))))) (twin (leave 4 (loop (pulse "X-------X-------" (fifths (low (low way))))))) (lead (leave 4 (loop (free theme)))))
-        '(section 8 close ,(about 0.27) (over way) (held (leave 4 (loop (low way)))) (lead (leave 4 (loop (free theme)))))
-        '(section 8 close ,(about 0.31) (over way) (guitars (leave 4 (loop (pulse "X---------------" (fifths (low (low way))))))) (twin (leave 4 (loop (pulse "X---------------" (fifths (low (low way))))))) (upper (leave 4 (loop (far (free theme))))))
-        '(section 8 close ,(about 0.24) (over way) (lead (leave 4 (loop (far (free theme))))))))
     (song ,(a-name)
       (style iron)
       (bpm ,(between 138 156))
@@ -697,7 +687,11 @@
         (lead ,(hire 'lead-guitar 'picked-lead 'viola 'clarinet) (level 4) (room -10) (echo -18))
         (upper ,(hire 'viola 'clean 'epiano) (level 1) (pan 0.18) (room -8))
         ,(a-pad (hire 'pipe-pad 'dark-pads 'darkpad) -3 -6))
-      ,(if (count begins) 'opening begins)
+      ,@opening
       drop
       ,@goes
-      leaving)) iron-ways))
+      ,(pick
+        '(section 8 close ,(about 0.36) (over way) (guitars (leave 4 (loop (pulse "X-------X-------" (fifths (low (low way))))))) (twin (leave 4 (loop (pulse "X-------X-------" (fifths (low (low way))))))) (lead (leave 4 (loop (free theme)))))
+        '(section 8 close ,(about 0.27) (over way) (held (leave 4 (loop (low way)))) (lead (leave 4 (loop (free theme)))))
+        '(section 8 close ,(about 0.31) (over way) (guitars (leave 4 (loop (pulse "X---------------" (fifths (low (low way))))))) (twin (leave 4 (loop (pulse "X---------------" (fifths (low (low way))))))) (upper (leave 4 (loop (far (free theme))))))
+        '(section 8 close ,(about 0.24) (over way) (lead (leave 4 (loop (far (free theme))))))))) iron-ways))
