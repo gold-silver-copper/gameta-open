@@ -4,31 +4,14 @@
 
 use crate::part::{Part, Table};
 
-/// Color a unit sine without putting its fundamental into the return.
-/// Mix this in parallel with the oscillator, not after its envelope: the
-/// identities for cos(2x), sin(3x) and sin(5x) depend on unit amplitude.
-/// `turns` is the oscillator frequency divided by sample rate. Each partial
-/// fades over the last tenth of the sample rate before Nyquist. This guards
-/// the stationary partials, not sidebands from arbitrary modulation.
-#[inline]
-pub fn sine_grit(sine: f32, turns: f32) -> f32 {
-    if !sine.is_finite() || !turns.is_finite() {
-        return 0.0;
-    }
-    let x = sine.clamp(-1.0, 1.0);
-    let y = x * x;
-    let pass = |n: f32| (5.0 - 10.0 * n * turns.abs()).clamp(0.0, 1.0);
-    let second = 1.0 - 2.0 * y;
-    let third = x * (3.0 - 4.0 * y);
-    let fifth = x * (5.0 + y * (16.0 * y - 20.0));
-    0.32 * pass(2.0) * second + 0.45 * pass(3.0) * third + 0.23 * pass(5.0) * fifth
-}
-
 /// A cheap tanh, for saturation: odd, smooth, near unity for small inputs,
 /// reaching ±1 at ±3 and flat beyond.
 pub fn soft(x: f32) -> f32 {
     let x = x.clamp(-3.0, 3.0);
-    x * (27.0 + x * x) / (27.0 + 9.0 * x * x)
+    // (So small a square is lost in the 27 to the last bit; and one of a sound
+    // that has nearly died away would be next to nothing: `crate::rest`.)
+    let bend = if x.abs() < 1e-9 { 0.0 } else { x };
+    x * (27.0 + bend * bend) / (27.0 + 9.0 * bend * bend)
 }
 
 /// A wavefolder: past ±1 the signal folds back instead of clipping, so
@@ -158,32 +141,3 @@ impl Part for AdaaSoftClip {
     }
 }
 crate::restore_copy!(AdaaTanh);
-
-#[cfg(test)]
-mod harmonic_tests {
-    use super::sine_grit;
-    use std::f32::consts::TAU;
-
-    #[test]
-    fn the_return_contains_no_sub_or_dc_and_sheds_high_partials_first() {
-        let amplitude = |turns, n: f32| {
-            let mut sum = (0., 0.);
-            for i in 0..256 {
-                let phase = TAU * i as f32 / 256.;
-                let x = sine_grit(phase.sin(), turns);
-                sum.0 += x * (n * phase).cos();
-                sum.1 += x * (n * phase).sin();
-            }
-            sum.0.hypot(sum.1) / 128.
-        };
-        for n in [0., 1., 4.] {
-            assert!(amplitude(0.01, n) < 1e-5);
-        }
-        assert!(amplitude(0.01, 5.) > 0.2);
-        assert!(amplitude(0.11, 5.) < 1e-5);
-        assert!(amplitude(0.11, 3.) > 0.4);
-        assert!(amplitude(0.18, 3.) < 1e-5);
-        assert!(amplitude(0.18, 2.) > 0.3);
-        assert!(amplitude(0.25, 2.) < 1e-5);
-    }
-}

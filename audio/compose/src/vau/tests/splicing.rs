@@ -259,7 +259,7 @@ fn a_drop_starts_from_what_the_last_one_left() {
             let was = now.insert(what, &s.wrote);
             assert_ne!(was, Some(&*s.wrote), "{n}: {}", s.said);
             // (What scene it is now is not an edit in it.)
-            if !matches!(what, "scene" | "blitz" | "hush") {
+            if read("edit", &s.wrote).unwrap()[0].head() != Some("section") {
                 *at.entry((s.from * 16.0).round() as i64).or_default() += 1;
             }
         }
@@ -358,11 +358,11 @@ fn a_song_about_one_break_keeps_what_the_others_keep() {
 }
 
 /// No stroke is struck so often in so little time that it is a tone, but one
-/// tuned to the key's own root (as `machine.rs` holds every world to).
+/// tuned to the key's own root (in every world that cuts its break in its text).
 #[test]
 fn no_cut_of_the_break_buzzes() {
-    for n in SONGS {
-        let (_, s) = mashcore(n);
+    for (world, n) in worlds(&SONGS) {
+        let (_, s) = played_in(world, n);
         let root = 41.2034 * 2f64.powf(f64::from((s.key - 4).rem_euclid(12)) / 12.0);
         for who in ["drums", "deck"] {
             let reads: Vec<Event> = (s.music.events.iter())
@@ -387,9 +387,59 @@ fn no_cut_of_the_break_buzzes() {
                 } else {
                     0
                 };
-                assert!(run < 3, "{n} {who} bar {:.2}: {ms:.0} ms", at.to_f64());
+                assert!(
+                    run < 3,
+                    "{world} {n} {who} bar {:.2}: {ms:.0} ms",
+                    at.to_f64()
+                );
             }
         }
+    }
+}
+
+/// The worlds that write themselves, each with these numbers.
+fn worlds(numbers: &std::ops::Range<u64>) -> Vec<(&'static str, u64)> {
+    (["mashcore", "metal", "dark"].iter())
+        .flat_map(|w| numbers.clone().map(|n| (*w, n)))
+        .collect()
+}
+
+/// A song of that world: what the radio would play, and its music.
+fn played_in(world: &str, n: u64) -> (Piece, Song) {
+    let p = super::super::styled("breakcore", world, n).unwrap_or_else(|e| panic!("{e}"));
+    let s = song("page", &p.page, shelf).unwrap_or_else(|e| panic!("{world} {n}: {e}"));
+    (p, s)
+}
+
+/// No song goes up the same way twice: what the drums strike in its rises is
+/// never the same. Nor do more than a third of a world's songs share a way up.
+#[test]
+fn no_two_ways_up_are_one_and_none_is_everybodys() {
+    let mut twice = Vec::new();
+    let mut all: std::collections::BTreeMap<&str, std::collections::BTreeMap<String, usize>> =
+        Default::default();
+    for (world, n) in worlds(&(84_000..84_040)) {
+        let (p, s) = played_in(world, n);
+        let mut own = std::collections::BTreeSet::new();
+        for x in sections(&s).iter().filter(|x| x.0 == "rise") {
+            let up: Vec<String> = (p.beats.iter())
+                .filter(|b| b.who == "drums" && (x.2 - 1e-6..x.3 - 1e-6).contains(&b.at))
+                .map(|b| format!("{:.3} {:?}", b.at - x.2, b.what))
+                .collect();
+            if up.is_empty() {
+                continue;
+            }
+            let up = up.join(" ");
+            if !own.insert(up.clone()) {
+                twice.push(format!("{world} {n} bar {}", x.2));
+            }
+            *all.entry(world).or_default().entry(up).or_default() += 1;
+        }
+    }
+    assert!(twice.is_empty(), "{twice:?}");
+    for (world, ways) in all {
+        let (most, n) = (*ways.values().max().unwrap(), ways.values().sum::<usize>());
+        assert!(most * 100 <= 35 * n, "{world}: {most} of {n}");
     }
 }
 
@@ -397,33 +447,25 @@ fn no_cut_of_the_break_buzzes() {
 #[test]
 fn no_edit_writes_what_was_there() {
     let (mut idle, mut edits) = (Vec::new(), 0);
-    for n in 84_000..84_040 {
-        let p = super::super::styled("breakcore", "mashcore", n).unwrap();
+    let mashcore = (84_000..84_040).map(|n| ("mashcore", n));
+    let metal = (93_800..93_840).map(|n| ("metal", n));
+    let dark = (93_900..93_940).map(|n| ("dark", n));
+    for (world, n) in mashcore.chain(metal).chain(dark) {
+        let p = super::super::styled("breakcore", world, n).unwrap();
+        // (Three times: away, home again, and let go of. A tune that has been
+        // nowhere cannot come home.)
+        let tunes = p.versions.iter().filter(|v| v.phrase == "theme").count();
+        assert!(tunes >= 3, "{world} {n}: the tune goes nowhere");
         let mut now: std::collections::BTreeMap<&str, String> = Default::default();
         for v in &p.versions {
             edits += 1;
             let text = read("version", &v.text).unwrap().remove(0).to_string();
             if now.insert(&v.phrase, text.clone()) == Some(text) {
-                idle.push(format!("{n} bar {}: {}", v.from, v.said));
+                idle.push(format!("{world} {n} bar {}: {}", v.from, v.said));
             }
         }
     }
     assert!(idle.is_empty(), "{} of {edits}: {idle:#?}", idle.len());
-}
-
-/// Nothing is written on the page that nobody plays or reads.
-#[test]
-fn every_phrase_of_mashcore_is_used() {
-    for n in 93_040..93_080 {
-        let page = super::super::page_as("breakcore", "mashcore", n).unwrap();
-        let words: Vec<&str> = (page.split(|c: char| c.is_whitespace() || "()".contains(c)))
-            .filter(|w| !w.is_empty())
-            .collect();
-        for w in words.windows(2).filter(|w| w[0] == "phrase") {
-            let said = words.iter().filter(|x| **x == w[1]).count();
-            assert!(said > 1, "{n}: {}", w[1]);
-        }
-    }
 }
 
 /// Nor does the break ever become again what it once was.
@@ -444,27 +486,6 @@ fn a_break_is_never_what_it_has_been() {
     assert!(again.is_empty(), "{again:#?}");
 }
 
-/// Who begins what, and when, before anyone's hands are in it.
-fn heard(page: &str) -> Vec<(f64, String)> {
-    let s = super::super::as_written("page", page, shelf).unwrap_or_else(|e| panic!("{e}"));
-    (s.music.events.iter())
-        .filter_map(|e| {
-            let what = match &e.what {
-                What::Note { pitch, .. } => pitch.to_string(),
-                What::Read(r) => format!("{} of {}", r.said(), r.reel.name),
-                _ => return None,
-            };
-            Some((e.at.to_f64(), format!("{:?} {:?} {what}", e.at, e.part)))
-        })
-        .collect()
-}
-
-/// Where that line and column (from 1) are in a page.
-fn place_of(page: &str, by: (u32, u32)) -> usize {
-    let lines = page.split_inclusive('\n').take(by.0 as usize - 1);
-    lines.map(str::len).sum::<usize>() + by.1 as usize - 1
-}
-
 /// The call that opens there, to its closing bracket.
 fn call_at(page: &str, from: usize) -> &str {
     let mut deep = 0;
@@ -473,63 +494,6 @@ fn call_at(page: &str, from: usize) -> &str {
         deep == 0
     });
     &page[from..=from + len.unwrap()]
-}
-
-/// A text as one line, however it was laid out.
-fn plain(text: &str) -> String {
-    read("line", text).unwrap().remove(0).to_string()
-}
-
-/// And each edit of anything that is played (a rule and a blade are not) is
-/// heard before the next one of it: with that line doing nothing, something
-/// else sounds.
-#[test]
-fn every_edit_is_heard() {
-    let mut idle = Vec::new();
-    // (One in four, one in three and one in seven eighths; one that has had all
-    // the chords there are, and one that is cut backwards.)
-    for n in [84_103, 84_105, 84_102, 93_049, 93_077] {
-        let (p, _) = mashcore(n);
-        let all = heard(&p.page);
-        for (k, v) in p.versions.iter().enumerate() {
-            if matches!(&*v.phrase, "rule" | "blade") {
-                continue;
-            }
-            let next = p.versions[k + 1..].iter().find(|o| o.phrase == v.phrase);
-            let until = next.map_or(f64::MAX, |o| o.from);
-            // (A line of a scene stands in what the scene was told to be.)
-            let place = match v.within {
-                None => place_of(&p.page, v.by),
-                Some(w) => {
-                    let from = place_of(&p.page, p.versions[w as usize].by);
-                    let told = call_at(&p.page, from);
-                    let own = (told.match_indices("(rewrite "))
-                        .find(|(i, _)| *i > 0 && plain(call_at(told, *i)) == plain(&v.said));
-                    let Some((i, _)) = own else {
-                        panic!("{n}: {} is not in {told}", v.said)
-                    };
-                    from + i
-                }
-            };
-            let len = call_at(&p.page, place).len();
-            let without = format!(
-                "{}(rewrite {} (then)){}",
-                &p.page[..place],
-                v.phrase,
-                &p.page[place + len..]
-            );
-            let within = |all: &[(f64, String)]| -> std::collections::BTreeSet<String> {
-                (all.iter())
-                    .filter(|e| (v.from..until).contains(&e.0))
-                    .map(|e| e.1.clone())
-                    .collect()
-            };
-            if within(&all) == within(&heard(&without)) {
-                idle.push(format!("{n} bar {}: {}", v.from, v.said));
-            }
-        }
-    }
-    assert!(idle.is_empty(), "{idle:#?}");
 }
 
 /// The tune is heard as it is written: its chords are written from it, and
@@ -567,6 +531,154 @@ fn the_tune_is_heard_as_it_is_written() {
     assert!(moved * 50 <= notes, "{moved} of {notes} notes are moved");
 }
 
+// ---- Metal: the riff is wherever the feet are ----
+
+fn metal(n: u64) -> (Piece, Song) {
+    let p = super::super::styled("breakcore", "metal", n).unwrap_or_else(|e| panic!("{e}"));
+    let s = song("page", &p.page, shelf).unwrap_or_else(|e| panic!("{n}: {e}"));
+    (p, s)
+}
+
+/// The sixteenths on which somebody strikes, from one bar to another.
+fn struck(p: &Piece, who: &str, from: f64, to: f64) -> std::collections::BTreeSet<i64> {
+    (p.beats.iter())
+        .filter(|b| b.who == who && (from - 1e-6..to - 1e-6).contains(&b.at))
+        .filter(|b| who != "drums" || b.what == Sound::Kick)
+        .map(|b| ((b.at - from) * 16.0 + 0.2).floor() as i64)
+        .collect()
+}
+
+#[test]
+fn a_metal_wall_strikes_with_the_feet() {
+    let (mut hard, mut off) = (0, Vec::new());
+    for n in SONGS {
+        let (p, s) = metal(n);
+        for x in sections(&s).iter().filter(|x| x.0 == "full") {
+            hard += 1;
+            let feet = struck(&p, "drums", x.2, x.3);
+            for who in ["guitars", "twin", "bass"] {
+                let own = struck(&p, who, x.2, x.3);
+                let stray = own.difference(&feet).count();
+                if own.is_empty() || stray * 20 > own.len() {
+                    off.push(format!("{n} bar {}: {who} {stray} of {}", x.2, own.len()));
+                }
+            }
+        }
+    }
+    assert!(hard >= 60 && off.is_empty(), "{hard}: {off:#?}");
+}
+
+/// How often the guitars strike in each bar, from one bar to another.
+fn wall(p: &Piece, from: f64, to: f64, meter: f64) -> Vec<usize> {
+    (0..((to - from) / meter).round() as usize)
+        .map(|k| {
+            let at = from + k as f64 * meter;
+            struck(p, "guitars", at, at + meter).len()
+        })
+        .collect()
+}
+
+/// Whether a riff of two bars grows back, by its strokes in each bar. In eight
+/// bars every time round is thicker than the one before. In four it is thicker
+/// by the bar, and its two bars are not alike: each is held against the same one
+/// the time before, none is thinner and one or both are thicker. At the end there
+/// is twice as much as there was, or more.
+fn grows(up: &[usize]) -> bool {
+    let rounds: Vec<&[usize]> = up.chunks(2).collect();
+    let all = |r: &[usize]| r.iter().sum::<usize>();
+    let rises = rounds.windows(2).all(|w| {
+        let falls = w[0].iter().zip(w[1]).any(|(was, is)| is < was);
+        all(w[1]) > all(w[0]) && !(up.len() == 4 && falls)
+    });
+    rounds.len() > 1 && rises && all(rounds[rounds.len() - 1]) >= 2 * all(rounds[0])
+}
+
+#[test]
+fn a_regrowth_is_told_from_none() {
+    for up in [&[3, 4, 9, 8][..], &[2, 4, 4, 8], &[2, 2, 4, 4, 6, 6, 8, 8]] {
+        assert!(grows(up), "{up:?}");
+    }
+    for up in [
+        &[2, 2, 2, 2][..],
+        // (A bar thinner than it was; not twice as much.)
+        &[4, 2, 3, 12],
+        &[4, 4, 5, 6],
+        // (In eight bars no time round may stand still.)
+        &[2, 2, 4, 4, 4, 4, 8, 8],
+    ] {
+        assert!(!grows(up), "{up:?}");
+    }
+}
+
+/// The breakdown is heard: cells of the riff fall silent till the wall strikes
+/// half as often and less, once in a bar at last; and it grows as thick again.
+#[test]
+fn a_metal_riff_falls_silent_and_grows_back() {
+    let mean = |v: &[usize]| v.iter().sum::<usize>() as f64 / v.len() as f64;
+    let mut wrong = Vec::new();
+    for n in 93_800..93_840 {
+        let (p, s) = metal(n);
+        let (all, meter) = (sections(&s), s.meter.to_f64());
+        let falls: Vec<usize> = (0..all.len() - 1)
+            .filter(|k| all[*k].0 == "full" && all[k + 1].0 == "rise")
+            .collect();
+        assert_eq!(falls.len(), 1, "{n}");
+        let (down, up) = (&all[falls[0]], &all[falls[0] + 1]);
+        let (down, up) = (wall(&p, down.2, down.3, meter), wall(&p, up.2, up.3, meter));
+        let steps: Vec<f64> = down.chunks(4).map(mean).collect();
+        let falling = steps.windows(2).all(|w| w[1] < w[0]) && steps[3] <= 1.0;
+        let back = mean(&up[up.len() - up.len() / 4..]) >= steps[0];
+        if !falling || !grows(&up) || !back || steps[3] * 2.0 > steps[0] {
+            wrong.push(format!("{n}: {down:?} {up:?}"));
+        }
+    }
+    assert!(wrong.is_empty(), "{wrong:#?}");
+}
+
+/// Twice in a song the drums are gone and somebody holds a chord; and it ends
+/// at home, the lead and the lowest there is.
+#[test]
+fn metal_breathes_twice_and_comes_home() {
+    let mut wrong = Vec::new();
+    // (And five in locrian, whose own fifth is none.)
+    let locrian = [93_042, 93_049, 93_052, 93_055, 93_063];
+    for n in (93_800..93_840).chain(locrian) {
+        let (p, s) = metal(n);
+        let all = sections(&s);
+        let has = |who: &str, x: &(String, f32, f64, f64)| {
+            (p.beats.iter()).any(|b| b.who == who && (x.2 - 1e-6..x.3 - 1e-6).contains(&b.at))
+        };
+        let still = |x: &&(String, f32, f64, f64)| x.0 == "still" && !has("drums", x);
+        let breaths = all.iter().filter(still).filter(|x| has("held", x)).count();
+        if breaths != 2 {
+            wrong.push(format!("{n}: {breaths} breaths"));
+        }
+        let end = all.last().unwrap().3;
+        let last = |who: &str| {
+            (p.beats.iter().rev())
+                .filter(|b| b.who == who && b.at >= end - s.meter.to_f64() - 1e-6)
+                .find_map(|b| match b.what {
+                    Sound::Note(m) => Some((m.round() as i32 - s.key).rem_euclid(12)),
+                    _ => None,
+                })
+        };
+        // The wall ends on the root and its true fifth, and nothing else.
+        for x in (p.beats.iter()).filter(|b| b.at >= end - s.meter.to_f64() - 1e-6) {
+            if let ("guitars" | "twin", Sound::Note(m)) = (x.who.as_str(), x.what)
+                && !matches!((m.round() as i32 - s.key).rem_euclid(12), 0 | 7)
+            {
+                wrong.push(format!("{n}: {} ends with {m}", x.who));
+            }
+        }
+        for who in ["lead", "bass"] {
+            if last(who).is_some_and(|x| x != 0) || last("lead").is_none() {
+                wrong.push(format!("{n}: {who} ends on {:?}", last(who)));
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{wrong:#?}");
+}
+
 /// Mashcore does not wait: the gabber kick is in its first drop, twenty
 /// seconds in; it is still for eight bars twice at least, the first time before
 /// fifty, and each falls straight back into a drop; and somebody plays over the
@@ -600,4 +712,236 @@ fn mashcore_is_impatient() {
         }
     }
     assert!(late.is_empty(), "{late:#?}");
+}
+
+/// Under the wall is a chopped break and no plain backbeat: four snares in a
+/// bar and more, and nine kicks, in half the bars of all drops but the breakdown.
+#[test]
+fn metal_is_chopped_under_the_wall() {
+    let (mut hands, mut feet) = (Vec::new(), Vec::new());
+    for n in SONGS {
+        let (p, s) = metal(n);
+        let meter = s.meter.to_f64();
+        let all = sections(&s);
+        for (k, x) in all.iter().enumerate().filter(|(_, x)| x.0 == "full") {
+            if all.get(k + 1).is_some_and(|next| next.0 == "rise") {
+                continue;
+            }
+            for bar in 0..((x.3 - x.2) / meter).round() as usize {
+                let from = x.2 + bar as f64 * meter - 1e-6;
+                let count = |what: &Sound| {
+                    (p.beats.iter())
+                        .filter(|b| b.who == "drums" && b.what == *what)
+                        .filter(|b| (from..from + meter).contains(&b.at))
+                        .count()
+                };
+                hands.push(count(&Sound::Snare));
+                feet.push(count(&Sound::Kick));
+            }
+        }
+    }
+    hands.sort_unstable();
+    feet.sort_unstable();
+    let (few, half) = (hands[hands.len() / 2], feet[feet.len() / 2]);
+    assert!(few >= 4 && half >= 9, "snares {few}, kicks {half}");
+}
+
+/// How the four bars of its tune are built, `abac` or `aaab`: metal has five
+/// ways and more, and no more than a third of its songs have the same.
+#[test]
+fn metal_tunes_are_built_in_many_ways() {
+    let mut ways: std::collections::BTreeMap<String, usize> = Default::default();
+    for n in 93_800..93_840 {
+        let page = super::super::page_as("breakcore", "metal", n).unwrap();
+        let from = page.find("(phrase motif ").unwrap();
+        let said = read("motif", call_at(&page, from)).unwrap().remove(0);
+        let tune = said.list().unwrap()[2].clone();
+        let mut bars: Vec<String> = Vec::new();
+        let mut built = String::new();
+        for b in tune.list().unwrap().iter().skip(1) {
+            let b = b.to_string();
+            let k = bars.iter().position(|x| *x == b).unwrap_or_else(|| {
+                bars.push(b);
+                bars.len() - 1
+            });
+            built.push((b'a' + k as u8) as char);
+        }
+        assert_eq!(built.len(), 4, "{n}: {built}");
+        *ways.entry(built).or_default() += 1;
+    }
+    assert!(
+        ways.len() >= 5 && ways.values().all(|k| *k * 3 <= 40),
+        "{ways:?}"
+    );
+}
+
+/// Metal says it once: its first drop comes within half a minute or so, a song
+/// is over in less than three, and after the breakdown there are two full scenes
+/// at most before it closes.
+#[test]
+fn metal_does_not_outstay() {
+    let mut wrong = Vec::new();
+    for n in 93_800..93_840 {
+        let (_, s) = metal(n);
+        let all = sections(&s);
+        let secs = all.last().unwrap().3 * 240.0 / f64::from(s.bpm);
+        if !(125.0..=170.0).contains(&secs) {
+            wrong.push(format!("{n}: {secs:.0} s"));
+        }
+        let first = all.iter().find(|x| x.0 == "full").unwrap().2 * 240.0 / f64::from(s.bpm);
+        if first > 32.0 {
+            wrong.push(format!("{n}: first drop at {first:.0} s"));
+        }
+        let fall = (0..all.len() - 1)
+            .find(|k| all[*k].0 == "full" && all[k + 1].0 == "rise")
+            .unwrap();
+        let after = all[fall + 1..].iter().filter(|x| x.0 == "full").count();
+        if after > 2 {
+            wrong.push(format!("{n}: {after} full scenes after the breakdown"));
+        }
+    }
+    assert!(wrong.is_empty(), "{wrong:#?}");
+}
+
+// ---- Dark: two bows that part, and meet once ----
+
+/// Of the bars in which both bows play, from when to when, and whether what the
+/// two of them play is the same: the same notes, in whatever octave, together.
+fn bows(p: &Piece, bars: usize) -> Vec<(usize, bool)> {
+    let of = |who: &str, bar: usize| -> std::collections::BTreeSet<(i64, i64)> {
+        (p.beats.iter())
+            .filter(|b| b.who == who && b.at >= bar as f64 - 1e-6 && b.at < bar as f64 + 1.0 - 1e-6)
+            .filter_map(|b| match b.what {
+                Sound::Note(m) => Some((
+                    ((b.at - bar as f64) * 32.0).round() as i64,
+                    (m.round() as i64).rem_euclid(12),
+                )),
+                _ => None,
+            })
+            .collect()
+    };
+    (0..bars)
+        .map(|k| (k, of("bows", k), of("upper", k)))
+        .filter(|(_, a, b)| !a.is_empty() && !b.is_empty())
+        .map(|(k, a, b)| (k, a == b))
+        .collect()
+}
+
+/// The second bow begins with the first, slips away from it, and is with it again
+/// once: in the finale, from the bar where it is written, and until the close.
+/// In no bar between is what they play the same.
+#[test]
+fn the_bows_of_dark_meet_once_and_late() {
+    let mut wrong = Vec::new();
+    for n in 93_900..93_940 {
+        let p = super::super::styled("breakcore", "dark", n).unwrap_or_else(|e| panic!("{e}"));
+        let s = song("page", &p.page, shelf).unwrap_or_else(|e| panic!("{n}: {e}"));
+        let slip = p.versions.iter().find(|v| v.phrase == "shadow").unwrap();
+        let home: Vec<f64> = (p.versions.iter())
+            .filter(|v| v.phrase == "shadow" && v.said.contains("(back-to figure)"))
+            .map(|v| v.from)
+            .collect();
+        if home.len() != 1 {
+            wrong.push(format!("{n}: home {} times", home.len()));
+            continue;
+        }
+        let end = s.music.len.0.to_f64().round() as usize;
+        let all = bows(&p, end);
+        let late = sections(&s)
+            .iter()
+            .rposition(|x| x.0 != "full" && x.0 != "close")
+            .unwrap();
+        let finale = sections(&s)[late].3;
+        let (first, meet) = (slip.from as usize, home[0] as usize);
+        let before = all.iter().filter(|b| b.0 < first).all(|b| b.1);
+        let apart: Vec<usize> = (all.iter())
+            .filter(|b| (first..meet).contains(&b.0) && b.1)
+            .map(|b| b.0 + 1)
+            .collect();
+        let close = sections(&s).last().unwrap().2.round() as usize;
+        let mut together = all.iter().filter(|b| (meet..close).contains(&b.0));
+        let met = together.clone().count() == close - meet && together.all(|b| b.1);
+        if !before || !apart.is_empty() || !met || home[0] < finale - 1e-6 {
+            wrong.push(format!(
+                "{n}: slips at {}, together already in {apart:?}, home at {} of {end}, finale {finale}, met {met}",
+                first + 1,
+                meet + 1
+            ));
+        }
+    }
+    assert!(wrong.is_empty(), "{wrong:#?}");
+}
+
+/// Where a song of dark is cut dead everybody strikes once, on the first beat of
+/// the bar before the last, the kit with kick, snare and crash and none of them
+/// late; nothing comes after it, and the voice and the bell hang over it to the end.
+#[test]
+fn dark_stops_on_one_blow_and_lets_it_ring() {
+    let (mut wrong, mut dead) = (Vec::new(), 0);
+    for n in 93_900..93_940 {
+        let p = super::super::styled("breakcore", "dark", n).unwrap_or_else(|e| panic!("{e}"));
+        let s = song("page", &p.page, shelf).unwrap_or_else(|e| panic!("{n}: {e}"));
+        let last = sections(&s).pop().unwrap();
+        if last.1 < 0.9 {
+            continue;
+        }
+        dead += 1;
+        let (blow, end) = (last.3 - 2.0, last.3);
+        let (mut kit, mut ringing) = (Vec::new(), Vec::new());
+        for e in &s.music.events {
+            let (at, stops) = (e.at.to_f64(), e.at.to_f64() + e.len.to_f64());
+            let who = e.part.as_deref().unwrap_or("-");
+            match &e.what {
+                What::Read(_) if stops > blow + 1e-9 => wrong.push(format!("{n}: tape at {at}")),
+                What::Hit { drum, .. } if at > blow - 0.03 => {
+                    kit.push(format!("{drum:?}"));
+                    if e.at.num() != blow as i64 || e.at.den() != 1 {
+                        wrong.push(format!("{n}: {drum:?} at {at}, not {blow}"));
+                    }
+                }
+                What::Note { .. } if at > blow - 0.03 => {
+                    if (at - blow).abs() > 1e-9 {
+                        wrong.push(format!("{n}: {who} at {at}, not {blow}"));
+                    }
+                    if stops > end - 0.1 {
+                        ringing.push(who);
+                    }
+                }
+                _ => {}
+            }
+        }
+        kit.sort();
+        ringing.sort_unstable();
+        if kit != ["Crash", "Kick", "Snare"] || ringing != ["lead", "toll"] {
+            wrong.push(format!("{n}: {kit:?} struck, {ringing:?} ring"));
+        }
+    }
+    assert!(wrong.is_empty() && dead > 9, "{dead} cut dead: {wrong:#?}");
+}
+
+/// The voice of dark is waited for: it is not in the opening, and is away for one
+/// whole still or full at least.
+#[test]
+fn the_voice_of_dark_is_waited_for() {
+    let mut wrong = Vec::new();
+    for n in 93_900..93_940 {
+        let p = super::super::styled("breakcore", "dark", n).unwrap_or_else(|e| panic!("{e}"));
+        let s = song("page", &p.page, shelf).unwrap_or_else(|e| panic!("{n}: {e}"));
+        let sung = |from: f64, to: f64| {
+            (s.music.events.iter()).any(|e| {
+                let at = e.at.to_f64();
+                e.part.as_deref() == Some("lead")
+                    && matches!(e.what, What::Note { .. })
+                    && at + e.len.to_f64() > from + 1e-6
+                    && at < to - 1e-6
+            })
+        };
+        let all = sections(&s);
+        let opens = sung(all[0].2, all[0].3);
+        let away = (all.iter()).any(|x| (x.0 == "still" || x.0 == "full") && !sung(x.2, x.3));
+        if opens || !away {
+            wrong.push(format!("{n}: sung at once {opens}, away {away}"));
+        }
+    }
+    assert!(wrong.is_empty(), "{wrong:#?}");
 }

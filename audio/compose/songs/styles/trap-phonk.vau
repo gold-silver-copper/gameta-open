@@ -58,6 +58,13 @@
     ,(if (a-voice)
       '(held ,(pick 'choir-pads 'choir) (cut 400) (pump 0.5 0.1) (level -3) (room -4))
       '(held ,(hire 'dark-pads 'darkpad 'pipe-pad 'pad) (cut 400) (pump 0.5 0.1) (level ,(between -6 -3)) (room ,(between -7 -3))))))
+; The tape's habit moves on in the drop after it is told to, and is said there.
+(op tape-said (lines) here
+  (item-by-item (vau (l k all) there
+    (if (is l '(rewrite habit moved-on)) '(none)
+      (if (if (a-rewrite l) (is (nth l 1) 'drop) 0) '(rewrite drop ,@(tail l) (tape-turns ,(if (told-to-turn lines (- k 1)) 2 1))) l))) lines))
+(op told-to-turn (lines k) here
+  (if (a-rewrite (nth lines k)) (if (is (nth lines k) '(rewrite habit moved-on)) 1 (told-to-turn lines (- k 1))) 0))
 (op whole-song () here
   (let mode (a-mode))
   (let bpm (a-tempo))
@@ -117,7 +124,7 @@
     ,@(if has-feint '(l (phrase feint (section 4 full ,(warmish 0.72) (over way) (low808 (loop (low (low (low low-line))))) (kick (loop feet)) (clap (loop claps)) (lead (loop (free theme))) (breath 2)))) '(l))
     (phrase syrup (section 8 quiet ,(warmish 0.41) (over way)
       (tape (loop cuts)) (lead (loop (free theme))) ,@(pick '(l ,haze) '(l (low808 (loop (low (low (low (roots way))))))) '(l ,haze (low808 (loop (low (low (low (roots way)))))))) ,@(pick '(l) '(l (out 2 tape)) '(l (out 1 lead)))))
-    (song ,(a-name)
+    (song ,@(tape-said (said-once '(l ,(a-name)
       (style ,dialect)
       (bpm ,bpm)
       ,(a-key mode)
@@ -200,4 +207,4 @@
         '(section 8 close ,(warmish 0.33) (over way) (tape (seq (take 7 cuts) (brake (take 1 cuts)))) (lead (leave 4 (loop (free theme)))) (out 2 lead))
         '(section 8 close ,(warmish 0.24) (over way) (tape (seq (take 7 cuts) (brake (take 1 cuts)))) (lead (loop (far (free theme)))) (out 4 lead))
         '(section 8 close ,(warmish 0.33) (over way) (tape (seq (take 7 cuts) (brake (take 1 cuts)))) (held (leave 4 (loop (low way)))) (lead (loop (free theme))) (out 3 held lead))
-        '(section 8 close ,(warmish 0.42) (over way) (tape (seq (take 7 cuts) (brake (take 1 cuts)))) (low808 (loop (low (low (low low-line))))) (kick (loop feet)) (lead (loop (free theme))) (out 4 low808 kick lead))))))
+        '(section 8 close ,(warmish 0.42) (over way) (tape (seq (take 7 cuts) (brake (take 1 cuts)))) (low808 (loop (low (low (low low-line))))) (kick (loop feet)) (lead (loop (free theme))) (out 4 low808 kick lead)))))))))

@@ -104,17 +104,18 @@ fn a_piano_is_tuned_stretched() {
 
 /// "Played harder ... rings the upper partials, a soft one ... little but
 /// the lowest": middle C played hard is half again as bright as played
-/// softly, and louder.
+/// softly, and louder. (C3 less so: on a Steinway B, measured, 1.2 times
+/// between its middle strength and its hardest, where C4 and C5 have twice.)
 #[test]
 fn a_piano_is_brighter_and_louder_played_harder() {
-    for note in [48.0f32, 60.0, 72.0] {
+    for (note, times) in [(48.0f32, 1.3), (60.0, 1.5), (72.0, 1.5)] {
         let soft = mono(&key(Keystroke::Note, note, 0.25, 2.0, 0.4));
         let hard = mono(&key(Keystroke::Note, note, 0.95, 2.0, 0.4));
         let (soft_c, _) = spectrum(&soft, R, 2000.0);
         let (hard_c, _) = spectrum(&hard, R, 2000.0);
         let (soft_db, hard_db) = (level(&soft, 0.0, 0.4), level(&hard, 0.0, 0.4));
         assert!(
-            hard_c >= 1.5 * soft_c,
+            hard_c >= times * soft_c,
             "note {note}: {soft_c} soft, {hard_c} hard"
         );
         assert!(
@@ -170,13 +171,13 @@ fn a_damper_stops_a_note_but_the_top_rings_on() {
 #[test]
 fn the_pedal_holds_what_is_let_go_until_it_comes_up() {
     let mut p = Piano::new(R, 3);
-    p.pedal(true);
+    p.pedal(1.0);
     let _ = p.play(Keystroke::Note, hz(55.0), 0.8, (0.2 * R) as u64, None);
     let under = mono(&take2((1.2 * R) as usize, || p.run()));
-    p.pedal(false);
+    p.pedal(0.0);
     let after = mono(&take2((1.0 * R) as usize, || p.run()));
     let mut p = Piano::new(R, 3);
-    p.pedal(true);
+    p.pedal(1.0);
     let _ = p.play(Keystroke::Note, hz(55.0), 0.8, (3.0 * R) as u64, None);
     let held = mono(&take2((1.2 * R) as usize, || p.run()));
     let (u, h) = (level(&under, 1.0, 1.2), level(&held, 1.0, 1.2));
@@ -203,7 +204,7 @@ fn the_pedal_holds_what_is_let_go_until_it_comes_up() {
 /// where one of them is its own pitch.
 #[test]
 fn under_the_pedal_free_strings_answer() {
-    let tail = |pedal: bool, note: f32| {
+    let tail = |pedal: f32, note: f32| {
         let mut p = Piano::new(R, 5);
         p.pedal(pedal);
         let _ = p.play(Keystroke::Note, hz(note), 0.9, (3.0 * R) as u64, None);
@@ -211,11 +212,26 @@ fn under_the_pedal_free_strings_answer() {
         level(&x, 0.5, 2.0)
     };
     for (note, least) in [(55.0, 2.0), (60.0, 0.5)] {
-        let (down, up) = (tail(true, note), tail(false, note));
+        let (down, up) = (tail(1.0, note), tail(0.0, note));
         assert!(
             down > up + least && down < up + 10.0,
             "{note}: pedal down {down}, up {up}"
         );
+    }
+}
+
+/// A voicer has evened it: from C1 to C6 no key is 2 dB louder or softer than
+/// the next, where one string a note becomes two, and two three, either.
+#[test]
+fn a_piano_is_even_from_key_to_key() {
+    let loud = |n: u8| {
+        let x = mono(&key(Keystroke::Note, f32::from(n), 0.8, 2.0, 1.5));
+        level(&x, 0.0, 1.5)
+    };
+    let all: Vec<f32> = (24..=84).map(loud).collect();
+    for (k, w) in all.windows(2).enumerate() {
+        let step = w[1] - w[0];
+        assert!(step.abs() < 2.0, "{step} dB after key {}", 24 + k);
     }
 }
 

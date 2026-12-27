@@ -598,10 +598,9 @@ fn the_new_blocks_allocate_nothing_while_they_run() {
     let mut acid = Acid::new(r);
     let mut unison = Unison::new(r, Wave::Saw, 7, 1);
     let (mut tanh, mut clip) = (AdaaTanh::default(), AdaaSoftClip::default());
-    let mut tines = Struck::new(r, Idiophone::TINE, 1);
+    let mut tines = Tines::new(r, TineSetup::STAGE, 1);
     let mut teeth = Struck::new(r, Idiophone::TOOTH, 2);
     let mut kettles = Struck::new(r, Idiophone::TIMPANI, 3);
-    let mut tremolo = Tremolo::new(r, 5.0, 0.6);
     let mut reverb = Reverb::new(r);
     reverb.set(&[2.0, 0.3, 0.8, 0.02, 0.5, 200.0, 0.0, 1.0]);
     let mut master = crate::master(r);
@@ -623,7 +622,7 @@ fn the_new_blocks_allocate_nothing_while_they_run() {
                 if i % 2400 == 0 {
                     let hz = 110.0 * (1.0 + (i / 2400) as f32);
                     acid.note(hz, i % 4800 == 0, i % 7200 == 0);
-                    tines.play(Stroke::Note, 2.0 * hz, 0.9, 2000, None);
+                    tines.play(TinePress::Staccato, 57.0 + (i / 200) as f32, 0.9, None);
                     teeth.play(Stroke::Note, 4.0 * hz, 0.9, 2000, None);
                     kettles.play(Stroke::Note, hz, 0.9, 2000, None);
                     let bass = 0.5 + 0.1 * (i / 2400) as f32;
@@ -634,7 +633,7 @@ fn the_new_blocks_allocate_nothing_while_they_run() {
                 diode.track(&[step.cutoff, 0.7]);
                 let (a, b) = unison.next(step.hz);
                 let x = ladder.run(a) + diode.run(b) + tanh.run(a) + clip.run(b);
-                let (tl, tr) = tremolo.run(tines.run());
+                let (tl, tr) = tines.run();
                 let w = x + teeth.run() + kettles.run();
                 let [rl, rr] = reverb.run([w, w]);
                 let [ml, mr] = master.run([x + tl + rl, x + tr + rr]);

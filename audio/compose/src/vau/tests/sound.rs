@@ -1877,16 +1877,70 @@ fn live_drums_have_early_strokes_whole_flams_live_mics_and_exact_band_slams() {
         );
     }
 
-    // 3. Flams stay whole (~20+ ms separation, not crushed onto 0 ms).
+    // 3. Flams stay whole (~15–35 ms separation, two distinct attacks) mid-bar,
+    //    at song start (step 0), and immediately after a 16-step silent gap.
+    let kit_strokes = |sc: &Score, name: &str| -> Vec<(f64, synth::instruments::node::Drum, f32)> {
+        let (_, crate::pattern::score::Part::Voiced { voice, .. }) = sc
+            .parts()
+            .iter()
+            .find(|(n, _)| *n == name)
+            .expect("drum part")
+        else {
+            panic!("expected voiced kit for {name}");
+        };
+        let kv = voice
+            .any()
+            .downcast_ref::<crate::pattern::score::Voiced<synth::instruments::node::Kit>>()
+            .expect("Voiced<Kit>");
+        let mut out: Vec<_> = kv
+            .notes
+            .iter()
+            .map(|n| (n.at.to_f64(), n.v.hit.drum, n.v.vel.get()))
+            .collect();
+        out.sort_by(|a, b| a.0.total_cmp(&b.0));
+        out
+    };
+    let snare_pair = |strokes: &[(f64, synth::instruments::node::Drum, f32)],
+                      min_bar: f64,
+                      max_bar: f64|
+     -> ((f64, f32), (f64, f32)) {
+        let hits: Vec<(f64, f32)> = strokes
+            .iter()
+            .filter(|&&(at, d, _)| {
+                matches!(
+                    d,
+                    synth::instruments::node::Drum::Snare | synth::instruments::node::Drum::Ghost
+                ) && at >= min_bar
+                    && at <= max_bar
+            })
+            .map(|&(at, _, v)| (at, v))
+            .collect();
+        assert_eq!(
+            hits.len(),
+            2,
+            "expected grace + main flam pair in {min_bar}..={max_bar}, got {hits:?}"
+        );
+        (hits[0], hits[1])
+    };
+    let ms_per_bar = 2000.0; // 120 BPM
+
+    // 3a. Mid-bar flam on beat 2: two compiled strokes AND two attacks in audio.
     let flam_text = "(phrase p (grid (snare \"----X-----------\") (ghost \"----o-----------\")))
 (song t (bpm 120) (key d minor) (seed 42)
   (players (d kit (level 0)))
   (section 1 full (d p)))";
     let flam_song = crate::vau::song("t", flam_text, |_| None).unwrap();
+    let flam_sc = play::score(&flam_song).unwrap().0;
+    let ((g_at, g_v), (m_at, m_v)) = snare_pair(&kit_strokes(&flam_sc, "d"), 0.15, 0.35);
+    let sep_ms = (m_at - g_at) * ms_per_bar;
+    assert!(
+        (10.0..=45.0).contains(&sep_ms) && g_v < m_v,
+        "mid-bar flam must keep two separated strokes (grace {g_at:.4} v={g_v:.2}, main {m_at:.4} v={m_v:.2}, sep={sep_ms:.1} ms)"
+    );
     let flam_m = mono(&heard(&flam_song, 1));
     let beat2 = (0.5 * RATE_F) as usize;
-    let s0 = beat2 - (0.040 * RATE_F) as usize;
-    let s1 = beat2 + (0.040 * RATE_F) as usize;
+    let s0 = beat2 - (0.045 * RATE_F) as usize;
+    let s1 = beat2 + (0.045 * RATE_F) as usize;
     let win = &flam_m[s0..s1];
     let pk = win.iter().map(|x| x.abs()).fold(0.0f32, f32::max);
     let first = win.iter().position(|x| x.abs() >= pk * 0.04).unwrap();
@@ -1895,20 +1949,88 @@ fn live_drums_have_early_strokes_whole_flams_live_mics_and_exact_band_slams() {
         grace_ms < -10.0,
         "flam grace note should land well ahead of beat 2 (got {grace_ms:+.1} ms)"
     );
+    // Second louder attack must arrive >= 10 ms after the grace onset.
+    let after_grace = (first + (0.010 * RATE_F) as usize).min(win.len());
+    let grace_pk = win[first..after_grace]
+        .iter()
+        .map(|x| x.abs())
+        .fold(0.0f32, f32::max);
+    let main_pk = win[after_grace..]
+        .iter()
+        .map(|x| x.abs())
+        .fold(0.0f32, f32::max);
+    assert!(
+        main_pk > grace_pk * 1.4,
+        "flam main attack missing or collapsed into grace (grace_pk={grace_pk:.4}, main_pk={main_pk:.4})"
+    );
 
-    // 4. Whole-band slam locks drummer within 3 ms of the beat.
-    let slam_text = "(phrase slam (grid (kick \"X---------------\")))
+    // 3b. Flam at step 0 (song start): pair shifts together, zero collapse.
+    let start_flam = "(phrase p (grid (snare \"X---------------\") (ghost \"o---------------\")))
+(song t (bpm 120) (key d minor) (seed 42)
+  (players (d kit (level 0)))
+  (section 1 full (d p)))";
+    let start_sc = play::score(&crate::vau::song("t", start_flam, |_| None).unwrap())
+        .unwrap()
+        .0;
+    let ((sg_at, sg_v), (sm_at, sm_v)) = snare_pair(&kit_strokes(&start_sc, "d"), 0.0, 0.1);
+    let start_sep_ms = (sm_at - sg_at) * ms_per_bar;
+    assert!(
+        sg_at >= 0.0 && (10.0..=45.0).contains(&start_sep_ms) && sg_v < sm_v,
+        "step-0 flam collapsed (grace={sg_at:.5}, main={sm_at:.5}, sep={start_sep_ms:.1} ms)"
+    );
+
+    // 3c. Flam after a 16-step silent gap: stays out of the silent bar and keeps spacing.
+    let gap_flam = "(phrase lead_hit (grid (kick \"X---------------\")))
+(phrase flam (grid (snare \"X---------------\") (ghost \"o---------------\")))
+(song t (bpm 120) (key d minor) (seed 42)
+  (players (d kit (level 0)))
+  (section 2 full (d lead_hit flam)))";
+    let gap_sc = play::score(&crate::vau::song("t", gap_flam, |_| None).unwrap())
+        .unwrap()
+        .0;
+    let ((gg_at, gg_v), (gm_at, gm_v)) = snare_pair(&kit_strokes(&gap_sc, "d"), 0.9, 1.1);
+    let gap_sep_ms = (gm_at - gg_at) * ms_per_bar;
+    assert!(
+        gg_at >= 1.0 - 1e-6 && (10.0..=45.0).contains(&gap_sep_ms) && gg_v < gm_v,
+        "post-gap flam collapsed or bled into rest (grace={gg_at:.5}, main={gm_at:.5}, sep={gap_sep_ms:.1} ms)"
+    );
+
+    // 4. Whole-band slam locks drummer within 3 ms of the beat, verified on the
+    //    drum part alone (with a drum stroke < 16 steps earlier so post_gap
+    //    cannot mask the lock, and without keys/bass hiding a late kick).
+    let slam_text = "(phrase lead_in (grid (hats \"----x-------x---\")))
+(phrase slam (grid (kick \"X---------------\")))
 (song t (bpm 120) (key d minor) (seed 42)
   (players
     (d kit (level 0))
     (b 808-bass (level -4))
     (g clean-keys (level -4))
     (p dark-pads (level -4)))
-  (section 2 full (d (rest 4) slam) (b (rest 4) (tune (1 4 hard))) (g (rest 4) (tune (1 4 hard))) (p (rest 4) (tune (1 4 hard)))))";
+  (section 2 full (d lead_in slam) (b (rest 4) (tune (1 4 hard))) (g (rest 4) (tune (1 4 hard))) (p (rest 4) (tune (1 4 hard)))))";
     let slam_song = crate::vau::song("t", slam_text, |_| None).unwrap();
-    let mut slam_sc = play::score(&slam_song).unwrap().0;
-    transparent(&mut slam_sc);
-    let slam_audio = render(&slam_sc, 0.0).unwrap();
+    let slam_sc = play::score(&slam_song).unwrap().0;
+    let kick_at = kit_strokes(&slam_sc, "d")
+        .into_iter()
+        .find(|&(at, d, _)| d == synth::instruments::node::Drum::Kick && (at - 1.0).abs() < 0.1)
+        .expect("compiled band-slam kick at bar 1")
+        .0;
+    let compiled_err_ms = (kick_at - 1.0).abs() * ms_per_bar;
+    assert!(
+        compiled_err_ms <= 3.0,
+        "compiled drum kick on mid-groove band slam must lock within 3 ms (got {compiled_err_ms:.2} ms)"
+    );
+    // Also render the compiled drum part solo (no keys/bass/pads) and check audio onset.
+    let mut solo_drums = Score::new(slam_sc.chart.clone());
+    let (_, d_part) = slam_sc
+        .parts()
+        .iter()
+        .find(|(n, _)| *n == "d")
+        .expect("drum part");
+    solo_drums
+        .push::<crate::pattern::score::Part>("d", d_part.clone())
+        .unwrap();
+    transparent(&mut solo_drums);
+    let slam_audio = render(&solo_drums, 0.0).unwrap();
     let sm_m = mono(&slam_audio);
     let bar1 = (2.0 * RATE_F) as usize;
     let pre = (0.030 * RATE_F) as usize;
@@ -1919,7 +2041,7 @@ fn live_drums_have_early_strokes_whole_flams_live_mics_and_exact_band_slams() {
     let err_ms = ((bar1 - pre + on) as f64 - bar1 as f64).abs() * 1000.0 / f64::from(RATE_F);
     assert!(
         err_ms <= 3.0,
-        "drummer on band slam after silence should be within 3 ms (got {err_ms:.2} ms)"
+        "solo drum audio on band slam should be within 3 ms (got {err_ms:.2} ms)"
     );
 
     // 5. Roll sub-strokes under varied world get distinct tuning/level draws.

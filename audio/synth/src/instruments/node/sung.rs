@@ -18,18 +18,22 @@
 //! **Ports:** per note `PITCH` (semitones), `GAIN` (dB), `TIMBRE` (a tilt:
 //! -1 dark, 1 bright), `VIBRATO` (times the singers' own depth) and `VOWEL`
 //! (under 0 the hit's own; 0 to 3 through aah, oh, ooh and eeh, and
-//! between: a held note's mouths move there).
+//! between: a held note's mouths move there), and how its singers are led
+//! ([`Led`]): `BREATH`, `AIR`, `GROWL`, `VIBRATO_SPEED` and `UNSTEADY` while
+//! it is held, `SLIDE`, `SCOOP`, `ATTACK` and `SIZE` where it begins. A page
+//! says all but the first three by their words.
 //!
 //! **Outputs:** one stereo pair (the choir in the middle).
 
 use super::voices::{SETTLE_FRAMES, SETTLE_LEVEL};
 use super::{Listed, Outs, gain};
 use crate::instruments::{Family as Group, Kind as Role};
-use dsp::sung::Part;
-use dsp::{Choir, Restore, Sing, Vowel};
 use crate::song::{
-    Activity, Class, Db, Node, Occurrence, Port, Prepare, Ratio, Run, Semitones, Shape, What,
+    Activity, Class, Db, Node, Occurrence, Port, Prepare, Ratio, Run, Seconds, Semitones, Shape,
+    What,
 };
+use dsp::sung::{Led, Manner, Part};
+use dsp::{Choir, Restore, Sing, Vowel};
 
 /// A choir's row: its name, description and choir.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -48,8 +52,14 @@ impl ChoirPreset {
         Group::Voice
     }
 
+    /// One who sings alone leads; more hold.
     pub fn kind(&self) -> Role {
-        Role::Pad
+        if self.alone() { Role::Lead } else { Role::Pad }
+    }
+
+    /// Whether it is one singer: one note at a time, the newest.
+    pub fn alone(&self) -> bool {
+        self.choir.parts().len() * self.choir.singers() == 1
     }
 }
 
@@ -73,7 +83,7 @@ impl Sung {
     }
 }
 
-/// A choir node: a row, its singers' own wanderings from `seed`.
+/// A choir node: a row, and who sings in it today, drawn from `seed`.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Choirs {
     pub preset: ChoirPreset,
@@ -107,7 +117,22 @@ crate::song::kind!(Choirs {
         GAIN: Db = Held(-60.0, 12.0, 0.0) [Gain],
         TIMBRE: Ratio = Held(-1.0, 1.0, 0.0) [Timbre],
         VIBRATO: Ratio = Held(0.0, 4.0, 1.0) [Vibrato] as "vibrato",
-        VOWEL: Ratio = Held(-1.0, 3.0, -1.0) [Timbre],
+        VOWEL: Ratio = Held(-1.0, 3.0, -1.0) [Timbre]
+            as "vowel" own 0.0 "the vowel it is known by, its mouths drifting a little"
+            : "the mouth, over a held note too: 0 aah, 1 oh, 2 ooh, 3 eeh, and between",
+        BREATH: Ratio = Held(0.25, 2.0, 1.0) [Drive, Timbre] as "breath",
+        AIR: Ratio = Held(0.0, 4.0, 1.0) [Timbre] as "air",
+        GROWL: Ratio = Held(-1.0, 1.0, -1.0) [Timbre]
+            as "growl" own 0.0 "none, but where the voice is a rough one",
+        VIBRATO_SPEED: Ratio = Held(0.3, 2.5, 1.0) [Vibrato] as "vibrato-speed",
+        UNSTEADY: Ratio = Held(0.0, 4.0, 1.0) [Vibrato] as "unsteady",
+        SLIDE: Seconds = Strike(-1.0, 1.5, -1.0) [Pitch]
+            as "slide" own 0.02 "each singer's own way, and only voices that slide of themselves",
+        SCOOP: Ratio = Strike(0.0, 4.0, 1.0) [Pitch]
+            as "scoop": "how far from under a note it is come to, times the singer's own",
+        ATTACK: Ratio = Strike(0.25, 4.0, 1.0) [Timbre] as "attack",
+        SIZE: Ratio = Strike(0.75, 1.2, 1.0) [Timbre]
+            as "size": "how big the singer's throat is where a line begins: 0.75 a child's, 1.2 a giant's",
     },
     shape: |_| Shape {
         audio_out: 2,
@@ -145,7 +170,7 @@ impl Listed for Choirs {
     }
 
     fn mono(&self) -> bool {
-        false
+        self.preset.alone()
     }
 
     fn legato(&self, hit: &Sung) -> bool {
@@ -163,18 +188,22 @@ pub struct ChoirsNode {
     made: dsp::Singers,
     silent: u32,
     settled: bool,
+    /// One singer: a new note takes him from the old, and steals nothing.
+    alone: bool,
     out: Outs<2>,
 }
 
 impl ChoirsNode {
     fn new(c: &Choirs, prep: Prepare) -> ChoirsNode {
         let mut singers = dsp::Singers::new(prep.rate as f32, c.preset.choir, c.seed);
-        singers.hand(prep.pool);
+        let alone = c.preset.alone();
+        singers.hand(if alone { 1 } else { prep.pool });
         ChoirsNode {
             made: singers.clone(),
             singers,
             silent: 0,
             settled: true,
+            alone,
             out: Outs::new(),
         }
     }
@@ -189,6 +218,21 @@ fn shade(cx: &Run<'_>, occ: Occurrence, at: usize) -> (f32, f32, f32, f32, f32) 
     let vibrato = cx.note_value(occ, Choirs::VIBRATO).at(at);
     let vowel = cx.note_value(occ, Choirs::VOWEL).at(at);
     (pitch, level, timbre, vibrato, vowel)
+}
+
+/// How a note's singers are led at frame `at`.
+fn led(cx: &Run<'_>, occ: Occurrence, at: usize) -> Led {
+    Led {
+        breath: cx.note_value(occ, Choirs::BREATH).at(at),
+        air: cx.note_value(occ, Choirs::AIR).at(at),
+        growl: cx.note_value(occ, Choirs::GROWL).at(at),
+        vibrato_speed: cx.note_value(occ, Choirs::VIBRATO_SPEED).at(at),
+        unsteady: cx.note_value(occ, Choirs::UNSTEADY).at(at),
+        slide: cx.note_value(occ, Choirs::SLIDE).at(at),
+        scoop: cx.note_value(occ, Choirs::SCOOP).at(at),
+        attack: cx.note_value(occ, Choirs::ATTACK).at(at),
+        size: cx.note_value(occ, Choirs::SIZE).at(at),
+    }
 }
 
 impl Node for ChoirsNode {
@@ -219,11 +263,11 @@ impl Node for ChoirsNode {
                         let (pitch, level, timbre, vibrato, vowel) = shade(cx, e.occ, i);
                         self.singers.play_owned(
                             s.sing,
-                            dsp::hz(s.pitch),
-                            velocity,
+                            (dsp::hz(s.pitch), velocity),
                             (HELD, span, elapsed),
                             Some(e.occ.0),
                             (level, timbre, pitch, vibrato, vowel),
+                            led(cx, e.occ, i),
                         );
                     }
                     What::Off => {
@@ -237,6 +281,10 @@ impl Node for ChoirsNode {
             }
             self.singers
                 .express_held(|owner| shade(cx, Occurrence(owner), i));
+            if self.singers.looks() {
+                self.singers
+                    .lead_held(|owner| led(cx, Occurrence(owner), i));
+            }
             let y = if self.settled {
                 0.0
             } else {
@@ -258,7 +306,7 @@ impl Node for ChoirsNode {
             self.out.put(1, i, y);
         }
         let steals = self.singers.steals();
-        for _ in 0..steals {
+        for _ in 0..if self.alone { 0 } else { steals } {
             cx.steal();
         }
         self.out.send(cx);
@@ -292,54 +340,26 @@ pub const CHANT: ChoirPreset = ChoirPreset {
 
 pub const DIVA: ChoirPreset = ChoirPreset {
     name: "diva",
-    says: "a house singer, doubled: a soprano belting aah, sliding up",
-    choir: Choir::of(&[Part::SOPRANO], 2, Vowel::Aah, (0.4, 1.0), true, 0.0, 3.2),
-};
-
-pub const GHETTO_CHANT: ChoirPreset = ChoirPreset {
-    name: "ghetto chant",
-    says: "two men barking a dirty hook on eeh, short and dry",
-    choir: Choir::of(&[Part::MEN], 2, Vowel::Eeh, (0.4, 0.9), false, 0.04, 2.9),
-};
-
-pub const GIRL_GROUP: ChoirPreset = ChoirPreset {
-    name: "girl group",
-    says: "girls answering in two parts on aah, bright, together",
-    choir: Choir::of(
-        &[Part::ALTO, Part::SOPRANO],
-        2,
-        Vowel::Aah,
-        (0.35, 0.85),
-        false,
-        0.0,
-        2.6,
-    ),
-};
-
-pub const BASS_SHOUT: ChoirPreset = ChoirPreset {
-    name: "bass shout",
-    says: "a crowd of men shouting aah on the beat",
-    choir: Choir::of(&[Part::MEN], 4, Vowel::Aah, (0.4, 1.0), false, 0.0, 2.6),
-};
-
-pub const FUNK_MC: ChoirPreset = ChoirPreset {
-    name: "funk mc",
-    says: "a baile MC, doubled: nasal, clipped, half sung on eeh",
-    choir: Choir::of(&[Part::MEN], 2, Vowel::Eeh, (0.4, 0.95), false, 0.06, 3.2),
+    says: "a house singer alone: a soprano belting aah, sliding up",
+    choir: Choir::of(&[Part::SOPRANO], 1, Vowel::Aah, (0.4, 1.0), true, 0.0, 3.2)
+        .manner(Manner::SOLO),
 };
 
 pub const DEEJAY: ChoirPreset = ChoirPreset {
     name: "deejay",
     says: "a dancehall toaster on eeh, sliding between notes",
-    choir: Choir::of(&[Part::TENOR], 2, Vowel::Eeh, (0.4, 0.9), true, 0.05, 3.2),
+    choir: Choir::of(&[Part::TENOR], 1, Vowel::Eeh, (0.4, 0.9), true, 0.05, 3.2).manner(Manner {
+        swing: 0.4,
+        ..Manner::SOLO
+    }),
 };
 
 pub const DARK_CHOIR: ChoirPreset = ChoirPreset {
     name: "dark choir",
-    says: "low men in two parts on oh: a darkside choir stab",
+    says: "eight low men in two parts on oh",
     choir: Choir::of(
         &[Part::BASS, Part::TENOR],
-        3,
+        4,
         Vowel::Oh,
         (0.2, 0.7),
         false,
@@ -350,154 +370,43 @@ pub const DARK_CHOIR: ChoirPreset = ChoirPreset {
 
 pub const DUB_VOCAL: ChoirPreset = ChoirPreset {
     name: "dub vocal",
-    says: "a woman doubled on ooh, slow and gliding, deep in echo",
-    choir: Choir::of(&[Part::ALTO], 2, Vowel::Ooh, (0.25, 0.75), true, 0.03, 3.2),
-};
-
-pub const EBM_SHOUT: ChoirPreset = ChoirPreset {
-    name: "ebm shout",
-    says: "one man barking orders on aah, hard and flat",
-    choir: Choir::of(&[Part::MEN], 2, Vowel::Aah, (0.4, 1.0), false, 0.0, 3.2),
-};
-
-pub const VOCAL_CHOP: ChoirPreset = ChoirPreset {
-    name: "vocal chop",
-    says: "a woman's line cut to syllables on eeh, retriggered",
-    choir: Choir::of(&[Part::ALTO], 2, Vowel::Eeh, (0.4, 0.9), false, 0.02, 3.2),
-};
-
-pub const EWE_CALL: ChoirPreset = ChoirPreset {
-    name: "ewe call",
-    says: "Ewe singers in two parts on aah: call and answer",
-    choir: Choir::of(
-        &[Part::TENOR, Part::ALTO],
-        3,
-        Vowel::Aah,
-        (0.35, 0.85),
-        false,
-        0.0,
-        2.6,
-    ),
-};
-
-pub const RNB_VOCAL: ChoirPreset = ChoirPreset {
-    name: "rnb vocal",
-    says: "a pitched-up R&B singer on ooh, gliding, breathy",
-    choir: Choir::of(
-        &[Part::SOPRANO],
-        2,
-        Vowel::Ooh,
-        (0.3, 0.85),
-        true,
-        0.06,
-        3.2,
-    ),
-};
-
-pub const GQOM_CHANT: ChoirPreset = ChoirPreset {
-    name: "gqom chant",
-    says: "men chanting a loop on aah, low and hard, no glide",
-    choir: Choir::of(&[Part::MEN], 3, Vowel::Aah, (0.4, 0.95), false, 0.0, 2.6),
-};
-
-pub const PITCHED_VOCAL: ChoirPreset = ChoirPreset {
-    name: "pitched vocal",
-    says: "a voice pitched high and nasal on eeh, sliding",
-    choir: Choir::of(&[Part::SOPRANO], 2, Vowel::Eeh, (0.35, 0.9), true, 0.1, 3.2),
-};
-
-pub const JERSEY_CHOP: ChoirPreset = ChoirPreset {
-    name: "jersey chop",
-    says: "two women's syllables on oh, chopped to the bounce",
-    choir: Choir::of(&[Part::ALTO], 2, Vowel::Oh, (0.4, 0.95), false, 0.0, 2.9),
-};
-
-pub const JUKE_LOOP: ChoirPreset = ChoirPreset {
-    name: "juke loop",
-    says: "one man's phrase on oh, looped and stuttered",
-    choir: Choir::of(&[Part::MEN], 2, Vowel::Oh, (0.4, 0.9), false, 0.03, 3.2),
-};
-
-pub const KUDURO_MC: ChoirPreset = ChoirPreset {
-    name: "kuduro mc",
-    says: "two MCs shouting on eeh, high and fast",
-    choir: Choir::of(&[Part::TENOR], 2, Vowel::Eeh, (0.4, 1.0), false, 0.05, 2.9),
+    says: "four women on ooh, slow and gliding, deep in echo",
+    choir: Choir::of(&[Part::ALTO], 4, Vowel::Ooh, (0.25, 0.75), true, 0.03, 3.2),
 };
 
 pub const HOWL: ChoirPreset = ChoirPreset {
     name: "howl",
-    says: "one man crying aah at full force, sliding",
-    choir: Choir::of(&[Part::MEN], 2, Vowel::Aah, (0.4, 1.0), true, 0.0, 3.2),
-};
-
-pub const MEMPHIS_CHANT: ChoirPreset = ChoirPreset {
-    name: "memphis chant",
-    says: "two low men murmuring on ooh, dark and nasal",
-    choir: Choir::of(&[Part::BASS], 2, Vowel::Ooh, (0.3, 0.7), false, 0.1, 2.9),
-};
-
-pub const FUNKY_VOCAL: ChoirPreset = ChoirPreset {
-    name: "funky vocal",
-    says: "two women on aah in parts, gliding over the shuffle",
-    choir: Choir::of(
-        &[Part::ALTO, Part::SOPRANO],
-        2,
-        Vowel::Aah,
-        (0.3, 0.85),
-        true,
-        0.02,
-        2.6,
-    ),
-};
-
-pub const LOA: ChoirPreset = ChoirPreset {
-    name: "loa",
-    says: "the caller, doubled, on aah: the song over the baque",
-    choir: Choir::of(&[Part::MEN], 2, Vowel::Aah, (0.4, 0.9), true, 0.0, 3.2),
-};
-
-pub const CORO: ChoirPreset = ChoirPreset {
-    name: "coro",
-    says: "the chorus answering the caller in two parts on aah",
-    choir: Choir::of(
-        &[Part::TENOR, Part::ALTO],
-        4,
-        Vowel::Aah,
-        (0.35, 0.8),
-        false,
-        0.0,
-        2.6,
-    ),
-};
-
-pub const HARDCORE_MC: ChoirPreset = ChoirPreset {
-    name: "hardcore mc",
-    says: "a hardcore MC shouting on eeh, clipped",
-    choir: Choir::of(&[Part::MEN], 2, Vowel::Eeh, (0.4, 1.0), false, 0.04, 3.2),
+    says: "one man crying aah at full force, from under the note, his throat rough",
+    choir: Choir::of(&[Part::MEN], 1, Vowel::Aah, (0.4, 1.0), true, 0.0, 3.2).manner(Manner {
+        scoop: 2.5,
+        growl: 0.35,
+        ..Manner::SOLO
+    }),
 };
 
 pub const MONKS: ChoirPreset = ChoirPreset {
     name: "monks",
-    says: "low men droning on ooh, one breath into the next",
-    choir: Choir::of(&[Part::BASS], 3, Vowel::Ooh, (0.2, 0.6), true, 0.05, 2.5),
+    says: "five low men droning on ooh, one breath into the next",
+    choir: Choir::of(&[Part::BASS], 5, Vowel::Ooh, (0.2, 0.6), true, 0.05, 2.5)
+        .manner(Manner::CHANT),
+};
+
+/// A man's voice on a tape at five sixths of its speed: his tract as much
+/// longer as the sound of it is lower.
+const SLOWED: Part = Part {
+    long: 0.228,
+    ..Part::MEN
 };
 
 pub const WITCH_VOICE: ChoirPreset = ChoirPreset {
     name: "witch voice",
-    says: "a slowed voice pitched down on ooh, smeared",
-    choir: Choir::of(&[Part::MEN], 2, Vowel::Ooh, (0.2, 0.6), true, 0.08, 3.2),
-};
-
-pub const PUXADOR: ChoirPreset = ChoirPreset {
-    name: "puxador",
-    says: "the samba's singer, doubled, on aah, leading the bateria",
-    choir: Choir::of(&[Part::TENOR], 2, Vowel::Aah, (0.4, 0.95), true, 0.02, 3.2),
-};
-
-pub const PERREO_CHANT: ChoirPreset = ChoirPreset {
-    name: "perreo chant",
-    says: "two men chanting the dembow hook on eeh",
-    choir: Choir::of(&[Part::MEN], 2, Vowel::Eeh, (0.4, 0.95), false, 0.05, 2.9),
+    says: "one old voice slowed until it is too big for a man: ooh, half of it breath",
+    choir: Choir::of(&[SLOWED], 1, Vowel::Ooh, (0.2, 0.6), true, 0.08, 3.2).manner(Manner {
+        swing: 0.7,
+        air: 0.12,
+        age: 0.6,
+        ..Manner::SOLO
+    }),
 };
 
 pub const PRESETS: &[ChoirPreset] = &[
@@ -505,30 +414,10 @@ pub const PRESETS: &[ChoirPreset] = &[
     CHOIR_PADS,
     CHANT,
     DIVA,
-    GHETTO_CHANT,
-    GIRL_GROUP,
-    BASS_SHOUT,
-    FUNK_MC,
     DEEJAY,
     DARK_CHOIR,
     DUB_VOCAL,
-    EBM_SHOUT,
-    VOCAL_CHOP,
-    EWE_CALL,
-    RNB_VOCAL,
-    GQOM_CHANT,
-    PITCHED_VOCAL,
-    JERSEY_CHOP,
-    JUKE_LOOP,
-    KUDURO_MC,
     HOWL,
-    MEMPHIS_CHANT,
-    FUNKY_VOCAL,
-    LOA,
-    CORO,
-    HARDCORE_MC,
     MONKS,
     WITCH_VOICE,
-    PUXADOR,
-    PERREO_CHANT,
 ];

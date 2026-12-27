@@ -19,6 +19,9 @@ const MAKEUP: f32 = 2.57;
 /// How far the power amp's supply droops under a sustained full chord: its
 /// headroom is 1 / (1 + `SAG` level).
 const SAG: f32 = 0.35;
+/// How far down the master volume goes (dB): at 1 the power amp is driven as
+/// hard as the preamp can, half way it has 18 dB less.
+const MASTER_RANGE: f32 = 36.0;
 /// How many times the rate the triodes run at.
 pub const OVER: usize = 4;
 
@@ -270,8 +273,15 @@ impl Stack {
 /// 0..1 (where the low end is cut before the drive, and between the stages:
 /// 25 Hz at 0, 83 Hz at 0.48, 300 Hz at 1), `BOOST` in dB (0: no pedal), the
 /// tone stack's `BASS`, `MID` and `TREBLE` 0..1 (each moves what the others
-/// do), `PRESENCE` 0..1 (0 to +9 dB above 3.5 kHz in the power amp), and
-/// `LEVEL` (output gain, the most it puts out).
+/// do), `PRESENCE` 0..1 (0 to +9 dB above 3.5 kHz in the power amp), `MASTER`
+/// 0..1 (how hard the power amp is driven), and `LEVEL` (output gain, the
+/// most it puts out).
+///
+/// The preamp makes the distortion and the tone stack shapes it. With the
+/// `MASTER` at 1 the power amp then clips that flat again, and a held note is
+/// all but a square wave whatever the tone knobs say (its crest under 1 dB);
+/// at 0.5 it keeps 5 to 8 dB, as a Marshall JVM 410H at full gain does (7 dB:
+/// measured on Miklanek et al.'s recordings, zenodo 7970723).
 ///
 /// The pedal is the overdrive every modern metal rhythm rig has in front of
 /// its amp, its drive down and its level up: its gain stage amplifies only
@@ -297,6 +307,8 @@ pub struct Amp {
     draw_up: f32,
     draw_down: f32,
     drive: f32,
+    /// What the master volume lets through to the power amp.
+    push: f32,
     level: f32,
 }
 
@@ -308,7 +320,8 @@ crate::params!(Amp {
     MID: Ratio = Block(0.0, 1.0, 0.4),
     TREBLE: Ratio = Block(0.0, 1.0, 0.6),
     PRESENCE: Ratio = Block(0.0, 1.0, 0.5),
-    LEVEL: Gain = Block(0.0, 2.0, 0.5),
+    MASTER: Ratio = Block(0.0, 1.0, 0.5),
+    LEVEL: Gain = Block(0.0, 2.0, 1.2),
 });
 
 impl Amp {
@@ -328,7 +341,8 @@ impl Amp {
             draw_up: 1.0 - (-1.0 / (0.006 * rate)).exp(),
             draw_down: 1.0 - (-1.0 / (0.12 * rate)).exp(),
             drive: 1.0,
-            level: 0.5,
+            push: 1.0,
+            level: 1.2,
         };
         let d = Amp::TABLE.defaults();
         amp.set(&d);
@@ -342,7 +356,19 @@ impl Part for Amp {
     const LATENCY: usize = <Oversampled<OVER, Triodes> as Part>::LATENCY;
 
     fn set(&mut self, p: &[f32]) {
-        if let [gain, tight, boost, bass, mid, treble, presence, level, ..] = *p {
+        if let [
+            gain,
+            tight,
+            boost,
+            bass,
+            mid,
+            treble,
+            presence,
+            master,
+            level,
+            ..,
+        ] = *p
+        {
             let corner = 25.0 * 12f32.powf(tight);
             self.pre_hp.set(&[corner, 0.7, 0.0]);
             self.triodes.set(&[0.6 * corner]);
@@ -350,6 +376,7 @@ impl Part for Amp {
             self.drive = 0.1 + 299.9 * gain * gain;
             self.stack.set(self.rate, bass, mid, treble);
             self.presence.set(&[3500.0, 0.7, 9.0 * presence]);
+            self.push = 1.5 * 10f32.powf(MASTER_RANGE / 20.0 * (master - 1.0));
             self.level = level;
         }
     }
@@ -358,7 +385,7 @@ impl Part for Amp {
         let x = self.pre_hp.run(x);
         let x = (x + self.lift * self.pedal.high(x)) * self.drive;
         let y = self.triodes.run(x);
-        let y = self.presence.run(MAKEUP * self.stack.run(y)) * 1.5;
+        let y = self.presence.run(MAKEUP * self.stack.run(y)) * self.push;
         // The supply follows what the power stage draws; its headroom is
         // what is left.
         let draw = soft(y).abs();

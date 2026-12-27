@@ -3942,8 +3942,11 @@ dependencies = [
  "assert_no_alloc",
  "cpal",
  "dsp",
+ "js-sys",
  "rtrb",
  "seed",
+ "wasm-bindgen",
+ "web-sys",
  "web-time",
  "work",
 ]

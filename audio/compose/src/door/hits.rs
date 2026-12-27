@@ -11,7 +11,9 @@ use std::collections::VecDeque;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 use synth::fx::Utility;
-use synth::instruments::node::{Band as Keys, ModelKit, Piece, Tone, levels};
+use synth::instruments::node::{
+    Band as Keys, Harpsichord, Keyed, ModelKit, Piece, Tines, Tone, levels,
+};
 use synth::mixer::{Config, Host, LiveWord, Q, Render};
 use synth::play::Out;
 use synth::play::time::Clock;
@@ -83,6 +85,8 @@ enum Node {
     None,
     Kit(NodeRef<ModelKit>, u8),
     Keys(NodeRef<Keys>),
+    Tines(NodeRef<Tines>),
+    Harpsichord(NodeRef<Harpsichord>),
 }
 
 /// A hit waiting, sounding or ringing.
@@ -137,11 +141,24 @@ fn base(voices: &[Voice; CHAIRS]) -> Option<(Song, [Node; CHAIRS])> {
                 *node = Node::Kit(n, count);
                 n.pair()
             }),
-            Voice::Keys(name) => Keys::named(name).map(|keys| {
-                let n = s.add(keys);
-                *node = Node::Keys(n);
-                n.pair()
-            }),
+            Voice::Keys(name) => match (Keys::named(name), Tines::named(name)) {
+                (Some(keys), _) => {
+                    let n = s.add(keys);
+                    *node = Node::Keys(n);
+                    Some(n.pair())
+                }
+                (None, Some(tines)) => {
+                    let n = s.add(tines);
+                    *node = Node::Tines(n);
+                    Some(n.pair())
+                }
+                (None, None) if *name == Harpsichord::NAME => {
+                    let n = s.add(Harpsichord::new());
+                    *node = Node::Harpsichord(n);
+                    Some(n.pair())
+                }
+                (None, None) => None,
+            },
         };
         let Some(sound) = sound else { continue };
         let strip = s.add(Utility::new());
@@ -157,6 +174,12 @@ fn base(voices: &[Voice; CHAIRS]) -> Option<(Song, [Node; CHAIRS])> {
         s.output_pair(sound, [0, 1]);
     }
     Some((s.build().ok()?, nodes))
+}
+
+/// Whether every one of these can be struck: each is an instrument there is.
+#[cfg(test)]
+pub(crate) fn all_strike(voices: &[Voice; CHAIRS]) -> bool {
+    base(voices).is_some_and(|(_, nodes)| nodes.iter().all(|n| !matches!(n, Node::None)))
 }
 
 impl Hits {
@@ -378,6 +401,22 @@ impl Hits {
                     let note = Note::new(at, len, Tone::at(cue.pitch))
                         .velocity(vel)
                         .id(NoteId(cue.id));
+                    s.note(*node, note);
+                }
+                Some(Node::Tines(node)) => {
+                    let key = Keyed {
+                        pitch: cue.pitch,
+                        touch: dsp::Keystroke::Note,
+                    };
+                    let note = Note::new(at, len, key).velocity(vel).id(NoteId(cue.id));
+                    s.note(*node, note);
+                }
+                Some(Node::Harpsichord(node)) => {
+                    let key = Keyed {
+                        pitch: cue.pitch,
+                        touch: dsp::Keystroke::Note,
+                    };
+                    let note = Note::new(at, len, key).velocity(vel).id(NoteId(cue.id));
                     s.note(*node, note);
                 }
                 _ => {}

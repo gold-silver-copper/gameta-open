@@ -50,7 +50,7 @@ jobs:
           INPUT_SHARDS: ${{ inputs.shards }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
         run: |
-          import json, os, subprocess
+          import json, os, subprocess, sys
 
           ALL_SHARDS = [
               "engine",
@@ -74,6 +74,7 @@ jobs:
               "games-b",
               "demos-skywatch",
               "apps",
+              "apps-vau",
               "universe-1",
               "universe-2",
               "universe-3",
@@ -94,7 +95,11 @@ jobs:
               elif raw == "none" or not raw:
                   shards = []
               else:
-                  shards = [s.strip() for s in raw.split(",") if s.strip() in ALL_SHARDS]
+                  asked = [s.strip() for s in raw.split(",") if s.strip()]
+                  unknown = [s for s in asked if s not in ALL_SHARDS]
+                  if unknown or not asked:
+                      sys.exit(f"::error::no such shard: {unknown or raw!r}; there are {', '.join(ALL_SHARDS)}")
+                  shards = asked
           elif event == "pull_request":
               repo = os.environ["REPO"]
               pr = os.environ["PR_NUMBER"]
@@ -111,6 +116,9 @@ jobs:
               picked = set()
               saw_lock = False
               for f in files:
+                  # The radio plays what audio/ writes and sounds.
+                  if f.startswith(("audio/", "apps/vau/", "apps/radio/")):
+                      picked.add("apps-vau")
                   if f == "Cargo.toml":
                       picked.update(["engine", "physics-shapes-world", "gunfight-sim", "gunfight-app"])
                   elif f == "Cargo.lock":
@@ -139,7 +147,7 @@ jobs:
                       picked.add("demos-skywatch")
                   elif f.startswith("apps/universe/"):
                       picked.update(["universe-1", "universe-2", "universe-3", "universe-4", "universe-5", "universe-6"])
-                  elif f.startswith("apps/"):
+                  elif f.startswith("apps/") and not f.startswith("apps/vau/"):
                       picked.add("apps")
                   elif f.startswith("film/"):
                       picked.add("film")
@@ -306,6 +314,9 @@ jobs:
             apps)
               cargo nextest run --profile ci \
                 -p breakcore-a -p desk -p night-radio -p substrate-lab -p wardrobe
+              ;;
+            apps-vau)
+              cargo nextest run --profile ci -p vau -p radio
               ;;
             universe-1|universe-2|universe-3|universe-4|universe-5|universe-6)
               part="${{ matrix.shard }}"

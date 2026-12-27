@@ -28,7 +28,7 @@
   (let b (note-beats n))
   (if (+ (note-rests n) (< b 1)) n
     '(several (,(called n) ,(/ b 2)) (,(called n) ,(/ b 2)))))
-(op note-gone ((d beats ...marks)) here '(- ,(eval beats here)))
+(op note-gone (n) here '(- ,(note-beats n)))
 ; The highest of them (`side` 1), or the lowest upside down (-1).
 (op furthest (m side) here
   (fold (vau (top-one n) there (if (note-stays n) top-one (the-larger top-one (* side (eval (called n) here))))) -99 m))
@@ -248,8 +248,8 @@
 (op chords-over (sung span turn k all-of round so-far) here
   (if (< all-of k) so-far
     (chords-over sung span turn (+ k 1) all-of round
-      '(found ,@so-far ,(as-long-as span (chord-over sung span turn k (= k all-of) (chord-ago so-far k 1) (chord-ago so-far k (if (< round k) round 2))))))))
-(op as-long-as (span (d long ...seven)) here '(,d ,span ,@seven))
+      '(found ,@so-far ,(lasting-chord span (chord-over sung span turn k (= k all-of) (chord-ago so-far k 1) (chord-ago so-far k (if (< round k) round 2))))))))
+(op lasting-chord (span (d long ...seven)) here '(,d ,span ,@seven))
 ; (0 where there is none yet.)
 (op chord-ago (so-far k ago) here (if (< ago k) (nth so-far (- k ago)) 0))
 (op chord-over (sung span turn k at-end before ago) here

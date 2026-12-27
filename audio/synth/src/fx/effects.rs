@@ -200,7 +200,7 @@ effect!(
     /// A guitar amp (its triodes at four times the rate).
     pub Amp = dsp::Amp, Effect, dsp::Amp::new;
     GAIN: Ratio, TIGHT: Ratio, BOOST: Db, BASS: Ratio, MID: Ratio, TREBLE: Ratio,
-    PRESENCE: Ratio, LEVEL: Gain
+    PRESENCE: Ratio, MASTER: Ratio, LEVEL: Gain
 );
 effect!(
     /// A guitar amp into its cab on each side (a double-tracked guitar's two
@@ -214,6 +214,7 @@ effect!(
     MID: Ratio = dsp::Stereo::both(dsp::Rig::first(dsp::Amp::MID)),
     TREBLE: Ratio = dsp::Stereo::both(dsp::Rig::first(dsp::Amp::TREBLE)),
     PRESENCE: Ratio = dsp::Stereo::both(dsp::Rig::first(dsp::Amp::PRESENCE)),
+    MASTER: Ratio = dsp::Stereo::both(dsp::Rig::first(dsp::Amp::MASTER)),
     LEVEL: Gain = dsp::Stereo::both(dsp::Rig::first(dsp::Amp::LEVEL)),
     MIC: Ratio = dsp::Stereo::both(dsp::Rig::second(dsp::Cab::MIC)),
     CONE: Ratio = dsp::Stereo::both(dsp::Rig::second(dsp::Cab::CONE)),
@@ -229,6 +230,7 @@ effect!(
     MID: Ratio = dsp::Rig::first(dsp::Amp::MID),
     TREBLE: Ratio = dsp::Rig::first(dsp::Amp::TREBLE),
     PRESENCE: Ratio = dsp::Rig::first(dsp::Amp::PRESENCE),
+    MASTER: Ratio = dsp::Rig::first(dsp::Amp::MASTER),
     LEVEL: Gain = dsp::Rig::first(dsp::Amp::LEVEL),
     MIC: Ratio = dsp::Rig::second(dsp::Cab::MIC),
     CONE: Ratio = dsp::Rig::second(dsp::Cab::CONE),

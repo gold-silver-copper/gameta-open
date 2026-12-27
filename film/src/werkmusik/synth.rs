@@ -3,7 +3,7 @@
 //! plays through gameta's instruments, see `orchestra`).
 
 use dsp::{
-    Cymbal, Drum, DrumTone, FmPair, Formant, Harpsichord, Kick, KsString, Modal, Osc, Reverb, SR,
+    Cymbal, Drum, DrumTone, FmPair, Formant, Harpsichord, HarpsichordPluck, Kick, KsString, Modal, Osc, Reverb, SR,
     Svf, Wave, White, hz,
 };
 
@@ -236,8 +236,8 @@ impl Voice {
                 ratio2: 0.0,
             },
             Kind::Harpsi => {
-                let mut h = Box::new(Harpsichord::new(SR, seed));
-                h.note_on(e.pitch, e.vel);
+                let mut h = Box::new(Harpsichord::spanning(SR, seed, (e.pitch, e.pitch)));
+                h.play(e.pitch, e.vel, false, None, HarpsichordPluck::PLAIN);
                 Gen::Harp(h)
             }
             Kind::Pluck => {

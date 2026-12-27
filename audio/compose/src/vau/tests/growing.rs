@@ -242,7 +242,7 @@ fn a_living_page_has_nothing_ready_in_advance() {
 
 /// Nobody is given what they cannot reach, however far the rule has carried
 /// it: no note is left out, and the tune is written where its player has it.
-fn every_part_is_in_reach(p: &Piece) -> Wrong {
+pub(super) fn every_part_is_in_reach(p: &Piece) -> Wrong {
     // (A test has a process of its own: nobody else writes here.)
     play::REACHED.lock().unwrap().clear();
     let (_, said) = score("page", &p.page, shelf).unwrap();
@@ -801,7 +801,7 @@ fn every_edit_is_heard(p: &Piece) -> Wrong {
         }
         let at = || format!("bar {} L{} {}", v.from + 1., v.by.0, v.said);
         let mut fallback = |reason: &str| {
-            if p.genre != "baroque" {
+            if !matches!(p.genre, "baroque" | "breakcore") {
                 faults.push(format!("{}: {reason}", at()));
                 return;
             }
@@ -812,6 +812,11 @@ fn every_edit_is_heard(p: &Piece) -> Wrong {
                         p.number, v.phrase
                     );
                     changed
+                }
+                // (Breakcore is not judged by sight: it has to be compared.)
+                None if p.genre != "baroque" => {
+                    faults.push(format!("{}: {reason}", at()));
+                    return;
                 }
                 None => {
                     let changed = heard_by_sight(p, k, &original);
@@ -1003,6 +1008,16 @@ fn calls(n: &Node, phrase: &str, player: &str, plain: bool, out: &mut BTreeMap<(
     // These words read SOURCE rather than evaluating their argument. Their
     // own light is the span of the music actually given to the player.
     match (phrase, n.head()) {
+        ("front", Some("pulse")) if arg(1) == Some(phrase) => {
+            out.insert(
+                site,
+                Call {
+                    plain: true,
+                    first_break: false,
+                },
+            );
+            return;
+        }
         ("theme", Some("pulse"))
             if player.split('|').any(|w| w == "guitars")
                 && arg(1) == Some("wrist")
@@ -1189,6 +1204,56 @@ fn only_one_tonic_power_chord_may_end_the_riff() {
     assert!(!tonic_blow(&chord, 1));
 }
 
+/// The strokes of one bar, each from its beginning.
+type Bar = Vec<(i64, i32)>;
+
+/// The strokes of a call that lasts so many bars, bar by bar.
+fn by_bars(strokes: &[(i64, i32)], bars: usize, bar: i64) -> Vec<Bar> {
+    (0..bars as i64)
+        .map(|k| {
+            (strokes.iter())
+                .filter(|n| n.0.div_euclid(bar) == k)
+                .map(|n| (n.0 - k * bar, n.1))
+                .collect()
+        })
+        .collect()
+}
+
+/// A break that is home in more calls than one: a rave goes over into the ending
+/// in the middle of it, and neither has all its bars. It is home where such calls
+/// follow one another without a gap, are together as long as it is at least, each
+/// a stretch of it as it goes round, and every bar of it is among them.
+#[derive(Default)]
+struct Stretches {
+    from: f64,
+    /// Where the next one has to begin; none, if the last broke off.
+    to: Option<f64>,
+    said: Vec<Bar>,
+}
+
+impl Stretches {
+    /// One more call; whether the break is home with it.
+    fn and(&mut self, home: &[Bar], call: &[Bar], from: f64, to: f64) -> bool {
+        // (As many of its bars as are the break's, from its first on: a last blow
+        // ends it.)
+        let so_far = |at: usize| {
+            (call.iter().zip(home.iter().cycle().skip(at)))
+                .take_while(|(a, b)| a == b)
+                .count()
+        };
+        let good = (0..home.len()).map(so_far).max().unwrap_or(0);
+        if self.to.is_none_or(|end| (from - end).abs() > 1e-6) {
+            *self = Self {
+                from,
+                ..Self::default()
+            };
+        }
+        self.to = (good > 0 && good == call.len()).then_some(to);
+        self.said.extend_from_slice(&call[..good]);
+        self.said.len() >= home.len() && home.iter().all(|b| self.said.contains(b))
+    }
+}
+
 /// Follow both the written states (A B A C A is fine; A B A B isn't)
 /// and what the player actually gives us, once per sounding call.
 fn journey(p: &Piece, phrase: &str, player: &str) -> Wrong {
@@ -1269,6 +1334,7 @@ fn journey(p: &Piece, phrase: &str, player: &str) -> Wrong {
     let mut coda = None;
     let mut back = false;
     let mut kit_until = 0.;
+    let mut stretches = Stretches::default();
     for l in &p.lit {
         let Some(who) = l
             .who
@@ -1299,12 +1365,17 @@ fn journey(p: &Piece, phrase: &str, player: &str) -> Wrong {
                     && b.who == who
                     && let Sound::Note(x) = b.what
                 {
-                    let at = if entry {
+                    let at = if entry || phrase == "front" {
                         ((b.at - l.from) * 960.).round() as i64
                     } else {
                         0
                     };
-                    Some((at, x.round() as i32))
+                    let pitch = if phrase == "front" {
+                        0
+                    } else {
+                        x.round() as i32
+                    };
+                    Some((at, pitch))
                 } else {
                     None
                 }
@@ -1315,7 +1386,8 @@ fn journey(p: &Piece, phrase: &str, player: &str) -> Wrong {
         }
         // The wrist strikes one note many times. A single changed stroke
         // inside a run makes two extra turns, not a different picking rate.
-        if picked {
+        // War's front is a rhythm: the saw strikes a chord as one blow.
+        if picked || phrase == "front" {
             notes.dedup();
         }
         // A subject can be handed to another desk. Move a whole entry,
@@ -1402,6 +1474,24 @@ fn journey(p: &Piece, phrase: &str, player: &str) -> Wrong {
         let seed_call = changes[k - 1].1 == seed || call.first_break;
         let completes =
             !entry && seed_call && l.to - l.from > span + 1e-6 && notes.starts_with(home);
+        if phrase == "break" && who == "drums" {
+            let meter = song.meter.to_f64();
+            let cut = |n: &[(i64, i32)], long: f64| {
+                let bars = (long / meter).round() as usize;
+                by_bars(n, bars, (meter * 960.).round() as i64)
+            };
+            if !seed_call {
+                stretches = Stretches::default();
+            } else if notes != *home
+                && !completes
+                && stretches.and(&cut(home, span), &cut(&notes, l.to - l.from), l.from, l.to)
+                && stretches.from >= late
+                && away.len() >= required
+            {
+                (coda, back, kit_until) = (None, true, l.to);
+                continue;
+            }
+        }
         let shift = notes[0].1 - home[0].1;
         let octave = shift.abs() == 12
             && notes.len() == home.len()
@@ -1414,7 +1504,7 @@ fn journey(p: &Piece, phrase: &str, player: &str) -> Wrong {
                 || (depressive && who == "guitars" && shift == -12));
         if (notes == *home || completes || handed_on)
             && chords == first_chords
-            && (phrase != "break" || seed_call)
+            && (!matches!(phrase, "front" | "break") || seed_call)
         {
             if l.from >= late && away.len() >= required {
                 // An earlier refrain is not the last return. Only what
@@ -1479,7 +1569,9 @@ fn journey(p: &Piece, phrase: &str, player: &str) -> Wrong {
             // replaces a note; it cannot be appended to a complete tune.
             let mut rest = home.iter();
             let thinned = notes.iter().enumerate().all(|(i, n)| {
-                if i + 1 == notes.len() && phrase != "break" && (n.1 - song.key).rem_euclid(12) == 0
+                if i + 1 == notes.len()
+                    && !matches!(phrase, "front" | "break")
+                    && (n.1 - song.key).rem_euclid(12) == 0
                 {
                     rest.next().is_some()
                 } else {
@@ -1979,11 +2071,123 @@ fn more_than_one_chord(p: &Piece) -> Wrong {
         .then(|| format!("bar 1 L{line}: one chord throughout"))
 }
 
+/// Of a page as it was, what is wrong with how its break comes home.
+fn break_of(page: &str) -> Wrong {
+    let p = piece_of("breakcore", 0, page.into()).unwrap_or_else(|e| panic!("{e}"));
+    journey(&p, "break", "drums|deck")
+}
+
+/// Dark 93049 is home from bar 85: four bars to the end of its rave and seven more
+/// till the blow. Were only those seven home, or none, it would not be.
+#[test]
+fn a_break_is_home_across_the_way_into_the_ending() {
+    let page = include_str!("homes/dark-93049.vau");
+    assert_eq!(break_of(page), None);
+    // (Taken out, and nothing put in its place: another edit there could be wrong
+    // in a way of its own.)
+    let home = "(at 5 (rewrite break (back-to first-break)))";
+    assert_eq!(page.matches(home).count(), 1);
+    let late = page.replace(home, "");
+    let foreign = late.replace("(take 7 (loop first-break))", "(take 7 (loop break))");
+    assert_ne!(late, foreign);
+    for page in [late, foreign] {
+        let wrong = break_of(&page).expect("it is not home");
+        assert!(wrong.contains("never comes home"), "{wrong}");
+    }
+}
+
+/// Three songs of mashcore's that never said their break whole before the first
+/// drop, as they were: there is nothing for it to come home to.
+#[test]
+fn a_break_never_said_whole_does_not_come_home() {
+    for (n, page) in [
+        (93_048, include_str!("homes/mashcore-93048.vau")),
+        (93_053, include_str!("homes/mashcore-93053.vau")),
+        (93_065, include_str!("homes/mashcore-93065.vau")),
+    ] {
+        let wrong = break_of(page).unwrap_or_else(|| panic!("{n} is let pass"));
+        assert!(wrong.contains("never comes home"), "{n}: {wrong}");
+    }
+}
+
 #[test]
 fn repeating_a_chord_is_not_a_change() {
     assert_eq!(more_than_one_chord(&by_hand(WHOLE.into())), None);
     let still = broken("(4 4)", "(1 4)");
     assert!(more_than_one_chord(&still).unwrap().contains("one chord"));
+}
+
+/// Forty songs seldom draw the one bar that is too high. (A player is hired
+/// before the tune is written.)
+#[test]
+fn nobody_in_two_hundred_marches_and_crypts_is_out_of_reach() {
+    let mut wrong = Vec::new();
+    for style in ["procession", "crypt"] {
+        for n in 93040..93240 {
+            let p = styled("dungeon synth", style, n).unwrap();
+            wrong.extend(every_part_is_in_reach(&p).map(|w| format!("{style} {n}: {w}")));
+        }
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
+
+/// The jingle is heard to its end before it changes, and comes home as it
+/// was: in more songs than the forty.
+#[test]
+fn the_jingle_comes_home_in_two_hundred_lolicores() {
+    let wrong: Vec<String> = (93040..93240)
+        .filter_map(|n| {
+            let p = styled("breakcore", "lolicore", n).unwrap();
+            journey(&p, "theme", "lead").map(|w| format!("{n}: {w}"))
+        })
+        .collect();
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
+
+/// Between the two vaults of a crypt nobody waits longer than forty seconds,
+/// and from one room there into the next organ or monks go on.
+#[test]
+fn no_valley_lies_between_the_vaults_of_a_crypt() {
+    let (mut wrong, mut seams) = (Vec::new(), 0);
+    for n in 93040..93240 {
+        let p = styled("dungeon synth", "crypt", n).unwrap();
+        let bar = 240.0 / p.score.chart.bpm.get();
+        let all: Vec<(bool, f64, f64)> = (p.score.chart.sections.iter())
+            .map(|s| {
+                let (from, to) = (s.span.from().to_f64(), s.span.to().to_f64());
+                (s.name.starts_with("full"), from, to)
+            })
+            .collect();
+        let fulls: Vec<usize> = (0..all.len()).filter(|k| all[*k].0).collect();
+        // (And in the last vault the bell is heard in three bars of four.)
+        let last = all[*fulls.last().unwrap()].1;
+        let rung = |k: i32| {
+            let from = last + f64::from(k) - 0.03;
+            (p.beats.iter()).any(|b| b.who == "bell" && from <= b.at && b.at < from + 1.0)
+        };
+        if !(0..3).all(rung) {
+            wrong.push(format!("{n}: the bell is not at its fullest at the end"));
+        }
+        for two in fulls.windows(2) {
+            let rooms = &all[two[0] + 1..two[1]];
+            let waits = bar * rooms.iter().map(|r| r.2 - r.1).sum::<f64>();
+            if waits > 40.0 {
+                wrong.push(format!("{n}: {waits:.0} s in {} rooms", rooms.len()));
+            }
+            let plays = |who: &str, from: f64| {
+                (p.beats.iter()).any(|b| b.who == who && from - 0.03 <= b.at && b.at < from + 0.97)
+            };
+            for seam in rooms.windows(2).map(|r| r[1].1) {
+                seams += 1;
+                let goes_on = |who: &&str| plays(who, seam - 1.0) && plays(who, seam);
+                if !["organ", "monks"].iter().any(goes_on) {
+                    wrong.push(format!("{n} bar {}: nobody goes on", seam + 1.0));
+                }
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+    assert!(seams >= 60, "only {seams} such seams in 200 songs");
 }
 
 // Deal the forty songs round eight tests so expensive omissions can run
@@ -2012,15 +2216,17 @@ fn growing(genre: &str, style: &str, phrase: &str, player: &str, hand: usize) {
             nobody_is_named_and_silent(&p),
             journey(&p, phrase, player),
             match style {
-                "mashcore" => journey(&p, "break", "drums|deck"),
+                "mashcore" | "dark" => journey(&p, "break", "drums|deck"),
+                "neurofunk" => journey(&p, "theme", "lead"),
+                "metal" => journey(&p, "break", "drums"),
                 _ if matches!(genre, "dubstep" | "thall") => journey(&p, "theme", "lead"),
                 _ => None,
             },
-            (matches!(genre, "trap" | "witch house")
-                || matches!(style, "mashcore" | "procession" | "crypt" | "atmospheric"))
+            (matches!(genre, "trap" | "witch house" | "breakcore")
+                || matches!(style, "procession" | "crypt" | "atmospheric"))
             .then(|| more_than_one_chord(&p))
             .flatten(),
-            matches!(genre, "dubstep" | "thall")
+            (matches!(genre, "dubstep" | "thall") || style == "neurofunk")
                 .then(|| contour(&p, "lead"))
                 .flatten(),
             player.split('|').find_map(|who| contour(&p, who)),
@@ -2058,6 +2264,10 @@ macro_rules! converted {
 converted! {
     living: ("living", "all", "theme", "lead|upper"),
     mashcore: ("breakcore", "mashcore", "theme", "lead"),
+    raggacore: ("breakcore", "raggacore", "theme", "lead"),
+    neurofunk: ("breakcore", "neurofunk", "snarl", "growl"),
+    metal: ("breakcore", "metal", "theme", "lead"),
+    dark: ("breakcore", "dark", "theme", "lead"),
     crypt: ("dungeon synth", "crypt", "theme", "lead|second"),
     procession: ("dungeon synth", "procession", "theme", "lead|second"),
     fugue: ("baroque", "fugue", "subject", "treble|alto|tenor|bass"),
@@ -2076,4 +2286,15 @@ converted! {
     brostep: ("dubstep", "brostep", "riff", "wub"),
     deep: ("dubstep", "deep", "riff", "sub"),
     colorbass: ("dubstep", "colorbass", "way", "held"),
+    void: ("thall", "void", "riff", "guitars"),
+    doom: ("thall", "doom", "riff", "guitars"),
+    deathcore: ("thall", "deathcore", "riff", "guitars"),
+    melodeath: ("thall", "melodeath", "riff", "guitars"),
+    raw: ("black metal", "raw", "theme", "bow|upper|guitars"),
+    atmospheric: ("black metal", "atmospheric", "theme", "bow|upper|guitars"),
+    depressive: ("black metal", "depressive", "theme", "bow|upper|guitars"),
+    melodic: ("breakcore", "melodic", "theme", "lead"),
+    lolicore: ("breakcore", "lolicore", "theme", "lead"),
+    gaze: ("breakcore", "gaze", "theme", "lead"),
+    war: ("breakcore", "war", "front", "saw"),
 }

@@ -8,13 +8,15 @@
 
 use crate::breakcore::{self, CUT, TAKE, pos, refused};
 use crate::etudes::{Etude, GRID, Refused, sixteenths};
-use dsp::MasterSettings;
 use ::synth::fx::desk::{Desk, Space, Track};
 use ::synth::instruments::node::kit::{self, Drum, Kit, Stroke};
-use ::synth::instruments::node::{Bars, Struck, Tone, WaveSynth, struck, synth};
+use ::synth::instruments::node::{
+    Bars, Keyed, Struck, Tines, Tone, WaveSynth, struck, synth, tines,
+};
 use ::synth::instruments::storm::Group;
 use ::synth::song::{Beat, NodeRef, Note, Song, SongBuilder};
 use ::synth::tape::{Material, TapeBeat};
+use dsp::MasterSettings;
 
 pub const ETUDE: Etude = Etude {
     name: "melodic-band",
@@ -82,7 +84,7 @@ fn song() -> Result<Song, Refused> {
             ..Track::PLAIN
         },
     });
-    let ep = s.add(Bars::new(struck::EPIANO));
+    let ep = s.add(Tines::new(tines::EPIANO));
     let vibes = s.add(Bars::new(struck::VIBES));
     let music = s.add(Bars::new(struck::MUSIC_BOX));
     let pad = s.add(WaveSynth::new(synth::STRINGS));
@@ -108,9 +110,9 @@ fn song() -> Result<Song, Refused> {
             let n = Note::new(
                 pos(b, 0),
                 bar,
-                Struck {
+                Keyed {
                     pitch: *p,
-                    stroke: dsp::Stroke::Note,
+                    touch: dsp::Keystroke::Note,
                 },
             );
             s.note(ep, n.velocity(0.6));

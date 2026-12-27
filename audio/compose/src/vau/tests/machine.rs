@@ -12,8 +12,15 @@ use crate::vau::{books, told};
 use std::collections::{BTreeMap, BTreeSet};
 use synth::tape::Speed;
 
-/// Songs nobody shaped the book on.
-const SONGS: std::ops::Range<u64> = 7_000..7_024;
+/// The worlds whose tape the book's own editor still writes. (One that writes
+/// itself has laws of its own, and leaves this list.)
+const EDITED: [&str; 1] = ["witch"];
+
+/// How many of their songs are asked.
+const MANY: usize = 24;
+
+/// Songs nobody shaped the book on: theirs from this number on.
+const SONGS: u64 = 7_000;
 
 struct Heard {
     number: u64,
@@ -22,13 +29,24 @@ struct Heard {
 }
 
 /// Songs for the stairs, which are followed on the tape itself.
-const FLOWN: std::ops::Range<u64> = 50_000..50_024;
+const FLOWN: u64 = 50_000;
 
 fn heard() -> Vec<Heard> {
-    heard_of(SONGS)
+    edited(SONGS)
 }
 
-fn heard_of(songs: std::ops::Range<u64>) -> Vec<Heard> {
+fn edited(from: u64) -> Vec<Heard> {
+    some_edited(from, MANY)
+}
+
+fn some_edited(from: u64, many: usize) -> Vec<Heard> {
+    let own = (from..).filter(|n| {
+        crate::vau::style("breakcore", *n).is_some_and(|is| EDITED.contains(&is.as_str()))
+    });
+    heard_of(own.take(many))
+}
+
+fn heard_of(songs: impl Iterator<Item = u64>) -> Vec<Heard> {
     songs
         .map(|number| {
             let piece = crate::vau::piece("breakcore", number)
@@ -219,7 +237,7 @@ fn some_songs_are_about_a_staircase() {
             about.push(h.number);
         }
     }
-    let n = SONGS.count();
+    let n = MANY;
     assert!(about.len() * 5 >= n * 2, "{about:?} of {n}");
 }
 
@@ -301,7 +319,7 @@ fn flights_written(h: &Heard) -> BTreeSet<(i64, i64)> {
 #[test]
 fn a_flight_of_stairs_is_not_cut_over() {
     let (mut heard, mut lost) = (0, Vec::new());
-    for h in heard_of(FLOWN) {
+    for h in edited(FLOWN) {
         let all = drum_heads(&h);
         // (A break rung like bells has its eighths in another order: a flight
         // over that is no flight on the reel.)
@@ -337,6 +355,76 @@ fn a_flight_of_stairs_is_not_cut_over() {
     );
 }
 
+/// What a switch adds to the hand's own cuts leaves whatever stairs those have
+/// where they are: its middle comes later, and if there are stairs all the way
+/// it has none. (Asked of many hands that love stairs; and where it is put in
+/// the middle whatever is there, they are lost, and it is seen.)
+#[test]
+fn a_switch_does_not_cut_over_stairs() {
+    let flights = |line: &str, kinds: &str, seed: u64| -> Vec<usize> {
+        let page = format!(
+            "(use \"editor\") (use \"scene\")
+(phrase amen (reel 150 0.3 (grid (kick \"X-----X---X-----\") (snare \"----X-------X---\") (hats \"x-x-x-x-x-x-x-x-\"))))
+(phrase cutting '(ways {kinds}))
+(song t (bpm 170) (key d minor) (seed {seed}) (players (drums tight-kit) (lead cello))
+  (section 8 full (drums {line})))"
+        );
+        let piece = crate::vau::piece_of("breakcore", seed, page)
+            .unwrap_or_else(|e| panic!("{seed} {line}: {e}"));
+        let song = crate::vau::song("page", &piece.page, books::shelf).unwrap();
+        let all = drum_heads(&Heard {
+            number: seed,
+            piece,
+            song,
+        });
+        let there = |k: &usize| {
+            let end = *k as f64 + 1.0;
+            stairs_at(&all, end - 0.5, end).is_some_and(|s| a_flight(&s.1))
+        };
+        (0..8).filter(there).collect()
+    };
+    let cuts = "(cuts cutting (loop amen))";
+    let (mut had, mut cut_over, mut wrong) = (0, 0, Vec::new());
+    for (kinds, seeds) in [("staircase stutter", 1..25), ("staircase", 25..33)] {
+        for seed in seeds {
+            let own = flights(cuts, kinds, seed);
+            had += own.len();
+            let kept = |line: &str| {
+                let now = flights(line, kinds, seed);
+                own.iter().filter(|k| now.contains(k)).count()
+            };
+            let now = kept(&format!("(develop switch (stutter 2) {cuts})"));
+            if now < own.len() {
+                wrong.push(format!("{kinds} {seed}: {now} of {own:?}"));
+            }
+            let planted = format!("(on 7/2 4 (eased (stutter 2)) {cuts})");
+            cut_over += usize::from(kept(&planted) < own.len());
+        }
+    }
+    println!("{had} flights, {cut_over} hands with one in the middle");
+    assert!(had >= 40 && cut_over >= 4, "{had} {cut_over}");
+    assert!(wrong.is_empty(), "{wrong:#?}");
+    // It is cut elsewhere, not left out: a hand without stairs, in its middle.
+    let edits = |line: &str| {
+        let text = format!(
+            "(use \"editor\") (use \"scene\")
+(phrase amen (reel 150 0.3 (grid (kick \"X-----X---X-----\") (snare \"----X-------X---\"))))
+(phrase cutting '(ways backwards))
+(song t (bpm 170) (key d minor) (seed 3) (players (drums tight-kit)) (section 8 full (drums {line})))"
+        );
+        let s = crate::vau::song("page", &text, books::shelf).unwrap();
+        let tape = |e: &&Event| matches!(e.what, What::Read(_));
+        let own = s.music.events.iter().filter(tape);
+        own.map(|e| (e.at, e.len, format!("{:?}", e.what)))
+            .collect::<Vec<_>>()
+    };
+    let (with, without) = (
+        edits(&format!("(develop switch (stutter 2) {cuts})")),
+        edits(&format!("(on 7 8 (eased (stutter 2)) {cuts})")),
+    );
+    assert_ne!(with, without, "a switch has a middle");
+}
+
 /// In a song about stairs one flight can be followed: by the end of the first
 /// drop it is said plainly, nothing else cut in its bar, the bass a step up
 /// with every stair; and late in the song the very same tape comes back,
@@ -344,7 +432,7 @@ fn a_flight_of_stairs_is_not_cut_over() {
 #[test]
 fn one_flight_is_said_plainly_and_comes_back() {
     let (mut about, mut ways, mut wrong) = (0, BTreeMap::new(), Vec::new());
-    for h in heard_of(FLOWN) {
+    for h in some_edited(FLOWN, 2 * MANY) {
         let bar = h.song.meter.to_f64();
         let ends = |which: &str| -> Option<f64> {
             let open = format!("(flown {which} ");
@@ -467,8 +555,9 @@ fn one_flight_is_said_plainly_and_comes_back() {
             }
         }
     }
-    println!("{about} of {} songs, {ways:?}", FLOWN.count());
-    assert!(about >= 10 && ways.len() == 3, "{about} {ways:?}");
+    println!("{about} of {} songs, {ways:?}", 2 * MANY);
+    // (Of three ways dealt to so few songs one may be missing: twice as many are asked.)
+    assert!(about >= 20 && ways.len() == 3, "{about} {ways:?}");
     assert!(wrong.is_empty(), "{wrong:#?}");
 }
 
@@ -497,7 +586,7 @@ fn a_hand_is_on_the_tape() {
     }
     for kind in ["scratch", "slide", "grains", "copy"] {
         let of = songs.get(kind).copied().unwrap_or(0);
-        assert!(of * 100 >= 15 * SONGS.count(), "{kind}: {songs:?}");
+        assert!(of * 100 >= 15 * MANY, "{kind}: {songs:?}");
     }
 }
 
@@ -521,7 +610,7 @@ fn air_comes_soon_after_the_first_drop() {
             late.push((h.number, air));
         }
     }
-    assert!(late.len() * 10 <= SONGS.count(), "{late:?}");
+    assert!(late.len() * 10 <= MANY, "{late:?}");
 }
 
 /// In a metre of less than four a bar's last edit is still at its end: the
@@ -559,7 +648,7 @@ fn a_shorter_bar_keeps_the_edit_at_its_end() {
 #[test]
 fn nobody_leaves_who_was_not_there() {
     let mut edges = 0;
-    for h in heard_of(FLOWN) {
+    for h in edited(FLOWN) {
         let trees = read("page", &h.piece.page).unwrap();
         let song = trees.iter().find(|t| t.head() == Some("song")).unwrap();
         for s in song
@@ -659,7 +748,7 @@ fn a_stab_waits_for_a_stroke() {
 #[test]
 fn nobody_leaves_a_long_drop_early() {
     let (mut lines, mut gone) = (0, Vec::new());
-    for h in heard_of(FLOWN) {
+    for h in edited(FLOWN) {
         let bar = h.song.meter.to_f64();
         for e in &h.song.music.events {
             let What::Section { role, .. } = &e.what else {
@@ -743,7 +832,7 @@ fn a_finale_stands_on_one_ground() {
 #[test]
 fn a_song_does_not_fall_silent() {
     let mut silent = Vec::new();
-    for h in heard_of(FLOWN).into_iter().chain(heard_of(59_100..59_120)) {
+    for h in edited(FLOWN).into_iter().chain(heard_of(59_100..59_120)) {
         let bar = h.song.meter.to_f64();
         let mut on: Vec<(f64, f64)> = (h.song.music.events.iter())
             .filter(|e| {
@@ -831,7 +920,7 @@ fn a_spliced_list_begins_with_a_word() {
 /// A song saves its strength: nothing in it is as hot as its finale.
 #[test]
 fn the_finale_is_the_hottest() {
-    for h in heard_of(FLOWN) {
+    for h in edited(FLOWN) {
         // (The last hard section is the finale, whoever plays in it.)
         let hot: Vec<(String, f64)> = (h.song.music.events.iter())
             .filter_map(|e| match &e.what {
@@ -852,7 +941,7 @@ fn the_finale_is_the_hottest() {
 #[test]
 fn a_drop_seldom_stops_for_its_last_bar() {
     let (mut drops, mut stopped) = (0, Vec::new());
-    for h in heard_of(FLOWN) {
+    for h in edited(FLOWN) {
         let bar = h.song.meter.to_f64();
         for e in &h.song.music.events {
             let What::Section { role, .. } = &e.what else {
@@ -879,7 +968,7 @@ fn a_drop_seldom_stops_for_its_last_bar() {
 #[test]
 fn a_finale_begins_with_a_kick() {
     let mut bare = Vec::new();
-    let songs = heard_of(FLOWN).into_iter().chain(heard_of(67_071..67_072));
+    let songs = edited(FLOWN).into_iter().chain(heard_of(67_071..67_072));
     for h in songs.chain(heard_of(67_086..67_087)) {
         // (The hard sections it ends in: a finale may be two.)
         let mut at = None;

@@ -1,11 +1,11 @@
-; Black metal. A song is one of its kinds, drawn: the kind writes its
-; tempo, metre, key, chords, tune and riffs, its band, what each of them
-; plays in each of its scenes and who listens to whom, and the order of the
-; scenes. What every kind keeps: the tune picked as
-; fast as a wrist goes (`sung`, `tremolo`) against drums that alternate,
-; guitars wherever it is hottest, and a closed walk of keys. How a line is
-; made is each kind's own: one climbs for eight bars, one only falls, one
-; leans on a semitone.
+; Black metal. A song is one of its kinds, drawn, and the kind writes all of
+; it (`whole-song`): one page of a tune, a riff, chords, a string of picking
+; and scenes, each written once, that the song then writes anew as it goes.
+; Here is what the kinds share: a name, and where the guitars stand. What
+; every one of them keeps: the tune picked as fast as a wrist goes (`sung`)
+; on the string the feet and the bass are on too, chords written from the
+; tune, and the tune home again at the end. One takes a long tune far out and
+; back, one forgets a lament note by note, one hacks at two bars of riff.
 (use "craft")
 (use "stage")
 (use "black-metal-styles")
@@ -13,12 +13,6 @@
 (op a-name () here
   (title (frost night wolf ember pale northern starless grave funeral raven tarn)
          (cathedral winds moon forest throne ashes hymn mountain dawn oath mere)))
-; ---- The low end ----
-; `m`, two octaves under the tune, as low as a bass goes in this key: another
-; octave down, but where that is under its strings. What it plays is the
-; chord's own notes (^1), so it stays there wherever the walk has got to.
-(op bass-floor (home m) here
-  (if (is (nth home 1) 'd) m (if (is (nth home 1) 'c#) m '(low ,m))))
 ; ---- Where they stand ----
 ; Who may be left alone stands in the middle; the wall is two, one at either
 ; hand, as loud as each other and always together.
@@ -28,32 +22,10 @@
 ; How far an amp has to be turned up to be as loud as the others (measured;
 ; a baritone falls away on high notes, and is never one of the two).
 (op amp-trim (amp) here (if (is amp 'thall) 1 0))
-; ---- Scenes written in bars ----
-; (scene KIND ROLE HEAT BARS GROUND): a line is eight bars or sixteen, and a
-; scene lasts until it has got where it was going.
-(op scenes-in-bars (meter) here
-  (let all (form))
-  (let n (count all))
-  (stage-walk all (walk n) 1 n 'way (* 240 meter) meter))
-(op write () here
-  (let meter (a-meter))
-  (let bpm (a-tempo))
-  (let home (a-key))
-  ; One song in three has nobody who only holds. (A line that may not be
-  ; there is put there first, to be taken out.)
-  (let without (each k (pick 0 0 2) (nth '(l (held 0) (no held)) k)))
-  (let all (sections bpm meter))
-  '(page
-    ,@(themes home)
-    (song ,(a-name)
-      (style ,style)
-      (bpm ,bpm)
-      ,home
-      (seed ,(between 1 9999))
-      ,@(a-room)
-      (tether ,(/ (between 48 100) 100) ,(/ (between 12 28) 100))
-      (meter ,meter)
-      (slows ,(pick 0 0 1))
-      ,(a-world)
-      ,(override (a-band) without)
-      ,@(each k (count all) (override (nth all k) without)))))
+; Who holds the chords.
+(op a-pad (pad level) here '(held ,pad (level ,level) (room -4)))
+; A line where its player has it, in the key on `tonic-is`: the big ones an
+; octave down, and a viola where it is highest. (All a tune here becomes lies
+; within a ninth under its first degree and an eleventh over it.)
+(op in-their-reach (who tonic-is what) here
+  (if (+ (is who 'cello) (is who 'horn) (is who 'trombone) (* (is who 'viola) (is tonic-is 'b))) '(low ,what) what))

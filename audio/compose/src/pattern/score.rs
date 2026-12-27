@@ -115,6 +115,9 @@ pub struct Fretted {
     pub vel: Vel,
     pub touch: Touch,
     pub glide: Option<Glide>,
+    /// Written as slurred: picked on the way up, or slurred where a page says
+    /// how long the `slide` is.
+    pub joined: bool,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -172,6 +175,9 @@ pub struct Strip {
     pub highpass: Line,
     /// A post-instrument gain ride in dB before the desk fader (none: unity).
     pub gain: Option<Box<Line>>,
+    /// The desk fader itself (dB) ridden in place of its track's level, after
+    /// all else in the strip and before its sends (none: held there).
+    pub fader: Line,
     /// A bit-crusher before it, its bits and its rate (Hz) ridden (none:
     /// no crusher).
     pub crush: Option<Box<(Line, Line)>>,
@@ -189,6 +195,7 @@ impl Strip {
             lowpass: Line::new(),
             highpass: Line::new(),
             gain: None,
+            fader: Line::new(),
             crush: None,
             mics: None,
         }
