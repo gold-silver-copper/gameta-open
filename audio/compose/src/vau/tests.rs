@@ -22,6 +22,7 @@ mod ringing;
 mod shelf;
 mod sound;
 mod splicing;
+mod struck;
 mod sung;
 mod tape;
 mod worlds;

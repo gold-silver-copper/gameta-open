@@ -463,6 +463,7 @@ pub fn perform(
                     ev.len = ev.len.minus(lag)?;
                 }
                 let is_short_note = ev.len <= short_span;
+                let mut struck = false;
                 // (Where it does nothing it does nothing at all.)
                 if depth > 0.0
                     && let What::Note {
@@ -526,24 +527,27 @@ pub fn perform(
                                 } else if muted_short {
                                     *short = true;
                                     *accent = false;
-                                    *joined = false;
+                                    struck = true;
                                 } else if up && drum_hit < 0.5 {
                                     *joined = true;
                                     *accent = false;
                                     *short = false;
                                 } else {
                                     *accent = true;
-                                    *joined = false;
+                                    struck = true;
                                     *short = false;
                                 }
                             } else {
                                 // Sustained chords keep full ring; accent when surging forward.
                                 *short = false;
-                                *joined = false;
+                                struck = true;
                                 *accent = swell > 0.15;
                             }
                         }
                     }
+                }
+                if struck {
+                    ev.what.struck();
                 }
             }
 

@@ -2847,6 +2847,7 @@ fn pulse(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
                 *vel = (*vel * force).min(1.0);
                 *short = rings == 0;
             }
+            e.what.struck();
             out.events.push(e);
         }
     }

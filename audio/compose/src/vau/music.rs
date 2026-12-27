@@ -84,6 +84,23 @@ pub enum What {
     Stands(super::ground::Chord),
 }
 
+impl What {
+    /// This note is struck, whatever it was slurred to. A slide is the way into
+    /// it from the one before, and what is struck has no way in: both go, and
+    /// all else it says of itself stays.
+    pub fn struck(&mut self) {
+        let What::Note { joined, marks, .. } = self else {
+            return;
+        };
+        *joined = false;
+        let slid = |m: &Mark| &*m.word == "slide";
+        if let Some(all) = marks.as_ref().filter(|all| all.iter().any(slid)) {
+            let left: Vec<Mark> = all.iter().filter(|m| !slid(m)).cloned().collect();
+            *marks = (!left.is_empty()).then(|| Rc::new(left));
+        }
+    }
+}
+
 /// What is on a reel: told from another by its own text.
 #[derive(Clone, Debug)]
 pub struct Taken {
