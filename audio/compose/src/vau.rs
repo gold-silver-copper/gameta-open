@@ -27,6 +27,7 @@ pub mod play;
 mod prims;
 pub mod read;
 pub mod recoil;
+mod sounds;
 pub mod tape;
 pub mod tether;
 mod tunes;

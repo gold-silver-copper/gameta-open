@@ -32,9 +32,12 @@
 //!
 //! **Outputs:** one stereo pair (mono under its width corner).
 
+use crate::song::{
+    Activity, Class, Db, Node, Occurrence, Prepare, Ratio, Run, Semitones, Shape, What,
+};
 use dsp::wobble::{Mouth, Patch};
-use crate::song::{Activity, Class, Db, Node, Occurrence, Prepare, Ratio, Run, Semitones, Shape, What};
 
+use super::sounds::Draw;
 use super::{Outs, Step, gain, steps};
 
 /// A wobble's preset: its name and the model's numbers.
@@ -112,15 +115,44 @@ impl Wobble {
 /// made at.
 const TAIL: u32 = 12_000;
 
+/// What is drawn of a wobble that is hired ([`super::sounds`]).
+pub const SOUNDS: super::sounds::Sounds = &[
+    (
+        "smooth growl",
+        &[
+            Draw::Word("drive", -5.0, 6.0),
+            Draw::Word("fold", 0.0, 0.45),
+            Draw::Word("throat", 0.0, 0.7),
+        ],
+    ),
+    (
+        "smooth wobble",
+        &[
+            Draw::Word("drive", -5.0, 5.0),
+            Draw::Word("fold", 0.0, 0.3),
+            Draw::Word("throat", 0.0, 0.5),
+        ],
+    ),
+    (
+        "deep bass",
+        &[
+            Draw::Word("drive", -4.0, 4.0),
+            Draw::Word("throat", 0.0, 0.35),
+        ],
+    ),
+];
+
 crate::song::kind!(Wobble {
     hit: Wub,
     ports: {
         MOUTH: Ratio = Release(-1.0, 1.0, 0.0) [Timbre],
         PITCH: Semitones = Release(-24.0, 24.0, 0.0) [Pitch],
         GAIN: Db = Release(-60.0, 12.0, 0.0) [Gain],
-        DRIVE: Db = Block(-24.0, 24.0, 0.0) [Drive],
-        FOLD: Ratio = Block(-1.0, 1.0, 0.0) [Drive],
-        THROAT: Ratio = Block(-1.0, 1.0, 0.0) [Timbre],
+        DRIVE: Db = Block(-24.0, 24.0, 0.0) [Drive] as "drive",
+        FOLD: Ratio = Block(-1.0, 1.0, 0.0) [Drive]
+            as "fold": "how far its loudest is folded back on itself, from its own: metal the more of it",
+        THROAT: Ratio = Block(-1.0, 1.0, 0.0) [Timbre]
+            as "throat": "how much of a vowel is in it, from its own",
     },
     shape: |_| Shape {
         audio_out: 2,
