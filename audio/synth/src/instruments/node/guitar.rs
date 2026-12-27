@@ -477,7 +477,7 @@ crate::song::kind!(Guitar {
             "where the speaker is heard from: -1 off its edge, dark, 0 its own, 1 close on its centre",
         PICKUP: Ratio = Block(-1.0, 1.0, 0.0) [Timbre] as "pickup":
             "where the pickup sits: -1 by the bridge, thin, 0 its own, 1 by the neck, round",
-        AGE: Ratio = Block(-1.0, 1.0, 0.0) [Timbre] as "string-age":
+        AGE: Ratio = Block(-1.0, 1.0, 0.0) [Timbre] as "age":
             "how old the strings are: -1 new, 0 its own, 1 long worn, dull",
         APART: Ratio = Block(-1.0, 1.0, 0.0) [Timbre] as "apart":
             "how far its two takes are from each other: -1 nearly one, 0 its own, 1 two players",
@@ -529,7 +529,7 @@ fn hands(cx: &Run<'_>, guitar: &mut dsp::Guitar, k: usize, owner: u64, i: usize)
 }
 
 /// What a guitar's own words are when nothing is said: bright, ring, pickup,
-/// string-age, apart.
+/// age, apart.
 const OWN: [f32; 5] = [0.0, 1.0, 0.0, 0.0, 0.0];
 
 impl GuitarNode {
