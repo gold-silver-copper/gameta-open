@@ -67,9 +67,33 @@ fn main() {
                 for (g, what) in [(grands(&song), "grand")] {
                     println!("AB {genre}/{style} {n} {what}: {g:?}");
                 }
-                for alone in [false, true] {
+                let sec = 240.0 / f64::from(song.bpm);
+                for p in song.players.iter().filter(|p| matches!(p.instrument, Instrument::Sound(Sound::Grand))) {
+                    for w in p.sounds.iter().filter(|s| s.0 == "pedal").flat_map(|s| &s.1).filter(|w| w.to > 0.0) {
+                        println!("CATCH {style} {:.3} {:.3} {}", w.at.to_f64() * sec, w.end.to_f64() * sec, w.to);
+                    }
+                    for e in song.music.events.iter().filter(|e| e.part.as_ref() == Some(&p.name)) {
+                        if let What::Note { pitch, .. } = e.what {
+                            println!("NOTE {style} {:.3} {:.3} {pitch}", e.at.to_f64() * sec, e.len.to_f64() * sec);
+                        }
+                    }
+                }
+                for (alone, later) in [(false, 0), (true, 0), (true, 6), (true, 12)] {
                     for pedal in [false, true] {
+                        if later > 0 && !pedal {
+                            continue;
+                        }
                         let mut s = song.clone();
+                        // (So many hundredths of a second later down.)
+                        for w in s.players.iter_mut().flat_map(|p| &mut p.sounds).filter(|w| w.0 == "pedal").flat_map(|w| &mut w.1) {
+                            let by = compose::pattern::time::Q::sixteenths((f64::from(later) / 100.0 / sec * 3840.0).round() as i64);
+                            let by = by.over(compose::pattern::time::Q::bars(240)).unwrap();
+                            if w.to > 0.0 {
+                                w.at = w.at.plus(by).unwrap().min(w.end);
+                            } else if w.end > w.at {
+                                w.end = w.end.plus(by).unwrap();
+                            }
+                        }
                         if !pedal {
                             s.players.iter_mut().for_each(|p| p.sounds.retain(|w| w.0 != "pedal"));
                         }
@@ -86,7 +110,7 @@ fn main() {
                         let loud = dsp::measure::loudness(&audio, RATE as f32);
                         each.sort_by(f64::total_cmp);
                         let at = |q: f64| each[(q * (each.len() - 1) as f64) as usize];
-                        let name = format!("{}-{style}-{n}-{}-{}.wav", genre.replace(' ', "-"), if alone { "piano-alone" } else { "song" }, if pedal { "after" } else { "before" });
+                        let name = format!("{}-{style}-{n}-{}-{}{}.wav", genre.replace(' ', "-"), if alone { "piano-alone" } else { "song" }, if pedal { "after" } else { "before" }, if later > 0 { format!("-{later}") } else { String::new() });
                         println!("AB {name}: {loud:.1} LUFS, levels at 25/50/75/95 %: {:.1} {:.1} {:.1} {:.1} dB", at(0.25), at(0.5), at(0.75), at(0.95));
                         let mut w = synth::play::wav::Writer::create_new(std::path::Path::new(&name)).unwrap();
                         w.push(&audio).and_then(|()| w.finish()).unwrap();
