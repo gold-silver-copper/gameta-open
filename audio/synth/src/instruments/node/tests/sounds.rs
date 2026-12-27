@@ -17,7 +17,7 @@ struct Said {
     off: f32,
     step: f32,
     soon: f32,
-    /// Its colour: the level (dB) of each third of an octave from 80 Hz, over the
+    /// Its colour: the level (dB) of each third of an octave from 40 Hz, over the
     /// whole.
     colour: Vec<f32>,
 }
@@ -83,8 +83,8 @@ fn said<K: Listed + Clone>(row: &K, set: &[(&str, f32)]) -> Said {
     });
     let rms = |x: &[f32]| (x.iter().map(|v| v * v).sum::<f32>() / x.len() as f32).sqrt();
     let whole = rms(&mono);
-    let third = |k: i32| 80.0 * 2f32.powf(k as f32 / 3.0);
-    let thirds: Vec<(f32, f32)> = (0..23).map(|k| (third(k), third(k + 1))).collect();
+    let third = |k: i32| 40.0 * 2f32.powf(k as f32 / 3.0);
+    let thirds: Vec<(f32, f32)> = (0..26).map(|k| (third(k), third(k + 1))).collect();
     let thirds = band_power(&mono, r, 4_096, 1_024, &thirds);
     let heard: f32 = thirds.iter().sum();
     let colour = thirds
