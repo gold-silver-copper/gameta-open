@@ -6396,4 +6396,65 @@ mod tests {
             "planted triplet overlap was missed"
         );
     }
+
+    use crate::pattern::line::Intent;
+    use std::collections::BTreeSet;
+fn reach(band: Band, chair: Kind, plan: &Plan) -> Result<Option<(f32, f32)>, Refused> {
+    let step = Q::ratio::<1, 64>();
+    if plan.end < step.times(128)? {
+        return Ok(None);
+    }
+    let mut asked = Vec::new();
+    for k in 0..128i64 {
+        asked.push(Placed {
+            at: step.times(k)?,
+            len: step,
+            v: Note {
+                pitch: k as f32,
+                vel: Vel::new(0.75)?,
+                intent: Intent::default(),
+            },
+        });
+    }
+    let line = Line::pitched(chair, asked)?;
+    let reports = band
+        .perform(&Arrangement {
+            plan: plan.clone(),
+            tracks: vec![Track::new("reach", line)],
+        })?
+        .1;
+    let out: BTreeSet<usize> = (reports.iter().flat_map(|r| &r.missed))
+        .filter(|m| m.1 == Reason::Compass)
+        .map(|m| m.0)
+        .collect();
+    let mut reached = (0..128usize).filter(|k| !out.contains(k));
+    let lo = reached.next();
+    let hi = reached.next_back().or(lo);
+    Ok(lo.zip(hi).map(|(lo, hi)| (lo as f32, hi as f32)))
+}
+
+    #[test]
+    fn compass_old_and_new() {
+        use Kind::*;
+        let (mut same, mut out) = (0, Vec::new());
+        for word in super::instruments() {
+            let page = format!("(song t (bpm 120) (key d minor) (players (a {word})) (section 4 full (a (rest 16))))");
+            let song = match crate::vau::song("t", &page, |_| None) {
+                Ok(s) => s,
+                Err(e) => { out.push(format!("{word}: {e}")); continue; }
+            };
+            let p = &song.players[0];
+            if !matches!(p.instrument, Instrument::Sound(_) | Instrument::Brass(_)) { continue; }
+            let asked = plan(&song).unwrap();
+            for chair in [Bass, Chords, Pad, Lead, Colour] {
+                let was = reach(p.bench(chair, p.strip().unwrap()), chair, &asked).map_err(|e| e.0);
+                let now = p.bench(chair, p.strip().unwrap()).compass(chair);
+                if was.as_ref().ok() == Some(&now) { same += 1; }
+                if chair == p.chair || was.as_ref().ok() != Some(&now) {
+                    out.push(format!("COMPASS {word} {chair:?} was {was:?} now {now:?}{}", if was.as_ref().ok() == Some(&now) {""} else {" DIFFERS"}));
+                }
+            }
+        }
+        panic!("\n{}\nsame {same}\n", out.join("\n"));
+    }
 }
