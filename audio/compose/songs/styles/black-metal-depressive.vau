@@ -218,7 +218,7 @@
     (phrase grief
       (section 8 full ,(warmth 0.88) (over way) (drums (loop (eight beat spill))) (guitars (loop sung)) (bass (loop low-end)) ,@bed))
     (phrase hollow
-      (section 8 still ,(warmth 0.31) (over way) (upper (loop ,figure)) ,@(pick padded '(l) padded) (bow (loop (far ,howl-says)))))
+      (section 8 still ,(warmth 0.31) (over way) (upper (loop ,figure)) ,@(pick padded '(l) padded) (bow (loop ,howl-says))))
     (song ,(a-name)
       (style ,style)
       (bpm ,how-fast)
