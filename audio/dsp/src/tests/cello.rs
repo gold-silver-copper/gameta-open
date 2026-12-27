@@ -985,9 +985,9 @@ fn a_slurred_bow_goes_on_to_any_note() {
 }
 
 /// `size`'s first player under `turns`, at eight notes far apart or going up
-/// twenty half steps: how loud (dB), and how much of it lies more than three
-/// octaves over the third string (dB).
-fn scaled(size: &Size, far: bool, turns: &Turns) -> [f32; 2] {
+/// twenty half steps: how loud (dB), how much of it lies more than three
+/// octaves over the third string (dB), and in each half octave from 60 Hz.
+fn scaled(size: &Size, far: bool, turns: &Turns) -> (f32, f32, Vec<f32>) {
     let open = |s: usize, up: f32| size.midi(s) + up;
     let notes = match far {
         true => vec![open(0, 2.0), open(1, 0.0), open(1, 5.0), open(2, 2.0), open(2, 7.0), open(3, 0.0), open(3, 5.0), open(3, 12.0)],
@@ -997,15 +997,20 @@ fn scaled(size: &Size, far: bool, turns: &Turns) -> [f32; 2] {
     let mut player = Cellist::planned(size, R, 1, &asks, size.ear, turns);
     let heard = take(((0.1 + 0.4 * asks.len() as f32) * R) as usize, || player.run()[0]);
     let top = 8.0 * crate::hz(size.midi(2));
-    let power = crate::measure::band_power(&heard, R, 8192, 2048, &[(top, 12_000.0), (40.0, 12_000.0)]);
-    [20.0 * rms(&heard).log10(), 10.0 * (power[0] / power[1]).log10()]
+    let half = |k: i32| 60.0 * 2f32.powf(0.5 * k as f32);
+    let bands: Vec<(f32, f32)> = ([(top, 12_000.0), (40.0, 12_000.0)].into_iter()).chain((0..14).map(|k| (half(k), half(k + 1)))).collect();
+    let mut shares = crate::measure::band_power(&heard, R, 8192, 2048, &bands);
+    let all = shares[1];
+    shares.iter_mut().for_each(|p| *p = 10.0 * (*p / all).max(1e-9).log10());
+    (20.0 * rms(&heard).log10(), shares[0], shares.split_off(2))
 }
 
 /// Strings grow old while a note is held, from new to dead, and its pitch is
-/// kept, on every size; over a scale dead strings are darker than new ones,
-/// and a larger box than a smaller.
+/// kept, on every size; over a scale dead strings are darker than new ones, and
+/// a smaller box and a larger are other instruments than the size's own and
+/// than each other: 3 dB apart in the half octaves that are heard.
 #[test]
-fn old_strings_and_a_larger_box_are_darker_and_in_tune() {
+fn old_strings_are_darker_and_other_boxes_other_instruments() {
     let mut wrong = Vec::new();
     for size in &Size::ALL {
         let note = size.midi(2) + 5.0;
@@ -1018,11 +1023,16 @@ fn old_strings_and_a_larger_box_are_darker_and_in_tune() {
             player.cello().felt(2).2
         });
         let off = [0.5f32, 2.3].map(|from| cents(pitch(&pull[(from * R) as usize..((from + 0.7) * R) as usize], hz), hz));
-        let top = |age: f32, larger: f32| scaled(size, false, &Turns { age: vec![(0.0, age)], body: [larger, 0.0, 0.0], ..Turns::default() })[1];
-        let (ages, boxes) = ([-1.0, 0.0, 1.0].map(|age| top(age, 0.0)), [-0.5, 0.5].map(|by| top(0.0, by)));
-        let said = format!("{}: new to dead {off:.1?} cents, top {ages:.1?} dB; smaller and larger {boxes:.1?} dB", size.name);
+        let ages = [-1.0, 0.0, 1.0].map(|age| scaled(size, false, &Turns { age: vec![(0.0, age)], ..Turns::default() }).1);
+        let [small, own, large] = [-0.5, 0.0, 0.5].map(|by| scaled(size, false, &Turns { body: [by, 0.0, 0.0], ..Turns::default() }).2);
+        let apart = |a: &[f32], b: &[f32]| {
+            let heard: Vec<f32> = (a.iter().zip(b)).filter(|(x, y)| x.max(**y) > -45.0).map(|(x, y)| x - y).collect();
+            rms(&heard)
+        };
+        let boxes = [apart(&small, &own), apart(&own, &large), apart(&small, &large)];
+        let said = format!("{}: new to dead {off:.1?} cents, top {ages:.1?} dB; boxes {boxes:.1?} dB apart", size.name);
         println!("{said}");
-        if off.iter().any(|c| c.abs() > 12.0) || ages[0] < ages[2] + 1.0 || boxes[0] < boxes[1] + 1.0 {
+        if off.iter().any(|c| c.abs() > 12.0) || ages[0] < ages[2] + 1.0 || boxes.iter().any(|d| *d < 3.0) {
             wrong.push(said);
         }
     }
@@ -1037,7 +1047,7 @@ fn another_body_is_as_loud() {
     let mut wrong = Vec::new();
     for size in &Size::ALL {
         for (far, most) in [(false, 2.0), (true, 3.0)] {
-            let level = |body: [f32; 3]| scaled(size, far, &Turns { body, ..Turns::default() })[0];
+            let level = |body: [f32; 3]| scaled(size, far, &Turns { body, ..Turns::default() }).0;
             let own = level([0.0; 3]);
             let bodies = [[-0.5, 0.0, 0.0], [-0.2, 0.0, 0.0], [0.2, 0.0, 0.0], [0.5, 0.0, 0.0], [0.0, -1.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, -1.3], [0.0, 0.0, 1.3]];
             let off = bodies.map(|b| level(b) - own);

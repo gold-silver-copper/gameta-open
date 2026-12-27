@@ -179,7 +179,7 @@ crate::song::kind!(CellistPart {
         "unsteady": Ratio = (0.0, 4.0, 1.0),
         "attack": Ratio = (-1.0, 1.0, 0.0),
         "age": Ratio = (-1.0, 1.0, 0.0): "the strings: -1 new and bright, 1 old and dull",
-        "box": Ratio = (-0.5, 0.5, 0.0): "the body: -0.5 half an octave smaller, 0.5 as much larger and darker",
+        "box": Ratio = (-0.5, 0.5, 0.0): "the body: -0.5 half an octave smaller, 0.5 as much larger",
         "bridge": Ratio = (-1.0, 1.0, 0.0): "-1 soft and veiled, 1 hard and bright",
         "wood": Ratio = (-1.3, 1.3, 0.0): "-1.3 dry, 1.3 ringing long",
         "slide": Seconds = (0.0, 2.0, 0.0),
