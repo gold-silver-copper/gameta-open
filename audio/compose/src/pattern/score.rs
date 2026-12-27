@@ -793,6 +793,19 @@ impl Score {
         })
     }
 
+    /// Bench only: with part `name` silent throughout.
+    pub fn silenced(&self, name: &str) -> Result<Score, Refused> {
+        let mut s = self.clone();
+        let whole = Span::new(Q::ZERO, s.chart.end.plus(Q::bars(8))?)?;
+        for (n, p) in &mut s.parts {
+            if let (true, Part::Voiced { out: Out::Strip(strip), .. }) = (*n == name, p) {
+                strip.silent = vec![whole];
+                strip.fader = Strip::plain(strip.track).fader;
+            }
+        }
+        Ok(s)
+    }
+
     /// Every part: its name and what it is.
     pub fn parts(&self) -> &[Held] {
         &self.parts
