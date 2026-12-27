@@ -349,8 +349,7 @@ struct Rocked {
     wide: f32,
 }
 
-crate::restored! {
-    /// A string plucked: when the finger meets it, where (m from the bridge), and
+/// A string plucked: when the finger meets it, where (m from the bridge), and
 /// how hard it pulls before it lets go (N).
 #[derive(Clone, Copy)]
 struct Plucks {
@@ -360,7 +359,8 @@ struct Plucks {
     force: f32,
 }
 
-/// The cellist, with the piece planned.
+crate::restored! {
+    /// The cellist, with the piece planned.
     #[derive(Clone)]
     pub struct Cellist {
         cello: Cello,
