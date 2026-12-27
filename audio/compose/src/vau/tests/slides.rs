@@ -336,7 +336,12 @@ fn a_slow_trap_has_one_long_glide_or_none() {
         // (93044 swings, and was late by 36 ms.)
         for n in (500..540u64).chain([93_044]) {
             let p = super::styled("trap", style, n).unwrap_or_else(|e| panic!("{style} {n}: {e}"));
-            let all = long_glides(&p);
+            let mut all = long_glides(&p);
+            // (Where there is to be none, an 808 that hangs over a seam and steps
+            // to the chords there is no long glide.)
+            if *some.end() == 0 {
+                all.retain(|g| !is_none(g));
+            }
             gliding += usize::from(n < 540 && !all.is_empty());
             if all.len() > 1 {
                 wrong.push(format!("{style} {n}: {} glides", all.len()));
@@ -378,4 +383,21 @@ fn a_slow_trap_has_one_long_glide_or_none() {
         }
     }
     assert!(wrong.is_empty(), "{wrong:#?}");
+}
+
+/// In an atlanta a long glide is found, and a step at a seam is none.
+#[test]
+fn a_step_at_a_seam_is_no_long_glide() {
+    let page = super::styled("trap", "atlanta", 500).unwrap().page;
+    let with = |low: &str| {
+        let line = format!("(low808 (low (low (tune {low}))))");
+        let other = page.replacen("(low808 (loop deep))", &line, 1);
+        assert_ne!(page, other, "nobody plays its low line");
+        let p = super::piece_of("trap", 500, other).unwrap_or_else(|e| panic!("{low}: {e}"));
+        let all = long_glides(&p);
+        assert!(!all.is_empty(), "{low}: nothing slides");
+        all.iter().any(|g| !is_none(g))
+    };
+    assert!(with("(8 4 hard) (1 8 joined (slide 1.9)) (- 4)"));
+    assert!(!with("(3 4 hard) (1 8 joined (slide 0.5)) (- 4)"));
 }
