@@ -32,7 +32,8 @@
         '(c (^1 5/2 hard) (^5 1/2 hard) (^8 1 (bend -1))) '(c (^1 3/4 hard) (^1 3/4 hard) (^5 3/2 hard (bend -1)) (^8 1 (bend -12)))))
 ; ---- Who plays, and how ----
 (op a-comping () here '(join "x---" ,(pick "--x-" "----") ,(pick "----" "--x-") ,(pick "x---" "--x-")))
-(op a-tick () here '(grid (hats (join ,(pick "x--x" "x---") ,(pick "--x-" "----") ,(pick "x--x" "----") ,(pick "--x-" "--3-")))))
+; (The hats go in threes: three, three and two.)
+(op a-tick () here '(grid (hats (join "x--x" "--x-" ,(pick "x--x" "x---" "----") ,(pick "--x-" "--3-" "--xx")))))
 ; The snare is on three, and late in every second bar: later in each drop.
 (op the-claps () here
   '(l (phrase on-three (grid (clap "--------X-------") (snare "--------X-------")))
@@ -42,10 +43,19 @@
 (op own-things () here
   '(l (l (rewrite low-line (in-bar 2 gliding) (in-bar 4 gliding)))
       (l (rewrite low-line (in-bar 3 softened)))
-      (l (rewrite claps (in-bar 4 (snared "-----------X--x-"))))))
+      (l (rewrite claps (in-bar 4 (snared "-----------X--x-"))))
+      (l (rewrite hat-bars as-written (in-bar 2 (ratchet 4 1)) (in-bar 4 (ratchet 2 5))))
+      (l (rewrite hat-bars as-written thinned))
+      (l (rewrite drop (joined-by (toll (loop (low (low (tune (1 4)))))))))
+      (l (rewrite low-line (in-bar 1 leant-on)))))
+; (No fill where the late snare is, and no 808 that jumps about: it slides.)
+(op at-home () here
+  '(l (rewrite tick (ratchet 4 6)) (rewrite claps (in-bar 8 (snared ,(pick "--------X--X--XX" "----x---X---X-XX" "--------X-X-X-XX"))))))
+(op the-room () here '(s (swing 50) (hall ,(pick 2.6 3.4 4.5) 1.4 ,(pick 0.6 0.75)) (press 1 0.2)))
 (op own-phrases () here '(l))
 ; (In one song in three where it is alone, it glides: once, and longer than a bar.)
 (op a-glide () here (pick 9/5 2 0 0 0 0))
+(op own-808 () here '808-glide)
 (op a-band (glides bpm) here
   (let uk-clap (pick 'tr909 'tr808 'low-clap))
   (let ct (if (is uk-clap 'low-clap) '(l 6 8) (if (is uk-clap 'tr909) '(l 5 7) '(l 0 2))))
@@ -54,7 +64,9 @@
     '(d (kick tr808 (kick-tune -6 -3) (kick-level 0) (ring 0.28 0.40) (damp 0.65 0.80) (hammer 0.55 0.70) (age -0.05 0.05) (attack -0.15 0.0) (drive 2 5) (level ,(between 9 11)) (room ,(between -34 -26)))
       (clap ,uk-clap (clap-tune ,@ct) (snare-tune ,@ct) (clap-level 0) (snare-level 0) (ring 0.30 0.48) (damp 0.20 0.42) (hammer 0.88 1.05) (age -0.15 0.0) (attack -0.05 0.15) (wires ,@cw) (drive 1 4) (wide 1.35) (level ,(between 8 10)) (room ,(between -26 -18)))
       (hats dull-hat (hats-tune 2 6) (hats-level 0) (ring 0.90 1.35) (damp 0.02 0.14) (hammer 0.95 1.15) (age 0.05 0.25) (attack -0.15 0.0) (drive 0) (level ,(between 11 12)) (afterimage 0.55) (pan ,(pick 0.08 -0.08 0.05 -0.05)) (room ,(between -28 -21))))
-    (whose-tune) (whose-tune) (at-the-keys) 1))
+    (pick (hire 'cello 'grand 'horn 'pipes) (whose-tune))
+    (pick (hire 'trombone 'cello 'worn-keys 'tonewheels 'clean 'dark-bell) (whose-tune))
+    (pick (hire 'grand 'worn-keys 'tonewheels 'pipes) (at-the-keys)) 1))
 ; ---- From one scene to the next ----
 ; The 808 slides: it slides into the scene that comes, or lies on, bent, under it.
 ; Hats run at the line, the snare is late even there; and nothing is hurried.

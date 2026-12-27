@@ -128,15 +128,18 @@
 (op a-glide () here 0)
 (op the-room () here '(s (swing 50) (hall ,(pick 2.6 3.4 4.5 5.5) ,(pick 1.4 1.8) ,(pick 0.6 0.7 0.8)) (press 1 0.2)))
 (op blows-last () here 0)
+; Whether who has the chords stays when the tune comes in.
+(op bed-stays () here 0)
 ; ---- The band ----
 ; Whoever can play a part and sounds here may be hired for it; who may not, for a
-; reason one can hear, has it beside him. A style only leans, and says its drums and
-; how wet it is.
+; reason one can hear, has it beside him. But a style is known by its voices: in
+; every other song those are its own, and it says its drums and how wet it is.
 ;   The 808 is one; what growls is the same line an octave up, driven, for what of
 ; it a small speaker has; and somebody else growls in the second drop. (Between 100
 ; and 400 Hz there is the 808, and the tune; the others keep out. Where the 808 glides
 ; alone, so does what growls over it.)
-(op the-808 () here (whoever 'sub (reaching 24 48) (except synths deep-bass "it has to be struck, fall away and slide: they only hum")))
+(op the-808 () here (pick (hire (own-808)) (any-808) (any-808)))
+(op any-808 () here (whoever 'sub (reaching 24 48) (except synths deep-bass "it has to be struck, fall away and slide: they only hum")))
 (op a-growl () here (whoever 'bass (reaching 36 48) (likelier 808s)))
 (op the-band (glides drums leads others at-keys wet) here
   (let low-end (the-808))
@@ -224,7 +227,7 @@
   ; The hook comes in with the second drop, over another growl; and whoever answers
   ; it with the third. (Where that is at home already, it has nothing else to change.)
   (let second-drop '(l ,@(the-switch things from by 0) ,@(each-drop 1)
-    (rewrite drop (hotter 0.04) (joined-by (lead (loop (free theme)))) (left-by ,(called bed)) (left-by growl) (joined-by (rasp (loop (low (low (rooted low-line)))))))
+    (rewrite drop (hotter 0.04) (joined-by (lead (loop (free theme)))) ,@(if (bed-stays) '(e) '(e (left-by ,(called bed)))) (left-by growl) (joined-by (rasp (loop (low (low (rooted low-line)))))))
     drop))
   (let third-drop (vau (answer) there '(l ,@(the-switch things from by 1) ,@(if (count answer) (each-drop 2) '(l)) ,@answer
     (rewrite drop (hotter 0.03) (joined-by ,bed) (joined-by (other (loop reply))) (left-by rasp) (joined-by (growl (loop (low (low (rooted low-line))))))) drop)))

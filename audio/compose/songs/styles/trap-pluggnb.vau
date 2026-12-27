@@ -46,12 +46,15 @@
 (op a-glide () here (pick 9/5 2 11/5 0))
 (op a-bed () here (pick '(held (moving 0.5 (loop (low way)))) '(keys (loop comping))))
 (op the-room () here '(s (swing ,(pick 53 54 55 56)) (hall 6 2 ,(pick 0.8 0.85 0.9)) (press 0.5 0.1)))
+(op own-808 () here '808-screw)
 (op a-band (glides bpm) here
   (the-band glides
     '(d (kick ,(pick 'tr808 'tr808 'tr909) (kick-tune -8 -2) (kick-level 0) (ring 0.34 0.80) (damp 0.14 0.56) (hammer 0.50 0.60) (age -0.05 0.10) (attack -0.20 0.0) (drive 0 4) (level ,(between 8 10)) (room ,(between -22 -14)))
       (clap ,(pick 'tr909 'tr808 'low-clap) (clap-tune -5 -1) (snare-tune -5 -1) (clap-level 0) (snare-level 0) (ring 0.60 1.20) (damp 0.12 0.30) (hammer 0.74 0.90) (age 0.0 0.20) (attack -0.15 0.05) (wires 0.36 0.60) (drive 0 1) (wide 1.75) (level ,(between 5 7)) (room ,(between -8 -3)))
       (hats dull-hat (hats-tune -3 3) (hats-level 0) (ring 0.80 1.40) (damp 0.02 0.16) (hammer 0.92 1.14) (age 0.10 0.35) (attack -0.25 0.0) (drive 0) (level ,(between 6 7)) (afterimage 0.60) (pan ,(pick 0.08 -0.08 0.05 -0.05)) (room ,(between -15 -9))))
-    (whose-tune) (whose-tune) (at-the-keys) 5))
+    (pick (hire 'bowl 'cello 'worn-keys 'tonewheels 'dark-bell 'pipes 'grand) (whose-tune))
+    (pick (hire 'cello 'bowl 'dark-bell 'tonewheels 'worn-keys 'epiano) (whose-tune))
+    (pick (hire 'worn-keys 'tonewheels 'epiano 'pipes) (at-the-keys)) 5))
 ; ---- From one scene to the next ----
 ; Everything hangs in a big room, so nothing is cut there: the last chord lies over
 ; the line until the next takes it, the coming tune is called from far off, and

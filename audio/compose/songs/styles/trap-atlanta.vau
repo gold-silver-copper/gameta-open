@@ -48,12 +48,15 @@
 (op the-room () here '(s (swing ,(a-swing)) (hall ,(pick 3.4 4.5 5.5) ,(pick 1.4 1.8) ,(pick 0.7 0.8)) (press 1 0.2)))
 ; (One song in six has no fade at its end: it stops short.)
 (op blows-last () here (= (between 1 6) 1))
+(op own-808 () here '808-spinz)
 (op a-band (glides bpm) here
   (the-band glides
     '(d (kick ,(pick 'tr808 'tr808 'tr909) (level ,(between 8 10)) (skins ,(between -5 -2) 0 0 0) (room ,(between -30 -22)))
       (clap ,(a-clap) (level ,(between 7 9)) (skins 0 ,(between -7 -3) 0 0) (wide 1.6) (room ,(between -14 -8)))
       (hats ,(some-hats) (level ,(between 4 6)) (afterimage ,(/ (between 38 80) 100)) (skins 0 0 0 ,(between -3 2)) (pan ,(pick 0.08 -0.08 0.05 -0.05)) (room ,(between -26 -20))))
-    (whose-tune) (whose-tune) (at-the-keys) 0))
+    (pick (hire 'bowl 'dark-bell 'worn-keys 'grand 'vibes) (whose-tune))
+    (pick (hire 'cello 'horn 'tonewheels 'trombone 'clarinet) (whose-tune))
+    (pick (hire 'worn-keys 'tonewheels 'grand 'pipes) (at-the-keys)) 0))
 ; ---- From one scene to the next ----
 ; The 808 is what one waits for: it swells in and is cut off, or a hole is left for
 ; it; it goes by ringing on alone under what follows. Hats and clap close in with
