@@ -48,6 +48,11 @@ const DIFFUSERS: [f32; 4] = [151.0, 211.0, 307.0, 419.0];
 /// How far each line's length wanders (samples at size 1): slow enough to
 /// stay in tune, enough to smear the modes so nothing rings.
 const WANDER: f32 = 12.0;
+/// The largest room it grows with. A held note swells and fades by the wander,
+/// however steady it is: in a room of size 1.8 by 17 dB and by 12 with this, and with
+/// the note itself 6 dB over its room by 10 and by 6 (measured; no wander, none). It
+/// is not less because a large room would ring more than this one does.
+const STIRRED: f32 = 0.6;
 /// The wander moves every this many frames (by under a twentieth of a
 /// sample, so the steps are inaudible), on frames that are multiples of it.
 const STEP: u64 = 16;
@@ -379,7 +384,7 @@ impl Reverb {
             d.len = ((d.base * size) as usize).max(2);
         }
         self.early_at = EARLY.map(|(t, l, r)| (t * size * BASE, l, r));
-        self.wander = WANDER * size;
+        self.wander = WANDER * self.size.min(STIRRED) * self.scale;
         self.epoch = None;
         // A pass through the whole network at its size, and through the
         // longest pre-delay and reflections.
