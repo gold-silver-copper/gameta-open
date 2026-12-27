@@ -633,7 +633,12 @@ impl Eval {
             Form::Num(n, _) => Ok(Value::Num(*n)),
             Form::Text(t) => Ok(Value::Text(t.clone())),
             Form::Played(m, _) => Ok(Value::Music(m.clone())),
-            Form::Word(w) => match self.lookup(w, here) {
+            Form::Word(w) => match {
+                for _ in 1..2 {
+                    std::hint::black_box(self.lookup(std::hint::black_box(w), here));
+                }
+                self.lookup(w, here)
+            } {
                 Some(Value::Phrase(p)) => self.eval(
                     &p.0,
                     &Here {
@@ -657,11 +662,21 @@ impl Eval {
                     return Ok(Value::Nothing);
                 };
                 let (under, shown) =
-                    (head.word()).map_or((None, None), |w| here.names.under_and_shown(w));
+                    (head.word()).map_or((None, None), |w| {
+                        for _ in 1..2 {
+                            std::hint::black_box(here.names.under_and_shown(std::hint::black_box(w)));
+                        }
+                        here.names.under_and_shown(w)
+                    });
                 // (A player is who the page says: a book that has an operator of
                 // the name calls that.)
                 let player = matches!(shown, Some(Value::Player(_))) && self.on_page(&head.at);
-                let built_in = || head.word().and_then(prims::named).map(Value::Prim);
+                let built_in = || {
+                    for _ in 1..2 {
+                        std::hint::black_box(std::hint::black_box(head.word()).and_then(prims::named));
+                    }
+                    head.word().and_then(prims::named).map(Value::Prim)
+                };
                 let head_is = match (under.filter(|_| !player), shown.or_else(built_in)) {
                     (Some(op), _) => op,
                     // (Nothing is left to be found out: a step, as if it were.)
