@@ -520,7 +520,9 @@ impl Family for Eights {
             built: BUILT,
             pitch: 0.0,
             blow: 1.0,
-            struck: false,
+            eased: 1.0,
+            ease: dsp::coef(rate, 0.004),
+            struck: None,
         }
     }
 
@@ -556,10 +558,13 @@ pub struct EightPlayer {
     played: [f32; 8],
     built: [f32; 9],
     pitch: f32,
-    /// The `PUNCH` its note was struck with (its level is taken back by that,
-    /// so it is the strike's), and whether a strike is yet to say it.
+    /// What is taken back of the `PUNCH` its note was struck with (a level),
+    /// where that is now, how it gets there (what rings on from the note before
+    /// is not to jump), and whether a strike is yet to say it.
     blow: f32,
-    struck: bool,
+    eased: f32,
+    ease: f32,
+    struck: Option<bool>,
 }
 
 impl EightPlayer {
@@ -584,8 +589,7 @@ impl EightPlayer {
         let louder = 0.36 * drive + 0.5 * weight - 0.9 * bright + 2.6 * octave
             - 1.6 * hold
             - 2.0 * knee
-            - 0.4 * (click - 1.0)
-            + 4.2 * (self.blow - 1.0);
+            - 0.4 * (click - 1.0);
         self.bass.set(Tone808 {
             ring: own.ring * ring,
             stop: own.stop * release,
@@ -625,8 +629,8 @@ impl Player for EightPlayer {
     type Hit = Tone;
 
     fn start(&mut self, hit: &Tone, vel: f32, _span: u64, elapsed: u64) {
+        self.struck = Some(self.bass.quiet());
         self.bass.note(hit.pitch, vel, elapsed);
-        self.struck = true;
     }
 
     fn slide(&mut self, hit: &Tone, vel: f32, _span: u64) {
@@ -657,13 +661,15 @@ impl Player for EightPlayer {
     }
 
     fn run(&mut self) -> [f32; 2] {
-        if std::mem::take(&mut self.struck) {
+        if let Some(alone) = self.struck.take() {
             let [.., punch, _] = self.played;
-            if news(std::slice::from_mut(&mut self.blow), &[punch]) {
-                self.turn();
+            self.blow = super::gain(-4.2 * (punch - 1.0));
+            if alone {
+                self.eased = self.blow;
             }
         }
-        [self.bass.run(); 2]
+        dsp::glide(&mut self.eased, self.blow, self.ease);
+        [self.bass.run() * self.eased; 2]
     }
 
     fn quiet(&self) -> bool {
@@ -673,6 +679,6 @@ impl Player for EightPlayer {
     fn restore(&mut self, made: &EightPlayer) {
         (self.bass, self.own) = (made.bass, made.own);
         (self.played, self.built, self.pitch) = (made.played, made.built, made.pitch);
-        (self.blow, self.struck) = (made.blow, made.struck);
+        (self.blow, self.eased, self.struck) = (made.blow, made.eased, made.struck);
     }
 }
