@@ -7,6 +7,7 @@
 use crate::filter::Biquad;
 use crate::modulate::Rock;
 use crate::noise::White;
+use crate::part::Part as _;
 use crate::smooth::coef;
 use crate::tube::{Breath, Expression};
 use std::f32::consts::TAU;
