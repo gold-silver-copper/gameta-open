@@ -258,16 +258,43 @@
 ; Whether `w` is one of the voices.
 (op fg-has (order w) here
   (if (is (nth order 1) w) 1 (if (is (nth order 2) w) 1 (if (is (nth order 3) w) 1 (if (< (count order) 4) 0 (is (nth order 4) w))))))
+; Whether an oboe has all that the treble says in episodes: a bar of the subject
+; on some steps.
+(op fg-oboe-sings (items plan k) here
+  (let order (nth plan 4))
+  (if (< (count items) k) 1
+    (if (* (is (nth order (+ 1 (mod (- k 1) (count order)))) 'treble) (fg-episodic (nth (nth items k) 2)))
+      (* (fg-oboe-has (nth (nth items k) 2) plan) (fg-oboe-sings items plan (+ k 1)))
+      (fg-oboe-sings items plan (+ k 1)))))
+(op fg-oboe-has (how plan) here
+  (let bar-of (nth plan (if (= (eval (nth (nth how 1) 1) here) 1) 11 14)))
+  (let shifts (nth (nth how (count how)) 1))
+  (let low-one (fg-half-steps (- 0 (+ (fg-edge bar-of 1 -1) (fg-edge shifts 1 -1))) (nth plan 2)))
+  (let high-one (fg-half-steps (+ (fg-edge bar-of 1 1) (fg-edge shifts 1 1)) (nth plan 2)))
+  (< (+ (mod (- (+ (eval (nth plan 1) here) low-one) 10) 12) (- high-one low-one)) 29))
+; The highest of some notes or steps (`side` -1: how far under 0 the lowest is).
+(op fg-edge (all k side) here
+  (if (< (count all) k) -99
+    (fg-more (* side (eval (if (count (nth all k)) (called (nth all k)) (nth all k)) here)) (fg-edge all (+ k 1) side))))
+(op fg-half-steps (d its-mode) here
+  (+ (* 12 (floor (/ (- d 1) 7)))
+     (eval (nth (if (is its-mode 'major) '(by 0 2 4 5 7 9 11) (if (is its-mode 'dorian) '(by 0 2 3 5 7 9 10)
+       (if (is its-mode 'minor) '(by 0 2 3 5 7 8 10) '(by 0 2 3 5 7 8 11)))) (fg-deg d)) here)))
 ; (One seating for the song: treble and alto across from each other, a tenor
 ; beside whichever of them is the softer, the bass in the middle.)
-(op a-band (plan) here
+; (An oboe has the notes from the B flat under middle C to the D two octaves over
+; it. What goes round the circle is wide: in some keys it lies in no octave of
+; that, and then a violin has the treble.)
+(op a-band (plan becoming) here
   (let order (nth plan 4))
+  (let hired-one (hire 'violin 'flute 'oboe 'violin))
+  (let treble-one (if (is hired-one 'oboe) (if (fg-oboe-sings becoming plan 1) 'oboe 'violin) hired-one))
   (let side (pick 1 -1))
   (let wide (pick 0.15 0.18 0.2))
   (let treble-level (between 0 3))
   (let alto-level (between 0 3))
   '(players
-    ,@(if (fg-has order 'treble) '(s (treble ,(hire 'violin 'flute 'oboe 'violin) (level ,treble-level) (pan ,(* side wide)) (room ,(between -14 -8)))) '(s))
+    ,@(if (fg-has order 'treble) '(s (treble ,treble-one (level ,treble-level) (pan ,(* side wide)) (room ,(between -14 -8)))) '(s))
     ,@(if (fg-has order 'alto) '(s (alto ,(hire 'viola 'clarinet 'viola) (level ,alto-level) (pan ,(* side -1 wide)) (room ,(between -14 -8)))) '(s))
     ,@(if (fg-has order 'tenor) '(s (tenor ,(hire 'cello 'horn 'trombone 'cello) (level ,(between 0 3)) (pan ,(* side (if (< alto-level treble-level) -0.1 0.1))) (room ,(between -14 -8)))) '(s))
     (bass ,(hire 'double-bass 'tuba 'double-bass) (level ,(between 2 5)) (pan 0) (room ,(between -14 -9)))))
@@ -405,7 +432,7 @@
       ,@(a-room)
       (slows 1)
       (world (varied ,(pick 0.3 0.45 0.6)) (loose ,(pick 0.15 0.25 0.35)) (moving ,(pick 0.2 0.4)))
-      ,(a-band plan)
+      ,(a-band plan becoming)
       (until ,turning bars
         entry
         (rewrite plan turned-round) (rewrite order turned-round)
