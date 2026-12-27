@@ -262,16 +262,6 @@ impl Patch {
         self
     }
 
-    /// Struck with what is `hammer` times as hard, at `place` (-1 its edge,
-    /// thin, 0 its own, 1 further in, round), ringing `ring` times as long.
-    pub fn struck(mut self, (hammer, place, ring): (f32, f32, f32)) -> Patch {
-        self.mallet /= hammer.max(0.1);
-        for (k, mode) in self.modes.iter_mut().enumerate() {
-            mode.amp *= (-0.5 * place * k as f32).exp2();
-        }
-        self.damped(ring)
-    }
-
     /// The longest it can ring, in seconds.
     fn life(&self) -> f32 {
         let modes = self
