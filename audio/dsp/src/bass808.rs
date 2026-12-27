@@ -362,7 +362,7 @@ impl Bass808 {
         let t = self.tone;
         self.way = fallen(self.way, self.slide);
         self.pushed.next(self.push);
-        self.drop *= self.drop_by;
+        self.drop = fallen(self.drop, self.drop_by);
         self.tune();
         if self.amp_to < self.amp {
             self.amp += self.stop * (self.amp_to - self.amp);
@@ -376,7 +376,10 @@ impl Bass808 {
         let x = (rung.out - (1.0 - t.click) * rung.pulse) * level;
         let quarter = rung.quarter * level;
         let [left, going] = self.left;
-        self.left = [(left + going) * self.left_by, going * self.left_by];
+        self.left = [
+            fallen(left + going, self.left_by),
+            fallen(going, self.left_by),
+        ];
         self.last = [x, self.last[0]];
         let x = x + self.left[0];
 

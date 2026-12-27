@@ -3,6 +3,7 @@
 
 use crate::filter::TINY;
 use crate::part::{Part, Table};
+use crate::rest::squarable;
 use crate::smooth::coef;
 
 /// Decibels to a linear gain.
@@ -192,6 +193,7 @@ impl Part for Follower {
     fn run(&mut self, x: [f32; 2]) -> [f32; 2] {
         let [l, r] = x;
         let level = if self.rms {
+            let (l, r) = (squarable(l), squarable(r));
             (l * l).max(r * r)
         } else {
             l.abs().max(r.abs())
