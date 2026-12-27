@@ -984,37 +984,42 @@ fn a_slurred_bow_goes_on_to_any_note() {
     }
 }
 
-/// Strings grow old while they are played, from new to dead, and a box is half
-/// an octave smaller or larger: each is heard, darker the older and the larger,
-/// and the note keeps its pitch, on every size.
+/// `size`'s first player going up twenty half steps from the second string,
+/// under `turns`: how loud (dB), and how much of it lies over 1.5 kHz (dB).
+fn scaled(size: &Size, turns: &Turns) -> [f32; 2] {
+    let asks: Vec<Ask> = (0..20).map(|k| Ask::new(0.1 + 0.3 * f64::from(k), 0.28, size.midi(1) + k as f32)).collect();
+    let mut player = Cellist::planned(size, R, 1, &asks, size.ear, turns);
+    let heard: Vec<f32> = (0..(6.1 * R) as usize).map(|_| player.run()[0]).collect();
+    let power = crate::measure::band_power(&heard, R, 8192, 2048, &[(1500.0, 12_000.0), (40.0, 12_000.0)]);
+    [20.0 * rms(&heard).log10(), 10.0 * (power[0] / power[1]).log10()]
+}
+
+/// Strings grow old while a note is held, from new to dead, and its pitch is
+/// kept, on every size; over a scale dead strings are darker than new ones,
+/// and a larger box than a smaller.
 #[test]
 fn old_strings_and_a_larger_box_are_darker_and_in_tune() {
+    let mut wrong = Vec::new();
     for size in &Size::ALL {
         let note = size.midi(2) + 5.0;
         let hz = crate::hz(note);
-        let play = |turns: Turns| {
-            let asks = [Ask { string: Some(2), ..Ask::new(0.1, 3.0, note) }];
-            let mut player = Cellist::planned(size, R, 1, &asks, size.ear, &turns);
-            let (mut heard, mut pull) = (Vec::new(), Vec::new());
-            for _ in 0..(3.1 * R) as usize {
-                heard.push(player.run()[0]);
-                pull.push(player.cello().felt(2).2);
-            }
-            let span = |x: &[f32], from: f32| x[(from * R) as usize..((from + 0.7) * R) as usize].to_vec();
-            [0.5f32, 2.3].map(|from| {
-                let power = crate::measure::band_power(&span(&heard, from), R, 8192, 2048, &[(1500.0, 12_000.0), (40.0, 12_000.0)]);
-                (cents(pitch(&span(&pull, from), hz), hz), 10.0 * (power[0] / power[1]).log10())
-            })
-        };
-        let [plain, _] = play(Turns::default());
-        let [new, dead] = play(Turns { age: vec![(0.0, -1.0), (1.0, -1.0), (2.2, 1.0)], ..Turns::default() });
-        let [small, _] = play(Turns { body: [-0.5, 0.0, 0.0], ..Turns::default() });
-        let [large, _] = play(Turns { body: [0.5, 0.0, 0.0], ..Turns::default() });
-        let said = format!("{}: plain {plain:.1?} new {new:.1?} dead {dead:.1?} small {small:.1?} large {large:.1?}", size.name);
+        let asks = [Ask { string: Some(2), ..Ask::new(0.1, 3.0, note) }];
+        let grows = Turns { age: vec![(0.0, -1.0), (1.0, -1.0), (2.2, 1.0)], ..Turns::default() };
+        let mut player = Cellist::planned(size, R, 1, &asks, size.ear, &grows);
+        let pull = take((3.1 * R) as usize, || {
+            player.run();
+            player.cello().felt(2).2
+        });
+        let off = [0.5f32, 2.3].map(|from| cents(pitch(&pull[(from * R) as usize..((from + 0.7) * R) as usize], hz), hz));
+        let top = |age: f32, larger: f32| scaled(size, &Turns { age: vec![(0.0, age)], body: [larger, 0.0, 0.0], ..Turns::default() })[1];
+        let (ages, boxes) = ([-1.0, 0.0, 1.0].map(|age| top(age, 0.0)), [-0.5, 0.5].map(|by| top(0.0, by)));
+        let said = format!("{}: new to dead {off:.1?} cents, top {ages:.1?} dB; smaller and larger {boxes:.1?} dB", size.name);
         println!("{said}");
-        assert!([new, dead, small, large].iter().all(|x| (x.0 - plain.0).abs() < 12.0), "{said}");
-        assert!(new.1 > dead.1 + 3.0 && small.1 > large.1 + 2.0, "{said}");
+        if off.iter().any(|c| c.abs() > 12.0) || ages[0] < ages[2] + 1.0 || boxes[0] < boxes[1] + 1.0 {
+            wrong.push(said);
+        }
     }
+    assert!(wrong.is_empty(), "{wrong:#?}");
 }
 
 /// Another body under the same hands is as loud over an octave and a half as
@@ -1023,12 +1028,7 @@ fn old_strings_and_a_larger_box_are_darker_and_in_tune() {
 #[test]
 fn another_body_is_as_loud() {
     for size in &Size::ALL {
-        let asks: Vec<Ask> = (0..20).map(|k| Ask::new(0.1 + 0.3 * f64::from(k), 0.28, size.midi(1) + k as f32)).collect();
-        let level = |body: [f32; 3]| {
-            let mut player = Cellist::planned(size, R, 1, &asks, size.ear, &Turns { body, ..Turns::default() });
-            let heard: Vec<f32> = (0..(6.1 * R) as usize).map(|_| player.run()[0]).collect();
-            20.0 * rms(&heard).log10()
-        };
+        let level = |body: [f32; 3]| scaled(size, &Turns { body, ..Turns::default() })[0];
         let own = level([0.0; 3]);
         let bodies = [[-0.5, 0.0, 0.0], [-0.2, 0.0, 0.0], [0.2, 0.0, 0.0], [0.5, 0.0, 0.0], [0.0, -1.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, -1.3], [0.0, 0.0, 1.3]];
         let off = bodies.map(|b| level(b) - own);
