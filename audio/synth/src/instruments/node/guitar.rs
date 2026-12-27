@@ -44,6 +44,7 @@ use crate::song::{
     Semitones, Shape, Value, What,
 };
 
+use super::sounds::Draw::{self, Word};
 use super::{Outs, Step, gain, steps};
 
 /// A guitar's preset: its name, band role and description, and the
@@ -448,8 +449,48 @@ impl Guitar {
     }
 }
 
-/// What is drawn of a row here that is hired ([`super::sounds`]).
-pub const SOUNDS: super::sounds::Sounds = &[];
+/// What a guitar is heard through, drawn as one: an amp turned right up evens
+/// out what goes in, so two guitars differ most by their box and where it is
+/// miked (each of these is 2 dB and more from any other, in every band).
+const BOXES: Draw = Draw::Of(&[
+    ("its own", &[("cab", -0.2, 0.2), ("mic", -0.1, 0.1), ("pickup", -0.1, 0.1)]),
+    ("a big old box from its edge", &[("cab", -1.0, -0.7), ("mic", -0.9, -0.5), ("pickup", -0.2, 0.2)]),
+    ("a big old box, close", &[("cab", -1.0, -0.7), ("mic", 0.2, 0.5), ("pickup", 0.5, 1.0)]),
+    ("a small hard box from its edge", &[("cab", 0.5, 0.9), ("mic", -0.9, -0.5), ("pickup", -0.3, 0.0)]),
+    ("a small hard box, close", &[("cab", 0.5, 0.9), ("mic", 0.2, 0.5), ("pickup", 0.4, 0.9)]),
+]);
+/// The same for a guitar whose own mic is close already: no closer, or it squeaks.
+const DARKER: Draw = Draw::Of(&[
+    ("its own", &[("cab", -0.2, 0.2), ("mic", -0.1, 0.0), ("pickup", 0.0, 0.2)]),
+    ("a big old box from its edge", &[("cab", -1.0, -0.7), ("mic", -1.0, -0.7), ("pickup", 0.0, 0.3)]),
+    ("a big old box", &[("cab", -1.0, -0.7), ("mic", -0.2, 0.0), ("pickup", 0.6, 1.0)]),
+    ("a small hard box from its edge", &[("cab", 0.5, 0.9), ("mic", -1.0, -0.7), ("pickup", 0.0, 0.3)]),
+    ("a small hard box", &[("cab", 0.6, 1.0), ("mic", -0.2, 0.0), ("pickup", 0.5, 1.0)]),
+]);
+
+/// A lead's: `hollow` stops short, where it would leave the top alone.
+const LEADS: &[Draw] = &[
+    DARKER,
+    Word("hollow", -1.0, 0.3),
+    Word("tight", -1.0, 1.0),
+    Word("drive", -6.0, 4.0),
+    Word("age", 0.0, 0.5),
+];
+
+pub const SOUNDS: super::sounds::Sounds = &[
+    ("guitar", &[BOXES, Word("hollow", -0.8, 1.0), Word("tight", -1.0, 0.4), Word("drive", -6.0, 6.0), Word("age", 0.0, 0.8)]),
+    ("thall", &[DARKER, Word("hollow", -0.8, 0.7), Word("tight", -1.0, 0.5), Word("age", 0.0, 0.6)]),
+    ("eight string", &[BOXES, Word("hollow", -1.0, 0.8), Word("tight", -1.0, 0.3), Word("apart", -0.5, 1.0)]),
+    ("baritone", &[BOXES, Word("hollow", -1.0, 1.0), Word("tight", -1.0, 0.3), Word("apart", -0.5, 1.0)]),
+    ("djent", &[BOXES, Word("hollow", -0.8, 1.0), Word("tight", -1.0, 0.2), Word("age", 0.0, 0.8)]),
+    ("sludge", &[BOXES, Word("hollow", -1.0, 1.0), Word("tight", 0.0, 1.0), Word("age", 0.0, 0.8)]),
+    ("scooped", &[BOXES, Word("hollow", -1.0, 0.6), Word("tight", -1.0, 0.4), Word("age", 0.0, 0.8)]),
+    ("lead", LEADS),
+    ("picked lead", LEADS),
+    ("lead guitar", LEADS),
+    ("clean", &[Word("bright", -0.25, 0.2), Word("pickup", -0.6, 0.8), Word("age", -0.5, 0.6), Word("apart", -0.6, 0.4)]),
+    ("bassgtr", &[BOXES, Word("hollow", -1.0, 1.0), Word("drive", -3.0, 5.0), Word("age", -0.5, 0.8)]),
+];
 
 crate::song::kind!(Guitar {
     hit: Pick,
