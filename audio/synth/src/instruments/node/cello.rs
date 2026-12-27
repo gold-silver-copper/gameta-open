@@ -364,7 +364,25 @@ const VIOLIN_WORN: Kind = (
         ("box-ring", -1.2, -0.6),
     ],
 );
-const VIOLIN_KINDS: &[Draw] = &[Draw::Of(&[OLD, BRIGHT, OPEN, VIOLIN_WORN, GLASSY, VEILED])];
+/// (Glassy by where it is drawn and by its bridge: a box that rings on as well
+/// put the fifth partial of an E5 11 dB over the note.)
+const VIOLIN_GLASSY: Kind = (
+    "glassy",
+    &[
+        ("box", -0.12, 0.0),
+        ("bow-place", 0.4, 0.7),
+        ("box-bright", 0.4, 0.7),
+        ("box-ring", -1.2, -0.8),
+    ],
+);
+const VIOLIN_KINDS: &[Draw] = &[Draw::Of(&[
+    OLD,
+    BRIGHT,
+    OPEN,
+    VIOLIN_WORN,
+    VIOLIN_GLASSY,
+    VEILED,
+])];
 
 /// What is drawn of a row here that is hired ([`super::sounds`]).
 pub const SOUNDS: super::sounds::Sounds = &[
