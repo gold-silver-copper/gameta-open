@@ -163,8 +163,19 @@ fn every_genre_s_page_sounds_where_its_text_is() {
         assert_eq!(page.lines.len(), p.page.lines().count());
         // (What a phrase became has its places in a text of its own.)
         let on_page = p.lit.iter().filter(|l| l.version.is_none()).count();
+        // (And whoever sounds out of a seam is lit once more, in the scene it leads
+        // into: the same player for the very same time, and nobody else is.)
+        let seam = |l: &crate::page::Lit| {
+            let line = page.lines.get(l.start.line as usize);
+            let line = line.map(|x| x.chars.iter().skip(l.start.col as usize));
+            line.is_some_and(|x| x.take(6).collect::<String>() == "(seam ")
+        };
+        let led = |l: &&crate::page::Lit| {
+            let same = |o: &crate::page::Lit| (o.from, o.to, o.ink) == (l.from, l.to, l.ink);
+            l.ink.is_some() && !seam(l) && page.lits.iter().any(|o| seam(o) && same(o))
+        };
         assert_eq!(
-            page.lits.len(),
+            page.lits.len() - page.lits.iter().filter(led).count(),
             on_page,
             "{genre}: every expression is found"
         );

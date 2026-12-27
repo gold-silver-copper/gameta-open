@@ -2067,7 +2067,7 @@ fn live_drums_have_early_strokes_whole_flams_live_mics_and_exact_band_slams() {
     );
 }
 
-/// `SOUNDS`-driven drums on `trap/ukdrill`, `trap/pluggnb`, `witch house/static`,
+/// Drums as they are drawn (`kinds.vau`) on `trap/ukdrill`, `trap/pluggnb`, `witch house/static`,
 /// `living/night`, and solo `low-clap` vary per song, keep snare/clap crack
 /// (`0.8-2.5 kHz` over `120-400 Hz` body) separate from `>6 kHz` darkness, and
 /// fail red on six planted regressions (including boxy/over-aged snare).
@@ -2256,7 +2256,7 @@ fn drums_vary_and_stay_dark() {
         "living/night: min={night_min:.2} >6={night_6:.2}"
     );
 
-    // 3. Solo low-clap drawn via SOUNDS stays dark (vs 40% >6k on main)
+    // 3. Solo low-clap as it is drawn stays dark (vs 40% >6k on main)
     let clap_tpl = read("c", r#"(song t (bpm 120) (key d minor) (players (clap low-clap)) (section 1 full (clap (grid (clap "----X-------X---") (snare "----X-------X---")))))"#).unwrap();
     let clap_hi6: f64 = (93040..93046u64)
         .map(|n| {
@@ -2267,7 +2267,7 @@ fn drums_vary_and_stay_dark() {
         / 6.0;
     assert!(
         clap_hi6 <= 5.0,
-        "low-clap SOUNDS too bright: >6k={clap_hi6:.2}%"
+        "low-clap as drawn too bright: >6k={clap_hi6:.2}%"
     );
 
     // 4. Six small-page plants (frozen, bright, buried hats, clicky kick, muffled snare, boxy over-aged snare)

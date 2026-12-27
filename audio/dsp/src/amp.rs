@@ -433,10 +433,14 @@ impl Part for Amp {
 /// ripple a miked cab has. `SIZE` is which box it is: -1 a big old one, low
 /// and hollow, its cone breaking up early; 1 a small hard one, its middle
 /// forward. `FAR` is how near the mic is: 1 on the cloth, no floor in it, -1
-/// a step back. Linear: it runs at the rate itself.
+/// a step back. `BODY` gives a riff's fretted chords back what a pickup that
+/// stays where it is takes: 2 dB less at 200 Hz, 3 more about 800. Linear: it
+/// runs at the rate itself.
 #[derive(Clone, Debug)]
 pub struct Cab {
     filters: [Biquad; 6],
+    /// The riff's body, given back (`BODY`), if any is.
+    body: Option<[Biquad; 2]>,
     rate: f32,
     reflect: Ring<f32>,
     reflect_at: f32,
@@ -450,6 +454,7 @@ crate::params!(Cab {
     LOW: Hz = Block(30.0, 200.0, 90.0),
     SIZE: Ratio = Block(-1.0, 1.0, 0.0),
     FAR: Ratio = Block(-1.0, 1.0, 0.0),
+    BODY: Ratio = Block(0.0, 1.0, 0.0),
 });
 
 impl Cab {
@@ -465,6 +470,7 @@ impl Cab {
                 Biquad::new(Mode::Lowpass, rate),
             ],
             reflect: Ring::new((rate * 0.002) as usize + 8),
+            body: None,
             rate,
             reflect_at: 0.0,
             floor: 0.0,
@@ -480,7 +486,18 @@ impl Part for Cab {
     const PARAMS: Table = Cab::TABLE;
 
     fn set(&mut self, p: &[f32]) {
-        if let [mic, cone, low, size, far, ..] = *p {
+        if let [mic, cone, low, size, far, body, ..] = *p {
+            // (Fitted so that a power chord at the third to the fifth fret has the
+            // bite and the mud it had before the pickup stood still. After the
+            // drive: before it, the hand limped.)
+            if body > 0.0 {
+                let new = [Biquad::new(Mode::Peak, self.rate); 2];
+                let [low, middle] = self.body.get_or_insert(new);
+                low.set(&[200.0, 1.0, -2.0 * body]);
+                middle.set(&[800.0, 0.5, 3.0 * body]);
+            } else {
+                self.body = None;
+            }
             let top = 4500.0 * 1.445f32.powf(mic) * 1.1f32.powf(size);
             self.reflect_at = self.rate * 0.000_45 * 2f32.powf(-far);
             self.floor = 0.15 * (1.0 - far);
@@ -502,7 +519,7 @@ impl Part for Cab {
         self.reflect.push(if x.abs() < TINY { 0.0 } else { x });
         // (After this frame is written, what was written `t` frames ago is `t` back.)
         let mut y = x + self.floor * self.reflect.read(self.reflect_at);
-        for f in &mut self.filters {
+        for f in self.filters.iter_mut().chain(self.body.iter_mut().flatten()) {
             y = f.run(y);
         }
         y
@@ -510,11 +527,13 @@ impl Part for Cab {
 
     fn reset(&mut self) {
         self.filters.iter_mut().for_each(Biquad::reset);
+        self.body.iter_mut().flatten().for_each(Biquad::reset);
         self.reflect.clear();
     }
 
     fn quiet(&self) -> bool {
-        self.filters.iter().all(Biquad::quiet) && self.reflect.silent()
+        let body = self.body.iter().flatten().all(Biquad::quiet);
+        self.filters.iter().all(Biquad::quiet) && body && self.reflect.silent()
     }
 }
 

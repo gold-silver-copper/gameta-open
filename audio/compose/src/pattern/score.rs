@@ -159,6 +159,8 @@ pub struct Strip {
     /// place of its track's (none: held there).
     pub pan: Option<Box<Line>>,
     pub wide: Option<Box<Line>>,
+    /// Which of the desk's own echoes it sends into (none: the one all share).
+    pub own_echo: Option<usize>,
     /// A bit-crusher before it, its bits and its rate (Hz) ridden (none:
     /// no crusher).
     pub crush: Option<Box<(Line, Line)>>,
@@ -178,6 +180,7 @@ impl Strip {
             fader: Line::new(),
             pan: None,
             wide: None,
+            own_echo: None,
             crush: None,
             mics: None,
         }
@@ -638,12 +641,32 @@ pub struct Desk {
     pub room_low_cut: Option<f32>,
     /// Echo return fader (dB), independent of the dry mix.
     pub echo_return: Line,
+    /// How long after each other its repeats come (s), and how much of each the next
+    /// is, ridden (none: its space's own).
+    pub echo_time: Line,
+    pub echo_back: Line,
+    /// Echoes that players have to themselves, beside the one all share.
+    pub echoes: Vec<OwnEcho>,
     /// The room's return (dB) and its decay (s) ridden.
     pub room_return: Line,
     pub room_decay: Line,
     /// The whole mix's level into the master (dB) ridden: each section's
     /// own, so the master meets a quiet section quiet (none: 0 dB).
     pub level: Line,
+}
+
+/// An echo a player has to themselves: how long after each other its repeats come (s),
+/// how much of each the next is, and its return (dB), ridden.
+#[derive(Clone, Debug, PartialEq)]
+pub struct OwnEcho {
+    pub time: Line,
+    pub back: Line,
+    pub heard: Line,
+    /// Whether its first repeat comes on the right, and not on the left as in the echo
+    /// all share. (Each after it is on the other side.)
+    pub right: bool,
+    /// How far the side it begins on is turned down (0..1), that the other is as loud.
+    pub even: f32,
 }
 
 /// A tempo, exactly: thousandths of a beat a minute.
