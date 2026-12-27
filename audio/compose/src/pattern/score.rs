@@ -543,6 +543,8 @@ pub struct Take {
     pub players: Vec<Box<dyn Voice>>,
     /// What they turn while they are recorded: which of them, and what.
     pub turned: Vec<(usize, Turned)>,
+    /// Who comes to it louder than they should be: which of them, and by how much (dB).
+    pub louder: Vec<(usize, f32)>,
     pub chain: Chain,
     pub length: Q,
     pub tail: Q,

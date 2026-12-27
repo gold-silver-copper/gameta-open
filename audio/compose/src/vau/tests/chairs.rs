@@ -238,3 +238,39 @@ fn monks_come_as_often_as_they_did() {
         assert!((18..=48).contains(&sung), "{style}: {sung} of 200");
     }
 }
+
+/// Whoever is made louder at the source goes on tape as loud as before: as much down as
+/// they were brought up, and nobody else moved.
+#[test]
+fn a_tape_hears_nobody_louder_than_before() {
+    use synth::instruments::node::levels::RAISED;
+    let taped = |who: &str| -> Vec<(usize, f32)> {
+        let page = format!(
+            "(phrase hook (tune (1 2) (3 2) (5 2) (4 2)))
+             (phrase print (reel 120 0.2 (lead hook)))
+             (song t (bpm 120) (key d minor) (players (lead {who}) (deck tape-deck))
+               (section 4 full (deck (loop print))))"
+        );
+        let song = super::super::song("t", &page, |_| None).unwrap();
+        let (score, _) =
+            super::super::play::score(&song).unwrap_or_else(|e| panic!("{who}: {e:?}"));
+        let takes = score.parts().iter().filter_map(|(_, p)| match p {
+            crate::pattern::score::Part::Tape { tape, .. } => Some(tape.take.louder.clone()),
+            _ => None,
+        });
+        takes.flatten().collect()
+    };
+    for (row, db) in RAISED {
+        let page_says = match *row {
+            "organ" => "pipes".to_owned(),
+            "organ pads" => "pipe-pad".to_owned(),
+            other => other.replace(' ', "-"),
+        };
+        let is = taped(&page_says);
+        assert!(
+            !is.is_empty() && is.iter().all(|x| x.1 == *db),
+            "{row}: {is:?}"
+        );
+    }
+    assert!(taped("cello").is_empty() && taped("saw-lead").is_empty());
+}
