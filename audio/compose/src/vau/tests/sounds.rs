@@ -1614,6 +1614,22 @@ fn an_echo_of_ones_own() {
         strips.contains(&None) && strips.contains(&Some(0)),
         "{strips:?}"
     );
+    // To the bit: two bars of drums alone, the cello after them with and without its own.
+    let drums_alone = |drums: &str, lead: &str| {
+        let p = made(
+            &format!("(drums tr808 (echo -6) {drums}) (lead cello {lead})"),
+            "(section 1 full (lead (tune (1 4))))",
+        )
+        .unwrap();
+        let audio = render(&p.score, 0.0).unwrap();
+        let bits = audio[..7 * RATE as usize].iter().map(|x| x.to_bits());
+        (p.score.chart.desk.echoes.len(), bits.collect::<Vec<u32>>())
+    };
+    let ((none, today), (one, beside)) = (drums_alone("", ""), drums_alone("", "(echoes 1/2 0.5)"));
+    assert_eq!((none, one), (0, 1));
+    assert!(today == beside, "another's own echo is heard in the drums");
+    // (And it would be seen: with one like the shared one, but theirs, they differ.)
+    assert!(today != drums_alone("(echoes 3/4 0.35)", "").1);
     // It begins across from its player, and leans to neither side of one in the middle;
     // and the more comes back the less is given in.
     let desk = |line: &str| {
