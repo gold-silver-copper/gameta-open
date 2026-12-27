@@ -128,8 +128,8 @@
   ; (One song in three has a cello in it: a viola that was hired is one in three
   ; times a cello after all; and in A always, where it is all an octave down and
   ; a viola does not go so low.)
-  (let hired (hire 'lead-guitar 'cello 'viola 'picked-lead))
-  (let howler (if (is hired 'viola) (if (is tonic-is 'a) 'cello (pick 'viola 'cello 'viola)) hired))
+  (let hired-one (hire 'lead-guitar 'cello 'viola 'picked-lead))
+  (let howler (if (is hired-one 'viola) (if (is tonic-is 'a) 'cello (pick 'viola 'cello 'viola)) hired-one))
   (let a-cello (is howler 'cello))
   (let a-bow (+ a-cello (is howler 'viola)))
   ; (In the highest keys all of it is an octave down: nothing here is shrill.)
