@@ -2661,17 +2661,18 @@ fn pulse(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
             .count();
         let at = Q::sixteenths(i);
         let (leant, next_leans) = (step(i) == Some('~'), i + 1 < n && step(i + 1) == Some('~'));
+        let ring = at.plus(Q::sixteenths(rings as i64 + 1));
+        let ring = ring.blame(call)?;
         for e in sounding(&m, at) {
-            let mut e = e.clone();
-            if leant && !rung_into(&mut out, &e, at).blame(call)? {
+            if leant && !rung_into(&mut out, e, at).blame(call)? {
                 return pattern
                     .fault("`~` leans on a note that rings, and here none does: begin with `x`");
             }
-            let until = e.at.plus(e.len).blame(call)?;
-            let ring = Q::sixteenths(rings as i64 + 1);
-            // (It rings no further than the chord it was struck on.)
-            e.len = until.minus(at).blame(call)?.min(ring);
-            e.at = at;
+            // (It rings no further than the chord it was struck on; and what the
+            // note says of itself goes on from where that has got to.)
+            let Some(mut e) = e.within(at, ring).blame(call)? else {
+                continue;
+            };
             if let What::Note {
                 accent,
                 vel,
@@ -2683,10 +2684,12 @@ fn pulse(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
                 *accent = force > 1.0;
                 *vel = (*vel * force).min(1.0);
                 *short = rings == 0 && !leant && !next_leans;
-                // (Struck, whatever it is slurred to where it is only sung.)
-                *joined = leant;
+                *joined = true;
             }
-            e.what.struck();
+            // (Struck, whatever it is slurred to where it is only sung.)
+            if !leant {
+                e.what.struck();
+            }
             out.events.push(e);
         }
     }
