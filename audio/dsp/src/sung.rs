@@ -596,6 +596,13 @@ impl Person {
         }
     }
 
+    /// The vowel his mouth drifts towards from `vowel`: his own of the two
+    /// beside it.
+    fn near(&self, vowel: Vowel) -> Vowel {
+        let [one, other] = vowel.near();
+        if self.leans { one } else { other }
+    }
+
     /// A trait of his `sang`-th note, 0 to 1: nobody sings a note twice the
     /// same.
     fn today(&self, sang: u32, which: u32) -> f32 {
@@ -629,11 +636,11 @@ crate::restored! {
         joint: [f32; MOST],
         n: usize,
         looked: u32,
-        /// The vowel the mouth drifts towards (its widths and its evening),
-        /// how far it goes and how often (turns a look), and where in its
-        /// drift it is.
+        /// The vowel the mouth drifts towards (its widths), what its evening
+        /// is times as much as far as it goes there; how far that is and how
+        /// often (turns a look), and where in its drift it is.
         near: [f32; MOST],
-        near_even: f32,
+        strayed: f32,
         /// Who sings, how many notes he has sung, and how his choir does.
         who: Person,
         sang: u32,
@@ -706,9 +713,11 @@ crate::restored! {
         level: f32,
         level_to: f32,
         follow: f32,
-        /// What evens each vowel's loudness on its tract; the evening as
-        /// it is now (it moves with the tract), and where it is going.
-        evens: [f32; 4],
+        /// What evens each vowel's loudness on its tract, and how many times
+        /// that evens it drifted as far as he lets it (a mouth all but shut is
+        /// far louder a little open); the evening as it is now (it moves with
+        /// the tract), and where it is going.
+        evens: [(f32, f32); 4],
         even: f32,
         eased: f32,
         even_to: f32,
@@ -751,7 +760,7 @@ impl Singer {
             n: 8,
             looked: 0,
             near: [1.0; MOST],
-            near_even: 1.0,
+            strayed: 1.0,
             who: Person::of(0, &Part::MEN, (0, 0), 1, &Manner::CHOIR),
             sang: 0,
             manner: Manner::CHOIR,
@@ -807,7 +816,7 @@ impl Singer {
             level: 0.0,
             level_to: 0.0,
             follow: 0.0,
-            evens: [1.0; 4],
+            evens: [(1.0, 1.0); 4],
             even: 1.0,
             eased: 1.0,
             even_to: 1.0,
@@ -825,6 +834,18 @@ impl Singer {
             tilt_lp: 0.0,
             shaped: -1.0,
         }
+    }
+
+    /// What evens `vowel`, held and drifted.
+    fn evened(&self, vowel: Vowel) -> (f32, f32) {
+        self.evens.get(vowel.at()).copied().unwrap_or((1.0, 1.0))
+    }
+
+    /// His mouth drifts from `vowel`.
+    fn strays(&mut self, inside: f32, vowel: Vowel) {
+        let who = self.body();
+        self.near = tract(inside, &who, who.near(vowel)).1;
+        self.strayed = self.evened(vowel).1;
     }
 
     /// How much of his breath goes by unsung: his own, or less, and past
@@ -919,7 +940,7 @@ impl Singer {
                 *wide += (*aim - *wide) * moves;
             }
             // (The evening of the vowel's loudness goes with them.)
-            let even_to = self.even_to * (self.near_even / self.even_to.max(1e-9)).powf(drifted);
+            let even_to = self.even_to * self.strayed.powf(drifted / self.who.roams);
             self.eased += (even_to - self.eased) * moves;
             self.even += (self.eased - self.even) * moves;
             if moved {
@@ -1266,19 +1287,15 @@ fn asks(s: &mut Singer, asked: &Asked, inside: f32) {
     let hard = 1.0 + 0.06 * (2.0 * who.today(s.sang, 2) - 1.0);
     s.effort = (asked.effort * hard).clamp(0.0, 1.0);
     (s.hold, s.t) = (asked.hold, 0);
-    let evens = |v: Vowel| s.evens.get(v.at()).copied().unwrap_or(1.0);
     // (The vowel the mouth drifts towards, the singer's own of the two
     // beside it; none for a short "ha".)
-    let [one, other] = asked.vowel.near();
-    let near = if who.leans { one } else { other };
-    s.near = tract(inside, &who, near).1;
-    s.near_even = evens(near);
+    s.strays(inside, asked.vowel);
     s.drift_to = match asked.sing {
         Sing::Staccato => 0.0,
         _ => who.roams,
     };
     s.level_to = asked.level;
-    s.even_to = evens(asked.vowel);
+    s.even_to = s.evened(asked.vowel).0;
     (s.note, s.sing) = (asked.note, asked.sing);
     s.vowel = asked.vowel;
     s.owner = asked.owner;
@@ -1298,10 +1315,10 @@ fn shape_singer(s: &mut Singer, inside: f32) {
         return;
     }
     const ORDER: [Vowel; 4] = [Vowel::Aah, Vowel::Oh, Vowel::Ooh, Vowel::Eeh];
-    let evens = |v: Vowel| s.evens.get(v.at()).copied().unwrap_or(1.0);
     if vowel < 0.0 {
         s.to = tract(inside, &s.body(), s.vowel).1;
-        s.even_to = evens(s.vowel);
+        s.even_to = s.evened(s.vowel).0;
+        s.strays(inside, s.vowel);
     } else {
         let low = (vowel.floor() as usize).min(2);
         let (Some(a), Some(b)) = (ORDER.get(low).copied(), ORDER.get(low + 1).copied()) else {
@@ -1313,7 +1330,9 @@ fn shape_singer(s: &mut Singer, inside: f32) {
         for ((to, x), y) in s.to.iter_mut().zip(ta).zip(tb) {
             *to = x + (y - x) * t;
         }
-        s.even_to = evens(a) + (evens(b) - evens(a)) * t;
+        let (from, to) = (s.evened(a).0, s.evened(b).0);
+        s.even_to = from + (to - from) * t;
+        s.strays(inside, if t < 0.5 { a } else { b });
     }
 }
 
@@ -1452,8 +1471,14 @@ impl Singers {
             for vowel in [Vowel::Aah, Vowel::Ooh, Vowel::Eeh, Vowel::Oh] {
                 let (n, wide) = tract(inside, &singer.who, vowel);
                 let velum = choir.nose * singer.who.velum;
+                let mut drifted = wide;
+                let near = tract(inside, &singer.who, singer.who.near(vowel)).1;
+                for (wide, near) in drifted.iter_mut().zip(near) {
+                    *wide += (near - *wide) * singer.who.roams;
+                }
+                let on = |wide| rings(inside, n, wide, velum).max(1e-9);
                 if let Some(evens) = singer.evens.get_mut(vowel.at()) {
-                    *evens = RINGS / rings(inside, n, wide, velum).max(1e-9);
+                    *evens = (RINGS / on(wide), on(wide) / on(drifted));
                 }
             }
         }
@@ -1554,14 +1579,6 @@ impl Singers {
     pub(crate) fn breathes(&mut self, seed: u32) {
         for (k, s) in self.singers.iter_mut().enumerate() {
             s.noise = White::new(seed ^ (k as u32).wrapping_mul(7919).wrapping_add(13));
-        }
-    }
-
-    /// Every mouth stays on its vowel.
-    #[cfg(test)]
-    pub(crate) fn stays(&mut self) {
-        for s in &mut self.singers {
-            s.who.roams = 0.0;
         }
     }
 
