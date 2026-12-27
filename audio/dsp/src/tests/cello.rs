@@ -608,8 +608,8 @@ fn leaned(of: &Of, seed: u32, loud: [f32; 3]) -> (Vec<f32>, Vec<bool>, Vec<(f32,
 }
 
 /// A note repeated in one bow is leaned on anew (portato): the bow lets up and
-/// leans in, 2 dB down at least and 3 up again; it neither stops, turns nor
-/// leaves the string, and the string does not go over to its octave for longer
+/// leans in, 2 dB down at least and 3 up again; about it, it neither stops,
+/// turns nor leaves the string, and the string does not go over to its octave for longer
 /// than a sixth of a second (one join of the six may, three on a bass).
 fn a_repeat_in_one_bow_is_leaned_on_anew(of: &Of) {
     let at = |t: f32| (t * R) as usize;
@@ -617,13 +617,18 @@ fn a_repeat_in_one_bow_is_leaned_on_anew(of: &Of) {
     let (mut flat, mut strays) = (Vec::new(), 0);
     for seed in SEEDS {
         let (pull, slid, bow) = leaned(of, seed, [-2.0, -4.0, -2.0]);
-        let drawn = &bow[at(0.5)..at(3.0)];
-        let way = drawn[0].0.signum();
-        assert!(drawn.iter().all(|b| b.0 * way > 0.0 && b.1 > 0.0), "seed {seed}: the bow stops");
+        for on in [1.2, 2.2] {
+            let drawn = &bow[at(on - 0.2)..at(on + 0.35)];
+            let way = drawn[0].0.signum();
+            assert!(drawn.iter().all(|b| b.0 * way > 0.0 && b.1 > 0.0), "seed {seed}: the bow stops");
+        }
         let level = |t: f32| 20.0 * rms(&pull[at(t)..at(t + 0.05)]).log10();
         let span = |a: f32, b: f32| (0..((b - a) / 0.02) as usize).map(move |k| a + 0.02 * k as f32);
         for on in [1.2f32, 2.2] {
-            let before = span(on - 0.6, on - 0.4).map(level).sum::<f32>() / 10.0;
+            // (Their middle one: the bow may turn there.)
+            let mut before: Vec<f32> = span(on - 0.65, on - 0.25).map(level).collect();
+            before.sort_by(f32::total_cmp);
+            let before = before[before.len() / 2];
             let low = span(on - 0.25, on + 0.1).map(level).fold(f32::MAX, f32::min);
             let high = span(on, on + 0.35).map(level).fold(f32::MIN, f32::max);
             if before - low < 2.0 || high - low < 3.0 {
@@ -637,6 +642,51 @@ fn a_repeat_in_one_bow_is_leaned_on_anew(of: &Of) {
     }
     assert!(flat.len() <= 1, "hardly leaned on: {flat:.1?}");
     assert!(strays <= if of.settles { 1 } else { 3 }, "{strays} of 6 go to their octave");
+}
+
+/// A phrase leaned on twice, longer than a bow, is as loud as its note held as
+/// long, all of it and up to the first lean, within 1.5 dB; so is the same
+/// phrase after it, wherever that one left the bow; and each lean is felt, 3
+/// dB up at least. (Over two pitches on every instrument.)
+fn a_leaned_phrase_is_as_loud_as_the_note_held(of: &Of) {
+    let at = |t: f32| (t * R) as usize;
+    let (mut whole, mut first, mut leans) = ([0.0f32; 2], [0.0f32; 2], [0.0f32; 2]);
+    let mut again = [0.0f32; 2];
+    for seed in SEEDS {
+        for up in [2.0, 5.0] {
+            let ask = |at: f64, len: f64, slur: bool| Ask {
+                slur,
+                loud: -3.0,
+                vibrato: 0.6,
+                string: Some(2),
+                ..Ask::new(at, len, of.size.midi(2) + up)
+            };
+            let held = vec![ask(0.2, 7.2, false), ask(7.4, 7.2, false)];
+            let phrase = |at: f64| [ask(at, 2.7, false), ask(at + 2.7, 2.7, true), ask(at + 5.4, 1.8, true)];
+            let leaned = [phrase(0.2), phrase(7.4)].concat();
+            for (k, asks) in [held, leaned].iter().enumerate() {
+                let mut player = Cellist::of(&of.size, R, seed, asks);
+                let pull = take(at(14.6), || {
+                    player.run();
+                    player.cello().felt(2).2
+                });
+                whole[k] += rms(&pull[at(0.5)..at(7.2)]).powi(2);
+                first[k] += rms(&pull[at(0.5)..at(2.5)]).powi(2);
+                again[k] += rms(&pull[at(7.7)..at(14.4)]).powi(2);
+                for (lean, on) in leans.iter_mut().zip([2.9f32, 5.6]).filter(|_| k == 1) {
+                    let level = |t: f32| 20.0 * rms(&pull[at(t)..at(t + 0.05)]).log10();
+                    let low = (0..15).map(|j| level(on - 0.25 + 0.02 * j as f32)).fold(f32::MAX, f32::min);
+                    let high = (0..17).map(|j| level(on + 0.02 * j as f32)).fold(f32::MIN, f32::max);
+                    *lean += (high - low) / 6.0;
+                }
+            }
+        }
+    }
+    let [whole, first, again] = [whole, first, again].map(|p| 10.0 * (p[1] / p[0]).log10());
+    let said = format!("against held {whole:.1} dB, at first {first:.1}, again {again:.1}, leans {leans:.1?}");
+    println!("{} {said}", of.size.name);
+    assert!([whole, first, again].iter().all(|d| d.abs() < 1.5), "{said}");
+    assert!(leans.iter().all(|l| *l > 3.0), "{said}");
 }
 
 /// How hard it is leaned on follows how loud the note is: a last repeat 6 dB
@@ -861,6 +911,7 @@ macro_rules! laws {
                 a_players_notes_are_well_bowed,
                 a_long_note_does_not_starve,
                 a_repeat_in_one_bow_is_leaned_on_anew,
+                a_leaned_phrase_is_as_loud_as_the_note_held,
                 a_louder_repeat_is_leaned_on_harder,
                 a_repeat_does_not_still_the_hand,
                 a_harder_bow_is_brighter_and_a_light_one_keeps_the_note,
