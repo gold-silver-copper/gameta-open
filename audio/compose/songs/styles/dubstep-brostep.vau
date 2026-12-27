@@ -236,11 +236,12 @@
       (hall ,(pick 1.8 2.6 3.4 4.2) 1.2)
       (press ,(pick 2 1 1.5) ,(pick 0.17 0.1 0.25))
       ,(a-world)
+      ; (`voice 0`: as whoever it is, and nobody harsher, until that is wanted.)
       (players
         (drums ,(pick 'tight-kit 'kit 'tr909 'garage-kit 'studio-kit 'tr808) (level ,(between 11 13)) ,(some-skins) (room ,(between -18 -13)))
         (sub ,(pick 'long-808 '808-screw '808-spinz '808-zay) (level ,(between 4 6)) (room ,(between -28 -20)))
         (wub ,(hire 'smooth-wobble 'hollow-bass 'wide-reese) (then full) (level ,(between 13 15)) (cut ,(pick 70 80 90)))
-        (growl ,(hire 'yoi-bass 'smooth-growl 'horn-bass) (level ,(between 10 12)) (cut ,(pick 90 100 120)) (room ,(between -24 -18)))
+        (growl ,(hire 'yoi-bass 'smooth-growl 'horn-bass) (voice 0) (level ,(between 10 12)) (cut ,(pick 90 100 120)) (room ,(between -24 -18)))
         (snarl ,(hire 'metallic-bass 'wide-reese 'bright-bass) (level ,(between 10 12)) (cut ,(pick 90 110 130)) (room ,(between -22 -16)))
         (bark ,(hire 'bright-bass 'metallic-bass 'pluck-bass) (level ,(between 8 10)) (cut ,(pick 100 130 160)) (room ,(between -18 -12)))
         (lead ,(hire 'picked-lead 'viola 'square-lead 'epiano 'clarinet 'lead-guitar 'horn 'saw-lead 'flute 'cello) (level ,(between -2 1))

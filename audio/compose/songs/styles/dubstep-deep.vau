@@ -208,10 +208,11 @@
       (hall ,(pick 2.6 3.4 4.2) 1.2)
       (press ,(pick 1 0.5 1.5) ,(pick 0.1 0.17 0.25))
       ,(a-world)
+      ; (`voice 0`: as whoever it is, and nobody harsher, until that is wanted.)
       (players
         (drums ,(pick 'kit 'tight-kit 'tr808 'garage-kit 'studio-kit) (level ,(between 9 11)) ,(some-skins) (room ,(between -14 -8)))
         (sub ,(pick 'long-808 '808-screw '808-zay) (level ,(between 5 7)) (room ,(between -26 -18)))
-        (wub ,(hire 'underwater-bass 'deep-bass 'plain-bass) (then full) (level ,(between 8 10)) (cut ,(pick 60 70 80)) (room ,(between -12 -8)) (echo ,(between -16 -12)))
+        (wub ,(hire 'underwater-bass 'deep-bass 'plain-bass) (voice 0) (then full) (level ,(between 8 10)) (cut ,(pick 60 70 80)) (room ,(between -12 -8)) (echo ,(between -16 -12)))
         (growl ,(hire 'wide-reese 'underwater-bass 'plain-bass) (level ,(between 2 4)) (cut ,(pick 60 70)) (room ,(between -10 -6)))
         (snarl ,(hire 'hollow-bass 'bell-bass 'smooth-wobble) (level ,(between 2 4)) (cut ,(pick 60 80)) (room ,(between -10 -6)))
         (bark ,(hire 'bell-bass 'metallic-bass) (level ,(between 3 5)) (cut ,(pick 90 120)) (room ,(between -9 -5)) (echo ,(between -14 -9)))
