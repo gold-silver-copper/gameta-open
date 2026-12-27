@@ -1841,3 +1841,95 @@ fn look_at_twins() {
     }
     panic!("looked:\n{}", said.join("\n"));
 }
+
+/// A look, not a law: what each stage of the way to tape costs, after the same kit.
+#[cfg(test)]
+#[test]
+fn look_at_stages() {
+    use std::time::Instant;
+    let mut said = Vec::new();
+    for n in [5u64, 1, 4] {
+        let score = crate::vau::piece("breakcore", n).unwrap().score;
+        let mut ahead = Tapes::default().prepare(&score);
+        ahead.lower_ahead(&score, None).unwrap();
+        for t in ahead.todo.iter().take(2) {
+            let mut was = 0.0;
+            for upto in 0..7 {
+                // (The best of five: the others were disturbed.)
+                let mut best = f64::MAX;
+                for _ in 0..5 {
+                    let mut s = SongBuilder::new(map(t.bpm).unwrap());
+                    let sum = s.add(Utility::new());
+                    for (k, p) in t.players.iter().enumerate() {
+                        let sound =
+                            play_voice(&mut s, p.as_ref(), &ahead.done, &t.turned(k)).unwrap();
+                        s.wire(sound, sum.pair());
+                    }
+                    let c = &t.chain;
+                    let mut out = sum.pair();
+                    if upto >= 1 {
+                        let press = s.add(Compressor::new());
+                        s.bind(press, Compressor::THRESHOLD, Curve::constant(c.threshold));
+                        s.bind(press, Compressor::RATIO, Curve::constant(c.ratio));
+                        if upto == 1 {
+                            out = s.chain(out, press);
+                        }
+                    }
+                    if upto >= 2 {
+                        out = pressed(
+                            &mut s,
+                            out,
+                            [c.threshold, c.ratio, 0.003, c.makeup],
+                            [c.room, c.decay, c.size],
+                        );
+                    }
+                    if upto >= 3 {
+                        let drive = s.add(StereoDrive::new());
+                        s.bind(drive, StereoDrive::DRIVE, Curve::constant(c.drive));
+                        out = s.chain(out, drive);
+                    }
+                    if upto >= 4 {
+                        let tone = s.add(LowPass::new());
+                        s.bind(tone, LowPass::CUTOFF, Curve::constant(c.tone));
+                        out = s.chain(out, tone);
+                    }
+                    if upto >= 5 {
+                        let worn = s.add(Both::<synth::fx::Tape>::new());
+                        s.bind(
+                            worn,
+                            Both::port(synth::fx::Tape::AMOUNT),
+                            Curve::constant(c.wear),
+                        );
+                        out = s.chain(out, worn);
+                    }
+                    let (song, out) = if upto == 6 {
+                        staged(t, &ahead.done).unwrap()
+                    } else {
+                        (s.build().unwrap(), out)
+                    };
+                    let recording =
+                        Recording::new(&song, span(t, Tap::Node(out)).unwrap()).unwrap();
+                    let at = Instant::now();
+                    recording.finish().unwrap();
+                    best = best.min(at.elapsed().as_secs_f64());
+                }
+                let what = [
+                    "kit alone",
+                    "+ compressor",
+                    "+ room (and compressor)",
+                    "+ drive",
+                    "+ tone",
+                    "+ wear",
+                    "as it is recorded",
+                ][upto];
+                said.push(format!(
+                    "STAGE|breakcore {n}: {what}: {:.0} ms ({:+.0})",
+                    best * 1e3,
+                    (best - was) * 1e3
+                ));
+                was = best;
+            }
+        }
+    }
+    panic!("looked:\n{}", said.join("\n"));
+}
