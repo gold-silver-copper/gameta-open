@@ -1,6 +1,6 @@
 //! Three studies of a line: interlaced, inscribed and illuminated.
-mod music;
-mod scene;
+pub mod music;
+pub mod scene;
 use engine::{
     Demo,
     clock::Clock,
