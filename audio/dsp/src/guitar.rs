@@ -16,7 +16,7 @@
 
 use crate::amp::{Amp, Cab};
 use crate::combine::Series;
-use crate::filter::Biquad;
+use crate::filter::{Biquad, Mode};
 use crate::noise::White;
 use crate::part::Part as _;
 use crate::string::KsString;
@@ -322,6 +322,10 @@ pub struct Patch {
     /// A new strike stops what the last left ringing (one fretting hand on
     /// a riff), instead of letting each note ring out its hold.
     pub choke: bool,
+    /// What goes into the amp has its low middle taken back and its middle
+    /// pushed ([`CARVED`]), as a riff's player sets it: fretted chords keep their
+    /// bite and their edge.
+    pub carved: bool,
     /// A lead's hand: a picked note struck hard is bent up into from under
     /// it, from a semitone under over 0.55 of full velocity and from two
     /// over 0.75, rising into the note as a legato note slides (`glide`'s
@@ -368,6 +372,7 @@ impl Patch {
         hand: 0.0,
         glide: 0.0,
         choke: true,
+        carved: true,
         gain: 1.0,
     };
 }
@@ -660,6 +665,11 @@ const PALM_SHARP_T: f32 = 0.025;
 /// it), and how far that moves from one stroke to the next.
 const PICK_AT: f32 = 0.1;
 const PICK_MOVES: f32 = 0.02;
+/// A riff guitar's way into its amp: Hz, Q and dB of two bells. Fitted so that a
+/// power chord at the third to the fifth fret has the bite and the mud it had when
+/// the pickup went along with the finger; over 2 kHz, where a high tune drills,
+/// they lift nothing to speak of.
+const CARVED: [[f32; 3]; 2] = [[240.0, 0.7, -3.0], [700.0, 0.8, 6.0]];
 /// How hard an upstroke lands against a downstroke of the same note.
 pub const UP_FORCE: f32 = 0.8;
 /// How much harder (sharper) the pick's tip lets a string go on an
@@ -742,6 +752,8 @@ crate::restored! {
         keys: bool,
         /// Each take's pickup: its coil's resonance.
         coil: [Biquad; 2],
+        /// Each take's way into the amp ([`Patch::carved`]).
+        carve: [[Biquad; 2]; 2],
         seed: u32,
         clock: u64,
         /// Notes struck since the last sample (they strum), and each one's
@@ -858,6 +870,11 @@ impl Guitar {
                 let bright = patch.bright.clamp(0.0, 1.0);
                 Biquad::lowpass(rate, 2200.0 + 2300.0 * bright, 1.2 + 1.6 * bright)
             }; 2],
+            carve: [CARVED.map(|set| {
+                let mut f = Biquad::new(Mode::Peak, rate);
+                f.set(&set);
+                f
+            }); 2],
             seed,
             clock: 0,
             chord: 0,
@@ -1455,6 +1472,7 @@ impl Guitar {
             && self.slots.iter().all(Slot::idle);
         if rung_out {
             self.coil.iter_mut().for_each(Biquad::reset);
+            self.carve.iter_mut().flatten().for_each(Biquad::reset);
             self.settled = true;
             return [0.0; 2];
         }
@@ -1667,7 +1685,13 @@ impl Guitar {
         // The coil, and its core near saturation on a loud stroke.
         let [ca, cb] = &mut self.coil;
         let core = |x: f32| x / (1.0 + 0.05 * x * x).sqrt();
-        (core(ca.run(a)), core(cb.run(b)))
+        let (a, b) = (core(ca.run(a)), core(cb.run(b)));
+        if !(self.patch.carved && self.patch.voicing.is_some()) {
+            return (a, b);
+        }
+        let [wa, wb] = &mut self.carve;
+        let into = |way: &mut [Biquad; 2], x: f32| way.iter_mut().fold(x, |x, f| f.run(x));
+        (into(wa, a), into(wb, b))
     }
 }
 

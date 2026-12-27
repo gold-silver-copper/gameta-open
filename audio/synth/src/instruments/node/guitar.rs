@@ -200,6 +200,7 @@ pub const LEAD: GuitarPreset = GuitarPreset {
     kind: Kind::Lead,
     says: "a singing distorted guitar: long sustain and vibrato",
     patch: GuitarPatch {
+        carved: false,
         touch: 55.0,
         bright: 0.72,
         ring: 10.0,
@@ -251,6 +252,7 @@ pub const CLEAN: GuitarPreset = GuitarPreset {
     kind: Kind::Lead,
     says: "an undistorted guitar, double-tracked a little apart, soft",
     patch: GuitarPatch {
+        carved: false,
         bright: 0.6,
         // (Between the two pickups, its strings losing their top as real
         // ones do.)
@@ -274,6 +276,7 @@ pub const BASSGTR: GuitarPreset = GuitarPreset {
     kind: Kind::Bass,
     says: "a picked electric bass, full, its amp growling when dug in",
     patch: GuitarPatch {
+        carved: false,
         bright: 0.5,
         place: 0.14,
         // (Let go at once: thall's bass is heard by its clank.)
