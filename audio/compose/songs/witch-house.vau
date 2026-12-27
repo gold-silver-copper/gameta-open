@@ -64,16 +64,22 @@
     (viola (mute 1) (bright -0.5)) (violin (mute 1) (bright -0.6)) (trumpet (away 0.9) (bright -0.5) (attack -0.5))
     (clarinet (covered 0.8) (bright -0.5) (air 0.6))) here))
 (op a-lead (span leans) here (a-singer span '(l (singers 1/6)) leans))
-; (A nylon guitar that rings long may answer, no more: it is quieter than who sings.)
+; (A nylon guitar that rings long may answer or toll, once in ten.)
+(let nylon '(nylon-guitar (ring 3) (bridge -0.7) (bright -0.6)))
 (op a-second (span) here
-  (if (* (= (pick 0 0 0 0 0 0 0 0 0 1) 1) (< 39 (eval (nth span 1) here))) '(nylon-guitar (ring 3) (bridge -0.7) (bright -0.6)) (a-singer span '(l) '(l))))
+  (if (* (= (pick 0 0 0 0 0 0 0 0 0 1) 1) (< 39 (eval (nth span 1) here))) nylon (a-singer span '(l) '(l))))
+; Somebody, so loud. (A listener wants the nylon guitar four under the others, and a
+; violin that leads three.)
+(op seated (who loud) here
+  (let name (if (count who) (called who) who))
+  '(l ,who (level ,(- loud (* 4 (is name 'nylon-guitar)) (* 3 (is name 'violin))))))
 (op a-haze () here (whoever 'pad (likelier pads organs)))
 (op an-808 () here (whoever 'sub (except synths deep-bass "nothing else falls for a second and lands")))
 ; Who tolls the roots, an octave higher if that is where they begin.
 (op a-toll (home) here
   (let first-one (nth (span-of '(l (seq (tune (1 4)))) home) 1))
-  (eval '(whoever 'bell (reaching ,first-one (+ 11 ,first-one) 0 1) (except marimba balafon (guess "wood is gone before the next stroke"))
-    (vibes (hammer 0.35) (mallet-weight 2) (ring 1.5))) here))
+  (if (= (pick 0 0 0 0 0 0 0 0 0 1) 1) nylon (eval '(whoever 'bell (reaching ,first-one (+ 11 ,first-one) 0 1) (except marimba balafon (guess "wood is gone before the next stroke"))
+    (vibes (hammer 0.35) (mallet-weight 2) (ring 1.5))) here)))
 (op tolled-by (who home) here
   (let first-one (eval (nth (span-of '(l (seq (tune (1 4)))) home) 1) here))
   '(bells (loop (pulse knell (roots ,(if (= 1 (octaves-to who first-one (+ 11 first-one))) 'way '(low way)))))))
