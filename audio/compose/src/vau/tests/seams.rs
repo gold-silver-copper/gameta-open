@@ -468,6 +468,28 @@ fn iron_gives_no_riff_away() {
     );
 }
 
+/// A riff that comes home on its scene's way is not home yet when the scene is
+/// looked at: early, it stands on the chord there by its own lowest note. (A void
+/// had its guitars a whole step beside it.)
+#[test]
+fn a_riff_not_home_yet_is_on_the_chord_when_it_is_early() {
+    // (The scene ends over its fifth step, a; the bass is on the first, d.)
+    let text = page("(seam calm drop (already 2 bass))", "").replace(
+        "(bass (loop low-line))",
+        "(bass (loop (free (low (low (tune (1 2) (1 2)))))))",
+    );
+    assert!(text.contains("(tune (1 2) (1 2))"));
+    let s = sung(&text);
+    let early: Vec<i32> = (s.music.events.iter())
+        .filter(|e| e.part.as_deref() == Some("bass") && e.at < Q::bars(4))
+        .filter_map(|e| match e.what {
+            What::Note { pitch, .. } => Some((pitch.round() as i32).rem_euclid(12)),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(early, [9]);
+}
+
 /// Whoever plays in a seam is lit there, by name and for as long: a page shows
 /// where they are though nobody else sounds.
 #[test]

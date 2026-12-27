@@ -266,10 +266,9 @@ pub(super) fn only_for(
     let theirs = |e: &Event| e.part.as_ref().is_some_and(|p| who.contains(p));
     let chords = chords(&m);
     let own = Rc::make_mut(&mut m);
-    for e in own.events.iter_mut().filter(|_| how == Taken::Along) {
-        if let Some(c) = under(&chords, e.at) {
-            let free = e.pull == Pull::Free;
-            e.pull = Pull::Over { root: c.root, free };
+    if how == Taken::Along {
+        for w in &who {
+            go_along(&mut own.events, w, &chords);
         }
     }
     for e in own.events.iter_mut().filter(|_| how == Taken::Sung) {
@@ -425,6 +424,31 @@ pub(super) fn joined(
         }
     }
     Ok(scene)
+}
+
+/// What `who` plays in a scene marked to go elsewhere by the root it stands on:
+/// its chord's; or, where the lowest they play over a chord is not in it (a riff
+/// that has yet to come home stands on others), that note.
+fn go_along(events: &mut [Event], who: &Rc<str>, chords: &[Chord]) {
+    let theirs = |e: &Event| match e.what {
+        What::Note { pitch, .. } if e.part.as_ref() == Some(who) => Some(pitch),
+        _ => None,
+    };
+    let mut lowest: BTreeMap<Q, f32> = BTreeMap::new();
+    for e in events.iter() {
+        if let (Some(pitch), Some(c)) = (theirs(e), under(chords, e.at)) {
+            let low = lowest.entry(c.at).or_insert(pitch);
+            *low = low.min(pitch);
+        }
+    }
+    for e in events.iter_mut() {
+        if let (Some(_), Some(c)) = (theirs(e), under(chords, e.at)) {
+            let off = lowest.get(&c.at).filter(|low| !c.has(**low));
+            let root = off.map_or(c.root, |low| (low.round() as i32).rem_euclid(12));
+            let free = e.pull == Pull::Free;
+            e.pull = Pull::Over { root, free };
+        }
+    }
 }
 
 /// The chords a music stands on, in order.
