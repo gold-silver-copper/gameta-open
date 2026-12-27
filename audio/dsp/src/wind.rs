@@ -763,10 +763,7 @@ impl Wind {
         let lost = tube::walls(hz, patch.radius, long).clamp(0.5, 0.999);
         // (A knob out of reason is the walls of a plain bore: a pole
         // that is not a number would stop the tube for good.)
-        let walls = match patch.walls.is_finite() {
-            true => patch.walls.clamp(0.5, 40.0),
-            false => 6.0,
-        };
+        let walls = crate::held(patch.walls, 0.5, 40.0, 6.0);
         let walls = pole(rate, walls * hz);
         let (late, left) = lag(walls, w);
         // (An end open to the air gives some of every wave to it: a

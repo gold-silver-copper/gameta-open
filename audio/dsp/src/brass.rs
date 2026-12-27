@@ -73,6 +73,7 @@ use crate::noise::White;
 use crate::part::Part as _;
 use crate::ring::Ring;
 use crate::smooth::coef;
+use crate::held;
 use crate::tube::{self, Breath, C};
 
 /// Players (a mouth and a tube each) an instrument has: the notes it
@@ -1060,8 +1061,6 @@ impl Turns {
     /// Each held to where it goes; what is no number is the player's own.
     fn held(self) -> Turns {
         let own = Turns::default();
-        let held =
-            |x: f32, lo: f32, hi: f32, or: f32| if x.is_finite() { x.clamp(lo, hi) } else { or };
         Turns {
             hand: held(self.hand, -1.0, 1.0, own.hand),
             mute: held(self.mute, 0.0, 1.0, own.mute),
@@ -1645,10 +1644,7 @@ impl Brass {
                 nearer: coef(rate, 0.02),
                 quick: coef(rate, 0.002),
                 ear: 0.15,
-                cylinder: match patch.cylinder.is_finite() {
-                    true => patch.cylinder.clamp(0.0, 1.0),
-                    false => 1.0,
-                },
+                cylinder: held(patch.cylinder, 0.0, 1.0, 1.0),
             },
             players,
             reached: Ring::new(taps.max(1)),

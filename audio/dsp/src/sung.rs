@@ -95,6 +95,7 @@
 //! giving, the head and the room.
 
 use crate::noise::White;
+use crate::held;
 use crate::osc::sin_turns;
 use crate::tube::{self, C, own, pole};
 
@@ -441,8 +442,6 @@ impl Led {
     /// Within what a throat can do; what is no number is their own.
     fn sound(self) -> Led {
         let own = Led::OWN;
-        let held =
-            |x: f32, lo: f32, hi: f32, or: f32| if x.is_finite() { x.clamp(lo, hi) } else { or };
         Led {
             breath: held(self.breath, 0.25, 2.0, own.breath),
             air: held(self.air, 0.0, 4.0, own.air),
