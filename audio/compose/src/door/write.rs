@@ -736,7 +736,7 @@ fn track(row: &str, chair: usize) -> Track {
     };
     let adjust = match row {
         "guitar" => -4.0,
-        "metal kit" => -2.0,
+        "metal kit" => -3.0,
         _ => 0.0,
     };
     Track {

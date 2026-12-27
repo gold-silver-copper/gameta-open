@@ -154,7 +154,7 @@ pub const LEVELS: &[(&str, f32)] = &[
     ("whistle riser", -15.2),
     ("air-raid siren", -3.8),
     ("rave siren", -8.0),
-    ("bodhran", 5.0),
+    ("bodhran", 0.8),
     ("guitar", -9.3),
     ("thall", -5.0),
     ("eight string", -9.9),
