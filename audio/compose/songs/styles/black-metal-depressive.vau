@@ -140,7 +140,7 @@
   (let the-tune (if a-bow (with-slides (a-lament meter 1) how-fast) (a-lament meter 0)))
   (let turn (between 1 6))
   (let at-first (first-chords the-tune turn sour))
-  (let refit '(rewrite way (carried-on theme ,turn ,sour)))
+  (let refit '(rewrite way (carried theme ,turn ,sour)))
   (let falling '(rewrite theme loss (moved-by -1)))
   (let sinking '(l ,falling ,refit))
   (let sinking-on '(l (rewrite loss further) ,falling ,refit))
