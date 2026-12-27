@@ -186,8 +186,9 @@
   (let first (pick 0 1 3 3 4))
   ; (Two songs in three are about a flight of stairs.)
   (let stairs (pick 1 1 0))
-  ; (Where a bar is cut short by an eighth only eights are whole bars.)
-  (let four-or-so (if (= meter 7/8) 8 4))
+  ; (Where a bar is cut short only eights are whole bars; and four of them are over
+  ; before anybody has looked.)
+  (let four-or-so (if (= meter 1) 4 8))
   ; The gabber within twenty seconds, then a still that falls straight back into
   ; it; the two kinds of drop by turns, a second still, and home. (Where a bar is
   ; short all drops are long.)
