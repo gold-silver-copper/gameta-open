@@ -24,7 +24,7 @@ const ROUNDS: usize = 120;
 /// `KsString` lies over nine tenths of "itself again"'s. Dearer in the same
 /// table in all three passes: the design is wrong. (The bridge that gives back,
 /// and a pick lying on the string, are told and stop nothing.)
-const RULED: [&str; 2] = ["far ring, bridge only heard", "far ring under a pickup"];
+const RULED: [&str; 2] = ["far ring against a wall", "far ring under a pickup"];
 
 /// Seconds that `n` steps take, from a copy of `made`.
 fn timed<S: Clone>(made: &S, n: usize, mut step: impl FnMut(&mut S) -> f32) -> f64 {
@@ -237,6 +237,34 @@ fn far_ring_is_the_string() {
             .map(|(a, b)| (a - b).abs())
             .fold(0.0, f32::max);
         println!("@P     (planted, other filters: {off:e})");
+    }
+    // Against a wall, heard where it has been read already: KsString's own samples,
+    // from the first on and none sooner. (Planted: another string must differ.)
+    for (name, hz, stiff, palm) in [
+        ("plain, 110 Hz", 110.0, 0.0, None),
+        ("stiff, 110 Hz", 110.0, 1e-4, None),
+        ("stiff, 440 Hz", 440.0, 1e-4, None),
+        ("stiff, palm, 46 Hz", 46.25, 1e-4, Some(1100.0)),
+    ] {
+        let set = Set {
+            hz,
+            stiff,
+            palm,
+            wear: 0.0,
+            coils: false,
+        };
+        let mut a = plucked(set);
+        let mut b = FarRing::of(&a);
+        let mut other = FarRing::of(&plucked(Set { wear: 1.0, ..set }));
+        let (mut apart, mut planted) = (0u32, 0u32);
+        for _ in 0..RATE as usize {
+            let x = a.run(0.0);
+            apart += u32::from(x.to_bits() != b.step().to_bits());
+            planted += u32::from(x.to_bits() != other.step().to_bits());
+        }
+        println!(
+            "@P against a wall, {name}: {apart} samples of 44100 differ from KsString's (planted: {planted})"
+        );
     }
     // Flesh in the middle: the partials that move there go, the others stay.
     let mut b = FarRing::of(&plucked(open));
@@ -697,13 +725,8 @@ fn plucked_tables(pass: usize) -> Vec<bool> {
                     Box::new(|| timed(&a, n, |s| s.run(0.0) + s.pickup(black_box(0.1), 110.0))),
                 ),
                 (
-                    "far ring, bridge only heard",
-                    Box::new(|| {
-                        timed(&b, n, |s| {
-                            s.step();
-                            s.at_bridge()
-                        })
-                    }),
+                    "far ring against a wall",
+                    Box::new(|| timed(&b, n, |s| s.step())),
                 ),
             ],
         ));

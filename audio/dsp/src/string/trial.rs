@@ -95,8 +95,10 @@ impl FarRing {
         }
     }
 
-    /// One sample round: the far end turns the wave back.
-    pub fn step(&mut self) {
+    /// One sample round: the far end turns the wave back. What came to it: where
+    /// the bridge is a wall and nothing touches the string, the two ends are given
+    /// the same wave, half a round apart, and this one has been read already.
+    pub fn step(&mut self) -> f32 {
         let out = self.ring.back(self.whole.saturating_sub(1));
         let lp = (1.0 - self.damp) * out + self.damp * self.prev;
         self.prev = out;
@@ -125,6 +127,7 @@ impl FarRing {
         }
         self.follow = out.abs().max(fallen(self.follow, self.follow_fall));
         self.ring.push(kept(self.loss * y));
+        out
     }
 
     /// What comes to the bridge now.
