@@ -198,6 +198,9 @@ pub struct Bass {
     struck: f32,
     pub level: f32,
     pub turned: Turned,
+    /// How loud what sounds under the reese is now: on its way to what it is
+    /// turned to (none: not begun).
+    floor: Option<f32>,
 }
 
 impl Bass {
@@ -232,6 +235,7 @@ impl Bass {
             struck: 0.0,
             level: 0.4,
             turned: Turned::OWN,
+            floor: None,
         }
     }
 
@@ -370,7 +374,13 @@ impl Bass {
                 let (l, r) = self.saws.next(fq);
                 let [ll, lr] = &mut self.ladders;
                 let [gl, gr] = &mut self.drives;
-                let sub = self.sine.next(fq) * 0.48 * self.turned.under;
+                let floor = self.floor.get_or_insert(self.turned.under);
+                dsp::glide(floor, self.turned.under, dsp::coef(self.rate, 0.01));
+                let by = Turned {
+                    under: *floor,
+                    ..self.turned
+                };
+                let sub = self.sine.next(fq) * 0.48 * by.under;
                 let hard = REESE_DRIVE * self.turned.drive;
                 let side = |x: f32, ladder: &mut Ladder, drive: &mut AdaaTanh| {
                     drive.run(ladder.run(x * 0.6) * hard) * 0.5 / hard.tanh()
@@ -378,7 +388,7 @@ impl Bass {
                 let (l, r) = (side(l, ll, gl), side(r, lr, gr));
                 let mid = 0.5 * (l + r) + sub;
                 let wide = self.under.iter_mut().fold(0.5 * (l - r), |x, f| f.run(x));
-                let gain = a * finite(self.level) * self.turned.floor(3.7);
+                let gain = a * finite(self.level) * by.floor(3.7);
                 return ((mid + wide) * gain, (mid - wide) * gain);
             }
         };
@@ -2857,7 +2867,8 @@ dsp::restore_fields!(Bass {
     target,
     struck,
     level,
-    turned
+    turned,
+    floor
 });
 dsp::restore_fields!(Mono {
     rate,
