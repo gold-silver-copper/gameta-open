@@ -142,7 +142,7 @@ fn strokes(lines: Vec<(Rc<str>, Vec<char>)>, out: &mut Phrase) -> Option<()> {
         for (k, &stroke) in pattern.iter().cycle().take(n).enumerate() {
             let count = match stroke {
                 '-' | '.' | '=' => continue,
-                'o' | 'x' | 'X' | ',' => 1,
+                'o' | 'x' | 'X' | '~' | ',' => 1,
                 '2'..='8' => stroke.to_digit(10)?,
                 _ => return None,
             };
