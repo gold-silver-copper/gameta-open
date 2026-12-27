@@ -74,11 +74,6 @@
   (let name (if (count who) (called who) who))
   '(l ,who (level (+ ,(- how-loud (* 4 (is name 'nylon-guitar)) (* 3 (is name 'violin)) (* -4 (+ (is name 'bandoneon) (is name 'accordion) (is name 'master-accordion)))) (hit-by kick 0 ,when-hit 3/5)))))
 (op a-haze () here (whoever 'pad (likelier pads organs)))
-; One that is all there is of a quiet room: wide (its sides 0.45 of its middle or
-; more) and dark (8 dB of it or more under the rest over 2.5 kHz), measured.
-(op a-wide-haze () here
-  (whoever 'pad (except brass hands woods strings viola bowed-low pipes pipe-pad "0.35 or less: a drone in the middle")
-    (except cello supersaw-lead "too much of it over 2.5 kHz") (likelier pads)))
 (op an-808 () here (whoever 'sub (except synths deep-bass "nothing else falls for a second and lands")))
 ; Who tolls the roots, an octave higher if that is where they begin.
 (op a-toll (home) here
@@ -88,6 +83,31 @@
 (op tolled-by (who home) here
   (let first-one (eval (nth (span-of '(l (seq (tune (1 4)))) home) 1) here))
   '(bells (loop (pulse knell (roots ,(if (= 1 (octaves-to who first-one (+ 11 first-one))) 'way '(low way)))))))
+; ---- Who plays, by name: chapel and hex, until theirs are open too ----
+; Everyone who can and is dark enough; what is said of who is not is what is heard.
+; (Every 808 slides as slowly as it is told to.)
+(op named-808 () here (hire '808-bass 'long-808 '808-spinz '808-zay '808-glide '808-blown '808-screw))
+; (A metal kit clicks and cuts.)
+(op a-dark-kit () here (pick 'tr808 'tr909 'kit 'tight-kit 'garage-kit 'studio-kit))
+(op a-dark-clap () here (pick 'low-clap 'tr808 'tr909 'kit 'tight-kit 'garage-kit 'studio-kit))
+; Who sings a tune, an octave down. Three end at the C under home, and have no part
+; that goes `far-down`; and what is a cloud, no note by note, goes on no tape.
+; (A trumpet, a violin and the high woods end sooner. Who is plucked: the listener
+; is asked.)
+(op named-singer (far-down) here (eval '(hire ,@(who-lasts far-down) 'dark-pads 'darkpad) here))
+(op who-lasts (far-down) here
+  '(l 'cello 'horn 'trombone 'pipes 'pipe-pad 'tonewheels 'lead-guitar 'epiano 'worn-keys ,@(if far-down '(l) '(l 'saw-lead 'square-lead 'viola))))
+; (Real voices in one song of six: more was too much. Monks end before the tune,
+; and a witch in the higher keys.)
+(op who-is-a-witch (far-down) here (if far-down '(l 'witch-voice) '(l)))
+(op named-lead (far-down) here (if (= (pick 0 0 0 0 0 1) 1) (eval '(hire 'choir-pads 'dark-choir ,@(who-is-a-witch far-down)) here) (named-singer far-down)))
+(op named-haze () here (hire 'dark-pads 'darkpad 'pad 'pipe-pad 'tonewheels 'air-pads 'pipes 'supersaw-pad))
+; Who tolls the roots; three of them an octave higher, where they begin. (Vibes ping
+; at three thousand hertz. A gong and a tam-tam have too few notes for it.)
+(op named-toll () here (hire 'temple-bell 'bell 'bowl 'dark-bell 'bonang 'saron 'music-box))
+(op named-bell-line (who) here
+  (let high-up (+ (is who 'bonang) (is who 'saron) (is who 'music-box)))
+  '(bells (loop (pulse knell (roots ,(if high-up 'way '(low way)))))))
 ; ---- The way through a song ----
 ; Five hard scenes; and what lies before each of the last four, `-` if they
 ; follow on: no more than two of them stand together. These rooms have four
