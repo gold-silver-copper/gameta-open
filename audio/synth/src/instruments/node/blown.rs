@@ -580,7 +580,7 @@ pub const SOUNDS: super::sounds::Sounds = &[
                     &[
                         ("lip", -1.0, -0.8),
                         ("air", 0.2, 0.4),
-                        ("bright", -1.0, -0.4),
+                        ("bright", -0.85, -0.35),
                     ],
                 ),
                 (

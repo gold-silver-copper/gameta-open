@@ -157,10 +157,10 @@
       (meter ,meter)
       ,(a-world)
       ,(a-band)
+      ; It is heard from far off, coming nearer: the guns, or the guitars.
       ,@(pick
-        '(s (rewrite blast (so ,(some) open ,(war-hot 0.7)) (but bass)) blast)
-        '(s (rewrite blast (so 8 open ,(war-hot 0.42)) (but drums bass) (given (saw (build 4 (loop riff))) (wall (build 4 (loop riff))))) blast)
-        '(s (rewrite blast (so ,(some) open ,(war-hot 0.6)) (but wall bass)) blast))
+        '(s (rewrite blast (so ,(some) open ,(war-hot 0.4)) (but saw wall bass) (given (drums (loud -8 (build 4 (loop break)))))) blast)
+        '(s (rewrite blast (so 8 open ,(war-hot 0.42)) (but drums bass) (given (saw (loud -4 (build 4 (loop riff)))) (wall (loud -4 (build 4 (loop riff)))))) blast))
       ,@(pick
         '(s ,@(charge 1 (long) 0.8) ,@(crater 1) ,@(charge 2 16 0.84) ,@(march 1) ,@(charge 3 (long) 0.87) ,@(crater 2) ,@(charge 4 8 0.9) ,@nobody)
         '(s ,@(charge 1 (long) 0.8) ,@(march 1) ,@(charge 2 (long) 0.84) ,@(crater 1) ,@(charge 3 16 0.87) ,@(charge 4 8 0.9) ,@(crater 2))

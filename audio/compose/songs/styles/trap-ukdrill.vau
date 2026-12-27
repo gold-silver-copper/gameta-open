@@ -39,15 +39,16 @@
 ; (What growls is the 808 an octave up and driven: what of it a small speaker
 ; has.)
 (op a-band (bpm) here
+  (let uk-clap (pick 'tr909 'tr808 'low-clap))
+  (let ct (if (is uk-clap 'low-clap) '(l 6 8) (if (is uk-clap 'tr909) '(l 5 7) '(l 0 2))))
+  (let cw (if (is uk-clap 'low-clap) '(l 0.36 0.56) (if (is uk-clap 'tr909) '(l 0.55 0.80) '(l 0.30 0.48))))
   '(players
     (low808 808-glide (level ,(between 2 4)) (room ,(between -30 -24)))
     (growl 808-spinz (cut 110) (level ,(between 1 3)) (room -30))
     (toll gong (level ,(between -1 2)) (room -4))
-    (kick ,(pick 'tr808 'tr808 'tr909) (level ,(between 7 9)) (skins ,(between -5 -2) 0 0 0) (room ,(between -30 -22)))
-    (clap low-clap (level ,(between 7 9)) (skins 0 ,(between -7 -3) 0 0) (wide 1.6) (room ,(between -14 -8)))
-    (hats dull-hat (level ,(between 4 6))
-      (afterimage ,(/ (between 35 70) 100)) (skins 0 0 0 ,(between -3 2))
-      (pan ,(pick 0.08 -0.08 0.05 -0.05)) (room ,(between -24 -18)))
+    (kick tr808 (kick-tune -6 -3) (kick-level 0) (ring 0.28 0.40) (damp 0.65 0.80) (hammer 0.55 0.70) (age -0.05 0.05) (attack -0.15 0.0) (drive 2 5) (level ,(between 9 11)) (room ,(between -34 -26)))
+    (clap ,uk-clap (clap-tune ,@ct) (snare-tune ,@ct) (clap-level 0) (snare-level 0) (ring 0.30 0.48) (damp 0.20 0.42) (hammer 0.88 1.05) (age -0.15 0.0) (attack -0.05 0.15) (wires ,@cw) (drive 1 4) (wide 1.35) (level ,(between 8 10)) (room ,(between -26 -18)))
+    (hats dull-hat (hats-tune 2 6) (hats-level 0) (ring 0.90 1.35) (damp 0.02 0.14) (hammer 0.95 1.15) (age 0.05 0.25) (attack -0.15 0.0) (drive 0) (level ,(between 11 12)) (afterimage 0.55) (pan ,(pick 0.08 -0.08 0.05 -0.05)) (room ,(between -28 -21)))
     (lead ,(hire 'cello 'grand 'horn 'pipes) (cut 250) (pump 0.5 0.1) (level ,(between 3 5))
       (pan ,(pick 0 0.04 -0.04)) (room ,(between -9 -4)) (echo ,(between -20 -14)))
     (other ,(hire 'trombone 'cello 'worn-keys 'tonewheels 'clean 'dark-bell) (cut 300) (pump 0.5 0.1) (level ,(between 0 2))
