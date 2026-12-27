@@ -270,7 +270,8 @@ const PRIMS: &[(&str, Prim)] = &[
     }),
     ("free", |ev, _, x, h| {
         let mut m = ev.in_turn(x, h)?;
-        for e in m.events.iter_mut().filter(|e| e.pull == Pull::Settles) {
+        let asks = |e: &&mut Event| matches!(e.pull, Pull::Settles | Pull::Chord);
+        for e in m.events.iter_mut().filter(asks) {
             e.pull = Pull::Free;
         }
         music(m)
@@ -1217,6 +1218,9 @@ fn the(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
         Some("now") => w.now,
         // (Beats a minute: what tells a rhythm from a pitch.)
         Some("bpm") => Q::bars(i64::from(ev.song.bpm)),
+        Some("swing") => Q::bars((100.0 * ev.song.swing).round() as i64)
+            .over(Q::bars(100))
+            .map_err(|e| refused(call, e))?,
         // (How much of a bar this song keeps of four beats.)
         Some("meter") => ev.song.meter,
         Some("round") => Q::bars(w.round),
@@ -2119,7 +2123,7 @@ fn chords(ev: &mut Eval, _: &Node, x: &[Node], here: &Here) -> R<Value> {
                 by: n.at.clone(),
                 light: ev.light(n, here),
                 line: None,
-                pull: Pull::Settles,
+                pull: Pull::Chord,
             });
         }
         out.len = Length(out.len.0.plus(len).map_err(|e| refused(n, e))?);
@@ -2783,9 +2787,23 @@ fn sounding(m: &Music, t: Q) -> Vec<&Event> {
     all
 }
 
+/// Whether a note of `e`'s player rings until `at`, where it is leaned on: what
+/// rings longer ends there.
+fn rung_into(out: &mut Music, e: &Event, at: Q) -> Result<bool, crate::pattern::time::Refused> {
+    let mut rings = false;
+    for was in &mut out.events {
+        if was.at < at && was.part == e.part && was.at.plus(was.len)? >= at {
+            was.len = at.minus(was.at)?;
+            rings = true;
+        }
+    }
+    Ok(rings)
+}
+
 /// `(pulse "x--x--x-" music)`: struck again on the pattern: `x` and `X`
 /// strike, `o` softly, `-` lets ring, `.` is silent, `=` is the music's own
-/// notes as they come.
+/// notes as they come. `~` leans on what is ringing without letting go of it, as
+/// a bow does that goes on: `x---~---~---` is one bow and three strokes.
 fn pulse(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
     let [pattern, x @ ..] = x else {
         return call.fault("(pulse \"x---\" music)");
@@ -2820,6 +2838,7 @@ fn pulse(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
             Some('X') => 1.25,
             Some('x') => 1.0,
             Some('o') => 0.65,
+            Some('~') => 1.0,
             Some('-' | '.') => continue,
             Some(c) => return pattern.fault(format!("a pulse has no `{c}`")),
             None => continue,
@@ -2828,21 +2847,33 @@ fn pulse(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
             .take_while(|k| matches!(step(*k), Some('-' | '=')))
             .count();
         let at = Q::sixteenths(i);
+        let (leant, next_leans) = (step(i) == Some('~'), i + 1 < n && step(i + 1) == Some('~'));
         for e in sounding(&m, at) {
             let mut e = e.clone();
+            if leant && !rung_into(&mut out, &e, at).map_err(|x| refused(call, x))? {
+                return pattern
+                    .fault("`~` leans on a note that rings, and here none does: begin with `x`");
+            }
             let until = e.at.plus(e.len).map_err(|x| refused(call, x))?;
             let ring = Q::sixteenths(rings as i64 + 1);
             // (It rings no further than the chord it was struck on.)
             e.len = until.minus(at).map_err(|x| refused(call, x))?.min(ring);
             e.at = at;
             if let What::Note {
-                accent, vel, short, ..
+                accent,
+                vel,
+                short,
+                joined,
+                ..
             } = &mut e.what
             {
                 *accent = force > 1.0;
                 *vel = (*vel * force).min(1.0);
-                *short = rings == 0;
+                *short = rings == 0 && !leant && !next_leans;
+                // (Struck, whatever it is slurred to where it is only sung.)
+                *joined = leant;
             }
+            e.what.struck();
             out.events.push(e);
         }
     }
@@ -3113,8 +3144,25 @@ fn source_of(ev: &mut Eval, node: &Node, here: &Here) -> R<Source> {
         ev.takes.insert(name, t.clone());
         return Ok(Source::Take(t));
     }
+    // (An operand is called otherwise in every operator: by what it stands for.)
+    let mut words = base;
+    for (word, v) in ev.meant.get(&name).into_iter().flatten() {
+        match v {
+            Value::Code(n) => words.push_str(&format!(", {word} {n}")),
+            Value::Num(q) => words.push_str(&format!(", {word} {q:?}")),
+            Value::Text(t) => words.push_str(&format!(", {word} {t}")),
+            _ => {}
+        }
+    }
+    let mut hand: Rc<str> = words.as_str().into();
+    let mut nth = 1;
+    while ev.takes.values().any(|t| t.hand == hand) {
+        nth += 1;
+        hand = format!("{words}, played otherwise {nth}").into();
+    }
     let t = Rc::new(Taken {
         name: name.clone(),
+        hand,
         music: m,
         reel: None,
     });
@@ -3191,6 +3239,7 @@ fn reel(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
             let name = format!("a copy, {:016x}", seed::from_text(&said));
             Rc::new(Taken {
                 name: name.into(),
+                hand: "a copy".into(),
                 music: m,
                 reel: None,
             })
@@ -3201,6 +3250,7 @@ fn reel(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
         Some(t) => t.clone(),
         None => Rc::new(Taken {
             name: name.clone(),
+            hand: format!("{} on a reel at {speed} worn {wear}", take.hand).into(),
             reel: Some((speed, wear as f32)),
             ..(*take).clone()
         }),
@@ -3857,7 +3907,8 @@ fn item_by_item(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value>
 /// moves the strokes so many steps on, bar by bar, round one on the first; `add` strikes so many
 /// empty steps of each bar, as far from the others as it can; `drop` leaves
 /// out so many, the soft ones first and never the first of all; `back` plays
-/// each bar from its end, one on the first staying there.
+/// each bar from its end, one on the first staying there. A `~` that has nothing
+/// left to lean on is a stroke.
 fn restruck(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
     let [how, n, text] = x else {
         return call.fault("(restruck how n steps)");
@@ -3869,7 +3920,7 @@ fn restruck(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
     let Value::Text(t) = ev.eval(text, here)? else {
         return text.fault("steps are a text");
     };
-    let struck = |c: char| matches!(c, 'X' | 'x' | 'o');
+    let struck = |c: char| matches!(c, 'X' | 'x' | 'o' | '~');
     let mut bars: Vec<Vec<char>> = t.split('|').map(|b| b.chars().collect()).collect();
     for (k, bar) in bars.iter_mut().enumerate() {
         let len = bar.len();
@@ -3915,7 +3966,7 @@ fn restruck(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
                     let first = |i: usize| k == 0 && i == 0;
                     let soft = |c: char| match c {
                         'o' => 0,
-                        'x' => 1,
+                        'x' | '~' => 1,
                         _ => 2,
                     };
                     let gone = (bar.iter().enumerate())
@@ -3928,6 +3979,15 @@ fn restruck(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
                 }
             }
             _ => return how.fault("steps are struck otherwise by turn, add, drop or back"),
+        }
+    }
+    let mut rings = false;
+    for c in bars.iter_mut().flatten() {
+        match *c {
+            '~' if !rings => (*c, rings) = ('x', true),
+            'X' | 'x' | 'o' | '=' => rings = true,
+            '.' => rings = false,
+            _ => {}
         }
     }
     let text: Vec<String> = bars.into_iter().map(|b| b.into_iter().collect()).collect();
