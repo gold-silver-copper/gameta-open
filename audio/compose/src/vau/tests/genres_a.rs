@@ -2110,3 +2110,34 @@ fn a_dungeon_song_writes_itself_and_comes_home() {
     let said = not_itself(&crate::vau::piece_of("dungeon synth", 0, lost).unwrap());
     assert!(said.iter().any(|w| w.contains("ends over")), "{said:?}");
 }
+
+#[test]
+fn whose_steps() {
+    for kind in ["melodeath", "void", "deathcore"] {
+        crate::vau::eval::TALLY.with(|t| *t.borrow_mut() = Default::default());
+        let g = GENRES.iter().find(|g| g.book == "thall").unwrap();
+        let mut all = Vec::new();
+        for n in 500..530 {
+            all.push(written(g, Draw::Kind(kind), n).unwrap().1);
+        }
+        all.sort();
+        println!(
+            "STEPS {kind}: {} to {}, half under {}",
+            all[0], all[29], all[15]
+        );
+        let mut by: Vec<_> = crate::vau::eval::TALLY
+            .with(|t| t.borrow().0.clone())
+            .into_iter()
+            .collect();
+        by.sort_by_key(|x| std::cmp::Reverse(x.1.1));
+        for (name, (calls, own, incl)) in by.iter().take(45) {
+            println!(
+                "  {name:24} own {:7} with all under it {:8} calls {:6}",
+                own / 30,
+                incl / 30,
+                calls / 30
+            );
+        }
+    }
+    panic!("printed");
+}

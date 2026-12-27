@@ -670,6 +670,28 @@ impl Eval {
     /// Bind the operands, played or not as each parameter asks, and
     /// evaluate the body: the operator's own names, the caller's world.
     fn operate(&mut self, op: &Op, call: &Node, operands: &[Node], here: &Here) -> R<Value> {
+        let Some(name) = call.head().map(str::to_owned) else {
+            return self.operate_it(op, call, operands, here);
+        };
+        let from = self.steps;
+        TALLY.with(|t| t.borrow_mut().1.push(0));
+        let v = self.operate_it(op, call, operands, here);
+        let all = u64::from(self.steps - from);
+        TALLY.with(|t| {
+            let mut t = t.borrow_mut();
+            let under = t.1.pop().unwrap_or(0);
+            if let Some(last) = t.1.last_mut() {
+                *last += all;
+            }
+            let one = t.0.entry(name).or_default();
+            one.0 += 1;
+            one.1 += all - under;
+            one.2 += all;
+        });
+        v
+    }
+
+    fn operate_it(&mut self, op: &Op, call: &Node, operands: &[Node], here: &Here) -> R<Value> {
         let least = op.params.len() - usize::from(op.rest);
         if operands.len() < least || (!op.rest && operands.len() > least) {
             return call.fault(format!(
@@ -1017,4 +1039,12 @@ pub fn distance(a: &str, b: &str) -> usize {
         row = next;
     }
     row.last().copied().unwrap_or(0)
+}
+
+type Tally = (
+    std::collections::BTreeMap<String, (u64, u64, u64)>,
+    Vec<u64>,
+);
+thread_local! {
+    pub static TALLY: std::cell::RefCell<Tally> = const { std::cell::RefCell::new((std::collections::BTreeMap::new(), Vec::new())) };
 }
