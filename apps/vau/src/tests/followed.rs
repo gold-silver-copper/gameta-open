@@ -77,14 +77,15 @@ fn on_screen(view: &View) -> Vec<Row> {
 /// How far the text went up, where the row held on to is gone (up among the
 /// pinned ones, or folded): what most of the rows seen both times did, or, if
 /// none was, as far as from the line on top then to the one now.
-fn moved(view: &View, was: &[Row], now: &[Row]) -> i64 {
+fn moved(view: &View, (was, above): (&[Row], u16), now: &[Row]) -> i64 {
+    let above = i64::from(above) - i64::from(view.pinned_height());
     let mut by: Vec<i64> = (was.iter().enumerate())
         .filter_map(|(a, row)| Some(a as i64 - now.iter().position(|r| r == row)? as i64))
         .collect();
     by.sort_unstable();
     let tops = || Some(line(view, *now.first()?) - line(view, *was.first()?));
     let middle = by.get(by.len() / 2).copied();
-    middle.or_else(tops).unwrap_or(0)
+    middle.or_else(tops).unwrap_or(0) + above
 }
 
 /// Listens to the song `heard` while the screen shows `shown` at the bar
@@ -100,7 +101,7 @@ fn listen(heard: &Page, shown: Arc<Page>, unfolded: bool, at: impl Fn(f64) -> f6
     // The row the scroll held on to and where it stood, how far it has gone
     // since the last move, and that move: when, and which way. (Rows that open
     // or fold beside it are no move; how often they may is a law of its own.)
-    let (mut was, mut seen) = (view.holds(), on_screen(&view));
+    let (mut was, mut seen) = (view.holds(), (on_screen(&view), view.pinned_height()));
     let mut gone = 0;
     let mut last: Option<(f64, i64)> = None;
     for k in 0..(heard.seconds() * FPS as f64) as usize {
@@ -111,11 +112,11 @@ fn listen(heard: &Page, shown: Arc<Page>, unfolded: bool, at: impl Fn(f64) -> f6
         terminal.draw(|f| view.draw(f)).unwrap();
         if let Some((row, stood)) = was {
             gone += view.stands(row).map_or_else(
-                || moved(&view, &seen, &on_screen(&view)),
+                || moved(&view, (&seen.0, seen.1), &on_screen(&view)),
                 |stands| stood - stands,
             );
         }
-        (was, seen) = (view.holds(), on_screen(&view));
+        (was, seen) = (view.holds(), (on_screen(&view), view.pinned_height()));
         if gone.abs() >= MOVE {
             if last.is_some_and(|(when, way)| way != gone.signum() && secs - when < CALM) {
                 out.nervous.push(bar);
