@@ -12,13 +12,13 @@
 //! string rings is measured on that design's recorded C4 and carried over the
 //! keys by estimate, as is everything else here.
 
-use crate::hz;
 use crate::noise::White;
 use crate::ring::Ring;
 use crate::shape::soft;
 use crate::string::KsString;
 use crate::tines::along;
 use crate::tube::{own, pole};
+use crate::{held, hz};
 
 /// Its keys (MIDI): F1 to E6.
 pub const RANGE: (f32, f32) = (29.0, 88.0);
@@ -134,10 +134,6 @@ impl Panel {
             treble: held(self.treble, -18.0, 18.0, d.treble),
         }
     }
-}
-
-fn held(x: f32, lo: f32, hi: f32, or: f32) -> f32 {
-    if x.is_finite() { x.clamp(lo, hi) } else { or }
 }
 
 fn factor(db: f32) -> f32 {

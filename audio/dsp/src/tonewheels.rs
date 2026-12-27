@@ -15,6 +15,7 @@
 //! estimates, from no measurement.
 
 use crate::filter::Biquad;
+use crate::held;
 use crate::noise::White;
 use crate::osc::sin_turns;
 use crate::part::Part;
@@ -163,18 +164,15 @@ impl Drawn {
     };
 
     fn held(self) -> Drawn {
-        let to = |x: f32, lo: f32, hi: f32, or: f32| {
-            if x.is_finite() { x.clamp(lo, hi) } else { or }
-        };
         Drawn {
-            bars: self.bars.map(|b| to(b, 0.0, 1.0, 0.0)),
-            ping: to(self.ping, 0.0, 2.0, 1.0),
-            chorus: to(self.chorus, 0.0, 1.0, 0.0),
-            spin: to(self.spin, 0.0, 1.0, 0.0),
+            bars: self.bars.map(|b| held(b, 0.0, 1.0, 0.0)),
+            ping: held(self.ping, 0.0, 2.0, 1.0),
+            chorus: held(self.chorus, 0.0, 1.0, 0.0),
+            spin: held(self.spin, 0.0, 1.0, 0.0),
             auto: self.auto,
-            drive: to(self.drive, 0.0, 36.0, 0.0),
-            knock: to(self.knock, 0.0, 4.0, 1.0),
-            age: to(self.age, -1.0, 1.0, 0.0),
+            drive: held(self.drive, 0.0, 36.0, 0.0),
+            knock: held(self.knock, 0.0, 4.0, 1.0),
+            age: held(self.age, -1.0, 1.0, 0.0),
         }
     }
 }
@@ -653,12 +651,8 @@ impl Tonewheels {
                 1.0
             };
         }
-        k.gain = if gain.is_finite() { gain.max(0.0) } else { 1.0 };
-        k.tilt = if tilt.is_finite() {
-            tilt.clamp(-1.0, 1.0)
-        } else {
-            0.0
-        };
+        k.gain = held(gain, 0.0, f32::MAX, 1.0);
+        k.tilt = held(tilt, -1.0, 1.0, 0.0);
     }
 
     /// Whether no key is down and none still sounds.

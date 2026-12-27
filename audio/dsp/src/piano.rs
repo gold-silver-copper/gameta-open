@@ -59,7 +59,6 @@
 //! strings' coupling, the loudness by register. Not in the model: the
 //! key's own noise, the frame, the lid, the room.
 
-use crate::hz;
 use crate::modal::Modal;
 use crate::noise::White;
 use crate::pan::equal_power;
@@ -67,6 +66,7 @@ use crate::ring::Ring;
 use crate::string::KsString;
 use crate::tines::along;
 use crate::tube::{own, pole};
+use crate::{held, hz};
 
 /// The keys: A0 to C8 (MIDI).
 pub const RANGE: (f32, f32) = (21.0, 108.0);
@@ -347,15 +347,12 @@ impl Blow {
     };
 
     fn held(self) -> Blow {
-        let to = |x: f32, lo: f32, hi: f32, or: f32| {
-            if x.is_finite() { x.clamp(lo, hi) } else { or }
-        };
         Blow {
-            hammer: to(self.hammer, 0.25, 4.0, 1.0),
-            place: to(self.place, -1.0, 1.0, 0.0),
-            mute: to(self.mute, 0.0, 1.0, 0.0),
-            spread: to(self.spread, 0.0, 8.0, 1.0),
-            age: to(self.age, -1.0, 1.0, 0.0),
+            hammer: held(self.hammer, 0.25, 4.0, 1.0),
+            place: held(self.place, -1.0, 1.0, 0.0),
+            mute: held(self.mute, 0.0, 1.0, 0.0),
+            spread: held(self.spread, 0.0, 8.0, 1.0),
+            age: held(self.age, -1.0, 1.0, 0.0),
         }
     }
 }
@@ -385,15 +382,12 @@ impl Stand {
     };
 
     fn held(self) -> Stand {
-        let to = |x: f32, lo: f32, hi: f32, or: f32| {
-            if x.is_finite() { x.clamp(lo, hi) } else { or }
-        };
         Stand {
-            pedal: to(self.pedal, 0.0, 1.0, 0.0),
-            ring: to(self.ring, 0.05, 2.0, 1.0),
-            release: to(self.release, 0.25, 16.0, 1.0),
-            knock: to(self.knock, 0.0, 4.0, 1.0),
-            lid: to(self.lid, 0.0, 1.0, 1.0),
+            pedal: held(self.pedal, 0.0, 1.0, 0.0),
+            ring: held(self.ring, 0.05, 2.0, 1.0),
+            release: held(self.release, 0.25, 16.0, 1.0),
+            knock: held(self.knock, 0.0, 4.0, 1.0),
+            lid: held(self.lid, 0.0, 1.0, 1.0),
         }
     }
 }
@@ -866,13 +860,8 @@ impl Piano {
     }
 
     fn shade(k: &mut Key, gain: f32, tilt: f32) {
-        k.gain = if gain.is_finite() { gain.max(0.0) } else { 1.0 };
-        let tilt = if tilt.is_finite() {
-            tilt.clamp(-1.0, 1.0)
-        } else {
-            0.0
-        };
-        k.tilt = tilt;
+        k.gain = held(gain, 0.0, f32::MAX, 1.0);
+        k.tilt = held(tilt, -1.0, 1.0, 0.0);
     }
 
     /// The key a note is played on: the one that sounds that note (its

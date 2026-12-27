@@ -28,13 +28,13 @@
 //! Fitted, not measured: the wood over 1 kHz, how much the bridge takes, how
 //! loud the action is.
 
-use crate::hz;
 use crate::modal::Modal;
 use crate::noise::White;
 use crate::ring::Ring;
 use crate::string::KsString;
 use crate::tines::along;
 use crate::tube::{own, pole};
+use crate::{held, hz};
 
 /// The keys: F1 to F6 (MIDI).
 pub const RANGE: (f32, f32) = (29.0, 89.0);
@@ -185,20 +185,17 @@ impl Pluck {
     };
 
     fn held(self) -> Pluck {
-        let to = |x: f32, lo: f32, hi: f32, or: f32| {
-            if x.is_finite() { x.clamp(lo, hi) } else { or }
-        };
         let d = Pluck::PLAIN;
         Pluck {
             stops: Stops {
-                eight: to(self.stops.eight, 0.0, 1.0, d.stops.eight),
-                second: to(self.stops.second, 0.0, 1.0, d.stops.second),
-                four: to(self.stops.four, 0.0, 1.0, d.stops.four),
-                buff: to(self.stops.buff, 0.0, 1.0, d.stops.buff),
+                eight: held(self.stops.eight, 0.0, 1.0, d.stops.eight),
+                second: held(self.stops.second, 0.0, 1.0, d.stops.second),
+                four: held(self.stops.four, 0.0, 1.0, d.stops.four),
+                buff: held(self.stops.buff, 0.0, 1.0, d.stops.buff),
             },
-            quill: to(self.quill, 0.25, 4.0, d.quill),
-            touch: to(self.touch, 0.0, 1.0, d.touch),
-            age: to(self.age, -1.0, 1.0, d.age),
+            quill: held(self.quill, 0.25, 4.0, d.quill),
+            touch: held(self.touch, 0.0, 1.0, d.touch),
+            age: held(self.age, -1.0, 1.0, d.age),
         }
     }
 }
@@ -220,11 +217,10 @@ impl Stand {
     };
 
     fn held(self) -> Stand {
-        let to = |x: f32, lo: f32, hi: f32| if x.is_finite() { x.clamp(lo, hi) } else { 1.0 };
         Stand {
-            ring: to(self.ring, 0.05, 2.0),
-            release: to(self.release, 0.25, 32.0),
-            knock: to(self.knock, 0.0, 4.0),
+            ring: held(self.ring, 0.05, 2.0, 1.0),
+            release: held(self.release, 0.25, 32.0, 1.0),
+            knock: held(self.knock, 0.0, 4.0, 1.0),
         }
     }
 }
@@ -372,15 +368,9 @@ impl Harpsichord {
     /// One with only the keys from the one note to the other (MIDI).
     pub fn spanning(rate: f32, seed: u32, (from, to): (f32, f32)) -> Harpsichord {
         let rate = crate::tube::rate(rate);
-        let held = |x: f32| {
-            if x.is_finite() {
-                x.clamp(RANGE.0, RANGE.1).round()
-            } else {
-                RANGE.0
-            }
-        };
-        let low = held(from);
-        let keys = (0..(held(to) - low).max(0.0) as usize + 1)
+        let within = |x| held(x, RANGE.0, RANGE.1, RANGE.0).round();
+        let low = within(from);
+        let keys = (0..(within(to) - low).max(0.0) as usize + 1)
             .map(|k| {
                 let note = low + k as f32;
                 Key {
@@ -676,21 +666,9 @@ impl Key {
     }
 
     fn shade(&mut self, (bend, gain, tilt): (f32, f32, f32)) {
-        self.gain = if gain.is_finite() {
-            gain.clamp(0.0, 16.0)
-        } else {
-            1.0
-        };
-        let bend = if bend.is_finite() {
-            bend.clamp(-12.0, 12.0)
-        } else {
-            0.0
-        };
-        let tilt = if tilt.is_finite() {
-            tilt.clamp(-1.0, 1.0)
-        } else {
-            0.0
-        };
+        self.gain = held(gain, 0.0, 16.0, 1.0);
+        let bend = held(bend, -12.0, 12.0, 0.0);
+        let tilt = held(tilt, -1.0, 1.0, 0.0);
         if bend.to_bits() != self.bend.to_bits() {
             self.bend = bend;
             for wire in &mut self.wires {

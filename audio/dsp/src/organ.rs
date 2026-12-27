@@ -77,6 +77,7 @@
 //! from what its mouth lets out and made even over the rank.
 
 use crate::filter::Biquad;
+use crate::held;
 use crate::noise::White;
 use crate::osc::sin_turns;
 use crate::part::Part as _;
@@ -799,17 +800,14 @@ impl Loft {
     };
 
     fn held(self) -> Loft {
-        let to = |x: f32, lo: f32, hi: f32, or: f32| {
-            if x.is_finite() { x.clamp(lo, hi) } else { or }
-        };
         Loft {
-            swell: to(self.swell, 0.0, 1.0, 1.0),
-            tremulant: to(self.tremulant, 0.0, 1.0, 0.0),
-            speed: to(self.speed, 0.1, 4.0, 1.0),
-            chiff: to(self.chiff, 0.0, 4.0, 1.0),
-            sag: to(self.sag, 0.0, 4.0, 1.0),
-            air: to(self.air, 0.0, 4.0, 1.0),
-            knock: to(self.knock, 0.0, 4.0, 1.0),
+            swell: held(self.swell, 0.0, 1.0, 1.0),
+            tremulant: held(self.tremulant, 0.0, 1.0, 0.0),
+            speed: held(self.speed, 0.1, 4.0, 1.0),
+            chiff: held(self.chiff, 0.0, 4.0, 1.0),
+            sag: held(self.sag, 0.0, 4.0, 1.0),
+            air: held(self.air, 0.0, 4.0, 1.0),
+            knock: held(self.knock, 0.0, 4.0, 1.0),
         }
     }
 }
@@ -915,14 +913,11 @@ fn forming(hz: f32) -> f32 {
 /// What a note asks (semitones, a factor, a tilt) as its pipes take it: a pitch
 /// ratio, a level and a tilt.
 fn expression((pitch, gain, timbre): (f32, f32, f32)) -> (f32, f32, f32) {
-    let to = |x: f32, lo: f32, hi: f32, or: f32| {
-        if x.is_finite() { x.clamp(lo, hi) } else { or }
-    };
-    let p = to(pitch, -2.0, 2.0, 0.0);
+    let p = held(pitch, -2.0, 2.0, 0.0);
     (
         if p == 0.0 { 1.0 } else { 2f32.powf(p / 12.0) },
-        to(gain, 0.0, 16.0, 1.0),
-        to(timbre, -1.0, 1.0, 0.0),
+        held(gain, 0.0, 16.0, 1.0),
+        held(timbre, -1.0, 1.0, 0.0),
     )
 }
 

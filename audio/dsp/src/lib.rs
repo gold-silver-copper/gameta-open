@@ -128,6 +128,11 @@ pub(crate) fn unit(x: f32) -> f32 {
     }
 }
 
+/// A setting held within `lo` and `hi`; one that is no number is `or`.
+pub fn held(x: f32, lo: f32, hi: f32, or: f32) -> f32 {
+    if x.is_finite() { x.clamp(lo, hi) } else { or }
+}
+
 /// Whether two pitches (Hz) are one note: within a quarter tone of each
 /// other. The one rule for which player has a note asked for again.
 pub(crate) fn same_note(a: f32, b: f32) -> bool {
