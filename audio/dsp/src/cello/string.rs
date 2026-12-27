@@ -385,10 +385,13 @@ impl Str {
     /// is stopped to sound `hz` (samples of travel): nearer than a `k`th of its
     /// length by what is held back at the bridge of a wave as quick as that.
     pub fn node(&self, hz: f32, k: f32) -> f32 {
-        let f = k * hz * self.stretched(hz, k);
+        let ap = self.stiffness(self.length(hz));
+        let bends = |f: f32| self.made.bends as f32 * allpass_delay(ap, TAU * f / self.rate);
+        // (Where the partial lies, stretched: near enough in one step, and a
+        // song asks it of every note.)
+        let f = k * self.rate / (self.rate / hz - bends(hz) + bends(k * hz));
         let w = TAU * f / self.rate;
-        let ap = self.made.bends as f32 * allpass_delay(self.stiffness(self.length(hz)), w);
-        0.5 * (self.rate / f - lowpass_delay(self.a, w) - self.top.delay(w) - ap)
+        0.5 * (self.rate / f - lowpass_delay(self.a, w) - self.top.delay(w) - bends(f))
     }
 
     /// The string tuned (at its peg) so that it would sound `hz` open by
