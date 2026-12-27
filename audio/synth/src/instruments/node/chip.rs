@@ -24,7 +24,7 @@ use crate::instruments::chip::{ChipBass, ChipKit, ChipPulse};
 use crate::instruments::storm::{Hit, KETTLE, TOMS};
 use crate::instruments::{Family as Group, Kind as Role};
 use crate::song::{Class, Db, Ratio, Semitones, Shape};
-use dsp::{Restore, Tag};
+use dsp::{Part as _, Restore, Tag};
 
 /// A console channel's stroke.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
