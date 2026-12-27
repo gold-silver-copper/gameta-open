@@ -172,6 +172,9 @@ const CONTINUE: f32 = 0.02;
 /// The longest a note dies away against the preset's release.
 const LONGEST: f32 = 2.0;
 
+/// What is drawn of a row here that is hired ([`super::sounds`]).
+pub const SOUNDS: super::sounds::Sounds = &[];
+
 crate::song::kind!(Pad {
     hit: Swell,
     ports: {
