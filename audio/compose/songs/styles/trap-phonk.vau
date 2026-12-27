@@ -36,8 +36,10 @@
 (op own-things () here '(l (l (rewrite drop (joined-by (out 2 tape))))))
 ; The tape is in all of it. Its habit moves on half way through a drop, and by one
 ; more with each; and in the air it is at half its speed, the tune slowed with it.
+; (A ride on a worn tape does not stop ringing: it is a hiss over everything.)
+(op no-ride (beat) here (item-by-item (vau (d k all) there (if (is (called d) 'ride) '(hats ,(nth d 1)) d)) beat))
 (op own-phrases () here
-  '(l (phrase break-beat ,(groove-of (pick 'half 'back)))
+  '(l (phrase break-beat ,(no-ride (groove-of (pick 'half 'back))))
       (phrase run (razor break-beat "abcd" "efgh" "ijkl" "mnop"))
       (phrase cuts (seq run run run run))
       (phrase habit (then (in-bar 1 (,(pick 'stuttered 'hiccuped) ,(pick 2 3))) (in-bar ,(pick 3 4) (,(pick 'rolled 'hiccuped) 4))))))
