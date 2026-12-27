@@ -173,10 +173,13 @@ impl Cello {
             .map_or(0.0, |s| s.length(hz).min(s.open()))
     }
 
-    /// Where partial `k` of `string`, sounding `hz`, has its first node (m from
-    /// the bridge; [`Str::node`]).
+    /// Where the bow is (m from the bridge) when it is on the first node of
+    /// partial `k` of `string`, sounding `hz` ([`Str::node`]). (The hair holds
+    /// by its outer edge, and the bridge answers a sample late.)
     pub fn node(&self, string: usize, hz: f32, k: f32) -> f32 {
-        self.strings.get(string).map_or(0.0, |s| s.node(hz, k) * self.size.length / s.open())
+        let size = &self.size;
+        let edge = 0.5 * size.ribbon * size.player.flat;
+        self.strings.get(string).map_or(0.0, |s| (s.node(hz, k) - 1.0) * size.length / s.open() - edge)
     }
 
     /// The place nearest to `place` (m from the bridge), within an eighth of
@@ -193,7 +196,7 @@ impl Cello {
         // note itself: a little more than of them, so up to two too few.)
         let half = 0.5 * self.rate / hz;
         let of = (half / (place / unit + half - s.length(hz)).max(1.0)) as usize;
-        let nodes = (of.max(3) - 1..of + 4).map(|k| s.node(hz, k as f32) * unit);
+        let nodes = (of.max(3) - 1..of + 4).map(|k| self.node(string, hz, k as f32));
         let halves = nodes.clone().zip(nodes.skip(1)).map(|(a, b)| 0.5 * (a + b));
         let near = halves.min_by(|a, b| (a - place).abs().total_cmp(&(b - place).abs()));
         near.unwrap_or(place).clamp(0.88 * place, 1.12 * place)
