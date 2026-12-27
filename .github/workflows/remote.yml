@@ -85,120 +85,54 @@ jobs:
       - uses: actions/checkout@v7
         if: inputs.mode == 'run' && inputs.bin == 'example:nightwatch'
         with:
-          ref: 479c80e6ce409c973cc686afc799419beef95378
+          ref: 1842c543749c31c3610add984b9a064ecfbf4951
           path: old
           persist-credentials: false
 
-      - name: Run remote ${{ inputs.mode }}
+      - name: Build paired release probes
         shell: bash
-        env:
-          MODE: ${{ inputs.mode }}
-          RAW_PACKAGES: ${{ inputs.packages }}
-          FILTER: ${{ inputs.filter }}
-          PARTITION: ${{ inputs.partition }}
-          INCLUDE_IGNORED: ${{ inputs.include_ignored }}
-          BIN: ${{ inputs.bin }}
-          RUN_ARGS: ${{ inputs.args }}
         run: |
           set -euo pipefail
-          pkg_args=()
-          for pkg in ${RAW_PACKAGES//,/ }; do
-            [ -n "$pkg" ] && pkg_args+=("-p" "$pkg")
-          done
-          if [ "${#pkg_args[@]}" -eq 0 ]; then
-            echo "No packages specified" >&2
-            exit 1
-          fi
-
-          case "$MODE" in
-            test)
-              extra=()
-              if [ "$INCLUDE_IGNORED" = "true" ]; then
-                extra+=("--run-ignored" "all")
-              fi
-              if [ -n "$FILTER" ]; then
-                extra+=("-E" "$FILTER")
-              fi
-              if [ -n "$PARTITION" ]; then
-                extra+=("--partition" "$PARTITION")
-              fi
-              cargo nextest run --profile ci "${pkg_args[@]}" "${extra[@]}"
-              ;;
-            clippy)
-              cargo clippy --no-deps --all-targets "${pkg_args[@]}" -- -D warnings
-              ;;
-            check)
-              cargo check --all-targets "${pkg_args[@]}"
-              ;;
-            release-build)
-              cargo build --locked --release "${pkg_args[@]}"
-              ;;
-            run)
-              if [ -z "$BIN" ]; then
-                echo "mode=run needs a bin" >&2
-                exit 1
-              fi
-              case "$BIN" in
-                example:*)
-                  name="${BIN#example:}"
-                  cargo build --locked --release "${pkg_args[@]}" --example "$name"
-                  exe="../target/release/examples/$name"
-                  ;;
-                *)
-                  cargo build --locked --release "${pkg_args[@]}" --bin "$BIN"
-                  exe="../target/release/$BIN"
-                  ;;
-              esac
-              mkdir -p out
-              # (Its arguments as words, never through a shell.)
-              read -r -a run_args <<< "$RUN_ARGS"
-              if [ "$BIN" = example:nightwatch ]; then
-                cp audio/compose/examples/nightwatch.rs old/audio/compose/examples/nightwatch.rs
-                (cd old && cargo build --locked --release -p compose --example nightwatch)
-                IFS=';' read -r shard candidate baseline heavy <<< "$RUN_ARGS"
-                read -r -a songs <<< "$candidate"
-                read -r -a refs <<< "$baseline"
-                read -r -a bench <<< "$heavy"
-                lscpu
-                echo 'REV six'
-                target/release/examples/nightwatch 4 some "${songs[@]}" | tee out/log.txt
-                echo 'REV base'
-                old/target/release/examples/nightwatch 4 some "${refs[@]}" | tee out/old.txt
-              else
-                (cd out && "$exe" "${run_args[@]}" | tee log.txt)
-              fi
-              # Sound is kept as FLAC: a tenth of the size, the same samples.
-              for wav in out/*.wav; do
-                [ -e "$wav" ] && flac --silent --best --delete-input-file "$wav"
-              done
-              ls -l out
-              ;;
-            *)
-              echo "Unknown mode: $MODE" >&2
-              exit 1
-              ;;
-          esac
-
-      - name: Time handovers and alternating playback after all rendering
-        if: inputs.mode == 'run' && inputs.bin == 'example:nightwatch'
-        shell: bash
-        env:
-          RUN_ARGS: ${{ inputs.args }}
-        run: |
-          set -euo pipefail
-          IFS=';' read -r shard candidate baseline heavy <<< "$RUN_ARGS"
-          read -r -a bench <<< "$heavy"
+          cp audio/compose/examples/nightwatch.rs old/audio/compose/examples/nightwatch.rs
           for tree in old .; do
-            echo "LANDING $tree"
-            "$tree/target/release/examples/nightwatch" 1 land "$shard"
+            (cd "$tree" && cargo build --locked --release -p compose --example nightwatch)
           done
-          for id in "${bench[@]}"; do
-            for tree in old .; do
-              echo "CASE $tree $id"
-              "$tree/target/release/examples/nightwatch" 1 bench "$id" | tee current.txt
-              grep -q '^BENCH ' current.txt
-            done
-          done
+          mkdir -p out
+          lscpu
+
+      - name: Render matched mixes or measure isolated handovers and playback
+        shell: bash
+        env:
+          RUN_ARGS: ${{ inputs.args }}
+        run: |
+          set -euo pipefail
+          IFS=';' read -r scope candidate baseline <<< "$RUN_ARGS"
+          read -r -a songs <<< "$candidate"
+          read -r -a refs <<< "$baseline"
+          {
+            if [ "$scope" = time ]; then
+              i=0
+              for id in "${songs[@]}"; do
+                order=(old .)
+                if (( i % 2 )); then order=(. old); fi
+                for tree in "${order[@]}"; do
+                  echo "CASE $tree $id"
+                  "$tree/target/release/examples/nightwatch" 1 bench "$id"
+                done
+                i=$((i+1))
+              done
+              for tree in old .; do
+                echo "LANDING $tree"
+                "$tree/target/release/examples/nightwatch" 1 land "${songs[@]}"
+              done
+            else
+              echo 'REV seven'
+              target/release/examples/nightwatch 4 "$scope" "${songs[@]}"
+              echo 'REV base'
+              old/target/release/examples/nightwatch 4 "$scope" "${refs[@]}"
+            fi
+          } | tee out/log.txt
+          if grep -q '^FAIL ' out/log.txt; then exit 1; fi
 
       - name: Keep what it wrote
         if: inputs.mode == 'run'

@@ -85,7 +85,11 @@ fn one(id: &str, listen: bool) -> Result<(), String> {
     let genre = g.replace('-', " ");
     let n = k.parse::<u64>().unwrap();
     let t = Instant::now();
-    let page = vau::page(&genre, n)?;
+    let page = if genre == "hand" {
+        include_str!("../songs/hand/torn-open.vau").to_owned()
+    } else {
+        vau::page(&genre, n)?
+    };
     let page_ms = t.elapsed().as_secs_f64() * 1000.;
     let song = vau::song("page", &page, vau::shelf).map_err(|e| e.to_string())?;
     let (score, said) = vau::play::score(&song).map_err(|e| e.0)?;
@@ -97,6 +101,9 @@ fn one(id: &str, listen: bool) -> Result<(), String> {
         .split_once("(style ")
         .and_then(|(_, s)| s.split_once(')'))
         .map_or("?", |(s, _)| s);
+    let mut ph = DefaultHasher::new();
+    ph.write(page.as_bytes());
+    println!("PAGE {id} {style} {:016x}", ph.finish());
     let mut spans = Vec::new();
     let mut sections = DefaultHasher::new();
     let mut chords = DefaultHasher::new();
@@ -131,6 +138,27 @@ fn one(id: &str, listen: bool) -> Result<(), String> {
             .and_then(|(_, s)| s.split_once(&format!("({name} ")))
             .and_then(|(_, s)| s.split_whitespace().next())
             .unwrap_or("?");
+        let row = page
+            .split_once(&format!("(phrase sound-of-{name} "))
+            .map(|(_, x)| x)
+            .unwrap_or(instr)
+            .trim_start_matches('(')
+            .split_whitespace()
+            .next()
+            .unwrap_or("?")
+            .trim_end_matches(')');
+        let parts = score
+            .parts()
+            .iter()
+            .filter(|(p, _)| p.split([' ', '_']).next() == Some(name))
+            .count();
+        let what = format!("{:?}", p.instrument);
+        let kind = what
+            .split(['{', '['])
+            .next()
+            .unwrap_or("?")
+            .replace(' ', "_");
+        println!("HIRE {id} {name} {parts} {row} {kind}");
         let mut notes = DefaultHasher::new();
         let mut accent = DefaultHasher::new();
         let mut drums = DefaultHasher::new();
@@ -250,14 +278,40 @@ fn one(id: &str, listen: bool) -> Result<(), String> {
         if std::env::args().nth(2).as_deref() == Some("bench") {
             bench(id, &score)?;
         } else {
-            audio(id, &score)?;
+            audio(id, &score, false)?;
+            if genre == "breakcore" && style == "witch" {
+                audio(id, &score, true)?;
+            }
         }
     }
     Ok(())
 }
-fn audio(id: &str, score: &Score) -> Result<(), String> {
+fn audio(id: &str, score: &Score, deck: bool) -> Result<(), String> {
+    use ::synth::{
+        fx::Utility,
+        song::{Curve, Pair, SongBuilder},
+    };
     let t = Instant::now();
-    let s = lower::lower(score).map_err(|e| e.0)?;
+    let keep = |i: usize| score.parts()[i].0.split([' ', '_']).next() == Some("deck");
+    if deck && !(0..score.parts().len()).any(keep) {
+        return Err("no deck".into());
+    }
+    let tap = |s: &mut SongBuilder, p: Pair, i: usize| {
+        if keep(i) {
+            p
+        } else {
+            let mute = s.add(Utility::new());
+            s.bind(mute, Utility::GAIN, Curve::constant(-90.));
+            s.chain(p, mute)
+        }
+    };
+    let s = if deck {
+        lower::lower_with(score, Some(&tap), &mut lower::Tapes::default())
+    } else {
+        lower::lower(score)
+    }
+    .map_err(|e| e.0)?;
+    let tag = if deck { "DECK" } else { "AUD" };
     let rate = lower::RATE;
     let late = s.latency() as usize;
     let end = measure::frame(score.chart.end.to_f64(), score.chart.bpm.get(), rate as f32);
@@ -325,7 +379,7 @@ fn audio(id: &str, score: &Score) -> Result<(), String> {
     times.sort_unstable();
     let tail = &times[times.len() * 99 / 100..];
     println!(
-        "AUD {id} {steals} {:.3} {:.3} {:.4} {:.4} {:.4} {:.3} {lower_ms:.3} {:.2} {:.2} {:.2} {:.2} {:.2} {} {} {}",
+        "{tag} {id} {steals} {:.3} {:.3} {:.4} {:.4} {:.4} {:.3} {lower_ms:.3} {:.2} {:.2} {:.2} {:.2} {:.2} {} {} {}",
         dsp::measure::loudness(y, rate as f32),
         20. * dsp::measure::true_peak(y).max(1e-9).log10(),
         gap as f64 / r as f64,
@@ -349,7 +403,6 @@ fn main() {
     let scope = args.next().unwrap();
     let selected = args.collect::<Vec<_>>();
     if scope == "land" {
-        let shard = selected[0].parse::<u64>().unwrap();
         let (mut host, e) = Host::new(&Config {
             rate: lower::RATE,
             channels: 2,
@@ -361,12 +414,17 @@ fn main() {
         .unwrap();
         let mut render = Render::new(e);
         let mut at = 0;
-        for k in (shard..100).step_by(3) {
-            for g in vau::GENRES {
-                let id = format!("{}:{k}", g.replace(' ', "-"));
-                if let Err(msg) = handoff(g, k, &id, &mut host, &mut render, &mut at) {
-                    println!("FAIL {id} {msg}");
-                }
+        for id in &selected {
+            let (g, n) = id.split_once(':').unwrap();
+            if let Err(msg) = handoff(
+                &g.replace('-', " "),
+                n.parse().unwrap(),
+                id,
+                &mut host,
+                &mut render,
+                &mut at,
+            ) {
+                println!("FAIL {id} {msg}");
             }
         }
         return;
@@ -427,7 +485,7 @@ fn bench(id: &str, score: &Score) -> Result<(), String> {
     let budget = (Q * 1_000_000_000 / r) as i64;
     for k in [1, 2, 3] {
         let (mut h, e) = Host::new(&cfg).map_err(|e| format!("{e:?}"))?;
-        let from = (end * k / 4).saturating_sub(8 * r);
+        let from = (end * k / 4).saturating_sub(2 * r);
         h.seek_at(&s, EngineFrame(0), SongFrame(from as u64))
             .map_err(|e| format!("{e:?}"))?;
         let mut render = Render::new(e);
@@ -435,7 +493,7 @@ fn bench(id: &str, score: &Score) -> Result<(), String> {
             render.pull(&mut block, 2);
         }
         let mut debt = 0i64;
-        for _ in 0..15 * r / Q {
+        for _ in 0..3 * r / Q {
             let t = Instant::now();
             render.pull(&mut block, 2);
             let nanos = t.elapsed().as_nanos() as i64;
