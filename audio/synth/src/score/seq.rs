@@ -804,7 +804,7 @@ mod tests {
             chords: vec![0; 4],
             ..Song::default()
         };
-        let mut tr = crate::score::Track::new(1, "strings", Instrument::Strings);
+        let mut tr = crate::score::Track::new(1, "strings", Instrument::named("strings").unwrap());
         tr.set_notes(vec![Note {
             at: 0,
             len: TICKS * 2,
@@ -813,7 +813,7 @@ mod tests {
         }]);
         s.tracks.push(tr);
 
-        let mut kit = crate::score::Track::new(2, "kit", Instrument::Kit);
+        let mut kit = crate::score::Track::new(2, "kit", Instrument::named("kit").unwrap());
         if let Some(k) = crate::score::drum("k") {
             kit.set_notes(vec![Note {
                 at: 0,
