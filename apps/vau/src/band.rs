@@ -555,10 +555,12 @@ pub fn bench(rounds: u32) -> Result<(), String> {
         songs.extend(GENRES.iter().map(|genre| Tune { genre, number }));
     }
     songs.extend([("thall", 84), ("dubstep", 93_044), ("breakcore", 5)].map(|(genre, number)| Tune { genre, number }));
+    // (Brief: the first pass only, and no tape: for builds that take turns.)
+    let brief = std::env::var_os("BENCH_BRIEF").is_some();
     for round in 0..rounds {
         for tune in &songs {
             for level in [1, 2, 3] {
-                if level == 3 && round > 0 {
+                if level == 3 && round > 0 || brief && level > 1 {
                     continue;
                 }
                 clock::start(level);
@@ -587,7 +589,7 @@ pub fn bench(rounds: u32) -> Result<(), String> {
                 let build = ms(t);
                 std::hint::black_box(&song);
                 let t = Instant::now();
-                while taped && !takes.advance().map_err(|e| e.to_string())? {
+                while taped && !brief && !takes.advance().map_err(|e| e.to_string())? {
                     let went = t.elapsed();
                     if went > PACED && takes.enough(KEEPS * takes.work() / went.as_secs_f64(), 0.0) {
                         break;
