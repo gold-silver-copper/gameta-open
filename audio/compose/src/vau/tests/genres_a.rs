@@ -10,7 +10,8 @@ use crate::pattern::time::Q;
 use crate::pattern::tower::Scale;
 use crate::vau::eval::{Eval, Here, Names, Value, World};
 use crate::vau::music::What;
-use crate::vau::read::{Form, Node, page, read};
+use crate::vau::read::{Form, Node, read};
+use crate::vau::sounds::Song;
 use crate::vau::{books, facts, play, song};
 use std::collections::BTreeMap;
 use std::rc::Rc;
@@ -331,11 +332,11 @@ fn written_from(
     let call = read(g.book, call).map_err(told)?;
     match ev.eval(&call[0], &here).map_err(told)? {
         Value::Code(c) => {
-            // (A player may be named in a phrase alone.)
-            let all = c.list().and_then(|l| l.get(1..)).unwrap_or_default();
-            let hired = all.iter().map(|n| books::hired(n, all));
-            let page = page(&crate::vau::metre::fitted(hired.collect()));
-            Ok((page, ev.steps()))
+            let song = Song {
+                book: ev.book,
+                number,
+            };
+            Ok((books::finished(&c, song).map_err(told)?, ev.steps()))
         }
         other => Err(format!("{number}: wrote {}", other.kind())),
     }

@@ -43,6 +43,9 @@ impl Default for Harpsichord {
     }
 }
 
+/// What is drawn of a row here that is hired ([`super::sounds`]).
+pub const SOUNDS: super::sounds::Sounds = &[];
+
 crate::song::kind!(Harpsichord {
     hit: Keyed,
     ports: {

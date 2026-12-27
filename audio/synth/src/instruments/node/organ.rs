@@ -27,6 +27,9 @@ use crate::instruments::Kind as Role;
 use crate::song::{Class, Db, Occurrence, Port, Ratio, Run, Semitones, Shape};
 use dsp::{Loft, Press, Registration};
 
+/// What is drawn of a row here that is hired ([`super::sounds`]).
+pub const SOUNDS: super::sounds::Sounds = &[];
+
 /// An organ's row: its name, band role, description and registration.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct OrganPreset {

@@ -42,6 +42,9 @@ impl Default for Clavinet {
     }
 }
 
+/// What is drawn of a row here that is hired ([`super::sounds`]).
+pub const SOUNDS: super::sounds::Sounds = &[];
+
 crate::song::kind!(Clavinet {
     hit: Tone,
     ports: {
