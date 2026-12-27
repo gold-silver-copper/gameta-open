@@ -93,7 +93,7 @@
     '(l (section 8 close ,(nearly 0.36) (over (seq (take 7 (loop way)) (chords (1 1)))) (held (leave 4 (till-home (low way) (low (chords (1 1)))))) (wub (leave 4 (till-home (wobbled sway (low (low (free riff)))) (wobbled sway (low (low (free (tune (1 4)))))))))))
     '(l (section 8 close ,(nearly 0.48) (over (seq (take 6 (loop way)) (chords (1 2))))
           (drums (seq (take 6 (loop beats)) (grid (kick "X---------------") (crash "X---------------"))))
-          (held (seq (rest 23) (far (low (chords (1 9/4))))))
+          (toll (seq (rest 24) (low (chords (1 2)))))
           (sub (seq (take 6 (loop low-line)) (low (low (low (free (tune (1 1 hard) (- 7))))))))
           (wub (seq (take 6 (loop (wobbled sway (low (low (free riff)))))) (wobbled (rates 4) (low (low (free (tune (1 1 hard) (- 7)))))))))))))
 
@@ -171,9 +171,10 @@
 (op whole-song () here
   (let tonic (pick 'eb 'f 'e 'd 'g 'f#))
   ; (Where the third voice is, from which beat of the eight bars and for how long: at
-  ; first, from the first calm on, and from the next; and in the finale
-  ; at first again, so that the loop is what it was.)
-  (let places (pick '(l (l 21 1) (l 14 2) (l 6 2)) '(l (l 14 2) (l 5 1) (l 22 2)) '(l (l 6 2) (l 22 2) (l 13 1)) '(l (l 22 2) (l 13 1) (l 5 2))))
+  ; first and in the finale, where the loop is as written, in one of its holes; and
+  ; from the first calm on.)
+  (let parting (a-parting))
+  (let places (pick '(l (l 21 1) (l 14 2)) '(l (l 13 1) (l 22 2)) '(l (l 5 1) (l 14 2)) '(l (l 21 1) (l 6 2)) '(l (l 13 1) (l 5 2)) '(l (l 5 1) (l 22 2))))
   (let the-sway (a-sway))
   (let moved-sway (one-that-moves (pick '(l (traded 3 4) turned-round) '(l turned-round (traded 2 4)) '(l (traded 2 7) turned-round) '(l (traded 4 8) turned-round)) 1 the-sway '(past ,the-sway)))
   ; (Where the wobble is twice as quick, in the middle or at the end; or it is
@@ -193,7 +194,7 @@
   (let third-turn (a-turn-for 'vamp (done-to and-on the-tune) (+ 1 (mod (+ turn 2) 6)) 1 '(past ,first-chords ,second-chords)))
   ; (And from there on somebody else answers.)
   (let elsewhere '(l (rewrite theme ,to-there) ,@(follow-by 'vamp second-turn) (rewrite drop (given-to growl snarl) (barks-at ,@(nth places 2)))))
-  (let further '(l (rewrite theme as-written ,and-on) ,@(follow-by 'vamp third-turn) (rewrite drop (barks-at ,@(nth places 3)))))
+  (let further '(l (rewrite theme as-written ,and-on) ,@(follow-by 'vamp third-turn)))
   (let lone '(section ,(pick 4 8) still ,(nearly 0.3) (over way) (lead (loop (far (free theme))))))
   (let wide '(section 8 quiet ,(nearly 0.4) (over way) (held (loop (low way))) (lead (loop (free theme)))))
   (let wide-and-down '(section 8 quiet ,(nearly 0.42) (over way) (held (loop (low way))) (lead (loop (free theme)))))
@@ -286,11 +287,12 @@
         (wub ,(hire 'bright-bass 'wobble 'bell-bass 'hollow-bass 'torn-bass 'broken-radio 'underwater-bass 'talking-bass 'wide-reese 'metallic-bass 'smooth-growl 'horn-bass 'grinder-bass 'deep-bass 'plain-bass 'pluck-bass 'smooth-wobble 'yoi-bass) (then full) (level ,(between 12 14)) (cut ,(pick 80 90 110)))
         (growl ,(hire 'smooth-wobble 'grinder-bass 'horn-bass 'pluck-bass 'broken-radio 'plain-bass 'smooth-growl 'bright-bass 'wobble 'deep-bass 'bell-bass 'talking-bass 'underwater-bass 'metallic-bass 'yoi-bass 'wide-reese 'hollow-bass 'torn-bass) (level ,(between 10 11)) (cut ,(pick 100 120 140)) (room ,(between -24 -18)))
         (snarl ,(hire 'grinder-bass 'underwater-bass 'torn-bass 'broken-radio 'smooth-wobble 'pluck-bass 'wide-reese 'hollow-bass 'smooth-growl 'talking-bass 'deep-bass 'bell-bass 'bright-bass 'plain-bass 'yoi-bass 'horn-bass 'wobble 'metallic-bass) (level ,(between 10 11)) (cut ,(pick 90 110 130)) (room ,(between -22 -16)))
-        (bark ,(hire 'saw-pluck 'bell-bass 'wobble 'torn-bass 'smooth-growl 'smooth-wobble 'square-lead 'talking-bass 'hollow-bass 'horn-bass 'pluck-bass 'bright-bass 'yoi-bass 'broken-radio 'grinder-bass 'metallic-bass) (level ,(between 8 10)) (cut ,(pick 100 130 160)) (room ,(between -26 -20)))
+        (bark ,(hire 'bell-bass 'wobble 'torn-bass 'smooth-growl 'smooth-wobble 'talking-bass 'hollow-bass 'horn-bass 'pluck-bass 'bright-bass 'yoi-bass 'broken-radio 'grinder-bass 'metallic-bass) (level ,(between 8 10)) (cut ,(pick 100 130 160)) (room ,(between -26 -20)))
         (lead ,(if (says '(l d eb) tonic) (hire 'epiano 'lead-guitar 'music-box 'clean-keys 'clarinet 'worn-keys 'violin 'viola 'vibes 'square-lead 'saw-lead 'picked-lead 'horn 'cello) (hire 'epiano 'lead-guitar 'music-box 'clean-keys 'clarinet 'worn-keys 'violin 'viola 'vibes 'square-lead 'saw-lead 'picked-lead 'flute)) (level ,(between -3 0))
           (pan ,(pick 0 0.15 -0.15)) (room ,(between -16 -8)) (echo ,(between -22 -14)))
         (held ,(hire 'horn 'trombone 'pipe-pad 'pad 'bowed-low 'tonewheels 'supersaw-pad 'darkpad 'air-pads 'dark-pads 'pipes) (level ,(between -9 -6)) (room ,(between -10 -6)))
         ,@(if with-keys '(l (keys ,(hire 'clean-keys 'music-box 'saw-pluck 'worn-keys 'marimba 'epiano 'tonewheels 'grand 'pipes 'clavinet 'harpsichord 'vibes) (hands block) (level ,(between -5 -2)) (pan ,(pick 0.18 -0.18)) (room ,(between -14 -8)))) '(l))
+        ,@(if (says parting 'toll) '(l (toll ,(pick 'grand 'clean-keys 'worn-keys) (level 2) (room -8))) '(l))
         (wind noise (level ,(between -8 -5)) (room ,(between -16 -10))))
       ,@(built (breathed (aired a-breather 'drop) (with-air plan)))
       ,@(breath-after (aired a-breather 'the-last) plan)
@@ -301,5 +303,5 @@
       (rewrite sway as-written)
       (rewrite drop the-finale (given-to snarl growl) (barks-at ,@(nth places 1)) (joined-by (held (loud -8 (loop (low way))))) (joined-by (lead (loop (free theme)))))
       drop
-      ,@(a-parting))))
+      ,@parting)))
     (riddim-seams)))))))

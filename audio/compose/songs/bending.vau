@@ -101,7 +101,8 @@
 ; that comes to surprise, whoever is darker than what he interrupts is out:
 ; `underwater-bass`, `plain-bass`, `wide-reese`, `deep-bass`. As a sub `808-blown`, until
 ; somebody has heard a drop on it. In a high key the horn and the cello do not reach a
-; tune's top, in a low one the flute not its bottom. Singers are rare: none here.
+; tune's top, in a low one the flute not its bottom; nor does the clavinet reach the top
+; of colorbass' broken chords. Singers are rare: none here.
 ; The sub, with some weight under it; the plain 808 is as much softer by itself.
 (op a-sub (who level room) here '(sub ,who (deep 1 3) (level ,(+ level (if (is who '808-bass) 7 0))) (room ,room)))
 ; ---- What differs from song to song ----
@@ -237,13 +238,13 @@
 (op till-home ('line 'at-home) here (step '(seq (take 7 (loop ,line)) (free ,at-home)) here))
 ; An end that is not a fade: the tune or the bass is left without drums, six bars
 ; of it, over chords from far off; and then everybody strikes once, at home, and it
-; is the chord that rings, on over the end of the page: struck once, a beat ahead,
-; since whoever holds it speaks slowly and must not swell after the blow. (Nobody
-; else can: a bass that is held there is cut, and how hard a wobble is struck says
-; how far it opens, and not how loud it is.)
+; is a chord that rings, on over the end of the page, struck by somebody who can
+; only fade, `toll`. (Nobody else is: a pad and a horn swell after the blow, a bass
+; that is held there is cut, and how hard a wobble is struck says how far it opens,
+; and not how loud it is.)
 (op closing-blow ('...lines) here
   '(l (section 8 close ,(nearly 0.7) (over (seq (take 6 (loop way)) (chords (1 2)))) ,@lines
-        (held (far (seq (take 23/4 (loop (low way))) (low (chords (1 9/4))))))
+        (held (far (take 6 (loop (low way))))) (toll (seq (rest 24) (low (chords (1 2)))))
         (drums (seq (rest 24) (grid (kick "X---------------") (crash "X---------------"))))
         (sub (seq (rest 24) (low (low (low (free (tune (1 1 hard) (- 7)))))))))))
 ; (A choice is drawn by how it is written: what is changed in one of the things it
