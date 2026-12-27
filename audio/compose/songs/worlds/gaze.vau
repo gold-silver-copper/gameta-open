@@ -101,6 +101,7 @@
   (let down (if (< 67 tonic) -1 0))
   (let singer (whoever 'singer (reaching (- tonic 3) (+ tonic 18) down down) (likelier bowed) (singers 1/6)
     (except dark-pads pad darkpad air-pads tonewheels accordion master-accordion "drowned in the wall: 5 to 13 dB less at 500-3200 Hz than a viola, a horn, a violin or a lead guitar")
+    (except choir "no body where it sings alone: 11 to 20 dB less at 150-500 Hz than a lead guitar or a viola")
     (except pipes "not to be played softly: its opening is 2 dB under the first burst, where others are 5 to 15")))
   (let other (whoever 'lead (reaching (- tonic 5) (+ tonic 18) down down) (likelier guitars)
     (except dark-bell balafon vibes marimba music-box oud tonewheels stab pluck saw-pluck clean-keys worn-keys accordion master-accordion bandoneon kora theremin "drowned in the wall: 5 to 20 dB less at 500-3200 Hz than a viola or a lead guitar")))
