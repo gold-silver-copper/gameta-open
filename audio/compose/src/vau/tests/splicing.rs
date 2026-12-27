@@ -1090,3 +1090,125 @@ fn what_is_to_come_is_held_back() {
         "70 as it was {was:.1}; {near:?}"
     );
 }
+
+/// Which of these songs of a world are less than 6 LU under their first full scene
+/// at the start.
+fn give_away(world: &str, songs: impl Iterator<Item = u64>) -> Vec<String> {
+    let mut near = Vec::new();
+    for n in songs {
+        let (p, s) = played_in(world, n);
+        let by = held_back(&p, s.meter.to_f64());
+        if by < 6.0 {
+            near.push(format!("{world} {n}: {by:.1}"));
+        }
+    }
+    near
+}
+
+/// Nor do these, but one in ten of them.
+#[test]
+fn lolicore_and_neurofunk_hold_their_drop_back() {
+    for world in ["lolicore", "neurofunk"] {
+        let near = give_away(world, 93_300..93_310);
+        assert!(near.len() < 2, "{near:?}");
+    }
+}
+
+/// Some of these go straight in: they may be nearer to their drop, but three LU
+/// under it, and nobody is under the break yet. Whoever begins far off is held back
+/// as the others are.
+///   `nearer` is a song of it as it once was, too near: what of its page is put back.
+fn goes_straight_in(world: &str, nearer: (u64, &[(&str, &str)])) {
+    let (mut near, mut wrong, mut hot, mut caught) = (Vec::new(), Vec::new(), 0, 0);
+    for n in 93_300..93_310 {
+        let (p, s) = played_in(world, n);
+        let first = &super::scenes(&p.page)[0];
+        let by = held_back(&p, s.meter.to_f64());
+        if first.heat < 0.62 {
+            near.extend((by < 6.0).then(|| format!("{n}: {by:.1}")));
+            continue;
+        }
+        hot += 1;
+        let end = first.bars * s.meter.to_f64() - 1e-6;
+        let faulty = |p: &Piece| {
+            let under = |b: &crate::vau::Beat| ["bass", "kick"].contains(&&*b.who) && b.at < end;
+            held_back(p, s.meter.to_f64()) < 3.0 || p.beats.iter().any(under)
+        };
+        if faulty(&p) {
+            wrong.push(format!("{n}: {by:.1} under its drop"));
+        }
+        // (Planted: the bass is there already.)
+        let there = p.page.replacen("(but bass keys)", "(but keys)", 1);
+        let there = there.replacen("(but bass)", "(but keys)", 1);
+        assert_ne!(there, p.page, "{world} {n}: nothing to plant");
+        let p = super::super::piece_of("breakcore", n, there).unwrap();
+        caught += usize::from(faulty(&p));
+    }
+    assert!(
+        wrong.is_empty() && near.is_empty(),
+        "{world}: {wrong:?} {near:?}"
+    );
+    assert!(
+        hot > 0 && caught == hot,
+        "{world}: {caught} of {hot} caught"
+    );
+    let (p, s) = played_in(world, nearer.0);
+    let was = (nearer.1.iter()).fold(p.page.clone(), |page, (is, was)| {
+        assert!(page.contains(is), "{world}: no {is}");
+        page.replacen(is, was, 1)
+    });
+    let was = super::super::piece_of("breakcore", nearer.0, was).unwrap();
+    let by = held_back(&was, s.meter.to_f64());
+    assert!(by < 3.0, "{world} {} as it was: {by:.1}", nearer.0);
+}
+
+/// How much more the scene after its first is than that one, in LU.
+fn grows_by(p: &Piece) -> f32 {
+    use crate::pattern::{lower::RATE, measure};
+    let (chart, rate) = (&p.score.chart, RATE as f32);
+    let bpm = chart.bpm.get();
+    let of = |k: usize| {
+        let span = chart.sections[k].span;
+        (span.from().to_f64(), span.to().to_f64())
+    };
+    let heard = measure::first(&p.score, measure::frame(of(1).1, bpm, rate)).unwrap();
+    let loud = |bars| measure::loudness(&heard, rate, bpm, bars);
+    loud(of(1)) - loud(of(0))
+}
+
+/// Where mashcore goes straight in, the ride is a step up. (A listener missed it: they
+/// were as loud as each other.)
+#[test]
+fn mashcore_rides_out_of_a_hot_opening_upwards() {
+    let (mut hot, mut wrong, mut caught) = (0, Vec::new(), 0);
+    for n in 93_300..93_310 {
+        let (p, _) = played_in("mashcore", n);
+        let all = super::scenes(&p.page);
+        if all[0].heat < 0.62 {
+            continue;
+        }
+        hot += 1;
+        let by = grows_by(&p);
+        if by < 2.0 {
+            wrong.push(format!("{n}: {by:.1}"));
+        }
+        // (Planted: the ride as cool as it is after a cool opening.)
+        let ride = format!("(so 8 quiet {})", all[1].heat);
+        let cool = p.page.replacen(&ride, "(so 8 quiet 0.45)", 1);
+        assert_ne!(cool, p.page, "{n}: no {ride}");
+        let cool = super::super::piece_of("breakcore", n, cool).unwrap();
+        caught += usize::from(grows_by(&cool) < by - 2.0);
+    }
+    assert!(wrong.is_empty(), "{wrong:?}");
+    assert!(hot > 0 && caught == hot, "{caught} of {hot} caught");
+}
+
+#[test]
+fn mashcore_goes_straight_in_and_the_drop_is_more() {
+    goes_straight_in("mashcore", (93_001, &[("(loop door)", "(loop break)")]));
+}
+
+#[test]
+fn raggacore_goes_straight_in_and_the_drop_is_more() {
+    goes_straight_in("raggacore", (93_035, &[("(but bass keys)", "(but bass)")]));
+}
