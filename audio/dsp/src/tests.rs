@@ -347,7 +347,7 @@ fn no_block_allocates_while_it_processes() {
     let mut smoother = Smoother::new(r, 0.01, 0.0);
     let mut cello = crate::cello::Cello::new(2.0 * r, 3);
     let (mut bow, mut hand) = (crate::cello::Bow::UP, crate::cello::Hand::OFF);
-    let mut pluck = crate::cello::Pluck::NONE;
+    let mut plucked = 1.0f64;
     let mut brass = Brass::new(r, BrassPatch::HORN, 4);
     let (mut reed, mut jet) = (
         Wind::new(r, WindPatch::OBOE, 5),
@@ -466,7 +466,7 @@ fn no_block_allocates_while_it_processes() {
                     at: cello.stop(on, 330.0),
                     firm: 1.0,
                 };
-                pluck = crate::cello::Pluck::new(2.0);
+                plucked = 0.0;
                 let breath = [Breath::Long, Breath::Slur, Breath::Rip, Breath::Fall];
                 brass.play(
                     breath[key as usize % 4],
@@ -541,7 +541,8 @@ fn no_block_allocates_while_it_processes() {
                 + reed.run()
                 + jet.run()
                 + wobble.run();
-            hand.pulls[3].force = pluck.step(0.5 / r);
+            hand.pulls[3].force = 2.0 * crate::cello::stroke::pulled(plucked).unwrap_or(0.0);
+            plucked += f64::from(0.5 / r);
             let (left, right) = wobble.run_stereo();
             sum += left - right;
             sum += over.run(x) + smoother.next(x);
