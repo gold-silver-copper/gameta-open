@@ -179,14 +179,14 @@
 (op named-scenes (page) here
   (let lines (nth page (count page)))
   (let found (scenes-found lines 1 '(found first)))
-  '(page ,@(each k (- (count page) 1) (edge-gone (nth page k))) ,@(tail found)
+  '(page ,@(each k (- (count page) 1) (edge-gone (nth page k))) ,@(all-but-first found)
      ,(item-by-item (vau (x k all) there (if (a-section x) (nth (nth found (scene-among (edgeless x) found 2)) 1) x)) lines)))
 (op a-section (x) here (if (count x) (is (called x) 'section) 0))
 ; (A phrase for each, and one for those that are the same: the first is the
 ; `opening`, the last the `leaving`; one that climbs is a `first-climb`, one of a
 ; bar is `hanging`, and the others are calms.)
 (op scenes-found (lines k found) here
-  (let x (if (a-section (nth lines k)) (edgeless (nth lines k)) 0))
+  (let x (if (a-section (nth lines k)) (edgeless (nth lines k)) 'none))
   (if (< (count lines) k) found
     (scenes-found lines (+ k 1)
       (if (if (count x) (- 1 (scene-among x found 2)) 0) '(found ,@found (phrase ,(first-free (names-for x found) found 1) ,x)) found))))
@@ -236,7 +236,7 @@
 (op ends-at (loop-line lines there) here
   (let meter-is (line-from lines 'meter 1))
   (if (is (nth loop-line 2) 'bars) (eval (nth loop-line 1) there)
-    (/ (* (eval (nth loop-line 1) there) (eval (nth (line-from lines 'bpm 1) 1) there)) (* 240 (if (count meter-is) (eval (nth meter-is 1) there) 1)))))
+    (/ (* (eval (nth loop-line 1) there) (eval (nth (line-from lines 'bpm 1) 1) there)) (* 240 (if meter-is (eval (nth meter-is 1) there) 1)))))
 ; (Which line of a round is the last scene said before that bar.)
 (op last-of-rounds (round scenes now-at end k so-far) here
   (let i (+ 1 (mod (- k 1) (count round))))
@@ -246,7 +246,7 @@
 ; (Who comes in one by one, `(welcoming guests)`, has come.)
 (op guests-named (page lines) here
   (let guests (phrase-in page 'guests 1))
-  (if (count guests) (item-by-item (vau (x k all) there
+  (if guests (item-by-item (vau (x k all) there
       (if (says x 'welcoming) '(rewrite ,(nth x 1) ,@(item-by-item (vau (g n them) inner '(joined-by ,g)) guests)) x)) lines) lines))
 (op phrase-in (page name k) here
   (let p (nth page k))
