@@ -1002,6 +1002,27 @@ fn the_sizes_are_strung_and_built_as_the_instruments_are() {
     }
 }
 
+/// A slur goes on to any note, on the same bow: a step wider than an octave, and
+/// one down onto an open string, land on their note, and the sound never drops
+/// out through the change (no 20 ms of it under a quarter of the softer note).
+#[test]
+fn a_slurred_bow_goes_on_to_any_note() {
+    let at = |t: f32| (t * R) as usize;
+    for size in &Size::ALL {
+        let a = size.midi(0) + 7.0;
+        for b in [a + 16.0, a - 7.0] {
+            let asks = [Ask::new(0.1, 0.6, a), Ask { slur: true, ..Ask::new(0.7, 0.8, b) }];
+            let mut player = Cellist::of(size, R, 1, &asks);
+            let x = take(at(1.6), || player.run()[0]);
+            let off = cents(pitch(&x[at(1.1)..at(1.4)], crate::hz(b)), crate::hz(b));
+            let level = |from: f32, to: f32| rms(&x[at(from)..at(to)]);
+            let steady = level(0.4, 0.68).min(level(1.1, 1.4));
+            let least = (0..11).map(|k| level(0.68 + 0.02 * k as f32, 0.7 + 0.02 * k as f32)).fold(f32::MAX, f32::min);
+            assert!(off.abs() < 50.0 && least > 0.25 * steady, "{} {a} to {b}: {off:.0} cents, {least} under {steady}", size.name);
+        }
+    }
+}
+
 /// A finger slides into a note it is slurred to, late in the note before, and
 /// the string sings all the way: half way it is between the two (within a
 /// semitone and a half: it is on its way), no more than 9 dB under the note it

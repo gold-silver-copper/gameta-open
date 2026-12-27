@@ -59,7 +59,7 @@ pub mod wobble;
 pub use amp::{Amp, Cab, Triodes};
 pub use bass808::{Bass808, Tone808};
 pub use brass::{Brass, Breath, Patch as BrassPatch, Turns as BrassTurns};
-pub use cello::Bowing;
+
 pub use chorus::{Chorus, Ensemble, Phaser, Rotary};
 pub use clavinet::{Blow as ClavinetBlow, Clavinet, Panel};
 pub use combine::{Delayed, Dry, Identity, Late, Mute, Oversampled, Series, Stereo, WetDry};

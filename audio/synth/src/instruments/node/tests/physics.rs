@@ -9,10 +9,8 @@
 //!   Suitcase Rhodes stereo tremolo;
 //! - `Choirs`: fixed headcount conservation across chords and smooth legato
 //!   voice-leading;
-//! - `Cello` + `CellistPart`: all four sizes (`VIOLIN`, `VIOLA`, `CELLO`,
-//!   `BASS`), coupled 4-string open-string sympathetic resonance, slurred
-//!   bow continuity, whole-part `Cellist` DP fingering + reset determinism,
-//!   and zero audio-thread allocations.
+//! - `CellistPart`: every bowed row, its line planned, played and sought, with
+//!   zero audio-thread allocations.
 
 use super::laws::SECOND;
 use super::*;
@@ -479,36 +477,11 @@ fn a_chant_carries_its_breath_over_notes_that_touch() {
     }
 }
 
-/// The coupled `Cello` family (`VIOLIN`, `VIOLA`, `CELLO`, `BASS`) exhibits
-/// open-string sympathetic resonance through the shared bridge, slurred bow
-/// continuity, and zero audio-thread allocations across both the note-driven
-/// `Cello` node and the whole-part `CellistPart` performance node.
+/// A line read before it is played, on every bowed row: every note of it
+/// planned, slurs and string crossings; nothing allocated on the audio thread;
+/// every law of the engine; and a seek lands in it.
 #[test]
-fn cello_family_coupled_physics_and_whole_part_cellist() {
-    // 1. Sympathetic open-string resonance on solo cello: bow D3 (MIDI 50)
-    // STOPPED on the G string (string 1), then lift the bow. The unbowed open
-    // D3 string (string 2) must ring sympathetically through the shared bridge.
-    let symp = solo(Cello::cello(), |s, n| {
-        s.note(n, note(1, 0, 36_000, Drawn::at(50.0).vibrato(0.0).on(1)));
-    });
-    let sx = mono_left(&play_no_alloc(&symp, 72_000));
-    let ring_d3 = tone_amp(&sx[42_000..66_000], f64::from(dsp::hz(50.0)));
-    // Non-sympathetic control: bow C#3 (MIDI 49) stopped on the G string (no
-    // open string at 49). Its ring at 49 Hz after bow-off should decay faster
-    // than the sympathetically coupled D3 open string.
-    let ctrl = solo(Cello::cello(), |s, n| {
-        s.note(n, note(1, 0, 36_000, Drawn::at(49.0).vibrato(0.0).on(1)));
-    });
-    let cx = mono_left(&play_no_alloc(&ctrl, 72_000));
-    let ring_cs3 = tone_amp(&cx[42_000..66_000], f64::from(dsp::hz(49.0)));
-    assert!(
-        ring_d3 > 1.5 * ring_cs3 && ring_d3 > 1e-3,
-        "unbowed open D3 string must ring sympathetically past bow-off: D3={ring_d3:.5} vs C#3={ring_cs3:.5}"
-    );
-
-    // 2. Whole-part CellistPart across ALL FOUR sizes (violin, viola, cello, bass):
-    // DP fingering, slurs, string crossings, zero audio-thread allocations,
-    // and bit-for-bit reset/replay determinism.
+fn a_bowed_line_is_played_and_sought() {
     for preset in crate::instruments::node::cello::PRESETS {
         let base = preset.size.midi(1);
         let asks = vec![
@@ -527,13 +500,12 @@ fn cello_family_coupled_physics_and_whole_part_cellist() {
                 ..Ask::new(1.25, 0.40, base + 9.0)
             },
         ];
-        // Direct standalone constructor check (for Track B Part 2 tower::Player).
-        let node = CellistNode::from_asks(*preset, RATE as f32, 7, &asks, 0);
+        let part = CellistPart::new(*preset, asks.clone()).seed(7);
+        let node = CellistNode::new(&part, RATE as f32);
         assert_eq!(node.lies().len(), asks.len(), "{}: planned every note", preset.name);
         assert!(node.ends() >= 1.6, "{}: ends after last note", preset.name);
 
         // Song-engine integration + zero-alloc stepping + bit-for-bit reset/replay.
-        let part = CellistPart::new(*preset, asks).seed(7);
         let song = solo(part, |s, n| s.note(n, note(1, 0, 2 * SECOND as i64, ())));
         let first_run = play_no_alloc(&song, 2 * SECOND);
         assert!(
@@ -570,10 +542,6 @@ fn cello_family_coupled_physics_and_whole_part_cellist() {
         let off = 1200.0 * (got / hz).log2();
         assert!(off.abs() < 60.0, "{}: a seek lands {off:.0} cents off", preset.name);
     }
-    eprintln!(
-        "Cello physics: open-string sympathy D3={ring_d3:.5} vs non-open C#3={ring_cs3:.5} ({:.2}x); all 4 CellistPart sizes verified zero-alloc + bit-exact reset",
-        ring_d3 / ring_cs3.max(1e-9)
-    );
 }
 
 /// A new tongue ends the old breath even if the old written gate still
@@ -612,90 +580,4 @@ fn a_tongued_takeover_leaves_one_driven_tube() {
         },
         "horn",
     );
-}
-
-/// Every way of drawing a note is what its name says, on every bowed row: a
-/// short stroke stops however long the note is written; a tremolo goes on for
-/// as long as its note, in pulses, in tune; a plucked string is let go and
-/// dies away, and is stopped with its note; a slide lands where it was asked.
-#[test]
-fn a_bow_draws_every_way_it_has_a_name_for() {
-    use dsp::Bowing;
-    let ms = |seconds: f32| (seconds * SECOND as f32) as usize;
-    for preset in crate::instruments::node::cello::PRESETS {
-        let (name, pitch) = (preset.name, preset.size.midi(1) + 5.0);
-        let hear = |hit: Drawn, held: f32, frames: f32| {
-            let song = solo(Cello::new(*preset), |s, n| {
-                s.note(n, note(1, 0, ms(held) as i64, hit.vibrato(0.0)).velocity(0.7));
-            });
-            mono_left(&play_no_alloc(&song, ms(frames)))
-        };
-        let level = |x: &[f32], from: f32, to: f32| rms(&x[ms(from)..ms(to)]);
-        let tuned = |x: &[f32], from: f32, to: f32, pitch: f32| {
-            let hz = dsp::hz(pitch);
-            let got = super::laws::pitch_between(&x[ms(from)..ms(to)], hz * 0.92, hz * 1.08);
-            1200.0 * (got / hz).log2()
-        };
-        let at = |bowing| Drawn::at(pitch).bowing(bowing);
-
-        let long = hear(at(Bowing::Long), 1.0, 1.2);
-        let short = hear(at(Bowing::Staccato), 1.0, 1.2);
-        let left = level(&short, 0.6, 0.9) / level(&short, 0.03, 0.13);
-        assert!(left < 0.25, "{name}: a short stroke goes on: {left}");
-
-        let shaken = hear(at(Bowing::Tremolo), 1.0, 1.2);
-        let held = level(&shaken, 0.6, 0.95) / level(&long, 0.6, 0.95);
-        assert!(held > 0.15 && held < 3.0, "{name}: a tremolo against a long bow: {held}");
-        let off = tuned(&shaken, 0.4, 0.95, pitch);
-        assert!(off.abs() < 60.0, "{name}: a tremolo is {off:.0} cents off");
-        let pulses: Vec<f32> = (0..50).map(|k| level(&shaken, 0.4 + 0.01 * k as f32, 0.42 + 0.01 * k as f32)).collect();
-        let (most, least) = (pulses.iter().fold(0.0f32, |m, v| m.max(*v)), pulses.iter().fold(f32::MAX, |m, v| m.min(*v)));
-        assert!(most > 1.25 * least, "{name}: a tremolo has no pulse: {least} to {most}");
-
-        let plucked = hear(at(Bowing::Pizzicato), 0.5, 1.2);
-        let (struck, later, stopped) = (level(&plucked, 0.012, 0.06), level(&plucked, 0.3, 0.45), level(&plucked, 0.85, 1.0));
-        assert!(later < 0.6 * struck, "{name}: a plucked string does not die away: {struck} then {later}");
-        assert!(stopped < 0.12 * struck, "{name}: a plucked string is not stopped: {stopped} of {struck}");
-        let off = tuned(&plucked, 0.06, 0.3, pitch);
-        assert!(off.abs() < 40.0, "{name}: plucked, it is {off:.0} cents off");
-
-        let slid = hear(at(Bowing::Slide(4)), 0.8, 0.8);
-        let off = tuned(&slid, 0.74, 0.8, pitch + 4.0);
-        assert!(off.abs() < 60.0, "{name}: a slide lands {off:.0} cents off");
-    }
-}
-
-/// By the bridge a bow is brighter than over the fingerboard, on every bowed
-/// row, by a quarter and more: the two are colours a song asks for by name.
-#[test]
-fn by_the_bridge_a_bow_is_brighter_than_over_the_board() {
-    use dsp::Bowing;
-    let ms = |seconds: f32| (seconds * SECOND as f32) as usize;
-    let mut said = Vec::new();
-    for preset in crate::instruments::node::cello::PRESETS {
-        let (name, pitch) = (preset.name, preset.size.midi(1) + 5.0);
-        let hear = |hit: Drawn, held: f32, frames: f32| {
-            let song = solo(Cello::new(*preset), |s, n| {
-                s.note(n, note(1, 0, ms(held) as i64, hit.vibrato(0.0)).velocity(0.7));
-            });
-            mono_left(&play_no_alloc(&song, ms(frames)))
-        };
-        let bright = |x: &[f32]| {
-            let from = 5.0 * dsp::hz(pitch);
-            let of = [(from, 12_000.0), (20.0, 12_000.0)];
-            let power = dsp::measure::band_power(&x[ms(0.4)..ms(0.95)], RATE as f32, 4_096, 1_024, &of);
-            (power[0] / power[1]).sqrt()
-        };
-        // (The middle one of seven notes: one alone may whistle.)
-        let over = |bowing| -> f32 {
-            let mut heard = [-2.0, -1.0, 0.0, 1.0, 2.0, 4.0, 5.0].map(|up| {
-                bright(&hear(Drawn::at(pitch + up).bowing(bowing), 1.0, 1.0))
-            });
-            heard.sort_by(f32::total_cmp);
-            heard[3]
-        };
-        let (near, far) = (over(Bowing::Ponticello), over(Bowing::Tasto));
-        said.push((name, near / far));
-    }
-    assert!(said.iter().all(|s| s.1 > 1.25), "{said:.2?}");
 }

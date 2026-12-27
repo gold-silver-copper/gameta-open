@@ -7,9 +7,10 @@
 
 use crate::etudes::{Etude, GRID, Refused, map, sixteenths};
 use dsp::MasterSettings;
+use dsp::cello::{Ask, Bowing};
 use synth::fx::desk::{Desk, Space, Track};
 use synth::instruments::node::{
-    Bars, Cello, Drawn, Key, Pad, PipePedal, Struck, Swell, cello, pad, struck,
+    Bars, Key, Pad, PipePedal, Struck, Swell, cello, pad, struck,
 };
 use synth::song::{Beat, Note, Song, SongBuilder};
 
@@ -44,9 +45,8 @@ fn song() -> Result<Song, Refused> {
     let mut s = SongBuilder::new(map(170_000)?);
     let desk = Desk::with_master(&mut s, Space::default(), MasterSettings::DARK);
     let (pads, cloud) = pad::ensembled(&mut s, Pad::of(pad::DARK_PADS));
-    let viola = s.add(Cello::new(cello::VIOLA));
     let pedal = s.add(PipePedal::new());
-    let cello = s.add(Cello::new(cello::CELLO));
+    let (mut viola, mut low_line) = (Vec::new(), Vec::new());
     let bell = s.add(Bars::new(struck::BELL));
     let place = |level: f32, room: f32| Track {
         level,
@@ -54,13 +54,11 @@ fn song() -> Result<Song, Refused> {
         ..Track::PLAIN
     };
     desk.track(&mut s, cloud, place(-4.0, -10.0));
-    desk.track(&mut s, viola.pair(), place(-6.0, -12.0));
     let low = Track {
         level: -3.0,
         ..Track::LOW
     };
     desk.track(&mut s, pedal.pair(), low);
-    desk.track(&mut s, cello.pair(), place(-2.0, -16.0));
     desk.track(&mut s, bell.pair(), place(-8.0, -8.0));
     let bar = sixteenths(GRID);
     for b in 0..BARS {
@@ -73,12 +71,20 @@ fn song() -> Result<Song, Refused> {
                 Note::new(pos(b, 0), bar, Swell { pitch: p }).velocity(0.7),
             );
         }
-        let tremolo = Drawn::at(high).bowing(dsp::Bowing::Tremolo);
-        s.note(viola, Note::new(pos(b, 0), bar, tremolo).velocity(0.55));
+        let tremolo = Ask {
+            bowing: Bowing::Tremolo,
+            loud: cello::loud(0.55),
+            ..Ask::new(0.0, 0.0, high)
+        };
+        viola.push((pos(b, 0), bar, tremolo));
         s.note(pedal, Note::new(pos(b, 0), bar, Key::at(root)));
         for (q, p) in line.iter().enumerate() {
-            let n = Note::new(pos(b, 4 * q), sixteenths(4), Drawn::at(*p));
-            s.note(cello, n.velocity(0.75));
+            let ask = Ask {
+                loud: cello::loud(0.75),
+                vibrato: 0.6,
+                ..Ask::new(0.0, 0.0, *p)
+            };
+            low_line.push((pos(b, 4 * q), sixteenths(4), ask));
         }
         for at in [0, 8] {
             let ring = Struck {
@@ -90,6 +96,13 @@ fn song() -> Result<Song, Refused> {
                 Note::new(pos(b, at), sixteenths(8), ring).velocity(0.5),
             );
         }
+    }
+    for (preset, line, at) in [
+        (cello::VIOLA, viola, place(-6.0, -12.0)),
+        (cello::CELLO, low_line, place(-2.0, -16.0)),
+    ] {
+        let player = cello::play(&mut s, preset, 1, line, &[]);
+        desk.track(&mut s, player.pair(), at);
     }
     s.build().map_err(|e| format!("dark-band: {e:?}"))
 }

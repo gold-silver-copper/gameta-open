@@ -413,10 +413,7 @@ pub(super) fn voices_laws<F: Listed>(row: F, name: &str) -> BTreeSet<&'static st
             ended >= 0.25 * over,
             "{name}: joined where the last note ends it is {ended}, {over} held over"
         );
-        // (Not asked of the bowed strings: a bow lifted where the next note
-        // begins lays on again, 6 dB up for 25 ms on the viola.)
-        let bowed = row.mono() && row.string(&first).is_some();
-        for k in 0..if row.mono() && !bowed { 8 } else { 0 } {
+        for k in 0..if row.mono() { 8 } else { 0 } {
             let at = |x: &[f32]| rms(span(x, 9_600 + 1_200 * k, 10_800 + 1_200 * k));
             let (ended, over) = (at(&ends), at(&holds));
             assert!(
@@ -444,11 +441,8 @@ pub(super) fn voices_laws<F: Listed>(row: F, name: &str) -> BTreeSet<&'static st
         .hear(SECOND / 2, false);
     let after = |x: &[f32]| rms(span(x, 9_600 + 2 * Q, SECOND / 2));
     let (heard, stated) = (after(&order.out), after(&before.out));
-    // (Within 1 dB; a bow's one string within 3: started a frame apart it may
-    // settle into another motion.)
-    let within = if row.mono() && row.string(&first).is_some() { 1.42 } else { 1.12 };
     assert!(
-        heard > stated / within && heard < within * stated,
+        heard > 0.89 * stated && heard < 1.12 * stated,
         "{name}: after an Off and an On on one frame {heard}, the Off a frame before {stated}"
     );
 
@@ -789,15 +783,6 @@ fn every_band_row_keeps_the_voices_laws() {
 }
 
 #[test]
-fn every_cello_row_keeps_the_voices_laws() {
-    rows_laws(
-        crate::instruments::node::cello::PRESETS
-            .iter()
-            .map(|p| (crate::instruments::node::Cello::new(*p), p.name.to_string())),
-    );
-}
-
-#[test]
 fn every_brass_row_keeps_the_voices_laws() {
     rows_laws(
         crate::instruments::node::blown::BRASS_PRESETS
@@ -933,7 +918,7 @@ const KINDS: &[&str] = &[
     "Band",
     "Eights",
     "Supersaws",
-    "Cello",
+    "CellistPart",
     "Brass",
     "Woodwind",
     "Pipes",
@@ -1286,49 +1271,6 @@ fn each_played_instrument_keeps_its_own_habit() {
         assert!(
             rises > from * 1.08 && rises < to * 0.95,
             "{p:?} jumps: {rises} Hz between {from} and {to}"
-        );
-    }
-}
-
-/// A slurred bow takes over the note still held, on the same bow: on every
-/// bowed row, a step wider than an octave and one down onto the open
-/// string below land on their note (within half a semitone, as near as a
-/// period is counted) with the sound never dropping out through the
-/// change (no 20 ms of it under a quarter of the softer note); slurred to
-/// nothing, it is the note begun afresh, sample for sample.
-#[test]
-fn a_slurred_bow_goes_on_to_any_note() {
-    use crate::instruments::node::{Cello, Drawn, cello};
-    let ms = |seconds: f32| (seconds * SECOND as f32) as usize;
-    for preset in cello::PRESETS {
-        let row = Cello::new(*preset);
-        let a = Listed::range(&row).0 + 7.0;
-        for b in [a + 16.0, a - 7.0] {
-            let song = solo(row, |s, n| {
-                s.note(n, note(1, 0, ms(0.62) as i64, Drawn::at(a)));
-                let slur = Drawn::at(b).slurred();
-                s.note(n, note(2, ms(0.6) as i64, ms(0.8) as i64, slur));
-            });
-            let x = play(&song, ms(1.4));
-            let name = preset.name;
-            let hz = pitch_between(&side(&x, ms(1.0), ms(1.3)), dsp::hz(b) * 0.9, dsp::hz(b) * 1.1);
-            let cents = 1200.0 * (hz / dsp::hz(b)).log2();
-            assert!(cents.abs() < 50.0, "{name} {a} to {b}: {cents:.0} cents off");
-            let level = |from: f32, to: f32| rms(&side(&x, ms(from), ms(to)));
-            let steady = level(0.3, 0.58).min(level(1.0, 1.3));
-            let least = (0..11)
-                .map(|k| level(0.58 + 0.02 * k as f32, 0.6 + 0.02 * k as f32))
-                .fold(f32::MAX, f32::min);
-            assert!(least > 0.25 * steady, "{name} {a} to {b}: {least} under {steady}");
-        }
-        let alone = |hit: Drawn| {
-            let song = solo(row, |s, n| s.note(n, note(1, 0, ms(0.5) as i64, hit)));
-            play(&song, ms(0.6))
-        };
-        assert_same(
-            &alone(Drawn::at(a).slurred()),
-            &alone(Drawn::at(a)),
-            &format!("{}: slurred to nothing", preset.name),
         );
     }
 }
