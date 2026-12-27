@@ -509,8 +509,8 @@ pub fn band(score: &Score, fx: Effects, name: &str) -> Result<Song, Refused> {
     let desk = Desk::new(&mut s, space);
     let k = s.add(Kit::new(kit::STAGE));
     let bass = s.add(Wobble::new(wobble::GROWL));
-    let left = guitar::rigged(&mut s, Guitar::with(guitar::THALL.patch).seed(11));
-    let right = guitar::rigged(&mut s, Guitar::with(guitar::THALL.patch).seed(29));
+    let left = s.add(Guitar::with(guitar::THALL.patch).seed(11));
+    let right = s.add(Guitar::with(guitar::THALL.patch).seed(29));
     let (p, chorus) = pad::ensembled(&mut s, Pad::with(pad::DARK.pad));
     let room = Some(fx.room);
 
@@ -539,7 +539,7 @@ pub fn band(score: &Score, fx: Effects, name: &str) -> Result<Song, Refused> {
     desk.pumped(&mut s, bass.pair(), low, kit::kick_pump(k));
     // The guitars: each panned on a utility, onto one bus (through a drive
     // beside its dry twin where the etude drives them), one strip.
-    let bus = guitar_bus(&mut s, &desk, [left.1, right.1], fx.drive);
+    let bus = guitar_bus(&mut s, &desk, [left.pair(), right.pair()], fx.drive);
     let guitars = chops(&mut s, bus, fx.chops);
     let mut strip = desk.track(
         &mut s,
@@ -572,7 +572,7 @@ pub fn band(score: &Score, fx: Effects, name: &str) -> Result<Song, Refused> {
 
     write_kit(&mut s, k, &read);
     write_bass(&mut s, bass, score, &read.bass);
-    for (g, _) in [left, right] {
+    for g in [left, right] {
         write_riff(&mut s, g, score, &read.riff);
     }
     for (bar, chord, bars) in score.pad {
@@ -593,18 +593,17 @@ pub(crate) fn guitars_bus(score: &Score, drive: Option<f32>) -> Result<Song, Ref
     let read = score.read()?;
     let mut s = SongBuilder::new(map(score.mbpm)?);
     let desk = Desk::new(&mut s, Space::default());
-    let left = guitar::rigged(&mut s, Guitar::with(guitar::THALL.patch).seed(11));
-    let right = guitar::rigged(&mut s, Guitar::with(guitar::THALL.patch).seed(29));
-    let bus = guitar_bus(&mut s, &desk, [left.1, right.1], drive);
+    let left = s.add(Guitar::with(guitar::THALL.patch).seed(11));
+    let right = s.add(Guitar::with(guitar::THALL.patch).seed(29));
+    let bus = guitar_bus(&mut s, &desk, [left.pair(), right.pair()], drive);
     s.output_pair(bus, [0, 1]);
-    for (g, _) in [left, right] {
+    for g in [left, right] {
         write_riff(&mut s, g, score, &read.riff);
     }
     s.build().map_err(|e| format!("guitars_bus: {e:?}"))
 }
 
-/// What the guitars come out of: their rigs (or the guitar where a preset
-/// has none), panned apart, summed on a utility; through the desk's drive
+/// The guitars panned apart, summed on a utility; through the desk's drive
 /// bus where `drive` says.
 fn guitar_bus(s: &mut SongBuilder, desk: &Desk, guitars: [Pair; 2], drive: Option<f32>) -> Pair {
     let bus = s.add(Utility::new());

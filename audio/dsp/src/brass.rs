@@ -43,7 +43,7 @@
 //! What stands in the bell is a shape of the way out, not a filter after
 //! it: a hand (a horn player's is always there), a plunger, a straight, a
 //! cup or a harmon mute. Each turns waves back of its own; the player
-//! follows with tube and lips, and a listener goes nearer by half of what
+//! follows with tube and lips, and a listener goes nearer by most of what
 //! is lost. Over its corner a bell beams: who stands before it hears more
 //! of the top, until it is turned away. A rolled tongue, a growling throat and a voice sung into it
 //! are the breath's pressure broken or swung before it meets the lips.
@@ -67,7 +67,7 @@
 //! (their second, sideways motion), the player's mouth and throat as
 //! tubes of their own, a mute's walls as anything but still.
 
-use crate::blown::{self, Blower, Lungs, VIBRATO, rocked};
+use crate::blown::{self, Blower, Lungs, VIBRATO};
 use crate::held;
 use crate::noise::White;
 use crate::ring::Ring;
@@ -635,11 +635,13 @@ fn lets_mixed(ways: &[Out], mix: &[f32; WAYS]) -> Lets {
 }
 
 /// How much nearer a listener goes to a note of which the bell lets out
-/// `heard` where the player's own lets out `own`: half of the loss in dB, as
-/// to a soft one, so that a mute mutes and is still there (and as much
-/// farther off where what is in the bell rings with the note).
+/// `heard` where the player's own lets out `own`: all but an eighth of the first
+/// 10 dB lost and a third of the rest, so that a mute is another sound and not a
+/// lost one, and what is all but shut in stays so (and as much farther off where
+/// what is in the bell rings with the note).
 fn nearer(own: f32, heard: f32) -> f32 {
-    (own / heard.max(1e-9)).sqrt().clamp(0.4, 12.0)
+    let lost = own / heard.max(1e-9);
+    (lost.min(3.0).powf(0.88) * (lost / 3.0).max(1.0).powf(0.35)).clamp(0.4, 20.0)
 }
 
 /// The way there is most of. What comes back up the tube is this one's alone:
@@ -990,9 +992,9 @@ pub struct Turns {
     /// their own.
     pub air: f32,
     pub unsteady: f32,
-    /// How hard the tongue lets the breath go: 0 not at all, 1 the
-    /// player's own, 2 as hard as it goes.
-    pub tongue: f32,
+    /// How a note begins: -1 let in softly, 0 the player's own way, 1 as hard
+    /// as he can.
+    pub attack: f32,
     /// How much the tongue is rolled, the throat growls, the voice sings
     /// into it (and so many semitones over the note).
     pub flutter: f32,
@@ -1015,7 +1017,7 @@ impl Default for Turns {
             away: 0.0,
             air: 1.0,
             unsteady: 1.0,
-            tongue: 1.0,
+            attack: 0.0,
             flutter: 0.0,
             growl: 0.0,
             sing: 0.0,
@@ -1038,7 +1040,7 @@ impl Turns {
             away: held(self.away, 0.0, 1.0, own.away),
             air: held(self.air, 0.0, 6.0, own.air),
             unsteady: held(self.unsteady, 0.0, 4.0, own.unsteady),
-            tongue: held(self.tongue, 0.0, 2.0, own.tongue),
+            attack: held(self.attack, -1.0, 1.0, own.attack),
             flutter: held(self.flutter, 0.0, 1.0, own.flutter),
             growl: held(self.growl, 0.0, 1.0, own.growl),
             sing: held(self.sing, 0.0, 1.0, own.sing),
@@ -1155,8 +1157,6 @@ crate::restored! {
         wanders: f32,
         /// The unevenness of its breath now.
         rush: f32,
-        /// How many times a second this note is rocked, vibrato asked.
-        rocks: f32,
         lp: f32,
         /// The lips' own frequency over the note's.
         hz: f32,
@@ -1237,7 +1237,6 @@ impl Player {
             grows: 1.0,
             wanders: 1.0,
             rush: 0.0,
-            rocks: VIBRATO.1,
             lp: 0.0,
             hz: 440.0,
             x: 0.0,
@@ -1339,11 +1338,9 @@ impl Player {
             self.hz *= self.glide;
             self.glide_left -= 1;
         }
-        self.vib.depth_to = rocked(horn.lungs.expression.vibrato);
-        // (As quick as is asked now, each note a little its own.)
-        let speed = self.rocks * horn.turns.rock * horn.dt;
-        (self.vib.rate, self.vib.rate_to) = (speed, speed);
-        let x = SEMITONE * self.vib.step(horn.lungs.swell) * horn.lungs.expression.vibrato
+        let x = SEMITONE
+            * self.blower.rocked(&horn.lungs, horn.turns.rock)
+            * horn.lungs.expression.vibrato
             + (horn.lungs.expression.ratio - 1.0);
         self.bend = 1.0 + x;
         // The ear leans the tube and the lips together; the tube starts
@@ -1738,12 +1735,7 @@ impl Brass {
         p.level = patch.gain * nearer * (self.middle / lets_out.max(1e-6)).clamp(0.25, 8.0) * eased;
         // The tongue lets the breath go all but at once, a soft note's
         // more gently.
-        // (With no tongue a fifth of it at once, with the hardest all.)
-        let (own, tongue) = (patch.opens.0, horn.turns.tongue);
-        p.bite = match tongue <= 1.0 {
-            true => 0.2 + (own - 0.2) * tongue,
-            false => own + (1.0 - own) * (tongue - 1.0),
-        };
+        p.bite = blown::bites(patch.opens.0, horn.turns.attack);
         p.opens = 1.0 / (patch.opens.1.max(0.001) * rate);
         p.tongue = coef(rate, 0.005 - 0.003 * vel);
         // A short note is blown until it has spoken: eight periods of a
@@ -1776,7 +1768,7 @@ impl Brass {
         p.near = p.near_to;
         (p.sliding, p.mode, p.round) = (0, mode, tube.round);
         // (The tongue's stroke sets the lips going, as hard as it is.)
-        p.v += patch.struck * horn.turns.tongue * p.apart * TAU * set;
+        p.v += patch.struck * (1.0 + horn.turns.attack) * p.apart * TAU * set;
         // A note tongued on lips that are still blowing: the tongue
         // shuts the breath off first, for a hundredth of a second or two.
         if p.mouth > BLOWING {
@@ -1934,7 +1926,16 @@ impl Brass {
         // Pointed elsewhere, a bell keeps its top to itself: what is shorter
         // than it is wide goes where it points.
         self.aside += (heard - self.aside) * self.aside_pole;
-        self.aside
+        // (And who listens goes nearer to a bell turned away, to one with a mute
+        // and to a hand half in; a plunger swells the low notes by itself.)
+        let turns = &self.horn.turns;
+        let hand = if self.patch.hand_in {
+            turns.hand.max(0.0)
+        } else {
+            0.0
+        };
+        let shut = 2.2 * hand * (0.8 - hand) + 1.5 * turns.harmon.powi(3) + 0.2 * turns.mute;
+        self.aside * (1.0 + 0.4 * turns.away + shut)
     }
 }
 crate::restore_copy!(Patch);

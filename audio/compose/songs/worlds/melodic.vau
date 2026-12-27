@@ -268,7 +268,6 @@
   (let parts (scene-grown (scene-parts (melodic-form) bar-secs 0) bar-secs))
   '(page
     (use "scene")
-    (use "editor")
     (use "rewriting")
     (use "splicing")
     (use "world-melodic")

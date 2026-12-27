@@ -22,13 +22,142 @@
 //! **Outputs:** one stereo pair.
 
 use super::Listed;
+use super::sounds::Draw;
 use super::whole::{Instrument, On, Whole, shade};
 use crate::instruments::Kind as Role;
 use crate::song::{Class, Db, Occurrence, Port, Ratio, Run, Semitones, Shape};
 use dsp::{Loft, Press, Registration};
 
 /// What is drawn of a row here that is hired ([`super::sounds`]).
-pub const SOUNDS: super::sounds::Sounds = &[];
+pub const SOUNDS: super::sounds::Sounds = &[
+    (
+        "pipes",
+        &[Draw::Of(&[
+            ("the chorus", &[("swell", 0.95, 1.0)]),
+            (
+                "plain, let in softly",
+                &[
+                    ("two", 0.0, 0.0),
+                    ("quint", 0.0, 0.0),
+                    ("one", 0.0, 0.0),
+                    ("four", 0.8, 1.0),
+                    ("flute", 1.0, 1.0),
+                    ("attack", -0.8, -0.4),
+                ],
+            ),
+            (
+                "flutes",
+                &[
+                    ("eight", 0.0, 0.0),
+                    ("four", 0.0, 0.0),
+                    ("quint", 0.0, 0.0),
+                    ("one", 0.0, 0.0),
+                    ("flute", 1.0, 1.0),
+                    ("sixteen", 0.2, 0.3),
+                    ("two", 0.7, 0.9),
+                    ("chiff", 1.2, 2.0),
+                ],
+            ),
+            (
+                "a reed over them",
+                &[
+                    ("two", 0.0, 0.0),
+                    ("quint", 0.0, 0.0),
+                    ("one", 0.0, 0.0),
+                    ("trumpet", 0.9, 1.0),
+                    ("four", 0.6, 0.8),
+                    ("flute", 0.6, 1.0),
+                ],
+            ),
+            (
+                "deep",
+                &[
+                    ("sixteen", 0.8, 1.0),
+                    ("flute", 0.8, 1.0),
+                    ("eight", 0.4, 0.7),
+                    ("four", 0.0, 0.0),
+                    ("two", 0.0, 0.0),
+                    ("quint", 0.0, 0.0),
+                    ("one", 0.0, 0.0),
+                ],
+            ),
+            (
+                "a gap in the middle",
+                &[
+                    ("eight", 0.0, 0.0),
+                    ("four", 0.0, 0.0),
+                    ("two", 0.0, 0.0),
+                    ("flute", 1.0, 1.0),
+                    ("quint", 0.8, 1.0),
+                    ("one", 0.5, 0.8),
+                    ("trumpet", 0.25, 0.35),
+                ],
+            ),
+            (
+                "shaken",
+                &[
+                    ("tremolo", 0.25, 0.4),
+                    ("flute", 1.0, 1.0),
+                    ("eight", 0.2, 0.4),
+                    ("four", 0.8, 1.0),
+                    ("quint", 0.0, 0.0),
+                    ("one", 0.0, 0.0),
+                    ("two", 0.3, 0.5),
+                ],
+            ),
+            (
+                "broad",
+                &[
+                    ("sixteen", 0.3, 0.45),
+                    ("trumpet", 0.5, 0.8),
+                    ("spread", 3.0, 6.0),
+                ],
+            ),
+        ])],
+    ),
+    (
+        "pipe pad",
+        &[
+            Draw::Of(&[
+                ("both stops", &[("flute", 0.95, 1.0)]),
+                (
+                    "the flute alone",
+                    &[("gamba", 0.0, 0.05), ("chiff", 0.6, 1.2)],
+                ),
+                (
+                    "a celeste",
+                    &[
+                        ("spread", 6.0, 8.0),
+                        ("flute", 0.5, 0.6),
+                        ("gamba", 1.0, 1.0),
+                        ("bright", 0.2, 0.4),
+                    ],
+                ),
+                (
+                    "keen, quick to speak",
+                    &[
+                        ("flute", 0.5, 0.6),
+                        ("bright", 0.8, 1.0),
+                        ("chiff", 2.5, 3.5),
+                        ("attack", 0.6, 1.0),
+                    ],
+                ),
+                ("dark", &[("gamba", 0.35, 0.5), ("bright", -1.0, -0.8)]),
+                (
+                    "let in softly, all breath",
+                    &[
+                        ("gamba", 0.15, 0.25),
+                        ("bright", 0.3, 0.5),
+                        ("attack", -1.0, -0.7),
+                        ("air", 1.5, 2.5),
+                        ("spread", 3.0, 5.0),
+                    ],
+                ),
+            ]),
+            Draw::Word("tremolo", 0.0, 0.15),
+        ],
+    ),
+];
 
 /// An organ's row: its name, band role, description and registration.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -125,6 +254,8 @@ macro_rules! organ_kind {
                 SAG: Ratio = Block(0.0, 4.0, 1.0) [Timbre] as "sag": "how far a full chord takes the wind down, times its own",
                 AIR: Ratio = Block(0.0, 4.0, 1.0) [Timbre] as "air",
                 KNOCK: Ratio = Block(0.0, 4.0, 1.0) [Timbre] as "knock",
+                ATTACK: Ratio = Block(-1.0, 1.0, 0.0) [Timbre] as "attack",
+                SPREAD: Ratio = Block(0.0, 8.0, 1.0) [Timbre] as "spread",
                 $($stops)*
             },
             shape: |_| Shape {
@@ -184,6 +315,10 @@ organ_kind!(PipePedal, ORGAN_PEDAL, "The organ's pedal ([`ORGAN_PEDAL`]): three 
 impl Instrument for dsp::Organ {
     type Hit = Key;
 
+    fn most(&self) -> usize {
+        (self.registration().top - self.registration().low) as usize + 1
+    }
+
     fn key(&self, hit: &Self::Hit) -> Option<i32> {
         Some(hit.pitch.round() as i32)
     }
@@ -198,6 +333,8 @@ impl Instrument for dsp::Organ {
             sag: at(Pipes::SAG),
             air: at(Pipes::AIR),
             knock: at(Pipes::KNOCK),
+            attack: at(Pipes::ATTACK),
+            spread: at(Pipes::SPREAD),
         });
         let count = self.registration().stops.len();
         let mut stops = [1.0; dsp::organ::STOPS];

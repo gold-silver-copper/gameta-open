@@ -1,0 +1,234 @@
+//! What a row offers ([`super::super::sounds`]) can be left as it is drawn: at
+//! both ends of every range it is in tune, about as loud as the row itself, no
+//! shriller than an ear likes, and clean; and no two characters are alike.
+
+use super::laws::SECOND;
+use super::*;
+use crate::instruments::node::sounds::{Draw, Line, of};
+use crate::instruments::node::{Brass, Choirs, Listed, Woodwind, blown, sung};
+use dsp::measure::{band_power, loudness};
+
+/// What is heard of a row: its loudness (LUFS), how much lies over 3 kHz, how far
+/// a held note is off (cents), its sharpest step over its level, and the seconds
+/// to speak.
+struct Said {
+    loud: f32,
+    top: f32,
+    off: f32,
+    step: f32,
+    soon: f32,
+    /// Its colour: the level (dB) of each third of an octave from 80 Hz, over the
+    /// whole.
+    colour: Vec<f32>,
+}
+
+impl Said {
+    /// How far (dB) its colour is from another's, over what is heard of either.
+    fn apart(&self, other: &Said) -> f32 {
+        let heard = |x: &f32| x.max(-50.0);
+        let both = self.colour.iter().zip(&other.colour);
+        let (sum, n) = (both.filter(|(a, b)| a.max(**b) > -45.0))
+            .map(|(a, b)| (heard(a) - heard(b)).powi(2))
+            .fold((0.0, 0.0), |s, d| (s.0 + d, s.1 + 1.0));
+        (sum / f32::max(n, 1.0)).sqrt()
+    }
+}
+
+fn said<K: Listed + Clone>(row: &K, set: &[(&str, f32)]) -> Said {
+    let (lo, hi) = row.range();
+    let at = |along: f32| (lo + (hi - lo) * along).round();
+    let pitches = [at(0.25), at(0.5), at(0.7)];
+    let hit = |n: f32| row.hits(n).swap_remove(0).1;
+    let mut b = Bench::new(row.clone(), 4, pitches.map(hit).to_vec());
+    let long = SECOND as u64;
+    for (k, vel) in [0.75, 0.75, 0.75, 0.4].into_iter().enumerate() {
+        let (occ, from) = (k as u64 + 1, k as u64 * long);
+        b = b.at(from, Ev::On(occ, k % 3, vel, long * 9 / 10));
+        b = b.at(from + long * 9 / 10, Ev::Off(occ));
+        for (word, x) in set {
+            let port = K::PORTS.iter().position(|p| p.word == *word);
+            let port = port.unwrap_or_else(|| panic!("no `{word}`")) as u16;
+            b.notes.push((occ, port, *x, 0));
+            b.node.push((port, vec![(0, *x)]));
+        }
+    }
+    let x = b.hear(4 * SECOND, false).out;
+    let mono: Vec<f32> = x.as_chunks::<2>().0.iter().map(|f| f[0]).collect();
+    let r = RATE as f32;
+    let p = band_power(
+        &mono,
+        r,
+        4_096,
+        1_024,
+        &[(20.0, 3_000.0), (3_000.0, 20_000.0)],
+    );
+    let held = &mono[SECOND + SECOND * 4 / 10..SECOND + SECOND * 85 / 100];
+    // (On the strongest of its first harmonics.)
+    let hz = dsp::hz(pitches[1]);
+    let near = |k: usize, c: i32| {
+        let f = hz * k as f32 * 2f32.powf(c as f32 / 1_200.0);
+        let turn = std::f32::consts::TAU * f / r;
+        let sum = held.iter().enumerate().fold((0.0, 0.0), |s, (i, v)| {
+            let a = (turn * i as f32) % std::f32::consts::TAU;
+            (s.0 + v * a.cos(), s.1 + v * a.sin())
+        });
+        f32::hypot(sum.0, sum.1)
+    };
+    let strong = (1..=4).max_by(|a, b| near(*a, 0).total_cmp(&near(*b, 0)));
+    let strong = strong.unwrap_or(1);
+    // (The middle of its power there: singers and vibrato spread it.)
+    let (sum, all) = (-14..=14).map(|c| 5 * c).fold((0.0, 0.0), |s, c| {
+        let power = near(strong, c).powi(2);
+        (s.0 + power * c as f32, s.1 + power)
+    });
+    let rms = |x: &[f32]| (x.iter().map(|v| v * v).sum::<f32>() / x.len() as f32).sqrt();
+    let whole = rms(&mono);
+    let third = |k: i32| 80.0 * 2f32.powf(k as f32 / 3.0);
+    let thirds: Vec<(f32, f32)> = (0..23).map(|k| (third(k), third(k + 1))).collect();
+    let thirds = band_power(&mono, r, 4_096, 1_024, &thirds);
+    let heard: f32 = thirds.iter().sum();
+    let colour = thirds
+        .iter()
+        .map(|p| 10.0 * (p / heard + 1e-9).log10())
+        .collect();
+    let part = SECOND / 200;
+    let speaks = mono[..SECOND]
+        .chunks(part)
+        .position(|c| rms(c) > 0.5 * rms(&mono[SECOND / 2..SECOND * 8 / 10]));
+    Said {
+        loud: loudness(&x, r),
+        top: p[1] / (p[0] + p[1]),
+        off: sum / all,
+        step: mono
+            .windows(2)
+            .map(|w| (w[1] - w[0]).abs())
+            .fold(0.0, f32::max)
+            / whole,
+        soon: speaks.unwrap_or(200) as f32 / 200.0,
+        colour,
+    }
+}
+
+/// (`swing`: how far off a note may be heard, in cents: a soloist's vibrato goes
+/// some seventy either way, and what is held is not all of its turns. `near`: how
+/// many dB louder or softer than the row itself: a vowel as a voice has it, more.)
+fn offered<K: Listed + Clone>(
+    name: &str,
+    row: &K,
+    swing: f32,
+    near: f32,
+    faults: &mut Vec<String>,
+) {
+    let own = said(row, &[]);
+    let mut tell = |what: &str, set: &[(&str, f32)], most: f32| {
+        let s = said(row, set);
+        let line = format!(
+            "{name}: {what}: {:+.1} dB, over 3 kHz {:.1} % of {:.1}, {:+.0} cents, step {:.2} of {:.2}, speaks in {:.0} ms of {:.0}",
+            s.loud - own.loud,
+            100.0 * s.top,
+            100.0 * own.top,
+            s.off,
+            s.step,
+            own.step,
+            1e3 * s.soon,
+            1e3 * own.soon
+        );
+        println!("{line}");
+        let wrong = (s.loud - own.loud).abs() > most
+            || s.top > 0.06 + 1.5 * own.top
+            || (s.off - own.off).abs() > swing
+            || s.step > 0.5 + 4.0 * own.step
+            || s.soon > own.soon + 0.15;
+        if wrong {
+            faults.push(line);
+        }
+    };
+    let mut alike = Vec::new();
+    let draws = of(&name.replace(' ', "-"));
+    for draw in draws {
+        let chars: Vec<(&str, Line)> = match draw {
+            Draw::Of(all) => all.to_vec(),
+            Draw::Word(..) => Vec::new(),
+        };
+        let along = |line: Line, x: f32| -> Vec<(&str, f32)> {
+            line.iter().map(|(w, a, b)| (*w, a + (b - a) * x)).collect()
+        };
+        let middles: Vec<(&str, Said)> = (chars.iter())
+            .map(|(what, line)| (*what, said(row, &along(line, 0.5))))
+            .collect();
+        for (k, (a, x)) in middles.iter().enumerate() {
+            for (b, y) in middles.iter().skip(k + 1) {
+                alike.push((
+                    x.apart(y),
+                    format!("{name}: {a} and {b}: {:.1} dB apart", x.apart(y)),
+                ));
+            }
+        }
+        for (what, line) in chars {
+            for end in [0.0, 1.0] {
+                let mut set = along(line, end);
+                tell(&format!("{what} {set:?}"), &set, near);
+                // (And with all else he may have at one end or the other: a
+                // breath is softer or louder too.)
+                for all in [0.0, 1.0] {
+                    set.truncate(line.len());
+                    set.extend(draws.iter().filter_map(|d| match d {
+                        Draw::Word(w, a, b) => Some((*w, a + (b - a) * all)),
+                        Draw::Of(_) => None,
+                    }));
+                    let which = if all < 0.5 { "least" } else { "most" };
+                    tell(
+                        &format!("{what} at {end}, all else at its {which}"),
+                        &set,
+                        near + 3.0,
+                    );
+                }
+            }
+        }
+        if let Draw::Word(w, a, b) = draw {
+            for x in [*a, *b] {
+                // (How fast it rocks is heard where it rocks.)
+                let rocks = [(*w, x), ("vibrato", 2.0)];
+                let of = if *w == "vibrato-speed" {
+                    &rocks[..]
+                } else {
+                    &rocks[..1]
+                };
+                tell(&format!("{w} {x}"), of, near);
+            }
+        }
+    }
+    for (apart, line) in alike {
+        println!("{line}");
+        if apart < 2.0 {
+            faults.push(line);
+        }
+    }
+}
+
+#[test]
+fn what_a_brass_offers_can_be_left_as_it_is_drawn() {
+    let mut faults = Vec::new();
+    for p in blown::BRASS_PRESETS {
+        offered(p.name, &Brass::new(*p), 5.0, 4.5, &mut faults);
+    }
+    assert!(faults.is_empty(), "{faults:#?}");
+}
+
+#[test]
+fn what_a_woodwind_offers_can_be_left_as_it_is_drawn() {
+    let mut faults = Vec::new();
+    for p in blown::WOOD_PRESETS {
+        offered(p.name, &Woodwind::new(*p), 5.0, 4.5, &mut faults);
+    }
+    assert!(faults.is_empty(), "{faults:#?}");
+}
+
+#[test]
+fn what_a_choir_offers_can_be_left_as_it_is_drawn() {
+    let mut faults = Vec::new();
+    for p in sung::PRESETS {
+        offered(p.name, &Choirs::new(*p), 40.0, 6.0, &mut faults);
+    }
+    assert!(faults.is_empty(), "{faults:#?}");
+}

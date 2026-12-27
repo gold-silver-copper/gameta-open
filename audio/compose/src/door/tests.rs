@@ -523,7 +523,6 @@ fn every_chair_sounds_alone_and_falls_silent_when_muted() {
         Band::of(&BLACK_METAL).borrow(&DUNGEON_SYNTH, &[chair::PAD]),
         Band::of(&BLACK_METAL).borrow(&DUNGEON_SYNTH, &[chair::PAD, chair::LEAD]),
     ];
-    let mut tapes = crate::pattern::lower::Tapes::default();
     let cfg = Config {
         rate: synth::play::SR as u32,
         channels: 2,
@@ -533,7 +532,7 @@ fn every_chair_sounds_alone_and_falls_silent_when_muted() {
         ..Config::default()
     };
     for band in &bands {
-        let written = band.song(3, &write::Asked::default(), &mut tapes).unwrap();
+        let written = band.song(3, &write::Asked::default()).unwrap();
         let pull = |levels: [f32; CHAIRS], bar: u32, secs: f32| {
             let (mut host, engine) = Host::new(&cfg).unwrap();
             let mut render = synth::mixer::Render::new(engine);
@@ -584,9 +583,8 @@ fn drum_chair_and_hit_drum_share_the_same_instrument() {
         Band::of(&BLACK_METAL).borrow(&DUNGEON_SYNTH, &[chair::PAD]),
         Band::of(&BLACK_METAL).borrow(&DUNGEON_SYNTH, &[chair::PAD, chair::LEAD]),
     ];
-    let mut tapes = crate::pattern::lower::Tapes::default();
     for band in &bands {
-        let written = band.song(3, &write::Asked::default(), &mut tapes).unwrap();
+        let written = band.song(3, &write::Asked::default()).unwrap();
         let hit_voice = band.players[chair::DRUMS].strikes;
         assert_eq!(written.sheet.chairs[chair::DRUMS], [hit_voice.name()]);
         let drums = hit_voice.drums();
@@ -646,9 +644,8 @@ fn every_bars_chord_fits_the_sheets_scale_and_unsupported_scale_is_refused() {
 
 #[test]
 fn kettle_drops_ride_ostinato_adds_last_bar_fill_and_hands_travel_when_borrowed() {
-    let mut tapes = crate::pattern::lower::Tapes::default();
     let ds = Band::of(&DUNGEON_SYNTH)
-        .song(1, &write::Asked::default(), &mut tapes)
+        .song(1, &write::Asked::default())
         .unwrap();
     let mut bar = 0u32;
     for sec in &ds.sheet.sections {
@@ -687,7 +684,7 @@ fn kettle_drops_ride_ostinato_adds_last_bar_fill_and_hands_travel_when_borrowed(
     }
     let borrowed = Band::of(&BLACK_METAL)
         .borrow(&DUNGEON_SYNTH, &[chair::BASS])
-        .song(1, &write::Asked::default(), &mut tapes)
+        .song(1, &write::Asked::default())
         .unwrap();
     let bass_hits = borrowed
         .strikes
