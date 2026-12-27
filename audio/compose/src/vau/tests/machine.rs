@@ -32,7 +32,9 @@ fn a_song_keeps_its_drops_near_and_does_not_fall_silent() {
         let mut on = Vec::new();
         for e in &song.music.events {
             match &e.what {
-                What::Section { role, heat } if &**role == "full" => drops.push((span(e), *heat)),
+                What::Section { role, heat, .. } if &**role == "full" => {
+                    drops.push((span(e), *heat))
+                }
                 What::Note { .. } | What::Read(_) | What::Hit { .. } | What::Sweep { .. } => {
                     on.push(span(e));
                 }

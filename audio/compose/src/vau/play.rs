@@ -1196,7 +1196,15 @@ pub(super) fn scored(
     let hushes = hushes(&song.music)?;
     let stops = stops(&song.music)?;
     let plan = plan(song)?;
-    let leans = lean(leans(&plan, &as_played(song, &plan)));
+    let mut leans = lean(leans(&plan, &as_played(song, &plan)));
+    // (What a scene says of itself goes on top: nobody evens it out again.)
+    let says = song.music.events.iter().filter_map(|e| match e.what {
+        What::Section { louder, .. } => Some(louder),
+        _ => None,
+    });
+    for (l, by) in leans.iter_mut().zip(says).filter(|l| l.1 != 0.0) {
+        l.level = (l.level.0 + by, l.level.1 + by);
+    }
     // (A short stop is everyone's: a long one rings out as it was played.)
     let short: Vec<Span> = (hushes.iter().copied())
         .filter(|s| sharp(s, song.bpm))
@@ -1276,7 +1284,7 @@ pub(super) fn plan(song: &Song) -> Result<Plan, Refused> {
     let mut names = BTreeMap::new();
     let mut at = Q::ZERO;
     for e in &song.music.events {
-        let What::Section { role, heat } = &e.what else {
+        let What::Section { role, heat, .. } = &e.what else {
             continue;
         };
         if e.at != at {

@@ -278,6 +278,9 @@ const PRIMS: &[(&str, Prim)] = &[
     ("loop", looped),
     ("at", at),
     ("enters", enters),
+    ("louder", |_, c, _, _| {
+        c.fault("(louder 3) is a line of a section: all of it, so many dB louder")
+    }),
     ("over", |_, c, _, _| {
         c.fault("(over chords) says what a section stands on, and is a line of it")
     }),
@@ -4008,6 +4011,23 @@ fn section(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
     if let [_, two, ..] = &*stands {
         return two.fault("a section stands on one thing");
     }
+    // (`(louder 3)`: all of it, on its way into the master.)
+    let (says, lines): (Vec<Node>, Vec<Node>) =
+        (lines.into_iter()).partition(|l| l.head() == Some("louder"));
+    let louder = match &*says {
+        [] => 0.0,
+        [one] => {
+            let Some([_, db]) = one.list() else {
+                return one.fault("(louder dB)");
+            };
+            let by = ev.num(db, &there)?.to_f64() as f32;
+            if !(-24.0..=6.0).contains(&by) {
+                return db.fault(format!("a scene is louder by -24 to 6 dB, not {by}"));
+            }
+            by
+        }
+        [_, two, ..] => return two.fault("a scene says once how loud it is"),
+    };
     let mut rewrote = std::mem::take(&mut ev.between);
     let mut ways: Vec<Way> = Vec::new();
     let mut times = changes.keys().copied().skip(1).collect::<Vec<Q>>();
@@ -4115,6 +4135,7 @@ fn section(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
             what: What::Section {
                 role: name.into(),
                 heat: heat as f32,
+                louder,
             },
             by: call.at.clone(),
             light: None,
