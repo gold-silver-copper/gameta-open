@@ -1176,6 +1176,11 @@ fn a_loud_close_of_dubstep_only_falls() {
             {
                 let other = close.replace("(chords (1 1))) (rest 4)", &format!("{chord})"));
                 let other = other.replace("(chords (1 1)) (rest 4)", chord);
+                // (Held, and in no more of a hall than anybody.)
+                let other = match k {
+                    0 => other,
+                    _ => other.replace("(room 14)", "(room -8)"),
+                };
                 caught[k] += usize::from(dubstep_fall_is_broken(&dubstep_fall(&other)).is_some());
             }
         }
