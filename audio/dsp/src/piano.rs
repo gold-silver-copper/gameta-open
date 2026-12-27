@@ -306,15 +306,6 @@ const THUMP: (f32, f32, f32) = (4.5, 220.0, 0.012);
 /// The whole instrument's loudness.
 const GAIN: f32 = 0.0102;
 
-/// What a key asked of [`Piano::play`] came to.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Pressed {
-    /// Not played: no key was touched.
-    Refused,
-    /// Struck: on a key another owner held down (`from_held`) or not.
-    Took { from_held: bool },
-}
-
 /// How a key is played.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Touch {
@@ -589,6 +580,7 @@ pub struct Piano {
     /// How it is set, and how far the pedal is down now (by hand or by a
     /// pedalled note).
     stand: Stand,
+    steals: usize,
     down: f32,
     sympathy: Vec<KsString>,
     sympathy_freq: [f32; SYMPATHY],
@@ -658,6 +650,7 @@ impl Piano {
             rate,
             keys,
             stand: Stand::PLAIN,
+            steals: 0,
             down: 0.0,
             sympathy,
             sympathy_freq,
@@ -694,17 +687,9 @@ impl Piano {
     /// `hold` samples, played as `touch` says, for `owner` (whoever plays
     /// it: the key is theirs, let go by them, [`Piano::let_go`]). Struck
     /// again while it sounds, it is the same strings (and now `owner`'s).
-    /// What happened: refused (a pitch off the keys, a velocity of
-    /// nothing: no key is touched), or struck, taking a key another owner
-    /// held down or not.
-    pub fn play(
-        &mut self,
-        touch: Touch,
-        hz: f32,
-        vel: f32,
-        hold: u64,
-        owner: Option<u64>,
-    ) -> Pressed {
+    /// False where it is refused (a pitch off the keys, a velocity of
+    /// nothing: no key is touched).
+    pub fn play(&mut self, touch: Touch, hz: f32, vel: f32, hold: u64, owner: Option<u64>) -> bool {
         self.play_with(touch, hz, vel, hold, owner, Blow::PLAIN)
     }
 
@@ -717,27 +702,27 @@ impl Piano {
         hold: u64,
         owner: Option<u64>,
         blow: Blow,
-    ) -> Pressed {
+    ) -> bool {
         let blow = blow.held();
         let stand = self.stand;
         let note = 69.0 + 12.0 * (hz / 440.0).log2();
         if !(note.is_finite() && (RANGE.0 - 0.01..=RANGE.1 + 0.01).contains(&note)) {
-            return Pressed::Refused;
+            return false;
         }
         let vel = crate::unit(vel);
         if vel <= 0.0 {
-            return Pressed::Refused;
+            return false;
         }
         let rate = self.rate;
         let Some(k) = self.key_for(note) else {
-            return Pressed::Refused;
+            return false;
         };
         let Some(key) = self.keys.get_mut(k) else {
-            return Pressed::Refused;
+            return false;
         };
         let same = key.count > 0 && (key.note - note).abs() < 0.01;
         // (A key another note holds down, taken for this one.)
-        let took = !same && key.hold > 0 && key.sounds();
+        self.steals += usize::from(!same && key.hold > 0 && key.sounds());
         if !same {
             for string in &mut key.strings {
                 string.silence();
@@ -854,7 +839,7 @@ impl Piano {
         key.level = key.level.max(STILL * 2.0);
         // The key on its bed: a hard stroke knocks.
         self.thump += THUMP.0 * vel * vel * vel;
-        Pressed::Took { from_held: took }
+        true
     }
 
     /// Every key held down by an owner, given its owner's own level (a
@@ -903,16 +888,16 @@ impl Piano {
         same.or_else(free).or_else(up).or_else(any).map(|(k, _)| k)
     }
 
-    /// Whether `owner` still has a key held down.
-    pub fn holds(&self, owner: u64) -> bool {
-        self.keys
-            .iter()
-            .any(|k| k.owner == Some(owner) && k.hold > 0)
+    /// Whether nothing rings, no key is held and no pedal down.
+    pub fn quiet(&self) -> bool {
+        self.stand.pedal == 0.0
+            && self.level() < 1e-6
+            && !self.keys.iter().any(|k| k.owner.is_some() && k.hold > 0)
     }
 
-    /// Whether any key is held down by an owner.
-    pub fn held(&self) -> bool {
-        self.keys.iter().any(|k| k.owner.is_some() && k.hold > 0)
+    /// Keys taken from under a hand since the last call.
+    pub fn steals(&mut self) -> usize {
+        std::mem::take(&mut self.steals)
     }
 
     /// `owner`'s key comes up (if it still has one: a key taken by another
@@ -1232,6 +1217,7 @@ crate::restore_fields!(Piano {
     rate,
     keys,
     stand,
+    steals,
     down,
     sympathy,
     sympathy_freq,

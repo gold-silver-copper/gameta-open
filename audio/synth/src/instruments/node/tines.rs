@@ -17,13 +17,10 @@
 //!
 //! **Outputs:** one stereo pair, swung across by the tremolo.
 
-use super::voices::{SETTLE_FRAMES, SETTLE_LEVEL};
-use super::{Keyed, Listed, Outs};
+use super::whole::{Instrument, On, Whole, shade};
+use super::{Keyed, Listed};
 use crate::instruments::{Family as Group, Kind as Role};
-use crate::song::{
-    Activity, Class, Db, Node, Occurrence, Port, Prepare, Ratio, Run, Semitones, Shape, What,
-};
-use dsp::Restore as _;
+use crate::song::{Class, Db, Occurrence, Port, Ratio, Run, Semitones, Shape};
 use dsp::piano::Touch;
 use dsp::tines::{KEYS, Press, RANGE, Setup};
 
@@ -137,7 +134,11 @@ crate::song::kind!(Tines {
         class: Class::Voice,
         ..Shape::default()
     },
-    make: |t, prep| TinesNode::new(t, prep),
+    make: |t, prep| {
+        let own = t.preset.setup;
+        let piano = dsp::Tines::new(prep.rate as f32, own, t.seed);
+        Whole::new(Stage { piano, own })
+    },
     playable: |k| k.pitch.is_finite() && (0.0..=127.0).contains(&k.pitch),
     plays: |_, k| (RANGE.0..=RANGE.1).contains(&k.pitch) && k.touch != Touch::UnaCorda,
 });
@@ -160,10 +161,6 @@ impl Listed for Tines {
         Some(KEYS)
     }
 
-    fn mono(&self) -> bool {
-        false
-    }
-
     fn shape_name(&self) -> &'static str {
         "tines: keys before pickups, a pedal and a tremolo over them"
     }
@@ -179,29 +176,16 @@ fn toward(own: f32, by: f32, (lo, hi): (f32, f32)) -> f32 {
     }
 }
 
-/// The node of an electric piano.
-pub struct TinesNode {
-    own: Setup,
+/// An electric piano and the row's own setup, which the ports turn.
+#[derive(Clone)]
+struct Stage {
     piano: dsp::Tines,
-    made: dsp::Tines,
-    silent: u32,
-    settled: bool,
-    out: Outs<2>,
+    own: Setup,
 }
 
-impl TinesNode {
-    fn new(t: &Tines, prep: Prepare) -> TinesNode {
-        let piano = dsp::Tines::new(prep.rate as f32, t.preset.setup, t.seed);
-        TinesNode {
-            own: t.preset.setup,
-            made: piano.clone(),
-            piano,
-            silent: 0,
-            settled: true,
-            out: Outs::new(),
-        }
-    }
+dsp::restore_fields!(Stage { piano, own });
 
+impl Stage {
     /// The row's own setting, turned as the ports are.
     fn setup(&self, cx: &Run<'_>) -> Setup {
         let at = |port: Port<Tines, Ratio>| cx.value(port).at(0);
@@ -226,88 +210,45 @@ impl TinesNode {
     }
 }
 
-/// A note's own bend, level (a factor) and brightness at frame `at`.
-fn shade(cx: &Run<'_>, occ: Occurrence, at: usize) -> (f32, f32, f32) {
-    (
-        cx.note_value(occ, Tines::PITCH).at(at),
-        super::gain(cx.note_value(occ, Tines::GAIN).at(at)),
-        cx.note_value(occ, Tines::TIMBRE).at(at),
-    )
-}
+impl Instrument for Stage {
+    type Hit = Keyed;
 
-impl Node for TinesNode {
-    fn reset(&mut self) {
-        self.piano.restore(&self.made);
-        (self.silent, self.settled) = (0, true);
+    fn turn(&mut self, cx: &Run<'_>) {
+        self.piano.set(self.setup(cx));
+        self.piano.pedal(cx.value(Tines::PEDAL).at(0));
     }
 
-    fn run(&mut self, cx: &mut Run<'_>) -> Activity {
-        let setup = self.setup(cx);
-        self.piano.set(setup);
-        self.piano.pedal(cx.value(Tines::PEDAL).at(0));
-        let n = cx.frames();
-        let events = cx.events();
-        let mut next = 0;
-        for i in 0..n {
-            while let Some(e) = events.get(next).filter(|e| e.at as usize <= i) {
-                next += 1;
-                match e.what {
-                    What::On { hit, velocity, .. } => {
-                        let Some(k) = cx.hit::<Keyed>(hit) else {
-                            continue;
-                        };
-                        let press = match k.touch {
-                            Touch::Staccato => Press::Staccato,
-                            Touch::Pedalled => Press::Ring,
-                            _ => Press::Note,
-                        };
-                        let hammer = cx.note_value(e.occ, Tines::HAMMER).at(i);
-                        let place = cx.note_value(e.occ, Tines::STRIKE).at(i);
-                        let with = (
-                            self.own.hammer * hammer,
-                            toward(self.own.strike, place, dsp::tines::PLACES),
-                        );
-                        let owner = Some(e.occ.0);
-                        if self.piano.play_with(press, k.pitch, velocity, owner, with) {
-                            self.piano.express_one(e.occ.0, shade(cx, e.occ, i));
-                            self.settled = false;
-                        }
-                    }
-                    What::Off => {
-                        // (Its values on its last frame are its release's.)
-                        self.piano.express_one(e.occ.0, shade(cx, e.occ, i));
-                        self.piano.let_go(e.occ.0);
-                    }
-                    What::Onset { .. } => {}
-                }
-            }
-            self.piano.express(|owner| shade(cx, Occurrence(owner), i));
-            let (l, r) = if self.settled {
-                (0.0, 0.0)
-            } else {
-                self.piano.run()
-            };
-            if !self.settled {
-                let quiet = self.piano.quiet() && l.abs() < SETTLE_LEVEL && r.abs() < SETTLE_LEVEL;
-                self.silent = if quiet {
-                    self.silent.saturating_add(1)
-                } else {
-                    0
-                };
-                if self.silent >= SETTLE_FRAMES {
-                    self.piano.restore(&self.made);
-                    self.piano.set(setup);
-                    (self.silent, self.settled) = (0, true);
-                }
-            }
-            self.out.put(0, i, l);
-            self.out.put(1, i, r);
-        }
-        self.out.send(cx);
-        if self.settled {
-            Activity::Dormant
-        } else {
-            Activity::Advance
-        }
+    fn strike(&mut self, cx: &Run<'_>, hit: &Keyed, on: On) {
+        let press = match hit.touch {
+            Touch::Staccato => Press::Staccato,
+            Touch::Pedalled => Press::Ring,
+            _ => Press::Note,
+        };
+        let at = |port: Port<Tines, Ratio>| cx.note_value(on.occ, port).at(on.at);
+        let with = (
+            self.own.hammer * at(Tines::HAMMER),
+            toward(self.own.strike, at(Tines::STRIKE), dsp::tines::PLACES),
+        );
+        let owner = Some(on.occ.0);
+        self.piano
+            .play_with(press, hit.pitch, on.velocity, owner, with);
+    }
+
+    fn release(&mut self, cx: &Run<'_>, occ: Occurrence, at: usize) {
+        self.piano.express_one(occ.0, shade::<Tines>(cx, occ, at));
+        self.piano.let_go(occ.0);
+    }
+
+    fn hold(&mut self, cx: &Run<'_>, at: usize) {
+        self.piano
+            .express(|owner| shade::<Tines>(cx, Occurrence(owner), at));
+    }
+
+    fn frame(&mut self) -> (f32, f32) {
+        self.piano.run()
+    }
+
+    fn silent(&self) -> bool {
+        self.piano.quiet()
     }
 }
