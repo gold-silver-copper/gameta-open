@@ -7,22 +7,16 @@ directly through the same output.
 
 ## Play a song
 
-Choose a genre (or **Any**) with **C**, then move with **Up/Down** and
-confirm with **Enter**. **G** cycles genres. **N** plays the next song,
-normally skipping repeated styles (or genres under **Any**). **Space**
-pauses or resumes, and **− / =** adjust master volume.
-**Tab / Shift+Tab** and **V** change the visual layout, **F11** toggles
-fullscreen, and **Esc** closes the picker or quits. The score, tracker,
-decks and scopes are read-only.
+**N** plays the next song, **Space** pauses or resumes, and **G** (or a click)
+chooses a genre or any. The screen is the song's own text, lit as it sounds.
 
 Use the displayed genre and song number (`--seed`) to reopen a song.
 Run from the workspace root and use fresh paths for offline artifacts:
 
 ```sh
-cargo run --release -p breakcore-a -- --genre any --seed 3
-cargo run --release -p breakcore-a -- --genre trap --seed 3 --score trap.txt
-cargo run --release -p breakcore-a -- --genre trap --seed 3 --export trap.wav --seconds 10
-cargo run --release -p breakcore-a -- --genre breakcore --seed 3 --screenshot radio.png --at 6
+cargo run --release -p vau -- --genre trap --seed 3
+cargo run --release -p vau -- --genre trap --seed 3 --export trap.wav --seconds 10
+cargo run --release -p vau -- --genre breakcore --seed 3 --screenshot page.png --bar 6
 ```
 
 For standalone instrument and mix studies, run

@@ -622,21 +622,23 @@ impl Tap {
     }
 }
 
-/// A player: what it played, where it stands and where it is walking to,
-/// and its paths to the two microphones (an image's two together, the
-/// direct path's first).
-#[derive(Clone, Debug)]
-struct Source {
-    ring: Ring<f32>,
-    at: V,
-    to: V,
-    taps: Vec<Tap>,
-    /// Samples of its paths' glide left, and whether it is still walking.
-    left: u32,
-    walking: bool,
-    /// Samples of silence it has played in a row: past the longest path
-    /// its ring holds nothing, and its paths are not read.
-    still: usize,
+crate::restored! {
+    /// A player: what it played, where it stands and where it is walking to,
+    /// and its paths to the two microphones (an image's two together, the
+    /// direct path's first).
+    #[derive(Clone, Debug)]
+    struct Source {
+        ring: Ring<f32>,
+        at: V,
+        to: V,
+        taps: Vec<Tap>,
+        /// Samples of its paths' glide left, and whether it is still walking.
+        left: u32,
+        walking: bool,
+        /// Samples of silence it has played in a row: past the longest path
+        /// its ring holds nothing, and its paths are not read.
+        still: usize,
+    }
 }
 
 impl Source {
@@ -749,26 +751,28 @@ impl Shelf {
     }
 }
 
-/// The room's tail: the late reverb, what it is fed by band, and what the
-/// two microphones make of its two sides.
-#[derive(Clone, Debug)]
-struct Late {
-    reverb: Reverb,
-    /// The level each band is sent in at, and their joining.
-    gain: [f32; BANDS],
-    feed: Join,
-    /// The left microphone hears one side of the reverb; the right hears
-    /// the other with its lows given way to the first's (as much of them
-    /// as `alike` says), so the two are as alike as a diffuse field is at
-    /// two places, and as loud.
-    alike: f32,
-    same: Pole,
-    other: Shelf,
-    /// What each microphone's pattern hears of a diffuse field.
-    level: [f32; 2],
-    /// The decay times it was set to (s), and when it begins (s).
-    decay: [f32; BANDS],
-    from: f32,
+crate::restored! {
+    /// The room's tail: the late reverb, what it is fed by band, and what the
+    /// two microphones make of its two sides.
+    #[derive(Clone, Debug)]
+    struct Late {
+        reverb: Reverb,
+        /// The level each band is sent in at, and their joining.
+        gain: [f32; BANDS],
+        feed: Join,
+        /// The left microphone hears one side of the reverb; the right hears
+        /// the other with its lows given way to the first's (as much of them
+        /// as `alike` says), so the two are as alike as a diffuse field is at
+        /// two places, and as loud.
+        alike: f32,
+        same: Pole,
+        other: Shelf,
+        /// What each microphone's pattern hears of a diffuse field.
+        level: [f32; 2],
+        /// The decay times it was set to (s), and when it begins (s).
+        decay: [f32; BANDS],
+        from: f32,
+    }
 }
 
 /// What the late reverb gives for a click, set to fall 60 dB in `decay`
@@ -922,41 +926,43 @@ impl Heard {
     }
 }
 
-/// A room with players at their places and a pair of microphones: one
-/// sample of each player in, the two microphones out.
-///
-/// Everything it needs is made with it (a ring a player, long enough for
-/// the longest path; the tail measured and set): running it allocates
-/// nothing. A player may be moved ([`Space::place`]): it walks there, and
-/// each of its paths glides to its new delay and level, so nothing clicks
-/// (and what it plays meanwhile is bent in pitch a little, as a moving
-/// player's is). A player silent for longer than the longest path costs
-/// nothing until it plays again. Fed silence long enough, every part of
-/// it is exactly zero and it rests until something is played.
-#[derive(Clone, Debug)]
-pub struct Space {
-    room: Room,
-    ears: [Ear; 2],
-    images: Vec<Image>,
-    sources: Vec<Source>,
-    lay: Lay,
-    /// Each microphone's direct sound and its reflections, joined from
-    /// their bands.
-    direct: [Join; 2],
-    early: [Join; 2],
-    late: Option<Late>,
-    /// Where in a step of walking it is, how much of the way a player
-    /// goes a step, and how far at most (m).
-    tick: u32,
-    walk: f32,
-    stride: f32,
-    /// Samples of silence taken in a row; past `span` (the longest path)
-    /// with every filter and the tail at zero, it rests.
-    still: usize,
-    span: usize,
-    resting: bool,
-    /// The frame the next sample is at.
-    now: u64,
+crate::restored! {
+    /// A room with players at their places and a pair of microphones: one
+    /// sample of each player in, the two microphones out.
+    ///
+    /// Everything it needs is made with it (a ring a player, long enough for
+    /// the longest path; the tail measured and set): running it allocates
+    /// nothing. A player may be moved ([`Space::place`]): it walks there, and
+    /// each of its paths glides to its new delay and level, so nothing clicks
+    /// (and what it plays meanwhile is bent in pitch a little, as a moving
+    /// player's is). A player silent for longer than the longest path costs
+    /// nothing until it plays again. Fed silence long enough, every part of
+    /// it is exactly zero and it rests until something is played.
+    #[derive(Clone, Debug)]
+    pub struct Space {
+        room: Room,
+        ears: [Ear; 2],
+        images: Vec<Image>,
+        sources: Vec<Source>,
+        lay: Lay,
+        /// Each microphone's direct sound and its reflections, joined from
+        /// their bands.
+        direct: [Join; 2],
+        early: [Join; 2],
+        late: Option<Late>,
+        /// Where in a step of walking it is, how much of the way a player
+        /// goes a step, and how far at most (m).
+        tick: u32,
+        walk: f32,
+        stride: f32,
+        /// Samples of silence taken in a row; past `span` (the longest path)
+        /// with every filter and the tail at zero, it rests.
+        still: usize,
+        span: usize,
+        resting: bool,
+        /// The frame the next sample is at.
+        now: u64,
+    }
 }
 
 impl Space {
@@ -1262,40 +1268,3 @@ impl Space {
 }
 
 crate::restore_copy!(Room, Ear, Image, Lay, Tap, Pole, Join, Shelf);
-crate::restore_fields!(Source {
-    ring,
-    at,
-    to,
-    taps,
-    left,
-    walking,
-    still
-});
-crate::restore_fields!(Late {
-    reverb,
-    gain,
-    feed,
-    alike,
-    same,
-    other,
-    level,
-    decay,
-    from
-});
-crate::restore_fields!(Space {
-    room,
-    ears,
-    images,
-    sources,
-    lay,
-    direct,
-    early,
-    late,
-    tick,
-    walk,
-    stride,
-    still,
-    span,
-    resting,
-    now
-});
