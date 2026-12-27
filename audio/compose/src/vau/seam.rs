@@ -6,12 +6,12 @@
 //!   (The words here only say where music goes. What it is, a page's seams
 //! write themselves, from the two scenes they join: `songs/seams.vau`.)
 
-use super::eval::{Eval, Here, R, Value, changed, refused};
+use super::eval::{Blame, Eval, Here, R, Value, changed};
 use super::ground::{Chord, Ground, nearest};
 use super::hands::staying;
 use super::music::{Event, Joint, Music, Pull, Swing, What};
 use super::play::Instrument;
-use super::prims::{bars, before_the_end};
+use super::prims::{bars, before_the_end, leading};
 use super::read::Node;
 use crate::pattern::time::{Q, Refused};
 use crate::pattern::tower::genre::Sound;
@@ -77,9 +77,8 @@ fn glanced(ev: &mut Eval, call: &Node, lines: &[Node], here: &Here) -> R<Music> 
 }
 
 fn beats<'a>(ev: &mut Eval, call: &Node, x: &'a [Node], here: &Here) -> R<(Q, &'a [Node])> {
-    let [n, rest @ ..] = x else {
-        return call.fault(format!("({} beats ...)", call.head().unwrap_or("this")));
-    };
+    let said = format!("({} beats ...)", call.head().unwrap_or("this"));
+    let ([n], rest) = leading(call, x, &said)?;
     let q = ev.num(n, here)?;
     if q <= Q::ZERO || q > Q::bars(16) {
         return n.fault("a seam is from a moment to sixteen beats long");
@@ -129,7 +128,7 @@ pub(super) fn leading_in(
         }
         Ok(out)
     };
-    let out = of(ev).map_err(|e| refused(call, e))?;
+    let out = of(ev).blame(call)?;
     Ok(Value::Music(Rc::new(out)))
 }
 
@@ -137,7 +136,7 @@ pub(super) fn leading_in(
 /// as loud as the one that ends.
 pub(super) fn overhanging(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
     let (len, lines) = beats(ev, call, x, here)?;
-    let len = after_the_line(ev, len).map_err(|e| refused(call, e))?;
+    let len = after_the_line(ev, len).blame(call)?;
     let m = glanced(ev, call, lines, &changed(here, |w| w.bars = len))?;
     let of = || -> Result<Music, Refused> {
         let mut out = m.slice(Q::ZERO, len)?;
@@ -149,7 +148,7 @@ pub(super) fn overhanging(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -
         out.len = Default::default();
         Ok(out)
     };
-    Ok(Value::Music(Rc::new(of().map_err(|e| refused(call, e))?)))
+    Ok(Value::Music(Rc::new(of().blame(call)?)))
 }
 
 fn players(ev: &Eval, names: &[Node]) -> R<Vec<Rc<str>>> {
@@ -193,7 +192,7 @@ pub(super) fn held_over(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> 
         let named = players(ev, std::slice::from_ref(name))?;
         all.extend(named.into_iter().map(|p| (p, follows)));
     }
-    let len = after_the_line(ev, len).map_err(|e| refused(call, e))?;
+    let len = after_the_line(ev, len).blame(call)?;
     let mut out = Music::default();
     let over = What::Over(all.into(), swings.into());
     out.events.push(mark(call, None, Q::ZERO, len, over));
@@ -223,8 +222,8 @@ pub(super) fn only_left(
         let others = ev.song.players.iter().map(|p| p.name.clone());
         What::Out(others.filter(|p| !left.contains(p)).collect())
     };
-    let back = before_the_end(ev, len).map_err(|e| refused(call, e))?;
-    let from = Q::ZERO.minus(back).map_err(|e| refused(call, e))?;
+    let back = before_the_end(ev, len).blame(call)?;
+    let from = Q::ZERO.minus(back).blame(call)?;
     let mut out = Music::default();
     out.events.push(mark(call, None, from, back, what));
     Ok(Value::Music(Rc::new(out)))
@@ -262,10 +261,8 @@ pub(super) fn only_for(
     here: &Here,
     how: Taken,
 ) -> R<Value> {
-    let [m, who @ ..] = x else {
-        let word = call.head().unwrap_or("only-for");
-        return call.fault(format!("({word} music player...)"));
-    };
+    let said = format!("({} music player...)", call.head().unwrap_or("only-for"));
+    let ([m], who) = leading(call, x, &said)?;
     let who = players(ev, who)?;
     let mut m = ev.music(m, here)?;
     let theirs = |e: &Event| e.part.as_ref().is_some_and(|p| who.contains(p));
@@ -318,7 +315,7 @@ pub(super) fn first_stroke(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) 
     let mut out = Music::rest(here.world.bars);
     for e in m.events.iter().filter(|e| e.at <= HAIR) {
         let len = match e.what {
-            What::Note { .. } => here.world.bars.minus(e.at).map_err(|x| refused(call, x))?,
+            What::Note { .. } => here.world.bars.minus(e.at).blame(call)?,
             _ => e.len,
         };
         out.events.push(Event { len, ..e.clone() });

@@ -203,24 +203,6 @@ effect!(
     PRESENCE: Ratio, MASTER: Ratio, LEVEL: Gain
 );
 effect!(
-    /// A guitar amp into its cab on each side (a double-tracked guitar's two
-    /// takes, each through its own), one table for both.
-    pub StereoRig = dsp::Stereo<dsp::Rig>, Effect,
-    |r| dsp::Stereo::new(|| dsp::Series(dsp::Amp::new(r), dsp::Cab::new(r)));
-    GAIN: Ratio = dsp::Stereo::both(dsp::Rig::first(dsp::Amp::GAIN)),
-    TIGHT: Ratio = dsp::Stereo::both(dsp::Rig::first(dsp::Amp::TIGHT)),
-    BOOST: Db = dsp::Stereo::both(dsp::Rig::first(dsp::Amp::BOOST)),
-    BASS: Ratio = dsp::Stereo::both(dsp::Rig::first(dsp::Amp::BASS)),
-    MID: Ratio = dsp::Stereo::both(dsp::Rig::first(dsp::Amp::MID)),
-    TREBLE: Ratio = dsp::Stereo::both(dsp::Rig::first(dsp::Amp::TREBLE)),
-    PRESENCE: Ratio = dsp::Stereo::both(dsp::Rig::first(dsp::Amp::PRESENCE)),
-    MASTER: Ratio = dsp::Stereo::both(dsp::Rig::first(dsp::Amp::MASTER)),
-    LEVEL: Gain = dsp::Stereo::both(dsp::Rig::first(dsp::Amp::LEVEL)),
-    MIC: Ratio = dsp::Stereo::both(dsp::Rig::second(dsp::Cab::MIC)),
-    CONE: Ratio = dsp::Stereo::both(dsp::Rig::second(dsp::Cab::CONE)),
-    LOW: Hz = dsp::Stereo::both(dsp::Rig::second(dsp::Cab::LOW))
-);
-effect!(
     /// A guitar amp into its cab.
     pub Rig = dsp::Rig, Effect, |r| dsp::Series(dsp::Amp::new(r), dsp::Cab::new(r));
     GAIN: Ratio = dsp::Rig::first(dsp::Amp::GAIN),

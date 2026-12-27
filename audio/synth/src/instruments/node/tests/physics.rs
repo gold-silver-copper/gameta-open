@@ -600,7 +600,7 @@ fn a_tongued_takeover_leaves_one_driven_tube() {
         Woodwind::new(blown::CLARINET),
         |pitch| Blow {
             pitch,
-            breath: dsp::Blowing::Long,
+            breath: dsp::Breath::Long,
         },
         "clarinet",
     );

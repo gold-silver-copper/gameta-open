@@ -6,6 +6,7 @@
 
 mod basics;
 mod bass808;
+mod blown;
 mod brass;
 mod cello;
 mod clavinet;
@@ -322,7 +323,6 @@ fn no_block_allocates_while_it_processes() {
     let mut guitar = Guitar::for_node(
         r,
         GuitarPatch {
-            octave: 0.5,
             vibrato: (5.0, 0.3),
             glide: 0.05,
             ..GuitarPatch::RHYTHM
@@ -482,22 +482,21 @@ fn no_block_allocates_while_it_processes() {
                     firm: 1.0,
                 };
                 pluck = crate::cello::Pluck::new(2.0);
-                let breath = [Breath::Long, Breath::Slur, Breath::Rip, Breath::Fall];
+                let breath = [Breath::Long, Breath::Slur];
                 brass.play(
-                    breath[key as usize % 4],
+                    breath[key as usize % 2],
                     110.0 * (1.0 + key as f32),
                     0.7,
                     2500,
                 );
-                let blowing = [Blowing::Long, Blowing::Slur, Blowing::Cut, Blowing::Flutter];
                 reed.play(
-                    blowing[key as usize % 4],
+                    breath[key as usize % 2],
                     262.0 * (1.0 + 0.2 * key as f32),
                     0.7,
                     2500,
                 );
                 jet.play(
-                    blowing[key as usize % 4],
+                    breath[key as usize % 2],
                     440.0 * (1.0 + 0.3 * key as f32),
                     0.7,
                     2500,

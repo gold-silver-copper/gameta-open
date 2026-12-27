@@ -30,13 +30,9 @@
   (step '(seq ,@(each k n '(through ,(* long (/ (- k 1) n)) ,(* long (/ k n)) ,(played '(take ,long (nearer ,(- 1 (/ (- k 1) n)) ,m)) here)))) here))
 (op half-time ('m) here
   (stretch 2 (eval m (under here (bars (/ (the bars here) 2))))))
-(op double-time ('m) here
-  (stretch 1/2 (eval m (under here (bars (* (the bars here) 2))))))
 ; ---- Phrases, read before they are played ----
 ; All of it but its end.
 (op tease ('m) here (step (but-last (source m here)) here))
-; A different one each time round.
-(op turns ('...ms) here (eval (nth ms (+ 1 (the pass here))) here))
 ; A section said again with some of its lines changed.
 (op vary ('base '...lines) here (step (override (source base here) lines) here))
 ; Two bars said, then answered upside down from further off; and the next
@@ -70,10 +66,6 @@
 (op ring (k 'take) here
   (become '(ring ,(+ k 4) ,take))
   (step '(chop ,take ,(changes k 4)) here))
-; The infinity series, on from where it was: it holds itself at every speed.
-(op dream (n beats) here
-  (become '(dream ,(+ n (/ 16 beats)) ,beats))
-  (step (infinity n (/ 16 beats) beats) here))
 ; A cellular automaton strikes it: four generations, then the next four.
 (op alive (rule from 'm) here
   (become '(alive ,rule ,(+ from 7) ,m))
@@ -106,7 +98,6 @@
 (op again (size 'm) here (step '(loop (take ,size ,(played m here))) here))
 (op stutter (n 'm) here (step '(again ,(/ (the bars here) n) ,(played m here)) here))
 (op threes ('m) here (step '(again 3/16 ,(played m here)) here))
-(op cycle ('m) here (step '(again 1/4 ,(played m here)) here))
 ; An eighth of it on every eighth, a sixteenth further in each time.
 (op staircase ('m) here
   (step '(for k ,(floor (* 8 (the bars here))) (take 1/8 (skip (* (- k 1) 1/16) ,(played m here)))) here))
@@ -125,7 +116,6 @@
 (op roll (strokes ratio climb 'm) here
   (step '(for k ,strokes
            (take (shrinking k ,strokes ,ratio) (transpose (* ,climb (- k 1)) ,(played m here)))) here))
-(op power (x n) here (if (< n 1) 1 (* x (power x (- n 1)))))
 ; ---- A hand on it ----
 ; A hand puts the head down once: `(by-hand 0 2 0 -2 0 m)` is its speed as it
 ; goes, `(slide 0 -12 m)` its pitch, over all these bars.
@@ -139,8 +129,6 @@
 ; Falling so far (below nothing), and falling into its own pitch from there.
 (op dive (semis 'm) here (slide 0 semis (take (the bars here) (eval m here))))
 (op swoop (semis 'm) here (slide semis 0 (take (the bars here) (eval m here))))
-; Down and up again.
-(op dip (semis 'm) here (slide 0 semis 0 (take (the bars here) (eval m here))))
 ; Hung in the air as dust, and as a tone.
 (op dust ('m) here (grains 30 45 60 (stretch 4 (take (/ (the bars here) 4) (eval m here)))))
 (op freeze ('m) here (grains 90 80 4 (stretch 16 (take (/ (the bars here) 16) (eval m here)))))

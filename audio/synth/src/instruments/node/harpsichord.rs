@@ -102,7 +102,7 @@ impl Listed for Harpsichord {
 impl Instrument for dsp::Harpsichord {
     type Hit = Keyed;
 
-    fn key(hit: &Self::Hit) -> Option<i32> {
+    fn key(&self, hit: &Self::Hit) -> Option<i32> {
         Some(hit.pitch.round() as i32)
     }
 

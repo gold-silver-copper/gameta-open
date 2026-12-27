@@ -363,7 +363,6 @@ fn a_tape_slowed_sinks_and_an_edit_of_any_kind_can_be_played() {
     for how in [
         "(stutter 5)",
         "threes",
-        "cycle",
         "staircase",
         "backwards",
         "(gate 4 1/3)",
@@ -422,7 +421,6 @@ fn the_page_shows_each_edit_rewriting_itself() {
         ("(again ", "(again 1/32 amen)"),
         ("(stutter ", "(stutter 8 amen)"),
         ("(threes ", "(threes amen)"),
-        ("(cycle ", "(cycle amen)"),
         ("(staircase ", "(within 1 (staircase amen))"),
         ("(gate ", "(gate 16 1/2 amen)"),
         ("(swap ", "(swap 1 2 (reel 90 0.5 b) amen)"),

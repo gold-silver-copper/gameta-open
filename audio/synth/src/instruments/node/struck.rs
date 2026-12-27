@@ -563,7 +563,7 @@ impl Instrument for Bank {
     }
 
     /// (Its bar: struck again, the same bar takes the mallet.)
-    fn key(hit: &Struck) -> Option<i32> {
+    fn key(&self, hit: &Struck) -> Option<i32> {
         Some(hit.pitch.round() as i32)
     }
 
