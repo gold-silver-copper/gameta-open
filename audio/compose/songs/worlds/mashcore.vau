@@ -102,13 +102,13 @@
 ; The tune on the riding bass. (In the first the flight of stairs is heard plainly.)
 (op mashcore-ride (first-time stairs turn) here
   '(s ,@(if first-time '(e) '(e (rewrite theme ,(mashcore-turned)) (rewrite way (chorded-anew theme ,turn))))
-      (rewrite scene as-written (so 8 quiet ,(warm-about 0.54))
-        ,@(a-gap (if first-time (if stairs '(e (at 4 (rewrite break (stairs-at 4 staircase)))) '(e)) '(e (at 5 (rewrite organ turned-round))))))
+      (rewrite scene as-written (so 8 quiet ,(warm-about 0.48))
+        ,@(a-gap 1 (if first-time (if stairs '(e (at 4 (rewrite break (stairs-at 4 staircase)))) '(e)) '(e (at 5 (rewrite organ turned-round))))))
       scene))
 (op mashcore-climb (closer long) here
   '(s ,@(if closer '(e (rewrite climb tighter)) '(e))
       (rewrite scene as-written (so ,long rise ,(warm-about 0.63)) (but lead)
-        (given (drums climb) (pad (loop (pulse "X..x..X..x..X..." (low way))))) ,@(a-gap '(e)))
+        (given (drums climb) (pad (loop (pulse "X..x..X..x..X..." (low way))))) ,@(a-gap 1 '(e)))
       scene))
 ; Drop `d` lands on the break as the last one left it, all its cuts a bar on; or
 ; on a copy of it at half its speed, where there is a kick of its own under it.
@@ -141,10 +141,10 @@
 ; The two stills: hardly a drum, and the organ far off; and the bones of the tune.
 (op mashcore-bones (turn) here
   '(s (rewrite theme bare) (rewrite way (chorded-anew theme ,turn))
-      (rewrite hush (so 8 still ,(warm-about 0.35)) (but keys) (given (drums (enters 8 (loop rush))) (pad (loop (low way))) (lead (far (loop (free theme)))))) hush))
+      (rewrite hush (so 8 still ,(warm-about 0.27)) (but keys) (given (drums (enters 8 (loop rush))) (pad (loop (low way))) (lead (far (loop (free theme)))))) hush))
 (op mashcore-bridge (turn) here
   '(s (rewrite theme (back-to motif) ,(mashcore-journey)) (rewrite way (chorded-anew theme ,turn))
-      (rewrite scene as-written (so 8 quiet ,(warm-about 0.5)) (given ,(mashcore-whole)) (doing (at 5 (rewrite organ turned-round)))) scene))
+      (rewrite scene as-written (so 8 quiet ,(warm-about 0.42)) (given ,(mashcore-whole)) (doing (at 5 (rewrite organ turned-round)))) scene))
 ; Home: the first break by turns with what it has become, and then whole, over it;
 ; and whoever held the chords sings the tune too.
 (op mashcore-finale (odd stairs turn long) here
@@ -229,7 +229,7 @@
     ; The scenes of this song.
     (phrase scene (section 8 quiet 0.52 (over way) (drums (loop break)) (bass (with-stairs break (loop deep))) (lead (dark 0.3 (loop (free singing)))) (keys (dark 0.3 (loop organ)))))
     (phrase blitz (section 8 full 0.8 (over way) (drums (loop break)) (bass (with-stairs break (loop deep))) (kick (loop stomps)) (lead (dark 0.3 (loop (free singing)))) (keys stabs)))
-    (phrase hush (section 8 still 0.33 (over way) (drums (seq (take 7 (loop air)) (take 1 rush))) (bass (loop (roots (low (low (low way)))))) (keys (far (loop organ)))))
+    (phrase hush (section 8 still 0.26 (over way) (drums (seq (take 7 (loop air)) (take 1 rush))) (bass (loop (roots (low (low (low way)))))) (keys (far (loop organ)))))
     (song ,(a-name)
       ,@(scene-setting bpm meter (between 50 57) (a-key) (a-band bpm))
       ,@begins

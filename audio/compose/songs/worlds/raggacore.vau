@@ -112,10 +112,10 @@
 (op raggacore-walk (d turn) here
   '(s ,@(if d '(e (rewrite theme as-written ,(raggacore-version (* 2 d))) ,(raggacore-chords turn)) '(e))
       (rewrite walk as-written (so 8 quiet ,(warm-about 0.54))
-        ,@(a-gap (if d '(e (at 5 (rewrite chops as-written chops-doubled))) '(e (at 5 (rewrite chops turned-round)))))) walk))
+        ,@(a-gap 2 (if d '(e (at 5 (rewrite chops as-written chops-doubled))) '(e (at 5 (rewrite chops turned-round)))))) walk))
 (op raggacore-climb (closer) here
   '(s ,@(if closer '(e (rewrite climb tighter)) '(e))
-      (rewrite walk as-written (so 4 rise ,(warm-about 0.63)) (but lead) (given (drums climb)) ,@(a-gap '(e))) walk))
+      (rewrite walk as-written (so 4 rise ,(warm-about 0.63)) (but lead) (given (drums climb)) ,@(a-gap 2 '(e))) walk))
 ; Drop `d`: the riddim whole; or a clash, with no skank, where the bass drops its
 ; own line and reads the feet of the break. Who toasts comes in with its second
 ; half, on a version of the toast, and the horns with him; and the first half runs
@@ -151,54 +151,36 @@
       (rewrite walk as-written (so 8 quiet ,(warm-about 0.5)) (but keys) (given (pad (loop (low way))))
         (doing (at 5 (rewrite beat half-timed)) (at 8 (rewrite beat as-written)))) walk))
 ; Home: the first break by turns with what it has become; and then the riddim whole
-; over it, everybody in it (or, where the end is loud, that is what comes).
-(op raggacore-finale (d turn dead-stop) here
+; over it, everybody in it.
+(op raggacore-finale (d turn) here
   (let there-too (if (mod d 2) 4 3))
   (let near-the-end (if (mod d 2) 6 5))
   '(s (rewrite theme as-written) (rewrite way (riddim-chords theme ,turn))
       (rewrite riddim as-written (so 8 full 0.95) (but answer) (given (drums (by-turns first-break break)) (bass stepping))
         (doing (at ,there-too (rewrite break (cut-half ,there-too (roll 4 0.8 1)))) (at 5 (rewrite chops as-written)))) riddim
-      ,@(if dead-stop '(s) '(s
-        (rewrite riddim as-written (so 8 full 0.99) (given (drums (loop first-break)) (deck (only-cut break)) (pad (loop (low way))))
-          (doing (rewrite reply (horns-answering theme way ,(+ 1 (mod (+ d 1) 4)))) (at ,near-the-end (rewrite break (cut-half ,near-the-end (roll 3 0.8 0)))))) riddim))))
+      (rewrite riddim as-written (so 8 full 0.99) (given (drums (loop first-break)) (deck (only-cut break)) (pad (loop (low way))))
+          (doing (rewrite reply (horns-answering theme way ,(+ 1 (mod (+ d 1) 4)))) (at ,near-the-end (rewrite break (cut-half ,near-the-end (roll 3 0.8 0)))))) riddim))
 ; Everybody goes as the tape runs down, or without the drums.
 (op raggacore-goes () here
   '(s (rewrite walk as-written (so 8 close ,(warm-about 0.35))
         ,(pick '(given (drums (scene-stops (loop first-break)))) '(given (drums (scene-stops (loop first-break)))) '(but drums))
         (doing (at 5 (rewrite chops chops-thinned))) all-leave) walk))
-; One song in three does not go away. Its last drop is its end: the riddim with
-; everybody in it over its first break, seven bars; then one stroke of them all, at
-; home, the skank with it; and over that the toast and what is held ring for two.
-(op raggacore-stops-dead (toasts) here
-  (let till-then (vau (what blow) there '(seq (take 7 (loop ,what)) ,blow)))
-  (let sung (nth (nth toasts 1) 1))
-  (let shout (if (is (called sung) 'low) '(dynamics ((0 0) (2 -10)) (low (free (tune (8 8))))) '(dynamics ((0 0) (2 -10)) (free (tune (8 8))))))
-  '(p (rewrite riddim as-written (so 9 close ,(pick 0.97 0.98 0.99))
-        (given (over (seq (take 7 way) (chords (1 2)))) (drums ,(till-then 'first-break '(grid (kick "X---------------") (snare "X---------------") (crash "X---------------"))))
-          (bass ,(till-then 'deep '(low (low (low (free last-blow))))))
-          (keys ,(till-then 'skank '(seq (low (chords (1 1/4))) (rest 3))))
-          (lead ,(till-then sung shout))
-          (answer ,(till-then '(low (free reply)) '(low (free last-blow))))
-          (pad ,(till-then '(low way) '(low (chords (1 2))))))
-        (doing (rewrite reply (anew (horns-answering theme way 1) (horns-answering theme way 2) (horns-answering theme way 3) (horns-answering theme way 4)))
-          (at 5 (rewrite chops as-written chops-doubled))))
-      riddim))
 (op a-band (bpm who) here
   (let side (pick 1 -1))
+  (let at-keys (hire 'clean 'tonewheels 'epiano 'clean-keys 'worn-keys))
   '(players
     (drums ,(pick 'tight-kit 'kit) (level 6) ,(some-skins) ,(some-mics) (room ,(between -22 -12)))
     (bass ,(hire 'long-808 '808-bass 'double-bass) (level ,(between 5 6)) (room ,(between -24 -18)))
     (deck tape-deck (level 0) (room ,(between -14 -8)))
     (lead ,(hire who) (level 4) (pan ,(pick 0 0.1 -0.1)) (room ,(between -14 -8)) (echo ,(between -16 -10)))
     (answer ,(hire 'trombone 'horn 'tonewheels) (level 1) (pan ,(* side 0.2)) (room -8) (echo -14))
-    (keys ,(hire 'clean 'tonewheels 'epiano 'clean-keys 'worn-keys) (level 3) (pan ,(* side -0.2)) (room -12) (echo -14))
+    (keys ,at-keys ,@(if (is at-keys 'clean) '(l (bright -0.6)) '(l)) (level 3) (pan ,(* side -0.2)) (room -12) (echo -14))
     (pad ,(hire 'pipe-pad 'pad 'dark-pads 'air-pads 'cello) (level ,(between -3 0)) (pan ,(* side 0.4)) (room -8))))
 (op whole-song () here
   (let bpm (a-tempo))
   (let the-tune (raggacore-toast))
   (let turn (between 0 2))
   (let first (pick 0 1 2 3 4))
-  (let dead-stop (pick 1 0 0))
   ; (In one song in eight there is a deejay, and not in every key. Only a trumpet
   ; has the tune where it is written; the others an octave lower.)
   (let who (pick 'deejay 'trumpet 'horn 'trombone 'trumpet 'horn 'trumpet 'trombone))
@@ -206,7 +188,7 @@
   (let drawn-key (if (is who 'deejay) (pick 'f# 'g 'f) (pick 'f# 'e 'g 'a 'b 'f)))
   (let tonic (if (* (is who 'trumpet) (is drawn-key 'b)) 'a drawn-key))
   (let said-low (- 1 (is who 'trumpet)))
-  (let toasts (if said-low '(lead (loop (low (dark 0.25 (free theme))))) '(lead (loop (dark 0.25 (free theme))))))
+  (let toasts (if said-low '(lead (loop (low (free theme)))) '(lead (loop (free theme)))))
   ; The riddim, dub, a clash, dub again; and home. (Never three drops on end.)
   (let ways-in (pick 1 2 3 4))
   (let how (if (= ways-in 3) 'cold (if (= ways-in 2) (pick 'dub 'cold) (pick 'alone 'dub 'cold))))
@@ -232,7 +214,6 @@
     (phrase way ,(eval '(riddim-chords ,the-tune ,turn 0) here))
     (phrase theme ,the-tune)
     (phrase reply (tune (- 4)))
-    ,@(if dead-stop '(p (phrase last-blow (tune (1 1) (- 3)))) '(p))
     (phrase chops (join ,@(pick '(c "--X-" "--x-" "--X-" "--xx") '(c "--x-" "--X-" "----" "--X-") '(c "--X-" "--xx" "--X-" "--x-") '(c "--X-" "----" "--x-" "--X-") '(c "----" "--X-" "--x-" "--X-"))))
     (phrase skank (pulse chops way))
     (phrase deep (pulse ,(pick "X-----x---x-----|X-----------x-x-" "X---------x-x---|X-----x---x-----" "X-----x-x-------|X---------x---x-" "X--x------x-----|X-----x-----x---") (bottom (low (low (low way))))))
@@ -254,5 +235,5 @@
       ,@(scene-setting bpm 1 (between 52 58) '(key ,tonic ,(pick 'minor 'dorian 'minor 'hijaz 'dorian)) (a-band bpm who))
       ,@begins
       ,@middle
-      ,@(raggacore-finale (if (= k 1) 3 4) turn dead-stop)
-      ,@(if dead-stop (raggacore-stops-dead toasts) (raggacore-goes)))))
+      ,@(raggacore-finale (if (= k 1) 3 4) turn)
+      ,@(raggacore-goes))))

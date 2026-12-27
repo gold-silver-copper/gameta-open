@@ -72,10 +72,6 @@
 (op melodic-leaning ('what turn m) here
   (chd-twice (item-by-item (vau (b k all) there '(tune (,(called (nth b 1)) 4))) (written-out what here)) turn 1))
 ; ---- Who can play it where ----
-; A music box has the tune an octave higher where that is not shrill: in E and F.
-; (No glockenspiel sings it: it has no two octaves but the ones that squeak.)
-(op melodic-seat (who tonic m) here
-  (if (* (is who 'music-box) (+ (is tonic 'e) (is tonic 'f))) '(high ,m) m))
 ; The hands at the keys: a bar's chord with its seventh, turned over so that all
 ; of it lies in the seven steps below the tune. (Said an octave down.)
 (op melodic-hands ('chords-of) here
@@ -91,20 +87,19 @@
 ; under the first note of the scale and under its `half-up`th. What only passes may
 ; pass. The keys have it all an octave down, and there it is sweet. The tune may be
 ; sung so many steps over what is written: seven, by a music box.)
-(op melodic-held ('sung-by 'chords-of half-up steps-over) here
-  (melodic-voices (written-out sung-by here) (source chords-of here) half-up steps-over 4 here))
+(op melodic-held ('sung-by 'chords-of half-up) here
+  (melodic-voices (written-out sung-by here) (source chords-of here) half-up 4 here))
 ; The same where pad and tune are nearly alone: for what is left out the root is
 ; there once more, an octave under it all.
-(op melodic-held-alone ('sung-by 'chords-of half-up steps-over) here
-  (melodic-voices (written-out sung-by here) (source chords-of here) half-up steps-over 5 here))
-(op melodic-steps-over (sung) here (if (is sung '(high (free theme))) 7 0))
-(op melodic-voices (tune-is all half-up steps-over many there) here
-  (eval '(par ,@(each v many '(free (tune ,@(each i (count all) (melodic-voice (nth all i) (written-out (nth tune-is i) there) v half-up steps-over)))))) there))
-(op melodic-voice (chord bar v half-up steps-over) here
+(op melodic-held-alone ('sung-by 'chords-of half-up) here
+  (melodic-voices (written-out sung-by here) (source chords-of here) half-up 5 here))
+(op melodic-voices (tune-is all half-up many there) here
+  (eval '(par ,@(each v many '(free (tune ,@(each i (count all) (melodic-voice (nth all i) (written-out (nth tune-is i) there) v half-up)))))) there))
+(op melodic-voice (chord bar v half-up) here
   (let root (eval (called chord) here))
   (let long (* 4 (eval (nth chord 1) here)))
-  (let no-fifth (melodic-rubs (- root 3 steps-over) 0 bar 1 0 half-up))
-  (let no-seventh (if (< (count chord) 2) 1 (melodic-rubs (- root 1 steps-over) 1 bar 1 0 half-up)))
+  (let no-fifth (melodic-rubs (- root 3) 0 bar 1 0 half-up))
+  (let no-seventh (if (< (count chord) 2) 1 (melodic-rubs (- root 1) 1 bar 1 0 half-up)))
   (if (= v 5) (if (+ no-fifth (* no-seventh (< 1 (count chord)))) '(,(- root 7) ,long) '(- ,long))
     (if (+ (* (= v 3) no-fifth) (* (= v 4) no-seventh)) '(- ,long) '(,(+ root (* 2 (- v 1))) ,long))))
 ; Whether that note rubs against one of a bar's, from its `k`th on, `from` beats in.
@@ -155,17 +150,17 @@
     (reel 152 0.2 (drums (grid (kick "X---x---x-------") (snare "--------X-------|----X---X-xx----") (ride "x-xxx-xxx-xx----"))))) way-round))
 ; ---- Scenes: each is what one of three is told to be, and then it is said ----
 ; The tune alone, or with the keys, or over what is held.
-(op melodic-opens (long sung glow-alone) here
+(op melodic-opens (long glow-alone) here
   '(s (rewrite scene (so ,long open ,(warm-about 0.34))
         ,@(pick '(l (but drums keys bass)) '(l (but drums bass)) '(l (but drums keys bass) (given ,glow-alone)))) scene))
 ; The tune on the break; the first time as it is, and the keys learn its rhythm.
 (op melodic-ride (first-time long turn three) here
   '(s ,@(if first-time '(e) '(e (rewrite theme ,(melodic-varied (between 1 3) three)) ,(melodic-chords turn three)))
       (rewrite scene as-written (so ,long quiet ,(warm-about 0.54))
-        ,@(a-gap '(e (at 5 (rewrite comp ,(if first-time '(struck-like theme) (if three '(melodic-waltz-hands ,turn) '(anew fuller turned-round emptier)))))))) scene))
+        ,@(a-gap 2 '(e (at 5 (rewrite comp ,(if first-time '(struck-like theme) (if three '(melodic-waltz-hands ,turn) '(anew fuller turned-round emptier)))))))) scene))
 (op melodic-climb (closer) here
   '(s ,@(if closer '(e (rewrite climb tighter)) '(e))
-      (rewrite scene as-written (so 4 rise ,(warm-about (if closer 0.68 0.6))) (but lead keys) (given (drums climb) (pad (build 4 (loop (low way))))) ,@(a-gap '(e))) scene))
+      (rewrite scene as-written (so 4 rise ,(warm-about (if closer 0.68 0.6))) (but lead keys) (given (drums climb) (pad (build 4 (loop (low way))))) ,@(a-gap 2 '(e))) scene))
 ; Drop `d`: over a break at half its pace, or the cut one; and if it is long the
 ; tune is varied in its second half, and another mallet answers it.
 (op melodic-drop (d half long turn first three answers) here
@@ -190,7 +185,7 @@
   '(s (rewrite theme bare) (rewrite scene as-written (so ,long still ,(warm-about 0.35)) (but drums keys bass) (given ,glow-alone)) scene))
 (op melodic-bridge (long turn three glow) here
   '(s (rewrite theme (back-to motif) ,(melodic-journey)) ,(melodic-chords turn three)
-      (rewrite scene as-written (so ,long quiet ,(warm-about 0.5)) (but keys) (given ,glow)) scene))
+      (rewrite scene as-written (so ,long quiet ,(warm-about 0.42)) (but keys) (given ,glow)) scene))
 ; Home. `cast` is who has the tune before everybody has it: the first mallet and
 ; one against it, the second, or the keys an octave down.
 (op melodic-finale (cast odd turn three spins long answers) here
@@ -236,9 +231,9 @@
   (let bpm (a-tempo))
   (let key-of (a-key))
   (let tonic (nth key-of 1))
-  (let lead-is (hire 'vibes 'marimba 'music-box))
+  ; (A music box has no notes as low as these keys ask; an octave up it squeaks.)
+  (let lead-is (if (+ (is tonic 'e) (is tonic 'f)) (hire 'vibes 'marimba) (hire 'vibes 'marimba 'music-box)))
   (let keys-is (hire 'epiano 'clean-keys 'grand 'harpsichord))
-  (let sung (melodic-seat lead-is tonic '(free theme)))
   (let three (= (between 1 6) 1))
   ; (In lydian the fifth has such a seventh, and else the fourth.)
   (let half-up (if (is (nth key-of 2) 'lydian) 5 4))
@@ -251,11 +246,10 @@
   ; viola has no octave under what it holds; and with a music box the other mallet
   ; is always an octave under it.)
   (let the-band (a-band bpm lead-is keys-is))
-  (let steps-over (melodic-steps-over sung))
-  (let held-so '(melodic-held theme way ,half-up ,steps-over))
+  (let held-so '(melodic-held theme way ,half-up))
   (let glow '(pad (loop (low ,held-so))))
-  (let glow-alone '(pad (loop (low ,(if (is (nth (nth the-band (count the-band)) 1) 'viola) held-so '(melodic-held-alone theme way ,half-up ,steps-over))))))
-  (let answers (vau (m) there (if steps-over '(second (loop ,m)) '(second (loop (low ,m))))))
+  (let glow-alone '(pad (loop (low ,(if (is (nth (nth the-band (count the-band)) 1) 'viola) held-so '(melodic-held-alone theme way ,half-up))))))
+  (let answers (vau (m) there '(second (loop (low ,m)))))
   ; (Three beats are soon over: a waltz has all of it for longer.)
   (let walks (if three 16 8))
   (let half (pick 0 1))
@@ -267,15 +261,15 @@
   (let up (melodic-climb 0))
   (let air-is (melodic-air turn three))
   (let valley '(v ,@(melodic-bridge 8 turn three glow) ,@(melodic-bones (pick 4 8) glow-alone) ,@(melodic-climb 1)))
-  (let begins (melodic-opens (if three 8 (pick 4 8)) sung glow-alone))
+  (let begins (melodic-opens (if three 8 (pick 4 8)) glow-alone))
   (let k (pick 1 2 3 4 5 6))
   (let middle (nth '(ways
-    (s ,@(ride 1) ,@(drop 1 8) ,@(ride 0) ,@(drop 2 16) ,@valley)
-    (s ,@(ride 1) ,@up ,@(drop 1 8) ,@(ride 0) ,@(drop 2 16) ,@valley)
+    (s ,@(ride 1) ,@(drop 1 16) ,@air-is ,@(drop 2 8) ,@valley)
+    (s ,@(ride 1) ,@up ,@(drop 1 16) ,@air-is ,@(drop 2 8) ,@valley)
     (s ,@(ride 1) ,@(drop 1 8) ,@air-is ,@(drop 2 16) ,@valley)
     (s ,@(ride 1) ,@up ,@(drop 1 8) ,@air-is ,@(drop 2 16) ,@valley)
     (s ,@(ride 1) ,@(drop 1 8) ,@air-is ,@(ride 0) ,@(drop 2 16) ,@valley)
-    (s ,@up ,@(drop 1 8) ,@(ride 1) ,@(drop 2 8) ,@air-is ,@(drop 3 16) ,@valley)) k))
+    (s ,@up ,@(drop 1 8) ,@air-is ,@(ride 1) ,@(drop 2 8) ,@air-is ,@(drop 3 8) ,@valley)) k))
   '(page
     (use "rewriting")
     (use "splicing")
@@ -303,8 +297,8 @@
     ,@(if (names-it middle 'hush) '(p (phrase air (reel ,bpm 0.4 (airy beat)))) '(p))
     ,@(if (names-it middle 'climb) '(p (phrase climb (closing (laps 1 1/2 1/4) break))) '(p))
     ; The scenes of this song.
-    (phrase scene (section 8 quiet 0.52 (over way) (drums (loop break)) (lead (loop ,sung)) (keys (loop comp)) (bass (loop deep))))
-    (phrase spree (section 8 full 0.8 (over way) (drums (loop break)) (bass (loop deep)) ,glow (lead (loop ,sung))))
+    (phrase scene (section 8 quiet 0.52 (over way) (drums (loop break)) (lead (loop (free theme))) (keys (loop comp)) (bass (loop deep))))
+    (phrase spree (section 8 full 0.8 (over way) (drums (loop break)) (bass (loop deep)) ,glow (lead (loop (free theme)))))
     ,@(if (names-it middle 'hush) '(p (phrase hush (section 8 still 0.33 (over way) (drums (seq (take 7 (loop air)) (take 1 rush))) (pad (loop (low way))) (keys (loop comp))))) '(p))
     (song ,(a-name)
       ,@(scene-setting bpm (if three 3/4 1) (between 50 56) key-of the-band)
