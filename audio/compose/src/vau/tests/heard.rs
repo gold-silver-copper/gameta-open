@@ -630,6 +630,13 @@ pub fn ends_away(h: &Heard) -> bool {
     !places(h).1 && !rests
 }
 
+/// Whether the first chord it stands on is the first of its key; none if it
+/// stands on no chord at all.
+pub fn begins_at_home(h: &Heard) -> Option<bool> {
+    let first = h.scenes.iter().map(|s| h.chord_at(h.span(s).0 + 0.01));
+    first.into_iter().find(|d| *d != 0).map(|d| d == 1)
+}
+
 // ---- That they tell a faulty song from a sound one ----------------------
 
 /// A small song: `lines` in a big scene, `more` after it.
@@ -768,6 +775,39 @@ fn a_broken_chord_is_not_the_tune_of_a_song() {
     // Where nobody sings, it is what there is.
     let alone = song(&(with("full", "") + &with("full", "")));
     assert_eq!(tune_of(&alone).unwrap().0, "keys");
+}
+
+/// A song shifted to another degree at its start does not begin at home, though it
+/// is home later; one that opens over nothing begins where its chords do.
+#[test]
+fn where_a_song_begins_is_heard() {
+    let song = |scenes: &str| {
+        Heard::read(format!(
+            "(phrase way (chords (1 2) (6 2) (4 2) (5 2)))
+(phrase away (chords (4 2) (6 2) (1 2) (5 2)))
+(song t (bpm 120) (key d minor) (players (lead cello)) {scenes})"
+        ))
+    };
+    let on = |role: &str, over: &str| {
+        format!("(section 8 {role} {over} (lead (loop (tune (1 4) (5 4)))))")
+    };
+    let (home, away) = ("(over way)", "(over away)");
+    assert_eq!(
+        begins_at_home(&song(&(on("open", home) + &on("full", away)))),
+        Some(true)
+    );
+    assert_eq!(
+        begins_at_home(&song(&(on("open", away) + &on("full", home)))),
+        Some(false)
+    );
+    assert_eq!(
+        begins_at_home(&song(&(on("open", "") + &on("full", home)))),
+        Some(true)
+    );
+    assert_eq!(
+        begins_at_home(&song(&(on("open", "") + &on("full", "")))),
+        None
+    );
 }
 
 #[test]
