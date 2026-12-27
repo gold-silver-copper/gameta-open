@@ -57,7 +57,7 @@ impl Voicing {
     }
 
     /// The same as a player has it, each -1..1 and 0 its own: `hollow` (1 the
-    /// middle taken out, -1 pushed forward), `tight` (its low end), `cab` (1 a
+    /// middle taken out, -1 pushed forward), `firm` (its low end), `cab` (1 a
     /// small hard box, -1 a big old one) and `mic` (1 at the cone's centre,
     /// close; -1 off its edge and further back).
     /// `drive` is the dB more it is played into it, which a clean amp gives

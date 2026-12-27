@@ -110,7 +110,7 @@ fn no_drawn_guitar_is_wool_and_no_lead_squeaks() {
     use crate::instruments::Kind::{Chords, Lead};
     use crate::instruments::node::sounds::Draw;
     let turned = |x: [f32; 6]| -> Vec<(&str, f32)> {
-        ["cab", "mic", "pickup", "age", "hollow", "tight"].into_iter().zip(x).collect()
+        ["cab", "mic", "pickup", "age", "hollow", "firm"].into_iter().zip(x).collect()
     };
     let (wool, _) = wool_and_squeak(guitar::THALL.patch, false, &turned([-0.8, -0.8, 0.7, 0.6, 0.7, -0.8]));
     assert!(wool > 7.0, "the thall he called boomy: {wool}");
