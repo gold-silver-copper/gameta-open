@@ -167,8 +167,7 @@ const EASES: f64 = 0.6;
 /// How far from the bridge the bow is drawn at most, times the player's own
 /// place: further out, a held string goes over to letting go twice a period,
 /// and stays there, or a high partial takes it over (one note in eight that was
-/// held from 1.3 on, in the songs of two hundred pages; one in twenty-five
-/// under 1.15).
+/// held from 1.3 on, of five thousand in songs; one in twenty-five under 1.15).
 const OUT: f32 = 1.15;
 /// The nearest of `clear` to `place`, no further out than `most`, and within an
 /// eighth of the way.
@@ -680,13 +679,9 @@ impl Cellist {
         // Which slot of each string holds its finger now, and which finger
         // that is (0: none down).
         let mut held = [(0usize, 0u8); STRINGS];
-        // Which way the bow goes, and the last note's end. (Its hair has no
-        // end: a player hides the change of bow in a long note, and shares out
-        // the bow so that a short one has enough. Slowed where it would run
-        // out, or hurried back to its middle, a note was up to 6 dB softer or
-        // louder than its neighbours; turned within a note, the string had to
-        // find its motion again, a tenth of a second and 12 dB.)
-        let (mut way, mut last_end) = (-1.0f32, f64::NEG_INFINITY);
+        // Where the bow is along its hair (m from the frog), which way it
+        // goes, and the last note's end.
+        let (mut along, mut way, mut last_end) = (0.5 * how.hair, -1.0f32, f64::NEG_INFINITY);
         let mut clears: Vec<((usize, u32), [f32; 14])> = Vec::new();
         let mut i = 0;
         while let Some(ask) = asks.get(i) {
@@ -719,6 +714,27 @@ impl Cellist {
                     (drive * Self::sounding(a, l, &open).sqrt() * near, near)
                 })
                 .collect();
+            // What the stroke would spend of the bow, and what it has: the bow
+            // is slowed (and brought nearer the bridge, to be as loud) where it
+            // would run out, and steered toward its middle. (A note longer than
+            // a bow has several, and hides the turns: at each the string had to
+            // find its motion again, a tenth of a second and 12 dB. A held note
+            // not slowed at all grew shrill, a viola's G4 by 4 dB.)
+            let spend: f32 = (stroke.iter().zip(&wants)).map(|(a, w)| w.0 * a.len as f32).sum();
+            let hair = how.hair - 2.0 * how.ends;
+            let bows = if n == 1 { (spend / hair).ceil().clamp(1.0, 64.0) } else { 1.0 };
+            let spend = spend / bows;
+            let room = if way > 0.0 { how.hair - how.ends - along } else { along - how.ends };
+            let middle = (0.5 * how.hair - along) * way / (0.5 * how.hair);
+            let steer = (1.0 + 0.35 * middle).clamp(0.7, 1.4);
+            let fit = steer.min(room.max(0.02) / spend.max(1e-6)).clamp(0.2, 1.4);
+            // (Two bows end where they began, and the next goes the same way: sent
+            // the other, into its short end, every second long note was 8 dB
+            // softer.)
+            let turned_back = bows % 2.0 == 0.0;
+            if !turned_back {
+                along = (along + way * spend * fit).clamp(how.ends, how.hair - how.ends);
+            }
             // (A note of its own pitch under the same bow: the finger stays,
             // and the bow lets up and leans in anew. Seconds it lets up over.)
             let anew = |i: usize| {
@@ -732,6 +748,7 @@ impl Cellist {
             for (k, ((a, l), (v, near))) in stroke.iter().zip(where_).zip(wants).enumerate() {
                 let s = usize::from(l.string);
                 let z = cello.z(s);
+                let (v, near) = (v * fit, (near * fit).clamp(0.04, OUT * how.place));
                 let sounding = Self::sounding(a, l, &open);
                 let lean = turned(&turns.force, a.at, 1.0);
                 let press = lean * how.weight * a.tone.clamp(0.3, 2.5) * z * v / near;
@@ -958,6 +975,9 @@ impl Cellist {
                         }
                     }
                 }
+            }
+            if turned_back {
+                way = -way;
             }
             last_end = stroke.last().map_or(ask.at, |a| a.at + a.len);
             // (A rest after it: the bow comes off the string.)
