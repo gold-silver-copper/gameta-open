@@ -61,7 +61,7 @@ pub use amp::{Amp, Cab, Triodes};
 pub use bass808::{Bass808, Tone808};
 pub use brass::{Brass, Breath, Patch as BrassPatch, Turns as BrassTurns};
 pub use cello::Bowing;
-pub use chorus::{Chorus, Ensemble, Phaser, Rotary};
+pub use chorus::{Chorus, Ensemble, Phaser};
 pub use clavinet::{Blow as ClavinetBlow, Clavinet, Panel};
 pub use combine::{Delayed, Dry, Identity, Late, Mute, Oversampled, Series, Stereo, WetDry};
 pub use delay::Echo;
@@ -103,7 +103,7 @@ pub use struck::{Idiophone, Moves, Stick, Stroke, Struck};
 pub use sung::{Choir, Part as VoicePart, Sing, Singers, Vowel};
 pub use tape::Tape;
 pub use tines::{Press as TinePress, Setup as TineSetup, Tines, Tremolo};
-pub use tonewheels::{Drawn as Drawbars, Tonewheels};
+pub use tonewheels::{Drawn as Drawbars, Speaker, Tonewheels};
 pub use truepeak::TruePeak;
 pub use width::{Crush, Send, Utility, Width, WidthDry};
 pub use wind::{Bore, Breath as Blowing, Mouth, Patch as WindPatch, Wind};
@@ -126,6 +126,11 @@ pub(crate) fn unit(x: f32) -> f32 {
     } else {
         0.0
     }
+}
+
+/// A setting held within `lo` and `hi`; one that is no number is `or`.
+pub fn held(x: f32, lo: f32, hi: f32, or: f32) -> f32 {
+    if x.is_finite() { x.clamp(lo, hi) } else { or }
 }
 
 /// Whether two pitches (Hz) are one note: within a quarter tone of each
