@@ -169,7 +169,7 @@ fn apart(sounds: &[Vec<f32>], floor: f64) -> Vec<f64> {
 fn riffs(word: &str, chair: Kind, numbers: impl Iterator<Item = u64>) -> Vec<Vec<f32>> {
     let line = match (instrument(word).unwrap().0, chair) {
         (Instrument::Sound(Sound::Wub(_) | Sound::Formant(..)), _) => {
-            "(wobbled 4 (low (low (tune (1 1) (1 1) (5 1) (4 1)))))"
+            "(wobbled (rates 4) (low (low (tune (1 1) (1 1) (5 1) (4 1)))))"
         }
         (Instrument::Noise(_), _) => "(rise 1)",
         (Instrument::Gabber(_), _) => "(grid (kick \"X---X---X---X---\"))",
