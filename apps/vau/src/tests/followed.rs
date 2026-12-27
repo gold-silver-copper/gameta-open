@@ -319,3 +319,76 @@ fn light_glides_with_its_letters() {
     println!("{asked} asked");
     assert!(asked > 0, "no line glides while it sounds");
 }
+
+/// A count, not a law: how long after a scene begins it comes into sight.
+#[test]
+fn count_how_late_scenes_come_into_sight() {
+    const ROWS: [u16; 2] = [36, 31];
+    let songs = songs(3);
+    let next = AtomicUsize::new(0);
+    let found = std::sync::Mutex::new(Vec::new());
+    std::thread::scope(|scope| {
+        for _ in 0..4 {
+            scope.spawn(|| {
+                while let Some((genre, style, n)) = songs.get(next.fetch_add(1, Ordering::Relaxed)) {
+                    let page = Arc::new(page_of(genre, *n));
+                    for rows in ROWS {
+                        let mut of = scenes_late(&page, rows);
+                        for (name, bar, long, late, out) in of.drain(..) {
+                            println!(
+                                "SCENE\t{genre}\t{style}\t{n}\t{rows}\t{name}\t{bar:.2}\t{long:.2}\t{}\t{out:.2}",
+                                late.map_or("never".into(), |l| format!("{l:.2}")),
+                            );
+                            found.lock().unwrap().push(late);
+                        }
+                    }
+                }
+            });
+        }
+    });
+    let found = found.into_inner().unwrap();
+    // (Said by failing: a run shows what a test prints only then.)
+    panic!("{} scenes counted", found.len());
+}
+
+/// Of every section: its name, the bar it begins at, its seconds, after how many of
+/// them the scene is in sight first, and how many it is out of sight in all.
+fn scenes_late(page: &Arc<Page>, rows: u16) -> Vec<(String, f64, f64, Option<f64>, f64)> {
+    let dt = 1.0 / FPS as f64;
+    let bar_secs = page.seconds() / page.bars;
+    let mut view = View::new(Selection::Any, page.clone());
+    let mut terminal = Terminal::new(TestBackend::new(106, rows)).unwrap();
+    terminal.draw(|f| view.draw(f)).unwrap();
+    let mut out: Vec<_> = (page.sections.iter())
+        .map(|s| {
+            let name = page.section(s.from + 1e-6).unwrap_or("?").to_string();
+            (name, s.from, (s.to - s.from) * bar_secs, None, 0.0)
+        })
+        .collect();
+    for k in 0..(page.seconds() * FPS as f64) as usize {
+        let secs = k as f64 * dt;
+        let bar = secs / bar_secs;
+        view.bar = bar;
+        view.listen(dt as f32);
+        terminal.draw(|f| view.draw(f)).unwrap();
+        let height = usize::from(view.body.height - view.pinned_height());
+        let top = view.top();
+        // (With no scene among the rows that scroll it is pinned: always there.)
+        let sees = view.focus(bar).is_none_or(|(head, last)| {
+            (top..top + height).contains(&head)
+                || (last - head >= height && (head..=last).contains(&top))
+        });
+        let now = page
+            .sections
+            .iter()
+            .position(|s| (s.from..s.to).contains(&bar));
+        if let Some(one) = now.and_then(|k| out.get_mut(k)) {
+            if sees {
+                one.3 = one.3.or(Some(secs - one.1 * bar_secs));
+            } else {
+                one.4 += dt;
+            }
+        }
+    }
+    out
+}
