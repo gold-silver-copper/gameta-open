@@ -1590,3 +1590,37 @@ fn genres_b_report() {
     out.push_str(&trap_marks());
     panic!("{out}");
 }
+
+/// Scratch: what tells the styles of trap apart, and who is taken for whom.
+#[test]
+fn scratch_trap_apart() {
+    let mut rows: Vec<(usize, Vec<f64>)> = Vec::new();
+    for (k, &(style, _)) in TRAP_STYLES.iter().enumerate() {
+        for n in 500..540u64 {
+            rows.push((k, features(&trap_song(style, n).1)));
+        }
+    }
+    let dims = rows[0].1.len();
+    let mean = |of: &dyn Fn(usize) -> bool, d: usize| {
+        let v: Vec<f64> = rows.iter().filter(|r| of(r.0)).map(|r| r.1[d]).collect();
+        let m = v.iter().sum::<f64>() / v.len() as f64;
+        (m, (v.iter().map(|x| (x - m).powi(2)).sum::<f64>() / v.len() as f64).sqrt())
+    };
+    for d in 0..dims {
+        let all = mean(&|_| true, d);
+        let each: Vec<String> = (0..TRAP_STYLES.len()).map(|k| { let x = mean(&|j| j == k, d); format!("{} {:.2}~{:.2}", TRAP_STYLES[k].0, x.0, x.1) }).collect();
+        println!("APART f{d} all {:.2}~{:.2} | {}", all.0, all.1, each.join(" | "));
+    }
+    for (a, sa) in TRAP_STYLES.iter().enumerate() {
+        let taken: Vec<String> = (TRAP_STYLES.iter().enumerate()).filter(|x| x.0 != a).map(|(b, sb)| {
+            let two: Vec<(usize, Vec<f64>)> = rows.iter().filter(|r| r.0 == a || r.0 == b).map(|r| (usize::from(r.0 == b), r.1.clone())).collect();
+            format!("{} {:.2}", sb.0, told_apart(&two).0)
+        }).collect();
+        println!("APART {} from: {}", sa.0, taken.join(", "));
+    }
+    for d in 0..dims {
+        let less: Vec<(usize, Vec<f64>)> = rows.iter().map(|r| { let mut v = r.1.clone(); v.remove(d); (r.0, v) }).collect();
+        println!("APART without f{d}: {:.3}", told_apart(&less).0);
+    }
+    panic!("APART whole {:?}", told_apart(&rows));
+}
