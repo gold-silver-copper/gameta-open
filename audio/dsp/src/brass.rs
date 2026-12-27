@@ -43,7 +43,7 @@
 //! What stands in the bell is a shape of the way out, not a filter after
 //! it: a hand (a horn player's is always there), a plunger, a straight, a
 //! cup or a harmon mute. Each turns waves back of its own; the player
-//! follows with tube and lips, and a listener goes nearer by half of what
+//! follows with tube and lips, and a listener goes nearer by most of what
 //! is lost. Over its corner a bell beams: who stands before it hears more
 //! of the top, until it is turned away. A rolled tongue, a growling throat and a voice sung into it
 //! are the breath's pressure broken or swung before it meets the lips.
@@ -635,11 +635,11 @@ fn lets_mixed(ways: &[Out], mix: &[f32; WAYS]) -> Lets {
 }
 
 /// How much nearer a listener goes to a note of which the bell lets out
-/// `heard` where the player's own lets out `own`: half of the loss in dB, as
-/// to a soft one, so that a mute mutes and is still there (and as much
-/// farther off where what is in the bell rings with the note).
+/// `heard` where the player's own lets out `own`: four fifths of the loss in
+/// dB, so that a mute is another sound and not a lost one (and as much farther
+/// off where what is in the bell rings with the note).
 fn nearer(own: f32, heard: f32) -> f32 {
-    (own / heard.max(1e-9)).sqrt().clamp(0.4, 12.0)
+    (own / heard.max(1e-9)).powf(0.8).clamp(0.4, 12.0)
 }
 
 /// The way there is most of. What comes back up the tube is this one's alone:

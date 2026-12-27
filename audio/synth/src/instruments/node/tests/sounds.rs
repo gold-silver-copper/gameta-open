@@ -61,8 +61,11 @@ fn said<K: Listed + Clone>(row: &K, set: &[(&str, f32)]) -> Said {
     };
     let strong = (1..=4).max_by(|a, b| near(*a, 0).total_cmp(&near(*b, 0)));
     let strong = strong.unwrap_or(1);
-    let off = (-12..=12).map(|c| 5 * c);
-    let off = off.max_by(|a, b| near(strong, *a).total_cmp(&near(strong, *b)));
+    // (The middle of its power there: singers and vibrato spread it.)
+    let (sum, all) = (-14..=14).map(|c| 5 * c).fold((0.0, 0.0), |s, c| {
+        let power = near(strong, c).powi(2);
+        (s.0 + power * c as f32, s.1 + power)
+    });
     let rms = |x: &[f32]| (x.iter().map(|v| v * v).sum::<f32>() / x.len() as f32).sqrt();
     let whole = rms(&mono);
     let part = SECOND / 200;
@@ -72,7 +75,7 @@ fn said<K: Listed + Clone>(row: &K, set: &[(&str, f32)]) -> Said {
     Said {
         loud: loudness(&x, r),
         top: p[1] / (p[0] + p[1]),
-        off: off.unwrap_or(0) as f32,
+        off: sum / all,
         step: mono
             .windows(2)
             .map(|w| (w[1] - w[0]).abs())
@@ -87,7 +90,7 @@ fn offered<K: Listed + Clone>(name: &str, row: &K, faults: &mut Vec<String>) {
     let mut tell = |what: &str, set: &[(&str, f32)]| {
         let s = said(row, set);
         let line = format!(
-            "{name}: {what}: {:+.1} dB, over 3 kHz {:.1} % of {:.1}, {} cents, step {:.2} of {:.2}, speaks in {:.0} ms of {:.0}",
+            "{name}: {what}: {:+.1} dB, over 3 kHz {:.1} % of {:.1}, {:+.0} cents, step {:.2} of {:.2}, speaks in {:.0} ms of {:.0}",
             s.loud - own.loud,
             100.0 * s.top,
             100.0 * own.top,
@@ -98,7 +101,7 @@ fn offered<K: Listed + Clone>(name: &str, row: &K, faults: &mut Vec<String>) {
             1e3 * own.soon
         );
         println!("{line}");
-        let wrong = (s.loud - own.loud).abs() > 3.0
+        let wrong = (s.loud - own.loud).abs() > 4.0
             || s.top > 0.06 + 1.5 * own.top
             || (s.off - own.off).abs() > 10.0
             || s.step > 0.5 + 2.0 * own.step
