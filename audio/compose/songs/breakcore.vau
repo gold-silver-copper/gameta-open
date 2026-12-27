@@ -1,6 +1,5 @@
 ; Breakcore: ten worlds, each of which writes its songs itself (`whole-song`).
 (use "craft")
-(use "scene")
 (use "worlds")
 (use (join 'world dialect))
 (op a-name () here
