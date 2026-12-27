@@ -139,7 +139,12 @@ jobs:
                   elif f.startswith("engine/"):
                       picked.add("engine")
                   elif f.startswith("audio/compose/"):
-                      picked.update(s for s in ALL_SHARDS if s.startswith(("audio-pattern-", "audio-vau-")))
+                      picked.update(s for s in ALL_SHARDS if s.startswith(("audio-pattern-", "audio-vau-", "cathedra-")))
+                      picked.update(["games-a", "film"])
+                  elif f.startswith(("audio/dsp/", "audio/synth/")):
+                      # (By their Cargo.toml all the others play through these, the
+                      # engine too, by its stage.)
+                      picked.update(set(ALL_SHARDS) - {"physics-shapes-world", "gunfight-sim"})
                   elif f.startswith("audio/"):
                       picked.add("audio")
                   elif f.startswith(("physics/", "shapes/", "world/")):
