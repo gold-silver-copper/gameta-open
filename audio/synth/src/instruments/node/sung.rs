@@ -233,6 +233,10 @@ impl Instrument for dsp::Singers {
         (y, y)
     }
 
+    fn lost(&mut self) -> u32 {
+        self.unsung()
+    }
+
     fn silent(&self) -> bool {
         self.quiet()
     }
