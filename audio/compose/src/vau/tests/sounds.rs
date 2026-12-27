@@ -1370,6 +1370,37 @@ fn an_echo_comes_as_a_scene_says() {
     }
 }
 
+/// Of an echo that is still sounding nothing goes over into a scene whose echo comes
+/// at another time: not as it was, and not at the new time.
+#[test]
+fn an_old_echo_is_let_go() {
+    // The last beat of the first scene is struck, and nobody plays in the second.
+    let heard = |second: &str| {
+        let page = format!(
+            "(song t (bpm 120) (key d minor) (echoes 1/2 0.85) (players (drums tr808 (echo 0) (room -60)))
+             (section 2 full (drums (grid (snare \"--------|----X---\"))))
+             (section 2 full {second} (drums (rest 8))))"
+        );
+        let audio = render(&piece_of("test", 0, page).unwrap().score, 0.0).unwrap();
+        // The loudest tenth of a second from a quarter of a beat into it.
+        let from = (8.25 * 0.5 * f64::from(RATE)) as usize;
+        let power =
+            |x: &[f32]| x.iter().map(|x| f64::from(*x).powi(2)).sum::<f64>() / x.len() as f64;
+        let most = audio[2 * from..]
+            .chunks(RATE as usize / 5)
+            .map(power)
+            .fold(0.0, f64::max);
+        10.0 * (most + 1e-12).log10()
+    };
+    let (goes_on, gone) = (heard(""), heard("(echoes 1/3 0.85)"));
+    println!("into the next scene: {goes_on:.1} dB as it was, {gone:.1} at another time");
+    assert!(
+        goes_on > -45.0,
+        "the echo itself is to be heard: {goes_on:.1}"
+    );
+    assert!(gone < goes_on - 30.0, "{gone:.1}, {goes_on:.1}");
+}
+
 /// A scene can be louder or quieter as a whole, and nobody evens it out again.
 #[test]
 fn a_scene_is_as_loud_as_it_says() {
