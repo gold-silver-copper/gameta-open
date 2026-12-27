@@ -16,7 +16,7 @@
   (let half-of (window 0 2 m))
   (two-in-one half-of half-of))
 ; Twice as long and so many steps lower: a tape under somebody's thumb.
-(op dragged-down (by m) here (moved-by (- 0 by) (augmented m)))
+(op dragged-down (by m) here (moved (- 0 by) (augmented m)))
 ; One note of each bar, the one it leans on, held.
 (op droned (m) here
   (item-by-item (vau (b k all) there '(tune (,(called (nth b (long-note b 1 1))) 4))) (written-out m here)))
@@ -32,6 +32,10 @@
 (op darker (bar d long) here
   ; (Home, the fourth and the seventh are minor in its keys, or darker.)
   '(,d ,long ,@(if (sings bar (+ d 3) 1) '(c) (if (+ (= d 3) (sings bar (+ d 1) 1)) '(c open) (if (+ (= d 1) (= d 4) (= d 7)) '(c) '(c minor))))))
+; The chords for a low end: those on step `from` or over it are an octave under.
+(op deep-way (from 'chords-of) here
+  (eval (item-by-item (vau (c k all) there
+    (if (< (eval (called c) here) from) c '(,(- (eval (called c) here) 7) ,@c))) (source chords-of here)) here))
 ; Home, a bare fifth, and nowhere else: what a song ends on.
 (op grounded (m) here '(chords (1 8 open)))
 ; Whether it has that step of the key (home is 0), high or low.
@@ -50,59 +54,69 @@
   (let sung (written-out what here))
   (item-by-item (vau (b k all) there (if (= k which) (nth sung k) b)) (written-out m here)))
 (op hushed (m) here '(tune (- 4)))
-; Whether nothing of it is left to take off.
-(op bare-already (m) here
-  (let m (written-out m here))
-  (is (bare m) (item-by-item (vau (b k all) there (written-out b here)) m)))
-; An 808 three octaves down, and who `ends-at-c` with a tune one down, end at the
-; C under home, so many half steps under it: `to-c`. A bar that goes further is
-; an octave up, all of it. (Two steps under home are `two` half steps: five, but
-; six in locrian.)
-(op over-its-floor (to-c two m) here
-  (item-by-item (vau (b k all) there (if (< to-c (goes-under b two here)) (moved-by 7 b) b)) (written-out m here)))
-(op goes-under (bar two there) here
-  (let steps (reaches '(seq ,bar) -1 there))
-  (if (< steps 0) 0 (eval (nth '(half-steps 2 4 ,two 7 9 11 12) (+ steps 1)) here)))
-; The feet are wherever that line strikes, but where the clap is.
+; The feet are wherever that line strikes, as hard, but where the clap is; and three
+; quarters of a beat after a slide in a bar is nearly there, when it is in tune.
 (op under-feet ('line) here
   (let m (written-out line here))
   (eval '(join ,@(each k (count m) (join (if (= k 1) "" "|") (feet-of (written-out (nth m k) here))))) here))
-; (A bar that is one slide has them where it arrives.)
-(op feet-of (bar) here (if (is-slid bar) "--------X-------" (strokes-but bar 1 0 1)))
-(op is-slid (bar) here (is (nth (nth bar 1) 2) 'joined))
-; ---- A slide in a written line ----
-; One bar of it, on one root, is slid into: from the bar before as that ends;
-; or from an octave over it, down; or up an octave. Where it was before, it is
-; struck again: a line has one slide.
-(op slid-into (which m) here (bar-slid '(^1 4 joined) which 0 m))
-(op slid-down (which m) here (bar-slid '(^1 4 joined) which 1 m))
-(op slid-up (which m) here (bar-slid '(^8 4 joined) which 0 m))
-(op bar-slid (note which from-over m) here
-  (item-by-item (vau (b k all) there (if (= k which) '(tune ,note) (if (* from-over (= (+ k 1) which)) (ends-over b) b)))
-    (all-struck (written-out m here))))
-(op all-struck (m) here
-  (item-by-item (vau (b k all) there (if (is-slid b) '(tune (^1 4))
-      (item-by-item (vau (n j many) here (if (is (called n) '^8) '(^1 ,(nth n 1)) n)) b))) (written-out m here)))
-(op ends-over (bar) here (item-by-item (vau (n k all) there (if (= k all) '(^8 ,(nth n 1)) n)) bar))
-; Of a tune that is all its own: down onto its last word, from an octave over
-; the one before. It takes a second, and so that one is of two beats at least, or
-; it `leaves-room` for none.
-(op leaves-room (m) here
-  (let bar (written-out (nth m (count m)) here))
-  (if (< (count bar) 2) 0 (- 1 (< (note-beats (nth bar (- (count bar) 1))) 2))))
-(op last-word-falls (m) here
-  (let m (written-out m here))
-  (item-by-item (vau (b k all) there (if (= k all) (word-falls b) b)) m))
-(op word-falls (bar) here
+(op feet-of (bar) here (eval '(join ,@(each k (count bar) (tread-of (nth bar k) (beats-to bar k 1)))) here))
+(op tread-of (n from) here
+  (if (* (< 0 from) (note-slid n)) (join "---" (note-strokes '(^1 ,(- (note-beats n) 3/4))))
+  (if (= from 2) (note-strokes (note-gone n))
+    (if (* (is (nth n 2) 'soft) (- 1 (note-rests n))) (eval '(join ,@(item-by-item (vau (c k all) there (if (= k 1) "x" c)) (letters (note-strokes n)))) here) (note-strokes n)))))
+; ---- A low line, and its slides ----
+; Eight bars of what a string strikes, on the roots: the 808, the feet and what
+; growls all read them.
+(op blows-of ('steps m) here
+  (let all (item-by-item (vau (c k all) there (if (is c "|") '(none) c)) (letters (eval steps here))))
+  '(seq ,@(each b 8 (blows-in '(w ,@(each i 16 (nth all (+ i (* 16 (- b 1))))))))))
+(op blows-in (bar) here
+  '(tune ,@(item-by-item (vau (c k all) there
+    (if (* (is c "-") (< 1 k)) '(none) '(,(if (is c "-") '- '^1) ,(/ (rings-to bar (+ k 1) k) 4) ,(if (is c "X") 'hard 'soft)))) bar)))
+(op rings-to (bar k from) here (if (< 16 k) (- k from) (if (is (nth bar k) "-") (rings-to bar (+ k 1) from) (- k from))))
+; A bar of an octave, down or up: struck on the one, and there for the kick on the
+; fourth beat. (So far takes 1.3 seconds until nobody hears that it still moves.)
+(op octave-down (m) here '(tune (^8 9/4 hard) (^1 7/4 joined hard)))
+(op octave-up (m) here '(tune (^1 9/4 hard) (^8 7/4 joined hard)))
+; Into bar `which`: the last blow before the third beat of the bar before rings on,
+; and slides to be there on the one, where it rests until the third. That blow is
+; the root's fifth, or its octave, where the slide would else be too short to be
+; heard: it never goes as far as an octave.
+(op leaning-into (which 'chords-of m) here
+  (let ways (source chords-of here))
+  (let from (root-at ways (- which 1)))
+  (let to (root-at ways which))
+  (let rings (if (* (< (- from 3) to) (< to (+ from 5))) (if (< from to) '^8 '^5) '^1))
+  (item-by-item (vau (b k all) there
+    (if (= (+ k 1) which) (rung-on b rings) (if (= k which) (leant-into b) b))) (written-out m here)))
+(op rung-on (bar pitch) here
   (item-by-item (vau (n k all) there
-    (if (= k all) '(,(called n) ,(nth n 1) joined) (if (= k (- all 1)) '(,(+ 7 (eval (called n) here)) ,(nth n 1)) n))) bar))
-; What growls does not slide: it is silent there, and strikes at the arrival.
+    (let from (beats-to bar k 1))
+    (if (< 3/2 from) '(none) (if (if (< k all) (< (beats-to bar (+ k 1) 1) 2) 0) n '(,pitch ,(- 4 from) hard)))) bar))
+; (A note of a whole bar would be there two beats in.)
+(op leant-into (bar) here
+  (let until-next (- 4 (eval '(+ 0 ,@(each k (count bar) (if (< (beats-to bar k 1) 2) 0 (note-beats (nth bar k))))) here)))
+  (item-by-item (vau (n k all) there
+    (if (= k 1) (if (< until-next 4) '(^1 ,until-next joined hard) '(several (^1 15/4 joined hard) (- 1/4)))
+      (if (< (beats-to bar k 1) 2) '(none) n))) bar))
+; Of a tune that is all its own: down onto its last word, from an octave over
+; the one before, if both are of two beats at least.
+(op last-word-falls (m) here (in-bar (count (written-out m here)) word-falls m))
+(op word-falls (bar) here
+  (let last-one (count bar))
+  (if (+ (< last-one 2) (< (note-beats (nth bar last-one)) 2) (< (note-beats (nth bar (- last-one 1))) 2)) bar
+    (item-by-item (vau (n k all) there
+      (if (= k all) '(,(called n) ,(nth n 1) joined) (if (= k (- all 1)) '(,(+ 7 (eval (called n) here)) ,(nth n 1)) n))) bar)))
+; What growls does not slide, nor leaps: it is silent from the third beat, or all
+; of a bar that is a slide, and strikes at the arrival.
 (op growling ('line) here
-  (step '(free ,(item-by-item (vau (b k all) there (if (is-slid b) '(tune (- 2) (^1 2)) b)) (growls-under (written-out line here)))) here))
-(op growls-under (m) here
-  (item-by-item (vau (b k all) there (if (is-slid b) b (item-by-item (vau (n j many) here
-      (if (is (called n) '^8) '(^1 ,(nth n 1)) (if (note-slid n) '(,(called n) ,(nth n 1))
-        (if (if (< j many) (note-slid (nth b (+ j 1))) 0) (note-gone n) n)))) b))) m))
+  (let m (written-out line here))
+  (step '(free ,(item-by-item (vau (b k all) there
+    (item-by-item (vau (n j many) here
+      (let pitch (if (* (note-stays n) (- 1 (note-rests n))) '^1 (called n)))
+      (if (note-slid n) (if (= j 1) '(,pitch ,(nth n 1)) '(several (- 3/4) (,pitch ,(- (note-beats n) 3/4))))
+        (if (< j many) (if (note-slid (nth b (+ j 1))) (note-gone n) n)
+          (if (note-slid (nth (nth m (+ k 1)) 1)) '(several (,pitch ,(- (note-beats n) 2)) (- 2)) n)))) b)) m)) here))
 ; And it comes down on the one of every bar, whatever the tune does there.
 (op on-every-one (m) here
   (item-by-item (vau (b k all) there
