@@ -11,6 +11,7 @@
 use super::music::{Air, Light, Music, Taken, Told};
 use super::prims;
 use super::read::{At, Fault, Form, Node, read};
+use super::table::Table;
 use crate::pattern::time::{Q, Refused};
 use crate::pattern::tower::Scale;
 use std::cell::{Cell, RefCell};
@@ -148,7 +149,7 @@ pub struct Here {
 }
 
 /// What names mean in one place.
-type Frame = Rc<RefCell<BTreeMap<Rc<str>, Value>>>;
+type Frame = Rc<RefCell<Table>>;
 
 /// A name that was written: where, which, and what was there before, if anything
 /// was.
@@ -276,7 +277,7 @@ impl Names {
     /// Changes what a name means where it was defined: everyone who says it
     /// from now on says the new thing. Whether there is such a name.
     pub fn change(&self, name: &str, v: Value) -> bool {
-        if self.own.borrow().contains_key(name) {
+        if self.own.borrow().get(name).is_some() {
             self.put(&self.own, name.into(), v);
             return true;
         }
@@ -284,7 +285,7 @@ impl Names {
     }
 
     fn all(&self, out: &mut Vec<Rc<str>>) {
-        out.extend(self.own.borrow().keys().cloned());
+        out.extend(self.own.borrow().names().cloned());
         if let Some(up) = &self.up {
             up.all(out);
         }
@@ -774,7 +775,7 @@ impl Eval {
     /// The word book, its words from now on taken.
     pub fn learn(&mut self, words: &str, here: &Here) -> R<()> {
         self.text("words.vau", words, here)?;
-        self.words = here.names.own.borrow().keys().cloned().collect();
+        self.words = here.names.own.borrow().names().cloned().collect();
         self.words.extend(prims::words().map(Rc::from));
         Ok(())
     }
