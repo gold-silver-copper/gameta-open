@@ -666,7 +666,9 @@ fn a_gesture_under_a_pulse_is_cut_and_never_leaned_on() {
     let refused = of(&format!(
         "(pulse \"=---~---------------------------\" {rest})"
     ));
-    let why = refused.err().expect("it leans on a rest");
+    let Err(why) = refused else {
+        panic!("it leans on a rest");
+    };
     assert!(why.contains("leans on a note that rings"), "{why}");
     let ramp = "(shaped (vibrato 4) (shape (0 2)) (tune (1 4)))";
     for (steps, beats, want) in [
