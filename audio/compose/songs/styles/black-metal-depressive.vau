@@ -70,7 +70,23 @@
 ; What there is left before all of it returns: only the bones of the tune, and
 ; one sigh if it is a bow that has them.
 (op left-with (a-bow how-fast what) here
-  '(l (rewrite theme hollowed ,@(if (* a-bow (= (count what) 3)) '(l (sighing-once ,(slowly how-fast))) '(l))) ,@what))
+  (if (* a-bow (= (count what) 3))
+    '(l (rewrite theme hollowed (sighing-once ,(slowly how-fast))) ,(nth what 1) ,(nth what 2)
+      ,(override (nth what 3) (each k 1 '(upper (seq (take 1 (loop (low fingers))) (low (out-of-its-way fingers)) (take 2 (loop (low fingers))))))))
+    '(l (rewrite theme hollowed) ,@what)))
+; Whoever plays with a bow that sighs over the second half of a bar is silent
+; there, and is not on the chord's root as the finger sets out: it would be a
+; half step under where the sigh goes.
+(op out-of-its-way ('m) here
+  (let m (source m here))
+  (step (item-by-item (vau (n k all) there (quiet-from-half n (gone-by m k))) m) here))
+(op gone-by (m k) here (if (= k 1) 0 (+ (gone-by m (- k 1)) (note-beats (nth m (- k 1))))))
+(op quiet-from-half (n since) here
+  (let till (+ since (note-beats n)))
+  (if (< since 2)
+    '(several (,(if (* (< 3/2 till) (+ (is (called n) '^1) (is (called n) '^8))) '^3 (called n)) ,(- (if (< till 2) till 2) since))
+      ,@(if (< 2 till) '(l (- ,(- till 2))) '(l)))
+    '(- ,(note-beats n))))
 ; The rule, the next time: the bars after those.
 (op further (m) here
   (item-by-item (vau (e k all) there '(in-bar ,(+ 1 (mod (eval (nth e 1) here) 7)) ,(nth e 2))) m))
