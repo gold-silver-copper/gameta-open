@@ -544,7 +544,7 @@ impl Slot {
     /// open, 2 at the twelfth fret. The hand that picks and the pickup stay where
     /// they are on the body, so each is that much further along what sounds.
     fn fretted(&self) -> f32 {
-        (self.base / self.nut).max(1.0)
+        self.base / (self.nut * VOICED_AT)
     }
 
     /// Whether its note holds it: struck (or about to be) and not let go.
@@ -659,6 +659,9 @@ const PALM_SHARP_T: f32 = 0.025;
 /// one player's open strings, which are as full at 500 to 1000 Hz as under
 /// it), and how far that moves from one stroke to the next.
 const PICK_AT: f32 = 0.1;
+/// The string that pick and pickup are placed on, against the open one: where the
+/// presets were voiced, at the third fret.
+const VOICED_AT: f32 = 1.189_207;
 const PICK_MOVES: f32 = 0.02;
 /// How hard an upstroke lands against a downstroke of the same note.
 pub const UP_FORCE: f32 = 0.8;
@@ -875,7 +878,7 @@ impl Guitar {
         };
         guitar.ways.tuning = [guitar.tuned(0, 1.0), guitar.tuned(1, 1.0)];
         for s in &mut guitar.slots {
-            s.ks.listen([patch.place - COILS, patch.place + COILS], s.nut);
+            s.ks.listen([patch.place - COILS, patch.place + COILS], s.nut * VOICED_AT);
         }
         guitar
     }
@@ -974,7 +977,7 @@ impl Guitar {
         p.wear = (m.wear + 10.0 * age).max(0.0);
         let (place, wear) = (p.place, p.wear);
         for s in &mut self.slots {
-            s.ks.listen([place - COILS, place + COILS], s.nut);
+            s.ks.listen([place - COILS, place + COILS], s.nut * VOICED_AT);
             s.ks.wear(wear);
         }
     }
@@ -1135,7 +1138,7 @@ impl Guitar {
                 };
             }
             // (The pickup is where it is, on whatever string that is.)
-            s.ks.listen([p.place - COILS, p.place + COILS], s.nut);
+            s.ks.listen([p.place - COILS, p.place + COILS], s.nut * VOICED_AT);
             // Assign an independent scrape stream on first use, not by
             // slot number (which depends on the song's voice budget).
             // Like the wave, its state carries over between strokes.
