@@ -621,16 +621,8 @@ impl<const N: usize, P: Part<Frame = f32>> Part for Oversampled<N, P> {
     }
 
     fn run(&mut self, x: f32) -> f32 {
-        let up = self.resampler.up(x);
-        let mut out = 0.0;
-        for (phase, u) in up.into_iter().enumerate() {
-            let y = self.part.run(u);
-            self.resampler.push(y);
-            if phase == 0 {
-                out = self.resampler.down();
-            }
-        }
-        out
+        let ys = self.resampler.up(x).map(|u| self.part.run(u));
+        self.resampler.down(ys)
     }
 
     fn reset(&mut self) {
