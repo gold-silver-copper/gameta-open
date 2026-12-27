@@ -16,7 +16,7 @@ fn wav(name: &str, x: &[f32]) {
     f.write_all(&(36 + n).to_le_bytes()).unwrap();
     f.write_all(b"WAVEfmt ").unwrap();
     f.write_all(&16u32.to_le_bytes()).unwrap();
-    f.write_all(&1u16 .to_le_bytes()).unwrap();
+    f.write_all(&1u16.to_le_bytes()).unwrap();
     f.write_all(&2u16.to_le_bytes()).unwrap();
     f.write_all(&RATE.to_le_bytes()).unwrap();
     f.write_all(&(RATE * 6).to_le_bytes()).unwrap();
@@ -30,7 +30,6 @@ fn wav(name: &str, x: &[f32]) {
     }
 }
 
-}
 /// Rotary speaker (Leslie): split horn and drum spinning past stereo mics.
 #[derive(Clone, Debug)]
 pub struct Rotary {
@@ -97,7 +96,9 @@ impl Rotary {
 }
 
 fn main() {
-    let theme = [0.0, 7.0, 12.0, 10.0, 7.0, 3.0, 5.0, 7.0, 0.0, 7.0, 12.0, 15.0, 14.0, 10.0, 12.0];
+    let theme = [
+        0.0, 7.0, 12.0, 10.0, 7.0, 3.0, 5.0, 7.0, 0.0, 7.0, 12.0, 15.0, 14.0, 10.0, 12.0,
+    ];
     let root = 45.0;
     let note = (4.0 / 3.0 * SR) as usize;
     let mut pedal = Organ::new(SR, Registration::PEDAL);
@@ -114,7 +115,11 @@ fn main() {
         }
         if i % note == 0 {
             let n = theme[(i / note) % theme.len()];
-            melody.play(Press::Note, hz(root + 12.0 + n), (note as f32 * 0.95) as u64);
+            melody.play(
+                Press::Note,
+                hz(root + 12.0 + n),
+                (note as f32 * 0.95) as u64,
+            );
         }
         let held: f32 = manual.iter_mut().map(|o| 0.45 * o.run()).sum();
         let s = 0.22 * (pedal.run() * 0.7 + held + 0.6 * melody.run());
