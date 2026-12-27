@@ -7,11 +7,11 @@ use super::eval::{
 };
 use super::music::{Event, Length, Music, Pull, Taken, Told, What};
 use super::read::{At, Form, Node};
+use super::table::Words;
 use super::tape::{self, Read};
 use super::ways;
 use crate::pattern::time::Q;
 use crate::pattern::tower::Scale;
-use std::collections::HashMap;
 use std::rc::Rc;
 use std::sync::OnceLock;
 use synth::instruments::node::{Drum, sounds::Line};
@@ -456,7 +456,7 @@ const PRIMS: &[(&str, Prim)] = &[
 ];
 
 pub fn named(w: &str) -> Option<Prim> {
-    static NAMED: OnceLock<HashMap<&str, Prim>> = OnceLock::new();
+    static NAMED: OnceLock<Words<&str, Prim>> = OnceLock::new();
     NAMED
         .get_or_init(|| PRIMS.iter().copied().collect())
         .get(w)
