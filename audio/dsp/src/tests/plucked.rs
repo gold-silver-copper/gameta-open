@@ -511,7 +511,7 @@ fn a_muted_stroke_a_strum_and_one_note_a_course() {
 /// of the kanun's, the tres's and the tambura's) and the shortest (a
 /// second in, 6 dB and more under the kanun and 3 under the tres: gut
 /// stopped by a finger against open nylon and fretted steel); and a guitar's string with no amp is brighter than an
-/// oud by a quarter and more and has no pair's beat.
+/// oud, rings 12 dB and more longer and has no pair's beat.
 #[test]
 fn the_instruments_differ_from_each_other_and_from_a_guitar() {
     let f = hz(62.0);
@@ -554,10 +554,8 @@ fn the_instruments_differ_from_each_other_and_from_a_guitar() {
     let guitar = read(&g);
     println!("differ: guitar {guitar:?}");
     assert!(
-        guitar.0 > 1.25 * oud.0,
-        "a guitar at {} Hz, the oud at {}",
-        guitar.0,
-        oud.0
+        guitar.0 > oud.0 && guitar.1 > oud.1 + 12.0,
+        "{guitar:?} {oud:?}"
     );
 }
 

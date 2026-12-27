@@ -1076,14 +1076,13 @@ fn one_take_is_one_signal_and_needs_one_amp() {
 #[test]
 fn the_guitars_ports_are_neutral_at_rest_and_bounded() {
     laws::reads_as_declared(&guitar(), &[Pick::at(40.0)], "guitar", &|_| true);
-    let with = |ports: Option<[f32; 5]>| {
+    let with = |ports: Option<[f32; 4]>| {
         let song = solo(guitar(), |s, g| {
             let n = note(1, 0, 12_000, Pick::at(40.0));
             let n = match ports {
-                Some([b, r, m, pitch, gain]) => {
+                Some([b, r, pitch, gain]) => {
                     s.bind(g, Guitar::BRIGHT, Curve::constant(b));
                     s.bind(g, Guitar::RING, Curve::constant(r));
-                    s.bind(g, Guitar::MUTE, Curve::constant(m));
                     n.curve(Guitar::PITCH, Curve::constant(pitch))
                         .curve(Guitar::GAIN, Curve::constant(gain))
                 }
@@ -1095,14 +1094,14 @@ fn the_guitars_ports_are_neutral_at_rest_and_bounded() {
         play(&song, RATE as usize)
     };
     assert_same(
-        &with(Some([0.0, 1.0, 1.0, 0.0, 0.0])),
+        &with(Some([0.0, 1.0, 0.0, 0.0])),
         &with(None),
         "defaults",
     );
     for p in [
-        [-1.0, 0.1, 0.25, -24.0, -60.0],
-        [1.0, 4.0, 4.0, 24.0, 12.0],
-        [1.0, 0.1, 4.0, -24.0, 12.0],
+        [-1.0, 0.1, -24.0, -60.0],
+        [1.0, 4.0, 24.0, 12.0],
+        [1.0, 0.1, -24.0, 12.0],
     ] {
         let out = with(Some(p));
         assert!(out.iter().all(|v| v.is_finite()));
@@ -1491,24 +1490,16 @@ fn every_preset_plays_every_hit_finite_and_bounded() {
     // listed.)
     let every = |t: Touch| match t {
         Touch::Picked
-        | Touch::Dead
         | Touch::Harmonic
-        | Touch::Bend(_)
-        | Touch::Slide(_)
         | Touch::Up
         | Touch::Tremolo
-        | Touch::Finger
         | Touch::Muted => t,
     };
     let touches = [
         Touch::Picked,
-        Touch::Dead,
         Touch::Harmonic,
-        Touch::Bend(2),
-        Touch::Slide(-3),
         Touch::Up,
         Touch::Tremolo,
-        Touch::Finger,
         Touch::Muted,
     ]
     .map(every);
@@ -1869,12 +1860,11 @@ fn a_repicked_string_leaves_every_other_note_its_own() {
     }
 }
 
-/// A2. A bend struck as a note of its own at the pitch another note holds
-/// takes that string (the hand picks it again, then bends it): its `Off`
-/// reaches it, and the old note's `Off` after that is nothing.
+/// A2. A note struck at the pitch another note holds takes that string (the
+/// hand picks it again): its `Off` reaches it, and the old note's `Off` after that is nothing.
 #[test]
-fn a_same_pitch_bend_is_a_note_of_its_own() {
-    let hits = vec![Pick::at(40.0), Pick::at(40.0).touch(Touch::Bend(2))];
+fn a_note_at_the_same_pitch_is_a_note_of_its_own() {
+    let hits = vec![Pick::at(40.0), Pick::at(40.0).touch(Touch::Up)];
     let hear = |off_new: bool, off_old: bool| {
         let mut b = Bench::new(Guitar::with(guitar::GUITAR.patch), 4, hits.clone())
             .at(0, Ev::On(1, 0, 1.0, 96_000))
@@ -1989,11 +1979,6 @@ fn a_guitar_notes_pitch_is_its_own() {
 /// node made with that patch and played directly.
 #[test]
 fn a_guitar_node_plays_its_presets_patch_as_written() {
-    // (And a voiced preset with no pickup: played as written, not as into
-    // an amp.)
-    let mut bare = guitar::THALL;
-    bare.patch.pickup = false;
-    bare.name = "thall without a pickup";
     // Strung as it comes (its lowest string 28 Hz) and strung down to a
     // low B (MIDI 23): the node is dsp's guitar strung so.
     let hear = |recipe: Guitar, pick: Pick| {
@@ -2003,7 +1988,7 @@ fn a_guitar_node_plays_its_presets_patch_as_written() {
             .hear(RATE as usize / 2, false)
             .out
     };
-    for preset in guitar::PRESETS.iter().chain([&bare]) {
+    for preset in guitar::PRESETS {
         for (recipe, lowest) in [
             (Guitar::with(preset.patch), 28.0),
             (Guitar::with(preset.patch).tuned(23.0), dsp::hz(23.0)),
@@ -2034,8 +2019,7 @@ fn a_guitar_node_plays_its_presets_patch_as_written() {
         "a harmonic strung low and high",
     );
     // A recipe that cannot be played as written is refused, not played
-    // otherwise: one course with a second string to it (an octave, a second
-    // take), a note under its lowest string, no strings at all.
+    // otherwise: one course with a second take to it, a note under its lowest string, no strings at all.
     let refused = |recipe: Guitar, pitch: f32| {
         let mut s = SongBuilder::new(map());
         let g = s.add(recipe);
@@ -2043,17 +2027,11 @@ fn a_guitar_node_plays_its_presets_patch_as_written() {
         s.note(g, note(1, 0, 9_600, Pick::at(pitch)));
         s.build().is_err()
     };
-    let mut octave = guitar::LEAD_GUITAR.patch;
-    octave.octave = 0.5;
     let mut doubled = guitar::LEAD_GUITAR.patch;
     doubled.double = 6.0;
     assert!(
         !refused(Guitar::with(guitar::LEAD_GUITAR.patch), 40.0),
         "as it comes"
-    );
-    assert!(
-        refused(Guitar::with(octave), 64.0),
-        "one course and an octave"
     );
     assert!(
         refused(Guitar::with(doubled), 64.0),
@@ -2127,13 +2105,7 @@ fn a_guitar_node_plays_its_presets_patch_as_written() {
         (12.0 * (b / a).log2()).abs()
     };
     let scoop = at_pitch(Pick::at(76.0), 480);
-    let bend = at_pitch(Pick::at(76.0).touch(Touch::Bend(4)), 48_000);
-    // (Within a tenth of a semitone: a bend entered at its start pitch and
-    // put right at the next retune, 32 frames on, reads a quarter off.)
-    assert!(
-        scoop < 0.1 && bend < 0.1,
-        "a seek into a scoop {scoop}, a bend {bend} semitones off"
-    );
+    assert!(scoop < 0.1, "a seek into a scoop is {scoop} semitones off");
     // Raw, as a generator meets it (through its rig, no desk), every row
     // struck hard sits between -14 and -4 LUFS, on every note of its
     // register: no row needs 25 dB more than another to be heard beside it.
@@ -2596,22 +2568,21 @@ fn a_source_of_one_value_stays_in_a_dry_song() {
 
 // ---- Review round 2 ---------------------------------------------------------
 
-/// The lead with an octave string over every note: a pick is two strings
-/// of one occurrence.
-fn octave_lead() -> Guitar {
+/// The lead doubled: a pick is two strings of one occurrence.
+fn doubled_lead() -> Guitar {
     let mut lead = guitar::LEAD;
-    lead.patch.octave = 0.5;
+    lead.patch.double = 6.0;
     Guitar::with(lead.patch)
 }
 
 /// J1. A legato handoff moves every string of the note it takes over (its
-/// octave string too): the old note's `Off` and gain after the handoff are
+/// second take's too): the old note's `Off` and gain after the handoff are
 /// nothing.
 #[test]
 fn a_legato_handoff_takes_every_string_of_the_note() {
     let hear = |stale: bool| {
         let mut b = Bench::new(
-            octave_lead(),
+            doubled_lead(),
             4,
             vec![Pick::at(45.0), Pick::at(49.0).legato()],
         )
