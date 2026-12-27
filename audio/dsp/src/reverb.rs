@@ -1,7 +1,6 @@
 //! A feedback-delay-network reverb with early reflections, stereo in and out.
 
 use crate::filter::{OnePole, TINY};
-use crate::osc::sin_turns;
 use crate::part::{Part, Table};
 use crate::ring::{Ring, lagrange};
 use crate::smooth::{coef, glide};
