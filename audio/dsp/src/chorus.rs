@@ -42,49 +42,51 @@ const ENSEMBLE_AT: f32 = 0.004;
 const ENSEMBLE_SLOW: (f32, f64) = (0.0033, 0.75);
 const ENSEMBLE_FAST: (f32, f64) = (0.00033, 6.57);
 
-/// A string machine's ensemble: three bucket-brigade delays a third of a turn
-/// apart, each wobbled by a slow and a fast sine; the left hears the first
-/// and the second, the right the third and the second (each side's own line
-/// for its own tap, the other's for the shared one), so that even a mono pad
-/// is wide and moving without a widener. `AMOUNT` is how much of it is heard against what goes in,
-/// `DEPTH` how far the delays wobble. (After the ensemble of Mutable
-/// Instruments' Plaits, `plaits/dsp/fx/ensemble.h`, rewritten here in seconds
-/// for any rate, under its licence:
-///
-/// Copyright 2014 Emilie Gillet.
-///
-/// Author: Emilie Gillet (emilie.o.gillet@gmail.com)
-///
-/// Permission is hereby granted, free of charge, to any person obtaining a copy
-/// of this software and associated documentation files (the "Software"), to deal
-/// in the Software without restriction, including without limitation the rights
-/// to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-/// copies of the Software, and to permit persons to whom the Software is
-/// furnished to do so, subject to the following conditions:
-///
-/// The above copyright notice and this permission notice shall be included in
-/// all copies or substantial portions of the Software.
-///
-/// THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-/// IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-/// FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-/// AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-/// LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-/// OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
-/// THE SOFTWARE.
-///
-/// See http://creativecommons.org/licenses/MIT/ for more information.)
-#[derive(Clone, Debug)]
-pub struct Ensemble {
-    rate: f32,
-    lines: [QuietRing; 2],
-    now: u64,
-    amount: f32,
-    depth: f32,
-    /// The three taps' delays (samples) at the start and the end of the
-    /// stride the clock is in, and which stride that is (none: not yet).
-    taps: ([f32; 3], [f32; 3]),
-    stride: Option<u64>,
+crate::restored! {
+    /// A string machine's ensemble: three bucket-brigade delays a third of a turn
+    /// apart, each wobbled by a slow and a fast sine; the left hears the first
+    /// and the second, the right the third and the second (each side's own line
+    /// for its own tap, the other's for the shared one), so that even a mono pad
+    /// is wide and moving without a widener. `AMOUNT` is how much of it is heard against what goes in,
+    /// `DEPTH` how far the delays wobble. (After the ensemble of Mutable
+    /// Instruments' Plaits, `plaits/dsp/fx/ensemble.h`, rewritten here in seconds
+    /// for any rate, under its licence:
+    ///
+    /// Copyright 2014 Emilie Gillet.
+    ///
+    /// Author: Emilie Gillet (emilie.o.gillet@gmail.com)
+    ///
+    /// Permission is hereby granted, free of charge, to any person obtaining a copy
+    /// of this software and associated documentation files (the "Software"), to deal
+    /// in the Software without restriction, including without limitation the rights
+    /// to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+    /// copies of the Software, and to permit persons to whom the Software is
+    /// furnished to do so, subject to the following conditions:
+    ///
+    /// The above copyright notice and this permission notice shall be included in
+    /// all copies or substantial portions of the Software.
+    ///
+    /// THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+    /// IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+    /// FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+    /// AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+    /// LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+    /// OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+    /// THE SOFTWARE.
+    ///
+    /// See http://creativecommons.org/licenses/MIT/ for more information.)
+    #[derive(Clone, Debug)]
+    pub struct Ensemble {
+        rate: f32,
+        lines: [QuietRing; 2],
+        now: u64,
+        amount: f32,
+        depth: f32,
+        /// The three taps' delays (samples) at the start and the end of the
+        /// stride the clock is in, and which stride that is (none: not yet).
+        taps: ([f32; 3], [f32; 3]),
+        stride: Option<u64>,
+    }
 }
 
 /// Frames between two exact reads of the ensemble's sweeps: between them
@@ -511,12 +513,3 @@ impl Rotary {
         (l, r)
     }
 }
-crate::restore_fields!(Ensemble {
-    rate,
-    lines,
-    now,
-    amount,
-    depth,
-    taps,
-    stride
-});

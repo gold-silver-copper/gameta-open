@@ -3,7 +3,7 @@
 use crate::filter::{OnePole, TINY};
 use crate::osc::sin_turns;
 use crate::part::{Part, Table};
-use crate::ring::Ring;
+use crate::ring::{Ring, lagrange};
 use crate::smooth::{coef, glide};
 use std::f64::consts::PI;
 
@@ -82,36 +82,96 @@ const STILL: f32 = 1e-7;
 const EARLY_LEVEL: f32 = 0.33;
 const SEND: f32 = 0.09;
 
-/// A first-order shelf, transposed direct form II in double precision: its
-/// magnitude moves monotonically from its gain at 0 Hz to its gain at half
-/// the rate, so it never passes more than the larger of the two.
+/// Each line's first-order shelf, transposed direct form II in double
+/// precision: its magnitude moves monotonically from its gain at 0 Hz to its
+/// gain at half the rate, so it never passes more than the larger of the two.
+/// (By what they hold, not by line: they run side by side.)
 #[derive(Clone, Copy, Debug, Default)]
-struct Shelf {
-    b0: f64,
-    b1: f64,
-    a1: f64,
-    s: f64,
+struct Shelves {
+    b0: [f64; LINES],
+    b1: [f64; LINES],
+    a1: [f64; LINES],
+    s: [f64; LINES],
 }
 
-impl Shelf {
-    /// A shelf turning at `k` (`tan(pi f / rate)`) with gain `low` at 0 Hz and
-    /// `high` at half the rate (the bilinear transform of `(high s + low w) /
-    /// (s + w)`).
-    fn tune(&mut self, k: f64, low: f64, high: f64) {
+impl Shelves {
+    /// Line `line`'s, turning at `k` (`tan(pi f / rate)`) with gain `low` at 0
+    /// Hz and `high` at half the rate (the bilinear transform of `(high s +
+    /// low w) / (s + w)`).
+    fn tune(&mut self, line: usize, k: f64, low: f64, high: f64) {
         let d = 1.0 + k;
-        self.b0 = (high + low * k) / d;
-        self.b1 = (low * k - high) / d;
-        self.a1 = (k - 1.0) / d;
+        for (row, v) in [
+            (&mut self.b0, (high + low * k) / d),
+            (&mut self.b1, (low * k - high) / d),
+            (&mut self.a1, (k - 1.0) / d),
+        ] {
+            if let Some(slot) = row.get_mut(line) {
+                *slot = v;
+            }
+        }
     }
 
-    fn run(&mut self, x: f64) -> f64 {
-        let y = self.b0 * x + self.s;
-        self.s = self.b1 * x - self.a1 * y;
+    #[inline]
+    fn run(&mut self, x: [f64; LINES]) -> [f64; LINES] {
+        let mut y = [0.0; LINES];
+        for ((y, x), (b0, s)) in y.iter_mut().zip(&x).zip(self.b0.iter().zip(&self.s)) {
+            *y = b0 * x + s;
+        }
+        let gains = self.b1.iter().zip(&self.a1);
+        for ((s, (b1, a1)), (x, y)) in self.s.iter_mut().zip(gains).zip(x.iter().zip(&y)) {
+            *s = b1 * x - a1 * y;
+        }
         y
     }
 }
 
-/// One of the tail's lines: its ring, length, wander and losses.
+/// What [`Ring::read`] gives at many places, one loop for them all: four taps
+/// each, read `frac` past the second.
+#[inline]
+fn read_all<const N: usize>(taps: &[[f32; 4]; N], frac: &[f32; N]) -> [f32; N] {
+    let mut out = [0.0; N];
+    for ((out, four), frac) in out.iter_mut().zip(taps).zip(frac) {
+        *out = lagrange(*four, *frac);
+    }
+    out
+}
+
+/// The fast Hadamard transform, unscaled: sums and differences of neighbours,
+/// of pairs, of fours, of eights.
+#[inline]
+fn hadamard(y: [f32; LINES]) -> [f32; LINES] {
+    type Four = [f32; 4];
+    let sum = |[a, b, c, d]: Four, [p, q, r, s]: Four| [a + p, b + q, c + r, d + s];
+    let less = |[a, b, c, d]: Four, [p, q, r, s]: Four| [a - p, b - q, c - r, d - s];
+    // Two rounds, row against row.
+    let rounds = |[a, b, c, d]: [Four; 4]| {
+        let (p, q, r, s) = (sum(a, b), less(a, b), sum(c, d), less(c, d));
+        [sum(p, r), sum(q, s), less(p, r), less(q, s)]
+    };
+    let turned = |[a, b, c, d]: [Four; 4]| {
+        let ([a0, a1, a2, a3], [b0, b1, b2, b3]) = (a, b);
+        let ([c0, c1, c2, c3], [d0, d1, d2, d3]) = (c, d);
+        [
+            [a0, b0, c0, d0],
+            [a1, b1, c1, d1],
+            [a2, b2, c2, d2],
+            [a3, b3, c3, d3],
+        ]
+    };
+    let mut rows = [[0.0; 4]; 4];
+    for (row, four) in rows.iter_mut().zip(y.as_chunks().0) {
+        *row = *four;
+    }
+    // (The first two are within the rows: done with rows and columns changed.)
+    let rows = rounds(turned(rounds(turned(rows))));
+    let mut out = [0.0; LINES];
+    for (four, row) in out.as_chunks_mut().0.iter_mut().zip(rows) {
+        *four = row;
+    }
+    out
+}
+
+/// One of the tail's lines: its ring, length and wander.
 #[derive(Clone, Debug)]
 struct Line {
     ring: Ring<f32>,
@@ -124,12 +184,6 @@ struct Line {
     held: usize,
     /// How far its wander's phase moves a step.
     rate: f32,
-    /// What it gave last pass (for knowing when all is still), its middle
-    /// gain a pass and its two shelves.
-    store: f32,
-    mid: f64,
-    lows: Shelf,
-    highs: Shelf,
 }
 
 /// Where line `k`'s wander starts: spread by the golden ratio, so no two
@@ -178,6 +232,15 @@ pub struct Reverb {
     early_at: [(f32, f32, f32); 8],
     diffusers: [[Diffuser; 4]; 2],
     lines: [Line; LINES],
+    /// Where each line's ring is read now ([`Ring::place`] of its delay).
+    whole: [usize; LINES],
+    frac: [f32; LINES],
+    /// What each line gave last pass (for knowing when all is still), its
+    /// middle gain a pass and its two shelves.
+    store: [f32; LINES],
+    mid: [f64; LINES],
+    lows: Shelves,
+    highs: Shelves,
     wander: f32,
     /// The sample rate over 44.1 kHz, and the size.
     scale: f32,
@@ -233,10 +296,6 @@ impl Reverb {
                 delay: base,
                 held: base as usize,
                 rate: speed * STEP as f32 / rate,
-                store: 0.0,
-                mid: 0.0,
-                lows: Shelf::default(),
-                highs: Shelf::default(),
             }
         });
         let tan = |f: f64| (PI * f.min(0.45 * f64::from(rate)) / f64::from(rate)).tan();
@@ -253,6 +312,12 @@ impl Reverb {
                 })
             }),
             lines,
+            whole: [1; LINES],
+            frac: [0.0; LINES],
+            store: [0.0; LINES],
+            mid: [0.0; LINES],
+            lows: Shelves::default(),
+            highs: Shelves::default(),
             wander: WANDER,
             scale,
             size: 1.0,
@@ -330,7 +395,7 @@ impl Reverb {
         let bass = f64::from(bass);
         let (kl, kh) = self.k;
         let frozen = self.frozen;
-        for line in &mut self.lines {
+        for (k, (line, gain)) in self.lines.iter().zip(&mut self.mid).enumerate() {
             let (mid, low, top) = if frozen {
                 (1.0, 1.0, 1.0)
             } else {
@@ -340,9 +405,9 @@ impl Reverb {
                 // Each band's gain against the middle's.
                 ((ln).exp(), (ln / bass - ln).exp(), (ln / high - ln).exp())
             };
-            line.mid = mid;
-            line.lows.tune(kl, low, 1.0);
-            line.highs.tune(kh, 1.0, top);
+            *gain = mid;
+            self.lows.tune(k, kl, low, 1.0);
+            self.highs.tune(k, kh, 1.0, top);
         }
     }
 
@@ -350,10 +415,10 @@ impl Reverb {
     fn rest(&mut self) {
         for line in &mut self.lines {
             line.ring.clear();
-            line.store = 0.0;
-            line.lows.s = 0.0;
-            line.highs.s = 0.0;
         }
+        self.store = [0.0; LINES];
+        self.lows.s = [0.0; LINES];
+        self.highs.s = [0.0; LINES];
         for r in &mut self.early_rings {
             r.clear();
         }
@@ -370,10 +435,12 @@ impl Reverb {
     fn wander(&mut self, now: u64) {
         let epoch = now / STEP;
         if self.epoch != Some(epoch) {
-            for (k, line) in self.lines.iter_mut().enumerate() {
+            let places = self.whole.iter_mut().zip(&mut self.frac);
+            for (k, (line, (whole, frac))) in self.lines.iter_mut().zip(places).enumerate() {
                 let phase = (start(k) + epoch as f64 * f64::from(line.rate)).fract() as f32;
                 let t = 2. * phase - 1.;
                 line.delay = line.len + self.wander * 4. * t * (1. - t.abs());
+                (*whole, *frac) = line.ring.place(line.delay);
             }
             self.epoch = Some(epoch);
         }
@@ -471,8 +538,10 @@ impl Part for Reverb {
             let low_cut = x - floor.run(x);
             ring.push(if low_cut.abs() < TINY { 0.0 } else { low_cut });
             if early > 0.0 {
-                for (at, near, far) in self.early_at {
-                    let h = ring.read(wait + at);
+                let places = self.early_at.map(|(at, ..)| ring.place(wait + at));
+                let taps = places.map(|(whole, _)| ring.taps(whole));
+                let all = read_all(&taps, &places.map(|(_, frac)| frac));
+                for ((_, near, far), h) in self.early_at.into_iter().zip(all) {
                     let (a, b) = if side == 0 { (near, far) } else { (far, near) };
                     heard[0] += a * h;
                     heard[1] += b * h;
@@ -490,7 +559,7 @@ impl Part for Reverb {
         if now.is_multiple_of(STEP) {
             // Under -140 dB everywhere for longer than a pass through the
             // network: what is left is nothing.
-            let still = silent_in && self.lines.iter().all(|l| l.store.abs() < STILL);
+            let still = silent_in && self.store.iter().all(|s| s.abs() < STILL);
             self.idle = if still {
                 self.idle.saturating_add(STEP)
             } else {
@@ -501,28 +570,21 @@ impl Part for Reverb {
                 return [0.0, 0.0];
             }
         }
-        let mut y = [0.0f32; LINES];
-        for (out, line) in y.iter_mut().zip(&mut self.lines) {
-            let tapped = if self.frozen {
-                f64::from(line.ring.back(line.held))
-            } else {
-                f64::from(line.ring.read(line.delay))
-            };
-            let shaped = line.highs.run(line.lows.run(tapped)) * line.mid;
-            line.store = shaped as f32;
-            *out = line.store;
-        }
-        // The fast Hadamard transform, scaled below to lose nothing.
-        let mut h = 1;
-        while h < LINES {
-            for pair in y.chunks_exact_mut(2 * h) {
-                let (a, b) = pair.split_at_mut(h);
-                for (p, q) in a.iter_mut().zip(b) {
-                    (*p, *q) = (*p + *q, *p - *q);
-                }
+        let tapped = if self.frozen {
+            self.lines.each_ref().map(|line| line.ring.back(line.held))
+        } else {
+            let mut taps = [[0.0; 4]; LINES];
+            for ((four, line), whole) in taps.iter_mut().zip(&self.lines).zip(self.whole) {
+                *four = line.ring.taps(whole);
             }
-            h *= 2;
+            read_all(&taps, &self.frac)
+        };
+        let shaped = self.highs.run(self.lows.run(tapped.map(f64::from)));
+        for ((store, x), mid) in self.store.iter_mut().zip(shaped).zip(self.mid) {
+            *store = (x * mid) as f32;
         }
+        // (Scaled below to lose nothing.)
+        let y = hadamard(self.store);
         // Two other rows of the same transform are the outputs: orthogonal
         // mixes of every line, so the sides are unrelated and each is dense.
         // (Each side's reflections reach both outputs, mirrored: halved, a
@@ -535,10 +597,17 @@ impl Part for Reverb {
         // (Frozen, nothing more is sent in: not even what was already on its
         // way through the pre-delay and the diffusers.)
         let (mid, side) = if self.frozen { (0.0, 0.0) } else { (mid, side) };
-        for (k, (line, m)) in self.lines.iter_mut().zip(y).enumerate() {
-            let fed = if k % 2 == 0 { mid + side } else { mid - side };
-            let w = m * scale + fed;
-            line.ring.push(if w.abs() < TINY { 0.0 } else { w });
+        let mut back = [0.0f32; LINES];
+        for (two, y) in back.as_chunks_mut().0.iter_mut().zip(y.as_chunks().0) {
+            let ([even, odd], [a, b]) = (two, *y);
+            *even = a * scale + (mid + side);
+            *odd = b * scale + (mid - side);
+        }
+        for w in &mut back {
+            *w = if w.abs() < TINY { 0.0 } else { *w };
+        }
+        for (line, w) in self.lines.iter_mut().zip(back) {
+            line.ring.push(w);
         }
         [l, r]
     }
@@ -560,6 +629,12 @@ crate::restore_fields!(Reverb {
     early_at,
     diffusers,
     lines,
+    whole,
+    frac,
+    store,
+    mid,
+    lows,
+    highs,
     wander,
     scale,
     size,
@@ -582,11 +657,7 @@ crate::restore_fields!(Line {
     len,
     delay,
     held,
-    rate,
-    store,
-    mid,
-    lows,
-    highs
+    rate
 });
 const DATTORRO: f32 = 29_761.0;
 
@@ -745,4 +816,44 @@ impl Plate {
         (0.6 * l, 0.6 * r)
     }
 }
-crate::restore_copy!(Shelf);
+crate::restore_copy!(Shelves);
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::noise::White;
+
+    /// The rounds done row against row are the plain transform, and many
+    /// places read by one loop are each read as [`Ring::read`] reads it, to
+    /// the bit.
+    #[test]
+    fn side_by_side_is_the_same_to_the_bit() {
+        let mut noise = White::new(3);
+        let mut ring = Ring::new(100);
+        for _ in 0..200 {
+            let y: [f32; LINES] = std::array::from_fn(|_| noise.sample());
+            let mut plain = y;
+            let mut h = 1;
+            while h < LINES {
+                for pair in plain.chunks_exact_mut(2 * h) {
+                    let (a, b) = pair.split_at_mut(h);
+                    for (p, q) in a.iter_mut().zip(b) {
+                        (*p, *q) = (*p + *q, *p - *q);
+                    }
+                }
+                h *= 2;
+            }
+            assert_eq!(hadamard(y).map(f32::to_bits), plain.map(f32::to_bits));
+
+            ring.push(noise.sample());
+            // (Before its beginning and past its end too.)
+            let at: [f32; 8] = std::array::from_fn(|_| 50.0 + 60.0 * noise.sample());
+            let places = at.map(|ago| ring.place(ago));
+            let all = read_all(&places.map(|p| ring.taps(p.0)), &places.map(|p| p.1));
+            assert_eq!(
+                all.map(f32::to_bits),
+                at.map(|ago| ring.read(ago).to_bits())
+            );
+        }
+    }
+}
