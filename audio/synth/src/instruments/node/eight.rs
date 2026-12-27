@@ -489,6 +489,8 @@ impl Family for Eights {
             played: PLAYED,
             built: BUILT,
             pitch: 0.0,
+            blow: 1.0,
+            struck: false,
         }
     }
 
@@ -524,6 +526,10 @@ pub struct EightPlayer {
     played: [f32; 8],
     built: [f32; 9],
     pitch: f32,
+    /// The `PUNCH` its note was struck with (its level is taken back by that,
+    /// so it is the strike's), and whether a strike is yet to say it.
+    blow: f32,
+    struck: bool,
 }
 
 impl EightPlayer {
@@ -547,7 +553,7 @@ impl EightPlayer {
         // back, so that a sound may be drawn and the mix stands.)
         let louder =
             0.36 * drive + 0.74 * weight - 1.34 * bright + 3.5 * octave - 1.5 * hold - 1.8 * knee
-                + 4.2 * (punch - 1.0);
+                + 4.2 * (self.blow - 1.0);
         self.bass.set(Tone808 {
             ring: own.ring * ring,
             stop: own.stop * release,
@@ -588,6 +594,7 @@ impl Player for EightPlayer {
 
     fn start(&mut self, hit: &Tone, vel: f32, _span: u64, elapsed: u64) {
         self.bass.note(hit.pitch, vel, elapsed);
+        self.struck = true;
     }
 
     fn slide(&mut self, hit: &Tone, vel: f32, _span: u64) {
@@ -618,6 +625,12 @@ impl Player for EightPlayer {
     }
 
     fn run(&mut self) -> [f32; 2] {
+        if std::mem::take(&mut self.struck) {
+            let [.., punch, _] = self.played;
+            if news(std::slice::from_mut(&mut self.blow), &[punch]) {
+                self.turn();
+            }
+        }
         [self.bass.run(); 2]
     }
 
@@ -628,5 +641,6 @@ impl Player for EightPlayer {
     fn restore(&mut self, made: &EightPlayer) {
         (self.bass, self.own) = (made.bass, made.own);
         (self.played, self.built, self.pitch) = (made.played, made.built, made.pitch);
+        (self.blow, self.struck) = (made.blow, made.struck);
     }
 }
