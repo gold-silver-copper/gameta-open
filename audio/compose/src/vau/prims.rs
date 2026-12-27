@@ -3995,8 +3995,10 @@ fn stood_on(ev: &mut Eval, over: Option<&Node>, there: &Here) -> R<Here> {
 /// back again. (Never so much that it does not die away.)
 ///   An echo belongs in the tune's gaps, not on its peaks: triplets under a quick tune
 /// chatter, and what comes a beat and a half late lags behind. Three quarters of a beat
-/// is what a song has if it says nothing, and good for most; a scene wants another where
-/// its tune is sparse, `(echoes 1 0.75)` under long notes. (By a listener, blind.)
+/// is what a song has if it says nothing, and good for most. `(echoes 1 0.75)` under long
+/// notes was liked in a clip and not in the song: at 140 beats a minute it rings for ten
+/// seconds, over every breath and into the next chord, and on when the song is over. (By a
+/// listener, blind: so an echo is judged on the whole song.)
 ///   One of a player's own is for a tune with gaps too, where it sits beside the tune. Not
 /// for a held line that changes its pitch: it thickens the note, and carries the old one
 /// over the change. (Heard twice, the same way both times.)
