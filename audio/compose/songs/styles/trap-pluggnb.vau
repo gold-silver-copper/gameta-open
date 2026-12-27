@@ -63,6 +63,7 @@
   (r any finale (w (leans 4 5 keys held) (calls 4 lead)) (w (swells 4 held keys) (upbeat 2 lead other)) (w (leans 2 2 keys held) (stop-short 1 keys held lead)) (w (swells 4 low808 growl) (leans 4 5 keys held)) (w (calls 4 lead) (stop-short 1/2 lead)))
   (r any leaving (w (hinge 8 held keys)) (w (hinge 8 low808 growl) (stays-on 3 clap hats)) (w (lands 6 low808 growl kick) (hinge 4 other keys)))
   (r any air (w (hinge 8 held keys) (stays-on 1 hats)) (w (lands 4 low808 growl kick)) (w (hinge 6 low808 growl) (hinge 4 keys other)) (w (swells 4 lead) (hinge 4 held keys)))
+  (r opening climb (w (hinge 6 lead held keys)) (w (stays-on 2 clap hats)))
   (r any climb (w (hinge 6 lead other held keys low808)) (w (hinge 6 held)) (w (hinge 4 low808) (swells 4 keys)) (w (stays-on 4 held)))
   (r climb any (w (swells 4 held lead)) (w (upbeat 2 lead other)) (w (leans 2 5 keys) (already 1 low808)) (w (stop-short 1 keys)) (w (calls 4 lead)) (w (swells 2 low808 growl) (stop-short 1/2 keys)))
   (r any alone (w (hinge 6 keys held)) (w (lands 4 kick) (hinge 4 lead other)) (w (stays-on 2 hats)))
