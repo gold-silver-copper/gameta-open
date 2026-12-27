@@ -71,7 +71,7 @@
         (hats dull-hat (level ,(between 10 12)) (skins 0 0 0 ,(between -4 0)) (pan 0.08) (room -16))
         (low808 ,(hire '808-blown '808-blown '808-spinz '808-bass) (level ,(between 3 5)))
         (growl ,(hire '808-screw '808-zay '808-spinz '808-glide) (level ,(between 2 4)) (cut 90) (room -24))
-        (lead ,(if (is home 'f) (hire 'tonewheels 'lead-guitar) (hire 'saw-lead 'square-lead)) (level ,(between -1 1)) (pump 0.3 0.25) (cut 180) (room ,(between -10 -6)) (echo ,(between -18 -13)))
+        (lead ,(if (is home 'f) (hire 'tonewheels 'lead-guitar) (hire 'saw-lead 'square-lead 'saw-lead 'square-lead 'tonewheels 'lead-guitar)) (level ,(between -1 1)) (pump 0.3 0.25) (cut 180) (room ,(between -10 -6)) (echo ,(between -18 -13)))
         (upper ,(hire 'cello 'horn 'trombone 'lead-guitar) (level ,(between -2 0)) (pump 0.45 0.35) (cut 220) (pan ,(pick -0.16 0.16)) (room -6))
         (held ,(hire 'darkpad 'dark-pads 'tonewheels 'pipe-pad 'air-pads) (hands close) (level ,(between -3 0)) (pump 0.74 0.45) (cut 260) (room -5))
         (wind noise (level -9) (room -8)))
