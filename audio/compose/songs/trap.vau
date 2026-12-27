@@ -200,7 +200,8 @@
 ; of them round it.
 ; There are seven orders of its scenes. The styles share these lines, and one number
 ; to begin with, but not what is drawn: each sets out from an order of its own. (And
-; three more that a style can have to itself.)
+; three more that a style can have to itself: it breaks off in a drop that is half of
+; one, and the 808 is by itself soon after the first.)
 (op where-it-starts () here
   (+ (is dialect 'rage) (* 2 (is dialect 'phonk)) (* 3 (is dialect 'pluggnb))))
 (op whole-song () here
@@ -292,8 +293,6 @@
         (s ,@second-drop ,@sinks alone climb ,@(third-drop sunk) ,@(becomes '(e as-written)) air ,@(from-the-air) climb ,@home)
         (s alone climb ,@changed ,@second-drop ,@a-feint ,@sinks ,@(to-the-air) air ,@(from-the-air) climb ,@home ,@(third-drop '(e)))
         (s ,@second-drop ,@(becomes '(e)) air ,@(from-the-air) ,@sinks ,@(third-drop sunk) climb ,@home)
-        ; (It breaks off, and more than once: a drop that is half of one, and the 808 by
-        ; itself soon after the first.)
         (s alone ,@changed ,@second-drop feint ,@sinks ,@(to-the-air) air ,@(from-the-air) climb ,@(third-drop sunk) climb ,@home)
         (s ,@changed ,@second-drop feint ,@sinks alone climb ,@(third-drop sunk) ,@(to-the-air) air ,@(from-the-air) climb ,@home)
         (s ,@(becomes '(e)) air ,@(from-the-air) climb ,@second-drop feint ,@sinks alone climb ,@(third-drop sunk) climb ,@home)) order)
