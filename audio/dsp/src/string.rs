@@ -5,6 +5,8 @@ use crate::rest::{fallen, kept};
 use crate::ring::{Ring, lagrange};
 use std::f32::consts::{PI, TAU};
 
+pub mod trial;
+
 /// First-order allpasses in the loop that give a string its stiffness.
 const STIFF: usize = 4;
 

@@ -203,8 +203,10 @@ pub struct Strung {
     pub bends: usize,
 }
 
+/// (Scratch: `ONE` puts both its lines in one ring, `plus`: what runs from the
+/// bridge to the nut and, turned over there, back. Its filters stay at the bridge.)
 #[derive(Clone, Debug)]
-pub struct Str {
+pub struct Str<const ONE: bool = false> {
     plus: Line,
     minus: Line,
     rate: f32,
@@ -280,8 +282,8 @@ fn allpass_delay(c: f32, w: f32) -> f32 {
     -turned / w
 }
 
-impl Str {
-    pub fn new(rate: f32, made: Strung, seed: u32) -> Str {
+impl<const ONE: bool> Str<ONE> {
+    pub fn new(rate: f32, made: Strung, seed: u32) -> Str<ONE> {
         let hz = made.hz.clamp(20.0, 0.1 * rate);
         let period = rate / hz;
         let len = period as usize + 16;
@@ -312,9 +314,9 @@ impl Str {
             let u = shares(k);
             stiffen(made.stiff / (u * u), w0 / u, rate, made.bends)
         });
-        let mut s = Str {
+        let mut s: Str<ONE> = Str {
             plus: Line::new(len),
-            minus: Line::new(len),
+            minus: Line::new(if ONE { 8 } else { len }),
             rate,
             made: Strung { hz, bends: made.bends.clamp(1, STIFF), ..made },
             nut: 0.5 * period,
@@ -408,6 +410,12 @@ impl Str {
         self.nut = self.length(hz).min((self.plus.buf.len() / 2) as f32 - 4.0);
     }
 
+    /// (Scratch: a string of a whole number of samples, so that no reading
+    /// at its ends lies between two of them.)
+    pub fn to_whole(&mut self) {
+        self.nut = self.nut.round();
+    }
+
     /// The open string's length in samples of travel.
     pub fn open(&self) -> f32 {
         self.nut
@@ -420,7 +428,8 @@ impl Str {
     fn point(&self, at: f32) -> Point {
         let at = at.clamp(2.0, self.nut - 2.0);
         let plus = Tap::at(at - 1.0);
-        let minus = Tap::at(self.nut - at - 1.0);
+        // (In one ring what comes back lies a whole string further on.)
+        let minus = Tap::at(if ONE { 2.0 * self.nut - at - 1.0 } else { self.nut - at - 1.0 });
         Point {
             plus,
             minus,
@@ -429,12 +438,21 @@ impl Str {
     }
 
     fn speed(&self, p: Point) -> f32 {
-        p.plus.read(&self.plus) + p.minus.read(&self.minus)
+        if ONE {
+            p.plus.read(&self.plus) - NUT * p.minus.read(&self.plus)
+        } else {
+            p.plus.read(&self.plus) + p.minus.read(&self.minus)
+        }
     }
 
     fn push(&mut self, p: Point, wave: f32) {
         p.plus.spread(&mut self.plus, wave);
-        p.minus.spread(&mut self.minus, wave);
+        if ONE {
+            // (Not yet turned over by the nut.)
+            p.minus.spread(&mut self.plus, -wave / NUT);
+        } else {
+            p.minus.spread(&mut self.minus, wave);
+        }
     }
 
     /// A damper at `at`, of `damp` over twice the string's impedance.
@@ -492,9 +510,13 @@ impl Str {
     /// wave that reaches the bridge is given (m/s). `stops` are its
     /// fingers; `hair` the bow, where it is on this string.
     pub fn arrive(&mut self, stops: &[Stop; STOPS], hair: Option<Hair>) -> f32 {
-        let end = Tap::at(self.nut - 1.0);
-        let back = end.read(&self.minus);
-        self.from_nut = -NUT * end.read(&self.plus);
+        let back = if ONE {
+            -NUT * Tap::at(2.0 * self.nut - 1.0).read(&self.plus)
+        } else {
+            let end = Tap::at(self.nut - 1.0);
+            self.from_nut = -NUT * end.read(&self.plus);
+            end.read(&self.minus)
+        };
         // Where the string ends for the twist: its nearest firm finger.
         let mut far = self.nut;
         for s in stops {
@@ -616,7 +638,9 @@ impl Str {
     /// go on a sample.
     pub fn depart(&mut self, bridge: f32) {
         self.plus.push(bridge - self.arrived);
-        self.minus.push(self.from_nut);
+        if !ONE {
+            self.minus.push(self.from_nut);
+        }
     }
 
     /// The force it puts on a bridge moving at `bridge` (N).

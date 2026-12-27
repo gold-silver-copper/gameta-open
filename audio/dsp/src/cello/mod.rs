@@ -143,7 +143,7 @@ impl Cello {
     pub fn of(size: &Size, rate: f32, seed: u32) -> Cello {
         let rate = crate::rate(rate);
         let strings = (size.strings.iter().enumerate())
-            .map(|(i, s)| Str::new(rate, *s, seed ^ (i as u32 * 7919 + 17)))
+            .map(|(i, s)| Str::<false>::new(rate, *s, seed ^ (i as u32 * 7919 + 17)))
             .collect();
         Cello {
             size: *size,
