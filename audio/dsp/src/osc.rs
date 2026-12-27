@@ -100,6 +100,14 @@ pub struct Phase {
 }
 
 impl Phase {
+    /// One that starts `t` turns in.
+    pub fn from(t: f32) -> Phase {
+        Phase {
+            t: t.rem_euclid(1.0),
+            ..Phase::default()
+        }
+    }
+
     /// Steps for `freq` Hz at `rate`; negative runs backwards.
     pub fn advance(&mut self, rate: f32, freq: f32) {
         let dt = step(freq / rate);

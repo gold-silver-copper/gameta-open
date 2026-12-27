@@ -21,6 +21,7 @@
 //!
 //! **Outputs:** one stereo pair, the same on both sides.
 
+use super::sounds::Draw;
 use super::voices::{Family, Player, Tone, Voices};
 use crate::instruments::{Family as Group, Kind as Role};
 use crate::song::{Class, Db, Ratio, Seconds, Semitones, Shape};
@@ -183,6 +184,77 @@ impl Eights {
         EightPreset::named(name).map(|p| Eights::new(*p))
     }
 }
+
+/// What is drawn of an 808 that is hired ([`super::sounds`]).
+pub const SOUNDS: super::sounds::Sounds = &[(
+    "long 808",
+    &[
+        Draw::Of(&[
+            (
+                "a clean sine",
+                &[
+                    ("drive", -11.0, -8.0),
+                    ("deep", 0.0, 3.0),
+                    ("bright", -0.6, -0.2),
+                ],
+            ),
+            (
+                "its octave with it",
+                &[
+                    ("octave", 0.35, 0.7),
+                    ("drive", -8.0, -4.0),
+                    ("deep", -2.0, 0.0),
+                ],
+            ),
+            (
+                "warm and even",
+                &[
+                    ("drive", 1.0, 5.0),
+                    ("dirt", 0.5, 0.9),
+                    ("edge", -0.8, -0.3),
+                    ("bright", -0.5, -0.1),
+                ],
+            ),
+            (
+                "driven to a square",
+                &[
+                    ("drive", 9.0, 14.0),
+                    ("edge", 0.4, 0.9),
+                    ("dirt", 0.6, 0.9),
+                    ("bright", 0.0, 0.4),
+                ],
+            ),
+            (
+                "leaning one way",
+                &[
+                    ("drive", 3.0, 7.0),
+                    ("uneven", 0.3, 0.6),
+                    ("dirt", 0.2, 0.5),
+                    ("bright", -0.2, 0.3),
+                ],
+            ),
+            (
+                "a hard blow, then round",
+                &[
+                    ("knock", 2.2, 3.6),
+                    ("drive", -6.0, -2.0),
+                    ("drop", 6.0, 14.0),
+                    ("deep", 1.0, 3.0),
+                ],
+            ),
+            (
+                "deep and dark",
+                &[
+                    ("deep", 4.0, 7.0),
+                    ("bright", -1.0, -0.6),
+                    ("drive", 2.0, 6.0),
+                ],
+            ),
+        ]),
+        Draw::Word("punch", 0.3, 1.0),
+        Draw::Word("sigh", 0.4, 1.4),
+    ],
+)];
 
 crate::song::kind!(Eights {
     hit: Tone,

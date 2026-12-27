@@ -39,6 +39,7 @@ use crate::song::{
 };
 use dsp::wobble::{Mouth, Patch};
 
+use super::sounds::Draw;
 use super::{Outs, Step, gain, steps};
 
 /// A wobble's preset: its name and the model's numbers.
@@ -105,7 +106,7 @@ pub static CHARACTERS: [WobblePreset; 14] = [
             after_q: 0.9,
             open: 0.6,
             floor: 220.0,
-            makeup: 1.0,
+            makeup: 3.72,
             ..SAWS
         },
     },
@@ -124,7 +125,7 @@ pub static CHARACTERS: [WobblePreset; 14] = [
             after: (240.0, 2_600.0),
             after_q: 1.0,
             open: 0.6,
-            makeup: 1.0,
+            makeup: 3.02,
             ..SAWS
         },
     },
@@ -143,7 +144,7 @@ pub static CHARACTERS: [WobblePreset; 14] = [
             open: 0.6,
             sub: 0.8,
             floor: 160.0,
-            makeup: 1.0,
+            makeup: 2.57,
             ..SINES
         },
     },
@@ -163,7 +164,7 @@ pub static CHARACTERS: [WobblePreset; 14] = [
             unison: 2.0,
             open: 0.8,
             sub: 0.4,
-            makeup: 1.0,
+            makeup: 2.88,
             ..SINES
         },
     },
@@ -182,7 +183,7 @@ pub static CHARACTERS: [WobblePreset; 14] = [
             after_q: 0.7,
             open: 0.3,
             sub: 0.45,
-            makeup: 1.0,
+            makeup: 5.13,
             ..SAWS
         },
     },
@@ -205,7 +206,7 @@ pub static CHARACTERS: [WobblePreset; 14] = [
             open: 0.5,
             sub: 0.85,
             floor: 220.0,
-            makeup: 1.0,
+            makeup: 2.72,
             ..SAWS
         },
     },
@@ -224,7 +225,7 @@ pub static CHARACTERS: [WobblePreset; 14] = [
             unison: 9.0,
             open: 0.3,
             sub: 0.85,
-            makeup: 1.0,
+            makeup: 2.99,
             ..SINES
         },
     },
@@ -242,7 +243,7 @@ pub static CHARACTERS: [WobblePreset; 14] = [
             after: (110.0, 2_800.0),
             after_q: 0.9,
             open: 1.4,
-            makeup: 1.0,
+            makeup: 2.07,
             ..SAWS
         },
     },
@@ -260,7 +261,7 @@ pub static CHARACTERS: [WobblePreset; 14] = [
             after_q: 2.2,
             open: 0.8,
             sub: 0.6,
-            makeup: 1.0,
+            makeup: 1.86,
             ..SAWS
         },
     },
@@ -286,7 +287,7 @@ pub static CHARACTERS: [WobblePreset; 14] = [
             open: 0.4,
             sub: 0.3,
             floor: 450.0,
-            makeup: 1.0,
+            makeup: 2.72,
             ..SAWS
         },
     },
@@ -305,7 +306,7 @@ pub static CHARACTERS: [WobblePreset; 14] = [
             after_q: 0.8,
             open: 0.4,
             sub: 0.6,
-            makeup: 1.0,
+            makeup: 4.90,
             ..SINES
         },
     },
@@ -326,7 +327,7 @@ pub static CHARACTERS: [WobblePreset; 14] = [
             after_q: 0.7,
             open: 0.5,
             floor: 170.0,
-            makeup: 1.0,
+            makeup: 4.47,
             ..SAWS
         },
     },
@@ -345,7 +346,7 @@ pub static CHARACTERS: [WobblePreset; 14] = [
             open: 0.3,
             sub: 1.0,
             warmth: 0.45,
-            makeup: 1.0,
+            makeup: 2.85,
             ..SINES
         },
     },
@@ -365,7 +366,7 @@ pub static CHARACTERS: [WobblePreset; 14] = [
             open: 0.5,
             sub: 0.8,
             floor: 200.0,
-            makeup: 1.0,
+            makeup: 4.37,
             ..SAWS
         },
     },
@@ -415,6 +416,119 @@ impl Wobble {
 /// Frames a let-go note takes to fall silent, at the highest rate a song is
 /// made at.
 const TAIL: u32 = 12_000;
+
+/// What is drawn of a wobble that is hired ([`super::sounds`]): whose sound it
+/// has, by [`Wobble::VOICE`], and how that one is set.
+pub const SOUNDS: super::sounds::Sounds = &[
+    (
+        "smooth growl",
+        &[
+            Draw::Of(&[
+                (
+                    "its own",
+                    &[
+                        ("voice", 0.0, 0.0),
+                        ("bite", -0.6, 0.2),
+                        ("bright", -0.4, 0.3),
+                    ],
+                ),
+                (
+                    "yoi",
+                    &[
+                        ("voice", 1.0, 1.0),
+                        ("vowel", -0.5, 0.4),
+                        ("throat", -0.1, 0.3),
+                    ],
+                ),
+                (
+                    "talking",
+                    &[
+                        ("voice", 2.0, 2.0),
+                        ("vowel", -0.4, 0.5),
+                        ("throat", -0.1, 0.3),
+                    ],
+                ),
+                (
+                    "metallic",
+                    &[
+                        ("voice", 3.0, 3.0),
+                        ("rough", -0.5, 0.6),
+                        ("bright", -0.3, 0.3),
+                    ],
+                ),
+                (
+                    "torn",
+                    &[
+                        ("voice", 6.0, 6.0),
+                        ("rough", -0.6, 0.5),
+                        ("bright", -0.4, 0.3),
+                    ],
+                ),
+                (
+                    "a broken radio",
+                    &[
+                        ("voice", 10.0, 10.0),
+                        ("hiss", -0.3, 0.4),
+                        ("vowel", -0.4, 0.4),
+                    ],
+                ),
+                (
+                    "a grinder",
+                    &[
+                        ("voice", 11.0, 11.0),
+                        ("rough", -0.6, 0.4),
+                        ("bright", -0.2, 0.5),
+                    ],
+                ),
+                (
+                    "a horn",
+                    &[
+                        ("voice", 12.0, 12.0),
+                        ("vowel", -0.4, 0.3),
+                        ("bright", -0.4, 0.3),
+                    ],
+                ),
+            ]),
+            Draw::Word("drive", -3.0, 4.0),
+            Draw::Word("spread", 0.5, 1.8),
+        ],
+    ),
+    (
+        "smooth wobble",
+        &[
+            Draw::Of(&[
+                ("its own", &[("voice", 0.0, 0.0), ("bite", -0.6, 0.3)]),
+                ("hollow", &[("voice", 4.0, 4.0), ("bite", -0.8, 0.4)]),
+                ("one dry saw", &[("voice", 8.0, 8.0), ("bite", -0.7, 0.3)]),
+                ("a horn", &[("voice", 12.0, 12.0), ("bite", -0.3, 0.6)]),
+                ("plain", &[("voice", 13.0, 13.0), ("bite", -0.3, 0.3)]),
+                ("bright", &[("voice", 14.0, 14.0), ("bite", -0.3, 0.5)]),
+                ("a bell", &[("voice", 7.0, 7.0), ("bite", -0.3, 0.3)]),
+            ]),
+            Draw::Word("bright", -0.5, 0.3),
+            Draw::Word("drive", -3.0, 4.0),
+            Draw::Word("chest", -0.2, 0.4),
+        ],
+    ),
+    (
+        "deep bass",
+        &[
+            Draw::Of(&[
+                ("its own", &[("voice", 0.0, 0.0), ("bite", -0.5, 0.4)]),
+                ("under water", &[("voice", 9.0, 9.0), ("bite", -0.5, 0.4)]),
+                (
+                    "far out of tune",
+                    &[("voice", 5.0, 5.0), ("bite", -0.2, 0.6)],
+                ),
+                ("plain", &[("voice", 13.0, 13.0), ("bite", -0.3, 0.3)]),
+                ("a bell", &[("voice", 7.0, 7.0), ("bite", -0.3, 0.3)]),
+            ]),
+            Draw::Word("bright", -0.5, 0.3),
+            Draw::Word("spread", 0.5, 1.6),
+            Draw::Word("drive", -3.0, 3.0),
+        ],
+    ),
+];
 
 crate::song::kind!(Wobble {
     hit: Wub,
@@ -504,6 +618,8 @@ fn turned(own: Patch, (db, turns): (f32, [f32; 10])) -> Patch {
         unison: p.unison * spread,
         body: (p.body + chest).max(0.0),
         noise: (p.noise + 0.3 * breath).max(0.0),
+        // (As loud whatever is turned, near enough.)
+        makeup: p.makeup * gain(-3.0 * bite - 0.28 * db - chest),
         ..p
     }
 }

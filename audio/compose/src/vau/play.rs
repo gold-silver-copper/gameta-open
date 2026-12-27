@@ -58,6 +58,7 @@ pub struct Player {
     pub hands: Manner,
     /// What it turns on its instrument for the whole song (see `turned`).
     pub turned: Vec<(&'static str, f32)>,
+    pub then: Option<super::turned::Then>,
     pub at: At,
 }
 
@@ -711,12 +712,17 @@ fn player(ev: &mut Eval, p: &Node, here: &Here) -> R<Player> {
         pump: None,
         hands: Manner::of(instrument, chair),
         turned: Vec::new(),
+        then: None,
         at: p.at.clone(),
     };
     for s in settings {
         let Some([word, values @ ..]) = s.list() else {
             return s.fault("a player's setting is (name value)");
         };
+        if word.word() == Some("then") {
+            out.then = Some(super::turned::then(ev, (instrument, called), s, here)?);
+            continue;
+        }
         if word.word() == Some("hands") {
             let Some(how) = values.first().and_then(Node::word).and_then(Manner::named) else {
                 return s.fault("a chord is held (hands close), wide, four or block");
@@ -780,7 +786,7 @@ fn player(ev: &mut Eval, p: &Node, here: &Here) -> R<Player> {
                 Some(turned) => out.turned.push(turned),
                 None => {
                     return s.fault(format!(
-                        "a player has no setting {s}; there are level, pan, wide, room, echo, place, cut, tape, pump, skins, mics, feet, afterimage, hands; and on its instrument {}",
+                        "a player has no setting {s}; there are level, pan, wide, room, echo, place, cut, tape, pump, skins, mics, feet, afterimage, hands, then; and on its instrument {}",
                         super::turned::there_are(instrument)
                     ));
                 }
@@ -1117,7 +1123,7 @@ pub(super) fn scored(
             };
             let ride = Ride::of(song, &plan, &short, &leans, &live)?;
             for (part, mut t, own) in played(song, p, name, &live, &plan, true, &mut said)? {
-                let turned = super::turned::lines(p, &live, &own)?;
+                let turned = super::turned::lines(p, &song.music, &live, &own)?;
                 ride.over(&mut t)?;
                 if let Some(ref c) = pump {
                     apply_pump(&mut t, c)?;

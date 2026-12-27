@@ -351,6 +351,9 @@ fn ceiling(x: f32) -> f32 {
     bent.copysign(x)
 }
 
+/// Where the three saws start, turns: apart, so that they do not pile up at the
+/// start of every note.
+const APART: [f32; 3] = [0.0, 0.37, 0.71];
 /// Each channel's noise.
 const SEEDS: [u32; 2] = [0x5EED_0001, 0x5EED_0002];
 
@@ -387,7 +390,7 @@ struct Chain {
 impl Chain {
     fn new(rate: f32, p: &Patch, seed: u32) -> Chain {
         Chain {
-            saws: [Phase::default(); 3],
+            saws: APART.map(Phase::from),
             carrier: Phase::default(),
             modulator: Phase::default(),
             fed: 0.0,
@@ -416,7 +419,7 @@ impl Chain {
     /// As made, in place (allocating nothing): every filter at rest, the
     /// oscillators from the start, the noise from `seed`.
     fn reset(&mut self, rate: f32, p: &Patch, seed: u32) {
-        self.saws = [Phase::default(); 3];
+        self.saws = APART.map(Phase::from);
         (self.carrier, self.modulator, self.fed) = (Phase::default(), Phase::default(), 0.0);
         self.noise = White::new(seed);
         self.hiss = OnePole::new(rate, HISS);

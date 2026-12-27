@@ -460,6 +460,8 @@ pub const BASSES: &[(&str, Sound)] = &[
                     open: 1.25,
                     sub: 0.88,
                     warmth: 0.14,
+                    level: 0.5,
+                    makeup: 2.5,
                     ..dsp::wobble::Patch::WOBBLE
                 },
                 ..node::wobble::WOBBLE
@@ -470,7 +472,7 @@ pub const BASSES: &[(&str, Sound)] = &[
                 fold: 0.0,
                 throat: 0.0,
                 drive_db: 1.5,
-                ceiling_hz: 3200.0,
+                ceiling_hz: 6600.0,
                 width: 0.95,
                 smooth: true,
             },
@@ -494,6 +496,8 @@ pub const BASSES: &[(&str, Sound)] = &[
                     open: 1.55,
                     sub: 0.72,
                     warmth: 0.18,
+                    level: 0.5,
+                    makeup: 2.5,
                     ..dsp::wobble::Patch::WOBBLE
                 },
                 ..node::wobble::WOBBLE
@@ -504,7 +508,7 @@ pub const BASSES: &[(&str, Sound)] = &[
                 fold: 0.0,
                 throat: 0.0,
                 drive_db: 2.5,
-                ceiling_hz: 4000.0,
+                ceiling_hz: 6600.0,
                 width: 1.3,
                 smooth: true,
             },
