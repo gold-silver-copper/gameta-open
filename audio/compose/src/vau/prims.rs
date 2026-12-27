@@ -1470,6 +1470,17 @@ fn has_line(l: &Node, who: &str, players: &[super::play::Player]) -> bool {
     }
 }
 
+/// Whether this line of a scene is needed to tell what `who` play there: not if it is
+/// other players' and gives them nothing. (Whoever sits at a kit trades half bars
+/// with everybody else who does.)
+fn is_wanted(l: &Node, who: &[Rc<str>], players: &[super::play::Player]) -> bool {
+    let kit = |p: &&super::play::Player| p.sits_at_a_kit();
+    let drums = (players.iter().filter(kit)).any(|p| who.contains(&p.name));
+    let theirs = |p: &super::play::Player| who.contains(&p.name) || drums && p.sits_at_a_kit();
+    (players.iter()).any(|p| theirs(p) && says(l, &p.name))
+        || !(players.iter()).any(|p| has_line(l, &p.name, players))
+}
+
 /// Whether a line gives anything to `who`.
 fn says(n: &Node, who: &str) -> bool {
     n.head() == Some(who) || n.list().is_some_and(|l| l.iter().any(|x| says(x, who)))
@@ -4057,6 +4068,7 @@ fn paced_by(ev: &mut Eval, says: &[Node], len: Q, there: &Here) -> R<Q> {
 
 /// `(section 16 full lines...)`: its lines all at once, over 16 bars.
 fn section(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
+    let wanted = ev.wanted.take();
     let ([n, role], lines) = leading(call, x, "(section bars role lines...)")?;
     let len = Q::bars(ev.whole(n, here)?);
     if len <= Q::ZERO || len > Q::bars(super::play::LONGEST) {
@@ -4151,6 +4163,15 @@ fn section(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
     if let [_, two, ..] = &*stands {
         return two.fault("a section stands on one thing");
     }
+    // (Everybody is in it, and whoever listens hears them; these are played.)
+    let all_lines = lines;
+    let lines: Vec<Node> = match wanted {
+        Some(who) => (all_lines.iter())
+            .filter(|l| is_wanted(l, &who, &ev.song.players))
+            .cloned()
+            .collect(),
+        None => all_lines.clone(),
+    };
     let mut rewrote = std::mem::take(&mut ev.between);
     let mut ways: Vec<Way> = Vec::new();
     let mut times = changes.keys().copied().skip(1).collect::<Vec<Q>>();
@@ -4165,13 +4186,13 @@ fn section(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
         for l in edits {
             // (An edit can listen to who plays here, as they are before it.)
             let place = ways.last().map_or(&there, |w| &w.place);
-            let outer = ev.section.replace(Section::of(&lines, place));
+            let outer = ev.section.replace(Section::of(&all_lines, place));
             let told = rewritten(ev, l, long, &now);
             ev.section = outer;
             rewrote.extend((told?.into_iter()).map(|t| Told { at: *from, ..t }));
         }
         let place = stood_on(ev, stands.first(), &there)?;
-        let outer = ev.section.replace(Section::of(&lines, &place));
+        let outer = ev.section.replace(Section::of(&all_lines, &place));
         let mut played = Vec::with_capacity(lines.len());
         let mut wrong = None;
         for l in &lines {
