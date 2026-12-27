@@ -1979,11 +1979,6 @@ fn a_guitar_notes_pitch_is_its_own() {
 /// node made with that patch and played directly.
 #[test]
 fn a_guitar_node_plays_its_presets_patch_as_written() {
-    // (And a voiced preset with no pickup: played as written, not as into
-    // an amp.)
-    let mut bare = guitar::THALL;
-    bare.patch.pickup = false;
-    bare.name = "thall without a pickup";
     // Strung as it comes (its lowest string 28 Hz) and strung down to a
     // low B (MIDI 23): the node is dsp's guitar strung so.
     let hear = |recipe: Guitar, pick: Pick| {
@@ -1993,7 +1988,7 @@ fn a_guitar_node_plays_its_presets_patch_as_written() {
             .hear(RATE as usize / 2, false)
             .out
     };
-    for preset in guitar::PRESETS.iter().chain([&bare]) {
+    for preset in guitar::PRESETS {
         for (recipe, lowest) in [
             (Guitar::with(preset.patch), 28.0),
             (Guitar::with(preset.patch).tuned(23.0), dsp::hz(23.0)),

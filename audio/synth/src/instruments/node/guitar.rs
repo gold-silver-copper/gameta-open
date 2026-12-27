@@ -84,7 +84,6 @@ pub const GUITAR: GuitarPreset = GuitarPreset {
         ring: 8.0,
         palm: 0.2,
         mute: 1100.0,
-        pickup: true,
         ..strung(Some(Voicing::RHYTHM), 0.9)
     },
 };
@@ -104,7 +103,6 @@ pub const THALL: GuitarPreset = GuitarPreset {
         ring: 9.0,
         palm: 0.22,
         mute: 1500.0,
-        pickup: true,
         ..strung(Some(Voicing::HEAVY), 1.0)
     },
 };
@@ -124,7 +122,6 @@ pub const EIGHT_STRING: GuitarPreset = GuitarPreset {
         double: 4.0,
         late: 0.003,
         choke: true,
-        pickup: true,
         ..strung(Some(Voicing::LOW), 1.0)
     },
 };
@@ -144,7 +141,6 @@ pub const BARITONE: GuitarPreset = GuitarPreset {
         ring: 9.0,
         palm: 0.22,
         mute: 600.0,
-        pickup: true,
         double: 4.0,
         late: 0.003,
         choke: true,
@@ -164,7 +160,6 @@ pub const DJENT: GuitarPreset = GuitarPreset {
         ring: 8.0,
         palm: 0.22,
         mute: 800.0,
-        pickup: true,
         choke: true,
         ..strung(Some(Voicing::TIGHT), 1.0)
     },
@@ -182,7 +177,6 @@ pub const SLUDGE: GuitarPreset = GuitarPreset {
         ring: 11.0,
         palm: 0.22,
         mute: 350.0,
-        pickup: true,
         ..strung(Some(Voicing::LOOSE), 1.0)
     },
 };
@@ -199,7 +193,6 @@ pub const SCOOPED: GuitarPreset = GuitarPreset {
         ring: 8.0,
         palm: 0.2,
         mute: 600.0,
-        pickup: true,
         ..strung(Some(Voicing::SCOOPED), 1.0)
     },
 };
@@ -215,7 +208,6 @@ pub const LEAD: GuitarPreset = GuitarPreset {
         ring: 10.0,
         vibrato: (5.5, 0.35),
         glide: 0.05,
-        pickup: true,
         ..strung(Some(Voicing::LEAD), 0.8)
     },
 };
@@ -232,7 +224,6 @@ pub const PICKED_LEAD: GuitarPreset = GuitarPreset {
         touch: 55.0,
         bright: 0.85,
         ring: 10.0,
-        pickup: true,
         vibrato: (5.5, 0.35),
         glide: 0.05,
         ..strung(Some(Voicing::LEAD), 0.8)
@@ -251,7 +242,6 @@ pub const LEAD_GUITAR: GuitarPreset = GuitarPreset {
         touch: 55.0,
         bright: 0.8,
         ring: 10.0,
-        pickup: true,
         vibrato: (5.5, 0.25),
         glide: 0.033,
         choke: true,
@@ -271,7 +261,12 @@ pub const CLEAN: GuitarPreset = GuitarPreset {
     says: "an undistorted guitar, double-tracked a little apart, soft",
     patch: GuitarPatch {
         bright: 0.6,
-        ring: 3.0,
+        // (Between the two pickups, its strings losing their top as real
+        // ones do.)
+        place: 0.16,
+        wear: 5.0,
+        touch: 20.0,
+        ring: 6.0,
         double: 9.0,
         vibrato: (5.0, 0.15),
         glide: 0.04,
@@ -298,7 +293,6 @@ pub const BASSGTR: GuitarPreset = GuitarPreset {
         ring: 9.0,
         palm: 0.15,
         mute: 1200.0,
-        pickup: true,
         ..strung(Some(Voicing::BASS), 0.86)
     },
 };
