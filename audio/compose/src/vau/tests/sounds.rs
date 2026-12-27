@@ -2,7 +2,7 @@
 //! same.
 
 use super::super::books::{shelf, write_as};
-use super::super::play::{Instrument, instrument};
+use super::super::play::{Instrument, instrument, score};
 use super::super::read::{Node, page, read};
 use super::super::sounds::{Song, dressed};
 use super::super::turned::knobs;
@@ -11,10 +11,12 @@ use crate::pattern::lower::{RATE, lower_unrecorded};
 use crate::pattern::measure::render;
 use crate::pattern::score::Part;
 use crate::pattern::time::Q;
-use crate::pattern::tower::genre::Sound;
-use std::collections::BTreeSet;
+use crate::pattern::tower::genre::{OWN, Sound};
+use dsp::wobble::Patch;
+use std::collections::{BTreeMap, BTreeSet};
 use synth::instruments::Kind;
-use synth::instruments::node::sounds::{Draw, all};
+use synth::instruments::node::sounds::{Draw, Line, all};
+use synth::instruments::node::wobble::WobblePreset;
 
 /// Every row is an instrument a page can hire, every word one it turns, and no
 /// range goes further than the word does; and a word stands in one entry.
@@ -480,6 +482,136 @@ fn eight_songs_in_a_row_have_eight_sounds() {
         "a song is not itself"
     );
     assert!(wrong.is_empty(), "{wrong:#?}");
+}
+
+/// How much of a sound lies between 3 and 6.5 kHz (dB under the whole).
+fn top(audio: &[f32]) -> f64 {
+    let mono: Vec<f32> = audio.chunks(2).map(|c| c.iter().sum()).collect();
+    let bands = [(20.0, 3_000.0), (3_000.0, 6_500.0), (6_500.0, 16_000.0)];
+    let power = dsp::measure::band_power(&mono, RATE as f32, 4_096, 2_048, &bands);
+    let all: f64 = power.iter().map(|p| f64::from(*p)).sum();
+    assert!(all > 1e-9, "silent");
+    10.0 * (f64::from(power[1]) / all).max(1e-12).log10()
+}
+
+/// The torn bass as it was when it had grown sharper than anything the owner had
+/// heard: what the law under this one is there to find.
+static TOO_SHARP: WobblePreset = WobblePreset {
+    name: "torn bass",
+    says: "sharper than today's growl",
+    patch: Patch {
+        blend: 0.5,
+        detune: 34.0,
+        unison: 40.0,
+        feedback: 1.8,
+        index: (2.6, 6.5),
+        noise: 0.1,
+        cutoff: (700.0, 6_500.0),
+        resonance: 1.0,
+        throat: 0.0,
+        talk: 0.0,
+        drive: 10.0,
+        body: 0.0,
+        after: (520.0, 4_600.0),
+        after_q: 1.4,
+        open: 0.5,
+        sub: 1.1,
+        floor: 220.0,
+        level: 0.5,
+        makeup: 3.63,
+        ..Patch::WOBBLE
+    },
+};
+
+/// Nothing a song can draw of a bass is brighter than the growl the owner knows, as
+/// it is by itself: every kind of every bass a synth makes, at both ends of what is drawn of it.
+/// (He has not said yet how sharp an edge may be.)
+#[test]
+fn no_bass_is_brighter_than_the_growl_he_knows() {
+    let sung = |word: &str, settings: &str, other: Option<&'static WobblePreset>| {
+        let page = riff(word, Kind::Bass, &format!(" {settings}"));
+        let mut song = song("t", &page, shelf).unwrap_or_else(|e| panic!("{word}: {e}"));
+        if let Some(preset) = other {
+            song.players[0].instrument = Instrument::Sound(Sound::Formant(preset, &OWN));
+        }
+        top(&render(&score(&song).unwrap().0, 0.0).unwrap())
+    };
+    let most = sung("smooth-growl", "", None) + 1.0;
+    let mut asked = Vec::new();
+    for (row, draws) in all() {
+        let word = row.replace(' ', "-");
+        // (The basses a synth makes: a bass guitar's torn amp was heard, and is liked.)
+        let made = |i| match i {
+            Instrument::Sound(s) => {
+                matches!(
+                    s,
+                    Sound::Wub(_) | Sound::Formant(..) | Sound::Eight(_) | Sound::Tone(_)
+                )
+            }
+            _ => false,
+        };
+        if instrument(&word).is_none_or(|(i, chair)| chair != Kind::Bass || !made(i)) {
+            continue;
+        }
+        let mut kinds: Vec<&(&str, Line)> = (draws.iter())
+            .filter_map(|d| match d {
+                Draw::Of(all) => Some(all.iter()),
+                Draw::Word(..) => None,
+            })
+            .flatten()
+            .collect();
+        // (A row of settings and no kinds has one: itself.)
+        if kinds.is_empty() {
+            kinds.push(&("its own", &[]));
+        }
+        for (kind, line) in kinds {
+            for (along, by_themselves) in [(0, 0), (0, 1), (1, 0), (1, 1)] {
+                let end = |(w, a, b): &(&str, f32, f32), e: i32| {
+                    format!("({w} {})", if e == 0 { a } else { b })
+                };
+                let mut said: Vec<String> = line.iter().map(|l| end(l, along)).collect();
+                for draw in *draws {
+                    if let Draw::Word(w, a, b) = draw {
+                        said.push(end(&(*w, *a, *b), by_themselves));
+                    }
+                }
+                asked.push((word.clone(), *kind, said.join(" ")));
+            }
+        }
+    }
+    assert!(asked.len() > 400, "{}", asked.len());
+    let threads = std::thread::available_parallelism().map_or(2, usize::from);
+    let share = asked.len().div_ceil(threads);
+    let tops: Vec<f64> = std::thread::scope(|s| {
+        let all: Vec<_> = (asked.chunks(share))
+            .map(|some| {
+                s.spawn(|| {
+                    let of = |(word, _, said): &(String, &str, String)| sung(word, said, None);
+                    some.iter().map(of).collect::<Vec<_>>()
+                })
+            })
+            .collect();
+        all.into_iter().flat_map(|t| t.join().unwrap()).collect()
+    });
+    let mut highest: BTreeMap<String, f64> = BTreeMap::new();
+    for ((word, kind, _), top) in asked.iter().zip(tops) {
+        let of = highest.entry(format!("{word}, {kind}")).or_insert(top);
+        *of = of.max(top);
+    }
+    for (what, top) in &highest {
+        println!("{what}: {top:.1} dB of {most:.1}");
+    }
+    highest.retain(|_, top| *top > most);
+    assert!(highest.is_empty(), "over {most:.1} dB: {highest:#.1?}");
+    let sharp = sung(
+        "torn-bass",
+        "(bright 0.4) (rough 0.3) (spread 1)",
+        Some(&TOO_SHARP),
+    );
+    assert!(
+        sharp > most + 2.0,
+        "the planted one is not found: {sharp:.1}"
+    );
 }
 
 /// A bass that talks goes on talking when one of what its vowels move is set: the
