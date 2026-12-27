@@ -621,7 +621,8 @@ impl<const N: usize, P: Part<Frame = f32>> Part for Oversampled<N, P> {
     }
 
     fn run(&mut self, x: f32) -> f32 {
-        let ys = self.resampler.up(x).map(|u| self.part.run(u));
+        let ups = self.resampler.up(x);
+        let ys = self.part.run_group(ups);
         self.resampler.down(ys)
     }
 

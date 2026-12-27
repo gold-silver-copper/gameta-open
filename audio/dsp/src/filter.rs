@@ -362,6 +362,11 @@ impl OnePole {
         f
     }
 
+    /// Its coefficient: how much of the way to its input it goes a sample.
+    pub(crate) fn step(&self) -> f32 {
+        self.a
+    }
+
     /// The high-pass: what the low-pass leaves of `x`.
     pub fn high(&mut self, x: f32) -> f32 {
         x - self.run(x)

@@ -394,6 +394,12 @@ pub trait Part: Send {
     /// what it is given here (its own input).
     fn run(&mut self, x: Self::Frame) -> Self::Frame;
 
+    /// N frames, one after the other: what [`Part::run`] gives for each, to the
+    /// bit. A part that can work on several at once says how.
+    fn run_group<const N: usize>(&mut self, xs: [Self::Frame; N]) -> [Self::Frame; N] {
+        xs.map(|x| self.run(x))
+    }
+
     /// One frame in, one out, `key` given from outside (a sidechain): a keyed
     /// part listens to it, any other ignores it.
     fn run_keyed(&mut self, x: Self::Frame, _key: Self::Frame) -> Self::Frame {
