@@ -7,6 +7,7 @@
 ; brass voice that leans on a few notes, from which the chords are written.
 (use "rewriting")
 (use "splicing")
+(use "seams")
 (op a-tempo () here (between 185 205))
 (op a-meter () here 1)
 (op a-key () here '(key ,(pick 'c 'd 'e 'f 'g 'a) ,(pick 'minor 'harmonic 'minor 'dorian)))
@@ -197,6 +198,27 @@
 ; Four bars or eight: eight if the song would be too short, four if too long.
 (op dark-long (bars bar-secs) here
   (if (< 150 (* bar-secs (+ bars 4))) 4 (if (< (* bar-secs bars) 104) 8 (pick 4 8))))
+; ---- From one scene to the next ----
+; The bows never stop. Everything else is taken from over them a beat before the
+; line, or left lying on it: a chord rings on, the kick is alone for a bar, the
+; break falls in on itself. (The bell is silent in the last bar of a scene, and
+; where nobody drums there is nothing to stop. And where they go one after another,
+; `dark-exit`, they go by themselves.)
+; (The break is said whole the first time, in the `quiet` scene, and the last: what
+; there is before those lines is none of a seam's.)
+(op dark-seams () here '(ways
+  (r close close)
+  (r any close (w (lands 8 drums kick bass)) (w (stays-on 2 drums kick bass)) (w (leaves-early 4 bass)) (w (hinge 2 kick bass)))
+  (r (open still) last (w (closing-in 4 drums)) (w (already 4 kick)) (w (swells 4 drums bass)) (w (already 2 drums kick)))
+  (r any last (w (closing-in 4 drums) (stop-short 1/2 bows upper lead)) (w (stop-short 1 bows upper lead)) (w (already 4 kick)) (w (swells 4 drums bass)) (w (already 2 drums kick)))
+  (r (open still) any (w (closing-in 4 drums)) (w (swells 4 drums bass)) (w (already 2 drums)) (w (upbeat 2 lead)) (w (already 4 kick bass)))
+  (r quiet still (w (lands 8 drums kick bass)) (w (leaves-early 4 bass)) (w (leaves-early 4 kick bass) (lands 4 drums)) (w (stays-on 2 drums)))
+  (r quiet full (w (leaves-early 4 kick bass)) (w (already 4 kick)) (w (upbeat 2 lead)) (w (swells 4 kick bass)))
+  (r quiet any (w (leaves-early 4 kick bass)) (w (lands 4 drums kick)) (w (upbeat 2 lead)) (w (already 4 kick)))
+  (r any still (w (lands 8 drums kick bass)) (w (stop-short 1 bows upper lead)) (w (leaves-early 4 kick bass) (lands 4 drums)) (w (stays-on 2 drums)))
+  (r full full (w (stop-short 1 bows upper lead)) (w (leaves-early 4 bass)) (w (closing-in 2 drums)) (w (stop-short 1/2 bows upper)))
+  (r any full (w (closing-in 4 drums)) (w (already 4 kick)) (w (stop-short 1 bows upper lead)) (w (swells 4 kick bass)) (w (already 2 drums)))
+  (r any any (w (leaves-early 4 kick bass)) (w (lands 4 drums kick)) (w (stop-short 1 bows upper lead)) (w (upbeat 2 lead)) (w (stop-short 1/2 bows upper)))))
 (op whole-song () here
   (let bpm (a-tempo))
   (let the-tune (dark-tune))
@@ -228,9 +250,10 @@
   (let breath-one (if hollow-first (hollow first-breath) (dark-vigil first-breath)))
   (let breath-two (if hollow-first (dark-vigil next-breath) (hollow next-breath)))
   (let middle (dark-way k (dark-gathering 8) one two three (dark-bridge turn) (dark-climb 0) (dark-climb 1) breath-one breath-two))
-  '(page
+  (seamed '(page
     (use "rewriting")
     (use "splicing")
+    (use "seams")
     (use "world-dark")
     (phrase way ,(eval '(harmonised ,the-tune ,turn 0) here))
     (phrase motif ,the-tune)
@@ -258,4 +281,4 @@
       ,@(dark-opening opens)
       ,@middle
       ,@(dark-finale turn which cut last-long)
-      ,@(dark-ending cut (last-degree (nth the-tune 3) here) (= (eval (called (nth (eval '(harmonised ,the-tune ,turn 0) here) 7)) here) 1)))))
+      ,@(dark-ending cut (last-degree (nth the-tune 3) here) (= (eval (called (nth (eval '(harmonised ,the-tune ,turn 0) here) 7)) here) 1)))) (dark-seams)))
