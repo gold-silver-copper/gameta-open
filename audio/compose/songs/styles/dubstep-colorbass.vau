@@ -106,7 +106,7 @@
   ; first, from the first calm on, and from the next.)
   (let places (pick '(l (l 12 4) (l 20 4) (l 8 4)) '(l (l 24 4) (l 12 4) (l 4 4)) '(l (l 8 4) (l 24 4) (l 16 4)) '(l (l 16 4) (l 4 4) (l 20 4))))
   (let the-sway (a-sway))
-  (let moved-sway (one-that-moves (pick '(l (traded 3 4) turned-round) '(l turned-round (traded 2 4)) '(l (traded 2 7) turned-round) '(l (traded 4 8) turned-round)) 1 the-sway '(past ,the-sway)))
+  (let moved-sway (one-that-moves (pick '(l (traded 3 4) turned-round) '(l turned-round (traded 2 4)) '(l (traded 2 7) turned-round) '(l turned-round (traded 4 8))) 1 the-sway '(past ,the-sway)))
   ; (Said back to front, if that is any other wobble.)
   (let said-back (one-that-moves '(l last-first turned-round) 1 the-sway '(past ,the-sway)))
   ; (What becomes of the wobble: in the middle of the song, and before the end.)
