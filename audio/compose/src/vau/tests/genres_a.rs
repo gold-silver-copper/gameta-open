@@ -895,7 +895,7 @@ struct Solo {
 
 /// How a solo's last bar (when and how high, to `keep`) leads into what comes: a
 /// run by step, `up` or `down`; a `trill`, two notes by turns; a chord
-/// `broken`, most of it by thirds and wider; or a `long` note, two beats of it.
+/// `broken`, most of it by thirds and wider; or a `long` note, a beat or more.
 fn leads_in(bar: &[(f64, f32)], keep: f64) -> Option<&'static str> {
     let (first, last) = (bar.first()?, bar.last()?);
     let far = |w: &[(f64, f32)]| (w[1].1 - w[0].1).abs();
@@ -905,7 +905,7 @@ fn leads_in(bar: &[(f64, f32)], keep: f64) -> Option<&'static str> {
     // (The same two by turns, six notes or more: a run comes back on itself once.)
     let by_turns = (bar.windows(6)).any(|w| w.windows(3).all(|w| w[0].1 == w[2].1));
     match () {
-        () if keep - last.0 >= 0.5 - 1e-3 => Some("long"),
+        () if keep - last.0 >= 0.25 - 1e-3 => Some("long"),
         () if all < 5 => None,
         () if 2 * steps <= all => Some("broken"),
         () if 5 * steps < 4 * all => None,
