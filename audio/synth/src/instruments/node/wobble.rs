@@ -109,7 +109,7 @@ pub static CHARACTERS: [WobblePreset; 12] = [
         },
     },
     WobblePreset {
-        name: "yai bass",
+        name: "talking bass",
         says: "a nasal throat that says yai: from ee to ah",
         patch: Patch {
             blend: 0.9,
@@ -130,7 +130,7 @@ pub static CHARACTERS: [WobblePreset; 12] = [
         },
     },
     WobblePreset {
-        name: "metal bass",
+        name: "metallic bass",
         says: "struck sheet metal: partials far apart, clanging as it opens",
         patch: Patch {
             ratio: 3.5,
@@ -238,7 +238,7 @@ pub static CHARACTERS: [WobblePreset; 12] = [
         },
     },
     WobblePreset {
-        name: "drowned bass",
+        name: "underwater bass",
         says: "heard through deep water: dark, slow, bubbling",
         patch: Patch {
             blend: 0.25,
@@ -259,7 +259,7 @@ pub static CHARACTERS: [WobblePreset; 12] = [
         },
     },
     WobblePreset {
-        name: "radio bass",
+        name: "broken radio",
         says: "a broken radio: no chest, all crackle and voice, a sub beside it",
         patch: Patch {
             blend: 0.7,
@@ -383,7 +383,7 @@ crate::song::kind!(Wobble {
         THROAT: Ratio = Block(-1.0, 1.0, 0.0) [Timbre]
             as "throat": "how loud its throat speaks: -1 not at all, 0 its own, 1 most",
         VOICE: Ratio = Block(0.0, 12.0, 0.0) [Timbre]
-            as "voice": "whose sound it has: 0 its own, 1 to 12 yoi, yai, metal, hollow, reese, torn, bell, pluck, drowned, radio, grinder, horn",
+            as "voice": "whose sound it has: 0 its own, 1 to 12 yoi, talking, metallic, hollow, reese, torn, bell, pluck, underwater, radio, grinder, horn",
         ROUGH: Ratio = Block(-1.0, 1.0, 0.0) [Timbre]
             as "rough": "how far its sine is pushed about: -1 smooth, 0 its own, 1 rough",
         VOWEL: Ratio = Block(-1.0, 1.0, 0.0) [Timbre]
