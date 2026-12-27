@@ -490,7 +490,7 @@ fn is_cello(i: Option<Instrument>) -> bool {
 }
 
 fn is_bowed(i: Option<Instrument>) -> bool {
-    is_cello(i) || matches!(i, Some(Instrument::Sound(Voice::Viola)))
+    is_cello(i) || matches!(i, Some(Instrument::Sound(Voice::Viola | Voice::Violin)))
 }
 
 fn ill_bowed_by(p: &Piece, bowed: bool) -> Vec<String> {
@@ -576,6 +576,34 @@ fn ill_bowed_by(p: &Piece, bowed: bool) -> Vec<String> {
         }
     }
     wrong
+}
+
+/// Where the riff guitar goes over D5 (from which bar): one note of a torn amp up
+/// there is an ice-pick, and it has the tune in the storms.
+fn squeals(p: &Piece) -> Option<f64> {
+    let over = |b: &&Beat| b.who == "guitars" && matches!(b.what, Sound::Note(m) if m > 74.5);
+    p.beats.iter().find(over).map(|b| b.at + 1.0)
+}
+
+#[test]
+fn no_riff_guitar_carries_a_tune_where_it_squeals() {
+    let mut wrong = Vec::new();
+    for style in ["atmospheric", "depressive"] {
+        for n in FORTY {
+            let p = styled("black metal", style, n).unwrap();
+            wrong.extend(squeals(&p).map(|bar| format!("{style} {n}: bar {bar:.1}")));
+        }
+    }
+    assert!(wrong.is_empty(), "{}: {wrong:#?}", wrong.len());
+    // As it was: the tune where it is written.
+    let page = page_as("black metal", "atmospheric", FORTY.start).unwrap();
+    let was = page.replacen(
+        "(pulse wrist (low (free theme)))",
+        "(pulse wrist (free theme))",
+        1,
+    );
+    assert_ne!(page, was);
+    assert!(squeals(&piece_of("black metal", 0, was).unwrap()).is_some());
 }
 
 #[test]
