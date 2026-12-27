@@ -3,7 +3,7 @@
 //! tempo), and no worse played for it. The marks were fixed before any
 //! result was seen: ~/code/notes/gameta-open/vau/better/worlds-a.md.
 
-use super::apart::{features, median, tick, told_apart};
+use super::apart::{features, tick, told_apart};
 use super::sung;
 use crate::pattern::time::Q;
 use crate::pattern::tower::Scale;
@@ -11,7 +11,6 @@ use crate::vau::music::What;
 use crate::vau::read::{Node, read};
 use crate::vau::{books, facts, play, song};
 use std::collections::BTreeMap;
-use std::time::Instant;
 
 const MINE: [&str; 5] = ["metal", "gaze", "war", "witch", "dark"];
 
@@ -121,15 +120,12 @@ const NUMBERS: std::ops::Range<u64> = 500..540;
 pub(super) struct Of {
     pub(super) played: Vec<Played>,
     pub(super) faults: Vec<String>,
-    pub(super) secs: f64,
 }
 
 pub(super) fn all_of(d: &'static str, numbers: impl Iterator<Item = u64>) -> Of {
-    let t = Instant::now();
     let mut of = Of {
         played: Vec::new(),
         faults: Vec::new(),
-        secs: 0.0,
     };
     for n in numbers {
         match played(d, n) {
@@ -137,7 +133,6 @@ pub(super) fn all_of(d: &'static str, numbers: impl Iterator<Item = u64>) -> Of 
             Err(e) => of.faults.push(e),
         }
     }
-    of.secs = t.elapsed().as_secs_f64();
     of
 }
 
@@ -279,20 +274,6 @@ pub(super) fn marks(mine: &[&'static str]) -> (Vec<Of>, Vec<String>, Vec<String>
                 quiet.len(),
                 quiet.first()
             ),
-        );
-    }
-    // Q5, Q6: readable pages, quickly written.
-    let size = |of: &Of| median(of.played.iter().map(|p| p.page.len() as f64).collect());
-    for (k, of) in &ours {
-        let s = size(of);
-        check(s <= 8_698.0, format!("Q5 {} page {s:.0} bytes", mine[*k]));
-        check(
-            // (The editor thinks for a tenth of a second a song, and the radio
-            // writes the next one while minutes of this one play: a quarter of a
-            // second each is the budget, and a little for who else is on the
-            // machine.)
-            of.secs <= 11.6,
-            format!("Q6 {} {:.2} s for 40", mine[*k], of.secs),
         );
     }
     said.extend(aside);

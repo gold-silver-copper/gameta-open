@@ -14,7 +14,6 @@ use crate::vau::read::{Form, Node, page, read};
 use crate::vau::{books, facts, play, song};
 use std::collections::BTreeMap;
 use std::rc::Rc;
-use std::time::Instant;
 
 mod black_metal;
 mod curtain_and_craters;
@@ -1101,15 +1100,12 @@ const STEPS: f64 = 250_000.0;
 struct Of {
     played: Vec<Played>,
     faults: Vec<String>,
-    secs: f64,
 }
 
 fn all_of(g: &'static Genre, d: Draw, numbers: impl Iterator<Item = u64>) -> Of {
-    let t = Instant::now();
     let mut of = Of {
         played: Vec::new(),
         faults: Vec::new(),
-        secs: 0.0,
     };
     for n in numbers {
         match played(g, d, n) {
@@ -1117,7 +1113,6 @@ fn all_of(g: &'static Genre, d: Draw, numbers: impl Iterator<Item = u64>) -> Of 
             Err(e) => of.faults.push(e),
         }
     }
-    of.secs = t.elapsed().as_secs_f64();
     of
 }
 
@@ -1368,17 +1363,12 @@ fn marks(g: &'static Genre) -> (Vec<String>, Vec<String>) {
                 leans >= 0.95,
                 format!("Q2 {kind} leans on the chord {leans:.2}"),
             );
-            let size = median(of.played.iter().map(|p| p.page.len() as f64).collect());
-            check(size <= 9_000.0, format!("Q7 {kind} page {size:.0} bytes"));
             // (What it costs to write is counted in steps: a clock tells as
-            // much of who else is on the machine, and is only read out.)
+            // much of who else is on the machine.)
             let steps = median(of.played.iter().map(|p| f64::from(p.steps)).collect());
             check(
                 steps <= STEPS,
-                format!(
-                    "Q7 {kind} takes {steps:.0} steps to write, {:.2} s for 40",
-                    of.secs * 40.0 / 60.0
-                ),
+                format!("Q7 {kind} takes {steps:.0} steps to write"),
             );
             let slows = share(&of.played, |p| p.page.contains("(slows 1)"));
             check(

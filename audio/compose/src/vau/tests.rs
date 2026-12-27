@@ -3419,58 +3419,6 @@ fn a_song_is_read_without_playing_it_and_planted_faults_are_found() {
 }
 
 #[test]
-fn what_is_known_and_what_does_nothing_is_told_from_what_is_not() {
-    use super::weigh::{known, worth};
-    let page = |g: &str, n: u64| super::page(g, n).unwrap();
-    let trap: Vec<String> = (1..=6).map(|n| page("trap", n)).collect();
-    // The same again, another of its kind, and another kind.
-    let again = known(&trap[2], &trap);
-    let kin = known(&page("trap", 30), &trap);
-    let other = known(&page("black metal", 30), &trap);
-    assert!(
-        again > 0.95 && again > kin && kin > other,
-        "{again} {kin} {other}"
-    );
-    assert!(known(&trap[0], &[]).abs() < 1e-9);
-    let text = "(phrase hook (tune (1 4) (3 4)))
-(song t (bpm 120) (key d minor) (players (lead cello))
-  (section 2 full (lead (loop (half-time hook))))
-  (section 2 full (lead (loop (transpose 0 hook))))
-  (section 2 full (lead (loop (far hook)))))";
-    let all = worth(text, books).unwrap();
-    let of = |head: &str| {
-        let w = all.iter().find(|w| w.head == head).unwrap();
-        (w.notes > 0.0, w.touch > 0.0)
-    };
-    assert_eq!(of("half-time"), (true, true));
-    assert_eq!(of("transpose"), (false, false));
-    assert_eq!(of("far"), (false, true));
-}
-
-#[test]
-fn whatever_is_done_to_a_tune_is_heard_in_four_bars() {
-    use super::weigh::worth;
-    for how in [
-        "(answered hook)",
-        "(bend -12 hook)",
-        "(mirror hook)",
-        "(backwards hook)",
-        "(half-time hook)",
-        "(far hook)",
-        "(tide hook)",
-        "(canon 1 7 hook)",
-        "(pulse \"X--X--X-X--X-X--\" hook)",
-    ] {
-        let text = format!(
-            "(phrase hook (tune (5 2) (4 1) (3 1) (6 1.5) (5 0.5) (4 2) (8 3) (7 1) (5 4) (3 1) 4 5 6 (7 3) (6 1) (1 4) (3 4)))
-(song t (bpm 120) (key d minor) (players (lead cello)) (section 4 full (lead (loop {how}))))"
-        );
-        let all = worth(&text, books).unwrap();
-        assert!(all[0].touch > 0.0, "{how}: {all:?}");
-    }
-}
-
-#[test]
 fn songs_written_by_hand_are_judged_as_any_other() {
     for (name, text) in [
         (
