@@ -393,8 +393,8 @@ pub const SOUNDS: super::sounds::Sounds = &[
                     "a clean sine",
                     &[
                         ("drive", -14.00, -10.00),
-                        ("deep", -1.00, 1.00),
-                        ("bright", -0.40, 0.00),
+                        ("deep", -4.00, -2.00),
+                        ("bright", 0.00, 0.30),
                     ],
                 ),
                 (
