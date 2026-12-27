@@ -1855,13 +1855,24 @@ impl Ride {
             level = both(&level, &grown.line()?, |a, b| a + b)?;
         }
         for m in marks {
-            let end = m.at.plus(m.len)?;
+            let mut end = m.at.plus(m.len)?;
             let (from, by, again) = match m.what {
                 What::Joins(Joint::Held) => (0.0, DIES, Some(end)),
                 What::Joins(Joint::Spent) => (-SPENT, DIES, Some(end)),
                 // (They stay down until they next play: a string that is let go
                 // is not heard being let go.)
                 What::Joins(Joint::Rung) => {
+                    // (And a chord that changes may end their note sooner.)
+                    let mut over = m.at;
+                    for e in events {
+                        let held = matches!(e.what, What::Note { .. });
+                        if held && e.at >= m.at && e.at < end {
+                            over = over.max(e.at.plus(e.len)?);
+                        }
+                    }
+                    if over > m.at {
+                        end = end.min(over);
+                    }
                     let next = events.iter().map(|e| e.at).filter(|t| *t >= end).min();
                     (0.0, RINGS_OUT, next)
                 }
