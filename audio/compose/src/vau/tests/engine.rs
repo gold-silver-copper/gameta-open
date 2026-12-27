@@ -354,7 +354,7 @@ fn a_song_built_ahead_of_its_tapes_is_the_same_song() {
             for k in 0..blocks {
                 before((k * synth::song::Q) as u64);
                 let block = engine.step();
-                let sides = [block.get(0), block.get(1)];
+                let sides = [block.first(), block.get(1)];
                 out.extend(
                     sides
                         .iter()

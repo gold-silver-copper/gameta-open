@@ -890,7 +890,7 @@ mod tests {
             let mut block = vec![0.0; 2 * 1024];
             for turn in 0..1200 {
                 // (It is recorded for a while, not at all for a while, and to its end.)
-                if turn < 40 || turn > 400 {
+                if !(40..=400).contains(&turn) {
                     recording.advance();
                 }
                 if held {

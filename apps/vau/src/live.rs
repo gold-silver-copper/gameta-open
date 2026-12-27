@@ -11,7 +11,6 @@ use radio::route::Ask;
 use radio::sound::Device;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU32, Ordering};
-use std::task::Poll;
 use tui::crossterm::event::Event;
 use tui::ratatui::Frame;
 use tui::ratatui::layout::Rect;
