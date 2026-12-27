@@ -27,9 +27,6 @@
     '(l (section 4 close ,(about 0.72) (over way) ,cut-dead (breath 3)))
     '(l (rewrite air (as-a close) (cooler ,(pick 0.07 0.09 0.12 0.16)) ,passing-on let-go) air)
     '(l (rewrite air (as-a close) (cooler ,(pick 0.06 0.08 0.11 0.14)) ,passing-on let-go) air)))
-; How the way into a hotter one ends.
-(op an-edge ('who) here
-  (pick '(l (out 2 ,who)) '(l) '(l (out 1 ,who)) '(l (breath 1)) '(l) '(l (out 4 ,who))))
 ; Two steps of the tune, to be taken again and again: one bar of it, and what
 ; is said first or all of it. By one: no chord is left standing under it.
 (op a-side-step () here
@@ -43,6 +40,14 @@
 (op a-last-blow () here (pick "X.X" "XX" "X......." "X...X.X." "XXX..."))
 (op a-growth () here
   (pick '(said-twice 2) '(said-twice 1) '(and-a "X...") '(and-a "X.X.") '(and-a "XX......") '(said-twice 3)))
+; How it goes from scene to scene: hand, feet and low end are one at a line too.
+(op hammer-ways () here '(ways
+  (r any finale (w (closing-in 4 drums guitars bass) (stop-short 1/2 lead upper)) (w (stop-short 1 lead upper)) (w (upbeat 2 lead upper) (stop-short 1 lead upper)) (w (calls 4 upper) (closing-in 2 drums guitars bass)))
+  (r any leaving (w (lands 8 drums guitars bass) (hinge 2 lead upper)) (w (stays-on 1 drums guitars bass) (hinge 2 lead upper)) (w (hinge 2 lead upper) (lands 4 drums guitars bass)))
+  (r any first-climb (w (hinge 2 lead upper bass)) (w (stop-short 1 lead upper)) (w (stop-short 1/2 lead upper)))
+  (r pit pit (w (stop-short 1 lead upper)) (w (leaves-early 4 bass)) (w (stop-short 1/2 lead upper held)) (w (closing-in 1 drums guitars bass)))
+  (r pit any (w (lands 4 drums guitars bass)) (w (stays-on 2 drums guitars bass)) (w (leaves-early 4 bass) (lands 4 drums guitars)) (w (stop-short 1/2 lead upper) (lands 8 drums guitars bass)))
+  (r any any (w (closing-in 4 drums guitars bass)) (w (already 2 drums guitars bass)) (w (swells 4 drums guitars bass)) (w (goes-ahead 2 drums guitars bass)) (w (stop-short 1 lead upper)))))
 (op a-hammer () here
   (let the-tune (a-motif (a-broad-bar) (an-end)))
   (let turn (between 1 6))
@@ -60,9 +65,10 @@
   (let follow '(rewrite way (harmonised theme ,turn)))
   (let step-on '(several (rewrite theme ,(a-side-step)) ,follow))
   (let stride-on '(several (rewrite theme ,(a-stride)) ,follow))
-  '(page
+  (seamed '(page
     ; hammer: one string of strokes, and the whole band reads it
     (use "forms")
+    (use "seams")
     (phrase way ,(eval '(harmonised ,the-tune ,turn 0) here))
     (phrase motif ,the-tune)
     (phrase theme motif)
@@ -100,14 +106,14 @@
         '(until ,(between 110 125) seconds pit ,growing-on ,@joining ,@step-on pit air ,@stride-on)
         '(until ,(between 110 125) seconds pit ,@step-on air ,growing-on ,@joining ,@stride-on))
       ,@(pick '(l)
-        '(l (section 4 rise ,(about 0.6) (over way) (drums (build 4 (loop stomp))) ,@(an-edge drums)))
+        '(l (section 4 rise ,(about 0.6) (over way) (drums (build 4 (loop stomp)))))
         '(l (section 4 rise ,(about 0.57) (over way) (guitars (far (loop riff))) (out 1 guitars))))
       (rewrite theme (back-to motif)) (rewrite way (harmonised theme ,turn) brought-home)
       (rewrite picking as-written) (rewrite shadow (against way))
       ,@(maybe (rewrite stomp full-timed))
       (rewrite pit the-finale (left-by at) ,@(pick '(l) '(l longer)) (joined-by (lead (loop (free theme)))) (joined-by (upper (loop (free shadow)))))
       pit
-      ,@(a-parting singer (guitars (loop riff))))))
+      ,@(a-parting singer (guitars (loop riff))))) (hammer-ways)))
 ; ---- Engine ----
 ; What is done to a bar of the break, and to no other but the one before.
 (op a-swap () here (pick '(traded 2 3) '(traded 2 4) '(traded 3 4) '(traded 1 2)))
@@ -116,6 +122,15 @@
 (op some-cuts () here
   (pick '(l (rolled 4) (stuttered 2) (flipped 3) (hiccuped 3)) '(l (stuttered 3) (hiccuped 4) (rolled 4) (flipped 2)) '(l (flipped 3) (rolled 4) (stuttered 3))
         '(l (hiccuped 3) (flipped 2) (stuttered 4) (rolled 3)) '(l (stuttered 2) (rolled 4) (hiccuped 4)) '(l (rolled 3) (flipped 2) (stuttered 3) (hiccuped 3))))
+; How it goes from scene to scene: the machine is stopped by hand, run back, and
+; let go again.
+(op engine-ways () here '(ways
+  (r any finale (w (closing-in 4 break sub) (stop-short 1/2 lead upper)) (w (stop-short 1 lead upper)) (w (upbeat 2 lead upper) (stop-short 1 lead upper)) (w (spins-back 2 break) (swells 2 sub)) (w (calls 4 upper) (stop-short 1/2 upper)))
+  (r any leaving (w (lands 8 break sub) (hinge 2 lead upper)) (w (winds-down 1/2 break) (lands 8 sub)) (w (leaves-early 2 sub) (lands 4 break sub) (hinge 2 lead upper)) (w (hinge 2 lead upper) (stays-on 1 break sub)))
+  (r any first-climb (w (hinge 2 lead upper)) (w (stop-short 1/2 lead upper)) (w (stop-short 1 lead upper)))
+  (r rush rush (w (spins-back 1/2 break)) (w (winds-down 1/2 break) (leaves-early 2 sub)) (w (stop-short 1/2 lead upper)) (w (leaves-early 4 sub)))
+  (r rush any (w (winds-down 1/2 break) (hinge 2 sub)) (w (lands 4 break sub)) (w (leaves-early 2 sub) (lands 4 break)) (w (stays-on 1 break) (hinge 2 sub)) (w (spins-back 1/2 break) (lands 4 sub)))
+  (r any any (w (closing-in 4 break sub)) (w (already 1 break sub)) (w (swells 4 break sub)) (w (stop-short 1 lead upper)) (w (goes-ahead 2 break) (already 2 sub)))))
 (op an-engine () here
   (let bpm (between 160 184))
   (let the-tune (a-motif (a-bar) (an-end)))
@@ -137,9 +152,10 @@
   (let follow '(rewrite way (harmonised theme ,turn)))
   (let step-on '(several (rewrite theme ,(a-side-step)) ,follow))
   (let stride-on '(several (rewrite theme ,(a-stride)) ,follow))
-  '(page
+  (seamed '(page
     ; engine: a break that is cut anew while it runs
     (use "forms")
+    (use "seams")
     (phrase way ,(eval '(harmonised ,the-tune ,turn 0) here))
     (phrase motif ,the-tune)
     (phrase theme motif)
@@ -181,13 +197,13 @@
         '(until ,(between 84 98) seconds rush ,@step-on ,@joining rush air ,odd-cut ,@stride-on)
         '(until ,(between 84 98) seconds rush ,@new-blade ,@joining rush ,@step-on air ,@stride-on))
       ,@(pick '(l)
-        '(l (section 4 rise ,(about 0.6) (over way) (break (build 4 (loop cuts))) ,@(an-edge break)))
+        '(l (section 4 rise ,(about 0.6) (over way) (break (build 4 (loop cuts)))))
         '(l (section 8 rise ,(about 0.57) (over way) (break (build 4 (loop cuts))) (out 1 break))))
       (rewrite theme (back-to motif)) (rewrite way (harmonised theme ,turn) brought-home)
       (rewrite shadow (against way))
       (rewrite rush the-finale longer (joined-by (upper (loop (free shadow)))))
       rush
-      ,@(a-parting singer (break (loop cuts))))))
+      ,@(a-parting singer (break (loop cuts))))) (engine-ways)))
 ; ---- Stumble ----
 ; A break goes round with a straight face, the same bar again and again, and
 ; then it trips, once, and everything stops. What it stumbled on is on no page:

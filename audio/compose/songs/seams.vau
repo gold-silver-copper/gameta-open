@@ -201,19 +201,56 @@
 (op edgeless (scene) here
   (if (is (nth scene 2) 'close) scene
     (item-by-item (vau (l k all) there (if (if (count l) (says '(all out breath) (called l)) 0) '(none) l)) scene)))
+; (What goes round `until` it is long enough is gone along twice: whole, and then
+; as far as it will have come when it stops, which its tempo and its scenes say.
+; It begins with a scene, and the seam to that, once more, is the last thing in it.)
 (op seams-along (page rows) here
   (let scenes (the-scenes page))
   (let lines (nth page (count page)))
+  (let u (until-in lines 1))
+  (let round (if u (some-lines (nth lines u) 3 999) '(round)))
+  (let as-far (if u (last-of-rounds round scenes (bars-until lines scenes (- u 1)) (ends-at (nth lines u) lines here) 1 1) 0))
+  (let gone-along (if u (guests-named page '(,(called lines) ,@(some-lines lines 1 (- u 1)) ,@round ,@(some-lines round 1 as-far) ,@(some-lines lines (+ u 1) 999))) lines))
   (let found (item-by-item (vau (x k all) there
-      (if (if (= k 1) 0 (scene-is x scenes 2)) '(found ,x ,k) '(none))) lines))
-  (let ways (ways-along 2 found scenes lines rows '(ways first)
-      (recast (players-of (scene-of (nth found 1) scenes)) (edits-of (nth found 1) lines) 2)
-      (who-has-it (scene-of (nth found 1) scenes) (edits-of (nth found 1) lines))))
+      (if (if (= k 1) 0 (scene-is x scenes 2)) '(found ,x ,k) '(none))) gone-along))
+  (let ways (ways-along 2 found scenes gone-along rows '(ways first)
+      (recast (players-of (scene-of (nth found 1) scenes)) (edits-of (nth found 1) gone-along) 2)
+      (who-has-it (scene-of (nth found 1) scenes) (edits-of (nth found 1) gone-along))))
+  (let more (- (+ (count round) as-far) 1))
   '(page ,@(but-last page)
      ,(item-by-item (vau (x k all) there
-         (if (count x) x (with-its-seam x (place-of k found 1) found ways))) lines)))
-(op with-its-seam (x i found ways) here
-  (if (< i 2) x (seam-to x (nth (nth found (- i 1)) 1) (nth ways i))))
+         (if (= k u)
+           '(until ,(nth x 1) ,(nth x 2)
+              ,@(item-by-item (vau (y j those) inner '(several ,@(seam-at (+ u j -1) found ways) ,y)) round)
+              ,@(seam-at (+ u (count round)) found ways))
+           '(several ,@(seam-at (if (* (< 0 u) (< u k)) (+ k more) k) found ways) ,x))) lines)))
+(op seam-at (k found ways) here
+  (let i (place-of k found 1))
+  (if (if (< i 2) 0 (count (nth ways i))) '(l (seam ,(nth (nth found (- i 1)) 1) ,(nth (nth found i) 1) ,@(tail (nth ways i)))) '(l)))
+(op until-in (lines k) here
+  (if (< (count lines) k) 0 (if (if (count (nth lines k)) (is (called (nth lines k)) 'until) 0) k (until-in lines (+ k 1)))))
+(op some-lines (lines from to) here
+  (item-by-item (vau (x k all) there (if (* (< (- from 1) k) (< k (+ to 1))) x '(none))) lines))
+(op long-is (x scenes) here (if (scene-is x scenes 2) (eval (nth (scene-of '(found ,x) scenes) 1) here) 0))
+(op bars-until (lines scenes k) here (if (< k 1) 0 (+ (long-is (nth lines k) scenes) (bars-until lines scenes (- k 1)))))
+(op ends-at (loop-line lines there) here
+  (let meter-is (line-from lines 'meter 1))
+  (if (is (nth loop-line 2) 'bars) (eval (nth loop-line 1) there)
+    (/ (* (eval (nth loop-line 1) there) (eval (nth (line-from lines 'bpm 1) 1) there)) (* 240 (if (count meter-is) (eval (nth meter-is 1) there) 1)))))
+; (Which line of a round is the last scene said before that bar.)
+(op last-of-rounds (round scenes now-at end k so-far) here
+  (let i (+ 1 (mod (- k 1) (count round))))
+  (let long (long-is (nth round i) scenes))
+  (if (= long 0) (last-of-rounds round scenes now-at end (+ k 1) so-far)
+    (if (< (+ now-at (/ long 2)) end) (last-of-rounds round scenes (+ now-at long) end (+ k 1) i) so-far)))
+; (Who comes in one by one, `(welcoming guests)`, has come.)
+(op guests-named (page lines) here
+  (let guests (phrase-in page 'guests 1))
+  (if (count guests) (item-by-item (vau (x k all) there
+      (if (says x 'welcoming) '(rewrite ,(nth x 1) ,@(item-by-item (vau (g n them) inner '(joined-by ,g)) guests)) x)) lines) lines))
+(op phrase-in (page name k) here
+  (let p (nth page k))
+  (if (< (count page) k) 0 (if (if (count p) (* (is (called p) 'phrase) (is (nth p 1) name)) 0) (nth p 2) (phrase-in page name (+ k 1)))))
 ; Its phrases that are sections, after one that is nobody's.
 (op the-scenes (page) here
   (item-by-item (vau (p k all) there
@@ -224,8 +261,6 @@
   (if (count x) 0 (if (< (count scenes) k) 0 (if (is (nth (nth scenes k) 1) x) k (scene-is x scenes (+ k 1))))))
 (op place-of (k found i) here
   (if (< (count found) i) 0 (if (= (eval (nth (nth found i) 2) here) k) i (place-of k found (+ i 1)))))
-(op seam-to (is-now was ways) here
-  (if (count ways) '(several (seam ,was ,is-now ,@(tail ways)) ,is-now) is-now))
 (op ways-along (i found scenes lines rows so-far old-cast old-tunes) here
   (let is-now (nth found i))
   (let scene (scene-of is-now scenes))
