@@ -31,10 +31,6 @@ pub(super) struct Row {
 }
 
 impl Row {
-    fn has(&self, low: f32, high: f32) -> bool {
-        self.reach.is_some_and(|(lo, hi)| lo <= low && high <= hi)
-    }
-
     fn is(&self, kin: &[&str]) -> bool {
         kin.contains(&self.kin)
     }
@@ -110,50 +106,51 @@ pub(super) fn rows() -> &'static [Row] {
     })
 }
 
-/// A chair: its word, and what it asks of whoever sits in it.
-pub(super) type Chair = (&'static str, fn(&Row) -> bool);
+/// A chair: its word, the lowest and the highest note its line has where a book does
+/// not say (`reaching`), and what else it asks of whoever sits in it.
+pub(super) type Chair = (&'static str, Option<(f32, f32)>, fn(&Row) -> bool);
 
 pub(super) const CHAIRS: &[Chair] = &[
-    // The low line of a band, note by note: down to a C two under the middle one,
-    // and a note is over before the next. (A gong rings on, a mouth wobbles.)
-    ("bass", |r| {
-        r.has(36.0, 48.0) && r.quick && !r.is(&["gongs", "wobbles", "amps", "singers"])
+    // The low line of a band, note by note, each over before the next. (A gong rings
+    // on, a mouth wobbles.)
+    ("bass", Some((36.0, 48.0)), |r| {
+        r.quick && !r.is(&["gongs", "wobbles", "amps", "singers"])
     }),
     // Under the bass: a low note that stands.
-    ("sub", |r| {
-        r.has(30.0, 45.0) && r.role == Kind::Bass && r.lasts && r.is(&["808s", "synths"])
-            || r.name == "deep-bass"
+    ("sub", Some((30.0, 45.0)), |r| {
+        let low = r.role == Kind::Bass && r.lasts && r.is(&["808s", "synths"]);
+        low || r.name == "deep-bass"
     }),
     // A mouth that opens and shuts.
-    ("growl", |r| r.is(&["wobbles"])),
+    ("growl", None, |r| r.is(&["wobbles"])),
     // A riff through an amp.
-    ("riff", |r| r.is(&["amps"])),
-    // A tune: an octave and a half around the middle, at once.
-    ("lead", |r| {
-        r.has(60.0, 77.0) && r.quick && r.role != Kind::Bass && !r.is(&["amps", "wobbles"])
+    ("riff", None, |r| r.is(&["amps"])),
+    // A tune: at once, and an octave and a half around the middle.
+    ("lead", Some((60.0, 77.0)), |r| {
+        r.quick && r.role != Kind::Bass && !r.is(&["amps", "wobbles"])
     }),
     // A tune of long notes: they last, and may swell.
-    ("singer", |r| {
-        r.has(60.0, 74.0) && r.lasts && r.role != Kind::Bass && !r.is(&["amps", "wobbles"])
+    ("singer", Some((60.0, 74.0)), |r| {
+        r.lasts && r.role != Kind::Bass && !r.is(&["amps", "wobbles"])
     }),
     // Chords that stand.
-    ("pad", |r| {
-        r.has(48.0, 69.0) && r.lasts && r.many && !r.is(&["amps", "guitars", "woods"])
+    ("pad", Some((48.0, 69.0)), |r| {
+        r.lasts && r.many && !r.is(&["amps", "guitars", "woods"])
     }),
     // Chords and figures that are struck.
-    ("keys", |r| {
-        r.has(48.0, 72.0) && r.quick && r.many && r.is(&["keys", "organs", "plucked", "bars"])
+    ("keys", Some((48.0, 72.0)), |r| {
+        r.quick && r.many && r.is(&["keys", "organs", "plucked", "bars"])
     }),
     // Metal that rings.
-    ("bell", |r| {
+    ("bell", None, |r| {
         r.is(&["gongs", "bars"]) || r.name == "tubular-bells"
     }),
-    ("kit", |r| r.is(&["kits"]) && !one_piece(r)),
-    ("kick", |r| r.is(&["kits", "kicks"]) && !one_piece(r)),
-    ("clap", |r| r.is(&["kits"]) && r.name != "dull-hat"),
-    ("hats", |r| r.is(&["kits"]) && r.name != "low-clap"),
+    ("kit", None, |r| r.is(&["kits"]) && !one_piece(r)),
+    ("kick", None, |r| r.is(&["kits", "kicks"]) && !one_piece(r)),
+    ("clap", None, |r| r.is(&["kits"]) && r.name != "dull-hat"),
+    ("hats", None, |r| r.is(&["kits"]) && r.name != "low-clap"),
     // A rise, a fall, a wind.
-    ("riser", |r| r.is(&["winds"])),
+    ("riser", None, |r| r.is(&["winds"])),
 ];
 
 /// A machine that is one of its pieces.
@@ -171,20 +168,50 @@ pub(super) const KEPT_OUT: &[(&str, &str)] = &[
     ("colorbass-bass", "the owner decides on harsh basses"),
 ];
 
-/// Who can sit in a chair.
-pub(super) fn who_can(chair: &Chair) -> impl Iterator<Item = &'static Row> {
-    let asks = chair.1;
-    (rows().iter()).filter(move |r| asks(r) && KEPT_OUT.iter().all(|k| k.0 != r.name))
+/// Who can sit in a chair, with a line from its lowest note to its highest that is
+/// played as it is written or so many octaves up: the chair's own, or a book's.
+pub(super) fn who_can(
+    chair: &Chair,
+    line: Option<(f32, f32)>,
+    ups: (i64, i64),
+) -> Vec<&'static Row> {
+    let line = line.or(chair.1);
+    let has = |r: &&Row| match (line, r.reach) {
+        (None, _) => true,
+        (Some((least, most)), Some(reach)) => octaves(reach, least, most, ups).is_some(),
+        (Some(_), None) => false,
+    };
+    let kept = |r: &&Row| KEPT_OUT.iter().any(|k| k.0 == r.name);
+    (rows().iter())
+        .filter(|r| chair.2(r) && !kept(r) && has(r))
+        .collect()
 }
 
-/// How many octaves up a part from `least` to `most` has to go to be all there: the
-/// fewest, down before up.
-fn octaves(reach: (f32, f32), least: f32, most: f32) -> Option<i32> {
-    let there = |up: &i32| {
+/// Who a page's players are, where it names them itself: they are in the band, and
+/// nobody hires them a second time.
+pub(super) fn seat_named(ev: &mut Eval, players: &[Node]) {
+    for p in players.iter().skip(1) {
+        let who = p.list().and_then(|l| l.get(1));
+        let Some(name) = who.and_then(|w| w.word().or(w.head())) else {
+            continue;
+        };
+        if rows().iter().any(|r| r.name == name) {
+            ev.hired.push(name.to_owned());
+        }
+    }
+}
+
+/// How many octaves up a part from `least` to `most` has to go to be all there, of
+/// those from the first of `ups` to the second: the fewest, down before up.
+fn octaves(reach: (f32, f32), least: f32, most: f32, ups: (i64, i64)) -> Option<i64> {
+    let there = |up: &i64| {
         let by = 12.0 * *up as f32;
         reach.0 <= least + by && most + by <= reach.1
     };
-    [0, -1, 1, -2, 2, -3].into_iter().find(there)
+    (0..=9)
+        .flat_map(|n| [-n, n])
+        .filter(|up| (ups.0..=ups.1).contains(up))
+        .find(there)
 }
 
 /// `(octaves-to horn 57 74)`: how many octaves up an instrument has a part between
@@ -202,10 +229,8 @@ pub(super) fn octaves_to(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) ->
     };
     let least = ev.num(least, here)?.to_f64() as f32;
     let most = ev.num(most, here)?.to_f64() as f32;
-    let up = row.reach.and_then(|r| octaves(r, least, most));
-    Ok(Value::Num(crate::pattern::time::Q::int(
-        up.unwrap_or(9).into(),
-    )))
+    let up = row.reach.and_then(|r| octaves(r, least, most, (-3, 2)));
+    Ok(Value::Num(Q::bars(up.unwrap_or(9))))
 }
 
 /// `(whoever 'lead (except brass "why") (likelier cello) (reaching 57 74) (singers 1/6)
@@ -214,8 +239,9 @@ pub(super) fn octaves_to(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) ->
 ///   `(except who... "why")`: not they, or all of their kin; `(guess "why")` where it
 ///   is one, and `(when (< 160 bpm))` before it where it hangs on something;
 ///   `(likelier who...)`: twice as likely, and no more: a chance is not a fence;
-///   `(reaching least most)`: only who has all of the part, in some octave, `(reaching
-///   least most 0)` in one no lower than so many up;
+///   `(reaching 43 69)`: the line's own lowest and highest note, in the place of the
+///   chair's: only who has all of it as it is written, or `(reaching 43 69 -1 2)` in
+///   the nearest octave from one down to two up (the book moves it: `octaves-to`);
 ///   `(singers 1/6)`: real voices, in one song of six, and else in none.
 pub(super) fn whoever(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
     let Some((seat, said)) = x.split_first() else {
@@ -232,8 +258,8 @@ pub(super) fn whoever(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<
             all.join(", ")
         ));
     };
-    let mut can: Vec<&Row> = who_can(chair).collect();
-    let (mut twice, mut pinned) = (Vec::new(), Vec::new());
+    let (mut out, mut twice, mut pinned) = (Vec::new(), Vec::new(), Vec::new());
+    let (mut line, mut ups) = (None, (0, 0));
     let mut voices = false;
     for s in said {
         match (s.head(), s.list()) {
@@ -252,19 +278,18 @@ pub(super) fn whoever(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<
                     None => true,
                 };
                 if so {
-                    can.retain(|r| !names.iter().any(|n| *n == r.name || *n == r.kin));
+                    out.extend(names);
                 }
             }
             (Some("likelier"), Some([_, who @ ..])) => twice.extend(named(s, who)?),
             (Some("reaching"), Some([_, least, most, over @ ..])) => {
-                let least = ev.num(least, here)?.to_f64() as f32;
-                let most = ev.num(most, here)?.to_f64() as f32;
-                let over = match over {
-                    [] => i64::MIN,
-                    [n, ..] => ev.whole(n, here)?,
+                let (least, most) = (ev.num(least, here)?, ev.num(most, here)?);
+                line = Some((least.to_f64() as f32, most.to_f64() as f32));
+                ups = match over {
+                    [] => (0, 0),
+                    [a, b] => (ev.whole(a, here)?, ev.whole(b, here)?),
+                    _ => return s.fault("(reaching least most) or (reaching least most -1 2)"),
                 };
-                let up = |r: &Row| octaves(r.reach?, least, most);
-                can.retain(|r| up(r).is_some_and(|u| i64::from(u) >= over));
             }
             (Some("singers"), Some([_, share])) => {
                 let share = ev.num(share, here)?.to_f64();
@@ -279,12 +304,16 @@ pub(super) fn whoever(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<
             }
         }
     }
+    let is = |all: &[&str], r: &Row| all.iter().any(|n| *n == r.name || *n == r.kin);
+    let mut can = who_can(chair, line, ups);
+    can.retain(|r| !is(&out, r));
+    // (Real voices, if any have the line: else it is somebody else's.)
+    let voices = voices && can.iter().any(|r| r.kin == "singers");
     can.retain(|r| (r.kin == "singers") == voices);
     if can.iter().any(|r| !ev.hired.contains(&r.name)) {
         can.retain(|r| !ev.hired.contains(&r.name));
     }
-    let likelier = |r: &&Row| twice.iter().any(|n| *n == r.name || *n == r.kin);
-    let more: Vec<&Row> = can.iter().copied().filter(likelier).collect();
+    let more: Vec<&Row> = can.iter().copied().filter(|r| is(&twice, r)).collect();
     can.extend(more);
     let k = (ev.draw(call) * can.len() as f64) as usize;
     let Some(row) = can.get(k) else {

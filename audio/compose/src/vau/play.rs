@@ -4273,7 +4273,9 @@ fn record(
                     spread: 1.0,
                     notes: g.notes,
                 })),
-                _ => {
+                Part::Pads(p) => players.push(Box::new(p)),
+                Part::Wobble(w) => players.push(Box::new(w)),
+                Part::Tape { .. } => {
                     return Err(Refused(format!(
                         "{}: {} cannot be put on tape",
                         q.at, q.name

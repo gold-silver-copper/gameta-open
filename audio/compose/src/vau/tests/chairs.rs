@@ -36,10 +36,13 @@ fn hired(line: &str) -> BTreeMap<String, usize> {
 #[test]
 fn every_instrument_has_a_chair_or_a_reason() {
     let sat: BTreeSet<&str> = (CHAIRS.iter())
-        .flat_map(|c| who_can(c).map(|r| &*r.name))
+        .flat_map(|c| who_can(c, None, (0, 0)))
+        .map(|r| &*r.name)
         .collect();
     for c in CHAIRS {
-        let who: Vec<&str> = who_can(c).map(|r| &*r.name).collect();
+        let who: Vec<&str> = (who_can(c, None, (0, 0)).iter())
+            .map(|r| &*r.name)
+            .collect();
         println!("{}: {} can: {}", c.0, who.len(), who.join(" "));
         assert!(who.len() >= 4, "{}: only {who:?}", c.0);
     }
@@ -59,7 +62,9 @@ fn every_instrument_has_a_chair_or_a_reason() {
 fn whoever_can_is_hired_and_nobody_without_need_is_not() {
     let anybody = hired("(whoever 'lead)");
     let lead = CHAIRS.iter().find(|c| c.0 == "lead").unwrap();
-    let can = who_can(lead).filter(|r| r.kin != "singers").count();
+    let can = (who_can(lead, None, (0, 0)).iter())
+        .filter(|r| r.kin != "singers")
+        .count();
     assert_eq!(anybody.len(), can, "{anybody:?}");
     let without = hired(r#"(whoever 'lead (except brass oboe "too loud"))"#);
     for who in ["horn", "trumpet", "oboe"] {
@@ -81,6 +86,15 @@ fn whoever_can_is_hired_and_nobody_without_need_is_not() {
     assert_eq!(sung(&anybody), 0);
     let some = sung(&hired("(whoever 'singer (singers 1/4))"));
     assert!((70..=130).contains(&some), "{some} of 400");
+    // A book's line is asked for in the place of the chair's, as it is written or in
+    // another octave.
+    let low = hired("(whoever 'lead (reaching 43 60))");
+    assert!(
+        low.contains_key("trombone") && !anybody.contains_key("trombone"),
+        "{low:?}"
+    );
+    assert!(!low.contains_key("flute"));
+    assert!(hired("(whoever 'lead (reaching 43 60 -1 2))").contains_key("flute"));
     // Who has not the part is not asked; and a reason may hang on something.
     assert!(!hired("(whoever 'lead (reaching 48 60))").contains_key("flute"));
     let hangs = |is: &str| {
@@ -101,7 +115,7 @@ fn a_fence_without_a_reason_is_refused() {
         ("(whoever 'lead (except horn \"\"))", "a reason"),
         ("(whoever 'lead (except hron \"why\"))", "no instrument"),
         ("(whoever 'throne)", "no chair"),
-        ("(whoever 'lead (reaching 1 120))", "nobody can"),
+        ("(whoever 'lead (reaching -5 140))", "nobody can"),
     ] {
         let said = wrote(line, 1).unwrap_err();
         assert!(said.contains(why), "{line}: {said}");
@@ -116,5 +130,31 @@ fn nobody_is_hired_twice() {
         let who = wrote("'(b ,(whoever 'bell) ,(whoever 'bell) ,(whoever 'bell))", n).unwrap();
         let all: Vec<&str> = who.trim_matches(['(', ')']).split(' ').skip(1).collect();
         assert_eq!(all.iter().collect::<BTreeSet<_>>().len(), 3, "{n}: {who}");
+    }
+}
+
+/// Who a page names itself is in the band too, before the line or after it.
+#[test]
+fn who_is_written_by_name_is_not_hired_again() {
+    let line = "'(players (lead ,(whoever 'lead (likelier cello))) (bows cello (level 3)))";
+    for n in 0..300 {
+        let page = wrote(line, n).unwrap();
+        assert_eq!(page.matches("cello").count(), 1, "{n}: {page}");
+    }
+    let old = wrote("'(players (bows cello) (voice ,(hire 'horn 'cello)))", 3).unwrap();
+    assert!(old.contains("horn"), "{old}");
+}
+
+/// Whoever can be hired for a tune can be recorded: a pad and a wobble too.
+#[test]
+fn whoever_sings_goes_on_tape() {
+    for who in ["horn", "pad", "wobble", "guitar"] {
+        let page = format!(
+            "(phrase call (reel 120 0.2 (lead (tune (1 2) (3 2)))))
+             (song t (bpm 120) (key d minor) (players (lead {who}) (deck tape-deck))
+               (section 1 full (deck (loop call))))"
+        );
+        let song = super::super::song("t", &page, |_| None).unwrap();
+        super::super::play::score(&song).unwrap_or_else(|e| panic!("{who}: {e:?}"));
     }
 }

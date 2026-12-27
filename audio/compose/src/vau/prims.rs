@@ -636,6 +636,9 @@ fn filled(ev: &mut Eval, n: &Node, here: &Here) -> R<Node> {
         let v = ev.eval(x, here)?;
         return written(x, v);
     }
+    if n.head() == Some("players") {
+        super::chairs::seat_named(ev, items);
+    }
     let mut out = Vec::new();
     for i in items {
         if let ("splice", Some([_, x])) = (i.head().unwrap_or(""), i.list()) {

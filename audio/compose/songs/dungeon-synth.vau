@@ -34,17 +34,17 @@
 ; Whoever can, with all of their part in some octave; the old instruments likelier.
 ; (Who leads is no lower than it is written: the tune is over the rest.)
 (op ds-lead (tonic least most) here
-  (whoever 'lead (reaching (+ tonic least) (+ tonic most) 0) (likelier woods brass bowed)))
+  (whoever 'lead (reaching (+ tonic least) (+ tonic most) 0 2) (likelier woods brass bowed)))
 (op ds-second (tonic) here
-  (whoever 'lead (reaching (- tonic 11) (+ tonic 19)) (likelier brass bowed)))
+  (whoever 'lead (reaching (- tonic 11) (+ tonic 19) -3 2) (likelier brass bowed)))
 (op ds-bass () here (whoever 'bass (likelier bowed tuba)))
 (op ds-organ () here (whoever 'pad (likelier organs)))
 (op ds-monks (tonic) here
-  (whoever 'pad (reaching (- tonic 12) (+ tonic 7)) (singers 1/6) (likelier bowed brass)))
+  (whoever 'pad (reaching (- tonic 12) (+ tonic 7) -3 2) (singers 1/6) (likelier bowed brass)))
 (op ds-bell (tonic) here
-  (whoever 'bell (reaching (- tonic 12) (- tonic 1)) (likelier gongs)))
+  (whoever 'bell (reaching (- tonic 12) (- tonic 1) -3 2) (likelier gongs)))
 (op ds-harp (tonic) here
-  (whoever 'keys (reaching tonic (+ tonic 23)) (likelier plucked harpsichord)))
+  (whoever 'keys (reaching tonic (+ tonic 23) -3 2) (likelier plucked harpsichord)))
 ; ---- What every kind says alike ----
 ; A player's line from far off, and one that goes away.
 (op ds-from-far (l) here '(,(called l) (far (seq ,@l))))
