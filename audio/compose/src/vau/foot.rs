@@ -232,6 +232,9 @@ mod tests {
         assert_eq!(foot(chords, "(pedal 0.5)", &[0.005, 1.005]), [0.5; 2]);
         let own = format!("(shaped pedal (shape 0.25) {chords})");
         assert_eq!(foot(&own, "", &[0.5, 1.5]), [0.25; 2]);
+        // (Given back to the player, it is their foot again.)
+        let back = format!("(shaped pedal (shape -) {chords})");
+        assert_eq!(foot(&back, "", &[0.5, 1.005, 1.1]), [1.0, 0.0, 1.0]);
     }
 
     fn stroke(at: f64, len: f64, notes: &[i32]) -> Stroke {

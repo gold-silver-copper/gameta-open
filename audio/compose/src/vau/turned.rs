@@ -106,6 +106,21 @@ fn place(ev: &mut Eval, n: &Node, here: &Here) -> R<(f32, f32)> {
     }
 }
 
+/// The music a gesture is made over: a player's hand makes it, so nobody is
+/// inside it. (Round one it would be nobody's, and turn nothing.)
+pub(super) fn in_hand(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Music> {
+    let m = ev.in_turn(x, here)?;
+    match m.events.iter().find_map(|e| e.part.as_deref()) {
+        Some(who) => {
+            let how = call.head().unwrap_or("shaped");
+            call.fault(format!(
+                "a gesture is made in a player's hands, not round them: ({who} ({how} ...))"
+            ))
+        }
+        None => Ok(m),
+    }
+}
+
 /// `(shaped bow-force bowing music)`: what a player turns, turned as `bowing`
 /// says while the music lasts, a phrase or a list `(shape 0.6 1 - (1.6 0.6))`:
 /// where it is in each beat, from the one place to the other, or `-`, as if
@@ -150,7 +165,7 @@ pub fn shaped(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
         }
         _ => return how.fault(format!("{how} is no shape: (shape 0.6 1 1.6)")),
     };
-    let mut m = ev.in_turn(x, here)?;
+    let mut m = in_hand(ev, call, x, here)?;
     let mut each = Vec::new();
     for n in &items {
         let to = match n.word() {
@@ -260,21 +275,25 @@ pub fn setting(
         return s.fault(format!("({} how-much)", k.word));
     };
     let v = ev.eval(x, here)?;
-    let Some(way) = Way::of(&v) else {
+    within(&v, x, called, (k.word, k.least, k.hi)).map(|way| Some((k.word, way)))
+}
+
+/// A number or a way, no further than its word goes.
+pub fn within(v: &Value, x: &Node, called: &str, (word, least, hi): (&str, f32, f32)) -> R<Way> {
+    let Some(way) = Way::of(v) else {
         return x.fault(format!("{x} should be a number and is {}", v.kind()));
     };
     // (As exactly as the port has it: its 0.4 is not quite the page's.)
-    let within = |x: f64| (k.least..=k.hi).contains(&(x as f32));
-    let made = super::eval::version_of(&s.at).is_some();
+    let fits = |x: f64| (least..=hi).contains(&(x as f32));
+    let made = super::eval::version_of(&x.at).is_some();
     match way.ends() {
-        Some((a, b)) if !(within(a) && within(b)) && !made => {
-            let out = if within(a) { b } else { a };
+        Some((a, b)) if !(fits(a) && fits(b)) && !made => {
+            let out = if fits(a) { b } else { a };
             x.fault(format!(
-                "{called}'s {} goes from {} to {}, not {out}",
-                k.word, k.least, k.hi
+                "{called}'s {word} goes from {least} to {hi}, not {out}"
             ))
         }
-        _ => Ok(Some((k.word, way))),
+        _ => Ok(way),
     }
 }
 
@@ -293,10 +312,19 @@ pub fn sound(ev: &mut Eval, i: Instrument, n: &Node, here: &Here) -> R<Settings>
         .iter()
         .filter(|s| !matches!(s.form, Form::Remark(_)))
     {
-        match setting(ev, (i, "a sound"), s, here)? {
-            Some(turned) => all.push(turned),
-            None => return s.fault(format!("a sound has no {s} here: {}", there_are(i))),
+        if let Some(turned) = setting(ev, (i, "a sound"), s, here)? {
+            all.push(turned);
+            continue;
         }
+        let strip = super::strip::WORDS.iter().find(|w| Some(w.0) == s.head());
+        let (Some((word, least, hi, _)), Some([_, x])) = (strip, s.list()) else {
+            return s.fault(format!(
+                "a sound has no {s} here: there are level, room, echo, cut, top; and on its instrument {}",
+                there_are(i)
+            ));
+        };
+        let v = ev.eval(x, here)?;
+        all.push((*word, within(&v, x, "a sound", (*word, *least, *hi))?));
     }
     Ok(all)
 }
@@ -420,6 +448,10 @@ pub fn lines(p: &Player, events: &[Event], own: &[Event]) -> Result<Vec<Turned>,
                 there_are(p.instrument)
             )));
         };
+        // (As the player has it, where that moves by itself: it goes on moving.)
+        if to.is_none() && p.sounds.iter().any(|s| s.0 == knob.word) {
+            continue;
+        }
         let own = p.own(knob);
         let (from, to) = to.unwrap_or((own, own));
         // (What an edit made goes as far as the instrument does, as a hand would;

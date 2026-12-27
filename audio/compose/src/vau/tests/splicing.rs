@@ -1057,21 +1057,34 @@ fn held_back(p: &Piece, bar: f64) -> f32 {
     loud((from, to)) - loud((0.0, 4.0 * bar))
 }
 
-/// No song of metal gives its blast away at the start. (70 did, as it was: all of
-/// the wall from its first bar.)
+/// No song of these worlds gives its blast away at the start: those that came
+/// nearest are asked. (Metal 70 did, as it was: all of the wall from its first bar.
+/// A voice alone is not to be measured so: witch's singer gives nothing away, is
+/// brought up by the desk however soft she is written, and was lost when she was.)
 #[test]
-fn metal_holds_its_blast_back() {
+fn what_is_to_come_is_held_back() {
     let page = include_str!("homes/metal-70.vau");
     let p = super::super::piece_of("breakcore", 0, page.into()).unwrap_or_else(|e| panic!("{e}"));
     let was = held_back(&p, 1.0);
-    let mut near = Vec::new();
-    for n in (93_800..93_805).chain([93_079]) {
-        let (p, s) = played_in("metal", n);
-        let by = held_back(&p, s.meter.to_f64());
-        if by < 6.0 {
-            near.push(format!("{n}: {by:.1}"));
-        }
-    }
+    let near: Vec<String> = std::thread::scope(|all| {
+        let asked = [
+            ("metal", [93_079, 93_800, 93_801]),
+            ("war", [93_055, 93_058, 93_075]),
+            ("gaze", [93_043, 93_057, 93_060]),
+        ]
+        .map(|(world, songs)| {
+            all.spawn(move || {
+                let by = songs.map(|n| {
+                    let (p, s) = played_in(world, n);
+                    (n, held_back(&p, s.meter.to_f64()))
+                });
+                let near = by.iter().filter(|b| b.1 < 6.0);
+                near.map(|(n, by)| format!("{world} {n}: {by:.1}"))
+                    .collect::<Vec<_>>()
+            })
+        });
+        asked.into_iter().flat_map(|a| a.join().unwrap()).collect()
+    });
     assert!(
         was < 6.0 && near.is_empty(),
         "70 as it was {was:.1}; {near:?}"

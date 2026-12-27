@@ -1805,7 +1805,7 @@ fn fold(
     Ok(all)
 }
 
-fn number_of(n: &Node, v: Value) -> R<Q> {
+pub(super) fn number_of(n: &Node, v: Value) -> R<Q> {
     match v {
         Value::Num(q) => Ok(q),
         other => n.fault(format!("{n} should be a number and is {}", other.kind())),
@@ -3208,7 +3208,7 @@ pub(super) fn swings(
 /// shut; `(4 1/2)` is four at half the depth. Each is lit while it moves.
 pub(super) fn wobbled(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
     let ([sway], x) = leading(call, x, "(wobbled (rates 1 2 4) music)")?;
-    let mut m = ev.in_turn(x, here)?;
+    let mut m = super::turned::in_hand(ev, call, x, here)?;
     let each = swings(ev, sway, here)?;
     let beat = Q::ratio::<1, 4>();
     let mut at = Q::ZERO;
