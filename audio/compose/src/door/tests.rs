@@ -697,3 +697,85 @@ fn kettle_drops_ride_ostinato_adds_last_bar_fill_and_hands_travel_when_borrowed(
         borrowed.sheet.bars()
     );
 }
+
+/// What a chair strikes in some bars of a song: when from the first of them on,
+/// and what (a drum by its name).
+fn struck(song: &write::Written, chair: usize, from: u32, bars: u32) -> Vec<(i64, String)> {
+    let start = f64::from(4 * from);
+    let theirs = song.strikes.iter().filter(|s| s.chair == chair);
+    theirs
+        .filter(|s| (start..start + f64::from(4 * bars)).contains(&s.beat))
+        .map(|s| {
+            let what = s
+                .stroke
+                .map(str::to_owned)
+                .or(s.pitch.map(|p| p.to_string()));
+            (((s.beat - start) * 96.0).round() as i64, what.unwrap())
+        })
+        .collect()
+}
+
+/// No two songs of a genre go one way: in twelve, forms, ways of chords, tempi and
+/// keys differ, and no tune is another's, in whatever key. And a song goes
+/// somewhere: a loud scene come back is not what it was, and within one no four
+/// bars are the four before.
+#[test]
+fn songs_of_a_genre_are_not_alike_and_a_song_goes_somewhere() {
+    use std::collections::BTreeSet;
+    for genre in GENRES {
+        let name = genre.name;
+        let band = Band::of(&genre);
+        let (mut forms, mut ways, mut tunes) = (BTreeSet::new(), BTreeSet::new(), BTreeSet::new());
+        let (mut tempi, mut keys) = (BTreeSet::new(), BTreeSet::new());
+        let mut back = 0;
+        for seed in 1..=12 {
+            let song = band.song(seed, &write::Asked::default()).unwrap();
+            let sheet = &song.sheet;
+            forms.insert(sheet.sections.iter().map(|s| s.name).collect::<Vec<_>>());
+            // (In c, whatever its key.)
+            let home =
+                |c: &u16| (0..12).fold(0u16, |m, k| m | ((c >> ((k + sheet.key) % 12)) & 1) << k);
+            ways.insert(sheet.chords.iter().take(16).map(home).collect::<Vec<_>>());
+            tempi.insert(sheet.bpm as u32);
+            keys.insert(sheet.key);
+            let line: Vec<i32> = (song.strikes.iter())
+                .filter(|s| s.chair == chair::LEAD)
+                .filter_map(|s| s.pitch)
+                .take(24)
+                .collect();
+            assert!(line.len() > 8, "{name} {seed}: no tune");
+            tunes.insert(line.windows(2).map(|w| w[1] - w[0]).collect::<Vec<_>>());
+            let all = |from, bars| -> Vec<_> {
+                (0..CHAIRS).map(|c| struck(&song, c, from, bars)).collect()
+            };
+            let (mut at, mut seen) = (0, Vec::<(&str, Vec<_>)>::new());
+            for s in &sheet.sections {
+                if s.energy >= 0.7 && s.bars >= 8 {
+                    for bar in (at..=at + s.bars - 8).step_by(4) {
+                        assert_ne!(all(bar, 4), all(bar + 4, 4), "{name} {seed}: bar {bar}");
+                    }
+                    let is = all(at, 8);
+                    if let Some((_, was)) = seen.iter().find(|w| w.0 == s.name) {
+                        assert_ne!(*was, is, "{name} {seed}: {} come back", s.name);
+                        back += 1;
+                    }
+                    seen.push((s.name, is));
+                }
+                at += s.bars;
+            }
+        }
+        assert!(back > 0, "{name}: nothing comes back");
+        let of = [
+            forms.len(),
+            ways.len(),
+            tunes.len(),
+            tempi.len(),
+            keys.len(),
+        ];
+        let least = [2, 6, 12, 6, 6];
+        assert!(
+            of.iter().zip(least).all(|(is, least)| *is >= least),
+            "{name}: {of:?}"
+        );
+    }
+}
