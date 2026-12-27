@@ -135,10 +135,13 @@
   '(players
     (drums ,(whoever 'kit (likelier machines)) (level 6) ,(some-skins) (room ,(between -18 -10)))
     (bass ,(whoever 'sub (reaching 28 43) (likelier 808s)) (level ,(between 4 6)))
-    (lead ,(whoever 'singer (reaching (- tonic 5) (+ tonic 12)) (likelier woods) (singers 1/6)) (level 4) (room ,(between -4 2)) (echo ,(between -18 -12)))
+    (lead ,(whoever 'singer (reaching (- tonic 5) (+ tonic 12)) (likelier woods) (singers 1/6)
+      (except theremin shakuhachi "almost a pure tone: nothing of it over 700 Hz at this height, and the tune sinks under the sub")
+      (except dark-pads pad darkpad choir-pads air-pads pipe-pad tonewheels bandoneon accordion master-accordion "too soft for the tune: 4 to 12 dB less at 700-3200 Hz than an oboe, a ney or a bansuri")) (level 4) (room ,(between -4 2)) (echo ,(between -18 -12)))
     (answer ,(whoever 'singer (reaching (- tonic 17) (+ tonic 5)) (likelier bowed brass)) (level ,(between 1 3)) (pan ,(pick -0.35 0.35)) (room -6))
     (held ,(whoever 'pad (likelier pads)) (level ,(between -5 -1)) (room -4))
-    (bells ,(whoever 'keys (reaching 62 84) (likelier bars music-box)) (level ,(between -5 -2)) (pan ,(pick 0.4 -0.4)) (room 0))
+    (bells ,(whoever 'keys (reaching 62 84) (likelier bars music-box)
+      (except worn-keys balafon clean-keys tonewheels "too soft for bells: 4 to 9 dB less at 700-3200 Hz than a music box, an epiano or a clean guitar")) (level ,(between -5 -2)) (pan ,(pick 0.4 -0.4)) (room 0))
     (kick ,(whoever 'gabber (kicks-every (/ 60 bpm))) (level ,(between 1 3)) (room ,(between -28 -22)))
     (deck tape-deck (level ,(between 10 12)) (room ,(between -6 0)))))
 ; Ways round: how many bars there are between the opening and the finale if both
