@@ -996,6 +996,8 @@ fn mostly_rewritten(p: &Piece) -> Wrong {
 struct Call {
     plain: bool,
     first_break: bool,
+    /// Heard from the middle on at first: `(begun 4 INSTEAD LINE)`.
+    late: bool,
 }
 
 /// The calls of a phrase (including in scenes rewritten at play time).
@@ -1006,7 +1008,14 @@ fn calls(n: &Node, phrase: &str, player: &str, plain: bool, out: &mut BTreeMap<(
     let arg = |k: usize| n.list()?.get(k)?.word();
     let first_break = phrase == "break" && n.word() == Some("first-break");
     if n.word() == Some(phrase) || first_break {
-        out.insert(site, Call { plain, first_break });
+        out.insert(
+            site,
+            Call {
+                plain,
+                first_break,
+                late: false,
+            },
+        );
     }
     // These words read SOURCE rather than evaluating their argument. Their
     // own light is the span of the music actually given to the player.
@@ -1017,6 +1026,7 @@ fn calls(n: &Node, phrase: &str, player: &str, plain: bool, out: &mut BTreeMap<(
                 Call {
                     plain: true,
                     first_break: false,
+                    late: false,
                 },
             );
             return;
@@ -1036,6 +1046,7 @@ fn calls(n: &Node, phrase: &str, player: &str, plain: bool, out: &mut BTreeMap<(
                 Call {
                     plain: true,
                     first_break: false,
+                    late: false,
                 },
             );
             return;
@@ -1048,6 +1059,7 @@ fn calls(n: &Node, phrase: &str, player: &str, plain: bool, out: &mut BTreeMap<(
                 Call {
                     plain,
                     first_break: false,
+                    late: false,
                 },
             );
             return;
@@ -1060,8 +1072,19 @@ fn calls(n: &Node, phrase: &str, player: &str, plain: bool, out: &mut BTreeMap<(
                 Call {
                     plain: false,
                     first_break: false,
+                    late: false,
                 },
             );
+            return;
+        }
+        // How a drop begins: its line is as plain as it was, and what is played
+        // instead of it at first is no saying of the phrase.
+        (_, Some("begun")) => {
+            let mut from_there_on = BTreeMap::new();
+            if let Some(line) = n.list().and_then(|l| l.get(3)) {
+                calls(line, phrase, player, plain, &mut from_there_on);
+            }
+            out.extend((from_there_on.into_iter()).map(|(at, c)| (at, Call { late: true, ..c })));
             return;
         }
         _ => (),
@@ -1338,7 +1361,7 @@ fn journey(p: &Piece, phrase: &str, player: &str) -> Wrong {
     let mut back = false;
     let mut kit_until = 0.;
     let mut stretches = Stretches::default();
-    for l in &p.lit {
+    for (nth, l) in p.lit.iter().enumerate() {
         let Some(who) = l
             .who
             .as_deref()
@@ -1349,6 +1372,15 @@ fn journey(p: &Piece, phrase: &str, player: &str) -> Wrong {
         let Some(call) = sites.get(&l.version).and_then(|m| m.get(&(l.line, l.col))) else {
             continue;
         };
+        // (The end of a round, and the next is a whole one: that one is the saying.)
+        let whole = |n: &super::super::Lit| {
+            (n.version, n.line, n.col, &n.who) == (l.version, l.line, l.col, &l.who)
+                && (n.from - l.to).abs() < 1e-6
+                && n.to - n.from > l.to - l.from + 1e-6
+        };
+        if call.late && p.lit[nth + 1..].iter().any(whole) {
+            continue;
+        }
         let start = p.beats.partition_point(|b| b.at < l.from);
         // The cut deck and the uncut kit may be heard together. Follow each
         // player's strokes separately: one does not replace the other.
@@ -1980,6 +2012,27 @@ fn a_wobble_leaves_the_riff_as_plain_as_it_was() {
     // Nor does a hand on a knob.
     assert!(plain("(shaped bright (shape 0 1) riff)"));
     assert!(!plain("(shaped bright (shape 0 1) (moved 2 riff))"));
+}
+
+/// A line that comes in late says its phrase in its first whole round; one that has
+/// another phrase there does not.
+#[test]
+fn a_drop_that_begins_otherwise_says_its_riff_from_there_on() {
+    let page = r#"(use "forms") (use "seams") (use "bending")
+    (phrase way (chords (1 4)))
+    (phrase theme (tune (1 1) (2 1) (3 1) (4 1)))
+    (phrase verse (section 8 full (over way) (lead (begun 2 (rest 2) (loop (free theme))))))
+    (song t (bpm 120) (key d minor) (players (lead cello)) verse
+        (rewrite theme turned-round) verse
+        (rewrite theme (lifted 2)) verse
+        (rewrite theme as-written) verse)"#;
+    let check = |page: String| journey(&piece_of("breakcore", 0, page).unwrap(), "theme", "lead");
+    assert_eq!(check(page.into()), None);
+    let never = page.replace("(loop (free theme))", "(loop (free (moved 2 theme)))");
+    assert!(check(never).unwrap().contains("plainly"));
+    // (What is there instead is no saying of it.)
+    let instead = page.replace("(rest 2) (loop (free theme))", "(free theme) (hold 1)");
+    assert!(check(instead).is_some());
 }
 
 #[test]
