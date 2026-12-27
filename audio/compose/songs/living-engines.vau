@@ -71,9 +71,9 @@
     '(section 4 rise ,(about 0.57) (over way) (guitars (far (loop riff))))))
   (let parting (a-parting singer (guitars (loop riff))))
   ; (Hand, feet and low end are one at a line too.)
-  (let once-more '(seam pit pit ,@(pick '(w (stop-short 1 lead upper)) '(w (closing-in 2 drums guitars bass)) '(w (stop-short 1/2 lead upper)))))
-  (let out-of-it '(seam pit air ,@(pick '(w (lands 4 drums guitars bass)) '(w (stays-on 2 drums guitars bass)) '(w (lands 8 drums guitars bass)))))
-  (let into-it '(seam air pit ,@(pick '(w (closing-in 4 drums guitars bass)) '(w (already 2 drums guitars bass)) '(w (already 4 drums guitars bass)) '(w (stop-short 1 lead upper)))))
+  (let once-more '(seam pit pit ,@(pick '(w (stop-short 1 lead upper)) '(w (closing-in 2 drums guitars bass)) '(w (stop-short 1/2 lead upper held)) '(w (leaves-early 1 drums guitars bass)) '(w (leaves-early 1 bass) (stop-short 1/2 lead upper)))))
+  (let out-of-it '(seam pit air ,@(pick '(w (lands 4 drums guitars bass)) '(w (stays-on 2 drums guitars bass)) '(w (lands 8 drums guitars bass)) '(w (leaves-early 2 drums guitars bass) (lands 2 drums guitars bass)) '(w (stop-short 1/2 lead upper) (lands 6 drums guitars bass)))))
+  (let into-it '(seam air pit ,@(pick '(w (closing-in 4 drums guitars bass)) '(w (already 2 drums guitars bass)) '(w (already 4 drums guitars bass)) '(w (swells 4 drums guitars bass)) '(w (goes-ahead 4 guitars) (closing-in 4 drums)))))
   '(page
     ; hammer: one string of strokes, and the whole band reads it
     (use "forms")
@@ -111,11 +111,11 @@
         (keys ,(hire 'grand 'clean-keys 'vibes 'epiano) (level ,(between -2 0)) (pan -0.18))
         (held ,(hire 'dark-pads 'pipe-pad 'darkpad 'air-pads 'pad) (level ,(between -5 -2))))
       ,first
-      (seam ,first pit ,@(pick '(w (closing-in 4 drums guitars bass)) '(w (swells 4 drums guitars bass)) '(w (already 2 drums guitars bass)) '(w (stop-short 1/2 ,singer))))
+      (seam ,first pit ,@(pick '(w (closing-in 4 drums guitars bass) (stop-short 1/2 ,singer)) '(w (swells 4 drums guitars bass) (stop-short 1/4 ,singer)) '(w (already 1 drums guitars bass)) '(w (stop-short 1 ,singer)) '(w (goes-ahead 2 drums guitars bass))))
       ,(pick
         '(until ,(between 110 125) seconds pit ,growing-on ,@joining ,@step-on ,once-more pit ,out-of-it air ,@stride-on ,into-it)
         '(until ,(between 110 125) seconds pit ,@step-on ,out-of-it air ,growing-on ,@joining ,@stride-on ,into-it))
-      ,@(if (count way-up) '(l (seam either climb ,@(pick '(w (hinge 2 lead upper bass)) '(w (stop-short 1/2 lead upper)) '(w (stop-short 1 lead upper)))) climb) '(l))
+      ,@(if (count way-up) '(l (seam either climb ,@(pick '(w (hinge 2 lead upper bass)) '(w (stop-short 1/2 lead upper)) '(w (stop-short 2 lead upper)) '(w (hinge 2 lead upper) (stop-short 1/4 lead upper)))) climb) '(l))
       (rewrite theme (back-to motif)) (rewrite way (harmonised theme ,turn) brought-home)
       (rewrite picking as-written) (rewrite shadow (against way))
       ,@(maybe (rewrite stomp full-timed))
@@ -167,9 +167,9 @@
     '(section 8 rise ,(about 0.57) (over way) (break (build 4 (loop cuts))))))
   (let parting (a-parting singer (break (loop cuts))))
   ; (The machine is stopped by hand, run back, and let go again.)
-  (let once-more '(seam rush rush ,@(pick '(w (spins-back 1 break)) '(w (winds-down 1 break)) '(w (stop-short 1 lead upper)) '(w (spins-back 2 break)))))
-  (let out-of-it '(seam rush air ,@(pick '(w (winds-down 2 break)) '(w (lands 4 break sub)) '(w (winds-down 4 break) (hinge 2 sub)) '(w (stays-on 1 break) (hinge 2 sub)) '(w (spins-back 1 break) (lands 4 sub)))))
-  (let into-it '(seam air rush ,@(pick '(w (closing-in 4 break sub)) '(w (already 1 break sub)) '(w (swells 4 break sub)) '(w (stop-short 1 lead upper)))))
+  (let once-more '(seam rush rush ,@(pick '(w (spins-back 1/2 break)) '(w (winds-down 1/2 break) (leaves-early 2 sub)) '(w (stop-short 1/2 lead upper)) '(w (leaves-early 4 sub)) '(w (leaves-early 2 sub) (spins-back 1/2 break)))))
+  (let out-of-it '(seam rush air ,@(pick '(w (winds-down 1/2 break) (hinge 2 sub)) '(w (lands 4 break sub)) '(w (leaves-early 2 sub) (lands 4 break)) '(w (stays-on 1 break) (hinge 2 sub)) '(w (spins-back 1/2 break) (lands 4 sub)) '(w (lands 8 sub) (stays-on 2 break)))))
+  (let into-it '(seam air rush ,@(pick '(w (closing-in 4 break sub)) '(w (already 1 break sub)) '(w (swells 4 break sub)) '(w (stop-short 1 lead upper)) '(w (goes-ahead 2 break) (already 2 sub)))))
   '(page
     ; engine: a break that is cut anew while it runs
     (use "forms")
@@ -210,20 +210,20 @@
         (held ,(hire 'dark-pads 'pad 'pipe-pad 'air-pads) (level ,(between -2 1)))
         (keys ,(hire 'grand 'clean-keys 'vibes) (level ,(between -2 1)) (pan -0.18)))
       ,first
-      (seam ,first rush ,@(pick '(w (already 2 break sub)) '(w (closing-in 2 break sub) (stop-short 1/2 ,singer)) '(w (swells 4 sub break)) '(w (stop-short 1 ,singer))))
+      (seam ,first rush ,@(pick '(w (already 2 break sub)) '(w (closing-in 2 break sub) (stop-short 1/2 ,singer)) '(w (swells 4 sub break) (stop-short 1/4 ,singer)) '(w (stop-short 1 ,singer)) '(w (already 4 sub))))
       ,(pick
         '(until ,(between 84 98) seconds rush ,@step-on ,@joining ,once-more rush ,out-of-it air ,odd-cut ,@stride-on ,into-it)
         '(until ,(between 84 98) seconds rush ,@new-blade ,@joining ,once-more rush ,@step-on ,out-of-it air ,@stride-on ,into-it))
-      ,@(if (count way-up) '(l (seam either climb ,@(pick '(w (hinge 2 lead upper)) '(w (stop-short 1/2 lead upper)) '(w (stop-short 1 lead upper)))) climb) '(l))
+      ,@(if (count way-up) '(l (seam either climb ,@(pick '(w (hinge 2 lead upper)) '(w (stop-short 1/2 lead upper)) '(w (stop-short 1/2 lead upper) (hinge 2 lead upper)))) climb) '(l))
       (rewrite theme (back-to motif)) (rewrite way (harmonised theme ,turn) brought-home)
       (rewrite shadow (against way))
       (rewrite rush the-finale longer (joined-by (upper (loop (free shadow)))))
       ,(if (count way-up)
         '(seam climb rush ,@(pick '(w (closing-in 4 break sub) (stop-short 1/2)) '(w (stop-short 2)) '(w (upbeat 2 lead upper) (stop-short 1 lead upper)) '(w (spins-back 2 break) (swells 2 sub)) '(w (calls 4 upper) (stop-short 1/2 upper))))
-        '(seam either rush ,@(pick '(w (closing-in 4 break sub) (stop-short 1/2 lead upper)) '(w (stop-short 2 lead upper)) '(w (closing-in 2 break sub) (stop-short 1/2 lead upper)))))
+        '(seam either rush ,@(pick '(w (closing-in 1/2 break sub)) '(w (stop-short 1/2 lead upper)) '(w (calls 4 upper) (stop-short 1/2 lead upper)) '(w (leaves-early 2 sub) (closing-in 1/2 break)))))
       rush
       ,@(nth parting 2)
-      (seam rush ,(nth parting 3) ,@(pick '(w (lands 8 break sub) (hinge 2 lead upper)) '(w (winds-down 2 break) (lands 8 sub)) '(w (winds-down 4 break) (hinge 2 lead upper)) '(w (hinge 2 sub))))
+      (seam rush ,(nth parting 3) ,@(pick '(w (lands 8 break sub) (hinge 2 lead upper)) '(w (winds-down 1/2 break) (lands 8 sub)) '(w (leaves-early 2 sub) (lands 4 break) (hinge 2 lead upper)) '(w (hinge 2 sub) (stays-on 1 break)) '(w (stop-short 1/2 lead upper) (lands 8 break sub))))
       ,(nth parting 3))))
 ; ---- Stumble ----
 ; A break goes round with a straight face, the same bar again and again, and
@@ -241,9 +241,9 @@
   (if (is to 'leaving) '(some (w (lands 8 drums guitars bass) (hinge 2 upper lead)) (w (stays-on 2 drums guitars bass) (hinge 2 upper lead)) (w (lands 4 drums guitars bass) (hinge 2 upper lead)))
   (if (is to 'topples) (if (is from 'together) '(some (w (lands 4 drums guitars bass)) (w (stop-short 1 lead upper))) '(some (w (stop-short 1 break lead)) (w (stop-short 1/2 break lead)) (w (stop-short 2 break lead))))
   (if (is to 'walks) '(some (w (already 1 break)) (w (upbeat 2 lead) (stop-short 1 lead)) (w (swells 4 break sub)) (w (closing-in 2 break sub)) (w (stop-short 1 lead upper)))
-  (if (is to 'meanwhile) '(some (w (lands 4 break sub)) (w (hinge 2 sub)) (w (winds-down 2 break)) (w (stays-on 1 break) (hinge 2 sub)))
+  (if (is to 'meanwhile) '(some (w (lands 4 break sub)) (w (hinge 2 sub)) (w (leaves-early 2 break) (hinge 2 sub)) (w (stays-on 1 break) (hinge 2 sub)))
   (if (is to 'alone) (if (is from 'together) '(some (w (lands 4 drums guitars)) (w (hinge 2 guitars)) (w (stop-short 1 lead upper))) '(some (w (already 1 guitars)) (w (swells 2 guitars))))
-  (if (is to 'climb) '(some (w (hinge 2 lead upper guitars bass)) (w (stop-short 1 lead upper)))
+  (if (is to 'climb) '(some (w (hinge 2 lead upper guitars bass)) (w (swells 2 drums guitars)) (w (goes-ahead 4 drums)))
   (if (is to 'pause) '(some (w (lands 4 drums guitars bass break)) (w (hinge 2 guitars bass)) (w (stays-on 1 drums break)))
   (if (is from 'together) '(some (w (stop-short 1 lead upper)) (w (closing-in 2 drums guitars bass)) (w (stop-short 1/2 lead upper)))
     '(some (w (upbeat 2 lead) (stop-short 1 lead)) (w (swells 4 drums bass)) (w (already 2 drums bass)) (w (closing-in 2 drums guitars bass))))))))))))))
