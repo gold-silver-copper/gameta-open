@@ -1418,8 +1418,6 @@ crate::restored! {
         /// The notes struck this sample, not yet given their singers.
         asked: [Option<Asked>; ASKED],
         waiting: usize,
-        hand: usize,
-        steals: u32,
         tilt_a: f32,
     }
 }
@@ -1478,8 +1476,6 @@ impl Singers {
             ids: 0,
             asked: [None; ASKED],
             waiting: 0,
-            hand: usize::MAX,
-            steals: 0,
             tilt_a: 1.0 - (-std::f32::consts::TAU * 1_500.0 / rate).exp(),
         }
     }
@@ -1625,17 +1621,6 @@ impl Singers {
             *slot = Some(asked);
             self.waiting += 1;
         }
-    }
-
-    /// Limits how many simultaneous owned notes the choir may hold before
-    /// stealing the oldest held note (counted in [`Singers::steals`]).
-    pub fn hand(&mut self, notes: usize) {
-        self.hand = notes.max(1);
-    }
-
-    /// Steals counted since the last call.
-    pub fn steals(&mut self) -> u32 {
-        std::mem::take(&mut self.steals)
     }
 
     /// Releases the note owned by `owner`: its singers breathe out while
@@ -1892,52 +1877,9 @@ impl Singers {
         // the middle of); by its singers that hold no note, and then by
         // those the notes with the most singers give up.
         for a in notes.iter().flatten() {
-            if a.owner.is_some() && self.hand < usize::MAX {
-                loop {
-                    let mut distinct = 0usize;
-                    let mut oldest: Option<(u64, u64)> = None;
-                    for i in 0..self.singers.len() {
-                        let Some(s) = self.singers.get(i) else {
-                            continue;
-                        };
-                        let active = !s.cut && (s.hold > 0 || s.next.is_some());
-                        let Some(o) = s.owner.filter(|_| active) else {
-                            continue;
-                        };
-                        let seen = self.singers.get(..i).is_some_and(|pre| {
-                            pre.iter().any(|q| {
-                                q.owner == Some(o) && !q.cut && (q.hold > 0 || q.next.is_some())
-                            })
-                        });
-                        if !seen {
-                            distinct += 1;
-                            if oldest.is_none_or(|(f, _)| s.from < f) {
-                                oldest = Some((s.from, o));
-                            }
-                        }
-                    }
-                    if distinct < self.hand {
-                        break;
-                    }
-                    let Some((_, victim)) = oldest else {
-                        break;
-                    };
-                    let sounding = self
-                        .singers
-                        .iter()
-                        .any(|s| s.owner == Some(victim) && s.sounds());
-                    if sounding {
-                        self.steals = self.steals.saturating_add(1);
-                    }
-                    for s in &mut self.singers {
-                        if s.owner == Some(victim) {
-                            s.owner = None;
-                            s.cut = true;
-                            s.hold = 0;
-                            s.next = None;
-                        }
-                    }
-                }
+            // (One who sings alone leaves the note he is on.)
+            if let ([s], Some(_)) = (self.singers.as_mut_slice(), a.owner) {
+                (s.owner, s.cut, s.hold, s.next) = (None, true, 0, None);
             }
             let holds = |s: &Singer| s.id != 0 && !s.cut && (now < s.until || s.next.is_some());
             let of = |part: usize| self.singers.iter().skip(part * count).take(count);
