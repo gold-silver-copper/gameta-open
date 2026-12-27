@@ -1497,7 +1497,6 @@ fn a_scene_has_a_pace_of_its_own() {
     }
 }
 
-<<<<<<< HEAD
 /// An echo comes as far apart as the scene says, and no nearer to for ever than it may;
 /// where its time changes nothing is heard of the old one, and no pitch bends.
 #[test]
@@ -1589,8 +1588,6 @@ fn an_old_echo_is_let_go() {
     assert!(gone < goes_on - 30.0, "{gone:.1}, {goes_on:.1}");
 }
 
-||||||| 5311b1452
-=======
 /// What a scene says of itself is no player: an edit of its form leaves it as it is,
 /// and does not count it among who is there.
 #[test]
@@ -1611,7 +1608,12 @@ fn a_scenes_own_words_are_nobodys_line() {
         "(left-by held)",
     ] {
         let text = made(edit);
-        for own in ["(louder -2)", "(swing 60)", "(pace 1/2)", "(echoes 1/3 0.6)"] {
+        for own in [
+            "(louder -2)",
+            "(swing 60)",
+            "(pace 1/2)",
+            "(echoes 1/3 0.6)",
+        ] {
             assert!(text.contains(own), "{edit}: {text}");
         }
     }
@@ -1620,7 +1622,6 @@ fn a_scenes_own_words_are_nobodys_line() {
     assert!(made("(left-by held) (left-by lead)").contains("(lead "));
 }
 
->>>>>>> power/scene-words
 /// A scene can be louder or quieter as a whole, and nobody evens it out again.
 #[test]
 fn a_scene_is_as_loud_as_it_says() {
