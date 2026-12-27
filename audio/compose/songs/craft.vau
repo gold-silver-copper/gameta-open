@@ -8,9 +8,38 @@
 (op a-drummer ('name bpm level) here
   '(,name ,(pick 'tight-kit 'kit) (level ,level) ,(some-skins) ,(some-mics) (room ,(between -26 -12))
     (tape ,(floor (/ bpm (pick 1 1.07 1.15 1.24 1.33))) ,(pick 0.05 0.2 0.35 0.5 0.7))))
-; A machine, tuned.
-(op a-machine ('name level) here
-  '(,name ,(pick 'tr808 'tr909) (level ,level) ,(some-skins) (room ,(between -28 -16))))
+; A hundredth drawn between `a` and `b`.
+(op span (a b) here (/ (between a b) 100))
+; A song's own drum machine: each chair drawn from the style's dark ranges.
+(op own-machine (style) here
+  (let p (pick 0.08 -0.08 0.05 -0.05))
+  (let c (pick 'tr909 'tr808 'low-clap))
+  (let d (pick 'tr808 'tr909 'tight-kit 'garage-kit 'studio-kit))
+  (if (is style 'atlanta)
+    '(m (kick ,(pick 'tr808 'tr808 'tr909) (skins ,(between -9 -5) 0 0 0) (ring ,(span 65 110)) (damp ,(span 8 22)) (hammer ,(span 50 58)) (strike ,(span -60 50)) (drive ,(between 3 6)) (level ,(between 8 10)) (room ,(between -28 -20)))
+        (clap ,c (skins 0 ,(between -8 -3) 0 0) (ring ,(span 52 120)) (damp ,(span 22 48)) (hammer ,(span 58 72)) (wires ,(span 30 50)) (drive ,(between 5 7)) (wide ,(span 150 180)) (level ,(between 7 9)) (room ,(between -15 -9)))
+        (hats dull-hat (skins 0 0 0 ,(between -5 3)) (ring ,(span 72 140)) (damp ,(span 5 22)) (hammer ,(span 88 115)) (strike ,(span -70 70)) (drive ,(between 0 2)) (level ,(between 5 7)) (afterimage ,(span 38 80)) (pan ,p) (room ,(between -25 -18))))
+  (if (is style 'ukdrill)
+    '(m (kick tr808 (skins ,(between -7 -4) 0 0 0) (ring 0.25) (damp ,(span 78 86)) (hammer ,(span 50 60)) (strike ,(span -70 40)) (drive ,(between 1 5)) (level ,(between 9 11)) (room ,(between -34 -26)))
+        (clap ,c (skins 0 ,(if (is c 'low-clap) (between 6 7) (if (is c 'tr909) (between 2 3) (between -2 -1))) 0 0) (ring ,(span 28 46)) (damp ,(span 42 72)) (hammer ,(span 78 88)) (wires ,(span 6 12)) (drive ,(between 0 4)) (wide ,(span 100 155)) (level ,(between 8 10)) (room ,(between -28 -20)))
+        (hats dull-hat (skins 0 0 0 ,(between 4 8)) (ring ,(span 95 140)) (damp ,(span 0 8)) (hammer ,(span 118 140)) (strike ,(span -70 40)) (drive 0) (level ,(between 10 12)) (afterimage ,(span 35 70)) (pan ,p) (room ,(between -28 -21))))
+  (if (is style 'pluggnb)
+    '(m (kick ,(pick 'tr808 'tr808 'tr909) (skins ,(between -10 -2) 0 0 0) (ring ,(span 30 78)) (damp ,(span 14 60)) (hammer ,(span 50 60)) (strike ,(span -70 70)) (drive ,(between 0 4)) (level ,(between 7 9)) (room ,(between -22 -14)))
+        (clap ,c (skins 0 ,(between -5 -1) 0 0) (ring ,(span 65 135)) (damp ,(span 10 28)) (hammer ,(span 86 100)) (wires ,(span 46 62)) (drive ,(between 0 1)) (wide ,(span 165 190)) (level ,(between 5 7)) (room ,(between -8 -3)))
+        (hats dull-hat (skins 0 0 0 ,(between -2 5)) (ring ,(span 80 140)) (damp ,(span 2 14)) (hammer ,(span 110 132)) (strike ,(span -60 70)) (drive 0) (level ,(between 5 6)) (afterimage ,(span 42 80)) (pan ,p) (room ,(between -15 -9))))
+  (if (is style 'phonk)
+    '(m (kick ,(pick 'tr808 'tr909) (skins ,(between -9 3) 0 0 0) (ring ,(span 28 110)) (damp ,(span 12 60)) (hammer ,(span 50 62)) (strike ,(span -70 70)) (drive ,(between 10 15)) (level ,(between 7 9)) (room ,(between -28 -20)))
+        (clap ,c (skins 0 ,(between -10 -2) 0 0) (ring ,(span 40 125)) (damp ,(span 20 60)) (hammer ,(span 50 58)) (wires ,(span 18 44)) (drive ,(between 10 15)) (wide ,(span 115 150)) (level ,(between 6 8)) (room ,(between -15 -9)))
+        (hats dull-hat (skins 0 0 0 ,(between -9 2)) (ring ,(span 34 125)) (damp ,(span 18 64)) (hammer ,(span 60 72)) (strike ,(span -80 80)) (drive ,(between 8 13)) (level ,(between 4 6)) (afterimage ,(span 40 75)) (pan ,p) (room ,(between -22 -15))))
+  (if (is style 'static)
+    '(m (drums ,d (skins ,(between -8 -2) ,(between -9 -5) ,(between -8 -5) ,(between -8 -6)) (ring ,(span 38 100)) (damp ,(span 10 55)) (hammer ,(span 50 58)) (wires ,(span 22 38)) (strike ,(span -70 40)) (drive ,(between 6 10)) ,@(if (+ (is d 'tr808) (is d 'tr909)) '(m) '(m (mics -12 0.8 4300 0.7))) (level ,(between 7 9)) (room ,(between -22 -16)))
+        (clap ,c (skins 0 ,(between -4 1) 0 0) (ring ,(span 48 115)) (damp ,(span 18 42)) (hammer ,(span 70 80)) (wires ,(span 28 40)) (drive ,(between 5 8)) (wide ,(span 150 185)) (level ,(between 11 13)) (room ,(between -4 -1)))
+        (hats dull-hat (skins 0 0 0 ,(between -4 4)) (ring ,(span 75 130)) (damp ,(span 2 14)) (hammer ,(span 96 122)) (strike ,(span -70 80)) (drive ,(between 0 1)) (level ,(between 10 12)) (pan ,p) (room ,(between -18 -13))))
+  (if (is style 'riddim)
+    '(m (drums ,d (skins ,(between -9 -1) ,(between -8 -2) ,(between -8 -2) ,(between -8 -2)) (ring ,(span 30 95)) (damp ,(span 10 55)) (hammer ,(span 45 58)) (wires ,(span 20 36)) (strike ,(span -70 40)) (drive ,(between 2 13)) ,@(if (+ (is d 'tr808) (is d 'tr909)) '(m) '(m (mics -16 0.4 3400 0.7))) (level ,(between 11 13)) (room ,(between -25 -14))))
+    '(m (kick ,(pick 'tr808 'tr909) (skins ,(between -9 -5) 0 0 0) (ring ,(span 65 105)) (damp ,(span 8 22)) (hammer ,(span 50 58)) (strike ,(span -60 60)) (drive ,(between 11 16)) (level ,(between 8 10)) (room ,(between -30 -22)))
+        (clap ,c (skins 0 ,(between -8 -2) 0 0) (ring ,(span 42 125)) (damp ,(span 18 52)) (hammer ,(span 54 62)) (wires ,(span 26 42)) (drive ,(between 11 16)) (wide ,(span 175 195)) (level ,(between 7 9)) (room ,(between -14 -8)))
+        (hats dull-hat (skins 0 0 0 ,(between -4 3)) (ring ,(span 85 125)) (damp ,(span 2 8)) (hammer ,(span 102 125)) (strike ,(span -70 80)) (drive ,(between 0 1)) (level ,(between 6 8)) (afterimage ,(span 30 60)) (pan ,p) (room ,(between -26 -19)))))))))))
 ; Two bars nobody wrote: kicks and snares where they belong, each song's own
 ; choice of the places, and an automaton's ghosts between.
 (op a-groove () here (groove-of (pick 'back 'back 'back 'half)))
