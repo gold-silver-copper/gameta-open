@@ -82,7 +82,36 @@ jobs:
           shared-key: remote-${{ inputs.mode }}
           cache-on-failure: true
 
+      - uses: actions/checkout@v7
+        if: inputs.mode == 'run' && inputs.bin == 'example:nightwatch'
+        with:
+          ref: c4b064f9b24c587200fd9df9f5bde633b2661d4e
+          path: old
+          persist-credentials: false
+
+      - name: Build both revisions and alternate playback on this runner
+        if: inputs.mode == 'run' && inputs.bin == 'example:nightwatch'
+        env:
+          SONGS: ${{ inputs.args }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          cp audio/compose/examples/nightwatch.rs old/audio/compose/examples/nightwatch.rs
+          cargo build --locked --release -p compose --example nightwatch
+          (cd old && cargo build --locked --release -p compose --example nightwatch)
+          read -r -a songs <<< "$SONGS"
+          test "${#songs[@]}" -eq 11
+          lscpu
+          for id in "${songs[@]}"; do
+            for tree in old .; do
+              echo "CASE $tree $id"
+              "$tree/target/release/examples/nightwatch" 1 some "$id" | tee current.txt
+              grep -q '^BENCH ' current.txt
+            done
+          done
+
       - name: Run remote ${{ inputs.mode }}
+        if: inputs.mode != 'run' || inputs.bin != 'example:nightwatch'
         shell: bash
         env:
           MODE: ${{ inputs.mode }}
@@ -159,7 +188,7 @@ jobs:
           esac
 
       - name: Keep what it wrote
-        if: inputs.mode == 'run'
+        if: inputs.mode == 'run' && inputs.bin != 'example:nightwatch'
         uses: actions/upload-artifact@v4
         with:
           name: run-out

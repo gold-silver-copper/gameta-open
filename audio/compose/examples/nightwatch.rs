@@ -247,95 +247,68 @@ fn one(id: &str, listen: bool) -> Result<(), String> {
         peak(&mut all)
     );
     if listen {
-        audio(id, &score)?;
+        bench(id, &score)?;
     }
     Ok(())
 }
-fn audio(id: &str, score: &Score) -> Result<(), String> {
+// Three body windows across each song; one second after each seek is warm-up.
+fn bench(id: &str, score: &Score) -> Result<(), String> {
     let t = Instant::now();
     let s = lower::lower(score).map_err(|e| e.0)?;
     let rate = lower::RATE;
-    let late = s.latency() as usize;
     let end = measure::frame(score.chart.end.to_f64(), score.chart.bpm.get(), rate as f32);
     let r = rate as usize;
-    let (mut h, e) = Host::new(&Config {
+    let cfg = Config {
         rate,
         channels: 2,
         plans: 16,
         garbage: 4096,
         live: 0,
         ..Config::default()
-    })
-    .map_err(|e| format!("{e:?}"))?;
-    h.seek_at(&s, EngineFrame(0), SongFrame(0))
-        .map_err(|e| format!("{e:?}"))?;
-    let mut render = Render::new(e);
-    let lower_ms = t.elapsed().as_secs_f64() * 1000.;
-    let mut x = vec![0.; (late + end + 6 * r).div_ceil(Q) * Q * 2];
-    let mut times = Vec::with_capacity(x.len() / 2 / Q);
-    for block in x.chunks_exact_mut(2 * Q) {
-        let start = Instant::now();
-        render.pull(block, 2);
-        times.push(start.elapsed().as_nanos() as u64);
-    }
-    let stats = h.read().ok_or("no mixer reading")?;
-    let steals = stats.steals;
-    let x = &mut x[late * 2..];
-    let (mut run, mut gap, mut at, mut loud) = (0usize, 0usize, 0usize, 0usize);
-    for (i, p) in x.chunks_exact_mut(2).enumerate() {
-        if p.iter().any(|v| !v.is_finite()) {
-            return Err("non-finite".into());
-        }
-        let a = p[0].abs().max(p[1].abs());
-        if a > 0.001 {
-            loud = i;
-        }
-        if i < end {
-            if a > 0.0001 {
-                run = 0
-            } else {
-                run += 1;
-                if run > gap {
-                    gap = run;
-                    at = i + 1 - gap;
-                }
-            }
-        }
-        let fade = (6. - i.saturating_sub(end) as f32 / rate as f32).clamp(0., 1.);
-        for v in p {
-            *v *= fade;
-        }
-    }
-    let stop = (loud + r / 2).clamp(end + 3 * r / 2, end + 6 * r);
-    let y = &x[..stop * 2];
-    let rms = |a: &[f32]| {
-        10. * (a.iter().map(|&v| f64::from(v).powi(2)).sum::<f64>() / a.len() as f64)
-            .max(1e-15)
-            .log10()
     };
-    let avg = |a: &[u64]| a.iter().sum::<u64>() as f64 / a.len() as f64 / 1000.;
-    let window = times.chunks_exact(128).map(avg).fold(0., f64::max);
+    let lower_ms = t.elapsed().as_secs_f64() * 1000.;
+    let mut times = Vec::with_capacity(48 * r / Q);
+    let mut block = [0f32; 2 * Q];
+    let mut worst_debt = 0i64;
+    let budget = (Q * 1_000_000_000 / r) as i64;
+    for k in [1, 2, 3] {
+        let (mut h, e) = Host::new(&cfg).map_err(|e| format!("{e:?}"))?;
+        let from = (end * k / 4).saturating_sub(8 * r);
+        h.seek_at(&s, EngineFrame(0), SongFrame(from as u64))
+            .map_err(|e| format!("{e:?}"))?;
+        let mut render = Render::new(e);
+        for _ in 0..r / Q {
+            render.pull(&mut block, 2);
+        }
+        let mut debt = 0i64;
+        for _ in 0..15 * r / Q {
+            let t = Instant::now();
+            render.pull(&mut block, 2);
+            let nanos = t.elapsed().as_nanos() as i64;
+            times.push(nanos);
+            debt = (debt + nanos - budget).max(0);
+            worst_debt = worst_debt.max(debt);
+        }
+        let stats = h.read().ok_or("no reading")?;
+        if stats.faults != 0 || stats.refused != 0 {
+            return Err(format!("faults={} refused={}", stats.faults, stats.refused));
+        }
+    }
+    let avg = |a: &[i64]| a.iter().sum::<i64>() as f64 / a.len() as f64 / 1000.;
     times.sort_unstable();
     let tail = &times[times.len() * 99 / 100..];
     println!(
-        "AUD {id} {steals} {:.3} {:.3} {:.4} {:.4} {:.4} {:.3} {lower_ms:.3} {:.2} {:.2} {:.2} {:.2} {:.2} {} {} {}",
-        dsp::measure::loudness(y, rate as f32),
-        20. * dsp::measure::true_peak(y).max(1e-9).log10(),
-        gap as f64 / r as f64,
-        at as f64 / r as f64,
-        (stop - end) as f64 / r as f64,
-        rms(&y[y.len() - r / 25..]),
+        "BENCH {id} {} {lower_ms:.3} {:.3} {:.3} {:.3} {:.3} {:.3} {Q} {rate}",
+        times.len(),
         avg(&times),
         tail[0] as f64 / 1000.,
         avg(tail),
-        window,
         times[times.len() - 1] as f64 / 1000.,
-        s.pools().iter().sum::<usize>(),
-        Q,
-        rate
+        worst_debt as f64 / 1e6
     );
     Ok(())
 }
+
 fn main() {
     let mut args = std::env::args().skip(1);
     let jobs = args.next().unwrap().parse::<usize>().unwrap();
