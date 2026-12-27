@@ -189,8 +189,6 @@
   (let thinner '(l (at 3 (rewrite march drawn-off)) (at 5 (rewrite march (left-out ,full-beat))) (at 7 (rewrite march (left-out ,(- 5 full-beat))))))
   (let going-away (pick
       '(section 8 close ,(warmth 0.35) (over way) ,far-drum ,(going (by-lead '(free theme))) ,organ-far ,bell-line ,@thinner)
-      '(section 8 close ,(warmth 0.32) (over way) ,far-drum ,(going bass-line) ,(going (by-second '(free theme))) ,monks-far ,bell-line ,@thinner)
-      '(section 8 close ,(warmth 0.29) (over way) ,far-drum ,(ds-from-far (by-lead '(free theme))) ,(going (by-second '(free theme))) ,organ-far ,@thinner)
       '(section 8 close ,(warmth 0.26) (over way) ,far-drum ,(going (by-second '(free theme))) ,monks-far ,organ-far ,bell-line ,@thinner)
       '(section 8 close ,(warmth 0.68) (over way) ,(ds-leaving '(drums (loop parade))) ,(ds-leaving bass-line) ,(ds-leaving (by-lead '(free theme))) ,(ds-leaving organ-line) ,(ds-leaving monks-line) ,bell-line
          (at 3 (rewrite march drawn-off)) (at 5 (rewrite march (left-out ,full-beat)) (rewrite stride bare-skinned)) (at 7 (rewrite march (left-out ,(- 5 full-beat))) (rewrite corner (back-to stride))))))
