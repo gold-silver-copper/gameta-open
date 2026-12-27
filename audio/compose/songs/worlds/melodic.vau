@@ -226,7 +226,7 @@
     (lead ,lead-is (level 4) (pan ,(pick 0 0.1 -0.1)) (room ,(between -12 -6)) (echo ,(between -18 -12)))
     (second ,(hire 'marimba 'epiano 'clean-keys) (level 0) (pan ,(pick 0.18 -0.18)) (room -8))
     (keys ,keys-is (level 1) (pan ,(pick -0.3 0.3 -0.4 0.4)) (room -10) (echo -18))
-    (pad ,(hire 'air-pads 'pad 'pipe-pad 'viola) (level ,(between 0 2)) (wide 1.4) (room -6))))
+    (pad ,(hire 'air-pads 'pad 'pipe-pad) (level ,(between 0 2)) (wide 1.4) (room -6))))
 (op whole-song () here
   (let bpm (a-tempo))
   (let key-of (a-key))
@@ -242,13 +242,9 @@
   (let turn (pick 0 1 2))
   (let first (pick 0 1 2))
   (let cast (between 1 3))
-  ; The band is hired, and then the scenes are written for who has the pad. (A
-  ; viola has no octave under what it holds; and with a music box the other mallet
-  ; is always an octave under it.)
-  (let the-band (a-band bpm lead-is keys-is))
   (let held-so '(melodic-held theme way ,half-up))
   (let glow '(pad (loop (low ,held-so))))
-  (let glow-alone '(pad (loop (low ,(if (is (nth (nth the-band (count the-band)) 1) 'viola) held-so '(melodic-held-alone theme way ,half-up))))))
+  (let glow-alone '(pad (loop (low (melodic-held-alone theme way ,half-up)))))
   (let answers (vau (m) there '(second (loop (low ,m)))))
   ; (Three beats are soon over: a waltz has all of it for longer.)
   (let walks (if three 16 8))
@@ -260,7 +256,7 @@
   (let ride (vau (first-time) there (melodic-ride first-time walks turn three)))
   (let up (melodic-climb 0))
   (let air-is (melodic-air turn three))
-  (let valley '(v ,@(melodic-bridge 8 turn three glow) ,@(melodic-bones (pick 4 8) glow-alone) ,@(melodic-climb 1)))
+  (let valley '(v ,@(melodic-bridge walks turn three glow) ,@(melodic-bones (pick 4 8) glow-alone) ,@(melodic-climb 1)))
   (let begins (melodic-opens (if three 8 (pick 4 8)) glow-alone))
   (let k (pick 1 2 3 4 5 6))
   (let middle (nth '(ways
@@ -301,7 +297,7 @@
     (phrase spree (section 8 full 0.8 (over way) (drums (loop break)) (bass (loop deep)) ,glow (lead (loop (free theme)))))
     ,@(if (names-it middle 'hush) '(p (phrase hush (section 8 still 0.33 (over way) (drums (seq (take 7 (loop air)) (take 1 rush))) (pad (loop (low way))) (keys (loop comp))))) '(p))
     (song ,(a-name)
-      ,@(scene-setting bpm (if three 3/4 1) (between 50 56) key-of the-band)
+      ,@(scene-setting bpm (if three 3/4 1) (between 50 56) key-of (a-band bpm lead-is keys-is))
       ,@begins
       ,@middle
       ,@(melodic-finale cast (if (= k 6) 1 0) turn three spins 8 answers)

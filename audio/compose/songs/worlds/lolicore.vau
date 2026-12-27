@@ -132,7 +132,7 @@
     (deck tape-deck (level 0) (room ,(between -14 -8)))
     (lead ,lead-is (level 4) (pan 0) (room ,(between -12 -8)) (echo ,(between -20 -14)))
     (keys ,keys-is (level 1) (pan ,(pick -0.3 0.3 -0.25 0.25)) (room -10) (echo -18))
-    (pad ,(hire 'air-pads 'violin 'viola 'pad 'pipe-pad) (level 0) (pan ,(pick 0.18 -0.18)) (room -8))))
+    (pad ,(hire 'air-pads 'pad 'pipe-pad) (level 0) (pan ,(pick 0.18 -0.18)) (room -8))))
 (op whole-song () here
   (let bpm (a-tempo))
   (let key-of (a-key))
@@ -144,7 +144,6 @@
   (let the-tune (lolicore-theme))
   (let turn (pick 0 1 2))
   (let first (pick 0 1 2 3 4))
-  ; (In a loud end the lead has the tune at home: it does not say it again.)
   (let cast (between 1 3))
   ; (In every song a drop is long: the jingle at twice its pace is in its second
   ; half.)

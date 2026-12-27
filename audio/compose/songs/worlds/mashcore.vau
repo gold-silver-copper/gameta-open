@@ -173,7 +173,7 @@
       (pan ,(* side 0.12)) (room -14) (echo -20))
     (keys ,(hire 'tonewheels 'pipes 'harpsichord 'saw-pluck) (hands block) (level -3)
       (pan ,(* side -0.15)) (wide 1.5) (room -12))
-    (pad ,(hire 'dark-pads 'darkpad 'viola 'viola) (level ,(between -2 1)) (room -10))))
+    (pad ,(hire 'dark-pads 'darkpad 'pipe-pad 'pad) (level ,(between -2 1)) (room -10))))
 
 (op whole-song () here
   (let meter (a-meter))

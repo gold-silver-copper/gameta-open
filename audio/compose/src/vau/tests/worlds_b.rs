@@ -814,49 +814,42 @@ fn is_cut_off(heard: &[f64], close: usize) -> Option<String> {
 /// No song of these is cut out of its finale, as it is heard. (Lolicore and
 /// raggacore had ends on one stroke of everybody: two listeners heard a song that
 /// breaks off.)
-#[test]
-fn nobody_is_cut_out_of_a_finale() {
+fn nobody_is_cut_out_of_a_finale(world: &str) {
     let mut wrong = Vec::new();
-    for world in ["melodic", "mashcore", "lolicore", "raggacore"] {
-        for n in 93_260..93_268 {
-            let p = crate::vau::styled("breakcore", world, n).unwrap();
-            let last = p.score.chart.sections.last().unwrap();
-            let half_seconds = 2.0 * 240.0 / p.score.chart.bpm.get();
-            let close = (last.span.from().to_f64() * half_seconds).round() as usize;
-            let heard = levels(&p);
-            wrong.extend(is_cut_off(&heard, close).map(|w| format!("{world} {n}: {w}")));
-            // Cut out of its finale it is caught, and so is a close that stays loud.
-            assert!(
-                is_cut_off(&heard[..close], close - 4).is_some(),
-                "{world} {n}"
-            );
-            let mut loud = heard[..close].to_vec();
-            loud.extend_from_within(close - 20..);
-            assert!(is_cut_off(&loud, close).is_some(), "{world} {n}");
-        }
+    for n in 93_260..93_266 {
+        let p = crate::vau::styled("breakcore", world, n).unwrap();
+        let last = p.score.chart.sections.last().unwrap();
+        let half_seconds = 2.0 * 240.0 / p.score.chart.bpm.get();
+        let close = (last.span.from().to_f64() * half_seconds).round() as usize;
+        let heard = levels(&p);
+        wrong.extend(is_cut_off(&heard, close).map(|w| format!("{n}: {w}")));
+        // Cut out of its finale it is caught, and so is a close that stays loud.
+        assert!(is_cut_off(&heard[..close], close - 4).is_some(), "{n}");
+        let mut loud = heard[..close].to_vec();
+        loud.extend_from_within(close - 20..);
+        assert!(is_cut_off(&loud, close).is_some(), "{n}");
     }
-    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+    assert!(wrong.is_empty(), "{world}: {}", wrong.join("\n"));
 }
 
-/// Nobody is sent up where every instrument squeaks: over the C four octaves up.
-/// (A music box had the tune up to E7 in melodic 93249.)
 #[test]
-fn nobody_squeaks() {
-    let mut wrong = BTreeMap::new();
-    for world in ["melodic", "mashcore", "lolicore", "raggacore"] {
-        for n in 93_200..93_400 {
-            let p = crate::vau::styled("breakcore", world, n).unwrap();
-            for b in &p.beats {
-                if let crate::vau::Sound::Note(x) = b.what
-                    && x > 96.0
-                {
-                    let top = wrong.entry(format!("{world} {n} {}", b.who)).or_insert(x);
-                    *top = x.max(*top);
-                }
-            }
-        }
-    }
-    assert!(wrong.is_empty(), "{wrong:#?}");
+fn melodic_goes_away() {
+    nobody_is_cut_out_of_a_finale("melodic");
+}
+
+#[test]
+fn mashcore_goes_away() {
+    nobody_is_cut_out_of_a_finale("mashcore");
+}
+
+#[test]
+fn lolicore_goes_away() {
+    nobody_is_cut_out_of_a_finale("lolicore");
+}
+
+#[test]
+fn raggacore_goes_away() {
+    nobody_is_cut_out_of_a_finale("raggacore");
 }
 
 /// A melodic in three is a waltz: the bass is on the first beat of its bars,

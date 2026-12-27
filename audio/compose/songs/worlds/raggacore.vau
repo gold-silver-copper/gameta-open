@@ -175,7 +175,7 @@
     (lead ,(hire who) (level 4) (pan ,(pick 0 0.1 -0.1)) (room ,(between -14 -8)) (echo ,(between -16 -10)))
     (answer ,(hire 'trombone 'horn 'tonewheels) (level 1) (pan ,(* side 0.2)) (room -8) (echo -14))
     (keys ,at-keys ,@(if (is at-keys 'clean) '(l (bright -0.6)) '(l)) (level 3) (pan ,(* side -0.2)) (room -12) (echo -14))
-    (pad ,(hire 'pipe-pad 'pad 'dark-pads 'air-pads 'cello) (level ,(between -3 0)) (pan ,(* side 0.4)) (room -8))))
+    (pad ,(hire 'pipe-pad 'pad 'dark-pads 'air-pads) (level ,(between -3 0)) (pan ,(* side 0.4)) (room -8))))
 (op whole-song () here
   (let bpm (a-tempo))
   (let the-tune (raggacore-toast))
