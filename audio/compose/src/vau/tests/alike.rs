@@ -1,78 +1,116 @@
+//! Songs that say a thing twice do not all go on from it the same way, whatever
+//! their genre. Heard in the strokes that survived, not in what a phrase is called.
+
 use crate::vau::{self, Beat, Sound};
-use ear::{NAMES, Print, answer, distance, hear, turns};
 use std::collections::BTreeMap;
 
-#[path = "../../../examples/alike/ear.rs"]
-mod ear;
+/// When (a bar is 96 ticks: sixteenths, triplets and short rolls) and how high.
+type Line = Vec<(i32, i32)>;
 
-// Chords higher than the melody, and a lower line that never changes
-// between the songs, should have no say in comparing the tunes.
-fn plant(who: &str, key: f32, mut at: f64, speed: f64, tune: &[i32]) -> Print {
-    let mut beats = Vec::new();
-    for (i, &p) in tune.iter().enumerate() {
-        let mut add = |who: &str, n| {
-            beats.push(Beat {
-                at,
-                who: who.to_string(),
-                what: Sound::Note(key + n),
-            })
-        };
-        add(who, p as f32);
-        add("bass", -24. + (i % 3) as f32);
-        add("keys", 12.);
-        add("keys", 16. + (i % 3) as f32);
-        at += if i % 3 == 0 { 0.5 } else { 0.25 } / speed;
+fn mean(line: &Line) -> i32 {
+    100 * line.iter().map(|(_, p)| p).sum::<i32>() / line.len() as i32
+}
+
+fn sings(line: &Line) -> bool {
+    // Exclude drones, two-note tolls and chord players. A single crossing
+    // of two phrases on a downbeat shouldn't disqualify a whole voice.
+    let chords = line.array_windows().filter(|[a, b]| a.0 == b.0).count();
+    line.len() >= 8 && chords * 20 < line.len() && {
+        let mut pitches = line.iter().map(|(_, p)| p).collect::<Vec<_>>();
+        pitches.sort_unstable();
+        pitches.dedup();
+        pitches.len() >= 3
     }
-    hear(&beats)
 }
 
-#[test]
-fn a_new_key_player_or_pace_is_not_a_new_tune() {
-    let tune = [0, 2, -2, 1, 0, 2, -2, 1, 0, 2, 4, 6, 4, 2, 0, -2];
-    let other = [0, -5, 2, -3, 5, 0, 7, 2, 10, 5, 12, 7, 15, 10, 17, 12];
-    let a = plant("flute", 60., 0., 1., &tune);
-    let b = plant("bow", 67., 7., 0.5, &tune);
-    let c = plant("flute", 60., 0., 1., &other);
-    assert_eq!(a.player, "flute");
-    assert_eq!(b.player, "bow");
-    assert_eq!(answer(&a.line, 0).unwrap(), [1, 1, 1, -1, -1, -1, -1]);
-    assert_eq!(turns(answer(&a.line, 3).unwrap()), [1, -1]);
-    assert_eq!(answer(&c.line, 3), None);
-    assert_eq!(a.patterns[0], b.patterns[0], "{}", NAMES[0]);
-    assert_ne!(a.patterns[0], c.patterns[0]);
-    assert_eq!(a.patterns[1], c.patterns[1], "{}", NAMES[1]);
-    assert_ne!(a.patterns[1], b.patterns[1]);
-    assert!(distance(&a, &b).unwrap() < 0.01);
-    // c shares all the timing and six out of twelve contour windows
-    // (the first nine moves alternate), but no interval windows.
-    assert_eq!(distance(&a, &c), Some(0.5));
-    let separate = [0, 0, 4, 7, 7, 2, 1, 1, -3, -7, -7, 0, 2, 2, 6, 8];
-    let d = plant("flute", 60., 0., 1., &separate);
-    // A repeated note in every window: now only the rhythm matches.
-    assert!(distance(&a, &d).unwrap() > 0.65);
+// A chord may be broken rather than struck: repeated, evenly spaced
+// stacks of thirds. Do not use the names of players to decide this.
+fn broken_chords(line: &Line) -> bool {
+    let stacks = line
+        .array_windows()
+        .filter(|[a, b, c]| {
+            let x = b.1 - a.1;
+            let y = c.1 - b.1;
+            b.0 - a.0 == c.0 - b.0
+                && x.signum() == y.signum()
+                && (3..=5).contains(&x.abs())
+                && (3..=5).contains(&y.abs())
+        })
+        .count();
+    5 * stacks >= line.len()
 }
 
-#[test]
-fn a_broken_chord_above_the_tune_is_still_a_chord() {
-    let mut beats = Vec::new();
-    for (i, pitch) in [72., 76., 79., 84.]
-        .into_iter()
-        .cycle()
-        .take(16)
-        .enumerate()
-    {
-        for (who, p) in [("high", pitch), ("lead", 60. + (i % 5) as f32)] {
-            beats.push(Beat {
-                at: i as f64 / 8.,
-                who: who.into(),
-                what: Sound::Note(p),
-            });
+fn steps(notes: &[(i32, i32)]) -> impl Iterator<Item = i32> + '_ {
+    notes.array_windows().map(|[a, b]| (b.1 - a.1).signum())
+}
+
+/// One vote per song: the answer to the first non-flat four-note cell
+/// stated twice. Decide which cell to use *before* looking at the answer.
+/// The ground can pull a note a minor third to its nearest chord tone.
+fn answer(line: &[(i32, i32)], tolerance: i32) -> Option<Vec<i32>> {
+    line.windows(16).find_map(|w| {
+        let (cell, rest) = w.split_at(4);
+        let (again, tail) = rest.split_at(4);
+        (cell
+            .iter()
+            .zip(again)
+            .all(|(a, b)| (a.1 - b.1).abs() <= tolerance)
+            && steps(cell).any(|d| d != 0))
+        .then(|| steps(tail).collect())
+    })
+}
+
+/// A held pitch can turn a three-step climb into a two-step one. Ask
+/// which way the phrase turns, not how long it keeps going that way.
+fn turns(mut directions: Vec<i32>) -> Vec<i32> {
+    directions.retain(|&d| d != 0);
+    directions.dedup();
+    directions
+}
+
+/// The tune of a song: the highest voice that sings and is no broken chord.
+fn tune(beats: &[Beat]) -> Line {
+    let mut parts: BTreeMap<&str, Line> = BTreeMap::new();
+    for beat in beats {
+        if let Sound::Note(p) = beat.what {
+            let at = (beat.at * 96.0).round() as i32;
+            let line = parts.entry(&beat.who).or_default();
+            line.push((at, p.round() as i32));
         }
     }
-    let song = hear(&beats);
-    assert_eq!(song.player, "lead");
-    assert_ne!(song.patterns[0], song.patterns[8]);
-    assert_eq!(song.patterns[6], song.patterns[8]);
+    for line in parts.values_mut() {
+        line.sort_unstable();
+        line.dedup();
+    }
+    (parts.into_values())
+        .filter(|l| sings(l) && !broken_chords(l))
+        .max_by_key(|l| (mean(l), l.clone()))
+        .unwrap_or_default()
+}
+
+#[test]
+fn a_tune_is_heard_under_a_broken_chord_and_its_answer_in_any_key() {
+    let said = [0, 2, -2, 1, 0, 2, -2, 1, 0, 2, 4, 6, 4, 2, 0, -2];
+    let heard = |key: i32| {
+        let mut beats = Vec::new();
+        for (i, p) in said.iter().enumerate() {
+            let chord = [72, 76, 79, 84][i % 4];
+            for (who, p) in [("high", chord), ("lead", key + p)] {
+                beats.push(Beat {
+                    at: i as f64 / 8.,
+                    who: who.into(),
+                    what: Sound::Note(p as f32),
+                });
+            }
+        }
+        tune(&beats)
+    };
+    let pitches: Vec<i32> = heard(60).iter().map(|n| n.1 - 60).collect();
+    assert_eq!(pitches, said);
+    for key in [55, 60] {
+        assert_eq!(answer(&heard(key), 0).unwrap(), [1, 1, 1, -1, -1, -1, -1]);
+        assert_eq!(turns(answer(&heard(key), 3).unwrap()), [1, -1]);
+    }
 }
 
 // Conditional null: within each answer, keep its number of rises, falls
@@ -133,12 +171,18 @@ fn different_genres_do_not_all_answer_a_repeated_cell_the_same_way() {
         let mut songs = BTreeMap::<_, Vec<_>>::new();
         let mut draws = Vec::new();
         for number in 61500..61564 {
-            let song = vau::piece(genre, number).unwrap();
-            if let Some(reply) = answer(&hear(&song.beats).line, 3) {
+            // (Its notes and no more: nobody has to be ready to sound them.)
+            let page = vau::page(genre, number).unwrap();
+            let song = vau::song("page", &page, vau::shelf).unwrap();
+            if let Some(reply) = answer(&tune(&vau::sounds(&song).unwrap()), 3) {
                 draws.push(shuffled(&reply));
                 songs.entry(turns(reply)).or_default().push(number);
             }
         }
+        // (Heard in 55 to 62 of the 64, in living in 38: with none it would hold
+        // of anything.)
+        let least = if genre == "living" { 34 } else { 50 };
+        assert!(draws.len() >= least, "{genre}: {} answers", draws.len());
         for (shape, ids) in songs {
             let p = at_least(
                 ids.len(),

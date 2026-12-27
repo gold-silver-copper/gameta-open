@@ -858,6 +858,41 @@ pub fn struck(drums: &[Drum], m: &Music) -> R<String> {
     Ok(out)
 }
 
+/// Where nothing in `m` sounds, a letter a sixteenth: `x` where a rest begins, `=`
+/// as long as it lasts, `.` where somebody sounds. As a pulse it lets through what
+/// is played there, and nothing else.
+pub fn rests(m: &Music) -> R<String> {
+    let steps = m.len.0.times(16)?.floor().max(0);
+    let mut full = vec![false; steps as usize];
+    // (What only grazes a sixteenth is not in it: a swung or a pushed note.)
+    let hair = Q::ratio::<1, 64>();
+    for e in &m.events {
+        if !matches!(e.what, What::Note { .. } | What::Hit { .. }) {
+            continue;
+        }
+        let from = e.at.plus(hair)?.times(16)?.floor().max(0) as usize;
+        let to = e.at.plus(e.len)?.minus(hair)?.times(16)?.floor();
+        let to = (to.max(0) as usize).max(from);
+        for f in full.iter_mut().take(to + 1).skip(from) {
+            *f = true;
+        }
+    }
+    let mut out = String::new();
+    let mut was = true;
+    for (i, now) in full.iter().enumerate() {
+        if i > 0 && i % 16 == 0 {
+            out.push('|');
+        }
+        out.push(match (now, was) {
+            (true, _) => '.',
+            (false, true) => 'x',
+            (false, false) => '=',
+        });
+        was = *now;
+    }
+    Ok(out)
+}
+
 // ---- To the deck -------------------------------------------------------
 
 /// One thing the deck is asked to do.

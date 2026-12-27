@@ -765,9 +765,12 @@ fn make_node<K: Kind>(recipe: K, pool: usize, adapter: Adapter, gain: f32) -> Bu
 }
 
 fn level_gain(name: &str) -> f32 {
-    let db = crate::instruments::node::levels::of(name).unwrap_or(0.0);
-    // Keep catalogue levels reasonable inside composed scores.
-    10.0f32.powf((db.clamp(-12.0, 12.0)) / 20.0)
+    use crate::instruments::node::levels;
+    let db = levels::of(name).unwrap_or(0.0);
+    // Keep catalogue levels reasonable inside composed scores: as they were before a
+    // row was made louder at the source.
+    let raised = levels::raised(name);
+    10.0f32.powf(((db + raised).clamp(-12.0, 12.0) - raised) / 20.0)
 }
 
 impl NodeVoice {
@@ -1114,6 +1117,23 @@ mod tests {
             assert!(buf.iter().all(|x| x.is_finite()), "{inst:?} non-finite");
             let peak = buf.iter().fold(0.0f32, |m, x| m.max(x.abs()));
             assert!(peak > 0.01, "{inst:?} ({sound:?}) too quiet: peak={peak}");
+        }
+    }
+
+    /// What a row was made louder by at its source is taken off here: in a composed
+    /// score it is as loud as before, which for the first four was at the cap.
+    #[test]
+    fn a_row_raised_at_the_source_is_as_loud_in_a_score() {
+        use crate::instruments::node::levels;
+        for (name, was) in [
+            ("glass", 12.0),
+            ("harpsichord", 12.0),
+            ("chant", 12.0),
+            ("dark choir", 12.0),
+            ("organ", 5.8),
+        ] {
+            let now = 20.0 * level_gain(name).log10() + levels::raised(name);
+            assert!((now - was).abs() < 0.01, "{name}: {now} dB, was {was}");
         }
     }
 }

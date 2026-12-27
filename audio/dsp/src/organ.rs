@@ -328,7 +328,7 @@ impl Registration {
         ],
         low: 36.0,
         top: 96.0,
-        gain: 0.0343,
+        gain: 0.06847,
     };
     /// Soft stops for held chords: a stopped flute and a string, both
     /// 8'. C2 to C7.
@@ -347,7 +347,7 @@ impl Registration {
         ],
         low: 36.0,
         top: 96.0,
-        gain: 0.0693,
+        gain: 0.06927,
     };
     /// The pedal: a stopped 16', an open 8' and a 16' reed under them.
     /// Its keys are written where they sound (the 16' stops are the

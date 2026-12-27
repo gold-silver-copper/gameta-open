@@ -89,6 +89,11 @@ use crate::tube::{self, Breath, C, lag, pole};
 use std::f32::consts::TAU;
 use std::ops::{Deref, DerefMut};
 
+/// How soon a player who comes to a note from under it is there (s).
+const NODS: f32 = 0.045;
+/// Over what (Hz) a jet's noise dies away: it is heard from one and a half to
+/// five kHz, and no hiss over that.
+const SOFT: f32 = 6500.0;
 /// How far a player's lips drift, as a share of the tube.
 const SLIPS: f32 = 0.0012;
 /// Where the breath beside a note lies: strongest at 2 kHz, as recorded, and
@@ -150,6 +155,8 @@ pub struct Habits {
     pub air: f32,
     /// How far breath and lips drift.
     pub wanders: f32,
+    /// How far under a tongued note its player comes to it from (semitones).
+    pub scoop: f32,
 }
 
 impl Habits {
@@ -161,6 +168,7 @@ impl Habits {
         hiss: 0.03,
         air: 0.0,
         wanders: 0.4,
+        scoop: 0.15,
     };
 }
 
@@ -183,6 +191,8 @@ pub struct Turns {
     /// How covered the open holes are: -1 wide open, bright, 1 half covered,
     /// veiled.
     pub covered: f32,
+    /// How far from under a note he comes to it, read as it starts.
+    pub scoop: f32,
 }
 crate::restore_copy!(Turns);
 
@@ -263,6 +273,8 @@ impl Patch {
             hiss: 0.002,
             air: 0.02,
             wanders: 0.7,
+            // (Hardly any: longer by a hair as it starts, its reed may squeak.)
+            scoop: 0.03,
         },
         gain: 1.13,
     };
@@ -381,6 +393,34 @@ impl Patch {
         habits: Habits::PLAIN,
         gain: 0.086,
     };
+    /// A shakuhachi (one of 1.8 feet): wide bamboo blown over a slanted edge
+    /// at its rim; its player nods up into a note from half a step under it
+    /// (meri to kari), and sways.
+    pub const SHAKUHACHI: Patch = Patch {
+        low: 62.0,
+        top: 90.0,
+        mouth: Mouth::Jet {
+            thrown: 1.8,
+            aimed: 0.65,
+            noise: 0.16,
+        },
+        bore: Bore::Cylinder,
+        radius: 0.01,
+        holes: 1700.0,
+        ends: 0.93,
+        walls: 6.0,
+        vent: 0.6,
+        gathers: 0.0,
+        registers: [(73.5, 2), (83.5, 3)],
+        breath: (0.5, 1.2),
+        bag: false,
+        habits: Habits {
+            wanders: 1.6,
+            scoop: 0.9,
+            ..Habits::PLAIN
+        },
+        gain: 0.07,
+    };
 
     /// The lowest and the highest note it plays (MIDI).
     pub fn range(&self) -> (f32, f32) {
@@ -410,8 +450,11 @@ struct Shop {
     lingers: u64,
     /// The samples a short note is blown, at the least.
     short: u64,
-    /// The low-pass of the breath beside a note, a sample.
+    /// How fast a nod under a note comes up to it, a sample.
+    nods: f32,
+    /// The low-pass of the breath beside a note, a sample, and of a jet's noise.
     hush: f32,
+    soft: f32,
     /// The holes' low-pass, a sample; the stub of a cone, in samples
     /// both ways.
     holes: f32,
@@ -479,9 +522,13 @@ crate::restored! {
         /// open for the note.
         p: f32,
         gape: f32,
+        /// How far under its note it still is (a share of the pitch).
+        under: f32,
         /// The breath beside the note.
         rush: Biquad,
         hush: f32,
+        /// A jet's noise, softened twice.
+        soft: [f32; 2],
     }
 }
 
@@ -530,8 +577,10 @@ impl Player {
             swung: 0.0,
             p: 0.0,
             gape: 0.4,
+            under: 0.0,
             rush: Biquad::bandpass(rate, RUSH.0, RUSH.1),
             hush: 0.0,
+            soft: [0.0; 2],
         }
     }
 
@@ -544,11 +593,11 @@ impl Player {
         // The breath as the mouth gives it: rocked by vibrato.
         let rock = 1.0 + self.blower.rocked(&shop.lungs, turns.rock);
         let breath = self.mouth * rock;
+        self.under -= self.under * shop.nods;
         let tube = self.tube;
         // The wave coming back up to the mouth, less what the walls took.
-        let reach = tube.reach
-            - (self.lean + shop.lungs.expression.set + shop.lungs.expression.ratio - 1.0 + slip)
-                * tube.round;
+        let off = shop.lungs.expression.set + shop.lungs.expression.ratio - 1.0;
+        let reach = tube.reach - (self.lean + off + slip - self.under) * tube.round;
         let came = self.up[0].read(reach - 1.0);
         self.walls += tube.walls * (came - self.walls);
         if !self.walls.is_finite() {
@@ -619,7 +668,10 @@ impl Player {
                 let whole = cross as usize;
                 let part = cross - whole as f32;
                 let (near, next) = (self.jet.back(whole), self.jet.back(whole + 1));
-                let aside = near + (next - near) * part + noise * breath * hiss;
+                let [once, soft] = &mut self.soft;
+                *once += shop.soft * (hiss - *once);
+                *soft += shop.soft * (*once - *soft);
+                let aside = near + (next - near) * part + noise * breath * *soft;
                 // Into the tube or past it, no further than it is wide.
                 // (The player holds the lips so near the edge that the
                 // softest breath throws the jet `thrown` times as far
@@ -638,7 +690,8 @@ impl Player {
             (self.p, self.reed, self.lip, self.swung) = (0.0, 0.0, 0.0, 0.0);
         }
         let window = if self.follow > 0.02 { 0.05 } else { 0.0 };
-        self.blower.listen(&shop.lungs, self.p, 1.0, window, LEAN);
+        self.blower
+            .listen(&shop.lungs, self.p, 1.0 - self.under, window, LEAN);
         let sent = if sent.is_finite() { sent } else { 0.0 };
         // Down to the vent; there the two waves meet. An open vent is
         // a small hole the air is dragged through: it takes a share of
@@ -738,10 +791,13 @@ impl Wind {
                     rock: 1.0,
                     lip: 0.0,
                     covered: 0.0,
+                    scoop: 1.0,
                 },
                 lingers: if patch.bag { (0.3 * rate) as u64 } else { 0 },
                 short: (0.08 * rate) as u64,
+                nods: coef(rate, NODS),
                 hush: pole(rate, HUSH),
+                soft: pole(rate, SOFT),
                 holes: 0.0,
                 stub,
                 lips: 0.0,
@@ -781,6 +837,13 @@ impl Wind {
             Mouth::Jet { aimed, .. } => aimed.tanh(),
             Mouth::Reed { .. } => 0.0,
         };
+        // (A jet aimed off its edge, a reed let loose and holes half shut are
+        // softer: who listens is so much nearer.)
+        let lip = match own.mouth {
+            Mouth::Jet { .. } => 0.3 * turns.lip.max(0.0),
+            Mouth::Reed { .. } => 0.2 * (-turns.lip).max(0.0),
+        };
+        self.patch.gain = own.gain * (1.0 + lip + 0.15 * turns.covered.max(0.0));
         let shop = &mut self.shop;
         shop.holes = pole(rate, self.patch.holes);
         shop.lips = pole(rate, 1.5 * self.patch.holes);
@@ -1005,6 +1068,8 @@ impl Wind {
                 p.pushed = over(push * (1.5 - vel)).max(bite * p.press);
             }
         }
+        let under = patch.habits.scoop * shop.turns.scoop * (1.0 + 0.3 * j1);
+        p.under = 1.0 - 2f32.powf(-under / 12.0);
         p.vib.depth = 0.0;
         // A note tongued on a mouth still blowing: the tongue shuts the
         // breath off first, for a hundredth of a second.
@@ -1042,6 +1107,7 @@ impl Wind {
             rock: held(turns.rock, 0.25, 2.5, 1.0),
             lip: held(turns.lip, -1.0, 1.0, 0.0),
             covered: held(turns.covered, -1.0, 1.0, 0.0),
+            scoop: held(turns.scoop, 0.0, 4.0, 1.0),
         };
         self.fit();
     }

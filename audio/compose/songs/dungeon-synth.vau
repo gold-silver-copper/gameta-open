@@ -15,30 +15,29 @@
 (op ds-tonic (of-it) here
   (if (is of-it 'c) 60 (if (is of-it 'd) 62 (if (is of-it 'e) 64 (if (is of-it 'f) 65 (if (is of-it 'g) 67 (if (is of-it 'a) 69 71)))))))
 ; How many octaves up `who` has a part from `least` to `most` semitones over the
-; tonic, the fewest there are.
-(op ds-octave (who tonic least most) here (octaves-to who (+ tonic least) (+ tonic most)))
+; tonic, the fewest there are in which nothing is over `top`: the weight of it is
+; low, whoever plays it.
+(op ds-octave (who tonic least most top) here (octaves-to who (+ tonic least) (+ tonic most) top))
 ; The monks' chair, men or pads or whoever has it: in fifths where they are to
 ; be `hollow` and have them, or in chords.
 (op ds-chanted (who tonic hollow) here
-  (if (if hollow (< (ds-octave who (- tonic 12) 0 23) 9) 0)
-    '(monks (loop (fifths ,(ds-seated who (- tonic 12) 0 23 '(low way)))))
-    '(monks (loop ,(ds-seated who (- tonic 12) 0 19 '(low way))))))
+  (if (if hollow (< (ds-octave who (- tonic 12) 0 23 69) 9) 0)
+    '(monks (loop (fifths ,(ds-seated who (- tonic 12) 0 23 69 '(low way)))))
+    '(monks (loop ,(ds-seated who (- tonic 12) 0 19 69 '(low way))))))
 ; Whether two ways are the same chords from bar `k` on.
 (op ds-same (one other k) here
   (if (< (count one) k) 1 (if (= (eval (called (nth one k)) here) (eval (called (nth other k)) here)) (ds-same one other (+ k 1)) 0)))
 ; A line where its player has it.
-(op ds-seated (who tonic least most line) here (ds-moved (ds-octave who tonic least most) line))
+(op ds-seated (who tonic least most top line) here (ds-moved (ds-octave who tonic least most top) line))
 (op ds-moved (up line) here
   (if (= up 9) line (if (= up 0) line (if (< up 0) (ds-moved (+ up 1) '(low ,line)) (ds-moved (- up 1) '(high ,line))))))
 ; ---- Who sits where ----
 ; Whoever can, with all of their part in some octave; the old instruments likelier.
 ; (Who leads is no lower than it is written: the tune is over the rest.)
 (op ds-lead (tonic least most) here
-  (whoever 'lead (reaching (+ tonic least) (+ tonic most) 0 2) (likelier woods brass bowed)))
+  (whoever 'lead (let-go) (reaching (+ tonic least) (+ tonic most) 0 2) (likelier woods brass bowed)))
 (op ds-second (tonic) here
-  (whoever 'lead (reaching (- tonic 11) (+ tonic 19) -3 2) (likelier brass bowed)))
-(op ds-bass () here (whoever 'bass (likelier bowed tuba)))
-(op ds-organ () here (whoever 'pad (likelier organs)))
+  (whoever 'lead (let-go) (reaching (- tonic 11) (+ tonic 19) -3 2) (likelier brass bowed)))
 (op ds-monks (tonic) here
   (whoever 'pad (reaching (- tonic 12) (+ tonic 7) -3 2) (singers 1/6) (likelier bowed brass)))
 (op ds-bell (tonic) here

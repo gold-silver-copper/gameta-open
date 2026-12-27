@@ -19,7 +19,7 @@ fn wrote(line: &str, number: u64) -> Result<String, String> {
     let call = super::read("test", line).unwrap();
     match ev.eval(&call[0], &here) {
         Ok(Value::Code(n)) => Ok(n.to_string()),
-        Ok(other) => Ok(format!("a {}", other.kind())),
+        Ok(other) => Ok(other.kind().to_owned()),
         Err(f) => Err(f.to_string()),
     }
 }
@@ -75,6 +75,14 @@ fn whoever_can_is_hired_and_nobody_without_need_is_not() {
             "{who}"
         );
     }
+    // Bells may sing, and do not where a book wants each note over.
+    let over = hired("(whoever 'lead (let-go))");
+    assert!(anybody.contains_key("dark-bell") && !over.contains_key("dark-bell"));
+    assert!(over.contains_key("vibes"), "{over:?}");
+    let held = hired("(whoever 'bass (lasts))");
+    assert!(
+        held.contains_key("tuba") && !held.contains_key("glass") && !held.contains_key("grand")
+    );
     // Twice as likely, and the others still come.
     let leaning = hired("(whoever 'lead (likelier cello))");
     assert_eq!(leaning.len(), can);
@@ -236,5 +244,112 @@ fn monks_come_as_often_as_they_did() {
         }
         println!("{style}: {sung} of 200 with voices; {all:?}");
         assert!((18..=48).contains(&sung), "{style}: {sung} of 200");
+    }
+}
+
+/// Whoever is made louder at the source goes on tape as loud as before: as much down as
+/// they were brought up, and nobody else moved.
+#[test]
+fn a_tape_hears_nobody_louder_than_before() {
+    use synth::instruments::node::levels::RAISED;
+    let taped = |who: &str| -> Vec<(usize, f32)> {
+        let page = format!(
+            "(phrase hook (tune (1 2) (3 2) (5 2) (4 2)))
+             (phrase print (reel 120 0.2 (lead hook)))
+             (song t (bpm 120) (key d minor) (players (lead {who}) (deck tape-deck))
+               (section 4 full (deck (loop print))))"
+        );
+        let song = super::super::song("t", &page, |_| None).unwrap();
+        let (score, _) =
+            super::super::play::score(&song).unwrap_or_else(|e| panic!("{who}: {e:?}"));
+        let takes = score.parts().iter().filter_map(|(_, p)| match p {
+            crate::pattern::score::Part::Tape { tape, .. } => Some(tape.take.louder.clone()),
+            _ => None,
+        });
+        takes.flatten().collect()
+    };
+    for (row, db) in RAISED {
+        let page_says = match *row {
+            "organ" => "pipes".to_owned(),
+            "organ pads" => "pipe-pad".to_owned(),
+            other => other.replace(' ', "-"),
+        };
+        let is = taped(&page_says);
+        assert!(
+            !is.is_empty() && is.iter().all(|x| x.1 == *db),
+            "{row}: {is:?}"
+        );
+    }
+    assert!(taped("cello").is_empty() && taped("saw-lead").is_empty());
+}
+
+/// `(hired 'kin)` counts how many of a kin are already in the band, so a second chair can
+/// stay out with `(when (hired 'kin))`.
+#[test]
+fn hired_counts_a_kin_and_a_when_fence_uses_it() {
+    assert_eq!(wrote("(hired '808s)", 0).unwrap(), "a number");
+    assert!(wrote("(hired 'nobody)", 0).is_err());
+    let line = r#"'(l ,(hired '808s) ,(whoever 'sub (except synths deep-bass "only 808s")) ,(hired '808s) ,(whoever 'sub (except 808s (when (hired '808s)) "at most one 808")))"#;
+    let eights: BTreeSet<&str> = rows()
+        .iter()
+        .filter(|r| r.kin == "808s")
+        .map(|r| &*r.name)
+        .collect();
+    for n in 0..80 {
+        let got = wrote(line, n).unwrap();
+        let parts: Vec<&str> = got
+            .trim_start_matches("(l ")
+            .trim_end_matches(')')
+            .split_whitespace()
+            .collect();
+        assert_eq!(parts[0], "0", "before hiring: {got}");
+        assert!(eights.contains(parts[1]), "first should be an 808: {got}");
+        assert_eq!(parts[2], "1", "after hiring one 808: {got}");
+        assert!(
+            !eights.contains(parts[3]),
+            "second must not be an 808: {got}"
+        );
+    }
+}
+
+/// A player's level counts as much on a copy of a copy as on the first tape, and so does
+/// who they are: what is off by a dB on one is off by it on all.
+#[test]
+fn a_level_counts_the_same_on_every_copy() {
+    use crate::pattern::score::{Out, Part};
+    let deck = |who: &str, level: i32, copies: usize| -> f32 {
+        let first = "(reel 120 0.3 (lead hook))".to_owned();
+        let print = (0..copies).fold(first, |m, _| format!("(dub 0.3 {m})"));
+        let page = format!(
+            "(phrase hook (tune (1 2) (3 2) (5 2) (4 2))) (phrase print {print})
+             (song t (bpm 120) (key d minor)
+               (players (lead {who} (level {level})) (deck tape-deck (level 1)))
+               (section 4 full (deck (loop print))))"
+        );
+        let song = super::super::song("t", &page, |_| None).unwrap();
+        let (score, _) =
+            super::super::play::score(&song).unwrap_or_else(|e| panic!("{who}: {e:?}"));
+        let mut tapes = score.parts().iter().filter_map(|(_, p)| match p {
+            Part::Tape {
+                out: Out::Strip(s), ..
+            } => Some(s.track.level),
+            _ => None,
+        });
+        tapes.next().unwrap()
+    };
+    for who in ["oboe", "theremin", "tonewheels", "cello"] {
+        let first = deck(who, 4, 0);
+        for copies in [1, 3] {
+            let is = deck(who, 4, copies);
+            assert!(
+                (is - first).abs() < 1e-3,
+                "{who}, copy {copies}: {is} dB, first {first}"
+            );
+            let softer = deck(who, -5, copies);
+            assert!(
+                (is - softer - 9.0).abs() < 1e-3,
+                "{who}, copy {copies}: {is}, {softer}"
+            );
+        }
     }
 }

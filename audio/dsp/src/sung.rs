@@ -293,7 +293,7 @@ impl Choir {
         effort: (0.15, 0.55),
         glides: false,
         nose: 0.08,
-        gain: 4.54,
+        gain: 4.538,
         manner: Manner::CHOIR,
     };
     /// Men chanting in unison on "oh", note to note in one breath.
@@ -2058,7 +2058,8 @@ impl Singers {
             if s.shade.timbre != 0.0 {
                 y = s.tilt_lp + (1.0 + s.shade.timbre) * (y - s.tilt_lp);
             }
-            out += y * s.shade.gain;
+            // (Breath takes from the voice: a whisperer comes nearer.)
+            out += y * s.shade.gain * (1.0 + 0.5 * (s.led.air - 1.0).max(0.0));
         }
         out
     }

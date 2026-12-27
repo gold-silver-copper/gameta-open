@@ -24,6 +24,8 @@ pub(super) struct Row {
     pub reach: Option<(f32, f32)>,
     /// Whether a note is there as long as it is written, or dies away by itself.
     pub lasts: bool,
+    /// Whether a note let go rings on over the next ones.
+    pub rings: bool,
     /// Whether it speaks at once, or swells.
     pub quick: bool,
     /// Whether it plays more notes than one at a time.
@@ -96,7 +98,9 @@ pub(super) fn rows() -> &'static [Row] {
             .filter_map(|name| {
                 let (i, role) = instrument(&name)?;
                 let (kin, quick, many) = heard(i);
+                let rings = all.iter().any(|e| e.name() == row_of(i) && e.rings());
                 Some(Row {
+                    rings,
                     role,
                     kin,
                     reach: compass(i, role),
@@ -247,11 +251,36 @@ fn octaves(reach: (f32, f32), least: f32, most: f32, ups: (i64, i64)) -> Option<
         .find(there)
 }
 
+/// `(hired '808s)` (or an instrument's own name): how many of that kin (or that
+/// instrument) are already in the band: whom the page names itself, and whoever was
+/// hired before this is asked. (Who is hired after it is not counted: the order counts.)
+pub(super) fn hired(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
+    let [who] = x else {
+        return call.fault("(hired who)");
+    };
+    let word = match ev.eval(who, here)? {
+        Value::Code(n) => n.to_string(),
+        _ => String::new(),
+    };
+    if !rows().iter().any(|r| r.name == word || r.kin == word) {
+        return who.fault(format!("`{word}` is no instrument, and nobody's kin"));
+    }
+    let is = |h: &&String| {
+        let mut all = rows().iter();
+        all.any(|r| r.name == **h && (r.name == word || r.kin == word))
+    };
+    Ok(Value::Num(Q::bars(
+        ev.hired.iter().filter(is).count() as i64
+    )))
+}
+
 /// `(octaves-to horn 57 74)`: how many octaves up an instrument has a part between
 /// these two notes, the fewest there are; 9 if in none.
+/// `(octaves-to horn 57 74 69)`: of those in which nothing is over the last, if there
+/// are any.
 pub(super) fn octaves_to(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
-    let [who, least, most] = x else {
-        return call.fault("(octaves-to who least most)");
+    let [who, least, most, top @ ..] = x else {
+        return call.fault("(octaves-to who least most) or (octaves-to who least most top)");
     };
     let word = match ev.eval(who, here)? {
         Value::Code(n) => n.head().or(n.word()).unwrap_or_default().to_owned(),
@@ -262,7 +291,13 @@ pub(super) fn octaves_to(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) ->
     };
     let least = ev.num(least, here)?.to_f64() as f32;
     let most = ev.num(most, here)?.to_f64() as f32;
-    let up = row.reach.and_then(|r| octaves(r, least, most, (-3, 2)));
+    // (Under `top`, if they have it there: a low part is low, whoever plays it.)
+    let under = match top {
+        [t] => (((ev.num(t, here)?.to_f64() as f32 - most) / 12.0).floor() as i64).min(2),
+        _ => 2,
+    };
+    let in_reach = |ups| row.reach.and_then(|r| octaves(r, least, most, ups));
+    let up = in_reach((-3, under)).or_else(|| in_reach((-3, 2)));
     Ok(Value::Num(Q::bars(up.unwrap_or(9))))
 }
 
@@ -275,6 +310,8 @@ pub(super) fn octaves_to(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) ->
 ///   `(reaching 43 69)`: the line's own lowest and highest note, in the place of the
 ///   chair's: only who has all of it as it is written, or `(reaching 43 69 -1 2)` in
 ///   the nearest octave from one down to two up (the book moves it: `octaves-to`);
+///   `(let-go)`: only whose note is over when it is let go: a bell's tune is a cluster;
+///   `(lasts)`: only whose note is there as long as it is written;
 ///   `(singers 1/6)`: real voices, in one song of six, and else in none;
 ///   `(kicks-every 0.5)`: so many seconds from kick to kick, and a kick that sounds
 ///   for two fifths of them is twice as likely.
@@ -295,7 +332,7 @@ pub(super) fn whoever(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<
     };
     let (mut out, mut twice, mut pinned) = (Vec::new(), Vec::new(), Vec::new());
     let (mut line, mut ups) = (None, (0, 0));
-    let mut voices = false;
+    let (mut voices, mut let_go, mut lasts) = (false, false, false);
     for s in said {
         match (s.head(), s.list()) {
             (Some("except"), Some([_, who @ .., why])) => {
@@ -331,6 +368,8 @@ pub(super) fn whoever(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<
                 let fills = |r: &&Row| r.kick.is_some_and(|k| k >= 0.4 * apart);
                 twice.extend(rows().iter().filter(fills).map(|r| &*r.name));
             }
+            (Some("let-go"), Some([_])) => let_go = true,
+            (Some("lasts"), Some([_])) => lasts = true,
             (Some("singers"), Some([_, share])) => {
                 let share = ev.num(share, here)?.to_f64();
                 voices = ev.draw_as(&format!("singers in {call}")) < share;
@@ -339,14 +378,14 @@ pub(super) fn whoever(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<
             _ => {
                 return s.fault(
                     "(whoever chair (except who \"why\") (likelier who) (reaching least most) \
-                     (singers 1/6) (kicks-every 0.5) (instrument (setting 1)))",
+                     (let-go) (lasts) (singers 1/6) (kicks-every 0.5) (instrument (setting 1)))",
                 );
             }
         }
     }
     let is = |all: &[&str], r: &Row| all.iter().any(|n| *n == r.name || *n == r.kin);
     let mut can = who_can(chair, line, ups);
-    can.retain(|r| !is(&out, r));
+    can.retain(|r| !is(&out, r) && !(let_go && r.rings) && (r.lasts || !lasts));
     // (Real voices, if any have the line: else it is somebody else's.)
     let voices = voices && can.iter().any(|r| r.kin == "singers");
     can.retain(|r| (r.kin == "singers") == voices);

@@ -595,8 +595,9 @@ pub(super) fn voices_laws<F: Listed>(row: F, name: &str) -> BTreeSet<&'static st
         // (Each kind of hit in turn, until one is moved: a vibrato is sung
         // on a sung note only.)
         // (Either end of its range: the one farther from its default
-        // first; a filter already open does not open further.)
-        let moves = ends.iter().any(|&v| {
+        // first; a filter already open does not open further. And the least a page
+        // says: what is drawn already is heard to go in.)
+        let moves = ends.into_iter().chain([p.least]).any(|v| {
             let set = |s: &mut SongBuilder, n: NodeRef<F>, held: Note<F>| {
                 if p.scope == Scope::Node {
                     bind_any(s, n, i, &[(Beat::ZERO, v)]);
@@ -745,19 +746,32 @@ fn rows_laws<F: Listed>(rows: impl IntoIterator<Item = (F, String)>) {
 
 /// What a note of five seconds loses from its first second to its last (dB), and
 /// whether its row says it lasts: under 4 dB it does. (What is held loses 2 at the
-/// most, what rings or is struck 6 at the least.)
+/// most, what rings or is struck 6 at the least.) And what is left of a note of half a
+/// second a second and a half after it is let go: under 19 dB less, and it rings on. (Bells lose
+/// 4 to 17, a tam-tam 20, a pad's own fall 23.)
 fn loses<F: Listed>(rows: impl IntoIterator<Item = (F, &'static str)>, wrong: &mut Vec<String>) {
     for (row, name) in rows {
         let (lo, hi) = row.range();
         let hit = (row.hits(48.0f32.clamp(lo, hi)).first())
             .map(|h| h.1)
             .unwrap();
-        let says = row.lasts();
+        let (says, rings) = (row.lasts(), row.rings());
+        let short = solo(row.clone(), |s, n| {
+            s.note(n, note(1, 0, SECOND as i64 / 2, hit))
+        });
+        let y = play(&short, 5 * SECOND / 2);
+        let (on, after) = (side(&y, 0, SECOND / 2), side(&y, 2 * SECOND, 5 * SECOND / 2));
+        let fell = 20.0 * (rms(&on).max(1e-9) / rms(&after).max(1e-9)).log10();
         let song = solo(row, |s, n| s.note(n, note(1, 0, 5 * SECOND as i64, hit)));
         let x = play(&song, 5 * SECOND);
         let (first, last) = (side(&x, 0, SECOND), side(&x, 4 * SECOND, 5 * SECOND));
         let lost = 20.0 * (rms(&first).max(1e-9) / rms(&last).max(1e-9)).log10();
-        println!("{name}: {lost:.1} dB, says {says}");
+        println!("{name}: {lost:.1} dB, says {says}; let go {fell:.1} dB, says {rings}");
+        if (fell < 19.0) != rings {
+            wrong.push(format!(
+                "{name}: falls {fell:.1} dB let go, and says it rings: {rings}"
+            ));
+        }
         if (lost < 4.0) != says {
             wrong.push(format!(
                 "{name}: loses {lost:.1} dB, and says lasts: {says}"

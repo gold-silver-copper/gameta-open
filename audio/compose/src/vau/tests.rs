@@ -10,6 +10,7 @@ mod count;
 mod engine;
 mod engines;
 mod every_style;
+mod flaws;
 mod forms;
 mod forty;
 mod genres_a;
@@ -522,7 +523,7 @@ fn scenes_of(song: &Song, page: &str) -> Vec<Scene> {
     on.sort_by_key(|e| e.at);
     let node = |by: &read::At| texts.iter().find_map(|n| find(n, by));
     let scene = |e: &&music::Event| {
-        let What::Section { role, heat } = &e.what else {
+        let What::Section { role, heat, .. } = &e.what else {
             panic!("no section: {e:?}")
         };
         let written = node(&e.by).unwrap_or_else(|| panic!("no section at {}", e.by));
@@ -3184,5 +3185,16 @@ fn a_bow_and_a_breath_play_softly_when_asked() {
     // What answers by itself is let be, and an organ has no softer.
     for who in ["grand", "pipes", "harpsichord", "long-808", "thall"] {
         assert!(of(who, line).is_none(), "{who}");
+    }
+}
+
+/// A song's number is that song: asked for again it is the same page, and every
+/// player has the same part.
+#[test]
+fn a_number_is_always_the_same_song() {
+    for genre in crate::vau::GENRES {
+        let [a, b] = [(); 2].map(|()| crate::vau::piece(genre, 4711).unwrap());
+        assert_eq!(a.page, b.page, "{genre}");
+        assert!(a.score == b.score, "{genre}: {}", a.page);
     }
 }

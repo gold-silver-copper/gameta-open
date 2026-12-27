@@ -215,7 +215,7 @@ pub fn facts(
     }
     let mut out: Vec<Section> = Vec::new();
     for ((e, mut heard), chords) in starts.into_iter().zip(heard).zip(stands) {
-        let What::Section { role, heat } = &e.what else {
+        let What::Section { role, heat, .. } = &e.what else {
             continue;
         };
         let end = e.at.plus(e.len).map_err(|e| e.0)?;

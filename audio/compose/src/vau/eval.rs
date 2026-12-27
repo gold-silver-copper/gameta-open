@@ -42,6 +42,8 @@ pub struct World {
     pub loose: f64,
     pub varied: f64,
     pub moving: f64,
+    /// How a scene swings that does not as the song does.
+    pub swing: Option<f64>,
     /// How many bars there are to fill, where in the song they start, and
     /// how many times round this is.
     pub bars: Q,
@@ -76,6 +78,7 @@ impl Default for World {
             loose: 0.0,
             varied: 0.0,
             moving: 0.0,
+            swing: None,
             bars: Q::BAR,
             now: Q::ZERO,
             pass: 0,
