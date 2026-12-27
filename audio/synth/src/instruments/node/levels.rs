@@ -36,7 +36,7 @@ pub const LEVELS: &[(&str, f32)] = &[
     ("clean keys", 6.9),
     ("supersaw lead", -1.9),
     ("supersaw pad", 5.0),
-    ("violin", -1.0),
+    ("violin", -2.0),
     ("viola", 8.2),
     ("cello", 3.0),
     ("double bass", -3.2),

@@ -944,7 +944,7 @@ fn own_level(i: Instrument) -> f32 {
         // (Louder on a song's long notes than on what the catalogue plays.)
         Instrument::Sound(Sound::Viola) => -1.9,
         Instrument::Sound(Sound::Cello) => -2.7,
-        Instrument::Sound(Sound::Violin) => 2.0,
+        Instrument::Sound(Sound::Violin) => 3.0,
         Instrument::Sound(Sound::Upright) => 3.0,
         Instrument::Sound(Sound::Pipes) => 4.5,
         // (Struck, and gone: quieter than what is held.)
