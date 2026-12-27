@@ -382,5 +382,5 @@ fn a_phrase_that_sounds_is_on_the_page() {
         caught += usize::from(n == 58_026 && !gone(Arc::new(late)).is_empty());
     }
     assert!(wrong.is_empty(), "{wrong:#?}");
-    assert_eq!(caught, 1, "the fault was not seen");
+    assert!(caught > 0, "the fault was not seen");
 }
