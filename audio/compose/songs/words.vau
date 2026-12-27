@@ -137,10 +137,12 @@
 ; Out of the way of the edits of a tape, and back in as it runs again.
 (op dodge ('tape 'm) here (step '(pulse ,(edited (eval tape here)) ,m) here))
 ; ---- What a sound is ----
-; `(rewrite yoi (set drive 3) (nudge fold 0.1))`: a sound with one of its settings
-; at that, or so much further.
+; `(rewrite yoi (set drive 3) (nudge fold 0.1) (times palm 3/5))`: a sound with one
+; of its settings at that, so much further, or so many times itself. (One that moves
+; goes on moving; and at a way, `(set palm (while lead 0.9 0))`, it begins to.)
 (op set ('word to m) here (sound-with word to m (sound-says word m 1)))
 (op nudge ('word by m) here (sound-with word (+ by (sound-at word m)) m (sound-says word m 1)))
+(op times ('word by m) here (sound-with word (* by (sound-at word m)) m (sound-says word m 1)))
 (op sound-with (word to m which) here
   (if which (item-by-item (vau (s k all) there (if (= k which) '(,word ,to) s)) m)
     '(,(called m) ,@m (,word ,to))))
