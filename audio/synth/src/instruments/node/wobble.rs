@@ -350,7 +350,7 @@ pub static CHARACTERS: [WobblePreset; 14] = [
             open: 0.3,
             sub: 1.0,
             warmth: 0.45,
-            makeup: 3.27,
+            makeup: 3.75,
             ..SINES
         },
     },
@@ -1349,7 +1349,7 @@ pub const SOUNDS: super::sounds::Sounds = &[
                     ("mouth-size", 0.50, 0.90),
                     ("rough", 0.00, 0.30),
                     ("bright", 0.70, 1.00),
-                    ("bite", 0.60, 1.00),
+                    ("bite", 0.30, 0.60),
                 ],
             ),
             (

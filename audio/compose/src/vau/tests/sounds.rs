@@ -633,7 +633,13 @@ fn no_bass_is_brighter_than_the_growl_he_knows() {
             Instrument::Sound(s) => {
                 matches!(
                     s,
-                    Sound::Wub(_) | Sound::Formant(..) | Sound::Eight(_) | Sound::Tone(_)
+                    Sound::Wub(_)
+                        | Sound::Formant(..)
+                        | Sound::Eight(_)
+                        | Sound::Tone(_)
+                        | Sound::Acid
+                        | Sound::Struck(_)
+                        | Sound::Chip(_)
                 )
             }
             _ => false,
@@ -700,6 +706,142 @@ fn no_bass_is_brighter_than_the_growl_he_knows() {
         sharp > most + 2.0,
         "the planted one is not found: {sharp:.1}"
     );
+}
+
+/// Rows with kinds that are not as loud as they are yet, each to be levelled in its
+/// own instrument. This list only gets shorter: a row that is even is taken off it.
+const UNEVEN: [&str; 15] = [
+    "bassgtr",
+    "boom-kick",
+    "bowed-low",
+    "cello",
+    "clean",
+    "double-bass",
+    "garage-kit",
+    "hard-kick",
+    "kanun",
+    "kit",
+    "punch-kick",
+    "thall",
+    "tight-kit",
+    "viola",
+    "violin",
+];
+
+/// How much louder or quieter than itself a kind may be (dB).
+const AS_LOUD: f64 = 2.0;
+
+/// Whatever is drawn of a row, the mix stands: each of its kinds, in the middle of
+/// what is drawn of it, is as loud as the row by itself. (Gated, so that what dies
+/// away sooner is not quieter for its silence; a pad on chords as long as a song's,
+/// or what swells sooner would be the louder one.)
+fn every_kind_is_as_loud_as_its_row(part: usize) {
+    let loud = |word: &str, chair: Kind, set: &str| {
+        let page = match chair {
+            Kind::Pad => format!(
+                "(song t (bpm 120) (key d minor) (players (v {word}{set}))
+                 (section 4 full (v (low (chords (1 8) (5 8))))))"
+            ),
+            _ => riff(word, chair, set),
+        };
+        f64::from(dsp::measure::loudness(&heard(word, 0, page), RATE as f32))
+    };
+    let mut asked = Vec::new();
+    for (row, draws) in all().skip(part).step_by(LOUD_PARTS) {
+        let word = row.replace(' ', "-");
+        let Some((_, chair)) = instrument(&word) else {
+            continue;
+        };
+        let middle = |(w, a, b): &(&str, f32, f32)| format!(" ({w} {})", 0.5 * (a + b));
+        let by_themselves: String = (draws.iter())
+            .filter_map(|d| match d {
+                Draw::Word(w, a, b) => Some(middle(&(*w, *a, *b))),
+                Draw::Of(_) => None,
+            })
+            .collect();
+        for draw in *draws {
+            let Draw::Of(kinds) = draw else { continue };
+            for (kind, line) in *kinds {
+                let own: String = line.iter().map(middle).collect();
+                asked.push((word.clone(), chair, *kind, own + &by_themselves));
+            }
+        }
+    }
+    let threads = std::thread::available_parallelism().map_or(2, usize::from);
+    let share = asked.len().div_ceil(threads).max(1);
+    let off: Vec<f64> = std::thread::scope(|s| {
+        let all: Vec<_> = (asked.chunks(share))
+            .map(|some| {
+                s.spawn(move || {
+                    let mut plain: BTreeMap<&str, f64> = BTreeMap::new();
+                    let mut off = Vec::new();
+                    for (word, chair, _, set) in some {
+                        let own = *(plain.entry(word)).or_insert_with(|| loud(word, *chair, ""));
+                        off.push(loud(word, *chair, set) - own);
+                    }
+                    off
+                })
+            })
+            .collect();
+        all.into_iter().flat_map(|t| t.join().unwrap()).collect()
+    });
+    let mut wrong = Vec::new();
+    let mut uneven: BTreeSet<&str> = BTreeSet::new();
+    for ((word, _, kind, _), off) in asked.iter().zip(off) {
+        // (To a tenth, as it is said: no kind stands on the edge by a hair, one
+        // way on one machine and the other on the next.)
+        let off = (10.0 * off).round() / 10.0;
+        println!("LOUD {word}, {kind}: {off:+.1} dB");
+        // (What is no number is no loudness: wrong too.)
+        if off.is_nan() || off.abs() > AS_LOUD {
+            uneven.insert(word);
+            if !UNEVEN.contains(&word.as_str()) {
+                wrong.push(format!("{word}, {kind}: {off:+.1} dB"));
+            }
+        }
+    }
+    let here: BTreeSet<&str> = asked.iter().map(|a| a.0.as_str()).collect();
+    for row in here
+        .iter()
+        .filter(|r| UNEVEN.contains(r) && !uneven.contains(*r))
+    {
+        wrong.push(format!("{row} is even now: take it off the list"));
+    }
+    assert!(
+        wrong.is_empty(),
+        "{} of {}: {wrong:#?}",
+        wrong.len(),
+        asked.len()
+    );
+}
+
+const LOUD_PARTS: usize = 4;
+
+#[test]
+fn every_kind_is_as_loud_as_its_row_0() {
+    for row in UNEVEN {
+        let is = |r: &(&str, &[Draw])| r.0.replace(' ', "-") == row;
+        assert!(
+            all().any(is),
+            "{row} is no row, and stands as an uneven one"
+        );
+    }
+    every_kind_is_as_loud_as_its_row(0);
+}
+
+#[test]
+fn every_kind_is_as_loud_as_its_row_1() {
+    every_kind_is_as_loud_as_its_row(1);
+}
+
+#[test]
+fn every_kind_is_as_loud_as_its_row_2() {
+    every_kind_is_as_loud_as_its_row(2);
+}
+
+#[test]
+fn every_kind_is_as_loud_as_its_row_3() {
+    every_kind_is_as_loud_as_its_row(3);
 }
 
 /// A bass that talks goes on talking when one of what its vowels move is set: the
@@ -905,6 +1047,51 @@ fn a_sound_can_become_a_kind_of_its_instrument() {
     }
     let said = made("(turned-into nonsense)").unwrap_err();
     assert!(said.contains("has no kind `nonsense`: there are"), "{said}");
+}
+
+/// How loud the page has a player's sound and what a kind is trimmed by are two
+/// things: whatever kind it becomes, the page's level is still there, and there is
+/// one trim, the new kind's. (So a row trims all of its kinds or none.)
+#[test]
+fn a_kinds_trim_leaves_the_pages_level() {
+    let mut asked = 0;
+    for (row, draws) in all() {
+        let kinds = draws.iter().flat_map(|d| match d {
+            Draw::Of(all) => all.iter(),
+            Draw::Word(..) => [].iter(),
+        });
+        let trim = |line: &[(&str, f32, f32)]| line.iter().find(|l| l.0 == "trim").map(|l| l.1);
+        let kinds: Vec<_> = kinds.map(|k| (k.0, trim(k.1))).collect();
+        if kinds.iter().all(|k| k.1.is_none()) {
+            continue;
+        }
+        for (kind, trim) in kinds {
+            let trim = trim.unwrap_or_else(|| panic!("{row}, {kind} has no trim"));
+            let page = format!(
+                "(phrase own ({} (level -4) (trim 5.5)))
+                 (song t (bpm 120) (key d minor) (players (v own)) (section 1 full (v (tune (1 4))))
+                   (rewrite own (turned-into {})) (section 1 full (v (tune (1 4)))))",
+                row.replace(' ', "-"),
+                kind.replace(',', "").replace(' ', "-")
+            );
+            let p = piece_of("test", 0, page).unwrap_or_else(|e| panic!("{row}, {kind}: {e}"));
+            let text = &p.versions.last().unwrap().text;
+            let said = |word: &str| -> Vec<f32> {
+                let before = format!("({word} ");
+                let all = text.split(&before).skip(1);
+                all.map(|t| t.split(')').next().unwrap().parse().unwrap())
+                    .collect()
+            };
+            assert_eq!(said("level"), [-4.0], "{row}, {kind}: {text}");
+            let trims = said("trim");
+            assert!(
+                trims.len() == 1 && (trims[0] - trim).abs() < 0.01,
+                "{row}, {kind}: {text}"
+            );
+            asked += 1;
+        }
+    }
+    assert!(asked > 60, "{asked}");
 }
 
 /// Who is hit by something is hit as hard as it strikes, from a tape as from a
@@ -1310,6 +1497,7 @@ fn a_scene_has_a_pace_of_its_own() {
     }
 }
 
+<<<<<<< HEAD
 /// An echo comes as far apart as the scene says, and no nearer to for ever than it may;
 /// where its time changes nothing is heard of the old one, and no pitch bends.
 #[test]
@@ -1401,6 +1589,38 @@ fn an_old_echo_is_let_go() {
     assert!(gone < goes_on - 30.0, "{gone:.1}, {goes_on:.1}");
 }
 
+||||||| 5311b1452
+=======
+/// What a scene says of itself is no player: an edit of its form leaves it as it is,
+/// and does not count it among who is there.
+#[test]
+fn a_scenes_own_words_are_nobodys_line() {
+    let made = |edit: &str| {
+        let page = format!(
+            "(use \"forms\") (phrase air (section 4 still 0.3 (louder -2) (swing 60) (pace 1/2) (echoes 1/3 0.6) (lead (loop (tune (1 4)))) (held (loop (hold 1)))))
+             (song t (bpm 120) (key d minor) (players (lead cello) (held dark-pads)) air (rewrite air {edit}) air)"
+        );
+        let p = piece_of("test", 0, page).unwrap_or_else(|e| panic!("{edit}: {e}"));
+        p.versions.last().unwrap().text.clone()
+    };
+    for edit in [
+        "longer",
+        "(hotter 0.1)",
+        "(as-a close)",
+        "let-go",
+        "(left-by held)",
+    ] {
+        let text = made(edit);
+        for own in ["(louder -2)", "(swing 60)", "(pace 1/2)", "(echoes 1/3 0.6)"] {
+            assert!(text.contains(own), "{edit}: {text}");
+        }
+    }
+    assert!(made("let-go").contains("(leave 4"));
+    // (The last player stays, whatever else is said.)
+    assert!(made("(left-by held) (left-by lead)").contains("(lead "));
+}
+
+>>>>>>> power/scene-words
 /// A scene can be louder or quieter as a whole, and nobody evens it out again.
 #[test]
 fn a_scene_is_as_loud_as_it_says() {

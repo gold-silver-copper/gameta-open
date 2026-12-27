@@ -277,17 +277,23 @@
 ; One of two kits, and nobody's own: the skins tuned as they like them, the
 ; microphones where they hang in that room.
 (op a-thall-drummer (level-of feet nearest furthest) here
-  '(drums ,(pick 'kit 'tight-kit) (level ,level-of) (skins ,(between -6 4) ,(between -6 7) ,(between -6 4) ,(between -5 3)) ,(some-mics) (feet ,feet) (room ,(between nearest furthest))))
+  '(drums ,(whoever 'drummer (likelier metal-kit tight-kit kit garage-kit)) (level ,level-of) (skins ,(between -6 4) ,(between -6 7) ,(between -6 4) ,(between -5 3)) ,(some-mics) (feet ,feet) (room ,(between nearest furthest))))
 ; ---- Who sings ----
 ; Everyone at the level where they stand before the band and not over it (what
 ; is bowed or blown is louder than a plucked string), and in their own octave:
-; for the low ones the whole page has the tune an octave down.
+; where the tune sits an octave below or above their reach, the page moves it there.
 (op sings-at (who) here (+ (between -1 1) (if (+ (is who 'lead-guitar) (is who 'picked-lead)) 5 0)))
-(op sings-low (who) here (+ (is who 'cello) (is who 'trombone) (is who 'horn) (is who 'tuba)))
-(op in-its-octave (who the-page) here (if (sings-low who) (tune-down the-page) the-page))
+(op in-its-octave (who the-page) here
+  (let up (octaves-to who 52 84))
+  (if (= up 9) the-page
+    (if (< up 0) (tune-down the-page)
+      (if (< 0 up) (tune-up the-page) the-page))))
 (op tune-down (x) here
   (if (count x)
     (if (is x '(free theme)) '(low (free theme)) (item-by-item (vau (y k all) there (tune-down y)) x)) x))
+(op tune-up (x) here
+  (if (count x)
+    (if (is x '(free theme)) '(high (free theme)) (item-by-item (vau (y k all) there (tune-up y)) x)) x))
 ; An edit done while the song is being written.
 (op thall-after (sung by-what) here
   (if (count by-what) (if (is (called by-what) 'then) (thall-from sung by-what 1) (thall-once sung by-what)) (thall-once sung by-what)))

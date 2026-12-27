@@ -145,10 +145,11 @@
   ; ---- Who walks in it, each where all of their part can be played ----
   (let lead-is (ds-lead tonic -5 12))
   (let second-is (ds-second tonic))
-  (let bass-is (ds-bass 1))
+  (let bass-is (whoever 'bass (likelier bowed tuba)
+    (except 808s "their long low tone beats against the march's drum: heard")))
   (let monks-are (ds-monks tonic))
   (let bell-is (ds-bell tonic))
-  (let organ-is (ds-organ))
+  (let organ-is (whoever 'pad (likelier organs)))
   (let organ-line '(organ (loop ,(pick 'way '(low way)))))
   (let monks-line (ds-chanted monks-are tonic (pick 1 0 1)))
   (let bell-line '(bell (pulse "X---------------|----------------" (loop (roots ,(ds-seated bell-is (- tonic 12) 0 11 89 '(low way)))))))
