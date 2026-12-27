@@ -44,6 +44,14 @@ pub struct Player {
     pub mics: Option<[f32; 4]>,
     /// Pedals under the drummer's feet.
     pub feet: u32,
+    /// How often the drummer slips ghost strokes between beats (0..1).
+    pub ghosts: Option<f64>,
+    /// Where the drummer sits against the beat (-1 pushing ahead .. 1 laid back).
+    pub pocket: Option<f64>,
+    /// How far off the grid the drummer's strokes wander (0 tight .. 1 loose).
+    pub loose: Option<f64>,
+    /// How wide the drummer's dynamic touch is (0 flat heavy .. 1 delicate hands).
+    pub touch: Option<f64>,
     /// Fraction of the cymbal accent remembered one bar later.
     pub afterimage: Option<f64>,
     /// Nothing of it under this (Hz), where something else has the bottom.
@@ -101,7 +109,13 @@ impl Player {
         body.then_some(Drummer {
             double: self.feet > 1,
             // (Someone who listens: ghosts, but no showing off.)
-            ghosts: by.ghosts.max(0.25),
+            ghosts: self.ghosts.unwrap_or_else(|| by.ghosts.max(0.25)),
+            back: self.pocket.map_or(by.back, |p| 0.012 * (1.0 + p)),
+            push: self.pocket.map_or(by.push, |p| 0.012 * p),
+            steady: self.loose.map_or(by.steady, |l| 0.001 + 0.013 * l),
+            sway: self.loose.map_or(by.sway, |l| 0.012 * l),
+            shade: self.touch.map_or(by.shade, |t| 0.65 * t),
+            weak: self.touch.map_or(by.weak, |t| 0.98 - 0.36 * t),
             ..by
         })
     }
@@ -769,6 +783,10 @@ fn player(ev: &mut Eval, p: &Node, here: &Here) -> R<Player> {
         skins: [0.0; 4],
         mics: None,
         feet: 1,
+        ghosts: None,
+        pocket: None,
+        loose: None,
+        touch: None,
         afterimage: None,
         cut: None,
         tape: None,
@@ -837,6 +855,10 @@ fn player(ev: &mut Eval, p: &Node, here: &Here) -> R<Player> {
             }
             ("afterimage", [r]) => out.afterimage = Some(f64::from(r.clamp(0.0, 0.98))),
             ("feet", [n]) => out.feet = *n as u32,
+            ("ghosts", [x]) => out.ghosts = Some(f64::from(x.clamp(0.0, 1.0))),
+            ("pocket", [x]) => out.pocket = Some(f64::from(x.clamp(-1.0, 1.0))),
+            ("loose", [x]) => out.loose = Some(f64::from(x.clamp(0.0, 1.0))),
+            ("touch", [x]) => out.touch = Some(f64::from(x.clamp(0.0, 1.0))),
             ("cut", [hz]) => out.cut = Some(hz.clamp(20.0, 2_000.0)),
             ("tape", [bpm, worn]) => out.tape = Some((*bpm as u32, *worn)),
             ("pump", [amount, release]) => {

@@ -271,8 +271,12 @@ fn riffs(word: &str, chair: Kind, numbers: impl Iterator<Item = u64>) -> Vec<Vec
         (Instrument::Sound(Sound::Wub(_) | Sound::Formant(..)), _) => {
             "(wobbled (rates 4) (low (low (tune (1 1) (1 1) (5 1) (4 1)))))"
         }
-        (Instrument::Gabber(_), _) => "(grid (kick \"X---X---X---X---\"))",
+        (Instrument::Gabber(_), _) => "(low (low (tune (1 1) (1 1) (1 1) (1 1))))",
         (_, Kind::Bass) => "(low (low (tune (1 1) (5 1/2) (4 1/2) (1 1) (3 1))))",
+        (_, Kind::Drums) if word == "low-clap" => {
+            "(grid (clap \"----X-------X---\") (snare \"----X-------X---\"))"
+        }
+        (_, Kind::Drums) if word == "dull-hat" => "(grid (hats \"x-x-x-x-x-x-x-x-\"))",
         (_, Kind::Drums) => {
             "(grid (kick \"X-------X-------\") (snare \"----X-------X---\") (hats \"x-x-x-x-x-x-x-x-\"))"
         }

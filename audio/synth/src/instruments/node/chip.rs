@@ -23,8 +23,8 @@ use crate::instruments::KIT_PIECES;
 use crate::instruments::chip::{ChipBass, ChipKit, ChipPulse};
 use crate::instruments::storm::{Hit, KETTLE, TOMS};
 use crate::instruments::{Family as Group, Kind as Role};
-use dsp::{Restore, Tag};
 use crate::song::{Class, Db, Ratio, Semitones, Shape};
+use dsp::{Restore, Tag};
 
 /// A console channel's stroke.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -355,17 +355,17 @@ crate::song::kind!(ChipDrums {
     hit: Word,
     ports: {
         GAIN: Db = Held(-60.0, 12.0, 0.0) [Gain],
-        TIMBRE: Ratio = Held(-1.0, 1.0, 0.0) [Timbre],
-        KICK_LEVEL: Db = Block(-60.0, 12.0, 0.0) [Gain],
-        SNARE_LEVEL: Db = Block(-60.0, 12.0, 0.0) [Gain],
-        HATS_LEVEL: Db = Block(-60.0, 12.0, 0.0) [Gain],
-        TOMS_LEVEL: Db = Block(-60.0, 12.0, 0.0) [Gain],
-        CYMBALS_LEVEL: Db = Block(-60.0, 12.0, 0.0) [Gain],
-        KICK_TUNE: Semitones = Block(-12.0, 12.0, 0.0) [Pitch],
-        SNARE_TUNE: Semitones = Block(-12.0, 12.0, 0.0) [Pitch],
-        HATS_TUNE: Semitones = Block(-12.0, 12.0, 0.0) [Pitch],
-        TOMS_TUNE: Semitones = Block(-12.0, 12.0, 0.0) [Pitch],
-        CYMBALS_TUNE: Semitones = Block(-12.0, 12.0, 0.0) [Pitch],
+        TIMBRE: Ratio = Held(-1.0, 1.0, 0.0) [Timbre] as "bright",
+        KICK_LEVEL: Db = Block(-60.0, 12.0, 0.0) [Gain] as "kick-level",
+        SNARE_LEVEL: Db = Block(-60.0, 12.0, 0.0) [Gain] as "snare-level",
+        HATS_LEVEL: Db = Block(-60.0, 12.0, 0.0) [Gain] as "hats-level",
+        TOMS_LEVEL: Db = Block(-60.0, 12.0, 0.0) [Gain] as "toms-level",
+        CYMBALS_LEVEL: Db = Block(-60.0, 12.0, 0.0) [Gain] as "cymbals-level",
+        KICK_TUNE: Semitones = Block(-12.0, 12.0, 0.0) [Pitch] as "kick-tune",
+        SNARE_TUNE: Semitones = Block(-12.0, 12.0, 0.0) [Pitch] as "snare-tune",
+        HATS_TUNE: Semitones = Block(-12.0, 12.0, 0.0) [Pitch] as "hats-tune",
+        TOMS_TUNE: Semitones = Block(-12.0, 12.0, 0.0) [Pitch] as "toms-tune",
+        CYMBALS_TUNE: Semitones = Block(-12.0, 12.0, 0.0) [Pitch] as "cymbals-tune",
     },
     shape: |_| Shape {
         audio_out: 2,
