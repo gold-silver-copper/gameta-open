@@ -72,8 +72,7 @@ impl Voicing {
         // within one or so.)
         let clean = (1.0 - 5.0 * self.gain).max(0.0);
         let drive = if drive.is_finite() { drive.clamp(-24.0, 12.0) } else { 0.0 };
-        let louder = 0.8 * hollow + 0.5 * tight - 0.8 * cab - 0.5 * mic - 0.25 * clean * drive
-            - 0.7 * unit(self.body);
+        let louder = 0.8 * hollow + 0.5 * tight - 0.8 * cab - 0.5 * mic - 0.25 * clean * drive;
         let tight = unit(self.tight + 0.3 * tight);
         [
             unit(self.gain),
@@ -110,7 +109,7 @@ impl Voicing {
         size: 0.0,
         body: 1.0,
         master: 0.5,
-        level: 1.57,
+        level: 1.45,
     };
     /// Downtuned thall: saturated, with an overdrive pedal in front
     /// (`boost`) and everything under 83 Hz cut before the drive: the
@@ -132,7 +131,7 @@ impl Voicing {
         size: 0.0,
         body: 1.0,
         master: 0.5,
-        level: 0.92,
+        level: 0.85,
     };
     /// A very low string, huge and tight: the lowest octave cut before the
     /// drive, or it clips first and smears every chug; the low end is the
@@ -150,7 +149,7 @@ impl Voicing {
         size: 0.0,
         body: 1.0,
         master: 0.5,
-        level: 1.58,
+        level: 1.46,
     };
     /// A baritone or an 8-string doubled, huge and tight: the lowest
     /// octave cut before the drive, the mic off the cone's centre where its
@@ -168,7 +167,7 @@ impl Voicing {
         size: 0.0,
         body: 1.0,
         master: 0.5,
-        level: 1.54,
+        level: 1.42,
     };
     /// Djent: everything under the low mids cut before the drive, mids
     /// forward after it. Dry, hard, all pick and no boom.
@@ -185,7 +184,7 @@ impl Voicing {
         size: 0.0,
         body: 1.0,
         master: 0.5,
-        level: 1.3,
+        level: 1.2,
     };
     /// Sludge and doom: all the gain there is into a loose low end, the
     /// mic at the cone's edge. Woolly, slow to stop.
@@ -202,7 +201,7 @@ impl Voicing {
         size: 0.0,
         body: 1.0,
         master: 0.5,
-        level: 1.33,
+        level: 1.23,
     };
     /// The scooped sound of death metal's old records: the bass up
     /// and the mid knob nearly all the way down after the drive, off a cone
@@ -220,7 +219,7 @@ impl Voicing {
         size: 0.0,
         body: 1.0,
         master: 0.5,
-        level: 1.54,
+        level: 1.42,
     };
     /// A singing lead, warm: all the middle there is and little of anything
     /// else, out of a small hard box. (Its bite, 2.2 to 3.6 kHz, is what
