@@ -89,117 +89,43 @@ jobs:
           path: old
           persist-credentials: false
 
-      - name: Run remote ${{ inputs.mode }}
+      - name: Short paired thall playback and graph-removal controls
         shell: bash
-        env:
-          MODE: ${{ inputs.mode }}
-          RAW_PACKAGES: ${{ inputs.packages }}
-          FILTER: ${{ inputs.filter }}
-          PARTITION: ${{ inputs.partition }}
-          INCLUDE_IGNORED: ${{ inputs.include_ignored }}
-          BIN: ${{ inputs.bin }}
-          RUN_ARGS: ${{ inputs.args }}
         run: |
           set -euo pipefail
-          pkg_args=()
-          for pkg in ${RAW_PACKAGES//,/ }; do
-            [ -n "$pkg" ] && pkg_args+=("-p" "$pkg")
-          done
-          if [ "${#pkg_args[@]}" -eq 0 ]; then
-            echo "No packages specified" >&2
-            exit 1
-          fi
-
-          case "$MODE" in
-            test)
-              extra=()
-              if [ "$INCLUDE_IGNORED" = "true" ]; then
-                extra+=("--run-ignored" "all")
-              fi
-              if [ -n "$FILTER" ]; then
-                extra+=("-E" "$FILTER")
-              fi
-              if [ -n "$PARTITION" ]; then
-                extra+=("--partition" "$PARTITION")
-              fi
-              cargo nextest run --profile ci "${pkg_args[@]}" "${extra[@]}"
-              ;;
-            clippy)
-              cargo clippy --no-deps --all-targets "${pkg_args[@]}" -- -D warnings
-              ;;
-            check)
-              cargo check --all-targets "${pkg_args[@]}"
-              ;;
-            release-build)
-              cargo build --locked --release "${pkg_args[@]}"
-              ;;
-            run)
-              if [ -z "$BIN" ]; then
-                echo "mode=run needs a bin" >&2
-                exit 1
-              fi
-              case "$BIN" in
-                example:*)
-                  name="${BIN#example:}"
-                  cargo build --locked --release "${pkg_args[@]}" --example "$name"
-                  exe="../target/release/examples/$name"
-                  ;;
-                *)
-                  cargo build --locked --release "${pkg_args[@]}" --bin "$BIN"
-                  exe="../target/release/$BIN"
-                  ;;
-              esac
-              mkdir -p out
-              # (Its arguments as words, never through a shell.)
-              read -r -a run_args <<< "$RUN_ARGS"
-              if [ "$BIN" = example:nightwatch ]; then
-                cp audio/compose/examples/nightwatch.rs old/audio/compose/examples/nightwatch.rs
-                (cd old && cargo build --locked --release -p compose --example nightwatch)
-                IFS=';' read -r scope candidate baseline heavy land <<< "$RUN_ARGS"
-                read -r -a songs <<< "$candidate"
-                read -r -a refs <<< "$baseline"
-                read -r -a bench <<< "$heavy"
-                lscpu
-                echo 'REV six'
-                target/release/examples/nightwatch 4 "$scope" "${songs[@]}" | tee out/log.txt
-                echo 'REV base'
-                old/target/release/examples/nightwatch 4 some "${refs[@]}" | tee out/old.txt
-              else
-                (cd out && "$exe" "${run_args[@]}" | tee log.txt)
-              fi
-              # Sound is kept as FLAC: a tenth of the size, the same samples.
-              for wav in out/*.wav; do
-                [ -e "$wav" ] && flac --silent --best --delete-input-file "$wav"
-              done
-              ls -l out
-              ;;
-            *)
-              echo "Unknown mode: $MODE" >&2
-              exit 1
-              ;;
-          esac
-
-      - name: Time handovers and alternating playback after all rendering
-        if: inputs.mode == 'run' && inputs.bin == 'example:nightwatch'
-        shell: bash
-        env:
-          RUN_ARGS: ${{ inputs.args }}
-        run: |
-          set -euo pipefail
-          IFS=';' read -r scope candidate baseline heavy land <<< "$RUN_ARGS"
-          read -r -a bench <<< "$heavy"
-          read -r -a visits <<< "$land"
+          mkdir out
+          cp audio/compose/examples/nightwatch.rs old/audio/compose/examples/nightwatch.rs
           for tree in old .; do
-            echo "LANDING $tree"
-            "$tree/target/release/examples/nightwatch" 1 land "${visits[@]}"
+            (cd "$tree" && sed -i '/for (i, (_, p)) in score.parts().iter().enumerate() {/a\        if std::env::var("SKIP_CHAIR").ok().as_deref()==score.parts()[i].0.split_ascii_whitespace().next().unwrap().split("_").next() {continue;}' audio/compose/src/pattern/lower.rs && grep SKIP_CHAIR audio/compose/src/pattern/lower.rs && cargo build --locked --release -p compose --example nightwatch)
           done
-          for id in "${bench[@]}"; do
-            for tree in old .; do
-              echo "CASE $tree $id"
-              "$tree/target/release/examples/nightwatch" 1 bench "$id" | tee current.txt
-              grep -q '^BENCH ' current.txt
+          lscpu
+          {
+            for k in 84 3; do
+              for cut in all held lead bass sub drums guitars twin keys; do
+                for tree in old .; do
+                  echo "SIDE $tree"
+                  if [ "$cut" = all ]; then
+                    "$tree/target/release/examples/nightwatch" "$k"
+                  else
+                    SKIP_CHAIR="$cut" "$tree/target/release/examples/nightwatch" "$k"
+                  fi
+                done
+              done
             done
-          done
+            for tree in old .; do
+              echo "SIDE $tree"
+              "$tree/target/release/examples/nightwatch" others
+            done
+            for k in {0..99}; do
+              if [[ $k == 84 || $k == 3 ]]; then continue; fi
+              order=(old .)
+              if (( k % 2 )); then order=(. old); fi
+              for tree in "${order[@]}"; do
+                echo "SIDE $tree"
+                "$tree/target/release/examples/nightwatch" "$k"
+              done
+            done
+          } | tee out/log.txt
 
       - name: Keep what it wrote
         if: inputs.mode == 'run'
