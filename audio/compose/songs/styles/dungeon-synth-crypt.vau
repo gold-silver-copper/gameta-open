@@ -118,7 +118,7 @@
     ,@(if bass-too '(l (phrase ground (tune ,@(pick '(n (^1 4)) '(n (^1 3) (^5 1)) '(n (^1 2) (^3 2)) '(n (^1 1) (^5 3)))
                          ,@(pick '(n (^5 4)) '(n (^3 4)) '(n (^1 4)) '(n (^5 2) (^3 2)) '(n (^3 1) (^1 3)))))) '(l))
     ,@(if (is before 'nothing) '(l) '(l (phrase room ,(if (is before 'long)
-      '(section 8 still ,(warmth 0.33) (over way) ,(singer 1) ,bell-line (enters 5 ,last-guest) (at 5 (rewrite theme wheeled)))
+      '(section 8 still ,(warmth 0.33) (over way) ,(singer 1) ,bell-line ,last-guest (enters 5 ,comes-too) (at 5 (rewrite theme wheeled)))
       '(section 4 still ,(warmth 0.33) (over way) ,(singer 1) ,bell-line ,last-guest)))))
     (phrase depth (section 4 still ,(warmth 0.3) (over way) ,(singer 1) ,bell-line ,goes-on ,@(pick '(l) '(l) '(l (breath 1)))))
     (phrase vault

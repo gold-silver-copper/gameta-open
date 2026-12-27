@@ -85,9 +85,25 @@
 (op said-after (m) here
   (item-by-item (vau (b k all) there
       '(tune (- 2) (,(called (nth b 1)) 1/2) (,(called (nth b (long-note b (count b) -1))) 3/2))) (source m here)))
-; Its chords, one a bar, from a `turn` on at which they are none there have been.
-(op chorded ('what turn m) here
-  (eval '(anew ,@(each k 4 '(harmonised-over 1 ,what ,(+ turn k -1))) (quote ,m)) here))
+; Its chords, a plain triad a bar: one that has the long notes of the bar in it and
+; is not the one before, or at least the note it ends on. None is diminished in the
+; song's `mode` (nor augmented), so that every phrase can rest on any of them.
+(op in-triads ('what turn 'mode m) here
+  (let steady (if (is mode 'dorian) '(t 1 3 5 7 2 4) (if (is mode 'minor) '(t 1 3 5 7 4 6) '(t 1 6 4 5))))
+  (pr-triads (source what here) steady turn 1 '(chords)))
+(op pr-triads (sung steady turn k so-far) here
+  (if (< 8 k) so-far
+    (pr-triads sung steady turn (+ k 1)
+      '(chords ,@so-far (,(pr-triad (long-in (source (nth sung k) here)) steady (* k turn) (if (< k 2) 0 (root-of (nth so-far (- k 1))))) 1)))))
+(op pr-triad (bar steady from before) here
+  (let ends-on '(tune (,(called (nth bar (long-note bar (count bar) -1))) 4)))
+  (either (pr-fits bar steady from before 1) (pr-fits ends-on steady from before 1) (pr-fits ends-on steady from 0 1)))
+(op pr-fits (bar steady from before j) here
+  (let d (eval (nth steady (+ from j)) here))
+  (if (< (count steady) j) 0 (if (* (- 1 (= d before)) (all-in bar d 1)) d (pr-fits bar steady from before (+ j 1)))))
+; The same from a `turn` on at which they are none there have been.
+(op chorded ('what turn 'mode m) here
+  (eval '(anew ,@(each k 6 '(in-triads ,what ,(+ turn k -1) ,mode)) (quote ,m)) here))
 ; ---- The tune ----
 ; An idea, its answer over the top of it, the idea again, and the way home.
 ; (The last note of a bar is long: a bar of three loses none. Its long notes
@@ -119,6 +135,7 @@
   (let bpm (a-tempo))
   (let key-of (a-key))
   (let tonic (ds-tonic (nth key-of 1)))
+  (let mode (nth key-of 2))
   (let the-tune (pr-tune))
   (let turn (between 1 6))
   (let other-turn (+ 1 (mod (+ turn (between 0 4)) 6)))
@@ -154,10 +171,10 @@
   (let how (between 1 3))
   (let answer (vau (nth-time) there (nth answers (+ 1 (mod (+ how nth-time) 3)))))
   (let its-answer (answer 1))
-  (let way-out (eval '(harmonised-over 1 ,the-tune ,turn 0) here))
+  (let way-out (eval '(in-triads ,the-tune ,turn ,mode 0) here))
   (let whole-hymn (eval '(grown ,its-answer (quote ,the-tune)) here))
-  (let way-on (eval '(harmonised-over 1 ,whole-hymn ,turn 0) here))
-  (let follow (vau (how-far) there '(rewrite way (chorded theme ,how-far))))
+  (let way-on (eval '(in-triads ,whole-hymn ,turn ,mode 0) here))
+  (let follow (vau (how-far) there '(rewrite way (chorded theme ,how-far ,mode))))
   (let voices-of '(l (beneath way) (facing way) said-after))
   (let voice (between 1 3))
   (let first-voice (if (= voice 3) 1 voice))
@@ -205,7 +222,7 @@
     (phrase corner (grid (timpani (turning march)) (,side (rolling march))))
     (phrase parade (seq stride stride stride corner))
     (phrase ground (tune ,@(pick '(n (^1 2) (^5 2)) '(n (^1 4)) '(n (^1 2) (^3 2)) '(n (^1 1) (^3 1) (^5 2)) '(n (^1 3) (^5 1)))
-                         ,@(pick '(n (^1 4)) '(n (^3 2) (^1 2)) '(n (^5 1) (^3 1) (^1 2)) '(n (^5 2) (^3 2)) '(n (^1 2) (^5 2)))))
+                         ,@(pick '(n (^1 4)) '(n (^1 2) (^5 2)) '(n (^1 3) (^3 1)))))
     (phrase road (section 8 quiet ,(warmth 0.55) (over way) (drums (loop parade)) ,bass-line ,organ-line ,bell-line ,(by-lead '(free theme))
       (at 5 (rewrite stride (with-sticks ,side)) (rewrite theme (grown ,its-answer)) ,@(if (ds-same way-out way-on 5) '(l) '(l ,(follow turn)))) ,@(pick '(l) '(l (out 2 drums)) '(l (out 2 bass)))))
     (phrase chapel (section ,chapel-long still ,(warmth 0.32) (over way) ,(chapel-singer '(free theme)) ,@in-chapel ,@(pick '(l) '(l (out 1 monks)))))
@@ -240,7 +257,7 @@
           road) '(l))
       ; Home, at its nearest, all its weight on it, and against itself.
       (rewrite theme (back-to motif) (grown ,(answer 3)))
-      (rewrite way (harmonised-over 1 theme ,turn) brought-home)
+      (rewrite way (in-triads theme ,turn ,mode) brought-home)
       (rewrite stride ,@(if returns '(l (with-sticks ,side)) '(l)) with-weight)
       (rewrite shadow (back-to theme) ,(nth voices-of first-voice))
       (rewrite road the-finale (left-by at) ,@(if (* twice (- 1 returns)) '(l) '(l (left-by second) (left-by lead) (joined-by ,(by-lead '(free theme))))) (joined-by ,beside-it)
@@ -250,5 +267,5 @@
       road
       ; And away.
       (rewrite theme (back-to motif))
-      (rewrite way (harmonised-over 1 theme ,turn) brought-home)
+      (rewrite way (in-triads theme ,turn ,mode) brought-home)
       ,going-away)))
