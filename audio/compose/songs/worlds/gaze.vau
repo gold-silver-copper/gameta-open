@@ -149,8 +149,6 @@
     '(s ,(strings-now 1) (rewrite wave as-written (so ,(if eights 8 (pick 4 4 8)) still 0.27) (but drums bass) (given (held (loop way)))) wave)
     '(s)))
   '(page
-    (use "scene")
-    (use "editor")
     (use "splicing")
     (use "world-gaze")
     (phrase motif ,the-tune)

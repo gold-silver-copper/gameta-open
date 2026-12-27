@@ -122,10 +122,6 @@ impl Biquad {
         Biquad::with(Mode::Allpass, rate, freq, q, 0.0)
     }
 
-    pub fn lr2_allpass(rate: f32, freq: f32) -> Biquad {
-        Biquad::with(Mode::Crossover, rate, freq, 0.5, 0.0)
-    }
-
     pub fn peak(rate: f32, freq: f32, q: f32, db: f32) -> Biquad {
         Biquad::with(Mode::Peak, rate, freq, q, db)
     }

@@ -181,6 +181,10 @@ organ_kind!(PipePedal, ORGAN_PEDAL, "The organ's pedal ([`ORGAN_PEDAL`]): three 
 impl Instrument for dsp::Organ {
     type Hit = Key;
 
+    fn most(&self) -> usize {
+        (self.registration().top - self.registration().low) as usize + 1
+    }
+
     fn key(&self, hit: &Self::Hit) -> Option<i32> {
         Some(hit.pitch.round() as i32)
     }
