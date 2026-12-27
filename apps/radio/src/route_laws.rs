@@ -4,6 +4,7 @@
 
 use crate::Band;
 use crate::route::{Ask, Reason, Route, Station, Target};
+use std::cell::RefCell;
 use std::time::Duration;
 use web_time::Instant;
 
@@ -43,6 +44,11 @@ struct Tune {
     seed: u64,
 }
 
+thread_local! {
+    /// The songs whose kind was asked for, each once.
+    static LEARNT: RefCell<Vec<Tune>> = const { RefCell::new(Vec::new()) };
+}
+
 impl Band for Selection {
     type Tune = Tune;
     type Kind = (Genre, Option<String>);
@@ -63,7 +69,14 @@ impl Band for Selection {
         tune.seed
     }
 
+    fn known(self, tune: Tune) -> bool {
+        LEARNT.with_borrow(|all| all.contains(&tune))
+    }
+
     fn kind(self, tune: Tune) -> Self::Kind {
+        if !self.known(tune) {
+            LEARNT.with_borrow_mut(|all| all.push(tune));
+        }
         let style = if self == Selection::Any {
             None
         } else {
@@ -346,4 +359,40 @@ fn a_burst_that_misses_the_song_end_varies_against_the_fallback() {
     route.hear();
     let actual = route.wanted().unwrap().station.tune;
     assert_ne!(selection.kind(actual), selection.kind(prior));
+}
+
+/// To learn a song's kind may take its book longer than there is sound in hand: a
+/// look learns one, and once it has nothing left to learn a commitment learns none.
+/// (The fault: a commitment nobody looked ahead for learns several.)
+#[test]
+fn a_look_learns_one_kind_and_a_commitment_none() {
+    let learnt = || LEARNT.with_borrow(Vec::len);
+    let mut unprepared = 0;
+    for selection in std::iter::once(Selection::Any).chain(Genre::ALL.map(Selection::Fixed)) {
+        for seed in 0..12 {
+            for looks in [true, false] {
+                LEARNT.with_borrow_mut(Vec::clear);
+                let mut route = Route::new(Station::at(selection, seed));
+                for _ in 0..4 {
+                    loop {
+                        let before = learnt();
+                        if !looks || !route.look() {
+                            break;
+                        }
+                        assert_eq!(learnt(), before + 1, "{selection:?} {seed}");
+                    }
+                    let before = learnt();
+                    route.commit(route.wanted().unwrap());
+                    if looks {
+                        assert_eq!(learnt(), before, "{selection:?} {seed}");
+                    } else {
+                        unprepared = unprepared.max(learnt() - before);
+                    }
+                    route.hear();
+                    route.ask(Ask::Next);
+                }
+            }
+        }
+    }
+    assert!(unprepared > 1, "unprepared: {unprepared} at most");
 }
