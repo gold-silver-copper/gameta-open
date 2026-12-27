@@ -100,7 +100,7 @@ jobs:
           cargo build --locked --release -p compose --example nightwatch
           (cd old && cargo build --locked --release -p compose --example nightwatch)
           read -r -a songs <<< "$SONGS"
-          test "${#songs[@]}" -eq 11
+          test "${#songs[@]}" -eq 13
           lscpu
           for id in "${songs[@]}"; do
             for tree in old .; do
