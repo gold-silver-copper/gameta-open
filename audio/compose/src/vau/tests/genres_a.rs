@@ -885,11 +885,34 @@ fn sung_as_written(who: &[(Q, Q, f32)], from: f64, keep: f64, line: &[InKey]) ->
 struct Solo {
     intervals: usize,
     steps: usize,
-    runs: bool,
+    /// How its last bar leads into the band.
+    leads: Option<&'static str>,
     swings: bool,
     bars: usize,
     alike: usize,
     longest: usize,
+}
+
+/// How a solo's last bar (when and how high, to `keep`) leads into what comes: a
+/// run by step, `up` or `down`; a `trill`, two notes by turns; a chord
+/// `broken`, most of it by thirds and wider; or a `long` note, two beats of it.
+fn leads_in(bar: &[(f64, f32)], keep: f64) -> Option<&'static str> {
+    let (first, last) = (bar.first()?, bar.last()?);
+    let far = |w: &[(f64, f32)]| (w[1].1 - w[0].1).abs();
+    let all = bar.len() - 1;
+    let steps = bar.windows(2).filter(|w| (1.0..=2.0).contains(&far(w)));
+    let steps = steps.count();
+    // (The same two by turns, six notes or more: a run comes back on itself once.)
+    let by_turns = (bar.windows(6)).any(|w| w.windows(3).all(|w| w[0].1 == w[2].1));
+    match () {
+        () if keep - last.0 >= 0.5 - 1e-3 => Some("long"),
+        () if all < 5 => None,
+        () if 2 * steps <= all => Some("broken"),
+        () if 5 * steps < 4 * all => None,
+        () if by_turns => Some("trill"),
+        () if last.1 > first.1 => Some("up"),
+        () => Some("down"),
+    }
 }
 
 fn solo_of(line: &[(Q, Q, f32)], (from, to): (f64, f64), keep: f64) -> Solo {
@@ -941,7 +964,7 @@ fn solo_of(line: &[(Q, Q, f32)], (from, to): (f64, f64), keep: f64) -> Solo {
     Solo {
         intervals: all.len().saturating_sub(1),
         steps: of(&all),
-        runs: last.len() >= 6 && 5 * of(last) >= 4 * (last.len() - 1),
+        leads: leads_in(last, keep),
         swings,
         bars: bars.len(),
         alike,
@@ -1715,10 +1738,22 @@ fn marks(g: &'static Genre) -> (Vec<String>, Vec<String>) {
                 alike < 0.1 && row <= 3,
                 format!("K7 bars of a solo like the one before {alike:.3} (0.01), {row} in a row"),
             );
-            let runs = share(&solos, |s| s.runs);
+            // (A solo leads into the band in one of five ways, no way comes twice
+            // in a song, and the last runs up.)
+            let leads = share(&solos, |s| s.leads.is_some());
+            let once = share(&all, |c| {
+                let ways: Vec<_> = c.solos.iter().filter_map(|s| s.leads).collect();
+                let other = |k: usize| !ways[..k].contains(&ways[k]);
+                (0..ways.len()).all(other)
+            });
+            let up = share(&all, |c| {
+                c.solos.last().is_some_and(|s| s.leads == Some("up"))
+            });
             check(
-                runs >= 0.9,
-                format!("K8 solos that run into the band {runs:.2} (0.76)"),
+                leads >= 0.95 && once >= 0.95 && up >= 0.95,
+                format!(
+                    "K8 solos that lead into the band {leads:.2}, no way twice {once:.2}, the last a run up {up:.2}"
+                ),
             );
             let swing = share(&all, |c| c.solos.iter().any(|s| s.swings));
             check(
@@ -1937,6 +1972,83 @@ fn every_voice_of_a_fugue_has_every_note_it_is_given() {
         steps: 0,
     };
     assert!(!not_theirs(&high).is_empty());
+}
+
+/// Of a solo's last note, where it is two beats long or more: how many notes are
+/// under it, and who is in its way: on it, over it, or a half step from it.
+fn under_the_held(page: &str, song: &play::Song) -> (usize, Vec<String>) {
+    let lines = parts(song);
+    let solo = line_of(lines.get("solo").map_or(&[][..], Vec::as_slice));
+    let (mut all, mut wrong) = (0, Vec::new());
+    for s in super::scenes(page).iter().filter(|s| s.role == "quiet") {
+        let end = s.from + s.bars * song.meter.to_f64() - 1e-3;
+        let Some(held) = solo.iter().rfind(|n| n.0.to_f64() < end) else {
+            continue;
+        };
+        let from = held.0.to_f64() + 1e-3;
+        if end - from < 0.5 - 3e-3 {
+            continue;
+        }
+        for (who, line) in lines.iter().filter(|l| l.0 != "solo") {
+            let sounds =
+                |n: &&(Q, Q, f32)| n.0.to_f64() < end && n.0.to_f64() + n.1.to_f64() > from;
+            for n in line.iter().filter(sounds) {
+                all += 1;
+                let apart = (n.2 - held.2).round().rem_euclid(12.0);
+                if n.2 >= held.2 || apart == 1.0 || apart == 11.0 {
+                    let bar = n.0.to_f64() + 1.0;
+                    wrong.push(format!("{who} {} by {} at {bar:.2}", n.2, held.2));
+                }
+            }
+        }
+    }
+    (all, wrong)
+}
+
+/// While a soloist holds a long note everyone else is under it, and nobody rubs
+/// against it.
+#[test]
+fn nobody_is_in_the_way_of_a_held_note() {
+    let g = &GENRES[3];
+    let (mut all, mut wrong) = (0, Vec::new());
+    // (95014 and 95095 were crossed, 95006 and 95175 rubbed.)
+    for n in (700..896).chain([95_006, 95_014, 95_095, 95_175]) {
+        let p = played(g, Draw::Kind("concerto"), n).unwrap_or_else(|e| panic!("{e}"));
+        let (some, those) = under_the_held(&p.page, &p.song);
+        all += some;
+        wrong.extend(those.into_iter().map(|r| format!("{n}: {r}")));
+    }
+    assert!(all > 400, "only {all} notes under a held one");
+    assert!(wrong.is_empty(), "{} of {all}: {wrong:#?}", wrong.len());
+    // Under a held D: from a C sharp, a tune that is over it, and chords up to it.
+    let heard = |line: &str| {
+        let page = format!(
+            "(use \"baroque-concerto\")
+(phrase flight (seq (tune (1 4)) (tune (3 1) (2 1) (1 2))))
+(song t (bpm 90) (key d harmonic) (players (solo oboe) (other viola))
+(section 2 quiet 0.4 (solo (free flight)) (other {line})))"
+        );
+        let song = song("page", &page, books::shelf).unwrap_or_else(|e| panic!("{e}"));
+        let found = under_the_held(&page, &song);
+        let pitches: Vec<f32> = parts(&song)["other"].iter().map(|n| n.2).collect();
+        (found, pitches)
+    };
+    let tune = |notes: &str| format!("(tune (- 6) {notes})");
+    let rubs = tune("(-2 1/2) (0 1/2) (-4 1)");
+    let over = tune("(3 1/2) (5 1/2) (1 1)");
+    for (line, faults, down) in [(&rubs, 1, [0.0, 1.0 - 12.0, 0.0]), (&over, 3, [-12.0; 3])] {
+        let ((all, wrong), was) = heard(&format!("(free {line})"));
+        assert_eq!((all, wrong.len()), (3, faults), "{line}: {wrong:?} {was:?}");
+        let ((all, wrong), now) = heard(&format!("(stays-under flight harmonic {line})"));
+        assert_eq!((all, wrong.len()), (3, 0), "{line}: {wrong:?}");
+        let moved: Vec<f32> = now.iter().zip(&was).map(|(a, b)| a - b).collect();
+        assert_eq!(moved, down, "{line}");
+    }
+    let chords = "(low (chords (4 2)))";
+    let ((_, wrong), _) = heard(chords);
+    assert!(!wrong.is_empty());
+    let ((all, wrong), _) = heard(&format!("(drops-under flight harmonic 4 {chords})"));
+    assert!(all > 0 && wrong.is_empty(), "{wrong:?}");
 }
 
 /// The marks and a page of each kind, for whoever is writing them.
