@@ -10,6 +10,7 @@ use radio::route::Ask;
 use radio::sound::Device;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU32, Ordering};
+use std::task::Poll;
 use tui::crossterm::event::Event;
 use tui::ratatui::Frame;
 use tui::ratatui::layout::Rect;
@@ -42,13 +43,18 @@ pub struct App {
 pub fn start(tune: Tune, opening: &Opening, device: &Device) -> Result<App, String> {
     crate::meter::reset();
     let mut tapes = compose::pattern::lower::Tapes::default();
+    let mut alone = true;
     let live = radio::live::start(
         tune,
         opening,
         device,
         ear,
         Tune::prepare,
-        move |plan, active| plan.advance(&mut tapes, active),
+        move |plan, active| {
+            let step = plan.advance(&mut tapes, active, alone);
+            alone &= !matches!(step, Ok(Poll::Ready(_)));
+            step
+        },
     )?;
     let mut view = View::new(opening.selection, Arc::new(Page::default()));
     view.volume = opening.gain;
