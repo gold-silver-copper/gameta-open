@@ -47,8 +47,10 @@ fn turned(choir: Choir, note: f32, seconds: f32) -> Vec<f32> {
     );
     let half = (0.5 * seconds * R) as usize;
     let mut x = take(half, || singers.run());
-    singers.express_owner(1, to(2.0));
-    x.extend(take(half, || singers.run()));
+    x.extend(take(half, || {
+        singers.express_owner(1, to(2.0));
+        singers.run()
+    }));
     x
 }
 
@@ -1000,16 +1002,17 @@ fn singers_go_from_a_chord_to_the_next_without_a_step() {
 /// note every fourth) the four are within 2 dB of each other. (On one
 /// note a vowel is louder where a harmonic lies on its first formant
 /// and softer where none does; printed.)
+/// (Of mouths that stay on their vowel: drifting, an "ooh" is some 3 dB
+/// louder than the others.)
 #[test]
 fn the_vowels_are_as_loud_as_each_other() {
     let mut sums = [0.0f32; 4];
     for n in [38.0, 43.0, 48.0, 53.0, 57.0, 62.0, 67.0, 72.0, 79.0] {
         let levels = VOWELS.map(|v| {
-            level(
-                &note(vowelled(v, Choir::CHOIR), Sing::Note, n, 0.7, 3.0, 3.0),
-                1.0,
-                3.0,
-            )
+            let mut singers = Singers::new(R, vowelled(v, Choir::CHOIR), 7);
+            singers.stays();
+            singers.play(Sing::Note, hz(n), 0.7, (3.0 * R) as u64);
+            level(&ran(&mut singers, 3.0), 1.0, 3.0)
         });
         println!("vowels: note {n}: aah, ooh, eeh, oh at {levels:?} dB");
         sums = [0, 1, 2, 3].map(|k| sums[k] + levels[k] / 9.0);

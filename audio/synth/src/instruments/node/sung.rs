@@ -1,7 +1,7 @@
-//! The sung voices as a single-instance physical node: one persistent
-//! [`dsp::Singers`] choir per node, with a fixed headcount of singers
-//! (each with vocal folds and a vocal tract) that divide across chord tones
-//! and voice-lead smoothly across legato lines.
+//! The sung voices as one instrument under all their notes
+//! ([`super::whole`]): one [`dsp::Singers`] choir per node, with a fixed
+//! headcount of singers (each with vocal folds and a vocal tract) that
+//! divide across chord tones and voice-lead smoothly across legato lines.
 //!
 //! **Hit:** a [`Sung`]: a pitch and how it is sung ([`Sing`]: a note, a
 //! legato, staccato).
@@ -24,15 +24,12 @@
 //!
 //! **Outputs:** one stereo pair (the choir in the middle).
 
-use super::voices::{SETTLE_FRAMES, SETTLE_LEVEL};
-use super::{Listed, Outs, gain};
+use super::whole::{Instrument, On, Whole};
+use super::{Listed, gain};
 use crate::instruments::Kind as Role;
-use crate::song::{
-    Activity, Class, Db, Node, Occurrence, Port, Prepare, Ratio, Run, Seconds, Semitones, Shape,
-    What,
-};
+use crate::song::{Class, Db, Occurrence, Port, Ratio, Run, Seconds, Semitones, Shape};
 use dsp::sung::{Led, Manner, Part, Shade};
-use dsp::{Choir, Restore, Sing, Vowel};
+use dsp::{Choir, Sing, Vowel};
 
 /// A choir's row: its name, description and choir.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -128,7 +125,10 @@ crate::song::kind!(Choirs {
         class: Class::Voice,
         ..Shape::default()
     },
-    make: |c, prep| ChoirsNode::new(c, prep),
+    make: |c, prep| {
+        let singers = dsp::Singers::new(prep.rate as f32, c.preset.choir, c.seed);
+        Whole::new(singers, prep.pool)
+    },
     playable: |s| s.pitch.is_finite() && (0.0..=127.0).contains(&s.pitch),
     plays: |c, s| {
         let (lo, hi) = c.preset.choir.range();
@@ -163,33 +163,6 @@ impl Listed for Choirs {
     }
 }
 
-/// One persistent choir node backed by a single [`dsp::Singers`].
-pub struct ChoirsNode {
-    singers: dsp::Singers,
-    made: dsp::Singers,
-    silent: u32,
-    settled: bool,
-    /// One singer: a new note takes him from the old, and steals nothing.
-    alone: bool,
-    out: Outs<2>,
-}
-
-impl ChoirsNode {
-    fn new(c: &Choirs, prep: Prepare) -> ChoirsNode {
-        let mut singers = dsp::Singers::new(prep.rate as f32, c.preset.choir, c.seed);
-        let alone = c.preset.alone();
-        singers.hand(if alone { 1 } else { prep.pool });
-        ChoirsNode {
-            made: singers.clone(),
-            singers,
-            silent: 0,
-            settled: true,
-            alone,
-            out: Outs::new(),
-        }
-    }
-}
-
 /// How a note is coloured at frame `at`.
 fn shade(cx: &Run<'_>, occ: Occurrence, at: usize) -> Shade {
     Shade {
@@ -216,82 +189,44 @@ fn led(cx: &Run<'_>, occ: Occurrence, at: usize) -> Led {
     }
 }
 
-impl Node for ChoirsNode {
-    fn reset(&mut self) {
-        self.singers.restore(&self.made);
-        (self.silent, self.settled) = (0, true);
+impl Instrument for dsp::Singers {
+    type Hit = Sung;
+
+    /// (One who sings alone is taken over by the next note, as a key is.)
+    fn key(&self, _hit: &Sung) -> Option<i32> {
+        self.alone().then_some(0)
     }
 
-    fn run(&mut self, cx: &mut Run<'_>) -> Activity {
-        let n = cx.frames();
-        let events = cx.events();
-        let mut next = 0;
-        for i in 0..n {
-            while let Some(e) = events.get(next).filter(|e| e.at as usize <= i) {
-                next += 1;
-                match e.what {
-                    What::On {
-                        hit,
-                        velocity,
-                        elapsed,
-                        ..
-                    } => {
-                        let Some(s) = cx.hit::<Sung>(hit) else {
-                            continue;
-                        };
-                        self.settled = false;
-                        self.singers.play_owned(
-                            s.sing,
-                            (dsp::hz(s.pitch), velocity),
-                            (HELD, elapsed),
-                            Some(e.occ.0),
-                            shade(cx, e.occ, i),
-                            led(cx, e.occ, i),
-                        );
-                    }
-                    What::Off => {
-                        self.singers.express_owner(e.occ.0, shade(cx, e.occ, i));
-                        self.singers.release_note(e.occ.0);
-                    }
-                    What::Onset { .. } => {}
-                }
-            }
-            self.singers
-                .express_held(|owner| shade(cx, Occurrence(owner), i));
-            if self.singers.looks() {
-                self.singers
-                    .lead_held(|owner| led(cx, Occurrence(owner), i));
-            }
-            let y = if self.settled {
-                0.0
-            } else {
-                self.singers.run()
-            };
-            if !self.settled {
-                let quiet = y.abs() < SETTLE_LEVEL && self.singers.quiet();
-                self.silent = if quiet {
-                    self.silent.saturating_add(1)
-                } else {
-                    0
-                };
-                if self.silent >= SETTLE_FRAMES {
-                    self.singers.restore(&self.made);
-                    (self.silent, self.settled) = (0, true);
-                }
-            }
-            self.out.put(0, i, y);
-            self.out.put(1, i, y);
+    fn strike(&mut self, cx: &Run<'_>, hit: &Sung, on: On) {
+        self.play_owned(
+            hit.sing,
+            (dsp::hz(hit.pitch), on.velocity),
+            (HELD, on.elapsed),
+            Some(on.occ.0),
+            shade(cx, on.occ, on.at),
+            led(cx, on.occ, on.at),
+        );
+    }
+
+    fn release(&mut self, cx: &Run<'_>, occ: Occurrence, at: usize) {
+        self.express_owner(occ.0, shade(cx, occ, at));
+        self.release_note(occ.0);
+    }
+
+    fn hold(&mut self, cx: &Run<'_>, at: usize) {
+        self.express_held(|owner| shade(cx, Occurrence(owner), at));
+        if self.looks() {
+            self.lead_held(|owner| led(cx, Occurrence(owner), at));
         }
-        let steals = self.singers.steals();
-        for _ in 0..if self.alone { 0 } else { steals } {
-            cx.steal();
-        }
-        self.out.send(cx);
-        if self.settled {
-            Activity::Dormant
-        } else {
-            Activity::Advance
-        }
+    }
+
+    fn frame(&mut self) -> (f32, f32) {
+        let y = self.run();
+        (y, y)
+    }
+
+    fn silent(&self) -> bool {
+        self.quiet()
     }
 }
 
