@@ -384,3 +384,92 @@ fn a_phrase_that_sounds_is_on_the_page() {
     assert!(wrong.is_empty(), "{wrong:#?}");
     assert!(caught > 0, "the fault was not seen");
 }
+
+/// A look, not a law.
+#[test]
+fn look_at_tearout() {
+    let page = Arc::new(page_of("dubstep", 58_013));
+    let bar_secs = page.seconds() / page.bars;
+    let mut view = View::new(Selection::Any, page.clone());
+    let mut terminal = Terminal::new(TestBackend::new(106, 36)).unwrap();
+    terminal.draw(|f| view.draw(f)).unwrap();
+    let text = |view: &View, row: &Row| -> String {
+        match *row {
+            Row::Line(l) => {
+                let line = page
+                    .lines
+                    .get(l as usize)
+                    .map(|l| l.chars.iter().take(80).collect::<String>());
+                format!("line {l}: {}", line.unwrap_or_default())
+            }
+            Row::Phrase(p, v) => {
+                let of = page.phrases.get(p as usize);
+                let ver = view_ver(view, p);
+                let row = of
+                    .and_then(|p| p.versions.get(ver))
+                    .and_then(|x| x.rows.get(v as usize));
+                format!(
+                    "phrase {p}.{v} ver {ver}: {}",
+                    row.map(|r| r.iter().take(80).collect::<String>())
+                        .unwrap_or_default()
+                )
+            }
+            Row::Shift(k, _) => format!("shift {k}"),
+            Row::Rule => "----".into(),
+        }
+    };
+    fn view_ver(view: &View, p: u32) -> usize {
+        view.phrase_state(p).map_or(0, |s| s.ver)
+    }
+    let mut shown = false;
+    let mut said = Vec::new();
+    for k in 0..(48.3 * bar_secs * FPS as f64) as usize {
+        let bar = k as f64 / FPS as f64 / bar_secs;
+        view.bar = bar;
+        view.listen(1.0 / FPS as f32);
+        terminal.draw(|f| view.draw(f)).unwrap();
+        if bar > 46.6 {
+            let who = view.heard(bar, bar + 1e-6);
+            let lit = view.lit_in(view.rows(), bar);
+            let at: Vec<(usize, u64)> = lit
+                .iter()
+                .copied()
+                .enumerate()
+                .filter(|r| r.1 & who != 0)
+                .collect();
+            let pinned = view.lit_in(view.pinned(), bar).iter().fold(0, |a, b| a | b);
+            said.push(format!("LOOK|bar {bar:.2}|heard {who:b}|lit {at:?}|pinned {pinned:b}|top {} aim {} high {}|focus {:?}", view.top(), view.aim, view.body.height - view.pinned_height(), view.focus(bar)));
+        }
+    }
+    let _ = &mut shown;
+    for (k, r) in view.pinned().iter().enumerate() {
+        said.push(format!("PINNED|{k}|{}", text(&view, r)));
+    }
+    for (k, r) in view.rows().iter().enumerate() {
+        said.push(format!("ROW|{k}|{}", text(&view, r)));
+    }
+    for (p, of) in page.phrases.iter().enumerate() {
+        let head = of
+            .versions
+            .iter()
+            .find_map(|v| v.rows.first())
+            .map(|r| r.iter().take(50).collect::<String>());
+        said.push(format!(
+            "ALL|{p}|pinned {}|span {:?}|from {:?}|{head:?}",
+            of.pinned,
+            of.page_span,
+            of.versions
+                .iter()
+                .map(|v| (v.from, v.rows.len(), v.lits.len()))
+                .collect::<Vec<_>>()
+        ));
+    }
+    for l in page.lits.iter().filter(|l| l.to > 46.0 && l.from < 50.0) {
+        said.push(format!(
+            "LIT|{:.2} to {:.2}|ink {:?}|depth {}|line {}",
+            l.from, l.to, l.ink, l.depth, l.start.line
+        ));
+    }
+    said.push(format!("WHO|{:?}", page.players));
+    panic!("looked:\n{}", said.join("\n"));
+}
