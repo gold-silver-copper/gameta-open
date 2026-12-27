@@ -9,10 +9,8 @@
 //! - **where each note lies**: which string, which finger, the hand in
 //!   which position, so that the hand moves as little as it can, crosses
 //!   as few strings, and uses an open string where there is one;
-//! - **how the bow is shared out**: each stroke goes the other way to the
-//!   last; a stroke has only the bow's length to spend, so a long stroke
-//!   is slower and nearer the bridge for the same loudness, and the bow is
-//!   steered back toward its middle when it has wandered to an end;
+//! - **how the bow is drawn**: each stroke goes the other way to the last,
+//!   at the pace its notes ask for, however long it is;
 //! - **how hard to press**: enough for the string to keep its one slip a
 //!   period at that speed and place, more for a harder tone.
 //!
@@ -642,9 +640,13 @@ impl Cellist {
         // Which slot of each string holds its finger now, and which finger
         // that is (0: none down).
         let mut held = [(0usize, 0u8); STRINGS];
-        // Where the bow is along its hair (m from the frog), which way it
-        // goes, and the last note's end.
-        let (mut along, mut way, mut last_end) = (0.5 * how.hair, -1.0f32, f64::NEG_INFINITY);
+        // Which way the bow goes, and the last note's end. (Its hair has no
+        // end: a player hides the change of bow in a long note, and shares out
+        // the bow so that a short one has enough. Slowed where it would run
+        // out, or hurried back to its middle, a note was up to 6 dB softer or
+        // louder than its neighbours; turned within a note, the string had to
+        // find its motion again, a tenth of a second and 12 dB.)
+        let (mut way, mut last_end) = (-1.0f32, f64::NEG_INFINITY);
         let mut i = 0;
         while let Some(ask) = asks.get(i) {
             // The stroke: this note and every note slurred on from it.
@@ -678,10 +680,6 @@ impl Cellist {
                     (drive * Self::sounding(a, l, &open).sqrt() * near, near)
                 })
                 .collect();
-            // What the stroke would spend of the bow, and what it has: the
-            // bow is slowed (and brought nearer the bridge, to be as loud)
-            // where it would run out, and steered toward its middle.
-            let spend: f32 = (stroke.iter().zip(&wants)).map(|(a, w)| w.0 * a.len as f32).sum();
             // (A note of its own pitch under the same bow: the finger stays,
             // and the bow lets up and leans in anew. Seconds it lets up over.)
             let anew = |i: usize| {
@@ -691,27 +689,10 @@ impl Cellist {
                 let period = 1.0 / f64::from(crate::hz(a.pitch));
                 (a.slur && stays).then(|| LETS_UP.0.max(LETS_UP.1 * period).min(LETS_UP.2 * was.len))
             };
-            // (What is longer than a bow, one note or a slur, is drawn on as if the
-            // hair had no end, and so at its full pace: a player hides the change
-            // of bow in it, and a string that has to find its motion again the
-            // other way is heard to, a tenth of a second and 12 dB on a note held
-            // alone.)
-            let long = spend > how.hair - 2.0 * how.ends;
-            // (Laid on the string anew, it is laid where the stroke has room.)
-            if rested {
-                along = 0.5 * (how.hair - way * spend.min(how.hair - 2.0 * how.ends));
-            }
-            let room = if way > 0.0 { how.hair - how.ends - along } else { along - how.ends };
-            let middle = (0.5 * how.hair - along) * way / (0.5 * how.hair);
-            let steer = (1.0 + 0.35 * middle).clamp(0.7, 1.4);
-            let fit = if long { 1.0 } else { steer.min(room.max(0.02) / spend.max(1e-6)).clamp(0.2, 1.4) };
             let (mut leant, mut drawn) = (0.0, 0.0);
-            for (k, ((a, l), (v, near))) in stroke.iter().zip(where_).zip(&wants).enumerate() {
+            for (k, ((a, l), (v, near))) in stroke.iter().zip(where_).zip(wants).enumerate() {
                 let s = usize::from(l.string);
                 let z = cello.z(s);
-                let v = v * fit;
-                let near = near * (1.0 + (fit - 1.0) * if fit > 1.0 { how.out } else { 1.0 });
-                let near = near.clamp(0.04, 0.2);
                 let sounding = Self::sounding(a, l, &open);
                 let lean = turned(&turns.force, a.at, 1.0);
                 let press = lean * how.weight * a.tone.clamp(0.3, 2.5) * z * v / near;
@@ -928,9 +909,6 @@ impl Cellist {
                     }
                 }
             }
-            // (After a long one the next has the whole bow before it.)
-            let drawn = if long { how.hair } else { spend * fit };
-            along = (along + way * drawn).clamp(how.ends, how.hair - how.ends);
             last_end = stroke.last().map_or(ask.at, |a| a.at + a.len);
             // (A rest after it: the bow comes off the string.)
             let next = asks.get(i + n).map_or(f64::INFINITY, |a| a.at);

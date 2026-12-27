@@ -1006,7 +1006,6 @@ fn main() -> ExitCode {
                     "wander" => p.wander = *value,
                     "stiff" => size.strings.iter_mut().for_each(|s| s.stiff *= *value),
                     "leans" => p.leans = *value,
-                    "out" => p.out = *value,
                     "grit" => size.grit = *value,
                     // (The lowest string's top divided by this, the
                     // highest's times it, those between between.)

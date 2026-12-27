@@ -138,9 +138,6 @@ pub struct Playing {
     /// string: the share of the hair on it goes as this power of the length
     /// that sounds (0: not at all).
     pub leans: f32,
-    /// How much further from the bridge, as well as faster, the bow is drawn
-    /// on a stroke that brings it back to its middle (0: only faster).
-    pub out: f32,
     /// Over the fingerboard: how far from the bridge, how hard, and how much
     /// of the hair lies on the string (times a plain bow's).
     pub board: (f32, f32, f32),
@@ -447,7 +444,6 @@ impl Size {
             weight: 0.85,
             flat: 0.6,
             leans: 0.5,
-            out: 1.0,
             board: (1.7, 0.9, 1.0),
             catches: 0.9,
             dips: 0.5,
@@ -579,7 +575,6 @@ impl Size {
             weight: 0.85,
             flat: 0.6,
             leans: 0.5,
-            out: 1.0,
             board: (1.7, 0.9, 1.0),
             catches: 0.9,
             dips: 0.5,
@@ -697,7 +692,6 @@ impl Size {
             weight: 0.85,
             flat: 0.6,
             leans: 0.5,
-            out: 1.0,
             board: (1.7, 0.9, 1.0),
             catches: 0.9,
             dips: 0.5,
@@ -841,7 +835,6 @@ impl Size {
             weight: 0.9,
             flat: 0.6,
             leans: 0.5,
-            out: 1.0,
             board: (1.9, 0.4, 1.6),
             catches: 0.9,
             dips: 0.6,
