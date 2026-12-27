@@ -212,6 +212,8 @@ pub struct View {
     /// Seconds since the aim last moved, and whether it moved down.
     rested: f32,
     down: bool,
+    /// How many rows were pinned above what scrolls when it last held on.
+    above: u16,
     /// Seconds since laying out expanded code; absent in the folded view.
     expanded_age: Option<f32>,
     /// Seconds since the last discrete layout change on a living page.
@@ -277,6 +279,7 @@ impl View {
             held: Vec::new(),
             rested: 0.0,
             down: true,
+            above: 0,
             expanded_age: None,
             living_layout_age: 0.2,
             pinned: Vec::new(),
@@ -407,11 +410,12 @@ impl View {
         Some((row, self.stands(row)?))
     }
 
-    /// Where `row` stands in what scrolls (rows from its top).
+    /// Where `row` of what scrolls stands on the screen (rows from the top of
+    /// the page: the pinned ones above it may be more or fewer).
     #[cfg(test)]
     pub(crate) fn stands(&self, row: Row) -> Option<i64> {
         let at = self.rows.iter().position(|r| *r == row)?;
-        Some(at as i64 - self.top() as i64)
+        Some(at as i64 - self.top() as i64 + i64::from(self.pinned_h))
     }
 
     #[cfg(test)]
@@ -1006,13 +1010,20 @@ impl View {
     /// The version of phrase `p` that sounds now: while it is rewritten, the
     /// one before.
     fn phrase_heard(&self, p: u32) -> Option<&crate::page::PhraseVersion> {
+        self.phrase_heard_at(p, self.bar)
+    }
+
+    /// The version of phrase `p` that sounds at bar `at`, now or soon: while it
+    /// is rewritten the one before, until the new one begins.
+    fn phrase_heard_at(&self, p: u32, at: f64) -> Option<&crate::page::PhraseVersion> {
         let (phrase, st) = (
             self.page.phrases.get(p as usize)?,
             self.phrase_state.get(p as usize)?,
         );
+        let begun = phrase.versions.get(st.ver).is_some_and(|v| v.from <= at);
         let ver = match st.morph {
-            Some(_) => phrase.before(st.ver),
-            None => st.ver,
+            Some(_) if !begun => phrase.before(st.ver),
+            _ => st.ver,
         };
         phrase.versions.get(ver)
     }
@@ -1065,7 +1076,8 @@ impl View {
                     }
                 }
                 Row::Phrase(p, vrow) => {
-                    let (Some(v), Some(wrap)) = (self.phrase_heard(p), self.phrase_wrap(p, vrow))
+                    let (Some(v), Some(wrap)) =
+                        (self.phrase_heard_at(p, at), self.phrase_wrap(p, vrow))
                     else {
                         continue;
                     };
@@ -1100,14 +1112,15 @@ impl View {
         let most = self.rows.len().saturating_sub(height * 3 / 4);
         let jump = !self.settled || dt <= 0.0;
         // What it holds on to stays where it stands on the screen, whatever
-        // comes and goes above it.
+        // comes and goes above it, among the pinned rows too.
         let before = self.aim;
         // (If that is gone, up among the pinned rows, whatever else was in
         // sight and still is.)
         let held = self.held.iter().find_map(|(held, under)| {
             let at = self.rows.iter().position(|r| r == held)?;
-            Some(at.saturating_sub(*under))
+            Some((at + usize::from(self.pinned_h)).saturating_sub(under + usize::from(self.above)))
         });
+        self.above = self.pinned_h;
         let mut aim = held.unwrap_or(before).min(most);
         self.scroll += aim as f64 - before as f64;
 
@@ -1199,10 +1212,14 @@ impl View {
         let best = (0..=most)
             .map(|top| (score(top), std::cmp::Reverse(top.abs_diff(liked)), top))
             .max();
-        // (Not for the last second of a scene: the next one would call it
-        // straight back; and not far off within the scene, which would lose
-        // whoever is in sight on the way, unless that is seldom anybody.)
-        let scene_stays = focus.map(|f| f.0) == self.focus(ahead + 1.2 / bar_secs).map(|f| f.0);
+        // (Not for the last second of a scene, or of what a phrase says: the
+        // next one would call it straight back; and not far off within the
+        // scene, which would lose whoever is in sight on the way, unless that
+        // is seldom anybody.)
+        let edge = ahead + 1.2 / bar_secs;
+        let turns = (page.phrases.iter().flat_map(|p| &p.versions))
+            .any(|v| self.bar < v.from && v.from <= edge);
+        let scene_stays = !turns && focus.map(|f| f.0) == self.focus(edge).map(|f| f.0);
         let worth_it = |top: usize| {
             let far = top.abs_diff(aim) as f32 / height.max(1) as f32;
             let back = if (top > aim) == self.down { 0.0 } else { 0.8 };
