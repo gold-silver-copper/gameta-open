@@ -399,7 +399,7 @@ fn no_cut_of_the_break_buzzes() {
 
 /// The worlds that write themselves, each with these numbers.
 fn worlds(numbers: &std::ops::Range<u64>) -> Vec<(&'static str, u64)> {
-    (["mashcore", "metal", "dark"].iter())
+    (["mashcore", "metal", "dark", "witch"].iter())
         .flat_map(|w| numbers.clone().map(|n| (*w, n)))
         .collect()
 }
@@ -450,7 +450,8 @@ fn no_edit_writes_what_was_there() {
     let mashcore = (84_000..84_040).map(|n| ("mashcore", n));
     let metal = (93_800..93_840).map(|n| ("metal", n));
     let dark = (93_900..93_940).map(|n| ("dark", n));
-    for (world, n) in mashcore.chain(metal).chain(dark) {
+    let witch = (94_000..94_040).map(|n| ("witch", n));
+    for (world, n) in mashcore.chain(metal).chain(dark).chain(witch) {
         let p = super::super::styled("breakcore", world, n).unwrap();
         // (Three times: away, home again, and let go of. A tune that has been
         // nowhere cannot come home.)
@@ -982,7 +983,7 @@ fn said_twice_alone(p: &Piece, s: &Song) -> (usize, Option<String>) {
     (all.len(), twice)
 }
 
-/// Whoever is left alone at the end of a dark song says nothing twice. (93079
+/// Whoever is left alone at the end of a dark song, or a witch's, says nothing twice. (93079
 /// did, as it was: its tune's third bar ended as her way home began.)
 #[test]
 fn nobody_left_alone_says_a_bar_twice() {
@@ -991,12 +992,46 @@ fn nobody_left_alone_says_a_bar_twice() {
     let s = song("page", page, shelf).unwrap_or_else(|e| panic!("{e}"));
     let (_, wrong) = said_twice_alone(&p, &s);
     assert!(wrong.unwrap().contains("bars 2 and 3"));
-    let (mut wrong, mut alone) = (Vec::new(), 0);
-    for n in 93_040..93_240 {
-        let (p, s) = played_in("dark", n);
-        let (bars, twice) = said_twice_alone(&p, &s);
-        alone += usize::from(bars > 0);
-        wrong.extend(twice.map(|w| format!("{n}: {w}")));
+    for world in ["dark", "witch"] {
+        let (mut wrong, mut alone) = (Vec::new(), 0);
+        for n in 93_040..93_240 {
+            let (p, s) = played_in(world, n);
+            let (bars, twice) = said_twice_alone(&p, &s);
+            alone += usize::from(bars > 0);
+            wrong.extend(twice.map(|w| format!("{n}: {w}")));
+        }
+        assert!(
+            wrong.is_empty() && alone >= 20,
+            "{world}, {alone} alone: {wrong:#?}"
+        );
     }
-    assert!(wrong.is_empty() && alone >= 20, "{alone} alone: {wrong:#?}");
+}
+
+/// The call of witch comes back three times at least, each time off a copy of the
+/// last copy; and the drums that burst out between strike twice as often a bar as
+/// those under it.
+#[test]
+fn witch_comes_back_worse_and_bursts_out_between() {
+    let mut wrong = Vec::new();
+    for n in 94_000..94_040 {
+        let (p, s) = played_in("witch", n);
+        let copies: Vec<usize> = (p.versions.iter())
+            .filter(|v| v.phrase == "worn-call")
+            .map(|v| v.text.matches("(dub ").count())
+            .collect();
+        let a_bar = |role: &str| {
+            let of: Vec<_> = sections(&s).into_iter().filter(|x| x.0 == role).collect();
+            let struck = (p.beats.iter())
+                .filter(|b| b.who == "drums" && matches!(b.what, Sound::Kick | Sound::Snare))
+                .filter(|b| of.iter().any(|x| (x.2 - 1e-6..x.3 - 1e-6).contains(&b.at)));
+            struck.count() as f64 / of.iter().map(|x| x.3 - x.2).sum::<f64>()
+        };
+        let (burst, under) = (a_bar("full"), a_bar("quiet"));
+        if copies.len() < 3 || copies.windows(2).any(|w| w[1] <= w[0]) || burst < 2.0 * under {
+            wrong.push(format!(
+                "{n}: copies {copies:?}, strokes {burst:.1} against {under:.1}"
+            ));
+        }
+    }
+    assert!(wrong.is_empty(), "{wrong:#?}");
 }
