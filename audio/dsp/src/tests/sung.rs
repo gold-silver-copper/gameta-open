@@ -3,7 +3,7 @@
 
 use super::*;
 use crate::measure::amp_db;
-use crate::sung::{Led, Manner};
+use crate::sung::{Led, Manner, Shade};
 use crate::*;
 
 const R: f32 = 44_100.0;
@@ -33,18 +33,21 @@ fn vowelled(vowel: Vowel, choir: Choir) -> Choir {
 /// through, as a page's `vowel` asks it.
 fn turned(choir: Choir, note: f32, seconds: f32) -> Vec<f32> {
     let mut singers = Singers::new(R, choir, 1);
-    let asked = (1.0, 0.0, 0.0, 1.0, 0.0);
+    let to = |vowel: f32| Shade {
+        vowel,
+        ..Shade::OWN
+    };
     singers.play_owned(
         Sing::Note,
         (hz(note), 0.7),
         ((seconds * R) as u64, 0),
         Some(1),
-        asked,
+        to(0.0),
         Led::OWN,
     );
     let half = (0.5 * seconds * R) as usize;
     let mut x = take(half, || singers.run());
-    singers.express_owner(1, 0.0, 1.0, 0.0, 1.0, 2.0);
+    singers.express_owner(1, to(2.0));
     x.extend(take(half, || singers.run()));
     x
 }
@@ -1409,7 +1412,7 @@ fn a_mans_strong_note_rings() {
 fn led(choir: Choir, sing: Sing, notes: &[f32], long: f32, led: Led) -> Vec<f32> {
     let mut singers = Singers::new(R, choir, 7);
     let hold = (long * R) as u64;
-    let own = (1.0, 0.0, 0.0, 1.0, -1.0);
+    let own = Shade::OWN;
     (notes.iter())
         .flat_map(|n| {
             singers.play_owned(sing, (hz(*n), 0.7), (hold, 0), Some(1), own, led);

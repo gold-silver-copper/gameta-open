@@ -94,8 +94,8 @@
 //! shut with the nose open), the folds as masses, the tract's walls
 //! giving, the head and the room.
 
-use crate::noise::White;
 use crate::held;
+use crate::noise::White;
 use crate::osc::sin_turns;
 use crate::tube::{self, C, own, pole};
 
@@ -456,6 +456,50 @@ impl Led {
     }
 }
 
+/// How a note is coloured while it is held.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Shade {
+    /// Semitones off the note.
+    pub pitch: f32,
+    pub gain: f32,
+    /// A tilt: -1 dark, 1 bright.
+    pub timbre: f32,
+    /// Times the singers' own depth.
+    pub vibrato: f32,
+    /// 0 to 3 through aah, oh, ooh and eeh, and between; under 0 the
+    /// choir's own.
+    pub vowel: f32,
+}
+
+impl Shade {
+    pub const OWN: Shade = Shade {
+        pitch: 0.0,
+        gain: 1.0,
+        timbre: 0.0,
+        vibrato: 1.0,
+        vowel: -1.0,
+    };
+
+    /// Within what a singer can do; what is no number is their own.
+    fn sound(self) -> Shade {
+        Shade {
+            pitch: held(self.pitch, -12.0, 12.0, 0.0),
+            gain: held(self.gain, 0.0, 16.0, 1.0),
+            timbre: held(self.timbre, -1.0, 1.0, 0.0),
+            vibrato: held(self.vibrato, 0.0, 4.0, 1.0),
+            vowel: held(self.vowel, -1.0, 3.0, -1.0),
+        }
+    }
+
+    /// Its pitch as a ratio.
+    fn push(self) -> f32 {
+        match self.pitch == 0.0 {
+            true => 1.0,
+            false => 2f32.powf(self.pitch / 12.0),
+        }
+    }
+}
+
 /// Who a singer is: drawn once from the seed, his part and his number, and
 /// the same for as long as he sings. The spreads are those of twenty singers
 /// measured (VocalSet) and of the parts of a choir (Cuesta and others 2018).
@@ -679,19 +723,16 @@ struct Singer {
     cut: bool,
     /// A note it was given this sample, to begin once all are given.
     next: Option<Asked>,
-    /// The note's own pitch (a ratio) and vibrato depth (times its own).
-    push: f32,
-    deep: f32,
     /// What is asked of him over his own ways; how much of his breath is
     /// heard past the folds (it goes there gently); how big his throat is.
     led: Led,
     air: f32,
     size: f32,
-    /// Per-note occurrence ownership and expression (linear gain, tilt
-    /// timbre, 1-pole tilt state, and last shaped vowel).
+    /// Whose note he sings, how it is coloured, its pitch as a ratio; the
+    /// tilt's state, and the vowel last shaped.
     owner: Option<u64>,
-    gain: f32,
-    timbre: f32,
+    shade: Shade,
+    push: f32,
     tilt_lp: f32,
     shaped: f32,
 }
@@ -736,8 +777,6 @@ impl Singer {
             odd: false,
             pulse: 1.0,
             pulses: White::new(1),
-            push: 1.0,
-            deep: 1.0,
             led: Led::OWN,
             air: 0.0,
             size: 1.0,
@@ -779,8 +818,8 @@ impl Singer {
             cut: true,
             next: None,
             owner: None,
-            gain: 1.0,
-            timbre: 0.0,
+            shade: Shade::OWN,
+            push: 1.0,
             tilt_lp: 0.0,
             shaped: -1.0,
         }
@@ -929,10 +968,11 @@ impl Singer {
         }
         self.vib = (self.vib + self.vib_rate * self.turning).fract();
         // (The drift: two slow turns of the singer's own, a few cents.)
-        let semitones =
-            self.depth * self.deep * sin_turns(self.vib) + 0.01 * self.who.off + self.drifted
-                - self.under
-                + self.led.unsteady * self.who.unrest * self.unrest;
+        let semitones = self.depth * self.shade.vibrato * sin_turns(self.vib)
+            + 0.01 * self.who.off
+            + self.drifted
+            - self.under
+            + self.led.unsteady * self.who.unrest * self.unrest;
         let hz = self.hz * self.push * (1.0 + 0.057_762 * semitones);
         self.phase += hz / inside;
         if self.phase >= 1.0 {
@@ -1105,11 +1145,7 @@ struct Asked {
     /// evening.
     level: f32,
     owner: Option<u64>,
-    gain: f32,
-    timbre: f32,
-    push: f32,
-    deep: f32,
-    shape: f32,
+    shade: Shade,
     led: Led,
 }
 
@@ -1244,24 +1280,13 @@ fn asks(s: &mut Singer, asked: &Asked, inside: f32) {
     (s.note, s.sing) = (asked.note, asked.sing);
     s.vowel = asked.vowel;
     s.owner = asked.owner;
-    s.gain = asked.gain;
-    s.timbre = asked.timbre;
-    if asked.owner.is_some() {
-        s.push = asked.push;
-        s.deep = asked.deep;
-        s.shaped = -1.0;
-        if asked.shape >= 0.0 {
-            shape_singer(s, inside, asked.shape);
-        }
-    }
+    (s.shade, s.push, s.shaped) = (asked.shade, asked.shade.push(), -1.0);
+    shape_singer(s, inside);
 }
 
-fn shape_singer(s: &mut Singer, inside: f32, vowel: f32) {
-    let vowel = if vowel.is_finite() {
-        vowel.clamp(-1.0, 3.0)
-    } else {
-        -1.0
-    };
+/// The singer's mouth sent to the vowel his note is shaded to.
+fn shape_singer(s: &mut Singer, inside: f32) {
+    let vowel = s.shade.vowel;
     if vowel.to_bits() == s.shaped.to_bits() {
         return;
     }
@@ -1547,28 +1572,20 @@ impl Singers {
     /// lasting `hold` samples, sung as `sing` says. Who sings it is
     /// settled with the other notes of this sample, as the next is run.
     pub fn play(&mut self, sing: Sing, hz: f32, vel: f32, hold: u64) {
-        self.play_owned(
-            sing,
-            (hz, vel),
-            (hold, 0),
-            None,
-            (1.0, 0.0, 0.0, 1.0, -1.0),
-            Led::OWN,
-        );
+        self.play_owned(sing, (hz, vel), (hold, 0), None, Shade::OWN, Led::OWN);
     }
 
     /// [`Singers::play`] held `hold` samples (or until
     /// [`Singers::let_go`]), entered `age` samples into it (0: from its
-    /// start), with a note occurrence owner and initial
-    /// expression `(gain, timbre, pitch_semitones, vibrato, vowel)`, and how
-    /// it is led ([`Led`]).
+    /// start), with a note occurrence owner, how it is
+    /// coloured ([`Shade`]) and how it is led ([`Led`]).
     pub fn play_owned(
         &mut self,
         sing: Sing,
         (hz, vel): (f32, f32),
         (hold, age): (u64, u64),
         owner: Option<u64>,
-        (gain, timbre, pitch_semi, vibrato, shape): (f32, f32, f32, f32, f32),
+        shade: Shade,
         led: Led,
     ) {
         let note = 69.0 + 12.0 * (hz / 440.0).log2();
@@ -1582,12 +1599,6 @@ impl Singers {
             _ => hold,
         }
         .max(1);
-        let p = if pitch_semi.is_finite() {
-            pitch_semi.clamp(-12.0, 12.0)
-        } else {
-            0.0
-        };
-        let push = if p == 0.0 { 1.0 } else { 2f32.powf(p / 12.0) };
         let asked = Asked {
             sing,
             note,
@@ -1603,27 +1614,7 @@ impl Singers {
             // notes). A note's loudness is that of those who sing it.
             level: choir.gain / (self.count as f32).sqrt() * (220.0 / hz).powf(0.8),
             owner,
-            gain: if gain.is_finite() {
-                gain.clamp(0.0, 16.0)
-            } else {
-                1.0
-            },
-            timbre: if timbre.is_finite() {
-                timbre.clamp(-1.0, 1.0)
-            } else {
-                0.0
-            },
-            push,
-            deep: if vibrato.is_finite() {
-                vibrato.clamp(0.0, 4.0)
-            } else {
-                1.0
-            },
-            shape: if shape.is_finite() {
-                shape.clamp(-1.0, 3.0)
-            } else {
-                -1.0
-            },
+            shade: shade.sound(),
             led: led.sound(),
         };
         if let Some(slot) = self.asked.get_mut(self.waiting) {
@@ -1667,51 +1658,12 @@ impl Singers {
         found
     }
 
-    /// Per-note expression for the singers owned by `owner`: pitch offset
-    /// in semitones, linear gain, tilt timbre, vibrato depth multiplier,
-    /// and vowel shape (-1..3).
-    pub fn express_owner(
-        &mut self,
-        owner: u64,
-        pitch_semi: f32,
-        gain: f32,
-        timbre: f32,
-        vibrato: f32,
-        vowel: f32,
-    ) {
-        let p = if pitch_semi.is_finite() {
-            pitch_semi.clamp(-12.0, 12.0)
-        } else {
-            0.0
-        };
-        let push = if p == 0.0 { 1.0 } else { 2f32.powf(p / 12.0) };
-        let gain = if gain.is_finite() {
-            gain.clamp(0.0, 16.0)
-        } else {
-            1.0
-        };
-        let timbre = if timbre.is_finite() {
-            timbre.clamp(-1.0, 1.0)
-        } else {
-            0.0
-        };
-        let deep = if vibrato.is_finite() {
-            vibrato.clamp(0.0, 4.0)
-        } else {
-            1.0
-        };
-        let shape = if vowel.is_finite() {
-            vowel.clamp(-1.0, 3.0)
-        } else {
-            -1.0
-        };
+    /// The singers owned by `owner` coloured as `shade` says.
+    pub fn express_owner(&mut self, owner: u64, shade: Shade) {
+        let shade = shade.sound();
         for a in self.asked.iter_mut().flatten() {
             if a.owner == Some(owner) {
-                a.push = push;
-                a.gain = gain;
-                a.timbre = timbre;
-                a.deep = deep;
-                a.shape = shape;
+                a.shade = shade;
             }
         }
         let inside = self.rate / self.over as f32;
@@ -1721,19 +1673,16 @@ impl Singers {
             if s.owner != Some(owner) {
                 continue;
             }
-            s.push = push;
-            s.gain = gain;
-            s.timbre = timbre;
-            s.deep = deep;
+            (s.shade, s.push) = (shade, shade.push());
             if looks {
-                shape_singer(s, inside, shape);
+                shape_singer(s, inside);
             }
         }
     }
 
-    /// Calls `f` for each distinct currently held owner and applies the
-    /// returned `(pitch_semi, gain, timbre, vibrato, vowel)`.
-    pub fn express_held(&mut self, mut f: impl FnMut(u64) -> (f32, f32, f32, f32, f32)) {
+    /// Calls `f` for each distinct currently held owner and colours his
+    /// note as it says.
+    pub fn express_held(&mut self, mut f: impl FnMut(u64) -> Shade) {
         for i in 0..self.singers.len() {
             let Some(owner) = self.singers.get(i).and_then(|s| s.owner) else {
                 continue;
@@ -1745,8 +1694,7 @@ impl Singers {
             {
                 continue;
             }
-            let (p, g, t, v, w) = f(owner);
-            self.express_owner(owner, p, g, t, v, w);
+            self.express_owner(owner, f(owner));
         }
     }
 
@@ -2097,10 +2045,10 @@ impl Singers {
             }
             let mut y = s.said.0 + (s.said.1 - s.said.0) * between;
             s.tilt_lp += tilt_a * (y - s.tilt_lp);
-            if s.timbre != 0.0 {
-                y = s.tilt_lp + (1.0 + s.timbre) * (y - s.tilt_lp);
+            if s.shade.timbre != 0.0 {
+                y = s.tilt_lp + (1.0 + s.shade.timbre) * (y - s.tilt_lp);
             }
-            out += y * s.gain;
+            out += y * s.shade.gain;
         }
         out
     }
@@ -2196,13 +2144,11 @@ crate::restore_fields!(Singer {
     cut,
     next,
     push,
-    deep,
     led,
     air,
     size,
     owner,
-    gain,
-    timbre,
+    shade,
     tilt_lp,
     shaped
 });
@@ -2213,5 +2159,6 @@ crate::restore_copy!(Part);
 crate::restore_copy!(Person);
 crate::restore_copy!(Manner);
 crate::restore_copy!(Led);
+crate::restore_copy!(Shade);
 crate::restore_copy!(Vowel);
 crate::restore_copy!(Sing);

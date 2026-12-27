@@ -68,12 +68,12 @@
 //! tubes of their own, a mute's walls as anything but still.
 
 use crate::filter::Biquad;
+use crate::held;
 use crate::modulate::Rock;
 use crate::noise::White;
 use crate::part::Part as _;
 use crate::ring::Ring;
 use crate::smooth::coef;
-use crate::held;
 use crate::tube::{self, Breath, C};
 
 /// Players (a mouth and a tube each) an instrument has: the notes it

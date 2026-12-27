@@ -31,7 +31,7 @@ use crate::song::{
     Activity, Class, Db, Node, Occurrence, Port, Prepare, Ratio, Run, Seconds, Semitones, Shape,
     What,
 };
-use dsp::sung::{Led, Manner, Part};
+use dsp::sung::{Led, Manner, Part, Shade};
 use dsp::{Choir, Restore, Sing, Vowel};
 
 /// A choir's row: its name, description and choir.
@@ -194,15 +194,15 @@ impl ChoirsNode {
     }
 }
 
-/// A sung note's pitch bend, linear gain, timbre tilt, vibrato multiplier,
-/// and vowel shape at frame `at`.
-fn shade(cx: &Run<'_>, occ: Occurrence, at: usize) -> (f32, f32, f32, f32, f32) {
-    let pitch = cx.note_value(occ, Choirs::PITCH).at(at);
-    let level = gain(cx.note_value(occ, Choirs::GAIN).at(at));
-    let timbre = cx.note_value(occ, Port::<Choirs, Ratio>::new(2)).at(at);
-    let vibrato = cx.note_value(occ, Choirs::VIBRATO).at(at);
-    let vowel = cx.note_value(occ, Choirs::VOWEL).at(at);
-    (pitch, level, timbre, vibrato, vowel)
+/// How a note is coloured at frame `at`.
+fn shade(cx: &Run<'_>, occ: Occurrence, at: usize) -> Shade {
+    Shade {
+        pitch: cx.note_value(occ, Choirs::PITCH).at(at),
+        gain: gain(cx.note_value(occ, Choirs::GAIN).at(at)),
+        timbre: cx.note_value(occ, Port::<Choirs, Ratio>::new(2)).at(at),
+        vibrato: cx.note_value(occ, Choirs::VIBRATO).at(at),
+        vowel: cx.note_value(occ, Choirs::VOWEL).at(at),
+    }
 }
 
 /// How a note's singers are led at frame `at`.
@@ -244,20 +244,17 @@ impl Node for ChoirsNode {
                             continue;
                         };
                         self.settled = false;
-                        let (pitch, level, timbre, vibrato, vowel) = shade(cx, e.occ, i);
                         self.singers.play_owned(
                             s.sing,
                             (dsp::hz(s.pitch), velocity),
                             (HELD, elapsed),
                             Some(e.occ.0),
-                            (level, timbre, pitch, vibrato, vowel),
+                            shade(cx, e.occ, i),
                             led(cx, e.occ, i),
                         );
                     }
                     What::Off => {
-                        let (pitch, level, timbre, vibrato, vowel) = shade(cx, e.occ, i);
-                        self.singers
-                            .express_owner(e.occ.0, pitch, level, timbre, vibrato, vowel);
+                        self.singers.express_owner(e.occ.0, shade(cx, e.occ, i));
                         self.singers.release_note(e.occ.0);
                     }
                     What::Onset { .. } => {}
