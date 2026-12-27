@@ -18,7 +18,7 @@
   (players
     (drums tight-kit (level 12) (room -16))
     (sub long-808 (level 2))
-    (wub wobble (level 9) (cut 80))
+    (wub wobble (level 4) (cut 80))
     (growl tearout-bass (level 7) (cut 100) (room -22))
     (lead cello (level 3) (room -8) (echo -13))
     (held dark-pads (level -4) (room -7))

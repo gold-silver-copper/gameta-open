@@ -6,6 +6,7 @@
 ; guitar plays what the first no longer does, and the two of them are the
 ; whole riff again.
 (use "breaking")
+(use "seams")
 (use "rewriting")
 (op a-tempo () here (pick (between 84 104) (between 112 132)))
 (op a-key () here '(key ,(pick 'd 'eb 'c# 'e) ,(pick 'phrygian 'minor 'phrygian 'hijaz)))
@@ -82,6 +83,35 @@
         '(s (section 4 open ,(about 0.33) (over way) (guitars (far (loop wall))) (lead (loop (far (free theme))))))
         '(s (section 4 open ,(about 0.67) (over way) (drums stomp) (guitars (loop wall)) (bass (loop deep))))
         '(s (section 4 open ,(about 0.3) (over way) (keys (loop figure)) (lead (loop (free theme)))) ,@(if quick '(s climb) '(s)))))
+; ---- From one scene to the next ----
+; They choke, and slam. The band comes to a loud scene by its own riff, broken
+; off sooner and sooner, or it swells into the first of it; it leaves by one
+; blow that rings under whatever is next. Hand and feet are one there too: what
+; the guitars do before a line, or over it, the drums do. (`twin` is named with
+; them: after a breakdown the two guitars have the riff between them.)
+; What a scene's riff has come to is heard first, and may be heard in its last
+; bar alone: out of a loud one only a beat is taken from it, and nothing where it
+; goes on softly, whose own end may be taken. The riff is said whole
+; the first time it is said, so nobody stops then. It is early for half a bar at
+; the least: three even strokes on a last beat are any countdown. Where it has gone
+; on softly nobody swells in; and where the sub goes on, the bass does.
+(op void-seams (riff-first) here '(ways
+  (r near any (w (stop-short 1 lead)) (w (already 2 drums guitars twin bass sub)) (w (closing-in 4 drums guitars twin bass sub)) (w (stop-short 2 lead)) (w (leans 2 2 held)) (w (stays-on 2 keys)) (w (hinge 2 keys)) (w (swells 4 held)))
+  (r missing finale (w (leans 2 2 held)) (w (closing-in 4 drums guitars twin bass sub) (stop-short 1/2 lead)) (w (already 2 drums guitars twin bass sub)) (w (swells 4 drums guitars twin bass sub)) (w (upbeat 2 lead)) (w (stop-short 1)))
+  (r ruin finale (w (upbeat 2 lead) (stop-short 1 lead)) (w (leans 2 2 held) (stop-short 1/2 lead held)) (w (swells 4 keys held)) (w (stop-short 2)))
+  (r peak finale (w (leans 2 2 held) (stop-short 1/2 lead held)) (w (stop-short 1 lead)) (w (leaves-early 4 bass sub) (stop-short 1/2 lead)) (w (stop-short 1/2 lead)) (w (swells 4 keys held)) (w (upbeat 2 lead)))
+  (r any finale (w (stop-short 1 lead)) (w (leans 2 2 held) (stop-short 1/2 lead held)) (w (closing-in 4 drums guitars twin bass sub) (stop-short 1/2 lead)) (w (already 2 drums guitars twin bass sub)) (w (swells 4 drums guitars twin bass sub)) (w (stop-short 2 lead)) (w (leaves-early 4 bass sub)) (w (goes-ahead 2 drums guitars twin bass sub)))
+  (r ruin any (w (swells 4 held)) (w (upbeat 2 lead) (stop-short 1 lead)) (w (swells 4 keys)) (w (leans 2 2 held)) (w (stop-short 1)) (w (stop-short 2)) (w (lands 4 drums guitars bass sub)))
+  (r any leaving (w (lands 8 drums guitars bass sub) (hinge 4 twin)) (w (leaves-early 4 bass sub) (lands 4 drums guitars twin)) (w (stop-short 1/2 lead) (lands 4 drums guitars twin bass sub)) (w (hinge 2 twin keys) (lands 4 drums guitars bass sub)) (w (stop-short 1 lead)) (w (leans 2 2 held)) (w (stays-on 4 keys)))
+  (r peak ruin (w (stop-short 1 lead)) (w (leaves-early 4 bass sub)) (w (hinge 2 lead)) (w (hinge 2 held)) (w (lands 4 keys held)))
+  (r any ruin (w (hinge 2 lead)) (w (stop-short 1 lead)) (w (already 2 drums guitars twin bass sub)) (w (swells 4 drums guitars twin bass sub)) (w (closing-in 4 drums guitars twin bass sub)) (w (stays-on 2 keys held)) (w (stop-short 2 lead)))
+  (r any climb (w (hinge 2 lead) (stays-on 4 keys sub)) (w (swells 4 drums)) (w (stays-on 4 keys sub)) (w (stop-short 1 lead)))
+  (r climb any (w (stop-short 1)) (w (upbeat 2 lead) (already 2 bass sub)) (w (already 4 bass sub)) (w (swells 4 bass sub)) (w (closing-in 4 bass sub)) (w (stop-short 2)))
+  ,@(if riff-first '(l (r opening any (w (already 4 drums bass sub)) (w (already 4 drums)) (w (upbeat 2 lead) (already 4 sub)))) '(l))
+  (r peak peak (w (stop-short 1/2 lead)) (w (stop-short 1 lead)) (w (leaves-early 4 bass sub)) (w (swells 4 held keys)) (w (leans 2 2 held)))
+  (r any peak (w (leaves-early 4 sub)) (w (stop-short 1 lead)) (w (swells 4 drums guitars twin bass sub)) (w (closing-in 4 drums guitars twin bass sub)) (w (already 2 drums guitars twin bass sub)) (w (upbeat 2 lead) (already 2 drums guitars twin bass sub)) (w (stop-short 2 lead)) (w (leans 2 2 held)) (w (goes-ahead 2 drums guitars twin bass sub)))
+  (r any air (w (lands 4 drums guitars twin)) (w (stays-on 2 drums guitars twin)) (w (leaves-early 4 bass sub) (lands 4 drums guitars twin)) (w (stop-short 1 lead)) (w (stop-short 1/2 lead) (lands 8 drums guitars twin)) (w (swells 4 held keys) (lands 4 drums guitars twin)) (w (upbeat 2 lead)))
+  (r any any (w (lands 4 drums guitars twin bass sub)) (w (leaves-early 4 bass sub) (lands 4 drums)) (w (swells 4 held keys) (lands 4 drums guitars twin bass sub)) (w (hinge 2 lead)) (w (stays-on 2 drums guitars twin)) (w (already 4 keys)))))
 ; How it is left: the riff once more, its end turned to where the song is at
 ; home, and one blow there.
 ; (Or by nobody but who sings: `motif-is` is the tune of the song that asks.)
@@ -156,11 +186,12 @@
   (let goes (with-rests (void-ways figure said way-out quick) '(hard peak ruin) (if (< bpm 100) 1 2) (pick 'air 'near)))
   ; (The close that is the homecoming has all of the riff before its last blow.)
   (let long (if (= meter 1) 8 (if (odd-fours goes '(fours climb near missing feet-alone ,@(if (= air-long 4) '(f air) '(f)))) (if (= figure 4) 12 4) 8)))
-  '(page
+  (seamed '(page
     ; void: a riff that is broken, and what was missing
     ,@(in-its-octave who '(p
     (use "rewriting")
     (use "forms")
+    (use "seams")
     (use "breaking")
     (phrase motif ,motif-is)
     (phrase theme motif)
@@ -178,7 +209,7 @@
     (phrase drone (roots (pulse ,(pick "X-----------X-X-|X-------X-------" "X---------------|......X---------" "X---------X-----|X---------------") (low (low (low way))))))
     (phrase figure ,(pick '(arp 1/2 way) '(arp 1 way) '(pulse "x--x--x---x-----" way) '(phase 5 16 0 way)))
     (phrase peak (section 8 full ,(about 0.84) (over way) (drums stomp) (guitars (loop wall)) (bass (loop deep)) (sub (loop deep)) (lead (loop (free theme))) (at 5 (rewrite riff rule))))
-    (phrase air (section ,air-long still ,(about 0.3) (over way) (sub (loop drone)) (held (loop (low way))) (lead (loop (far (free theme)))) ,@(maybe (keys (loop figure))) ,@(thall-edge held)))
+    (phrase air (section ,air-long still ,(about 0.3) (over way) (sub (loop drone)) (held (loop (low way))) (lead (loop (far (free theme)))) ,@(maybe (keys (loop figure)))))
     ,@(if (said-in goes 'near) '(p (phrase near (section 4 quiet ,(about 0.45) (over way) (guitars (loud -3 (loop wall))) (keys (loop figure)) (lead (loop (far (free theme))))))) '(p))
     ,@(if (said-in goes 'climb) '(p (phrase run-up (grid (tom3 ,(pick "X-------X-------|X---X---X---X---|X---X---X---X---|X-X-X-X-X-X-XXXX" "X---------------|X-------X-------|X---X---X---X---|X-X-X-X-XXXXXXXX")) (tom2 "----------------|--------------X-|--X-----------X-|---X---X---X----")))) '(p))
     ,@(if (said-in goes 'missing) '(p (phrase missing (section 4 quiet ,(about 0.4) (over way) (twin (loop wall-two)) (held (loop (low way)))))) '(p))
@@ -204,4 +235,5 @@
         (held ,(hire 'viola 'dark-pads 'pipe-pad 'darkpad 'pad 'cello) (level ,(between -14 -10)) (room -6))
         (keys ,(hire 'clean 'grand 'tonewheels 'clean-keys 'epiano) (level ,(between -7 -4)) (pan ,(pick 0.18 -0.18)) (room -7)))
       ,@goes
-      ,(if (= figure 4) (void-home-close long way) (void-close long way)))))))
+      ,(if (= figure 4) (void-home-close long way) (void-close long way))))))
+    (void-seams (if (line-from (nth goes 1) 'guitars 1) 1 0))))

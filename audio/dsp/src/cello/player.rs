@@ -27,7 +27,7 @@
 //! wander, and every finger lands a few cents from true.
 
 use super::string::{STOPS, Stop};
-use super::{Bow, Cello, Feel, Hand, STRINGS, Size};
+use super::{Bow, Cello, Feel, Hand, Playing, STRINGS, Size};
 use crate::noise::White;
 
 /// A note as the score has it.
@@ -86,6 +86,15 @@ pub struct Turns {
     pub vibrato: Vec<(f64, f32)>,
     /// How much of a heavy mute is on the bridge (0 none, 1 all of it).
     pub mute: Vec<(f64, f32)>,
+    /// How fast the finger rocks, and how far the hands drift (1 their own).
+    pub rock: Vec<(f64, f32)>,
+    pub unsteady: Vec<(f64, f32)>,
+    /// How a note begins: -1 let in softly, 1 bitten as hard as it goes.
+    pub attack: Vec<(f64, f32)>,
+    /// How old the strings are: -1 new, 1 dead ([`Cello::age`]).
+    pub age: Vec<(f64, f32)>,
+    /// The body against the size's own ([`Size::built`]), the same all through.
+    pub body: [f32; 3],
 }
 
 /// Where a line is at `t`; `own` if there is none.
@@ -343,8 +352,11 @@ struct Rocked {
 #[derive(Clone)]
 pub struct Cellist {
     cello: Cello,
-    /// How fast this player's hand rocks a held note (a second).
-    rock: f32,
+    /// How fast this player's hand rocks a held note, times the size's own;
+    /// how far the hands drift, likewise; and the strings' age.
+    rock: Track,
+    unsteady: Track,
+    age: Track,
     speed: Track,
     force: Track,
     place: Track,
@@ -605,7 +617,7 @@ impl Cellist {
     }
 
     /// The whole part planned, with what is to be turned while playing it.
-    fn planned(
+    pub fn planned(
         size: &Size,
         rate: f32,
         seed: u32,
@@ -613,6 +625,7 @@ impl Cellist {
         ear: &Ear,
         turns: &Turns,
     ) -> Cellist {
+        let (own, size) = (size, &size.built(turns.body));
         let how = size.player;
         let open: [f32; STRINGS] = std::array::from_fn(|s| size.midi(s));
         let mut cello = Cello::of(size, rate, seed);
@@ -621,6 +634,17 @@ impl Cellist {
         }
         let rate = cello.rate();
         let lies = fingering_of(size, asks);
+        if turns.body != [0.0; 3] {
+            let mut notes: Vec<(usize, f32, f64)> = Vec::new();
+            for (a, l) in asks.iter().zip(&lies) {
+                let (s, hz) = (usize::from(l.string), crate::hz(a.pitch));
+                match notes.iter_mut().find(|n| (n.0, n.1) == (s, hz)) {
+                    Some(n) => n.2 += a.len,
+                    None => notes.push((s, hz, a.len)),
+                }
+            }
+            cello.as_loud_as(&Cello::of(own, rate, seed), &notes);
+        }
         let mut hands = White::new(seed ^ 0x51ed_270b);
         let mut speed = Track::new(0.0);
         let mut force = Track::new(0.0);
@@ -731,11 +755,13 @@ impl Cellist {
                 // done with the bow.)
                 let mut begins = 0.12;
                 if k == 0 {
-                    let bite = press * (how.bite + 0.3 * a.accent);
+                    // (Let in, a note takes twice as long; bitten, half.)
+                    let attack = turned(&turns.attack, a.at, 0.0);
+                    let bite = press * (how.bite + 0.3 * a.accent) * 1.4f32.powf(attack);
                     // (A bow that gathers speed more slowly presses less as it
                     // starts: a clean start asks for a weight that goes with
                     // the bow's acceleration, Guettler's wedge.)
-                    let gathers = f64::from(how.gathers(a.len as f32, a.accent));
+                    let gathers = f64::from(how.gathers(a.len as f32, a.accent) * 2f32.powf(-attack));
                     // (And never less than catches the string: under half a
                     // plain bow's weight it starts letting go twice a
                     // period, and goes on so for as long as it is drawn.
@@ -974,7 +1000,15 @@ impl Cellist {
             track.ready();
             track
         };
-        let (shake, mute) = (along_line(&turns.vibrato, 1.0), along_line(&turns.mute, 0.0));
+        let [shake, mute, rock, unsteady, age] = [
+            (&turns.vibrato, 1.0),
+            (&turns.mute, 0.0),
+            (&turns.rock, 1.0),
+            (&turns.unsteady, 1.0),
+            (&turns.age, 0.0),
+        ]
+        .map(|(line, own)| along_line(line, own));
+        cello.age(turned(&turns.age, 0.0, 0.0));
         cello.mute(turned(&turns.mute, 0.0, 0.0));
         for s in slots.iter_mut().flatten() {
             s.at.ready();
@@ -984,7 +1018,9 @@ impl Cellist {
         let ends = asks.iter().map(|a| a.at + a.len).fold(0.0, f64::max);
         Cellist {
             cello,
-            rock: how.rock,
+            rock,
+            unsteady,
+            age,
             speed,
             force,
             place,
@@ -1042,6 +1078,7 @@ impl Cellist {
             ..Bow::UP
         };
         self.cello.mute(self.mute.at(t));
+        self.cello.age(self.age.at(t));
         while self.notes.get(self.note + 1).is_some_and(|n| n.0 <= t) {
             self.note += 1;
         }
@@ -1099,7 +1136,8 @@ impl Cellist {
         let t = (self.frame as f64 + 0.5) / f64::from(rate);
         self.frame += 2;
         let [w_speed, w_force, w_place, w_rock] = &mut self.wander;
-        let by = self.cello.size().player.wander;
+        let Playing { wander, rock: rocks, .. } = self.cello.size().player;
+        let by = wander * self.unsteady.at(t);
         let wander = (by * WANDER.0, by * WANDER.1, by * WANDER.2);
         let bow = Bow {
             speed: self.speed.at(t) * (1.0 + wander.0 * w_speed.step()),
@@ -1112,7 +1150,7 @@ impl Cellist {
         let _ = (w_speed.step(), w_force.step(), w_place.step());
         let wr = w_rock.step();
         let _ = w_rock.step();
-        self.phase += 2.0 * self.rock * (1.0 + 0.06 * wr) / rate;
+        self.phase += 2.0 * rocks * self.rock.at(t) * (1.0 + 0.06 * wr) / rate;
         self.phase -= self.phase.floor();
         while self.rocked.get(self.rocking).is_some_and(|r| r.to <= t) {
             self.rocking += 1;
@@ -1120,6 +1158,7 @@ impl Cellist {
         let shake = self.shake.at(t);
         if self.frame % MUTES < 3 {
             self.cello.mute(self.mute.at(t));
+            self.cello.age(self.age.at(t));
         }
         let rock = self.rocked.get(self.rocking).copied().filter(|r| r.from <= t);
         let mut hand = Hand::OFF;
@@ -1160,7 +1199,8 @@ impl Cellist {
         let t = self.frame as f64 / f64::from(rate);
         self.frame += 1;
         let [w_speed, w_force, w_place, w_rock] = &mut self.wander;
-        let by = self.cello.size().player.wander;
+        let Playing { wander, rock: rocks, .. } = self.cello.size().player;
+        let by = wander * self.unsteady.at(t);
         let wander = (by * WANDER.0, by * WANDER.1, by * WANDER.2);
         let bow = Bow {
             speed: self.speed.at(t) * (1.0 + wander.0 * w_speed.step()),
@@ -1171,7 +1211,7 @@ impl Cellist {
             ..Bow::UP
         };
         // The hand's rocking: one hand, so one phase, a little unsteady.
-        self.phase += self.rock * (1.0 + 0.06 * w_rock.step()) / rate;
+        self.phase += rocks * self.rock.at(t) * (1.0 + 0.06 * w_rock.step()) / rate;
         self.phase -= self.phase.floor();
         while self.rocked.get(self.rocking).is_some_and(|r| r.to <= t) {
             self.rocking += 1;
@@ -1179,6 +1219,7 @@ impl Cellist {
         let shake = self.shake.at(t);
         if self.frame % MUTES < 3 {
             self.cello.mute(self.mute.at(t));
+            self.cello.age(self.age.at(t));
         }
         let rock = self.rocked.get(self.rocking).copied().filter(|r| r.from <= t);
         let mut hand = Hand::OFF;
@@ -1245,6 +1286,9 @@ impl crate::Restore for Cellist {
         self.flat.restore(&made.flat);
         self.shake.restore(&made.shake);
         self.mute.restore(&made.mute);
+        self.rock.restore(&made.rock);
+        self.unsteady.restore(&made.unsteady);
+        self.age.restore(&made.age);
         for (a, b) in self.slots.iter_mut().zip(&made.slots) {
             a.restore(b);
         }
