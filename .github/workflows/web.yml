@@ -14,11 +14,11 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: actions/checkout@v7
-        with: { ref: 2eb5265174068f2b627b58df61b802abac9732df, path: M }
+        with: { ref: 2f2ff1b94536b8d6bc46946dc0d48a4f56231d19, path: M }
       - uses: actions/checkout@v7
-        with: { ref: 6f5c1d96d9a55f513f511e408acf2616a3ac6d5c, path: G }
+        with: { ref: 0ee936930e7e0c9c2aa461b63912d0253f53e58d, path: G }
       - uses: actions/checkout@v7
-        with: { ref: 3d06be1e4a04ee369f6d111f420eb3a62b4ea6bf, path: D }
+        with: { ref: 78d2e95c6caf1a5bc0dfa2fda225f1a64b3377bf, path: D }
       - run: sudo apt-get update -qq && sudo apt-get install -y -qq libasound2-dev libudev-dev pkg-config xvfb pulseaudio pulseaudio-utils imagemagick libgl1-mesa-dri libegl1 > /dev/null
       - uses: dtolnay/rust-toolchain@stable
         with: { targets: wasm32-unknown-unknown }
@@ -26,14 +26,3 @@ jobs:
         run: bash bench/arms.sh
       - uses: actions/upload-artifact@v4
         with: { name: part1, path: out/ }
-      - name: The pages
-        run: |
-          rm -rf tn tw-*; for s in M G; do (cd $s; git checkout -q .; web/build.sh vau > /dev/null); mkdir -p site/$s; cp -r $s/dist/vau site/$s/
-            (cd $s; RUSTFLAGS="-C target-feature=+simd128" web/build.sh vau > /dev/null); mkdir -p site/${s}lanes; cp -r $s/dist/vau site/${s}lanes/; done; ls -l site/*/vau/game_bg.wasm
-          printf '%s\n' black-metal:1 baroque:1 > browser.txt; python3 -c "import json;[print(json.dumps({'song':s.strip(),'ms':[0]*50})) for s in open('browser.txt')]" > cost-B.jsonl
-      - run: bash bench/run.sh
-      - if: always()
-        run: mkdir -p out; true
-      - if: always()
-        uses: actions/upload-artifact@v4
-        with: { name: cost, path: out/ }
