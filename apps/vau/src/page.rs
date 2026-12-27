@@ -568,6 +568,10 @@ impl Page {
         } else {
             (Vec::new(), vec![None; line_count])
         };
+        for lit in lead_into_lines(&phrases, &chars, &lits) {
+            let at = lits.partition_point(|l| l.from <= lit.from);
+            lits.insert(at, lit);
+        }
         let phrase_widest = phrases
             .iter()
             .flat_map(|p| p.versions.iter())
@@ -2337,16 +2341,70 @@ fn carry_lits(phrase: &mut Phrase) {
     }
 }
 
+/// The scene that comes after the seam `lit` stands on, if it does on one.
+fn seam_into(page: &[Vec<char>], lit: &Lit) -> Option<String> {
+    let line = page.get(lit.start.line as usize)?;
+    let said: String = line.iter().skip(lit.start.col as usize).collect();
+    let mut words = said.split_whitespace();
+    let seam = words.next() == Some("(seam");
+    words.nth(1).filter(|_| seam).map(str::to_owned)
+}
+
+/// The same ([`lead_in`]) of a scene that is never written over, and so is no phrase
+/// that lives but lines of the page: who is lit there besides.
+fn lead_into_lines(phrases: &[Phrase], page: &[Vec<char>], lits: &[Lit]) -> Vec<Lit> {
+    let head = |line: &Vec<char>| -> Option<String> {
+        let said: String = line.iter().collect();
+        let mut words = said.split_whitespace();
+        (words.next() == Some("(phrase")).then(|| words.next().map(str::to_owned))?
+    };
+    let heads: Vec<(usize, String)> = (page.iter().enumerate())
+        .filter_map(|(l, line)| Some((l, head(line)?)))
+        .collect();
+    let lives = |l: usize| {
+        let on = |(a, b): (u32, u32)| (a as usize..=b as usize).contains(&l);
+        phrases.iter().any(|p| p.page_span.is_some_and(on))
+    };
+    let mut out = Vec::new();
+    for lit in lits.iter().filter(|l| l.ink.is_some()) {
+        let Some(coming) = seam_into(page, lit) else {
+            continue;
+        };
+        let Some(at) = heads.iter().position(|h| h.1 == coming) else {
+            continue;
+        };
+        let Some(&(first, _)) = heads.get(at).filter(|h| !lives(h.0)) else {
+            continue;
+        };
+        let next = heads.get(at + 1).map_or(page.len(), |h| h.0);
+        let here = |l: &&Lit| (first..next).contains(&(l.start.line as usize)) && l.ink == lit.ink;
+        let far = |l: &&Lit| (l.from - lit.to).abs();
+        let own = lits.iter().filter(here);
+        let own = own.min_by(|a, b| far(a).total_cmp(&far(b)).then(b.depth.cmp(&a.depth)));
+        let (start, end, depth) = own.map_or_else(
+            || {
+                let line = first as u32;
+                let end = page.get(first).map_or(0, |l| l.len().saturating_sub(1)) as u32;
+                (Pos { line, col: 0 }, Pos { line, col: end }, 1)
+            },
+            |l| (l.start, l.end, l.depth),
+        );
+        out.push(Lit {
+            start,
+            end,
+            depth,
+            ..lit.clone()
+        });
+    }
+    out
+}
+
 /// Who plays out of a seam, `(seam climb drop (upbeat 2 lead))`, leads into the
 /// scene that comes, or rings on into it: they are lit there too, where they will
 /// begin, or at its head if they have no line in it (yet, or any more).
 fn lead_in(phrases: &mut [Phrase], page: &[Vec<char>], lits: &[Lit]) {
     for lit in lits.iter().filter(|l| l.ink.is_some()) {
-        let line = page.get(lit.start.line as usize).into_iter().flatten();
-        let said: String = line.skip(lit.start.col as usize).collect();
-        let mut words = said.split_whitespace();
-        let (Some("(seam"), Some(_), Some(coming)) = (words.next(), words.next(), words.next())
-        else {
+        let Some(coming) = seam_into(page, lit) else {
             continue;
         };
         let called = |p: &&mut Phrase| {
@@ -2354,7 +2412,7 @@ fn lead_in(phrases: &mut [Phrase], page: &[Vec<char>], lits: &[Lit]) {
             let head = p.versions.iter().find_map(|v| v.rows.first());
             let head: String = head.into_iter().flatten().collect();
             let mut words = head.split_whitespace();
-            words.next() == Some("(phrase") && words.next() == Some(coming)
+            words.next() == Some("(phrase") && words.next() == Some(&coming)
         };
         let Some(scene) = phrases.iter_mut().find(called) else {
             continue;
