@@ -51,6 +51,10 @@ pub trait Player: Send + Sync {
     fn name(&self) -> &'static str;
     fn role(&self) -> Role;
     fn polyphony(&self) -> Option<usize>;
+    /// The lowest and the highest note it plays, where it plays notes.
+    fn compass(&self) -> Option<(f32, f32)> {
+        None
+    }
     /// The colour chair can contain both pitched parts and noise sweeps.
     fn accepts(&self, music: &Line) -> bool {
         !matches!(music, Line::Sweeps(_))
@@ -86,6 +90,13 @@ impl Band {
             strip,
         });
         self
+    }
+
+    /// The lowest and the highest whole note of who sits in this chair.
+    pub fn compass(&self, role: Role) -> Option<(f32, f32)> {
+        let seat = self.seats.iter().find(|s| s.player.role() == role)?;
+        let (lo, hi) = seat.player.compass()?;
+        Some((lo.ceil(), hi.floor()))
     }
 
     /// Perform a new arrangement with this band's own desk and routing.

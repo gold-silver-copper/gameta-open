@@ -148,6 +148,11 @@ impl Player for CelloPlayer {
         Some(1)
     }
 
+    /// Where a song puts it: it reaches further.
+    fn compass(&self) -> Option<(f32, f32)> {
+        Some(self.preset.sings())
+    }
+
     fn perform(&self, music: &Line, plan: &Plan, out: Out) -> Result<(Part, Report), Refused> {
         let mut report = Report::default();
         let voice = match music {
