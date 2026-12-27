@@ -200,21 +200,23 @@
   (if (< 150 (* bar-secs (+ bars 4))) 4 (if (< (* bar-secs bars) 104) 8 (pick 4 8))))
 ; ---- From one scene to the next ----
 ; The bows never stop. Everything else is taken from over them a beat before the
-; line, or left lying on it: the bell and a chord ring on, the kick is alone for a
-; bar, the break falls in on itself.
+; line, or left lying on it: a chord rings on, the kick is alone for a bar, the
+; break falls in on itself. (The bell is silent in the last bar of a scene, and
+; where nobody drums there is nothing to stop.)
 ; (The break is said whole the first time, in the `quiet` scene, and the last: what
 ; there is before those lines is none of a seam's.)
 (op dark-seams () here '(ways
-  (r any close (w (lands 8 drums kick bass)) (w (stays-on 2 drums kick bass)) (w (hinge 2 toll)))
+  (r any close (w (lands 8 drums kick bass)) (w (stays-on 2 drums kick bass)) (w (leaves-early 4 bass)))
+  (r (open still) last (w (closing-in 4 drums)) (w (already 4 kick)) (w (swells 4 drums bass)) (w (already 2 drums kick)))
   (r any last (w (closing-in 4 drums) (stop-short 1/2 bows upper lead)) (w (stop-short 1 bows upper lead)) (w (already 4 kick)) (w (swells 4 drums bass)) (w (already 2 drums kick)))
-  (r quiet still (w (lands 8 drums kick bass)) (w (lands 4 drums bass)) (w (leaves-early 4 kick bass) (lands 4 drums)) (w (stays-on 2 drums)) (w (hinge 2 toll)))
-  (r quiet full (w (leaves-early 4 kick bass)) (w (already 4 kick)) (w (upbeat 2 lead)) (w (swells 4 kick bass)) (w (hinge 2 toll)))
-  (r quiet any (w (leaves-early 4 kick bass)) (w (lands 4 drums kick)) (w (hinge 2 toll)) (w (upbeat 2 lead)) (w (already 4 kick)))
-  (r still any (w (closing-in 4 drums)) (w (swells 4 drums bass)) (w (already 2 drums)) (w (stop-short 1 bows upper)) (w (already 4 kick bass)))
-  (r any still (w (lands 8 drums kick bass)) (w (stop-short 1 bows upper lead)) (w (leaves-early 4 kick bass) (lands 4 drums)) (w (stays-on 2 drums)) (w (hinge 2 toll)))
+  (r (open still) any (w (closing-in 4 drums)) (w (swells 4 drums bass)) (w (already 2 drums)) (w (upbeat 2 lead)) (w (already 4 kick bass)))
+  (r quiet still (w (lands 8 drums kick bass)) (w (leaves-early 4 bass)) (w (leaves-early 4 kick bass) (lands 4 drums)) (w (stays-on 2 drums)))
+  (r quiet full (w (leaves-early 4 kick bass)) (w (already 4 kick)) (w (upbeat 2 lead)) (w (swells 4 kick bass)))
+  (r quiet any (w (leaves-early 4 kick bass)) (w (lands 4 drums kick)) (w (upbeat 2 lead)) (w (already 4 kick)))
+  (r any still (w (lands 8 drums kick bass)) (w (stop-short 1 bows upper lead)) (w (leaves-early 4 kick bass) (lands 4 drums)) (w (stays-on 2 drums)))
   (r full full (w (stop-short 1 bows upper lead)) (w (leaves-early 4 bass)) (w (closing-in 2 drums)) (w (stop-short 1/2 bows upper)))
   (r any full (w (closing-in 4 drums)) (w (already 4 kick)) (w (stop-short 1 bows upper lead)) (w (swells 4 kick bass)) (w (already 2 drums)))
-  (r any any (w (leaves-early 4 kick bass)) (w (lands 4 drums kick)) (w (hinge 2 toll)) (w (upbeat 2 lead)) (w (stop-short 1/2 bows upper)))))
+  (r any any (w (leaves-early 4 kick bass)) (w (lands 4 drums kick)) (w (stop-short 1 bows upper lead)) (w (upbeat 2 lead)) (w (stop-short 1/2 bows upper)))))
 (op whole-song () here
   (let bpm (a-tempo))
   (let the-tune (dark-tune))
