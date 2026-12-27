@@ -465,6 +465,16 @@ fn under(chords: &[Chord], t: Q) -> Option<Chord> {
 /// No root is sought under this: a bass guitar goes no lower.
 const LOW: f32 = 25.0;
 
+/// The nearest of these to where somebody `was`, and not under that.
+fn seated(was: f32, tones: u16) -> f32 {
+    let there = nearest(was, tones, None);
+    if there < LOW && there < was {
+        there + 12.0
+    } else {
+        there
+    }
+}
+
 /// The lowest `who` strikes nearest the line in what is `across` it: first in the
 /// scene to come (or, `last`, last in the one that was).
 fn across_it(across: &Music, who: Option<&Rc<str>>, last: bool) -> Option<f32> {
@@ -527,8 +537,7 @@ fn stand(
             };
             let from = line.plus(e.at)?;
             if let (Pull::Of(k), Some(c)) = (e.pull, under(&ground.chords, from)) {
-                let root = nearest(place.unwrap_or(*pitch), 1 << c.root, None);
-                let root = if root < LOW { root + 12.0 } else { root };
+                let root = seated(place.unwrap_or(*pitch), 1 << c.root);
                 // (A fifth that is not whole is no power chord.)
                 let whole = c.has_class(c.root + 7);
                 *pitch = root
@@ -682,7 +691,7 @@ fn hold(
         } = &mut next.what
         {
             let there = if many == 0 { 1 << c.root } else { c.tones };
-            *pitch = nearest(*pitch, there, None);
+            *pitch = seated(*pitch, there);
             (*joined, *accent, *bend, *marks) = (touches, false, 0.0, None);
         }
         next.at = line;

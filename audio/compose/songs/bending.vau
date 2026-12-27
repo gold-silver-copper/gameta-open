@@ -146,9 +146,11 @@
 ; Ways over a seam (songs/seams.vau) in which one voice is alone: everybody else
 ; has stopped, but for whoever has the tune. It says the end of what it will play
 ; there, or sings into it. Of two who can ask it is the one who does not begin
-; there: who asks waits for the answer.
+; there: who asks waits for the answer. (One alone is not asked what it says.)
 (op asks ('old 'new beats '...who) here
-  (left-alone 'already old new beats '(who ,(who-waits new (those-in new who 1 here) 1 here)) here))
+  (let those (those-in new who 1 here))
+  (if (count those)
+    (left-alone 'already old new beats '(who ,(if (= (count those) 1) (nth those 1) (who-waits new those 1 here))) here) '(par)))
 (op who-waits (new those k there) here
   (if (< (count those) k) (nth those 1)
     (if (waits-there (line-of new (nth those k) there) there) (nth those k) (who-waits new those (+ k 1) there))))
