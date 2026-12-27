@@ -480,6 +480,10 @@ pub fn lines(p: &Player, events: &[Event], own: &[Event]) -> Result<Vec<Turned>,
                 there_are(p.instrument)
             )));
         };
+        // (As the player has it, where that moves by itself: it goes on moving.)
+        if to.is_none() && p.sounds.iter().any(|s| s.0 == knob.word) {
+            continue;
+        }
         let own = p.own(knob);
         let (from, to) = to.unwrap_or((own, own));
         // (What an edit made goes as far as the instrument does, as a hand would;

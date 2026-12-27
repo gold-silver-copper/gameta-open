@@ -676,7 +676,14 @@ pub fn song(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
     }
     for p in ev.song.players.clone() {
         let each = became(ev, &p, &music, &there)?;
-        let sounds = super::turned::sounded(ev, &p, &each, &music)?;
+        let mut sounds = super::turned::sounded(ev, &p, &each, &music)?;
+        // (A pianist has a foot, unless the page says where it is.)
+        let told = each.iter().flat_map(|e| &e.1).chain(&p.turned);
+        let own = matches!(p.instrument, Instrument::Sound(Sound::Grand)) && !ev.as_written;
+        if own && !told.map(|s| s.0).any(|w| w == "pedal") {
+            let foot = super::foot::pedal(&music.events, &p.name, ev.song.bpm).blame(call)?;
+            sounds.push(("pedal", foot));
+        }
         let strip_goes = super::strip::moved(ev, &p, &each, &music)?;
         if let Some(own) = ev.song.players.iter_mut().find(|q| q.name == p.name) {
             (own.sounds, own.strip_goes) = (sounds, strip_goes);
@@ -1888,9 +1895,10 @@ impl Ride {
 }
 
 /// How long the hall rings (seconds) over the song: each section's own, gone
-/// over to in half a bar; and in a stop before a hard section no longer
-/// than that lasts, so that what was played rings into silence and nothing of
-/// it is left as the blow falls. (Before any other it rings on over the line.)
+/// over to in half a bar; and before a hard section no longer than a short stop
+/// lasts, so that nothing is left as the blow falls, or twice as long as a longer
+/// one, that would be a hole: there it has fallen by thirty dB. (Before any other
+/// it rings on over the line.)
 fn ringing(song: &Song, plan: &Plan, hushes: &[Span], leans: &[Lean]) -> Result<Curve, Refused> {
     let tail = |k: usize| {
         let by = leans.get(k).map_or(1.0, |l| l.tail);
@@ -1909,7 +1917,8 @@ fn ringing(song: &Song, plan: &Plan, hushes: &[Span], leans: &[Lean]) -> Result<
     };
     for h in hushes.iter().filter(falls) {
         let secs = (h.to().to_f64() - h.from().to_f64()) * 240.0 / f64::from(song.bpm.max(1));
-        let short = (0.9 * secs as f32).clamp(0.3, 8.0);
+        let by = if sharp(h, song.bpm) { 0.9 } else { 2.0 };
+        let short = (by * secs as f32).clamp(0.3, 8.0);
         let mut most = Knots::default();
         most.to(h.from(), 8.0);
         most.to(h.from().plus(EDGE)?, short);
