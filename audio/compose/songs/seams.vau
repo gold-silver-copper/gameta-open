@@ -128,10 +128,10 @@
   (let those (those-in new who 1 here))
   (let to (+ 1 (mod (+ (begins-on here) up -2) 7)))
   (if (count those) '(leading-in ,beats (heat ,(heat-of old here)
-      ,@(each k (count those) '(,(nth those k) (free ,@(put-for 'way '(chords (,to ,(/ beats 4))) (line-of new (nth those k) here))))))) '(par)))
+      (par ,@(each k (count those) '(,(nth those k) (free ,@(put-for 'way '(chords (,to ,(/ beats 4))) (line-of new (nth those k) here)))))))) '(par)))
 ; Nobody but those: a hole, or, if it names none, a stop with the hall in it. (One
 ; who comes in by an upbeat is named, or is silent too.)
-(op stop-short ('old 'new beats '...left) here '(only-left ,beats ,@(if (is (nth left 1) 'nobody) '(l) left)))
+(op stop-short ('old 'new beats '...left) here '(only-left ,beats ,@left))
 ; They let go before the others do, and leave them the end of it.
 (op leaves-early ('old 'new beats '...who) here
   (let those (those-in old who 1 here))
