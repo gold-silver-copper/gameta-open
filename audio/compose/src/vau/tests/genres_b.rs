@@ -1018,8 +1018,9 @@ fn a_loop_that_comes_near_is_an_event() {
     assert!(near >= 10, "it comes near {near} times in forty songs");
 }
 
-/// Which bass a loud close breaks off, at the end of its page: struck there as
-/// hard as before, and held until there is no more.
+/// Which bass a loud close breaks off, at the end of its page: as loud there as
+/// before, and held until there is no more. (A note that touches the one before is
+/// as loud as that, however softly it is struck: a wobble goes on from there.)
 fn dubstep_breaks_off(s: &Song) -> Option<String> {
     let close = (s.music.events.iter()).rfind(|e| matches!(e.what, What::Section { .. }))?;
     let end = close.at.plus(close.len).unwrap();
@@ -1033,10 +1034,19 @@ fn dubstep_breaks_off(s: &Song) -> Option<String> {
             .iter()
             .filter(|e| e.part.as_deref() == Some(who));
         let own = theirs.filter_map(|e| match e.what {
-            What::Note { vel, .. } if e.at >= close.at => Some((e.at.plus(e.len).unwrap(), vel)),
+            What::Note { vel, .. } if e.at >= close.at => {
+                Some((e.at, e.at.plus(e.len).unwrap(), vel))
+            }
             _ => None,
         });
-        own.collect()
+        let mut own: Vec<(Q, Q, f32)> = own.collect();
+        own.sort_by_key(|n| n.0);
+        let mut heard: Vec<(Q, f32)> = Vec::new();
+        for (at, to, vel) in own {
+            let goes_on = heard.last().filter(|l| at <= l.0).map_or(0.0, |l| l.1);
+            heard.push((to, vel.max(goes_on)));
+        }
+        heard
     };
     let late = end.minus(Q::ratio::<1, 8>()).unwrap();
     (DUBSTEP_BASSES.iter().chain(&["sub"])).find_map(|who| {

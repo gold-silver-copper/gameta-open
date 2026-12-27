@@ -96,10 +96,11 @@
 (op a-long-ramp () here
   (pick '(l (every 1 (rewrite tap twice-as-fast))) '(l (at 2 (rewrite tap twice-as-fast)) (at 4 (rewrite tap twice-as-fast twice-as-fast))) '(l (at 3 (rewrite tap twice-as-fast twice-as-fast)) (at 4 (rewrite tap twice-as-fast)))
         '(l (at 3 (rewrite tap twice-as-fast)) (at 4 (rewrite tap twice-as-fast twice-as-fast))) '(l (at 2 (rewrite tap twice-as-fast twice-as-fast)) (at 4 (rewrite tap twice-as-fast)))))
-; The last stroke of a song, for two bars: struck on every beat again, each time
-; softer. (A note that is held to the end of a page is cut there.)
+; The last stroke of a song and its echoes, off the beat and each softer, for two
+; bars. (A note that is held to the end of a page is cut there; and one that touches
+; the one before is as loud as that, however it is struck.)
 (op ringing () here
-  (step '(dynamics ((0 0) (2 -42)) (free (tune (1 1 hard) (1 1) (1 1) (1 1) (1 1) (1 1) (1 1) (1 1)))) here))
+  (step '(dynamics ((0 0) (3/8 -8) (11/8 -32)) (free (tune (1 1 hard) (- 1/2) (1 1/2) (- 1/2) (1 1/2) (- 1/2) (1 1/2) (- 1/2) (1 1/2) (- 1/2) (1 1/2) (- 2)))) here))
 ; ---- What differs from song to song ----
 (op nearly (hot) here
   (let warm (+ hot (/ (pick -5 -4 -3 -2 -1 1 2 3 4 5) 100)))
