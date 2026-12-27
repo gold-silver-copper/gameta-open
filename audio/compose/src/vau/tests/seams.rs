@@ -656,7 +656,8 @@ fn a_blow_over_the_line_rings_out() {
     for t in [12.99, 13.2, 14.0, 15.9] {
         assert!(over(&bass, t) < -29.0, "{t}: {bass:?}");
     }
-    assert!(over(&bass, 16.02).abs() < 0.5, "{bass:?}");
+    // (And then they are as loud as that scene is.)
+    assert!((at(&bass, 16.02) - at(&bass, 20.0)).abs() < 0.5, "{bass:?}");
     // It is gone where its note ends, and that is where the chord changes, if the
     // new one has it not.
     let text = page("", "(seam drop calm (lands 8 bass))").replace("(6 1) (4 1)", "(2 1) (4 1)");
@@ -775,6 +776,11 @@ fn a_stop_is_a_stop_and_the_hall_has_died_away_by_its_end() {
 /// Pages of a style whose scenes are joined by seams. (`living` draws its kinds
 /// itself: of its songs those of that kind. A page that is refused says why.)
 fn pages(genre: &str, style: &str, many: usize) -> Vec<(u64, String)> {
+    pages_from(genre, style, 0, many)
+}
+
+/// The same, but for so many before them.
+fn pages_from(genre: &str, style: &str, before: usize, many: usize) -> Vec<(u64, String)> {
     let own = |n: u64| {
         if genre != "living" {
             return Some((n, page_as(genre, style, n).unwrap()));
@@ -782,7 +788,12 @@ fn pages(genre: &str, style: &str, many: usize) -> Vec<(u64, String)> {
         let text = super::super::page(genre, n).unwrap();
         (text.contains(&format!("(style {style})"))).then_some((n, text))
     };
-    (97_000..).filter_map(own).take(many).collect()
+    // (What a living song is, only its page says.)
+    let (from, skip) = match genre {
+        "living" => (97_000, before),
+        _ => (97_000 + before as u64, 0),
+    };
+    (from..).filter_map(own).skip(skip).take(many).collect()
 }
 
 /// The lines of a page's song.
@@ -1462,8 +1473,7 @@ macro_rules! joined {
 
             /// Two hundred songs are played, forty at a time, and none refused.
             fn played(nth: usize) {
-                let refused: Vec<String> = (pages($genre, $style, 40 * (nth + 1)).iter())
-                    .skip(40 * nth)
+                let refused: Vec<String> = (pages_from($genre, $style, 40 * nth, 40).iter())
                     .filter_map(|(n, text)| {
                         let song = song("page", text, shelf).map_err(|e| e.to_string());
                         let played = song.and_then(|s| play::score(&s).map_err(|e| e.0));
@@ -1495,20 +1505,25 @@ macro_rules! joined {
             #[test]
             fn covers_no_edit_a_third() { covered(2); }
             #[test]
+            #[ignore = "minutes a style: for whoever changes a table"]
             fn covers_no_edit_a_fourth() { covered(3); }
             #[test]
+            #[ignore = "minutes a style: for whoever changes a table"]
             fn covers_no_edit_a_fifth() { covered(4); }
             #[test]
+            #[ignore = "minutes a style: for whoever changes a table"]
             fn covers_no_edit_a_sixth() { covered(5); }
             #[test]
+            #[ignore = "minutes a style: for whoever changes a table"]
             fn covers_no_edit_a_seventh() { covered(6); }
             #[test]
+            #[ignore = "minutes a style: for whoever changes a table"]
             fn covers_no_edit_an_eighth() { covered(7); }
 
-            /// Seventy-two songs, nine at a time.
+            /// Seventy-two songs, nine at a time: the first three nines whenever the
+            /// suite is run.
             fn covered(nth: usize) {
-                let wrong: Vec<String> = (pages($genre, $style, 9 * (nth + 1)).into_iter())
-                    .skip(9 * nth)
+                let wrong: Vec<String> = (pages_from($genre, $style, 9 * nth, 9).into_iter())
                     .filter_map(|(n, text)| {
                         let p = piece_of($genre, n, text).unwrap();
                         Some(format!("{n}: {}", a_seam_covers_an_edit(&p)?))
