@@ -27,13 +27,15 @@
 //! through its release, one that followed its own curve holds the curve's
 //! value at its `Off`; where what drives the mouth changes (a note takes
 //! over), the change is crossfaded ([`dsp::wobble::HANDOFF`]). For the node,
-//! `DRIVE` (dB on the preset's drive), `FOLD` and `THROAT` (added to the
-//! preset's).
+//! `VOICE` (whose sound it has: its preset's, or one of [`CHARACTERS`]), and
+//! what is turned on that: `DRIVE` (dB), `FOLD` and `THROAT` (added), `ROUGH`,
+//! `VOWEL`, `BITE`, `BRIGHT`, `SPREAD`, `CHEST` and `BREATH`. They may change
+//! while it sounds: it sounds on.
 //!
 //! **Outputs:** one stereo pair (mono under its width corner).
 
 use crate::song::{
-    Activity, Class, Db, Node, Occurrence, Prepare, Ratio, Run, Semitones, Shape, What,
+    Activity, Class, Db, Node, Occurrence, Port, Prepare, Ratio, Run, Semitones, Shape, What,
 };
 use dsp::wobble::{Mouth, Patch};
 
@@ -69,6 +71,306 @@ impl WobblePreset {
         PRESETS.iter().find(|p| p.name == name)
     }
 }
+
+const SAWS: Patch = Patch {
+    throat: 0.0,
+    talk: 0.0,
+    level: 0.5,
+    ..Patch::WOBBLE
+};
+const SINES: Patch = Patch {
+    blend: 1.0,
+    noise: 0.0,
+    resonance: 0.8,
+    after_q: 0.8,
+    ..SAWS
+};
+
+/// Fourteen players of the one model, far from each other: each a preset of its
+/// own, and what [`Wobble::VOICE`] makes of any other. All are smooth as they
+/// are; `fold`, `rough` and `throat` bring the edge.
+pub static CHARACTERS: [WobblePreset; 14] = [
+    WobblePreset {
+        name: "yoi bass",
+        says: "a thin throat that says yoi as it opens",
+        patch: Patch {
+            blend: 0.2,
+            index: (0.2, 1.5),
+            cutoff: (300.0, 4_500.0),
+            throat: 0.5,
+            talk: 0.8,
+            formants: ((460.0, 860.0), (290.0, 2_250.0)),
+            drive: 2.0,
+            body: 0.0,
+            after: (500.0, 4_400.0),
+            after_q: 0.9,
+            open: 0.6,
+            floor: 220.0,
+            makeup: 1.0,
+            ..SAWS
+        },
+    },
+    WobblePreset {
+        name: "talking bass",
+        says: "a deep chest and a soft mouth that says wah",
+        patch: Patch {
+            detune: 9.0,
+            cutoff: (200.0, 2_400.0),
+            resonance: 1.2,
+            throat: 0.45,
+            talk: 0.7,
+            formants: ((310.0, 700.0), (780.0, 1_240.0)),
+            drive: 2.2,
+            body: 0.45,
+            after: (240.0, 2_600.0),
+            after_q: 1.0,
+            open: 0.6,
+            makeup: 1.0,
+            ..SAWS
+        },
+    },
+    WobblePreset {
+        name: "metallic bass",
+        says: "sheet metal far off: partials wide apart, no warmth",
+        patch: Patch {
+            ratio: 3.5,
+            feedback: 0.1,
+            index: (0.3, 1.7),
+            cutoff: (500.0, 4_200.0),
+            drive: 1.6,
+            body: 0.0,
+            after: (600.0, 3_400.0),
+            unison: 8.0,
+            open: 0.6,
+            sub: 0.8,
+            floor: 160.0,
+            makeup: 1.0,
+            ..SINES
+        },
+    },
+    WobblePreset {
+        name: "hollow bass",
+        says: "a hollow square of wood and air that rings as it opens",
+        patch: Patch {
+            ratio: 2.0,
+            feedback: 0.0,
+            index: (0.4, 1.3),
+            cutoff: (260.0, 2_400.0),
+            resonance: 4.0,
+            drive: 1.3,
+            body: 0.0,
+            after: (280.0, 2_400.0),
+            after_q: 2.2,
+            unison: 2.0,
+            open: 0.8,
+            sub: 0.4,
+            makeup: 1.0,
+            ..SINES
+        },
+    },
+    WobblePreset {
+        name: "wide reese",
+        says: "low saws far out of tune with each other, slow and wide",
+        patch: Patch {
+            octave: 0.0,
+            detune: 30.0,
+            unison: 36.0,
+            cutoff: (320.0, 1_500.0),
+            resonance: 0.9,
+            drive: 2.6,
+            body: 0.6,
+            after: (380.0, 2_400.0),
+            after_q: 0.7,
+            open: 0.3,
+            sub: 0.45,
+            makeup: 1.0,
+            ..SAWS
+        },
+    },
+    WobblePreset {
+        name: "torn bass",
+        says: "torn cloth behind a door: driven hard, then shut in",
+        patch: Patch {
+            blend: 0.35,
+            detune: 34.0,
+            unison: 40.0,
+            feedback: 1.6,
+            index: (1.5, 4.0),
+            noise: 0.06,
+            cutoff: (500.0, 5_000.0),
+            resonance: 1.0,
+            drive: 8.0,
+            body: 0.0,
+            after: (320.0, 2_500.0),
+            after_q: 1.4,
+            open: 0.5,
+            sub: 0.85,
+            floor: 220.0,
+            makeup: 1.0,
+            ..SAWS
+        },
+    },
+    WobblePreset {
+        name: "bell bass",
+        says: "a low bell over a clear sine, round and clean",
+        patch: Patch {
+            ratio: 7.0,
+            feedback: 0.0,
+            index: (0.15, 1.1),
+            cutoff: (900.0, 5_000.0),
+            drive: 1.1,
+            body: 0.8,
+            after: (900.0, 4_800.0),
+            after_q: 0.7,
+            unison: 9.0,
+            open: 0.3,
+            sub: 0.85,
+            makeup: 1.0,
+            ..SINES
+        },
+    },
+    WobblePreset {
+        name: "pluck bass",
+        says: "one dry saw snapped shut by a filter that rings low",
+        patch: Patch {
+            detune: 3.0,
+            unison: 3.0,
+            noise: 0.0,
+            cutoff: (90.0, 2_400.0),
+            resonance: 5.0,
+            drive: 1.5,
+            body: 0.9,
+            after: (110.0, 2_800.0),
+            after_q: 0.9,
+            open: 1.4,
+            makeup: 1.0,
+            ..SAWS
+        },
+    },
+    WobblePreset {
+        name: "underwater bass",
+        says: "heard through deep water: dark, slow, round",
+        patch: Patch {
+            detune: 20.0,
+            unison: 30.0,
+            cutoff: (80.0, 700.0),
+            resonance: 2.6,
+            drive: 1.8,
+            body: 0.6,
+            after: (90.0, 520.0),
+            after_q: 2.2,
+            open: 0.8,
+            sub: 0.6,
+            makeup: 1.0,
+            ..SAWS
+        },
+    },
+    WobblePreset {
+        name: "broken radio",
+        says: "a small broken speaker: no chest, hardly a sub",
+        patch: Patch {
+            blend: 0.5,
+            ratio: 1.5,
+            feedback: 1.0,
+            index: (1.0, 3.0),
+            noise: 0.16,
+            cutoff: (900.0, 3_000.0),
+            resonance: 1.4,
+            throat: 0.2,
+            talk: 0.3,
+            formants: ((780.0, 1_240.0), (520.0, 1_800.0)),
+            drive: 5.0,
+            body: 0.0,
+            after: (1_000.0, 1_900.0),
+            after_q: 1.6,
+            unison: 3.0,
+            open: 0.4,
+            sub: 0.3,
+            floor: 450.0,
+            makeup: 1.0,
+            ..SAWS
+        },
+    },
+    WobblePreset {
+        name: "grinder bass",
+        says: "a gearbox turning over: a voice below the note in it",
+        patch: Patch {
+            octave: 0.0,
+            ratio: 0.5,
+            feedback: 1.1,
+            index: (2.0, 6.0),
+            cutoff: (220.0, 1_900.0),
+            drive: 5.0,
+            body: 0.8,
+            after: (240.0, 1_500.0),
+            after_q: 0.8,
+            open: 0.4,
+            sub: 0.6,
+            makeup: 1.0,
+            ..SINES
+        },
+    },
+    WobblePreset {
+        name: "horn bass",
+        says: "a low brass section blowing one note, opening to ah",
+        patch: Patch {
+            detune: 9.0,
+            unison: 12.0,
+            cutoff: (420.0, 3_200.0),
+            resonance: 0.7,
+            throat: 0.5,
+            talk: 0.5,
+            formants: ((460.0, 860.0), (780.0, 1_240.0)),
+            drive: 1.6,
+            body: 0.2,
+            after: (460.0, 3_200.0),
+            after_q: 0.7,
+            open: 0.5,
+            floor: 170.0,
+            makeup: 1.0,
+            ..SAWS
+        },
+    },
+    WobblePreset {
+        name: "plain bass",
+        says: "a sine and the octave over it, nothing else",
+        patch: Patch {
+            ratio: 1.0,
+            feedback: 0.0,
+            index: (0.0, 0.3),
+            cutoff: (400.0, 1_500.0),
+            drive: 1.0,
+            body: 1.0,
+            after: (500.0, 1_200.0),
+            unison: 4.0,
+            open: 0.3,
+            sub: 1.0,
+            warmth: 0.45,
+            makeup: 1.0,
+            ..SINES
+        },
+    },
+    WobblePreset {
+        name: "bright bass",
+        says: "open saws two octaves up over a clean sine",
+        patch: Patch {
+            octave: 2.0,
+            detune: 10.0,
+            unison: 22.0,
+            cutoff: (500.0, 5_000.0),
+            resonance: 1.0,
+            drive: 1.2,
+            body: 0.0,
+            after: (700.0, 5_000.0),
+            after_q: 0.8,
+            open: 0.5,
+            sub: 0.8,
+            floor: 200.0,
+            makeup: 1.0,
+            ..SAWS
+        },
+    },
+];
 
 /// A note of a wobble: a pitch (MIDI) and how its mouth moves over it (its
 /// gesture). The gesture is writing, as the note is: a dry song keeps it.
@@ -150,9 +452,22 @@ crate::song::kind!(Wobble {
         GAIN: Db = Release(-60.0, 12.0, 0.0) [Gain],
         DRIVE: Db = Block(-24.0, 24.0, 0.0) [Drive] as "drive",
         FOLD: Ratio = Block(-1.0, 1.0, 0.0) [Drive]
-            as "fold": "how far its loudest is folded back on itself, from its own: metal the more of it",
+            as "fold": "how far it is torn: -1 only pressed, 0 its own, 1 folded over itself",
         THROAT: Ratio = Block(-1.0, 1.0, 0.0) [Timbre]
-            as "throat": "how much of a vowel is in it, from its own",
+            as "throat": "how loud its throat speaks: -1 not at all, 0 its own, 1 most",
+        VOICE: Ratio = Block(0.0, 14.0, 0.0) [Timbre]
+            as "voice": "whose sound it has: 0 its own, 1 to 14 yoi, talking, metallic, hollow, reese, torn, bell, pluck, underwater, radio, grinder, horn, plain, bright",
+        ROUGH: Ratio = Block(-1.0, 1.0, 0.0) [Timbre]
+            as "rough": "how far its sine is pushed about: -1 smooth, 0 its own, 1 rough",
+        VOWEL: Ratio = Block(-1.0, 1.0, 0.0) [Timbre]
+            as "vowel": "how big the mouth is that says it: -1 large and dark, 0 its own, 1 small",
+        BITE: Ratio = Block(-1.0, 1.0, 0.0) [Timbre] as "bite",
+        BRIGHT: Ratio = Block(-1.0, 1.0, 0.0) [Timbre] as "bright",
+        SPREAD: Ratio = Block(0.0, 4.0, 1.0) [Timbre] as "spread",
+        CHEST: Ratio = Block(-1.0, 1.0, 0.0) [Timbre]
+            as "chest": "how much of it is left clean under what breaks it: -1 none, 0 its own, 1 most",
+        BREATH: Ratio = Block(-1.0, 1.0, 0.0) [Timbre]
+            as "hiss": "the hiss in it: -1 none, 0 its own, 1 as much as a radio's",
     },
     shape: |_| Shape {
         audio_out: 2,
@@ -166,6 +481,61 @@ crate::song::kind!(Wobble {
     playable: |w| w.pitch.is_finite() && (Patch::RANGE.0..=Patch::RANGE.1).contains(&w.pitch),
 });
 
+/// What the node's ports turn, the drive aside.
+const TURNS: [Port<Wobble, Ratio>; 10] = [
+    Wobble::FOLD,
+    Wobble::THROAT,
+    Wobble::VOICE,
+    Wobble::ROUGH,
+    Wobble::VOWEL,
+    Wobble::BITE,
+    Wobble::BRIGHT,
+    Wobble::SPREAD,
+    Wobble::CHEST,
+    Wobble::BREATH,
+];
+
+/// The drive's port and [`TURNS`]', untouched.
+const UNTURNED: (f32, [f32; 10]) = (0.0, [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0]);
+
+/// `own` (or the character asked for) turned as the ports say.
+fn turned(own: Patch, (db, turns): (f32, [f32; 10])) -> Patch {
+    let [
+        fold,
+        throat,
+        voice,
+        rough,
+        vowel,
+        bite,
+        bright,
+        spread,
+        chest,
+        breath,
+    ] = turns;
+    let who = (voice.round() as usize).checked_sub(1);
+    let p = who.and_then(|k| CHARACTERS.get(k)).map_or(own, |c| c.patch);
+    let said = (0.5 * vowel).exp2();
+    let (top, ring) = ((1.2 * bright).exp2(), (1.2 * bite).exp2());
+    let ((a, b), (c, d)) = p.formants;
+    Patch {
+        drive: (p.drive * gain(db)).clamp(0.0, 16.0),
+        fold: (p.fold + fold).clamp(0.0, 1.0),
+        throat: (p.throat + throat).clamp(0.0, 1.0),
+        index: (p.index.0 * rough.exp2(), p.index.1 * rough.exp2()),
+        feedback: p.feedback * rough.exp2(),
+        formants: ((a * said, b * said), (c * said, d * said)),
+        resonance: (p.resonance * ring).clamp(0.5, 9.0),
+        after_q: (p.after_q * ring).clamp(0.5, 4.0),
+        cutoff: (p.cutoff.0, p.cutoff.1 * top),
+        after: (p.after.0, (p.after.1 * top).min(p.after.1.max(6_500.0))),
+        detune: p.detune * spread,
+        unison: p.unison * spread,
+        body: (p.body + chest).max(0.0),
+        noise: (p.noise + 0.3 * breath).max(0.0),
+        ..p
+    }
+}
+
 struct WobbleNode {
     wobble: dsp::Wobble,
     made: Patch,
@@ -173,7 +543,8 @@ struct WobbleNode {
     /// let go that still sounds.
     owner: Option<Occurrence>,
     released: Option<Released>,
-    shaped: [f32; 3],
+    /// Its ports as last read ([`UNTURNED`]).
+    said: (f32, [f32; 10]),
     out: Outs<2>,
 }
 
@@ -216,7 +587,7 @@ impl WobbleNode {
             made: w.preset.patch,
             owner: None,
             released: None,
-            shaped: [0.0; 3],
+            said: UNTURNED,
             out: Outs::new(),
         }
     }
@@ -226,23 +597,18 @@ impl Node for WobbleNode {
     fn reset(&mut self) {
         self.wobble.reset();
         (self.owner, self.released) = (None, None);
-        self.shaped = [0.0; 3];
-        let m = self.made;
-        self.wobble.shape(m.drive, m.fold, m.throat);
+        self.said = UNTURNED;
+        self.wobble.set(self.made);
     }
 
     fn run(&mut self, cx: &mut Run<'_>) -> Activity {
-        let shaped = [
+        let said = (
             cx.value(Wobble::DRIVE).at(0),
-            cx.value(Wobble::FOLD).at(0),
-            cx.value(Wobble::THROAT).at(0),
-        ];
-        if shaped.map(f32::to_bits) != self.shaped.map(f32::to_bits) {
-            self.shaped = shaped;
-            let [drive, fold, throat] = shaped;
-            let m = self.made;
-            self.wobble
-                .shape(m.drive * gain(drive), m.fold + fold, m.throat + throat);
+            TURNS.map(|port| cx.value(port).at(0)),
+        );
+        if said != self.said {
+            self.said = said;
+            self.wobble.set(turned(self.made, said));
         }
         let WobbleNode {
             wobble,

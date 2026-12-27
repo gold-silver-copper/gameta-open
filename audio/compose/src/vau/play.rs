@@ -17,7 +17,7 @@ use crate::pattern::score::{
     Struck as Hit, Take, Tape, Vel, Voice, Voiced,
 };
 use crate::pattern::time::{Q, Refused, Span};
-use crate::pattern::tower::genre::{BASSES, Sound};
+use crate::pattern::tower::genre::{BASSES, OWN, Sound};
 use crate::pattern::tower::{
     Arrangement, Band, BarChord, ListedPlayer, Plan, PlannedSection, RoleMask, Scale, Track,
     plain_desk,
@@ -27,6 +27,7 @@ use std::rc::Rc;
 use std::sync::Mutex;
 use synth::fx::desk::{Bus, Track as Channel};
 use synth::instruments::Kind;
+use synth::instruments::node::wobble::CHARACTERS;
 use synth::instruments::node::{self, Drum, Gabber, Kit, KitPreset, Stroke};
 
 /// One of the song's players: what it plays and where it stands.
@@ -847,6 +848,9 @@ pub fn instrument(word: &str) -> Option<(Instrument, Kind)> {
     if let Some((_, bass)) = BASSES.iter().find(|(name, _)| *name == word) {
         return sound(*bass, Kind::Bass);
     }
+    if let Some(c) = CHARACTERS.iter().find(|c| is(c.name)) {
+        return sound(Sound::Formant(c, &OWN), Kind::Bass);
+    }
     if let Some(b) = blown::BRASS_PRESETS.iter().find(|b| is(b.name)) {
         return Some((I::Brass(*b), Kind::Lead));
     }
@@ -997,6 +1001,7 @@ pub fn instruments() -> Vec<String> {
         .filter(|n| n.parse::<u32>().is_err())
         .collect());
     add(vec!["tr808", "tr909"]);
+    add(CHARACTERS.iter().map(|c| c.name).collect());
     add(gabber::PRESETS.iter().map(|p| p.name).collect());
     add(eight::PRESETS.iter().map(|p| p.name).collect());
     add(band::PRESETS.iter().map(|p| p.name).collect());
