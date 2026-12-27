@@ -60,6 +60,8 @@ pub struct Setup {
     /// Where along the tine the hammer lands: 0.2 by its root (more chime)
     /// to 0.78 by its second mode's still point (none).
     pub strike: f32,
+    /// How much of the stroke's bell is in it, times as measured: 0 to 4.
+    pub chime: f32,
     /// How close the pickups stand: 0.2 far (clean) to 3 (barks at a touch).
     pub close: f32,
     /// How far off a pickup's middle a tine rests: 0 (hollow, an octave up)
@@ -91,6 +93,7 @@ impl Setup {
     pub const STAGE: Setup = Setup {
         hammer: 1.0,
         strike: 0.35,
+        chime: 1.0,
         close: 1.0,
         voicing: 1.0,
         ring: 1.0,
@@ -113,6 +116,7 @@ impl Setup {
         Setup {
             hammer: to(self.hammer, 0.25, 4.0, d.hammer),
             strike: to(self.strike, PLACES.0, PLACES.1, d.strike),
+            chime: to(self.chime, 0.0, 4.0, d.chime),
             close: to(self.close, 0.2, 3.0, d.close),
             voicing: to(self.voicing, 0.0, 3.0, d.voicing),
             ring: to(self.ring, 0.05, 2.0, d.ring),
@@ -552,8 +556,8 @@ impl Tines {
     /// hammers and at the place it is set up with. False where no key was
     /// touched.
     pub fn play(&mut self, press: Press, note: f32, vel: f32, owner: Option<u64>) -> bool {
-        let (hammer, strike) = (self.setup.hammer, self.setup.strike);
-        self.play_with(press, note, vel, owner, (hammer, strike))
+        let own = (self.setup.hammer, self.setup.strike, self.setup.chime);
+        self.play_with(press, note, vel, owner, own)
     }
 
     /// The same with a hammer of its own hardness, at a place of its own.
@@ -563,11 +567,17 @@ impl Tines {
         note: f32,
         vel: f32,
         owner: Option<u64>,
-        (hammer, strike): (f32, f32),
+        (hammer, strike, chime): (f32, f32, f32),
     ) -> bool {
-        let Setup { hammer, strike, .. } = Setup {
+        let Setup {
             hammer,
             strike,
+            chime,
+            ..
+        } = Setup {
+            hammer,
+            strike,
+            chime,
             ..self.setup
         }
         .held();
@@ -586,7 +596,7 @@ impl Tines {
         }
         key.live = true;
         key.damp(0.0, self.rate, &self.setup);
-        key.strikes_at(f64::from(strike));
+        key.strikes_at(f64::from(strike), f64::from(chime));
         key.throw(f64::from(vel) * SPEED, f64::from(hammer), self.rate);
         let low = 1.0 - 0.5 * (key.note - RANGE.0) / (RANGE.1 - RANGE.0);
         self.thump.0 = self.thump.0.max(vel * vel * low * self.setup.knock);
@@ -747,7 +757,7 @@ impl Key {
         };
         // How far the tine as made swings struck as hard as can be is what
         // the pickup's field is measured by: strike it once and see.
-        key.strikes_at(f64::from(Setup::STAGE.strike));
+        key.strikes_at(f64::from(Setup::STAGE.strike), 1.0);
         key.set(
             rate,
             &Setup {
@@ -765,18 +775,19 @@ impl Key {
         let swing = first.energy().sqrt() / (first.turn * rate).max(1e-9);
         key.wide = along(&REACH, note) / swing.max(1e-9);
         key.still();
-        key.strikes_at(f64::from(setup.strike));
+        key.strikes_at(f64::from(setup.strike), f64::from(setup.chime));
         key.set(rate, setup);
         key
     }
 
     /// The hammer lands at `x` of the tine. (The lowest mode is given as
     /// much wherever it lands: a player at another place plays as loud.)
-    fn strikes_at(&mut self, x: f64) {
+    fn strikes_at(&mut self, x: f64, chime: f64) {
         let first = cantilever(0, x).max(1e-6);
         let made = cantilever(0, f64::from(Setup::STAGE.strike));
         for (n, m) in self.modes.iter_mut().enumerate() {
-            m.at = cantilever(n, x) / first * made;
+            let bell = if n > 0 { chime } else { 1.0 };
+            m.at = cantilever(n, x) / first * made * bell;
         }
     }
 
