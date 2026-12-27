@@ -205,7 +205,10 @@ pub const LEAD: GuitarPreset = GuitarPreset {
         ring: 10.0,
         vibrato: (5.5, 0.35),
         glide: 0.05,
-        ..strung(Some(Voicing::LEAD), 0.8)
+        // (Nearer the neck, on strings that have been played: warm, not shrill.)
+        place: 0.12,
+        wear: 4.0,
+        ..strung(Some(Voicing::LEAD), 0.59)
     },
 };
 
