@@ -111,7 +111,7 @@
   (r peak peak (w (stop-short 1/2 lead)) (w (stop-short 1 lead)) (w (leaves-early 4 bass sub)) (w (swells 4 held keys)) (w (leans 2 2 held)))
   (r any peak (w (leaves-early 4 sub)) (w (stop-short 1 lead)) (w (swells 4 drums guitars twin bass sub)) (w (closing-in 4 drums guitars twin bass sub)) (w (already 2 drums guitars twin bass sub)) (w (upbeat 2 lead) (already 2 drums guitars twin bass sub)) (w (stop-short 2 lead)) (w (leans 2 2 held)) (w (goes-ahead 2 drums guitars twin bass sub)))
   (r any air (w (lands 4 drums guitars twin)) (w (stays-on 2 drums guitars twin)) (w (leaves-early 4 bass sub) (lands 4 drums guitars twin)) (w (stop-short 1 lead)) (w (stop-short 1/2 lead) (lands 8 drums guitars twin)) (w (swells 4 held keys) (lands 4 drums guitars twin)) (w (upbeat 2 lead)))
-  (r any any (w (lands 4 drums guitars twin bass sub)) (w (leaves-early 4 bass sub) (lands 4 drums)) (w (swells 4 held keys) (lands 4 drums guitars twin bass sub)) (w (hinge 2 lead)) (w (stays-on 2 drums guitars twin)))))
+  (r any any (w (lands 4 drums guitars twin bass sub)) (w (leaves-early 4 bass sub) (lands 4 drums)) (w (swells 4 held keys) (lands 4 drums guitars twin bass sub)) (w (hinge 2 lead)) (w (stays-on 2 drums guitars twin)) (w (already 4 keys)))))
 ; How it is left: the riff once more, its end turned to where the song is at
 ; home, and one blow there.
 ; (Or by nobody but who sings: `motif-is` is the tune of the song that asks.)
