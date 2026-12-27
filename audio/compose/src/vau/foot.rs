@@ -17,7 +17,10 @@ const AFTER: (f64, f64) = (0.06, 0.12);
 /// Seconds a harmony lasts that is worth the pedal at all, and all of it.
 const WORTH: (f64, f64) = (0.35, 0.7);
 /// Strokes a second that take half a pedal, and that take none.
-const FAST: (f64, f64) = (7.0, 11.0);
+const FAST: (f64, f64) = (4.5, 9.0);
+/// Seconds under which a note is dry whatever comes after it, and under which it
+/// is if it lasts less than half the way to the next.
+const DRY: (f64, f64) = (0.12, 0.3);
 /// Beats without a new note after which the foot leaves with the last of them.
 const REST: f64 = 1.0;
 /// Struck so near one another (beats), notes are struck together.
@@ -62,10 +65,15 @@ impl Catch {
     fn depth(&self, spb: f64) -> f64 {
         let long = self.strokes.first().map_or(0.0, |s| self.end - s.at) * spb;
         let count = self.strokes.len();
-        let dry = |s: &&Stroke| s.short || (s.end - s.at) * spb < 0.12;
+        let next = self.strokes.iter().skip(1).map(|s| s.at);
+        let dry = (self.strokes.iter().zip(next.chain([self.end]))).filter(|(s, next)| {
+            let lasts = (s.end - s.at) * spb;
+            let gap = lasts < DRY.1 && s.end - s.at < 0.5 * (next - s.at);
+            s.short || lasts < DRY.0 || gap
+        });
         let again = (self.strokes.iter().zip(self.strokes.iter().skip(1)))
             .filter(|(a, b)| a.notes == b.notes);
-        let (dry, again) = (self.strokes.iter().filter(dry).count(), again.count());
+        let (dry, again) = (dry.count(), again.count());
         let fast = count as f64 / long.max(1e-9);
         // (The same again and again, and not slowly, is a riff.)
         let riff = count >= 3 && 2 * again >= count - 1 && fast > 3.0;
@@ -216,7 +224,7 @@ mod tests {
     fn a_pianist_changes_the_pedal_after_the_chord() {
         // (A bar is three seconds: up as the second chord comes, down a tenth of
         // a second later, and at the end up.)
-        let chords = "(chords (1 4) (4 4) (5 4) (1 4))";
+        let chords = "(chords (1 1) (4 1) (5 1) (1 1))";
         let seen = foot(chords, "", &[0.005, 0.5, 0.98, 1.005, 1.1, 1.9, 2.005, 2.1]);
         assert_eq!(seen, [0.0, 1.0, 1.0, 0.0, 1.0, 1.0, 0.0, 1.0]);
         // (What the page says goes before.)
@@ -256,6 +264,8 @@ mod tests {
         let hit = |k: i32, each: f64, len: f64| stroke(each * f64::from(k), len, &[50, 57, 65]);
         assert_eq!(deep((0..4).map(|k| hit(k, 1.0, 0.2)).collect()), [0.0]);
         assert_eq!(deep((0..8).map(|k| hit(k, 0.5, 0.5)).collect()), [0.0]);
+        // (And one let go long before the next.)
+        assert_eq!(deep((0..4).map(|k| hit(k, 2.0, 0.5)).collect()), [0.0]);
         // (A rest is silent, and what comes after it is caught anew.)
         let far = catches(vec![hit(0, 1.0, 1.0), hit(8, 1.0, 1.0)]);
         assert_eq!(far.iter().map(|c| c.end).collect::<Vec<_>>(), [1.0, 9.0]);
