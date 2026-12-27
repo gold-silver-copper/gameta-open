@@ -166,6 +166,51 @@ fn who_is_taken_out_of_a_scene_is_played_alone() {
     assert!(costs("(already 4 lead)", much) > costs("(already 4 lead)", tune) + 40);
 }
 
+/// Chords that a seam gives to somebody who does not reach them come down whole, an
+/// octave or two; who reaches them has them where they are written.
+#[test]
+fn a_seam_gives_nobody_chords_out_of_reach() {
+    let of = |who: &str, way: &str| -> (Vec<f32>, bool) {
+        let text = page(&format!("(seam calm drop {way})"), "")
+            .replace("(held pad))", &format!("(held pad) (keys {who}))"))
+            .replace(
+                "(drums (loop beat))",
+                "(drums (loop beat)) (keys (loop (high way)))",
+            );
+        let text = format!(
+            "(op as-it-is ('old 'new beats '...who) here '(growing-in ,beats (keys (free (take 1 (loop (high way)))))))\n{text}"
+        );
+        let s = sung(&text);
+        let mut early: Vec<f32> = (s.music.events.iter())
+            .filter(|e| e.part.as_deref() == Some("keys") && e.at < Q::bars(4))
+            .filter_map(|e| match e.what {
+                What::Note { pitch, .. } => Some(pitch),
+                _ => None,
+            })
+            .collect();
+        early.sort_by(f32::total_cmp);
+        let p = piece_of("trap", 0, text).unwrap();
+        (early, super::growing::every_part_is_in_reach(&p).is_none())
+    };
+    let (written, reached) = of("grand", "(swells 4 keys)");
+    assert!(reached && written.len() == 3, "{written:?}");
+    let (low, reached) = of("trombone", "(swells 4 keys)");
+    assert!(reached, "{low:?}");
+    let down: Vec<f32> = written.iter().zip(&low).map(|(a, b)| a - b).collect();
+    assert!(down[0] >= 12.0 && down[0] % 12.0 == 0.0, "{down:?}");
+    assert!(
+        down.iter().all(|d| *d == down[0]) && low.len() == 3,
+        "{down:?}"
+    );
+    // (Planted: a seam that says its notes stand where they are. It has the scene's
+    // first chord, whoever plays it.)
+    let (asked, reached) = of("grand", "(as-it-is 4 keys)");
+    assert!(reached && asked.len() == 3, "{asked:?}");
+    let (still, reached) = of("trombone", "(as-it-is 4 keys)");
+    assert_eq!(still, asked);
+    assert!(!reached, "nobody says that {still:?} is out of reach");
+}
+
 #[test]
 fn a_seam_that_adds_nothing_leaves_the_song_as_it_was() {
     let plain = sung(&page("", ""));

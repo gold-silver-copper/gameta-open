@@ -178,6 +178,12 @@ impl Player {
         Ok(strip)
     }
 
+    /// The lowest and the highest it can play in its chair.
+    fn reaches(&self) -> Result<(f32, f32), Refused> {
+        let band = self.bench(self.chair, self.strip()?);
+        Ok(band.compass(self.chair).unwrap_or((0.0, 127.0)))
+    }
+
     /// It alone on a stage, in one of the chairs.
     fn bench(&self, role: Kind, strip: Strip) -> Band {
         let seed = seed::from_text(&self.name);
@@ -451,7 +457,11 @@ fn line(
     let m = match ev.seam.take() {
         Some(seam) => {
             let key = ev.song.mode.pitch_classes(ev.song.key);
-            let m = super::seam::joined(music, &seam, &m, key);
+            let reach = |who: &str| {
+                let p = ev.song.players.iter().find(|p| &*p.name == who)?;
+                p.reaches().ok()
+            };
+            let m = super::seam::joined(music, &seam, &m, key, reach);
             Rc::new(m.blame(l)?)
         }
         None => m,
@@ -768,8 +778,7 @@ pub(super) fn held(music: &mut Music, song: &Song) -> Result<(), Refused> {
         if p.hands == Manner::Block || !chords.contains(&*p.name) {
             continue;
         }
-        let band = p.bench(p.chair, p.strip()?);
-        let (lo, hi) = band.compass(p.chair).unwrap_or((0.0, 127.0));
+        let (lo, hi) = p.reaches()?;
         players.push(hands::Player {
             name: p.name.clone(),
             manner: p.hands,
