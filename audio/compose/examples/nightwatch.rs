@@ -308,6 +308,36 @@ fn audio(id: &str, score: &Score) -> Result<(), String> {
     }
     let stop = (loud + r / 2).clamp(end + 3 * r / 2, end + 6 * r);
     let y = &x[..stop * 2];
+    for (part, p) in score.parts() {
+        if let Part::Voiced { voice, .. } = p
+            && voice
+                .any()
+                .is::<compose::pattern::tower::cello::PerformedCello>()
+        {
+            let notes = voice.placed();
+            println!("BOW {id} {} {}", part.replace(' ', "_"), notes.len());
+            if matches!(id, "breakcore:4" | "dubstep:4") {
+                let seconds = 240. / score.chart.bpm.get();
+                for (at, len, vel) in notes {
+                    println!(
+                        "EXPOSE {id} {} {:.4} {:.4} {:.4}",
+                        part.replace(' ', "_"),
+                        at.to_f64() * seconds,
+                        len.to_f64() * seconds,
+                        vel
+                    );
+                }
+            }
+        }
+    }
+    if matches!(id, "breakcore:4" | "dubstep:4") {
+        let path = format!(
+            "{}-{}.wav",
+            std::env::var("SIDE").unwrap(),
+            id.replace(':', "-")
+        );
+        ::synth::play::wav::write(std::path::Path::new(&path), y).map_err(|e| e.to_string())?;
+    }
     let rms = |a: &[f32]| {
         10. * (a.iter().map(|&v| f64::from(v).powi(2)).sum::<f64>() / a.len() as f64)
             .max(1e-15)
