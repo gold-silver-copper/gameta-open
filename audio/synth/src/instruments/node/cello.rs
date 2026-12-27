@@ -795,7 +795,13 @@ impl CelloNode {
             // middle of the string, where it lets go twice a period.)
             let v = drive * sounding.sqrt() * near;
             self.bow_flat +=
-                (how.tilted(dyn_gain, sounding) - self.bow_flat) * (dt / 0.03).min(1.0);
+                (how.tilted(dyn_gain, sounding)
+                    * match note.bowing {
+                        Bowing::Ponticello => f32::from_bits(dsp::stroke_knobs::KNOBS[2].load(std::sync::atomic::Ordering::Relaxed)),
+                        Bowing::Tasto => f32::from_bits(dsp::stroke_knobs::KNOBS[5].load(std::sync::atomic::Ordering::Relaxed)),
+                        _ => 1.0,
+                    }
+                    - self.bow_flat) * (dt / 0.03).min(1.0);
             plain = how.weight * leans * z * v / near;
             rises = how.rises(z, near);
             let base_press = plain * habit.weight * draw.weight * note.tone * self.expr_force;
