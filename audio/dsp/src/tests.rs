@@ -345,7 +345,7 @@ fn no_block_allocates_while_it_processes() {
     let mut modal = Modal::new(r, [(440.0, 2.0, 1.0), (880.0, 1.0, 0.5)]);
     let mut over = Oversampled::<4, AdaaTanh>::new(AdaaTanh::default());
     let mut smoother = Smoother::new(r, 0.01, 0.0);
-    let mut cello = crate::cello::Cello::new(2.0 * r, 3);
+    let mut cello = crate::cello::Cello::of(&crate::cello::Size::CELLO, 2.0 * r, 3);
     let (mut bow, mut hand) = (crate::cello::Bow::UP, crate::cello::Hand::OFF);
     let mut plucked = 1.0f64;
     let mut brass = Brass::new(r, BrassPatch::HORN, 4);
@@ -459,7 +459,7 @@ fn no_block_allocates_while_it_processes() {
                 bow = crate::cello::Bow {
                     speed: 0.25,
                     force: 1.0,
-                    angle: crate::cello::Bow::on(on as f32),
+                    angle: crate::cello::Size::CELLO.on(on as f32),
                     ..crate::cello::Bow::UP
                 };
                 hand.stops[on][0] = crate::cello::Stop {

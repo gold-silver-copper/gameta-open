@@ -212,8 +212,8 @@ impl CellistNode {
     pub fn new(part: &CellistPart, rate: f32) -> CellistNode {
         let CellistPart { preset, asks, seed, turns } = part;
         let over_rate = rate * if preset.size.over > 1 { OVER } else { 1 } as f32;
-        let (cellist, _) =
-            DspCellist::rehearsed_turned(preset.size, over_rate, *seed, asks, 0, turns);
+        let Size { ear, .. } = preset.size;
+        let cellist = DspCellist::planned(preset.size, over_rate, *seed, asks, ear, turns);
         let tilt = Tilt::new(rate, 1_500.0);
         CellistNode {
             preset_gain: preset.gain,

@@ -475,12 +475,6 @@ fn step(a: &Lies, b: &Lies, slur: bool, gap: f64, shift: (f32, f32)) -> f32 {
     cost
 }
 
-/// Where each note of `asks` lies on a cello: the cheapest way through
-/// all of them.
-pub fn fingering(asks: &[Ask]) -> Vec<Lies> {
-    fingering_of(&Size::CELLO, asks)
-}
-
 /// Where each note of `asks` lies on an instrument of `size`, under that
 /// size's hand: the cheapest way through all of them.
 pub fn fingering_of(size: &Size, asks: &[Ask]) -> Vec<Lies> {
@@ -534,17 +528,12 @@ pub fn fingering_of(size: &Size, asks: &[Ask]) -> Vec<Lies> {
 }
 
 impl Cellist {
-    /// A cellist at `rate` (the cello's own: twice what is listened to, or
-    /// more) who has read `asks` (in the order they start) and planned
-    /// them. `seed` is the instrument and the unsteadiness of the hands.
-    pub fn new(rate: f32, seed: u32, asks: &[Ask]) -> Cellist {
-        Cellist::with_ear(rate, seed, asks, Size::CELLO.ear)
-    }
-
-    /// [`Cellist::new`], on an instrument of `size` and with that size's
-    /// hand and bow.
+    /// A player at `rate` (the instrument's own: twice what is listened to, or
+    /// more) on an instrument of `size`, who has read `asks` (in the order they
+    /// start) and planned them. `seed` is the instrument and the unsteadiness
+    /// of the hands.
     pub fn of(size: &Size, rate: f32, seed: u32, asks: &[Ask]) -> Cellist {
-        Cellist::with_ear_of(size, rate, seed, asks, size.ear)
+        Cellist::planned(size, rate, seed, asks, size.ear, &Turns::default())
     }
 
     /// A cellist on an instrument of `size` who has played `asks` through `times` times first,
@@ -559,18 +548,7 @@ impl Cellist {
         asks: &[Ask],
         times: usize,
     ) -> (Cellist, Ear) {
-        Cellist::rehearsed_turned(size, rate, seed, asks, times, &Turns::default())
-    }
-
-    /// The same, turning what is asked while playing: known from the start.
-    pub fn rehearsed_turned(
-        size: &Size,
-        rate: f32,
-        seed: u32,
-        asks: &[Ask],
-        times: usize,
-        turns: &Turns,
-    ) -> (Cellist, Ear) {
+        let turns = &Turns::default();
         let open: [f32; STRINGS] = std::array::from_fn(|s| size.midi(s));
         let mut ear = *size.ear;
         for _ in 0..times {
@@ -618,18 +596,9 @@ impl Cellist {
         (Cellist::planned(size, rate, seed, asks, &ear, turns), ear)
     }
 
-    /// [`Cellist::new`], with what an ear has learned of the instrument.
-    pub fn with_ear(rate: f32, seed: u32, asks: &[Ask], ear: &Ear) -> Cellist {
-        Cellist::with_ear_of(&Size::CELLO, rate, seed, asks, ear)
-    }
-
-    /// [`Cellist::with_ear`], on an instrument of `size`.
-    pub fn with_ear_of(size: &Size, rate: f32, seed: u32, asks: &[Ask], ear: &Ear) -> Cellist {
-        Cellist::planned(size, rate, seed, asks, ear, &Turns::default())
-    }
-
-    /// The whole part planned, with what is to be turned while playing it.
-    fn planned(
+    /// The whole part planned, by one who knows the instrument by `ear`, with
+    /// what is to be turned while playing it.
+    pub fn planned(
         size: &Size,
         rate: f32,
         seed: u32,

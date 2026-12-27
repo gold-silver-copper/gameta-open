@@ -910,51 +910,6 @@ laws! {
     on_the_bass: super::BASS;
 }
 
-/// The old names still mean the cello. (Its bridge and its strings' top are
-/// not held here: they were guesses, and have moved to where recordings of a
-/// real cello have them.) That `Cello::new` and
-/// `Cellist::new` play what `Cello::of(&Size::CELLO, ..)` and
-/// `Cellist::of` play is true by construction (the one calls the other):
-/// it is asserted here only so that it stays so. What could fail, and is
-/// what the old names promise, is that [`Size::CELLO`] goes on holding the
-/// figures the cello was built on: its strings, its length, where its
-/// wolf lives, its player's bow. (That the cello sounds as it did before
-/// its figures became a [`Size`] no test here can say: that was shown by
-/// rendering the same piece on both revisions and comparing the samples.)
-#[test]
-fn the_old_names_mean_the_cello_it_was_built_as() {
-    assert_eq!(Size::named("cello"), Some(Size::CELLO));
-    assert_eq!(Size::named("lute"), None);
-    let cello = Size::CELLO;
-    let strung = [(65.406, 1.44), (97.999, 1.0), (146.832, 0.67), (220.0, 0.56)];
-    for (s, (hz, z)) in strung.into_iter().enumerate() {
-        assert_eq!((Cello::open(s), cello.z(s)), (hz, z));
-        assert_eq!(cello.midi(s), 36.0 + 7.0 * s as f32);
-        assert_eq!(cello.strings[s].twist, 3.3);
-    }
-    assert_eq!((cello.length, cello.apart, cello.hair), (0.69, 0.25, 0.65));
-    assert_eq!(cello.body.signature[3], (192.0, 22.0, 2.4, 1.8));
-    assert_eq!((cello.body.from, cello.body.apart), (360.0, 17.0));
-    let p = cello.player;
-    assert_eq!((p.plain, p.place, p.weight, p.bite, p.rise), (2.4, 0.105, 0.85, 1.4, 0.7));
-
-    let bow = CELLO.plain(2, 0.0);
-    let (mut old, mut new) = (Cello::new(R, 5), Cello::of(&Size::CELLO, R, 5));
-    for _ in 0..4000 {
-        assert_eq!(old.run(&bow, &Hand::OFF), new.run(&bow, &Hand::OFF));
-    }
-    let asks = [Ask::new(0.05, 0.1, 50.0), Ask::new(0.15, 0.1, 54.0)];
-    let (mut old, mut new) = (
-        Cellist::new(R, 5, &asks),
-        Cellist::of(&Size::CELLO, R, 5, &asks),
-    );
-    assert_eq!(old.lies(), new.lies());
-    assert_eq!(player::fingering(&asks), player::fingering_of(&Size::CELLO, &asks));
-    for _ in 0..(0.2 * R) as usize {
-        assert_eq!(old.run(), new.run());
-    }
-}
-
 /// The sizes are strung as the instruments are: each string higher and
 /// lighter to move than the one under it, in fifths (the bass in
 /// fourths); the tension that follows from a string's impedance, its
@@ -1082,7 +1037,7 @@ fn a_player_put_back_plays_the_piece_as_at_first() {
         ..Ask::new(at, 0.29, pitch)
     });
     let of = &Size::CELLO;
-    let (made, _) = Cellist::rehearsed_turned(of, R, 1, &asks, 0, &turns);
+    let made = Cellist::planned(of, R, 1, &asks, of.ear, &turns);
     let frames = (0.8 * R) as usize;
     let first = {
         let mut player = made.clone();

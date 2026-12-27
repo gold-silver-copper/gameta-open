@@ -42,13 +42,6 @@ pub use string::{STOPS, Stop, Strung};
 pub use stroke::Bowing;
 use string::{Hair, Str};
 
-/// The cello's own figures ([`Size::CELLO`]): its strings' sounding
-/// length, nut to bridge (m); the angle from one string to the next over
-/// the bridge (radians); how long the bow's hair is (m).
-pub const LENGTH: f32 = Size::CELLO.length;
-pub const APART: f32 = Size::CELLO.apart;
-pub const HAIR: f32 = Size::CELLO.hair;
-
 /// The bow this sample.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Bow {
@@ -60,9 +53,8 @@ pub struct Bow {
     /// How far from the bridge the hair is (m).
     pub place: f32,
     /// How the bow leans across the strings (radians): 0 between the two
-    /// middle strings, each string [`APART`] from the next, the lowest
-    /// string at -1.5 of that. ([`Bow::on`]; [`Size::on`] for a size
-    /// that is not the cello's.)
+    /// middle strings, each string [`Size::apart`] from the next, the lowest
+    /// string at -1.5 of that. ([`Size::on`].)
     pub angle: f32,
     /// Where on the hair the strings are, from the frog (m): the hair is
     /// stiffest near its ends.
@@ -82,13 +74,6 @@ impl Bow {
         along: 0.3,
         flat: 1.0,
     };
-
-    /// The angle of a bow level on string `string` of a cello (lowest 0;
-    /// between two strings for a half: 1.5 is the middle pair's double
-    /// stop).
-    pub fn on(string: f32) -> f32 {
-        (string - 1.5) * APART
-    }
 }
 
 /// The hands this sample: the left hand's fingers on each string, and what
@@ -135,13 +120,8 @@ crate::restored! {
 }
 
 impl Cello {
-    /// A cello at `rate`; `seed` draws its body's plate modes and its
-    /// rosin. Nothing allocates after this.
-    pub fn new(rate: f32, seed: u32) -> Cello {
-        Cello::of(&Size::CELLO, rate, seed)
-    }
-
-    /// An instrument of `size` at `rate`, as [`Cello::new`] makes a cello.
+    /// An instrument of `size` at `rate`; `seed` draws its body's plate modes and
+    /// its rosin's grit.
     pub fn of(size: &Size, rate: f32, seed: u32) -> Cello {
         let rate = crate::rate(rate);
         let strings = (size.strings.iter().enumerate())
@@ -215,17 +195,6 @@ impl Cello {
     /// The wave impedance of `string` (kg/s).
     pub fn z(&self, string: usize) -> f32 {
         self.strings.get(string).map_or(1.0, Str::z)
-    }
-
-    /// The open pitch of `string` of a cello (Hz). ([`Size::hz`] for any
-    /// of the family.)
-    pub fn open(string: usize) -> f32 {
-        Size::CELLO.hz(string)
-    }
-
-    /// How a bow's weight falls on a cello's strings ([`Size::weight`]).
-    pub fn weight(angle: f32, force: f32) -> [f32; STRINGS] {
-        Size::CELLO.weight(angle, force)
     }
 
     /// One sample: what two microphones hear.
