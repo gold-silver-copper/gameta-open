@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
     inputs:
       shards:
-        description: "Comma-separated test shards to run, or 'all' / 'none'"
+        description: "Comma-separated test shards to run, or 'all' / 'none'; 'audio-vau' is all of its parts, and only some of them are run if 'some' is said too"
         required: false
         default: "all"
 
@@ -65,6 +65,8 @@ jobs:
               "audio-vau-6",
               "audio-vau-7",
               "audio-vau-8",
+              "audio-vau-9",
+              "audio-vau-10",
               "physics-shapes-world",
               "gunfight-sim",
               "gunfight-app",
@@ -86,6 +88,8 @@ jobs:
               "film",
           ]
 
+          VAU = [s for s in ALL_SHARDS if s.startswith("audio-vau-")]
+
           event = os.environ["EVENT_NAME"]
           shards = []
           run_clippy = True
@@ -97,11 +101,16 @@ jobs:
               elif raw == "none" or not raw:
                   shards = []
               else:
-                  asked = [s.strip() for s in raw.split(",") if s.strip()]
+                  words = [s.strip() for s in raw.split(",") if s.strip()]
+                  asked = [s for w in words if w != "some" for s in (VAU if w == "audio-vau" else [w])]
                   unknown = [s for s in asked if s not in ALL_SHARDS]
                   if unknown or not asked:
                       sys.exit(f"::error::no such shard: {unknown or raw!r}; there are {', '.join(ALL_SHARDS)}")
-                  shards = asked
+                  # (Some of vau's laws, all green, look like all of them.)
+                  missing = [s for s in VAU if s not in asked]
+                  if missing and len(missing) < len(VAU) and "some" not in words:
+                      sys.exit(f"::error::without {', '.join(missing)}: ask for audio-vau, or say 'some' too")
+                  shards = [s for s in ALL_SHARDS if s in asked]
           elif event == "pull_request":
               repo = os.environ["REPO"]
               pr = os.environ["PR_NUMBER"]
@@ -130,7 +139,12 @@ jobs:
                   elif f.startswith("engine/"):
                       picked.add("engine")
                   elif f.startswith("audio/compose/"):
-                      picked.update(s for s in ALL_SHARDS if s.startswith(("audio-pattern-", "audio-vau-")))
+                      picked.update(s for s in ALL_SHARDS if s.startswith(("audio-pattern-", "audio-vau-", "cathedra-")))
+                      picked.update(["games-a", "film"])
+                  elif f.startswith(("audio/dsp/", "audio/synth/")):
+                      # (By their Cargo.toml all the others play through these, the
+                      # engine too, by its stage.)
+                      picked.update(set(ALL_SHARDS) - {"physics-shapes-world", "gunfight-sim"})
                   elif f.startswith("audio/"):
                       picked.add("audio")
                   elif f.startswith(("physics/", "shapes/", "world/")):
@@ -165,6 +179,10 @@ jobs:
 
           print("run_clippy:", run_clippy)
           print("shards:", shards)
+          parts = sum(s in VAU for s in shards)
+          if parts:
+              level = "notice" if parts == len(VAU) else "warning"
+              print(f"::{level}::audio-vau: {parts} of {len(VAU)} parts asked")
           with open(os.environ["GITHUB_OUTPUT"], "a") as out:
               out.write(f"run_clippy={'true' if run_clippy else 'false'}\n")
               out.write(f"run_tests={'true' if shards else 'false'}\n")
@@ -275,10 +293,10 @@ jobs:
               cargo nextest run --profile ci -p compose -E 'not test(/^vau::/)' \
                 --partition "count:${part#audio-pattern-}/2"
               ;;
-            audio-vau-[1-8])
+            audio-vau-*)
               part="${{ matrix.shard }}"
               cargo nextest run --profile ci -p compose -E 'test(/^vau::/)' \
-                --partition "count:${part#audio-vau-}/8"
+                --partition "count:${part#audio-vau-}/10"
               ;;
             physics-shapes-world)
               cargo nextest run --profile ci \
