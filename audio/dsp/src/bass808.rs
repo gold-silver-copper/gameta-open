@@ -20,11 +20,12 @@
 //! and what still rang is let down in a millisecond or two; slid, only its
 //! pitch moves, in `slide` seconds, and it is neither struck nor louder.
 
-use crate::drum::{LONGEST, fallen, sane, within};
+use crate::drum::{LONGEST, sane, within};
 use crate::filter::{Biquad, OnePole};
 use crate::machine::{Bridged, volts};
 use crate::noise::White;
 use crate::part::Part as _;
+use crate::rest::fallen;
 use crate::shape::{AdaaSoftClip, AdaaTanh};
 use crate::smooth::{Smoother, coef, lerp};
 
