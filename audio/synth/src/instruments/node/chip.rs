@@ -283,6 +283,11 @@ impl Player for ChipPlayer {
     type Hit = Bleep;
 
     fn start(&mut self, hit: &Bleep, vel: f32, _span: u64, _elapsed: u64) {
+        if self.quiet() {
+            // (Out of silence it hangs already.)
+            let [through, ..] = self.turned;
+            self.hung = (through, if through < 1.0 { 1.0 } else { 0.0 });
+        }
         self.pitch = 0.0;
         (self.hz, self.fallen) = (dsp::hz(hit.pitch), 1.0);
         let (n, _) = hit.stroke.number();
