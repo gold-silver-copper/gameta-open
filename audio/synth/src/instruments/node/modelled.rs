@@ -636,13 +636,7 @@ impl Parts {
 
     /// Strikes `aim` as hard as `vel` for `owner`, its note written `span`
     /// frames long. Returns the steals.
-    fn strike(
-        &mut self,
-        owner: Occurrence,
-        aim: Aim,
-        vel: f32,
-        span: u64,
-    ) -> u32 {
+    fn strike(&mut self, owner: Occurrence, aim: Aim, vel: f32, span: u64) -> u32 {
         let Aim {
             stroke,
             extra,
