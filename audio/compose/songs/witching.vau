@@ -58,7 +58,7 @@
 (op feet-of (bar) here (eval '(join ,@(each k (count bar) (tread-of (nth bar k) (beats-to bar k 1)))) here))
 (op tread-of (n from) here
   (if (* (= from 2) (- 1 (note-slid n))) (note-strokes (note-gone n))
-    (if (* (is (nth n 2) 'soft) (- 1 (note-rests n))) (eval '(join "x" ,@(tail (letters (note-strokes n)))) here) (note-strokes n))))
+    (if (* (is (nth n 2) 'soft) (- 1 (note-rests n))) (eval '(join ,@(item-by-item (vau (c k all) there (if (= k 1) "x" c)) (letters (note-strokes n)))) here) (note-strokes n))))
 ; ---- A low line, and its slides ----
 ; Eight bars of what a string strikes, on the roots: the 808, the feet and what
 ; growls all read them.
@@ -88,8 +88,10 @@
     (if (< 3/2 from) '(none) (if (if (< k all) (< (beats-to bar (+ k 1) 1) 2) 0) n '(,pitch ,(- 4 from) hard)))) bar))
 ; (A note of a whole bar would be there two beats in.)
 (op leant-into (bar) here
-  (let later (item-by-item (vau (n k all) there (if (< (beats-to bar k 1) 2) '(none) n)) bar))
-  (if (count later) '(tune (^1 ,(- 4 (beats-to later (+ (count later) 1) 1)) joined hard) ,@later) '(tune (^1 15/4 joined hard) (- 1/4))))
+  (let until-next (- 4 (eval '(+ 0 ,@(each k (count bar) (if (< (beats-to bar k 1) 2) 0 (note-beats (nth bar k))))) here)))
+  (item-by-item (vau (n k all) there
+    (if (= k 1) (if (< until-next 4) '(^1 ,until-next joined hard) '(several (^1 15/4 joined hard) (- 1/4)))
+      (if (< (beats-to bar k 1) 2) '(none) n))) bar))
 ; Of a tune that is all its own: down onto its last word, from an octave over
 ; the one before, if that is of two beats at least. (It takes a second.)
 (op last-word-falls (m) here (in-bar (count (written-out m here)) word-falls m))
