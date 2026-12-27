@@ -281,13 +281,8 @@ impl Plan {
             }
             return Ok(Step::More);
         }
-        let takes = self
-            .takes
-            .get_or_insert_with(|| tapes.prepare(&self.piece.score));
-        if page
-            && !takes.through()
-            && let Some(mut takes) = self.takes.take()
-        {
+        let mut takes = (self.takes.take()).unwrap_or_else(|| tapes.prepare(&self.piece.score));
+        if page && !takes.through() {
             let song = self.built(true, |score, tap| {
                 takes.lower_ahead(score, tap).map(|(song, _)| song)
             })?;
@@ -299,6 +294,7 @@ impl Plan {
             return Ok(Step::More);
         }
         let ready = takes.record_while(going).map_err(said)?;
+        self.takes = Some(takes);
         self.recording += began.elapsed();
         if !ready {
             return Ok(Step::More);
