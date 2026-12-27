@@ -96,10 +96,12 @@
 ; ---- Scenes: each is what one of three is told to be, and then it is said ----
 (op mashcore-whole () here '(lead (dark 0.3 (loop (free theme)))))
 ; The break at once, and the tune over it, but through a wall: the drop is where
-; the door opens. The organ is there with them, or not yet.
+; the door opens. The organ is there with them, or not yet. (Five songs in eight are
+; in the room already: a bare break, and nobody under it.)
 (op mashcore-opening (long) here
-  '(s (rewrite scene (so ,long open ,(warm-about 0.3)) ,(pick '(but bass) '(but bass keys))
-        (given (drums (loud -8 (dark 0.6 (loop break)))) (lead (loud -4 (dark 0.5 (loop (free theme))))))) scene))
+  (let inside (pick 1 0 1 0 1 1 0 1))
+  '(s (rewrite scene (so ,long open ,(+ (warm-about 0.3) (if inside 0.38 0))) ,(pick '(but bass) '(but bass keys))
+        (given (drums ,(if inside '(loud -5 (dark 0.35 (loop break))) '(loud -8 (dark 0.6 (loop break))))) (lead (loud -4 (dark 0.5 (loop (free theme))))))) scene))
 ; The tune on the riding bass. (In the first the flight of stairs is heard plainly.)
 (op mashcore-ride (first-time stairs turn) here
   '(s ,@(if first-time '(e) '(e (rewrite theme ,(mashcore-turned)) (rewrite way (chorded-anew theme ,turn))))
