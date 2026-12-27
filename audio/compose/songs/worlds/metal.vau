@@ -205,10 +205,12 @@
 ; The wall comes and goes as one: slammed in in pieces, or there two beats before
 ; anybody expects it; let go on one blow that rings under the brass; and where all
 ; stop a guitar goes on alone, for a beat at the most. (Nobody at all is a hole
-; here: the hall is short.)
+; here: the hall is short. And an `open` scene may be the first time the break is
+; said: it is said to its end.)
 (op metal-seams () here '(ways
   (r any close (w (lands 4 drums)) (w (stop-short 1 lead guitars)) (w (stays-on 2 drums)) (w (hinge 2 second held)))
   (r any last (w (closing-in 4 drums guitars twin bass) (stop-short 1/2 lead guitars)) (w (stop-short 1 lead guitars)) (w (already 2 drums guitars twin bass)) (w (upbeat 2 lead)) (w (leans 2 2 held)))
+  (r open any (w (already 2 bass)) (w (leaves-early 4 bass)) (w (swells 4 held)) (w (hinge 2 lead)) (w (upbeat 2 lead)))
   (r still any (w (closing-in 4 drums guitars twin bass)) (w (already 2 drums guitars twin bass)) (w (swells 4 drums guitars twin bass)) (w (stop-short 1 lead guitars)) (w (closing-in 4 drums) (stop-short 1/2 lead guitars)))
   (r any still (w (lands 4 drums guitars twin bass)) (w (stop-short 1 lead guitars)) (w (leaves-early 4 bass) (lands 4 drums guitars twin)) (w (stays-on 2 drums bass)) (w (hinge 2 held)))
   (r full full (w (stop-short 1 lead guitars)) (w (stop-short 1/2 lead guitars)) (w (leaves-early 4 bass)) (w (swells 4 held)))
