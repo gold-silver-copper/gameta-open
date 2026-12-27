@@ -2871,10 +2871,12 @@ fn pulse(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
                 *accent = force > 1.0;
                 *vel = (*vel * force).min(1.0);
                 *short = rings == 0 && !leant && !next_leans;
-                // (Struck, whatever it is slurred to where it is only sung.)
-                *joined = leant;
+                *joined = true;
             }
-            e.what.struck();
+            // (Struck, whatever it is slurred to where it is only sung.)
+            if !leant {
+                e.what.struck();
+            }
             out.events.push(e);
         }
     }
