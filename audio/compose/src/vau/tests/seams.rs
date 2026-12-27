@@ -637,6 +637,33 @@ fn a_wobble_runs_down_over_the_line() {
     );
 }
 
+/// A last blow rings out: nobody hears it end, nor the fader come back up while
+/// nobody plays; and whoever stays on for a while does not fade at all.
+#[test]
+fn a_blow_over_the_line_rings_out() {
+    let of = |way: &str| {
+        let text = page("", &format!("(seam drop calm {way})"));
+        let s = sung(&text.replace("\n calm)", "\n calm drop)"));
+        let all = faders(&s);
+        let own = |who: &str| all.iter().find(|f| f.0 == who).unwrap().1.clone();
+        (own("bass"), own("drums"))
+    };
+    let (bass, drums) = of("(lands 4 drums bass)");
+    let (plain, _) = of("(stays-on 4 drums bass)");
+    let over = |line: &[(f64, f32)], t: f64| at(line, t) - at(line, 11.5);
+    assert!(over(&bass, 12.02).abs() < 1.0, "{bass:?}");
+    assert!((over(&bass, 12.5) + 15.0).abs() < 1.0, "{bass:?}");
+    for t in [12.99, 13.2, 14.0, 15.9] {
+        assert!(over(&bass, t) < -29.0, "{t}: {bass:?}");
+    }
+    assert!(over(&bass, 16.02).abs() < 0.5, "{bass:?}");
+    // (A cymbal rings as it does.)
+    for t in [12.02, 12.5, 12.9] {
+        assert!(over(&drums, t).abs() < 0.5, "{t}: {drums:?}");
+        assert!(over(&plain, t).abs() < 0.5, "{t}: {plain:?}");
+    }
+}
+
 #[test]
 fn a_short_scene_has_short_seams() {
     // (Scenes of a bar, in four, in three and in seven eighths; and a seam that
@@ -1510,6 +1537,32 @@ joined! {
     doom: ("thall", "doom"),
     deathcore: ("thall", "deathcore"),
     melodeath: ("thall", "melodeath"),
+}
+
+/// The stops of a page, `(stop-short 1 lead)`, as they are written.
+fn stops(text: &str) -> impl Iterator<Item = &str> {
+    let from = move |(at, _): (usize, &str)| &text[at..];
+    let all = text.match_indices("(stop-short ").map(from);
+    all.map(|t| &t[..=t.find(')').unwrap()])
+}
+
+/// A stop in metal leaves somebody: its hall is too short to fill a hole.
+#[test]
+fn metal_is_never_left_empty() {
+    let empty = |text: &str| stops(text).any(|s| s.split_whitespace().count() < 3);
+    let mut planted = 0;
+    for (n, text) in pages("breakcore", "metal", 60) {
+        assert!(!empty(&text), "{n}: {:?}", stops(&text).collect::<Vec<_>>());
+        // (Planted: the lead was to go on, where nobody led.)
+        if let Some(stop) = stops(&text).next() {
+            assert!(
+                empty(&text.replacen(stop, "(stop-short 1)", 1)),
+                "{n}: {stop}"
+            );
+            planted += 1;
+        }
+    }
+    assert!(planted > 30, "{planted}");
 }
 
 /// "Same sort of switch ups": no two songs in forty go the same way from

@@ -135,15 +135,36 @@ pub(super) fn leading_in(
 /// `(overhanging 4 music)`: its first four beats, over the scene that begins,
 /// as loud as the one that ends.
 pub(super) fn overhanging(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
+    late(ev, call, x, here, Joint::Late)
+}
+
+/// `(ringing-out 4 music)`: what is struck in it at the very first, over the scene
+/// that begins: its notes are held for four beats, and have died away in them.
+pub(super) fn ringing_out(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
+    late(ev, call, x, here, Joint::Rung)
+}
+
+fn late(ev: &mut Eval, call: &Node, x: &[Node], here: &Here, how: Joint) -> R<Value> {
     let (len, lines) = beats(ev, call, x, here)?;
     let len = after_the_line(ev, len).blame(call)?;
-    let m = glanced(ev, call, lines, &changed(here, |w| w.bars = len))?;
+    let mut m = glanced(ev, call, lines, &changed(here, |w| w.bars = len))?;
+    if how == Joint::Rung {
+        m = first_stroke(&m, len).blame(call)?;
+    }
     let of = || -> Result<Music, Refused> {
         let mut out = m.slice(Q::ZERO, len)?;
         out.events.retain(|e| sounds(e) || turns(e));
         for (who, (_, to)) in given(&out.events)? {
+            // (Who only hits something leaves it to ring as it does.)
+            let holds =
+                |e: &Event| e.part.as_ref() == Some(&who) && matches!(e.what, What::Note { .. });
+            let how = if out.events.iter().any(holds) {
+                how
+            } else {
+                Joint::Late
+            };
             out.events
-                .push(mark(call, Some(who), Q::ZERO, to, What::Joins(Joint::Late)));
+                .push(mark(call, Some(who), Q::ZERO, to, What::Joins(how)));
         }
         out.len = Default::default();
         Ok(out)
@@ -309,19 +330,17 @@ pub(super) fn only_for(
     Ok(Value::Music(m))
 }
 
-/// `(first-stroke music)`: what is struck in it at the very first, and rings for as
-/// long as the bars there are.
-pub(super) fn first_stroke(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
-    let m = ev.together(x, here)?;
-    let mut out = Music::rest(here.world.bars);
+/// What is struck in a music at the very first, its notes `long`.
+fn first_stroke(m: &Music, long: Q) -> Result<Music, Refused> {
+    let mut out = Music::rest(long);
     for e in m.events.iter().filter(|e| e.at <= HAIR) {
         let len = match e.what {
-            What::Note { .. } => here.world.bars.minus(e.at).blame(call)?,
+            What::Note { .. } => long.minus(e.at)?,
             _ => e.len,
         };
         out.events.push(Event { len, ..e.clone() });
     }
-    Ok(Value::Music(Rc::new(out)))
+    Ok(out)
 }
 
 type Spans = BTreeMap<Rc<str>, (Q, Q)>;
