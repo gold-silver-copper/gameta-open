@@ -3,7 +3,6 @@
 (use "rewriting")
 (use "trapping")
 (use "trap-styles")
-(use (join 'style-trap dialect))
 (op a-name () here
   (title (cold night chrome velvet ghost lowlight black silent wet north spare)
          (concrete signal money window station mirror water flowers hours engine tax)))
@@ -202,6 +201,8 @@
   (let third-drop (vau (answer) there '(l ,@(the-switch things from by 1) ,@(each-drop 2) ,@answer
     (rewrite drop (hotter 0.03) (joined-by ,bed) (joined-by (other (loop reply))) (left-by rasp) (joined-by (growl (loop (low (low (rooted low-line))))))) drop)))
   (let sunk '(l (rewrite reply (answering theme way) sunken)))
+  ; There is one way into the last drops, of eight bars or twelve: the 808 alone, or
+  ; the air, and straight out of it the way up.
   (let home '(l ,@(it-comes-home turn mode mark) ,@(at-home)))
   '(page
     (use "rewriting")
@@ -247,8 +248,6 @@
       ,(an-opening bpm)
       ,@(maybe climb)
       drop
-      ; (There is one way into the last drops, of eight bars or twelve: the 808 alone,
-      ; or the air, and straight out of it the way up.)
       ,@(nth '(orders
         (s ,@second-drop ,@(if feints '(l feint) '(l)) ,@(becomes '(e)) air ,@(from-the-air) ,@sinks ,@(third-drop sunk) alone climb ,@home)
         (s ,@(becomes '(e)) air ,@(from-the-air) climb ,@second-drop ,@sinks ,@(third-drop sunk) alone climb ,@home)
@@ -257,3 +256,5 @@
       (rewrite drop the-finale ,@(if (= order 3) '(e longer) '(e)) (joined-by (lead (loop (free theme)))) (joined-by (other (loop reply))) (joined-by (held (moving 0.7 (loop (low way))))) (joined-by (keys (loop comping))))
       drop
       ,(a-close))))))
+; The style is read last: what it says otherwise is what counts.
+(use (join 'style-trap dialect))
