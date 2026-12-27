@@ -80,7 +80,8 @@
 ; Eight bars of a line but for `long` beats from beat `at-beat` on (the first is
 ; 0): somebody else is there, who has nothing but those; and in a drop, where.
 (op making-room (at-beat long 'm) here
-  (step '(seq (take ,(/ at-beat 4) ,m) (rest ,long) (skip ,(/ (+ at-beat long) 4) (take 8 ,m))) here))
+  (let all (played '(take 8 ,m) here))
+  (step '(seq (take ,(/ at-beat 4) ,all) (rest ,long) (skip ,(/ (+ at-beat long) 4) ,all)) here))
 (op barking (at-beat long 'm) here
   (step '(seq (rest ,at-beat) (take ,(/ long 4) (skip ,(/ at-beat 4) (take 8 ,m)))) here))
 (op barks-at (at-beat long m) here
