@@ -76,7 +76,7 @@ fn a_tape_backwards_is_heard_backwards() {
 // ---- The algebra -------------------------------------------------------
 
 use crate::vau::eval::Value;
-use crate::vau::music::Music;
+use crate::vau::music::{Event, Music};
 use crate::vau::tape::{Read, heads};
 use synth::instruments::node::Drum;
 
