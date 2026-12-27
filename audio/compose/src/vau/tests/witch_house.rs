@@ -2,6 +2,8 @@
 //! of a style, and of a song it was broken in on purpose.
 
 use super::music::What;
+use super::read::page;
+use super::tests::as_hired;
 use super::turned::own;
 use super::{Piece, Sound, books, song, styled};
 use std::collections::BTreeSet;
@@ -164,9 +166,10 @@ fn low_down(p: &Piece) -> Wrong {
     (middle > 64.0).then(|| format!("its lead sings about {middle}"))
 }
 
-/// The page is there to be read.
+/// What a book writes is there to be read. (The sounds drawn for its players are
+/// not its own.)
 fn short_enough(p: &Piece) -> Wrong {
-    let lines = p.page.lines().count();
+    let lines = page(&as_hired(&p.page)).lines().count();
     (lines > 100).then(|| format!("a page of {lines} lines"))
 }
 

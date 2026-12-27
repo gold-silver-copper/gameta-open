@@ -98,6 +98,8 @@ fn sounds(e: &Event) -> bool {
         What::Note { .. } | What::Hit { .. } | What::Read(_) | What::Sweep { .. } => true,
         What::Hush
         | What::Out(_)
+        | What::Over(..)
+        | What::Joins(_)
         | What::Sway { .. }
         | What::Turn { .. }
         | What::Section { .. }
@@ -199,7 +201,9 @@ pub fn facts(
     let place = |at: &At| -> Place { (at.file.to_string(), at.line, at.col) };
     let mut heard: Vec<BTreeMap<Place, Vec<&Event>>> = vec![BTreeMap::new(); starts.len()];
     let mut stands: Vec<Vec<Chord>> = vec![Vec::new(); starts.len()];
-    for e in events {
+    // (Nor does who only joins two sections play in either.)
+    let joining = super::music::joining(events);
+    for e in events.iter().filter(|e| !joining(e)) {
         let k = starts.partition_point(|s| s.at <= e.at).saturating_sub(1);
         if let What::Stands(chord) = e.what {
             if let Some(s) = stands.get_mut(k) {

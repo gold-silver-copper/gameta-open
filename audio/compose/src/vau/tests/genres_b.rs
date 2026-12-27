@@ -567,13 +567,17 @@ fn uses_sung_voice(pg: &str) -> bool {
         .iter()
         .map(|p| p.name.replace(' ', "-"))
         .collect();
+    // (The band, and nothing after it: a song need not have a section written
+    // among its lines.)
     let Some(start) = pg.find("(players") else {
         return false;
     };
-    let Some(end) = pg[start..].find("(section ") else {
-        return false;
-    };
-    let block = &pg[start..start + end];
+    let mut deep = 0;
+    let end = pg[start..].find(|c| {
+        deep += i32::from(c == '(') - i32::from(c == ')');
+        deep == 0
+    });
+    let block = &pg[start..end.map_or(pg.len(), |e| start + e)];
     voices.iter().any(|v| block.contains(&format!(" {v}")))
 }
 
@@ -1309,6 +1313,10 @@ fn genres_b_trap_phrases_and_builds() {
                 let mut expr = &l[2];
                 // (A scene, a rule, a text: no phrase of music.)
                 if matches!(expr.head(), Some("section" | "then" | "join")) {
+                    continue;
+                }
+                // (Nor is a player's sound.)
+                if expr.head().is_some_and(|w| play::instrument(w).is_some()) {
                     continue;
                 }
                 if expr.head() == Some("pocket") {

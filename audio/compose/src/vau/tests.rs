@@ -1,5 +1,5 @@
 use super::music::What;
-use super::read::{page, read};
+use super::read::{Form, Node, page, read};
 use super::*;
 use crate::pattern::time::Q;
 
@@ -8,6 +8,7 @@ mod apart;
 mod count;
 mod engine;
 mod engines;
+mod every_style;
 mod forms;
 mod forty;
 mod genres_a;
@@ -20,6 +21,7 @@ mod neurofunk;
 mod raggacore;
 mod rewriting;
 mod ringing;
+mod seams;
 mod shelf;
 mod sound;
 mod sounds;
@@ -851,9 +853,31 @@ fn what_is_on_tape_is_not_lit_as_if_it_were_played() {
     assert!(taped.is_empty(), "{taped:?}");
 }
 
-/// Who plays in song `n` of a genre: name and instrument, as its page has them.
+/// A page as its book wrote it: each player on the instrument they were hired with,
+/// and none of the sounds drawn for them.
+pub(super) fn as_hired(page: &str) -> Vec<Node> {
+    fn back(n: &Node, sounds: &BTreeMap<String, Node>) -> Node {
+        match n.list() {
+            Some(l) => n.saying(Form::List(l.iter().map(|x| back(x, sounds)).collect())),
+            None => (n.word().and_then(|w| sounds.get(w)).cloned()).unwrap_or_else(|| n.clone()),
+        }
+    }
+    let (mut sounds, mut theirs) = (BTreeMap::new(), Vec::new());
+    for n in read("page", page).unwrap() {
+        let name = n.list().and_then(|l| l.get(1)?.word()).unwrap_or_default();
+        if n.head() == Some("phrase") && name.starts_with("sound-of-") {
+            let of = n.list().unwrap()[2].list().unwrap()[0].clone();
+            sounds.insert(name.to_owned(), of);
+        } else {
+            theirs.push(n);
+        }
+    }
+    theirs.iter().map(|n| back(n, &sounds)).collect()
+}
+
+/// Who plays in song `n` of a genre: name and instrument, as its book hired them.
 fn instruments_of(genre: &str, n: u64) -> Vec<(String, String)> {
-    let trees = read("page", &super::page(genre, n).unwrap()).unwrap();
+    let trees = as_hired(&super::page(genre, n).unwrap());
     let song = trees.iter().find(|x| x.head() == Some("song")).unwrap();
     let mut lines = song.list().unwrap().iter();
     let players = lines.find(|x| x.head() == Some("players")).unwrap();
@@ -1646,7 +1670,12 @@ fn in_fours(song: &Song, s: &Scene) -> bool {
     let played = |e: &&music::Event| {
         !matches!(
             e.what,
-            What::Section { .. } | What::Stands(_) | What::Hush | What::Out(_)
+            What::Section { .. }
+                | What::Stands(_)
+                | What::Hush
+                | What::Out(_)
+                | What::Over(..)
+                | What::Joins(_)
         )
     };
     let all = || song.music.events.iter().filter(played);
@@ -2769,10 +2798,7 @@ fn songs_written_by_hand_are_judged_as_any_other() {
             "the-toll-road",
             include_str!("../../songs/hand/the-toll-road.vau"),
         ),
-        (
-            "torn-open",
-            include_str!("../../songs/hand/torn-open.vau"),
-        ),
+        ("torn-open", include_str!("../../songs/hand/torn-open.vau")),
     ] {
         let facts = super::facts::facts(name, text, books).unwrap();
         for c in super::facts::judge(super::CLAIMS, facts).unwrap() {
