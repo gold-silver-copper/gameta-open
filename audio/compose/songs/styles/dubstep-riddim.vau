@@ -278,7 +278,7 @@
       (players
         (drums ,(pick 'tr909 'tight-kit 'tr808 'garage-kit 'studio-kit 'kit) (level ,(between 11 13)) ,(some-skins) (room ,(between -22 -16)))
         (sub ,(pick '808-spinz 'long-808 '808-zay '808-screw) (level ,(between 3 5)) (room ,(between -28 -22)))
-        (wub ,(hire 'pluck-bass 'wobble 'metallic-bass) (then full) (level ,(between 12 14)) (cut ,(pick 80 90 110)))
+        (wub ,(hire 'pluck-bass 'bright-bass 'metallic-bass) (then full) (level ,(between 12 14)) (cut ,(pick 80 90 110)))
         (growl ,(hire 'metallic-bass 'hollow-bass 'pluck-bass) (level ,(between 10 11)) (cut ,(pick 100 120 140)) (room ,(between -24 -18)))
         (snarl ,(hire 'horn-bass 'yoi-bass 'wide-reese) (level ,(between 10 11)) (cut ,(pick 90 110 130)) (room ,(between -22 -16)))
         (bark ,(hire 'yoi-bass 'bright-bass 'bell-bass) (level ,(between 8 10)) (cut ,(pick 100 130 160)) (room ,(between -26 -20)))
