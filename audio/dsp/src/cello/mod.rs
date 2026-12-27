@@ -27,6 +27,7 @@
 //! corner is sharper than half an ordinary rate holds.
 
 pub mod body;
+pub mod his;
 pub mod feel;
 pub mod friction;
 pub mod player;
