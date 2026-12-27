@@ -627,3 +627,44 @@ impl Part for Reverb {
         self.empty
     }
 }
+crate::restore_copy!(Shelves);
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::noise::White;
+
+    /// The rounds done row against row are the plain transform, and many
+    /// places read by one loop are each read as [`Ring::read`] reads it, to
+    /// the bit.
+    #[test]
+    fn side_by_side_is_the_same_to_the_bit() {
+        let mut noise = White::new(3);
+        let mut ring = Ring::new(100);
+        for _ in 0..200 {
+            let y: [f32; LINES] = std::array::from_fn(|_| noise.sample());
+            let mut plain = y;
+            let mut h = 1;
+            while h < LINES {
+                for pair in plain.chunks_exact_mut(2 * h) {
+                    let (a, b) = pair.split_at_mut(h);
+                    for (p, q) in a.iter_mut().zip(b) {
+                        (*p, *q) = (*p + *q, *p - *q);
+                    }
+                }
+                h *= 2;
+            }
+            assert_eq!(hadamard(y).map(f32::to_bits), plain.map(f32::to_bits));
+
+            ring.push(noise.sample());
+            // (Before its beginning and past its end too.)
+            let at: [f32; 8] = std::array::from_fn(|_| 50.0 + 60.0 * noise.sample());
+            let places = at.map(|ago| ring.place(ago));
+            let all = read_all(&places.map(|p| ring.taps(p.0)), &places.map(|p| p.1));
+            assert_eq!(
+                all.map(f32::to_bits),
+                at.map(|ago| ring.read(ago).to_bits())
+            );
+        }
+    }
+}
