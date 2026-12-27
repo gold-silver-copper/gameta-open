@@ -49,7 +49,7 @@
   (let as-third (+ 1 (mod (- long 3) 7)))
   '(,(if (< k 5) (if (= as-fifth was) as-third as-fifth) (if (= as-third was) as-fifth as-third)) 1))
 (op witch-chords (turn) here
-  '(rewrite way (anew (witch-chorded theme ,turn) (witch-chorded theme ,(+ turn 1)) (witch-chorded theme ,(+ turn 2)) sevenths)))
+  '(rewrite way (anew (witch-chorded theme ,turn) (witch-chorded theme ,(+ turn 1)) (witch-chorded theme ,(+ turn 2)) (witch-chorded theme ,(+ turn 3)) (witch-chorded theme ,(+ turn 4)))))
 ; A beat torn off its tape: it runs down on the last beat but one, and then there
 ; is a beat of nothing.
 (op torn-off ('m) here
