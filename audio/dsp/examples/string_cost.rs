@@ -801,7 +801,17 @@ fn plucked_tables(pass: usize) -> Vec<bool> {
     dearer
 }
 
+/// Which processor this is, and the program itself, to be read afterwards.
+fn who() {
+    let cpu = std::fs::read_to_string("/proc/cpuinfo").unwrap_or_default();
+    let name = cpu.lines().find(|l| l.starts_with("model name"));
+    println!("@P processor {}", name.unwrap_or("unknown"));
+    let kept = std::env::current_exe().and_then(|exe| std::fs::copy(exe, "string_cost.exe"));
+    println!("@P program kept: {}", kept.is_ok());
+}
+
 fn main() {
+    who();
     far_ring_is_the_string();
     one_ring_is_two_lines();
     let mut passes = Vec::new();
