@@ -1308,7 +1308,7 @@ pub(super) fn scored(
         let marks: Vec<Event>;
         (marks, own) = (own.into_iter()).partition(|e| matches!(e.what, What::Joins(_)));
         if own.is_empty() {
-            if !p.strip_goes.is_empty() && taped_players(&song.music).contains(&p.name) {
+            if !p.strip_goes.is_empty() && taped_by(&song.music, &p.name) {
                 return Err(Refused(format!(
                     "{}: {} is only heard from tape, and nothing on their own strip: say it of who plays the tape",
                     p.at, p.name
@@ -3503,7 +3503,7 @@ fn taped(
         // (What the deck's own compressor makes up is taken back at its
         // fader: the players come off it as loud as they went on.)
         if matches!(p.instrument, Instrument::Deck) {
-            strip.track.level = deck_level(song, p, take) - recorded.chain.makeup;
+            strip.track.level = deck_level(song, p, take, worn) - recorded.chain.makeup;
         }
         let deck = tape::deck(&recorded, reads, song.meter)?;
         rides(&mut strip, &deck.airs)?;
@@ -3529,30 +3529,44 @@ fn taped(
     Ok(out)
 }
 
-/// Who is on the tapes that are read here, and on those that are on them. (Each tape is
-/// looked at once: a copy of a copy is read in many places, and each of those in many.)
-fn taped_players(music: &Music) -> BTreeSet<Rc<str>> {
-    let (mut who, mut seen) = (BTreeSet::new(), BTreeSet::new());
-    let reels = |m: &Music| -> Vec<Rc<Taken>> {
-        let on = |e: &Event| match &e.what {
-            What::Read(r) => Some(r.reel.clone()),
-            _ => None,
-        };
-        m.events.iter().filter_map(on).collect()
-    };
-    let mut todo = reels(music);
-    while let Some(tape) = todo.pop() {
-        if seen.insert(Rc::as_ptr(&tape)) {
-            who.extend(on_tape(&tape.music));
-            todo.extend(reels(&tape.music));
+/// Who is on this tape and on those that are on it, and how worn the one is that they
+/// were recorded on (`worn`, where a tape says nothing of it). (Each tape is looked at
+/// once: a copy of a copy is read in many places, and each of those in many.)
+fn on_tape(tape: &Taken, worn: f32) -> BTreeMap<Rc<str>, f32> {
+    let (mut who, mut seen) = (BTreeMap::new(), BTreeSet::new());
+    let mut todo = vec![(&tape.music, tape.reel.map_or(worn, |r| r.1))];
+    while let Some((music, worn)) = todo.pop() {
+        for e in &music.events {
+            if let Some(part) = &e.part {
+                who.entry(part.clone()).or_insert(worn);
+            }
+            if let What::Read(r) = &e.what
+                && seen.insert(Rc::as_ptr(&r.reel))
+            {
+                todo.push((&r.reel.music, r.reel.reel.map_or(worn, |r| r.1)));
+            }
         }
     }
     who
 }
 
-/// Who is recorded on this tape itself.
-fn on_tape(tape: &Music) -> impl Iterator<Item = Rc<str>> + '_ {
-    tape.events.iter().filter_map(|e| e.part.clone())
+/// Whether a player is on any tape that is read here.
+fn taped_by(music: &Music, who: &str) -> bool {
+    let mut reads = music.events.iter().filter_map(|e| match &e.what {
+        What::Read(r) => Some(&r.reel),
+        _ => None,
+    });
+    let mut seen = BTreeSet::new();
+    reads.any(|r| seen.insert(Rc::as_ptr(r)) && on_tape(r, 0.0).contains_key(who))
+}
+
+/// How loud whoever plays notes goes on a tape, over their own level (dB): all alike, and
+/// a saw lead as it comes, so that how hard the compressor grips and the tape bends is not
+/// up to how loud a row happens to be made. (Whoever strikes goes on as they come.)
+const ONTO_TAPE: f32 = 1.2;
+
+fn plays_notes(i: Instrument) -> bool {
+    matches!(i, Instrument::Sound(_) | Instrument::Brass(_))
 }
 
 /// The reads of each reel, in the order the reels are first heard.
@@ -3573,19 +3587,25 @@ fn reels(events: &[Event]) -> Vec<(Rc<Taken>, Vec<Event>)> {
 /// own levels played live (on the reel each plays as its instrument comes,
 /// the catalogue's level not yet on it), and the deck's own word on top. (On a copy of
 /// a copy too: who plays there, and how loud, is what it was on the first.)
-fn deck_level(song: &Song, p: &Player, take: &Taken) -> f32 {
-    let mut on = taped_players(&take.music);
-    on.extend(on_tape(&take.music));
+fn deck_level(song: &Song, p: &Player, take: &Taken, worn: f32) -> f32 {
+    let on = on_tape(take, worn);
     let sum = |each: &dyn Fn(&Player) -> f32| -> Option<f32> {
         let power: f32 = (song.players.iter())
-            .filter(|q| on.contains(&q.name))
+            .filter(|q| on.contains_key(&q.name))
             .map(|q| 10f32.powf(each(q) / 10.0))
             .sum();
         (power > 0.0).then(|| 10.0 * power.log10())
     };
     let said = p.channel.level - own_level(p.instrument);
     let live = sum(&|q| q.channel.level - own_level(q.instrument));
-    let raw = sum(&|q| -own_level(q.instrument) - node::levels::raised(row_of(q.instrument)));
+    // (How loud they come off it: what went on, and what the tape makes of it.)
+    let raw = sum(&|q| match plays_notes(q.instrument) {
+        true => {
+            let worn = on.get(&q.name).copied().unwrap_or(worn);
+            ONTO_TAPE + node::levels::off_tape(row_of(q.instrument), worn)
+        }
+        false => -own_level(q.instrument),
+    });
     match (live, raw) {
         (Some(live), Some(raw)) => said + live - raw,
         _ => p.channel.level,
@@ -4424,9 +4444,9 @@ fn record(
                 }
             }
         }
-        let raised = node::levels::raised(row_of(q.instrument));
-        if raised > 0.0 {
-            louder.extend((first..players.len()).map(|k| (k, raised)));
+        if plays_notes(q.instrument) {
+            let over = -own_level(q.instrument) - ONTO_TAPE;
+            louder.extend((first..players.len()).map(|k| (k, over)));
         }
         if !has_kit_marks {
             for e in &events {

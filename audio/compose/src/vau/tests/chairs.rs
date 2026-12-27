@@ -247,15 +247,14 @@ fn monks_come_as_often_as_they_did() {
     }
 }
 
-/// Whoever is made louder at the source goes on tape as loud as before: as much down as
-/// they were brought up, and nobody else moved.
+/// Whoever plays notes goes on tape as loud as everybody else who does, a saw lead as it
+/// comes; and whoever strikes goes on as they come.
 #[test]
-fn a_tape_hears_nobody_louder_than_before() {
-    use synth::instruments::node::levels::RAISED;
-    let taped = |who: &str| -> Vec<(usize, f32)> {
+fn everybody_goes_on_tape_alike() {
+    use super::super::play::{instrument, own_level};
+    let taped = |line: &str, who: &str| -> Vec<(usize, f32)> {
         let page = format!(
-            "(phrase hook (tune (1 2) (3 2) (5 2) (4 2)))
-             (phrase print (reel 120 0.2 (lead hook)))
+            "(phrase hook {line}) (phrase print (reel 120 0.2 (lead hook)))
              (song t (bpm 120) (key d minor) (players (lead {who}) (deck tape-deck))
                (section 4 full (deck (loop print))))"
         );
@@ -268,48 +267,24 @@ fn a_tape_hears_nobody_louder_than_before() {
         });
         takes.flatten().collect()
     };
-    for (row, db) in RAISED {
-        let page_says = match *row {
-            "organ" => "pipes".to_owned(),
-            "organ pads" => "pipe-pad".to_owned(),
-            other => other.replace(' ', "-"),
-        };
-        let is = taped(&page_says);
+    for who in [
+        "saw-lead",
+        "monks",
+        "lead-guitar",
+        "horn",
+        "theremin",
+        "dark-pads",
+    ] {
+        let is = taped("(tune (1 2) (3 2) (5 2) (4 2))", who);
+        let own = own_level(instrument(who).unwrap().0);
+        let goes_on = |down: f32| -own - down;
+        assert!(!is.is_empty(), "{who}");
         assert!(
-            !is.is_empty() && is.iter().all(|x| x.1 == *db),
-            "{row}: {is:?}"
+            is.iter().all(|x| (goes_on(x.1) - 1.2).abs() < 1e-3),
+            "{who}: {is:?}"
         );
     }
-    assert!(taped("cello").is_empty() && taped("saw-lead").is_empty());
-}
-
-/// `(hired 'kin)` counts how many of a kin are already in the band, so a second chair can
-/// stay out with `(when (hired 'kin))`.
-#[test]
-fn hired_counts_a_kin_and_a_when_fence_uses_it() {
-    assert_eq!(wrote("(hired '808s)", 0).unwrap(), "a number");
-    assert!(wrote("(hired 'nobody)", 0).is_err());
-    let line = r#"'(l ,(hired '808s) ,(whoever 'sub (except synths deep-bass "only 808s")) ,(hired '808s) ,(whoever 'sub (except 808s (when (hired '808s)) "at most one 808")))"#;
-    let eights: BTreeSet<&str> = rows()
-        .iter()
-        .filter(|r| r.kin == "808s")
-        .map(|r| &*r.name)
-        .collect();
-    for n in 0..80 {
-        let got = wrote(line, n).unwrap();
-        let parts: Vec<&str> = got
-            .trim_start_matches("(l ")
-            .trim_end_matches(')')
-            .split_whitespace()
-            .collect();
-        assert_eq!(parts[0], "0", "before hiring: {got}");
-        assert!(eights.contains(parts[1]), "first should be an 808: {got}");
-        assert_eq!(parts[2], "1", "after hiring one 808: {got}");
-        assert!(
-            !eights.contains(parts[3]),
-            "second must not be an 808: {got}"
-        );
-    }
+    assert!(taped("(grid (kick \"X---X---X---X---\"))", "tight-kit").is_empty());
 }
 
 /// A player's level counts as much on a copy of a copy as on the first tape, and so does

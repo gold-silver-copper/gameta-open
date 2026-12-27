@@ -220,6 +220,29 @@ pub fn raised(name: &str) -> f32 {
     row.map_or(0.0, |(_, db)| *db)
 }
 
+/// How worn a tape is where [`OFF_TAPE`] says what it makes of a row.
+pub const WORN: [f32; 3] = [0.3, 0.6, 0.85];
+
+/// How much louder a row comes off a tape than a saw lead that went on as loud (dB), at
+/// each of [`WORN`]: what is quiet for its notes is lifted by it, what is loud squashed.
+/// (Measured on one tune, at ordinary strength. A row that is not here is as a saw.)
+pub const OFF_TAPE: &[(&str, [f32; 3])] = &[];
+
+/// The same at any wear: between two that were measured, in between.
+pub fn off_tape(name: &str, worn: f32) -> f32 {
+    let Some((_, [a, b, c])) = OFF_TAPE.iter().find(|(n, _)| *n == name) else {
+        return 0.0;
+    };
+    let [x, y, z] = WORN;
+    let between = |(x, a): (f32, f32), (y, b): (f32, f32)| {
+        a + (b - a) * ((worn - x) / (y - x)).clamp(0.0, 1.0)
+    };
+    match worn < y {
+        true => between((x, *a), (y, *b)),
+        false => between((y, *b), (z, *c)),
+    }
+}
+
 /// Row `name`'s level, if it has one.
 pub fn of(name: &str) -> Option<f32> {
     LEVELS.iter().find(|(n, _)| *n == name).map(|(_, db)| *db)
