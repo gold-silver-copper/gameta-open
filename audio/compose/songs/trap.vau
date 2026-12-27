@@ -2,6 +2,7 @@
 (use "craft")
 (use "rewriting")
 (use "trapping")
+(use "seams")
 (use "trap-styles")
 (use (join 'style-trap dialect))
 (op a-name () here

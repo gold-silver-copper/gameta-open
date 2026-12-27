@@ -248,7 +248,9 @@ pub fn perform(
             | What::Sweep { .. }
             | What::Sway { .. }
             | What::Turn { .. }
-            | What::Out(_) => {}
+            | What::Out(_)
+            | What::Over(..)
+            | What::Joins(_) => {}
         }
     }
 
