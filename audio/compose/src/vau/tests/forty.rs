@@ -334,44 +334,12 @@ fn bands(_: &str, all: &[One], _: &[One]) -> Vec<String> {
     wrong
 }
 
-/// How each scene of a song is come to, if a seam stands before it: whether everybody
-/// stops there, and whether some do and leave the others.
-fn stops_before(song: &[read::Node]) -> BTreeMap<usize, (bool, bool)> {
-    let (mut out, mut scene) = (BTreeMap::new(), 0);
-    for line in song.iter().skip(2) {
-        if line.head() == Some("seam") {
-            let ways = line.list().unwrap().iter().filter_map(read::Node::list);
-            let stops = ways.filter(|w| w[0].word() == Some("stop-short"));
-            let left: Vec<bool> = stops.map(|w| w.len() > 2).collect();
-            out.insert(scene, (left.contains(&false), left.contains(&true)));
-        } else if line.word().is_some() || line.head() == Some("section") {
-            scene += 1;
-        }
-    }
-    out
-}
-
-#[test]
-fn a_stop_in_a_seam_is_a_stop_and_one_that_leaves_somebody_is_partly() {
-    let page = "(song t (bpm 120) opening (seam opening drop (stop-short 1)) drop
-        (rewrite drop hotter) (seam drop air (closing-in 2 hats) (stop-short 1/2 lead)) air
-        (seam air drop (swells 4 held)) drop)";
-    let song = read("t", page).unwrap();
-    let all = stops_before(song[0].list().unwrap());
-    let is: Vec<_> = all.into_iter().collect();
-    assert_eq!(
-        is,
-        [(1, (true, false)), (2, (false, true)), (3, (false, false))]
-    );
-}
-
 /// Peaks, and the way into them, are not all alike.
 fn peaks(genre: &str, all: &[One], _: &[One]) -> Vec<String> {
     let (mut full, mut whole, mut small) = (0, 0, 0);
     let (mut into, mut stopped, mut partly) = (0, 0, 0);
     for s in all {
         let most = s.shape.iter().map(|x| x.1.len()).max().unwrap();
-        let seams = stops_before(s.song());
         for (k, x) in s.heard.scenes.iter().enumerate() {
             if x.role == "full" {
                 full += 1;
@@ -385,9 +353,15 @@ fn peaks(genre: &str, all: &[One], _: &[One]) -> Vec<String> {
             {
                 let has = |head| usize::from(x.lines.iter().any(|y| y.head() == Some(head)));
                 into += 1;
-                let (stop, some) = seams.get(&(k + 1)).copied().unwrap_or_default();
-                stopped += has("breath").max(usize::from(stop));
-                partly += has("out").max(usize::from(some));
+                // (Said in the scene, or in its seam: a stop leaves somebody or not.)
+                let seam = super::seams::seam_before(&s.p.page, k + 1).unwrap_or_default();
+                let left = seam.split("(stop-short ").skip(1);
+                let left: Vec<bool> = left
+                    .map(|w| w.split(')').next().is_some_and(|w| w.contains(' ')))
+                    .collect();
+                let early = seam.contains("(leaves-early ") || left.contains(&true);
+                stopped += has("breath").max(usize::from(left.contains(&false)));
+                partly += has("out").max(usize::from(early));
             }
         }
     }

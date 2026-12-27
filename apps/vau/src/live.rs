@@ -5,12 +5,12 @@
 use crate::band::{Selection, Tune};
 use crate::page::Page;
 use crate::view::{self, View};
+use radio::Step;
 use radio::live::Heard;
 use radio::route::Ask;
 use radio::sound::Device;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU32, Ordering};
-use std::task::Poll;
 use tui::crossterm::event::Event;
 use tui::ratatui::Frame;
 use tui::ratatui::layout::Rect;
@@ -52,7 +52,7 @@ pub fn start(tune: Tune, opening: &Opening, device: &Device) -> Result<App, Stri
         Tune::prepare,
         move |plan, active| {
             let step = plan.advance(&mut tapes, active, alone);
-            alone &= !matches!(step, Ok(Poll::Ready(_)));
+            alone &= !matches!(step, Ok(Step::Written(_) | Step::Ahead(_)));
             step
         },
     )?;
