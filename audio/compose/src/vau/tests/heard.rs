@@ -18,9 +18,9 @@ const BAR: f64 = 96.0;
 type Tune = Vec<(i64, i32)>;
 
 pub struct Heard {
-    scenes: Vec<Scene>,
+    pub(super) scenes: Vec<Scene>,
     beats: Vec<Beat>,
-    song: Song,
+    pub(super) song: Song,
 }
 
 impl Heard {
@@ -432,7 +432,7 @@ pub fn on_one_chord<T: PartialEq>(loops: &[Vec<T>]) -> f64 {
 }
 
 /// Songs with one beat between them: how many main beats there are.
-pub fn beats_apart(all: &[Heard], drum: Sound) -> usize {
+pub fn beats_apart(all: &[&Heard], drum: Sound) -> usize {
     different(all.iter().map(|h| h.beat(drum)))
 }
 
@@ -472,7 +472,7 @@ fn drop_of(h: &Heard, of: Of) -> Tune {
         .collect()
 }
 
-pub fn drops_apart(all: &[Heard], of: Of) -> usize {
+pub fn drops_apart(all: &[&Heard], of: Of) -> usize {
     different(all.iter().map(|h| drop_of(h, of)).filter(|d| !d.is_empty()))
 }
 
@@ -664,9 +664,9 @@ fn a_faulty_song_is_told_from_a_sound_one() {
     let sound = small(BAND, "");
     let same = [small(BAND, ""), small(BAND, "")];
     // Forty songs that are one: one beat, one drop, one loop of chords.
-    assert_eq!(beats_apart(&same, Sound::Kick), 1);
-    assert_eq!(drops_apart(&same, Of::Drums), 1);
-    assert_eq!(drops_apart(&same, Of::Guitars), 1);
+    assert_eq!(beats_apart(&same.each_ref(), Sound::Kick), 1);
+    assert_eq!(drops_apart(&same.each_ref(), Of::Drums), 1);
+    assert_eq!(drops_apart(&same.each_ref(), Of::Guitars), 1);
     let loops: Vec<Vec<i32>> = same.iter().map(Heard::home).collect();
     assert_eq!(loops[0], [1, 1, 6, 6, 4, 4, 5, 5]);
     assert!((on_one_chord(&loops) - 1.0).abs() < 1e-9);

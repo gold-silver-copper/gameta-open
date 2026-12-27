@@ -70,19 +70,10 @@ pub enum BuildError {
         name: &'static str,
         value: Option<u32>,
     },
-    /// Contradictory dry marks: a port marked both to keep what drives it
-    /// in a dry song and to drop it ([`SongBuilder::keep_bound_dry`],
-    /// [`SongBuilder::drop_bound_dry`]). (Marking one way twice is one mark.)
-    DryTwice {
-        node: NodeId,
-        port: u16,
-        name: &'static str,
-    },
     /// Every node id, or every note id, the builder could hand out is taken.
     IdsSpent,
-    /// A removal of something the song does not hold (a note, an edge, a
-    /// source, an output, onsets): one rule for every `remove_*`, `unbind`
-    /// and `unwire`.
+    /// A removal of something the song does not hold (a source, an edge): one
+    /// rule for `unbind` and `unwire`.
     NothingToRemove,
     /// A source that moves, bound to a port its node reads only at a note's
     /// strike ([`Read::Strike`](crate::song::Read)): it could move nothing. (A
@@ -211,13 +202,11 @@ pub(crate) struct Added {
 }
 
 /// A node's marks for a dry song ([`Song::dry`]): kept whole
-/// ([`SongBuilder::keep_dry`]), the ports whose drivers are kept
-/// ([`SongBuilder::keep_bound_dry`]) and those whose drivers go
+/// ([`SongBuilder::keep_dry`]), and the ports whose drivers go
 /// ([`SongBuilder::drop_bound_dry`]).
 #[derive(Clone, Default)]
 struct DryMarks {
     whole: bool,
-    keep: Vec<u16>,
     drop: Vec<u16>,
 }
 
@@ -276,20 +265,9 @@ struct ModEdge {
 
 #[derive(Clone)]
 struct OnsetEdge {
-    id: OnsetId,
     from: Handle,
     to: Handle,
     pred: Pred,
-}
-
-/// One onset edge, as [`SongBuilder::onsets`] made it: what
-/// [`SongBuilder::remove_onset`] takes. It names its two nodes and its place
-/// among the onset edges of the song it was made in (and of every edit of it).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct OnsetId {
-    from: NodeId,
-    to: NodeId,
-    n: u32,
 }
 
 /// The graph as the writer stated it.
@@ -300,8 +278,6 @@ pub(crate) struct Authored {
     mods: Vec<ModEdge>,
     outs: Vec<(Handle, u16, u16)>,
     onsets: Vec<OnsetEdge>,
-    /// Onset edges made so far (each takes the next number).
-    onsets_made: u32,
 }
 
 pub struct SongBuilder {
@@ -466,8 +442,8 @@ impl Song {
     /// - a voice and its notes, with their own per-note curves, stay; a mix
     ///   stage (class [`Mix`](Class::Mix), a dry twin among them) stays as it
     ///   is, what drives its ports too (a fader's ride is writing);
-    /// - what the song marks to keep ([`SongBuilder::keep_dry`],
-    ///   [`SongBuilder::keep_bound_dry`]) stays too; what it marks to drop
+    /// - what the song marks to keep ([`SongBuilder::keep_dry`]) stays too;
+    ///   what it marks to drop
     ///   ([`SongBuilder::drop_bound_dry`]) goes, on any node, its port held at
     ///   its dry default (a take placed on a side is in the middle dry).
     pub fn dry(&self) -> Result<Song, BuildError> {
@@ -706,13 +682,6 @@ impl SongBuilder {
         });
     }
 
-    /// Take out the written note `id` (one a song this was made from holds).
-    pub fn remove_note(&mut self, id: NoteId) {
-        let before = self.notes.len();
-        self.notes.retain(|n| n.id != id);
-        self.removed(before, self.notes.len());
-    }
-
     /// A removal that took nothing out (`before` as many as `after`) is
     /// refused at `build`.
     fn removed(&mut self, before: usize, after: usize) {
@@ -771,86 +740,6 @@ impl SongBuilder {
                 .retain(|b| !(b.node == h && b.port == port.index()));
             self.removed(before, self.bound.len());
         }
-    }
-
-    /// Take out a node with everything that names it: its notes, the sources
-    /// on its ports, and every edge and onset edge into or out of it.
-    pub fn remove_node<K: 'static>(&mut self, node: NodeRef<K>) {
-        let h = handle(node);
-        if !self.check(h) {
-            return;
-        }
-        self.graph = None;
-        let id = h.0;
-        let a = &mut self.authored;
-        a.nodes.retain(|n| n.id != id);
-        a.audio.retain(|e| e.0.0 != id && e.2.0 != id);
-        a.mods.retain(|e| e.from.0 != id && e.to.0 != id);
-        a.outs.retain(|e| e.0.0 != id);
-        a.onsets.retain(|e| e.from.0 != id && e.to.0 != id);
-        self.notes.retain(|n| n.node.0 != id);
-        self.bound.retain(|b| b.node.0 != id);
-    }
-
-    /// Take out the audio edge from output `out` of `from` into input `input` of `to`.
-    pub fn remove_audio<A: 'static, B: 'static>(
-        &mut self,
-        from: NodeRef<A>,
-        out: u16,
-        to: NodeRef<B>,
-        input: u16,
-    ) {
-        let (f, t) = (handle(from), handle(to));
-        if self.check(f) && self.check(t) {
-            self.graph = None;
-            let before = self.authored.audio.len();
-            self.authored.audio.retain(|e| *e != (f, out, t, input));
-            self.removed(before, self.authored.audio.len());
-        }
-    }
-
-    /// Take out the modulation edge driving `port` of `to` (it returns to its default).
-    pub fn remove_modulation<B: 'static, U: Unit>(&mut self, to: NodeRef<B>, port: Port<B, U>) {
-        let t = handle(to);
-        if self.check_port(t, port.index(), U::NAME) {
-            self.graph = None;
-            let before = self.authored.mods.len();
-            self.authored
-                .mods
-                .retain(|e| !(e.to == t && e.port == port.index()));
-            self.removed(before, self.authored.mods.len());
-        }
-    }
-
-    /// Take out the output edge from `out` of `from` to `channel`.
-    pub fn remove_output<K: 'static>(&mut self, from: NodeRef<K>, out: u16, channel: u16) {
-        let f = handle(from);
-        if self.check(f) {
-            self.graph = None;
-            let before = self.authored.outs.len();
-            self.authored.outs.retain(|e| *e != (f, out, channel));
-            self.removed(before, self.authored.outs.len());
-        }
-    }
-
-    /// Take out the onset edges from `from` to `to`.
-    pub fn remove_onsets<A: 'static, B: 'static>(&mut self, from: NodeRef<A>, to: NodeRef<B>) {
-        let (f, t) = (handle(from), handle(to));
-        if self.check(f) && self.check(t) {
-            self.graph = None;
-            let before = self.authored.onsets.len();
-            self.authored.onsets.retain(|e| !(e.from == f && e.to == t));
-            self.removed(before, self.authored.onsets.len());
-        }
-    }
-
-    /// Take out one onset edge. One this builder's song does not hold is
-    /// refused at `build`.
-    pub fn remove_onset(&mut self, id: OnsetId) {
-        let before = self.authored.onsets.len();
-        self.authored.onsets.retain(|e| e.id != id);
-        self.graph = None;
-        self.removed(before, self.authored.onsets.len());
     }
 
     /// Take out the loop.
@@ -949,30 +838,21 @@ impl SongBuilder {
     /// the audio thread: it is applied to written notes here, at build, and to
     /// an injected one when the host takes it in (`Host::inject`), once for
     /// every graph that may be in force when it lands. An edit that keeps the
-    /// graph keeps its filter. Returns the edge, for
-    /// [`remove_onset`](SongBuilder::remove_onset).
+    /// graph keeps its filter.
     pub fn onsets<A: Kind, B: 'static>(
         &mut self,
         from: NodeRef<A>,
         to: NodeRef<B>,
         filter: impl Fn(&A::Hit) -> bool + Send + Sync + 'static,
-    ) -> OnsetId {
+    ) {
         self.graph = None;
         let pred: Pred =
             Arc::new(move |h: &dyn Any| h.downcast_ref::<A::Hit>().is_some_and(&filter));
-        let id = OnsetId {
-            from: from.id(),
-            to: to.id(),
-            n: self.authored.onsets_made,
-        };
-        self.authored.onsets_made = self.authored.onsets_made.wrapping_add(1);
         self.authored.onsets.push(OnsetEdge {
-            id,
             from: handle(from),
             to: handle(to),
             pred,
         });
-        id
     }
 
     pub fn looped(&mut self, from: Beat, to: Beat, turn: Turn) {
@@ -998,29 +878,13 @@ impl SongBuilder {
         Some(&mut n.dry)
     }
 
-    /// Keeps what drives `port` of `node` (a bound source or a modulation
-    /// edge) in a dry song ([`Song::dry`]): a gain curve that is part of the
-    /// writing, not an effect's movement.
-    /// A handle or port the song does not have is refused at `build`.
-    pub fn keep_bound_dry<K: 'static, U: Unit>(&mut self, node: NodeRef<K>, port: Port<K, U>) {
-        if !self.check_port(handle(node), port.index(), U::NAME) {
-            return;
-        }
-        if let Some(marks) = self.marks(node.id())
-            && !marks.keep.contains(&port.index())
-        {
-            marks.keep.push(port.index());
-        }
-    }
-
     /// Takes what drives `port` of `node` (a bound source, a setting too, or
     /// a modulation edge) out of a dry song ([`Song::dry`]), the port held at
     /// its dry default: a placement on a mix stage (a take put on a side, a
     /// band folded to the middle) that is the wet's, not the writing's. It
     /// is a binding's, not a node's: the node stays (in a loop too: a mix
-    /// stage is never muted), and its other ports as they are. A port marked
-    /// both to keep and to drop is refused at `build`, as is a handle or
-    /// port the song does not have.
+    /// stage is never muted), and its other ports as they are. A handle or
+    /// port the song does not have is refused at `build`.
     pub fn drop_bound_dry<K: 'static, U: Unit>(&mut self, node: NodeRef<K>, port: Port<K, U>) {
         if !self.check_port(handle(node), port.index(), U::NAME) {
             return;
@@ -1087,17 +951,11 @@ impl SongBuilder {
             .filter(|n| n.shape.class == Class::Mix || keep.contains(&n.id))
             .map(|n| n.id)
             .collect();
-        let marked = |of: fn(&DryMarks) -> &Vec<u16>| -> Vec<(NodeId, u16)> {
-            (a.nodes.iter())
-                .flat_map(|n| of(&n.dry).iter().map(|p| (n.id, *p)))
-                .collect()
-        };
-        let ports = marked(|m| &m.keep);
-        let dropped = marked(|m| &m.drop);
-        let kept = |node: NodeId, port: u16| {
-            !dropped.contains(&(node, port))
-                && (whole.contains(&node) || ports.contains(&(node, port)))
-        };
+        let dropped: Vec<(NodeId, u16)> = (a.nodes.iter())
+            .flat_map(|n| n.dry.drop.iter().map(|p| (n.id, *p)))
+            .collect();
+        let kept =
+            |node: NodeId, port: u16| !dropped.contains(&(node, port)) && whole.contains(&node);
         let mut held: Vec<(Handle, u16, &'static str)> = Vec::new();
         a.mods.retain(|m| {
             let stays = kept(m.to.0, m.port) && !gone(m.from.0);
@@ -1253,15 +1111,6 @@ fn frames32(f: u64) -> Result<u32, BuildError> {
 /// Compile the graph: nodes and edges checked, feedback loops found and cut
 /// at their delays, every path aligned, the schedule and its islands.
 fn compile_graph(a: &Authored) -> Result<Graph, BuildError> {
-    for n in &a.nodes {
-        if let Some(&port) = n.dry.keep.iter().find(|p| n.dry.drop.contains(p)) {
-            return Err(BuildError::DryTwice {
-                node: n.id,
-                port,
-                name: port_name(Some(n.shape), port),
-            });
-        }
-    }
     let mut added = a.nodes.clone();
     added.sort_by_key(|n| n.id);
     if let Some(id) = added.windows(2).find_map(|w| match w {

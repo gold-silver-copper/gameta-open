@@ -12,13 +12,13 @@
 //! string rings is measured on that design's recorded C4 and carried over the
 //! keys by estimate, as is everything else here.
 
-use crate::hz;
 use crate::noise::White;
 use crate::ring::Ring;
 use crate::shape::soft;
 use crate::string::KsString;
 use crate::tines::along;
 use crate::tube::{own, pole};
+use crate::{held, hz};
 
 /// Its keys (MIDI): F1 to E6.
 pub const RANGE: (f32, f32) = (29.0, 88.0);
@@ -136,47 +136,44 @@ impl Panel {
     }
 }
 
-fn held(x: f32, lo: f32, hi: f32, or: f32) -> f32 {
-    if x.is_finite() { x.clamp(lo, hi) } else { or }
-}
-
 fn factor(db: f32) -> f32 {
     10f32.powf(db / 20.0)
 }
 
-#[derive(Clone, Debug)]
-struct Key {
-    string: KsString,
-    note: f32,
-    freq: f32,
-    open: f32,
-    drift: f32,
-    /// What its string is tuned to, and how far the mute bar is on it.
-    /// (`stands`: unbent.)
-    stands: f32,
-    tuned: f32,
-    muted: f32,
-    /// What has come to the bridge, and how far back in it (periods) each
-    /// pickup hears it come again.
-    line: Ring<f32>,
-    places: (f32, f32),
-    period: f32,
-    hears: f32,
-    heard: f32,
-    /// The throw: how hard, how far through (samples of a period), and how
-    /// sharp.
-    throws: f32,
-    thrown: u32,
-    sharp: f32,
-    pushed: (f32, f32),
-    live: bool,
-    owner: Option<u64>,
-    down: bool,
-    when: u64,
-    bend: f32,
-    gain: f32,
-    tilt: f32,
-    dark: f32,
+crate::restored! {
+    #[derive(Clone, Debug)]
+    struct Key {
+        string: KsString,
+        note: f32,
+        freq: f32,
+        open: f32,
+        drift: f32,
+        /// What its string is tuned to, and how far the mute bar is on it.
+        /// (`stands`: unbent.)
+        stands: f32,
+        tuned: f32,
+        muted: f32,
+        /// What has come to the bridge, and how far back in it (periods) each
+        /// pickup hears it come again.
+        line: Ring<f32>,
+        places: (f32, f32),
+        period: f32,
+        hears: f32,
+        heard: f32,
+        /// The throw: how hard, how far through (samples of a period), and how
+        /// sharp.
+        throws: f32,
+        thrown: u32,
+        sharp: f32,
+        pushed: (f32, f32),
+        live: bool,
+        owner: Option<u64>,
+        down: bool,
+        bend: f32,
+        gain: f32,
+        tilt: f32,
+        dark: f32,
+    }
 }
 
 impl Key {
@@ -211,7 +208,6 @@ impl Key {
             live: false,
             owner: None,
             down: false,
-            when: 0,
             bend: 0.0,
             gain: 1.0,
             tilt: 0.0,
@@ -283,40 +279,33 @@ impl Key {
     }
 }
 
-/// The instrument. Mono; allocates only in [`Clavinet::new`].
-#[derive(Clone, Debug)]
-pub struct Clavinet {
-    rate: f32,
-    keys: Vec<Key>,
-    /// How many keys it is played with at once, and who was taken from.
-    hands: usize,
-    pressed: u64,
-    steals: usize,
-    panel: Panel,
-    /// What of it glides: the pickups, the drive and what evens it, the bottom
-    /// and the top.
-    now: [f32; 6],
-    to: [f32; 6],
-    glide: f32,
-    noise: White,
-    knock: (f32, f32),
-    fades: f32,
-    knocks: f32,
-    tone: (f32, f32),
-    poles: (f32, f32),
-    tilts: f32,
-    blocked: f32,
-    blocks: f32,
-    silent: bool,
+crate::restored! {
+    /// The instrument. Mono; allocates only in [`Clavinet::new`].
+    #[derive(Clone, Debug)]
+    pub struct Clavinet {
+        rate: f32,
+        keys: Vec<Key>,
+        panel: Panel,
+        /// What of it glides: the pickups, the drive and what evens it, the bottom
+        /// and the top.
+        now: [f32; 6],
+        to: [f32; 6],
+        glide: f32,
+        noise: White,
+        knock: (f32, f32),
+        fades: f32,
+        knocks: f32,
+        tone: (f32, f32),
+        poles: (f32, f32),
+        tilts: f32,
+        blocked: f32,
+        blocks: f32,
+        silent: bool,
+    }
 }
 
 impl Clavinet {
     pub fn new(rate: f32, seed: u32) -> Clavinet {
-        Clavinet::handed(rate, seed, KEYS)
-    }
-
-    /// One on which `hands` keys are held at once at most.
-    pub fn handed(rate: f32, seed: u32, hands: usize) -> Clavinet {
         let rate = crate::tube::rate(rate);
         let d = Panel::PLAIN;
         let now = [d.thin, d.round, 1.0, 1.0, 1.0, 1.0];
@@ -325,9 +314,6 @@ impl Clavinet {
             keys: (0..KEYS)
                 .map(|k| Key::new(rate, RANGE.0 + k as f32, seed))
                 .collect(),
-            hands: hands.clamp(1, KEYS),
-            pressed: 0,
-            steals: 0,
             panel: d,
             now,
             to: now,
@@ -383,13 +369,9 @@ impl Clavinet {
         }
         let (rate, panel) = (self.rate, self.panel);
         let at = (note - RANGE.0).round().max(0.0) as usize;
-        self.frees(at);
-        self.pressed += 1;
-        let when = self.pressed;
         let Some(key) = self.keys.get_mut(at) else {
             return false;
         };
-        key.when = when;
         (key.owner, key.down, key.live) = (Some(owner), true, true);
         (key.bend, key.gain, key.tilt) = (0.0, 1.0, 0.0);
         let hammer = held(how.hammer, 0.25, 4.0, 1.0);
@@ -412,26 +394,6 @@ impl Clavinet {
         self.knock.0 = self.knock.0.max(KNOCK.0 * vel * panel.knock);
         self.silent = false;
         true
-    }
-
-    /// The oldest key comes up where as many are down as there are hands for,
-    /// if the key about to be played is not one of them.
-    fn frees(&mut self, at: usize) {
-        let down = self.keys.iter().filter(|k| k.down).count();
-        if down < self.hands || self.keys.get(at).is_none_or(|k| k.down) {
-            return;
-        }
-        let of = self.panel;
-        let held = self.keys.iter_mut().filter(|k| k.down);
-        if let Some(key) = held.min_by_key(|k| k.when) {
-            key.up(&of);
-            self.steals += 1;
-        }
-    }
-
-    /// Keys taken from under a hand since the last call.
-    pub fn steals(&mut self) -> usize {
-        std::mem::take(&mut self.steals)
     }
 
     /// The key `owner` holds comes up. True if there is one.
@@ -517,68 +479,9 @@ impl Clavinet {
         let y = (soft(push * y + LEAN) - soft(LEAN)) * evens / PUSH;
         self.blocked += self.blocks * (y - self.blocked);
         let y = GAIN * (y - self.blocked);
-        if !y.is_finite() {
-            for key in &mut self.keys {
-                (key.live, key.owner, key.down) = (false, None, false);
-                key.string.silence();
-                key.line.clear();
-                (key.heard, key.dark, key.pushed) = (0.0, 0.0, (0.0, 0.0));
-            }
-            (self.tone, self.knock, self.blocked) = ((0.0, 0.0), (0.0, 0.0), 0.0);
-            self.silent = true;
-            return 0.0;
-        }
         self.silent = !any && self.blocked.abs() < 1e-5;
         y
     }
 }
 
 crate::restore_copy!(Panel);
-crate::restore_fields!(Key {
-    string,
-    note,
-    freq,
-    open,
-    drift,
-    stands,
-    tuned,
-    muted,
-    line,
-    places,
-    period,
-    hears,
-    heard,
-    throws,
-    thrown,
-    sharp,
-    pushed,
-    live,
-    owner,
-    down,
-    when,
-    bend,
-    gain,
-    tilt,
-    dark
-});
-crate::restore_fields!(Clavinet {
-    rate,
-    keys,
-    hands,
-    pressed,
-    steals,
-    panel,
-    now,
-    to,
-    glide,
-    noise,
-    knock,
-    fades,
-    knocks,
-    tone,
-    poles,
-    tilts,
-    blocked,
-    blocks,
-    silent
-});

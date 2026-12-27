@@ -1,32 +1,16 @@
 //! The deck: a node of the song engine that plays a reel, each play a note.
 //!
 //! **Reel:** given when the song is built (a [`Reel`], or a capture of a
-//! song: [`crate::tape::capture`]), or recorded inside the song: two audio inputs
-//! written into a reel of a fixed length (made when the node is made) by a
-//! note of its own, the recording ([`crate::tape::Material::record`]), from the
-//! note's start a frame a frame until its `Off`. In every frame the plays
-//! read first and the recording writes after (read, then write).
+//! song: [`crate::tape::capture`]).
 //!
-//! **A take is history, and tracked:** the frames a recording has written
-//! since its deck was made or reset are its take, one run of frames; a
-//! play reads the take and nothing else (a frame never written, or written
-//! by a take before, is silence), however far a sinc's wing, a grain's
-//! spray or a scrub reaches. A recording that starts where the last one
-//! ended goes on with its take; one that starts anywhere else begins a new
-//! take (the newest writer wins: a loop's second pass over a recording
-//! longer than the loop writes over the first). A seek resets the deck: a
-//! fresh deck has heard nothing, so plays after a seek past the recording
-//! are silent (material that must survive a seek is captured instead).
-//! Reset forgets the take without touching its frames.
-//!
-//! **Hit:** a [`Take`]: the recording, or a play ([`crate::tape::Cut`]) of a
-//! stretch of the reel, placed by its note. Only the `Off` ends a play, a
-//! later play of its choke group that has taken its gain, or a brake that
-//! has stopped (the one motion proven never to sound again); its written
-//! length is its gesture, the length its shapes run over. A play struck
-//! late is that play at its age: its head, stroke, gate, edges, brake and
-//! its group's handoff are closed forms of the ages of the plays sounding
-//! (an aligned cloud's grain places excepted: see [`Deck`]).
+//! **Hit:** a [`Take`]: a play ([`crate::tape::Cut`]) of a stretch of the
+//! reel, placed by its note. Only the `Off` ends a play, a later play of its
+//! choke group that has taken its gain, or a brake that has stopped (the one
+//! motion proven never to sound again); its written length is its gesture,
+//! the length its shapes run over. A play struck late is that play at its
+//! age: its head, stroke, gate, edges, brake and its group's handoff are
+//! closed forms of the ages of the plays sounding (an aligned cloud's grain
+//! places excepted: see [`Deck`]).
 //!
 //! **Edges of a stretch:** a head inside its stretch sounds; outside it,
 //! on either side, it falls silent over the release's length of reel (a
@@ -46,15 +30,15 @@
 //! frame through the release. The reader's cut-off follows the head's speed,
 //! the scrub's included.
 //!
-//! **Class:** a voice: a source and a recorder whose plays are its notes.
+//! **Class:** a voice, whose plays are its notes.
 
-use crate::tape::path::Path;
-use crate::tape::reel::Reel;
-use crate::tape::take::{ALIGN, Choke, Cut, Dir, Is, MOST_EDGE, Motion, Play, Reader, Speed, Take};
-use dsp::read::{Sinc, cubic};
 use crate::song::{
     Activity, Class, Db, Event, Node, Occurrence, Prepare, Q, Run, Seconds, Semitones, Shape, What,
 };
+use crate::tape::path::Path;
+use crate::tape::reel::Reel;
+use crate::tape::take::{ALIGN, Choke, Cut, Dir, MOST_EDGE, Motion, Play, Reader, Speed, Take};
+use dsp::read::{Sinc, cubic};
 use std::cell::Cell;
 use std::sync::Arc;
 
@@ -73,41 +57,17 @@ use std::sync::Arc;
 /// lands at once.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Deck {
-    source: Source,
+    reel: Arc<Reel>,
 }
-
-#[derive(Debug, Clone, PartialEq)]
-enum Source {
-    Given(Arc<Reel>),
-    Records { frames: u32 },
-}
-
-/// The longest take a deck records (frames): over an hour at 48 kHz.
-pub const MOST_TAKE: u32 = 1 << 28;
 
 impl Deck {
     pub(crate) fn playing(reel: Arc<Reel>) -> Deck {
-        Deck {
-            source: Source::Given(reel),
-        }
-    }
-
-    pub(crate) fn recording(frames: u32) -> Deck {
-        Deck {
-            source: Source::Records { frames },
-        }
+        Deck { reel }
     }
 
     /// Frames its reel holds.
     pub fn frames(&self) -> u64 {
-        match &self.source {
-            Source::Given(r) => r.frames(),
-            Source::Records { frames } => u64::from(*frames),
-        }
-    }
-
-    pub(crate) fn records(&self) -> bool {
-        matches!(self.source, Source::Records { .. })
+        self.reel.frames()
     }
 }
 
@@ -127,8 +87,7 @@ crate::song::kind!(Deck {
         GAIN: Db = Release(-60.0, 12.0, 0.0) [Gain],
         SCRUB: Seconds = Release(-2.0, 2.0, 0.0),
     },
-    shape: |d| Shape {
-        audio_in: if d.records() { 2 } else { 0 },
+    shape: |_| Shape {
         audio_out: 2,
         tail: TAIL,
         fixed_pool: VOICES,
@@ -136,47 +95,10 @@ crate::song::kind!(Deck {
         ..Shape::default()
     },
     make: |d, prep| DeckNode::new(d, prep),
-    playable: |t| match t.0 {
-        Is::Record => true,
-        Is::Play(p) => p.legal(),
-    },
-    // (A recording only on a deck that records; a play only of its reel.)
-    plays: |d, t| match t.0 {
-        Is::Record => d.records(),
-        Is::Play(p) => p.cut.span.to().0 <= d.frames(),
-    },
+    playable: |t| t.0.legal(),
+    // (A play only of its reel.)
+    plays: |d, t| t.0.cut.span.to().0 <= d.frames(),
 });
-
-/// The reel a node reads: shared, or its own (recorded into), with its take.
-enum Tape {
-    Given(Arc<Reel>),
-    Own {
-        ch: [Vec<f32>; 2],
-        /// The take: frames `lo..hi` written since the last reset.
-        lo: usize,
-        hi: usize,
-    },
-}
-
-impl Tape {
-    /// What a play may read: the take's frames, and where they start.
-    fn take(&self) -> ([&[f32]; 2], usize) {
-        match self {
-            Tape::Given(r) => (r.channels(), 0),
-            Tape::Own { ch: [l, r], lo, hi } => {
-                let (l, r) = (l.get(*lo..*hi), r.get(*lo..*hi));
-                ([l.unwrap_or(&[]), r.unwrap_or(&[])], *lo)
-            }
-        }
-    }
-}
-
-/// The recording under way: its occurrence and the frame it writes next.
-#[derive(Clone, Copy)]
-struct Rec {
-    occ: Occurrence,
-    at: u64,
-}
 
 /// What a let-go play does with a port: follow what is bound to it, or
 /// hold the value it had at its `Off`.
@@ -255,19 +177,16 @@ fn spray(seed: u64, k: u16, j: u64) -> f64 {
     (x >> 11) as f64 / (1u64 << 53) as f64 * 2.0 - 1.0
 }
 
-/// What reads the take: the play's reader, over the frames that are there.
+/// What reads the reel: the play's reader, over its frames.
 struct Heads<'a> {
     sinc: &'a Sinc,
     ch: [&'a [f32]; 2],
-    /// The reel frame the take's first frame is.
-    lo: f64,
     /// Sinc taps left this quantum ([`TAPS`]): past them, the cubic reads.
     taps: &'a Cell<u64>,
 }
 
 impl Heads<'_> {
     fn read(&self, reader: Reader, pos: f64, speed: f64) -> [f32; 2] {
-        let at = pos - self.lo;
         let wing = (dsp::read::WINGS as f64 * speed.abs().clamp(1.0, dsp::read::MOST_SPEED)).ceil();
         let cost = 4 * wing as u64;
         let sinc = reader == Reader::Sinc && self.taps.get() >= cost;
@@ -275,21 +194,19 @@ impl Heads<'_> {
             self.taps.set(self.taps.get() - cost);
         }
         match sinc {
-            true => self.sinc.read_all(self.ch, at, speed),
-            false => self.ch.map(|c| cubic(c, at)),
+            true => self.sinc.read_all(self.ch, pos, speed),
+            false => self.ch.map(|c| cubic(c, pos)),
         }
     }
 
-    /// The reel frames that are there to read: the take's first and one
-    /// past its last.
-    fn ends(&self) -> (f64, f64) {
-        let len = self.ch.first().map_or(0, |c| c.len());
-        (self.lo, self.lo + len as f64)
+    /// One past the reel's last frame.
+    fn end(&self) -> f64 {
+        self.ch.first().map_or(0.0, |c| c.len() as f64)
     }
 
-    /// Both channels summed at whole reel frame `i` (silence off the take).
+    /// Both channels summed at whole reel frame `i` (silence off the reel).
     fn mono(&self, i: i64) -> f32 {
-        let at = usize::try_from(i - self.lo as i64).ok();
+        let at = usize::try_from(i).ok();
         (self.ch.iter())
             .map(|c| at.and_then(|i| c.get(i)).copied().unwrap_or(0.0))
             .sum()
@@ -519,15 +436,15 @@ impl Head {
         } else {
             0.0
         };
-        // And against the reel's own ends (its take's): past them is
+        // And against the reel's own ends: past them is
         // silence, so the head falls inside them, over the same length, as
         // it nears one; but not at the end the play starts from (its attack
         // is its edge there).
         if margin > 0.0 {
-            let (first, end) = heads.ends();
+            let end = heads.end();
             let begun = self.path.start();
-            if (begun - first).abs() >= margin {
-                w *= rise((head - first) / margin);
+            if begun.abs() >= margin {
+                w *= rise(head / margin);
             }
             if (end - 1.0 - begun).abs() >= margin {
                 w *= rise((end - 1.0 - head) / margin);
@@ -617,7 +534,7 @@ impl Head {
 }
 
 pub(crate) struct DeckNode {
-    tape: Tape,
+    reel: Arc<Reel>,
     rate: f64,
     sinc: Sinc,
     heads: Vec<Head>,
@@ -633,26 +550,14 @@ pub(crate) struct DeckNode {
     quantum: Option<u64>,
     /// Handoffs whose plays are gone, still under way (pre-sized).
     ghosts: Vec<Ghost>,
-    rec: Option<Rec>,
     out: [[f32; Q]; 2],
 }
 
 impl DeckNode {
     fn new(d: &Deck, prep: Prepare) -> DeckNode {
-        let tape = match &d.source {
-            Source::Given(r) => Tape::Given(r.clone()),
-            Source::Records { frames } => {
-                let n = *frames as usize;
-                Tape::Own {
-                    ch: [vec![0.0; n], vec![0.0; n]],
-                    lo: 0,
-                    hi: 0,
-                }
-            }
-        };
         let room = prep.pool.max(1);
         DeckNode {
-            tape,
+            reel: d.reel.clone(),
             rate: f64::from(prep.rate.max(1)),
             sinc: Sinc::new(),
             heads: Vec::with_capacity(room),
@@ -663,7 +568,6 @@ impl DeckNode {
             most_taps: (TAPS as f64 * 48_000.0 / f64::from(prep.rate.max(1))) as u64,
             quantum: None,
             ghosts: Vec::with_capacity(room),
-            rec: None,
             out: [[0.0; Q]; 2],
         }
     }
@@ -720,8 +624,8 @@ impl DeckNode {
         full
     }
 
-    /// An event on frame `at`: a take struck (whether a full pool lost a
-    /// play for it), or a take let go.
+    /// An event on frame `at`: a play struck (whether a full pool lost
+    /// another for it), or let go.
     fn event(&mut self, cx: &Run<'_>, e: &Event, at: usize) -> bool {
         let What::On {
             span,
@@ -735,33 +639,13 @@ impl DeckNode {
             }
             return false;
         };
-        match cx.hit::<Take>(hit).map(|t| t.0) {
-            Some(Is::Play(p)) => self.strike(cx, e.occ, at, p, velocity, elapsed, span),
-            Some(Is::Record) => {
-                if let Tape::Own { lo, hi, .. } = &mut self.tape {
-                    // (Where the take ends, it goes on; anywhere else a new
-                    // take begins there.)
-                    let start = usize::try_from(elapsed).unwrap_or(usize::MAX);
-                    if start != *hi {
-                        (*lo, *hi) = (start, start);
-                    }
-                    self.rec = Some(Rec {
-                        occ: e.occ,
-                        at: elapsed,
-                    });
-                }
-                false
-            }
-            None => false,
-        }
+        cx.hit::<Take>(hit)
+            .is_some_and(|t| self.strike(cx, e.occ, at, t.0, velocity, elapsed, span))
     }
 
-    /// The take `occ` let go on frame `at`: the recording stops, a play
-    /// releases (keeping the values of its own it held there).
+    /// The play `occ` let go on frame `at`: it releases, keeping the values
+    /// of its own it held there.
     fn let_go(&mut self, cx: &Run<'_>, occ: Occurrence, at: usize) {
-        if self.rec.is_some_and(|r| r.occ == occ) {
-            self.rec = None;
-        }
         for h in self.heads.iter_mut() {
             if h.occ != occ || !matches!(h.life, Life::Held) {
                 continue;
@@ -783,15 +667,14 @@ impl DeckNode {
         }
     }
 
-    /// Frames `a..b` of the slice: every play read, then the recording written.
+    /// Frames `a..b` of the slice, every play read.
     fn frames(&mut self, cx: &Run<'_>, a: usize, b: usize) {
         let DeckNode {
-            tape,
+            reel,
             rate,
             sinc,
             heads,
             weights,
-            rec,
             out,
             budget,
             taps,
@@ -803,13 +686,8 @@ impl DeckNode {
             let mut sum = [0.0f32; 2];
             handoff(heads, ghosts, rate, weights);
             {
-                let (ch, lo) = tape.take();
-                let reading = Heads {
-                    sinc,
-                    ch,
-                    lo: lo as f64,
-                    taps,
-                };
+                let ch = reel.channels();
+                let reading = Heads { sinc, ch, taps };
                 let mut n = 0;
                 heads.retain_mut(|h| {
                     let weight = weights.get(n).copied().unwrap_or(1.0);
@@ -872,23 +750,6 @@ impl DeckNode {
                     *y = s;
                 }
             }
-            // Then the recording writes this frame of its input, and its
-            // take grows by it.
-            if let (Some(r), Tape::Own { ch, hi, .. }) = (rec.as_mut(), &mut *tape) {
-                let at = usize::try_from(r.at).unwrap_or(usize::MAX);
-                let mut wrote = false;
-                for (c, buf) in ch.iter_mut().enumerate() {
-                    let x = cx.input(c).get(i).copied().unwrap_or(0.0);
-                    if let Some(slot) = buf.get_mut(at) {
-                        *slot = x;
-                        wrote = true;
-                    }
-                }
-                if wrote && at == *hi {
-                    *hi += 1;
-                }
-                r.at += 1;
-            }
         }
     }
 }
@@ -897,13 +758,7 @@ impl Node for DeckNode {
     fn reset(&mut self) {
         self.heads.clear();
         self.ghosts.clear();
-        self.rec = None;
         self.seq = 0;
-        // (The take forgotten, its frames left as they are: nothing reads
-        // outside a take.)
-        if let Tape::Own { lo, hi, .. } = &mut self.tape {
-            (*lo, *hi) = (0, 0);
-        }
     }
 
     fn run(&mut self, cx: &mut Run<'_>) -> Activity {
@@ -939,7 +794,7 @@ impl Node for DeckNode {
                 *y = *x;
             }
         }
-        if self.heads.is_empty() && self.rec.is_none() && self.ghosts.is_empty() {
+        if self.heads.is_empty() && self.ghosts.is_empty() {
             Activity::Dormant
         } else {
             Activity::Advance

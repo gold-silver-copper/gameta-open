@@ -1,12 +1,14 @@
 //! The tape laws: each a case a wrong design fails.
 
+use crate::song::{
+    Beat, BuildError, Curve, Db, EngineFrame, Seconds, Semitones, Song, SongBuilder,
+};
+use crate::song::{SongFrame, Tempo, TempoMap};
 use crate::tape::{
     Bends, Brake, Capture, Cloud, Deck, Edges, Gate, Glide, Material, Phrase, Reach, Reader,
 };
-use crate::tape::{Reel, Scale, Strokes, Tap, TapeBeat, TapeError, TapeFrame, capture};
+use crate::tape::{Reel, Strokes, Tap, TapeBeat, TapeError, TapeFrame, capture};
 use assert_no_alloc::{assert_no_alloc, violation_count};
-use crate::song::{Beat, BuildError, Curve, Db, EngineFrame, Seconds, Semitones, Song, SongBuilder};
-use crate::song::{SongFrame, Tempo, TempoMap};
 use std::f32::consts::TAU;
 use std::num::NonZeroU32;
 use std::sync::Arc;
@@ -713,37 +715,28 @@ fn an_aligned_cloud_entered_late_is_bounded() {
     assert!(level.abs() < 3.0 && step <= 3.0 * own && off.abs() < 15.0);
 }
 
-/// With tape in the graph (a deck recording another's plays and playing
-/// its recording back, straight and in grains): the same twice, the same at
-/// every caller buffer size, no allocation, a plan swapped for an equal one
-/// changes nothing, and one that adds a layer keeps the take; a recording
-/// survives the deck's dormancy, and a recording of a recording is as loud
-/// as what it recorded (within half a dB). A capture of a song with decks,
-/// and a capture of that, keep their length to the frame.
+/// With tape in the graph (two decks, straight and in grains): the same
+/// twice, the same at every caller buffer size, no allocation, and a plan
+/// swapped for an equal one, or for one that adds layers, changes nothing it
+/// need not. A capture of a song with decks, and a capture of that, keep
+/// their length to the frame.
 #[test]
-fn the_engine_laws_hold_with_a_recording_in_the_graph() {
+fn the_engine_laws_hold_with_tape_in_the_graph() {
     let mut s = SongBuilder::new(map());
     let mut a = Material::<()>::given(&mut s, reel(BEAT), map(), []).unwrap();
     let ga = a.grid(TapeBeat::sixteenths(1)).unwrap();
     let pa = a.straight(&ga, Reach::Onward).unwrap();
     a.write(&mut s, Beat::whole(1), sixteenths(1), &pa).unwrap();
-    let one = TapeBeat::new(Beat::whole(1));
-    let mut b = Material::<()>::record(&mut s, Beat::whole(1), Scale::SAME, one, []).unwrap();
-    s.wire(a.deck().pair(), b.deck().pair());
+    let mut b = Material::<()>::given(&mut s, reel(BEAT), map(), []).unwrap();
     let gb = b.grid(TapeBeat::sixteenths(1)).unwrap();
-    // (Two beats of silence first: the deck is dormant, its take kept.)
+    // (Two beats of silence first: the deck is dormant.)
     let pb = b.straight(&gb, Reach::Onward).unwrap();
     b.write(&mut s, Beat::whole(4), sixteenths(1), &pb).unwrap();
-    let mut c = Material::<()>::record(&mut s, Beat::whole(4), Scale::SAME, one, []).unwrap();
-    s.wire(b.deck().pair(), c.deck().pair());
-    let gc = c.grid(TapeBeat::sixteenths(1)).unwrap();
-    let pc = c.straight(&gc, Reach::Onward).unwrap();
-    let cloud = c.straight(&gc, Reach::Onward).unwrap().hold(0, 4).unwrap();
+    let cloud = b.straight(&gb, Reach::Onward).unwrap().hold(0, 4).unwrap();
     let cloud = cloud.grains(0, Cloud::STRETCH).unwrap();
-    c.write(&mut s, Beat::whole(6), sixteenths(1), &pc).unwrap();
-    c.write(&mut s, Beat::whole(7), sixteenths(1), &cloud)
+    b.write(&mut s, Beat::whole(7), sixteenths(1), &cloud)
         .unwrap();
-    for d in [a.deck().pair(), b.deck().pair(), c.deck().pair()] {
+    for d in [a.deck().pair(), b.deck().pair()] {
         s.output_pair(d, [0, 1]);
     }
     let song = s.build().unwrap();
@@ -754,21 +747,13 @@ fn the_engine_laws_hold_with_a_recording_in_the_graph() {
     for size in [1, 64, 199, 256, 1_000] {
         assert!(pulled(&song, 0, frames, size) == whole, "buffers of {size}");
     }
-    let beat = |k: usize| power(&whole, k * BEAT + 200..(k + 1) * BEAT - 200);
-    let (played, recorded, again) = (beat(1), beat(4), beat(6));
-    assert!(played > 1e-3, "it plays");
-    for (what, p) in [("the recording", recorded), ("its recording", again)] {
-        let db = 10.0 * (p / played).log10();
-        println!("{what}: {db:.3} dB from what it recorded");
-        assert!(db.abs() < 0.5, "{what}: {db:.2} dB from what it recorded");
+    for k in [1, 4, 7] {
+        let heard = power(&whole, k * BEAT + 200..(k + 1) * BEAT - 200);
+        assert!(heard > 1e-3, "nothing sounds in beat {k}");
     }
-    assert!(
-        beat(7) > 1e-3,
-        "the cloud of a recording of a recording sounds"
-    );
 
     // An equal plan landed part way, then one adding a hundred layers of the
-    // take at once (more plays than its old least pool of 64).
+    // reel at once (more plays than its old least pool of 64).
     let mut e = song.edit();
     for _ in 0..100 {
         let layer = b
@@ -816,69 +801,6 @@ fn the_engine_laws_hold_with_a_recording_in_the_graph() {
     assert!(l.iter().chain(r).all(|x| x.is_finite()));
 }
 
-/// A take is what was written: a seek past a recording finds a deck that has
-/// recorded nothing (as a fresh engine started there would), so its plays
-/// are silent; a seek back into a recording begins a take there, and its
-/// plays read only what that take wrote, never the frames of a take before.
-#[test]
-fn a_take_is_what_was_written() {
-    let mut s = SongBuilder::new(map());
-    let mut a = Material::<()>::given(&mut s, reel(BEAT), map(), []).unwrap();
-    let ga = a.grid(TapeBeat::sixteenths(1)).unwrap();
-    let pa = a.straight(&ga, Reach::Onward).unwrap();
-    a.write(&mut s, Beat::ZERO, sixteenths(1), &pa).unwrap();
-    let one = TapeBeat::new(Beat::whole(1));
-    let mut b = Material::<()>::record(&mut s, Beat::ZERO, Scale::SAME, one, []).unwrap();
-    s.wire(a.deck().pair(), b.deck().pair());
-    let gb = b.grid(TapeBeat::sixteenths(1)).unwrap();
-    let pb = b.straight(&gb, Reach::Onward).unwrap();
-    b.write(&mut s, Beat::whole(2), sixteenths(1), &pb).unwrap();
-    s.output_pair(b.deck().pair(), [0, 1]);
-    let song = s.build().unwrap();
-    let whole = render(&song, 3 * BEAT);
-    assert!(
-        power(&whole, 2 * BEAT..3 * BEAT) > 1e-3,
-        "heard from the start"
-    );
-    let late = pulled(&song, 2 * BEAT, BEAT, 64);
-    assert!(
-        late.iter().all(|x| *x == 0.0),
-        "a seek past it finds a take"
-    );
-
-    // In one engine: the whole take recorded, then a seek back into the
-    // recording: the new take begins where it lands, and the play after it
-    // reads only what that take wrote (the old take's frames are still in
-    // the deck's memory, unread).
-    let config = crate::mixer::Config {
-        rate: RATE,
-        ..crate::mixer::Config::default()
-    };
-    let (mut host, engine) = crate::mixer::Host::new(&config).unwrap();
-    host.seek_at(&song, EngineFrame(0), SongFrame(0)).unwrap();
-    let mut r = crate::mixer::Render::new(engine);
-    let mut first = vec![0.0; 2 * 3 * BEAT];
-    r.pull(&mut first, 2);
-    host.seek_at(
-        &song,
-        EngineFrame(3 * BEAT as u64),
-        SongFrame(BEAT as u64 / 2),
-    )
-    .unwrap();
-    let mut again = vec![0.0; 2 * 3 * BEAT];
-    r.pull(&mut again, 2);
-    // (Song frame 2 beats is this pull's frame 1.5 beats.)
-    let play = 3 * BEAT / 2;
-    let unwritten = play + 200..play + 2 * STEP - 200;
-    let written = play + 2 * STEP + 400..play + 4 * STEP - 200;
-    assert!(
-        again[2 * unwritten.start..2 * unwritten.end]
-            .iter()
-            .all(|x| *x == 0.0)
-    );
-    assert!(power(&again, written) > 1e-4, "the new take sounds");
-}
-
 /// A play's own values reach it alone: a gain curve on one of two plays
 /// sounding together scales that one, and leaves the other as it was. Each
 /// port moves the sound as its read time says: a moving source on `PITCH`
@@ -923,8 +845,7 @@ fn a_play_s_own_values_reach_it_alone() {
     }
 
     let mut s = SongBuilder::new(map());
-    let m = Material::<()>::record(&mut s, Beat::ZERO, Scale::SAME, TapeBeat::sixteenths(4), [])
-        .unwrap();
+    let m = Material::<()>::given(&mut s, r.clone(), map(), []).unwrap();
     let moving = Curve::new([(Beat::ZERO, 0.0), (Beat::whole(1), 5.0)]);
     s.bind(m.deck(), Deck::PITCH, moving);
     assert!(matches!(s.build(), Err(BuildError::ReadAtStrike { .. })));
@@ -1176,19 +1097,6 @@ fn what_cannot_play_is_refused_by_name() {
     assert_eq!(into, Err(TapeError::OtherSong));
     let fine = a.grid(TapeBeat::new(Beat::ratio(1, 100_000).unwrap()));
     assert_eq!(fine.map(|_| ()), Err(TapeError::GridTooFine));
-    let one = TapeBeat::new(Beat::whole(1));
-    let mut rec = Material::<()>::record(&mut s, Beat::whole(1), Scale::SAME, one, []).unwrap();
-    let gr = rec.grid(TapeBeat::sixteenths(1)).unwrap();
-    let pr = rec.straight(&gr, Reach::Onward).unwrap();
-    let early = rec.write(&mut s, sixteenths(4), sixteenths(1), &pr);
-    assert!(
-        matches!(early, Err(TapeError::NotYetRecorded { .. })),
-        "{early:?}"
-    );
-    assert!(
-        rec.write(&mut s, Beat::whole(2), sixteenths(1), &pr)
-            .is_ok()
-    );
     // (A deck of a song with two, tapped on a song with one.)
     let song = s.build().unwrap();
     let mut one_deck = SongBuilder::new(map());
@@ -1206,9 +1114,9 @@ fn what_cannot_play_is_refused_by_name() {
     let nodes = |s: SongBuilder| s.build().unwrap().graph().nodes.len();
     let mut s = SongBuilder::new(map());
     let past_it = [(TapeBeat::new(Beat::whole(9)), ())];
-    let refused = Material::<()>::record(&mut s, Beat::ZERO, Scale::SAME, one, past_it);
+    let refused = Material::given(&mut s, r.clone(), map(), past_it);
     assert!(matches!(refused, Err(TapeError::Outside { .. })));
-    assert_eq!(nodes(s), 0, "a refused recording left a deck");
+    assert_eq!(nodes(s), 0, "refused material left a deck");
 
     let sprayed = || {
         song_of(reel(2 * BEAT), |p| {
@@ -1401,7 +1309,9 @@ fn a_struck_cloud_is_at_its_level_from_a_stroke_s_first_frames() {
     let play = |c: Cloud| {
         let flat = reel_of(4 * BEAT, |_| [0.5; 2]);
         let strokes = Strokes::even(4).unwrap();
-        let song = song_of(flat, |p| p.hold(0, 8)?.strike(0, strokes, 0.0)?.grains(0, c));
+        let song = song_of(flat, |p| {
+            p.hold(0, 8)?.strike(0, strokes, 0.0)?.grains(0, c)
+        });
         render(&song, 4 * BEAT)
     };
     let (shut, open) = (play(cloud), play(cloud.struck()));
@@ -1417,7 +1327,11 @@ fn a_struck_cloud_is_at_its_level_from_a_stroke_s_first_frames() {
             );
         }
         // (Two milliseconds in, the cloud that is not struck is 30 dB down.)
-        assert!(shut[2 * (at + ms(2))].abs() < 0.02, "{}", shut[2 * (at + ms(2))]);
+        assert!(
+            shut[2 * (at + ms(2))].abs() < 0.02,
+            "{}",
+            shut[2 * (at + ms(2))]
+        );
         for i in at + ms(40)..at + ms(200) {
             assert_eq!(open[2 * i], shut[2 * i], "stroke {k}, frame {}", i - at);
         }
@@ -1433,7 +1347,9 @@ fn a_struck_cloud_is_at_its_level_from_a_stroke_s_first_frames() {
 #[test]
 fn a_struck_cloud_starts_each_stroke_on_its_head() {
     let frames = 4 * BEAT;
-    let cloud = Cloud::new(0.035, 4.0 / 0.035, 0.004, 0.0, true).unwrap().struck();
+    let cloud = Cloud::new(0.035, 4.0 / 0.035, 0.004, 0.0, true)
+        .unwrap()
+        .struck();
     let climbing = reel_of(frames, |i| [i as f32 / frames as f32; 2]);
     let strokes = Strokes::even(4).unwrap();
     let song = song_of(climbing, |p| {
