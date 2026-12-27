@@ -55,6 +55,10 @@ pub struct Ask {
     pub string: Option<u8>,
 }
 
+/// Bench only: how far over the fingerboard the bow may be (times its own
+/// place), how much nearer the bridge the arm leans in, and how far it slows.
+pub static KNOBS: std::sync::RwLock<[f32; 3]> = std::sync::RwLock::new([9.0, 0.25, 0.0]);
+
 impl Ask {
     pub const fn new(at: f64, len: f64, pitch: f32) -> Ask {
         Ask {
@@ -677,6 +681,7 @@ impl Cellist {
                         true => near,
                         false => (near * turns.near(a.at)).clamp(0.04, 0.2),
                     };
+                    let near = near.min(KNOBS.read().unwrap()[0] * how.place);
                     (drive * Self::sounding(a, l, &open).sqrt() * near, near)
                 })
                 .collect();
@@ -1101,8 +1106,10 @@ impl Cellist {
             }
         }
         let how = &self.cello.size().player;
-        let (force, place) = how.leaning(bow.force, bow.place, self.feel.lean());
-        let bow = Bow { force, place, ..bow };
+        let (force, _) = how.leaning(bow.force, bow.place, self.feel.lean());
+        let [_, nearer, slow] = *KNOBS.read().unwrap();
+        let lean = self.feel.lean().max(0.0);
+        let bow = Bow { force, place: bow.place * (1.0 - nearer * lean), speed: bow.speed * (1.0 - slow * lean), ..bow };
         self.bow = bow;
         let a = self.cello.run(&bow, &hand);
         self.feels(t, 1.0 / rate);
@@ -1164,8 +1171,10 @@ impl Cellist {
             }
         }
         let how = &self.cello.size().player;
-        let (force, place) = how.leaning(bow.force, bow.place, self.feel.lean());
-        let bow = Bow { force, place, ..bow };
+        let (force, _) = how.leaning(bow.force, bow.place, self.feel.lean());
+        let [_, nearer, slow] = *KNOBS.read().unwrap();
+        let lean = self.feel.lean().max(0.0);
+        let bow = Bow { force, place: bow.place * (1.0 - nearer * lean), speed: bow.speed * (1.0 - slow * lean), ..bow };
         self.bow = bow;
         let heard = self.cello.run(&bow, &hand);
         self.feels(t, 1.0 / rate);
