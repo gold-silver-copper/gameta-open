@@ -446,7 +446,7 @@ fn feet_that_are_late_or_missing_are_caught() {
     let page = p.page.replacen("(drums stomp)", "(drums (loop hands))", 1);
     assert_ne!(page, p.page);
     let still = piece_of("thall", SONGS.start, page).unwrap();
-    let wrong = one_string_moves_the_band(&still).unwrap();
+    let wrong = one_string_moves_the_band(&seamless(&still)).unwrap();
     assert!(wrong.contains("somebody is missing"), "{wrong}");
 }
 
@@ -781,7 +781,7 @@ fn doom_comes_home_in_full() {
     hold("doom", it_comes_home_in_full);
     // (The fault as it was: from where it was buried straight into the close.)
     for n in SONGS.take(10) {
-        let page = styled("thall", "doom", n).unwrap().page;
+        let page = crate::vau::tests::seams::unseamed(&styled("thall", "doom", n).unwrap().page);
         let close = page.rfind("(section").unwrap();
         let home = page[..close].rfind("weight").unwrap();
         let without = format!("{}{}", &page[..home], &page[home + "weight".len()..]);
@@ -792,7 +792,8 @@ fn doom_comes_home_in_full() {
 
 #[test]
 fn doom_is_one_string_on_its_chords() {
-    hold("doom", one_string_moves_the_band);
+    hold("doom", |p| one_string_moves_the_band(&seamless(p)));
+    hold("doom", one_string_joins_the_scenes);
     hold("doom", the_riff_walks_with_the_chords);
 }
 
@@ -810,7 +811,8 @@ fn deathcore_is_slammed_and_runs_again() {
 
 #[test]
 fn deathcore_is_one_string_on_its_chords() {
-    hold("deathcore", one_string_moves_the_band);
+    hold("deathcore", |p| one_string_moves_the_band(&seamless(p)));
+    hold("deathcore", one_string_joins_the_scenes);
     hold("deathcore", the_riff_walks_with_the_chords);
 }
 
@@ -829,7 +831,8 @@ fn melodeath_gallops_until_it_sings() {
 
 #[test]
 fn melodeath_is_one_string_on_its_chords() {
-    hold("melodeath", one_string_moves_the_band);
+    hold("melodeath", |p| one_string_moves_the_band(&seamless(p)));
+    hold("melodeath", one_string_joins_the_scenes);
     hold("melodeath", the_riff_walks_with_the_chords);
 }
 

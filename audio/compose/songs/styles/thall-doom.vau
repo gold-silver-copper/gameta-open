@@ -81,7 +81,10 @@
 ; Nothing hurries. A last stroke rings over whatever comes; the low end lets go of
 ; the riff before it is over; the organ is there before the weight, or goes to
 ; its next chord first; and where all stop, it is for one slow beat.
-(op doom-seams () here '(ways
+; (A riff is said whole the first time it is said, if that is in the `opening`:
+; nobody touches the guitars then, and nobody has it at another pace.)
+(op doom-seams (riff-first sinks-now) here '(ways
+  ,@(if riff-first (if sinks-now '(l (r opening any (w (swells 4 bass sub)))) '(l (r opening any (w (already 4 drums bass sub)) (w (swells 4 held)) (w (upbeat 2 lead)) (w (leans 2 2 held))))) '(l))
   (r any finale (w (leans 2 2 held) (stop-short 1/2 lead held)) (w (stop-short 1 lead)) (w (swells 4 held)) (w (already 2 drums guitars twin bass sub)) (w (upbeat 2 lead)) (w (leaves-early 4 bass sub)))
   (r any leaving (w (lands 8 drums guitars twin bass sub)) (w (hinge 2 twin held) (lands 4 drums guitars bass sub)) (w (leaves-early 4 bass sub) (lands 4 drums guitars twin)) (w (stop-short 1 lead)) (w (leans 2 2 held)))
   (r weight weight (w (stop-short 1/2 lead)) (w (stop-short 1 lead)) (w (leaves-early 4 bass sub)) (w (swells 4 held)) (w (leans 2 2 held)))
@@ -146,4 +149,4 @@
         (lead ,who (level ,(sings-at who)) (room ,(between -10 -4)) (echo ,(between -24 -14)))
         (held ,(hire 'pipes 'pipe-pad 'tonewheels 'dark-pads 'pipes 'tonewheels) (level ,(between -11 -7)) (room -4)))
       ,@goes
-      ,(if (= figure 4) (doom-home-close (if (< (+ bars 4) room) 8 4) way) (thall-leaves (if (* (= longer 3) (< (+ bars 4) room)) 8 4) way (about 0.24) motif-is)))))) (doom-seams)))
+      ,(if (= figure 4) (doom-home-close (if (< (+ bars 4) room) 8 4) way) (thall-leaves (if (* (= longer 3) (< (+ bars 4) room)) 8 4) way (about 0.24) motif-is)))))) (doom-seams (if (line-from (nth goes 1) 'guitars 1) 1 0) (= figure 5))))

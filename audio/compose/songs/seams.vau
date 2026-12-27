@@ -222,6 +222,7 @@
   (let found (item-by-item (vau (x k all) there
       (if (if (= k 1) 0 (scene-is x scenes 2)) '(found ,x ,k) '(none))) gone-along))
   (let ways (ways-along 2 found scenes gone-along rows '(ways first)
+      (what-is (nth found 1) (scene-of (nth found 1) scenes) (edits-of (nth found 1) gone-along) 0)
       (cast-of (scene-of (nth found 1) scenes) (edits-of (nth found 1) gone-along))
       (who-has-it (scene-of (nth found 1) scenes) (edits-of (nth found 1) gone-along))))
   (let more (- (+ (count round) as-far) 1))
@@ -229,9 +230,9 @@
      ,(item-by-item (vau (x k all) there
          (if (= k u)
            '(several ,@(seam-at u found ways) (until ,(nth x 1) ,(nth x 2)
-              ,@(item-by-item (vau (y j those) inner (if (= j 1) y '(several ,@(seam-at (+ u j -1) found ways) ,y))) round)
+              ,@(item-by-item (vau (y j those) inner (if (+ (= j 1) (< 0 (count y))) y '(several ,@(seam-at (+ u j -1) found ways) ,y))) round)
               ,@(seam-at (+ u (count round)) found ways)))
-           '(several ,@(seam-at (if (* (< 0 u) (< u k)) (+ k more) k) found ways) ,x))) lines)))
+           (if (count x) x '(several ,@(seam-at (if (* (< 0 u) (< u k)) (+ k more) k) found ways) ,x)))) lines)))
 (op seam-at (k found ways) here
   (let i (place-of k found 1))
   (if (if (< i 2) 0 (count (nth ways i))) '(l (seam ,(nth (nth found (- i 1)) 1) ,(nth (nth found i) 1) ,@(tail (nth ways i)))) '(l)))
@@ -269,16 +270,15 @@
   (if (count x) 0 (if (< (count scenes) k) 0 (if (is (nth (nth scenes k) 1) x) k (scene-is x scenes (+ k 1))))))
 (op place-of (k found i) here
   (if (< (count found) i) 0 (if (= (eval (nth (nth found i) 2) here) k) i (place-of k found (+ i 1)))))
-(op ways-along (i found scenes lines rows so-far old-cast old-tunes) here
-  (let is-now (nth found i))
-  (let scene (scene-of is-now scenes))
-  (let since (edits-of is-now lines))
+(op ways-along (i found scenes lines rows so-far from old-cast old-tunes) here
+  (if (< (count found) i) so-far
+    (ways-on i (nth found i) (scene-of (nth found i) scenes) (edits-of (nth found i) lines) found scenes lines rows so-far from old-cast old-tunes)))
+(op ways-on (i is-now scene since found scenes lines rows so-far from old-cast old-tunes) here
+  (let to (what-is is-now scene since (= i (- (count found) 1))))
   (let new-cast (cast-of scene since))
   (let new-tunes (who-has-it scene since))
-  (if (< (count found) i) so-far
-    (ways-along (+ i 1) found scenes lines rows
-      '(ways ,@so-far ,(ways-between (nth found (- i 1)) is-now (what-is (- i 1) found scenes lines) (what-is i found scenes lines)
-        lines rows so-far old-cast new-cast '(tunes ,@old-tunes ,@new-tunes))) new-cast new-tunes)))
+  (ways-along (+ i 1) found scenes lines rows
+    '(ways ,@so-far ,(ways-between (nth found (- i 1)) is-now from to lines rows so-far old-cast new-cast '(tunes ,@old-tunes ,@new-tunes))) to new-cast new-tunes))
 ; A scene by what was `found`: its name, and which line of the song says it.
 (op scene-of (one scenes) here (nth (nth scenes (scene-is (nth one 1) scenes 2)) 2))
 ; (The finale is where the page has written `the-finale` since the scene before.)
@@ -289,13 +289,14 @@
   (if (* (fits-in (nth row 1) from) (fits-in (nth row 2) to)) (all-but-first (tail row)) (ways-for rows from to (+ k 1))))
 (op fits-in (those what) here (if (+ (says those 'any) (says those (nth what 1)) (says those (nth what 2)) (says those (nth what 3))) 1 0))
 ; What a scene is there: its name, its kind, and whether it is the last but one.
-(op what-is (i found scenes lines) here
-  (let is-now (nth found i))
-  '(what ,(nth is-now 1) ,(kind-now (nth (scene-of is-now scenes) 2) (nth (scene-of is-now scenes) 2) (edits-of is-now lines) 2) ,(if (= i (- (count found) 1)) 'last 'other-one)))
-(op kind-now (first-kind kind since k) here
-  (let e (nth since k))
-  (if (< (count since) k) kind
-    (kind-now first-kind (if (is e 'as-written) first-kind (if (count e) (if (is (called e) 'so) (nth e 2) (if (is (called e) 'as-a) (nth e 1) kind)) kind)) since (+ k 1))))
+(op what-is (is-now scene since the-last) here
+  '(what ,(nth is-now 1) ,(kind-now (nth scene 2) since) ,(if the-last 'last 'other-one)))
+; (One written over is what it was made `so` at last.)
+(op kind-now (first-kind since) here
+  (let made (item-by-item (vau (e k all) there
+      (if (= k 1) first-kind (if (is e 'as-written) first-kind (if (if (count e) (is (called e) 'so) 0) (nth e 2) (if (if (count e) (is (called e) 'as-a) 0) (nth e 1) '(none))))))
+      '(made first ,@since)))
+  (nth made (count made)))
 (op ways-between (was is-now from to lines rows so-far old-cast new-cast tunes) here
   (let last-one (said-between lines (eval (nth was 2) here) (eval (nth is-now 2) here) 'the-finale))
   (let ways (ways-for rows from (if last-one '(what finale finale finale) to) 1))
@@ -362,23 +363,26 @@
 ; be there already.)
 (op fitted-way (asked old-cast new-cast tunes come) here
   (let how (called asked))
-  (let way (if (is how 'stop-short) (with-singers asked) asked))
+  (let stops (is how 'stop-short))
+  (let way (if stops (with-singers asked) asked))
   (let two (is how 'leans))
-  (let first-name (+ 2 two))
+  (let needs (way-needs how))
   (let who (item-by-item (vau (w k all) there
-      (if (= k 1) w (if (< (- k 1) first-name) '(none) (if (+ (can-go how w old-cast new-cast tunes) (* (is how 'stop-short) (says come w) (says new-cast w))) w '(none))))) '(who first ,@way)))
-  (let one-only (+ (* (is how 'hinge) (is (nth who 2) 'held)) (is how 'upbeat) (is how 'calls) (is how 'winds-down) (is how 'spins-back)))
-  (if (is how 'stop-short) (if (< (count who) (count old-cast)) '(stop-short ,(nth way 1) ,@(all-but-first who)) '(none))
-    (if (+ (< (count who) 2) (* (is how 'already) (nobody-new who old-cast 2))) '(none)
-      '(,how ,(nth way 1) ,@(if two '(up ,(nth way 2)) '(up)) ,@(if one-only '(one ,(nth who 2)) (tail who))))))
+      (if (= k 1) w (if (< k (+ 3 two)) '(none) (if (if (can-go needs w old-cast new-cast tunes) 1 (if stops (* (says come w) (says new-cast w)) 0)) w '(none))))) '(who first ,@way)))
+  (if stops (if (< (count who) (count old-cast)) '(stop-short ,(nth way 1) ,@(all-but-first who)) '(none))
+    (if (if (< (count who) 2) 1 (if (is how 'already) (nobody-new who old-cast 2) 0)) '(none)
+      '(,how ,(nth way 1) ,@(if two '(up ,(nth way 2)) '(up))
+        ,@(if (if (is how 'hinge) (is (nth who 2) 'held) (says '(all upbeat calls winds-down spins-back) how)) '(one ,(nth who 2)) (tail who))))))
 (op nobody-new (who old-cast k) here
   (if (< (count who) k) 1 (if (says old-cast (nth who k)) (nobody-new who old-cast (+ k 1)) 0)))
 ; (A tune is not begun before it begins, nor left before it ends: the low end
 ; neither comes early nor goes when it has it, before the line or after.)
-(op can-go (how w old-cast new-cast tunes) here
-  (let was (says old-cast w))
-  (let is-now (says new-cast w))
-  (if (* (says tunes w) (- 1 (says '(all lead upper other) w)) (+ (is how 'already) (is how 'goes-ahead) (is how 'closing-in) (is how 'swells) (is how 'leaves-early))) 0
-  (if (+ (is how 'upbeat) (is how 'calls) (is how 'swells)) (* is-now (- 1 was))
-  (if (+ (is how 'hinge) (is how 'runs-down) (is how 'lands) (is how 'stays-on)) (* was (- 1 is-now))
-  (if (+ (is how 'winds-down) (is how 'spins-back) (is how 'stop-short) (is how 'leaves-early)) was is-now)))))
+(op can-go (needs w old-cast new-cast tunes) here
+  (if (if (is (nth needs 2) 'tunes-stay) (if (says tunes w) (- 1 (says '(all lead upper other) w)) 0) 0) 0
+    (if (is (nth needs 1) 'comes) (if (says new-cast w) (- 1 (says old-cast w)) 0)
+    (if (is (nth needs 1) 'goes) (if (says old-cast w) (- 1 (says new-cast w)) 0)
+    (if (is (nth needs 1) 'was) (says old-cast w) (says new-cast w))))))
+(op way-needs (how) here
+  '(needs ,(if (says '(all upbeat calls swells) how) 'comes (if (says '(all hinge runs-down lands stays-on) how) 'goes
+      (if (says '(all winds-down spins-back stop-short leaves-early) how) 'was 'is-there)))
+    ,(if (says '(all already goes-ahead closing-in swells leaves-early) how) 'tunes-stay 'tunes-too)))
