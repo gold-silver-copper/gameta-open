@@ -64,7 +64,7 @@ pub use brass::{Brass, Patch as BrassPatch, Turns as BrassTurns};
 pub use cello::Bowing;
 pub use chorus::{Chorus, Ensemble, Phaser};
 pub use clavinet::{Blow as ClavinetBlow, Clavinet, Panel};
-pub use combine::{Delayed, Dry, Identity, Late, Mute, Oversampled, Series, Stereo, WetDry};
+pub use combine::{Delayed, Dry, Identity, Late, Mute, Oversampled, Series, Stereo};
 pub use delay::Echo;
 pub use drive::{Drive, DriveDry};
 pub use drum::{Cymbal, Drum, DrumTone, Kick, MEMBRANE, Metal, MetalTone};

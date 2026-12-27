@@ -315,53 +315,6 @@ impl KsString {
     }
 
     /// Stops it dead: nothing on it, nothing in its filters.
-    /// Put back as `made` is (a string made at the same rate for the same
-    /// lowest note): its settings, its noise where `made`'s is, silent.
-    /// Allocates nothing.
-    pub fn restore(&mut self, made: &KsString) {
-        let KsString {
-            rate,
-            ring: _,
-            whole,
-            ap,
-            ap_x,
-            ap_y,
-            stiff,
-            disperse,
-            disperse_x,
-            disperse_y,
-            dark,
-            damp,
-            prev,
-            palm,
-            palm_y,
-            worn,
-            wear,
-            wear_y,
-            loss,
-            follow,
-            follow_fall,
-            arrived,
-            back,
-            freq,
-            t60,
-            coils,
-            ears,
-            noise,
-        } = *made;
-        self.ring.clear();
-        (self.rate, self.whole, self.ap, self.ap_x, self.ap_y) = (rate, whole, ap, ap_x, ap_y);
-        (self.stiff, self.disperse) = (stiff, disperse);
-        (self.disperse_x, self.disperse_y) = (disperse_x, disperse_y);
-        (self.dark, self.damp, self.prev, self.palm, self.palm_y) =
-            (dark, damp, prev, palm, palm_y);
-        (self.worn, self.wear, self.wear_y) = (worn, wear, wear_y);
-        (self.loss, self.follow, self.follow_fall) = (loss, follow, follow_fall);
-        (self.arrived, self.back, self.freq, self.t60, self.noise) =
-            (arrived, back, freq, t60, noise);
-        (self.coils, self.ears) = (coils, ears);
-    }
-
     pub fn silence(&mut self) {
         self.ring.clear();
         (self.ap_x, self.ap_y, self.prev, self.palm_y) = (0.0, 0.0, 0.0, 0.0);
