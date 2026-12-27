@@ -326,6 +326,7 @@ fn scratch_turns_back() {
         crate::view::TRACE.with(|t| t.set(false));
         println!("TURN BACK {n} at {:?} moves {}", s.nervous, s.moves);
     }
+    panic!("to be read");
 }
 
 /// Scratch.
@@ -357,4 +358,5 @@ fn scratch_five_of_a_style() {
             });
         }
     });
+    panic!("to be read");
 }
