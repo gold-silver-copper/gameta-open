@@ -198,6 +198,10 @@ impl Listed for Tonewheels {
         RANGE
     }
 
+    fn lasts(&self) -> bool {
+        true
+    }
+
     fn polyphony(&self) -> Option<usize> {
         Some(KEYS)
     }

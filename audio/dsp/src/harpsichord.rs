@@ -132,7 +132,7 @@ const DAMPED: f32 = 0.09;
 const SHORT: f32 = 0.05;
 /// Under this a key is over.
 const STILL: f32 = 3e-4;
-const GAIN: f32 = 0.0945;
+const GAIN: f32 = 0.3762;
 /// How little a wire loses its top, and how much more a thin board gives of
 /// what lies over 2 kHz (fitted to the first 40 ms measured).
 const BRIGHT: f32 = 0.93;

@@ -266,8 +266,8 @@ pub struct Choir {
     pub(crate) nose: f32,
     /// What a listener gets of it: the choir and the chant as loud, a
     /// note alone, as the voices of their names were before they were
-    /// singers; the pads 5 dB under the choir (the old pads were 9
-    /// under, and all but unheard played softly).
+    /// singers. (Those a page could not lift far enough from the desk are
+    /// 12 dB louder here, and as much lower in the catalogue's levels.)
     pub(crate) gain: f32,
     /// How its people sing.
     pub(crate) manner: Manner,
@@ -293,7 +293,7 @@ impl Choir {
         effort: (0.15, 0.55),
         glides: false,
         nose: 0.08,
-        gain: 1.14,
+        gain: 4.538,
         manner: Manner::CHOIR,
     };
     /// Men chanting in unison on "oh", note to note in one breath.
@@ -304,7 +304,7 @@ impl Choir {
         effort: (0.3, 0.8),
         glides: true,
         nose: 0.0,
-        gain: 2.6,
+        gain: 10.35,
         manner: Manner::CHANT,
     };
 
