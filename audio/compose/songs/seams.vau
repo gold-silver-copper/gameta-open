@@ -160,38 +160,19 @@
   (if (count those) '(overhanging ,beats ,(taken-from old those here)) '(par)))
 ; ---- For a book that writes a song ----
 ; A page as it is written, `'(page (phrase climb (section ...)) ... (song ...))`,
-; with a seam before every scene of its song but the first. `ways-for` is asked
-; what may stand there, handed the two names, which scene it is and whether it
-; is the finale, and says several things: `(some (w (upbeat 2 lead) (stop-short 1))
-; (w (closing-in 4 hats)))`. Of those that somebody there can do a song takes any
-; that it has not taken yet, and never the same twice running; a way names only
-; who is there to go it, and if there is nobody it is not on the page.
-(op seamed (page ways-for) here (seams-along (named-scenes page) ways-for))
-; (The book writes its page and its choices as if there were no seams: a choice is
-; drawn by its wording, and to reword one is to draw every song anew. What is
-; between its scenes is seen to here, when all is drawn: a scene written in the
-; song itself, how it opens and how it is left, is a phrase with a name; and
-; whoever a scene sent out at its end, or the breath it held there, is its seam's
-; to say. But how a song ends is its own.)
-(op named-scenes (page) here
-  (let song-lines (nth page (count page)))
-  '(page ,@(each k (- (count page) 1) (edge-gone (nth page k)))
-     ,@(all-but-first (item-by-item (vau (x k all) there
-         (if (= k 1) 'first (if (a-section x) '(phrase ,(name-for x) ,(edgeless x)) '(none)))) song-lines))
-     ,(item-by-item (vau (x k all) there (if (a-section x) (name-for x) x)) song-lines)))
-(op a-section (x) here (if (count x) (is (called x) 'section) 0))
-(op name-for (scene) here (if (is (nth scene 2) 'close) 'leaving 'opening))
-(op edge-gone (p) here
-  (if (if (count p) (if (is (called p) 'phrase) (a-section (nth p 2)) 0) 0) '(phrase ,(nth p 1) ,(edgeless (nth p 2))) p))
-(op edgeless (scene) here
-  (if (is (nth scene 2) 'close) scene
-    (item-by-item (vau (l k all) there (if (if (count l) (says '(all out breath) (called l)) 0) '(none) l)) scene)))
-(op seams-along (page ways-for) here
+; every scene of it a phrase, with a seam before each but the first. What may
+; stand there is a table: `(r climb any (w (upbeat 2 lead) (stop-short 1)) (w
+; (closing-in 4 hats)))` is out of a climb into anything, and the first row that
+; fits is asked: the last is `(r any any ..)`. (`finale` is the scene that is one,
+; whatever its name.) Of its ways a song takes any that somebody there can do and that it has not taken yet, and
+; never the same twice running; a way names only who is there to go it, and if
+; there is nobody it is not on the page.
+(op seamed (page rows) here
   (let scenes (the-scenes page))
   (let lines (nth page (count page)))
   (let found (item-by-item (vau (x k all) there
       (if (if (= k 1) 0 (scene-is x scenes 2)) '(found ,x ,k) '(none))) lines))
-  (let ways (ways-along 2 found scenes lines ways-for '(ways first)
+  (let ways (ways-along 2 found scenes lines rows '(ways first)
       (recast (players-of (scene-of (nth found 1) scenes)) (edits-of (nth found 1) lines) 2)
       (who-has-it (scene-of (nth found 1) scenes) (edits-of (nth found 1) lines))))
   '(page ,@(but-last page)
@@ -211,23 +192,28 @@
   (if (< (count found) i) 0 (if (= (eval (nth (nth found i) 2) here) k) i (place-of k found (+ i 1)))))
 (op seam-to (is-now was ways) here
   (if (count ways) '(several (seam ,was ,is-now ,@ways) ,is-now) is-now))
-(op ways-along (i found scenes lines ways-for so-far old-cast old-tunes) here
+(op ways-along (i found scenes lines rows so-far old-cast old-tunes) here
   (let is-now (nth found i))
   (let scene (scene-of is-now scenes))
   (let since (edits-of is-now lines))
   (let new-cast (recast (players-of scene) since 2))
   (let new-tunes (who-has-it scene since))
   (if (< (count found) i) so-far
-    (ways-along (+ i 1) found scenes lines ways-for
-      '(ways ,@so-far ,(ways-between (nth found (- i 1)) is-now i lines ways-for so-far old-cast new-cast '(tunes ,@old-tunes ,@new-tunes))) new-cast new-tunes)))
+    (ways-along (+ i 1) found scenes lines rows
+      '(ways ,@so-far ,(ways-between (nth found (- i 1)) is-now lines rows so-far old-cast new-cast '(tunes ,@old-tunes ,@new-tunes))) new-cast new-tunes)))
 ; A scene by what was `found`: its name, and which line of the song says it.
 (op scene-of (one scenes) here (nth (nth scenes (scene-is (nth one 1) scenes 2)) 2))
 ; (The finale is where the page has written `the-finale` since the scene before.)
 (op said-between (lines from to word) here
   (if (< from to) (if (says (nth lines from) word) 1 (said-between lines (+ from 1) to word)) 0))
-(op ways-between (was is-now i lines ways-for so-far old-cast new-cast tunes) here
+(op ways-for (rows from to k) here
+  (let row (nth rows k))
+  (if (* (fits-in (nth row 1) from) (fits-in (nth row 2) to)) (all-but-first (tail row)) (ways-for rows from to (+ k 1))))
+(op fits-in (those name) here (if (says those 'any) 1 (says those name)))
+(op ways-between (was is-now lines rows so-far old-cast new-cast tunes) here
+  (let last-one (said-between lines (eval (nth was 2) here) (eval (nth is-now 2) here) 'the-finale))
   (let can (item-by-item (vau (one k n) there (if (= k 1) one (if-any (fitted-ways one old-cast new-cast tunes))))
-      '(can first ,@(ways-for (nth was 1) (nth is-now 1) i (said-between lines (eval (nth was 2) here) (eval (nth is-now 2) here) 'the-finale)))))
+      '(can first ,@(ways-for rows (nth was 1) (if last-one 'finale (nth is-now 1)) 1))))
   (if (< (count can) 2) '(w) (not-yet-said can so-far (between 0 11) 0)))
 (op if-any (ways) here (if (count ways) ways '(none)))
 (op not-yet-said (can so-far turn k) here
