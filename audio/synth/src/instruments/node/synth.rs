@@ -314,6 +314,10 @@ pub const SOUNDS: super::sounds::Sounds = &[
         &[
             super::sounds::Draw::Of(&[
                 (
+                    "crystalline",
+                    &[("cutoff", 0.60, 0.90), ("morph", -0.10, 0.10)],
+                ),
+                (
                     "its own, darker",
                     &[("cutoff", 0.12, 0.20), ("morph", -0.10, 0.10)],
                 ),
@@ -364,9 +368,10 @@ pub const SOUNDS: super::sounds::Sounds = &[
                 (
                     "driven",
                     &[
-                        ("drive", 9.00, 15.00),
-                        ("cutoff", 0.50, 0.80),
-                        ("bite", -0.20, 0.00),
+                        ("drive", 10.00, 16.00),
+                        ("cutoff", 0.90, 1.30),
+                        ("opens", 1.20, 1.80),
+                        ("bite", -0.10, 0.10),
                     ],
                 ),
                 ("shut", &[("cutoff", 0.20, 0.35), ("opens", 0.50, 1.50)]),
@@ -503,9 +508,18 @@ fn shaped(made: Sound, layout: Layout, v: &[f32]) -> Sound {
             a.cutoff *= ratio(at(0, 1.0), 0.05, 4.0);
             a.res = (a.res * (2.0 * at(1, 0.0)).exp2()).clamp(0.0, 1.0);
             a.sweep *= at(2, 1.0);
-            a.drive *= super::gain(at(3, 0.0));
+            // (Under its own the filter is driven less; over it what comes out is
+            // torn: a filter driven harder still only drowns.)
+            let drive = at(3, 0.0);
+            a.drive *= super::gain(drive.min(0.0));
+            a.burn = super::gain(drive.max(0.0));
             // (What each makes it louder by, measured, taken back.)
-            a.gain *= super::gain(8.0 * at(1, 0.0) - 0.8 * at(3, 0.0) - 0.7 * (at(2, 1.0) - 1.0));
+            a.gain *= super::gain(
+                8.0 * at(1, 0.0)
+                    - 0.8 * drive.min(0.0)
+                    - 0.15 * drive.max(0.0)
+                    - 0.7 * (at(2, 1.0) - 1.0),
+            );
             a.amp = times(a.amp);
             Sound::Acid(a)
         }
