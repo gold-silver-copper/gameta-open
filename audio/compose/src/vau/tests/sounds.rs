@@ -687,7 +687,7 @@ fn every_kind_is_as_loud_as_its_row(part: usize) {
     for ((word, _, kind, _), off) in asked.iter().zip(off) {
         println!("LOUD {word}, {kind}: {off:+.1} dB");
         // (What is no number is no loudness: wrong too.)
-        if !(off.abs() <= AS_LOUD) {
+        if off.is_nan() || off.abs() > AS_LOUD {
             wrong.push(format!("{word}, {kind}: {off:+.1} dB"));
         }
     }
