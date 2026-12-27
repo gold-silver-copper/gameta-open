@@ -615,8 +615,8 @@ fn phrased(size: &Size, seed: u32, notes: &[(f64, f32, f32, bool)]) -> (Vec<f32>
 /// three notes as they are bowed apart, within 2; and the held note is as loud
 /// to its end, within 3, and never sinks more than 3 dB on the way: the bow
 /// neither turns nor drops to half its pace in it (a turn lost a lone C4 of a
-/// cello 12 dB of its fundamental for a tenth of a second). A short note after a
-/// long one has bow enough: at half the pace of the one before it at least.
+/// cello 12 dB of its fundamental for a tenth of a second). A shorter note has
+/// bow enough, the first of all and after a long one: 0.7 of the long one's pace.
 /// Each lean swells 3 dB at least, and 3 more under a note 6 dB louder. About a lean the bow neither stops nor turns, the string does
 /// not stay at its octave (one lean of the twelve may, six on a bass), and the
 /// hand goes on rocking, half as wide at least.
@@ -646,10 +646,10 @@ fn a_phrase_longer_than_a_bow_sings_to_its_end(of: &Of) {
         let drawn = &played[0].2[at(0.6)..at(7.2)];
         let pace = drawn.iter().sum::<f32>() / drawn.len() as f32;
         assert!(drawn.iter().all(|v| v / pace > 0.5), "seed {seed}: the bow turns within a note");
-        let mixed = [(1.5, -3.0, 2.0, false), (7.2, -3.0, 2.0, false), (1.5, -3.0, 2.0, false)];
+        let mixed = [(2.7, -3.0, 2.0, false), (7.2, -3.0, 2.0, false), (2.7, -3.0, 2.0, false)];
         let (.., speed) = phrased(&of.size, seed, &mixed);
-        let (before, after) = (speed[at(0.95)].abs(), speed[at(9.65)].abs());
-        assert!(after > 0.5 * before, "seed {seed}: {before} m/s, then creeps at {after}");
+        let [before, held, after] = [1.5, 6.5, 11.4].map(|t| speed[at(t)].abs());
+        assert!(before.min(after) > 0.7 * held, "seed {seed}: {before} m/s, {held} held, then {after}");
         for (sum, from) in ends.iter_mut().zip([0.5, 5.2]) {
             *sum += power(&played[0].0, from, from + 2.0);
         }
