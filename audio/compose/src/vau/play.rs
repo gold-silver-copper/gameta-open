@@ -57,8 +57,7 @@ pub struct Player {
     pub hands: Manner,
     /// What it turns on its instrument for the whole song (see `turned`).
     pub turned: Vec<(&'static str, f32)>,
-    /// And what it turns in every other scene of a role.
-    pub then: Option<(Rc<str>, Vec<(&'static str, f32)>)>,
+    pub then: Option<super::turned::Then>,
     pub at: At,
 }
 

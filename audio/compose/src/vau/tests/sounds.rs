@@ -121,7 +121,8 @@ fn in_every_other_scene_of_a_role_a_player_has_the_other_sound() {
         (section 1 full (growl (tune (d2 4)))) (section 1 open (growl (tune (d2 4))))
         (section 1 full (growl (tune (d2 4)))) (section 1 full (growl (tune (d2 4)))))";
     let p = piece_of("test", 0, page.to_owned()).unwrap();
-    let line = (p.score.turned(0).iter().find(|t| t.word == "fold")).unwrap();
+    let mut turned = p.score.turned(0).into_iter();
+    let line = turned.find(|t| t.word == "fold").unwrap();
     let at = |half: i64| line.at(Q::bars(half).over(Q::bars(2)).unwrap()).unwrap();
     assert_eq!([at(1), at(3), at(5), at(7)], [0.1, 0.1, 0.4, 0.1]);
     for (then, why) in [

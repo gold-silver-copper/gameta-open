@@ -272,14 +272,16 @@ pub fn setting(i: Instrument, called: &str, s: &Node, v: &[f32]) -> R<Option<(&'
     Ok(Some((p.word, *x)))
 }
 
+/// What a player turns in every other scene of a role.
+#[derive(Clone, Debug)]
+pub struct Then {
+    role: Rc<str>,
+    turned: Vec<(&'static str, f32)>,
+}
+
 /// `(then full (drive -3) (fold 0.1))`: how a player has it in the second scene of
 /// that role, the fourth, and so on.
-pub fn then(
-    ev: &mut Eval,
-    (i, called): (Instrument, &str),
-    s: &Node,
-    here: &Here,
-) -> R<(Rc<str>, Vec<(&'static str, f32)>)> {
+pub fn then(ev: &mut Eval, (i, called): (Instrument, &str), s: &Node, here: &Here) -> R<Then> {
     let Some([_, role, each @ ..]) = s.list() else {
         return s.fault("(then full (setting value)...)");
     };
@@ -297,7 +299,10 @@ pub fn then(
             None => return one.fault(format!("{called} has no {one}: {}", there_are(i))),
         }
     }
-    Ok((role.into(), all))
+    Ok(Then {
+        role: role.into(),
+        turned: all,
+    })
 }
 
 /// A while in which it is turned: from when to when, where it is at both, and
@@ -332,7 +337,7 @@ pub fn lines(
     let knobs = knobs(p.instrument);
     let mut said: Vec<(&'static PortSpec, Vec<While>)> = Vec::new();
     // (Its other sound first: a gesture that begins with the scene goes before it.)
-    for (role, turned) in &p.then {
+    if let Some(Then { role, turned }) = &p.then {
         let is = |e: &&Event| matches!(&e.what, What::Section { role: r, .. } if r == role);
         let every_other = song.events.iter().filter(is).skip(1).step_by(2);
         let scenes: Result<Vec<(Q, Q)>, Refused> =
