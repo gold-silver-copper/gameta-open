@@ -429,7 +429,15 @@ fn latest_scene(page: &Arc<Page>, rows: u16, at: impl Fn(f64) -> f64) -> (f64, f
 /// fault: a page that learns four seconds late what plays.)
 #[test]
 fn a_scene_is_in_sight_soon_after_it_begins() {
-    const ROWS: [u16; 2] = [36, 31];
+    scenes_are_in_sight(36);
+}
+
+#[test]
+fn a_scene_is_in_sight_soon_in_a_low_window_too() {
+    scenes_are_in_sight(31);
+}
+
+fn scenes_are_in_sight(rows: u16) {
     let songs = songs(3);
     let next = AtomicUsize::new(0);
     let wrong = std::sync::Mutex::new(Vec::new());
@@ -439,13 +447,11 @@ fn a_scene_is_in_sight_soon_after_it_begins() {
                 while let Some((genre, style, n)) = songs.get(next.fetch_add(1, Ordering::Relaxed))
                 {
                     let page = Arc::new(page_of(genre, *n));
-                    for rows in ROWS {
-                        let (late, bar) = latest_scene(&page, rows, |bar| bar);
-                        if late > LATE {
-                            wrong.lock().unwrap().push(format!(
-                                "{genre} {style} {n}, {rows} rows: {late:.1} s at bar {bar:.1}"
-                            ));
-                        }
+                    let (late, bar) = latest_scene(&page, rows, |bar| bar);
+                    if late > LATE {
+                        wrong.lock().unwrap().push(format!(
+                            "{genre} {style} {n}, {rows} rows: {late:.1} s at bar {bar:.1}"
+                        ));
                     }
                 }
             });
@@ -457,7 +463,7 @@ fn a_scene_is_in_sight_soon_after_it_begins() {
     for genre in GENRES {
         let page = Arc::new(page_of(genre, 58_000));
         let lag = 4.0 * page.bars / page.seconds();
-        caught += usize::from(latest_scene(&page, 36, |bar| (bar - lag).max(0.0)).0 > LATE);
+        caught += usize::from(latest_scene(&page, rows, |bar| (bar - lag).max(0.0)).0 > LATE);
     }
     println!("{caught} late of {}", GENRES.len());
     assert!(caught > GENRES.len() / 2, "late pages found: {caught}");
