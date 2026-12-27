@@ -282,6 +282,10 @@ macro_rules! organ_kind {
                 (self.preset.registration.low, self.preset.registration.top)
             }
 
+            fn lasts(&self) -> bool {
+                true
+            }
+
             fn shape_name(&self) -> &'static str {
                 "pipes: ranks on one wind, a stop a drawbar"
             }

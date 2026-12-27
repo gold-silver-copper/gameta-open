@@ -335,6 +335,10 @@ impl Listed for Choirs {
         self.preset.choir.range()
     }
 
+    fn lasts(&self) -> bool {
+        true
+    }
+
     fn mono(&self) -> bool {
         self.preset.alone()
     }

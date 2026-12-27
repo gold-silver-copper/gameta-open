@@ -303,6 +303,11 @@ impl KitPreset {
         PRESETS.iter().find(|p| p.name == name)
     }
 
+    /// Whether its kick is heard by its beater's click (a law measures it).
+    pub fn clicks(self) -> bool {
+        self.sound == KitSound::Metal
+    }
+
     /// Whether this preset is an acoustic kit (with skins, cymbals and overhead mics)
     /// rather than a drum machine.
     pub fn is_acoustic(self) -> bool {

@@ -71,7 +71,7 @@ pub const LEVELS: &[(&str, f32)] = &[
     ("kanun", 7.7),
     ("tres", 8.9),
     ("tambura", 11.7),
-    ("nylon guitar", 21.5),
+    ("nylon guitar", 9.5),
     ("marimba", 4.8),
     ("vibes", 2.6),
     ("glockenspiel", -4.5),
