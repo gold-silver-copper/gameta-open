@@ -1381,8 +1381,8 @@ fn press(x: f32, by: f32) -> f32 {
     if by <= 0.0 {
         return x;
     }
-    let ceiling = 0.45 * (-3.0 * by).exp2();
-    let held = ceiling * (x / ceiling).tanh() * (1.2 * by).exp2();
+    let ceiling = 0.3 * (-3.5 * by).exp2();
+    let held = ceiling * (x / ceiling).tanh() * (1.6 * by).exp2();
     x + (4.0 * by).min(1.0) * (held - x)
 }
 
