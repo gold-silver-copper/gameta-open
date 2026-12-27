@@ -584,15 +584,8 @@ impl Eval {
         self.steps
     }
 
-<<<<<<< ours
     /// One step more, and one deeper, if it may.
     fn may(&mut self, node: &Node) -> R<()> {
-||||||| base
-    pub fn eval(&mut self, node: &Node, here: &Here) -> R<Value> {
-=======
-    pub fn eval(&mut self, node: &Node, here: &Here) -> R<Value> {
-        let _c = crate::clock::on("evaluator", 2);
->>>>>>> theirs
         self.steps += 1;
         if self.steps > MOST {
             return node.fault(format!(
@@ -606,6 +599,7 @@ impl Eval {
     }
 
     pub fn eval(&mut self, node: &Node, here: &Here) -> R<Value> {
+        let _c = crate::clock::on("evaluator", 2);
         self.may(node)?;
         self.depth += 1;
         let mine = self.on_page(&node.at);
