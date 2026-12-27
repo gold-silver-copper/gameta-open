@@ -617,7 +617,7 @@ impl Cellist {
     }
 
     /// The whole part planned, with what is to be turned while playing it.
-    fn planned(
+    pub fn planned(
         size: &Size,
         rate: f32,
         seed: u32,
