@@ -216,6 +216,12 @@ impl Instrument for dsp::Plucked {
         self.courses_total()
     }
 
+    const TOGETHER: bool = true;
+
+    fn lost(&mut self) -> u32 {
+        self.lost()
+    }
+
     fn holds(&self, occ: Occurrence) -> bool {
         self.holds(occ.0)
     }
