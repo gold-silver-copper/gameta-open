@@ -46,6 +46,24 @@
 ; go under home: four steps where it is dragged, two for a hymn.)
 (op song-head (bpm home scale-of) here
   '(l (style ,style) (bpm ,bpm) (key ,home ,scale-of) (seed ,(between 1 9999)) (press 0 0.1) ,(a-world)))
+; ---- Who plays ----
+; Everyone who can and is dark enough; what is said of who is not is what is heard.
+; (Every 808 slides as slowly as it is told to.)
+(op an-808 () here (hire '808-bass 'long-808 '808-spinz '808-zay '808-glide '808-blown '808-screw))
+; (A metal kit clicks and cuts.)
+(op a-dark-kit () here (pick 'tr808 'tr909 'kit 'tight-kit 'garage-kit 'studio-kit))
+(op a-dark-clap () here (pick 'low-clap 'tr808 'tr909 'kit 'tight-kit 'garage-kit 'studio-kit))
+(op a-dark-hat () here (pick 'dull-hat 'tr808 'tr909 'kit 'tight-kit 'garage-kit 'studio-kit))
+; Who sings a tune, an octave down. Three end at the C under home, and have no part
+; that goes `far-down`. (A trumpet, a violin and the high woods squeak or end
+; sooner; what is plucked is gone before the next word.)
+(op a-singer (far-down) here
+  (eval '(hire 'cello 'horn 'trombone 'pipes 'pipe-pad 'tonewheels 'dark-pads 'darkpad 'lead-guitar 'sludge 'epiano ,@(if far-down '(l) '(l 'saw-lead 'square-lead 'viola))) here))
+; (Real voices in one song of six: more was too much.)
+(op a-lead (far-down) here (if (= (pick 0 0 0 0 0 1) 1) (hire 'choir-pads 'dark-choir 'witch-voice 'monks) (a-singer far-down)))
+(op a-haze () here (hire 'dark-pads 'darkpad 'pad 'pipe-pad 'tonewheels 'air-pads 'pipes 'supersaw-pad))
+; (Vibes ping at three thousand hertz.)
+(op a-toll () here (hire 'temple-bell 'bell 'bowl 'dark-bell))
 ; ---- The way through a song ----
 ; Five hard scenes; and what lies before each of the last four, `-` if they
 ; follow on: no more than two of them stand together. These rooms have four
