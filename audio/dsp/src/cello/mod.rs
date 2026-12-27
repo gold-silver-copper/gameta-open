@@ -173,6 +173,23 @@ impl Cello {
             .map_or(0.0, |s| s.length(hz).min(s.open()))
     }
 
+    /// The place nearest to `place` (m from the bridge), within a tenth or so
+    /// of the way, at which a bow on `string` sounding `hz` is on none of its
+    /// partials' nodes. (Drawn there it does not hold that partial, which then
+    /// grows over the note: on a cello's open A the sixth by 15 dB. What the
+    /// string holds a wave back by is all at the bridge, so the bow is further
+    /// out than it looks by as much.)
+    pub fn between_nodes(&self, string: usize, hz: f32, place: f32) -> f32 {
+        let Some(s) = self.strings.get(string) else {
+            return place;
+        };
+        let (half, unit) = (0.5 * self.rate / hz, s.open() / self.size.length);
+        let held = half - self.stop(string, hz);
+        let of = half / (place * unit + held);
+        let clear = (half / ((of - 0.5).round() + 0.5) - held) / unit;
+        clear.clamp(0.88 * place, 1.12 * place)
+    }
+
     /// How far from `k` times the note partial `k` of `string` lies by itself,
     /// stopped to sound `hz` ([`Str::stretched`]).
     pub fn stretched(&self, string: usize, hz: f32, k: f32) -> f32 {

@@ -699,6 +699,7 @@ impl Cellist {
                 let sounding = Self::sounding(a, l, &open);
                 let lean = turned(&turns.force, a.at, 1.0);
                 let press = lean * how.weight * a.tone.clamp(0.3, 2.5) * z * v / near;
+                let clear = |near: f32| cello.between_nodes(s, crate::hz(a.pitch), near * sounding * size.length);
                 let on = a.at;
                 let again = if k > 0 { anew(i + k) } else { None };
                 // (How long the start of it takes, before anything else is
@@ -776,7 +777,7 @@ impl Cellist {
                 }
                 (leant, drawn) = (press, v);
                 let (goes, over) = if slides > 0.0 { (on - slides, slides) } else { (on - 0.05, 0.12) };
-                place.key(goes, near * sounding * size.length, over);
+                place.key(goes, clear(near), over);
                 flat.key(goes, how.tilted(10f32.powf(a.loud / 20.0), sounding), over);
                 // (Turned within the note: the bow is put anew as it goes,
                 // slower and heavier the nearer the bridge it comes, as it was
@@ -791,7 +792,7 @@ impl Cellist {
                         let by = turned(&turns.force, t + PUT, 1.0) / lean.max(1e-3);
                         force.key(t, press * by * near / then, PUT);
                         speed.key(t, way * v * then / near, PUT);
-                        place.key(t, then * sounding * size.length, PUT);
+                        place.key(t, clear(then), PUT);
                     }
                 }
                 // The lean: to this note's string, ahead of it.
