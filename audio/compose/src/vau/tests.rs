@@ -853,7 +853,7 @@ fn what_is_on_tape_is_not_lit_as_if_it_were_played() {
 
 /// A page as its book wrote it: each player on the instrument they were hired with,
 /// and none of the sounds drawn for them.
-fn as_hired(page: &str) -> Vec<Node> {
+pub(super) fn as_hired(page: &str) -> Vec<Node> {
     fn back(n: &Node, sounds: &BTreeMap<String, Node>) -> Node {
         match n.list() {
             Some(l) => n.saying(Form::List(l.iter().map(|x| back(x, sounds)).collect())),
