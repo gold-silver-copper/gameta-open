@@ -202,12 +202,12 @@ pub struct View {
     /// Whether steps are shown as the code they wrote, not in short.
     pub unfolded: bool,
     /// The first row shown, eased toward where it should be.
-    scroll: f64,
+    pub(crate) scroll: f64,
     settled: bool,
     /// Where the first row shown should be, and the rows that stand there and
     /// below, the most looked at first (with how many rows below): rows come and go above it, and what
     /// is looked at stays where it is.
-    aim: usize,
+    pub(crate) aim: usize,
     held: Vec<(Row, usize)>,
     /// Seconds since the aim last moved, and whether it moved down.
     rested: f32,
@@ -1030,7 +1030,7 @@ impl View {
 
     /// Who is heard between bars `from` and `to`, a bit each: a phrase is lit
     /// through its rests, and a player resting is nobody to look at.
-    fn heard(&self, from: f64, to: f64) -> u64 {
+    pub(crate) fn heard(&self, from: f64, to: f64) -> u64 {
         let begun = self.page.beats.partition_point(|b| b.at < to);
         let beats = self.page.beats.get(..begun).unwrap_or_default().iter();
         let on = beats.filter(|b| from < b.at + f64::from(b.len).max(0.125));
@@ -1039,7 +1039,7 @@ impl View {
 
     /// Who is lit in each of `rows` at bar `at`, a bit each: where a
     /// player's innermost expression stands, and what steps wrote for it.
-    fn lit_in(&self, rows: &[Row], at: f64) -> Vec<u64> {
+    pub(crate) fn lit_in(&self, rows: &[Row], at: f64) -> Vec<u64> {
         let page = &self.page;
         let mut who = vec![0u64; rows.len()];
         let mut row_of = vec![None; page.lines.len()];

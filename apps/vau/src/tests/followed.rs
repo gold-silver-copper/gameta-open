@@ -314,3 +314,48 @@ fn light_glides_with_its_letters() {
     println!("{asked} asked");
     assert!(asked > 0, "no line glides while it sounds");
 }
+
+#[test]
+fn look_at_one() {
+    let page = Arc::new(page_of("trap", 58_005));
+    let names: Vec<_> = page
+        .players
+        .iter()
+        .map(|p| format!("{p:?}").chars().take(24).collect::<String>())
+        .collect();
+    println!("LOOK {names:?}");
+    let bar_secs = page.seconds() / page.bars;
+    let mut view = View::new(Selection::Any, page.clone());
+    let mut terminal = Terminal::new(TestBackend::new(106, 36)).unwrap();
+    terminal.draw(|f| view.draw(f)).unwrap();
+    for k in 0..(44.3 * bar_secs * FPS as f64) as usize {
+        view.bar = k as f64 / FPS as f64 / bar_secs;
+        view.listen(1.0 / FPS as f32);
+        terminal.draw(|f| view.draw(f)).unwrap();
+        if view.bar < 43.4 {
+            continue;
+        }
+        let beats: Vec<_> = (page.beats.iter())
+            .filter(|b| b.at <= view.bar && view.bar < b.at + f64::from(b.len).max(0.125))
+            .map(|b| (b.ink, (b.at * 1000.0).round() / 1000.0, b.len))
+            .collect();
+        let lit: Vec<_> = (view.lit_in(view.rows(), view.bar).into_iter().enumerate())
+            .filter(|r| r.1 != 0)
+            .map(|(r, who)| format!("{r}:{:?}:{who:b}", view.rows()[r]))
+            .collect();
+        println!(
+            "LOOK bar {:.3} beats {beats:?} lit {lit:?} places {:?} aim {} scroll {:.1} rows {} pinned {} body {}",
+            view.bar,
+            view.places(),
+            view.aim,
+            view.scroll,
+            view.rows().len(),
+            view.pinned_height(),
+            view.body.height,
+        );
+    }
+    for l in page.lits.iter().filter(|l| l.from < 44.0 && l.to > 43.4) {
+        println!("LOOK lit {l:?}");
+    }
+    panic!("looked");
+}
