@@ -171,7 +171,20 @@ fn leads_on(scenes: &[&str], k: usize) -> bool {
     rises || before > 0 && after > 0 && before + after >= 3
 }
 
-/// A glide that could have stood before the rise and does not is found.
+/// Whether a quiet begins in the first half of a song (each scene's name and
+/// how many bars it has), so that a glide which is late is not its only breath.
+fn breathes_early(scenes: &[(&str, f64)]) -> bool {
+    let all: f64 = scenes.iter().map(|s| s.1).sum();
+    let mut from = 0.0;
+    scenes.iter().any(|(name, bars)| {
+        let early = from < all / 2.0;
+        from += bars;
+        early && (name.starts_with("quiet") || name.starts_with("still"))
+    })
+}
+
+/// A glide that could have stood before the rise and does not is found, and so
+/// is a song whose first half has no breath.
 #[test]
 fn a_glide_that_leads_nowhere_is_heard() {
     let at = |form: &str| {
@@ -185,6 +198,9 @@ fn a_glide_that_leads_nowhere_is_heard() {
     assert!(!at("open full still full quiet rise full close"));
     assert!(!at("open full full full still quiet rise full close"));
     assert!(!at("open rise full full still"));
+    let (full, still) = (("full", 8.0), ("still", 4.0));
+    assert!(breathes_early(&[full, still, full, full, still, full]));
+    assert!(!breathes_early(&[full, full, full, still, full]));
 }
 
 /// How long a glide takes is what its note says, and only where it says nothing
@@ -248,7 +264,8 @@ fn a_glide_that_swings_is_late() {
 /// One long glide, where the 808 is by itself, in about half of the slow songs
 /// and a few of drill's; it falls far, it takes its time, nobody low is struck
 /// on its way, and it is there on the beat, however the band swings. It leads
-/// into a rise, if it is not the only breath between three drops.
+/// into a rise, if it is not the only breath between three drops; and the first
+/// half of the song has a breath as well.
 #[test]
 fn a_slow_trap_has_one_long_glide_or_none() {
     let mut wrong = Vec::new();
@@ -281,6 +298,13 @@ fn a_slow_trap_has_one_long_glide_or_none() {
                 let off = late(&glide, scenes[k].span.from().to_f64(), bar);
                 if off.abs() > 0.03 {
                     wrong.push(format!("{style} {n}: it lands {:.0} ms off", 1e3 * off));
+                }
+                let bars = |s: &crate::pattern::score::Section| {
+                    s.span.to().to_f64() - s.span.from().to_f64()
+                };
+                let form: Vec<(&str, f64)> = scenes.iter().map(|s| (s.name, bars(s))).collect();
+                if !breathes_early(&form) {
+                    wrong.push(format!("{style} {n}: its first half has no breath"));
                 }
                 if !leads_on(&names, k) {
                     wrong.push(format!("{style} {n}: its glide leads into no rise"));
