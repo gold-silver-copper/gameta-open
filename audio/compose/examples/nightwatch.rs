@@ -80,7 +80,7 @@ fn peak(x: &mut [(i64, i32)]) -> i32 {
         .max()
         .unwrap_or(0)
 }
-fn one(id: &str, listen: bool) -> Result<(), String> {
+fn one(id: &str, listen: bool, force: bool) -> Result<(), String> {
     let (g, k) = id.split_once(':').unwrap();
     let genre = g.replace('-', " ");
     let n = k.parse::<u64>().unwrap();
@@ -246,7 +246,12 @@ fn one(id: &str, listen: bool) -> Result<(), String> {
         (bars - end) * sec,
         peak(&mut all)
     );
-    if listen {
+    let bowed = bows(&score);
+    println!("BOW {id} {bowed}");
+    let mut ph = DefaultHasher::new();
+    ph.write(page.as_bytes());
+    println!("PAGE {id} {style} 0 {:016x}", ph.finish());
+    if listen && (force || bowed > 0) {
         audio(id, &score)?;
     }
     Ok(())
@@ -340,6 +345,10 @@ fn main() {
     let mut args = std::env::args().skip(1);
     let jobs = args.next().unwrap().parse::<usize>().unwrap();
     let scope = args.next().unwrap();
+    if scope == "signatures" {
+        signatures();
+        return;
+    }
     let selected = args.collect::<Vec<_>>();
     let list = if scope == "all" {
         (0..100)
@@ -363,7 +372,9 @@ fn main() {
                     while let Some(id) =
                         list.get(next.fetch_add(1, std::sync::atomic::Ordering::Relaxed))
                     {
-                        match std::panic::catch_unwind(|| one(id, selected.contains(id))) {
+                        match std::panic::catch_unwind(|| {
+                            one(id, selected.contains(id), scope == "compare")
+                        }) {
                             Ok(Ok(())) => {}
                             Ok(Err(e)) => println!("FAIL {id} {e}"),
                             Err(_) => println!("FAIL {id} panic"),
@@ -374,4 +385,35 @@ fn main() {
         }
     });
     println!("DONE {:.3}", start.elapsed().as_secs_f64());
+}
+fn bows(score: &Score) -> usize {
+    use compose::pattern::tower::cello::PerformedCello;
+    score
+        .parts()
+        .iter()
+        .map(|(_, part)| match part {
+            Part::Voiced { voice, .. } => usize::from(voice.any().is::<PerformedCello>()),
+            Part::Tape { tape, .. } => tape
+                .take
+                .players
+                .iter()
+                .filter(|v| v.any().is::<PerformedCello>())
+                .count(),
+            _ => 0,
+        })
+        .sum()
+}
+fn signatures() {
+    for genre in vau::GENRES {
+        for n in 0..100 {
+            let id = format!("{}:{n}", genre.replace(' ', "-"));
+            let page = vau::page(genre, n).unwrap();
+            let (s, _) = vau::score("page", &page, vau::shelf).unwrap();
+            let mut h = DefaultHasher::new();
+            h.write(format!("{s:?}").as_bytes());
+            let mut ph = DefaultHasher::new();
+            ph.write(page.as_bytes());
+            println!("SIGN {id} {:016x} {:016x}", h.finish(), ph.finish());
+        }
+    }
 }
