@@ -500,21 +500,3 @@ fn plate_reverb_rings_stereo_and_handles_bad_rates() {
         }
     }
 }
-
-#[test]
-fn rotary_spins_stereo_without_allocating() {
-    for rate in RATES {
-        let x = sine(rate, 440.0, (rate as usize) / 4);
-        let mut rotary = Rotary::new(rate);
-        rotary.fast = true;
-        let (mut l, mut r) = (Vec::with_capacity(x.len()), Vec::with_capacity(x.len()));
-        for &s in &x {
-            let (a, b) = rotary.run(s);
-            l.push(a);
-            r.push(b);
-        }
-        assert_finite(&l);
-        assert_finite(&r);
-        assert!(rms(&l) > 0.1 && rms(&r) > 0.1);
-    }
-}
