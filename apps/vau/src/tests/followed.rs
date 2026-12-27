@@ -319,3 +319,61 @@ fn light_glides_with_its_letters() {
     println!("{asked} asked");
     assert!(asked > 0, "no line glides while it sounds");
 }
+
+/// A look, not a law: where whoever sounds stands while nobody is in sight.
+#[test]
+fn look_where_the_lead_in_is() {
+    let cases = [
+        ("breakcore", 58_026, false, 52.0),
+        ("dubstep", 58_009, true, 60.0),
+        ("living", 58_006, false, 32.0),
+        ("living", 58_016, false, 28.0),
+        ("living", 58_010, false, 70.9),
+    ];
+    for (genre, n, unfolded, until) in cases {
+        let page = Arc::new(page_of(genre, n));
+        let bar_secs = page.seconds() / page.bars;
+        let mut view = View::new(Selection::Any, page.clone());
+        view.unfolded = unfolded;
+        let mut terminal = Terminal::new(TestBackend::new(106, 36)).unwrap();
+        terminal.draw(|f| view.draw(f)).unwrap();
+        for k in 0..((until + 0.8) * bar_secs * FPS as f64) as usize {
+            let bar = k as f64 / FPS as f64 / bar_secs;
+            view.bar = bar;
+            view.listen(1.0 / FPS as f32);
+            terminal.draw(|f| view.draw(f)).unwrap();
+            if bar * bar_secs < until * bar_secs - 1.6 {
+                continue;
+            }
+            let height = usize::from(view.body.height - view.pinned_height());
+            let who = view.heard(bar, bar + 1e-6);
+            let lit = view.lit_in(view.rows(), bar);
+            let at: Vec<(usize, u64)> = lit
+                .iter()
+                .copied()
+                .enumerate()
+                .filter(|r| r.1 & who != 0)
+                .collect();
+            let pinned = view.lit_in(view.pinned(), bar).iter().fold(0, |a, b| a | b);
+            let seen: Vec<usize> = (view.places().iter().enumerate())
+                .filter(|p| p.1.is_some())
+                .map(|p| p.0)
+                .collect();
+            println!(
+                "LOOK|{genre} {n}|bar {bar:.2}|heard {who:b}|lit in rows {at:?}|pinned {pinned:b}|top {} aim {} high {height} of {}|focus {:?}|seen {seen:?}",
+                view.top(),
+                view.aim,
+                view.rows().len(),
+                view.focus(bar),
+            );
+        }
+        for l in &page.lines {
+            let said: String = l.chars.iter().collect();
+            if said.contains("(seam ") {
+                println!("SEAM|{genre} {n}|{}", said.trim());
+            }
+        }
+        println!("WHO|{genre} {n}|{:?}", page.players);
+    }
+    panic!("looked");
+}
