@@ -94,7 +94,7 @@
   (let the-howl (a-howl meter))
   (let turn (between 1 6))
   (let at-first (first-chords the-howl turn sour))
-  (let refit '(rewrite way (carried theme ,turn ,sour)))
+  (let refit '(rewrite way (carried-on theme ,turn ,sour)))
   (let hacking '(rewrite riff (hacked hacks)))
   ; Half way through a storm the howl is torn too, and the riff goes with it.
   (let torn-by (vau (how) there '(joined-by (at 9 (rewrite theme ,how) ,refit))))
