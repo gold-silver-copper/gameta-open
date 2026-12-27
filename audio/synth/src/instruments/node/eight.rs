@@ -21,6 +21,7 @@
 //!
 //! **Outputs:** one stereo pair, the same on both sides.
 
+use super::sounds::Draw;
 use super::voices::{Family, Player, Tone, Voices};
 use crate::instruments::{Family as Group, Kind as Role};
 use crate::song::{Class, Db, Ratio, Seconds, Semitones, Shape};
@@ -183,6 +184,23 @@ impl Eights {
         EightPreset::named(name).map(|p| Eights::new(*p))
     }
 }
+
+/// What is drawn of an 808 that is hired ([`super::sounds`]).
+pub const SOUNDS: super::sounds::Sounds = &[(
+    "long 808",
+    &[
+        Draw::Of(&[
+            (
+                "round and clean",
+                &[("drive", -9.0, -3.0), ("edge", -0.6, 0.0)],
+            ),
+            ("warm", &[("drive", -1.0, 3.0), ("bright", -0.4, 0.0)]),
+            ("torn", &[("drive", 3.0, 7.0), ("edge", 0.2, 0.9)]),
+        ]),
+        Draw::Word("octave", 0.0, 0.25),
+        Draw::Word("punch", 0.3, 1.0),
+    ],
+)];
 
 crate::song::kind!(Eights {
     hit: Tone,
