@@ -62,22 +62,18 @@
     (snare ,(pick "----X--x-x--X---|----X--x-x--X--x" "----X-------X-x-|----X--x----X---" "----X--x----X--x|--x-X-------X-x-" "----X----x--X---|----X--x-x-xX---"))
     (,(pick 'ride 'hats 'ride) ,(pick "x-x-x-x-x-x-x-x-" "x---x---x---x---" "x-xxx-x-x-xxx-x-"))
     (crash "X---------------|----------------|----------------|----------------")))
-; ---- Who sings: nobody where they would have to go up for it ----
-(op gaze-singer (tonic-is) here
-  (if (+ (is tonic-is 'a) (is tonic-is 'b)) (hire 'lead-guitar 'viola 'horn)
-  (if (+ (is tonic-is 'f#) (is tonic-is 'g)) (hire 'violin 'flute 'viola 'lead-guitar) (hire 'violin 'viola 'lead-guitar))))
-(op gaze-reach (who tonic-is what) here
-  (if (+ (is who 'horn) (is tonic-is 'a) (is tonic-is 'b)) '(low ,what) what))
+; ---- Who sings: whoever has the line, as it is written or an octave down ----
+(op gaze-reach (who tonic what) here (if (< (octaves-to who (- tonic 3) (+ tonic 18)) 0) '(low ,what) what))
 (op a-band (singer other) here
   (let side (pick 1 -1))
   '(players
-    (drums ,(pick 'kit 'tight-kit) (level 5) ,(some-skins) ,(some-mics) (room ,(between -14 -8)))
-    (wall ,(hire 'guitar 'scooped 'clean) (level ,(between -1 1)) (pan ,(* side (pick 0.3 0.4 0.5))) (room ,(between -8 -3)))
-    (sky ,(hire 'guitar 'clean 'scooped) (level ,(between -3 -1)) (pan ,(* side (pick -0.3 -0.4 -0.5))) (room ,(between -8 -3)))
+    (drums ,(whoever 'drummer) (level 5) ,(some-skins) ,(some-mics) (room ,(between -14 -8)))
+    (wall ,(whoever 'riff (likelier clean scooped)) (level ,(between -1 1)) (pan ,(* side (pick 0.3 0.4 0.5))) (room ,(between -8 -3)))
+    (sky ,(whoever 'riff (likelier clean scooped)) (level ,(between -3 -1)) (pan ,(* side (pick -0.3 -0.4 -0.5))) (room ,(between -8 -3)))
     (bass bassgtr (level ,(between 7 9)) (room ,(between -20 -12)))
     (lead ,singer (level ,(between 3 5)) (room ,(between -8 -2)) (echo ,(between -20 -12)))
     (second ,other (level 0) (pan ,(* side 0.16)) (room -5))
-    (held ,(hire 'air-pads 'pad 'tonewheels 'dark-pads) (level ,(between -4 -1)) (room -4))
+    (held ,(whoever 'pad) (level ,(between -4 -1)) (room -4))
     (deck tape-deck (level ,(between -1 1)) (room ,(between -12 -6)))))
 (op gaze-hot (hot) here
   (let warm (+ hot (/ (pick -3 -2 -1 1 2 3) 100)))
@@ -88,12 +84,13 @@
   (let key-line (a-key))
   (let tonic-is (nth key-line 1))
   (let sour (if (is (nth key-line 2) 'lydian) 4 7))
-  (let singer (gaze-singer tonic-is))
-  (let other (hire 'viola 'lead-guitar 'picked-lead))
+  (let tonic (tonic-note tonic-is))
+  (let singer (whoever 'singer (reaching (- tonic 3) (+ tonic 18) -1 0) (likelier bowed) (singers 1/6)))
+  (let other (whoever 'lead (reaching (- tonic 5) (+ tonic 18) -1 0) (likelier guitars)))
   (let the-tune (gaze-line meter))
   (let turn (between 1 6))
   (let refit '(rewrite way (carried-on theme ,turn ,sour)))
-  (let sung (gaze-reach singer tonic-is '(free theme)))
+  (let sung (gaze-reach singer tonic '(free theme)))
   (let line '(lead (loop ,sung)))
   (let far-line '(lead (far (loop ,sung))))
   (let far-wall '(wall (loud -3 (loop (low (low (curtain strings wrist)))))))
@@ -125,7 +122,7 @@
     wave)))
   ; It drifts: the break in front, two strings, nobody sings.
   (let adrift '(s ,(strings-now 2)
-    (rewrite wave as-written (so ,(some) quiet ,(gaze-hot 0.6)) (given (second (loop ,(gaze-reach other tonic-is '(free theme))))) (doing (rewrite break along)))
+    (rewrite wave as-written (so ,(some) quiet ,(gaze-hot 0.6)) (given (second (loop ,(gaze-reach other tonic '(free theme))))) (doing (rewrite break along)))
     wave))
   (let one (pick 8 16 16))
   (let two (if (= one 8) 16 (pick 8 16)))
@@ -185,7 +182,7 @@
       ; break by turns with a rush of it, and then whole over what has become of it.
       (rewrite theme (back-to motif)) (rewrite way as-written) ,(strings-now 5)
       (rewrite wave as-written (so 8 full 0.95) (given (drums (by-turns first-break rush)) ,sky-too ,line)) wave
-      (rewrite wave as-written (so ,(pick 8 16 16) full 0.99) (given (drums (loop first-break)) (deck (only-cut break)) ,sky-too ,line (second (loop (with (shift -2) ,(gaze-reach other tonic-is '(free theme))))) (held (loop way))))
+      (rewrite wave as-written (so ,(pick 8 16 16) full 0.99) (given (drums (loop first-break)) (deck (only-cut break)) ,sky-too ,line (second (loop (with (shift -2) ,(gaze-reach other tonic '(free theme))))) (held (loop way))))
       wave
       ,@(pick
         '(s ,@homing ,(strings-now 1) (rewrite wave as-written (so 8 close ,(gaze-hot 0.32)) (but drums bass) (given ,line) all-leave) wave)
