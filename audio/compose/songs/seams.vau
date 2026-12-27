@@ -178,7 +178,7 @@
 ; to say. But how a song ends is its own.)
 (op named-scenes (page) here
   (let lines (nth page (count page)))
-  (let found (scenes-found (item-by-item (vau (x k all) there (if (a-section x) (edgeless x) '(none))) lines) 1 '(found first)))
+  (let found (scenes-found (all-but-first (item-by-item (vau (x k all) there (if (= k 1) 'first (if (a-section x) (edgeless x) '(none)))) '(these first ,@lines))) 1 '(found first)))
   '(page ,@(each k (- (count page) 1) (edge-gone (nth page k))) ,@(all-but-first found)
      ,(item-by-item (vau (x k all) there (if (a-section x) (nth (nth found (scene-among (edgeless x) found 2)) 1) x)) lines)))
 (op a-section (x) here (if (count x) (is (called x) 'section) 0))
@@ -227,8 +227,8 @@
   (let i (place-of k found 1))
   (if (if (< i 2) 0 (count (nth ways i))) '(l (seam ,(nth (nth found (- i 1)) 1) ,(nth (nth found i) 1) ,@(tail (nth ways i)))) '(l)))
 (op until-in (lines) here
-  (let there (item-by-item (vau (x k all) inner (if (if (count x) (is (called x) 'until) 0) '(at ,k) '(none))) lines))
-  (if (count there) (eval (nth (nth there 1) 1) here) 0))
+  (let there (item-by-item (vau (x k all) inner (if (= k 1) 'first (if (if (count x) (is (called x) 'until) 0) '(at ,(- k 1)) '(none)))) '(these first ,@lines)))
+  (if (< 1 (count there)) (eval (nth (nth there 2) 1) here) 0))
 (op some-lines (lines from to) here
   (item-by-item (vau (x k all) there (if (* (< (- from 1) k) (< k (+ to 1))) x '(none))) lines))
 (op long-is (x scenes) here (if (scene-is x scenes 2) (eval (nth (scene-of '(found ,x) scenes) 1) here) 0))
