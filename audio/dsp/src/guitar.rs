@@ -51,20 +51,24 @@ impl Voicing {
     /// The rig's parameter values for this voicing: the amp's, then the
     /// cab's (its box resonance follows how tight the amp is).
     pub fn values(&self) -> [f32; 14] {
-        self.turned([0.0; 4])
+        self.turned([0.0; 4], 0.0)
     }
 
     /// The same as a player has it, each -1..1 and 0 its own: `hollow` (1 the
     /// middle taken out, -1 pushed forward), `tight` (its low end), `cab` (1 a
     /// small hard box, -1 a big old one) and `mic` (1 at the cone's centre,
     /// close; -1 off its edge and further back).
-    pub fn turned(&self, words: [f32; 4]) -> [f32; 14] {
+    /// `drive` is the dB more it is played into it, which a clean amp gives
+    /// back as loudness.
+    pub fn turned(&self, words: [f32; 4], drive: f32) -> [f32; 14] {
         let unit = crate::unit;
         let [hollow, tight, cab, mic] =
             words.map(|x| if x.is_finite() { x.clamp(-1.0, 1.0) } else { 0.0 });
         // (As loud whatever is turned: the dB each is off by, on every voicing
         // within one or so.)
-        let louder = 0.8 * hollow + 0.5 * tight - 0.8 * cab - 0.5 * mic;
+        let clean = (1.0 - 5.0 * self.gain).max(0.0);
+        let drive = if drive.is_finite() { drive.clamp(-24.0, 12.0) } else { 0.0 };
+        let louder = 0.8 * hollow + 0.5 * tight - 0.8 * cab - 0.5 * mic - 0.25 * clean * drive;
         let tight = unit(self.tight + 0.3 * tight);
         [
             unit(self.gain),

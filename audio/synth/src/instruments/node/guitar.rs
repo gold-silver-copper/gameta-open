@@ -476,6 +476,31 @@ const FURTHER: Draw = Draw::Of(&[
     ("a small hard box, close", &[("cab", 0.7, 1.0), ("mic", 0.5, 0.9), ("pickup", 0.4, 0.9)]),
 ]);
 
+/// A bass guitar's: who plays it, on what strings, into what. (Its box only gets
+/// bigger: a small one has no bottom.)
+const BASSES: Draw = Draw::Of(&[
+    ("a pick on new strings, the amp torn", &[
+        ("drive", 6.0, 10.0), ("cab", -0.2, 0.2), ("mic", 0.3, 0.7), ("pickup", -0.4, 0.0), ("age", -1.0, -0.6),
+        ("pick-hardness", 0.3, 0.8), ("pick-place", -0.5, -0.1),
+    ]),
+    ("fingers on old strings, clean", &[
+        ("drive", -10.0, -6.0), ("cab", -1.0, -0.7), ("mic", -0.8, -0.4), ("pickup", 0.5, 1.0), ("age", 0.4, 0.9),
+        ("pick-hardness", -1.0, -0.7), ("pick-place", 0.4, 0.8),
+    ]),
+    ("fingers by the bridge, growling", &[
+        ("drive", 3.0, 6.0), ("cab", -1.0, -0.7), ("mic", 0.5, 0.9), ("pickup", -0.4, -0.1), ("age", -0.3, 0.2),
+        ("pick-hardness", -0.8, -0.5), ("pick-place", -0.6, -0.2),
+    ]),
+    ("a pick on new strings, clean", &[
+        ("drive", -9.0, -5.0), ("cab", 0.0, 0.3), ("mic", -0.2, 0.2), ("pickup", 0.2, 0.6), ("age", -1.0, -0.7),
+        ("pick-hardness", 0.3, 0.8), ("pick-place", 0.2, 0.5),
+    ]),
+    ("a pick on old strings, a big box pushed hard", &[
+        ("drive", 6.0, 10.0), ("cab", -1.0, -0.7), ("mic", -1.0, -0.6), ("pickup", 0.5, 1.0), ("age", 0.4, 0.8),
+        ("pick-hardness", 0.0, 0.4), ("pick-place", 0.0, 0.4),
+    ]),
+]);
+
 /// A lead's: `hollow` stops short, where it would leave the top alone.
 const LEADS: &[Draw] = &[
     DARKER,
@@ -498,7 +523,7 @@ pub const SOUNDS: super::sounds::Sounds = &[
     ("picked lead", LEADS),
     ("lead guitar", LEADS),
     ("clean", &[Word("bright", -0.25, 0.2), Word("pickup", -0.6, 0.8), Word("age", -0.5, 0.6), Word("apart", -0.6, 0.4)]),
-    ("bassgtr", &[FURTHER, Word("hollow", -1.0, 1.0), Word("drive", -3.0, 5.0), Word("age", -0.5, 0.8)]),
+    ("bassgtr", &[BASSES, Word("hollow", -1.0, 1.0)]),
 ];
 
 crate::song::kind!(Guitar {
@@ -555,7 +580,7 @@ struct GuitarNode {
     amps: Vec<dsp::Rig>,
     /// What the page has turned: the guitar's words, then its amp's.
     voiced: [f32; 5],
-    amped: [f32; 4],
+    amped: [f32; 5],
     voicing: Option<Voicing>,
     /// Which strings' values move within a stretch without events.
     moves: Vec<bool>,
@@ -587,10 +612,11 @@ const OWN: [f32; 5] = [0.0, 1.0, 0.0, 0.0, 0.0];
 
 impl GuitarNode {
     /// Its amps set as `words` say ([`Voicing::turned`]).
-    fn amp(&mut self, words: [f32; 4]) {
+    fn amp(&mut self, words: [f32; 5]) {
         self.amped = words;
+        let [drive, words @ ..] = words;
         if let Some(v) = self.voicing {
-            let values = v.turned(words);
+            let values = v.turned(words, drive);
             self.amps.iter_mut().for_each(|a| a.set(&values));
         }
     }
@@ -611,7 +637,7 @@ impl GuitarNode {
             moves: vec![false; guitar.strings_total()],
             guitar,
             voiced: OWN,
-            amped: [0.0; 4],
+            amped: [0.0; 5],
             voicing: g.patch.voicing,
             out: Outs::new(),
         }
@@ -623,7 +649,7 @@ impl Node for GuitarNode {
         self.guitar.restore(&self.made);
         self.amps.iter_mut().for_each(dsp::Part::reset);
         self.voiced = OWN;
-        self.amp([0.0; 4]);
+        self.amp([0.0; 5]);
     }
 
     fn run(&mut self, cx: &mut Run<'_>) -> Activity {
@@ -635,12 +661,14 @@ impl Node for GuitarNode {
             self.guitar.voice(bright, ring);
             self.guitar.set_up(set_up);
         }
-        let amped = [Guitar::HOLLOW, Guitar::TIGHT, Guitar::CAB, Guitar::MIC]
+        let drive = cx.value(Guitar::DRIVE).at(0);
+        let [hollow, tight, cab, mic] = [Guitar::HOLLOW, Guitar::TIGHT, Guitar::CAB, Guitar::MIC]
             .map(|port| cx.value(port).at(0));
+        let amped = [drive, hollow, tight, cab, mic];
         if amped.map(f32::to_bits) != self.amped.map(f32::to_bits) {
             self.amp(amped);
         }
-        self.guitar.drive(gain(cx.value(Guitar::DRIVE).at(0)));
+        self.guitar.drive(gain(drive));
         let GuitarNode {
             guitar, amps, out, moves, ..
         } = self;
