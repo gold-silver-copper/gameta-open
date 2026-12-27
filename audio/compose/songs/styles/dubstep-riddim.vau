@@ -86,7 +86,7 @@
 ; (One song in four ends on a blow.)
 (op a-parting () here
   (if (= (between 1 4) 1)
-    (over-its-sub (pick (closing-blow (lead (seq (take 6 (loop (free theme))) (free (tune (1 4))))) (wub (seq (rest 24) (wobbled (rates 4) (low (low (free (tune (1 1 hard) (- 7)))))))))
+    (over-its-sub (pick (closing-blow (lead (seq (take 6 (loop (free theme))) (far (free (tune (1 8)))))) (wub (seq (rest 24) (wobbled (rates 4) (low (low (free (tune (1 1 hard) (- 7)))))))))
           (closing-blow (wub (seq (take 6 (loop (wobbled sway (low (low (free riff)))))) (wobbled (rates 4) (low (low (free (tune (1 1 hard) (- 7)))))))))))
   (pick
     '(l (section 8 close ,(nearly 0.27) (over (seq (take 7 (loop way)) (chords (1 1)))) (held (leave 4 (till-home (low way) (low (chords (1 1)))))) (lead (leave 4 (loop (free theme))))))
@@ -94,7 +94,8 @@
     '(l (section 8 close ,(nearly 0.36) (over (seq (take 7 (loop way)) (chords (1 1)))) (held (leave 4 (till-home (low way) (low (chords (1 1)))))) (wub (leave 4 (till-home (wobbled sway (low (low (free riff)))) (wobbled sway (low (low (free (tune (1 4)))))))))))
     '(l (section 8 close ,(nearly 0.48) (over (seq (take 6 (loop way)) (chords (1 2))))
           (drums (seq (take 6 (loop beats)) (grid (kick "X---------------") (crash "X---------------"))))
-          (sub (seq (take 6 (loop low-line)) (low (low (low (ringing))))))
+          (held (loud -4 (seq (rest 24) (low (chords (1 2))))))
+          (sub (seq (take 6 (loop low-line)) (low (low (low (free (tune (1 1 hard) (- 7))))))))
           (wub (seq (take 6 (loop (wobbled sway (low (low (free riff)))))) (wobbled (rates 4) (low (low (free (tune (1 1 hard) (- 7)))))))))))))
 
 ; ---- How one scene leads to the next: round the loop ----
@@ -104,7 +105,7 @@
 ; drop it goes on, far off, under the tune; or it is alone at the end; or a blow
 ; rings where it was. The one beat of nothing is before the last drop.
 (op riddim-seams () here '(ways
-  (r climb (l drop finale) (w (sings-in 2 lead)) (w (stop-short 2 wind)))
+  (r climb (l drop finale) (w (sings-in 2 lead)) (w (stop-short 2 wind)) (w (stop-short 1)))
   (r drop finale (w (stop-short 1)))
   (r drop drop (w (stop-short 4 wub)) (w (closing-in 2 drums)) (w (stop-short 2 wub growl snarl)) (w (stop-short 1 drums)))
   (r any (l drop finale) (w (stop-short 2)) (w (stop-short 3)) (w (comes-near 2 wub)))
@@ -277,7 +278,7 @@
       ,(a-world)
       (players
         (drums ,(pick 'tr909 'tight-kit 'tr808 'garage-kit 'studio-kit 'kit) (level ,(between 11 13)) ,(some-skins) (room ,(between -22 -16)))
-        (sub ,(pick '808-spinz 'long-808 '808-zay '808-screw) (level ,(between 3 5)) (room ,(between -28 -22)))
+        (sub ,(pick '808-spinz 'long-808 '808-zay '808-screw) (deep 1 3) (level ,(between 3 5)) (room ,(between -28 -22)))
         (wub ,(hire 'pluck-bass 'bright-bass 'metallic-bass) (then full) (level ,(between 12 14)) (cut ,(pick 80 90 110)))
         (growl ,(hire 'metallic-bass 'hollow-bass 'pluck-bass) (level ,(between 10 11)) (cut ,(pick 100 120 140)) (room ,(between -24 -18)))
         (snarl ,(hire 'horn-bass 'yoi-bass 'wide-reese) (level ,(between 10 11)) (cut ,(pick 90 110 130)) (room ,(between -22 -16)))

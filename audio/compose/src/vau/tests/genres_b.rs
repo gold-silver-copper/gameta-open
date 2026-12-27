@@ -498,10 +498,12 @@ fn dubstep_question(s: &Song, line: Q, beats: i64) -> Result<(), String> {
     Ok(())
 }
 
-/// L4: dubstep drop-gap law (100% of drops preceded by >= 0.5 bar with <= 1 quiet player).
+/// L4: right before a drop that no drop comes before there is nobody, or one who is
+/// quiet: for half a beat at the least, and never for a whole bar nobody at all. (A
+/// beat of nothing hits, as a listener said; in more than one the hall rings on.)
 /// But where the page itself says that one of the two basses asks before a drop,
-/// `(asks 4 growl wub)`: there nobody is heard for as long but that one, who is
-/// not the one that begins.
+/// `(asks 4 growl wub)`, nobody is heard for as long but that one, who is not the
+/// one that begins.
 fn dubstep_drop_gap_ok(s: &Song, page: &str) -> Result<(usize, usize), String> {
     let mut secs: Vec<(Q, Q, String)> = Vec::new();
     for e in &s.music.events {
@@ -515,7 +517,7 @@ fn dubstep_drop_gap_ok(s: &Song, page: &str) -> Result<(usize, usize), String> {
             hushes.push((e.at, e.at.plus(e.len).unwrap()));
         }
     }
-    let half_bar = Q::ratio::<1, 2>();
+    let half_beat = Q::ratio::<1, 8>();
     let mut drops = 0usize;
     let mut with_gap = 0usize;
     let heard = |from: Q, to: Q| -> BTreeSet<&str> {
@@ -537,7 +539,7 @@ fn dubstep_drop_gap_ok(s: &Song, page: &str) -> Result<(usize, usize), String> {
             continue;
         }
         drops += 1;
-        let gap_start = prev_to.minus(half_bar).unwrap().max(*prev_from);
+        let gap_start = prev_to.minus(half_beat).unwrap().max(*prev_from);
         if hushes
             .iter()
             .any(|(a, b)| *a <= gap_start && *b >= *prev_to)
@@ -568,7 +570,7 @@ fn dubstep_drop_gap_ok(s: &Song, page: &str) -> Result<(usize, usize), String> {
             with_gap += 1;
         } else {
             return Err(format!(
-                "drop at {:?} after {prev_role} active in last 1/2 bar: {active:?}",
+                "drop at {:?} after {prev_role} active in the last half beat: {active:?}",
                 prev_to
             ));
         }
@@ -1040,7 +1042,7 @@ fn dubstep_breaks_off(s: &Song) -> Option<String> {
             _ => None,
         });
         let mut own: Vec<(Q, Q, f32)> = own.collect();
-        if who != "sub" {
+        if DUBSTEP_BASSES.contains(&who) {
             own.iter_mut().for_each(|n| n.2 = 1.0);
         }
         own.sort_by_key(|n| n.0);
@@ -1052,6 +1054,10 @@ fn dubstep_breaks_off(s: &Song) -> Option<String> {
         heard
     };
     let late = end.minus(Q::ratio::<1, 8>()).unwrap();
+    // (And it is not over at once: somebody holds a chord there.)
+    if !notes("held").iter().any(|n| n.0 >= end) {
+        return Some(format!("nothing rings at {end:?}"));
+    }
     (DUBSTEP_BASSES.iter().chain(&["sub"])).find_map(|who| {
         let all = notes(who);
         let loudest = all.iter().map(|n| n.1).fold(0.0, f32::max);

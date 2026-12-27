@@ -96,7 +96,8 @@
     '(l (section 8 close ,(nearly 0.33) (over (seq (take 7 (loop way)) (chords (1 1)))) (keys (leave 4 (till-home skank (chords (1 1))))) (lead (leave 4 (loop (far (free theme)))))))
     '(l (section 8 close ,(nearly 0.48) (over (seq (take 6 (loop way)) (chords (1 2)))) (keys (seq (take 6 (loop skank)) (chords (1 2))))
           (drums (seq (take 6 (loop beats)) (grid (kick "X---------------"))))
-          (sub (seq (take 6 (loop (low (low (low (free riff)))))) (low (low (low (ringing)))))))))
+          (held (loud -4 (seq (rest 24) (low (chords (1 2))))))
+          (sub (seq (take 6 (loop (low (low (low (free riff)))))) (low (low (low (free (tune (1 1 hard) (- 7)))))))))))
 )
 
 ; ---- The wobble: four bars of it, and slow ----
@@ -211,7 +212,7 @@
       ; (`voice 0`: as whoever it is, and nobody harsher, until that is wanted.)
       (players
         (drums ,(pick 'kit 'tight-kit 'tr808 'garage-kit 'studio-kit) (level ,(between 9 11)) ,(some-skins) (room ,(between -14 -8)))
-        (sub ,(pick 'long-808 '808-screw '808-zay) (level ,(between 5 7)) (room ,(between -26 -18)))
+        (sub ,(pick 'long-808 '808-screw '808-zay) (deep 1 3) (level ,(between 5 7)) (room ,(between -26 -18)))
         (wub ,(hire 'underwater-bass 'deep-bass 'plain-bass) (voice 0) (then full) (level ,(between 8 10)) (cut ,(pick 60 70 80)) (room ,(between -12 -8)) (echo ,(between -16 -12)))
         (growl ,(hire 'wide-reese 'underwater-bass 'plain-bass) (level ,(between 2 4)) (cut ,(pick 60 70)) (room ,(between -10 -6)))
         (snarl ,(hire 'hollow-bass 'bell-bass 'smooth-wobble) (level ,(between 2 4)) (cut ,(pick 60 80)) (room ,(between -10 -6)))
