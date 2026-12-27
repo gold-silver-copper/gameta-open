@@ -1107,17 +1107,54 @@ fn give_away(world: &str, songs: impl Iterator<Item = u64>) -> Vec<String> {
 
 /// Nor do these, but one in ten of them.
 #[test]
-fn mashcore_and_lolicore_hold_their_drop_back() {
-    for world in ["mashcore", "lolicore"] {
+fn lolicore_and_neurofunk_hold_their_drop_back() {
+    for world in ["lolicore", "neurofunk"] {
         let near = give_away(world, 93_300..93_310);
         assert!(near.len() < 2, "{near:?}");
     }
 }
 
-#[test]
-fn raggacore_and_neurofunk_hold_their_drop_back() {
-    for world in ["raggacore", "neurofunk"] {
-        let near = give_away(world, 93_300..93_310);
-        assert!(near.len() < 2, "{near:?}");
+/// Some of these go straight in: they may be nearer to their drop, but three LU
+/// under it, and nobody is under the break yet. Whoever begins far off is held back
+/// as the others are.
+fn goes_straight_in(world: &str) {
+    let (mut near, mut wrong, mut hot, mut caught) = (Vec::new(), Vec::new(), 0, 0);
+    for n in 93_300..93_310 {
+        let (p, s) = played_in(world, n);
+        let first = &super::scenes(&p.page)[0];
+        let by = held_back(&p, s.meter.to_f64());
+        if first.heat < 0.62 {
+            near.extend((by < 6.0).then(|| format!("{n}: {by:.1}")));
+            continue;
+        }
+        hot += 1;
+        let end = first.bars * s.meter.to_f64() - 1e-6;
+        let under = |who: &str| p.beats.iter().any(|b| b.who == who && b.at < end);
+        if by < 3.0 || under("bass") || under("kick") {
+            wrong.push(format!("{n}: {by:.1} under its drop"));
+        }
+        // (Planted: the break at its full strength, as near as in the drop.)
+        let loud = p.page.replace("(loud -7", "(loud 3");
+        assert_ne!(loud, p.page, "{world} {n}: nothing to plant");
+        let p = super::super::piece_of("breakcore", n, loud).unwrap();
+        caught += usize::from(held_back(&p, s.meter.to_f64()) < 3.0);
     }
+    assert!(
+        wrong.is_empty() && near.len() < 2,
+        "{world}: {wrong:?} {near:?}"
+    );
+    assert!(
+        hot > 0 && caught == hot,
+        "{world}: {caught} of {hot} caught"
+    );
+}
+
+#[test]
+fn mashcore_goes_straight_in_and_the_drop_is_more() {
+    goes_straight_in("mashcore");
+}
+
+#[test]
+fn raggacore_goes_straight_in_and_the_drop_is_more() {
+    goes_straight_in("raggacore");
 }

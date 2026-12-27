@@ -105,9 +105,12 @@
 (op raggacore-chords (turn) here '(rewrite way (bar-chorded-anew theme ,turn)))
 ; ---- Scenes: each is what one of three is told to be, and then it is said ----
 ; (`toasts` is the line of whoever has the tune.)
+; (From the yard, or in three songs of four from the door: break and toast, for the
+; skank made that as loud as the drop.)
 (op raggacore-opening (how long) here
-  '(s (rewrite walk (so ,long open ,(warm-about 0.32))
-        ,@(if (is how 'yard) '(l (but bass) (given (drums (loud -8 (dark 0.6 (loop break)))))) (if (is how 'dub) '(l (but drums lead)) '(l (but drums bass lead))))) walk))
+  (let at-the-door (if (is how 'yard) (pick 1 1 0 1) 0))
+  '(s (rewrite walk (so ,long open ,(+ (warm-about 0.32) (if at-the-door 0.38 0)))
+        ,@(if (is how 'yard) '(l ,(if at-the-door '(but bass keys) '(but bass)) (given (drums ,(if at-the-door '(loud -7 (dark 0.35 (loop break))) '(loud -8 (dark 0.6 (loop break))))))) (if (is how 'dub) '(l (but drums lead)) '(l (but drums bass lead))))) walk))
 ; The walk to a drop; the first time as it is, and then to a version of the toast.
 (op raggacore-walk (d turn) here
   '(s ,@(if d '(e (rewrite theme as-written ,(raggacore-version (* 2 d))) ,(raggacore-chords turn)) '(e))
