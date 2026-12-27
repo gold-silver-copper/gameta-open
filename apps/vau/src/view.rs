@@ -1180,14 +1180,6 @@ impl View {
                 fine.0 + fine.1
             }
         };
-        // (Who is alone in sight is not left before they are done, however many
-        // come in elsewhere just after.)
-        let leaves = |top: usize| {
-            moments.first().is_some_and(|(heard, pinned, rows)| {
-                let sees = |top: usize| (pinned | seen(rows, top..top + height)) & heard != 0;
-                sees(aim) && !sees(top)
-            })
-        };
         // (Within an expression longer than the window any part will do.)
         let in_scene = |top: usize| {
             focus.is_some_and(|(head, last)| {
@@ -1239,7 +1231,7 @@ impl View {
                 && self.rested >= 1.0 + back + far.min(4.0)
         };
         if let Some((there, _, top)) = best
-            && (!self.settled || there > here && !leaves(top))
+            && (!self.settled || there > here)
             && (jump
                 || worth_it(top)
                 || here < SOMEBODY && there >= SOMEBODY
