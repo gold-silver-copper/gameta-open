@@ -1064,13 +1064,6 @@ fn dubstep_breathes_before_a_third_drop_and_ends_at_home() {
     assert!(faults.is_empty(), "{}", faults.join("\n"));
 }
 
-/// Whether a style writes its songs itself, and what its tune is called.
-fn trap_tune(style: &str) -> (bool, &'static str) {
-    let text = TRAP_STYLES.iter().find(|s| s.0 == style).unwrap().1;
-    let own = text.contains("(op whole-song ");
-    (own, if own { "theme" } else { "hook" })
-}
-
 fn trap_song(style: &str, n: u64) -> (String, Song) {
     let pg = books::write_as("trap", style, n).unwrap_or_else(|e| panic!("trap/{style} {n}: {e}"));
     let s = song("page", &pg, books::shelf).unwrap_or_else(|e| panic!("trap/{style} {n}: {e}"));
