@@ -298,7 +298,7 @@ pub const SOUNDS: super::sounds::Sounds = &[
                     &[
                         ("knock", 3.00, 4.00),
                         ("drop", 10.00, 18.00),
-                        ("bright", 0.60, 1.00),
+                        ("bright", 0.20, 0.50),
                         ("deep", -1.00, 1.00),
                     ],
                 ),
@@ -548,6 +548,8 @@ impl Family for Eights {
 /// `UNEVEN`, `WEIGHT`, `TUNE`.
 const PLAYED: [f32; 8] = [0.0, 0.0, 0.0, 0.0, -1.0, 0.0, 1.0, 1.0];
 const BUILT: [f32; 9] = [1.0, 1.0, 1.0, 1.0, 1.0, 0.0, 0.0, 0.0, 0.0];
+/// The drive (dB) from which on more of it makes an 808 no louder.
+const FULL: f32 = 25.0;
 /// Octaves the top moves at the most.
 const BRIGHTER: f32 = 1.5;
 
@@ -586,10 +588,12 @@ impl EightPlayer {
         self.bass.push(self.pitch + tune);
         // (What each makes it louder by, measured over all seven rows: taken
         // back, so that a sound may be drawn and the mix stands.)
-        let louder = 0.36 * drive + 0.5 * weight - 0.9 * bright + 2.6 * octave
+        // (Driven as far as that it is full: further is squarer and no louder.)
+        let driven = (own.drive + drive).min(FULL) - own.drive.min(FULL);
+        let louder = 0.36 * driven + 0.5 * weight - 0.9 * bright + 2.6 * octave
             - 1.6 * hold
             - 2.0 * knee
-            - 0.4 * (click - 1.0);
+            - 0.1 * (click - 1.0);
         self.bass.set(Tone808 {
             ring: own.ring * ring,
             stop: own.stop * release,
