@@ -528,6 +528,364 @@ pub const SOUNDS: super::sounds::Sounds = &[
             Draw::Word("drive", -3.0, 3.0),
         ],
     ),
+    (
+        "yoi bass",
+        &[
+            Draw::Of(&[
+                (
+                    "from far back",
+                    &[
+                        ("vowel", -0.9, -0.5),
+                        ("bright", -0.8, -0.3),
+                        ("bite", -0.4, 0.1),
+                    ],
+                ),
+                (
+                    "near and open",
+                    &[
+                        ("vowel", 0.2, 0.6),
+                        ("bright", 0.0, 0.5),
+                        ("throat", 0.1, 0.3),
+                    ],
+                ),
+                (
+                    "ringing",
+                    &[
+                        ("bite", 0.5, 0.9),
+                        ("vowel", -0.3, 0.1),
+                        ("bright", -0.4, 0.0),
+                    ],
+                ),
+            ]),
+            Draw::Word("drive", -4.0, 4.0),
+            Draw::Word("spread", 0.5, 1.8),
+        ],
+    ),
+    (
+        "talking bass",
+        &[
+            Draw::Of(&[
+                (
+                    "a big mouth",
+                    &[
+                        ("vowel", -0.9, -0.5),
+                        ("bright", -0.7, -0.3),
+                        ("chest", 0.2, 0.5),
+                    ],
+                ),
+                (
+                    "a small one",
+                    &[
+                        ("vowel", 0.5, 0.9),
+                        ("chest", -0.45, -0.2),
+                        ("bright", 0.2, 0.7),
+                    ],
+                ),
+                (
+                    "ringing",
+                    &[
+                        ("bite", 0.6, 1.0),
+                        ("bright", -0.2, 0.3),
+                        ("throat", 0.0, 0.3),
+                    ],
+                ),
+            ]),
+            Draw::Word("drive", -4.0, 4.0),
+            Draw::Word("spread", 0.5, 1.8),
+        ],
+    ),
+    (
+        "metallic bass",
+        &[
+            Draw::Of(&[
+                ("dull", &[("rough", -1.0, -0.6), ("bright", -0.7, -0.3)]),
+                ("bright sheet", &[("rough", 0.3, 0.8), ("bright", 0.2, 0.7)]),
+                (
+                    "ringing",
+                    &[
+                        ("bite", 0.6, 1.0),
+                        ("rough", -0.3, 0.1),
+                        ("bright", -0.5, -0.1),
+                    ],
+                ),
+            ]),
+            Draw::Word("drive", -4.0, 4.0),
+            Draw::Word("spread", 0.5, 1.8),
+        ],
+    ),
+    (
+        "hollow bass",
+        &[
+            Draw::Of(&[
+                (
+                    "soft wood",
+                    &[
+                        ("bite", -1.0, -0.6),
+                        ("bright", -0.6, -0.2),
+                        ("chest", 0.1, 0.4),
+                    ],
+                ),
+                ("ringing air", &[("bite", 0.1, 0.4), ("bright", 0.1, 0.6)]),
+                (
+                    "rough reed",
+                    &[
+                        ("rough", 0.5, 1.0),
+                        ("bite", -0.6, -0.2),
+                        ("bright", 0.2, 0.7),
+                    ],
+                ),
+            ]),
+            Draw::Word("drive", -4.0, 4.0),
+            Draw::Word("spread", 0.5, 1.8),
+        ],
+    ),
+    (
+        "wide reese",
+        &[
+            Draw::Of(&[
+                (
+                    "close and dark",
+                    &[
+                        ("spread", 0.4, 0.7),
+                        ("bright", -1.0, -0.6),
+                        ("chest", 0.2, 0.5),
+                    ],
+                ),
+                ("far apart", &[("spread", 1.2, 1.6), ("bright", 0.0, 0.4)]),
+                (
+                    "driven",
+                    &[
+                        ("bright", 0.6, 1.0),
+                        ("bite", 0.3, 0.8),
+                        ("chest", -0.5, -0.2),
+                    ],
+                ),
+            ]),
+            Draw::Word("drive", -4.0, 4.0),
+        ],
+    ),
+    (
+        "torn bass",
+        &[
+            Draw::Of(&[
+                (
+                    "behind a thick door",
+                    &[("bright", -1.0, -0.6), ("rough", -0.5, 0.0)],
+                ),
+                ("half open", &[("bright", 0.4, 0.9), ("rough", -0.2, 0.3)]),
+                (
+                    "ringing",
+                    &[
+                        ("bite", 0.5, 0.9),
+                        ("bright", -0.4, 0.0),
+                        ("hiss", -0.2, 0.0),
+                    ],
+                ),
+            ]),
+            Draw::Word("drive", -4.0, 4.0),
+            Draw::Word("spread", 0.5, 1.8),
+        ],
+    ),
+    (
+        "bell bass",
+        &[
+            Draw::Of(&[
+                ("a soft one", &[("rough", -1.0, -0.6), ("chest", 0.1, 0.4)]),
+                (
+                    "a hard one",
+                    &[
+                        ("rough", 0.5, 1.0),
+                        ("chest", -0.5, -0.2),
+                        ("bright", 0.0, 0.4),
+                    ],
+                ),
+                ("a dull one", &[("bright", -1.0, -0.7), ("rough", 0.0, 0.4)]),
+            ]),
+            Draw::Word("drive", -4.0, 4.0),
+            Draw::Word("spread", 0.5, 1.8),
+        ],
+    ),
+    (
+        "pluck bass",
+        &[
+            Draw::Of(&[
+                (
+                    "round",
+                    &[
+                        ("bite", -1.0, -0.6),
+                        ("chest", 0.1, 0.4),
+                        ("bright", -0.5, -0.1),
+                    ],
+                ),
+                (
+                    "ringing",
+                    &[
+                        ("bite", 0.1, 0.35),
+                        ("bright", -0.2, 0.3),
+                        ("chest", -0.5, -0.2),
+                    ],
+                ),
+                (
+                    "two, a little apart",
+                    &[
+                        ("spread", 2.5, 4.0),
+                        ("bite", -0.7, -0.3),
+                        ("bright", 0.3, 0.8),
+                    ],
+                ),
+            ]),
+            Draw::Word("drive", -4.0, 4.0),
+        ],
+    ),
+    (
+        "underwater bass",
+        &[
+            Draw::Of(&[
+                ("very deep", &[("bright", -1.0, -0.6), ("bite", -0.6, -0.2)]),
+                ("near the top", &[("bright", 0.6, 1.0), ("bite", -0.4, 0.0)]),
+                (
+                    "ringing",
+                    &[
+                        ("bite", 0.3, 0.7),
+                        ("chest", -0.5, -0.2),
+                        ("bright", -0.2, 0.2),
+                    ],
+                ),
+            ]),
+            Draw::Word("drive", -4.0, 4.0),
+            Draw::Word("spread", 0.5, 1.8),
+        ],
+    ),
+    (
+        "broken radio",
+        &[
+            Draw::Of(&[
+                (
+                    "a small speaker",
+                    &[
+                        ("vowel", 0.4, 0.9),
+                        ("bright", 0.2, 0.6),
+                        ("hiss", -0.2, 0.1),
+                    ],
+                ),
+                (
+                    "a dull one",
+                    &[
+                        ("vowel", -0.8, -0.4),
+                        ("bright", -0.7, -0.3),
+                        ("hiss", -0.4, -0.1),
+                    ],
+                ),
+                (
+                    "between stations",
+                    &[
+                        ("hiss", 0.4, 0.9),
+                        ("bite", 0.2, 0.6),
+                        ("bright", -0.2, 0.3),
+                    ],
+                ),
+            ]),
+            Draw::Word("drive", -4.0, 4.0),
+        ],
+    ),
+    (
+        "grinder bass",
+        &[
+            Draw::Of(&[
+                (
+                    "slow and smooth",
+                    &[("rough", -1.0, -0.6), ("bright", -0.4, 0.2)],
+                ),
+                (
+                    "grinding",
+                    &[
+                        ("rough", 0.3, 0.7),
+                        ("bright", 0.3, 0.9),
+                        ("chest", -0.5, -0.2),
+                    ],
+                ),
+                (
+                    "ringing",
+                    &[
+                        ("bite", 0.6, 1.0),
+                        ("bright", 0.0, 0.5),
+                        ("rough", -0.3, 0.1),
+                    ],
+                ),
+            ]),
+            Draw::Word("drive", -4.0, 4.0),
+            Draw::Word("spread", 0.5, 1.8),
+        ],
+    ),
+    (
+        "horn bass",
+        &[
+            Draw::Of(&[
+                (
+                    "a low section",
+                    &[("vowel", -0.9, -0.5), ("bright", -0.8, -0.4)],
+                ),
+                (
+                    "a bright one",
+                    &[
+                        ("vowel", 0.2, 0.6),
+                        ("bright", 0.3, 0.8),
+                        ("bite", 0.2, 0.6),
+                    ],
+                ),
+                (
+                    "one in a hand",
+                    &[
+                        ("bite", 0.5, 0.9),
+                        ("vowel", -0.4, 0.0),
+                        ("bright", -0.6, -0.2),
+                    ],
+                ),
+            ]),
+            Draw::Word("drive", -4.0, 4.0),
+            Draw::Word("spread", 0.5, 1.8),
+        ],
+    ),
+    (
+        "plain bass",
+        &[Draw::Of(&[
+            ("round", &[("chest", 0.2, 0.6), ("rough", -0.5, 0.0)]),
+            (
+                "with a reed in it",
+                &[
+                    ("rough", 0.9, 1.0),
+                    ("drive", 4.0, 8.0),
+                    ("bright", 0.3, 0.9),
+                ],
+            ),
+            (
+                "thin",
+                &[
+                    ("chest", -1.0, -0.7),
+                    ("bright", 0.0, 0.5),
+                    ("drive", -3.0, 0.0),
+                ],
+            ),
+        ])],
+    ),
+    (
+        "bright bass",
+        &[
+            Draw::Of(&[
+                ("half shut", &[("bright", -1.0, -0.6), ("bite", -0.3, 0.2)]),
+                ("open", &[("bright", -0.1, 0.3), ("spread", 1.0, 1.8)]),
+                (
+                    "ringing",
+                    &[
+                        ("bite", 0.6, 1.0),
+                        ("bright", -0.5, -0.1),
+                        ("spread", 0.4, 0.9),
+                    ],
+                ),
+            ]),
+            Draw::Word("drive", -4.0, 4.0),
+        ],
+    ),
 ];
 
 crate::song::kind!(Wobble {
