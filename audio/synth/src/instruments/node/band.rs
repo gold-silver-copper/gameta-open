@@ -19,11 +19,13 @@
 //!
 //! **Outputs:** one stereo pair.
 
+use super::shade::{Shade, Turned};
+use super::sounds::Draw;
 use super::voices::{Family, Player, Tilt, Tone, Voices};
 use crate::instruments::storm::{self, BassKind, MonoKind, SupersawKind};
 use crate::instruments::{Family as Group, Kind as Role};
-use dsp::{Osc, Part as _, Restore, Svf, Wave};
 use crate::song::{Class, Db, Ratio, Semitones, Shape};
+use dsp::{Osc, Part as _, Restore, Svf, Wave};
 
 /// What a band row is.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -37,10 +39,7 @@ pub enum BandSound {
 impl BandSound {
     /// Whether a legato note glides on it without starting again.
     fn slides(self) -> bool {
-        matches!(
-            self,
-            BandSound::Bass(BassKind::Reese) | BandSound::Lead(_)
-        )
+        matches!(self, BandSound::Bass(BassKind::Reese) | BandSound::Lead(_))
     }
 
     /// Whether it plays one note at a time.
@@ -134,13 +133,7 @@ pub const SAW_PLUCK: BandPreset = row(
     BandSound::Pluck,
 );
 /// The rows of [`Band`].
-pub const PRESETS: &[BandPreset] = &[
-    PICKED_BASS,
-    REESE,
-    SQUARE_LEAD,
-    SAW_LEAD,
-    SAW_PLUCK,
-];
+pub const PRESETS: &[BandPreset] = &[PICKED_BASS, REESE, SQUARE_LEAD, SAW_LEAD, SAW_PLUCK];
 
 /// The rows of [`Supersaws`].
 pub const SUPERSAWS: &[BandPreset] = &[SUPERSAW_LEAD, SUPERSAW_PAD];
@@ -220,7 +213,69 @@ impl Band {
 }
 
 /// What is drawn of a row here that is hired ([`super::sounds`]).
-pub const SOUNDS: super::sounds::Sounds = &[];
+pub const SOUNDS: super::sounds::Sounds = &[(
+    "supersaw pad",
+    &[
+        Draw::Of(&[
+            ("its own", &[("bright", -0.4, 0.1), ("chest", -0.2, 0.3)]),
+            (
+                "hollow",
+                &[
+                    ("wave", 2.0, 2.0),
+                    ("bright", -0.7, -0.2),
+                    ("chest", 0.0, 0.3),
+                ],
+            ),
+            (
+                "glass",
+                &[
+                    ("wave", 1.0, 1.0),
+                    ("octave", 0.6, 1.0),
+                    ("bright", -0.1, 0.3),
+                ],
+            ),
+            (
+                "reeds",
+                &[
+                    ("wave", 3.0, 3.0),
+                    ("bright", -0.6, -0.2),
+                    ("chest", -0.5, -0.1),
+                ],
+            ),
+            (
+                "singing on ah",
+                &[
+                    ("vowel", 0.7, 1.0),
+                    ("bright", -0.3, 0.1),
+                    ("chest", -0.4, 0.0),
+                ],
+            ),
+            ("humming", &[("vowel", -1.0, -0.7), ("bright", -0.9, -0.5)]),
+            ("wind in it", &[("air", 0.5, 0.9), ("bright", -0.6, -0.1)]),
+            (
+                "opening and shutting",
+                &[
+                    ("breath", 0.6, 1.0),
+                    ("bite", 0.4, 0.7),
+                    ("bright", -0.7, -0.3),
+                ],
+            ),
+            (
+                "deep and dark",
+                &[("bright", -1.0, -0.8), ("chest", 0.4, 0.9)],
+            ),
+            (
+                "high strings",
+                &[
+                    ("octave", 0.6, 1.0),
+                    ("chest", -1.0, -0.6),
+                    ("bright", -0.3, 0.1),
+                ],
+            ),
+        ]),
+        Draw::Word("spread", 0.6, 1.4),
+    ],
+)];
 
 crate::song::kind!(Band {
     hit: Tone,
@@ -270,7 +325,24 @@ crate::song::kind!(Supersaws {
         PITCH: Semitones = Held(-24.0, 24.0, 0.0) [Pitch],
         GAIN: Db = Held(-60.0, 12.0, 0.0) [Gain],
         TIMBRE: Ratio = Held(-1.0, 1.0, 0.0) [Timbre],
-        SPREAD: Ratio = Block(0.0, 4.0, 1.0) [Timbre],
+        SPREAD: Ratio = Block(0.0, 4.0, 1.0) [Timbre]
+            as "spread": "how far out of tune with each other they are, times its own",
+        OPEN: Ratio = Block(-1.0, 1.0, 0.0) [Timbre]
+            as "bright": "how far its filter opens: -1 shut and dark, 0 its own, 1 open",
+        WAVE: Ratio = Block(0.0, 3.0, 0.0) [Timbre]
+            as "wave": "what it plays: 0 saws, 1 round and glassy, 2 hollow as a clarinet, 3 thin as a reed",
+        OCTAVE: Ratio = Block(0.0, 1.0, 0.0) [Timbre]
+            as "octave": "how much of it is an octave up: 0 none, 1 nearly half",
+        AIR: Ratio = Block(0.0, 1.0, 0.0) [Timbre]
+            as "air": "how much breath is blown through it",
+        BITE: Ratio = Block(0.0, 1.0, 0.0) [Timbre]
+            as "bite": "how much its filter rings, from its own up",
+        BREATH: Ratio = Block(-1.0, 1.0, 0.0) [Timbre]
+            as "breath": "how far it opens and shuts by itself: -1 not at all, 0 its own, 1 wide",
+        CHEST: Ratio = Block(-1.0, 1.0, 0.0) [Timbre]
+            as "chest": "how much of it is low: -1 thin, 0 its own, 1 full",
+        VOWEL: Ratio = Block(-1.0, 1.0, 0.0) [Timbre]
+            as "vowel": "how much it sings: -1 on oo, 0 not at all, 1 on ah",
     },
     shape: |b| Shape {
         audio_out: 2,
@@ -290,10 +362,12 @@ impl Family for Supersaws {
 
     /// The pad's string-machine ensemble; the lead's none.
     fn room(&self, rate: f32) -> Ensembled {
-        Ensembled(
-            matches!(self.preset.sound, BandSound::Supersaw(SupersawKind::Pad))
+        Ensembled {
+            shade: Shade::new(rate),
+            turned: Turned::default(),
+            ensemble: matches!(self.preset.sound, BandSound::Supersaw(SupersawKind::Pad))
                 .then(|| dsp::Ensemble::new(rate)),
-        )
+        }
     }
 
     fn mono(&self) -> bool {
@@ -313,22 +387,31 @@ impl Family for Supersaws {
     }
 }
 
-/// A string machine's ensemble as a kind's room (none: the voices as they
-/// are).
-pub struct Ensembled(Option<dsp::Ensemble>);
+/// A supersaw's room: the chest and mouth it is turned to, and a string
+/// machine's ensemble (none: without).
+pub struct Ensembled {
+    shade: Shade,
+    turned: Turned,
+    ensemble: Option<dsp::Ensemble>,
+}
 
 impl super::voices::Room for Ensembled {
-    fn set(&mut self, _settings: &[f32]) {}
+    fn set(&mut self, settings: &[f32]) {
+        self.turned = Turned::of(settings.get(1..).unwrap_or_default());
+        self.shade.set(self.turned);
+    }
 
     fn run(&mut self, x: [f32; 2]) -> [f32; 2] {
-        match &mut self.0 {
+        let x = self.shade.run(x);
+        match &mut self.ensemble {
             Some(e) => e.run(x),
             None => x,
         }
     }
 
     fn restore(&mut self, made: &Ensembled) {
-        if let (Some(e), Some(m)) = (&mut self.0, &made.0) {
+        (self.shade, self.turned) = (made.shade, made.turned);
+        if let (Some(e), Some(m)) = (&mut self.ensemble, &made.ensemble) {
             e.restore(m);
         }
     }
@@ -536,6 +619,7 @@ impl Player for BandPlayer {
         };
         if let Voice::Supersaw(s) = &mut self.voice {
             s.set_spread(self.supersaw * self.spread);
+            s.wash(Turned::of(settings.get(1..).unwrap_or_default()).wash());
         }
     }
 

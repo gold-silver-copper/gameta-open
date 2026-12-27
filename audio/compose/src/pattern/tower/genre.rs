@@ -405,6 +405,8 @@ pub const BASSES: &[(&str, Sound)] = &[
             &node::wobble::WobblePreset {
                 patch: dsp::wobble::Patch {
                     sub: 1.05,
+                    level: 0.5,
+                    makeup: 4.2,
                     ..dsp::wobble::Patch::WOBBLE
                 },
                 ..node::wobble::WOBBLE
@@ -461,7 +463,7 @@ pub const BASSES: &[(&str, Sound)] = &[
                     sub: 0.88,
                     warmth: 0.14,
                     level: 0.5,
-                    makeup: 2.5,
+                    makeup: 3.6,
                     ..dsp::wobble::Patch::WOBBLE
                 },
                 ..node::wobble::WOBBLE

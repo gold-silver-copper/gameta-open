@@ -138,6 +138,21 @@ fn in_every_other_scene_of_a_role_a_player_has_the_other_sound() {
     }
 }
 
+/// However few a row has, no two songs side by side have the same one, and all
+/// of them come round.
+#[test]
+fn songs_side_by_side_have_other_kinds() {
+    use crate::vau::chance::one_of;
+    for of in 2..12 {
+        for which in 0..40u64 {
+            let which = seed::mix(which, 0x50);
+            let all: Vec<usize> = (0..200).map(|n| one_of(which, n, of)).collect();
+            assert!(all.windows(2).all(|w| w[0] != w[1]), "{of}: {all:?}");
+            assert_eq!(all.iter().collect::<BTreeSet<_>>().len(), of);
+        }
+    }
+}
+
 /// How much of a sound is in each of 24 bands as wide as an ear hears them (dB
 /// under the whole); what is further down than `floor` is not there.
 fn ear(audio: &[f32], floor: f64) -> Vec<f64> {

@@ -28,8 +28,12 @@ struct Hand<'a> {
 impl Hand<'_> {
     /// Dealt as every choice is: the songs beside this one are far from it.
     fn dealt(self, what: &str) -> f64 {
+        chance::share(self.choice(what), self.song.number)
+    }
+
+    fn choice(self, what: &str) -> u64 {
         let which = seed::from_text(&format!("the sound of {}: {what}", self.who));
-        chance::share(seed::mix(self.song.book, which), self.song.number)
+        seed::mix(self.song.book, which)
     }
 
     /// How far along, 0..1; again: a third of the way from there at the least,
@@ -41,7 +45,7 @@ impl Hand<'_> {
 
     /// Which of so many; again: another.
     fn which(self, what: &str, of: usize) -> usize {
-        let one = |what: &str, of: usize| (self.dealt(what) * of as f64) as usize;
+        let one = |what: &str, of: usize| chance::one_of(self.choice(what), self.song.number, of);
         let first = one(what, of);
         if self.again && of > 1 {
             (first + 1 + one(&format!("{what} again"), of - 1)) % of
