@@ -2,7 +2,7 @@
 
 use crate::noise::White;
 use crate::rest::{fallen, kept};
-use crate::ring::Ring;
+use crate::ring::{Ring, lagrange};
 use std::f32::consts::{PI, TAU};
 
 /// First-order allpasses in the loop that give a string its stiffness.
@@ -680,7 +680,7 @@ impl KsString {
     }
 
     fn heard_at(&self, (whole, frac): (usize, f32)) -> f32 {
-        self.arrived - self.ring.read_at(whole, frac)
+        self.arrived - lagrange(self.ring.taps(whole), frac)
     }
 
     /// How far back in the wave a pickup at `place` hears it, as the string is
