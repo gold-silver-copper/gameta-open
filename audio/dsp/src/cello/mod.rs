@@ -204,6 +204,8 @@ impl Cello {
         let [own, wanted] = [&self.body, &other.body].map(|b| b.loud(self.rate, notes));
         let is = t.elapsed().as_secs_f64() * 1e3;
         let db = |a: f64, b: f64| 10.0 * (a / b).log10();
+        let [so, sw] = [&self.body, &other.body].map(|b| b.loud_settled(self.rate, notes));
+        println!("SETTLED {:.3} dB off now, {:.3} before", db(wanted, own) - db(sw, so), db(w, o) - db(sw, so));
         println!("SHIFT {} {} notes: {:.3} dB now, {:.3} before, off {:.3}; {was:.1} ms before, {is:.1} now", self.size.name, notes.len(), db(wanted, own), db(w, o), db(wanted, own) - db(w, o));
         if own > 0.0 {
             self.body.louder((wanted / own).sqrt());
