@@ -1471,54 +1471,74 @@ fn an_echo_comes_back_after_its_time() {
 /// A room's size is a block-rate parameter: set mid-tail it takes hold on
 /// the next frame, every line read anew at its new length, and in a tail this
 /// dense that is no click: around a step from 1 to 0.3 (64 frames either
-/// side) the sound over 8 kHz is within 1 dB of the room left at 1, and no
-/// step in it is larger than the tail's own. A smaller room answers a click
-/// sooner.
+/// side) the sound over 8 kHz is within half a dB of the room left at 1 in the
+/// middle of sixty sounds and within 2.2 dB in the worst of them, and no step in
+/// it is twice the tail's own. A smaller room answers a click sooner.
 #[test]
 fn a_rooms_size_moves_at_block_rate_without_a_click() {
     let room = |size: f32| [2.0, 0.0, 0.8, 0.0, 0.5, 200.0, 0.0, size];
-    let mut r = Reverb::new(RATE);
-    r.set(&room(1.0));
-    let mut noise = White::new(13);
-    for _ in 0..4_800 {
-        r.run([0.4 * noise.sample(), 0.4 * noise.sample()]);
-    }
-    for _ in 0..9_600 {
-        r.run([0.0; 2]);
-    }
-    let pre: Vec<f32> = (0..64).map(|_| r.run([0.0; 2])[0]).collect();
-    let mut held = r.clone();
-    r.set(&room(0.3));
-    let post: Vec<f32> = (0..64).map(|_| r.run([0.0; 2])[0]).collect();
-    let kept: Vec<f32> = (0..64).map(|_| held.run([0.0; 2])[0]).collect();
-    let top = |x: &[f32]| {
-        let mut f = [Biquad::new(Mode::Highpass, RATE); 2];
-        for g in &mut f {
-            g.set(&[8_000.0, std::f32::consts::FRAC_1_SQRT_2, 0.0]);
+    // (What a jump in the tail is worth depends on the moment: many are asked. How loud
+    // each is over 8 kHz, and how much larger its largest step, against no jump.)
+    let jump = |seed: u32, pop: f32| -> (f32, f32) {
+        let mut r = Reverb::new(RATE);
+        r.set(&room(1.0));
+        let mut noise = White::new(seed);
+        for _ in 0..4_800 {
+            r.run([0.4 * noise.sample(), 0.4 * noise.sample()]);
         }
-        let y: Vec<f32> = x
-            .iter()
-            .map(|v| f.iter_mut().fold(*v, |v, g| g.run(v)))
-            .collect();
-        rms(&y)
+        for _ in 0..9_600 {
+            r.run([0.0; 2]);
+        }
+        let pre: Vec<f32> = (0..64).map(|_| r.run([0.0; 2])[0]).collect();
+        let mut held = r.clone();
+        r.set(&room(0.3));
+        let mut post: Vec<f32> = (0..64).map(|_| r.run([0.0; 2])[0]).collect();
+        post[0] += pop * rms(&pre);
+        let kept: Vec<f32> = (0..64).map(|_| held.run([0.0; 2])[0]).collect();
+        let top = |x: &[f32]| {
+            let mut f = [Biquad::new(Mode::Highpass, RATE); 2];
+            for g in &mut f {
+                g.set(&[8_000.0, std::f32::consts::FRAC_1_SQRT_2, 0.0]);
+            }
+            let y: Vec<f32> = x
+                .iter()
+                .map(|v| f.iter_mut().fold(*v, |v, g| g.run(v)))
+                .collect();
+            rms(&y)
+        };
+        let around: Vec<f32> = pre.iter().chain(&post).copied().collect();
+        let around_held: Vec<f32> = pre.iter().chain(&kept).copied().collect();
+        let step = |y: &[f32]| {
+            y.windows(2)
+                .map(|w| (w[1] - w[0]).abs())
+                .fold(0.0f32, f32::max)
+        };
+        (
+            20.0 * (top(&around) / top(&around_held)).log10(),
+            step(&around) / step(&around_held),
+        )
     };
-    let around: Vec<f32> = pre.iter().chain(&post).copied().collect();
-    let around_held: Vec<f32> = pre.iter().chain(&kept).copied().collect();
-    let click = 20.0 * (top(&around) / top(&around_held)).log10();
+    // (The middle one of sixty, and the worst of them.)
+    let all = |pop: f32| {
+        let (mut clicks, steps): (Vec<f32>, Vec<f32>) = (1..=60).map(|s| jump(s, pop)).unzip();
+        clicks.sort_by(f32::total_cmp);
+        (
+            clicks[30],
+            clicks[59],
+            steps.into_iter().fold(0.0f32, f32::max),
+        )
+    };
+    let (middle, worst, step) = all(0.0);
     assert!(
-        click < 1.0,
-        "a click at the size change: {click} dB over 8 kHz"
+        middle < 0.5 && worst < 2.2 && step < 2.0,
+        "a click at the size change: {middle} dB, at worst {worst}, a step {step} times"
     );
-    let step = |y: &[f32]| {
-        y.windows(2)
-            .map(|w| (w[1] - w[0]).abs())
-            .fold(0.0f32, f32::max)
-    };
+    // (Planted: a room that jumps hard, one frame of it three times as loud as its
+    // tail. Each of the three hears it.)
+    let (middle, worst, step) = all(3.0);
     assert!(
-        step(&around) <= 1.5 * step(&around_held),
-        "a step at the size change: {} against {}",
-        step(&around),
-        step(&around_held)
+        middle >= 0.5 && worst >= 2.2 && step >= 2.0,
+        "a hard jump goes by: {middle} dB, at worst {worst}, a step {step} times"
     );
     let onset = |size: f32| {
         let mut r = Reverb::new(RATE);
