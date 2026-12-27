@@ -444,6 +444,7 @@ pub const SOUNDS: super::sounds::Sounds = &[
                     &[
                         ("kick-tune", -7.0, -4.0),
                         ("snare-tune", -7.0, -4.0),
+                        ("clap-tune", -7.0, -4.0),
                         ("hats-tune", -7.0, -4.0),
                         ("kick-level", 2.0, 4.5),
                         ("hats-level", -6.0, -3.0),
@@ -457,6 +458,7 @@ pub const SOUNDS: super::sounds::Sounds = &[
                     &[
                         ("kick-tune", 1.0, 4.0),
                         ("snare-tune", 4.0, 7.0),
+                        ("clap-tune", 4.0, 7.0),
                         ("hats-tune", 2.0, 5.0),
                         ("kick-level", -2.0, 0.5),
                         ("hats-level", -1.0, 1.5),
@@ -470,6 +472,7 @@ pub const SOUNDS: super::sounds::Sounds = &[
                     &[
                         ("kick-tune", -3.0, 0.0),
                         ("snare-tune", -1.0, 2.0),
+                        ("clap-tune", -1.0, 2.0),
                         ("hats-tune", 0.0, 3.0),
                         ("kick-level", 0.5, 2.5),
                         ("hats-level", 1.5, 4.0),
@@ -483,6 +486,7 @@ pub const SOUNDS: super::sounds::Sounds = &[
                     &[
                         ("kick-tune", 0.0, 3.0),
                         ("snare-tune", -6.0, -3.0),
+                        ("clap-tune", -6.0, -3.0),
                         ("hats-tune", -5.0, -2.0),
                         ("kick-level", -3.0, -0.5),
                         ("hats-level", -5.0, -2.0),
@@ -496,6 +500,7 @@ pub const SOUNDS: super::sounds::Sounds = &[
                     &[
                         ("kick-tune", -5.0, -2.0),
                         ("snare-tune", 3.0, 6.0),
+                        ("clap-tune", 3.0, 6.0),
                         ("hats-tune", 4.0, 7.0),
                         ("kick-level", 1.5, 3.5),
                         ("hats-level", 2.0, 4.5),
@@ -509,6 +514,7 @@ pub const SOUNDS: super::sounds::Sounds = &[
                     &[
                         ("kick-tune", 3.0, 6.0),
                         ("snare-tune", 0.0, 3.0),
+                        ("clap-tune", 0.0, 3.0),
                         ("hats-tune", -3.0, 0.0),
                         ("kick-level", -3.5, -1.0),
                         ("hats-level", 0.0, 2.5),
@@ -536,6 +542,7 @@ pub const SOUNDS: super::sounds::Sounds = &[
                     &[
                         ("kick-tune", 1.0, 4.0),
                         ("snare-tune", 3.0, 6.0),
+                        ("clap-tune", 3.0, 6.0),
                         ("hats-tune", 2.0, 5.0),
                         ("kick-level", -2.5, 0.0),
                         ("snare-level", 1.5, 3.5),
@@ -550,6 +557,7 @@ pub const SOUNDS: super::sounds::Sounds = &[
                     &[
                         ("kick-tune", -9.0, -6.0),
                         ("snare-tune", -6.0, -3.0),
+                        ("clap-tune", -6.0, -3.0),
                         ("hats-tune", -6.0, -3.0),
                         ("kick-level", 3.0, 5.5),
                         ("snare-level", -2.5, 0.0),
@@ -564,6 +572,7 @@ pub const SOUNDS: super::sounds::Sounds = &[
                     &[
                         ("kick-tune", -2.0, 1.0),
                         ("snare-tune", 5.0, 8.0),
+                        ("clap-tune", 5.0, 7.0),
                         ("hats-tune", 3.0, 6.0),
                         ("kick-level", 0.0, 2.0),
                         ("snare-level", 2.0, 4.0),
@@ -578,6 +587,7 @@ pub const SOUNDS: super::sounds::Sounds = &[
                     &[
                         ("kick-tune", -5.0, -2.0),
                         ("snare-tune", -9.0, -6.0),
+                        ("clap-tune", -8.0, -6.0),
                         ("hats-tune", -9.0, -5.0),
                         ("kick-level", 0.0, 2.5),
                         ("snare-level", 0.5, 2.5),
@@ -592,6 +602,7 @@ pub const SOUNDS: super::sounds::Sounds = &[
                     &[
                         ("kick-tune", 2.0, 5.0),
                         ("snare-tune", -1.0, 2.0),
+                        ("clap-tune", -1.0, 2.0),
                         ("hats-tune", 5.0, 8.0),
                         ("kick-level", 1.5, 3.5),
                         ("snare-level", -1.5, 1.0),
@@ -606,6 +617,7 @@ pub const SOUNDS: super::sounds::Sounds = &[
                     &[
                         ("kick-tune", 4.0, 7.0),
                         ("snare-tune", -3.0, 0.0),
+                        ("clap-tune", -3.0, 0.0),
                         ("hats-tune", -3.0, 0.0),
                         ("kick-level", -4.5, -2.0),
                         ("snare-level", -1.0, 1.5),
@@ -634,6 +646,7 @@ pub const SOUNDS: super::sounds::Sounds = &[
                     &[
                         ("kick-tune", 1.0, 4.0),
                         ("snare-tune", 3.0, 6.0),
+                        ("clap-tune", 3.0, 6.0),
                         ("hats-tune", 3.0, 6.0),
                         ("kick-level", 2.0, 4.0),
                         ("snare-level", 0.5, 2.5),
@@ -648,6 +661,7 @@ pub const SOUNDS: super::sounds::Sounds = &[
                     &[
                         ("kick-tune", -9.0, -6.0),
                         ("snare-tune", -8.0, -5.0),
+                        ("clap-tune", -8.0, -5.0),
                         ("hats-tune", -8.0, -4.0),
                         ("kick-level", 3.0, 5.5),
                         ("snare-level", -1.5, 1.0),
@@ -662,6 +676,7 @@ pub const SOUNDS: super::sounds::Sounds = &[
                     &[
                         ("kick-tune", -2.0, 1.0),
                         ("snare-tune", -1.0, 2.0),
+                        ("clap-tune", -1.0, 2.0),
                         ("hats-tune", 2.0, 5.0),
                         ("kick-level", -4.0, -1.5),
                         ("snare-level", 0.0, 2.5),
@@ -676,6 +691,7 @@ pub const SOUNDS: super::sounds::Sounds = &[
                     &[
                         ("kick-tune", -5.0, -2.0),
                         ("snare-tune", 5.0, 8.0),
+                        ("clap-tune", 5.0, 7.0),
                         ("hats-tune", -4.0, -1.0),
                         ("kick-level", 0.5, 2.5),
                         ("snare-level", 2.0, 4.5),
@@ -690,6 +706,7 @@ pub const SOUNDS: super::sounds::Sounds = &[
                     &[
                         ("kick-tune", -6.0, -3.0),
                         ("snare-tune", -5.0, -2.0),
+                        ("clap-tune", -5.0, -2.0),
                         ("hats-tune", -5.0, -2.0),
                         ("kick-level", 1.0, 3.0),
                         ("snare-level", 1.5, 3.5),
@@ -704,6 +721,7 @@ pub const SOUNDS: super::sounds::Sounds = &[
                     &[
                         ("kick-tune", 3.0, 6.0),
                         ("snare-tune", 1.0, 4.0),
+                        ("clap-tune", 1.0, 4.0),
                         ("hats-tune", 5.0, 8.0),
                         ("kick-level", -2.0, 0.5),
                         ("snare-level", -2.0, 0.5),
@@ -732,6 +750,7 @@ pub const SOUNDS: super::sounds::Sounds = &[
                     &[
                         ("kick-tune", -7.0, -4.0),
                         ("snare-tune", -6.0, -3.0),
+                        ("clap-tune", -6.0, -3.0),
                         ("hats-tune", -6.0, -3.0),
                         ("kick-level", 2.0, 4.0),
                         ("hats-level", -5.5, -2.5),
@@ -745,6 +764,7 @@ pub const SOUNDS: super::sounds::Sounds = &[
                     &[
                         ("kick-tune", 0.0, 3.0),
                         ("snare-tune", 2.0, 5.0),
+                        ("clap-tune", 2.0, 5.0),
                         ("hats-tune", 1.0, 4.0),
                         ("kick-level", -1.5, 1.0),
                         ("hats-level", 0.5, 3.0),
@@ -758,6 +778,7 @@ pub const SOUNDS: super::sounds::Sounds = &[
                     &[
                         ("kick-tune", -3.0, 0.0),
                         ("snare-tune", -7.0, -4.0),
+                        ("clap-tune", -7.0, -4.0),
                         ("hats-tune", -7.0, -4.0),
                         ("kick-level", -0.5, 2.0),
                         ("hats-level", -5.5, -2.5),
@@ -771,6 +792,7 @@ pub const SOUNDS: super::sounds::Sounds = &[
                     &[
                         ("kick-tune", -4.0, -1.0),
                         ("snare-tune", 0.0, 3.0),
+                        ("clap-tune", 0.0, 3.0),
                         ("hats-tune", 3.0, 6.0),
                         ("kick-level", -1.5, 1.0),
                         ("hats-level", 1.5, 4.0),
@@ -784,6 +806,7 @@ pub const SOUNDS: super::sounds::Sounds = &[
                     &[
                         ("kick-tune", 2.0, 5.0),
                         ("snare-tune", 4.0, 7.0),
+                        ("clap-tune", 4.0, 7.0),
                         ("hats-tune", -2.0, 1.0),
                         ("kick-level", -2.5, 0.0),
                         ("hats-level", -2.5, 0.0),
@@ -797,6 +820,7 @@ pub const SOUNDS: super::sounds::Sounds = &[
                     &[
                         ("kick-tune", -1.0, 2.0),
                         ("snare-tune", -2.0, 1.0),
+                        ("clap-tune", -2.0, 1.0),
                         ("hats-tune", 4.0, 7.0),
                         ("kick-level", 1.0, 3.0),
                         ("hats-level", 1.0, 3.5),
@@ -824,6 +848,7 @@ pub const SOUNDS: super::sounds::Sounds = &[
                     &[
                         ("kick-tune", 2.0, 5.0),
                         ("snare-tune", 1.0, 4.0),
+                        ("clap-tune", 1.0, 4.0),
                         ("hats-tune", -3.0, 0.0),
                         ("kick-level", -3.0, -0.5),
                         ("hats-level", -1.5, 1.5),
@@ -837,6 +862,7 @@ pub const SOUNDS: super::sounds::Sounds = &[
                     &[
                         ("kick-tune", -7.0, -4.0),
                         ("snare-tune", -7.0, -4.0),
+                        ("clap-tune", -7.0, -4.0),
                         ("hats-tune", -7.0, -4.0),
                         ("kick-level", 2.0, 4.0),
                         ("hats-level", -5.5, -2.5),
@@ -850,6 +876,7 @@ pub const SOUNDS: super::sounds::Sounds = &[
                     &[
                         ("kick-tune", -2.0, 1.0),
                         ("snare-tune", 4.0, 7.0),
+                        ("clap-tune", 4.0, 7.0),
                         ("hats-tune", 3.0, 6.0),
                         ("kick-level", 0.0, 2.0),
                         ("hats-level", 1.0, 3.5),
@@ -863,6 +890,7 @@ pub const SOUNDS: super::sounds::Sounds = &[
                     &[
                         ("kick-tune", -4.0, -1.0),
                         ("snare-tune", -2.0, 1.0),
+                        ("clap-tune", -2.0, 1.0),
                         ("hats-tune", -1.0, 2.0),
                         ("kick-level", 0.5, 2.5),
                         ("hats-level", -2.0, 0.5),
@@ -876,6 +904,7 @@ pub const SOUNDS: super::sounds::Sounds = &[
                     &[
                         ("kick-tune", 0.0, 3.0),
                         ("snare-tune", -4.0, -1.0),
+                        ("clap-tune", -4.0, -1.0),
                         ("hats-tune", 2.0, 5.0),
                         ("kick-level", 1.0, 3.0),
                         ("hats-level", -3.5, -1.0),
@@ -889,6 +918,7 @@ pub const SOUNDS: super::sounds::Sounds = &[
                     &[
                         ("kick-tune", -3.0, 0.0),
                         ("snare-tune", 2.0, 5.0),
+                        ("clap-tune", 2.0, 5.0),
                         ("hats-tune", 4.0, 7.0),
                         ("kick-level", -1.0, 1.5),
                         ("hats-level", 1.5, 4.0),

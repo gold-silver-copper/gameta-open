@@ -360,6 +360,22 @@ struct Hand {
     body: [Osc; 2],
     band: Svf,
     noise: White,
+    /// Clap flam times (s): `[0.0, 0.011, 0.022]` plain.
+    burst_offsets: [f32; 3],
+    /// Clap burst decay (90.0 plain) or timpani mallet noise decay (60.0 plain).
+    burst_decay: f32,
+    /// Clap tail decay (9.0 plain) or timpani fundamental decay (1.6 plain).
+    tail_decay: f32,
+    /// Clap tail level (0.4 plain) or timpani mallet noise level (0.3 plain).
+    tail_level: f32,
+    /// Clap cupped low-pass blend (0.0 plain) or timpani pitch-bend depth (0.05 plain).
+    low_mix: f32,
+    /// Clap crisp high-pass blend (0.0 plain) or timpani fifth-overtone decay (2.5 plain).
+    high_mix: f32,
+    /// Clap output scale (1.4 plain) or timpani fifth-overtone level (0.4 plain).
+    overtone_level: f32,
+    /// Timpani fifth-overtone frequency ratio (1.504 plain).
+    overtone_ratio: f32,
 }
 
 impl Hand {
@@ -385,20 +401,35 @@ impl Hand {
         let n = self.noise.sample();
         let y = match self.kind {
             HandKind::Timpani => {
-                let f = self.freq * (1.0 + 0.05 * fall(t, 10.0));
+                let f = self.freq * (1.0 + self.low_mix * fall(t, 10.0));
                 let [a, b] = &mut self.body;
-                (a.next(f) * fall(t, 1.6)
-                    + b.next(f * 1.504) * fall(t, 2.5) * 0.4
-                    + self.band.outputs(n).band * fall(t, 60.0) * 0.3)
+                (a.next(f) * fall(t, self.tail_decay)
+                    + b.next(f * self.overtone_ratio)
+                        * fall(t, self.high_mix)
+                        * self.overtone_level
+                    + self.band.outputs(n).band * fall(t, self.burst_decay) * self.tail_level)
                     * self.vel
             }
             HandKind::Clap => {
-                let bursts = [0.0, 0.011, 0.022]
+                let bursts = self
+                    .burst_offsets
                     .iter()
-                    .map(|s| if t >= *s { fall(t - s, 90.0) } else { 0.0 })
+                    .map(|s| {
+                        if t >= *s {
+                            fall(t - s, self.burst_decay)
+                        } else {
+                            0.0
+                        }
+                    })
                     .sum::<f32>()
-                    + fall(t, 9.0) * 0.4;
-                self.band.outputs(n).band * bursts * self.vel * 1.4
+                    + fall(t, self.tail_decay) * self.tail_level;
+                let s = self.band.outputs(n);
+                let tone = if self.low_mix == 0.0 && self.high_mix == 0.0 {
+                    s.band
+                } else {
+                    s.band + self.low_mix * s.low + self.high_mix * s.high
+                };
+                tone * bursts * self.vel * self.overtone_level
             }
         };
         y * gain
@@ -1676,6 +1707,14 @@ impl Kit {
                 body: [Osc::new(rate, Wave::Sine); 2],
                 band: Svf::new(rate, 1300.0, 1.0),
                 noise: White::new(s(60 + i)),
+                burst_offsets: [0.0, 0.011, 0.022],
+                burst_decay: 90.0,
+                tail_decay: 9.0,
+                tail_level: 0.4,
+                low_mix: 0.0,
+                high_mix: 0.0,
+                overtone_level: 1.4,
+                overtone_ratio: 1.504,
             }),
             hand: 0,
             queue: [None; QUEUE],
@@ -2215,17 +2254,124 @@ impl Kit {
                 (h.vel, h.gain) = (vel, gain);
                 h.fade = 1.0;
                 h.fade_step = 0.0;
+                let damp = if art.damp.is_finite() {
+                    art.damp.clamp(0.0, 1.0)
+                } else {
+                    0.0
+                };
+                let bright = if art.bright.is_finite() {
+                    art.bright.clamp(-1.0, 1.0)
+                } else {
+                    0.0
+                };
+                let ring = if art.ring.is_finite() {
+                    art.ring.clamp(0.25, 2.5)
+                } else {
+                    1.0
+                };
+                let attack = if art.attack.is_finite() {
+                    art.attack.clamp(-1.0, 1.0)
+                } else {
+                    0.0
+                };
+                let age = if feel.age.is_finite() {
+                    feel.age.clamp(-1.0, 1.0)
+                } else {
+                    0.0
+                };
+                let wires = feel.wires;
+                let place_bias = if art.place.is_finite() && art.place >= 0.0 {
+                    (art.place.clamp(0.0, 1.0) - 0.3) * 0.6
+                } else {
+                    0.0
+                };
+                let decay_scale = ring / (1.0 + 3.5 * damp);
+                let default_hand =
+                    art == Articulation::NONE && (wires - 1.0).abs() < 1e-4 && age.abs() < 1e-4;
                 if let Hit::Timpani(f) = hit {
                     h.kind = HandKind::Timpani;
                     h.pan = -0.2;
                     h.freq = (f * pitch).clamp(32.0, 400.0);
-                    h.band = Svf::new(rate, 500.0, 0.8);
-                    h.len = (sixty(1.6) * rate) as u32;
+                    if default_hand {
+                        h.band = Svf::new(rate, 500.0, 0.8);
+                        h.len = (sixty(1.6) * rate) as u32;
+                        h.tail_decay = 1.6;
+                        h.high_mix = 2.5;
+                        h.overtone_level = 0.4;
+                        h.overtone_ratio = 1.504;
+                        h.burst_decay = 60.0;
+                        h.tail_level = 0.3;
+                        h.low_mix = 0.05;
+                    } else {
+                        let hi = (0.42 * rate).clamp(180.0, 2800.0);
+                        let mallet_hz = (500.0
+                            * 2f32.powf(
+                                0.75 * bright - 0.45 * age + 0.30 * attack + 0.25 * place_bias,
+                            ))
+                        .clamp(180.0, hi);
+                        let mallet_q = (0.8 + 0.35 * damp - 0.20 * bright).clamp(0.45, 2.0);
+                        h.band = Svf::new(rate, mallet_hz, mallet_q);
+                        h.tail_decay = (1.6 / decay_scale).clamp(0.9, 10.0);
+                        h.high_mix =
+                            (2.5 / decay_scale * (1.0 + 0.30 * age.max(0.0))).clamp(1.2, 16.0);
+                        h.overtone_level = (0.4
+                            * (1.0 + 0.65 * bright + 0.35 * (wires - 1.0) + 0.35 * place_bias
+                                - 0.35 * age)
+                            * (1.0 - 0.40 * damp))
+                            .clamp(0.08, 0.95);
+                        h.overtone_ratio =
+                            (1.504 + 0.04 * age + 0.02 * (wires - 1.0)).clamp(1.42, 1.62);
+                        h.burst_decay = (60.0
+                            * 2f32.powf(0.55 * attack + 0.30 * damp - 0.30 * age))
+                        .clamp(25.0, 140.0);
+                        h.tail_level = (0.3
+                            * (1.0 + 0.65 * bright + 0.45 * attack + 0.25 * (wires - 1.0)
+                                - 0.30 * age))
+                            .clamp(0.06, 0.85);
+                        h.low_mix = (0.05 * (1.0 + 0.60 * attack + 0.50 * age)).clamp(0.01, 0.16);
+                        h.len = (sixty(h.tail_decay) * rate).max(1.0) as u32;
+                    }
                 } else {
                     h.kind = HandKind::Clap;
                     h.pan = 0.05;
-                    h.band = Svf::new(rate, (1300.0 * pitch).clamp(200.0, 8000.0), 1.0);
-                    h.len = (sixty(9.0) * rate) as u32;
+                    if default_hand {
+                        h.band = Svf::new(rate, (1300.0 * pitch).clamp(200.0, 8000.0), 1.0);
+                        h.len = (sixty(9.0) * rate) as u32;
+                        h.burst_offsets = [0.0, 0.011, 0.022];
+                        h.burst_decay = 90.0;
+                        h.tail_decay = 9.0;
+                        h.tail_level = 0.4;
+                        h.low_mix = 0.0;
+                        h.high_mix = 0.0;
+                        h.overtone_level = 1.4;
+                    } else {
+                        let hi = (0.42 * rate).clamp(220.0, 8000.0);
+                        let shift = 2f32
+                            .powf(0.55 * bright - 0.45 * age + 0.25 * attack + 0.20 * place_bias);
+                        let band_hz = (1300.0 * pitch * shift).clamp(220.0, hi);
+                        let q = (1.0 + 0.50 * (1.0 - wires) + 0.45 * damp + 0.30 * age
+                            - 0.25 * bright)
+                            .clamp(0.45, 3.0);
+                        h.band = Svf::new(rate, band_hz, q);
+                        let spread = (0.011 * (0.45 + 0.55 * wires) * (1.0 - 0.30 * attack))
+                            .clamp(0.004, 0.026);
+                        h.burst_offsets = [0.0, spread, 2.0 * spread];
+                        h.burst_decay = (90.0
+                            * 2f32.powf(0.60 * attack + 0.35 * damp - 0.25 * age))
+                        .clamp(35.0, 220.0);
+                        h.tail_decay =
+                            (9.0 / (decay_scale * (0.70 + 0.30 * wires))).clamp(2.5, 45.0);
+                        h.tail_level =
+                            (0.4 * (0.60 + 0.40 * wires) * (1.0 - 0.65 * damp) * ring.powf(0.25))
+                                .clamp(0.06, 0.85);
+                        let warm = (0.55 * age - 0.45 * bright).clamp(0.0, 1.0);
+                        let crisp = (0.45 * bright - 0.35 * age + 0.25 * attack).clamp(0.0, 1.0);
+                        h.low_mix = 0.42 * warm;
+                        h.high_mix = 0.20 * crisp;
+                        h.overtone_level =
+                            1.4 * q.powf(0.35) / (1.0 + 0.45 * h.low_mix + 0.70 * h.high_mix);
+                        h.len = ((2.0 * spread + sixty(h.tail_decay)) * rate).max(1.0) as u32;
+                    }
                 }
             }
         }

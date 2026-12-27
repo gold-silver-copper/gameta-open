@@ -2221,3 +2221,149 @@ fn plain_drums_match_release_4() {
         "plant (`1 / tanh(1)`) was not caught: {p_db:+.1} dB"
     );
 }
+
+/// Acoustic kits' hand claps and timpani respond to articulation and feel
+/// (`clap-tune`, `wires`, `ring`, `damp`, `age`, `hammer`, `attack`, `strike`),
+/// stay finite and bounded, and differ across each acoustic kit's `SOUNDS` kinds.
+#[test]
+fn acoustic_hand_claps_and_timpani_respond_and_vary_across_kinds() {
+    use crate::instruments::node::kit::{Drum, GARAGE, Kit, METAL, STAGE, STUDIO, Stroke, TIGHT};
+    use crate::instruments::node::sounds::{Draw, of};
+
+    let render_piece = |preset, drum: Drum, set: &[(&str, f32)]| -> Vec<f32> {
+        let song = solo(Kit::new(preset), |s, k| {
+            let mut n = note(1, 0, 2_400, Stroke::of(drum));
+            for &(word, x) in set {
+                let idx = Kit::PORTS
+                    .iter()
+                    .position(|p| p.word == word)
+                    .unwrap_or_else(|| panic!("no kit port `{word}`"));
+                let port = idx as u16;
+                if Kit::PORTS[idx].scope == Scope::Note {
+                    n = curve_any(n, port, &[(Beat::ZERO, x)]);
+                } else {
+                    bind_any(s, k, port, &[(Beat::ZERO, x)]);
+                }
+            }
+            s.note(k, n);
+        });
+        let audio = play(&song, 2 * SECOND);
+        assert!(
+            audio.iter().all(|v| v.is_finite()),
+            "{}/{drum:?} produced non-finite sample",
+            preset.name
+        );
+        audio
+            .as_chunks::<2>()
+            .0
+            .iter()
+            .map(|f| 0.5 * (f[0] + f[1]))
+            .collect()
+    };
+
+    let third = |k: i32| 40.0 * 2f32.powf(k as f32 / 3.0);
+    let bands: Vec<(f32, f32)> = (0..26).map(|k| (third(k), third(k + 1))).collect();
+    let colour = |mono: &[f32]| -> Vec<f32> {
+        let p = dsp::measure::band_power(mono, RATE as f32, 4_096, 1_024, &bands);
+        let tot = p.iter().sum::<f32>().max(1e-24);
+        p.iter().map(|v| 10.0 * (v / tot + 1e-9).log10()).collect()
+    };
+    let apart = |a: &[f32], b: &[f32]| -> f32 {
+        let heard = |x: &f32| x.max(-50.0);
+        let (sum, n) = a
+            .iter()
+            .zip(b)
+            .filter(|(x, y)| x.max(**y) > -45.0)
+            .map(|(x, y)| (heard(x) - heard(y)).powi(2))
+            .fold((0.0, 0.0), |acc, d| (acc.0 + d, acc.1 + 1.0));
+        (sum / f32::max(n, 1.0)).sqrt()
+    };
+    let diff_ratio = |a: &[f32], b: &[f32]| -> f32 {
+        let d2: f64 = a
+            .iter()
+            .zip(b)
+            .map(|(&x, &y)| f64::from(x - y).powi(2))
+            .sum();
+        let e2: f64 = a
+            .iter()
+            .zip(b)
+            .map(|(&x, &y)| 0.5 * (f64::from(x).powi(2) + f64::from(y).powi(2)))
+            .sum();
+        (d2 / e2.max(1e-24)).sqrt() as f32
+    };
+
+    // 1. Every control audibly moves both HandKind::Clap and HandKind::Timpani.
+    let controls: &[(&str, f32, f32)] = &[
+        ("clap-tune", -6.0, 6.0),
+        ("wires", 0.25, 1.85),
+        ("ring", 0.35, 2.0),
+        ("damp", 0.0, 0.90),
+        ("age", -0.90, 0.90),
+        ("hammer", 0.35, 2.0),
+        ("attack", -0.90, 0.90),
+        ("strike", -0.90, 0.90),
+    ];
+    let mut faults = Vec::new();
+    for drum in [Drum::Clap, Drum::Timpani] {
+        for &(word, lo, hi) in controls {
+            let a = render_piece(STAGE, drum, &[(word, lo)]);
+            let b = render_piece(STAGE, drum, &[(word, hi)]);
+            let ratio = diff_ratio(&a, &b);
+            let erb = apart(&colour(&a), &colour(&b));
+            if ratio < 0.05 {
+                faults.push(format!(
+                    "{drum:?} control `{word}` ({lo} vs {hi}) barely moved: diff_ratio={ratio:.4} erb={erb:.2}dB"
+                ));
+            }
+        }
+    }
+
+    // 2. Across all five acoustic kits, the six SOUNDS kinds differ on Clap and Timpani.
+    for preset in [STAGE, TIGHT, METAL, GARAGE, STUDIO] {
+        let kinds = of(&preset.name.replace(' ', "-"))
+            .iter()
+            .find_map(|d| match d {
+                Draw::Of(k) => Some(*k),
+                _ => None,
+            })
+            .unwrap_or_else(|| panic!("no Draw::Of kinds for {}", preset.name));
+        for (drum, min_mean, min_pair) in
+            [(Drum::Clap, 3.0_f32, 0.5_f32), (Drum::Timpani, 2.0, 0.3)]
+        {
+            let cols: Vec<(&str, Vec<f32>)> = kinds
+                .iter()
+                .map(|(kname, line)| {
+                    let mid: Vec<(&str, f32)> = line
+                        .iter()
+                        .map(|&(w, lo, hi)| (w, 0.5 * (lo + hi)))
+                        .collect();
+                    let audio = render_piece(preset, drum, &mid);
+                    (*kname, colour(&audio))
+                })
+                .collect();
+            let mut sum = 0.0_f32;
+            let mut pairs = 0usize;
+            let mut worst = 999.0_f32;
+            let mut worst_pair = ("", "");
+            for i in 0..cols.len() {
+                for j in (i + 1)..cols.len() {
+                    let d = apart(&cols[i].1, &cols[j].1);
+                    sum += d;
+                    pairs += 1;
+                    if d < worst {
+                        worst = d;
+                        worst_pair = (cols[i].0, cols[j].0);
+                    }
+                }
+            }
+            let mean = sum / pairs.max(1) as f32;
+            if mean < min_mean || worst < min_pair {
+                faults.push(format!(
+                    "{}/{drum:?} kinds too close: mean={mean:.2}dB (min {min_mean:.1}), worst={worst:.2}dB ({} vs {})",
+                    preset.name, worst_pair.0, worst_pair.1
+                ));
+            }
+        }
+    }
+    assert!(faults.is_empty(), "{}", faults.join("\n"));
+}
