@@ -184,6 +184,7 @@ fn all_its_keys_driven_hard_stay_bounded_and_go_out() {
         bass: 18.0,
         treble: 18.0,
         round: 1.0,
+        place: 1.5,
         knock: 4.0,
         ring: 2.0,
         ..Panel::PLAIN
