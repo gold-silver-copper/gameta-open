@@ -86,7 +86,7 @@ impl Feel {
 
     /// How much slower it draws, of all it does (1).
     pub fn slows(&self) -> f32 {
-        ((self.tried - TRIES.0) / TRIES.1).clamp(0.0, 1.0)
+        0.0 * ((self.tried - TRIES.0) / TRIES.1).clamp(0.0, 1.0)
     }
 
     /// How far it leans in now.
