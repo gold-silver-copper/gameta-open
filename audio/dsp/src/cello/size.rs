@@ -144,6 +144,12 @@ pub struct Playing {
     /// The least weight a stroke starts with, of a plain bow's, until the
     /// string has settled.
     pub catches: f32,
+    /// How much of its speed the bow keeps where it lets up between two notes
+    /// of one pitch in one bow (of its weight: the root of that). (The most it
+    /// can let up and the string still goes to its octave no more often than
+    /// under a slur without a lean: measured at half its speed on the three
+    /// smaller; a bass's two low strings want more of it.)
+    pub dips: f32,
     /// How long a held note is let in, times the ordinary
     /// ([`Playing::gathers`]).
     pub lets: f32,
@@ -436,6 +442,7 @@ impl Size {
             leans: 0.5,
             out: 1.0,
             catches: 0.9,
+            dips: 0.5,
             lets: 1.0,
             wander: 1.0,
             feels: (0.5, 0.25, 0.12),
@@ -562,6 +569,7 @@ impl Size {
             leans: 0.5,
             out: 1.0,
             catches: 0.9,
+            dips: 0.5,
             lets: 1.0,
             wander: 1.0,
             feels: (0.5, 0.25, 0.12),
@@ -674,6 +682,7 @@ impl Size {
             leans: 0.5,
             out: 1.0,
             catches: 0.9,
+            dips: 0.5,
             lets: 1.0,
             wander: 1.0,
             feels: (0.5, 0.25, 0.12),
@@ -812,6 +821,7 @@ impl Size {
             leans: 0.5,
             out: 1.0,
             catches: 0.9,
+            dips: 0.6,
             lets: 1.0,
             wander: 1.0,
             feels: (0.5, 0.4, 0.12),
@@ -843,6 +853,7 @@ impl Size {
         player: Playing {
             up: 22,
             sings: 22,
+            dips: 0.6,
             top: 18,
             place: 0.16,
             weight: 0.75,
