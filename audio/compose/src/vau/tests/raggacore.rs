@@ -172,12 +172,16 @@ fn nobody_in_three_hundred_riddims_is_sent_out_of_reach() {
         wrong.extend(out(&p).map(|w| format!("{n}: {w}")));
     }
     assert!(wrong.is_empty(), "{wrong:#?}");
-    // A trumpet in b is caught.
-    let high = (93_000..93_300).map(|n| raggacore(n).0).find(|p| {
-        p.page.contains("(lead trumpet") && p.page.contains("(key a ") && {
-            let up = p.page.replace("(key a ", "(key c ");
-            crate::vau::piece_of("breakcore", 0, up).is_ok_and(|p| out(&p).is_some())
-        }
-    });
-    assert!(high.is_some(), "no key is too high for a trumpet");
+    // A trumpet an octave up is caught.
+    let high = |n: u64| {
+        raggacore(n)
+            .0
+            .page
+            .replace("(free theme)", "(high (free theme))")
+    };
+    let trumpet = (93_000..93_300)
+        .map(high)
+        .find(|p| p.contains("(lead trumpet"));
+    let p = crate::vau::piece_of("breakcore", 0, trumpet.unwrap()).unwrap();
+    assert!(out(&p).is_some());
 }
