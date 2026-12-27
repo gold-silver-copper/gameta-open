@@ -3,6 +3,7 @@ use super::read::{Form, Node, page, read};
 use super::*;
 use crate::pattern::time::Q;
 
+mod alike;
 mod apart;
 mod count;
 mod engine;
