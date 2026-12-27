@@ -155,13 +155,13 @@ jobs:
               if [ "$BIN" = example:nightwatch ]; then
                 cp audio/compose/examples/nightwatch.rs old/audio/compose/examples/nightwatch.rs
                 (cd old && cargo build --locked --release -p compose --example nightwatch)
-                IFS=';' read -r shard candidate baseline heavy <<< "$RUN_ARGS"
+                IFS=';' read -r scope candidate baseline heavy land <<< "$RUN_ARGS"
                 read -r -a songs <<< "$candidate"
                 read -r -a refs <<< "$baseline"
                 read -r -a bench <<< "$heavy"
                 lscpu
                 echo 'REV six'
-                target/release/examples/nightwatch 4 some "${songs[@]}" | tee out/log.txt
+                target/release/examples/nightwatch 4 "$scope" "${songs[@]}" | tee out/log.txt
                 echo 'REV base'
                 old/target/release/examples/nightwatch 4 some "${refs[@]}" | tee out/old.txt
               else
@@ -186,11 +186,12 @@ jobs:
           RUN_ARGS: ${{ inputs.args }}
         run: |
           set -euo pipefail
-          IFS=';' read -r shard candidate baseline heavy <<< "$RUN_ARGS"
+          IFS=';' read -r scope candidate baseline heavy land <<< "$RUN_ARGS"
           read -r -a bench <<< "$heavy"
+          read -r -a visits <<< "$land"
           for tree in old .; do
             echo "LANDING $tree"
-            "$tree/target/release/examples/nightwatch" 1 land "$shard"
+            "$tree/target/release/examples/nightwatch" 1 land "${visits[@]}"
           done
           for id in "${bench[@]}"; do
             for tree in old .; do

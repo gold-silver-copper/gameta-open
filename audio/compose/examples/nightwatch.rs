@@ -349,7 +349,6 @@ fn main() {
     let scope = args.next().unwrap();
     let selected = args.collect::<Vec<_>>();
     if scope == "land" {
-        let shard = selected[0].parse::<u64>().unwrap();
         let (mut host, e) = Host::new(&Config {
             rate: lower::RATE,
             channels: 2,
@@ -361,12 +360,17 @@ fn main() {
         .unwrap();
         let mut render = Render::new(e);
         let mut at = 0;
-        for k in (shard..100).step_by(3) {
-            for g in vau::GENRES {
-                let id = format!("{}:{k}", g.replace(' ', "-"));
-                if let Err(msg) = handoff(g, k, &id, &mut host, &mut render, &mut at) {
-                    println!("FAIL {id} {msg}");
-                }
+        for id in &selected {
+            let (g, n) = id.split_once(':').unwrap();
+            if let Err(msg) = handoff(
+                &g.replace('-', " "),
+                n.parse().unwrap(),
+                id,
+                &mut host,
+                &mut render,
+                &mut at,
+            ) {
+                println!("FAIL {id} {msg}");
             }
         }
         return;
