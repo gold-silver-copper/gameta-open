@@ -127,6 +127,12 @@
 ; where others stop.
 (op a-pad (who db far-off) here '(held ,who (level ,db) (room ,far-off)))
 (op by-ring (who db) here (if (is who 'vibes) (- db 4) db))
+; An 808 carries a +7 dB trap lift in play.rs: sit it 4 dB lower in tide's floor.
+(op a-tide-low (seat 'chair lvl far) here
+  (let before (hired '808s))
+  (let who (eval chair here))
+  (let hot (* (< before (hired '808s)) (= (is who '808-bass) 0)))
+  '(,seat ,who (level ,(if hot (- lvl 4) lvl)) (room ,far)))
 ; (No lower than a bass guitar goes.)
 (op a-low-key ('...modes) here
   '(key ,(pick 'c# 'd 'eb 'e 'f) ,(eval (nth modes (between 1 (count modes))) here)))
@@ -173,14 +179,15 @@
       (press 3 0.4)
       ,(a-world)
       (players
-        ,(a-drummer break bpm 6)
-        (sub ,(pick 'long-808 '808-bass) (level 2))
-        (growl ,(pick 'reese-bass 'deep-bass) (level 5) (cut 80) (room -20))
-        (lead ,(hire 'viola 'epiano 'lead-guitar 'clarinet 'picked-lead) (level 4) (room -10) (echo -16))
-        (upper ,(hire 'clean 'viola 'epiano 'clean-keys) (level 1) (pan 0.18) (room -9))
-        (held ,(hire 'dark-pads 'pad 'darkpad 'air-pads) (level 0) (room -8))
-        (keys ,(hire 'grand 'clean-keys 'epiano) (level 0) (pan -0.18) (room -10))
-        (wind noise (level -7) (room -12)))
+        (break ,(whoever 'kit (likelier tight-kit kit)) (level 6) ,(some-skins) ,(some-mics) (room ,(between -26 -12))
+          (tape ,(floor (/ bpm (pick 1 1.07 1.15 1.24 1.33))) ,(pick 0.05 0.2 0.35 0.5 0.7)))
+        (sub ,(whoever 'sub (reaching 24 41) (likelier long-808 808-bass)) (level 2))
+        (growl ,(whoever 'growl (likelier deep-bass smooth-growl wide-reese)) (level 5) (cut 80) (room -20))
+        (lead ,(whoever 'lead (reaching 48 84) (likelier bowed keys guitars woods)) (level 4) (room -10) (echo -16))
+        (upper ,(whoever 'lead (reaching 48 84) (likelier keys guitars bowed)) (level 1) (pan 0.18) (room -9))
+        (held ,(whoever 'pad (reaching 48 77) (likelier pads)) (level 0) (room -8))
+        (keys ,(whoever 'keys (reaching 48 77) (likelier keys)) (level 0) (pan -0.18) (room -10))
+        (wind ,(whoever 'riser (likelier noise)) (level -7) (room -12)))
       ,@(pick
         '(s (section 4 open ,(about 0.32) (over way) ,low-bed (lead (loop (free theme))) ,@(an-edge held)))
         '(s (section 4 open ,(about 0.28) (over way) (lead (loop (far (free theme))))))
@@ -287,13 +294,13 @@
       (press 4.5 0.25)
       ,(a-world)
       (players
-        (drums tight-kit (level 9) ,(some-skins) (feet 2) (room -18))
-        (guitars ,(pick 'thall 'djent 'eight-string) (level 5) (room -26))
-        (bass bassgtr (level 11))
-        (sub 808-bass (level 6))
-        (lead ,(hire 'lead-guitar 'viola 'picked-lead) (level 4) (room -9) (echo -16))
-        (upper ,(hire 'clean 'viola 'epiano) (level -1) (pan 0.18) (room -9))
-        (held ,(hire 'dark-pads 'pipe-pad 'darkpad) (level -4) (room -6)))
+        (drums ,(whoever 'drummer (likelier tight-kit metal-kit kit)) (level 9) ,(some-skins) (feet 2) (room -18))
+        (guitars ,(whoever 'riff (likelier thall djent eight-string)) (level 5) (room -26))
+        (bass ,(whoever 'bass (reaching 25 45) (except lead-guitar lead picked-lead "no floor under the wall: 17 dB less at 25-60 Hz") (except grand stab "dies in the middle of the bar: 5 to 21 dB drop in 40-120 Hz") (likelier bassgtr picked-bass)) (level 11))
+        (sub ,(whoever 'sub (reaching 24 41) (likelier 808-bass long-808)) (level 6))
+        (lead ,(whoever 'lead (reaching 48 84) (likelier guitars bowed)) (level 4) (room -9) (echo -16))
+        (upper ,(whoever 'lead (reaching 48 84) (likelier guitars keys bowed)) (level -1) (pan 0.18) (room -9))
+        (held ,(whoever 'pad (reaching 48 77) (likelier pads organs)) (level -4) (room -6)))
       ,@(pick
         '(s (section 4 open ,(about 0.32) (over way) (held (loop (low way))) (lead (loop (far (free theme)))) ,@(an-edge held)))
         '(s (section 4 open ,(about 0.4) (over way) (guitars (far (loop riff))) (lead (loop (free theme)))) (section 4 rise ,(about 0.57) (over way) (guitars (loop riff)) (drums (far (loop stomp))) ,@(an-edge drums)))
@@ -420,7 +427,8 @@
   (let turn (a-turn-for the-tune (between 1 6) 5))
   (let beat-of '(l (kick (loop feet)) (clap (loop claps)) (hats (loop hat-bars)) (low808 (loop low-line))))
   (let air (maybe (held (loop (low way)))))
-  (let who (hire 'epiano 'vibes 'square-lead 'worn-keys 'viola 'clarinet))
+  (let who (whoever 'lead (reaching 48 84) (likelier keys synths bowed woods)))
+  (let night-hats (whoever 'hats (likelier dull-hat tr808 tr909)))
   (let long (pick 4 8))
   (let rolls '(rewrite hat-bars (in-bar 3 (in-line hats (rolled 4)))))
   (let opening (pick
@@ -464,14 +472,14 @@
       (press 2 0.35)
       ,(a-world)
       (players
-        (low808 ,(pick 'long-808 '808-bass '808-zay '808-spinz '808-glide '808-screw) (level 0) (room -24))
-        (kick ,(pick 'tr808 'tr909) (kick-tune -9 -4) (hammer 0.45 0.60) (age 0.35 0.90) (drive 6 13) (level ,(between 7 9)) (room ,(between -28 -20)))
-        (clap ,(pick 'tr909 'tr808 'low-clap) (clap-tune -8 -2) (snare-tune -8 -2) (hammer 0.48 0.68) (age 0.40 0.90) (wires 0.22 0.42) (drive 4 10) (wide 1.65) (level ,(between 7 9)) (room ,(between -14 -8)))
-        (hats dull-hat (hats-tune -4 3) (hammer 0.80 1.15) (drive 0 1) (afterimage 0.45) (pan ,(pick 0.08 -0.08 0.05 -0.05)) (level ,(between 6 8)) (room ,(between -24 -18)))
+        (low808 ,(whoever 'sub (reaching 24 41) (likelier 808s)) (level 0) (room -24))
+        (kick ,(whoever 'kick (except kicks "gabber kicks distort the soft night bounce") (likelier tr808 tr909)) (kick-tune -9 -4) (hammer 0.45 0.60) (age 0.35 0.90) (drive 6 13) (level ,(between 7 9)) (room ,(between -28 -20)))
+        (clap ,(whoever 'clap (except kits "acoustic hand-claps ignore art and feel until hand-clap-timpani joins") (likelier tr909 tr808 low-clap)) (clap-tune -8 -2) (snare-tune -8 -2) (hammer 0.48 0.68) (age 0.40 0.90) (wires 0.22 0.42) (drive 4 10) (wide 1.65) (level ,(between 7 9)) (room ,(between -14 -8)))
+        (hats ,night-hats ,@(if (is night-hats 'dull-hat) '(l (hats-tune -4 3) (hammer 0.80 1.15)) '(l (hats-tune -9 -5) (hammer 0.36 0.52) (age 0.55 0.95) (damp 0.30 0.65))) (drive 0 1) (afterimage 0.45) (pan ,(pick 0.08 -0.08 0.05 -0.05)) (level ,(between 6 8)) (room ,(between -24 -18)))
         (lead ,who (level ,(by-ring who 8)) (room -10) (echo -14))
-        (upper ,(hire 'saw-pluck 'clean-keys 'epiano 'clean) (level 4) (pan -0.18) (room -8) (echo -14))
-        (held ,(hire 'dark-pads 'darkpad 'air-pads 'pad) (level -2) (room -7))
-        (wind noise (level -8) (room -12)))
+        (upper ,(whoever 'lead (reaching 48 84) (likelier keys synths guitars)) (level 4) (pan -0.18) (room -8) (echo -14))
+        (held ,(whoever 'pad (reaching 48 77) (likelier pads)) (level -2) (room -7))
+        (wind ,(whoever 'riser (likelier noise)) (level -8) (room -12)))
       ,@opening
       drop
       ,@goes
@@ -555,13 +563,13 @@
       (press 2 0.2)
       ,(a-world)
       (players
-        (drums ,(pick 'kit 'tight-kit) (level 4) ,(some-skins) ,(some-mics) (room ,(between -18 -10)))
-        (contra double-bass (level 3) (room -18))
-        (sub deep-bass (level 3) (room -24))
-        (figures ,(hire 'grand 'epiano 'clean-keys) (level 2) (pan -0.15) (room -10))
-        (lead ,(hire 'viola 'clarinet 'tonewheels) (level 4) (room -8) (echo -20))
-        (upper violin (level 1) (pan 0.18) (room -7))
-        ,(a-pad (hire 'air-pads 'pipe-pad 'pad) -2 -7))
+        (drums ,(whoever 'drummer (likelier kit studio-kit tight-kit)) (level 4) ,(some-skins) ,(some-mics) (room ,(between -18 -10)))
+        ,(a-tide-low 'contra (whoever 'bass (reaching 36 48) (except guitars plucked bars grand harpsichord clavinet epiano glass stab saw-pluck pluck acid picked-bass bassgtr "drops 12 to 56 dB in 25 to 140 Hz mid-bar on tide's whole-bar bass notes") (likelier double-bass cello tuba)) 3 -18)
+        ,(a-tide-low 'sub (whoever 'sub (reaching 24 36) (except 808s (when (hired '808s)) "two 808s boom together and collapse tide's middle") (except acid struck-acid struck-reese "the bass floor drops 3 to 7 dB in 25 to 140 Hz over tide's long notes") (likelier deep-bass 808s)) 3 -24)
+        (figures ,(whoever 'keys (reaching 48 88) (likelier keys)) (level 2) (pan -0.15) (room -10))
+        (lead ,(whoever 'singer (reaching 48 84) (except guitars "an amp guitar sits narrow and honking in the middle of tide") (likelier bowed woods organs)) (level 4) (room -8) (echo -20))
+        (upper ,(whoever 'singer (reaching 60 93) (except guitars "an amp guitar sits narrow and honking in the middle of tide") (likelier bowed woods)) (level 1) (pan 0.18) (room -7))
+        ,(a-pad (whoever 'pad (reaching 48 77) (likelier pads organs)) -2 -7))
       ,@opening
       ,@goes
       ,(pick
@@ -678,13 +686,13 @@
       (press 3 0.3)
       ,(a-world)
       (players
-        (break ,(pick 'tight-kit 'kit) (level 8) ,(some-skins) ,(some-mics) (feet 2) (room ,(between -24 -14)))
-        (guitars ,(hire 'scooped 'djent 'baritone) (level 4) (pan -0.5) (room -22))
-        (twin ,(hire 'sludge 'eight-string 'scooped) (level 4) (pan 0.5) (room -22))
-        (bass bassgtr (level 8))
-        (lead ,(hire 'lead-guitar 'picked-lead 'viola 'clarinet) (level 4) (room -10) (echo -18))
-        (upper ,(hire 'viola 'clean 'epiano) (level 1) (pan 0.18) (room -8))
-        ,(a-pad (hire 'pipe-pad 'dark-pads 'darkpad) -3 -6))
+        (break ,(whoever 'drummer (likelier tight-kit metal-kit kit)) (level 8) ,(some-skins) ,(some-mics) (feet 2) (room ,(between -24 -14)))
+        (guitars ,(whoever 'riff (likelier scooped djent baritone)) (level 4) (pan -0.5) (room -22))
+        (twin ,(whoever 'riff (likelier sludge eight-string scooped)) (level 4) (pan 0.5) (room -22))
+        (bass ,(whoever 'bass (reaching 25 45) (except lead-guitar lead picked-lead "no floor under the wall: 17 dB less at 25-60 Hz") (except grand stab "dies in the middle of the bar: 5 to 21 dB drop in 40-120 Hz") (likelier bassgtr picked-bass)) (level 8))
+        (lead ,(whoever 'lead (reaching 48 84) (likelier guitars bowed woods)) (level 4) (room -10) (echo -18))
+        (upper ,(whoever 'lead (reaching 48 84) (likelier bowed guitars keys)) (level 1) (pan 0.18) (room -8))
+        ,(a-pad (whoever 'pad (reaching 48 77) (likelier pads organs)) -3 -6))
       ,@opening
       drop
       ,@goes
