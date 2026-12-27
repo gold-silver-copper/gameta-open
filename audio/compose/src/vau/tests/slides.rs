@@ -377,3 +377,19 @@ fn a_slow_trap_has_one_long_glide_or_none() {
     }
     assert!(wrong.is_empty(), "{wrong:#?}");
 }
+
+#[test]
+fn scratch_how_late() {
+    let mut out = Vec::new();
+    for n in 93_000..93_120u64 {
+        let Ok(p) = super::styled("witch house", "drag", n) else { continue };
+        let played = song("page", &p.page, books::shelf).unwrap();
+        let bar = 240.0 / f64::from(played.bpm);
+        for (from, to, down) in long_glides(&p) {
+            if down.abs() < 3.0 { continue }
+            let blow = (to / bar * 2.0).round() / 2.0;
+            out.push(format!("LATE witch-house-drag {n} {} swing {} screw true bar {:.4} far {down} takes {:.3} off {:.0}", played.bpm, played.swing, from / bar + 1.0, to - from, 1e3 * (to - blow * bar)));
+        }
+    }
+    panic!("{}", out.join("\n"));
+}
