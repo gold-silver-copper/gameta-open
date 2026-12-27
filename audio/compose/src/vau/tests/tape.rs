@@ -835,7 +835,7 @@ fn a_cut_tape_is_copied_cuts_and_all() {
 /// What a hand does is heard, and never louder than a deck may be.
 #[test]
 fn a_hand_on_the_tape_sounds() {
-    for hand in HANDS {
+    for hand in HANDS.into_iter().chain(["(backwards X)", "(brake X)"]) {
         let body = hand.replace('X', "(take 1/2 amen)");
         let body = format!("(drums (loop (seq (take 1/2 amen) (within 1/2 {body}))))");
         let before = format!("(phrase amen {REEL})");
