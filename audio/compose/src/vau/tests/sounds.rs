@@ -1664,20 +1664,27 @@ fn an_echo_of_ones_own() {
         from_left > 3.0 && from_right < -3.0,
         "{from_left:.1} {from_right:.1}"
     );
-    // All of them together, from the first on, of one in the middle.
-    let p = made(
-        "(drums tr808 (echo 0) (room -60) (echoes 1/2 0.7)) (lead cello)",
-        "",
-    );
-    let audio = render(&p.unwrap().score, 0.0).unwrap();
-    let from = (0.5 * 0.5 * f64::from(RATE)) as usize;
-    let of = |k: usize| -> f64 {
-        let side = audio[2 * from..].iter().skip(k).step_by(2);
-        side.map(|x| f64::from(*x).powi(2)).sum()
+    // All of them together, from the first on, of one in the middle: even for a tune.
+    // (A snare has more under and over what an echo keeps than a tune has, and loses
+    // more of itself each time round.)
+    let lean = |who: &str, plays: &str| {
+        let page = format!(
+            "(song t (bpm 120) (key d minor) (players (x {who} (echo 0) (room -60) (echoes 1/2 0.7)))
+               (section 2 full (x {plays})))"
+        );
+        let audio = render(&piece_of("test", 0, page).unwrap().score, 0.0).unwrap();
+        let from = (0.5 * 0.5 * f64::from(RATE)) as usize;
+        let of = |k: usize| -> f64 {
+            let side = audio[2 * from..].iter().skip(k).step_by(2);
+            side.map(|x| f64::from(*x).powi(2)).sum()
+        };
+        10.0 * (of(1) / of(0)).log10()
     };
-    let lean = 10.0 * (of(1) / of(0)).log10();
-    println!("and in all, of one in the middle: {lean:.1} dB");
-    assert!(lean.abs() < 1.5, "{lean:.1}");
+    let tune = lean("square-lead", "(tune (1 1/4) (- 31/4))");
+    let snare = lean("tr808", "(grid (snare \"X-------|--------\"))");
+    println!("and in all, of one in the middle: {tune:.1} dB for a tune, {snare:.1} for a snare");
+    assert!(tune.abs() < 1.0, "{tune:.1}");
+    assert!((-4.0..1.0).contains(&snare), "{snare:.1}");
     // It can be rewritten; and a third is refused by name.
     let turned = made(
         "(drums clatter) (lead cello)",

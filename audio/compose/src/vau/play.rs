@@ -2202,7 +2202,8 @@ fn piled(back: f32, first: f32) -> f32 {
 /// What a desk makes for a player who has an echo to themselves. It begins on the other
 /// side from where they stand, or its repeats would only thicken them; and of one in the
 /// middle it leans to neither, for its first repeat is the loudest and is turned down to
-/// what the second is. (Who bows is now left, now right, as the string goes.) And the more
+/// what the second is. (Who bows is now left, now right, as the string goes. And what
+/// has much under 250 Hz or over 6 kHz loses more each time round: it leans a little.) And the more
 /// of it comes back, the less is given in: a held line would drown in its own repeats.
 fn own_echo(p: &Player, hushes: &[Span], bpm: u32) -> Result<OwnEcho, Refused> {
     let beat = 60.0 / f64::from(bpm.max(1));
