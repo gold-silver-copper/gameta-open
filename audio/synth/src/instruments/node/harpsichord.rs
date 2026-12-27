@@ -56,9 +56,11 @@ crate::song::kind!(Harpsichord {
         QUILL: Ratio = Strike(0.25, 4.0, 1.0) [Timbre] as "quill": "how hard what plucks is, times its own: 0.25 is leather, 4 metal",
         TOUCH: Ratio = Strike(0.0, 1.0, 0.15) [Timbre] as "touch": "how much a finger's force is heard: 0 none, 1 as on a piano",
         AGE: Ratio = Strike(-1.0, 1.0, 0.0) [Timbre] as "age",
+        STRIKE: Ratio = Strike(-1.0, 1.0, 0.0) [Timbre] as "strike",
         RING: Ratio = Block(0.05, 2.0, 1.0) [Timbre] as "ring",
         RELEASE: Ratio = Block(0.25, 32.0, 1.0) [Timbre] as "release",
         KNOCK: Ratio = Block(0.0, 4.0, 1.0) [Timbre] as "knock",
+        WOOD: Ratio = Block(0.0, 4.0, 1.0) [Timbre] as "wood": "how loud its wooden case rings, times its own",
     },
     shape: |_| Shape {
         audio_out: 2,
@@ -116,6 +118,7 @@ impl Instrument for dsp::Harpsichord {
             ring: at(Harpsichord::RING),
             release: at(Harpsichord::RELEASE),
             knock: at(Harpsichord::KNOCK),
+            wood: at(Harpsichord::WOOD),
         });
     }
 
@@ -131,6 +134,7 @@ impl Instrument for dsp::Harpsichord {
             quill: at(Harpsichord::QUILL),
             touch: at(Harpsichord::TOUCH),
             age: at(Harpsichord::AGE),
+            place: at(Harpsichord::STRIKE),
         };
         let short = hit.touch == Touch::Staccato;
         self.play(hit.pitch, on.velocity, short, Some(on.occ.0), how);

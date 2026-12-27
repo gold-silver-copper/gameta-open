@@ -93,6 +93,8 @@ pub struct Panel {
     /// against it, to 1).
     pub thin: f32,
     pub round: f32,
+    /// How far from the bridge both are, times their own (0.5 to 1.5).
+    pub place: f32,
     /// How far the mute bar is on (0 to 1).
     pub mute: f32,
     /// Times its own: how long strings ring (0.05 to 2), how long in the yarn
@@ -111,6 +113,7 @@ impl Panel {
     pub const PLAIN: Panel = Panel {
         thin: 1.0,
         round: 0.35,
+        place: 1.0,
         mute: 0.0,
         ring: 1.0,
         release: 1.0,
@@ -125,6 +128,7 @@ impl Panel {
         Panel {
             thin: held(self.thin, 0.0, 1.0, d.thin),
             round: held(self.round, -1.0, 1.0, d.round),
+            place: held(self.place, 0.5, 1.5, d.place),
             mute: held(self.mute, 0.0, 1.0, d.mute),
             ring: held(self.ring, 0.05, 2.0, d.ring),
             release: held(self.release, 0.25, 32.0, d.release),
@@ -288,8 +292,8 @@ crate::restored! {
         panel: Panel,
         /// What of it glides: the pickups, the drive and what evens it, the bottom
         /// and the top.
-        now: [f32; 6],
-        to: [f32; 6],
+        now: [f32; 7],
+        to: [f32; 7],
         glide: f32,
         noise: White,
         knock: (f32, f32),
@@ -308,7 +312,7 @@ impl Clavinet {
     pub fn new(rate: f32, seed: u32) -> Clavinet {
         let rate = crate::tube::rate(rate);
         let d = Panel::PLAIN;
-        let now = [d.thin, d.round, 1.0, 1.0, 1.0, 1.0];
+        let now = [d.thin, d.round, 1.0, 1.0, 1.0, 1.0, 1.0];
         Clavinet {
             rate,
             keys: (0..KEYS)
@@ -346,6 +350,7 @@ impl Clavinet {
             factor(-EVENS * panel.drive),
             factor(panel.bass),
             factor(panel.treble),
+            panel.place,
         ];
         if self.silent {
             self.now = self.to;
@@ -434,7 +439,7 @@ impl Clavinet {
         for (now, to) in self.now.iter_mut().zip(self.to) {
             *now += self.glide * (to - *now);
         }
-        let [thin, round, drive, evens, bass, treble] = self.now;
+        let [thin, round, drive, evens, bass, treble, place] = self.now;
         let (mut sum, mut any) = (0.0f32, false);
         for key in self.keys.iter_mut().filter(|k| k.live) {
             any = true;
@@ -444,7 +449,7 @@ impl Clavinet {
             key.line.push(came);
             // (What passes a pickup on its way to the bridge passes it again,
             // turned over, on its way back.)
-            let again = |place: f32| key.line.read(2.0 * place * key.period);
+            let again = |at: f32| key.line.read(2.0 * place * at * key.period);
             let y = thin * (came - again(key.places.0)) + round * (came - again(key.places.1));
             key.heard += key.hears * (y - key.heard);
             let mut y = key.heard;

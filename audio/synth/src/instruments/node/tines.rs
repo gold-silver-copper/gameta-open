@@ -114,6 +114,7 @@ crate::song::kind!(Tines {
         TIMBRE: Ratio = Held(-1.0, 1.0, 0.0) [Timbre] as "bright",
         HAMMER: Ratio = Strike(0.25, 4.0, 1.0) [Timbre] as "hammer",
         STRIKE: Ratio = Strike(-1.0, 1.0, 0.0) [Timbre] as "strike",
+        CHIME: Ratio = Strike(0.0, 4.0, 1.0) [Timbre] as "chime": "how much bell is in a stroke, times its own",
         PEDAL: Ratio = Block(0.0, 1.0, 0.0) [Timbre] as "pedal",
         PICKUP: Ratio = Block(0.25, 4.0, 1.0) [Timbre] as "near": "how near the pickups stand, times their own: far is round, near barks",
         VOICING: Ratio = Block(0.0, 3.0, 1.0) [Timbre] as "voicing": "how far off their pickups the tines rest, times their own: 0 is hollow, 3 thin",
@@ -236,6 +237,7 @@ impl Instrument for Stage {
         let with = (
             self.own.hammer * at(Tines::HAMMER),
             toward(self.own.strike, at(Tines::STRIKE), dsp::tines::PLACES),
+            self.own.chime * at(Tines::CHIME),
         );
         let owner = Some(on.occ.0);
         self.piano

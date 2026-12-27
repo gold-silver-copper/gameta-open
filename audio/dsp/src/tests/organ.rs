@@ -910,6 +910,8 @@ fn the_loft_is_heard() {
             sag: end,
             air: end,
             knock: end,
+            attack: end,
+            spread: end,
         });
     }
 }

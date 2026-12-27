@@ -52,6 +52,7 @@ crate::song::kind!(Clavinet {
         AGE: Ratio = Strike(-1.0, 1.0, 0.0) [Timbre] as "age",
         THIN: Ratio = Block(0.0, 1.0, 1.0) [Timbre] as "thin-pickup": "the pickup by the bridge, thin and sharp: 0 off, 1 on",
         ROUND: Ratio = Block(-1.0, 1.0, 0.5) [Timbre] as "round-pickup": "the pickup further in, round: 0 off, 1 on, -1 on and against the other",
+        PLACE: Ratio = Block(0.5, 1.5, 1.0) [Timbre] as "pickup-place": "how far from the bridge its pickups are, times their own",
         MUTE: Ratio = Block(0.0, 1.0, 0.0) [Timbre] as "mute",
         RING: Ratio = Block(0.05, 2.0, 1.0) [Timbre] as "ring",
         RELEASE: Ratio = Block(0.25, 32.0, 1.0) [Timbre] as "release",
@@ -111,6 +112,7 @@ impl Instrument for dsp::Clavinet {
         self.set(Panel {
             thin: at(Clavinet::THIN),
             round: at(Clavinet::ROUND),
+            place: at(Clavinet::PLACE),
             mute: at(Clavinet::MUTE),
             ring: at(Clavinet::RING),
             release: at(Clavinet::RELEASE),

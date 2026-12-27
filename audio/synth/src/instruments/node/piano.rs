@@ -68,6 +68,7 @@ crate::song::kind!(Grand {
         RELEASE: Ratio = Block(0.25, 16.0, 1.0) [Timbre] as "release",
         KNOCK: Ratio = Block(0.0, 4.0, 1.0) [Timbre] as "knock",
         LID: Ratio = Block(0.0, 1.0, 1.0) [Timbre] as "lid": "how far the lid is open: 0 shut, 1 all the way",
+        SYMPATHY: Ratio = Block(0.0, 4.0, 1.0) [Timbre] as "sympathy": "how loud the strings nobody struck answer under the pedal, times their own",
     },
     shape: |_| Shape {
         audio_out: 2,
@@ -125,6 +126,7 @@ impl Instrument for Piano {
             release: at(Grand::RELEASE),
             knock: at(Grand::KNOCK),
             lid: at(Grand::LID),
+            sympathy: at(Grand::SYMPATHY),
         });
     }
 
