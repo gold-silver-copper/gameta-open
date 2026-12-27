@@ -58,6 +58,10 @@ pub struct KsString {
     /// The note and ring time asked for.
     freq: f32,
     t60: f32,
+    /// Where a pickup's coils are, if it has them, and where in the wave that
+    /// is as it is tuned now.
+    coils: Option<[f32; 2]>,
+    ears: [(usize, f32); 2],
     noise: White,
 }
 
@@ -95,6 +99,8 @@ impl KsString {
             follow_fall: (-1.0 / (0.05 * rate)).exp(),
             freq,
             t60,
+            coils: None,
+            ears: [(1, 0.0); 2],
             noise: White::new(seed),
         };
         s.set_bright(bright);
@@ -148,6 +154,9 @@ impl KsString {
         self.whole = whole as usize;
         self.ap = (1.0 - frac) / (1.0 + frac);
         self.loss = self.loss_for(want, w);
+        if let Some(places) = self.coils {
+            self.listen(places);
+        }
     }
 
     /// Steel's stiffness: the string's inharmonicity `b` (a guitar's
@@ -330,6 +339,8 @@ impl KsString {
             back,
             freq,
             t60,
+            coils,
+            ears,
             noise,
         } = *made;
         self.ring.clear();
@@ -342,6 +353,7 @@ impl KsString {
         (self.loss, self.follow, self.follow_fall) = (loss, follow, follow_fall);
         (self.arrived, self.back, self.freq, self.t60, self.noise) =
             (arrived, back, freq, t60, noise);
+        (self.coils, self.ears) = (coils, ears);
     }
 
     pub fn silence(&mut self) {
@@ -649,6 +661,31 @@ impl KsString {
     /// partials with a node over the pickup are not heard and the ones
     /// under 1 / (2 `place`) are thinner the nearer it is to the bridge.
     pub fn pickup(&self, place: f32) -> f32 {
+        self.heard_at(self.ear(place))
+    }
+
+    /// The two coils of a pickup put at `places` for good: what they hear
+    /// together ([`KsString::heard`]) is the mean of what [`KsString::pickup`]
+    /// gives at each. Where that is in the wave moves only as it is tuned.
+    pub fn listen(&mut self, places: [f32; 2]) {
+        self.coils = Some(places);
+        self.ears = places.map(|place| self.ear(place));
+    }
+
+    /// What the coils put on it by [`KsString::listen`] hear of the sample
+    /// [`KsString::run`] just gave.
+    pub fn heard(&self) -> f32 {
+        let [a, b] = self.ears;
+        0.5 * (self.heard_at(a) + self.heard_at(b))
+    }
+
+    fn heard_at(&self, (whole, frac): (usize, f32)) -> f32 {
+        self.arrived - self.ring.read_at(whole, frac)
+    }
+
+    /// How far back in the wave a pickup at `place` hears it, as the string is
+    /// tuned: whole samples, and the part of one more.
+    fn ear(&self, place: f32) -> (usize, f32) {
         let place = if place.is_finite() {
             place.clamp(0.02, 0.5)
         } else {
@@ -668,7 +705,10 @@ impl KsString {
         // to where it writes next: `whole` and more back from the latest.)
         let room = self.ring.len().saturating_sub(self.whole + 2) as f32;
         let gap = (place * self.rate / freq).clamp(0.0, room);
-        self.arrived - self.ring.read(self.whole as f32 + gap)
+        let most = self.ring.len().saturating_sub(3) as f32;
+        let ago = (self.whole as f32 + gap).max(1.0).min(most);
+        let whole = ago as usize;
+        (whole, ago - whole as f32)
     }
 
     /// The second half: the wave goes back along the string with
@@ -736,5 +776,7 @@ crate::restore_fields!(KsString {
     back,
     freq,
     t60,
+    coils,
+    ears,
     noise
 });
