@@ -465,7 +465,6 @@ pub const SOUNDS: super::sounds::Sounds = &[
                 ("with an edge", &[("bright", 0.35, 0.65)]),
                 ("muted", &[("mute", 1.0, 1.0)]),
                 ("a harmon mute", &[("harmon", 1.0, 1.0)]),
-                ("behind a plunger", &[("hand", 0.26, 0.38)]),
             ]),
             Draw::Word("breath", 0.88, 1.25),
             Draw::Word("attack", -0.5, 0.6),
@@ -558,14 +557,6 @@ pub const SOUNDS: super::sounds::Sounds = &[
                         ("lip", -1.0, -0.8),
                         ("air", 0.2, 0.4),
                         ("bright", -0.7, -0.5),
-                    ],
-                ),
-                (
-                    "firm, all edge",
-                    &[
-                        ("lip", 0.35, 0.55),
-                        ("bright", 0.3, 0.45),
-                        ("air", 0.3, 0.6),
                     ],
                 ),
                 (
@@ -735,10 +726,6 @@ pub const SOUNDS: super::sounds::Sounds = &[
                         ("bright", -0.7, -0.5),
                     ],
                 ),
-                (
-                    "firm, all edge",
-                    &[("lip", 0.6, 0.8), ("bright", -0.15, 0.0), ("air", 0.3, 0.6)],
-                ),
             ]),
             Draw::Word("breath", 0.82, 1.25),
             Draw::Word("attack", -0.5, 0.6),
@@ -766,14 +753,6 @@ pub const SOUNDS: super::sounds::Sounds = &[
                         ("bright", 0.1, 0.3),
                         ("air", 0.4, 0.9),
                         ("lip", 0.0, 0.4),
-                    ],
-                ),
-                (
-                    "loose and almost pure",
-                    &[
-                        ("lip", -0.55, -0.4),
-                        ("air", 0.2, 0.4),
-                        ("bright", -0.7, -0.6),
                     ],
                 ),
             ]),
