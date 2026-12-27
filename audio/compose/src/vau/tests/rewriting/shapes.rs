@@ -627,3 +627,34 @@ fn a_cello_leans_within_its_bow() {
     println!("leaned against held {a:.2}, against bowed anew {b:.2}");
     assert!(a > 0.05 && b > 0.05, "{a:.3} {b:.3}");
 }
+
+/// What a note says of itself moves over all of it, however often it is struck
+/// meanwhile: each stroke begins where the note has got to, and none anew.
+#[test]
+fn a_mark_goes_on_under_a_pulse() {
+    let of = |line: &str| {
+        let line = format!("(section 1 full (lead {line}))");
+        at(
+            &of("(lead cello)", "", &line).unwrap(),
+            "vibrato",
+            &[0.5, 1.5, 2.5, 3.5],
+        )
+    };
+    let long = "(tune (1 4 (vibrato (0 2))))";
+    let want = [0.25, 0.75, 1.25, 1.75];
+    assert!(near(&of(long), &want), "held: {:?}", of(long));
+    for steps in [
+        "x---x---x---x---",
+        "x-x-x-x-",
+        "x---~---~---~---",
+        "================",
+    ] {
+        let got = of(&format!("(pulse \"{steps}\" {long})"));
+        assert!(near(&got, &want), "{steps}: {got:?}");
+    }
+    // (As if each stroke had said it by itself: that is another line.)
+    let anew = of(
+        "(tune (1 1 (vibrato (0 0.5))) (1 1 (vibrato (0 0.5))) (1 1 (vibrato (0 0.5))) (1 1 (vibrato (0 0.5))))",
+    );
+    assert!(!near(&anew, &want), "{anew:?}");
+}
