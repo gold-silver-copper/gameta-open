@@ -165,7 +165,7 @@
         ,@(a-gap '(e (at 5 (rewrite comp ,(if first-time '(struck-like theme) (if three '(melodic-waltz-hands ,turn) '(anew fuller turned-round emptier)))))))) scene))
 (op melodic-climb (closer) here
   '(s ,@(if closer '(e (rewrite climb tighter)) '(e))
-      (rewrite scene as-written (so 4 rise ,(warm-about 0.63)) (but lead keys) (given (drums climb) (pad (build 4 (loop (low way))))) ,@(a-gap '(e))) scene))
+      (rewrite scene as-written (so 4 rise ,(warm-about (if closer 0.68 0.6))) (but lead keys) (given (drums climb) (pad (build 4 (loop (low way))))) ,@(a-gap '(e))) scene))
 ; Drop `d`: over a break at half its pace, or the cut one; and if it is long the
 ; tune is varied in its second half, and another mallet answers it.
 (op melodic-drop (d half long turn first three answers) here

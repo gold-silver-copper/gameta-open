@@ -73,13 +73,13 @@
   '(s ,(pick '(rewrite scene (so ,long open ,(warm-about 0.3)) (but drums keys bass)) '(rewrite scene (so ,long open ,(warm-about 0.3)) (but drums bass)) '(rewrite scene (so ,long open ,(warm-about 0.78)) (but bass))) scene))
 ; The jingle on the break; the first time as it is. (Nobody holds a breath over
 ; its last note: it is to be heard to its end.)
-(op lolicore-ride (first-time turn) here
+(op lolicore-ride (first-time long turn) here
   '(s ,@(if first-time '(e) '(e (rewrite theme ,(lolicore-varied (between 1 3))) ,(lolicore-chords turn)))
-      (rewrite scene as-written (so 8 quiet ,(warm-about 0.54))
+      (rewrite scene as-written (so ,long quiet ,(warm-about 0.54))
         ,@(if first-time '(e (doing (at 5 (rewrite sparkle quicker)))) (pick '(e) '(e (doing (out 2 drums bass)))))) scene))
 (op lolicore-climb (closer tonic) here
   '(s ,@(if closer '(e (rewrite climb tighter)) '(e))
-      (rewrite scene as-written (so 4 rise ,(warm-about 0.63)) (but lead) (given (drums climb) (pad (build 4 (loop ,(lolicore-glow tonic))))) ,@(a-gap '(e)))
+      (rewrite scene as-written (so 4 rise ,(warm-about (if closer 0.68 0.6))) (but lead) (given (drums climb) (pad (build 4 (loop ,(lolicore-glow tonic))))) ,@(a-gap '(e)))
       scene))
 ; Drop `d`: the jingle on a break at half its pace, or the cut break on gabber
 ; feet; and then, if it is long, twice as fast, hands all over its last bars.
@@ -99,9 +99,9 @@
         (rewrite blitz as-written (so 8 full ,(+ hot 0.02)) (given (lead (loop ,(lolicore-sung tonic hurried))))
           (doing (at ,there-too (rewrite break (cut-half ,there-too ,(lolicore-how first (+ 1 (* 2 d)))))) (at 7 (rewrite break (let-in rush 7)))))
         blitz))))
-(op lolicore-bridge (turn tonic) here
+(op lolicore-bridge (long turn tonic) here
   '(s (rewrite theme (back-to motif) ,(lolicore-journey)) ,(lolicore-chords turn)
-      (rewrite scene as-written (so 8 quiet ,(warm-about 0.5)) (given (pad (loop ,(lolicore-glow tonic))))) scene))
+      (rewrite scene as-written (so ,long quiet ,(warm-about 0.5)) (given (pad (loop ,(lolicore-glow tonic))))) scene))
 ; Breath: the bones of the jingle, on what is held.
 (op lolicore-bones (tonic) here
   '(s (rewrite theme bare)
@@ -172,9 +172,10 @@
   ; half. And before a loud end there is a breath.)
   (let half (pick 0 1))
   (let drop (vau (d long) there (lolicore-drop d (if (= d 2) (- 1 half) half) long turn first tonic)))
-  (let ride (vau (first-time) there (lolicore-ride first-time turn)))
+  (let walks (pick 8 8 16))
+  (let ride (vau (first-time) there (lolicore-ride first-time walks turn)))
   (let up (lolicore-climb 0 tonic))
-  (let bridge (lolicore-bridge turn tonic))
+  (let bridge (lolicore-bridge (pick 8 16) turn tonic))
   (let bones (lolicore-bones tonic))
   (let k (pick 1 2 3 4 5 6))
   (let before-home (if dead-stop bones (lolicore-climb (= k 5) tonic)))
