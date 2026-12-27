@@ -372,6 +372,29 @@ const TOOTH: [Partial; 4] = [
     p(34.386, 0.5, 0.2, 0.12, 0.0),
 ];
 
+/// A tenor pan's note: it, the octave and the twelfth its tuner hammers in,
+/// each a pair of near modes (the note is not round), and two over them
+/// that are not tuned.
+const PAN: [Partial; 5] = [
+    p(1.0, 1.0, 1.0, 1.6, 0.0017),
+    p(2.0015, 1.0, 0.9, 0.9, 0.0012),
+    p(3.004, 1.0, 0.5, 0.6, 0.0),
+    p(4.07, 1.0, 0.15, 0.4, 0.0),
+    p(5.31, 1.0, 0.1, 0.32, 0.0),
+];
+
+/// A tube free at both ends: its modes go as (2n + 1)². The ear hears the
+/// strike note an octave under the fourth (it, the fifth and the sixth are
+/// near 2 : 3 : 4), where the tube has none; the first two are faint.
+const TUBES: [Partial; 6] = [
+    p(0.2239, 1.0, 0.04, 8.8, 0.0),
+    p(0.6170, 1.0, 0.12, 10.0, 0.0018),
+    p(1.2098, 1.0, 0.42, 8.2, 0.0012),
+    p(2.0, 1.0, 1.0, 6.3, 0.0011),
+    p(2.9874, 1.0, 0.75, 4.4, 0.0006),
+    p(4.1726, 1.0, 0.4, 2.6, 0.0),
+];
+
 const NO_TUBE: Tube = Tube {
     tie: 0.0,
     q: 30.0,
@@ -774,6 +797,48 @@ impl Idiophone {
         damped: 0.1,
         gain: (0.5, -0.2),
         octave: 0.1,
+        ..PLAIN
+    };
+
+    /// A tenor steel pan: notes hammered into an oil drum's head, a light
+    /// stick with a rubber tip. D4 to F#6.
+    pub const STEEL_PAN: Idiophone = Idiophone {
+        modes: Modes::Shell {
+            partials: &PAN,
+            scale: 0.4,
+            moves: Moves::Plate,
+        },
+        mallet: Mallet {
+            mass: (0.03, 0.0),
+            contact: (0.0008, -0.5),
+            power: 2.0,
+            loss: 0.0,
+        },
+        mass: (0.3, -0.5),
+        range: (62.0, 90.0),
+        damped: 0.1,
+        gain: (0.5, -0.5),
+        ..PLAIN
+    };
+
+    /// Tubular bells: brass tubes on cords, struck on the cap with a rawhide
+    /// hammer. G3 to G5.
+    pub const TUBULAR_BELLS: Idiophone = Idiophone {
+        modes: Modes::Shell {
+            partials: &TUBES,
+            scale: 0.3,
+            moves: Moves::Rod,
+        },
+        mallet: Mallet {
+            mass: (0.2, 0.0),
+            contact: (0.0008, 0.0),
+            power: 1.5,
+            loss: 0.0,
+        },
+        mass: (3.0, -0.5),
+        range: (55.0, 79.0),
+        damped: 0.15,
+        gain: (0.5, -0.5),
         ..PLAIN
     };
 

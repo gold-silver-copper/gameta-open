@@ -1009,23 +1009,24 @@ pub(super) fn side(x: &[f32], from: usize, to: usize) -> Vec<f32> {
 fn each_played_instrument_keeps_its_own_habit() {
     use crate::instruments::Played;
     use crate::instruments::node::voices::Tone;
-    use crate::instruments::node::{Clavinet, Hands, Tonewheels};
+    use crate::instruments::node::{Bars, Clavinet, Hands, Lutes, Tonewheels, struck};
     let ms = |t: f32| (t * RATE as f32) as usize;
     // (What is left 0.1 s after a 0.1 s note ends, of what it was at 0.05 s.)
-    fn after<K: Listed<Hit = Tone>>(row: K) -> f32 {
+    fn after<K: Listed>(row: K) -> f32 {
         let ms = |t: f32| (t * RATE as f32) as usize;
         let pitch = pitch_of(&row, 0.4);
+        let hit = row.hits(pitch).remove(0).1;
         let song = solo(row, |s, n| {
-            s.note(n, note(1, 0, ms(0.1) as i64, Tone::at(pitch)));
+            s.note(n, note(1, 0, ms(0.1) as i64, hit));
         });
         let x = play(&song, ms(0.25));
         rms(&side(&x, ms(0.2), ms(0.25))) / rms(&side(&x, ms(0.05), ms(0.1))).max(1e-9)
     }
     let clav = after(Clavinet::new());
     assert!(clav < 0.05, "the clavinet rings on past its key: {clav}");
-    for p in [Played::Kora, Played::Koto, Played::SteelPan] {
-        let ring = after(Hands::new(p));
-        assert!(ring > 0.2, "{p:?} is damped: {ring}");
+    let open = [struck::KORA, struck::KOTO].map(|p| (p.name, after(Lutes::new(p))));
+    for (name, ring) in open.into_iter().chain([("steel pan", after(Bars::new(struck::STEEL_PAN)))]) {
+        assert!(ring > 0.2, "{name} is damped: {ring}");
     }
 
     // Percussion: a third harmonic, at the start of a key struck alone.
@@ -1149,8 +1150,8 @@ fn an_unplayable_hit_is_refused_at_build() {
         s.output(n, 0, 0);
         matches!(s.build(), Err(crate::song::BuildError::Unplayable(_)))
     }
-    assert!(refused(Hands::new(Played::SteelPan), Tone::at(30.0)));
-    assert!(!refused(Hands::new(Played::SteelPan), Tone::at(70.0)));
+    assert!(refused(Hands::new(Played::Erhu), Tone::at(30.0)));
+    assert!(!refused(Hands::new(Played::Erhu), Tone::at(70.0)));
     let key = |pitch| Keyed {
         pitch,
         touch: dsp::piano::Touch::Note,

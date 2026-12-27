@@ -80,7 +80,7 @@ const TRAP_STYLES: &[StyleLens] = &[
         scales: Some(&[Phrygian, HarmonicMinor]),
         palette: Some(Palette {
             lead: &[Lute(struck::NYLON), Lute(struck::OUD), Violin],
-            colour: &[Hand(Played::Kora), Lute(struck::KANUN)],
+            colour: &[Lute(struck::KORA), Lute(struck::KANUN)],
             ..TRAP.band.palette
         }),
         ..StyleLens::IDENTITY

@@ -96,7 +96,7 @@ pub const TRACKS: [(u64, &str, &str, f32, f32, f32, bool); 19] = [
     (SMALL, "small bells", "bell", 0.35, 0.75, 0.42, false),
     (GREAT, "great bell", "temple bell", -0.1, 0.85, 0.95, false),
     (GONG, "gong", "struck gong", 0.0, 0.85, 0.5, false),
-    (MIDDLE, "middle bells", "tubular bells", -0.3, 0.8, 0.5, false),
+    (MIDDLE, "middle bells", "bell", -0.3, 0.8, 0.5, false),
     (TIMPANI, "timpani", "timpani", 0.0, 0.6, 0.7, false),
     (GLOCK, "snow", "glass", 0.4, 0.85, 0.2, false),
     (VIBES, "gold", "vibes", -0.35, 0.8, 0.26, false),

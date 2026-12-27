@@ -526,10 +526,9 @@ pub enum Sound {
     Acid,
     SawPad,
     SawLead,
-    Koto,
     /// A woodwind row (flute, bansuri, ney, clarinet, oboe).
     Wood(node::WoodPreset),
-    /// One of the hand-played instruments (kora, shakuhachi, steel pan).
+    /// One of the hand-played instruments (shakuhachi, erhu).
     Hand(synth::instruments::Played),
     Sitar,
     Pluck,

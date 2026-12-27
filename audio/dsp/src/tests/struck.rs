@@ -4,7 +4,7 @@
 use super::*;
 use crate::struck::{Idiophone, Modes, Stick, Stroke, Struck, beam};
 
-const ALL: [(&str, Idiophone); 14] = [
+const ALL: [(&str, Idiophone); 16] = [
     ("marimba", Idiophone::MARIMBA),
     ("vibes", Idiophone::VIBES),
     ("glockenspiel", Idiophone::GLOCKENSPIEL),
@@ -19,6 +19,8 @@ const ALL: [(&str, Idiophone); 14] = [
     ("temple bell", Idiophone::TEMPLE_BELL),
     ("bowl", Idiophone::BOWL),
     ("tooth", Idiophone::TOOTH),
+    ("steel pan", Idiophone::STEEL_PAN),
+    ("tubular bells", Idiophone::TUBULAR_BELLS),
 ];
 
 /// `seconds` of one stroke of `body` at MIDI `note`.
@@ -93,7 +95,7 @@ fn part(x: &[f32], from: f32, to: f32) -> &[f32] {
 /// tam-tam's note itself, two that beat, within a hundredth).
 #[test]
 fn each_rings_in_its_own_modes() {
-    let rows: [(Idiophone, f32, &[f32]); 13] = [
+    let rows: [(Idiophone, f32, &[f32]); 15] = [
         (Idiophone::GLOCKENSPIEL, 84.0, &[1.0, 2.756, 5.404]),
         (Idiophone::MARIMBA, 48.0, &[1.0, 4.0, 10.0]),
         (Idiophone::VIBES, 60.0, &[1.0, 4.0, 10.0]),
@@ -112,6 +114,12 @@ fn each_rings_in_its_own_modes() {
         ),
         (Idiophone::TEMPLE_BELL, 52.0, &[1.0, 2.32]),
         (Idiophone::BOWL, 60.0, &[1.0, 2.82, 5.26]),
+        (Idiophone::STEEL_PAN, 72.0, &[1.0, 2.0015, 3.004]),
+        (
+            Idiophone::TUBULAR_BELLS,
+            60.0,
+            &[1.2098, 2.0, 2.9874, 4.1726],
+        ),
     ];
     for (body, note, ratios) in rows {
         let f = crate::hz(note);
@@ -502,8 +510,8 @@ fn in_tune(name: &str, body: Idiophone, rate: f32, note: f32) {
     let steady = 2.0 * mean(&faded);
     assert!(steady.abs() < 1e-4, "{name}: a steady part {steady}");
     // (A tam-tam has no one pitch to be in tune at: its note is its
-    // size.)
-    if f < 0.4 * rate && name != "tam-tam" {
+    // size. A tube has no mode at the note the ear gives it.)
+    if f < 0.4 * rate && !matches!(name, "tam-tam" | "tubular bells") {
         assert!(rms(&x) > 1e-5, "{name} at {note}, {rate}: silent");
         // (Read once a tube under the bar has filled: while it fills,
         // what is heard turns from the bar's swing to the tube's, a

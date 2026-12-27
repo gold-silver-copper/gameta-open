@@ -1,12 +1,10 @@
 //! The instruments of [`crate::instruments::played`] as nodes, on the voices shape
-//! ([`super::voices`]): each note its own engine (a struck pan's modes, a
-//! plucked string, a bow, a breath, an operator...), all of them through
-//! the instrument's body (its room: a shell's resonances, the accordion's
-//! bellows).
+//! ([`super::voices`]): each note its own engine (a bow, a breath, an
+//! operator...), all of them through the instrument's body (its room: a
+//! shell's resonances, the accordion's bellows).
 //!
-//! - [`Hands`]: twelve of them, by their [`Played`] row: the steel pan,
-//!   tubular bells, kora and koto ring on (a voice a note); the
-//!   accordion holds its keys; the erhu, shakuhachi, theremin, talkbox and
+//! - [`Hands`]: eight of them, by their [`Played`] row: the accordion holds
+//!   its keys (a voice a note); the erhu, shakuhachi, theremin, talkbox and
 //!   FM bass play one note at a time.
 //!
 //! **Hit:** a [`Tone`] (MIDI pitch, legato or not), refused at build
@@ -27,11 +25,7 @@ use dsp::Restore as _;
 use crate::song::{Class, Db, Ratio, Semitones, Shape};
 
 /// The rows of [`Hands`]: every instrument made in [`crate::instruments::played`].
-pub const HANDS: [Played; 12] = [
-    Played::SteelPan,
-    Played::TubularBells,
-    Played::Kora,
-    Played::Koto,
+pub const HANDS: [Played; 8] = [
     Played::Accordion,
     Played::MasterAccordion,
     Played::Bandoneon,
@@ -73,8 +67,7 @@ crate::song::kind!(Hands {
     },
     shape: |_| Shape {
         audio_out: 2,
-        // (Tubular bells ring longest: 15 s for their lowest tube.)
-        tail: 20 * 96_000,
+        tail: 4 * 96_000,
         class: Class::Voice,
         ..Shape::default()
     },
@@ -93,13 +86,6 @@ impl Family for Hands {
 
     fn mono(&self) -> bool {
         self.played.mono()
-    }
-
-    /// A struck instrument's string (bar, note area) is its pitch.
-    fn string(&self, hit: &Tone) -> Option<i32> {
-        self.played
-            .struck()
-            .then(|| (hit.pitch * 100.0).round() as i32)
     }
 
     fn player(&self, rate: f32, index: usize) -> HandsPlayer {

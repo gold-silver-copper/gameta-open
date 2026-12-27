@@ -195,6 +195,8 @@ pub struct Lute {
     pub(crate) along: f32,
     /// How loud a nail clicks played hard (0: no nail).
     pub(crate) nail: f32,
+    /// A note's end leaves its string to ring (a harp's: no hand stops it).
+    pub(crate) rings_on: bool,
     /// What of the bridge's motion the strings not played are given (0:
     /// they are still).
     pub(crate) sympathy: f32,
@@ -231,6 +233,7 @@ impl Lute {
         across: ACROSS,
         along: 1.0,
         nail: 0.0,
+        rings_on: false,
         sympathy: 0.0,
         body: [
             (112.0, 0.22, 0.5),
@@ -257,6 +260,7 @@ impl Lute {
         across: ACROSS,
         along: 1.0,
         nail: 0.0,
+        rings_on: false,
         sympathy: 0.0,
         body: [
             (205.0, 0.12, 0.3),
@@ -268,6 +272,50 @@ impl Lute {
         direct: 0.7,
         knock: 0.5,
         gain: 0.22,
+    };
+    /// A kora: twenty-one strings of fishing line in two rows, F2 to A5,
+    /// plucked with the thumbs far from the bridge, on half a calabash under
+    /// a cowhide.
+    pub const KORA: Lute = Lute {
+        courses: &[Course::of(41.0, 1, 0.0)],
+        neck: Neck::Open(21),
+        range: (41.0, 81.0),
+        ring: (2.3, 2.3),
+        bright: 0.7,
+        at: 0.22,
+        hard: (0.3, 0.8),
+        strum: 0.015,
+        rings_on: true,
+        body: [
+            (140.0, 0.16, 0.5),
+            (330.0, 0.08, 0.4),
+            (620.0, 0.05, 0.2),
+            (1100.0, 0.03, 0.1),
+        ],
+        top: 5000.0,
+        direct: 0.6,
+        knock: 0.3,
+        gain: 0.35,
+        ..Lute::KANUN
+    };
+    /// A koto: thirteen strings of silk, one a note, picked with ivory hard
+    /// by the bridge, on a long paulownia box, hollow and nasal.
+    pub const KOTO: Lute = Lute {
+        courses: &[Course::of(50.0, 1, 0.0)],
+        neck: Neck::Open(13),
+        range: (50.0, 86.0),
+        ring: (1.7, 1.7),
+        at: 0.09,
+        hard: (0.75, 1.0),
+        rings_on: true,
+        body: [
+            (260.0, 0.1, 0.35),
+            (520.0, 0.07, 0.25),
+            (1150.0, 0.04, 0.35),
+            (1900.0, 0.03, 0.15),
+        ],
+        gain: 0.3,
+        ..Lute::KANUN
     };
     /// A Cuban tres: three pairs of steel on a small guitar's box, G4
     /// with the G under it, C4 in unison, E4 with the E under it (the
@@ -289,6 +337,7 @@ impl Lute {
         across: ACROSS,
         along: 1.0,
         nail: 0.0,
+        rings_on: false,
         sympathy: 0.0,
         body: [
             (128.0, 0.2, 0.25),
@@ -320,6 +369,7 @@ impl Lute {
         across: ACROSS,
         along: 1.0,
         nail: 0.0,
+        rings_on: false,
         sympathy: 0.0,
         body: [
             (190.0, 0.12, 0.3),
@@ -358,6 +408,7 @@ impl Lute {
         across: 0.0,
         along: 0.35,
         nail: 0.08,
+        rings_on: false,
         sympathy: 0.003,
         body: [
             (100.0, 0.18, 0.55),
@@ -1149,13 +1200,18 @@ impl Plucked {
     }
 
     /// The note whose owner is `owner` is let go before its written end: the hand
-    /// stops its course. Nothing where no course plays that note any
+    /// stops its course, or leaves it to ring ([`Lute::rings_on`]). Nothing where no course plays that note any
     /// more (another note has its string). Whether it was stopped.
     pub fn release_note(&mut self, owner: u64) -> bool {
         let Some(c) = self.named(owner).and_then(|k| self.courses.get_mut(k)) else {
             return false;
         };
-        c.stop();
+        if self.lute.rings_on {
+            c.ends();
+            c.cut = true;
+        } else {
+            c.stop();
+        }
         true
     }
 

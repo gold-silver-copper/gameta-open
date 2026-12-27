@@ -170,7 +170,7 @@ const HEAVY: Palette = Palette {
         Bars(&struck::BELL),
         Lute(struck::OUD),
         Bars(&struck::MARIMBA),
-        Koto,
+        Lute(struck::KOTO),
     ],
 };
 const KEYS_AND_STRINGS: Palette = Palette {
@@ -184,7 +184,7 @@ const KEYS_AND_STRINGS: Palette = Palette {
         Bars(&struck::GLOCKENSPIEL),
         Lute(struck::KANUN),
         Bars(&struck::MARIMBA),
-        Koto,
+        Lute(struck::KOTO),
     ],
 };
 /// Period-authentic chamber & court ensemble for Baroque (zero glockenspiel/koto clutter).

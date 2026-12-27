@@ -269,13 +269,11 @@ fn players(s: &mut SongBuilder, desk: &Desk) -> Players {
         (struck::TRES, 0.0, Solo::Tune),
         (struck::TAMBURA, 0.0, Solo::Shaken),
         (struck::NYLON, 0.0, Solo::Tune),
+        (struck::KORA, 0.0, Solo::Tune),
+        (struck::KOTO, 0.0, Solo::Tune),
     ] {
         let node = seat(s, desk, Lutes::new(preset), preset.name, (0.0, pan(false)));
         add("plucked", preset.name, Voice::Lute(node), shift, solo);
-    }
-    for played in [Played::Kora, Played::Koto] {
-        let node = seat(s, desk, Hands::new(played), played.name(), (0.0, pan(false)));
-        add("plucked", played.name(), Voice::Hand(node), 0.0, Solo::Tune);
     }
     for (preset, name, shift) in [
         (synth::TANPURA, "tanpura", -12.0),

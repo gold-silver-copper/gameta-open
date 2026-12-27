@@ -1,7 +1,7 @@
 //! The plucked lutes and the struck bars and bells as single-instance
 //! physical nodes.
 //!
-//! **Lutes** ([`dsp::Plucked`]: oud, kanun, tres, tambura, a nylon guitar):
+//! **Lutes** ([`dsp::Plucked`]: oud, kanun, tres, tambura, a nylon guitar, kora, koto):
 //! one persistent body and set of physical courses under one hand. **Hit:** a
 //! [`Plucked`]: a pitch and its [`Pluck`] (a note, a tremolo, muted, over the
 //! fingerboard, by the bridge, a rest stroke, an upstroke, a rasgueado; on a
@@ -11,11 +11,12 @@
 //! one frame strum across courses; a slide or hammer-on hands the nearest
 //! ringing course within a hand's reach to the new note with no new stroke.
 //! A lute with no neck refuses slides and hammer-ons when the song is built.
-//! A note rings until its `Off`, then the hand stops its course.
+//! A note rings until its `Off`, then the hand stops its course (a kora's and a
+//! koto's strings ring on).
 //!
 //! **Bars and bells** ([`dsp::Struck`]: marimba, vibes, glockenspiel,
 //! balafon, the gamelan's bars and gongs, gong, tam-tam, bells, a bowl, a
-//! music box's comb): one persistent bank of bars/bells sharing one
+//! steel pan, a music box's comb): one persistent bank of bars/bells sharing one
 //! vibraphone motor shaft. **Hit:** a [`Struck`]: a pitch and its [`Stroke`]
 //! (a note, soft, hard, damped, let ring, dead, a roll). Re-striking a
 //! ringing bar adds mallet energy to that bar. A note rings until its
@@ -91,7 +92,20 @@ pub const NYLON: LutePreset = LutePreset {
     lute: Lute::CLASSICAL,
 };
 
-pub const LUTE_PRESETS: &[LutePreset] = &[OUD, KANUN, TRES, TAMBURA, NYLON];
+pub const KORA: LutePreset = LutePreset {
+    name: "kora",
+    kind: Role::Lead,
+    says: "a West African harp on a gourd: bright thumbed plucks",
+    lute: Lute::KORA,
+};
+pub const KOTO: LutePreset = LutePreset {
+    name: "koto",
+    kind: Role::Lead,
+    says: "a Japanese zither picked with ivory: sharp, nasal, bending",
+    lute: Lute::KOTO,
+};
+
+pub const LUTE_PRESETS: &[LutePreset] = &[OUD, KANUN, TRES, TAMBURA, NYLON, KORA, KOTO];
 
 impl LutePreset {
     pub fn family(&self) -> Group {
@@ -363,6 +377,18 @@ pub const BOWL: StruckPreset = bars(
     "a bronze cup struck on its rim: a long ring that beats",
     Idiophone::BOWL,
 );
+pub const STEEL_PAN: StruckPreset = bars(
+    "steel pan",
+    Group::Gong,
+    "a hammered oil drum from Trinidad: sweet, ringing, bright",
+    Idiophone::STEEL_PAN,
+);
+pub const TUBULAR_BELLS: StruckPreset = bars(
+    "tubular bells",
+    Group::Gong,
+    "long brass tubes hit with a mallet: church-like, long ring",
+    Idiophone::TUBULAR_BELLS,
+);
 /// A music box's comb, each tooth stopped by its damper when its note is
 /// over.
 pub const MUSIC_BOX: StruckPreset = StruckPreset {
@@ -388,6 +414,8 @@ pub const STRUCK_PRESETS: &[StruckPreset] = &[
     BELL,
     TEMPLE_BELL,
     BOWL,
+    STEEL_PAN,
+    TUBULAR_BELLS,
     MUSIC_BOX,
 ];
 

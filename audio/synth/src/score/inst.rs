@@ -62,7 +62,7 @@ const STRIKES: bool = false;
 
 /// Every instrument a score can name.
 #[rustfmt::skip]
-static ROWS: [Row; 73] = {
+static ROWS: [Row; 77] = {
     use Recipe as R;
     [
         Row(&["warm pad", "pad"], HOLDS, R::Pad(pad::WARM, "warm pad")),
@@ -94,12 +94,16 @@ static ROWS: [Row; 73] = {
         Row(&["kenong"], STRIKES, R::Bars(struck::KENONG, 12)),
         Row(&["kempul"], STRIKES, R::Bars(struck::KEMPUL, 12)),
         Row(&["gong", "struck gong"], STRIKES, R::Bars(struck::GONG, 8)),
-        Row(&["bell", "tubular bells"], STRIKES, R::Bars(struck::BELL, 12)),
+        Row(&["bell"], STRIKES, R::Bars(struck::BELL, 12)),
+        Row(&["tubular bells"], STRIKES, R::Bars(struck::TUBULAR_BELLS, 12)),
+        Row(&["steel pan"], STRIKES, R::Bars(struck::STEEL_PAN, 16)),
         Row(&["temple bell"], STRIKES, R::Bars(struck::TEMPLE_BELL, 12)),
         Row(&["bowl"], STRIKES, R::Bars(struck::BOWL, 12)),
         Row(&["timpani"], STRIKES, R::Model(Model::Timpani)),
         Row(&["oud"], STRIKES, R::Lute(struck::OUD, 12)),
         Row(&["kanun"], STRIKES, R::Lute(struck::KANUN, 16)),
+        Row(&["kora"], STRIKES, R::Lute(struck::KORA, 21)),
+        Row(&["koto"], STRIKES, R::Lute(struck::KOTO, 13)),
         Row(&["sitar"], STRIKES, R::Fm(synth::SITAR, 12)),
         Row(&["tanpura"], HOLDS, R::Fm(synth::TANPURA, 8)),
         Row(&["harmonica"], HOLDS, R::Fm(synth::HARMONICA, 8)),

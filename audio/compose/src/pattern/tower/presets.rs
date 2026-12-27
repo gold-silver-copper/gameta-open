@@ -352,11 +352,6 @@ impl Sound {
                 node::Supersaws::new(band::SUPERSAW_LEAD),
                 Some(node::Supersaws::PITCH)
             ),
-            Koto => row!(
-                "koto",
-                node::Hands::new(::synth::instruments::Played::Koto),
-                Some(node::Hands::PITCH)
-            ),
             Wood(p) => row!(p.name, node::Woodwind::new(p), Some(node::Woodwind::PITCH)),
             Hand(p) => row!(p.name(), node::Hands::new(p), Some(node::Hands::PITCH)),
             Sitar => row!(
