@@ -891,7 +891,6 @@ fn bend_reach(i: Instrument) -> f32 {
             | Sound::Clavinet
             | Sound::Choir(_)
             | Sound::Lute(_)
-            | Sound::Nylon
             | Sound::Cello,
         ) => 12.0,
         _ => 24.0,

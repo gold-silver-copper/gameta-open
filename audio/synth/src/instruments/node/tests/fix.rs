@@ -5,7 +5,7 @@
 
 use super::laws::{SECOND, pitch_between, pitch_of, side};
 use super::*;
-use crate::instruments::node::Listed;
+use crate::instruments::node::{Listed, Lutes, Plucked};
 use crate::song::{Db, Semitones};
 
 /// The rms of frames `from..to` of a stereo render (both sides).
@@ -714,15 +714,25 @@ fn c2_a_held_choir_note_morphs_its_vowel() {
 
 // ---- C1: the nylon guitar's strings ---------------------------------------
 
+fn nylon() -> Lutes {
+    Lutes::new(crate::instruments::node::struck::NYLON)
+}
+
+fn plucked(pitch: f32) -> Plucked {
+    Plucked {
+        pitch,
+        pluck: dsp::Pluck::Note,
+    }
+}
+
 /// The nylon guitar's courses are who holds what: a line along one string
 /// (E4, then F4 while it is held) takes that string from the held note, a
 /// steal, counted, however large the hand; and a note's timbre moves where
 /// its strokes pluck while it sounds (a tremolo turned to the bridge
 /// halfway is another tremolo from there, and the same before).
 fn c1_the_nylon_guitar_owns_its_strings() {
-    use crate::instruments::node::{Fingered, Nylon};
-    let nylon = Nylon::new();
-    let line = Bench::new(nylon, 4, vec![Fingered::at(64.0), Fingered::at(65.0)])
+    let nylon = nylon();
+    let line = Bench::new(nylon, 4, vec![plucked(64.0), plucked(65.0)])
         .at(0, Ev::On(1, 0, 0.8, 96_000))
         .at(9_600, Ev::On(2, 1, 0.8, 96_000))
         .hear(SECOND / 2, false);
@@ -730,11 +740,11 @@ fn c1_the_nylon_guitar_owns_its_strings() {
         line.steals, 1,
         "a line on one string takes it from the held note"
     );
-    let tremolo = Fingered::Note {
-        pitch: 57.0,
+    let tremolo = Plucked {
         pluck: dsp::Pluck::Tremolo,
+        ..plucked(57.0)
     };
-    let timbre = <Nylon as Kind>::PORTS
+    let timbre = <Lutes as Kind>::PORTS
         .iter()
         .position(|p| p.name == "TIMBRE")
         .unwrap() as u16;
@@ -765,8 +775,7 @@ fn c1_the_nylon_guitar_owns_its_strings() {
 /// still held); a hit with no force changes
 /// nothing. A golpe's level is its note's GAIN.
 fn k2_the_nylon_hand_holds_the_pool() {
-    use crate::instruments::node::{Fingered, Nylon};
-    let nylon = Nylon::new();
+    let nylon = nylon();
     let mut failed = Vec::new();
     let mut check = |ok: bool, what: String| {
         if !ok {
@@ -774,7 +783,7 @@ fn k2_the_nylon_hand_holds_the_pool() {
         }
     };
     let strings = |pool: usize, hits: &[(u64, f32, f32)], frames: usize| {
-        let fingered: Vec<Fingered> = hits.iter().map(|h| Fingered::at(h.1)).collect();
+        let fingered = hits.iter().map(|h| plucked(h.1)).collect();
         let mut b = Bench::new(nylon, pool, fingered);
         for (k, (at, _, vel)) in hits.iter().enumerate() {
             b = b.at(*at, Ev::On(k as u64 + 1, k, *vel, 96_000));
@@ -805,12 +814,16 @@ fn k2_the_nylon_hand_holds_the_pool() {
             same(&refused.out, &alone.out).is_err()
         ),
     );
-    let gain = <Nylon as Kind>::PORTS
+    let gain = <Lutes as Kind>::PORTS
         .iter()
         .position(|p| p.name == "GAIN")
         .unwrap() as u16;
     let golpe = |db: f32| {
-        let mut b = Bench::new(nylon, 4, vec![Fingered::Golpe]).at(0, Ev::On(1, 0, 0.8, 9_600));
+        let golpe = Plucked {
+            pluck: dsp::Pluck::Golpe,
+            ..plucked(57.0)
+        };
+        let mut b = Bench::new(nylon, 4, vec![golpe]).at(0, Ev::On(1, 0, 0.8, 9_600));
         b.notes.push((1, gain, db, 0));
         rms(&b.hear(SECOND / 4, false).out)
     };

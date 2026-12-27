@@ -883,7 +883,6 @@ fn every_chip_row_keeps_the_voices_laws() {
     );
 }
 
-/// The lutes, and the nylon guitar: six strings on one body.
 #[test]
 fn every_lute_row_keeps_the_voices_laws() {
     rows_laws(
@@ -891,7 +890,6 @@ fn every_lute_row_keeps_the_voices_laws() {
             .iter()
             .map(|p| (crate::instruments::node::Lutes::new(*p), p.name.to_string())),
     );
-    rows_laws([(crate::instruments::node::Nylon::new(), "nylon guitar".to_string())]);
 }
 
 /// The struck rows `chunk` of three (each test well under the gate's two
@@ -948,7 +946,6 @@ const KINDS: &[&str] = &[
     "Clavinet",
     "Modelled",
     "Grand",
-    "Nylon",
     "ChipDrums",
     "ModelKit",
     "Machine",

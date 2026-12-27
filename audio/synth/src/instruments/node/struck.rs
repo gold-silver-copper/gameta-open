@@ -1,13 +1,15 @@
 //! The plucked lutes and the struck bars and bells as single-instance
 //! physical nodes.
 //!
-//! **Lutes** ([`dsp::Plucked`]: oud, kanun, tres, tambura): one persistent
-//! body and set of physical courses under one hand (matching
-//! [`super::nylon`]). **Hit:** a [`Plucked`]: a pitch and its [`Pluck`] (a
-//! note, a tremolo, muted, over the fingerboard, by the bridge, a rest
-//! stroke, an upstroke, a rasgueado; on a neck a slide or a hammer-on).
-//! Notes on the same course replace what was sounding there; chords struck
-//! on one frame strum across courses; a slide or hammer-on hands the nearest
+//! **Lutes** ([`dsp::Plucked`]: oud, kanun, tres, tambura, a nylon guitar):
+//! one persistent body and set of physical courses under one hand. **Hit:** a
+//! [`Plucked`]: a pitch and its [`Pluck`] (a note, a tremolo, muted, over the
+//! fingerboard, by the bridge, a rest stroke, an upstroke, a rasgueado; on a
+//! neck a slide or a hammer-on; on the guitar a golpe, the hand struck flat on
+//! its top: no string plucked, its pitch nothing).
+//! Notes on the same course replace what was sounding there (a steal,
+//! counted, as is a note past the song's pool: the hand lets the oldest go);
+//! chords struck on one frame strum across courses; a slide or hammer-on hands the nearest
 //! ringing course within a hand's reach to the new note with no new stroke.
 //! A lute with no neck refuses slides and hammer-ons when the song is built.
 //! A note rings until its `Off`, then the hand stops its course.
@@ -55,32 +57,44 @@ const HELD: u64 = u64::MAX / 4;
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct LutePreset {
     pub name: &'static str,
+    pub kind: Role,
     pub says: &'static str,
     pub lute: Lute,
 }
 
 pub const OUD: LutePreset = LutePreset {
     name: "oud",
+    kind: Role::Lead,
     says: "a fretless Arabic lute in paired strings: dark, dry, short",
     lute: Lute::OUD,
 };
 pub const KANUN: LutePreset = LutePreset {
     name: "kanun",
+    kind: Role::Lead,
     says: "a lap harp, three strings a note: bright and shimmering",
     lute: Lute::KANUN,
 };
 pub const TRES: LutePreset = LutePreset {
     name: "tres",
+    kind: Role::Lead,
     says: "a Cuban guitar in pairs, two of them octaves: bright",
     lute: Lute::TRES,
 };
 pub const TAMBURA: LutePreset = LutePreset {
     name: "tambura",
+    kind: Role::Lead,
     says: "a bright Balkan long-necked lute in pairs of steel",
     lute: Lute::TAMBURA,
 };
 
-pub const LUTE_PRESETS: &[LutePreset] = &[OUD, KANUN, TRES, TAMBURA];
+pub const NYLON: LutePreset = LutePreset {
+    name: "nylon guitar",
+    kind: Role::Chords,
+    says: "a Spanish guitar under the fingers: plucked, strummed, rasgueado, golpe",
+    lute: Lute::CLASSICAL,
+};
+
+pub const LUTE_PRESETS: &[LutePreset] = &[OUD, KANUN, TRES, TAMBURA, NYLON];
 
 impl LutePreset {
     pub fn named(name: &str) -> Option<&'static LutePreset> {
@@ -91,13 +105,14 @@ impl LutePreset {
         Group::Plucked
     }
 
-    pub fn kind(&self) -> Role {
-        Role::Lead
-    }
-
-    /// Whether it has a neck: a string to slide or hammer on.
-    fn necked(&self) -> bool {
-        !matches!(self.lute.neck(), Neck::Open(_))
+    /// Whether it can be played so: a slide and a hammer-on want a neck, and
+    /// a golpe the guitar's top.
+    fn takes(&self, pluck: Pluck) -> bool {
+        match pluck {
+            Pluck::Slide | Pluck::Hammer => !matches!(self.lute.neck(), Neck::Open(_)),
+            Pluck::Golpe => self.name == NYLON.name,
+            _ => true,
+        }
     }
 }
 
@@ -146,8 +161,7 @@ crate::song::kind!(Lutes {
     playable: |p| p.pitch.is_finite() && (0.0..=127.0).contains(&p.pitch),
     plays: |l, p| {
         let (lo, hi) = l.preset.lute.range();
-        let slides = matches!(p.pluck, Pluck::Slide | Pluck::Hammer);
-        (lo..=hi).contains(&p.pitch) && (l.preset.necked() || !slides)
+        (lo..=hi).contains(&p.pitch) && l.preset.takes(p.pluck)
     },
 });
 
@@ -163,11 +177,11 @@ impl Listed for Lutes {
             ("rest stroke", at(Pluck::Rest)),
             ("upstroke", at(Pluck::Up)),
             ("rasgueado", at(Pluck::Rasgueado)),
+            ("slide", at(Pluck::Slide)),
+            ("hammer", at(Pluck::Hammer)),
+            ("golpe", at(Pluck::Golpe)),
         ];
-        if self.preset.necked() {
-            hits.push(("slide", at(Pluck::Slide)));
-            hits.push(("hammer", at(Pluck::Hammer)));
-        }
+        hits.retain(|(_, h)| self.preset.takes(h.pluck));
         hits
     }
 
@@ -187,6 +201,9 @@ impl Listed for Lutes {
     /// whose open pitch lies at or under `hit.pitch`; on an open-string
     /// instrument (kanun), one course per pitch.
     fn string(&self, hit: &Plucked) -> Option<i32> {
+        if hit.pluck == Pluck::Golpe {
+            return None;
+        }
         if let Neck::Open(_) = self.preset.lute.neck() {
             return Some((hit.pitch * 100.0).round() as i32);
         }

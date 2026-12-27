@@ -1301,7 +1301,7 @@ fn a_classical_guitar_is_strung_and_built_as_one() {
 #[test]
 fn a_golpe_rings_the_guitars_body_modes() {
     let mut p = Plucked::new(R, Lute::CLASSICAL, 7);
-    p.knock(0.9, 1.0);
+    p.play(Pluck::Golpe, hz(57.0), 0.9, 1, None);
     let x = take((0.4 * R) as usize, || p.run());
     let at = |f: f32| amp_db(tone(&windowed(&x), R, f));
     let [air, top, ..] = Lute::CLASSICAL.body();

@@ -96,7 +96,7 @@
 //!   partials a note shares rings on under it. Strings are only run
 //!   while the bridge moves; nothing is allocated for it.
 //! - A rasgueado is four fingers flicked across the strings one after
-//!   the other, each a strum; a golpe ([`Plucked::knock`]) is the hand
+//!   the other, each a strum; a golpe ([`Pluck::Golpe`]) is the hand
 //!   on the top.
 //!
 //! Not in the model: the plectrum's noise on wound strings, the room.
@@ -448,6 +448,9 @@ pub enum Pluck {
     /// A rasgueado: four fingers flicked across the strings one after
     /// the other (e, a, m, i), each a strum, while the note is held.
     Rasgueado,
+    /// The hand struck flat on the top by the bridge: the body rings, no
+    /// string is plucked, and its pitch is nothing.
+    Golpe,
 }
 
 /// A note struck and not yet given its course.
@@ -753,19 +756,6 @@ impl Plucked {
         plucked
     }
 
-    /// A hand struck flat on the top by the bridge, `vel` 0..1, at `gain`
-    /// (a factor: its note's own level) (a golpe): the body rings, no
-    /// string is plucked.
-    pub fn knock(&mut self, vel: f32, gain: f32) {
-        if vel.is_finite() {
-            self.knocked += 4.0 * vel.clamp(0.0, 1.0) * level(gain);
-        }
-    }
-
-    pub fn lute(&self) -> &Lute {
-        &self.lute
-    }
-
     /// Every course that sounds or is about to be plucked: the note it
     /// is on or going to (MIDI), and the samples until the plectrum
     /// first meets it (none: it is not on its way).
@@ -809,6 +799,10 @@ impl Plucked {
         let vel = crate::unit(vel);
         // (With no force the plectrum moves nothing.)
         if vel <= 0.0 {
+            return;
+        }
+        if pluck == Pluck::Golpe {
+            self.knocked += 4.0 * vel * level(gain);
             return;
         }
         if let Some(slot) = self.struck.get_mut(self.waiting) {

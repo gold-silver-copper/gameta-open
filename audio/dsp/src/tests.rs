@@ -408,7 +408,7 @@ fn no_block_allocates_while_it_processes() {
                 None,
             );
         }
-        nylon.knock(0.8, 1.0);
+        nylon.play(Pluck::Golpe, 220.0, 0.8, 1, None);
         for (k, how) in [Stroke::Note, Stroke::Roll, Stroke::Dead, Stroke::Still]
             .into_iter()
             .enumerate()
