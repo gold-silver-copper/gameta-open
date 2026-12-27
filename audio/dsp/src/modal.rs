@@ -161,5 +161,9 @@ impl<const N: usize> Modal<N> {
         out as f32
     }
 }
-crate::restore_fields!([const N: usize] Modal<N> { rate, modes, bend });
-crate::restore_copy!(Mode);
+
+impl<const N: usize> crate::Restore for Modal<N> {
+    fn restore(&mut self, made: &Self) {
+        *self = *made;
+    }
+}
