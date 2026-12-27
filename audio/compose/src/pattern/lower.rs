@@ -1106,7 +1106,12 @@ fn staged(t: &Take, tapes: &Tapes) -> Result<(Song, Pair), Refused> {
     let mut s = SongBuilder::new(map(t.bpm)?);
     let sum = s.add(Utility::new());
     for (k, p) in t.players.iter().enumerate() {
-        let sound = play_voice(&mut s, p.as_ref(), tapes, &t.turned(k))?;
+        let mut sound = play_voice(&mut s, p.as_ref(), tapes, &t.turned(k))?;
+        if let Some((_, db)) = t.louder.iter().find(|l| l.0 == k) {
+            let down = s.add(Utility::new());
+            s.bind(down, Utility::GAIN, Curve::constant(-*db));
+            sound = s.chain(sound, down);
+        }
         s.wire(sound, sum.pair());
     }
     let out = chain(&mut s, sum.pair(), &t.chain);

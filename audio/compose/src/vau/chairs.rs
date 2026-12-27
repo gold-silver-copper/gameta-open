@@ -28,6 +28,10 @@ pub(super) struct Row {
     pub quick: bool,
     /// Whether it plays more notes than one at a time.
     pub many: bool,
+    /// Whether its kick is heard by its click.
+    pub clicks: bool,
+    /// How long its kick is (s), where its row says so.
+    pub kick: Option<f32>,
 }
 
 impl Row {
@@ -40,7 +44,8 @@ impl Row {
 /// new sound has to say.)
 fn heard(i: Instrument) -> (&'static str, bool, bool) {
     let s = match i {
-        Instrument::Kit(_) => return ("kits", true, true),
+        Instrument::Kit(k) if k.is_acoustic() => return ("kits", true, true),
+        Instrument::Kit(_) => return ("machines", true, true),
         Instrument::Gabber(_) => return ("kicks", true, false),
         Instrument::Noise(_) => return ("winds", true, false),
         Instrument::Deck => return ("decks", true, true),
@@ -99,6 +104,11 @@ pub(super) fn rows() -> &'static [Row] {
                     lasts: lasts.contains(row_of(i)) || name == "bowed-low",
                     quick,
                     many,
+                    clicks: matches!(i, Instrument::Kit(k) if k.clicks()),
+                    kick: match i {
+                        Instrument::Gabber(g) => Some(g.hold + g.decay),
+                        _ => None,
+                    },
                     name,
                 })
             })
@@ -116,25 +126,25 @@ pub(super) const CHAIRS: &[Chair] = &[
     ("bass", Some((36.0, 48.0)), |r| {
         r.quick && !r.is(&["gongs", "wobbles", "amps", "singers"])
     }),
-    // Under the bass: a low note that stands.
+    // Under the bass: a low note that stands, or an 808's long fall.
     ("sub", Some((30.0, 45.0)), |r| {
-        let low = r.role == Kind::Bass && r.lasts && r.is(&["808s", "synths"]);
-        low || r.name == "deep-bass"
+        let held = r.role == Kind::Bass && r.lasts && r.is(&["synths"]);
+        held || r.is(&["808s"]) || r.name == "deep-bass"
     }),
     // A mouth that opens and shuts.
     ("growl", None, |r| r.is(&["wobbles"])),
     // A riff through an amp.
     ("riff", None, |r| r.is(&["amps"])),
-    // A tune: at once, and an octave and a half around the middle.
-    ("lead", Some((60.0, 77.0)), |r| {
+    // A tune: at once, and an octave and more over the middle.
+    ("lead", Some((62.0, 76.0)), |r| {
         r.quick && r.role != Kind::Bass && !r.is(&["amps", "wobbles"])
     }),
     // A tune of long notes: they last, and may swell.
-    ("singer", Some((60.0, 74.0)), |r| {
+    ("singer", Some((62.0, 74.0)), |r| {
         r.lasts && r.role != Kind::Bass && !r.is(&["amps", "wobbles"])
     }),
     // Chords that stand.
-    ("pad", Some((48.0, 69.0)), |r| {
+    ("pad", Some((48.0, 64.0)), |r| {
         r.lasts && r.many && !r.is(&["amps", "guitars", "woods"])
     }),
     // Chords and figures that are struck.
@@ -145,12 +155,35 @@ pub(super) const CHAIRS: &[Chair] = &[
     ("bell", None, |r| {
         r.is(&["gongs", "bars"]) || r.name == "tubular-bells"
     }),
-    ("kit", None, |r| r.is(&["kits"]) && !one_piece(r)),
-    ("kick", None, |r| r.is(&["kits", "kicks"]) && !one_piece(r)),
-    ("clap", None, |r| r.is(&["kits"]) && r.name != "dull-hat"),
-    ("hats", None, |r| r.is(&["kits"]) && r.name != "low-clap"),
+    ("kit", None, |r| r.is(DRUMS) && !one_piece(r)),
+    // Somebody with sticks; one who walks, whose kick is no click; and one in the dark
+    // (its hats are brought down there: `BROUGHT`).
+    ("drummer", None, |r| r.is(&["kits"])),
+    ("marcher", None, |r| r.is(&["kits"]) && !r.clicks),
+    ("dark-kit", None, |r| {
+        r.is(DRUMS) && !one_piece(r) && !r.clicks
+    }),
+    ("kick", None, |r| {
+        r.is(DRUMS) && !one_piece(r) || r.is(&["kicks"])
+    }),
+    // A kick alone, driven until it is a tone.
+    ("gabber", None, |r| r.is(&["kicks"])),
+    // (A dull hat has the 808's clap.)
+    ("clap", None, |r| r.is(DRUMS)),
+    ("hats", None, |r| r.is(DRUMS) && r.name != "low-clap"),
     // A rise, a fall, a wind.
     ("riser", None, |r| r.is(&["winds"])),
+];
+
+/// Whoever has a kit's pieces.
+const DRUMS: &[&str] = &["kits", "machines"];
+
+/// What a chair asks of how they play in it: a word they have, and where it is, unless
+/// the book says it itself.
+const BROUGHT: &[(&str, &str, &str)] = &[
+    ("dark-kit", "hats-tune", "-4"),
+    ("dark-kit", "hammer", "0.65"),
+    ("dark-kit", "age", "0.5"),
 ];
 
 /// A machine that is one of its pieces.
@@ -242,7 +275,9 @@ pub(super) fn octaves_to(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) ->
 ///   `(reaching 43 69)`: the line's own lowest and highest note, in the place of the
 ///   chair's: only who has all of it as it is written, or `(reaching 43 69 -1 2)` in
 ///   the nearest octave from one down to two up (the book moves it: `octaves-to`);
-///   `(singers 1/6)`: real voices, in one song of six, and else in none.
+///   `(singers 1/6)`: real voices, in one song of six, and else in none;
+///   `(kicks-every 0.5)`: so many seconds from kick to kick, and a kick that sounds
+///   for two fifths of them is twice as likely.
 pub(super) fn whoever(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
     let Some((seat, said)) = x.split_first() else {
         return call.fault("(whoever chair ...)");
@@ -291,6 +326,11 @@ pub(super) fn whoever(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<
                     _ => return s.fault("(reaching least most) or (reaching least most -1 2)"),
                 };
             }
+            (Some("kicks-every"), Some([_, apart])) => {
+                let apart = ev.num(apart, here)?.to_f64() as f32;
+                let fills = |r: &&Row| r.kick.is_some_and(|k| k >= 0.4 * apart);
+                twice.extend(rows().iter().filter(fills).map(|r| &*r.name));
+            }
             (Some("singers"), Some([_, share])) => {
                 let share = ev.num(share, here)?.to_f64();
                 voices = ev.draw_as(&format!("singers in {call}")) < share;
@@ -299,7 +339,7 @@ pub(super) fn whoever(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<
             _ => {
                 return s.fault(
                     "(whoever chair (except who \"why\") (likelier who) (reaching least most) \
-                     (singers 1/6) (instrument (setting 1)))",
+                     (singers 1/6) (kicks-every 0.5) (instrument (setting 1)))",
                 );
             }
         }
@@ -324,7 +364,17 @@ pub(super) fn whoever(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<
     let so = pinned
         .into_iter()
         .find(|s| s.head() == Some(row.name.as_str()));
-    Ok(Value::Code(so.cloned().unwrap_or(plain)))
+    let so = so.cloned().unwrap_or(plain);
+    let mut said = so.list().map_or(vec![so.clone()], <[Node]>::to_vec);
+    for (_, word, at) in BROUGHT.iter().filter(|b| b.0 == chair.0) {
+        if !said.iter().any(|s| s.head() == Some(*word)) {
+            said.extend(super::read::read("chairs", &format!("({word} {at})"))?);
+        }
+    }
+    Ok(Value::Code(match said.len() {
+        1 => so,
+        _ => call.saying(Form::List(said.into())),
+    }))
 }
 
 /// `"why"`, or `(guess "why")`.

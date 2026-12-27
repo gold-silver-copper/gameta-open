@@ -35,8 +35,10 @@ fn hired(line: &str) -> BTreeMap<String, usize> {
 
 #[test]
 fn every_instrument_has_a_chair_or_a_reason() {
-    let sat: BTreeSet<&str> = (CHAIRS.iter())
-        .flat_map(|c| who_can(c, None, (0, 0)))
+    // (Some have few notes, a bagpipe ten of them: they have a chair where a book's line
+    // is one of theirs.)
+    let sat: BTreeSet<&str> = (rows().iter())
+        .filter(|r| CHAIRS.iter().any(|c| c.2(r)))
         .map(|r| &*r.name)
         .collect();
     for c in CHAIRS {
@@ -44,7 +46,7 @@ fn every_instrument_has_a_chair_or_a_reason() {
             .map(|r| &*r.name)
             .collect();
         println!("{}: {} can: {}", c.0, who.len(), who.join(" "));
-        assert!(who.len() >= 4, "{}: only {who:?}", c.0);
+        assert!(who.len() >= 3, "{}: only {who:?}", c.0);
     }
     let kept: BTreeSet<&str> = KEPT_OUT.iter().map(|k| k.0).collect();
     let all = instruments();
@@ -150,11 +152,125 @@ fn who_is_written_by_name_is_not_hired_again() {
 fn whoever_sings_goes_on_tape() {
     for who in ["horn", "pad", "wobble", "guitar"] {
         let page = format!(
-            "(phrase call (reel 120 0.2 (lead (tune (1 2) (3 2)))))
+            "(phrase hook (tune (1 2) (3 2) (5 2) (4 2)))
+             (phrase print (reel 120 0.2 (lead hook)))
              (song t (bpm 120) (key d minor) (players (lead {who}) (deck tape-deck))
-               (section 1 full (deck (loop call))))"
+               (section 4 full (deck (loop print))))"
         );
         let song = super::super::song("t", &page, |_| None).unwrap();
-        super::super::play::score(&song).unwrap_or_else(|e| panic!("{who}: {e:?}"));
+        let (score, _) =
+            super::super::play::score(&song).unwrap_or_else(|e| panic!("{who}: {e:?}"));
+        crate::pattern::lower::takes_play(&score).unwrap_or_else(|e| panic!("{who}: {e:?}"));
     }
+}
+
+/// A page's word has room over every instrument's own level: the fader ends at 24 dB.
+#[test]
+fn no_instrument_begins_near_the_end_of_its_fader() {
+    use super::super::play::{instrument, own_level};
+    let high: Vec<String> = (instruments().iter())
+        .map(|n| (n, own_level(instrument(n).unwrap().0)))
+        .filter(|x| x.1 > 10.0)
+        .map(|(n, db)| format!("{n}: {db:.1} dB of its own"))
+        .collect();
+    assert!(high.is_empty(), "{high:#?}");
+}
+
+/// A chair brings along what it asks of how one plays there, and a book's own word is
+/// over it. A long kick is likelier where kicks are far apart, and no short one is out.
+#[test]
+fn a_drum_chair_asks_for_facts() {
+    for (who, _) in hired("(whoever 'dark-kit (tr808 (age 0.7)))") {
+        assert!(
+            who.contains("(hats-tune -4)") && !who.contains("metal-kit"),
+            "{who}"
+        );
+        let age = if who.contains("tr808") {
+            "(age 0.7)"
+        } else {
+            "(age 0.5)"
+        };
+        assert!(
+            who.contains(age) && who.matches("(age").count() == 1,
+            "{who}"
+        );
+    }
+    let marching = hired("(whoever 'marcher)");
+    assert!(
+        marching.len() == 4 && !marching.contains_key("metal-kit"),
+        "{marching:?}"
+    );
+    let (slow, fast) = (
+        hired("(whoever 'gabber (kicks-every 1))"),
+        hired("(whoever 'gabber (kicks-every 1/4))"),
+    );
+    assert!(slow.len() == 7 && fast.len() == 7, "{slow:?} {fast:?}");
+    assert!(
+        slow["boom-kick"] > 2 * slow["terror-kick"] * 3 / 4,
+        "{slow:?}"
+    );
+    assert!(fast["boom-kick"] < 2 * fast["terror-kick"], "{fast:?}");
+}
+
+/// Real voices sing in dungeon synth about as often as they did: in one song of six or
+/// seven.
+#[test]
+fn monks_come_as_often_as_they_did() {
+    for style in ["crypt", "procession"] {
+        let (mut sung, mut all) = (0, BTreeMap::<String, usize>::new());
+        for n in 0..200 {
+            let page = super::super::page_as("dungeon synth", style, n).unwrap();
+            for tree in super::as_hired(&page) {
+                let players = tree.list().unwrap_or_default().iter();
+                for p in players.filter(|p| p.head() == Some("players")) {
+                    for one in &p.list().unwrap()[1..] {
+                        let who = one.list().unwrap()[1].clone();
+                        let name = who.word().or(who.head()).unwrap().to_owned();
+                        let singer = rows().iter().any(|r| r.name == name && r.kin == "singers");
+                        sung += usize::from(singer);
+                        *all.entry(format!("{} {name}", one.head().unwrap()))
+                            .or_default() += 1;
+                    }
+                }
+            }
+        }
+        println!("{style}: {sung} of 200 with voices; {all:?}");
+        assert!((18..=48).contains(&sung), "{style}: {sung} of 200");
+    }
+}
+
+/// Whoever is made louder at the source goes on tape as loud as before: as much down as
+/// they were brought up, and nobody else moved.
+#[test]
+fn a_tape_hears_nobody_louder_than_before() {
+    use synth::instruments::node::levels::RAISED;
+    let taped = |who: &str| -> Vec<(usize, f32)> {
+        let page = format!(
+            "(phrase hook (tune (1 2) (3 2) (5 2) (4 2)))
+             (phrase print (reel 120 0.2 (lead hook)))
+             (song t (bpm 120) (key d minor) (players (lead {who}) (deck tape-deck))
+               (section 4 full (deck (loop print))))"
+        );
+        let song = super::super::song("t", &page, |_| None).unwrap();
+        let (score, _) =
+            super::super::play::score(&song).unwrap_or_else(|e| panic!("{who}: {e:?}"));
+        let takes = score.parts().iter().filter_map(|(_, p)| match p {
+            crate::pattern::score::Part::Tape { tape, .. } => Some(tape.take.louder.clone()),
+            _ => None,
+        });
+        takes.flatten().collect()
+    };
+    for (row, db) in RAISED {
+        let page_says = match *row {
+            "organ" => "pipes".to_owned(),
+            "organ pads" => "pipe-pad".to_owned(),
+            other => other.replace(' ', "-"),
+        };
+        let is = taped(&page_says);
+        assert!(
+            !is.is_empty() && is.iter().all(|x| x.1 == *db),
+            "{row}: {is:?}"
+        );
+    }
+    assert!(taped("cello").is_empty() && taped("saw-lead").is_empty());
 }

@@ -542,7 +542,7 @@ impl Family for Eights {
     }
 
     fn lasts(&self) -> bool {
-        true
+        false
     }
 }
 

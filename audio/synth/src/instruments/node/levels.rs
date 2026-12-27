@@ -1,7 +1,9 @@
 //! Every catalogue row's own level on a strip (dB), authored so that the
 //! rows of a role sound about as loud as each other through the desk:
 //! measured once on each row's tour phrase and set to bring it to the same
-//! loudness ([`TARGET`]); the catalogue's law holds each role's spread.
+//! loudness ([`TARGET`]); the catalogue's law holds each role's spread. What a page
+//! can hire is made loud enough to need no more than 10 dB here: a fader ends at 24,
+//! and a page says its own level on top.
 
 /// The loudness every row's tour phrase is brought near (LUFS, through a
 /// strip and the master).
@@ -16,7 +18,7 @@ pub const LEVELS: &[(&str, f32)] = &[
     ("upright", -4.8),
     ("pluck", -2.8),
     ("strings", 4.7),
-    ("glass", 13.4),
+    ("glass", 1.4),
     ("sub", -6.4),
     ("subbass", -3.7),
     ("acid", -5.0),
@@ -31,7 +33,7 @@ pub const LEVELS: &[(&str, f32)] = &[
     ("reese bass", -0.9),
     ("square lead", -4.5),
     ("saw lead", -1.2),
-    ("harpsichord", 13.9),
+    ("harpsichord", 1.9),
     ("saw pluck", -0.1),
     ("clean keys", 6.9),
     ("supersaw lead", -1.9),
@@ -52,26 +54,26 @@ pub const LEVELS: &[(&str, f32)] = &[
     ("bansuri", 4.6),
     ("ney", 4.1),
     ("gaida", 3.6),
-    ("organ", 5.8),
-    ("organ pads", 14.8),
+    ("organ", -0.2),
+    ("organ pads", 2.8),
     ("organ pedal", 4.8),
     ("choir", 6.1),
-    ("choir pads", 17.6),
-    ("chant", 12.9),
+    ("choir pads", 5.6),
+    ("chant", 0.9),
     ("diva", 7.2),
     ("deejay", 6.3),
-    ("dark choir", 12.5),
-    ("dub vocal", 13.5),
+    ("dark choir", 0.5),
+    ("dub vocal", 1.5),
     ("howl", 6.4),
-    ("monks", 14.1),
-    ("witch voice", 12.1),
+    ("monks", 2.1),
+    ("witch voice", 0.1),
     ("chip pulse", -2.5),
     ("triangle bass", -0.1),
     ("oud", 8.4),
     ("kanun", 7.7),
     ("tres", 8.9),
-    ("tambura", 11.7),
-    ("nylon guitar", 21.5),
+    ("tambura", -0.3),
+    ("nylon guitar", 9.5),
     ("marimba", 4.8),
     ("vibes", 2.6),
     ("glockenspiel", -4.5),
@@ -92,7 +94,7 @@ pub const LEVELS: &[(&str, f32)] = &[
     ("tubular bells", 1.7),
     ("kora", 2.6),
     ("koto", 3.3),
-    ("clavinet", 14.5),
+    ("clavinet", 2.5),
     ("accordion", 0.8),
     ("master accordion", 4.3),
     ("bandoneon", 4.5),
@@ -101,7 +103,7 @@ pub const LEVELS: &[(&str, f32)] = &[
     ("theremin", -3.9),
     ("talkbox", -2.9),
     ("fm bass", -2.8),
-    ("tonewheels", 11.5),
+    ("tonewheels", -0.5),
     ("tumbao bass", -2.6),
     ("struck tanpura", 22.8),
     ("struck sitar", 19.3),
@@ -191,6 +193,32 @@ pub const LEVELS: &[(&str, f32)] = &[
     ("808", -3.4),
     ("909", -4.2),
 ];
+
+/// How much louder at the source some rows are than they were when tapes were first
+/// made with them (dB). A take turns them down by it, so that how hard its compressor
+/// grips is not up to how loud a row happens to be made.
+pub const RAISED: &[(&str, f32)] = &[
+    ("glass", 12.0),
+    ("harpsichord", 12.0),
+    ("clavinet", 12.0),
+    ("tonewheels", 12.0),
+    ("tambura", 12.0),
+    ("nylon guitar", 12.0),
+    ("organ", 6.0),
+    ("organ pads", 12.0),
+    ("choir pads", 12.0),
+    ("chant", 12.0),
+    ("dark choir", 12.0),
+    ("dub vocal", 12.0),
+    ("monks", 12.0),
+    ("witch voice", 12.0),
+];
+
+/// How much louder row `name` is made than it was (dB).
+pub fn raised(name: &str) -> f32 {
+    let row = RAISED.iter().find(|(n, _)| *n == name);
+    row.map_or(0.0, |(_, db)| *db)
+}
 
 /// Row `name`'s level, if it has one.
 pub fn of(name: &str) -> Option<f32> {

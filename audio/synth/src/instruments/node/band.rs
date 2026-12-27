@@ -451,7 +451,10 @@ impl Family for Band {
     }
 
     fn lasts(&self) -> bool {
-        self.preset.sound != BandSound::Pluck
+        !matches!(
+            self.preset.sound,
+            BandSound::Pluck | BandSound::Bass(BassKind::Picked)
+        )
     }
 }
 
