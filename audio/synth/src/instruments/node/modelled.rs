@@ -187,6 +187,226 @@ fn range(model: Model) -> (f32, f32) {
     }
 }
 
+/// What is drawn of a struck synth that is hired ([`super::sounds`]).
+pub const SOUNDS: super::sounds::Sounds = &[
+    (
+        "struck reese",
+        &[
+            super::sounds::Draw::Of(&[
+                ("its own", &[("bright", -0.40, 0.00), ("opens", 0.70, 1.20)]),
+                (
+                    "hollow",
+                    &[
+                        ("core", 2.00, 2.00),
+                        ("bright", -0.40, -0.10),
+                        ("spread", 0.30, 0.70),
+                    ],
+                ),
+                (
+                    "a pair of sines",
+                    &[("core", 3.00, 3.00), ("spread", 0.50, 1.20)],
+                ),
+                (
+                    "biting",
+                    &[
+                        ("bite", 0.40, 0.80),
+                        ("bright", -0.80, -0.40),
+                        ("opens", 1.50, 2.20),
+                        ("shuts", 0.40, 0.80),
+                    ],
+                ),
+                (
+                    "opening slowly",
+                    &[
+                        ("bright", -1.00, -0.70),
+                        ("opens", 2.00, 3.00),
+                        ("shuts", 3.00, 6.00),
+                    ],
+                ),
+                (
+                    "shut in",
+                    &[
+                        ("bright", -1.00, -0.80),
+                        ("opens", 0.20, 0.60),
+                        ("bite", -0.40, 0.00),
+                    ],
+                ),
+                (
+                    "wide apart",
+                    &[
+                        ("spread", 1.60, 2.00),
+                        ("bright", -0.10, 0.20),
+                        ("bite", -0.60, -0.20),
+                    ],
+                ),
+            ]),
+            super::sounds::Draw::Word("attack", -0.30, 0.40),
+        ],
+    ),
+    (
+        "struck acid",
+        &[
+            super::sounds::Draw::Of(&[
+                ("its own", &[("opens", 0.80, 1.10), ("bite", -0.20, 0.10)]),
+                (
+                    "hollow",
+                    &[
+                        ("core", 2.00, 2.00),
+                        ("opens", 0.60, 1.00),
+                        ("bite", -0.30, 0.10),
+                    ],
+                ),
+                (
+                    "wide open",
+                    &[
+                        ("opens", 1.60, 2.40),
+                        ("shuts", 2.00, 4.00),
+                        ("bite", -0.70, -0.30),
+                        ("bright", -0.50, -0.10),
+                    ],
+                ),
+                (
+                    "hardly opening",
+                    &[("opens", 0.10, 0.40), ("bright", -0.20, 0.20)],
+                ),
+                (
+                    "snapping",
+                    &[
+                        ("opens", 1.40, 2.00),
+                        ("shuts", 0.30, 0.60),
+                        ("bite", 0.10, 0.35),
+                    ],
+                ),
+                (
+                    "soft",
+                    &[
+                        ("bite", -1.00, -0.70),
+                        ("opens", 0.60, 1.00),
+                        ("bright", 0.20, 0.50),
+                    ],
+                ),
+            ]),
+            super::sounds::Draw::Word("release", 1.00, 3.00),
+        ],
+    ),
+    (
+        "stab",
+        &[
+            super::sounds::Draw::Of(&[
+                (
+                    "its own",
+                    &[("bright", -0.30, 0.10), ("release", 1.30, 2.00)],
+                ),
+                (
+                    "hollow",
+                    &[
+                        ("core", 2.00, 2.00),
+                        ("bright", -0.40, 0.00),
+                        ("release", 1.20, 2.00),
+                    ],
+                ),
+                (
+                    "a long one",
+                    &[
+                        ("release", 3.00, 5.00),
+                        ("shuts", 4.00, 8.00),
+                        ("bright", -0.60, -0.20),
+                    ],
+                ),
+                (
+                    "behind a door",
+                    &[("bright", -1.00, -0.80), ("release", 1.50, 2.50)],
+                ),
+                (
+                    "sharp",
+                    &[
+                        ("bite", 0.50, 0.90),
+                        ("opens", 1.20, 1.70),
+                        ("bright", -0.50, -0.20),
+                        ("release", 1.20, 1.80),
+                    ],
+                ),
+                (
+                    "of glass",
+                    &[
+                        ("core", 3.00, 3.00),
+                        ("spread", 0.30, 0.70),
+                        ("release", 2.00, 4.00),
+                    ],
+                ),
+                (
+                    "wide",
+                    &[
+                        ("spread", 1.50, 2.00),
+                        ("bright", 0.10, 0.40),
+                        ("bite", -0.60, -0.20),
+                        ("release", 1.30, 2.00),
+                    ],
+                ),
+            ]),
+            super::sounds::Draw::Word("attack", -0.50, -0.20),
+        ],
+    ),
+    (
+        "synth lead",
+        &[
+            super::sounds::Draw::Of(&[
+                (
+                    "its own",
+                    &[("bright", -0.40, 0.00), ("vibrato", 0.60, 1.10)],
+                ),
+                (
+                    "of saws",
+                    &[
+                        ("core", 1.00, 1.00),
+                        ("bright", -0.60, -0.20),
+                        ("vibrato", 0.50, 1.00),
+                    ],
+                ),
+                (
+                    "a whistled one",
+                    &[("core", 3.00, 3.00), ("vibrato", 0.50, 1.20)],
+                ),
+                (
+                    "still",
+                    &[
+                        ("vibrato", 0.00, 0.20),
+                        ("bright", -0.80, -0.50),
+                        ("bite", -0.50, -0.10),
+                    ],
+                ),
+                (
+                    "nasal",
+                    &[
+                        ("bite", 0.40, 0.80),
+                        ("bright", -0.80, -0.50),
+                        ("opens", 0.60, 1.00),
+                        ("vibrato", 0.40, 1.00),
+                    ],
+                ),
+                (
+                    "sobbing",
+                    &[
+                        ("vibrato", 1.40, 2.00),
+                        ("bright", -0.30, 0.00),
+                        ("opens", 0.10, 0.40),
+                    ],
+                ),
+                (
+                    "far off",
+                    &[
+                        ("bright", -1.00, -0.85),
+                        ("vibrato", 0.60, 1.20),
+                        ("opens", 0.00, 0.30),
+                    ],
+                ),
+            ]),
+            super::sounds::Draw::Word("attack", -0.50, 0.20),
+            super::sounds::Draw::Word("release", 1.00, 3.00),
+        ],
+    ),
+];
+
 crate::song::kind!(Modelled {
     hit: Sounded,
     ports: {

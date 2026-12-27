@@ -73,6 +73,128 @@ fn reaches(played: Played, tone: &Tone) -> bool {
     (lo..=hi).contains(&tone.pitch)
 }
 
+/// What is drawn of the talkbox and the theremin that are hired ([`super::sounds`]).
+pub const SOUNDS: super::sounds::Sounds = &[
+    (
+        "talkbox",
+        &[
+            super::sounds::Draw::Of(&[
+                (
+                    "ah",
+                    &[
+                        ("says", 1.00, 1.00),
+                        ("mouth-size", -0.30, 0.20),
+                        ("bright", -0.40, 0.00),
+                    ],
+                ),
+                (
+                    "oh, a big one",
+                    &[
+                        ("says", 3.00, 3.00),
+                        ("mouth-size", -1.00, -0.60),
+                        ("bright", -0.30, 0.10),
+                    ],
+                ),
+                (
+                    "ee, softly",
+                    &[
+                        ("says", 4.00, 4.00),
+                        ("mouth-size", -0.60, -0.20),
+                        ("bite", -0.70, -0.30),
+                        ("bright", -0.60, -0.30),
+                    ],
+                ),
+                (
+                    "a small mouth",
+                    &[
+                        ("says", 5.00, 5.00),
+                        ("mouth-size", 0.30, 0.70),
+                        ("bright", -0.50, -0.20),
+                    ],
+                ),
+                (
+                    "hollow",
+                    &[
+                        ("core", 2.00, 2.00),
+                        ("says", 2.00, 2.00),
+                        ("mouth-size", -0.50, 0.00),
+                        ("bright", -0.40, 0.00),
+                    ],
+                ),
+                (
+                    "slow to open",
+                    &[
+                        ("mouth-speed", 0.12, 0.25),
+                        ("says", 1.00, 1.00),
+                        ("bite", -0.40, 0.00),
+                        ("bright", -0.30, 0.10),
+                    ],
+                ),
+                (
+                    "a pure one",
+                    &[
+                        ("core", 3.00, 3.00),
+                        ("says", 3.00, 3.00),
+                        ("bite", -0.60, -0.20),
+                    ],
+                ),
+            ]),
+            super::sounds::Draw::Word("release", 0.80, 2.00),
+        ],
+    ),
+    (
+        "theremin",
+        &[
+            super::sounds::Draw::Of(&[
+                ("its own", &[("reedy", 0.80, 1.40), ("vibrato", 0.70, 1.10)]),
+                (
+                    "pure",
+                    &[
+                        ("reedy", 0.00, 0.10),
+                        ("vibrato", 0.30, 0.80),
+                        ("hand", 1.50, 3.00),
+                    ],
+                ),
+                (
+                    "reedy",
+                    &[
+                        ("reedy", 6.00, 8.00),
+                        ("vibrato", 0.60, 1.00),
+                        ("bright", -0.30, 0.20),
+                    ],
+                ),
+                (
+                    "trembling",
+                    &[
+                        ("tremolo", 0.40, 0.80),
+                        ("vibrato", 0.00, 0.30),
+                        ("reedy", 2.50, 4.00),
+                    ],
+                ),
+                (
+                    "a slow hand",
+                    &[
+                        ("hand", 4.00, 8.00),
+                        ("vibrato", 1.20, 1.80),
+                        ("vibrato-speed", 0.60, 0.85),
+                        ("reedy", 1.50, 2.50),
+                    ],
+                ),
+                (
+                    "a hoarse one",
+                    &[
+                        ("reedy", 4.50, 6.00),
+                        ("bright", 0.60, 1.00),
+                        ("vibrato", 0.30, 0.70),
+                    ],
+                ),
+            ]),
+            super::sounds::Draw::Word("attack", -0.60, 0.20),
+            super::sounds::Draw::Word("release", 0.80, 1.80),
+        ],
+    ),
+];
+
 crate::song::kind!(Hands {
     hit: Tone,
     ports: {

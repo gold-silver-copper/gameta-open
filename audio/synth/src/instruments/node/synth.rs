@@ -245,6 +245,146 @@ synth_kind!(AcidSynth, Acid, ACID_PRESETS, Acid, "The 303's acid line: a row of 
     DRIVE: Db = Block(-12.0, 18.0, 0.0) [Drive] as "drive",
 });
 
+/// What is drawn of a synth that is hired ([`super::sounds`]).
+pub const SOUNDS: super::sounds::Sounds = &[
+    (
+        "pluck",
+        &[
+            super::sounds::Draw::Of(&[
+                ("its own", &[("rough", -0.30, 0.10)]),
+                (
+                    "wooden",
+                    &[("rough", -1.00, -0.70), ("bright", -0.60, -0.20)],
+                ),
+                (
+                    "of metal",
+                    &[("overtones", 2.00, 2.00), ("rough", -0.30, 0.00)],
+                ),
+                (
+                    "a fifth under it",
+                    &[("overtones", 0.50, 0.50), ("rough", -0.20, 0.30)],
+                ),
+                ("hard", &[("rough", 0.30, 0.60), ("release", 0.80, 1.20)]),
+                (
+                    "high and thin",
+                    &[("overtones", 3.00, 3.00), ("rough", -0.60, -0.30)],
+                ),
+            ]),
+            super::sounds::Draw::Word("attack", -0.40, 0.20),
+        ],
+    ),
+    (
+        "strings",
+        &[
+            super::sounds::Draw::Of(&[
+                ("its own", &[("morph", -0.05, 0.10), ("top", 0.80, 1.20)]),
+                ("under cloth", &[("top", 0.25, 0.40), ("bite", -0.40, 0.00)]),
+                (
+                    "higher in its waves",
+                    &[("morph", 0.35, 0.60), ("top", 0.60, 0.90)],
+                ),
+                ("ringing", &[("bite", 0.40, 0.70), ("top", 0.35, 0.55)]),
+                (
+                    "a still pair",
+                    &[
+                        ("vibrato", 0.00, 0.20),
+                        ("spread", 0.10, 0.40),
+                        ("morph", 0.15, 0.30),
+                        ("top", 0.50, 0.80),
+                    ],
+                ),
+                (
+                    "open and wide",
+                    &[
+                        ("spread", 1.50, 2.00),
+                        ("top", 1.60, 2.40),
+                        ("morph", -0.15, 0.00),
+                    ],
+                ),
+            ]),
+            super::sounds::Draw::Word("attack", -0.30, 0.30),
+            super::sounds::Draw::Word("release", 0.80, 1.60),
+        ],
+    ),
+    (
+        "glass",
+        &[
+            super::sounds::Draw::Of(&[
+                (
+                    "its own, darker",
+                    &[("top", 0.12, 0.20), ("morph", -0.10, 0.10)],
+                ),
+                (
+                    "deep under",
+                    &[("top", 0.06, 0.09), ("morph", -0.30, -0.10)],
+                ),
+                (
+                    "softer in its waves",
+                    &[("morph", -0.70, -0.50), ("top", 0.15, 0.30)],
+                ),
+                ("ringing", &[("bite", 0.40, 0.70), ("top", 0.08, 0.13)]),
+                (
+                    "one alone",
+                    &[
+                        ("spread", 0.00, 0.10),
+                        ("morph", 0.10, 0.20),
+                        ("top", 0.10, 0.16),
+                        ("bite", -0.60, -0.30),
+                    ],
+                ),
+                (
+                    "half shut",
+                    &[
+                        ("morph", -0.45, -0.30),
+                        ("top", 0.08, 0.14),
+                        ("bite", 0.00, 0.30),
+                    ],
+                ),
+            ]),
+            super::sounds::Draw::Word("attack", -0.80, 0.00),
+            super::sounds::Draw::Word("release", 0.80, 1.60),
+        ],
+    ),
+    (
+        "acid",
+        &[
+            super::sounds::Draw::Of(&[
+                ("its own", &[("top", 0.70, 1.10), ("opens", 0.80, 1.20)]),
+                (
+                    "wide open",
+                    &[
+                        ("opens", 3.00, 4.00),
+                        ("top", 0.50, 0.80),
+                        ("bite", -0.30, -0.10),
+                    ],
+                ),
+                (
+                    "driven",
+                    &[
+                        ("drive", 9.00, 15.00),
+                        ("top", 0.50, 0.80),
+                        ("bite", -0.20, 0.00),
+                    ],
+                ),
+                ("shut", &[("top", 0.20, 0.35), ("opens", 0.50, 1.50)]),
+                (
+                    "without its bite",
+                    &[("bite", -1.00, -0.70), ("top", 0.80, 1.40)],
+                ),
+                (
+                    "clean and high",
+                    &[
+                        ("drive", -12.00, -7.00),
+                        ("top", 1.30, 1.90),
+                        ("bite", -0.30, -0.10),
+                    ],
+                ),
+            ]),
+            super::sounds::Draw::Word("release", 0.80, 3.00),
+        ],
+    ),
+];
+
 /// What a voice sounds now.
 #[derive(Clone, Copy, Debug)]
 #[allow(clippy::large_enum_variant)]
