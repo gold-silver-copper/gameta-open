@@ -11,7 +11,9 @@ use super::tape::{self, Read};
 use super::ways;
 use crate::pattern::time::Q;
 use crate::pattern::tower::Scale;
+use std::collections::HashMap;
 use std::rc::Rc;
+use std::sync::OnceLock;
 use synth::instruments::node::{Drum, sounds::Line};
 
 pub type Prim = fn(&mut Eval, &Node, &[Node], &Here) -> R<Value>;
@@ -456,7 +458,11 @@ const PRIMS: &[(&str, Prim)] = &[
 ];
 
 pub fn named(w: &str) -> Option<Prim> {
-    PRIMS.iter().find(|(n, _)| *n == w).map(|(_, p)| *p)
+    static NAMED: OnceLock<HashMap<&str, Prim>> = OnceLock::new();
+    NAMED
+        .get_or_init(|| PRIMS.iter().copied().collect())
+        .get(w)
+        .copied()
 }
 
 pub fn words() -> impl Iterator<Item = &'static str> {
@@ -744,12 +750,12 @@ fn step(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
     let Value::Code(code) = ev.eval(code, here)? else {
         return code.fault("a step is to an expression");
     };
-    let said = ev.said.last().cloned().unwrap_or_default();
-    ev.said.push(code.to_string());
+    ev.said.push(code.clone());
     let v = ev.eval(&code, &there);
     ev.said.pop();
     match v? {
         Value::Music(mut m) => {
+            let said = ev.said.last().map_or_else(String::new, Node::to_string);
             let told = ev.wrote(&said, &code.to_string(), Q::ZERO, m.len.0, &there);
             Rc::make_mut(&mut m).told.splice(0..0, told);
             Ok(Value::Music(m))
@@ -1700,18 +1706,20 @@ fn part_of(
 fn nth(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
     let [l, k] = operands(call, x, "(nth list k)")?;
     let k = ev.whole(k, here)? - 1;
-    let all: Vec<Value> = match ev.eval(l, here)? {
-        Value::List(l) => l.to_vec(),
-        Value::Code(c) => (c.list().unwrap_or_default().iter().skip(1))
-            .map(|n| Value::Code(n.clone()))
-            .collect(),
+    // (One part is copied, never the list: books go through long ones by it.)
+    let at = |many: usize| match many {
+        0 => l.fault("an empty list has no parts"),
+        _ => Ok(k.rem_euclid(many as i64) as usize),
+    };
+    let part = match ev.eval(l, here)? {
+        Value::List(all) => all.get(at(all.len())?).cloned(),
+        Value::Code(c) => {
+            let parts = c.list().and_then(|l| l.get(1..)).unwrap_or_default();
+            parts.get(at(parts.len())?).cloned().map(Value::Code)
+        }
         other => return l.fault(format!("{l} is {}, not a list", other.kind())),
     };
-    if all.is_empty() {
-        return l.fault("an empty list has no parts");
-    }
-    let i = k.rem_euclid(all.len() as i64) as usize;
-    Ok(all.get(i).cloned().unwrap_or(Value::Nothing))
+    Ok(part.unwrap_or(Value::Nothing))
 }
 
 fn count(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
