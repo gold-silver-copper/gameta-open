@@ -90,7 +90,8 @@
 ; the guitars do before a line, or over it, the drums do. (`twin` is named with
 ; them: after a breakdown the two guitars have the riff between them.)
 ; What a scene's riff has come to is heard first, and may be heard in its last
-; bar alone: out of a loud one only a beat is taken from it. The riff is said whole
+; bar alone: out of a loud one only a beat is taken from it, and nothing where it
+; goes on softly, whose own end may be taken. The riff is said whole
 ; the first time it is said, so nobody stops then. It is early for half a bar at
 ; the least: three even strokes on a last beat are any countdown. Where it has gone
 ; on softly nobody swells in; and where the sub goes on, the bass does.
@@ -110,7 +111,7 @@
   (r peak peak (w (stop-short 1/2 lead)) (w (stop-short 1 lead)) (w (leaves-early 4 bass sub)) (w (swells 4 held keys)) (w (leans 2 2 held)))
   (r any peak (w (leaves-early 4 sub)) (w (stop-short 1 lead)) (w (swells 4 drums guitars twin bass sub)) (w (closing-in 4 drums guitars twin bass sub)) (w (already 2 drums guitars twin bass sub)) (w (upbeat 2 lead) (already 2 drums guitars twin bass sub)) (w (stop-short 2 lead)) (w (leans 2 2 held)) (w (goes-ahead 2 drums guitars twin bass sub)))
   (r any air (w (lands 4 drums guitars twin)) (w (stays-on 2 drums guitars twin)) (w (leaves-early 4 bass sub) (lands 4 drums guitars twin)) (w (stop-short 1 lead)) (w (stop-short 1/2 lead) (lands 8 drums guitars twin)) (w (swells 4 held keys) (lands 4 drums guitars twin)) (w (upbeat 2 lead)))
-  (r any any (w (lands 4 drums guitars twin bass sub)) (w (leaves-early 4 bass sub) (lands 4 drums)) (w (stop-short 1/2 lead)) (w (swells 4 held keys) (lands 4 drums guitars twin bass sub)) (w (stop-short 1 lead)) (w (hinge 2 lead)) (w (stays-on 2 drums guitars twin)))))
+  (r any any (w (lands 4 drums guitars twin bass sub)) (w (leaves-early 4 bass sub) (lands 4 drums)) (w (swells 4 held keys) (lands 4 drums guitars twin bass sub)) (w (hinge 2 lead)) (w (stays-on 2 drums guitars twin)) (w (already 4 keys)))))
 ; How it is left: the riff once more, its end turned to where the song is at
 ; home, and one blow there.
 ; (Or by nobody but who sings: `motif-is` is the tune of the song that asks.)
