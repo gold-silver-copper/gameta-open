@@ -380,6 +380,32 @@ const NO_TUBE: Tube = Tube {
     buzz: (0.0, 1.0),
 };
 
+/// What most of them have not: anything under or behind the bars, a second
+/// instrument beside the first, a damper, an octave. (The rest is each one's
+/// own to say.)
+const PLAIN: Idiophone = Idiophone {
+    modes: Modes::Shell {
+        partials: &[],
+        scale: 1.0,
+        moves: Moves::Plate,
+    },
+    mallet: Mallet {
+        mass: (0.0, 0.0),
+        contact: (0.0, 0.0),
+        power: 1.5,
+        loss: 0.0,
+    },
+    tube: None,
+    sheet: None,
+    pair: 0.0,
+    mass: (1.0, 0.0),
+    range: (0.0, 0.0),
+    stops: false,
+    damped: 0.0,
+    gain: (0.0, 0.0),
+    octave: 0.0,
+};
+
 impl Idiophone {
     /// A concert marimba: rosewood bars arched to 1 : 4 : 10, a tube
     /// under each, yarn mallets. C2 to C7.
@@ -404,14 +430,11 @@ impl Idiophone {
             heard: 25.3,
             ..NO_TUBE
         }),
-        sheet: None,
-        pair: 0.0,
         mass: (0.15, -0.6),
         range: (36.0, 96.0),
-        stops: false,
         damped: 0.09,
         gain: (0.0508, -0.33),
-        octave: 0.0,
+        ..PLAIN
     };
 
     /// A vibraphone: aluminium bars arched to 1 : 4 : 10, tubes with
@@ -438,14 +461,12 @@ impl Idiophone {
             motor: 2.5,
             ..NO_TUBE
         }),
-        sheet: None,
-        pair: 0.0,
         mass: (0.25, -0.5),
         range: (53.0, 89.0),
         stops: true,
         damped: 0.12,
         gain: (0.0605, -0.45),
-        octave: 0.0,
+        ..PLAIN
     };
 
     /// A glockenspiel: plain steel bars (1 : 2.756 : 5.404), small
@@ -465,15 +486,11 @@ impl Idiophone {
             power: 1.5,
             loss: 0.0,
         },
-        tube: None,
-        sheet: None,
-        pair: 0.0,
         mass: (0.25, -0.5),
         range: (79.0, 108.0),
-        stops: false,
         damped: 0.08,
         gain: (0.36, -0.13),
-        octave: 0.0,
+        ..PLAIN
     };
 
     /// A balafon: wooden bars a little arched, a gourd under each with
@@ -500,14 +517,11 @@ impl Idiophone {
             motor: 0.0,
             buzz: (2.5, 0.25),
         }),
-        sheet: None,
-        pair: 0.0,
         mass: (0.12, -0.6),
         range: (41.0, 84.0),
-        stops: false,
         damped: 0.07,
         gain: (0.218, -0.66),
-        octave: 0.0,
+        ..PLAIN
     };
 
     /// A saron: bronze slabs over a trough, a wooden hammer, each note
@@ -528,15 +542,13 @@ impl Idiophone {
             power: 1.5,
             loss: 0.0,
         },
-        tube: None,
-        sheet: None,
         pair: 5.0,
         mass: (1.0, -0.4),
         range: (60.0, 96.0),
         stops: true,
         damped: 0.1,
         gain: (0.157, 0.0),
-        octave: 0.0,
+        ..PLAIN
     };
 
     /// A bonang: small bronze kettles on cords, a cord-wound stick;
@@ -553,15 +565,12 @@ impl Idiophone {
             power: 2.0,
             loss: 0.0,
         },
-        tube: None,
-        sheet: None,
         pair: 4.0,
         mass: (2.0, -1.0),
         range: (60.0, 84.0),
-        stops: false,
         damped: 0.1,
         gain: (1.063, -0.7),
-        octave: 0.0,
+        ..PLAIN
     };
 
     /// A kenong: big bronze kettles, a padded stick. C4 to C5.
@@ -577,15 +586,11 @@ impl Idiophone {
             power: 2.2,
             loss: 0.0,
         },
-        tube: None,
-        sheet: None,
-        pair: 0.0,
         mass: (4.0, -1.0),
         range: (57.0, 76.0),
-        stops: false,
         damped: 0.12,
         gain: (1.386, -0.78),
-        octave: 0.0,
+        ..PLAIN
     };
 
     /// A kempul: hanging bossed gongs, a padded beater. C3 to C4.
@@ -601,15 +606,11 @@ impl Idiophone {
             power: 2.5,
             loss: 0.0,
         },
-        tube: None,
-        sheet: None,
-        pair: 0.0,
         mass: (3.0, -1.5),
         range: (45.0, 64.0),
-        stops: false,
         damped: 0.15,
         gain: (0.668, -1.3),
-        octave: 0.0,
+        ..PLAIN
     };
 
     /// The great gong: a heavy bossed gong, its low pair beating, a
@@ -626,7 +627,6 @@ impl Idiophone {
             power: 2.5,
             loss: 0.0,
         },
-        tube: None,
         sheet: Some(Sheet {
             cubic: 2.5e5,
             modes: 0,
@@ -634,13 +634,11 @@ impl Idiophone {
             ring: 0.0,
             feed: 0.0,
         }),
-        pair: 0.0,
         mass: (1.5, -1.5),
         range: (28.0, 48.0),
-        stops: false,
         damped: 0.3,
         gain: (0.4, -0.6),
-        octave: 0.0,
+        ..PLAIN
     };
 
     /// A tam-tam: a big flat gong with no boss and no one pitch, a
@@ -659,7 +657,6 @@ impl Idiophone {
             power: 2.5,
             loss: 0.0,
         },
-        tube: None,
         sheet: Some(Sheet {
             cubic: 2.5e5,
             modes: 72,
@@ -667,13 +664,11 @@ impl Idiophone {
             ring: 5.0,
             feed: 5000.0,
         }),
-        pair: 0.0,
         mass: (1.0, -1.5),
         range: (24.0, 36.0),
-        stops: false,
         damped: 0.4,
         gain: (0.153, -0.65),
-        octave: 0.0,
+        ..PLAIN
     };
 
     /// Cast bells, one a note, each with its clapper: a great
@@ -696,15 +691,11 @@ impl Idiophone {
             power: 4.5,
             loss: 0.0,
         },
-        tube: None,
-        sheet: None,
-        pair: 0.0,
         mass: (600.0, -3.0),
         range: (36.0, 108.0),
-        stops: false,
         damped: 0.25,
         gain: (0.81, -0.06),
-        octave: 0.0,
+        ..PLAIN
     };
 
     /// The same bells ([`Idiophone::BELL`]) struck from outside with a heavy
@@ -737,15 +728,11 @@ impl Idiophone {
             power: 2.0,
             loss: 0.0,
         },
-        tube: None,
-        sheet: None,
-        pair: 0.0,
         mass: (300.0, -3.0),
         range: (36.0, 67.0),
-        stops: false,
         damped: 0.3,
         gain: (0.806, -0.1),
-        octave: 0.0,
+        ..PLAIN
     };
 
     /// A singing bowl struck on its rim with a padded stick. C3 to C6.
@@ -761,15 +748,11 @@ impl Idiophone {
             power: 2.2,
             loss: 0.0,
         },
-        tube: None,
-        sheet: None,
-        pair: 0.0,
         mass: (0.6, -1.5),
         range: (48.0, 84.0),
-        stops: false,
         damped: 0.2,
         gain: (0.36, -1.29),
-        octave: 0.0,
+        ..PLAIN
     };
 
     /// A music box: a steel comb whose teeth ([`TOOTH`]) are plucked by
@@ -786,15 +769,12 @@ impl Idiophone {
             power: 1.5,
             loss: 0.0,
         },
-        tube: None,
-        sheet: None,
-        pair: 0.0,
         mass: (0.02, -0.5),
         range: (60.0, 108.0),
-        stops: false,
         damped: 0.1,
         gain: (0.5, -0.2),
         octave: 0.1,
+        ..PLAIN
     };
 
     /// The lowest and the highest note it has a bar for (MIDI).

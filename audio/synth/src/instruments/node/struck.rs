@@ -97,10 +97,6 @@ pub const NYLON: LutePreset = LutePreset {
 pub const LUTE_PRESETS: &[LutePreset] = &[OUD, KANUN, TRES, TAMBURA, NYLON];
 
 impl LutePreset {
-    pub fn named(name: &str) -> Option<&'static LutePreset> {
-        LUTE_PRESETS.iter().find(|p| p.name == name)
-    }
-
     pub fn family(&self) -> Group {
         Group::Plucked
     }
@@ -136,10 +132,6 @@ impl Lutes {
             preset,
             seed: 0x1_07E,
         }
-    }
-
-    pub fn named(name: &str) -> Option<Lutes> {
-        LutePreset::named(name).map(|p| Lutes::new(*p))
     }
 }
 
@@ -481,10 +473,6 @@ impl StruckPreset {
             _ => true,
         }
     }
-
-    pub fn named(name: &str) -> Option<&'static StruckPreset> {
-        STRUCK_PRESETS.iter().find(|p| p.name == name)
-    }
 }
 
 /// A note of a struck row: a pitch (MIDI) and its stroke.
@@ -507,10 +495,6 @@ impl Bars {
             preset,
             seed: 0xBA25,
         }
-    }
-
-    pub fn named(name: &str) -> Option<Bars> {
-        StruckPreset::named(name).map(|p| Bars::new(*p))
     }
 }
 
