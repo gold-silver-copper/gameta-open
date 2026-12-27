@@ -923,6 +923,50 @@ fn a_sound_can_become_a_kind_of_its_instrument() {
     assert!(said.contains("has no kind `nonsense`: there are"), "{said}");
 }
 
+/// How loud the page has a player's sound and what a kind is trimmed by are two
+/// things: whatever kind it becomes, the page's level is still there, and there is
+/// one trim, the new kind's. (So a row trims all of its kinds or none.)
+#[test]
+fn a_kinds_trim_leaves_the_pages_level() {
+    let mut asked = 0;
+    for (row, draws) in all() {
+        let kinds = draws.iter().flat_map(|d| match d {
+            Draw::Of(all) => all.iter(),
+            Draw::Word(..) => [].iter(),
+        });
+        let trim = |line: &[(&str, f32, f32)]| line.iter().find(|l| l.0 == "trim").map(|l| l.1);
+        let kinds: Vec<_> = kinds.map(|k| (k.0, trim(k.1))).collect();
+        if kinds.iter().all(|k| k.1.is_none()) {
+            continue;
+        }
+        for (kind, trim) in kinds {
+            let trim = trim.unwrap_or_else(|| panic!("{row}, {kind} has no trim"));
+            let page = format!(
+                "(phrase own ({} (level -4) (trim 5.5)))
+                 (song t (bpm 120) (key d minor) (players (v own)) (section 1 full (v (tune (1 4))))
+                   (rewrite own (turned-into {})) (section 1 full (v (tune (1 4)))))",
+                row.replace(' ', "-"),
+                kind.replace(',', "").replace(' ', "-")
+            );
+            let p = piece_of("test", 0, page).unwrap_or_else(|e| panic!("{row}, {kind}: {e}"));
+            let text = &p.versions.last().unwrap().text;
+            let said = |word: &str| -> Vec<f32> {
+                let all = text.split(&format!("({word} ")).skip(1);
+                all.map(|t| t.split(')').next().unwrap().parse().unwrap())
+                    .collect()
+            };
+            assert_eq!(said("level"), [-4.0], "{row}, {kind}: {text}");
+            let trims = said("trim");
+            assert!(
+                trims.len() == 1 && (trims[0] - trim).abs() < 0.01,
+                "{row}, {kind}: {text}"
+            );
+            asked += 1;
+        }
+    }
+    assert!(asked > 60, "{asked}");
+}
+
 /// Who is hit by something is hit as hard as it strikes, from a tape as from a
 /// hand; and a soft stroke lets go of nothing that a hard one still holds.
 #[test]
