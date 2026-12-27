@@ -21,7 +21,7 @@ frames, true by measurement. Free-running clocks (a reverb's wander, a
 chorus's sweep) are functions of the absolute frame `clock` gives. `Driven`
 runs a part over a slice of any length with each parameter a constant (a
 comparison a call, then a bare loop) or one value a frame. Parts combine:
-`Stereo`, `Series`, `WetDry` (the dry path delayed by the part's latency),
+`Stereo`, `Series`,
 `Oversampled` (the one resampler, a stated decimation phase, 48 whole frames
 of latency), their parameter tables joined. There is one delay ring (`Ring`,
 mirrored so every window is one slice) with one fractional reader (four-point
@@ -36,7 +36,7 @@ Lagrange, the one cubic, which the reader of recorded sound shares), and one res
 | `ring` | `Ring` | The one delay ring: mirrored, so every window is one slice; written ahead and into the past for waveguides; the one fractional reader |
 | `read` | `cubic`, `Sinc` | The one reader of recorded sound: a channel read between its frames by the one cubic, or by a Kaiser-windowed sinc (32 taps) whose cut-off falls with the speed it is read at (up to 8×), so a tape sped up does not fold its top back; both exact on the frames |
 | `resample` | `Resampler` | The one resampler: N times up and back down through one Kaiser-windowed sinc, 48 whole frames, decimation phase 0 |
-| `combine` | `Stereo`, `Series`, `WetDry`, `Oversampled`, `Identity`, `Late` | Parts made of parts, their tables joined and their latencies added |
+| `combine` | `Stereo`, `Series`, `Oversampled`, `Identity`, `Late` | Parts made of parts, their tables joined and their latencies added |
 | `filter` | `Biquad` (every RBJ response and a Linkwitz-Riley all-pass, by `Mode`; `gain_at`; a bell is a parametric EQ band), `KWeighting`, `OnePole`, `Svf` (`SvfMode`; `outputs` gives every mode), `Ladder`, `DiodeLadder`, `Acid` | RBJ biquads in double precision; a state-variable filter and the zero-delay-feedback transistor and TB-303 diode ladders whose cutoff and resonance move every sample; the 303's accent and slide |
 | `smooth` | `Smoother`, `coef`, `lerp` | Parameter glides that never click |
 | `delay` | `Echo` | A stereo echo: smoothed time, a high- and low-passed feedback path, repeats kept on their side or bounced between them |
