@@ -73,6 +73,102 @@ fn guitar_playing(guitar: crate::instruments::node::Guitar, picks: &[(i64, i64, 
     side(&play(&s.build().unwrap(), frames), 0, frames)
 }
 
+/// What a listener said of 29 guitars, eight seconds each, as two numbers of a
+/// riff's or a lead's left side: how far its mud (140 to 340 Hz) is over its
+/// body (340 to 800), which he called wool from 8 dB on and wanted at 5.7 and
+/// under; and how much of it is bite (2.2 to 3.6 kHz), a squeak at -5 to -6 dB
+/// of the whole, the best lead of all at -12.
+fn wool_and_squeak(patch: dsp::GuitarPatch, lead: bool, words: &[(&str, f32)]) -> (f32, f32) {
+    let riff: &[(i64, i64, &[f32])] = if lead {
+        &[(0, 4, &[64.0]), (4, 4, &[67.0]), (8, 8, &[71.0]), (16, 2, &[69.0]), (18, 2, &[67.0]), (20, 4, &[66.0]), (24, 6, &[59.0]), (32, 12, &[76.0]), (46, 2, &[74.0]), (48, 4, &[71.0]), (52, 12, &[67.0])]
+    } else {
+        &[(0, 1, &[30.0]), (2, 1, &[30.0]), (3, 1, &[30.0]), (4, 4, &[30.0, 37.0]), (8, 1, &[31.0]), (10, 1, &[30.0]), (12, 4, &[33.0, 40.0, 45.0]), (16, 1, &[30.0]), (17, 1, &[30.0]), (18, 1, &[30.0]), (20, 10, &[36.0, 43.0, 48.0]), (32, 1, &[30.0]), (34, 1, &[30.0]), (36, 1, &[42.0]), (38, 8, &[30.0, 37.0]), (48, 1, &[30.0]), (50, 1, &[30.0]), (51, 1, &[30.0]), (52, 12, &[30.0, 37.0, 42.0])]
+    };
+    let patch = dsp::GuitarPatch { double: 0.0, ..patch };
+    let song = solo(Guitar::with(patch).tuned(26.0), |s, g| {
+        for (word, x) in words {
+            assert!(s.turn(g, word, vec![(at(0), *x)]), "{word}");
+        }
+        for (k, (from, long, pitches)) in riff.iter().enumerate() {
+            for (n, pitch) in pitches.iter().enumerate() {
+                let id = (4 * k + n + 1) as u32;
+                s.note(g, note(id, 6_000 * from, 5_400 * long, Pick::at(*pitch)).velocity(0.9));
+            }
+        }
+    });
+    let x = side(&play(&song, 8 * SECOND), 0, 8 * SECOND);
+    let b = bands(&x, &[(140.0, 340.0), (340.0, 800.0), (2_200.0, 3_600.0), (20.0, 20_000.0)]);
+    (b[0] - b[1], b[2] - b[3])
+}
+
+/// No guitar a book may draw is wool, and no lead squeaks: every kind of every
+/// row with an amp, at both ends of all its words. And the two that he turned
+/// down are caught: thall out of a big old box, dark and loose; the lead as it
+/// was, out of another.
+#[test]
+fn no_drawn_guitar_is_wool_and_no_lead_squeaks() {
+    use crate::instruments::Kind::{Chords, Lead};
+    use crate::instruments::node::sounds::Draw;
+    let turned = |x: [f32; 6]| -> Vec<(&str, f32)> {
+        ["cab", "mic", "pickup", "age", "hollow", "firm"].into_iter().zip(x).collect()
+    };
+    let (wool, _) = wool_and_squeak(guitar::THALL.patch, false, &turned([-0.8, -0.8, 0.7, 0.6, 0.7, -0.8]));
+    assert!(wool > 7.0, "the thall he called boomy: {wool}");
+    let shrill = dsp::GuitarPatch {
+        voicing: Some(dsp::Voicing {
+            tight: 0.3,
+            bass: 0.32,
+            mid: 0.72,
+            treble: 0.62,
+            presence: 0.1,
+            mic: 0.55,
+            cone: 0.1,
+            size: 0.0,
+            level: 1.28,
+            ..dsp::Voicing::LEAD
+        }),
+        place: 0.065,
+        wear: 0.0,
+        gain: 0.8,
+        ..guitar::LEAD_GUITAR.patch
+    };
+    let (_, squeak) = wool_and_squeak(shrill, true, &turned([-0.9, -0.9, -0.3, 0.4, 0.9, -0.9]));
+    assert!(squeak > -8.0, "the lead he called squeaky: {squeak}");
+    let faults: Vec<String> = std::thread::scope(|all| {
+        let rows = guitar::PRESETS.iter().filter(|p| p.patch.voicing.is_some() && matches!(p.kind, Chords | Lead));
+        let asked: Vec<_> = rows
+            .map(|p| {
+                all.spawn(move || {
+                    let draws = guitar::SOUNDS.iter().find(|r| r.0 == p.name).unwrap().1;
+                    let alone = |end: usize| draws.iter().filter_map(move |d| match d {
+                        Draw::Word(w, a, b) => Some((*w, [*a, *b][end])),
+                        Draw::Of(_) => None,
+                    });
+                    let kinds = draws.iter().flat_map(|d| match d {
+                        Draw::Of(kinds) => *kinds,
+                        Draw::Word(..) => &[],
+                    });
+                    let mut faults = Vec::new();
+                    for (kind, line) in kinds {
+                        for end in 0..2 {
+                            let its = line.iter().map(|(w, a, b)| (*w, [*a, *b][end]));
+                            let words: Vec<(&str, f32)> = its.chain(alone(end)).collect();
+                            let (wool, squeak) = wool_and_squeak(p.patch, p.kind == Lead, &words);
+                            println!("{} - {kind}: wool {wool:.1}, bite {squeak:.1}", p.name);
+                            if (p.kind == Chords && wool > 6.0) || (p.kind == Lead && squeak > -10.0) {
+                                faults.push(format!("{} - {kind}: wool {wool:.1}, bite {squeak:.1}", p.name));
+                            }
+                        }
+                    }
+                    faults
+                })
+            })
+            .collect();
+        asked.into_iter().flat_map(|row| row.join().unwrap()).collect()
+    });
+    assert!(faults.is_empty(), "{faults:#?}");
+}
+
 /// A bass that says it is heard on small speakers (speakers that play
 /// nothing under 200 Hz) is, where it is written: on every note from a low
 /// D (MIDI 26, 37 Hz; the bass guitar from its low E) up to 40, the subs

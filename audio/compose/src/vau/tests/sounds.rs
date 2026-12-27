@@ -7,13 +7,15 @@ use super::super::read::{Node, page, read};
 use super::super::sounds::{Song, dressed};
 use super::super::turned::knobs;
 use super::super::{piece_of, song};
+use crate::pattern::form::Line as Curve;
 use crate::pattern::lower::{RATE, lower_unrecorded};
 use crate::pattern::measure::render;
-use crate::pattern::score::Part;
+use crate::pattern::score::{Part, Strip};
 use crate::pattern::time::Q;
 use crate::pattern::tower::genre::{OWN, Sound};
 use dsp::wobble::Patch;
 use std::collections::{BTreeMap, BTreeSet};
+use synth::fx::desk::Bus;
 use synth::instruments::Kind;
 use synth::instruments::node::sounds::{Draw, Line, all};
 use synth::instruments::node::wobble::WobblePreset;
@@ -174,10 +176,7 @@ fn a_sound_is_a_phrase_and_is_rewritten_like_one() {
         (then("(nudge nonsense 1)"), "has no `nonsense`"),
         (then("(back-to other)"), "stays on its instrument"),
         (with(bar).replace("(fold 0.1)", "(fold 3)"), "goes from"),
-        (
-            with(bar).replace("(fold 0.1)", "(level 3)"),
-            "has no (level 3)",
-        ),
+        (with(bar).replace("(fold 0.1)", "(pan 3)"), "has no (pan 3)"),
         (
             with(bar).replace("yoi", "grand"),
             "an instrument and a phrase",
@@ -321,6 +320,11 @@ fn riffs(word: &str, chair: Kind, numbers: impl Iterator<Item = u64>) -> Vec<Vec
 /// lead.)
 const FEW: [&str; 4] = ["gaida", "tuba", "oboe", "balafon"];
 
+/// Rows whose kinds are bounded by the listener's ear: further apart they are mud
+/// or squeak. How far (dB) they are in the mean, and only that, is less than the
+/// others' 3. (None is added here but by the lead.)
+const BOUNDED: [(&str, f64); 2] = [("scooped", 2.85), ("sludge", 2.65)];
+
 /// The most kinds something drawn of a row has.
 fn kinds(draws: &[Draw]) -> usize {
     let of = |d: &Draw| match d {
@@ -438,7 +442,8 @@ fn the_few_are_few_and_never_hired_alone() {
 /// asked at every such distance. Every row that says what is drawn of it is asked,
 /// one riff at the same loudness: 3 dB apart in the mean, no two side by side
 /// nearer than 1.5, and none that is heard next nearer than 1. Of the [`FEW`] it is
-/// asked that no two of their kinds are nearer than 1.5.
+/// asked that no two of their kinds are nearer than 1.5, of the [`BOUNDED`] a mean of
+/// their own.
 #[test]
 fn eight_songs_in_a_row_have_eight_sounds() {
     let least = |far: &[f64]| far.iter().copied().fold(f64::INFINITY, f64::min);
@@ -471,7 +476,8 @@ fn eight_songs_in_a_row_have_eight_sounds() {
             kinds(draws)
         );
         println!("{said}");
-        if mean < 3.0 || least(&each[0]) < 1.5 || least(&all) < 1.0 {
+        let bound = BOUNDED.iter().find(|b| b.0 == *row).map_or(3.0, |b| b.1);
+        if mean < bound || least(&each[0]) < 1.5 || least(&all) < 1.0 {
             wrong.push(said);
         }
     }
@@ -680,7 +686,7 @@ fn a_growl_is_as_it_is_set() {
 fn folded(set: &str, others: &str, beats: &[f64]) -> Result<Vec<f32>, String> {
     let page = format!(
         "(phrase yoi (smooth-growl (fold {set})))
-         (song t (bpm 120) (key d minor) (players (growl yoi) (drums tr808) (lead cello))
+         (song t (bpm 120) (key d minor) (players (growl yoi) (drums tr808) (lead cello) (deck tape-deck))
            (section 2 full (growl (tune (d2 1) (d2 3) (d2 4))) {others}))"
     );
     let p = piece_of("test", 0, page)?;
@@ -789,37 +795,229 @@ fn a_sound_moves_as_it_is_written() {
     assert!(wrong.is_empty(), "{wrong:#?}");
 }
 
-/// A page asks for a kind by its name, and has what makes it; else it is told which
-/// there are.
+/// A page asks for a kind by its name, and has what makes it, whatever that is; all
+/// else its sound says stays; and it is told which there are.
 #[test]
 fn a_sound_can_become_a_kind_of_its_instrument() {
+    let row = all().find(|r| r.0 == "long 808").unwrap();
+    let kinds = row.1.iter().find_map(|d| match d {
+        Draw::Of(all) => Some(*all),
+        Draw::Word(..) => None,
+    });
     let made = |edit: &str| {
         let page = format!(
-            "(phrase deep (long-808 (octave 0.2) (edge -0.5)))
+            "(phrase deep (long-808 (level -1) (drive 23)))
              (song t (bpm 120) (key d minor) (players (sub deep)) (section 1 full (sub (tune (d2 4))))
                (rewrite deep {edit}) (section 1 full (sub (tune (d2 4)))))"
         );
         piece_of("test", 0, page).map(|p| p.versions.last().unwrap().text.clone())
     };
-    let square = made("(turned-into driven-to-a-square)").unwrap();
-    let says = |w: &str| {
-        let from = square.find(&format!("({w} ")).unwrap() + w.len() + 2;
-        let to = square[from..].find(')').unwrap() + from;
-        square[from..to].parse::<f64>().unwrap()
-    };
-    assert!(
-        (9.0..=14.0).contains(&says("drive")) && (0.4..=0.9).contains(&says("edge")),
-        "{square}"
-    );
-    assert!(
-        (says("octave") - 0.2).abs() < 1e-9 && square.matches("(edge").count() == 1,
-        "{square}"
-    );
+    for (name, line) in kinds.unwrap() {
+        let name = name.replace(',', "").replace(' ', "-");
+        let text = made(&format!("(turned-into {name})")).unwrap();
+        assert!(text.contains("(level -1)"), "{text}");
+        for (word, from, to) in *line {
+            let said: Vec<&str> = text.split(&format!("({word} ")).skip(1).collect();
+            assert_eq!(said.len(), 1, "{name}, {word}: {text}");
+            let to_: f32 = said[0].split(')').next().unwrap().parse().unwrap();
+            let (a, b) = (from.min(*to) - 0.051, from.max(*to) + 0.051);
+            assert!((a..=b).contains(&to_), "{name}, {word}: {text}");
+        }
+    }
     let said = made("(turned-into nonsense)").unwrap_err();
-    assert!(
-        said.contains("there are") && said.contains("driven-to-a-square"),
-        "{said}"
+    assert!(said.contains("has no kind `nonsense`: there are"), "{said}");
+}
+
+/// Who is hit by something is hit as hard as it strikes, from a tape as from a
+/// hand; and a soft stroke lets go of nothing that a hard one still holds.
+#[test]
+fn a_way_is_hit_as_hard_as_the_stroke() {
+    let hand = "(drums (grid (kick \"X-------o-------\")))";
+    let tape = "(deck (reel 120 0.2 (drums (grid (kick \"X-------o-------\")))))";
+    let beats: &[f64] = &[0.0, 0.25, 1.0, 2.0, 2.25, 3.0];
+    let want: &[f32] = &[0.5, 0.3, 0.1, 0.32, 0.21, 0.1];
+    let near = |set: &str, others: &str, beats: &[f64], want: &[f32]| {
+        let got = folded(set, others, beats).unwrap();
+        let same = got.iter().zip(want).all(|(a, b)| (a - b).abs() < 0.02);
+        assert!(same, "{set} {others}: {got:?}, not {want:?}");
+    };
+    near("(hit-by kick 0.1 0.5)", hand, beats, want);
+    for who in ["kick", "drums", "deck"] {
+        near(&format!("(hit-by {who} 0.1 0.5)"), tape, beats, want);
+    }
+    // (Three tenths are left of the hard one when the soft one, of 0.22, falls.)
+    let close = "(drums (grid (kick \"X-o-------------\")))";
+    near(
+        "(hit-by kick 0.1 0.5 2)",
+        close,
+        &[0.0, 0.5, 1.5, 2.5],
+        &[0.5, 0.4, 0.25, 0.1],
     );
+    // A drum that is not on the tape hits nobody.
+    near("(hit-by snare 0.1 0.5)", tape, beats, &[0.1; 6]);
+}
+
+/// The strip of the first part of a page in which a growl is set so, and its sound.
+fn stripped(player: &str, sound: &str, lines: &str) -> Result<Strip, String> {
+    let page = format!(
+        "(phrase yoi (smooth-growl {sound}))
+         (song t (bpm 120) (key d minor) (players (growl yoi {player}) (drums tr808) (lead cello)) {lines})"
+    );
+    let p = piece_of("test", 0, page)?;
+    let named = |(n, _): &&(&'static str, Part)| n.starts_with("growl");
+    let mut part = p.score.parts().iter().find(named).unwrap().1.clone();
+    Ok(super::super::strip::of(&mut part).unwrap().clone())
+}
+
+/// What moves on a strip is where it is said, is on top of what else moves there,
+/// and jumps from the stroke on and not before it.
+#[test]
+fn a_strip_moves_as_it_is_written() {
+    let scene = "(section 2 full (growl (tune (d2 8))) (drums (grid (kick \"X-------X-------\"))) (lead (tune (1 2) (- 2) (1 4))))";
+    let at = |line: &Curve, beats: f64| {
+        let t = beats / 4.0;
+        let pts = line.points();
+        let k = pts
+            .partition_point(|p| p.0.to_f64() <= t)
+            .min(pts.len() - 1)
+            .max(1);
+        let ((a, x), (b, y)) = (pts[k - 1], pts[k]);
+        let along = ((t - a.to_f64()) / (b.to_f64() - a.to_f64())).clamp(0.0, 1.0) as f32;
+        x + (y - x) * along
+    };
+    let near = |line: &Curve, want: &[(f64, f32)], within: f32| {
+        for (beats, to) in want {
+            let got = at(line, *beats);
+            assert!(
+                (got - to).abs() <= within,
+                "at beat {beats}: {got}, not {to}"
+            );
+        }
+    };
+    // Back while the tune sings; and a kick's is not before the kick.
+    let gain = |player: &str, sound: &str, lines: &str| {
+        *stripped(player, sound, lines).unwrap().gain.unwrap()
+    };
+    near(
+        &gain("(level (while lead -6 0))", "", scene),
+        &[(1.0, -6.0), (3.0, 0.0), (5.0, -6.0)],
+        0.01,
+    );
+    let ducked = gain("(level (hit-by kick 0 -9))", "", scene);
+    near(
+        &ducked,
+        &[(1.99, 0.0), (2.02, -8.6), (2.25, -4.5), (3.0, 0.0)],
+        0.3,
+    );
+    // The sound's is on top of the player's, and is rewritten.
+    let two = format!("{scene} (rewrite yoi (set level -4)) {scene}");
+    near(
+        &gain("(level (while lead -6 0))", "(level 2)", &two),
+        &[(1.0, -4.0), (3.0, 2.0), (9.0, -10.0), (11.0, -4.0)],
+        0.01,
+    );
+    // Into the room, and what is cut goes by octaves.
+    let s = stripped(
+        "(room (ramp 2 -30 -10)) (cut (ramp 2 50 800))",
+        "(top 3000)",
+        scene,
+    )
+    .unwrap();
+    let room = &s.rides.iter().find(|r| r.0 == Bus::Room).unwrap().1;
+    // (Where it stands is the scene's own business, too.)
+    let from = at(room, 0.0);
+    near(room, &[(4.0, from + 10.0), (8.0, from + 20.0)], 0.1);
+    near(&s.highpass, &[(0.0, 50.0), (4.0, 200.0), (8.0, 800.0)], 8.0);
+    near(&s.lowpass, &[(4.0, 3_000.0)], 1.0);
+    // Still ones are where they always were.
+    let still = stripped("(level 3) (room -12) (cut 90)", "", scene).unwrap();
+    assert!(still.gain.is_none() && still.track.room == Some(-12.0));
+    for (player, sound, why) in [
+        ("(level (ramp 1 0 40))", "", "goes from -60 to 24, not 40"),
+        ("(pan (ripple 1 -1 1))", "", "should be a number"),
+        ("(place (ripple 1 0 1) 1 1)", "", "should be a number"),
+        ("", "(top 9)", "goes from 200 to 18000"),
+    ] {
+        let said = stripped(player, sound, scene).map(|_| ()).unwrap_err();
+        assert!(said.contains(why), "{player}{sound}: {said}");
+    }
+}
+
+/// A scene whose players all step back is as much quieter to who balances the
+/// scenes: it is not made up for as if nobody had said it.
+#[test]
+fn a_level_that_moves_is_heard_in_the_scenes() {
+    let loud = |level: &str| {
+        let page = format!(
+            "(song t (bpm 120) (key d minor) (players (growl smooth-growl {level}))
+             (section 4 full (growl (tune (d2 16)))) (section 4 full (growl (tune (d2 16)))))"
+        );
+        let audio = render(&piece_of("test", 0, page).unwrap().score, 0.0).unwrap();
+        let half = audio.len() / 4 * 2;
+        let power =
+            |a: &[f32]| a.iter().map(|x| f64::from(*x).powi(2)).sum::<f64>() / a.len() as f64;
+        10.0 * (power(&audio[half..]) / power(&audio[..half])).log10()
+    };
+    let (even, down) = (loud(""), loud("(level (+ 0 (ramp 4 0 -8)))"));
+    println!(
+        "the second scene against the first: {even:.1} dB, and {down:.1} once it has gone down"
+    );
+    assert!(down < even - 2.0, "{even:.1} {down:.1}");
+}
+
+/// What a player's level is worth to a scene is the mean of it over each note, not
+/// where it happens to be in the middle.
+#[test]
+fn a_held_note_under_four_kicks_is_a_little_quieter() {
+    let page = "(song t (bpm 120) (key d minor) (players (held dark-pads (level (hit-by kick 0 -9))) (drums tr808))
+        (section 1 full (held (hold 1)) (drums (grid (kick \"X---X---X---X---\")))))";
+    let s = song("t", page, shelf).unwrap();
+    let bar = (Q::ZERO, Q::BAR);
+    let by = super::super::strip::level(&s.players[0].strip_goes, bar);
+    assert!((by + 1.48).abs() < 0.05, "{by:.2} dB");
+}
+
+/// Until a sound says how much of it the room hears, the room hears what its notes
+/// ask for: what is far away stays far.
+#[test]
+fn a_room_said_later_takes_none_away_before() {
+    let scene = "(section 2 full (growl (far (tune (d2 8)))) (drums (grid (kick \"X---\"))) (lead (rest 8)))";
+    let room = |lines: &str| {
+        let s = stripped("", "(drive 1)", lines).unwrap();
+        s.rides.iter().find(|r| r.0 == Bus::Room).unwrap().1.clone()
+    };
+    let (never, later) = (
+        room(&format!("{scene} {scene}")),
+        room(&format!("{scene} (rewrite yoi (set room -5)) {scene}")),
+    );
+    let first = |l: &Curve| l.points().iter().find(|p| p.0 >= Q::ZERO).unwrap().1;
+    assert!(
+        (first(&never) - first(&later)).abs() < 0.01,
+        "{never:?} {later:?}"
+    );
+    assert!(first(&never) > -20.0, "{never:?}");
+    let last = |l: &Curve| l.points().last().unwrap().1;
+    assert!(last(&later) > last(&never) + 5.0, "{never:?} {later:?}");
+}
+
+/// However many ask for more, a strip gives what it has; and a strip nobody hears
+/// is not moved in silence.
+#[test]
+fn a_strip_ends_somewhere_and_says_whose_it_is() {
+    let loud =
+        "(section 1 full (growl (tune (d2 4))) (drums (grid (kick \"X---\"))) (lead (rest 4)))";
+    let gain = *stripped("(level (ramp 1 0 24))", "(level 20)", loud)
+        .unwrap()
+        .gain
+        .unwrap();
+    assert!(gain.points().iter().all(|p| p.1 <= 24.0), "{gain:?}");
+    let page = "(phrase print (reel 120 0.2 (lead (tune (1 4)))))
+        (song t (bpm 120) (key d minor) (players (lead cello (level (ramp 1 0 -9))) (v tape-deck))
+          (section 1 full (v print)))";
+    let said = piece_of("test", 0, page.to_owned())
+        .map(|_| ())
+        .unwrap_err();
+    assert!(said.contains("only heard from tape"), "{said}");
 }
 
 /// Who is heard from tape is recorded with the sound they have when it is first

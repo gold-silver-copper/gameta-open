@@ -267,21 +267,25 @@ pub fn setting(
         return s.fault(format!("({} how-much)", k.word));
     };
     let v = ev.eval(x, here)?;
-    let Some(way) = Way::of(&v) else {
+    within(&v, x, called, (k.word, k.least, k.hi)).map(|way| Some((k.word, way)))
+}
+
+/// A number or a way, no further than its word goes.
+pub fn within(v: &Value, x: &Node, called: &str, (word, least, hi): (&str, f32, f32)) -> R<Way> {
+    let Some(way) = Way::of(v) else {
         return x.fault(format!("{x} should be a number and is {}", v.kind()));
     };
     // (As exactly as the port has it: its 0.4 is not quite the page's.)
-    let within = |x: f64| (k.least..=k.hi).contains(&(x as f32));
-    let made = super::eval::version_of(&s.at).is_some();
+    let fits = |x: f64| (least..=hi).contains(&(x as f32));
+    let made = super::eval::version_of(&x.at).is_some();
     match way.ends() {
-        Some((a, b)) if !(within(a) && within(b)) && !made => {
-            let out = if within(a) { b } else { a };
+        Some((a, b)) if !(fits(a) && fits(b)) && !made => {
+            let out = if fits(a) { b } else { a };
             x.fault(format!(
-                "{called}'s {} goes from {} to {}, not {out}",
-                k.word, k.least, k.hi
+                "{called}'s {word} goes from {least} to {hi}, not {out}"
             ))
         }
-        _ => Ok(Some((k.word, way))),
+        _ => Ok(way),
     }
 }
 
@@ -300,10 +304,19 @@ pub fn sound(ev: &mut Eval, i: Instrument, n: &Node, here: &Here) -> R<Settings>
         .iter()
         .filter(|s| !matches!(s.form, Form::Remark(_)))
     {
-        match setting(ev, (i, "a sound"), s, here)? {
-            Some(turned) => all.push(turned),
-            None => return s.fault(format!("a sound has no {s} here: {}", there_are(i))),
+        if let Some(turned) = setting(ev, (i, "a sound"), s, here)? {
+            all.push(turned);
+            continue;
         }
+        let strip = super::strip::WORDS.iter().find(|w| Some(w.0) == s.head());
+        let (Some((word, least, hi, _)), Some([_, x])) = (strip, s.list()) else {
+            return s.fault(format!(
+                "a sound has no {s} here: there are level, room, echo, cut, top; and on its instrument {}",
+                there_are(i)
+            ));
+        };
+        let v = ev.eval(x, here)?;
+        all.push((*word, within(&v, x, "a sound", (*word, *least, *hi))?));
     }
     Ok(all)
 }
