@@ -90,7 +90,7 @@
       burst))
 ; The tape by itself, as far as it has come.
 (op witch-alone (long) here
-  '(s (rewrite rite as-written (so ,long still ,(witch-hot 0.3)) (but drums bass) (given (held (loop (low way))))) rite))
+  '(s (rewrite rite as-written (so ,long still ,(witch-hot 0.3)) (but drums bass) (given (deck (loud 5 (loop worn-call))) (held (loop (low way))))) rite))
 ; The singer is somewhere else, and the answer with them; nobody drums.
 (op witch-still (long turn) here
   '(s (rewrite theme ,(pick 'bare '(then (in-bar 1 mirrored) (in-bar 3 (moved -2))) '(then (in-bar 2 (moved 2)) (in-bar 3 mirrored)))) ,(witch-chords turn)
@@ -119,12 +119,33 @@
         (s (rewrite burst as-written (so 8 full 0.95) (but answer) (given (kick (loop stomps)) (deck (loop worn-call)) (held (loop way))) (doing (at 5 ,(witch-copied 4 how)))) burst
            (rewrite break (back-to first-break)) ,(answering-now)
            (rewrite burst as-written (so 8 full 0.99) (given ,@duel)) burst)) which)))
-; Its end: the voice and the music box; or the drums stopping under it.
-(op witch-ending () here
-  '(s (rewrite theme let-go) (rewrite way brought-home)
-      ,(pick '(rewrite rite as-written (so 8 close ,(witch-hot 0.3)) (but drums deck bass) (given (lead (loop (free theme))) (bells (loop bells-line))) all-leave)
-             '(rewrite rite as-written (so 8 close ,(witch-hot 0.36)) (but deck) (given (drums (loud -6 (scene-stops (loop break)))) (lead (loop (free theme)))) all-leave))
-      rite))
+; (The step of the key a bar of a tune ends on.)
+(op witch-last-degree (bar there) here (eval (called (nth bar (count bar))) there))
+; Its end: the voice and the music box; or the drums stopping under it; or, as
+; often, one after another they go till somebody is left. The music box, which runs
+; down, a note to a beat, to two, to four, and home; or the singer, who has
+; the call out over an open fifth, at home, and then alone, now that there is no
+; tape to say it for her, its third bar again, half as fast, and goes down by step
+; from wherever that has left her, `third-ends` (from the second straight home, and
+; never what she has just said once more), and stays.
+(op witch-ending (third-ends) here
+  (let way-down (if (= third-ends 2) '(l) (if (= third-ends 3) '(l (2 4)) '(l (3 2) (2 2)))))
+  (let till-home (if (= third-ends 2) 2 3))
+  (let going '(l (drums (loud -6 (scene-stops (loop break)))) (lead (loop (free theme))) (bass (take 1 (loop deep)))))
+  (pick
+    '(s (rewrite theme let-go) (rewrite way brought-home)
+        (rewrite rite as-written (so 8 close ,(witch-hot 0.3)) (but drums deck bass) (given (lead (loop (free theme))) (bells (loop bells-line))) all-leave) rite)
+    '(s (rewrite theme let-go) (rewrite way brought-home)
+        (rewrite rite as-written (so 8 close ,(witch-hot 0.36)) (but deck) (given (drums (loud -6 (scene-stops (loop break)))) (lead (loop (free theme)))) all-leave) rite)
+    '(s (rewrite way brought-home)
+        (rewrite rite as-written (so 4 close ,(witch-hot 0.36)) (but deck)
+          (given ,@going (held (take 3 (loop way))) (bells (seq (take 2 (loop bells-line)) (high (tune (^1 1) (^3 1) (^5 1) (^3 1))) (high (tune (^5 1) (^3 1) (^1 2))))))) rite
+        (rewrite rite as-written (so 4 close ,(witch-hot 0.29)) (but drums deck bass held)
+          (given (over (seq (skip 5 (take 7 way)) (skip 7 (take 8 way)) (skip 7 (take 8 way)))) (bells (high (tune (^5 2) (^3 2) (^3 4) (^1 8)))))) rite)
+    '(s (rewrite rite as-written (so 4 close ,(witch-hot 0.36)) (but deck)
+          (given ,@going (over (seq (take 2 way) (chords (1 2)))) (bells (take 2 (loop bells-line))) (held (seq (take 2 (loop way)) (chords (1 2 open)))))) rite
+        (rewrite rite as-written (so ,(+ till-home 2) close ,(witch-hot 0.29)) (but drums deck bass held)
+          (given (over (chords (1 ,(+ till-home 2)))) (lead (dynamics ((0 0) (,till-home 0) (,(+ till-home 2) -9)) (seq (stretch 2 (skip 2 (take 3 (free theme)))) (free (tune ,@way-down (1 8)))))))) rite)))
 (op a-band (bpm) here
   '(players
     (drums ,(pick 'tr808 'tr909 'kit) (level 6) ,(some-skins) (room ,(between -18 -10)))
@@ -211,4 +232,4 @@
       ,@(witch-first opens)
       ,@rondo
       ,@(witch-finale turn (pick 1 2 3) (witch-how first 11))
-      ,@(witch-ending))))
+      ,@(witch-ending (witch-last-degree (nth the-tune 3) here)))))
