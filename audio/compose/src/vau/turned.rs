@@ -32,7 +32,7 @@ pub fn knobs(i: Instrument) -> Vec<&'static PortSpec> {
         Instrument::Kit(k) => kit_knobs(k),
         Instrument::Gabber(_) => of::<node::Gabber>(),
         Instrument::Brass(_) => of::<node::Brass>(),
-        Instrument::Noise => of::<node::Riser>(),
+        Instrument::Noise(_) => of::<node::Riser>(),
         Instrument::Deck => Vec::new(),
         Instrument::Sound(s) => match s {
             Sound::Kit(k) => kit_knobs(k),

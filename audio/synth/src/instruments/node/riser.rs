@@ -3,7 +3,7 @@
 //! a drop) or down (a fall out of one), swelling as it goes, wide above the
 //! low end. Its sirens are the same band over two detuned saws whose pitch
 //! rises and falls between the note's two pitches, again and again (an
-//! air-raid siren slowly, a rave siren fast), at one level.
+//! air-raid siren slowly, a rave siren fast), coming nearer.
 //!
 //! **Hit:** a [`Sweep`]: up or down, and the band's lowest and highest
 //! centre (Hz).
@@ -75,26 +75,28 @@ pub const WHISTLE: RiserPreset = RiserPreset {
     width: 0.4,
     cycle: 0.0,
 };
-/// An air-raid siren: a slow wail, up over four seconds and down again.
+/// An air-raid siren: a slow wail, up over two seconds and down again.
 pub const AIR_RAID: RiserPreset = RiserPreset {
     name: "air-raid siren",
     says: "two saws wailing slowly up and down between the note's pitches: an air-raid siren",
-    source: Source::Saws { detune: 8.0 },
-    q: 1.2,
-    width: 0.3,
-    cycle: 0.125,
+    source: Source::Saws { detune: 14.0 },
+    q: 0.9,
+    width: 0.8,
+    cycle: 0.25,
 };
 /// A rave siren: a fast wail, up and down twice a second, the saws apart.
 pub const RAVE: RiserPreset = RiserPreset {
     name: "rave siren",
     says: "two detuned saws whooping up and down twice a second: a rave siren",
-    source: Source::Saws { detune: 18.0 },
-    q: 2.0,
-    width: 0.6,
+    source: Source::Saws { detune: 22.0 },
+    q: 1.2,
+    width: 0.9,
     cycle: 2.0,
 };
 
 pub const PRESETS: &[RiserPreset] = &[NOISE, WHISTLE, AIR_RAID, RAVE];
+/// Those that wail.
+pub const SIRENS: &[RiserPreset] = &[AIR_RAID, RAVE];
 
 impl RiserPreset {
     pub fn named(name: &str) -> Option<&'static RiserPreset> {
@@ -160,54 +162,83 @@ impl Riser {
 }
 
 /// What is drawn of the noise that is hired ([`super::sounds`]).
-pub const SOUNDS: super::sounds::Sounds = &[(
-    "noise",
-    &[
-        Draw::Of(&[
-            (
-                "a wide wash",
-                &[
-                    ("bite", -1.0, -0.6),
-                    ("width", 1.2, 1.4),
-                    ("bright", -0.2, 0.4),
-                ],
-            ),
-            (
-                "a dark wind",
-                &[
-                    ("bite", -0.5, 0.0),
-                    ("width", 0.6, 1.2),
-                    ("bright", -1.0, -0.6),
-                ],
-            ),
-            (
-                "a whistle",
-                &[
-                    ("bite", 0.7, 1.0),
-                    ("width", 0.2, 0.7),
-                    ("bright", -0.6, -0.1),
-                ],
-            ),
-            (
-                "a fluttering one",
-                &[
-                    ("flutter", 0.5, 0.9),
-                    ("bite", -0.4, 0.3),
-                    ("bright", -0.5, 0.2),
-                ],
-            ),
-            (
-                "one in the middle",
-                &[
-                    ("width", 0.0, 0.2),
-                    ("bite", 0.0, 0.6),
-                    ("bright", -0.3, 0.3),
-                ],
-            ),
-        ]),
-        Draw::Word("climb", -0.7, 0.8),
-    ],
-)];
+pub const SOUNDS: super::sounds::Sounds = &[
+    (
+        "noise",
+        &[
+            Draw::Of(&[
+                (
+                    "a wide wash",
+                    &[
+                        ("bite", -1.0, -0.6),
+                        ("width", 1.2, 1.4),
+                        ("bright", -0.2, 0.4),
+                    ],
+                ),
+                (
+                    "a dark wind",
+                    &[
+                        ("bite", -0.5, 0.0),
+                        ("width", 0.6, 1.2),
+                        ("bright", -1.0, -0.6),
+                    ],
+                ),
+                (
+                    "a whistle",
+                    &[
+                        ("bite", 0.7, 1.0),
+                        ("width", 0.2, 0.7),
+                        ("bright", -0.6, -0.1),
+                    ],
+                ),
+                (
+                    "a fluttering one",
+                    &[
+                        ("flutter", 0.5, 0.9),
+                        ("bite", -0.4, 0.3),
+                        ("bright", -0.5, 0.2),
+                    ],
+                ),
+                (
+                    "one in the middle",
+                    &[
+                        ("width", 0.0, 0.2),
+                        ("bite", 0.0, 0.6),
+                        ("bright", -0.3, 0.3),
+                    ],
+                ),
+            ]),
+            Draw::Word("climb", -0.7, 0.8),
+        ],
+    ),
+    (
+        "air-raid siren",
+        &[
+            Draw::Of(&[
+                ("far off", &[("bright", -1.0, -0.6), ("bite", -0.6, 0.0)]),
+                ("overhead", &[("bright", 0.0, 0.4), ("bite", -0.2, 0.3)]),
+                (
+                    "through a horn",
+                    &[("bite", 0.6, 1.0), ("bright", -0.5, -0.1)],
+                ),
+            ]),
+            Draw::Word("width", 0.5, 1.25),
+            Draw::Word("climb", -0.6, 0.6),
+        ],
+    ),
+    (
+        "rave siren",
+        &[
+            Draw::Of(&[
+                ("deep", &[("bright", -1.0, -0.6), ("bite", -0.4, 0.2)]),
+                ("open", &[("bright", -0.2, 0.2), ("bite", -0.8, -0.3)]),
+                ("nasal", &[("bite", 0.4, 0.8), ("bright", -0.5, -0.1)]),
+            ]),
+            Draw::Word("width", 0.4, 1.1),
+            Draw::Word("flutter", 0.0, 0.6),
+        ],
+    ),
+];
 
 /// Seconds a riser comes in over, and fades out over after its `Off`.
 const EDGE: f64 = 0.01;
@@ -336,7 +367,12 @@ impl Rising {
         let centre = f64::from(hit.low) * span.powf(along);
         let centre = centre * (f64::from(self.pitch) / 12.0 + 1.5 * f64::from(self.colour)).exp2();
         let top = 0.45 * f64::from(self.rate);
-        let swell = if cycle > 0.0 { 1.0 } else { along * along };
+        // (A siren comes nearer.)
+        let swell = if cycle > 0.0 {
+            0.4 + 0.6 * x
+        } else {
+            along * along
+        };
         (centre.clamp(20.0, top) as f32, swell)
     }
 }

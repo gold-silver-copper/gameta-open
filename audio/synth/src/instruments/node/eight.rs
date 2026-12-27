@@ -185,76 +185,248 @@ impl Eights {
     }
 }
 
+/// What the driven 808s may each be, all round their own drive: how it breaks,
+/// how dark it is and how it is struck.
+const DRIVEN: &[Draw] = &[
+    Draw::Of(&[
+        (
+            "hardly broken",
+            &[
+                ("drive", -15.0, -10.0),
+                ("edge", -0.3, 0.0),
+                ("bright", -0.4, 0.0),
+                ("deep", 0.0, 1.5),
+            ],
+        ),
+        (
+            "dark",
+            &[
+                ("bright", -1.0, -0.7),
+                ("deep", 1.0, 3.0),
+                ("drive", -3.0, 2.0),
+            ],
+        ),
+        (
+            "nearly a square",
+            &[
+                ("drive", 3.0, 8.0),
+                ("edge", 0.3, 0.7),
+                ("dirt", 0.3, 0.7),
+                ("bright", -0.3, 0.1),
+            ],
+        ),
+        (
+            "leaning one way",
+            &[
+                ("uneven", 0.25, 0.5),
+                ("dirt", 0.2, 0.5),
+                ("bright", -0.2, 0.3),
+                ("deep", -2.0, 0.0),
+            ],
+        ),
+        (
+            "its octave with it",
+            &[
+                ("octave", 0.35, 0.7),
+                ("drive", -9.0, -5.0),
+                ("bright", -0.5, -0.1),
+            ],
+        ),
+        (
+            "a hard blow, then round",
+            &[
+                ("knock", 2.0, 3.4),
+                ("drop", 5.0, 12.0),
+                ("drive", -9.0, -5.0),
+                ("bright", -0.6, -0.2),
+            ],
+        ),
+    ]),
+    Draw::Word("punch", 0.3, 1.0),
+    Draw::Word("sigh", 0.4, 1.4),
+];
+
 /// What is drawn of an 808 that is hired ([`super::sounds`]).
-pub const SOUNDS: super::sounds::Sounds = &[(
-    "long 808",
-    &[
-        Draw::Of(&[
-            (
-                "a clean sine",
-                &[
-                    ("drive", -11.0, -8.0),
-                    ("deep", 0.0, 3.0),
-                    ("bright", -0.6, -0.2),
-                ],
-            ),
-            (
-                "its octave with it",
-                &[
-                    ("octave", 0.35, 0.7),
-                    ("drive", -8.0, -4.0),
-                    ("deep", -2.0, 0.0),
-                ],
-            ),
-            (
-                "warm and even",
-                &[
-                    ("drive", 1.0, 5.0),
-                    ("dirt", 0.5, 0.9),
-                    ("edge", -0.8, -0.3),
-                    ("bright", -0.5, -0.1),
-                ],
-            ),
-            (
-                "driven to a square",
-                &[
-                    ("drive", 9.0, 14.0),
-                    ("edge", 0.4, 0.9),
-                    ("dirt", 0.6, 0.9),
-                    ("bright", 0.0, 0.4),
-                ],
-            ),
-            (
-                "leaning one way",
-                &[
-                    ("drive", 3.0, 7.0),
-                    ("uneven", 0.3, 0.6),
-                    ("dirt", 0.2, 0.5),
-                    ("bright", -0.2, 0.3),
-                ],
-            ),
-            (
-                "a hard blow, then round",
-                &[
-                    ("knock", 2.2, 3.6),
-                    ("drive", -6.0, -2.0),
-                    ("drop", 6.0, 14.0),
-                    ("deep", 1.0, 3.0),
-                ],
-            ),
-            (
-                "deep and dark",
-                &[
-                    ("deep", 4.0, 7.0),
-                    ("bright", -1.0, -0.6),
-                    ("drive", 2.0, 6.0),
-                ],
-            ),
-        ]),
-        Draw::Word("punch", 0.3, 1.0),
-        Draw::Word("sigh", 0.4, 1.4),
-    ],
-)];
+pub const SOUNDS: super::sounds::Sounds = &[
+    ("808 spinz", DRIVEN),
+    ("808 zay", DRIVEN),
+    ("808 glide", DRIVEN),
+    ("808 screw", DRIVEN),
+    (
+        "808 bass",
+        &[
+            Draw::Of(&[
+                (
+                    "a clean sine",
+                    &[
+                        ("drive", -3.0, -1.0),
+                        ("deep", 0.0, 3.0),
+                        ("bright", -0.6, -0.1),
+                    ],
+                ),
+                (
+                    "its octave with it",
+                    &[
+                        ("octave", 0.3, 0.65),
+                        ("bright", 0.0, 0.5),
+                        ("deep", -2.0, 0.0),
+                    ],
+                ),
+                (
+                    "warm",
+                    &[
+                        ("drive", 8.0, 12.0),
+                        ("dirt", 0.4, 0.8),
+                        ("bright", -0.3, 0.2),
+                    ],
+                ),
+                (
+                    "leaning one way",
+                    &[
+                        ("drive", 11.0, 16.0),
+                        ("uneven", 0.25, 0.5),
+                        ("dirt", 0.3, 0.6),
+                        ("bright", 0.2, 0.7),
+                    ],
+                ),
+                (
+                    "a hard blow, then round",
+                    &[
+                        ("knock", 2.0, 3.4),
+                        ("drop", 6.0, 14.0),
+                        ("bright", 0.0, 0.4),
+                    ],
+                ),
+                (
+                    "nearly a square",
+                    &[
+                        ("drive", 15.0, 20.0),
+                        ("edge", 0.4, 0.8),
+                        ("dirt", 0.5, 0.8),
+                        ("bright", 0.0, 0.5),
+                    ],
+                ),
+            ]),
+            Draw::Word("punch", 0.3, 1.0),
+            Draw::Word("sigh", 0.4, 1.4),
+        ],
+    ),
+    (
+        "808 blown",
+        &[
+            Draw::Of(&[
+                (
+                    "behind a wall",
+                    &[("bright", -1.0, -0.7), ("deep", 1.0, 3.0)],
+                ),
+                (
+                    "a hard square",
+                    &[
+                        ("edge", 0.2, 0.4),
+                        ("uneven", -0.45, -0.3),
+                        ("dirt", 0.3, 0.6),
+                        ("bright", -0.4, 0.0),
+                    ],
+                ),
+                (
+                    "torn to one side",
+                    &[
+                        ("uneven", 0.2, 0.5),
+                        ("bright", -0.2, 0.2),
+                        ("edge", -0.3, 0.0),
+                    ],
+                ),
+                (
+                    "half blown",
+                    &[
+                        ("drive", -14.0, -9.0),
+                        ("edge", -0.6, -0.3),
+                        ("bright", -0.4, 0.0),
+                    ],
+                ),
+                (
+                    "its octave with it",
+                    &[
+                        ("octave", 0.5, 0.9),
+                        ("drive", -8.0, -4.0),
+                        ("bright", -0.5, -0.1),
+                    ],
+                ),
+            ]),
+            Draw::Word("punch", 0.3, 1.0),
+            Draw::Word("sigh", 0.4, 1.4),
+        ],
+    ),
+    (
+        "long 808",
+        &[
+            Draw::Of(&[
+                (
+                    "a clean sine",
+                    &[
+                        ("drive", -11.0, -8.0),
+                        ("deep", 0.0, 3.0),
+                        ("bright", -0.6, -0.2),
+                    ],
+                ),
+                (
+                    "its octave with it",
+                    &[
+                        ("octave", 0.35, 0.7),
+                        ("drive", -8.0, -4.0),
+                        ("deep", -2.0, 0.0),
+                    ],
+                ),
+                (
+                    "warm and even",
+                    &[
+                        ("drive", 1.0, 5.0),
+                        ("dirt", 0.5, 0.9),
+                        ("edge", -0.8, -0.3),
+                        ("bright", -0.5, -0.1),
+                    ],
+                ),
+                (
+                    "driven to a square",
+                    &[
+                        ("drive", 9.0, 14.0),
+                        ("edge", 0.4, 0.9),
+                        ("dirt", 0.6, 0.9),
+                        ("bright", 0.0, 0.4),
+                    ],
+                ),
+                (
+                    "leaning one way",
+                    &[
+                        ("drive", 3.0, 7.0),
+                        ("uneven", 0.3, 0.6),
+                        ("dirt", 0.2, 0.5),
+                        ("bright", -0.2, 0.3),
+                    ],
+                ),
+                (
+                    "a hard blow, then round",
+                    &[
+                        ("knock", 2.2, 3.6),
+                        ("drive", -6.0, -2.0),
+                        ("drop", 6.0, 14.0),
+                        ("deep", 1.0, 3.0),
+                    ],
+                ),
+                (
+                    "deep and dark",
+                    &[
+                        ("deep", 4.0, 7.0),
+                        ("bright", -1.0, -0.6),
+                        ("drive", 2.0, 6.0),
+                    ],
+                ),
+            ]),
+            Draw::Word("punch", 0.3, 1.0),
+            Draw::Word("sigh", 0.4, 1.4),
+        ],
+    ),
+];
 
 crate::song::kind!(Eights {
     hit: Tone,
