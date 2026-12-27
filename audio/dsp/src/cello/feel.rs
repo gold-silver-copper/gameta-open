@@ -5,12 +5,17 @@
 //! whistle over the note ("surface sound"), and goes on so for as long as
 //! nothing changes; pressed too hard it holds on past its time. A player
 //! hears it at once and draws nearer the bridge, or lets up, until the string
-//! comes round, and then slowly goes back. So does this one.
+//! comes round, and then slowly goes back; and if it does not, draws slower.
+//! So does this one.
 
 /// How many lettings-go it judges by.
 const HEARS: usize = 4;
 /// How long the arm takes to lean in (seconds).
 const LEANS: f32 = 0.030;
+/// How long it leans in before it draws slower as well, and how long it takes
+/// to (seconds). (A heavy string that is still finding its motion comes round
+/// by the leaning alone, and under a slower bow it did not.)
+const TRIES: (f32, f32) = (0.25, 0.1);
 
 /// A bow arm that feels one string.
 #[derive(Clone, Copy, Debug)]
@@ -22,6 +27,8 @@ pub struct Feel {
     slipping: bool,
     /// How far it leans in: 1 all it does, under 0 it lets up.
     lean: f32,
+    /// How long it has leant in for nothing (seconds).
+    tried: f32,
 }
 
 impl Feel {
@@ -30,6 +37,7 @@ impl Feel {
         held: 1.0,
         slipping: false,
         lean: 0.0,
+        tried: 0.0,
     };
 
     /// A sample of `dt` seconds of a string whose note has a `period`
@@ -67,8 +75,18 @@ impl Feel {
         } else {
             0.0
         };
+        self.tried = if to > 0.0 {
+            (self.tried + dt).min(TRIES.0 + TRIES.1)
+        } else {
+            (self.tried - dt).max(0.0)
+        };
         let over = if to == 0.0 { back.max(LEANS) } else { LEANS };
         self.lean = crate::rest::kept(self.lean + (to - self.lean) * (dt / over).min(1.0));
+    }
+
+    /// How much slower it draws, of all it does (1).
+    pub fn slows(&self) -> f32 {
+        ((self.tried - TRIES.0) / TRIES.1).clamp(0.0, 1.0)
     }
 
     /// How far it leans in now.

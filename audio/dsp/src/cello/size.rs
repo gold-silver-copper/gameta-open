@@ -47,6 +47,7 @@
 //! the first centimetres a second. Neither has been shown: read a weight
 //! as a share of what the string takes, not as what an arm would feel.
 
+use super::{Bow, Feel};
 use super::body::STRINGS;
 use super::player::Ear;
 use super::string::Strung;
@@ -138,9 +139,6 @@ pub struct Playing {
     /// string: the share of the hair on it goes as this power of the length
     /// that sounds (0: not at all).
     pub leans: f32,
-    /// How much further from the bridge, as well as faster, the bow is drawn
-    /// on a stroke that brings it back to its middle (0: only faster).
-    pub out: f32,
     /// Over the fingerboard: how far from the bridge, how hard, and how much
     /// of the hair lies on the string (times a plain bow's).
     pub board: (f32, f32, f32),
@@ -181,10 +179,17 @@ pub struct Playing {
 }
 
 impl Playing {
-    /// A bow of `force` at `place` under an arm that leans in by `lean`.
-    pub fn leaning(&self, force: f32, place: f32, lean: f32) -> (f32, f32) {
-        let nearer = 1.0 - self.feels.1 * lean.max(0.0);
-        (force * (1.0 + self.feels.0 * lean).max(0.2), place * nearer)
+    /// `bow` under an arm that feels the string so: it leans in, heavier and
+    /// nearer the bridge, and where that is not enough draws slower, or a
+    /// string that began wrong could stay so to its end.
+    pub fn leaning(&self, bow: Bow, feel: &Feel) -> Bow {
+        let lean = feel.lean();
+        Bow {
+            speed: bow.speed * (1.0 - 0.3 * feel.slows()),
+            force: bow.force * (1.0 + self.feels.0 * lean).max(0.2),
+            place: bow.place * (1.0 - self.feels.1 * lean.max(0.0)),
+            ..bow
+        }
     }
 
     /// How long a string of impedance `z` (kg/s) wants its bow to gather
@@ -447,7 +452,6 @@ impl Size {
             weight: 0.85,
             flat: 0.6,
             leans: 0.5,
-            out: 1.0,
             board: (1.7, 0.9, 1.0),
             catches: 0.9,
             dips: 0.5,
@@ -579,7 +583,6 @@ impl Size {
             weight: 0.85,
             flat: 0.6,
             leans: 0.5,
-            out: 1.0,
             board: (1.7, 0.9, 1.0),
             catches: 0.9,
             dips: 0.5,
@@ -697,7 +700,6 @@ impl Size {
             weight: 0.85,
             flat: 0.6,
             leans: 0.5,
-            out: 1.0,
             board: (1.7, 0.9, 1.0),
             catches: 0.9,
             dips: 0.5,
@@ -841,7 +843,6 @@ impl Size {
             weight: 0.9,
             flat: 0.6,
             leans: 0.5,
-            out: 1.0,
             board: (1.9, 0.4, 1.6),
             catches: 0.9,
             dips: 0.6,
