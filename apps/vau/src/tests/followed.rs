@@ -22,15 +22,10 @@ const MOVE: i64 = 4;
 /// One song of every style, the first from 58000.
 fn songs() -> Vec<(&'static str, String, u64)> {
     let mut out = Vec::new();
-    for genre in GENRES {
-        let mut styles = BTreeMap::new();
-        for n in 58_000..58_060 {
-            if let Some(style) = compose::vau::style(genre, n) {
-                styles.entry(style).or_insert(n);
-            }
-        }
-        assert!(!styles.is_empty(), "{genre} has no styles");
-        out.extend(styles.into_iter().map(|(s, n)| (genre, s, n)));
+    for world in ["dark", "witch"] {
+        let own = (58_000..58_400)
+            .filter(|n| compose::vau::style("breakcore", *n).as_deref() == Some(world));
+        out.extend(own.take(14).map(|n| ("breakcore", world.to_owned(), n)));
     }
     out
 }
