@@ -5,6 +5,9 @@ use crate::rest::{fallen, kept};
 use crate::ring::{Ring, lagrange};
 use std::f32::consts::{PI, TAU};
 
+/// (Scratch: whether a pickup's places are read as pairs, as they were.)
+pub static PAIRED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
 /// First-order allpasses in the loop that give a string its stiffness.
 const STIFF: usize = 4;
 
@@ -66,6 +69,8 @@ crate::restored! {
         /// and those cost some machines more than all the rest of the string.)
         coils: Option<([f32; 2], f32)>,
         ears: ([usize; 2], [f32; 2]),
+        /// (Scratch: as they were.)
+        pairs: [(usize, f32); 2],
         noise: White,
     }
 }
@@ -106,6 +111,7 @@ impl KsString {
             t60,
             coils: None,
             ears: ([1; 2], [0.0; 2]),
+            pairs: [(1, 0.0); 2],
             noise: White::new(seed),
         };
         s.set_bright(bright);
@@ -629,14 +635,31 @@ impl KsString {
     pub fn listen(&mut self, places: [f32; 2], open: f32) {
         self.coils = Some((places, open));
         let ears = places.map(|place| self.ear(place, open));
+        self.pairs = ears;
         self.ears = (ears.map(|ear| ear.0), ears.map(|ear| ear.1));
     }
 
     /// What the coils put on it by [`KsString::listen`] hear of the sample
     /// [`KsString::run`] just gave.
     pub fn heard(&self) -> f32 {
+        if PAIRED.load(std::sync::atomic::Ordering::Relaxed) {
+            return self.heard_paired();
+        }
+        self.heard_apart()
+    }
+
+    #[inline(never)]
+    fn heard_apart(&self) -> f32 {
         let ([a, b], [x, y]) = self.ears;
         0.5 * (self.heard_at(a, x) + self.heard_at(b, y))
+    }
+
+    /// (Scratch: as it was, to the letter.)
+    #[inline(never)]
+    fn heard_paired(&self) -> f32 {
+        let [a, b] = self.pairs;
+        let one = |(whole, frac): (usize, f32)| self.arrived - lagrange(self.ring.taps(whole), frac);
+        0.5 * (one(a) + one(b))
     }
 
     fn heard_at(&self, whole: usize, frac: f32) -> f32 {
