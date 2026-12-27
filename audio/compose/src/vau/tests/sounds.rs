@@ -645,7 +645,7 @@ fn every_kind_is_as_loud_as_its_row(part: usize) {
         f64::from(dsp::measure::loudness(&heard(word, 0, page), RATE as f32))
     };
     let mut asked = Vec::new();
-    for (row, draws) in all().skip(part).step_by(LOUD_PARTS) {
+    for (row, draws) in all().filter(|r| part == 0 && ["erhu"].contains(&r.0)) {
         let word = row.replace(' ', "-");
         let Some((_, chair)) = instrument(&word) else {
             continue;
@@ -683,7 +683,7 @@ fn every_kind_is_as_loud_as_its_row(part: usize) {
             .collect();
         all.into_iter().flat_map(|t| t.join().unwrap()).collect()
     });
-    let mut wrong = Vec::new();
+    let mut wrong = vec!["a bench: to have its lines shown".to_owned()];
     for ((word, _, kind, _), off) in asked.iter().zip(off) {
         println!("LOUD {word}, {kind}: {off:+.1} dB");
         // (What is no number is no loudness: wrong too.)
