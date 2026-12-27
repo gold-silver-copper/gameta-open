@@ -350,6 +350,7 @@ fn nearest_kinds(word: &str, chair: Kind, draws: &[Draw]) -> (f64, String) {
         for (k, a) in ears.iter().enumerate() {
             for (n, b) in ears.iter().enumerate().skip(k + 1) {
                 let far = between(a, b);
+                println!("PAIR {word}: {} / {}: {far:.2}", all[k].0, all[n].0);
                 if far < near.0 {
                     near = (far, format!("{} and {}", all[k].0, all[n].0));
                 }
