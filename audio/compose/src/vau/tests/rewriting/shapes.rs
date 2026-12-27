@@ -533,3 +533,97 @@ fn a_long_gesture_of_short_items_is_drawn_at_once() {
         "{short:.2} s, and eight times as long {long:.2} s"
     );
 }
+
+/// Every note a cello is given by a line: when, how long, whether it is joined and
+/// whether it is short.
+fn bowed(line: &str) -> Result<Vec<(f64, f64, bool, bool)>, String> {
+    let page = format!(
+        "(use \"rewriting\") (song t (bpm 90) (key d minor) (players (lead cello))
+         (section 2 full (lead {line})))"
+    );
+    let song = crate::vau::song("page", &page, crate::vau::shelf).map_err(|e| e.to_string())?;
+    let of = |e: &crate::vau::music::Event| match e.what {
+        crate::vau::music::What::Note { joined, short, .. } => {
+            Some((16.0 * e.at.to_f64(), 16.0 * e.len.to_f64(), joined, short))
+        }
+        _ => None,
+    };
+    Ok(song.music.events.iter().filter_map(of).collect())
+}
+
+/// `~` leans on a note again within its bow: joined to what rings, and as long as
+/// written. An `x` begins a bow, whatever the tune was slurred to.
+#[test]
+fn a_leaned_stroke_is_under_the_bow_of_the_one_before() {
+    let long = "(tune (1 8))";
+    let got = bowed(&format!(
+        "(pulse \"x---~---~-------|X-~~x~--........\" {long})"
+    ))
+    .unwrap();
+    let want = [
+        (0.0, 4.0, false, false),
+        (4.0, 4.0, true, false),
+        (8.0, 8.0, true, false),
+        (16.0, 2.0, false, false),
+        (18.0, 1.0, true, false),
+        (19.0, 1.0, true, false),
+        (20.0, 1.0, false, false),
+        (21.0, 3.0, true, false),
+    ];
+    assert_eq!(got, want);
+    // Over a change of note the bow goes on; what `=` lets through ends there.
+    let two = "(tune (1 2) (3 2 joined) (1 4))";
+    let got = bowed(&format!(
+        "(pulse \"x-------~-------|=---~-----------\" {two})"
+    ))
+    .unwrap();
+    let joined: Vec<bool> = got.iter().map(|n| n.2).collect();
+    assert_eq!(joined, [false, true, false, true]);
+    assert_eq!((got[2].1, got[3].1), (4.0, 12.0));
+    assert!(
+        bowed(&format!("(pulse \"x-------\" {two})"))
+            .unwrap()
+            .iter()
+            .all(|n| !n.2)
+    );
+    // With nothing to lean on it is refused, and it is said what to write.
+    for (steps, tune) in [
+        ("~---x---", long),
+        ("x-..~---", long),
+        ("--------~-------", long),
+        ("x---x---x---~---", "(tune (1 2) (- 1) (1 5))"),
+    ] {
+        let e = bowed(&format!("(pulse \"{steps}\" {tune})")).unwrap_err();
+        assert!(e.contains("leans on a note that rings"), "{steps}: {e}");
+    }
+    // No edit of the steps leaves one so.
+    for edit in [
+        "'turn 1", "'turn 3", "'turn 5", "'back 0", "'add 2", "'drop 1", "'drop 3",
+    ] {
+        for steps in ["x---~---~---~---", "--x-~---x---~---", "x-.x~~-.|o---~---"] {
+            let line = format!("(pulse (restruck {edit} \"{steps}\") {long})");
+            bowed(&line).unwrap_or_else(|e| panic!("{edit} {steps}: {e}"));
+        }
+    }
+}
+
+/// And it is heard: neither the long note by itself nor as many bows.
+#[test]
+fn a_cello_leans_within_its_bow() {
+    let play = |steps: &str| {
+        let line = format!("(section 2 full (lead (pulse \"{steps}\" (tune (1 8)))))");
+        measure::render(&of("(lead cello)", "", &line).unwrap().score, 0.5).unwrap()
+    };
+    let (long, leant, bows) = (
+        play("x-------------------------------"),
+        play("x-------~-------~-------~-------"),
+        play("x-------x-------x-------x-------"),
+    );
+    let apart = |a: &[f32], b: &[f32]| {
+        let off: Vec<f32> = a.iter().zip(b).map(|(a, b)| a - b).collect();
+        loud(&off) / loud(b)
+    };
+    let (a, b) = (apart(&leant, &long), apart(&leant, &bows));
+    println!("leaned against held {a:.2}, against bowed anew {b:.2}");
+    assert!(a > 0.05 && b > 0.05, "{a:.3} {b:.3}");
+}
