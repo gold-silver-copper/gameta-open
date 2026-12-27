@@ -717,6 +717,7 @@ fn written(at: &Node, v: Value) -> R<Node> {
         Value::Num(q) => Form::Num(q, chance::spelt(q).into()),
         Value::Text(t) => Form::Text(t),
         Value::Player(p) => Form::Word(p),
+        Value::Way(w) => return Ok(w.written(at)),
         other => {
             return at.fault(format!("{} cannot be written down", other.kind()));
         }
@@ -3517,7 +3518,12 @@ pub fn rewritten(ev: &mut Eval, line: &Node, len: Q, here: &Here) -> R<Vec<Told>
         }
     }
     // (A sound can be told by name which of its instrument's kinds to be.)
-    let kinds = super::sounds::kinds(said.head().or(said.word()).unwrap_or_default());
+    // (But a word the page defines itself is what the page says it is.)
+    let mut kinds = super::sounds::kinds(said.head().or(said.word()).unwrap_or_default());
+    kinds.retain(|k| match here.names.get(&k.0) {
+        Some(Value::Op(op)) => !op.body.first().is_some_and(|b| ev.on_page(&b.at)),
+        _ => true,
+    });
     let mut all = Vec::new();
     for e in edits {
         edits_in(e, here, (&kinds, 0), &mut all)?;

@@ -190,6 +190,84 @@ fn a_sound_is_a_phrase_and_is_rewritten_like_one() {
     }
 }
 
+/// What moves can be rewritten as what stands still can: it goes on moving, so much
+/// further or so many times itself, and a rule may say so again and again.
+#[test]
+fn what_moves_can_be_rewritten() {
+    let page = |first: &str, edits: &str| {
+        format!(
+            "(use \"rewriting\") (phrase yoi (smooth-growl {first}))
+             (phrase bar (section 1 full 0.8 (growl (tune (d2 1) (d2 3))) (drums (grid (kick \"X-------X-------\"))) (lead (tune (1 2) (- 2)))))
+             (song t (bpm 120) (key d minor) (players (growl yoi) (drums tr808) (lead cello)) bar {edits} bar)"
+        )
+    };
+    // (The second bar, an eighth at a time.)
+    let second = |page: &str| -> Vec<f32> {
+        let p = piece_of("test", 0, page.to_owned()).unwrap_or_else(|e| panic!("{e}\n{page}"));
+        let turned = (0..p.score.parts().len()).flat_map(|k| p.score.turned(k));
+        let line = turned.into_iter().find(|t| t.word == "fold").unwrap();
+        let at = |k: i64| Q::bars(17 + 2 * k).over(Q::bars(16)).unwrap();
+        (0..8).map(|k| line.at(at(k)).unwrap()).collect()
+    };
+    let near = |a: &[f32], b: &[f32]| a.iter().zip(b).all(|(a, b)| (a - b).abs() < 2e-3);
+    for way in [
+        "(ramp 1 0 0.4)",
+        "(ramp whole 0.1 0.4)",
+        "(shape 0.1 (0.2 0.4))",
+        "(ripple 1/3 0.1 0.4)",
+        "(hit-by kick 0.1 0.4)",
+        "(hit-by kick 0.1 0.4 1)",
+        "(while lead 0.1 0.4)",
+        "(+ (while lead 0 0.2) (hit-by kick 0 0.2))",
+        "(* 1/2 (ripple 1 0 0.8))",
+        "(+ 0.1 (* 1/3 (ripple 1 0 0.8)))",
+    ] {
+        let is = |edits: &str, by: f32, times: f32| {
+            let own = second(&page(
+                "(fold 0)",
+                &format!("(rewrite yoi (set fold '{way}))"),
+            ));
+            assert!(own.iter().any(|x| *x != own[0]), "{way}: {own:?}");
+            let want: Vec<f32> = own.iter().map(|x| times * x + by).collect();
+            let got = second(&page(&format!("(fold {way})"), edits));
+            assert!(near(&got, &want), "{way} {edits}: {got:?}, not {want:?}");
+        };
+        is(&format!("(rewrite yoi (set fold {way}))"), 0.0, 1.0);
+        is("(rewrite yoi (nudge fold 0.1))", 0.1, 1.0);
+        is("(rewrite yoi (nudge fold 0.1) (nudge fold 0.2))", 0.3, 1.0);
+        is(
+            "(rewrite yoi (times fold 1/2) (times fold 3/5) (nudge fold -0.1))",
+            -0.1,
+            0.3,
+        );
+    }
+    // Past its end it stops there, as a number does.
+    let far = second(&page(
+        "(fold (while lead 0.1 0.5))",
+        "(rewrite yoi (nudge fold 0.7))",
+    ));
+    assert!(
+        near(&far, &[0.8, 0.8, 0.8, 0.8, 1.0, 1.0, 1.0, 1.0]),
+        "{far:?}"
+    );
+    // What piles up is one number, and is said so on the page.
+    let said = piece_of(
+        "test",
+        0,
+        page(
+            "(fold (while lead 0.1 0.5))",
+            "(rewrite yoi (nudge fold 0.1)) bar (rewrite yoi (nudge fold 0.1))",
+        ),
+    )
+    .unwrap();
+    let last = said.versions.iter().rfind(|v| v.phrase == "yoi").unwrap();
+    assert!(
+        last.text.contains("(+ 0.2 (while lead 0.1 1/2))"),
+        "{}",
+        last.text
+    );
+}
+
 /// Two songs of a style are heard with a few numbers between them. However few
 /// kinds a row has, side by side they differ; of six and more, up to four songs
 /// apart always and five apart nearly always; all of them come round; and two
@@ -881,8 +959,13 @@ fn a_kind_is_a_word_in_a_rewrite_of_its_sound() {
     }
     assert!(wrong.is_empty(), "{}: {wrong:#?}", wrong.len());
     let (row, kind) = ("long-808", kinds_of("long-808")[0].0.clone());
-    let own = made(row, &kind, &format!("(phrase {kind} (set drive 9))")).unwrap();
-    assert!(own.contains("(drive 9)"), "{own}");
+    for own in [
+        format!("(phrase {kind} (set drive 9))"),
+        format!("(op {kind} (m) here (set drive 9 m))"),
+    ] {
+        let text = made(row, &kind, &own).unwrap();
+        assert!(text.contains("(drive 9)"), "{own}: {text}");
+    }
     let tune = made(row, &kind, &format!("(phrase {kind} (tune (1 4)))")).unwrap();
     assert!(!tune.contains("tune"), "{tune}");
 }
