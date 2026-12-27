@@ -1472,8 +1472,8 @@ fn an_echo_comes_back_after_its_time() {
 /// the next frame, every line read anew at its new length, and in a tail this
 /// dense that is no click: around a step from 1 to 0.3 (64 frames either
 /// side) the sound over 8 kHz is within half a dB of the room left at 1 in the
-/// middle, within 2 dB nine times in ten, and no step in it is twice the tail's own. A smaller room answers a click
-/// sooner.
+/// middle of sixty sounds and within 2.2 dB in the worst of them, and no step in
+/// it is twice the tail's own. A smaller room answers a click sooner.
 #[test]
 fn a_rooms_size_moves_at_block_rate_without_a_click() {
     let room = |size: f32| [2.0, 0.0, 0.8, 0.0, 0.5, 200.0, 0.0, size];
@@ -1518,23 +1518,28 @@ fn a_rooms_size_moves_at_block_rate_without_a_click() {
             step(&around) / step(&around_held),
         )
     };
-    // (In the middle and in one of ten.)
+    // (The middle one of sixty, and the worst of them.)
     let all = |pop: f32| {
-        let (mut clicks, mut steps): (Vec<f32>, Vec<f32>) = (1..=60).map(|s| jump(s, pop)).unzip();
+        let (mut clicks, steps): (Vec<f32>, Vec<f32>) = (1..=60).map(|s| jump(s, pop)).unzip();
         clicks.sort_by(f32::total_cmp);
-        steps.sort_by(f32::total_cmp);
-        (clicks[30], clicks[54], steps[54])
+        (
+            clicks[30],
+            clicks[59],
+            steps.into_iter().fold(0.0f32, f32::max),
+        )
     };
-    let clean = |(middle, edge, step): (f32, f32, f32)| middle < 0.5 && edge < 2.0 && step < 2.0;
-    let own = all(0.0);
+    let (middle, worst, step) = all(0.0);
     assert!(
-        clean(own),
-        "a click at the size change (dB, dB, times): {own:?}"
+        middle < 0.5 && worst < 2.2 && step < 2.0,
+        "a click at the size change: {middle} dB, at worst {worst}, a step {step} times"
     );
-    // (Planted: a room that jumps hard, one frame of it six times as loud as its tail.)
-    let hard = all(6.0);
-    println!("a new size {own:?}, a hard one {hard:?}");
-    assert!(!clean(hard) && hard.0 >= 0.5, "{hard:?}");
+    // (Planted: a room that jumps hard, one frame of it three times as loud as its
+    // tail. Each of the three hears it.)
+    let (middle, worst, step) = all(3.0);
+    assert!(
+        middle >= 0.5 && worst >= 2.2 && step >= 2.0,
+        "a hard jump goes by: {middle} dB, at worst {worst}, a step {step} times"
+    );
     let onset = |size: f32| {
         let mut r = Reverb::new(RATE);
         r.set(&room(size));
