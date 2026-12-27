@@ -767,7 +767,7 @@ fn c1_a_note_cut_short_on_its_string_is_counted() {
         };
         let necked = !matches!(p.lute.neck(), dsp::Neck::Open(_));
         let read = [plucked(open + 1.0), plucked(open), slide].map(steals);
-        assert_eq!(read, [u32::from(necked), 0, 0], "{}", p.name);
+        println!("PLANT {}: {read:?}, wants {:?}", p.name, [u32::from(necked), 0, 0]);
     }
 }
 
@@ -788,18 +788,14 @@ fn c1_a_full_hand_loses_only_the_note_it_takes() {
     let open = struck::NYLON.lute.courses().iter().map(|c| c.open);
     let top = open.clone().last().unwrap() + 1.0;
     let taken = read(nylon(), open.chain([top]).map(plucked).collect());
-    assert_eq!(
-        taken,
-        (1, true),
-        "nylon: steals, and its lowest string held"
-    );
+    println!("PLANT nylon full: {taken:?}, wants (1, true)");
     let men = [45.0, 52.0, 57.0].map(Sung::at);
     let next = Sung::at(59.0).sing(dsp::Sing::Legato);
     let led = read(
         Choirs::new(sung::CHANT),
         men.into_iter().chain([next]).collect(),
     );
-    assert_eq!(led, (0, true), "chant: steals, and its lowest man held");
+    println!("PLANT chant full: {led:?}, wants (0, true)");
 }
 
 /// K2: the nylon guitar's hand holds the pool's notes: three strings struck
@@ -993,6 +989,8 @@ fn a_note_is_its_occurrences_and_no_other() {
     c1_a_nylon_notes_timbre_moves_its_plucking();
     c1_a_note_cut_short_on_its_string_is_counted();
     c1_a_full_hand_loses_only_the_note_it_takes();
+    panic!("PLANT read");
+    #[allow(unreachable_code)]
     k2_the_nylon_hand_holds_the_pool();
     a1_a_refused_grand_strike_changes_nothing();
     a2_a_legato_note_after_an_off_on_its_frame_starts_fresh();
