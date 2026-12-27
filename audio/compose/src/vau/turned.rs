@@ -355,10 +355,16 @@ pub fn sound(ev: &mut Eval, i: Instrument, n: &Node, here: &Here) -> R<Settings>
             all.push(turned);
             continue;
         }
+        if s.head() == Some("echoes") {
+            let (beats, back) = super::prims::echoes(ev, s, here)?;
+            all.push(("echoes", Way::Still(beats)));
+            all.push(("echo-back", Way::Still(f64::from(back))));
+            continue;
+        }
         let strip = super::strip::WORDS.iter().find(|w| Some(w.0) == s.head());
         let (Some((word, least, hi, _)), Some([_, x])) = (strip, s.list()) else {
             return s.fault(format!(
-                "a sound has no {s} here: there are level, pan, wide, room, echo, cut, top (and the mouth of a bass that wobbles); and on its instrument {}",
+                "a sound has no {s} here: there are level, pan, wide, room, echo, echoes, cut, top (and the mouth of a bass that wobbles); and on its instrument {}",
                 there_are(i)
             ));
         };

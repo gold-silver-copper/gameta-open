@@ -11,9 +11,9 @@ use crate::pattern::score::{
 use crate::pattern::time::{Q, Refused, refuse};
 use std::any::Any;
 use std::sync::Arc;
-use synth::fx::desk::{Bus as Send, Desk, Strip as DeskStrip};
+use synth::fx::desk::{Bus as Send, Desk, Strip as DeskStrip, Track};
 use synth::fx::{
-    Both, Compressor, Crush, Gate, HighPass, LowPass, Room, StereoDrive, Utility, Width,
+    Both, Compressor, Crush, Echo, Fx, Gate, HighPass, LowPass, Room, StereoDrive, Utility, Width,
 };
 use synth::instruments::node::KitAir;
 use synth::instruments::node::guitar::{Guitar, Pick};
@@ -26,7 +26,8 @@ use synth::song::{
 };
 use synth::tape::take::{Bends, Dir, Motion, Speed};
 use synth::tape::{
-    Brake, Capture, Captured, Material, Phrase, Reach, Recording, Strokes, Tap, TapeBeat, TapeError,
+    Brake, Capture, Captured, Material, Need, Needs, Phrase, Reach, Recording, Reel, Strokes, Tap,
+    TapeBeat, TapeError,
 };
 
 /// The rate songs are made at.
@@ -181,7 +182,15 @@ struct Built {
     clean: NodeRef<synth::fx::Fx<Utility>>,
 }
 
-fn strip(s: &mut SongBuilder, desk: &Desk, sound: Pair, st: &Strip) -> Result<(), Refused> {
+/// How much of a player goes into an echo of their own where nobody says (dB).
+const OWN_SEND: f32 = -12.0;
+
+fn strip(
+    s: &mut SongBuilder,
+    (desk, echoes): (&Desk, &[NodeRef<Fx<Echo>>]),
+    sound: Pair,
+    st: &Strip,
+) -> Result<(), Refused> {
     let sound = match curve(&st.highpass)? {
         Some(c) => {
             let f = s.add(HighPass::new());
@@ -218,7 +227,32 @@ fn strip(s: &mut SongBuilder, desk: &Desk, sound: Pair, st: &Strip) -> Result<()
         }
         None => sound,
     };
-    let mut made = desk.track(s, sound, st.track);
+    let echo = match st.own_echo {
+        Some(k) => match echoes.get(k) {
+            Some(echo) => Some(*echo),
+            None => return refuse("a strip into an echo that is not there"),
+        },
+        None => None,
+    };
+    let track = match echo {
+        Some(_) => Track {
+            echo: None,
+            ..st.track
+        },
+        None => st.track,
+    };
+    let mut made = desk.track(s, sound, track);
+    // (Whoever has an echo to themselves sends into that one, as much as they would
+    // into the other; and a little, if nobody says how much.)
+    if let Some(echo) = echo {
+        let send = s.add(synth::fx::Send::new());
+        s.wire(made.fader().pair(), send.pair());
+        s.wire(send.pair(), echo.pair());
+        let ridden = st.rides.iter().find(|r| r.0 == Send::Echo);
+        let level = ridden.map(|r| curve(&r.1)).transpose()?.flatten();
+        let level = level.unwrap_or(Curve::constant(st.track.echo.unwrap_or(OWN_SEND)));
+        s.bind(send, synth::fx::Send::GAIN, level);
+    }
     if let Some(c) = curve(&st.fader)? {
         if !st.silent.is_empty() {
             return refuse("a strip silent in places and its fader ridden");
@@ -238,7 +272,9 @@ fn strip(s: &mut SongBuilder, desk: &Desk, sound: Pair, st: &Strip) -> Result<()
         s.bind(width, Width::WIDTH, c);
     }
     silence(s, &made, st)?;
-    ride(s, desk, &mut made, &st.rides)
+    let shared = |r: &&(Send, Line)| echo.is_none() || r.0 != Send::Echo;
+    let rides: Vec<(Send, Line)> = st.rides.iter().filter(shared).cloned().collect();
+    ride(s, desk, &mut made, &rides)
 }
 
 /// How long a strip's fader takes to close before a silent span, and to
@@ -313,7 +349,7 @@ fn places(score: &Score) -> Vec<[f32; 3]> {
 /// Where a part's sound goes.
 fn out(
     s: &mut SongBuilder,
-    desk: &Desk,
+    desk: (&Desk, &[NodeRef<Fx<Echo>>]),
     sound: Pair,
     o: &Out,
     built: &[Built],
@@ -409,9 +445,50 @@ pub struct Recordings {
     todo: Vec<Take>,
     recording: Option<Recording>,
     done: Tapes,
+    /// For a song built ahead: its reels in the order they are recorded, and the work
+    /// a frame of each is (its players); and by when how much of all that is needed.
+    reels: Vec<(Arc<Reel>, f64)>,
+    wants: Vec<(u64, f64)>,
 }
 
 impl Recordings {
+    /// Whether nothing is left to be recorded.
+    pub fn through(&self) -> bool {
+        self.todo.is_empty()
+    }
+
+    /// The work done for a song built ahead (in players' frames).
+    pub fn work(&self) -> f64 {
+        let done = |(reel, each): &(Arc<Reel>, f64)| each * reel.recorded() as f64;
+        self.reels.iter().map(done).sum()
+    }
+
+    /// Whether that song can go on from `played` seconds in, with `pace` as much work
+    /// done in a second as it plays: it comes to nothing that is not there by then.
+    pub fn enough(&self, pace: f64, played: f64) -> bool {
+        let done = self.work();
+        self.wants.iter().all(|(at, work)| {
+            let left = *at as f64 / f64::from(RATE) - played;
+            *work <= done || work - done <= pace * left
+        })
+    }
+
+    /// How much work is to be done in each second from `played` seconds in, for the
+    /// song to come to nothing that has not been there for `spare` seconds.
+    pub fn needed(&self, played: f64, spare: f64) -> f64 {
+        let done = self.work();
+        let late = self.wants.iter().filter(|(_, work)| *work > done);
+        let each = late.map(|(at, work)| {
+            let left = *at as f64 / f64::from(RATE) - played - spare;
+            if left > 0.0 {
+                (work - done) / left
+            } else {
+                f64::INFINITY
+            }
+        });
+        each.fold(0.0, f64::max)
+    }
+
     fn need(&mut self, cached: &Tapes, take: &Take) {
         if self.done.find(take).is_some() || self.todo.contains(take) {
             return;
@@ -439,11 +516,19 @@ impl Recordings {
         };
         if recording.advance() {
             let reel = recording.finish().map_err(taped)?;
-            self.done.kept.push((self.todo.remove(0), Arc::new(reel)));
+            let take = self.todo.remove(0);
+            self.record(take, reel);
         } else {
             self.recording = Some(recording);
         }
         Ok(self.todo.is_empty())
+    }
+
+    /// `take` is recorded. (One the song is built on already is there, and is this one.)
+    fn record(&mut self, take: Take, reel: Captured) {
+        if self.done.find(&take).is_none() {
+            self.done.kept.push((take, Arc::new(reel)));
+        }
     }
 
     /// Record while the caller still wants the score. Independent takes
@@ -505,10 +590,66 @@ impl Recordings {
             if let Some((i, reel)) =
                 result.map_err(|_| Refused("recording worker stopped".into()))??
             {
-                self.done.kept.push((self.todo.remove(i), Arc::new(reel)));
+                let take = self.todo.remove(i);
+                self.record(take, reel);
             }
         }
         Ok(true)
+    }
+
+    /// The song on reels nothing is on yet, to be recorded from now on in the order
+    /// it needs them ([`Recordings::advance`]), a copy's source before the copy: the
+    /// very song [`Recordings::lower`] makes, once they are. Whoever plays it sooner
+    /// holds it back ([`Needs`]).
+    pub fn lower_ahead(
+        &mut self,
+        score: &Score,
+        tap: Option<PartTap<'_>>,
+    ) -> Result<(Song, Needs), Refused> {
+        for take in &self.todo {
+            let taken = Captured::to_be(&map(take.bpm)?, &span(take, Tap::Master)?);
+            let taken = Arc::new(taken.map_err(taped)?);
+            self.done.kept.push((take.clone(), taken));
+        }
+        let song = lower_parts(score, tap, &mut self.done, false)?;
+        let needs = Needs::of(&song);
+        let first = |take: &Take| {
+            let reel = self.done.find(take).map(|c| c.reel());
+            let is = |n: &Need| reel.is_some_and(|r| Arc::ptr_eq(&n.reel, r));
+            needs.each().iter().position(is).unwrap_or(usize::MAX)
+        };
+        let mut late = std::mem::take(&mut self.todo);
+        late.sort_by_cached_key(first);
+        for take in &late {
+            queue(take, &late, &mut self.todo);
+        }
+        for take in &self.todo {
+            if let Some(taken) = self.done.find(take) {
+                let each = take.players.len().max(1) as f64;
+                self.reels.push((taken.reel().clone(), each));
+            }
+        }
+        for need in needs.each() {
+            let mut work = 0.0;
+            for (reel, each) in &self.reels {
+                if Arc::ptr_eq(reel, &need.reel) {
+                    work += each * need.to as f64;
+                    break;
+                }
+                work += each * reel.frames() as f64;
+            }
+            self.wants.push((need.at, work));
+        }
+        Ok((song, needs))
+    }
+
+    /// What was recorded for the song built ahead, kept for others.
+    pub fn keep(self, tapes: &mut Tapes) {
+        if self.todo.is_empty() {
+            for (take, reel) in self.done.kept {
+                tapes.remember(take, reel);
+            }
+        }
     }
 
     /// Lower the score with its completed reels. Keep at most the last
@@ -608,6 +749,14 @@ fn lower_parts(
         desk.ride_return(&mut s, Send::Echo, c)
             .map_err(|e| Refused(e.to_string()))?;
     }
+    if let Some(c) = curve(&d.echo_time)? {
+        s.unbind(desk.echo(), Echo::TIME);
+        s.bind(desk.echo(), Echo::TIME, c);
+    }
+    if let Some(c) = curve(&d.echo_back)? {
+        s.unbind(desk.echo(), Echo::FEEDBACK);
+        s.bind(desk.echo(), Echo::FEEDBACK, c);
+    }
     if let Some(c) = curve(&d.room_return)? {
         desk.ride_return(&mut s, Send::Room, c)
             .map_err(|e| Refused(e.to_string()))?;
@@ -618,6 +767,31 @@ fn lower_parts(
     }
     if let Some(c) = curve(&d.level)? {
         s.bind(desk.bus(), Utility::GAIN, c);
+    }
+
+    // Whoever has an echo to themselves.
+    let mut echoes = Vec::new();
+    for e in &d.echoes {
+        let (echo, back) = (s.add(Echo::new()), s.add(Utility::new()));
+        s.bind(echo, Echo::LOW, Curve::constant(d.space.echo_low));
+        if let Some(c) = curve(&e.time)? {
+            s.bind(echo, Echo::TIME, c);
+        }
+        if let Some(c) = curve(&e.back)? {
+            s.bind(echo, Echo::FEEDBACK, c);
+        }
+        if let Some(c) = curve(&e.heard)? {
+            s.bind(back, Utility::GAIN, c);
+        }
+        let sound = match e.right {
+            true => echo.channels(1, 0),
+            false => echo.pair(),
+        };
+        let even = if e.right { -e.even } else { e.even };
+        s.bind(back, Utility::BALANCE, Curve::constant(even));
+        s.wire(sound, back.pair());
+        s.wire(back.pair(), desk.bus().pair());
+        echoes.push(echo);
     }
 
     // The buses: a driven and a clean input, a drive on the driven, a gate.
@@ -647,7 +821,7 @@ fn lower_parts(
             }
             None => sum.pair(),
         };
-        strip(&mut s, &desk, sound, st)?;
+        strip(&mut s, (&desk, &echoes), sound, st)?;
         built.push(Built { driven, clean });
     }
 
@@ -658,17 +832,17 @@ fn lower_parts(
             Part::Guitars(g) => {
                 let sound = guitars(&mut s, (g.guitar, g.takes, 1.0), &g.notes, &turned)?;
                 let sound = level(&mut s, sound, live, tap, i);
-                out(&mut s, &desk, sound, &g.out, &built, score)?;
+                out(&mut s, (&desk, &echoes), sound, &g.out, &built, score)?;
             }
             Part::Wobble(w) => {
                 let sound = wobbled(&mut s, w, &turned)?;
                 let sound = level(&mut s, sound, live, tap, i);
-                out(&mut s, &desk, sound, &w.out, &built, score)?;
+                out(&mut s, (&desk, &echoes), sound, &w.out, &built, score)?;
             }
             Part::Voiced { voice, out: o } => {
                 let sound = play_voice(&mut s, voice.as_ref(), tapes, &turned)?;
                 let sound = level(&mut s, sound, live, tap, i);
-                out(&mut s, &desk, sound, o, &built, score)?;
+                out(&mut s, (&desk, &echoes), sound, o, &built, score)?;
             }
             Part::Tape { tape: tp, out: o } => {
                 if tapes.find(&tp.take).is_none() {
@@ -680,12 +854,12 @@ fn lower_parts(
                 };
                 let deck = spooled(&mut s, taken, tp, chart.bpm.get())?;
                 let sound = level(&mut s, deck, live, tap, i);
-                out(&mut s, &desk, sound, o, &built, score)?;
+                out(&mut s, (&desk, &echoes), sound, o, &built, score)?;
             }
             Part::Pads(p) => {
                 let sound = padded(&mut s, p, &turned)?;
                 let sound = level(&mut s, sound, live, tap, i);
-                out(&mut s, &desk, sound, &p.out, &built, score)?;
+                out(&mut s, (&desk, &echoes), sound, &p.out, &built, score)?;
             }
         }
     }
@@ -1106,13 +1280,34 @@ fn record(t: &Take) -> Result<Captured, Refused> {
 
 fn begin(t: &Take, tapes: &Tapes) -> Result<Recording, Refused> {
     let (song, out) = staged(t, tapes)?;
-    let what = Capture {
+    let what = span(t, Tap::Node(out))?;
+    match tapes.find(t) {
+        Some(taken) => Recording::onto(&song, what, taken),
+        None => Recording::new(&song, what),
+    }
+    .map_err(taped)
+}
+
+fn span(t: &Take, tap: Tap) -> Result<Capture, Refused> {
+    Ok(Capture {
         from: Beat::ZERO,
         to: beat(t.length)?,
         tail: beat(t.tail)?,
-        tap: Tap::Node(out),
-    };
-    Recording::new(&song, what).map_err(taped)
+        tap,
+    })
+}
+
+/// `take` queued after all that is copied onto it, each of `among` once.
+fn queue(take: &Take, among: &[Take], to: &mut Vec<Take>) {
+    if to.contains(take) || !among.contains(take) {
+        return;
+    }
+    for player in &take.players {
+        if let Some(dub) = player.any().downcast_ref::<Dubbed>() {
+            queue(&dub.tape.take, among, to);
+        }
+    }
+    to.push(take.clone());
 }
 
 /// A sound and a send of it into a short room (dB, seconds, size), both into a

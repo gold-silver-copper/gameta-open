@@ -12,7 +12,9 @@
 ; How many of its lines are a player's, from beginning to end.
 (op form-goes-on (l) here
   (if (+ (form-says l 'over) (form-says l 'rewrite) (form-says l 'at) (form-says l 'every)
-         (form-says l 'last) (form-says l 'out) (form-says l 'breath) (form-says l 'silence)) 0 1))
+         (form-says l 'last) (form-says l 'out) (form-says l 'breath) (form-says l 'silence) (form-own l)) 0 1))
+; What a scene says of itself, all of it.
+(op form-own (l) here (+ (form-says l 'louder) (form-says l 'swing) (form-says l 'pace) (form-says l 'echoes)))
 (op form-players (m) here
   (- (count (item-by-item (vau (l k all) there (if (+ (< k 4) (form-goes-on l)) l '(none))) m)) 3))
 ; ---- How long ----

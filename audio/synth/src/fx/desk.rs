@@ -359,6 +359,10 @@ impl Desk {
         self.room
     }
 
+    pub fn echo(&self) -> NodeRef<Fx<Echo>> {
+        self.echo
+    }
+
     /// The return of `bus` onto the mix bus.
     pub fn back(&self, bus: Bus) -> NodeRef<Fx<Utility>> {
         match bus {
