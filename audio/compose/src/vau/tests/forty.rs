@@ -21,7 +21,10 @@ struct One {
 
 impl One {
     fn of(genre: &str, n: u64) -> Self {
-        let p = piece(genre, n).unwrap_or_else(|e| panic!("{e}"));
+        Self::read(piece(genre, n).unwrap_or_else(|e| panic!("{e}")))
+    }
+
+    fn read(p: Piece) -> Self {
         let trees = read("page", &p.page).unwrap();
         let heard = Heard::read(p.page.clone());
         Self {
@@ -573,4 +576,103 @@ fn drops(genre: &str, all: &[One], _: &[One]) -> Vec<String> {
         }
     }
     wrong
+}
+
+// ---- That they catch what they are for ----
+
+#[test]
+fn one_song_forty_times_is_caught() {
+    let same: Vec<One> = (0..60).map(|_| One::of("dubstep", 3)).collect();
+    for law in [begin_and_end, bands, chords, forms, names, beats, drops] {
+        assert!(!law("dubstep", &same[..40], &same).is_empty());
+    }
+    let in_four = metres("black metal", &same[..40], &same);
+    assert_eq!(in_four.len(), 1, "{in_four:?}");
+}
+
+#[test]
+fn a_song_with_one_fault_is_caught() {
+    let tune =
+        "(phrase theme (tune (1 1) (2 1) (3 1) (4 1))) (phrase stomp (grid (kick \"X---\")))";
+    let planted = |players: &str, scenes: &str| {
+        let song = format!("(song t (bpm 120) (key d minor) (players {players}) {scenes})");
+        One::read(piece_of("trap", 0, format!("{tune} {song}")).unwrap())
+    };
+    let four = "(lead cello) (alto viola) (sub bassgtr) (keys grand)";
+    let plays = |who: &str| -> String {
+        who.split(' ')
+            .map(|w| format!("({w} (loop theme)) "))
+            .collect()
+    };
+    let is_sound = planted(
+        four,
+        &format!("(section 60 full 0.8 {})", plays("lead alto sub keys")),
+    );
+    for law in [
+        two_at_a_kit,
+        in_two_chairs,
+        too_long_or_short,
+        too_full_or_too_new,
+        silent,
+        an_empty_room,
+        lit_astray,
+        not_as_written_out,
+    ] {
+        assert_eq!(law(&is_sound), None);
+    }
+    type Asks = fn(&One) -> Option<String>;
+    let cases: [(Asks, &str, String, &str); 7] = [
+        (
+            two_at_a_kit,
+            "(drums kit) (other tight-kit)",
+            "(section 4 full 0.8 (drums stomp) (other stomp))".into(),
+            "at once",
+        ),
+        (
+            in_two_chairs,
+            "(lead cello) (alto cello)",
+            format!("(section 4 full 0.8 {})", plays("lead alto")),
+            "two chairs",
+        ),
+        (
+            too_long_or_short,
+            four,
+            format!("(section 4 full 0.8 {})", plays("lead")),
+            "8 s",
+        ),
+        (
+            too_full_or_too_new,
+            "(lead cello) (a viola) (b grand) (c bassgtr) (d clean) (e horn) (f flute)",
+            format!("(section 4 quiet 0.8 {})", plays("lead a b c d e f")),
+            "in a quiet place",
+        ),
+        (
+            too_full_or_too_new,
+            four,
+            format!(
+                "(section 4 rise 0.8 {}) (section 4 full 0.8 (lead theme))",
+                plays("lead alto sub keys")
+            ),
+            "new in a rise",
+        ),
+        (
+            silent,
+            four,
+            "(section 4 full 0.8 (lead (loop theme)) (alto (rest 4)))".into(),
+            "alto",
+        ),
+        (
+            an_empty_room,
+            four,
+            "(section 4 full 0.8 (lead (rest 4))) (section 4 full 0.8 (lead (loop theme)))".into(),
+            "nobody",
+        ),
+    ];
+    for (law, players, scenes, said) in cases {
+        let found = law(&planted(players, &scenes));
+        assert!(
+            found.as_ref().is_some_and(|w| w.contains(said)),
+            "{said}: {found:?}"
+        );
+    }
 }
