@@ -433,75 +433,77 @@ impl Pick {
     pub const OWN: Pick = Pick { place: 0.0, hardness: 0.0, slide: -1.0 };
 }
 
-/// One string of one take.
-#[derive(Clone)]
-struct Slot {
-    ks: KsString,
-    take: usize,
-    /// Open frequency of this course (before take detuning).
-    nut: f32,
-    /// The note it was struck for, its owner (a node's occurrence, or an
-    /// old caller's [`Tag`]; none: none said), and the pitch it was struck
-    /// at. A string's owner is the one authority on whose it is: a note's
-    /// `Off` and its own values reach the strings it owns and no other.
-    owner: Option<u64>,
-    /// Let go (its note's `Off`, a choke): held by no one from that moment,
-    /// though its hand is still damping it.
-    released: bool,
-    base: f32,
-    hz: f32,
-    /// Where a slide is heading.
-    target: f32,
-    ring: f32,
-    vel: f32,
-    palm: bool,
-    /// Whether it was struck under the palm by habit; how much of the palm is
-    /// asked for (under 0: the habit's), and how much lies on it now
-    /// ([`Slot::laid`]).
-    habit: bool,
-    asked: f32,
-    lies: f32,
-    /// How its pick is held, how wide it is rocked (times its own; whether it
-    /// is off its pitch by that), and how much of the amp's sound gets back
-    /// into it, through what of it answers, and its last sample.
-    pick: Pick,
-    rock: f32,
-    rocked: bool,
-    feed: f32,
-    howl: Biquad,
-    last: f32,
-    /// The node a harmonic is touched at (0: none).
-    node: u32,
-    /// How it is struck next, and how hard against `vel` (a tremolo's
-    /// strokes are not all as hard).
-    up: bool,
-    force: f32,
-    /// Its next stroke's pick lies on it before it lets go.
-    brushed: bool,
-    /// Which of the notes struck in this sample it is, until they are
-    /// put in the order a strum strikes them.
-    nth: Option<usize>,
-    /// Samples until it is picked (a strum or the late take), if waiting.
-    wait: Option<u32>,
-    /// Samples until the fretting hand lets go.
-    hold: u64,
-    /// How much of the string is heard: 1 until the hands stop it.
-    open: f32,
-    age: u64,
-    /// Samples since it was struck, and the vibrato's phase.
-    t: u32,
-    vib: f32,
-    /// This note's vibrato against its patch's: how fast, how wide, how
-    /// soon ([`Patch::hand`]).
-    own: [f32; 3],
-    /// Entered late (after a seek): the samples of its onset it rings
-    /// through unheard as it is struck, so none of the pick is heard again.
-    aging: u32,
-    /// Its note's own expression ([`Guitar::express_string`]): a pitch ratio, the
-    /// ratio last tuned to, and a level.
-    push: f32,
-    pushed: f32,
-    level: f32,
+crate::restored! {
+    /// One string of one take.
+    #[derive(Clone)]
+    struct Slot {
+        ks: KsString,
+        take: usize,
+        /// Open frequency of this course (before take detuning).
+        nut: f32,
+        /// The note it was struck for, its owner (a node's occurrence, or an
+        /// old caller's [`Tag`]; none: none said), and the pitch it was struck
+        /// at. A string's owner is the one authority on whose it is: a note's
+        /// `Off` and its own values reach the strings it owns and no other.
+        owner: Option<u64>,
+        /// Let go (its note's `Off`, a choke): held by no one from that moment,
+        /// though its hand is still damping it.
+        released: bool,
+        base: f32,
+        hz: f32,
+        /// Where a slide is heading.
+        target: f32,
+        ring: f32,
+        vel: f32,
+        palm: bool,
+        /// Whether it was struck under the palm by habit; how much of the palm is
+        /// asked for (under 0: the habit's), and how much lies on it now
+        /// ([`Slot::laid`]).
+        habit: bool,
+        asked: f32,
+        lies: f32,
+        /// How its pick is held, how wide it is rocked (times its own; whether it
+        /// is off its pitch by that), and how much of the amp's sound gets back
+        /// into it, through what of it answers, and its last sample.
+        pick: Pick,
+        rock: f32,
+        rocked: bool,
+        feed: f32,
+        howl: Biquad,
+        last: f32,
+        /// The node a harmonic is touched at (0: none).
+        node: u32,
+        /// How it is struck next, and how hard against `vel` (a tremolo's
+        /// strokes are not all as hard).
+        up: bool,
+        force: f32,
+        /// Its next stroke's pick lies on it before it lets go.
+        brushed: bool,
+        /// Which of the notes struck in this sample it is, until they are
+        /// put in the order a strum strikes them.
+        nth: Option<usize>,
+        /// Samples until it is picked (a strum or the late take), if waiting.
+        wait: Option<u32>,
+        /// Samples until the fretting hand lets go.
+        hold: u64,
+        /// How much of the string is heard: 1 until the hands stop it.
+        open: f32,
+        age: u64,
+        /// Samples since it was struck, and the vibrato's phase.
+        t: u32,
+        vib: f32,
+        /// This note's vibrato against its patch's: how fast, how wide, how
+        /// soon ([`Patch::hand`]).
+        own: [f32; 3],
+        /// Entered late (after a seek): the samples of its onset it rings
+        /// through unheard as it is struck, so none of the pick is heard again.
+        aging: u32,
+        /// Its note's own expression ([`Guitar::express_string`]): a pitch ratio, the
+        /// ratio last tuned to, and a level.
+        push: f32,
+        pushed: f32,
+        level: f32,
+    }
 }
 
 impl Slot {
@@ -683,46 +685,48 @@ struct Ways {
     tuning: [f32; 2],
 }
 
-/// A guitar: a bank of strings a take, each note its occurrence's.
-/// Allocates only in [`Guitar::for_node`].
-#[derive(Clone)]
-pub struct Guitar {
-    rate: f32,
-    patch: Patch,
-    /// The patch it was made with: what [`Guitar::voice`] moves from.
-    made: Patch,
-    /// Its lowest note, in Hz (its strings hold an octave under it, for
-    /// a bend).
-    lowest: f32,
-    slots: Vec<Slot>,
-    /// Keyboard scores specify a polyphony budget but no physical tuning.
-    keys: bool,
-    /// Each take's pickup: its coil's resonance.
-    coil: [Biquad; 2],
-    seed: u32,
-    clock: u64,
-    /// Notes struck since the last sample (they strum), and each one's
-    /// pitch and whether it is struck on the way up.
-    chord: u32,
-    struck: Vec<(f32, bool)>,
-    /// Which way the last stroke of a tremolo went (up, or down); none
-    /// when the last stroke was no tremolo's.
-    last_up: Option<bool>,
-    /// This guitar's tuning against the pitch asked for (a ratio).
-    tuning: f32,
-    ways: Ways,
-    /// How the pick is held at the next stroke; how hard the strings are
-    /// driven into what follows, as asked and as it is.
-    held_pick: Pick,
-    push: f32,
-    pushed: f32,
-    /// How late the second take is varies per note.
-    jitter: White,
-    /// Strings taken from another note while it sounded, since last asked.
-    stolen: u32,
-    /// Nothing sounds and nothing will until it is played: every filter
-    /// is at exact zero and a sample changes nothing.
-    settled: bool,
+crate::restored! {
+    /// A guitar: a bank of strings a take, each note its occurrence's.
+    /// Allocates only in [`Guitar::for_node`].
+    #[derive(Clone)]
+    pub struct Guitar {
+        rate: f32,
+        patch: Patch,
+        /// The patch it was made with: what [`Guitar::voice`] moves from.
+        made: Patch,
+        /// Its lowest note, in Hz (its strings hold an octave under it, for
+        /// a bend).
+        lowest: f32,
+        slots: Vec<Slot>,
+        /// Keyboard scores specify a polyphony budget but no physical tuning.
+        keys: bool,
+        /// Each take's pickup: its coil's resonance.
+        coil: [Biquad; 2],
+        seed: u32,
+        clock: u64,
+        /// Notes struck since the last sample (they strum), and each one's
+        /// pitch and whether it is struck on the way up.
+        chord: u32,
+        struck: Vec<(f32, bool)>,
+        /// Which way the last stroke of a tremolo went (up, or down); none
+        /// when the last stroke was no tremolo's.
+        last_up: Option<bool>,
+        /// This guitar's tuning against the pitch asked for (a ratio).
+        tuning: f32,
+        ways: Ways,
+        /// How the pick is held at the next stroke; how hard the strings are
+        /// driven into what follows, as asked and as it is.
+        held_pick: Pick,
+        push: f32,
+        pushed: f32,
+        /// How late the second take is varies per note.
+        jitter: White,
+        /// Strings taken from another note while it sounded, since last asked.
+        stolen: u32,
+        /// Nothing sounds and nothing will until it is played: every filter
+        /// is at exact zero and a sample changes nothing.
+        settled: bool,
+    }
 }
 
 /// What a string held until its note is let go holds: longer than any song.
@@ -1606,12 +1610,3 @@ impl Guitar {
 }
 
 crate::restore_copy!(Patch, Pick, Ways);
-crate::restore_fields!(Slot {
-    ks, take, nut, owner, released, base, hz, target, ring, vel, palm, habit, asked, lies, pick,
-    rock, rocked, feed, howl, last, node, up, force, brushed, nth,
-    wait, hold, open, age, t, vib, own, aging, push, pushed, level,
-});
-crate::restore_fields!(Guitar {
-    rate, patch, made, lowest, slots, keys, coil, seed, clock, chord, struck,
-    last_up, tuning, ways, held_pick, push, pushed, jitter, stolen, settled,
-});
