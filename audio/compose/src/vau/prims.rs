@@ -8,7 +8,7 @@ use super::eval::{
 use super::music::{Event, Length, Music, Pull, Taken, Told, What};
 use super::read::{At, Form, Node};
 use super::tape::{self, Read};
-use super::ways::Way;
+use super::ways;
 use crate::pattern::time::Q;
 use crate::pattern::tower::Scale;
 use std::rc::Rc;
@@ -220,13 +220,13 @@ const PRIMS: &[(&str, Prim)] = &[
     }),
     // Numbers.
     ("+", |ev, c, x, h| {
-        fold(ev, c, x, h, |a, b| a.plus(b), Some(Way::Sum))
+        fold(ev, c, x, h, |a, b| a.plus(b), Some(ways::Way::Sum))
     }),
     ("-", |ev, c, x, h| {
         fold(ev, c, x, h, |a, b| a.minus(b), None)
     }),
     ("*", |ev, c, x, h| {
-        fold(ev, c, x, h, |a, b| a.scale(b), Some(Way::Times))
+        fold(ev, c, x, h, |a, b| a.scale(b), Some(ways::Way::Times))
     }),
     ("/", |ev, c, x, h| fold(ev, c, x, h, |a, b| a.over(b), None)),
     ("mod", |ev, c, x, h| {
@@ -1729,6 +1729,8 @@ fn reworded(n: &Node, to: &[(String, Form)]) -> Node {
 // ---- Numbers -----------------------------------------------------------
 
 type Sum = Result<Q, crate::pattern::time::Refused>;
+/// What two ways are together.
+type Joined = fn(Rc<ways::Way>, Rc<ways::Way>) -> ways::Way;
 
 fn fold(
     ev: &mut Eval,
@@ -1736,7 +1738,7 @@ fn fold(
     x: &[Node],
     here: &Here,
     how: impl Fn(Q, Q) -> Sum,
-    ways: Option<fn(Rc<Way>, Rc<Way>) -> Way>,
+    of_ways: Option<Joined>,
 ) -> R<Value> {
     let Some((first, rest)) = x.split_first() else {
         return call.fault("of what?");
@@ -1747,10 +1749,10 @@ fn fold(
     }
     for n in rest {
         let b = ev.eval(n, here)?;
-        all = match (&all, &b, ways) {
+        all = match (&all, &b, of_ways) {
             (Value::Num(a), Value::Num(b), _) => Value::Num(how(*a, *b).blame(call)?),
-            (_, _, Some(ways)) => match (Way::of(&all), Way::of(&b)) {
-                (Some(a), Some(b)) => Value::Way(Rc::new(ways(Rc::new(a), Rc::new(b)))),
+            (_, _, Some(join)) => match (ways::Way::of(&all), ways::Way::of(&b)) {
+                (Some(a), Some(b)) => Value::Way(Rc::new(join(Rc::new(a), Rc::new(b)))),
                 _ => Value::Num(number_of(n, b)?),
             },
             _ => {

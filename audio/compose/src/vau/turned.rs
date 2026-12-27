@@ -281,6 +281,9 @@ pub fn setting(
     }
 }
 
+/// Words that are turned while a song goes on, each piece by piece.
+pub type Moving = Vec<(&'static str, Vec<Piece>)>;
+
 /// Words that are turned, and how.
 pub type Settings = Vec<(&'static str, Way)>;
 
@@ -303,12 +306,7 @@ pub fn sound(ev: &mut Eval, i: Instrument, n: &Node, here: &Here) -> R<Settings>
 
 /// What a player's sound comes to, word by word: `each` is what it was from the
 /// beginning, and what it has become since. None of it, if nothing ever moves.
-pub fn sounded(
-    ev: &mut Eval,
-    p: &Player,
-    each: &[(Q, Settings)],
-    music: &Music,
-) -> R<Vec<(&'static str, Vec<Piece>)>> {
+pub fn sounded(ev: &mut Eval, p: &Player, each: &[(Q, Settings)], music: &Music) -> R<Moving> {
     let still = |s: &Settings| s.iter().all(|w| w.1.still().is_some());
     if each.len() < 2 && each.iter().all(|e| still(&e.1)) {
         return Ok(Vec::new());

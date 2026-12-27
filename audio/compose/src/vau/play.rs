@@ -61,7 +61,7 @@ pub struct Player {
     /// And the instrument it is a sound of.
     pub sound: Option<(Rc<str>, Rc<str>)>,
     /// How its sound goes as the song does, where it does not stay as it is.
-    pub sounds: Vec<(&'static str, Vec<super::ways::Piece>)>,
+    pub sounds: super::turned::Moving,
     pub at: At,
 }
 
