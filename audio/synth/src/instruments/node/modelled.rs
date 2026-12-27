@@ -163,7 +163,12 @@ impl Dials {
         }
         t.cut *= (1.5 * top).exp2();
         t.q = (t.q * (1.5 * bite).exp2()).clamp(0.5, 12.0);
-        t.fenv = 1.0 + (t.fenv - 1.0) * opens;
+        t.fenv = match opens {
+            // (Shut by so many octaves at the stroke, however far it opens by itself; a
+            // filter that stands still has no stroke to be shut at.)
+            x if x < 0.0 && t.fenv != 1.0 => (3.5 * x).exp2(),
+            x => 1.0 + (t.fenv - 1.0) * x,
+        };
         t.fdecay *= shuts;
         t.detune *= spread;
         t.vib *= vibrato;
@@ -216,19 +221,10 @@ pub const SOUNDS: super::sounds::Sounds = &[
                 (
                     "biting",
                     &[
-                        ("bite", 0.80, 1.00),
-                        ("bright", -1.00, -0.70),
-                        ("opens", 2.20, 3.00),
-                        ("shuts", 0.40, 0.70),
-                    ],
-                ),
-                (
-                    "opening slowly",
-                    &[
-                        ("bright", -1.00, -0.80),
-                        ("opens", 2.60, 3.40),
-                        ("shuts", 5.00, 8.00),
-                        ("bite", 0.40, 0.70),
+                        ("bite", 0.90, 1.00),
+                        ("bright", -0.50, -0.25),
+                        ("opens", 2.30, 2.80),
+                        ("shuts", 0.50, 0.80),
                     ],
                 ),
                 (
@@ -330,18 +326,10 @@ pub const SOUNDS: super::sounds::Sounds = &[
                     "sharp",
                     &[
                         ("bite", 0.80, 1.00),
-                        ("opens", 2.00, 2.60),
-                        ("shuts", 0.40, 0.70),
-                        ("bright", -1.00, -0.70),
+                        ("opens", 1.40, 1.90),
+                        ("shuts", 0.50, 0.80),
+                        ("bright", -0.30, 0.00),
                         ("release", 1.20, 1.80),
-                    ],
-                ),
-                (
-                    "of glass",
-                    &[
-                        ("core", 3.00, 3.00),
-                        ("spread", 0.30, 0.70),
-                        ("release", 2.00, 4.00),
                     ],
                 ),
                 (
@@ -429,7 +417,8 @@ crate::song::kind!(Modelled {
             as "core": "what it is made of: 0 its own, 1 saws, 2 hollow squares, 3 sines",
         TOP: Ratio = Block(-1.0, 1.0, 0.0) [Timbre] as "bright",
         BITE: Ratio = Block(-1.0, 1.0, 0.0) [Timbre] as "bite",
-        OPENS: Ratio = Block(0.0, 4.0, 1.0) [Timbre] as "opens",
+        // (Under 0 the other way: a stroke begins shut, and opens.)
+        OPENS: Ratio = Block(-0.8, 4.0, 1.0) [Timbre] as "opens",
         SHUTS: Ratio = Block(0.25, 8.0, 1.0) [Timbre]
             as "shuts": "how long its top takes to shut again, times its own",
         SPREAD: Ratio = Block(0.0, 4.0, 1.0) [Timbre] as "spread",
