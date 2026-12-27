@@ -84,7 +84,7 @@ fn d1_a_constant_node_port_survives_a_rest() {
     rest_keeps("organ stop", Pipes::new(), key, |s, n| {
         s.bind(n, Pipes::EIGHT, Curve::constant(0.0))
     });
-    rest_keeps("hammond 16'", Tonewheels::new(), Tone::at(60.0), |s, n| {
+    rest_keeps("tonewheels 16'", Tonewheels::new(), Tone::at(60.0), |s, n| {
         s.bind(n, Tonewheels::BAR_16, Curve::constant(0.0))
     });
     rest_keeps("leslie", Tonewheels::new(), Tone::at(60.0), |s, n| {
@@ -192,7 +192,7 @@ fn d2_a_late_sustained_note_enters_at_its_age() {
             "accordion",
         ),
         enters_held(crate::instruments::node::Hands::new(crate::instruments::Played::Erhu), "erhu"),
-        enters_held(crate::instruments::node::Tonewheels::new(), "hammond"),
+        enters_held(crate::instruments::node::Tonewheels::new(), "tonewheels"),
         enters_held(crate::instruments::node::Eights::new(crate::instruments::node::eight::PLAIN), "808 bass"),
         enters_held(band("reese bass"), "reese bass"),
         enters_held(band("saw lead"), "saw lead"),

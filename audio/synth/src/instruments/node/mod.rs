@@ -208,6 +208,7 @@ pub mod tines;
 pub mod tonewheels;
 pub mod trims;
 pub mod voices;
+mod whole;
 pub mod wobble;
 
 pub use band::{Band, BandPreset, Supersaws};
@@ -262,7 +263,9 @@ pub trait Listed:
 {
     fn hits(&self, pitch: f32) -> Vec<(&'static str, Self::Hit)>;
     fn range(&self) -> (f32, f32);
-    fn mono(&self) -> bool;
+    fn mono(&self) -> bool {
+        false
+    }
     /// Hard limit on independent lines. None means a voice per note
     /// from the song's pool, which grows to fit the written overlaps.
     fn polyphony(&self) -> Option<usize> {

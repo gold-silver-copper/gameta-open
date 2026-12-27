@@ -56,6 +56,26 @@ pub fn span(x: &[f32], from: f32, to: f32) -> &[f32] {
     &x[(from * CD_RATE) as usize..((to * CD_RATE) as usize).min(x.len())]
 }
 
+/// From `from` to `to` seconds of `x` at [`RATE`].
+pub fn part(x: &[f32], from: f32, to: f32) -> &[f32] {
+    &x[(from * RATE) as usize..((to * RATE) as usize).min(x.len())]
+}
+
+/// How `loud` (dB) each of `keys` is, none `most` dB louder or softer than the
+/// next.
+pub fn assert_even(
+    keys: std::ops::RangeInclusive<u8>,
+    most: f32,
+    loud: impl Fn(f32) -> f32,
+) -> Vec<f32> {
+    let all: Vec<f32> = keys.clone().map(|n| loud(f32::from(n))).collect();
+    for (key, w) in keys.zip(all.windows(2)) {
+        let step = w[1] - w[0];
+        assert!(step.abs() < most, "{step} dB after key {key}");
+    }
+    all
+}
+
 /// RMS level in dBFS of `span(x, from, to)`.
 pub fn span_level(x: &[f32], from: f32, to: f32) -> f32 {
     crate::measure::amp_db(rms(span(x, from, to)))

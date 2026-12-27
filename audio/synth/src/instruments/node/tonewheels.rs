@@ -16,14 +16,13 @@
 //!
 //! **Outputs:** one stereo pair.
 
-use super::voices::{SETTLE_FRAMES, SETTLE_LEVEL, Tone};
-use super::{Listed, Outs, gain};
+use super::Listed;
+use super::voices::Tone;
+use super::whole::{Instrument, On, Whole, shade};
 use crate::instruments::Kind as Role;
-use crate::song::{
-    Activity, Class, Db, Node, Occurrence, Port, Prepare, Ratio, Run, Semitones, Shape, What,
-};
+use crate::song::{Class, Db, Occurrence, Port, Ratio, Run, Semitones, Shape};
+use dsp::Drawbars;
 use dsp::tonewheels::{BARS, KEYS, RANGE};
-use dsp::{Drawbars, Restore};
 
 /// The tonewheel organ, its wheels as they stood when it was switched on from
 /// `seed`. As made, drawn to jazz's 888000000, the speaker slow.
@@ -33,7 +32,7 @@ pub struct Tonewheels {
 }
 
 impl Tonewheels {
-    pub const NAME: &'static str = "hammond";
+    pub const NAME: &'static str = "tonewheels";
     pub const SAYS: &'static str = "a tonewheel organ through a spinning speaker: warm, swirling";
     pub const ROLE: Role = Role::Chords;
 
@@ -78,7 +77,9 @@ crate::song::kind!(Tonewheels {
         class: Class::Voice,
         ..Shape::default()
     },
-    make: |t, prep| Wheels::new(t, prep),
+    make: |t, prep| {
+        Whole::new(dsp::Tonewheels::new(prep.rate as f32, t.seed), prep.pool)
+    },
     playable: |t| t.pitch.is_finite() && (0.0..=127.0).contains(&t.pitch),
     plays: |_, t| (RANGE.0..=RANGE.1).contains(&t.pitch),
 });
@@ -96,10 +97,6 @@ impl Listed for Tonewheels {
         Some(KEYS)
     }
 
-    fn mono(&self) -> bool {
-        false
-    }
-
     fn legato(&self, hit: &Tone) -> bool {
         hit.legato
     }
@@ -107,36 +104,6 @@ impl Listed for Tonewheels {
     fn shape_name(&self) -> &'static str {
         "tonewheels: keys on one generator, a turning speaker"
     }
-}
-
-/// The node of a tonewheel organ.
-pub struct Wheels {
-    organ: dsp::Tonewheels,
-    made: dsp::Tonewheels,
-    silent: u32,
-    settled: bool,
-    out: Outs<2>,
-}
-
-impl Wheels {
-    fn new(t: &Tonewheels, prep: Prepare) -> Wheels {
-        let organ = dsp::Tonewheels::keyed(prep.rate as f32, t.seed, prep.pool);
-        Wheels {
-            made: organ.clone(),
-            organ,
-            silent: 0,
-            settled: true,
-            out: Outs::new(),
-        }
-    }
-}
-
-/// A note's own bend (semitones), level (a factor) and tilt at frame `at`.
-fn shade(cx: &Run<'_>, occ: Occurrence, at: usize) -> (f32, f32, f32) {
-    let pitch = cx.note_value(occ, Tonewheels::PITCH).at(at);
-    let level = gain(cx.note_value(occ, Tonewheels::GAIN).at(at));
-    let tilt = cx.note_value(occ, Port::<Tonewheels, Ratio>::new(2)).at(at);
-    (pitch, level, tilt)
 }
 
 /// What is set on the whole organ now.
@@ -159,73 +126,35 @@ fn drawn(cx: &Run<'_>) -> Drawbars {
     }
 }
 
-impl Node for Wheels {
-    fn reset(&mut self) {
-        self.organ.restore(&self.made);
-        (self.silent, self.settled) = (0, true);
+impl Instrument for dsp::Tonewheels {
+    type Hit = Tone;
+
+    fn turn(&mut self, cx: &Run<'_>) {
+        self.draw(drawn(cx));
     }
 
-    fn run(&mut self, cx: &mut Run<'_>) -> Activity {
-        let set = drawn(cx);
-        self.organ.draw(set);
-        let n = cx.frames();
-        let events = cx.events();
-        let mut next = 0;
-        for i in 0..n {
-            while let Some(e) = events.get(next).filter(|e| e.at as usize <= i) {
-                next += 1;
-                match e.what {
-                    What::On {
-                        hit,
-                        velocity,
-                        elapsed,
-                        ..
-                    } => {
-                        let Some(t) = cx.hit::<Tone>(hit) else {
-                            continue;
-                        };
-                        self.settled = false;
-                        let slurred = self.organ.newest().filter(|_| t.legato);
-                        self.organ.play(t.pitch, velocity, e.occ.0, elapsed > 0);
-                        if let Some(before) = slurred {
-                            self.organ.let_go(before);
-                        }
-                    }
-                    What::Off => {
-                        // (It fades as it was on its last frame.)
-                        self.organ.express_one(e.occ.0, shade(cx, e.occ, i));
-                        self.organ.let_go(e.occ.0);
-                    }
-                    What::Onset { .. } => {}
-                }
-            }
-            let (mut l, mut r) = (0.0, 0.0);
-            if !self.settled {
-                self.organ.express(|owner| shade(cx, Occurrence(owner), i));
-                (l, r) = self.organ.run();
-                let quiet = l.abs().max(r.abs()) < SETTLE_LEVEL && self.organ.quiet();
-                self.silent = if quiet {
-                    self.silent.saturating_add(1)
-                } else {
-                    0
-                };
-                if self.silent >= SETTLE_FRAMES {
-                    self.organ.restore(&self.made);
-                    self.organ.draw(set);
-                    (self.silent, self.settled) = (0, true);
-                }
-            }
-            self.out.put(0, i, l);
-            self.out.put(1, i, r);
+    fn strike(&mut self, _cx: &Run<'_>, hit: &Tone, on: On) {
+        let slurred = self.newest().filter(|_| hit.legato);
+        self.play(hit.pitch, on.velocity, on.occ.0, on.elapsed > 0);
+        if let Some(before) = slurred {
+            self.let_go(before);
         }
-        for _ in 0..self.organ.steals() {
-            cx.steal();
-        }
-        self.out.send(cx);
-        if self.settled {
-            Activity::Dormant
-        } else {
-            Activity::Advance
-        }
+    }
+
+    fn release(&mut self, cx: &Run<'_>, occ: Occurrence, at: usize) {
+        self.express_one(occ.0, shade::<Tonewheels>(cx, occ, at));
+        self.let_go(occ.0);
+    }
+
+    fn hold(&mut self, cx: &Run<'_>, at: usize) {
+        self.express(|owner| shade::<Tonewheels>(cx, Occurrence(owner), at));
+    }
+
+    fn frame(&mut self) -> (f32, f32) {
+        self.run()
+    }
+
+    fn silent(&self) -> bool {
+        self.quiet()
     }
 }
