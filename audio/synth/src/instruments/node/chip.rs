@@ -128,39 +128,6 @@ const HELD: u64 = u64::MAX / 4;
 /// The one name a channel's one note has.
 const NOTE: Tag = Tag::MIN;
 
-/// What is drawn of the triangle bass that is hired ([`super::sounds`]).
-pub const SOUNDS: super::sounds::Sounds = &[(
-    "triangle bass",
-    &[super::sounds::Draw::Of(&[
-        ("its own", &[("bright", -0.20, 0.30)]),
-        (
-            "driven",
-            &[("drive", 13.00, 17.00), ("bright", -0.30, 0.10)],
-        ),
-        (
-            "nearly a square",
-            &[("drive", 22.00, 30.00), ("cloth", 0.30, 0.60)],
-        ),
-        (
-            "under cloth",
-            &[("cloth", 0.05, 0.10), ("drive", 0.00, 3.00)],
-        ),
-        (
-            "struck from above",
-            &[
-                ("drop", 12.00, 24.00),
-                ("drive", 4.00, 8.00),
-                ("bright", -1.00, -0.50),
-            ],
-        ),
-        ("all edge", &[("bright", 0.70, 1.00), ("drive", 3.00, 6.00)]),
-        (
-            "driven, under cloth",
-            &[("drive", 16.00, 22.00), ("cloth", 0.08, 0.14)],
-        ),
-    ])],
-)];
-
 crate::song::kind!(Chip {
     hit: Bleep,
     ports: {

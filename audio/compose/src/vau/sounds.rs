@@ -259,15 +259,13 @@ fn number(n: &Node) -> Option<f32> {
     }
 }
 
-/// The kinds there are of an instrument, by the words a page has for them (`a hard
-/// blow, then round` is `a-hard-blow-then-round`), and what makes each.
-pub fn kinds(row: &str) -> Vec<(String, Line)> {
+/// The kinds there are of an instrument, each by its name, and what makes it.
+pub fn kinds(row: &str) -> Vec<(&'static str, Line)> {
     let kinds = of(row).iter().flat_map(|d| match d {
         Draw::Of(all) => all.iter(),
         Draw::Word(..) => [].iter(),
     });
-    let word = |name: &str| name.replace(',', "").replace(' ', "-");
-    kinds.map(|k| (word(k.0), k.1)).collect()
+    kinds.copied().collect()
 }
 
 /// `(rewrite yoi (turned-into torn))`: a sound as that kind of its instrument, one of
@@ -280,8 +278,8 @@ pub fn turned_into(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Val
     };
     let row = sound.head().or(sound.word()).unwrap_or_default();
     let kinds = kinds(row);
-    let Some((_, line)) = kinds.iter().find(|k| Some(&*k.0) == name.word()) else {
-        let there: Vec<&str> = kinds.iter().map(|k| &*k.0).collect();
+    let Some((_, line)) = kinds.iter().find(|k| Some(k.0) == name.word()) else {
+        let there: Vec<&str> = kinds.iter().map(|k| k.0).collect();
         return name.fault(match there.is_empty() {
             true => format!("`{row}` has no kinds"),
             false => format!(
