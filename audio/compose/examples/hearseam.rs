@@ -94,6 +94,7 @@ fn wind<K: Kind + Clone>(name: &str, row: K, hit: impl Fn(f32, bool) -> K::Hit) 
     }
 }
 fn main() {
+    fraction();
     chord("tone", Tonewheels::new(), Tone::at);
     chord("pipe", Pipes::new(), Key::at);
     chord("clav", Clavinet::new(), Tone::at);
@@ -147,5 +148,30 @@ fn main() {
             );
             show(&format!("nylon.{i}.{gate}"), &take);
         }
+    }
+}
+fn fraction() {
+    let mut found = false;
+    for k in 36..96 {
+        for bits in [0u32, 1, 2] {
+            let p = f32::from_bits((k as f32 + 0.5).to_bits() - bits);
+            let round = p.round();
+            let key = dsp::Registration::ORGAN.key(dsp::hz(p)).unwrap();
+            if key != round && !found {
+                found = true;
+                eprintln!("FRACTION {p:?} expected {round} got {key}");
+                for a in [p, round] {
+                    let x = render(
+                        Pipes::new(),
+                        vec![(0, 12000, Key::at(a)), (6000, 12000, Key::at(round))],
+                        96000,
+                    );
+                    show(&format!("half.{a}"), &x);
+                }
+            }
+        }
+    }
+    if !found {
+        eprintln!("FRACTION none");
     }
 }
