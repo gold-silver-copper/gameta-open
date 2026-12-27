@@ -305,3 +305,111 @@ fn a_growl_is_as_it_is_set() {
         "nothing said, and it is another"
     );
 }
+
+/// Where a growl's `fold` is at each of these beats, set so, while somebody else
+/// plays that.
+fn folded(set: &str, others: &str, beats: &[f64]) -> Result<Vec<f32>, String> {
+    let page = format!(
+        "(phrase yoi (smooth-growl (fold {set})))
+         (song t (bpm 120) (key d minor) (players (growl yoi) (drums tr808) (lead cello))
+           (section 2 full (growl (tune (d2 1) (d2 3) (d2 4))) {others}))"
+    );
+    let p = piece_of("test", 0, page)?;
+    let turned = (0..p.score.parts().len()).flat_map(|k| p.score.turned(k));
+    let line = turned.into_iter().find(|t| t.word == "fold").unwrap();
+    let at = |b: &f64| Q::bars((b * 64.0) as i64).over(Q::bars(256)).unwrap();
+    Ok(beats.iter().map(|b| line.at(at(b)).unwrap()).collect())
+}
+
+/// Each way of moving is where it says it is; and what cannot be is refused by
+/// name.
+#[test]
+fn a_sound_moves_as_it_is_written() {
+    let kick = "(drums (grid (kick \"X-------X-------\")))";
+    let sung = "(lead (tune (1 2) (- 2) (1 4)))";
+    let mut wrong = Vec::new();
+    for (set, others, beats, want) in [
+        (
+            "(ramp 1 0 0.8)",
+            "",
+            &[0.0, 2.0, 4.0, 7.0][..],
+            &[0.0, 0.4, 0.8, 0.8][..],
+        ),
+        (
+            "(shape 0.1 (0.2 0.4))",
+            "",
+            &[0.5, 1.5, 2.5, 3.5],
+            &[0.1, 0.3, 0.1, 0.3],
+        ),
+        (
+            "(ripple 1/4 0.1 0.5)",
+            "",
+            &[0.0, 0.25, 0.5, 0.75, 1.0],
+            &[0.1, 0.3, 0.5, 0.3, 0.1],
+        ),
+        (
+            "(hit-by kick 0.1 0.5)",
+            kick,
+            &[0.0, 0.25, 0.5, 1.5, 2.0, 2.25],
+            &[0.5, 0.3, 0.1, 0.1, 0.5, 0.3],
+        ),
+        (
+            "(while lead 0.1 0.5)",
+            sung,
+            &[0.5, 1.5, 2.5, 3.5, 5.0],
+            &[0.1, 0.1, 0.5, 0.5, 0.1],
+        ),
+        (
+            "(+ 0.1 (ramp 1 0 0.8))",
+            "",
+            &[0.0, 2.0, 4.0],
+            &[0.1, 0.5, 0.9],
+        ),
+        (
+            "(* 1/2 (ripple 1/4 0 0.8))",
+            "",
+            &[0.0, 0.5, 1.0],
+            &[0.0, 0.4, 0.0],
+        ),
+        (
+            "(+ (while lead 0 0.2) (hit-by kick 0 0.4))",
+            &format!("{kick} {sung}"),
+            &[0.25, 2.25, 3.0],
+            &[0.2, 0.4, 0.2],
+        ),
+    ] {
+        match folded(set, others, beats) {
+            Ok(got) if got.iter().zip(want).all(|(a, b)| (a - b).abs() < 0.02) => {}
+            got => wrong.push(format!("{set}: {got:?}, not {want:?}")),
+        }
+    }
+    // Each note its own, and one page the same again.
+    let each = || {
+        folded(
+            "(each-note (/ (between 0 100) 100))",
+            "",
+            &[0.5, 1.5, 3.5, 5.0],
+        )
+        .unwrap()
+    };
+    let got = each();
+    assert_eq!(got, each());
+    assert!(
+        got[1] == got[2] && got[0] != got[1] && got[1] != got[3],
+        "{got:?}"
+    );
+    for (set, why) in [
+        ("(ramp 1 0 3)", "goes from -1 to 1, not 3"),
+        ("(+ 0.8 (ripple 1 0 0.5))", "not 1.3"),
+        ("(ripple 1/256 0 1)", "is heard as steps"),
+        ("(while nobody 0 1)", "nobody called `nobody` plays"),
+        ("(/ (ripple 1 0 1) 2)", "should be a number"),
+        ("(tune (1 4))", "should be a number and is music"),
+    ] {
+        match folded(set, "", &[0.0]) {
+            Err(said) if said.contains(why) => {}
+            got => wrong.push(format!("{set}: {got:?}, and not: {why}")),
+        }
+    }
+    assert!(wrong.is_empty(), "{wrong:#?}");
+}
