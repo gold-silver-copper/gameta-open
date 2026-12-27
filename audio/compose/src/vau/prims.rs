@@ -38,6 +38,7 @@ const PRIMS: &[(&str, Prim)] = &[
     ("pick", pick),
     ("hire", hire),
     ("whoever", super::chairs::whoever),
+    ("drawn-by", drawn_by),
     ("octaves-to", super::chairs::octaves_to),
     ("golden", |ev, c, x, h| {
         Ok(number(chance::fine(chance::golden(
@@ -821,6 +822,16 @@ fn pick(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
         Some(n) => ev.eval(n, here),
         None => call.fault("a pick of nothing"),
     }
+}
+
+/// `(drawn-by dialect (a-band))`: what is drawn in there is drawn by itself, and
+/// otherwise for each key: styles that share a line do not share what it draws.
+fn drawn_by(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
+    let [key, what] = operands(call, x, "(drawn-by key what)")?;
+    let Value::Code(key) = ev.eval(key, here)? else {
+        return call.fault("(drawn-by key what): a key is a word");
+    };
+    ev.apart(&key.to_string(), |ev| ev.eval(what, here))
 }
 
 /// `(hire 'cello 'horn)`: one of them who is not in the band yet (any, if

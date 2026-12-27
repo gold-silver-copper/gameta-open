@@ -1246,6 +1246,61 @@ fn trap_song(style: &str, n: u64) -> (String, Song) {
     (pg, s)
 }
 
+/// The scenes of song `n` of each style, one after another; `alike`, all styles set
+/// out from the same order.
+fn trap_scenes(n: u64, alike: bool) -> Vec<Vec<(String, Q)>> {
+    const FROM: &str = "(mod (+ (between 0 6) (where-it-starts)) 7)";
+    let of = |style: &'static str| {
+        let page = books::written("trap", n, move |name| match name {
+            "trap-styles" => Some(format!("(let dialect '{style})")),
+            "trap" if alike => {
+                let text = books::shelf(name)?;
+                assert!(text.contains(FROM), "the plant finds nothing to change");
+                Some(text.replace(FROM, "(between 0 6)"))
+            }
+            _ => books::shelf(name),
+        });
+        let page = page.unwrap_or_else(|e| panic!("trap/{style} {n}: {e}"));
+        let s = song("page", &page, books::shelf).unwrap();
+        (s.music.events.iter())
+            .filter_map(|e| match &e.what {
+                What::Section { role, .. } => Some((role.to_string(), e.len)),
+                _ => None,
+            })
+            .collect()
+    };
+    TRAP_STYLES.iter().map(|s| of(s.0)).collect()
+}
+
+/// No two styles of trap give one number the same scenes in the same order, however
+/// it opens. (They share the lines that write a song, and once shared what was drawn
+/// there: 32 of 40 numbers had one form in all five.)
+#[test]
+fn no_number_of_trap_has_one_form_in_two_styles() {
+    let alike = |n: u64, same: bool| {
+        let all = trap_scenes(n, same);
+        let from_the_drop = |s: &[(String, Q)]| {
+            let first = s.iter().position(|x| x.0 == "full").unwrap();
+            format!("{:?}", &s[first..])
+        };
+        let forms: BTreeSet<String> = all.iter().map(|s| from_the_drop(s)).collect();
+        forms.len() < all.len()
+    };
+    let wrong: Vec<u64> = (93_040..93_080).filter(|n| alike(*n, false)).collect();
+    assert!(wrong.is_empty(), "one form in two styles: {wrong:?}");
+    let caught = (93_040..93_050).filter(|n| alike(*n, true)).count();
+    assert_eq!(caught, 10, "setting out alike is not caught");
+    // (And a style has all seven orders in its songs.)
+    let mut forms = vec![BTreeSet::new(); TRAP_STYLES.len()];
+    for n in 93_040..93_080 {
+        for (seen, s) in forms.iter_mut().zip(trap_scenes(n, false)) {
+            seen.insert(format!("{s:?}"));
+        }
+    }
+    let least = forms.iter().map(BTreeSet::len).min().unwrap();
+    assert!(least >= 7, "{least} forms in 40 songs of a style");
+}
+
 /// How many of 200 songs of a style may hire a singer: one in six.
 const TRAP_SUNG: usize = 33;
 
