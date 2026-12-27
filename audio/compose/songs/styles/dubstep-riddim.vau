@@ -93,7 +93,7 @@
     '(l (section 8 close ,(nearly 0.36) (over (seq (take 7 (loop way)) (chords (1 1)))) (held (leave 4 (till-home (low way) (low (chords (1 1)))))) (wub (leave 4 (till-home (wobbled sway (low (low (free riff)))) (wobbled sway (low (low (free (tune (1 4)))))))))))
     '(l (section 8 close ,(nearly 0.48) (over (seq (take 6 (loop way)) (chords (1 2))))
           (drums (seq (take 6 (loop beats)) (grid (kick "X---------------") (crash "X---------------"))))
-          (toll (seq (rest 24) (low (chords (1 2)))))
+          (toll (seq (rest 24) (low (chords (1 1))) (rest 4)))
           (sub (seq (take 6 (loop low-line)) (low (low (low (free (tune (1 1 hard) (- 7))))))))
           (wub (seq (take 6 (loop (wobbled sway (low (low (free riff)))))) (wobbled (rates 4) (low (low (free (tune (1 1 hard) (- 7)))))))))))))
 
@@ -292,7 +292,7 @@
           (pan ,(pick 0 0.15 -0.15)) (room ,(between -16 -8)) (echo ,(between -22 -14)))
         (held ,(hire 'horn 'trombone 'pipe-pad 'pad 'bowed-low 'tonewheels 'supersaw-pad 'darkpad 'air-pads 'dark-pads 'pipes) (level ,(between -9 -6)) (room ,(between -10 -6)))
         ,@(if with-keys '(l (keys ,(hire 'clean-keys 'music-box 'saw-pluck 'worn-keys 'marimba 'epiano 'tonewheels 'grand 'pipes 'clavinet 'harpsichord 'vibes) (hands block) (level ,(between -5 -2)) (pan ,(pick 0.18 -0.18)) (room ,(between -14 -8)))) '(l))
-        ,@(if (says parting 'toll) '(l (toll ,(pick 'grand 'worn-keys) (level 2) (room -8))) '(l))
+        ,@(if (says parting 'toll) '(l (toll ,(pick 'grand 'worn-keys) (level 2) (room 4))) '(l))
         (wind noise (level ,(between -8 -5)) (room ,(between -16 -10))))
       ,@(built (breathed (aired a-breather 'drop) (with-air plan)))
       ,@(breath-after (aired a-breather 'the-last) plan)
