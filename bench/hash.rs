@@ -14,9 +14,26 @@ fn say(s: &str) {
     println!("{s}");
 }
 fn main() {
-    for (genre, n) in [("black metal", 1), ("baroque", 1), ("breakcore", 1), ("trap", 2), ("thall", 2)] {
+    // Two songs of each genre, and of the first hundred of all genres the four whose drums are sent most into a room of their own.
+    let mut songs: Vec<(&str, u64)> = compose::vau::GENRES.iter().flat_map(|g| [(*g, 1), (*g, 2)]).collect();
+    let mut roomy = Vec::new();
+    for g in compose::vau::GENRES {
+        for n in 1..=12u64 {
+            let page = compose::vau::page(g, n).expect("a page");
+            for part in page.split("(mics ").skip(1) {
+                let v: Vec<f64> = part.split(')').next().unwrap_or("").split_whitespace().filter_map(|x| x.parse().ok()).collect();
+                if let [room, tail, ..] = v[..] { roomy.push((room + 4.0 * tail, g, n, room, tail)); }
+            }
+        }
+    }
+    roomy.sort_by(|a, b| b.0.total_cmp(&a.0));
+    for (_, g, n, room, tail) in roomy.into_iter() {
+        if songs.len() >= 22 { break; }
+        if !songs.contains(&(g, n)) { songs.push((g, n)); say(&format!("ROOM {g}:{n} drums' room {room} dB, tail {tail} s")); }
+    }
+    for (genre, n) in songs {
         let piece = compose::vau::piece(genre, n).expect("a piece");
-        let secs = (piece.score.chart.end.to_f64() * 240.0 / piece.score.chart.bpm.get()).ceil().min(45.0) as usize;
+        let secs = (piece.score.chart.end.to_f64() * 240.0 / piece.score.chart.bpm.get()).ceil() as usize + 3;
         let made = lower(&piece.score).expect("lowered");
         let cfg = Config { rate: RATE, channels: made.channels().max(2), ..Config::default() };
         let (mut host, engine) = Host::new(&cfg).expect("a host");
