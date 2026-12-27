@@ -330,15 +330,19 @@ pub(super) fn only_for(
     Ok(Value::Music(m))
 }
 
-/// What is struck in a music at the very first, its notes `long`.
+/// What is struck in a music at the very first, its notes `long`, or as long as they
+/// are in the chords they ring over: whoever sang them sings no more.
 fn first_stroke(m: &Music, long: Q) -> Result<Music, Refused> {
     let mut out = Music::rest(long);
     for e in m.events.iter().filter(|e| e.at <= HAIR) {
-        let len = match e.what {
-            What::Note { .. } => long.minus(e.at)?,
-            _ => e.len,
-        };
-        out.events.push(Event { len, ..e.clone() });
+        let mut e = e.clone();
+        if matches!(e.what, What::Note { .. }) {
+            e.len = long.minus(e.at)?;
+            if matches!(e.pull, Pull::Free | Pull::Settles) {
+                e.pull = Pull::In;
+            }
+        }
+        out.events.push(e);
     }
     Ok(out)
 }
