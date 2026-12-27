@@ -283,9 +283,9 @@ pub(super) fn only_for(
     Ok(Value::Music(m))
 }
 
-/// `(one-blow music)`: what is struck in it at the very first, and rings for as
+/// `(first-stroke music)`: what is struck in it at the very first, and rings for as
 /// long as the bars there are.
-pub(super) fn one_blow(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
+pub(super) fn first_stroke(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
     let m = ev.together(x, here)?;
     let mut out = Music::rest(here.world.bars);
     for e in m.events.iter().filter(|e| e.at <= HAIR) {

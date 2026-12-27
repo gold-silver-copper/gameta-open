@@ -153,7 +153,7 @@
 ; Those who go strike once more, on the one of the new scene, and it rings.
 (op lands ('old 'new beats '...who) here
   (let those (who-goes old new who here))
-  (if (count those) '(overhanging ,beats (one-blow ,(taken-from old those here))) '(par)))
+  (if (count those) '(overhanging ,beats (first-stroke ,(taken-from old those here))) '(par)))
 ; They go on into the new scene for so long, and only then are gone.
 (op stays-on ('old 'new beats '...who) here
   (let those (who-goes old new who here))
