@@ -966,12 +966,4 @@ impl<L: Copy> Phrase<L> {
             Ok(())
         })
     }
-
-    /// The play on `step` in choke group `group` (every play starts in 0).
-    pub fn choke(self, step: u32, group: u8) -> Result<Phrase<L>, TapeError> {
-        self.at(step, |it| {
-            it.cut.choke = Choke::Group(group);
-            Ok(())
-        })
-    }
 }

@@ -410,8 +410,9 @@ impl Song {
     /// The song made dry, by rule, for a contact sheet's other half:
     /// - a node of class [`Effect`](Class::Effect) is left out: what goes in
     ///   comes out, late by its latency ([`Kind::bypass`]: an effect's dry
-    ///   twin where it has one), and drives nothing else: its onset edges go (its notes, still in their lanes, press nothing); one
-    ///   on a cycle is muted instead (nothing comes out of it, audio or
+    ///   twin where it has one), and drives nothing else: its onset edges go
+    ///   (its notes, still in their lanes, press nothing); one on a cycle is
+    ///   muted instead (nothing comes out of it, audio or
     ///   onsets: it breaks the cycle as a delay does, where
     ///   left out its feedback would go round untamed); the graph's own
     ///   delays stay;
@@ -1379,7 +1380,8 @@ fn schedule(nodes: &[NodeEntry], ins: &[Vec<InEdge>]) -> Result<Vec<Group>, Buil
     Ok(groups)
 }
 
-/// Align every path: a node's inputs arrive when its latest source's output does, and every earlier one is delayed to match;
+/// Align every path: a node's inputs arrive when its latest source's output
+/// does, and every earlier one is delayed to match;
 /// the output channels are aligned to the latest of all. An edge out of a
 /// delay inside its own feedback loop is not aligned (that would change the
 /// loop). Returns the song's latency.
