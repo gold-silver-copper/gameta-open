@@ -239,15 +239,25 @@ impl Names {
     /// say: before operands only an operator can stand, so a book that calls
     /// it still has it. None if the name is an operator's as it is.
     pub fn under_it(&self, name: &str) -> Option<Value> {
+        self.under_and_shown(name).0
+    }
+
+    /// That operator, and what the name means itself ([`Names::get`]): both are
+    /// asked of every call, and found on one way up.
+    fn under_and_shown(&self, name: &str) -> (Option<Value>, Option<Value>) {
+        let own = self.own.borrow().get(name).cloned();
+        let up = self.up.as_ref();
         if let Some(op) = self.hidden.borrow().get(name) {
-            let shown = self.own.borrow().get(name).cloned();
-            return (!matches!(shown, Some(Value::Op(_)))).then(|| op.clone());
+            let under = (!matches!(own, Some(Value::Op(_)))).then(|| op.clone());
+            return (under, own.or_else(|| up?.get(name)));
         }
-        match self.own.borrow().get(name) {
+        match own {
             // (A phrase can be another name for an operator.)
-            Some(Value::Op(_) | Value::Prim(_) | Value::Player(_) | Value::Phrase(_)) => None,
-            Some(_) => self.up.as_ref()?.operator(name),
-            None => self.up.as_ref()?.under_it(name),
+            Some(Value::Op(_) | Value::Prim(_) | Value::Player(_) | Value::Phrase(_)) => {
+                (None, own)
+            }
+            Some(_) => (up.and_then(|up| up.operator(name)), own),
+            None => up.map_or((None, None), |up| up.under_and_shown(name)),
         }
     }
 
@@ -406,8 +416,9 @@ pub struct Eval {
     /// Where operators and phrases were defined: each holds its names and
     /// is held by them, so they are let go together.
     pub defined: Vec<Rc<Names>>,
-    /// The calls being evaluated, as they were said.
-    pub said: Vec<String>,
+    /// The calls being evaluated, and what an operator has written and plays: the
+    /// innermost is what is told of a step. (Written out there, and nowhere else.)
+    pub said: Vec<Node>,
     /// What each of them has played to cut up, told once however many
     /// pieces of it there are.
     pub aside: Vec<Vec<Told>>,
@@ -577,7 +588,8 @@ impl Eval {
         self.steps
     }
 
-    pub fn eval(&mut self, node: &Node, here: &Here) -> R<Value> {
+    /// One step more, and one deeper, if it may.
+    fn may(&mut self, node: &Node) -> R<()> {
         self.steps += 1;
         if self.steps > MOST {
             return node.fault(format!(
@@ -587,6 +599,11 @@ impl Eval {
         if self.depth >= DEEPEST {
             return node.fault(format!("{DEEPEST} deep: does this call itself forever?"));
         }
+        Ok(())
+    }
+
+    pub fn eval(&mut self, node: &Node, here: &Here) -> R<Value> {
+        self.may(node)?;
         self.depth += 1;
         let mine = self.on_page(&node.at);
         let outer = self.site.clone();
@@ -642,16 +659,20 @@ impl Eval {
                 let Some((head, operands)) = items.split_first() else {
                     return Ok(Value::Nothing);
                 };
+                let (under, shown) =
+                    (head.word()).map_or((None, None), |w| here.names.under_and_shown(w));
                 // (A player is who the page says: a book that has an operator of
                 // the name calls that.)
-                let player = |w: &str| {
-                    self.on_page(&head.at) && matches!(here.names.get(w), Some(Value::Player(_)))
-                };
-                let word = head.word().filter(|w| !player(w));
-                let under = word.and_then(|w| here.names.under_it(w));
-                let head_is = match under {
-                    Some(op) => op,
-                    None => self.eval(head, here)?,
+                let player = matches!(shown, Some(Value::Player(_))) && self.on_page(&head.at);
+                let built_in = || head.word().and_then(prims::named).map(Value::Prim);
+                let head_is = match (under.filter(|_| !player), shown.or_else(built_in)) {
+                    (Some(op), _) => op,
+                    // (Nothing is left to be found out: a step, as if it were.)
+                    (None, Some(it @ (Value::Op(_) | Value::Prim(_) | Value::Player(_)))) => {
+                        self.may(head)?;
+                        it
+                    }
+                    _ => self.eval(head, here)?,
                 };
                 match head_is {
                     Value::Op(op) => {
@@ -716,7 +737,7 @@ impl Eval {
             names,
             world: here.world.clone(),
         };
-        self.said.push(call.to_string());
+        self.said.push(call.clone());
         self.calls.push(call.clone());
         self.aside.push(Vec::new());
         let mut last = Ok(Value::Nothing);
