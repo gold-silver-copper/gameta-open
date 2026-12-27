@@ -131,7 +131,7 @@ fn one(genre: &str, name: &str, n: u64) -> One {
         out.is.add(&c);
         let p = s.players.iter().find(|p| *p.name == **who).unwrap();
         let i = what.get(who).cloned().unwrap_or_default();
-        if name == "void" {
+        if true {
             // Change by change: how far, and where.
             let mut at: BTreeMap<u64, (Vec<i32>, usize, f64)> = BTreeMap::new();
             for t in heard.iter().filter(|t| t.who == *who && t.chord) {
@@ -174,13 +174,15 @@ fn one(genre: &str, name: &str, n: u64) -> One {
                     .map(|(a, b)| (a - b).abs())
                     .sum::<i32>() as f64
                     / w[1].1.len() as f64;
-                let under: Vec<String> = heard
+                let mut low: BTreeMap<&str, (i32, i32)> = BTreeMap::new();
+                for t in heard
                     .iter()
                     .filter(|t| t.who != *who && !t.chord && t.at < w[1].3 && t.end > w[1].0)
-                    .map(|t| t.who.clone())
-                    .collect::<std::collections::BTreeSet<_>>()
-                    .into_iter()
-                    .collect();
+                {
+                    let e = low.entry(&t.who).or_insert((t.pitch, t.pitch));
+                    *e = (e.0.min(t.pitch), e.1.max(t.pitch));
+                }
+                let under = low;
                 let line = w[0].2 != w[1].2;
                 out.jumps.push((
                     far,
@@ -257,6 +259,14 @@ fn main() {
             .push(k);
     }
     jobs.extend(kinds.into_iter().map(|(k, v)| ("living".into(), k, v)));
+    // (Names given: only those.)
+    let names: Vec<String> = std::env::args()
+        .skip(1)
+        .filter(|x| x.parse::<u64>().is_err())
+        .collect();
+    if !names.is_empty() {
+        jobs.retain(|j| names.contains(&j.1) && j.2.first() != Some(&40000));
+    }
     let next = AtomicUsize::new(0);
     let print = Mutex::new(());
     std::thread::scope(|s| {
@@ -269,17 +279,19 @@ fn main() {
             let m = marks(&was, &is);
             println!("MARK {name} from {} songs {} changes {} | one way {:.4} led {:.4} (all {:.4}) mud {:.4} cover {:+.4} under {:.4} rooted {:.4} turned {:.4} first off {} | blocks one way {:.4} led {:.4}",
                 songs[0], songs.len(), is.changes, m[0], m[1], mean(&is.far), m[2], m[3], m[4], m[5], m[6], m[7], share(was.one_way, was.changes), mean(&was.led));
-            for size in [12usize, 24, 40] {
+            for size in [12usize, 40, 100] {
                 let w: Vec<[f64; 8]> = refs.chunks_exact(size).map(|c| { let (a, b) = sum(c); marks(&a, &b) }).collect();
                 if w.is_empty() { continue; }
                 let col = |k: usize| w.iter().map(|m| m[k]).collect::<Vec<_>>();
                 let hi = |k: usize| col(k).into_iter().fold(f64::MIN, f64::max);
                 let lo = |k: usize| col(k).into_iter().fold(f64::MAX, f64::min);
                 let led = col(1); let me = mean(&led); let sd = (led.iter().map(|x| (x - me).powi(2)).sum::<f64>() / (led.len().max(2) - 1) as f64).sqrt();
+                let sd_of = |k: usize| { let v = col(k); let m = mean(&v); (m, (v.iter().map(|x| (x - m).powi(2)).sum::<f64>() / (v.len().max(2) - 1) as f64).sqrt()) };
+                println!("SPREAD {name} of {size}: one way {:.4} sd {:.4} | led {:.4} sd {:.4} | mud {:.4} sd {:.4} | cover {:.4} sd {:.4} | under {:.4} sd {:.4}", sd_of(0).0, sd_of(0).1, sd_of(1).0, sd_of(1).1, sd_of(2).0, sd_of(2).1, sd_of(3).0, sd_of(3).1, sd_of(4).0, sd_of(4).1);
                 println!("SETS {name} from {} of {size}: {} | led {:.4}..{:.4} sd {sd:.4} over 2.5: {} | one way to {:.4} mud to {:.4} cover to {:+.4} under to {:.4} rooted from {:.4} turned to {:.4} first off {} ",
                     songs[0], w.len(), lo(1), hi(1), led.iter().filter(|l| **l > 2.5).count(), hi(0), hi(2), hi(3), hi(4), lo(5), hi(6), hi(7));
             }
-            if name == "void" {
+            if true {
                 let mut by: BTreeMap<String, Count> = BTreeMap::new();
                 for o in &all { for (w, i, h, c) in &o.by { by.entry(format!("{w} {i} {h}")).or_default().add(c); } }
                 for (k, c) in by { println!("SEAT {} {k}: changes {} led {:.4} all {:.4} one way {:.3} at {:.1}", songs[0], c.changes, mean(&c.led), mean(&c.far), share(c.one_way, c.changes), mean(&c.height)); }
