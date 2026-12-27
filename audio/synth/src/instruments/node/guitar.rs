@@ -26,7 +26,9 @@
 //!
 //! **Ports:** per note `PITCH` (semitones, a bend of its own beside any
 //! touch) and `GAIN` (dB); for the node `BRIGHT` (added to the preset's
-//! brightness), `RING` (times the preset's ring) and `DRIVE` (dB into what follows). What the hands do, per
+//! brightness), `RING` (times the preset's ring), `DRIVE` (dB into its amp),
+//! its amp's `SCOOP`, `TIGHT`, `CAB` and `MIC`, and how it is set up:
+//! `PICKUP`, `AGE` and `APART`. What the hands do, per
 //! note: `PALM`, `VIBRATO`, `FEEDBACK` while it is held, `PICK_PLACE` and
 //! `PICK_HARDNESS` as it is struck, and `SLIDE`, the seconds a legato note
 //! takes to its pitch (0 hammered, under 0 as the preset has it).
@@ -52,6 +54,18 @@ pub struct GuitarPreset {
     pub kind: Kind,
     pub says: &'static str,
     pub patch: GuitarPatch,
+}
+
+impl GuitarPreset {
+    /// Whether there is anything on it that `word` turns: an amp, a second
+    /// take.
+    pub fn turns(&self, word: &str) -> bool {
+        match word {
+            "drive" | "scoop" | "tight" | "cab" | "mic" => self.patch.voicing.is_some(),
+            "apart" => Guitar::with(self.patch).takes() == 2,
+            _ => true,
+        }
+    }
 }
 
 /// A single-take string patch through `voicing` (none: clean); each note
@@ -453,6 +467,20 @@ crate::song::kind!(Guitar {
         FEEDBACK: Ratio = Held(0.0, 1.0, 0.0) [Drive] as "feedback":
             "how near the amp the strings are: 0 none of it gets back, 1 they sing on by themselves",
         DRIVE: Db = Block(-24.0, 12.0, 0.0) [Drive] as "drive",
+        SCOOP: Ratio = Block(-1.0, 1.0, 0.0) [Timbre] as "scoop":
+            "how much of the middle its amp takes out: -1 all middle, 0 its own, 1 hollow",
+        TIGHT: Ratio = Block(-1.0, 1.0, 0.0) [Timbre] as "tight":
+            "its low end: -1 loose and slow, 0 its own, 1 hard and dry",
+        CAB: Ratio = Block(-1.0, 1.0, 0.0) [Timbre] as "cab":
+            "the box its speaker is in: -1 big, old and low, 0 its own, 1 small and hard",
+        MIC: Ratio = Block(-1.0, 1.0, 0.0) [Timbre] as "mic":
+            "where the speaker is heard from: -1 off its edge, dark, 0 its own, 1 close on its centre",
+        PICKUP: Ratio = Block(-1.0, 1.0, 0.0) [Timbre] as "pickup":
+            "where the pickup sits: -1 by the bridge, thin, 0 its own, 1 by the neck, round",
+        AGE: Ratio = Block(-1.0, 1.0, 0.0) [Timbre] as "string-age":
+            "how old the strings are: -1 new, 0 its own, 1 long worn, dull",
+        APART: Ratio = Block(-1.0, 1.0, 0.0) [Timbre] as "apart":
+            "how far its two takes are from each other: -1 nearly one, 0 its own, 1 two players",
     },
     shape: |g| Shape {
         audio_out: 2,
@@ -472,7 +500,10 @@ struct GuitarNode {
     made: dsp::Guitar,
     /// An amp and cab a take; none for a clean guitar.
     amps: Vec<dsp::Rig>,
-    voiced: [f32; 2],
+    /// What the page has turned: the guitar's words, then its amp's.
+    voiced: [f32; 5],
+    amped: [f32; 4],
+    voicing: Option<Voicing>,
     /// Which strings' values move within a stretch without events.
     moves: Vec<bool>,
     out: Outs<2>,
@@ -497,7 +528,20 @@ fn hands(cx: &Run<'_>, guitar: &mut dsp::Guitar, k: usize, owner: u64, i: usize)
     still
 }
 
+/// What a guitar's own words are when nothing is said: bright, ring, pickup,
+/// string-age, apart.
+const OWN: [f32; 5] = [0.0, 1.0, 0.0, 0.0, 0.0];
+
 impl GuitarNode {
+    /// Its amps set as `words` say ([`Voicing::turned`]).
+    fn amp(&mut self, words: [f32; 4]) {
+        self.amped = words;
+        if let Some(v) = self.voicing {
+            let values = v.turned(words);
+            self.amps.iter_mut().for_each(|a| a.set(&values));
+        }
+    }
+
     fn new(g: &Guitar, prep: Prepare) -> GuitarNode {
         let rate = prep.rate as f32;
         // (As many strings as it is given; none given, the song's pool, all
@@ -513,7 +557,9 @@ impl GuitarNode {
             amps: g.patch.voicing.map_or(Vec::new(), |v| vec![dsp::guitar::rig(rate, v); g.takes()]),
             moves: vec![false; guitar.strings_total()],
             guitar,
-            voiced: [0.0, 1.0],
+            voiced: OWN,
+            amped: [0.0; 4],
+            voicing: g.patch.voicing,
             out: Outs::new(),
         }
     }
@@ -523,18 +569,23 @@ impl Node for GuitarNode {
     fn reset(&mut self) {
         self.guitar.restore(&self.made);
         self.amps.iter_mut().for_each(dsp::Part::reset);
-        self.voiced = [0.0, 1.0];
+        self.voiced = OWN;
+        self.amp([0.0; 4]);
     }
 
     fn run(&mut self, cx: &mut Run<'_>) -> Activity {
-        let voiced = [
-            cx.value(Guitar::BRIGHT).at(0),
-            cx.value(Guitar::RING).at(0),
-        ];
+        let voiced = [Guitar::BRIGHT, Guitar::RING, Guitar::PICKUP, Guitar::AGE, Guitar::APART]
+            .map(|port| cx.value(port).at(0));
         if voiced.map(f32::to_bits) != self.voiced.map(f32::to_bits) {
             self.voiced = voiced;
-            let [b, r] = voiced;
-            self.guitar.voice(b, r);
+            let [bright, ring, set_up @ ..] = voiced;
+            self.guitar.voice(bright, ring);
+            self.guitar.set_up(set_up);
+        }
+        let amped = [Guitar::SCOOP, Guitar::TIGHT, Guitar::CAB, Guitar::MIC]
+            .map(|port| cx.value(port).at(0));
+        if amped.map(f32::to_bits) != self.amped.map(f32::to_bits) {
+            self.amp(amped);
         }
         self.guitar.drive(gain(cx.value(Guitar::DRIVE).at(0)));
         let GuitarNode {

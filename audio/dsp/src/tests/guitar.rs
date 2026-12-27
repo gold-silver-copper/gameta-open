@@ -135,7 +135,7 @@ fn amp(knobs: impl FnOnce(&mut [f32; 9])) -> Amp {
 /// A cab set to `mic`, `cone` and `low`.
 fn cab(mic: f32, cone: f32, low: f32) -> Cab {
     let mut cab = Cab::new(RATE);
-    cab.set(&[mic, cone, low]);
+    cab.set(&[mic, cone, low, 0.0, 0.0]);
     cab
 }
 

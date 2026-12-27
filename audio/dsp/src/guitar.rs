@@ -48,29 +48,42 @@ pub struct Voicing {
 }
 
 impl Voicing {
-    /// High-gain rhythm: tight below, the mids a little under noon, the
-    /// cab miked toward the cone's centre so the pick's bite comes
-    /// through.
     /// The rig's parameter values for this voicing: the amp's, then the
     /// cab's (its box resonance follows how tight the amp is).
-    pub fn values(&self) -> [f32; 12] {
+    pub fn values(&self) -> [f32; 14] {
+        self.turned([0.0; 4])
+    }
+
+    /// The same as a player has it, each -1..1 and 0 its own: `hollow` (1 the
+    /// middle taken out, -1 pushed forward), `tight` (its low end), `cab` (1 a
+    /// small hard box, -1 a big old one) and `mic` (1 at the cone's centre,
+    /// close; -1 off its edge and further back).
+    pub fn turned(&self, words: [f32; 4]) -> [f32; 14] {
         let unit = crate::unit;
+        let [hollow, tight, cab, mic] =
+            words.map(|x| if x.is_finite() { x.clamp(-1.0, 1.0) } else { 0.0 });
+        let tight = unit(self.tight + 0.3 * tight);
         [
             unit(self.gain),
-            unit(self.tight),
+            tight,
             self.boost.clamp(0.0, 24.0),
-            unit(self.bass),
-            unit(self.mid),
+            unit(self.bass + 0.3 * hollow),
+            unit(self.mid - 0.45 * hollow),
             unit(self.treble),
             unit(self.presence),
             unit(self.master),
             self.level.clamp(0.0, 2.0),
-            unit(self.mic),
-            self.cone.clamp(-1.0, 1.0),
-            45.0 + 90.0 * unit(self.tight),
+            unit(self.mic + 0.4 * mic),
+            (self.cone + mic).clamp(-1.0, 1.0),
+            45.0 + 90.0 * tight,
+            cab,
+            mic,
         ]
     }
 
+    /// High-gain rhythm: tight below, the mids a little under noon, the
+    /// cab miked toward the cone's centre so the pick's bite comes
+    /// through.
     pub const RHYTHM: Voicing = Voicing {
         gain: 0.2,
         tight: 0.55,
@@ -919,6 +932,24 @@ impl Guitar {
         self.patch.ring = m.ring * finite(ring, 1.0).clamp(0.1, 4.0);
         for c in &mut self.coil {
             c.set(&[2200.0 + 2300.0 * bright, 1.2 + 1.6 * bright, 0.0]);
+        }
+    }
+
+    /// How it is set up, each -1..1 and 0 its own: where the `pickup` sits (1
+    /// an octave nearer the neck, round; as loud wherever it is), the strings'
+    /// `age` (1 long worn, -1 new) and how far `apart` its two takes are.
+    pub fn set_up(&mut self, words: [f32; 3]) {
+        let [pickup, age, apart] =
+            words.map(|x| if x.is_finite() { x.clamp(-1.0, 1.0) } else { 0.0 });
+        let (m, p) = (self.made, &mut self.patch);
+        p.place = (m.place * 2f32.powf(pickup)).clamp(0.04, 0.4);
+        p.gain = m.gain * 2f32.powf(-0.5 * pickup);
+        p.wear = (m.wear + 10.0 * age).max(0.0);
+        (p.double, p.late) = (m.double * 2f32.powf(1.5 * apart), m.late * 2f32.powf(apart));
+        let (place, wear) = (p.place, p.wear);
+        for s in &mut self.slots {
+            s.ks.listen([place - COILS, place + COILS]);
+            s.ks.wear(wear);
         }
     }
 
