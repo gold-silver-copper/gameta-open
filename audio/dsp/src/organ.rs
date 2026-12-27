@@ -768,6 +768,11 @@ pub struct Loft {
     /// How loud its breath and its action are heard, times their own (0 to 4).
     pub air: f32,
     pub knock: f32,
+    /// How a pipe begins: -1 let in softly, slowly and with little chiff, 0 its
+    /// own way, 1 as hard as it goes; and how far stops of one pitch are tuned
+    /// apart, times their own (0 to 8). Each from its next note.
+    pub attack: f32,
+    pub spread: f32,
 }
 
 impl Loft {
@@ -779,6 +784,8 @@ impl Loft {
         sag: 1.0,
         air: 1.0,
         knock: 1.0,
+        attack: 0.0,
+        spread: 1.0,
     };
 
     fn held(self) -> Loft {
@@ -790,6 +797,8 @@ impl Loft {
             sag: held(self.sag, 0.0, 4.0, 1.0),
             air: held(self.air, 0.0, 4.0, 1.0),
             knock: held(self.knock, 0.0, 4.0, 1.0),
+            attack: held(self.attack, -1.0, 1.0, 0.0),
+            spread: held(self.spread, 0.0, 8.0, 1.0),
         }
     }
 }
@@ -1079,6 +1088,22 @@ impl Organ {
         &self.registration
     }
 
+    /// How much slower than its own way a pipe begins.
+    fn slow(&self) -> f32 {
+        3f32.powf(-self.loft.attack)
+    }
+
+    /// `hz` as the pipe of stop `stop` on key `note` is tuned to it: those that
+    /// sound one pitch alike, a cent either way from the next pitch's; spread,
+    /// each stop goes its own way as well (a celeste).
+    fn off(&self, hz: f32, stop: usize, note: f32) -> f32 {
+        let sounds = (69.0 + 12.0 * (hz / 440.0).log2()).round();
+        let spread = self.loft.spread;
+        let all = spread.min(1.0) * (2.0 * own(0, sounds, 1) - 1.0);
+        let each = (spread - 1.0).max(0.0) * (2.0 * own(stop, note, 5) - 1.0);
+        hz * (1.0 + 0.0006 * (all + each))
+    }
+
     /// The pipe of `rank` that sounds `hz`, voiced: stop `stop`'s pipe
     /// for key `note`.
     fn voiced(&self, rank: &Rank, hz: f32, stop: usize, note: f32) -> Voiced {
@@ -1090,8 +1115,7 @@ impl Organ {
         // in how fast the wind arrives.)
         // (Pipes that sound one pitch are tuned to each other, whatever
         // stops they are of: a cent either way is between pitches.)
-        let sounds = (69.0 + 12.0 * (hz / 440.0).log2()).round();
-        let hz = hz * (1.0 + 0.0006 * (2.0 * own(0, sounds, 1) - 1.0));
+        let hz = self.off(hz, stop, note);
         let w = TAU * hz / rate;
         let stopped = rank.kind == Kind::Stopped;
         let radius = 0.5 * rank.wide * (EIGHT / hz).powf(0.75);
@@ -1143,9 +1167,9 @@ impl Organ {
             aimed: rank.aimed,
             noise: rank.noise,
             cut,
-            speaks: crate::coef(rate, speaks),
+            speaks: crate::coef(rate, speaks * self.slow()),
             settles: 1.0 - (-hz / (3.0 * rate)).exp(),
-            forms: (-1.0 / (forming(hz) * rate)).exp(),
+            forms: (-1.0 / (forming(hz) * self.slow() * rate)).exp(),
             reed: false,
             stub: 1,
             tongue: 0.1,
@@ -1167,8 +1191,7 @@ impl Organ {
     /// A reed pipe of `rank` that sounds `hz`, voiced.
     fn reed(&self, rank: &Rank, hz: f32, stop: usize, note: f32) -> Voiced {
         let rate = self.rate;
-        let sounds = (69.0 + 12.0 * (hz / 440.0).log2()).round();
-        let hz = hz * (1.0 + 0.0006 * (2.0 * own(0, sounds, 1) - 1.0));
+        let hz = self.off(hz, stop, note);
         let w = TAU * hz / rate;
         let radius = 0.5 * rank.wide * (EIGHT / hz).powf(0.75);
         let long = C / hz;
@@ -1197,9 +1220,9 @@ impl Organ {
             rests: 0.0,
             noise: rank.noise,
             cut: 1.0,
-            speaks: crate::coef(rate, speaks),
+            speaks: crate::coef(rate, speaks * self.slow()),
             settles: 1.0,
-            forms: (-1.0 / (forming(hz) * rate)).exp(),
+            forms: (-1.0 / (forming(hz) * self.slow() * rate)).exp(),
             reed: true,
             stub,
             tongue: w,
@@ -1409,7 +1432,7 @@ impl Organ {
                 }
             }
         }
-        let how = (self.loft.chiff, self.loft.air);
+        let how = (self.loft.chiff / self.slow(), self.loft.air);
         let mut keys = false;
         for at in &self.live {
             let Some(p) = self.pipes.get_mut(usize::from(*at)).filter(|p| p.sounds()) else {

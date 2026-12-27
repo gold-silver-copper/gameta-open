@@ -16,10 +16,9 @@
 use super::music::{Air, Event, Music, Pull, Taken, What};
 use super::read::At;
 use crate::pattern::form::Line;
-use crate::pattern::lane::{Cue, Gesture};
 use crate::pattern::lower::RATE;
 use crate::pattern::score::{Cuts, Edit, Mark, Play, Stretch, Take};
-use crate::pattern::time::{Q, Refused, Span, refuse};
+use crate::pattern::time::{Q, Refused, refuse};
 use std::rc::Rc;
 use synth::instruments::node::Drum;
 use synth::tape::{Bends, Cloud, Glide, Speed};
@@ -563,32 +562,34 @@ pub fn edits(kind: &str, m: &Music) -> R<String> {
 /// When `kind` is done to the tapes of `events`. Where a head does nothing of
 /// that kind and runs onward, what its reel was cut to is heard as it is.
 fn done(kind: &str, events: &[Event], spans: &mut Vec<(Q, Q)>) -> R<()> {
-    let mut reels: Vec<Rc<str>> = Vec::new();
+    let mut reels: Vec<Rc<Taken>> = Vec::new();
     for e in events {
         if let What::Read(r) = &e.what
-            && !reels.contains(&r.reel.name)
+            && !reels.contains(&r.reel)
         {
-            reels.push(r.reel.name.clone());
+            reels.push(r.reel.clone());
         }
     }
     for reel in reels {
-        let on = |e: &&Event| matches!(&e.what, What::Read(r) if r.reel.name == reel);
+        let on = |e: &&Event| matches!(&e.what, What::Read(r) if r.reel == reel);
         let own: Vec<Event> = events.iter().filter(on).cloned().collect();
         // (What the reel was cut to, under each head that runs over it: one
         // music, so that a gesture two heads share is one gesture.)
         let mut over: Vec<(Q, Q, Read)> = Vec::new();
         for p in pieces(&own, Q::BAR)? {
-            let of = match p.gesture() {
-                _ if matches!(p.read.how, How::Moves(Speed::Bend(_))) => "scratch",
-                _ if matches!(p.read.how, How::Moves(_)) => "dive",
-                Some(Gesture::Stop) => "brake",
-                Some(Gesture::Roll { .. }) => "roll",
-                Some(Gesture::Stutter { .. }) => "stutter",
-                Some(Gesture::Smear) => "smear",
-                Some(Gesture::Reverse) => "backwards",
-                Some(Gesture::Repitch { .. }) => "pitched",
-                _ if p.read.crush.is_some() => "crush",
-                _ if !p.read.at_home(p.at, p.len)? => "moved",
+            let r = &p.read;
+            let of = match (r.how, p.struck) {
+                // (A hand turning the tape back; a pitch, where it ends.)
+                (How::Moves(Speed::Bend(_)), _) => "scratch",
+                (How::Moves(_), _) => "dive",
+                (How::Brakes(_), _) if !r.back => "brake",
+                (_, Some((_, Some(_), _))) => "roll",
+                (_, Some(_)) => "stutter",
+                (How::Smears(_), _) => "smear",
+                _ if !r.onward() => "backwards",
+                _ if p.semis() != 0.0 => "pitched",
+                _ if r.crush.is_some() => "crush",
+                _ if !r.at_home(p.at, p.len)? => "moved",
                 _ => "nothing",
             };
             let crushed = kind == "crush" && p.read.crush.is_some();
@@ -631,7 +632,7 @@ fn run_on(over: &mut Vec<(Q, Q, Read)>, read: &Read, at: Q, len: Q) -> R<()> {
     if let Some((from, long, last)) = over.last_mut()
         && plain(last)
         && plain(read)
-        && last.reel.name == read.reel.name
+        && last.reel == read.reel
         && from.plus(*long)? == at
         && place(last, *long)? == place(read, Q::ZERO)?
     {
@@ -772,7 +773,7 @@ pub fn strokes(m: &Music) -> R<Vec<Struck>> {
             _ => continue,
         };
         let (at, len) = (e.at.to_f64(), e.len.to_f64());
-        let known = match reels.iter().position(|x| x.0.name == r.reel.name) {
+        let known = match reels.iter().position(|x| x.0 == r.reel) {
             Some(k) => k,
             None => {
                 let line = |s: f64| (16.0 * s + 0.01).floor() / 16.0;
@@ -1168,28 +1169,6 @@ impl Piece {
             reads,
         }))
     }
-
-    /// What the band hears done here, if anything is.
-    fn gesture(&self) -> Option<Gesture> {
-        let r = &self.read;
-        Some(match (r.how, self.struck) {
-            (How::Brakes(_), _) if !r.back => Gesture::Stop,
-            (_, Some((strokes, Some(_), _))) => Gesture::Roll { strokes },
-            (_, Some((strokes, None, _))) => Gesture::Stutter { strokes },
-            // (A hand turning the tape back; a pitch, where it ends.)
-            (How::Moves(Speed::Bend(_)), _) => Gesture::Reverse,
-            (How::Moves(Speed::Glide(g)), _) => Gesture::Repitch {
-                by: (g.points().iter()).fold(
-                    0.0,
-                    |far: f32, p| if p.1.abs() > far.abs() { p.1 } else { far },
-                ),
-            },
-            (How::Smears(_), _) => Gesture::Smear,
-            _ if !r.onward() => Gesture::Reverse,
-            _ if self.semis() != 0.0 => Gesture::Repitch { by: self.semis() },
-            _ => return None,
-        })
-    }
 }
 
 /// A deck: its phrases, where its air changes, and how it is crushed.
@@ -1247,7 +1226,7 @@ impl Run {
 
 /// A take's reads as its deck plays them: a phrase a bar where they fall on
 /// its sixteenths, and one of its own for each that does not.
-pub fn deck(take: &Take, events: &[Event], bar: Q, moves: &mut Vec<Cue>) -> R<Deck> {
+pub fn deck(take: &Take, events: &[Event], bar: Q) -> R<Deck> {
     let slices = Slices::of(take)?;
     let steps = bar.times(16)?.floor().max(1) as u32;
     let all = pieces(events, bar)?;
@@ -1279,10 +1258,6 @@ pub fn deck(take: &Take, events: &[Event], bar: Q, moves: &mut Vec<Cue>) -> R<De
         };
         let mut run = Run::at(after(busy)?);
         for p in own {
-            if let Some(what) = p.gesture() {
-                let span = Span::new(p.at, p.at.plus(p.len)?)?;
-                moves.push(Cue { span, what });
-            }
             let (from, held) = (p.at.minus(here)?.times(16)?, p.len.times(16)?);
             let end = from.plus(held)?;
             let on_grid = from.den() == 1 && held.den() == 1 && end <= Q::bars(i64::from(steps));

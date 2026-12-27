@@ -16,6 +16,7 @@
 //!
 //! **Outputs:** one stereo pair, the same on both sides.
 
+use super::sounds::Draw;
 use super::whole::{Instrument, On, Whole, shade};
 use super::{Keyed, Listed};
 use crate::song::{Class, Db, Occurrence, Port, Ratio, Run, Semitones, Shape};
@@ -43,6 +44,42 @@ impl Default for Harpsichord {
     }
 }
 
+/// What is drawn of a row here that is hired ([`super::sounds`]).
+pub const SOUNDS: super::sounds::Sounds = &[(
+    "harpsichord",
+    &[
+        Draw::Of(&[
+            ("one choir, as it was made", &[("quill", 0.9, 1.2)]),
+            ("two choirs", &[("eight", 0.55, 0.65), ("second", 0.6, 0.7)]),
+            (
+                "with the octave over it",
+                &[("eight", 0.35, 0.5), ("four", 0.9, 1.0)],
+            ),
+            (
+                "under the buff",
+                &[("buff", 0.5, 0.8), ("quill", 0.4, 0.55)],
+            ),
+            (
+                "the further choir alone",
+                &[
+                    ("eight", 0.0, 0.0),
+                    ("second", 0.6, 0.7),
+                    ("strike", 0.6, 1.0),
+                ],
+            ),
+            (
+                "plucked by leather",
+                &[
+                    ("quill", 0.25, 0.3),
+                    ("strike", 0.4, 0.7),
+                    ("bright", -0.6, -0.3),
+                ],
+            ),
+        ]),
+        Draw::Word("ring", 0.7, 1.3),
+    ],
+)];
+
 crate::song::kind!(Harpsichord {
     hit: Keyed,
     ports: {
@@ -56,9 +93,11 @@ crate::song::kind!(Harpsichord {
         QUILL: Ratio = Strike(0.25, 4.0, 1.0) [Timbre] as "quill": "how hard what plucks is, times its own: 0.25 is leather, 4 metal",
         TOUCH: Ratio = Strike(0.0, 1.0, 0.15) [Timbre] as "touch": "how much a finger's force is heard: 0 none, 1 as on a piano",
         AGE: Ratio = Strike(-1.0, 1.0, 0.0) [Timbre] as "age",
+        STRIKE: Ratio = Strike(-1.0, 1.0, 0.0) [Timbre] as "strike",
         RING: Ratio = Block(0.05, 2.0, 1.0) [Timbre] as "ring",
         RELEASE: Ratio = Block(0.25, 32.0, 1.0) [Timbre] as "release",
         KNOCK: Ratio = Block(0.0, 4.0, 1.0) [Timbre] as "knock",
+        WOOD: Ratio = Block(0.0, 4.0, 1.0) [Timbre] as "wood": "how loud its wooden case rings, times its own",
     },
     shape: |_| Shape {
         audio_out: 2,
@@ -116,6 +155,7 @@ impl Instrument for dsp::Harpsichord {
             ring: at(Harpsichord::RING),
             release: at(Harpsichord::RELEASE),
             knock: at(Harpsichord::KNOCK),
+            wood: at(Harpsichord::WOOD),
         });
     }
 
@@ -131,6 +171,7 @@ impl Instrument for dsp::Harpsichord {
             quill: at(Harpsichord::QUILL),
             touch: at(Harpsichord::TOUCH),
             age: at(Harpsichord::AGE),
+            place: at(Harpsichord::STRIKE),
         };
         let short = hit.touch == Touch::Staccato;
         self.play(hit.pitch, on.velocity, short, Some(on.occ.0), how);

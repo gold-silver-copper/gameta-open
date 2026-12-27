@@ -453,6 +453,42 @@ pub enum Pluck {
     Golpe,
 }
 
+/// How a player picks and how the instrument is strung, against its own.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Picking {
+    /// What plucks: -1 a fingertip, 0 its own, 1 a hard point.
+    pub hard: f32,
+    /// Its strings: -1 dull (old gut), 0 its own, 1 bright (new steel).
+    pub bright: f32,
+    /// Times as long as it rings.
+    pub ring: f32,
+    /// Times as far apart as a course's strings are tuned.
+    pub spread: f32,
+}
+
+impl Picking {
+    pub const OWN: Picking = Picking {
+        hard: 0.0,
+        bright: 0.0,
+        ring: 1.0,
+        spread: 1.0,
+    };
+
+    fn held(self) -> Picking {
+        Picking {
+            hard: crate::held(self.hard, -1.0, 1.0, 0.0),
+            bright: crate::held(self.bright, -1.0, 1.0, 0.0),
+            ring: crate::held(self.ring, 0.1, 4.0, 1.0),
+            spread: crate::held(self.spread, 0.0, 8.0, 1.0),
+        }
+    }
+}
+
+/// `own` (0 .. 1) turned by `by`: -1 all the way to 0, 1 to 1.
+fn turned(own: f32, by: f32) -> f32 {
+    own + by * if by < 0.0 { own } else { 1.0 - own }
+}
+
 /// A note struck and not yet given its course.
 #[derive(Clone, Copy, Debug)]
 struct Struck {
@@ -465,8 +501,10 @@ struct Struck {
     /// is struck ([`Plucked::play_at`]).
     owner: Option<u64>,
     shade: (f32, f32, f32),
+    picking: Picking,
 }
 crate::restore_copy!(Struck);
+crate::restore_copy!(Picking);
 
 crate::restored! {
     /// A course as it sounds.
@@ -501,6 +539,7 @@ crate::restored! {
         timbre: f32,
         firm: f32,
         along: f32,
+        picking: Picking,
         /// A rasgueado's fingers yet to flick.
         flicks: u8,
         /// What its strings bring the bridge this sample, and whether they
@@ -599,6 +638,15 @@ fn fingered(hard: f32, hz: f32, rate: f32) -> f32 {
     ((soft - 0.05) / 0.95).clamp(0.0, 1.0)
 }
 
+/// The resonances of `lute`'s body, `size` times as big.
+fn boxed(lute: &Lute, rate: f32, size: f32) -> [(f32, f32, f32); 4] {
+    lute.body.map(|(hz, t60, gain)| {
+        let t60 = t60 * size;
+        let keeps = 0.001f32.powf(1.0 / (t60.max(1e-3) * rate));
+        (hz / size, t60, gain * (1.0 - keeps))
+    })
+}
+
 /// The plectrum is on its way to `c`'s strings, the first in `wait`
 /// samples, the others `across` apart (an upstroke meets them the
 /// other way).
@@ -620,6 +668,8 @@ crate::restored! {
         seed: u32,
         courses: Vec<Sounding>,
         body: Modal<4>,
+        /// How big the body is, times its own.
+        size: f32,
         /// The body's own high cut on the rest of the bridge's sound (two
         /// poles: a thin top gives up its highs fast).
         top: (f32, f32),
@@ -694,6 +744,7 @@ impl Plucked {
                 place: lute.at,
                 firm: 0.0,
                 along: lute.along,
+                picking: Picking::OWN,
                 flicks: 0,
                 sent: 0.0,
                 runs: false,
@@ -717,10 +768,7 @@ impl Plucked {
         }
         // (A resonance driven all the time is as strong as its `gain`
         // says, however long it rings.)
-        let modes = lute.body.map(|(hz, t60, gain)| {
-            let keeps = 0.001f32.powf(1.0 / (t60.max(1e-3) * rate));
-            (hz, t60, gain * (1.0 - keeps))
-        });
+        let modes = boxed(&lute, rate, 1.0);
         let mut plucked = Plucked {
             lute,
             rate,
@@ -729,6 +777,7 @@ impl Plucked {
             body: Modal::new(rate, modes),
             top: (0.0, 0.0),
             direct: pole(rate, lute.top),
+            size: 1.0,
             steady: 0.0,
             slow: pole(rate, 20.0),
             struck: [None; STRUCK],
@@ -771,13 +820,15 @@ impl Plucked {
     /// sample are a chord: strummed, each on a course of its own. `tag`
     /// is whose note it is, to let it go later ([`Plucked::release_note`]).
     pub fn play(&mut self, pluck: Pluck, hz: f32, vel: f32, hold: u64, tag: Option<u64>) {
-        self.play_at(pluck, hz, vel, hold, tag, (1.0, 0.0, 0.0));
+        let shade = (1.0, 0.0, 0.0);
+        self.play_at(pluck, hz, vel, hold, tag, shade, Picking::OWN);
     }
 
     /// [`Plucked::play`], its owner's level (a factor), timbre (-1 by the
     /// fingerboard .. 1 by the bridge) and bend (semitones) as it is
     /// struck, on its first sample: as [`Plucked::express_course`] gives
-    /// them after.
+    /// them after; and how it is picked.
+    #[allow(clippy::too_many_arguments)]
     pub fn play_at(
         &mut self,
         pluck: Pluck,
@@ -786,6 +837,7 @@ impl Plucked {
         hold: u64,
         tag: Option<u64>,
         (gain, timbre, bend): (f32, f32, f32),
+        picking: Picking,
     ) {
         let note = 69.0 + 12.0 * (hz / 440.0).log2();
         let (low, top) = self.lute.range;
@@ -815,6 +867,7 @@ impl Plucked {
                 hold,
                 owner: tag,
                 shade,
+                picking: picking.held(),
             });
             self.waiting += 1;
         } else {
@@ -844,8 +897,9 @@ impl Plucked {
             return;
         };
         let (note, stopped, muted, strings) = (c.note, c.stopped, c.muted, c.course.strings);
-        let prompt = self.rings(lute.ring.0, note, stopped);
-        let after = self.rings(lute.ring.1, note, stopped);
+        let Picking { bright, ring, .. } = c.picking;
+        let prompt = self.rings(lute.ring.0 * ring, note, stopped);
+        let after = self.rings(lute.ring.1 * ring, note, stopped);
         let Some(c) = self.courses.get_mut(k) else {
             return;
         };
@@ -887,7 +941,7 @@ impl Plucked {
         };
         for (j, (string, cents)) in c.strings.iter_mut().zip(c.cents).enumerate() {
             let over = if octave && j == 1 { 0.5 } else { 1.0 };
-            string.set_bright(lute.bright * dull);
+            string.set_bright(turned(lute.bright, bright) * dull);
             if lays {
                 string.palm_on(under);
             }
@@ -1006,6 +1060,7 @@ impl Plucked {
                 hold,
                 owner: tag,
                 shade: (gain, timbre, bend),
+                picking,
             } = *struck;
             self.clock += 1;
             let clock = self.clock;
@@ -1037,6 +1092,7 @@ impl Plucked {
             (c.timbre, c.place) = (timbre, shaded(c.placed, timbre));
             let rest = pluck == Pluck::Rest;
             c.firm = if rest { REST.1 } else { 0.0 };
+            c.picking = picking;
             c.along = lute.along * if rest { REST.2 } else { 1.0 };
             c.flicks = if pluck == Pluck::Rasgueado { FLICKS } else { 0 };
             if !necked {
@@ -1051,7 +1107,7 @@ impl Plucked {
                 let place = j as f32 - 0.5 * (strings as f32 - 1.0);
                 let by = spread / (strings as f32 - 1.0).max(1.0);
                 let which = if necked { k as u32 } else { id };
-                *cents = place * by + 0.8 * (own(which, j as u32, 3) - 0.5);
+                *cents = place * by * picking.spread + 0.8 * (own(which, j as u32, 3) - 0.5);
             }
             if goes_on {
                 // The finger moves on the ringing string (a slide), or
@@ -1083,6 +1139,20 @@ impl Plucked {
             if bend != 0.0 {
                 self.bend_course(k, bend);
             }
+        }
+    }
+
+    /// A body `size` times as big: all its resonances that much lower, and
+    /// they ring that much longer.
+    pub fn sized(&mut self, size: f32) {
+        let size = crate::held(size, 0.25, 4.0, 1.0);
+        if size.to_bits() == self.size.to_bits() {
+            return;
+        }
+        self.size = size;
+        let modes = boxed(&self.lute, self.rate, size);
+        for (i, (hz, t60, gain)) in modes.into_iter().enumerate() {
+            self.body.set(i, hz, t60, gain);
         }
     }
 
@@ -1219,6 +1289,7 @@ impl Plucked {
             // other way, with the pick's tip), at its place; the second
             // string of a course is given its share.
             let hard = lute.hard.0 + (lute.hard.1 - lute.hard.0) * c.vel + c.firm;
+            let hard = turned(hard.clamp(0.0, 1.0), c.picking.hard);
             let hard = if c.up { hard + UP_TIP } else { hard };
             let hard = match lute.nail > 0.0 {
                 true => fingered(hard, hz(c.note), rate),

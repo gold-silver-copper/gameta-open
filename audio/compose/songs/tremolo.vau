@@ -107,24 +107,38 @@
   (let had (vau (k) there (eval (called (nth was k)) here)))
   (let once (vau (k) there (eval (called (nth at-first k)) here)))
   (let old (vau (j) there (each k (count olds) (eval (called (nth (nth olds k) j)) here))))
-  (let c4 (triad-under (two-bars 7) (mod turn 3) '(but ,sour ,(had 4) ,(once 4))))
-  (let c1 (triad-under (two-bars 1) turn '(but ,sour ,c4 ,(had 1) ,(once 1) ,@(old 1))))
-  (let c2 (triad-under (two-bars 3) (* 2 turn) '(but ,sour ,c1 ,(had 2) ,(once 2) ,c4 ,@(old 2))))
-  '(chords (,c1 2) (,c2 2) (,(triad-under (two-bars 5) (* 3 turn) '(but ,sour ,c2 ,c4 ,(had 3) ,(once 3) ,c1)) 2) (,c4 2)))
+  (let c4 (triad-under (two-bars 7) '(by) (mod turn 3) '(but ,sour ,(had 4) ,(once 4))))
+  (let c1 (triad-under (two-bars 1) '(by ,c4) turn '(but ,sour ,c4 ,(had 1) ,(once 1) ,@(old 1))))
+  (let c2 (triad-under (two-bars 3) '(by ,c1) (* 2 turn) '(but ,sour ,c1 ,(had 2) ,(once 2) ,c4 ,@(old 2))))
+  '(chords (,c1 2) (,c2 2) (,(triad-under (two-bars 5) '(by ,c2 ,c4) (* 3 turn) '(but ,sour ,c2 ,c4 ,(had 3) ,(once 3) ,c1)) 2) (,c4 2)))
 ; The first of them, for a page: nothing has been before.
 (op first-chords (sung turn sour) here
   (let none-yet '(chords (0 2) (0 2) (0 2) (0 2)))
   (triads-to sung turn sour none-yet none-yet '() here))
 ; Of the seven triads the one that costs least: not to hold them costs most,
-; then to be the first of `nots`, or the second.
-(op triad-under (two from nots) here (cheapest two from nots 1 1 999))
-(op cheapest (two from nots j best least) here
-  (if (< 7 j) best (cheaper two from nots j best least (eval (nth '(some 1 6 4 3 7 5 2) (+ from j)) here))))
-(op cheaper (two from nots j best least d) here
-  (let costs (+ (if (all-in two d 1) 0 512) (cost-of d nots)))
-  (if (< costs least) (cheapest two from nots (+ j 1) d costs) (cheapest two from nots (+ j 1) best least)))
+; then to be the first of `nots`, to rub against one, or to be the second. One that
+; does not hold them and is as the one beside it (`by`) stands still for nothing:
+; that costs more than one rub, and less than two.
+(op triad-under (two by from nots) here (cheapest two by from nots 1 1 9999))
+(op cheapest (two by from nots j best least) here
+  (if (< 7 j) best (cheaper two by from nots j best least (eval (nth '(some 1 6 4 3 7 5 2) (+ from j)) here))))
+(op cheaper (two by from nots j best least d) here
+  (let costs (+ (if (all-in two d 1) 0 (+ 512 (* 200 (is-beside d by)))) (cost-of d nots) (* 200 (rubs two d (eval (nth nots 1) here)))))
+  (if (< costs least) (cheapest two by from nots (+ j 1) d costs) (cheapest two by from nots (+ j 1) best least)))
 (op cost-of (d nots) here
   (eval '(+ 0 ,@(each k (count nots) (if (= d (eval (nth nots k) here)) (eval (nth '(some 256 128 64 32 16 8 4 2) k) here) 0))) here))
+(op is-beside (d by) here (if (eval '(+ 0 ,@(each k (count by) (= d (eval (nth by k) here)))) here) 1 0))
+; How many of the two lie a half step beside a note of the triad on `d`. (The half
+; steps of a mode are over its sour degree, and over the third from there. The
+; one under the tonic in `harmonic` is not known here.)
+(op rubs (two d sour) here
+  (if (= sour 0) 0 (eval '(+ 0 ,@(each k (count two) (rubs-one (eval (called (nth two k)) here) d sour))) here)))
+(op rubs-one (n d sour) here
+  (let beside (+ 1 (mod (- n d) 7)))
+  (let in-mode (+ 1 (mod (- n sour) 7)))
+  (let up (* (eval (nth '(in 0 1 0 1 0 0 1) beside) here) (eval (nth '(in 1 0 0 1 0 0 0) in-mode) here)))
+  (let down (* (eval (nth '(in 0 1 0 1 0 1 0) beside) here) (eval (nth '(in 0 1 0 0 1 0 0) in-mode) here)))
+  (if (< 0 (+ up down)) 1 0))
 (op chord-at (c k) here (eval (called (nth c (floor (/ (+ k 1) 2)))) here))
 ; ---- The other two guitars, written from the first ----
 ; The chord's next note under it.

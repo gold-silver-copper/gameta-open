@@ -463,7 +463,6 @@ fn one_edit_changes_the_break_and_the_sub_that_answers_it() {
             Part::Pads(p) => &mut p.out,
             Part::Wobble(w) => &mut w.out,
             Part::Guitars(g) => &mut g.out,
-            Part::Kit(_) => return p,
         };
         if let Out::Strip(strip) = out {
             strip.fader = Default::default();

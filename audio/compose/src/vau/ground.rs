@@ -164,8 +164,13 @@ impl Ground {
                 continue;
             };
             let was = *pitch;
-            if let Pull::Of(k) = pull {
-                *pitch = nearest(was, 1 << chord.note(k), None);
+            let told = match pull {
+                Pull::Of(k) => Some(1 << chord.note(k)),
+                Pull::In => Some(chord.tones),
+                _ => None,
+            };
+            if let Some(tones) = told {
+                *pitch = nearest(was, tones, None);
                 last = Some((was, *pitch));
                 continue;
             }
@@ -185,7 +190,7 @@ impl Ground {
 
 /// The note of `tones` nearest `was`; of two as near, the one that goes the
 /// way the tune did.
-fn nearest(was: f32, tones: u16, last: Option<(f32, f32)>) -> f32 {
+pub(super) fn nearest(was: f32, tones: u16, last: Option<(f32, f32)>) -> f32 {
     let up = last.is_none_or(|(before, _)| was >= before);
     let from = last.map_or(was, |l| l.1);
     // (It may be there already; and there is no note under 0 or over 127.)

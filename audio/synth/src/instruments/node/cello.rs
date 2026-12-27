@@ -36,6 +36,7 @@
 //!
 //! **Outputs:** one stereo pair (the body's two microphones).
 
+use super::sounds::Draw;
 use super::voices::{SETTLE_FRAMES, SETTLE_LEVEL, Tilt};
 use super::{Listed, Outs, gain};
 use crate::instruments::{Family as Group, Kind as Role};
@@ -294,6 +295,71 @@ impl Cello {
         Cello { seed, ..self }
     }
 }
+
+/// Six instruments each of them could be. (Which way a box turns the sound is
+/// each size's own: what makes one dark is its strings and its bridge. Strings
+/// newer than these let go twice a period under a low bow, and so does a bow
+/// over the fingerboard: none of them is drawn there.)
+const KINDS: &[Draw] = &[Draw::Of(&[
+    (
+        "old and dark",
+        &[
+            ("box", 0.35, 0.5),
+            ("age", 0.5, 0.9),
+            ("box-bright", -0.6, -0.3),
+        ],
+    ),
+    (
+        "small and bright",
+        &[
+            ("box", -0.5, -0.35),
+            ("age", -0.1, 0.0),
+            ("box-bright", 0.4, 0.8),
+        ],
+    ),
+    (
+        "big and open",
+        &[
+            ("box", 0.25, 0.4),
+            ("age", -0.1, 0.0),
+            ("box-bright", 0.5, 0.8),
+        ],
+    ),
+    (
+        "small and worn",
+        &[
+            ("box", -0.4, -0.25),
+            ("age", 0.6, 1.0),
+            ("box-bright", -0.3, 0.0),
+        ],
+    ),
+    (
+        "glassy",
+        &[
+            ("box", -0.12, 0.0),
+            ("bow-place", 0.3, 0.6),
+            ("box-bright", 0.3, 0.6),
+            ("box-ring", 0.6, 1.2),
+        ],
+    ),
+    (
+        "veiled",
+        &[
+            ("box", 0.05, 0.18),
+            ("box-bright", -1.0, -0.7),
+            ("box-ring", -1.2, -0.6),
+        ],
+    ),
+])];
+
+/// What is drawn of a row here that is hired ([`super::sounds`]).
+pub const SOUNDS: super::sounds::Sounds = &[
+    ("violin", KINDS),
+    ("viola", KINDS),
+    ("cello", KINDS),
+    ("double bass", KINDS),
+    ("bowed low", KINDS),
+];
 
 crate::song::kind!(Cello {
     hit: Drawn,
@@ -1109,6 +1175,13 @@ crate::song::kind!(CellistPart {
         "bow-place": Ratio = (-1.0, 1.0, 0.0): "where it is drawn: -1 over the fingerboard, 1 by the bridge",
         "vibrato": Ratio = (0.0, 4.0, 1.0),
         "mute": Ratio = (0.0, 1.0, 0.0),
+        "vibrato-speed": Ratio = (0.5, 1.6, 1.0),
+        "unsteady": Ratio = (0.0, 4.0, 1.0),
+        "attack": Ratio = (-1.0, 1.0, 0.0),
+        "age": Ratio = (-1.0, 1.0, 0.0),
+        "box": Ratio = (-0.5, 0.5, 0.0): "the body: -0.5 half an octave smaller, 0.5 as much larger",
+        "box-bright": Ratio = (-1.0, 1.0, 0.0): "how its body speaks: -1 veiled, 0 its own way, 1 hard and bright",
+        "box-ring": Ratio = (-1.3, 1.3, 0.0): "how long its body rings: -1.3 dry, 0 its own way, 1.3 long",
         "slide": Seconds = (0.0, 2.0, 0.0),
         "string": Ratio = (-1.0, 3.0, -1.0) own 0.0 "the player chooses":
             "the string a note is fingered on, 0 the lowest",

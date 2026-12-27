@@ -62,6 +62,7 @@
 //! numbers, and what the engines let go of comes back to the game's
 //! thread to be freed.
 
+mod compose;
 mod deck;
 mod hits;
 mod write;
@@ -356,9 +357,8 @@ impl Music {
         };
         let (jobs, todo) = channel::<Job>();
         let (done, made) = channel::<Made>();
-        let mut tapes = crate::pattern::lower::Tapes::default();
         let worker = work::serve("door", todo, move |job: Job| {
-            let song = job.band.song(job.seed, &job.asked, &mut tapes);
+            let song = job.band.song(job.seed, &job.asked);
             let band = job.band;
             done.send(Made { band, song }).is_ok()
         });

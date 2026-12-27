@@ -778,7 +778,7 @@ fn sway_over_a_note(p: &Piece, k: usize, written: &play::Song, other: &play::Son
     })
 }
 
-fn every_edit_is_heard(p: &Piece) -> Wrong {
+pub(super) fn every_edit_is_heard(p: &Piece) -> Wrong {
     // The score in p is our reference for every omission. Parse and mark
     // the page once; only the evaluator's changing names need a fresh start.
     let page = read("page", &p.page).unwrap();
@@ -2321,7 +2321,7 @@ fn growing(genre: &str, style: &str, phrase: &str, player: &str, hand: usize) {
             nobody_is_named_and_silent(&p),
             journey(&p, phrase, player),
             match style {
-                "mashcore" | "dark" => journey(&p, "break", "drums|deck"),
+                "mashcore" | "dark" | "witch" => journey(&p, "break", "drums|deck"),
                 "neurofunk" => journey(&p, "theme", "lead"),
                 "metal" => journey(&p, "break", "drums"),
                 _ if matches!(genre, "dubstep" | "thall") => journey(&p, "theme", "lead"),
@@ -2373,6 +2373,7 @@ converted! {
     neurofunk: ("breakcore", "neurofunk", "snarl", "growl"),
     metal: ("breakcore", "metal", "theme", "lead"),
     dark: ("breakcore", "dark", "theme", "lead"),
+    witch: ("breakcore", "witch", "theme", "lead"),
     crypt: ("dungeon synth", "crypt", "theme", "lead|second"),
     procession: ("dungeon synth", "procession", "theme", "lead|second"),
     fugue: ("baroque", "fugue", "subject", "treble|alto|tenor|bass"),

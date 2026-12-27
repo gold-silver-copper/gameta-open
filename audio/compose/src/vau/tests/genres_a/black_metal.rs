@@ -60,7 +60,7 @@ impl Asked<'_> {
     }
 
     /// What it has become by the bar `at`.
-    fn now(&self, name: &str, at: f64) -> Option<Node> {
+    pub(super) fn now(&self, name: &str, at: f64) -> Option<Node> {
         let mut all = self.p.versions.iter();
         let last = all.rfind(|v| v.phrase == name && v.from <= at + 1e-6);
         match last {

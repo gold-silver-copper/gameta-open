@@ -270,31 +270,6 @@ fn at(f: u64) -> EngineFrame {
 
 
 #[test]
-fn twice_in_one_run_is_bit_equal_and_finite() {
-    let song = band(0, |_, _| {});
-    let (a, z) = (render_q(&song, 1_500), render_q(&song, 1_500));
-    assert_eq!(a, z);
-    assert!(a.iter().all(|x| x.is_finite()));
-    // Not silence (the law is about bits, so it must have bits to compare).
-    assert!(peak(&a) > 0.1, "peak {}", peak(&a));
-}
-
-#[test]
-fn caller_buffers_of_any_size_are_bit_equal() {
-    let song = band(0, |_, _| {});
-    let whole = render(&song, 64_000, 1).unwrap();
-    for size in [1usize, 64, 199, 256, 1000] {
-        let (_h, e) = start(&song);
-        let mut r = Render::new(e);
-        let mut out = vec![0.0; 64_000];
-        for chunk in out.chunks_mut(size) {
-            r.pull(chunk, 1);
-        }
-        assert_eq!(out, whole, "caller buffer {size}");
-    }
-}
-
-#[test]
 fn a_constant_curve_equals_the_static_value() {
     let plain = band(0, |_, _| {});
     let flat_level = band(0, |s, t| {
@@ -311,39 +286,6 @@ fn a_constant_curve_equals_the_static_value() {
     });
     let unbent = band(0, |s, t| s.note(t, note(9, b(13, 5), b(1, 2), 330.0)));
     assert_eq!(render_q(&flat, 1_500), render_q(&unbent, 1_500));
-}
-
-#[test]
-fn a_no_op_swap_mid_quantum_is_bit_equal() {
-    let song = band(0, |_, _| {});
-    let straight = render_q(&song, 1_500);
-    let (mut host, mut e) = start(&song);
-    let mut out = Vec::new();
-    run(&mut e, 100, &mut out);
-    let before = e.sounding();
-    let land = 100 * Q as u64 + 17;
-    assert_eq!(host.continue_at(&song, at(land)), Ok(()));
-    run(&mut e, 1, &mut out);
-    assert_eq!(e.sounding(), before, "a kept note was struck again");
-    run(&mut e, 1_399, &mut out);
-    assert_eq!(out, straight);
-    assert_eq!(host.read().map(|r| (r.plans, r.faults)), Some((2, 0)));
-}
-
-#[test]
-fn shifting_a_song_by_k_frames_shifts_its_output_by_exactly_k() {
-    let base = render_q(&band(0, |_, _| {}), 1_500);
-    for k in [1usize, 17, 63] {
-        let shifted = render_q(&band(k as u64, |_, _| {}), 1_500);
-        assert!(shifted[..k].iter().all(|&x| x == 0.0));
-        let d = shifted[k..].iter().zip(&base).position(|(a, b)| a != b);
-        assert!(
-            d.is_none(),
-            "k = {k}: first difference at {d:?}: {:?} vs {:?}",
-            d.map(|d| shifted[k + d]),
-            d.map(|d| base[d])
-        );
-    }
 }
 
 #[test]
@@ -2332,9 +2274,9 @@ fn a_constant_from_any_source_equals_the_static_value() {
     }
 }
 
-/// Everything at once: voices with bends through a latent path and a dry one,
-/// summed, through a 16-frame feedback comb, with an oscillator on the sum's
-/// gain, all to channel 0; and, if `engine`, a modulator driving a carrier and
+/// Everything at once: voices with bends through a latent path and a dry one
+/// (its gain a line), summed, through a 16-frame feedback comb, with an
+/// oscillator on the sum's gain, all to channel 0; and, if `engine`, a modulator driving a carrier and
 /// a probe (they run on the engine's clock from frame 0, not with the song).
 fn rig(shift: u64, engine: bool) -> Song {
     let mut s = SongBuilder::new(map(shift));
@@ -2354,6 +2296,8 @@ fn rig(shift: u64, engine: bool) -> Song {
     s.audio(fir, 0, fb, 0);
     s.audio(fb, 0, d, 0);
     s.bind(fb, Thru::GAIN, Curve::constant(0.6));
+    let line = Curve::new([(Beat::ZERO, 0.5), (Beat::whole(3), 1.5)]);
+    s.bind(dry, Thru::GAIN, line);
     s.bind(
         sum,
         Thru::GAIN,
@@ -2738,10 +2682,13 @@ fn a_no_op_swap_with_every_feature_in_play_is_bit_equal() {
     let (mut host, mut e) = start(&song);
     let mut out = Vec::new();
     run(&mut e, 100, &mut out);
+    let before = e.sounding();
     assert_eq!(host.continue_at(&song, at(100 * Q as u64 + 17)), Ok(()));
-    run(&mut e, 700, &mut out);
+    run(&mut e, 1, &mut out);
+    assert_eq!(e.sounding(), before, "a kept note was struck again");
+    run(&mut e, 699, &mut out);
     assert_eq!(out, straight);
-    assert_eq!(host.read().map(|r| r.faults), Some(0));
+    assert_eq!(host.read().map(|r| (r.plans, r.faults)), Some((2, 0)));
 }
 
 #[test]

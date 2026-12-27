@@ -1343,7 +1343,7 @@ fn score_gestures(
                     }
                 }
             }
-            Part::Kit(_) | Part::Tape { .. } => {}
+            Part::Tape { .. } => {}
         }
     }
     slides.sort_by(|a, b| a.from.total_cmp(&b.from));
@@ -2120,10 +2120,13 @@ fn build_phrases(
     for phrase in &mut phrases {
         carry_lits(phrase);
     }
+    lead_in(&mut phrases, chars, page_lits);
 
     // 4. Resolve `by_site`, compute rewrite timings (with rule-first stagger), and precompute diffs.
     let bar_secs = (240.0 * meter / bpm.max(1.0)).max(0.01);
-    let lead = (1.2 / bar_secs).clamp(0.45, 0.90);
+    // (By the second, in short bars too: at 0.9 of a bar of 3/4 the page moved, and
+    // moved back at the edit, within one.)
+    let lead = (1.2 / bar_secs).clamp(0.45, 1.5);
 
     // Collect timestamps where a rule phrase rewrites, so simultaneous target rewrites stagger cleanly.
     let mut rule_rewrite_bars: Vec<f64> = Vec::new();
@@ -2316,6 +2319,50 @@ fn carry_lits(phrase: &mut Phrase) {
                 let around = new.lits.iter().filter(|l| l.holds(s.pos()));
                 s.depth = around.map(|l| l.depth).max();
             }
+        }
+    }
+}
+
+/// Who plays out of a seam, `(seam climb drop (upbeat 2 lead))`, leads into the
+/// scene that comes: they are lit there too, where they will begin.
+fn lead_in(phrases: &mut [Phrase], page: &[Vec<char>], lits: &[Lit]) {
+    for lit in lits.iter().filter(|l| l.ink.is_some()) {
+        let line = page.get(lit.start.line as usize).into_iter().flatten();
+        let said: String = line.skip(lit.start.col as usize).collect();
+        let mut words = said.split_whitespace();
+        let (Some("(seam"), Some(_), Some(coming)) = (words.next(), words.next(), words.next())
+        else {
+            continue;
+        };
+        let called = |p: &&mut Phrase| {
+            let head: String = (p.versions.iter().take(1))
+                .flat_map(|v| v.rows.iter().take(1).flatten())
+                .collect();
+            let mut words = head.split_whitespace();
+            words.next() == Some("(phrase") && words.next() == Some(coming)
+        };
+        let Some(scene) = phrases.iter_mut().find(called) else {
+            continue;
+        };
+        let then = scene.versions.iter().rposition(|v| v.from <= lit.to + 1e-6);
+        let Some(then) = then else { continue };
+        // (Until it is written, what stands there is what it was before.)
+        let before = Some(scene.before(then)).filter(|v| *v != then);
+        for v in std::iter::once(then).chain(before) {
+            let Some(v) = scene.versions.get_mut(v) else {
+                continue;
+            };
+            let inner = |l: &&Lit| {
+                let within = |o: &Lit| o.depth > l.depth && l.holds(o.start);
+                l.ink == lit.ink && !v.lits.iter().any(within)
+            };
+            let far = |l: &&Lit| (l.from - lit.to).abs();
+            let begins = v.lits.iter().filter(inner);
+            let begins = begins.min_by(|a, b| far(a).total_cmp(&far(b))).cloned();
+            let Some(mut begins) = begins else { continue };
+            (begins.from, begins.to) = (lit.from, lit.to);
+            let at = v.lits.partition_point(|l| l.from <= begins.from);
+            v.lits.insert(at, begins);
         }
     }
 }

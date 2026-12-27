@@ -51,10 +51,10 @@ fn song() -> Result<Song, Refused> {
     let k = s.add(Kit::new(kit::STAGE));
     let takes = [(5, -1.0), (17, 1.0), (29, -0.5), (41, 0.5)].map(|(seed, pan)| {
         let g = Guitar::with(guitar::GUITAR.patch).seed(seed);
-        (guitar::rigged(&mut s, g), pan)
+        (s.add(g), pan)
     });
-    let bass = guitar::rigged(&mut s, Guitar::with(guitar::BASSGTR.patch));
-    let lead = guitar::rigged(&mut s, Guitar::with(guitar::LEAD_GUITAR.patch).seed(2));
+    let bass = s.add(Guitar::with(guitar::BASSGTR.patch));
+    let lead = s.add(Guitar::with(guitar::LEAD_GUITAR.patch).seed(2));
 
     kit::mixed(&desk, &mut s, k, |group| match group {
         Group::Kick => Track {
@@ -75,18 +75,18 @@ fn song() -> Result<Song, Refused> {
     // (Each take 17 dB under the kick, the four of them a wall 11 dB under
     // it, sent little into the room: louder or wetter, the wall is a bright
     // wash over 1.2 kHz and the blast does not punch through.)
-    for ((_, sound), pan) in takes {
+    for (g, pan) in takes {
         let t = Track {
             level: -19.0,
             pan,
             room: Some(-24.0),
             ..Track::LOW
         };
-        desk.track(&mut s, sound, t);
+        desk.track(&mut s, g.pair(), t);
     }
     desk.track(
         &mut s,
-        bass.1,
+        bass.pair(),
         Track {
             level: -11.0,
             ..Track::LOW
@@ -114,7 +114,7 @@ fn song() -> Result<Song, Refused> {
     }
     desk.track(
         &mut s,
-        lead.1,
+        lead.pair(),
         Track {
             level: -12.0,
             room: Some(-18.0),
@@ -128,7 +128,7 @@ fn song() -> Result<Song, Refused> {
             continue;
         };
         for st in 0..GRID {
-            for ((g, _), _) in takes {
+            for (g, _) in takes {
                 for p in chord {
                     let stroke = Pick::at(*p).touch(Touch::Tremolo);
                     s.note(
@@ -140,7 +140,7 @@ fn song() -> Result<Song, Refused> {
             if let Some(r) = ROOTS.get(bar % 4) {
                 let stroke = Pick::at(*r).touch(Touch::Tremolo);
                 s.note(
-                    bass.0,
+                    bass,
                     Note::new(pos(bar, st), sixteenths(1), stroke).velocity(0.8),
                 );
             }
@@ -160,7 +160,7 @@ fn song() -> Result<Song, Refused> {
         for half in 0..2 {
             if let Some(p) = LINE.get(2 * bar + half) {
                 let n = Note::new(pos(bar, 8 * half), sixteenths(8), Pick::at(*p));
-                s.note(lead.0, n.velocity(0.8));
+                s.note(lead, n.velocity(0.8));
             }
         }
     }

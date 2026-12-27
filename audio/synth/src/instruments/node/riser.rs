@@ -3,7 +3,7 @@
 //! a drop) or down (a fall out of one), swelling as it goes, wide above the
 //! low end. Its sirens are the same band over two detuned saws whose pitch
 //! rises and falls between the note's two pitches, again and again (an
-//! air-raid siren slowly, a rave siren fast), at one level.
+//! air-raid siren slowly, a rave siren fast), coming nearer.
 //!
 //! **Hit:** a [`Sweep`]: up or down, and the band's lowest and highest
 //! centre (Hz).
@@ -21,7 +21,9 @@
 //!
 //! **Ports:** per note `PITCH` (semitones the centre is moved), `GAIN` (dB),
 //! `RESONANCE` (-1 a wide band .. 1 a narrow ringing one) and `WIDTH` (0
-//! mono .. 2 twice the preset's): each read every frame while the note is
+//! mono .. 2 twice the preset's), `COLOUR` (its band an octave and a half
+//! lower .. higher), `CLIMB` (early .. late) and `FLUTTER`: each read every
+//! frame while the note is
 //! held (its value at the `Off` kept through the fade), so a source bound to
 //! them moves every riser.
 //!
@@ -29,9 +31,10 @@
 //! is low the two sides are one.
 
 use super::gabber::noise;
+use super::sounds::Draw;
 use super::voices::{Family, Player};
-use dsp::{Part, Svf, SvfMode};
 use crate::song::{Class, Db, Ratio, Semitones, Shape};
+use dsp::{Part, Svf, SvfMode};
 
 /// A riser's sound: what goes through the band, the band's Q, its stereo
 /// width (0..1) and how often it rises and falls (a second; 0: once, the
@@ -72,26 +75,28 @@ pub const WHISTLE: RiserPreset = RiserPreset {
     width: 0.4,
     cycle: 0.0,
 };
-/// An air-raid siren: a slow wail, up over four seconds and down again.
+/// An air-raid siren: a slow wail, up over two seconds and down again.
 pub const AIR_RAID: RiserPreset = RiserPreset {
     name: "air-raid siren",
     says: "two saws wailing slowly up and down between the note's pitches: an air-raid siren",
-    source: Source::Saws { detune: 8.0 },
-    q: 1.2,
-    width: 0.3,
-    cycle: 0.125,
+    source: Source::Saws { detune: 14.0 },
+    q: 0.9,
+    width: 0.8,
+    cycle: 0.25,
 };
 /// A rave siren: a fast wail, up and down twice a second, the saws apart.
 pub const RAVE: RiserPreset = RiserPreset {
     name: "rave siren",
     says: "two detuned saws whooping up and down twice a second: a rave siren",
-    source: Source::Saws { detune: 18.0 },
-    q: 2.0,
-    width: 0.6,
+    source: Source::Saws { detune: 22.0 },
+    q: 1.2,
+    width: 0.9,
     cycle: 2.0,
 };
 
 pub const PRESETS: &[RiserPreset] = &[NOISE, WHISTLE, AIR_RAID, RAVE];
+/// Those that wail.
+pub const SIRENS: &[RiserPreset] = &[AIR_RAID, RAVE];
 
 impl RiserPreset {
     pub fn named(name: &str) -> Option<&'static RiserPreset> {
@@ -156,6 +161,137 @@ impl Riser {
     }
 }
 
+/// What is drawn of the noise that is hired ([`super::sounds`]).
+pub const SOUNDS: super::sounds::Sounds = &[
+    (
+        "noise",
+        &[
+            Draw::Of(&[
+                (
+                    "a wide wash",
+                    &[
+                        ("bite", -1.0, -0.6),
+                        ("width", 1.2, 1.4),
+                        ("bright", -0.2, 0.4),
+                    ],
+                ),
+                (
+                    "a dark wind",
+                    &[
+                        ("bite", -0.90, -0.50),
+                        ("width", 0.60, 1.20),
+                        ("bright", -1.00, -0.70),
+                    ],
+                ),
+                (
+                    "a low roar",
+                    &[
+                        ("bright", -1.00, -0.85),
+                        ("bite", 0.10, 0.35),
+                        ("width", 0.90, 1.30),
+                    ],
+                ),
+                (
+                    "a fluttering one",
+                    &[
+                        ("shiver", 0.50, 0.90),
+                        ("bite", 0.20, 0.50),
+                        ("bright", -0.10, 0.30),
+                    ],
+                ),
+                (
+                    "one in the middle",
+                    &[
+                        ("width", 0.00, 0.20),
+                        ("bite", -0.40, 0.00),
+                        ("bright", 0.60, 1.00),
+                    ],
+                ),
+                (
+                    "a storm far off",
+                    &[
+                        ("bright", -0.60, -0.30),
+                        ("bite", 0.30, 0.45),
+                        ("shiver", 0.30, 0.60),
+                        ("width", 0.90, 1.30),
+                    ],
+                ),
+            ]),
+            Draw::Word("climb", -0.7, 0.8),
+        ],
+    ),
+    (
+        "air-raid siren",
+        &[
+            Draw::Of(&[
+                (
+                    "far off",
+                    &[("bright", -1.00, -0.60), ("bite", -1.00, -0.70)],
+                ),
+                ("overhead", &[("bright", 0.0, 0.4), ("bite", -0.2, 0.3)]),
+                (
+                    "through a horn",
+                    &[("bite", 0.60, 1.00), ("bright", 0.00, 0.40)],
+                ),
+                (
+                    "behind the houses",
+                    &[
+                        ("bright", -1.00, -0.80),
+                        ("bite", 0.40, 0.70),
+                        ("shiver", 0.30, 0.60),
+                    ],
+                ),
+                (
+                    "in the wind",
+                    &[
+                        ("shiver", 0.5, 0.9),
+                        ("bright", -0.2, 0.3),
+                        ("bite", -0.5, 0.0),
+                    ],
+                ),
+                ("bare", &[("bite", -1.0, -0.7), ("bright", 0.3, 0.7)]),
+            ]),
+            Draw::Word("width", 0.5, 1.25),
+            Draw::Word("climb", -0.6, 0.6),
+        ],
+    ),
+    (
+        "rave siren",
+        &[
+            Draw::Of(&[
+                ("deep", &[("bright", -1.0, -0.6), ("bite", -0.4, 0.2)]),
+                ("open", &[("bright", -0.2, 0.2), ("bite", -0.8, -0.3)]),
+                ("nasal", &[("bite", 0.4, 0.8), ("bright", -0.5, -0.1)]),
+                (
+                    "stuttering",
+                    &[
+                        ("shiver", 0.5, 0.9),
+                        ("bright", -0.4, 0.1),
+                        ("bite", -0.1, 0.3),
+                    ],
+                ),
+                (
+                    "through a pipe",
+                    &[
+                        ("bite", 0.8, 1.0),
+                        ("bright", -1.0, -0.7),
+                        ("shiver", 0.0, 0.2),
+                    ],
+                ),
+                (
+                    "bare and bright",
+                    &[
+                        ("bite", -1.0, -0.8),
+                        ("bright", 0.3, 0.7),
+                        ("shiver", 0.0, 0.3),
+                    ],
+                ),
+            ]),
+            Draw::Word("width", 0.4, 1.1),
+        ],
+    ),
+];
+
 /// Seconds a riser comes in over, and fades out over after its `Off`.
 const EDGE: f64 = 0.01;
 const RELEASE: f64 = 0.03;
@@ -171,8 +307,15 @@ crate::song::kind!(Riser {
     ports: {
         PITCH: Semitones = Held(-36.0, 36.0, 0.0) [Pitch],
         GAIN: Db = Held(-60.0, 12.0, 0.0) [Gain],
-        RESONANCE: Ratio = Held(-1.0, 1.0, 0.0) [Timbre],
-        WIDTH: Ratio = Held(0.0, 2.0, 1.0),
+        RESONANCE: Ratio = Held(-1.0, 1.0, 0.0) [Timbre] as "bite",
+        WIDTH: Ratio = Held(0.0, 2.0, 1.0)
+            as "width": "how far its two sides are apart, times its own: 0 one in the middle",
+        COLOUR: Ratio = Held(-1.0, 1.0, 0.0)
+            as "bright",
+        CLIMB: Ratio = Held(-1.0, 1.0, 0.0)
+            as "climb": "when it climbs: -1 early, 0 evenly, 1 late and all at once",
+        FLUTTER: Ratio = Held(0.0, 1.0, 0.0)
+            as "shiver": "how deep it flutters, quicker as it goes: 0 not at all, 1 to nothing",
     },
     shape: |_| Shape {
         audio_out: 2,
@@ -209,6 +352,9 @@ impl Family for Riser {
             pitch: 0.0,
             resonance: 0.0,
             width: 1.0,
+            colour: 0.0,
+            climb: 0.0,
+            flutter: 0.0,
             vel: 0.0,
             phase: [0.0; 2],
         }
@@ -246,6 +392,9 @@ pub struct Rising {
     pitch: f32,
     resonance: f32,
     width: f32,
+    colour: f32,
+    climb: f32,
+    flutter: f32,
     vel: f32,
     /// A siren's two saws' phases (turns).
     phase: [f32; 2],
@@ -255,6 +404,7 @@ impl Rising {
     /// Where the band's centre (a siren's pitch) is (Hz) and how loud the
     /// riser is (0..1), `x` of the way through its sweep, `t` seconds in.
     fn at(&self, hit: Sweep, x: f64, t: f64) -> (f32, f64) {
+        let x = x.powf(f64::from(1.6 * self.climb).exp2());
         let cycle = f64::from(self.preset.cycle);
         let along = match (hit.way, cycle > 0.0) {
             // (A siren rises and falls, from its low pitch, or its high.)
@@ -267,9 +417,14 @@ impl Rising {
         };
         let span = f64::from(hit.high / hit.low);
         let centre = f64::from(hit.low) * span.powf(along);
-        let centre = centre * (f64::from(self.pitch) / 12.0).exp2();
+        let centre = centre * (f64::from(self.pitch) / 12.0 + 1.5 * f64::from(self.colour)).exp2();
         let top = 0.45 * f64::from(self.rate);
-        let swell = if cycle > 0.0 { 1.0 } else { along * along };
+        // (A siren comes nearer.)
+        let swell = if cycle > 0.0 {
+            0.4 + 0.6 * x
+        } else {
+            along * along
+        };
         (centre.clamp(20.0, top) as f32, swell)
     }
 }
@@ -311,7 +466,11 @@ impl Player for Rising {
             |v: f32, lo: f32, hi: f32, d: f32| if v.is_finite() { v.clamp(lo, hi) } else { d };
         self.pitch = clean(pitch, -36.0, 36.0, 0.0);
         self.resonance = clean(timbre, -1.0, 1.0, 0.0);
-        self.width = extras.first().map_or(1.0, |w| clean(*w, 0.0, 2.0, 1.0));
+        let extra = |k: usize, lo: f32, d: f32| extras.get(k).map_or(d, |w| clean(*w, lo, 2.0, d));
+        self.width = extra(0, 0.0, 1.0);
+        self.colour = extra(1, -1.0, 0.0);
+        self.climb = extra(2, -1.0, 0.0);
+        self.flutter = extra(3, 0.0, 0.0);
     }
 
     fn run(&mut self) -> [f32; 2] {
@@ -322,7 +481,8 @@ impl Player for Rising {
         let x = (g.age as f64 / g.span.max(1) as f64).min(1.0);
         let t = g.age as f64 / rate;
         let (centre, swell) = self.at(g.hit, x, t);
-        let mut level = swell * (t / EDGE).min(1.0);
+        let shaken = 0.5 - 0.5 * (std::f64::consts::TAU * t * (3.0 + 5.0 * x)).cos();
+        let mut level = swell * (t / EDGE).min(1.0) * (1.0 - f64::from(self.flutter) * shaken);
         let mut over = false;
         if let Some(off) = g.off {
             let since = (g.age - off.min(g.age)) as f64 / rate;
@@ -364,7 +524,11 @@ impl Player for Rising {
         let side = 0.5 * (a - b) * self.preset.width * self.width * open;
         let mid = 0.5 * (a + b);
         let [l, r] = &mut self.band;
-        let gain = (level * f64::from(self.vel)) as f32 * 1.4;
+        // (What each word makes it louder by, taken back.)
+        let louder = 4.9 * self.resonance + 1.9 * (self.width - 1.0) + 3.0 * self.colour
+            - 2.3 * self.climb
+            - 4.0 * self.flutter;
+        let gain = (level * f64::from(self.vel)) as f32 * 1.4 * super::gain(-louder);
         let y = [l.run(mid + side) * gain, r.run(mid - side) * gain];
         g.age += 1;
         self.sweep = (!over).then_some(g);
@@ -383,5 +547,6 @@ impl Player for Rising {
             (made.rate, made.preset, made.seed, made.sweep);
         (self.band, self.pitch, self.resonance) = (made.band, made.pitch, made.resonance);
         (self.width, self.vel, self.phase) = (made.width, made.vel, made.phase);
+        (self.colour, self.climb, self.flutter) = (made.colour, made.climb, made.flutter);
     }
 }

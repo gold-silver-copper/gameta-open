@@ -5,6 +5,7 @@
 use crate::env::Adsr;
 use crate::filter::Ladder;
 use crate::hz;
+use crate::noise::White;
 use crate::osc::{Unison, Wave, sin_turns};
 use crate::part::Part as _;
 
@@ -16,6 +17,61 @@ const FILTER_STRIDE: u32 = 16;
 /// is left as the body a resonant ladder thins).
 fn makeup(res: f32) -> f32 {
     1.0 + 4.25 * res.clamp(0.0, 1.0) * 0.6
+}
+
+/// How the seven oscillators of a [`Pad`] or a [`Supersaw`] are turned from
+/// their own sound; as [`Wash::OWN`] they are as made.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Wash {
+    /// What they play.
+    pub wave: Wave,
+    /// How far the filter opens, times its own.
+    pub open: f32,
+    /// How much of every other one is an octave up, and how much breath is
+    /// blown through the filter with them (0..1).
+    pub octave: f32,
+    pub air: f32,
+    /// What the filter rings more, and what it moves more (less, under 0).
+    pub ring: f32,
+    pub sway: f32,
+}
+
+impl Wash {
+    pub const OWN: Wash = Wash {
+        wave: Wave::Saw,
+        open: 1.0,
+        octave: 0.0,
+        air: 0.0,
+        ring: 0.0,
+        sway: 0.0,
+    };
+
+    fn turn(&self, saws: &mut Unison) {
+        (saws.wave, saws.above) = (self.wave, self.octave);
+    }
+
+    /// What goes into the filters: each wave about as loud as the saws, and
+    /// the breath.
+    fn blown(&self, (l, r): (f32, f32), breath: &mut White) -> (f32, f32) {
+        let level = match self.wave {
+            Wave::Saw | Wave::Sine => 1.0,
+            Wave::Square => 0.55,
+            Wave::Pulse(_) => 0.9,
+            Wave::Triangle => 0.95,
+        };
+        if self.air <= 0.0 {
+            return (l * level, r * level);
+        }
+        let air = crate::unit(self.air);
+        let level = level * (1.0 - 0.5 * air);
+        let (a, b) = (breath.sample(), breath.sample());
+        (l * level + air * a, r * level + air * b)
+    }
+
+    /// How fast the filter moves against its own.
+    fn hurry(&self) -> f32 {
+        1.0 + 3.0 * self.sway.max(0.0)
+    }
 }
 
 /// A dark pad: seven drifting saws (a stereo [`Unison`]) through a pair
@@ -32,6 +88,8 @@ pub struct Pad {
     freq: f32,
     lfo: f32,
     tick: u32,
+    wash: Wash,
+    breath: White,
     pub bright: f32,
     pub spread: f32,
     /// Its note's own expression: a pitch ratio and a level (1, 1: as
@@ -58,6 +116,8 @@ impl Pad {
             freq: 110.0,
             lfo: 0.0,
             tick: 0,
+            wash: Wash::OWN,
+            breath: White::new(seed ^ 0xA17),
             bright: 0.3,
             spread: 18.0,
             push: 1.0,
@@ -69,6 +129,12 @@ impl Pad {
     /// level it holds 0..1. From the next note on.
     pub fn set_envelope(&mut self, attack: f32, decay: f32, sustain: f32, release: f32) {
         self.env.set(attack, decay, sustain, release);
+    }
+
+    /// Turned from its own sound.
+    pub fn wash(&mut self, to: Wash) {
+        to.turn(&mut self.saws);
+        self.wash = to;
     }
 
     pub fn note_on(&mut self, note: f32) {
@@ -102,18 +168,25 @@ impl Pad {
             return (0.0, 0.0);
         }
         self.saws.detune = self.spread;
-        let (l, r) = self.saws.next(self.freq * self.push);
+        let played = self.saws.next(self.freq * self.push);
+        let (l, r) = self.wash.blown(played, &mut self.breath);
+        let res = held(PAD_RES + self.wash.ring, 0.0, 0.9);
         if self.tick.is_multiple_of(FILTER_STRIDE) {
-            self.lfo = (self.lfo + 0.11 * FILTER_STRIDE as f32 / self.rate).fract();
+            let turn = 0.11 * self.wash.hurry();
+            self.lfo = (self.lfo + turn * FILTER_STRIDE as f32 / self.rate).fract();
             let bright = crate::unit(self.bright);
-            let cutoff =
-                self.freq * self.push * (1.5 + 10.0 * bright) * (1.0 + 0.3 * sin_turns(self.lfo));
+            let sway = held(0.3 + self.wash.sway, 0.0, 0.85);
+            let cutoff = self.freq
+                * self.push
+                * (1.5 + 10.0 * bright)
+                * (1.0 + sway * sin_turns(self.lfo))
+                * self.wash.open;
             for f in &mut self.filters {
-                f.track(&[cutoff, PAD_RES]);
+                f.track(&[cutoff, res]);
             }
         }
         self.tick = self.tick.wrapping_add(1);
-        let a = self.env.sample() * makeup(PAD_RES) * self.gain;
+        let a = self.env.sample() * makeup(res) * self.gain;
         let [fl, fr] = &mut self.filters;
         (fl.run(l) * a, fr.run(r) * a)
     }
@@ -149,6 +222,8 @@ pub struct Supersaw {
     pub res: f32,
     /// Its note's own pitch, as a ratio (1: as struck).
     pub push: f32,
+    wash: Wash,
+    breath: White,
 }
 
 /// A supersaw's side against its middle at full width.
@@ -193,6 +268,8 @@ impl Supersaw {
             lfo_depth: 0.0,
             res: 0.1,
             push: 1.0,
+            wash: Wash::OWN,
+            breath: White::new(seed ^ 0xA17),
         }
     }
 
@@ -223,7 +300,12 @@ impl Supersaw {
         }
     }
 
-    /// Starts MIDI `note` at `vel` 0..1.
+    /// Turned from its own sound.
+    pub fn wash(&mut self, to: Wash) {
+        to.turn(&mut self.saws);
+        self.wash = to;
+    }
+
     /// The note just struck, as it is `age` samples in (a note entered
     /// late): its envelope there, its filter's snap fallen as far.
     pub fn enter(&mut self, age: u64) {
@@ -232,6 +314,7 @@ impl Supersaw {
         self.snap *= (-(age as f32) / (decay * self.rate)).exp();
     }
 
+    /// Starts MIDI `note` at `vel` 0..1.
     pub fn note_on(&mut self, note: f32, vel: f32) {
         let f = hz(note);
         self.freq = held(f, 16.0, (self.rate * 0.4).max(16.0));
@@ -262,16 +345,18 @@ impl Supersaw {
         }
         self.saws.detune = held(self.spread, 0.0, 80.0);
         self.saws.width = SUPERSAW_SIDE * crate::unit(self.width);
-        let res = held(self.res, 0.0, 0.9);
+        let res = held(self.res + self.wash.ring, 0.0, 0.9);
         if self.tick.is_multiple_of(FILTER_STRIDE) {
             let stride = FILTER_STRIDE as f32 / self.rate;
             let depth = held(self.lfo_depth, 0.0, 0.5);
-            self.lfo = (self.lfo + 0.14 * stride).fract();
+            let depth = held(depth + self.wash.sway, 0.0, 0.85);
+            self.lfo = (self.lfo + 0.14 * self.wash.hurry() * stride).fract();
             let decay = held(self.filter_decay, 0.01, 30.0);
             let bright = crate::unit(self.bright);
             let base = (900.0 + 7500.0 * bright * bright) * (0.55 + 0.45 * self.vel)
                 + freq * (2.5 + 8.0 * bright);
             let cutoff = base * (1.0 + self.snap) * (1.0 + depth * sin_turns(self.lfo));
+            let cutoff = cutoff * self.wash.open;
             self.snap *= (-stride / decay).exp();
             let cutoff = held(cutoff, 80.0, 0.45 * self.rate);
             for f in &mut self.filters {
@@ -279,7 +364,8 @@ impl Supersaw {
             }
         }
         self.tick = self.tick.wrapping_add(1);
-        let (l, r) = self.saws.next(freq);
+        let played = self.saws.next(freq);
+        let (l, r) = self.wash.blown(played, &mut self.breath);
         let [fl, fr] = &mut self.filters;
         let scale = a * self.vel * 0.42 * makeup(res);
         (fl.run(l) * scale, fr.run(r) * scale)

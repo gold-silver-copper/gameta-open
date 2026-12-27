@@ -3,11 +3,11 @@
 
 use super::super::books::{self, shelf};
 use super::super::eval::{Eval, Here, Names, Value, World};
-use super::super::metre::fitted;
 use super::super::prims::{mode, tonic};
 use super::super::read::{Node, page, read};
+use super::super::sounds::Song;
 use super::super::{Piece, Sound, WORDS, piece_of};
-use super::{scenes, shape};
+use super::{as_hired, scenes, shape};
 use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
 
@@ -30,8 +30,8 @@ fn written(kind: &str, number: u64) -> String {
     let call = read("engines", &format!("({kind})")).unwrap();
     match ev.eval(&call[0], &here) {
         Ok(Value::Code(c)) => {
-            let all = &c.list().unwrap()[1..];
-            page(&fitted(all.iter().map(|n| books::hired(n, all)).collect()))
+            let book = ev.book;
+            books::finished(&c, Song { book, number }).unwrap()
         }
         Ok(other) => panic!("{kind} {number} wrote {}", other.kind()),
         Err(f) => panic!("{kind} {number}: {f}"),
@@ -98,7 +98,10 @@ fn a_page_of_forty_lines_is_a_whole_song() {
     for kind in KINDS {
         let (mut most, mut all, mut long) = (0, 0, Vec::new());
         for (n, p) in each(kind) {
-            let lines = p.page.lines().filter(|l| !l.is_empty()).count();
+            let lines = page(&as_hired(&p.page))
+                .lines()
+                .filter(|l| !l.is_empty())
+                .count();
             (most, all) = (most.max(lines), all + lines);
             let seconds = p.score.chart.end.to_f64() * 240.0 / p.score.chart.bpm.get();
             long.push(seconds as i64);
@@ -488,7 +491,7 @@ fn a_stumble_is_on_no_page_and_its_song_is_made_of_it() {
             answers += 1;
         }
         when.push(from / p.beats.iter().map(|b| b.at).fold(1.0, f64::max));
-        let page = read("page", &p.page).unwrap();
+        let page = as_hired(&p.page);
         let song = page.iter().find(|t| t.head() == Some("song")).unwrap();
         let line = |head: &str| {
             let players = song

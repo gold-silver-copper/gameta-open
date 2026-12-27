@@ -34,7 +34,7 @@ fn played(score: &Score, seconds: f64) -> Result<Vec<f32>, String> {
         return Err("its takes were not recorded".into());
     }
     let lowered = takes.lower(score, None, &mut tapes);
-    let (song, _) = lowered.map_err(|e| format!("it cannot be lowered: {e}"))?;
+    let song = lowered.map_err(|e| format!("it cannot be lowered: {e}"))?;
     let config = Config {
         rate: RATE,
         channels: 2,
@@ -80,7 +80,6 @@ fn levels(score: &Score) -> Vec<(String, &Line, [f32; 2])> {
             Part::Voiced { out, .. } | Part::Tape { out, .. } => out,
             Part::Wobble(w) => &w.out,
             Part::Pads(p) => &p.out,
-            Part::Kit(_) => continue,
         };
         // (Its swells, its pump and its tether are one ride by now.)
         if let Out::Strip(strip) = out
