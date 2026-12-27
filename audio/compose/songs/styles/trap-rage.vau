@@ -42,6 +42,7 @@
   '(l (rewrite tick (torn 1 5)) (rewrite comping (struck-like motif) ,(pick 'fuller '(then fuller fuller)))
       (rewrite claps (in-bar 4 (snared "----X---X---X-X-")) (in-bar 8 (snared ,(pick "X---X-X-X-X-XXXX" "----X---X-X-XXXX" "X-X-X---X-X-X-XX"))))))
 (op own-phrases () here '(l))
+(op gathers () here '(g ,(pick 2 3) ,(pick 4 5)))
 (op blows-last () here (pick 1 1 0 0 0))
 (op a-band (glides bpm) here
   (the-band glides
@@ -54,7 +55,7 @@
 ; sooner, hats and clap with it, or everybody is cut off at once and only the lead
 ; screams on. Nothing sighs, nothing leans.
 (op the-seams () here '(ways
-  (r any finale (w (closing-in 4 keys hats) (stop-short 1/2)) (w (stop-short 2 lead)) (w (closing-in 4 low808 growl kick) (upbeat 2 lead)) (w (swells 4 keys held) (stop-short 1 lead)) (w (closing-in 2 keys kick) (stop-short 1/2 lead)))
+  (r any finale (w (closing-in 4 keys) (stop-short 1/2)) (w (stop-short 2 lead)) (w (closing-in 4 low808 growl kick) (upbeat 2 lead)) (w (swells 4 keys held) (stop-short 1 lead)) (w (closing-in 2 keys kick) (stop-short 1/2 lead)))
   (r any leaving (w (lands 6 low808 growl kick) (hinge 4 other held)) (w (hinge 8 low808 growl)) (w (stays-on 1 hats clap) (hinge 4 other held)))
   (r any air (w (lands 4 kick growl)) (w (stays-on 2 hats) (lands 4 growl kick)) (w (stop-short 1/2 lead)) (w (hinge 6 growl)))
   (r any climb (w (hinge 4 lead other held keys low808)) (w (stop-short 1/2)) (w (swells 4 keys) (hinge 4 lead other held keys low808)) (w (stays-on 2 low808)))

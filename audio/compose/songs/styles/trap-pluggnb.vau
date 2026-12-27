@@ -41,6 +41,7 @@
   '(l (l (rewrite hat-bars as-written (in-bar 4 quinted) (in-bar 8 quinted)))
       (l (rewrite comping (struck-like motif)))))
 (op own-phrases () here '(l))
+(op gathers () here '(g 1 2))
 ; Alone, it glides: once in the song, and as long as a bar.
 (op a-glide () here (pick 9/5 2 11/5 0))
 (op a-bed () here (pick '(held (moving 0.5 (loop (low way)))) '(keys (loop comping))))
@@ -56,7 +57,7 @@
 ; the line until the next takes it, the coming tune is called from far off, and
 ; chords lean where they want to go. It stops once in a song at the most.
 (op the-seams () here '(ways
-  (r any finale (w (leans 4 5 keys held) (calls 4 lead)) (w (swells 4 held keys) (upbeat 2 lead other)) (w (leans 2 2 keys held) (stop-short 1 keys held lead)) (w (swells 4 low808 growl) (leans 4 5 keys held)) (w (calls 4 lead) (closing-in 2 hats)))
+  (r any finale (w (leans 4 5 keys held) (calls 4 lead)) (w (swells 4 held keys) (upbeat 2 lead other)) (w (leans 2 2 keys held) (stop-short 1 keys held lead)) (w (swells 4 low808 growl) (leans 4 5 keys held)) (w (calls 4 lead) (stop-short 1/2 lead)))
   (r any leaving (w (hinge 8 held keys)) (w (hinge 8 low808 growl) (stays-on 3 clap hats)) (w (lands 6 low808 growl kick) (hinge 4 other keys)))
   (r any air (w (hinge 8 held keys) (stays-on 1 hats)) (w (lands 4 low808 growl kick)) (w (hinge 6 low808 growl) (hinge 4 keys other)) (w (swells 4 lead) (hinge 4 held keys)))
   (r any climb (w (hinge 6 lead other held keys low808)) (w (hinge 6 held)) (w (hinge 4 low808) (swells 4 keys)) (w (stays-on 4 held)))
