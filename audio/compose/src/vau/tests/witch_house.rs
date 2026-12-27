@@ -175,7 +175,7 @@ fn short_enough(p: &Piece) -> Wrong {
     let mut trees = read("page", &p.page).unwrap();
     trees.retain(|n| {
         let name = n.list().and_then(|l| l.get(1)?.word());
-        n.head() != Some("phrase") || !name.is_some_and(|w| w.ends_with("-sound"))
+        n.head() != Some("phrase") || !name.is_some_and(|w| w.starts_with("sound-of-"))
     });
     let lines = page(&trees).lines().count();
     (lines > 100).then(|| format!("a page of {lines} lines"))
