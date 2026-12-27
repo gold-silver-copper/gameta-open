@@ -645,6 +645,8 @@ crate::restored! {
         stir: f32,
         /// A hand struck on the top, to be heard next sample (a golpe).
         knocked: f32,
+        /// Notes lost since asked ([`Plucked::lost`]).
+        lost: u32,
     }
 }
 
@@ -739,6 +741,7 @@ impl Plucked {
             edges: (pole(rate, CLICKS.0), pole(rate, CLICKS.1)),
             stir: 0.0,
             knocked: 0.0,
+            lost: 0,
         };
         // (Strings that answer the bridge before anything is played on
         // them ring as their open strings do.)
@@ -814,6 +817,8 @@ impl Plucked {
                 shade,
             });
             self.waiting += 1;
+        } else {
+            self.lost += 1;
         }
     }
 
@@ -991,6 +996,7 @@ impl Plucked {
         for (found, struck) in on.into_iter().zip(notes.iter().flatten()) {
             // (A note the frame's courses left none for is lost.)
             let Some((k, goes_on)) = found else {
+                self.lost += 1;
                 continue;
             };
             let Struck {
@@ -1011,6 +1017,11 @@ impl Plucked {
             // finger has left it.)
             let slid = goes_on && pluck == Pluck::Slide;
             c.stopped = necked && (slid || (note - open).abs() > 0.02);
+            // (A note still held is cut short by another on its string: lost.
+            // Not by its own pitch struck again, nor by a slide or a hammer
+            // that goes on from it.)
+            let held = c.hold > 0 && !c.cut && c.owner.is_some_and(|o| Some(o) != tag);
+            self.lost += u32::from(held && !goes_on && (c.base - note).abs() > 0.01);
             (c.vel, c.hold, c.age) = (vel, hold, clock);
             (c.pluck, c.cut, c.again) = (pluck, false, false);
             (c.owner, c.base) = (tag, note);
@@ -1118,6 +1129,22 @@ impl Plucked {
             && self.knocked == 0.0
             && still
             && self.courses.iter().all(|c| !c.sounds())
+    }
+
+    /// Whether a course plays `owner`'s note still, or it is about to be given
+    /// one.
+    pub fn holds(&self, owner: u64) -> bool {
+        (0..self.courses.len()).any(|k| self.held_by(k) == Some(owner))
+            || (self.struck.iter().flatten()).any(|s| s.owner == Some(owner))
+    }
+
+    /// The notes lost since it was last asked: cut short while held by another
+    /// on their string, or left without a course of their frame's.
+    pub fn lost(&mut self) -> u32 {
+        if self.waiting > 0 {
+            self.settle();
+        }
+        std::mem::take(&mut self.lost)
     }
 
     /// The course that plays the note whose owner is `owner`, if one does still:

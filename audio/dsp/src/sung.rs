@@ -749,6 +749,11 @@ crate::restored! {
 }
 
 impl Singer {
+    /// Whether the note he is on can be heard at `now`, begun before it.
+    fn heard(&self, now: u64) -> bool {
+        !self.cut && self.from < now && self.caught > 0.5
+    }
+
     fn new() -> Singer {
         Singer {
             out: [0.0; MOST],
@@ -1648,9 +1653,30 @@ impl Singers {
         }
     }
 
-    /// Whether it is one singer.
-    pub fn alone(&self) -> bool {
-        self.singers.len() == 1
+    /// How many singers it has: each can hold a note of his own.
+    pub fn singers(&self) -> usize {
+        self.singers.len()
+    }
+
+    /// Whether anyone sings, or is about to, the note owned by `owner`.
+    pub fn holds(&self, owner: u64) -> bool {
+        self.singers.iter().any(|s| s.owner == Some(owner))
+            || self.asked.iter().flatten().any(|a| a.owner == Some(owner))
+    }
+
+    /// Whether a note asked legato at `note` would go on from one that is held:
+    /// one heard, of a part that has the pitch, that no other goes on from.
+    pub fn goes_on(&self, note: f32) -> bool {
+        let led = |a: &Asked| a.sing == Sing::Legato;
+        let mut singers = self.singers.iter().enumerate();
+        !self.asked.iter().flatten().any(led)
+            && singers.any(|(k, s)| {
+                let part = self.choir.parts.get(k / self.count.max(1));
+                s.owner.is_some()
+                    && s.heard(self.now)
+                    && self.now < s.until
+                    && part.is_some_and(|p| (p.low..=p.top).contains(&note))
+            })
     }
 
     /// Releases the note owned by `owner`: its singers breathe out while
@@ -1667,10 +1693,9 @@ impl Singers {
                 found = true;
             }
         }
-        for a in self.asked.iter_mut().flatten() {
-            if a.owner == Some(owner) {
-                a.owner = None;
-                a.hold = 1;
+        // (Asked for and not begun: nobody sings it.)
+        for a in &mut self.asked {
+            if a.take_if(|a| a.owner == Some(owner)).is_some() {
                 found = true;
             }
         }
@@ -1819,7 +1844,7 @@ impl Singers {
         // near as that allows (the least way in all, a note with nobody
         // to follow counting as two octaves).
         let ending = (ENDING * self.rate) as u64;
-        let heard = |s: &Singer| !s.cut && s.from < now && s.caught > 0.5;
+        let heard = |s: &Singer| s.heard(now);
         let ends = |s: &Singer| {
             heard(s)
                 && s.until <= now.saturating_add(ending)

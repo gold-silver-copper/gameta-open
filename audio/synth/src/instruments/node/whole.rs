@@ -6,9 +6,11 @@
 //!   events as the engine orders them, then every held note's own values, then
 //!   the sound.
 //! - **Off:** a note's values on its last frame are its release's.
-//! - **Hands:** as many notes are held as the song's pool has: one more, and
-//!   the oldest is let go (a steal, counted). A note on a key that is held
-//!   takes that key over (no steal), and the one before it is no one's.
+//! - **Hands:** as many notes are held as the song's pool has, and never more
+//!   than the instrument can ([`Instrument::most`]): one more, and the oldest
+//!   is let go (a steal, counted). A note on a key that is held
+//!   takes that key over (no steal), and the one before it is no one's; one
+//!   of another pitch on its string cuts it short, which is a steal too.
 //! - **No velocity, no note:** nothing is touched.
 //! - **No number, no sound:** an instrument that gives what is no number is
 //!   put back as made.
@@ -20,6 +22,10 @@ use super::voices::{SETTLE_FRAMES, SETTLE_LEVEL};
 use super::{Outs, gain};
 use crate::song::{Activity, Db, Node, Occurrence, Port, Ratio, Run, Semitones, What};
 use dsp::Restore;
+
+/// Notes struck on one frame there is room for over the hands, before they are
+/// counted.
+const CHORD: usize = 16;
 
 /// A note's start: whose, on which frame, how hard, how long it is written
 /// and how far into it this is.
@@ -35,6 +41,26 @@ pub(crate) struct On {
 /// One instrument that all of a node's notes sound on.
 pub(crate) trait Instrument: Restore + Clone + Send + 'static {
     type Hit: 'static;
+    /// The most notes it can hold at once.
+    fn most(&self) -> usize;
+    /// Whether `hit` would go on from a note it holds (a voice led on): it needs
+    /// no hand of its own.
+    fn goes_on(&self, _hit: &Self::Hit) -> bool {
+        false
+    }
+    /// Whether a frame's notes are given their strings together, once all are
+    /// known: its hands are counted then.
+    const TOGETHER: bool = false;
+    /// The notes it lost by that since last asked: cut short while held by one
+    /// on their string, or left with none.
+    fn lost(&mut self) -> u32 {
+        0
+    }
+    /// Whether it still holds `occ`'s note, which it was given and has not been
+    /// told to let go: a later one may have gone on with it, or have its string.
+    fn holds(&self, _occ: Occurrence) -> bool {
+        true
+    }
     /// What is set on all of it, sounding or not.
     fn turn(&mut self, _cx: &Run<'_>) {}
     fn strike(&mut self, cx: &Run<'_>, hit: &Self::Hit, on: On);
@@ -76,14 +102,28 @@ pub(crate) struct Whole<I> {
 
 impl<I: Instrument> Whole<I> {
     pub(crate) fn new(it: I, hands: usize) -> Whole<I> {
+        let hands = hands.min(it.most()).max(1);
         Whole {
             made: it.clone(),
             it,
-            held: Vec::with_capacity(hands.max(1)),
-            hands: hands.max(1),
+            held: Vec::with_capacity(hands + CHORD),
+            hands,
             silent: 0,
             settled: true,
             out: Outs::new(),
+        }
+    }
+
+    /// Those it holds no more are no one's, and the oldest of the rest are let
+    /// go till `most` are held.
+    fn let_go(&mut self, cx: &mut Run<'_>, at: usize, most: usize) {
+        if self.held.len() > most {
+            self.held.retain(|h| self.it.holds(h.0));
+        }
+        while self.held.len() > most {
+            let (oldest, _) = self.held.remove(0);
+            self.it.release(cx, oldest, at);
+            cx.steal();
         }
     }
 }
@@ -118,10 +158,9 @@ impl<I: Instrument> Node for Whole<I> {
                             };
                             let key = self.it.key(hit);
                             self.held.retain(|h| key.is_none() || h.1 != key);
-                            if self.held.len() >= self.hands {
-                                let (oldest, _) = self.held.remove(0);
-                                self.it.release(cx, oldest, at);
-                                cx.steal();
+                            if !I::TOGETHER || self.held.len() == self.held.capacity() {
+                                let room = usize::from(!self.it.goes_on(hit));
+                                self.let_go(cx, at, self.hands - room);
                             }
                             self.held.push((e.occ, key));
                             self.it.strike(cx, hit, on);
@@ -135,6 +174,12 @@ impl<I: Instrument> Node for Whole<I> {
                         }
                     }
                     What::On { .. } | What::Onset { .. } => {}
+                }
+            }
+            if !self.settled {
+                (0..self.it.lost()).for_each(|_| cx.steal());
+                if I::TOGETHER {
+                    self.let_go(cx, at, self.hands);
                 }
             }
             let (mut l, mut r) = (0.0, 0.0);
