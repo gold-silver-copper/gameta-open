@@ -79,7 +79,7 @@
     ,@(room-if rooms 'sinking '(section 8 quiet ,(about 0.49) (over (half-time way)) (held (half-time (loop (low way)))) (drums (half-time (loop slab))) (low808 (half-time (loop (landing-at-half ,scale-of tread way)))) (lead (half-time (loop (far (low (free theme))))))))
     ,@(room-if rooms 'halted '(section ,long still ,(about 0.37) (over way) (low808 (loop low-line)) ,voice ,@(pick '(l) '(l (breath 2)))))
     (song ,(a-name)
-      ,@(song-head bpm (pick 'g 'g# 'a) scale-of)
+      ,@(song-head bpm (pick 'g 'g#) scale-of)
       (swing ,(pick 50 54 57))
       (hall ,(pick 6 6.8 7.6) 2 0.85)
       (players
