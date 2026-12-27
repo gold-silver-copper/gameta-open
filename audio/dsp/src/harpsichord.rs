@@ -118,6 +118,9 @@ const FALLS: (f32, f32) = (0.03, 0.006);
 /// takes (a hard quill's).
 const LOADS: f32 = 0.004;
 const SLIPS: f32 = 0.000_05;
+/// The middling stroke touch is counted from, and how hard the quill pulls
+/// there (a firm one, at the touch it has, pulls as 0.97).
+const MIDDLING: (f32, f32) = (0.6, 0.924);
 /// How much the quill scrapes.
 const SCRAPE: f32 = 0.05;
 /// Under what pitch the board hardly moves the air (Hz), and where its top
@@ -314,6 +317,7 @@ struct Key {
     note: f32,
     owner: Option<u64>,
     down: bool,
+    when: u64,
     /// Samples a staccato key is yet held.
     short: Option<u32>,
     live: bool,
@@ -331,6 +335,10 @@ pub struct Harpsichord {
     rate: f32,
     low: f32,
     keys: Vec<Key>,
+    /// How many keys it is played with at once, and who was taken from.
+    hands: usize,
+    pressed: u64,
+    steals: usize,
     stand: Stand,
     wood: Modal<28>,
     noise: White,
@@ -353,6 +361,14 @@ impl Harpsichord {
         Harpsichord::spanning(rate, seed, RANGE)
     }
 
+    /// It, held with `hands` keys at once at most.
+    pub fn handed(self, hands: usize) -> Harpsichord {
+        Harpsichord {
+            hands: hands.clamp(1, KEYS),
+            ..self
+        }
+    }
+
     /// One with only the keys from the one note to the other (MIDI).
     pub fn spanning(rate: f32, seed: u32, (from, to): (f32, f32)) -> Harpsichord {
         let rate = crate::tube::rate(rate);
@@ -372,6 +388,7 @@ impl Harpsichord {
                     note,
                     owner: None,
                     down: false,
+                    when: 0,
                     short: None,
                     live: false,
                     buff: 0.0,
@@ -386,6 +403,9 @@ impl Harpsichord {
             rate,
             low,
             keys,
+            hands: KEYS,
+            pressed: 0,
+            steals: 0,
             stand: Stand::PLAIN,
             wood: Modal::new(rate, WOOD),
             noise: White::new(seed ^ 0x7A11),
@@ -439,13 +459,17 @@ impl Harpsichord {
             return false;
         }
         let at = at as usize;
+        self.frees(at);
+        self.pressed += 1;
+        let when = self.pressed;
         let Some(key) = self.keys.get_mut(at) else {
             return false;
         };
+        key.when = when;
         (key.owner, key.down, key.live) = (owner, true, true);
         key.short = short.then_some((SHORT * rate) as u32);
         (key.bend, key.gain, key.tilt) = (0.0, 1.0, 0.0);
-        let force = 1.0 - how.touch * (1.0 - vel);
+        let force = MIDDLING.1 * (1.0 + how.touch * (vel / MIDDLING.0 - 1.0)).max(0.0);
         let Stops {
             eight,
             second,
@@ -480,6 +504,26 @@ impl Harpsichord {
             .max(ACTION.0 * (0.6 + 0.4 * vel) * self.stand.knock);
         self.silent = false;
         true
+    }
+
+    /// The oldest key comes up where as many are down as there are hands for,
+    /// if the key about to be played is not one of them.
+    fn frees(&mut self, at: usize) {
+        let down = self.keys.iter().filter(|k| k.down).count();
+        if down < self.hands || self.keys.get(at).is_none_or(|k| k.down) {
+            return;
+        }
+        let of = self.stand;
+        let held = self.keys.iter_mut().filter(|k| k.down);
+        if let Some(key) = held.min_by_key(|k| k.when) {
+            key.up(&of);
+            self.steals += 1;
+        }
+    }
+
+    /// Keys taken from under a hand since the last call.
+    pub fn steals(&mut self) -> usize {
+        std::mem::take(&mut self.steals)
     }
 
     /// The key `owner` holds comes up. True if there is one.
@@ -558,7 +602,7 @@ impl Harpsichord {
                 wire.pushed = wire.pushed.saturating_sub(1);
                 wire.string.leave(push - back - wire.gives * takes);
                 heard += wire.came;
-                knock += push - back;
+                knock += key.gain * (push - back);
                 still &= !wire.sounds();
             }
             out += heard * key.gain;
@@ -668,6 +712,9 @@ crate::restore_fields!(Harpsichord {
     rate,
     low,
     keys,
+    hands,
+    pressed,
+    steals,
     stand,
     wood,
     noise,
@@ -688,6 +735,7 @@ crate::restore_fields!(Key {
     note,
     owner,
     down,
+    when,
     short,
     live,
     buff,

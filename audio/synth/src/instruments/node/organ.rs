@@ -180,7 +180,7 @@ organ_kind!(Pipes, ORGAN, 8, "The full organ ([`ORGAN`]): eight stops, five of t
     EIGHT: Ratio = Block(0.0, 1.0, 1.0) [Timbre] as "eight": "what sounds at the written pitch: 0 in, 1 drawn",
     FOUR: Ratio = Block(0.0, 1.0, 1.0) [Timbre] as "four": "what sounds an octave up: 0 in, 1 drawn",
     TWO: Ratio = Block(0.0, 1.0, 1.0) [Timbre] as "two": "what sounds two octaves up: 0 in, 1 drawn",
-    QUINT: Ratio = Block(0.0, 1.0, 1.0) [Timbre] as "quint": "pipes two octaves and a fifth up: 0 in, 1 drawn",
+    QUINT: Ratio = Block(0.0, 1.0, 1.0) [Timbre] as "quint": "what sounds two octaves and a fifth up: 0 in, 1 drawn",
     ONE: Ratio = Block(0.0, 1.0, 1.0) [Timbre] as "one": "what sounds three octaves up: 0 in, 1 drawn",
     FLUTE: Ratio = Block(0.0, 1.0, 0.0) [Timbre] as "flute": "a stopped flute at the written pitch: 0 in, 1 drawn",
     SIXTEEN: Ratio = Block(0.0, 1.0, 0.0) [Timbre] as "sixteen": "what sounds an octave down: 0 in, 1 drawn",
