@@ -60,6 +60,11 @@ impl Bowing {
             // is no brighter than a long one's. Where it lets go more than
             // once a period all the same, that is the glass in it, and no arm
             // mends it: [`Bowing::mended`].)
+            // TODO: the glass itself is still missing on the small ones. By the
+            // bridge the share over the fifth partial is 0.52 on a violin and
+            // 0.72 on a viola, under a plain long bow's 0.55 and 0.76 (a
+            // cello's is 0.79 over 0.38, a bass's 0.91 over 0.42): brighter
+            // than over the board, but not than a plain bow.
             Bowing::Ponticello => (0.5, 1.2, 1.2, 0.5),
             Bowing::Tasto => (how.board.0, how.board.1, 0.75, how.board.2),
         };
