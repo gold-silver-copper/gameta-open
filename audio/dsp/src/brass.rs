@@ -88,6 +88,8 @@ const HISS: f32 = 0.13;
 /// Over what pitch (Hz) that dies away: recorded, a trumpet's breath is 25 dB
 /// weaker over 4 kHz than from one to four.
 const RUSH: f32 = 2500.0;
+/// The least breath (Pa) in a mouth that is still blowing.
+const BLOWING: f32 = 1.0;
 /// How far the lips drift, as a share of their frequency.
 const SLIPS: f32 = 0.004;
 /// How many times stronger a short wave is before the bell than all round: it
@@ -1182,8 +1184,6 @@ crate::restored! {
         /// throat.
         cup: f32,
         flow: f32,
-        /// The samples the note lasts.
-        long: u64,
         /// How far from the note the ear still takes what it hears for the
         /// note (a logarithm of pitch): three quarters of the way to the
         /// tube's next resonance at the most, so it never leans another
@@ -1253,7 +1253,6 @@ impl Player {
             bend: 1.0,
             cup: 0.0,
             flow: 0.0,
-            long: 0,
             window: 0.08,
             ahead: 0.0,
             was: 0.0,
@@ -1527,10 +1526,6 @@ impl Brass {
         brass
     }
 
-    pub fn patch(&self) -> &Patch {
-        &self.patch
-    }
-
     /// What the bell sends back now for a click, a sample a tap, the last
     /// first; and what it lets out.
     pub fn bell(&self) -> [&[f32]; 2] {
@@ -1664,20 +1659,13 @@ impl Brass {
     /// stopped first. A tongued note on lips still blowing (the same
     /// note again, or a third note) begins with the tongue shut.
     pub fn play(&mut self, breath: Breath, hz: f32, vel: f32, hold: u64) {
-        self.play_from(breath, hz, vel, (hold, 0, 0));
+        self.play_from(breath, hz, vel, (hold, 0));
     }
 
-    /// `play` with the gate and the written length apart: `(hold, span, age)`:
-    /// held `hold` samples (or until `let_go`), written `span` long
-    /// (0: the hold), and entered `age` samples in (a seek: the breath
-    /// already blowing, the vibrato grown).
-    pub fn play_from(
-        &mut self,
-        breath: Breath,
-        hz: f32,
-        vel: f32,
-        (hold, span, age): (u64, u64, u64),
-    ) {
+    /// `play` entered `age` samples in (a seek: the breath already blowing,
+    /// the vibrato grown): `(hold, age)`, held `hold` samples or until
+    /// `let_go`.
+    pub fn play_from(&mut self, breath: Breath, hz: f32, vel: f32, (hold, age): (u64, u64)) {
         // (No tube of it is long or short enough for a note out of its
         // range: nothing is played, rather than another pitch.)
         if !(hz.is_finite() && hz >= self.reach.0 && hz <= self.reach.1) {
@@ -1690,12 +1678,10 @@ impl Brass {
         // (What the bell does with the note as the hand and the mutes are.)
         self.bell.settle();
         let (j1, j2) = (self.jitter.sample(), self.jitter.sample());
-        // (A slur is taken from a note still held, or let go no longer
-        // ago than a breath is still in the tube.)
-        let near = (0.08 * rate) as u64;
+        // (A slur is taken from a mouth that still blows; with none it is a
+        // tongued note.)
         let last = blown::last(&self.players);
-        let slurred = breath == Breath::Slur
-            && last.is_some_and(|p| p.age > 0 && (p.hold > 0 || p.t < p.long.saturating_add(near)));
+        let slurred = breath == Breath::Slur && last.is_some_and(|p| p.mouth > BLOWING);
         // A slide goes on the resonance it is on as far as it is long.
         let mode = match last {
             Some(p) if slurred && horn.turns.slide > 0.06 && patch.slides(p.mode, hz) => p.mode,
@@ -1766,7 +1752,6 @@ impl Brass {
         // (Three quarters of the way to the tube's next resonance up,
         // the nearer one: a neighbour is never taken for the note.)
         p.window = (0.75 * ((mode as f32 + 1.0) / mode as f32).ln()).min(0.08);
-        p.long = if span > 0 { span } else { hold }.max(1);
         p.rocks = VIBRATO.1 * (1.0 + 0.05 * j1);
         p.vib.wait = horn.lungs.wait;
         let set = hz * set;
@@ -1794,7 +1779,7 @@ impl Brass {
         p.v += patch.struck * horn.turns.tongue * p.apart * TAU * set;
         // A note tongued on lips that are still blowing: the tongue
         // shuts the breath off first, for a hundredth of a second or two.
-        if p.mouth > 1.0 {
+        if p.mouth > BLOWING {
             p.shut = horn.shut;
         }
         p.hz = set * (1.0 + 0.003 * j2);
@@ -1906,11 +1891,6 @@ impl Brass {
         for p in &mut self.players {
             p.hold = 0;
         }
-    }
-
-    /// How loud the players are now.
-    pub fn level(&self) -> f32 {
-        self.players.iter().map(|p| p.follow * p.level).sum()
     }
 
     /// One sample: what the bells let out of all that has reached

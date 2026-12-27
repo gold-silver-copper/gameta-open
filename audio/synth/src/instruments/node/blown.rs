@@ -56,9 +56,9 @@ impl Blow {
 
 /// What both models are to a player.
 pub trait Tube: Restore + Send + 'static {
-    /// A note held `hold` samples (or until `let_go`), written `span` long
-    /// (0: the hold), entered `age` samples in.
-    fn play(&mut self, breath: Breath, hz: f32, vel: f32, gate: (u64, u64, u64));
+    /// A note held `hold` samples (or until `let_go`), entered `age` samples
+    /// in.
+    fn play(&mut self, breath: Breath, hz: f32, vel: f32, gate: (u64, u64));
     fn express(&mut self, breath: f32, embouchure: f32, vibrato: f32, ratio: f32);
     /// What its player does besides: the note's own values past those four,
     /// and the instrument's, each in its ports' order.
@@ -68,7 +68,7 @@ pub trait Tube: Restore + Send + 'static {
 }
 
 impl Tube for dsp::Brass {
-    fn play(&mut self, breath: Breath, hz: f32, vel: f32, gate: (u64, u64, u64)) {
+    fn play(&mut self, breath: Breath, hz: f32, vel: f32, gate: (u64, u64)) {
         dsp::Brass::play_from(self, breath, hz, vel, gate);
     }
     fn express(&mut self, breath: f32, embouchure: f32, vibrato: f32, ratio: f32) {
@@ -112,8 +112,8 @@ impl Tube for dsp::Brass {
 }
 
 impl Tube for dsp::Wind {
-    fn play(&mut self, breath: Breath, hz: f32, vel: f32, gate: (u64, u64, u64)) {
-        dsp::Wind::play_from(self, breath, hz, vel, (gate.0, gate.2));
+    fn play(&mut self, breath: Breath, hz: f32, vel: f32, gate: (u64, u64)) {
+        dsp::Wind::play_from(self, breath, hz, vel, gate);
     }
     fn express(&mut self, breath: f32, embouchure: f32, vibrato: f32, ratio: f32) {
         dsp::Wind::express(self, breath, embouchure, vibrato, ratio);
@@ -142,7 +142,7 @@ pub struct BlowPlayer<T: Tube> {
     settings_count: usize,
     /// A note given and not yet blown: how it is tongued or slid to is its
     /// own, and known only with its first frame's values.
-    given: Option<(Blow, f32, u64, u64)>,
+    given: Option<(Blow, f32, u64)>,
 }
 
 /// The most values a note has past the first four, and an instrument.
@@ -152,14 +152,14 @@ const SETTINGS: usize = 9;
 impl<T: Tube> BlowPlayer<T> {
     /// The note given, if any, blown now.
     fn blow(&mut self) {
-        let Some((hit, vel, span, elapsed)) = self.given.take() else {
+        let Some((hit, vel, elapsed)) = self.given.take() else {
             return;
         };
         // One breath, even if the written gates overlap. Letting go does
         // not advance the tube: a slur can still take that breath over.
         self.tube.let_go();
         self.tube
-            .play(hit.breath, dsp::hz(hit.pitch), vel, (HELD, span, elapsed));
+            .play(hit.breath, dsp::hz(hit.pitch), vel, (HELD, elapsed));
     }
 
     /// Its tube told what its player does besides the notes.
@@ -185,8 +185,8 @@ fn kept(new: &[f32], old: &mut [f32], count: &mut usize) -> bool {
 impl<T: Tube> Player for BlowPlayer<T> {
     type Hit = Blow;
 
-    fn start(&mut self, hit: &Blow, vel: f32, span: u64, elapsed: u64) {
-        self.given = Some((*hit, vel, span, elapsed));
+    fn start(&mut self, hit: &Blow, vel: f32, _span: u64, elapsed: u64) {
+        self.given = Some((*hit, vel, elapsed));
     }
 
     fn release(&mut self) {

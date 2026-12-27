@@ -6,6 +6,7 @@
 
 mod basics;
 mod bass808;
+mod blown;
 mod brass;
 mod cello;
 mod clavinet;
