@@ -12,7 +12,9 @@ use super::count::{Count, Tone, mean, share};
 use crate::pattern::time::Q;
 use std::collections::{BTreeMap, BTreeSet};
 
-const SONGS: std::ops::Range<u64> = 98100..98112;
+/// (A hundred: how far the hands of twelve songs of a style step is a matter of
+/// which twelve. Void's went from 1.97 to 2.52 half steps, and are at 2.30.)
+const SONGS: std::ops::Range<u64> = 98100..98200;
 
 fn tones(m: &Music) -> Vec<Tone> {
     let lines = lines(m);
@@ -194,13 +196,16 @@ hold_well! {
 #[test]
 fn living_songs_hold_their_chords() {
     let mut kinds: BTreeMap<String, Vec<u64>> = BTreeMap::new();
-    for n in 98100..98180 {
+    // (As many of each of its eight kinds as of any style.)
+    for n in 98100..98900 {
         let kind = style("living", n).unwrap();
         kinds.entry(kind).or_default().push(n);
     }
-    for (kind, songs) in kinds {
-        hold_well("living", &kind, songs.into_iter());
-    }
+    std::thread::scope(|s| {
+        for (kind, songs) in kinds {
+            s.spawn(move || hold_well("living", &kind, songs.into_iter()));
+        }
+    });
 }
 
 /// A chord on degree `d` of the natural minor of c, with a seventh or not.
