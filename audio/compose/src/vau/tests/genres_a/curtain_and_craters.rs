@@ -282,21 +282,19 @@ fn every_charge_of_war_leaves_a_wider_hole() {
     assert_ne!(page, other);
     let found = blown_open(other);
     assert!(found.iter().any(|w| w.contains("of nobody")), "{found:?}");
-    // (Everybody back two bars before each line: where a charge with its hole late
-    // goes on into another that is filled, and only the seams say so.)
-    let mut filled = 0;
+    // (A seam in which somebody drums on through the three bars before its line: the
+    // holes are filled, and it is only heard with the seams.)
+    let fills = "(op fills ('old 'new beats '...who) here
+  '(leading-in ,beats (drums (loop (grid (kick \"X---X---X---X---\"))))))\n";
     for n in FORTY {
         let page = page_as("breakcore", "war", n).unwrap();
-        let found = blown_open(all_seams(&page, "(already 8 drums saw wall bass)"));
-        let of = |w: &&String| w.contains("of nobody") && w.starts_with("with its seams");
-        filled += usize::from(found.iter().any(|w| of(&w)));
-        assert!(
-            !found.iter().any(|w| w.contains("of nobody") && !of(&w)),
-            "{n}: {found:?}"
-        );
+        let found = blown_open(format!("{fills}{}", all_seams(&page, "(fills 12)")));
+        let (with, bare): (Vec<_>, Vec<_>) = (found.iter())
+            .filter(|w| w.contains("of nobody"))
+            .partition(|w| w.starts_with("with its seams"));
+        let never = with.iter().any(|w| w.contains("never more than"));
+        assert!(never && bare.is_empty(), "{n}: {found:?}");
     }
-    println!("a hole is filled in {filled} of 40");
-    assert!(filled > 5, "{filled} of 40");
     // The still before the finale made a storm, and an end that is not home.
     for (was, is, said) in [
         (" still 0.22)", " full 0.92)", "three storms"),
