@@ -130,7 +130,7 @@
   (r any first-climb (w (hinge 2 lead upper)) (w (stop-short 1/2 lead upper)) (w (stop-short 1 lead upper)))
   (r rush rush (w (spins-back 1/2 break)) (w (winds-down 1/2 break) (leaves-early 2 sub)) (w (stop-short 1/2 lead upper)) (w (leaves-early 4 sub)))
   (r rush any (w (winds-down 1/2 break) (hinge 2 sub)) (w (lands 4 break sub)) (w (leaves-early 2 sub) (lands 4 break)) (w (stays-on 1 break) (hinge 2 sub)) (w (spins-back 1/2 break) (lands 4 sub)))
-  (r any any (w (closing-in 4 break sub)) (w (already 1 break sub)) (w (swells 4 break sub)) (w (stop-short 1 lead upper)) (w (goes-ahead 2 break) (already 2 sub)))))
+  (r any any (w (closing-in 4 break sub)) (w (already 1 break sub)) (w (swells 4 break sub)) (w (stop-short 1 lead upper keys held)) (w (goes-ahead 2 break) (already 2 sub)))))
 (op an-engine () here
   (let bpm (between 160 184))
   (let the-tune (a-motif (a-bar) (an-end)))
@@ -227,7 +227,7 @@
   (r any alone (w (already 2 guitars)) (w (swells 2 guitars)) (w (closing-in 4 guitars)))
   (r any first-climb (w (hinge 2 lead upper guitars bass)) (w (swells 2 drums guitars)) (w (stop-short 1 lead upper)))
   (r together any (w (stop-short 1 lead upper)) (w (leaves-early 4 bass)) (w (stop-short 1/2 lead upper)) (w (lands 4 drums guitars bass)))
-  (r any any (w (upbeat 2 lead) (stop-short 1 lead)) (w (swells 4 drums bass)) (w (already 2 drums bass)) (w (stop-short 1)))))
+  (r any any (w (upbeat 2 lead) (stop-short 1 lead)) (w (swells 4 drums bass)) (w (already 2 drums bass)) (w (stop-short 1 break lead)))))
 (op a-stumble () here
   (let the-tune (a-motif (a-bar) (an-end)))
   (let turn (between 1 6))
