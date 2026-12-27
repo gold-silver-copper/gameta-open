@@ -1,141 +1,36 @@
-//! What the bow (or a finger) does for a note.
+//! What a player does with a note's string, beside drawing the bow.
 
-use super::size::Playing;
-
-/// The way a note is drawn, or plucked.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+/// The way a note is sounded.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Bowing {
-    /// A bow drawn for as long as the note lasts, then lifted.
+    /// Under the bow, for as long as it lasts.
+    #[default]
     Long,
-    /// A short detached stroke: the bow bites, moves a moment and stops
-    /// on the string, however long the note is written.
-    Staccato,
-    /// The bow back and forth for as long as the note lasts, as fast as an
-    /// arm goes ([`Bowing::turns`]). (Written stroke by stroke, each note
-    /// one stroke, it keeps the song's time.)
+    /// The bow back and forth for as long as it lasts, as fast as an arm goes.
     Tremolo,
-    /// Plucked with a finger; no bow.
-    Pizzicato,
-    /// A long bow close to the bridge (sul ponticello): thin and glassy.
-    Ponticello,
-    /// A long bow over the fingerboard (sul tasto): soft and flute-like.
-    Tasto,
-    /// A long bow, the finger that stops the note sliding along the string
-    /// until it sounds this many semitones higher (lower, below zero;
-    /// [`Bowing::FAR`] at most, and never past the open string), in the
-    /// time the note is written to last.
-    Slide(i8),
+    /// By a finger, no bow; it rings until its note ends, and is stopped.
+    Plucked,
 }
 
-/// How a bowing is drawn against a plain long bow: how far from the bridge,
-/// how hard for that place and speed, how fast, and how much of the hair lies
-/// on the string (times each).
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct Drawing {
-    pub place: f32,
-    pub weight: f32,
-    pub speed: f32,
-    pub flat: f32,
+/// Strokes a second of a tremolo on a note of `hz`: as many as an arm draws,
+/// but none shorter than six periods (a low string takes its time to speak: a
+/// double bass's tremolo is slower).
+pub fn shakes(hz: f32) -> f32 {
+    13f32.min(hz / 6.0)
 }
 
-/// Strokes a second of a tremolo the arm plays by itself, but never more
-/// than leave each stroke this many periods of its note (a low string
-/// takes its time to speak: a double bass's tremolo is slower).
-const TREMOLO: f32 = 13.0;
-const PERIODS: f32 = 6.0;
+/// How long a finger takes to pull the string aside, and how long the string
+/// takes to roll off its tip (seconds).
+pub const PULLS: f64 = 0.012;
+const ROLLS: f64 = 0.0004;
 
-impl Bowing {
-    /// The furthest a slide goes, in semitones: an octave.
-    pub const FAR: i8 = crate::FAR;
-
-    pub fn drawing(self, how: &Playing) -> Drawing {
-        let (place, weight, speed, flat) = match self {
-            Bowing::Long | Bowing::Slide(_) | Bowing::Pizzicato => (1.0, 1.0, 1.0, 1.0),
-            Bowing::Staccato => (1.0, 1.15, 1.0, 1.0),
-            // (Every stroke a new start: a bow pressed as a long one is
-            // starts it flat.)
-            Bowing::Tremolo => (1.0, 1.0, 0.7, 1.0),
-            // (Half way to the bridge, pressed, on the edge of the hair: it is
-            // the weight that sharpens the string's corner there. A light bow
-            // is no brighter than a long one's. Where it lets go more than
-            // once a period all the same, that is the glass in it, and no arm
-            // mends it: [`Bowing::mended`].)
-            // TODO: the glass itself is still missing on the small ones. By the
-            // bridge the share over the fifth partial is 0.52 on a violin and
-            // 0.72 on a viola, under a plain long bow's 0.55 and 0.76 (a
-            // cello's is 0.79 over 0.38, a bass's 0.91 over 0.42): brighter
-            // than over the board, but not than a plain bow.
-            Bowing::Ponticello => (0.5, 1.2, 1.2, 0.5),
-            Bowing::Tasto => (how.board.0, how.board.1, 0.75, how.board.2),
-        };
-        Drawing {
-            place,
-            weight,
-            speed,
-            flat,
-        }
-    }
-
-    /// Whether a player whose string lets go more than once a period brings it
-    /// round ([`super::Feel`]).
-    pub fn mended(self) -> bool {
-        self != Bowing::Ponticello
-    }
-
-    /// How many strokes a second an arm draws of a tremolo on a note of
-    /// `hz`.
-    pub fn turns(hz: f32) -> f32 {
-        TREMOLO.min(hz / PERIODS)
+/// How hard a plucking finger pulls, `since` it met the string (seconds; a
+/// share of its most), and none once the string is off it.
+pub fn pulled(since: f64) -> Option<f32> {
+    let eased = |s: f64| (s * s * (3.0 - 2.0 * s)) as f32;
+    match since {
+        s if s < PULLS => Some(eased(s.max(0.0) / PULLS)),
+        s if s < PULLS + ROLLS => Some(1.0 - eased((s - PULLS) / ROLLS)),
+        _ => None,
     }
 }
-
-/// A finger that pulls a string aside and lets it go, sample by sample.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct Pluck {
-    /// Seconds since the finger met the string (over the whole of it once
-    /// it is past).
-    since: f32,
-    /// How hard it pulls before it lets go (N).
-    force: f32,
-}
-
-/// How long a finger takes to pull the string aside, and how long the
-/// string takes to roll off its tip (seconds).
-const PULLS: f32 = 0.012;
-const ROLLS: f32 = 0.0004;
-
-impl Pluck {
-    pub const NONE: Pluck = Pluck {
-        since: 1.0,
-        force: 0.0,
-    };
-
-    pub fn new(force: f32) -> Pluck {
-        Pluck { since: 0.0, force }
-    }
-
-    /// Its pull now (N), `dt` seconds after the last.
-    pub fn step(&mut self, dt: f32) -> f32 {
-        let t = self.since;
-        if t >= PULLS + ROLLS {
-            return 0.0;
-        }
-        self.since += dt;
-        let held = if t < PULLS {
-            let s = t / PULLS;
-            s * s * (3.0 - 2.0 * s)
-        } else {
-            let s = (t - PULLS) / ROLLS;
-            1.0 - s * s * (3.0 - 2.0 * s)
-        };
-        self.force * held
-    }
-
-    /// Whether the finger is still at the string.
-    pub fn pulls(&self) -> bool {
-        self.since < PULLS + ROLLS
-    }
-}
-
-crate::restore_copy!(Bowing);
-crate::restore_copy!(Pluck);

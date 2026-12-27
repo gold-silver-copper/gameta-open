@@ -39,7 +39,7 @@ pub use feel::Feel;
 pub use player::{Ask, Cellist, Ear, Lies, Turns};
 pub use size::{Playing, Size, Wood};
 pub use string::{STOPS, Stop, Strung};
-pub use stroke::{Bowing, Drawing, Pluck};
+pub use stroke::Bowing;
 use string::{Hair, Str};
 
 /// The cello's own figures ([`Size::CELLO`]): its strings' sounding

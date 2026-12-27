@@ -141,9 +141,6 @@ pub struct Playing {
     /// How much further from the bridge, as well as faster, the bow is drawn
     /// on a stroke that brings it back to its middle (0: only faster).
     pub out: f32,
-    /// Over the fingerboard: how far from the bridge, how hard, and how much
-    /// of the hair lies on the string (times a plain bow's).
-    pub board: (f32, f32, f32),
     /// The least weight a stroke starts with, of a plain bow's, until the
     /// string has settled.
     pub catches: f32,
@@ -174,6 +171,8 @@ pub struct Playing {
     /// heavier string gives more for the same bow, and the arm evens them
     /// half way.
     pub even: f32,
+    /// How far under a note the finger lands, sliding up into it (semitones).
+    pub scoop: f32,
     /// How fast the hand rocks a held note (a second), and a full
     /// vibrato's width (cents each way).
     pub rock: f32,
@@ -448,7 +447,6 @@ impl Size {
             flat: 0.6,
             leans: 0.5,
             out: 1.0,
-            board: (1.7, 0.9, 1.0),
             catches: 0.9,
             dips: 0.5,
             lets: 1.0,
@@ -457,6 +455,7 @@ impl Size {
             bite: 1.4,
             rise: 0.7,
             even: 0.23,
+            scoop: 0.0,
             rock: 6.0,
             wide: 20.0,
         },
@@ -580,7 +579,6 @@ impl Size {
             flat: 0.6,
             leans: 0.5,
             out: 1.0,
-            board: (1.7, 0.9, 1.0),
             catches: 0.9,
             dips: 0.5,
             lets: 1.0,
@@ -589,6 +587,7 @@ impl Size {
             bite: 1.4,
             rise: 0.7,
             even: 0.235,
+            scoop: 0.0,
             rock: 5.8,
             wide: 18.0,
         },
@@ -698,7 +697,6 @@ impl Size {
             flat: 0.6,
             leans: 0.5,
             out: 1.0,
-            board: (1.7, 0.9, 1.0),
             catches: 0.9,
             dips: 0.5,
             lets: 1.0,
@@ -707,6 +705,7 @@ impl Size {
             bite: 1.4,
             rise: 0.7,
             even: 0.67,
+            scoop: 0.0,
             rock: 5.6,
             wide: 17.0,
         },
@@ -842,7 +841,6 @@ impl Size {
             flat: 0.6,
             leans: 0.5,
             out: 1.0,
-            board: (1.9, 0.4, 1.6),
             catches: 0.9,
             dips: 0.6,
             lets: 1.0,
@@ -851,10 +849,24 @@ impl Size {
             bite: 1.4,
             rise: 0.35,
             even: 1.83,
+            scoop: 0.0,
             rock: 5.0,
             wide: 15.0,
         },
         ear: &BASS_EAR,
+    };
+
+    /// The violin as a fiddler plays it: the bow nearer the bridge and so
+    /// pressed harder, no vibrato, the finger sliding up into each note.
+    pub const FIDDLE: Size = Size {
+        name: "fiddle",
+        player: Playing {
+            place: 0.084,
+            scoop: 0.7,
+            wide: 0.0,
+            ..Size::VIOLIN.player
+        },
+        ..Size::VIOLIN
     };
 
     /// A low section's instrument, between a cello and a bass: E1, B1, F#2,

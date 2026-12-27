@@ -8,7 +8,7 @@
 
 use super::*;
 use crate::Restore as _;
-use crate::cello::{Ask, Bow, Cellist, Cello, Hand, STRINGS, Size, Stop, Turns, one_slip, player};
+use crate::cello::{Ask, Bow, Bowing, Cellist, Cello, Hand, STRINGS, Size, Stop, Turns, one_slip, player, stroke};
 
 /// The instrument's own rate: twice what is listened to.
 const R: f32 = 88_200.0;
@@ -678,6 +678,62 @@ fn a_phrase_longer_than_a_bow_sings_to_its_end(of: &Of) {
     assert!(strays <= if of.settles { 1 } else { 6 } && rocks[1] > 0.5 * rocks[0], "{said}");
 }
 
+/// Each way a note is sounded is what its name says. A tremolo turns the bow as
+/// often as an arm does, and sounds; a plucked note is loudest at its start,
+/// dies away in tune with no bow on any string, and stops with its note; and a
+/// long one after it sings as if it stood alone, within 3 dB.
+fn every_way_to_sound_a_note_is_what_it_is_called(of: &Of) {
+    let pitch = of.size.midi(2) + 4.0;
+    let hz = crate::hz(pitch);
+    let at = |t: f32| (t * R) as usize;
+    for seed in SEEDS {
+        let play = |bowing: Bowing| {
+            let string = Some(2);
+            let first = Ask { bowing, string, ..Ask::new(0.2, 1.0, pitch) };
+            let mut player = Cellist::of(&of.size, R, seed, &[first, Ask { string, ..Ask::new(1.5, 1.0, pitch) }]);
+            let heard: Vec<(f32, Bow)> = std::iter::repeat_with(|| {
+                player.run();
+                (player.cello().felt(2).2, player.bow())
+            })
+            .take(at(2.6))
+            .collect();
+            heard.into_iter().unzip::<_, _, Vec<f32>, Vec<Bow>>()
+        };
+        let [long, shaken, plucked] = [Bowing::Long, Bowing::Tremolo, Bowing::Plucked].map(play);
+        let level = |x: &[f32], from: f32, to: f32| rms(&x[at(from)..at(to)]);
+        let what = format!("{} seed {seed}", of.size.name);
+        let turns = shaken.1[at(0.25)..at(1.15)].windows(2).filter(|b| b[0].speed * b[1].speed < 0.0).count();
+        let asked = 0.9 * stroke::shakes(hz);
+        assert!((turns as f32 - asked).abs() < 2.5, "{what}: {turns} turns of a tremolo, {asked:.0} asked");
+        let held = level(&shaken.0, 0.6, 1.1) / level(&long.0, 0.6, 1.1);
+        assert!(held > 0.15 && held < 3.0, "{what}: a tremolo against a long bow {held}");
+        let [struck, later, stopped] = [(0.2, 0.26), (0.5, 0.65), (1.35, 1.42)].map(|(a, b)| level(&plucked.0, a, b));
+        assert!(later < 0.6 * struck && stopped < 0.12 * struck, "{what}: plucked {struck}, {later}, {stopped}");
+        assert!(plucked.1[at(0.21)..at(1.2)].iter().all(|b| b.force < 1e-3), "{what}: plucked under the bow");
+        let off = cents(self::pitch(&plucked.0[at(0.3)..at(0.6)], hz), hz);
+        assert!(off.abs() < 40.0, "{what}: plucked {off:.0} cents off");
+        let after = level(&plucked.0, 1.9, 2.4) / level(&long.0, 1.9, 2.4);
+        assert!(after > 0.7 && after < 1.42, "{what}: a bow after a pluck {after}");
+    }
+}
+
+/// A fiddler's finger lands under its note and slides up into it; a violinist's
+/// lands on it.
+#[test]
+fn a_fiddler_scoops() {
+    let early = |size: &Size| {
+        let hz = crate::hz(size.midi(2) + 4.0);
+        let mut player = Cellist::of(size, R, 1, &[Ask { string: Some(2), ..Ask::new(0.2, 0.8, size.midi(2) + 4.0) }]);
+        let pull = take(R as usize, || {
+            player.run();
+            player.cello().felt(2).2
+        });
+        [0.2f32, 0.6].map(|t| cents(pitch(&pull[(t * R) as usize..((t + 0.05) * R) as usize], hz), hz))
+    };
+    let ([low, there], [plain, _]) = (early(&Size::FIDDLE), early(&Size::VIOLIN));
+    assert!(low < plain - 15.0 && there.abs() < 25.0, "{low:.0} then {there:.0} cents, a violin {plain:.0}");
+}
+
 /// A player who leans on the bow brightens the note, and one who draws it
 /// lightly keeps it: at half a plain weight, at a plain one and at a third
 /// more the string lets go once a period; what it pulls the bridge with over
@@ -840,6 +896,7 @@ macro_rules! laws {
                 a_stopped_string_is_as_stiff_as_its_length_makes_it,
                 a_players_notes_are_well_bowed,
                 a_phrase_longer_than_a_bow_sings_to_its_end,
+                every_way_to_sound_a_note_is_what_it_is_called,
                 a_harder_bow_is_brighter_and_a_light_one_keeps_the_note,
             ];)*
         }
