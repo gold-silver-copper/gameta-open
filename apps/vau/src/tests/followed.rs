@@ -475,3 +475,54 @@ fn scenes_late(page: &Arc<Page>, rows: u16) -> Vec<(String, f64, f64, Option<f64
     }
     out
 }
+
+#[test]
+fn wide_one() {
+    followed_by(0)
+}
+#[test]
+fn wide_two() {
+    followed_by(1)
+}
+
+fn followed_by(half: usize) {
+    let all = songs(10).into_iter().enumerate();
+    let songs: Vec<_> = all.filter(|s| s.0 % 2 == half).map(|s| s.1).collect();
+    println!("WIDE {} songs", songs.len());
+    let next = AtomicUsize::new(0);
+    let faults = std::sync::Mutex::new(Vec::new());
+    std::thread::scope(|scope| {
+        for _ in 0..4 {
+            scope.spawn(|| {
+                while let Some((genre, style, n)) = songs.get(next.fetch_add(1, Ordering::Relaxed)) {
+                    let page = Arc::new(page_of(genre, *n));
+                    for unfolded in [false, true] {
+                        let s = listen(&page, page.clone(), unfolded, |bar| bar);
+                        let said = format!(
+                            "{genre} {style} {n}{}: nobody in sight {:.2} s, longest {:.2} s to bar {:.1}; somebody out of sight {:.1} s of {:.0}; {} moves, turned back at once at bars {:.1?}",
+                            if unfolded { " unfolded" } else { "" },
+                            s.unseen, s.longest.0, s.longest.1, s.missed, page.seconds(), s.moves, s.nervous,
+                        );
+                        println!("FOLLOWED {said}");
+                        if s.longest.0 > UNSEEN + 1e-6 || !s.nervous.is_empty() {
+                            faults.lock().unwrap().push(said);
+                        }
+                    }
+                }
+            });
+        }
+    });
+    let faults = faults.into_inner().unwrap();
+    assert!(
+        songs.is_empty(),
+        "WIDEFAULTS {}: {}",
+        faults.len(),
+        faults.join(" ## ")
+    );
+    assert!(
+        faults.is_empty(),
+        "{}:\n{}",
+        faults.len(),
+        faults.join("\n")
+    );
+}
