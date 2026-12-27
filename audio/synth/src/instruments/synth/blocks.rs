@@ -16,18 +16,20 @@ pub fn t60_radius(t60: f32, sr: f32) -> f32 {
 /// The longest string: 30 Hz at 48 kHz.
 pub const STRING_MAX: usize = 1600;
 
-/// A plucked string (Karplus-Strong waveguide) with a fractional delay so
-/// it stays in tune and can glide, a loop lowpass for brightness, and a
-/// bridge buzz: the string grazing a curved bridge folds the top of its
-/// wave back on itself, adding the bright, buzzing partials of jawari.
-#[derive(Clone, Debug)]
-pub struct Pluck {
-    line: Ring<f32>,
-    delay: f32,
-    feedback: f32,
-    damp: OnePole,
-    buzz: f32,
-    sr: f32,
+dsp::restored! {
+    /// A plucked string (Karplus-Strong waveguide) with a fractional delay so
+    /// it stays in tune and can glide, a loop lowpass for brightness, and a
+    /// bridge buzz: the string grazing a curved bridge folds the top of its
+    /// wave back on itself, adding the bright, buzzing partials of jawari.
+    #[derive(Clone, Debug)]
+    pub struct Pluck {
+        line: Ring<f32>,
+        delay: f32,
+        feedback: f32,
+        damp: OnePole,
+        buzz: f32,
+        sr: f32,
+    }
 }
 
 impl Pluck {
@@ -87,11 +89,3 @@ impl Pluck {
         y
     }
 }
-dsp::restore_fields!(Pluck {
-    line,
-    delay,
-    feedback,
-    damp,
-    buzz,
-    sr
-});

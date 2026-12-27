@@ -198,32 +198,34 @@ impl Glue {
     }
 }
 
-/// A kit's bus, sounding ([`Glue`]): the two sides of the kit in, the two
-/// sides of the record out. The room hears the kit as one microphone in
-/// the middle of it does and is nearly as narrow; the compressor follows
-/// the low end of the two sides together and presses both alike; the
-/// tape (a tanh that does not alias) rounds what is still over. It makes
-/// its room once and allocates nothing after.
-#[derive(Clone)]
-pub struct Glued {
-    glue: Glue,
-    rate: f32,
-    room: Reverb,
-    comp: Compressor,
-    /// What keeps the room's return over [`ROOM_LOW`] (each side), and
-    /// what the compressor listens through.
-    low: [OnePole; 2],
-    key: [OnePole; 2],
-    tape: [AdaaTanh; 2],
-    /// How much of it is heard (1, but while it is hushed), what that
-    /// falls by a sample while it is hushed, and whether it has fallen
-    /// to nothing: then it is shut until the kit is struck again.
-    fade: f32,
-    fade_step: f32,
-    shut: bool,
-    /// Frames run, the room's clock: it keeps time while the bus is shut,
-    /// so its wander is where it would have been.
-    frames: u64,
+dsp::restored! {
+    /// A kit's bus, sounding ([`Glue`]): the two sides of the kit in, the two
+    /// sides of the record out. The room hears the kit as one microphone in
+    /// the middle of it does and is nearly as narrow; the compressor follows
+    /// the low end of the two sides together and presses both alike; the
+    /// tape (a tanh that does not alias) rounds what is still over. It makes
+    /// its room once and allocates nothing after.
+    #[derive(Clone)]
+    pub struct Glued {
+        glue: Glue,
+        rate: f32,
+        room: Reverb,
+        comp: Compressor,
+        /// What keeps the room's return over [`ROOM_LOW`] (each side), and
+        /// what the compressor listens through.
+        low: [OnePole; 2],
+        key: [OnePole; 2],
+        tape: [AdaaTanh; 2],
+        /// How much of it is heard (1, but while it is hushed), what that
+        /// falls by a sample while it is hushed, and whether it has fallen
+        /// to nothing: then it is shut until the kit is struck again.
+        fade: f32,
+        fade_step: f32,
+        shut: bool,
+        /// Frames run, the room's clock: it keeps time while the bus is shut,
+        /// so its wander is where it would have been.
+        frames: u64,
+    }
 }
 
 /// Seconds a hushed bus takes to fall silent: as long as its kit's
@@ -1538,17 +1540,4 @@ mod tests {
         }
     }
 }
-dsp::restore_fields!(Glued {
-    glue,
-    rate,
-    room,
-    comp,
-    low,
-    key,
-    tape,
-    fade,
-    fade_step,
-    shut,
-    frames
-});
 dsp::restore_copy!(Glue);

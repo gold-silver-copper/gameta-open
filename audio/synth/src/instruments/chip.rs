@@ -258,20 +258,22 @@ impl Lfsr {
 
 // ---------------------------------------------------------------- pulse
 
-/// The one note a pulse or a triangle channel sounds: gated for its
-/// length, its level ramped so it does not click, its pitch bent by
-/// the note's tag.
-struct Gate {
-    note: f32,
-    base: f32,
-    bend_to: f32,
-    bend_step: f32,
-    bend_left: u32,
-    amp: f32,
-    target: f32,
-    left: u64,
-    tag: Option<Tag>,
-    rate: f32,
+dsp::restored! {
+    /// The one note a pulse or a triangle channel sounds: gated for its
+    /// length, its level ramped so it does not click, its pitch bent by
+    /// the note's tag.
+    struct Gate {
+        note: f32,
+        base: f32,
+        bend_to: f32,
+        bend_step: f32,
+        bend_left: u32,
+        amp: f32,
+        target: f32,
+        left: u64,
+        tag: Option<Tag>,
+        rate: f32,
+    }
 }
 
 impl Gate {
@@ -370,22 +372,24 @@ fn vel(loud: f32) -> f32 {
     }
 }
 
-/// Monophonic 8-bit console pulse oscillator with selectable duty
-/// (12.5%, 25%, 50%), console decay envelope to ~60% over ~200 ms,
-/// audible delayed vibrato (±32 cents after 180 ms), held-note duty
-/// shift, continuous pitch bend, and built-in 60 Hz frame-rate chord
-/// arpeggio strokes.
-pub struct ChipPulse {
-    gate: Gate,
-    phase: Phase,
-    duty: f32,
-    base_duty: f32,
-    arp: Option<usize>,
-    arp_step: usize,
-    arp_timer: u32,
-    age: u32,
-    level: f32,
-    rate: f32,
+dsp::restored! {
+    /// Monophonic 8-bit console pulse oscillator with selectable duty
+    /// (12.5%, 25%, 50%), console decay envelope to ~60% over ~200 ms,
+    /// audible delayed vibrato (±32 cents after 180 ms), held-note duty
+    /// shift, continuous pitch bend, and built-in 60 Hz frame-rate chord
+    /// arpeggio strokes.
+    pub struct ChipPulse {
+        gate: Gate,
+        phase: Phase,
+        duty: f32,
+        base_duty: f32,
+        arp: Option<usize>,
+        arp_step: usize,
+        arp_timer: u32,
+        age: u32,
+        level: f32,
+        rate: f32,
+    }
 }
 
 impl ChipPulse {
@@ -498,19 +502,21 @@ impl Default for ChipPulse {
 
 // ---------------------------------------------------------------- triangle bass
 
-/// Monophonic 8-bit 4-bit stepped triangle bass (`StepTriangle`): soft,
-/// weak upper harmonics under the buzz of its sixteen levels,
-/// almost flat console on/off gate with anti-click ramps,
-/// plus an authentic triangle kick-drop stroke (`1`) that executes a
-/// fast pitch drop before settling into the bass note.
-pub struct ChipBass {
-    gate: Gate,
-    wave: StepTriangle,
-    filter: Svf,
-    kick_age: u32,
-    kick_len: u32,
-    level: f32,
-    rate: f32,
+dsp::restored! {
+    /// Monophonic 8-bit 4-bit stepped triangle bass (`StepTriangle`): soft,
+    /// weak upper harmonics under the buzz of its sixteen levels,
+    /// almost flat console on/off gate with anti-click ramps,
+    /// plus an authentic triangle kick-drop stroke (`1`) that executes a
+    /// fast pitch drop before settling into the bass note.
+    pub struct ChipBass {
+        gate: Gate,
+        wave: StepTriangle,
+        filter: Svf,
+        kick_age: u32,
+        kick_len: u32,
+        level: f32,
+        rate: f32,
+    }
 }
 
 impl ChipBass {
@@ -600,32 +606,34 @@ enum NoiseShape {
     Low,
 }
 
-/// One clocked burst of the console's shift register ([`Lfsr`]; strictly
-/// monophonic console noise channel: every new hit immediately replaces
-/// and chokes the previous). Each change of the register's output is
-/// band-limited where it falls between two samples, so the short
-/// sequence's pitch has no false partials folded under it.
-struct NoiseVoice {
-    rate: f32,
-    on: bool,
-    lfsr: Lfsr,
-    /// Whether this burst clocks the short (93-step, metallic) sequence.
-    short: bool,
-    held: f32,
-    /// What the step of the sample before left for this one.
-    next: f32,
-    clock: f32,
-    period: f32,
-    filter: Svf,
-    shape: NoiseShape,
-    age: u32,
-    len: u32,
-    decay: f32,
-    vel: f32,
-    pan: f32,
-    gain: f32,
-    fade: f32,
-    fade_step: f32,
+dsp::restored! {
+    /// One clocked burst of the console's shift register ([`Lfsr`]; strictly
+    /// monophonic console noise channel: every new hit immediately replaces
+    /// and chokes the previous). Each change of the register's output is
+    /// band-limited where it falls between two samples, so the short
+    /// sequence's pitch has no false partials folded under it.
+    struct NoiseVoice {
+        rate: f32,
+        on: bool,
+        lfsr: Lfsr,
+        /// Whether this burst clocks the short (93-step, metallic) sequence.
+        short: bool,
+        held: f32,
+        /// What the step of the sample before left for this one.
+        next: f32,
+        clock: f32,
+        period: f32,
+        filter: Svf,
+        shape: NoiseShape,
+        age: u32,
+        len: u32,
+        decay: f32,
+        vel: f32,
+        pan: f32,
+        gain: f32,
+        fade: f32,
+        fade_step: f32,
+    }
 }
 
 impl NoiseVoice {
@@ -746,13 +754,16 @@ impl NoiseVoice {
     }
 }
 
-/// Strictly single-voice 8-bit console noise percussion channel: short
-/// shaped bursts (< 150 ms) of the console's shift register, the long
-/// sequence for drums, hats and the crash and the short metallic one for
-/// the ride and the china, with no hidden pitched oscillator. Every hit immediately replaces the previous burst.
-pub struct ChipKit {
-    noise: NoiseVoice,
-    level: f32,
+dsp::restored! {
+    /// Strictly single-voice 8-bit console noise percussion channel: short
+    /// shaped bursts (< 150 ms) of the console's shift register, the long
+    /// sequence for drums, hats and the crash and the short metallic one for
+    /// the ride and the china, with no hidden pitched oscillator. Every hit
+    /// immediately replaces the previous burst.
+    pub struct ChipKit {
+        noise: NoiseVoice,
+        level: f32,
+    }
 }
 
 impl ChipKit {
@@ -1117,60 +1128,6 @@ mod tests {
         );
     }
 }
-dsp::restore_fields!(ChipPulse {
-    gate,
-    phase,
-    duty,
-    base_duty,
-    arp,
-    arp_step,
-    arp_timer,
-    age,
-    level,
-    rate
-});
-dsp::restore_fields!(ChipBass {
-    gate,
-    wave,
-    filter,
-    kick_age,
-    kick_len,
-    level,
-    rate
-});
-dsp::restore_fields!(Gate {
-    note,
-    base,
-    bend_to,
-    bend_step,
-    bend_left,
-    amp,
-    target,
-    left,
-    tag,
-    rate
-});
 dsp::restore_copy!(StepTriangle);
-dsp::restore_fields!(ChipKit { noise, level });
-dsp::restore_fields!(NoiseVoice {
-    rate,
-    on,
-    lfsr,
-    short,
-    held,
-    next,
-    clock,
-    period,
-    filter,
-    shape,
-    age,
-    len,
-    decay,
-    vel,
-    pan,
-    gain,
-    fade,
-    fade_step
-});
 dsp::restore_copy!(Lfsr);
 dsp::restore_copy!(NoiseShape);

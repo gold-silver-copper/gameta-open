@@ -223,16 +223,16 @@ enum Playing {
 // ---------------------------------------------------------------------------
 // Small parts.
 
-/// What a note's engine sounds in: its own noise, the rate (Hz), and how
-/// far its pitch is bent now (a ratio).
-#[derive(Clone, Copy, Debug)]
-pub(crate) struct Air {
-    pub(crate) white: White,
-    pub(crate) rate: f32,
-    pub(crate) bend: f32,
+dsp::restored! {
+    /// What a note's engine sounds in: its own noise, the rate (Hz), and how
+    /// far its pitch is bent now (a ratio).
+    #[derive(Clone, Copy, Debug)]
+    pub(crate) struct Air {
+        pub(crate) white: White,
+        pub(crate) rate: f32,
+        pub(crate) bend: f32,
+    }
 }
-
-dsp::restore_fields!(Air { white, rate, bend });
 
 impl Air {
     pub(crate) fn new(rate: f32, seed: u32) -> Air {
@@ -488,13 +488,13 @@ impl dsp::Restore for Body {
 // ---------------------------------------------------------------------------
 // Rooms.
 
-/// A body of fixed resonances, heard the same on both sides.
-#[derive(Clone, Debug)]
-pub(crate) struct Shell {
-    filters: Vec<Biquad>,
+dsp::restored! {
+    /// A body of fixed resonances, heard the same on both sides.
+    #[derive(Clone, Debug)]
+    pub(crate) struct Shell {
+        filters: Vec<Biquad>,
+    }
 }
-
-dsp::restore_fields!(Shell { filters });
 
 /// A body's filters: (kind, hz, q, dB).
 #[derive(Clone, Copy)]
@@ -554,16 +554,16 @@ const ERHU_SHELL: [Band; 5] = [
 const FLUTE_SHELL: [Band; 2] = [Band::High(200.0, 0.7), Band::Low(9000.0, 0.7)];
 const FM_SHELL: [Band; 1] = [Band::High(25.0, 0.7)];
 
-/// The accordion's bellows and its cassotto: the chamber the reeds
-/// speak into, and the slow unsteadiness of an arm drawing air.
-#[derive(Clone, Debug)]
-pub(crate) struct Bellows {
-    shell: Shell,
-    rate: f32,
-    arm: f32,
+dsp::restored! {
+    /// The accordion's bellows and its cassotto: the chamber the reeds
+    /// speak into, and the slow unsteadiness of an arm drawing air.
+    #[derive(Clone, Debug)]
+    pub(crate) struct Bellows {
+        shell: Shell,
+        rate: f32,
+        arm: f32,
+    }
 }
-
-dsp::restore_fields!(Bellows { shell, rate, arm });
 
 impl Bellows {
     pub(crate) fn new(rate: f32) -> Bellows {
@@ -782,47 +782,32 @@ const KOTO: Strung = Strung {
     buzz: 0.0,
 };
 
-#[derive(Clone, Debug)]
-pub(crate) struct Wire {
-    kind: Plucking,
-    ring: Ring<f32>,
-    hz: f32,
-    /// Its loop's gain a period and its low-pass's.
-    g: f32,
-    p: f32,
-    lp: f32,
-    age: u32,
-    /// How hard it was set going: where the bridge begins to rattle.
-    rattle: f32,
-    hp: f32,
-    env: f32,
-    click: u32,
-    click_lp: f32,
-    /// The koto's press: how sharp the string is now (a ratio), how
-    /// sharp its pluck stretched it, and the left hand's slow wavering
-    /// of it on a long note.
-    sharp: f32,
-    stretch: f32,
-    sway: f32,
+dsp::restored! {
+    #[derive(Clone, Debug)]
+    pub(crate) struct Wire {
+        kind: Plucking,
+        ring: Ring<f32>,
+        hz: f32,
+        /// Its loop's gain a period and its low-pass's.
+        g: f32,
+        p: f32,
+        lp: f32,
+        age: u32,
+        /// How hard it was set going: where the bridge begins to rattle.
+        rattle: f32,
+        hp: f32,
+        env: f32,
+        click: u32,
+        click_lp: f32,
+        /// The koto's press: how sharp the string is now (a ratio), how
+        /// sharp its pluck stretched it, and the left hand's slow wavering
+        /// of it on a long note.
+        sharp: f32,
+        stretch: f32,
+        sway: f32,
+    }
 }
 
-dsp::restore_fields!(Wire {
-    kind,
-    ring,
-    hz,
-    g,
-    p,
-    lp,
-    age,
-    rattle,
-    hp,
-    env,
-    click,
-    click_lp,
-    sharp,
-    stretch,
-    sway,
-});
 dsp::restore_copy!(Plucking);
 
 impl Wire {

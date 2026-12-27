@@ -415,93 +415,95 @@ const WAY: usize = 256;
 const OVER: (f32, f32) = (0.0013, 0.0005);
 const OVER_LEVEL: f32 = 0.3;
 
-/// A struck drum: a snare, a tom, a kick, a marching drum. The head is the
-/// modes of a round membrane ([`MEMBRANE`]), each rung by the stroke as
-/// far as it moves where the stick lands, and falling on its own, the
-/// high ones first. Under it is the second head, tuned a little higher
-/// and rung by the first through the air in the shell (the two beat, so
-/// the drum swells and its pitch leans as it rings), and that air's own
-/// low mode. Nothing sweeps its pitch far (but a kick's, for its first
-/// ms: [`DrumTone::drop`]): a head pushed in by a stroke is
-/// stretched, so tighter, so for as long as it moves far it sounds a
-/// little sharp (a few hundredths at most, and a soft stroke hardly at
-/// all), read here from how far the modes swing (Fletcher and Rossing
-/// 18.2; Dahl, "Spectral changes in the tom-tom related to striking
-/// force", TMH-QPSR 38, 1997). The stick or beater is on the head a
-/// moment, longer for a soft stroke, and a hard one reaches further up
-/// the modes and makes more of its own short, brighter sound (so a soft
-/// stroke is duller, not only quieter). A snare's wires lie on the head
-/// underneath: it throws them for as long as it moves, the harder the
-/// further, and they slap back at it and rattle on (Rossing, Bork, Zhao
-/// and Fystrom, "Acoustics of snare drums", JASA 92, 1992). No two
-/// strokes are alike: each lands a little off the last, on a little more
-/// or less tension, for a little longer (the same strokes on the same
-/// seed are the same sound).
-#[derive(Clone, Debug)]
-pub struct Drum {
-    rate: f32,
-    tone: DrumTone,
-    head: Modal<10>,
-    /// The head underneath (three modes) and the air in the shell.
-    under: Modal<4>,
-    /// What an unbent stroke of force 1 swings the modes to, together.
-    full: f32,
-    /// Samples the stick has been on the head, and stays.
-    age: u32,
-    contact: f32,
-    until: u32,
-    tick: f32,
-    tick_fall: f32,
-    wires: f32,
-    wires_fall: f32,
-    wire_lift: f32,
-    wire_rise: f32,
-    /// How far over its note the head still is from the stroke
-    /// ([`DrumTone::drop`]), and what that falls by a sample.
-    dropped: f32,
-    drop_fall: f32,
-    /// The beater's click: the step it rings, what that falls by a
-    /// sample, and the filter it rings.
-    beat: f32,
-    beat_fall: f32,
-    beat_tone: Biquad,
-    /// Subtle beater-against-head air puff on acoustic kicks.
-    puff: f32,
-    puff_fall: f32,
-    puff_tone: Biquad,
-    knock: Biquad,
-    wire_tone: [Biquad; 2],
-    noise: White,
-    /// What makes one stroke unlike the last.
-    vary: White,
-    vel: f32,
-    /// Per-stroke micro-level scatter around unity (~±1 dB, zero when silent).
-    hit_gain: f32,
-    /// Per-stroke rimshot edge boost (active when struck near rim).
-    rim_boost: f32,
-    /// How far the modes swing, smoothed modal energy (Avanzini/Marogna/Bank
-    /// 2012 tension modulation), and how far the head is bent for it, as
-    /// last read; and whether it has rung out (nothing is worked out for
-    /// a drum that has, until it is struck).
-    swung: f32,
-    energy: f32,
-    energy_fall: f32,
-    bent: f32,
-    idle: bool,
-    /// Expressive stroke overrides (defaults preserve the drum's own sound):
-    /// strike place (`None` = natural `LANDS`, `Some(0..1)` center to rim),
-    /// head damping `0..1`, stick/beater hardness `-1..1`, wire tension `0..2`,
-    /// and ring multiplier `0.25..2.5`.
-    pub place: Option<f32>,
-    pub damp: f32,
-    pub bright: f32,
-    pub wires_scale: f32,
-    pub ring_scale: f32,
-    /// The way to the microphones overhead ([`Drum::run_stereo`]): what
-    /// is on it, where it is written next, and the air it crosses to
-    /// each.
-    way: Ring<f32>,
-    over: [Biquad; 2],
+crate::restored! {
+    /// A struck drum: a snare, a tom, a kick, a marching drum. The head is the
+    /// modes of a round membrane ([`MEMBRANE`]), each rung by the stroke as
+    /// far as it moves where the stick lands, and falling on its own, the
+    /// high ones first. Under it is the second head, tuned a little higher
+    /// and rung by the first through the air in the shell (the two beat, so
+    /// the drum swells and its pitch leans as it rings), and that air's own
+    /// low mode. Nothing sweeps its pitch far (but a kick's, for its first
+    /// ms: [`DrumTone::drop`]): a head pushed in by a stroke is
+    /// stretched, so tighter, so for as long as it moves far it sounds a
+    /// little sharp (a few hundredths at most, and a soft stroke hardly at
+    /// all), read here from how far the modes swing (Fletcher and Rossing
+    /// 18.2; Dahl, "Spectral changes in the tom-tom related to striking
+    /// force", TMH-QPSR 38, 1997). The stick or beater is on the head a
+    /// moment, longer for a soft stroke, and a hard one reaches further up
+    /// the modes and makes more of its own short, brighter sound (so a soft
+    /// stroke is duller, not only quieter). A snare's wires lie on the head
+    /// underneath: it throws them for as long as it moves, the harder the
+    /// further, and they slap back at it and rattle on (Rossing, Bork, Zhao
+    /// and Fystrom, "Acoustics of snare drums", JASA 92, 1992). No two
+    /// strokes are alike: each lands a little off the last, on a little more
+    /// or less tension, for a little longer (the same strokes on the same
+    /// seed are the same sound).
+    #[derive(Clone, Debug)]
+    pub struct Drum {
+        rate: f32,
+        tone: DrumTone,
+        head: Modal<10>,
+        /// The head underneath (three modes) and the air in the shell.
+        under: Modal<4>,
+        /// What an unbent stroke of force 1 swings the modes to, together.
+        full: f32,
+        /// Samples the stick has been on the head, and stays.
+        age: u32,
+        contact: f32,
+        until: u32,
+        tick: f32,
+        tick_fall: f32,
+        wires: f32,
+        wires_fall: f32,
+        wire_lift: f32,
+        wire_rise: f32,
+        /// How far over its note the head still is from the stroke
+        /// ([`DrumTone::drop`]), and what that falls by a sample.
+        dropped: f32,
+        drop_fall: f32,
+        /// The beater's click: the step it rings, what that falls by a
+        /// sample, and the filter it rings.
+        beat: f32,
+        beat_fall: f32,
+        beat_tone: Biquad,
+        /// Subtle beater-against-head air puff on acoustic kicks.
+        puff: f32,
+        puff_fall: f32,
+        puff_tone: Biquad,
+        knock: Biquad,
+        wire_tone: [Biquad; 2],
+        noise: White,
+        /// What makes one stroke unlike the last.
+        vary: White,
+        vel: f32,
+        /// Per-stroke micro-level scatter around unity (~±1 dB, zero when silent).
+        hit_gain: f32,
+        /// Per-stroke rimshot edge boost (active when struck near rim).
+        rim_boost: f32,
+        /// How far the modes swing, smoothed modal energy (Avanzini/Marogna/Bank
+        /// 2012 tension modulation), and how far the head is bent for it, as
+        /// last read; and whether it has rung out (nothing is worked out for
+        /// a drum that has, until it is struck).
+        swung: f32,
+        energy: f32,
+        energy_fall: f32,
+        bent: f32,
+        idle: bool,
+        /// Expressive stroke overrides (defaults preserve the drum's own sound):
+        /// strike place (`None` = natural `LANDS`, `Some(0..1)` center to rim),
+        /// head damping `0..1`, stick/beater hardness `-1..1`, wire tension `0..2`,
+        /// and ring multiplier `0.25..2.5`.
+        pub place: Option<f32>,
+        pub damp: f32,
+        pub bright: f32,
+        pub wires_scale: f32,
+        pub ring_scale: f32,
+        /// The way to the microphones overhead ([`Drum::run_stereo`]): what
+        /// is on it, where it is written next, and the air it crosses to
+        /// each.
+        way: Ring<f32>,
+        over: [Biquad; 2],
+    }
 }
 
 /// `hz` held to what `rate` carries (a rate that carries nothing: 1 Hz).
@@ -1735,47 +1737,4 @@ impl Metal {
     }
 }
 crate::restore_copy!(Metal);
-crate::restore_fields!(Drum {
-    rate,
-    tone,
-    head,
-    under,
-    full,
-    age,
-    contact,
-    until,
-    tick,
-    tick_fall,
-    wires,
-    wires_fall,
-    wire_lift,
-    wire_rise,
-    dropped,
-    drop_fall,
-    beat,
-    beat_fall,
-    beat_tone,
-    puff,
-    puff_fall,
-    puff_tone,
-    knock,
-    wire_tone,
-    noise,
-    vary,
-    vel,
-    hit_gain,
-    rim_boost,
-    swung,
-    energy,
-    energy_fall,
-    bent,
-    idle,
-    place,
-    damp,
-    bright,
-    wires_scale,
-    ring_scale,
-    way,
-    over
-});
 crate::restore_copy!(DrumTone);

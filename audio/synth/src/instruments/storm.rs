@@ -100,36 +100,38 @@ const REESE_RES: f32 = 0.25;
 const REESE_DRIVE: f32 = 2.2;
 const REESE_STRIDE: u32 = 16;
 
-pub struct Bass {
-    rate: f32,
-    kind: BassKind,
-    string: KsString,
-    /// The picked bass's two bands: the low one and what presses it, the
-    /// upper one before its drive and after.
-    low: Svf,
-    press: Compressor,
-    grit: Svf,
-    drive: Svf,
-    /// The reese's sine under it, its saws, its two ladders and their
-    /// drive.
-    sine: Osc,
-    saws: Unison,
-    ladders: [Ladder; 2],
-    drives: [AdaaTanh; 2],
-    /// What the drive left of a side under 150 Hz, taken out again.
-    under: [Biquad; 2],
-    freq: Smoother,
-    note: f32,
-    base: f32,
-    bend_to: f32,
-    bend_step: f32,
-    bend_left: u32,
-    age: u32,
-    amp: Smoother,
-    target: f32,
-    /// How hard it was last struck.
-    struck: f32,
-    pub level: f32,
+dsp::restored! {
+    pub struct Bass {
+        rate: f32,
+        kind: BassKind,
+        string: KsString,
+        /// The picked bass's two bands: the low one and what presses it, the
+        /// upper one before its drive and after.
+        low: Svf,
+        press: Compressor,
+        grit: Svf,
+        drive: Svf,
+        /// The reese's sine under it, its saws, its two ladders and their
+        /// drive.
+        sine: Osc,
+        saws: Unison,
+        ladders: [Ladder; 2],
+        drives: [AdaaTanh; 2],
+        /// What the drive left of a side under 150 Hz, taken out again.
+        under: [Biquad; 2],
+        freq: Smoother,
+        note: f32,
+        base: f32,
+        bend_to: f32,
+        bend_step: f32,
+        bend_left: u32,
+        age: u32,
+        amp: Smoother,
+        target: f32,
+        /// How hard it was last struck.
+        struck: f32,
+        pub level: f32,
+    }
 }
 
 impl Bass {
@@ -2477,23 +2479,25 @@ pub enum MonoKind {
     Saw,
 }
 
-/// A monophonic synth lead: square or saw with a sub, glide, delayed
-/// vibrato and a filter that opens on each note.
-pub struct Mono {
-    rate: f32,
-    /// Its note's own pitch, as a ratio (1: as struck).
-    pub push: f32,
-    osc: Osc,
-    sub: Osc,
-    filter: Svf,
-    freq: Smoother,
-    glide_to: f32,
-    amp: Smoother,
-    target: f32,
-    age: u32,
-    hold: u32,
-    vel: f32,
-    pub level: f32,
+dsp::restored! {
+    /// A monophonic synth lead: square or saw with a sub, glide, delayed
+    /// vibrato and a filter that opens on each note.
+    pub struct Mono {
+        rate: f32,
+        /// Its note's own pitch, as a ratio (1: as struck).
+        pub push: f32,
+        osc: Osc,
+        sub: Osc,
+        filter: Svf,
+        freq: Smoother,
+        glide_to: f32,
+        amp: Smoother,
+        target: f32,
+        age: u32,
+        hold: u32,
+        vel: f32,
+        pub level: f32,
+    }
 }
 
 impl Mono {
@@ -2582,13 +2586,15 @@ pub enum SupersawKind {
     Pad,
 }
 
-/// One voice of a stereo supersaw bank: gate tracked separately from pitch
-/// so MIDI note 0 can never stall release.
-pub struct Supersaw {
-    voice: DspSupersaw,
-    gain: f32,
-    active: bool,
-    pub note: f32,
+dsp::restored! {
+    /// One voice of a stereo supersaw bank: gate tracked separately from pitch
+    /// so MIDI note 0 can never stall release.
+    pub struct Supersaw {
+        voice: DspSupersaw,
+        gain: f32,
+        active: bool,
+        pub note: f32,
+    }
 }
 
 impl Supersaw {
@@ -2654,52 +2660,6 @@ impl Supersaw {
         (l * self.gain, r * self.gain)
     }
 }
-dsp::restore_fields!(Supersaw {
-    voice,
-    gain,
-    active,
-    note
-});
 dsp::restore_copy!(BassKind);
 dsp::restore_copy!(MonoKind);
 dsp::restore_copy!(SupersawKind);
-dsp::restore_fields!(Bass {
-    rate,
-    kind,
-    string,
-    low,
-    press,
-    grit,
-    drive,
-    sine,
-    saws,
-    ladders,
-    drives,
-    under,
-    freq,
-    note,
-    base,
-    bend_to,
-    bend_step,
-    bend_left,
-    age,
-    amp,
-    target,
-    struck,
-    level
-});
-dsp::restore_fields!(Mono {
-    rate,
-    push,
-    osc,
-    sub,
-    filter,
-    freq,
-    glide_to,
-    amp,
-    target,
-    age,
-    hold,
-    vel,
-    level
-});

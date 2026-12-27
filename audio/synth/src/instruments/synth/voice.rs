@@ -287,50 +287,52 @@ impl Patch {
     }
 }
 
-/// A sounding patch.
-#[derive(Clone, Debug)]
-pub struct Voice {
-    pub patch: Patch,
-    pub live: bool,
-    /// Samples to wait before it starts (microtiming, strums).
-    pub wait: u32,
-    pub gain: f32,
-    /// How loud it was struck (with its patch's own level): what
-    /// [`Voice::weight`] reads. A drum's `gain` is its patch's alone: how
-    /// hard it was struck is in the drum.
-    loud: f32,
-    /// Seconds the mallet is on the body ([`Patch::mallet`]).
-    contact: f32,
-    /// A group: a new note in a choking group damps the old ones.
-    pub group: u8,
-    /// The output level while fading out, and how much it falls a sample (0 = not fading).
-    fade: f32,
-    fade_step: f32,
-    t: u32,
-    end: u32,
-    modes: Modal<MODES>,
-    sounding: bool,
-    noise: White,
-    nf: Svf,
-    rattle_f: Svf,
-    string: Pluck,
-    cymbal: Metal,
-    drum: Drum,
-    phase: [f32; 2],
-    tf: Svf,
-    /// The last smoothing of what is heard: in the middle (or on the
-    /// left), and on the right.
-    lp: OnePole,
-    lp_right: OnePole,
-    sr: f32,
-    choked: bool,
-    /// The kit this voice strikes cymbals of: each plate's modes are the
-    /// kit's own, the same on every stroke ([`Voice::plates`]).
-    plates: u32,
-    /// How far its pitch is bent now (a ratio: 1 as struck), and the ratio
-    /// its body, string and tone are tuned to.
-    push: f32,
-    tuned: f32,
+dsp::restored! {
+    /// A sounding patch.
+    #[derive(Clone, Debug)]
+    pub struct Voice {
+        pub patch: Patch,
+        pub live: bool,
+        /// Samples to wait before it starts (microtiming, strums).
+        pub wait: u32,
+        pub gain: f32,
+        /// How loud it was struck (with its patch's own level): what
+        /// [`Voice::weight`] reads. A drum's `gain` is its patch's alone: how
+        /// hard it was struck is in the drum.
+        loud: f32,
+        /// Seconds the mallet is on the body ([`Patch::mallet`]).
+        contact: f32,
+        /// A group: a new note in a choking group damps the old ones.
+        pub group: u8,
+        /// The output level while fading out, and how much it falls a sample (0 = not fading).
+        fade: f32,
+        fade_step: f32,
+        t: u32,
+        end: u32,
+        modes: Modal<MODES>,
+        sounding: bool,
+        noise: White,
+        nf: Svf,
+        rattle_f: Svf,
+        string: Pluck,
+        cymbal: Metal,
+        drum: Drum,
+        phase: [f32; 2],
+        tf: Svf,
+        /// The last smoothing of what is heard: in the middle (or on the
+        /// left), and on the right.
+        lp: OnePole,
+        lp_right: OnePole,
+        sr: f32,
+        choked: bool,
+        /// The kit this voice strikes cymbals of: each plate's modes are the
+        /// kit's own, the same on every stroke ([`Voice::plates`]).
+        plates: u32,
+        /// How far its pitch is bent now (a ratio: 1 as struck), and the ratio
+        /// its body, string and tone are tuned to.
+        push: f32,
+        tuned: f32,
+    }
 }
 
 /// A tone's level `t` seconds in: its attack, its hold, its release.
@@ -741,34 +743,4 @@ impl Voice {
         }
     }
 }
-dsp::restore_fields!(Voice {
-    patch,
-    live,
-    wait,
-    gain,
-    loud,
-    contact,
-    group,
-    fade,
-    fade_step,
-    t,
-    end,
-    modes,
-    sounding,
-    noise,
-    nf,
-    rattle_f,
-    string,
-    cymbal,
-    drum,
-    phase,
-    tf,
-    lp,
-    lp_right,
-    sr,
-    choked,
-    plates,
-    push,
-    tuned
-});
 dsp::restore_copy!(Patch);
