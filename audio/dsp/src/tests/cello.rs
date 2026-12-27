@@ -613,7 +613,9 @@ fn phrased(size: &Size, seed: u32, notes: &[(f64, f32, f32, bool)]) -> (Vec<f32>
 /// on twice within its slur (portato), and the same again after it, is as loud
 /// as the note held as long, within 1.5 dB, from its start; so is a slur over
 /// three notes as they are bowed apart, within 2; and the held note is as loud
-/// to its end, within 3. Each lean swells 3 dB at least, and 3 more under a note
+/// to its end, within 3, and never sinks more than 3 dB on the way: the bow
+/// neither turns nor drops to half its pace in it (a turn lost a lone C4 of a
+/// cello 12 dB of its fundamental for a tenth of a second). Each lean swells 3 dB at least, and 3 more under a note
 /// 6 dB louder. About a lean the bow neither stops nor turns, the string does
 /// not stay at its octave (one lean of the twelve may, six on a bass), and the
 /// hand goes on rocking, half as wide at least.
@@ -629,7 +631,7 @@ fn a_phrase_longer_than_a_bow_sings_to_its_end(of: &Of) {
     // (Whole, first two seconds and second time, of held and leaned; slurred
     // and apart; the held note's start and end; a soft last lean and a loud.)
     let (mut long, mut slurs, mut ends, mut last) = ([[0.0f32; 2]; 3], [0.0f32; 2], [0.0f32; 2], [0.0f32; 2]);
-    let (mut swells, mut strays, mut rocks) = ([0.0f32; 2], 0, [0.0f32; 2]);
+    let (mut swells, mut strays, mut rocks, mut sinks) = ([0.0f32; 2], 0, [0.0f32; 2], 0.0f32);
     for seed in SEEDS {
         let played = [&held[..], &leaned[..]].map(|notes| phrased(&of.size, seed, notes));
         for (k, (pull, ..)) in played.iter().enumerate() {
@@ -637,6 +639,12 @@ fn a_phrase_longer_than_a_bow_sings_to_its_end(of: &Of) {
                 sum[k] += power(pull, from, to);
             }
         }
+        let mut levels: Vec<f32> = (0..160).map(|k| 10.0 * power(&played[0].0, 0.6 + 0.04 * k as f32, 0.66 + 0.04 * k as f32).log10()).collect();
+        levels.sort_by(f32::total_cmp);
+        sinks = sinks.max(levels[80] - levels[0]);
+        let drawn = &played[0].2[at(0.6)..at(7.2)];
+        let pace = drawn.iter().sum::<f32>() / drawn.len() as f32;
+        assert!(drawn.iter().all(|v| v / pace > 0.5), "seed {seed}: the bow turns within a note");
         for (sum, from) in ends.iter_mut().zip([0.5, 5.2]) {
             *sum += power(&played[0].0, from, from + 2.0);
         }
@@ -669,11 +677,12 @@ fn a_phrase_longer_than_a_bow_sings_to_its_end(of: &Of) {
     let over = |p: [f32; 2]| 10.0 * (p[1] / p[0]).log10();
     let (long, slurs, ends, last) = (long.map(over), over(slurs), over(ends), over(last));
     let said = format!(
-        "leaned against held {long:.1?} dB, apart against slurred {slurs:.1}, held to its end {ends:.1}, \
+        "leaned against held {long:.1?} dB, apart against slurred {slurs:.1}, held to its end {ends:.1}, sinking {sinks:.1}, \
          a louder lean {last:.1}, swells {swells:.1?}, {strays} strays, rocked {rocks:.0?}"
     );
     println!("{} {said}", of.size.name);
     assert!(long.iter().all(|d| d.abs() < 1.5) && slurs.abs() < 2.0 && ends.abs() < 3.0, "{said}");
+    assert!(sinks < 3.0, "{said}");
     assert!(swells.iter().all(|d| *d > 3.0) && last > 3.0, "{said}");
     assert!(strays <= if of.settles { 1 } else { 6 } && rocks[1] > 0.5 * rocks[0], "{said}");
 }
