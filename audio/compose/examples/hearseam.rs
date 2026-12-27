@@ -1,9 +1,9 @@
-use std::hash::{DefaultHasher, Hasher};
-use synth::{
+use ::synth::{
     instruments::node::*,
     mixer::{Config, Host, Render},
     song::{Beat, EngineFrame, Kind, Note, NoteId, SongBuilder, SongFrame, Tempo, TempoMap},
 };
+use std::hash::{DefaultHasher, Hasher};
 fn render<K: Kind>(row: K, hits: Vec<(i64, i64, K::Hit)>, len: usize) -> (u64, Vec<f32>) {
     let map = TempoMap::anchored(
         48000,
@@ -94,6 +94,7 @@ fn wind<K: Kind + Clone>(name: &str, row: K, hit: impl Fn(f32, bool) -> K::Hit) 
     }
 }
 fn main() {
+    gaze();
     if std::env::args().any(|arg| arg == "tails") {
         tails();
         return;
@@ -253,5 +254,37 @@ fn tails() {
                 .map(|v| db(v).round() as i32)
                 .collect::<Vec<_>>()
         );
+    }
+}
+fn gaze() {
+    use compose::vau::{self, music::What};
+    for n in [56, 66, 81, 86] {
+        let page = vau::page("breakcore", n).unwrap();
+        let song = vau::song("page", &page, vau::shelf).unwrap();
+        let mut h = DefaultHasher::new();
+        h.write(page.as_bytes());
+        eprintln!("PAGE {n} {:016x}", h.finish());
+        for (i, e) in song.music.events.iter().enumerate() {
+            if matches!(e.part.as_deref(), Some("wall" | "held"))
+                && let What::Note {
+                    pitch,
+                    vel,
+                    joined,
+                    short,
+                    accent,
+                    bend,
+                    air,
+                    ..
+                } = &e.what
+            {
+                eprintln!(
+                    "GAZE {n} {i} {} {} {} {pitch} {vel} {joined} {short} {accent} {bend} {air:?} {:?}",
+                    e.part.as_deref().unwrap(),
+                    e.at.to_f64(),
+                    e.len.to_f64(),
+                    e.pull
+                );
+            }
+        }
     }
 }
