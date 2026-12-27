@@ -702,7 +702,13 @@ fn every_way_to_sound_a_note_is_what_it_is_called(of: &Of) {
         let [long, shaken, plucked] = [Bowing::Long, Bowing::Tremolo, Bowing::Plucked].map(play);
         let level = |x: &[f32], from: f32, to: f32| rms(&x[at(from)..at(to)]);
         let what = format!("{} seed {seed}", of.size.name);
-        let turns = shaken.1[at(0.25)..at(1.15)].windows(2).filter(|b| b[0].speed * b[1].speed < 0.0).count();
+        // (Counted where the bow moves: as it turns its speed is nothing, a
+        // rounding to either side.)
+        let ways: Vec<bool> = (shaken.1[at(0.25)..at(1.15)].iter())
+            .filter(|b| b.speed.abs() > 0.01)
+            .map(|b| b.speed > 0.0)
+            .collect();
+        let turns = ways.windows(2).filter(|w| w[0] != w[1]).count();
         let asked = 0.9 * stroke::shakes(hz);
         assert!((turns as f32 - asked).abs() < 2.5, "{what}: {turns} turns of a tremolo, {asked:.0} asked");
         let held = level(&shaken.0, 0.6, 1.1) / level(&long.0, 0.6, 1.1);
