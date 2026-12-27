@@ -1225,12 +1225,9 @@ fn whoever_writes_seams_is_played() {
     };
     assert_eq!(missed(JOINED), Vec::<String>::new());
     // Planted: one left out.
-    for k in 0..JOINED.len() {
-        let less: Vec<_> = (JOINED.iter().copied().enumerate())
-            .filter(|(i, _)| *i != k)
-            .map(|x| x.1)
-            .collect();
-        assert_eq!(missed(&less).len(), 1, "{:?}", JOINED[k]);
+    for one in JOINED {
+        let less: Vec<_> = JOINED.iter().filter(|j| *j != one).copied().collect();
+        assert_eq!(missed(&less).len(), 1, "{one:?}");
     }
 }
 
