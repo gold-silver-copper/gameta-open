@@ -15,6 +15,9 @@ const LEANS: f32 = 0.030;
 /// How long it leans in before it draws slower as well, and how long it takes
 /// to (seconds). (A heavy string that is still finding its motion comes round
 /// by the leaning alone, and under a slower bow it did not.)
+/// (Heard blind, with it and without: without it the low G sharp that closes
+/// dungeon synth 29 collapsed, by up to 7.7 dB from 2:45 on, and a slow D sharp
+/// in baroque 9 thinned by 2 to 3.5, at 1:46 and 1:48.)
 const TRIES: (f32, f32) = (0.25, 0.1);
 
 /// A bow arm that feels one string.
