@@ -72,7 +72,7 @@ pub const SOUNDS: super::sounds::Sounds = &[(
                     ("chorus", 0.5, 0.9),
                     ("distance", 0.4, 0.8),
                     ("ping", 0.0, 0.0),
-                    ("trim", 2.6, 2.6),
+                    ("trim", 0.7, 0.7),
                 ],
             ),
             (

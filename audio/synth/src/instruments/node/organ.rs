@@ -57,7 +57,7 @@ pub const SOUNDS: super::sounds::Sounds = &[
                     ("sixteen", 0.2, 0.3),
                     ("two", 0.7, 0.9),
                     ("chiff", 1.2, 2.0),
-                    ("trim", 3.6, 3.6),
+                    ("trim", 1.7, 1.7),
                 ],
             ),
             (
@@ -69,7 +69,7 @@ pub const SOUNDS: super::sounds::Sounds = &[
                     ("trumpet", 0.9, 1.0),
                     ("four", 0.6, 0.8),
                     ("flute", 0.6, 1.0),
-                    ("trim", 3.7, 3.7),
+                    ("trim", 1.8, 1.8),
                 ],
             ),
             (
@@ -95,7 +95,7 @@ pub const SOUNDS: super::sounds::Sounds = &[
                     ("quint", 0.8, 1.0),
                     ("one", 0.5, 0.8),
                     ("trumpet", 0.25, 0.35),
-                    ("trim", 4.3, 4.3),
+                    ("trim", 2.4, 2.4),
                 ],
             ),
             (
@@ -108,7 +108,7 @@ pub const SOUNDS: super::sounds::Sounds = &[
                     ("quint", 0.0, 0.0),
                     ("one", 0.0, 0.0),
                     ("two", 0.3, 0.5),
-                    ("trim", 3.1, 3.1),
+                    ("trim", 1.2, 1.2),
                 ],
             ),
             (
@@ -132,7 +132,7 @@ pub const SOUNDS: super::sounds::Sounds = &[
                     &[
                         ("gamba", 0.0, 0.05),
                         ("chiff", 0.6, 1.2),
-                        ("trim", 2.3, 2.3),
+                        ("trim", 0.4, 0.4),
                     ],
                 ),
                 (
@@ -142,7 +142,7 @@ pub const SOUNDS: super::sounds::Sounds = &[
                         ("flute", 0.5, 0.6),
                         ("gamba", 1.0, 1.0),
                         ("bright", 0.2, 0.4),
-                        ("trim", 4.4, 4.4),
+                        ("trim", 2.5, 2.5),
                     ],
                 ),
                 (
@@ -152,7 +152,7 @@ pub const SOUNDS: super::sounds::Sounds = &[
                         ("bright", 0.8, 1.0),
                         ("chiff", 2.5, 3.5),
                         ("attack", 0.6, 1.0),
-                        ("trim", 4.4, 4.4),
+                        ("trim", 2.5, 2.5),
                     ],
                 ),
                 (
@@ -171,7 +171,7 @@ pub const SOUNDS: super::sounds::Sounds = &[
                         ("attack", -1.0, -0.7),
                         ("air", 1.5, 2.5),
                         ("spread", 3.0, 5.0),
-                        ("trim", 2.1, 2.1),
+                        ("trim", 0.2, 0.2),
                     ],
                 ),
             ]),
