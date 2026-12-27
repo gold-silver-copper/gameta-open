@@ -166,8 +166,8 @@
   (let all (always-there))
   (pick
     '(section ,(if (< bpm 130) 4 8) open ,(warmish 0.24) (over way) ,sings ,@all)
-    '(section 8 open ,(warmish 0.38) (over way) (low808 (seq (rest 28) (take 1 deep))) ,sings (held (loop (low way))) ,@all)
-    '(section 8 open ,(warmish 0.44) (over way) (low808 (seq (rest 24) (take 2 deep))) ,sings (keys (far (loop comping))) ,@all)
+    '(section 8 open ,(warmish 0.38) (over way) ,sings (held (loop (low way))) ,@all)
+    '(section 8 open ,(warmish 0.44) (over way) ,sings (keys (far (loop comping))) ,@all)
     '(section 8 open ,(warmish 0.47) (over way) ,sings (low808 (loop deep)) ,@all)
     '(section 8 open ,(warmish 0.5) (over way) ,sings (hats (far (loop hat-line))) (held (loop (low way))) ,@all)
     ; (Hot, and yet the low end is what the drop brings.)
@@ -265,7 +265,9 @@
       (held (loop (low way))) ,@(pick '(l) '(l (lead (loop (far (free theme))))))))) '(l))
     ,@(if feints '(l (phrase feint (section 4 full ,(warmish 0.72) (over way) (low808 (loop deep)) (kick (loop feet)) (clap (loop claps)) (lead (loop (free theme)))))) '(l))
     (phrase air (section 8 quiet ,(warmish 0.43) (over way)
-      (lead (loop ,(pick '(free theme) '(far (free theme))))) ,@all ,@(pick '(l (held (loop (low way)))) '(l (low808 (loop deep)) (held (far (loop (low way))))) '(l (hats (far (loop hat-line))) (held (loop (low way)))) '(l (keys (far (loop comping)))))))
+      (lead (loop ,(pick '(free theme) '(far (free theme))))) ,@all 
+      ; (Never the tune and one that is far off: that is a hole.)
+      ,@(pick '(l (held (loop (low way))) (keys (far (loop comping)))) '(l (low808 (loop deep)) (held (loop (low way)))) '(l (hats (far (loop hat-line))) (held (loop (low way)))) '(l (keys (loop comping)) (low808 (loop deep))))))
     (song ,@(said-once '(l ,(a-name)
       (style ,dialect)
       (bpm ,bpm)
@@ -289,7 +291,6 @@
       (rewrite drop the-finale ,@(if (= order 3) '(e longer) '(e)) (joined-by (lead (loop (free theme)))) (joined-by (other (loop reply))) (joined-by (held (moving 0.7 (loop (low way))))) (joined-by (keys (loop comping))))
       drop
       ,(a-close)))))
-    ; (Out of an opening nobody hangs on to an 808 that has only just come.)
-    '(ways (r opening climb (w (hinge 4 held keys)) (w (swells 4 held keys))) ,@(tail (the-seams)))))
+    (the-seams)))
 ; The style is read last: what it says otherwise is what counts.
 (use (join 'style-trap dialect))

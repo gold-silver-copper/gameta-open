@@ -44,8 +44,8 @@
 (op put-for (word thing m) here
   (if (count m) (item-by-item (vau (x k all) there (put-for word thing x)) m) (if (is m word) thing m)))
 ; ---- Before the line ----
-; Who has the low end comes to the root the scene begins on from so far off (-5: from
-; five semitones under it), and slides home as it begins.
+; Who has the low end comes to the root the scene begins on from so far off (5: from
+; five semitones over it), and slides home as it begins.
 (op slides ('old 'new beats from 'who) here
   (if (line-of new who here) '(leading-in ,beats (heat ,(heat-of old here) (,who (free (transpose ,from (low (low (low (tune (,(begins-on here) ,beats hard (bend ,(- 0 from)))))))))))) '(par)))
 ; The coming tune's first notes, last of them first: whoever will sing it comes

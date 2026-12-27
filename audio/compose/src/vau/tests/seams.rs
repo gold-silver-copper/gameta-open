@@ -1065,11 +1065,12 @@ fn seams_are_on_the_chords(text: &str, books: fn(&str) -> Option<String>) -> Res
         if from > end - 0.03 || sings && (own.is_some() || passes) {
             continue;
         }
-        // (A chord that leans home is meant to be another.)
+        // (A chord that leans home is meant to be another, and so is a note that slides
+        // there.)
         let k = lines.partition_point(|l| *l <= at + 1e-6);
         let seam = seam_before(text, k).unwrap_or_default();
         let leans = (lists(seam.get(1..).unwrap_or_default()).iter())
-            .any(|w| w.starts_with("(leans ") && w.contains(&who));
+            .any(|w| ["(leans ", "(slides "].iter().any(|l| w.starts_with(l)) && w.contains(&who));
         if own.is_none() && leans && lines.get(k).is_some_and(|l| at > l - 1.01) {
             continue;
         }
