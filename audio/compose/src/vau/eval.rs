@@ -649,10 +649,15 @@ impl Eval {
                 None => node.fault(unknown(w, here)),
             },
             Form::List(items) => {
-                let items: Vec<Node> = (items.iter())
-                    .filter(|x| !matches!(x.form, Form::Remark(_)))
-                    .cloned()
-                    .collect();
+                // (Copied only where a remark is to be left out: few lists have one.)
+                let remark = |x: &&Node| matches!(x.form, Form::Remark(_));
+                let said: Vec<Node>;
+                let items = if items.iter().any(|x| remark(&x)) {
+                    said = items.iter().filter(|x| !remark(x)).cloned().collect();
+                    &said[..]
+                } else {
+                    &items[..]
+                };
                 let Some((head, operands)) = items.split_first() else {
                     return Ok(Value::Nothing);
                 };
