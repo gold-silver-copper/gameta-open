@@ -26,6 +26,19 @@ const BROSTEP_BASS: Vowel = Vowel {
     smooth: false,
 };
 
+/// How a character of the wobble's ([`node::wobble::CHARACTERS`]) is ridden:
+/// opened and shut, all else its own.
+pub const OWN: Vowel = Vowel {
+    fast: 0.5,
+    depth: 1.0,
+    fold: 0.0,
+    throat: 0.0,
+    drive_db: 0.0,
+    ceiling_hz: 6600.0,
+    width: 1.1,
+    smooth: true,
+};
+
 /// Named bass sounds, shared by the page reader and its instrument list.
 pub const BASSES: &[(&str, Sound)] = &[
     (
@@ -82,6 +95,8 @@ pub const BASSES: &[(&str, Sound)] = &[
             &node::wobble::WobblePreset {
                 patch: dsp::wobble::Patch {
                     sub: 1.05,
+                    level: 0.5,
+                    makeup: 4.2,
                     ..dsp::wobble::Patch::WOBBLE
                 },
                 ..node::wobble::WOBBLE
@@ -137,6 +152,8 @@ pub const BASSES: &[(&str, Sound)] = &[
                     open: 1.25,
                     sub: 0.88,
                     warmth: 0.14,
+                    level: 0.5,
+                    makeup: 3.6,
                     ..dsp::wobble::Patch::WOBBLE
                 },
                 ..node::wobble::WOBBLE
@@ -147,7 +164,7 @@ pub const BASSES: &[(&str, Sound)] = &[
                 fold: 0.0,
                 throat: 0.0,
                 drive_db: 1.5,
-                ceiling_hz: 3200.0,
+                ceiling_hz: 6600.0,
                 width: 0.95,
                 smooth: true,
             },
@@ -171,6 +188,8 @@ pub const BASSES: &[(&str, Sound)] = &[
                     open: 1.55,
                     sub: 0.72,
                     warmth: 0.18,
+                    level: 0.5,
+                    makeup: 2.5,
                     ..dsp::wobble::Patch::WOBBLE
                 },
                 ..node::wobble::WOBBLE
@@ -181,7 +200,7 @@ pub const BASSES: &[(&str, Sound)] = &[
                 fold: 0.0,
                 throat: 0.0,
                 drive_db: 2.5,
-                ceiling_hz: 4000.0,
+                ceiling_hz: 6600.0,
                 width: 1.3,
                 smooth: true,
             },

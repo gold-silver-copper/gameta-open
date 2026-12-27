@@ -43,6 +43,22 @@ impl<B: Band> Station<B> {
         self
     }
 
+    /// The first song whose kind nobody knows yet of those [`Station::next`] will ask
+    /// for when this one is what plays.
+    fn unknown(self) -> Option<B::Tune> {
+        let kind = |t| self.selection.kind(t);
+        for n in 0..=LOOK {
+            let tune = Self::at(self.selection, B::seed(self.tune).wrapping_add(n)).tune;
+            if !self.selection.known(tune) {
+                return Some(tune);
+            }
+            if kind(tune) != kind(self.tune) {
+                return None;
+            }
+        }
+        None
+    }
+
     /// Try the next numbers in order. Prefer a different variation from
     /// both the request cursor and what is or will be heard. If the small
     /// window can't satisfy all three, at least try to vary the audible song.
@@ -224,6 +240,20 @@ impl<B: Band> Route<B> {
 
     pub fn successor(&self) -> Option<Target<B>> {
         self.successor
+    }
+
+    /// Learns the kind of one song, if any is still to be learnt before a song asked
+    /// for or coming next can be committed. (Each may take a book its time, and a
+    /// browser makes no sound meanwhile: one in a turn, not all in [`Route::commit`].)
+    pub(crate) fn look(&self) -> bool {
+        let next = [self.wanted(), self.successor()].into_iter().flatten();
+        let unknown = next
+            .map(|t| t.station)
+            .find_map(|s| Some((s.selection, s.unknown()?)));
+        if let Some((selection, tune)) = unknown {
+            selection.kind(tune);
+        }
+        unknown.is_some()
     }
 
     /// Only jobs whose retry delay has elapsed may reach the writer.

@@ -19,6 +19,7 @@ mod breathe;
 mod chance;
 pub mod eval;
 pub mod facts;
+mod foot;
 pub mod ground;
 pub mod hands;
 mod metre;
@@ -27,6 +28,9 @@ pub mod play;
 mod prims;
 pub mod read;
 pub mod recoil;
+mod seam;
+mod sounds;
+mod strip;
 pub mod tape;
 pub mod tether;
 mod tunes;
@@ -34,6 +38,7 @@ pub mod turned;
 mod unfold;
 mod voices;
 mod walk;
+mod ways;
 
 /// The shelf the genres' pages find their books on.
 pub use books::shelf;

@@ -1,5 +1,5 @@
 use super::music::What;
-use super::read::{page, read};
+use super::read::{Form, Node, page, read};
 use super::*;
 use crate::pattern::time::Q;
 
@@ -8,6 +8,7 @@ mod apart;
 mod count;
 mod engine;
 mod engines;
+mod every_style;
 mod forms;
 mod forty;
 mod genres_a;
@@ -20,8 +21,10 @@ mod neurofunk;
 mod raggacore;
 mod rewriting;
 mod ringing;
+mod seams;
 mod shelf;
 mod sound;
+mod sounds;
 mod splicing;
 mod struck;
 mod sung;
@@ -158,25 +161,44 @@ fn a_fault_names_the_expression_and_the_word_meant() {
     assert!(f.said.contains("never closed"), "{f}");
 }
 
+/// A stop of half a second and less is nothing at all; in a longer one everyone
+/// stops, and the hall alone rings on and dies away.
 #[test]
 fn silence_stops_everyone_and_their_tails() {
-    let s = write(
-        2,
-        "",
-        "(lead (hold 1)) (drums (loop (grid (kick \"X---\")))) (at 2 (silence 2))",
-    );
-    let (score, said) = play::score(&s.unwrap()).unwrap();
-    assert!(said.is_empty(), "{said:?}");
-    let audio = crate::pattern::measure::render(&score, 1.0).unwrap();
     let rate = crate::pattern::lower::RATE as usize;
-    let level = |from: f64, to: f64| {
+    let sung = |level: i32, stop: &str| {
+        let text = format!(
+            "(song t (bpm 120) (key d minor) (players (lead cello (level {level})) (drums tight-kit (level {level})))
+             (section 2 full (lead (hold 1)) (drums (loop (grid (kick \"X---\")))) {stop}))"
+        );
+        let (score, said) = play::score(&song("t", &text, books).unwrap()).unwrap();
+        assert!(said.is_empty(), "{said:?}");
+        crate::pattern::measure::render(&score, 1.0).unwrap()
+    };
+    let level = |audio: &[f32], from: f64, to: f64| {
         let x = &audio[2 * (from * rate as f64) as usize..2 * (to * rate as f64) as usize];
         x.iter().fold(0f32, |m, v| m.max(v.abs()))
     };
-    // (Bar 2 starts at 2 s; its first half is silent.)
-    assert!(level(1.0, 1.9) > 0.05);
-    assert!(level(2.1, 2.95) < 1e-3, "{}", level(2.1, 2.95));
-    assert!(level(3.05, 3.9) > 0.05);
+    // (Bar 2 starts at 2 s; a beat of it is half a second.)
+    let short = sung(0, "(at 2 (silence 1))");
+    assert!(level(&short, 1.0, 1.9) > 0.05);
+    let left = level(&short, 2.1, 2.45);
+    assert!(left < 1e-3, "{left}");
+    assert!(level(&short, 2.55, 3.4) > 0.05);
+    // How loud it is soon after a stop, and how loud at its end.
+    let dies = |audio: &[f32]| {
+        let (soon, late) = (level(audio, 2.1, 2.4), level(audio, 2.65, 2.95));
+        println!("{soon} soon, {late} late");
+        soon < 0.05 && late < 0.5 * soon
+    };
+    let long = sung(0, "(at 2 (silence 2))");
+    assert!(level(&long, 1.0, 1.9) > 0.05);
+    assert!(dies(&long), "somebody plays on");
+    assert!(level(&long, 3.05, 3.9) > 0.05);
+    // Somebody who does play on is found, however softly.
+    for level in [0, -30] {
+        assert!(!dies(&sung(level, "")), "nobody stopped, at {level} dB");
+    }
 }
 
 #[test]
@@ -850,9 +872,31 @@ fn what_is_on_tape_is_not_lit_as_if_it_were_played() {
     assert!(taped.is_empty(), "{taped:?}");
 }
 
-/// Who plays in song `n` of a genre: name and instrument, as its page has them.
+/// A page as its book wrote it: each player on the instrument they were hired with,
+/// and none of the sounds drawn for them.
+pub(super) fn as_hired(page: &str) -> Vec<Node> {
+    fn back(n: &Node, sounds: &BTreeMap<String, Node>) -> Node {
+        match n.list() {
+            Some(l) => n.saying(Form::List(l.iter().map(|x| back(x, sounds)).collect())),
+            None => (n.word().and_then(|w| sounds.get(w)).cloned()).unwrap_or_else(|| n.clone()),
+        }
+    }
+    let (mut sounds, mut theirs) = (BTreeMap::new(), Vec::new());
+    for n in read("page", page).unwrap() {
+        let name = n.list().and_then(|l| l.get(1)?.word()).unwrap_or_default();
+        if n.head() == Some("phrase") && name.starts_with("sound-of-") {
+            let of = n.list().unwrap()[2].list().unwrap()[0].clone();
+            sounds.insert(name.to_owned(), of);
+        } else {
+            theirs.push(n);
+        }
+    }
+    theirs.iter().map(|n| back(n, &sounds)).collect()
+}
+
+/// Who plays in song `n` of a genre: name and instrument, as its book hired them.
 fn instruments_of(genre: &str, n: u64) -> Vec<(String, String)> {
-    let trees = read("page", &super::page(genre, n).unwrap()).unwrap();
+    let trees = as_hired(&super::page(genre, n).unwrap());
     let song = trees.iter().find(|x| x.head() == Some("song")).unwrap();
     let mut lines = song.list().unwrap().iter();
     let players = lines.find(|x| x.head() == Some("players")).unwrap();
@@ -1645,7 +1689,12 @@ fn in_fours(song: &Song, s: &Scene) -> bool {
     let played = |e: &&music::Event| {
         !matches!(
             e.what,
-            What::Section { .. } | What::Stands(_) | What::Hush | What::Out(_)
+            What::Section { .. }
+                | What::Stands(_)
+                | What::Hush
+                | What::Out(_)
+                | What::Over(..)
+                | What::Joins(_)
         )
     };
     let all = || song.music.events.iter().filter(played);
@@ -2768,10 +2817,7 @@ fn songs_written_by_hand_are_judged_as_any_other() {
             "the-toll-road",
             include_str!("../../songs/hand/the-toll-road.vau"),
         ),
-        (
-            "torn-open",
-            include_str!("../../songs/hand/torn-open.vau"),
-        ),
+        ("torn-open", include_str!("../../songs/hand/torn-open.vau")),
     ] {
         let facts = super::facts::facts(name, text, books).unwrap();
         for c in super::facts::judge(super::CLAIMS, facts).unwrap() {
@@ -2975,7 +3021,7 @@ fn a_voice_named_by_a_phrase_and_silent_is_caught() {
     assert_eq!(shape(&sound)[0].1, ["alto", "lead"]);
     // Who only lands in a scene is not in it; who lands and plays on is, in one
     // line or in two; and a scene that all play in is as full as it was.
-    let land = "(lands-on theme way reach minor)";
+    let land = "(lands-on theme way reach)";
     let with_solo = |solo: &str| {
         format!(
             "(use \"rewriting\") (use \"baroque-concerto\")

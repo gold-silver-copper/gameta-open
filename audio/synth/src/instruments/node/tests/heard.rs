@@ -6,7 +6,7 @@
 
 use super::laws::{SECOND, side};
 use super::*;
-use crate::instruments::node::Listed;
+use crate::instruments::node::{Listed, Tone};
 
 /// The power (dB) of mono `x` in each band.
 fn bands(x: &[f32], of: &[(f32, f32)]) -> Vec<f32> {
@@ -60,17 +60,113 @@ pub(super) fn hit_named<F: Listed>(row: &F, name: &str) -> Option<F::Hit> {
         .map(|h| h.1)
 }
 
-/// The left side of a guitar through its rig playing each `(at, len, pitch,
+/// The left side of a guitar playing each `(at, len, pitch,
 /// velocity)` (frames), `frames` long.
-fn rigged(guitar: crate::instruments::node::Guitar, picks: &[(i64, i64, f32, f32)], frames: usize) -> Vec<f32> {
+fn guitar_playing(guitar: crate::instruments::node::Guitar, picks: &[(i64, i64, f32, f32)], frames: usize) -> Vec<f32> {
     let mut s = SongBuilder::new(map());
-    let (g, sound) = crate::instruments::node::guitar::rigged(&mut s, guitar);
-    s.output_pair(sound, [0, 1]);
+    let g = s.add(guitar);
+    s.output_pair(g.pair(), [0, 1]);
     for (k, (at, len, pitch, v)) in picks.iter().enumerate() {
         let pick = crate::instruments::node::Pick::at(*pitch);
         s.note(g, note(k as u32 + 1, *at, *len, pick).velocity(*v));
     }
     side(&play(&s.build().unwrap(), frames), 0, frames)
+}
+
+/// What a listener said of 29 guitars, eight seconds each, as two numbers of a
+/// riff's or a lead's left side: how far its mud (140 to 340 Hz) is over its
+/// body (340 to 800), which he called wool from 8 dB on and wanted at 5.7 and
+/// under; and how much of it is bite (2.2 to 3.6 kHz), a squeak at -5 to -6 dB
+/// of the whole, the best lead of all at -12.
+fn wool_and_squeak(patch: dsp::GuitarPatch, lead: bool, words: &[(&str, f32)]) -> (f32, f32) {
+    let riff: &[(i64, i64, &[f32])] = if lead {
+        &[(0, 4, &[64.0]), (4, 4, &[67.0]), (8, 8, &[71.0]), (16, 2, &[69.0]), (18, 2, &[67.0]), (20, 4, &[66.0]), (24, 6, &[59.0]), (32, 12, &[76.0]), (46, 2, &[74.0]), (48, 4, &[71.0]), (52, 12, &[67.0])]
+    } else {
+        &[(0, 1, &[30.0]), (2, 1, &[30.0]), (3, 1, &[30.0]), (4, 4, &[30.0, 37.0]), (8, 1, &[31.0]), (10, 1, &[30.0]), (12, 4, &[33.0, 40.0, 45.0]), (16, 1, &[30.0]), (17, 1, &[30.0]), (18, 1, &[30.0]), (20, 10, &[36.0, 43.0, 48.0]), (32, 1, &[30.0]), (34, 1, &[30.0]), (36, 1, &[42.0]), (38, 8, &[30.0, 37.0]), (48, 1, &[30.0]), (50, 1, &[30.0]), (51, 1, &[30.0]), (52, 12, &[30.0, 37.0, 42.0])]
+    };
+    let patch = dsp::GuitarPatch { double: 0.0, ..patch };
+    let song = solo(Guitar::with(patch).tuned(26.0), |s, g| {
+        for (word, x) in words {
+            assert!(s.turn(g, word, vec![(at(0), *x)]), "{word}");
+        }
+        for (k, (from, long, pitches)) in riff.iter().enumerate() {
+            for (n, pitch) in pitches.iter().enumerate() {
+                let id = (4 * k + n + 1) as u32;
+                s.note(g, note(id, 6_000 * from, 5_400 * long, Pick::at(*pitch)).velocity(0.9));
+            }
+        }
+    });
+    let x = side(&play(&song, 8 * SECOND), 0, 8 * SECOND);
+    let b = bands(&x, &[(140.0, 340.0), (340.0, 800.0), (2_200.0, 3_600.0), (20.0, 20_000.0)]);
+    (b[0] - b[1], b[2] - b[3])
+}
+
+/// No guitar a book may draw is wool, and no lead squeaks: every kind of every
+/// row with an amp, at both ends of all its words. And the two that he turned
+/// down are caught: thall out of a big old box, dark and loose; the lead as it
+/// was, out of another.
+#[test]
+fn no_drawn_guitar_is_wool_and_no_lead_squeaks() {
+    use crate::instruments::Kind::{Chords, Lead};
+    use crate::instruments::node::sounds::Draw;
+    let turned = |x: [f32; 6]| -> Vec<(&str, f32)> {
+        ["cab", "mic", "pickup", "age", "hollow", "firm"].into_iter().zip(x).collect()
+    };
+    let (wool, _) = wool_and_squeak(guitar::THALL.patch, false, &turned([-0.8, -0.8, 0.7, 0.6, 0.7, -0.8]));
+    assert!(wool > 7.0, "the thall he called boomy: {wool}");
+    let shrill = dsp::GuitarPatch {
+        voicing: Some(dsp::Voicing {
+            tight: 0.3,
+            bass: 0.32,
+            mid: 0.72,
+            treble: 0.62,
+            presence: 0.1,
+            mic: 0.55,
+            cone: 0.1,
+            size: 0.0,
+            level: 1.28,
+            ..dsp::Voicing::LEAD
+        }),
+        place: 0.065,
+        wear: 0.0,
+        gain: 0.8,
+        ..guitar::LEAD_GUITAR.patch
+    };
+    let (_, squeak) = wool_and_squeak(shrill, true, &turned([-0.9, -0.9, -0.3, 0.4, 0.9, -0.9]));
+    assert!(squeak > -8.0, "the lead he called squeaky: {squeak}");
+    let faults: Vec<String> = std::thread::scope(|all| {
+        let rows = guitar::PRESETS.iter().filter(|p| p.patch.voicing.is_some() && matches!(p.kind, Chords | Lead));
+        let asked: Vec<_> = rows
+            .map(|p| {
+                all.spawn(move || {
+                    let draws = guitar::SOUNDS.iter().find(|r| r.0 == p.name).unwrap().1;
+                    let alone = |end: usize| draws.iter().filter_map(move |d| match d {
+                        Draw::Word(w, a, b) => Some((*w, [*a, *b][end])),
+                        Draw::Of(_) => None,
+                    });
+                    let kinds = draws.iter().flat_map(|d| match d {
+                        Draw::Of(kinds) => *kinds,
+                        Draw::Word(..) => &[],
+                    });
+                    let mut faults = Vec::new();
+                    for (kind, line) in kinds {
+                        for end in 0..2 {
+                            let its = line.iter().map(|(w, a, b)| (*w, [*a, *b][end]));
+                            let words: Vec<(&str, f32)> = its.chain(alone(end)).collect();
+                            let (wool, squeak) = wool_and_squeak(p.patch, p.kind == Lead, &words);
+                            println!("{} - {kind}: wool {wool:.1}, bite {squeak:.1}", p.name);
+                            if (p.kind == Chords && wool > 6.0) || (p.kind == Lead && squeak > -10.0) {
+                                faults.push(format!("{} - {kind}: wool {wool:.1}, bite {squeak:.1}", p.name));
+                            }
+                        }
+                    }
+                    faults
+                })
+            })
+            .collect();
+        asked.into_iter().flat_map(|row| row.join().unwrap()).collect()
+    });
+    assert!(faults.is_empty(), "{faults:#?}");
 }
 
 /// A bass that says it is heard on small speakers (speakers that play
@@ -103,14 +199,14 @@ fn the_low_end_is_heard_where_it_is_written() {
         above(
             "bassgtr",
             n,
-            &rigged(bassgtr, &[(0, 24_000, n as f32, 0.9)], SECOND / 2),
+            &guitar_playing(bassgtr, &[(0, 24_000, n as f32, 0.9)], SECOND / 2),
         );
     }
 
     let thall = Guitar::with(guitar::THALL.patch);
     for low in [28.0, 30.0, 32.0] {
         let chugs: Vec<_> = (0..12).map(|k| (k * 7_200, 4_320, low, 0.9)).collect();
-        let x = rigged(thall, &chugs, 2 * SECOND);
+        let x = guitar_playing(thall, &chugs, 2 * SECOND);
         let db = bands(
             &x,
             &[
@@ -419,4 +515,76 @@ fn pitched_rows_are_heard_as_said() {
     );
     let (soft, hard) = (bright("note", 0.2), bright("note", 1.0));
     assert!(hard > soft + 1.0, "struck hard {hard}, soft {soft}");
+}
+
+/// The sharpest corner in it: how far a sample is from the line through its
+/// neighbours.
+fn corner(x: &[f32]) -> f32 {
+    let of = |w: &[f32]| match w {
+        [a, b, c] => (a - 2.0 * b + c).abs(),
+        _ => 0.0,
+    };
+    x.windows(3).map(of).fold(0.0, f32::max)
+}
+
+/// How sharp a corner a note makes that takes the voice of one still sounding,
+/// against the sharpest either has by itself there; and how sharp where the old
+/// one is cut off instead, as all of these did it once.
+fn taken<K: Kind<Hit = Tone> + Clone>(recipe: K, pitch: f32) -> (f32, f32) {
+    let sung = |notes: &[(i64, i64, f32)]| {
+        let song = solo(recipe.clone(), |s, n| {
+            for (id, (from, len, pitch)) in (1..).zip(notes) {
+                s.note(n, note(id, *from, *len, Tone::at(*pitch)));
+            }
+        });
+        side(&play(&song, 24_000), 0, 24_000)
+    };
+    let (mut by, mut cut) = (0.0f32, 0.0f32);
+    // (Where a wave is when it is cut is chance: it is asked at many places.)
+    for k in 0..8 {
+        let at = 12_000 + 157 * k;
+        let first = sung(&[(0, 20_000, pitch)]);
+        let second = sung(&[(at, 6_000, pitch + 7.0)]);
+        let both = sung(&[(0, at, pitch), (at, 6_000, pitch + 7.0)]);
+        let at = at as usize;
+        let near = |x: &[f32]| corner(x.get(at - 480..at + 480).unwrap());
+        let spliced = [first.get(..at).unwrap(), second.get(at..).unwrap()].concat();
+        let own = near(&first).max(near(&second)).max(1e-6);
+        by = by.max(near(&both) / own);
+        cut = cut.max(near(&spliced) / own);
+    }
+    (by, cut)
+}
+
+/// A note that takes the one voice of a bass or a lead does not click: the note
+/// before goes in a few milliseconds, and is not cut off.
+#[test]
+fn a_note_that_takes_a_voice_does_not_click() {
+    use crate::instruments::node::{AcidSynth, FmSynth, Hands, WaveSynth, synth};
+    use crate::instruments::played::Played;
+    let mut all: Vec<(&str, (f32, f32))> = Vec::new();
+    for p in synth::FM_PRESETS.iter().filter(|p| p.mono) {
+        let pitch = if p.kind == crate::instruments::Kind::Bass {
+            38.0
+        } else {
+            62.0
+        };
+        all.push((p.name, taken(FmSynth::new(*p), pitch)));
+    }
+    for p in synth::WAVE_PRESETS.iter().filter(|p| p.mono) {
+        all.push((p.name, taken(WaveSynth::new(*p), 38.0)));
+    }
+    for p in synth::ACID_PRESETS {
+        all.push((p.name, taken(AcidSynth::new(*p), 38.0)));
+    }
+    all.push(("fm bass", taken(Hands::new(Played::FmBass), 38.0)));
+    for (name, (by, cut)) in &all {
+        println!("{name}: {by:.2} times its own sharpest corner; cut off, {cut:.2}");
+    }
+    let clicks: Vec<_> = all.iter().filter(|(_, (by, _))| *by > 1.3).collect();
+    assert!(clicks.is_empty(), "{clicks:?}");
+    for name in ["bass", "upright", "sub", "subbass", "harmonica", "fm bass"] {
+        let (_, (_, cut)) = all.iter().find(|(n, _)| *n == name).unwrap();
+        assert!(*cut > 2.0, "{name}: cut off, it is not found: {cut:.2}");
+    }
 }

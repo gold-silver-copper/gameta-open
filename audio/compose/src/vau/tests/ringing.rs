@@ -114,12 +114,37 @@ fn a_stop_is_a_stop_and_the_hall_dies_away_in_it() {
     assert!(hall(&s, 3.9) < 0.5 && hall(&s, 3.7) > 1.0 && hall(&s, 5.0) > 1.0);
 }
 
+/// Two beats of nothing at all are a hole: the hall rings on in them, and dies away
+/// before the blow; in one beat it is shut as well.
+#[test]
+fn a_long_stop_is_no_hole() {
+    for (breath, shut) in [("(breath 1)", true), ("(breath 2)", false)] {
+        let s = sung(&page(breath));
+        let all = faders(&s);
+        let held = &all.iter().find(|f| f.0 == "held").unwrap().1;
+        assert_eq!(at(held, 3.9) < -80.0, shut, "{breath} {held:?}");
+    }
+    // What is left soon after a stop and at its end, and the blow (dB).
+    let left = |breath: &str, soon: f64| {
+        let score = play::score(&sung(&page(breath))).unwrap().0;
+        let audio = crate::pattern::measure::render(&score, 0.0).unwrap();
+        let of = |from: f64, to: f64| power(&audio, 120.0, (from, to));
+        (of(soon, soon + 0.05), of(3.93, 3.98), of(4.0, 4.1))
+    };
+    let (long, short) = (left("(breath 2)", 3.55), left("(breath 1)", 3.8));
+    println!("two beats {long:?}, one {short:?}");
+    // It gets quieter, is still there, and is far under the blow. (Of four songs a
+    // listener heard, it was 33 to 58 dB under it, and hung over in none.)
+    assert!(long.1 < long.0 - 6.0 && long.1 > short.1 + 10.0);
+    assert!(long.1 < long.2 - 30.0, "{long:?}");
+}
+
 #[test]
 fn a_stop_soon_after_a_line_stops_too() {
     // (In a bar of three, a beat after its line, while the hall is still going
     // over from the scene before.)
     let s = sung(
-        "(song t (bpm 120) (key c major) (meter 3/4) (players (lead cello))
+        "(song t (bpm 240) (key c major) (meter 3/4) (players (lead cello))
   (section 1 full (lead (hold 1))) (section 1 quiet (lead (hold 2)) (breath 2))
   (section 1 full (lead (hold 3))) (section 1 full (lead (hold 3))))",
     );

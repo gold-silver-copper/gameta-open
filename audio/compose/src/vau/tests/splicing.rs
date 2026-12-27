@@ -1043,3 +1043,50 @@ fn witch_comes_back_worse_and_bursts_out_between() {
     }
     assert!(wrong.is_empty(), "{wrong:#?}");
 }
+
+/// How far under its first full scene (eight bars of it) a song's first four bars
+/// lie, in LU, of the whole mix.
+fn held_back(p: &Piece, bar: f64) -> f32 {
+    use crate::pattern::{lower::RATE, measure};
+    let (chart, rate) = (&p.score.chart, RATE as f32);
+    let full = chart.sections.iter().find(|s| s.name.starts_with("full"));
+    let from = full.unwrap().span.from().to_f64();
+    let (bpm, to) = (chart.bpm.get(), from + 8.0 * bar);
+    let heard = measure::first(&p.score, measure::frame(to, bpm, rate)).unwrap();
+    let loud = |bars| measure::loudness(&heard, rate, bpm, bars);
+    loud((from, to)) - loud((0.0, 4.0 * bar))
+}
+
+/// No song of these worlds gives its blast away at the start: those that came
+/// nearest are asked. (Metal 70 did, as it was: all of the wall from its first bar.
+/// A voice alone is not to be measured so: witch's singer gives nothing away, is
+/// brought up by the desk however soft she is written, and was lost when she was.)
+#[test]
+fn what_is_to_come_is_held_back() {
+    let page = include_str!("homes/metal-70.vau");
+    let p = super::super::piece_of("breakcore", 0, page.into()).unwrap_or_else(|e| panic!("{e}"));
+    let was = held_back(&p, 1.0);
+    let near: Vec<String> = std::thread::scope(|all| {
+        let asked = [
+            ("metal", [93_079, 93_800, 93_801]),
+            ("war", [93_055, 93_058, 93_075]),
+            ("gaze", [93_043, 93_057, 93_060]),
+        ]
+        .map(|(world, songs)| {
+            all.spawn(move || {
+                let by = songs.map(|n| {
+                    let (p, s) = played_in(world, n);
+                    (n, held_back(&p, s.meter.to_f64()))
+                });
+                let near = by.iter().filter(|b| b.1 < 6.0);
+                near.map(|(n, by)| format!("{world} {n}: {by:.1}"))
+                    .collect::<Vec<_>>()
+            })
+        });
+        asked.into_iter().flat_map(|a| a.join().unwrap()).collect()
+    });
+    assert!(
+        was < 6.0 && near.is_empty(),
+        "70 as it was {was:.1}; {near:?}"
+    );
+}

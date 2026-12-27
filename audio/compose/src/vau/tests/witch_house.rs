@@ -2,12 +2,16 @@
 //! of a style, and of a song it was broken in on purpose.
 
 use super::music::What;
+use super::read::page;
+use super::tests::as_hired;
 use super::turned::own;
 use super::{Piece, Sound, books, song, styled};
 use std::collections::BTreeSet;
 use synth::instruments::node::EightPreset;
 
 const STYLES: &[&str] = &["drag", "chapel", "static", "hex"];
+/// Those whose 808 slides.
+const SLIDING: &[&str] = &["drag", "chapel"];
 const SONGS: std::ops::Range<u64> = 96000..96040;
 
 type Wrong = Option<String>;
@@ -62,14 +66,15 @@ fn slides(p: &Piece) -> Vec<Slide> {
         .collect()
 }
 
-/// Seconds until `808-screw`, sliding so many half steps, is within half of one
-/// of where it goes: the way left falls to a twentieth in the seconds the note
-/// says, or in those it is made with, asked of the instrument itself, so that
-/// one made slower or faster is not left behind by the kicks.
+/// Seconds until an 808, sliding so many half steps, is there: within half of
+/// one, or, as one hears it longer that an octave still moves, within a fifth.
+/// The way left falls to a twentieth in the seconds the note says, or in those
+/// `808-screw` is made with.
 fn arrives(s: &Slide) -> f64 {
     let screw = EightPreset::named("808 screw").unwrap();
-    let far = s.far;
-    f64::from(s.slow.unwrap_or(screw.tone.slide)) / 20f64.ln() * (2.0 * f64::from(far.abs())).ln()
+    let far = f64::from(s.far.abs());
+    let parts = if far < 12.0 { 2.0 } else { 5.0 };
+    f64::from(s.slow.unwrap_or(screw.tone.slide)) / 20f64.ln() * (parts * far).ln()
 }
 
 /// How far off a kick and an arrival may be and are still one.
@@ -77,7 +82,8 @@ const AS_ONE: f64 = 0.06;
 
 /// Its 808 slides, now and then: three half steps at the least, long enough to
 /// arrive and to rest there; nothing low is struck until it has; and the kick
-/// comes down as it arrives, or nowhere near.
+/// comes down as it arrives, or nowhere near. An octave is there before its
+/// kick, and still is when the next blow comes.
 fn it_slides(p: &Piece) -> Wrong {
     let all = slides(p);
     let bars = p.score.chart.end.to_f64();
@@ -91,12 +97,8 @@ fn it_slides(p: &Piece) -> Wrong {
         }
         let there = arrives(s);
         let rests = seconds(p, s.to - s.from) - there;
-        // (A hymn's last word is as long as it is sung.)
-        let least = if p.page.contains("last-word-falls") {
-            0.5
-        } else {
-            0.8
-        };
+        // (An octave's has its bar, and the next blow is a beat after the kick.)
+        let least = if s.far.abs() < 12.0 { 0.8 } else { 0.4 };
         if rests < least {
             return Some(format!("bar {bar:.2}: a slide rests {rests:.2} s"));
         }
@@ -107,8 +109,12 @@ fn it_slides(p: &Piece) -> Wrong {
                 return None;
             }
             let off = after - there;
-            let near = if kick { 0.4 } else { -AS_ONE };
-            (off.abs() > AS_ONE && off < near).then(|| {
+            let (from, to) = if s.far.abs() < 12.0 {
+                (-AS_ONE, AS_ONE)
+            } else {
+                (0.0, 0.2)
+            };
+            (off < from || kick && (to..0.4).contains(&off)).then(|| {
                 let by = 1000.0 * off;
                 format!("bar {bar:.2}: {} {by:.0} ms off its arrival", b.who)
             })
@@ -164,15 +170,19 @@ fn low_down(p: &Piece) -> Wrong {
     (middle > 64.0).then(|| format!("its lead sings about {middle}"))
 }
 
-/// The page is there to be read.
+/// What a book writes is there to be read. (The sounds drawn for its players are
+/// not its own.)
 fn short_enough(p: &Piece) -> Wrong {
-    let lines = p.page.lines().count();
+    let lines = page(&as_hired(&p.page)).lines().count();
     (lines > 100).then(|| format!("a page of {lines} lines"))
 }
 
 /// Every law of every song of a style: all that is wrong at once.
 fn hold(style: &str) {
-    let laws = [one_blow, it_begins, low_down, short_enough];
+    let mut laws = vec![one_blow, it_begins, low_down, short_enough];
+    if SLIDING.contains(&style) {
+        laws.extend([it_slides, it_falls_in_time]);
+    }
     let mut wrong = Vec::new();
     let mut forms = BTreeSet::new();
     for n in SONGS {
@@ -215,7 +225,8 @@ fn it_falls_in_time(p: &Piece) -> Wrong {
         let (least, most) = match s.far.abs() {
             far if far < 5.0 => (0.0, 0.7),
             far if far < 10.0 => (0.65, 0.9),
-            _ => (0.85, 1.2),
+            far if far < 12.0 => (0.85, 1.0),
+            _ => (1.1, 1.5),
         };
         if !(least..=most).contains(&takes) {
             return Some(format!("bar {bar:.2}: {} in {takes:.2} s", s.far));
@@ -236,33 +247,18 @@ fn it_falls_in_time(p: &Piece) -> Wrong {
 }
 
 #[test]
-fn the_808_falls_in_time() {
-    let mut wrong = Vec::new();
-    for style in ["drag", "chapel"] {
-        for n in SONGS {
-            let p = styled("witch house", style, n).unwrap();
-            wrong.extend(it_falls_in_time(&p).map(|w| format!("{style} {n}: {w}")));
-        }
-    }
-    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+fn a_fall_that_is_out_of_time_is_heard() {
     // A second 808 that is all blips.
     let mut p = styled("witch house", "drag", SONGS.start).unwrap();
-    p.page = p
-        .page
-        .replace("(making-way slides toll)", "\"X.-.X.-.X.-.X.-.\"");
+    p.page = p.page.replace(
+        "(growling tread)",
+        "(pulse \"X.-.X.-.X.-.X.-.\" (roots way))",
+    );
     assert!(it_falls_in_time(&p).is_some());
 }
 
 #[test]
-fn the_808_slides() {
-    let mut wrong = Vec::new();
-    for style in ["drag", "chapel"] {
-        for n in SONGS {
-            let p = styled("witch house", style, n).unwrap();
-            wrong.extend(it_slides(&p).map(|w| format!("{style} {n}: {w}")));
-        }
-    }
-    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+fn a_slide_that_is_none_is_heard() {
     // One that only strikes, and one whose slides are struck through.
     let still = styled("witch house", "static", SONGS.start).unwrap();
     assert!(it_slides(&still).is_some());
@@ -275,6 +271,18 @@ fn the_808_slides() {
             what: Sound::Kick,
         })
         .collect();
+    // 96006's fall as it was, there on the third beat with the kick and half a
+    // step sharp; and as it is.
+    let fall = |hangs: &str, falls: &str, kick: &str| {
+        let page = format!(
+            "(song slides (bpm 110) (key e minor) (players (kick tr808) (low808 808-screw))
+(section 16 full 0.7 (kick (loop (grid (kick \"{kick}|X---------------|X---------------|X---------------\"))))
+  (low808 (loop (low (low (tune (8 {hangs} hard) (1 {falls} joined) (1 4) (1 4) (1 4))))))))"
+        );
+        it_slides(&super::piece_of("witch house", 0, page).unwrap())
+    };
+    assert!(fall("1/4", "15/4", "X-------X-------").is_some());
+    assert_eq!(fall("1/2", "7/2", "X-----------X---"), None);
     let mut late = busy.clone();
     busy.beats.extend(extra);
     assert!(it_slides(&busy).is_some());

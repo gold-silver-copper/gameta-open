@@ -103,8 +103,17 @@ const ROWS: [Row; 10] = [
     brass("trombone", BrassPatch::TROMBONE, 0.12),
     brass("horn", BrassPatch::HORN, 0.16),
     brass("tuba", BrassPatch::TUBA, 0.16),
-    wood("clarinet", WindPatch::CLARINET),
-    wood("oboe", WindPatch::OBOE),
+    // (Its softest grow into themselves: of Iowa's recorded pp the middle one
+    // moves 0.6 dB, one in ten 1.9 and more.)
+    Row {
+        moves: 2.0,
+        ..wood("clarinet", WindPatch::CLARINET)
+    },
+    // (Its highest, softest notes come a little later than the rest.)
+    Row {
+        soon: 0.3,
+        ..wood("oboe", WindPatch::OBOE)
+    },
     wood("flute", WindPatch::FLUTE),
     wood("bansuri", WindPatch::BANSURI),
     wood("ney", WindPatch::NEY),
@@ -310,6 +319,7 @@ fn a_quick_note_speaks_and_is_its_pitch() {
         ("flute", 0.4, 60, 84),
         ("oboe", 0.4, 58, 84),
         ("ney", 0.4, 58, 84),
+        ("clarinet", 0.4, 58, 82),
     ] {
         let row = ROWS.iter().find(|r| r.name == name).unwrap();
         for n in (low..=top).step_by(3).map(|n| n as f32) {

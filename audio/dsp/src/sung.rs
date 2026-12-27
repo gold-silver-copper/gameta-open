@@ -418,8 +418,9 @@ pub struct Led {
     pub unsteady: f32,
     /// Read where a note begins: how long the way is to it from the note
     /// before (s; under 0 their own, and no choir slides that does not of
-    /// itself), how far from under they come, how slowly the folds catch,
-    /// and, where a line begins, how big their throats are.
+    /// itself), how far from under they come, how it
+    /// begins (-1 let in softly, 0 their own way, 1 as hard as they can), and,
+    /// where a line begins, how big their throats are.
     pub slide: f32,
     pub scoop: f32,
     pub attack: f32,
@@ -435,7 +436,7 @@ impl Led {
         unsteady: 1.0,
         slide: -1.0,
         scoop: 1.0,
-        attack: 1.0,
+        attack: 0.0,
         size: 1.0,
     };
 
@@ -450,7 +451,7 @@ impl Led {
             unsteady: held(self.unsteady, 0.0, 4.0, own.unsteady),
             slide: held(self.slide, -1.0, 1.5, own.slide),
             scoop: held(self.scoop, 0.0, 4.0, own.scoop),
-            attack: held(self.attack, 0.25, 4.0, own.attack),
+            attack: held(self.attack, -1.0, 1.0, own.attack),
             size: held(self.size, 0.75, 1.2, own.size),
         }
     }
@@ -1386,7 +1387,7 @@ fn begins(s: &mut Singer, asked: &Asked, inside: f32, nose: f32) {
         Sing::Staccato => 0.35,
         _ => 1.0,
     };
-    let slow = who.catches * asked.led.attack * (1.0 + 0.25 * today(8)) * quick;
+    let slow = who.catches * 4f32.powf(-asked.led.attack) * (1.0 + 0.25 * today(8)) * quick;
     s.catches = 1.0 / (slow * inside);
     if sounds {
         s.late = parts_for(inside, s);
@@ -1433,6 +1434,7 @@ crate::restored! {
         /// The tract's rate inside is the rate over this.
         over: u32,
         step: u32,
+        unsung: u32,
         /// The singers: `count` a part, part by part.
         singers: Vec<Singer>,
         count: usize,
@@ -1501,6 +1503,7 @@ impl Singers {
             over,
             step: 0,
             singers,
+            unsung: 0,
             count,
             now: 0,
             ids: 0,
@@ -1651,6 +1654,11 @@ impl Singers {
             *slot = Some(asked);
             self.waiting += 1;
         }
+    }
+
+    /// Notes since the last call that nobody with their pitch was free to sing.
+    pub fn unsung(&mut self) -> u32 {
+        std::mem::take(&mut self.unsung)
     }
 
     /// How many singers it has: each can hold a note of his own.
@@ -1958,6 +1966,7 @@ impl Singers {
                 notes.then(off(x.1).total_cmp(&off(y.1)))
             });
             let Some((which, _)) = fewest else {
+                self.unsung += 1;
                 continue;
             };
             self.ids += 1;

@@ -968,6 +968,126 @@ fn the_sizes_are_strung_and_built_as_the_instruments_are() {
     }
 }
 
+/// `size`'s first player under `turns`, at eight notes far apart or going up
+/// twenty half steps: how loud (dB), how much of it lies more than three
+/// octaves over the third string (dB), and in each half octave from 60 Hz.
+fn scaled(size: &Size, far: bool, turns: &Turns) -> (f32, f32, Vec<f32>) {
+    let open = |s: usize, up: f32| size.midi(s) + up;
+    let notes = match far {
+        true => vec![open(0, 2.0), open(1, 0.0), open(1, 5.0), open(2, 2.0), open(2, 7.0), open(3, 0.0), open(3, 5.0), open(3, 12.0)],
+        false => (0..20).map(|k| open(1, k as f32)).collect(),
+    };
+    let asks: Vec<Ask> = (notes.iter().enumerate()).map(|(k, n)| Ask::new(0.1 + 0.4 * k as f64, 0.38, *n)).collect();
+    let mut player = Cellist::planned(size, R, 1, &asks, size.ear, turns);
+    let heard = take(((0.1 + 0.4 * asks.len() as f32) * R) as usize, || player.run()[0]);
+    let top = 8.0 * crate::hz(size.midi(2));
+    let half = |k: i32| 60.0 * 2f32.powf(0.5 * k as f32);
+    let bands: Vec<(f32, f32)> = ([(top, 12_000.0), (40.0, 12_000.0)].into_iter()).chain((0..14).map(|k| (half(k), half(k + 1)))).collect();
+    let mut shares = crate::measure::band_power(&heard, R, 8192, 2048, &bands);
+    let all = shares[1];
+    shares.iter_mut().for_each(|p| *p = 10.0 * (*p / all).max(1e-9).log10());
+    (20.0 * rms(&heard).log10(), shares[0], shares.split_off(2))
+}
+
+/// Strings grow old while a note is held, from new to dead, and its pitch is
+/// kept, on every size; over a scale dead strings are darker than new ones, and
+/// a smaller box and a larger are other instruments than the size's own and
+/// than each other: 3 dB apart in the half octaves that are heard.
+#[test]
+fn old_strings_are_darker_and_other_boxes_other_instruments() {
+    let mut wrong = Vec::new();
+    for size in &Size::ALL {
+        let note = size.midi(2) + 5.0;
+        let hz = crate::hz(note);
+        let asks = [Ask { string: Some(2), ..Ask::new(0.1, 3.0, note) }];
+        let grows = Turns { age: vec![(0.0, -1.0), (1.0, -1.0), (2.2, 1.0)], ..Turns::default() };
+        let mut player = Cellist::planned(size, R, 1, &asks, size.ear, &grows);
+        let pull = take((3.1 * R) as usize, || {
+            player.run();
+            player.cello().felt(2).2
+        });
+        let off = [0.5f32, 2.3].map(|from| cents(pitch(&pull[(from * R) as usize..((from + 0.7) * R) as usize], hz), hz));
+        let ages = [-1.0, 0.0, 1.0].map(|age| scaled(size, false, &Turns { age: vec![(0.0, age)], ..Turns::default() }).1);
+        let [small, own, large] = [-0.5, 0.0, 0.5].map(|by| scaled(size, false, &Turns { body: [by, 0.0, 0.0], ..Turns::default() }).2);
+        let apart = |a: &[f32], b: &[f32]| {
+            let heard: Vec<f32> = (a.iter().zip(b)).filter(|(x, y)| x.max(**y) > -45.0).map(|(x, y)| x - y).collect();
+            rms(&heard)
+        };
+        let boxes = [apart(&small, &own), apart(&own, &large), apart(&small, &large)];
+        let said = format!("{}: new to dead {off:.1?} cents, top {ages:.1?} dB; boxes {boxes:.1?} dB apart", size.name);
+        println!("{said}");
+        if off.iter().any(|c| c.abs() > 12.0) || ages[0] < ages[2] + 1.0 || boxes.iter().any(|d| *d < 3.0) {
+            wrong.push(said);
+        }
+    }
+    assert!(wrong.is_empty(), "{wrong:#?}");
+}
+
+/// Another body under the same hands is as loud as the size's own, within 2 dB
+/// over a scale and 3 over a few notes far apart, on every size: a larger box or a smaller, a
+/// bridge harder or softer, wood that rings or is dry.
+#[test]
+fn another_body_is_as_loud() {
+    let mut wrong = Vec::new();
+    for size in &Size::ALL {
+        for (far, most) in [(false, 2.0), (true, 3.0)] {
+            let level = |body: [f32; 3]| scaled(size, far, &Turns { body, ..Turns::default() }).0;
+            let own = level([0.0; 3]);
+            let bodies = [[-0.5, 0.0, 0.0], [-0.2, 0.0, 0.0], [0.2, 0.0, 0.0], [0.5, 0.0, 0.0], [0.0, -1.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, -1.3], [0.0, 0.0, 1.3]];
+            let off = bodies.map(|b| level(b) - own);
+            let said = format!("{}, far apart {far}: {off:.1?} dB", size.name);
+            println!("{said}");
+            if off.iter().any(|d| d.abs() > most) {
+                wrong.push(said);
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{wrong:#?}");
+}
+
+/// What another body is made louder by is reckoned from its modes: that is what is
+/// heard of it when it is played, note by note, within 1 dB on every size; and it
+/// is not nothing.
+#[test]
+fn a_body_is_reckoned_as_loud_as_it_is_played() {
+    let (mut wrong, mut most) = (Vec::new(), 0.0f64);
+    for size in &Size::ALL {
+        let z = size.strings.map(|s| s.z);
+        let body = |by| crate::cello::Body::of(&size.built(by).body, R, z, 1);
+        let notes: Vec<(usize, f32, f64)> = (0..24)
+            .map(|k| (k % STRINGS, crate::hz(size.midi(k % STRINGS) + (k / STRINGS * 2) as f32), 0.2 + 0.1 * (k % 5) as f64))
+            .collect();
+        // (A quarter of a second each, once its modes have gathered.)
+        let played = |body: &crate::cello::Body| -> f64 {
+            let one = |&(s, hz, held): &(usize, f32, f64)| {
+                let (mut body, mut phase, mut power) = (body.clone(), 0.0f32, 0.0);
+                for k in 0..(0.4 * R) as usize {
+                    phase = (phase + hz / R).fract();
+                    let (_, heard) = body.run(std::array::from_fn(|k| if k == s { 1.0 - 2.0 * phase } else { 0.0 }));
+                    if k as f32 > 0.15 * R {
+                        power += heard.iter().map(|x| f64::from(*x).powi(2)).sum::<f64>();
+                    }
+                }
+                power * held
+            };
+            notes.iter().map(one).sum()
+        };
+        let own = body([0.0; 3]);
+        for by in [[-0.5, 0.0, 0.0], [0.5, 0.0, 0.0], [0.0, -1.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, -1.3], [0.0, 0.0, 1.3]] {
+            let other = body(by);
+            let db = |own: f64, other: f64| 10.0 * (own / other).log10();
+            let (reckoned, heard) = (db(own.loud(R, &notes), other.loud(R, &notes)), db(played(&own), played(&other)));
+            println!("{} {by:?}: {reckoned:.2} dB reckoned, {heard:.2} played", size.name);
+            most = most.max(heard.abs());
+            if (reckoned - heard).abs() > 1.0 {
+                wrong.push(format!("{} {by:?}: {reckoned:.2} against {heard:.2}", size.name));
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{wrong:#?}");
+    assert!(most > 1.5, "{most}");
+}
+
 /// A finger slides into a note it is slurred to, late in the note before, and
 /// the string sings all the way: half way it is between the two (within a
 /// semitone and a half: it is on its way), no more than 9 dB under the note it
@@ -1020,6 +1140,11 @@ fn a_player_put_back_plays_the_piece_as_at_first() {
         place: line(-0.5, 0.5),
         vibrato: line(0.0, 3.0),
         mute: line(0.0, 1.0),
+        rock: line(0.6, 1.5),
+        unsteady: line(0.0, 3.0),
+        attack: line(-1.0, 1.0),
+        age: line(-1.0, 1.0),
+        body: [0.3, -0.5, 0.5],
     };
     // (Stopped notes, the first too: an open string has no finger to rock.)
     let asks = [(0.02, 52.0), (0.3, 54.0), (0.6, 59.0)].map(|(at, pitch)| Ask {

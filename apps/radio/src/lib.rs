@@ -27,6 +27,10 @@ pub trait Band: Copy + Eq + std::fmt::Debug + Send + 'static {
     fn tune(self, seed: u64) -> Self::Tune;
     fn seed(tune: Self::Tune) -> u64;
     fn kind(self, tune: Self::Tune) -> Self::Kind;
+    /// Whether [`Band::kind`] answers for `tune` at once, and need not write it first.
+    fn known(self, _: Self::Tune) -> bool {
+        true
+    }
     /// The station a single genre key would select, if there is one.
     fn neighbor(self) -> Option<Self> {
         None

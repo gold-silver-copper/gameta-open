@@ -276,7 +276,7 @@ impl Entry for Own<Guitar> {
         self.kind
     }
     fn shape(&self) -> &'static str {
-        "strings: a string a note, a rig after it"
+        "strings: a string a note, an amp a take"
     }
     fn role(&self) -> Role {
         self.role
@@ -291,7 +291,7 @@ impl Entry for Own<Guitar> {
     }
     fn tour(&self, s: &mut SongBuilder, desk: &mut Desk, at: i64) -> Result<usize, String> {
         let level = authored(self.name)?;
-        let (g, sound) = guitar::rigged(s, self.recipe);
+        let g = s.add(self.recipe);
         let r = if self.role == Role::Bass { 28.0 } else { 40.0 };
         // (Chugs a sixteenth short with rests, a fifth let ring, an octave.)
         for (from, len, up) in [
@@ -304,7 +304,7 @@ impl Entry for Own<Guitar> {
         ] {
             s.note(g, note(at + from, len, Pick::at(r + up)).velocity(0.9));
         }
-        route(desk, s, sound, self.role, level);
+        route(desk, s, g.pair(), self.role, level);
         Ok(24)
     }
 }

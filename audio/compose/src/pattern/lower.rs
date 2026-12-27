@@ -14,7 +14,7 @@ use std::sync::Arc;
 use synth::fx::desk::{Bus as Send, Desk, Strip as DeskStrip};
 use synth::fx::{Both, Compressor, Crush, Gate, HighPass, LowPass, Room, StereoDrive, Utility};
 use synth::instruments::node::KitAir;
-use synth::instruments::node::guitar::{self, Guitar, Pick};
+use synth::instruments::node::guitar::{Guitar, Pick};
 use synth::instruments::node::kit::{Kit, Stroke};
 use synth::instruments::node::pad::{self, Pad, Swell};
 use synth::instruments::node::wobble::{Wobble, Wub};
@@ -60,8 +60,9 @@ fn curve<U: Unit>(line: &Line) -> Result<Option<Curve<U>>, Refused> {
     Ok((!out.is_empty()).then(|| Curve::new(out)))
 }
 
-/// Two lines on top of each other, at most 1 (a depth of no points is 1).
-fn both(depth: &Line, open: &Line) -> Result<Line, Refused> {
+/// Two lines on top of each other, no further than those ends (the first is `none`
+/// where it has no points).
+fn both((one, none): (&Line, f32), other: &Line, ends: (f32, f32)) -> Result<Line, Refused> {
     let at = |line: &Line, t: Q, none: f32| -> f32 {
         let pts = line.points();
         let k = pts.partition_point(|p| p.0 <= t);
@@ -74,14 +75,15 @@ fn both(depth: &Line, open: &Line) -> Result<Line, Refused> {
             (None, None) => none,
         }
     };
-    let mut times: Vec<Q> = (depth.points().iter().chain(open.points()))
+    let mut times: Vec<Q> = (one.points().iter().chain(other.points()))
         .map(|p| p.0)
         .collect();
     times.sort();
     times.dedup();
     let mut out = Line::new();
     for t in times {
-        out.to(t, (at(depth, t, 1.0) + at(open, t, 0.0)).min(1.0))?;
+        let sum = at(one, t, none) + at(other, t, 0.0);
+        out.to(t, sum.clamp(ends.0, ends.1))?;
     }
     Ok(out)
 }
@@ -693,7 +695,19 @@ fn lower_parts(
             }
             Part::Wobble(w) => {
                 let node = s.add(Wobble::new(w.preset));
-                turn(&mut s, node, &turned)?;
+                // (What the page says of one is on top of what its vowels do.)
+                let mut free = turned.clone();
+                let mut with = |word: &str, own: &Line, ends: (f32, f32)| {
+                    let said = free.iter().position(|t| t.word == word);
+                    match said.filter(|_| !own.points().is_empty()) {
+                        Some(k) => both((own, 0.0), &free.remove(k).line, ends),
+                        None => Ok(own.clone()),
+                    }
+                };
+                let fold = with("fold", &w.fold, (-1.0, 1.0))?;
+                let throat = with("throat", &w.throat, (-1.0, 1.0))?;
+                let drive = with("drive", &w.drive, (-24.0, 24.0))?;
+                turn(&mut s, node, &free)?;
                 for n in &w.notes {
                     let len = beat(n.len)?;
                     let mut note = Note::new(beat(n.at)?, len, Wub::at(n.v.pitch.get() as f32))
@@ -722,7 +736,8 @@ fn lower_parts(
                     // (Held open besides, it hangs from how far it opens at
                     // most: from there down to shut the port has room, and
                     // for the two of them on top of each other it has none.)
-                    let mouth = match curve::<Ratio>(&both(&m.depth, &m.open)?)? {
+                    let mouth = match curve::<Ratio>(&both((&m.depth, 1.0), &m.open, (0.0, 1.0))?)?
+                    {
                         Some(top) if !m.open.points().is_empty() => {
                             Source::lfo(lfo, Map::onto(-1.0, 0.0)) * depth + Source::from(top)
                         }
@@ -730,13 +745,13 @@ fn lower_parts(
                     };
                     s.bind(node, Wobble::MOUTH, mouth);
                 }
-                if let Some(c) = curve(&w.fold)? {
+                if let Some(c) = curve(&fold)? {
                     s.bind(node, Wobble::FOLD, c);
                 }
-                if let Some(c) = curve(&w.throat)? {
+                if let Some(c) = curve(&throat)? {
                     s.bind(node, Wobble::THROAT, c);
                 }
-                if let Some(c) = curve(&w.drive)? {
+                if let Some(c) = curve(&drive)? {
                     s.bind(node, Wobble::DRIVE, c);
                 }
                 let sound = level(&mut s, node.pair(), live, tap, i);
@@ -1055,7 +1070,9 @@ fn blame(t: &Take, e: &impl std::fmt::Debug) -> String {
         let Ok(tempo) = map(t.bpm) else { continue };
         let mut s = SongBuilder::new(tempo);
         let sum = s.add(Utility::new());
-        let Ok(sound) = p.sound(&mut s) else { continue };
+        let Ok(sound) = p.sound_turned(&mut s, &t.turned(i)) else {
+            continue;
+        };
         s.wire(sound, sum.pair());
         if let Err(own) = s.build() {
             return format!("a take's player {i}: {own:?} (in the take {e:?}): {p:?}");
@@ -1070,8 +1087,8 @@ fn blame(t: &Take, e: &impl std::fmt::Debug) -> String {
 fn staged(t: &Take, tapes: &Tapes) -> Result<(Song, Pair), Refused> {
     let mut s = SongBuilder::new(map(t.bpm)?);
     let sum = s.add(Utility::new());
-    for p in &t.players {
-        let sound = play_voice(&mut s, p.as_ref(), tapes, &[])?;
+    for (k, p) in t.players.iter().enumerate() {
+        let sound = play_voice(&mut s, p.as_ref(), tapes, &t.turned(k))?;
         s.wire(sound, sum.pair());
     }
     let out = chain(&mut s, sum.pair(), &t.chain);
@@ -1387,7 +1404,7 @@ fn within(line: &[(f64, f32)], (from, to): (f32, f32)) -> Vec<(f64, f32)> {
     out
 }
 
-/// A guitar's part in a song: each take its own rigged guitar (its seed the
+/// A guitar's part in a song: each take a guitar of its own (its seed the
 /// part's, stepped by 18 a take, wrapping past the last), every note on
 /// each; takes spread hard apart, each up by the power its silent side
 /// lost.
@@ -1400,13 +1417,13 @@ pub(crate) fn guitars(
     if takes == 0 {
         return refuse("a guitar part with no take");
     }
-    let rigs: Vec<(NodeRef<Guitar>, Pair)> = (0..takes)
+    let nodes: Vec<NodeRef<Guitar>> = (0..takes)
         .map(|t| {
             let seed = guitar.seed.wrapping_add(18 * u32::from(t));
-            guitar::rigged(s, guitar.seed(seed))
+            s.add(guitar.seed(seed))
         })
         .collect();
-    for (node, _) in &rigs {
+    for node in &nodes {
         turn(s, *node, turned)?;
     }
     let slurred = slurs(notes, turned)?;
@@ -1418,7 +1435,7 @@ pub(crate) fn guitars(
             Some((o, _)) => beat(o.at.minus(n.at)?.plus(Q::ratio::<1, 1024>())?)?,
             None => beat(n.len)?,
         };
-        for (node, _) in &rigs {
+        for node in &nodes {
             let pick = Pick::at(n.v.pitch.get() as f32);
             let pick = match slur {
                 Some(_) => pick.legato(),
@@ -1432,20 +1449,17 @@ pub(crate) fn guitars(
             s.note(*node, note);
         }
     }
-    if rigs.len() == 1 {
-        return rigs
-            .first()
-            .map(|t| t.1)
-            .ok_or_else(|| Refused("a guitar part with no take".into()));
+    if let [one] = nodes[..] {
+        return Ok(one.pair());
     }
     let sum = s.add(Utility::new());
-    let of = rigs.len();
-    for (k, (_, take)) in rigs.iter().enumerate() {
+    let of = nodes.len();
+    for (k, take) in nodes.iter().enumerate() {
         let place = s.add(Utility::new());
         let side = spread * (-1.0 + 2.0 * k as f32 / (of - 1) as f32);
         s.bind(place, Utility::BALANCE, Curve::constant(side));
         s.bind(place, Utility::GAIN, Curve::constant(10.0 * 2f32.log10()));
-        let placed = s.chain(*take, place);
+        let placed = s.chain(take.pair(), place);
         s.wire(placed, sum.pair());
     }
     Ok(sum.pair())

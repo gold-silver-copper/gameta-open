@@ -33,6 +33,10 @@
 //! instrument's: `MOTOR`, how fast a vibraphone's discs turn (0: they stand
 //! open).
 //!
+//! **Ports (lutes):** of a stroke: `ATTACK` (what plucks: a fingertip to a hard
+//! point), `BRIGHT` (its strings, dull to new), `RING` and `SPREAD` (how far apart
+//! a course is tuned). The whole instrument's: `BODY`, how big its body is.
+//!
 //! **Ports (both):** per note `PITCH` (semitones: a lute's finger slides; a
 //! bar's ring is turned, every mode as one), `GAIN` (dB) and `TIMBRE` (-1
 //! dark .. 1 bright).
@@ -40,10 +44,11 @@
 //! **Outputs:** one stereo pair.
 
 use super::Listed;
+use super::sounds::Draw::{self, Of, Word};
 use super::whole::{Instrument, On, Whole, shade};
 use crate::instruments::{Family as Group, Kind as Role};
 use crate::song::{Class, Db, Occurrence, Port, Ratio, Run, Semitones, Shape};
-use dsp::{Idiophone, Lute, Neck, Pluck, Stick, Stroke};
+use dsp::{Idiophone, Lute, Neck, Picking, Pluck, Stick, Stroke};
 
 /// What a note held until its `Off` is played as: longer than any song.
 const HELD: u64 = u64::MAX / 4;
@@ -132,12 +137,133 @@ impl Lutes {
     }
 }
 
+/// How a lute is plucked, strung and built.
+#[rustfmt::skip]
+const PLUCKED: Draw = Of(&[
+    ("a fingertip over the neck", &[("attack", -0.95, -0.75), ("bridge", -0.35, -0.15), ("ring", 0.8, 0.6)]),
+    ("a fingertip by the bridge", &[("attack", -0.8, -0.65), ("bridge", 0.5, 0.75), ("ring", 1.4, 1.9)]),
+    ("a small tight body, picked hard", &[("attack", 0.4, 0.9), ("bridge", -0.25, -0.1), ("body-size", 0.72, 0.6), ("ring", 0.5, 0.38)]),
+    ("a big body that rings", &[("attack", -0.15, 0.1), ("body-size", 1.6, 1.95), ("ring", 1.5, 1.9)]),
+    ("old strings", &[("bright", -0.8, -1.0), ("attack", -0.4, -0.3), ("body-size", 1.2, 1.35), ("bridge", -0.2, 0.0)]),
+    ("a hard point at the bridge", &[("attack", 0.5, 1.0), ("bridge", 0.5, 0.7), ("body-size", 0.8, 0.9), ("ring", 1.7, 2.1)]),
+]);
+/// What strikes a church bell, and where. (What is soft is heavier, or it would
+/// be the quieter.)
+#[rustfmt::skip]
+const TOLLED: Draw = Of(&[
+    ("a clapper in leather", &[("hammer", 0.5, 0.6), ("mallet-weight", 1.65, 1.45)]),
+    ("a muffled clapper, short", &[("hammer", 0.72, 0.82), ("mallet-weight", 1.4, 1.3), ("ring", 0.42, 0.55)]),
+    ("its own, long", &[("hammer", 0.95, 1.05), ("mallet-weight", 0.92, 0.85), ("ring", 1.6, 2.0)]),
+    ("a bare clapper", &[("hammer", 1.25, 1.45), ("mallet-weight", 0.92, 0.85)]),
+    ("a hand laid on it", &[("hammer", 0.8, 0.9), ("mallet-weight", 2.0, 2.05), ("damp", 0.07, 0.11)]),
+    ("struck on its shoulder", &[("hammer", 1.1, 1.2), ("mallet-weight", 1.7, 1.9), ("strike-place", 0.42, 0.52)]),
+]);
+/// What strikes a gong or a pot of the gamelan, and where. (They go from dark to
+/// bright, one line: those next to each other in the list, which songs side by side
+/// draw, are far from each other on it.)
+#[rustfmt::skip]
+const BEATEN: Draw = Of(&[
+    ("a soft beater at its edge", &[("hammer", 0.58, 0.66), ("mallet-weight", 2.45, 2.25), ("strike-place", 0.68, 0.78)]),
+    ("a firm one", &[("hammer", 1.5, 1.75), ("mallet-weight", 0.92, 0.88)]),
+    ("a soft beater", &[("hammer", 0.75, 0.85), ("mallet-weight", 1.3, 1.15)]),
+    ("a hard one, long", &[("hammer", 2.5, 2.9), ("mallet-weight", 0.82, 0.78), ("ring", 1.4, 1.8)]),
+    ("its own, short", &[("hammer", 1.02, 1.15), ("mallet-weight", 1.35, 1.15), ("ring", 0.3, 0.5)]),
+    ("bare wood and a hand on it", &[("hammer", 3.5, 4.0), ("mallet-weight", 1.2, 1.35), ("damp", 0.1, 0.2)]),
+]);
+/// The mallets of a marimba or a vibraphone.
+#[rustfmt::skip]
+const MALLETS: Draw = Of(&[
+    ("soft yarn", &[("hammer", 0.36, 0.43), ("mallet-weight", 1.15, 1.1)]),
+    ("yarn, long", &[("hammer", 0.58, 0.68), ("ring", 1.5, 1.9)]),
+    ("their own, short", &[("hammer", 0.95, 1.1), ("mallet-weight", 1.4, 1.3), ("ring", 0.3, 0.4)]),
+    ("hard cord", &[("hammer", 1.4, 1.65)]),
+    ("beside the cord", &[("hammer", 0.8, 0.9), ("mallet-weight", 1.1, 1.2), ("strike-place", 0.18, 0.26)]),
+    ("yarn at the bar's end", &[("hammer", 0.6, 0.7), ("mallet-weight", 0.9, 0.85), ("strike-place", 0.95, 1.0)]),
+]);
+/// The hammers and sticks of small bars.
+#[rustfmt::skip]
+const HAMMERS: Draw = Of(&[
+    ("in thick cloth", &[("hammer", 0.45, 0.54), ("mallet-weight", 1.35, 1.2)]),
+    ("in cloth, long", &[("hammer", 0.68, 0.76), ("mallet-weight", 1.05, 1.0), ("ring", 1.4, 1.7)]),
+    ("their own, short", &[("hammer", 0.95, 1.1), ("mallet-weight", 1.5, 1.4), ("ring", 0.35, 0.45)]),
+    ("bare", &[("hammer", 1.6, 1.95)]),
+    ("beside the cord", &[("hammer", 0.8, 0.9), ("mallet-weight", 1.2, 1.35), ("strike-place", 0.12, 0.2)]),
+    ("in cloth at the bar's end", &[("hammer", 0.6, 0.7), ("mallet-weight", 0.9, 0.85), ("strike-place", 0.95, 1.0)]),
+]);
+
+/// What is drawn of a row here that is hired ([`super::sounds`]): kinds that differ
+/// by ear on a bar of a tune, each within some 2 dB of the row's own level.
+#[rustfmt::skip]
+pub const SOUNDS: super::sounds::Sounds = &[
+    ("oud", &[PLUCKED, Word("spread", 0.0, 3.0)]),
+    ("kanun", &[PLUCKED, Word("spread", 0.0, 2.5)]),
+    ("tres", &[PLUCKED, Word("spread", 0.0, 3.0)]),
+    ("tambura", &[PLUCKED, Word("spread", 0.0, 3.0)]),
+    ("nylon guitar", &[PLUCKED]),
+    ("bell", &[TOLLED]),
+    ("dark bell", &[TOLLED]),
+    ("temple bell", &[Of(&[
+        ("a beam in cloth on its shoulder", &[("hammer", 0.52, 0.62), ("mallet-weight", 2.3, 2.1), ("strike-place", 0.42, 0.52)]),
+        ("a bare beam", &[("hammer", 1.5, 1.75), ("mallet-weight", 1.0, 0.95)]),
+        ("a beam in cloth", &[("hammer", 0.64, 0.74), ("mallet-weight", 1.2, 1.1)]),
+        ("a hard beam, long", &[("hammer", 2.4, 2.8), ("mallet-weight", 0.95, 0.85), ("ring", 1.4, 1.8)]),
+        ("its own, short", &[("hammer", 0.98, 1.12), ("mallet-weight", 1.25, 1.1), ("ring", 0.35, 0.5)]),
+        ("a hard beam and a hand on it", &[("hammer", 3.5, 4.0), ("mallet-weight", 1.25, 1.4), ("damp", 0.08, 0.15)]),
+    ])]),
+    ("bowl", &[Of(&[
+        ("a stick in thick felt", &[("hammer", 0.55, 0.62), ("mallet-weight", 1.7, 1.5)]),
+        ("a stick in felt, long", &[("hammer", 0.75, 0.85), ("mallet-weight", 1.05, 0.95), ("ring", 1.4, 1.7)]),
+        ("its own, short", &[("hammer", 0.95, 1.05), ("mallet-weight", 1.5, 1.4), ("ring", 0.35, 0.45)]),
+        ("a bare stick", &[("hammer", 1.35, 1.55), ("mallet-weight", 0.85, 0.75)]),
+        ("a finger on its rim", &[("hammer", 0.9, 1.0), ("mallet-weight", 2.0, 2.3), ("damp", 0.03, 0.05)]),
+        ("struck on its wall", &[("hammer", 1.0, 1.1), ("mallet-weight", 1.75, 1.95), ("strike-place", 0.48, 0.56)]),
+    ])]),
+    ("music box", &[Of(&[
+        ("teeth in felt", &[("hammer", 0.25, 0.29)]),
+        ("softer teeth, long", &[("hammer", 0.38, 0.46), ("ring", 1.4, 1.8)]),
+        ("its own, short", &[("hammer", 0.9, 1.0), ("mallet-weight", 1.4, 1.25), ("ring", 0.25, 0.36)]),
+        ("its own, long", &[("hammer", 1.0, 1.1), ("mallet-weight", 0.9, 0.85), ("ring", 1.7, 2.0)]),
+        ("a hand on the comb", &[("hammer", 0.7, 0.8), ("mallet-weight", 2.1, 2.35), ("damp", 0.14, 0.2)]),
+        ("felt and a hand on the comb", &[("hammer", 0.3, 0.34), ("mallet-weight", 2.4, 2.7), ("damp", 0.1, 0.15)]),
+    ])]),
+    ("marimba", &[MALLETS]),
+    ("vibes", &[MALLETS, Word("tremolo-speed", 0.4, 1.8)]),
+    ("glockenspiel", &[HAMMERS]),
+    // (It has no more: its gourds buzz over what else a stick does.)
+    ("balafon", &[Of(&[
+        ("sticks in thick rubber", &[("hammer", 0.34, 0.55), ("mallet-weight", 1.65, 1.3)]),
+        ("its own, short", &[("hammer", 0.9, 1.3), ("mallet-weight", 1.9, 1.35), ("ring", 0.24, 0.5)]),
+        ("bare sticks", &[("hammer", 2.0, 4.0)]),
+        ("its own at the bar's end, long", &[("hammer", 0.7, 1.2), ("mallet-weight", 0.7, 0.55), ("strike-place", 0.95, 1.0), ("ring", 1.3, 2.0)]),
+    ])]),
+    ("saron", &[HAMMERS]),
+    ("bonang", &[BEATEN]),
+    ("kenong", &[BEATEN]),
+    ("kempul", &[BEATEN]),
+    ("gong", &[BEATEN]),
+    ("tam-tam", &[Of(&[
+        ("a great soft beater", &[("hammer", 0.47, 0.54), ("mallet-weight", 1.6, 1.45)]),
+        ("a hand laid on it", &[("hammer", 1.25, 1.35), ("mallet-weight", 1.2, 1.25), ("damp", 0.05, 0.08)]),
+        ("its own, short", &[("hammer", 1.12, 1.22), ("ring", 0.33, 0.43), ("mallet-weight", 1.15, 1.1)]),
+        ("a firm one", &[("hammer", 1.8, 2.1), ("mallet-weight", 0.85, 0.8)]),
+        ("a soft one, long", &[("hammer", 0.84, 0.86), ("ring", 1.22, 1.28)]),
+        ("bare wood", &[("hammer", 2.8, 3.6), ("mallet-weight", 0.85, 0.8)]),
+    ])]),
+];
+
 crate::song::kind!(Lutes {
     hit: Plucked,
     ports: {
         PITCH: Semitones = Held(-12.0, 12.0, 0.0) [Pitch],
         GAIN: Db = Held(-60.0, 12.0, 0.0) [Gain],
-        TIMBRE: Ratio = Held(-1.0, 1.0, 0.0) [Timbre],
+        TIMBRE: Ratio = Held(-1.0, 1.0, 0.0) [Timbre]
+            as "bridge": "how near the bridge it is plucked: -1 over the neck, round, 0 its own, 1 by it, thin",
+        ATTACK: Ratio = Strike(-1.0, 1.0, 0.0) [Timbre] as "attack",
+        BRIGHT: Ratio = Strike(-1.0, 1.0, 0.0) [Timbre] as "bright",
+        RING: Ratio = Strike(0.1, 4.0, 1.0) [Decay] as "ring",
+        SPREAD: Ratio = Strike(0.0, 8.0, 1.0) [Pitch] as "spread",
+        BODY: Ratio = Block(0.5, 2.0, 1.0) [Timbre]
+            as "body-size": "how big its body is, times its own: small is tight and high, big is deep",
     },
     shape: |_| Shape {
         audio_out: 2,
@@ -186,6 +312,12 @@ impl Listed for Lutes {
         matches!(hit.pluck, Pluck::Slide | Pluck::Hammer)
     }
 
+    /// (One string a course has none beside it; the nylon's two are the ways
+    /// one string swings.)
+    fn turns(&self, word: &str) -> bool {
+        word != "spread" || self.preset.lute.courses().iter().any(|c| c.cents > 0.0)
+    }
+
     /// Physical course for `hit`: on a necked lute, the highest course
     /// whose open pitch lies at or under `hit.pitch`; on an open-string
     /// instrument (kanun), one course per pitch.
@@ -226,7 +358,12 @@ impl Instrument for dsp::Plucked {
         self.holds(occ.0)
     }
 
+    fn turn(&mut self, cx: &Run<'_>) {
+        self.sized(cx.value(Lutes::BODY).at(0));
+    }
+
     fn strike(&mut self, cx: &Run<'_>, hit: &Plucked, on: On) {
+        let at = |port: Port<Lutes, Ratio>| cx.note_value(on.occ, port).at(on.at);
         let (bend, level, timbre) = shade::<Lutes>(cx, on.occ, on.at);
         let (hz, owner) = (dsp::hz(hit.pitch), Some(on.occ.0));
         self.play_at(
@@ -236,6 +373,12 @@ impl Instrument for dsp::Plucked {
             HELD,
             owner,
             (level, timbre, bend),
+            Picking {
+                hard: at(Lutes::ATTACK),
+                bright: at(Lutes::BRIGHT),
+                ring: at(Lutes::RING),
+                spread: at(Lutes::SPREAD),
+            },
         );
     }
 

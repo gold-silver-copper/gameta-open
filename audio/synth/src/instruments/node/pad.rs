@@ -19,21 +19,24 @@
 //! to the preset's brightness); for the node `SPREAD` (times the preset's
 //! detune, on every voice at once), `ATTACK` and `RELEASE` (times the
 //! preset's times, from the next note struck or let go: a release under way
-//! keeps the time it began with).
+//! keeps the time it began with), and what a page turns it by
+//! ([`super::shade`]).
 //!
 //! **Outputs:** one stereo pair, the saws' own spread. A rack pad was heard
 //! through an ensemble: [`ensembled`] wires one after it.
 
+use crate::fx::Ensemble;
 pub use crate::instruments::rack::adsr;
 /// A pad's sound: its envelope, brightness, detune and level.
 pub use crate::instruments::rack::patch::Pad as Setting;
 use crate::instruments::{Family, Kind};
-use crate::fx::Ensemble;
 use crate::song::{
     Activity, Class, Db, Node, NodeRef, Occurrence, Pair, Prepare, Q, Ratio, Run, Semitones, Shape,
     SongBuilder, What,
 };
 
+use super::shade::{Shade, Turned};
+use super::sounds::Draw;
 use super::{Outs, Step, gain, steps};
 
 /// A pad's preset: its name, family, band role, description and setting.
@@ -172,15 +175,109 @@ const CONTINUE: f32 = 0.02;
 /// The longest a note dies away against the preset's release.
 const LONGEST: f32 = 2.0;
 
+/// What each cloud may be, all round its own height: another wave, another
+/// mouth, another breath.
+const CLOUD: &[Draw] = &[
+    Draw::Of(&[
+        ("its own", &[("bright", -0.20, 0.20), ("body", -0.20, 0.30)]),
+        (
+            "hollow",
+            &[
+                ("wave", 2.0, 2.0),
+                ("bright", -0.1, 0.4),
+                ("body", 0.0, 0.3),
+            ],
+        ),
+        (
+            "glass",
+            &[
+                ("wave", 1.0, 1.0),
+                ("octave", 0.6, 1.0),
+                ("bright", 0.4, 0.9),
+            ],
+        ),
+        (
+            "reeds",
+            &[
+                ("wave", 3.00, 3.00),
+                ("bright", 0.00, 0.40),
+                ("body", -0.30, 0.10),
+            ],
+        ),
+        (
+            "singing on ah",
+            &[
+                ("sung", 0.7, 1.0),
+                ("bright", 0.4, 0.8),
+                ("body", -0.4, 0.0),
+            ],
+        ),
+        ("humming", &[("sung", -1.0, -0.7), ("bright", -0.3, 0.1)]),
+        (
+            "wind in it",
+            &[("wind", 0.80, 1.00), ("bright", 0.60, 1.00)],
+        ),
+        (
+            "opening and shutting",
+            &[
+                ("sway", 0.60, 1.00),
+                ("bite", 0.60, 0.90),
+                ("bright", -0.10, 0.40),
+            ],
+        ),
+        (
+            "deep and dark",
+            &[("bright", -1.0, -0.6), ("body", 0.4, 0.9)],
+        ),
+        (
+            "high strings",
+            &[
+                ("octave", 0.70, 1.00),
+                ("body", -1.00, -0.70),
+                ("bright", 0.70, 1.00),
+            ],
+        ),
+    ]),
+    Draw::Word("spread", 0.6, 1.4),
+    Draw::Word("attack", -0.1, 0.4),
+];
+
+/// What is drawn of a row here that is hired ([`super::sounds`]).
+pub const SOUNDS: super::sounds::Sounds = &[
+    ("darkpad", CLOUD),
+    ("pad", CLOUD),
+    ("dark pads", CLOUD),
+    ("air pads", CLOUD),
+];
+
 crate::song::kind!(Pad {
     hit: Swell,
     ports: {
         PITCH: Semitones = Held(-24.0, 24.0, 0.0) [Pitch],
         GAIN: Db = Held(-60.0, 12.0, 0.0) [Gain],
         BRIGHT: Ratio = Held(-1.0, 1.0, 0.0) [Timbre],
-        SPREAD: Ratio = Block(0.0, 4.0, 1.0) [Timbre],
+        SPREAD: Ratio = Block(0.0, 4.0, 1.0) [Timbre]
+            as "spread",
         ATTACK: Ratio = Block(0.05, 4.0, 1.0) [Attack],
         RELEASE: Ratio = Block(0.05, LONGEST, 1.0) [Decay],
+        OPEN: Ratio = Block(-1.0, 1.0, 0.0) [Timbre]
+            as "bright",
+        WAVE: Ratio = Block(0.0, 3.0, 0.0) [Timbre]
+            as "wave": "what it plays: 0 saws, 1 round and glassy, 2 hollow as a clarinet, 3 thin as a reed",
+        OCTAVE: Ratio = Block(0.0, 1.0, 0.0) [Timbre]
+            as "octave": "how much of the octave above is heard with it: 0 none, 1 as much as the note",
+        AIR: Ratio = Block(0.0, 1.0, 0.0) [Timbre]
+            as "wind": "how much breath is blown through it",
+        BITE: Ratio = Block(0.0, 1.0, 0.0) [Timbre]
+            as "bite",
+        BREATH: Ratio = Block(-1.0, 1.0, 0.0) [Timbre]
+            as "sway": "how far it opens and shuts by itself: -1 not at all, 0 its own, 1 wide",
+        CHEST: Ratio = Block(-1.0, 1.0, 0.0) [Timbre]
+            as "body": "how much of it is low: -1 thin, 0 its own, 1 full",
+        VOWEL: Ratio = Block(-1.0, 1.0, 0.0) [Timbre]
+            as "sung": "how much it sings: -1 on oo, 0 not at all, 1 on ah",
+        ONSET: Ratio = Block(-1.0, 1.0, 0.0) [Attack]
+            as "attack",
     },
     shape: |p| Shape {
         audio_out: 2,
@@ -209,6 +306,9 @@ struct Voice {
     since: u64,
 }
 
+/// Nobody shaping it.
+const OWN: [f32; 4] = [1.0, 1.0, 1.0, 0.0];
+
 struct PadNode {
     voices: Vec<Voice>,
     setting: Setting,
@@ -216,7 +316,10 @@ struct PadNode {
     rate: f32,
     seed: u32,
     clock: u64,
-    shaped: [f32; 3],
+    /// `SPREAD`, `ATTACK`, `RELEASE`, `ONSET`; and the words of its sound.
+    shaped: [f32; 4],
+    turned: Turned,
+    shade: Shade,
     out: Outs<2>,
 }
 
@@ -232,7 +335,9 @@ impl PadNode {
             rate,
             seed: p.seed,
             clock: 0,
-            shaped: [1.0; 3],
+            shaped: OWN,
+            turned: Turned::default(),
+            shade: Shade::new(rate),
             out: Outs::new(),
         };
         for i in 0..n {
@@ -260,9 +365,13 @@ impl PadNode {
 
     fn shape(&self, pad: &mut dsp::Pad) {
         let a = self.setting.amp;
-        let [spread, attack, release] = self.shaped;
+        let [spread, attack, release, onset] = self.shaped;
+        // (Softly: twice as long. Hard: a thirtieth.)
+        let by = if onset < 0.0 { -onset } else { -5.0 * onset };
+        let attack = attack * by.exp2();
         pad.set_envelope(a.a * attack, a.d, a.s, a.r * release);
         pad.spread = self.setting.spread * spread;
+        pad.wash(self.turned.wash());
     }
 }
 
@@ -298,7 +407,9 @@ fn take(voices: &[Voice]) -> (usize, bool) {
 
 impl Node for PadNode {
     fn reset(&mut self) {
-        self.shaped = [1.0; 3];
+        self.shaped = OWN;
+        self.turned = Turned::default();
+        self.shade = Shade::new(self.rate);
         self.clock = 0;
         for i in 0..self.voices.len() {
             let pad = self.fresh(i);
@@ -322,9 +433,23 @@ impl Node for PadNode {
             cx.value(Pad::SPREAD).at(0),
             cx.value(Pad::ATTACK).at(0),
             cx.value(Pad::RELEASE).at(0),
+            cx.value(Pad::ONSET).at(0),
         ];
-        if shaped.map(f32::to_bits) != self.shaped.map(f32::to_bits) {
-            self.shaped = shaped;
+        let turned = Turned::of(&[
+            cx.value(Pad::OPEN).at(0),
+            cx.value(Pad::WAVE).at(0),
+            cx.value(Pad::OCTAVE).at(0),
+            cx.value(Pad::AIR).at(0),
+            cx.value(Pad::BITE).at(0),
+            cx.value(Pad::BREATH).at(0),
+            cx.value(Pad::CHEST).at(0),
+            cx.value(Pad::VOWEL).at(0),
+        ]);
+        if turned != self.turned {
+            self.shade.set(turned);
+        }
+        if turned != self.turned || shaped.map(f32::to_bits) != self.shaped.map(f32::to_bits) {
+            (self.shaped, self.turned) = (shaped, turned);
             for i in 0..self.voices.len() {
                 let mut pad = self.voices.get(i).map(|v| v.pad);
                 if let Some(p) = pad.as_mut() {
@@ -341,7 +466,11 @@ impl Node for PadNode {
         let glide = 1.0 / (CONTINUE * self.rate).max(1.0);
         let mut steals = 0u32;
         let PadNode {
-            voices, clock, out, ..
+            voices,
+            clock,
+            out,
+            shade,
+            ..
         } = self;
         steps(cx, |step| match step {
             Step::Frames(a, b) => {
@@ -351,6 +480,7 @@ impl Node for PadNode {
                 // the voices' order; a value's power is taken again only
                 // where the value moved.)
                 let mut sum = [[0.0f32; Q]; 2];
+                let mut sounds = [false; Q];
                 for v in voices.iter_mut() {
                     let values = match (v.owner, v.held) {
                         (Some(occ), true) => Some([
@@ -389,6 +519,9 @@ impl Node for PadNode {
                             v.pad.bright = (base + br.at(i)).clamp(0.0, 1.0);
                         }
                         let (x, y) = v.pad.run();
+                        if let Some(s) = sounds.get_mut(i - a) {
+                            *s |= !v.pad.done();
+                        }
                         let [sl, sr] = &mut sum;
                         if let (Some(l), Some(r)) = (sl.get_mut(i - a), sr.get_mut(i - a)) {
                             (*l, *r) = (*l + x, *r + y);
@@ -396,7 +529,15 @@ impl Node for PadNode {
                     }
                 }
                 let [sl, sr] = sum;
-                for (i, (l, r)) in (a..b).zip(sl.into_iter().zip(sr)) {
+                let shaded = shade.on();
+                for ((i, (mut l, mut r)), sounds) in (a..b).zip(sl.into_iter().zip(sr)).zip(sounds)
+                {
+                    if shaded && sounds {
+                        [l, r] = shade.run([l, r]);
+                    } else if shaded {
+                        // (All of them done: nothing rings on in it.)
+                        shade.still(turned);
+                    }
                     out.put(0, i, l * level);
                     out.put(1, i, r * level);
                 }

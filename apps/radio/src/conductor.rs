@@ -242,7 +242,9 @@ impl<B: Band, S: Sheet> Conductor<B, S> {
             while let Ok(d) = self.done.try_recv() {
                 self.finished(d);
             }
-            self.land_if_ready();
+            if !self.route.look() {
+                self.land_if_ready();
+            }
             self.refresh();
             Some(wait)
         })
