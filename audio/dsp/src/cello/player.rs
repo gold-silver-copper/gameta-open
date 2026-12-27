@@ -697,13 +697,11 @@ impl Cellist {
                 let period = 1.0 / f64::from(crate::hz(a.pitch));
                 (a.slur && stays).then(|| LETS_UP.0.max(LETS_UP.1 * period).min(LETS_UP.2 * was.len))
             };
-            // (A note longer than a bow is drawn in several, turned within it,
-            // never quite evenly: on one it would creep, and hardly sound. So
-            // is one that is leaned on anew, or it would step back where it
-            // is to press.)
+            // (What is longer than a bow is drawn in several, one note or a
+            // slur, turned within a note and never quite evenly: on one it
+            // would creep, and hardly sound.)
             let hair = how.hair - 2.0 * how.ends;
-            let leaned = (1..n).any(|k| anew(i + k).is_some());
-            let bows = if n == 1 || leaned { (spend / hair).ceil().clamp(1.0, 64.0) as usize } else { 1 };
+            let bows = (spend / hair).ceil().clamp(1.0, 64.0) as usize;
             let long = stroke.last().map_or(ask.len, |a| a.at + a.len - ask.at);
             let each = long / bows as f64;
             let spend = spend / bows as f32;
