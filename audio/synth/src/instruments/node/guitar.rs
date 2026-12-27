@@ -451,8 +451,7 @@ impl Guitar {
 /// `age`, `hollow` and `tight` it stands (what is drawn is that or a little off
 /// it). An amp turned right up evens out what goes in, so two guitars differ by
 /// what comes after it. (Chosen as far from each other as they go with the
-/// weight kept and no more bite than the guitar has: 2 dB and more in every ear's
-/// band between any two.)
+/// weight kept and little more bite than the guitar has.)
 macro_rules! kinds {
     ($($name:literal $cab:literal $mic:literal $pickup:literal $age:literal $hollow:literal $tight:literal;)*) => {
         Draw::Of(&[$(($name, &[
@@ -488,12 +487,12 @@ const THALLS: Draw = kinds! {
 const LEADS: &[Draw] = &[
     kinds! {
         "its own"                                 0.0 -0.1  0.0  0.0  0.0  0.0;
-        "a small box, dark, hollow"               0.7 -0.8  0.7  0.5  0.7  0.2;
+        "a small box, dark, hollow"               0.7 -0.8  0.7  0.3  0.7  0.2;
         "a big old box from its edge, hollow"    -0.8 -0.8  0.7  0.0  0.7 -0.8;
         "a small box from its edge, all middle"   0.7 -0.8 -0.2  0.0 -0.8  0.2;
-        "old strings by the neck, hollow"         0.0 -0.1  0.7  0.5  0.7 -0.8;
-        "a small box, old strings, all middle"    0.7 -0.1  0.7  0.5 -0.8 -0.8;
-        "a big old box, old strings, all middle" -0.8 -0.8  0.7  0.5 -0.8  0.2;
+        "old strings by the neck, hollow"         0.0 -0.1  0.7  0.3  0.7 -0.8;
+        "a small box, old strings, all middle"    0.7 -0.1  0.7  0.3 -0.8 -0.8;
+        "a big old box, old strings, all middle" -0.8 -0.8  0.7  0.3 -0.8  0.2;
     },
     Word("drive", -6.0, 4.0),
 ];
@@ -512,7 +511,7 @@ const SLUDGES: Draw = kinds! {
 /// bigger: a small one has no bottom.)
 const BASSES: Draw = Draw::Of(&[
     ("a pick on new strings, the amp torn", &[
-        ("drive", 6.0, 10.0), ("cab", -0.2, 0.2), ("mic", 0.3, 0.7), ("pickup", -0.4, 0.0), ("age", -1.0, -0.6),
+        ("drive", 5.0, 8.0), ("cab", -0.2, 0.2), ("mic", 0.2, 0.5), ("pickup", -0.4, 0.0), ("age", -1.0, -0.6),
         ("pick-hardness", 0.3, 0.8), ("pick-place", -0.5, -0.1), ("hollow", 0.4, 0.8),
     ]),
     ("fingers on old strings, clean", &[
@@ -533,7 +532,7 @@ const BASSES: Draw = Draw::Of(&[
     ]),
     ("a pick by the bridge, all middle", &[
         ("drive", 1.0, 4.0), ("cab", 0.1, 0.3), ("mic", -1.0, -0.7), ("pickup", -0.4, -0.1), ("age", 0.4, 0.7),
-        ("pick-hardness", 0.6, 1.0), ("pick-place", -1.0, -0.6), ("hollow", -1.0, -0.7),
+        ("pick-hardness", 0.6, 1.0), ("pick-place", -1.0, -0.6), ("hollow", -0.8, -0.5),
     ]),
 ]);
 
@@ -543,19 +542,19 @@ const CLEANS: Draw = Draw::Of(&[
         ("bright", -0.05, 0.05), ("pickup", -0.1, 0.1), ("age", -0.1, 0.1), ("pick-hardness", -0.1, 0.1), ("pick-place", -0.1, 0.1),
     ]),
     ("felt on old strings, by the neck", &[
-        ("bright", -0.2, -0.1), ("pickup", 0.4, 0.7), ("age", 0.4, 0.7), ("pick-hardness", -1.0, -0.7), ("pick-place", 0.2, 0.5),
+        ("bright", -0.2, -0.1), ("pickup", 0.4, 0.6), ("age", 0.4, 0.7), ("pick-hardness", -0.7, -0.5), ("pick-place", 0.0, 0.2),
     ]),
     ("a hard pick on new strings, by the bridge", &[
-        ("bright", 0.0, 0.1), ("pickup", -0.6, -0.4), ("age", -0.5, -0.2), ("pick-hardness", 0.1, 0.4), ("pick-place", -0.3, 0.0),
+        ("bright", 0.0, 0.05), ("pickup", -0.45, -0.3), ("age", -0.3, -0.1), ("pick-hardness", 0.0, 0.2), ("pick-place", -0.1, 0.0),
     ]),
     ("a hard pick by the bridge, heard by the neck", &[
-        ("bright", 0.1, 0.2), ("pickup", 0.6, 0.9), ("age", -0.5, -0.2), ("pick-hardness", 0.4, 0.8), ("pick-place", -0.8, -0.5),
+        ("bright", 0.0, 0.1), ("pickup", 0.6, 0.8), ("age", -0.3, 0.0), ("pick-hardness", 0.2, 0.4), ("pick-place", -0.5, -0.3),
     ]),
     ("fingers over the neck, heard by the bridge", &[
-        ("bright", -0.25, -0.1), ("pickup", -0.7, -0.5), ("age", 0.3, 0.6), ("pick-hardness", -1.0, -0.7), ("pick-place", 0.4, 0.8),
+        ("bright", -0.2, -0.1), ("pickup", -0.6, -0.45), ("age", 0.3, 0.6), ("pick-hardness", -0.7, -0.5), ("pick-place", 0.4, 0.6),
     ]),
     ("a pick halfway along, hollow", &[
-        ("bright", 0.0, 0.1), ("pickup", 0.1, 0.3), ("age", -0.2, 0.1), ("pick-hardness", -0.2, 0.2), ("pick-place", 0.9, 1.0),
+        ("bright", 0.0, 0.1), ("pickup", 0.0, 0.2), ("age", -0.2, 0.1), ("pick-hardness", -0.2, 0.2), ("pick-place", 0.8, 1.0),
     ]),
 ]);
 
