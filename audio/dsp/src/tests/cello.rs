@@ -641,6 +641,7 @@ fn slur_bench() {
             }
         }
     }
+    panic!("a bench: to have its lines shown");
 }
 
 /// What is longer than a bow does not starve, one note or a slur: a note leaned
