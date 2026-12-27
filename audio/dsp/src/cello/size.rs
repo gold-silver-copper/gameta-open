@@ -231,9 +231,6 @@ pub struct Size {
     pub over: usize,
     /// The four strings, lowest first.
     pub strings: [Strung; STRINGS],
-    /// How much louder its own box is under a bow than is reckoned of it
-    /// ([`super::Cello::as_loud_as`]): dB, over six other boxes in four keys.
-    pub own_box: f32,
     /// Their sounding length, nut to bridge (m).
     pub length: f32,
     pub body: Wood,
@@ -362,7 +359,6 @@ impl Size {
     /// falls from there, 20 dB by 8 kHz on the G string, 3 on the E.
     pub const VIOLIN: Size = Size {
         name: "violin",
-        own_box: 1.2,
         over: 2,
         strings: [
             Strung {
@@ -495,7 +491,6 @@ impl Size {
     /// Its player's bow is the cellist's, as the violin's is.
     pub const VIOLA: Size = Size {
         name: "viola",
-        own_box: 0.4,
         over: 2,
         strings: [
             Strung {
@@ -614,7 +609,6 @@ impl Size {
     /// here); its A string has some 20 dB more at 5 kHz than its C.
     pub const CELLO: Size = Size {
         name: "cello",
-        own_box: 2.0,
         over: 2,
         strings: [
             Strung {
@@ -759,7 +753,6 @@ impl Size {
     /// then falling, by 2.5 kHz 13 dB on the E string and 5 on the G.
     pub const BASS: Size = Size {
         name: "bass",
-        own_box: 0.2,
         over: 2,
         strings: [
             Strung {
@@ -870,7 +863,6 @@ impl Size {
     /// low choir plays any note of a low chord on.
     pub const LOW: Size = Size {
         name: "low",
-        own_box: 0.8,
         over: 1,
         strings: [
             Strung { hz: 41.203, top: 800.0, ring: (3.2, 1.0), ..Size::CELLO.strings[0] },
