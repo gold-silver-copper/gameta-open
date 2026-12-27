@@ -5,9 +5,7 @@
 use super::heard::{self, Heard, Of};
 use super::*;
 use crate::vau::facts::{Facts, facts};
-use crate::vau::play::Player;
 use std::collections::{BTreeMap, BTreeSet};
-use synth::instruments::node::Drum;
 
 /// A song, and all that more than one law reads of it.
 struct One {
@@ -66,7 +64,6 @@ const LAWS: &[Law] = &[
         })
     },
     |_, all, _| each(all, lit_astray),
-    |_, all, _| each(all, two_at_a_kit),
     |_, all, _| each(all, in_two_chairs),
     |_, all, _| each(all, too_long_or_short),
     |_, all, _| each(all, too_full_or_too_new),
@@ -170,35 +167,6 @@ fn lit_astray(s: &One) -> Option<String> {
         return Some("nobody is lit".into());
     }
     s.p.lit.iter().find(astray).map(|l| format!("{l:?}"))
-}
-
-/// Two drummers never play at once. (They trade before a bar loses its end:
-/// counted in four.)
-fn two_at_a_kit(s: &One) -> Option<String> {
-    if s.odd() {
-        return None;
-    }
-    let song = song("page", &s.p.page, books).unwrap();
-    let people = song.players.iter().filter(|p| p.sits_at_a_kit());
-    let people: Vec<&Player> = people.collect();
-    let mut kicks: BTreeMap<i64, BTreeSet<&str>> = BTreeMap::new();
-    for e in &song.music.events {
-        let who = people.iter().find(|p| Some(&p.name) == e.part.as_ref());
-        let kick = matches!(
-            e.what,
-            What::Read(_)
-                | What::Hit {
-                    drum: Drum::Kick,
-                    ..
-                }
-        );
-        if let (Some(p), true) = (who, kick) {
-            let half = (2.0 * e.at.to_f64() + 1e-6) as i64;
-            kicks.entry(half).or_default().insert(&p.name);
-        }
-    }
-    let both = kicks.iter().find(|(_, who)| who.len() > 1);
-    both.map(|(half, who)| format!("half bar {half}: {who:?} at once"))
 }
 
 fn in_two_chairs(s: &One) -> Option<String> {
@@ -609,7 +577,6 @@ fn a_song_with_one_fault_is_caught() {
         &format!("(section 60 full 0.8 {})", plays("lead alto sub keys")),
     );
     for law in [
-        two_at_a_kit,
         in_two_chairs,
         too_long_or_short,
         too_full_or_too_new,
@@ -621,13 +588,7 @@ fn a_song_with_one_fault_is_caught() {
         assert_eq!(law(&is_sound), None);
     }
     type Asks = fn(&One) -> Option<String>;
-    let cases: [(Asks, &str, String, &str); 7] = [
-        (
-            two_at_a_kit,
-            "(drums kit) (other tight-kit)",
-            "(section 4 full 0.8 (drums stomp) (other stomp))".into(),
-            "at once",
-        ),
+    let cases: [(Asks, &str, String, &str); 6] = [
         (
             in_two_chairs,
             "(lead cello) (alto cello)",
@@ -675,4 +636,24 @@ fn a_song_with_one_fault_is_caught() {
             "{said}: {found:?}"
         );
     }
+}
+
+/// Whatever a page says, two at whole kits trade half bars.
+#[test]
+fn two_drummers_never_play_at_once() {
+    let page = "(phrase stomp (grid (kick \"X---X---X---X---\")))
+(song t (bpm 120) (key d minor) (players (drums kit) (other tight-kit))
+(section 8 full 0.8 (drums stomp) (other stomp)))";
+    let mut halves: BTreeMap<i64, BTreeSet<String>> = BTreeMap::new();
+    for b in piece_of("trap", 0, page.into()).unwrap().beats {
+        if b.what == Sound::Kick {
+            halves
+                .entry((2.0 * b.at + 1e-6) as i64)
+                .or_default()
+                .insert(b.who);
+        }
+    }
+    assert!(halves.values().all(|who| who.len() == 1), "{halves:?}");
+    let both: BTreeSet<_> = halves.values().flatten().collect();
+    assert_eq!(both.len(), 2, "{halves:?}");
 }
