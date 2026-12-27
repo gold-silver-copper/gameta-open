@@ -783,7 +783,7 @@ every_row_keeps_the_laws! {
     choirs_4: rows!(sung::PRESETS, Choirs, 4 of 6);
     choirs_5: rows!(sung::PRESETS, Choirs, 5 of 6);
     chips: rows!(chip::PRESETS, Chip), [(ChipDrums::new(), "chip kit".to_string())];
-    lutes: rows!(struck::LUTE_PRESETS, Lutes), [(Nylon::new(), "nylon guitar".to_string())];
+    lutes: rows!(struck::LUTE_PRESETS, Lutes);
     bars_0: rows!(struck::STRUCK_PRESETS, Bars, 0 of 3);
     bars_1: rows!(struck::STRUCK_PRESETS, Bars, 1 of 3);
     bars_2: rows!(struck::STRUCK_PRESETS, Bars, 2 of 3);

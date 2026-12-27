@@ -15,6 +15,7 @@
 //! estimates, from no measurement.
 
 use crate::filter::Biquad;
+use crate::held;
 use crate::noise::White;
 use crate::osc::sin_turns;
 use crate::part::Part;
@@ -163,18 +164,15 @@ impl Drawn {
     };
 
     fn held(self) -> Drawn {
-        let to = |x: f32, lo: f32, hi: f32, or: f32| {
-            if x.is_finite() { x.clamp(lo, hi) } else { or }
-        };
         Drawn {
-            bars: self.bars.map(|b| to(b, 0.0, 1.0, 0.0)),
-            ping: to(self.ping, 0.0, 2.0, 1.0),
-            chorus: to(self.chorus, 0.0, 1.0, 0.0),
-            spin: to(self.spin, 0.0, 1.0, 0.0),
+            bars: self.bars.map(|b| held(b, 0.0, 1.0, 0.0)),
+            ping: held(self.ping, 0.0, 2.0, 1.0),
+            chorus: held(self.chorus, 0.0, 1.0, 0.0),
+            spin: held(self.spin, 0.0, 1.0, 0.0),
             auto: self.auto,
-            drive: to(self.drive, 0.0, 36.0, 0.0),
-            knock: to(self.knock, 0.0, 4.0, 1.0),
-            age: to(self.age, -1.0, 1.0, 0.0),
+            drive: held(self.drive, 0.0, 36.0, 0.0),
+            knock: held(self.knock, 0.0, 4.0, 1.0),
+            age: held(self.age, -1.0, 1.0, 0.0),
         }
     }
 }
@@ -268,14 +266,16 @@ struct Path {
     dull: f32,
 }
 
-/// A horn or a drum that turns.
-#[derive(Clone, Debug)]
-struct Rotor {
-    turns: f32,
-    speed: f32,
-    air: Ring<f32>,
-    /// To each microphone: straight, off the back, off the side.
-    paths: [[Path; 3]; 2],
+crate::restored! {
+    /// A horn or a drum that turns.
+    #[derive(Clone, Debug)]
+    struct Rotor {
+        turns: f32,
+        speed: f32,
+        air: Ring<f32>,
+        /// To each microphone: straight, off the back, off the side.
+        paths: [[Path; 3]; 2],
+    }
 }
 
 /// How a rotor is made.
@@ -387,79 +387,121 @@ impl Rotor {
     }
 }
 
-/// The organ. Nothing allocates after it is made.
-#[derive(Clone, Debug)]
-pub struct Tonewheels {
-    rate: f32,
-    seed: u32,
-    /// Samples its motor has turned.
-    clock: u64,
-    keys: [Key; KEYS],
-    /// How many of them it may hold.
-    hands: usize,
-    pressed: u64,
-    steals: usize,
-    drawn: Drawn,
-    /// Its drawbars and its drive as factors, and as they are now.
-    to_bars: [f32; BARS],
-    to_drive: (f32, f32),
-    /// Nothing has been heard of it since it was made: what is set is so at
-    /// once.
-    fresh: bool,
-    bars: [f32; BARS],
-    set: f32,
-    knock: f32,
-    age: f32,
-    /// The percussion's condenser, and what of it is heard.
-    charge: f32,
-    ping: f32,
-    falls: f32,
-    fills: f32,
-    leak: f32,
-    leaks: [(f32, f32); LEAKY.len()],
-    through: f32,
-    gentle: f32,
-    /// How long three keys have been down.
-    chord: u32,
-    /// The scanner's line, how far round it is, how deep it is.
-    line: Ring<f32>,
-    scans: f32,
-    chorus: f32,
-    lined: f32,
-    line_pole: f32,
-    drive: (f32, f32),
-    blocked: f32,
-    blocks: f32,
-    tilts: f32,
-    low: Biquad,
-    high: Biquad,
-    voice: Biquad,
-    horn: Rotor,
-    drum: Rotor,
-    spin: f32,
-    looks: u32,
-    dulls: (f32, f32),
-    hiss: White,
+crate::restored! {
+    /// The speaker: a horn and a drum that turn, heard by two microphones.
+    #[derive(Clone, Debug)]
+    pub struct Speaker {
+        rate: f32,
+        low: Biquad,
+        high: Biquad,
+        voice: Biquad,
+        horn: Rotor,
+        drum: Rotor,
+        looks: u32,
+        dulls: (f32, f32),
+        /// How fast it is sent to turn, 0 slow to 1 fast: it takes its time.
+        pub spin: f32,
+    }
+}
+
+impl Speaker {
+    pub fn new(rate: f32) -> Speaker {
+        let rate = tube::rate(rate);
+        let half = std::f32::consts::FRAC_1_SQRT_2;
+        Speaker {
+            rate,
+            low: Biquad::lowpass(rate, CROSSES, half),
+            high: Biquad::highpass(rate, CROSSES, half),
+            voice: Biquad::lowpass(rate, 5200.0, 0.9),
+            horn: Rotor::new(rate, &HORN_BUILD, 0.0),
+            drum: Rotor::new(rate, &DRUM_BUILD, 0.3),
+            looks: 0,
+            dulls: (pole(rate, 1800.0), pole(rate, 400.0)),
+            spin: 0.0,
+        }
+    }
+
+    /// As if it had long been turning as it is sent to.
+    fn settle(&mut self) {
+        let at = |b: &Build| b.speeds.0 + (b.speeds.1 - b.speeds.0) * self.spin;
+        (self.horn.speed, self.drum.speed) = (at(&HORN_BUILD), at(&DRUM_BUILD));
+    }
+
+    /// One sample in, left and right out.
+    pub fn run(&mut self, x: f32) -> (f32, f32) {
+        if self.looks == 0 {
+            self.looks = LOOKS;
+            self.horn.turn(self.rate, &HORN_BUILD, self.spin);
+            self.drum.turn(self.rate, &DRUM_BUILD, self.spin);
+        }
+        self.looks -= 1;
+        let high = self.high.run(x);
+        let high = self.voice.run(high);
+        let low = self.low.run(x);
+        let [hl, hr] = self.horn.run(high, self.dulls.0);
+        let [dl, dr] = self.drum.run(low, self.dulls.1);
+        // (A horn is louder than a cone behind a drum.)
+        (1.3 * hl + dl, 1.3 * hr + dr)
+    }
+}
+
+crate::restored! {
+    /// The organ. Nothing allocates after it is made.
+    #[derive(Clone, Debug)]
+    pub struct Tonewheels {
+        rate: f32,
+        seed: u32,
+        /// Samples its motor has turned.
+        clock: u64,
+        keys: [Key; KEYS],
+        pressed: u64,
+        drawn: Drawn,
+        /// Its drawbars and its drive as factors, and as they are now.
+        to_bars: [f32; BARS],
+        to_drive: (f32, f32),
+        /// Nothing has been heard of it since it was made: what is set is so at
+        /// once.
+        fresh: bool,
+        bars: [f32; BARS],
+        set: f32,
+        knock: f32,
+        age: f32,
+        /// The percussion's condenser, and what of it is heard.
+        charge: f32,
+        ping: f32,
+        falls: f32,
+        fills: f32,
+        leak: f32,
+        leaks: [(f32, f32); LEAKY.len()],
+        through: f32,
+        gentle: f32,
+        /// How long three keys have been down.
+        chord: u32,
+        /// The scanner's line, how far round it is, how deep it is.
+        line: Ring<f32>,
+        scans: f32,
+        chorus: f32,
+        lined: f32,
+        line_pole: f32,
+        drive: (f32, f32),
+        blocked: f32,
+        blocks: f32,
+        tilts: f32,
+        speaker: Speaker,
+        hiss: White,
+    }
 }
 
 impl Tonewheels {
     pub fn new(rate: f32, seed: u32) -> Tonewheels {
-        Tonewheels::keyed(rate, seed, KEYS)
-    }
-
-    /// One that holds `keys` at once (1 to [`KEYS`]).
-    pub fn keyed(rate: f32, seed: u32, keys: usize) -> Tonewheels {
         let rate = tube::rate(rate);
-        let half = std::f32::consts::FRAC_1_SQRT_2;
         let leaks = LEAKY.map(|n| (own(seed, n as u32, 3), (wheel(n) / f64::from(rate)) as f32));
         Tonewheels {
             rate,
             seed,
             clock: 0,
             keys: [Key::STILL; KEYS],
-            hands: keys.clamp(1, KEYS),
             pressed: 0,
-            steals: 0,
             drawn: Drawn::JAZZ,
             to_bars: Drawn::JAZZ.bars.map(loud),
             to_drive: (1.0, 1.0),
@@ -486,14 +528,7 @@ impl Tonewheels {
             blocked: 0.0,
             blocks: pole(rate, 18.0),
             tilts: pole(rate, 1500.0),
-            low: Biquad::lowpass(rate, CROSSES, half),
-            high: Biquad::highpass(rate, CROSSES, half),
-            voice: Biquad::lowpass(rate, 5200.0, 0.9),
-            horn: Rotor::new(rate, &HORN_BUILD, 0.0),
-            drum: Rotor::new(rate, &DRUM_BUILD, 0.3),
-            spin: 0.0,
-            looks: 0,
-            dulls: (pole(rate, 1800.0), pole(rate, 400.0)),
+            speaker: Speaker::new(rate),
             hiss: White::new(seed ^ 0x5EED),
         }
     }
@@ -519,9 +554,8 @@ impl Tonewheels {
         self.bars = self.to_bars;
         (self.knock, self.age, self.chorus) = (d.knock, d.age, d.chorus);
         self.drive = self.to_drive;
-        self.spin = if d.auto { 0.0 } else { d.spin };
-        let at = |b: &Build| b.speeds.0 + (b.speeds.1 - b.speeds.0) * self.spin;
-        (self.horn.speed, self.drum.speed) = (at(&HORN_BUILD), at(&DRUM_BUILD));
+        self.speaker.spin = if d.auto { 0.0 } else { d.spin };
+        self.speaker.settle();
     }
 
     /// A key goes down (`false` where it has none so low or high): `vel` is
@@ -533,18 +567,14 @@ impl Tonewheels {
         }
         self.fresh = false;
         self.pressed += 1;
-        let hands = self.hands;
-        let quiet = self.keys.iter().take(hands).position(|k| !k.sounds());
+        let quiet = self.keys.iter().position(|k| !k.sounds());
         let oldest = || {
-            let all = self.keys.iter().take(hands).enumerate();
+            let all = self.keys.iter().enumerate();
             all.min_by_key(|(_, k)| (k.held, k.age)).map(|(k, _)| k)
         };
         let Some(at) = quiet.or_else(oldest) else {
             return false;
         };
-        if self.keys.get(at).is_some_and(|k| k.held) {
-            self.steals += 1;
-        }
         let vel = if vel.is_finite() {
             vel.clamp(0.0, 1.0)
         } else {
@@ -653,12 +683,8 @@ impl Tonewheels {
                 1.0
             };
         }
-        k.gain = if gain.is_finite() { gain.max(0.0) } else { 1.0 };
-        k.tilt = if tilt.is_finite() {
-            tilt.clamp(-1.0, 1.0)
-        } else {
-            0.0
-        };
+        k.gain = held(gain, 0.0, f32::MAX, 1.0);
+        k.tilt = held(tilt, -1.0, 1.0, 0.0);
     }
 
     /// Whether no key is down and none still sounds.
@@ -668,18 +694,7 @@ impl Tonewheels {
 
     /// How fast the horn and the drum turn (Hz).
     pub fn speeds(&self) -> (f32, f32) {
-        (self.horn.speed, self.drum.speed)
-    }
-
-    /// Keys taken from under a hand since the last call.
-    pub fn steals(&mut self) -> usize {
-        std::mem::take(&mut self.steals)
-    }
-
-    /// Every key up, at once.
-    pub fn choke(&mut self) {
-        self.keys = [Key::STILL; KEYS];
-        self.charge = 1.0;
+        (self.speaker.horn.speed, self.speaker.drum.speed)
     }
 
     /// One sample, left and right.
@@ -792,90 +807,19 @@ impl Tonewheels {
         let y = (soft(push * sum + lean) - soft(lean)) * self.drive.1 / 0.22;
         self.blocked += self.blocks * (y - self.blocked);
         let y = y - self.blocked;
-        self.speak(y, down)
-    }
-
-    /// The speaker.
-    fn speak(&mut self, x: f32, down: usize) -> (f32, f32) {
-        let rate = self.rate;
+        // (By itself it is fast once three keys have been down half a second.)
         self.chord = if down >= 3 {
             self.chord.saturating_add(1)
         } else {
             0
         };
-        if self.looks == 0 {
-            self.looks = LOOKS;
-            self.spin = if self.drawn.auto {
-                if self.chord as f32 > 0.5 * rate {
-                    1.0
-                } else {
-                    0.0
-                }
-            } else {
-                self.drawn.spin
-            };
-            self.horn.turn(rate, &HORN_BUILD, self.spin);
-            self.drum.turn(rate, &DRUM_BUILD, self.spin);
-        }
-        self.looks -= 1;
-        let high = self.high.run(x);
-        let high = self.voice.run(high);
-        let low = self.low.run(x);
-        let [hl, hr] = self.horn.run(high, self.dulls.0);
-        let [dl, dr] = self.drum.run(low, self.dulls.1);
-        // (A horn is louder than a cone behind a drum.)
-        (GAIN * (1.3 * hl + dl), GAIN * (1.3 * hr + dr))
+        self.speaker.spin = match d.auto {
+            true => f32::from(self.chord as f32 > 0.5 * rate),
+            false => d.spin,
+        };
+        let (l, r) = self.speaker.run(y);
+        (GAIN * l, GAIN * r)
     }
 }
 
-crate::restore_fields!(Rotor {
-    turns,
-    speed,
-    air,
-    paths
-});
 crate::restore_copy!(Key, Path, Drawn);
-crate::restore_fields!(Tonewheels {
-    rate,
-    seed,
-    clock,
-    keys,
-    hands,
-    pressed,
-    steals,
-    drawn,
-    to_bars,
-    to_drive,
-    fresh,
-    bars,
-    set,
-    knock,
-    age,
-    charge,
-    ping,
-    falls,
-    fills,
-    leak,
-    leaks,
-    through,
-    gentle,
-    chord,
-    line,
-    scans,
-    chorus,
-    lined,
-    line_pole,
-    drive,
-    blocked,
-    blocks,
-    tilts,
-    low,
-    high,
-    voice,
-    horn,
-    drum,
-    spin,
-    looks,
-    dulls,
-    hiss
-});

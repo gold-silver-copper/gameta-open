@@ -34,15 +34,9 @@ mod tonewheels;
 mod wind;
 mod wobble;
 
-use crate::Tag;
 use crate::White;
 pub use crate::measure::{peak, rms};
 use std::f64::consts::TAU;
-
-/// The name `n` of a note (never 0).
-fn named(n: u32) -> Tag {
-    Tag::new(n).unwrap()
-}
 
 pub const RATE: f32 = 48_000.0;
 /// The rates the README names.
@@ -54,6 +48,26 @@ pub const CD_RATE: f32 = 44_100.0;
 /// Slice of `x` from `from` to `to` seconds at [`CD_RATE`], clamped to `x.len()`.
 pub fn span(x: &[f32], from: f32, to: f32) -> &[f32] {
     &x[(from * CD_RATE) as usize..((to * CD_RATE) as usize).min(x.len())]
+}
+
+/// From `from` to `to` seconds of `x` at [`RATE`].
+pub fn part(x: &[f32], from: f32, to: f32) -> &[f32] {
+    &x[(from * RATE) as usize..((to * RATE) as usize).min(x.len())]
+}
+
+/// How `loud` (dB) each of `keys` is, none `most` dB louder or softer than the
+/// next.
+pub fn assert_even(
+    keys: std::ops::RangeInclusive<u8>,
+    most: f32,
+    loud: impl Fn(f32) -> f32,
+) -> Vec<f32> {
+    let all: Vec<f32> = keys.clone().map(|n| loud(f32::from(n))).collect();
+    for (key, w) in keys.zip(all.windows(2)) {
+        let step = w[1] - w[0];
+        assert!(step.abs() < most, "{step} dB after key {key}");
+    }
+    all
 }
 
 /// RMS level in dBFS of `span(x, from, to)`.
@@ -408,7 +422,7 @@ fn no_block_allocates_while_it_processes() {
                 None,
             );
         }
-        nylon.knock(0.8, 1.0);
+        nylon.play(Pluck::Golpe, 220.0, 0.8, 1, None);
         for (k, how) in [Stroke::Note, Stroke::Roll, Stroke::Dead, Stroke::Still]
             .into_iter()
             .enumerate()

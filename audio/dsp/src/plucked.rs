@@ -96,7 +96,7 @@
 //!   partials a note shares rings on under it. Strings are only run
 //!   while the bridge moves; nothing is allocated for it.
 //! - A rasgueado is four fingers flicked across the strings one after
-//!   the other, each a strum; a golpe ([`Plucked::knock`]) is the hand
+//!   the other, each a strum; a golpe ([`Pluck::Golpe`]) is the hand
 //!   on the top.
 //!
 //! Not in the model: the plectrum's noise on wound strings, the room.
@@ -448,6 +448,9 @@ pub enum Pluck {
     /// A rasgueado: four fingers flicked across the strings one after
     /// the other (e, a, m, i), each a strum, while the note is held.
     Rasgueado,
+    /// The hand struck flat on the top by the bridge: the body rings, no
+    /// string is plucked, and its pitch is nothing.
+    Golpe,
 }
 
 /// A note struck and not yet given its course.
@@ -465,68 +468,70 @@ struct Struck {
 }
 crate::restore_copy!(Struck);
 
-/// A course as it sounds.
-#[derive(Clone, Debug)]
-struct Sounding {
-    strings: Vec<KsString>,
-    /// How it is strung (for a course of every note: as the note has
-    /// it).
-    course: Course,
-    /// Each string's own cents off, and what the bridge gives back of
-    /// what they bring it together.
-    cents: [f32; STRINGS],
-    gives: f32,
-    /// The note (MIDI) it plays, where a slide is heading, and how far
-    /// that is in looks.
-    note: f32,
-    to: f32,
-    slides: u32,
-    stopped: bool,
-    muted: bool,
-    vel: f32,
-    /// Samples until each string is next met by the plectrum (none: it
-    /// is not), and how hard against the note's own.
-    meets: [Option<u32>; STRINGS],
-    force: f32,
-    /// Where the plectrum meets it (a part of the string from the
-    /// bridge), how much sharper than the note's own, and what of a
-    /// stroke its second string is given; where its stroke itself puts
-    /// it, and its owner's timbre that moves it from there.
-    place: f32,
-    placed: f32,
-    timbre: f32,
-    firm: f32,
-    along: f32,
-    /// A rasgueado's fingers yet to flick.
-    flicks: u8,
-    /// What its strings bring the bridge this sample, and whether they
-    /// are run this sample.
-    sent: f32,
-    runs: bool,
-    /// A tremolo: the stroke goes on; whether the next is an upstroke.
-    tremolo: bool,
-    up: bool,
-    /// How its note was plucked; whether its first stroke has landed
-    /// (the note is held from then); whether a tremolo's next stroke is
-    /// the one on its way.
-    pluck: Pluck,
-    /// Whose its note is ([`Plucked::play`]; none: no one said), and the
-    /// note as it was struck (MIDI), which a bend is counted from; its
-    /// owner's level (a factor) and bend (semitones) as last given.
-    owner: Option<u64>,
-    base: f32,
-    gain: f32,
-    bent: f32,
-    struck: bool,
-    again: bool,
-    /// Whether something let its note go (a hush, the note taken
-    /// away): such a note is not gone on from.
-    cut: bool,
-    /// Samples the note is held yet; samples since it was struck.
-    hold: u64,
-    looked: u32,
-    age: u64,
-    hand: White,
+crate::restored! {
+    /// A course as it sounds.
+    #[derive(Clone, Debug)]
+    struct Sounding {
+        strings: Vec<KsString>,
+        /// How it is strung (for a course of every note: as the note has
+        /// it).
+        course: Course,
+        /// Each string's own cents off, and what the bridge gives back of
+        /// what they bring it together.
+        cents: [f32; STRINGS],
+        gives: f32,
+        /// The note (MIDI) it plays, where a slide is heading, and how far
+        /// that is in looks.
+        note: f32,
+        to: f32,
+        slides: u32,
+        stopped: bool,
+        muted: bool,
+        vel: f32,
+        /// Samples until each string is next met by the plectrum (none: it
+        /// is not), and how hard against the note's own.
+        meets: [Option<u32>; STRINGS],
+        force: f32,
+        /// Where the plectrum meets it (a part of the string from the
+        /// bridge), how much sharper than the note's own, and what of a
+        /// stroke its second string is given; where its stroke itself puts
+        /// it, and its owner's timbre that moves it from there.
+        place: f32,
+        placed: f32,
+        timbre: f32,
+        firm: f32,
+        along: f32,
+        /// A rasgueado's fingers yet to flick.
+        flicks: u8,
+        /// What its strings bring the bridge this sample, and whether they
+        /// are run this sample.
+        sent: f32,
+        runs: bool,
+        /// A tremolo: the stroke goes on; whether the next is an upstroke.
+        tremolo: bool,
+        up: bool,
+        /// How its note was plucked; whether its first stroke has landed
+        /// (the note is held from then); whether a tremolo's next stroke is
+        /// the one on its way.
+        pluck: Pluck,
+        /// Whose its note is ([`Plucked::play`]; none: no one said), and the
+        /// note as it was struck (MIDI), which a bend is counted from; its
+        /// owner's level (a factor) and bend (semitones) as last given.
+        owner: Option<u64>,
+        base: f32,
+        gain: f32,
+        bent: f32,
+        struck: bool,
+        again: bool,
+        /// Whether something let its note go (a hush, the note taken
+        /// away): such a note is not gone on from.
+        cut: bool,
+        /// Samples the note is held yet; samples since it was struck.
+        hold: u64,
+        looked: u32,
+        age: u64,
+        hand: White,
+    }
 }
 
 impl Sounding {
@@ -569,11 +574,7 @@ impl Sounding {
 
 /// A level given as a factor: 0 .. 4, none for no number.
 fn level(gain: f32) -> f32 {
-    if gain.is_finite() {
-        gain.clamp(0.0, 4.0)
-    } else {
-        0.0
-    }
+    crate::held(gain, 0.0, 4.0, 0.0)
 }
 
 /// Where a stroke placed at `at` plucks with `timbre` (-1 .. 1): toward
@@ -609,44 +610,42 @@ fn meets_in(c: &mut Sounding, wait: u32, across: u32) {
     }
 }
 
-/// An instrument of plucked courses on a body. Mono; allocates only in
-/// [`Plucked::new`].
-#[derive(Clone, Debug)]
-pub struct Plucked {
-    lute: Lute,
-    rate: f32,
-    seed: u32,
-    courses: Vec<Sounding>,
-    body: Modal<4>,
-    /// The body's own high cut on the rest of the bridge's sound (two
-    /// poles: a thin top gives up its highs fast).
-    top: (f32, f32),
-    direct: f32,
-    /// What of the box's motion is steady (under 20 Hz): it gives the
-    /// air none of it.
-    steady: f32,
-    slow: f32,
-    /// The notes struck this sample, to be given their courses
-    /// together: the stroke, the note (MIDI), how hard, how long.
-    struck: [Option<Struck>; STRUCK],
-    waiting: usize,
-    clock: u64,
-    /// The nail's click: how loud it is now, how fast it falls, its
-    /// noise and its band (two poles: under its low edge, under its
-    /// high).
-    click: f32,
-    click_falls: f32,
-    grain: White,
-    band: (f32, f32),
-    edges: (f32, f32),
-    /// How much the bridge moves (a level that falls).
-    stir: f32,
-    /// A hand struck on the top, to be heard next sample (a golpe).
-    knocked: f32,
-    /// Notes lost since asked ([`Plucked::steals`]), and the most notes
-    /// its hand holds ([`Plucked::hand`]).
-    stolen: u32,
-    hand: usize,
+crate::restored! {
+    /// An instrument of plucked courses on a body. Mono; allocates only in
+    /// [`Plucked::new`].
+    #[derive(Clone, Debug)]
+    pub struct Plucked {
+        lute: Lute,
+        rate: f32,
+        seed: u32,
+        courses: Vec<Sounding>,
+        body: Modal<4>,
+        /// The body's own high cut on the rest of the bridge's sound (two
+        /// poles: a thin top gives up its highs fast).
+        top: (f32, f32),
+        direct: f32,
+        /// What of the box's motion is steady (under 20 Hz): it gives the
+        /// air none of it.
+        steady: f32,
+        slow: f32,
+        /// The notes struck this sample, to be given their courses
+        /// together: the stroke, the note (MIDI), how hard, how long.
+        struck: [Option<Struck>; STRUCK],
+        waiting: usize,
+        clock: u64,
+        /// The nail's click: how loud it is now, how fast it falls, its
+        /// noise and its band (two poles: under its low edge, under its
+        /// high).
+        click: f32,
+        click_falls: f32,
+        grain: White,
+        band: (f32, f32),
+        edges: (f32, f32),
+        /// How much the bridge moves (a level that falls).
+        stir: f32,
+        /// A hand struck on the top, to be heard next sample (a golpe).
+        knocked: f32,
+    }
 }
 
 impl Plucked {
@@ -740,8 +739,6 @@ impl Plucked {
             edges: (pole(rate, CLICKS.0), pole(rate, CLICKS.1)),
             stir: 0.0,
             knocked: 0.0,
-            stolen: 0,
-            hand: usize::MAX,
         };
         // (Strings that answer the bridge before anything is played on
         // them ring as their open strings do.)
@@ -751,19 +748,6 @@ impl Plucked {
             }
         }
         plucked
-    }
-
-    /// A hand struck flat on the top by the bridge, `vel` 0..1, at `gain`
-    /// (a factor: its note's own level) (a golpe): the body rings, no
-    /// string is plucked.
-    pub fn knock(&mut self, vel: f32, gain: f32) {
-        if vel.is_finite() {
-            self.knocked += 4.0 * vel.clamp(0.0, 1.0) * level(gain);
-        }
-    }
-
-    pub fn lute(&self) -> &Lute {
-        &self.lute
     }
 
     /// Every course that sounds or is about to be plucked: the note it
@@ -782,8 +766,7 @@ impl Plucked {
     /// A note at `hz` (none outside the instrument's range), `vel`
     /// 0..1, held `hold` samples, plucked as `pluck` says. Notes of one
     /// sample are a chord: strummed, each on a course of its own. `tag`
-    /// is whose note it is, to bend it or let it go later
-    /// ([`Plucked::bend_note`], [`Plucked::release_note`]).
+    /// is whose note it is, to let it go later ([`Plucked::release_note`]).
     pub fn play(&mut self, pluck: Pluck, hz: f32, vel: f32, hold: u64, tag: Option<u64>) {
         self.play_at(pluck, hz, vel, hold, tag, (1.0, 0.0, 0.0));
     }
@@ -809,6 +792,10 @@ impl Plucked {
         let vel = crate::unit(vel);
         // (With no force the plectrum moves nothing.)
         if vel <= 0.0 {
+            return;
+        }
+        if pluck == Pluck::Golpe {
+            self.knocked += 4.0 * vel * level(gain);
             return;
         }
         if let Some(slot) = self.struck.get_mut(self.waiting) {
@@ -1002,9 +989,8 @@ impl Plucked {
         self.clock += 1;
         let hand = self.seed ^ (self.clock as u32).wrapping_mul(0x9E37_79B9);
         for (found, struck) in on.into_iter().zip(notes.iter().flatten()) {
-            // (A note the frame's courses left none for is lost: counted.)
+            // (A note the frame's courses left none for is lost.)
             let Some((k, goes_on)) = found else {
-                self.stolen = self.stolen.saturating_add(1);
                 continue;
             };
             let Struck {
@@ -1025,11 +1011,6 @@ impl Plucked {
             // finger has left it.)
             let slid = goes_on && pluck == Pluck::Slide;
             c.stopped = necked && (slid || (note - open).abs() > 0.02);
-            // (A course another note still held, taken for this one: a
-            // steal. Not its own string struck again, nor a note gone on
-            // from with a slide or a hammer.)
-            let held = c.hold > 0 && !c.cut && c.owner.is_some_and(|o| Some(o) != tag);
-            let stolen = held && !goes_on && (c.base - note).abs() > 0.01;
             (c.vel, c.hold, c.age) = (vel, hold, clock);
             (c.pluck, c.cut, c.again) = (pluck, false, false);
             (c.owner, c.base) = (tag, note);
@@ -1089,21 +1070,7 @@ impl Plucked {
             meets_in(c, wait, (lute.across * rate) as u32);
             self.tune(k, true);
             if bend != 0.0 {
-                self.bend_course(k, bend, RETUNE.into());
-            }
-            self.stolen = self.stolen.saturating_add(u32::from(stolen));
-        }
-        // (A hand that holds no more: the notes held longest let go, each
-        // counted, now the frame's courses are known.)
-        for _ in 0..self.courses.len() {
-            let held = (0..self.courses.len()).filter(|k| self.held_by(*k).is_some());
-            if held.clone().count() <= self.hand {
-                break;
-            }
-            let oldest = held.min_by_key(|k| self.courses.get(*k).map_or(u64::MAX, |c| c.age));
-            if let Some(c) = oldest.and_then(|k| self.courses.get_mut(k)) {
-                c.stop();
-                self.stolen = self.stolen.saturating_add(1);
+                self.bend_course(k, bend);
             }
         }
     }
@@ -1123,7 +1090,7 @@ impl Plucked {
 
     /// Course `k`'s note at `pitch` semitones from where it was struck
     /// (its owner's bend: a finger's slide, or a thumbnail's press with no
-    /// neck, as [`Plucked::bend_note`] moves it), at `gain` (a factor),
+    /// neck), at `gain` (a factor),
     /// and plucked where `timbre` says (-1 over the fingerboard, 0 where
     /// its stroke plucks, 1 by the bridge) by its strokes from here: its
     /// owner's own values, given each sample. A bend is moved only where
@@ -1141,21 +1108,7 @@ impl Plucked {
             return;
         }
         c.bent = pitch;
-        self.bend_course(k, pitch, RETUNE.into());
-    }
-
-    /// The most notes its hand holds at once (a node's pool; at least
-    /// one): a frame's notes past that let go the notes held longest, each
-    /// a steal, counted once the frame's courses are known.
-    pub fn hand(&mut self, notes: usize) {
-        self.hand = notes.max(1);
-    }
-
-    /// How many notes it lost since it was last asked: a course another
-    /// note still held, taken; a note left with no course of its frame's;
-    /// a note let go past its hand ([`Plucked::hand`]).
-    pub fn steals(&mut self) -> u32 {
-        std::mem::take(&mut self.stolen)
+        self.bend_course(k, pitch);
     }
 
     /// Nothing sounds, nothing is on its way, and the box is still.
@@ -1178,32 +1131,21 @@ impl Plucked {
         (0..self.courses.len()).find(|k| self.held_by(*k) == Some(owner))
     }
 
-    /// The finger that stops the note whose owner is `owner` slides to `to`
-    /// semitones from where the note was struck (0: back there), to be
-    /// there in `over` samples: a note's bend, on a neck. Never under
-    /// its string's open pitch nor over the instrument's top. Nothing
-    /// where no course plays that note any more, nor for a `to` that is no
-    /// number (an octave is the furthest it goes). An instrument with no
-    /// neck is pressed by a thumbnail behind the bridge: up from its open
-    /// pitch, never under it. Whether a finger moved.
-    pub fn bend_note(&mut self, owner: u64, to: f32, over: u64) -> bool {
-        self.named(owner)
-            .is_some_and(|k| self.bend_course(k, to, over))
-    }
-
-    /// Course `k`'s finger slides to `to` semitones from where its note
-    /// was struck, there in `over` samples ([`Plucked::bend_note`]).
-    fn bend_course(&mut self, k: usize, to: f32, over: u64) -> bool {
-        let (rate, top) = (self.rate, self.lute.range.1);
+    /// Course `k`'s finger slides to `to` semitones from where its note was
+    /// struck (0: back there): a note's bend, on a neck. Never under its
+    /// string's open pitch nor over the instrument's top. Nothing for a `to`
+    /// that is no number (an octave is the furthest it goes). An instrument
+    /// with no neck is pressed by a thumbnail behind the bridge: up from its
+    /// open pitch, never under it.
+    fn bend_course(&mut self, k: usize, to: f32) {
+        let top = self.lute.range.1;
         let (Some(to), Some(c)) = (crate::bend(to), self.courses.get_mut(k)) else {
-            return false;
+            return;
         };
         let at = (c.base + to).clamp(c.course.open, top.max(c.base));
-        let over = (over.min(60 * rate as u64) as u32 / RETUNE).max(1);
         // (A string a finger moves along is stopped until the finger is
         // off it.)
-        (c.to, c.slides, c.stopped) = (at, over, true);
-        true
+        (c.to, c.slides, c.stopped) = (at, 1, true);
     }
 
     /// The note whose owner is `owner` is let go before its written end: the hand
@@ -1215,15 +1157,6 @@ impl Plucked {
         };
         c.stop();
         true
-    }
-
-    /// Every string is stopped, and nothing is gone on from.
-    pub fn choke(&mut self) {
-        (self.struck, self.waiting) = ([None; STRUCK], 0);
-        (self.knocked, self.click) = (0.0, 0.0);
-        for c in &mut self.courses {
-            c.stop();
-        }
     }
 
     /// One sample.
@@ -1399,66 +1332,7 @@ impl Plucked {
         lute.gain * said
     }
 }
-crate::restore_fields!(Plucked {
-    lute,
-    rate,
-    seed,
-    courses,
-    body,
-    top,
-    direct,
-    steady,
-    slow,
-    struck,
-    waiting,
-    clock,
-    click,
-    click_falls,
-    grain,
-    band,
-    edges,
-    stir,
-    knocked,
-    stolen,
-    hand
-});
 crate::restore_copy!(Lute);
-crate::restore_fields!(Sounding {
-    strings,
-    course,
-    cents,
-    gives,
-    note,
-    to,
-    slides,
-    stopped,
-    muted,
-    vel,
-    meets,
-    force,
-    place,
-    firm,
-    along,
-    flicks,
-    sent,
-    runs,
-    tremolo,
-    up,
-    pluck,
-    owner,
-    placed,
-    timbre,
-    base,
-    gain,
-    bent,
-    struck,
-    again,
-    cut,
-    hold,
-    looked,
-    age,
-    hand
-});
 crate::restore_copy!(Pluck);
 crate::restore_copy!(Course);
 crate::restore_copy!(Neck);

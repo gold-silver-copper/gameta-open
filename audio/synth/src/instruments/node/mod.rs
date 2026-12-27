@@ -193,7 +193,6 @@ pub mod kit;
 pub mod kitbody;
 pub mod levels;
 pub mod modelled;
-pub mod nylon;
 pub mod organ;
 pub mod pad;
 pub mod piano;
@@ -207,6 +206,7 @@ pub mod tines;
 pub mod tonewheels;
 pub mod trims;
 pub mod voices;
+mod whole;
 pub mod wobble;
 
 pub use band::{Band, BandPreset, Supersaws};
@@ -222,7 +222,6 @@ pub use harpsichord::Harpsichord;
 pub use kit::{Drum, Kit, KitPreset, Stroke};
 pub use kitbody::KitAir;
 pub use modelled::{ModelKit, Modelled, Piece, Sounded};
-pub use nylon::{Fingered, Nylon};
 pub use organ::{Key, OrganPreset, PipePads, PipePedal, Pipes};
 pub use pad::{Pad, PadPreset, Swell};
 pub use piano::{Grand, Keyed};
@@ -248,7 +247,9 @@ pub trait Listed:
 {
     fn hits(&self, pitch: f32) -> Vec<(&'static str, Self::Hit)>;
     fn range(&self) -> (f32, f32);
-    fn mono(&self) -> bool;
+    fn mono(&self) -> bool {
+        false
+    }
     /// Hard limit on independent lines. None means a voice per note
     /// from the song's pool, which grows to fit the written overlaps.
     fn polyphony(&self) -> Option<usize> {

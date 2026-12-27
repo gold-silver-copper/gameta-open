@@ -79,7 +79,7 @@ const TRAP_STYLES: &[StyleLens] = &[
         room_secs: Some(2.0),
         scales: Some(&[Phrygian, HarmonicMinor]),
         palette: Some(Palette {
-            lead: &[Nylon, Lute(struck::OUD), Violin],
+            lead: &[Lute(struck::NYLON), Lute(struck::OUD), Violin],
             colour: &[Hand(Played::Kora), Lute(struck::KANUN)],
             ..TRAP.band.palette
         }),

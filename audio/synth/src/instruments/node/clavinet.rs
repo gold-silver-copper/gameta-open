@@ -15,12 +15,10 @@
 //!
 //! **Outputs:** one stereo pair, the same on both sides.
 
-use super::voices::{SETTLE_FRAMES, SETTLE_LEVEL, Tone};
-use super::{Listed, Outs};
-use crate::song::{
-    Activity, Class, Db, Node, Occurrence, Port, Prepare, Ratio, Run, Semitones, Shape, What,
-};
-use dsp::Restore as _;
+use super::Listed;
+use super::voices::Tone;
+use super::whole::{Instrument, On, Whole, shade};
+use crate::song::{Class, Db, Occurrence, Port, Ratio, Run, Semitones, Shape};
 use dsp::clavinet::{Blow, KEYS, Panel, RANGE};
 
 /// A clavinet, its strings' small differences from `seed`.
@@ -68,7 +66,7 @@ crate::song::kind!(Clavinet {
         class: Class::Voice,
         ..Shape::default()
     },
-    make: |c, prep| ClavinetNode::new(c, prep),
+    make: |c, prep| Whole::new(dsp::Clavinet::new(prep.rate as f32, c.seed), prep.pool),
     playable: |t| t.pitch.is_finite() && (0.0..=127.0).contains(&t.pitch),
     plays: |_, t| (RANGE.0..=RANGE.1).contains(&t.pitch),
 });
@@ -86,10 +84,6 @@ impl Listed for Clavinet {
         Some(KEYS)
     }
 
-    fn mono(&self) -> bool {
-        false
-    }
-
     /// Its key: struck again, the same string.
     fn string(&self, hit: &Tone) -> Option<i32> {
         Some(hit.pitch.round() as i32)
@@ -100,47 +94,17 @@ impl Listed for Clavinet {
     }
 }
 
-/// The node of a clavinet.
-pub struct ClavinetNode {
-    it: dsp::Clavinet,
-    made: dsp::Clavinet,
-    silent: u32,
-    settled: bool,
-    out: Outs<2>,
-}
+impl Instrument for dsp::Clavinet {
+    type Hit = Tone;
 
-impl ClavinetNode {
-    fn new(c: &Clavinet, prep: Prepare) -> ClavinetNode {
-        let it = dsp::Clavinet::handed(prep.rate as f32, c.seed, prep.pool);
-        ClavinetNode {
-            made: it.clone(),
-            it,
-            silent: 0,
-            settled: true,
-            out: Outs::new(),
-        }
-    }
-}
-
-/// A note's own bend, level (a factor) and brightness at frame `at`.
-fn shade(cx: &Run<'_>, occ: Occurrence, at: usize) -> (f32, f32, f32) {
-    (
-        cx.note_value(occ, Clavinet::PITCH).at(at),
-        super::gain(cx.note_value(occ, Clavinet::GAIN).at(at)),
-        cx.note_value(occ, Clavinet::TIMBRE).at(at),
-    )
-}
-
-impl Node for ClavinetNode {
-    fn reset(&mut self) {
-        self.it.restore(&self.made);
-        (self.silent, self.settled) = (0, true);
+    fn key(hit: &Self::Hit) -> Option<i32> {
+        Some(hit.pitch.round() as i32)
     }
 
-    fn run(&mut self, cx: &mut Run<'_>) -> Activity {
+    fn turn(&mut self, cx: &Run<'_>) {
         let at = |port: Port<Clavinet, Ratio>| cx.value(port).at(0);
         let db = |port: Port<Clavinet, Db>| cx.value(port).at(0);
-        let panel = Panel {
+        self.set(Panel {
             thin: at(Clavinet::THIN),
             round: at(Clavinet::ROUND),
             mute: at(Clavinet::MUTE),
@@ -150,62 +114,33 @@ impl Node for ClavinetNode {
             drive: db(Clavinet::DRIVE),
             bass: db(Clavinet::BASS),
             treble: db(Clavinet::TREBLE),
+        });
+    }
+
+    fn strike(&mut self, cx: &Run<'_>, hit: &Tone, on: On) {
+        let at = |port: Port<Clavinet, Ratio>| cx.note_value(on.occ, port).at(on.at);
+        let how = Blow {
+            hammer: at(Clavinet::HAMMER),
+            age: at(Clavinet::AGE),
         };
-        self.it.set(panel);
-        let n = cx.frames();
-        let events = cx.events();
-        let mut next = 0;
-        for i in 0..n {
-            while let Some(e) = events.get(next).filter(|e| e.at as usize <= i) {
-                next += 1;
-                match e.what {
-                    What::On { hit, velocity, .. } => {
-                        let Some(t) = cx.hit::<Tone>(hit) else {
-                            continue;
-                        };
-                        let at = |port: Port<Clavinet, Ratio>| cx.note_value(e.occ, port).at(i);
-                        let how = Blow {
-                            hammer: at(Clavinet::HAMMER),
-                            age: at(Clavinet::AGE),
-                        };
-                        if self.it.play(t.pitch, velocity, e.occ.0, how) {
-                            self.it.express_one(e.occ.0, shade(cx, e.occ, i));
-                            self.settled = false;
-                        }
-                    }
-                    What::Off => {
-                        // (Its values on its last frame are its release's.)
-                        self.it.express_one(e.occ.0, shade(cx, e.occ, i));
-                        self.it.let_go(e.occ.0);
-                    }
-                    What::Onset { .. } => {}
-                }
-            }
-            self.it.express(|owner| shade(cx, Occurrence(owner), i));
-            let y = if self.settled { 0.0 } else { self.it.run() };
-            if !self.settled {
-                self.silent = if self.it.quiet() && y.abs() < SETTLE_LEVEL {
-                    self.silent.saturating_add(1)
-                } else {
-                    0
-                };
-                if self.silent >= SETTLE_FRAMES {
-                    self.it.restore(&self.made);
-                    self.it.set(panel);
-                    (self.silent, self.settled) = (0, true);
-                }
-            }
-            self.out.put(0, i, y);
-            self.out.put(1, i, y);
-        }
-        for _ in 0..self.it.steals() {
-            cx.steal();
-        }
-        self.out.send(cx);
-        if self.settled {
-            Activity::Dormant
-        } else {
-            Activity::Advance
-        }
+        self.play(hit.pitch, on.velocity, on.occ.0, how);
+    }
+
+    fn release(&mut self, cx: &Run<'_>, occ: Occurrence, at: usize) {
+        self.express_one(occ.0, shade::<Clavinet>(cx, occ, at));
+        self.let_go(occ.0);
+    }
+
+    fn hold(&mut self, cx: &Run<'_>, at: usize) {
+        self.express(|owner| shade::<Clavinet>(cx, Occurrence(owner), at));
+    }
+
+    fn frame(&mut self) -> (f32, f32) {
+        let y = self.run();
+        (y, y)
+    }
+
+    fn silent(&self) -> bool {
+        self.quiet()
     }
 }

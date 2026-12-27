@@ -328,7 +328,7 @@ fn an_808_is_struck() {
 #[test]
 fn pitched_rows_are_heard_as_said() {
     // The dive.
-    use crate::instruments::node::{Band, Chip, ChipPreset, Eights, chip, eight};
+    use crate::instruments::node::{Band, Chip, ChipPreset, Eights, Lutes, chip, eight, struck::NYLON};
     dives(Eights::new(eight::PLAIN), "808 bass");
     dives(Band::named("reese bass").unwrap(), "reese bass");
     // The reese's width.
@@ -394,7 +394,7 @@ fn pitched_rows_are_heard_as_said() {
         "a triangle: second {second}, third {third}"
     );
     // The fingers.
-    let nylon = crate::instruments::node::Nylon::new();
+    let nylon = Lutes::new(NYLON);
     let bright = |hit: &str, v: f32| {
         let hit = hit_named(&nylon, hit).unwrap();
         let x = heard(&nylon, &[(0, 24_000, hit, v)], SECOND / 2);
