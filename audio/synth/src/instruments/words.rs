@@ -123,6 +123,46 @@ pub const COMMON: &[(&str, &str, &str)] = &[
         "Ratio",
         "how a note begins: -1 let in softly, 0 its own way, 1 as hard as it goes",
     ),
+    (
+        "kick-tune",
+        "Semitones",
+        "half steps off the kick's own tuning",
+    ),
+    (
+        "snare-tune",
+        "Semitones",
+        "half steps off the snare's own tuning",
+    ),
+    (
+        "hats-tune",
+        "Semitones",
+        "half steps off the hi-hat's own tuning",
+    ),
+    (
+        "toms-tune",
+        "Semitones",
+        "half steps off the toms' own tuning",
+    ),
+    (
+        "cymbals-tune",
+        "Semitones",
+        "half steps off the cymbals' own tuning (low is big, high is small)",
+    ),
+    (
+        "clap-tune",
+        "Semitones",
+        "half steps off the clap and hand drums' own tuning",
+    ),
+    ("kick-level", "Db", "how loud the kick sits in the kit"),
+    ("snare-level", "Db", "how loud the snare sits in the kit"),
+    ("hats-level", "Db", "how loud the hi-hat sits in the kit"),
+    ("toms-level", "Db", "how loud the toms sit in the kit"),
+    ("cymbals-level", "Db", "how loud the cymbals sit in the kit"),
+    (
+        "clap-level",
+        "Db",
+        "how loud the clap and hand drums sit in the kit",
+    ),
     ("release", "Ratio", "how long it takes to go, times its own"),
     (
         "spread",
