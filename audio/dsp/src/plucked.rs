@@ -1120,6 +1120,11 @@ impl Plucked {
             && self.courses.iter().all(|c| !c.sounds())
     }
 
+    /// Whether a course plays `owner`'s note still.
+    pub fn has(&mut self, owner: u64) -> bool {
+        self.named(owner).is_some()
+    }
+
     /// The course that plays the note whose owner is `owner`, if one does still:
     /// its note is held or its first stroke is on its way, and nothing
     /// let it go. (Notes struck this sample are given their courses

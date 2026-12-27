@@ -211,6 +211,11 @@ impl Listed for Lutes {
 
 impl Instrument for dsp::Plucked {
     type Hit = Plucked;
+    const TOGETHER: bool = true;
+
+    fn holds(&mut self, occ: Occurrence) -> bool {
+        self.has(occ.0)
+    }
 
     fn strike(&mut self, cx: &Run<'_>, hit: &Plucked, on: On) {
         let (bend, level, timbre) = shade::<Lutes>(cx, on.occ, on.at);

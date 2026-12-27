@@ -8,7 +8,8 @@
 //! - **Off:** a note's values on its last frame are its release's.
 //! - **Hands:** as many notes are held as the song's pool has: one more, and
 //!   the oldest is let go (a steal, counted). A note on a key that is held
-//!   takes that key over (no steal), and the one before it is no one's.
+//!   takes that key over (no steal), and the one before it is no one's; so
+//!   is one whose string a later note took.
 //! - **No velocity, no note:** nothing is touched.
 //! - **No number, no sound:** an instrument that gives what is no number is
 //!   put back as made.
@@ -20,6 +21,10 @@ use super::voices::{SETTLE_FRAMES, SETTLE_LEVEL};
 use super::{Outs, gain};
 use crate::song::{Activity, Db, Node, Occurrence, Port, Ratio, Run, Semitones, What};
 use dsp::Restore;
+
+/// Notes struck on one frame there is room for over the hands, before they are
+/// counted.
+const CHORD: usize = 16;
 
 /// A note's start: whose, on which frame, how hard, how long it is written
 /// and how far into it this is.
@@ -35,6 +40,14 @@ pub(crate) struct On {
 /// One instrument that all of a node's notes sound on.
 pub(crate) trait Instrument: Restore + Clone + Send + 'static {
     type Hit: 'static;
+    /// Whether a frame's notes are given their strings together, once all are
+    /// known: the hands are counted then.
+    const TOGETHER: bool = false;
+    /// Whether `occ` still has the string it was given (where they are given
+    /// together): not once a later note took it.
+    fn holds(&mut self, _occ: Occurrence) -> bool {
+        true
+    }
     /// What is set on all of it, sounding or not.
     fn turn(&mut self, _cx: &Run<'_>) {}
     fn strike(&mut self, cx: &Run<'_>, hit: &Self::Hit, on: On);
@@ -79,11 +92,20 @@ impl<I: Instrument> Whole<I> {
         Whole {
             made: it.clone(),
             it,
-            held: Vec::with_capacity(hands.max(1)),
+            held: Vec::with_capacity(hands.max(1) + CHORD),
             hands: hands.max(1),
             silent: 0,
             settled: true,
             out: Outs::new(),
+        }
+    }
+
+    /// The oldest notes are let go till `most` are held.
+    fn let_go(&mut self, cx: &mut Run<'_>, at: usize, most: usize) {
+        while self.held.len() > most {
+            let (oldest, _) = self.held.remove(0);
+            self.it.release(cx, oldest, at);
+            cx.steal();
         }
     }
 }
@@ -118,10 +140,8 @@ impl<I: Instrument> Node for Whole<I> {
                             };
                             let key = self.it.key(hit);
                             self.held.retain(|h| key.is_none() || h.1 != key);
-                            if self.held.len() >= self.hands {
-                                let (oldest, _) = self.held.remove(0);
-                                self.it.release(cx, oldest, at);
-                                cx.steal();
+                            if !I::TOGETHER || self.held.len() == self.held.capacity() {
+                                self.let_go(cx, at, self.hands - 1);
                             }
                             self.held.push((e.occ, key));
                             self.it.strike(cx, hit, on);
@@ -136,6 +156,10 @@ impl<I: Instrument> Node for Whole<I> {
                     }
                     What::On { .. } | What::Onset { .. } => {}
                 }
+            }
+            if I::TOGETHER && self.held.len() > self.hands {
+                self.held.retain(|h| self.it.holds(h.0));
+                self.let_go(cx, at, self.hands);
             }
             let (mut l, mut r) = (0.0, 0.0);
             if !self.settled {

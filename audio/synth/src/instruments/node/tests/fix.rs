@@ -749,9 +749,10 @@ fn c1_a_nylon_notes_timbre_moves_its_plucking() {
 }
 
 /// K2: the nylon guitar's hand holds the pool's notes: three strings struck
-/// together in a hand of two let one go; two in a hand of one, one; a third
-/// note in a hand of two, one; a hit with no force changes nothing. A golpe's
-/// level is its note's GAIN.
+/// together in a hand of two let one go; two in a hand of one, one; a new
+/// note on a held string takes that string alone, and nothing is let go (the
+/// older note on its own string sounds on as in a larger hand); a hit with no
+/// force changes nothing. A golpe's level is its note's GAIN.
 fn k2_the_nylon_hand_holds_the_pool() {
     let nylon = nylon();
     let mut failed = Vec::new();
@@ -780,8 +781,11 @@ fn k2_the_nylon_hand_holds_the_pool() {
         format!("two strings in a hand of one: {steals} steals"),
     );
     let replaced = [(0, 40.0, 0.8), (4_800, 45.0, 0.8), (9_600, 47.0, 0.8)];
-    let steals = strings(2, &replaced, SECOND / 4).steals;
-    check(steals == 1, format!("a held string taken: {steals} steals"));
+    let [two, four] = [2, 4].map(|pool| strings(pool, &replaced, SECOND / 4));
+    check(
+        two.steals == 0 && same(&two.out, &four.out).is_ok(),
+        format!("a held string taken: {} steals", two.steals),
+    );
     let alone = strings(1, &[(0, 40.0, 0.8)], SECOND / 2);
     let refused = strings(1, &[(0, 40.0, 0.8), (9_600, 45.0, 0.0)], SECOND / 2);
     check(
