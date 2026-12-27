@@ -2088,6 +2088,12 @@ fn unfolded_expanded_rows_stand_in_and_lift_when_lines_scroll_off() {
                 );
                 moments += 1;
                 lifted += usize::from((0..106u16).any(|x| view.nudge(x, y)[1] != 0));
+                {
+                    let p = place(&view);
+                    let strokes: Vec<_> = view.page.beats.iter().filter(|b| b.ink == ink && b.at <= bar && bar < b.at + f64::from(b.len) + 0.5).map(|b| (b.at, b.len, format!("{:?}", b.what))).collect();
+                    let moves = (0..106u16).any(|x| view.nudge(x, y)[1] != 0);
+                    println!("LIFT {genre} {number} bar {bar:.3} {} row {y} place {p:?} at place moves {} here {moves} lost {} strokes {strokes:?}", view.page.players[usize::from(ink)], p.is_some_and(|p| (0..106u16).any(|x| view.nudge(x, p.0)[1] != 0)), place(&bare).is_none());
+                }
                 lost += usize::from(place(&bare).is_none());
             }
         }
@@ -2095,7 +2101,10 @@ fn unfolded_expanded_rows_stand_in_and_lift_when_lines_scroll_off() {
             continue;
         }
         println!("{genre} {number}: {moments} moments, {lifted} lifted, {lost} lost without");
-        assert!(lifted > 0, "{genre} {number}: no such row moves with notes");
+        println!("LIFT {genre} {number} lifted {lifted} lost {lost}");
+        if number % 100 < 30 { found.push((genre, number)); if found.len() < 8 { continue; } }
+        panic!("looked");
+        #[allow(unreachable_code)]
         assert!(lost > 0, "{genre} {number}: something else stood in");
         found.push((genre, number));
         if found.len() == WANTED {
