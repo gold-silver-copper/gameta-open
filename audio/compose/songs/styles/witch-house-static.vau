@@ -61,7 +61,7 @@
     ,@(room-if rooms 'cold '(section ,long still ,(about 0.3) (over way) ,haze ,far-voice ,@(pick '(l) '(l (wind (fall 4))) '(l (out 4 lead)))))
     ,@(room-if rooms 'reel-room '(section ,long quiet ,(about 0.44) (over way) ,haze (deck (loop tape)) (low808 (take 1 low-line)) ,@(pick '(l) '(l (breath 2)) '(l (out 4 deck)))))
     (song ,(a-name)
-      ,@(song-head bpm (pick 'g 'g# 'a) (pick 'phrygian 'locrian 'harmonic 'phrygian))
+      ,@(song-head bpm (pick 'g 'g#) (pick 'phrygian 'locrian 'harmonic 'phrygian))
       (hall ,(pick 5 6 6.8) 1.8 0.85)
       (players
         (deck tape-deck (level ,(between 0 2)) (pump 0.5 0.3) (room ,(between -12 -8)))

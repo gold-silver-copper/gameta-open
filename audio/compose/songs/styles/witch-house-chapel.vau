@@ -70,7 +70,7 @@
     ; chapel: a hymn that an 808 buries, a bar at a time
     ,@(first-phrases hymn at-home)
     ; What lies under it: roots, until it has the hymn; one bar of them falls.
-    (phrase grave ,(eval '(in-bar ,(nth order 1) octave-down (seq (tune (^1 4)) ,(pick '(tune (^1 4)) '(tune (^1 2) (^1 2)) '(tune (^1 3) (^5 1)) '(tune (^1 3/2) (^1 5/2))) (tune (^1 4)) (tune (^1 4)))) here))
+    (phrase grave ,(in-bar (eval (nth order 1) here) octave-down '(seq (tune (^1 4)) ,(pick '(tune (^1 4)) '(tune (^1 2) (^1 2)) '(tune (^1 3) (^5 1)) '(tune (^1 3/2) (^1 5/2))) (tune (^1 4)) (tune (^1 4)))))
     (phrase buried grave)
     (phrase beat (grid (kick (under-feet buried)) (,(pick 'tom3 'timpani) ,(pick "------------x---|--------------x-" "----------------|------------x-x-" "--------------x-" "------------x---|----------x---x-"))))
     (phrase claps (grid (clap ,(pick "--------X-------" "--------X-------|--------X-------|--------X-------|--------X-----x-" "--------X-------|--------X--x----"))))
