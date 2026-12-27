@@ -220,61 +220,150 @@ enum Playing {
     PolyHeld,
 }
 
-// ---------------------------------------------------------------------------
-// Small parts.
-
-/// What a note's engine sounds in: its own noise, the rate (Hz), and how
-/// far its pitch is bent now (a ratio).
-#[derive(Clone, Copy, Debug)]
-pub(crate) struct Air {
-    pub(crate) white: White,
-    pub(crate) rate: f32,
-    pub(crate) bend: f32,
-    pub(crate) turned: Turned,
-}
-
-/// What the theremin and the talkbox are turned to: each a factor of their own
-/// (1: as they are), but for what the mouth says and the source is made of.
+/// What its player turns on it, for all its notes. Each instrument has some of
+/// these ([`Played::turns`]).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct Turned {
-    pub(crate) vibrato: f32,
-    pub(crate) vibrato_speed: f32,
-    /// How slow the hand is to the next note.
-    pub(crate) hand: f32,
-    /// What there is over the one pure tone.
-    pub(crate) reedy: f32,
-    /// How deep the loudness swings (0 .. 1: none to all).
-    pub(crate) tremolo: f32,
-    /// How high the mouth's formants lie, how sharp they are and how quick it is.
-    pub(crate) mouth: f32,
-    pub(crate) sharp: f32,
-    pub(crate) quick: f32,
+    /// The stick: how hard, where on the note area (-1 by its rim, 1 in its
+    /// middle), how loud its own click.
+    pub hammer: f32,
+    pub strike: f32,
+    pub knock: f32,
+    /// How long it rings, and how far the tuned octave and twelfth come up.
+    pub ring: f32,
+    pub bloom: f32,
+    /// How far apart what is tuned nearly alike is, and how far out of tune it
+    /// all has gone (0 to 1).
+    pub spread: f32,
+    pub age: f32,
+    /// How quickly a reed speaks: -1 to 1.
+    pub attack: f32,
+    /// The reeds drawn, an octave down, as written, an octave up, and the two
+    /// tuned either side: under 0, as made.
+    pub sixteen: f32,
+    pub eight: f32,
+    pub four: f32,
+    pub musette: f32,
+    /// The slot a reed swings in, and the chamber round them: -1 open, 1 shut.
+    pub slot: f32,
+    pub chamber: f32,
+    /// The arm: how unsteady, and how deep and quick it shakes the bellows.
+    pub unsteady: f32,
+    pub tremolo: f32,
+    pub tremolo_speed: f32,
+    /// The theremin's hands: its vibrato and how quick it is, how slow the way to
+    /// the next note, and what there is over the one pure tone (factors).
+    pub vibrato: f32,
+    pub vibrato_speed: f32,
+    pub hand: f32,
+    pub reedy: f32,
+    /// How high the talkbox's formants lie, how sharp they are and how quick its
+    /// mouth is (factors).
+    pub mouth: f32,
+    pub sharp: f32,
+    pub quick: f32,
     /// The vowel it says (0: one after another), and its source (0: its own, 1
     /// saws, 2 squares, 3 sines).
-    pub(crate) says: usize,
-    pub(crate) core: u8,
+    pub says: usize,
+    pub core: u8,
     /// What these make it louder by, taken back (a level).
-    pub(crate) level: f32,
-    pub(crate) attack: f32,
-    pub(crate) release: f32,
+    pub level: f32,
+    /// How long these two take to speak and to go (factors: `onset` is what
+    /// `attack` comes to for them).
+    pub onset: f32,
+    pub release: f32,
 }
 
 impl Turned {
-    pub(crate) const OWN: Turned = Turned {
+    pub(crate) const PLAIN: Turned = Turned {
+        hammer: 1.0,
+        strike: 0.0,
+        knock: 1.0,
+        ring: 1.0,
+        bloom: 1.0,
+        spread: 1.0,
+        age: 0.0,
+        attack: 0.0,
+        sixteen: -1.0,
+        eight: -1.0,
+        four: -1.0,
+        musette: -1.0,
+        slot: 1.0,
+        chamber: 0.0,
+        unsteady: 1.0,
+        tremolo: 0.0,
+        tremolo_speed: 1.0,
         vibrato: 1.0,
         vibrato_speed: 1.0,
         hand: 1.0,
         reedy: 1.0,
-        tremolo: 0.0,
         mouth: 1.0,
         sharp: 1.0,
         quick: 1.0,
         says: 0,
         core: 0,
         level: 1.0,
-        attack: 1.0,
+        onset: 1.0,
         release: 1.0,
     };
+}
+
+impl Played {
+    /// Whether it has what `word` turns. (A port with no word is every one's.)
+    pub fn turns(self, word: &str) -> bool {
+        let own: &[&str] = match self {
+            Played::SteelPan => &[
+                "hammer", "strike", "knock", "ring", "bloom", "spread", "age",
+            ],
+            Played::Accordion | Played::MasterAccordion | Played::Bandoneon => &[
+                "spread",
+                "age",
+                "attack",
+                "sixteen",
+                "eight",
+                "four",
+                "musette",
+                "slot",
+                "chamber",
+                "unsteady",
+                "tremolo",
+                "tremolo-speed",
+            ],
+            Played::Theremin => &[
+                "vibrato",
+                "vibrato-speed",
+                "glide",
+                "reedy",
+                "tremolo",
+                "attack",
+                "release",
+            ],
+            Played::Talkbox => &[
+                "mouth-size",
+                "mouth-speed",
+                "bite",
+                "says",
+                "core",
+                "attack",
+                "release",
+            ],
+            _ => &[],
+        };
+        word.is_empty() || word == "bright" || own.contains(&word)
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Small parts.
+
+/// What a note's engine sounds in: its own noise, the rate (Hz), how far its
+/// pitch is bent now (a ratio), and what is turned on the instrument.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Air {
+    pub(crate) white: White,
+    pub(crate) rate: f32,
+    pub(crate) bend: f32,
+    pub(crate) turned: Turned,
 }
 
 dsp::restore_copy!(Turned);
@@ -291,7 +380,7 @@ impl Air {
             white: White::new(seed),
             rate: dsp::rate(rate),
             bend: 1.0,
-            turned: Turned::OWN,
+            turned: Turned::PLAIN,
         }
     }
 
@@ -518,6 +607,13 @@ pub(crate) enum Body {
 }
 
 impl Body {
+    /// What its player turns: a shell is as it is.
+    pub(crate) fn set(&mut self, turned: &Turned) {
+        if let Body::Bellows(b) = self {
+            b.turned = *turned;
+        }
+    }
+
     pub(crate) fn run(&mut self, x: f32) -> (f32, f32) {
         match self {
             Body::Shell(b) => b.run(x),
@@ -611,11 +707,27 @@ const FM_SHELL: [Band; 1] = [Band::High(25.0, 0.7)];
 #[derive(Clone, Debug)]
 pub(crate) struct Bellows {
     shell: Shell,
+    /// The same reeds shut in their chamber, and with it open.
+    shut: Shell,
+    open: Shell,
     rate: f32,
     arm: f32,
+    shakes: f32,
+    turned: Turned,
+    /// The chamber, the arm's unsteadiness and its shake, on their way.
+    now: [f32; 3],
 }
 
-dsp::restore_fields!(Bellows { shell, rate, arm });
+dsp::restore_fields!(Bellows {
+    shell,
+    shut,
+    open,
+    rate,
+    arm,
+    shakes,
+    turned,
+    now
+});
 
 impl Bellows {
     pub(crate) fn new(rate: f32) -> Bellows {
@@ -629,17 +741,59 @@ impl Bellows {
                     Band::Low(7000.0, 0.7),
                 ],
             ),
+            shut: Shell::new(
+                rate,
+                &[
+                    Band::High(110.0, 0.7),
+                    Band::Peak(620.0, 1.4, 7.0),
+                    Band::Low(1500.0, 0.7),
+                ],
+            ),
+            open: Shell::new(
+                rate,
+                &[
+                    Band::High(180.0, 0.7),
+                    Band::Peak(3100.0, 0.9, 7.0),
+                    Band::Low(13_000.0, 0.7),
+                ],
+            ),
             rate: dsp::rate(rate),
             arm: 0.0,
+            shakes: 0.0,
+            turned: Turned::PLAIN,
+            now: [0.0, 1.0, 0.0],
         }
     }
 }
 
+/// How quick an arm shakes the bellows by itself (Hz).
+const SHAKES: f32 = 5.5;
+
 impl Room for Bellows {
     fn run(&mut self, x: f32) -> (f32, f32) {
+        let t = self.turned;
+        let glide = 60.0 / self.rate;
+        for (now, to) in self.now.iter_mut().zip([t.chamber, t.unsteady, t.tremolo]) {
+            *now += glide * (to - *now);
+        }
+        let [chamber, unsteady, tremolo] = self.now;
         turn(&mut self.arm, 0.37 / self.rate);
-        let x = x * (1.0 + 0.035 * sine(self.arm));
-        self.shell.run(x)
+        turn(&mut self.shakes, SHAKES * t.tremolo_speed / self.rate);
+        // (Shaken, it is about as loud: what the swing takes is given back.)
+        let shake = (1.0 - 0.5 * tremolo * (1.0 + sine(self.shakes))) * (1.0 + 0.6 * tremolo);
+        let x = x * (1.0 + 0.035 * unsteady * sine(self.arm)) * shake;
+        let (own, _) = self.shell.run(x);
+        let far = chamber.abs().min(1.0);
+        if far < 1e-4 {
+            return (own, own);
+        }
+        let other = if chamber > 0.0 {
+            1.5 * self.shut.run(x).0
+        } else {
+            0.8 * self.open.run(x).0
+        };
+        let y = own + far * (other - own);
+        (y, y)
     }
 }
 
@@ -720,6 +874,28 @@ impl Engine for Modes {
             Ringing::Pan => (&PAN, (1.5 * (523.0 / hz).powf(0.4)).clamp(0.35, 3.0)),
             Ringing::Bells => (&BELLS, (6.5 * (392.0 / hz).powf(0.3)).clamp(2.0, 9.0)),
         };
+        let turned = air.turned;
+        let ring = ring * turned.ring;
+        // (A hard stick wakes what is high, and so does one by the rim; in the
+        // middle there is little but the note.)
+        let up = 0.55 * turned.hammer.max(0.05).log2() - 1.1 * turned.strike;
+        let wakes = |k: usize, ratio: f32| match k {
+            0 => 1.0,
+            _ => {
+                ratio.powf(up)
+                    * if k > 2 {
+                        2f32.powf(-turned.strike)
+                    } else {
+                        1.0
+                    }
+            }
+        };
+        let power = |of: &dyn Fn(usize, f32) -> f32| -> f32 {
+            let all = partials.iter().enumerate();
+            all.map(|(k, p)| (p.1 * of(k, p.0)).powi(2)).sum()
+        };
+        // (As loud as with its own stick.)
+        let even = (power(&|_, _| 1.0) / power(&wakes).max(1e-9)).sqrt();
         // (A harder stroke is brighter: the upper partials grow more.)
         let hard = 0.45 + 0.55 * loud.min(1.0);
         let mut used = 0;
@@ -737,11 +913,14 @@ impl Engine for Modes {
             }
         };
         for (k, &(ratio, level, share, bloom, twin)) in partials.iter().enumerate() {
-            let amp = loud * level * if k == 0 { 1.0 } else { hard };
-            let f = hz * ratio;
+            let amp = loud * level * if k == 0 { 1.0 } else { hard } * even * wakes(k, ratio);
+            // (An old pan's tuned partials have gone, each its own way.)
+            let gone = 1.0 + 0.012 * turned.age.max(0.0) * astray(hz, k);
+            let f = hz * ratio * if k == 0 { 1.0 } else { gone };
+            let amp = if bloom { amp * turned.bloom } else { amp };
             add(f, amp, ring * share);
             if twin > 0.0 {
-                add(f + twin, 0.45 * amp, ring * share * 0.9);
+                add(f + twin * turned.spread, 0.45 * amp, ring * share * 0.9);
             }
             if bloom {
                 add(f, -amp, 0.012);
@@ -750,7 +929,7 @@ impl Engine for Modes {
         self.used = used;
         self.bent = bend;
         self.click = air.frames(0.003);
-        self.click_loud = 0.3 * loud * hard;
+        self.click_loud = 0.3 * loud * hard * turned.knock;
         self.alive = true;
         self.tick = 0;
     }
@@ -1017,17 +1196,44 @@ impl Engine for Wire {
 // ---------------------------------------------------------------------------
 // The accordion's reeds.
 
-/// Reeds a key opens: (pitch ratio, level). Musette: three 8' reeds, two
-/// tuned wet either side; master: 16', 8', 4'; bandoneon: 8' and its
-/// octave.
-const MUSETTE: [(f32, f32); 3] = [(1.0, 1.0), (1.0081, 0.8), (0.9920, 0.8)];
-const MASTER: [(f32, f32); 3] = [(0.5, 0.6), (1.0, 1.0), (2.0, 0.35)];
-const BANDONEON: [(f32, f32); 3] = [(1.0, 1.0), (2.0, 0.5), (1.0, 0.0)];
+/// The reeds a key can open: their pitch against the note's, and how far they
+/// are tuned off it: 16', 8', 4', and two 8' either side.
+const RANKS: [(f32, f32); 5] = [
+    (0.5, 0.0),
+    (1.0, 0.0),
+    (2.0, 0.0),
+    (1.0, 0.0081),
+    (1.0, -0.0080),
+];
+/// How loud each is, as made. Musette: three 8' reeds, two of them tuned wet;
+/// master: 16', 8', 4'; bandoneon: 8' and its octave.
+const MUSETTE: [f32; 5] = [0.0, 1.0, 0.0, 0.8, 0.8];
+const MASTER: [f32; 5] = [0.6, 1.0, 0.35, 0.0, 0.0];
+const BANDONEON: [f32; 5] = [0.0, 1.0, 0.5, 0.0, 0.0];
+/// How much of its turn a reed lets air through its slot.
+const SLOT: f32 = 0.3;
+
+/// Which way, and how far (-1 to 1), part `k` of the note at `hz` has gone out
+/// of tune in time: each its own way, always the same.
+fn astray(hz: f32, k: usize) -> f32 {
+    let x = (hz.round() * 12.9898 + k as f32 * 78.233).sin() * 437.585;
+    2.0 * (x - x.floor()) - 1.0
+}
+
+/// The squares of these levels, summed.
+fn power(levels: &[f32; 5]) -> f32 {
+    levels.iter().map(|l| l * l).sum()
+}
 
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Reeds {
-    reeds: [(f32, f32); 3],
-    phases: [f32; 3],
+    /// Its reeds' levels as made, and as they are now; and its slots.
+    made: [f32; 5],
+    now: [f32; 5],
+    slot: f32,
+    phases: [f32; 5],
+    /// How far each has gone out of tune.
+    astray: [f32; 5],
     hz: f32,
     env: f32,
     gate: bool,
@@ -1037,10 +1243,27 @@ pub(crate) struct Reeds {
 }
 
 impl Reeds {
-    pub(crate) fn new(reeds: [(f32, f32); 3]) -> Reeds {
+    /// The reeds it opens now, as loud together as those it was made with.
+    fn drawn(&self, turned: &Turned) -> [f32; 5] {
+        let t = turned;
+        let said = [t.sixteen, t.eight, t.four, t.musette, t.musette];
+        let mut all = self.made;
+        for (own, said) in all.iter_mut().zip(said) {
+            if said >= 0.0 {
+                *own = said;
+            }
+        }
+        let even = (power(&self.made) / power(&all).max(0.02)).sqrt();
+        all.map(|l| l * even)
+    }
+
+    pub(crate) fn new(made: [f32; 5]) -> Reeds {
         Reeds {
-            reeds,
-            phases: [0.0; 3],
+            made,
+            now: made,
+            slot: SLOT,
+            phases: [0.0; 5],
+            astray: [0.0; 5],
             hz: 220.0,
             env: 0.0,
             gate: false,
@@ -1060,8 +1283,14 @@ impl Engine for Reeds {
 
     fn start(&mut self, hz: f32, loud: f32, air: &mut Air) {
         self.hz = hz;
-        for p in &mut self.phases {
+        for (k, (p, gone)) in self.phases.iter_mut().zip(&mut self.astray).enumerate() {
             *p = 0.5 + 0.5 * air.white.sample();
+            *gone = astray(hz, k);
+        }
+        // (It opens the reeds that are drawn: none of them has to come.)
+        if self.env < 1e-3 {
+            self.now = self.drawn(&air.turned);
+            self.slot = SLOT * air.turned.slot;
         }
         self.gate = true;
         // The bellows' pressure: louder and brighter together.
@@ -1076,21 +1305,33 @@ impl Engine for Reeds {
     fn run(&mut self, air: &mut Air) -> f32 {
         self.env = if self.gate {
             // (A free reed takes a moment to speak.)
-            self.env + (1.0 - self.env) * air.per(0.03) * 3.0
+            let speaks = 0.03 * 5f32.powf(-air.turned.attack);
+            self.env + (1.0 - self.env) * air.per(speaks) * 3.0
         } else {
             self.env * air.fall(0.25)
         };
         let mut y = 0.0;
-        for (p, &(ratio, level)) in self.phases.iter_mut().zip(&self.reeds) {
-            if level == 0.0 {
+        let turned = air.turned;
+        let glide = 60.0 / air.rate;
+        let to = self.drawn(&turned);
+        self.slot += glide * (SLOT * turned.slot - self.slot);
+        let slot = self.slot.clamp(0.02, 0.5);
+        let old = 0.008 * turned.age.max(0.0);
+        let reeds = self.now.iter_mut().zip(to).zip(RANKS).zip(self.astray);
+        for (p, (((level, to), (ratio, off)), astray)) in self.phases.iter_mut().zip(reeds) {
+            *level += glide * (to - *level);
+            if *level < 1e-5 {
                 continue;
             }
+            let ratio = ratio * (1.0 + off * turned.spread + old * astray);
             let dt = (self.hz * air.bend * ratio / air.rate).min(0.45);
             turn(p, dt);
             // The air through the slot the reed swings in and out of:
             // a narrow pulse.
-            y += level * pulse(*p, dt, 0.3);
+            y += *level * pulse(*p, dt, slot);
         }
+        // (A narrow slot lets less through: given back.)
+        y *= (SLOT * (1.0 - SLOT) / (slot * (1.0 - slot))).sqrt();
         self.lp += (y - self.lp) * self.bright;
         self.lp * self.env * self.loud
     }
@@ -1377,7 +1618,7 @@ impl Engine for Aether {
         // (The volume hand: slow in, slow away.)
         let by = air.turned;
         self.env = if self.gate {
-            self.env + (self.level - self.env) * (air.per(0.08 * by.attack) * 3.0).min(1.0)
+            self.env + (self.level - self.env) * (air.per(0.08 * by.onset) * 3.0).min(1.0)
         } else {
             self.env * air.fall(0.45 * by.release)
         };
@@ -1493,7 +1734,7 @@ impl Engine for Mouth {
     fn run(&mut self, air: &mut Air) -> f32 {
         if self.gate {
             let by = air.turned;
-            self.env += (self.level - self.env) * (air.per(0.01 * by.attack) * 3.0).min(1.0);
+            self.env += (self.level - self.env) * (air.per(0.01 * by.onset) * 3.0).min(1.0);
             self.open += (1.0 - self.open) * (air.per(0.07 / by.quick) * 3.0).min(1.0);
         } else {
             self.env *= air.fall(0.3 * air.turned.release);

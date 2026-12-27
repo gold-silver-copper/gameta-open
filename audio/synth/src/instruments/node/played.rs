@@ -17,9 +17,8 @@
 //! **Ownership:** the shape's: a voice a note from the song's pool, or the
 //! one voice of a mono instrument (a new note takes it over, the rule).
 //!
-//! **Ports:** per note `PITCH` (semitones), `GAIN` (dB), `TIMBRE` (a tilt);
-//! the theremin's hands and tone and the talkbox's mouth and source, for the node
-//! ([`Hands::turns`] says which has which).
+//! **Ports:** per note `PITCH` (semitones), `GAIN` (dB), `TIMBRE` (a tilt); of
+//! the rest each row has what its instrument has ([`Played::turns`]).
 //!
 //! **Outputs:** one stereo pair.
 
@@ -203,13 +202,29 @@ crate::song::kind!(Hands {
         PITCH: Semitones = Held(-24.0, 24.0, 0.0) [Pitch],
         GAIN: Db = Held(-60.0, 12.0, 0.0) [Gain],
         TIMBRE: Ratio = Held(-1.0, 1.0, 0.0) [Timbre] as "bright",
+        HAMMER: Ratio = Block(0.25, 4.0, 1.0) [Timbre] as "hammer",
+        STRIKE: Ratio = Block(-1.0, 1.0, 0.0) [Timbre] as "strike",
+        KNOCK: Ratio = Block(0.0, 4.0, 1.0) [Timbre] as "knock",
+        RING: Ratio = Block(0.25, 3.0, 1.0) [Timbre] as "ring",
+        BLOOM: Ratio = Block(0.0, 2.5, 1.0) [Timbre] as "bloom": "how far the octave and the twelfth tuned into it come up after the stroke, times their own",
+        SPREAD: Ratio = Block(0.0, 4.0, 1.0) [Timbre] as "spread",
+        AGE: Ratio = Block(-1.0, 1.0, 0.0) [Timbre] as "age",
+        ATTACK: Ratio = Block(-1.0, 1.0, 0.0) [Timbre] as "attack",
+        SIXTEEN: Ratio = Block(-1.0, 1.0, -1.0) [Timbre] as "sixteen" own 0.0 "it is drawn as its maker has it": "what sounds an octave down: 0 in, 1 drawn",
+        EIGHT: Ratio = Block(-1.0, 1.0, -1.0) [Timbre] as "eight" own 0.0 "it is drawn as its maker has it": "what sounds at the written pitch: 0 in, 1 drawn",
+        FOUR: Ratio = Block(-1.0, 1.0, -1.0) [Timbre] as "four" own 0.0 "it is drawn as its maker has it": "what sounds an octave up: 0 in, 1 drawn",
+        MUSETTE: Ratio = Block(-1.0, 1.0, -1.0) [Timbre] as "musette" own 0.0 "they are drawn as its maker has them": "two reeds more, tuned a little either side: 0 in, 1 drawn",
+        SLOT: Ratio = Block(0.2, 1.6, 1.0) [Timbre] as "slot": "how wide the slot is that a reed swings in, times its own: narrow is thin and sharp",
+        CHAMBER: Ratio = Block(-1.0, 1.0, 0.0) [Timbre] as "chamber": "the chamber its reeds speak into: -1 open and bright, 0 its own, 1 shut and dark",
+        UNSTEADY: Ratio = Block(0.0, 6.0, 1.0) [Timbre] as "unsteady",
+        TREMOLO: Ratio = Block(0.0, 1.0, 0.0) [Timbre] as "tremolo",
+        TREMOLO_SPEED: Ratio = Block(0.1, 4.0, 1.0) [Timbre] as "tremolo-speed",
         VIBRATO: Ratio = Block(0.0, 4.0, 1.0) [Vibrato] as "vibrato",
         VIBRATO_SPEED: Ratio = Block(0.25, 3.0, 1.0) [Vibrato] as "vibrato-speed",
         HAND: Ratio = Block(0.1, 8.0, 1.0) [Pitch]
             as "glide": "how slow the hand is on its way to the next note, times its own",
         REEDY: Ratio = Block(0.0, 8.0, 1.0) [Timbre]
             as "reedy": "how much it has over its one pure tone, times its own: 0 nothing",
-        TREMOLO: Ratio = Block(0.0, 1.0, 0.0) [Timbre] as "tremolo",
         SIZE: Ratio = Block(-1.0, 1.0, 0.0) [Timbre]
             as "mouth-size": "how big the mouth is that says it: -1 large and dark, 0 its own, 1 small",
         QUICK: Ratio = Block(0.1, 6.0, 1.0) [Timbre]
@@ -219,7 +234,6 @@ crate::song::kind!(Hands {
             as "says": "what it says: 0 one after another, 1 ah, 2 eh, 3 oh, 4 ee, 5 ae",
         CORE: Ratio = Block(0.0, 3.0, 0.0) [Timbre]
             as "core": "what it is made of: 0 its own, 1 saws, 2 hollow squares, 3 sines",
-        ONSET: Ratio = Block(-1.0, 1.0, 0.0) [Attack] as "attack",
         RELEASE: Ratio = Block(0.25, 8.0, 1.0) [Decay] as "release",
     },
     shape: |_| Shape {
@@ -246,18 +260,6 @@ impl Family for Hands {
         self.played.mono()
     }
 
-    /// (The theremin and the talkbox are turned by more than their top.)
-    fn turns(&self, word: &str) -> bool {
-        match word {
-            "" | "bright" => true,
-            "attack" | "release" => matches!(self.played, Played::Theremin | Played::Talkbox),
-            "vibrato" | "vibrato-speed" | "glide" | "reedy" | "tremolo" => {
-                self.played == Played::Theremin
-            }
-            _ => self.played == Played::Talkbox,
-        }
-    }
-
     /// A struck instrument's string (bar, note area) is its pitch.
     fn string(&self, hit: &Tone) -> Option<i32> {
         self.played
@@ -271,6 +273,10 @@ impl Family for Hands {
 
     fn legato(&self, hit: &Tone) -> bool {
         hit.legato
+    }
+
+    fn turns(&self, word: &str) -> bool {
+        self.played.turns(word)
     }
 
     fn hits(&self, pitch: f32) -> Vec<(&'static str, Tone)> {
@@ -291,7 +297,9 @@ impl Family for Hands {
 pub struct Shelled(Body);
 
 impl Room for Shelled {
-    fn set(&mut self, _settings: &[f32]) {}
+    fn set(&mut self, settings: &[f32]) {
+        self.0.set(&turned(settings));
+    }
 
     fn run(&mut self, x: [f32; 2]) -> [f32; 2] {
         let (l, r) = self.0.run(0.5 * (x[0] + x[1]));
@@ -347,8 +355,94 @@ impl HandsPlayer {
     }
 }
 
+/// The node's values, in the order of its ports.
+fn turned(settings: &[f32]) -> Turned {
+    let Some((all, rest)) = settings.split_first_chunk::<17>() else {
+        return Turned::PLAIN;
+    };
+    let [
+        hammer,
+        strike,
+        knock,
+        ring,
+        bloom,
+        spread,
+        age,
+        attack,
+        sixteen,
+        eight,
+        four,
+        musette,
+        slot,
+        chamber,
+        unsteady,
+        tremolo,
+        tremolo_speed,
+    ] = *all;
+    let Some(rest) = rest.first_chunk::<10>() else {
+        return Turned::PLAIN;
+    };
+    let [
+        vibrato,
+        vibrato_speed,
+        hand,
+        reedy,
+        size,
+        quick,
+        bite,
+        says,
+        core,
+        release,
+    ] = *rest;
+    let (says, core) = (says.round() as u8, core.round() as u8);
+    // (What a vowel makes it louder by, measured; a large mouth and a sine too.)
+    let louder = match says {
+        1 => 2.5,
+        2 => 1.0,
+        3 => -2.5,
+        4 | 5 => 3.0,
+        _ => 0.0,
+    };
+    Turned {
+        hammer,
+        strike,
+        knock,
+        ring,
+        bloom,
+        spread,
+        age,
+        attack,
+        sixteen,
+        eight,
+        four,
+        musette,
+        slot,
+        chamber,
+        unsteady,
+        tremolo,
+        tremolo_speed,
+        vibrato,
+        vibrato_speed,
+        hand,
+        reedy,
+        mouth: (0.5 * size).exp2(),
+        sharp: (1.2 * bite).exp2(),
+        quick,
+        says: usize::from(says),
+        core,
+        level: super::gain(louder + 2.0 * size - if core >= 3 { 8.0 } else { 0.0 }),
+        // (Softly: eight times as slow. Hard: an eighth.)
+        onset: (-3.0 * attack).exp2(),
+        release,
+    }
+}
+
 impl Player for HandsPlayer {
     type Hit = Tone;
+
+    fn set(&mut self, settings: &[f32]) {
+        self.air.turned = turned(settings);
+    }
 
     fn start(&mut self, hit: &Tone, vel: f32, _span: u64, elapsed: u64) {
         let (hz, loud) = self.hz_loud(hit, vel);
@@ -376,53 +470,6 @@ impl Player for HandsPlayer {
             self.air.bend = 2f32.powf(p / 12.0);
         }
         self.tilt.set(timbre);
-    }
-
-    fn set(&mut self, settings: &[f32]) {
-        let own = [1.0, 1.0, 1.0, 1.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0];
-        let mut said = own;
-        for (s, x) in said.iter_mut().zip(settings) {
-            *s = if x.is_finite() { *x } else { *s };
-        }
-        let [
-            vibrato,
-            vibrato_speed,
-            hand,
-            reedy,
-            tremolo,
-            size,
-            quick,
-            bite,
-            says,
-            core,
-            onset,
-            release,
-        ] = said;
-        self.air.turned = Turned {
-            vibrato,
-            vibrato_speed,
-            hand,
-            reedy,
-            tremolo,
-            mouth: (0.5 * size).exp2(),
-            sharp: (1.2 * bite).exp2(),
-            quick,
-            says: says.round() as usize,
-            core: core.round() as u8,
-            level: super::gain(
-                match says.round() as u8 {
-                    1 => 2.5,
-                    2 => 1.0,
-                    3 => -2.5,
-                    4 | 5 => 3.0,
-                    _ => 0.0,
-                } + 2.0 * size
-                    - if core.round() >= 3.0 { 8.0 } else { 0.0 },
-            ),
-            // (Softly: eight times as slow. Hard: an eighth.)
-            attack: (-3.0 * onset).exp2(),
-            release,
-        };
     }
 
     fn run(&mut self) -> [f32; 2] {
