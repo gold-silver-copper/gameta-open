@@ -1224,7 +1224,7 @@ impl View {
         // is seldom anybody.)
         let edge = ahead + 1.2 / bar_secs;
         let turns = (page.phrases.iter().flat_map(|p| &p.versions))
-            .any(|v| self.bar < v.from && v.from <= edge);
+            .any(|v| self.bar < v.from && v.anim_start <= edge);
         let scene_stays = !turns && focus.map(|f| f.0) == self.focus(edge).map(|f| f.0);
         let worth_it = |top: usize| {
             let far = top.abs_diff(aim) as f32 / height.max(1) as f32;

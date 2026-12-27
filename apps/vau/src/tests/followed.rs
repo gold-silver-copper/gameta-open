@@ -318,13 +318,13 @@ fn light_glides_with_its_letters() {
 /// Scratch.
 #[test]
 fn scratch_turns_back() {
-    for n in [58_007, 58_015] {
-        let page = Arc::new(page_of("breakcore", n));
+    for (g, n) in [("breakcore", 58_007), ("breakcore", 58_005), ("breakcore", 58_021), ("dubstep", 58_018), ("dubstep", 58_009)] {
+        let page = Arc::new(page_of(g, n));
         println!("TURN SONG {n} bars {} secs {:.1}", page.bars, page.seconds());
         crate::view::TRACE.with(|t| t.set(true));
         let s = listen(&page, page.clone(), false, |bar| bar);
         crate::view::TRACE.with(|t| t.set(false));
-        println!("TURN BACK {n} at {:?} moves {}", s.nervous, s.moves);
+        println!("TURN BACK {n} at {:?} moves {} unseen {:?}", s.nervous, s.moves, s.longest);
     }
     panic!("to be read");
 }
@@ -352,7 +352,7 @@ fn scratch_five_of_a_style() {
                     for unfolded in [false, true] {
                         let s = listen(&page, page.clone(), unfolded, |bar| bar);
                         let bad = s.longest.0 > UNSEEN + 1e-6 || !s.nervous.is_empty();
-                        println!("FIVE {} {genre} {style} {n} unfolded {unfolded} unseen {:.2} back {:.1?}", if bad { "BAD" } else { "ok" }, s.longest.0, s.nervous);
+                        println!("FIVE {} {genre} {style} {n} unfolded {unfolded} unseen {:.2} to {:.1} back {:.1?} missed {:.2} moves {}", if bad { "BAD" } else { "ok" }, s.longest.0, s.longest.1, s.nervous, s.missed, s.moves);
                     }
                 }
             });
