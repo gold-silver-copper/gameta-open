@@ -403,7 +403,7 @@ pub enum Press {
 }
 
 /// A pipe, as it is voiced for the note it has been given.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, Default)]
 struct Voiced {
     stopped: bool,
     hz: f32,
@@ -503,32 +503,7 @@ impl Pipe {
         Pipe {
             tube: Ring::new(len),
             jet: Ring::new(len),
-            voiced: Voiced {
-                stopped: false,
-                hz: 440.0,
-                round: 16.0,
-                walls: 1.0,
-                kept: 0.9,
-                top: 1.0,
-                lips: 1.0,
-                sums: 0.1,
-                cross: 4.0,
-                near: 1.0,
-                aimed: 0.0,
-                rests: 0.0,
-                noise: 0.0,
-                cut: 1.0,
-                speaks: 1.0,
-                settles: 1.0,
-                forms: 1.0,
-                reed: false,
-                stub: 1,
-                tongue: 0.1,
-                dies: 0.1,
-                draws: 0.0,
-                level: 0.0,
-                far: 1.0,
-            },
+            voiced: Voiced::default(),
             wall: 0.0,
             far: 0.0,
             lip: 0.0,
@@ -746,17 +721,22 @@ impl Pipe {
         self.hold > 0 || self.follow > 1e-4 || self.valve > 1e-3
     }
 
+    /// Nothing moves in it, and its ear has heard nothing.
+    fn still(&mut self) {
+        self.tube.clear();
+        self.jet.clear();
+        (self.wall, self.far, self.lip, self.lean, self.follow) = (0.0, 0.0, 0.0, 0.0, 0.0);
+        (self.swing, self.swung, self.steady, self.edge) = (0.0, 0.0, 0.0, 0.0);
+        (self.off, self.moves, self.wire, self.valve) = (1.0, 0.0, 0.0, 0.0);
+        (self.last, self.since) = (0.0, 0.0);
+        (self.tilt_lp, self.heard) = (0.0, 0.0);
+    }
+
     /// Its stop is in: silent, its key counted on.
     fn sleeps(&mut self) {
         if !self.asleep {
             self.asleep = true;
-            self.tube.clear();
-            self.jet.clear();
-            (self.wall, self.far, self.lip, self.lean, self.follow) = (0.0, 0.0, 0.0, 0.0, 0.0);
-            (self.swing, self.swung, self.steady, self.edge) = (0.0, 0.0, 0.0, 0.0);
-            (self.off, self.moves, self.wire, self.valve) = (1.0, 0.0, 0.0, 0.0);
-            (self.last, self.since) = (0.0, 0.0);
-            (self.tilt_lp, self.heard) = (0.0, 0.0);
+            self.still();
         }
         self.hold = self.hold.saturating_sub(1);
     }
@@ -1322,46 +1302,26 @@ impl Organ {
             let Some(p) = pipe else {
                 return;
             };
-            if same(p) && p.sounds() {
-                // The key again while its pipe sounds. Still down (a
-                // note over a note): it stays down until the last note
-                // on it ends, and nothing is heard of the second
-                // press. Up already: the wind comes on again, and the
-                // pipe speaks.
-                p.hold = if owner.is_some() {
-                    hold
-                } else {
-                    p.hold.max(hold)
-                };
-                p.age = clock;
-                p.owner = owner;
-                p.gain = pipe_gain;
-                p.push = pipe_push;
-                p.timbre = pipe_timbre;
-                p.tremulant = tremulant;
+            // The key again while its pipe sounds. Still down (a note over a
+            // note): it stays down until the last note on it ends, and
+            // nothing is heard of the second press. Up already: the wind
+            // comes on again, and the pipe speaks.
+            let again = same(p) && p.sounds();
+            p.hold = match owner {
+                None if again => p.hold.max(hold),
+                _ => hold,
+            };
+            (p.age, p.owner, p.tremulant) = (clock, owner, tremulant);
+            (p.gain, p.push, p.timbre) = (pipe_gain, pipe_push, pipe_timbre);
+            if again {
                 continue;
             }
-            p.tube.clear();
-            p.jet.clear();
-            (p.wall, p.far, p.lip, p.lean, p.follow, p.valve) = (0.0, 0.0, 0.0, 0.0, 0.0, 0.0);
-            (p.swing, p.swung, p.steady, p.edge) = (0.0, 0.0, 0.0, 0.0);
-            (p.off, p.moves, p.wire) = (1.0, 0.0, 0.0);
-            (p.last, p.since) = (0.0, 0.0);
-            p.tunes = TUNES;
-            p.forming = 1.0;
+            p.still();
+            (p.tunes, p.forming, p.asleep) = (TUNES, 1.0, false);
             p.noise = White::new(seed);
             p.ear = Biquad::bandpass(rate, voiced.hz, 4.0);
             p.voiced = voiced;
             (p.key, p.stop) = (key, k);
-            p.hold = hold;
-            p.age = clock;
-            p.owner = owner;
-            p.gain = pipe_gain;
-            p.push = pipe_push;
-            p.timbre = pipe_timbre;
-            (p.tilt_lp, p.heard) = (0.0, 0.0);
-            p.tremulant = tremulant;
-            p.asleep = false;
             if age > 0 {
                 // (Entered late: the pallet is open and the pipe speaks.)
                 p.valve = 1.0;

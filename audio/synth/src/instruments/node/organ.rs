@@ -23,6 +23,7 @@
 
 use super::Listed;
 use super::whole::{Instrument, On, Whole, shade};
+use crate::instruments::Kind as Role;
 use crate::song::{Class, Db, Occurrence, Port, Ratio, Run, Semitones, Shape};
 use dsp::{Loft, Press, Registration};
 
@@ -34,8 +35,6 @@ pub struct OrganPreset {
     pub says: &'static str,
     pub registration: Registration,
 }
-
-use crate::instruments::{Family as Group, Kind as Role};
 
 pub const ORGAN: OrganPreset = OrganPreset {
     name: "organ",
@@ -55,18 +54,6 @@ pub const ORGAN_PEDAL: OrganPreset = OrganPreset {
     says: "foot keys: deep 16' pipes and a low reed under them",
     registration: Registration::PEDAL,
 };
-
-pub const PRESETS: &[OrganPreset] = &[ORGAN, ORGAN_PADS, ORGAN_PEDAL];
-
-impl OrganPreset {
-    pub fn named(name: &str) -> Option<&'static OrganPreset> {
-        PRESETS.iter().find(|p| p.name == name)
-    }
-
-    pub fn family(&self) -> Group {
-        Group::Pipes
-    }
-}
 
 /// A key of an organ: a pitch (MIDI) and how it is pressed.
 #[derive(Clone, Copy, Debug, PartialEq)]
