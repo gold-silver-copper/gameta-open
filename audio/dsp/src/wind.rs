@@ -157,6 +157,9 @@ pub struct Habits {
     pub wanders: f32,
     /// How far under a tongued note its player comes to it from (semitones).
     pub scoop: f32,
+    /// How much more of a jet's noise a tongued note begins with, times what it
+    /// has: the chiff.
+    pub chiff: f32,
 }
 
 impl Habits {
@@ -169,6 +172,7 @@ impl Habits {
         air: 0.0,
         wanders: 0.4,
         scoop: 0.15,
+        chiff: 0.0,
     };
 }
 
@@ -275,6 +279,7 @@ impl Patch {
             wanders: 0.7,
             // (Hardly any: longer by a hair as it starts, its reed may squeak.)
             scoop: 0.03,
+            chiff: 0.0,
         },
         gain: 1.13,
     };
@@ -417,6 +422,7 @@ impl Patch {
         habits: Habits {
             wanders: 1.6,
             scoop: 0.9,
+            chiff: 0.5,
             ..Habits::PLAIN
         },
         gain: 0.07,
@@ -524,6 +530,8 @@ crate::restored! {
         gape: f32,
         /// How far under its note it still is (a share of the pitch).
         under: f32,
+        /// What is left of its chiff.
+        chiff: f32,
         /// The breath beside the note.
         rush: Biquad,
         hush: f32,
@@ -578,6 +586,7 @@ impl Player {
             p: 0.0,
             gape: 0.4,
             under: 0.0,
+            chiff: 0.0,
             rush: Biquad::bandpass(rate, RUSH.0, RUSH.1),
             hush: 0.0,
             soft: [0.0; 2],
@@ -594,6 +603,7 @@ impl Player {
         let rock = 1.0 + self.blower.rocked(&shop.lungs, turns.rock);
         let breath = self.mouth * rock;
         self.under -= self.under * shop.nods;
+        self.chiff -= self.chiff * shop.nods;
         let tube = self.tube;
         // The wave coming back up to the mouth, less what the walls took.
         let off = shop.lungs.expression.set + shop.lungs.expression.ratio - 1.0;
@@ -671,7 +681,9 @@ impl Player {
                 let [once, soft] = &mut self.soft;
                 *once += shop.soft * (hiss - *once);
                 *soft += shop.soft * (*once - *soft);
-                let aside = near + (next - near) * part + noise * breath * *soft;
+                // (More of the breath, and a little of it as it is made.)
+                let rough = *soft * (1.0 + self.chiff) + 0.12 * self.chiff * hiss;
+                let aside = near + (next - near) * part + noise * breath * rough;
                 // Into the tube or past it, no further than it is wide.
                 // (The player holds the lips so near the edge that the
                 // softest breath throws the jet `thrown` times as far
@@ -1070,6 +1082,7 @@ impl Wind {
         }
         let under = patch.habits.scoop * shop.turns.scoop * (1.0 + 0.3 * j1);
         p.under = 1.0 - 2f32.powf(-under / 12.0);
+        p.chiff = patch.habits.chiff;
         p.vib.depth = 0.0;
         // A note tongued on a mouth still blowing: the tongue shuts the
         // breath off first, for a hundredth of a second.
