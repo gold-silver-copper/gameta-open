@@ -336,7 +336,10 @@ fn what_turns_and_rings_goes_from_end_to_end() {
         }
         assert_finite(&x);
         let (early, late) = (span_level(&x, 0.3, 0.8), span_level(&x, 1.4, 1.9));
-        assert!((early - late).abs() < 9.0, "{which}: {early} then {late} dB");
+        assert!(
+            (early - late).abs() < 9.0,
+            "{which}: {early} then {late} dB"
+        );
     }
 }
 
