@@ -733,18 +733,22 @@ impl Size {
     /// The family, smallest first.
     pub const ALL: [Size; 4] = [Size::VIOLIN, Size::VIOLA, Size::CELLO, Size::BASS];
 
-    /// The same strings and hands on a box `by` octaves larger: its modes, and
-    /// the bridge's, lie that much lower.
-    pub fn larger(&self, by: f32) -> Size {
+    /// The same strings and hands on another body, each in octaves: a `larger`
+    /// box (its modes, and the bridge's, lie that much lower), a `harder` bridge
+    /// (its resonance higher) and wood that `rings` longer.
+    pub fn built(&self, [larger, harder, rings]: [f32; 3]) -> Size {
         let mut size = *self;
-        let lower = 2f64.powf(-f64::from(by));
+        let [lower, harder, rings] = [-larger, harder, rings].map(|by| 2f64.powf(f64::from(by)));
         let b = &mut size.body;
         for mode in &mut b.signature {
             mode.0 *= lower;
+            mode.1 *= rings;
         }
         for hz in [&mut b.from, &mut b.apart, &mut b.many, &mut b.bridge, &mut b.large, &mut b.lobed] {
             *hz *= lower;
         }
+        b.bridge *= harder;
+        b.sharp = (b.sharp.0 * rings, b.sharp.1 * rings);
         size
     }
 

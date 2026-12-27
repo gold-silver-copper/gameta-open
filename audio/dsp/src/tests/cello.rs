@@ -1008,12 +1008,32 @@ fn old_strings_and_a_larger_box_are_darker_and_in_tune() {
         };
         let [plain, _] = play(Turns::default());
         let [new, dead] = play(Turns { age: vec![(0.0, -1.0), (1.0, -1.0), (2.2, 1.0)], ..Turns::default() });
-        let [small, _] = play(Turns { larger: -0.5, ..Turns::default() });
-        let [large, _] = play(Turns { larger: 0.5, ..Turns::default() });
+        let [small, _] = play(Turns { body: [-0.5, 0.0, 0.0], ..Turns::default() });
+        let [large, _] = play(Turns { body: [0.5, 0.0, 0.0], ..Turns::default() });
         let said = format!("{}: plain {plain:.1?} new {new:.1?} dead {dead:.1?} small {small:.1?} large {large:.1?}", size.name);
         println!("{said}");
         assert!([new, dead, small, large].iter().all(|x| (x.0 - plain.0).abs() < 12.0), "{said}");
         assert!(new.1 > dead.1 + 3.0 && small.1 > large.1 + 2.0, "{said}");
+    }
+}
+
+/// Another body under the same hands is as loud over an octave and a half as
+/// the size's own, within 2 dB, on every size: a larger box or a smaller, a
+/// bridge harder or softer, wood that rings or is dry.
+#[test]
+fn another_body_is_as_loud() {
+    for size in &Size::ALL {
+        let asks: Vec<Ask> = (0..20).map(|k| Ask::new(0.1 + 0.3 * f64::from(k), 0.28, size.midi(1) + k as f32)).collect();
+        let level = |body: [f32; 3]| {
+            let mut player = Cellist::planned(size, R, 1, &asks, size.ear, &Turns { body, ..Turns::default() });
+            let heard: Vec<f32> = (0..(6.1 * R) as usize).map(|_| player.run()[0]).collect();
+            20.0 * rms(&heard).log10()
+        };
+        let own = level([0.0; 3]);
+        let bodies = [[-0.5, 0.0, 0.0], [-0.2, 0.0, 0.0], [0.2, 0.0, 0.0], [0.5, 0.0, 0.0], [0.0, -1.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, -1.3], [0.0, 0.0, 1.3]];
+        let off = bodies.map(|b| level(b) - own);
+        println!("{}: {off:.1?} dB", size.name);
+        assert!(off.iter().all(|d| d.abs() < 2.0), "{}: {off:.1?} dB", size.name);
     }
 }
 
@@ -1069,6 +1089,11 @@ fn a_player_put_back_plays_the_piece_as_at_first() {
         place: line(-0.5, 0.5),
         vibrato: line(0.0, 3.0),
         mute: line(0.0, 1.0),
+        rock: line(0.6, 1.5),
+        unsteady: line(0.0, 3.0),
+        attack: line(-1.0, 1.0),
+        age: line(-1.0, 1.0),
+        body: [0.3, -0.5, 0.5],
     };
     // (Stopped notes, the first too: an open string has no finger to rock.)
     let asks = [(0.02, 52.0), (0.3, 54.0), (0.6, 59.0)].map(|(at, pitch)| Ask {

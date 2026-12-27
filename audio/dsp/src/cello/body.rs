@@ -412,6 +412,35 @@ impl Body {
         (re * re + im * im).sqrt() as f32
     }
 
+    /// How much is heard of it (a power) when each string in turn, of these
+    /// pitches (Hz), lets go of it once: what is in every note, as much of it
+    /// as in a bowed one.
+    pub fn loud(&self, rate: f32, strings: [f32; STRINGS]) -> f64 {
+        let mut body = self.clone();
+        let mut power = 0.0;
+        for (s, hz) in strings.into_iter().enumerate() {
+            body.still();
+            let falls = (-std::f32::consts::TAU * hz / rate).exp();
+            let mut pull = 1.0f32;
+            for _ in 0..(0.2 * rate) as usize {
+                let (_, heard) = body.run(std::array::from_fn(|k| if k == s { pull } else { 0.0 }));
+                power += heard.iter().map(|x| f64::from(*x).powi(2)).sum::<f64>();
+                pull *= falls;
+            }
+        }
+        power
+    }
+
+    /// It moves `by` times as much air.
+    pub fn louder(&mut self, by: f64) {
+        for g in &mut self.groups {
+            (g.air0, g.air1) = (g.air0.map(|x| x * by), g.air1.map(|x| x * by));
+        }
+        for g in &mut self.upper {
+            (g.air0, g.air1) = (g.air0.map(|x| x * by as f32), g.air1.map(|x| x * by as f32));
+        }
+    }
+
     /// Whether anything of it still moves.
     pub fn sounds(&self) -> bool {
         self.follow > 1e-10

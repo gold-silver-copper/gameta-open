@@ -180,6 +180,8 @@ crate::song::kind!(CellistPart {
         "attack": Ratio = (-1.0, 1.0, 0.0),
         "age": Ratio = (-1.0, 1.0, 0.0): "the strings: -1 new and bright, 1 old and dull",
         "box": Ratio = (-0.5, 0.5, 0.0): "the body: -0.5 half an octave smaller, 0.5 as much larger and darker",
+        "bridge": Ratio = (-1.0, 1.0, 0.0): "-1 soft and veiled, 1 hard and bright",
+        "wood": Ratio = (-1.3, 1.3, 0.0): "-1.3 dry, 1.3 ringing long",
         "slide": Seconds = (0.0, 2.0, 0.0),
         "string": Ratio = (-1.0, 3.0, -1.0) own 0.0 "the player chooses":
             "the string a note is fingered on, 0 the lowest",

@@ -176,6 +176,16 @@ impl Cello {
         (self.stop(string, hz) / open.max(1.0)).clamp(0.0, 1.0)
     }
 
+    /// Its body as loud as `other`'s: where the modes of a body fall is worth up
+    /// to 6 dB.
+    pub fn as_loud_as(&mut self, other: &Cello) {
+        let strings = std::array::from_fn(|s| crate::hz(self.size.midi(s)));
+        let [own, wanted] = [&self.body, &other.body].map(|b| b.loud(self.rate, strings));
+        if own > 0.0 {
+            self.body.louder((wanted / own).sqrt());
+        }
+    }
+
     /// The strings as old as `age` says: -1 new, 0 as they were made, 1 dead.
     /// An old string loses its top sooner, and its pitch is kept.
     pub fn age(&mut self, age: f32) {

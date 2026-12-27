@@ -96,9 +96,8 @@ pub struct Turns {
     pub attack: Vec<(f64, f32)>,
     /// How old the strings are: -1 new, 1 dead ([`Cello::age`]).
     pub age: Vec<(f64, f32)>,
-    /// How much larger the box is than the size's own (octaves its modes lie
-    /// lower), the same all through.
-    pub larger: f32,
+    /// The body against the size's own ([`Size::built`]), the same all through.
+    pub body: [f32; 3],
 }
 
 /// Where a line is at `t`; `own` if there is none.
@@ -619,10 +618,13 @@ impl Cellist {
         ear: &Ear,
         turns: &Turns,
     ) -> Cellist {
-        let size = &size.larger(turns.larger);
+        let (own, size) = (size, &size.built(turns.body));
         let how = size.player;
         let open: [f32; STRINGS] = std::array::from_fn(|s| size.midi(s));
         let mut cello = Cello::of(size, rate, seed);
+        if turns.body != [0.0; 3] {
+            cello.as_loud_as(&Cello::of(own, rate, seed));
+        }
         for s in 0..STRINGS {
             cello.retune(s, -ear.at(s, 0.0));
         }
