@@ -416,6 +416,10 @@ impl Listed for Cello {
         self.preset.range()
     }
 
+    fn lasts(&self) -> bool {
+        true
+    }
+
     fn mono(&self) -> bool {
         true
     }

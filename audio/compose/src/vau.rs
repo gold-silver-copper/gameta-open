@@ -16,6 +16,7 @@
 mod beats;
 mod books;
 mod breathe;
+mod chairs;
 mod chance;
 pub mod eval;
 pub mod facts;

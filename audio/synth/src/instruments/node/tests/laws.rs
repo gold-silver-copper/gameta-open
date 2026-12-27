@@ -743,6 +743,108 @@ fn rows_laws<F: Listed>(rows: impl IntoIterator<Item = (F, String)>) {
     }
 }
 
+/// What a note of five seconds loses from its first second to its last (dB), and
+/// whether its row says it lasts: under 12 dB it does.
+fn loses<F: Listed>(rows: impl IntoIterator<Item = (F, &'static str)>, wrong: &mut Vec<String>) {
+    for (row, name) in rows {
+        let (lo, hi) = row.range();
+        let hit = (row.hits(48.0f32.clamp(lo, hi)).first())
+            .map(|h| h.1)
+            .unwrap();
+        let says = row.lasts();
+        let song = solo(row, |s, n| s.note(n, note(1, 0, 5 * SECOND as i64, hit)));
+        let x = play(&song, 5 * SECOND);
+        let (first, last) = (side(&x, 0, SECOND), side(&x, 4 * SECOND, 5 * SECOND));
+        let lost = 20.0 * (rms(&first).max(1e-9) / rms(&last).max(1e-9)).log10();
+        println!("{name}: {lost:.1} dB, says {says}");
+        if (lost < 12.0) != says {
+            wrong.push(format!(
+                "{name}: loses {lost:.1} dB, and says lasts: {says}"
+            ));
+        }
+    }
+}
+
+/// Every row that plays pitches says truly whether its note lasts.
+#[test]
+fn a_note_lasts_where_its_row_says_so() {
+    use crate::instruments::node::*;
+    let w = &mut Vec::new();
+    loses(
+        synth::FM_PRESETS.iter().map(|p| (FmSynth::new(*p), p.name)),
+        w,
+    );
+    loses(
+        synth::WAVE_PRESETS
+            .iter()
+            .map(|p| (WaveSynth::new(*p), p.name)),
+        w,
+    );
+    loses(
+        synth::ACID_PRESETS
+            .iter()
+            .map(|p| (AcidSynth::new(*p), p.name)),
+        w,
+    );
+    loses(band::PRESETS.iter().map(|p| (Band::new(*p), p.name)), w);
+    loses(
+        band::SUPERSAWS.iter().map(|p| (Supersaws::new(*p), p.name)),
+        w,
+    );
+    loses(eight::PRESETS.iter().map(|p| (Eights::new(*p), p.name)), w);
+    loses(cello::PRESETS.iter().map(|p| (Cello::new(*p), p.name)), w);
+    loses(
+        blown::BRASS_PRESETS
+            .iter()
+            .map(|p| (Brass::new(*p), p.name)),
+        w,
+    );
+    loses(
+        blown::WOOD_PRESETS
+            .iter()
+            .map(|p| (Woodwind::new(*p), p.name)),
+        w,
+    );
+    loses([(Pipes::new(), "organ")], w);
+    loses([(PipePads::new(), "organ pads")], w);
+    loses([(PipePedal::new(), "organ pedal")], w);
+    loses(sung::PRESETS.iter().map(|p| (Choirs::new(*p), p.name)), w);
+    loses(chip::PRESETS.iter().map(|p| (Chip::new(*p), p.name)), w);
+    loses(
+        struck::LUTE_PRESETS
+            .iter()
+            .map(|p| (Lutes::new(*p), p.name)),
+        w,
+    );
+    loses(
+        struck::STRUCK_PRESETS
+            .iter()
+            .map(|p| (Bars::new(*p), p.name)),
+        w,
+    );
+    loses(tines::PRESETS.iter().map(|p| (Tines::new(*p), p.name)), w);
+    loses(played::HANDS.iter().map(|p| (Hands::new(*p), p.name())), w);
+    loses(
+        modelled::PITCHED
+            .iter()
+            .map(|m| (Modelled::new(*m), modelled::name_of(*m))),
+        w,
+    );
+    loses([(Tonewheels::new(), "tonewheels")], w);
+    loses([(Grand::new(), "grand piano")], w);
+    loses([(Clavinet::new(), "clavinet")], w);
+    loses([(Harpsichord::new(), "harpsichord")], w);
+    loses(
+        guitar::PRESETS
+            .iter()
+            .map(|p| (Guitar::with(p.patch), p.name)),
+        w,
+    );
+    loses(pad::PRESETS.iter().map(|p| (Pad::of(*p), p.name)), w);
+    loses(wobble::PRESETS.iter().map(|p| (Wobble::new(*p), p.name)), w);
+    assert!(w.is_empty(), "{w:#?}");
+}
+
 // ---- The families --------------------------------------------------------
 
 #[test]
