@@ -21,7 +21,9 @@
 //!
 //! **Ports:** per note `PITCH` (semitones the centre is moved), `GAIN` (dB),
 //! `RESONANCE` (-1 a wide band .. 1 a narrow ringing one) and `WIDTH` (0
-//! mono .. 2 twice the preset's): each read every frame while the note is
+//! mono .. 2 twice the preset's), `COLOUR` (its band an octave and a half
+//! lower .. higher), `CLIMB` (early .. late) and `FLUTTER`: each read every
+//! frame while the note is
 //! held (its value at the `Off` kept through the fade), so a source bound to
 //! them moves every riser.
 //!
@@ -29,9 +31,10 @@
 //! is low the two sides are one.
 
 use super::gabber::noise;
+use super::sounds::Draw;
 use super::voices::{Family, Player};
-use dsp::{Part, Svf, SvfMode};
 use crate::song::{Class, Db, Ratio, Semitones, Shape};
+use dsp::{Part, Svf, SvfMode};
 
 /// A riser's sound: what goes through the band, the band's Q, its stereo
 /// width (0..1) and how often it rises and falls (a second; 0: once, the
@@ -156,6 +159,56 @@ impl Riser {
     }
 }
 
+/// What is drawn of the noise that is hired ([`super::sounds`]).
+pub const SOUNDS: super::sounds::Sounds = &[(
+    "noise",
+    &[
+        Draw::Of(&[
+            (
+                "a wide wash",
+                &[
+                    ("bite", -1.0, -0.6),
+                    ("width", 1.2, 1.4),
+                    ("bright", -0.2, 0.4),
+                ],
+            ),
+            (
+                "a dark wind",
+                &[
+                    ("bite", -0.5, 0.0),
+                    ("width", 0.6, 1.2),
+                    ("bright", -1.0, -0.6),
+                ],
+            ),
+            (
+                "a whistle",
+                &[
+                    ("bite", 0.7, 1.0),
+                    ("width", 0.2, 0.7),
+                    ("bright", -0.6, -0.1),
+                ],
+            ),
+            (
+                "a fluttering one",
+                &[
+                    ("flutter", 0.5, 0.9),
+                    ("bite", -0.4, 0.3),
+                    ("bright", -0.5, 0.2),
+                ],
+            ),
+            (
+                "one in the middle",
+                &[
+                    ("width", 0.0, 0.2),
+                    ("bite", 0.0, 0.6),
+                    ("bright", -0.3, 0.3),
+                ],
+            ),
+        ]),
+        Draw::Word("climb", -0.7, 0.8),
+    ],
+)];
+
 /// Seconds a riser comes in over, and fades out over after its `Off`.
 const EDGE: f64 = 0.01;
 const RELEASE: f64 = 0.03;
@@ -171,8 +224,15 @@ crate::song::kind!(Riser {
     ports: {
         PITCH: Semitones = Held(-36.0, 36.0, 0.0) [Pitch],
         GAIN: Db = Held(-60.0, 12.0, 0.0) [Gain],
-        RESONANCE: Ratio = Held(-1.0, 1.0, 0.0) [Timbre],
-        WIDTH: Ratio = Held(0.0, 2.0, 1.0),
+        RESONANCE: Ratio = Held(-1.0, 1.0, 0.0) [Timbre] as "bite",
+        WIDTH: Ratio = Held(0.0, 2.0, 1.0)
+            as "width": "how far its two sides are apart, times its own: 0 one in the middle",
+        COLOUR: Ratio = Held(-1.0, 1.0, 0.0)
+            as "bright",
+        CLIMB: Ratio = Held(-1.0, 1.0, 0.0)
+            as "climb": "when it climbs: -1 early, 0 evenly, 1 late and all at once",
+        FLUTTER: Ratio = Held(0.0, 1.0, 0.0)
+            as "flutter": "how deep it flutters, quicker as it goes: 0 not at all, 1 to nothing",
     },
     shape: |_| Shape {
         audio_out: 2,
@@ -209,6 +269,9 @@ impl Family for Riser {
             pitch: 0.0,
             resonance: 0.0,
             width: 1.0,
+            colour: 0.0,
+            climb: 0.0,
+            flutter: 0.0,
             vel: 0.0,
             phase: [0.0; 2],
         }
@@ -246,6 +309,9 @@ pub struct Rising {
     pitch: f32,
     resonance: f32,
     width: f32,
+    colour: f32,
+    climb: f32,
+    flutter: f32,
     vel: f32,
     /// A siren's two saws' phases (turns).
     phase: [f32; 2],
@@ -255,6 +321,7 @@ impl Rising {
     /// Where the band's centre (a siren's pitch) is (Hz) and how loud the
     /// riser is (0..1), `x` of the way through its sweep, `t` seconds in.
     fn at(&self, hit: Sweep, x: f64, t: f64) -> (f32, f64) {
+        let x = x.powf(f64::from(1.6 * self.climb).exp2());
         let cycle = f64::from(self.preset.cycle);
         let along = match (hit.way, cycle > 0.0) {
             // (A siren rises and falls, from its low pitch, or its high.)
@@ -267,7 +334,7 @@ impl Rising {
         };
         let span = f64::from(hit.high / hit.low);
         let centre = f64::from(hit.low) * span.powf(along);
-        let centre = centre * (f64::from(self.pitch) / 12.0).exp2();
+        let centre = centre * (f64::from(self.pitch) / 12.0 + 1.5 * f64::from(self.colour)).exp2();
         let top = 0.45 * f64::from(self.rate);
         let swell = if cycle > 0.0 { 1.0 } else { along * along };
         (centre.clamp(20.0, top) as f32, swell)
@@ -311,7 +378,11 @@ impl Player for Rising {
             |v: f32, lo: f32, hi: f32, d: f32| if v.is_finite() { v.clamp(lo, hi) } else { d };
         self.pitch = clean(pitch, -36.0, 36.0, 0.0);
         self.resonance = clean(timbre, -1.0, 1.0, 0.0);
-        self.width = extras.first().map_or(1.0, |w| clean(*w, 0.0, 2.0, 1.0));
+        let extra = |k: usize, lo: f32, d: f32| extras.get(k).map_or(d, |w| clean(*w, lo, 2.0, d));
+        self.width = extra(0, 0.0, 1.0);
+        self.colour = extra(1, -1.0, 0.0);
+        self.climb = extra(2, -1.0, 0.0);
+        self.flutter = extra(3, 0.0, 0.0);
     }
 
     fn run(&mut self) -> [f32; 2] {
@@ -322,7 +393,8 @@ impl Player for Rising {
         let x = (g.age as f64 / g.span.max(1) as f64).min(1.0);
         let t = g.age as f64 / rate;
         let (centre, swell) = self.at(g.hit, x, t);
-        let mut level = swell * (t / EDGE).min(1.0);
+        let shaken = 0.5 - 0.5 * (std::f64::consts::TAU * t * (3.0 + 5.0 * x)).cos();
+        let mut level = swell * (t / EDGE).min(1.0) * (1.0 - f64::from(self.flutter) * shaken);
         let mut over = false;
         if let Some(off) = g.off {
             let since = (g.age - off.min(g.age)) as f64 / rate;
@@ -383,5 +455,6 @@ impl Player for Rising {
             (made.rate, made.preset, made.seed, made.sweep);
         (self.band, self.pitch, self.resonance) = (made.band, made.pitch, made.resonance);
         (self.width, self.vel, self.phase) = (made.width, made.vel, made.phase);
+        (self.colour, self.climb, self.flutter) = (made.colour, made.climb, made.flutter);
     }
 }

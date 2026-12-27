@@ -191,14 +191,68 @@ pub const SOUNDS: super::sounds::Sounds = &[(
     &[
         Draw::Of(&[
             (
-                "round and clean",
-                &[("drive", -9.0, -3.0), ("edge", -0.6, 0.0)],
+                "a clean sine",
+                &[
+                    ("drive", -11.0, -8.0),
+                    ("deep", 0.0, 3.0),
+                    ("bright", -0.6, -0.2),
+                ],
             ),
-            ("warm", &[("drive", -1.0, 3.0), ("bright", -0.4, 0.0)]),
-            ("torn", &[("drive", 3.0, 7.0), ("edge", 0.2, 0.9)]),
+            (
+                "its octave with it",
+                &[
+                    ("octave", 0.35, 0.7),
+                    ("drive", -8.0, -4.0),
+                    ("deep", -2.0, 0.0),
+                ],
+            ),
+            (
+                "warm and even",
+                &[
+                    ("drive", 1.0, 5.0),
+                    ("dirt", 0.5, 0.9),
+                    ("edge", -0.8, -0.3),
+                    ("bright", -0.5, -0.1),
+                ],
+            ),
+            (
+                "driven to a square",
+                &[
+                    ("drive", 9.0, 14.0),
+                    ("edge", 0.4, 0.9),
+                    ("dirt", 0.6, 0.9),
+                    ("bright", 0.0, 0.4),
+                ],
+            ),
+            (
+                "leaning one way",
+                &[
+                    ("drive", 3.0, 7.0),
+                    ("uneven", 0.3, 0.6),
+                    ("dirt", 0.2, 0.5),
+                    ("bright", -0.2, 0.3),
+                ],
+            ),
+            (
+                "a hard blow, then round",
+                &[
+                    ("knock", 2.2, 3.6),
+                    ("drive", -6.0, -2.0),
+                    ("drop", 6.0, 14.0),
+                    ("deep", 1.0, 3.0),
+                ],
+            ),
+            (
+                "deep and dark",
+                &[
+                    ("deep", 4.0, 7.0),
+                    ("bright", -1.0, -0.6),
+                    ("drive", 2.0, 6.0),
+                ],
+            ),
         ]),
-        Draw::Word("octave", 0.0, 0.25),
         Draw::Word("punch", 0.3, 1.0),
+        Draw::Word("sigh", 0.4, 1.4),
     ],
 )];
 
