@@ -220,27 +220,73 @@ pub fn raised(name: &str) -> f32 {
     row.map_or(0.0, |(_, db)| *db)
 }
 
-/// How worn a tape is where [`OFF_TAPE`] says what it makes of a row.
-pub const WORN: [f32; 3] = [0.3, 0.6, 0.85];
+/// How much louder a row comes off a tape than a saw lead that went on as loud (dB): what
+/// is quiet for its notes is lifted by it, what is loud squashed. (Measured on one tune,
+/// at ordinary strength, on a tape worn 0.6; on one worn 0.3 or 0.85 it is within 1 dB of
+/// it. A row that is not here is within 1 dB of a saw.)
+pub const OFF_TAPE: &[(&str, f32)] = &[
+    ("stab", -5.8),
+    ("dark pads", -3.1),
+    ("balafon", -3.1),
+    ("nylon guitar", -2.7),
+    ("tam-tam", -2.5),
+    ("saw pluck", -2.3),
+    ("gong", -2.3),
+    ("oud", -2.1),
+    ("steel pan", -2.0),
+    ("pad", -1.9),
+    ("master accordion", -1.6),
+    ("pluck", -1.5),
+    ("bonang", -1.5),
+    ("kenong", -1.5),
+    ("darkpad", -1.4),
+    ("accordion", -1.4),
+    ("glockenspiel", -1.0),
+    ("saron", -1.0),
+    ("kempul", -1.0),
+    ("organ pads", 1.0),
+    ("square lead", 1.0),
+    ("witch voice", 1.0),
+    ("violin", 1.1),
+    ("bowed low", 1.1),
+    ("monks", 1.1),
+    ("flute", 1.1),
+    ("shakuhachi", 1.1),
+    ("supersaw lead", 1.2),
+    ("vibes", 1.2),
+    ("ney", 1.2),
+    ("struck acid", 1.2),
+    ("glass", 1.3),
+    ("howl", 1.3),
+    ("bansuri", 1.3),
+    ("synth lead", 1.3),
+    ("chant", 1.5),
+    ("deejay", 1.7),
+    ("triangle bass", 1.9),
+    ("dub vocal", 1.9),
+    ("long 808", 2.2),
+    ("eight string", 2.3),
+    ("diva", 2.3),
+    ("808 spinz", 2.4),
+    ("808 screw", 2.4),
+    ("lead", 2.4),
+    ("picked lead", 2.4),
+    ("808 zay", 2.5),
+    ("808 glide", 2.5),
+    ("lead guitar", 2.5),
+    ("theremin", 2.5),
+    ("808 blown", 2.6),
+    ("guitar", 2.6),
+    ("scooped", 2.8),
+    ("djent", 3.0),
+    ("baritone", 3.2),
+    ("sludge", 3.2),
+    ("thall", 3.3),
+];
 
-/// How much louder a row comes off a tape than a saw lead that went on as loud (dB), at
-/// each of [`WORN`]: what is quiet for its notes is lifted by it, what is loud squashed.
-/// (Measured on one tune, at ordinary strength. A row that is not here is as a saw.)
-pub const OFF_TAPE: &[(&str, [f32; 3])] = &[];
-
-/// The same at any wear: between two that were measured, in between.
-pub fn off_tape(name: &str, worn: f32) -> f32 {
-    let Some((_, [a, b, c])) = OFF_TAPE.iter().find(|(n, _)| *n == name) else {
-        return 0.0;
-    };
-    let [x, y, z] = WORN;
-    let between = |(x, a): (f32, f32), (y, b): (f32, f32)| {
-        a + (b - a) * ((worn - x) / (y - x)).clamp(0.0, 1.0)
-    };
-    match worn < y {
-        true => between((x, *a), (y, *b)),
-        false => between((y, *b), (z, *c)),
-    }
+pub fn off_tape(name: &str) -> f32 {
+    let row = OFF_TAPE.iter().find(|(n, _)| *n == name);
+    row.map_or(0.0, |(_, db)| *db)
 }
 
 /// Row `name`'s level, if it has one.
