@@ -52,8 +52,7 @@
     ,@(first-phrases scrap (nth ways 1))
     (phrase tape (crush 10 2 (reel ,bpm ,(pick 0.6 0.7 0.8) (lead (low (free theme))))))
     ; Where the tape is heard; whoever strikes, strikes where it is not.
-    (phrase first-gaps ,(nth torn 1))
-    (phrase gaps first-gaps)
+    (phrase gaps ,(nth torn 1))
     (phrase beat (grid (kick (in-the-holes gaps)) (snare "--------X-------") (,(pick 'tom3 'tom2 'timpani) ,(pick "X---------------|----------------" "----------------|----------------|----------------|------------X---" "------------x---|----------------"))))
     (phrase claps (grid (clap ,(pick "--------X-------" "--------X-------|--------XX------" "--------X-------|--------X-----X-"))))
     ,@(if ticks-on '(l (phrase ticking (grid (hats ,(pick "x---x---x---x---" "--x---x---x---x-" "x-x-x-x-x-x-x-x-" "x--x--x--x--x-x-"))))) '(l))
@@ -88,7 +87,7 @@
       ,@(turn-of 1) ,@(turn-of 2) ,@(turn-of 3)
       ; The tape is as it was, and somebody sings over it.
       ,@(next-turn 4 rooms sayings ways shade)
-      (rewrite gaps (back-to first-gaps))
+      (rewrite gaps as-written)
       (rewrite tape (back-to (crush 12 1 (reel ,bpm 0.3 (lead (low (free theme)))))))
       (rewrite shadow (against way) (moved 0))
       (rewrite wreck the-finale (left-by out) ,@(with-it 4) (joined-by (upper (loop (low (free shadow))))))

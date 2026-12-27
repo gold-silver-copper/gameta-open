@@ -49,8 +49,7 @@
     (phrase reply motif)
     ; The blow is one string: the kick, the 808, what growls. The ring is four
     ; pieces that change places.
-    (phrase first-blow (join ,(pick "X---------------" "X-----------X---" "X-----X---------" "X--X------------") "|" ,(pick "X---------------" "X---------X-----" "X-------------X-" "X--X------------")))
-    (phrase blow first-blow)
+    (phrase blow (join ,(pick "X---------------" "X-----------X---" "X-----X---------" "X--X------------") "|" ,(pick "X---------------" "X---------X-----" "X-------------X-" "X--X------------")))
     (phrase wheel (join ,(pick "X--x" "X---" "X-x-") ,(pick "--x-" "x---" "----") ,(pick "x--x" "--x-" "x---") ,(pick "x-x-" "--xx" "--x-")))
     (phrase toms (grid (kick blow) (tom3 wheel) (,(pick 'tom2 'timpani) ,(pick "------------x-x-" "----x-----------" "----------x----x" "--------X-------"))))
     (phrase claps (grid (clap ,(pick "--------X-------" "--------X-------|--------X-----X-" "------------X---"))))
@@ -82,7 +81,7 @@
       ,@(turn-of 1) ,@(turn-of 2) ,@(turn-of 3)
       ; As it was first said, everyone in the ring.
       ,@(next-turn 4 rooms sayings ways shade)
-      (rewrite blow (back-to first-blow) fuller)
+      (rewrite blow as-written fuller)
       (rewrite shadow (against way) (moved 0))
       (rewrite circle the-finale (left-by out) (left-by breath) (joined-by (upper (loop (low (free shadow))))) (joined-by (clap (loop claps))))
       circle

@@ -61,14 +61,14 @@
     '(l ,@(next-turn k rooms sayings ways shade) ,@(changes-of (nth order k) k) (rewrite tread ,@(tread-in (+ k 1) 'toll 'way))
         (rewrite slam (hotter ,(pick 0.02 0.03 0.04)) ,@(mended k) ,@(with-it k) ,@(nth ways-out (how-left (+ k 1))))
         slam)))
+  ; One string: the kick, the 808 and what growls tread on it.
   (let strikes '(join ,(pick "X-----x---" "X--x------" "X---------" "X--------x" "X----x----") ,(pick "------" "----X-" "X-----" "--x---") "|"
     ,(pick "X---------" "X-----X---" "x---X-----" "X--------x") ,(pick "X-----" "--X---" "----X-" "----xx")))
+  (let last-fall '(rewrite tread (blows-of toll) (in-bar 4 octave-down)))
   '(page
     ; drag: drums on a tape that is slowed, under a tune that sticks
     ,@(first-phrases dirge (nth ways 1))
-    ; One string: the kick, the 808 and what growls tread on it.
-    (phrase first-toll ,strikes)
-    (phrase toll first-toll)
+    (phrase toll ,strikes)
     (phrase tread ,(eval '(then-all (l) ,@(tread-in 1 strikes (nth ways 1))) here))
     (phrase groove (grid (kick (under-feet tread)) (snare "--------X-------") (,(pick 'tom3 'tom2 'timpani 'ride) ,(pick "--------------x-|------------x-x-" "----------------|----------x---x-" "-----x----------|--------------xx" "----x-----------|------------x---"))))
     (phrase slab (reel ,(floor (* bpm (pick 1.2 1.26 1.34 1.42))) ,(pick 0.45 0.55 0.65) groove))
@@ -97,17 +97,16 @@
         (held ,(hire 'dark-pads 'darkpad 'pipe-pad 'tonewheels 'air-pads 'pipes) (hands close) (level ,(between -3 0)) (pump 0.72 0.5) (cut 260) (room -4))
         (bells ,(hire 'temple-bell 'bell 'bowl 'vibes) (level ,(between 3 6)) (pump 0.45 0.5) (pan ,(pick -0.14 0.14)) (room -1)))
       ,(pick
-        '(section 8 open ,(about 0.3) (over way) ,haze (low808 (take 1 low-line)) ,far-voice)
+        '(section 8 open ,(about 0.3) (over way) ,haze (low808 (take 1 (roots (low (low (low way)))))) ,far-voice)
         '(section 4 open ,(about 0.36) (over way) ,haze (low808 (loop low-line)) ,voice ,@(pick '(l) '(l (breath 1))))
         '(section 4 open ,(about 0.68) (over way) ,haze (drums (loop slab)) (clap (loop claps)) (low808 (loop low-line)) ,voice)
         '(section 4 open ,(about 0.69) (over way) ,haze (drums (loop slab)) (low808 (loop low-line)) (growl (loop grind)) ,voice)
-        '(section 4 open ,(about 0.42) (over way) ,haze (low808 (take 1 low-line)) (drums (far (loop slab))) ,voice ,@(pick '(l) '(l (out 4 drums))))
+        '(section 4 open ,(about 0.42) (over way) ,haze (low808 (take 1 (roots (low (low (low way)))))) (drums (far (loop slab))) ,voice ,@(pick '(l) '(l (out 4 drums))))
         '(section 4 open ,(about 0.33) (over way) (low808 (loop low-line))))
       slam
       ,@(turn-of 1) ,@(turn-of 2) ,@(turn-of 3)
-      ; Home, once, and against itself; and what is left of it.
       ,@(next-turn 4 rooms sayings ways shade)
-      (rewrite toll (back-to first-toll))
+      (rewrite toll as-written)
       (rewrite tread ,@(tread-in 5 'toll 'way))
       (rewrite slab sunk-tape)
       (rewrite shadow (against way) (moved 0))
@@ -116,9 +115,9 @@
       slam
       (rewrite way grounded)
       ,@(pick
-        '(l (section 4 close ,(about 0.69) (over way) ,haze (drums (on 2 4 brake (loop slab))) (low808 (loop low-line)) ,voice))
-        '(l ,bones (section 8 close ,(about 0.29) (over way) (held (leave 4 (loop (low way)))) (low808 (take 1 low-line)) (lead (leave 4 (loop (far (low (free theme))))))))
+        '(l ,last-fall (section 4 close ,(about 0.69) (over way) ,haze (drums (on 2 4 brake (loop slab))) (low808 (loop low-line)) ,voice))
+        '(l ,bones (section 8 close ,(about 0.29) (over way) (held (leave 4 (loop (low way)))) (low808 (take 1 (roots (low (low (low way)))))) (lead (leave 4 (loop (far (low (free theme))))))))
         '(l (section 4 close ,(about 0.24) (over way) (held (leave 4 (loop (low way))))))
-        '(l ,bones (section 4 close ,(about 0.36) (over way) ,haze (low808 (loop low-line)) (lead (leave 4 (loop (far (low (free theme))))))))
-        '(l (section 4 close ,(about 0.41) (over way) ,haze (drums (on 1 4 brake (loop slab))) (low808 (take 1 low-line))))
-        '(l ,bones (section 4 close ,(about 0.33) (over way) ,haze ,(if tolls bell-line '(low808 (loop low-line))) (lead (leave 4 (loop (low (free theme)))))))))))
+        '(l ,bones ,last-fall (section 4 close ,(about 0.36) (over way) ,haze (low808 (loop low-line)) (lead (leave 4 (loop (far (low (free theme))))))))
+        '(l (section 4 close ,(about 0.41) (over way) ,haze (drums (on 1 4 brake (loop slab))) (low808 (take 1 (roots (low (low (low way))))))))
+        '(l ,bones ,last-fall (section 4 close ,(about 0.33) (over way) ,haze ,@(if tolls '(l ,bell-line) '(l)) (low808 (loop low-line)) (lead (leave 4 (loop (low (free theme)))))))))))
