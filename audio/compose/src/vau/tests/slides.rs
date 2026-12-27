@@ -106,11 +106,25 @@ fn a_scale_it_does_not_know_is_refused() {
     assert!(said.contains("no-808-knows-this-scale"), "{said}");
 }
 
-/// The long glides of a trap song: when each sets out and lands (seconds), and
-/// how far down it goes (half steps).
+/// Where a player is heard (bars), which is not where it is written if it swings.
+fn heard(p: &super::Piece, who: &str) -> Vec<f64> {
+    (p.score.parts().iter())
+        .filter(|(name, _)| name.split(' ').next() == Some(who))
+        .filter_map(|(_, part)| match part {
+            crate::pattern::score::Part::Voiced { voice, .. } => Some(voice.placed()),
+            _ => None,
+        })
+        .flatten()
+        .map(|n| n.0.to_f64())
+        .collect()
+}
+
+/// The long glides of a trap song: when each sets out, as the band swings, and
+/// lands (seconds), and how far down it goes (half steps).
 fn long_glides(p: &super::Piece) -> Vec<(f64, f64, f32)> {
     let played = song("page", &p.page, books::shelf).unwrap();
     let bar = 240.0 / f64::from(played.bpm);
+    let heard = heard(p, "low808");
     let mut low: Vec<(f64, f32, bool, f64)> = Vec::new();
     for e in &played.music.events {
         let What::Note { pitch, joined, .. } = e.what else {
@@ -123,8 +137,14 @@ fn long_glides(p: &super::Piece) -> Vec<(f64, f64, f32)> {
             What::Turn { word, to, .. } if &**word == "slide" && t.at == e.at => to.map(|t| t.0),
             _ => None,
         });
+        let at = e.at.to_f64();
+        let off = |x: &f64| (x - at).abs();
+        let seat = heard
+            .iter()
+            .copied()
+            .min_by(|a, b| off(a).total_cmp(&off(b)));
         low.push((
-            e.at.to_f64() * bar,
+            seat.filter(|x| off(x) < 1.0 / 16.0).unwrap_or(at) * bar,
             pitch,
             joined,
             slow.map_or(0.9, f64::from),
@@ -143,6 +163,32 @@ fn long_glides(p: &super::Piece) -> Vec<(f64, f64, f32)> {
 /// Whether it falls too little for a long glide, or too quickly.
 fn is_none(&(from, to, down): &(f64, f64, f32)) -> bool {
     down < 5.0 || to - from < 1.2
+}
+
+/// Whether the scene with the glide leads into a rise, or is the only breath
+/// between drops that would be three on end without it.
+fn leads_on(scenes: &[&str], k: usize) -> bool {
+    let is_drop = |s: &&&str| s.starts_with("full");
+    let before = scenes[..k].iter().rev().take_while(is_drop).count();
+    let after = scenes[k + 1..].iter().take_while(is_drop).count();
+    let rises = scenes.get(k + 1).is_some_and(|s| s.starts_with("rise"));
+    rises || before > 0 && after > 0 && before + after >= 3
+}
+
+/// A glide that could have stood before the rise and does not is found.
+#[test]
+fn a_glide_that_leads_nowhere_is_heard() {
+    let at = |form: &str| {
+        let scenes: Vec<&str> = form.split(' ').collect();
+        let k = scenes.iter().position(|s| *s == "still").unwrap();
+        leads_on(&scenes, k)
+    };
+    assert!(at("open full full quiet full still rise full close"));
+    assert!(at("open full full still full quiet rise full close"));
+    assert!(!at("open full full still quiet full rise full close"));
+    assert!(!at("open full still full quiet rise full close"));
+    assert!(!at("open full full full still quiet rise full close"));
+    assert!(!at("open rise full full still"));
 }
 
 /// How long a glide takes is what its note says, and only where it says nothing
@@ -174,9 +220,68 @@ fn a_glide_told_another_time_is_another_glide() {
     assert!(is_none(&quick), "{quick:?}");
 }
 
+/// How late a glide is for the middle of the third bar of the scene it is in,
+/// which begins at bar `from` (seconds).
+fn late(glide: &(f64, f64, f32), from: f64, bar: f64) -> f64 {
+    glide.1 - (from + 2.5) * bar
+}
+
+/// A band that swings takes a glide with it that sets out on an odd sixteenth,
+/// and it is late; one that sets out on an eighth is not moved.
+#[test]
+fn a_glide_that_swings_is_late() {
+    let bar = 240.0 / 118.0;
+    let lands = |swing: u32, before: &str, after: &str| {
+        let page = format!(
+            "(use \"forms\") (song slides (bpm 118) (key e minor) (swing {swing}) (players (kick tr808) (low808 808-glide))
+(section 4 still 0.4 (kick (loop (grid (kick \"X--X----X--X---X\"))))
+  (low808 (low (low (tune (8 {before} hard) (1 {after} joined (slide 1.9))))))))"
+        );
+        let p = super::piece_of("trap", 0, page).unwrap_or_else(|e| panic!("{swing}: {e}"));
+        let all = long_glides(&p);
+        assert_eq!(all.len(), 1, "{swing}: {all:?}");
+        late(&all[0], 0.0, bar)
+    };
+    // (Six tenths of a pair of sixteenths, not half: a fifth of one is late.)
+    let odd = lands(60, "27/4", "37/4") - lands(50, "27/4", "37/4");
+    assert!((odd - 0.2 * bar / 16.0).abs() < 2e-3, "{odd}");
+    let even = lands(60, "13/2", "19/2") - lands(50, "13/2", "19/2");
+    assert!(even.abs() < 1e-6, "{even}");
+}
+
+/// In a song that swings, a glide is there when the kick it meets is played;
+/// one that sets out where it did before the band swung is late for it.
+#[test]
+fn a_glide_meets_the_kick_as_it_is_played() {
+    let bar = 240.0 / 109.0;
+    let off = |low: &str| {
+        let page = format!(
+            "(use \"rewriting\") (use \"trapping\") (use \"slides\")
+(phrase way (chords (1 4) (1 4) (1 4) (1 4) (1 4) (1 4) (1 4) (1 4)))
+(song slides (bpm 109) (key e minor) (swing 57) (players (kick tr808) (low808 808-glide))
+(section 4 still 0.4 (over way) (kick (grid (kick \"X---------------|----------------|--------X-------|----------------\")))
+  (low808 {low})))"
+        );
+        let p = super::piece_of("trap", 0, page).unwrap_or_else(|e| panic!("{low}: {e}"));
+        let all = long_glides(&p);
+        assert_eq!(all.len(), 1, "{low}: {all:?}");
+        assert_eq!(all[0].2, 12.0, "{low}");
+        let kicks = heard(&p, "kick");
+        let blow = kicks.iter().find(|k| (**k - 2.5).abs() < 1.0 / 32.0);
+        all[0].1 - blow.expect("nobody plays the kick") * bar
+    };
+    let now = off("(loop (one-long-glide 11/5 minor way))");
+    assert!(now.abs() < 0.03, "{now:.3} s off");
+    let then = off(
+        "(free (low (low (low (tune (1 4 hard) (8 29/16) (1 99/16 joined hard (slide 2.2)) (1 4))))))",
+    );
+    assert!(then > 0.03, "{then:.3} s off");
+}
+
 /// One long glide, where the 808 is by itself, in about half of the slow songs
-/// and a few of drill's; it falls far, it takes its time, and nobody low is
-/// struck on its way.
+/// and a few of drill's; it falls far, it takes its time, nobody low is struck
+/// on its way, and it is there on the beat, however the band swings. It leads
+/// into a rise, if it is not the only breath between three drops.
 #[test]
 fn a_slow_trap_has_one_long_glide_or_none() {
     let mut wrong = Vec::new();
@@ -188,16 +293,31 @@ fn a_slow_trap_has_one_long_glide_or_none() {
         ("rage", 0..=0),
     ] {
         let mut gliding = 0;
-        for n in 500..540u64 {
+        // (93044 swings, and was late by 36 ms.)
+        for n in (500..540u64).chain([93_044]) {
             let p = super::styled("trap", style, n).unwrap_or_else(|e| panic!("{style} {n}: {e}"));
             let all = long_glides(&p);
-            gliding += usize::from(!all.is_empty());
+            gliding += usize::from(n < 540 && !all.is_empty());
             if all.len() > 1 {
                 wrong.push(format!("{style} {n}: {} glides", all.len()));
             }
             let bar = 240.0 / p.score.chart.bpm.get();
             for glide in all {
                 let (from, to, down) = glide;
+                let scenes = &p.score.chart.sections;
+                let there = |s: &crate::pattern::score::Section| {
+                    let span = s.span;
+                    span.from().to_f64() * bar <= from && from < span.to().to_f64() * bar
+                };
+                let names: Vec<&str> = scenes.iter().map(|s| s.name).collect();
+                let k = scenes.iter().position(there).unwrap();
+                let off = late(&glide, scenes[k].span.from().to_f64(), bar);
+                if off.abs() > 0.03 {
+                    wrong.push(format!("{style} {n}: it lands {:.0} ms off", 1e3 * off));
+                }
+                if !leads_on(&names, k) {
+                    wrong.push(format!("{style} {n}: its glide leads into no rise"));
+                }
                 if is_none(&glide) {
                     let long = to - from;
                     wrong.push(format!("{style} {n}: {down} half steps in {long:.2} s"));
