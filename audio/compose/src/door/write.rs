@@ -307,6 +307,11 @@ impl Band {
         })
     }
 
+    pub(crate) fn printed(&self, seed: u64, speed: f32, tempo: Option<f32>) -> Result<(Score, String, String), String> {
+        let (score, sheet, strikes) = self.own(seed, &Asked { speed, tempo }).map_err(said)?;
+        Ok((score, format!("{sheet:?}"), format!("{strikes:?}")))
+    }
+
     /// A song planned and arranged by [`compose`] and performed by the band's
     /// seated chairs.
     fn own(&self, seed: u64, asked: &Asked) -> Result<(Score, Sheet, Vec<Strike>), Refused> {
