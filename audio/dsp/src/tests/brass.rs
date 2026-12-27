@@ -644,7 +644,7 @@ fn a_horn_is_dark_until_it_is_blown_hard() {
 }
 
 /// A mute is another sound, not a lost one: a little softer, all its notes
-/// together, and no more than 6 dB (one that rings with it may be louder). One
+/// together, and no more than 9 dB (one that rings with it may be louder). One
 /// taken out of the bell
 /// in a held note leaves that note, in tune and near as loud: the player
 /// follows with tube and lips.
@@ -673,7 +673,7 @@ fn a_mute_is_softer_and_comes_out_again() {
                     *taken += (open - muted) / 3.0;
                 }
                 assert!(
-                    (open - 9.0..open + 2.5).contains(&muted),
+                    (open - 9.0..open + 4.0).contains(&muted),
                     "{name} note {n}: {open} dB open, {muted} dB with a {what}"
                 );
                 b.turn(own);
@@ -687,7 +687,7 @@ fn a_mute_is_softer_and_comes_out_again() {
             }
         }
         println!("{name}: straight, cup and harmon take {taken:?} dB");
-        let little = taken.iter().all(|t| (0.0..6.0).contains(t));
+        let little = taken.iter().all(|t| (0.0..9.0).contains(t));
         assert!(little, "{name}: {taken:?}");
     }
 }

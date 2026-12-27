@@ -382,13 +382,13 @@ pub const SOUNDS: super::sounds::Sounds = &[
                 ),
                 (
                     "far off, the hand deep in the bell",
-                    &[("away", 0.4, 0.7), ("hand", 0.2, 0.33)],
+                    &[("away", 0.4, 0.65), ("hand", 0.18, 0.3)],
                 ),
                 ("bells up", &[("hand", -1.0, -0.7), ("bright", 0.2, 0.45)]),
                 ("muted", &[("mute", 1.0, 1.0), ("away", 0.0, 0.3)]),
                 (
                     "stopped, all brass",
-                    &[("hand", 0.62, 0.75), ("bright", 0.0, 0.2)],
+                    &[("hand", 0.55, 0.65), ("bright", 0.0, 0.2)],
                 ),
                 (
                     "dark, its bell to the wall",
@@ -398,13 +398,9 @@ pub const SOUNDS: super::sounds::Sounds = &[
                         ("hand", -0.2, 0.0),
                     ],
                 ),
-                (
-                    "rough in the throat",
-                    &[("growl", 0.35, 0.6), ("away", 0.0, 0.3)],
-                ),
             ]),
-            Draw::Word("breath", 0.85, 1.2),
-            Draw::Word("attack", -0.7, 0.6),
+            Draw::Word("breath", 0.88, 1.2),
+            Draw::Word("attack", -0.5, 0.6),
             Draw::Word("vibrato", 1.0, 3.2),
             Draw::Word("vibrato-speed", 0.8, 1.25),
             Draw::Word("unsteady", 0.6, 2.0),
@@ -414,8 +410,7 @@ pub const SOUNDS: super::sounds::Sounds = &[
         "trumpet",
         &[
             Draw::Of(&[
-                ("open", &[("away", 0.1, 0.4)]),
-                ("bells out, blazing", &[("bright", 0.4, 0.6)]),
+                ("open", &[("away", 0.0, 0.3)]),
                 (
                     "into the stand",
                     &[("away", 0.6, 0.8), ("bright", -0.4, -0.1)],
@@ -432,14 +427,10 @@ pub const SOUNDS: super::sounds::Sounds = &[
                     "a harmon mute",
                     &[("harmon", 1.0, 1.0), ("bright", -0.3, 0.0)],
                 ),
-                ("half behind a plunger", &[("hand", 0.38, 0.5)]),
-                (
-                    "rough in the throat",
-                    &[("growl", 0.35, 0.6), ("away", 0.0, 0.3)],
-                ),
+                ("half behind a plunger", &[("hand", 0.36, 0.48)]),
             ]),
-            Draw::Word("breath", 0.85, 1.2),
-            Draw::Word("attack", -0.7, 0.6),
+            Draw::Word("breath", 0.88, 1.2),
+            Draw::Word("attack", -0.5, 0.6),
             Draw::Word("vibrato", 1.0, 3.2),
             Draw::Word("vibrato-speed", 0.8, 1.25),
             Draw::Word("unsteady", 0.6, 2.0),
@@ -449,20 +440,18 @@ pub const SOUNDS: super::sounds::Sounds = &[
         "trombone",
         &[
             Draw::Of(&[
-                ("open", &[("away", 0.0, 0.25), ("bright", 0.0, 0.2)]),
-                ("bells out, with an edge", &[("bright", 0.45, 0.7)]),
+                (
+                    "open, with an edge",
+                    &[("bright", 0.3, 0.6), ("away", 0.0, 0.2)],
+                ),
                 ("turned away", &[("away", 0.7, 1.0), ("bright", -0.4, -0.1)]),
                 ("a straight mute", &[("mute", 1.0, 1.0)]),
-                (
-                    "a cup mute, dark",
-                    &[("cup", 1.0, 1.0), ("bright", -0.7, -0.5)],
-                ),
                 ("a harmon mute", &[("harmon", 1.0, 1.0)]),
                 ("half behind a plunger", &[("hand", 0.4, 0.55)]),
-                ("rough in the throat", &[("growl", 0.35, 0.6)]),
+                ("rough in the throat", &[("growl", 0.4, 0.65)]),
             ]),
-            Draw::Word("breath", 0.85, 1.2),
-            Draw::Word("attack", -0.7, 0.6),
+            Draw::Word("breath", 0.88, 1.2),
+            Draw::Word("attack", -0.5, 0.6),
             Draw::Word("vibrato", 1.0, 3.2),
             Draw::Word("vibrato-speed", 0.8, 1.25),
             Draw::Word("unsteady", 0.6, 2.0),
@@ -473,14 +462,13 @@ pub const SOUNDS: super::sounds::Sounds = &[
         &[
             Draw::Of(&[
                 ("round", &[("bright", -0.6, -0.3), ("away", 0.2, 0.8)]),
-                ("with an edge", &[("bright", 0.3, 0.6)]),
+                ("with an edge", &[("bright", 0.35, 0.65)]),
                 ("muted", &[("mute", 1.0, 1.0)]),
                 ("a harmon mute", &[("harmon", 1.0, 1.0)]),
                 ("behind a plunger", &[("hand", 0.3, 0.45)]),
-                ("rough in the throat", &[("growl", 0.35, 0.6)]),
             ]),
-            Draw::Word("breath", 0.85, 1.25),
-            Draw::Word("attack", -0.7, 0.6),
+            Draw::Word("breath", 0.88, 1.25),
+            Draw::Word("attack", -0.5, 0.6),
             Draw::Word("vibrato", 1.0, 3.2),
             Draw::Word("vibrato-speed", 0.8, 1.25),
             Draw::Word("unsteady", 0.6, 2.0),
@@ -493,7 +481,7 @@ pub const SOUNDS: super::sounds::Sounds = &[
                 (
                     "near and breathy",
                     &[
-                        ("air", 1.5, 2.4),
+                        ("air", 4.0, 5.5),
                         ("bright", -0.4, -0.1),
                         ("lip", -0.4, 0.0),
                     ],
@@ -525,19 +513,19 @@ pub const SOUNDS: super::sounds::Sounds = &[
                 ),
                 (
                     "firm, all edge",
-                    &[("lip", 0.8, 1.0), ("bright", 0.4, 0.6), ("air", 0.3, 0.7)],
+                    &[("lip", 0.8, 1.0), ("bright", 0.6, 0.85), ("air", 0.3, 0.6)],
                 ),
                 (
                     "half covered, near",
                     &[
-                        ("covered", 0.7, 1.0),
-                        ("bright", 0.3, 0.5),
-                        ("air", 1.5, 2.4),
+                        ("covered", 0.6, 1.0),
+                        ("bright", 0.3, 0.45),
+                        ("air", 4.0, 5.5),
                     ],
                 ),
             ]),
-            Draw::Word("breath", 0.85, 1.25),
-            Draw::Word("attack", -0.7, 0.6),
+            Draw::Word("breath", 0.93, 1.25),
+            Draw::Word("attack", -0.5, 0.6),
             Draw::Word("vibrato", 1.0, 4.0),
             Draw::Word("vibrato-speed", 0.8, 1.25),
             Draw::Word("unsteady", 0.6, 2.0),
@@ -550,7 +538,7 @@ pub const SOUNDS: super::sounds::Sounds = &[
                 (
                     "near and breathy",
                     &[
-                        ("air", 1.5, 2.4),
+                        ("air", 4.0, 5.5),
                         ("bright", -0.4, -0.1),
                         ("lip", -0.4, 0.0),
                     ],
@@ -582,19 +570,19 @@ pub const SOUNDS: super::sounds::Sounds = &[
                 ),
                 (
                     "firm, all edge",
-                    &[("lip", 0.8, 1.0), ("bright", 0.4, 0.6), ("air", 0.3, 0.7)],
+                    &[("lip", 0.8, 1.0), ("bright", 0.4, 0.6), ("air", 0.3, 0.6)],
                 ),
                 (
                     "half covered, near",
                     &[
-                        ("covered", 0.7, 1.0),
-                        ("bright", 0.3, 0.5),
-                        ("air", 1.5, 2.4),
+                        ("covered", 0.6, 1.0),
+                        ("bright", 0.3, 0.45),
+                        ("air", 4.0, 5.5),
                     ],
                 ),
             ]),
             Draw::Word("breath", 0.85, 1.25),
-            Draw::Word("attack", -0.7, 0.6),
+            Draw::Word("attack", -0.5, 0.6),
             Draw::Word("vibrato", 1.0, 4.0),
             Draw::Word("vibrato-speed", 0.8, 1.25),
             Draw::Word("unsteady", 0.6, 2.0),
@@ -607,7 +595,7 @@ pub const SOUNDS: super::sounds::Sounds = &[
                 (
                     "near and breathy",
                     &[
-                        ("air", 1.5, 2.4),
+                        ("air", 1.5, 2.2),
                         ("bright", -0.4, -0.1),
                         ("lip", -0.4, 0.0),
                     ],
@@ -639,19 +627,19 @@ pub const SOUNDS: super::sounds::Sounds = &[
                 ),
                 (
                     "firm, all edge",
-                    &[("lip", 0.8, 1.0), ("bright", 0.4, 0.6), ("air", 0.3, 0.7)],
+                    &[("lip", 0.8, 1.0), ("bright", 0.4, 0.6), ("air", 0.3, 0.6)],
                 ),
                 (
                     "half covered, near",
                     &[
-                        ("covered", 0.7, 1.0),
-                        ("bright", 0.3, 0.5),
-                        ("air", 1.5, 2.4),
+                        ("covered", 0.6, 1.0),
+                        ("bright", 0.3, 0.45),
+                        ("air", 1.5, 2.2),
                     ],
                 ),
             ]),
             Draw::Word("breath", 0.82, 1.25),
-            Draw::Word("attack", -0.7, 0.6),
+            Draw::Word("attack", -0.5, 0.6),
             Draw::Word("vibrato", 1.0, 4.0),
             Draw::Word("vibrato-speed", 0.8, 1.25),
             Draw::Word("unsteady", 0.6, 2.0),
@@ -664,7 +652,7 @@ pub const SOUNDS: super::sounds::Sounds = &[
                 (
                     "near and breathy",
                     &[
-                        ("air", 1.3, 2.2),
+                        ("air", 1.3, 1.9),
                         ("bright", -0.4, -0.1),
                         ("lip", -0.4, 0.0),
                     ],
@@ -696,19 +684,19 @@ pub const SOUNDS: super::sounds::Sounds = &[
                 ),
                 (
                     "firm, all edge",
-                    &[("lip", 0.8, 1.0), ("bright", 0.4, 0.6), ("air", 0.3, 0.7)],
+                    &[("lip", 0.8, 1.0), ("bright", 0.2, 0.35), ("air", 0.3, 0.6)],
                 ),
                 (
                     "half covered, near",
                     &[
                         ("covered", 0.4, 0.7),
-                        ("bright", 0.3, 0.5),
-                        ("air", 1.3, 2.2),
+                        ("bright", 0.1, 0.25),
+                        ("air", 1.3, 1.9),
                     ],
                 ),
             ]),
             Draw::Word("breath", 0.82, 1.25),
-            Draw::Word("attack", -0.7, 0.6),
+            Draw::Word("attack", -0.5, 0.6),
             Draw::Word("vibrato", 1.0, 4.0),
             Draw::Word("vibrato-speed", 0.8, 1.25),
             Draw::Word("unsteady", 0.6, 2.0),
@@ -721,7 +709,7 @@ pub const SOUNDS: super::sounds::Sounds = &[
                 (
                     "near and breathy",
                     &[
-                        ("air", 1.2, 1.7),
+                        ("air", 1.2, 1.5),
                         ("bright", -0.4, -0.1),
                         ("lip", -0.4, 0.0),
                     ],
@@ -753,19 +741,19 @@ pub const SOUNDS: super::sounds::Sounds = &[
                 ),
                 (
                     "firm, all edge",
-                    &[("lip", 0.8, 1.0), ("bright", 0.4, 0.6), ("air", 0.3, 0.7)],
+                    &[("lip", 0.8, 1.0), ("bright", 0.0, 0.1), ("air", 0.3, 0.6)],
                 ),
                 (
                     "half covered, near",
                     &[
-                        ("covered", 0.7, 1.0),
-                        ("bright", 0.3, 0.5),
-                        ("air", 1.2, 1.7),
+                        ("covered", 0.6, 1.0),
+                        ("bright", 0.0, 0.1),
+                        ("air", 1.2, 1.5),
                     ],
                 ),
             ]),
             Draw::Word("breath", 0.82, 1.25),
-            Draw::Word("attack", -0.7, 0.6),
+            Draw::Word("attack", -0.5, 0.6),
             Draw::Word("vibrato", 1.0, 4.0),
             Draw::Word("vibrato-speed", 0.8, 1.25),
             Draw::Word("unsteady", 0.6, 2.0),
@@ -797,24 +785,12 @@ pub const SOUNDS: super::sounds::Sounds = &[
                     &[
                         ("lip", -1.0, -0.8),
                         ("air", 0.2, 0.4),
-                        ("bright", -0.7, -0.5),
-                    ],
-                ),
-                (
-                    "firm, all edge",
-                    &[("lip", 0.8, 1.0), ("bright", 0.4, 0.6), ("air", 0.3, 0.7)],
-                ),
-                (
-                    "half covered, near",
-                    &[
-                        ("covered", 0.7, 1.0),
-                        ("bright", 0.3, 0.5),
-                        ("air", 1.5, 2.4),
+                        ("bright", -0.5, -0.4),
                     ],
                 ),
             ]),
             Draw::Word("breath", 0.85, 1.2),
-            Draw::Word("attack", -0.7, 0.6),
+            Draw::Word("attack", -0.5, 0.6),
             Draw::Word("vibrato", 1.0, 4.0),
             Draw::Word("vibrato-speed", 0.8, 1.25),
             Draw::Word("unsteady", 0.6, 2.0),

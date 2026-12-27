@@ -103,32 +103,32 @@ pub const SOUNDS: super::sounds::Sounds = &[
             Draw::Of(&[
                 (
                     "aah, from small throats",
-                    &[("vowel", 0.0, 0.3), ("size", 0.86, 0.93)],
+                    &[("vowel", 0.0, 0.3), ("size", 0.88, 0.94)],
                 ),
                 (
                     "aah, from big throats",
-                    &[("vowel", 0.0, 0.3), ("size", 1.1, 1.18)],
+                    &[("vowel", 0.0, 0.3), ("size", 1.08, 1.14)],
                 ),
                 (
                     "oh, from small throats",
-                    &[("vowel", 0.75, 1.05), ("size", 0.86, 0.93)],
+                    &[("vowel", 0.75, 1.05), ("size", 0.88, 0.94)],
                 ),
                 (
                     "oh, from big throats",
-                    &[("vowel", 0.75, 1.05), ("size", 1.1, 1.18)],
+                    &[("vowel", 0.75, 1.05), ("size", 1.08, 1.14)],
                 ),
                 (
                     "ooh, from small throats",
-                    &[("vowel", 1.95, 2.05), ("size", 0.86, 0.93)],
+                    &[("vowel", 1.95, 2.05), ("size", 0.88, 0.94)],
                 ),
                 (
                     "ooh, from big throats",
-                    &[("vowel", 1.95, 2.05), ("size", 1.1, 1.18)],
+                    &[("vowel", 1.95, 2.05), ("size", 1.08, 1.14)],
                 ),
-                ("half a whisper", &[("vowel", 0.0, 0.3), ("air", 1.7, 2.0)]),
+                ("half a whisper", &[("vowel", 0.0, 0.3), ("air", 1.4, 1.7)]),
             ]),
             Draw::Word("breath", 0.85, 1.15),
-            Draw::Word("attack", -0.7, 0.5),
+            Draw::Word("attack", -0.4, 0.5),
             Draw::Word("vibrato", 0.5, 1.5),
             Draw::Word("vibrato-speed", 0.8, 1.25),
             Draw::Word("unsteady", 0.5, 2.0),
@@ -140,28 +140,28 @@ pub const SOUNDS: super::sounds::Sounds = &[
             Draw::Of(&[
                 (
                     "ooh, from small throats",
-                    &[("vowel", 1.95, 2.05), ("size", 0.86, 0.93)],
+                    &[("vowel", 1.95, 2.05), ("size", 0.88, 0.94)],
                 ),
                 (
                     "ooh, from big throats",
-                    &[("vowel", 1.95, 2.05), ("size", 1.1, 1.18)],
+                    &[("vowel", 1.95, 2.05), ("size", 1.08, 1.14)],
                 ),
                 (
                     "oh, from small throats",
-                    &[("vowel", 0.75, 1.05), ("size", 0.86, 0.93)],
+                    &[("vowel", 0.75, 1.05), ("size", 0.88, 0.94)],
                 ),
                 (
                     "oh, from big throats",
-                    &[("vowel", 0.75, 1.05), ("size", 1.1, 1.18)],
+                    &[("vowel", 0.75, 1.05), ("size", 1.08, 1.14)],
                 ),
                 ("between ooh and oh", &[("vowel", 1.3, 1.7)]),
                 (
                     "half a whisper",
-                    &[("vowel", 1.95, 2.05), ("air", 1.7, 2.0)],
+                    &[("vowel", 1.95, 2.05), ("air", 1.4, 1.7)],
                 ),
             ]),
             Draw::Word("breath", 0.85, 1.15),
-            Draw::Word("attack", -0.7, 0.5),
+            Draw::Word("attack", -0.4, 0.5),
             Draw::Word("vibrato", 0.5, 1.5),
             Draw::Word("vibrato-speed", 0.8, 1.25),
             Draw::Word("unsteady", 0.5, 2.0),
@@ -173,23 +173,23 @@ pub const SOUNDS: super::sounds::Sounds = &[
             Draw::Of(&[
                 (
                     "oh, from small throats",
-                    &[("vowel", 0.75, 1.05), ("size", 0.86, 0.93)],
+                    &[("vowel", 0.75, 1.05), ("size", 0.88, 0.94)],
                 ),
                 (
                     "oh, from big throats",
-                    &[("vowel", 0.75, 1.05), ("size", 1.1, 1.18)],
+                    &[("vowel", 0.75, 1.05), ("size", 1.08, 1.14)],
                 ),
                 (
                     "aah, from small throats",
-                    &[("vowel", 0.0, 0.3), ("size", 0.86, 0.93)],
+                    &[("vowel", 0.0, 0.3), ("size", 0.88, 0.94)],
                 ),
                 (
                     "aah, from big throats",
-                    &[("vowel", 0.0, 0.3), ("size", 1.1, 1.18)],
+                    &[("vowel", 0.0, 0.3), ("size", 1.08, 1.14)],
                 ),
                 (
                     "half a whisper",
-                    &[("vowel", 0.75, 1.05), ("air", 1.7, 2.0)],
+                    &[("vowel", 0.75, 1.05), ("air", 1.4, 1.7)],
                 ),
                 (
                     "rough in the throat",
@@ -197,7 +197,7 @@ pub const SOUNDS: super::sounds::Sounds = &[
                 ),
             ]),
             Draw::Word("breath", 0.85, 1.15),
-            Draw::Word("attack", -0.7, 0.5),
+            Draw::Word("attack", -0.4, 0.5),
             Draw::Word("vibrato", 0.5, 1.5),
             Draw::Word("vibrato-speed", 0.8, 1.25),
             Draw::Word("unsteady", 0.5, 2.0),
@@ -209,23 +209,23 @@ pub const SOUNDS: super::sounds::Sounds = &[
             Draw::Of(&[
                 (
                     "oh, from small throats",
-                    &[("vowel", 0.75, 1.05), ("size", 0.86, 0.93)],
+                    &[("vowel", 0.75, 1.05), ("size", 0.88, 0.94)],
                 ),
                 (
                     "oh, from big throats",
-                    &[("vowel", 0.75, 1.05), ("size", 1.1, 1.18)],
+                    &[("vowel", 0.75, 1.05), ("size", 1.08, 1.14)],
                 ),
                 (
                     "aah, from small throats",
-                    &[("vowel", 0.0, 0.3), ("size", 0.86, 0.93)],
+                    &[("vowel", 0.0, 0.3), ("size", 0.88, 0.94)],
                 ),
                 (
                     "aah, from big throats",
-                    &[("vowel", 0.0, 0.3), ("size", 1.1, 1.18)],
+                    &[("vowel", 0.0, 0.3), ("size", 1.08, 1.14)],
                 ),
                 (
                     "half a whisper",
-                    &[("vowel", 0.75, 1.05), ("air", 1.7, 2.0)],
+                    &[("vowel", 0.75, 1.05), ("air", 1.4, 1.7)],
                 ),
                 (
                     "rough in the throat",
@@ -233,7 +233,7 @@ pub const SOUNDS: super::sounds::Sounds = &[
                 ),
             ]),
             Draw::Word("breath", 0.85, 1.15),
-            Draw::Word("attack", -0.7, 0.5),
+            Draw::Word("attack", -0.4, 0.5),
             Draw::Word("vibrato", 0.5, 1.5),
             Draw::Word("vibrato-speed", 0.8, 1.25),
             Draw::Word("unsteady", 0.5, 2.0),
@@ -245,23 +245,23 @@ pub const SOUNDS: super::sounds::Sounds = &[
             Draw::Of(&[
                 (
                     "ooh, from small throats",
-                    &[("vowel", 1.95, 2.05), ("size", 0.86, 0.93)],
+                    &[("vowel", 1.95, 2.05), ("size", 0.88, 0.94)],
                 ),
                 (
                     "ooh, from big throats",
-                    &[("vowel", 1.95, 2.05), ("size", 1.1, 1.18)],
+                    &[("vowel", 1.95, 2.05), ("size", 1.08, 1.14)],
                 ),
                 (
                     "oh, from small throats",
-                    &[("vowel", 0.75, 1.05), ("size", 0.86, 0.93)],
+                    &[("vowel", 0.75, 1.05), ("size", 0.88, 0.94)],
                 ),
                 (
                     "oh, from big throats",
-                    &[("vowel", 0.75, 1.05), ("size", 1.1, 1.18)],
+                    &[("vowel", 0.75, 1.05), ("size", 1.08, 1.14)],
                 ),
                 (
                     "half a whisper",
-                    &[("vowel", 1.95, 2.05), ("air", 1.7, 2.0)],
+                    &[("vowel", 1.95, 2.05), ("air", 1.4, 1.7)],
                 ),
                 (
                     "rough in the throat",
@@ -269,7 +269,7 @@ pub const SOUNDS: super::sounds::Sounds = &[
                 ),
             ]),
             Draw::Word("breath", 0.85, 1.15),
-            Draw::Word("attack", -0.7, 0.5),
+            Draw::Word("attack", -0.4, 0.5),
             Draw::Word("vibrato", 0.5, 1.5),
             Draw::Word("vibrato-speed", 0.8, 1.25),
             Draw::Word("unsteady", 0.5, 2.0),
@@ -281,23 +281,23 @@ pub const SOUNDS: super::sounds::Sounds = &[
             Draw::Of(&[
                 (
                     "ooh, from small throats",
-                    &[("vowel", 1.95, 2.05), ("size", 0.86, 0.93)],
+                    &[("vowel", 1.95, 2.05), ("size", 0.88, 0.94)],
                 ),
                 (
                     "ooh, from big throats",
-                    &[("vowel", 1.95, 2.05), ("size", 1.1, 1.18)],
+                    &[("vowel", 1.95, 2.05), ("size", 1.08, 1.14)],
                 ),
                 (
                     "oh, from small throats",
-                    &[("vowel", 0.75, 1.05), ("size", 0.86, 0.93)],
+                    &[("vowel", 0.75, 1.05), ("size", 0.88, 0.94)],
                 ),
                 (
                     "oh, from big throats",
-                    &[("vowel", 0.75, 1.05), ("size", 1.1, 1.18)],
+                    &[("vowel", 0.75, 1.05), ("size", 1.08, 1.14)],
                 ),
                 (
                     "half a whisper",
-                    &[("vowel", 0.75, 1.05), ("air", 1.7, 2.0)],
+                    &[("vowel", 0.75, 1.05), ("air", 1.4, 1.7)],
                 ),
                 (
                     "rough in the throat",
@@ -305,7 +305,7 @@ pub const SOUNDS: super::sounds::Sounds = &[
                 ),
             ]),
             Draw::Word("breath", 0.85, 1.15),
-            Draw::Word("attack", -0.7, 0.5),
+            Draw::Word("attack", -0.4, 0.5),
             Draw::Word("vibrato", 0.5, 1.5),
             Draw::Word("vibrato-speed", 0.8, 1.25),
             Draw::Word("unsteady", 0.5, 2.0),
@@ -317,23 +317,23 @@ pub const SOUNDS: super::sounds::Sounds = &[
             Draw::Of(&[
                 (
                     "ooh, from small throats",
-                    &[("vowel", 1.95, 2.05), ("size", 0.86, 0.93)],
+                    &[("vowel", 1.95, 2.05), ("size", 0.88, 0.94)],
                 ),
                 (
                     "ooh, from big throats",
-                    &[("vowel", 1.95, 2.05), ("size", 1.1, 1.18)],
+                    &[("vowel", 1.95, 2.05), ("size", 1.08, 1.14)],
                 ),
                 (
                     "oh, from small throats",
-                    &[("vowel", 0.75, 1.05), ("size", 0.86, 0.93)],
+                    &[("vowel", 0.75, 1.05), ("size", 0.88, 0.94)],
                 ),
                 (
                     "oh, from big throats",
-                    &[("vowel", 0.75, 1.05), ("size", 1.1, 1.18)],
+                    &[("vowel", 0.75, 1.05), ("size", 1.08, 1.14)],
                 ),
                 (
                     "nearly a whisper",
-                    &[("vowel", 1.95, 2.05), ("air", 1.4, 1.7)],
+                    &[("vowel", 1.95, 2.05), ("air", 1.3, 1.5)],
                 ),
                 (
                     "rough in the throat",
@@ -341,7 +341,7 @@ pub const SOUNDS: super::sounds::Sounds = &[
                 ),
             ]),
             Draw::Word("breath", 0.85, 1.15),
-            Draw::Word("attack", -0.7, 0.5),
+            Draw::Word("attack", -0.4, 0.5),
             Draw::Word("vibrato", 0.5, 1.5),
             Draw::Word("vibrato-speed", 0.8, 1.25),
             Draw::Word("unsteady", 0.5, 2.0),
@@ -351,15 +351,15 @@ pub const SOUNDS: super::sounds::Sounds = &[
         "diva",
         &[
             Draw::Of(&[
-                ("a small throat", &[("size", 0.86, 0.93)]),
-                ("a big throat", &[("size", 1.1, 1.18)]),
-                ("breathy", &[("air", 1.6, 1.9)]),
+                ("a small throat", &[("size", 0.88, 0.94)]),
+                ("a big throat", &[("size", 1.08, 1.14)]),
+                ("breathy", &[("air", 1.5, 1.8)]),
                 ("dark, on oh", &[("vowel", 0.75, 1.05)]),
                 ("rough in the throat", &[("growl", 0.4, 0.55)]),
                 ("near an ooh", &[("vowel", 1.6, 1.9)]),
             ]),
             Draw::Word("breath", 0.85, 1.15),
-            Draw::Word("attack", -0.7, 0.5),
+            Draw::Word("attack", -0.4, 0.5),
             Draw::Word("vibrato", 0.5, 1.5),
             Draw::Word("vibrato-speed", 0.8, 1.25),
             Draw::Word("unsteady", 0.5, 2.0),
@@ -369,15 +369,15 @@ pub const SOUNDS: super::sounds::Sounds = &[
         "deejay",
         &[
             Draw::Of(&[
-                ("a small throat", &[("size", 0.86, 0.93)]),
-                ("a big throat", &[("size", 1.1, 1.18)]),
-                ("breathy", &[("air", 1.6, 1.9)]),
+                ("a small throat", &[("size", 0.88, 0.94)]),
+                ("a big throat", &[("size", 1.08, 1.14)]),
+                ("breathy", &[("air", 1.5, 1.8)]),
                 ("dark, on oh", &[("vowel", 0.75, 1.05)]),
                 ("rough in the throat", &[("growl", 0.4, 0.55)]),
                 ("near an ooh", &[("vowel", 1.6, 1.9)]),
             ]),
             Draw::Word("breath", 0.85, 1.15),
-            Draw::Word("attack", -0.7, 0.5),
+            Draw::Word("attack", -0.4, 0.5),
             Draw::Word("vibrato", 0.5, 1.5),
             Draw::Word("vibrato-speed", 0.8, 1.25),
             Draw::Word("unsteady", 0.5, 2.0),
@@ -387,15 +387,15 @@ pub const SOUNDS: super::sounds::Sounds = &[
         "howl",
         &[
             Draw::Of(&[
-                ("a small throat", &[("size", 0.86, 0.93)]),
-                ("a big throat", &[("size", 1.1, 1.18)]),
-                ("breathy", &[("air", 1.6, 1.9)]),
+                ("a small throat", &[("size", 0.88, 0.94)]),
+                ("a big throat", &[("size", 1.08, 1.14)]),
+                ("breathy", &[("air", 1.5, 1.8)]),
                 ("dark, on oh", &[("vowel", 0.75, 1.05)]),
                 ("rough in the throat", &[("growl", 0.4, 0.55)]),
                 ("near an ooh", &[("vowel", 1.6, 1.9)]),
             ]),
             Draw::Word("breath", 0.85, 1.15),
-            Draw::Word("attack", -0.7, 0.5),
+            Draw::Word("attack", -0.4, 0.5),
             Draw::Word("vibrato", 0.5, 1.5),
             Draw::Word("vibrato-speed", 0.8, 1.25),
             Draw::Word("unsteady", 0.5, 2.0),
