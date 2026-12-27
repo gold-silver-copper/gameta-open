@@ -858,7 +858,11 @@ fn the_bows_of_dark_meet_once_and_late() {
             .filter(|b| (first..meet).contains(&b.0) && b.1)
             .map(|b| b.0 + 1)
             .collect();
-        let close = sections(&s).last().unwrap().2.round() as usize;
+        let close = (sections(&s).iter())
+            .find(|x| x.0 == "close")
+            .unwrap()
+            .2
+            .round() as usize;
         let mut together = all.iter().filter(|b| (meet..close).contains(&b.0));
         let met = together.clone().count() == close - meet && together.all(|b| b.1);
         if !before || !apart.is_empty() || !met || home[0] < finale - 1e-6 {
@@ -944,4 +948,55 @@ fn the_voice_of_dark_is_waited_for() {
         }
     }
     assert!(wrong.is_empty(), "{wrong:#?}");
+}
+
+/// Of a song that leaves one player alone in its last scene, two bars there in
+/// which that one says the same; and how many bars were asked, none if there are
+/// two players or more.
+fn said_twice_alone(p: &Piece, s: &Song) -> (usize, Option<String>) {
+    let last = sections(s).pop().unwrap();
+    let bar = s.meter.to_f64();
+    let of = |b: &&Beat| b.at > last.2 - 1e-6 && b.at < last.3 - 1e-6;
+    let who: std::collections::BTreeSet<&str> =
+        p.beats.iter().filter(of).map(|b| b.who.as_str()).collect();
+    if who.len() != 1 {
+        return (0, None);
+    }
+    let mut bars: std::collections::BTreeMap<i64, Vec<String>> = Default::default();
+    for b in p.beats.iter().filter(of) {
+        let into = (b.at - last.2) / bar + 1e-6;
+        let at = (into.fract() * 64.0).round();
+        let said = format!("{at} {:?}", b.what);
+        bars.entry(into.floor() as i64).or_default().push(said);
+    }
+    let all: Vec<_> = bars.iter().collect();
+    let twice = all.iter().enumerate().find_map(|(i, a)| {
+        let b = all[..i].iter().find(|b| b.1 == a.1)?;
+        Some(format!(
+            "bars {} and {} of the exit: {:?}",
+            b.0 + 1,
+            a.0 + 1,
+            a.1
+        ))
+    });
+    (all.len(), twice)
+}
+
+/// Whoever is left alone at the end of a dark song says nothing twice. (93079
+/// did, as it was: its tune's third bar ended as her way home began.)
+#[test]
+fn nobody_left_alone_says_a_bar_twice() {
+    let page = include_str!("homes/dark-93079.vau");
+    let p = super::super::piece_of("breakcore", 0, page.into()).unwrap_or_else(|e| panic!("{e}"));
+    let s = song("page", page, shelf).unwrap_or_else(|e| panic!("{e}"));
+    let (_, wrong) = said_twice_alone(&p, &s);
+    assert!(wrong.unwrap().contains("bars 2 and 3"));
+    let (mut wrong, mut alone) = (Vec::new(), 0);
+    for n in 93_040..93_240 {
+        let (p, s) = played_in("dark", n);
+        let (bars, twice) = said_twice_alone(&p, &s);
+        alone += usize::from(bars > 0);
+        wrong.extend(twice.map(|w| format!("{n}: {w}")));
+    }
+    assert!(wrong.is_empty() && alone >= 20, "{alone} alone: {wrong:#?}");
 }
