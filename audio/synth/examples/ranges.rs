@@ -10,13 +10,13 @@ use synth::instruments::node::sounds::Draw;
 const RATE: f32 = 48_000.0;
 const SEGMENT: usize = 6;
 
-const WORDS: [&str; 9] = ["drive", "bright", "hollow", "tight", "cab", "mic", "pickup", "age", "apart"];
+const WORDS: [&str; 11] = ["drive", "bright", "hollow", "tight", "cab", "mic", "pickup", "age", "apart", "pick-place", "pick-hardness"];
 /// What each word says, in the order of `WORDS`.
-type Said = [f32; 9];
+type Said = [f32; 11];
 
 /// Six seconds of what such a guitar plays, both sides' sum halved.
 fn play(patch: GuitarPatch, kind: Kind, said: Said) -> Vec<f32> {
-    let [drive, bright, hollow, tight, cab, mic, pickup, age, apart] = said;
+    let [drive, bright, hollow, tight, cab, mic, pickup, age, apart, at, hardness] = said;
     // (Sixteenths from the start, how many, the notes, how hard.)
     let song: &[(u32, u32, &[f32], f32)] = match kind {
         Kind::Chords => &[
@@ -39,10 +39,11 @@ fn play(patch: GuitarPatch, kind: Kind, said: Said) -> Vec<f32> {
     guitar.voice(bright, 1.0);
     guitar.set_up([pickup, age, apart]);
     guitar.drive(10f32.powf(drive / 20.0));
+    guitar.hold_pick(dsp::guitar::Pick { place: at, hardness, ..dsp::guitar::Pick::OWN });
     let mut rigs = patch.voicing.map(|v| {
         [(); 2].map(|_| {
             let mut rig = dsp::guitar::rig(RATE, v);
-            rig.set(&v.turned([hollow, tight, cab, mic]));
+            rig.set(&v.turned([hollow, tight, cab, mic], drive));
             rig
         })
     });
