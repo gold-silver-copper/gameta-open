@@ -4,6 +4,7 @@
 ; are all spread out over twice the bars, while a second guitar goes over them
 ; at the old pace, or everyone is as slow as that.
 (use "breaking")
+(use "seams")
 (use "rewriting")
 (op a-tempo () here (between 61 72))
 (op a-key () here '(key ,(pick 'd 'c# 'eb 'e) ,(pick 'phrygian 'minor 'phrygian 'minor 'harmonic)))
@@ -76,6 +77,22 @@
 (op doom-home-close (long way) here
   '(section ,long close ,(about 0.33) (over way) (guitars (loop wall)) (held (loop (low way))) (lead (loop (free theme)))
      ,@(thall-last long way)))
+; ---- From one scene to the next ----
+; Nothing hurries. A last stroke rings over whatever comes; the low end lets go of
+; the riff before it is over; the organ is there before the weight, or goes to
+; its next chord first; and where all stop, it is for one slow beat.
+; (A riff is said whole the first time it is said, if that is in the `opening`:
+; nobody touches the guitars then, and nobody has it at another pace.)
+(op doom-seams (riff-first sinks-now) here '(ways
+  ,@(if riff-first (if sinks-now '(l (r opening any (w (swells 4 bass sub)))) '(l (r opening any (w (already 4 drums bass sub)) (w (swells 4 held)) (w (upbeat 2 lead)) (w (leans 2 2 held))))) '(l))
+  (r any finale (w (leans 2 2 held) (stop-short 1/2 lead held)) (w (stop-short 1 lead)) (w (swells 4 held)) (w (already 2 drums guitars twin bass sub)) (w (upbeat 2 lead)) (w (leaves-early 4 bass sub)))
+  (r any leaving (w (lands 8 drums guitars twin bass sub)) (w (hinge 2 twin held) (lands 4 drums guitars bass sub)) (w (leaves-early 4 bass sub) (lands 4 drums guitars twin)) (w (stop-short 1 lead)) (w (leans 2 2 held)))
+  (r weight weight (w (stop-short 1/2 lead)) (w (stop-short 1 lead)) (w (leaves-early 4 bass sub)) (w (swells 4 held)) (w (leans 2 2 held)))
+  (r weight still (w (lands 8 drums guitars twin bass sub)) (w (stays-on 2 drums guitars twin)) (w (leaves-early 4 bass sub) (lands 4 drums guitars twin)) (w (stop-short 1 lead)) (w (upbeat 2 lead)))
+  (r weight any (w (lands 4 drums guitars twin bass sub)) (w (stays-on 2 drums twin bass sub)) (w (leaves-early 4 bass sub) (lands 4 drums guitars twin)) (w (swells 4 held)))
+  (r (alone march opening) any (w (stop-short 1 lead)) (w (already 2 drums guitars twin bass sub)) (w (closing-in 4 drums guitars twin bass sub)) (w (swells 4 held)) (w (leans 2 2 held)) (w (upbeat 2 lead)))
+  (r any weight (w (swells 4 drums guitars twin bass sub)) (w (closing-in 4 drums guitars twin bass sub)) (w (already 2 drums guitars twin bass sub)) (w (stop-short 1 lead)) (w (leans 2 2 held)))
+  (r any any (w (hinge 2 lead)) (w (swells 4 drums guitars bass sub)) (w (stays-on 4 held sub)) (w (stop-short 1 lead)))))
 (op whole-song () here
   (let motif-is (doom-tune))
   (let over-it (pick 0 1 1))
@@ -92,11 +109,12 @@
   (let who (whoever 'lead (reaching 52 84 -1 1) (likelier bowed brass guitars woods)))
   (let goes (with-rests (doom-ways figure said over-it) '(hard weight) 1 (pick 'still 'alone 'still 'alone 'march)))
   (let bars (bars-in goes '(hard weight)))
-  '(page
+  (seamed '(page
     ; doom: a riff that takes longer and longer
     ,@(in-its-octave who '(p
     (use "rewriting")
     (use "forms")
+    (use "seams")
     (use "breaking")
     (phrase motif ,motif-is)
     (phrase theme motif)
@@ -113,7 +131,7 @@
     (phrase weight (section 8 full ,(about 0.85) (over way) (drums stomp) (guitars (loop wall)) (bass (loop deep)) (sub (loop deep)) ,@(maybe (held (loop (low way)))) (lead (loop (free theme))) (at 5 (rewrite riff rule))))
     ,@(if (said-in goes 'alone) '(p (phrase alone (section 4 quiet ,(about 0.42) (over way) (guitars (loud -4 (loop wall))) ,@(maybe (held (far (loop (low way)))))))) '(p))
     ,@(if (said-in goes 'march) '(p (phrase march (section 4 rise ,(about 0.5) (over way) (drums (loop stomp)) (bass (loop deep)) (sub (loop deep)) ,@(maybe (held (far (loop (low way)))))))) '(p))
-    (phrase still (section ,(if (* (= longer 2) (< (+ bars (* 4 (times-in goes 'still))) room)) 8 4) still ,(about 0.28) (over way) (held (loop (low way))) (lead (loop (far (free theme)))) ,@(maybe (sub (loop (roots (low (low (low way))))))) ,@(thall-edge held)))
+    (phrase still (section ,(if (* (= longer 2) (< (+ bars (* 4 (times-in goes 'still))) room)) 8 4) still ,(about 0.28) (over way) (held (loop (low way))) (lead (loop (far (free theme)))) ,@(maybe (sub (loop (roots (low (low (low way)))))))))
     (song ,(a-name)
       (style ,style)
       (bpm ,bpm)
@@ -131,4 +149,4 @@
         (lead ,who (level ,(sings-at who)) (room ,(between -10 -4)) (echo ,(between -24 -14)))
         (held ,(whoever 'pad (reaching 48 72) (singers 1/6) (likelier organs pads)) (level ,(between -11 -7)) (room -4)))
       ,@goes
-      ,(if (= figure 4) (doom-home-close (if (< (+ bars 4) room) 8 4) way) (thall-leaves (if (* (= longer 3) (< (+ bars 4) room)) 8 4) way (about 0.24) motif-is)))))))
+      ,(if (= figure 4) (doom-home-close (if (< (+ bars 4) room) 8 4) way) (thall-leaves (if (* (= longer 3) (< (+ bars 4) room)) 8 4) way (about 0.24) motif-is)))))) (doom-seams (if (line-from (nth goes 1) 'guitars 1) 1 0) (= figure 5))))

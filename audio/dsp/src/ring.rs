@@ -155,11 +155,6 @@ pub fn lagrange([t0, t1, t2, t3]: [f32; 4], frac: f32) -> f32 {
         + t3 * x * (x - 1.0) * (x - 2.0) / 6.0
 }
 
-/// The dot product of two slices (as far as the shorter goes).
-pub(crate) fn dot(a: &[f32], b: &[f32]) -> f32 {
-    a.iter().zip(b).map(|(x, y)| x * y).sum()
-}
-
 crate::restored! {
     /// A ring of samples that counts the frames it has been written only
     /// silence (a value under [`TINY`] is written as exact zero): past its length,

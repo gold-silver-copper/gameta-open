@@ -26,7 +26,8 @@ use synth::song::{
 };
 use synth::tape::take::{Bends, Dir, Motion, Speed};
 use synth::tape::{
-    Brake, Capture, Captured, Material, Phrase, Reach, Recording, Strokes, Tap, TapeBeat, TapeError,
+    Brake, Capture, Captured, Material, Need, Needs, Phrase, Reach, Recording, Reel, Strokes, Tap,
+    TapeBeat, TapeError,
 };
 
 /// The rate songs are made at.
@@ -444,9 +445,50 @@ pub struct Recordings {
     todo: Vec<Take>,
     recording: Option<Recording>,
     done: Tapes,
+    /// For a song built ahead: its reels in the order they are recorded, and the work
+    /// a frame of each is (its players); and by when how much of all that is needed.
+    reels: Vec<(Arc<Reel>, f64)>,
+    wants: Vec<(u64, f64)>,
 }
 
 impl Recordings {
+    /// Whether nothing is left to be recorded.
+    pub fn through(&self) -> bool {
+        self.todo.is_empty()
+    }
+
+    /// The work done for a song built ahead (in players' frames).
+    pub fn work(&self) -> f64 {
+        let done = |(reel, each): &(Arc<Reel>, f64)| each * reel.recorded() as f64;
+        self.reels.iter().map(done).sum()
+    }
+
+    /// Whether that song can go on from `played` seconds in, with `pace` as much work
+    /// done in a second as it plays: it comes to nothing that is not there by then.
+    pub fn enough(&self, pace: f64, played: f64) -> bool {
+        let done = self.work();
+        self.wants.iter().all(|(at, work)| {
+            let left = *at as f64 / f64::from(RATE) - played;
+            *work <= done || work - done <= pace * left
+        })
+    }
+
+    /// How much work is to be done in each second from `played` seconds in, for the
+    /// song to come to nothing that has not been there for `spare` seconds.
+    pub fn needed(&self, played: f64, spare: f64) -> f64 {
+        let done = self.work();
+        let late = self.wants.iter().filter(|(_, work)| *work > done);
+        let each = late.map(|(at, work)| {
+            let left = *at as f64 / f64::from(RATE) - played - spare;
+            if left > 0.0 {
+                (work - done) / left
+            } else {
+                f64::INFINITY
+            }
+        });
+        each.fold(0.0, f64::max)
+    }
+
     fn need(&mut self, cached: &Tapes, take: &Take) {
         if self.done.find(take).is_some() || self.todo.contains(take) {
             return;
@@ -474,11 +516,19 @@ impl Recordings {
         };
         if recording.advance() {
             let reel = recording.finish().map_err(taped)?;
-            self.done.kept.push((self.todo.remove(0), Arc::new(reel)));
+            let take = self.todo.remove(0);
+            self.record(take, reel);
         } else {
             self.recording = Some(recording);
         }
         Ok(self.todo.is_empty())
+    }
+
+    /// `take` is recorded. (One the song is built on already is there, and is this one.)
+    fn record(&mut self, take: Take, reel: Captured) {
+        if self.done.find(&take).is_none() {
+            self.done.kept.push((take, Arc::new(reel)));
+        }
     }
 
     /// Record while the caller still wants the score. Independent takes
@@ -540,10 +590,66 @@ impl Recordings {
             if let Some((i, reel)) =
                 result.map_err(|_| Refused("recording worker stopped".into()))??
             {
-                self.done.kept.push((self.todo.remove(i), Arc::new(reel)));
+                let take = self.todo.remove(i);
+                self.record(take, reel);
             }
         }
         Ok(true)
+    }
+
+    /// The song on reels nothing is on yet, to be recorded from now on in the order
+    /// it needs them ([`Recordings::advance`]), a copy's source before the copy: the
+    /// very song [`Recordings::lower`] makes, once they are. Whoever plays it sooner
+    /// holds it back ([`Needs`]).
+    pub fn lower_ahead(
+        &mut self,
+        score: &Score,
+        tap: Option<PartTap<'_>>,
+    ) -> Result<(Song, Needs), Refused> {
+        for take in &self.todo {
+            let taken = Captured::to_be(&map(take.bpm)?, &span(take, Tap::Master)?);
+            let taken = Arc::new(taken.map_err(taped)?);
+            self.done.kept.push((take.clone(), taken));
+        }
+        let song = lower_parts(score, tap, &mut self.done, false)?;
+        let needs = Needs::of(&song);
+        let first = |take: &Take| {
+            let reel = self.done.find(take).map(|c| c.reel());
+            let is = |n: &Need| reel.is_some_and(|r| Arc::ptr_eq(&n.reel, r));
+            needs.each().iter().position(is).unwrap_or(usize::MAX)
+        };
+        let mut late = std::mem::take(&mut self.todo);
+        late.sort_by_cached_key(first);
+        for take in &late {
+            queue(take, &late, &mut self.todo);
+        }
+        for take in &self.todo {
+            if let Some(taken) = self.done.find(take) {
+                let each = take.players.len().max(1) as f64;
+                self.reels.push((taken.reel().clone(), each));
+            }
+        }
+        for need in needs.each() {
+            let mut work = 0.0;
+            for (reel, each) in &self.reels {
+                if Arc::ptr_eq(reel, &need.reel) {
+                    work += each * need.to as f64;
+                    break;
+                }
+                work += each * reel.frames() as f64;
+            }
+            self.wants.push((need.at, work));
+        }
+        Ok((song, needs))
+    }
+
+    /// What was recorded for the song built ahead, kept for others.
+    pub fn keep(self, tapes: &mut Tapes) {
+        if self.todo.is_empty() {
+            for (take, reel) in self.done.kept {
+                tapes.remember(take, reel);
+            }
+        }
     }
 
     /// Lower the score with its completed reels. Keep at most the last
@@ -1174,13 +1280,34 @@ fn record(t: &Take) -> Result<Captured, Refused> {
 
 fn begin(t: &Take, tapes: &Tapes) -> Result<Recording, Refused> {
     let (song, out) = staged(t, tapes)?;
-    let what = Capture {
+    let what = span(t, Tap::Node(out))?;
+    match tapes.find(t) {
+        Some(taken) => Recording::onto(&song, what, taken),
+        None => Recording::new(&song, what),
+    }
+    .map_err(taped)
+}
+
+fn span(t: &Take, tap: Tap) -> Result<Capture, Refused> {
+    Ok(Capture {
         from: Beat::ZERO,
         to: beat(t.length)?,
         tail: beat(t.tail)?,
-        tap: Tap::Node(out),
-    };
-    Recording::new(&song, what).map_err(taped)
+        tap,
+    })
+}
+
+/// `take` queued after all that is copied onto it, each of `among` once.
+fn queue(take: &Take, among: &[Take], to: &mut Vec<Take>) {
+    if to.contains(take) || !among.contains(take) {
+        return;
+    }
+    for player in &take.players {
+        if let Some(dub) = player.any().downcast_ref::<Dubbed>() {
+            queue(&dub.tape.take, among, to);
+        }
+    }
+    to.push(take.clone());
 }
 
 /// A sound and a send of it into a short room (dB, seconds, size), both into a
