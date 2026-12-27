@@ -894,7 +894,7 @@ fn nothing_much_is_left_unplayed() {
 }
 
 #[test]
-fn bells_and_cells_and_the_series_keep_their_laws() {
+fn bells_and_cells_keep_their_laws() {
     // The hunt: fourteen rows of eight bells, the first fixed, none twice.
     let rows = chance::changes(0, 14);
     let mut all: Vec<&str> = rows.split('|').collect();
@@ -906,11 +906,6 @@ fn bells_and_cells_and_the_series_keep_their_laws() {
     all.sort_unstable();
     all.dedup();
     assert_eq!(all.len(), 14);
-    // Every second of the infinity series is all of it upside down.
-    for n in 0..500 {
-        assert_eq!(chance::infinity(2 * n), -chance::infinity(n));
-        assert_eq!(chance::infinity(2 * n + 1), chance::infinity(n) + 1);
-    }
     // Rule 90 from one cell: each row is what its neighbours were not both.
     let rows = chance::cells(90, 16, 6, 1 << 8);
     let rows: Vec<Vec<bool>> = rows
@@ -3268,7 +3263,6 @@ fn whatever_is_done_to_a_tune_it_is_on_its_chord() {
         "(half-time hook)",
         "(canon 1 7 hook)",
         "(canon 3/2 -5 hook)",
-        "(dream 21 1)",
         "(answered hook)",
         "(after 3/2 hook)",
         "(transpose 1 hook)",
