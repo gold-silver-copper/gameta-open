@@ -122,9 +122,11 @@ pub struct Patch {
     /// Where what speaks is cut off under, Hz, so that it leaves the bottom
     /// to the sub.
     pub floor: f32,
-    /// How loud all of it is (a factor): what makes two patches as loud as
-    /// each other.
+    /// How loud all of it goes into the last ceiling, and how much louder it
+    /// is after it (factors): under the ceiling a patch keeps its own sound,
+    /// and after it two patches are made as loud as each other.
     pub level: f32,
+    pub makeup: f32,
 }
 
 impl Patch {
@@ -160,6 +162,7 @@ impl Patch {
         warmth: 0.12,
         floor: 110.0,
         level: 1.0,
+        makeup: 1.0,
     };
 
     /// A modulated sine fed back on itself beside detuned sawtooths, a
@@ -189,6 +192,7 @@ impl Patch {
         warmth: 0.15,
         floor: 110.0,
         level: 1.0,
+        makeup: 1.0,
     };
 }
 
@@ -876,7 +880,10 @@ impl Wobble {
         let voice = VOICE * self.lift.next(1.0 + p.open.max(0.0) * mouth);
         let middle = (voice * middle + sub) * level;
         let side = voice * side * level;
-        (ceiling(middle + side), ceiling(middle - side))
+        (
+            p.makeup * ceiling(middle + side),
+            p.makeup * ceiling(middle - side),
+        )
     }
 
     /// The mouth this sample: the gesture (smoothed) plus what drives it from
