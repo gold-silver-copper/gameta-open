@@ -497,6 +497,8 @@ pub struct Drum {
     pub bright: f32,
     pub wires_scale: f32,
     pub ring_scale: f32,
+    pub wear: f32,
+    pub attack: f32,
     /// The way to the microphones overhead ([`Drum::run_stereo`]): what
     /// is on it, where it is written next, and the air it crosses to
     /// each.
@@ -597,6 +599,8 @@ impl Drum {
             bright: 0.0,
             wires_scale: 1.0,
             ring_scale: 1.0,
+            wear: 0.0,
+            attack: 0.0,
             way,
             over: [
                 Biquad::allpass(rate, carried(rate, 900.0), 0.7),
@@ -641,6 +645,8 @@ impl Drum {
         let damp_ctl = within(self.damp, 0.0, 1.0);
         let bright_ctl = within(self.bright, -1.0, 1.0);
         let ring_ctl = within(self.ring_scale, 0.25, 2.5);
+        let age_ctl = within(self.wear, -1.0, 1.0);
+        let attack_ctl = within(self.attack, -1.0, 1.0);
         self.hit_gain = if vel > 0.0 { 1.0 + 0.11 * lvl } else { 0.0 };
         // Acoustic kicks breathe in settled head tension (±1.7%, inside ±3% law),
         // beater place, initial tension jump, and foot bury/rebound damping.
@@ -658,14 +664,15 @@ impl Drum {
         self.rim_boost = ((at_f32 - 0.58) / 0.38).clamp(0.0, 1.0);
         // A harder stroke (or harder stick via `bright`) is off the head sooner,
         // rings more of the modes above the lowest, and its own sound is brighter.
-        let bright_scale = 2.0f32.powf(-0.65 * bright_ctl);
+        let bright_scale = 2.0f32.powf(-0.65 * bright_ctl + 0.55 * age_ctl);
         let dull = (t.dull.max(0.0)
             * (1.5 - 0.7 * vel)
             * (1.0 + 0.12 * grip)
             * bright_scale
             * (1.0 - 0.45 * self.rim_boost))
             .max(0.0);
-        let knock_mult = 2.0f32.powf(0.45 * bright_ctl) * (1.0 + 0.35 * self.rim_boost);
+        let knock_mult = 2.0f32.powf(0.45 * bright_ctl - 0.35 * age_ctl + 0.30 * attack_ctl)
+            * (1.0 + 0.35 * self.rim_boost);
         let knock_var = if is_kick { 0.22 * place_v } else { 0.14 * tint };
         let knock = carried(
             self.rate,
@@ -721,12 +728,13 @@ impl Drum {
         let stays = t.contact.max(1e-4)
             * (1.5 - 0.9 * vel)
             * (1.0 + grip_amt)
-            * 2.0f32.powf(-0.45 * bright_ctl);
+            * 2.0f32.powf(-0.45 * bright_ctl + 0.35 * age_ctl - 0.55 * attack_ctl);
         self.contact = within(stays, 1e-4, longest);
         self.tick = vel
             * (0.4 + 0.6 * vel)
             * (1.0 + 0.45 * self.rim_boost)
-            * (1.0 + 0.25 * bright_ctl).max(0.35);
+            * (1.0 + 0.25 * bright_ctl).max(0.35)
+            * 2.0f32.powf(0.85 * attack_ctl - 0.25 * age_ctl);
         // A kick: its head driven sharp by initial beater impact tension,
         // and its beater's click (varying per stroke in beater place & foot tension).
         let drop_var = 1.0
@@ -740,7 +748,9 @@ impl Drum {
         self.dropped = t.drop * (0.4 + 0.6 * vel) * drop_var;
         self.drop_fall = fall(self.rate, t.drop_time * drop_time_var);
         self.beat = if t.beater > 0.0 {
-            vel * (1.0 + 0.24 * place_v) * (1.0 + 0.35 * bright_ctl).max(0.2)
+            vel * (1.0 + 0.24 * place_v)
+                * (1.0 + 0.35 * bright_ctl).max(0.2)
+                * 2.0f32.powf(0.85 * attack_ctl - 0.20 * age_ctl)
         } else {
             0.0
         };
@@ -762,7 +772,8 @@ impl Drum {
         let puff_hz = carried(self.rate, 210.0 * (1.0 + 0.35 * place_v));
         self.puff_tone = Biquad::bandpass(self.rate, puff_hz, 1.1);
         // Softer strokes throw the wires less far: they settle sooner.
-        let rattle_len = t.rattle.max(0.01) * ring_ctl / (1.0 + 2.5 * damp_ctl);
+        let rattle_len = t.rattle.max(0.01) * ring_ctl * (1.0 + 0.25 * age_ctl).max(0.5)
+            / (1.0 + 2.5 * damp_ctl);
         self.wires_fall = fall(self.rate, rattle_len * (0.5 + 0.5 * vel) / 6.9);
     }
 
@@ -1390,6 +1401,8 @@ pub struct Metal {
     pub bright: f32,
     pub ring_scale: f32,
     pub pedal: f32,
+    pub wear: f32,
+    pub attack: f32,
 }
 
 impl Metal {
@@ -1469,6 +1482,8 @@ impl Metal {
             bright: 0.0,
             ring_scale: 1.0,
             pedal: -1.0,
+            wear: 0.0,
+            attack: 0.0,
         }
     }
 
@@ -1526,14 +1541,20 @@ impl Metal {
         let damp_ctl = within(self.damp, 0.0, 1.0);
         let bright_ctl = within(self.bright, -1.0, 1.0);
         let ring_ctl = within(self.ring_scale, 0.25, 2.5);
+        let age_ctl = within(self.wear, -1.0, 1.0);
+        let attack_ctl = within(self.attack, -1.0, 1.0);
         // Bell (0) vs bow (0.5) vs edge (1.0): bell boosts clang & stick ping,
         // edge boosts wash, body, and chaotic bloom (Samejima 2021).
         let edge_bias = (place - 0.5) * 2.0; // -1 bell .. +1 edge
         let mut t = MetalTone {
             low: self.tone.low * ratio,
-            shimmer: (self.tone.shimmer * ratio * (1.0 - 0.14 * edge_bias)).min(0.45 * self.rate),
-            wash: if self.tone.wash > 0.0 || edge_bias > 0.0 {
-                (self.tone.wash + 0.25 * edge_bias).clamp(0.0, 0.98)
+            shimmer: (self.tone.shimmer
+                * ratio
+                * (1.0 - 0.14 * edge_bias)
+                * 2.0f32.powf(-0.45 * age_ctl))
+            .clamp(20.0, 0.45 * self.rate),
+            wash: if self.tone.wash > 0.0 || edge_bias > 0.0 || age_ctl > 0.0 {
+                (self.tone.wash + 0.25 * edge_bias + 0.25 * age_ctl).clamp(0.0, 0.98)
             } else {
                 0.0
             },
@@ -1541,12 +1562,19 @@ impl Metal {
                 .clamp(0.0, 8.0),
             stick: (self.tone.stick
                 * (1.0 - 0.45 * edge_bias)
-                * (1.0 + 0.35 * bright_ctl).max(0.25))
+                * (1.0 + 0.35 * bright_ctl).max(0.25)
+                * 2.0f32.powf(0.85 * attack_ctl - 0.25 * age_ctl))
             .clamp(0.0, 8.0),
-            bloom: (self.tone.bloom * (1.0 + 0.65 * edge_bias)).max(0.0),
+            bloom: (self.tone.bloom
+                * (1.0 + 0.65 * edge_bias)
+                * 2.0f32.powf(-0.55 * attack_ctl + 0.25 * age_ctl))
+            .max(0.0),
             body: (self.tone.body * (1.0 + 0.45 * edge_bias)).max(0.0),
             ..self.tone
         };
+        let drive = 1.0 + 5.0 * (self.tone.trash + 0.35 * age_ctl).clamp(0.0, 1.0);
+        self.drive = drive;
+        self.drive_inv = 1.0 / drive.tanh();
         // Continuous hi-hat pedal distance (Sekiguchi & Samejima 2023):
         // closed (0) -> semi-open peak collision rattle (0.45) -> wide open wash (1.0).
         if self.tone.sizzle > 0.0 && self.pedal >= 0.0 {
@@ -1571,8 +1599,10 @@ impl Metal {
                 t.body_ring = self.tone.body_ring * (0.45 + 0.85 * p);
             }
         }
-        let ring = (t.ring.max(1e-3) * (1.0 + 0.025 * ring_v) * ring_ctl / (1.0 + 4.5 * damp_ctl))
-            .max(0.015);
+        let ring =
+            (t.ring.max(1e-3) * (1.0 + 0.025 * ring_v) * ring_ctl * 2.0f32.powf(-0.30 * age_ctl)
+                / (1.0 + 4.5 * damp_ctl))
+                .max(0.015);
         self.active_sizzle = t.sizzle.clamp(0.0, 1.0);
         self.active_clang = t.clang;
         self.active_stick = t.stick;
@@ -1775,6 +1805,8 @@ crate::restore_fields!(Drum {
     bright,
     wires_scale,
     ring_scale,
+    wear,
+    attack,
     way,
     over
 });
