@@ -307,6 +307,13 @@ impl Part for Biquad {
 #[derive(Clone, Copy, Debug)]
 pub struct KWeighting([Biquad; 2]);
 
+impl KWeighting {
+    /// Its gain at `freq` Hz.
+    pub fn gain_at(&self, freq: f32) -> f32 {
+        self.0.iter().map(|f| f.gain_at(freq)).product()
+    }
+}
+
 impl Part for KWeighting {
     type Frame = f32;
     const PARAMS: Table = Table::EMPTY;

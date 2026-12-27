@@ -634,7 +634,11 @@ impl Cellist {
         }
         let rate = cello.rate();
         let lies = fingering_of(size, asks);
-        if turns.body != [0.0; 3] {
+        // (How near the bridge it is all through, if it is: what a page moves is
+        // meant to be heard.)
+        let still = |line: &[(f64, f32)]| line.first().filter(|a| line.iter().all(|b| b.1 == a.1)).map_or(0.0, |a| a.1);
+        let (place, age) = (still(&turns.place), still(&turns.age));
+        if turns.body != [0.0; 3] || !turns.age.is_empty() || place != 0.0 {
             let mut notes: Vec<(usize, f32, f64)> = Vec::new();
             for (a, l) in asks.iter().zip(&lies) {
                 let (s, hz) = (usize::from(l.string), crate::hz(a.pitch));
@@ -643,7 +647,15 @@ impl Cellist {
                     None => notes.push((s, hz, a.len)),
                 }
             }
+            // (Its strings are old for this only: the fingers are put down as on
+            // new ones, and an old string makes up for itself.)
+            cello.age(turned(&turns.age, 0.0, 0.0));
             cello.as_loud_as(&Cello::of(own, rate, seed), &notes);
+            // (Drawn nearer it is drawn slower: heard as the root of that. And
+            // worn strings give less of all of it, not of their top alone: 1.1
+            // dB at 0.8, on twelve instruments of each of three sizes.)
+            cello.louder(2f64.powf(0.5 * f64::from(place) + 0.23 * f64::from(age.max(0.0))));
+            cello.age(0.0);
         }
         let mut hands = White::new(seed ^ 0x51ed_270b);
         let mut speed = Track::new(0.0);
