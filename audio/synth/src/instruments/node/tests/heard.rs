@@ -169,6 +169,70 @@ fn no_drawn_guitar_is_wool_and_no_lead_squeaks() {
     assert!(faults.is_empty(), "{faults:#?}");
 }
 
+/// One note picked tremolo for three seconds on a guitar's left side, out of its
+/// amp: the strongest line (six hertz each way) at 2.1 to 3.4 kHz against all it
+/// has from 150 to 1200 (dB). Up high such a line was as loud as the guitar: "a
+/// dentist's drill".
+fn drill(patch: dsp::GuitarPatch, pitch: f32, words: &[(&str, f32)]) -> f32 {
+    let patch = dsp::GuitarPatch { double: 0.0, contact: 0.003, ..patch };
+    let song = solo(Guitar::with(patch).tuned(26.0), |s, g| {
+        for k in 0..40 {
+            let pick = Pick::at(pitch).touch(dsp::Touch::Tremolo);
+            let mut stroke = note(k as u32 + 1, 3_600 * k, 3_600, pick).velocity(0.8);
+            for (word, x) in words {
+                stroke = stroke.turn(word, *x);
+            }
+            s.note(g, stroke);
+        }
+    });
+    let x = side(&play(&song, 3 * SECOND), SECOND / 2, 3 * SECOND);
+    let lines: Vec<(f32, f32)> = (0..108).map(|k| 2_103.0 + 12.0 * k as f32).map(|f| (f - 6.0, f + 6.0)).collect();
+    let of = |over: &[(f32, f32)]| dsp::measure::band_power(&x, RATE as f32, 32_768, 8_192, over);
+    let line = of(&lines).into_iter().fold(0.0f32, f32::max);
+    10.0 * (line / of(&[(150.0, 1_200.0)])[0].max(1e-20)).log10()
+}
+
+/// No amp makes a drill of a high tune, from B3 to G5. What did was a pickup and
+/// a pick that went along with the fretting finger, and each amp is asked beside
+/// itself with those (put as much nearer the bridge as the mend puts them further
+/// off): over the notes together the line is 3 dB and more under what it was.
+#[test]
+fn a_high_tune_is_no_drill_on_any_amp() {
+    let up = |pitch: f32| {
+        // (The fret it is on: the eight strings of a guitar whose lowest is a D.)
+        let opens = (0..8).map(|k| dsp::guitar::open_hz(dsp::hz(26.0), 8, k));
+        let hz = dsp::hz(pitch);
+        hz / opens.filter(|open| *open <= hz * 1.001).fold(0.0, f32::max)
+    };
+    let rows: Vec<_> = guitar::PRESETS
+        .iter()
+        .filter(|p| p.patch.voicing.is_some() && p.kind != crate::instruments::Kind::Bass && !p.patch.single)
+        .collect();
+    let said: Vec<(String, f32)> = std::thread::scope(|all| {
+        let asked: Vec<_> = rows
+            .iter()
+            .map(|p| {
+                all.spawn(move || {
+                    let notes = [59.0, 62.0, 64.0, 67.0, 71.0, 74.0, 79.0];
+                    let each = notes.map(|n| {
+                        let along = dsp::GuitarPatch { place: p.patch.place / up(n), ..p.patch };
+                        let pick = -up(n).log2() / 2.0;
+                        (drill(p.patch, n, &[]), drill(along, n, &[("pick-place", pick)]))
+                    });
+                    let mean = |of: fn(&(f32, f32)) -> f32| each.iter().map(of).sum::<f32>() / 7.0;
+                    let worst = each.iter().map(|e| e.0).fold(f32::MIN, f32::max);
+                    let less = mean(|e| e.1) - mean(|e| e.0);
+                    (format!("{}: {each:.1?}, at the worst {worst:.1}, {less:.1} dB less", p.name), less)
+                })
+            })
+            .collect();
+        asked.into_iter().map(|row| row.join().unwrap()).collect()
+    });
+    said.iter().for_each(|(row, _)| println!("{row}"));
+    let wrong: Vec<&String> = said.iter().filter(|(_, less)| *less < 3.0).map(|s| &s.0).collect();
+    assert!(wrong.is_empty(), "{wrong:#?}");
+}
+
 /// A bass that says it is heard on small speakers (speakers that play
 /// nothing under 200 Hz) is, where it is written: on every note from a low
 /// D (MIDI 26, 37 Hz; the bass guitar from its low E) up to 40, the subs

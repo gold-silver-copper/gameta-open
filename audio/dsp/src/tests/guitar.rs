@@ -369,7 +369,7 @@ fn nonsense_in_is_silence_to_a_string_and_a_nonsense_rate_is_a_rate() {
         string.pulse(1.0, 0.13, 0.9);
         assert_finite(&take(4800, || {
             string.run(0.0);
-            string.pickup(0.1)
+            string.pickup(0.1, 110.0)
         }));
     }
     for rate in [0.0, -44_100.0, f32::NAN, f32::INFINITY] {
@@ -382,7 +382,7 @@ fn nonsense_in_is_silence_to_a_string_and_a_nonsense_rate_is_a_rate() {
         string.pulse(1.0, 0.13, 0.9);
         let y = take(4800, || {
             string.run(0.0);
-            string.pickup(0.1)
+            string.pickup(0.1, 110.0)
         });
         assert_finite(&y);
         assert!(rms(&y) > 1e-3, "{rate}: silent string");
@@ -936,7 +936,7 @@ fn a_plectrum_slips_off_and_a_soft_one_slower() {
 fn coils_on_a_string_hear_what_a_pickup_there_would() {
     let places = [0.05, 0.08];
     let mut string = KsString::new(RATE, 40.0, 110.0, 6.0, 0.9, 3);
-    string.listen(places);
+    string.listen(places, 110.0);
     let made = string.clone();
     for round in 0..2 {
         string.pulse(1.0, 0.11, 0.9);
@@ -952,7 +952,7 @@ fn coils_on_a_string_hear_what_a_pickup_there_would() {
                 _ => {}
             }
             string.run(0.0);
-            let [a, b] = places.map(|at| string.pickup(at));
+            let [a, b] = places.map(|at| string.pickup(at, 110.0));
             assert_eq!(string.heard().to_bits(), (0.5 * (a + b)).to_bits(), "{round}: {i}");
         }
         string.restore(&made);
@@ -1583,7 +1583,7 @@ fn a_pickup_hears_the_string_from_its_place() {
         string.pulse(1.0, 0.13, 0.9);
         take(RATE as usize / 2, || {
             let y = string.run(0.0);
-            place.map_or(y, |at| string.pickup(at))
+            place.map_or(y, |at| string.pickup(at, f))
         })
     };
     let (bridge, neck, quarter, string) = (
@@ -1622,7 +1622,7 @@ fn a_pickup_hears_the_string_from_its_place() {
     s.pulse(1.0, 0.13, 0.9);
     for at in [f32::NAN, -1.0, 9.0] {
         s.run(0.0);
-        assert!(s.pickup(at).is_finite());
+        assert!(s.pickup(at, f).is_finite() && s.pickup(0.1, at).is_finite());
     }
 }
 
@@ -1854,6 +1854,37 @@ fn contact_damps_but_does_not_erase_the_moving_string() {
         };
         let (soft, hard) = (retained(0.2), retained(0.9));
         assert!(0.0 < soft && soft < hard && hard < 1.0, "{soft}, {hard}");
+    }
+}
+
+/// A pickup is screwed to the body: fretted from the open string to an octave
+/// up, what it hears is as high all the way (its middle within a third of an
+/// octave), as on three strings of a real electric (EG-IPT: 581 Hz on a note of
+/// 147, 551 on 473); it does not climb with the finger, as it did.
+#[test]
+fn a_pickup_stays_where_it_is_when_a_string_is_fretted() {
+    let open = 147.0;
+    let middle = |hz: f32, on: f32| {
+        let mut s = KsString::new(RATE, 40.0, hz, 6.0, 0.9, 3);
+        s.listen([0.1, 0.13], on);
+        s.pulse(1.0, 0.1 * hz / on, 0.9);
+        let x = take(24_000, || {
+            s.run(0.0);
+            s.heard()
+        });
+        let (of, all) = (1..=12).fold((0.0, 0.0), |(of, all), n| {
+            let p = tone(&x, RATE, n as f32 * hz).powi(2);
+            (of + p * (n as f32 * hz).ln(), all + p)
+        });
+        (of / all).exp()
+    };
+    let at = middle(open, open);
+    for fret in [5.0, 9.0, 12.0] {
+        let hz = open * 2f32.powf(fret / 12.0);
+        let (still, moving) = ((middle(hz, open) / at).log2(), (middle(hz, hz) / at).log2());
+        println!("fret {fret}: {still:.2} octaves up, {moving:.2} if it went along");
+        assert!(still < 0.34, "fret {fret}: {still} octaves up");
+        assert!(moving > still + 0.02 * fret, "fret {fret}: {moving}, {still}");
     }
 }
 

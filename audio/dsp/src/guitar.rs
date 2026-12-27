@@ -273,7 +273,7 @@ pub struct Patch {
     /// core diameter to the fourth; stopping a string at the twelfth
     /// fret quadruples its B. 0: none.
     pub stiff: f32,
-    /// Where the magnetic pickup sits, as a part of the string from the
+    /// Where the magnetic pickup sits, as a part of the open string from the
     /// bridge: 0.065 a bridge pickup (thin, bright) .. 0.28 a neck one
     /// (round). It is a humbucker: two coils side by side ([`COILS`]), each
     /// hearing the string's speed over it ([`KsString::pickup`]).
@@ -540,6 +540,13 @@ crate::restored! {
 }
 
 impl Slot {
+    /// How many times the part of it that sounds goes into the whole string: 1
+    /// open, 2 at the twelfth fret. The hand that picks and the pickup stay where
+    /// they are on the body, so each is that much further along what sounds.
+    fn fretted(&self) -> f32 {
+        (self.base / self.nut).max(1.0)
+    }
+
     /// Whether its note holds it: struck (or about to be) and not let go.
     fn held(&self) -> bool {
         !self.released && (self.hold > 0 || self.wait.is_some())
@@ -648,7 +655,7 @@ const ROCKS: (f32, f32) = (4.8, 0.15);
 /// settling time in seconds.
 const PALM_SHARP: f32 = 0.012;
 const PALM_SHARP_T: f32 = 0.025;
-/// Where the pick lands, as a part of the string from the bridge (fitted to
+/// Where the pick lands, as a part of the open string from the bridge (fitted to
 /// one player's open strings, which are as full at 500 to 1000 Hz as under
 /// it), and how far that moves from one stroke to the next.
 const PICK_AT: f32 = 0.1;
@@ -868,7 +875,7 @@ impl Guitar {
         };
         guitar.ways.tuning = [guitar.tuned(0, 1.0), guitar.tuned(1, 1.0)];
         for s in &mut guitar.slots {
-            s.ks.listen([patch.place - COILS, patch.place + COILS]);
+            s.ks.listen([patch.place - COILS, patch.place + COILS], s.nut);
         }
         guitar
     }
@@ -967,7 +974,7 @@ impl Guitar {
         p.wear = (m.wear + 10.0 * age).max(0.0);
         let (place, wear) = (p.place, p.wear);
         for s in &mut self.slots {
-            s.ks.listen([place - COILS, place + COILS]);
+            s.ks.listen([place - COILS, place + COILS], s.nut);
             s.ks.wear(wear);
         }
     }
@@ -1127,6 +1134,8 @@ impl Guitar {
                         .find(|open| open * detune <= hz * 1.00001).unwrap_or(self.lowest)
                 };
             }
+            // (The pickup is where it is, on whatever string that is.)
+            s.ks.listen([p.place - COILS, p.place + COILS], s.nut);
             // Assign an independent scrape stream on first use, not by
             // slot number (which depends on the song's voice budget).
             // Like the wave, its state carries over between strokes.
@@ -1489,13 +1498,13 @@ impl Guitar {
             // going: as loud however it is held.)
             let force = force * 10f32.powf((4.0 * by - 2.0 * to) / 20.0);
             let (at, hardness, slip) = if to == 0.0 && by == 0.0 {
-                (PICK_AT, hardness, p.slip)
+                (PICK_AT * s.fretted(), hardness, p.slip)
             } else {
-                let at = (PICK_AT * 4f32.powf(to)).clamp(0.025, 0.48);
+                let at = (PICK_AT * s.fretted() * 4f32.powf(to)).clamp(0.025, 0.48);
                 (at, (hardness + 0.3 * by).clamp(0.02, 1.0), p.slip * 2f32.powf(-1.5 * by))
             };
             let (at, hardness) = (
-                at + PICK_MOVES * jitter.sample(),
+                at + PICK_MOVES * s.fretted() * jitter.sample(),
                 hardness * (1.0 + 0.08 * jitter.sample()),
             );
             // (How hard the string is driven into the coil and the amp
@@ -1647,7 +1656,7 @@ impl Guitar {
                 && let Some(left) = s.wait.map(|n| n as f32)
                 && left < contact
             {
-                s.ks.brush(PICK_AT, GRIP * (1.0 - left / contact));
+                s.ks.brush((PICK_AT * s.fretted()).min(0.48), GRIP * (1.0 - left / contact));
             }
             if let Some(x) = sum.get_mut(s.take) {
                 *x += s.ks.heard() * s.open * s.level;
