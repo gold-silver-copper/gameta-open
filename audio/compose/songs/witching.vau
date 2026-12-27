@@ -35,7 +35,7 @@
 ; The chords for a low end: those on step `from` or over it are an octave under.
 (op deep-way (from 'chords-of) here
   (eval (item-by-item (vau (c k all) there
-    (if (< (eval (called c) here) from) c '(,(- (eval (called c) here) 7) ,@(tail c)))) (source chords-of here)) here))
+    (if (< (eval (called c) here) from) c '(,(- (eval (called c) here) 7) ,@c))) (source chords-of here)) here))
 ; Home, a bare fifth, and nowhere else: what a song ends on.
 (op grounded (m) here '(chords (1 8 open)))
 ; Whether it has that step of the key (home is 0), high or low.
