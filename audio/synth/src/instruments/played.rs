@@ -1639,7 +1639,8 @@ impl Engine for Aether {
         let over = reedy * (0.15 * s * s - 0.075 + 0.05 * sine(3.0 * self.phase));
         let swell = (1.0 - trembles * (0.5 - 0.5 * sway)) * (1.0 + 0.6 * trembles);
         // (Fuller, not louder.)
-        (s + over) / (1.0 + 0.05 * (reedy - 1.0).max(0.0)) * swell * self.env
+        let more = (reedy - 1.0).max(0.0);
+        (s + over) / (1.0 + 0.05 * more + 0.0016 * more * more) * swell * self.env
     }
 
     fn sounding(&self) -> bool {
