@@ -472,7 +472,11 @@ impl Player for Rising {
         let side = 0.5 * (a - b) * self.preset.width * self.width * open;
         let mid = 0.5 * (a + b);
         let [l, r] = &mut self.band;
-        let gain = (level * f64::from(self.vel)) as f32 * 1.4;
+        // (What each word makes it louder by, taken back.)
+        let louder = 4.9 * self.resonance + 1.9 * (self.width - 1.0) + 3.0 * self.colour
+            - 2.3 * self.climb
+            - 4.0 * self.flutter;
+        let gain = (level * f64::from(self.vel)) as f32 * 1.4 * super::gain(-louder);
         let y = [l.run(mid + side) * gain, r.run(mid - side) * gain];
         g.age += 1;
         self.sweep = (!over).then_some(g);

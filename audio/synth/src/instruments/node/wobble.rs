@@ -106,7 +106,7 @@ pub static CHARACTERS: [WobblePreset; 14] = [
             after_q: 0.9,
             open: 0.6,
             floor: 220.0,
-            makeup: 3.72,
+            makeup: 5.19,
             ..SAWS
         },
     },
@@ -125,7 +125,7 @@ pub static CHARACTERS: [WobblePreset; 14] = [
             after: (240.0, 2_600.0),
             after_q: 1.0,
             open: 0.6,
-            makeup: 3.02,
+            makeup: 4.52,
             ..SAWS
         },
     },
@@ -144,7 +144,7 @@ pub static CHARACTERS: [WobblePreset; 14] = [
             open: 0.6,
             sub: 0.8,
             floor: 160.0,
-            makeup: 2.57,
+            makeup: 4.07,
             ..SINES
         },
     },
@@ -164,7 +164,7 @@ pub static CHARACTERS: [WobblePreset; 14] = [
             unison: 2.0,
             open: 0.8,
             sub: 0.4,
-            makeup: 2.88,
+            makeup: 3.23,
             ..SINES
         },
     },
@@ -183,7 +183,7 @@ pub static CHARACTERS: [WobblePreset; 14] = [
             after_q: 0.7,
             open: 0.3,
             sub: 0.45,
-            makeup: 5.13,
+            makeup: 9.12,
             ..SAWS
         },
     },
@@ -206,7 +206,7 @@ pub static CHARACTERS: [WobblePreset; 14] = [
             open: 0.5,
             sub: 0.85,
             floor: 220.0,
-            makeup: 2.72,
+            makeup: 4.07,
             ..SAWS
         },
     },
@@ -225,7 +225,7 @@ pub static CHARACTERS: [WobblePreset; 14] = [
             unison: 9.0,
             open: 0.3,
             sub: 0.85,
-            makeup: 2.99,
+            makeup: 5.44,
             ..SINES
         },
     },
@@ -243,7 +243,7 @@ pub static CHARACTERS: [WobblePreset; 14] = [
             after: (110.0, 2_800.0),
             after_q: 0.9,
             open: 1.4,
-            makeup: 2.07,
+            makeup: 4.28,
             ..SAWS
         },
     },
@@ -261,7 +261,7 @@ pub static CHARACTERS: [WobblePreset; 14] = [
             after_q: 2.2,
             open: 0.8,
             sub: 0.6,
-            makeup: 1.86,
+            makeup: 3.02,
             ..SAWS
         },
     },
@@ -287,7 +287,7 @@ pub static CHARACTERS: [WobblePreset; 14] = [
             open: 0.4,
             sub: 0.3,
             floor: 450.0,
-            makeup: 2.72,
+            makeup: 3.67,
             ..SAWS
         },
     },
@@ -306,7 +306,7 @@ pub static CHARACTERS: [WobblePreset; 14] = [
             after_q: 0.8,
             open: 0.4,
             sub: 0.6,
-            makeup: 4.90,
+            makeup: 6.84,
             ..SINES
         },
     },
@@ -327,7 +327,7 @@ pub static CHARACTERS: [WobblePreset; 14] = [
             after_q: 0.7,
             open: 0.5,
             floor: 170.0,
-            makeup: 4.47,
+            makeup: 6.84,
             ..SAWS
         },
     },
@@ -346,7 +346,7 @@ pub static CHARACTERS: [WobblePreset; 14] = [
             open: 0.3,
             sub: 1.0,
             warmth: 0.45,
-            makeup: 2.85,
+            makeup: 3.27,
             ..SINES
         },
     },
@@ -366,7 +366,7 @@ pub static CHARACTERS: [WobblePreset; 14] = [
             open: 0.5,
             sub: 0.8,
             floor: 200.0,
-            makeup: 4.37,
+            makeup: 7.59,
             ..SAWS
         },
     },

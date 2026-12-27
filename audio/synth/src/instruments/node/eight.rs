@@ -543,6 +543,11 @@ impl EightPlayer {
             tune,
         ] = self.built;
         self.bass.push(self.pitch + tune);
+        // (What each makes it louder by, measured over all seven rows: taken
+        // back, so that a sound may be drawn and the mix stands.)
+        let louder =
+            0.36 * drive + 0.74 * weight - 1.34 * bright + 3.5 * octave - 1.5 * hold - 1.8 * knee
+                + 4.2 * (punch - 1.0);
         self.bass.set(Tone808 {
             ring: own.ring * ring,
             stop: own.stop * release,
@@ -562,7 +567,7 @@ impl EightPlayer {
             tone: own.tone * (BRIGHTER * bright).exp2(),
             weight: own.weight + weight,
             unsteady: own.unsteady * unsteady,
-            level: own.level,
+            level: own.level * super::gain(-louder),
         });
     }
 }
