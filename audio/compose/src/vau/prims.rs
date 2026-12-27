@@ -2815,6 +2815,9 @@ fn pulse(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
     if steps.is_empty() {
         return pattern.fault("an empty pattern");
     }
+    if steps.contains(&'~') {
+        eprintln!("PULSE LEAN {t}");
+    }
     let m = ev.in_turn(x, here)?;
     let n = m.len.0.times(16).map_err(|e| refused(call, e))?.floor();
     ev.making(call, n.max(0).unsigned_abs())?;
@@ -2827,6 +2830,9 @@ fn pulse(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
             let shut = (i + 1..n).find(|k| step(*k) == Some('.')).unwrap_or(n);
             for e in (m.events.iter()).filter(|e| e.at >= from && e.at < to) {
                 let left = (Q::sixteenths(shut).minus(e.at)).map_err(|x| refused(call, x))?;
+                if e.len > left && matches!(&e.what, What::Turn { to: Some((a,b)), .. } if a != b) {
+                    eprintln!("PULSE RAMP {t}");
+                }
                 out.events.push(Event {
                     len: e.len.min(left),
                     ..e.clone()
