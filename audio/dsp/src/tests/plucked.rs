@@ -1086,7 +1086,9 @@ fn a_strum_is_over_within_its_shortest_note() {
                 }
                 let _ = p.run();
                 let waits: Vec<u32> = p.courses().into_iter().filter_map(|(_, w)| w).collect();
-                assert_eq!(waits.len(), 3, "{name} {pluck:?}");
+                // (A single string met at once waits for no other.)
+                let met = usize::from(lute.courses().iter().all(|c| c.strings == 1));
+                assert_eq!(waits.len(), 3 - met, "{name} {pluck:?}");
                 let last = waits.iter().copied().max().unwrap();
                 assert!(
                     last < most,
