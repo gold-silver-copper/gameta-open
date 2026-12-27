@@ -160,6 +160,8 @@ const LETS_UP: (f64, f64, f64) = (0.09, 12.0, 0.4);
 const GOES_IN: f64 = 10.0;
 const EARLY: f64 = 0.35;
 const LEANS_IN: (f32, f32) = (6.0, 0.5);
+/// Bench only.
+pub static EASE: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0x3f4c_cccd);
 const EASES: (f32, f64) = (0.8, 0.6);
 /// How long after a lean at the soonest the bow is turned (seconds).
 const CLEAR: f64 = 0.9;
@@ -807,8 +809,8 @@ impl Cellist {
                     force.key(turn - over, how.dips.sqrt() * press.min(leant), over);
                     speed.key(turn, way * v * into, rise);
                     force.key(turn, press * into, rise);
-                    v *= EASES.0;
-                    press *= EASES.0;
+                    v *= f32::from_bits(EASE.load(std::sync::atomic::Ordering::Relaxed));
+                    press *= f32::from_bits(EASE.load(std::sync::atomic::Ordering::Relaxed));
                     speed.key(turn + rise, way * v, ease);
                     force.key(turn + rise, press, ease);
                     begins = rise + ease;
