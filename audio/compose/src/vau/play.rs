@@ -1211,7 +1211,7 @@ pub(super) fn scored(
     let mut score = Score::new(plan.chart(desk(song, &plan, &hushes, &leans)?));
     let mut said = Vec::new();
     let kicks = if song.players.iter().any(|p| p.pump.is_some()) {
-        kick_hits(song, &hushes)?
+        struck(&song.music, &|e| is_kick(&song.players, e))?
     } else {
         Vec::new()
     };
@@ -2265,68 +2265,59 @@ pub(super) fn both(
     Ok(out)
 }
 
-/// Every sounding kick stroke in the song (live kits, taped kits, and gabber
-/// kicks), deduplicated to the strongest hit within a 256th of a bar.
-fn kick_hits(song: &Song, hushes: &[Span]) -> Result<Vec<(Q, f32)>, Refused> {
-    let gabbers: BTreeSet<&Rc<str>> = song
-        .players
-        .iter()
-        .filter(|p| matches!(p.instrument, Instrument::Gabber(_)))
-        .map(|p| &p.name)
-        .collect();
+/// Whether that is a kick, of a kit or of who plays nothing else.
+pub(super) fn is_kick(players: &[Player], e: &Event) -> bool {
+    let gabber = |p: &Player| {
+        matches!(p.instrument, Instrument::Gabber(_)) && e.part.as_ref() == Some(&p.name)
+    };
+    match e.what {
+        What::Hit { drum, .. } => drum == Drum::Kick,
+        What::Note { .. } => players.iter().any(gabber),
+        _ => false,
+    }
+}
+
+/// When what `is` so is struck, and how hard, on the tapes that run too: all that is
+/// on them, if it is so of who plays the tape. What falls within a 256th of a bar is
+/// one stroke, as hard as the hardest.
+pub(super) fn struck(music: &Music, is: &dyn Fn(&Event) -> bool) -> Result<Vec<(Q, f32)>, Refused> {
+    let loud = |e: &Event| match e.what {
+        What::Hit { vel, .. } | What::Note { vel, .. } => Some(vel),
+        _ => None,
+    };
+    let hushes = hushes(music)?;
     let mut raw: Vec<(Q, f32)> = Vec::new();
-    for p in &song.players {
-        let mut own: Vec<Event> = song
-            .music
-            .events
-            .iter()
-            .filter(|e| e.part.as_ref() == Some(&p.name))
-            .cloned()
-            .collect();
-        hush(&mut own, hushes)?;
-        for e in &own {
-            match &e.what {
-                What::Hit {
-                    drum: Drum::Kick,
-                    vel,
-                    ..
-                } => raw.push((e.at, *vel)),
-                What::Note { vel, .. } if gabbers.contains(&p.name) => raw.push((e.at, *vel)),
-                What::Read(r)
-                    if r.onward() && r.speed > Q::ZERO && !matches!(r.how, How::Brakes(_)) =>
-                {
-                    let reel_start = Q::sixteenths(r.cue)
-                        .plus(r.from)?
-                        .plus(r.speed.scale(r.into)?)?;
-                    let reel_end = reel_start.plus(e.len.scale(r.speed)?)?;
-                    for k in &r.reel.music.events {
-                        if let What::Hit {
-                            drum: Drum::Kick,
-                            vel,
-                            ..
-                        } = k.what
-                            && k.at >= reel_start
-                            && k.at < reel_end
-                        {
-                            let at = e.at.plus(k.at.minus(reel_start)?.over(r.speed)?)?;
-                            raw.push((at, vel));
-                        }
-                    }
-                }
-                _ => {}
+    for e in music.events.iter().filter(|e| e.part.is_some()) {
+        let What::Read(r) = &e.what else {
+            if is(e) && !hushes.iter().any(|s| s.holds(e.at)) {
+                raw.extend(loud(e).map(|vel| (e.at, vel)));
+            }
+            continue;
+        };
+        if !r.onward() || r.speed <= Q::ZERO || matches!(r.how, How::Brakes(_)) {
+            continue;
+        }
+        let from = Q::sixteenths(r.cue)
+            .plus(r.from)?
+            .plus(r.speed.scale(r.into)?)?;
+        let to = from.plus(e.len.scale(r.speed)?)?;
+        let all = is(e);
+        for k in &r.reel.music.events {
+            if k.at >= from
+                && k.at < to
+                && (all || is(k))
+                && let Some(vel) = loud(k)
+            {
+                raw.push((e.at.plus(k.at.minus(from)?.over(r.speed)?)?, vel));
             }
         }
     }
     raw.sort_by_key(|&(at, _)| at);
-    let min_gap = Q::ratio::<1, 256>();
     let mut out: Vec<(Q, f32)> = Vec::new();
     for (at, vel) in raw {
-        if let Some(last) = out.last_mut()
-            && at.minus(last.0)? < min_gap
-        {
-            last.1 = last.1.max(vel);
-        } else {
-            out.push((at, vel));
+        match out.last_mut() {
+            Some(last) if at.minus(last.0)? < EDGE => last.1 = last.1.max(vel),
+            _ => out.push((at, vel)),
         }
     }
     Ok(out)

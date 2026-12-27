@@ -241,9 +241,9 @@
 ; An end that is not a fade: the tune or the bass is left without drums, six bars
 ; of it, over chords from far off; and then everybody strikes once, at home, and it
 ; is a chord that rings, on over the end of the page, struck by somebody who can
-; only fade, `toll`. (Nobody else is: a pad and a horn swell after the blow, a bass
-; that is held there is cut, and how hard a wobble is struck says how far it opens,
-; and not how loud it is.)
+; only fade, `toll`. (Nobody else holds anything: a pad, a horn and a bow swell after
+; the blow, `clean-keys` beat up and down, a bass is cut at the end of the page, and
+; how hard a wobble is struck says how far it opens, and not how loud it is.)
 (op closing-blow ('...lines) here
   '(l (section 8 close ,(nearly 0.7) (over (seq (take 6 (loop way)) (chords (1 2)))) ,@lines
         (held (far (take 6 (loop (low way))))) (toll (seq (rest 24) (low (chords (1 2)))))
