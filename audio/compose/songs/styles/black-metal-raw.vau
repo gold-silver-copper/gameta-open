@@ -79,11 +79,11 @@
 (op a-meter () here (pick 1 1 1 1 3/4))
 (op a-key () here '(key ,(pick 'e 'f 'f# 'd 'c#) ,(pick 'phrygian 'locrian 'harmonic 'minor)))
 (op a-room () here '(s (hall ,(pick 1.2 1.6 2.2) 0.8) (press ,(pick 0.5 1) ,(pick 0.3 0.42))))
-(op a-band (tonic howler) here
+(op a-band (tonic howler riffer) here
   (let wide (pick 0.5 0.7 0.85))
   '(players
     (drums ,(whoever 'drummer) (level ,(between 5 7)) ,(some-skins) ,(some-mics) (feet 2) (room ,(between -10 -4)))
-    (guitars ,(whoever 'riff) (level ,(between 3 5)) (room ,(between -10 -6)))
+    (guitars ,riffer (level ,(between 3 5)) (room ,(between -10 -6)))
     ,@(at-both-hands (a-hand) (a-hand) (between -1 1) wide -10)
     (bass ,(a-low-end tonic 38 19 1) (level ,(between 3 5)) (room ,(between -14 -8)))
     (bow ,howler (level ,(between 1 3)) (room ,(between -10 -6)) (echo ,(between -22 -14)))))
@@ -92,6 +92,7 @@
   (let key-line (a-key))
   (let tonic (tonic-of key-line))
   (let howler (a-singer tonic))
+  (let riffer (whoever 'riff))
   (let sour 0)
   (let the-howl (a-howl meter))
   (let turn (between 1 6))
@@ -132,7 +133,7 @@
     (phrase wrist (join ,(pick "Xxxx" "X-xx") ,(pick "xxxx" "Xxxx" "x-xx" "X-xx") ,(pick "Xxxx" "X-xx" "xxxx" "x-xx") ,(pick "xxxx" "X-xx" "Xxxx" "x-xx")))
     (phrase axe (pulse wrist (free (fifths (low (low (laid riff way)))))))
     (phrase axe-low (pulse wrist (free (low (low (low (laid riff way)))))))
-    (phrase sung (pulse wrist ,(if (squeals tonic) '(low (free theme)) '(free theme))))
+    (phrase sung (pulse wrist ,(if (* (squeals tonic) (picked-open riffer)) '(low (free theme)) '(free theme))))
     (phrase beat (grid (kick (heavy wrist)) (snare (swaying wrist)) (,(pick 'ride 'hats 'crash) "x-x-")))
     (phrase spill (grid (snare ,(pick "x--x--x-x-x-xxxx" "----x-x-xxxx----" "xx--xx--x-x-xxxx" "--------xxxxxxxx")) (tom2 ,(pick "------------xx--" "--x---x---------")) (tom3 ,(pick "--------------xx" "---x---x------xx"))))
     (phrase storm
@@ -145,7 +146,7 @@
       ,(pick '(section 8 quiet ,(warmth 0.5) (over way) (guitars (loop axe)) ,howled ,@(pick '(l) '(l (bass (loop axe-low)))))
              '(section ,(if (< meter 1) 8 4) quiet ,(warmth 0.42) (over way) (guitars (loop axe)) (bass (loop axe-low)) (out 2 guitars bass))
              '(section 4 rise ,(warmth 0.6) (over way) (drums (build 4 (loop (eight beat spill)))) (guitars (loop axe)) (out 2 drums))))
-    (song ,@(a-song (if (< meter 1) (between 152 164) (a-tempo)) key-line meter (a-band tonic howler))
+    (song ,@(a-song (if (< meter 1) (between 152 164) (a-tempo)) key-line meter (a-band tonic howler riffer))
       ,@(pick
         '(l (section ,(if (< meter 1) 8 (pick 4 8)) open ,(warmth 0.31) (over way) (guitars (far (loop axe)))))
         '(l (section 8 open ,(warmth 0.67) (over way) (drums (loop (eight beat spill))) (guitars (loop sung)) ,@(pick '(l) '(l (bass (loop axe-low))))))
