@@ -35,15 +35,9 @@ mod tonewheels;
 mod wind;
 mod wobble;
 
-use crate::Tag;
 use crate::White;
 pub use crate::measure::{peak, rms};
 use std::f64::consts::TAU;
-
-/// The name `n` of a note (never 0).
-fn named(n: u32) -> Tag {
-    Tag::new(n).unwrap()
-}
 
 pub const RATE: f32 = 48_000.0;
 /// The rates the README names.
@@ -429,7 +423,7 @@ fn no_block_allocates_while_it_processes() {
                 None,
             );
         }
-        nylon.knock(0.8, 1.0);
+        nylon.play(Pluck::Golpe, 220.0, 0.8, 1, None);
         for (k, how) in [Stroke::Note, Stroke::Roll, Stroke::Dead, Stroke::Still]
             .into_iter()
             .enumerate()

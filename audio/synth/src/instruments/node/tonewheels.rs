@@ -32,7 +32,7 @@ pub struct Tonewheels {
 }
 
 impl Tonewheels {
-    pub const NAME: &'static str = "hammond";
+    pub const NAME: &'static str = "tonewheels";
     pub const SAYS: &'static str = "a tonewheel organ through a spinning speaker: warm, swirling";
     pub const ROLE: Role = Role::Chords;
 
@@ -46,6 +46,9 @@ impl Default for Tonewheels {
         Tonewheels::new()
     }
 }
+
+/// What is drawn of a row here that is hired ([`super::sounds`]).
+pub const SOUNDS: super::sounds::Sounds = &[];
 
 crate::song::kind!(Tonewheels {
     hit: Tone,

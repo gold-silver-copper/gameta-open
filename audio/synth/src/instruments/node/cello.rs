@@ -295,6 +295,9 @@ impl Cello {
     }
 }
 
+/// What is drawn of a row here that is hired ([`super::sounds`]).
+pub const SOUNDS: super::sounds::Sounds = &[];
+
 crate::song::kind!(Cello {
     hit: Drawn,
     ports: {

@@ -367,6 +367,9 @@ impl Woodwind {
 /// A breath ending, a tube ringing out: what a note sounds after its `Off`.
 const TAIL: u32 = 96_000;
 
+/// What is drawn of a row here that is hired ([`super::sounds`]).
+pub const SOUNDS: super::sounds::Sounds = &[];
+
 crate::song::kind!(Brass {
     hit: Blow,
     ports: {

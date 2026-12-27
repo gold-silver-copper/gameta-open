@@ -196,6 +196,9 @@ const ATTACK: f32 = 0.000_5;
 /// The time constant (s) a cut kick is let go over after its note ends.
 const CUT_FALL: f64 = 0.004;
 
+/// What is drawn of a row here that is hired ([`super::sounds`]).
+pub const SOUNDS: super::sounds::Sounds = &[];
+
 crate::song::kind!(Gabber {
     hit: Boom,
     ports: {

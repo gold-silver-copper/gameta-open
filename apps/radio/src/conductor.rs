@@ -2,7 +2,7 @@
 //! endings. Only when that is ready may the writer prepare a station change.
 
 use crate::route::{Ask, Reason, Route, Station, Target};
-use crate::sound::Stats;
+use crate::sound::{Stats, makes_way};
 use crate::{Band, Sheet, Written};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -19,9 +19,6 @@ const MARGIN: f64 = 0.05;
 /// Let a burst replace even an already prepared request before sending the
 /// engine a seek it cannot take back. Writing proceeds during this wait.
 const SETTLE: Duration = Duration::from_millis(70);
-/// Let the last hit and room finish; do not commit the automatic change
-/// until it is about to land, since an accepted engine plan can't be recalled.
-const TAIL: f64 = 2.5;
 /// Seconds of a song before the next one is written, unless it is asked for:
 /// in a browser that holds the picture up, and not just as a song comes in.
 const BREATH: u64 = if cfg!(target_family = "wasm") { 2 } else { 0 };
@@ -397,8 +394,9 @@ impl<B: Band, S: Sheet> Conductor<B, S> {
         let when_ending = self.playing.as_ref().and_then(|p| {
             let successor = self.route.successor()?;
             let latency = ready(successor.station.tune)?.song.latency();
-            let end = p.end + (TAIL * f64::from(self.rate)) as u64;
-            Some(end.saturating_sub(latency))
+            let loud = self.stats.loud.load(Ordering::Relaxed);
+            let way = makes_way(p.end, loud, f64::from(self.rate));
+            Some(way.saturating_sub(latency))
         });
         let paused = self.stats.paused.load(Ordering::Relaxed);
         let manual_at = self.manual_at(soon);
@@ -420,7 +418,7 @@ impl<B: Band, S: Sheet> Conductor<B, S> {
                 self.land(target, written, at);
             }
         } else if let Some(p) = &mut self.playing
-            && soon > p.end + (TAIL * f64::from(self.rate)) as u64
+            && soon > makes_way(p.end, u64::MAX, f64::from(self.rate))
             && !p.starved
         {
             p.starved = true;
@@ -449,6 +447,7 @@ impl<B: Band, S: Sheet> Conductor<B, S> {
         let view = Arc::new(written.sheet);
         let zero = at + written.song.latency();
         let length = (view.bars() * view.frames_per_bar()).round() as u64;
+        self.stats.end.store(zero + length, Ordering::Release);
         self.playing = Some(Playing {
             view: view.clone(),
             start: at,
@@ -562,6 +561,37 @@ mod tests {
             assert!((soon..=soon + 48 * 50).contains(&at), "{soon} -> {at}");
         }
         assert_eq!(c.manual_at(48 * 3990), 48 * 4000);
+    }
+
+    /// A song that rings makes way when it is not heard any more, one that
+    /// stops dead not at once, and one that never falls quiet has gone down by
+    /// the time it must.
+    #[test]
+    fn a_song_rings_out_before_the_next() {
+        use crate::sound::{makes_way, ringing};
+        let rate = f64::from(RATE);
+        let at = |secs: f64| (secs * rate) as u64;
+        let way = |loud: f64| makes_way(at(100.0), at(loud), rate) as f64 / rate - 100.0;
+        assert_eq!([90.0, 103.0, 120.0].map(way), [1.5, 3.5, 6.0]);
+        let level = |secs: f64| ringing(at(100.0 + secs), at(100.0), rate);
+        assert_eq!(
+            [-50.0, 0.0, 5.0, 5.5, 6.0].map(level),
+            [1.0, 1.0, 1.0, 0.5, 0.0]
+        );
+
+        // (Heard: a level that never falls quiet, by a deck told where it ends.)
+        let (mut host, engine) = Host::new(&crate::sound::engine_config(RATE)).unwrap();
+        host.seek_at(&test_song(0.5).song, EngineFrame(0), SongFrame(0))
+            .unwrap();
+        let stats = Stats::new(1.0);
+        stats.end.store(at(1.0), Ordering::Release);
+        let mut deck = crate::sound::Deck::new(engine, stats.clone(), RATE, |_| {});
+        let mut out = vec![0.0; 2 * at(7.5) as usize];
+        deck.fill(&mut out);
+        let heard = |secs: f64| out[2 * at(secs) as usize];
+        assert_eq!([5.9, 7.2].map(heard), [0.5, 0.0]);
+        assert!((heard(6.5) - 0.25).abs() < 1e-3, "{}", heard(6.5));
+        assert_eq!(stats.loud.load(Ordering::Relaxed), at(7.5) - 1);
     }
 
     /// Opposite constant levels make a stray old sample or discontinuity

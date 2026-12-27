@@ -1,7 +1,7 @@
 //! A song's music given to its players: events to the [`Score`] the engine
 //! plays.
 
-use super::eval::{Eval, Here, R, Value, changed, refused};
+use super::eval::{Blame, Eval, Here, R, Value, changed};
 use super::hands::{self, Manner};
 use super::music::{Air, Event, Music, Pull, Taken, What};
 use super::prims::{mode, tonic};
@@ -57,6 +57,7 @@ pub struct Player {
     pub hands: Manner,
     /// What it turns on its instrument for the whole song (see `turned`).
     pub turned: Vec<(&'static str, f32)>,
+    pub then: Option<super::turned::Then>,
     pub at: At,
 }
 
@@ -264,7 +265,7 @@ fn past(l: &Node, there: &Here, now: Q, rounds: &Rounds) -> R<(Here, Q)> {
     let end = now.plus(bars.unwrap_or(Q::ZERO));
     let round = rounds.get(&role).copied().unwrap_or_default() + 1;
     let then = changed(there, |w| (w.role, w.round) = (role, round));
-    Ok((then, end.map_err(|e| refused(l, e))?))
+    Ok((then, end.blame(l)?))
 }
 
 /// What is rewritten and may yet not have been.
@@ -369,7 +370,7 @@ fn line(
         });
     }
     let m = ev.music(l, &changed(there, |w| w.now = from))?;
-    music.then(&m).map_err(|e| refused(l, e))
+    music.then(&m).blame(l)
 }
 
 /// `(until 150 seconds line...)`, `(until 96 bars line...)`: these lines of
@@ -558,7 +559,7 @@ pub fn song(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
         return call.fault(format!("{}: this is before the song begins", e.by));
     }
     if meter < Q::BAR {
-        music = music.metered(meter).map_err(|e| refused(call, e))?;
+        music = music.metered(meter).blame(call)?;
     }
     ev.song.meter = meter;
     if ev.song.stage {
@@ -571,7 +572,7 @@ pub fn song(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
         }
     }
     if !ev.as_written {
-        held(&mut music, &ev.song).map_err(|e| refused(call, e))?;
+        held(&mut music, &ev.song).blame(call)?;
     }
     // (A tape played slower and slower would sink with it: a song that ends
     // on one stays at its pace.)
@@ -581,12 +582,11 @@ pub fn song(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
         late && matches!(e.what, What::Read(_))
     });
     if slows && !taped && end > Q::bars(4) && !ev.as_written {
-        music = music.slowed().map_err(|e| refused(call, e))?;
+        music = music.slowed().blame(call)?;
     }
     for p in ev.song.players.iter().filter(|_| !ev.as_written) {
         if let Some(air) = p.air() {
-            super::breathe::breathe(&mut music.events, &p.name, air, ev.song.bpm)
-                .map_err(|e| refused(call, e))?;
+            super::breathe::breathe(&mut music.events, &p.name, air, ev.song.bpm).blame(call)?;
         }
     }
     if let Some(params) = ev.song.tether.filter(|_| !ev.as_written) {
@@ -599,8 +599,7 @@ pub fn song(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
                 *slot = f64::from(g.patch.touch);
             }
         }
-        let rides =
-            super::tether::perform(&mut music, params, touches).map_err(|e| refused(call, e))?;
+        let rides = super::tether::perform(&mut music, params, touches).blame(call)?;
         ev.song.tether_rides = Some(rides);
     }
     ev.song.music = music;
@@ -712,12 +711,17 @@ fn player(ev: &mut Eval, p: &Node, here: &Here) -> R<Player> {
         pump: None,
         hands: Manner::of(instrument, chair),
         turned: Vec::new(),
+        then: None,
         at: p.at.clone(),
     };
     for s in settings {
         let Some([word, values @ ..]) = s.list() else {
             return s.fault("a player's setting is (name value)");
         };
+        if word.word() == Some("then") {
+            out.then = Some(super::turned::then(ev, (instrument, called), s, here)?);
+            continue;
+        }
         if word.word() == Some("hands") {
             let Some(how) = values.first().and_then(Node::word).and_then(Manner::named) else {
                 return s.fault("a chord is held (hands close), wide, four or block");
@@ -781,7 +785,7 @@ fn player(ev: &mut Eval, p: &Node, here: &Here) -> R<Player> {
                 Some(turned) => out.turned.push(turned),
                 None => {
                     return s.fault(format!(
-                        "a player has no setting {s}; there are level, pan, wide, room, echo, place, cut, tape, pump, skins, mics, feet, afterimage, hands; and on its instrument {}",
+                        "a player has no setting {s}; there are level, pan, wide, room, echo, place, cut, tape, pump, skins, mics, feet, afterimage, hands, then; and on its instrument {}",
                         super::turned::there_are(instrument)
                     ));
                 }
@@ -891,7 +895,6 @@ fn bend_reach(i: Instrument) -> f32 {
             | Sound::Clavinet
             | Sound::Choir(_)
             | Sound::Lute(_)
-            | Sound::Nylon
             | Sound::Cello,
         ) => 12.0,
         _ => 24.0,
@@ -943,7 +946,7 @@ fn own_level(i: Instrument) -> f32 {
     // witch-voice -30.7, choir-pads -33.4. Soft vocal
     // rows are intentionally left unboosted.)
     let held = match i {
-        Instrument::Sound(Sound::Wheels) => 14.0,
+        Instrument::Sound(Sound::Wheels) => 2.5,
         // (Louder on a song's long notes than on what the catalogue plays.)
         Instrument::Sound(Sound::Viola) => -1.9,
         Instrument::Sound(Sound::Cello) => -2.7,
@@ -1115,7 +1118,7 @@ pub(super) fn scored(
             };
             let ride = Ride::of(song, &plan, &short, &leans, &live)?;
             for (part, mut t, own) in played(song, p, name, &live, &plan, true, &mut said)? {
-                let turned = super::turned::lines(p, &live, &own)?;
+                let turned = super::turned::lines(p, &song.music, &live, &own)?;
                 ride.over(&mut t)?;
                 if let Some(ref c) = pump {
                     apply_pump(&mut t, c)?;

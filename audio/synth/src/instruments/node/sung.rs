@@ -94,6 +94,9 @@ impl Choirs {
 /// What a note held until its `Off` is sung as: longer than any song.
 const HELD: u64 = u64::MAX / 4;
 
+/// What is drawn of a row here that is hired ([`super::sounds`]).
+pub const SOUNDS: super::sounds::Sounds = &[];
+
 crate::song::kind!(Choirs {
     hit: Sung,
     ports: {

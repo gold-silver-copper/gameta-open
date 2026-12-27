@@ -3,8 +3,8 @@
 //! their bounds and what they do stand on the instruments' own ports
 //! ([`synth::instruments::words`]): here they are said, and put on a line.
 
-use super::eval::{Eval, Here, R, Value, refused};
-use super::music::{Event, Mark, Pull, What};
+use super::eval::{Blame, Eval, Here, R, Value};
+use super::music::{Event, Mark, Music, Pull, What};
 use super::play::{Instrument, Player};
 use super::read::{Form, Node};
 use crate::pattern::form::Line;
@@ -12,6 +12,7 @@ use crate::pattern::score::Turned;
 use crate::pattern::time::{Q, Refused};
 use crate::pattern::tower::genre::Sound;
 use std::collections::BTreeSet;
+use std::rc::Rc;
 use synth::instruments::{node, words};
 use synth::song::{Kind, PortSpec};
 
@@ -66,7 +67,6 @@ pub fn knobs(i: Instrument) -> Vec<&'static PortSpec> {
             Sound::SawPad | Sound::SawLead => of::<node::Supersaws>(),
             Sound::Koto | Sound::Hand(_) => of::<node::Hands>(),
             Sound::Wood(_) => of::<node::Woodwind>(),
-            Sound::Nylon => of::<node::Nylon>(),
             Sound::Sitar | Sound::Pluck => of::<node::FmSynth>(),
         },
     }
@@ -123,9 +123,8 @@ fn place(ev: &mut Eval, n: &Node, here: &Here) -> R<(f32, f32)> {
 /// nothing were said; round and round. `(shaped (bow-force 4) bowing music)`:
 /// each for four beats. Each is lit while it lasts.
 pub fn shaped(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
-    let [what, how, x @ ..] = x else {
-        return call.fault("(shaped bow-force (shape 0.6 1 1.6) music)");
-    };
+    let ([what, how], x) =
+        super::prims::leading(call, x, "(shaped bow-force (shape 0.6 1 1.6) music)")?;
     let (word, beats) = match what.list() {
         None => (what.word(), Q::bars(1)),
         Some([w, long]) => (w.word(), ev.num(long, here)?),
@@ -174,7 +173,7 @@ pub fn shaped(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
         }
         each.push((n, to));
     }
-    let long = beats.over(Q::bars(4)).map_err(|e| refused(call, e))?;
+    let long = beats.over(Q::bars(4)).blame(call)?;
     let mut at = Q::ZERO;
     let mut turn = each.iter().cycle();
     while at < m.len.0 {
@@ -182,7 +181,7 @@ pub fn shaped(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
             break;
         };
         ev.making(call, 1)?;
-        let end = at.plus(long).map_err(|e| refused(call, e))?;
+        let end = at.plus(long).blame(call)?;
         let what = match to {
             to if word == "mouth" => What::Sway {
                 period: Q::ZERO,
@@ -205,7 +204,7 @@ pub fn shaped(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
             line: None,
             pull: Pull::Free,
         };
-        let heard = whole.within(at, m.len.0).map_err(|e| refused(call, e))?;
+        let heard = whole.within(at, m.len.0).blame(call)?;
         m.events.extend(heard);
         at = end;
     }
@@ -273,6 +272,39 @@ pub fn setting(i: Instrument, called: &str, s: &Node, v: &[f32]) -> R<Option<(&'
     Ok(Some((p.word, *x)))
 }
 
+/// What a player turns in every other scene of a role.
+#[derive(Clone, Debug)]
+pub struct Then {
+    role: Rc<str>,
+    turned: Vec<(&'static str, f32)>,
+}
+
+/// `(then full (drive -3) (fold 0.1))`: how a player has it in the second scene of
+/// that role, the fourth, and so on.
+pub fn then(ev: &mut Eval, (i, called): (Instrument, &str), s: &Node, here: &Here) -> R<Then> {
+    let Some([_, role, each @ ..]) = s.list() else {
+        return s.fault("(then full (setting value)...)");
+    };
+    let Some(role) = role.word() else {
+        return role.fault("a scene's role is a word");
+    };
+    let mut all = Vec::new();
+    for one in each {
+        let to = match one.list() {
+            Some([_, x]) => ev.num(x, here)?.to_f64() as f32,
+            _ => return one.fault("a setting is (name value)"),
+        };
+        match setting(i, called, one, &[to])? {
+            Some(turned) => all.push(turned),
+            None => return one.fault(format!("{called} has no {one}: {}", there_are(i))),
+        }
+    }
+    Ok(Then {
+        role: role.into(),
+        turned: all,
+    })
+}
+
 /// A while in which it is turned: from when to when, where it is at both, and
 /// whether a note says so.
 #[derive(Clone, Copy)]
@@ -296,9 +328,34 @@ impl While {
 /// the gesture's, that before the player's setting, and else as it is by
 /// itself. (Nothing said: nothing.) `own` is what the notes of this part say of
 /// themselves: of the player's others it knows nothing.
-pub fn lines(p: &Player, events: &[Event], own: &[Event]) -> Result<Vec<Turned>, Refused> {
+pub fn lines(
+    p: &Player,
+    song: &Music,
+    events: &[Event],
+    own: &[Event],
+) -> Result<Vec<Turned>, Refused> {
     let knobs = knobs(p.instrument);
     let mut said: Vec<(&'static PortSpec, Vec<While>)> = Vec::new();
+    // (Its other sound first: a gesture that begins with the scene goes before it.)
+    if let Some(Then { role, turned }) = &p.then {
+        let is = |e: &&Event| matches!(&e.what, What::Section { role: r, .. } if r == role);
+        let every_other = song.events.iter().filter(is).skip(1).step_by(2);
+        let scenes: Result<Vec<(Q, Q)>, Refused> =
+            every_other.map(|e| Ok((e.at, e.at.plus(e.len)?))).collect();
+        let scenes = scenes?;
+        for (word, to) in turned {
+            let whiles = scenes.iter().map(|(at, end)| While {
+                at: *at,
+                end: *end,
+                from: *to,
+                to: *to,
+                note: false,
+            });
+            if let Some(knob) = knobs.iter().find(|k| k.word == *word) {
+                said.push((*knob, whiles.collect()));
+            }
+        }
+    }
     for e in events.iter().chain(own) {
         let What::Turn { word, to, note } = &e.what else {
             continue;

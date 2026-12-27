@@ -2,6 +2,7 @@
 
 use super::eval::{Eval, Here, Names, Value, World};
 use super::read::{Fault, Form, Node, page, read};
+use super::sounds::{Song, dressed};
 use std::rc::Rc;
 
 /// The draw and the books it can name come from one shelf.
@@ -282,10 +283,7 @@ pub(super) fn hired(song: &Node, page: &[Node]) -> Node {
         p.head()
             .is_none_or(|who| far.contains(who) || sections.clone().any(|s| says(s, who)))
     };
-    let with = |n: &Node, l: Vec<Node>| Node {
-        at: n.at.clone(),
-        form: Form::List(l.into()),
-    };
+    let with = |n: &Node, l: Vec<Node>| n.saying(Form::List(l.into()));
     let kept = |l: &Node| match l.list() {
         Some(all) if l.head() == Some("players") => {
             with(l, all.iter().filter(|p| plays(p)).cloned().collect())
@@ -293,6 +291,14 @@ pub(super) fn hired(song: &Node, page: &[Node]) -> Node {
         _ => l.clone(),
     };
     with(song, lines.iter().map(kept).collect())
+}
+
+/// The page a book wrote, as it is read: who never plays is not on it, whoever
+/// does has a sound of their own, and what is written has time in its metre.
+pub(super) fn finished(written: &Node, song: Song) -> Result<String, Fault> {
+    let all = written.list().and_then(|l| l.get(1..)).unwrap_or_default();
+    let all: Vec<Node> = all.iter().map(|n| hired(n, all)).collect();
+    Ok(page(&super::metre::fitted(dressed(&all, song)?)))
 }
 
 /// The page of song `number` of a genre, as its book writes it.
@@ -351,9 +357,11 @@ pub(super) fn written(
     };
     match ev.eval(call, &here).map_err(told)? {
         Value::Code(c) => {
-            let all = c.list().and_then(|l| l.get(1..)).unwrap_or_default();
-            let all: Vec<Node> = all.iter().map(|n| hired(n, all)).collect();
-            Ok(page(&super::metre::fitted(all)))
+            let song = Song {
+                book: ev.book,
+                number,
+            };
+            finished(&c, song).map_err(told)
         }
         other => Err(format!("{genre} {number}: its book wrote {}", other.kind())),
     }
