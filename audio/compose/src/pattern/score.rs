@@ -1135,6 +1135,7 @@ impl Score {
                 Part::Guitars(_) | Part::Kit(_) | Part::Wobble(_) => None,
             };
             if let (true, Some(Out::Strip(strip))) = (*n == name, out) {
+                strip.fader = Line::new();
                 strip.silent = vec![whole];
             }
         }
