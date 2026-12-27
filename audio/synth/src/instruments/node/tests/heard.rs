@@ -112,7 +112,38 @@ fn no_drawn_guitar_is_wool_and_no_lead_squeaks() {
     let turned = |x: [f32; 6]| -> Vec<(&str, f32)> {
         ["cab", "mic", "pickup", "age", "hollow", "firm"].into_iter().zip(x).collect()
     };
-    let (wool, _) = wool_and_squeak(guitar::THALL.patch, false, &turned([-0.8, -0.8, 0.7, 0.6, 0.7, -0.8]));
+    // (Frozen as he heard it: thall as it was on 26 December 2026, straight into
+    // its amp.)
+    let boomy = dsp::GuitarPatch {
+        touch: 87.0,
+        bright: 0.9,
+        ring: 9.0,
+        palm: 0.22,
+        mute: 1_500.0,
+        place: 0.065,
+        slip: 1.0,
+        wear: 0.0,
+        stiff: 1e-4,
+        gain: 1.0,
+        choke: false,
+        carved: false,
+        voicing: Some(dsp::Voicing {
+            gain: 0.75,
+            tight: 0.48,
+            boost: 12.0,
+            bass: 0.0,
+            mid: 0.37,
+            treble: 0.29,
+            presence: 0.23,
+            mic: 0.85,
+            cone: 0.93,
+            size: 0.0,
+            master: 0.5,
+            level: 0.92,
+        }),
+        ..guitar::THALL.patch
+    };
+    let (wool, _) = wool_and_squeak(boomy, false, &turned([-0.8, -0.8, 0.7, 0.6, 0.7, -0.8]));
     assert!(wool > 7.0, "the thall he called boomy: {wool}");
     let shrill = dsp::GuitarPatch {
         voicing: Some(dsp::Voicing {
@@ -195,7 +226,7 @@ fn drill(patch: dsp::GuitarPatch, pitch: f32, words: &[(&str, f32)]) -> f32 {
 /// No amp makes a drill of a high tune, from B3 to G5. What did was a pickup and
 /// a pick that went along with the fretting finger, and each amp is asked beside
 /// itself with those (put as much nearer the bridge as the mend puts them further
-/// off): over the notes together the line is 3 dB and more under what it was.
+/// off, straight into the amp): over the notes together the line is 3 dB and more under what it was.
 #[test]
 fn a_high_tune_is_no_drill_on_any_amp() {
     let up = |pitch: f32| {
@@ -215,7 +246,7 @@ fn a_high_tune_is_no_drill_on_any_amp() {
                 all.spawn(move || {
                     let notes = [59.0, 62.0, 64.0, 67.0, 71.0, 74.0, 79.0];
                     let each = notes.map(|n| {
-                        let along = dsp::GuitarPatch { place: p.patch.place / up(n), ..p.patch };
+                        let along = dsp::GuitarPatch { place: p.patch.place / up(n), carved: false, ..p.patch };
                         let pick = -up(n).log2() / 2.0;
                         (drill(p.patch, n, &[]), drill(along, n, &[("pick-place", pick)]))
                     });

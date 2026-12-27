@@ -488,6 +488,8 @@ crate::restored! {
         /// though its hand is still damping it.
         released: bool,
         base: f32,
+        /// What the pickup's nearness to its middle adds, taken back ([`NEARER`]).
+        near: f32,
         hz: f32,
         /// Where a slide is heading.
         target: f32,
@@ -665,11 +667,17 @@ const PALM_SHARP_T: f32 = 0.025;
 /// it), and how far that moves from one stroke to the next.
 const PICK_AT: f32 = 0.1;
 const PICK_MOVES: f32 = 0.02;
+/// A pickup further along what sounds hears more of it, 5 dB an octave up the
+/// neck. Given back, or the amp is hit the harder the higher a note, and a hard
+/// stroke and a soft one come out alike.
+const NEARER: f32 = 5.0 / 6.02;
 /// A riff guitar's way into its amp: Hz, Q and dB of two bells. Fitted so that a
 /// power chord at the third to the fifth fret has the bite and the mud it had when
 /// the pickup went along with the finger; over 2 kHz, where a high tune drills,
 /// they lift nothing to speak of.
 const CARVED: [[f32; 3]; 2] = [[240.0, 0.7, -3.0], [700.0, 0.8, 6.0]];
+/// And as hard into the amp as without them (-4 dB).
+const CARVED_LEVEL: f32 = 0.631;
 /// How hard an upstroke lands against a downstroke of the same note.
 pub const UP_FORCE: f32 = 0.8;
 /// How much harder (sharper) the pick's tip lets a string go on an
@@ -803,6 +811,7 @@ impl Guitar {
                 owner: None,
                 released: false,
                 base: 0.0,
+                near: 1.0,
                 ks: {
                     let mut ks = KsString::new(
                     rate,
@@ -1182,6 +1191,7 @@ impl Guitar {
             (s.t, s.vib, s.aging) = (0, 0.0, 0);
             s.own = own_vibrato;
             (s.push, s.pushed, s.level) = (1.0, 1.0, 1.0);
+            s.near = s.fretted().powf(-NEARER);
         }
     }
 
@@ -1317,6 +1327,7 @@ impl Guitar {
             let detune = tuning.get(s.take).copied().unwrap_or(1.0);
             let to = hz * detune * above(s);
             (s.target, s.base) = (to, to);
+            s.near = s.fretted().powf(-NEARER);
             (s.hold, s.owner) = (HELD, owner);
             (s.level, s.push) = (1.0, 1.0);
             s.pick.slide = slide;
@@ -1677,7 +1688,7 @@ impl Guitar {
                 s.ks.brush((PICK_AT * s.fretted()).min(0.48), GRIP * (1.0 - left / contact));
             }
             if let Some(x) = sum.get_mut(s.take) {
-                *x += s.ks.heard() * s.open * s.level;
+                *x += s.ks.heard() * s.open * s.level * s.near;
             }
         }
         self.jitter = jitter;
@@ -1691,7 +1702,7 @@ impl Guitar {
         }
         let [wa, wb] = &mut self.carve;
         let into = |way: &mut [Biquad; 2], x: f32| way.iter_mut().fold(x, |x, f| f.run(x));
-        (into(wa, a), into(wb, b))
+        (CARVED_LEVEL * into(wa, a), CARVED_LEVEL * into(wb, b))
     }
 }
 
