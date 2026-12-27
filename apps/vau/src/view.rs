@@ -207,6 +207,7 @@ pub struct View {
     /// Where the first row shown should be, and the rows that stand there and
     /// below, the most looked at first (with how many rows below): rows come and go above it, and what
     /// is looked at stays where it is.
+    pub(crate) why: String,
     aim: usize,
     held: Vec<(Row, usize)>,
     /// Seconds since the aim last moved, and whether it moved down.
@@ -273,6 +274,7 @@ impl View {
             unfolded: false,
             scroll: 0.0,
             settled: false,
+            why: String::new(),
             aim: 0,
             held: Vec::new(),
             rested: 0.0,
@@ -884,7 +886,7 @@ impl View {
     /// The row the eye should be on: the start of the busiest expression
     /// sounding at bar `bar` (below the song's own), the one with the most
     /// sounding inside it; of those, the latest begun. And its last row.
-    fn focus(&self, bar: f64) -> Option<(usize, usize)> {
+    pub(crate) fn focus(&self, bar: f64) -> Option<(usize, usize)> {
         let page = &self.page;
         let in_scroll = |line: u32| -> bool {
             page.line_phrase
@@ -1208,6 +1210,14 @@ impl View {
                 && (far <= 1.0 || !in_scene(aim) || here < 3 * SOMEBODY)
                 && self.rested >= 1.0 + back + far.min(4.0)
         };
+        let why = best.map(|(there, _, top)| {
+            format!(
+                "aim {aim} best {top} here {here} there {there} stays {scene_stays} turns {turns} rested {:.1} back {} far {:.1} kept {}/{} inscene {}/{} bare {bare} keeps {}",
+                self.rested, (top > aim) != self.down, top.abs_diff(aim) as f32 / height.max(1) as f32,
+                kept(aim), kept(top), in_scene(aim), in_scene(top), keeps(top)
+            )
+        });
+        self.why = why.unwrap_or_default();
         if let Some((there, _, top)) = best
             && (!self.settled || there > here)
             && (jump
