@@ -14,7 +14,7 @@ use synth::tape::Speed;
 
 /// The worlds whose tape the book's own editor still writes. (One that writes
 /// itself has laws of its own, and leaves this list.)
-const EDITED: [&str; 3] = ["raggacore", "dark", "witch"];
+const EDITED: [&str; 1] = ["witch"];
 
 /// How many of their songs are asked.
 const MANY: usize = 24;
@@ -36,10 +36,14 @@ fn heard() -> Vec<Heard> {
 }
 
 fn edited(from: u64) -> Vec<Heard> {
+    some_edited(from, MANY)
+}
+
+fn some_edited(from: u64, many: usize) -> Vec<Heard> {
     let own = (from..).filter(|n| {
         crate::vau::style("breakcore", *n).is_some_and(|is| EDITED.contains(&is.as_str()))
     });
-    heard_of(own.take(MANY))
+    heard_of(own.take(many))
 }
 
 fn heard_of(songs: impl Iterator<Item = u64>) -> Vec<Heard> {
@@ -351,6 +355,76 @@ fn a_flight_of_stairs_is_not_cut_over() {
     );
 }
 
+/// What a switch adds to the hand's own cuts leaves whatever stairs those have
+/// where they are: its middle comes later, and if there are stairs all the way
+/// it has none. (Asked of many hands that love stairs; and where it is put in
+/// the middle whatever is there, they are lost, and it is seen.)
+#[test]
+fn a_switch_does_not_cut_over_stairs() {
+    let flights = |line: &str, kinds: &str, seed: u64| -> Vec<usize> {
+        let page = format!(
+            "(use \"editor\") (use \"scene\")
+(phrase amen (reel 150 0.3 (grid (kick \"X-----X---X-----\") (snare \"----X-------X---\") (hats \"x-x-x-x-x-x-x-x-\"))))
+(phrase cutting '(ways {kinds}))
+(song t (bpm 170) (key d minor) (seed {seed}) (players (drums tight-kit) (lead cello))
+  (section 8 full (drums {line})))"
+        );
+        let piece = crate::vau::piece_of("breakcore", seed, page)
+            .unwrap_or_else(|e| panic!("{seed} {line}: {e}"));
+        let song = crate::vau::song("page", &piece.page, books::shelf).unwrap();
+        let all = drum_heads(&Heard {
+            number: seed,
+            piece,
+            song,
+        });
+        let there = |k: &usize| {
+            let end = *k as f64 + 1.0;
+            stairs_at(&all, end - 0.5, end).is_some_and(|s| a_flight(&s.1))
+        };
+        (0..8).filter(there).collect()
+    };
+    let cuts = "(cuts cutting (loop amen))";
+    let (mut had, mut cut_over, mut wrong) = (0, 0, Vec::new());
+    for (kinds, seeds) in [("staircase stutter", 1..25), ("staircase", 25..33)] {
+        for seed in seeds {
+            let own = flights(cuts, kinds, seed);
+            had += own.len();
+            let kept = |line: &str| {
+                let now = flights(line, kinds, seed);
+                own.iter().filter(|k| now.contains(k)).count()
+            };
+            let now = kept(&format!("(develop switch (stutter 2) {cuts})"));
+            if now < own.len() {
+                wrong.push(format!("{kinds} {seed}: {now} of {own:?}"));
+            }
+            let planted = format!("(on 7/2 4 (eased (stutter 2)) {cuts})");
+            cut_over += usize::from(kept(&planted) < own.len());
+        }
+    }
+    println!("{had} flights, {cut_over} hands with one in the middle");
+    assert!(had >= 40 && cut_over >= 4, "{had} {cut_over}");
+    assert!(wrong.is_empty(), "{wrong:#?}");
+    // It is cut elsewhere, not left out: a hand without stairs, in its middle.
+    let edits = |line: &str| {
+        let text = format!(
+            "(use \"editor\") (use \"scene\")
+(phrase amen (reel 150 0.3 (grid (kick \"X-----X---X-----\") (snare \"----X-------X---\"))))
+(phrase cutting '(ways backwards))
+(song t (bpm 170) (key d minor) (seed 3) (players (drums tight-kit)) (section 8 full (drums {line})))"
+        );
+        let s = crate::vau::song("page", &text, books::shelf).unwrap();
+        let tape = |e: &&Event| matches!(e.what, What::Read(_));
+        let own = s.music.events.iter().filter(tape);
+        own.map(|e| (e.at, e.len, format!("{:?}", e.what)))
+            .collect::<Vec<_>>()
+    };
+    let (with, without) = (
+        edits(&format!("(develop switch (stutter 2) {cuts})")),
+        edits(&format!("(on 7 8 (eased (stutter 2)) {cuts})")),
+    );
+    assert_ne!(with, without, "a switch has a middle");
+}
+
 /// In a song about stairs one flight can be followed: by the end of the first
 /// drop it is said plainly, nothing else cut in its bar, the bass a step up
 /// with every stair; and late in the song the very same tape comes back,
@@ -358,7 +432,7 @@ fn a_flight_of_stairs_is_not_cut_over() {
 #[test]
 fn one_flight_is_said_plainly_and_comes_back() {
     let (mut about, mut ways, mut wrong) = (0, BTreeMap::new(), Vec::new());
-    for h in edited(FLOWN) {
+    for h in some_edited(FLOWN, 2 * MANY) {
         let bar = h.song.meter.to_f64();
         let ends = |which: &str| -> Option<f64> {
             let open = format!("(flown {which} ");
@@ -481,8 +555,9 @@ fn one_flight_is_said_plainly_and_comes_back() {
             }
         }
     }
-    println!("{about} of {MANY} songs, {ways:?}");
-    assert!(about >= 10 && ways.len() == 3, "{about} {ways:?}");
+    println!("{about} of {} songs, {ways:?}", 2 * MANY);
+    // (Of three ways dealt to so few songs one may be missing: twice as many are asked.)
+    assert!(about >= 20 && ways.len() == 3, "{about} {ways:?}");
     assert!(wrong.is_empty(), "{wrong:#?}");
 }
 

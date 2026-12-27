@@ -40,6 +40,13 @@ pub fn again(_: &str, tick: impl FnMut() -> Option<Duration> + Send + 'static) -
     page::again(tick)
 }
 
+/// As [`again`], for what lives on the page itself and never leaves its
+/// thread.
+#[cfg(target_family = "wasm")]
+pub fn on_page(tick: impl FnMut() -> Option<Duration> + 'static) -> bool {
+    page::again(tick)
+}
+
 #[cfg(target_family = "wasm")]
 pub fn serve<T: Send + 'static>(
     _: &str,

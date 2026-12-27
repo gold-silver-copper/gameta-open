@@ -8,12 +8,9 @@
 //!   strike note is the virtual pitch of partials 4 to 6);
 //! - plucked and struck strings, a waveguide each: the kora (a thumb's
 //!   bright pluck, the bridge's rattle and the calabash), the koto (an
-//!   ivory pick by the bridge, the left hand's press), the clavinet (a
-//!   tangent struck on an anvil, two pickups, yarn that damps on key-up);
-//! - tonewheels and reeds: the Hammond (drawbars, single-trigger
-//!   percussion, key click, a valve preamp and the rotating leslie), the
-//!   accordion (free reeds in musette or master, a bellows and its
-//!   cassotto);
+//!   ivory pick by the bridge, the left hand's press);
+//! - reeds: the accordion (free reeds in musette or master, a bellows and
+//!   its cassotto);
 //! - bowed and blown: the erhu (a bow's Helmholtz saw through a python
 //!   skin, sliding between notes), the shakuhachi (breath locked to the
 //!   bore, the meri scoop, the muraiki burst);
@@ -36,8 +33,6 @@ pub enum Played {
     TubularBells,
     Kora,
     Koto,
-    Clavinet,
-    Hammond,
     /// The accordion in musette (three 8' reeds, two tuned wet either
     /// side), in master (16', 8', 4'), and the bandoneon (8' and its
     /// octave): one register an instrument, every key of a chord on it.
@@ -52,13 +47,11 @@ pub enum Played {
 }
 
 impl Played {
-    pub const ALL: [Played; 14] = [
+    pub const ALL: [Played; 12] = [
         Played::SteelPan,
         Played::TubularBells,
         Played::Kora,
         Played::Koto,
-        Played::Clavinet,
-        Played::Hammond,
         Played::Accordion,
         Played::MasterAccordion,
         Played::Bandoneon,
@@ -75,8 +68,6 @@ impl Played {
             Played::TubularBells => "tubular bells",
             Played::Kora => "kora",
             Played::Koto => "koto",
-            Played::Clavinet => "clavinet",
-            Played::Hammond => "hammond",
             Played::Accordion => "accordion",
             Played::MasterAccordion => "master accordion",
             Played::Bandoneon => "bandoneon",
@@ -95,8 +86,6 @@ impl Played {
             Played::TubularBells => "long brass tubes hit with a mallet: church-like, long ring",
             Played::Kora => "a West African harp on a gourd: bright plucks, buzzing",
             Played::Koto => "a Japanese zither picked with ivory: sharp, nasal, bending",
-            Played::Clavinet => "a funky electric keyboard: struck strings, snappy, damped",
-            Played::Hammond => "a tonewheel organ through a spinning speaker: warm, swirling",
             Played::Accordion => "reeds blown by a bellows: a wavering, reedy folk sound",
             Played::MasterAccordion => {
                 "an accordion with its low and high reeds: full and organ-like"
@@ -121,10 +110,6 @@ impl Played {
             Played::Kora => (41.0, 81.0),
             // Thirteen strings tuned through two octaves and a half, and pressed.
             Played::Koto => (50.0, 86.0),
-            // Sixty keys, F1 to E6.
-            Played::Clavinet => (29.0, 88.0),
-            // Sixty-one keys, C2 to C7.
-            Played::Hammond => (36.0, 96.0),
             // The treble keys, F3 to A6, and the bass side under them.
             Played::Accordion | Played::MasterAccordion | Played::Bandoneon => (41.0, 93.0),
             // The inner string's D4 up the outer's fingerboard.
@@ -141,11 +126,7 @@ impl Played {
     pub fn kind(self) -> Kind {
         match self {
             Played::SteelPan | Played::TubularBells => Kind::Colour,
-            Played::Clavinet
-            | Played::Hammond
-            | Played::Accordion
-            | Played::MasterAccordion
-            | Played::Bandoneon => Kind::Chords,
+            Played::Accordion | Played::MasterAccordion | Played::Bandoneon => Kind::Chords,
             Played::FmBass => Kind::Bass,
             _ => Kind::Lead,
         }
@@ -156,7 +137,6 @@ impl Played {
         match self {
             Played::SteelPan | Played::TubularBells => Family::Gong,
             Played::Kora | Played::Koto => Family::Plucked,
-            Played::Clavinet | Played::Hammond => Family::Keys,
             Played::Accordion | Played::MasterAccordion | Played::Bandoneon => Family::FreeReed,
             Played::Erhu => Family::Bowed,
             Played::Shakuhachi => Family::Flute,
@@ -167,14 +147,10 @@ impl Played {
     /// How its notes are played.
     fn mode(self) -> Playing {
         match self {
-            Played::SteelPan
-            | Played::TubularBells
-            | Played::Kora
-            | Played::Koto
-            | Played::Clavinet => Playing::PolyRing,
-            Played::Hammond | Played::Accordion | Played::MasterAccordion | Played::Bandoneon => {
-                Playing::PolyHeld
+            Played::SteelPan | Played::TubularBells | Played::Kora | Played::Koto => {
+                Playing::PolyRing
             }
+            Played::Accordion | Played::MasterAccordion | Played::Bandoneon => Playing::PolyHeld,
             Played::Erhu
             | Played::Shakuhachi
             | Played::Theremin
@@ -201,8 +177,6 @@ impl Played {
             Played::TubularBells => (Sounder::Modes(Box::new(Modes::of(Ringing::Bells))), 0.078),
             Played::Kora => (Sounder::Wire(Wire::new(Plucking::Kora, air)), 1.3),
             Played::Koto => (Sounder::Wire(Wire::new(Plucking::Koto, air)), 1.4),
-            Played::Clavinet => (Sounder::Wire(Wire::new(Plucking::Clavinet, air)), 0.19),
-            Played::Hammond => (Sounder::Wheels(Wheels::new(JAZZ, air)), 0.11),
             Played::Accordion => (Sounder::Reeds(Reeds::new(MUSETTE)), 0.035),
             Played::MasterAccordion => (Sounder::Reeds(Reeds::new(MASTER)), 0.035),
             Played::Bandoneon => (Sounder::Reeds(Reeds::new(BANDONEON)), 0.035),
@@ -225,8 +199,6 @@ impl Played {
             Played::TubularBells => shell(&BELL_SHELL),
             Played::Kora => shell(&KORA_SHELL),
             Played::Koto => shell(&KOTO_SHELL),
-            Played::Clavinet => shell(&CLAV_SHELL),
-            Played::Hammond => Body::Leslie(Leslie::new(rate)),
             Played::Accordion | Played::MasterAccordion | Played::Bandoneon => {
                 Body::Bellows(Bellows::new(rate))
             }
@@ -381,13 +353,6 @@ fn longest(ring: &Ring<f32>) -> f32 {
     ring.len().saturating_sub(2) as f32
 }
 
-/// What a pickup `place` of a `period` along the string hears of it, read
-/// after this frame is pushed (so what was pushed `t` frames ago is `t` back),
-/// at least a frame back.
-fn pickup(ring: &Ring<f32>, place: f32, period: f32) -> f32 {
-    ring.read((place * period).max(1.0))
-}
-
 /// What was pushed `d` pushes ago (1: the last), between samples: the one
 /// fractional reader, which counts from 0.
 fn frac(ring: &Ring<f32>, d: f32) -> f32 {
@@ -399,11 +364,11 @@ fn frac(ring: &Ring<f32>, d: f32) -> f32 {
 
 /// One note's sound maker.
 pub(crate) trait Engine: Send {
-    /// A note of `hz` at `loud` begins; `alone`: no other key is down.
-    fn start(&mut self, hz: f32, loud: f32, alone: bool, air: &mut Air);
+    /// A note of `hz` at `loud` begins.
+    fn start(&mut self, hz: f32, loud: f32, air: &mut Air);
     /// A new note on a sounding one, slurred (a mono voice's legato).
     fn glide(&mut self, hz: f32, loud: f32, air: &mut Air) {
-        self.start(hz, loud, false, air);
+        self.start(hz, loud, air);
     }
     /// The key is let go.
     fn stop(&mut self, air: &Air);
@@ -426,7 +391,6 @@ pub(crate) enum Sounder {
     /// (Sixteen modes: kept apart, not to make every note that size.)
     Modes(Box<Modes>),
     Wire(Wire),
-    Wheels(Wheels),
     Reeds(Reeds),
     Bow(Bow),
     Breath(Breath),
@@ -440,7 +404,6 @@ macro_rules! each {
         match $on {
             Sounder::Modes($e) => $do,
             Sounder::Wire($e) => $do,
-            Sounder::Wheels($e) => $do,
             Sounder::Reeds($e) => $do,
             Sounder::Bow($e) => $do,
             Sounder::Breath($e) => $do,
@@ -452,8 +415,8 @@ macro_rules! each {
 }
 
 impl Engine for Sounder {
-    fn start(&mut self, hz: f32, loud: f32, alone: bool, air: &mut Air) {
-        each!(self, e => e.start(hz, loud, alone, air))
+    fn start(&mut self, hz: f32, loud: f32, air: &mut Air) {
+        each!(self, e => e.start(hz, loud, air))
     }
 
     fn glide(&mut self, hz: f32, loud: f32, air: &mut Air) {
@@ -484,7 +447,6 @@ impl dsp::Restore for Sounder {
         match (self, made) {
             (Sounder::Modes(a), Sounder::Modes(b)) => **a = **b,
             (Sounder::Wire(a), Sounder::Wire(b)) => a.restore(b),
-            (Sounder::Wheels(a), Sounder::Wheels(b)) => *a = *b,
             (Sounder::Reeds(a), Sounder::Reeds(b)) => *a = *b,
             (Sounder::Bow(a), Sounder::Bow(b)) => *a = *b,
             (Sounder::Breath(a), Sounder::Breath(b)) => *a = *b,
@@ -496,40 +458,18 @@ impl dsp::Restore for Sounder {
     }
 }
 
-impl Sounder {
-    /// A Hammond's drawbars drawn to `bars` (0..8 each); nothing on another.
-    pub(crate) fn draw(&mut self, bars: &[f32]) {
-        if let Sounder::Wheels(w) = self {
-            w.draw(bars);
-        }
-    }
-}
-
 /// The body every note of one of them sounds through.
 #[derive(Clone, Debug)]
 pub(crate) enum Body {
     Shell(Shell),
-    Leslie(Leslie),
     Bellows(Bellows),
 }
 
 impl Body {
-    pub(crate) fn run(&mut self, x: f32, held: usize) -> (f32, f32) {
+    pub(crate) fn run(&mut self, x: f32) -> (f32, f32) {
         match self {
             Body::Shell(b) => b.run(x),
-            Body::Leslie(b) => {
-                b.held = held;
-                b.run(x)
-            }
             Body::Bellows(b) => b.run(x),
-        }
-    }
-
-    /// A leslie's switch (0 slow, 1 fast) and whether it runs itself
-    /// (`auto`: fast under held chords); nothing on another body.
-    pub(crate) fn switch(&mut self, speed: f32, auto: bool) {
-        if let Body::Leslie(l) = self {
-            (l.speed, l.auto) = (speed, auto);
         }
     }
 }
@@ -539,7 +479,6 @@ impl dsp::Restore for Body {
     fn restore(&mut self, made: &Body) {
         match (self, made) {
             (Body::Shell(a), Body::Shell(b)) => a.restore(b),
-            (Body::Leslie(a), Body::Leslie(b)) => a.restore(b),
             (Body::Bellows(a), Body::Bellows(b)) => a.restore(b),
             _ => {}
         }
@@ -604,12 +543,6 @@ const KOTO_SHELL: [Band; 4] = [
     Band::Peak(1150.0, 2.5, 5.0),
     Band::Low(7500.0, 0.7),
 ];
-/// Two pickups under the strings and the amp's honk.
-const CLAV_SHELL: [Band; 3] = [
-    Band::High(80.0, 0.7),
-    Band::Peak(1400.0, 1.2, 5.0),
-    Band::Low(9000.0, 0.7),
-];
 /// A python skin on a small hexagonal box: no low end, a nasal middle.
 const ERHU_SHELL: [Band; 5] = [
     Band::High(300.0, 0.7),
@@ -620,114 +553,6 @@ const ERHU_SHELL: [Band; 5] = [
 ];
 const FLUTE_SHELL: [Band; 2] = [Band::High(200.0, 0.7), Band::Low(9000.0, 0.7)];
 const FM_SHELL: [Band; 1] = [Band::High(25.0, 0.7)];
-
-/// The leslie: a valve preamp, then a horn and a drum that turn, each
-/// heard by a microphone on either side: their path to it grows and
-/// shrinks (a pitch that wavers), they face it and turn away (a level
-/// that swells). Its switch sets how fast they are sent to turn (0 slow,
-/// 1 fast, between: between); it takes the horn under a second to get
-/// there and the drum several.
-#[derive(Clone, Debug)]
-pub(crate) struct Leslie {
-    air: Air,
-    pub(crate) speed: f32,
-    /// The automatic mode: fast once three keys have been held half a
-    /// second, slow otherwise (the switch is not read); the keys held now,
-    /// and for how long three have been.
-    pub(crate) auto: bool,
-    pub(crate) held: usize,
-    held_for: u32,
-    horn: f32,
-    drum: f32,
-    horn_hz: f32,
-    drum_hz: f32,
-    split: f32,
-    high: Ring<f32>,
-    low: Ring<f32>,
-}
-
-dsp::restore_fields!(Leslie {
-    air,
-    speed,
-    auto,
-    held,
-    held_for,
-    horn,
-    drum,
-    horn_hz,
-    drum_hz,
-    split,
-    high,
-    low
-});
-
-impl Leslie {
-    const SLOW: (f32, f32) = (0.83, 0.67);
-    const FAST: (f32, f32) = (6.7, 5.8);
-
-    pub(crate) fn new(rate: f32) -> Leslie {
-        let air = Air::new(rate, 0);
-        // (The longest path a microphone hears, 2.05 ms, and room to read
-        // between samples.)
-        let reach = (air.rate * 0.003) as usize + 4;
-        Leslie {
-            air,
-            speed: 0.0,
-            auto: false,
-            held: 0,
-            held_for: 0,
-            horn: 0.0,
-            drum: 0.3,
-            horn_hz: Self::SLOW.0,
-            drum_hz: Self::SLOW.1,
-            split: 0.0,
-            high: Ring::new(reach),
-            low: Ring::new(reach),
-        }
-    }
-}
-
-impl Room for Leslie {
-    fn run(&mut self, x: f32) -> (f32, f32) {
-        let air = &self.air;
-        let x = (x * 1.8).tanh() / 1.8;
-        self.held_for = if self.held >= 3 {
-            self.held_for.saturating_add(1)
-        } else {
-            0
-        };
-        let fast = if self.auto {
-            if self.held_for as f32 > 0.5 * air.rate {
-                1.0
-            } else {
-                0.0
-            }
-        } else if self.speed.is_finite() {
-            self.speed.clamp(0.0, 1.0)
-        } else {
-            0.0
-        };
-        let h = Self::SLOW.0 + (Self::FAST.0 - Self::SLOW.0) * fast;
-        let d = Self::SLOW.1 + (Self::FAST.1 - Self::SLOW.1) * fast;
-        self.horn_hz += (h - self.horn_hz) * air.per(0.7);
-        self.drum_hz += (d - self.drum_hz) * air.per(3.5);
-        turn(&mut self.horn, self.horn_hz / air.rate);
-        turn(&mut self.drum, self.drum_hz / air.rate);
-        self.split += (x - self.split) * air.smooth(800.0);
-        self.low.push(self.split);
-        self.high.push(x - self.split);
-        let ms = air.rate / 1000.0;
-        let side = |ring: &Ring<f32>, at: f32, depth: f32, swell: f32| {
-            let path = frac(ring, (1.6 + depth * sine(at)) * ms);
-            path * (1.0 - swell * (0.5 + 0.5 * sine(at + 0.25)))
-        };
-        let l = side(&self.high, self.horn, 0.45, 0.55) + side(&self.low, self.drum, 0.2, 0.3);
-        let r = side(&self.high, self.horn + 0.5, 0.45, 0.55)
-            + side(&self.low, self.drum + 0.5, 0.2, 0.3);
-        // (The preamp is driven; the cabinet is heard at a mix's level.)
-        (l * 0.16, r * 0.16)
-    }
-}
 
 /// The accordion's bellows and its cassotto: the chamber the reeds
 /// speak into, and the slow unsteadiness of an arm drawing air.
@@ -838,7 +663,7 @@ impl Modes {
 }
 
 impl Engine for Modes {
-    fn start(&mut self, hz: f32, loud: f32, _alone: bool, air: &mut Air) {
+    fn start(&mut self, hz: f32, loud: f32, air: &mut Air) {
         let (partials, ring): (&[Partial], f32) = match self.kind {
             Ringing::Pan => (&PAN, (1.5 * (523.0 / hz).powf(0.4)).clamp(0.35, 3.0)),
             Ringing::Bells => (&BELLS, (6.5 * (392.0 / hz).powf(0.3)).clamp(2.0, 9.0)),
@@ -917,13 +742,12 @@ impl Engine for Modes {
 }
 
 // ---------------------------------------------------------------------------
-// Strings: the kora, the koto, the clavinet.
+// Strings: the kora, the koto.
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) enum Plucking {
     Kora,
     Koto,
-    Clavinet,
 }
 
 /// How a string is set going and what it rings in.
@@ -939,8 +763,6 @@ struct Strung {
     rough: f32,
     /// The bridge's rattle.
     buzz: f32,
-    /// A pickup, where along the string (a share), heard against the string.
-    pickup: f32,
 }
 
 const KORA: Strung = Strung {
@@ -950,7 +772,6 @@ const KORA: Strung = Strung {
     at: 0.22,
     rough: 0.35,
     buzz: 0.9,
-    pickup: 0.0,
 };
 const KOTO: Strung = Strung {
     ring: 2.4,
@@ -959,16 +780,6 @@ const KOTO: Strung = Strung {
     at: 0.09,
     rough: 0.15,
     buzz: 0.0,
-    pickup: 0.0,
-};
-const CLAV: Strung = Strung {
-    ring: 4.5,
-    shorter: 0.5,
-    dark: 0.06,
-    at: 0.035,
-    rough: 0.05,
-    buzz: 0.0,
-    pickup: 0.13,
 };
 
 #[derive(Clone, Debug)]
@@ -985,7 +796,6 @@ pub(crate) struct Wire {
     rattle: f32,
     hp: f32,
     env: f32,
-    damped: bool,
     click: u32,
     click_lp: f32,
     /// The koto's press: how sharp the string is now (a ratio), how
@@ -1007,7 +817,6 @@ dsp::restore_fields!(Wire {
     rattle,
     hp,
     env,
-    damped,
     click,
     click_lp,
     sharp,
@@ -1031,7 +840,6 @@ impl Wire {
             rattle: 1.0,
             hp: 0.0,
             env: 0.0,
-            damped: false,
             click: 0,
             click_lp: 0.0,
             sharp: 1.0,
@@ -1044,7 +852,6 @@ impl Wire {
         match self.kind {
             Plucking::Kora => &KORA,
             Plucking::Koto => &KOTO,
-            Plucking::Clavinet => &CLAV,
         }
     }
 
@@ -1060,11 +867,10 @@ impl Wire {
 }
 
 impl Engine for Wire {
-    fn start(&mut self, hz: f32, loud: f32, _alone: bool, air: &mut Air) {
+    fn start(&mut self, hz: f32, loud: f32, air: &mut Air) {
         let s = self.strung();
         self.hz = hz.max(air.rate / longest(&self.ring));
         self.p = s.dark;
-        self.damped = false;
         self.stretch = match self.kind {
             // (Struck hard, the koto's string is stretched sharp a moment.)
             Plucking::Koto => 0.008 * loud.min(1.0),
@@ -1108,21 +914,13 @@ impl Engine for Wire {
         // The pick's or the tangent's tick.
         self.click = match self.kind {
             Plucking::Koto => air.frames(0.0015),
-            Plucking::Clavinet => air.frames(0.001),
             Plucking::Kora => 0,
         };
         self.click_lp = 0.0;
     }
 
-    fn stop(&mut self, air: &Air) {
-        // The clavinet's yarn damps the string as the key comes up, with
-        // a thud of its own; the kora and koto ring on.
-        if self.kind == Plucking::Clavinet && !self.damped {
-            self.damped = true;
-            self.set_ring(0.05);
-            self.click = air.frames(0.004);
-        }
-    }
+    /// Both ring on.
+    fn stop(&mut self, _air: &Air) {}
 
     fn run(&mut self, air: &mut Air) -> f32 {
         self.age = self.age.saturating_add(1);
@@ -1143,10 +941,6 @@ impl Engine for Wire {
         self.ring.push(y);
         let s = self.strung();
         let mut out = y;
-        if s.pickup > 0.0 {
-            out = y - pickup(&self.ring, s.pickup, d);
-            out = (out * 1.5).tanh() / 1.5;
-        }
         if s.buzz > 0.0 {
             // The bridge's rattle: what the string's swing passes over
             // the metal leaf, sharp-edged, heard high.
@@ -1157,8 +951,7 @@ impl Engine for Wire {
         if self.click > 0 {
             self.click -= 1;
             self.click_lp += (air.white.sample() - self.click_lp) * air.smooth(5000.0);
-            let loud = if self.damped { 0.02 } else { 0.06 };
-            out += self.click_lp * loud * self.rattle.min(1.0) * 6.0;
+            out += self.click_lp * 0.06 * self.rattle.min(1.0) * 6.0;
         }
         self.env = self.env.max(y.abs()) * 0.9995 + 0.0005 * y.abs();
         out
@@ -1166,135 +959,6 @@ impl Engine for Wire {
 
     fn sounding(&self) -> bool {
         self.env > 2e-6 || self.click > 0
-    }
-}
-
-// ---------------------------------------------------------------------------
-// The Hammond's tonewheels.
-
-/// Drawbar pipe lengths as ratios to the note: 16', 5 1/3', 8', 4',
-/// 2 2/3', 2', 1 3/5', 1 1/3', 1'.
-const FOOTAGE: [f32; 9] = [0.5, 1.5, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 8.0];
-
-/// The registration a Hammond is drawn to as made: jazz's 888000000.
-pub(crate) const JAZZ: [f32; 9] = [8.0, 8.0, 8.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0];
-
-#[derive(Clone, Copy, Debug)]
-pub(crate) struct Wheels {
-    levels: [f32; 9],
-    phases: [f32; 9],
-    hz: f32,
-    env: f32,
-    gate: bool,
-    loud: f32,
-    perc: f32,
-    perc_fall: f32,
-    perc_phase: f32,
-    click: u32,
-    click_lp: f32,
-}
-
-impl Wheels {
-    pub(crate) fn new(bars: [f32; 9], air: &Air) -> Wheels {
-        // (A drawbar's step is 3 dB.)
-        Wheels {
-            levels: bars.map(Wheels::level),
-            phases: [0.0; 9],
-            hz: 220.0,
-            env: 0.0,
-            gate: false,
-            loud: 0.0,
-            perc: 0.0,
-            perc_fall: air.fall(0.6),
-            perc_phase: 0.0,
-            click: 0,
-            click_lp: 0.0,
-        }
-    }
-
-    /// A drawbar's level from how far it is drawn (0..8; a step is 3 dB,
-    /// between steps between).
-    fn level(b: f32) -> f32 {
-        if !(b.is_finite() && b > 0.0) {
-            return 0.0;
-        }
-        10f32.powf(-3.0 * (8.0 - b.min(8.0)) / 20.0)
-    }
-
-    /// The drawbars drawn as `bars` (0..8 each), from now.
-    pub(crate) fn draw(&mut self, bars: &[f32]) {
-        for (l, b) in self.levels.iter_mut().zip(bars) {
-            *l = Wheels::level(*b);
-        }
-    }
-}
-
-impl Engine for Wheels {
-    fn enter(&mut self, age: u64, _air: &Air) {
-        if age > 0 && self.gate {
-            (self.env, self.perc, self.click) = (1.0, 0.0, 0);
-        }
-    }
-
-    fn start(&mut self, hz: f32, loud: f32, alone: bool, air: &mut Air) {
-        self.hz = hz;
-        // (The wheels turn all the time: a key closes a contact on
-        // wherever they are.)
-        for p in &mut self.phases {
-            *p = 0.5 + 0.5 * air.white.sample();
-        }
-        self.gate = true;
-        // An organ hears no touch; the swell pedal is a little.
-        self.loud = 0.7 + 0.3 * loud.min(1.0);
-        // Percussion sounds only on a key struck with no other down.
-        self.perc = if alone { 0.9 } else { 0.0 };
-        self.perc_phase = 0.0;
-        self.click = air.frames(0.004);
-    }
-
-    fn stop(&mut self, air: &Air) {
-        if self.gate {
-            self.gate = false;
-            self.click = air.frames(0.002);
-        }
-    }
-
-    fn run(&mut self, air: &mut Air) -> f32 {
-        self.env = if self.gate {
-            (self.env + air.per(0.004)).min(1.0)
-        } else {
-            (self.env - air.per(0.012)).max(0.0)
-        };
-        let mut y = 0.0;
-        for ((p, level), ratio) in self.phases.iter_mut().zip(self.levels).zip(FOOTAGE) {
-            if level == 0.0 {
-                continue;
-            }
-            // (Wheels over the top fold back an octave.)
-            let mut f = self.hz * air.bend * ratio;
-            while f > 6000.0 {
-                f *= 0.5;
-            }
-            turn(p, f / air.rate);
-            y += level * sine(*p);
-        }
-        turn(
-            &mut self.perc_phase,
-            (self.hz * air.bend * 3.0).min(8000.0) / air.rate,
-        );
-        y += self.perc * sine(self.perc_phase);
-        self.perc *= self.perc_fall;
-        y *= self.env * self.loud;
-        if self.click > 0 {
-            self.click -= 1;
-            self.click_lp += (air.white.sample() - self.click_lp) * air.smooth(3500.0);
-            y += 0.5 * self.click_lp;
-        }
-        y
-    }
-
-    fn sounding(&self) -> bool {
-        self.gate || self.env > 0.0 || self.click > 0
     }
 }
 
@@ -1342,7 +1006,7 @@ impl Engine for Reeds {
         }
     }
 
-    fn start(&mut self, hz: f32, loud: f32, _alone: bool, air: &mut Air) {
+    fn start(&mut self, hz: f32, loud: f32, air: &mut Air) {
         self.hz = hz;
         for p in &mut self.phases {
             *p = 0.5 + 0.5 * air.white.sample();
@@ -1458,7 +1122,7 @@ impl Engine for Bow {
         }
     }
 
-    fn start(&mut self, hz: f32, loud: f32, _alone: bool, air: &mut Air) {
+    fn start(&mut self, hz: f32, loud: f32, air: &mut Air) {
         // (A bowed note is found from a little under it.)
         self.pitch.at(hz * 0.966);
         self.pitch.go(hz, 0.05, air);
@@ -1550,7 +1214,7 @@ impl Engine for Breath {
         }
     }
 
-    fn start(&mut self, hz: f32, loud: f32, _alone: bool, air: &mut Air) {
+    fn start(&mut self, hz: f32, loud: f32, air: &mut Air) {
         self.pitch.at(hz * 0.944);
         self.pitch.go(hz, 0.12, air);
         self.level = loud.min(1.2);
@@ -1629,7 +1293,7 @@ impl Engine for Aether {
         }
     }
 
-    fn start(&mut self, hz: f32, loud: f32, _alone: bool, air: &mut Air) {
+    fn start(&mut self, hz: f32, loud: f32, air: &mut Air) {
         if self.last > 0.0 {
             self.pitch.at(self.last);
             self.pitch.go(hz, 0.08, air);
@@ -1730,7 +1394,7 @@ impl Engine for Mouth {
         }
     }
 
-    fn start(&mut self, hz: f32, loud: f32, _alone: bool, _air: &mut Air) {
+    fn start(&mut self, hz: f32, loud: f32, _air: &mut Air) {
         self.pitch.at(hz);
         self.level = loud.min(1.2);
         self.gate = true;
@@ -1812,7 +1476,7 @@ impl Engine for Operator {
         }
     }
 
-    fn start(&mut self, hz: f32, loud: f32, _alone: bool, _air: &mut Air) {
+    fn start(&mut self, hz: f32, loud: f32, _air: &mut Air) {
         self.hz = hz;
         self.carrier = 0.0;
         self.modulator = 0.0;
@@ -1826,7 +1490,7 @@ impl Engine for Operator {
 
     fn glide(&mut self, hz: f32, loud: f32, air: &mut Air) {
         // (A bass player's next note: struck again.)
-        self.start(hz, loud, false, air);
+        self.start(hz, loud, air);
     }
 
     fn stop(&mut self, _air: &Air) {
@@ -1855,27 +1519,5 @@ impl Engine for Operator {
 
     fn sounding(&self) -> bool {
         self.gate || self.env > 1e-5
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    /// A clavinet's pickup (0.13 of the string) on a string of 12 samples
-    /// reads 1.56 frames back, read off a ramp (the reader is exact on lines),
-    /// not the 2-frame tap.
-    #[test]
-    fn a_pickup_reads_its_place_on_a_short_string() {
-        let mut ring = Ring::new(64);
-        for t in 0..64 {
-            ring.push(t as f32);
-        }
-        let heard = pickup(&ring, 0.13, 12.0);
-        assert!(
-            (heard - (63.0 - 1.56)).abs() < 1e-4,
-            "read {} back",
-            63.0 - heard
-        );
     }
 }

@@ -54,7 +54,7 @@
     ,(if (a-voice)
       '(held ,(pick 'choir-pads 'choir) (cut 400) (pump 0.5 0.1) (level -3) (room -4))
       '(held ,(hire 'dark-pads 'darkpad 'pipe-pad 'pad) (cut 400) (pump 0.5 0.1) (level ,(between -5 -2)) (room ,(between -9 -5))))
-    (keys ,(hire 'saw-lead 'djent 'saw-pluck) (cut 400) (pump 0.5 0.1) (level ,(between -3 -1))
+    (keys ,(hire 'saw-lead 'djent 'saw-pluck) (cut 400) (pump 0.5 0.1) (hands block) (level ,(between -3 -1))
       (pan ,(pick -0.10 0.10 -0.08 0.08)) (wide 1.4) (room ,(between -18 -12)))))
 (op whole-song () here
   (let mode (a-mode))
