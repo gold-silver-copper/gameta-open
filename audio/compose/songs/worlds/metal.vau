@@ -84,14 +84,14 @@
         '(anew (both replied (moved -1)) (climbing 1)) '(anew (both (moved 3) (in-bar 3 mirrored)) (climbing -1))))
 (op metal-chords (turn) here '(rewrite way (harmonised-anew theme ,turn)))
 ; (Where a bar is cut short by an eighth only eights are whole bars.)
-; How it begins: the riff alone, or the feet and the tune, or all of the wall.
-; (The riff alone only before a verse: what is first heard of the break is what
-; it comes home to, and that is not to be a blast.)
+; How it begins: the feet and the tune, or the riff alone, coming nearer; never all
+; of the wall, or the blast is given away at the start. (The riff alone only before
+; a verse: what is first heard of the break is what it comes home to, and that is
+; not to be a blast.)
 (op metal-opening (long before-a-verse) here
-  (let with-feet '(rewrite scene (so ,long open ,(warm-about 0.4)) (but guitars twin bass) (given (lead (loop (free theme))))))
-  '(s ,(pick (if before-a-verse '(rewrite scene (so ,long open ,(warm-about 0.45)) (but drums bass) (given (guitars (loop riff-alone)) (twin (loop riff-alone)))) with-feet)
-             with-feet
-             '(rewrite scene (so ,long open ,(warm-about 0.68)))) scene))
+  (let feet '(rewrite scene (so ,long open ,(warm-about 0.4)) (but guitars twin bass) (given (lead (loop (free theme))))))
+  (let riff '(rewrite scene (so ,long open ,(warm-about 0.45)) (but drums bass) (given (guitars (loop riff-alone)) (twin (loop riff-alone)))))
+  '(s ,(if before-a-verse (pick riff feet) feet) scene))
 ; A verse: one guitar rings while the other picks, and the tune is said.
 (op metal-verse (nth-time long turn how) here
   '(s ,@(if (= nth-time 1) '(e) '(e (rewrite theme (back-to motif) ,(metal-turned)) ,(metal-chords turn)))
@@ -162,11 +162,10 @@
 ; Home at the last, on the root and its true fifth: what the guitars can hold.
 ; (The key's own fifth is no fifth in locrian, and they would slide to a sixth.)
 (op home-open (m) here (item-by-item (vau (c k all) there (if (= k all) '(1 ,(nth c 1) open) c)) (source m here)))
-; Its end: the riff thins out under the tune, or the guitars are left ringing.
+; Its end: the drums are gone, and the guitars are left ringing under the tune.
 (op metal-ending () here
   '(s (rewrite theme every-other-gone) (rewrite way home-open)
-      ,(pick '(rewrite scene as-written (so 8 close ,(warm-about 0.36)) (given (drums (loud -6 (scene-stops (loop break)))) (lead (loop (free theme)))) (doing (at 5 (rewrite picking thinner))) all-leave)
-             '(rewrite scene as-written (so 8 close ,(warm-about 0.32)) (but drums) (given (guitars (loop rung)) (twin (loop rung)) (bass (loop (roots (low rung)))) (lead (loop (free theme)))) all-leave))
+      (rewrite scene as-written (so 8 close ,(warm-about 0.32)) (but drums) (given (guitars (loop rung)) (twin (loop rung)) (bass (loop (roots (low rung)))) (lead (loop (free theme)))) all-leave)
       scene))
 (op a-band (bpm) here
   '(players
