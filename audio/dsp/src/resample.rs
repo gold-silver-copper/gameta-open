@@ -8,10 +8,13 @@
 //! it. Up and down each delay by half its length, `24 N` high-rate samples:
 //! together 48 whole frames at the low rate, whatever N. The decimation phase is 0: a frame
 //! comes back down right after its own first high-rate sample went through,
-//! which is what makes the delay whole. The histories are [`Ring`]s, so every
-//! dot product reads one contiguous slice.
-
-use crate::ring::{Ring, dot};
+//! which is what makes the delay whole.
+//!
+//! It keeps no history: each sample, as it comes, is added to every output it
+//! will be heard in, its part of each. An output is so the sum of the same
+//! products in the same order as a dot product over the history gives, oldest
+//! first, the same to the bit; but the outputs of a sample are added to side by
+//! side, where a dot product waits for each sum before the next.
 
 /// Frames (at the low rate) the resampler delays by, up and down together:
 /// the filter's `48 N` high-rate samples of delay, half each way.
@@ -31,17 +34,30 @@ fn bessel(x: f64) -> f64 {
     sum
 }
 
+/// What a sum of no products is (as [`Iterator::sum`] has it).
+const NONE: f32 = -0.0;
+
 /// N times the rate (2, 4 or 8 are sensible): up, through one sample at a
 /// time, and down.
 #[derive(Clone, Debug)]
 pub struct Resampler<const N: usize> {
-    /// Per phase, the taps that make it from the input history (oldest
-    /// first), times N.
-    up: Vec<f32>,
-    /// The filter for the way down (symmetric: it reads the history as it is).
-    down: Vec<f32>,
-    input: Ring<f32>,
-    output: Ring<f32>,
+    /// What an input is of each of the N outputs `ago` samples after it: times
+    /// N, `up[ago]`.
+    up: Vec<[f32; N]>,
+    /// What each of N high-rate samples is of the output `ago` groups after
+    /// theirs: `down[phase][ago]`, and of the one after those ([`DELAY`] on)
+    /// the last sample alone is anything, `edge`.
+    down: Vec<[f32; DELAY]>,
+    edge: f32,
+    /// The outputs to come, up and down, of what has come so far.
+    rising: [[f32; N]; DELAY],
+    falling: [f32; DELAY],
+    /// The high-rate samples after a frame's first, until the next's.
+    held: [f32; N],
+    /// How many samples in a row were zero, up and down (at most as many as
+    /// make a history of zeros).
+    still_up: usize,
+    still_down: usize,
 }
 
 impl<const N: usize> Default for Resampler<N> {
@@ -80,57 +96,186 @@ impl<const N: usize> Resampler<N> {
             *t /= sum;
         }
         let span = Self::SPAN;
-        let mut up = vec![0.0; n * span];
-        for (p, row) in up.chunks_exact_mut(span).enumerate() {
-            for (j, c) in row.iter_mut().enumerate() {
-                // Window index j holds the input (span - 1 - j) samples back.
-                let tap = p + (span - 1 - j) * n;
-                *c = h.get(tap).copied().unwrap_or(0.0) * n as f32;
+        // (Output `p` hears the input `ago` back through tap `p + ago n`.)
+        let mut up = vec![[0.0; N]; span];
+        for (ago, row) in up.iter_mut().enumerate() {
+            for (p, c) in row.iter_mut().enumerate() {
+                *c = h.get(p + ago * n).copied().unwrap_or(0.0) * n as f32;
+            }
+        }
+        // (The last of a group is the newest: `n - 1 - p` before it is sample
+        // `p`. Symmetric, the filter reads the same from either end.)
+        let mut down = vec![[0.0; DELAY]; n];
+        for (p, row) in down.iter_mut().enumerate() {
+            for (ago, c) in row.iter_mut().enumerate() {
+                let back = ago * n + (n - 1 - p);
+                *c = h.get(taps - 1 - back).copied().unwrap_or(0.0);
             }
         }
         Resampler {
             up,
-            down: h,
-            input: Ring::new(span),
-            output: Ring::new(taps),
+            down,
+            edge: h.first().copied().unwrap_or(0.0),
+            rising: [[NONE; N]; DELAY],
+            falling: [NONE; DELAY],
+            held: [0.0; N],
+            still_up: span,
+            still_down: taps,
         }
     }
 
     /// Takes the next low-rate sample and gives its N high-rate ones.
     pub fn up(&mut self, x: f32) -> [f32; N] {
-        self.input.push(x);
-        let span = Self::SPAN;
-        let window = self.input.window(span);
-        let mut out = [0.0; N];
-        for (o, row) in out.iter_mut().zip(self.up.chunks_exact(span)) {
-            *o = dot(row, window);
+        self.still_up = if x == 0.0 {
+            (self.still_up + 1).min(Self::SPAN)
+        } else {
+            0
+        };
+        let none = [NONE; N];
+        let mut after = self.rising.iter().chain(std::iter::once(&none));
+        let mut rows = self.up.iter();
+        let part = |sum: &[f32; N], row: &[f32; N]| {
+            let mut out = *sum;
+            for (o, c) in out.iter_mut().zip(row) {
+                *o += c * x;
+            }
+            out
+        };
+        let out = match (after.next(), rows.next()) {
+            (Some(sum), Some(row)) => part(sum, row),
+            _ => [0.0; N],
+        };
+        let mut next = [[NONE; N]; DELAY];
+        for ((n, sum), row) in next.iter_mut().zip(after).zip(rows) {
+            *n = part(sum, row);
         }
+        self.rising = next;
         out
     }
 
-    /// Takes the next high-rate sample on the way down.
-    pub fn push(&mut self, y: f32) {
-        self.output.push(y);
+    /// Takes the next N high-rate samples, `ys`, and gives the low-rate one
+    /// they come down to as the last of them goes through.
+    pub fn gather(&mut self, ys: [f32; N]) -> f32 {
+        self.heard(ys);
+        self.fall(ys)
     }
 
-    /// The low-rate sample the high-rate ones pushed so far come down to.
-    pub fn down(&self) -> f32 {
-        dot(&self.down, self.output.window(Self::TAPS))
+    /// Counts how long nothing has come on the way down.
+    fn heard(&mut self, ys: [f32; N]) {
+        for y in ys {
+            self.still_down = if y == 0.0 {
+                (self.still_down + 1).min(Self::TAPS)
+            } else {
+                0
+            };
+        }
     }
 
-    /// Both histories back to zero.
+    fn fall(&mut self, ys: [f32; N]) -> f32 {
+        // (Each output adds a group's samples in the order they came.)
+        let mut all = self.falling;
+        for (y, row) in ys.iter().zip(&self.down) {
+            for (sum, c) in all.iter_mut().zip(row) {
+                *sum += c * y;
+            }
+        }
+        let [out, rest @ ..] = &all;
+        let mut next = [NONE + self.edge * ys.last().copied().unwrap_or(0.0); DELAY];
+        for (n, sum) in next.iter_mut().zip(rest) {
+            *n = *sum;
+        }
+        self.falling = next;
+        *out
+    }
+
+    /// Takes a frame's N high-rate samples and gives the low-rate one they come
+    /// down to as the first of them goes through.
+    pub fn down(&mut self, ys: [f32; N]) -> f32 {
+        self.heard(ys);
+        // (The group that ends with this first: the last frame's others.)
+        let mut group = self.held;
+        let [first, others @ ..] = ys.as_slice() else {
+            return 0.0;
+        };
+        if let Some(last) = group.last_mut() {
+            *last = *first;
+        }
+        for (to, y) in self.held.iter_mut().zip(others) {
+            *to = *y;
+        }
+        self.fall(group)
+    }
+
+    /// Back to nothing heard.
     pub fn clear(&mut self) {
-        self.input.clear();
-        self.output.clear();
+        self.rising = [[NONE; N]; DELAY];
+        self.falling = [NONE; DELAY];
+        self.held = [0.0; N];
+        (self.still_up, self.still_down) = (Self::SPAN, Self::TAPS);
     }
 
-    /// Whether both histories are zero.
+    /// Whether nothing is left to come out, up or down.
     pub fn silent(&self) -> bool {
-        self.input.silent() && self.output.silent()
+        self.input_silent() && self.still_down >= Self::TAPS
     }
 
-    /// Whether the input history is zero.
+    /// Whether nothing is left to come out on the way up.
     pub fn input_silent(&self) -> bool {
-        self.input.silent()
+        self.still_up >= Self::SPAN
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::noise::White;
+
+    /// Every output is, to the bit, the sum over the history of its products,
+    /// oldest first, up and down, whichever sample of a group it comes with.
+    #[test]
+    fn an_output_is_the_sum_over_the_history_to_the_bit() {
+        fn holds<const N: usize>() {
+            let (mut r, mut late) = (Resampler::<N>::new(), Resampler::<N>::new());
+            let taps = Resampler::<N>::TAPS;
+            let tap = |back: usize| match back.checked_sub(DELAY * N) {
+                Some(0) => r.edge,
+                _ => r.down[N - 1 - back % N][back / N],
+            };
+            let fir: Vec<f32> = (0..taps).rev().map(tap).collect();
+            let up = r.up.clone();
+            let mut noise = White::new(5);
+            let (mut xs, mut ys) = (vec![0.0f32; 60], vec![0.0f32; 60 * N]);
+            for t in 0..400 {
+                // (Loud, faint and silent stretches.)
+                let size = [1.0, 1e-5, 0.0, 300.0][t / 100];
+                let x = size * noise.sample();
+                xs.push(x);
+                let out = r.up(x);
+                for (p, o) in out.iter().enumerate() {
+                    let sum: f32 = (0..Resampler::<N>::SPAN).rev()
+                        .map(|ago| up[ago][p] * xs[xs.len() - 1 - ago])
+                        .sum();
+                    assert_eq!(o.to_bits(), sum.to_bits(), "{N} up, {t}");
+                }
+                let group: [f32; N] = std::array::from_fn(|_| size * noise.sample());
+                let over = |end: usize, ys: &[f32]| -> f32 {
+                    ys[end - taps..end].iter().zip(&fir).map(|(y, c)| c * y).sum()
+                };
+                ys.extend(group);
+                let (first, last) = (r.down(group), late.gather(group));
+                assert_eq!(last.to_bits(), over(ys.len(), &ys).to_bits(), "{N} last, {t}");
+                let first_of = over(ys.len() - N + 1, &ys);
+                assert_eq!(first.to_bits(), first_of.to_bits(), "{N} first, {t}");
+                let none = |x: &[f32]| x.iter().all(|x| *x == 0.0);
+                assert_eq!(late.silent(), none(&ys[ys.len() - taps..]), "{N}, {t}");
+                assert_eq!(r.input_silent(), none(&xs[xs.len() - Resampler::<N>::SPAN..]));
+                assert_eq!(r.silent(), r.input_silent() && late.silent());
+            }
+            r.clear();
+            assert!(r.silent() && r.up(0.0).iter().chain([&r.down([0.0; N])]).all(|v| *v == 0.0));
+        }
+        holds::<1>();
+        holds::<2>();
+        holds::<4>();
     }
 }

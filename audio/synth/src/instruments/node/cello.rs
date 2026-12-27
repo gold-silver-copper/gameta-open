@@ -995,13 +995,17 @@ impl Node for CelloNode {
             let [l, r] = if self.settled {
                 [0.0, 0.0]
             } else {
-                for _ in 0..OVER {
-                    let heard = self.step_over();
-                    self.down[0].push(heard[0]);
-                    self.down[1].push(heard[1]);
+                let mut heard = [[0.0; OVER]; 2];
+                for k in 0..OVER {
+                    for (side, x) in heard.iter_mut().zip(self.step_over()) {
+                        if let Some(y) = side.get_mut(k) {
+                            *y = x;
+                        }
+                    }
                 }
                 let g = self.preset.gain * self.expr_gain;
-                let raw = [self.down[0].down() * g, self.down[1].down() * g];
+                let [l, r] = heard;
+                let raw = [self.down[0].gather(l) * g, self.down[1].gather(r) * g];
                 self.tilt.run(raw)
             };
             if !self.settled {
@@ -1224,12 +1228,11 @@ impl Node for CellistNode {
                 [0.0, 0.0]
             } else {
                 let pair = self.cellist.run_pair();
-                for heard in pair {
-                    self.down[0].push(heard[0]);
-                    self.down[1].push(heard[1]);
-                }
                 let g = self.preset_gain * level;
-                let raw = [self.down[0].down() * g, self.down[1].down() * g];
+                let raw = [
+                    self.down[0].gather(pair.map(|heard| heard[0])) * g,
+                    self.down[1].gather(pair.map(|heard| heard[1])) * g,
+                ];
                 self.tilt.run(raw)
             };
             if !self.settled {
