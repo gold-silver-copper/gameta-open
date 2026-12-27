@@ -2554,7 +2554,12 @@ fn large_chord_backdrop_swells_moves_and_scales_with_music() {
             !page.chords.is_empty(),
             "{genre} {seed} must publish chords for large()"
         );
-        let bar = (page.bars * 0.45).max(2.0);
+        // (Not while a drop just begun has its name there instead.)
+        let bar_secs = page.seconds() / page.bars;
+        let mut bar = (page.bars * 0.45).max(2.0);
+        while crate::moving::Now::new(&page, bar).landed().is_some() {
+            bar += 0.1 / bar_secs;
+        }
         let tall = |page: &Arc<Page>| {
             let (_, _, min_y, max_y, _) = bounds_and_alpha(&paint_at(page, bar));
             (max_y - min_y).max(0.0)
