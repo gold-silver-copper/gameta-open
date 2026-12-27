@@ -1623,6 +1623,11 @@ impl Singers {
         }
     }
 
+    /// Whether it is one singer.
+    pub fn alone(&self) -> bool {
+        self.singers.len() == 1
+    }
+
     /// Releases the note owned by `owner`: its singers breathe out while
     /// other held notes keep singing. This is the note's written end, not a
     /// hush: a note begun on it can be glided to. Returns true if found.

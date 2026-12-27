@@ -97,7 +97,7 @@ impl Listed for Clavinet {
 impl Instrument for dsp::Clavinet {
     type Hit = Tone;
 
-    fn key(hit: &Self::Hit) -> Option<i32> {
+    fn key(&self, hit: &Self::Hit) -> Option<i32> {
         Some(hit.pitch.round() as i32)
     }
 
