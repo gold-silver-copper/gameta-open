@@ -686,7 +686,7 @@ const DROP: &str = "(use \"forms\")
 /// The sections of a song: bars, kind, heat.
 fn sections(s: &Song) -> Vec<(f64, String, f32)> {
     let of = |e: &super::super::music::Event| match &e.what {
-        What::Section { role, heat } => Some((e.len.to_f64(), role.to_string(), *heat)),
+        What::Section { role, heat, .. } => Some((e.len.to_f64(), role.to_string(), *heat)),
         _ => None,
     };
     s.music.events.iter().filter_map(of).collect()

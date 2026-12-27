@@ -28,7 +28,7 @@
   (let undoing (pick '(e mirrored) '(e turned-round) '(e (climbing -1)) '(e (moved -2))))
   (let order (pick '(o word war words home) '(o word words war home) '(o war word words home)))
   (let sayings '(sayings ,@(each k 3 (if (is (nth order k) 'war) undoing (if (is (nth order k) 'word) '(e ,word) '(e ,word ,word)))) (e)))
-  (let ways (ways-of spell sayings shade))
+  (let ways (ways-of (tunes-of spell sayings) shade))
   ; What lies between them, and where: the dark, or the ring by itself.
   (let rooms (some-rooms (two-kinds 'the-dark 'embers)))
   (let long (room-long rooms))
@@ -60,11 +60,11 @@
       (players
         (drums ,(a-dark-kit) (level ,(between 5 7)) (skins ,(between -8 -5) -6 ,(between -9 -5) -6) (room ,(between -14 -9)))
         (clap ,(a-dark-clap) (level ,(between 11 13)) (skins 0 ,(between -4 -1) 0 0) (wide 1.6) (room ,(between -4 -1)))
-        (low808 ,(an-808) (level ,(between 3 5)))
-        (growl ,(an-808) (level ,(between 5 7)) (cut 90) (room -24))
-        (lead ,(a-lead 1) (level ,(between -1 2)) (pump 0.3 0.35) (cut 170) (room ,(between -5 -1)) (echo ,(between -14 -9)))
-        (upper ,(a-singer 1) (level ,(between -4 -1)) (pump 0.45 0.4) (cut 170) (pan ,(pick -0.16 0.16)) (room -4))
-        (held ,(a-haze) (hands close) (level ,(between -4 -1)) (pump 0.72 0.5) (cut 240) (room -4)))
+        (low808 ,(named-808) (level ,(between 3 5)))
+        (growl ,(named-808) (level ,(between 5 7)) (cut 90) (room -24))
+        (lead ,(named-lead 1) (level (+ ,(between -1 2) (hit-by kick 0 -3 3/5))) (cut 170) (room ,(between -5 -1)) (echo ,(between -14 -9)))
+        (upper ,(named-singer 1) (level (+ ,(between -4 -1) (hit-by kick 0 -5 3/5))) (cut 170) (pan ,(pick -0.16 0.16)) (room -4))
+        (held ,(named-haze) (hands close) (level (+ ,(between -4 -1) (hit-by kick 0 -10 3/5))) (cut 240) (room -4)))
       ; (The 808 is there within the first bar, whoever waits.)
       ,(pick
         '(section 4 open ,(about 0.3) (over way) ,haze (low808 (take 1 low-line)) ,far-voice)

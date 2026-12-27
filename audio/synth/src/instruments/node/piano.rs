@@ -59,7 +59,10 @@ pub const SOUNDS: super::sounds::Sounds = &[(
     "grand",
     &[
         Draw::Of(&[
-            ("as it was made", &[("hammer", 0.95, 1.1)]),
+            (
+                "as it was made",
+                &[("hammer", 0.95, 1.1), ("trim", 0.0, 0.0)],
+            ),
             (
                 "an old upright, its lid shut",
                 &[
@@ -68,6 +71,7 @@ pub const SOUNDS: super::sounds::Sounds = &[(
                     ("age", 0.4, 0.65),
                     ("knock", 1.4, 2.0),
                     ("ring", 0.6, 0.8),
+                    ("trim", 0.9, 0.9),
                 ],
             ),
             (
@@ -76,6 +80,7 @@ pub const SOUNDS: super::sounds::Sounds = &[(
                     ("hammer", 0.28, 0.36),
                     ("knock", 1.8, 2.6),
                     ("bright", -0.6, -0.4),
+                    ("trim", 1.9, 1.9),
                 ],
             ),
             (
@@ -84,6 +89,7 @@ pub const SOUNDS: super::sounds::Sounds = &[(
                     ("hammer", 2.4, 3.2),
                     ("strike", -0.9, -0.6),
                     ("bright", 0.4, 0.7),
+                    ("trim", -0.8, -0.8),
                 ],
             ),
             (
@@ -93,6 +99,7 @@ pub const SOUNDS: super::sounds::Sounds = &[(
                     ("hammer", 0.45, 0.6),
                     ("bright", -1.0, -0.7),
                     ("lid", 0.3, 0.5),
+                    ("trim", -0.2, -0.2),
                 ],
             ),
             (
@@ -103,6 +110,7 @@ pub const SOUNDS: super::sounds::Sounds = &[(
                     ("age", 0.25, 0.4),
                     ("bright", 0.2, 0.4),
                     ("lid", 0.0, 0.1),
+                    ("trim", -0.2, -0.2),
                 ],
             ),
             (
@@ -111,6 +119,7 @@ pub const SOUNDS: super::sounds::Sounds = &[(
                     ("strike", 0.85, 1.0),
                     ("hammer", 1.3, 1.8),
                     ("bright", 0.7, 1.0),
+                    ("trim", -1.5, -1.5),
                 ],
             ),
         ]),
@@ -121,7 +130,7 @@ pub const SOUNDS: super::sounds::Sounds = &[(
 crate::song::kind!(Grand {
     hit: Keyed,
     ports: {
-        GAIN: Db = Held(-60.0, 12.0, 0.0) [Gain],
+        GAIN: Db = Held(-60.0, 12.0, 0.0) [Gain] as "trim",
         TIMBRE: Ratio = Held(-1.0, 1.0, 0.0) [Timbre] as "bright",
         PEDAL: Ratio = Block(0.0, 1.0, 0.0) [Timbre] as "pedal",
         HAMMER: Ratio = Strike(0.25, 4.0, 1.0) [Timbre] as "hammer",
@@ -160,6 +169,10 @@ impl Listed for Grand {
 
     fn range(&self) -> (f32, f32) {
         RANGE
+    }
+
+    fn lasts(&self) -> bool {
+        false
     }
 
     fn polyphony(&self) -> Option<usize> {

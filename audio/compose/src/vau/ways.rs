@@ -3,6 +3,7 @@
 //! straight pieces, over the bars it is in force: what is written is known before
 //! anybody plays it, who strikes when and who sounds.
 
+use super::chance::spelt;
 use super::eval::{Blame, Eval, Here, R, Value};
 use super::music::{Event, Music, What};
 use super::play::{is_kick, struck};
@@ -188,6 +189,66 @@ impl Way {
                 Some(of(&[a * c, a * d, b * c, b * d]))
             }
         }
+    }
+
+    /// As a page would say it: `(+ 0.1 (while lead 0.9 0))`. (So an edit can write
+    /// down what moves; what it adds and adds again is one number.)
+    pub fn written(&self, at: &Node) -> Node {
+        let exact = |q: Q| at.saying(Form::Num(q, spelt(q).into()));
+        let num = |x: f64| {
+            let parts = Q::bars((x * 1e6).round() as i64);
+            exact(parts.over(Q::bars(1_000_000)).unwrap_or(Q::ZERO))
+        };
+        let word = |w: &str| at.saying(Form::Word(w.into()));
+        let said = |head: &str, rest: Vec<Node>| {
+            at.saying(Form::List([vec![word(head)], rest].concat().into()))
+        };
+        match self {
+            Way::Still(x) => num(*x),
+            Way::Ramp(bars, a, b) => {
+                let bars = bars.map_or(word("whole"), exact);
+                said("ramp", vec![bars, num(*a), num(*b)])
+            }
+            Way::Shape(all) => {
+                let one = |(a, b): &(f64, f64)| match a == b {
+                    true => num(*a),
+                    false => at.saying(Form::List([num(*a), num(*b)].into())),
+                };
+                said("shape", all.iter().map(one).collect())
+            }
+            Way::Ripple(each, a, b) => said("ripple", vec![exact(*each), num(*a), num(*b)]),
+            Way::HitBy(who, a, b, fall) => {
+                let beats = num(4.0 * fall.to_f64());
+                said("hit-by", vec![word(who), num(*a), num(*b), beats])
+            }
+            Way::While(who, a, b) => said("while", vec![word(who), num(*a), num(*b)]),
+            Way::EachNote(what, _) => said("each-note", vec![what.clone()]),
+            Way::Sum(..) => {
+                let (still, moving) = self.parts(0.0, |a, b| a + b);
+                let all = moving.iter().map(|w| w.written(at));
+                said("+", [num(still)].into_iter().chain(all).collect())
+            }
+            Way::Times(..) => {
+                let (still, moving) = self.parts(1.0, |a, b| a * b);
+                let all = moving.iter().map(|w| w.written(at));
+                said("*", [num(still)].into_iter().chain(all).collect())
+            }
+        }
+    }
+
+    /// What a sum, or a product, is made of: its numbers as one, and all that moves.
+    fn parts(&self, none: f64, both: fn(f64, f64) -> f64) -> (f64, Vec<&Way>) {
+        let (mut still, mut moving, mut left) = (none, Vec::new(), vec![self]);
+        while let Some(w) = left.pop() {
+            match (self, w) {
+                (_, Way::Still(x)) => still = both(still, *x),
+                (Way::Sum(..), Way::Sum(a, b)) | (Way::Times(..), Way::Times(a, b)) => {
+                    left.extend([&**b, &**a]);
+                }
+                _ => moving.push(w),
+            }
+        }
+        (still, moving)
     }
 
     /// Its pieces from one bar to another, one after another without a gap.

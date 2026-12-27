@@ -176,7 +176,7 @@
   ; (And a riff ruined as it was at first is not mended bar by bar: it would be
   ; that first ruin again on its way.)
   (let way-out (if (= figure 3) (if quick (pick 1 2 4) (pick 2 4)) (if (* (= figure 5) (< bpm 92)) (pick 2 4) (pick 3 1 3 2 3 4))))
-  (let who (hire 'horn 'lead-guitar 'cello 'tonewheels 'clarinet 'trombone 'picked-lead 'square-lead))
+  (let who (whoever 'lead (reaching 52 84 -1 1) (likelier brass guitars bowed woods organs synths)))
   (let air-long (if quick (if (+ (= figure 2) (= figure 4) (< meter 1)) 8 (pick 4 8)) 4))
   (let motif-is (void-tune))
   (let first-is (first-place motif-is (between 1 6) 6))
@@ -227,13 +227,13 @@
       ,(a-world)
       (players
         ,(a-thall-drummer 9 2 -20 -12)
-        (guitars ,(hire 'thall 'djent 'eight-string 'sludge) (level ,(between 4 6)) (pan -0.18) (room -26))
-        (twin ,(hire 'baritone 'scooped 'djent 'thall) (level ,(between 3 5)) (pan 0.4) (room -22))
-        (bass bassgtr (level ,(between 10 12)))
-        (sub 808-bass (level ,(between 5 7)))
+        (guitars ,(whoever 'riff (likelier thall djent eight-string sludge)) (level ,(between 4 6)) (pan -0.18) (room -26))
+        (twin ,(whoever 'riff (likelier baritone scooped djent thall)) (level ,(between 3 5)) (pan 0.4) (room -22))
+        (bass ,(whoever 'bass (reaching 25 45) (except lead-guitar lead picked-lead "no floor under the wall: 17 dB less at 25-60 Hz") (except grand stab "dies in the middle of the bar: 5 to 21 dB drop in 40-120 Hz") (likelier bassgtr picked-bass)) (level ,(between 10 12)))
+        (sub ,(whoever 'sub (reaching 24 41) (likelier 808-bass long-808)) (level ,(between 5 7)))
         (lead ,who (level ,(sings-at who)) (pan ,(pick 0 0.15 -0.15)) (room ,(between -14 -4)) (echo ,(between -28 -11)))
-        (held ,(hire 'viola 'dark-pads 'pipe-pad 'darkpad 'pad 'cello) (level ,(between -14 -10)) (room -6))
-        (keys ,(hire 'clean 'grand 'tonewheels 'clean-keys 'epiano) (level ,(between -7 -4)) (pan ,(pick 0.18 -0.18)) (room -7)))
+        (held ,(whoever 'pad (reaching 48 72) (singers 1/6) (likelier bowed pads organs)) (level ,(between -14 -10)) (room -6))
+        (keys ,(whoever 'keys (reaching 45 88) (likelier keys organs)) (level ,(between -7 -4)) (pan ,(pick 0.18 -0.18)) (room -7)))
       ,@goes
       ,(if (= figure 4) (void-home-close long way) (void-close long way))))))
     (void-seams (if (line-from (nth goes 1) 'guitars 1) 1 0))))

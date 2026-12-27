@@ -170,6 +170,10 @@ pub struct Strip {
     /// The desk fader itself (dB) ridden in place of its track's level, after
     /// all else in the strip and before its sends (none: held there).
     pub fader: Line,
+    /// Where it stands (-1 left .. 1 right) and how wide it is (0..2), ridden in
+    /// place of its track's (none: held there).
+    pub pan: Option<Box<Line>>,
+    pub wide: Option<Box<Line>>,
     /// A bit-crusher before it, its bits and its rate (Hz) ridden (none:
     /// no crusher).
     pub crush: Option<Box<(Line, Line)>>,
@@ -187,6 +191,8 @@ impl Strip {
             highpass: Line::new(),
             gain: None,
             fader: Line::new(),
+            pan: None,
+            wide: None,
             crush: None,
             mics: None,
         }
@@ -305,17 +311,7 @@ pub struct Turned {
 impl Turned {
     /// Where it is at `t`.
     pub fn at(&self, t: Q) -> Option<f32> {
-        let pts = self.line.points();
-        let k = pts.partition_point(|p| p.0 <= t);
-        let b = pts.get(k);
-        let Some(a) = k.checked_sub(1).and_then(|k| pts.get(k)) else {
-            return b.map(|b| b.1);
-        };
-        let Some(b) = b else {
-            return Some(a.1);
-        };
-        let along = (t.to_f64() - a.0.to_f64()) / (b.0.to_f64() - a.0.to_f64());
-        Some(a.1 + (b.1 - a.1) * along as f32)
+        self.line.at(t)
     }
 }
 
@@ -410,6 +406,46 @@ impl Voice for Dubbed {
     }
 }
 
+/// A pad and a wobble bass as another writer's tape takes them. (Where they go is
+/// the tape's business.)
+macro_rules! taped {
+    ($kind:ident, $sound:ident) => {
+        impl Voice for $kind {
+            fn sound(&self, s: &mut SongBuilder) -> Result<Pair, Refused> {
+                crate::pattern::lower::$sound(s, self, &[])
+            }
+
+            fn sound_turned(
+                &self,
+                s: &mut SongBuilder,
+                turned: &[Turned],
+            ) -> Result<Pair, Refused> {
+                crate::pattern::lower::$sound(s, self, turned)
+            }
+
+            fn cloned(&self) -> Box<dyn Voice> {
+                Box::new(self.clone())
+            }
+
+            fn any(&self) -> &dyn Any {
+                self
+            }
+
+            fn same(&self, o: &dyn Voice) -> bool {
+                o.any().downcast_ref::<$kind>() == Some(self)
+            }
+
+            fn placed(&self) -> Vec<(Q, Q, f32)> {
+                let notes = self.notes.iter();
+                notes.map(|n| (n.at, n.len, n.v.vel.get())).collect()
+            }
+        }
+    };
+}
+
+taped!(Pads, padded);
+taped!(Wobble, wobbled);
+
 /// A guitar's part as another writer's tape takes it: the guitar, its
 /// takes spread apart, its notes (through its rig, as a guitar part is).
 #[derive(Clone, Debug, PartialEq)]
@@ -503,6 +539,8 @@ pub struct Take {
     pub players: Vec<Box<dyn Voice>>,
     /// What they turn while they are recorded: which of them, and what.
     pub turned: Vec<(usize, Turned)>,
+    /// Who comes to it louder than they should be: which of them, and by how much (dB).
+    pub louder: Vec<(usize, f32)>,
     pub chain: Chain,
     pub length: Q,
     pub tail: Q,

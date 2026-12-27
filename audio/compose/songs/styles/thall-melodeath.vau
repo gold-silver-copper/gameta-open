@@ -143,11 +143,11 @@
       ,(a-world)
       (players
         ,(a-thall-drummer (between 7 9) 2 -20 -12)
-        (guitars ,(hire 'scooped 'guitar 'baritone 'djent 'eight-string 'sludge) (level ,(between 4 6)) (room -22))
-        (bass bassgtr (level ,(between 9 11)))
-        (sub 808-bass (level ,(between 4 6)))
-        (lead ,(hire 'lead-guitar 'picked-lead) (level ,(between 3 5)) (pan 0.2) (room ,(between -14 -8)) (echo ,(between -24 -16)))
-        (twin ,(hire 'lead-guitar 'picked-lead) (level ,(between 1 3)) (pan -0.2) (room ,(between -14 -8)))
-        (keys ,(hire 'grand 'clean-keys 'epiano 'tonewheels 'pipes) (level ,(between -8 -4)) (pan -0.1) (room -7)))
+        (guitars ,(whoever 'riff (likelier scooped guitar baritone djent)) (level ,(between 4 6)) (room -22))
+        (bass ,(whoever 'bass (reaching 25 45) (except lead-guitar lead picked-lead "no floor under the wall: 17 dB less at 25-60 Hz") (except grand stab "dies in the middle of the bar: 5 to 21 dB drop in 40-120 Hz") (likelier bassgtr picked-bass)) (level ,(between 9 11)))
+        (sub ,(whoever 'sub (reaching 24 41) (likelier 808-bass long-808)) (level ,(between 4 6)))
+        (lead ,(whoever 'lead (reaching 50 86) (likelier guitars)) (level ,(between 3 5)) (pan 0.2) (room ,(between -14 -8)) (echo ,(between -24 -16)))
+        (twin ,(whoever 'lead (reaching 50 86) (likelier guitars)) (level ,(between 1 3)) (pan -0.2) (room ,(between -14 -8)))
+        (keys ,(whoever 'keys (reaching 42 88) (likelier keys organs)) (level ,(between -8 -4)) (pan -0.1) (room -7)))
       ,@goes
       ,(md-close way))))

@@ -81,7 +81,7 @@ fn levels(score: &Score) -> Vec<(String, &Line, [f32; 2])> {
             Part::Wobble(w) => &w.out,
             Part::Pads(p) => &p.out,
         };
-        // (Its swells, its pump and its tether are one ride by now.)
+        // (Its swells, its level and its tether are one ride by now.)
         if let Out::Strip(strip) = out
             && let Some(line) = &strip.gain
         {
