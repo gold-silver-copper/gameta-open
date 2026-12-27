@@ -2123,7 +2123,9 @@ fn build_phrases(
 
     // 4. Resolve `by_site`, compute rewrite timings (with rule-first stagger), and precompute diffs.
     let bar_secs = (240.0 * meter / bpm.max(1.0)).max(0.01);
-    let lead = (1.2 / bar_secs).clamp(0.45, 0.90);
+    // (By the second, in short bars too: at 0.9 of a bar of 3/4 the page moved, and
+    // moved back at the edit, within one.)
+    let lead = (1.2 / bar_secs).clamp(0.45, 1.5);
 
     // Collect timestamps where a rule phrase rewrites, so simultaneous target rewrites stagger cleanly.
     let mut rule_rewrite_bars: Vec<f64> = Vec::new();
