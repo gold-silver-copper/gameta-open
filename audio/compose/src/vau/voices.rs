@@ -1055,10 +1055,7 @@ pub fn voices(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
     for n in rest {
         given.push(match ev.eval(n, here)? {
             Value::Code(c) => c,
-            Value::Num(q) => Node {
-                at: n.at.clone(),
-                form: Form::Num(q, super::chance::spelt(q).into()),
-            },
+            Value::Num(q) => n.saying(Form::Num(q, super::chance::spelt(q).into())),
             other => return n.fault(format!("{n} is {}", other.kind())),
         });
     }
@@ -1122,22 +1119,15 @@ fn turned(line: &Node) -> R<Node> {
             };
         }
         last = Some(d);
-        let what = Node {
-            at: what.at.clone(),
-            form: Form::Num(Q::bars(d), d.to_string().into()),
-        };
+        let what = what.saying(Form::Num(Q::bars(d), d.to_string().into()));
         out.push(match n.list() {
-            Some([_, more @ ..]) => Node {
-                at: n.at.clone(),
-                form: Form::List(std::iter::once(what).chain(more.iter().cloned()).collect()),
-            },
+            Some([_, more @ ..]) => n.saying(Form::List(
+                std::iter::once(what).chain(more.iter().cloned()).collect(),
+            )),
             _ => what,
         });
     }
-    Ok(Node {
-        at: line.at.clone(),
-        form: Form::List(out.into()),
-    })
+    Ok(line.saying(Form::List(out.into())))
 }
 
 fn against(call: &Node, subject: &Node, chords: &Node, key: &Key, own: u64) -> R<Node> {

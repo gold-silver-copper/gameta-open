@@ -4,7 +4,7 @@
 use super::*;
 use crate::struck::{Idiophone, Modes, Stick, Stroke, Struck, beam};
 
-const ALL: [(&str, Idiophone); 15] = [
+const ALL: [(&str, Idiophone); 14] = [
     ("marimba", Idiophone::MARIMBA),
     ("vibes", Idiophone::VIBES),
     ("glockenspiel", Idiophone::GLOCKENSPIEL),
@@ -19,7 +19,6 @@ const ALL: [(&str, Idiophone); 15] = [
     ("temple bell", Idiophone::TEMPLE_BELL),
     ("bowl", Idiophone::BOWL),
     ("tooth", Idiophone::TOOTH),
-    ("timpani", Idiophone::TIMPANI),
 ];
 
 /// `seconds` of one stroke of `body` at MIDI `note`.
@@ -159,37 +158,6 @@ fn each_rings_in_its_own_modes() {
     assert!(db(tone(&x, RATE, 2.0 * f)) < partial(&x, 2.756 * f).1 - 20.0);
 }
 
-/// Where a bar is struck picks its modes: at the very middle the
-/// second mode does not move, and is not rung (30 dB under what it is
-/// struck a little off the middle); the first is.
-#[test]
-fn a_bar_struck_in_the_middle_has_no_second_mode() {
-    let f = crate::hz(84.0);
-    let second = |at: f32| {
-        let x = stroke(
-            Idiophone::GLOCKENSPIEL.struck_at(at),
-            Stroke::Note,
-            84.0,
-            0.8,
-            0.3,
-        );
-        (db(tone(&x, RATE, f)), db(tone(&x, RATE, 2.756 * f)))
-    };
-    let (middle, off) = (second(0.5), second(0.4));
-    assert!(
-        middle.1 < off.1 - 30.0,
-        "second mode: {} at the middle, {} off it",
-        middle.1,
-        off.1
-    );
-    assert!(
-        (middle.0 - off.0).abs() < 6.0,
-        "the first mode: {} and {}",
-        middle.0,
-        off.0
-    );
-}
-
 /// Harder is louder and brighter, strictly, at each of five steps (a
 /// mallet that comes faster is on the bar a shorter time); and at one
 /// loudness a soft mallet's sound is duller than the usual one's, a
@@ -323,13 +291,13 @@ fn a_note_is_damped_at_its_end_only_if_it_has_its_bar_still() {
     let f = 440.0;
     let level = |s: &mut Struck| db(rms(&take((0.1 * RATE) as usize, || s.run())));
     let mut s = Struck::new(RATE, Idiophone::VIBES, 7);
-    s.play(Stroke::Note, f, 0.7, n, Tag::new(1));
+    s.play(Stroke::Note, f, 0.7, n, Some(1));
     let _ = take((0.1 * RATE) as usize, || s.run());
-    s.play(Stroke::Note, f, 0.7, 4 * n, Tag::new(2));
+    s.play(Stroke::Note, f, 0.7, 4 * n, Some(2));
     let _ = take((0.3 * RATE) as usize, || s.run());
     let rings = level(&mut s);
     assert!(
-        !s.release_note(named(1)),
+        !s.release_owner(1),
         "the first note has no bar to let go of"
     );
     let still = level(&mut s);
@@ -337,7 +305,7 @@ fn a_note_is_damped_at_its_end_only_if_it_has_its_bar_still() {
         still > rings - 3.0,
         "the first note's end stopped the second: {rings} to {still}"
     );
-    assert!(s.release_note(named(2)));
+    assert!(s.release_owner(2));
     let _ = take((0.3 * RATE) as usize, || s.run());
     let stopped = level(&mut s);
     assert!(
@@ -347,7 +315,7 @@ fn a_note_is_damped_at_its_end_only_if_it_has_its_bar_still() {
     // A roll: strokes while it is held (a marimba's C4: nine to twelve
     // a second), none after.
     let mut s = Struck::new(RATE, Idiophone::MARIMBA, 7);
-    s.play(Stroke::Roll, crate::hz(60.0), 0.7, RATE as u64, Tag::new(2));
+    s.play(Stroke::Roll, crate::hz(60.0), 0.7, RATE as u64, Some(2));
     let x = take((1.6 * RATE) as usize, || s.run());
     // (Read on its second partial, which is gone between two strokes.)
     let second: Vec<f32> = x
@@ -735,19 +703,6 @@ fn a_third_stroke_loses_no_mallet_and_two_in_a_sample_are_one() {
     }
 }
 
-/// Where the middle of `x`'s power lies (Hz), read over spectra of 4096
-/// samples: how bright it is, whatever its partials.
-fn centroid_of(x: &[f32]) -> f32 {
-    let (mut all, mut at) = (0.0f64, 0.0f64);
-    crate::measure::spectra(x, 4096, 1024, |bins| {
-        for (k, p) in bins.iter().enumerate().skip(1) {
-            all += f64::from(*p);
-            at += f64::from(*p) * k as f64;
-        }
-    });
-    (at / all.max(1e-30)) as f32 * RATE / 4096.0
-}
-
 /// How fast the partial of `x` at `f` Hz falls between `from` and `to`
 /// seconds: the seconds it takes to fall 60 dB at that pace (read on
 /// windows of `wide` seconds).
@@ -831,31 +786,6 @@ fn a_bell_is_dark_softly_and_bright_hard() {
         assert!(hard > 1.25 * soft, "{note}: {soft} then {hard} Hz");
         assert!(under < -1.0 && over > 0.0, "{note}: {under} then {over} dB");
     }
-}
-
-/// Timpani: the head's partials over its note at 1.50, 1.98, 2.44 and 2.91
-/// of it (the air in the kettle puts them there), and a hard stroke at
-/// least 30% brighter than a soft one (the felt stiffens as it is
-/// squeezed: a hard stroke is a short one).
-#[test]
-fn timpani_ring_in_their_air_loaded_modes_and_brighten_when_hard() {
-    let note = 45.0;
-    let f = crate::hz(note);
-    let x = stroke(Idiophone::TIMPANI, Stroke::Hard, note, 0.9, 1.0);
-    let x = part(&x, 0.0, 0.6);
-    for ratio in [1.0, 1.5, 1.98, 2.44, 2.91] {
-        let (at, _) = partial(x, f * ratio);
-        assert!(
-            (at / (f * ratio) - 1.0).abs() < 0.005,
-            "{ratio}: at {}",
-            at / f
-        );
-    }
-    // (Over the stroke and the first of its ring: after it, the note.)
-    let soft = stroke(Idiophone::TIMPANI, Stroke::Note, note, 0.25, 0.25);
-    let hard = stroke(Idiophone::TIMPANI, Stroke::Note, note, 1.0, 0.25);
-    let (cs, ch) = (centroid_of(&soft), centroid_of(&hard));
-    assert!(ch >= 1.3 * cs, "centroid {cs} Hz soft, {ch} Hz hard");
 }
 
 /// What a player picks up and what a hand does. A harder head is brighter

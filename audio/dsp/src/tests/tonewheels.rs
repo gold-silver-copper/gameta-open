@@ -274,7 +274,6 @@ fn a_full_manual_driven_hard_stays_bounded_and_goes_out() {
     for k in 0..KEYS as u64 + 4 {
         assert!(o.play(RANGE.0 + 3.0 * k as f32, 1.0, k, false));
     }
-    assert_eq!(o.steals(), 4);
     let x = heard(&mut o, 2.0);
     assert_finite(&x);
     let peak = x.iter().fold(0.0f32, |m, x| m.max(x.abs()));

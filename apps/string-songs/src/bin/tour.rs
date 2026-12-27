@@ -24,7 +24,7 @@ use dsp::{Bowing, Keystroke, MasterSettings, Pluck};
 use ::synth::fx::desk::{Desk, Track};
 use ::synth::instruments::Played;
 use ::synth::instruments::node::{
-    Cello, Clavinet, Drawn, Fingered, FmSynth, Grand, Guitar, Hands, Harpsichord, Keyed, Lutes, Nylon,
+    Cello, Clavinet, Drawn, FmSynth, Grand, Guitar, Hands, Harpsichord, Keyed, Lutes,
     Pick, Plucked, Tone, cello, guitar, levels, struck, synth,
 };
 use ::synth::song::{Kind, NodeRef, Note, Pair, Song, SongBuilder};
@@ -77,7 +77,6 @@ enum Voice {
     Bow(NodeRef<Cello>),
     Hand(NodeRef<Hands>),
     Lute(NodeRef<Lutes>),
-    Nylon(NodeRef<Nylon>),
     Grand(NodeRef<Grand>),
     Harpsichord(NodeRef<Harpsichord>),
     Clavinet(NodeRef<Clavinet>),
@@ -136,10 +135,6 @@ impl Voice {
             }
             Voice::Lute(n) => {
                 let hit = Plucked { pitch, pluck };
-                s.note(n, Note::new(at, len, hit).velocity(loud));
-            }
-            Voice::Nylon(n) => {
-                let hit = Fingered::Note { pitch, pluck };
                 s.note(n, Note::new(at, len, hit).velocity(loud));
             }
             Voice::Grand(n) => {
@@ -273,12 +268,11 @@ fn players(s: &mut SongBuilder, desk: &Desk) -> Players {
         (struck::KANUN, 12.0, Solo::Shaken),
         (struck::TRES, 0.0, Solo::Tune),
         (struck::TAMBURA, 0.0, Solo::Shaken),
+        (struck::NYLON, 0.0, Solo::Tune),
     ] {
         let node = seat(s, desk, Lutes::new(preset), preset.name, (0.0, pan(false)));
         add("plucked", preset.name, Voice::Lute(node), shift, solo);
     }
-    let nylon = seat(s, desk, Nylon::new(), "nylon guitar", (0.0, pan(false)));
-    add("plucked", "nylon guitar", Voice::Nylon(nylon), 0.0, Solo::Tune);
     for played in [Played::Kora, Played::Koto] {
         let node = seat(s, desk, Hands::new(played), played.name(), (0.0, pan(false)));
         add("plucked", played.name(), Voice::Hand(node), 0.0, Solo::Tune);
