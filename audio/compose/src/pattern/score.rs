@@ -732,6 +732,8 @@ pub struct OwnEcho {
     /// Whether its first repeat comes on the right, and not on the left as in the echo
     /// all share. (Each after it is on the other side.)
     pub right: bool,
+    /// How far the side it begins on is turned down (0..1), that the other is as loud.
+    pub even: f32,
 }
 
 /// A tempo, exactly: thousandths of a beat a minute.

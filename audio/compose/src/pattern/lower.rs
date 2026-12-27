@@ -681,6 +681,8 @@ fn lower_parts(
             true => echo.channels(1, 0),
             false => echo.pair(),
         };
+        let even = if e.right { -e.even } else { e.even };
+        s.bind(back, Utility::BALANCE, Curve::constant(even));
         s.wire(sound, back.pair());
         s.wire(back.pair(), desk.bus().pair());
         echoes.push(echo);

@@ -2191,17 +2191,19 @@ fn turned_echo(
     Ok((time.line()?, back.line()?, heard.line()?))
 }
 
-/// How much louder (dB) all repeats of an echo are together, if so much comes back, than
-/// the usual one's.
-fn piled(back: f32) -> f32 {
-    let all = |g: f32| -10.0 * (1.0 - g * g).log10();
-    all(back) - all(0.35)
+/// How loud (dB) all repeats of an echo are together against the usual one's, if so much
+/// comes back and the side it begins on is turned down to `first` of itself.
+fn piled(back: f32, first: f32) -> f32 {
+    // (Each is on the other side from the one before, and so much of it.)
+    let all = |g: f32, first: f32| 10.0 * ((first * first + g * g) / (1.0 - g.powi(4))).log10();
+    all(back, first) - all(0.35, 1.0)
 }
 
 /// What a desk makes for a player who has an echo to themselves. It begins on the other
 /// side from where they stand, or its repeats would only thicken them; and of one in the
-/// middle on the right, for the one all share begins on the left. And the more of it
-/// comes back, the less is given in: a held line would drown in its own repeats.
+/// middle it leans to neither, for its first repeat is the loudest and is turned down to
+/// what the second is. (Who bows is now left, now right, as the string goes.) And the more
+/// of it comes back, the less is given in: a held line would drown in its own repeats.
 fn own_echo(p: &Player, hushes: &[Span], bpm: u32) -> Result<OwnEcho, Refused> {
     let beat = 60.0 / f64::from(bpm.max(1));
     let each: Vec<(Q, (f64, f32))> = (p.echoes.iter())
@@ -2214,6 +2216,13 @@ fn own_echo(p: &Player, hushes: &[Span], bpm: u32) -> Result<OwnEcho, Refused> {
         back.to(Q::ZERO, first.1)?;
     }
     let heard = both(&let_go_in(hushes)?, &heard, f32::min)?;
+    // (Down to half of itself and no further: of one that hardly comes back a second time
+    // the first is all there is.)
+    let first_down = match p.channel.pan == 0.0 {
+        true => first.1.clamp(0.5, 1.0),
+        false => 1.0,
+    };
+    let piled = |back: f32| piled(back, first_down);
     let mut less = Knots::default();
     let mut was = first.1;
     less.to(Q::ZERO, -piled(was));
@@ -2229,7 +2238,8 @@ fn own_echo(p: &Player, hushes: &[Span], bpm: u32) -> Result<OwnEcho, Refused> {
         time,
         back,
         heard,
-        right: p.channel.pan <= 0.0,
+        right: p.channel.pan < 0.0,
+        even: 1.0 - first_down,
     })
 }
 
