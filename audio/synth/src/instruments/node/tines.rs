@@ -213,7 +213,7 @@ impl Stage {
 impl Instrument for Stage {
     type Hit = Keyed;
 
-    fn key(hit: &Self::Hit) -> Option<i32> {
+    fn key(&self, hit: &Self::Hit) -> Option<i32> {
         Some(hit.pitch.round() as i32)
     }
 

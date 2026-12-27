@@ -108,7 +108,7 @@ impl Listed for Grand {
 impl Instrument for Piano {
     type Hit = Keyed;
 
-    fn key(hit: &Self::Hit) -> Option<i32> {
+    fn key(&self, hit: &Self::Hit) -> Option<i32> {
         // (Strings a hundredth of a semitone apart are not the same ones.)
         Some((hit.pitch * 100.0).round() as i32)
     }

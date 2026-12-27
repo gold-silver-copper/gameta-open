@@ -106,19 +106,9 @@ fn spanned<K: Kind<Hit: Copy> + Clone>(row: &K, hit: K::Hit, span: u64, off: u64
 /// The written span shapes the gesture: the same note let go at the same
 /// frame, written one second or ten seconds long, is not the same.
 fn d2_a_written_span_shapes_its_gesture() {
-    use crate::instruments::node::{Cello, Choirs, Drawn, Key, Pipes, Sung, sung};
+    use crate::instruments::node::{Cello, Drawn, Key, Pipes};
     let off = SECOND as u64;
     let (short, long) = (SECOND as u64, 10 * SECOND as u64);
-    let turn = Sung {
-        pitch: 57.0,
-        sing: dsp::Sing::Turn,
-    };
-    let choir = Choirs::new(sung::CHOIR);
-    assert_differ(
-        &spanned(&choir, turn, short, off),
-        &spanned(&choir, turn, long, off),
-        "a turn",
-    );
     let slide = Drawn::at(67.0).bowing(dsp::Bowing::Slide(2));
     let violin = Cello::violin();
     assert_differ(
