@@ -1,0 +1,4 @@
+(phrase the-tune (tune (1 2) (3 1) (5 1) (4 3) (2 1)))
+(song w-oboe-air-hi (bpm 96) (key g dorian) (seed 67) (press 0 0)
+  (players (lead oboe (air 3.5) (level 0)))
+  (section 2 full 0.7 (lead the-tune)))
