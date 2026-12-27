@@ -55,7 +55,7 @@
 (op the-room () here '(s (swing 50) (hall ,(pick 2.6 3.4 4.5) 1.4 ,(pick 0.6 0.75)) (press 1 0.2)))
 (op own-phrases () here '(l))
 ; It breaks off where the others go on: its orders are nobody else's.
-(op its-order (n) here (nth '(orders 8 9 10 9 8 10 9) (+ n 1)))
+(op its-order (n) here (+ 8 (mod n 3)))
 ; (In one song in three where it is alone, it glides: once, and longer than a bar.)
 (op a-glide () here (pick 9/5 2 0 0 0 0))
 (op own-808 () here '808-glide)
