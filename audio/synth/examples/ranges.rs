@@ -5,28 +5,14 @@ use dsp::{GuitarPatch, Part as _, Touch};
 use std::io::Write as _;
 use synth::instruments::Kind;
 use synth::instruments::node::guitar;
+use synth::instruments::node::sounds::Draw;
 
 const RATE: f32 = 48_000.0;
 const SEGMENT: usize = 6;
 
-/// A word and the ends it is heard at.
-type Range = (&'static str, f32, f32);
 const WORDS: [&str; 9] = ["drive", "bright", "hollow", "tight", "cab", "mic", "pickup", "string-age", "apart"];
 /// What each word says, in the order of `WORDS`.
 type Said = [f32; 9];
-
-fn ranges(name: &str) -> Vec<Range> {
-    let amp = [("hollow", -1.0, 1.0), ("tight", -1.0, 1.0), ("cab", -1.0, 1.0), ("mic", -1.0, 1.0), ("pickup", -0.4, 1.0)];
-    let mut all = amp.to_vec();
-    match name {
-        "clean" => return vec![("bright", -0.25, 0.2), ("pickup", -0.7, 0.8), ("string-age", -0.5, 0.6), ("apart", -0.6, 0.4)],
-        "bassgtr" => all.extend([("drive", -3.0, 5.0), ("string-age", -0.5, 0.8)]),
-        "eight string" | "baritone" => all.push(("apart", -0.5, 1.0)),
-        "guitar" | "lead" | "picked lead" | "lead guitar" => all.extend([("drive", -6.0, 6.0), ("string-age", 0.0, 0.8)]),
-        _ => all.push(("string-age", 0.0, 0.8)),
-    }
-    all
-}
 
 /// Six seconds of what such a guitar plays, both sides' sum halved.
 fn play(patch: GuitarPatch, kind: Kind, said: Said) -> Vec<f32> {
@@ -85,24 +71,38 @@ fn play(patch: GuitarPatch, kind: Kind, said: Said) -> Vec<f32> {
 fn main() {
     let mut rows = String::new();
     for p in guitar::PRESETS {
-        let all = ranges(p.name);
+        let draws = guitar::SOUNDS.iter().find(|r| r.0 == p.name).unwrap().1;
         let place = |word: &str| WORDS.iter().position(|w| *w == word).unwrap();
         let mut sounds = vec![("as it is".to_owned(), Said::default())];
-        for (word, from, to) in &all {
-            for (end, x) in [("from", from), ("to", to)] {
-                let mut said = Said::default();
-                said[place(word)] = *x;
-                sounds.push((format!("{word} {end} {x}"), said));
+        // Each character at both its ends, each word at both of its own.
+        for draw in draws {
+            let lines: Vec<(&str, Vec<(&str, f32, f32)>)> = match draw {
+                Draw::Word(w, a, b) => vec![(*w, vec![(*w, *a, *b)])],
+                Draw::Of(all) => all.iter().map(|c| (c.0, c.1.to_vec())).collect(),
+            };
+            for (name, line) in lines {
+                for end in ["from", "to"] {
+                    let mut says = Said::default();
+                    for (w, a, b) in &line {
+                        says[place(w)] = if end == "from" { *a } else { *b };
+                    }
+                    sounds.push((format!("{} {end} 0", name.replace(' ', "-")), says));
+                }
             }
         }
+        // Eight songs in a row, dealt round a ring as a book deals them.
         for song in 0..8u32 {
             let (mut says, mut text) = (Said::default(), format!("song {song}:"));
-            let mut noise = dsp::White::new(1000 + 77 * song);
-            (0..9).for_each(|_| _ = noise.sample());
-            for (word, from, to) in &all {
-                let x = from + (to - from) * (0.5 + 0.5 * noise.sample());
-                says[place(word)] = x;
-                text += &format!(" {word} {x:.3}");
+            for (k, draw) in draws.iter().enumerate() {
+                let share = |s: f32| (0.618_034 * song as f32 + 0.37 * k as f32 + s).fract();
+                let line = match draw {
+                    Draw::Word(w, a, b) => vec![(*w, *a, *b)],
+                    Draw::Of(all) => all[(share(0.1) * all.len() as f32) as usize].1.to_vec(),
+                };
+                for (w, a, b) in line {
+                    says[place(w)] = a + (b - a) * share(0.5);
+                    text += &format!(" {w} {:.2}", says[place(w)]);
+                }
             }
             sounds.push((text, says));
         }
