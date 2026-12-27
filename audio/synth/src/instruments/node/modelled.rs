@@ -164,8 +164,9 @@ impl Dials {
         t.cut *= (1.5 * top).exp2();
         t.q = (t.q * (1.5 * bite).exp2()).clamp(0.5, 12.0);
         t.fenv = match opens {
-            // (Shut by so many octaves at the stroke, whatever its own opening is.)
-            x if x < 0.0 => (3.5 * x).exp2(),
+            // (Shut by so many octaves at the stroke, however far it opens by itself; a
+            // filter that stands still has no stroke to be shut at.)
+            x if x < 0.0 && t.fenv != 1.0 => (3.5 * x).exp2(),
             x => 1.0 + (t.fenv - 1.0) * x,
         };
         t.fdecay *= shuts;

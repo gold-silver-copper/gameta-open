@@ -517,7 +517,7 @@ fn shaped(made: Sound, layout: Layout, v: &[f32]) -> Sound {
             a.gain *= super::gain(
                 8.0 * at(1, 0.0)
                     - 0.8 * drive.min(0.0)
-                    - 0.15 * drive.max(0.0)
+                    - 0.38 * drive.max(0.0)
                     - 0.7 * (at(2, 1.0) - 1.0),
             );
             a.amp = times(a.amp);
