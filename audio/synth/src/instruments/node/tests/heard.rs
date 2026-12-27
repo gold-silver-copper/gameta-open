@@ -6,7 +6,7 @@
 
 use super::laws::{SECOND, side};
 use super::*;
-use crate::instruments::node::Listed;
+use crate::instruments::node::{Listed, Tone};
 
 /// The power (dB) of mono `x` in each band.
 fn bands(x: &[f32], of: &[(f32, f32)]) -> Vec<f32> {
@@ -515,4 +515,76 @@ fn pitched_rows_are_heard_as_said() {
     );
     let (soft, hard) = (bright("note", 0.2), bright("note", 1.0));
     assert!(hard > soft + 1.0, "struck hard {hard}, soft {soft}");
+}
+
+/// The sharpest corner in it: how far a sample is from the line through its
+/// neighbours.
+fn corner(x: &[f32]) -> f32 {
+    let of = |w: &[f32]| match w {
+        [a, b, c] => (a - 2.0 * b + c).abs(),
+        _ => 0.0,
+    };
+    x.windows(3).map(of).fold(0.0, f32::max)
+}
+
+/// How sharp a corner a note makes that takes the voice of one still sounding,
+/// against the sharpest either has by itself there; and how sharp where the old
+/// one is cut off instead, as all of these did it once.
+fn taken<K: Kind<Hit = Tone> + Clone>(recipe: K, pitch: f32) -> (f32, f32) {
+    let sung = |notes: &[(i64, i64, f32)]| {
+        let song = solo(recipe.clone(), |s, n| {
+            for (id, (from, len, pitch)) in (1..).zip(notes) {
+                s.note(n, note(id, *from, *len, Tone::at(*pitch)));
+            }
+        });
+        side(&play(&song, 24_000), 0, 24_000)
+    };
+    let (mut by, mut cut) = (0.0f32, 0.0f32);
+    // (Where a wave is when it is cut is chance: it is asked at many places.)
+    for k in 0..8 {
+        let at = 12_000 + 157 * k;
+        let first = sung(&[(0, 20_000, pitch)]);
+        let second = sung(&[(at, 6_000, pitch + 7.0)]);
+        let both = sung(&[(0, at, pitch), (at, 6_000, pitch + 7.0)]);
+        let at = at as usize;
+        let near = |x: &[f32]| corner(x.get(at - 480..at + 480).unwrap());
+        let spliced = [first.get(..at).unwrap(), second.get(at..).unwrap()].concat();
+        let own = near(&first).max(near(&second)).max(1e-6);
+        by = by.max(near(&both) / own);
+        cut = cut.max(near(&spliced) / own);
+    }
+    (by, cut)
+}
+
+/// A note that takes the one voice of a bass or a lead does not click: the note
+/// before goes in a few milliseconds, and is not cut off.
+#[test]
+fn a_note_that_takes_a_voice_does_not_click() {
+    use crate::instruments::node::{AcidSynth, FmSynth, Hands, WaveSynth, synth};
+    use crate::instruments::played::Played;
+    let mut all: Vec<(&str, (f32, f32))> = Vec::new();
+    for p in synth::FM_PRESETS.iter().filter(|p| p.mono) {
+        let pitch = if p.kind == crate::instruments::Kind::Bass {
+            38.0
+        } else {
+            62.0
+        };
+        all.push((p.name, taken(FmSynth::new(*p), pitch)));
+    }
+    for p in synth::WAVE_PRESETS.iter().filter(|p| p.mono) {
+        all.push((p.name, taken(WaveSynth::new(*p), 38.0)));
+    }
+    for p in synth::ACID_PRESETS {
+        all.push((p.name, taken(AcidSynth::new(*p), 38.0)));
+    }
+    all.push(("fm bass", taken(Hands::new(Played::FmBass), 38.0)));
+    for (name, (by, cut)) in &all {
+        println!("{name}: {by:.2} times its own sharpest corner; cut off, {cut:.2}");
+    }
+    let clicks: Vec<_> = all.iter().filter(|(_, (by, _))| *by > 1.3).collect();
+    assert!(clicks.is_empty(), "{clicks:?}");
+    for name in ["bass", "upright", "sub", "subbass", "harmonica", "fm bass"] {
+        let (_, (_, cut)) = all.iter().find(|(n, _)| *n == name).unwrap();
+        assert!(*cut > 2.0, "{name}: cut off, it is not found: {cut:.2}");
+    }
 }
