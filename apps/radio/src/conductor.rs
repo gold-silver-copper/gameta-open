@@ -84,20 +84,9 @@ pub struct Wired<B: Band, S> {
 const LOOK: Duration = Duration::from_millis(10);
 
 impl<B: Band, S: Sheet> Conductor<B, S> {
-    /// A conductor of `wired`, opening on song `initial` of `selection`,
-    /// its songs written by `write` on a thread of its own.
-    pub fn new(
-        wired: Wired<B, S>,
-        selection: B,
-        initial: B::Tune,
-        mut write: impl FnMut(B::Tune) -> Result<Written<S>, String> + Send + 'static,
-    ) -> Result<Self, String> {
-        Self::staged(wired, selection, initial, Ok, move |t, _| {
-            write(*t).map(Poll::Ready)
-        })
-    }
-
-    pub(crate) fn staged<P: Send + 'static>(
+    /// A conductor of `wired`, opening on song `initial` of `selection`, its
+    /// songs prepared and finished on a thread of its own.
+    pub(crate) fn new<P: Send + 'static>(
         wired: Wired<B, S>,
         selection: B,
         initial: B::Tune,
@@ -540,7 +529,10 @@ mod tests {
     }
 
     fn conducting() -> Conductor<Channel, SlowBar> {
-        let mut c = Conductor::new(wired(), Channel(false), 58000, |_| Ok(test_song(0.5))).unwrap();
+        let mut c = Conductor::new(wired(), Channel(false), 58000, Ok, |_, _| {
+            Ok(Poll::Ready(test_song(0.5)))
+        })
+        .unwrap();
         c.route.commit(c.route.wanted().unwrap());
         c.route.hear();
         c.playing = Some(Playing {
@@ -712,11 +704,11 @@ mod tests {
 
     #[test]
     fn a_missed_prediction_does_not_spin_or_disable_an_explicit_request() {
-        let mut c = Conductor::new(wired(), Channel(false), 58000, |t| {
-            if t == 58500 {
+        let mut c = Conductor::new(wired(), Channel(false), 58000, Ok, |t, _| {
+            if *t == 58500 {
                 Err("missing".into())
             } else {
-                Ok(test_song(0.5))
+                Ok(Poll::Ready(test_song(0.5)))
             }
         })
         .unwrap();
@@ -740,7 +732,7 @@ mod tests {
         let (scored, wait) = mpsc::channel();
         let (resume, gate) = mpsc::channel();
         let (lowered, writes) = mpsc::channel();
-        let mut c = Conductor::staged(
+        let mut c = Conductor::new(
             wired(),
             Channel(false),
             58000,

@@ -177,12 +177,6 @@ impl Span {
         self.to.minus(self.from)
     }
 
-    /// Where two spans overlap; none where they only touch.
-    pub fn sect(self, o: Span) -> Option<Span> {
-        let (from, to) = (self.from.max(o.from), self.to.min(o.to));
-        (from < to).then_some(Span { from, to })
-    }
-
     pub fn holds(self, t: Q) -> bool {
         self.from <= t && t < self.to
     }

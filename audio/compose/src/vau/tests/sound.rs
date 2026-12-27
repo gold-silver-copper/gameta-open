@@ -2026,9 +2026,7 @@ fn live_drums_have_early_strokes_whole_flams_live_mics_and_exact_band_slams() {
         .iter()
         .find(|(n, _)| *n == "d")
         .expect("drum part");
-    solo_drums
-        .push::<crate::pattern::score::Part>("d", d_part.clone())
-        .unwrap();
+    solo_drums.push("d", d_part.clone()).unwrap();
     transparent(&mut solo_drums);
     let slam_audio = render(&solo_drums, 0.0).unwrap();
     let sm_m = mono(&slam_audio);

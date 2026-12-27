@@ -23,7 +23,6 @@ pub mod guitar;
 pub mod harpsichord;
 pub mod instrument;
 pub mod kitbody;
-pub mod lowend;
 pub mod machine;
 pub mod master;
 pub mod measure;
