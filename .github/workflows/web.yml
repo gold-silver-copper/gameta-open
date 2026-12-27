@@ -11,7 +11,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        on: [ubuntu-latest, ubuntu-24.04, ubuntu-24.04-arm, macos-14]
+        on: [macos-latest]
     runs-on: ${{ matrix.on }}
     timeout-minutes: 40
     steps:
@@ -34,18 +34,3 @@ jobs:
              for f in + -; do RUSTFLAGS="-C target-feature=${f}simd128" cargo build --locked --release -p dsp --example amp_time --target wasm32-wasip1 --target-dir target/w$f; cp target/w$f/wasm32-wasip1/release/examples/amp_time.wasm ../amp-$v-simd$f.wasm; done); done
           C=$( (lscpu 2>/dev/null | grep "Model name" | cut -d: -f2; sysctl -n machdep.cpu.brand_string 2>/dev/null) | xargs || true)
           for i in 1 2 3; do for v in A R D; do echo "TIME $C | $v native  $(./amp-$v)"; for f in + -; do echo "TIME $C | $v wasm $f  $(node --no-warnings bench/wasi.mjs amp-$v-simd$f.wasm)"; done; done; done
-  apart:
-    runs-on: ubuntu-latest
-    timeout-minutes: 60
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/checkout@v7
-        with: { ref: 2f2ff1b94536b8d6bc46946dc0d48a4f56231d19, path: A }
-      - uses: actions/checkout@v7
-        with: { ref: 0f2a4b0915c63c78d317c055e40796bc668f7a90, path: D }
-      - run: sudo apt-get update -qq && sudo apt-get install -y -qq libasound2-dev libudev-dev pkg-config > /dev/null
-      - uses: dtolnay/rust-toolchain@stable
-      - run: |
-          set -e
-          for v in A D; do cp bench/cost.rs $v/audio/compose/examples/cost.rs; (cd $v && cargo build --locked --release -p compose --example cost && cp target/release/examples/cost ../cost-$v); done
-          for s in baroque:1 baroque:2 dubstep:1 black-metal:1 dungeon-synth:1 witch-house:1; do rm -f a.f32 d.f32; DUMP=a.f32 ./cost-A --cost $s > /dev/null; DUMP=d.f32 ./cost-D --cost $s > /dev/null; python3 -I bench/apart.py a.f32 d.f32 $s; done
