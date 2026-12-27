@@ -69,7 +69,9 @@
   (let second-is (ds-second tonic))
   ; (What is under it all stands for whole bars; and most organs have a pipe an octave
   ; under its chord. A listener missed both, three times of three.)
-  (let bass-is (whoever 'bass (lasts) (likelier bowed tuba) (except guitars "no floor under a whole bar: measured")))
+  (let bass-is (whoever 'bass (lasts) (likelier bowed tuba) (except guitars "no floor under a whole bar: measured")
+    (except pipes horn cello "36 to 47 dB of what is under 110 Hz go in one of their notes: measured")
+    (except synth-lead struck-reese "the one sinks by 21 dB in a note, the other throbs: measured")))
   (let monks-are (ds-monks tonic))
   (let bass-too (pick 1 1 0 1))
   (let bell-is (ds-bell tonic))
