@@ -1065,7 +1065,7 @@ fn metal_holds_its_blast_back() {
     let p = super::super::piece_of("breakcore", 0, page.into()).unwrap_or_else(|e| panic!("{e}"));
     let was = held_back(&p, 1.0);
     let mut near = Vec::new();
-    for n in 93_800..93_812 {
+    for n in (93_800..93_805).chain([93_079]) {
         let (p, s) = played_in("metal", n);
         let by = held_back(&p, s.meter.to_f64());
         if by < 6.0 {

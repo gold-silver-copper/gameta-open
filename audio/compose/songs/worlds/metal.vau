@@ -258,7 +258,7 @@
         (,(pick 'hats 'ride 'china) ,(pick "x-x-x-x-x-x-x-x-" "x---x---x---x---" "--x---x---x---x-")) (crash "X---------------|----------------|----------------|----------------")))
     (phrase riff (pulse (struck kick (their drums)) (loop (fifths (low (low way))))))
     (phrase riff-below (pulse (struck kick (their drums)) (loop (roots (low (low (low way)))))))
-    ,@(if (names-it begins 'riff-alone) '(p (phrase riff-alone (build 4 (pulse picking (fifths (low (low way))))))) '(p))
+    ,@(if (names-it begins 'riff-alone) '(p (phrase riff-alone (loud -2 (build 4 (pulse picking (fifths (low (low way)))))))) '(p))
     (phrase rung (pulse "X---------------" (fifths (low (low way)))))
     ; (A trombone has the root: it plays one note, and the rest is too high.)
     (phrase holding ,(if (names-it setting 'trombone) '(roots (low way)) '(low way)))
