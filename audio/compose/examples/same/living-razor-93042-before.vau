@@ -1,0 +1,83 @@
+; razor: a break, and the hand that cuts it
+(use "rewriting") (use "forms")
+
+(phrase way (chords (6 1) (4 1) (1 1) (1 1) (1 1) (2 1) (6 1) (6 1)))
+(phrase motif (seq (tune (1 3/2) (2 1/2) (3 2)) (tune (4 3/2) (5 1/2) (6 2))
+  (tune (1 3/2) (2 1/2) (3 2)) (tune (5 1/2) (3 1/2) (1 3))))
+(phrase theme motif) (phrase shadow motif) (phrase figure (arp 1/2 way))
+(phrase groove (grid
+  (kick (join "X-X-" "----" "-X-X" "--X-"))
+  (snare "----X-------X---")
+  (ghost "-------o-o-----o")
+  (ride "--x---x---x---x-")))
+(phrase run (razor groove "abcd" "efgh" "ijkl" "mnop"))
+(phrase uncut (seq run run run run))
+(phrase cuts uncut)
+(phrase low-line (pulse "X--X------X-----" (roots (low (low (low way))))))
+
+; What the hand does to the break, and then a step further on.
+(phrase habit (then (in-bar 1 (hiccuped 3)) (in-bar 4 (stuttered 4))))
+(phrase climb (section 4 rise 0.54 (over way)
+  (break (build 4 (loop cuts)))
+  (wind (last 4 (rise 4)))
+  (out 1 break)))
+(phrase drop (section 8 full 0.8 (over way)
+  (rewrite cuts (back-to uncut) habit)
+  (at 5 (rewrite habit moved-on))
+  (at 5 (rewrite cuts (back-to uncut) habit))
+  (break (loop cuts))
+  (sub (loop low-line))
+  (lead (loop (free theme)))
+  (keys (loop figure))))
+(phrase air
+  (section 8 still 0.3 (over way) (lead (loop (far (free theme)))) (held (loop way))))
+(phrase sound-of-break (tight-kit (kick-tune 3.11) (snare-tune 0.11) (hats-tune 6.11)
+  (kick-level 2.24) (snare-level -0.58) (hats-level 3.92) (damp 0.08) (age -0.83)
+  (hammer 1.80) (wires 1.00) (overhead 0.61) (drive 4.1) (attack 0.14) (ring 1.16)
+  (toms-tune -3.8) (cymbals-tune 0.8)))
+(phrase sound-of-sub
+  (long-808 (knock 2.41) (drive -5.41) (drop 7.2) (deep 1.30) (punch 0.98) (sigh 1.27)))
+(phrase sound-of-lead (lead-guitar (cab 0.14) (mic -0.81) (pickup 0.11) (age -0.06)
+  (hollow 0.14) (firm 0.81) (drive 1.4)))
+(phrase sound-of-upper
+  (epiano (drive 33.4) (near 1.38) (bass -1.23) (tremolo-speed 0.82)))
+(phrase sound-of-held
+  (pad (sung 0.89) (bright 0.65) (body -0.15) (spread 1.22) (attack 0.02)))
+(phrase sound-of-keys
+  (clean-keys (bass 7.48) (strike 0.70) (chime 0.40) (tremolo-speed 0.77)))
+(phrase sound-of-wind
+  (noise (bright -0.36) (bite 0.42) (shiver 0.54) (width 1.22) (climb 0.38)))
+
+(song restless-mirror
+  (style razor) (bpm 167) (key c minor) (swing 54) (seed 985) (hall 1.8 1.1)
+  (press 3 0.4) (world (varied 0.8) (loose 1/2) (moving 0.4))
+  (players
+    (break sound-of-break (level 6) (skins -3 1 3 2) (mics -9 1.4 15000 0.1) (room -20)
+      (tape 167 1/2))
+    (sub sound-of-sub (level 2)) (lead sound-of-lead (level 4) (room -10) (echo -16))
+    (upper sound-of-upper (level 1) (pan 0.18) (room -9))
+    (held sound-of-held (level 0) (room -8))
+    (keys sound-of-keys (level 0) (pan -0.18) (room -10))
+    (wind sound-of-wind (level -7) (room -12)))
+  (section 4 open 0.28 (over way) (held (loop (low way))) (lead (loop (free theme))))
+  ; (Always where it is fast: a minute and a half is short enough.)
+  drop (rewrite theme (in-bar 4 (moved -1))) (rewrite way (harmonised theme 1))
+  (rewrite groove (in-line kick (traded 2 3))) (rewrite habit moved-on)
+  (rewrite low-line (struck-like groove) fuller)
+  (rewrite drop (hotter 0.04) (joined-by (held (loop (low way))))) drop
+  (rewrite theme bare) air (rewrite groove half-timed) climb
+  (rewrite theme (back-to motif) (then mirrored (climbing 1)))
+  (rewrite way (harmonised theme 1)) (rewrite low-line (struck-like motif))
+  (rewrite figure (struck-like motif)) (rewrite habit moved-on)
+  (rewrite drop (hotter 0.03) (given-to lead upper)) drop
+  (rewrite groove full-timed fuller) climb (rewrite theme (back-to motif))
+  (rewrite way (harmonised theme 1)) (rewrite low-line (struck-like groove))
+  (rewrite habit moved-on) (rewrite drop (hotter 0.03) (given-to upper lead)) drop
+  (rewrite habit moved-on) (rewrite way brought-home)
+  (rewrite shadow (back-to motif) (against way))
+  (rewrite drop the-finale (joined-by (upper (loop (free shadow))))
+    (joined-by (held (loop (low way)))) (joined-by (keys (loop figure))))
+  drop
+  (section 8 close 0.36 (over way)
+    (held (leave 4 (loop (low way))))
+    (upper (leave 4 (loop (far (free theme)))))))
