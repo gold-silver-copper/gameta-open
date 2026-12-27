@@ -313,7 +313,7 @@ jobs:
               ;;
             apps)
               cargo nextest run --profile ci \
-                -p breakcore-a -p desk -p night-radio -p substrate-lab -p wardrobe
+                -p desk -p night-radio -p substrate-lab -p wardrobe
               ;;
             apps-vau)
               cargo nextest run --profile ci -p vau -p radio
