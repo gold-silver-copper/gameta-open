@@ -318,3 +318,99 @@ fn a_line_that_goes_wrong_in_the_middle_of_a_song_is_caught() {
     let why = off_the_fader(&levels(&ridden(40.0))).unwrap_err();
     assert_eq!(why, "the desk rides to 40 dB in bar 9");
 }
+
+/// A count, not a law: how soon a song on tape could begin if its reels were still
+/// being recorded while it plays.
+#[test]
+fn count_how_soon_a_taped_song_could_begin() {
+    use crate::pattern::lower::recorded_in;
+    use crate::pattern::score::{Dubbed, Edit, Take, Tape};
+    /// A page's own time against a second here, and the share of it that is left
+    /// while it plays: as measured tonight, and on a machine half as fast.
+    const PAGES: [(f64, f64); 2] = [(2.3, 0.5), (4.6, 0.1)];
+    let dub = |v: &dyn crate::pattern::score::Voice| v.any().downcast_ref::<Dubbed>().cloned();
+    // When a tape is read, how far into its take (s of the song, a share of the take).
+    let reads = |t: &Tape, bar: f64| -> Vec<(f64, f64)> {
+        let whole = t.take.length.to_f64() + t.take.tail.to_f64();
+        let mut out = Vec::new();
+        for c in &t.phrases {
+            let at = |step: usize| (c.at.to_f64() + c.step.to_f64() * step as f64) * bar;
+            let to = |slice: usize| (slice + 1) as f64 * t.grid.to_f64() / whole;
+            out.extend(c.ground.iter().enumerate().map(|(k, s)| (at(k), to(*s))));
+            for p in &c.plays {
+                let from = p.step as usize;
+                if let Some(x) = &p.reads {
+                    out.push((at(from), x.from.to_f64().max(x.to.to_f64()) / whole));
+                }
+                // (Backwards: its far end first.)
+                if p.edits.contains(&Edit::Reverse) {
+                    let held = c.ground.iter().skip(from).take(p.steps.max(1) as usize);
+                    out.extend(held.map(|s| (at(from), to(*s))));
+                }
+            }
+        }
+        out
+    };
+    for genre in GENRES {
+        for n in 0..if genre == "breakcore" { 48 } else { 10 } {
+            let piece = crate::vau::piece(genre, n).unwrap();
+            let takes = recorded_in(&piece.score).unwrap();
+            if takes.is_empty() {
+                continue;
+            }
+            let which = |t: &Take| takes.iter().position(|o| o.0 == *t).unwrap();
+            let bar = 240.0 / piece.score.chart.bpm.get();
+            let mut asked: Vec<(f64, usize, f64)> = Vec::new();
+            for (_, part) in piece.score.parts() {
+                let tape = match part {
+                    Part::Tape { tape, .. } => Some((**tape).clone()),
+                    Part::Voiced { voice, .. } => dub(voice.as_ref()).map(|d| d.tape.clone()),
+                    _ => None,
+                };
+                if let Some(t) = tape {
+                    let k = which(&t.take);
+                    asked.extend(
+                        reads(&t, bar)
+                            .into_iter()
+                            .map(|(at, to)| (at, k, to.min(1.0))),
+                    );
+                }
+            }
+            // (What is copied from another reel wants all of that one first.)
+            for k in (0..takes.len()).rev() {
+                let first = asked
+                    .iter()
+                    .filter(|a| a.1 == k)
+                    .map(|a| a.0)
+                    .fold(f64::MAX, f64::min);
+                for d in takes[k].0.players.iter().filter_map(|v| dub(v.as_ref())) {
+                    asked.push((first, which(&d.tape.take), 1.0));
+                }
+            }
+            asked.sort_by(|a, b| a.0.total_cmp(&b.0));
+            let cost: f64 = takes.iter().map(|t| t.1).sum();
+            // Each reel recorded no further than it is asked for by then.
+            let mut far = vec![0.0f64; takes.len()];
+            let (mut waits, mut at_once) = ([0.0f64; 2], 0.0);
+            for (at, k, to) in &asked {
+                far[*k] = far[*k].max(*to);
+                let work: f64 = far.iter().zip(&takes).map(|(f, t)| f * t.1).sum();
+                for (wait, (slow, left)) in waits.iter_mut().zip(PAGES) {
+                    *wait = wait.max(work * slow - at * left);
+                }
+                at_once = if *at < 0.5 { work } else { at_once };
+            }
+            let heard = asked.first().map_or(0.0, |a| a.0);
+            println!(
+                "TAPES|{genre}|{n}|{}|{} takes|recorded in {cost:.3} s|first heard at {heard:.2} s|first half second wants {at_once:.3} s|now {:.2} s|then {:.2} s|half as fast {:.2} s, then {:.2} s",
+                style(genre, n).unwrap_or_default(),
+                takes.len(),
+                cost * PAGES[0].0,
+                waits[0],
+                cost * PAGES[1].0,
+                waits[1],
+            );
+        }
+    }
+    panic!("counted");
+}

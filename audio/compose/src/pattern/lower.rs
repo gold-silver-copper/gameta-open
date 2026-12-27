@@ -601,6 +601,21 @@ pub(crate) fn lower_unrecorded(score: &Score) -> Result<Song, Refused> {
     batch.lower(score, None, &mut Tapes::default())
 }
 
+/// The takes of a score in the order they are recorded, and what each took (s).
+#[cfg(test)]
+pub(crate) fn recorded_in(score: &Score) -> Result<Vec<(Take, f64)>, Refused> {
+    let mut batch = Tapes::default().prepare(score);
+    let mut out = Vec::new();
+    while let Some(take) = batch.todo.first().cloned() {
+        let (left, began) = (batch.todo.len(), std::time::Instant::now());
+        while batch.todo.len() == left {
+            batch.advance()?;
+        }
+        out.push((take, began.elapsed().as_secs_f64()));
+    }
+    Ok(out)
+}
+
 /// A game's song: each part's level on a live word of its own.
 pub(crate) fn lower_for_door(score: &Score) -> Result<Song, Refused> {
     lower_parts(score, None, &mut Tapes::default(), true)
