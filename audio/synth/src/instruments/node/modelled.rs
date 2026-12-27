@@ -26,6 +26,9 @@
 //! `PITCH` (semitones, as the note is struck: these are struck and plucked
 //! bodies, a note's pitch is set as it starts); a kit's per group level
 //! (dB) and tuning (semitones, from the next stroke).
+//! A struck synth (the acid, the stab, the reese...) is turned besides, from its
+//! next note: what it is made of, its filter, how that opens and shuts, its
+//! spread, vibrato, attack and release.
 //!
 //! **Outputs:** one stereo pair (a kit's drums and cymbals where they
 //! stand).
@@ -35,7 +38,7 @@ use super::voices::Tilt;
 use super::{Listed, Outs};
 use crate::instruments::Model;
 use crate::instruments::modelled::{self, Choke, Drums, Glued, Strike as _};
-use crate::instruments::synth::Voice as Sounding;
+use crate::instruments::synth::{Tone, Voice as Sounding, Wave};
 use crate::song::{
     Activity, Class, Db, HitRef, Node, Occurrence, Port, Prepare, Ratio, Run, Semitones, Shape,
     What,
@@ -111,6 +114,77 @@ pub fn name_of(model: Model) -> &'static str {
     }
 }
 
+/// How a struck synth is turned from its own sound, from its next note on: what
+/// its ports say, in their order from `CORE`.
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct Dials([f32; 10]);
+
+impl Dials {
+    const OWN: Dials = Dials([0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0, 0.0, 1.0, 0.0]);
+
+    /// `t` so turned (a sound with no tone in it: as it is).
+    fn turn(self, mut t: Tone) -> Tone {
+        if t.amp <= 0.0 || self == Dials::OWN {
+            return t;
+        }
+        let Dials(
+            [
+                core,
+                top,
+                bite,
+                opens,
+                shuts,
+                spread,
+                vibrato,
+                onset,
+                release,
+                _,
+            ],
+        ) = self;
+        let own = t.wave;
+        t.wave = match core.round() {
+            // (A sub is a sine, and stays one.)
+            _ if own == Wave::Sine => own,
+            x if x >= 3.0 => Wave::Sine,
+            x if x >= 2.0 => Wave::Square,
+            x if x >= 1.0 => Wave::Saw,
+            _ => own,
+        };
+        // (Each wave about as loud as the one it stands for.)
+        let loud = |w: Wave| match w {
+            Wave::Saw => 1.0,
+            Wave::Square => 1.7,
+            Wave::Sine => 1.2,
+        };
+        t.amp *= loud(own) / loud(t.wave);
+        if t.wave == Wave::Sine && own != Wave::Sine {
+            // (A filter that rings lifts what has overtones, and a sine not.)
+            t.amp *= (t.q / 1.4).max(1.0).powf(0.25);
+        }
+        t.cut *= (1.5 * top).exp2();
+        t.q = (t.q * (1.5 * bite).exp2()).clamp(0.5, 12.0);
+        t.fenv = 1.0 + (t.fenv - 1.0) * opens;
+        t.fdecay *= shuts;
+        t.detune *= spread;
+        t.vib *= vibrato;
+        t.attack *= if onset < 0.0 {
+            -4.0 * onset
+        } else {
+            -2.0 * onset
+        }
+        .exp2();
+        t.release *= release;
+        t
+    }
+}
+
+/// Whether `model` is a synth that is struck: a tone of an oscillator or two
+/// through a filter, which [`Dials`] turn.
+fn toned(model: Model) -> bool {
+    use Model::{Acid, Lead, Pad, Reese, Stab, Sub};
+    matches!(model, Acid | Lead | Pad | Reese | Stab | Sub)
+}
+
 /// Timpani: D2 to D4 (four kettles); every other pitched model plays any
 /// pitch.
 fn range(model: Model) -> (f32, f32) {
@@ -120,12 +194,250 @@ fn range(model: Model) -> (f32, f32) {
     }
 }
 
+/// What is drawn of a struck synth that is hired ([`super::sounds`]).
+pub const SOUNDS: super::sounds::Sounds = &[
+    (
+        "struck reese",
+        &[
+            super::sounds::Draw::Of(&[
+                ("its own", &[("bright", -0.40, 0.00), ("opens", 0.70, 1.20)]),
+                (
+                    "hollow",
+                    &[
+                        ("core", 2.00, 2.00),
+                        ("bright", -0.40, -0.10),
+                        ("spread", 0.30, 0.70),
+                    ],
+                ),
+                (
+                    "a pair of sines",
+                    &[("core", 3.00, 3.00), ("spread", 0.50, 1.20)],
+                ),
+                (
+                    "biting",
+                    &[
+                        ("bite", 0.80, 1.00),
+                        ("bright", -1.00, -0.70),
+                        ("opens", 2.20, 3.00),
+                        ("shuts", 0.40, 0.70),
+                    ],
+                ),
+                (
+                    "opening slowly",
+                    &[
+                        ("bright", -1.00, -0.80),
+                        ("opens", 2.60, 3.40),
+                        ("shuts", 5.00, 8.00),
+                        ("bite", 0.40, 0.70),
+                    ],
+                ),
+                (
+                    "shut in",
+                    &[
+                        ("bright", -1.00, -0.80),
+                        ("opens", 0.20, 0.60),
+                        ("bite", -0.40, 0.00),
+                    ],
+                ),
+                (
+                    "wide apart",
+                    &[
+                        ("spread", 1.60, 2.00),
+                        ("bright", 0.30, 0.60),
+                        ("bite", -0.60, -0.20),
+                    ],
+                ),
+            ]),
+            super::sounds::Draw::Word("attack", -0.30, 0.40),
+        ],
+    ),
+    (
+        "struck acid",
+        &[
+            super::sounds::Draw::Of(&[
+                ("its own", &[("opens", 0.80, 1.10), ("bite", -0.20, 0.10)]),
+                (
+                    "hollow",
+                    &[
+                        ("core", 2.00, 2.00),
+                        ("opens", 0.60, 1.00),
+                        ("bite", -0.30, 0.10),
+                    ],
+                ),
+                (
+                    "wide open",
+                    &[
+                        ("opens", 1.40, 1.80),
+                        ("shuts", 3.00, 5.00),
+                        ("bite", -0.90, -0.60),
+                        ("bright", -0.45, -0.25),
+                    ],
+                ),
+                (
+                    "hardly opening",
+                    &[("opens", 0.10, 0.40), ("bright", -0.20, 0.20)],
+                ),
+                (
+                    "snapping",
+                    &[
+                        ("opens", 1.40, 2.00),
+                        ("shuts", 0.30, 0.60),
+                        ("bite", 0.10, 0.35),
+                    ],
+                ),
+                (
+                    "soft",
+                    &[
+                        ("core", 3.00, 3.00),
+                        ("opens", 0.60, 1.00),
+                        ("bright", 0.60, 0.90),
+                    ],
+                ),
+            ]),
+            super::sounds::Draw::Word("release", 1.00, 3.00),
+        ],
+    ),
+    (
+        "stab",
+        &[
+            super::sounds::Draw::Of(&[
+                (
+                    "its own",
+                    &[("bright", -0.30, 0.10), ("release", 1.30, 2.00)],
+                ),
+                (
+                    "hollow",
+                    &[
+                        ("core", 2.00, 2.00),
+                        ("bright", -0.40, 0.00),
+                        ("release", 1.20, 2.00),
+                    ],
+                ),
+                (
+                    "wide",
+                    &[
+                        ("spread", 1.60, 2.00),
+                        ("bright", 0.60, 1.00),
+                        ("bite", -1.00, -0.70),
+                        ("release", 1.30, 2.00),
+                    ],
+                ),
+                (
+                    "behind a door",
+                    &[("bright", -0.90, -0.70), ("release", 1.50, 2.50)],
+                ),
+                (
+                    "sharp",
+                    &[
+                        ("bite", 0.80, 1.00),
+                        ("opens", 2.00, 2.60),
+                        ("shuts", 0.40, 0.70),
+                        ("bright", -1.00, -0.70),
+                        ("release", 1.20, 1.80),
+                    ],
+                ),
+                (
+                    "of glass",
+                    &[
+                        ("core", 3.00, 3.00),
+                        ("spread", 0.30, 0.70),
+                        ("release", 2.00, 4.00),
+                    ],
+                ),
+                (
+                    "a long one",
+                    &[
+                        ("release", 3.00, 5.00),
+                        ("shuts", 5.00, 8.00),
+                        ("opens", 2.00, 3.00),
+                        ("bite", 0.40, 0.70),
+                        ("bright", -0.90, -0.60),
+                    ],
+                ),
+            ]),
+            super::sounds::Draw::Word("attack", -0.50, -0.20),
+            super::sounds::Draw::Word("pressed", 0.50, 0.80),
+        ],
+    ),
+    (
+        "synth lead",
+        &[
+            super::sounds::Draw::Of(&[
+                (
+                    "its own",
+                    &[("bright", -0.40, 0.00), ("vibrato", 0.60, 1.10)],
+                ),
+                (
+                    "of saws",
+                    &[
+                        ("core", 1.00, 1.00),
+                        ("bright", -0.60, -0.20),
+                        ("vibrato", 0.50, 1.00),
+                    ],
+                ),
+                (
+                    "a whistled one",
+                    &[("core", 3.00, 3.00), ("vibrato", 0.50, 1.20)],
+                ),
+                (
+                    "still",
+                    &[
+                        ("vibrato", 0.00, 0.20),
+                        ("bright", -0.70, -0.50),
+                        ("bite", -1.00, -0.70),
+                    ],
+                ),
+                (
+                    "nasal",
+                    &[
+                        ("bite", 0.60, 0.80),
+                        ("bright", -1.00, -0.85),
+                        ("opens", 1.00, 1.30),
+                        ("vibrato", 0.40, 1.00),
+                    ],
+                ),
+                (
+                    "sobbing",
+                    &[
+                        ("vibrato", 1.40, 2.00),
+                        ("bright", -0.30, 0.00),
+                        ("opens", 0.10, 0.40),
+                    ],
+                ),
+                (
+                    "far off",
+                    &[
+                        ("bright", -1.00, -0.85),
+                        ("vibrato", 0.60, 1.20),
+                        ("opens", 0.00, 0.30),
+                    ],
+                ),
+            ]),
+            super::sounds::Draw::Word("attack", -0.50, 0.20),
+            super::sounds::Draw::Word("release", 1.00, 3.00),
+        ],
+    ),
+];
+
 crate::song::kind!(Modelled {
     hit: Sounded,
     ports: {
         PITCH: Semitones = Held(-24.0, 24.0, 0.0) [Pitch],
         GAIN: Db = Held(-60.0, 12.0, 0.0) [Gain],
         TIMBRE: Ratio = Held(-1.0, 1.0, 0.0) [Timbre],
+        CORE: Ratio = Block(0.0, 3.0, 0.0) [Timbre]
+            as "core": "what it is made of: 0 its own, 1 saws, 2 hollow squares, 3 sines",
+        TOP: Ratio = Block(-1.0, 1.0, 0.0) [Timbre] as "bright",
+        BITE: Ratio = Block(-1.0, 1.0, 0.0) [Timbre] as "bite",
+        OPENS: Ratio = Block(0.0, 4.0, 1.0) [Timbre] as "opens",
+        SHUTS: Ratio = Block(0.25, 8.0, 1.0) [Timbre]
+            as "shuts": "how long its top takes to shut again, times its own",
+        SPREAD: Ratio = Block(0.0, 4.0, 1.0) [Timbre] as "spread",
+        VIBRATO: Ratio = Block(0.0, 4.0, 1.0) [Vibrato] as "vibrato",
+        ONSET: Ratio = Block(-1.0, 1.0, 0.0) [Attack] as "attack",
+        RELEASE: Ratio = Block(0.25, 8.0, 1.0) [Decay] as "release",
+        PRESSED: Ratio = Block(0.0, 1.0, 0.0) [Drive]
+            as "pressed": "how far its peaks are held down, all its notes together: 0 not at all, 1 nearly flat",
     },
     shape: |_| Shape {
         audio_out: 2,
@@ -296,6 +608,21 @@ impl Listed for Modelled {
 
     fn shape_name(&self) -> &'static str {
         "parts: a stroke's parts on the pool's quietest voices"
+    }
+
+    /// What a struck synth has: two oscillators to spread, a filter that opens at
+    /// the stroke, a vibrato.
+    fn turns(&self, word: &str) -> bool {
+        use Model::{Acid, Lead, Pad, Sub};
+        match word {
+            "" => true,
+            "spread" => toned(self.model) && !matches!(self.model, Acid | Sub),
+            "vibrato" => matches!(self.model, Lead | Pad),
+            // (A chord's saws begin together, and pile up there.)
+            "pressed" => self.model == Model::Stab,
+            "core" | "opens" | "shuts" => toned(self.model) && self.model != Sub,
+            _ => toned(self.model),
+        }
     }
 }
 
@@ -493,6 +820,9 @@ pub struct Parts {
     rate: f32,
     levels: [f32; 6],
     tunes: [f32; 6],
+    dials: Dials,
+    /// How far it is pressed now: on its way to what it is turned to.
+    pressed: f32,
     trims: PieceTrims,
     /// The level of the piece being struck (its trim, a gain).
     piece: f32,
@@ -595,6 +925,8 @@ impl Parts {
             rate,
             levels: [1.0; 6],
             tunes: [1.0; 6],
+            dials: Dials::OWN,
+            pressed: 0.0,
             trims,
             piece: 1.0,
             scratch: [0.0; 2 * CHUNK],
@@ -686,6 +1018,10 @@ impl Parts {
         let hz = hz * tune * (self.trims.semitones(piece) / 12.0).exp2();
         self.piece = self.trims.gain(piece);
         self.clock += 1;
+        if self.slots.iter().all(|s| !s.voice.live) {
+            // (Out of silence it is pressed already.)
+            self.pressed = self.asked();
+        }
         // (A one-at-a-time model takes every voice over: the rule, no
         // room to make.)
         let takes_over = extra.is_none() && model.choke(stroke) == Choke::Mono;
@@ -788,6 +1124,9 @@ impl Parts {
         }
         let held = self.holds;
         for mut part in parts.into_iter().flatten() {
+            if toned(model) {
+                part.patch.tone = self.dials.turn(part.patch.tone);
+            }
             // (Held until its `Off`, whatever was written; sought into, it
             // is where it would be by then.)
             let age = match held && part.patch.tone.amp > 0.0 {
@@ -800,6 +1139,16 @@ impl Parts {
             steals += u32::from(self.start(part, owner, (choke_group, group), age));
         }
         steals
+    }
+
+    /// How far it is turned to be pressed (a stab: the others are not).
+    fn asked(&self) -> f32 {
+        let Dials([.., pressed]) = self.dials;
+        if self.model == Model::Stab {
+            pressed
+        } else {
+            0.0
+        }
     }
 
     /// Room for one more note: where the pool's notes are all held, the
@@ -991,6 +1340,8 @@ impl Parts {
         let len = to.saturating_sub(from).min(CHUNK);
         let mut acc = [[0.0f32; 2]; CHUNK];
         let (own, levels) = (self.own, self.levels);
+        let pressed = self.asked();
+        let ease = dsp::coef(self.rate, 0.01);
         for s in self.slots.iter_mut().chain(self.roll_slots.iter_mut()) {
             render(
                 s,
@@ -1019,12 +1370,26 @@ impl Parts {
                     }
                     glue.run(*l, *r)
                 }
-                None => (*l, *r),
+                None => {
+                    dsp::glide(&mut self.pressed, pressed, ease);
+                    (press(*l, self.pressed), press(*r, self.pressed))
+                }
             };
             self.out.put(0, from + k, l);
             self.out.put(1, from + k, r);
         }
     }
+}
+
+/// `x` with its peaks held down as far as `by` says (0: as it is), and about as
+/// loud for it.
+fn press(x: f32, by: f32) -> f32 {
+    if by <= 0.0 {
+        return x;
+    }
+    let ceiling = 0.3 * (-3.5 * by).exp2();
+    let held = ceiling * (x / ceiling).tanh() * (1.6 * by).exp2();
+    x + (4.0 * by).min(1.0) * (held - x)
 }
 
 /// A held voice's note values at frame `at`, taken: its bend, gain and
@@ -1117,6 +1482,7 @@ impl Node for Parts {
             *r = None;
         }
         (self.levels, self.tunes) = ([1.0; 6], [1.0; 6]);
+        (self.dials, self.pressed) = (Dials::OWN, 0.0);
     }
 
     fn run(&mut self, cx: &mut Run<'_>) -> Activity {
@@ -1130,6 +1496,11 @@ impl Node for Parts {
             });
             let into = (&mut self.levels[..], &mut self.tunes[..]);
             super::trims::groups((&db, &st), into, super::trims::ratio);
+        } else {
+            // (A struck synth's: from its next note.)
+            self.dials = Dials(std::array::from_fn(|k| {
+                cx.value(Port::<Modelled, Ratio>::new(3 + k as u16)).at(0)
+            }));
         }
         let n = cx.frames();
         let events = cx.events();

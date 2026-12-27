@@ -60,6 +60,7 @@ pub const SOUNDS: super::sounds::Sounds = &[(
                     ("fifth", 0.9, 1.0),
                     ("eight", 1.0, 1.0),
                     ("ping", 0.8, 1.3),
+                    ("trim", 0.4, 0.4),
                 ],
             ),
             (
@@ -71,6 +72,7 @@ pub const SOUNDS: super::sounds::Sounds = &[(
                     ("chorus", 0.5, 0.9),
                     ("distance", 0.4, 0.8),
                     ("ping", 0.0, 0.0),
+                    ("trim", 2.6, 2.6),
                 ],
             ),
             (
@@ -81,6 +83,7 @@ pub const SOUNDS: super::sounds::Sounds = &[(
                     ("eight", 0.8, 0.9),
                     ("one", 0.8, 1.0),
                     ("ping", 0.0, 0.3),
+                    ("trim", 0.6, 0.6),
                 ],
             ),
             (
@@ -92,6 +95,7 @@ pub const SOUNDS: super::sounds::Sounds = &[(
                     ("twelfth", 0.8, 1.0),
                     ("tierce", 0.5, 0.7),
                     ("quint", 0.3, 0.5),
+                    ("trim", 2.0, 2.0),
                 ],
             ),
             (
@@ -105,6 +109,7 @@ pub const SOUNDS: super::sounds::Sounds = &[(
                     ("two", 0.5, 0.8),
                     ("one", 0.6, 0.9),
                     ("spin", 0.8, 1.0),
+                    ("trim", -0.3, -0.3),
                 ],
             ),
             (
@@ -116,6 +121,7 @@ pub const SOUNDS: super::sounds::Sounds = &[(
                     ("four", 0.3, 0.6),
                     ("drive", 12.0, 18.0),
                     ("spin", 0.7, 1.0),
+                    ("trim", -1.1, -1.1),
                 ],
             ),
             (
@@ -128,6 +134,7 @@ pub const SOUNDS: super::sounds::Sounds = &[(
                     ("two", 0.8, 1.0),
                     ("ping", 0.0, 0.2),
                     ("distance", 0.2, 0.7),
+                    ("trim", 1.9, 1.9),
                 ],
             ),
             (
@@ -140,6 +147,7 @@ pub const SOUNDS: super::sounds::Sounds = &[(
                     ("fifth", 0.4, 0.6),
                     ("eight", 1.0, 1.0),
                     ("four", 0.9, 1.0),
+                    ("trim", 2.0, 2.0),
                 ],
             ),
         ]),
@@ -174,6 +182,7 @@ crate::song::kind!(Tonewheels {
         DRIVE: Db = Block(0.0, 36.0, 0.0) [Drive] as "drive",
         KNOCK: Ratio = Block(0.0, 4.0, 1.0) [Timbre] as "knock",
         AGE: Ratio = Block(-1.0, 1.0, 0.0) [Timbre] as "age",
+        TRIM: Db = Block(-60.0, 12.0, 0.0) [Gain] as "trim",
     },
     shape: |_| Shape {
         audio_out: 2,
@@ -237,6 +246,11 @@ fn drawn(cx: &Run<'_>) -> Drawbars {
 
 impl Instrument for dsp::Tonewheels {
     type Hit = Tone;
+
+    /// (After its amplifier, which a note's own level drives.)
+    fn trim(&self, cx: &Run<'_>) -> f32 {
+        super::gain(cx.value(Tonewheels::TRIM).at(0))
+    }
 
     fn most(&self) -> usize {
         KEYS

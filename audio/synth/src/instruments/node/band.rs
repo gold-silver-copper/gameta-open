@@ -213,72 +213,356 @@ impl Band {
 }
 
 /// What is drawn of a row here that is hired ([`super::sounds`]).
-pub const SOUNDS: super::sounds::Sounds = &[(
-    "supersaw pad",
-    &[
-        Draw::Of(&[
-            ("its own", &[("bright", -0.10, 0.20), ("body", -0.20, 0.30)]),
+pub const SOUNDS: super::sounds::Sounds = &[
+    (
+        "supersaw pad",
+        &[
+            Draw::Of(&[
+                ("its own", &[("bright", -0.10, 0.20), ("body", -0.20, 0.30)]),
+                (
+                    "hollow",
+                    &[
+                        ("wave", 2.0, 2.0),
+                        ("bright", -0.7, -0.2),
+                        ("body", 0.0, 0.3),
+                    ],
+                ),
+                (
+                    "glass",
+                    &[
+                        ("wave", 1.0, 1.0),
+                        ("octave", 0.6, 1.0),
+                        ("bright", -0.1, 0.3),
+                    ],
+                ),
+                (
+                    "reeds",
+                    &[
+                        ("wave", 3.00, 3.00),
+                        ("bright", -0.50, -0.10),
+                        ("body", -0.90, -0.50),
+                    ],
+                ),
+                (
+                    "singing on ah",
+                    &[
+                        ("sung", 0.7, 1.0),
+                        ("bright", -0.3, 0.1),
+                        ("body", -0.4, 0.0),
+                    ],
+                ),
+                ("humming", &[("sung", -1.0, -0.7), ("bright", -0.9, -0.5)]),
+                (
+                    "wind in it",
+                    &[("wind", 0.80, 1.00), ("bright", 0.00, 0.40)],
+                ),
+                (
+                    "opening and shutting",
+                    &[
+                        ("sway", 0.60, 1.00),
+                        ("bite", 0.60, 0.90),
+                        ("bright", -0.90, -0.60),
+                    ],
+                ),
+                (
+                    "deep and dark",
+                    &[("bright", -1.0, -0.8), ("body", 0.30, 0.70)],
+                ),
+                (
+                    "high strings",
+                    &[
+                        ("octave", 0.6, 1.0),
+                        ("body", -1.0, -0.6),
+                        ("bright", -0.3, 0.1),
+                    ],
+                ),
+            ]),
+            Draw::Word("spread", 0.6, 1.4),
+        ],
+    ),
+    (
+        "reese bass",
+        &[Draw::Of(&[
+            (
+                "its own",
+                &[("bright", -0.50, -0.10), ("spread", 0.80, 1.30)],
+            ),
             (
                 "hollow",
                 &[
-                    ("wave", 2.0, 2.0),
-                    ("bright", -0.7, -0.2),
-                    ("body", 0.0, 0.3),
+                    ("core", 2.00, 2.00),
+                    ("bright", -0.70, -0.30),
+                    ("spread", 0.40, 0.80),
                 ],
             ),
             (
+                "a pair of sines",
+                &[
+                    ("core", 3.00, 3.00),
+                    ("spread", 1.00, 2.00),
+                    ("drive", 3.00, 8.00),
+                ],
+            ),
+            (
+                "standing still",
+                &[
+                    ("sway", -1.00, -0.80),
+                    ("bright", -1.00, -0.70),
+                    ("bite", -0.50, 0.00),
+                ],
+            ),
+            (
+                "opening and shutting",
+                &[
+                    ("sway", 0.70, 1.00),
+                    ("bite", 0.80, 1.00),
+                    ("bright", -0.10, 0.20),
+                ],
+            ),
+            (
+                "torn low",
+                &[
+                    ("drive", 9.00, 15.00),
+                    ("bright", -1.00, -0.80),
+                    ("under", 0.60, 1.00),
+                ],
+            ),
+            (
+                "without its floor",
+                &[
+                    ("under", 0.00, 0.15),
+                    ("bright", -0.20, 0.10),
+                    ("spread", 1.50, 2.20),
+                ],
+            ),
+            (
+                "all floor",
+                &[
+                    ("under", 2.00, 2.80),
+                    ("bright", -1.00, -0.70),
+                    ("spread", 0.50, 1.00),
+                ],
+            ),
+        ])],
+    ),
+    (
+        "picked bass",
+        &[Draw::Of(&[
+            ("its own", &[("bright", -0.20, 0.20)]),
+            (
+                "clean fingers",
+                &[("drive", -12.00, -8.00), ("bright", -0.50, -0.10)],
+            ),
+            (
+                "growling",
+                &[("drive", 8.00, 14.00), ("bright", 0.30, 0.60)],
+            ),
+            (
+                "under a blanket",
+                &[("bright", -1.00, -0.80), ("drive", -3.00, 2.00)],
+            ),
+            (
+                "thin and wiry",
+                &[
+                    ("under", 0.20, 0.40),
+                    ("bright", 0.20, 0.50),
+                    ("drive", 0.00, 4.00),
+                ],
+            ),
+            (
+                "heavy",
+                &[
+                    ("under", 1.60, 2.20),
+                    ("drive", -6.00, -2.00),
+                    ("bright", -0.80, -0.50),
+                ],
+            ),
+        ])],
+    ),
+    (
+        "square lead",
+        &[Draw::Of(&[
+            (
+                "its own",
+                &[("bright", -0.50, -0.10), ("vibrato", 0.70, 1.20)],
+            ),
+            (
+                "of saws",
+                &[
+                    ("core", 1.00, 1.00),
+                    ("bright", -0.80, -0.40),
+                    ("under", 0.00, 0.20),
+                ],
+            ),
+            (
+                "a whistled one",
+                &[
+                    ("core", 3.00, 3.00),
+                    ("under", 0.00, 0.30),
+                    ("vibrato", 0.80, 1.60),
+                ],
+            ),
+            (
+                "nasal",
+                &[
+                    ("bite", 0.60, 1.00),
+                    ("bright", -1.00, -0.80),
+                    ("under", 0.30, 0.80),
+                ],
+            ),
+            (
+                "still and dark",
+                &[
+                    ("vibrato", 0.00, 0.20),
+                    ("bright", -1.00, -0.85),
+                    ("under", 1.20, 1.80),
+                ],
+            ),
+            (
+                "with its octave under",
+                &[("under", 2.20, 3.00), ("bright", -0.60, -0.30)],
+            ),
+            (
+                "alone, open",
+                &[
+                    ("under", 0.00, 0.10),
+                    ("bright", 0.00, 0.20),
+                    ("vibrato", 1.20, 1.80),
+                ],
+            ),
+        ])],
+    ),
+    (
+        "saw lead",
+        &[Draw::Of(&[
+            (
+                "its own",
+                &[("bright", -0.50, -0.10), ("vibrato", 0.70, 1.20)],
+            ),
+            (
+                "hollow",
+                &[
+                    ("core", 2.00, 2.00),
+                    ("bright", -0.70, -0.30),
+                    ("under", 0.40, 1.00),
+                ],
+            ),
+            (
+                "a whistled one",
+                &[
+                    ("core", 3.00, 3.00),
+                    ("under", 0.00, 0.30),
+                    ("vibrato", 0.80, 1.60),
+                ],
+            ),
+            (
+                "nasal",
+                &[
+                    ("bite", 0.60, 1.00),
+                    ("bright", -1.00, -0.80),
+                    ("under", 0.30, 0.80),
+                ],
+            ),
+            (
+                "still and dark",
+                &[
+                    ("vibrato", 0.00, 0.20),
+                    ("bright", -1.00, -0.85),
+                    ("under", 1.20, 1.80),
+                ],
+            ),
+            (
+                "with its octave under",
+                &[("under", 2.20, 3.00), ("bright", -0.60, -0.30)],
+            ),
+            (
+                "alone, open",
+                &[
+                    ("under", 0.00, 0.10),
+                    ("bright", 0.00, 0.20),
+                    ("vibrato", 1.20, 1.80),
+                ],
+            ),
+        ])],
+    ),
+    (
+        "saw pluck",
+        &[Draw::Of(&[
+            ("its own", &[("bright", -0.40, 0.00), ("ring", 0.80, 1.20)]),
+            (
+                "hollow",
+                &[
+                    ("core", 2.00, 2.00),
+                    ("bright", -0.60, -0.20),
+                    ("ring", 0.80, 1.40),
+                ],
+            ),
+            ("a drop", &[("core", 3.00, 3.00), ("ring", 0.70, 1.20)]),
+            (
+                "ringing on",
+                &[("ring", 2.20, 3.50), ("bright", -0.80, -0.50)],
+            ),
+            ("a tick", &[("ring", 0.25, 0.40), ("bright", -0.20, 0.20)]),
+            ("nasal", &[("bite", 0.60, 1.00), ("bright", -1.00, -0.70)]),
+            (
+                "under cloth",
+                &[
+                    ("bright", -1.00, -0.85),
+                    ("bite", -1.00, -0.60),
+                    ("ring", 1.20, 1.80),
+                ],
+            ),
+        ])],
+    ),
+    (
+        "supersaw lead",
+        &[Draw::Of(&[
+            ("its own", &[("bright", -0.60, -0.20)]),
+            ("hollow", &[("wave", 2.00, 2.00), ("bright", -0.90, -0.50)]),
+            (
                 "glass",
                 &[
-                    ("wave", 1.0, 1.0),
-                    ("octave", 0.6, 1.0),
-                    ("bright", -0.1, 0.3),
+                    ("wave", 1.00, 1.00),
+                    ("octave", 0.50, 0.90),
+                    ("bright", -0.40, 0.00),
                 ],
             ),
             (
                 "reeds",
                 &[
                     ("wave", 3.00, 3.00),
-                    ("bright", -0.50, -0.10),
-                    ("body", -0.90, -0.50),
+                    ("bright", -0.30, 0.00),
+                    ("body", -0.80, -0.40),
                 ],
             ),
             (
                 "singing on ah",
                 &[
-                    ("sung", 0.7, 1.0),
-                    ("bright", -0.3, 0.1),
-                    ("body", -0.4, 0.0),
+                    ("sung", 0.40, 0.60),
+                    ("bright", -0.80, -0.40),
+                    ("body", -0.40, 0.00),
                 ],
             ),
-            ("humming", &[("sung", -1.0, -0.7), ("bright", -0.9, -0.5)]),
             (
-                "wind in it",
-                &[("wind", 0.80, 1.00), ("bright", 0.00, 0.40)],
-            ),
-            (
-                "opening and shutting",
+                "nearly one",
                 &[
-                    ("sway", 0.60, 1.00),
-                    ("bite", 0.60, 0.90),
-                    ("bright", -0.90, -0.60),
+                    ("spread", 0.10, 0.30),
+                    ("bright", -1.00, -0.70),
+                    ("bite", 0.20, 0.50),
                 ],
             ),
+            ("far off", &[("bright", -1.00, -0.90), ("body", 0.40, 0.90)]),
             (
-                "deep and dark",
-                &[("bright", -1.0, -0.8), ("body", 0.4, 0.9)],
-            ),
-            (
-                "high strings",
+                "an octave up",
                 &[
-                    ("octave", 0.6, 1.0),
-                    ("body", -1.0, -0.6),
-                    ("bright", -0.3, 0.1),
+                    ("octave", 0.70, 1.00),
+                    ("body", -1.00, -0.60),
+                    ("bright", -0.70, -0.30),
                 ],
             ),
-        ]),
-        Draw::Word("spread", 0.6, 1.4),
-    ],
-)];
+        ])],
+    ),
+];
 
 crate::song::kind!(Band {
     hit: Tone,
@@ -286,6 +570,18 @@ crate::song::kind!(Band {
         PITCH: Semitones = Held(-24.0, 24.0, 0.0) [Pitch],
         GAIN: Db = Held(-60.0, 12.0, 0.0) [Gain],
         TIMBRE: Ratio = Held(-1.0, 1.0, 0.0) [Timbre],
+        CORE: Ratio = Block(0.0, 3.0, 0.0) [Timbre]
+            as "core": "what it is made of: 0 its own, 1 saws, 2 hollow squares, 3 sines",
+        OPEN: Ratio = Block(-1.0, 1.0, 0.0) [Timbre] as "bright",
+        BITE: Ratio = Block(-1.0, 1.0, 0.0) [Timbre] as "bite",
+        SPREAD: Ratio = Block(0.0, 4.0, 1.0) [Timbre] as "spread",
+        SWAY: Ratio = Block(-1.0, 1.0, 0.0) [Timbre]
+            as "sway": "how far it opens and shuts by itself: -1 not at all, 0 its own, 1 wide",
+        VIBRATO: Ratio = Block(0.0, 4.0, 1.0) [Vibrato] as "vibrato",
+        UNDER: Ratio = Block(0.0, 3.0, 1.0) [Timbre]
+            as "under": "how loud what sounds under it is, times its own: 0 nothing",
+        DRIVE: Db = Block(-12.0, 18.0, 0.0) [Drive] as "drive",
+        RING: Ratio = Block(0.25, 4.0, 1.0) [Decay] as "ring",
     },
     shape: |b| Shape {
         audio_out: 2,
@@ -434,6 +730,20 @@ impl Family for Band {
         self.preset.player(self.seed, rate, index)
     }
 
+    /// (A bass, a lead and a pluck are made of different things.)
+    fn turns(&self, word: &str) -> bool {
+        let has: &[&str] = match self.preset.sound {
+            BandSound::Bass(BassKind::Reese) => {
+                &["core", "bright", "bite", "spread", "sway", "under", "drive"]
+            }
+            BandSound::Bass(BassKind::Picked) => &["bright", "under", "drive"],
+            BandSound::Lead(_) => &["core", "bright", "bite", "vibrato", "under"],
+            BandSound::Pluck => &["core", "bright", "bite", "ring"],
+            BandSound::Supersaw(_) => &[],
+        };
+        word.is_empty() || has.contains(&word)
+    }
+
     fn legato(&self, hit: &Tone) -> bool {
         hit.legato && self.preset.sound.slides()
     }
@@ -459,6 +769,7 @@ pub struct Pluck {
     push: f32,
     /// Let go: how far its 25 ms fade has gone (1: not let go).
     fade: f32,
+    turned: storm::Turned,
 }
 
 impl Pluck {
@@ -473,17 +784,22 @@ impl Pluck {
             hz: 220.0,
             push: 1.0,
             fade: 1.0,
+            turned: storm::Turned::OWN,
         }
     }
 
     fn run(&mut self) -> f32 {
         let t = self.age as f32 / self.rate;
         self.age = self.age.saturating_add(1);
-        let cut = 900.0 + 7_500.0 * self.vel * (-t * 4.5).exp();
-        self.filter.set(&[cut, 1.8]);
+        let by = self.turned;
+        let cut = (900.0 + 7_500.0 * self.vel * (-t * 4.5 / by.ring).exp()) * by.open;
+        self.filter.set(&[cut.min(0.4 * self.rate), 1.8 * by.sharp]);
         let y = self.filter.outputs(self.osc.next(self.hz * self.push)).low;
         // (Long held, it is gone, not next to nothing.)
-        let y = y * dsp::rest::fallen((-t * 4.0).exp(), 1.0) * self.vel * 1.05 * self.fade;
+        let y =
+            y * dsp::rest::fallen((-t * 4.0 / by.ring).exp(), 1.0) * self.vel * 1.05 * self.fade;
+        // (Longer is louder: taken back, as its wave is.)
+        let y = y * by.ring.powf(-0.35) * by.sharp.powf(-0.25) * by.even(Wave::Saw);
         if self.fade < 1.0 {
             self.fade = (self.fade - 1.0 / (0.025 * self.rate)).max(0.0);
         }
@@ -570,6 +886,7 @@ impl Player for BandPlayer {
             Voice::Pluck(p) => {
                 (p.age, p.vel, p.hz, p.push, p.fade) = (0, vel, hz, 1.0, 1.0);
                 p.filter = Svf::new(p.rate, 5_500.0, 1.8);
+                p.osc.wave = p.turned.wave(Wave::Saw);
             }
         }
     }
@@ -614,6 +931,31 @@ impl Player for BandPlayer {
     }
 
     fn set(&mut self, settings: &[f32]) {
+        if !matches!(self.voice, Voice::Supersaw(_)) {
+            let mut said = [0.0, 0.0, 0.0, 1.0, 0.0, 1.0, 1.0, 0.0, 1.0];
+            for (s, x) in said.iter_mut().zip(settings) {
+                *s = if x.is_finite() { *x } else { *s };
+            }
+            let [core, open, bite, spread, sway, vibrato, under, drive, ring] = said;
+            let to = storm::Turned {
+                core: core.round() as u8,
+                open: (1.5 * open).exp2(),
+                sharp: (1.5 * bite).exp2(),
+                spread,
+                sway: 1.0 + if sway < 0.0 { sway } else { 0.55 * sway },
+                vibrato,
+                under,
+                drive: super::gain(drive),
+                ring,
+            };
+            match &mut self.voice {
+                Voice::Bass(b) => b.turned = to,
+                Voice::Lead(m) => m.turned = to,
+                Voice::Pluck(p) => p.turned = to,
+                Voice::Supersaw(_) => {}
+            }
+            return;
+        }
         let spread = settings.first().copied().unwrap_or(1.0);
         self.spread = if spread.is_finite() {
             spread.clamp(0.0, 4.0)
