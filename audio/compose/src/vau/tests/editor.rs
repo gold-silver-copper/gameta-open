@@ -89,7 +89,7 @@ fn shelf(name: &str) -> Option<String> {
     match name {
         "craft" => Some(CRAFT.to_owned()),
         "editor" => Some(page_control),
-        _ => None,
+        _ => crate::vau::books::shelf(name),
     }
 }
 
