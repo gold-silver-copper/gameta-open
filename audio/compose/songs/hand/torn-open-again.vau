@@ -1,0 +1,38 @@
+; torn-open again, in the words that came of it: a guitar that has no rhythm of
+; its own. It strikes with the kick; it lifts its palm where the tune rests, and
+; rings; every four bars a rule tears it further and shakes the feet. In the last
+; drop it is the guitar of the first again.
+(use "forms")
+(phrase theme (seq (tune (5 3/2) (4 1/2) (3 1) (- 1)) (tune (6 1) (5 1) (- 2))
+                   (tune (5 3/2) (4 1/2) (3 1) (- 1)) (tune (2 1) (0 1/2) (1 3/2) (- 1))))
+(phrase answer (seq (tune (- 3) (8 1)) (tune (- 2) (7 1) (5 1)) (tune (- 3) (8 1)) (tune (- 3) (5 1))))
+(phrase way (chords (1 2) (6 1) (2 1)))
+(phrase feet (join "X--X" "--X-" "----" "X-X-"))
+(phrase beat (grid (kick feet) (snare "--------X-------") (hats "x---x---x---x-x-") (china "X---------------|----------------")))
+(phrase torn (thall (palm (while lead 0.95 0)) (feedback (while lead 0 0.5)) (drive (shape -4 -4 -2 0)) (pick-place (shape 0.3 0 0.3 -0.4))))
+; What a sound says of a knob, as it is written; and each of two written further.
+(op says-of (word m) here (nth (nth m (sound-says word m 1)) 1))
+(op further (m) here (set palm '(* 3/5 ,(says-of 'palm m)) (set drive '(+ 2 ,(says-of 'drive m)) m)))
+(phrase with-the-kick (pulse (struck kick (their drums)) (roots (low (low (loop way))))))
+(phrase drop
+  (section 16 full 0.86 (over (loop way)) (drums (loop beat)) (guitars with-the-kick) (sub (low with-the-kick)) (lead (loop (low (free theme))))
+    (every 4 (rewrite torn further) (rewrite feet turned-round))))
+(phrase air
+  (section 8 still 0.3 (over (loop way)) (lead (loop (low (free theme)))) (held (loop (low way)))))
+(phrase edge
+  (section 4 rise 0.55 (over (loop way)) (drums (build 4 (loop beat))) (lead (loop (low (free theme)))) (guitars (build 4 with-the-kick)) (out 1 drums guitars)))
+(song torn-open-again
+  (bpm 140) (key e phrygian) (seed 90210) (hall 2.2 1) (press 3 0.3) (tether 0.6 0.15) (world (varied 0.4) (loose 0.25) (moving 0.4))
+  (players (drums metal-kit (level 7) (feet 2) (room -14)) (guitars torn (level 5) (room -20)) (sub long-808 (level 4))
+    (lead cello (level 6) (room -7) (echo -15)) (upper lead-guitar (level 2) (pan 0.15) (room -8)) (held dark-pads (level -2) (room -5)))
+  air
+  (rewrite theme (in-bar 4 inverted)) edge (rewrite theme as-written) drop
+  (rewrite air shorter) air
+  ; Torn from where it was left; the tune answered, and breathing elsewhere.
+  (rewrite theme (in-bar 2 inverted)) (rewrite torn (set palm '(while lead 0.7 0)) (set feedback '(while lead 0.1 0.8)))
+  (rewrite drop (hotter 0.05) (joined-by (upper (loop (free answer))))) drop
+  (rewrite air longer (left-by held)) air
+  ; The first sound again, and this time nothing tears it: only the answer turns over.
+  (rewrite theme as-written) (rewrite feet as-written) (rewrite torn as-written)
+  (rewrite drop the-finale (left-by every) (joined-by (every 8 (rewrite answer mirrored)))) drop
+  (rewrite way homeward) (rewrite air (as-a close) let-go) air)
