@@ -393,7 +393,7 @@ fn look_at_stumble() {
     let mut view = View::new(Selection::Any, page.clone());
     let mut terminal = Terminal::new(TestBackend::new(106, 36)).unwrap();
     terminal.draw(|f| view.draw(f)).unwrap();
-    let text = |row: &Row| -> String {
+    let text = |view: &View, row: &Row| -> String {
         match *row {
             Row::Line(l) => {
                 let line = page
@@ -404,7 +404,7 @@ fn look_at_stumble() {
             }
             Row::Phrase(p, v) => {
                 let of = page.phrases.get(p as usize);
-                let ver = view_ver(&view, p);
+                let ver = view_ver(view, p);
                 let row = of
                     .and_then(|p| p.versions.get(ver))
                     .and_then(|x| x.rows.get(v as usize));
@@ -443,10 +443,10 @@ fn look_at_stumble() {
     }
     let _ = &mut shown;
     for (k, r) in view.pinned().iter().enumerate() {
-        said.push(format!("PINNED|{k}|{}", text(r)));
+        said.push(format!("PINNED|{k}|{}", text(&view, r)));
     }
     for (k, r) in view.rows().iter().enumerate() {
-        said.push(format!("ROW|{k}|{}", text(r)));
+        said.push(format!("ROW|{k}|{}", text(&view, r)));
     }
     for (p, of) in page.phrases.iter().enumerate() {
         let head = of
