@@ -2962,3 +2962,24 @@ fn contact_sheet_composes_tiles_under_size_budget() {
     let (w, h, rgba) = crate::decode_png(&sheet_png).unwrap();
     assert!(w > 0 && h > 0 && rgba.len() == w as usize * h as usize * 4);
 }
+
+#[test]
+fn scratch_who_is_led() {
+    let p = piece("trap");
+    let page = Page::of(Tune { genre: "trap", number: 1 }, &p);
+    let text = |l: &crate::page::Lit| -> String { page.lines.get(l.start.line as usize).map(|x| x.chars.iter().skip(l.start.col as usize).take(70).collect()).unwrap_or_default() };
+    let on_page: Vec<_> = p.lit.iter().filter(|l| l.version.is_none()).collect();
+    println!("LED lits {} on page {} style {}", page.lits.len(), on_page.len(), p.page.split("(style ").nth(1).unwrap().split(')').next().unwrap());
+    for l in &page.lits {
+        let seam = text(l).starts_with("(seam ");
+        let twin: Vec<String> = page.lits.iter().filter(|o| text(o).starts_with("(seam ") && (o.from, o.to, o.ink) == (l.from, l.to, l.ink)).map(|o| text(o)).collect();
+        if l.ink.is_some() && !seam && !twin.is_empty() { println!("LED {}:{} {:.3}-{:.3} ink {:?} `{}` as {:?}", l.start.line + 1, l.start.col + 1, l.from, l.to, l.ink, text(l), twin); }
+    }
+    // Which on the page are not among the lights at all, by place and time.
+    for l in &on_page {
+        let there = page.lits.iter().filter(|o| o.start.line + 1 == l.line && (o.from - l.from).abs() < 1e-6).count();
+        if there == 0 { println!("LED missing {}:{} {:.3}-{:.3} {:?}", l.line, l.col, l.from, l.to, l.who); }
+    }
+    let song = p.page.find("\n(song ").unwrap(); println!("LEDPAGE {}", p.page[song..].replace('\n', "\nLEDPAGE "));
+    panic!("shown");
+}
