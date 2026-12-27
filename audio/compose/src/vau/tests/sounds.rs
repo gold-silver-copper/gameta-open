@@ -642,3 +642,58 @@ fn a_level_that_moves_is_heard_in_the_scenes() {
     );
     assert!(down < even - 2.0, "{even:.1} {down:.1}");
 }
+
+/// What a player's level is worth to a scene is the mean of it over each note, not
+/// where it happens to be in the middle.
+#[test]
+fn a_held_note_under_four_kicks_is_a_little_quieter() {
+    let page = "(song t (bpm 120) (key d minor) (players (held dark-pads (level (hit-by kick 0 -9))) (drums tr808))
+        (section 1 full (held (hold 1)) (drums (grid (kick \"X---X---X---X---\")))))";
+    let s = song("t", page, shelf).unwrap();
+    let bar = (Q::ZERO, Q::BAR);
+    let by = super::super::strip::level(&s.players[0].strip_goes, bar);
+    assert!((by + 1.48).abs() < 0.05, "{by:.2} dB");
+}
+
+/// Until a sound says how much of it the room hears, the room hears what its notes
+/// ask for: what is far away stays far.
+#[test]
+fn a_room_said_later_takes_none_away_before() {
+    let scene = "(section 2 full (growl (far (tune (d2 8)))) (drums (grid (kick \"X---\"))) (lead (rest 8)))";
+    let room = |lines: &str| {
+        let s = stripped("", "(drive 1)", lines).unwrap();
+        s.rides.iter().find(|r| r.0 == Bus::Room).unwrap().1.clone()
+    };
+    let (never, later) = (
+        room(&format!("{scene} {scene}")),
+        room(&format!("{scene} (rewrite yoi (set room -5)) {scene}")),
+    );
+    let first = |l: &Line| l.points().iter().find(|p| p.0 >= Q::ZERO).unwrap().1;
+    assert!(
+        (first(&never) - first(&later)).abs() < 0.01,
+        "{never:?} {later:?}"
+    );
+    assert!(first(&never) > -20.0, "{never:?}");
+    let last = |l: &Line| l.points().last().unwrap().1;
+    assert!(last(&later) > last(&never) + 5.0, "{never:?} {later:?}");
+}
+
+/// However many ask for more, a strip gives what it has; and a strip nobody hears
+/// is not moved in silence.
+#[test]
+fn a_strip_ends_somewhere_and_says_whose_it_is() {
+    let loud =
+        "(section 1 full (growl (tune (d2 4))) (drums (grid (kick \"X---\"))) (lead (rest 4)))";
+    let gain = *stripped("(level (ramp 1 0 24))", "(level 20)", loud)
+        .unwrap()
+        .gain
+        .unwrap();
+    assert!(gain.points().iter().all(|p| p.1 <= 24.0), "{gain:?}");
+    let page = "(phrase print (reel 120 0.2 (lead (tune (1 4)))))
+        (song t (bpm 120) (key d minor) (players (lead cello (level (ramp 1 0 -9))) (v tape-deck))
+          (section 1 full (v print)))";
+    let said = piece_of("test", 0, page.to_owned())
+        .map(|_| ())
+        .unwrap_err();
+    assert!(said.contains("only heard from tape"), "{said}");
+}

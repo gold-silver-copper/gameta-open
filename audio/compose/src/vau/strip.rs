@@ -42,8 +42,10 @@ pub fn moved(ev: &mut Eval, p: &Player, each: &[(Q, Settings)], music: &Music) -
             continue;
         }
         let own = match word {
-            "room" => p.channel.room.map(f64::from),
-            "echo" => p.channel.echo.map(f64::from),
+            // (Nobody's word: what the strip has then, which their notes may ask
+            // for. No number says so: see [`over`].)
+            "room" => Some(p.channel.room.map_or(f64::NAN, f64::from)),
+            "echo" => Some(p.channel.echo.map_or(f64::NAN, f64::from)),
             "cut" => p.cut.map(f64::from),
             _ => None,
         };
@@ -149,7 +151,22 @@ pub fn over(part: &mut Part, ways: &Moving) -> Result<(), Refused> {
         return Ok(());
     };
     for (word, pieces) in ways {
-        let way = line(pieces, matches!(*word, "cut" | "top"))?;
+        let held = match *word {
+            "room" => strip.track.room,
+            "echo" => strip.track.echo,
+            _ => None,
+        };
+        // (With no send of their own they are not in the room, until somebody says.)
+        let none = f64::from(held.unwrap_or(-60.0));
+        let said = |x: f64| if x.is_nan() { none } else { x };
+        let pieces: Vec<Piece> = (pieces.iter())
+            .map(|p| Piece {
+                from: said(p.from),
+                to: said(p.to),
+                ..*p
+            })
+            .collect();
+        let way = line(&pieces, matches!(*word, "cut" | "top"))?;
         let bus = match *word {
             "level" => {
                 strip.gain = together(&way, &strip.gain.take().unwrap_or_default())?;
@@ -186,11 +203,31 @@ pub fn over(part: &mut Part, ways: &Moving) -> Result<(), Refused> {
     Ok(())
 }
 
-/// How many dB louder than by itself a player is just then.
-pub fn level(ways: &Moving, t: Q) -> f64 {
+/// How many dB louder than by itself a player is from then to then, in the mean of
+/// what is heard: a note held under a kick is as quiet as the kick makes it for as
+/// long as it does.
+pub fn level(ways: &Moving, (from, to): (Q, Q)) -> f64 {
     let Some((_, pieces)) = ways.iter().find(|w| w.0 == "level") else {
         return 0.0;
     };
-    let k = pieces.partition_point(|p| p.end <= t);
-    pieces.get(k).map_or(0.0, |p| p.value(t))
+    let power = |db: f64| 10f64.powf(db / 10.0);
+    let (mut all, mut long) = (0.0, 0.0);
+    let first = pieces.partition_point(|p| p.end <= from);
+    for p in pieces.iter().skip(first).take_while(|p| p.at < to) {
+        let (at, end) = (p.at.max(from), p.end.min(to));
+        let (a, b) = (power(p.value(at)), power(p.value(end)));
+        // (Straight in dB: in power its mean is between the two by their logarithm.)
+        let mean = if (a / b - 1.0).abs() < 1e-6 {
+            a
+        } else {
+            (a - b) / (a / b).ln()
+        };
+        let len = end.to_f64() - at.to_f64();
+        (all, long) = (all + mean * len, long + len);
+    }
+    if long > 0.0 {
+        10.0 * (all / long).log10()
+    } else {
+        0.0
+    }
 }

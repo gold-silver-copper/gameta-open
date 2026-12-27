@@ -1144,6 +1144,12 @@ pub(super) fn scored(
         }
         own.sort_by_key(|e| e.at);
         if own.is_empty() {
+            if !p.strip_goes.is_empty() && taped_by(&song.music, &p.name) {
+                return Err(Refused(format!(
+                    "{}: {} is only heard from tape, and nothing on their own strip: say it of who plays the tape",
+                    p.at, p.name
+                )));
+            }
             said.push(format!("{}: {} never plays", p.at, p.name));
             continue;
         }
@@ -1493,8 +1499,8 @@ fn as_played(song: &Song, plan: &Plan) -> Vec<f32> {
         ) else {
             continue;
         };
-        let half = e.at.plus(e.len.over(Q::bars(2)).unwrap_or(Q::ZERO));
-        let said = said + super::strip::level(&pl.strip_goes, half.unwrap_or(e.at));
+        let while_ = (e.at, e.at.plus(e.len).unwrap_or(e.at));
+        let said = said + super::strip::level(&pl.strip_goes, while_);
         let dur = e.len.to_f64() * bar_sec;
         let vel_db = |v: f32| 20.0 * f64::from(v).max(1e-3).log10();
 
@@ -2105,7 +2111,8 @@ fn let_down(
 
 /// Two simultaneous fader moves, in dB.
 pub(super) fn together(ride: &Curve, was: &Curve) -> Result<Option<Box<Curve>>, Refused> {
-    Ok(Some(Box::new(both(ride, was, |a, b| a + b)?)))
+    let sum = |a: f32, b: f32| (a + b).clamp(-96.0, 24.0);
+    Ok(Some(Box::new(both(ride, was, sum)?)))
 }
 
 /// Two lines at once, `how` one and the other come to (nothing said is 0).
@@ -3345,6 +3352,15 @@ fn taped(
         ));
     }
     Ok(out)
+}
+
+/// Whether a player is on a tape that is read here, or on one that is on that.
+fn taped_by(music: &Music, who: &str) -> bool {
+    let on = |m: &Music| m.events.iter().any(|e| e.part.as_deref() == Some(who));
+    music.events.iter().any(|e| match &e.what {
+        What::Read(r) => on(&r.reel.music) || taped_by(&r.reel.music, who),
+        _ => false,
+    })
 }
 
 /// The reads of each reel, in the order the reels are first heard.
