@@ -121,6 +121,9 @@ impl Hand {
     };
 }
 
+/// Bench only: strings left out (a bit each).
+pub static IDLE: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(0);
+
 /// The cello, or another of its family ([`Size`]).
 #[derive(Clone, Debug)]
 pub struct Cello {
@@ -280,7 +283,9 @@ impl Cello {
         let spring = size.hair_ea * (1.0 / a + 1.0 / (size.hair - a));
         let mut arriving = [0.0f32; STRINGS];
         let played = (hand.stops.iter().zip(&hand.pulls)).zip(&weight).zip(&mut arriving);
-        for (s, (((stops, pull), force), out)) in self.strings.iter_mut().zip(played) {
+        let skip = IDLE.load(std::sync::atomic::Ordering::Relaxed);
+        for (k, (s, (((stops, pull), force), out))) in self.strings.iter_mut().zip(played).enumerate() {
+            if skip >> k & 1 == 1 { continue; }
             if pull.force != 0.0 && pull.force.is_finite() && pull.place.is_finite() {
                 let at = pull.place.clamp(0.0, size.length) / size.length * s.open();
                 s.pull_aside(at, pull.force.clamp(-40.0, 40.0));
@@ -296,8 +301,8 @@ impl Cello {
             *out = s.arrive(stops, hair);
         }
         let (bridge, heard) = self.body.run(arriving);
-        for (s, v) in self.strings.iter_mut().zip(&bridge) {
-            s.depart(*v);
+        for (k, (s, v)) in self.strings.iter_mut().zip(&bridge).enumerate() {
+            if skip >> k & 1 == 0 { s.depart(*v); }
         }
         heard
     }
