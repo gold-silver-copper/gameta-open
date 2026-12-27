@@ -239,14 +239,15 @@
 ; home.
 (op till-home ('line 'at-home) here (step '(seq (take 7 (loop ,line)) (free ,at-home)) here))
 ; An end that is not a fade: the tune or the bass is left without drums, six bars
-; of it, over chords from far off; and then everybody strikes once, at home, and it
-; is a chord that rings, on over the end of the page, struck by somebody who can
-; only fade, `toll`. (Nobody else holds anything: a pad, a horn and a bow swell after
-; the blow, `clean-keys` beat up and down, a bass is cut at the end of the page, and
-; how hard a wobble is struck says how far it opens, and not how loud it is.)
+; of it, over chords from far off; and then everybody strikes once, at home. What
+; rings is a chord struck by somebody who can only fade, `toll`: let go after a bar,
+; it is the hall that carries it out over the end of the page. (Whatever is held to
+; that end is cut there; a pad, a horn and a bow swell after the blow, `clean-keys`
+; beat up and down, and how hard a wobble is struck says how far it opens, and not
+; how loud it is.)
 (op closing-blow ('...lines) here
   '(l (section 8 close ,(nearly 0.7) (over (seq (take 6 (loop way)) (chords (1 2)))) ,@lines
-        (held (far (take 6 (loop (low way))))) (toll (seq (rest 24) (low (chords (1 2)))))
+        (held (far (take 6 (loop (low way))))) (toll (seq (rest 24) (low (chords (1 1))) (rest 4)))
         (drums (seq (rest 24) (grid (kick "X---------------") (crash "X---------------"))))
         (sub (seq (rest 24) (low (low (low (free (tune (1 1 hard) (- 7)))))))))))
 ; (A choice is drawn by how it is written: what is changed in one of the things it

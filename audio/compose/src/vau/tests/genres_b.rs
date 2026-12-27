@@ -1055,9 +1055,9 @@ fn dubstep_breaks_off(s: &Song) -> Option<String> {
         heard
     };
     let late = end.minus(Q::ratio::<1, 8>()).unwrap();
-    // (And it is not over at once: somebody holds a chord there.)
-    if !notes("toll").iter().any(|n| n.0 >= end) {
-        return Some(format!("nothing rings at {end:?}"));
+    // (And it is not over at once: somebody strikes a chord there.)
+    if notes("toll").is_empty() {
+        return Some("nothing rings after the blow".into());
     }
     (DUBSTEP_BASSES.iter().chain(&["sub"])).find_map(|who| {
         let all = notes(who);
@@ -1121,33 +1121,45 @@ fn dubstep_close_alone(text: &str) -> String {
     text.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
-/// How far (dB) a close comes up again after its blow, two bars before its end:
-/// from the least it has been by then, a quarter of a second at a time.
-fn dubstep_swells_after(close: &str) -> f64 {
+/// The fall of a close after its blow, two bars before its end: how loud (dB) each
+/// quarter of a second is, until nobody hears it.
+fn dubstep_fall(close: &str) -> Vec<f64> {
     let s = song("page", close, books::shelf).unwrap_or_else(|e| panic!("{e}\n{close}"));
-    let audio = measure::render(&play::score(&s).unwrap().0, 2.0).unwrap();
+    let audio = measure::render(&play::score(&s).unwrap().0, 3.0).unwrap();
     let rate = crate::pattern::lower::RATE as f32;
     let blow = measure::frame(s.music.len.0.to_f64() - 2.0, f64::from(s.bpm), rate);
-    // (The strokes themselves are over in half a second.)
-    let from = 2 * (blow + rate as usize / 2);
-    let loud = (audio[from..].chunks(2 * (rate as usize / 4))).map(|x| {
+    // (The short strokes are over by then, and the chord is alone.)
+    let from = 2 * (blow + rate as usize * 3 / 4);
+    let loud = audio[from..].chunks(2 * (rate as usize / 4)).map(|x| {
         let power = x.iter().map(|v| f64::from(v * v)).sum::<f64>() / x.len() as f64;
-        10.0 * power.max(1e-7).log10()
+        10.0 * power.max(1e-10).log10()
     });
-    let (mut least, mut most) = (f64::INFINITY, 0.0f64);
-    for l in loud {
-        least = least.min(l);
-        most = most.max(l - least);
-    }
-    most
+    loud.take_while(|l| *l > -65.0).collect()
 }
 
-/// After the last blow a song only falls. (A listener heard a chord go to -42 dB
-/// and come up again by five over a second: a pad held it, and struck it twice.)
+/// What a listener called a fault in a fall: it comes up again, or breaks off. (What
+/// he called a cut was 36 dB and more; a dry hall alone goes down by 13.)
+fn dubstep_fall_is_broken(fall: &[f64]) -> Option<String> {
+    let (mut least, mut up) = (f64::INFINITY, 0.0f64);
+    for l in fall {
+        least = least.min(*l);
+        up = up.max(l - least);
+    }
+    let step = (fall.windows(2)).fold(0.0f64, |s, w| s.max(w[0] - w[1]));
+    let said: Vec<String> = fall.iter().map(|l| format!("{l:.0}")).collect();
+    let said = said.join(" ");
+    if up > 2.5 {
+        return Some(format!("up again by {up:.1} dB: {said}"));
+    }
+    (step > 14.0).then(|| format!("down by {step:.0} dB at once: {said}"))
+}
+
+/// After the last blow a song only falls, and does not break off. (A listener heard
+/// a chord go to -42 dB and come up again by five over a second: a pad held it, and
+/// struck it twice; and others fall by forty at the end of their page.)
 #[test]
-fn a_loud_close_of_dubstep_does_not_swell_again() {
-    let (chord, twice) = ("(chords (1 2))", "(chords (1 1) (1 1))");
-    let (mut wrong, mut most) = (Vec::new(), 0.0f64);
+fn a_loud_close_of_dubstep_only_falls() {
+    let (mut wrong, mut caught) = (Vec::new(), [0, 0]);
     for (style, _) in DUBSTEP_STYLES {
         let closes = (93_040..93_080u64).filter_map(|n| {
             let text = dubstep_close_alone(&crate::vau::page_as("dubstep", style, n).unwrap());
@@ -1155,21 +1167,28 @@ fn a_loud_close_of_dubstep_does_not_swell_again() {
             (heat.parse::<f64>().ok()? >= 0.45).then_some((n, text))
         });
         for (n, close) in closes.take(3) {
-            let by = dubstep_swells_after(&close);
-            println!("{style} {n}: {by:.1} dB");
-            if by > 2.5 {
-                wrong.push(format!("{style} {n}: up again by {by:.1} dB"));
-            }
-            if close.contains(chord) {
-                most = most.max(dubstep_swells_after(&close.replace(chord, twice)));
+            let fall = dubstep_fall(&close);
+            println!("{style} {n}: {fall:.0?}");
+            wrong.extend(dubstep_fall_is_broken(&fall).map(|w| format!("{style} {n}: {w}")));
+            // (Planted: the chord is struck twice, and held to the end of the page.)
+            for (k, chord) in ["(chords (1 1) (1 1))", "(chords (1 2))"]
+                .iter()
+                .enumerate()
+            {
+                let other = close.replace("(chords (1 1))) (rest 4)", &format!("{chord})"));
+                let other = other.replace("(chords (1 1)) (rest 4)", chord);
+                // (Held, and in no more of a hall than anybody.)
+                let other = match k {
+                    0 => other,
+                    _ => other.replace("(room 14)", "(room -8)"),
+                };
+                caught[k] += usize::from(dubstep_fall_is_broken(&dubstep_fall(&other)).is_some());
             }
         }
     }
+    println!("caught: struck twice {}, held {}", caught[0], caught[1]);
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
-    assert!(
-        most > 2.5,
-        "struck twice, it comes up by {most:.1} dB at the most"
-    );
+    assert!(caught.iter().all(|c| *c >= 5), "{caught:?} are caught");
 }
 
 /// The most full scenes on end.
