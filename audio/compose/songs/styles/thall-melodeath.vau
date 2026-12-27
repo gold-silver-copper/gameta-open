@@ -148,6 +148,6 @@
         (sub ,(whoever 'sub (reaching 24 41) (likelier 808-bass long-808)) (level ,(between 4 6)))
         (lead ,(whoever 'lead (reaching 50 86) (likelier guitars)) (level ,(between 3 5)) (pan 0.2) (room ,(between -14 -8)) (echo ,(between -24 -16)))
         (twin ,(whoever 'lead (reaching 50 86) (likelier guitars)) (level ,(between 1 3)) (pan -0.2) (room ,(between -14 -8)))
-        (keys ,(whoever 'keys (reaching 48 77) (likelier keys organs)) (level ,(between -8 -4)) (pan -0.1) (room -7)))
+        (keys ,(whoever 'keys (reaching 42 88) (likelier keys organs)) (level ,(between -8 -4)) (pan -0.1) (room -7)))
       ,@goes
       ,(md-close way))))

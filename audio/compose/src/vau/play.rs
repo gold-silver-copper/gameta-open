@@ -460,7 +460,7 @@ fn line(
 /// a song, sections and rewritings, one after another and round again until
 /// the song is that long, as near as its sections come: each is measured as
 /// what is rewritten before it makes it, and if it is not said, nor is that
-/// done. `(the along here)`
+/// done, and no seam goes to it. `(the along here)`
 /// is how far it has got (0..1), `(the pass here)` how often round.
 fn until(
     ev: &mut Eval,
@@ -492,6 +492,8 @@ fn until(
         });
     };
     let mut tried = Tried::default();
+    // (What stands between the last section said and the next, and goes with it.)
+    let mut seam = ev.seam.clone();
     for pass in 0.. {
         let from = music.len.0;
         for (k, l) in lines.iter().enumerate() {
@@ -504,6 +506,7 @@ fn until(
             let bars = scene_of(l, there).and_then(|s| s.1);
             if over(now, bars) {
                 tried.undone(ev, there);
+                ev.seam = seam;
                 *there = changed(there, |w| (w.along, w.pass) = (1.0, 0));
                 return Ok(());
             }
@@ -517,7 +520,9 @@ fn until(
                 following => following.map(|s| s.0).unwrap_or_default(),
             };
             line(ev, l, &then, there, music, rounds)?;
-            tried = Tried::default();
+            if music.len.0 > now {
+                (tried, seam) = (Tried::default(), None);
+            }
         }
         if music.len.0 <= from {
             return call.fault("this never gets any longer: it has no section");
@@ -1765,6 +1770,10 @@ const CHOKE: f64 = 0.08;
 /// How far what is held over a line has died away by its end (dB).
 const DIES: f32 = 12.0;
 
+/// The same, of a last blow that rings by itself (dB): it is gone by then, and
+/// nobody hears it end.
+const RINGS_OUT: f32 = 30.0;
+
 /// How far under itself whoever runs down is as they begin to (dB).
 const SPENT: f32 = 6.0;
 
@@ -1824,7 +1833,8 @@ impl Ride {
     ) -> Result<Ride, Refused> {
         let s = &plan.sections;
         let mut lingers = Vec::new();
-        for m in marks.iter().filter(|m| m.what == What::Joins(Joint::Late)) {
+        let late = |m: &&Event| matches!(m.what, What::Joins(Joint::Late | Joint::Rung));
+        for m in marks.iter().filter(late) {
             lingers.push(Span::new(m.at, m.at.plus(m.len)?)?);
         }
         // Where they first play in each section they play in.
@@ -1919,19 +1929,39 @@ impl Ride {
             level = both(&level, &grown.line()?, |a, b| a + b)?;
         }
         for m in marks {
-            let from = match m.what {
-                What::Joins(Joint::Held) => 0.0,
-                What::Joins(Joint::Spent) => -SPENT,
+            let mut end = m.at.plus(m.len)?;
+            let (from, by, again) = match m.what {
+                What::Joins(Joint::Held) => (0.0, DIES, Some(end)),
+                What::Joins(Joint::Spent) => (-SPENT, DIES, Some(end)),
+                // (They stay down until they next play: a string that is let go
+                // is not heard being let go.)
+                What::Joins(Joint::Rung) => {
+                    // (And a chord that changes may end their note sooner.)
+                    let mut over = m.at;
+                    for e in events {
+                        let held = matches!(e.what, What::Note { .. });
+                        if held && e.at >= m.at && e.at < end {
+                            over = over.max(e.at.plus(e.len)?);
+                        }
+                    }
+                    if over > m.at {
+                        end = end.min(over);
+                    }
+                    let next = events.iter().map(|e| e.at).filter(|t| *t >= end).min();
+                    (0.0, RINGS_OUT, next)
+                }
                 _ => continue,
             };
-            let end = m.at.plus(m.len)?;
             let mut dies = Knots::default();
             if from < 0.0 {
                 dies.to(m.at.minus(EDGE.min(m.at))?, 0.0);
             }
             dies.to(m.at, from);
-            dies.to(end, from - DIES);
-            dies.to(end.plus(EDGE)?, 0.0);
+            dies.to(end, from - by);
+            if let Some(t) = again {
+                dies.on(t.minus(EDGE.min(t))?, from - by);
+                dies.to(t.max(end.plus(EDGE)?), 0.0);
+            }
             level = both(&level, &dies.line()?, |a, b| a + b)?;
         }
         Ok(Ride {
