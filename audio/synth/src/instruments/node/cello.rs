@@ -105,57 +105,9 @@ impl CelloPreset {
 }
 
 /// Six instruments each of them could be. (Which way a box turns the sound is
-/// each size's own: what makes one dark is its strings and its bridge.)
+/// each size's own: what makes one dark is its strings and its bridge. Strings
+/// newer than these let go twice a period under a low bow.)
 const KINDS: &[Draw] = &[Draw::Of(&[
-    (
-        "old and dark",
-        &[
-            ("box", 0.35, 0.5),
-            ("age", 0.5, 0.9),
-            ("bridge", -0.6, -0.3),
-        ],
-    ),
-    (
-        "small and bright",
-        &[
-            ("box", -0.5, -0.35),
-            ("age", -0.3, 0.0),
-            ("bridge", 0.4, 0.8),
-        ],
-    ),
-    (
-        "big and open",
-        &[("box", 0.25, 0.4), ("age", -0.3, 0.0), ("bridge", 0.5, 0.8)],
-    ),
-    (
-        "small and worn",
-        &[
-            ("box", -0.4, -0.25),
-            ("age", 0.6, 1.0),
-            ("bridge", -0.3, 0.0),
-        ],
-    ),
-    (
-        "glassy",
-        &[
-            ("box", -0.12, 0.0),
-            ("bow-place", 0.3, 0.6),
-            ("bridge", 0.3, 0.6),
-            ("wood", 0.6, 1.2),
-        ],
-    ),
-    (
-        "veiled",
-        &[
-            ("box", 0.05, 0.18),
-            ("bow-place", -0.5, -0.3),
-            ("bridge", -1.0, -0.7),
-            ("wood", -1.2, -0.6),
-        ],
-    ),
-])];
-/// The same of the low ones: under a low bow, new strings let go twice a period.
-const LOW_KINDS: &[Draw] = &[Draw::Of(&[
     (
         "old and dark",
         &[
@@ -203,14 +155,13 @@ const LOW_KINDS: &[Draw] = &[Draw::Of(&[
         ],
     ),
 ])];
-
 pub const SOUNDS: super::sounds::Sounds = &[
     ("violin", KINDS),
     ("viola", KINDS),
     ("cello", KINDS),
     ("fiddle", KINDS),
-    ("double bass", LOW_KINDS),
-    ("bowed low", LOW_KINDS),
+    ("double bass", KINDS),
+    ("bowed low", KINDS),
 ];
 
 /// A line for one bowed instrument, planned when its node is made.
