@@ -460,7 +460,7 @@ pub const SOUNDS: super::sounds::Sounds = &[
                     &[
                         ("voice", 3.0, 3.0),
                         ("rough", -0.40, 0.30),
-                        ("bright", -0.60, -0.10),
+                        ("bright", -0.70, -0.20),
                     ],
                 ),
                 (
@@ -552,7 +552,7 @@ pub const SOUNDS: super::sounds::Sounds = &[
                     &[
                         ("voice", 3.0, 3.0),
                         ("rough", -0.40, 0.30),
-                        ("bright", -0.60, -0.10),
+                        ("bright", -0.70, -0.20),
                     ],
                 ),
                 (
@@ -695,8 +695,8 @@ pub const SOUNDS: super::sounds::Sounds = &[
                     &[
                         ("rough", 0.70, 1.00),
                         ("drive", 3.00, 7.00),
-                        ("bright", -0.10, 0.10),
-                        ("bite", 0.20, 0.40),
+                        ("bright", -0.35, -0.15),
+                        ("bite", -0.10, 0.10),
                         ("chest", -0.20, 0.00),
                     ],
                 ),
@@ -704,7 +704,7 @@ pub const SOUNDS: super::sounds::Sounds = &[
                     "breathing",
                     &[
                         ("hiss", 0.70, 1.00),
-                        ("bright", 0.10, 0.40),
+                        ("bright", 0.00, 0.25),
                         ("bite", -0.80, -0.40),
                         ("mouth-size", -0.60, -0.30),
                     ],
@@ -814,7 +814,7 @@ pub const SOUNDS: super::sounds::Sounds = &[
                     &[
                         ("chest", 0.50, 0.90),
                         ("rough", -0.50, -0.10),
-                        ("bright", -0.70, -0.40),
+                        ("bright", -0.80, -0.50),
                         ("bite", 0.40, 0.80),
                     ],
                 ),
@@ -1388,17 +1388,18 @@ pub const SOUNDS: super::sounds::Sounds = &[
                 &[
                     ("throat", 0.25, 0.35),
                     ("mouth-size", 0.50, 0.90),
-                    ("bright", -0.70, -0.40),
-                    ("bite", 0.00, 0.25),
+                    ("bright", -0.40, -0.20),
+                    ("bite", -0.40, -0.10),
+                    ("chest", 0.60, 1.00),
                 ],
             ),
             (
                 "driven hard",
                 &[
                     ("drive", 8.00, 12.00),
-                    ("bright", -0.40, -0.10),
+                    ("bright", -0.50, -0.25),
                     ("spread", 0.60, 1.20),
-                    ("chest", 0.50, 0.90),
+                    ("chest", -0.40, -0.10),
                 ],
             ),
         ])],
