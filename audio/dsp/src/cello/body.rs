@@ -19,8 +19,10 @@
 //! hear them differently: the instrument's width in a recording.
 
 use super::size::{Size, Wood};
+use super::string::Str;
 use crate::noise::White;
 use crate::rest::{Rests, fallen, kept};
+use crate::{Biquad, Part as _};
 use std::f64::consts::TAU;
 use std::iter::Sum;
 use std::ops::{Add, Mul, Neg, Sub};
@@ -418,12 +420,15 @@ impl Body {
     /// it does with a sum is the sum of what it does with each, and notes begun
     /// anywhere in their periods add up as powers. One by one a whole part's
     /// took a browser half a second, in which it played nothing.)
-    pub fn loud(&self, rate: f32, notes: &[(usize, f32, f64)]) -> f64 {
+    /// (As an ear weighs it, and as `strings` round what a bow gives them.)
+    pub fn loud(&self, rate: f32, strings: &[Str], notes: &[(usize, f32, f64)]) -> f64 {
         let mut body = self.clone();
         body.still();
         let mut bows: Vec<(usize, f32, f32, f32)> = (notes.iter().enumerate())
             .map(|(k, (s, hz, held))| (*s, hz / rate, held.sqrt() as f32, (k as f32 * 0.618_034).fract()))
             .collect();
+        let mut worn: Vec<_> = strings.iter().map(Str::rounds).collect();
+        let mut ears = [Biquad::k_weighting(rate); EARS];
         let n = (0.3 * rate) as usize;
         let mut power = 0.0;
         for k in 0..n {
@@ -434,10 +439,14 @@ impl Body {
                     *p += *level * (1.0 - 2.0 * *phase);
                 }
             }
+            for (p, rounds) in pull.iter_mut().zip(&mut worn) {
+                *p = rounds(*p);
+            }
             let (_, heard) = body.run(pull);
-            // (Once its modes have gathered.)
-            if 6 * k > n {
-                power += heard.iter().map(|x| f64::from(*x).powi(2)).sum::<f64>();
+            for (ear, x) in ears.iter_mut().zip(heard) {
+                let x = f64::from(ear.run(x));
+                // (Once its modes have gathered.)
+                power += if 6 * k > n { x * x } else { 0.0 };
             }
         }
         power

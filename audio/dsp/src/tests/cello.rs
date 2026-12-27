@@ -969,7 +969,7 @@ fn the_sizes_are_strung_and_built_as_the_instruments_are() {
 }
 
 /// `size`'s first player under `turns`, at eight notes far apart or going up
-/// twenty half steps: how loud (dB), how much of it lies more than three
+/// twenty half steps: how loud (LUFS), how much of it lies more than three
 /// octaves over the third string (dB), and in each half octave from 60 Hz.
 fn scaled(size: &Size, far: bool, turns: &Turns) -> (f32, f32, Vec<f32>) {
     let open = |s: usize, up: f32| size.midi(s) + up;
@@ -986,7 +986,8 @@ fn scaled(size: &Size, far: bool, turns: &Turns) -> (f32, f32, Vec<f32>) {
     let mut shares = crate::measure::band_power(&heard, R, 8192, 2048, &bands);
     let all = shares[1];
     shares.iter_mut().for_each(|p| *p = 10.0 * (*p / all).max(1e-9).log10());
-    (20.0 * rms(&heard).log10(), shares[0], shares.split_off(2))
+    let both: Vec<f32> = heard.iter().flat_map(|x| [*x, *x]).collect();
+    (crate::measure::loudness(&both, R), shares[0], shares.split_off(2))
 }
 
 /// Strings grow old while a note is held, from new to dead, and its pitch is
@@ -1060,9 +1061,9 @@ fn a_part_weighs_a_body_as_its_notes_do_one_by_one() {
         let own = body([0.0; 3]);
         for by in [[-0.5, 0.0, 0.0], [0.5, 0.0, 0.0], [0.0, -1.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, -1.3], [0.0, 0.0, 1.3]] {
             let other = body(by);
-            let each = |b: &crate::cello::Body| notes.iter().map(|n| b.loud(R, &[*n])).sum::<f64>();
+            let each = |b: &crate::cello::Body| notes.iter().map(|n| b.loud(R, &[], &[*n])).sum::<f64>();
             let db = |own: f64, other: f64| 10.0 * (own / other).log10();
-            let (all, one) = (db(own.loud(R, &notes), other.loud(R, &notes)), db(each(&own), each(&other)));
+            let (all, one) = (db(own.loud(R, &[], &notes), other.loud(R, &[], &notes)), db(each(&own), each(&other)));
             println!("{} {by:?}: {all:.2} dB together, {one:.2} one by one", size.name);
             most = most.max(one.abs());
             if (all - one).abs() > 1.5 {
