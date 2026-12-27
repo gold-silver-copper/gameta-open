@@ -1548,11 +1548,10 @@ impl Metal {
         let edge_bias = (place - 0.5) * 2.0; // -1 bell .. +1 edge
         let mut t = MetalTone {
             low: self.tone.low * ratio,
-            shimmer: (self.tone.shimmer
-                * ratio
-                * (1.0 - 0.14 * edge_bias)
-                * 2.0f32.powf(-0.45 * age_ctl))
-            .clamp(20.0, 0.45 * self.rate),
+            shimmer: carried(
+                self.rate,
+                self.tone.shimmer * ratio * (1.0 - 0.14 * edge_bias) * 2.0f32.powf(-0.45 * age_ctl),
+            ),
             wash: if self.tone.wash > 0.0 || edge_bias > 0.0 || age_ctl > 0.0 {
                 (self.tone.wash + 0.25 * edge_bias + 0.25 * age_ctl).clamp(0.0, 0.98)
             } else {
@@ -1574,7 +1573,7 @@ impl Metal {
         };
         let drive = 1.0 + 5.0 * (self.tone.trash + 0.35 * age_ctl).clamp(0.0, 1.0);
         self.drive = drive;
-        self.drive_inv = 1.0 / drive.tanh();
+        self.drive_inv = 1.0 / drive.powf(0.75);
         // Continuous hi-hat pedal distance (Sekiguchi & Samejima 2023):
         // closed (0) -> semi-open peak collision rattle (0.45) -> wide open wash (1.0).
         if self.tone.sizzle > 0.0 && self.pedal >= 0.0 {
@@ -1588,7 +1587,7 @@ impl Metal {
             // Collision sizzle peaks around semi-open (p ~ 0.48), stays active open, tight shut at 0.
             let semi = 1.0 - ((p - 0.48) / 0.52).powi(2);
             t.sizzle = (0.08 + 0.92 * semi.max(0.45 * p)).clamp(0.0, 1.0);
-            t.shimmer = (t.shimmer * (1.0 - 0.20 * p)).clamp(20.0, 0.45 * self.rate);
+            t.shimmer = carried(self.rate, t.shimmer * (1.0 - 0.20 * p));
             if t.body > 0.0 {
                 let base_body = if self.tone.sizzle >= 0.9 {
                     self.tone.body / 2.2
