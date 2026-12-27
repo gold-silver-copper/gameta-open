@@ -792,6 +792,13 @@ impl Wind {
             Mouth::Jet { aimed, .. } => aimed.tanh(),
             Mouth::Reed { .. } => 0.0,
         };
+        // (A jet aimed off its edge, a reed let loose and holes half shut are
+        // softer: who listens is so much nearer.)
+        let lip = match own.mouth {
+            Mouth::Jet { .. } => 0.3 * turns.lip.max(0.0),
+            Mouth::Reed { .. } => 0.2 * (-turns.lip).max(0.0),
+        };
+        self.patch.gain = own.gain * (1.0 + lip + 0.25 * turns.covered.max(0.0));
         let shop = &mut self.shop;
         shop.holes = pole(rate, self.patch.holes);
         shop.lips = pole(rate, 1.5 * self.patch.holes);
