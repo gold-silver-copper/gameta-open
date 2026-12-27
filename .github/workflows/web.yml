@@ -13,11 +13,11 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: actions/checkout@v7
-        with: { ref: 9ec97031ce6f29ae4d5b7cea0c87e55014cb4d21, path: A }
+        with: { ref: eb91ab7ea1dc458502652c453fcd980f443e5270, path: A }
       - uses: actions/checkout@v7
-        with: { ref: eb91ab7ea1dc458502652c453fcd980f443e5270, path: B }
+        with: { ref: 6f5c1d96d9a55f513f511e408acf2616a3ac6d5c, path: B }
       - uses: actions/checkout@v7
-        with: { ref: inst/guitars-fast, path: C }
+        with: { ref: inst/guitars-fast2, path: C }
       - run: sudo apt-get update -qq && sudo apt-get install -y -qq libasound2-dev libudev-dev pkg-config > /dev/null
       - uses: dtolnay/rust-toolchain@stable
       - run: |
@@ -25,5 +25,8 @@ jobs:
           for v in A B C; do mkdir -p $v/audio/synth/examples; cp bench/bill.rs $v/audio/synth/examples/; cp bench/cost.rs $v/audio/compose/examples/cost.rs; (cd $v && cargo build --locked --release -p compose --example cost && cargo build --locked --release -p synth --example bill && cp target/release/examples/cost ../cost-$v && cp target/release/examples/bill ../bill-$v); done
       - run: |
           set -e; lscpu | grep "Model name"; for v in A B C A B C; do echo "== $v"; ./bill-$v; done
-          for s in black-metal:1 black-metal:2 thall:2 thall:1 breakcore:1 living:1 trap:1; do for v in A B C A B C; do ./cost-$v --cost $s >> cost-$v.jsonl; done; done
+          ./cost-C --who $(for n in $(seq 12); do for g in breakcore trap dubstep thall black-metal baroque living witch-house; do echo $g:$n; done; done) > who.txt
+          find(){ grep -E "\\((\\S+ )?($1)\\b" who.txt | head -$2 | cut -f1; }
+          songs="$( (echo black-metal:1; echo black-metal:2; echo thall:2; find 'wobble|growl|smooth-wobble|smooth-growl|reese-wobble' 3; find 'cello|viola|violin|double-bass|solo-cello|solo-violin' 3; find 'trumpet|trombone|horn|tuba|brass' 3) | awk '!s[$0]++')"; echo "$songs"; for s in $songs; do grep "^$s	" who.txt | cut -c1-400; done
+          for s in $songs; do for v in A B C A B C; do ./cost-$v --cost $s >> cost-$v.jsonl; done; done
           python3 bench/three.py
