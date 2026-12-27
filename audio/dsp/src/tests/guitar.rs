@@ -2176,11 +2176,17 @@ fn a_hand_does_what_it_is_told() {
     // The pick: by the bridge thin (little under the partials), over the neck
     // round; of metal brighter, of felt duller.
     let thin = |place: f32| {
-        let x = hear(110.0, long, Pick { place, ..Pick::OWN }, &own);
+        // (On an open string: fretted, the pick is further along what sounds
+        // to begin with, and has less far to go.)
+        let open = crate::guitar::open_hz(40.0, 8, 3);
+        let x = hear(open, long, Pick { place, ..Pick::OWN }, &own);
         band(&x[..second / 4], 400.0, 6000.0) / band(&x[..second / 4], 60.0, 280.0)
     };
     let [bridge, its_own, neck] = [-1.0, 0.0, 1.0].map(thin);
-    assert!(bridge > 1.5 * its_own && neck < 0.6 * its_own, "{bridge} {its_own} {neck}");
+    let told = |bridge: f32, neck: f32| bridge > 1.5 * its_own && neck < 0.6 * its_own;
+    assert!(told(bridge, neck), "{bridge} {its_own} {neck}");
+    // (A hand that does not move, or goes a third of the way, is caught.)
+    assert!(!told(its_own, its_own) && !told(thin(-0.33), thin(0.33)));
     let with = |hardness: f32| bright(&hear(110.0, long, Pick { hardness, ..Pick::OWN }, &own));
     assert!(with(1.0) > 1.2 * with(0.0) && with(-1.0) < 0.8 * with(0.0));
 
