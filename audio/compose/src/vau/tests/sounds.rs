@@ -347,7 +347,7 @@ fn a_setting_does_not_silence_the_vowels() {
     };
     // (How far from bar to bar half a beat is from the one after it.)
     let moves = |audio: &[f32]| {
-        let long = audio.len() / 16;
+        let long = audio.len() / 32 * 2;
         let ears: Vec<Vec<f64>> = (audio.chunks_exact(long).take(14))
             .map(|a| ear(a, 50.0))
             .collect();
