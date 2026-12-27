@@ -858,9 +858,9 @@ fn dubstep_exits(text: &str, s: &Song) -> Option<String> {
     if often(&|x| x.contains("(runs-down ")) > 2 {
         return Some("the last word runs down more than twice".into());
     }
-    // (A hole: a beat and more of nobody at all, right before a scene.)
+    // (A hole: more than a beat of nobody at all, right before a scene. One beat hits.)
     let holes = seams.iter().filter(|(at, ..)| {
-        let from = at.minus(Q::ratio::<1, 4>()).unwrap();
+        let from = at.minus(Q::ratio::<3, 8>()).unwrap();
         (s.music.events.iter())
             .any(|e| e.what == What::Hush && e.at <= from && e.at.plus(e.len).unwrap() >= *at)
     });
