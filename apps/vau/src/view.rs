@@ -1235,7 +1235,7 @@ impl View {
         };
         if let Some((there, _, top)) = best
             && (!self.settled || there > here)
-            && (jump || worth_it(top) || here < SOMEBODY && there >= SOMEBODY)
+            && (jump || worth_it(top) || here < SOMEBODY && there >= SOMEBODY || here < 3 * SOMEBODY && there >= 4 * SOMEBODY)
         {
             if TRACE.with(|t| t.get()) {
                 println!("TURN CHOSE bar {:.2} aim {aim} -> {top} score {here} -> {there} liked {liked} focus {focus:?} rested {:.2} urgent {} turns {turns} pinned {} rows {} heard {:b}", self.bar, self.rested, here < SOMEBODY && there >= SOMEBODY, self.pinned_h, self.rows.len(), moments.first().map_or(0, |m| m.0));

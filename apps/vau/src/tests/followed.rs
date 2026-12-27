@@ -322,7 +322,7 @@ fn scratch_turns_back() {
         let page = Arc::new(page_of(g, n));
         println!("TURN SONG {n} bars {} secs {:.1}", page.bars, page.seconds());
         crate::view::TRACE.with(|t| t.set(true));
-        let s = listen(&page, page.clone(), false, |bar| bar);
+        let s = listen(&page, page.clone(), n == 58_021, |bar| bar);
         crate::view::TRACE.with(|t| t.set(false));
         println!("TURN BACK {n} at {:?} moves {} unseen {:?}", s.nervous, s.moves, s.longest);
     }
