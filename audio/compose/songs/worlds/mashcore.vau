@@ -94,11 +94,11 @@
   (pick '(then replied (moved 2)) '(then mirrored (moved -2)) '(then turned-round (moved 3)) '(then replied turned-round) '(then (moved -3) turned-round)))
 
 ; ---- Scenes: each is what one of three is told to be, and then it is said ----
-(op mashcore-whole () here '(lead (dark 0.45 (loop (free theme)))))
+(op mashcore-whole () here '(lead (dark 0.3 (loop (free theme)))))
 ; The break at once, and the tune over it; the organ with them, or not yet.
 (op mashcore-opening (long) here
   '(s (rewrite scene (so ,long open ,(warm-about 0.8)) ,(pick '(but bass) '(but bass keys))
-        (given (lead (loud -4 (dark 0.5 (loop (free theme))))))) scene))
+        (given (lead (loud -4 (dark 0.35 (loop (free theme))))))) scene))
 ; The tune on the riding bass. (In the first the flight of stairs is heard plainly.)
 (op mashcore-ride (first-time stairs turn) here
   '(s ,@(if first-time '(e) '(e (rewrite theme ,(mashcore-turned)) (rewrite way (chorded-anew theme ,turn))))
@@ -114,7 +114,8 @@
 ; on a copy of it at half its speed, where there is a kick of its own under it.
 ; Then the rule, which has moved on too. In its second half the tune comes in, cut
 ; by the rule, the blade cuts the bars the rule did not, and the other tape is let
-; in, hands all over the bar. (Drops that are odd cut the even bars, and drops
+; in, hands all over the bar. The third has the organ, not its stabs, and the last
+; what is held as well: each is another band. (Drops that are odd cut the even bars, and drops
 ; that are even the odd ones: `ruled` and `bladed` are whose turn each bar is. An
 ; edit stands in the bar where it is heard, but not in a drop's first.)
 (op mashcore-drop (d gabber long meter) here
@@ -123,7 +124,8 @@
   (let bladed (+ 5 (mod (+ d 2) 4)))
   (let early (vau (bar) there (if (= bar 5) 5 (- bar 4))))
   (let from-then-on (vau (how) there (if (= d 1) '(e) '(e ,how))))
-  (let held (if gabber '(l) '(l (given (pad (loop (low way)))))))
+  (let held-too (if (if gabber (< d 4) 0) '(l) '(l (pad (loop (low way))))))
+  (let held (if (+ (= d 3) (count held-too)) '(l (given ,@held-too ,@(if (= d 3) '(l (keys (dark 0.3 (loop organ)))) '(l)))) '(l)))
   (let sung-so '(rewrite singing ,@(from-then-on 'along) rule))
   (let blade-cuts '(e ,@(from-then-on '(rewrite blade next-cut)) (rewrite break (ruled-by blade))))
   (let lands (if (= d 1) '(e (at 2 (rewrite break (ruled-by rule))))
@@ -133,13 +135,13 @@
           (doing ,@lands ,@(if (= (mod d 4) 0) '(e) '(e (at ,(if (= (mod d 4) 2) 4 5) ,sung-so))) (at ,bladed ,@blade-cuts))) blitz)
     '(s (rewrite blitz as-written (so 8 full ,hot) (but lead ,@(if gabber '(l) '(l kick))) ,@held
           (doing ,@lands (at ,(if (= ruled 5) 6 5) (rewrite deep ,(if (= d 1) '(struck-like beat) (if (= meter 1) 'fuller 'turned-round)))))) blitz
-        (rewrite blitz as-written (so 8 full ,(+ hot 0.02)) ,@(if gabber '(l) '(l (but kick)))
+        (rewrite blitz as-written (so 8 full ,(+ hot 0.02)) ,@(if gabber '(l) '(l (but kick))) ,@held
           (doing ,sung-so (at ,(early bladed) ,@blade-cuts) (at ,ruled (rewrite break (let-in rush ,ruled)))
             ,@(if (= bladed 5) '(e) '(e (at ,bladed (rewrite break (let-in rush ,bladed))))))) blitz)))
 ; The two stills: hardly a drum, and the organ far off; and the bones of the tune.
 (op mashcore-bones (turn) here
   '(s (rewrite theme bare) (rewrite way (chorded-anew theme ,turn))
-      (rewrite hush (so 8 still ,(warm-about 0.35)) (but drums keys) (given (pad (loop (low way))) (lead (far (loop (free theme)))))) hush))
+      (rewrite hush (so 8 still ,(warm-about 0.35)) (but keys) (given (drums (enters 8 rush)) (pad (loop (low way))) (lead (far (loop (free theme)))))) hush))
 (op mashcore-bridge (turn) here
   '(s (rewrite theme (back-to motif) ,(mashcore-journey)) (rewrite way (chorded-anew theme ,turn))
       (rewrite scene as-written (so 8 quiet ,(warm-about 0.5)) (given ,(mashcore-whole)) (doing (at 5 (rewrite organ turned-round)))) scene))
@@ -152,7 +154,7 @@
       (rewrite blitz as-written (so 8 full 0.95) (given (drums (by-turns first-break break)) ,(mashcore-whole))
         (doing (at ,there-too (rewrite break ,(if stairs '(stairs-at ,there-too ,(mashcore-stairs)) '(cut-half ,there-too (roll 4 0.8 1))))))) blitz
       (rewrite blitz as-written (so ,long full 0.99)
-        (given (drums (loop first-break)) (deck (only-cut break)) ,(mashcore-whole) (keys (dark 0.45 (loop organ))) (pad (loop (free theme))))
+        (given (drums (loop first-break)) (deck (only-cut break)) ,(mashcore-whole) (keys (dark 0.3 (loop organ))) (pad (loop (free theme))))
         (doing (at ,near-the-end (rewrite break (cut-half ,near-the-end (roll 3 0.8 0)))))) blitz))
 ; Everybody goes as the tape runs down, or without the drums.
 (op mashcore-close () here
@@ -168,9 +170,9 @@
     (kick ,(hire 'gabber-kick 'hard-kick 'punch-kick) (level 2) (room -26))
     (deck tape-deck (level 0) (room ,(between -18 -12)))
     (lead ,(hire 'square-lead 'saw-lead 'lead-guitar 'picked-lead) (level 3)
-      (pan ,(* side 0.12)) (room -16) (echo -22))
+      (pan ,(* side 0.12)) (room -14) (echo -20))
     (keys ,(hire 'tonewheels 'pipes 'harpsichord 'saw-pluck) (hands block) (level -3)
-      (pan 0) (room -14))
+      (pan ,(* side -0.15)) (wide 1.5) (room -12))
     (pad ,(hire 'dark-pads 'darkpad 'viola 'viola) (level ,(between -2 1)) (room -10))))
 
 (op whole-song () here
@@ -216,21 +218,21 @@
     (phrase stabs (pulse (struck (kick snare) (their drums)) (loop way)))
     (phrase beat ,(mashcore-break))
     (phrase first-break
-      (spliced (dark 0.35 (reel ,(pick 150 156 162) 0.35 (drums (seq (take 3 (loop beat)) (take 1 (turned-over ,(pick "----X--x--x-X-xx" "----X-----xxx-xx" "----X--x-xx-xxxx") beat))))))))
+      (spliced (dark 0.2 (reel ,(pick 150 156 162) 0.35 (drums (seq (take 3 (loop beat)) (take 1 (turned-over ,(pick "----X--x--x-X-xx" "----X-----xxx-xx" "----X--x-xx-xxxx") beat))))))))
     (phrase break first-break)
-    ,@(if (names-it middle 'rush) '(p (phrase rush (dark 0.35 (reel ,(pick 146 154 160) 0.45 (drums (rushing beat)))))) '(p))
-    (phrase air (dark 0.35 (reel ,bpm 0.4 (airy beat))))
+    (phrase rush (dark 0.2 (reel ,(pick 146 154 160) 0.45 (drums (rushing beat)))))
+    (phrase air (dark 0.2 (reel ,bpm 0.4 (airy beat))))
     ,@(if (names-it '(s ,@begins ,@middle) 'climb) '(p (phrase climb (closing (laps 1 1/2 1/4) break))) '(p))
     ; What cuts the break and the tune, and what cuts the bars it leaves.
     (phrase rule (then (cut-half 2 ,(mashcore-how first))))
     (phrase blade (then (cut-half 4 ,(mashcore-how (+ first 1)))))
     ; The scenes of this song.
-    (phrase scene (section 8 quiet 0.52 (over way) (drums (loop break)) (bass (with-stairs break (loop deep))) (lead (dark 0.45 (loop (free singing)))) (keys (dark 0.45 (loop organ)))))
-    (phrase blitz (section 8 full 0.8 (over way) (drums (loop break)) (bass (with-stairs break (loop deep))) (kick (loop stomps)) (lead (dark 0.45 (loop (free singing)))) (keys stabs)))
-    (phrase hush (section 8 still 0.33 (over way) (drums (loop air)) (bass (loop (roots (low (low (low way)))))) (keys (far (loop organ)))))
+    (phrase scene (section 8 quiet 0.52 (over way) (drums (loop break)) (bass (with-stairs break (loop deep))) (lead (dark 0.3 (loop (free singing)))) (keys (dark 0.3 (loop organ)))))
+    (phrase blitz (section 8 full 0.8 (over way) (drums (loop break)) (bass (with-stairs break (loop deep))) (kick (loop stomps)) (lead (dark 0.3 (loop (free singing)))) (keys stabs)))
+    (phrase hush (section 8 still 0.33 (over way) (drums (seq (take 7 (loop air)) (take 1 rush))) (bass (loop (roots (low (low (low way)))))) (keys (far (loop organ)))))
     (song ,(a-name)
       ,@(scene-setting bpm meter (between 50 57) (a-key) (a-band bpm))
       ,@begins
       ,@middle
-      ,@(mashcore-finale (if (= k 4) 1 0) stairs turn (if (= meter 7/8) 8 (pick 8 16)))
+      ,@(mashcore-finale (if (= k 4) 1 0) stairs turn (if (< bar-secs 1) 16 (pick 8 16 16)))
       ,@(mashcore-close))))

@@ -154,10 +154,10 @@
     (reel 152 0.2 (drums (grid (kick "X-------X-------|----X-----------") (snare "----X-----------|X-------X-------") (ride "x-x-x-x-x-x-----"))))
     (reel 152 0.2 (drums (grid (kick "X---x---x-------") (snare "--------X-------|----X---X-xx----") (ride "x-xxx-xxx-xx----"))))) way-round))
 ; ---- Scenes: each is what one of three is told to be, and then it is said ----
-; The tune alone, or with the keys, or far off over what is held.
+; The tune alone, or with the keys, or over what is held.
 (op melodic-opens (long sung glow-alone) here
   '(s (rewrite scene (so ,long open ,(warm-about 0.34))
-        ,@(pick '(l (but drums keys bass)) '(l (but drums bass)) '(l (but drums keys bass) (given ,glow-alone (lead (far (loop ,sung))))))) scene))
+        ,@(pick '(l (but drums keys bass)) '(l (but drums bass)) '(l (but drums keys bass) (given ,glow-alone)))) scene))
 ; The tune on the break; the first time as it is, and the keys learn its rhythm.
 (op melodic-ride (first-time long turn three) here
   '(s ,@(if first-time '(e) '(e (rewrite theme ,(melodic-varied (between 1 3) three)) ,(melodic-chords turn three)))
@@ -186,8 +186,8 @@
 (op melodic-air (turn three) here
   '(s (rewrite hush (so 8 still ,(warm-about 0.35))
         (doing (at 3 (rewrite comp ,@(if three '(e (melodic-waltz-hands ,turn)) '(e (struck-like theme) (anew emptier turned-round fuller))))))) hush))
-(op melodic-bones (glow-alone) here
-  '(s (rewrite theme bare) (rewrite scene as-written (so 8 still ,(warm-about 0.35)) (but drums keys bass) (given ,glow-alone)) scene))
+(op melodic-bones (long glow-alone) here
+  '(s (rewrite theme bare) (rewrite scene as-written (so ,long still ,(warm-about 0.35)) (but drums keys bass) (given ,glow-alone)) scene))
 (op melodic-bridge (long turn three glow) here
   '(s (rewrite theme (back-to motif) ,(melodic-journey)) ,(melodic-chords turn three)
       (rewrite scene as-written (so ,long quiet ,(warm-about 0.5)) (but keys) (given ,glow)) scene))
@@ -213,14 +213,16 @@
 ; or with no feet at all.
 (op melodic-goes (three glow-alone) here
   (let way-out (if three (between 1 5) (between 4 5)))
+  ; (The break goes on for four bars, further off: nobody falls off an edge.)
+  (let fewer '(drums (take 4 (loud -6 (loop first-break)))))
   '(s (rewrite theme every-other-gone) ,@(if (+ (= way-out 1) (= way-out 5)) '(e) '(e (rewrite way brought-home)))
       (rewrite scene as-written (so 8 close ,(warm-about 0.35))
         ,@(nth '(ways
           (l (but keys bass) (given (drums (loop (grid (kick "x---------------") (ride "----x---x-------")))) ,glow-alone))
           (l (but bass) (given (drums (loop (grid (ride "x---x---x-------"))))))
-          (l (but drums bass) (given ,glow-alone))
+          (l (but bass) (given ,fewer ,glow-alone))
           (l (given (drums (loop first-break)) ,glow-alone))
-          (l (but drums keys bass) (given ,glow-alone))) way-out) all-leave) scene))
+          (l (but keys) (given ,fewer ,glow-alone))) way-out) all-leave) scene))
 (op a-band (bpm lead-is keys-is) here
   '(players
     (drums ,(pick 'tight-kit 'kit) (level 5) ,(some-skins) ,(some-mics) (room ,(between -20 -12)))
@@ -257,21 +259,23 @@
   ; (Three beats are soon over: a waltz has all of it for longer.)
   (let walks (if three 16 8))
   (let half (pick 0 1))
+  ; Three acts: a drop, a longer one, and home. Between them the tune is away; and
+  ; before the last there is a valley of twelve bars or sixteen, and a way up out
+  ; of it.
   (let drop (vau (d long) there (melodic-drop d (if (= d 2) (- 1 half) half) long turn first three answers)))
   (let ride (vau (first-time) there (melodic-ride first-time walks turn three)))
   (let up (melodic-climb 0))
   (let air-is (melodic-air turn three))
-  (let bridge (melodic-bridge walks turn three glow))
-  (let bones (melodic-bones glow-alone))
+  (let valley '(v ,@(melodic-bridge 8 turn three glow) ,@(melodic-bones (pick 4 8) glow-alone) ,@(melodic-climb 1)))
   (let begins (melodic-opens (if three 8 (pick 4 8)) sung glow-alone))
   (let k (pick 1 2 3 4 5 6))
   (let middle (nth '(ways
-    (s ,@(ride 1) ,@(drop 1 16) ,@air-is ,@(drop 2 16) ,@bridge ,@up)
-    (s ,@(ride 1) ,@up ,@(drop 1 walks) ,@(ride 0) ,@(drop 2 16) ,@bridge ,@bones)
-    (s ,@(ride 1) ,@(drop 1 walks) ,@air-is ,@(ride 0) ,@(drop 2 16) ,@bridge ,@up)
-    (s ,@(ride 1) ,@(drop 1 16) ,@bridge ,@(drop 2 16) ,@(ride 0) ,@(drop 3 walks) ,@bones)
-    (s ,@(ride 1) ,@(drop 1 16) ,@air-is ,@bridge ,@up ,@(drop 2 16) ,@(melodic-climb 1))
-    (s ,@up ,@(drop 1 walks) ,@air-is ,@(ride 1) ,@(drop 2 16) ,@bridge ,@bones)) k))
+    (s ,@(ride 1) ,@(drop 1 8) ,@(ride 0) ,@(drop 2 16) ,@valley)
+    (s ,@(ride 1) ,@up ,@(drop 1 8) ,@(ride 0) ,@(drop 2 16) ,@valley)
+    (s ,@(ride 1) ,@(drop 1 8) ,@air-is ,@(drop 2 16) ,@valley)
+    (s ,@(ride 1) ,@up ,@(drop 1 8) ,@air-is ,@(drop 2 16) ,@valley)
+    (s ,@(ride 1) ,@(drop 1 8) ,@air-is ,@(ride 0) ,@(drop 2 16) ,@valley)
+    (s ,@up ,@(drop 1 8) ,@(ride 1) ,@(drop 2 8) ,@air-is ,@(drop 3 16) ,@valley)) k))
   '(page
     (use "rewriting")
     (use "splicing")
@@ -295,16 +299,16 @@
     ; A break at half its pace, for a drop.
     (phrase easy (reel ,(pick 138 144 150) 0.25 (drums (seq (take 3 (loop (turned-over "--------X-------" beat))) (take 1 (turned-over ,(if three (pick "--------X-x-----" "--------X--x----" "----x---X-xx----") (pick "--------X---x-x-" "--------X-----xx" "----x---X--x--x-")) beat))))))
     ,@(if (< 1 spins) '(p (phrase spin ,(melodic-spin spins))) '(p))
-    ,@(if (names-it middle 'rush) '(p (phrase rush (reel ,(pick 142 150 158) 0.3 (drums (rushing beat))))) '(p))
+    ,@(if (+ (names-it middle 'rush) (names-it middle 'hush)) '(p (phrase rush (reel ,(pick 142 150 158) 0.3 (drums (rushing beat))))) '(p))
     ,@(if (names-it middle 'hush) '(p (phrase air (reel ,bpm 0.4 (airy beat)))) '(p))
     ,@(if (names-it middle 'climb) '(p (phrase climb (closing (laps 1 1/2 1/4) break))) '(p))
     ; The scenes of this song.
     (phrase scene (section 8 quiet 0.52 (over way) (drums (loop break)) (lead (loop ,sung)) (keys (loop comp)) (bass (loop deep))))
     (phrase spree (section 8 full 0.8 (over way) (drums (loop break)) (bass (loop deep)) ,glow (lead (loop ,sung))))
-    ,@(if (names-it middle 'hush) '(p (phrase hush (section 8 still 0.33 (over way) (drums (loop air)) (pad (loop (low way))) (keys (loop comp))))) '(p))
+    ,@(if (names-it middle 'hush) '(p (phrase hush (section 8 still 0.33 (over way) (drums (seq (take 7 (loop air)) (take 1 rush))) (pad (loop (low way))) (keys (loop comp))))) '(p))
     (song ,(a-name)
       ,@(scene-setting bpm (if three 3/4 1) (between 50 56) key-of the-band)
       ,@begins
       ,@middle
-      ,@(melodic-finale cast (if (= k 4) 1 0) turn three spins (pick 8 16) answers)
+      ,@(melodic-finale cast (if (= k 6) 1 0) turn three spins 8 answers)
       ,@(melodic-goes three glow-alone))))

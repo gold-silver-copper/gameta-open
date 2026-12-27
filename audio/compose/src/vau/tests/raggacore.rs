@@ -103,7 +103,7 @@ fn no_chord_comes_down_on_a_beat() {
     for n in SONGS {
         let (mut p, _) = raggacore(n);
         // (But for the last stroke of all, where a song stops dead.)
-        let top = p.score.chart.end.to_f64() - 1.0;
+        let top = p.score.chart.end.to_f64() - 2.0;
         p.beats.retain(|b| b.at < top - HAIR);
         let (all, on) = skanks(&p.beats);
         assert!(all > 100 && on == 0, "{n}: {on} of {all}");
@@ -120,7 +120,7 @@ fn no_chord_comes_down_on_a_beat() {
 fn not_one_stroke(p: &Piece) -> Vec<String> {
     let all = scenes(&p.page);
     let last = &all[all.len() - 1];
-    let top = p.score.chart.end.to_f64() - 1.0;
+    let top = p.score.chart.end.to_f64() - 2.0;
     let mut wrong = Vec::new();
     if all.iter().any(|s| s.heat > last.heat) {
         wrong.push("the end is not the peak".into());

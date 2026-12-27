@@ -785,7 +785,8 @@ const HAIR: f64 = 0.03;
 fn not_one_stroke(p: &crate::vau::Piece) -> Vec<String> {
     let all = super::scenes(&p.page);
     let last = &all[all.len() - 1];
-    let end = p.score.chart.end.to_f64();
+    // (The stroke rings for two bars.)
+    let end = p.score.chart.end.to_f64() - 1.0;
     let mut wrong = Vec::new();
     let mut say = |holds: bool, what: String| {
         if !holds {
@@ -880,6 +881,57 @@ fn a_third_of_lolicore_ends_loud_and_stops_dead_at_home() {
             .iter()
             .any(|w| w.contains("goes on"))
     );
+}
+
+/// How a song is cut off, if it is: a cool close is eight bars that two begin and
+/// somebody ends; a loud one has a stroke that the tune holds to the end.
+fn is_cut_off(p: &crate::vau::Piece) -> Option<String> {
+    let s = song("page", &p.page, books::shelf).unwrap();
+    let last = p.score.chart.sections.last()?;
+    let meter = s.meter.to_f64();
+    let (from, end) = (last.span.from().to_f64(), last.span.to().to_f64());
+    if last.name != "close" {
+        return Some(format!("ends in a {}", last.name));
+    }
+    if super::scenes(&p.page).last()?.heat >= 0.62 {
+        let holds = |e: &crate::vau::music::Event| {
+            e.part.as_deref() == Some("lead")
+                && matches!(e.what, What::Note { .. })
+                && e.len.to_f64() > 2.0 * meter - HAIR
+                && e.at.to_f64() + e.len.to_f64() > end - HAIR
+        };
+        return (!s.music.events.iter().any(holds)).then(|| "nobody holds the last stroke".into());
+    }
+    let who = |a: f64, b: f64| -> BTreeSet<&str> {
+        let own = p.beats.iter().filter(|x| a - HAIR <= x.at && x.at < b);
+        own.map(|x| x.who.as_str()).collect()
+    };
+    let (first, late) = (who(from, from + 2.0 * meter), who(end - 3.0 * meter, end));
+    (end - from < 8.0 * meter - HAIR || first.len() < 2 || late.is_empty())
+        .then(|| format!("{:.1} bars, {first:?} and at last {late:?}", end - from))
+}
+
+/// No song of these is cut out of its finale. (93128 of lolicore was: one stroke of
+/// everybody, and nothing.)
+#[test]
+fn nobody_is_cut_out_of_a_finale() {
+    let mut wrong = Vec::new();
+    for world in ["melodic", "mashcore", "lolicore", "raggacore"] {
+        let mut loud = None;
+        for n in 93_000..93_200 {
+            let p = crate::vau::styled("breakcore", world, n).unwrap();
+            wrong.extend(is_cut_off(&p).map(|w| format!("{world} {n}: {w}")));
+            if p.page.contains("(so 9 close") {
+                loud = Some(p);
+            }
+        }
+        if let Some(p) = loud {
+            let cut = p.page.replace("(so 9 close", "(so 8 close");
+            let cut = crate::vau::piece_of("breakcore", 0, cut).unwrap();
+            assert!(is_cut_off(&cut).is_some(), "{world}: not caught");
+        }
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
 }
 
 /// A melodic in three is a waltz: the bass is on the first beat of its bars,
