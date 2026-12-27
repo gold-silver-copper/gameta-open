@@ -73,7 +73,7 @@ const EVENS: f32 = 0.2;
 /// is (dB).
 const GIVES: (f32, f32) = (4.5, 10.0);
 const STILL: f32 = 1e-4;
-const GAIN: f32 = 0.047;
+const GAIN: f32 = 0.1871;
 
 /// How a key is struck.
 #[derive(Clone, Copy, Debug, PartialEq)]
