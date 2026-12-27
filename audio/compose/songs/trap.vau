@@ -132,6 +132,8 @@
 (op bed-stays () here 0)
 ; Whether its last drop goes on for twice as long, whatever came before.
 (op ends-long () here 0)
+; How far the 808 and what growls over it stand back for the drums (dB).
+(op sub-by () here 0)
 ; How loud the tune is.
 (op sings-at () here (between 3 5))
 ; ---- The band ----
@@ -148,9 +150,9 @@
 (op the-band (glides drums leads others at-keys wet) here
   (let low-end (the-808))
   '(players
-    (low808 ,low-end (level ,(between 2 4)) (room ,(between -30 -24)) (then full))
-    (growl ,(if glides (any-808) (a-growl)) (cut 110) (level ,(between 1 3)) (room -30))
-    (rasp ,(a-growl) (cut 110) (level ,(between 1 3)) (room -30))
+    (low808 ,low-end (level ,(+ (sub-by) (between 2 4))) (room ,(between -30 -24)) (then full))
+    (growl ,(if glides (any-808) (a-growl)) (cut 110) (level ,(+ (sub-by) (between 1 3))) (room -30))
+    (rasp ,(a-growl) (cut 110) (level ,(+ (sub-by) (between 1 3))) (room -30))
     ,@drums
     (lead ,leads (cut 250) (level (+ ,(sings-at) (hit-by kick 0 -6 1/6))) (pan ,(pick 0 0.04 -0.04))
       (room ,(+ wet (between -10 -5))) (echo ,(+ wet (between -20 -13))))
