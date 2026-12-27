@@ -36,7 +36,7 @@ fn main() {
         println!("STYLE|{style}|{:.0} ms|worst {:.0}", t[10], t[19]);
         quick.push(machine());
     }
-    for genre in vau::GENRES {
+    for genre in vau::GENRES.into_iter().filter(|_| count > 0) {
         let mut t: Vec<f64> = Vec::new();
         for n in 58_000..58_000 + count {
             let began = Instant::now();
@@ -48,12 +48,8 @@ fn main() {
                 }
             };
             t.push(began.elapsed().as_secs_f64() * 1e3);
-            let mut s = vau::song("page", &p.page, vau::shelf).unwrap();
-            let by = s.players[0].at.clone();
-            for e in &mut s.music.events {
-                e.by = by.clone();
-            }
-            let all = format!("{:?} {:?}", s.music.events, s.music.len);
+            let s = vau::song("page", &p.page, vau::shelf).unwrap();
+            let all = vau::print_of(&s);
             println!(
                 "SONG|{genre}|{n}|{:016x} {:016x}",
                 hash(&p.page),
