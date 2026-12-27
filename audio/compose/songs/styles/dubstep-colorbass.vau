@@ -107,10 +107,10 @@
 ; or the tune. From drop to drop the coming chord is leant on a beat or two before
 ; it is there, or the keys run ahead. Out of a drop the last chord rings on.
 (op colorbass-seams () here '(ways
-  (r climb (l drop finale) (w (stop-short 2 held)) (w (asks 2 growl snarl)) (w (sings-in 2 lead)))
+  (r climb (l drop finale) (w (stop-short 1)) (w (leans 2 5 held) (stop-short 1/2 held)) (w (stop-short 2 held)) (w (asks 2 growl snarl)) (w (sings-in 2 lead)))
   (r drop finale (w (leans 4 5 held) (stop-short 1/2 held)) (w (stop-short 2 held)) (w (closing-in 2 drums) (stop-short 1/2 held)))
   (r drop drop (w (leans 2 2 held)) (w (stop-short 2 held)) (w (already 4 keys)) (w (closing-in 2 drums)) (w (stop-short 1/2)))
-  (r any (l drop finale) (w (stop-short 2)) (w (asks 2 growl snarl)) (w (stop-short 3)))
+  (r any (l drop finale) (w (stop-short 1)) (w (stop-short 2)) (w (asks 2 growl snarl)))
   (r any climb (w (stays-on 4 keys)) (w (hinge 4 lead)) (w (swells 4 drums)) (w (already 1 sub)))
   (r any leaving (w (hinge 8 keys)) (w (lands 8 drums sub wub)) (w (leans 2 2 held)) (w (runs-down 4 growl snarl wub)))
   (r any any (w (lands 8 sub wub)) (w (leans 2 2 held)) (w (already 4 keys)) (w (hinge 4 keys) (lands 4 drums)) (w (runs-down 4 growl snarl wub)))))

@@ -143,10 +143,10 @@
 ; growl is left by itself. Out of a drop there is a stop, or one blow, or a last
 ; word that runs down.
 (op tearout-seams () here '(ways
-  (r climb (l drop finale) (w (asks 2 wub snarl)) (w (stop-short 2 wind)) (w (sings-in 2 lead)))
+  (r climb (l drop finale) (w (stop-short 1)) (w (asks 2 wub snarl)) (w (closing-in 2 drums) (stop-short 1/2)) (w (stop-short 2 wind)) (w (sings-in 2 lead)))
   (r drop finale (w (closing-in 4 drums) (stop-short 1)) (w (stop-short 1)) (w (stop-short 2 growl)))
   (r drop drop (w (stop-short 1/2)) (w (closing-in 2 drums)) (w (stop-short 2 growl)) (w (stop-short 1 drums)) (w (leaves-early 4 sub)))
-  (r any (l drop finale) (w (stop-short 2)) (w (stop-short 3)) (w (asks 2 wub snarl)))
+  (r any (l drop finale) (w (stop-short 1)) (w (stop-short 2)) (w (asks 2 wub snarl)))
   (r any climb (w (hinge 4 lead)) (w (already 2 drums)) (w (swells 4 drums)) (w (stays-on 4 held)))
   (r any leaving (w (stop-short 1)) (w (lands 4 drums sub wub growl snarl) (stop-short 1/2)) (w (hinge 4 held keys) (lands 8 drums)) (w (stays-on 2 drums)))
   (r any any (w (stop-short 1)) (w (lands 8 drums sub growl)) (w (runs-down 4 wub snarl growl)) (w (leaves-early 4 sub)) (w (stays-on 2 drums)))))
