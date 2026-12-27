@@ -1198,16 +1198,22 @@ impl View {
         // would lose whoever is in sight on the way, unless that is seldom
         // anybody.)
         let edge = ahead + 1.2 / bar_secs;
-        let turns = (page.phrases.iter().flat_map(|p| &p.versions))
-            .any(|v| self.bar < v.from && v.anim_start <= edge);
+        let turning = |p: &crate::page::Phrase| {
+            let mut to_come = p.versions.iter().filter(|v| self.bar < v.from);
+            to_come.any(|v| v.anim_start <= edge)
+        };
+        let turns = page.phrases.iter().any(turning);
+        let up = |p: usize| self.pinned_set.get(p).copied().unwrap_or(false);
+        let turns_here = (page.phrases.iter().enumerate()).any(|(k, p)| !up(k) && turning(p));
         let scene_stays = focus.map(|f| f.0) == self.focus(edge).map(|f| f.0);
         let worth_it = |top: usize| {
             let far = top.abs_diff(aim) as f32 / height.max(1) as f32;
             let back = if (top > aim) == self.down { 0.0 } else { 0.8 };
-            // (But a scene that goes on is gone to though a phrase is being rewritten:
-            // a rise does nothing else, and was over before anybody saw it.)
+            // (But a scene that goes on is gone to though a phrase up among the pinned
+            // ones is being rewritten, where that moves nothing here: a rise does nothing
+            // else, and was over before anybody saw it.)
             scene_stays
-                && (!turns || !in_scene(aim) && in_scene(top))
+                && (!turns || !turns_here && !in_scene(aim) && in_scene(top))
                 && (far <= 1.0 || !in_scene(aim) || here < 3 * SOMEBODY)
                 && self.rested >= 1.0 + back + far.min(4.0)
         };
