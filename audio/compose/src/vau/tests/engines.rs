@@ -98,9 +98,7 @@ fn a_page_of_forty_lines_is_a_whole_song() {
     for kind in KINDS {
         let (mut most, mut all, mut long) = (0, 0, Vec::new());
         for (n, p) in each(kind) {
-            // (As its book wrote it: how it goes from scene to scene is put in later,
-            // as the sounds of who is hired are.)
-            let lines = page(&as_hired(&super::seams::unseamed(&p.page)))
+            let lines = page(&as_hired(&p.page))
                 .lines()
                 .filter(|l| !l.is_empty())
                 .count();

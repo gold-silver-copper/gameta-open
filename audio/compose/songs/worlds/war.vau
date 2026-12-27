@@ -7,7 +7,6 @@
 ; fifths; no third is ever played.
 (use "rewriting")
 (use "splicing")
-(use "seams")
 (op a-tempo () here (between 219 228))
 (op a-meter () here (pick 1 1 1 1 7/8))
 ; (No lower than this: the crawl goes a step under home, and the bass with it.)
@@ -80,17 +79,6 @@
     (drone ,(hire 'pipe-pad 'dark-pads 'darkpad) (level ,(between -5 -2)) (room -4))
     (horn ,(hire 'trombone 'horn 'cello) (level ,(between 0 2)) (room ,(between -6 -3)))
     (deck tape-deck (level ,(between -1 1)) (room ,(between -12 -6)))))
-; ---- From one scene to the next ----
-; It goes over the top, and it stops. The front is there before the charge, in
-; pieces or out of nothing; a charge ends on one blow, or a beat before its end,
-; and then there is only the drone. (Walls, feet and bass are one there too.)
-(op war-seams () here '(ways
-  (r any close (w (stop-short 1/2)) (w (lands 4 drums saw wall bass)) (w (leaves-early 2 bass)))
-  (r still any (w (closing-in 4 drums saw wall bass)) (w (swells 4 drums saw wall bass)) (w (already 2 drums saw wall bass)) (w (goes-ahead 2 drums saw wall bass)) (w (stop-short 1 drone)))
-  (r any still (w (lands 8 drums saw wall bass)) (w (stop-short 1 drone)) (w (leaves-early 4 bass) (lands 4 drums saw wall)) (w (stays-on 2 drums saw wall bass)) (w (stop-short 1/2 drone)))
-  (r full full (w (stop-short 1/2 drone)) (w (leaves-early 4 bass)) (w (stop-short 1 drone)) (w (swells 4 horn)))
-  (r any (full last) (w (stop-short 1 drone)) (w (already 2 bass)) (w (swells 4 bass drone)) (w (stop-short 1/2)))
-  (r any any (w (stop-short 1/2 drone)) (w (leaves-early 4 bass)) (w (hinge 2 drone)) (w (stop-short 1 drone)))))
 (op whole-song () here
   (let meter (a-meter))
   (let bpm (a-tempo))
@@ -136,10 +124,9 @@
         (saw ,(till-the-blow 'riff (the-blow 2))) (wall ,(till-the-blow 'riff (the-blow 2))) (bass ,(till-the-blow 'riff-low (the-blow 3)))
         (horn (seq (rest ,(if eights 24 (if after-a-hole 12 8))) (low (free last-blow)) ,@(if eights '(s (rest 4)) (if after-a-hole '(s) '(s (rest 4))))))))
     blast))
-  (seamed '(page
+  '(page
     (use "rewriting")
     (use "splicing")
-    (use "seams")
     (use "world-war")
     (phrase motif ,the-crawl)
     (phrase theme motif)
@@ -189,4 +176,4 @@
       ,@(if at-its-top breaking-off (pick
         '(s (rewrite blast as-written (so 8 close ,(war-hot 0.4)) (given (over (chords (1 8))) (drums (loop first-break))) (doing (at 3 (rewrite front (blown-out 9 8))) (at 5 (rewrite front (blown-out 3 14)) (rewrite theme laid-down))) all-leave) blast)
         '(s (rewrite theme come-down) (rewrite hollow (so 8 close ,(war-hot 0.25)) (given (over (chords (1 8)))) all-leave) hollow)
-        '(s (rewrite theme come-down) (rewrite blast as-written (so 8 close ,(war-hot 0.33)) (but drums) (given (over (chords (1 8))) (saw (loop (fifths (low (low (free theme)))))) (wall (loop (fifths (low (low (free theme)))))) (bass (loop (low (low (low (free theme))))))) all-leave) blast))))) (war-seams)))
+        '(s (rewrite theme come-down) (rewrite blast as-written (so 8 close ,(war-hot 0.33)) (but drums) (given (over (chords (1 8))) (saw (loop (fifths (low (low (free theme)))))) (wall (loop (fifths (low (low (free theme)))))) (bass (loop (low (low (low (free theme))))))) all-leave) blast))))))

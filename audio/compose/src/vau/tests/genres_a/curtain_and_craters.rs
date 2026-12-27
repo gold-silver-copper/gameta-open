@@ -31,14 +31,10 @@ fn three_on_end(a: &Asked) -> Option<String> {
 /// Each storm has more strings than the one before (but the last, which has all
 /// there were), and in a clearing there is one.
 fn opens(page: String) -> Vec<String> {
-    let mut wrong = Vec::new();
-    // (What joins two scenes is neither of them: the sky of a storm rings on into a
-    // clearing, or comes up at the end of it.)
-    let (plain, _) = crate::vau::tests::seams::without(&page, None);
     let p = piece_of("breakcore", 0, page).unwrap();
-    wrong.extend(ends_at_home(&p, false));
-    let p = piece_of("breakcore", 0, plain).unwrap();
     let a = asked(&p);
+    let mut wrong = Vec::new();
+    wrong.extend(ends_at_home(&p, false));
     wrong.extend(three_on_end(&a));
     // A call goes somewhere in its third bar or its fourth.
     let line = a.first("motif").unwrap();
@@ -83,17 +79,14 @@ fn silence(a: &Asked, s: &Scene) -> f64 {
 /// Each charge leaves a hole half as wide again as the last at the least, the
 /// last of them two bars; and then the front is whole.
 fn blown_open(page: String) -> Vec<String> {
-    // (A beat of nobody between two scenes is no hole in either.)
-    let (plain, _) = crate::vau::tests::seams::without(&page, None);
-    let seamed = piece_of("breakcore", 0, page).unwrap();
-    let p = piece_of("breakcore", 0, plain).unwrap();
+    let p = piece_of("breakcore", 0, page).unwrap();
     let a = asked(&p);
     let full: Vec<&Scene> = a.scenes.iter().filter(|s| s.role == "full").collect();
     let [charges @ .., one, two] = full.as_slice() else {
         return vec![format!("{} storms", full.len())];
     };
     let mut wrong = Vec::new();
-    wrong.extend(ends_at_home(&seamed, true));
+    wrong.extend(ends_at_home(&p, true));
     wrong.extend(three_on_end(&a));
     let mut widest = 0.6;
     for s in charges {

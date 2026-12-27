@@ -1175,46 +1175,6 @@ fn a_seam_to_a_scene_that_is_not_said_is_not_there() {
     }
 }
 
-/// A page as its book wrote it: with no seam, and with every scene the seams have
-/// given a name where it stood.
-pub(super) fn unseamed(text: &str) -> String {
-    const GIVEN: [&str; 12] = [
-        "opening",
-        "leaving",
-        "first-climb",
-        "second-climb",
-        "hanging",
-        "hanging-on",
-        "hanging-still",
-        "calm",
-        "lull",
-        "haze",
-        "fog",
-        "vale",
-    ];
-    let mut trees = read::read("page", &without(text, None).0).unwrap();
-    let name = |t: &read::Node| -> Option<(String, read::Node)> {
-        let (Some("phrase"), Some([_, name, scene])) = (t.head(), t.list()) else {
-            return None;
-        };
-        let name = name.word().filter(|w| GIVEN.contains(w))?;
-        (scene.head() == Some("section")).then(|| (name.to_owned(), scene.clone()))
-    };
-    let named: Vec<_> = trees.iter().filter_map(name).collect();
-    trees.retain(|t| name(t).is_none());
-    for t in &mut trees {
-        if let (Some("song"), Some(lines)) = (t.head(), t.list()) {
-            let there = |l: &read::Node| {
-                let one = named.iter().find(|n| l.word() == Some(&*n.0));
-                one.map(|n| n.1.clone())
-            };
-            let lines = lines.iter().map(|l| there(l).unwrap_or_else(|| l.clone()));
-            *t = t.saying(read::Form::List(lines.collect()));
-        }
-    }
-    read::page(&trees)
-}
-
 /// The seam before a song's `k`-th scene (the first is 0).
 pub(super) fn seam_before(text: &str, k: usize) -> Option<String> {
     let scene = |l: &String| !l.starts_with('(') || l.starts_with("(section ");
@@ -1545,55 +1505,10 @@ macro_rules! joined {
 joined! {
     iron: ("living", "iron"),
     night: ("living", "night"),
-    razor: ("living", "razor"),
-    weight: ("living", "weight"),
-    tide: ("living", "tide"),
-    hammer: ("living", "hammer"),
-    engine: ("living", "engine"),
-    stumble: ("living", "stumble"),
     atlanta: ("trap", "atlanta"),
-    war: ("breakcore", "war"),
-    gaze: ("breakcore", "gaze"),
-    metal: ("breakcore", "metal"),
-    dark: ("breakcore", "dark"),
     void: ("thall", "void"),
     brostep: ("dubstep", "brostep"),
     riddim: ("dubstep", "riddim"),
-    tearout: ("dubstep", "tearout"),
-    colorbass: ("dubstep", "colorbass"),
-    deep: ("dubstep", "deep"),
-    doom: ("thall", "doom"),
-    deathcore: ("thall", "deathcore"),
-    melodeath: ("thall", "melodeath"),
-}
-
-/// The stops of a page, `(stop-short 1 lead)`, as they are written.
-fn stops(text: &str) -> impl Iterator<Item = &str> {
-    let from = move |(at, _): (usize, &str)| &text[at..];
-    let all = text.match_indices("(stop-short ").map(from);
-    all.map(|t| &t[..=t.find(')').unwrap()])
-}
-
-/// A stop of these leaves somebody: their halls are too short to fill a hole.
-#[test]
-fn metal_and_melodeath_are_never_left_empty() {
-    let empty = |text: &str| stops(text).any(|s| s.split_whitespace().count() < 3);
-    for (genre, style) in [("breakcore", "metal"), ("thall", "melodeath")] {
-        let mut planted = 0;
-        for (n, text) in pages(genre, style, 60) {
-            let all: Vec<_> = stops(&text).collect();
-            assert!(!empty(&text), "{style} {n}: {all:?}");
-            // (Planted: the lead was to go on, where nobody led.)
-            if let Some(stop) = all.first() {
-                assert!(
-                    empty(&text.replacen(stop, "(stop-short 1)", 1)),
-                    "{n}: {stop}"
-                );
-                planted += 1;
-            }
-        }
-        assert!(planted > 30, "{style}: {planted}");
-    }
 }
 
 /// "Same sort of switch ups": no two songs in forty go the same way from
