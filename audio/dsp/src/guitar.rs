@@ -62,6 +62,9 @@ impl Voicing {
         let unit = crate::unit;
         let [hollow, tight, cab, mic] =
             words.map(|x| if x.is_finite() { x.clamp(-1.0, 1.0) } else { 0.0 });
+        // (As loud whatever is turned: the dB each is off by, on every voicing
+        // within one or so.)
+        let louder = 0.8 * hollow + 0.5 * tight - 0.8 * cab - 0.5 * mic;
         let tight = unit(self.tight + 0.3 * tight);
         [
             unit(self.gain),
@@ -72,7 +75,7 @@ impl Voicing {
             unit(self.treble),
             unit(self.presence),
             unit(self.master),
-            self.level.clamp(0.0, 2.0),
+            (self.level * 10f32.powf(louder / 20.0)).clamp(0.0, 2.0),
             unit(self.mic + 0.4 * mic),
             (self.cone + mic).clamp(-1.0, 1.0),
             45.0 + 90.0 * tight,

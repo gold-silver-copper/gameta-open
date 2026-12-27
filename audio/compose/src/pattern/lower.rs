@@ -14,7 +14,7 @@ use std::any::Any;
 use std::sync::Arc;
 use synth::fx::desk::{Bus as Send, Desk, Pump as DeskPump, Strip as DeskStrip};
 use synth::fx::{Both, Compressor, Crush, Gate, HighPass, LowPass, Room, StereoDrive, Utility};
-use synth::instruments::node::guitar::{self, Guitar, Pick};
+use synth::instruments::node::guitar::{Guitar, Pick};
 use synth::instruments::node::kit::{self, Drum, Kit, Stroke};
 use synth::instruments::node::pad::{self, Pad, Swell};
 use synth::instruments::node::wobble::{Wobble, Wub};
@@ -160,7 +160,9 @@ fn slurs(notes: &[Placed<Fretted>], turned: &[Turned]) -> Result<Vec<Option<Q>>,
     let alone = |at: Q| notes.iter().filter(|n| n.at == at).count() == 1;
     let mut out = Vec::new();
     for n in notes {
-        let said = slide.at(n.at.plus(Q::ratio::<1, 1024>())?).is_some_and(|s| s >= 0.0);
+        let said = slide
+            .at(n.at.plus(Q::ratio::<1, 1024>())?)
+            .is_some_and(|s| s >= 0.0);
         let mut from = None;
         if n.v.joined && said && alone(n.at) {
             for b in notes.iter().filter(|b| b.at < n.at && alone(b.at)) {
@@ -892,13 +894,15 @@ fn lower_parts(
                     };
                     s.bind(node, Wobble::MOUTH, mouth);
                 }
-                if let Some(c) = curve(&w.fold)? {
+                // (What the page says of one goes before what its vowels do.)
+                let free = |word: &str| turned.iter().all(|t| t.word != word);
+                if let Some(c) = curve(&w.fold)?.filter(|_| free("fold")) {
                     s.bind(node, Wobble::FOLD, c);
                 }
-                if let Some(c) = curve(&w.throat)? {
+                if let Some(c) = curve(&w.throat)?.filter(|_| free("throat")) {
                     s.bind(node, Wobble::THROAT, c);
                 }
-                if let Some(c) = curve(&w.drive)? {
+                if let Some(c) = curve(&w.drive)?.filter(|_| free("drive")) {
                     s.bind(node, Wobble::DRIVE, c);
                 }
                 let sound = level(&mut s, node.pair(), door_silence.is_some(), tap, i);
@@ -1694,7 +1698,8 @@ pub(crate) fn guitars(
     let slurred = slurs(notes, turned)?;
     for (n, slur) in notes.iter().zip(&slurred) {
         // (Held a hair into a note slurred from it, which takes its string.)
-        let into = (notes.iter().zip(&slurred)).find(|(o, s)| s.is_some_and(|from| from == n.at) && o.at > n.at);
+        let into = (notes.iter().zip(&slurred))
+            .find(|(o, s)| s.is_some_and(|from| from == n.at) && o.at > n.at);
         let len = match into {
             Some((o, _)) => beat(o.at.minus(n.at)?.plus(Q::ratio::<1, 1024>())?)?,
             None => beat(n.len)?,

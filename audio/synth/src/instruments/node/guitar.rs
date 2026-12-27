@@ -27,7 +27,7 @@
 //! **Ports:** per note `PITCH` (semitones, a bend of its own beside any
 //! touch) and `GAIN` (dB); for the node `BRIGHT` (added to the preset's
 //! brightness), `RING` (times the preset's ring), `DRIVE` (dB into its amp),
-//! its amp's `SCOOP`, `TIGHT`, `CAB` and `MIC`, and how it is set up:
+//! its amp's `HOLLOW`, `TIGHT`, `CAB` and `MIC`, and how it is set up:
 //! `PICKUP`, `AGE` and `APART`. What the hands do, per
 //! note: `PALM`, `VIBRATO`, `FEEDBACK` while it is held, `PICK_PLACE` and
 //! `PICK_HARDNESS` as it is struck, and `SLIDE`, the seconds a legato note
@@ -44,6 +44,7 @@ use crate::song::{
     Semitones, Shape, Value, What,
 };
 
+use super::sounds::Draw::{self, Word};
 use super::{Outs, Step, gain, steps};
 
 /// A guitar's preset: its name, band role and description, and the
@@ -61,7 +62,7 @@ impl GuitarPreset {
     /// take.
     pub fn turns(&self, word: &str) -> bool {
         match word {
-            "drive" | "scoop" | "tight" | "cab" | "mic" => self.patch.voicing.is_some(),
+            "drive" | "hollow" | "tight" | "cab" | "mic" => self.patch.voicing.is_some(),
             "apart" => Guitar::with(self.patch).takes() == 2,
             _ => true,
         }
@@ -448,6 +449,49 @@ impl Guitar {
     }
 }
 
+/// What a guitar is heard through, drawn as one: an amp turned right up evens
+/// out what goes in, so two guitars differ most by their box and where it is
+/// miked (each of these is 2 dB and more from any other, in every band).
+const BOXES: Draw = Draw::Of(&[
+    ("its own", &[("cab", -0.2, 0.2), ("mic", -0.1, 0.1), ("pickup", -0.1, 0.1)]),
+    ("a big old box from its edge", &[("cab", -1.0, -0.7), ("mic", -0.9, -0.5), ("pickup", -0.2, 0.2)]),
+    ("a big old box, close", &[("cab", -1.0, -0.7), ("mic", 0.2, 0.5), ("pickup", 0.5, 1.0)]),
+    ("a small hard box from its edge", &[("cab", 0.5, 0.9), ("mic", -0.9, -0.5), ("pickup", -0.3, 0.0)]),
+    ("a small hard box, close", &[("cab", 0.5, 0.9), ("mic", 0.2, 0.5), ("pickup", 0.4, 0.9)]),
+]);
+/// The same for a guitar whose own mic is close already: no closer, or it squeaks.
+const DARKER: Draw = Draw::Of(&[
+    ("its own", &[("cab", -0.2, 0.2), ("mic", -0.1, 0.0), ("pickup", 0.0, 0.2)]),
+    ("a big old box from its edge", &[("cab", -1.0, -0.7), ("mic", -1.0, -0.7), ("pickup", 0.0, 0.3)]),
+    ("a big old box", &[("cab", -1.0, -0.7), ("mic", -0.2, 0.0), ("pickup", 0.6, 1.0)]),
+    ("a small hard box from its edge", &[("cab", 0.5, 0.9), ("mic", -1.0, -0.7), ("pickup", 0.0, 0.3)]),
+    ("a small hard box", &[("cab", 0.6, 1.0), ("mic", -0.2, 0.0), ("pickup", 0.5, 1.0)]),
+]);
+
+/// A lead's: `hollow` stops short, where it would leave the top alone.
+const LEADS: &[Draw] = &[
+    DARKER,
+    Word("hollow", -1.0, 0.3),
+    Word("tight", -1.0, 1.0),
+    Word("drive", -6.0, 4.0),
+    Word("age", 0.0, 0.5),
+];
+
+pub const SOUNDS: super::sounds::Sounds = &[
+    ("guitar", &[BOXES, Word("hollow", -0.8, 1.0), Word("tight", -1.0, 0.4), Word("drive", -6.0, 6.0), Word("age", 0.0, 0.8)]),
+    ("thall", &[DARKER, Word("hollow", -0.8, 0.7), Word("tight", -1.0, 0.5), Word("age", 0.0, 0.6)]),
+    ("eight string", &[BOXES, Word("hollow", -1.0, 0.8), Word("tight", -1.0, 0.3), Word("apart", -0.5, 1.0)]),
+    ("baritone", &[BOXES, Word("hollow", -1.0, 1.0), Word("tight", -1.0, 0.3), Word("apart", -0.5, 1.0)]),
+    ("djent", &[BOXES, Word("hollow", -0.8, 1.0), Word("tight", -1.0, 0.2), Word("age", 0.0, 0.8)]),
+    ("sludge", &[BOXES, Word("hollow", -1.0, 1.0), Word("tight", 0.0, 1.0), Word("age", 0.0, 0.8)]),
+    ("scooped", &[BOXES, Word("hollow", -1.0, 0.6), Word("tight", -1.0, 0.4), Word("age", 0.0, 0.8)]),
+    ("lead", LEADS),
+    ("picked lead", LEADS),
+    ("lead guitar", LEADS),
+    ("clean", &[Word("bright", -0.25, 0.2), Word("pickup", -0.6, 0.8), Word("age", -0.5, 0.6), Word("apart", -0.6, 0.4)]),
+    ("bassgtr", &[BOXES, Word("hollow", -1.0, 1.0), Word("drive", -3.0, 5.0), Word("age", -0.5, 0.8)]),
+];
+
 crate::song::kind!(Guitar {
     hit: Pick,
     ports: {
@@ -467,7 +511,7 @@ crate::song::kind!(Guitar {
         FEEDBACK: Ratio = Held(0.0, 1.0, 0.0) [Drive] as "feedback":
             "how near the amp the strings are: 0 none of it gets back, 1 they sing on by themselves",
         DRIVE: Db = Block(-24.0, 12.0, 0.0) [Drive] as "drive",
-        SCOOP: Ratio = Block(-1.0, 1.0, 0.0) [Timbre] as "scoop":
+        HOLLOW: Ratio = Block(-1.0, 1.0, 0.0) [Timbre] as "hollow":
             "how much of the middle its amp takes out: -1 all middle, 0 its own, 1 hollow",
         TIGHT: Ratio = Block(-1.0, 1.0, 0.0) [Timbre] as "tight":
             "its low end: -1 loose and slow, 0 its own, 1 hard and dry",
@@ -477,7 +521,7 @@ crate::song::kind!(Guitar {
             "where the speaker is heard from: -1 off its edge, dark, 0 its own, 1 close on its centre",
         PICKUP: Ratio = Block(-1.0, 1.0, 0.0) [Timbre] as "pickup":
             "where the pickup sits: -1 by the bridge, thin, 0 its own, 1 by the neck, round",
-        AGE: Ratio = Block(-1.0, 1.0, 0.0) [Timbre] as "string-age":
+        AGE: Ratio = Block(-1.0, 1.0, 0.0) [Timbre] as "age":
             "how old the strings are: -1 new, 0 its own, 1 long worn, dull",
         APART: Ratio = Block(-1.0, 1.0, 0.0) [Timbre] as "apart":
             "how far its two takes are from each other: -1 nearly one, 0 its own, 1 two players",
@@ -529,7 +573,7 @@ fn hands(cx: &Run<'_>, guitar: &mut dsp::Guitar, k: usize, owner: u64, i: usize)
 }
 
 /// What a guitar's own words are when nothing is said: bright, ring, pickup,
-/// string-age, apart.
+/// age, apart.
 const OWN: [f32; 5] = [0.0, 1.0, 0.0, 0.0, 0.0];
 
 impl GuitarNode {
@@ -582,7 +626,7 @@ impl Node for GuitarNode {
             self.guitar.voice(bright, ring);
             self.guitar.set_up(set_up);
         }
-        let amped = [Guitar::SCOOP, Guitar::TIGHT, Guitar::CAB, Guitar::MIC]
+        let amped = [Guitar::HOLLOW, Guitar::TIGHT, Guitar::CAB, Guitar::MIC]
             .map(|port| cx.value(port).at(0));
         if amped.map(f32::to_bits) != self.amped.map(f32::to_bits) {
             self.amp(amped);
