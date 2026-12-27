@@ -284,7 +284,7 @@ pub const SOUNDS: super::sounds::Sounds = &[
                 ),
                 (
                     "higher in its waves",
-                    &[("morph", 0.35, 0.60), ("cutoff", 0.60, 0.90)],
+                    &[("morph", 0.25, 0.40), ("cutoff", 0.60, 0.90)],
                 ),
                 ("ringing", &[("bite", 0.40, 0.70), ("cutoff", 0.35, 0.55)]),
                 (

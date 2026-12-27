@@ -341,7 +341,7 @@ impl Player for ChipPlayer {
                 if drive > 0.0 {
                     // (As loud driven as not: it is squarer, not nearer.)
                     let into = super::gain(drive) / CHIP;
-                    let out = 0.8 * CHIP + 0.2 * CHIP * (-drive / 6.0).exp();
+                    let out = CHIP * (0.6 + 0.4 * (-drive / 10.0).exp());
                     y = (y * into).tanh() * out;
                 }
                 // (Hung and taken down in a moment, and moved as slowly: a step

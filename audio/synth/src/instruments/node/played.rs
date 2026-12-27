@@ -407,10 +407,11 @@ fn turned(played: Played, settings: &[f32]) -> Turned {
     let (says, core) = (says.round() as u8, core.round() as u8);
     // (What a vowel makes it louder by, measured; a large mouth and a sine too.)
     let louder = match says {
-        1 => 2.5,
-        2 => 1.0,
-        3 => -2.5,
-        4 | 5 => 3.0,
+        1 => 5.5,
+        2 => 3.6,
+        3 => 2.3,
+        4 => 7.5,
+        5 => 6.5,
         _ => 0.0,
     };
     Turned {
@@ -440,7 +441,7 @@ fn turned(played: Played, settings: &[f32]) -> Turned {
         quick,
         says: usize::from(says),
         core,
-        level: super::gain(louder + 2.0 * size - if core >= 3 { 8.0 } else { 0.0 }),
+        level: super::gain(louder + 2.0 * size - if core >= 3 { 11.5 } else { 0.0 }),
         // (Softly: eight times as slow. Hard: an eighth.)
         onset: (-3.0 * attack).exp2(),
         release,

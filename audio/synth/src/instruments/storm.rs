@@ -393,7 +393,7 @@ impl Bass {
                 let (l, r) = (side(l, ll, gl), side(r, lr, gr));
                 let mid = 0.5 * (l + r) + sub;
                 let wide = self.under.iter_mut().fold(0.5 * (l - r), |x, f| f.run(x));
-                let gain = a * finite(self.level) * by.floor(3.7);
+                let gain = a * finite(self.level) * by.floor(3.7) * by.drive.max(1.0).powf(-0.3);
                 return ((mid + wide) * gain, (mid - wide) * gain);
             }
         };
