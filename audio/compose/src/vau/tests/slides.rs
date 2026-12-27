@@ -278,6 +278,44 @@ fn a_glide_meets_the_kick_as_it_is_played() {
     assert!(then > 0.03, "{then:.3} s off");
 }
 
+/// How far a fall is from the half of a bar it is nearest to (seconds).
+fn off_the_half(fall: &(f64, f64, f32), bar: f64) -> f64 {
+    let halves = 2.0 * fall.1 / bar;
+    (halves - halves.round()) * bar / 2.0
+}
+
+/// Drag swings, and its 808 falls by the second: it is there on the blow all the
+/// same, in a scene at half its pace too.
+#[test]
+fn drags_falls_are_there_however_it_swings() {
+    let (mut wrong, mut swung) = (Vec::new(), 0);
+    // (The last four were 35 to 46 ms off.)
+    for n in (96_000..96_040u64).chain([93_036, 93_058, 93_107, 93_113]) {
+        let p = super::styled("witch house", "drag", n).unwrap_or_else(|e| panic!("{n}: {e}"));
+        let bar = 240.0 / p.score.chart.bpm.get();
+        swung += usize::from(!p.page.contains("(swing 50)"));
+        for fall in long_glides(&p).iter().filter(|g| g.2.abs() >= 3.0) {
+            let off = off_the_half(fall, bar);
+            if off.abs() > 0.03 {
+                let at = fall.0 / bar + 1.0;
+                wrong.push(format!("{n}, bar {at:.2}: {:.0} ms off", 1e3 * off));
+            }
+        }
+    }
+    println!("drag: {swung} of 44 swing");
+    assert!(swung >= 15, "{swung} of 44 swing");
+    assert!(wrong.is_empty(), "{wrong:#?}");
+    // One that sets out where 93058's did.
+    let page = "(song slides (bpm 109) (key e minor) (swing 57) (players (kick tr808) (low808 808-screw))
+(section 2 full 0.7 (kick (loop (grid (kick \"X--X----X--X---X\")))) (low808 (low (low (tune (5 21/8 hard) (1 43/8 joined)))))))";
+    let p = super::piece_of("witch house", 0, page.into()).unwrap();
+    let all = long_glides(&p);
+    assert_eq!(all.len(), 1, "{all:?}");
+    assert_eq!(all[0].2, 7.0);
+    let off = off_the_half(&all[0], 240.0 / 109.0);
+    assert!(off > 0.03, "{off:.3} s off");
+}
+
 /// One long glide, where the 808 is by itself, in about half of the slow songs
 /// and a few of drill's; it falls far, it takes its time, nobody low is struck
 /// on its way, and it is there on the beat, however the band swings. It leads

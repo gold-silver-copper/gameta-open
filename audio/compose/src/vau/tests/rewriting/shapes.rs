@@ -299,11 +299,19 @@ fn asked() -> Vec<(String, Instrument, &'static PortSpec)> {
 fn heard_and_no_click(part: usize) {
     let mut wrong = Vec::new();
     for (name, i, k) in asked().into_iter().skip(part).step_by(PARTS) {
-        // (How quick a swing is that by itself does not swing is heard
-        // while it does: the one word is turned with the other drawn.)
+        // (What says how another word is done is heard while that is: how quick
+        // a swing is that by itself does not swing, and where a voice sings.
+        // The one word is turned with the other drawn.)
         let swing = (k.word.strip_suffix("-speed"))
-            .and_then(|w| (knobs(i).into_iter()).find(|k| k.word == w && k.default == 0.0))
-            .map_or(String::new(), |k| format!("({} 0.5)", k.word));
+            .and_then(|w| (knobs(i).into_iter()).find(|k| k.word == w))
+            .map_or(String::new(), |k| match k.default == 0.0 {
+                true => format!("({} 0.5)", k.word),
+                false => format!("({} {})", k.word, k.hi.min(3.0)),
+            });
+        let swing = match k.word {
+            "sung-at" => "(sing 1)".to_owned(),
+            _ => swing,
+        };
         let played = |tune: &str, set: &str, shape: &str| -> Vec<f32> {
             let line = match shape {
                 "" => tune.to_owned(),
@@ -532,4 +540,129 @@ fn a_long_gesture_of_short_items_is_drawn_at_once() {
         long < 24.0 * short.max(0.02),
         "{short:.2} s, and eight times as long {long:.2} s"
     );
+}
+
+/// Every note a cello is given by a line: when, how long, whether it is joined and
+/// whether it is short.
+fn bowed(line: &str) -> Result<Vec<(f64, f64, bool, bool)>, String> {
+    let page = format!(
+        "(use \"rewriting\") (song t (bpm 90) (key d minor) (players (lead cello))
+         (section 2 full (lead {line})))"
+    );
+    let song = crate::vau::song("page", &page, crate::vau::shelf).map_err(|e| e.to_string())?;
+    let of = |e: &crate::vau::music::Event| match e.what {
+        crate::vau::music::What::Note { joined, short, .. } => {
+            Some((16.0 * e.at.to_f64(), 16.0 * e.len.to_f64(), joined, short))
+        }
+        _ => None,
+    };
+    Ok(song.music.events.iter().filter_map(of).collect())
+}
+
+/// `~` leans on a note again within its bow: joined to what rings, and as long as
+/// written. An `x` begins a bow, whatever the tune was slurred to.
+#[test]
+fn a_leaned_stroke_is_under_the_bow_of_the_one_before() {
+    let long = "(tune (1 8))";
+    let got = bowed(&format!(
+        "(pulse \"x---~---~-------|X-~~x~--........\" {long})"
+    ))
+    .unwrap();
+    let want = [
+        (0.0, 4.0, false, false),
+        (4.0, 4.0, true, false),
+        (8.0, 8.0, true, false),
+        (16.0, 2.0, false, false),
+        (18.0, 1.0, true, false),
+        (19.0, 1.0, true, false),
+        (20.0, 1.0, false, false),
+        (21.0, 3.0, true, false),
+    ];
+    assert_eq!(got, want);
+    // Over a change of note the bow goes on; what `=` lets through ends there.
+    let two = "(tune (1 2) (3 2 joined) (1 4))";
+    let got = bowed(&format!(
+        "(pulse \"x-------~-------|=---~-----------\" {two})"
+    ))
+    .unwrap();
+    let joined: Vec<bool> = got.iter().map(|n| n.2).collect();
+    assert_eq!(joined, [false, true, false, true]);
+    assert_eq!((got[2].1, got[3].1), (4.0, 12.0));
+    assert!(
+        bowed(&format!("(pulse \"x-------\" {two})"))
+            .unwrap()
+            .iter()
+            .all(|n| !n.2)
+    );
+    // With nothing to lean on it is refused, and it is said what to write.
+    for (steps, tune) in [
+        ("~---x---", long),
+        ("x-..~---", long),
+        ("--------~-------", long),
+        ("x---x---x---~---", "(tune (1 2) (- 1) (1 5))"),
+    ] {
+        let e = bowed(&format!("(pulse \"{steps}\" {tune})")).unwrap_err();
+        assert!(e.contains("leans on a note that rings"), "{steps}: {e}");
+    }
+    // No edit of the steps leaves one so.
+    for edit in [
+        "'turn 1", "'turn 3", "'turn 5", "'back 0", "'add 2", "'drop 1", "'drop 3",
+    ] {
+        for steps in ["x---~---~---~---", "--x-~---x---~---", "x-.x~~-.|o---~---"] {
+            let line = format!("(pulse (restruck {edit} \"{steps}\") {long})");
+            bowed(&line).unwrap_or_else(|e| panic!("{edit} {steps}: {e}"));
+        }
+    }
+}
+
+/// And it is heard: neither the long note by itself nor as many bows.
+#[test]
+fn a_cello_leans_within_its_bow() {
+    let play = |steps: &str| {
+        let line = format!("(section 2 full (lead (pulse \"{steps}\" (tune (1 8)))))");
+        measure::render(&of("(lead cello)", "", &line).unwrap().score, 0.5).unwrap()
+    };
+    let (long, leant, bows) = (
+        play("x-------------------------------"),
+        play("x-------~-------~-------~-------"),
+        play("x-------x-------x-------x-------"),
+    );
+    let apart = |a: &[f32], b: &[f32]| {
+        let off: Vec<f32> = a.iter().zip(b).map(|(a, b)| a - b).collect();
+        loud(&off) / loud(b)
+    };
+    let (a, b) = (apart(&leant, &long), apart(&leant, &bows));
+    println!("leaned against held {a:.2}, against bowed anew {b:.2}");
+    assert!(a > 0.05 && b > 0.05, "{a:.3} {b:.3}");
+}
+
+/// What a note says of itself moves over all of it, however often it is struck
+/// meanwhile: each stroke begins where the note has got to, and none anew.
+#[test]
+fn a_mark_goes_on_under_a_pulse() {
+    let of = |line: &str| {
+        let line = format!("(section 1 full (lead {line}))");
+        at(
+            &of("(lead cello)", "", &line).unwrap(),
+            "vibrato",
+            &[0.5, 1.5, 2.5, 3.5],
+        )
+    };
+    let long = "(tune (1 4 (vibrato (0 2))))";
+    let want = [0.25, 0.75, 1.25, 1.75];
+    assert!(near(&of(long), &want), "held: {:?}", of(long));
+    for steps in [
+        "x---x---x---x---",
+        "x-x-x-x-",
+        "x---~---~---~---",
+        "================",
+    ] {
+        let got = of(&format!("(pulse \"{steps}\" {long})"));
+        assert!(near(&got, &want), "{steps}: {got:?}");
+    }
+    // (As if each stroke had said it by itself: that is another line.)
+    let anew = of(
+        "(tune (1 1 (vibrato (0 0.5))) (1 1 (vibrato (0 0.5))) (1 1 (vibrato (0 0.5))) (1 1 (vibrato (0 0.5))))",
+    );
+    assert!(!near(&anew, &want), "{anew:?}");
 }

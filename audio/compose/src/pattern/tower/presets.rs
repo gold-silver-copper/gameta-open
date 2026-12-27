@@ -311,6 +311,11 @@ impl Sound {
             ),
             Lute(p) => row!(p.name, node::Lutes::new(p), Some(node::Lutes::PITCH)),
             Bars(p) => row!(p.name, node::Bars::new(*p), Some(node::Bars::PITCH)),
+            Clavinet => row!(
+                "clavinet",
+                node::Clavinet::new(),
+                Some(node::Clavinet::PITCH)
+            ),
             Harpsichord => row!(
                 "harpsichord",
                 node::Harpsichord::new(),
@@ -353,7 +358,6 @@ impl Sound {
                 Some(node::Hands::PITCH)
             ),
             Wood(p) => row!(p.name, node::Woodwind::new(p), Some(node::Woodwind::PITCH)),
-            Nylon => row!("nylon guitar", node::Nylon::new(), Some(node::Nylon::PITCH)),
             Hand(p) => row!(p.name(), node::Hands::new(p), Some(node::Hands::PITCH)),
             Sitar => row!(
                 "sitar",

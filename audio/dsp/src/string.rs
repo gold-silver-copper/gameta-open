@@ -2,57 +2,69 @@
 
 use crate::noise::White;
 use crate::rest::{fallen, kept};
-use crate::ring::Ring;
+use crate::ring::{Ring, lagrange};
 use std::f32::consts::{PI, TAU};
 
 /// First-order allpasses in the loop that give a string its stiffness.
 const STIFF: usize = 4;
 
-/// A string: a delay loop one period long with a loss and a low-pass in it.
-/// Pluck it (a seeded noise burst fills the loop) or drive it with a signal
-/// (bowing, feedback, a resonator for any input). Tuned to a fraction of a
-/// sample with an allpass, so high notes are in tune. A steel string is
-/// stiff ([`KsString::stiffen`]): its upper partials run sharp, as a
-/// piano's and a guitar's do; and a magnetic pickup can hear it from its
-/// place along it ([`KsString::pickup`]).
-#[derive(Clone, Debug)]
-pub struct KsString {
-    rate: f32,
-    /// The string: the last samples it carried.
-    ring: Ring<f32>,
-    /// Whole samples of loop delay, and the allpass that adds the fraction.
-    whole: usize,
-    ap: f32,
-    ap_x: f32,
-    ap_y: f32,
-    /// The stiffness asked for: the inharmonicity B (partial n at
-    /// n f sqrt((1 + B n²) / (1 + B))), the coefficient of the allpasses
-    /// that give it (0: none), and their state.
-    stiff: f32,
-    disperse: f32,
-    disperse_x: [f32; STIFF],
-    disperse_y: [f32; STIFF],
-    /// The loop's two-tap low-pass weight on the previous sample (0..0.5):
-    /// as asked by the brightness, and as used at this note.
-    dark: f32,
-    damp: f32,
-    prev: f32,
-    /// A palm on the string by the bridge: a one-pole low-pass in the loop
-    /// (its coefficient, 1 for no palm) and its state.
-    palm: f32,
-    palm_y: f32,
-    /// Gain per pass through the loop.
-    loss: f32,
-    follow: f32,
-    follow_fall: f32,
-    /// This sample's wave as it reached the end, and as the end gives
-    /// it back.
-    arrived: f32,
-    back: f32,
-    /// The note and ring time asked for.
-    freq: f32,
-    t60: f32,
-    noise: White,
+crate::restored! {
+    /// A string: a delay loop one period long with a loss and a low-pass in it.
+    /// Pluck it (a seeded noise burst fills the loop) or drive it with a signal
+    /// (bowing, feedback, a resonator for any input). Tuned to a fraction of a
+    /// sample with an allpass, so high notes are in tune. A steel string is
+    /// stiff ([`KsString::stiffen`]): its upper partials run sharp, as a
+    /// piano's and a guitar's do; and a magnetic pickup can hear it from its
+    /// place along it ([`KsString::pickup`]).
+    #[derive(Clone, Debug)]
+    pub struct KsString {
+        rate: f32,
+        /// The string: the last samples it carried.
+        ring: Ring<f32>,
+        /// Whole samples of loop delay, and the allpass that adds the fraction.
+        whole: usize,
+        ap: f32,
+        ap_x: f32,
+        ap_y: f32,
+        /// The stiffness asked for: the inharmonicity B (partial n at
+        /// n f sqrt((1 + B n²) / (1 + B))), the coefficient of the allpasses
+        /// that give it (0: none), and their state.
+        stiff: f32,
+        disperse: f32,
+        disperse_x: [f32; STIFF],
+        disperse_y: [f32; STIFF],
+        /// The loop's two-tap low-pass weight on the previous sample (0..0.5):
+        /// as asked by the brightness, and as used at this note.
+        dark: f32,
+        damp: f32,
+        prev: f32,
+        /// A palm on the string by the bridge: a one-pole low-pass in the loop
+        /// (its coefficient, 1 for no palm) and its state.
+        palm: f32,
+        palm_y: f32,
+        /// What it wears off its top ([`KsString::wear`]): dB a second at 1 kHz,
+        /// the one-pole low-pass in the loop that does it at this note (its
+        /// coefficient, 1 for none) and its state.
+        worn: f32,
+        wear: f32,
+        wear_y: f32,
+        /// Gain per pass through the loop.
+        loss: f32,
+        follow: f32,
+        follow_fall: f32,
+        /// This sample's wave as it reached the end, and as the end gives
+        /// it back.
+        arrived: f32,
+        back: f32,
+        /// The note and ring time asked for.
+        freq: f32,
+        t60: f32,
+        /// Where a pickup's coils are, if it has them, and where in the wave that
+        /// is as it is tuned now.
+        coils: Option<[f32; 2]>,
+        ears: [(usize, f32); 2],
+        noise: White,
+    }
 }
 
 impl KsString {
@@ -79,6 +91,9 @@ impl KsString {
             prev: 0.0,
             palm: 1.0,
             palm_y: 0.0,
+            worn: 0.0,
+            wear: 1.0,
+            wear_y: 0.0,
             loss: 1.0,
             follow: 0.0,
             arrived: 0.0,
@@ -86,6 +101,8 @@ impl KsString {
             follow_fall: (-1.0 / (0.05 * rate)).exp(),
             freq,
             t60,
+            coils: None,
+            ears: [(1, 0.0); 2],
             noise: White::new(seed),
         };
         s.set_bright(bright);
@@ -118,6 +135,7 @@ impl KsString {
             0.5 * (1.0 - (1.0 - 4.0 * c).sqrt())
         };
         self.damp = self.dark.min(most);
+        self.wear = self.wearing(freq);
         self.disperse = self.dispersion(period, w);
         // The low-pass delays the loop by `damp` samples, the palm and the
         // stiffness by their own; the allpass makes up 0.5..1.5 samples,
@@ -129,7 +147,7 @@ impl KsString {
         } else {
             STIFF as f32 * delay(self.disperse, w)
         };
-        let rest = (period - self.damp - self.palm_at(w).1 - stiff)
+        let rest = (period - self.damp - self.palm_at(w).1 - pole(self.wear, w).1 - stiff)
             .min(max)
             .max(2.5);
         let rest = if rest.is_finite() { rest } else { 2.5 };
@@ -138,6 +156,9 @@ impl KsString {
         self.whole = whole as usize;
         self.ap = (1.0 - frac) / (1.0 + frac);
         self.loss = self.loss_for(want, w);
+        if let Some(places) = self.coils {
+            self.listen(places);
+        }
     }
 
     /// Steel's stiffness: the string's inharmonicity `b` (a guitar's
@@ -207,26 +228,45 @@ impl KsString {
         0.5 * (near + far)
     }
 
+    /// The higher, the sooner gone: a string loses to the air and inside its
+    /// own metal more of a partial the higher that is. `db` a second at 1 kHz
+    /// beside what its ring time takes of all of it, four times that at 2 kHz
+    /// (less than so far up), whatever the note; 0, the default, none.
+    /// (Measured on an electric bass's low strings: 7, 14, 29 and 53 dB a
+    /// second at 350, 750, 1500 and 2500 Hz.) Retunes.
+    pub fn wear(&mut self, db: f32) {
+        self.worn = if db.is_finite() {
+            db.clamp(0.0, 100.0)
+        } else {
+            0.0
+        };
+        self.tune(self.freq, self.t60);
+    }
+
+    /// The low-pass that wears so much off at `freq`, a pass being a period
+    /// of it: far under its corner a one-pole of coefficient a loses
+    /// 4.34 w² (1 - a) / a² dB.
+    fn wearing(&self, freq: f32) -> f32 {
+        if self.worn <= 0.0 {
+            return 1.0;
+        }
+        let w = TAU * 1000.0 / self.rate;
+        let c = self.worn / (freq * 4.343 * w * w);
+        (((1.0 + 4.0 * c).sqrt() - 1.0) / (2.0 * c)).clamp(0.02, 1.0)
+    }
+
     /// The loss per pass that, with the loop's low-pass and the palm,
     /// gives `want` at `w` rad/sample (never a gain: under a heavy palm a
     /// note rings as long as the palm lets it).
     fn loss_for(&self, want: f32, w: f32) -> f32 {
         let d = self.damp;
         let filter = ((1.0 - d) * (1.0 - d) + d * d + 2.0 * d * (1.0 - d) * w.cos()).sqrt();
-        (want / (filter * self.palm_at(w).0).max(1e-3)).min(1.0)
+        (want / (filter * self.palm_at(w).0 * pole(self.wear, w).0).max(1e-3)).min(1.0)
     }
 
     /// The palm's gain and its delay in samples at `w` rad/sample.
     fn palm_at(&self, w: f32) -> (f32, f32) {
-        let b = 1.0 - self.palm;
-        if b <= 0.0 || w <= 0.0 || !w.is_finite() {
-            return (1.0, 0.0);
-        }
-        let (re, im) = (1.0 - b * w.cos(), b * w.sin());
-        (
-            self.palm / (re * re + im * im).sqrt().max(1e-6),
-            im.atan2(re) / w,
-        )
+        pole(self.palm, w)
     }
 
     /// The side of the picking hand laid on the string by the bridge: each
@@ -295,6 +335,9 @@ impl KsString {
             prev,
             palm,
             palm_y,
+            worn,
+            wear,
+            wear_y,
             loss,
             follow,
             follow_fall,
@@ -302,6 +345,8 @@ impl KsString {
             back,
             freq,
             t60,
+            coils,
+            ears,
             noise,
         } = *made;
         self.ring.clear();
@@ -310,14 +355,17 @@ impl KsString {
         (self.disperse_x, self.disperse_y) = (disperse_x, disperse_y);
         (self.dark, self.damp, self.prev, self.palm, self.palm_y) =
             (dark, damp, prev, palm, palm_y);
+        (self.worn, self.wear, self.wear_y) = (worn, wear, wear_y);
         (self.loss, self.follow, self.follow_fall) = (loss, follow, follow_fall);
         (self.arrived, self.back, self.freq, self.t60, self.noise) =
             (arrived, back, freq, t60, noise);
+        (self.coils, self.ears) = (coils, ears);
     }
 
     pub fn silence(&mut self) {
         self.ring.clear();
         (self.ap_x, self.ap_y, self.prev, self.palm_y) = (0.0, 0.0, 0.0, 0.0);
+        self.wear_y = 0.0;
         (self.disperse_x, self.disperse_y) = ([0.0; STIFF], [0.0; STIFF]);
         (self.follow, self.arrived, self.back) = (0.0, 0.0, 0.0);
     }
@@ -407,6 +455,7 @@ impl KsString {
         }
         self.prev *= keep;
         self.palm_y *= keep;
+        self.wear_y *= keep;
         self.ap_x *= keep;
         self.ap_y *= keep;
         for x in self.disperse_x.iter_mut().chain(&mut self.disperse_y) {
@@ -440,14 +489,7 @@ impl KsString {
     /// (The times are fitted. At 2 to 4 kHz a string let go at once has 14
     /// dB less than the whole; low mutes of three players' electrics, on
     /// the direct signal, 38 to 51; a mixed bag of playing 15 to 50.)
-    pub fn plectrum(
-        &mut self,
-        amp: f32,
-        position: f32,
-        hardness: f32,
-        slow: f32,
-        lain: bool,
-    ) {
+    pub fn plectrum(&mut self, amp: f32, position: f32, hardness: f32, slow: f32, lain: bool) {
         let hard = crate::unit(hardness);
         let slip = slow * 60e-6 * 2f32.powf((1.0 - hard) / 0.4);
         let keep = if lain { 1.0 } else { dragged(hard) };
@@ -586,6 +628,13 @@ impl KsString {
         } else {
             lp
         };
+        // (Nothing worn: the loop as it was.)
+        let lp = if self.wear < 1.0 {
+            self.wear_y = kept(self.wear_y + self.wear * (lp - self.wear_y));
+            self.wear_y
+        } else {
+            lp
+        };
         let mut y = kept(self.ap * lp + self.ap_x - self.ap * self.ap_y);
         self.ap_x = lp;
         self.ap_y = y;
@@ -611,6 +660,31 @@ impl KsString {
     /// partials with a node over the pickup are not heard and the ones
     /// under 1 / (2 `place`) are thinner the nearer it is to the bridge.
     pub fn pickup(&self, place: f32) -> f32 {
+        self.heard_at(self.ear(place))
+    }
+
+    /// The two coils of a pickup put at `places` for good: what they hear
+    /// together ([`KsString::heard`]) is the mean of what [`KsString::pickup`]
+    /// gives at each. Where that is in the wave moves only as it is tuned.
+    pub fn listen(&mut self, places: [f32; 2]) {
+        self.coils = Some(places);
+        self.ears = places.map(|place| self.ear(place));
+    }
+
+    /// What the coils put on it by [`KsString::listen`] hear of the sample
+    /// [`KsString::run`] just gave.
+    pub fn heard(&self) -> f32 {
+        let [a, b] = self.ears;
+        0.5 * (self.heard_at(a) + self.heard_at(b))
+    }
+
+    fn heard_at(&self, (whole, frac): (usize, f32)) -> f32 {
+        self.arrived - lagrange(self.ring.taps(whole), frac)
+    }
+
+    /// How far back in the wave a pickup at `place` hears it, as the string is
+    /// tuned: whole samples, and the part of one more.
+    fn ear(&self, place: f32) -> (usize, f32) {
         let place = if place.is_finite() {
             place.clamp(0.02, 0.5)
         } else {
@@ -630,7 +704,10 @@ impl KsString {
         // to where it writes next: `whole` and more back from the latest.)
         let room = self.ring.len().saturating_sub(self.whole + 2) as f32;
         let gap = (place * self.rate / freq).clamp(0.0, room);
-        self.arrived - self.ring.read(self.whole as f32 + gap)
+        let most = self.ring.len().saturating_sub(3) as f32;
+        let ago = (self.whole as f32 + gap).max(1.0).min(most);
+        let whole = ago as usize;
+        (whole, ago - whole as f32)
     }
 
     /// The second half: the wave goes back along the string with
@@ -652,6 +729,17 @@ fn dragged(hardness: f32) -> f32 {
     (-(2.0 - 1.3 * hardness) / 0.7).exp()
 }
 
+/// The gain and the delay in samples of the one-pole low-pass of coefficient
+/// `a` at `w` rad/sample (1: none).
+fn pole(a: f32, w: f32) -> (f32, f32) {
+    let b = 1.0 - a;
+    if b <= 0.0 || w <= 0.0 || !w.is_finite() {
+        return (1.0, 0.0);
+    }
+    let (re, im) = (1.0 - b * w.cos(), b * w.sin());
+    (a / (re * re + im * im).sqrt().max(1e-6), im.atan2(re) / w)
+}
+
 /// How many samples the allpass (a + z⁻¹) / (1 + a z⁻¹) delays a sine of
 /// `w` rad/sample: (1 - a) / (1 + a) at no frequency, less above.
 fn delay(a: f32, w: f32) -> f32 {
@@ -661,28 +749,3 @@ fn delay(a: f32, w: f32) -> f32 {
         (1.0 - a) / (1.0 + a).max(1e-6)
     }
 }
-crate::restore_fields!(KsString {
-    rate,
-    ring,
-    whole,
-    ap,
-    ap_x,
-    ap_y,
-    stiff,
-    disperse,
-    disperse_x,
-    disperse_y,
-    dark,
-    damp,
-    prev,
-    palm,
-    palm_y,
-    loss,
-    follow,
-    follow_fall,
-    arrived,
-    back,
-    freq,
-    t60,
-    noise
-});
