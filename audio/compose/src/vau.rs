@@ -14,7 +14,7 @@
 //! compared: an operator may look at how its operand was written.
 
 mod beats;
-mod books;
+pub mod books;
 mod breathe;
 mod chairs;
 mod chance;
