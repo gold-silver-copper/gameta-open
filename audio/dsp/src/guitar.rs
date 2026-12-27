@@ -72,7 +72,8 @@ impl Voicing {
         // within one or so.)
         let clean = (1.0 - 5.0 * self.gain).max(0.0);
         let drive = if drive.is_finite() { drive.clamp(-24.0, 12.0) } else { 0.0 };
-        let louder = 0.8 * hollow + 0.5 * tight - 0.8 * cab - 0.5 * mic - 0.25 * clean * drive;
+        let louder = 0.8 * hollow + 0.5 * tight - 0.8 * cab - 0.5 * mic - 0.25 * clean * drive
+            - 0.7 * unit(self.body);
         let tight = unit(self.tight + 0.3 * tight);
         [
             unit(self.gain),
