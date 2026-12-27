@@ -317,11 +317,12 @@ pub fn page(genre: &str, number: u64) -> Result<String, String> {
     books::write(known.ok_or_else(|| format!("no genre `{genre}`"))?, number)
 }
 
-/// What kind of its genre a song is, where its page says (`(style witch)`).
+/// What kind of its genre a song is, where its page says (`(style witch)`): as its
+/// book wrote it, before anybody has a sound, for whoever only looks for a song.
 pub fn style(genre: &str, number: u64) -> Option<String> {
-    let page = page(genre, number).ok()?;
-    let trees = read::read("page", &page).ok()?;
-    let song = trees.iter().find(|t| t.head() == Some("song"))?;
+    let genre = GENRES.iter().find(|g| **g == genre)?;
+    let (wrote, _) = books::drafted(genre, number, books::shelf).ok()?;
+    let song = wrote.list()?.iter().find(|t| t.head() == Some("song"))?;
     let said = song.list()?.iter().find(|l| l.head() == Some("style"))?;
     said.list()?.get(1)?.word().map(str::to_owned)
 }

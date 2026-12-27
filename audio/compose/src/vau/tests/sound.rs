@@ -502,6 +502,26 @@ fn style(page: &str) -> Option<String> {
     said.list()?.get(1)?.word().map(str::to_owned)
 }
 
+/// Whoever looks for a song asks its draft for its style: that is what the finished
+/// page says, of every song; and asked of the song beside it, it is not.
+#[test]
+fn a_draft_says_the_style_its_page_says() {
+    for genre in crate::vau::GENRES {
+        let said = |n| style(&crate::vau::page(genre, n).unwrap());
+        let (mut told, mut beside) = (0, 0);
+        for n in 94_000..94_060 {
+            let page = said(n);
+            assert_eq!(crate::vau::style(genre, n), page, "{genre} {n}");
+            told += usize::from(page.is_some());
+            beside += usize::from(crate::vau::style(genre, n + 1) != page);
+        }
+        assert!(
+            told > 0 && beside > 0,
+            "{genre}: {told} say one, {beside} differ"
+        );
+    }
+}
+
 /// Two breakcore songs of a world (by their style), each through the
 /// master: every section's loudness, the arc, and each bass's lowest note
 /// as written and as played.

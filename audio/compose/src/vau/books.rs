@@ -335,6 +335,17 @@ pub(super) fn written(
     number: u64,
     shelf: impl Fn(&str) -> Option<String> + 'static,
 ) -> Result<String, String> {
+    let (wrote, book) = drafted(genre, number, shelf)?;
+    finished(&wrote, Song { book, number }).map_err(|f| format!("{genre} {number}: {f}"))
+}
+
+/// What the book of a genre wrote as song `number`, before it is finished, and the
+/// book's own number.
+pub(super) fn drafted(
+    genre: &str,
+    number: u64,
+    shelf: impl Fn(&str) -> Option<String> + 'static,
+) -> Result<(Node, u64), String> {
     let book = genre.replace(' ', "-");
     let text = shelf(&book).ok_or_else(|| format!("no book of {genre}"))?;
     let told = |f: Fault| format!("{genre} {number}: {f}");
@@ -355,13 +366,7 @@ pub(super) fn written(
         return Err("no call to write".into());
     };
     match ev.eval(call, &here).map_err(told)? {
-        Value::Code(c) => {
-            let song = Song {
-                book: ev.book,
-                number,
-            };
-            finished(&c, song).map_err(told)
-        }
+        Value::Code(c) => Ok((c, ev.book)),
         other => Err(format!("{genre} {number}: its book wrote {}", other.kind())),
     }
 }
