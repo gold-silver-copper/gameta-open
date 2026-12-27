@@ -11,7 +11,7 @@ prefs() { printf '%s\n' 'user_pref("media.autoplay.default", 0);' 'user_pref("me
 end=$((SECONDS + 3300))
 while read -r song; do g=${song%%:*}; n=${song#*:}
   s=$(python3 -c "import json,sys;print(min(170,next(len(json.loads(l)['ms']) for l in open('cost-B.jsonl') if json.loads(l)['song']==sys.argv[1])))" "$song")
-  for v in A B B A; do [ $SECONDS -lt $end ] || { echo "no time left for $song $v"; continue; }
+  for v in M Mlanes G Glanes Glanes G Mlanes M; do [ $SECONDS -lt $end ] || { echo "no time left for $song $v"; continue; }
     P=$(mktemp -d); prefs > $P/user.js; tag=$g-$n-$v; [ ! -s out/$tag.png ] || tag=$tag-again
     firefox --no-remote --profile $P --width 1280 --height 800 "http://localhost:8099/$v/vau/?--genre&$g&--seed&$n#listen=$tag,$s" > out/firefox.log 2>&1 < /dev/null & F=$!
     sleep 30; import -window root out/$tag.png || true

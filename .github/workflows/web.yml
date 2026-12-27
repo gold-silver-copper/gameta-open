@@ -14,17 +14,23 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: actions/checkout@v7
-        with: { ref: 5d49f41c447ae983fd8e11477e9081adc943967e, path: B }
+        with: { ref: 2eb5265174068f2b627b58df61b802abac9732df, path: M }
+      - uses: actions/checkout@v7
+        with: { ref: 6f5c1d96d9a55f513f511e408acf2616a3ac6d5c, path: G }
+      - uses: actions/checkout@v7
+        with: { ref: 3d06be1e4a04ee369f6d111f420eb3a62b4ea6bf, path: D }
       - run: sudo apt-get update -qq && sudo apt-get install -y -qq libasound2-dev libudev-dev pkg-config xvfb pulseaudio pulseaudio-utils imagemagick libgl1-mesa-dri libegl1 > /dev/null
       - uses: dtolnay/rust-toolchain@stable
         with: { targets: wasm32-unknown-unknown }
-      - uses: actions/download-artifact@v4
-        with: { name: web-vau, path: site/A, run-id: 52026550922, github-token: "${{ github.token }}" }
-      - name: The orchestra's page, and the songs
+      - name: In wasm and natively, without a page
+        run: bash bench/arms.sh
+      - uses: actions/upload-artifact@v4
+        with: { name: part1, path: out/ }
+      - name: The pages
         run: |
-          (cd B && web/build.sh vau > /dev/null); mkdir -p site/B; cp -r B/dist/vau site/B/; ls -la site/*/vau
-          for f in site/*/vau/game_bg.wasm; do ls -l $f; done
-          printf '%s\n' black-metal:1 baroque:1 breakcore:1 trap:2 > browser.txt; python3 -c "import json;[print(json.dumps({'song':s.strip(),'ms':[0]*70})) for s in open('browser.txt')]" > cost-B.jsonl
+          rm -rf tn tw-*; for s in M G; do (cd $s; git checkout -q .; web/build.sh vau > /dev/null); mkdir -p site/$s; cp -r $s/dist/vau site/$s/
+            (cd $s; RUSTFLAGS="-C target-feature=+simd128" web/build.sh vau > /dev/null); mkdir -p site/${s}lanes; cp -r $s/dist/vau site/${s}lanes/; done; ls -l site/*/vau/game_bg.wasm
+          printf '%s\n' black-metal:1 baroque:1 breakcore:1 > browser.txt; python3 -c "import json;[print(json.dumps({'song':s.strip(),'ms':[0]*60})) for s in open('browser.txt')]" > cost-B.jsonl
       - run: bash bench/run.sh
       - if: always()
         run: mkdir -p out; true
