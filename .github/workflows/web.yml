@@ -23,15 +23,17 @@ jobs:
         with: { targets: wasm32-wasip1 }
       - run: |
           set -e; git -C C rev-parse HEAD
-          for v in A B C; do mkdir -p $v/audio/synth/examples; cp bench/bill.rs $v/audio/synth/examples/; cp bench/cost.rs $v/audio/compose/examples/cost.rs; (cd $v && cargo build --locked --release -p compose --example cost && cargo build --locked --release -p synth --example bill && cp target/release/examples/cost ../cost-$v && cp target/release/examples/bill ../bill-$v); done
-      - run: |
-          set -e
           for v in B C; do mkdir -p $v/audio/dsp/examples; cp bench/amp.rs $v/audio/dsp/examples/amp_time.rs
             (cd $v; cargo build --locked --release -p dsp --example amp_time; cp target/release/examples/amp_time ../amp-$v
              RUSTFLAGS="-C no-vectorize-loops -C no-vectorize-slp" cargo build --locked --release -p dsp --example amp_time --target-dir target/flat; cp target/flat/release/examples/amp_time ../amp-$v-flat
              for f in + -; do RUSTFLAGS="-C target-feature=${f}simd128" cargo build --locked --release -p dsp --example amp_time --target wasm32-wasip1 --target-dir target/w$f; cp target/w$f/wasm32-wasip1/release/examples/amp_time.wasm ../amp-$v-simd$f.wasm; done); done
           node --version
           for i in 1 2 3; do for v in B C; do echo "$v native lanes     $(./amp-$v)"; echo "$v native one by one $(./amp-$v-flat)"; for f in + -; do echo "$v wasm simd128 $f    $(node --no-warnings bench/wasi.mjs amp-$v-simd$f.wasm)"; done; done; done
+      - run: |
+          set -e; git -C C rev-parse HEAD
+          for v in A B C; do mkdir -p $v/audio/synth/examples; cp bench/bill.rs $v/audio/synth/examples/; cp bench/cost.rs $v/audio/compose/examples/cost.rs; (cd $v && cargo build --locked --release -p compose --example cost && cargo build --locked --release -p synth --example bill && cp target/release/examples/cost ../cost-$v && cp target/release/examples/bill ../bill-$v); done
+      - run: |
+          set -e
           lscpu | grep "Model name"; for v in A B C A B C; do echo "== $v"; ./bill-$v; done
           ./cost-C --who $(for n in $(seq 12); do for g in breakcore trap dubstep thall black-metal baroque living witch-house; do echo $g:$n; done; done) > who.txt
           find(){ grep -E "\\((\\S+ )?($1)\\b" who.txt | head -$2 | cut -f1; }

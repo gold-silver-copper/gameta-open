@@ -1,5 +1,5 @@
 //! Scratch: what each part of one guitar takes, ms a second of sound (the best of five).
-use dsp::{Cab, Guitar, Part, Touch, resample::Resampler};
+use dsp::{Cab, Guitar, Part, Touch};
 use std::{hint::black_box, time::Instant};
 use synth::instruments::node::guitar::PRESETS;
 fn best(mut f: impl FnMut()) -> f64 {
@@ -23,9 +23,7 @@ fn main() {
             let amp_ms = best(|| for s in &x { black_box(amp.run(*s)); });
             let mut cab = Cab::new(rate as f32);
             let cab_ms = best(|| for s in &x { black_box(cab.run(*s)); });
-            let mut re = Resampler::<4>::new();
-            let over = best(|| for s in &x { for u in re.up(*s) { re.push(black_box(u)); } black_box(re.down()); });
-            println!("BILL {name:13} {notes} notes: strings {strings:6.2} | rig {rig:6.2} (amp {amp_ms:6.2}, of it resampling {over:5.2}; cab {cab_ms:5.2})");
+            println!("BILL {name:13} {notes} notes: strings {strings:6.2} | rig {rig:6.2} (amp {amp_ms:6.2}; cab {cab_ms:5.2})");
         }
     }
 }
