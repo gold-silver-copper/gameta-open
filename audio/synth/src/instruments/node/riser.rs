@@ -370,6 +370,10 @@ impl Family for Riser {
     fn range(&self) -> (f32, f32) {
         (60.0, 60.0)
     }
+
+    fn lasts(&self) -> bool {
+        true
+    }
 }
 
 /// A sweep under way: its note, its age and length (frames), and when it was

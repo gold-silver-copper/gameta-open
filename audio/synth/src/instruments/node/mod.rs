@@ -263,6 +263,13 @@ pub trait Listed:
 {
     fn hits(&self, pitch: f32) -> Vec<(&'static str, Self::Hit)>;
     fn range(&self) -> (f32, f32);
+    /// Whether a note is there for as long as it is held, or dies away by itself.
+    /// (Without a default: a new row has to say. A law measures it.)
+    fn lasts(&self) -> bool;
+    /// Whether a note let go rings on over the next ones. (A law measures it.)
+    fn rings(&self) -> bool {
+        false
+    }
     fn mono(&self) -> bool {
         false
     }
@@ -292,6 +299,14 @@ impl<F: voices::Family + Send + Sync> Listed for F {
 
     fn range(&self) -> (f32, f32) {
         voices::Family::range(self)
+    }
+
+    fn lasts(&self) -> bool {
+        voices::Family::lasts(self)
+    }
+
+    fn rings(&self) -> bool {
+        voices::Family::rings(self)
     }
 
     fn mono(&self) -> bool {

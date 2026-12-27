@@ -4,9 +4,9 @@
 //! the instrument's body (its room: a shell's resonances, the accordion's
 //! bellows).
 //!
-//! - [`Hands`]: twelve of them, by their [`Played`] row: the steel pan,
+//! - [`Hands`]: eleven of them, by their [`Played`] row: the steel pan,
 //!   tubular bells, kora and koto ring on (a voice a note); the
-//!   accordion holds its keys; the erhu, shakuhachi, theremin, talkbox and
+//!   accordion holds its keys; the erhu, theremin, talkbox and
 //!   FM bass play one note at a time.
 //!
 //! **Hit:** a [`Tone`] (MIDI pitch, legato or not), refused at build
@@ -23,11 +23,11 @@
 
 use super::voices::{Family, Player, Room, Tilt, Tone, Voices};
 use crate::instruments::played::{Air, Body, Engine, Played, Sounder};
-use dsp::Restore as _;
 use crate::song::{Class, Db, Ratio, Semitones, Shape};
+use dsp::Restore as _;
 
 /// The rows of [`Hands`]: every instrument made in [`crate::instruments::played`].
-pub const HANDS: [Played; 12] = [
+pub const HANDS: [Played; 11] = [
     Played::SteelPan,
     Played::TubularBells,
     Played::Kora,
@@ -36,7 +36,6 @@ pub const HANDS: [Played; 12] = [
     Played::MasterAccordion,
     Played::Bandoneon,
     Played::Erhu,
-    Played::Shakuhachi,
     Played::Theremin,
     Played::Talkbox,
     Played::FmBass,
@@ -127,6 +126,14 @@ impl Family for Hands {
 
     fn range(&self) -> (f32, f32) {
         self.played.range()
+    }
+
+    fn lasts(&self) -> bool {
+        !self.played.struck()
+    }
+
+    fn rings(&self) -> bool {
+        self.played == Played::TubularBells
     }
 }
 

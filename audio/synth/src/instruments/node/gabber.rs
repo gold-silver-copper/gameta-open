@@ -328,6 +328,10 @@ impl Family for Gabber {
     fn range(&self) -> (f32, f32) {
         RANGE
     }
+
+    fn lasts(&self) -> bool {
+        false
+    }
 }
 
 /// One hit: its age (frames), the note it lands on (Hz), how hard, how long

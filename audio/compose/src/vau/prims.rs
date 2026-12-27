@@ -37,6 +37,9 @@ const PRIMS: &[(&str, Prim)] = &[
     ("between", between),
     ("pick", pick),
     ("hire", hire),
+    ("whoever", super::chairs::whoever),
+    ("hired", super::chairs::hired),
+    ("octaves-to", super::chairs::octaves_to),
     ("golden", |ev, c, x, h| {
         Ok(number(chance::fine(chance::golden(
             one(ev, c, x, h)?.to_f64(),
@@ -681,6 +684,9 @@ fn filled(ev: &mut Eval, n: &Node, here: &Here) -> R<Node> {
     if let ("unquote", [_, x]) = (n.head().unwrap_or(""), items) {
         let v = ev.eval(x, here)?;
         return written(x, v);
+    }
+    if n.head() == Some("players") {
+        super::chairs::seat_named(ev, items);
     }
     let mut out = Vec::new();
     for i in items {
