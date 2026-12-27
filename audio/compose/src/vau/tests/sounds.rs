@@ -1614,22 +1614,26 @@ fn an_echo_of_ones_own() {
         strips.contains(&None) && strips.contains(&Some(0)),
         "{strips:?}"
     );
-    // It begins across from its player, and the more comes back the less is given in.
+    // It begins across from its player, and leans to neither side of one in the middle;
+    // and the more comes back the less is given in.
     let desk = |line: &str| {
         let p = made(&format!("(drums tr808 {line}) (lead cello)"), "").unwrap();
         let e = p.score.chart.desk.echoes[0].clone();
-        (e.right, e.heard.points()[0].1)
+        (e.right, e.even, e.heard.points()[0].1)
     };
+    let near = |a: f32, b: f32| (a - b).abs() < 0.05;
+    let (right, even, less) = desk("(pan -0.4) (echoes 1/2 0.7)");
     assert!(
-        desk("(pan -0.4) (echoes 1/2)").0
-            && desk("(echoes 1/2)").0
-            && !desk("(pan 0.4) (echoes 1/2)").0
+        right && even == 0.0 && near(less, -2.36),
+        "{right} {even} {less}"
     );
-    let (usual, much) = (desk("(echoes 1/2 0.35)").1, desk("(echoes 1/2 0.7)").1);
+    let (right, even, less) = desk("(pan 0.4) (echoes 1/2 0.35)");
     assert!(
-        usual.abs() < 0.01 && (much + 2.35).abs() < 0.05,
-        "{usual} {much}"
+        !right && even == 0.0 && near(less, 0.0),
+        "{right} {even} {less}"
     );
+    let (_, even, less) = desk("(echoes 1/2 0.7)");
+    assert!(near(even, 0.3) && near(less, -0.54), "{even} {less}");
     let sides = |line: &str| {
         let p = made(
             &format!("(drums tr808 (echo 0) (room -60) {line}) (lead cello)"),
@@ -1660,6 +1664,20 @@ fn an_echo_of_ones_own() {
         from_left > 3.0 && from_right < -3.0,
         "{from_left:.1} {from_right:.1}"
     );
+    // All of them together, from the first on, of one in the middle.
+    let p = made(
+        "(drums tr808 (echo 0) (room -60) (echoes 1/2 0.7)) (lead cello)",
+        "",
+    );
+    let audio = render(&p.unwrap().score, 0.0).unwrap();
+    let from = (0.5 * 0.5 * f64::from(RATE)) as usize;
+    let of = |k: usize| -> f64 {
+        let side = audio[2 * from..].iter().skip(k).step_by(2);
+        side.map(|x| f64::from(*x).powi(2)).sum()
+    };
+    let lean = 10.0 * (of(1) / of(0)).log10();
+    println!("and in all, of one in the middle: {lean:.1} dB");
+    assert!(lean.abs() < 1.5, "{lean:.1}");
     // It can be rewritten; and a third is refused by name.
     let turned = made(
         "(drums clatter) (lead cello)",
