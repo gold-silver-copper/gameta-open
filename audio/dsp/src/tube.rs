@@ -7,7 +7,7 @@ use crate::held;
 pub(crate) const C: f32 = 343.0;
 /// Players (a mouth and a tube each) an instrument has: the notes it
 /// sounds at once.
-pub(crate) const PLAYERS: usize = 8;
+pub(crate) const PLAYERS: usize = 1;
 
 /// What the player does for a note.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
