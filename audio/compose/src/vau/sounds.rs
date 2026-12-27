@@ -196,7 +196,10 @@ fn hired(p: &Node, song: Song) -> Result<Hired, Fault> {
     let (Some(who), Some(word)) = (name.word(), what.word()) else {
         return Ok(as_it_is());
     };
-    let pinned: Vec<&str> = said.iter().filter_map(Node::head).collect();
+    // (How loud a kind is against the others of its row is added to what the page
+    // says, and not said instead of it: see `strip`.)
+    let pinned = said.iter().filter_map(Node::head);
+    let pinned: Vec<&str> = pinned.filter(|w| *w != "level").collect();
     let Some((row, _)) = instrument(word) else {
         return Ok(as_it_is());
     };

@@ -33,7 +33,7 @@ pub const SOUNDS: super::sounds::Sounds = &[
     (
         "pipes",
         &[Draw::Of(&[
-            ("the chorus", &[("swell", 0.95, 1.0)]),
+            ("the chorus", &[("swell", 0.95, 1.0), ("level", 0.0, 0.0)]),
             (
                 "plain, let in softly",
                 &[
@@ -43,6 +43,7 @@ pub const SOUNDS: super::sounds::Sounds = &[
                     ("four", 0.8, 1.0),
                     ("flute", 1.0, 1.0),
                     ("attack", -0.8, -0.4),
+                    ("level", 0.9, 0.9),
                 ],
             ),
             (
@@ -56,6 +57,7 @@ pub const SOUNDS: super::sounds::Sounds = &[
                     ("sixteen", 0.2, 0.3),
                     ("two", 0.7, 0.9),
                     ("chiff", 1.2, 2.0),
+                    ("level", 3.6, 3.6),
                 ],
             ),
             (
@@ -67,6 +69,7 @@ pub const SOUNDS: super::sounds::Sounds = &[
                     ("trumpet", 0.9, 1.0),
                     ("four", 0.6, 0.8),
                     ("flute", 0.6, 1.0),
+                    ("level", 3.7, 3.7),
                 ],
             ),
             (
@@ -79,6 +82,7 @@ pub const SOUNDS: super::sounds::Sounds = &[
                     ("two", 0.0, 0.0),
                     ("quint", 0.0, 0.0),
                     ("one", 0.0, 0.0),
+                    ("level", 1.3, 1.3),
                 ],
             ),
             (
@@ -91,6 +95,7 @@ pub const SOUNDS: super::sounds::Sounds = &[
                     ("quint", 0.8, 1.0),
                     ("one", 0.5, 0.8),
                     ("trumpet", 0.25, 0.35),
+                    ("level", 4.3, 4.3),
                 ],
             ),
             (
@@ -103,6 +108,7 @@ pub const SOUNDS: super::sounds::Sounds = &[
                     ("quint", 0.0, 0.0),
                     ("one", 0.0, 0.0),
                     ("two", 0.3, 0.5),
+                    ("level", 3.1, 3.1),
                 ],
             ),
             (
@@ -111,6 +117,7 @@ pub const SOUNDS: super::sounds::Sounds = &[
                     ("sixteen", 0.3, 0.45),
                     ("trumpet", 0.5, 0.8),
                     ("spread", 3.0, 6.0),
+                    ("level", -0.1, -0.1),
                 ],
             ),
         ])],
@@ -119,10 +126,14 @@ pub const SOUNDS: super::sounds::Sounds = &[
         "pipe pad",
         &[
             Draw::Of(&[
-                ("both stops", &[("flute", 0.95, 1.0)]),
+                ("both stops", &[("flute", 0.95, 1.0), ("level", 0.1, 0.1)]),
                 (
                     "the flute alone",
-                    &[("gamba", 0.0, 0.05), ("chiff", 0.6, 1.2)],
+                    &[
+                        ("gamba", 0.0, 0.05),
+                        ("chiff", 0.6, 1.2),
+                        ("level", 2.3, 2.3),
+                    ],
                 ),
                 (
                     "a celeste",
@@ -131,6 +142,7 @@ pub const SOUNDS: super::sounds::Sounds = &[
                         ("flute", 0.5, 0.6),
                         ("gamba", 1.0, 1.0),
                         ("bright", 0.2, 0.4),
+                        ("level", 4.4, 4.4),
                     ],
                 ),
                 (
@@ -140,9 +152,17 @@ pub const SOUNDS: super::sounds::Sounds = &[
                         ("bright", 0.8, 1.0),
                         ("chiff", 2.5, 3.5),
                         ("attack", 0.6, 1.0),
+                        ("level", 4.4, 4.4),
                     ],
                 ),
-                ("dark", &[("gamba", 0.35, 0.5), ("bright", -1.0, -0.8)]),
+                (
+                    "dark",
+                    &[
+                        ("gamba", 0.35, 0.5),
+                        ("bright", -1.0, -0.8),
+                        ("level", 1.5, 1.5),
+                    ],
+                ),
                 (
                     "let in softly, all breath",
                     &[
@@ -151,6 +171,7 @@ pub const SOUNDS: super::sounds::Sounds = &[
                         ("attack", -1.0, -0.7),
                         ("air", 1.5, 2.5),
                         ("spread", 3.0, 5.0),
+                        ("level", 2.1, 2.1),
                     ],
                 ),
             ]),

@@ -113,7 +113,10 @@ pub const SOUNDS: super::sounds::Sounds = &[
         "epiano",
         &[
             Draw::Of(&[
-                ("as it was made", &[("hammer", 0.95, 1.1)]),
+                (
+                    "as it was made",
+                    &[("hammer", 0.95, 1.1), ("level", 0.0, 0.0)],
+                ),
                 (
                     "far from its pickups, swinging",
                     &[
@@ -121,6 +124,7 @@ pub const SOUNDS: super::sounds::Sounds = &[
                         ("hammer", 0.65, 0.9),
                         ("treble", -4.0, -1.0),
                         ("tremolo", 0.3, 0.5),
+                        ("level", 2.3, 2.3),
                     ],
                 ),
                 (
@@ -130,15 +134,24 @@ pub const SOUNDS: super::sounds::Sounds = &[
                         ("voicing", 0.15, 0.4),
                         ("hammer", 1.2, 1.5),
                         ("treble", 1.0, 4.0),
+                        ("level", 2.2, 2.2),
                     ],
                 ),
-                ("barking", &[("near", 1.5, 1.75), ("hammer", 1.0, 1.1)]),
+                (
+                    "barking",
+                    &[
+                        ("near", 1.5, 1.75),
+                        ("hammer", 1.0, 1.1),
+                        ("level", -1.1, -1.1),
+                    ],
+                ),
                 (
                     "torn by its amplifier",
                     &[
                         ("drive", 26.0, 34.0),
                         ("near", 1.1, 1.4),
                         ("bass", -4.0, -1.0),
+                        ("level", 0.7, 0.7),
                     ],
                 ),
                 (
@@ -148,6 +161,7 @@ pub const SOUNDS: super::sounds::Sounds = &[
                         ("strike", -0.8, -0.4),
                         ("treble", 2.0, 5.0),
                         ("tremolo", 0.2, 0.4),
+                        ("level", 1.1, 1.1),
                     ],
                 ),
                 (
@@ -156,6 +170,7 @@ pub const SOUNDS: super::sounds::Sounds = &[
                         ("ring", 0.35, 0.45),
                         ("hammer", 1.2, 1.3),
                         ("knock", 1.5, 2.5),
+                        ("level", 2.4, 2.4),
                     ],
                 ),
                 (
@@ -166,6 +181,7 @@ pub const SOUNDS: super::sounds::Sounds = &[
                         ("voicing", 0.5, 0.7),
                         ("bass", 6.0, 10.0),
                         ("chime", 0.2, 0.5),
+                        ("level", -0.4, -0.4),
                     ],
                 ),
             ]),
@@ -176,7 +192,10 @@ pub const SOUNDS: super::sounds::Sounds = &[
         "clean keys",
         &[
             Draw::Of(&[
-                ("as they were made", &[("hammer", 0.95, 1.1)]),
+                (
+                    "as they were made",
+                    &[("hammer", 0.95, 1.1), ("level", 0.0, 0.0)],
+                ),
                 (
                     "glass bells",
                     &[
@@ -184,6 +203,7 @@ pub const SOUNDS: super::sounds::Sounds = &[
                         ("hammer", 1.15, 1.3),
                         ("treble", 1.0, 4.0),
                         ("chime", 1.2, 2.0),
+                        ("level", 1.5, 1.5),
                     ],
                 ),
                 (
@@ -193,9 +213,13 @@ pub const SOUNDS: super::sounds::Sounds = &[
                         ("treble", -10.0, -6.0),
                         ("chime", 0.1, 0.3),
                         ("tremolo", 0.2, 0.4),
+                        ("level", 3.0, 3.0),
                     ],
                 ),
-                ("close to the pickups", &[("near", 1.9, 2.4)]),
+                (
+                    "close to the pickups",
+                    &[("near", 1.9, 2.4), ("level", -1.6, -1.6)],
+                ),
                 (
                     "thin",
                     &[
@@ -203,6 +227,7 @@ pub const SOUNDS: super::sounds::Sounds = &[
                         ("strike", -1.0, -0.6),
                         ("treble", 4.0, 8.0),
                         ("hammer", 1.35, 1.6),
+                        ("level", 2.2, 2.2),
                     ],
                 ),
                 (
@@ -212,6 +237,7 @@ pub const SOUNDS: super::sounds::Sounds = &[
                         ("knock", 1.5, 2.5),
                         ("treble", 6.0, 10.0),
                         ("hammer", 1.35, 1.55),
+                        ("level", 1.1, 1.1),
                     ],
                 ),
                 (
@@ -220,6 +246,7 @@ pub const SOUNDS: super::sounds::Sounds = &[
                         ("bass", 5.0, 7.5),
                         ("strike", 0.3, 0.7),
                         ("chime", 0.1, 0.4),
+                        ("level", -2.9, -2.9),
                     ],
                 ),
                 (
@@ -228,6 +255,7 @@ pub const SOUNDS: super::sounds::Sounds = &[
                         ("drive", 25.0, 31.0),
                         ("near", 1.3, 1.6),
                         ("bass", -3.0, 0.0),
+                        ("level", -1.0, -1.0),
                     ],
                 ),
             ]),
@@ -238,20 +266,35 @@ pub const SOUNDS: super::sounds::Sounds = &[
         "worn keys",
         &[
             Draw::Of(&[
-                ("as they were made", &[("hammer", 0.95, 1.1)]),
-                ("dark", &[("hammer", 0.65, 0.75), ("treble", -4.0, 0.0)]),
-                ("barking", &[("near", 1.6, 2.2)]),
+                (
+                    "as they were made",
+                    &[("hammer", 0.95, 1.1), ("level", 0.0, 0.0)],
+                ),
+                (
+                    "dark",
+                    &[
+                        ("hammer", 0.65, 0.75),
+                        ("treble", -4.0, 0.0),
+                        ("level", 0.7, 0.7),
+                    ],
+                ),
+                ("barking", &[("near", 1.6, 2.2), ("level", -0.9, -0.9)]),
                 (
                     "torn by their amplifier",
                     &[
                         ("drive", 25.0, 32.0),
                         ("treble", 2.0, 6.0),
                         ("near", 1.2, 1.5),
+                        ("level", -1.4, -1.4),
                     ],
                 ),
                 (
                     "bells left in them",
-                    &[("voicing", 0.2, 0.5), ("hammer", 1.4, 1.8)],
+                    &[
+                        ("voicing", 0.2, 0.5),
+                        ("hammer", 1.4, 1.8),
+                        ("level", -1.2, -1.2),
+                    ],
                 ),
                 (
                     "thin",
@@ -259,6 +302,7 @@ pub const SOUNDS: super::sounds::Sounds = &[
                         ("voicing", 2.0, 2.6),
                         ("strike", -0.7, -0.3),
                         ("hammer", 1.4, 1.7),
+                        ("level", 1.4, 1.4),
                     ],
                 ),
                 (
@@ -268,6 +312,7 @@ pub const SOUNDS: super::sounds::Sounds = &[
                         ("hammer", 1.25, 1.45),
                         ("knock", 1.5, 2.5),
                         ("treble", 6.0, 10.0),
+                        ("level", 1.4, 1.4),
                     ],
                 ),
                 (
@@ -277,6 +322,7 @@ pub const SOUNDS: super::sounds::Sounds = &[
                         ("voicing", 0.1, 0.25),
                         ("chime", 0.0, 0.3),
                         ("hammer", 0.85, 0.95),
+                        ("level", 1.7, 1.7),
                     ],
                 ),
             ]),

@@ -47,10 +47,17 @@ impl Default for Clavinet {
 pub const SOUNDS: super::sounds::Sounds = &[(
     "clavinet",
     &[Draw::Of(&[
-        ("as it was made", &[("round-pickup", 0.4, 0.6)]),
+        (
+            "as it was made",
+            &[("round-pickup", 0.4, 0.6), ("level", 0.0, 0.0)],
+        ),
         (
             "its pickups against each other",
-            &[("round-pickup", -1.0, -0.7), ("bass", 2.0, 5.0)],
+            &[
+                ("round-pickup", -1.0, -0.7),
+                ("bass", 2.0, 5.0),
+                ("level", -0.3, -0.3),
+            ],
         ),
         (
             "under the mute",
@@ -58,6 +65,7 @@ pub const SOUNDS: super::sounds::Sounds = &[(
                 ("mute", 0.5, 0.7),
                 ("hammer", 1.2, 1.6),
                 ("bass", -4.0, -2.0),
+                ("level", 1.4, 1.4),
             ],
         ),
         (
@@ -67,9 +75,17 @@ pub const SOUNDS: super::sounds::Sounds = &[(
                 ("round-pickup", 0.2, 0.4),
                 ("bass", 3.0, 6.0),
                 ("treble", -3.0, 0.0),
+                ("level", -1.9, -1.9),
             ],
         ),
-        ("struck hard", &[("hammer", 2.2, 2.8), ("treble", 3.0, 6.0)]),
+        (
+            "struck hard",
+            &[
+                ("hammer", 2.2, 2.8),
+                ("treble", 3.0, 6.0),
+                ("level", -0.4, -0.4),
+            ],
+        ),
         (
             "heard at the bridge",
             &[
@@ -77,6 +93,7 @@ pub const SOUNDS: super::sounds::Sounds = &[(
                 ("round-pickup", 0.25, 0.4),
                 ("hammer", 1.1, 1.5),
                 ("bass", -8.0, -5.0),
+                ("level", 2.9, 2.9),
             ],
         ),
         (
@@ -87,6 +104,7 @@ pub const SOUNDS: super::sounds::Sounds = &[(
                 ("round-pickup", 0.7, 0.8),
                 ("bass", 3.0, 5.0),
                 ("treble", -6.0, -2.0),
+                ("level", -1.5, -1.5),
             ],
         ),
     ])],

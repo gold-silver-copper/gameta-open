@@ -53,12 +53,31 @@ fn what_is_drawn_is_there_to_be_turned() {
                         "{row}: {w} from {from} to {to}, and it goes from {} to {}",
                         k.least, k.hi
                     )),
+                    // (How loud a kind is against its row's others.)
+                    None if w == "level" && from == to && from.abs() <= 6.0 => {}
                     None => wrong.push(format!("{row} has no `{w}`")),
                 }
             }
         }
     }
     assert!(wrong.is_empty(), "{wrong:#?}");
+}
+
+/// How loud a kind is against its row's others is on top of how loud the page has
+/// the player.
+#[test]
+fn a_kinds_level_is_added_to_the_pages() {
+    let text = "(song t (players (v pipe-pad (level -3))) (section 1 full (v (hold 1))))";
+    let mut levels = BTreeSet::new();
+    for number in 0..24 {
+        let song = Song { book: 7, number };
+        let made = page(&dressed(&read("t", text).unwrap(), song).unwrap());
+        assert!(made.contains("(v sound-of-v (level -3))"), "{made}");
+        let own = of(&made, "v", "level");
+        assert_eq!(own.len(), 1, "{made}");
+        levels.insert((10.0 * own[0]) as i64);
+    }
+    assert!(levels.len() >= 4, "{levels:?}");
 }
 
 /// What a page says of one player's `word`, in the phrase that is their sound.
