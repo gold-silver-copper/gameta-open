@@ -468,13 +468,21 @@ const DARKER: Draw = Draw::Of(&[
     ("a small hard box", &[("cab", 0.6, 1.0), ("mic", -0.2, 0.0), ("pickup", 0.5, 1.0)]),
 ]);
 
+/// And for one with so little on top that a mic right on the cone suits it.
+const FURTHER: Draw = Draw::Of(&[
+    ("a big old box from its edge", &[("cab", -1.0, -0.8), ("mic", -1.0, -0.7), ("pickup", -0.3, 0.0)]),
+    ("a big old box, close", &[("cab", -1.0, -0.8), ("mic", 0.5, 0.9), ("pickup", 0.5, 1.0)]),
+    ("a small hard box from its edge", &[("cab", 0.7, 1.0), ("mic", -1.0, -0.7), ("pickup", -0.3, 0.0)]),
+    ("a small hard box, close", &[("cab", 0.7, 1.0), ("mic", 0.5, 0.9), ("pickup", 0.4, 0.9)]),
+]);
+
 /// A lead's: `hollow` stops short, where it would leave the top alone.
 const LEADS: &[Draw] = &[
     DARKER,
     Word("hollow", -1.0, 0.3),
     Word("tight", -1.0, 1.0),
     Word("drive", -6.0, 4.0),
-    Word("age", 0.0, 0.5),
+    Word("age", 0.0, 0.35),
 ];
 
 /// What is drawn of a row here that is hired ([`super::sounds`]).
@@ -484,13 +492,13 @@ pub const SOUNDS: super::sounds::Sounds = &[
     ("eight string", &[BOXES, Word("hollow", -1.0, 0.8), Word("tight", -1.0, 0.3), Word("apart", -0.5, 1.0)]),
     ("baritone", &[BOXES, Word("hollow", -1.0, 1.0), Word("tight", -1.0, 0.3), Word("apart", -0.5, 1.0)]),
     ("djent", &[BOXES, Word("hollow", -0.8, 1.0), Word("tight", -1.0, 0.2), Word("age", 0.0, 0.8)]),
-    ("sludge", &[BOXES, Word("hollow", -1.0, 1.0), Word("tight", 0.0, 1.0), Word("age", 0.0, 0.8)]),
+    ("sludge", &[FURTHER, Word("hollow", -1.0, 1.0), Word("tight", 0.0, 1.0), Word("age", 0.0, 0.8)]),
     ("scooped", &[BOXES, Word("hollow", -1.0, 0.6), Word("tight", -1.0, 0.4), Word("age", 0.0, 0.8)]),
     ("lead", LEADS),
     ("picked lead", LEADS),
     ("lead guitar", LEADS),
     ("clean", &[Word("bright", -0.25, 0.2), Word("pickup", -0.6, 0.8), Word("age", -0.5, 0.6), Word("apart", -0.6, 0.4)]),
-    ("bassgtr", &[BOXES, Word("hollow", -1.0, 1.0), Word("drive", -3.0, 5.0), Word("age", -0.5, 0.8)]),
+    ("bassgtr", &[FURTHER, Word("hollow", -1.0, 1.0), Word("drive", -3.0, 5.0), Word("age", -0.5, 0.8)]),
 ];
 
 crate::song::kind!(Guitar {
