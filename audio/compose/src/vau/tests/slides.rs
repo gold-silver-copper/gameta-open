@@ -279,9 +279,9 @@ fn a_glide_meets_the_kick_as_it_is_played() {
 }
 
 /// How far a fall is from where it should be, nearly there (seconds): on a half
-/// of a bar; one of an octave half a beat before its kick, which is on a beat.
+/// of a bar; one of an octave a sixteenth after a beat, before its kick.
 fn off_its_blow(fall: &(f64, f64, f32), bar: f64) -> f64 {
-    let parts = if fall.2.abs() < 12.0 { 2.0 } else { 8.0 };
+    let parts = if fall.2.abs() < 12.0 { 2.0 } else { 16.0 };
     let at = parts * fall.1 / bar;
     (at - at.round()) * bar / parts
 }

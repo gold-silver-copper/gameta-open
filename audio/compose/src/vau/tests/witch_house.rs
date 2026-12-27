@@ -80,7 +80,8 @@ const AS_ONE: f64 = 0.06;
 
 /// Its 808 slides, now and then: three half steps at the least, long enough to
 /// arrive and to rest there; nothing low is struck until it has; and the kick
-/// comes down as it arrives, or nowhere near.
+/// comes down as it arrives, or nowhere near. An octave is there before its
+/// kick, and still is when the next blow comes.
 fn it_slides(p: &Piece) -> Wrong {
     let all = slides(p);
     let bars = p.score.chart.end.to_f64();
@@ -106,8 +107,12 @@ fn it_slides(p: &Piece) -> Wrong {
                 return None;
             }
             let off = after - there;
-            let near = if kick { 0.4 } else { -AS_ONE };
-            (off.abs() > AS_ONE && off < near).then(|| {
+            let (from, to) = if s.far.abs() < 12.0 {
+                (-AS_ONE, AS_ONE)
+            } else {
+                (0.0, 0.2)
+            };
+            (off < from || kick && (to..0.4).contains(&off)).then(|| {
                 let by = 1000.0 * off;
                 format!("bar {bar:.2}: {} {by:.0} ms off its arrival", b.who)
             })
@@ -263,6 +268,18 @@ fn a_slide_that_is_none_is_heard() {
             what: Sound::Kick,
         })
         .collect();
+    // 96006's fall as it was, there on the third beat with the kick and half a
+    // step sharp; and as it is.
+    let fall = |hangs: &str, falls: &str, kick: &str| {
+        let page = format!(
+            "(song slides (bpm 110) (key e minor) (players (kick tr808) (low808 808-screw))
+(section 16 full 0.7 (kick (loop (grid (kick \"{kick}|X---------------|X---------------|X---------------\"))))
+  (low808 (loop (low (low (tune (8 {hangs} hard) (1 {falls} joined) (1 4) (1 4) (1 4))))))))"
+        );
+        it_slides(&super::piece_of("witch house", 0, page).unwrap())
+    };
+    assert!(fall("1/4", "15/4", "X-------X-------").is_some());
+    assert_eq!(fall("1/2", "7/2", "X-----------X---"), None);
     let mut late = busy.clone();
     busy.beats.extend(extra);
     assert!(it_slides(&busy).is_some());

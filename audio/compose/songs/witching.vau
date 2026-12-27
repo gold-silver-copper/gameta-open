@@ -50,14 +50,14 @@
   (let sung (written-out what here))
   (item-by-item (vau (b k all) there (if (= k which) (nth sung k) b)) (written-out m here)))
 (op hushed (m) here '(tune (- 4)))
-; The feet are wherever that line strikes, as hard, but where the clap is; and half a
-; beat after a slide in a bar is nearly there, when it is in tune.
+; The feet are wherever that line strikes, as hard, but where the clap is; and three
+; quarters of a beat after a slide in a bar is nearly there, when it is in tune.
 (op under-feet ('line) here
   (let m (written-out line here))
   (eval '(join ,@(each k (count m) (join (if (= k 1) "" "|") (feet-of (written-out (nth m k) here))))) here))
 (op feet-of (bar) here (eval '(join ,@(each k (count bar) (tread-of (nth bar k) (beats-to bar k 1)))) here))
 (op tread-of (n from) here
-  (if (* (< 0 from) (note-slid n)) (join "--" (note-strokes '(^1 ,(- (note-beats n) 1/2))))
+  (if (* (< 0 from) (note-slid n)) (join "---" (note-strokes '(^1 ,(- (note-beats n) 3/4))))
   (if (= from 2) (note-strokes (note-gone n))
     (if (* (is (nth n 2) 'soft) (- 1 (note-rests n))) (eval '(join ,@(item-by-item (vau (c k all) there (if (= k 1) "x" c)) (letters (note-strokes n)))) here) (note-strokes n)))))
 ; ---- A low line, and its slides ----
@@ -72,8 +72,8 @@
 (op rings-to (bar k from) here (if (< 16 k) (- k from) (if (is (nth bar k) "-") (rings-to bar (+ k 1) from) (- k from))))
 ; A bar of an octave, down or up: struck on the one, and there for the kick on the
 ; fourth beat. (So far takes 1.3 seconds until nobody hears that it still moves.)
-(op octave-down (m) here '(tune (^8 5/2 hard) (^1 3/2 joined hard)))
-(op octave-up (m) here '(tune (^1 5/2 hard) (^8 3/2 joined hard)))
+(op octave-down (m) here '(tune (^8 9/4 hard) (^1 7/4 joined hard)))
+(op octave-up (m) here '(tune (^1 9/4 hard) (^8 7/4 joined hard)))
 ; Into bar `which`: the last blow before the third beat of the bar before rings on,
 ; and slides to be there on the one, where it rests until the third. That blow is
 ; the root's fifth, or its octave, where the slide would else be too short to be
@@ -110,7 +110,7 @@
   (step '(free ,(item-by-item (vau (b k all) there
     (item-by-item (vau (n j many) here
       (let pitch (if (* (note-stays n) (- 1 (note-rests n))) '^1 (called n)))
-      (if (note-slid n) (if (= j 1) '(,pitch ,(nth n 1)) '(several (- 1/2) (,pitch ,(- (note-beats n) 1/2))))
+      (if (note-slid n) (if (= j 1) '(,pitch ,(nth n 1)) '(several (- 3/4) (,pitch ,(- (note-beats n) 3/4))))
         (if (< j many) (if (note-slid (nth b (+ j 1))) (note-gone n) n)
           (if (note-slid (nth (nth m (+ k 1)) 1)) '(several (,pitch ,(- (note-beats n) 2)) (- 2)) n)))) b)) m)) here))
 ; And it comes down on the one of every bar, whatever the tune does there.
