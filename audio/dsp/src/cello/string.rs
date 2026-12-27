@@ -387,7 +387,10 @@ impl Str {
         let w = TAU * self.made.hz / self.rate;
         let made = Corner::new(self.made.top, self.rate);
         let top = Corner::new(self.made.top * 2f32.powf(-1.5 * age), self.rate);
-        let late = 0.5 * (top.delay(w) - made.delay(w));
+        // (And a bow drags a string that has lost its top a little flat: the
+        // finger goes down as much nearer, some 6 cents of a dead one's.)
+        let dragged = 0.0028 * age.max(0.0) * 0.5 * self.rate / self.made.hz;
+        let late = 0.5 * (top.delay(w) - made.delay(w)) + dragged;
         self.nut += self.late - late;
         (self.aged, self.late) = (age, late);
         self.top = Corner { z: self.top.z, ..top };

@@ -167,8 +167,7 @@ const EASES: f64 = 0.6;
 /// How far from the bridge the bow is drawn at most, times the player's own
 /// place: further out, a held string goes over to letting go twice a period,
 /// and stays there, or a high partial takes it over (one note in eight that was
-/// held from 1.3 on, in the songs of two hundred pages; one in twenty-five
-/// under 1.15).
+/// held from 1.3 on, of five thousand in songs; one in twenty-five under 1.15).
 const OUT: f32 = 1.15;
 /// The nearest of `clear` to `place`, no further out than `most`, and within an
 /// eighth of the way.
