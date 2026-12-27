@@ -660,17 +660,18 @@ pub const SOUNDS: super::sounds::Sounds = &[
                 (
                     "a big mouth",
                     &[
-                        ("mouth-size", -0.9, -0.5),
-                        ("bright", -0.7, -0.3),
-                        ("chest", 0.2, 0.5),
+                        ("mouth-size", -0.90, -0.50),
+                        ("bright", 0.40, 0.70),
+                        ("chest", -0.10, 0.20),
+                        ("throat", 0.10, 0.30),
                     ],
                 ),
                 (
                     "a small one",
                     &[
-                        ("mouth-size", 0.5, 0.9),
-                        ("chest", -0.45, -0.2),
-                        ("bright", 0.2, 0.7),
+                        ("mouth-size", 0.50, 0.90),
+                        ("chest", -0.45, -0.20),
+                        ("bright", 0.10, 0.40),
                     ],
                 ),
                 (
@@ -693,17 +694,19 @@ pub const SOUNDS: super::sounds::Sounds = &[
                 (
                     "whispering",
                     &[
-                        ("hiss", 0.70, 1.00),
-                        ("bright", 0.70, 1.00),
-                        ("bite", -0.80, -0.40),
+                        ("hiss", 0.80, 1.00),
+                        ("bright", 0.80, 1.00),
+                        ("bite", -0.90, -0.60),
+                        ("mouth-size", -0.60, -0.20),
+                        ("chest", 0.20, 0.50),
                     ],
                 ),
                 (
                     "mumbling",
                     &[
                         ("throat", -0.50, -0.30),
-                        ("bright", -1.00, -0.70),
-                        ("chest", 0.40, 0.80),
+                        ("bright", -1.00, -0.80),
+                        ("chest", 0.60, 1.00),
                     ],
                 ),
             ]),
@@ -1250,8 +1253,8 @@ pub const SOUNDS: super::sounds::Sounds = &[
                 "thin",
                 &[
                     ("chest", -1.00, -0.70),
-                    ("bright", -0.20, 0.10),
-                    ("bite", 0.50, 0.90),
+                    ("bright", -0.70, -0.40),
+                    ("bite", -0.50, 0.00),
                 ],
             ),
             (
@@ -1267,16 +1270,17 @@ pub const SOUNDS: super::sounds::Sounds = &[
                 &[
                     ("throat", 0.25, 0.35),
                     ("mouth-size", 0.50, 0.90),
-                    ("rough", 0.20, 0.60),
-                    ("bright", -0.50, -0.20),
+                    ("rough", 0.00, 0.30),
+                    ("bright", 0.70, 1.00),
+                    ("bite", 0.60, 1.00),
                 ],
             ),
             (
                 "far apart",
                 &[
                     ("spread", 3.00, 4.00),
-                    ("rough", 0.00, 0.40),
-                    ("bright", 0.20, 0.50),
+                    ("rough", -0.50, -0.20),
+                    ("bright", -0.20, 0.10),
                 ],
             ),
         ])],
@@ -1397,11 +1401,17 @@ fn turned(own: Patch, (db, turns): (f32, [f32; 10])) -> Patch {
     let said = (0.5 * vowel).exp2();
     let (top, ring) = ((1.2 * bright).exp2(), (1.2 * bite).exp2());
     let ((a, b), (c, d)) = p.formants;
+    // (Saws alone have no sine to push about: some of one comes in with it.)
+    let (blend, index) = match p.blend {
+        0.0 => (0.45 * rough.max(0.0), (0.6, 3.0)),
+        own => (own, p.index),
+    };
     Patch {
+        blend,
         drive: (p.drive * gain(db)).clamp(0.0, 16.0),
         fold: (p.fold + fold).clamp(0.0, 1.0),
         throat: (p.throat + throat).clamp(0.0, 1.0),
-        index: (p.index.0 * rough.exp2(), p.index.1 * rough.exp2()),
+        index: (index.0 * rough.exp2(), index.1 * rough.exp2()),
         feedback: p.feedback * rough.exp2(),
         formants: ((a * said, b * said), (c * said, d * said)),
         resonance: (p.resonance * ring).clamp(0.5, 9.0),
