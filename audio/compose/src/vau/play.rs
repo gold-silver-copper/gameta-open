@@ -57,8 +57,12 @@ pub struct Player {
     /// How it holds a chord.
     pub hands: Manner,
     /// What it turns on its instrument for the whole song (see `turned`).
-    pub turned: Vec<(&'static str, f32)>,
-    pub then: Option<super::turned::Then>,
+    pub turned: super::turned::Settings,
+    /// The phrase its sound is, if it is one: `(growl yoi (level 11))`.
+    /// And the instrument it is a sound of.
+    pub sound: Option<(Rc<str>, Rc<str>)>,
+    /// And what that sets from each time it became something else.
+    pub became: Vec<(Q, super::turned::Settings)>,
     pub at: At,
 }
 
@@ -590,6 +594,12 @@ pub fn song(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
             super::breathe::breathe(&mut music.events, &p.name, air, ev.song.bpm).blame(call)?;
         }
     }
+    for k in 0..ev.song.players.len() {
+        let became = became(ev, k, &music, &there)?;
+        if let Some(p) = ev.song.players.get_mut(k) {
+            p.became = became;
+        }
+    }
     if let Some(params) = ev.song.tether.filter(|_| !ev.as_written) {
         let mut touches = super::tether::DEFAULT_TOUCHES;
         for p in &ev.song.players {
@@ -605,6 +615,45 @@ pub fn song(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
     }
     ev.song.music = music;
     Ok(Value::Nothing)
+}
+
+/// What the sound of the k-th player has become, and when: a phrase's rewritings
+/// are the song's, whoever plays them.
+fn became(
+    ev: &mut Eval,
+    k: usize,
+    music: &Music,
+    here: &Here,
+) -> R<Vec<(Q, super::turned::Settings)>> {
+    let Some(p) = ev.song.players.get(k) else {
+        return Ok(Vec::new());
+    };
+    let (Some((name, first)), i) = (p.sound.clone(), p.instrument) else {
+        return Ok(Vec::new());
+    };
+    let mut all: BTreeMap<usize, (Q, super::turned::Settings)> = BTreeMap::new();
+    for told in &music.told {
+        let Some(nth) = told.made else { continue };
+        let of_it = ev
+            .song
+            .versions
+            .get(nth)
+            .is_some_and(|v| *v.phrase == *name);
+        let Some(now) = ev.made_of.get(&nth).filter(|_| of_it).cloned() else {
+            continue;
+        };
+        if now.head().or(now.word()) != Some(&*first) {
+            return now.fault(format!(
+                "a sound that is rewritten stays on its instrument: `{name}` cannot become {now}"
+            ));
+        }
+        // (What is told of it is cut where the music is: the first of them is it.)
+        let sound = super::turned::sound(ev, i, &now, here)?;
+        all.entry(nth).or_insert((told.at, sound));
+    }
+    let mut all: Vec<_> = all.into_values().collect();
+    all.sort_by_key(|b| b.0);
+    Ok(all)
 }
 
 /// The chords of `music` held by the hands of the song's players.
@@ -689,8 +738,23 @@ fn player(ev: &mut Eval, p: &Node, here: &Here) -> R<Player> {
     let (Some(called), Some(word)) = (name.word(), what.word()) else {
         return p.fault("a player is (name instrument settings...)");
     };
+    let phrase = match here.names.get(word) {
+        Some(Value::Phrase(p)) => Some(p.0.clone()),
+        _ => None,
+    };
+    let called_so = word;
+    let said = phrase.as_ref().unwrap_or(what);
+    let word = match (&phrase, instrument(word)) {
+        (Some(_), Some(_)) => {
+            return what.fault(format!(
+                "`{word}` is an instrument and a phrase: call the phrase something else"
+            ));
+        }
+        _ => said.head().or(said.word()).unwrap_or(word),
+    };
+    let sound = phrase.is_some().then(|| (called_so.into(), word.into()));
     let Some((instrument, chair)) = instrument(word) else {
-        return what.fault(format!("no instrument `{word}`{}", nearest(word)));
+        return said.fault(format!("no instrument `{word}`{}", nearest(word)));
     };
     let mut out = Player {
         name: called.into(),
@@ -711,18 +775,15 @@ fn player(ev: &mut Eval, p: &Node, here: &Here) -> R<Player> {
         tape: None,
         pump: None,
         hands: Manner::of(instrument, chair),
-        turned: Vec::new(),
-        then: None,
+        turned: super::turned::sound(ev, instrument, said, here)?,
+        sound,
+        became: Vec::new(),
         at: p.at.clone(),
     };
     for s in settings {
         let Some([word, values @ ..]) = s.list() else {
             return s.fault("a player's setting is (name value)");
         };
-        if word.word() == Some("then") {
-            out.then = Some(super::turned::then(ev, (instrument, called), s, here)?);
-            continue;
-        }
         if word.word() == Some("hands") {
             let Some(how) = values.first().and_then(Node::word).and_then(Manner::named) else {
                 return s.fault("a chord is held (hands close), wide, four or block");
@@ -786,7 +847,7 @@ fn player(ev: &mut Eval, p: &Node, here: &Here) -> R<Player> {
                 Some(turned) => out.turned.push(turned),
                 None => {
                     return s.fault(format!(
-                        "a player has no setting {s}; there are level, pan, wide, room, echo, place, cut, tape, pump, skins, mics, feet, afterimage, hands, then; and on its instrument {}",
+                        "a player has no setting {s}; there are level, pan, wide, room, echo, place, cut, tape, pump, skins, mics, feet, afterimage, hands; and on its instrument {}",
                         super::turned::there_are(instrument)
                     ));
                 }
@@ -1128,7 +1189,7 @@ pub(super) fn scored(
             };
             let ride = Ride::of(song, &plan, &short, &leans, &live)?;
             for (part, mut t, own) in played(song, p, name, &live, &plan, true, &mut said)? {
-                let turned = super::turned::lines(p, &song.music, &live, &own)?;
+                let turned = super::turned::lines(p, &live, &own)?;
                 ride.over(&mut t)?;
                 if let Some(ref c) = pump {
                     apply_pump(&mut t, c)?;

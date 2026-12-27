@@ -1,12 +1,14 @@
 //! Whoever is hired brings a sound of their own: what their row may be set to
 //! ([`synth::instruments::node::sounds`]) is drawn by song and by player, and
-//! stands on the page as if it were written there. What the page says itself is
+//! stands on the page as a phrase, `(phrase growl-sound (smooth-growl (drive
+//! 2.1)))`, which rules can rewrite as they do a tune. What the page says itself is
 //! left alone, and a page that no book wrote says all there is.
 
 use super::chance;
 use super::play::instrument;
 use super::read::{Fault, Form, Node, read};
 use super::turned::knobs;
+use std::collections::BTreeMap;
 use synth::instruments::node::sounds::{Draw, of};
 
 /// The song being written: its book, and its number there.
@@ -36,11 +38,13 @@ impl Hand<'_> {
         seed::mix(self.song.book, which)
     }
 
-    /// How far along, 0..1; again: a third of the way from there at the least,
-    /// whichever way it goes.
-    fn along(self, what: &str) -> f64 {
+    /// How far along, 0..1, the setting `what` is that is the first number's of so
+    /// many; again: a third of the way from there at the least, whichever way it
+    /// goes.
+    fn along(self, what: &str, place: (usize, usize)) -> f64 {
         let off = 0.35 + 0.3 * self.dealt(&format!("{what} again"));
-        (self.dealt(what) + if self.again { off } else { 0.0 }).fract()
+        let first = chance::along(self.choice(what), self.song.number, place);
+        (first + if self.again { off } else { 0.0 }).fract()
     }
 
     /// Which of so many; again: another.
@@ -66,7 +70,7 @@ impl Hand<'_> {
                     all.get(which).map_or(&[][..], |c| c.1)
                 }
             };
-            let along = self.along(line.first().map_or("", |l| l.0));
+            let along = self.along(line.first().map_or("", |l| l.0), (k, draws.len()));
             for l in line.iter().filter(|l| !pinned.contains(&l.0)) {
                 out += &setting(l, along);
             }
@@ -87,66 +91,154 @@ fn setting((word, from, to): &(&str, f32, f32), along: f64) -> String {
     format!(" ({word} {:.places$})", from + (to - from) * along)
 }
 
+/// A player as a book hires them: what stays on their line, and the sound they
+/// get, if they get one.
+struct Hired {
+    line: Node,
+    sound: Option<Sound>,
+}
+
+/// A phrase, and how every other scene of a role has it.
+struct Sound {
+    name: String,
+    text: String,
+    then: Option<(String, String)>,
+}
+
 /// A page whose players each have a sound of their own.
 pub fn dressed(page: &[Node], song: Song) -> Result<Vec<Node>, Fault> {
-    let inside = |n: &Node, head: &str, with: &dyn Fn(&Node) -> Result<Node, Fault>| {
-        let Some(l) = n.list().filter(|_| n.head() == Some(head)) else {
-            return Ok(n.clone());
+    let mut out = Vec::new();
+    for n in page {
+        let Some(lines) = n.list().filter(|_| n.head() == Some("song")) else {
+            out.push(n.clone());
+            continue;
         };
-        let made: Result<Vec<Node>, Fault> = l.iter().map(with).collect();
-        Ok(n.saying(Form::List(made?.into())))
+        let (mut sounds, mut made) = (Vec::new(), Vec::new());
+        for l in lines {
+            let Some(all) = l.list().filter(|_| l.head() == Some("players")) else {
+                made.push(l.clone());
+                continue;
+            };
+            let mut players = Vec::new();
+            for p in all {
+                let Hired { line, sound } = hired(p, song)?;
+                players.push(line);
+                sounds.extend(sound);
+            }
+            made.push(l.saying(Form::List(players.into())));
+        }
+        for s in &sounds {
+            out.extend(read(
+                &n.at.file,
+                &format!("(phrase {} {})", s.name, s.text),
+            )?);
+        }
+        let made = in_other_scenes(made, page, &sounds)?;
+        out.push(n.saying(Form::List(made.into())));
+    }
+    Ok(out)
+}
+
+/// The song's lines, and before every other scene of a role what gives the sounds
+/// that have another there theirs; and before the next, what gives them back.
+fn in_other_scenes(lines: Vec<Node>, page: &[Node], sounds: &[Sound]) -> Result<Vec<Node>, Fault> {
+    let phrase = |w: &str| {
+        let named = |n: &&Node| {
+            n.head() == Some("phrase") && n.list().and_then(|l| l.get(1)?.word()) == Some(w)
+        };
+        page.iter().find(named).and_then(|n| n.list()?.get(2))
     };
-    let players = |n: &Node| inside(n, "players", &|p| hired(p, song));
-    page.iter().map(|n| inside(n, "song", &players)).collect()
+    let role = |l: &Node| {
+        let scene = l.word().and_then(phrase).unwrap_or(l);
+        let role = scene
+            .list()
+            .filter(|_| scene.head() == Some("section"))?
+            .get(2)?;
+        role.word().map(str::to_owned)
+    };
+    let mut seen: BTreeMap<String, usize> = BTreeMap::new();
+    let mut out = Vec::new();
+    for l in lines {
+        if let Some(role) = role(&l) {
+            let nth = seen.entry(role.clone()).or_default();
+            *nth += 1;
+            let theirs = sounds.iter().filter_map(|s| Some((s, s.then.as_ref()?)));
+            for (s, (_, edits)) in theirs.filter(|(_, then)| then.0 == role) {
+                let edits = match *nth % 2 {
+                    0 => edits,
+                    _ if *nth > 1 => " as-written",
+                    _ => continue,
+                };
+                out.extend(read(&l.at.file, &format!("(rewrite {}{edits})", s.name))?);
+            }
+        }
+        out.push(l);
+    }
+    Ok(out)
 }
 
 /// `(growl smooth-growl (level 11) (drive 2 5) (then full))`: a player as they
-/// come. A setting of two numbers is the page's own range for it; and in every
-/// other scene of that role they have another sound. (What is played from tape
-/// was turned as it was taken, or not at all.)
-fn hired(p: &Node, song: Song) -> Result<Node, Fault> {
+/// come. What is set on the instrument goes into their sound; a setting of two
+/// numbers is the page's own range for it; and in every other scene of that role
+/// they have another. (What is played from tape was turned as it was taken, or not
+/// at all; and whoever is hired by a phrase has a sound already.)
+fn hired(p: &Node, song: Song) -> Result<Hired, Fault> {
+    let as_it_is = || Hired {
+        line: p.clone(),
+        sound: None,
+    };
     let Some([name, what, said @ ..]) = p.list() else {
-        return Ok(p.clone());
+        return Ok(as_it_is());
     };
     let (Some(who), Some(word)) = (name.word(), what.word()) else {
-        return Ok(p.clone());
+        return Ok(as_it_is());
     };
     let pinned: Vec<&str> = said.iter().filter_map(Node::head).collect();
     let Some((row, _)) = instrument(word).filter(|_| !pinned.contains(&"tape")) else {
-        return Ok(p.clone());
+        return Ok(as_it_is());
     };
     let words: Vec<&str> = knobs(row).iter().map(|k| k.word).collect();
-    // (The ranges the page has of its own.)
-    let own = |s: &Node| match s.list() {
-        Some([w, a, b]) => (w.word().filter(|w| words.contains(w)))
-            .zip(number(a).zip(number(b)))
-            .map(|(w, (a, b))| (w.to_owned(), a, b)),
-        _ => None,
-    };
     let hand = |again: bool| Hand { song, who, again };
-    let within = |(w, a, b): (String, f32, f32), again: bool| {
-        setting(&(w.as_str(), a, b), hand(again).along(&w))
-    };
-    let made = |text: String| read(&p.at.file, &text);
-    let mut out = vec![name.clone(), what.clone()];
-    out.extend(made(hand(false).settings(of(word), &pinned))?);
-    for s in said {
-        let its = s.list().unwrap_or_default();
-        if let Some(range) = own(s) {
-            out.extend(made(within(range, false))?);
-        } else if s.head() == Some("then") {
-            let there: Vec<&str> = its.iter().filter_map(Node::head).collect();
-            let ranges = said.iter().filter_map(own);
-            let ranges = ranges.filter(|r| !there.contains(&r.0.as_str()));
-            let mut text = hand(true).settings(of(word), &[&pinned[..], &there].concat());
-            text.extend(ranges.map(|r| within(r, true)));
-            let all = [its, &made(text)?].concat();
-            out.push(s.saying(Form::List(all.into())));
-        } else {
-            out.push(s.clone());
+    let mut sound = hand(false).settings(of(word), &pinned);
+    let mut again = hand(true).settings(of(word), &pinned);
+    let mut line = vec![name.clone(), what.clone()];
+    let mut then = None;
+    for (k, s) in said.iter().enumerate() {
+        match s.list() {
+            Some([t, role]) if t.word() == Some("then") => then = role.word(),
+            Some([w, to @ ..]) if w.word().is_some_and(|w| words.contains(&w)) => {
+                let two = (to.first().and_then(number), to.get(1).and_then(number));
+                if let (Some(w), (Some(a), Some(b))) = (w.word(), two) {
+                    let one = |again| setting(&(w, a, b), hand(again).along(w, (k, said.len())));
+                    sound += &one(false);
+                    again += &one(true);
+                } else {
+                    sound += &format!(" {s}");
+                }
+            }
+            _ => line.push(s.clone()),
         }
     }
-    Ok(p.saying(Form::List(out.into())))
+    if sound.is_empty() {
+        return Ok(Hired {
+            line: p.saying(Form::List(line.into())),
+            sound: None,
+        });
+    }
+    let named = format!("{who}-sound");
+    if let Some(what) = line.get_mut(1) {
+        *what = what.saying(Form::Word(named.as_str().into()));
+    }
+    // (` (drive 2.1)` is ` (set drive 2.1)`.)
+    let then = then.filter(|_| !again.is_empty());
+    Ok(Hired {
+        line: p.saying(Form::List(line.into())),
+        sound: Some(Sound {
+            text: format!("({word}{sound})"),
+            then: then.map(|role| (role.to_owned(), again.replace(" (", " (set "))),
+            name: named,
+        }),
+    })
 }
 
 fn number(n: &Node) -> Option<f32> {

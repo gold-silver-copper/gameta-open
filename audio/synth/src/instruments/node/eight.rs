@@ -352,6 +352,24 @@ pub const SOUNDS: super::sounds::Sounds = &[
                         ("bright", -0.5, -0.1),
                     ],
                 ),
+                (
+                    "a hard blow, then round",
+                    &[
+                        ("knock", 2.4, 3.6),
+                        ("drive", -14.0, -10.0),
+                        ("drop", 4.0, 10.0),
+                        ("bright", -0.9, -0.5),
+                        ("deep", 1.0, 3.0),
+                    ],
+                ),
+                (
+                    "thin and torn",
+                    &[
+                        ("deep", -7.0, -4.0),
+                        ("bright", 0.0, 0.3),
+                        ("uneven", 0.1, 0.4),
+                    ],
+                ),
             ]),
             Draw::Word("punch", 0.3, 1.0),
             Draw::Word("sigh", 0.4, 1.4),
