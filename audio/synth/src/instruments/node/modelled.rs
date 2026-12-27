@@ -5,18 +5,17 @@
 //! should (a closed hat the open one, a kick the kick before it, a tom the
 //! same tom), and a cymbal is one plate however often it is struck.
 //!
-//! - [`Modelled`]: the pitched ones (the tumbao bass, the sitar, the
-//!   tanpura, the stab, the timpani), hit by a [`Sounded`]: a pitch and
+//! - [`Modelled`]: the pitched ones (the tumbao bass, the stab,
+//!   the timpani), hit by a [`Sounded`]: a pitch and
 //!   one of the instrument's strokes.
 //! - [`ModelKit`]: the drums and kits (the hand drums, the Ewe and samba
 //!   drums, the machine's pieces, "drum kit", the
 //!   kettles), hit by a [`Piece`]: one of its pieces, tuned.
 //!
 //! **Ownership:** each part's voice is the note's (its occurrence): its
-//! `Off` lets its voices go (a held instrument's die away; a struck one's
-//! ring on) and ends its roll. A new stroke takes the quietest voice; one
+//! `Off` lets its voices go (they ring on) and ends its roll. A new stroke takes the quietest voice; one
 //! still held by a note is a steal, counted. A one-at-a-time instrument
-//! (the bass, the sitar) takes every voice over (the rule).
+//! (the bass) takes every voice over (the rule).
 //!
 //! **One order a frame:** its `Off`s, then a roll's stroke that is due,
 //! then its `On`s.
@@ -59,10 +58,8 @@ pub struct Piece {
 }
 
 /// The pitched modelled instruments that are rows of [`Modelled`].
-pub const PITCHED: [Model; 5] = [
+pub const PITCHED: [Model; 3] = [
     Model::Bass,
-    Model::Tanpura,
-    Model::Sitar,
     Model::Stab,
     Model::Timpani,
 ];
@@ -82,7 +79,7 @@ impl Modelled {
         }
     }
 
-    /// Its row's name (the list's: "tumbao bass", "struck sitar"...).
+    /// Its row's name (the list's: "tumbao bass", "struck tabla"...).
     pub fn name(&self) -> &'static str {
         name_of(self.model)
     }
@@ -93,8 +90,6 @@ impl Modelled {
 pub fn name_of(model: Model) -> &'static str {
     match model {
         Model::Bass => "tumbao bass",
-        Model::Sitar => "struck sitar",
-        Model::Tanpura => "struck tanpura",
         m => m.name(),
     }
 }
@@ -117,7 +112,7 @@ crate::song::kind!(Modelled {
     },
     shape: |_| Shape {
         audio_out: 2,
-        // (A tanpura's string, a timpani's boom.)
+        // (A timpani's boom.)
         tail: 12 * 96_000,
         class: Class::Voice,
         ..Shape::default()
@@ -418,9 +413,7 @@ fn note_value(cx: &Run<'_>, occ: Occurrence, i: u16, at: usize) -> f32 {
 /// The node of the parts shape.
 pub struct Parts {
     model: Model,
-    /// Whether its notes hold (a pad, a drone, a held synth: gated by their
-    /// `Off`), and where its per-note ports are.
-    holds: bool,
+    /// Where its per-note ports are.
     own: Own,
     pitched: bool,
     /// The notes the song holds at most (its compiled pool), and the pool:
@@ -443,11 +436,6 @@ pub struct Parts {
     scratch: [f32; 2 * CHUNK],
     pushes: [f32; CHUNK],
     out: Outs<2>,
-}
-
-/// Whether `model`'s notes are held until their `Off` (a drone), not let ring.
-fn holds(model: Model) -> bool {
-    model == Model::Tanpura
 }
 
 /// The most parts a stroke of `model` makes (a strum, a flam, a chord), by
@@ -501,7 +489,6 @@ impl Parts {
         };
         Parts {
             model,
-            holds: holds(model),
             own,
             notes,
             pitched,
@@ -806,22 +793,19 @@ impl Parts {
     }
 
     /// `occ`'s `Off` on frame `at`: its voices take that frame's values and
-    /// are no one's; a held model's die away; its roll ends.
+    /// are no one's, and ring on; its roll ends.
     fn let_go(&mut self, cx: &Run<'_>, occ: Occurrence, at: usize) {
         for r in self.rolls.iter_mut() {
             if r.is_some_and(|r| r.owner == occ) {
                 *r = None;
             }
         }
-        let (own, holds) = (self.own, self.holds);
+        let own = self.own;
         for s in self.slots.iter_mut().chain(self.roll_slots.iter_mut()) {
             if s.owner != Some(occ) || !s.held {
                 continue;
             }
             latch(s, cx, occ, own, at);
-            if holds {
-                s.voice.let_go();
-            }
             (s.owner, s.held) = (None, false);
         }
     }

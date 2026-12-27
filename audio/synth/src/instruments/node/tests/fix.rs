@@ -207,7 +207,7 @@ fn d2_a_late_sustained_note_enters_at_its_age() {
 /// buffer size (and so on every frame, not once a chunk).
 fn d3_a_moving_gain_on_a_modelled_note_is_the_same_at_every_buffer_size() {
     use crate::instruments::node::{Modelled, Sounded};
-    let song = solo(Modelled::new(crate::instruments::Model::Tanpura), |s, n| {
+    let song = solo(Modelled::new(crate::instruments::Model::Timpani), |s, n| {
         let fade = Curve::<Db>::new([(at(0), 0.0), (at(24_017), -24.0)]);
         let n1 = note(
             1,
@@ -221,50 +221,33 @@ fn d3_a_moving_gain_on_a_modelled_note_is_the_same_at_every_buffer_size() {
         .curve(Modelled::GAIN, fade);
         s.note(n, n1);
     });
-    every_law("tanpura with a gain ramp", &song, SECOND);
+    every_law("timpani with a gain ramp", &song, SECOND);
 }
 
-/// A held drone's and a roll's pitch follow their `PITCH` after the start.
-fn d3_a_bend_moves_a_held_drone_and_a_roll() {
+/// A roll's pitch follows its `PITCH` after the start.
+fn d3_a_bend_moves_a_roll() {
     use crate::instruments::node::{Modelled, Sounded};
-    for (model, stroke) in [(crate::instruments::Model::Tanpura, 0), (crate::instruments::Model::Timpani, 1)] {
-        let hear = |bend: bool| {
-            let song = solo(Modelled::new(model), |s, n| {
-                let mut held = note(
-                    1,
-                    0,
-                    48_000,
-                    Sounded {
-                        pitch: 45.0,
-                        stroke,
-                    },
-                );
-                if bend {
-                    let up = Curve::<Semitones>::new([
-                        (at(0), 0.0),
-                        (at(23_999), 0.0),
-                        (at(24_000), 12.0),
-                    ]);
-                    held = held.curve(Modelled::PITCH, up);
-                }
-                s.note(n, held);
-            });
-            play(&song, SECOND)
-        };
-        let (plain, bent) = (hear(false), hear(true));
-        assert_differ(
-            &bent[2 * 30_000..2 * 46_000],
-            &plain[2 * 30_000..2 * 46_000],
-            &format!("{model:?}"),
-        );
-    }
+    let hear = |bend: bool| {
+        let song = solo(Modelled::new(crate::instruments::Model::Timpani), |s, n| {
+            let roll = Sounded { pitch: 45.0, stroke: 1 };
+            let mut held = note(1, 0, 48_000, roll);
+            if bend {
+                let up = [(at(0), 0.0), (at(23_999), 0.0), (at(24_000), 12.0)];
+                held = held.curve(Modelled::PITCH, Curve::<Semitones>::new(up));
+            }
+            s.note(n, held);
+        });
+        play(&song, SECOND)
+    };
+    let late = 2 * 30_000..2 * 46_000;
+    assert_differ(&hear(true)[late.clone()], &hear(false)[late], "a bent roll");
 }
 
 /// A note's own gain set on the frame of its `Off` is its release's, and
 /// its own: beside another note held (60 dB down, below it or above it),
 /// the `Off`'s value reaches its own key or voice and no other.
 fn d3_the_off_frames_value_is_the_releases() {
-    use crate::instruments::node::{Grand, Keyed, Modelled, Sounded};
+    use crate::instruments::node::{Grand, Keyed};
     fn tails<K: Kind<Hit: Copy> + Clone>(row: K, hits: [K::Hit; 3], gain: u16, what: &str) {
         let off = 24_000u64;
         let [hit, below, above] = hits;
@@ -291,9 +274,6 @@ fn d3_the_off_frames_value_is_the_releases() {
             );
         }
     }
-    let sounded = |pitch| Sounded { pitch, stroke: 0 };
-    let drone = Modelled::new(crate::instruments::Model::Tanpura);
-    tails(drone, [sounded(50.0), sounded(43.0), sounded(57.0)], 1, "drone");
     let key = |pitch| Keyed {
         pitch,
         touch: dsp::piano::Touch::Note,
@@ -863,7 +843,7 @@ fn a_note_keeps_its_settings_its_gesture_and_its_age() {
 #[test]
 fn a_notes_own_values_are_read_every_frame() {
     d3_a_moving_gain_on_a_modelled_note_is_the_same_at_every_buffer_size();
-    d3_a_bend_moves_a_held_drone_and_a_roll();
+    d3_a_bend_moves_a_roll();
     d3_the_off_frames_value_is_the_releases();
 }
 

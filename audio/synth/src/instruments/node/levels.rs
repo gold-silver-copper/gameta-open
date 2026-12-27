@@ -103,8 +103,6 @@ pub const LEVELS: &[(&str, f32)] = &[
     ("fm bass", -2.8),
     ("hammond", 11.5),
     ("tumbao bass", -2.6),
-    ("struck tanpura", 22.8),
-    ("struck sitar", 19.3),
     ("stab", 8.4),
     ("timpani", -8.4),
     ("grand piano", 0.7),

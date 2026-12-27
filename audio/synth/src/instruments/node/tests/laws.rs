@@ -1279,32 +1279,3 @@ fn the_grands_dampers_fall_on_a_key_let_up_unless_the_pedal_holds_it() {
         "the pedal does not hold it: {pedalled} against {held}"
     );
 }
-
-/// A drone's note dies away after its `Off` (over its own
-/// release), where the note held still sounds.
-#[test]
-fn a_held_modelled_note_dies_away_at_its_off() {
-    use crate::instruments::node::{Modelled, Sounded};
-    for model in [crate::instruments::Model::Tanpura] {
-        let after = |len: i64| {
-            let song = solo(Modelled::new(model), |s, n| {
-                s.note(
-                    n,
-                    note(
-                        1,
-                        0,
-                        len,
-                        Sounded {
-                            pitch: 50.0,
-                            stroke: 0,
-                        },
-                    ),
-                );
-            });
-            let x = play(&song, 4 * SECOND);
-            rms(&x[2 * 3 * SECOND..2 * 7 * SECOND / 2])
-        };
-        let (gone, held) = (after(24_000), after(4 * 48_000));
-        assert!(gone < 0.1 * held, "{model:?}: {gone} against {held}");
-    }
-}
