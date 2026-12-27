@@ -1,0 +1,30 @@
+; From one note. There is one chord on this page, and one note: the song finds its
+; own chords, then its own tune over them, and then what to make of both, scene by
+; scene. What they have become is written under each of them as it plays.
+(use "rewriting")
+(phrase way (chords (1 4)))
+(phrase hook (tune (1 4)))
+(phrase beat (grid (kick "X-------X-------") (snare "--------X-------") (ride "x---x---x---x---")))
+; Eight bars of chords; a tune over what the chords are by now; and so many bars of
+; scenes, short and long (without the close they would end on): who comes in as it
+; gets hotter, and the ways each may say it.
+(op chords-of-its-own (m) here (progress rich))
+(op other-chords (m) here (progress other))
+(op a-tune-over ('chords m) here (invent (source chords here) 'broad))
+(op scenes-of-both (bars) here
+  (let all (unfold bars 4 8
+    (0.2 lead (loop hook) (loop (far hook)) (loop (answered hook)) (loop (half-time hook)))
+    (0.25 held (loop (low way)) (loop way)) (0.3 keys (loop (arp 1/2 way)) (loop (arp 1 way)))
+    (0.5 sub (loop (roots (low (low (low way)))))) (0.6 drums (loop beat))))
+  (eval '(seq ,@(each k (- (count all) 1) (nth all k))) here))
+(song one-note
+  (bpm 84) (key d minor) (hall 3 1) (world (varied 0.5) (loose 0.4) (moving 0.4))
+  (players (lead cello (level 5) (room -7) (echo -13)) (keys grand (level 0) (pan -0.2) (room -9))
+    (held dark-pads (level -3) (room -6)) (sub long-808 (level 0)) (drums kit (level 1) (room -16)))
+  (section 4 still 0.2 (over (loop way)) (lead (loop hook)) (held (loop (low way))))
+  (rewrite way chords-of-its-own) (section 8 open 0.3 (over (loop way)) (lead (loop (far hook))) (held (loop (low way))) (keys (loop (arp 1 way))))
+  (rewrite hook (a-tune-over way)) (scenes-of-both 40)
+  (rewrite way other-chords) (rewrite hook (a-tune-over way)) (scenes-of-both 40)
+  ; The tune it found, said plainly by everybody; and then alone.
+  (section 8 full 1 (over (loop way)) (lead (loop hook)) (held (loop (low way))) (keys (loop (arp 1/2 way))) (sub (loop (roots (low (low (low way)))))) (drums (loop beat)))
+  (section 4 close 0.2 (over (loop way)) (lead (loop (far hook))) (held (loop (low way)))))
