@@ -3074,7 +3074,7 @@ pub(super) fn wobbled(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<
         names,
         world: here.world.clone(),
     };
-    let mut m = ev.in_turn(x, here)?;
+    let mut m = super::turned::in_hand(ev, call, x, here)?;
     let beat = Q::ratio::<1, 4>();
     // (Each: how long one swing of it is, how deep.)
     let mut each = Vec::new();
