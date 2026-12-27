@@ -203,6 +203,11 @@ impl Cello {
         }
     }
 
+    /// Its body `by` times as loud.
+    pub fn louder(&mut self, by: f64) {
+        self.body.louder(by);
+    }
+
     /// The strings as old as `age` says: -1 new, 0 as they were made, 1 dead.
     /// An old string loses its top sooner, and its pitch is kept.
     pub fn age(&mut self, age: f32) {
