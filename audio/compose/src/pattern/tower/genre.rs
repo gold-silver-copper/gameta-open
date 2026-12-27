@@ -336,6 +336,19 @@ const BROSTEP_BASS: Vowel = Vowel {
     smooth: false,
 };
 
+/// How a character of the wobble's ([`node::wobble::CHARACTERS`]) is ridden:
+/// opened and shut, all else its own.
+pub const OWN: Vowel = Vowel {
+    fast: 0.5,
+    depth: 1.0,
+    fold: 0.0,
+    throat: 0.0,
+    drive_db: 0.0,
+    ceiling_hz: 6600.0,
+    width: 1.1,
+    smooth: true,
+};
+
 /// Named bass sounds, shared by the page reader and its instrument list.
 pub const BASSES: &[(&str, Sound)] = &[
     (
