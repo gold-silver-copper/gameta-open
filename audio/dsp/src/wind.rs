@@ -675,14 +675,12 @@ impl Wind {
             Mouth::Reed { .. } => 0.2 * (-turns.lip).max(0.0),
         };
         self.patch.gain = own.gain * (1.0 + lip + 0.15 * turns.covered.max(0.0));
-        let end = self.ends();
+        let (end, now) = (self.ends(), self.mouth(1.0));
         for p in &mut self.players {
             p.cut.end = Some(end);
-            if let Sounds::Jet(jet) = &mut p.cut.mouth {
-                jet.lips = pole(self.shop.lungs.rate, 1.5 * self.patch.holes);
-            }
-            if let (Sounds::Reed(reed), Sounds::Reed(now)) = (&mut p.cut.mouth, self.mouth(1.0)) {
-                *reed = now;
+            match (&mut p.cut.mouth, now) {
+                (Sounds::Jet(jet), Sounds::Jet(now)) => jet.lips = now.lips,
+                (reed, now) => *reed = now,
             }
             self.patch.aims(&mut p.cut);
         }
