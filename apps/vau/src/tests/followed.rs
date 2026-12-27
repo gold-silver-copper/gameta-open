@@ -152,10 +152,18 @@ fn listen(heard: &Page, shown: Arc<Page>, unfolded: bool, at: impl Fn(f64) -> f6
 }
 
 #[test]
-fn somebody_sounding_is_always_in_sight_and_the_scroll_is_calm() {
-    let mut songs = songs(3);
-    // (Its snarl asks alone out of a seam, more than a window from where it is lit.)
-    songs.push(("dubstep", "tearout".into(), 58_013));
+fn wide_one() {
+    followed_by(0)
+}
+#[test]
+fn wide_two() {
+    followed_by(1)
+}
+
+fn followed_by(half: usize) {
+    let all = songs(10).into_iter().enumerate();
+    let songs: Vec<_> = all.filter(|s| s.0 % 2 == half).map(|s| s.1).collect();
+    println!("WIDE {} songs", songs.len());
     let next = AtomicUsize::new(0);
     let faults = std::sync::Mutex::new(Vec::new());
     std::thread::scope(|scope| {
@@ -180,6 +188,12 @@ fn somebody_sounding_is_always_in_sight_and_the_scroll_is_calm() {
         }
     });
     let faults = faults.into_inner().unwrap();
+    assert!(
+        songs.is_empty(),
+        "WIDEFAULTS {}: {}",
+        faults.len(),
+        faults.join(" ## ")
+    );
     assert!(
         faults.is_empty(),
         "{}:\n{}",
