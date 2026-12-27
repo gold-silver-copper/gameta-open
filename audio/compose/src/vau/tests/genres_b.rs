@@ -1135,6 +1135,9 @@ fn dubstep_swells_after(close: &str) -> f64 {
         10.0 * power.max(1e-7).log10()
     });
     let (mut least, mut most) = (f64::INFINITY, 0.0f64);
+    let loud: Vec<f64> = loud.collect();
+    let said: Vec<String> = loud.iter().map(|l| format!("{l:.0}")).collect();
+    println!("CURVE {}", said.join(" "));
     for l in loud {
         least = least.min(l);
         most = most.max(l - least);
