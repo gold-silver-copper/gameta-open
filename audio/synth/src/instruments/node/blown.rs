@@ -19,7 +19,8 @@
 //! `EMBOUCHURE` (the lips or the jet set off the note: -1 a semitone flat,
 //! 1 sharp: what the tube's resonance answers is the colour and the
 //! pitch's lean) and `VIBRATO` (times the player's depth), and, read as it
-//! starts, `ATTACK` (how it begins). A brass note has besides:
+//! starts, `ATTACK` (how it begins) and, on a woodwind, `SCOOP` (from how far under
+//! it is come to). A brass note has besides:
 //! `FLUTTER` (the tongue rolled), `GROWL` (the throat's rattle), `SING` (the
 //! voice into it) and, read as it starts, `SLIDE` (the seconds to it from the
 //! note it is slurred from). The instrument has `AIR`, `UNSTEADY` and
@@ -121,7 +122,7 @@ impl Tube for dsp::Wind {
         dsp::Wind::express(self, breath, embouchure, vibrato, ratio);
     }
     fn turn(&mut self, note: &[f32], node: &[f32]) {
-        if let ([attack], [air, unsteady, rock, lip, covered]) = (note, node) {
+        if let ([attack, scoop], [air, unsteady, rock, lip, covered]) = (note, node) {
             dsp::Wind::turn(
                 self,
                 WindTurns {
@@ -131,6 +132,7 @@ impl Tube for dsp::Wind {
                     rock: *rock,
                     lip: *lip,
                     covered: *covered,
+                    scoop: *scoop,
                 },
             );
         }
@@ -329,6 +331,12 @@ pub const NEY: WoodPreset = WoodPreset {
     says: "a Middle Eastern cane flute blown over its rim: mostly air",
     patch: WindPatch::NEY,
 };
+pub const SHAKUHACHI: WoodPreset = WoodPreset {
+    name: "shakuhachi",
+    kind: Role::Lead,
+    says: "a Japanese bamboo flute: breathy, bending up into notes",
+    patch: WindPatch::SHAKUHACHI,
+};
 pub const GAIDA: WoodPreset = WoodPreset {
     name: "gaida",
     kind: Role::Lead,
@@ -336,7 +344,7 @@ pub const GAIDA: WoodPreset = WoodPreset {
     patch: WindPatch::CHANTER,
 };
 
-pub const WOOD_PRESETS: &[WoodPreset] = &[CLARINET, OBOE, FLUTE, BANSURI, NEY, GAIDA];
+pub const WOOD_PRESETS: &[WoodPreset] = &[CLARINET, OBOE, FLUTE, BANSURI, NEY, SHAKUHACHI, GAIDA];
 
 /// A brass node: a row, its breath's noise from `seed`.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -429,9 +437,9 @@ pub const SOUNDS: super::sounds::Sounds = &[
                 ),
                 (
                     "straight mute",
-                    &[("mute", 1.0, 1.0), ("bright", -0.3, 0.08)],
+                    &[("mute", 1.0, 1.0), ("bright", -0.33, 0.05)],
                 ),
-                ("cup mute", &[("cup", 1.0, 1.0), ("bright", -0.7, -0.5)]),
+                ("cup mute", &[("cup", 1.0, 1.0), ("bright", -0.8, -0.6)]),
                 (
                     "harmon mute",
                     &[("harmon", 1.0, 1.0), ("bright", -0.5, 0.1)],
@@ -480,7 +488,6 @@ pub const SOUNDS: super::sounds::Sounds = &[
                     "harmon mute",
                     &[("harmon", 1.0, 1.0), ("bright", -0.2, 0.6)],
                 ),
-                ("plunger", &[("hand", 0.45, 0.33), ("bright", -0.3, 0.3)]),
             ]),
             Draw::Word("breath", 0.88, 1.25),
             Draw::Word("attack", -0.5, 0.6),
@@ -638,7 +645,7 @@ pub const SOUNDS: super::sounds::Sounds = &[
                     &[
                         ("covered", 0.8, 1.0),
                         ("bright", 0.4, 0.6),
-                        ("air", 1.5, 2.2),
+                        ("air", 1.5, 2.0),
                     ],
                 ),
             ]),
@@ -700,6 +707,64 @@ pub const SOUNDS: super::sounds::Sounds = &[
                     ],
                 ),
             ]),
+            Draw::Word("breath", 0.82, 1.25),
+            Draw::Word("attack", -0.5, 0.6),
+            Draw::Word("vibrato", 1.0, 4.0),
+            Draw::Word("vibrato-speed", 0.8, 1.25),
+            Draw::Word("unsteady", 0.6, 2.0),
+        ],
+    ),
+    (
+        "shakuhachi",
+        &[
+            Draw::Of(&[
+                (
+                    "breathy",
+                    &[
+                        ("covered", -0.3, -0.1),
+                        ("air", 1.9, 2.3),
+                        ("bright", -0.1, 0.1),
+                        ("lip", -0.3, 0.0),
+                    ],
+                ),
+                (
+                    "veiled",
+                    &[
+                        ("covered", 0.4, 0.7),
+                        ("bright", -0.5, -0.2),
+                        ("air", 0.5, 0.8),
+                    ],
+                ),
+                (
+                    "forward",
+                    &[
+                        ("covered", -1.0, -0.6),
+                        ("bright", 0.1, 0.25),
+                        ("air", 0.4, 0.6),
+                    ],
+                ),
+                (
+                    "pure",
+                    &[
+                        ("lip", -1.0, -0.8),
+                        ("air", 0.2, 0.4),
+                        ("bright", -0.7, -0.5),
+                    ],
+                ),
+                (
+                    "firm",
+                    &[("lip", 0.8, 0.95), ("bright", 0.05, 0.2), ("air", 0.3, 0.5)],
+                ),
+                (
+                    "half covered",
+                    &[
+                        ("covered", 0.8, 1.0),
+                        ("bright", -0.2, -0.05),
+                        ("air", 1.2, 1.5),
+                    ],
+                ),
+            ]),
+            Draw::Word("scoop", 0.4, 1.7),
             Draw::Word("breath", 0.82, 1.25),
             Draw::Word("attack", -0.5, 0.6),
             Draw::Word("vibrato", 1.0, 4.0),
@@ -819,6 +884,7 @@ crate::song::kind!(Woodwind {
         EMBOUCHURE: Ratio = Held(-1.0, 1.0, 0.0) [Timbre] as "embouchure",
         VIBRATO: Ratio = Held(0.0, 4.0, 1.0) [Vibrato] as "vibrato",
         ATTACK: Ratio = Strike(-1.0, 1.0, 0.0) [Drive] as "attack",
+        SCOOP: Ratio = Strike(0.0, 4.0, 1.0) [Pitch] as "scoop",
         AIR: Ratio = Block(0.0, 6.0, 1.0) [Timbre] as "air",
         UNSTEADY: Ratio = Block(0.0, 4.0, 1.0) [Timbre] as "unsteady",
         VIBRATO_SPEED: Ratio = Block(0.25, 2.5, 1.0) [Vibrato] as "vibrato-speed",

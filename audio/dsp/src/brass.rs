@@ -1927,15 +1927,16 @@ impl Brass {
         // than it is wide goes where it points.
         self.aside += (heard - self.aside) * self.aside_pole;
         // (And who listens goes nearer to a bell turned away, to one with a mute
-        // and to a hand half in; a plunger swells the low notes by itself.)
+        // in it and to a hand half in: another sound, about as loud. A plunger
+        // swells the low notes by itself.)
         let turns = &self.horn.turns;
-        let hand = if self.patch.hand_in {
-            turns.hand.max(0.0)
-        } else {
-            0.0
+        let hand = turns.hand.max(0.0);
+        let held = match self.patch.hand_in {
+            true => 2.2 * hand * (0.8 - hand),
+            false => 0.2 * hand + 0.35 * turns.cup.powi(3),
         };
-        let shut = 2.2 * hand * (0.8 - hand) + 1.5 * turns.harmon.powi(3) + 0.2 * turns.mute;
-        self.aside * (1.0 + 0.4 * turns.away + shut)
+        let muted = 0.32 * turns.mute.powi(3) + 2.1 * turns.harmon.powi(6);
+        self.aside * (1.0 + 0.4 * turns.away + held + muted)
     }
 }
 crate::restore_copy!(Patch);
