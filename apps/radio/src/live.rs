@@ -57,23 +57,11 @@ pub struct Live<B: Band, S> {
 }
 
 /// The engine, its sound on `device` (heard first by `ear`), and its
-/// conductor, opening on song `tune`, every song written by `write`.
-pub fn start<B: Band, S: Sheet>(
-    tune: B::Tune,
-    opening: &Opening<B>,
-    device: &Device,
-    ear: Ear,
-    mut write: impl FnMut(B::Tune) -> Result<Written<S>, String> + Send + 'static,
-) -> Result<Live<B, S>, String> {
-    start_staged(tune, opening, device, ear, Ok, move |t, _| {
-        write(*t).map(Poll::Ready)
-    })
-}
-
-/// As [`start`], but a writer can yield between preparation and finishing,
-/// or partway through a long recording. `finish` may stop when its flag
-/// goes false. Returning `Pending` on a browser yields to the event loop.
-pub fn start_staged<B: Band, S: Sheet, P: Send + 'static>(
+/// conductor, opening on song `tune`. A writer can yield between preparation
+/// and finishing, or partway through a long recording. `finish` may stop when
+/// its flag goes false. Returning `Pending` on a browser yields to the event
+/// loop.
+pub fn start<B: Band, S: Sheet, P: Send + 'static>(
     tune: B::Tune,
     opening: &Opening<B>,
     device: &Device,
@@ -97,7 +85,7 @@ pub fn start_staged<B: Band, S: Sheet, P: Send + 'static>(
         asks: asked_rx,
         tell,
     };
-    let conductor = Conductor::staged(wired, opening.selection, tune, prepare, finish)?;
+    let conductor = Conductor::new(wired, opening.selection, tune, prepare, finish)?;
     if !conductor.run() {
         return Err("the conductor's thread did not start".into());
     }

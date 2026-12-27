@@ -1249,14 +1249,6 @@ fn silent_players_read_zero_while_active_players_move_across_every_genre() {
                 continue;
             }
             match part {
-                Part::Kit(kit) => {
-                    for n in &kit.notes {
-                        let at = n.at.to_f64() / meter;
-                        if at < before_bar {
-                            bump((n.at.to_f64() + n.len.to_f64()) / meter);
-                        }
-                    }
-                }
                 Part::Guitars(g) => {
                     for n in &g.notes {
                         let at = n.at.to_f64() / meter;
@@ -1322,7 +1314,7 @@ fn silent_players_read_zero_while_active_players_move_across_every_genre() {
         let tap = |s: &mut synth::song::SongBuilder, sound: synth::song::Pair, k: usize| {
             crate::meter::tap(&slots, s, sound, k)
         };
-        let (song, _) = compose::pattern::lower::lower_seen(
+        let song = compose::pattern::lower::lower_with(
             &piece.score,
             Some(&tap as compose::pattern::lower::PartTap<'_>),
             &mut compose::pattern::lower::Tapes::default(),

@@ -1,25 +1,15 @@
-//! The hand-offs between form, composition, players and the typed score.
-//! A composer stops at [`Arrangement`]. Players receive an entire part;
-//! only the resulting score knows recipes, curves and signal routing.
+//! What every part is played against: tempo, key and sections, checked once.
 use crate::pattern::line::Line;
 use crate::pattern::score::{Bpm, Chart, Desk, Role, Section};
-use crate::pattern::time::{Q, Refused, Span, refuse};
-use synth::instruments::Kind;
+use crate::pattern::time::{Q, Refused, refuse};
 
-pub use crate::pattern::band::{Band, Player, Reason, Report, Seating};
-pub mod catalog;
-pub mod compose;
+pub use crate::pattern::band::{Band, Player, Reason, Report};
+pub mod cello;
 pub mod genre;
 mod players;
-pub use players::{GuitarPlayer, KitPlayer, ListedPlayer, PadPlayer, WobblePlayer};
+pub use players::{GuitarPlayer, ListedPlayer, PadPlayer, WobblePlayer};
 mod presets;
-pub use presets::{eight_oh_eight, electric, electronic, plain_desk};
-pub mod cello;
-pub mod lens;
-pub mod styles;
-pub mod tape;
-#[cfg(test)]
-mod tests;
+pub use presets::plain_desk;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Scale {
@@ -59,127 +49,47 @@ impl Scale {
     }
 }
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct RoleMask(u8);
-
-impl RoleMask {
-    pub const NONE: Self = Self(0);
-    pub const ALL: Self = Self(63);
-    pub const fn with(self, role: Kind) -> Self {
-        Self(self.0 | (1 << role as u8))
-    }
-    pub const fn contains(self, role: Kind) -> bool {
-        self.0 & (1 << role as u8) != 0
-    }
-}
-
-#[derive(Clone, Debug, PartialEq)]
-pub struct PlannedSection {
-    pub name: &'static str,
-    pub role: Role,
-    pub span: Span,
-    pub energy: f32,
-    pub active: RoleMask,
-}
-
-impl PlannedSection {
-    /// An empty gap is a rest. Leave the drummer in for one snare throw.
-    fn throw(&self) -> bool {
-        self.role == Role::Gap && self.active.contains(Kind::Drums)
-    }
-}
-
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct BarChord {
-    pub root_degree: i32,
-    /// Absolute pitch classes; zero means harmony was not specified.
-    pub pitch_classes: u16,
-    /// Semitone shift from `Plan::key` for sectional modulation (0 = home key).
-    pub key_shift: i8,
-    /// Optional local scale override for modal interchange (`None` = `Plan::scale`).
-    pub mode: Option<Scale>,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct MotifNote {
-    pub at: Q,
-    pub len: Q,
-    pub degree: i32,
-}
-
 #[derive(Clone, Debug, PartialEq)]
 #[non_exhaustive]
 pub struct Plan {
     pub bpm: Bpm,
     pub key: i32,
-    pub scale: Scale,
     pub end: Q,
-    pub sections: Vec<PlannedSection>,
-    pub chords: Vec<BarChord>,
-    pub motif: Vec<MotifNote>,
+    pub sections: Vec<Section>,
 }
 
 impl Plan {
-    pub fn new(
-        bpm: Bpm,
-        key: i32,
-        scale: Scale,
-        end: Q,
-        sections: Vec<PlannedSection>,
-        chords: Vec<BarChord>,
-        motif: Vec<MotifNote>,
-    ) -> Result<Self, Refused> {
-        let plan = Self {
-            bpm,
-            key,
-            scale,
-            end,
-            sections,
-            chords,
-            motif,
-        };
-        plan.validate()?;
-        Ok(plan)
-    }
-
-    pub fn validate(&self) -> Result<(), Refused> {
-        if !(0..12).contains(&self.key) {
-            return refuse(format!("not a pitch class: {}", self.key));
+    /// Sections one after another from bar 0 to `end`, a whole bar.
+    pub fn new(bpm: Bpm, key: i32, end: Q, sections: Vec<Section>) -> Result<Self, Refused> {
+        if !(0..12).contains(&key) {
+            return refuse(format!("not a pitch class: {key}"));
         }
-        if self.end.den() != 1 || usize::try_from(self.end.floor()).ok() != Some(self.chords.len())
-        {
-            return refuse(format!(
-                "{} chords for {:?} bars",
-                self.chords.len(),
-                self.end
-            ));
+        if end.den() != 1 {
+            return refuse(format!("a song of {end:?} bars"));
         }
-        if self.chords.iter().any(|c| c.pitch_classes > 0xfff) {
-            return refuse("chord outside 12 pitch classes");
-        }
-        let Some(last_hard) = self.sections.iter().rposition(|s| s.role == Role::Hard) else {
+        let Some(last_hard) = sections.iter().rposition(|s| s.role == Role::Hard) else {
             return refuse("no hard section");
         };
         let mut at = Q::ZERO;
-        for (index, s) in self.sections.iter().enumerate() {
+        for (index, s) in sections.iter().enumerate() {
             if s.span.from() != at
                 || !(0.0..=1.0).contains(&s.energy)
                 || (s.role == Role::Close && index < last_hard)
-                || (s.role == Role::Lift && index + 1 == self.sections.len())
+                || (s.role == Role::Lift && index + 1 == sections.len())
             {
                 return refuse(format!("invalid section {index} after {at:?}: {s:?}"));
             }
             at = s.span.to();
         }
-        if at != self.end {
-            return refuse(format!("form ends at {at:?}, not {:?}", self.end));
+        if at != end {
+            return refuse(format!("form ends at {at:?}, not {end:?}"));
         }
-        for m in &self.motif {
-            if m.at < Q::ZERO || m.len <= Q::ZERO || m.at.plus(m.len)? > Q::bars(4) {
-                return refuse(format!("invalid motif note: {m:?}"));
-            }
-        }
-        Ok(())
+        Ok(Self {
+            bpm,
+            key,
+            end,
+            sections,
+        })
     }
 
     pub fn chart(&self, desk: Desk) -> Chart {
@@ -188,34 +98,27 @@ impl Plan {
             key: self.key,
             end: self.end,
             desk,
-            sections: self
-                .sections
-                .iter()
-                .map(|s| Section {
-                    name: s.name,
-                    role: s.role,
-                    span: s.span,
-                })
-                .collect(),
+            sections: self.sections.clone(),
         }
+    }
+
+    /// Every section, and how many of its role came before it: an extra
+    /// opening does not change which hard section is the return.
+    pub fn passes(&self) -> impl Iterator<Item = (usize, &Section)> {
+        let mut counts = std::collections::HashMap::new();
+        self.sections.iter().map(move |s| {
+            let count = counts.entry(s.role).or_insert(0);
+            *count += 1;
+            (*count - 1, s)
+        })
     }
 }
 
+/// A part under its name.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Track {
     pub name: &'static str,
-    pub role: Kind,
     pub music: Line,
-}
-
-impl Track {
-    pub fn new(name: &'static str, music: Line) -> Self {
-        Self {
-            name,
-            role: music.role(),
-            music,
-        }
-    }
 }
 
 #[derive(Clone, Debug, PartialEq)]

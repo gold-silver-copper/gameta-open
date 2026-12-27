@@ -1343,7 +1343,7 @@ fn score_gestures(
                     }
                 }
             }
-            Part::Kit(_) | Part::Tape { .. } => {}
+            Part::Tape { .. } => {}
         }
     }
     slides.sort_by(|a, b| a.from.total_cmp(&b.from));

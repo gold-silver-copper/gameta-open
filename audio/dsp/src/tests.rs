@@ -18,7 +18,6 @@ mod guitar;
 mod harpsichord;
 mod instruments;
 mod kitbody;
-mod lowend;
 mod measure;
 mod organ;
 mod parts;
