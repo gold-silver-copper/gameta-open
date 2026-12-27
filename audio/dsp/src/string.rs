@@ -60,9 +60,12 @@ crate::restored! {
         freq: f32,
         t60: f32,
         /// Where a pickup's coils are, if it has them, and where in the wave that
-        /// is as it is tuned now.
+        /// is as it is tuned now: whole samples, and the parts of one more. (Kept
+        /// apart, not a pair a coil: read four numbers at a time, a pair's whole
+        /// number got in among the fractions, where it is a number next to nothing,
+        /// and those cost some machines more than all the rest of the string.)
         coils: Option<([f32; 2], f32)>,
-        ears: [(usize, f32); 2],
+        ears: ([usize; 2], [f32; 2]),
         noise: White,
     }
 }
@@ -102,7 +105,7 @@ impl KsString {
             freq,
             t60,
             coils: None,
-            ears: [(1, 0.0); 2],
+            ears: ([1; 2], [0.0; 2]),
             noise: White::new(seed),
         };
         s.set_bright(bright);
@@ -615,7 +618,8 @@ impl KsString {
     /// pickup is screwed to the body: however short a finger makes the string,
     /// it is as far from the bridge, and a high note is the rounder for it.
     pub fn pickup(&self, place: f32, open: f32) -> f32 {
-        self.heard_at(self.ear(place, open))
+        let (whole, frac) = self.ear(place, open);
+        self.heard_at(whole, frac)
     }
 
     /// The two coils of a pickup put at `places` of the string that sounds
@@ -624,17 +628,18 @@ impl KsString {
     /// gives at each. Where that is in the wave moves only as it is tuned.
     pub fn listen(&mut self, places: [f32; 2], open: f32) {
         self.coils = Some((places, open));
-        self.ears = places.map(|place| self.ear(place, open));
+        let ears = places.map(|place| self.ear(place, open));
+        self.ears = (ears.map(|ear| ear.0), ears.map(|ear| ear.1));
     }
 
     /// What the coils put on it by [`KsString::listen`] hear of the sample
     /// [`KsString::run`] just gave.
     pub fn heard(&self) -> f32 {
-        let [a, b] = self.ears;
-        0.5 * (self.heard_at(a) + self.heard_at(b))
+        let ([a, b], [x, y]) = self.ears;
+        0.5 * (self.heard_at(a, x) + self.heard_at(b, y))
     }
 
-    fn heard_at(&self, (whole, frac): (usize, f32)) -> f32 {
+    fn heard_at(&self, whole: usize, frac: f32) -> f32 {
         self.arrived - lagrange(self.ring.taps(whole), frac)
     }
 
