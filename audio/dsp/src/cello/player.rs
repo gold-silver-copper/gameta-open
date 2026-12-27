@@ -25,7 +25,7 @@
 //! wander, and every finger lands a few cents from true.
 
 use super::string::{STOPS, Stop};
-use super::{Bow, Cello, Feel, Hand, Playing, STRINGS, Size};
+use super::{Bow, Cello, Feel, Hand, STRINGS, Size};
 use crate::noise::White;
 
 /// A note as the score has it.
