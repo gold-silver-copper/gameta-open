@@ -220,19 +220,34 @@ fn under_the_pedal_free_strings_answer() {
     }
 }
 
+/// How loud they answer is the page's: not at all, as made, and four times.
+#[test]
+fn the_free_strings_answer_as_loud_as_they_are_set() {
+    let tail = |sympathy: f32| {
+        let mut p = Piano::new(R, 5);
+        p.stand(PianoStand {
+            pedal: 1.0,
+            sympathy,
+            ..PianoStand::PLAIN
+        });
+        let _ = p.play(Keystroke::Note, hz(55.0), 0.9, (3.0 * R) as u64, None);
+        let x = mono(&take2((2.0 * R) as usize, || p.run()));
+        assert_finite(&x);
+        level(&x, 0.5, 2.0)
+    };
+    let (none, own, most) = (tail(0.0), tail(1.0), tail(4.0));
+    assert!(own > none + 0.5 && most > own + 3.0, "{none} {own} {most}");
+    assert!(most < own + 14.0, "{own} {most}");
+}
+
 /// A voicer has evened it: from C1 to C6 no key is 2 dB louder or softer than
 /// the next, where one string a note becomes two, and two three, either.
 #[test]
 fn a_piano_is_even_from_key_to_key() {
-    let loud = |n: u8| {
-        let x = mono(&key(Keystroke::Note, f32::from(n), 0.8, 2.0, 1.5));
+    assert_even(24..=84, 2.0, |n| {
+        let x = mono(&key(Keystroke::Note, n, 0.8, 2.0, 1.5));
         level(&x, 0.0, 1.5)
-    };
-    let all: Vec<f32> = (24..=84).map(loud).collect();
-    for (k, w) in all.windows(2).enumerate() {
-        let step = w[1] - w[0];
-        assert!(step.abs() < 2.0, "{step} dB after key {}", 24 + k);
-    }
+    });
 }
 
 /// Ten seconds of dense chords as hard as can be, under the pedal (more

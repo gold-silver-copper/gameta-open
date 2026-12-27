@@ -1,13 +1,14 @@
 //! The plucked lutes and the struck bars and bells as single-instance
 //! physical nodes.
 //!
-//! **Lutes** ([`dsp::Plucked`]: oud, kanun, tres, tambura): one persistent
-//! body and set of physical courses under one hand (matching
-//! [`super::nylon`]). **Hit:** a [`Plucked`]: a pitch and its [`Pluck`] (a
-//! note, a tremolo, muted, over the fingerboard, by the bridge, a rest
-//! stroke, an upstroke, a rasgueado; on a neck a slide or a hammer-on).
-//! Notes on the same course replace what was sounding there; chords struck
-//! on one frame strum across courses; a slide or hammer-on hands the nearest
+//! **Lutes** ([`dsp::Plucked`]: oud, kanun, tres, tambura, a nylon guitar):
+//! one persistent body and set of physical courses under one hand. **Hit:** a
+//! [`Plucked`]: a pitch and its [`Pluck`] (a note, a tremolo, muted, over the
+//! fingerboard, by the bridge, a rest stroke, an upstroke, a rasgueado; on a
+//! neck a slide or a hammer-on; on the guitar a golpe, the hand struck flat on
+//! its top: no string plucked, its pitch nothing).
+//! Notes on the same course replace what was sounding there; chords struck on
+//! one frame strum across courses; a slide or hammer-on hands the nearest
 //! ringing course within a hand's reach to the new note with no new stroke.
 //! A lute with no neck refuses slides and hammer-ons when the song is built.
 //! A note rings until its `Off`, then the hand stops its course.
@@ -32,19 +33,22 @@
 //! instrument's: `MOTOR`, how fast a vibraphone's discs turn (0: they stand
 //! open).
 //!
+//! **Ports (lutes):** of a stroke: `ATTACK` (what plucks: a fingertip to a hard
+//! point), `BRIGHT` (its strings, dull to new), `RING` and `SPREAD` (how far apart
+//! a course is tuned). The whole instrument's: `BODY`, how big its body is.
+//!
 //! **Ports (both):** per note `PITCH` (semitones: a lute's finger slides; a
 //! bar's ring is turned, every mode as one), `GAIN` (dB) and `TIMBRE` (-1
 //! dark .. 1 bright).
 //!
 //! **Outputs:** one stereo pair.
 
-use super::voices::{SETTLE_FRAMES, SETTLE_LEVEL};
-use super::{Listed, Outs, gain};
+use super::Listed;
+use super::sounds::Draw::{self, Of, Word};
+use super::whole::{Instrument, On, Whole, shade};
 use crate::instruments::{Family as Group, Kind as Role};
-use crate::song::{
-    Activity, Class, Db, Node, Occurrence, Port, Prepare, Ratio, Run, Semitones, Shape, What,
-};
-use dsp::{Idiophone, Lute, Neck, Pluck, Restore, Stick, Stroke};
+use crate::song::{Class, Db, Occurrence, Port, Ratio, Run, Semitones, Shape};
+use dsp::{Idiophone, Lute, Neck, Picking, Pluck, Stick, Stroke};
 
 /// What a note held until its `Off` is played as: longer than any song.
 const HELD: u64 = u64::MAX / 4;
@@ -55,49 +59,58 @@ const HELD: u64 = u64::MAX / 4;
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct LutePreset {
     pub name: &'static str,
+    pub kind: Role,
     pub says: &'static str,
     pub lute: Lute,
 }
 
 pub const OUD: LutePreset = LutePreset {
     name: "oud",
+    kind: Role::Lead,
     says: "a fretless Arabic lute in paired strings: dark, dry, short",
     lute: Lute::OUD,
 };
 pub const KANUN: LutePreset = LutePreset {
     name: "kanun",
+    kind: Role::Lead,
     says: "a lap harp, three strings a note: bright and shimmering",
     lute: Lute::KANUN,
 };
 pub const TRES: LutePreset = LutePreset {
     name: "tres",
+    kind: Role::Lead,
     says: "a Cuban guitar in pairs, two of them octaves: bright",
     lute: Lute::TRES,
 };
 pub const TAMBURA: LutePreset = LutePreset {
     name: "tambura",
+    kind: Role::Lead,
     says: "a bright Balkan long-necked lute in pairs of steel",
     lute: Lute::TAMBURA,
 };
 
-pub const LUTE_PRESETS: &[LutePreset] = &[OUD, KANUN, TRES, TAMBURA];
+pub const NYLON: LutePreset = LutePreset {
+    name: "nylon guitar",
+    kind: Role::Chords,
+    says: "a Spanish guitar under the fingers: plucked, strummed, rasgueado, golpe",
+    lute: Lute::CLASSICAL,
+};
+
+pub const LUTE_PRESETS: &[LutePreset] = &[OUD, KANUN, TRES, TAMBURA, NYLON];
 
 impl LutePreset {
-    pub fn named(name: &str) -> Option<&'static LutePreset> {
-        LUTE_PRESETS.iter().find(|p| p.name == name)
-    }
-
     pub fn family(&self) -> Group {
         Group::Plucked
     }
 
-    pub fn kind(&self) -> Role {
-        Role::Lead
-    }
-
-    /// Whether it has a neck: a string to slide or hammer on.
-    fn necked(&self) -> bool {
-        !matches!(self.lute.neck(), Neck::Open(_))
+    /// Whether it can be played so: a slide and a hammer-on want a neck, and
+    /// a golpe the guitar's top.
+    fn takes(&self, pluck: Pluck) -> bool {
+        match pluck {
+            Pluck::Slide | Pluck::Hammer => !matches!(self.lute.neck(), Neck::Open(_)),
+            Pluck::Golpe => self.name == NYLON.name,
+            _ => true,
+        }
     }
 }
 
@@ -122,18 +135,135 @@ impl Lutes {
             seed: 0x1_07E,
         }
     }
-
-    pub fn named(name: &str) -> Option<Lutes> {
-        LutePreset::named(name).map(|p| Lutes::new(*p))
-    }
 }
+
+/// How a lute is plucked, strung and built.
+#[rustfmt::skip]
+const PLUCKED: Draw = Of(&[
+    ("a fingertip over the neck", &[("attack", -0.95, -0.75), ("bridge", -0.35, -0.15), ("ring", 0.8, 0.6)]),
+    ("a fingertip by the bridge", &[("attack", -0.8, -0.65), ("bridge", 0.5, 0.75), ("ring", 1.4, 1.9)]),
+    ("a small tight body, picked hard", &[("attack", 0.4, 0.9), ("bridge", -0.25, -0.1), ("body-size", 0.72, 0.6), ("ring", 0.5, 0.38)]),
+    ("a big body that rings", &[("attack", -0.15, 0.1), ("body-size", 1.6, 1.95), ("ring", 1.5, 1.9)]),
+    ("old strings", &[("bright", -0.8, -1.0), ("attack", -0.4, -0.3), ("body-size", 1.2, 1.35), ("bridge", -0.2, 0.0)]),
+    ("a hard point at the bridge", &[("attack", 0.5, 1.0), ("bridge", 0.5, 0.7), ("body-size", 0.8, 0.9), ("ring", 1.7, 2.1)]),
+]);
+/// What strikes a church bell, and where. (What is soft is heavier, or it would
+/// be the quieter.)
+#[rustfmt::skip]
+const TOLLED: Draw = Of(&[
+    ("a clapper in leather", &[("hammer", 0.5, 0.6), ("mallet-weight", 1.65, 1.45)]),
+    ("a muffled clapper, short", &[("hammer", 0.72, 0.82), ("mallet-weight", 1.4, 1.3), ("ring", 0.42, 0.55)]),
+    ("its own, long", &[("hammer", 0.95, 1.05), ("mallet-weight", 0.92, 0.85), ("ring", 1.6, 2.0)]),
+    ("a bare clapper", &[("hammer", 1.25, 1.45), ("mallet-weight", 0.92, 0.85)]),
+    ("a hand laid on it", &[("hammer", 0.8, 0.9), ("mallet-weight", 2.0, 2.05), ("damp", 0.07, 0.11)]),
+    ("struck on its shoulder", &[("hammer", 1.1, 1.2), ("mallet-weight", 1.7, 1.9), ("strike-place", 0.42, 0.52)]),
+]);
+/// What strikes a gong or a pot of the gamelan, and where. (They go from dark to
+/// bright, one line: those next to each other in the list, which songs side by side
+/// draw, are far from each other on it.)
+#[rustfmt::skip]
+const BEATEN: Draw = Of(&[
+    ("a soft beater at its edge", &[("hammer", 0.58, 0.66), ("mallet-weight", 2.45, 2.25), ("strike-place", 0.68, 0.78)]),
+    ("a firm one", &[("hammer", 1.5, 1.75), ("mallet-weight", 0.92, 0.88)]),
+    ("a soft beater", &[("hammer", 0.75, 0.85), ("mallet-weight", 1.3, 1.15)]),
+    ("a hard one, long", &[("hammer", 2.5, 2.9), ("mallet-weight", 0.82, 0.78), ("ring", 1.4, 1.8)]),
+    ("its own, short", &[("hammer", 1.02, 1.15), ("mallet-weight", 1.35, 1.15), ("ring", 0.3, 0.5)]),
+    ("bare wood and a hand on it", &[("hammer", 3.5, 4.0), ("mallet-weight", 1.2, 1.35), ("damp", 0.1, 0.2)]),
+]);
+/// The mallets of a marimba or a vibraphone.
+#[rustfmt::skip]
+const MALLETS: Draw = Of(&[
+    ("soft yarn", &[("hammer", 0.36, 0.43), ("mallet-weight", 1.15, 1.1)]),
+    ("yarn, long", &[("hammer", 0.58, 0.68), ("ring", 1.5, 1.9)]),
+    ("their own, short", &[("hammer", 0.95, 1.1), ("mallet-weight", 1.4, 1.3), ("ring", 0.3, 0.4)]),
+    ("hard cord", &[("hammer", 1.4, 1.65)]),
+    ("beside the cord", &[("hammer", 0.8, 0.9), ("mallet-weight", 1.1, 1.2), ("strike-place", 0.18, 0.26)]),
+    ("yarn at the bar's end", &[("hammer", 0.6, 0.7), ("mallet-weight", 0.9, 0.85), ("strike-place", 0.95, 1.0)]),
+]);
+/// The hammers and sticks of small bars.
+#[rustfmt::skip]
+const HAMMERS: Draw = Of(&[
+    ("in thick cloth", &[("hammer", 0.45, 0.54), ("mallet-weight", 1.35, 1.2)]),
+    ("in cloth, long", &[("hammer", 0.68, 0.76), ("mallet-weight", 1.05, 1.0), ("ring", 1.4, 1.7)]),
+    ("their own, short", &[("hammer", 0.95, 1.1), ("mallet-weight", 1.5, 1.4), ("ring", 0.35, 0.45)]),
+    ("bare", &[("hammer", 1.6, 1.95)]),
+    ("beside the cord", &[("hammer", 0.8, 0.9), ("mallet-weight", 1.2, 1.35), ("strike-place", 0.12, 0.2)]),
+    ("in cloth at the bar's end", &[("hammer", 0.6, 0.7), ("mallet-weight", 0.9, 0.85), ("strike-place", 0.95, 1.0)]),
+]);
+
+/// What is drawn of a row here that is hired ([`super::sounds`]): kinds that differ
+/// by ear on a bar of a tune, each within some 2 dB of the row's own level.
+#[rustfmt::skip]
+pub const SOUNDS: super::sounds::Sounds = &[
+    ("oud", &[PLUCKED, Word("spread", 0.0, 3.0)]),
+    ("kanun", &[PLUCKED, Word("spread", 0.0, 2.5)]),
+    ("tres", &[PLUCKED, Word("spread", 0.0, 3.0)]),
+    ("tambura", &[PLUCKED, Word("spread", 0.0, 3.0)]),
+    ("nylon guitar", &[PLUCKED]),
+    ("bell", &[TOLLED]),
+    ("dark bell", &[TOLLED]),
+    ("temple bell", &[Of(&[
+        ("a beam in cloth on its shoulder", &[("hammer", 0.52, 0.62), ("mallet-weight", 2.3, 2.1), ("strike-place", 0.42, 0.52)]),
+        ("a bare beam", &[("hammer", 1.5, 1.75), ("mallet-weight", 1.0, 0.95)]),
+        ("a beam in cloth", &[("hammer", 0.64, 0.74), ("mallet-weight", 1.2, 1.1)]),
+        ("a hard beam, long", &[("hammer", 2.4, 2.8), ("mallet-weight", 0.95, 0.85), ("ring", 1.4, 1.8)]),
+        ("its own, short", &[("hammer", 0.98, 1.12), ("mallet-weight", 1.25, 1.1), ("ring", 0.35, 0.5)]),
+        ("a hard beam and a hand on it", &[("hammer", 3.5, 4.0), ("mallet-weight", 1.25, 1.4), ("damp", 0.08, 0.15)]),
+    ])]),
+    ("bowl", &[Of(&[
+        ("a stick in thick felt", &[("hammer", 0.55, 0.62), ("mallet-weight", 1.7, 1.5)]),
+        ("a stick in felt, long", &[("hammer", 0.75, 0.85), ("mallet-weight", 1.05, 0.95), ("ring", 1.4, 1.7)]),
+        ("its own, short", &[("hammer", 0.95, 1.05), ("mallet-weight", 1.5, 1.4), ("ring", 0.35, 0.45)]),
+        ("a bare stick", &[("hammer", 1.35, 1.55), ("mallet-weight", 0.85, 0.75)]),
+        ("a finger on its rim", &[("hammer", 0.9, 1.0), ("mallet-weight", 2.0, 2.3), ("damp", 0.03, 0.05)]),
+        ("struck on its wall", &[("hammer", 1.0, 1.1), ("mallet-weight", 1.75, 1.95), ("strike-place", 0.48, 0.56)]),
+    ])]),
+    ("music box", &[Of(&[
+        ("teeth in felt", &[("hammer", 0.25, 0.29)]),
+        ("softer teeth, long", &[("hammer", 0.38, 0.46), ("ring", 1.4, 1.8)]),
+        ("its own, short", &[("hammer", 0.9, 1.0), ("mallet-weight", 1.4, 1.25), ("ring", 0.25, 0.36)]),
+        ("its own, long", &[("hammer", 1.0, 1.1), ("mallet-weight", 0.9, 0.85), ("ring", 1.7, 2.0)]),
+        ("a hand on the comb", &[("hammer", 0.7, 0.8), ("mallet-weight", 2.1, 2.35), ("damp", 0.14, 0.2)]),
+        ("felt and a hand on the comb", &[("hammer", 0.3, 0.34), ("mallet-weight", 2.4, 2.7), ("damp", 0.1, 0.15)]),
+    ])]),
+    ("marimba", &[MALLETS]),
+    ("vibes", &[MALLETS, Word("tremolo-speed", 0.4, 1.8)]),
+    ("glockenspiel", &[HAMMERS]),
+    // (It has no more: its gourds buzz over what else a stick does.)
+    ("balafon", &[Of(&[
+        ("sticks in thick rubber", &[("hammer", 0.34, 0.55), ("mallet-weight", 1.65, 1.3)]),
+        ("its own, short", &[("hammer", 0.9, 1.3), ("mallet-weight", 1.9, 1.35), ("ring", 0.24, 0.5)]),
+        ("bare sticks", &[("hammer", 2.0, 4.0)]),
+        ("its own at the bar's end, long", &[("hammer", 0.7, 1.2), ("mallet-weight", 0.7, 0.55), ("strike-place", 0.95, 1.0), ("ring", 1.3, 2.0)]),
+    ])]),
+    ("saron", &[HAMMERS]),
+    ("bonang", &[BEATEN]),
+    ("kenong", &[BEATEN]),
+    ("kempul", &[BEATEN]),
+    ("gong", &[BEATEN]),
+    ("tam-tam", &[Of(&[
+        ("a great soft beater", &[("hammer", 0.47, 0.54), ("mallet-weight", 1.6, 1.45)]),
+        ("a hand laid on it", &[("hammer", 1.25, 1.35), ("mallet-weight", 1.2, 1.25), ("damp", 0.05, 0.08)]),
+        ("its own, short", &[("hammer", 1.12, 1.22), ("ring", 0.33, 0.43), ("mallet-weight", 1.15, 1.1)]),
+        ("a firm one", &[("hammer", 1.8, 2.1), ("mallet-weight", 0.85, 0.8)]),
+        ("a soft one, long", &[("hammer", 0.84, 0.86), ("ring", 1.22, 1.28)]),
+        ("bare wood", &[("hammer", 2.8, 3.6), ("mallet-weight", 0.85, 0.8)]),
+    ])]),
+];
 
 crate::song::kind!(Lutes {
     hit: Plucked,
     ports: {
         PITCH: Semitones = Held(-12.0, 12.0, 0.0) [Pitch],
         GAIN: Db = Held(-60.0, 12.0, 0.0) [Gain],
-        TIMBRE: Ratio = Held(-1.0, 1.0, 0.0) [Timbre],
+        TIMBRE: Ratio = Held(-1.0, 1.0, 0.0) [Timbre]
+            as "bridge": "how near the bridge it is plucked: -1 over the neck, round, 0 its own, 1 by it, thin",
+        ATTACK: Ratio = Strike(-1.0, 1.0, 0.0) [Timbre] as "attack",
+        BRIGHT: Ratio = Strike(-1.0, 1.0, 0.0) [Timbre] as "bright",
+        RING: Ratio = Strike(0.1, 4.0, 1.0) [Decay] as "ring",
+        SPREAD: Ratio = Strike(0.0, 8.0, 1.0) [Pitch] as "spread",
+        BODY: Ratio = Block(0.5, 2.0, 1.0) [Timbre]
+            as "body-size": "how big its body is, times its own: small is tight and high, big is deep",
     },
     shape: |_| Shape {
         audio_out: 2,
@@ -142,12 +272,11 @@ crate::song::kind!(Lutes {
         class: Class::Voice,
         ..Shape::default()
     },
-    make: |l, prep| LutesNode::new(l, prep),
+    make: |l, prep| Whole::new(dsp::Plucked::new(prep.rate as f32, l.preset.lute, l.seed), prep.pool),
     playable: |p| p.pitch.is_finite() && (0.0..=127.0).contains(&p.pitch),
     plays: |l, p| {
         let (lo, hi) = l.preset.lute.range();
-        let slides = matches!(p.pluck, Pluck::Slide | Pluck::Hammer);
-        (lo..=hi).contains(&p.pitch) && (l.preset.necked() || !slides)
+        (lo..=hi).contains(&p.pitch) && l.preset.takes(p.pluck)
     },
 });
 
@@ -163,11 +292,11 @@ impl Listed for Lutes {
             ("rest stroke", at(Pluck::Rest)),
             ("upstroke", at(Pluck::Up)),
             ("rasgueado", at(Pluck::Rasgueado)),
+            ("slide", at(Pluck::Slide)),
+            ("hammer", at(Pluck::Hammer)),
+            ("golpe", at(Pluck::Golpe)),
         ];
-        if self.preset.necked() {
-            hits.push(("slide", at(Pluck::Slide)));
-            hits.push(("hammer", at(Pluck::Hammer)));
-        }
+        hits.retain(|(_, h)| self.preset.takes(h.pluck));
         hits
     }
 
@@ -183,10 +312,19 @@ impl Listed for Lutes {
         matches!(hit.pluck, Pluck::Slide | Pluck::Hammer)
     }
 
+    /// (One string a course has none beside it; the nylon's two are the ways
+    /// one string swings.)
+    fn turns(&self, word: &str) -> bool {
+        word != "spread" || self.preset.lute.courses().iter().any(|c| c.cents > 0.0)
+    }
+
     /// Physical course for `hit`: on a necked lute, the highest course
     /// whose open pitch lies at or under `hit.pitch`; on an open-string
     /// instrument (kanun), one course per pitch.
     fn string(&self, hit: &Plucked) -> Option<i32> {
+        if hit.pluck == Pluck::Golpe {
+            return None;
+        }
         if let Neck::Open(_) = self.preset.lute.neck() {
             return Some((hit.pitch * 100.0).round() as i32);
         }
@@ -203,110 +341,68 @@ impl Listed for Lutes {
     }
 }
 
-/// One persistent lute node backed by a single [`dsp::Plucked`].
-pub struct LutesNode {
-    lute: dsp::Plucked,
-    made: dsp::Plucked,
-    silent: u32,
-    settled: bool,
-    out: Outs<2>,
-}
+impl Instrument for dsp::Plucked {
+    type Hit = Plucked;
 
-impl LutesNode {
-    fn new(l: &Lutes, prep: Prepare) -> LutesNode {
-        let mut lute = dsp::Plucked::new(prep.rate as f32, l.preset.lute, l.seed);
-        lute.hand(prep.pool);
-        LutesNode {
-            made: lute.clone(),
-            lute,
-            silent: 0,
-            settled: true,
-            out: Outs::new(),
-        }
-    }
-}
-
-/// A lute note's own bend, linear gain, and timbre at frame `at`.
-fn lute_shade(cx: &Run<'_>, occ: Occurrence, at: usize) -> (f32, f32, f32) {
-    let pitch = cx.note_value(occ, Lutes::PITCH).at(at);
-    let level = gain(cx.note_value(occ, Lutes::GAIN).at(at));
-    let timbre = cx.note_value(occ, Port::<Lutes, Ratio>::new(2)).at(at);
-    (pitch, level, timbre)
-}
-
-/// Applies per-note expression to every course held by `owner` (or all held courses).
-fn express_lute(lute: &mut dsp::Plucked, cx: &Run<'_>, owner: Option<u64>, at: usize) {
-    for k in 0..lute.courses_total() {
-        let Some(held) = lute.held_by(k) else {
-            continue;
-        };
-        if owner.is_none_or(|o| o == held) {
-            let (pitch, level, timbre) = lute_shade(cx, Occurrence(held), at);
-            lute.express_course(k, pitch, level, timbre);
-        }
-    }
-}
-
-impl Node for LutesNode {
-    fn reset(&mut self) {
-        self.lute.restore(&self.made);
-        (self.silent, self.settled) = (0, true);
+    fn most(&self) -> usize {
+        self.courses_total()
     }
 
-    fn run(&mut self, cx: &mut Run<'_>) -> Activity {
-        let n = cx.frames();
-        let events = cx.events();
-        let mut next = 0;
-        let mut steals = 0u32;
-        for i in 0..n {
-            while let Some(e) = events.get(next).filter(|e| e.at as usize <= i) {
-                next += 1;
-                match e.what {
-                    What::On { hit, velocity, .. } => {
-                        let Some(p) = cx.hit::<Plucked>(hit) else {
-                            continue;
-                        };
-                        self.settled = false;
-                        let (bend, level, timbre) = lute_shade(cx, e.occ, i);
-                        let hz = dsp::hz(p.pitch);
-                        let owner = Some(e.occ.0);
-                        let shade = (level, timbre, bend);
-                        self.lute.play_at(p.pluck, hz, velocity, HELD, owner, shade);
-                    }
-                    What::Off => {
-                        express_lute(&mut self.lute, cx, Some(e.occ.0), i);
-                        self.lute.release_note(e.occ.0);
-                    }
-                    What::Onset { .. } => {}
-                }
+    const TOGETHER: bool = true;
+
+    fn lost(&mut self) -> u32 {
+        self.lost()
+    }
+
+    fn holds(&self, occ: Occurrence) -> bool {
+        self.holds(occ.0)
+    }
+
+    fn turn(&mut self, cx: &Run<'_>) {
+        self.sized(cx.value(Lutes::BODY).at(0));
+    }
+
+    fn strike(&mut self, cx: &Run<'_>, hit: &Plucked, on: On) {
+        let at = |port: Port<Lutes, Ratio>| cx.note_value(on.occ, port).at(on.at);
+        let (bend, level, timbre) = shade::<Lutes>(cx, on.occ, on.at);
+        let (hz, owner) = (dsp::hz(hit.pitch), Some(on.occ.0));
+        self.play_at(
+            hit.pluck,
+            hz,
+            on.velocity,
+            HELD,
+            owner,
+            (level, timbre, bend),
+            Picking {
+                hard: at(Lutes::ATTACK),
+                bright: at(Lutes::BRIGHT),
+                ring: at(Lutes::RING),
+                spread: at(Lutes::SPREAD),
+            },
+        );
+    }
+
+    fn release(&mut self, cx: &Run<'_>, occ: Occurrence, at: usize) {
+        self.hold(cx, at);
+        self.release_note(occ.0);
+    }
+
+    fn hold(&mut self, cx: &Run<'_>, at: usize) {
+        for k in 0..self.courses_total() {
+            if let Some(held) = self.held_by(k) {
+                let (bend, level, timbre) = shade::<Lutes>(cx, Occurrence(held), at);
+                self.express_course(k, bend, level, timbre);
             }
-            express_lute(&mut self.lute, cx, None, i);
-            let y = if self.settled { 0.0 } else { self.lute.run() };
-            if !self.settled {
-                let quiet = y.abs() < SETTLE_LEVEL && self.lute.quiet();
-                self.silent = if quiet {
-                    self.silent.saturating_add(1)
-                } else {
-                    0
-                };
-                if self.silent >= SETTLE_FRAMES {
-                    self.lute.restore(&self.made);
-                    (self.silent, self.settled) = (0, true);
-                }
-            }
-            self.out.put(0, i, y);
-            self.out.put(1, i, y);
         }
-        steals = steals.saturating_add(self.lute.steals());
-        for _ in 0..steals {
-            cx.steal();
-        }
-        self.out.send(cx);
-        if self.settled {
-            Activity::Dormant
-        } else {
-            Activity::Advance
-        }
+    }
+
+    fn frame(&mut self) -> (f32, f32) {
+        let y = self.run();
+        (y, y)
+    }
+
+    fn silent(&self) -> bool {
+        self.quiet()
     }
 }
 
@@ -464,10 +560,6 @@ impl StruckPreset {
             _ => true,
         }
     }
-
-    pub fn named(name: &str) -> Option<&'static StruckPreset> {
-        STRUCK_PRESETS.iter().find(|p| p.name == name)
-    }
 }
 
 /// A note of a struck row: a pitch (MIDI) and its stroke.
@@ -490,10 +582,6 @@ impl Bars {
             preset,
             seed: 0xBA25,
         }
-    }
-
-    pub fn named(name: &str) -> Option<Bars> {
-        StruckPreset::named(name).map(|p| Bars::new(*p))
     }
 }
 
@@ -523,7 +611,15 @@ crate::song::kind!(Bars {
         class: Class::Voice,
         ..Shape::default()
     },
-    make: |b, prep| BarsNode::new(b, prep),
+    make: |b, prep| {
+        let bank = Bank {
+            holds: b.preset.turns("water"),
+            motor: b.preset.turns("tremolo-speed"),
+            bowed: b.preset.turns("bow"),
+            bars: dsp::Struck::new(prep.rate as f32, b.preset.body, b.seed),
+        };
+        Whole::new(bank, prep.pool)
+    },
     playable: |s| s.pitch.is_finite() && (0.0..=127.0).contains(&s.pitch),
     plays: |b, s| {
         let (lo, hi) = b.preset.body.range();
@@ -569,35 +665,15 @@ impl Listed for Bars {
     }
 }
 
-/// One persistent bars-and-bells node backed by a single [`dsp::Struck`].
-pub struct BarsNode {
-    /// Which of the words that not all have this one has: it holds water, it
-    /// has a motor, a bow is drawn on it.
-    holds: bool,
-    motor: bool,
-    bowed: bool,
-    struck: dsp::Struck,
-    made: dsp::Struck,
-    silent: u32,
-    settled: bool,
-    out: Outs<2>,
-}
-
-impl BarsNode {
-    fn new(b: &Bars, prep: Prepare) -> BarsNode {
-        let rate = prep.rate as f32;
-        let mut struck = dsp::Struck::new(rate, b.preset.body, b.seed);
-        struck.hand(prep.pool);
-        BarsNode {
-            holds: b.preset.turns("water"),
-            motor: b.preset.turns("tremolo-speed"),
-            bowed: b.preset.turns("bow"),
-            made: struck.clone(),
-            struck,
-            silent: 0,
-            settled: true,
-            out: Outs::new(),
-        }
+dsp::restored! {
+    /// A bank of bars and which of the words that not all have it has: it
+    /// holds water, it has a motor, a bow is drawn on it.
+    #[derive(Clone)]
+    struct Bank {
+        bars: dsp::Struck,
+        holds: bool,
+        motor: bool,
+        bowed: bool,
     }
 }
 
@@ -614,120 +690,88 @@ fn sunk(full: f32) -> f32 {
     }
 }
 
-/// A bar note's own bend, linear gain, and timbre at frame `at`.
-fn bar_shade(cx: &Run<'_>, occ: Occurrence, at: usize, holds: bool) -> (f32, f32, f32) {
-    let water = match holds {
-        true => sunk(cx.note_value(occ, Bars::WATER).at(at)),
-        false => 0.0,
-    };
-    let pitch = cx.note_value(occ, Bars::PITCH).at(at) + water;
-    let level = gain(cx.note_value(occ, Bars::GAIN).at(at));
-    let timbre = cx.note_value(occ, Port::<Bars, Ratio>::new(2)).at(at);
-    (pitch, level, timbre)
-}
-
-/// Applies per-note expression to every bar held by `owner` (or all held
-/// bars); `holds` water and is `bowed` if it can be.
-fn express_bars(
-    struck: &mut dsp::Struck,
-    cx: &Run<'_>,
-    owner: Option<u64>,
-    at: usize,
-    (holds, bowed): (bool, bool),
-) {
-    for k in 0..struck.bars_total() {
-        let Some(held) = struck.held_by(k) else {
-            continue;
+impl Bank {
+    /// A note's own bend (its water in it), level and timbre at frame `at`.
+    fn shade(&self, cx: &Run<'_>, occ: Occurrence, at: usize) -> (f32, f32, f32) {
+        let (bend, level, timbre) = shade::<Bars>(cx, occ, at);
+        let water = match self.holds {
+            true => sunk(cx.note_value(occ, Bars::WATER).at(at)),
+            false => 0.0,
         };
-        if owner.is_none_or(|o| o == held) {
-            let (pitch, level, timbre) = bar_shade(cx, Occurrence(held), at, holds);
-            struck.express_bar(k, pitch, level, timbre);
-            struck.lay_hand(k, cx.note_value(Occurrence(held), Bars::DAMP).at(at));
-            if bowed {
-                struck.bow(k, cx.note_value(Occurrence(held), Bars::BOW).at(at));
-            }
+        (bend + water, level, timbre)
+    }
+
+    /// How hard a bow leans on a note's bar at frame `at`.
+    fn leans(&self, cx: &Run<'_>, occ: Occurrence, at: usize) -> f32 {
+        match self.bowed {
+            true => cx.note_value(occ, Bars::BOW).at(at),
+            false => 0.0,
         }
     }
 }
 
-impl Node for BarsNode {
-    fn reset(&mut self) {
-        self.struck.restore(&self.made);
-        (self.silent, self.settled) = (0, true);
+impl Instrument for Bank {
+    type Hit = Struck;
+
+    fn most(&self) -> usize {
+        self.bars.bars_total()
     }
 
-    fn run(&mut self, cx: &mut Run<'_>) -> Activity {
-        let n = cx.frames();
-        let events = cx.events();
-        let mut next = 0;
-        let mut steals = 0u32;
-        let has = (self.holds, self.bowed);
+    fn turn(&mut self, cx: &Run<'_>) {
         if self.motor {
-            self.struck.motor(cx.value(Bars::MOTOR).at(0));
+            self.bars.motor(cx.value(Bars::MOTOR).at(0));
         }
-        for i in 0..n {
-            while let Some(e) = events.get(next).filter(|e| e.at as usize <= i) {
-                next += 1;
-                match e.what {
-                    What::On { hit, velocity, .. } => {
-                        let Some(s) = cx.hit::<Struck>(hit) else {
-                            continue;
-                        };
-                        self.settled = false;
-                        let (pitch, level, timbre) = bar_shade(cx, e.occ, i, has.0);
-                        let stick = Stick {
-                            hard: cx.note_value(e.occ, Bars::HAMMER).at(i),
-                            weight: cx.note_value(e.occ, Bars::WEIGHT).at(i),
-                            place: cx.note_value(e.occ, Bars::PLACE).at(i),
-                            ring: cx.note_value(e.occ, Bars::RING).at(i),
-                            bow: match self.bowed {
-                                true => cx.note_value(e.occ, Bars::BOW).at(i),
-                                false => 0.0,
-                            },
-                        };
-                        self.struck.play_at(
-                            s.stroke,
-                            dsp::hz(s.pitch),
-                            velocity,
-                            HELD,
-                            Some(e.occ.0),
-                            (level, timbre, pitch),
-                            stick,
-                        );
-                    }
-                    What::Off => {
-                        express_bars(&mut self.struck, cx, Some(e.occ.0), i, has);
-                        self.struck.release_owner(e.occ.0);
-                    }
-                    What::Onset { .. } => {}
-                }
+    }
+
+    /// (Its bar: struck again, the same bar takes the mallet.)
+    fn key(&self, hit: &Struck) -> Option<i32> {
+        Some(hit.pitch.round() as i32)
+    }
+
+    fn strike(&mut self, cx: &Run<'_>, hit: &Struck, on: On) {
+        let (bend, level, timbre) = self.shade(cx, on.occ, on.at);
+        let at = |port: Port<Bars, Ratio>| cx.note_value(on.occ, port).at(on.at);
+        let stick = Stick {
+            hard: at(Bars::HAMMER),
+            weight: at(Bars::WEIGHT),
+            place: at(Bars::PLACE),
+            ring: at(Bars::RING),
+            bow: self.leans(cx, on.occ, on.at),
+        };
+        self.bars.play_at(
+            hit.stroke,
+            dsp::hz(hit.pitch),
+            on.velocity,
+            HELD,
+            Some(on.occ.0),
+            (level, timbre, bend),
+            stick,
+        );
+    }
+
+    fn release(&mut self, cx: &Run<'_>, occ: Occurrence, at: usize) {
+        self.hold(cx, at);
+        self.bars.release_owner(occ.0);
+    }
+
+    fn hold(&mut self, cx: &Run<'_>, at: usize) {
+        for k in 0..self.bars.bars_total() {
+            if let Some(held) = self.bars.held_by(k).map(Occurrence) {
+                let (bend, level, timbre) = self.shade(cx, held, at);
+                self.bars.express_bar(k, bend, level, timbre);
+                self.bars
+                    .lay_hand(k, cx.note_value(held, Bars::DAMP).at(at));
+                self.bars.bow(k, self.leans(cx, held, at));
             }
-            express_bars(&mut self.struck, cx, None, i, has);
-            let y = if self.settled { 0.0 } else { self.struck.run() };
-            if !self.settled {
-                let quiet = y.abs() < SETTLE_LEVEL && self.struck.quiet();
-                self.silent = if quiet {
-                    self.silent.saturating_add(1)
-                } else {
-                    0
-                };
-                if self.silent >= SETTLE_FRAMES {
-                    self.struck.restore(&self.made);
-                    (self.silent, self.settled) = (0, true);
-                }
-            }
-            self.out.put(0, i, y);
-            self.out.put(1, i, y);
         }
-        steals = steals.saturating_add(self.struck.steals());
-        for _ in 0..steals {
-            cx.steal();
-        }
-        self.out.send(cx);
-        if self.settled {
-            Activity::Dormant
-        } else {
-            Activity::Advance
-        }
+    }
+
+    fn frame(&mut self) -> (f32, f32) {
+        let y = self.bars.run();
+        (y, y)
+    }
+
+    fn silent(&self) -> bool {
+        self.bars.quiet()
     }
 }

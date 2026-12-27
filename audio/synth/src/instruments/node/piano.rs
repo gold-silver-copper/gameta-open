@@ -23,10 +23,11 @@
 //!
 //! **Outputs:** one stereo pair (the board heard by two microphones).
 
-use super::{Listed, Outs};
-use crate::song::{Activity, Class, Db, Node, Occurrence, Port, Prepare, Ratio, Run, Shape, What};
-use dsp::Restore as _;
-use dsp::piano::{Blow, KEYS, Piano, Pressed, RANGE, Stand, Touch};
+use super::Listed;
+use super::sounds::Draw;
+use super::whole::{Instrument, On, Whole};
+use crate::song::{Class, Db, Occurrence, Port, Ratio, Run, Shape};
+use dsp::piano::{Blow, KEYS, Piano, RANGE, Stand, Touch};
 
 /// A note on the grand: its pitch (MIDI) and how its key is played.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -53,6 +54,70 @@ impl Default for Grand {
     }
 }
 
+/// What is drawn of a row here that is hired ([`super::sounds`]).
+pub const SOUNDS: super::sounds::Sounds = &[(
+    "grand",
+    &[
+        Draw::Of(&[
+            ("as it was made", &[("hammer", 0.95, 1.1)]),
+            (
+                "an old upright, its lid shut",
+                &[
+                    ("hammer", 0.7, 0.95),
+                    ("lid", 0.0, 0.15),
+                    ("age", 0.4, 0.65),
+                    ("knock", 1.4, 2.0),
+                    ("ring", 0.6, 0.8),
+                ],
+            ),
+            (
+                "felt between hammer and string",
+                &[
+                    ("hammer", 0.28, 0.36),
+                    ("knock", 1.8, 2.6),
+                    ("bright", -0.6, -0.4),
+                ],
+            ),
+            (
+                "hard and close",
+                &[
+                    ("hammer", 2.4, 3.2),
+                    ("strike", -0.9, -0.6),
+                    ("bright", 0.4, 0.7),
+                ],
+            ),
+            (
+                "dark, struck far in",
+                &[
+                    ("strike", 0.8, 1.0),
+                    ("hammer", 0.45, 0.6),
+                    ("bright", -1.0, -0.7),
+                    ("lid", 0.3, 0.5),
+                ],
+            ),
+            (
+                "tacks in its hammers",
+                &[
+                    ("hammer", 3.4, 4.0),
+                    ("spread", 4.5, 6.0),
+                    ("age", 0.25, 0.4),
+                    ("bright", 0.2, 0.4),
+                    ("lid", 0.0, 0.1),
+                ],
+            ),
+            (
+                "hollow and keen",
+                &[
+                    ("strike", 0.85, 1.0),
+                    ("hammer", 1.3, 1.8),
+                    ("bright", 0.7, 1.0),
+                ],
+            ),
+        ]),
+        Draw::Word("sympathy", 0.5, 2.5),
+    ],
+)];
+
 crate::song::kind!(Grand {
     hit: Keyed,
     ports: {
@@ -68,6 +133,7 @@ crate::song::kind!(Grand {
         RELEASE: Ratio = Block(0.25, 16.0, 1.0) [Timbre] as "release",
         KNOCK: Ratio = Block(0.0, 4.0, 1.0) [Timbre] as "knock",
         LID: Ratio = Block(0.0, 1.0, 1.0) [Timbre] as "lid": "how far the lid is open: 0 shut, 1 all the way",
+        SYMPATHY: Ratio = Block(0.0, 4.0, 1.0) [Timbre] as "sympathy": "how loud the strings nobody struck answer under the pedal, times their own",
     },
     shape: |_| Shape {
         audio_out: 2,
@@ -76,7 +142,7 @@ crate::song::kind!(Grand {
         class: Class::Voice,
         ..Shape::default()
     },
-    make: |g, prep| Grands::new(g, prep),
+    make: |g, prep| Whole::new(Piano::keyed(prep.rate as f32, g.seed, prep.pool), prep.pool),
     playable: |k| k.pitch.is_finite() && (0.0..=127.0).contains(&k.pitch),
     plays: |_, k| (RANGE.0..=RANGE.1).contains(&k.pitch),
 });
@@ -100,151 +166,71 @@ impl Listed for Grand {
         Some(KEYS)
     }
 
-    fn mono(&self) -> bool {
-        false
-    }
-
     fn shape_name(&self) -> &'static str {
         "grand: keys on one soundboard, a pedal over them"
     }
 }
 
-// (A grand let go and under [`SETTLE_LEVEL`] for [`SETTLE_FRAMES`] has rung
-// out: put back as made.)
-use super::voices::{SETTLE_FRAMES, SETTLE_LEVEL};
+impl Instrument for Piano {
+    type Hit = Keyed;
 
-/// The node of a grand.
-pub struct Grands {
-    piano: Piano,
-    made: Piano,
-    /// Frames it has been silent with no key held, and whether it is put
-    /// back as made.
-    silent: u32,
-    settled: bool,
-    stand: Option<Stand>,
-    out: Outs<2>,
-}
-
-impl Grands {
-    fn new(g: &Grand, prep: Prepare) -> Grands {
-        let keys = prep.pool.clamp(1, KEYS);
-        let piano = Piano::keyed(prep.rate as f32, g.seed, keys);
-        Grands {
-            made: piano.clone(),
-            piano,
-            silent: 0,
-            settled: true,
-            stand: None,
-            out: Outs::new(),
-        }
-    }
-}
-
-/// A note's own level (a factor) and brightness at frame `at`.
-fn shade(cx: &Run<'_>, occ: Occurrence, at: usize) -> (f32, f32) {
-    let g = super::gain(cx.note_value(occ, Grand::GAIN).at(at));
-    let t = cx.note_value(occ, Port::<Grand, Ratio>::new(1)).at(at);
-    (g, t)
-}
-
-impl Node for Grands {
-    fn reset(&mut self) {
-        self.piano.restore(&self.made);
-        (self.silent, self.settled, self.stand) = (0, true, None);
+    fn most(&self) -> usize {
+        KEYS
     }
 
-    fn run(&mut self, cx: &mut Run<'_>) -> Activity {
+    fn key(&self, hit: &Self::Hit) -> Option<i32> {
+        // (Strings a hundredth of a semitone apart are not the same ones.)
+        Some((hit.pitch * 100.0).round() as i32)
+    }
+
+    fn turn(&mut self, cx: &Run<'_>) {
         let at = |port: Port<Grand, Ratio>| cx.value(port).at(0);
-        let stand = Stand {
+        self.stand(Stand {
             pedal: at(Grand::PEDAL),
             ring: at(Grand::RING),
             release: at(Grand::RELEASE),
             knock: at(Grand::KNOCK),
             lid: at(Grand::LID),
-        };
-        let down = stand.pedal > 0.0;
-        if self.stand != Some(stand) {
-            self.stand = Some(stand);
-            self.piano.stand(stand);
-            if down {
-                self.settled = false;
-            }
-        }
-        let n = cx.frames();
-        let events = cx.events();
-        let mut next = 0;
-        let mut steals = 0u32;
-        for i in 0..n {
-            while let Some(e) = events.get(next).filter(|e| e.at as usize <= i) {
-                next += 1;
-                match e.what {
-                    What::On { hit, velocity, .. } => {
-                        if let Some(k) = cx.hit::<Keyed>(hit) {
-                            let hz = dsp::hz(k.pitch);
-                            let at = |port: Port<Grand, Ratio>| cx.note_value(e.occ, port).at(i);
-                            let blow = Blow {
-                                hammer: at(Grand::HAMMER),
-                                place: at(Grand::STRIKE),
-                                mute: at(Grand::MUTE),
-                                spread: at(Grand::SPREAD),
-                                age: at(Grand::AGE),
-                            };
-                            let (hold, owner) = (u64::MAX, Some(e.occ.0));
-                            match self
-                                .piano
-                                .play_with(k.touch, hz, velocity, hold, owner, blow)
-                            {
-                                Pressed::Refused => {}
-                                Pressed::Took { from_held } => {
-                                    steals += u32::from(from_held);
-                                    self.settled = false;
-                                }
-                            }
-                        }
-                    }
-                    What::Off => {
-                        // (Its values on its last frame are its release's.)
-                        let (g, t) = shade(cx, e.occ, i);
-                        self.piano.express_one(e.occ.0, g, t);
-                        self.piano.let_go(e.occ.0);
-                    }
-                    What::Onset { .. } => {}
-                }
-            }
-            self.piano.express(|owner| shade(cx, Occurrence(owner), i));
-            let (l, r) = if self.settled {
-                (0.0, 0.0)
-            } else {
-                self.piano.run()
-            };
-            if !self.settled {
-                let quiet = !self.piano.held()
-                    && !down
-                    && l.abs() < SETTLE_LEVEL
-                    && r.abs() < SETTLE_LEVEL
-                    && self.piano.level() < SETTLE_LEVEL;
-                self.silent = if quiet {
-                    self.silent.saturating_add(1)
-                } else {
-                    0
-                };
-                if self.silent >= SETTLE_FRAMES {
-                    self.piano.restore(&self.made);
-                    self.piano.stand(stand);
-                    (self.silent, self.settled) = (0, true);
-                }
-            }
-            self.out.put(0, i, l);
-            self.out.put(1, i, r);
-        }
-        for _ in 0..steals {
-            cx.steal();
-        }
-        self.out.send(cx);
-        if self.settled {
-            Activity::Dormant
-        } else {
-            Activity::Advance
-        }
+            sympathy: at(Grand::SYMPATHY),
+        });
     }
+
+    fn strike(&mut self, cx: &Run<'_>, hit: &Keyed, on: On) {
+        let at = |port: Port<Grand, Ratio>| cx.note_value(on.occ, port).at(on.at);
+        let blow = Blow {
+            hammer: at(Grand::HAMMER),
+            place: at(Grand::STRIKE),
+            mute: at(Grand::MUTE),
+            spread: at(Grand::SPREAD),
+            age: at(Grand::AGE),
+        };
+        let hz = dsp::hz(hit.pitch);
+        self.play_with(hit.touch, hz, on.velocity, u64::MAX, Some(on.occ.0), blow);
+    }
+
+    fn release(&mut self, cx: &Run<'_>, occ: Occurrence, at: usize) {
+        let (g, t) = level(cx, occ, at);
+        self.express_one(occ.0, g, t);
+        self.let_go(occ.0);
+    }
+
+    fn hold(&mut self, cx: &Run<'_>, at: usize) {
+        self.express(|owner| level(cx, Occurrence(owner), at));
+    }
+
+    fn frame(&mut self) -> (f32, f32) {
+        self.run()
+    }
+
+    fn silent(&self) -> bool {
+        self.quiet()
+    }
+}
+
+/// A note's own level (a factor) and brightness at frame `at`.
+fn level(cx: &Run<'_>, occ: Occurrence, at: usize) -> (f32, f32) {
+    (
+        super::gain(cx.note_value(occ, Grand::GAIN).at(at)),
+        cx.note_value(occ, Grand::TIMBRE).at(at),
+    )
 }

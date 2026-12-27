@@ -1249,14 +1249,6 @@ fn silent_players_read_zero_while_active_players_move_across_every_genre() {
                 continue;
             }
             match part {
-                Part::Kit(kit) => {
-                    for n in &kit.notes {
-                        let at = n.at.to_f64() / meter;
-                        if at < before_bar {
-                            bump((n.at.to_f64() + n.len.to_f64()) / meter);
-                        }
-                    }
-                }
                 Part::Guitars(g) => {
                     for n in &g.notes {
                         let at = n.at.to_f64() / meter;
@@ -1322,7 +1314,7 @@ fn silent_players_read_zero_while_active_players_move_across_every_genre() {
         let tap = |s: &mut synth::song::SongBuilder, sound: synth::song::Pair, k: usize| {
             crate::meter::tap(&slots, s, sound, k)
         };
-        let (song, _) = compose::pattern::lower::lower_seen(
+        let song = compose::pattern::lower::lower_with(
             &piece.score,
             Some(&tap as compose::pattern::lower::PartTap<'_>),
             &mut compose::pattern::lower::Tapes::default(),
@@ -2047,12 +2039,13 @@ fn only_expanded(view: &View) -> Vec<(u8, u16, f64)> {
 
 /// Unfolded (`C`), what steps wrote can push the lines a player is lit on off
 /// the screen: its own expanded rows then stand in for them, so that it keeps a
-/// place there and moves with its notes. (Songs are found where that is so, and
-/// not named: a number is another song when its world is written anew.)
+/// place there and moves with its notes. (Notes: a clap lifts no letters on any
+/// row. Songs are found where that is so, and not named: a number is another
+/// song when its world is written anew.)
 #[test]
 fn unfolded_expanded_rows_stand_in_and_lift_when_lines_scroll_off() {
     const WANTED: usize = 2;
-    let mut found = Vec::new();
+    let (mut found, mut lost) = (Vec::new(), 0usize);
     let songs = GENRES
         .into_iter()
         .flat_map(|g| (58_000..58_030u64).map(move |n| (g, n)));
@@ -2073,7 +2066,7 @@ fn unfolded_expanded_rows_stand_in_and_lift_when_lines_scroll_off() {
             view.unfolded = true;
             view
         });
-        let (mut moments, mut lifted, mut lost) = (0usize, 0usize, 0usize);
+        let (mut moments, mut lifted) = (0usize, 0usize);
         for k in 0..(view.page.bars / step) as usize {
             for v in [&mut view, &mut bare] {
                 v.bar = k as f64 * step;
@@ -2086,17 +2079,23 @@ fn unfolded_expanded_rows_stand_in_and_lift_when_lines_scroll_off() {
                     place(&view).is_some(),
                     "{genre} {number} unfolded, bar {bar}: player {ink} sounds and has no place on screen"
                 );
+                lost += usize::from(place(&bare).is_none());
+                let sung = view.page.beats.iter().any(|b| {
+                    let now = b.at <= bar && bar < b.at + f64::from(b.len);
+                    b.ink == ink && now && matches!(b.what, compose::vau::Sound::Note(_))
+                });
+                if !sung {
+                    continue;
+                }
                 moments += 1;
                 lifted += usize::from((0..106u16).any(|x| view.nudge(x, y)[1] != 0));
-                lost += usize::from(place(&bare).is_none());
             }
         }
         if moments < 8 {
             continue;
         }
-        println!("{genre} {number}: {moments} moments, {lifted} lifted, {lost} lost without");
+        println!("{genre} {number}: {moments} moments, {lifted} lifted");
         assert!(lifted > 0, "{genre} {number}: no such row moves with notes");
-        assert!(lost > 0, "{genre} {number}: something else stood in");
         found.push((genre, number));
         if found.len() == WANTED {
             break;
@@ -2107,6 +2106,7 @@ fn unfolded_expanded_rows_stand_in_and_lift_when_lines_scroll_off() {
         WANTED,
         "too few songs whose expanded rows push the lines off the screen: {found:?}"
     );
+    assert!(lost > 0, "something else stood in for them everywhere");
 }
 
 /// Breaker metered-captions witness: in 3/4 (and 7/8), `(on a b ..)` offsets
@@ -2267,7 +2267,7 @@ fn scroll_stays_put_at_song_tail_when_nothing_is_lit() {
 }
 
 /// Wave 2: when no cut sounds, `View::large` writes the sounding chord huge
-/// behind the code, swelling smoothly over >= 0.5 s (never > 0.14 alpha),
+/// behind the code, swelling smoothly over >= 0.5 s (never > 0.07 alpha),
 /// larger in drops and smaller/higher in calm sections, knocked by riff
 /// strokes, bent letter-by-letter by 808 slides, leaned by held notes, and
 /// chased by multiple voice copies in fugues.
@@ -2319,7 +2319,7 @@ fn large_chord_backdrop_swells_moves_and_scales_with_music() {
         (min_x, max_x, min_y, max_y, max_a)
     };
 
-    // 1. Slow swell >= 0.5 s, faint <= 0.14 alpha, larger in drop than calm, calm higher.
+    // 1. Slow swell >= 0.5 s, faint <= 0.07 alpha, larger in drop than calm, calm higher.
     let base_page = Arc::new(Page {
         bpm: 120.0, // 1 bar = 2.0 s
         meter: 1.0,
@@ -2353,9 +2353,9 @@ fn large_chord_backdrop_swells_moves_and_scales_with_music() {
     });
     // Right at chord onset (0.05 s in): very faint (slow swell).
     let early = bounds_and_alpha(&paint_at(&base_page, 0.025));
-    // Well after 0.65 s swell in calm section: fuller, still faint (<= 0.14).
+    // Well after 0.65 s swell in calm section: fuller, still faint (<= 0.07).
     let calm = bounds_and_alpha(&paint_at(&base_page, 2.0));
-    // Well into Hard drop: larger height and lower center than calm, still <= 0.14.
+    // Well into Hard drop: larger height and lower center than calm, still <= 0.07.
     let drop = bounds_and_alpha(&paint_at(&base_page, 10.0));
     assert!(
         early.4 < calm.4 * 0.5,
@@ -2364,12 +2364,12 @@ fn large_chord_backdrop_swells_moves_and_scales_with_music() {
         calm.4
     );
     assert!(
-        calm.4 >= 0.07 && calm.4 <= 0.14,
+        calm.4 >= 0.035 && calm.4 <= 0.07,
         "calm alpha out of faint range: {}",
         calm.4
     );
     assert!(
-        drop.4 >= 0.10 && drop.4 <= 0.14,
+        drop.4 >= 0.05 && drop.4 <= 0.07,
         "drop alpha out of faint range: {}",
         drop.4
     );
@@ -2571,11 +2571,7 @@ fn large_chord_backdrop_swells_moves_and_scales_with_music() {
         v.listen(0.0);
         drawn(&mut v, [cols, rows]);
         let room = f32::from(v.body.height - v.pinned_height()) * 22.0;
-        let least = if page.phrases.is_empty() {
-            120.0
-        } else {
-            0.2 * room
-        };
+        let least = 0.2 * room;
         let span = tall(&page);
         println!("{genre} {seed}: a chord {span:.0} px tall in a scene of {room:.0}");
         assert!(

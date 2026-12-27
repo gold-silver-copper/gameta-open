@@ -17,13 +17,11 @@
 //!
 //! **Outputs:** one stereo pair, swung across by the tremolo.
 
-use super::voices::{SETTLE_FRAMES, SETTLE_LEVEL};
-use super::{Keyed, Listed, Outs};
+use super::sounds::Draw;
+use super::whole::{Instrument, On, Whole, shade};
+use super::{Keyed, Listed};
 use crate::instruments::{Family as Group, Kind as Role};
-use crate::song::{
-    Activity, Class, Db, Node, Occurrence, Port, Prepare, Ratio, Run, Semitones, Shape, What,
-};
-use dsp::Restore as _;
+use crate::song::{Class, Db, Occurrence, Port, Ratio, Run, Semitones, Shape};
 use dsp::piano::Touch;
 use dsp::tines::{KEYS, Press, RANGE, Setup};
 
@@ -109,6 +107,184 @@ impl Tines {
     }
 }
 
+/// What is drawn of a row here that is hired ([`super::sounds`]).
+pub const SOUNDS: super::sounds::Sounds = &[
+    (
+        "epiano",
+        &[
+            Draw::Of(&[
+                ("as it was made", &[("hammer", 0.95, 1.1)]),
+                (
+                    "far from its pickups, swinging",
+                    &[
+                        ("near", 0.4, 0.6),
+                        ("hammer", 0.65, 0.9),
+                        ("treble", -4.0, -1.0),
+                        ("tremolo", 0.3, 0.5),
+                    ],
+                ),
+                (
+                    "all bell",
+                    &[
+                        ("chime", 1.5, 2.5),
+                        ("voicing", 0.15, 0.4),
+                        ("hammer", 1.2, 1.5),
+                        ("treble", 1.0, 4.0),
+                    ],
+                ),
+                ("barking", &[("near", 1.5, 1.75), ("hammer", 1.0, 1.1)]),
+                (
+                    "torn by its amplifier",
+                    &[
+                        ("drive", 26.0, 34.0),
+                        ("near", 1.1, 1.4),
+                        ("bass", -4.0, -1.0),
+                    ],
+                ),
+                (
+                    "thin and swinging",
+                    &[
+                        ("voicing", 2.0, 2.8),
+                        ("strike", -0.8, -0.4),
+                        ("treble", 2.0, 5.0),
+                        ("tremolo", 0.2, 0.4),
+                    ],
+                ),
+                (
+                    "short and knocking",
+                    &[
+                        ("ring", 0.35, 0.45),
+                        ("hammer", 1.2, 1.3),
+                        ("knock", 1.5, 2.5),
+                    ],
+                ),
+                (
+                    "old and round",
+                    &[
+                        ("age", 0.5, 0.8),
+                        ("knock", 2.0, 3.0),
+                        ("voicing", 0.5, 0.7),
+                        ("bass", 6.0, 10.0),
+                        ("chime", 0.2, 0.5),
+                    ],
+                ),
+            ]),
+            Draw::Word("tremolo-speed", 0.7, 1.3),
+        ],
+    ),
+    (
+        "clean keys",
+        &[
+            Draw::Of(&[
+                ("as they were made", &[("hammer", 0.95, 1.1)]),
+                (
+                    "glass bells",
+                    &[
+                        ("voicing", 0.15, 0.35),
+                        ("hammer", 1.15, 1.3),
+                        ("treble", 1.0, 4.0),
+                        ("chime", 1.2, 2.0),
+                    ],
+                ),
+                (
+                    "soft and round, swinging",
+                    &[
+                        ("hammer", 0.48, 0.6),
+                        ("treble", -10.0, -6.0),
+                        ("chime", 0.1, 0.3),
+                        ("tremolo", 0.2, 0.4),
+                    ],
+                ),
+                ("close to the pickups", &[("near", 1.9, 2.4)]),
+                (
+                    "thin",
+                    &[
+                        ("voicing", 2.3, 2.8),
+                        ("strike", -1.0, -0.6),
+                        ("treble", 4.0, 8.0),
+                        ("hammer", 1.35, 1.6),
+                    ],
+                ),
+                (
+                    "short and snappy",
+                    &[
+                        ("ring", 0.38, 0.48),
+                        ("knock", 1.5, 2.5),
+                        ("treble", 6.0, 10.0),
+                        ("hammer", 1.35, 1.55),
+                    ],
+                ),
+                (
+                    "deep",
+                    &[
+                        ("bass", 5.0, 7.5),
+                        ("strike", 0.3, 0.7),
+                        ("chime", 0.1, 0.4),
+                    ],
+                ),
+                (
+                    "torn by their amplifier",
+                    &[
+                        ("drive", 25.0, 31.0),
+                        ("near", 1.3, 1.6),
+                        ("bass", -3.0, 0.0),
+                    ],
+                ),
+            ]),
+            Draw::Word("tremolo-speed", 0.6, 1.2),
+        ],
+    ),
+    (
+        "worn keys",
+        &[
+            Draw::Of(&[
+                ("as they were made", &[("hammer", 0.95, 1.1)]),
+                ("dark", &[("hammer", 0.65, 0.75), ("treble", -4.0, 0.0)]),
+                ("barking", &[("near", 1.6, 2.2)]),
+                (
+                    "torn by their amplifier",
+                    &[
+                        ("drive", 25.0, 32.0),
+                        ("treble", 2.0, 6.0),
+                        ("near", 1.2, 1.5),
+                    ],
+                ),
+                (
+                    "bells left in them",
+                    &[("voicing", 0.2, 0.5), ("hammer", 1.4, 1.8)],
+                ),
+                (
+                    "thin",
+                    &[
+                        ("voicing", 2.0, 2.6),
+                        ("strike", -0.7, -0.3),
+                        ("hammer", 1.4, 1.7),
+                    ],
+                ),
+                (
+                    "short and knocking",
+                    &[
+                        ("ring", 0.38, 0.48),
+                        ("hammer", 1.25, 1.45),
+                        ("knock", 1.5, 2.5),
+                        ("treble", 6.0, 10.0),
+                    ],
+                ),
+                (
+                    "deep and hollow",
+                    &[
+                        ("bass", 4.0, 8.0),
+                        ("voicing", 0.1, 0.25),
+                        ("chime", 0.0, 0.3),
+                        ("hammer", 0.85, 0.95),
+                    ],
+                ),
+            ]),
+            Draw::Word("tremolo-speed", 0.7, 1.4),
+        ],
+    ),
+];
+
 crate::song::kind!(Tines {
     hit: Keyed,
     ports: {
@@ -117,6 +293,7 @@ crate::song::kind!(Tines {
         TIMBRE: Ratio = Held(-1.0, 1.0, 0.0) [Timbre] as "bright",
         HAMMER: Ratio = Strike(0.25, 4.0, 1.0) [Timbre] as "hammer",
         STRIKE: Ratio = Strike(-1.0, 1.0, 0.0) [Timbre] as "strike",
+        CHIME: Ratio = Strike(0.0, 4.0, 1.0) [Timbre] as "chime": "how much bell is in a stroke, times its own",
         PEDAL: Ratio = Block(0.0, 1.0, 0.0) [Timbre] as "pedal",
         PICKUP: Ratio = Block(0.25, 4.0, 1.0) [Timbre] as "near": "how near the pickups stand, times their own: far is round, near barks",
         VOICING: Ratio = Block(0.0, 3.0, 1.0) [Timbre] as "voicing": "how far off their pickups the tines rest, times their own: 0 is hollow, 3 thin",
@@ -137,7 +314,11 @@ crate::song::kind!(Tines {
         class: Class::Voice,
         ..Shape::default()
     },
-    make: |t, prep| TinesNode::new(t, prep),
+    make: |t, prep| {
+        let own = t.preset.setup;
+        let piano = dsp::Tines::new(prep.rate as f32, own, t.seed);
+        Whole::new(Stage { piano, own }, prep.pool)
+    },
     playable: |k| k.pitch.is_finite() && (0.0..=127.0).contains(&k.pitch),
     plays: |_, k| (RANGE.0..=RANGE.1).contains(&k.pitch) && k.touch != Touch::UnaCorda,
 });
@@ -160,10 +341,6 @@ impl Listed for Tines {
         Some(KEYS)
     }
 
-    fn mono(&self) -> bool {
-        false
-    }
-
     fn shape_name(&self) -> &'static str {
         "tines: keys before pickups, a pedal and a tremolo over them"
     }
@@ -179,29 +356,16 @@ fn toward(own: f32, by: f32, (lo, hi): (f32, f32)) -> f32 {
     }
 }
 
-/// The node of an electric piano.
-pub struct TinesNode {
-    own: Setup,
-    piano: dsp::Tines,
-    made: dsp::Tines,
-    silent: u32,
-    settled: bool,
-    out: Outs<2>,
+dsp::restored! {
+    /// An electric piano and the row's own setup, which the ports turn.
+    #[derive(Clone)]
+    struct Stage {
+        piano: dsp::Tines,
+        own: Setup,
+    }
 }
 
-impl TinesNode {
-    fn new(t: &Tines, prep: Prepare) -> TinesNode {
-        let piano = dsp::Tines::new(prep.rate as f32, t.preset.setup, t.seed);
-        TinesNode {
-            own: t.preset.setup,
-            made: piano.clone(),
-            piano,
-            silent: 0,
-            settled: true,
-            out: Outs::new(),
-        }
-    }
-
+impl Stage {
     /// The row's own setting, turned as the ports are.
     fn setup(&self, cx: &Run<'_>) -> Setup {
         let at = |port: Port<Tines, Ratio>| cx.value(port).at(0);
@@ -226,88 +390,54 @@ impl TinesNode {
     }
 }
 
-/// A note's own bend, level (a factor) and brightness at frame `at`.
-fn shade(cx: &Run<'_>, occ: Occurrence, at: usize) -> (f32, f32, f32) {
-    (
-        cx.note_value(occ, Tines::PITCH).at(at),
-        super::gain(cx.note_value(occ, Tines::GAIN).at(at)),
-        cx.note_value(occ, Tines::TIMBRE).at(at),
-    )
-}
+impl Instrument for Stage {
+    type Hit = Keyed;
 
-impl Node for TinesNode {
-    fn reset(&mut self) {
-        self.piano.restore(&self.made);
-        (self.silent, self.settled) = (0, true);
+    fn most(&self) -> usize {
+        KEYS
     }
 
-    fn run(&mut self, cx: &mut Run<'_>) -> Activity {
-        let setup = self.setup(cx);
-        self.piano.set(setup);
+    fn key(&self, hit: &Self::Hit) -> Option<i32> {
+        Some(hit.pitch.round() as i32)
+    }
+
+    fn turn(&mut self, cx: &Run<'_>) {
+        self.piano.set(self.setup(cx));
         self.piano.pedal(cx.value(Tines::PEDAL).at(0));
-        let n = cx.frames();
-        let events = cx.events();
-        let mut next = 0;
-        for i in 0..n {
-            while let Some(e) = events.get(next).filter(|e| e.at as usize <= i) {
-                next += 1;
-                match e.what {
-                    What::On { hit, velocity, .. } => {
-                        let Some(k) = cx.hit::<Keyed>(hit) else {
-                            continue;
-                        };
-                        let press = match k.touch {
-                            Touch::Staccato => Press::Staccato,
-                            Touch::Pedalled => Press::Ring,
-                            _ => Press::Note,
-                        };
-                        let hammer = cx.note_value(e.occ, Tines::HAMMER).at(i);
-                        let place = cx.note_value(e.occ, Tines::STRIKE).at(i);
-                        let with = (
-                            self.own.hammer * hammer,
-                            toward(self.own.strike, place, dsp::tines::PLACES),
-                        );
-                        let owner = Some(e.occ.0);
-                        if self.piano.play_with(press, k.pitch, velocity, owner, with) {
-                            self.piano.express_one(e.occ.0, shade(cx, e.occ, i));
-                            self.settled = false;
-                        }
-                    }
-                    What::Off => {
-                        // (Its values on its last frame are its release's.)
-                        self.piano.express_one(e.occ.0, shade(cx, e.occ, i));
-                        self.piano.let_go(e.occ.0);
-                    }
-                    What::Onset { .. } => {}
-                }
-            }
-            self.piano.express(|owner| shade(cx, Occurrence(owner), i));
-            let (l, r) = if self.settled {
-                (0.0, 0.0)
-            } else {
-                self.piano.run()
-            };
-            if !self.settled {
-                let quiet = self.piano.quiet() && l.abs() < SETTLE_LEVEL && r.abs() < SETTLE_LEVEL;
-                self.silent = if quiet {
-                    self.silent.saturating_add(1)
-                } else {
-                    0
-                };
-                if self.silent >= SETTLE_FRAMES {
-                    self.piano.restore(&self.made);
-                    self.piano.set(setup);
-                    (self.silent, self.settled) = (0, true);
-                }
-            }
-            self.out.put(0, i, l);
-            self.out.put(1, i, r);
-        }
-        self.out.send(cx);
-        if self.settled {
-            Activity::Dormant
-        } else {
-            Activity::Advance
-        }
+    }
+
+    fn strike(&mut self, cx: &Run<'_>, hit: &Keyed, on: On) {
+        let press = match hit.touch {
+            Touch::Staccato => Press::Staccato,
+            Touch::Pedalled => Press::Ring,
+            _ => Press::Note,
+        };
+        let at = |port: Port<Tines, Ratio>| cx.note_value(on.occ, port).at(on.at);
+        let with = (
+            self.own.hammer * at(Tines::HAMMER),
+            toward(self.own.strike, at(Tines::STRIKE), dsp::tines::PLACES),
+            self.own.chime * at(Tines::CHIME),
+        );
+        let owner = Some(on.occ.0);
+        self.piano
+            .play_with(press, hit.pitch, on.velocity, owner, with);
+    }
+
+    fn release(&mut self, cx: &Run<'_>, occ: Occurrence, at: usize) {
+        self.piano.express_one(occ.0, shade::<Tines>(cx, occ, at));
+        self.piano.let_go(occ.0);
+    }
+
+    fn hold(&mut self, cx: &Run<'_>, at: usize) {
+        self.piano
+            .express(|owner| shade::<Tines>(cx, Occurrence(owner), at));
+    }
+
+    fn frame(&mut self) -> (f32, f32) {
+        self.piano.run()
+    }
+
+    fn silent(&self) -> bool {
+        self.piano.quiet()
     }
 }

@@ -162,7 +162,7 @@ fn a_note_takes_over_without_a_click_and_a_note_let_go_falls_silent() {
         ];
         for (gain, drive, fold) in cases {
             let mut w = Wobble::new(R, patch);
-            w.shape(drive, fold, patch.throat);
+            w.set(WobblePatch { drive, fold, ..patch });
             w.play(Wobbling::Open, hz(33.0), 1.0, 20_000);
             w.express(1.0, 0.0, gain);
             let (l, r) = take2(20_000, || w.run_stereo());

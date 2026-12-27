@@ -96,19 +96,6 @@ fn a_gesture_is_rewritten_like_any_riff() {
     assert_eq!(of_edit("(traded 1 3)"), "(shape 1.4 1 0.6 (1.4 0.6))");
     assert_eq!(of_edit("(said-twice 2)"), "(shape 0.6 1 1 1.4 (1.4 0.6))");
     assert_eq!(of_edit("(piece-at 4 '-)"), "(shape 0.6 1 1.4 -)");
-    // (About the middle of where they begin, 1.1.)
-    assert_eq!(of_edit("wider"), "(shape 0.35 0.95 1.55 (1.55 0.35))");
-    // (That goes under what a bow can: there it stays at the end, as a hand
-    // would; a page that says so itself is refused.)
-    let p = of(
-        "(lead cello)",
-        "(phrase bowing (shape 0.6 1.4))",
-        "(section 1 full (rewrite bowing wider wider) (lead (shaped bow-force bowing (tune (1 4)))))",
-    )
-    .unwrap();
-    assert!(near(&at(&p, "bow-force", &[0.5, 1.5]), &[0.4, 1.9]));
-    let back = of_edit("(then wider narrower)");
-    assert!(back.starts_with("(shape 0.6 1 1.4"), "{back}");
 }
 
 #[test]
@@ -310,6 +297,8 @@ fn heard_and_no_click(part: usize) {
             });
         let swing = match k.word {
             "sung-at" => "(sing 1)".to_owned(),
+            // (Strings nobody struck answer once the dampers are off them.)
+            "sympathy" => "(pedal 1)".to_owned(),
             _ => swing,
         };
         let played = |tune: &str, set: &str, shape: &str| -> Vec<f32> {
@@ -325,8 +314,10 @@ fn heard_and_no_click(part: usize) {
         // (One pair is joined: what is done between two notes is asked too.)
         let own_tune = match i {
             Instrument::Kit(_) => {
-                r#"(grid (kick "X---X---") (snare "--X---X-") (hats "x-x-x-x-") (crash "X-------"))"#
+                r#"(grid (kick "X---X---") (snare "--X---X-") (hats "x-x-x-x-") (crash "X-------")
+                    (tom1 "---X----") (tom3 "-----X--") (clap "-------X"))"#
             }
+            Instrument::Noise(_) => "(rise 2)",
             _ => "(tune (1 1) (3 1 joined) (5 2) (4 4))",
         };
         let render = |set: &str, shape: &str| played(own_tune, set, shape);
@@ -356,7 +347,7 @@ fn heard_and_no_click(part: usize) {
             }
         }
         // (Or it is heard only on the way from a note to one joined to it.)
-        if heard < 0.02 && !matches!(i, Instrument::Kit(_)) {
+        if heard < 0.02 && !matches!(i, Instrument::Kit(_) | Instrument::Noise(_)) {
             let line = "(tune (1 2) (5 2 joined) (3 4 joined))";
             let ends = [lo, hi].map(|x| played(line, &format!("({} {x})", k.word), ""));
             let off: Vec<f32> = ends[0].iter().zip(&ends[1]).map(|(a, b)| a - b).collect();
@@ -665,4 +656,35 @@ fn a_mark_goes_on_under_a_pulse() {
         "(tune (1 1 (vibrato (0 0.5))) (1 1 (vibrato (0 0.5))) (1 1 (vibrato (0 0.5))) (1 1 (vibrato (0 0.5))))",
     );
     assert!(!near(&anew, &want), "{anew:?}");
+}
+
+/// A gesture over a line is no note of it: nobody leans on one, and a lean cuts
+/// none. Where a dot ends it, it has got as far as it would have by then.
+#[test]
+fn a_gesture_under_a_pulse_is_cut_and_never_leaned_on() {
+    let of = |line: &str| {
+        let line = format!("(section 2 full (lead {line}))");
+        of("(lead cello)", "", &line)
+    };
+    let rest = "(shaped vibrato (shape 1) (tune (- 1) (1 7)))";
+    let refused = of(&format!(
+        "(pulse \"=---~---------------------------\" {rest})"
+    ));
+    let Err(why) = refused else {
+        panic!("it leans on a rest");
+    };
+    assert!(why.contains("leans on a note that rings"), "{why}");
+    let ramp = "(shaped (vibrato 4) (shape (0 2)) (tune (1 4)))";
+    for (steps, beats, want) in [
+        (
+            "=---~---~---~---",
+            &[0.5, 1.5, 2.5, 3.5][..],
+            &[0.25, 0.75, 1.25, 1.75][..],
+        ),
+        ("=-------.-------", &[0.5, 1.5], &[0.25, 0.75]),
+    ] {
+        let p = of(&format!("(pulse \"{steps}\" {ramp})")).unwrap();
+        let got = at(&p, "vibrato", beats);
+        assert!(near(&got, want), "{steps}: {got:?}");
+    }
 }

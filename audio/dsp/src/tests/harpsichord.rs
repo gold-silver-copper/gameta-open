@@ -4,11 +4,6 @@
 use super::*;
 use crate::harpsichord::{Harpsichord, KEYS, Pluck, RANGE, Stand, Stops};
 
-/// From `from` to `to` seconds of `x` at [`RATE`].
-fn part(x: &[f32], from: f32, to: f32) -> &[f32] {
-    &x[(from * RATE) as usize..((to * RATE) as usize).min(x.len())]
-}
-
 /// One key held `held` seconds of `seconds`.
 fn plucked(how: Pluck, note: f32, vel: f32, (held, seconds): (f32, f32)) -> Vec<f32> {
     let mut it = Harpsichord::new(RATE, 7);
@@ -163,11 +158,13 @@ fn every_knob_and_every_key_is_sound() {
                 quill: to(0.25, 4.0),
                 touch: to(0.0, 1.0),
                 age: to(-1.0, 1.0),
+                place: to(1.0, -1.0),
             };
             it.stand(Stand {
                 ring: to(0.05, 2.0),
                 release: to(32.0, 0.25),
                 knock: to(4.0, 0.0),
+                wood: to(0.5, 4.0),
             });
             assert!(it.play(RANGE.0 + k as f32, 0.9, false, Some(k as u64), how));
             it.express_one(k as u64, (to(-12.0, 12.0), 1.0, to(-1.0, 1.0)));

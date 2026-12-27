@@ -124,17 +124,6 @@ pub fn changes(from: usize, rows: usize) -> String {
     out.join("|")
 }
 
-/// Per Nørgård's infinity series: a melody that holds itself at every speed
-/// (every second note of it is the whole of it upside down, every fourth
-/// the whole of it).
-pub fn infinity(n: u64) -> i64 {
-    let mut x = 0;
-    for k in (0..64 - n.leading_zeros()).rev() {
-        x = if n >> k & 1 == 1 { x + 1 } else { -x };
-    }
-    x
-}
-
 /// How far a choice is at least, in sixteenths of its range (round the ring),
 /// from where it was a song ago.
 const APART: u64 = 3;
@@ -153,6 +142,48 @@ pub fn share(which: u64, number: u64) -> f64 {
     let (hand, k) = (number / 16, number % 16);
     let place = order(which, hand).get(k as usize).copied().unwrap_or(0);
     (place as f64 + dice(seed::mix(which, seed::mix(0x5EED, hand)), k)) / 16.0
+}
+
+/// Where a point that goes `by` of the way round from each song to the next is in
+/// this one, 0..1, begun anywhere.
+fn round(which: u64, number: u64, by: f64) -> f64 {
+    let whole = 2f64.powi(64);
+    // (In whole numbers, so that it is as true in the last song as in the first.)
+    let at =
+        ((dice(which, 0) * whole) as u64).wrapping_add(number.wrapping_mul((by * whole) as u64));
+    at as f64 / whole
+}
+
+/// How far round a choice of so many (from two on) goes from song to song, so that
+/// it comes to the same again as late as it can.
+const STEPS: [f64; 11] = [
+    0.5, 0.3334, 0.4375, 0.4364, 0.1667, 0.1429, 0.1459, 0.1482, 0.15, 0.1516, 0.1528,
+];
+
+/// Which of `of` choice `which` comes to in song `number`. Who listens to one style
+/// hears songs a few numbers apart, so not only two side by side have to differ:
+/// of six or more no two of any five songs in a row have the same, and those five
+/// apart seldom. (Of fewer some must.) Each choice goes round a hair faster than
+/// the other ones, or two chairs of as many kinds would always meet in pairs.
+pub fn one_of(which: u64, number: u64, of: usize) -> usize {
+    let step = match of {
+        0 | 1 => return 0,
+        _ => STEPS.get(of - 2).copied().unwrap_or(0.077),
+    };
+    let hair = if of < 3 { 0.0 } else { 0.002 * dice(which, 1) };
+    ((round(which, number, step + hair) * of as f64) as usize).min(of - 1)
+}
+
+/// How far along the `nth` of `of` settings is in song `number`, 0..1: all of them
+/// together as far as can be from where they were in any song a little before.
+/// (Each goes round by a power of the number whose next power is itself and one
+/// more: no small number of songs brings them all back.)
+pub fn along(which: u64, number: u64, (nth, of): (usize, usize)) -> f64 {
+    let mut root = 2f64;
+    for _ in 0..60 {
+        root = (1.0 + root).powf(1.0 / (of as f64 + 1.0));
+    }
+    round(which, number, root.powi(-(nth as i32 + 1)))
 }
 
 /// Whether two places are nearer than [`APART`].

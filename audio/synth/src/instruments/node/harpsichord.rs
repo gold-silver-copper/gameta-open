@@ -16,12 +16,10 @@
 //!
 //! **Outputs:** one stereo pair, the same on both sides.
 
-use super::voices::{SETTLE_FRAMES, SETTLE_LEVEL};
-use super::{Keyed, Listed, Outs};
-use crate::song::{
-    Activity, Class, Db, Node, Occurrence, Port, Prepare, Ratio, Run, Semitones, Shape, What,
-};
-use dsp::Restore as _;
+use super::sounds::Draw;
+use super::whole::{Instrument, On, Whole, shade};
+use super::{Keyed, Listed};
+use crate::song::{Class, Db, Occurrence, Port, Ratio, Run, Semitones, Shape};
 use dsp::harpsichord::{KEYS, Pluck, RANGE, Stand, Stops};
 use dsp::piano::Touch;
 
@@ -46,6 +44,42 @@ impl Default for Harpsichord {
     }
 }
 
+/// What is drawn of a row here that is hired ([`super::sounds`]).
+pub const SOUNDS: super::sounds::Sounds = &[(
+    "harpsichord",
+    &[
+        Draw::Of(&[
+            ("one choir, as it was made", &[("quill", 0.9, 1.2)]),
+            ("two choirs", &[("eight", 0.55, 0.65), ("second", 0.6, 0.7)]),
+            (
+                "with the octave over it",
+                &[("eight", 0.35, 0.5), ("four", 0.9, 1.0)],
+            ),
+            (
+                "under the buff",
+                &[("buff", 0.5, 0.8), ("quill", 0.4, 0.55)],
+            ),
+            (
+                "the further choir alone",
+                &[
+                    ("eight", 0.0, 0.0),
+                    ("second", 0.6, 0.7),
+                    ("strike", 0.6, 1.0),
+                ],
+            ),
+            (
+                "plucked by leather",
+                &[
+                    ("quill", 0.25, 0.3),
+                    ("strike", 0.4, 0.7),
+                    ("bright", -0.6, -0.3),
+                ],
+            ),
+        ]),
+        Draw::Word("ring", 0.7, 1.3),
+    ],
+)];
+
 crate::song::kind!(Harpsichord {
     hit: Keyed,
     ports: {
@@ -59,9 +93,11 @@ crate::song::kind!(Harpsichord {
         QUILL: Ratio = Strike(0.25, 4.0, 1.0) [Timbre] as "quill": "how hard what plucks is, times its own: 0.25 is leather, 4 metal",
         TOUCH: Ratio = Strike(0.0, 1.0, 0.15) [Timbre] as "touch": "how much a finger's force is heard: 0 none, 1 as on a piano",
         AGE: Ratio = Strike(-1.0, 1.0, 0.0) [Timbre] as "age",
+        STRIKE: Ratio = Strike(-1.0, 1.0, 0.0) [Timbre] as "strike",
         RING: Ratio = Block(0.05, 2.0, 1.0) [Timbre] as "ring",
         RELEASE: Ratio = Block(0.25, 32.0, 1.0) [Timbre] as "release",
         KNOCK: Ratio = Block(0.0, 4.0, 1.0) [Timbre] as "knock",
+        WOOD: Ratio = Block(0.0, 4.0, 1.0) [Timbre] as "wood": "how loud its wooden case rings, times its own",
     },
     shape: |_| Shape {
         audio_out: 2,
@@ -69,7 +105,9 @@ crate::song::kind!(Harpsichord {
         class: Class::Voice,
         ..Shape::default()
     },
-    make: |h, prep| HarpsichordNode::new(h, prep),
+    make: |h, prep| {
+        Whole::new(dsp::Harpsichord::new(prep.rate as f32, h.seed), prep.pool)
+    },
     playable: |k| k.pitch.is_finite() && (0.0..=127.0).contains(&k.pitch),
     plays: |_, k| {
         (RANGE.0..=RANGE.1).contains(&k.pitch) && matches!(k.touch, Touch::Note | Touch::Staccato)
@@ -90,10 +128,6 @@ impl Listed for Harpsichord {
         Some(KEYS)
     }
 
-    fn mono(&self) -> bool {
-        false
-    }
-
     /// Its key: plucked again, the same strings.
     fn string(&self, hit: &Keyed) -> Option<i32> {
         Some(hit.pitch.round() as i32)
@@ -104,113 +138,60 @@ impl Listed for Harpsichord {
     }
 }
 
-/// The node of a harpsichord.
-pub struct HarpsichordNode {
-    it: dsp::Harpsichord,
-    made: dsp::Harpsichord,
-    silent: u32,
-    settled: bool,
-    out: Outs<2>,
-}
+impl Instrument for dsp::Harpsichord {
+    type Hit = Keyed;
 
-impl HarpsichordNode {
-    fn new(h: &Harpsichord, prep: Prepare) -> HarpsichordNode {
-        let it = dsp::Harpsichord::new(prep.rate as f32, h.seed).handed(prep.pool);
-        HarpsichordNode {
-            made: it.clone(),
-            it,
-            silent: 0,
-            settled: true,
-            out: Outs::new(),
-        }
-    }
-}
-
-/// A note's own bend, level (a factor) and brightness at frame `at`.
-fn shade(cx: &Run<'_>, occ: Occurrence, at: usize) -> (f32, f32, f32) {
-    (
-        cx.note_value(occ, Harpsichord::PITCH).at(at),
-        super::gain(cx.note_value(occ, Harpsichord::GAIN).at(at)),
-        cx.note_value(occ, Harpsichord::TIMBRE).at(at),
-    )
-}
-
-impl Node for HarpsichordNode {
-    fn reset(&mut self) {
-        self.it.restore(&self.made);
-        (self.silent, self.settled) = (0, true);
+    fn most(&self) -> usize {
+        KEYS
     }
 
-    fn run(&mut self, cx: &mut Run<'_>) -> Activity {
+    fn key(&self, hit: &Self::Hit) -> Option<i32> {
+        Some(hit.pitch.round() as i32)
+    }
+
+    fn turn(&mut self, cx: &Run<'_>) {
         let at = |port: Port<Harpsichord, Ratio>| cx.value(port).at(0);
-        let stand = Stand {
+        self.stand(Stand {
             ring: at(Harpsichord::RING),
             release: at(Harpsichord::RELEASE),
             knock: at(Harpsichord::KNOCK),
+            wood: at(Harpsichord::WOOD),
+        });
+    }
+
+    fn strike(&mut self, cx: &Run<'_>, hit: &Keyed, on: On) {
+        let at = |port: Port<Harpsichord, Ratio>| cx.note_value(on.occ, port).at(on.at);
+        let how = Pluck {
+            stops: Stops {
+                eight: at(Harpsichord::EIGHT),
+                second: at(Harpsichord::SECOND),
+                four: at(Harpsichord::FOUR),
+                buff: at(Harpsichord::BUFF),
+            },
+            quill: at(Harpsichord::QUILL),
+            touch: at(Harpsichord::TOUCH),
+            age: at(Harpsichord::AGE),
+            place: at(Harpsichord::STRIKE),
         };
-        self.it.stand(stand);
-        let n = cx.frames();
-        let events = cx.events();
-        let mut next = 0;
-        for i in 0..n {
-            while let Some(e) = events.get(next).filter(|e| e.at as usize <= i) {
-                next += 1;
-                match e.what {
-                    What::On { hit, velocity, .. } => {
-                        let Some(k) = cx.hit::<Keyed>(hit) else {
-                            continue;
-                        };
-                        let at = |port: Port<Harpsichord, Ratio>| cx.note_value(e.occ, port).at(i);
-                        let how = Pluck {
-                            stops: Stops {
-                                eight: at(Harpsichord::EIGHT),
-                                second: at(Harpsichord::SECOND),
-                                four: at(Harpsichord::FOUR),
-                                buff: at(Harpsichord::BUFF),
-                            },
-                            quill: at(Harpsichord::QUILL),
-                            touch: at(Harpsichord::TOUCH),
-                            age: at(Harpsichord::AGE),
-                        };
-                        let short = k.touch == Touch::Staccato;
-                        if self.it.play(k.pitch, velocity, short, Some(e.occ.0), how) {
-                            self.it.express_one(e.occ.0, shade(cx, e.occ, i));
-                            self.settled = false;
-                        }
-                    }
-                    What::Off => {
-                        // (Its values on its last frame are its release's.)
-                        self.it.express_one(e.occ.0, shade(cx, e.occ, i));
-                        self.it.let_go(e.occ.0);
-                    }
-                    What::Onset { .. } => {}
-                }
-            }
-            self.it.express(|owner| shade(cx, Occurrence(owner), i));
-            let y = if self.settled { 0.0 } else { self.it.run() };
-            if !self.settled {
-                self.silent = if self.it.quiet() && y.abs() < SETTLE_LEVEL {
-                    self.silent.saturating_add(1)
-                } else {
-                    0
-                };
-                if self.silent >= SETTLE_FRAMES {
-                    self.it.restore(&self.made);
-                    self.it.stand(stand);
-                    (self.silent, self.settled) = (0, true);
-                }
-            }
-            self.out.put(0, i, y);
-            self.out.put(1, i, y);
-        }
-        for _ in 0..self.it.steals() {
-            cx.steal();
-        }
-        self.out.send(cx);
-        if self.settled {
-            Activity::Dormant
-        } else {
-            Activity::Advance
-        }
+        let short = hit.touch == Touch::Staccato;
+        self.play(hit.pitch, on.velocity, short, Some(on.occ.0), how);
+    }
+
+    fn release(&mut self, cx: &Run<'_>, occ: Occurrence, at: usize) {
+        self.express_one(occ.0, shade::<Harpsichord>(cx, occ, at));
+        self.let_go(occ.0);
+    }
+
+    fn hold(&mut self, cx: &Run<'_>, at: usize) {
+        self.express(|owner| shade::<Harpsichord>(cx, Occurrence(owner), at));
+    }
+
+    fn frame(&mut self) -> (f32, f32) {
+        let y = self.run();
+        (y, y)
+    }
+
+    fn silent(&self) -> bool {
+        self.quiet()
     }
 }

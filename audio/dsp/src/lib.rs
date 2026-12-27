@@ -6,6 +6,7 @@ pub const SR: f32 = 44_100.0;
 
 pub mod amp;
 pub mod bass808;
+mod blown;
 pub mod brass;
 pub mod cello;
 pub mod chorus;
@@ -23,7 +24,6 @@ pub mod guitar;
 pub mod harpsichord;
 pub mod instrument;
 pub mod kitbody;
-pub mod lowend;
 pub mod machine;
 pub mod master;
 pub mod measure;
@@ -59,11 +59,11 @@ pub mod wobble;
 
 pub use amp::{Amp, Cab, Triodes};
 pub use bass808::{Bass808, Tone808};
-pub use brass::{Brass, Breath, Patch as BrassPatch, Turns as BrassTurns};
+pub use brass::{Brass, Patch as BrassPatch, Turns as BrassTurns};
 pub use cello::Bowing;
-pub use chorus::{Chorus, Ensemble, Phaser, Rotary};
+pub use chorus::{Chorus, Ensemble, Phaser};
 pub use clavinet::{Blow as ClavinetBlow, Clavinet, Panel};
-pub use combine::{Delayed, Dry, Identity, Late, Mute, Oversampled, Series, Stereo, WetDry};
+pub use combine::{Delayed, Dry, Identity, Late, Mute, Oversampled, Series, Stereo};
 pub use delay::Echo;
 pub use drive::{Drive, DriveDry};
 pub use drum::{Cymbal, Drum, DrumTone, Kick, MEMBRANE, Metal, MetalTone};
@@ -79,7 +79,7 @@ pub use guitar::{Guitar, Patch as GuitarPatch, Rig, Touch, Voicing};
 pub use harpsichord::{
     Harpsichord, Pluck as HarpsichordPluck, Stand as HarpsichordStand, Stops as HarpsichordStops,
 };
-pub use instrument::{Pad, Supersaw};
+pub use instrument::{Pad, Supersaw, Wash};
 pub use machine::{Clap808, Cowbell808, Cymbal808, Hat808, Kick808, Snare808, Tom808};
 pub use machine::{Clap909, Hat909, Kick909, Ride909, Snare909, Tom909};
 pub use master::{Clip, Glue, Master, MasterSettings, master};
@@ -91,7 +91,7 @@ pub use osc::{FmPair, Osc, Phase, Unison, Wave};
 pub use pan::equal_power;
 pub use part::{Changed, Control, Driven, Frame, Io, Key, Onset, Param, Part, Rate, Table};
 pub use piano::{Blow as PianoBlow, Piano, Stand as PianoStand, Touch as Keystroke};
-pub use plucked::{Course, Lute, Neck, Pluck, Plucked};
+pub use plucked::{Course, Lute, Neck, Picking, Pluck, Plucked};
 pub use resample::Resampler;
 pub use restore::Restore;
 pub use reverb::{Plate, Reverb};
@@ -103,10 +103,11 @@ pub use struck::{Idiophone, Moves, Stick, Stroke, Struck};
 pub use sung::{Choir, Part as VoicePart, Sing, Singers, Vowel};
 pub use tape::Tape;
 pub use tines::{Press as TinePress, Setup as TineSetup, Tines, Tremolo};
-pub use tonewheels::{Drawn as Drawbars, Tonewheels};
+pub use tonewheels::{Drawn as Drawbars, Speaker, Tonewheels};
 pub use truepeak::TruePeak;
 pub use width::{Crush, Send, Utility, Width, WidthDry};
-pub use wind::{Bore, Breath as Blowing, Mouth, Patch as WindPatch, Wind};
+pub use tube::Breath;
+pub use wind::{Bore, Habits, Mouth, Patch as WindPatch, Turns as WindTurns, Wind};
 pub use wobble::{Mouth as Wobbling, Patch as WobblePatch, Wobble};
 
 /// The name a note is given as it is played, by which it is bent or
@@ -126,6 +127,11 @@ pub(crate) fn unit(x: f32) -> f32 {
     } else {
         0.0
     }
+}
+
+/// A setting held within `lo` and `hi`; one that is no number is `or`.
+pub fn held(x: f32, lo: f32, hi: f32, or: f32) -> f32 {
+    if x.is_finite() { x.clamp(lo, hi) } else { or }
 }
 
 /// Whether two pitches (Hz) are one note: within a quarter tone of each

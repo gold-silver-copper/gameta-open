@@ -232,6 +232,8 @@ pub enum Value {
     /// An expression played anew each time its name is said.
     Phrase(Rc<(Node, Rc<Names>)>),
     Player(Rc<str>),
+    /// How a number moves.
+    Way(Rc<super::ways::Way>),
 }
 
 impl Value {
@@ -247,6 +249,7 @@ impl Value {
             Value::Here(_) => "a place",
             Value::Phrase(_) => "a phrase",
             Value::Player(_) => "a player",
+            Value::Way(_) => "how something is turned",
         }
     }
 }
@@ -604,9 +607,7 @@ impl Eval {
                     events: Vec::new(),
                     told: aside,
                 };
-                let heard = whole
-                    .slice(Q::ZERO, m.len.0)
-                    .map_err(|e| refused(call, e))?;
+                let heard = whole.slice(Q::ZERO, m.len.0).blame(call)?;
                 Rc::make_mut(&mut m).told.extend(heard.told);
                 Ok(Value::Music(m))
             }
@@ -646,6 +647,17 @@ impl Eval {
         let nth = self.drawn.entry(by).or_insert(0);
         *nth += 1;
         super::chance::share(seed::mix(place, *nth), self.number)
+    }
+
+    /// What is drawn in here is drawn by itself, known by `key`: it moves nothing
+    /// drawn elsewhere, and nothing elsewhere moves it.
+    pub fn apart<T>(&mut self, key: &str, asked: impl FnOnce(&mut Self) -> T) -> T {
+        let drawn = std::mem::take(&mut self.drawn);
+        let book = self.book;
+        self.book = seed::mix(book, seed::from_text(key));
+        let got = asked(self);
+        (self.drawn, self.book) = (drawn, book);
+        got
     }
 
     /// The light of a note `node` writes, if it is on the page.
@@ -727,7 +739,7 @@ impl Eval {
                 let mut all = Music::default();
                 for v in l.iter() {
                     let m = self.as_music(node, v.clone())?;
-                    all.then(&m).map_err(|e| refused(node, e))?;
+                    all.then(&m).blame(node)?;
                 }
                 Ok(Rc::new(all))
             }
@@ -740,7 +752,7 @@ impl Eval {
         let mut all = Music::default();
         for n in nodes {
             let m = self.music(n, &later(n, here, all.len.0)?)?;
-            all.then(&m).map_err(|e| refused(n, e))?;
+            all.then(&m).blame(n)?;
         }
         Ok(all)
     }
@@ -758,7 +770,7 @@ impl Eval {
         let mut all = Music::default();
         for n in nodes {
             let m = self.music(n, here)?;
-            all.over(&m, Q::ZERO).map_err(|e| refused(n, e))?;
+            all.over(&m, Q::ZERO).blame(n)?;
         }
         Ok(all)
     }
@@ -787,15 +799,12 @@ fn stood(n: &Node, laid: &Node) -> Node {
         (Some(a), _) => Form::List(a.iter().map(|x| stood(x, laid)).collect()),
         _ => n.form.clone(),
     };
-    Node {
-        at: laid.at.clone(),
-        form,
-    }
+    laid.saying(form)
 }
 
 /// The same place, `by` bars on.
 pub fn later(node: &Node, here: &Here, by: Q) -> R<Here> {
-    let now = here.world.now.plus(by).map_err(|e| refused(node, e))?;
+    let now = here.world.now.plus(by).blame(node)?;
     Ok(changed(here, |w| w.now = now))
 }
 
@@ -809,10 +818,14 @@ pub fn changed(here: &Here, how: impl FnOnce(&mut World)) -> Here {
     }
 }
 
-pub fn refused(node: &Node, e: Refused) -> Fault {
-    Fault {
-        at: node.at.clone(),
-        said: e.0,
+/// What a time or a tape refuses is a fault of the expression that asked it.
+pub trait Blame<T> {
+    fn blame(self, asked: &Node) -> R<T>;
+}
+
+impl<T> Blame<T> for Result<T, Refused> {
+    fn blame(self, asked: &Node) -> R<T> {
+        self.or_else(|e| asked.fault(e.0))
     }
 }
 

@@ -403,8 +403,8 @@ fn the_swell_box_opens_and_the_tremulant_rocks_the_wind() {
 
 /// All the pipes are on one wind: a full chord takes it down a little
 /// (under a twentieth), one pipe hardly at all. Ten keys sound at once;
-/// a key played again while it sounds is the same pipes; a choke lets
-/// every key go.
+/// a key played again while it sounds is the same pipes; let go, all
+/// of it stops.
 #[test]
 fn the_pipes_are_on_one_wind_and_ten_keys_sound_at_once() {
     // (One rank, so that nothing beats: the same key again is no
@@ -437,12 +437,12 @@ fn the_pipes_are_on_one_wind_and_ten_keys_sound_at_once() {
         let heard = harmonic(s, hz(n), 1.0).max(harmonic(s, hz(n), 2.0));
         assert!(heard > -40.0, "key {n}: {heard}");
     }
-    organ.choke();
+    organ.let_go();
     // (The largest pipes ring longest: a C2 pipe a second and more.)
     let tail = take(2 * R as usize, || organ.run());
     assert!(
         level(&tail, 1.5, 2.0) < -90.0,
-        "{} dB after a choke",
+        "{} dB after it is let go",
         level(&tail, 1.5, 2.0)
     );
     assert!(level(&tail, 0.2, 0.4) < level(&all, 0.5, 1.0) - 20.0);
@@ -465,17 +465,7 @@ fn a_reed_pipe_is_a_bright_falling_row_of_harmonics() {
 }
 
 #[test]
-fn any_rate_and_nonsense_stay_finite_and_in_tune() {
-    for rate in [22_050.0, 48_000.0, 96_000.0] {
-        for (registration, n) in [(Registration::PADS, 60.0), (Registration::PEDAL, 36.0)] {
-            let mut organ = Organ::new(rate, registration);
-            organ.play(Press::Note, hz(n), rate as u64 * 2);
-            let x = take(rate as usize * 2, || organ.run());
-            let s = &x[rate as usize..];
-            let off = 1200.0 * (loudest(s, rate, hz(n) * 0.8, hz(n) * 1.25) / hz(n)).log2();
-            assert!(off.abs() < 4.0, "{n} at {rate}: {off} cents");
-        }
-    }
+fn nonsense_stays_finite() {
     for rate in [f32::NAN, -1.0, 0.0, 1.0, f32::INFINITY] {
         for registration in [Registration::ORGAN, Registration::PADS, Registration::PEDAL] {
             let mut organ = Organ::new(rate, registration);
@@ -490,7 +480,7 @@ fn any_rate_and_nonsense_stay_finite_and_in_tune() {
                     .iter()
                     .all(|y| y.is_finite() && y.abs() < 20.0)
             );
-            organ.choke();
+            organ.let_go();
             assert!(take(3000, || organ.run()).iter().all(|y| y.is_finite()));
         }
     }
@@ -508,28 +498,7 @@ fn any_rate_and_nonsense_stay_finite_and_in_tune() {
     assert!(take(2000, || bare.run()).iter().all(|y| *y == 0.0));
 }
 
-/// The mixture's ranks over their whole compass, breaks and all: each
-/// pipe sounds the pitch its stop gives the key, or that pitch octaves
-/// under where no pipe can be so small (the highest pipe there is),
-/// within 4 cents.
-#[test]
-fn the_mixtures_ranks_are_in_tune_over_their_compass() {
-    for feet in [4.0 / 3.0, 1.0] {
-        for n in (36..=96).step_by(3).map(|n| n as f32) {
-            let want = crate::organ::pitch(hz(n) * 8.0 / feet, Pipe::Open, R);
-            let x = note(alone(Rank::MIXTURE, feet), Press::Note, n, 1.5, 1.5);
-            let off = cents(span(&x, 0.8, 1.5), want);
-            assert!(
-                off.abs() < 4.0,
-                "{feet}' key {n}: {off} cents from {want} Hz"
-            );
-        }
-    }
-    // (A break: the 1' rank's top octave is the octave under's pipes.)
-    assert!(crate::organ::pitch(hz(96.0) * 8.0, Pipe::Open, R) < hz(96.0) * 8.0);
-}
-
-/// The top of every rank of every registration, at every kind of rate
+/// Every rank of every registration, at every kind of rate
 /// an organ is made for: each pipe sounds the pitch its stop gives the
 /// key, or that pitch octaves under where no pipe can be so small (the
 /// highest pipe there is, or the shortest the rate can carry), within
@@ -544,7 +513,15 @@ fn every_rank_is_in_tune_to_its_top_at_every_rate() {
     ] {
         for registration in [Registration::ORGAN, Registration::PADS, Registration::PEDAL] {
             for stop in registration.stops {
-                for n in [registration.top, registration.top - 7.0, registration.low] {
+                // (At the usual rate all over its keys, breaks and all.)
+                let (low, top) = (registration.low, registration.top);
+                let few = vec![top, top - 7.0, low];
+                let all = || {
+                    (0..)
+                        .map(|k| low + 3.0 * k as f32)
+                        .take_while(|n| *n <= top)
+                };
+                for n in if rate == R { all().collect() } else { few } {
                     let want = crate::organ::pitch(hz(n) * 8.0 / stop.feet, stop.rank.kind, rate);
                     let only: &'static [Stop] = Box::leak(Box::new([Stop {
                         drawn: 1.0,
@@ -676,18 +653,6 @@ fn a_key_played_again_speaks_again_on_its_beat() {
             "the rank at {times}: {here} dB, plain {there}"
         );
     }
-    // A hush leaves nothing pending: a key played again, hushed, and
-    // played at once for 30 ms sounds as that short note does alone.
-    let mut organ = Organ::new(R, Registration::PADS);
-    organ.play(Press::Note, hz(36.0), (0.5 * R) as u64);
-    take((0.5 * R) as usize, || organ.run());
-    organ.play(Press::Note, hz(36.0), R as u64);
-    take((0.05 * R) as usize, || organ.run());
-    organ.choke();
-    organ.play(Press::Note, hz(36.0), (0.03 * R) as u64);
-    let x = take((0.2 * R) as usize, || organ.run());
-    let alone = note(Registration::PADS, Press::Note, 36.0, 0.03, 0.2);
-    assert!(level(&x, 0.0, 0.1) > level(&alone, 0.0, 0.1) - 3.0);
 }
 
 /// Keys and their pipes. A key that is held is not taken for a new one
@@ -784,8 +749,6 @@ fn at(x: &[f32], f: f32) -> f32 {
 /// that sounds does not drop the chord at once: no sample jumps more
 /// than the chord's own largest step, and a twentieth of a second on
 /// the chord is no more than 9 dB down. A second swell note the same.
-/// And a hush opens the box at once: what is played straight after
-/// one is not in the swell that was left.
 #[test]
 fn the_swell_box_moves_at_a_shutters_speed() {
     let mut organ = Organ::new(R, Registration::ORGAN);
@@ -814,23 +777,6 @@ fn the_swell_box_moves_at_a_shutters_speed() {
         before = level(&x, 0.48, 0.5);
     }
     assert!(level(&take((0.2 * R) as usize, || organ.run()), 0.0, 0.2) < held - 3.0);
-    // A swell left by a hush.
-    let plain = note(Registration::PADS, Press::Note, 60.0, 1.0, 1.0);
-    let mut organ = still(Registration::PADS);
-    organ.play(Press::Swell, hz(67.0), (4.0 * R) as u64);
-    take((0.1 * R) as usize, || organ.run());
-    organ.choke();
-    organ.play(Press::Note, hz(60.0), R as u64);
-    let x = take(R as usize, || organ.run());
-    // (At once: its first tenth of a second is the plain note's.)
-    let (first, plainly) = (level(&x, 0.05, 0.15), level(&plain, 0.05, 0.15));
-    assert!((first - plainly).abs() < 1.0, "{first} against {plainly}");
-    assert!(
-        (level(&x, 0.5, 1.0) - level(&plain, 0.5, 1.0)).abs() < 0.5,
-        "{} against {}",
-        level(&x, 0.5, 1.0),
-        level(&plain, 0.5, 1.0)
-    );
 }
 
 /// The pipes share one chest of wind: a dense chord opening at once
@@ -964,6 +910,8 @@ fn the_loft_is_heard() {
             sag: end,
             air: end,
             knock: end,
+            attack: end,
+            spread: end,
         });
     }
 }

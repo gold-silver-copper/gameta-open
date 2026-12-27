@@ -1,11 +1,10 @@
-//! The sung voices as a single-instance physical node: one persistent
-//! [`dsp::Singers`] choir per node, with a fixed headcount of singers
-//! (each with vocal folds and a vocal tract) that divide across chord tones
-//! and voice-lead smoothly across legato lines.
+//! The sung voices as one instrument under all their notes
+//! ([`super::whole`]): one [`dsp::Singers`] choir per node, with a fixed
+//! headcount of singers (each with vocal folds and a vocal tract) that
+//! divide across chord tones and voice-lead smoothly across legato lines.
 //!
 //! **Hit:** a [`Sung`]: a pitch and how it is sung ([`Sing`]: a note, a
-//! legato, staccato, a swell, a turn, or on a vowel of its own: aah, ooh,
-//! eeh, oh).
+//! legato, staccato).
 //!
 //! **Ownership:** each note occurrence owns the singers assigned to it.
 //! Simultaneous chord tones share the choir's fixed headcount; a legato
@@ -17,7 +16,7 @@
 //!
 //! **Ports:** per note `PITCH` (semitones), `GAIN` (dB), `TIMBRE` (a tilt:
 //! -1 dark, 1 bright), `VIBRATO` (times the singers' own depth) and `VOWEL`
-//! (under 0 the hit's own; 0 to 3 through aah, oh, ooh and eeh, and
+//! (under 0 the choir's own; 0 to 3 through aah, oh, ooh and eeh, and
 //! between: a held note's mouths move there), and how its singers are led
 //! ([`Led`]): `BREATH`, `AIR`, `GROWL`, `VIBRATO_SPEED` and `UNSTEADY` while
 //! it is held, `SLIDE`, `SCOOP`, `ATTACK` and `SIZE` where it begins. A page
@@ -25,15 +24,13 @@
 //!
 //! **Outputs:** one stereo pair (the choir in the middle).
 
-use super::voices::{SETTLE_FRAMES, SETTLE_LEVEL};
-use super::{Listed, Outs, gain};
-use crate::instruments::{Family as Group, Kind as Role};
-use crate::song::{
-    Activity, Class, Db, Node, Occurrence, Port, Prepare, Ratio, Run, Seconds, Semitones, Shape,
-    What,
-};
-use dsp::sung::{Led, Manner, Part};
-use dsp::{Choir, Restore, Sing, Vowel};
+use super::sounds::Draw;
+use super::whole::{Instrument, On, Whole};
+use super::{Listed, gain};
+use crate::instruments::Kind as Role;
+use crate::song::{Class, Db, Occurrence, Port, Ratio, Run, Seconds, Semitones, Shape};
+use dsp::sung::{Led, Manner, Part, Shade};
+use dsp::{Choir, Sing, Vowel};
 
 /// A choir's row: its name, description and choir.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -44,14 +41,6 @@ pub struct ChoirPreset {
 }
 
 impl ChoirPreset {
-    pub fn named(name: &str) -> Option<&'static ChoirPreset> {
-        PRESETS.iter().find(|p| p.name == name)
-    }
-
-    pub fn family(&self) -> Group {
-        Group::Voice
-    }
-
     /// One who sings alone leads; more hold.
     pub fn kind(&self) -> Role {
         if self.alone() { Role::Lead } else { Role::Pad }
@@ -98,10 +87,6 @@ impl Choirs {
         }
     }
 
-    pub fn named(name: &str) -> Option<Choirs> {
-        ChoirPreset::named(name).map(|p| Choirs::new(*p))
-    }
-
     pub fn seed(self, seed: u32) -> Choirs {
         Choirs { seed, ..self }
     }
@@ -110,12 +95,320 @@ impl Choirs {
 /// What a note held until its `Off` is sung as: longer than any song.
 const HELD: u64 = u64::MAX / 4;
 
+/// What is drawn of a row here that is hired ([`super::sounds`]).
+pub const SOUNDS: super::sounds::Sounds = &[
+    (
+        "choir",
+        &[
+            Draw::Of(&[
+                (
+                    "aah, from small throats",
+                    &[("vowel", 0.0, 0.3), ("size", 0.88, 0.94)],
+                ),
+                (
+                    "aah, from big throats",
+                    &[("vowel", 0.0, 0.3), ("size", 1.08, 1.14)],
+                ),
+                (
+                    "oh, from small throats",
+                    &[("vowel", 0.75, 1.05), ("size", 0.88, 0.94)],
+                ),
+                (
+                    "oh, from big throats",
+                    &[("vowel", 0.75, 1.05), ("size", 1.08, 1.14)],
+                ),
+                (
+                    "ooh, from small throats",
+                    &[("vowel", 1.95, 2.05), ("size", 0.88, 0.94)],
+                ),
+                (
+                    "ooh, from big throats",
+                    &[("vowel", 1.95, 2.05), ("size", 1.08, 1.14)],
+                ),
+                ("half a whisper", &[("vowel", 0.0, 0.3), ("air", 1.4, 1.7)]),
+            ]),
+            Draw::Word("breath", 0.85, 1.15),
+            Draw::Word("attack", -0.4, 0.5),
+            Draw::Word("vibrato", 0.5, 1.5),
+            Draw::Word("vibrato-speed", 0.8, 1.25),
+            Draw::Word("unsteady", 0.5, 2.0),
+        ],
+    ),
+    (
+        "choir pads",
+        &[
+            Draw::Of(&[
+                (
+                    "ooh, from small throats",
+                    &[("vowel", 1.95, 2.05), ("size", 0.88, 0.94)],
+                ),
+                (
+                    "ooh, from big throats",
+                    &[("vowel", 1.95, 2.05), ("size", 1.08, 1.14)],
+                ),
+                (
+                    "oh, from small throats",
+                    &[("vowel", 0.75, 1.05), ("size", 0.88, 0.94)],
+                ),
+                (
+                    "oh, from big throats",
+                    &[("vowel", 0.75, 1.05), ("size", 1.08, 1.14)],
+                ),
+                ("between ooh and oh", &[("vowel", 1.3, 1.7)]),
+                (
+                    "half a whisper",
+                    &[("vowel", 1.95, 2.05), ("air", 1.4, 1.7)],
+                ),
+            ]),
+            Draw::Word("breath", 0.85, 1.15),
+            Draw::Word("attack", -0.4, 0.5),
+            Draw::Word("vibrato", 0.5, 1.5),
+            Draw::Word("vibrato-speed", 0.8, 1.25),
+            Draw::Word("unsteady", 0.5, 2.0),
+        ],
+    ),
+    (
+        "chant",
+        &[
+            Draw::Of(&[
+                (
+                    "oh, from small throats",
+                    &[("vowel", 0.75, 1.05), ("size", 0.88, 0.94)],
+                ),
+                (
+                    "oh, from big throats",
+                    &[("vowel", 0.75, 1.05), ("size", 1.08, 1.14)],
+                ),
+                (
+                    "aah, from small throats",
+                    &[("vowel", 0.0, 0.3), ("size", 0.88, 0.94)],
+                ),
+                (
+                    "aah, from big throats",
+                    &[("vowel", 0.0, 0.3), ("size", 1.08, 1.14)],
+                ),
+                (
+                    "half a whisper",
+                    &[("vowel", 0.75, 1.05), ("air", 1.4, 1.7)],
+                ),
+                (
+                    "rough in the throat",
+                    &[("vowel", 0.75, 1.05), ("growl", 0.3, 0.45)],
+                ),
+            ]),
+            Draw::Word("breath", 0.85, 1.15),
+            Draw::Word("attack", -0.4, 0.5),
+            Draw::Word("vibrato", 0.5, 1.5),
+            Draw::Word("vibrato-speed", 0.8, 1.25),
+            Draw::Word("unsteady", 0.5, 2.0),
+        ],
+    ),
+    (
+        "dark choir",
+        &[
+            Draw::Of(&[
+                (
+                    "oh, from small throats",
+                    &[("vowel", 0.75, 1.05), ("size", 0.88, 0.94)],
+                ),
+                (
+                    "oh, from big throats",
+                    &[("vowel", 0.75, 1.05), ("size", 1.08, 1.14)],
+                ),
+                (
+                    "aah, from small throats",
+                    &[("vowel", 0.0, 0.3), ("size", 0.88, 0.94)],
+                ),
+                (
+                    "aah, from big throats",
+                    &[("vowel", 0.0, 0.3), ("size", 1.08, 1.14)],
+                ),
+                (
+                    "half a whisper",
+                    &[("vowel", 0.75, 1.05), ("air", 1.4, 1.7)],
+                ),
+                (
+                    "rough in the throat",
+                    &[("vowel", 0.75, 1.05), ("growl", 0.3, 0.45)],
+                ),
+            ]),
+            Draw::Word("breath", 0.85, 1.15),
+            Draw::Word("attack", -0.4, 0.5),
+            Draw::Word("vibrato", 0.5, 1.5),
+            Draw::Word("vibrato-speed", 0.8, 1.25),
+            Draw::Word("unsteady", 0.5, 2.0),
+        ],
+    ),
+    (
+        "dub vocal",
+        &[
+            Draw::Of(&[
+                (
+                    "ooh, from small throats",
+                    &[("vowel", 1.95, 2.05), ("size", 0.88, 0.94)],
+                ),
+                (
+                    "ooh, from big throats",
+                    &[("vowel", 1.95, 2.05), ("size", 1.08, 1.14)],
+                ),
+                (
+                    "oh, from small throats",
+                    &[("vowel", 0.75, 1.05), ("size", 0.88, 0.94)],
+                ),
+                (
+                    "oh, from big throats",
+                    &[("vowel", 0.75, 1.05), ("size", 1.08, 1.14)],
+                ),
+                (
+                    "half a whisper",
+                    &[("vowel", 1.95, 2.05), ("air", 1.4, 1.7)],
+                ),
+                (
+                    "rough in the throat",
+                    &[("vowel", 1.95, 2.05), ("growl", 0.3, 0.45)],
+                ),
+            ]),
+            Draw::Word("breath", 0.85, 1.15),
+            Draw::Word("attack", -0.4, 0.5),
+            Draw::Word("vibrato", 0.5, 1.5),
+            Draw::Word("vibrato-speed", 0.8, 1.25),
+            Draw::Word("unsteady", 0.5, 2.0),
+        ],
+    ),
+    (
+        "monks",
+        &[
+            Draw::Of(&[
+                (
+                    "ooh, from small throats",
+                    &[("vowel", 1.95, 2.05), ("size", 0.88, 0.94)],
+                ),
+                (
+                    "ooh, from big throats",
+                    &[("vowel", 1.95, 2.05), ("size", 1.08, 1.14)],
+                ),
+                (
+                    "oh, from small throats",
+                    &[("vowel", 0.75, 1.05), ("size", 0.88, 0.94)],
+                ),
+                (
+                    "oh, from big throats",
+                    &[("vowel", 0.75, 1.05), ("size", 1.08, 1.14)],
+                ),
+                (
+                    "half a whisper",
+                    &[("vowel", 0.75, 1.05), ("air", 1.4, 1.7)],
+                ),
+                (
+                    "rough in the throat",
+                    &[("vowel", 1.95, 2.05), ("growl", 0.3, 0.45)],
+                ),
+            ]),
+            Draw::Word("breath", 0.85, 1.15),
+            Draw::Word("attack", -0.4, 0.5),
+            Draw::Word("vibrato", 0.5, 1.5),
+            Draw::Word("vibrato-speed", 0.8, 1.25),
+            Draw::Word("unsteady", 0.5, 2.0),
+        ],
+    ),
+    (
+        "witch voice",
+        &[
+            Draw::Of(&[
+                (
+                    "ooh, from small throats",
+                    &[("vowel", 1.95, 2.05), ("size", 0.88, 0.94)],
+                ),
+                (
+                    "ooh, from big throats",
+                    &[("vowel", 1.95, 2.05), ("size", 1.08, 1.14)],
+                ),
+                (
+                    "oh, from small throats",
+                    &[("vowel", 0.75, 1.05), ("size", 0.88, 0.94)],
+                ),
+                (
+                    "oh, from big throats",
+                    &[("vowel", 0.75, 1.05), ("size", 1.08, 1.14)],
+                ),
+                (
+                    "nearly a whisper",
+                    &[("vowel", 1.95, 2.05), ("air", 1.3, 1.5)],
+                ),
+                (
+                    "rough in the throat",
+                    &[("vowel", 1.95, 2.05), ("growl", 0.3, 0.45)],
+                ),
+            ]),
+            Draw::Word("breath", 0.85, 1.15),
+            Draw::Word("attack", -0.4, 0.5),
+            Draw::Word("vibrato", 0.5, 1.5),
+            Draw::Word("vibrato-speed", 0.8, 1.25),
+            Draw::Word("unsteady", 0.5, 2.0),
+        ],
+    ),
+    (
+        "diva",
+        &[
+            Draw::Of(&[
+                ("a small throat", &[("size", 0.88, 0.94)]),
+                ("a big throat", &[("size", 1.08, 1.14)]),
+                ("breathy", &[("air", 1.5, 1.8)]),
+                ("dark, on oh", &[("vowel", 0.75, 1.05)]),
+                ("rough in the throat", &[("growl", 0.4, 0.55)]),
+                ("near an ooh", &[("vowel", 1.6, 1.9)]),
+            ]),
+            Draw::Word("breath", 0.85, 1.15),
+            Draw::Word("attack", -0.4, 0.5),
+            Draw::Word("vibrato", 0.5, 1.5),
+            Draw::Word("vibrato-speed", 0.8, 1.25),
+            Draw::Word("unsteady", 0.5, 2.0),
+        ],
+    ),
+    (
+        "deejay",
+        &[
+            Draw::Of(&[
+                ("a small throat", &[("size", 0.88, 0.94)]),
+                ("a big throat", &[("size", 1.08, 1.14)]),
+                ("breathy", &[("air", 1.5, 1.8)]),
+                ("dark, on oh", &[("vowel", 0.75, 1.05)]),
+                ("rough in the throat", &[("growl", 0.4, 0.55)]),
+                ("near an ooh", &[("vowel", 1.6, 1.9)]),
+            ]),
+            Draw::Word("breath", 0.85, 1.15),
+            Draw::Word("attack", -0.4, 0.5),
+            Draw::Word("vibrato", 0.5, 1.5),
+            Draw::Word("vibrato-speed", 0.8, 1.25),
+            Draw::Word("unsteady", 0.5, 2.0),
+        ],
+    ),
+    (
+        "howl",
+        &[
+            Draw::Of(&[
+                ("a small throat", &[("size", 0.88, 0.94)]),
+                ("a big throat", &[("size", 1.08, 1.14)]),
+                ("breathy", &[("air", 1.5, 1.8)]),
+                ("dark, on oh", &[("vowel", 0.75, 1.05)]),
+                ("rough in the throat", &[("growl", 0.4, 0.55)]),
+                ("near an ooh", &[("vowel", 1.6, 1.9)]),
+            ]),
+            Draw::Word("breath", 0.85, 1.15),
+            Draw::Word("attack", -0.4, 0.5),
+            Draw::Word("vibrato", 0.5, 1.5),
+            Draw::Word("vibrato-speed", 0.8, 1.25),
+            Draw::Word("unsteady", 0.5, 2.0),
+        ],
+    ),
+];
+
 crate::song::kind!(Choirs {
     hit: Sung,
     ports: {
         PITCH: Semitones = Held(-12.0, 12.0, 0.0) [Pitch],
         GAIN: Db = Held(-60.0, 12.0, 0.0) [Gain],
-        TIMBRE: Ratio = Held(-1.0, 1.0, 0.0) [Timbre],
+        TIMBRE: Ratio = Held(-1.0, 1.0, 0.0) [Timbre] as "bright",
         VIBRATO: Ratio = Held(0.0, 4.0, 1.0) [Vibrato] as "vibrato",
         VOWEL: Ratio = Held(-1.0, 3.0, -1.0) [Timbre]
             as "vowel" own 0.0 "the vowel it is known by, its mouths drifting a little"
@@ -130,7 +423,7 @@ crate::song::kind!(Choirs {
             as "slide" own 0.02 "each singer's own way, and only voices that slide of themselves",
         SCOOP: Ratio = Strike(0.0, 4.0, 1.0) [Pitch]
             as "scoop": "how far from under a note it is come to, times the singer's own",
-        ATTACK: Ratio = Strike(0.25, 4.0, 1.0) [Timbre] as "attack",
+        ATTACK: Ratio = Strike(-1.0, 1.0, 0.0) [Timbre] as "attack",
         SIZE: Ratio = Strike(0.75, 1.2, 1.0) [Timbre]
             as "size": "how big the singer's throat is where a line begins: 0.75 a child's, 1.2 a giant's",
     },
@@ -141,7 +434,10 @@ crate::song::kind!(Choirs {
         class: Class::Voice,
         ..Shape::default()
     },
-    make: |c, prep| ChoirsNode::new(c, prep),
+    make: |c, prep| {
+        let singers = dsp::Singers::new(prep.rate as f32, c.preset.choir, c.seed);
+        Whole::new(singers, prep.pool)
+    },
     playable: |s| s.pitch.is_finite() && (0.0..=127.0).contains(&s.pitch),
     plays: |c, s| {
         let (lo, hi) = c.preset.choir.range();
@@ -156,12 +452,6 @@ impl Listed for Choirs {
             ("note", n),
             ("legato", n.sing(Sing::Legato)),
             ("staccato", n.sing(Sing::Staccato)),
-            ("swell", n.sing(Sing::Swell)),
-            ("turn", n.sing(Sing::Turn)),
-            ("aah", n.sing(Sing::On(Vowel::Aah))),
-            ("ooh", n.sing(Sing::On(Vowel::Ooh))),
-            ("eeh", n.sing(Sing::On(Vowel::Eeh))),
-            ("oh", n.sing(Sing::On(Vowel::Oh))),
         ]
     }
 
@@ -182,42 +472,15 @@ impl Listed for Choirs {
     }
 }
 
-/// One persistent choir node backed by a single [`dsp::Singers`].
-pub struct ChoirsNode {
-    singers: dsp::Singers,
-    made: dsp::Singers,
-    silent: u32,
-    settled: bool,
-    /// One singer: a new note takes him from the old, and steals nothing.
-    alone: bool,
-    out: Outs<2>,
-}
-
-impl ChoirsNode {
-    fn new(c: &Choirs, prep: Prepare) -> ChoirsNode {
-        let mut singers = dsp::Singers::new(prep.rate as f32, c.preset.choir, c.seed);
-        let alone = c.preset.alone();
-        singers.hand(if alone { 1 } else { prep.pool });
-        ChoirsNode {
-            made: singers.clone(),
-            singers,
-            silent: 0,
-            settled: true,
-            alone,
-            out: Outs::new(),
-        }
+/// How a note is coloured at frame `at`.
+fn shade(cx: &Run<'_>, occ: Occurrence, at: usize) -> Shade {
+    Shade {
+        pitch: cx.note_value(occ, Choirs::PITCH).at(at),
+        gain: gain(cx.note_value(occ, Choirs::GAIN).at(at)),
+        timbre: cx.note_value(occ, Port::<Choirs, Ratio>::new(2)).at(at),
+        vibrato: cx.note_value(occ, Choirs::VIBRATO).at(at),
+        vowel: cx.note_value(occ, Choirs::VOWEL).at(at),
     }
-}
-
-/// A sung note's pitch bend, linear gain, timbre tilt, vibrato multiplier,
-/// and vowel shape at frame `at`.
-fn shade(cx: &Run<'_>, occ: Occurrence, at: usize) -> (f32, f32, f32, f32, f32) {
-    let pitch = cx.note_value(occ, Choirs::PITCH).at(at);
-    let level = gain(cx.note_value(occ, Choirs::GAIN).at(at));
-    let timbre = cx.note_value(occ, Port::<Choirs, Ratio>::new(2)).at(at);
-    let vibrato = cx.note_value(occ, Choirs::VIBRATO).at(at);
-    let vowel = cx.note_value(occ, Choirs::VOWEL).at(at);
-    (pitch, level, timbre, vibrato, vowel)
 }
 
 /// How a note's singers are led at frame `at`.
@@ -235,86 +498,60 @@ fn led(cx: &Run<'_>, occ: Occurrence, at: usize) -> Led {
     }
 }
 
-impl Node for ChoirsNode {
-    fn reset(&mut self) {
-        self.singers.restore(&self.made);
-        (self.silent, self.settled) = (0, true);
+impl Instrument for dsp::Singers {
+    type Hit = Sung;
+
+    fn most(&self) -> usize {
+        self.singers()
     }
 
-    fn run(&mut self, cx: &mut Run<'_>) -> Activity {
-        let n = cx.frames();
-        let events = cx.events();
-        let mut next = 0;
-        for i in 0..n {
-            while let Some(e) = events.get(next).filter(|e| e.at as usize <= i) {
-                next += 1;
-                match e.what {
-                    What::On {
-                        hit,
-                        velocity,
-                        span,
-                        elapsed,
-                        ..
-                    } => {
-                        let Some(s) = cx.hit::<Sung>(hit) else {
-                            continue;
-                        };
-                        self.settled = false;
-                        let (pitch, level, timbre, vibrato, vowel) = shade(cx, e.occ, i);
-                        self.singers.play_owned(
-                            s.sing,
-                            (dsp::hz(s.pitch), velocity),
-                            (HELD, span, elapsed),
-                            Some(e.occ.0),
-                            (level, timbre, pitch, vibrato, vowel),
-                            led(cx, e.occ, i),
-                        );
-                    }
-                    What::Off => {
-                        let (pitch, level, timbre, vibrato, vowel) = shade(cx, e.occ, i);
-                        self.singers
-                            .express_owner(e.occ.0, pitch, level, timbre, vibrato, vowel);
-                        self.singers.release_note(e.occ.0);
-                    }
-                    What::Onset { .. } => {}
-                }
-            }
-            self.singers
-                .express_held(|owner| shade(cx, Occurrence(owner), i));
-            if self.singers.looks() {
-                self.singers
-                    .lead_held(|owner| led(cx, Occurrence(owner), i));
-            }
-            let y = if self.settled {
-                0.0
-            } else {
-                self.singers.run()
-            };
-            if !self.settled {
-                let quiet = y.abs() < SETTLE_LEVEL && self.singers.quiet();
-                self.silent = if quiet {
-                    self.silent.saturating_add(1)
-                } else {
-                    0
-                };
-                if self.silent >= SETTLE_FRAMES {
-                    self.singers.restore(&self.made);
-                    (self.silent, self.settled) = (0, true);
-                }
-            }
-            self.out.put(0, i, y);
-            self.out.put(1, i, y);
+    fn holds(&self, occ: Occurrence) -> bool {
+        self.holds(occ.0)
+    }
+
+    fn goes_on(&self, hit: &Sung) -> bool {
+        hit.sing == Sing::Legato && self.goes_on(hit.pitch)
+    }
+
+    /// (One who sings alone is taken over by the next note, as a key is.)
+    fn key(&self, _hit: &Sung) -> Option<i32> {
+        (self.singers() == 1).then_some(0)
+    }
+
+    fn strike(&mut self, cx: &Run<'_>, hit: &Sung, on: On) {
+        self.play_owned(
+            hit.sing,
+            (dsp::hz(hit.pitch), on.velocity),
+            (HELD, on.elapsed),
+            Some(on.occ.0),
+            shade(cx, on.occ, on.at),
+            led(cx, on.occ, on.at),
+        );
+    }
+
+    fn release(&mut self, cx: &Run<'_>, occ: Occurrence, at: usize) {
+        self.express_owner(occ.0, shade(cx, occ, at));
+        self.release_note(occ.0);
+    }
+
+    fn hold(&mut self, cx: &Run<'_>, at: usize) {
+        self.express_held(|owner| shade(cx, Occurrence(owner), at));
+        if self.looks() {
+            self.lead_held(|owner| led(cx, Occurrence(owner), at));
         }
-        let steals = self.singers.steals();
-        for _ in 0..if self.alone { 0 } else { steals } {
-            cx.steal();
-        }
-        self.out.send(cx);
-        if self.settled {
-            Activity::Dormant
-        } else {
-            Activity::Advance
-        }
+    }
+
+    fn frame(&mut self) -> (f32, f32) {
+        let y = self.run();
+        (y, y)
+    }
+
+    fn lost(&mut self) -> u32 {
+        self.unsung()
+    }
+
+    fn silent(&self) -> bool {
+        self.quiet()
     }
 }
 

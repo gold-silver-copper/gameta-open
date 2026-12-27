@@ -21,6 +21,7 @@
 //!
 //! **Outputs:** one stereo pair, the same on both sides.
 
+use super::sounds::Draw;
 use super::voices::{Family, Player, Tone, Voices};
 use crate::instruments::{Family as Group, Kind as Role};
 use crate::song::{Class, Db, Ratio, Seconds, Semitones, Shape};
@@ -184,6 +185,279 @@ impl Eights {
     }
 }
 
+/// What the driven 808s may each be, all round their own drive: how it breaks,
+/// how dark it is and how it is struck.
+const DRIVEN: &[Draw] = &[
+    Draw::Of(&[
+        (
+            "hardly broken",
+            &[
+                ("drive", -22.00, -17.00),
+                ("edge", -0.40, 0.00),
+                ("bright", -0.20, 0.20),
+                ("deep", 1.00, 3.00),
+            ],
+        ),
+        (
+            "dark",
+            &[
+                ("bright", -1.00, -0.80),
+                ("deep", 2.00, 4.00),
+                ("drive", 0.00, 4.00),
+            ],
+        ),
+        (
+            "nearly a square",
+            &[
+                ("drive", 4.00, 9.00),
+                ("edge", 0.40, 0.80),
+                ("dirt", 0.50, 0.90),
+                ("bright", 0.00, 0.30),
+            ],
+        ),
+        (
+            "leaning one way",
+            &[
+                ("uneven", 0.40, 0.70),
+                ("dirt", 0.20, 0.50),
+                ("bright", 0.10, 0.30),
+                ("deep", -6.00, -4.00),
+            ],
+        ),
+        (
+            "its octave with it",
+            &[
+                ("octave", 0.70, 1.00),
+                ("drive", -7.00, -3.00),
+                ("bright", -0.30, 0.10),
+            ],
+        ),
+        (
+            "a hard blow, then round",
+            &[
+                ("knock", 3.00, 4.00),
+                ("drop", 10.00, 18.00),
+                ("drive", -15.00, -11.00),
+                ("bright", 0.10, 0.30),
+                ("deep", -3.00, -1.00),
+            ],
+        ),
+    ]),
+    Draw::Word("punch", 0.3, 1.0),
+    Draw::Word("sigh", 0.4, 1.4),
+];
+
+/// What is drawn of an 808 that is hired ([`super::sounds`]).
+pub const SOUNDS: super::sounds::Sounds = &[
+    ("808 spinz", DRIVEN),
+    ("808 zay", DRIVEN),
+    ("808 glide", DRIVEN),
+    ("808 screw", DRIVEN),
+    (
+        "808 bass",
+        &[
+            Draw::Of(&[
+                (
+                    "a clean sine",
+                    &[
+                        ("drive", -3.00, -1.00),
+                        ("deep", 2.00, 5.00),
+                        ("bright", -1.00, -0.60),
+                    ],
+                ),
+                (
+                    "its octave with it",
+                    &[
+                        ("octave", 0.60, 1.00),
+                        ("drive", 2.00, 6.00),
+                        ("bright", 0.20, 0.60),
+                        ("deep", -4.00, -2.00),
+                    ],
+                ),
+                (
+                    "warm",
+                    &[
+                        ("drive", 9.00, 13.00),
+                        ("dirt", 0.40, 0.80),
+                        ("bright", -0.80, -0.40),
+                        ("deep", 0.00, 2.00),
+                    ],
+                ),
+                (
+                    "leaning one way",
+                    &[
+                        ("drive", 14.00, 19.00),
+                        ("uneven", 0.40, 0.70),
+                        ("dirt", 0.40, 0.70),
+                        ("bright", 0.40, 0.80),
+                        ("deep", -6.00, -4.00),
+                    ],
+                ),
+                (
+                    "a hard blow, then round",
+                    &[
+                        ("knock", 3.00, 4.00),
+                        ("drop", 10.00, 18.00),
+                        ("bright", 0.60, 1.00),
+                        ("deep", -1.00, 1.00),
+                    ],
+                ),
+                (
+                    "nearly a square",
+                    &[
+                        ("drive", 19.00, 24.00),
+                        ("edge", 0.50, 0.90),
+                        ("dirt", 0.70, 1.00),
+                        ("bright", 0.60, 1.00),
+                    ],
+                ),
+            ]),
+            Draw::Word("punch", 0.3, 1.0),
+            Draw::Word("sigh", 0.4, 1.4),
+        ],
+    ),
+    (
+        "808 blown",
+        &[
+            Draw::Of(&[
+                (
+                    "behind a wall",
+                    &[
+                        ("bright", -1.00, -0.80),
+                        ("deep", 4.00, 6.00),
+                        ("drive", -4.00, 0.00),
+                    ],
+                ),
+                (
+                    "a hard square",
+                    &[
+                        ("edge", 0.20, 0.40),
+                        ("uneven", -0.45, -0.30),
+                        ("dirt", 0.60, 1.00),
+                        ("bright", -0.10, 0.20),
+                    ],
+                ),
+                (
+                    "torn to one side",
+                    &[
+                        ("uneven", 0.30, 0.50),
+                        ("bright", 0.10, 0.30),
+                        ("edge", -0.90, -0.60),
+                        ("deep", -4.00, -2.00),
+                    ],
+                ),
+                (
+                    "half blown",
+                    &[
+                        ("drive", -20.00, -15.00),
+                        ("edge", -0.60, -0.30),
+                        ("bright", -0.30, 0.10),
+                    ],
+                ),
+                (
+                    "its octave with it",
+                    &[
+                        ("octave", 0.5, 0.9),
+                        ("drive", -8.0, -4.0),
+                        ("bright", -0.5, -0.1),
+                    ],
+                ),
+                (
+                    "a hard blow, then round",
+                    &[
+                        ("knock", 2.4, 3.6),
+                        ("drive", -14.0, -10.0),
+                        ("drop", 4.0, 10.0),
+                        ("bright", -0.9, -0.5),
+                        ("deep", 1.0, 3.0),
+                    ],
+                ),
+                (
+                    "thin and torn",
+                    &[
+                        ("deep", -11.00, -8.00),
+                        ("bright", 0.20, 0.40),
+                        ("drive", -9.00, -5.00),
+                    ],
+                ),
+            ]),
+            Draw::Word("punch", 0.3, 1.0),
+            Draw::Word("sigh", 0.4, 1.4),
+        ],
+    ),
+    (
+        "long 808",
+        &[
+            Draw::Of(&[
+                (
+                    "a clean sine",
+                    &[
+                        ("drive", -14.00, -10.00),
+                        ("deep", -4.00, -2.00),
+                        ("bright", 0.00, 0.30),
+                    ],
+                ),
+                (
+                    "its octave with it",
+                    &[
+                        ("octave", 0.35, 0.7),
+                        ("drive", -8.0, -4.0),
+                        ("deep", -2.0, 0.0),
+                    ],
+                ),
+                (
+                    "warm and even",
+                    &[
+                        ("drive", 1.00, 5.00),
+                        ("dirt", 0.50, 0.90),
+                        ("edge", -0.80, -0.30),
+                        ("bright", -0.10, 0.20),
+                        ("deep", -2.00, 0.00),
+                    ],
+                ),
+                (
+                    "driven to a square",
+                    &[
+                        ("drive", 9.0, 14.0),
+                        ("edge", 0.4, 0.9),
+                        ("dirt", 0.6, 0.9),
+                        ("bright", 0.0, 0.4),
+                    ],
+                ),
+                (
+                    "leaning one way",
+                    &[
+                        ("drive", 8.00, 12.00),
+                        ("uneven", 0.40, 0.70),
+                        ("dirt", 0.20, 0.50),
+                        ("bright", 0.20, 0.50),
+                        ("deep", -6.00, -4.00),
+                    ],
+                ),
+                (
+                    "a hard blow, then round",
+                    &[
+                        ("knock", 2.2, 3.6),
+                        ("drive", -6.0, -2.0),
+                        ("drop", 6.0, 14.0),
+                        ("deep", 1.0, 3.0),
+                    ],
+                ),
+                (
+                    "deep and dark",
+                    &[
+                        ("deep", 7.00, 10.00),
+                        ("bright", -1.00, -0.80),
+                        ("drive", -1.00, 3.00),
+                    ],
+                ),
+            ]),
+            Draw::Word("punch", 0.3, 1.0),
+            Draw::Word("sigh", 0.4, 1.4),
+        ],
+    ),
+];
+
 crate::song::kind!(Eights {
     hit: Tone,
     ports: {
@@ -245,6 +519,10 @@ impl Family for Eights {
             played: PLAYED,
             built: BUILT,
             pitch: 0.0,
+            blow: 1.0,
+            eased: 1.0,
+            ease: dsp::coef(rate, 0.004),
+            struck: None,
         }
     }
 
@@ -280,6 +558,13 @@ pub struct EightPlayer {
     played: [f32; 8],
     built: [f32; 9],
     pitch: f32,
+    /// What is taken back of the `PUNCH` its note was struck with (a level),
+    /// where that is now, how it gets there (what rings on from the note before
+    /// is not to jump), and whether a strike is yet to say it.
+    blow: f32,
+    eased: f32,
+    ease: f32,
+    struck: Option<bool>,
 }
 
 impl EightPlayer {
@@ -299,6 +584,12 @@ impl EightPlayer {
             tune,
         ] = self.built;
         self.bass.push(self.pitch + tune);
+        // (What each makes it louder by, measured over all seven rows: taken
+        // back, so that a sound may be drawn and the mix stands.)
+        let louder = 0.36 * drive + 0.5 * weight - 0.9 * bright + 2.6 * octave
+            - 1.6 * hold
+            - 2.0 * knee
+            - 0.4 * (click - 1.0);
         self.bass.set(Tone808 {
             ring: own.ring * ring,
             stop: own.stop * release,
@@ -318,7 +609,7 @@ impl EightPlayer {
             tone: own.tone * (BRIGHTER * bright).exp2(),
             weight: own.weight + weight,
             unsteady: own.unsteady * unsteady,
-            level: own.level,
+            level: own.level * super::gain(-louder),
         });
     }
 }
@@ -338,6 +629,7 @@ impl Player for EightPlayer {
     type Hit = Tone;
 
     fn start(&mut self, hit: &Tone, vel: f32, _span: u64, elapsed: u64) {
+        self.struck = Some(self.bass.quiet());
         self.bass.note(hit.pitch, vel, elapsed);
     }
 
@@ -369,7 +661,15 @@ impl Player for EightPlayer {
     }
 
     fn run(&mut self) -> [f32; 2] {
-        [self.bass.run(); 2]
+        if let Some(alone) = self.struck.take() {
+            let [.., punch, _] = self.played;
+            self.blow = super::gain(-4.2 * (punch - 1.0));
+            if alone {
+                self.eased = self.blow;
+            }
+        }
+        dsp::glide(&mut self.eased, self.blow, self.ease);
+        [self.bass.run() * self.eased; 2]
     }
 
     fn quiet(&self) -> bool {
@@ -379,5 +679,6 @@ impl Player for EightPlayer {
     fn restore(&mut self, made: &EightPlayer) {
         (self.bass, self.own) = (made.bass, made.own);
         (self.played, self.built, self.pitch) = (made.played, made.built, made.pitch);
+        (self.blow, self.eased, self.struck) = (made.blow, made.eased, made.struck);
     }
 }

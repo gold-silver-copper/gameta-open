@@ -363,7 +363,6 @@ fn a_tape_slowed_sinks_and_an_edit_of_any_kind_can_be_played() {
     for how in [
         "(stutter 5)",
         "threes",
-        "cycle",
         "staircase",
         "backwards",
         "(gate 4 1/3)",
@@ -422,7 +421,6 @@ fn the_page_shows_each_edit_rewriting_itself() {
         ("(again ", "(again 1/32 amen)"),
         ("(stutter ", "(stutter 8 amen)"),
         ("(threes ", "(threes amen)"),
-        ("(cycle ", "(cycle amen)"),
         ("(staircase ", "(within 1 (staircase amen))"),
         ("(gate ", "(gate 16 1/2 amen)"),
         ("(swap ", "(swap 1 2 (reel 90 0.5 b) amen)"),
@@ -465,7 +463,6 @@ fn one_edit_changes_the_break_and_the_sub_that_answers_it() {
             Part::Pads(p) => &mut p.out,
             Part::Wobble(w) => &mut w.out,
             Part::Guitars(g) => &mut g.out,
-            Part::Kit(_) => return p,
         };
         if let Out::Strip(strip) = out {
             strip.fader = Default::default();

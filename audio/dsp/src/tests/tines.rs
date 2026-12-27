@@ -4,11 +4,6 @@
 use super::*;
 use crate::tines::{KEYS, PLACES, Press, RANGE, Setup, Tines, Tremolo};
 
-/// From `from` to `to` seconds of `x` at [`RATE`].
-fn part(x: &[f32], from: f32, to: f32) -> &[f32] {
-    &x[(from * RATE) as usize..((to * RATE) as usize).min(x.len())]
-}
-
 /// A setup whose keys are all voiced and tuned alike, with no tremolo.
 const EVEN: Setup = Setup {
     age: 0.0,
@@ -155,9 +150,10 @@ fn an_aged_piano_is_out_of_tune_and_a_new_one_is_not() {
 #[test]
 fn every_knob_from_end_to_end_is_sound() {
     type Knob = (f32, f32, fn(&mut Setup, f32));
-    let ends: [Knob; 13] = [
+    let ends: [Knob; 14] = [
         (0.25, 4.0, |s, v| s.hammer = v),
         (PLACES.0, PLACES.1, |s, v| s.strike = v),
+        (0.0, 4.0, |s, v| s.chime = v),
         (0.2, 3.0, |s, v| s.close = v),
         (0.0, 3.0, |s, v| s.voicing = v),
         (0.05, 2.0, |s, v| s.ring = v),

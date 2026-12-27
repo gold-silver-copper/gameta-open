@@ -274,7 +274,6 @@ fn a_full_manual_driven_hard_stays_bounded_and_goes_out() {
     for k in 0..KEYS as u64 + 4 {
         assert!(o.play(RANGE.0 + 3.0 * k as f32, 1.0, k, false));
     }
-    assert_eq!(o.steals(), 4);
     let x = heard(&mut o, 2.0);
     assert_finite(&x);
     let peak = x.iter().fold(0.0f32, |m, x| m.max(x.abs()));
@@ -306,6 +305,40 @@ fn driven_it_is_about_as_loud() {
         assert!(
             (driven - own).abs() < 6.0,
             "{own}, then {half} and {full} dB"
+        );
+    }
+}
+
+/// Its stroke's length, its swirl's and its speaker's speeds and how far off it
+/// is heard, from end to end while it plays: sound, and about as loud.
+#[test]
+fn what_turns_and_rings_goes_from_end_to_end() {
+    type Knob = (f32, f32, fn(&mut Drawn, f32));
+    let ends: [Knob; 4] = [
+        (0.2, 4.0, |d, v| d.rings = v),
+        (0.25, 3.0, |d, v| d.swirls = v),
+        (0.4, 2.0, |d, v| d.turns = v),
+        (0.0, 1.0, |d, v| d.far = v),
+    ];
+    for (which, (from, to, turn)) in ends.into_iter().enumerate() {
+        let mut drawn = Drawn {
+            chorus: 1.0,
+            spin: 1.0,
+            ..Drawn::JAZZ
+        };
+        let mut o = organ(drawn);
+        assert!(o.play(60.0, 0.8, 1, false));
+        let mut x = Vec::new();
+        for way in 0..100 {
+            turn(&mut drawn, from + (to - from) * way as f32 / 99.0);
+            o.draw(drawn);
+            x.extend(heard(&mut o, 0.02));
+        }
+        assert_finite(&x);
+        let (early, late) = (span_level(&x, 0.3, 0.8), span_level(&x, 1.4, 1.9));
+        assert!(
+            (early - late).abs() < 9.0,
+            "{which}: {early} then {late} dB"
         );
     }
 }

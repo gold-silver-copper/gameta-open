@@ -28,13 +28,13 @@
 //! Fitted, not measured: the wood over 1 kHz, how much the bridge takes, how
 //! loud the action is.
 
-use crate::hz;
 use crate::modal::Modal;
 use crate::noise::White;
 use crate::ring::Ring;
 use crate::string::KsString;
 use crate::tines::along;
 use crate::tube::{own, pole};
+use crate::{held, hz};
 
 /// The keys: F1 to F6 (MIDI).
 pub const RANGE: (f32, f32) = (29.0, 89.0);
@@ -46,8 +46,8 @@ const CHOIRS: usize = 3;
 const PITCHES: [f32; CHOIRS] = [0.0, 0.0, 12.0];
 const PLACES: [f32; CHOIRS] = [0.13, 0.21, 0.15];
 const STAGGER: [f32; CHOIRS] = [0.0, 0.004, 0.007];
-/// The longest way (samples) from the quill to the near end and back.
-const COMB: usize = 1536;
+/// How many times nearer an end, or further in, the quills can be set.
+const MOVES: f32 = 2.2;
 /// Seconds a string rings, in the end and at first (measured, by the note).
 const RINGS: [(f32, f32); 6] = [
     (29.0, 22.0),
@@ -128,7 +128,6 @@ const SCRAPE: f32 = 0.05;
 const AIR: (f32, f32) = (55.0, 9_000.0);
 /// Seconds a string rings under its damper in the middle of the keys.
 const DAMPED: f32 = 0.09;
-const HUSHED: f32 = 0.01;
 /// Seconds a staccato key is held.
 const SHORT: f32 = 0.05;
 /// Under this a key is over.
@@ -169,6 +168,8 @@ pub struct Pluck {
     pub touch: f32,
     /// -1 just tuned, 0 as it stands, 1 long out of tune.
     pub age: f32,
+    /// Where the strings are plucked: -1 nearer their ends, 1 further in.
+    pub place: f32,
 }
 
 impl Pluck {
@@ -182,23 +183,22 @@ impl Pluck {
         quill: 1.0,
         touch: 0.15,
         age: 0.0,
+        place: 0.0,
     };
 
     fn held(self) -> Pluck {
-        let to = |x: f32, lo: f32, hi: f32, or: f32| {
-            if x.is_finite() { x.clamp(lo, hi) } else { or }
-        };
         let d = Pluck::PLAIN;
         Pluck {
             stops: Stops {
-                eight: to(self.stops.eight, 0.0, 1.0, d.stops.eight),
-                second: to(self.stops.second, 0.0, 1.0, d.stops.second),
-                four: to(self.stops.four, 0.0, 1.0, d.stops.four),
-                buff: to(self.stops.buff, 0.0, 1.0, d.stops.buff),
+                eight: held(self.stops.eight, 0.0, 1.0, d.stops.eight),
+                second: held(self.stops.second, 0.0, 1.0, d.stops.second),
+                four: held(self.stops.four, 0.0, 1.0, d.stops.four),
+                buff: held(self.stops.buff, 0.0, 1.0, d.stops.buff),
             },
-            quill: to(self.quill, 0.25, 4.0, d.quill),
-            touch: to(self.touch, 0.0, 1.0, d.touch),
-            age: to(self.age, -1.0, 1.0, d.age),
+            quill: held(self.quill, 0.25, 4.0, d.quill),
+            touch: held(self.touch, 0.0, 1.0, d.touch),
+            age: held(self.age, -1.0, 1.0, d.age),
+            place: held(self.place, -1.0, 1.0, d.place),
         }
     }
 }
@@ -210,6 +210,8 @@ pub struct Stand {
     pub ring: f32,
     pub release: f32,
     pub knock: f32,
+    /// How loud its case rings, times its own (0 to 4).
+    pub wood: f32,
 }
 
 impl Stand {
@@ -217,38 +219,43 @@ impl Stand {
         ring: 1.0,
         release: 1.0,
         knock: 1.0,
+        wood: 1.0,
     };
 
     fn held(self) -> Stand {
-        let to = |x: f32, lo: f32, hi: f32| if x.is_finite() { x.clamp(lo, hi) } else { 1.0 };
         Stand {
-            ring: to(self.ring, 0.05, 2.0),
-            release: to(self.release, 0.25, 32.0),
-            knock: to(self.knock, 0.0, 4.0),
+            ring: held(self.ring, 0.05, 2.0, 1.0),
+            release: held(self.release, 0.25, 32.0, 1.0),
+            knock: held(self.knock, 0.0, 4.0, 1.0),
+            wood: held(self.wood, 0.0, 4.0, 1.0),
         }
     }
 }
 
-/// One string, its quill, and the way from the quill to its near end.
-#[derive(Clone, Debug)]
-struct Wire {
-    string: KsString,
-    freq: f32,
-    open: f32,
-    /// The root of what the bridge takes of it a pass.
-    gives: f32,
-    /// How hard its quill pulls (0: its register is in), and samples: until
-    /// it begins, since it began, the loading, the slip.
-    pull: f32,
-    wait: u32,
-    age: u32,
-    loads: u32,
-    slips: f32,
-    on: bool,
-    gap: usize,
-    comb: Ring<f32>,
-    came: f32,
-    pushed: u32,
+crate::restored! {
+    /// One string, its quill, and the way from the quill to its near end.
+    #[derive(Clone, Debug)]
+    struct Wire {
+        string: KsString,
+        freq: f32,
+        open: f32,
+        /// The root of what the bridge takes of it a pass.
+        gives: f32,
+        /// How hard its quill pulls (0: its register is in), and samples: until
+        /// it begins, since it began, the loading, the slip.
+        pull: f32,
+        wait: u32,
+        age: u32,
+        loads: u32,
+        slips: f32,
+        on: bool,
+        /// Samples from its quill to the near end and back: as made, and now.
+        own_gap: f32,
+        gap: usize,
+        comb: Ring<f32>,
+        came: f32,
+        pushed: u32,
+    }
 }
 
 impl Wire {
@@ -275,8 +282,9 @@ impl Wire {
             loads: 1,
             slips: 1.0,
             on: false,
-            gap: ((place * rate / freq).round() as usize).clamp(1, COMB - 1),
-            comb: Ring::new(((place * rate / freq) as usize + 8).min(COMB)),
+            own_gap: place * rate / freq,
+            gap: 1,
+            comb: Ring::new((MOVES * place * rate / freq) as usize + 8),
             came: 0.0,
             pushed: 0,
         }
@@ -311,49 +319,48 @@ impl Wire {
     }
 }
 
-#[derive(Clone, Debug)]
-struct Key {
-    wires: [Wire; CHOIRS],
-    note: f32,
-    owner: Option<u64>,
-    down: bool,
-    when: u64,
-    /// Samples a staccato key is yet held.
-    short: Option<u32>,
-    live: bool,
-    buff: f32,
-    /// Its note's own bend (semitones), level and tilt.
-    bend: f32,
-    gain: f32,
-    tilt: f32,
-    drift: f32,
+crate::restored! {
+    #[derive(Clone, Debug)]
+    struct Key {
+        wires: [Wire; CHOIRS],
+        note: f32,
+        owner: Option<u64>,
+        down: bool,
+        /// Samples a staccato key is yet held.
+        short: Option<u32>,
+        live: bool,
+        buff: f32,
+        /// Its note's own bend (semitones), level and tilt.
+        bend: f32,
+        gain: f32,
+        tilt: f32,
+        drift: f32,
+    }
 }
 
-/// A harpsichord. Mono (one board); allocates only in [`Harpsichord::new`].
-#[derive(Clone, Debug)]
-pub struct Harpsichord {
-    rate: f32,
-    low: f32,
-    keys: Vec<Key>,
-    /// How many keys it is played with at once, and who was taken from.
-    hands: usize,
-    pressed: u64,
-    steals: usize,
-    stand: Stand,
-    wood: Modal<28>,
-    noise: White,
-    /// The action's noise: how loud now, and as it swells.
-    action: (f32, f32),
-    fades: (f32, f32),
-    falls: f32,
-    act: f32,
-    crisp: f32,
-    eased: f32,
-    eases: f32,
-    top: (f32, f32),
-    air: (f32, f32),
-    poles: (f32, f32, f32),
-    silent: bool,
+crate::restored! {
+    /// A harpsichord. Mono (one board); allocates only in [`Harpsichord::new`].
+    #[derive(Clone, Debug)]
+    pub struct Harpsichord {
+        rate: f32,
+        low: f32,
+        keys: Vec<Key>,
+        stand: Stand,
+        wood: Modal<28>,
+        noise: White,
+        /// The action's noise: how loud now, and as it swells.
+        action: (f32, f32),
+        fades: (f32, f32),
+        falls: f32,
+        act: f32,
+        crisp: f32,
+        eased: f32,
+        eases: f32,
+        top: (f32, f32),
+        air: (f32, f32),
+        poles: (f32, f32, f32),
+        silent: bool,
+    }
 }
 
 impl Harpsichord {
@@ -361,26 +368,12 @@ impl Harpsichord {
         Harpsichord::spanning(rate, seed, RANGE)
     }
 
-    /// It, held with `hands` keys at once at most.
-    pub fn handed(self, hands: usize) -> Harpsichord {
-        Harpsichord {
-            hands: hands.clamp(1, KEYS),
-            ..self
-        }
-    }
-
     /// One with only the keys from the one note to the other (MIDI).
     pub fn spanning(rate: f32, seed: u32, (from, to): (f32, f32)) -> Harpsichord {
         let rate = crate::tube::rate(rate);
-        let held = |x: f32| {
-            if x.is_finite() {
-                x.clamp(RANGE.0, RANGE.1).round()
-            } else {
-                RANGE.0
-            }
-        };
-        let low = held(from);
-        let keys = (0..(held(to) - low).max(0.0) as usize + 1)
+        let within = |x| held(x, RANGE.0, RANGE.1, RANGE.0).round();
+        let low = within(from);
+        let keys = (0..(within(to) - low).max(0.0) as usize + 1)
             .map(|k| {
                 let note = low + k as f32;
                 Key {
@@ -388,7 +381,6 @@ impl Harpsichord {
                     note,
                     owner: None,
                     down: false,
-                    when: 0,
                     short: None,
                     live: false,
                     buff: 0.0,
@@ -403,9 +395,6 @@ impl Harpsichord {
             rate,
             low,
             keys,
-            hands: KEYS,
-            pressed: 0,
-            steals: 0,
             stand: Stand::PLAIN,
             wood: Modal::new(rate, WOOD),
             noise: White::new(seed ^ 0x7A11),
@@ -459,13 +448,9 @@ impl Harpsichord {
             return false;
         }
         let at = at as usize;
-        self.frees(at);
-        self.pressed += 1;
-        let when = self.pressed;
         let Some(key) = self.keys.get_mut(at) else {
             return false;
         };
-        key.when = when;
         (key.owner, key.down, key.live) = (owner, true, true);
         key.short = short.then_some((SHORT * rate) as u32);
         (key.bend, key.gain, key.tilt) = (0.0, 1.0, 0.0);
@@ -491,6 +476,7 @@ impl Harpsichord {
             if wire.on {
                 wire.wait = (STAGGER.get(c).copied().unwrap_or(0.0) * rate) as u32;
                 wire.age = 0;
+                wire.gap = (wire.own_gap * MOVES.powf(how.place)).round().max(1.0) as usize;
                 wire.loads = (LOADS * rate).max(1.0) as u32;
                 wire.slips = (SLIPS / (how.quill * how.quill) * rate).max(1.0);
                 wire.pushed =
@@ -504,26 +490,6 @@ impl Harpsichord {
             .max(ACTION.0 * (0.6 + 0.4 * vel) * self.stand.knock);
         self.silent = false;
         true
-    }
-
-    /// The oldest key comes up where as many are down as there are hands for,
-    /// if the key about to be played is not one of them.
-    fn frees(&mut self, at: usize) {
-        let down = self.keys.iter().filter(|k| k.down).count();
-        if down < self.hands || self.keys.get(at).is_none_or(|k| k.down) {
-            return;
-        }
-        let of = self.stand;
-        let held = self.keys.iter_mut().filter(|k| k.down);
-        if let Some(key) = held.min_by_key(|k| k.when) {
-            key.up(&of);
-            self.steals += 1;
-        }
-    }
-
-    /// Keys taken from under a hand since the last call.
-    pub fn steals(&mut self) -> usize {
-        std::mem::take(&mut self.steals)
     }
 
     /// The key `owner` holds comes up. True if there is one.
@@ -551,19 +517,6 @@ impl Harpsichord {
         for key in self.keys.iter_mut().filter(|k| k.owner == Some(owner)) {
             key.shade(how);
         }
-    }
-
-    /// Every string stopped at once, with no jack heard.
-    pub fn choke(&mut self) {
-        (self.action, self.falls) = ((0.0, 0.0), 0.0);
-        for key in self.keys.iter_mut().filter(|k| k.live) {
-            (key.owner, key.down, key.short) = (None, false, None);
-            for wire in &mut key.wires {
-                wire.on = false;
-                wire.string.damp(HUSHED);
-            }
-        }
-        self.wood.damp(0.05);
     }
 
     pub fn quiet(&self) -> bool {
@@ -625,7 +578,7 @@ impl Harpsichord {
         self.act += self.poles.2 * (white * (self.action.1 + self.falls) - self.act);
         let wood = self
             .wood
-            .run(BODY * out + KNOCK * knock * self.stand.knock + self.act);
+            .run(self.stand.wood * (BODY * out + KNOCK * knock * self.stand.knock) + self.act);
         any |= self.wood.level() > 1e-5;
         // The board's own reach: neither the lowest nor the highest.
         let y = out + wood;
@@ -638,21 +591,6 @@ impl Harpsichord {
         let y = self.top.0 - self.air.0;
         self.air.1 += self.poles.0 * (y - self.air.1);
         let y = GAIN * (y - self.air.1);
-        if !y.is_finite() {
-            self.choke();
-            for key in &mut self.keys {
-                key.live = false;
-                for wire in &mut key.wires {
-                    wire.string.silence();
-                    wire.comb.clear();
-                }
-            }
-            self.wood.silence();
-            (self.top, self.air) = ((0.0, 0.0), (0.0, 0.0));
-            (self.act, self.crisp, self.eased) = (0.0, 0.0, 0.0);
-            self.silent = true;
-            return 0.0;
-        }
         self.silent = !any;
         y
     }
@@ -676,21 +614,9 @@ impl Key {
     }
 
     fn shade(&mut self, (bend, gain, tilt): (f32, f32, f32)) {
-        self.gain = if gain.is_finite() {
-            gain.clamp(0.0, 16.0)
-        } else {
-            1.0
-        };
-        let bend = if bend.is_finite() {
-            bend.clamp(-12.0, 12.0)
-        } else {
-            0.0
-        };
-        let tilt = if tilt.is_finite() {
-            tilt.clamp(-1.0, 1.0)
-        } else {
-            0.0
-        };
+        self.gain = held(gain, 0.0, 16.0, 1.0);
+        let bend = held(bend, -12.0, 12.0, 0.0);
+        let tilt = held(tilt, -1.0, 1.0, 0.0);
         if bend.to_bits() != self.bend.to_bits() {
             self.bend = bend;
             for wire in &mut self.wires {
@@ -708,56 +634,4 @@ impl Key {
     }
 }
 
-crate::restore_fields!(Harpsichord {
-    rate,
-    low,
-    keys,
-    hands,
-    pressed,
-    steals,
-    stand,
-    wood,
-    noise,
-    action,
-    fades,
-    falls,
-    act,
-    crisp,
-    eased,
-    eases,
-    top,
-    air,
-    poles,
-    silent
-});
-crate::restore_fields!(Key {
-    wires,
-    note,
-    owner,
-    down,
-    when,
-    short,
-    live,
-    buff,
-    bend,
-    gain,
-    tilt,
-    drift
-});
-crate::restore_fields!(Wire {
-    string,
-    freq,
-    open,
-    gives,
-    pull,
-    wait,
-    age,
-    loads,
-    slips,
-    on,
-    gap,
-    comb,
-    came,
-    pushed
-});
 crate::restore_copy!(Stand);

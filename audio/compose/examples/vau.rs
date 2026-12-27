@@ -3,13 +3,10 @@
 //! ```text
 //! cargo run --release -p compose --example vau -- SONG.vau OUT.wav
 //! cargo run --release -p compose --example vau -- --render GENRE N.. [GENRE N..].. ; GENRE-N.wav each
-//! cargo run --release -p compose --example vau -- --render-old GENRE N.. ; the writer before vau's
 //! cargo run --release -p compose --example vau -- --page SONG.vau    ; laid out
 //! cargo run --release -p compose --example vau -- --facts SONG.vau   ; what happens in it
 //! cargo run --release -p compose --example vau -- --notes SONG.vau.. ; every note: who, bar, bars, pitch
 //! cargo run --release -p compose --example vau -- --judge GENRE 1 20 ; what is claimed of it
-//! cargo run --release -p compose --example vau -- --same GENRE 1 60 ; how much of one the last 20 told
-//! cargo run --release -p compose --example vau -- --idle GENRE 1 5   ; what does nothing in it
 //! cargo run --release -p compose --example vau -- --who              ; the instruments
 //! cargo run --release -p compose --example vau -- --turns [cello..]  ; what is turned on them
 //! ```
@@ -110,59 +107,6 @@ fn run(args: &[String]) -> Result<(), String> {
                 println!("  {held:>3} of {of}  {said}  {broken:?}");
             }
         }
-        [same, genre, from, to] if same == "--same" => {
-            let whole = |s: &String| s.parse::<u64>().map_err(|e| format!("{s}: {e}"));
-            let mut before: Vec<String> = Vec::new();
-            let mut lines: std::collections::BTreeMap<String, usize> = Default::default();
-            let mut each = Vec::new();
-            for n in whole(from)?..=whole(to)? {
-                let page = vau::page(genre, n)?;
-                let last = before.get(before.len().saturating_sub(20)..);
-                if before.len() >= 20 {
-                    each.push(vau::weigh::known(&page, last.unwrap_or_default()));
-                }
-                let facts = vau::facts::facts("page", &page, vau::shelf)?;
-                let own: std::collections::BTreeSet<String> = (facts.sections.into_iter())
-                    .flat_map(|s| s.lines)
-                    .map(|l| l.said)
-                    .collect();
-                for l in own {
-                    *lines.entry(l).or_default() += 1;
-                }
-                before.push(page);
-            }
-            let mean = each.iter().sum::<f64>() / each.len().max(1) as f64;
-            let most = each.iter().copied().fold(0.0, f64::max);
-            println!("{genre}: {mean:.2} known from the last 20, at most {most:.2}");
-            let mut lines: Vec<_> = lines.into_iter().collect();
-            lines.sort_by_key(|l| std::cmp::Reverse(l.1));
-            for (said, n) in lines.iter().take(8) {
-                println!("  in {n:>3} of {}  {said}", before.len());
-            }
-        }
-        [idle, genre, from, to] if idle == "--idle" => {
-            let whole = |s: &String| s.parse::<u64>().map_err(|e| format!("{s}: {e}"));
-            // (By operator: how often, how often nothing is other without it,
-            // how often only the touch, and one that does nothing.)
-            let mut all: std::collections::BTreeMap<String, (u32, u32, u32, String)> =
-                Default::default();
-            for n in whole(from)?..=whole(to)? {
-                for w in vau::weigh::worth(&vau::page(genre, n)?, vau::shelf)? {
-                    let a = all.entry(w.head).or_default();
-                    a.0 += 1;
-                    if w.touch == 0.0 {
-                        a.1 += 1;
-                        a.3 = format!("{n}: {}", w.said);
-                    } else if w.notes == 0.0 {
-                        a.2 += 1;
-                    }
-                }
-            }
-            println!("{genre}: said, nothing without it, only the touch");
-            for (head, (said, nothing, touch, one)) in all {
-                println!("  {head:<12} {said:>4} {nothing:>4} {touch:>4}  {one}");
-            }
-        }
         [write, genre, number, out] if write == "--write" => {
             let number = number.parse().map_err(|e| format!("{number}: {e}"))?;
             let piece = vau::piece(genre, number)?;
@@ -193,11 +137,7 @@ fn run(args: &[String]) -> Result<(), String> {
                 println!("{:<8}{}", p.name, each.join(""));
             }
         }
-        [render, genre, numbers @ ..]
-            if (render == "--render" || render == "--render-old") && !numbers.is_empty() =>
-        {
-            // (`--render-old`: the same songs by the writer before vau.)
-            let old = render == "--render-old";
+        [render, genre, numbers @ ..] if render == "--render" && !numbers.is_empty() => {
             let (mut refused, mut genre) = (0, genre);
             for number in numbers {
                 // (A word that is no number is the next genre.)
@@ -205,11 +145,11 @@ fn run(args: &[String]) -> Result<(), String> {
                     genre = number;
                     continue;
                 };
-                let made = made(old, genre, n);
-                let side = if old { "a-" } else { "" };
-                let out = format!("{side}{}-{number}.wav", genre.replace(' ', "-"));
+                // (A genre may be written `-` for a space.)
+                let made = vau::piece(&genre.replace('-', " "), n);
+                let out = format!("{}-{number}.wav", genre.replace(' ', "-"));
                 println!("{out}");
-                if let Err(e) = made.and_then(|score| sounded(&score, &[], &out)) {
+                if let Err(e) = made.and_then(|p| sounded(&p.score, &[], &out)) {
                     refused += 1;
                     println!("  refused: {e}");
                 }
@@ -222,20 +162,9 @@ fn run(args: &[String]) -> Result<(), String> {
             let (score, said) = vau::score(file, &read(file)?, shelf(file))?;
             sounded(&score, &said, out)?;
         }
-        _ => return Err("vau SONG.vau OUT.wav | --render GENRE N.. [GENRE N..].. | --render-old GENRE N.. | --mix SONG.vau | --write GENRE N OUT.vau | --page SONG.vau | --facts SONG.vau | --notes SONG.vau.. | --judge GENRE FROM TO | --same GENRE FROM TO | --idle GENRE FROM TO | --who".into()),
+        _ => return Err("vau SONG.vau OUT.wav | --render GENRE N.. [GENRE N..].. | --mix SONG.vau | --write GENRE N OUT.vau | --page SONG.vau | --facts SONG.vau | --notes SONG.vau.. | --judge GENRE FROM TO | --who".into()),
     }
     Ok(())
-}
-
-/// Song `n` of a genre (written `-` for a space), by vau or (`old`) by the
-/// writer before it.
-fn made(old: bool, genre: &str, n: u64) -> Result<compose::pattern::score::Score, String> {
-    if old {
-        let g = compose::pattern::Genre::named(genre).ok_or_else(|| format!("no genre {genre}"))?;
-        compose::pattern::write(g, n).map_err(|e| e.0)
-    } else {
-        vau::piece(&genre.replace('-', " "), n).map(|p| p.score)
-    }
 }
 
 /// A song rendered to `out`, with what it measures and what its players

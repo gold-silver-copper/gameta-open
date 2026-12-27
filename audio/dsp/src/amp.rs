@@ -430,18 +430,26 @@ impl Part for Amp {
 /// of it, 0 none, less a dip) and a dip where its rings cancel, and above 5
 /// kHz it beams, steeply down (4.5 kHz for a mic at the cone's edge, `MIC` 0,
 /// to 6.5 kHz on its centre, 1). One short reflection off the floor gives the
-/// ripple a miked cab has. Linear: it runs at the rate itself.
+/// ripple a miked cab has. `SIZE` is which box it is: -1 a big old one, low
+/// and hollow, its cone breaking up early; 1 a small hard one, its middle
+/// forward. `FAR` is how near the mic is: 1 on the cloth, no floor in it, -1
+/// a step back. Linear: it runs at the rate itself.
 #[derive(Clone, Debug)]
 pub struct Cab {
     filters: [Biquad; 6],
+    rate: f32,
     reflect: Ring<f32>,
     reflect_at: f32,
+    /// How much of it the floor gives back.
+    floor: f32,
 }
 
 crate::params!(Cab {
     MIC: Ratio = Block(0.0, 1.0, 0.5),
     CONE: Ratio = Block(-1.0, 1.0, 1.0),
     LOW: Hz = Block(30.0, 200.0, 90.0),
+    SIZE: Ratio = Block(-1.0, 1.0, 0.0),
+    FAR: Ratio = Block(-1.0, 1.0, 0.0),
 });
 
 impl Cab {
@@ -457,7 +465,9 @@ impl Cab {
                 Biquad::new(Mode::Lowpass, rate),
             ],
             reflect: Ring::new((rate * 0.002) as usize + 8),
-            reflect_at: rate * 0.000_45,
+            rate,
+            reflect_at: 0.0,
+            floor: 0.0,
         };
         let d = Cab::TABLE.defaults();
         cab.set(&d);
@@ -470,12 +480,14 @@ impl Part for Cab {
     const PARAMS: Table = Cab::TABLE;
 
     fn set(&mut self, p: &[f32]) {
-        if let [mic, cone, low, ..] = *p {
-            let top = 4500.0 * 1.445f32.powf(mic);
+        if let [mic, cone, low, size, far, ..] = *p {
+            let top = 4500.0 * 1.445f32.powf(mic) * 1.1f32.powf(size);
+            self.reflect_at = self.rate * 0.000_45 * 2f32.powf(-far);
+            self.floor = 0.15 * (1.0 - far);
             let targets = [
-                [low, 1.0, 0.0],
-                [500.0, 0.9, -2.5],
-                [2400.0, 1.2, (2.0 + 3.0 * mic) * cone],
+                [low * 1.45f32.powf(size), 1.0, 0.0],
+                [500.0 * 2f32.powf(0.7 * size), 0.9, -2.5 + 4.5 * size],
+                [2400.0 * 2f32.powf(0.4 * size), 1.2, (2.0 + 3.0 * mic) * cone - 2.0 * size],
                 [0.85 * top, 3.0, -4.0],
                 [top, 0.6, 0.0],
                 [1.2 * top, 0.9, 0.0],
@@ -489,7 +501,7 @@ impl Part for Cab {
     fn run(&mut self, x: f32) -> f32 {
         self.reflect.push(if x.abs() < TINY { 0.0 } else { x });
         // (After this frame is written, what was written `t` frames ago is `t` back.)
-        let mut y = x + 0.15 * self.reflect.read(self.reflect_at);
+        let mut y = x + self.floor * self.reflect.read(self.reflect_at);
         for f in &mut self.filters {
             y = f.run(y);
         }

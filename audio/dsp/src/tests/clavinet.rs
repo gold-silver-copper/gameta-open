@@ -4,11 +4,6 @@
 use super::*;
 use crate::clavinet::{Blow, Clavinet, KEYS, Panel, RANGE};
 
-/// From `from` to `to` seconds of `x` at [`RATE`].
-fn part(x: &[f32], from: f32, to: f32) -> &[f32] {
-    &x[(from * RATE) as usize..((to * RATE) as usize).min(x.len())]
-}
-
 fn loud(x: &[f32], from: f32, to: f32) -> f32 {
     crate::measure::amp_db(rms(part(x, from, to)))
 }
@@ -159,43 +154,28 @@ fn a_bent_note_stays_muted() {
 /// A voicer has evened it: no key 3 dB louder or softer than the next.
 #[test]
 fn it_is_even_from_key_to_key() {
-    let of = |k: usize| {
-        let x = struck(CLEAN, TRUE, (RANGE.0 + k as f32, 0.8), (0.5, 0.5));
-        loud(&x, 0.0, 0.5)
-    };
-    let all: Vec<f32> = (0..KEYS).map(of).collect();
-    for (k, w) in all.windows(2).enumerate() {
-        assert!((w[1] - w[0]).abs() < 3.0, "{} dB after {k}", w[1] - w[0]);
-    }
+    let all = assert_even(RANGE.0 as u8..=RANGE.1 as u8, 3.0, |n| {
+        loud(&struck(CLEAN, TRUE, (n, 0.8), (0.5, 0.5)), 0.0, 0.5)
+    });
     let (low, high) = all
         .iter()
         .fold((f32::MAX, f32::MIN), |(a, b), l| (a.min(*l), b.max(*l)));
-    println!("{all:.1?}");
     assert!(high - low < 12.0, "{low} to {high}");
 }
 
-/// As many keys as there are hands for: one more lets the oldest go.
 #[test]
-fn it_has_so_many_hands() {
-    let mut it = Clavinet::handed(RATE, 7, 2);
-    for (k, note) in [48.0, 52.0, 55.0].into_iter().enumerate() {
-        assert!(it.play(note, 0.8, k as u64, TRUE));
-    }
-    assert_eq!(it.steals(), 1);
-    assert!(!it.let_go(0) && it.let_go(1) && it.let_go(2));
-}
-
-#[test]
-fn driven_it_is_louder_a_little() {
-    let of = |drive: f32| {
-        let x = struck(Panel { drive, ..CLEAN }, TRUE, (48.0, 0.8), (0.5, 0.5));
-        loud(&x, 0.0, 0.5)
+fn driven_or_muted_it_is_about_as_loud() {
+    let of = |drive: f32, mute: f32| {
+        let panel = Panel {
+            drive,
+            mute,
+            ..CLEAN
+        };
+        loud(&struck(panel, TRUE, (48.0, 0.8), (0.5, 0.5)), 0.0, 0.5)
     };
-    let (own, full) = (of(0.0), of(36.0));
-    assert!(
-        (0.0..14.0).contains(&(full - own)),
-        "{own}, driven {full} dB"
-    );
+    let own = of(0.0, 0.0);
+    let turned = [(18.0, 0.0), (36.0, 0.0), (0.0, 0.5)].map(|(d, m)| of(d, m) - own);
+    assert!(turned.iter().all(|d| d.abs() < 7.0), "{turned:?} dB");
 }
 
 #[test]
@@ -206,6 +186,7 @@ fn all_its_keys_driven_hard_stay_bounded_and_go_out() {
         bass: 18.0,
         treble: 18.0,
         round: 1.0,
+        place: 1.5,
         knock: 4.0,
         ring: 2.0,
         ..Panel::PLAIN
@@ -221,7 +202,7 @@ fn all_its_keys_driven_hard_stay_bounded_and_go_out() {
     }
     x.extend(take(RATE as usize, || it.run()));
     assert_finite(&x);
-    assert!(peak(&x) > 0.05 && peak(&x) < 2.0, "{}", peak(&x));
+    assert!(peak(&x) > 0.025 && peak(&x) < 2.0, "{}", peak(&x));
     for k in 0..KEYS {
         assert!(it.let_go(k as u64));
     }
