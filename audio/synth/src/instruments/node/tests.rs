@@ -1852,8 +1852,9 @@ fn a_note_at_the_same_pitch_is_a_note_of_its_own() {
 /// is its own.)
 #[test]
 fn a_downstroke_strums_low_to_high_whatever_the_order_written() {
+    // (No amp: it would mix the strings' bands.)
     let mut slow = guitar::GUITAR;
-    slow.patch.strum = 0.02;
+    (slow.patch.strum, slow.patch.voicing) = (0.02, None);
     // (The lowest an octave under every other: its band is its own too.)
     let middle = [
         42.0, 43.0, 44.0, 45.0, 46.0, 47.0, 49.0, 51.0, 52.0, 54.0, 55.0, 57.0, 58.0, 59.0, 61.0,
