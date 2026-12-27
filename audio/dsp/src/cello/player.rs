@@ -57,6 +57,10 @@ pub struct Ask {
     pub string: Option<u8>,
 }
 
+/// Bench only: what players were given (whose thread, who, seed, size).
+#[allow(clippy::type_complexity)]
+pub static HEARD: std::sync::Mutex<Vec<(String, String, u32, &'static Size, Vec<Ask>)>> = std::sync::Mutex::new(Vec::new());
+
 impl Ask {
     pub const fn new(at: f64, len: f64, pitch: f32) -> Ask {
         Ask {
@@ -703,7 +707,8 @@ impl Cellist {
             // is to press.)
             let hair = how.hair - 2.0 * how.ends;
             let leaned = (1..n).any(|k| anew(i + k).is_some());
-            let bows = if n == 1 || leaned { (spend / hair).ceil().clamp(1.0, 64.0) as usize } else { 1 };
+            SPENT.with(|x| x.borrow_mut().push(spend / hair));
+            let bows = if n == 1 || leaned || MANY.with(std::cell::Cell::get) { (spend / hair).ceil().clamp(1.0, 64.0) as usize } else { 1 };
             let long = stroke.last().map_or(ask.len, |a| a.at + a.len - ask.at);
             let each = long / bows as f64;
             let spend = spend / bows as f32;
@@ -1289,4 +1294,9 @@ impl crate::Restore for Cellist {
         self.bow = made.bow;
         self.frame = made.frame;
     }
+}
+
+thread_local! {
+    pub static MANY: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    pub static SPENT: std::cell::RefCell<Vec<f32>> = const { std::cell::RefCell::new(Vec::new()) };
 }
