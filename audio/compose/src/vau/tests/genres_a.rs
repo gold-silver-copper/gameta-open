@@ -1756,7 +1756,8 @@ fn every_voice_of_a_fugue_has_every_note_it_is_given() {
 }
 
 /// Of a solo's last note, where it is two beats long or more: how many notes are
-/// under it, and who is in its way: on it, over it, or a half step from it.
+/// under it, and who is in its way: on it, over it, or a half step from it. (A
+/// keyboard may strike the same note, but not four times a bar.)
 fn under_the_held(page: &str, song: &play::Song) -> (usize, Vec<String>) {
     let lines = parts(song);
     let solo = line_of(lines.get("solo").map_or(&[][..], Vec::as_slice));
@@ -1776,7 +1777,12 @@ fn under_the_held(page: &str, song: &play::Song) -> (usize, Vec<String>) {
             for n in line.iter().filter(sounds) {
                 all += 1;
                 let apart = (n.2 - held.2).round().rem_euclid(12.0);
-                if n.2 >= held.2 || apart == 1.0 || apart == 11.0 {
+                let again = |x: &&(Q, Q, f32)| {
+                    let at = x.0.to_f64();
+                    x.2 == n.2 && end - song.meter.to_f64() < at && at < end
+                };
+                let few = who == "keys" && line.iter().filter(again).count() < 4;
+                if n.2 > held.2 || n.2 == held.2 && !few || apart == 1.0 || apart == 11.0 {
                     let bar = n.0.to_f64() + 1.0;
                     wrong.push(format!("{who} {} by {} at {bar:.2}", n.2, held.2));
                 }
@@ -1802,34 +1808,38 @@ fn nobody_is_in_the_way_of_a_held_note() {
     assert!(all > 400, "only {all} notes under a held one");
     assert!(wrong.is_empty(), "{} of {all}: {wrong:#?}", wrong.len());
     // Under a held D: from a C sharp, a tune that is over it, and chords up to it.
-    let heard = |line: &str| {
+    let heard = |who: &str, line: &str| {
         let page = format!(
             "(use \"baroque-concerto\")
 (phrase flight (seq (tune (1 4)) (tune (3 1) (2 1) (1 2))))
-(song t (bpm 90) (key d harmonic) (players (solo oboe) (other viola (hands block)))
-(section 2 quiet 0.4 (solo (free flight)) (other {line})))"
+(song t (bpm 90) (key d harmonic) (players (solo oboe) ({who} viola (hands block)))
+(section 2 quiet 0.4 (solo (free flight)) ({who} {line})))"
         );
         let song = song("page", &page, books::shelf).unwrap_or_else(|e| panic!("{e}"));
         let found = under_the_held(&page, &song);
-        let pitches: Vec<f32> = parts(&song)["other"].iter().map(|n| n.2).collect();
+        let pitches: Vec<f32> = parts(&song)[who].iter().map(|n| n.2).collect();
         (found, pitches)
     };
     let tune = |notes: &str| format!("(tune (- 6) {notes})");
     let rubs = tune("(-2 1/2) (0 1/2) (-4 1)");
     let over = tune("(3 1/2) (5 1/2) (1 1)");
     for (line, faults, down) in [(&rubs, 1, [0.0, 1.0 - 12.0, 0.0]), (&over, 3, [-12.0; 3])] {
-        let ((all, wrong), was) = heard(&format!("(free {line})"));
+        let ((all, wrong), was) = heard("violas", &format!("(free {line})"));
         assert_eq!((all, wrong.len()), (3, faults), "{line}: {wrong:?} {was:?}");
-        let ((all, wrong), now) = heard(&format!("(stays-under flight harmonic {line})"));
+        let ((all, wrong), now) = heard("violas", &format!("(stays-under flight harmonic {line})"));
         assert_eq!((all, wrong.len()), (3, 0), "{line}: {wrong:?}");
         let moved: Vec<f32> = now.iter().zip(&was).map(|(a, b)| a - b).collect();
         assert_eq!(moved, down, "{line}");
     }
     let chords = "(low (chords (4 2)))";
-    let ((_, wrong), _) = heard(chords);
-    assert!(!wrong.is_empty());
-    let ((all, wrong), _) = heard(&format!("(drops-under flight harmonic 4 {chords})"));
-    assert!(all > 0 && wrong.is_empty(), "{wrong:?}");
+    // His own note under him: from others, and from keys twice a bar, and eight times.
+    let struck = |who: &str, strokes: &str| {
+        let ((all, wrong), _) = heard(who, &format!("(pulse \"{strokes}\" {chords})"));
+        all > 0 && wrong.is_empty()
+    };
+    assert!(!struck("violas", "x-------x-------"));
+    assert!(struck("keys", "x-------x-------"));
+    assert!(!struck("keys", "x-x-x-x-x-x-x-x-"));
 }
 
 /// The marks and a page of each kind, for whoever is writing them.

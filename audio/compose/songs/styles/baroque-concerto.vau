@@ -184,16 +184,15 @@
 ; ---- Who comes in under it ----
 ; Where the soloist's last bar comes to rest on a long note, the violas have the
 ; first two beats of what the band says next under it, on the chord that is there
-; still: softly, and once. Everyone else keeps under it too.
+; still: softly, and once. (The keys may strike his note: plucked, it takes nothing
+; from one that is blown or bowed.)
 (op creeping-in ('last-bars 'steps-by 'what 'rules 'its-mode m) here
   (let shifts (ct-first-of steps-by here))
   (let bars-before (+ 1 (count shifts)))
   (let by (eval (nth shifts (count shifts)) here))
   (if (ct-rests-long (ct-first-of last-bars here))
-    (ct-two-lines m '(m (keys (seq (take ,bars-before continuo) (drops-under flight ,its-mode ,(fg-deg (+ by 1)) (skip ,bars-before continuo))))
-      (violas (with (loud -4) (stays-under flight ,its-mode ,(ct-creeping bars-before by (fg-done (nth (source rules here) 2) (nth (eval '(past ,what) here) 1) here) here))))))
-    (override (left-by violas m) (each k 1 '(keys continuo)))))
-(op ct-two-lines (m both) here (override m (each k 2 (nth both k))))
+    (override m (each k 1 '(violas (with (loud -4) (stays-under flight ,its-mode ,(ct-creeping bars-before by (fg-done (nth (source rules here) 2) (nth (eval '(past ,what) here) 1) here) here))))))
+    (left-by violas m)))
 ; Whether a bar ends on a note of two beats or more.
 (op ct-rests-long (run) here (if (< (eval (nth (nth run (count run)) 1) here) 2) 0 1))
 (op ct-creeping (bars-before by coming there) here
@@ -221,13 +220,6 @@
   (if (< (+ 60 (the key there) (fg-half-steps d its-mode)) 48)
     (if (< (+ d 7) held) '(,(+ d 7) ,@n) '(- ,(eval (nth n 1) here)))
     '(,d ,@n)))
-; Chords on degree `on-it`, as low as their highest note is under that one.
-(op drops-under ('flown 'its-mode on-it 'line-of) here
-  (let held (fg-half-steps (ct-last (ct-flown (source flown here))) its-mode))
-  (let down (/ (- (fg-half-steps (+ on-it 4) its-mode) 12 held) 12))
-  (ct-lowered line-of (if (< down 0) 0 (+ 1 (floor down))) here))
-(op ct-lowered (line-of down there) here
-  (if (= down 0) (eval line-of there) (ct-lowered '(low ,line-of) (- down 1) there)))
 ; What a soloist plays of his own, after what he quotes.
 (op ct-flown (flown-now) here
   (if (is (called flown-now) 'seq) (nth flown-now 2) (fg-plain flown-now)))
@@ -366,7 +358,7 @@
     (violas ,(hire 'viola 'horn) (level ,(between -2 1)) (pan ,(pick 0.3 0.2)) (room ,(between -14 -8)))
     (cellos cello (level ,(between 0 3)) (pan ,(pick 0.1 -0.1)) (room -12))
     (bass ,(hire 'double-bass 'tuba) (level ,(between 2 4)) (room -12))
-    (keys ,(hire 'harpsichord 'grand 'pipes) (hands block) (level ,(between -3 0)) (pan ,(pick 0.25 -0.25)) (room -10))))
+    (keys ,(hire 'harpsichord 'grand 'pipes) (hands four) (level ,(between -3 0)) (pan ,(pick 0.25 -0.25)) (room -10))))
 ; What each soloist has, but for its shrillest notes.
 (op ct-compass (who) here
   (if (is who 'flute) '(from-to 60 89) (if (is who 'violin) '(from-to 55 88) (if (is who 'oboe) '(from-to 58 86)
@@ -541,7 +533,6 @@
         (rewrite tutti (as-a full) (as-long-as ground) (hotter ,(pick 0.01 0.02 0.03)) (joined-by (rewrite weave (woven strings ground))) (joined-by (solo (lands-on flight ground compass ,(nth plan 2))))))
       (rewrite way (along ground courses))
       (rewrite solo-scene (as-a rise) (as-long-as way) (hotter 0.06) (joined-by (rewrite flight (spun-from ritornello ways courses run-ups compass 1)))
-        (joined-by (keys continuo))
         (joined-by (violins (with (loud -5) (knocks ritornello courses run-ups))))
         (joined-by (violas (with (loud -4) (pulse "x-------x-------" (low way)))))
         (joined-by (bass (low (free (tune (- ,(* 4 (- (eval (nth drawn (- n 1)) here) 3))) (-2 12)))))))
