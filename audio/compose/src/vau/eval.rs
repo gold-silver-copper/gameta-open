@@ -427,6 +427,8 @@ pub struct Eval {
     /// Whether a section is played as it begins, to its end: without what it
     /// rewrites on its way.
     pub first_round: bool,
+    /// Of the next section that is played, only what these play is wanted.
+    pub wanted: Option<Vec<Rc<str>>>,
     /// Whether all this is only looked at, and will not have been.
     pub imagining: bool,
     /// What was rewritten since the last section: told with the next.
@@ -485,6 +487,7 @@ impl Eval {
             scene: None,
             seam: None,
             first_round: false,
+            wanted: None,
             imagining: false,
             between: Vec::new(),
             firsts: BTreeMap::new(),

@@ -286,7 +286,13 @@ pub(super) fn only_for(
     let said = format!("({} music player...)", call.head().unwrap_or("only-for"));
     let ([m], who) = leading(call, x, &said)?;
     let who = players(ev, who)?;
-    let mut m = ev.music(m, here)?;
+    // (In a look at a scene nobody else is played: what they play is asked for by
+    // whoever listens to them.)
+    let wanted = ev.first_round.then(|| who.clone());
+    let outer = std::mem::replace(&mut ev.wanted, wanted);
+    let m = ev.music(m, here);
+    ev.wanted = outer;
+    let mut m = m?;
     let theirs = |e: &Event| e.part.as_ref().is_some_and(|p| who.contains(p));
     let low = |who: &Rc<str>| {
         let p = ev.song.players.iter().find(|p| p.name == *who);
