@@ -622,14 +622,22 @@ impl Cellist {
         let how = size.player;
         let open: [f32; STRINGS] = std::array::from_fn(|s| size.midi(s));
         let mut cello = Cello::of(size, rate, seed);
-        if turns.body != [0.0; 3] {
-            cello.as_loud_as(&Cello::of(own, rate, seed));
-        }
         for s in 0..STRINGS {
             cello.retune(s, -ear.at(s, 0.0));
         }
         let rate = cello.rate();
         let lies = fingering_of(size, asks);
+        if turns.body != [0.0; 3] {
+            let mut notes: Vec<(usize, f32, f64)> = Vec::new();
+            for (a, l) in asks.iter().zip(&lies) {
+                let (s, hz) = (usize::from(l.string), crate::hz(a.pitch));
+                match notes.iter_mut().find(|n| (n.0, n.1) == (s, hz)) {
+                    Some(n) => n.2 += a.len,
+                    None => notes.push((s, hz, a.len)),
+                }
+            }
+            cello.as_loud_as(&Cello::of(own, rate, seed), &notes);
+        }
         let mut hands = White::new(seed ^ 0x51ed_270b);
         let mut speed = Track::new(0.0);
         let mut force = Track::new(0.0);

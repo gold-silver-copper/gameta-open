@@ -412,23 +412,26 @@ impl Body {
         (re * re + im * im).sqrt() as f32
     }
 
-    /// How much is heard of it (a power) when each string in turn, of these
-    /// pitches (Hz), lets go of it once: what is in every note, as much of it
-    /// as in a bowed one.
-    pub fn loud(&self, rate: f32, strings: [f32; STRINGS]) -> f64 {
+    /// How much is heard of it (a power) under `notes` as a bow pulls them, each
+    /// a string, a pitch (Hz) and how long it is held in all.
+    pub fn loud(&self, rate: f32, notes: &[(usize, f32, f64)]) -> f64 {
         let mut body = self.clone();
-        let mut power = 0.0;
-        for (s, hz) in strings.into_iter().enumerate() {
+        let n = (0.15 * rate) as usize;
+        let of = |&(s, hz, held): &(usize, f32, f64)| {
             body.still();
-            let falls = (-std::f32::consts::TAU * hz / rate).exp();
-            let mut pull = 1.0f32;
-            for _ in 0..(0.2 * rate) as usize {
+            let (mut phase, mut power) = (0.0f32, 0.0);
+            for k in 0..n {
+                phase = (phase + hz / rate).fract();
+                let pull = 1.0 - 2.0 * phase;
                 let (_, heard) = body.run(std::array::from_fn(|k| if k == s { pull } else { 0.0 }));
-                power += heard.iter().map(|x| f64::from(*x).powi(2)).sum::<f64>();
-                pull *= falls;
+                // (Once its modes have gathered.)
+                if 3 * k > n {
+                    power += heard.iter().map(|x| f64::from(*x).powi(2)).sum::<f64>();
+                }
             }
-        }
-        power
+            power * held
+        };
+        notes.iter().map(of).sum()
     }
 
     /// It moves `by` times as much air.

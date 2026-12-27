@@ -176,11 +176,10 @@ impl Cello {
         (self.stop(string, hz) / open.max(1.0)).clamp(0.0, 1.0)
     }
 
-    /// Its body as loud as `other`'s: where the modes of a body fall is worth up
-    /// to 6 dB.
-    pub fn as_loud_as(&mut self, other: &Cello) {
-        let strings = std::array::from_fn(|s| crate::hz(self.size.midi(s)));
-        let [own, wanted] = [&self.body, &other.body].map(|b| b.loud(self.rate, strings));
+    /// Its body as loud as `other`'s under `notes` ([`Body::loud`]): which of
+    /// them fall on a mode is worth up to 8 dB.
+    pub fn as_loud_as(&mut self, other: &Cello, notes: &[(usize, f32, f64)]) {
+        let [own, wanted] = [&self.body, &other.body].map(|b| b.loud(self.rate, notes));
         if own > 0.0 {
             self.body.louder((wanted / own).sqrt());
         }

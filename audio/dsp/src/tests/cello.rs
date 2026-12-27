@@ -984,13 +984,20 @@ fn a_slurred_bow_goes_on_to_any_note() {
     }
 }
 
-/// `size`'s first player going up twenty half steps from the second string,
-/// under `turns`: how loud (dB), and how much of it lies over 1.5 kHz (dB).
-fn scaled(size: &Size, turns: &Turns) -> [f32; 2] {
-    let asks: Vec<Ask> = (0..20).map(|k| Ask::new(0.1 + 0.3 * f64::from(k), 0.28, size.midi(1) + k as f32)).collect();
+/// `size`'s first player under `turns`, at eight notes far apart or going up
+/// twenty half steps: how loud (dB), and how much of it lies more than three
+/// octaves over the third string (dB).
+fn scaled(size: &Size, far: bool, turns: &Turns) -> [f32; 2] {
+    let open = |s: usize, up: f32| size.midi(s) + up;
+    let notes = match far {
+        true => vec![open(0, 2.0), open(1, 0.0), open(1, 5.0), open(2, 2.0), open(2, 7.0), open(3, 0.0), open(3, 5.0), open(3, 12.0)],
+        false => (0..20).map(|k| open(1, k as f32)).collect(),
+    };
+    let asks: Vec<Ask> = (notes.iter().enumerate()).map(|(k, n)| Ask::new(0.1 + 0.4 * k as f64, 0.38, *n)).collect();
     let mut player = Cellist::planned(size, R, 1, &asks, size.ear, turns);
-    let heard: Vec<f32> = (0..(6.1 * R) as usize).map(|_| player.run()[0]).collect();
-    let power = crate::measure::band_power(&heard, R, 8192, 2048, &[(1500.0, 12_000.0), (40.0, 12_000.0)]);
+    let heard = take(((0.1 + 0.4 * asks.len() as f32) * R) as usize, || player.run()[0]);
+    let top = 8.0 * crate::hz(size.midi(2));
+    let power = crate::measure::band_power(&heard, R, 8192, 2048, &[(top, 12_000.0), (40.0, 12_000.0)]);
     [20.0 * rms(&heard).log10(), 10.0 * (power[0] / power[1]).log10()]
 }
 
@@ -1011,7 +1018,7 @@ fn old_strings_and_a_larger_box_are_darker_and_in_tune() {
             player.cello().felt(2).2
         });
         let off = [0.5f32, 2.3].map(|from| cents(pitch(&pull[(from * R) as usize..((from + 0.7) * R) as usize], hz), hz));
-        let top = |age: f32, larger: f32| scaled(size, &Turns { age: vec![(0.0, age)], body: [larger, 0.0, 0.0], ..Turns::default() })[1];
+        let top = |age: f32, larger: f32| scaled(size, false, &Turns { age: vec![(0.0, age)], body: [larger, 0.0, 0.0], ..Turns::default() })[1];
         let (ages, boxes) = ([-1.0, 0.0, 1.0].map(|age| top(age, 0.0)), [-0.5, 0.5].map(|by| top(0.0, by)));
         let said = format!("{}: new to dead {off:.1?} cents, top {ages:.1?} dB; smaller and larger {boxes:.1?} dB", size.name);
         println!("{said}");
@@ -1022,19 +1029,26 @@ fn old_strings_and_a_larger_box_are_darker_and_in_tune() {
     assert!(wrong.is_empty(), "{wrong:#?}");
 }
 
-/// Another body under the same hands is as loud over an octave and a half as
-/// the size's own, within 2 dB, on every size: a larger box or a smaller, a
+/// Another body under the same hands is as loud as the size's own, within 2 dB
+/// over a scale and 3 over a few notes far apart, on every size: a larger box or a smaller, a
 /// bridge harder or softer, wood that rings or is dry.
 #[test]
 fn another_body_is_as_loud() {
+    let mut wrong = Vec::new();
     for size in &Size::ALL {
-        let level = |body: [f32; 3]| scaled(size, &Turns { body, ..Turns::default() })[0];
-        let own = level([0.0; 3]);
-        let bodies = [[-0.5, 0.0, 0.0], [-0.2, 0.0, 0.0], [0.2, 0.0, 0.0], [0.5, 0.0, 0.0], [0.0, -1.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, -1.3], [0.0, 0.0, 1.3]];
-        let off = bodies.map(|b| level(b) - own);
-        println!("{}: {off:.1?} dB", size.name);
-        assert!(off.iter().all(|d| d.abs() < 2.0), "{}: {off:.1?} dB", size.name);
+        for (far, most) in [(false, 2.0), (true, 3.0)] {
+            let level = |body: [f32; 3]| scaled(size, far, &Turns { body, ..Turns::default() })[0];
+            let own = level([0.0; 3]);
+            let bodies = [[-0.5, 0.0, 0.0], [-0.2, 0.0, 0.0], [0.2, 0.0, 0.0], [0.5, 0.0, 0.0], [0.0, -1.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, -1.3], [0.0, 0.0, 1.3]];
+            let off = bodies.map(|b| level(b) - own);
+            let said = format!("{}, far apart {far}: {off:.1?} dB", size.name);
+            println!("{said}");
+            if off.iter().any(|d| d.abs() > most) {
+                wrong.push(said);
+            }
+        }
     }
+    assert!(wrong.is_empty(), "{wrong:#?}");
 }
 
 /// A finger slides into a note it is slurred to, late in the note before, and
