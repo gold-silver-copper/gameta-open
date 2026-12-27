@@ -168,7 +168,10 @@ impl CelloPreset {
     /// reaches further ([`CelloPreset::range`]).
     pub fn sings(&self) -> (f32, f32) {
         let lo = self.size.midi(0);
-        (lo, self.size.midi(STRINGS - 1) + f32::from(self.size.player.sings))
+        (
+            lo,
+            self.size.midi(STRINGS - 1) + f32::from(self.size.player.sings),
+        )
     }
 
     /// Chooses the physical string (`0..STRINGS`) for `pitch`, respecting
@@ -795,7 +798,7 @@ impl CelloNode {
             // middle of the string, where it lets go twice a period.)
             let v = drive * sounding.sqrt() * near;
             self.bow_flat +=
-                (how.tilted(dyn_gain, sounding) - self.bow_flat) * (dt / 0.03).min(1.0);
+                (how.tilted(dyn_gain, sounding) * draw.flat - self.bow_flat) * (dt / 0.03).min(1.0);
             plain = how.weight * leans * z * v / near;
             rises = how.rises(z, near);
             let base_press = plain * habit.weight * draw.weight * note.tone * self.expr_force;

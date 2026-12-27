@@ -26,12 +26,14 @@ pub enum Bowing {
 }
 
 /// How a bowing is drawn against a plain long bow: how far from the bridge,
-/// how hard for that place and speed, how fast (times each).
+/// how hard for that place and speed, how fast, and how much of the hair lies
+/// on the string (times each).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Drawing {
     pub place: f32,
     pub weight: f32,
     pub speed: f32,
+    pub flat: f32,
 }
 
 /// Strokes a second of a tremolo the arm plays by itself, but never more
@@ -45,24 +47,25 @@ impl Bowing {
     pub const FAR: i8 = crate::FAR;
 
     pub fn drawing(self) -> Drawing {
-        let (place, weight, speed) = match self {
-            Bowing::Long | Bowing::Slide(_) | Bowing::Pizzicato => (1.0, 1.0, 1.0),
-            Bowing::Staccato => (1.0, 1.15, 1.0),
+        let (place, weight, speed, flat) = match self {
+            Bowing::Long | Bowing::Slide(_) | Bowing::Pizzicato => (1.0, 1.0, 1.0, 1.0),
+            Bowing::Staccato => (1.0, 1.15, 1.0, 1.0),
             // (Every stroke a new start: a bow pressed as a long one is
             // starts it flat.)
-            Bowing::Tremolo => (1.0, 1.0, 0.7),
-            // (By the bridge a bow is too light for the string to go its one
-            // way: it lets go several times a period, and that is the glass
-            // in it. No arm mends it: [`Bowing::mended`].)
-            Bowing::Ponticello => (0.35, 0.5, 1.2),
-            // (No further out than this: beyond it a string lets go twice, and
-            // whistles where it should be soft.)
-            Bowing::Tasto => (1.35, 0.6, 0.75),
+            Bowing::Tremolo => (1.0, 1.0, 0.7, 1.0),
+            // (Half way to the bridge, pressed, on the edge of the hair: it is
+            // the weight that sharpens the string's corner there. A light bow
+            // is no brighter than a long one's. Where it lets go more than
+            // once a period all the same, that is the glass in it, and no arm
+            // mends it: [`Bowing::mended`].)
+            Bowing::Ponticello => (0.5, 1.2, 1.2, 0.5),
+            Bowing::Tasto => (1.7, 0.6, 0.75, 1.0),
         };
         Drawing {
             place,
             weight,
             speed,
+            flat,
         }
     }
 
