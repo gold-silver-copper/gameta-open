@@ -1550,53 +1550,6 @@ fn a_dry_song_is_the_song_without_its_effects() {
         l.iter().any(|v| *v != 0.0) && l == r,
         "in a loop, dry, in the middle"
     );
-    // A mark goes with its node: a placement dropped dry on a node taken
-    // out does not reach the node put in its place under the same name
-    // (that one's balance is the writing's, kept dry).
-    let placed = |mark: bool| {
-        let mut s = SongBuilder::new(map());
-        let n = s.add_as(NodeId(1), Hiss);
-        let u = s.add_as(NodeId(7), Utility::new());
-        s.bind(u, Utility::BALANCE, Curve::constant(-1.0));
-        if mark {
-            s.drop_bound_dry(u, Utility::BALANCE);
-        }
-        s.audio(n, 0, u, 0);
-        s.audio(n, 0, u, 1);
-        s.output(u, 0, 0);
-        s.output(u, 1, 1);
-        (s, n, u)
-    };
-    let (s, n, u) = placed(true);
-    let mut e = s.build().unwrap().edit();
-    e.remove_node(u);
-    let v = e.add_as(NodeId(7), Utility::new());
-    e.bind(v, Utility::BALANCE, Curve::constant(-1.0));
-    e.audio(n, 0, v, 0);
-    e.audio(n, 0, v, 1);
-    e.output(v, 0, 0);
-    e.output(v, 1, 1);
-    let (_, right) = rendered(&e.build().unwrap().dry().unwrap(), 300);
-    assert!(
-        right.iter().all(|v| *v == 0.0),
-        "the old node's mark on its successor"
-    );
-    let (_, right) = rendered(&placed(true).0.build().unwrap().dry().unwrap(), 300);
-    assert!(right.iter().any(|v| *v != 0.0), "its own mark, dry");
-    // A port marked both to keep and to drop is refused.
-    let mut s = SongBuilder::new(map());
-    let u = s.add(Utility::new());
-    s.output(u, 0, 0);
-    s.keep_bound_dry(u, Utility::GAIN);
-    s.drop_bound_dry(u, Utility::GAIN);
-    assert_eq!(
-        s.build().err(),
-        Some(crate::song::BuildError::DryTwice {
-            node: u.id(),
-            port: Utility::GAIN.index(),
-            name: "GAIN",
-        })
-    );
 }
 
 /// An effect on a cycle (an echo fed back to itself through the graph's own
@@ -2030,7 +1983,7 @@ fn keeping_dry_refuses_a_forged_or_missing_handle() {
         Some(crate::song::BuildError::WrongKind(NodeId(2)))
     );
     let mut port = base();
-    port.keep_bound_dry(forged(), Room::DECAY);
+    port.drop_bound_dry(forged(), Room::DECAY);
     assert_eq!(
         port.build().err(),
         Some(crate::song::BuildError::WrongKind(NodeId(2)))

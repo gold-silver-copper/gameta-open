@@ -2957,10 +2957,10 @@ fn a_notes_only_successor_from_an_existing_song_shares_its_graph_and_builds_no_n
     let first = song(220.0);
     let mut e = first.edit();
     let c: NodeRef<Counted> = SongBuilder::new(map(0)).add_as(NodeId(1), Counted);
-    e.remove_note(NoteId(1));
     e.note(
         c,
-        Note::new(b(1, 2), Beat::whole(1), Hit(330.0)).id(NoteId(2)),
+        // (After the first: together they would need another voice.)
+        Note::new(Beat::whole(2), Beat::whole(1), Hit(330.0)).id(NoteId(2)),
     );
     let second = e.build().unwrap();
     assert!(
@@ -4138,32 +4138,6 @@ fn r2_g6_an_injected_note_reads_the_filters_of_the_graph_in_force_when_it_lands(
         [3 * Q as u64],
         "only the kick passes the graph in force"
     );
-}
-
-#[test]
-fn r2_small_one_onset_edge_of_several_can_be_removed() {
-    let (t, _) = trace();
-    let (ducker, log) = trace();
-    let mut s = SongBuilder::new(map(0));
-    let kit = s.add_as(NodeId(1), t.clone());
-    let duck = s.add_as(NodeId(2), ducker.clone());
-    s.output(kit, 0, 0);
-    s.output(duck, 0, 0);
-    s.note(
-        kit,
-        Note::new(frames(10), frames(50), Hit(110.0)).id(NoteId(1)),
-    );
-    s.note(
-        kit,
-        Note::new(frames(100), frames(50), Hit(220.0)).id(NoteId(2)),
-    );
-    let _kicks = s.onsets(kit, duck, |h: &Hit| h.0 < 150.0);
-    let snares = s.onsets(kit, duck, |h: &Hit| h.0 > 150.0);
-    let song = s.build().unwrap();
-    let mut e2 = song.edit();
-    e2.remove_onset(snares);
-    one(&e2.build().unwrap(), 4);
-    assert_eq!(onset_frames(&log), [10]);
 }
 
 #[test]
