@@ -96,25 +96,19 @@
 ; ---- Scenes: each is what one of three is told to be, and then it is said ----
 (op mashcore-whole () here '(lead (dark 0.3 (loop (free theme)))))
 ; The break at once, and the tune over it, but through a wall: the drop is where
-; the door opens. The organ is there with them, or not yet. (Some are `inside`
-; already: only the hands of the break, taped softly, for a tape is as loud as it was
-; taped, whatever a scene says; the feet come with the ride.)
-(op mashcore-opening (long inside) here
-  '(s (rewrite scene (so ,long open ,(+ (warm-about 0.3) (if inside 0.38 0))) ,(pick '(but bass) '(but bass keys))
-        (given (drums ,(if inside '(loop door) '(loud -8 (dark 0.6 (loop break))))) (lead (loud -4 (dark 0.5 (loop (free theme))))))) scene))
-; The tune on the riding bass. (In the first the flight of stairs is heard plainly.
-; After hands only, `first-time` is 2: it is more than they were, and is the first to
-; say the break, so the drums play it to its end.)
+; the door opens. The organ is there with them, or not yet.
+(op mashcore-opening (long) here
+  '(s (rewrite scene (so ,long open ,(warm-about 0.3)) ,(pick '(but bass) '(but bass keys))
+        (given (drums (loud -8 (dark 0.6 (loop break)))) (lead (loud -4 (dark 0.5 (loop (free theme))))))) scene))
+; The tune on the riding bass. (In the first the flight of stairs is heard plainly.)
 (op mashcore-ride (first-time stairs turn) here
-  (let after-hands (= first-time 2))
-  (let gap (a-gap 1 (if first-time (if stairs '(e (at 4 (rewrite break (stairs-at 4 staircase)))) '(e)) '(e (at 5 (rewrite organ turned-round))))))
   '(s ,@(if first-time '(e) '(e (rewrite theme ,(mashcore-turned)) (rewrite way (chorded-anew theme ,turn))))
-      (rewrite scene as-written (so 8 quiet ,(+ (warm-about 0.48) (if after-hands 0.27 0)))
-        ,@(if (* after-hands (- 1 stairs)) '(e (doing (out 2 bass))) gap))
+      (rewrite scene as-written (so 8 quiet ,(warm-about 0.48))
+        ,@(a-gap 1 (if first-time (if stairs '(e (at 4 (rewrite break (stairs-at 4 staircase)))) '(e)) '(e (at 5 (rewrite organ turned-round))))))
       scene))
-(op mashcore-climb (closer long hotter-by) here
+(op mashcore-climb (closer long) here
   '(s ,@(if closer '(e (rewrite climb tighter)) '(e))
-      (rewrite scene as-written (so ,long rise ,(+ (warm-about 0.63) hotter-by)) (but lead)
+      (rewrite scene as-written (so ,long rise ,(warm-about 0.63)) (but lead)
         (given (drums climb) (pad (loop (pulse "X..x..X..x..X..." (low way))))) ,@(a-gap 1 '(e)))
       scene))
 ; Drop `d` lands on the break as the last one left it, all its cuts a bar on; or
@@ -204,13 +198,11 @@
   ; turned to it.)
   (let climbs-first (if (= meter 1) (pick 0 1) 0))
   (let rides-first (if climbs-first (pick 0 1) 1))
-  (let inside (* (pick 1 0 1 1 1 1 0 1) rides-first))
-  (let begins '(s ,@(mashcore-opening (if rides-first four-or-so 8) inside) ,@(if rides-first (mashcore-ride (+ 1 inside) stairs turn) '(s))
-    ,@(if climbs-first (mashcore-climb 0 four-or-so (if inside 0.12 0)) '(s))))
+  (let begins '(s ,@(mashcore-opening (if rides-first four-or-so 8)) ,@(if rides-first (mashcore-ride 1 stairs turn) '(s)) ,@(if climbs-first (mashcore-climb 0 four-or-so) '(s))))
   (let ride (mashcore-ride 0 stairs turn))
   (let bridge (mashcore-bridge turn))
   (let bones (mashcore-bones turn))
-  (let up (mashcore-climb climbs-first four-or-so 0))
+  (let up (mashcore-climb climbs-first four-or-so))
   (let k (pick 1 2 3 4))
   (let middle '(s ,@(drop 1) hush ,@(drop 2) ,@(nth '(ways
     (s ,@ride ,@(drop 3) ,@bones ,@(drop 4) ,@bridge ,@up)
@@ -232,7 +224,6 @@
     (phrase first-break
       (spliced (dark 0.2 (reel ,(pick 150 156 162) 0.35 (drums (seq (take 3 (loop beat)) (take 1 (turned-over ,(pick "----X--x--x-X-xx" "----X-----xxx-xx" "----X--x-xx-xxxx") beat))))))))
     (phrase break first-break)
-    ,@(if (names-it begins 'door) '(p (phrase door (spliced (dark 0.35 (reel 156 0.35 (loud -7 (drums (hands-only beat)))))))) '(p))
     (phrase rush (dark 0.2 (reel ,(pick 146 154 160) 0.45 (drums (rushing beat)))))
     (phrase air (dark 0.2 (reel ,bpm 0.4 (airy beat))))
     ,@(if (names-it '(s ,@begins ,@middle) 'climb) '(p (phrase climb (closing (laps 1 1/2 1/4) break))) '(p))

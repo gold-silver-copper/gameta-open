@@ -105,20 +105,19 @@
 (op raggacore-chords (turn) here '(rewrite way (bar-chorded-anew theme ,turn)))
 ; ---- Scenes: each is what one of three is told to be, and then it is said ----
 ; (`toasts` is the line of whoever has the tune.)
-; (From the yard, or mostly from the door: break and toast, for the
-; skank made that as loud as the drop.)
+; (Two songs in three begin at the door: break and toast at once, and neither bass nor
+; skank. What follows is more.)
 (op raggacore-opening (how long) here
-  (let at-the-door (if (is how 'yard) (pick 1 1 1 0 1 1 1 1) 0))
-  '(s (rewrite walk (so ,long open ,(+ (warm-about 0.32) (if at-the-door 0.38 0)))
-        ,@(if (is how 'yard) '(l ,(if at-the-door '(but bass keys) '(but bass)) (given (drums ,(if at-the-door '(dark 0.35 (loop break)) '(loud -8 (dark 0.6 (loop break))))))) (if (is how 'dub) '(l (but drums lead)) '(l (but drums bass lead))))) walk))
+  '(s (rewrite walk (so ,long open ,(+ (warm-about 0.32) (if (is how 'door) 0.38 0)))
+        ,@(if (is how 'door) '(l (but bass keys) (given (drums (dark 0.35 (loop break))))) (if (is how 'yard) '(l (but bass) (given (drums (loud -8 (dark 0.6 (loop break)))))) (if (is how 'dub) '(l (but drums lead)) '(l (but drums bass lead)))))) walk))
 ; The walk to a drop; the first time as it is, and then to a version of the toast.
-(op raggacore-walk (d turn) here
+(op raggacore-walk (d turn hotter-by) here
   '(s ,@(if d '(e (rewrite theme as-written ,(raggacore-version (* 2 d))) ,(raggacore-chords turn)) '(e))
-      (rewrite walk as-written (so 8 quiet ,(warm-about 0.54))
+      (rewrite walk as-written (so 8 quiet ,(+ (warm-about 0.54) hotter-by))
         ,@(a-gap 2 (if d '(e (at 5 (rewrite chops as-written chops-doubled))) '(e (at 5 (rewrite chops turned-round)))))) walk))
-(op raggacore-climb (closer) here
+(op raggacore-climb (closer hotter-by) here
   '(s ,@(if closer '(e (rewrite climb tighter)) '(e))
-      (rewrite walk as-written (so 4 rise ,(warm-about 0.63)) (but lead) (given (drums climb)) ,@(a-gap 2 '(e))) walk))
+      (rewrite walk as-written (so 4 rise ,(+ (warm-about 0.63) hotter-by)) (but lead) (given (drums climb)) ,@(a-gap 2 '(e))) walk))
 ; Drop `d`: the riddim whole; or a clash, with no skank, where the bass drops its
 ; own line and reads the feet of the break. Who toasts comes in with its second
 ; half, on a version of the toast, and the horns with him; and the first half runs
@@ -196,11 +195,12 @@
   ; (It begins with the skank by itself, or on the bass, or as it is heard from the
   ; yard, and never as loud as it will be.)
   (let ways-in (pick 1 2 3))
-  (let begins '(s ,@(raggacore-opening (if (= ways-in 3) 'yard (pick 'alone 'dub 'yard)) (if (= ways-in 1) 4 8))
-    ,@(if (= ways-in 1) (raggacore-walk 0 turn) '(s)) ,@(if (= ways-in 2) (raggacore-climb 0) '(s))))
+  (let at-the-door (pick 1 1 0 1 1 0))
+  (let begins '(s ,@(raggacore-opening (if at-the-door 'door (if (= ways-in 3) 'yard (pick 'alone 'dub 'yard))) (if (= ways-in 1) 4 8))
+    ,@(if (= ways-in 1) (raggacore-walk 0 turn (if at-the-door 0.21 0)) '(s)) ,@(if (= ways-in 2) (raggacore-climb 0 (if at-the-door 0.12 0)) '(s))))
   (let drop (vau (d clash long) there (raggacore-drop d clash long turn first)))
-  (let walks (raggacore-walk 2 turn))
-  (let up (raggacore-climb (= ways-in 2)))
+  (let walks (raggacore-walk 2 turn 0))
+  (let up (raggacore-climb (= ways-in 2) 0))
   (let bridge (raggacore-bridge turn))
   (let bones (raggacore-bones turn toasts))
   (let some-long (pick 8 16))

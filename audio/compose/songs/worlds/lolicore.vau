@@ -68,17 +68,21 @@
 ; ---- Scenes: each is what one of three is told to be, and then it is said ----
 ; The jingle, first thing: alone, or with the broken chords, or on a break as small
 ; as itself.
-(op lolicore-opens (long) here
-  '(s ,(pick '(rewrite scene (so ,long open ,(warm-about 0.3)) (but drums keys bass)) '(rewrite scene (so ,long open ,(warm-about 0.3)) (but drums bass)) '(rewrite scene (so ,long open ,(warm-about 0.3)) (but bass) (given (drums (loud -10 (dark 0.5 (loop break))))))) scene))
+; (One song in four goes straight in: the jingle on the hands of the break, taped
+; softly, for a tape is as loud as it was taped; nobody else is there yet.)
+(op lolicore-opens (long inside) here
+  (let small (pick '(rewrite scene (so ,long open ,(warm-about 0.3)) (but drums keys bass)) '(rewrite scene (so ,long open ,(warm-about 0.3)) (but drums bass)) '(rewrite scene (so ,long open ,(warm-about 0.3)) (but bass) (given (drums (loud -10 (dark 0.5 (loop break))))))))
+  '(s ,(if inside '(rewrite scene (so ,long open ,(pick 0.63 0.64 0.66 0.67)) (but bass keys) (given (drums (loop door)))) small) scene))
 ; The jingle on the break; the first time as it is. (Nobody holds a breath over
-; its last note: it is to be heard to its end.)
+; its last note: it is to be heard to its end. `first-time` is 2 after the hands
+; only: then it is more than they were.)
 (op lolicore-ride (first-time long turn) here
   '(s ,@(if first-time '(e) '(e (rewrite theme ,(lolicore-varied (between 1 3))) ,(lolicore-chords turn)))
-      (rewrite scene as-written (so ,long quiet ,(warm-about 0.54))
+      (rewrite scene as-written (so ,long quiet ,(+ (warm-about 0.54) (if (= first-time 2) 0.21 0)))
         ,@(if first-time '(e (doing (at 5 (rewrite sparkle quicker)))) (pick '(e) '(e (doing (out 2 drums bass)))))) scene))
-(op lolicore-climb (closer tonic) here
+(op lolicore-climb (closer tonic hotter-by) here
   '(s ,@(if closer '(e (rewrite climb tighter)) '(e))
-      (rewrite scene as-written (so 4 rise ,(warm-about (if closer 0.68 0.6))) (but lead) (given (drums climb) (pad (build 4 (loop ,(lolicore-glow tonic))))) ,@(a-gap 1 '(e)))
+      (rewrite scene as-written (so 4 rise ,(+ (warm-about (if closer 0.68 0.6)) hotter-by)) (but lead) (given (drums climb) (pad (build 4 (loop ,(lolicore-glow tonic))))) ,@(a-gap 1 '(e)))
       scene))
 ; Drop `d`: the jingle on a break at half its pace, or the cut break on gabber
 ; feet; and then, if it is long, twice as fast, hands all over its last bars.
@@ -151,12 +155,13 @@
   (let half (pick 0 1))
   (let drop (vau (d long) there (lolicore-drop d (if (= d 2) (- 1 half) half) long turn first tonic)))
   (let walks (pick 8 8 16))
-  (let ride (vau (first-time) there (lolicore-ride first-time (if first-time 8 walks) turn)))
-  (let up (lolicore-climb 0 tonic))
+  (let inside (pick 0 0 1 0))
+  (let ride (vau (first-time) there (lolicore-ride (if first-time (+ 1 inside) 0) (if first-time 8 walks) turn)))
+  (let up (lolicore-climb 0 tonic (if inside 0.13 0)))
   (let k (pick 1 2 3 4 5 6))
   ; (Before home the tune is away, and then hardly there, and there is a way up.)
-  (let valley '(v ,@(lolicore-bridge 8 turn tonic) ,@(lolicore-bones (pick 4 8) tonic) ,@(lolicore-climb (+ (= k 2) (= k 4) (= k 6)) tonic)))
-  (let begins (lolicore-opens (pick 4 8)))
+  (let valley '(v ,@(lolicore-bridge 8 turn tonic) ,@(lolicore-bones (pick 4 8) tonic) ,@(lolicore-climb (+ (= k 2) (= k 4) (= k 6)) tonic 0)))
+  (let begins (lolicore-opens (pick 4 8) inside))
   (let middle (nth '(ways
     (s ,@(ride 1) ,@(drop 1 16) hush ,@(drop 2 16) ,@valley)
     (s ,@up ,@(drop 1 16) hush ,@(ride 1) ,@(drop 2 16) ,@valley)
@@ -182,6 +187,7 @@
         (open ,(pick "--x---x---x---x-" "------x-------x-" "--x-------x-----"))))
     (phrase first-break (spliced (reel ,(pick 154 160 166) 0.15 (drums (seq (take 3 (loop beat)) (take 1 (turned-over ,(pick "----X--xx-xxXxXx" "----X-x-X-xxXxxx" "--x-X-xxx-x-Xxxx") beat)))))))
     (phrase break first-break)
+    ,@(if inside '(p (phrase door (spliced (dark 0.35 (reel 160 0.15 (loud -7 (drums (hands-only beat)))))))) '(p))
     ; A break at half its pace; and a rush of hands.
     (phrase easy (reel ,(pick 150 156 162) 0.2 (drums (seq (take 3 (loop (turned-over "--------X-------" beat))) (take 1 (turned-over ,(pick "--------X-x-X-xx" "--------X---xxxx" "----x---X-x-X-x-") beat))))))
     (phrase rush (reel ,(pick 158 164 170) 0.2 (drums (rushing beat))))
