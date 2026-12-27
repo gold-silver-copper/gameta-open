@@ -1544,10 +1544,9 @@ fn every_listed_instrument_is_hireable_and_speaks() {
                         break;
                     };
                     let text = match name.as_str() {
-                        "noise" => "(song t (bpm 120) (key d minor) \
-                            (players (v noise (level 0))) \
-                            (section 1 full (v (rise 4))))"
-                            .to_owned(),
+                        "noise" | "air-raid-siren" | "rave-siren" => format!("(song t (bpm 120) (key d minor) \
+                            (players (v {name} (level 0))) \
+                            (section 1 full (v (rise 4))))"),
                         "tape-deck" => "(phrase hook (tune (1 2) (3 2) (5 2) (4 2))) \
                             (phrase print (reel 120 0.2 (lead hook))) \
                             (song t (bpm 120) (key d minor) \
@@ -2026,9 +2025,7 @@ fn live_drums_have_early_strokes_whole_flams_live_mics_and_exact_band_slams() {
         .iter()
         .find(|(n, _)| *n == "d")
         .expect("drum part");
-    solo_drums
-        .push::<crate::pattern::score::Part>("d", d_part.clone())
-        .unwrap();
+    solo_drums.push("d", d_part.clone()).unwrap();
     transparent(&mut solo_drums);
     let slam_audio = render(&solo_drums, 0.0).unwrap();
     let sm_m = mono(&slam_audio);

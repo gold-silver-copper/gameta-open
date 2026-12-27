@@ -314,6 +314,7 @@ fn heard_and_no_click(part: usize) {
             Instrument::Kit(_) => {
                 r#"(grid (kick "X---X---") (snare "--X---X-") (hats "x-x-x-x-") (crash "X-------"))"#
             }
+            Instrument::Noise(_) => "(rise 2)",
             _ => "(tune (1 1) (3 1 joined) (5 2) (4 4))",
         };
         let render = |set: &str, shape: &str| played(own_tune, set, shape);
@@ -343,7 +344,7 @@ fn heard_and_no_click(part: usize) {
             }
         }
         // (Or it is heard only on the way from a note to one joined to it.)
-        if heard < 0.02 && !matches!(i, Instrument::Kit(_)) {
+        if heard < 0.02 && !matches!(i, Instrument::Kit(_) | Instrument::Noise(_)) {
             let line = "(tune (1 2) (5 2 joined) (3 4 joined))";
             let ends = [lo, hi].map(|x| played(line, &format!("({} {x})", k.word), ""));
             let off: Vec<f32> = ends[0].iter().zip(&ends[1]).map(|(a, b)| a - b).collect();

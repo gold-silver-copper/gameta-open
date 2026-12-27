@@ -16,6 +16,7 @@
 //! **Outputs:** one stereo pair, the same on both sides.
 
 use super::Listed;
+use super::sounds::Draw;
 use super::voices::Tone;
 use super::whole::{Instrument, On, Whole, shade};
 use crate::song::{Class, Db, Occurrence, Port, Ratio, Run, Semitones, Shape};
@@ -43,7 +44,53 @@ impl Default for Clavinet {
 }
 
 /// What is drawn of a row here that is hired ([`super::sounds`]).
-pub const SOUNDS: super::sounds::Sounds = &[];
+pub const SOUNDS: super::sounds::Sounds = &[(
+    "clavinet",
+    &[Draw::Of(&[
+        ("as it was made", &[("round-pickup", 0.4, 0.6)]),
+        (
+            "its pickups against each other",
+            &[("round-pickup", -1.0, -0.7), ("bass", 2.0, 5.0)],
+        ),
+        (
+            "under the mute",
+            &[
+                ("mute", 0.5, 0.7),
+                ("hammer", 1.2, 1.6),
+                ("bass", -4.0, -2.0),
+            ],
+        ),
+        (
+            "torn by its amplifier",
+            &[
+                ("drive", 15.0, 20.0),
+                ("round-pickup", 0.2, 0.4),
+                ("bass", 3.0, 6.0),
+                ("treble", -3.0, 0.0),
+            ],
+        ),
+        ("struck hard", &[("hammer", 2.2, 2.8), ("treble", 3.0, 6.0)]),
+        (
+            "heard at the bridge",
+            &[
+                ("pickup-place", 0.55, 0.65),
+                ("round-pickup", 0.25, 0.4),
+                ("hammer", 1.1, 1.5),
+                ("bass", -8.0, -5.0),
+            ],
+        ),
+        (
+            "heard far in, deep",
+            &[
+                ("pickup-place", 1.35, 1.5),
+                ("thin-pickup", 0.3, 0.5),
+                ("round-pickup", 0.7, 0.8),
+                ("bass", 3.0, 5.0),
+                ("treble", -6.0, -2.0),
+            ],
+        ),
+    ])],
+)];
 
 crate::song::kind!(Clavinet {
     hit: Tone,
@@ -55,6 +102,7 @@ crate::song::kind!(Clavinet {
         AGE: Ratio = Strike(-1.0, 1.0, 0.0) [Timbre] as "age",
         THIN: Ratio = Block(0.0, 1.0, 1.0) [Timbre] as "thin-pickup": "the pickup by the bridge, thin and sharp: 0 off, 1 on",
         ROUND: Ratio = Block(-1.0, 1.0, 0.5) [Timbre] as "round-pickup": "the pickup further in, round: 0 off, 1 on, -1 on and against the other",
+        PLACE: Ratio = Block(0.5, 1.5, 1.0) [Timbre] as "pickup-place": "how far from the bridge its pickups are, times their own",
         MUTE: Ratio = Block(0.0, 1.0, 0.0) [Timbre] as "mute",
         RING: Ratio = Block(0.05, 2.0, 1.0) [Timbre] as "ring",
         RELEASE: Ratio = Block(0.25, 32.0, 1.0) [Timbre] as "release",
@@ -100,6 +148,10 @@ impl Listed for Clavinet {
 impl Instrument for dsp::Clavinet {
     type Hit = Tone;
 
+    fn most(&self) -> usize {
+        KEYS
+    }
+
     fn key(&self, hit: &Self::Hit) -> Option<i32> {
         Some(hit.pitch.round() as i32)
     }
@@ -110,6 +162,7 @@ impl Instrument for dsp::Clavinet {
         self.set(Panel {
             thin: at(Clavinet::THIN),
             round: at(Clavinet::ROUND),
+            place: at(Clavinet::PLACE),
             mute: at(Clavinet::MUTE),
             ring: at(Clavinet::RING),
             release: at(Clavinet::RELEASE),

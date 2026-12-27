@@ -20,6 +20,7 @@ mod heard;
 mod laws;
 mod physics;
 mod record;
+mod sounds;
 
 /// Counts allocations inside `assert_no_alloc` scopes (the laws' check that
 /// nothing allocates where the engine steps); elsewhere it passes straight
@@ -2954,5 +2955,24 @@ fn a_risers_centre_follows_its_sweep() {
                 "{sweep:?} at {x}: {p:?} about {c} Hz"
             );
         }
+    }
+}
+
+/// Every pitch comes to its nearest octave in a compass, or to none, and none
+/// is so far off that nobody ever gets there.
+#[test]
+fn a_pitch_is_moved_by_the_fewest_octaves_or_not_at_all() {
+    for (lo, hi) in [(24.0, 60.0), (48.0, 96.0), (60.0, 60.0), (55.0, 62.0)] {
+        for quarter in -200..=800 {
+            let p = quarter as f32 / 4.0;
+            let near = (-40..=40)
+                .map(|k| p + 12.0 * k as f32)
+                .filter(|q| (lo..=hi).contains(q))
+                .min_by(|a, b| (a - p).abs().total_cmp(&(b - p).abs()));
+            assert_eq!(super::octave_in(p, (lo, hi)), near, "{p} in {lo}..{hi}");
+        }
+    }
+    for p in [f32::NAN, f32::INFINITY, f32::NEG_INFINITY, 1e30, f32::MIN] {
+        assert_eq!(super::octave_in(p, (24.0, 60.0)), None, "{p}");
     }
 }

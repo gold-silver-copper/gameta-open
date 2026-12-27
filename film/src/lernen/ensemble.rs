@@ -150,7 +150,7 @@ impl Kit {
                 let pedal = Organ::new(SR, Registration::PEDAL);
                 let manual = std::array::from_fn(|_| Organ::new(SR, Registration::PADS));
                 let melody = Organ::new(SR, Registration::ORGAN);
-                Kit::Cathedral { pedal, pedal_on: false, manual, held: [-99.0; 3], melody, off_at: f32::INFINITY, speaker: Speaker::new(SR) }
+                Kit::Cathedral { pedal, pedal_on: false, manual, held: [-99.0; 3], melody, off_at: f32::INFINITY, speaker: Speaker::new(SR, 0.5) }
             }
             6 => Kit::Harp {
                 strings: std::array::from_fn(|k| KsString::new(SR, 60.0, 220.0, 3.5, 0.55, seed + 80 + k as u32)),

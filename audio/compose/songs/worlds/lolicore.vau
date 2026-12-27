@@ -198,7 +198,6 @@
   (let parts (scene-grown (if dead-stop (lolicore-loud-parts all-parts) all-parts) bar-secs))
   '(page
     (use "scene")
-    (use "editor")
     (use "rewriting")
     (use "splicing")
     (phrase way ,(eval '(bar-chorded ,the-tune ,turn 0) here))

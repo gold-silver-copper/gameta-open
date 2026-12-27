@@ -185,7 +185,6 @@
   '(page
     ; neurofunk: the bass is rewritten, and the feet are read from it
     (use "forms")
-    (use "editor")
     (use "splicing")
     (use "bending")
     (use "world-neurofunk")

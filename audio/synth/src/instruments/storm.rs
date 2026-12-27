@@ -416,6 +416,16 @@ pub struct Articulation {
     pub bright: f32,
     /// Ring length multiplier (`0.25..2.5`, `1.0` = kit's own).
     pub ring: f32,
+    /// Attack sharpness (`-1` = soft let-in, `0` = own, `+1` = hard strike).
+    pub attack: f32,
+}
+
+/// Kit-wide feel passed into each piece strike.
+#[derive(Clone, Copy)]
+struct KitFeel {
+    wires: f32,
+    age: f32,
+    low_clap: bool,
 }
 
 impl Articulation {
@@ -424,6 +434,7 @@ impl Articulation {
         damp: 0.0,
         bright: 0.0,
         ring: 1.0,
+        attack: 0.0,
     };
 }
 
@@ -436,6 +447,7 @@ enum KitKind {
     Studio,
     Tr808,
     Tr909,
+    LowClap,
 }
 
 impl KitKind {
@@ -1059,7 +1071,12 @@ impl Piece {
     /// Strikes it at `vel`, tuned to `hz` where it is a drum with a note
     /// (a cymbal, a hat or a clap: `ratio` times its own tuning), applying
     /// per-stroke [`Articulation`] and kit-wide `wires` tension.
-    fn hit(&mut self, vel: f32, hz: f32, ratio: f32, art: Articulation, wires: f32) {
+    fn hit(&mut self, vel: f32, hz: f32, ratio: f32, art: Articulation, feel: KitFeel) {
+        let KitFeel {
+            wires,
+            age,
+            low_clap,
+        } = feel;
         let damp = if art.damp.is_finite() {
             art.damp.clamp(0.0, 1.0)
         } else {
@@ -1075,6 +1092,16 @@ impl Piece {
         } else {
             1.0
         };
+        let attack = if art.attack.is_finite() {
+            art.attack.clamp(-1.0, 1.0)
+        } else {
+            0.0
+        };
+        let age = if age.is_finite() {
+            age.clamp(-1.0, 1.0)
+        } else {
+            0.0
+        };
         let place = if art.place.is_finite() && art.place >= 0.0 {
             Some(art.place.clamp(0.0, 1.0))
         } else {
@@ -1082,7 +1109,8 @@ impl Piece {
         };
         let decay_scale = ring / (1.0 + 3.5 * damp);
         let place_bias = place.map_or(0.0, |p| (p - 0.3) * 0.6);
-        let default_mach = art == Articulation::NONE && (wires - 1.0).abs() < 1e-4;
+        let default_mach =
+            art == Articulation::NONE && (wires - 1.0).abs() < 1e-4 && age.abs() < 1e-4;
         match self {
             Piece::Drum(p) | Piece::Close(p) => {
                 p.place = place;
@@ -1090,6 +1118,8 @@ impl Piece {
                 p.bright = bright;
                 p.ring_scale = ring;
                 p.wires_scale = wires;
+                p.wear = age;
+                p.attack = attack;
                 p.hit(vel);
             }
             Piece::Metal(p) => {
@@ -1097,39 +1127,56 @@ impl Piece {
                 p.metal.damp = damp;
                 p.metal.bright = bright;
                 p.metal.ring_scale = ring;
+                p.metal.wear = age;
+                p.metal.attack = attack;
                 p.metal.hit_tuned(vel, ratio);
             }
             Piece::Kick808(p) => {
                 p.tune = hz;
                 if !default_mach {
                     p.decay = (0.9 * decay_scale).clamp(0.06, 4.0);
-                    p.tone = (0.5 + 0.45 * bright + 0.25 * place_bias).clamp(0.0, 1.0);
+                    p.tone = (0.5 + 0.45 * bright - 0.25 * age + 0.25 * place_bias).clamp(0.0, 1.0);
+                    p.attack = (0.5 + 0.45 * attack).clamp(0.0, 1.0);
                 }
                 p.hit(vel);
             }
             Piece::Snare808(p) => {
                 p.tune = hz;
                 if !default_mach {
-                    p.decay = (0.22 * decay_scale).clamp(0.04, 1.5);
-                    p.tone = (0.5 + 0.45 * bright + 0.3 * place_bias).clamp(0.0, 1.0);
-                    p.snappy = (0.6 * wires).clamp(0.0, 1.0);
+                    let (bd, bt, bs) = if low_clap {
+                        (0.30, 0.25, 0.45)
+                    } else {
+                        (0.22, 0.50, 0.60)
+                    };
+                    p.decay = (bd * decay_scale).clamp(0.04, 1.5);
+                    p.tone = (bt + 0.35 * bright - 0.22 * age + 0.2 * place_bias).clamp(0.0, 1.0);
+                    p.snappy = (bs * wires * (1.0 + 0.35 * attack)).clamp(0.0, 1.0);
                 }
                 p.hit(vel);
             }
-            Piece::Clap808(p) => p.hit_tuned(vel, ratio * (1.0 + 0.15 * bright)),
+            Piece::Clap808(p) => {
+                let bd = if low_clap { 0.42 } else { 0.35 };
+                if !default_mach {
+                    p.decay = (bd * decay_scale * (0.75 + 0.25 * wires)).clamp(0.06, 1.5);
+                }
+                let shift =
+                    2f32.powf(0.40 * bright - 0.30 * age + 0.20 * attack + 0.15 * place_bias);
+                p.hit_tuned(vel, ratio * shift);
+            }
             Piece::Hat808(p) => {
                 p.tune = ratio * (1.0 + 0.08 * place_bias);
                 if !default_mach {
-                    p.tone = (7100.0 * 2f32.powf(0.5 * bright)).clamp(2500.0, 12000.0);
-                    p.decay = (p.decay * decay_scale).clamp(0.015, 2.5);
-                    p.long = (p.long * decay_scale).clamp(0.08, 2.5);
+                    p.tone = (7100.0 * 2f32.powf(0.5 * bright - 0.35 * age + 0.2 * attack))
+                        .clamp(2200.0, 12000.0);
+                    p.decay = (0.09 * decay_scale).clamp(0.015, 2.5);
+                    p.long = (0.55 * decay_scale).clamp(0.08, 2.5);
                 }
                 p.hit(vel);
             }
             Piece::Cymbal808(p) => {
                 p.tune = ratio * (1.0 + 0.08 * place_bias);
                 if !default_mach {
-                    p.tone = (0.5 + 0.45 * bright).clamp(0.0, 1.0);
+                    p.tone = (0.5 + 0.45 * bright - 0.3 * age).clamp(0.0, 1.0);
                     p.decay = (0.8 * decay_scale).clamp(0.08, 4.0);
                 }
                 p.hit(vel);
@@ -1138,6 +1185,7 @@ impl Piece {
                 p.tune = hz;
                 if !default_mach {
                     p.decay = (0.35 * decay_scale).clamp(0.05, 2.0);
+                    p.attack = (0.5 + 0.45 * attack).clamp(0.0, 1.0);
                 }
                 p.hit(vel);
             }
@@ -1145,29 +1193,38 @@ impl Piece {
                 p.tune = hz;
                 if !default_mach {
                     p.decay = (0.35 * decay_scale).clamp(0.06, 2.0);
-                    p.click = (0.6 + 0.38 * bright + 0.2 * place_bias).clamp(0.0, 1.0);
+                    p.click = (0.6 + 0.35 * bright + 0.35 * attack - 0.2 * age + 0.2 * place_bias)
+                        .clamp(0.0, 1.0);
                 }
                 p.hit(vel);
             }
             Piece::Snare909(p) => {
                 p.tune = hz;
                 if !default_mach {
-                    p.tone = (0.5 + 0.45 * bright + 0.3 * place_bias).clamp(0.0, 1.0);
-                    p.snappy = (0.65 * wires * decay_scale.sqrt()).clamp(0.0, 1.0);
+                    p.tone = (0.5 + 0.45 * bright - 0.25 * age + 0.3 * place_bias).clamp(0.0, 1.0);
+                    p.snappy =
+                        (0.65 * wires * (1.0 + 0.35 * attack) * decay_scale.sqrt()).clamp(0.0, 1.0);
                 }
                 p.hit(vel);
             }
-            Piece::Clap909(p) => p.hit_tuned(vel, ratio * (1.0 + 0.15 * bright)),
-            Piece::Hat909(p) => {
-                p.tune = ratio * (1.0 + 0.08 * place_bias + 0.1 * bright);
+            Piece::Clap909(p) => {
                 if !default_mach {
-                    p.decay = (p.decay * decay_scale).clamp(0.015, 2.5);
-                    p.long = (p.long * decay_scale).clamp(0.08, 2.5);
+                    p.decay = (0.22 * decay_scale * (0.75 + 0.25 * wires)).clamp(0.05, 1.2);
+                }
+                let shift =
+                    2f32.powf(0.40 * bright - 0.30 * age + 0.20 * attack + 0.15 * place_bias);
+                p.hit_tuned(vel, ratio * shift);
+            }
+            Piece::Hat909(p) => {
+                p.tune = ratio * (1.0 + 0.08 * place_bias + 0.1 * bright - 0.12 * age);
+                if !default_mach {
+                    p.decay = (0.08 * decay_scale).clamp(0.015, 2.5);
+                    p.long = (0.55 * decay_scale).clamp(0.08, 2.5);
                 }
                 p.hit(vel);
             }
             Piece::Ride909(p) => {
-                p.tune = 0.8 * ratio * (1.0 + 0.08 * place_bias + 0.1 * bright);
+                p.tune = 0.8 * ratio * (1.0 + 0.08 * place_bias + 0.1 * bright - 0.12 * age);
                 if !default_mach {
                     p.decay = (1.1 * decay_scale).clamp(0.1, 4.0);
                 }
@@ -1312,9 +1369,9 @@ impl<const N: usize> Pieces<N> {
         self.each.get_mut(self.turn)
     }
 
-    fn hit(&mut self, vel: f32, hz: f32, ratio: f32, art: Articulation, wires: f32) {
+    fn hit(&mut self, vel: f32, hz: f32, ratio: f32, art: Articulation, feel: KitFeel) {
         if let Some(p) = self.next() {
-            p.hit(vel, hz, ratio, art, wires);
+            p.hit(vel, hz, ratio, art, feel);
         }
     }
 
@@ -1383,6 +1440,7 @@ pub struct Kit {
     /// Overhead microphone blend (`0..2`, `1.0` = kit's own), smoothed per sample.
     overhead: f32,
     overhead_cur: f32,
+    age: f32,
     kind: KitKind,
     rate: f32,
     /// Each group's tuning (a ratio) and level, as a song sets them.
@@ -1629,6 +1687,7 @@ impl Kit {
             drive_cur: 1.0,
             overhead: 1.0,
             overhead_cur: 1.0,
+            age: 0.0,
             kind,
             rate,
             trims: Trims::NONE,
@@ -1741,6 +1800,7 @@ impl Kit {
     pub fn low_clap(rate: f32, seed: u32) -> Kit {
         let s = |i: usize| seed ^ (i as u32 * 7919 + 1);
         let mut kit = Kit::tr808(rate, seed);
+        kit.kind = KitKind::LowClap;
         let rate = kit.rate;
         kit.claps = Pieces::new(rate, 1.2, CLAPS, |i| {
             let mut c = Clap808::new(rate, s(60 + i));
@@ -1883,6 +1943,15 @@ impl Kit {
         };
     }
 
+    /// Sets the kit's wear/patina (`-1` = new/crisp, `0` = own, `1` = worn/dark).
+    pub fn set_age(&mut self, age: f32) {
+        self.age = if age.is_finite() {
+            age.clamp(-1.0, 1.0)
+        } else {
+            0.0
+        };
+    }
+
     /// Smoothly chokes all sounding pieces in `group` (e.g., hand grabbing a crash or closing hats).
     pub fn choke_group(&mut self, group: Group) {
         match group {
@@ -1952,7 +2021,11 @@ impl Kit {
             0.0
         };
         let acoustic = self.kind.is_acoustic();
-        let wires = self.wires;
+        let feel = KitFeel {
+            wires: self.wires,
+            age: self.age,
+            low_clap: self.kind == KitKind::LowClap,
+        };
         match hit {
             Hit::Kick => {
                 let kick_tone = match self.kind {
@@ -1961,10 +2034,10 @@ impl Kit {
                     KitKind::Metal => Some(METAL_KICK),
                     KitKind::Garage => Some(GARAGE_KICK),
                     KitKind::Studio => Some(STUDIO_KICK),
-                    KitKind::Tr808 | KitKind::Tr909 => None,
+                    KitKind::Tr808 | KitKind::Tr909 | KitKind::LowClap => None,
                 };
                 let base = match self.kind {
-                    KitKind::Tr808 => 49.0,
+                    KitKind::Tr808 | KitKind::LowClap => 49.0,
                     KitKind::Tr909 => 52.0,
                     _ => kick_tone.map_or(48.0, |t| t.hz),
                 };
@@ -1979,9 +2052,9 @@ impl Kit {
                     if let Piece::Close(d) = k {
                         d.set(tone.tuned(tune));
                     }
-                    k.hit(vel, tune, 1.0, art, wires);
+                    k.hit(vel, tune, 1.0, art, feel);
                 } else {
-                    self.kicks.hit(vel, tune, 1.0, art, wires);
+                    self.kicks.hit(vel, tune, 1.0, art, feel);
                 }
             }
             Hit::Tom(f) => {
@@ -2037,11 +2110,11 @@ impl Kit {
                             sized.knock = 1700.0;
                             sized.press = 0.30;
                         }
-                        KitKind::Tr808 | KitKind::Tr909 => {}
+                        KitKind::Tr808 | KitKind::Tr909 | KitKind::LowClap => {}
                     }
                     d.set(sized);
                 }
-                t.hit(vel, hz.clamp(40.0, 800.0), 1.0, art, wires);
+                t.hit(vel, hz.clamp(40.0, 800.0), 1.0, art, feel);
                 let turn = self.toms.turn;
                 if let Some(p) = self.toms.pans.get_mut(turn) {
                     *p = tom_pan(f, acoustic);
@@ -2057,7 +2130,7 @@ impl Kit {
                     _ => STORM_SNARE,
                 };
                 let base = match self.kind {
-                    KitKind::Tr808 => 180.0,
+                    KitKind::Tr808 | KitKind::LowClap => 180.0,
                     KitKind::Tr909 => 200.0,
                     _ => snare.hz,
                 };
@@ -2066,7 +2139,7 @@ impl Kit {
                 if let Piece::Close(d) = s {
                     d.set(snare.tuned(hz));
                 }
-                s.hit(vel, hz, 1.0, art, wires);
+                s.hit(vel, hz, 1.0, art, feel);
             }
             Hit::Hat | Hit::OpenHat => {
                 // When continuous pedal is active (>= 0), closed/open both route through
@@ -2107,11 +2180,11 @@ impl Kit {
                         _ => {}
                     }
                 }
-                piece.hit(vel, 1.0, pitch, art, wires);
+                piece.hit(vel, 1.0, pitch, art, feel);
             }
-            Hit::Ride => self.rides.hit(vel, 1.0, pitch, art, wires),
-            Hit::Crash => self.crashes.hit(vel, 1.0, pitch, art, wires),
-            Hit::China => self.chinas.hit(vel, 1.0, pitch, art, wires),
+            Hit::Ride => self.rides.hit(vel, 1.0, pitch, art, feel),
+            Hit::Crash => self.crashes.hit(vel, 1.0, pitch, art, feel),
+            Hit::China => self.chinas.hit(vel, 1.0, pitch, art, feel),
             Hit::Cowbell | Hit::Agogo => {
                 let kind = match hit {
                     Hit::Agogo => BellKind::Agogo,
@@ -2127,11 +2200,11 @@ impl Kit {
                     // that cowbell a fifth up.)
                     other => {
                         let up = if kind == BellKind::Agogo { 1.5 } else { 1.0 };
-                        other.hit(vel, 1.0, pitch * up, art, wires);
+                        other.hit(vel, 1.0, pitch * up, art, feel);
                     }
                 }
             }
-            Hit::Clap if !acoustic => self.claps.hit(vel, 1.0, pitch, art, wires),
+            Hit::Clap if !acoustic => self.claps.hit(vel, 1.0, pitch, art, feel),
             Hit::Clap | Hit::Timpani(_) => {
                 self.hand = (self.hand + 1) % self.hands.len();
                 let Some(h) = self.hands.get_mut(self.hand) else {
@@ -2302,6 +2375,7 @@ impl Kit {
             drive_cur: self.drive_cur,
             overhead: self.overhead,
             overhead_cur: self.overhead_cur,
+            age: self.age,
             kind: self.kind,
             rate: self.rate,
             trims: self.trims,
@@ -2331,6 +2405,7 @@ impl Kit {
             self.drive_cur,
             self.overhead,
             self.overhead_cur,
+            self.age,
         ) = (
             t.level,
             t.kick_pitch,
@@ -2340,6 +2415,7 @@ impl Kit {
             t.drive_cur,
             t.overhead,
             t.overhead_cur,
+            t.age,
         );
         self.trim(t.trims);
     }
@@ -2629,6 +2705,11 @@ impl Supersaw {
 
     pub fn set_spread(&mut self, cents: f32) {
         self.voice.spread = cents;
+    }
+
+    /// Turned from its own sound.
+    pub fn wash(&mut self, to: dsp::Wash) {
+        self.voice.wash(to);
     }
 
     pub fn note_off(&mut self) {
