@@ -79,6 +79,10 @@ fn whoever_can_is_hired_and_nobody_without_need_is_not() {
     let over = hired("(whoever 'lead (let-go))");
     assert!(anybody.contains_key("dark-bell") && !over.contains_key("dark-bell"));
     assert!(over.contains_key("vibes"), "{over:?}");
+    let held = hired("(whoever 'bass (lasts))");
+    assert!(
+        held.contains_key("tuba") && !held.contains_key("glass") && !held.contains_key("grand")
+    );
     // Twice as likely, and the others still come.
     let leaning = hired("(whoever 'lead (likelier cello))");
     assert_eq!(leaning.len(), can);

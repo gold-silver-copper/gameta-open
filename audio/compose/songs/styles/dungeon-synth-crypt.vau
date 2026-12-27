@@ -67,12 +67,16 @@
   ; ---- Who is down there, each where all of their part can be played ----
   (let lead-is (ds-lead tonic -4 9))
   (let second-is (ds-second tonic))
-  (let bass-is (ds-bass 0))
+  ; (What is under it all stands for whole bars; and most organs have a pipe an octave
+  ; under its chord. A listener missed both, three times of three.)
+  (let bass-is (whoever 'bass (lasts) (likelier bowed tuba) (except guitars "no floor under a whole bar: measured")
+    (except pipes horn cello "36 to 47 dB of what is under 110 Hz go in one of their notes: measured")
+    (except synth-lead struck-reese "the one sinks by 21 dB in a note, the other throbs: measured")))
   (let monks-are (ds-monks tonic))
   (let bass-too (pick 1 1 0 1))
   (let bell-is (ds-bell tonic))
   (let harp-is (ds-harp tonic))
-  (let organ-is (ds-organ))
+  (let organ-is (whoever 'pad (except bowed brass hands pads synths "nothing an octave under the chord: heard")))
   (let organ-line '(organ (loop ,(pick '(low way) 'way '(low way)))))
   (let monks-line (ds-chanted monks-are tonic (pick 0 1 0)))
   (let bell-line '(bell (pulse toll (loop (roots ,(ds-seated bell-is (- tonic 12) 0 11 89 '(low way)))))))
