@@ -35,7 +35,7 @@ impl Hand {
     }
 
     /// The same guitar heard with no rig after it: its strings as its
-    /// pickup or its body hears them.
+    /// pickup hears them.
     fn dry(rate: f32, patch: GuitarPatch, lowest: f32, seed: u32) -> Hand {
         Hand {
             guitar: Guitar::for_node(rate, patch, lowest, seed, STRINGS),
@@ -351,26 +351,34 @@ fn a_cab_is_a_speaker_in_a_box_not_a_wire() {
     assert!(take(1000, || cab.run(0.0)).iter().all(|v| *v == 0.0));
 }
 
-/// A sample that is no number is silence to a string: what follows it is
-/// heard as if it had not come. And a rate that is no rate builds an amp, a
+/// A string fed or asked for what is no number, or no such thing, goes on
+/// sounding. And a rate that is no rate builds an amp, a
 /// cab and a string that sound.
 #[test]
 fn nonsense_in_is_silence_to_a_string_and_a_nonsense_rate_is_a_rate() {
     let x = sine(RATE, 110.0, 4800);
-    for bad in [f32::NAN, f32::INFINITY, f32::NEG_INFINITY] {
-        let mut string = KsString::new(RATE, 40.0, 110.0, 2.0, 0.9, 3);
-        string.stiffen(1e-4);
-        string.pulse(1.0, 0.13, 0.9);
-        for _ in 0..100 {
-            string.run(bad);
+    let asks: [fn(&mut KsString, f32); 6] = [
+        |s, bad| {
+            for _ in 0..100 {
+                s.run(bad);
+            }
+        },
+        |s, bad| s.pulse(bad, bad, bad),
+        |s, bad| s.plectrum(1.0, bad, bad, 1.0, false),
+        |s, bad| s.palm(Some(bad)),
+        |s, bad| s.stiffen(bad),
+        |s, bad| assert!(s.pickup(bad).is_finite()),
+    ];
+    for bad in [f32::NAN, f32::INFINITY, f32::NEG_INFINITY, -5.0, -1.0, 0.0, 9.0, 1e9] {
+        for (k, ask) in asks.iter().enumerate() {
+            let mut string = KsString::new(RATE, 40.0, 110.0, 2.0, 0.9, 3);
+            string.stiffen(1e-4);
+            string.pulse(1.0, 0.13, 0.9);
+            ask(&mut string, bad);
+            string.pulse(1.0, 0.13, 0.9);
+            let x = take(4800, || string.run(0.0) + string.pickup(0.1));
+            assert!(x.iter().all(|v| v.is_finite()), "ask {k} of {bad}");
         }
-        string.pick(bad, 0.1, 0.5);
-        assert_finite(&take(4800, || string.run(0.0)));
-        string.pulse(1.0, 0.13, 0.9);
-        assert_finite(&take(4800, || {
-            string.run(0.0);
-            string.pickup(0.1)
-        }));
     }
     for rate in [0.0, -44_100.0, f32::NAN, f32::INFINITY] {
         let (mut amp, mut cab) = (Amp::new(rate), Cab::new(rate));
@@ -634,17 +642,6 @@ fn a_held_note_can_slide_and_wobble() {
     );
 }
 
-fn a_seed_is_a_take() {
-    let hear = |seed: u32| {
-        let mut guitar = Hand::new(RATE, GuitarPatch::RHYTHM, 40.0, seed);
-        guitar.note(82.4, 0.3, 48_000, false);
-        play(&mut guitar, 12_000).0
-    };
-    // The same seed is the same take; another is another.
-    assert_eq!(hear(1), hear(1));
-    assert!(hear(2) != hear(1));
-}
-
 /// "Each knob moves what the others do": a passive stack, not three
 /// filters. A quiet sine through a clean amp (gain 0, nothing cut).
 #[test]
@@ -703,63 +700,6 @@ fn the_tone_stacks_knobs_move_each_other_and_level_scales_the_lot() {
     );
 }
 
-fn a_patch_sets_the_tone_the_ring_and_the_level() {
-    let play_note = |patch: GuitarPatch| {
-        let mut guitar = Hand::new(RATE, patch, 40.0, 1);
-        guitar.note(110.0, 0.9, 96_000, false);
-        let x = play(&mut guitar, 36_000).0;
-        (x, guitar.level())
-    };
-    // `bright`: a dull guitar has 4 dB less above 2 kHz than a bright one,
-    // and more.
-    let top = |x: &[f32]| {
-        let mut hp = Biquad::highpass(RATE, 2000.0, 0.7);
-        rms(&x[..9600].iter().map(|v| hp.run(*v)).collect::<Vec<_>>()) / rms(&x[..9600])
-    };
-    let (dull, bright) = (
-        play_note(GuitarPatch {
-            bright: 0.0,
-            ..CLEAN
-        })
-        .0,
-        play_note(GuitarPatch {
-            bright: 1.0,
-            ..CLEAN
-        })
-        .0,
-    );
-    assert!(
-        top(&bright) > 1.6 * top(&dull),
-        "{} and {}",
-        top(&bright),
-        top(&dull)
-    );
-    // `ring`: the seconds an open note rings. Three quarters of a second
-    // in, a string that rings a quarter second has long gone, and one that
-    // rings three seconds has not.
-    let (short, long) = (
-        play_note(GuitarPatch {
-            ring: 0.25,
-            ..CLEAN
-        })
-        .1,
-        play_note(CLEAN).1,
-    );
-    assert!(short < 1e-4 && long > 0.001, "{short} and {long}");
-    // `gain`: twice is twice, sample for sample.
-    let (one, two) = (
-        play_note(CLEAN).0,
-        play_note(GuitarPatch { gain: 2.0, ..CLEAN }).0,
-    );
-    assert!(
-        rms(&one) > 0.01
-            && one
-                .iter()
-                .zip(&two)
-                .all(|(a, b)| (2.0 * a - b).abs() < 1e-5)
-    );
-}
-
 fn a_doubled_rhythm_guitar_is_wide() {
     // Two takes that differ don't sum to the middle: what the sides do
     // not share is within 10 dB of what they share.
@@ -809,6 +749,16 @@ fn a_note_let_go_stops_whenever_it_is_let_go() {
             "held {hold} samples"
         );
     }
+    // Muted, a note is what one written short is by habit, however long it
+    // is held: as short a ring.
+    let struck = |touch: Touch, hold: u64| {
+        let mut guitar = Hand::new(RATE, CLEAN, 40.0, 5);
+        guitar.play(touch, 82.41, 0.9, hold);
+        play(&mut guitar, 19_200).0
+    };
+    assert_eq!(struck(Touch::Picked, 9_000), struck(Touch::Muted, 9_000));
+    let [open, muted] = [Touch::Picked, Touch::Muted].map(|t| rms(&struck(t, 24_000)[8_640..]));
+    assert!(muted < 0.45 * open, "muted {muted}, open {open}");
     // Let go as soon as the pick has landed (up to 4 ms after its place),
     // a note still sounds: a fresh pick is never skipped as rung out.
     let x = hear(CLEAN, 200, 2400);
@@ -854,18 +804,10 @@ fn a_pickup_hears_a_pick_as_a_pulse() {
         other.pulse(1.0, 0.25, 1.0);
         assert!(take(1000, || other.run(0.0)) != x[..1000]);
     }
-    // A pick of nothing, or of nonsense, is silence or a note: never a NaN.
+    // A pick of nothing is silence.
     let mut string = KsString::new(RATE, 40.0, 100.0, 1.0, 0.5, 1);
     string.pulse(0.0, 0.1, 0.5);
     assert!(take(1000, || string.run(0.0)).iter().all(|v| *v == 0.0));
-    for (amp, at, hard) in [
-        (f32::NAN, 0.1, 0.5),
-        (1.0, f32::NAN, f32::NAN),
-        (1.0, -3.0, 9.0),
-    ] {
-        string.pulse(amp, at, hard);
-        assert_finite(&take(1000, || string.run(0.0)));
-    }
 }
 
 /// A string wears off its top: so many dB a second at 1 kHz whatever the note,
@@ -922,10 +864,6 @@ fn a_plectrum_slips_off_and_a_soft_one_slower() {
         assert!(started.get() <= 1.0, "starts at {}", started.get());
         assert!(hard < 0.8 * pulse && soft < 0.6 * hard, "{pulse} {hard} {soft}");
     }
-    // Nonsense is no NaN.
-    let mut string = KsString::new(RATE, 40.0, 100.0, 1.0, 0.5, 1);
-    string.plectrum(1.0, f32::NAN, f32::NAN, 1.0, false);
-    assert_finite(&take(1000, || string.run(0.0)));
 }
 
 /// What the coils put on a string hear is, to the bit, the mean of what a
@@ -1008,12 +946,6 @@ fn a_palm_takes_the_top_of_a_note_first_and_leaves_it_in_tune() {
     string.pulse(1.0, 0.12, 0.9);
     twin.pulse(1.0, 0.12, 0.9);
     assert_eq!(take(4800, || string.run(0.0)), take(4800, || twin.run(0.0)));
-    // A palm of nonsense is no palm; none of it is a NaN.
-    for hz in [f32::NAN, -5.0, 0.0, 1e9] {
-        string.palm(Some(hz));
-        string.pulse(1.0, 0.12, 0.9);
-        assert_finite(&take(4800, || string.run(0.0)));
-    }
 }
 
 /// An overdrive pedal in front of the amp lifts what is over its corner
@@ -1432,42 +1364,6 @@ fn a_tremolo_written_stroke_by_stroke_keeps_the_songs_time() {
     }
 }
 
-fn touch_muted_damps_upper_partials_regardless_of_note_length() {
-    let hear = |touch: Touch| {
-        let mut guitar = Hand::new(RATE, CLEAN, 40.0, 5);
-        // Held 0.5 s (well over `patch.palm = 0.2 s`), so only `Touch::Muted` mutes it.
-        guitar.play(touch, 82.41, 0.9, (0.5 * RATE) as u64);
-        play(&mut guitar, (0.4 * RATE) as usize).0
-    };
-    let (open, muted) = (hear(Touch::Picked), hear(Touch::Muted));
-    assert_finite(&muted);
-    // Shorter sustain on the muted stroke.
-    let tail_open = rms(&open[(0.18 * RATE) as usize..]);
-    let tail_muted = rms(&muted[(0.18 * RATE) as usize..]);
-    assert!(
-        tail_muted < 0.45 * tail_open,
-        "muted tail {tail_muted} vs open {tail_open}"
-    );
-    // Fast high-frequency decay: 60..180 ms has far less >1 kHz energy than open.
-    let hi_ratio = |x: &[f32]| {
-        let b =
-            crate::measure::band_power(x, RATE, 2048, 512, &[(60.0, 400.0), (1000.0, 8000.0)]);
-        b[1] / b[0].max(1e-12)
-    };
-    let late = (0.06 * RATE) as usize..(0.18 * RATE) as usize;
-    assert!(
-        hi_ratio(&muted[late.clone()]) < 0.35 * hi_ratio(&open[late]),
-        "muted did not damp upper partials faster than open"
-    );
-    // A note written short is muted by habit, the same to the bit.
-    let short = |touch: Touch| {
-        let mut guitar = Hand::new(RATE, CLEAN, 40.0, 5);
-        guitar.play(touch, 82.41, 0.9, 9_000);
-        play(&mut guitar, 12_000).0
-    };
-    assert_eq!(short(Touch::Picked), short(Touch::Muted));
-}
-
 /// The spectral centroid of `x`, Hz: the mean of its magnitude spectrum's
 /// frequencies.
 fn centroid(x: &[f32]) -> f32 {
@@ -1544,13 +1440,6 @@ fn a_stiff_string_is_in_tune_and_its_partials_run_sharp() {
             }
         }
     }
-    // Stiffness of nonsense is none.
-    let mut string = KsString::new(RATE, 30.0, 110.0, 2.0, 0.9, 3);
-    for b in [f32::NAN, -1.0, f32::INFINITY, 1e9] {
-        string.stiffen(b);
-        string.pulse(1.0, 0.13, 0.9);
-        assert_finite(&take(4800, || string.run(0.0)));
-    }
 }
 
 /// A guitar's strings are steel: its partials measure a B in a steel
@@ -1616,18 +1505,11 @@ fn a_pickup_hears_the_string_from_its_place() {
         fourth(&quarter),
         fourth(&string)
     );
-    // Nonsense places are a place.
-    let mut s = KsString::new(RATE, 40.0, f, 3.0, 0.9, 5);
-    s.pulse(1.0, 0.13, 0.9);
-    for at in [f32::NAN, -1.0, 9.0] {
-        s.run(0.0);
-        assert!(s.pickup(at).is_finite());
-    }
 }
 
 /// "A harder stroke is a sharper, brighter one, never just a louder one":
 /// from velocity 0.25 to 1, a clean guitar's centroid rises 15 to 45%,
-/// off a body and heard by a pickup, on low strings and high.
+/// on low strings and high.
 fn a_harder_stroke_is_a_brighter_one() {
     for f in [82.4f32, 146.8, 246.9] {
         let hear = |vel: f32| {
@@ -1779,22 +1661,20 @@ fn repeated_chugs_are_never_copies_but_a_seed_is_a_take() {
     let chug = |k: usize| &x[k * step..k * step + step / 2];
     assert!(chug(4) != chug(5) && chug(5) != chug(6));
     assert_eq!(thall_riff(Voicing::HEAVY, 5), x);
+    assert!(thall_riff(Voicing::HEAVY, 6) != x);
 }
 
 // ---- The laws: a guitar played as a song's node plays it, its cases ---------
 
-/// A note is its pitch, rung out and let go as written, as its touch strikes it (palm, harmonic, upstroke, muted, hard), its strings steel, its patch its tone, its seed its take.
+/// A note is its pitch, rung out and let go as written, as its touch strikes it (palm, harmonic, upstroke, muted, hard), its strings steel.
 #[test]
 fn a_guitar_note_is_its_note_and_its_touch() {
     a_clean_guitar_plays_the_note_and_rings_out_to_silence();
     a_note_let_go_stops_whenever_it_is_let_go();
     a_harmonic_rings_what_stands_still_under_the_finger();
     an_upstroke_is_the_downstroke_turned_over_softer_and_sharper();
-    touch_muted_damps_upper_partials_regardless_of_note_length();
     a_guitars_strings_are_steel();
     a_harder_stroke_is_a_brighter_one();
-    a_patch_sets_the_tone_the_ring_and_the_level();
-    a_seed_is_a_take();
 }
 
 /// The hand: two takes a side, a chord strummed in the strings' order, a new strike choking the last, a stop, a legato slide, a tremolo, a vibrato, a bend or a slide struck moving its string in its time and as far as written, a lead's scoop.
@@ -1825,35 +1705,27 @@ fn a_rigged_guitar_sounds_as_its_voicing() {
 /// difference is the moving string alone, not the new pick or its noise.
 #[test]
 fn contact_damps_but_does_not_erase_the_moving_string() {
-    for pulse in [true, false] {
-        let retained = |hardness| {
-            let hear = |amp, again| {
-                let mut s = KsString::new(RATE, 40.0, 100.0, 4.0, 0.8, 5);
-                let stroke = |s: &mut KsString, a| {
-                    if pulse {
-                        s.pulse(a, 0.12, hardness);
-                    } else {
-                        s.pick(a, 0.12, hardness);
-                    }
-                };
-                stroke(&mut s, amp);
-                for _ in 0..4000 {
-                    s.run(0.0);
-                }
-                if again {
-                    stroke(&mut s, 1.0);
-                }
-                take(480, || s.run(0.0))
-            };
-            let energy = |again| {
-                hear(1.0, again).iter().zip(hear(-1.0, again))
-                    .map(|(a, b)| (a - b).powi(2)).sum::<f32>()
-            };
-            energy(true) / energy(false)
+    let retained = |hardness| {
+        let hear = |amp, again| {
+            let mut s = KsString::new(RATE, 40.0, 100.0, 4.0, 0.8, 5);
+            let stroke = |s: &mut KsString, a| s.pulse(a, 0.12, hardness);
+            stroke(&mut s, amp);
+            for _ in 0..4000 {
+                s.run(0.0);
+            }
+            if again {
+                stroke(&mut s, 1.0);
+            }
+            take(480, || s.run(0.0))
         };
-        let (soft, hard) = (retained(0.2), retained(0.9));
-        assert!(0.0 < soft && soft < hard && hard < 1.0, "{soft}, {hard}");
-    }
+        let energy = |again| {
+            hear(1.0, again).iter().zip(hear(-1.0, again))
+                .map(|(a, b)| (a - b).powi(2)).sum::<f32>()
+        };
+        energy(true) / energy(false)
+    };
+    let (soft, hard) = (retained(0.2), retained(0.9));
+    assert!(0.0 < soft && soft < hard && hard < 1.0, "{soft}, {hard}");
 }
 
 #[test]

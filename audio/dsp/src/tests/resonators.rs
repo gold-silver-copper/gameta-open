@@ -120,7 +120,7 @@ fn a_string_is_in_tune_and_rings_as_long_as_asked_at_every_rate() {
         ] {
             let t60 = 0.8;
             let mut string = KsString::new(rate, 30.0, freq, t60, bright, 7);
-            string.pluck(0.9);
+            string.pulse(0.9, 0.13, 1.0);
             let n = (rate * t60) as usize;
             let x = take(n + n / 4, || string.run(0.0));
             assert_near(peak(&x[..(rate / freq) as usize + 1]), 0.9, 1.01);
@@ -152,14 +152,14 @@ fn a_string_is_in_tune_and_rings_as_long_as_asked_at_every_rate() {
 fn a_string_can_be_picked_damped_retuned_and_driven() {
     let mut string = KsString::new(RATE, 40.0, 220.0, 3.0, 0.8, 3);
     assert!(string.level() == 0.0 && string.run(0.0) == 0.0);
-    // Picked: its level reads at once, the burst has no offset, and where
+    // Picked: its level reads at once, the pulse has no offset, and where
     // it is picked takes out the harmonics with a node there.
-    string.pick(0.8, 0.5, 1.0);
+    string.pulse(0.8, 0.5, 1.0);
     assert_eq!(string.level(), 0.8);
     let x = take(9600, || string.run(0.0));
     assert!(mean(&x[..218]).abs() < 0.01);
     let middle = tone(&x, RATE, 440.0) / tone(&x, RATE, 220.0);
-    string.pick(0.8, 0.12, 1.0);
+    string.pulse(0.8, 0.12, 1.0);
     let x = take(9600, || string.run(0.0));
     let bridge = tone(&x, RATE, 440.0) / tone(&x, RATE, 220.0);
     assert!(
@@ -169,7 +169,7 @@ fn a_string_can_be_picked_damped_retuned_and_driven() {
     // A soft pick is rounder than a hard one.
     let top = |hardness: f32| {
         let mut s = KsString::new(RATE, 40.0, 220.0, 3.0, 1.0, 3);
-        s.pick(1.0, 0.0, hardness);
+        s.pulse(1.0, 0.13, hardness);
         let x = take(2400, || s.run(0.0));
         let mut hp = Biquad::highpass(RATE, 5000.0, 0.7);
         rms(&x.iter().map(|v| hp.run(*v)).collect::<Vec<_>>()) / rms(&x)
@@ -186,7 +186,7 @@ fn a_string_can_be_picked_damped_retuned_and_driven() {
     assert!(string.level() < level * 0.01);
     // Retuned while it rings (a slide), it rings on at the new pitch.
     let mut string = KsString::new(RATE, 40.0, 220.0, 3.0, 0.8, 3);
-    string.pluck(1.0);
+    string.pulse(1.0, 0.13, 1.0);
     take(2400, || string.run(0.0));
     string.tune(330.0, 3.0);
     let x = take(9600, || string.run(0.0));
@@ -204,7 +204,7 @@ fn a_string_can_be_picked_damped_retuned_and_driven() {
     // The same seed plucks the same string; another seed another.
     let pluck = |seed: u32| {
         let mut s = KsString::new(RATE, 40.0, 220.0, 1.0, 0.8, seed);
-        s.pluck(1.0);
+        s.pulse(1.0, 0.13, 1.0);
         take(1000, || s.run(0.0))
     };
     assert_eq!(pluck(5), pluck(5));
@@ -227,7 +227,7 @@ fn a_string_asked_for_anything_rings_down() {
             rand.wild(0.0, 1.0),
             round,
         );
-        string.pick(1.0, rand.in_(-0.5, 1.0), rand.in_(-1.0, 2.0));
+        string.pulse(1.0, rand.in_(-0.5, 1.0), rand.in_(-1.0, 2.0));
         assert!(string.level() <= 1.0);
         let mut loudest = 0.0f32;
         for i in 0..30_000 {
@@ -248,7 +248,7 @@ fn a_string_asked_for_anything_rings_down() {
         // little; it never runs away.
         assert!(loudest < 4.0, "round {round}: {loudest}");
         // A pluck of nothing is nothing.
-        string.pick(0.0, 0.2, 0.5);
+        string.pulse(0.0, 0.2, 0.5);
     }
 }
 
@@ -256,7 +256,7 @@ fn a_string_asked_for_anything_rings_down() {
 fn a_bright_string_keeps_its_top_and_a_dull_one_loses_it() {
     let top = |bright: f32| {
         let mut string = KsString::new(RATE, 40.0, 110.0, 3.0, bright, 9);
-        string.pluck(1.0);
+        string.pulse(1.0, 0.13, 1.0);
         let x = take(9600, || string.run(0.0));
         let mut hp = Biquad::highpass(RATE, 3000.0, 0.7);
         rms(&x[4800..].iter().map(|v| hp.run(*v)).collect::<Vec<_>>()) / rms(&x[4800..])

@@ -341,34 +341,6 @@ impl KsString {
         self.noise = White::new(seed);
     }
 
-    /// Fills the loop with a noise burst of peak about `amp`, smoothed by
-    /// the brightness: the pluck.
-    pub fn pluck(&mut self, amp: f32) {
-        self.pick(amp, 0.0, 1.0 - self.damp);
-    }
-
-    /// A pick or quill at `position` (0..0.5 of the string from the bridge;
-    /// 0 for none) with `hardness` 0 (soft, round) .. 1 (hard, sharp). The
-    /// position cuts the harmonics that have a node there, which is what
-    /// makes a pick near the bridge twang and one at the middle hollow.
-    /// The burst has no DC, so nothing after it is pushed off centre.
-    pub fn pick(&mut self, amp: f32, position: f32, hardness: f32) {
-        let hardness = crate::unit(hardness);
-        let soft = 0.05 + 0.95 * hardness;
-        let gap = (position.clamp(0.0, 0.5) * self.whole as f32) as usize;
-        // Two copies of the same noise stream, gap samples apart: the
-        // position comb without using the ringing string as scratch.
-        let mut delayed = self.noise;
-        let (mut lp, mut earlier) = (0.0, 0.0);
-        self.excite(amp, dragged(hardness), move |i, noise| {
-            lp += soft * (noise.sample() - lp);
-            if gap > 0 && i >= gap {
-                earlier += soft * (delayed.sample() - earlier);
-            }
-            lp - earlier
-        });
-    }
-
     /// Replay the seeded stroke after finding its centre and peak. Only
     /// the second pass advances the real noise source. `keep` of the old
     /// motion is left ([`dragged`]), and release adds the new wave.
@@ -420,8 +392,7 @@ impl KsString {
     /// 1 / (2 `position`) and falling 6 dB an octave above it, with none
     /// where the pick sits on a node. A soft pick rounds the pulse's
     /// corners; a hard one also scrapes (a little seeded noise, so no two
-    /// picks are the same). [`KsString::pick`] is the same stroke as a
-    /// soundboard gives it to the air: level all the way up.
+    /// picks are the same).
     pub fn pulse(&mut self, amp: f32, position: f32, hardness: f32) {
         self.let_go(amp, position, hardness, 0.0, dragged(crate::unit(hardness)));
     }
