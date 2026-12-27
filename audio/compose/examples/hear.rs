@@ -21,8 +21,8 @@ fn main() {
         let page = format!(
             "(phrase way {line})
              (song t (bpm 80) (key d minor) (seed 7) (press 0 0) (players (v {name}{hands}{turned}))
-               (section 2 soft 0.35 (v (loop way))) (section 2 full 0.9 (v (loop way)))
-               (section 2 high 0.6 (v (high (loop way)))))"
+               (section 2 full 0.35 (v (loop way))) (section 2 full 0.9 (v (loop way)))
+               (section 2 full 0.6 (v (high (loop way)))))"
         );
         let made = vau::score("t", &page, vau::shelf).map_err(|e| e.to_string());
         let made = made.and_then(|(s, _)| measure::render(&s, 2.0).map_err(|e| e.0.to_string()));
