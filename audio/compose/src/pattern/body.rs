@@ -1357,16 +1357,6 @@ pub struct Dropped {
     pub why: Why,
 }
 
-/// How a limb's strokes are spread: how many, and the least, the mean and
-/// the most of their loudness and of what the body did to their timing
-/// (seconds).
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct Spread {
-    pub strokes: usize,
-    pub loud: [f64; 3],
-    pub off: [f64; 3],
-}
-
 /// A passage as a drummer played it.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Performance {
@@ -1386,34 +1376,6 @@ impl Performance {
     /// The strokes `limb` played, in order.
     pub fn by(&self, limb: Limb) -> impl Iterator<Item = &Played> {
         self.played.iter().filter(move |p| p.limb == limb)
-    }
-
-    /// The shortest time `limb` took from a stroke to its next stroke of
-    /// the wrist (seconds; rebounds are the stick's, not the wrist's).
-    pub fn fastest(&self, limb: Limb) -> Option<f64> {
-        (self.by(limb).zip(self.by(limb).skip(1)))
-            .filter(|(_, b)| !b.rebound)
-            .map(|(a, b)| b.at - a.at)
-            .min_by(f64::total_cmp)
-    }
-
-    /// How `limb`'s written strokes came out; none if it played none.
-    pub fn spread(&self, limb: Limb) -> Option<Spread> {
-        let mine = || self.by(limb).filter(|p| p.from.is_some());
-        let strokes = mine().count();
-        if strokes == 0 {
-            return None;
-        }
-        let read = |of: fn(&Played) -> f64| {
-            let least = mine().map(of).fold(f64::INFINITY, f64::min);
-            let most = mine().map(of).fold(f64::NEG_INFINITY, f64::max);
-            [least, mine().map(of).sum::<f64>() / strokes as f64, most]
-        };
-        Some(Spread {
-            strokes,
-            loud: read(|p| p.loud),
-            off: read(|p| p.off),
-        })
     }
 
     /// How many things in it `drummer`'s body could not have done: the
@@ -1586,47 +1548,6 @@ impl Performance {
             .count();
         f
     }
-
-    /// How this performance and another of the same passage differ, as a
-    /// listener could tell.
-    pub fn differs(&self, other: &Performance) -> Differs {
-        let mut d = Differs::default();
-        for a in self.played.iter().filter(|p| p.from.is_some()) {
-            let twin = other.played.iter().find(|b| b.from == a.from);
-            let other = twin.is_some_and(|b| b.limb != a.limb || b.rebound != a.rebound);
-            d.limbs += usize::from(other);
-        }
-        let own = |p: &Performance, q: &Performance| {
-            (p.played.iter().filter(|x| x.from.is_none()))
-                .filter(|x| {
-                    !(q.played.iter())
-                        .any(|y| y.from.is_none() && y.step == x.step && y.rebound == x.rebound)
-                })
-                .count()
-        };
-        d.added = own(self, other) + own(other, self);
-        let kinds: [fn(&Played) -> bool; 8] = [
-            |p| !p.limb.foot() && p.piece != Drum::Snare,
-            |p| p.limb.foot(),
-            |p| p.piece == Drum::Snare && p.loud >= 0.6,
-            |p| p.piece == Drum::Ghost || (p.piece == Drum::Snare && p.loud < 0.6),
-            |p| p.step.rem_euclid(4) == 0,
-            |p| p.step.rem_euclid(4) == 1,
-            |p| p.step.rem_euclid(4) == 2,
-            |p| p.step.rem_euclid(4) == 3,
-        ];
-        for kind in kinds {
-            let mean = |p: &Performance| {
-                let mine = || p.played.iter().filter(|x| x.from.is_some() && kind(x));
-                let n = mine().count();
-                (n >= 4).then(|| mine().map(|x| x.off).sum::<f64>() / n as f64)
-            };
-            if let (Some(a), Some(b)) = (mean(self), mean(other)) {
-                d.feel = d.feel.max((a - b).abs());
-            }
-        }
-        d
-    }
 }
 
 /// The audit's own map of the kit: the places a hand strikes, numbered
@@ -1750,35 +1671,6 @@ impl Faults {
             + self.crossed
             + self.hat_foot
             + self.loud
-    }
-}
-
-/// How two performances of one passage differ, as a listener could tell.
-#[derive(Clone, Copy, Debug, Default, PartialEq)]
-pub struct Differs {
-    /// Written strokes the two play with another limb, or one as a rebound
-    /// and the other not.
-    pub limbs: usize,
-    /// Strokes one added (a ghost, a drag's rebound) where the other did
-    /// not.
-    pub added: usize,
-    /// The most the two differ in where they put a kind of stroke, in the
-    /// mean (seconds): the cymbals and toms, the feet, the backbeat, the
-    /// snare's soft strokes, and each sixteenth of the beat.
-    pub feel: f64,
-}
-
-/// The least difference in where a kind of stroke is put that a listener
-/// tells (seconds): about what a shift in a regular pulse has to be to be
-/// heard.
-pub const HEARD: f64 = 0.006;
-
-impl Differs {
-    /// Whether a listener could tell the two apart: another limb or a
-    /// rebound somewhere, two or more added strokes not shared, or a kind
-    /// of stroke put [`HEARD`] or more apart.
-    pub fn heard(&self) -> bool {
-        self.limbs > 0 || self.added >= 2 || self.feel >= HEARD
     }
 }
 
@@ -2076,12 +1968,9 @@ mod tests {
         }
     }
 
-    /// Two drummers are two to a listener. Of every two of twelve, on six
-    /// bars of a beat and a roll, nine pairs in ten differ in a way that
-    /// can be heard: a stroke played by another limb or as a rebound, two
-    /// or more added strokes not shared, or a kind of stroke (the
-    /// backbeat, the feet, a sixteenth of the beat) put 6 ms or more
-    /// apart in the mean. And no two are the same.
+    /// Two drummers are two. Of every two of twelve, on six bars of a beat
+    /// and a roll, nine pairs in ten play a stroke with another limb or as a
+    /// rebound, or add two or more not shared. And no two are the same.
     #[test]
     fn two_drummers_are_two() {
         let mut strokes = rock(4);
@@ -2093,19 +1982,23 @@ mod tests {
         let all: Vec<Performance> = (1..=12u64)
             .map(|seed| Drummer::new(seed).perform(&strokes, clock))
             .collect();
-        let (mut pairs, mut heard) = (0, 0);
+        let ways = |p: &Performance| -> Vec<_> {
+            let one = |x: &Played| (x.step, x.limb, x.rebound, x.from);
+            p.played.iter().map(one).collect()
+        };
+        let (mut pairs, mut other) = (0, 0);
         for (i, a) in all.iter().enumerate() {
             for b in &all[i + 1..] {
                 assert_ne!(a, b);
-                let d = a.differs(b);
-                assert_eq!(d.limbs, b.differs(a).limbs);
                 pairs += 1;
-                heard += usize::from(d.heard());
+                // (A stroke played another way is one of each.)
+                let (a, b) = (ways(a), ways(b));
+                let own = a.iter().filter(|x| !b.contains(x)).count();
+                let theirs = b.iter().filter(|x| !a.contains(x)).count();
+                other += usize::from(own + theirs >= 2);
             }
-            let same = a.differs(a);
-            assert!(!same.heard() && same.feel == 0.0);
         }
-        assert!(10 * heard >= 9 * pairs, "{heard} of {pairs} pairs differ audibly");
+        assert!(10 * other >= 9 * pairs, "{other} of {pairs} pairs differ");
     }
 
     /// Over many bars of a fast passage the hands tire, whoever plays: the

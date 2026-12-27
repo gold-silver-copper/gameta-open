@@ -261,33 +261,10 @@ fn under_ride(ceiling: Curve, ride: &Curve) -> Result<Curve, Refused> {
     if ceiling.is_empty() {
         return Ok(ride.clone());
     }
-    fn at(line: &Curve, t: Q) -> f32 {
-        let pts = line.points();
-        let i = pts.partition_point(|&(when, _)| when <= t);
-        let (left, right) = pts.split_at(i);
-        let Some(&(a, from)) = left.last() else {
-            return right.first().map_or(18_000.0, |p| p.1);
-        };
-        let Some(&(b, to)) = right.first() else {
-            return from;
-        };
-        let f = (t.to_f64() - a.to_f64()) / (b.to_f64() - a.to_f64());
-        from + (to - from) * f as f32
-    }
-    let times = ceiling
-        .points()
-        .iter()
-        .chain(ride.points())
-        .map(|&(t, _)| t)
-        .collect::<std::collections::BTreeSet<_>>();
-    let mut out = Curve::new();
-    for t in times {
-        out.to(
-            t,
-            at(&ceiling, t) * (at(ride, t) / 18_000.0).clamp(0.0, 1.0),
-        )?;
-    }
-    Ok(out)
+    ceiling.with(ride, |top, ride| {
+        let open = ride.unwrap_or(18_000.0) / 18_000.0;
+        top.unwrap_or(18_000.0) * open.clamp(0.0, 1.0)
+    })
 }
 
 pub struct PadPlayer {
