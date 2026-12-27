@@ -21,9 +21,9 @@
 use super::size::{Size, Wood};
 use crate::noise::White;
 use crate::rest::{Rests, fallen, kept};
-use std::f64::consts::TAU;
+use std::f64::consts::{PI, TAU};
 use std::iter::Sum;
-use std::ops::{Add, Mul, Neg, Sub};
+use std::ops::{Add, Div, Mul, Neg, Sub};
 
 /// The strings on the bridge.
 pub const STRINGS: usize = 4;
@@ -95,9 +95,9 @@ impl<T: Real, const N: usize> Modes<T, N> {
         }
     }
 
-    /// Mode `lane`'s drive, its two poles and its rock.
-    fn made(&self, lane: usize) -> [T; 4] {
-        [&self.b, &self.a1, &self.a2, &self.rock].map(|x| x.get(lane).copied().unwrap_or_default())
+    /// Mode `lane`'s drive, its two poles, its rock, and how each ear hears it.
+    fn made(&self, lane: usize) -> [T; 6] {
+        [&self.b, &self.a1, &self.a2, &self.rock, &self.air0, &self.air1].map(|x| x.get(lane).copied().unwrap_or_default())
     }
 
     /// One sample of all of `banks` under the strings' `sum` and `tilt`: what
@@ -149,6 +149,47 @@ fn total<T: Real, const N: usize>(lanes: &[T; N]) -> T {
 
 /// Samples between two looks through the modes ([`Body::run`]).
 const LOOKS: u32 = 128;
+/// The partials of a note its loudness is reckoned by ([`Body::loud`]).
+const PARTIALS: u32 = 48;
+
+/// A wave's size and turn (a complex number).
+#[derive(Clone, Copy)]
+struct Turn(f64, f64);
+
+impl Turn {
+    fn power(self) -> f64 {
+        self.0 * self.0 + self.1 * self.1
+    }
+}
+
+impl Add for Turn {
+    type Output = Turn;
+    fn add(self, o: Turn) -> Turn {
+        Turn(self.0 + o.0, self.1 + o.1)
+    }
+}
+
+impl Sub for Turn {
+    type Output = Turn;
+    fn sub(self, o: Turn) -> Turn {
+        Turn(self.0 - o.0, self.1 - o.1)
+    }
+}
+
+impl Mul for Turn {
+    type Output = Turn;
+    fn mul(self, o: Turn) -> Turn {
+        Turn(self.0 * o.0 - self.1 * o.1, self.0 * o.1 + self.1 * o.0)
+    }
+}
+
+impl Div for Turn {
+    type Output = Turn;
+    fn div(self, o: Turn) -> Turn {
+        let Turn(re, im) = self * Turn(o.0, -o.1);
+        Turn(re / o.power(), im / o.power())
+    }
+}
 
 /// The body: its modes, driven at the bridge by four strings.
 #[derive(Clone, Debug)]
@@ -395,11 +436,7 @@ impl Body {
         let (c2, s2) = ((2.0 * w).cos(), -(2.0 * w).sin());
         let arm = ARM.get(string).copied();
         for k in 0..self.count {
-            let made = match k.checked_sub(self.low) {
-                Some(k) => self.upper.get(k / 8).map(|m| m.made(k % 8).map(f64::from)),
-                None => self.groups.get(k / 4).map(|m| m.made(k % 4)),
-            };
-            let Some([b, a1, a2, rock]) = made else {
+            let Some([b, a1, a2, rock, ..]) = self.mode(k) else {
                 continue;
             };
             let p = arm.map_or(0.0, |a| 1.0 + rock * a);
@@ -414,33 +451,59 @@ impl Body {
     }
 
     /// How much is heard of it (a power) under `notes` as a bow pulls them, each
-    /// a string, a pitch (Hz) and how long it is held in all. (All at once: what
-    /// it does with a sum is the sum of what it does with each, and notes begun
-    /// anywhere in their periods add up as powers. One by one a whole part's
-    /// took a browser half a second, in which it played nothing.)
+    /// a string, a pitch (Hz) and how long it is held in all: reckoned partial by
+    /// partial. (Played, a whole part's notes took a browser half a second, in
+    /// which it gave no sound; played at once, their partials meet.)
     pub fn loud(&self, rate: f32, notes: &[(usize, f32, f64)]) -> f64 {
-        let mut body = self.clone();
-        body.still();
-        let mut bows: Vec<(usize, f32, f32, f32)> = (notes.iter().enumerate())
-            .map(|(k, (s, hz, held))| (*s, hz / rate, held.sqrt() as f32, (k as f32 * 0.618_034).fract()))
-            .collect();
-        let n = (0.3 * rate) as usize;
-        let mut power = 0.0;
-        for k in 0..n {
-            let mut pull = [0.0; STRINGS];
-            for (s, step, level, phase) in &mut bows {
-                *phase = (*phase + *step).fract();
-                if let Some(p) = pull.get_mut(*s) {
-                    *p += *level * (1.0 - 2.0 * *phase);
-                }
-            }
-            let (_, heard) = body.run(pull);
-            // (Once its modes have gathered.)
-            if 6 * k > n {
-                power += heard.iter().map(|x| f64::from(*x).powi(2)).sum::<f64>();
+        let of = |&(string, hz, held): &(usize, f32, f64)| {
+            let w = TAU * f64::from(hz / rate);
+            let partials = (1..=PARTIALS).map(f64::from).take_while(|k| k * w < 0.9 * PI);
+            held * partials.map(|k| self.heard(k * w, string) / (k * k)).sum::<f64>()
+        };
+        notes.iter().map(of).sum()
+    }
+
+    /// The power both ears hear of a wave as large as one that `string` brings at
+    /// `w` (radians a sample): what [`Body::run`] comes to once it has gathered,
+    /// all four strings holding on to the bridge.
+    fn heard(&self, w: f64, string: usize) -> f64 {
+        let (one, two) = (Turn(w.cos(), -w.sin()), Turn((2.0 * w).cos(), -(2.0 * w).sin()));
+        let real = |x: f64| Turn(x, 0.0);
+        // All its modes: how the bridge moves and rocks, and either ear.
+        let mut all = [Turn(0.0, 0.0); 7];
+        for [b, a1, a2, rock, air0, air1] in (0..self.count).filter_map(|k| self.mode(k)) {
+            let y = real(b) * (real(1.0) - two) / (real(1.0) + real(a1) * one + real(a2) * two);
+            let ways = [1.0, rock, rock * rock, air0, air0 * rock, air1, air1 * rock];
+            for (sum, way) in all.iter_mut().zip(ways) {
+                *sum = *sum + real(way) * y;
             }
         }
-        power
+        let [y0, y1, y2, l0, l1, r0, r1] = all;
+        let hold = |n: i32| real(self.z.iter().zip(ARM).map(|(z, arm)| z * arm.powi(n)).sum());
+        let (z0, z1, z2) = (hold(0), hold(1), hold(2));
+        // The push and the tilt on it, less what the strings hold back.
+        let (a, b) = (real(1.0) + z0 * y0 + z1 * y1, z0 * y1 + z1 * y2);
+        let (c, d) = (z1 * y0 + z2 * y1, real(1.0) + z1 * y1 + z2 * y2);
+        let brings = self.z.get(string).zip(ARM.get(string));
+        let (push, tilt) = brings.map_or((0.0, 0.0), |(z, arm)| (2.0 * z, 2.0 * z * arm));
+        let whole = a * d - b * c;
+        let sum = (real(push) * d - real(tilt) * b) / whole;
+        let tilt = (real(tilt) * a - real(push) * c) / whole;
+        // And on through the air, the bridge's hill and its bounce.
+        let air = real(self.air_a) * (real(1.0) - one) / (real(1.0) - real(self.air_a) * one);
+        let [b0, b1, b2, a1, a2] = self.hill_c.map(real);
+        let hill = (b0 + b1 * one + b2 * two) / (real(1.0) + a1 * one + a2 * two);
+        let bounce = real(self.bounce_a) / (real(1.0) - real(1.0 - self.bounce_a) * one);
+        let ears = (sum * l0 + tilt * l1).power() + (sum * r0 + tilt * r1).power();
+        ears * (air * hill * bounce).power() * self.scale * self.scale
+    }
+
+    /// Mode `k`'s drive, its two poles, its rock and how each ear hears it.
+    fn mode(&self, k: usize) -> Option<[f64; 6]> {
+        match k.checked_sub(self.low) {
+            Some(k) => self.upper.get(k / 8).map(|m| m.made(k % 8).map(f64::from)),
+            None => self.groups.get(k / 4).map(|m| m.made(k % 4)),
+        }
     }
 
     pub fn loud_one_by_one(&self, rate: f32, notes: &[(usize, f32, f64)]) -> f64 {
