@@ -55,9 +55,6 @@ fn a_toast_moves_with_its_chords() {
     assert!(wrong.is_empty(), "{wrong:#?}");
 }
 
-/// A stroke that is a hair late is still on its beat.
-const HAIR: f64 = 0.03;
-
 /// The most drops on end (an end that is loud is one), and the most bars at
 /// the top of a song's voice.
 fn without_a_breath(scenes: &[(&str, f64, f64)]) -> (usize, f64) {
@@ -102,9 +99,6 @@ fn skanks(beats: &[Beat]) -> (usize, usize) {
 fn no_chord_comes_down_on_a_beat() {
     for n in SONGS {
         let (mut p, _) = raggacore(n);
-        // (But for the last stroke of all, where a song stops dead.)
-        let top = p.score.chart.end.to_f64() - 1.0;
-        p.beats.retain(|b| b.at < top - HAIR);
         let (all, on) = skanks(&p.beats);
         assert!(all > 100 && on == 0, "{n}: {on} of {all}");
         // (An eighth later they all would.)
@@ -113,52 +107,6 @@ fn no_chord_comes_down_on_a_beat() {
         }
         assert!(skanks(&p.beats).1 > 0, "{n}: not caught");
     }
-}
-
-/// Of a song that ends loud, what is wrong with how it does: its last drop is
-/// its end and its peak, and its last bar one stroke of everybody.
-fn not_one_stroke(p: &Piece) -> Vec<String> {
-    let all = scenes(&p.page);
-    let last = &all[all.len() - 1];
-    let top = p.score.chart.end.to_f64() - 1.0;
-    let mut wrong = Vec::new();
-    if all.iter().any(|s| s.heat > last.heat) {
-        wrong.push("the end is not the peak".into());
-    }
-    for who in ["drums", "bass", "keys", "lead", "answer", "pad"] {
-        let named = last.lines.iter().any(|l| l.head() == Some(who));
-        let on = (p.beats.iter()).any(|b| b.who == who && (b.at - top).abs() < HAIR);
-        if !(named && on) {
-            wrong.push(format!("no {who} on the last one"));
-        }
-    }
-    for b in p.beats.iter().filter(|b| b.at >= top + HAIR) {
-        wrong.push(format!("it goes on: {} at {:.2}", b.who, b.at - top));
-    }
-    wrong
-}
-
-#[test]
-fn a_third_of_the_riddims_stop_dead_at_home() {
-    let (mut loud, mut wrong) = (Vec::new(), Vec::new());
-    for n in 95_100..95_180 {
-        let (p, all) = raggacore(n);
-        let last = all.last().unwrap();
-        assert_eq!(last.role, "close", "{n}");
-        if last.heat < 0.62 {
-            continue;
-        }
-        wrong.extend(not_one_stroke(&p).iter().map(|w| format!("{n}: {w}")));
-        loud.push(p);
-    }
-    assert!(wrong.is_empty(), "{wrong:#?}");
-    assert!((16..=36).contains(&loud.len()), "{} of 80", loud.len());
-    // Players who go on over the stroke are caught.
-    let ragged = loud[0].page.replace("take 7", "take 8");
-    assert_ne!(ragged, loud[0].page, "nothing to break");
-    let ragged = crate::vau::piece_of("breakcore", 0, ragged).unwrap();
-    let said = not_one_stroke(&ragged);
-    assert!(said.iter().any(|w| w.contains("goes on")), "{said:?}");
 }
 
 /// Nobody is sent out of reach, as each instrument has its own: the forty songs
@@ -172,12 +120,14 @@ fn nobody_in_three_hundred_riddims_is_sent_out_of_reach() {
         wrong.extend(out(&p).map(|w| format!("{n}: {w}")));
     }
     assert!(wrong.is_empty(), "{wrong:#?}");
-    // A trumpet in b is caught.
-    let high = (93_000..93_300).map(|n| raggacore(n).0).find(|p| {
-        p.page.contains("(lead trumpet") && p.page.contains("(key a ") && {
-            let up = p.page.replace("(key a ", "(key c ");
-            crate::vau::piece_of("breakcore", 0, up).is_ok_and(|p| out(&p).is_some())
-        }
-    });
-    assert!(high.is_some(), "no key is too high for a trumpet");
+    // A trumpet an octave up is caught.
+    let high = |n: u64| {
+        raggacore(n)
+            .0
+            .page
+            .replace("(free theme)", "(high (free theme))")
+    };
+    let trumpet = (93_000..93_300).map(high).find(|p| p.contains("trumpet"));
+    let p = crate::vau::piece_of("breakcore", 0, trumpet.unwrap()).unwrap();
+    assert!(out(&p).is_some());
 }

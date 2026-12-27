@@ -20,6 +20,7 @@ mod chairs;
 mod chance;
 pub mod eval;
 pub mod facts;
+mod foot;
 pub mod ground;
 pub mod hands;
 mod metre;
