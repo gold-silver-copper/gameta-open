@@ -653,3 +653,32 @@ fn a_mark_goes_on_under_a_pulse() {
     );
     assert!(!near(&anew, &want), "{anew:?}");
 }
+
+/// A gesture over a line is no note of it: nobody leans on one, and a lean cuts
+/// none. Where a dot ends it, it has got as far as it would have by then.
+#[test]
+fn a_gesture_under_a_pulse_is_cut_and_never_leaned_on() {
+    let of = |line: &str| {
+        let line = format!("(section 2 full (lead {line}))");
+        of("(lead cello)", "", &line)
+    };
+    let rest = "(shaped vibrato (shape 1) (tune (- 1) (1 7)))";
+    let refused = of(&format!(
+        "(pulse \"=---~---------------------------\" {rest})"
+    ));
+    let why = refused.err().expect("it leans on a rest");
+    assert!(why.contains("leans on a note that rings"), "{why}");
+    let ramp = "(shaped (vibrato 4) (shape (0 2)) (tune (1 4)))";
+    for (steps, beats, want) in [
+        (
+            "=---~---~---~---",
+            &[0.5, 1.5, 2.5, 3.5][..],
+            &[0.25, 0.75, 1.25, 1.75][..],
+        ),
+        ("=-------.-------", &[0.5, 1.5], &[0.25, 0.75]),
+    ] {
+        let p = of(&format!("(pulse \"{steps}\" {ramp})")).unwrap();
+        let got = at(&p, "vibrato", beats);
+        assert!(near(&got, want), "{steps}: {got:?}");
+    }
+}
