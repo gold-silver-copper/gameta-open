@@ -64,14 +64,15 @@ fn slides(p: &Piece) -> Vec<Slide> {
         .collect()
 }
 
-/// Seconds until `808-screw`, sliding so many half steps, is within half of one
-/// of where it goes: the way left falls to a twentieth in the seconds the note
-/// says, or in those it is made with, asked of the instrument itself, so that
-/// one made slower or faster is not left behind by the kicks.
+/// Seconds until an 808, sliding so many half steps, is there: within half of
+/// one, or, as one hears it longer that an octave still moves, within a fifth.
+/// The way left falls to a twentieth in the seconds the note says, or in those
+/// `808-screw` is made with.
 fn arrives(s: &Slide) -> f64 {
     let screw = EightPreset::named("808 screw").unwrap();
-    let far = s.far;
-    f64::from(s.slow.unwrap_or(screw.tone.slide)) / 20f64.ln() * (2.0 * f64::from(far.abs())).ln()
+    let far = f64::from(s.far.abs());
+    let parts = if far < 12.0 { 2.0 } else { 5.0 };
+    f64::from(s.slow.unwrap_or(screw.tone.slide)) / 20f64.ln() * (parts * far).ln()
 }
 
 /// How far off a kick and an arrival may be and are still one.
@@ -93,12 +94,8 @@ fn it_slides(p: &Piece) -> Wrong {
         }
         let there = arrives(s);
         let rests = seconds(p, s.to - s.from) - there;
-        // (A hymn's last word is as long as it is sung.)
-        let least = if p.page.contains("last-word-falls") {
-            0.5
-        } else {
-            0.8
-        };
+        // (An octave's has its bar, and the next blow is a beat after the kick.)
+        let least = if s.far.abs() < 12.0 { 0.8 } else { 0.4 };
         if rests < least {
             return Some(format!("bar {bar:.2}: a slide rests {rests:.2} s"));
         }
@@ -220,7 +217,8 @@ fn it_falls_in_time(p: &Piece) -> Wrong {
         let (least, most) = match s.far.abs() {
             far if far < 5.0 => (0.0, 0.7),
             far if far < 10.0 => (0.65, 0.9),
-            _ => (0.85, 1.2),
+            far if far < 12.0 => (0.85, 1.0),
+            _ => (1.1, 1.5),
         };
         if !(least..=most).contains(&takes) {
             return Some(format!("bar {bar:.2}: {} in {takes:.2} s", s.far));
