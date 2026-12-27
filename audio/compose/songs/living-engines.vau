@@ -27,6 +27,9 @@
     '(l (section 4 close ,(about 0.72) (over way) ,cut-dead (breath 3)))
     '(l (rewrite air (as-a close) (cooler ,(pick 0.07 0.09 0.12 0.16)) ,passing-on let-go) air)
     '(l (rewrite air (as-a close) (cooler ,(pick 0.06 0.08 0.11 0.14)) ,passing-on let-go) air)))
+; How the way into a hotter one ends.
+(op an-edge ('who) here
+  (pick '(l (out 2 ,who)) '(l) '(l (out 1 ,who)) '(l (breath 1)) '(l) '(l (out 4 ,who))))
 ; Two steps of the tune, to be taken again and again: one bar of it, and what
 ; is said first or all of it. By one: no chord is left standing under it.
 (op a-side-step () here
