@@ -1130,7 +1130,7 @@ pub(super) fn scored(
     let short: Vec<Span> = (hushes.iter().copied())
         .filter(|s| sharp(s, song.bpm))
         .collect();
-    let mut score = Score::new(plan.chart(desk(song, &plan, &short, &leans)?));
+    let mut score = Score::new(plan.chart(desk(song, &plan, &hushes, &leans)?));
     let mut said = Vec::new();
     let mut moves = Vec::new();
     let kicks = if song.players.iter().any(|p| p.pump.is_some()) {
@@ -1854,7 +1854,7 @@ impl Ride {
 }
 
 /// How long the hall rings (seconds) over the song: each section's own, gone
-/// over to in half a bar; and in a short stop before a hard section no longer
+/// over to in half a bar; and in a stop before a hard section no longer
 /// than that lasts, so that what was played rings into silence and nothing of
 /// it is left as the blow falls. (Before any other it rings on over the line.)
 fn ringing(song: &Song, plan: &Plan, hushes: &[Span], leans: &[Lean]) -> Result<Curve, Refused> {
@@ -3690,27 +3690,39 @@ struct SlamLocks {
     band_swings: bool,
 }
 
+/// The sixteenths these strike a drum on.
+fn steps_struck<'a>(events: impl Iterator<Item = &'a Event>) -> BTreeSet<i64> {
+    events
+        .filter(|e| matches!(e.what, What::Hit { .. }))
+        .map(|e| (e.at.to_f64() * 16.0).floor() as i64)
+        .collect()
+}
+
 fn slam_locks(song: &Song, p: &Player, plan: &Plan, own_events: &[Event]) -> SlamLocks {
     let mut entries = BTreeSet::new();
     for s in &plan.sections {
         entries.insert((s.span.from().to_f64() * 16.0).round() as i64);
     }
-    let mut drum_steps: Vec<i64> = own_events
+    // (Where they come in, first or after a bar of nothing.)
+    let begun = |steps: &BTreeSet<i64>| -> Vec<i64> {
+        let after = steps.iter().zip(steps.iter().skip(1));
+        let again = after.filter(|(a, b)| *b - *a >= 16).map(|(_, b)| *b);
+        steps.first().copied().into_iter().chain(again).collect()
+    };
+    let machines: BTreeSet<&str> = song
+        .players
         .iter()
-        .filter(|e| matches!(e.what, What::Hit { .. }))
-        .map(|e| (e.at.to_f64() * 16.0).floor() as i64)
+        .filter(|q| matches!(q.instrument, Instrument::Kit(_)) && !q.sits_at_a_kit())
+        .map(|q| &*q.name)
         .collect();
-    drum_steps.sort_unstable();
-    drum_steps.dedup();
-    if let Some(&first) = drum_steps.first() {
-        entries.insert(first);
-    }
-    for w in drum_steps.windows(2) {
-        if let [a, b] = *w
-            && b - a >= 16
-        {
-            entries.insert(b);
-        }
+    let drum_steps = steps_struck(own_events.iter());
+    entries.extend(begun(&drum_steps));
+    // (Machines are one machine: where one of them comes in all are on the grid.)
+    for who in machines.iter().filter(|_| machines.contains(&*p.name)) {
+        let theirs = |e: &&Event| e.part.as_deref() == Some(*who);
+        entries.extend(begun(&steps_struck(
+            song.music.events.iter().filter(theirs),
+        )));
     }
     for e in &song.music.events {
         if matches!(e.what, What::Hush)
@@ -3726,12 +3738,6 @@ fn slam_locks(song: &Song, p: &Player, plan: &Plan, own_events: &[Event]) -> Sla
         .players
         .iter()
         .filter(|q| q.name != p.name && q.chair == Kind::Bass)
-        .map(|q| &*q.name)
-        .collect();
-    let machines: BTreeSet<&str> = song
-        .players
-        .iter()
-        .filter(|q| matches!(q.instrument, Instrument::Kit(_)) && !q.sits_at_a_kit())
         .map(|q| &*q.name)
         .collect();
     let hushed = hushes(&song.music).unwrap_or_default();
