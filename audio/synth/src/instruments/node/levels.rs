@@ -214,16 +214,10 @@ pub const RAISED: &[(&str, f32)] = &[
     ("witch voice", 12.0),
 ];
 
-/// How much louder row `name` is made than it was (dB).
-pub fn raised(name: &str) -> f32 {
-    let row = RAISED.iter().find(|(n, _)| *n == name);
-    row.map_or(0.0, |(_, db)| *db)
-}
-
 /// How much a deck lifts a row that comes off its tape under the others (dB): to a
 /// decibel over a saw lead, and nobody is lowered. What goes on the tape is as it was, so
 /// what it plays is as lively as it was. (Measured on one tune, at ordinary strength, on a
-/// tape worn 0.6. A listener chose the louder lead three times of three.)
+/// tape worn 0.6. A listener chose it over none, and it over 6 dB more.)
 ///
 /// Not here, though they come off 2 dB under it: the accordion and the master accordion.
 /// Witch house, the one book that tapes them, has them 4 dB up on its page, by a listener;
@@ -266,12 +260,22 @@ pub const LIFTED: &[(&str, f32)] = &[
     ("growl bass", 11.5),
 ];
 
-pub fn lifted(name: &str) -> f32 {
-    let row = LIFTED.iter().find(|(n, _)| *n == name);
-    row.map_or(0.0, |(_, db)| *db)
+/// What a table says of row `name`, if anything.
+fn said(table: &[(&str, f32)], name: &str) -> Option<f32> {
+    table.iter().find(|(n, _)| *n == name).map(|(_, db)| *db)
 }
 
 /// Row `name`'s level, if it has one.
 pub fn of(name: &str) -> Option<f32> {
-    LEVELS.iter().find(|(n, _)| *n == name).map(|(_, db)| *db)
+    said(LEVELS, name)
+}
+
+/// How much louder row `name` is made than it was (dB: [`RAISED`]).
+pub fn raised(name: &str) -> f32 {
+    said(RAISED, name).unwrap_or(0.0)
+}
+
+/// How much a deck lifts row `name` (dB: [`LIFTED`]).
+pub fn lifted(name: &str) -> f32 {
+    said(LIFTED, name).unwrap_or(0.0)
 }

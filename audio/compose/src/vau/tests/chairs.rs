@@ -361,11 +361,11 @@ fn nobody_comes_off_a_tape_under_the_others() {
         }
     });
     let wrong = wrong.into_inner().unwrap();
-    assert!(
-        synth::instruments::node::levels::LIFTED
-            .iter()
-            .all(|x| x.1 > 0.0)
-    );
+    use synth::instruments::node::levels::{LIFTED, RAISED, of};
+    // (A row that is gone or called otherwise takes its figure with it.)
+    let known = |x: &&(&str, f32)| x.1 > 0.0 && of(x.0).is_some();
+    assert_eq!(LIFTED.iter().filter(known).count(), LIFTED.len());
+    assert_eq!(RAISED.iter().filter(known).count(), RAISED.len());
     assert!(all.len() > 100 && wrong.is_empty(), "{wrong:#?}");
 }
 

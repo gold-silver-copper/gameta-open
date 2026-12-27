@@ -3783,16 +3783,10 @@ fn deck_level(song: &Song, p: &Player, take: &Taken) -> f32 {
     };
     let said = p.channel.level - own_level(p.instrument);
     let live = sum(&|q| q.channel.level - own_level(q.instrument));
-    // (And whoever the tape leaves under the others is lifted. Whoever strikes is not.)
+    // (And whoever the tape leaves under the others is lifted.)
     let raw = sum(&|q| {
         let row = row_of(q.instrument);
-        let notes = matches!(q.instrument, Instrument::Sound(_) | Instrument::Brass(_));
-        let lifted = if notes {
-            node::levels::lifted(row)
-        } else {
-            0.0
-        };
-        -own_level(q.instrument) - node::levels::raised(row) - lifted
+        -own_level(q.instrument) - node::levels::raised(row) - node::levels::lifted(row)
     });
     match (live, raw) {
         (Some(live), Some(raw)) => said + live - raw,
