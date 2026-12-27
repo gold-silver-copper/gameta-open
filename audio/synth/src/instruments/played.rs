@@ -253,6 +253,8 @@ pub(crate) struct Turned {
     /// saws, 2 squares, 3 sines).
     pub(crate) says: usize,
     pub(crate) core: u8,
+    /// What these make it louder by, taken back (a level).
+    pub(crate) level: f32,
     pub(crate) attack: f32,
     pub(crate) release: f32,
 }
@@ -269,6 +271,7 @@ impl Turned {
         quick: 1.0,
         says: 0,
         core: 0,
+        level: 1.0,
         attack: 1.0,
         release: 1.0,
     };
@@ -1385,9 +1388,9 @@ impl Engine for Aether {
         );
         let s = sine(self.phase);
         let over = by.reedy * (0.15 * s * s - 0.075 + 0.05 * sine(3.0 * self.phase));
-        let swell = 1.0 - by.tremolo * (0.5 - 0.5 * sway);
+        let swell = (1.0 - by.tremolo * (0.5 - 0.5 * sway)) * (1.0 + 0.6 * by.tremolo);
         // (Fuller, not louder.)
-        (s + over) / (1.0 + 0.1 * (by.reedy - 1.0).max(0.0)) * swell * self.env
+        (s + over) / (1.0 + 0.05 * (by.reedy - 1.0).max(0.0)) * swell * self.env
     }
 
     fn sounding(&self) -> bool {
@@ -1508,7 +1511,7 @@ impl Engine for Mouth {
             let q = q * air.turned.sharp;
             y += g * band(f, source, q) * q.sqrt();
         }
-        y * self.env
+        y * self.env * air.turned.level
     }
 
     fn sounding(&self) -> bool {

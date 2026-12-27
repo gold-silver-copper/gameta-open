@@ -407,6 +407,16 @@ impl Player for HandsPlayer {
             quick,
             says: says.round() as usize,
             core: core.round() as u8,
+            level: super::gain(
+                match says.round() as u8 {
+                    1 => 2.5,
+                    2 => 1.0,
+                    3 => -2.5,
+                    4 | 5 => 3.0,
+                    _ => 0.0,
+                } + 2.0 * size
+                    - if core.round() >= 3.0 { 8.0 } else { 0.0 },
+            ),
             // (Softly: eight times as slow. Hard: an eighth.)
             attack: (-3.0 * onset).exp2(),
             release,

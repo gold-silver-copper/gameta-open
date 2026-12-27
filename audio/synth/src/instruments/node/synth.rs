@@ -326,10 +326,10 @@ pub const SOUNDS: super::sounds::Sounds = &[
                 (
                     "one alone",
                     &[
-                        ("spread", 0.00, 0.10),
+                        ("spread", 0.00, 0.00),
                         ("morph", 0.10, 0.20),
                         ("top", 0.10, 0.16),
-                        ("bite", -0.60, -0.30),
+                        ("bite", -0.30, 0.00),
                     ],
                 ),
                 (
@@ -374,7 +374,7 @@ pub const SOUNDS: super::sounds::Sounds = &[
                 (
                     "clean and high",
                     &[
-                        ("drive", -12.00, -7.00),
+                        ("drive", -9.00, -5.00),
                         ("top", 1.30, 1.90),
                         ("bite", -0.30, -0.10),
                     ],
@@ -489,6 +489,8 @@ fn shaped(made: Sound, layout: Layout, v: &[f32]) -> Sound {
             w.morph.1 = (w.morph.1 + shift).clamp(0.0, 1.0);
             w.cutoff.0 *= ratio(at(1, 1.0), 0.05, 4.0);
             w.q /= (2.0 * at(2, 0.0)).exp2();
+            // (What rings is louder: taken back.)
+            w.gain *= super::gain(-5.0 * at(2, 0.0).max(0.0));
             w.detune *= at(3, 1.0);
             w.vibrato.depth *= at(4, 1.0);
             w.amp = times(w.amp);
@@ -499,6 +501,8 @@ fn shaped(made: Sound, layout: Layout, v: &[f32]) -> Sound {
             a.res = (a.res * (2.0 * at(1, 0.0)).exp2()).clamp(0.0, 1.0);
             a.sweep *= at(2, 1.0);
             a.drive *= super::gain(at(3, 0.0));
+            // (What each makes it louder by, measured, taken back.)
+            a.gain *= super::gain(8.0 * at(1, 0.0) - 0.8 * at(3, 0.0) - 0.7 * (at(2, 1.0) - 1.0));
             a.amp = times(a.amp);
             Sound::Acid(a)
         }

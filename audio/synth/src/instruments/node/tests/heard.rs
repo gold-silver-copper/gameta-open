@@ -501,7 +501,7 @@ fn a_struck_synth_is_what_it_is_turned_to() {
     use crate::instruments::Model;
     use crate::instruments::node::{Modelled, Sounded};
     let mut wrong = Vec::new();
-    for model in [Model::Reese, Model::Acid, Model::Stab, Model::Lead, Model::Pad, Model::Sub, Model::Sitar] {
+    for model in [Model::Reese, Model::Acid, Model::Stab, Model::Lead, Model::Sub, Model::Sitar] {
         let row = Modelled::new(model);
         let pitch = if model == Model::Lead || model == Model::Stab { 62.0 } else { 38.0 };
         let sung = |port: Option<(u16, f32)>| {

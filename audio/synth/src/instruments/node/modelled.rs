@@ -142,6 +142,8 @@ impl Dials {
         ) = self;
         let own = t.wave;
         t.wave = match core.round() {
+            // (A sub is a sine, and stays one.)
+            _ if own == Wave::Sine => own,
             x if x >= 3.0 => Wave::Sine,
             x if x >= 2.0 => Wave::Square,
             x if x >= 1.0 => Wave::Saw,
@@ -344,7 +346,7 @@ pub const SOUNDS: super::sounds::Sounds = &[
                     ],
                 ),
             ]),
-            super::sounds::Draw::Word("attack", -0.50, -0.20),
+            super::sounds::Draw::Word("attack", -0.90, -0.60),
         ],
     ),
     (
@@ -604,7 +606,7 @@ impl Listed for Modelled {
             "" => true,
             "spread" => toned(self.model) && !matches!(self.model, Acid | Sub),
             "vibrato" => matches!(self.model, Lead | Pad),
-            "opens" | "shuts" => toned(self.model) && self.model != Sub,
+            "core" | "opens" | "shuts" => toned(self.model) && self.model != Sub,
             _ => toned(self.model),
         }
     }
@@ -1101,7 +1103,9 @@ impl Parts {
         }
         let held = self.holds;
         for mut part in parts.into_iter().flatten() {
-            part.patch.tone = self.dials.turn(part.patch.tone);
+            if toned(model) {
+                part.patch.tone = self.dials.turn(part.patch.tone);
+            }
             // (Held until its `Off`, whatever was written; sought into, it
             // is where it would be by then.)
             let age = match held && part.patch.tone.amp > 0.0 {

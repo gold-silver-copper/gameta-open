@@ -1085,6 +1085,9 @@ fn own_level(i: Instrument) -> f32 {
         Instrument::Sound(Sound::Pipes) => 4.5,
         // (Struck, and gone: quieter than what is held.)
         Instrument::Sound(Sound::Grand) => 3.0,
+        // (Measured on a bass's riff and on a lead's line, beside the others.)
+        Instrument::Sound(Sound::Acid) => 6.0,
+        Instrument::Sound(Sound::Hand(synth::instruments::Played::Talkbox)) => -5.0,
         // (The 808s of trap drops stand over a plain one.)
         Instrument::Sound(Sound::Eight(p)) if p.name != "808 bass" => 7.0,
         _ => 0.0,
