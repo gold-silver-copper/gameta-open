@@ -318,7 +318,11 @@ const KINDS: &[Draw] = &[Draw::Of(&[
     ),
     (
         "big and open",
-        &[("box", 0.25, 0.4), ("age", -0.1, 0.0), ("box-bright", 0.5, 0.8)],
+        &[
+            ("box", 0.25, 0.4),
+            ("age", -0.1, 0.0),
+            ("box-bright", 0.5, 0.8),
+        ],
     ),
     (
         "small and worn",
