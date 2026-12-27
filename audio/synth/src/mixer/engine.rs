@@ -385,8 +385,8 @@ impl Engine {
                 self.turn_out(t);
             }
             let mut landed = false;
-            while plans > 0 && self.io.plans.peek().is_ok_and(|p| p.transport.at <= t) {
-                plans -= 1;
+            while self.io.plans.peek().is_ok_and(|p| p.transport.at <= t) {
+                plans = plans.saturating_sub(1);
                 if let Ok(p) = self.io.plans.pop() {
                     self.land(p, t);
                     landed = true;
@@ -1721,11 +1721,7 @@ impl Context for Lookup<'_> {
         if let Some(x) = self.sets.iter().find(|x| x.occ == occ && x.port == port) {
             return Some(Value::One(Plain::Static(x.value)));
         }
-        let row = self
-            .rows
-            .binary_search_by_key(&occ, |s| s.occ)
-            .ok()
-            .and_then(|i| self.rows.get(i));
+        let row = self.rows.first();
         let curve = row.and_then(|s| Some((s, self.lane?.curve(s.note?, port)?)));
         // (The note's own curve, else what is bound to the port for every
         // note, else its default; a note whose `Off` is in this quantum, its

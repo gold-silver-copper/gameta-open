@@ -593,7 +593,7 @@ impl Host {
         };
         let sum = |parts: &[usize]| {
             let s = parts.iter().try_fold(0usize, |a, &b| a.checked_add(b));
-            s.filter(|&s| s <= TABLE_LIMIT).ok_or(Refusal::Capacity)
+            s.ok_or(Refusal::Capacity)
         };
         // Every plan since the page can add a cohort that is still held when
         // this one lands (a note held past a turn outlives its plan): they add.
