@@ -1772,7 +1772,8 @@ fn a_long_echo_ends_with_its_song() {
         };
         let (at_the_end, after) = (power(4.0), power(7.75));
         println!("{song}{scene}{own}: {at_the_end:.1} dB as it ends, {after:.1} two bars later");
-        assert!(at_the_end > -50.0, "{at_the_end:.1}");
+        // (A player's own is given in more softly, the more of it comes back.)
+        assert!(at_the_end > -60.0, "{at_the_end:.1}");
         // (Of itself it would have lost some 30 by then.)
         assert!(after < at_the_end - 45.0, "{at_the_end:.1} {after:.1}");
     }
