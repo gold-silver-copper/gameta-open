@@ -313,6 +313,25 @@ fn main() {
     let mut args = std::env::args().skip(1);
     let jobs = args.next().unwrap().parse::<usize>().unwrap();
     let scope = args.next().unwrap();
+    if scope == "pages" {
+        let genre = vau::GENRES[jobs];
+        for n in 0..100 {
+            let t = Instant::now();
+            let page = vau::page(genre, n).unwrap();
+            let write = t.elapsed().as_nanos();
+            let t = Instant::now();
+            let style = vau::style(genre, n).unwrap();
+            let lookup = t.elapsed().as_nanos();
+            let mut hash = DefaultHasher::new();
+            hash.write(page.as_bytes());
+            println!(
+                "PAGE {}:{n} {style} {write} {lookup} {:016x}",
+                genre.replace(' ', "-"),
+                hash.finish()
+            );
+        }
+        return;
+    }
     let selected = args.collect::<Vec<_>>();
     let list = if scope == "all" {
         (0..100)

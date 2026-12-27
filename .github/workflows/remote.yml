@@ -102,6 +102,12 @@ jobs:
           read -r -a songs <<< "$SONGS"
           test "${#songs[@]}" -eq 13
           lscpu
+          for genre in {0..8}; do
+            for tree in old .; do
+              echo "PAGES $tree $genre"
+              "$tree/target/release/examples/nightwatch" "$genre" pages
+            done
+          done
           for id in "${songs[@]}"; do
             for tree in old .; do
               echo "CASE $tree $id"
