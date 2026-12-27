@@ -149,13 +149,14 @@ const LIGHTER: f32 = 0.8;
 /// it slips more than once a period. How many periods at least the bow leans
 /// in over; how much of the stroke's rise has gone by on the beat;
 /// how far over its level it leans in at no more than a mezzo-forte (dB), and
-/// how much of how loud the note is goes into the lean as well; and the share
-/// of its level that is left once it has eased off, over how long.
+/// how much of how loud the note is goes into the lean as well; and over
+/// how long it eases back to the note's own level (seconds). (Not under it: a
+/// phrase that sank to 0.8 of itself was 3 dB softer than its note held.)
 const LETS_UP: (f64, f64, f64) = (0.09, 12.0, 0.4);
 const GOES_IN: f64 = 10.0;
 const EARLY: f64 = 0.35;
 const LEANS_IN: (f32, f32) = (6.0, 0.5);
-const EASES: (f32, f64) = (0.8, 0.6);
+const EASES: f64 = 0.6;
 /// How long after a lean at the soonest the bow is turned (seconds).
 const CLEAR: f64 = 0.9;
 /// What it costs to slide to another string than the finger is on.
@@ -735,8 +736,7 @@ impl Cellist {
                 let near = near.clamp(0.04, 0.2);
                 let sounding = Self::sounding(a, l, &open);
                 let lean = turned(&turns.force, a.at, 1.0);
-                let mut press = lean * how.weight * a.tone.clamp(0.3, 2.5) * z * v / near;
-                let mut v = v;
+                let press = lean * how.weight * a.tone.clamp(0.3, 2.5) * z * v / near;
                 let on = a.at;
                 let again = if k > 0 { anew(i + k) } else { None };
                 // (How long the start of it takes, before anything else is
@@ -796,13 +796,11 @@ impl Cellist {
                     let turn = on - EARLY * rise;
                     let into = 10f32.powf((LEANS_IN.0 + LEANS_IN.1 * a.loud) / 20.0);
                     let into = into.clamp(1.1, 2.1) * (1.0 + 0.2 * a.accent);
-                    let ease = EASES.1.min(0.4 * a.len);
+                    let ease = EASES.min(0.4 * a.len);
                     speed.key(turn - over, way * how.dips * v.min(drawn), over);
                     force.key(turn - over, how.dips.sqrt() * press.min(leant), over);
                     speed.key(turn, way * v * into, rise);
                     force.key(turn, press * into, rise);
-                    v *= EASES.0;
-                    press *= EASES.0;
                     speed.key(turn + rise, way * v, ease);
                     force.key(turn + rise, press, ease);
                     begins = rise + ease;
