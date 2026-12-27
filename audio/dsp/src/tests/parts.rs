@@ -1705,6 +1705,7 @@ struct Half<P: Dry>(P, P::Twin);
 
 fn half<P: Dry>(part: P) -> Half<P> {
     let twin = part.twin();
+    assert_eq!(<P::Twin as Part>::LATENCY, P::LATENCY);
     Half(part, twin)
 }
 

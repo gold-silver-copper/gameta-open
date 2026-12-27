@@ -8,7 +8,7 @@
 //! latency is not a whole number of low-rate frames, a keyed part inside the
 //! oversampler.
 
-use crate::part::{Changed, Frame, Key, Param, Part, Rate, Table, unit};
+use crate::part::{Changed, Frame, Key, Part, Table};
 use crate::resample::{DELAY, Resampler};
 use crate::ring::Ring;
 
