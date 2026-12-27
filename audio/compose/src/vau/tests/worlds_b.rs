@@ -882,6 +882,107 @@ fn a_third_of_lolicore_ends_loud_and_stops_dead_at_home() {
     );
 }
 
+/// Whether a song leaves its lead alone at last.
+fn leaves_the_lead(p: &crate::vau::Piece) -> bool {
+    let last = &p.score.chart.sections[p.score.chart.sections.len() - 1];
+    let from = last.span.from().to_f64() - HAIR;
+    p.beats
+        .iter()
+        .filter(|b| b.at >= from)
+        .all(|b| b.who == "lead")
+}
+
+/// Of a song that leaves its lead alone, what is wrong with how it does: they go
+/// one after another; it slows, says no bar twice, and is home by a step or a
+/// leap from somewhere else; and that rings for two bars.
+fn not_a_farewell(p: &crate::vau::Piece) -> Vec<String> {
+    let all = &p.score.chart.sections;
+    let from = |k: usize| all[all.len() - k].span.from().to_f64();
+    let (going, alone, end) = (from(2), from(1), p.score.chart.end.to_f64());
+    let mut wrong = Vec::new();
+    let gone = |who: &str| {
+        (p.beats.iter())
+            .filter(|b| b.who == who && b.at >= going - HAIR)
+            .map(|b| b.at)
+            .fold(going, f64::max)
+    };
+    let (bass, keys, drums) = (gone("bass"), gone("keys"), gone("drums"));
+    if !(going < bass && bass + 0.25 < keys && keys + 0.25 < drums) {
+        wrong.push(format!("not one by one: {bass:.2} {keys:.2} {drums:.2}"));
+    }
+    let sung: Vec<(f64, i32)> = (p.beats.iter())
+        .filter(|b| b.who == "lead" && b.at >= alone - HAIR)
+        .filter_map(|b| match b.what {
+            crate::vau::Sound::Note(x) => Some((b.at - alone, x.round() as i32)),
+            _ => None,
+        })
+        .collect();
+    let [.., (third, _), (before, near), (last, home)] = sung[..] else {
+        return vec![format!("says {sung:?}")];
+    };
+    let key = song("page", &p.page, books::shelf).unwrap().key;
+    if (home - key).rem_euclid(12) != 0 || home == near {
+        wrong.push(format!("not home: {near} {home} in {key}"));
+    }
+    if (end - alone - last - 2.0).abs() > HAIR {
+        wrong.push(format!("rings for {:.2} bars", end - alone - last));
+    }
+    let gaps: Vec<f64> = sung.windows(2).map(|w| w[1].0 - w[0].0).collect();
+    let quick = gaps.iter().copied().fold(f64::MAX, f64::min);
+    let slow = (before - third).min(last - before);
+    if slow < 0.5 - HAIR || quick > 0.25 + HAIR {
+        wrong.push(format!("does not slow: {gaps:.2?}"));
+    }
+    let mut bars: BTreeMap<i64, Vec<(i64, i32)>> = BTreeMap::new();
+    for (at, pitch) in &sung {
+        let into = (at + HAIR).rem_euclid(1.0) - HAIR;
+        let said = ((into * 32.0).round() as i64, *pitch);
+        bars.entry((at + HAIR).floor() as i64)
+            .or_default()
+            .push(said);
+    }
+    let kinds: BTreeSet<_> = bars.values().collect();
+    if kinds.len() < bars.len() {
+        wrong.push(format!("says a bar twice: {bars:?}"));
+    }
+    wrong
+}
+
+/// One in five or so of two worlds ends with its lead by itself, and says
+/// farewell as it should.
+#[test]
+fn now_and_then_the_lead_is_left_alone() {
+    for world in ["mashcore", "lolicore"] {
+        let (mut alone, mut wrong) = (Vec::new(), Vec::new());
+        for n in 93_000..93_200 {
+            let p = crate::vau::styled("breakcore", world, n).unwrap();
+            if leaves_the_lead(&p) {
+                wrong.extend(not_a_farewell(&p).iter().map(|w| format!("{n}: {w}")));
+                alone.push(p);
+            }
+        }
+        println!("{world}: {} of 200 leave the lead alone", alone.len());
+        assert!(wrong.is_empty(), "{world}: {}", wrong.join("\n"));
+        assert!((20..=70).contains(&alone.len()), "{world}: {}", alone.len());
+        // One that ends elsewhere, and one whose bass does not go first.
+        let planted = |was: &str, is: &str, says: &str| {
+            let at = alone[0]
+                .page
+                .rfind(was)
+                .unwrap_or_else(|| panic!("no {was}"));
+            let page = format!(
+                "{}{is}{}",
+                &alone[0].page[..at],
+                &alone[0].page[at + was.len()..]
+            );
+            let said = not_a_farewell(&crate::vau::piece_of("breakcore", 0, page).unwrap());
+            assert!(said.iter().any(|w| w.contains(says)), "{world}: {said:?}");
+        };
+        planted("(1 8)", "(3 8)", "not home");
+        planted("(take 1 (loop ", "(take 4 (loop ", "one by one");
+    }
+}
+
 /// A melodic in three is a waltz: the bass is on the first beat of its bars,
 /// and seldom on the third.
 #[test]

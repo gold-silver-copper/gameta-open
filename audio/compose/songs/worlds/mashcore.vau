@@ -178,6 +178,25 @@
     '(lines (drums (loud -6 (leave 4 (scene-stops (loop first-break))))) (bass (leave 4 (loop deep)))
        (lead (leave 4 (dark 0.45 (loop (free theme))))) (keys (leave 4 (loop organ)))))))))))))))
 
+; ---- An end with one of them left ----
+; Now and then (where a bar has four beats) they go one after another: the bass
+; after a bar, the organ after two, and the break as its tape runs down. The lead
+; is left, and slows: the peak of its tune at half its pace, two long steps down,
+; and home, which it holds. (Drawn from the song's own seed: no other song is
+; another for it.)
+(op mashcore-lone (meter) here (* (= meter 1) (= 1 (scene-thrown 2 6930))))
+(op mashcore-left-alone () here
+  (let warm (scene-thrown 5 6931))
+  '(p (rewrite scene as-written (so 4 close ,(/ (+ 34 warm) 100))
+        (given (drums (loud -6 (scene-stops (loop first-break)))) (bass (take 1 (loop deep)))
+          (lead (dark 0.45 (loop (free theme)))) (keys (take 2 (loop organ)))))
+      scene
+      (rewrite scene as-written (so 5 close ,(/ (+ 27 warm) 100)) (but drums bass keys)
+        (given (over (chords (1 5)))
+          (lead (dynamics ((0 0) (3 0) (5 -9))
+            (dark 0.45 (seq (stretch 2 (skip 6 (take 7 (free theme)))) (free (tune (5 2) (2 2) (1 8)))))))))
+      scene))
+
 ; ---- The form ----
 ; Impatient: the gabber within twenty seconds, then a still that falls straight
 ; back into it; the two kinds of drop by turns, a second still, a bridge, home.
@@ -244,6 +263,7 @@
   ; (Two songs in three are about a flight of stairs.)
   (let stairs (pick 1 1 0))
   (let parts (scene-grown (scene-parts (mashcore-form (= meter 7/8)) bar-secs (= meter 7/8)) bar-secs))
+  (let lone (mashcore-lone meter))
   '(page
     (use "scene")
     (use "editor")
@@ -282,4 +302,5 @@
       (meter ,meter)
       ,(a-world)
       ,(a-band bpm)
-      ,@(mashcore-first-whole parts (scene-parts-said parts (vau (one) there (if (scene-hot one) (mashcore-blitz) (if (is (nth one 1) 'relief) (mashcore-hush) (mashcore-scene)))) mashcore-lines (mashcore-edits-of stairs meter turn))))))
+      ,@(mashcore-first-whole parts (scene-parts-said (if lone '(scenes ,@(each k (- (count parts) 1) (nth parts k))) parts) (vau (one) there (if (scene-hot one) (mashcore-blitz) (if (is (nth one 1) 'relief) (mashcore-hush) (mashcore-scene)))) mashcore-lines (mashcore-edits-of stairs meter turn)))
+      ,@(if lone (mashcore-left-alone) '(p)))))
