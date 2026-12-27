@@ -154,10 +154,10 @@
 (op runs-down ('old 'new beats '...who) here
   (let going (who-goes old new who here))
   (if (count going) '(held-over ,beats ,@(hanging-on going) (rates 4 2 1 1)) '(par)))
-; Those who go strike once more, on the one of the new scene, and it rings.
+; Those who go strike once more, on the one of the new scene, and it rings out.
 (op lands ('old 'new beats '...who) here
   (let those (who-goes old new who here))
-  (if (count those) '(overhanging ,beats (first-stroke ,(taken-from old those here))) '(par)))
+  (if (count those) '(ringing-out ,beats ,(taken-from old those here)) '(par)))
 ; They go on into the new scene for so long, and only then are gone.
 (op stays-on ('old 'new beats '...who) here
   (let those (who-goes old new who here))
