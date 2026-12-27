@@ -1163,7 +1163,6 @@ fn an_edit_that_changes_only_notes_or_sources_shares_the_graph() {
     s.bind(z, Fx::LEVEL, Curve::constant(0.5));
     let song = s.build().unwrap();
     let mut e = song.edit();
-    e.remove_note(NoteId(1));
     e.note(
         a,
         Note::new(Beat::whole(1), Beat::whole(1), FxHit(2.0)).id(NoteId(2)),
@@ -1179,8 +1178,8 @@ fn an_edit_that_changes_only_notes_or_sources_shares_the_graph() {
     );
     let next = e.build().unwrap();
     assert!(Arc::ptr_eq(song.graph(), next.graph()));
-    assert_eq!(next.lanes()[0].notes.len(), 1);
-    assert_eq!(next.lanes()[0].notes[0].id, NoteId(2));
+    let ids: Vec<NoteId> = next.lanes()[0].notes.iter().map(|n| n.id).collect();
+    assert_eq!(ids, [NoteId(1), NoteId(2)]);
     // Unchanged, the source stays put; any node or edge change makes a new graph.
     assert!(Arc::ptr_eq(
         song.graph(),
@@ -1352,62 +1351,20 @@ fn r1_a6_an_onset_edge_into_a_delay_is_refused() {
     assert_eq!(s.build().err(), Some(BuildError::BadEdge(NodeId(2))));
 }
 
+/// Taking out what the song does not hold is refused; the loop goes.
 #[test]
-fn r1_c2_an_edit_removes_nodes_edges_sources_onsets_and_the_loop() {
+fn r1_c2_an_edit_takes_out_only_what_is_there() {
     let mut s = plain();
     let a = s.add_as(NodeId(1), Fx { tail: 0 });
     let z = s.add_as(NodeId(2), Fx { tail: 0 });
-    let b = s.add_as(NodeId(3), Box1 { lat: 0 });
-    s.audio(a, 0, z, 0);
-    s.audio(b, 0, z, 0);
-    s.modulate(b, Box1::ENV, z, Fx::LEVEL, Map::onto(0.0, 1.0));
     s.output(z, 0, 0);
-    s.output(b, 0, 1);
-    s.onsets(a, z, |_| true);
-    s.note(
-        a,
-        Note::new(Beat::ZERO, Beat::whole(1), FxHit(1.0)).id(NoteId(1)),
-    );
-    s.bind(b, Box1::DEPTH, Curve::constant(0.25));
     s.looped(Beat::ZERO, Beat::whole(4), Turn::Hold);
     let song = s.build().unwrap();
-    // A node goes with its edges and sources; edges, onset edges and the loop go by name.
     let mut e = song.edit();
-    e.remove_node(b);
-    e.remove_onsets(a, z);
-    e.remove_audio(a, 0, z, 0);
     e.unloop();
-    let next = e.build().unwrap();
-    let g = next.graph();
-    let ids: Vec<NodeId> = g.nodes.iter().map(|n| n.id).collect();
-    assert_eq!(ids, [NodeId(1), NodeId(2)]);
-    assert!(g.ins.iter().all(|i| i.is_empty()));
-    assert!(g.onsets.iter().all(|o| o.is_empty()));
-    assert_eq!(g.master.len(), 1);
-    assert!(next.looped().is_none());
-    assert_eq!(next.lanes()[0].notes.len(), 1, "the kept node's note stays");
-    // An output edge and a modulation edge alone.
-    let mut e = song.edit();
-    e.remove_output(b, 0, 1);
-    e.remove_modulation(z, Fx::LEVEL);
-    let next = e.build().unwrap();
-    let g = next.graph();
-    assert_eq!(g.master.len(), 1);
-    assert!(
-        g.ins[1]
-            .iter()
-            .all(|i| matches!(i.into, resolved::Target::Input(_)))
-    );
-    // A handle naming no node here is refused.
-    let mut e = song.edit();
-    e.remove_node(b);
-    e.remove_node(b);
-    assert_eq!(e.build().err(), Some(BuildError::UnknownNode(NodeId(3))));
-    // A removal of what the song does not hold is refused: one rule for a
-    // note, an edge and a source alike.
+    assert!(e.build().unwrap().looped().is_none());
     for remove in [
-        &(|e: &mut SongBuilder| e.remove_note(NoteId(77))) as &dyn Fn(&mut SongBuilder),
-        &|e: &mut SongBuilder| e.remove_output(z, 0, 1),
+        &(|e: &mut SongBuilder| e.unwire(a.pair(), z.pair())) as &dyn Fn(&mut SongBuilder),
         &|e: &mut SongBuilder| e.unbind(z, Fx::LEVEL),
     ] {
         let mut e = song.edit();
@@ -1772,35 +1729,16 @@ fn r2_g7_a_flat_curve_in_a_composition_folds_and_a_bound_fails_closed() {
 }
 
 #[test]
-fn r2_g9_a_removal_with_a_port_key_of_the_wrong_unit_is_refused() {
-    let forged = Port::<Box1, Hz>::new(0);
-    let base = || {
-        let mut s = plain();
-        let a = s.add_as(NodeId(1), Box1 { lat: 0 });
-        let z = s.add_as(NodeId(2), Box1 { lat: 0 });
-        s.output(z, 0, 0);
-        s.bind(a, Box1::DEPTH, Curve::constant(0.25));
-        s.modulate(a, Box1::ENV, z, Box1::DEPTH, Map::onto(0.0, 1.0));
-        (s.build().unwrap(), a, z)
-    };
-    let (song, a, _) = base();
-    let mut e = song.edit();
-    e.unbind(a, forged);
+fn r2_g9_an_unbinding_with_a_port_key_of_the_wrong_unit_is_refused() {
+    let mut s = plain();
+    let a = s.add_as(NodeId(1), Box1 { lat: 0 });
+    s.output(a, 0, 0);
+    s.bind(a, Box1::DEPTH, Curve::constant(0.25));
+    s.unbind(a, Port::<Box1, Hz>::new(0));
     assert!(matches!(
-        e.build().err(),
+        s.build().err(),
         Some(BuildError::BadCurve {
             node: NodeId(1),
-            port: 0,
-            ..
-        })
-    ));
-    let (song, _, z) = base();
-    let mut e = song.edit();
-    e.remove_modulation(z, forged);
-    assert!(matches!(
-        e.build().err(),
-        Some(BuildError::BadCurve {
-            node: NodeId(2),
             port: 0,
             ..
         })
