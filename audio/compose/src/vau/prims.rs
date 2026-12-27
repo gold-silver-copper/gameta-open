@@ -429,6 +429,7 @@ const PRIMS: &[(&str, Prim)] = &[
     ("growing-in", |ev, c, x, h| {
         super::seam::leading_in(ev, c, x, h, true)
     }),
+    ("coming-up", super::seam::coming_up),
     ("overhanging", super::seam::overhanging),
     ("ringing-out", super::seam::ringing_out),
     ("held-over", super::seam::held_over),

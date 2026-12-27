@@ -301,9 +301,9 @@
     (wub 4 (wobbled (rates 4) (pulse "X-.............." (roots (low (low way)))))) (bass 4 (rest 4)) (keys 4 (rest 4)) (held 4 (far it))
     (and (lead (just-for 1 (far (free theme))))) (and (held (just-for 1 (far (low way))))))
   (late-bass (bass 2 (rest 2)))
-  (drums-first (sub 4 (rest 4)) (bass 4 (rest 4)) (held 4 (rest 4)) (keys 4 (rest 4)))
-  (grows (drums 8 (dynamics ((0 -18) (7/4 -4)) it) crash-in) (sub 8 (seq (rest 4) (loud -8 (onward 1 it)))) (bark 8 (rest 8)) (bass 8 (far (opening-up it)))
-    (held 8 (dynamics ((0 -10) (2 -2)) it)) (keys 8 (dynamics ((0 -14) (2 -3)) it)))))
+  (drums-first (drums 4 (par it (grid (hats "x-xxx-xxx-xxx-xx"))) crash-in) (sub 4 (rest 4)) (bass 4 (rest 4)) (held 4 (rest 4)) (keys 4 (rest 4)))
+  (grows (drums 8 (dynamics ((0 -18) (7/4 -4)) it) crash-in) (sub 8 (seq (rest 4) (coming-up (take 1 (onward 1 it))))) (bark 8 (rest 8)) (bass 8 (coming-up (opening-up (take 2 it))))
+    (held 8 (coming-up (take 2 it))) (keys 8 (coming-up (take 2 it))) (and (held (just-for 2 (far (loop (low way)))))))))
 (op begins ('how m) here
   (let way-in (line-from (ways-to-begin) how 1))
   (let plain (item-by-item (vau (l k all) there (if (if (count l) (is-player l) 0) (as-it-goes-on l (nth l 1)) l)) m))
