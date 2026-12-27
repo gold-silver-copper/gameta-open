@@ -111,16 +111,16 @@
   (pick
     '(l (section 8 close ,(nearly 0.3) (over (seq (take 7 (loop way)) (chords (1 1)))) (pad (leave 4 (till-home (low way) (low (chords (1 1)))))) (lead (leave 4 (loop (free theme))))))
     '(l (section 8 close ,(nearly 0.26) (over (seq (take 7 (loop way)) (chords (1 1)))) (lead (leave 4 (loop (far (free theme)))))))
-    '(l (section 5 close ,(nearly 0.7) (over (seq (take 3 way) (chords (1 2))))
-          (drums (seq (take 3 (loop break)) (grid (kick "X---------------"))))
-          (bass (dynamics ((0 0) (3 0) (4 -8) (5 -24)) (seq (take 3 (loop deep)) (low (low (low (tune (1 8 hard))))))))
-          (growl (seq (take 3 (loop (wobbled sway (low (low (free snarl)))))) (low (low (tune (1 1/2 hard) (- 7/2))))))))
+    '(l (section 8 close ,(nearly 0.7) (over (seq (take 4 way) (chords (1 4))))
+          (drums (seq (take 4 (loop break)) (grid (kick "X---------------"))))
+          (bass (dynamics ((0 0) (4 0) (5 -6) (8 -30)) (seq (take 4 (loop deep)) (low (low (low (tune (1 16 hard))))))))
+          (growl (seq (take 4 (loop (wobbled sway (low (low (free snarl)))))) (low (low (tune (1 1/2 hard) (- 7/2))))))))
     '(l (section 4 close ,(nearly 0.4) (over (chords (1 4))) (bass (low (low (low (tune (1 8) (- 8))))))
-          (growl (wobbled (rates 4 4 4 4 3 3 2 2 2 2 1 1 1 1 1/2 1/2) (low (low (tune (1 16))))))))
+          (growl (dynamics ((0 0) (1 0) (4 -30)) (wobbled (rates 4 4 4 4 3 3 2 2 2 2 1 1 1 1 1/2 1/2) (low (low (tune (1 16)))))))))
     '(l (section 8 close ,(nearly 0.45) (over (seq (take 7 (loop way)) (chords (1 1)))) (drums (loud -4 (leave 4 (loop break)))) (bass (seq (rest 28) (low (low (low (tune (1 4)))))))
           (at 3 (rewrite beats emptier)) (at 5 (rewrite beats emptier))))
-    '(l (section 4 close ,(nearly 0.48) (over (chords (1 4))) (bass (low (low (low (tune (1 8) (1 8))))))
-          (growl (wobbled sway (low (low (tune (1 12) (- 4))))))
+    '(l (section 4 close ,(nearly 0.48) (over (chords (1 4))) (bass (dynamics ((0 0) (1 0) (4 -30)) (low (low (low (tune (1 8) (1 8)))))))
+          (growl (dynamics ((0 0) (1 0) (4 -30)) (wobbled sway (low (low (tune (1 16)))))))
           (drums (seq (grid (kick "X---------------")) (grid (snare trip)) (rest 4) (far (grid (snare trip)))))))))
 
 (op a-band (bpm) here

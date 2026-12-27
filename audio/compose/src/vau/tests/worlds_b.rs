@@ -366,7 +366,7 @@ fn is_cut_off(heard: &[f64], close: usize, blow: bool) -> Option<String> {
 
 /// Whether a song ends on one last blow.
 fn ends_on_a_blow(p: &crate::vau::Piece) -> bool {
-    p.page.contains("(section 5 close")
+    super::scenes(&p.page).last().unwrap().heat >= 0.62
 }
 
 /// No song of these is cut out of its finale, as it is heard. (Lolicore and

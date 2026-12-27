@@ -127,9 +127,7 @@ fn nobody_in_three_hundred_riddims_is_sent_out_of_reach() {
             .page
             .replace("(free theme)", "(high (free theme))")
     };
-    let trumpet = (93_000..93_300)
-        .map(high)
-        .find(|p| p.contains("(lead trumpet"));
+    let trumpet = (93_000..93_300).map(high).find(|p| p.contains("trumpet"));
     let p = crate::vau::piece_of("breakcore", 0, trumpet.unwrap()).unwrap();
     assert!(out(&p).is_some());
 }
