@@ -887,6 +887,29 @@ fn a_kind_is_a_word_in_a_rewrite_of_its_sound() {
     assert!(!tune.contains("tune"), "{tune}");
 }
 
+/// An edit that wants more than an instrument has gets what there is; the page says
+/// so, and the way back begins there.
+#[test]
+fn a_rule_ends_where_its_word_does() {
+    let bar = "(section 1 full (growl (tune (d2 4))))";
+    let texts = |edits: &[&str]| -> Vec<String> {
+        let each: String = edits
+            .iter()
+            .map(|e| format!("(rewrite yoi {e}) {bar} "))
+            .collect();
+        let page = format!(
+            "(phrase yoi (smooth-growl (drive 4) (level 2)))
+             (song t (bpm 120) (key d minor) (players (growl yoi)) {bar} {each})"
+        );
+        let p = piece_of("test", 0, page).unwrap();
+        p.versions.iter().map(|v| v.text.clone()).collect()
+    };
+    let got = texts(&["(nudge drive 40)", "(nudge drive -3)", "(nudge level -90)"]);
+    assert!(got[0].contains("(drive 24)"), "{got:?}");
+    assert!(got[1].contains("(drive 21)"), "{got:?}");
+    assert!(got[2].contains("(level -60)"), "{got:?}");
+}
+
 /// What a sound has a word at is asked for by its bare name, as it is set: what it
 /// says, or what the instrument has by itself.
 #[test]

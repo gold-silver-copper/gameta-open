@@ -157,6 +157,11 @@ const PRIMS: &[(&str, Prim)] = &[
         let text = tape::struck(&drums, &m).blame(c)?;
         Ok(Value::Text(text.into()))
     }),
+    // `(pulse (rests (their lead)) riff)`: only where the tune breathes.
+    ("rests", |ev, c, x, h| {
+        let m = ev.in_turn(x, h)?;
+        Ok(Value::Text(tape::rests(&m).blame(c)?.into()))
+    }),
     ("edits", |ev, c, x, h| {
         let ([kind], x) = leading(c, x, "(edits brake music)")?;
         let known = kind.word().filter(|k| tape::KINDS.contains(k));
@@ -3555,6 +3560,9 @@ pub fn rewritten(ev: &mut Eval, line: &Node, len: Q, here: &Here) -> R<Vec<Told>
             ));
         }
     };
+    // (A sound goes no further than its instrument, and the page says where it is:
+    // or it would stand past the end, and the way back would not be heard.)
+    let now = super::turned::to_its_ends(&now);
     // (It stands in a text of its own from here on, all of it: the page has
     // only what it was at first.)
     let nth = ev.song.versions.len();

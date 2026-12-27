@@ -911,3 +911,43 @@ fn a_take_is_played_by_its_own_hand() {
     // And another version of it is another take.
     assert_ne!(plain[0], plain[1]);
 }
+
+/// A rhythm can be let through where somebody else rests, by itself in every version
+/// of what they play: what is held is struck as the rest begins, what is played in it
+/// is played, and nothing where they sound.
+#[test]
+fn a_rhythm_goes_where_the_tune_breathes() {
+    let struck = |tune: &str, riff: &str, more: &str| -> Vec<(f64, f64)> {
+        let page = format!(
+            "(use \"rewriting\") (phrase theme (tune {tune}))
+             (song t (bpm 120) (key d minor) (players (lead cello) (sub long-808))
+               {more} (section 2 full (lead theme) (sub (pulse (rests (their lead)) {riff}))))"
+        );
+        let s = song("t", &page, books).unwrap_or_else(|e| panic!("{riff}: {e}"));
+        let last = s.music.len.0.minus(Q::bars(2)).unwrap();
+        let theirs = |e: &&Event| e.part.as_deref() == Some("sub") && e.at >= last;
+        let mut all: Vec<(f64, f64)> = (s.music.events.iter().filter(theirs))
+            .filter(|e| matches!(e.what, What::Note { .. }))
+            .map(|e| {
+                (
+                    4.0 * e.at.minus(last).unwrap().to_f64(),
+                    4.0 * e.len.to_f64(),
+                )
+            })
+            .collect();
+        all.sort_by(|a, b| a.0.total_cmp(&b.0));
+        all
+    };
+    let tune = "(1 2) (- 2) (5 1) (- 3)";
+    assert_eq!(struck(tune, "(tune (d2 8))", ""), [(2.0, 2.0), (5.0, 3.0)]);
+    let steps = "(tune (d2 1) (d2 1) (d2 1) (d2 1) (d2 1) (d2 1) (d2 1) (d2 1))";
+    let at: Vec<f64> = struck(tune, steps, "").iter().map(|n| n.0).collect();
+    assert_eq!(at, [2.0, 3.0, 5.0, 6.0, 7.0]);
+    // Who is rewritten is heard as they are now; and nobody breathes: nothing.
+    let more = "(section 2 full (lead theme)) (rewrite theme (moved 2))";
+    assert_eq!(
+        struck(tune, "(tune (d2 8))", more),
+        [(2.0, 2.0), (5.0, 3.0)]
+    );
+    assert_eq!(struck("(1 8)", steps, ""), []);
+}

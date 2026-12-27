@@ -282,6 +282,38 @@ pub fn within(v: &Value, x: &Node, called: &str, (word, least, hi): (&str, f32, 
     }
 }
 
+/// A sound whose numbers are where their words end, if an edit took them further.
+pub fn to_its_ends(sound: &Node) -> Node {
+    let (Some(all), Some((i, _))) = (sound.list(), sound.head().and_then(super::play::instrument))
+    else {
+        return sound.clone();
+    };
+    let knobs = knobs(i);
+    let ends = |word: &str| {
+        let knob = knobs.iter().find(|k| k.word == word);
+        let strip = super::strip::WORDS.iter().find(|w| w.0 == word);
+        (knob.map(|k| (k.least, k.hi))).or(strip.map(|w| (w.1, w.2)))
+    };
+    let held = |s: &Node| -> Option<Node> {
+        let [word, to] = s.list()? else { return None };
+        let ((least, hi), Form::Num(q, _)) = (ends(word.word()?)?, &to.form) else {
+            return None;
+        };
+        let end = match q.to_f64() as f32 {
+            x if x < least => least,
+            x if x > hi => hi,
+            _ => return None,
+        };
+        let q = super::chance::fine(f64::from(end));
+        let number = to.saying(Form::Num(q, super::chance::spelt(q).into()));
+        Some(s.saying(Form::List([word.clone(), number].into())))
+    };
+    let all: Vec<Node> = (all.iter())
+        .map(|s| held(s).unwrap_or_else(|| s.clone()))
+        .collect();
+    sound.saying(Form::List(all.into()))
+}
+
 /// Words that are turned while a song goes on, each piece by piece.
 pub type Moving = Vec<(&'static str, Vec<Piece>)>;
 
