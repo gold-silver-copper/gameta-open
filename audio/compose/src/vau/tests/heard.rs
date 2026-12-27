@@ -42,11 +42,6 @@ impl Heard {
         }
     }
 
-    /// Whether its page writes anything anew as it goes.
-    pub fn rewrites(&self) -> bool {
-        !self.song.versions.is_empty()
-    }
-
     fn keep(&self) -> f64 {
         self.song.meter.to_f64()
     }
