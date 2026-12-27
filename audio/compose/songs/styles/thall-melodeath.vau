@@ -104,19 +104,22 @@
 ; ---- From one scene to the next ----
 ; The tune leads. It is on its way before the chorus is there, or rings over the
 ; line when the band has gone; the gallop comes in at full tilt, breaks off in
-; bits, or leaves by one blow; and the keys run on where all else stops, or the
-; guitars do. (Nobody at all is a hole here.)
+; bits, or leaves by one blow; and the keys run on where all else stops. (Nobody
+; at all is a hole here: a verse, that has neither tune nor keys, never stops.)
 ; (A riff is said whole the first time it is said, if that is in the `opening`:
 ; nobody touches the guitars then.)
 (op md-seams (riff-first) here '(ways
   ,@(if riff-first '(l (r opening any (w (already 4 drums bass sub)) (w (upbeat 2 lead)) (w (already 4 keys)))) '(l))
-  (r any finale (w (upbeat 2 lead)) (w (closing-in 4 drums guitars bass sub) (stop-short 1/2 lead guitars)) (w (stop-short 1 lead guitars)) (w (already 4 keys)) (w (leaves-early 4 bass sub)) (w (already 2 drums guitars bass sub)))
-  (r any leaving (w (lands 4 drums guitars bass sub)) (w (hinge 2 lead twin)) (w (stop-short 1 lead guitars)) (w (leaves-early 4 bass sub) (lands 4 drums guitars)) (w (already 4 keys)))
-  (r (verse chorus) (verse chorus) (w (upbeat 2 lead)) (w (stop-short 1/2 lead guitars)) (w (hinge 2 lead)) (w (stop-short 1 lead guitars)) (w (leaves-early 4 bass sub)))
+  (r verse finale (w (upbeat 2 lead)) (w (closing-in 4 drums guitars bass sub)) (w (already 4 keys)) (w (leaves-early 4 bass sub)) (w (already 2 drums guitars bass sub)))
+  (r verse leaving (w (lands 4 drums guitars bass sub)) (w (hinge 2 keys)) (w (leaves-early 4 bass sub) (lands 4 drums guitars)) (w (already 4 keys)))
+  (r verse (verse chorus) (w (upbeat 2 lead)) (w (leaves-early 4 bass sub)) (w (closing-in 2 drums guitars bass sub)) (w (hinge 2 keys)) (w (already 4 keys)))
+  (r any finale (w (upbeat 2 lead)) (w (closing-in 4 drums guitars bass sub) (stop-short 1/2 lead keys)) (w (stop-short 1 lead keys)) (w (already 4 keys)) (w (leaves-early 4 bass sub)) (w (already 2 drums guitars bass sub)))
+  (r any leaving (w (lands 4 drums guitars bass sub)) (w (hinge 2 lead twin)) (w (stop-short 1 lead keys)) (w (leaves-early 4 bass sub) (lands 4 drums guitars)) (w (already 4 keys)))
+  (r (verse chorus) (verse chorus) (w (upbeat 2 lead)) (w (stop-short 1/2 lead keys)) (w (hinge 2 lead)) (w (stop-short 1 lead keys)) (w (leaves-early 4 bass sub)))
   (r (verse chorus) any (w (lands 4 drums guitars bass sub)) (w (hinge 2 lead)) (w (already 4 keys)) (w (upbeat 2 lead)) (w (leaves-early 4 sub)) (w (stays-on 2 drums sub)))
-  (r calm any (w (closing-in 4 drums guitars bass sub)) (w (swells 4 drums guitars bass sub)) (w (already 2 drums guitars bass sub)) (w (stays-on 4 keys)) (w (stop-short 1 lead guitars)))
-  (r any (verse chorus) (w (stop-short 1 lead guitars)) (w (already 2 drums guitars bass sub)) (w (closing-in 4 drums guitars bass sub)) (w (upbeat 2 lead)) (w (stays-on 4 keys)) (w (hinge 2 keys)))
-  (r any any (w (already 4 keys)) (w (hinge 2 lead)) (w (upbeat 2 lead)) (w (stop-short 1 lead guitars)) (w (stop-short 1/2 lead guitars)))))
+  (r calm any (w (closing-in 4 drums guitars bass sub)) (w (swells 4 drums guitars bass sub)) (w (already 2 drums guitars bass sub)) (w (stays-on 4 keys)) (w (stop-short 1 lead keys)))
+  (r any (verse chorus) (w (stop-short 1 lead keys)) (w (already 2 drums guitars bass sub)) (w (closing-in 4 drums guitars bass sub)) (w (upbeat 2 lead)) (w (stays-on 4 keys)) (w (hinge 2 keys)))
+  (r any any (w (already 4 keys)) (w (hinge 2 lead)) (w (upbeat 2 lead)) (w (stop-short 1 lead keys)) (w (stop-short 1/2 lead keys)))))
 (op whole-song () here
   (let motif-is (md-tune))
   (let first-is (first-place motif-is (between 1 3) 3))
