@@ -49,6 +49,32 @@
   (if (is code that) this (if (count code) (item-by-item (vau (c k all) there (put-for that this c)) code) code)))
 ; The chords again, if the tune is on others (`now`) than it `was`.
 (op chords-if (was now shade) here (if (is was now) '(l) '(l (rewrite way (gloom theme ,shade)))))
+; Where the 808 slides now (`new-ones`), told by the bars that are others.
+(op slid-otherwise (old-ones new-ones) here
+  (if (is old-ones new-ones) '(l)
+    '(l (rewrite slides ,@(item-by-item (vau (c k all) there (if (is c (nth old-ones k)) '(none) '(slid-at ,k ,c))) new-ones)))))
+; The first of these slides that is heard as one, on these chords, both times
+; the line comes round: it goes three half steps at the least, into a bar that
+; is still a root's. If none is, all of the line is struck.
+(op a-slide-of (m ways wishes k) here
+  (if (< (count wishes) k) 'all-struck
+    (if (slides-well (all-struck m) ways (called (nth wishes k)) (eval (nth (nth wishes k) 1) here)) (nth wishes k) (a-slide-of m ways wishes (+ k 1)))))
+(op slides-well (m ways how b) here
+  (if (on-its-root (nth m b))
+    (if (if (is how 'slid-down) (- 1 (on-its-root (nth m (- b 1)))) 0) 0
+      (* (goes-far m ways how b 0) (goes-far m ways how b 4))) 0))
+(op on-its-root (bar) here (is (called (nth bar 1)) '^1))
+(op goes-far (m ways how b later) here
+  (let before (root-at ways (+ b later -1)))
+  ; (From a fifth of a chord it is not known how far it is.)
+  (let from-fifth (if (is how 'slid-down) 0 (let-be-fifth (nth m (- b 1)))))
+  (let distance (- (+ (root-at ways (+ b later)) (if (is how 'slid-up) 7 0))
+              (if (is how 'slid-down) (+ before 7) (last-step (nth m (- b 1)) before here))))
+  (* (- 1 from-fifth) (+ (* (< 1 distance) (< distance 11)) (* (< distance -1) (< -11 distance)))))
+(op let-be-fifth (bar) here (is (called (nth bar (count bar))) '^5))
+(op last-step (bar root there) here
+  (let last-word (called (nth bar (count bar))))
+  (if (is last-word '^1) root (if (is last-word '^5) (+ root 4) (eval last-word there))))
 ; How many of the first `many` chords of two ways are the same.
 (op alike (these those many) here (eval '(+ 0 ,@(each k many (is (nth these k) (nth those k)))) here))
 ; ---- The way through a song ----

@@ -79,7 +79,7 @@
 //! let h = s.add_as(NodeId(1), Hands::new(Played::Kora));
 //! s.note(h, Note::new(Beat::ZERO, Beat::whole(1), Tone::at(60.0)).id(NoteId(1)));
 //! let t = s.add_as(NodeId(2), Tonewheels::new());
-//! s.bind(t, Tonewheels::LESLIE, Curve::constant(1.0));
+//! s.bind(t, Tonewheels::SPIN, Curve::constant(1.0));
 //! let g = s.add_as(NodeId(3), Grand::new());
 //! let key = Keyed { pitch: 60.0, touch: dsp::piano::Touch::Pedalled };
 //! s.note(g, Note::new(Beat::ZERO, Beat::whole(1), key).id(NoteId(2)));
@@ -164,7 +164,7 @@
 //!     &[(Beat::ZERO, Tempo::hold(120_000).unwrap())]).unwrap();
 //! let mut s = SongBuilder::new(map);
 //! let t = s.add_as(NodeId(1), Tonewheels::new());
-//! s.bind(t, Tonewheels::LESLIE, Curve::<Db>::constant(-3.0));
+//! s.bind(t, Tonewheels::SPIN, Curve::<Db>::constant(-3.0));
 //! ```
 //!
 //! Nor hertz on a kit's tuning (semitones):
@@ -181,12 +181,14 @@
 
 pub mod band;
 pub mod blown;
-pub mod bowed;
-pub mod cello;
 pub mod catalogue;
+pub mod cello;
 pub mod chip;
+pub mod clavinet;
+pub mod eight;
 pub mod gabber;
 pub mod guitar;
+pub mod harpsichord;
 pub mod kit;
 pub mod kitbody;
 pub mod levels;
@@ -203,18 +205,21 @@ pub mod struck;
 pub mod sung;
 pub mod synth;
 pub mod tines;
+pub mod tonewheels;
 pub mod trims;
 pub mod voices;
 pub mod wobble;
 
 pub use band::{Band, BandPreset, Supersaws};
 pub use blown::{Blow, Brass, BrassPreset, WoodPreset, Woodwind};
-pub use bowed::{Bow, BowedPreset, Strings};
-pub use cello::{CellistNode, CellistPart, Cello, CelloNode, CelloPreset, Drawn};
 pub use catalogue::{Entry, catalogue};
+pub use cello::{CellistNode, CellistPart, Cello, CelloNode, CelloPreset, Drawn};
 pub use chip::{Bleep, Chip, ChipDrums, ChipPreset};
+pub use clavinet::Clavinet;
+pub use eight::{EightPreset, Eights};
 pub use gabber::{Boom, Gabber, GabberPreset};
 pub use guitar::{Guitar, GuitarPreset, Pick};
+pub use harpsichord::Harpsichord;
 pub use kit::{Drum, Kit, KitPreset, Stroke};
 pub use kitbody::KitAir;
 pub use machine::{Machine, MachinePreset, Word};
@@ -223,12 +228,13 @@ pub use nylon::{Fingered, Nylon};
 pub use organ::{Key, OrganPreset, PipePads, PipePedal, Pipes};
 pub use pad::{Pad, PadPreset, Swell};
 pub use piano::{Grand, Keyed};
-pub use played::{Hands, Tonewheels};
+pub use played::Hands;
 pub use riser::{Riser, RiserPreset, Sweep, Way};
 pub use struck::{Bars, LutePreset, Lutes, Plucked, Struck, StruckPreset};
 pub use sung::{ChoirPreset, Choirs, Sung};
 pub use synth::{AcidSynth, FmSynth, SynthPreset, WaveSynth};
 pub use tines::{Tines, TinesPreset};
+pub use tonewheels::Tonewheels;
 pub use trims::PieceTrims;
 pub use voices::{Tilt, Tone};
 pub use wobble::{Wobble, WobblePreset, Wub};
@@ -255,6 +261,11 @@ pub trait Listed:
     }
     fn string(&self, _hit: &Self::Hit) -> Option<i32> {
         None
+    }
+    /// Whether it has what a port's `word` turns, where its kind's rows
+    /// differ: a bowl holds water and a gong does not.
+    fn turns(&self, _word: &str) -> bool {
+        true
     }
     fn shape_name(&self) -> &'static str;
 }

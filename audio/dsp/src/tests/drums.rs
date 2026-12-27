@@ -1040,8 +1040,8 @@ fn the_808_kick_settles_on_its_note_with_hardly_a_click() {
             (found / tune - 1.0).abs() < 0.03,
             "tuned to {tune} it settles at {found}"
         );
-        // It starts above its note: the pulse knocks it up, and its own
-        // swing holds it there while it is loud.
+        // It starts above its note: the pulse knocks it up, and the leak
+        // after it holds it there a little.
         let early = periods(&x[..at(0.08)], RATE);
         assert!(early.iter().any(|(_, hz)| *hz > 1.04 * tune));
         let mut hp = Biquad::highpass(RATE, 1000.0, 0.7);

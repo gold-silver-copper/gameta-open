@@ -82,13 +82,13 @@ fn d1_a_constant_node_port_survives_a_rest() {
         press: dsp::Press::Note,
     };
     rest_keeps("organ stop", Pipes::new(), key, |s, n| {
-        s.bind(n, Pipes::STOP_1, Curve::constant(0.0))
+        s.bind(n, Pipes::EIGHT, Curve::constant(0.0))
     });
     rest_keeps("hammond 16'", Tonewheels::new(), Tone::at(60.0), |s, n| {
         s.bind(n, Tonewheels::BAR_16, Curve::constant(0.0))
     });
     rest_keeps("leslie", Tonewheels::new(), Tone::at(60.0), |s, n| {
-        s.bind(n, Tonewheels::LESLIE, Curve::constant(1.0))
+        s.bind(n, Tonewheels::SPIN, Curve::constant(1.0))
     });
 }
 
@@ -106,7 +106,7 @@ fn spanned<K: Kind<Hit: Copy> + Clone>(row: &K, hit: K::Hit, span: u64, off: u64
 /// The written span shapes the gesture: the same note let go at the same
 /// frame, written one second or ten seconds long, is not the same.
 fn d2_a_written_span_shapes_its_gesture() {
-    use crate::instruments::node::{Bow, Choirs, Key, Pipes, Strings, Sung, bowed, sung};
+    use crate::instruments::node::{Cello, Choirs, Drawn, Key, Pipes, Sung, sung};
     let off = SECOND as u64;
     let (short, long) = (SECOND as u64, 10 * SECOND as u64);
     let turn = Sung {
@@ -119,8 +119,8 @@ fn d2_a_written_span_shapes_its_gesture() {
         &spanned(&choir, turn, long, off),
         "a turn",
     );
-    let slide = Bow::at(67.0).bowing(dsp::Bowing::Slide(2));
-    let violin = Strings::new(bowed::VIOLIN);
+    let slide = Drawn::at(67.0).bowing(dsp::Bowing::Slide(2));
+    let violin = Cello::violin();
     assert_differ(
         &spanned(&violin, slide, short, off),
         &spanned(&violin, slide, long, off),
@@ -174,10 +174,10 @@ fn rises_fresh<F: Listed>(row: F, what: &str) -> Option<String> {
 /// D2, K1, K3: a sustained note entered late (a seek) sounds as held, on
 /// every shape (the parts shape's held models too); struck afresh it rises.
 fn d2_a_late_sustained_note_enters_at_its_age() {
-    use crate::instruments::node::{Brass, Choirs, Modelled, Pipes, Strings, WaveSynth, blown, bowed, sung};
+    use crate::instruments::node::{Brass, Cello, Choirs, Modelled, Pipes, WaveSynth, blown, sung};
     let band = |name: &str| crate::instruments::node::Band::named(name).unwrap_or_else(|| panic!("{name}"));
     let failed: Vec<String> = [
-        enters_held(Strings::new(bowed::VIOLIN), "violin"),
+        enters_held(Cello::violin(), "violin"),
         enters_held(Pipes::new(), "organ"),
         enters_held(Choirs::new(sung::CHOIR), "choir"),
         enters_held(WaveSynth::new(crate::instruments::rack::patch::STRINGS), "synth strings"),
@@ -193,14 +193,13 @@ fn d2_a_late_sustained_note_enters_at_its_age() {
         ),
         enters_held(crate::instruments::node::Hands::new(crate::instruments::Played::Erhu), "erhu"),
         enters_held(crate::instruments::node::Tonewheels::new(), "hammond"),
-        enters_held(band("808 bass"), "808 bass"),
+        enters_held(crate::instruments::node::Eights::new(crate::instruments::node::eight::PLAIN), "808 bass"),
         enters_held(band("reese bass"), "reese bass"),
         enters_held(band("saw lead"), "saw lead"),
         enters_held(band("square lead"), "square lead"),
         enters_held(Modelled::new(crate::instruments::Model::Pad), "modelled pad"),
         enters_held(Modelled::new(crate::instruments::Model::Reese), "modelled reese"),
         enters_held(Modelled::new(crate::instruments::Model::Lead), "modelled lead"),
-        rises_fresh(band("808 bass"), "808 bass"),
         rises_fresh(band("reese bass"), "reese bass"),
         rises_fresh(band("saw lead"), "saw lead"),
         rises_fresh(band("square lead"), "square lead"),
@@ -630,8 +629,8 @@ fn b2_an_organ_reed_bends() {
     let hear = |bend: f32| {
         play(
             &solo(crate::instruments::node::PipePedal::new(), |s, n| {
-                s.bind(n, crate::instruments::node::PipePedal::STOP_1, Curve::constant(0.0));
-                s.bind(n, crate::instruments::node::PipePedal::STOP_2, Curve::constant(0.0));
+                s.bind(n, crate::instruments::node::PipePedal::SIXTEEN, Curve::constant(0.0));
+                s.bind(n, crate::instruments::node::PipePedal::EIGHT, Curve::constant(0.0));
                 let k = note(
                     1,
                     0,
@@ -660,20 +659,18 @@ fn b2_an_organ_reed_bends() {
 /// A clavinet's note struck again at its pitch re-strikes its string: in a
 /// pool of one, no steal.
 fn d5_a_clavinet_struck_again_restrikes_its_string() {
-    use crate::instruments::node::{Hands, Tone};
-    for p in [
-        crate::instruments::Played::Clavinet,
-        crate::instruments::Played::Kora,
-        crate::instruments::Played::Koto,
-    ] {
-        let heard = Bench::new(Hands::new(p), 1, vec![Tone::at(64.0)])
+    use crate::instruments::Played;
+    use crate::instruments::node::{Clavinet, Hands, Tone};
+    fn steals<K: Kind<Hit = Tone> + Clone>(row: K) -> u32 {
+        Bench::new(row, 1, vec![Tone::at(64.0)])
             .at(0, Ev::On(1, 0, 1.0, 96_000))
             .at(9_600, Ev::On(2, 0, 1.0, 96_000))
-            .hear(SECOND, false);
-        assert_eq!(
-            heard.steals, 0,
-            "{p:?}: the same string struck again was a steal"
-        );
+            .hear(SECOND, false)
+            .steals
+    }
+    assert_eq!(steals(Clavinet::new()), 0, "the clavinet's string");
+    for p in [Played::Kora, Played::Koto] {
+        assert_eq!(steals(Hands::new(p)), 0, "{p:?}: the same string struck again was a steal");
     }
 }
 

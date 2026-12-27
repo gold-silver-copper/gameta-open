@@ -755,8 +755,8 @@ fn cuts_on_the_lane(s: &Score) -> Vec<Span> {
 #[test]
 fn the_band_answers_a_stop() {
     use crate::pattern::score::{Edit, Out, Voiced};
-    use synth::instruments::node::Gabber;
     use synth::instruments::node::band::Band;
+    use synth::instruments::node::{Eights, Gabber};
     let mut answered = 0;
     for seed in 1..=8u64 {
         let s = breakcore(seed, None).unwrap();
@@ -784,7 +784,10 @@ fn the_band_answers_a_stop() {
                         kick = Some(out.clone());
                     }
                     if let Some(b) = voice.any().downcast_ref::<Voiced<Band>>() {
-                        sub = Some(b.clone());
+                        sub = Some(b.notes.clone());
+                    }
+                    if let Some(b) = voice.any().downcast_ref::<Voiced<Eights>>() {
+                        sub = Some(b.notes.clone());
                     }
                 }
                 _ => {}
@@ -794,7 +797,7 @@ fn the_band_answers_a_stop() {
             panic!("seed {seed}: no kick strip or sub");
         };
         for st in &stops {
-            let dives = (sub.notes.iter())
+            let dives = (sub.iter())
                 .any(|n| n.at == st.from() && n.v.glide.is_some_and(|g| g.to() == -12.0));
             assert!(
                 dives,
@@ -1240,7 +1243,7 @@ fn rage_doubles_the_hook_and_stabs_under_it() {
 #[test]
 fn trap_leaves_space_for_the_hook_and_the_808_slides() {
     use crate::pattern::score::{Out, Voiced};
-    use synth::instruments::node::Band;
+    use synth::instruments::node::Eights;
     let mut counts = std::collections::HashMap::new();
     let (mut written, mut answer) = (false, false);
     for seed in 0..384 {
@@ -1275,12 +1278,12 @@ fn trap_leaves_space_for_the_hook_and_the_808_slides() {
         else {
             panic!("missing 808")
         };
-        let sub = voice.any().downcast_ref::<Voiced<Band>>().unwrap();
-        use synth::instruments::node::band;
+        let sub = voice.any().downcast_ref::<Voiced<Eights>>().unwrap();
+        use synth::instruments::node::eight;
         match style {
-            "atlanta" | "pluggnb" => assert_eq!(sub.recipe.preset, band::EIGHT_SPINZ),
-            "ukdrill" => assert_eq!(sub.recipe.preset, band::EIGHT_GLIDE),
-            "phonk" => assert_eq!(sub.recipe.preset, band::EIGHT_ZAY),
+            "atlanta" | "pluggnb" => assert_eq!(sub.recipe.preset, eight::SPINZ),
+            "ukdrill" => assert_eq!(sub.recipe.preset, eight::GLIDE),
+            "phonk" => assert_eq!(sub.recipe.preset, eight::ZAY),
             _ => {}
         }
         assert!(low.track.low_mono && low.track.pan == 0.0 && low.track.crossover >= 150.0);

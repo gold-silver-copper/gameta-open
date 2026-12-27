@@ -150,6 +150,31 @@ pub(crate) fn turn<K: Kind>(
     Ok(())
 }
 
+/// Of each note, when the one began that it is slurred from: one written so,
+/// by itself, from one by itself that lasts to it, where a page says how long
+/// the way is (`slide`). Else none: it is picked.
+fn slurs(notes: &[Placed<Fretted>], turned: &[Turned]) -> Result<Vec<Option<Q>>, Refused> {
+    let Some(slide) = turned.iter().find(|t| t.word == "slide") else {
+        return Ok(vec![None; notes.len()]);
+    };
+    let alone = |at: Q| notes.iter().filter(|n| n.at == at).count() == 1;
+    let mut out = Vec::new();
+    for n in notes {
+        let said = slide.at(n.at.plus(Q::ratio::<1, 1024>())?).is_some_and(|s| s >= 0.0);
+        let mut from = None;
+        if n.v.joined && said && alone(n.at) {
+            for b in notes.iter().filter(|b| b.at < n.at && alone(b.at)) {
+                let gap = n.at.to_f64() - b.at.plus(b.len)?.to_f64();
+                if gap.abs() < 1.0 / 64.0 {
+                    from = Some(b.at);
+                }
+            }
+        }
+        out.push(from);
+    }
+    Ok(out)
+}
+
 /// A note with what is turned as it is struck. (Read a hair into it: a hand
 /// early on the beat has turned it already.)
 fn struck<K: Kind>(
@@ -1666,10 +1691,20 @@ pub(crate) fn guitars(
     for (node, _) in &rigs {
         turn(s, *node, turned)?;
     }
-    for n in notes {
-        let len = beat(n.len)?;
+    let slurred = slurs(notes, turned)?;
+    for (n, slur) in notes.iter().zip(&slurred) {
+        // (Held a hair into a note slurred from it, which takes its string.)
+        let into = (notes.iter().zip(&slurred)).find(|(o, s)| s.is_some_and(|from| from == n.at) && o.at > n.at);
+        let len = match into {
+            Some((o, _)) => beat(o.at.minus(n.at)?.plus(Q::ratio::<1, 1024>())?)?,
+            None => beat(n.len)?,
+        };
         for (node, _) in &rigs {
-            let pick = Pick::at(n.v.pitch.get() as f32).touch(n.v.touch);
+            let pick = Pick::at(n.v.pitch.get() as f32);
+            let pick = match slur {
+                Some(_) => pick.legato(),
+                None => pick.touch(n.v.touch),
+            };
             let mut note = Note::new(beat(n.at)?, len, pick).velocity(n.v.vel.get());
             if let Some(gl) = n.v.glide {
                 note = note.curve(Guitar::PITCH, glide(gl, len)?);

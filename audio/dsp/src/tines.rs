@@ -234,7 +234,7 @@ pub enum Press {
 }
 
 /// `at` on a table's line (the logarithm of its values).
-fn along(table: &[(f32, f32)], at: f32) -> f64 {
+pub(crate) fn along(table: &[(f32, f32)], at: f32) -> f64 {
     let mut was: Option<(f32, f32)> = None;
     for &(x, y) in table {
         if at <= x {

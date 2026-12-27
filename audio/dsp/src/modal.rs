@@ -1,5 +1,6 @@
 //! A modal resonator bank: bells, bars, plates, bodies.
 
+use crate::rest::kept;
 use std::f64::consts::TAU;
 
 /// One mode: a decaying sine, kept as a phasor that turns and shrinks a
@@ -154,8 +155,8 @@ impl<const N: usize> Modal<N> {
         for m in &mut self.modes {
             let re = m.c * m.re - m.s * m.im + m.amp * x;
             let im = m.s * m.re + m.c * m.im;
-            (m.re, m.im) = (re, im);
-            out += im;
+            (m.re, m.im) = (kept(re), kept(im));
+            out += m.im;
         }
         out as f32
     }

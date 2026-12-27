@@ -1,6 +1,7 @@
 //! Laws of the page, the view and the radio.
 
 mod flash;
+mod followed;
 mod living;
 
 use crate::band::{Selection, Tune};
@@ -509,8 +510,8 @@ fn the_page_is_laid_out_at_every_size_through_the_song() {
                     .collect();
                 assert_eq!(picks, Selection::all().collect::<Vec<_>>());
                 assert!(view.hits().iter().any(|(_, a)| *a == Act::Next));
-                let room =
-                    (view.rows().len()).saturating_sub(usize::from(view.body.height) * 3 / 4);
+                let below = view.body.height - view.pinned_height();
+                let room = (view.rows().len()).saturating_sub(usize::from(below) * 3 / 4);
                 assert!(view.top() <= room, "{genre} {size:?}: past the end");
             }
         }
@@ -1211,7 +1212,8 @@ fn style_lookup_matches_compose_and_caches_next_lookahead() {
 
 #[test]
 fn silent_players_read_zero_while_active_players_move_across_every_genre() {
-    use compose::pattern::score::Part;
+    use compose::pattern::score::{Part, Voiced};
+    use synth::instruments::node::Bars;
 
     struct Measured {
         piece: compose::vau::Piece,
@@ -1224,6 +1226,7 @@ fn silent_players_read_zero_while_active_players_move_across_every_genre() {
     /// Last sounding note/stroke end (in real bars) strictly before `before_bar`
     /// across every score part mapped to `slot`.
     fn last_end_bar(
+        page: &Page,
         piece: &compose::vau::Piece,
         slots: &[Option<u16>],
         slot: usize,
@@ -1234,6 +1237,13 @@ fn silent_players_read_zero_while_active_players_move_across_every_genre() {
         let mut bump = |end_bar: f64| {
             latest = Some(latest.map_or(end_bar, |prev| prev.max(end_bar)));
         };
+        // (What is struck, whoever strikes it: a tape that runs on uncut has
+        // no play that says so.)
+        for b in page.beats.iter().filter(|b| usize::from(b.ink) == slot) {
+            if b.at < before_bar {
+                bump(b.at + f64::from(b.len));
+            }
+        }
         for (pi, (_, part)) in piece.score.parts().iter().enumerate() {
             if slots.get(pi).copied().flatten() != Some(slot as u16) {
                 continue;
@@ -1391,6 +1401,17 @@ fn silent_players_read_zero_while_active_players_move_across_every_genre() {
             })
     }
 
+    /// Whether anything of player `ink` is lit between two bars: on the page
+    /// itself, in a phrase rewritten, or in what steps wrote.
+    fn lit_between(page: &Page, ink: Option<u8>, from: f64, to: f64) -> bool {
+        let rewritten = page.phrases.iter().flat_map(|p| &p.versions);
+        let lits = page.lits.iter().chain(rewritten.flat_map(|v| &v.lits));
+        let shifts = page.shifts.iter().map(|s| (s.ink, s.from, s.to));
+        lits.map(|l| (l.ink, l.from, l.to))
+            .chain(shifts)
+            .any(|(who, a, b)| who == ink && b > from && a < to)
+    }
+
     // Real numbered songs of EVERY genre:
     // - Active players move (> 0.005).
     // - Silent players whose last score stroke/note ended >= 4.5s ago (past Kit::TAIL = 4s
@@ -1407,6 +1428,21 @@ fn silent_players_read_zero_while_active_players_move_across_every_genre() {
     }
 
     const TAIL_SECS: f64 = 4.5;
+    // A bell or a gong that no damper stops rings on after its stroke: it is
+    // past its tail this long after (and must die away all the while).
+    const RINGS_SECS: f64 = 30.0;
+    let tail_of = |piece: &compose::vau::Piece, slots: &[Option<u16>], slot: usize| {
+        let mut parts = piece.score.parts().iter().enumerate();
+        let rings = parts.any(|(pi, (_, part))| {
+            let Part::Voiced { voice, .. } = part else {
+                return false;
+            };
+            slots.get(pi).copied().flatten() == Some(slot as u16)
+                && (voice.any().downcast_ref::<Voiced<Bars>>())
+                    .is_some_and(|v| !v.recipe.preset.body.stops())
+        });
+        if rings { RINGS_SECS } else { TAIL_SECS }
+    };
     let mut checked_genres = 0usize;
     let mut played_earlier_checks = 0usize;
     let mut pictured_voiced: Option<BarCase> = None;
@@ -1433,19 +1469,13 @@ fn silent_players_read_zero_while_active_players_move_across_every_genre() {
                         .lits
                         .iter()
                         .any(|l| l.ink == ink && l.from <= b + 0.05 && b + 0.15 <= l.to);
-                    let lit_around = page
-                        .lits
-                        .iter()
-                        .any(|l| l.ink == ink && l.to > b - 0.1 && l.from < b + 1.2)
-                        || page
-                            .shifts
-                            .iter()
-                            .any(|s| s.ink == ink && s.to > b - 0.1 && s.from < b + 1.2);
+                    let lit_around = lit_between(&page, ink, b - 0.1, b + 1.2);
                     if lit_now {
                         active.push(k);
                     } else if !lit_around {
-                        let last = last_end_bar(&piece, &slots, k, b + 1.2, page.meter);
-                        if last.is_none_or(|end| (b - end) * bar_secs >= TAIL_SECS) {
+                        let last = last_end_bar(&page, &piece, &slots, k, b + 1.2, page.meter);
+                        if last.is_none_or(|end| (b - end) * bar_secs >= tail_of(&piece, &slots, k))
+                        {
                             if last.is_some() {
                                 had_played_earlier = true;
                                 if has_voiced_opening(&piece, &slots, k, page.meter) {
@@ -1529,28 +1559,19 @@ fn silent_players_read_zero_while_active_players_move_across_every_genre() {
         let later = samples.get(1).map_or(&[][..], Vec::as_slice);
         for (k, _) in m.page.players.iter().enumerate().take(crate::meter::SLOTS) {
             let ink = Some(k as u8);
-            let lit_span = m
-                .page
-                .lits
-                .iter()
-                .any(|l| l.ink == ink && l.to > bar && l.from < bar + 1.15)
-                || m.page
-                    .shifts
-                    .iter()
-                    .any(|s| s.ink == ink && s.to > bar && s.from < bar + 1.15);
-            if lit_span || past_tail.contains(&k) {
+            if lit_between(&m.page, ink, bar, bar + 1.15) || past_tail.contains(&k) {
                 continue;
             }
             let p0 = m.peaks.get(k).copied().unwrap_or(0.0);
             let p1 = later.get(k).copied().unwrap_or(0.0);
-            let last = last_end_bar(&m.piece, &m.slots, k, bar + 1.15, m.page.meter);
+            let last = last_end_bar(&m.page, &m.piece, &m.slots, k, bar + 1.15, m.page.meter);
             if p0 >= 0.005
                 && let Some(end) = last
                 && end <= bar
             {
                 let dt_later = (bar + 1.0 - end) * bar_secs;
                 assert!(
-                    p1 <= p0 + 1e-4 && (dt_later < TAIL_SECS || p1 < 0.005),
+                    p1 <= p0 + 1e-4 && (dt_later < tail_of(&m.piece, &m.slots, k) || p1 < 0.005),
                     "{genre} {} @ bar {bar}: player {} ({:?}) tail failed to decay: p({bar})={p0:.5} -> p({})={p1:.5}, last={last:?}",
                     tune.number,
                     k,
@@ -1562,6 +1583,47 @@ fn silent_players_read_zero_while_active_players_move_across_every_genre() {
         checked_genres += 1;
     }
     assert_eq!(checked_genres, GENRES.len());
+
+    // A tape that runs on uncut plays: neither its strokes nor its light are
+    // missed, though no play of the tape says anything, and its meter moves
+    // (taken for a silent player it would be a fault found).
+    let uncut = (1..=60u64).find_map(|number| {
+        let tune = Selection::Genre("breakcore").tune(number);
+        let piece = compose::vau::piece("breakcore", number).ok()?;
+        let page = Page::of(tune, &piece);
+        let slots = crate::meter::slots_for(&piece.score, &page.players);
+        piece
+            .score
+            .parts()
+            .iter()
+            .zip(&slots)
+            .find_map(|((_, part), slot)| {
+                let Part::Tape { tape, .. } = part else {
+                    return None;
+                };
+                let k = usize::from((*slot)?);
+                // (Eight bars of it on end: the last is past any other's tail.)
+                let bars: Vec<f64> = (tape.phrases.iter().filter(|c| c.plays.is_empty()))
+                    .map(|c| c.at.to_f64() / page.meter)
+                    .collect();
+                let run = bars.array_windows::<8>().find(|w| w[7] - w[0] < 7.5)?;
+                Some((tune, k, run[7]))
+            })
+    });
+    let (tune, k, bar) = uncut.expect("a tape that runs on uncut");
+    let (m, _) = measure_bars(tune, &[bar]);
+    let end = last_end_bar(&m.page, &m.piece, &m.slots, k, bar + 1.2, m.page.meter);
+    println!(
+        "breakcore {}: an uncut tape at bar {bar}, struck to {end:?}",
+        tune.number
+    );
+    assert!(end.is_some_and(|end| end > bar), "its strokes are missed");
+    assert!(
+        lit_between(&m.page, Some(k as u8), bar, bar + 1.0),
+        "it plays in the dark"
+    );
+    assert!(m.peaks[k] > 0.005, "its meter does not move");
+
     assert!(
         played_earlier_checks > 0,
         "at least one genre must check a silent player that played earlier"
@@ -2195,7 +2257,8 @@ fn scroll_stays_put_at_song_tail_when_nothing_is_lit() {
         view.listen(1.0 / 60.0);
     }
     let after = view.top();
-    let most = (view.rows().len() as f64 - f64::from(view.body.height) * 0.75).max(0.0);
+    let below = view.body.height - view.pinned_height();
+    let most = (view.rows().len() as f64 - f64::from(below) * 0.75).max(0.0);
     let expected = (before as f64).min(most);
     assert!(
         (after as f64 - expected).abs() <= 1.5,
@@ -2491,7 +2554,12 @@ fn large_chord_backdrop_swells_moves_and_scales_with_music() {
             !page.chords.is_empty(),
             "{genre} {seed} must publish chords for large()"
         );
-        let bar = (page.bars * 0.45).max(2.0);
+        // (Not while a drop just begun has its name there instead.)
+        let bar_secs = page.seconds() / page.bars;
+        let mut bar = (page.bars * 0.45).max(2.0);
+        while crate::moving::Now::new(&page, bar).landed().is_some() {
+            bar += 0.1 / bar_secs;
+        }
         let tall = |page: &Arc<Page>| {
             let (_, _, min_y, max_y, _) = bounds_and_alpha(&paint_at(page, bar));
             (max_y - min_y).max(0.0)

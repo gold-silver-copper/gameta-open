@@ -11,7 +11,9 @@ use std::collections::VecDeque;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 use synth::fx::Utility;
-use synth::instruments::node::{Band as Keys, Keyed, ModelKit, Piece, Tines, Tone, levels};
+use synth::instruments::node::{
+    Band as Keys, Harpsichord, Keyed, ModelKit, Piece, Tines, Tone, levels,
+};
 use synth::mixer::{Config, Host, LiveWord, Q, Render};
 use synth::play::Out;
 use synth::play::time::Clock;
@@ -84,6 +86,7 @@ enum Node {
     Kit(NodeRef<ModelKit>, u8),
     Keys(NodeRef<Keys>),
     Tines(NodeRef<Tines>),
+    Harpsichord(NodeRef<Harpsichord>),
 }
 
 /// A hit waiting, sounding or ringing.
@@ -147,6 +150,11 @@ fn base(voices: &[Voice; CHAIRS]) -> Option<(Song, [Node; CHAIRS])> {
                 (None, Some(tines)) => {
                     let n = s.add(tines);
                     *node = Node::Tines(n);
+                    Some(n.pair())
+                }
+                (None, None) if *name == Harpsichord::NAME => {
+                    let n = s.add(Harpsichord::new());
+                    *node = Node::Harpsichord(n);
                     Some(n.pair())
                 }
                 (None, None) => None,
@@ -396,6 +404,14 @@ impl Hits {
                     s.note(*node, note);
                 }
                 Some(Node::Tines(node)) => {
+                    let key = Keyed {
+                        pitch: cue.pitch,
+                        touch: dsp::Keystroke::Note,
+                    };
+                    let note = Note::new(at, len, key).velocity(vel).id(NoteId(cue.id));
+                    s.note(*node, note);
+                }
+                Some(Node::Harpsichord(node)) => {
                     let key = Keyed {
                         pitch: cue.pitch,
                         touch: dsp::Keystroke::Note,

@@ -12,6 +12,7 @@ use crate::modal::Modal;
 use crate::noise::White;
 use crate::osc::{sin_turns, square};
 use crate::part::Part as _;
+use crate::rest::fallen;
 use crate::ring::Ring;
 use crate::shape::soft;
 use crate::unit;
@@ -42,14 +43,6 @@ pub(crate) fn fall(rate: f32, seconds: f32) -> f32 {
     (-1.0 / (within(seconds, 1e-4, LONGEST) * rate))
         .exp()
         .min(1.0 - f32::EPSILON)
-}
-
-/// A level a sample on: `by` times itself, and none once it is next to
-/// none (a number that close to nothing is slow to reckon with, and a
-/// level left to fall on its own would be one for most of a long ring).
-pub(crate) fn fallen(level: f32, by: f32) -> f32 {
-    let level = level * by;
-    if level.abs() < 1e-18 { 0.0 } else { level }
 }
 
 /// Seconds a drum takes to fall 60 dB once a hand is on it ([`Kick::choke`],

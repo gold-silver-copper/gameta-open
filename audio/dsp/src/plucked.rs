@@ -105,6 +105,7 @@ use crate::guitar::{TREMOLO, UNEVEN, UP_FORCE, UP_TIP};
 use crate::hz;
 use crate::modal::Modal;
 use crate::noise::White;
+use crate::rest::{fallen, kept};
 use crate::string::KsString;
 use crate::tube::{self, own, pole};
 
@@ -450,7 +451,7 @@ pub enum Pluck {
 }
 
 /// A note struck and not yet given its course.
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Debug)]
 struct Struck {
     /// How it is plucked, the note (MIDI), how hard, how long.
     pluck: Pluck,
@@ -465,7 +466,7 @@ struct Struck {
 crate::restore_copy!(Struck);
 
 /// A course as it sounds.
-#[derive(Clone)]
+#[derive(Clone, Debug)]
 struct Sounding {
     strings: Vec<KsString>,
     /// How it is strung (for a course of every note: as the note has
@@ -610,7 +611,7 @@ fn meets_in(c: &mut Sounding, wait: u32, across: u32) {
 
 /// An instrument of plucked courses on a body. Mono; allocates only in
 /// [`Plucked::new`].
-#[derive(Clone)]
+#[derive(Clone, Debug)]
 pub struct Plucked {
     lute: Lute,
     rate: f32,
@@ -1367,7 +1368,7 @@ impl Plucked {
                 string.leave(-c.gives * c.sent - all);
             }
         }
-        self.stir = (self.stir * 0.999).max(bridge.abs());
+        self.stir = fallen(self.stir, 0.999).max(bridge.abs());
         // The nail's click: a moment of noise high in the band.
         let mut click = 0.0;
         if self.click > 1e-6 {
@@ -1383,16 +1384,12 @@ impl Plucked {
         // bridge is let go with it, and the box knocks.
         let knock = lute.knock * knock * 0.02 * rate;
         // The body: its resonances, and the rest with its top off.
-        self.top.0 += self.direct * (bridge - self.top.0);
-        self.top.1 += self.direct * (self.top.0 - self.top.1);
-        // (Nothing left of it: nothing, not a number too small to end.)
-        if self.top.0.abs() < 1e-20 && self.top.1.abs() < 1e-20 {
-            self.top = (0.0, 0.0);
-        }
+        self.top.0 = kept(self.top.0 + self.direct * (bridge - self.top.0));
+        self.top.1 = kept(self.top.1 + self.direct * (self.top.0 - self.top.1));
         let moved = lute.direct * self.top.1 + self.body.run(bridge + knock) + click;
         // (What is steady in that is no sound: a box gives the air only
         // its motion's change.)
-        self.steady += self.slow * (moved - self.steady);
+        self.steady = kept(self.steady + self.slow * (moved - self.steady));
         let said = moved - self.steady;
         if !said.is_finite() {
             (self.top, self.steady, self.stir) = ((0.0, 0.0), 0.0, 0.0);
