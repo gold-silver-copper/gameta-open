@@ -55,6 +55,10 @@ pub struct Ask {
     pub string: Option<u8>,
 }
 
+/// Bench only: what players were given (size, rate, seed, notes, turns).
+#[allow(clippy::type_complexity)]
+pub static EXACT: std::sync::Mutex<Vec<(&'static Size, f32, u32, Vec<Ask>, Turns)>> = std::sync::Mutex::new(Vec::new());
+
 impl Ask {
     pub const fn new(at: f64, len: f64, pitch: f32) -> Ask {
         Ask {
@@ -541,6 +545,7 @@ impl Cellist {
         times: usize,
         turns: &Turns,
     ) -> (Cellist, Ear) {
+        EXACT.lock().unwrap().push((Box::leak(Box::new(*size)), rate, seed, asks.to_vec(), turns.clone()));
         let open: [f32; STRINGS] = std::array::from_fn(|s| size.midi(s));
         let mut ear = *size.ear;
         for _ in 0..times {
