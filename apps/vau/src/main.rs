@@ -151,6 +151,14 @@ fn parse(args: &[String]) -> Result<Asked, String> {
                 null_rate = Some(r);
                 None
             }
+            "--bench" => {
+                let rounds = amount(flag, value()?)? as u32;
+                band::bench(rounds)?;
+                #[cfg(not(target_family = "wasm"))]
+                std::process::exit(0);
+                #[cfg(target_family = "wasm")]
+                return Err("benched".into());
+            }
             "--gain" => {
                 asked.gain = (amount(flag, value()?)? as f32).min(1.0);
                 None
