@@ -299,9 +299,8 @@ fn players(s: &mut SongBuilder, desk: &Desk) -> Players {
         (guitar::BASSGTR, "bass guitar", -24.0),
     ] {
         let at = (0.0, pan(shift < -12.0));
-        // (A guitar's sound is its amp's: the rig its preset is heard through.)
-        let (node, sound) = guitar::rigged(s, Guitar::with(preset.patch));
-        strip(s, desk, sound, preset.name, at);
+        let node = s.add(Guitar::with(preset.patch));
+        strip(s, desk, node.pair(), preset.name, at);
         add("electric", name, Voice::Guitar(node), shift, Solo::Tune);
     }
     // The backing is its own three players, quieter and further back.

@@ -29,8 +29,8 @@
 //! **Outputs:** one stereo pair, the same on both sides (a kick is mono).
 
 use super::voices::{Family, Player};
-use dsp::{AdaaTanh, OnePole, Part};
 use crate::song::{Class, Db, Ratio, Semitones, Shape};
+use dsp::{AdaaTanh, OnePole, Part};
 
 /// A gabber kick's sound: where its sweep starts (Hz) and how fast it falls
 /// (s, a time constant), how long its body holds and how fast it falls after
@@ -196,20 +196,91 @@ const ATTACK: f32 = 0.000_5;
 /// The time constant (s) a cut kick is let go over after its note ends.
 const CUT_FALL: f64 = 0.004;
 
+use super::sounds::Draw;
+
+const GABBER_DRAWS: &[Draw] = &[
+    Draw::Of(&[
+        (
+            "deep sub rumble",
+            &[
+                ("bright", -0.90, -0.50),
+                ("drive", -9.0, -3.0),
+                ("sub", 2.0, 6.0),
+                ("sweep", 1.40, 2.60),
+            ],
+        ),
+        (
+            "mid-bite crunch",
+            &[
+                ("bright", -0.15, 0.25),
+                ("drive", 2.0, 8.0),
+                ("sub", -6.0, -1.0),
+                ("sweep", 0.75, 1.30),
+            ],
+        ),
+        (
+            "sharp laser punch",
+            &[
+                ("bright", 0.45, 0.90),
+                ("drive", 5.0, 12.0),
+                ("sub", -12.0, -5.0),
+                ("sweep", 0.30, 0.65),
+            ],
+        ),
+        (
+            "hollow woody thump",
+            &[
+                ("bright", -0.60, -0.20),
+                ("drive", -13.0, -6.0),
+                ("sub", -3.0, 2.0),
+                ("sweep", 0.45, 0.90),
+            ],
+        ),
+        (
+            "blown industrial wall",
+            &[
+                ("bright", 0.15, 0.55),
+                ("drive", 10.0, 17.0),
+                ("sub", -18.0, -9.0),
+                ("sweep", 1.10, 2.00),
+            ],
+        ),
+        (
+            "dark rubber bounce",
+            &[
+                ("bright", -0.45, -0.05),
+                ("drive", -3.0, 3.0),
+                ("sub", 0.0, 4.5),
+                ("sweep", 0.35, 0.75),
+            ],
+        ),
+    ]),
+    Draw::Word("ring", 0.45, 2.0),
+    Draw::Word("tight", 0.0, 0.85),
+];
+
 /// What is drawn of a row here that is hired ([`super::sounds`]).
-pub const SOUNDS: super::sounds::Sounds = &[];
+pub const SOUNDS: super::sounds::Sounds = &[
+    ("gabber kick", GABBER_DRAWS),
+    ("hard kick", GABBER_DRAWS),
+    ("boom kick", GABBER_DRAWS),
+    ("punch kick", GABBER_DRAWS),
+    ("distorted punch kick", GABBER_DRAWS),
+    ("speedcore kick", GABBER_DRAWS),
+    ("terror kick", GABBER_DRAWS),
+];
 
 crate::song::kind!(Gabber {
     hit: Boom,
     ports: {
         PITCH: Semitones = Held(-24.0, 24.0, 0.0) [Pitch],
         GAIN: Db = Held(-60.0, 12.0, 0.0) [Gain],
-        TIMBRE: Ratio = Held(-1.0, 1.0, 0.0) [Timbre],
-        DRIVE: Db = Block(-24.0, 24.0, 0.0) [Drive],
-        SWEEP: Ratio = Block(0.25, 4.0, 1.0) [Attack],
-        DECAY: Ratio = Block(0.25, 4.0, 1.0) [Decay],
-        SUB: Db = Block(-60.0, 12.0, 0.0) [Gain],
-        CUT: Ratio = Block(0.0, 1.0, 0.0) [Decay],
+        TIMBRE: Ratio = Held(-1.0, 1.0, 0.0) [Timbre] as "bright",
+        DRIVE: Db = Block(-24.0, 24.0, 0.0) [Drive] as "drive",
+        SWEEP: Ratio = Block(0.25, 4.0, 1.0) [Attack] as "sweep": "how long the kick's opening pitch drop lasts, times its own",
+        DECAY: Ratio = Block(0.25, 4.0, 1.0) [Decay] as "ring",
+        SUB: Db = Block(-60.0, 12.0, 0.0) [Gain] as "sub": "how loud the clean sub under the kick sits (dB)",
+        CUT: Ratio = Block(0.0, 1.0, 0.0) [Decay] as "tight": "how sharply the kick stops at its note's end: 0 rings on, 1 cuts clean",
     },
     shape: |_| Shape {
         audio_out: 2,

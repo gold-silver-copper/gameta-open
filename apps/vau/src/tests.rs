@@ -1249,14 +1249,6 @@ fn silent_players_read_zero_while_active_players_move_across_every_genre() {
                 continue;
             }
             match part {
-                Part::Kit(kit) => {
-                    for n in &kit.notes {
-                        let at = n.at.to_f64() / meter;
-                        if at < before_bar {
-                            bump((n.at.to_f64() + n.len.to_f64()) / meter);
-                        }
-                    }
-                }
                 Part::Guitars(g) => {
                     for n in &g.notes {
                         let at = n.at.to_f64() / meter;
@@ -1322,7 +1314,7 @@ fn silent_players_read_zero_while_active_players_move_across_every_genre() {
         let tap = |s: &mut synth::song::SongBuilder, sound: synth::song::Pair, k: usize| {
             crate::meter::tap(&slots, s, sound, k)
         };
-        let (song, _) = compose::pattern::lower::lower_seen(
+        let song = compose::pattern::lower::lower_with(
             &piece.score,
             Some(&tap as compose::pattern::lower::PartTap<'_>),
             &mut compose::pattern::lower::Tapes::default(),
@@ -2275,7 +2267,7 @@ fn scroll_stays_put_at_song_tail_when_nothing_is_lit() {
 }
 
 /// Wave 2: when no cut sounds, `View::large` writes the sounding chord huge
-/// behind the code, swelling smoothly over >= 0.5 s (never > 0.14 alpha),
+/// behind the code, swelling smoothly over >= 0.5 s (never > 0.07 alpha),
 /// larger in drops and smaller/higher in calm sections, knocked by riff
 /// strokes, bent letter-by-letter by 808 slides, leaned by held notes, and
 /// chased by multiple voice copies in fugues.
@@ -2327,7 +2319,7 @@ fn large_chord_backdrop_swells_moves_and_scales_with_music() {
         (min_x, max_x, min_y, max_y, max_a)
     };
 
-    // 1. Slow swell >= 0.5 s, faint <= 0.14 alpha, larger in drop than calm, calm higher.
+    // 1. Slow swell >= 0.5 s, faint <= 0.07 alpha, larger in drop than calm, calm higher.
     let base_page = Arc::new(Page {
         bpm: 120.0, // 1 bar = 2.0 s
         meter: 1.0,
@@ -2361,9 +2353,9 @@ fn large_chord_backdrop_swells_moves_and_scales_with_music() {
     });
     // Right at chord onset (0.05 s in): very faint (slow swell).
     let early = bounds_and_alpha(&paint_at(&base_page, 0.025));
-    // Well after 0.65 s swell in calm section: fuller, still faint (<= 0.14).
+    // Well after 0.65 s swell in calm section: fuller, still faint (<= 0.07).
     let calm = bounds_and_alpha(&paint_at(&base_page, 2.0));
-    // Well into Hard drop: larger height and lower center than calm, still <= 0.14.
+    // Well into Hard drop: larger height and lower center than calm, still <= 0.07.
     let drop = bounds_and_alpha(&paint_at(&base_page, 10.0));
     assert!(
         early.4 < calm.4 * 0.5,
@@ -2372,12 +2364,12 @@ fn large_chord_backdrop_swells_moves_and_scales_with_music() {
         calm.4
     );
     assert!(
-        calm.4 >= 0.07 && calm.4 <= 0.14,
+        calm.4 >= 0.035 && calm.4 <= 0.07,
         "calm alpha out of faint range: {}",
         calm.4
     );
     assert!(
-        drop.4 >= 0.10 && drop.4 <= 0.14,
+        drop.4 >= 0.05 && drop.4 <= 0.07,
         "drop alpha out of faint range: {}",
         drop.4
     );
@@ -2579,11 +2571,7 @@ fn large_chord_backdrop_swells_moves_and_scales_with_music() {
         v.listen(0.0);
         drawn(&mut v, [cols, rows]);
         let room = f32::from(v.body.height - v.pinned_height()) * 22.0;
-        let least = if page.phrases.is_empty() {
-            120.0
-        } else {
-            0.2 * room
-        };
+        let least = 0.2 * room;
         let span = tall(&page);
         println!("{genre} {seed}: a chord {span:.0} px tall in a scene of {room:.0}");
         assert!(

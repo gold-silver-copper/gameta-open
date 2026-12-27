@@ -20,6 +20,7 @@ mod heard;
 mod laws;
 mod physics;
 mod record;
+mod sounds;
 
 /// Counts allocations inside `assert_no_alloc` scopes (the laws' check that
 /// nothing allocates where the engine steps); elsewhere it passes straight
@@ -861,8 +862,13 @@ fn a_full_kit_pool_stops_the_oldest_roll() {
 
 // ---- The guitar ----------------------------------------------------------
 
+/// Thall's strings with no amp after them, which would squash what is asked
+/// of one note among others.
 fn guitar() -> Guitar {
-    Guitar::with(guitar::THALL.patch)
+    Guitar::with(dsp::GuitarPatch {
+        voicing: None,
+        ..guitar::THALL.patch
+    })
 }
 
 /// A chug riff with rests, a chord, a legato slide and a bend.
@@ -1027,75 +1033,6 @@ fn fundamentals<const N: usize>(x: &[f32], from: usize, to: usize, hz: [f32; N])
 /// The guitar's ports at their defaults (the node's bound, a note's as its
 /// own curve) are the guitar with none, bit for bit; at their extremes it
 /// stays finite and bounded.
-/// A guitar of one take is the same on both sides, to the bit, and one amp
-/// plays it as two would, to the bit; a doubled one's sides differ, and it has
-/// an amp a side.
-#[test]
-fn one_take_is_one_signal_and_needs_one_amp() {
-    use crate::instruments::node::guitar;
-    let score = |s: &mut SongBuilder, g| {
-        s.note(g, note(1, 0, 9_000, Pick::at(40.0)));
-        s.note(
-            g,
-            note(2, 9_000, 3_000, Pick::at(40.0).touch(dsp::Touch::Muted)),
-        );
-        s.note(
-            g,
-            note(3, 13_000, 9_000, Pick::at(52.0).touch(dsp::Touch::Tremolo)),
-        );
-        s.note(
-            g,
-            note(4, 23_000, 12_000, Pick::at(47.0)).curve(Guitar::PALM, Curve::constant(0.3)),
-        );
-    };
-    let sides = |x: &[f32], side: usize| -> Vec<u32> {
-        x.iter()
-            .skip(side)
-            .step_by(2)
-            .map(|v| v.to_bits())
-            .collect()
-    };
-    for p in guitar::PRESETS.iter().chain(guitar::PLAYED) {
-        let g = Guitar::with(p.patch);
-        let dry = play(&solo(g, score), RATE as usize);
-        let one = sides(&dry, 0) == sides(&dry, 1);
-        assert_eq!(one, g.takes() == 1, "{}: its sides going in", p.name);
-        let Some(v) = p.patch.voicing else { continue };
-        let mut s = SongBuilder::new(map());
-        let (node, sound) = guitar::rigged(&mut s, g);
-        s.output_pair(sound, [0, 1]);
-        score(&mut s, node);
-        let heard = play(&s.build().unwrap(), RATE as usize);
-        // (By hand: each side of what went in through an amp of its own.)
-        let mut two = [
-            dsp::guitar::rig(RATE as f32, v),
-            dsp::guitar::rig(RATE as f32, v),
-        ];
-        let hand: Vec<f32> = (dry.iter().enumerate())
-            .map(|(i, x)| dsp::Part::run(&mut two[i % 2], *x))
-            .collect();
-        assert!(peak(&heard) > 0.01, "{} is heard", p.name);
-        // (The song's comes late by what the engine says the amp is late.)
-        let late = heard.iter().position(|v| *v != 0.0).unwrap() / 2;
-        let due = hand.iter().position(|v| *v != 0.0).unwrap() / 2;
-        let shift = 2 * late.abs_diff(due);
-        let (a, b) = if late >= due {
-            (&heard[shift..], &hand[..])
-        } else {
-            (&heard[..], &hand[shift..])
-        };
-        let n = a.len().min(b.len());
-        assert!(
-            a[..n]
-                .iter()
-                .zip(&b[..n])
-                .all(|(a, b)| a.to_bits() == b.to_bits()),
-            "{}: not the sound of an amp a side",
-            p.name
-        );
-    }
-}
-
 #[test]
 fn the_guitars_ports_are_neutral_at_rest_and_bounded() {
     laws::reads_as_declared(&guitar(), &[Pick::at(40.0)], "guitar", &|_| true);
@@ -1618,7 +1555,7 @@ fn band(m: Made) -> Song {
     let desk = Desk::new(&mut s, Space::default());
     let k = s.add(kit());
     let w = s.add(wobble());
-    let (g, sound) = guitar::rigged(&mut s, guitar());
+    let g = s.add(Guitar::with(guitar::THALL.patch));
     let (p, e) = pad::ensembled(&mut s, pad());
     let sent = |db: f32| m.sends.then_some(db);
     let level = |t: Track| Track {
@@ -1648,7 +1585,7 @@ fn band(m: Made) -> Song {
         echo: sent(-16.0),
         ..Track::PLAIN
     };
-    desk.track(&mut s, sound, level(gtr));
+    desk.track(&mut s, g.pair(), level(gtr));
     let pads = Track {
         level: -6.0,
         room: sent(-8.0),
@@ -1916,8 +1853,9 @@ fn a_note_at_the_same_pitch_is_a_note_of_its_own() {
 /// is its own.)
 #[test]
 fn a_downstroke_strums_low_to_high_whatever_the_order_written() {
+    // (No amp: it would mix the strings' bands.)
     let mut slow = guitar::GUITAR;
-    slow.patch.strum = 0.02;
+    (slow.patch.strum, slow.patch.voicing) = (0.02, None);
     // (The lowest an octave under every other: its band is its own too.)
     let middle = [
         42.0, 43.0, 44.0, 45.0, 46.0, 47.0, 49.0, 51.0, 52.0, 54.0, 55.0, 57.0, 58.0, 59.0, 61.0,
@@ -1999,7 +1937,8 @@ fn a_guitar_notes_pitch_is_its_own() {
 
 /// B4. A guitar node plays its preset's patch as the preset row writes it:
 /// one note through the node is the same, bit for bit, as dsp's guitar for a
-/// node made with that patch and played directly.
+/// node made with that patch and played directly, each take through an amp of
+/// its own: one take is the same on both sides, a doubled one is not.
 #[test]
 fn a_guitar_node_plays_its_presets_patch_as_written() {
     // Strung as it comes (its lowest string 28 Hz) and strung down to a
@@ -2018,19 +1957,26 @@ fn a_guitar_node_plays_its_presets_patch_as_written() {
         ] {
             let node = hear(recipe, Pick::at(40.0));
             let mut direct = dsp::Guitar::for_node(RATE as f32, preset.patch, lowest, 0x5EED, 4);
+            let mut amps = preset.patch.voicing.map(|v| [(); 2].map(|_| dsp::guitar::rig(RATE as f32, v)));
             direct.start(1, Touch::Picked, (dsp::hz(40.0), 1.0), 9_000, false, 0);
             let mut out = Vec::new();
             for i in 0..RATE as usize / 2 {
                 if i == 9_000 {
                     direct.release(1);
                 }
-                out.extend(direct.run_takes());
+                let dry = direct.run_takes();
+                out.extend(match &mut amps {
+                    Some([a, b]) => [dsp::Part::run(a, dry[0]), dsp::Part::run(b, dry[1])],
+                    None => dry,
+                });
             }
             assert_same(
                 &node,
                 &out,
                 &format!("{} strung from {lowest} Hz", preset.name),
             );
+            let one = node.chunks(2).all(|f| f[0].to_bits() == f[1].to_bits());
+            assert_eq!(one, recipe.takes() == 1, "{}: its sides", preset.name);
         }
     }
     // The tuning is heard: a harmonic on MIDI 40 is touched two octaves under
@@ -2139,8 +2085,8 @@ fn a_guitar_node_plays_its_presets_patch_as_written() {
         for pitch in [28.0, 39.0, 50.0, 61.0, 72.0, 83.0] {
             let lufs = |velocity: f32| {
                 let mut s = SongBuilder::new(map());
-                let (g, sound) = guitar::rigged(&mut s, Guitar::with(preset.patch));
-                s.output_pair(sound, [0, 1]);
+                let g = s.add(Guitar::with(preset.patch));
+                s.output_pair(g.pair(), [0, 1]);
                 s.note(g, note(1, 0, 38_400, Pick::at(pitch)).velocity(velocity));
                 let song = s.build().unwrap();
                 dsp::measure::loudness(&play(&song, RATE as usize), RATE as f32)

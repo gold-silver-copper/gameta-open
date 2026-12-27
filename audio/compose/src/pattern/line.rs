@@ -76,25 +76,6 @@ impl Line {
         }
     }
 
-    pub(crate) fn overlaps(&self, span: crate::pattern::time::Span) -> Result<bool, Refused> {
-        fn any<'a, T: 'a>(
-            notes: impl Iterator<Item = &'a Placed<T>>,
-            span: crate::pattern::time::Span,
-        ) -> Result<bool, Refused> {
-            for n in notes {
-                if n.at < span.to() && n.at.plus(n.len)? > span.from() {
-                    return Ok(true);
-                }
-            }
-            Ok(false)
-        }
-        match self {
-            Self::Notes(_, voices) => any(voices.iter().flatten(), span),
-            Self::Drums(notes) => any(notes.iter(), span),
-            Self::Sweeps(notes) => any(notes.iter(), span),
-        }
-    }
-
     pub fn role(&self) -> Role {
         match self {
             Self::Notes(role, _) => *role,
@@ -102,4 +83,28 @@ impl Line {
             Self::Sweeps(_) => Role::Colour,
         }
     }
+}
+
+#[test]
+fn held_voices_stay_put_and_released_voices_take_the_next_chord_from_below() {
+    use crate::pattern::time::Q;
+    let note = |at, length, pitch| Placed {
+        at: Q::bars(at),
+        len: Q::bars(length),
+        v: Note {
+            pitch,
+            vel: Vel::pct::<90>(),
+            intent: Intent::default(),
+        },
+    };
+    let (held, high) = (note(0, 2, 48.0), note(0, 1, 55.0));
+    let (low, back) = (note(1, 1, 40.0), note(2, 1, 36.0));
+    let source = vec![high.clone(), back.clone(), held.clone(), low.clone()];
+    assert_eq!(
+        Line::pitched(Role::Chords, source),
+        Ok(Line::Notes(
+            Role::Chords,
+            vec![vec![held, back], vec![high, low]]
+        ))
+    );
 }

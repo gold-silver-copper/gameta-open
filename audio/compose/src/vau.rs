@@ -36,6 +36,7 @@ pub mod turned;
 mod unfold;
 mod voices;
 mod walk;
+mod ways;
 
 /// The shelf the genres' pages find their books on.
 pub use books::shelf;

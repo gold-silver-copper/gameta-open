@@ -85,12 +85,12 @@ fn song() -> Result<Song, Refused> {
     desk.track(&mut s, kick.pair(), low);
 
     let takes =
-        [11, 29].map(|seed| guitar::rigged(&mut s, Guitar::with(guitar::THALL.patch).seed(seed)));
+        [11, 29].map(|seed| s.add(Guitar::with(guitar::THALL.patch).seed(seed)));
     let bus = s.add(Utility::new());
-    for ((_, sound), side) in takes.into_iter().zip([-1.0, 1.0]) {
+    for (g, side) in takes.into_iter().zip([-1.0, 1.0]) {
         let place = s.add(Utility::new());
         s.bind(place, Utility::BALANCE, Curve::constant(side));
-        let placed = s.chain(sound, place);
+        let placed = s.chain(g.pair(), place);
         s.wire(placed, bus.pair());
     }
     let grit = DriveBus {
@@ -118,7 +118,7 @@ fn song() -> Result<Song, Refused> {
         }
         let last = (bar - TAKE) % 2 == 1;
         for (at, pitch) in RIFF.iter().copied().filter(|(at, _)| !last || *at < 12) {
-            for (g, _) in takes {
+            for g in takes {
                 s.note(
                     g,
                     Note::new(pos(bar, at), short, Pick::at(pitch)).velocity(0.92),
@@ -127,7 +127,7 @@ fn song() -> Result<Song, Refused> {
         }
         if last {
             for pitch in OPEN {
-                for (g, _) in takes {
+                for g in takes {
                     let n = Note::new(pos(bar, 12), sixteenths(4), Pick::at(pitch));
                     s.note(g, n.velocity(1.0));
                 }
