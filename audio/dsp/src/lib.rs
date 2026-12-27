@@ -158,3 +158,8 @@ static ALLOC: assert_no_alloc::AllocDisabler = assert_no_alloc::AllocDisabler;
 
 #[cfg(test)]
 mod tests;
+
+/// Bench only.
+pub mod stroke_knobs {
+    pub static KNOBS: [std::sync::atomic::AtomicU32; 6] = [const { std::sync::atomic::AtomicU32::new(0x3f80_0000) }; 6];
+}
