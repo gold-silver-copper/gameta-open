@@ -1475,6 +1475,42 @@ fn genres_b_trap_marks_and_laws() {
     println!("{}", trap_marks());
 }
 
+/// How many strokes a beat each bar of a build has, while somebody strikes: a stop
+/// before the drop is no bar with less in it.
+fn strokes_a_beat(strokes: &[f64]) -> [f64; 4] {
+    std::array::from_fn(|i| {
+        let bar = i as f64;
+        let there = strokes.iter().filter(|x| (bar..bar + 1.0).contains(*x));
+        let last = there.clone().copied().fold(bar, f64::max);
+        let beats = match i {
+            3 => ((last - bar) * 4.0 + 1e-6).floor() + 1.0,
+            _ => 4.0,
+        };
+        there.count() as f64 / beats
+    })
+}
+
+fn grows(c: [f64; 4]) -> bool {
+    c.windows(2).all(|w| w[0] < w[1])
+}
+
+#[test]
+fn a_build_that_stops_short_grows_and_one_that_thins_out_does_not() {
+    let bars = |each: [usize; 4], over: f64| -> Vec<f64> {
+        (each.iter().enumerate())
+            .flat_map(|(i, n)| {
+                let long = if i == 3 { over } else { 1.0 };
+                (0..*n).map(move |k| i as f64 + long * k as f64 / *n as f64)
+            })
+            .collect()
+    };
+    assert!(grows(strokes_a_beat(&bars([8, 12, 18, 24], 1.0))));
+    assert!(grows(strokes_a_beat(&bars([8, 12, 18, 17], 0.75))));
+    assert!(!grows(strokes_a_beat(&bars([8, 12, 18, 17], 1.0))));
+    assert!(!grows(strokes_a_beat(&bars([8, 12, 18, 12], 0.75))));
+    assert!(!grows(strokes_a_beat(&bars([8, 12, 12, 24], 1.0))));
+}
+
 /// Every looped/tagged trap phrase is 1, 2, 4 or 8 bars exact (never 9 or a beat short),
 /// every 8-bar drop cycle puts its clap fill in bar 8 with kick and hats,
 /// every 4-bar build grows bar by bar in clap+hats strokes, and closes are 8 or 16 bars.
@@ -1602,14 +1638,14 @@ fn genres_b_trap_phrases_and_builds() {
                 if role == "rise" {
                     builds += 1;
                     assert_eq!(len, Q::bars(4), "trap/{style} {n} build len {len:?}");
-                    let c: [usize; 4] = std::array::from_fn(|i| {
-                        let b = at.plus(Q::bars(i as i64)).unwrap();
-                        count_hits("clap", b) + count_hits("hats", b)
-                    });
-                    assert!(
-                        c[0] < c[1] && c[1] < c[2] && c[2] < c[3],
-                        "trap/{style} {n} build strokes did not grow: {c:?}"
-                    );
+                    let strokes: Vec<f64> = (s.music.events.iter())
+                        .filter(|e| matches!(e.part.as_deref(), Some("clap" | "hats")))
+                        .filter(|e| matches!(e.what, What::Hit { .. }))
+                        .map(|e| e.at.to_f64() - at.to_f64())
+                        .filter(|x| (0.0..4.0).contains(x))
+                        .collect();
+                    let c = strokes_a_beat(&strokes);
+                    assert!(grows(c), "trap/{style} {n} build did not grow: {c:?}");
                 }
                 // 4. Closes are 8 or 16 bars (never 12).
                 if role == "close" {
