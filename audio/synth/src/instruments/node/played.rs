@@ -17,14 +17,16 @@
 //! **Ownership:** the shape's: a voice a note from the song's pool, or the
 //! one voice of a mono instrument (a new note takes it over, the rule).
 //!
-//! **Ports:** per note `PITCH` (semitones), `GAIN` (dB), `TIMBRE` (a tilt).
+//! **Ports:** per note `PITCH` (semitones), `GAIN` (dB), `TIMBRE` (a tilt);
+//! the theremin's hands and tone and the talkbox's mouth and source, for the node
+//! ([`Hands::turns`] says which has which).
 //!
 //! **Outputs:** one stereo pair.
 
 use super::voices::{Family, Player, Room, Tilt, Tone, Voices};
-use crate::instruments::played::{Air, Body, Engine, Played, Sounder};
-use dsp::Restore as _;
+use crate::instruments::played::{Air, Body, Engine, Played, Sounder, Turned};
 use crate::song::{Class, Db, Ratio, Semitones, Shape};
+use dsp::Restore as _;
 
 /// The rows of [`Hands`]: every instrument made in [`crate::instruments::played`].
 pub const HANDS: [Played; 12] = [
@@ -76,7 +78,25 @@ crate::song::kind!(Hands {
     ports: {
         PITCH: Semitones = Held(-24.0, 24.0, 0.0) [Pitch],
         GAIN: Db = Held(-60.0, 12.0, 0.0) [Gain],
-        TIMBRE: Ratio = Held(-1.0, 1.0, 0.0) [Timbre],
+        TIMBRE: Ratio = Held(-1.0, 1.0, 0.0) [Timbre] as "bright",
+        VIBRATO: Ratio = Block(0.0, 4.0, 1.0) [Vibrato] as "vibrato",
+        VIBRATO_SPEED: Ratio = Block(0.25, 3.0, 1.0) [Vibrato] as "vibrato-speed",
+        HAND: Ratio = Block(0.1, 8.0, 1.0) [Pitch]
+            as "hand": "how slow the hand is on its way to the next note, times its own",
+        REEDY: Ratio = Block(0.0, 8.0, 1.0) [Timbre]
+            as "reedy": "how much it has over its one pure tone, times its own: 0 nothing",
+        TREMOLO: Ratio = Block(0.0, 1.0, 0.0) [Timbre] as "tremolo",
+        SIZE: Ratio = Block(-1.0, 1.0, 0.0) [Timbre]
+            as "mouth-size": "how big the mouth is that says it: -1 large and dark, 0 its own, 1 small",
+        QUICK: Ratio = Block(0.1, 6.0, 1.0) [Timbre]
+            as "mouth-speed": "how quick the mouth opens and shuts, times its own",
+        BITE: Ratio = Block(-1.0, 1.0, 0.0) [Timbre] as "bite",
+        SAYS: Ratio = Block(0.0, 5.0, 0.0) [Timbre]
+            as "says": "what it says: 0 one after another, 1 ah, 2 eh, 3 oh, 4 ee, 5 ae",
+        CORE: Ratio = Block(0.0, 3.0, 0.0) [Timbre]
+            as "core": "what it is made of: 0 its own, 1 saws, 2 hollow squares, 3 sines",
+        ONSET: Ratio = Block(-1.0, 1.0, 0.0) [Attack] as "attack",
+        RELEASE: Ratio = Block(0.25, 8.0, 1.0) [Decay] as "release",
     },
     shape: |_| Shape {
         audio_out: 2,
@@ -100,6 +120,18 @@ impl Family for Hands {
 
     fn mono(&self) -> bool {
         self.played.mono()
+    }
+
+    /// (The theremin and the talkbox are turned by more than their top.)
+    fn turns(&self, word: &str) -> bool {
+        match word {
+            "" | "bright" => true,
+            "attack" | "release" => matches!(self.played, Played::Theremin | Played::Talkbox),
+            "vibrato" | "vibrato-speed" | "hand" | "reedy" | "tremolo" => {
+                self.played == Played::Theremin
+            }
+            _ => self.played == Played::Talkbox,
+        }
     }
 
     /// A struck instrument's string (bar, note area) is its pitch.
@@ -220,6 +252,43 @@ impl Player for HandsPlayer {
             self.air.bend = 2f32.powf(p / 12.0);
         }
         self.tilt.set(timbre);
+    }
+
+    fn set(&mut self, settings: &[f32]) {
+        let own = [1.0, 1.0, 1.0, 1.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0];
+        let mut said = own;
+        for (s, x) in said.iter_mut().zip(settings) {
+            *s = if x.is_finite() { *x } else { *s };
+        }
+        let [
+            vibrato,
+            vibrato_speed,
+            hand,
+            reedy,
+            tremolo,
+            size,
+            quick,
+            bite,
+            says,
+            core,
+            onset,
+            release,
+        ] = said;
+        self.air.turned = Turned {
+            vibrato,
+            vibrato_speed,
+            hand,
+            reedy,
+            tremolo,
+            mouth: (0.5 * size).exp2(),
+            sharp: (1.2 * bite).exp2(),
+            quick,
+            says: says.round() as usize,
+            core: core.round() as u8,
+            // (Softly: eight times as slow. Hard: an eighth.)
+            attack: (-3.0 * onset).exp2(),
+            release,
+        };
     }
 
     fn run(&mut self) -> [f32; 2] {

@@ -133,7 +133,12 @@ crate::song::kind!(Chip {
     ports: {
         PITCH: Semitones = Held(-24.0, 24.0, 0.0) [Pitch],
         GAIN: Db = Held(-60.0, 12.0, 0.0) [Gain],
-        TIMBRE: Ratio = Held(-1.0, 1.0, 0.0) [Timbre],
+        TIMBRE: Ratio = Held(-1.0, 1.0, 0.0) [Timbre] as "bright",
+        TOP: Ratio = Block(0.05, 1.0, 1.0) [Timbre]
+            as "cloth": "how much of its top gets through what hangs before it: 1 all, 0.05 hardly any",
+        DRIVE: Db = Block(0.0, 30.0, 0.0) [Drive] as "drive",
+        DROP: Semitones = Block(0.0, 36.0, 0.0) [Pitch]
+            as "drop": "how many half steps higher it is struck, to fall onto its note, besides its own",
     },
     shape: |_| Shape {
         audio_out: 2,
@@ -166,7 +171,17 @@ impl Family for Chip {
             voice,
             tilt: Tilt::new(rate, 1_500.0),
             pitch: 0.0,
+            rate: dsp::rate(rate),
+            turned: [1.0, 0.0, 0.0],
+            cloth: dsp::Svf::new(rate, 1_000.0, 0.707),
+            hz: 100.0,
+            fallen: 0.0,
         }
+    }
+
+    /// (The triangle channel is a bass, and played as one.)
+    fn turns(&self, word: &str) -> bool {
+        matches!(word, "" | "bright") || self.preset.channel == Channel::Triangle
     }
 
     fn hits(&self, pitch: f32) -> Vec<(&'static str, Bleep)> {
@@ -212,11 +227,23 @@ enum Console {
     Triangle(ChipBass),
 }
 
+/// How loud the triangle channel is at its loudest, and the seconds a drop takes
+/// to fall to a third.
+const CHIP: f32 = 0.19;
+const DROPS: f32 = 0.03;
+
 /// One console channel, as a player.
 pub struct ChipPlayer {
     voice: Console,
     tilt: Tilt,
     pitch: f32,
+    rate: f32,
+    /// `TOP`, `DRIVE`, `DROP`; the cloth, the note's pitch (Hz), and how much of
+    /// its drop is left (1 .. 0).
+    turned: [f32; 3],
+    cloth: dsp::Svf,
+    hz: f32,
+    fallen: f32,
 }
 
 impl Player for ChipPlayer {
@@ -224,6 +251,7 @@ impl Player for ChipPlayer {
 
     fn start(&mut self, hit: &Bleep, vel: f32, _span: u64, _elapsed: u64) {
         self.pitch = 0.0;
+        (self.hz, self.fallen) = (dsp::hz(hit.pitch), 1.0);
         let (n, _) = hit.stroke.number();
         match &mut self.voice {
             Console::Pulse(p) => p.strike(hit.pitch, n, vel, HELD, Some(NOTE)),
@@ -253,12 +281,38 @@ impl Player for ChipPlayer {
         self.tilt.set(timbre);
     }
 
-    fn set(&mut self, _settings: &[f32]) {}
+    fn set(&mut self, settings: &[f32]) {
+        for (t, x) in self.turned.iter_mut().zip(settings) {
+            *t = if x.is_finite() { *x } else { *t };
+        }
+    }
 
     fn run(&mut self) -> [f32; 2] {
         let y = match &mut self.voice {
             Console::Pulse(p) => p.run(),
-            Console::Triangle(t) => t.run(),
+            Console::Triangle(t) => {
+                let [through, drive, drop] = self.turned;
+                if drop > 0.0 && self.fallen > 1e-3 {
+                    t.bend(NOTE, self.pitch + drop * self.fallen, 1);
+                    self.fallen *= (-1.0 / (DROPS * self.rate)).exp();
+                    if self.fallen <= 1e-3 {
+                        t.bend(NOTE, self.pitch, 1);
+                    }
+                }
+                let mut y = t.run();
+                if drive > 0.0 {
+                    // (As loud driven as not: it is squarer, not nearer.)
+                    let into = super::gain(drive) / CHIP;
+                    let out = 0.8 * CHIP + 0.2 * CHIP * (-drive / 6.0).exp();
+                    y = (y * into).tanh() * out;
+                }
+                if through < 1.0 {
+                    let hz = (self.hz * 40.0 * through).clamp(60.0, 0.4 * self.rate);
+                    self.cloth.set(&[hz, 0.707]);
+                    y = self.cloth.outputs(y).low;
+                }
+                y
+            }
         };
         self.tilt.run([y, y])
     }
@@ -279,6 +333,8 @@ impl Player for ChipPlayer {
         }
         self.tilt = made.tilt;
         self.pitch = made.pitch;
+        (self.turned, self.cloth) = (made.turned, made.cloth);
+        (self.hz, self.fallen) = (made.hz, made.fallen);
     }
 }
 

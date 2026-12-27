@@ -230,9 +230,57 @@ pub(crate) struct Air {
     pub(crate) white: White,
     pub(crate) rate: f32,
     pub(crate) bend: f32,
+    pub(crate) turned: Turned,
 }
 
-dsp::restore_fields!(Air { white, rate, bend });
+/// What the theremin and the talkbox are turned to: each a factor of their own
+/// (1: as they are), but for what the mouth says and the source is made of.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct Turned {
+    pub(crate) vibrato: f32,
+    pub(crate) vibrato_speed: f32,
+    /// How slow the hand is to the next note.
+    pub(crate) hand: f32,
+    /// What there is over the one pure tone.
+    pub(crate) reedy: f32,
+    /// How deep the loudness swings (0 .. 1: none to all).
+    pub(crate) tremolo: f32,
+    /// How high the mouth's formants lie, how sharp they are and how quick it is.
+    pub(crate) mouth: f32,
+    pub(crate) sharp: f32,
+    pub(crate) quick: f32,
+    /// The vowel it says (0: one after another), and its source (0: its own, 1
+    /// saws, 2 squares, 3 sines).
+    pub(crate) says: usize,
+    pub(crate) core: u8,
+    pub(crate) attack: f32,
+    pub(crate) release: f32,
+}
+
+impl Turned {
+    pub(crate) const OWN: Turned = Turned {
+        vibrato: 1.0,
+        vibrato_speed: 1.0,
+        hand: 1.0,
+        reedy: 1.0,
+        tremolo: 0.0,
+        mouth: 1.0,
+        sharp: 1.0,
+        quick: 1.0,
+        says: 0,
+        core: 0,
+        attack: 1.0,
+        release: 1.0,
+    };
+}
+
+dsp::restore_copy!(Turned);
+dsp::restore_fields!(Air {
+    white,
+    rate,
+    bend,
+    turned
+});
 
 impl Air {
     pub(crate) fn new(rate: f32, seed: u32) -> Air {
@@ -240,6 +288,7 @@ impl Air {
             white: White::new(seed),
             rate: dsp::rate(rate),
             bend: 1.0,
+            turned: Turned::OWN,
         }
     }
 
@@ -1296,7 +1345,7 @@ impl Engine for Aether {
     fn start(&mut self, hz: f32, loud: f32, air: &mut Air) {
         if self.last > 0.0 {
             self.pitch.at(self.last);
-            self.pitch.go(hz, 0.08, air);
+            self.pitch.go(hz, 0.08 * air.turned.hand, air);
         } else {
             self.pitch.at(hz);
         }
@@ -1307,7 +1356,7 @@ impl Engine for Aether {
     }
 
     fn glide(&mut self, hz: f32, loud: f32, air: &mut Air) {
-        self.pitch.go(hz, 0.12, air);
+        self.pitch.go(hz, 0.12 * air.turned.hand, air);
         self.last = hz;
         self.level = loud.min(1.2);
         self.gate = true;
@@ -1320,20 +1369,25 @@ impl Engine for Aether {
     fn run(&mut self, air: &mut Air) -> f32 {
         self.age = self.age.saturating_add(1);
         // (The volume hand: slow in, slow away.)
+        let by = air.turned;
         self.env = if self.gate {
-            self.env + (self.level - self.env) * air.per(0.08) * 3.0
+            self.env + (self.level - self.env) * (air.per(0.08 * by.attack) * 3.0).min(1.0)
         } else {
-            self.env * air.fall(0.45)
+            self.env * air.fall(0.45 * by.release)
         };
         let deep = (self.age as f32 / air.rate / 0.25).min(1.0);
-        turn(&mut self.vib, 5.8 / air.rate);
-        let bend = (deep * 0.32 * sine(self.vib) / 12.0).exp2();
+        turn(&mut self.vib, 5.8 * by.vibrato_speed / air.rate);
+        let sway = sine(self.vib);
+        let bend = (deep * 0.32 * by.vibrato * sway / 12.0).exp2();
         turn(
             &mut self.phase,
             (self.pitch.hz() * bend * air.bend / air.rate).min(0.45),
         );
         let s = sine(self.phase);
-        (s + 0.15 * s * s - 0.075 + 0.05 * sine(3.0 * self.phase)) * self.env
+        let over = by.reedy * (0.15 * s * s - 0.075 + 0.05 * sine(3.0 * self.phase));
+        let swell = 1.0 - by.tremolo * (0.5 - 0.5 * sway);
+        // (Fuller, not louder.)
+        (s + over) / (1.0 + 0.1 * (by.reedy - 1.0).max(0.0)) * swell * self.env
     }
 
     fn sounding(&self) -> bool {
@@ -1418,30 +1472,40 @@ impl Engine for Mouth {
 
     fn run(&mut self, air: &mut Air) -> f32 {
         if self.gate {
-            self.env += (self.level - self.env) * air.per(0.01) * 3.0;
-            self.open += (1.0 - self.open) * air.per(0.07) * 3.0;
+            let by = air.turned;
+            self.env += (self.level - self.env) * (air.per(0.01 * by.attack) * 3.0).min(1.0);
+            self.open += (1.0 - self.open) * (air.per(0.07 / by.quick) * 3.0).min(1.0);
         } else {
-            self.env *= air.fall(0.3);
-            self.open *= air.fall(0.25);
+            self.env *= air.fall(0.3 * air.turned.release);
+            self.open *= air.fall(0.25 / air.turned.quick);
         }
         if self.tick == 0 {
-            let to = VOWELS.get(self.vowel).copied().unwrap_or(SHUT);
+            let says = air.turned.says.checked_sub(1).unwrap_or(self.vowel);
+            let to = VOWELS.get(says).copied().unwrap_or(SHUT);
             for ((f, (shut, vowel)), q) in self
                 .formants
                 .iter_mut()
                 .zip(SHUT.iter().zip(to))
                 .zip(FORMANT_Q)
             {
-                f.set(&[shut + (vowel - shut) * self.open, q]);
+                let hz = (shut + (vowel - shut) * self.open) * air.turned.mouth;
+                f.set(&[hz, q * air.turned.sharp]);
             }
         }
         self.tick = (self.tick + 1) % 16;
         let dt = (self.pitch.hz() * air.bend / air.rate).min(0.45);
         turn(&mut self.phase, dt);
-        let source = 0.6 * saw(self.phase, dt) + 0.4 * pulse(self.phase, dt, 0.5);
+        let source = match air.turned.core {
+            1 => saw(self.phase, dt),
+            2 => 0.7 * pulse(self.phase, dt, 0.5),
+            // (A sine through a mouth: enough of one to be heard there.)
+            3 => 3.0 * sine(self.phase) + sine(2.0 * self.phase),
+            _ => 0.6 * saw(self.phase, dt) + 0.4 * pulse(self.phase, dt, 0.5),
+        };
         let gains = [1.0, 0.7, 0.35];
         let mut y = 0.0;
         for ((f, q), g) in self.formants.iter_mut().zip(FORMANT_Q).zip(gains) {
+            let q = q * air.turned.sharp;
             y += g * band(f, source, q) * q.sqrt();
         }
         y * self.env

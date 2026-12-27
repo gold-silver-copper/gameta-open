@@ -318,7 +318,12 @@ fn shaped(made: Sound, layout: Layout, v: &[f32]) -> Sound {
     };
     let (onset, release) = (at(after, 0.0), ratio(at(after + 1, 1.0), 0.1, LONGEST));
     // (Softly: sixteen times as slow. Hard: an eighth.)
-    let attack = if onset < 0.0 { -4.0 * onset } else { -3.0 * onset }.exp2();
+    let attack = if onset < 0.0 {
+        -4.0 * onset
+    } else {
+        -3.0 * onset
+    }
+    .exp2();
     let times = |e: crate::instruments::rack::Adsr| crate::instruments::rack::Adsr {
         a: e.a * attack,
         r: e.r * release,
