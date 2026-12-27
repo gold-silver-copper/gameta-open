@@ -77,16 +77,13 @@
 //! harmonica's, which swings through a slot and has no tube to speak
 //! of) is not a woodwind of this kind and is not here.
 
-use crate::blown::{Blower, Lungs, VIBRATO, rocked};
+use crate::blown::{self, Blower, Lungs, VIBRATO, rocked};
 use crate::noise::White;
 use crate::part::Part as _;
 use crate::ring::Ring;
 use crate::smooth::coef;
 use crate::tube::{self, Breath, C, lag, pole};
 
-/// Players (a mouth and a tube each) an instrument has: the notes it
-/// sounds at once.
-pub const PLAYERS: usize = tube::PLAYERS;
 use std::f32::consts::TAU;
 use std::ops::{Deref, DerefMut};
 
@@ -615,7 +612,7 @@ impl Wind {
         // (A tube an octave and a half under its lowest note: the
         // longest the second and third registers finger.)
         let lowest = crate::hz(low) / 3.0;
-        let players = (0..PLAYERS as u32)
+        let players = (0..blown::PLAYERS as u32)
             .map(|i| Player::new(rate, lowest, seed ^ (i * 7919 + 13)))
             .collect();
         let stub = match patch.bore {
@@ -799,17 +796,10 @@ impl Wind {
         // a moment ago. With nobody blowing it is a tongued note. A
         // chanter is one voice: every note of a bag's is taken by
         // whoever played last, sounding yet or not.)
-        let last = self.players.iter().max_by_key(|p| p.age);
+        let last = blown::last(&self.players);
         let blowing = breath == Breath::Slur && last.is_some_and(|p| p.mouth > BLOWING);
         let slurred = last.is_some_and(|p| p.age > 0) && (blowing || patch.bag);
-        let player = if slurred {
-            self.players.iter_mut().max_by_key(|p| p.age)
-        } else {
-            self.players
-                .iter_mut()
-                .min_by_key(|p| (!crate::same_note(p.note, hz), p.hold > 0, p.age))
-        };
-        let Some(p) = player else {
+        let Some(p) = blown::taker(&mut self.players, slurred, hz) else {
             return;
         };
         let (soft, hard) = patch.breath;
@@ -910,7 +900,7 @@ impl Wind {
 
     /// The breath of whoever started playing last.
     pub fn breath(&self) -> f32 {
-        let last = self.players.iter().max_by_key(|p| p.age);
+        let last = blown::last(&self.players);
         last.map_or(0.0, |p| p.mouth)
     }
 

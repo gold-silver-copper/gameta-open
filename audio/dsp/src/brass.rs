@@ -67,7 +67,7 @@
 //! (their second, sideways motion), the player's mouth and throat as
 //! tubes of their own, a mute's walls as anything but still.
 
-use crate::blown::{Blower, Lungs, VIBRATO, rocked};
+use crate::blown::{self, Blower, Lungs, VIBRATO, rocked};
 use crate::held;
 use crate::noise::White;
 use crate::part::Part as _;
@@ -75,9 +75,6 @@ use crate::ring::Ring;
 use crate::smooth::coef;
 use crate::tube::{self, Breath, C};
 
-/// Players (a mouth and a tube each) an instrument has: the notes it
-/// sounds at once.
-pub const PLAYERS: usize = tube::PLAYERS;
 use std::f32::consts::{PI, TAU};
 use std::ops::{Deref, DerefMut};
 use std::sync::{Arc, Mutex};
@@ -1486,7 +1483,7 @@ impl Brass {
         let lowest = crate::hz(low) * 0.5;
         let bell = Bell::new(rate, &patch, crate::hz(top) * 2.5);
         let taps = bell.now.first().map_or(1, Vec::len);
-        let players = (0..PLAYERS as u32)
+        let players = (0..blown::PLAYERS as u32)
             .map(|i| Player::new(rate, lowest, taps, seed ^ (i * 7919 + 13)))
             .collect();
         let dt = 1.0 / rate;
@@ -1666,7 +1663,7 @@ impl Brass {
     /// taken by the player sounding last; else the player already on
     /// that note plays it again, else one who is free, else whoever
     /// stopped first. A tongued note on lips still blowing (the same
-    /// note again, or a ninth note) begins with the tongue shut.
+    /// note again, or a third note) begins with the tongue shut.
     pub fn play(&mut self, breath: Breath, hz: f32, vel: f32, hold: u64) {
         self.play_from(breath, hz, vel, (hold, 0, 0));
     }
@@ -1697,7 +1694,7 @@ impl Brass {
         // (A slur is taken from a note still held, or let go no longer
         // ago than a breath is still in the tube.)
         let near = (0.08 * rate) as u64;
-        let last = self.players.iter().max_by_key(|p| p.age);
+        let last = blown::last(&self.players);
         let slurred = breath == Breath::Slur
             && last.is_some_and(|p| p.age > 0 && (p.hold > 0 || p.t < p.long.saturating_add(near)));
         // A slide goes on the resonance it is on as far as it is long.
@@ -1712,14 +1709,7 @@ impl Brass {
         // (By its lowest harmonics and by all of them, whichever is the less:
         // a mute that rings with a note takes little of it.)
         let comes = self.bell.nearer(hz).min(nearer(lets_out, tube.heard));
-        let player = if slurred {
-            self.players.iter_mut().max_by_key(|p| p.age)
-        } else {
-            self.players
-                .iter_mut()
-                .min_by_key(|p| (!crate::same_note(p.note, hz), p.hold > 0, p.age))
-        };
-        let Some(p) = player else {
+        let Some(p) = blown::taker(&mut self.players, slurred, hz) else {
             return;
         };
         let (soft, hard) = patch.breath;
@@ -1840,13 +1830,13 @@ impl Brass {
     /// it reached it this sample (Pa).
     #[cfg(test)]
     pub(crate) fn reaching(&self) -> f32 {
-        let last = self.players.iter().max_by_key(|p| p.age);
+        let last = blown::last(&self.players);
         last.map(|p| p.bell.back(0)).unwrap_or(0.0)
     }
 
     /// The pressure in the mouth of whoever started playing last (Pa).
     pub fn breath(&self) -> f32 {
-        let last = self.players.iter().max_by_key(|p| p.age);
+        let last = blown::last(&self.players);
         last.map_or(0.0, |p| p.mouth)
     }
 

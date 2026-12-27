@@ -383,9 +383,9 @@ fn a_slur_is_one_breath_and_a_tongued_note_a_new_one() {
 }
 
 #[test]
-fn eight_notes_sound_at_once_and_a_choke_stops_them() {
+fn two_notes_sound_at_once_and_a_choke_stops_them() {
     let mut b = Brass::new(R, BrassPatch::TROMBONE, 3);
-    let chord = [41.0, 46.0, 53.0, 58.0, 62.0, 65.0, 68.0, 72.0];
+    let chord = [46.0, 53.0];
     for n in chord {
         b.play(Breath::Long, hz(n), 0.6, (2.0 * R) as u64);
     }

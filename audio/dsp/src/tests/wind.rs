@@ -445,10 +445,8 @@ fn a_chanter_is_blown_from_its_bag() {
 }
 
 #[test]
-fn eight_notes_sound_at_once_and_a_choke_stops_them() {
-    // (No two of them an octave apart: a harmonic of the lower would
-    // lie on the upper.)
-    let chord = [60.0, 62.0, 64.0, 65.0, 67.0, 69.0, 70.0, 71.0];
+fn two_notes_sound_at_once_and_a_choke_stops_them() {
+    let chord = [62.0, 69.0];
     for patch in [CLARINET, FLUTE] {
         let mut wind = Wind::new(R, patch, 3);
         for n in chord {

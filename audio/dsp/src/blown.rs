@@ -10,7 +10,12 @@ use crate::noise::White;
 use crate::smooth::coef;
 use crate::tube::{Breath, Expression};
 use std::f32::consts::TAU;
+use std::ops::{Deref, DerefMut};
 
+/// Players an instrument has, each with a mouth and a tube of his own: one
+/// for the note, and one whose last note still rings out under it. (Of one
+/// alone the tube would change with the old note in it, which clicks.)
+pub(crate) const PLAYERS: usize = 2;
 /// How far vibrato asked for rocks a note either way (a lip's in semitones, a
 /// reed's as a share of the breath), and how many times a second.
 pub(crate) const VIBRATO: (f32, f32) = (0.12, 5.0);
@@ -220,5 +225,24 @@ impl Blower {
     /// Its note let go: it ends as a breath ends.
     pub fn let_go(&mut self) {
         self.hold = self.hold.min(1);
+    }
+}
+
+/// Who has played last.
+pub(crate) fn last<P: Deref<Target = Blower>>(players: &[P]) -> Option<&P> {
+    players.iter().max_by_key(|p| p.age)
+}
+
+/// Who plays a note of `hz`: `slurred`, who has played last; else who is on
+/// that note already, else who is free, else who stopped first.
+pub(crate) fn taker<P>(players: &mut [P], slurred: bool, hz: f32) -> Option<&mut P>
+where
+    P: DerefMut<Target = Blower>,
+{
+    match slurred {
+        true => players.iter_mut().max_by_key(|p| p.age),
+        false => players
+            .iter_mut()
+            .min_by_key(|p| (!crate::same_note(p.note, hz), p.hold > 0, p.age)),
     }
 }
