@@ -6,6 +6,7 @@
 ; its time; under it a crisp break that is cut a little more each time.
 (use "rewriting")
 (use "splicing")
+(use "seams")
 (use "tremolo")
 (op a-tempo () here (between 170 176))
 (op a-meter () here (pick 1 1 1 1 7/8))
@@ -82,6 +83,16 @@
 (op gaze-hot (hot) here
   (let warm (+ hot (/ (pick -3 -2 -1 1 2 3) 100)))
   (if (= (* 4 warm) (floor (* 4 warm))) (+ warm 1/100) warm))
+; ---- From one scene to the next ----
+; Nothing is broken off. A string rings on over the line, or the sky is there a
+; bar before its wave; the low end lets go first, and the line comes to where it
+; begins by a step.
+(op gaze-seams () here '(ways
+  (r any close (w (lands 8 drums bass)) (w (hinge 2 held sky)) (w (leaves-early 4 bass)) (w (stays-on 2 drums) (hinge 2 sky)))
+  (r still any (w (swells 4 drums bass)) (w (already 2 drums)) (w (closing-in 4 drums)) (w (swells 4 sky bass)) (w (already 4 bass)))
+  (r any still (w (lands 8 drums bass)) (w (hinge 2 held) (lands 4 drums)) (w (leaves-early 4 bass) (lands 4 drums)) (w (hinge 2 sky)) (w (stays-on 2 drums)))
+  (r any full (w (swells 4 sky held)) (w (upbeat 2 lead)) (w (closing-in 2 drums)) (w (leans 2 2 held)) (w (leaves-early 4 bass)))
+  (r any any (w (hinge 2 held sky)) (w (upbeat 2 lead)) (w (leaves-early 4 bass)) (w (swells 4 held)) (w (already 2 drums)))))
 (op whole-song () here
   (let meter (a-meter))
   (let bpm (a-tempo))
@@ -148,8 +159,9 @@
   (let before-all (if (is (nth last-told 2) 'full)
     '(s ,(strings-now 1) (rewrite wave as-written (so ,(if eights 8 (pick 4 4 8)) still 0.27) (but drums bass) (given (held (loop way)))) wave)
     '(s)))
-  '(page
+  (seamed '(page
     (use "splicing")
+    (use "seams")
     (use "world-gaze")
     (phrase motif ,the-tune)
     (phrase theme motif)
@@ -189,4 +201,4 @@
       ,@(pick
         '(s ,@homing ,(strings-now 1) (rewrite wave as-written (so 8 close ,(gaze-hot 0.32)) (but drums bass) (given ,line) all-leave) wave)
         '(s ,@homing (rewrite wave as-written (so 8 close ,(gaze-hot 0.4)) (but drums) (given ,sky-too (held (loop way))) (doing (at 3 (rewrite strings (strung 3 harp))) (at 5 (rewrite strings (strung 2 harp))) (at 7 (rewrite strings (strung 1 harp)))) all-leave) wave)
-        '(s ,@homing ,(strings-now 3) (rewrite wave as-written (so 8 close ,(gaze-hot 0.38)) (given ,line (drums (loud -6 (scene-stops (loop first-break))))) all-leave) wave)))))
+        '(s ,@homing ,(strings-now 3) (rewrite wave as-written (so 8 close ,(gaze-hot 0.38)) (given ,line (drums (loud -6 (scene-stops (loop first-break))))) all-leave) wave)))) (gaze-seams)))

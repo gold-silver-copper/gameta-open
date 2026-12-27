@@ -164,8 +164,10 @@
 ; with a seam before every scene of its song but the first. What may stand there
 ; is a table: `(r climb any (w (upbeat 2 lead) (stop-short 1 lead)) (w (closing-in
 ; 4 hats)))` is out of a climb into anything, and the first row that fits is
-; asked; the last is `(r any any ..)`. (`finale` is the scene that is one,
-; whatever its name.) A way names only who is there to go it; what it is to the
+; asked; the last is `(r any any ..)`. A scene is said by its name, or by what it
+; is at that moment, `still`, `quiet`, `rise`, `full`, `close`: some songs have but
+; one, written over before it is played again. (`finale` is the scene that is one,
+; whatever its name; `last` the one before the close.) A way names only who is there to go it; what it is to the
 ; ear is its first word. A song goes no way twice: it takes any that it has not
 ; gone yet, and where all are gone it cuts straight in; but only once, and then
 ; it takes any but the one it went just now. If nobody can there is no seam.
@@ -214,7 +216,7 @@
   (let found (item-by-item (vau (x k all) there
       (if (if (= k 1) 0 (scene-is x scenes 2)) '(found ,x ,k) '(none))) gone-along))
   (let ways (ways-along 2 found scenes gone-along rows '(ways first)
-      (recast (players-of (scene-of (nth found 1) scenes)) (edits-of (nth found 1) gone-along) 2)
+      (cast-of (scene-of (nth found 1) scenes) (edits-of (nth found 1) gone-along))
       (who-has-it (scene-of (nth found 1) scenes) (edits-of (nth found 1) gone-along))))
   (let more (- (+ (count round) as-far) 1))
   '(page ,@(but-last page)
@@ -265,11 +267,12 @@
   (let is-now (nth found i))
   (let scene (scene-of is-now scenes))
   (let since (edits-of is-now lines))
-  (let new-cast (recast (players-of scene) since 2))
+  (let new-cast (cast-of scene since))
   (let new-tunes (who-has-it scene since))
   (if (< (count found) i) so-far
     (ways-along (+ i 1) found scenes lines rows
-      '(ways ,@so-far ,(ways-between (nth found (- i 1)) is-now lines rows so-far old-cast new-cast '(tunes ,@old-tunes ,@new-tunes))) new-cast new-tunes)))
+      '(ways ,@so-far ,(ways-between (nth found (- i 1)) is-now (what-is (- i 1) found scenes lines) (what-is i found scenes lines)
+        lines rows so-far old-cast new-cast '(tunes ,@old-tunes ,@new-tunes))) new-cast new-tunes)))
 ; A scene by what was `found`: its name, and which line of the song says it.
 (op scene-of (one scenes) here (nth (nth scenes (scene-is (nth one 1) scenes 2)) 2))
 ; (The finale is where the page has written `the-finale` since the scene before.)
@@ -278,10 +281,18 @@
 (op ways-for (rows from to k) here
   (let row (nth rows k))
   (if (* (fits-in (nth row 1) from) (fits-in (nth row 2) to)) (all-but-first (tail row)) (ways-for rows from to (+ k 1))))
-(op fits-in (those name) here (if (says those 'any) 1 (says those name)))
-(op ways-between (was is-now lines rows so-far old-cast new-cast tunes) here
+(op fits-in (those what) here (if (+ (says those 'any) (says those (nth what 1)) (says those (nth what 2)) (says those (nth what 3))) 1 0))
+; What a scene is there: its name, its kind, and whether it is the last but one.
+(op what-is (i found scenes lines) here
+  (let is-now (nth found i))
+  '(what ,(nth is-now 1) ,(kind-now (nth (scene-of is-now scenes) 2) (nth (scene-of is-now scenes) 2) (edits-of is-now lines) 2) ,(if (= i (- (count found) 1)) 'last 'other-one)))
+(op kind-now (first-kind kind since k) here
+  (let e (nth since k))
+  (if (< (count since) k) kind
+    (kind-now first-kind (if (is e 'as-written) first-kind (if (count e) (if (is (called e) 'so) (nth e 2) (if (is (called e) 'as-a) (nth e 1) kind)) kind)) since (+ k 1))))
+(op ways-between (was is-now from to lines rows so-far old-cast new-cast tunes) here
   (let last-one (said-between lines (eval (nth was 2) here) (eval (nth is-now 2) here) 'the-finale))
-  (let ways (ways-for rows (nth was 1) (if last-one 'finale (nth is-now 1)) 1))
+  (let ways (ways-for rows from (if last-one '(what finale finale finale) to) 1))
   (let turn (between 0 11))
   (let unsaid (if (count ways) (way-that ways turn 1 so-far old-cast new-cast tunes) '(w)))
   (if (if (count unsaid) 1 (+ (= 0 (count ways)) (- 1 (says so-far '(w))))) unsaid
@@ -296,7 +307,8 @@
 ; And who has a tune in it, whoever that is: a bass may.
 (op who-has-it (scene since) here
   (item-by-item (vau (l k all) there
-      (if (= k 1) 'nobody (tune-of (if (if (count l) (is (called l) 'joined-by) 0) (nth l 1) l))))
+      (if (= k 1) 'nobody (if (if (count l) (+ (is (called l) 'joined-by) (is (called l) 'given)) 0)
+        (item-by-item (vau (x n them) inner (if (= n 1) 'none (tune-of x))) '(several none ,@l)) (tune-of l))))
     '(tunes first ,@scene ,@since)))
 (op tune-of (l) here
   (if (if (is-player l) (sings-it l) 0) (called l) '(none)))
@@ -312,15 +324,23 @@
       (if (= k 1) '(none-yet)
         (if (if (< (- k 1) at-line) (if (count l) (if (is (called l) 'rewrite) (is (nth l 1) name) 0) 0) 0)
           '(several ,@(tail l)) '(none)))) '(edits first ,@lines)))
-(op recast (cast since k) here
-  (if (< (count since) k) cast (recast (recast-by cast (nth since k)) since (+ k 1))))
-(op recast-by (cast e) here
+(op cast-of (scene since) here (recast (players-of scene) (players-of scene) since 2))
+(op recast (at-first cast since k) here
+  (if (< (count since) k) cast (recast at-first (recast-by at-first cast (nth since k)) since (+ k 1))))
+; (Of a scene written over: as it was, `but` for some, and with these besides.)
+(op recast-by (at-first cast e) here
+  (if (is e 'as-written) at-first
   (if (count e)
-    (if (is (called e) 'joined-by) (if (is-player (nth e 1)) '(,(called cast) ,@(cast-but cast (called (nth e 1))) ,(called (nth e 1))) cast)
+    (if (+ (is (called e) 'joined-by) (is (called e) 'given)) (joined-all cast e 1)
     (if (is (called e) 'left-by) (cast-but cast (nth e 1))
-    (if (is (called e) 'given-to) (put-for (nth e 1) (nth e 2) cast) cast)))
-    cast))
-(op cast-but (cast name) here (item-by-item (vau (w k all) there (if (is w name) '(none) w)) cast))
+    (if (is (called e) 'but) (gone-all cast e 1)
+    (if (is (called e) 'given-to) (put-for (nth e 1) (nth e 2) cast) cast))))
+    cast)))
+(op joined-all (cast e k) here
+  (if (< (count e) k) cast
+    (joined-all (if (is-player (nth e k)) '(,(called cast) ,@(cast-but cast (called (nth e k))) ,(called (nth e k))) cast) e (+ k 1))))
+(op gone-all (cast e k) here (if (< (count e) k) cast (gone-all (cast-but cast (nth e k)) e (+ k 1))))
+(op cast-but (cast name) here (all-but-first (item-by-item (vau (w k all) there (if (is w name) '(none) w)) '(cast first ,@cast))))
 ; Of some ways those that somebody can go, each with nobody named who cannot.
 (op fitted-ways (ways old-cast new-cast tunes) here
   (let come (item-by-item (vau (way k all) there (if (= k 1) 'nobody
