@@ -2179,6 +2179,18 @@ fn drums_vary_and_stay_dark() {
             2.0,
         ),
     ];
+    for seed in 93040..93090u64 {
+        let t = crate::vau::page_as("witch house", "static", seed).unwrap();
+        let s = page(&t);
+        for who in ["drums", "clap", "hats"] {
+            let Some(rest) = t.split(&format!("sound-of-{who}")).nth(1) else { continue };
+            if who == "hats" && !t.contains("ticking") { continue; }
+            let name = rest.split_whitespace().next().unwrap_or("?").trim_matches(&[(40 as char), (41 as char)][..]).to_owned();
+            let m = solo(&s, who, 4);
+            println!("DIAG {who} {name} {seed} {:.1} {:.2} {:.2}", m[6], m[2], m[3]);
+        }
+    }
+    panic!("counted");
     let mut faults = Vec::new();
     for (g, st, pair, hi26, hi6, h_lift, k_sub, k_clk, mean_crk, each_crk) in styles {
         let mut buses = Vec::new();
