@@ -30,7 +30,7 @@
 //! **Outputs:** one stereo pair (the instrument in the middle).
 
 use super::voices::{Family, Player, Tilt, Voices};
-use crate::instruments::{Family as Group, Kind as Role};
+use crate::instruments::Kind as Role;
 use crate::song::{Class, Db, Ratio, Seconds, Semitones, Shape};
 use dsp::{BrassPatch, BrassTurns, Breath, Restore, WindPatch};
 
@@ -272,18 +272,11 @@ pub const TUBA: BrassPreset = BrassPreset {
 
 pub const BRASS_PRESETS: &[BrassPreset] = &[HORN, TRUMPET, TROMBONE, TUBA];
 
-impl BrassPreset {
-    pub fn family(&self) -> Group {
-        Group::Brass
-    }
-}
-
-/// A woodwind row: its name, family, band role, description and
+/// A woodwind row: its name, band role, description and
 /// instrument.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct WoodPreset {
     pub name: &'static str,
-    pub family: Group,
     pub kind: Role,
     pub says: &'static str,
     pub patch: WindPatch,
@@ -291,42 +284,36 @@ pub struct WoodPreset {
 
 pub const CLARINET: WoodPreset = WoodPreset {
     name: "clarinet",
-    family: Group::Reed,
     kind: Role::Lead,
     says: "one reed on a straight tube: hollow and dark low down",
     patch: WindPatch::CLARINET,
 };
 pub const OBOE: WoodPreset = WoodPreset {
     name: "oboe",
-    family: Group::Reed,
     kind: Role::Lead,
     says: "two reeds on a narrow cone: nasal, bright, it carries",
     patch: WindPatch::OBOE,
 };
 pub const FLUTE: WoodPreset = WoodPreset {
     name: "flute",
-    family: Group::Flute,
     kind: Role::Lead,
     says: "breath across a hole: pure and soft low, bright high",
     patch: WindPatch::FLUTE,
 };
 pub const BANSURI: WoodPreset = WoodPreset {
     name: "bansuri",
-    family: Group::Flute,
     kind: Role::Lead,
     says: "an Indian bamboo flute blown across: warm and breathy",
     patch: WindPatch::BANSURI,
 };
 pub const NEY: WoodPreset = WoodPreset {
     name: "ney",
-    family: Group::Flute,
     kind: Role::Lead,
     says: "a Middle Eastern cane flute blown over its rim: mostly air",
     patch: WindPatch::NEY,
 };
 pub const GAIDA: WoodPreset = WoodPreset {
     name: "gaida",
-    family: Group::Reed,
     kind: Role::Lead,
     says: "a Balkan bagpipe's chanter: nasal, never stops for breath",
     patch: WindPatch::CHANTER,

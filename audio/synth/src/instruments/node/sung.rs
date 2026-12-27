@@ -26,7 +26,7 @@
 
 use super::voices::{SETTLE_FRAMES, SETTLE_LEVEL};
 use super::{Listed, Outs, gain};
-use crate::instruments::{Family as Group, Kind as Role};
+use crate::instruments::Kind as Role;
 use crate::song::{
     Activity, Class, Db, Node, Occurrence, Port, Prepare, Ratio, Run, Seconds, Semitones, Shape,
     What,
@@ -43,10 +43,6 @@ pub struct ChoirPreset {
 }
 
 impl ChoirPreset {
-    pub fn family(&self) -> Group {
-        Group::Voice
-    }
-
     /// One who sings alone leads; more hold.
     pub fn kind(&self) -> Role {
         if self.alone() { Role::Lead } else { Role::Pad }
