@@ -105,7 +105,7 @@
   (seam drop fog (lands 8 drums))
   fog (rewrite riff as-written) (rewrite theme as-written) (rewrite way as-written)
   (rewrite beats as-written) (rewrite sway as-written)
-  (rewrite drop as-written the-finale (cooler 0.1) (barks-at 14 2)
+  (rewrite drop as-written (hotter 0.02) (barks-at 14 2)
     (joined-by (held (loud -6 (loop (low way)))))
     (joined-by (lead (loop (free theme)))))
   (seam fog drop (sings-in 2 lead))
