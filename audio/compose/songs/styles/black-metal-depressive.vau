@@ -168,30 +168,18 @@
     (rewrite grief (cooler 0.06) (joined-by (drums (loop beat))) (joined-by ,bowed) (joined-by (at 5 (rewrite beat (forgets snare) (played-by kick heavy)))))))
   (let fingered '(rewrite fingers restrung))
   (let bed (pick '(l) padded '(l (upper (loop ,figure)))))
-  ; Which of six ways it goes; and what is said shorter in it, and what longer.
+  ; Which of six ways it goes.
   (let k (pick 1 2 3 4 5 6))
-  ; Which two bars are forgotten first; and whether, `steps-on` further, one of
-  ; them is among the first four. If neither is, nothing is cut to four there.
-  (let forgets-one (pick 2 3 4))
-  (let forgets-other (pick 5 6 7))
-  (let in-four (vau (steps-on) there (+ (< (mod (+ forgets-one steps-on -1) 7) 4) (< (mod (+ forgets-other steps-on -1) 7) 4))))
-  (let lament-drawn (pick '(l) '(l (rewrite lament shorter))))
-  (let lament-cut (if (+ (= k 2) (= k 3) (= k 5) (in-four 2)) lament-drawn '(l)))
-  (let hollow-drawn (if (= k 3) '(l) (pick '(l) '(l (rewrite hollow shorter)))))
-  (let hollow-cut (if (+ (- 1 (= k 1)) (in-four 1)) hollow-drawn '(l)))
-  (let hollow-short (count hollow-cut))
   (let returns (if (+ (= k 2) (= k 5)) (pick '(l) '(l longer (joined-by (at 9 (rewrite line (back-to theme) (beneath way)))))) '(l)))
   (let opens (if (* (< meter 1) (- 1 (= k 3))) (pick 4 8) 4))
-  ; (What is forgotten next is past the fourth bar: not in a short one, the last.)
-  (let sinking-last (if hollow-short sinking sinking-on))
-  (let quietly '(l ,(beaten-by 'heavy 'halving) (rewrite lament (cooler 0.04) (left-by guitars) ,@(if (count lament-cut) '(l shorter) '(l)))))
+  (let quietly '(l ,(beaten-by 'heavy 'halving) (rewrite lament (cooler 0.04) (left-by guitars))))
   (let homing (leads-home at-first))
   '(page
     ; depressive: a lament that is forgotten, note by note
     (use "black-metal-depressive")
     ,@(the-tune-is the-tune at-first)
     (phrase line motif)
-    (phrase loss (then (in-bar ,forgets-one one-note) (in-bar ,forgets-other one-note)))
+    (phrase loss (then (in-bar ,(pick 2 3 4) one-note) (in-bar ,(pick 5 6 7) one-note)))
     (phrase wrist (join ,(pick "Xxxx" "X-xx") ,(pick "xxxx" "x-xx" "Xxxx" "X-xx") ,(pick "Xxxx" "X-xx" "x-xx" "xxxx") ,(pick "xxxx" "x-xx" "Xxxx" "X-xx")))
     (phrase sung (pulse wrist ,(if too-high '(low (free theme)) '(free theme))))
     (phrase shade (pulse wrist (free line)))
@@ -230,7 +218,7 @@
           lament
           ,@sinking ,(beaten-by 'treading 'halving)
           grief
-          ,@sinking-on ,fingered ,@hollow-cut
+          ,@sinking-on ,fingered
           hollow
           ,@sinking-on ,@quietly
           lament
@@ -239,15 +227,15 @@
         (l
           ,(beaten-by 'treading 'halving)
           grief
-          ,@sinking ,(beaten-by 'heavy 'halving) ,@lament-cut
+          ,@sinking ,(beaten-by 'heavy 'halving)
           lament
           ,@sinking-on ,@faded
           grief
-          ,@sinking-last ,fingered ,@hollow-cut
+          ,@sinking-on ,fingered
           hollow)
         (l
           hollow
-          ,@sinking ,@lament-cut
+          ,@sinking
           lament
           ,(beaten-by 'treading 'blasted) ,@sinking-on
           grief
@@ -258,11 +246,11 @@
         (l
           ,(beaten-by 'treading 'halving)
           grief
-          ,@sinking ,fingered ,@hollow-cut
+          ,@sinking ,fingered
           hollow
           ,@sinking-on ,(beaten-by 'treading 'blasted)
           grief
-          ,@sinking-on ,(beaten-by 'heavy 'halving) ,@lament-cut
+          ,@sinking-on ,(beaten-by 'heavy 'halving)
           lament
           ,@sinking-on ,@faded
           grief)
@@ -272,11 +260,11 @@
           grief
           ,@sinking-on ,@faded
           grief
-          ,@sinking-last ,fingered ,@hollow-cut
+          ,@sinking-on ,fingered
           hollow)
         (l
           lament
-          ,@sinking ,fingered ,@hollow-cut
+          ,@sinking ,fingered
           hollow
           ,@sinking-on ,(beaten-by 'treading 'halving)
           grief
@@ -296,5 +284,5 @@
       ,@(pick
         '(l ,fingered (rewrite way homeward) (section 4 close ,(warmth 0.23) (over way) (upper (leave 4 (loop ,figure))) ,@(if (< 0 (count padded)) '(l (held (leave 4 (loop (low way))))) '(l))))
         '(l (section 8 close ,(warmth 0.26) (over ,(brought-home at-first)) (bow (leave 4 (loop (far ,howl-says))))))
-        '(l ,fingered ,@(if hollow-short '(l (rewrite way homeward)) homing) (rewrite hollow (as-a close) (cooler 0.06) (left-by bow) let-go) hollow)
+        '(l ,fingered ,@homing (rewrite hollow (as-a close) (cooler 0.06) (left-by bow) let-go) hollow)
         '(l ,@homing ,(beaten-by 'heavy 'swaying) (section 8 close ,(warmth 0.5) (over way) (drums (take 4 (loop (eight beat spill)))) (guitars (leave 4 (loop sung))) (bass (leave 4 (loop low-end)))))))))
