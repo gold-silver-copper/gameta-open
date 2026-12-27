@@ -108,7 +108,7 @@ fn wool_and_squeak(patch: dsp::GuitarPatch, lead: bool, words: &[(&str, f32)]) -
 #[test]
 fn no_drawn_guitar_is_wool_and_no_lead_squeaks() {
     use crate::instruments::Kind::{Chords, Lead};
-    use crate::instruments::node::sounds::Draw;
+    use crate::instruments::node::sounds::{Draw, of};
     let turned = |x: [f32; 6]| -> Vec<(&str, f32)> {
         ["cab", "mic", "pickup", "age", "hollow", "firm"].into_iter().zip(x).collect()
     };
@@ -172,7 +172,8 @@ fn no_drawn_guitar_is_wool_and_no_lead_squeaks() {
         let asked: Vec<_> = rows
             .map(|p| {
                 all.spawn(move || {
-                    let draws = guitar::SOUNDS.iter().find(|r| r.0 == p.name).unwrap().1;
+                    let draws = of(&p.name.replace(' ', "-"));
+                    assert!(!draws.is_empty(), "nothing is drawn of {}", p.name);
                     let alone = |end: usize| draws.iter().filter_map(move |d| match d {
                         Draw::Word(w, a, b) => Some((*w, [*a, *b][end])),
                         Draw::Of(_) => None,

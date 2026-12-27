@@ -36,7 +36,6 @@ use crate::song::{
 };
 
 use super::shade::{Shade, Turned};
-use super::sounds::Draw;
 use super::{Outs, Step, gain, steps};
 
 /// A pad's preset: its name, family, band role, description and setting.
@@ -174,81 +173,6 @@ const CONTINUE: f32 = 0.02;
 
 /// The longest a note dies away against the preset's release.
 const LONGEST: f32 = 2.0;
-
-/// What each cloud may be, all round its own height: another wave, another
-/// mouth, another breath.
-const CLOUD: &[Draw] = &[
-    Draw::Of(&[
-        ("its own", &[("bright", -0.20, 0.20), ("body", -0.20, 0.30)]),
-        (
-            "hollow",
-            &[
-                ("wave", 2.0, 2.0),
-                ("bright", -0.1, 0.4),
-                ("body", 0.0, 0.3),
-            ],
-        ),
-        (
-            "glass",
-            &[
-                ("wave", 1.0, 1.0),
-                ("octave", 0.6, 1.0),
-                ("bright", 0.4, 0.9),
-            ],
-        ),
-        (
-            "reeds",
-            &[
-                ("wave", 3.00, 3.00),
-                ("bright", 0.00, 0.40),
-                ("body", -0.30, 0.10),
-            ],
-        ),
-        (
-            "singing on ah",
-            &[
-                ("sung", 0.7, 1.0),
-                ("bright", 0.4, 0.8),
-                ("body", -0.4, 0.0),
-            ],
-        ),
-        ("humming", &[("sung", -1.0, -0.7), ("bright", -0.3, 0.1)]),
-        (
-            "wind in it",
-            &[("wind", 0.80, 1.00), ("bright", 0.60, 1.00)],
-        ),
-        (
-            "opening and shutting",
-            &[
-                ("sway", 0.60, 1.00),
-                ("bite", 0.60, 0.90),
-                ("bright", -0.10, 0.40),
-            ],
-        ),
-        (
-            "deep and dark",
-            &[("bright", -1.0, -0.6), ("body", 0.4, 0.9)],
-        ),
-        (
-            "high strings",
-            &[
-                ("octave", 0.70, 1.00),
-                ("body", -1.00, -0.70),
-                ("bright", 0.70, 1.00),
-            ],
-        ),
-    ]),
-    Draw::Word("spread", 0.6, 1.4),
-    Draw::Word("attack", -0.1, 0.4),
-];
-
-/// What is drawn of a row here that is hired ([`super::sounds`]).
-pub const SOUNDS: super::sounds::Sounds = &[
-    ("darkpad", CLOUD),
-    ("pad", CLOUD),
-    ("dark pads", CLOUD),
-    ("air pads", CLOUD),
-];
 
 crate::song::kind!(Pad {
     hit: Swell,
