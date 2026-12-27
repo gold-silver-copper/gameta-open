@@ -103,14 +103,14 @@
 ; away from under it for a bar or half of one, or the hands close in. Out of a
 ; drop it goes on, far off, under the tune; or it is alone at the end; or a blow
 ; rings where it was. The one beat of nothing is before the last drop.
-(op riddim-seams (from to i at-last) here
-  (if (is to 'drop)
-    (if (is from 'drop)
-      (if at-last '(some (w (stop-short 1))) '(some (w (stop-short 4 wub)) (w (closing-in 2 drums)) (w (stop-short 2 wub growl snarl)) (w (stop-short 1 drums))))
-      (if (is from 'climb) '(some (w (sings-in 2 lead)) (w (stop-short 2 wind))) '(some (w (stop-short 2)) (w (stop-short 3)) (w (comes-near 2 wub)))))
-  (if (is to 'climb) '(some (w (hinge 4 lead)) (w (already 1 sub)) (w (stays-on 4 held wub)) (w (swells 4 drums)))
-  (if (is to 'leaving) (nth '(l (some (w (stop-short 1))) (some (w (lands 4 drums sub growl snarl) (stop-short 1/2))) (some (w (stays-on 8 wub)) (w (hinge 4 held)) (w (stop-short 2 wub growl snarl)))) (+ 1 (mod i 3)))
-    '(some (w (stays-on 8 wub)) (w (lands 8 drums sub growl snarl)) (w (stop-short 4 wub)) (w (stays-on 4 wub) (lands 4 drums)))))))
+(op riddim-seams () here '(ways
+  (r climb (l drop finale) (w (sings-in 2 lead)) (w (stop-short 2 wind)))
+  (r drop finale (w (stop-short 1)))
+  (r drop drop (w (stop-short 4 wub)) (w (closing-in 2 drums)) (w (stop-short 2 wub growl snarl)) (w (stop-short 1 drums)))
+  (r any (l drop finale) (w (stop-short 2)) (w (stop-short 3)) (w (comes-near 2 wub)))
+  (r any climb (w (hinge 4 lead)) (w (already 1 sub)) (w (stays-on 4 held wub)) (w (swells 4 drums)))
+  (r any leaving (w (stop-short 1)) (w (lands 4 drums sub growl snarl) (stop-short 1/2)) (w (stays-on 8 wub)) (w (hinge 4 held)) (w (stop-short 2 wub growl snarl)))
+  (r any any (w (stays-on 8 wub)) (w (lands 8 drums sub growl snarl)) (w (stop-short 4 wub)) (w (stays-on 4 wub) (lands 4 drums)))))
 ; (A loop that stays on does so from far off.)
 (op goes-on-far (x) here
   (item-by-item (vau (w k all) there (if (if (count w) (is (called w) 'stays-on) 0) '(goes-far ,@w) w)) x))
@@ -294,4 +294,4 @@
       (rewrite drop the-finale (given-to snarl growl) (joined-by (held (loud -8 (loop (low way))))) (joined-by (lead (loop (free theme)))))
       drop
       ,@(a-parting))))
-    riddim-seams)))))
+    (riddim-seams))))))
