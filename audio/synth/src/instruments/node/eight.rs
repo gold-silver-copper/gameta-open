@@ -192,7 +192,7 @@ const DRIVEN: &[Draw] = &[
         (
             "hardly broken",
             &[
-                ("drive", -22.00, -17.00),
+                ("drive", -15.00, -11.00),
                 ("edge", -0.40, 0.00),
                 ("bright", -0.20, 0.20),
                 ("deep", 1.00, 3.00),
@@ -296,9 +296,9 @@ pub const SOUNDS: super::sounds::Sounds = &[
                 (
                     "a hard blow, then round",
                     &[
-                        ("knock", 3.00, 4.00),
+                        ("knock", 2.20, 3.00),
                         ("drop", 10.00, 18.00),
-                        ("bright", 0.20, 0.50),
+                        ("bright", -0.20, 0.10),
                         ("deep", -1.00, 1.00),
                     ],
                 ),
@@ -392,8 +392,8 @@ pub const SOUNDS: super::sounds::Sounds = &[
                 (
                     "a clean sine",
                     &[
-                        ("drive", -14.00, -10.00),
-                        ("deep", -4.00, -2.00),
+                        ("drive", -10.00, -7.00),
+                        ("deep", -3.00, -1.00),
                         ("bright", 0.00, 0.30),
                     ],
                 ),
@@ -590,7 +590,7 @@ impl EightPlayer {
         // back, so that a sound may be drawn and the mix stands.)
         // (Driven as far as that it is full: further is squarer and no louder.)
         let driven = (own.drive + drive).min(FULL) - own.drive.min(FULL);
-        let louder = 0.36 * driven + 0.5 * weight - 0.9 * bright + 2.6 * octave
+        let louder = 0.36 * driven + 0.5 * weight - 0.9 * bright + 3.2 * octave
             - 1.6 * hold
             - 2.0 * knee
             - 0.1 * (click - 1.0);

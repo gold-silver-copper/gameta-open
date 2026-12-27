@@ -531,7 +531,7 @@ pub const SOUNDS: super::sounds::Sounds = &[
             (
                 "singing on ah",
                 &[
-                    ("sung", 0.70, 1.00),
+                    ("sung", 0.40, 0.60),
                     ("bright", -0.80, -0.40),
                     ("body", -0.40, 0.00),
                 ],
@@ -792,7 +792,7 @@ impl Pluck {
         let y =
             y * dsp::rest::fallen((-t * 4.0 / by.ring).exp(), 1.0) * self.vel * 1.05 * self.fade;
         // (Longer is louder: taken back, as its wave is.)
-        let y = y * by.ring.powf(-0.35) * by.even(Wave::Saw);
+        let y = y * by.ring.powf(-0.35) * by.sharp.powf(-0.25) * by.even(Wave::Saw);
         if self.fade < 1.0 {
             self.fade = (self.fade - 1.0 / (0.025 * self.rate)).max(0.0);
         }

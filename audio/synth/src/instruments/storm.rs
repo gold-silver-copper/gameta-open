@@ -107,6 +107,15 @@ impl Turned {
         }
     }
 
+    /// The same of being driven: what is full of overtones is louder for it, and a
+    /// sine hardly.
+    fn pressed(&self) -> f32 {
+        match self.core {
+            3 => 1.0,
+            _ => self.drive.max(1.0).powf(-0.3),
+        }
+    }
+
     /// The wave it plays, where its own is `own`.
     pub fn wave(&self, own: Wave) -> Wave {
         match self.core {
@@ -393,7 +402,7 @@ impl Bass {
                 let (l, r) = (side(l, ll, gl), side(r, lr, gr));
                 let mid = 0.5 * (l + r) + sub;
                 let wide = self.under.iter_mut().fold(0.5 * (l - r), |x, f| f.run(x));
-                let gain = a * finite(self.level) * by.floor(3.7);
+                let gain = a * finite(self.level) * by.floor(3.7) * by.pressed();
                 return ((mid + wide) * gain, (mid - wide) * gain);
             }
         };

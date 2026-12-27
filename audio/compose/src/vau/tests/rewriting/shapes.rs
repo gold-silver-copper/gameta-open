@@ -313,6 +313,8 @@ fn heard_and_no_click(part: usize) {
             });
         let swing = match k.word {
             "sung-at" => "(sing 1)".to_owned(),
+            // (Reeds are spread where there are some to spread.)
+            "spread" if knobs(i).iter().any(|k| k.word == "musette") => "(musette 1)".to_owned(),
             // (Strings nobody struck answer once the dampers are off them.)
             "sympathy" => "(pedal 1)".to_owned(),
             _ => swing,
