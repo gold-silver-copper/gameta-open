@@ -141,16 +141,16 @@
 ; everything under it changes.
 ; (Who sings may hang there on a note of its own; who stands on the chords goes
 ; with them.)
-(op hanging-on (old who there) here
-  (item-by-item (vau (w k all) inner (if (sings-it (line-of old w there)) w '(follows ,w))) who))
+(op hanging-on (who) here
+  (item-by-item (vau (w k all) inner (if (says '(all lead upper other) w) w '(follows ,w))) who))
 (op hinge ('old 'new beats '...who) here
   (let going (who-goes old new who here))
-  (if (count going) '(held-over ,beats ,@(hanging-on old going here)) '(par)))
+  (if (count going) '(held-over ,beats ,@(hanging-on going)) '(par)))
 ; The same, of one whose mouth opens and shuts: it runs down as it is held, half
 ; as quick from beat to beat, and half as loud. (Whoever has no such mouth is refused.)
 (op runs-down ('old 'new beats '...who) here
   (let going (who-goes old new who here))
-  (if (count going) '(held-over ,beats ,@(hanging-on old going here) (rates 4 2 1 1)) '(par)))
+  (if (count going) '(held-over ,beats ,@(hanging-on going) (rates 4 2 1 1)) '(par)))
 ; Those who go strike once more, on the one of the new scene, and it rings.
 (op lands ('old 'new beats '...who) here
   (let those (who-goes old new who here))
