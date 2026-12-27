@@ -1693,18 +1693,20 @@ fn part_of(
 fn nth(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
     let [l, k] = operands(call, x, "(nth list k)")?;
     let k = ev.whole(k, here)? - 1;
-    let all: Vec<Value> = match ev.eval(l, here)? {
-        Value::List(l) => l.to_vec(),
-        Value::Code(c) => (c.list().unwrap_or_default().iter().skip(1))
-            .map(|n| Value::Code(n.clone()))
-            .collect(),
+    // (One part is copied, never the list: books go through long ones by it.)
+    let at = |many: usize| match many {
+        0 => l.fault("an empty list has no parts"),
+        _ => Ok(k.rem_euclid(many as i64) as usize),
+    };
+    let part = match ev.eval(l, here)? {
+        Value::List(all) => all.get(at(all.len())?).cloned(),
+        Value::Code(c) => {
+            let parts = c.list().and_then(|l| l.get(1..)).unwrap_or_default();
+            parts.get(at(parts.len())?).cloned().map(Value::Code)
+        }
         other => return l.fault(format!("{l} is {}, not a list", other.kind())),
     };
-    if all.is_empty() {
-        return l.fault("an empty list has no parts");
-    }
-    let i = k.rem_euclid(all.len() as i64) as usize;
-    Ok(all.get(i).cloned().unwrap_or(Value::Nothing))
+    Ok(part.unwrap_or(Value::Nothing))
 }
 
 fn count(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {

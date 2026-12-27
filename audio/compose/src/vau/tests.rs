@@ -1939,6 +1939,34 @@ fn a_word_before_operands_means_what_it_meant() {
     assert_eq!(under, "music");
 }
 
+/// The parts of a list go round, from the first; a written list's own word is none of
+/// them, and a list of what was played has no such word.
+#[test]
+fn a_part_of_a_list_is_found_going_round() {
+    let said = |text: &str| match value(text).unwrap() {
+        eval::Value::Code(n) => n.to_string(),
+        eval::Value::Num(n) => format!("{n:?}"),
+        other => other.kind().to_owned(),
+    };
+    for (k, part) in [(1, "a"), (3, "c"), (4, "a"), (0, "c"), (-1, "b")] {
+        assert_eq!(said(&format!("(nth '(of a b c) {k})")), part, "{k}");
+    }
+    for (k, part) in [(1, 5), (2, 7), (3, 5), (0, 7)] {
+        let of = format!("((vau (...all) there (nth all {k})) (+ 2 3) (+ 3 4))");
+        assert_eq!(said(&of), format!("{:?}", Q::bars(part)), "{k}");
+    }
+    for none in [
+        "(nth '(of) 1)",
+        "(nth '() 1)",
+        "((vau (...all) there (nth all 1)))",
+    ] {
+        let f = value(none).map(|_| ()).unwrap_err();
+        assert!(f.said.contains("an empty list has no parts"), "{none}: {f}");
+    }
+    let f = value("(nth 3 1)").map(|_| ()).unwrap_err();
+    assert!(f.said.contains("not a list"), "{f}");
+}
+
 #[test]
 fn a_form_of_sections_longer_than_any_song_is_refused() {
     let f =
