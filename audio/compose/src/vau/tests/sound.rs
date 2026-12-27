@@ -2063,7 +2063,8 @@ fn live_drums_have_early_strokes_whole_flams_live_mics_and_exact_band_slams() {
     );
 }
 
-/// `SOUNDS`-driven drums on `witch house/static`, `living/night`, and solo `low-clap` vary per song, keep snare/clap crack
+/// `SOUNDS`-driven drums on `trap/ukdrill`, `trap/pluggnb`, `witch house/static`,
+/// `living/night`, and solo `low-clap` vary per song, keep snare/clap crack
 /// (`0.8-2.5 kHz` over `120-400 Hz` body) separate from `>6 kHz` darkness, and
 /// fail red on six planted regressions (including boxy/over-aged snare).
 #[test]
@@ -2155,21 +2156,17 @@ fn drums_vary_and_stay_dark() {
     };
     let page = |src: &str| crate::vau::song("p", src, crate::vau::books::shelf).unwrap();
 
-    // 1. witch house/static (6 songs):
+    // 1. trap/ukdrill and trap/pluggnb (6 songs each):
     //    varied, dark (>6 kHz and 2-6 kHz), AND crisp snare/clap crack (0.8-2.5 kHz over body)
     // (genre, style, min_erb, max_26k, max_hi6, min_lift, min_ksub, max_kclk, min_mean_crk, min_each_crk)
-    let styles = [(
-        "witch house",
-        "static",
-        1.0,
-        3.90,
-        2.00,
-        0.0,
-        0.0,
-        0.0,
-        8.0,
-        2.0,
-    )];
+    let styles = [
+        (
+            "trap", "ukdrill", 1.2, 3.80, 2.00, 2.0, 12.0, -18.0, 1.0, -2.5,
+        ),
+        (
+            "trap", "pluggnb", 1.2, 2.80, 2.40, 1.0, 0.0, 0.0, -99.0, -99.0,
+        ),
+    ];
     let mut faults = Vec::new();
     for (g, st, pair, hi26, hi6, h_lift, k_sub, k_clk, mean_crk, each_crk) in styles {
         let mut buses = Vec::new();

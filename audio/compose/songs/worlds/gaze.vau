@@ -96,6 +96,7 @@
   (let sung (gaze-reach singer tonic-is '(free theme)))
   (let line '(lead (loop ,sung)))
   (let far-line '(lead (far (loop ,sung))))
+  (let far-wall '(wall (loud -3 (loop (low (low (curtain strings wrist)))))))
   (let harp (gaze-harp))
   (let ways-to-cut (pick 0 1 2 3 4))
   (let how (vau (k) there (way-of (cut-ways) ways-to-cut k)))
@@ -129,10 +130,10 @@
   (let one (pick 8 16 16))
   (let two (if (= one 8) 16 (pick 8 16)))
   (let at-the-start (pick
-    '(s (rewrite wave (so ,(some) open ,(gaze-hot 0.32)) (but drums bass) (given ,far-line)) wave)
+    '(s (rewrite wave (so ,(some) open ,(gaze-hot 0.32)) (but drums bass) (given (lead (loud -5 (far (loop ,sung)))) ,far-wall)) wave)
     '(s (rewrite wave (so ,short-one open ,(gaze-hot 0.36)) (but bass)) wave)
-    '(s (rewrite wave (so ,(some) open ,(gaze-hot 0.4)) (but drums) (given ,line)) wave)
-    '(s (rewrite wave (so ,short-one open ,(gaze-hot 0.3)) (but drums bass) (given (held (loop way)))) wave)))
+    '(s (rewrite wave (so ,(some) open ,(gaze-hot 0.4)) (but drums) (given ,line ,far-wall)) wave)
+    '(s (rewrite wave (so ,short-one open ,(gaze-hot 0.3)) (but drums bass) (given (held (loop way)) ,far-wall)) wave)))
   ; Which way it goes.
   (let goes (pick
     '(s ,@gather ,@(wave-one one 3) ,@(clearing 1 (some)) ,@(wave-two two) ,@adrift ,@(wave-three (pick 8 16)) ,@(clearing 2 (some)))
