@@ -90,26 +90,6 @@ const PRIMS: &[(&str, Prim)] = &[
         let text = super::beats::snares(f, &mut || ev.draw(c));
         Ok(Value::Text(text.into()))
     }),
-    ("low-riff", |ev, c, x, _| {
-        let second = match x.first().and_then(Node::word) {
-            Some("call") => false,
-            Some("answer") => true,
-            _ => return c.fault("(low-riff call) or (low-riff answer)"),
-        };
-        let text = super::beats::low_riff(second, &mut || ev.draw(c));
-        match super::read::read(&c.at.file, &text)?.into_iter().next() {
-            Some(n) => Ok(Value::Code(n)),
-            None => c.fault("no riff"),
-        }
-    }),
-    ("picked", |ev, c, _, _| {
-        let text = super::beats::picked(&mut || ev.draw(c));
-        Ok(Value::Text(text.into()))
-    }),
-    ("own-riff", |ev, c, _, _| {
-        let text = super::beats::chug(&mut || ev.draw(c));
-        Ok(Value::Text(text.into()))
-    }),
     ("kicked", |ev, c, x, h| match x {
         [riff, bars] => {
             let Value::Text(t) = ev.eval(riff, h)? else {
@@ -217,7 +197,6 @@ const PRIMS: &[(&str, Prim)] = &[
     ("past", past),
     ("letters", letters),
     ("restruck", restruck),
-    ("fittest", super::grow::fittest),
     ("rewrite", |_, c, _, _| {
         c.fault(
             "(rewrite phrase edit...) changes a phrase from here on, and is a line of a section or of the song",
@@ -545,7 +524,7 @@ fn handed(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
 }
 
 /// `what` as the last operand of the call `how` is waiting to be.
-pub(super) fn given_last(how: &Node, what: Node) -> Node {
+fn given_last(how: &Node, what: Node) -> Node {
     let mut all = match how.list() {
         Some(l) if how.head().is_some_and(|h| h != "vau") => l.to_vec(),
         _ => vec![how.clone()],
@@ -3749,7 +3728,7 @@ fn an_edit(n: &Node, here: &Here) -> bool {
 }
 
 /// The edits an expression names, in order.
-pub(super) fn edits_in(e: &Node, here: &Here, deep: u32, out: &mut Vec<Node>) -> R<()> {
+fn edits_in(e: &Node, here: &Here, deep: u32, out: &mut Vec<Node>) -> R<()> {
     if deep > 16 || out.len() > 64 {
         return e.fault("a rule of rules without end");
     }
@@ -3771,7 +3750,7 @@ pub(super) fn edits_in(e: &Node, here: &Here, deep: u32, out: &mut Vec<Node>) ->
     Ok(())
 }
 
-pub(super) fn size(n: &Node) -> u64 {
+fn size(n: &Node) -> u64 {
     1 + n.list().map_or(0, |l| l.iter().map(size).sum())
 }
 

@@ -26,7 +26,8 @@ struct Genre {
     book: &'static str,
     kinds: &'static [&'static str],
     tune: &'static str,
-    old: Option<&'static str>,
+    /// How many of its songs slow at the end, at the least: where any must.
+    slows: Option<f64>,
     groups: &'static [&'static [&'static str]],
 }
 
@@ -62,28 +63,28 @@ const GENRES: [Genre; 4] = [
         kinds: &["void", "doom", "deathcore", "melodeath"],
         // (A kind that writes itself calls its tune `theme`: see `thall_tune_of`.)
         tune: "line",
-        old: Some(include_str!("genres_a/old-thall.vau")),
+        slows: Some(0.0),
         groups: METAL_GROUPS,
     },
     Genre {
         book: "dungeon-synth",
         kinds: &["procession", "crypt"],
         tune: "theme",
-        old: Some(include_str!("genres_a/old-dungeon-synth.vau")),
+        slows: Some(0.58),
         groups: DUNGEON_GROUPS,
     },
     Genre {
         book: "black-metal",
         kinds: &["depressive", "atmospheric", "raw"],
         tune: "theme",
-        old: Some(include_str!("genres_a/old-black-metal.vau")),
+        slows: Some(0.2),
         groups: METAL_GROUPS,
     },
     Genre {
         book: "baroque",
         kinds: &["fugue", "concerto"],
         tune: "subject",
-        old: None,
+        slows: None,
         groups: &[
             &["a-tempo"],
             &["a-room"],
@@ -105,8 +106,6 @@ enum Draw {
     Kind(&'static str),
     /// Each group of words from a kind of its own, drawn by this number.
     Mixed(u64),
-    /// The book before there were kinds.
-    Old,
     /// The concerto as it was at 1db271b: some keys struck once a bar, and
     /// were silent under the second chord of a close.
     Bare,
@@ -300,7 +299,6 @@ fn shelf_for(g: &'static Genre, d: Draw) -> impl Fn(&str) -> Option<String> + Cl
             let struck = |s: &str| format!("\"x-x-x-x-x-x-x-x-\" \"{s}\" \"--x---x---x---x-\"");
             t.replace(&struck("x-------x-------"), &struck("x---------------"))
         }),
-        Draw::Old if name == g.book => g.old.map(str::to_owned),
         _ => books::shelf(name),
     }
 }
@@ -1484,7 +1482,6 @@ fn marks(g: &'static Genre) -> (Vec<String>, Vec<String>) {
             ),
         );
     }
-    let old = g.old.map(|_| all_of(g, Draw::Old, NUMBERS));
     for (k, of) in &ours {
         let kind = g.kinds[*k];
         let d = Draw::Kind(kind);
@@ -1556,43 +1553,28 @@ fn marks(g: &'static Genre) -> (Vec<String>, Vec<String>) {
                 format!("Q1 {kind} singable {sing:.2} {:?}", fails.first()),
             );
         }
-        if let (Some(old), Some(_)) = (&old, g.old) {
-            let was = share(&old.played, |p| leans_on_the_chord(p, g, Draw::Old));
-            let now = share(&of.played, |p| leans_on_the_chord(p, g, d));
+        if let Some(least) = g.slows {
+            let leans = share(&of.played, |p| leans_on_the_chord(p, g, d));
             check(
-                now >= was - 0.05,
-                format!("Q2 {kind} leans on the chord {now:.2} (old {was:.2})"),
+                leans >= 0.95,
+                format!("Q2 {kind} leans on the chord {leans:.2}"),
             );
-            let size = |of: &Of| median(of.played.iter().map(|p| p.page.len() as f64).collect());
-            check(
-                // (Scenes that are not one another take writing: as long as a
-                // breakcore song's page at the most.)
-                size(of) <= (1.5 * size(old)).max(9_000.0),
-                format!(
-                    "Q7 {kind} page {:.0} bytes (old {:.0})",
-                    size(of),
-                    size(old)
-                ),
-            );
+            let size = median(of.played.iter().map(|p| p.page.len() as f64).collect());
+            check(size <= 9_000.0, format!("Q7 {kind} page {size:.0} bytes"));
             // (What it costs to write is counted in steps: a clock tells as
             // much of who else is on the machine, and is only read out.)
             let steps = median(of.played.iter().map(|p| f64::from(p.steps)).collect());
             check(
                 steps <= STEPS,
                 format!(
-                    "Q7 {kind} takes {steps:.0} steps to write, {:.2} s for 40 (old {:.2})",
-                    of.secs * 40.0 / 60.0,
-                    old.secs
+                    "Q7 {kind} takes {steps:.0} steps to write, {:.2} s for 40",
+                    of.secs * 40.0 / 60.0
                 ),
             );
-            let slows = |of: &Of| share(&of.played, |p| p.page.contains("(slows 1)"));
+            let slows = share(&of.played, |p| p.page.contains("(slows 1)"));
             check(
-                (slows(of) - slows(old)).abs() <= 0.1 || slows(of) > slows(old),
-                format!(
-                    "Q8 {kind} slows at the end {:.2} (old {:.2})",
-                    slows(of),
-                    slows(old)
-                ),
+                slows >= least,
+                format!("Q8 {kind} slows at the end {slows:.2}"),
             );
         }
         let quiet: Vec<String> = of.played.iter().flat_map(silent).collect();

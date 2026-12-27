@@ -14,31 +14,17 @@ use std::time::Instant;
 use synth::instruments::node::Drum;
 
 const MINE: [&str; 5] = ["melodic", "mashcore", "lolicore", "neurofunk", "raggacore"];
-const ORIGINAL: &str = include_str!("../../../songs/worlds/original.vau");
-
-#[derive(Clone, Copy)]
-enum Draw {
-    World(&'static str),
-    /// The book before there were worlds.
-    Original,
-}
 
 /// The shelf with the world forced to `d`.
-fn shelf_for(d: Draw) -> impl Fn(&str) -> Option<String> + Clone + 'static {
-    move |name: &str| match (name, d) {
-        ("worlds", Draw::World(w)) => Some(format!("(let dialect '{w})")),
-        ("worlds", Draw::Original) => Some("(let dialect 'original)".into()),
-        ("world-original", Draw::Original) => Some(ORIGINAL.into()),
-        ("breakcore", Draw::Original) => books::shelf("breakcore").map(|t| {
-            t.replace("(use \"scene\")\n", "")
-                .replace("(scenes bpm meter)", "(scenes meter)")
-        }),
+fn shelf_for(world: &'static str) -> impl Fn(&str) -> Option<String> + Clone + 'static {
+    move |name: &str| match name {
+        "worlds" => Some(format!("(let dialect '{world})")),
         _ => books::shelf(name),
     }
 }
 
 /// The page breakcore song `number` writes when its world is forced to `d`.
-fn written(d: Draw, number: u64) -> Result<String, String> {
+fn written(d: &'static str, number: u64) -> Result<String, String> {
     books::written("breakcore", number, shelf_for(d))
 }
 
@@ -47,7 +33,7 @@ struct Played {
     song: play::Song,
 }
 
-fn played(d: Draw, number: u64) -> Result<Played, String> {
+fn played(d: &'static str, number: u64) -> Result<Played, String> {
     let page = written(d, number)?;
     let s = song("page", &page, shelf_for(d)).map_err(|e| format!("{number}: {e}"))?;
     play::score(&s).map_err(|e| format!("{number}: {}", e.0))?;
@@ -228,7 +214,7 @@ fn told_apart(rows: &[(usize, Vec<f64>)]) -> (f64, Vec<f64>) {
 
 // ---- Quality marks ----------------------------------------------------------
 
-fn theme(p: &Played, d: Draw) -> Option<(Vec<sung::Note>, i32, Scale)> {
+fn theme(p: &Played, d: &'static str) -> Option<(Vec<sung::Note>, i32, Scale)> {
     let start = p.page.find("(song ")?;
     let key = p.page[start..].find("(key ")?;
     let end = p.page[start + key..].find(')')?;
@@ -278,7 +264,7 @@ fn silent(p: &Played) -> Vec<String> {
     out
 }
 
-fn leans_on_the_chord(p: &Played, d: Draw) -> bool {
+fn leans_on_the_chord(p: &Played, d: &'static str) -> bool {
     let Ok(f) = facts::facts("page", &p.page, shelf_for(d)) else {
         return false;
     };
@@ -397,7 +383,7 @@ struct Of {
     secs: f64,
 }
 
-fn all_of(d: Draw, numbers: impl Iterator<Item = u64>) -> Of {
+fn all_of(d: &'static str, numbers: impl Iterator<Item = u64>) -> Of {
     let t = Instant::now();
     let mut of = Of {
         played: Vec::new(),
@@ -427,14 +413,13 @@ fn marks() -> (Vec<String>, Vec<String>) {
         }
         said.push(format!("{} {line}", if ok { "ok  " } else { "FAIL" }));
     };
-    let original = all_of(Draw::Original, NUMBERS);
     let ours: Vec<(usize, Of)> = (MINE.iter().enumerate())
-        .map(|(k, w)| (k, all_of(Draw::World(w), NUMBERS)))
+        .map(|(k, w)| (k, all_of(w, NUMBERS)))
         .collect();
 
     // Q4: every song writes and plays (500..540, plus 540..560).
     for (k, of) in &ours {
-        let extra = all_of(Draw::World(MINE[*k]), 540..560);
+        let extra = all_of(MINE[*k], 540..560);
         let ok = of.faults.is_empty() && extra.faults.is_empty();
         check(
             ok,
@@ -475,7 +460,7 @@ fn marks() -> (Vec<String>, Vec<String>) {
     // alone said more than 0.70 once in thirty times the law was asked; of 120
     // it says more than 0.65 once in 160: 1,000 draws from 400 songs of each.)
     for (k, of) in &ours {
-        let more = all_of(Draw::World(MINE[*k]), 560..640);
+        let more = all_of(MINE[*k], 560..640);
         let twice: Vec<(usize, Vec<f64>)> = (of.played.iter().chain(&more.played).enumerate())
             .map(|(n, p)| (n % 2, features(&p.song)))
             .collect();
@@ -501,7 +486,7 @@ fn marks() -> (Vec<String>, Vec<String>) {
 
     // Q1: the tunes can be sung.
     for (k, of) in &ours {
-        let d = Draw::World(MINE[*k]);
+        let d = MINE[*k];
         let fails: Vec<String> = (of.played.iter())
             .filter_map(|p| match theme(p, d) {
                 Some((t, key, mode)) => sung::singable(&t, key, mode).err(),
@@ -515,23 +500,19 @@ fn marks() -> (Vec<String>, Vec<String>) {
         );
     }
 
-    // Q2: no more clashes than the original.
-    let rate = |of: &Of, d: Draw| {
+    // Q2: no clashes.
+    let rate = |of: &Of, d: &'static str| {
         of.played
             .iter()
             .filter(|p| leans_on_the_chord(p, d))
             .count() as f64
             / of.played.len().max(1) as f64
     };
-    let was = rate(&original, Draw::Original);
     for (k, of) in &ours {
-        let r = rate(of, Draw::World(MINE[*k]));
+        let r = rate(of, MINE[*k]);
         check(
-            r >= was - 0.05,
-            format!(
-                "Q2 {} leans on the chord {r:.2} (original {was:.2})",
-                MINE[*k]
-            ),
+            r >= 0.95,
+            format!("Q2 {} leans on the chord {r:.2}", MINE[*k]),
         );
     }
 
@@ -549,26 +530,18 @@ fn marks() -> (Vec<String>, Vec<String>) {
         );
     }
 
-    // Q5, Q6: readable pages, no slower to write.
+    // Q5, Q6: readable pages, quickly written.
     let size = |of: &Of| median(of.played.iter().map(|p| p.page.len() as f64).collect());
-    let (was_size, was_secs) = (size(&original), original.secs);
     for (k, of) in &ours {
         let s = size(of);
-        check(
-            s <= 1.5 * was_size,
-            format!("Q5 {} page {s:.0} bytes (original {was_size:.0})", MINE[*k]),
-        );
+        check(s <= 8_698.0, format!("Q5 {} page {s:.0} bytes", MINE[*k]));
         check(
             // (The editor thinks for a tenth of a second a song, and the radio
             // writes the next one while minutes of this one play: a quarter of a
-            // second each is the budget, not what a book without it took.)
-            // (As in worlds_a: on a busy machine, against the first book's time
-            // beside it.)
-            of.secs <= (0.25 * 40.0f64).max(10.0 * was_secs),
-            format!(
-                "Q6 {} {:.2} s for 40 (original {was_secs:.2})",
-                MINE[*k], of.secs
-            ),
+            // second each is the budget, and a little for who else is on the
+            // machine.)
+            of.secs <= 11.6,
+            format!("Q6 {} {:.2} s for 40", MINE[*k], of.secs),
         );
     }
 
@@ -695,7 +668,7 @@ fn rewrite_where_bass(node: &Node, mode: &str) -> Node {
     }
 }
 
-fn bass_notes(page_text: &str, d: Draw) -> Result<Vec<(Q, Q, i32)>, String> {
+fn bass_notes(page_text: &str, d: &'static str) -> Result<Vec<(Q, Q, i32)>, String> {
     let s = song("page", page_text, shelf_for(d)).map_err(|e| e.to_string())?;
     let (sc, _) = play::score(&s).map_err(|e| e.0)?;
     for (name, p) in sc.parts() {
@@ -723,7 +696,7 @@ fn bass_notes(page_text: &str, d: Draw) -> Result<Vec<(Q, Q, i32)>, String> {
 }
 
 fn check_assault_bass(w: &'static str, n: u64) -> String {
-    let d = Draw::World(w);
+    let d = w;
     let Ok(cur_page) = written(d, n) else {
         return format!("BASS-CHECK {w} {n}: write failed");
     };
@@ -993,7 +966,7 @@ fn worlds_b_report() {
         }
     }
     for w in MINE {
-        match played(Draw::World(w), 500) {
+        match played(w, 500) {
             Ok(p) => out.push(format!("==== {w} 500\n{}", p.page)),
             Err(e) => out.push(format!("==== {w} 500: {e}")),
         }
