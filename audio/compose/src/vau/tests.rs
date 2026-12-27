@@ -6,7 +6,6 @@ use crate::pattern::time::Q;
 mod alike;
 mod apart;
 mod count;
-mod editor;
 mod engine;
 mod engines;
 mod forms;
