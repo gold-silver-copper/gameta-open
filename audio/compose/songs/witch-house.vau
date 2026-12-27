@@ -64,11 +64,11 @@
 (op a-lead (far-down) here (if (= (pick 0 0 0 0 0 1) 1) (hire 'choir-pads 'dark-choir 'witch-voice) (a-singer far-down)))
 (op a-taped-lead (far-down) here (if (= (pick 0 0 0 0 0 1) 1) (hire 'dark-choir 'witch-voice) (eval '(hire ,@(who-lasts far-down)) here)))
 (op a-haze () here (hire 'dark-pads 'darkpad 'pad 'pipe-pad 'tonewheels 'air-pads 'pipes 'supersaw-pad))
-; Who tolls the roots; four of them an octave higher, where they begin. (Vibes ping
+; Who tolls the roots; three of them an octave higher, where they begin. (Vibes ping
 ; at three thousand hertz. A gong and a tam-tam have too few notes for it.)
-(op a-toll () here (hire 'temple-bell 'bell 'bowl 'dark-bell 'bonang 'saron 'music-box 'tubular-bells))
+(op a-toll () here (hire 'temple-bell 'bell 'bowl 'dark-bell 'bonang 'saron 'music-box))
 (op tolled-by (who) here
-  (let high-up (+ (is who 'bonang) (is who 'saron) (is who 'music-box) (is who 'tubular-bells)))
+  (let high-up (+ (is who 'bonang) (is who 'saron) (is who 'music-box)))
   '(bells (loop (pulse knell (roots ,(if high-up 'way '(low way)))))))
 ; ---- The way through a song ----
 ; Five hard scenes; and what lies before each of the last four, `-` if they
