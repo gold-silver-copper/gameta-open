@@ -122,6 +122,8 @@ macro_rules! organ_kind {
                 SAG: Ratio = Block(0.0, 4.0, 1.0) [Timbre] as "sag": "how far a full chord takes the wind down, times its own",
                 AIR: Ratio = Block(0.0, 4.0, 1.0) [Timbre] as "air",
                 KNOCK: Ratio = Block(0.0, 4.0, 1.0) [Timbre] as "knock",
+                ATTACK: Ratio = Block(-1.0, 1.0, 0.0) [Timbre] as "attack",
+                SPREAD: Ratio = Block(0.0, 8.0, 1.0) [Timbre] as "spread",
                 $($stops)*
             },
             shape: |_| Shape {
@@ -199,6 +201,8 @@ impl Instrument for dsp::Organ {
             sag: at(Pipes::SAG),
             air: at(Pipes::AIR),
             knock: at(Pipes::KNOCK),
+            attack: at(Pipes::ATTACK),
+            spread: at(Pipes::SPREAD),
         });
         let count = self.registration().stops.len();
         let mut stops = [1.0; dsp::organ::STOPS];

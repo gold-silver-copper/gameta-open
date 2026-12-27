@@ -121,7 +121,7 @@ pub const COMMON: &[(&str, &str, &str)] = &[
     (
         "attack",
         "Ratio",
-        "how long it takes to speak, times its own",
+        "how a note begins: -1 let in softly, 0 its own way, 1 as hard as it goes",
     ),
     ("release", "Ratio", "how long it takes to go, times its own"),
     (

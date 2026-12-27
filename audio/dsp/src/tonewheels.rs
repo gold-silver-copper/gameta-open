@@ -140,6 +140,11 @@ pub struct Drawn {
     pub bars: [f32; BARS],
     /// How much of the percussion there is (0 to 2, 1 its own).
     pub ping: f32,
+    /// How long that rings, how quick the scanner is and how quick the speaker,
+    /// times their own (0.2 to 4, 0.25 to 3, 0.4 to 2).
+    pub rings: f32,
+    pub swirls: f32,
+    pub turns: f32,
     /// How deep the scanner swirls it (0 to 1).
     pub chorus: f32,
     /// How fast the speaker turns (0 slow, 1 fast), and whether it sees to
@@ -161,6 +166,9 @@ impl Drawn {
     pub const JAZZ: Drawn = Drawn {
         bars: [1.0, 1.0, 1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0],
         ping: 1.0,
+        rings: 1.0,
+        swirls: 1.0,
+        turns: 1.0,
         chorus: 0.0,
         spin: 0.0,
         auto: false,
@@ -174,6 +182,9 @@ impl Drawn {
         Drawn {
             bars: self.bars.map(|b| held(b, 0.0, 1.0, 0.0)),
             ping: held(self.ping, 0.0, 2.0, 1.0),
+            rings: held(self.rings, 0.2, 4.0, 1.0),
+            swirls: held(self.swirls, 0.25, 3.0, 1.0),
+            turns: held(self.turns, 0.4, 2.0, 1.0),
             chorus: held(self.chorus, 0.0, 1.0, 0.0),
             spin: held(self.spin, 0.0, 1.0, 0.0),
             auto: self.auto,
@@ -300,6 +311,13 @@ struct Build {
     walls: f32,
 }
 
+impl Build {
+    /// Where it is sent: turns a second.
+    fn to(&self, spin: f32, quick: f32) -> f32 {
+        quick * (self.speeds.0 + (self.speeds.1 - self.speeds.0) * spin)
+    }
+}
+
 const HORN_BUILD: Build = Build {
     reach: HORN_REACH,
     speeds: HORN,
@@ -338,8 +356,8 @@ impl Rotor {
 
     /// Turns it on by the samples between two looks, and sees where that
     /// leaves every path.
-    fn turn(&mut self, rate: f32, build: &Build, spin: f32) {
-        let to = build.speeds.0 + (build.speeds.1 - build.speeds.0) * spin;
+    fn turn(&mut self, rate: f32, build: &Build, (spin, quick): (f32, f32)) {
+        let to = build.to(spin, quick);
         let takes = if to > self.speed {
             build.takes.0
         } else {
@@ -413,6 +431,8 @@ crate::restored! {
         dulls: (f32, f32),
         /// How fast it is sent to turn, 0 slow to 1 fast: it takes its time.
         pub spin: f32,
+        /// Its speeds, times their own.
+        pub quick: f32,
         /// How far from it the microphones are sent (0 to 1).
         pub far: f32,
     }
@@ -436,13 +456,14 @@ impl Speaker {
             looks: 0,
             dulls: (pole(rate, 1800.0), pole(rate, 400.0)),
             spin: 0.0,
+            quick: 1.0,
             far,
         }
     }
 
     /// As if it had long been turning as it is sent to.
     fn settle(&mut self) {
-        let at = |b: &Build| b.speeds.0 + (b.speeds.1 - b.speeds.0) * self.spin;
+        let at = |b: &Build| b.to(self.spin, self.quick);
         (self.horn.speed, self.drum.speed) = (at(&HORN_BUILD), at(&DRUM_BUILD));
         self.horn.far = STAND.0 + (STAND.1 - STAND.0) * self.far;
     }
@@ -454,8 +475,10 @@ impl Speaker {
             let at = STAND.0 + (STAND.1 - STAND.0) * self.far;
             self.horn.far += WALKS * (at - self.horn.far);
             self.drum.far = self.horn.far;
-            self.horn.turn(self.rate, &HORN_BUILD, self.spin);
-            self.drum.turn(self.rate, &DRUM_BUILD, self.spin);
+            self.horn
+                .turn(self.rate, &HORN_BUILD, (self.spin, self.quick));
+            self.drum
+                .turn(self.rate, &DRUM_BUILD, (self.spin, self.quick));
         }
         self.looks -= 1;
         let high = self.high.run(x);
@@ -561,6 +584,7 @@ impl Tonewheels {
         let drawn = drawn.held();
         if drawn != self.drawn {
             self.drawn = drawn;
+            self.falls = 0.001f32.powf(1.0 / (PING.1 * drawn.rings * self.rate));
             self.to_bars = drawn.bars.map(loud);
             // (Driven, it is about as loud, and breaks up.)
             let drive = 10f32.powf(drawn.drive / 20.0);
@@ -578,7 +602,7 @@ impl Tonewheels {
         (self.knock, self.age, self.chorus) = (d.knock, d.age, d.chorus);
         self.drive = self.to_drive;
         self.speaker.spin = if d.auto { 0.0 } else { d.spin };
-        self.speaker.far = d.far;
+        (self.speaker.far, self.speaker.quick) = (d.far, d.turns);
         self.speaker.settle();
     }
 
@@ -821,7 +845,7 @@ impl Tonewheels {
         // The scanner: a line of coils and condensers, read back and forth.
         self.lined += self.line_pole * (sum - self.lined);
         self.line.push(self.lined);
-        self.scans += SCANNER.0 / rate;
+        self.scans += SCANNER.0 * d.swirls / rate;
         self.scans -= self.scans.floor();
         if self.chorus > 1e-4 {
             let far = SCANNER.1 * rate * (0.5 + 0.45 * sin_turns(self.scans));
@@ -846,7 +870,7 @@ impl Tonewheels {
             true => f32::from(self.chord as f32 > 0.5 * rate),
             false => d.spin,
         };
-        self.speaker.far = d.far;
+        (self.speaker.far, self.speaker.quick) = (d.far, d.turns);
         let (l, r) = self.speaker.run(y);
         (GAIN * l, GAIN * r)
     }

@@ -368,6 +368,8 @@ pub struct Stand {
     pub knock: f32,
     /// The lid: 0 shut, 1 open.
     pub lid: f32,
+    /// How loud the strings nobody struck answer, times their own (0 to 4).
+    pub sympathy: f32,
 }
 
 impl Stand {
@@ -377,6 +379,7 @@ impl Stand {
         release: 1.0,
         knock: 1.0,
         lid: 1.0,
+        sympathy: 1.0,
     };
 
     fn held(self) -> Stand {
@@ -386,6 +389,7 @@ impl Stand {
             release: held(self.release, 0.25, 16.0, 1.0),
             knock: held(self.knock, 0.0, 4.0, 1.0),
             lid: held(self.lid, 0.0, 1.0, 1.0),
+            sympathy: held(self.sympathy, 0.0, 4.0, 1.0),
         }
     }
 }
@@ -582,6 +586,7 @@ crate::restored! {
         wood: Modal<26>,
         knock: f32,
         lid: f32,
+        answers: f32,
         glide: f32,
         air: [f32; 2],
         airy: f32,
@@ -651,6 +656,7 @@ impl Piano {
             wood: Modal::new(rate, WOOD),
             knock: 1.0,
             lid: 1.0,
+            answers: 1.0,
             glide: crate::smooth::coef(rate, 0.02),
             air: [0.0; 2],
             airy: pole(rate, AIR),
@@ -1061,10 +1067,9 @@ impl Piano {
         } else {
             (self.thump, self.thump_lp) = (0.0, (0.0, 0.0));
         }
-        let board = [
-            left - SYMPATHY_OUT * sympathy + thump,
-            right - SYMPATHY_OUT * sympathy + thump,
-        ];
+        self.answers += self.glide * (self.stand.sympathy - self.answers);
+        let sympathy = SYMPATHY_OUT * self.answers * sympathy;
+        let board = [left - sympathy + thump, right - sympathy + thump];
         self.knock += self.glide * (self.stand.knock - self.knock);
         self.lid += self.glide * (self.stand.lid - self.lid);
         let wood = WOODEN * self.knock * self.wood.run(knock);
