@@ -44,7 +44,7 @@
 //! **Outputs:** one stereo pair.
 
 use super::Listed;
-use super::sounds::Draw::{Of, Word};
+use super::sounds::Draw::{self, Of, Word};
 use super::whole::{Instrument, On, Whole, shade};
 use crate::instruments::{Family as Group, Kind as Role};
 use crate::song::{Class, Db, Occurrence, Port, Ratio, Run, Semitones, Shape};
@@ -137,78 +137,103 @@ impl Lutes {
     }
 }
 
-/// What strikes a church bell: the softer, the heavier, or it would be the
-/// quieter.
+/// How a lute is plucked, strung and built.
 #[rustfmt::skip]
-const CLAPPER: super::sounds::Draw = Of(&[
-    ("a muffled clapper", &[("hammer", 0.6, 0.85), ("mallet-weight", 1.45, 1.1)]),
-    ("a bare one", &[("hammer", 0.95, 1.25), ("mallet-weight", 1.0, 0.9)]),
+const PLUCKED: Draw = Of(&[
+    ("a fingertip over the neck", &[("attack", -0.95, -0.75), ("bridge", -0.35, -0.15), ("ring", 0.8, 0.6)]),
+    ("a fingertip by the bridge", &[("attack", -0.65, -0.5), ("bridge", 0.5, 0.75), ("ring", 1.4, 1.9)]),
+    ("a small tight body, picked hard", &[("attack", 0.4, 0.9), ("body-size", 0.72, 0.6), ("ring", 0.75, 0.6)]),
+    ("a big body that rings", &[("attack", -0.15, 0.1), ("body-size", 1.6, 1.95), ("ring", 1.5, 1.9)]),
+    ("old strings", &[("bright", -0.8, -1.0), ("attack", -0.4, -0.3), ("body-size", 1.2, 1.35), ("bridge", -0.2, 0.0)]),
+    ("a hard point at the bridge", &[("attack", 0.5, 1.0), ("bridge", 0.55, 0.8), ("body-size", 0.8, 0.9), ("ring", 1.5, 2.0)]),
+]);
+/// What strikes a church bell, and where. (What is soft is heavier, or it would
+/// be the quieter.)
+#[rustfmt::skip]
+const TOLLED: Draw = Of(&[
+    ("a clapper in leather", &[("hammer", 0.5, 0.6), ("mallet-weight", 1.65, 1.45)]),
+    ("a muffled clapper, long", &[("hammer", 0.72, 0.82), ("mallet-weight", 1.15, 1.05), ("ring", 1.4, 1.7)]),
+    ("its own, short", &[("hammer", 0.95, 1.05), ("mallet-weight", 1.25, 1.2), ("ring", 0.45, 0.55)]),
+    ("a bare clapper", &[("hammer", 1.25, 1.45), ("mallet-weight", 0.92, 0.85)]),
+    ("a hand laid on it", &[("hammer", 0.8, 0.9), ("mallet-weight", 1.75, 1.7), ("damp", 0.07, 0.11)]),
+    ("struck on its shoulder", &[("hammer", 1.1, 1.2), ("mallet-weight", 1.7, 1.9), ("strike-place", 0.42, 0.52)]),
+]);
+/// What strikes a gong or a pot of the gamelan, and where.
+#[rustfmt::skip]
+const BEATEN: Draw = Of(&[
+    ("a thick soft beater", &[("hammer", 0.58, 0.66), ("mallet-weight", 1.65, 1.45)]),
+    ("a soft one, long", &[("hammer", 0.75, 0.85), ("mallet-weight", 1.2, 1.1), ("ring", 1.5, 1.8)]),
+    ("its own, short", &[("hammer", 0.95, 1.05), ("mallet-weight", 1.35, 1.25), ("ring", 0.35, 0.45)]),
+    ("a firm one", &[("hammer", 1.35, 1.7), ("mallet-weight", 0.95, 0.9)]),
+    ("a hand laid on it", &[("hammer", 1.0, 1.15), ("mallet-weight", 1.45, 1.55), ("damp", 0.09, 0.14)]),
+    ("a firm one at its edge", &[("hammer", 1.4, 1.6), ("mallet-weight", 1.4, 1.6), ("strike-place", 0.68, 0.78)]),
+]);
+/// The mallets of a marimba or a vibraphone.
+#[rustfmt::skip]
+const MALLETS: Draw = Of(&[
+    ("soft yarn", &[("hammer", 0.36, 0.43), ("mallet-weight", 1.15, 1.1)]),
+    ("yarn, long", &[("hammer", 0.58, 0.68), ("ring", 1.5, 1.9)]),
+    ("their own, short", &[("hammer", 0.95, 1.1), ("mallet-weight", 1.4, 1.3), ("ring", 0.3, 0.4)]),
+    ("hard cord", &[("hammer", 1.4, 1.65)]),
+    ("beside the cord", &[("hammer", 0.8, 0.9), ("mallet-weight", 1.1, 1.2), ("strike-place", 0.18, 0.26)]),
+    ("yarn at the bar's end", &[("hammer", 0.6, 0.7), ("mallet-weight", 0.9, 0.85), ("strike-place", 0.95, 1.0)]),
+]);
+/// The hammers and sticks of small bars.
+#[rustfmt::skip]
+const HAMMERS: Draw = Of(&[
+    ("in thick cloth", &[("hammer", 0.45, 0.54), ("mallet-weight", 1.55, 1.4)]),
+    ("in cloth, long", &[("hammer", 0.68, 0.76), ("mallet-weight", 1.05, 1.0), ("ring", 1.4, 1.7)]),
+    ("their own, short", &[("hammer", 0.95, 1.1), ("mallet-weight", 1.5, 1.4), ("ring", 0.35, 0.45)]),
+    ("bare", &[("hammer", 1.6, 1.95)]),
+    ("beside the cord", &[("hammer", 0.8, 0.9), ("mallet-weight", 1.2, 1.35), ("strike-place", 0.12, 0.2)]),
+    ("in cloth at the bar's end", &[("hammer", 0.6, 0.7), ("mallet-weight", 0.9, 0.85), ("strike-place", 0.95, 1.0)]),
 ]);
 
-/// What is drawn of a row here that is hired ([`super::sounds`]). What strikes
-/// says most: the softer, the darker. (Measured on one tune: a value by itself
-/// moves the level some 2 dB at most, a whole draw 3.)
+/// What is drawn of a row here that is hired ([`super::sounds`]): kinds that are
+/// some 3 dB apart in what is heard, each within some 2 dB of the row's own level.
 #[rustfmt::skip]
 pub const SOUNDS: super::sounds::Sounds = &[
-    ("oud", &[Word("attack", -0.8, 1.0), Word("bridge", -0.2, 0.3), Word("ring", 0.7, 2.0),
-        Word("spread", 0.0, 3.0), Word("body-size", 0.7, 1.6)]),
-    ("kanun", &[Word("attack", -0.9, 0.0), Word("bridge", -0.6, 0.5), Word("bright", -1.0, 0.5),
-        Word("ring", 0.6, 1.6), Word("spread", 0.0, 2.5), Word("body-size", 0.6, 1.8)]),
-    ("tres", &[Word("attack", -0.95, 0.0), Word("bridge", -0.25, 0.35), Word("bright", -1.0, 0.6),
-        Word("ring", 0.7, 1.6), Word("body-size", 0.6, 2.0)]),
-    ("tambura", &[Word("attack", -0.85, 0.0), Word("bridge", -0.5, 0.4), Word("bright", -1.0, 0.2),
-        Word("ring", 0.6, 1.7), Word("spread", 0.0, 3.0), Word("body-size", 0.7, 1.6)]),
-    ("nylon guitar", &[Word("attack", -1.0, 0.5), Word("bridge", -0.5, 0.5), Word("bright", 0.0, 0.9),
-        Word("ring", 0.5, 1.8), Word("body-size", 0.65, 1.9)]),
-    ("bell", &[CLAPPER, Word("ring", 0.6, 1.6)]),
-    ("dark bell", &[CLAPPER, Word("ring", 0.6, 1.6)]),
-    ("temple bell", &[Of(&[
-        ("a beam in cloth", &[("hammer", 0.5, 0.8), ("mallet-weight", 1.4, 1.05)]),
-        ("a bare beam", &[("hammer", 1.0, 1.8), ("mallet-weight", 1.0, 0.95)]),
-    ]), Word("ring", 0.6, 1.6)]),
+    ("oud", &[PLUCKED, Word("spread", 0.0, 3.0)]),
+    ("kanun", &[PLUCKED, Word("spread", 0.0, 2.5)]),
+    ("tres", &[PLUCKED, Word("spread", 0.0, 3.0)]),
+    ("tambura", &[PLUCKED, Word("spread", 0.0, 3.0)]),
+    ("nylon guitar", &[PLUCKED]),
+    ("bell", &[TOLLED]),
+    ("dark bell", &[TOLLED]),
+    ("temple bell", &[TOLLED]),
     ("bowl", &[Of(&[
-        ("a stick in felt", &[("hammer", 0.6, 0.85), ("mallet-weight", 1.45, 1.1)]),
-        ("a bare stick", &[("hammer", 1.0, 1.4), ("mallet-weight", 1.0, 0.8)]),
-    ]), Word("ring", 0.65, 1.5)]),
-    ("music box", &[Word("hammer", 0.25, 1.1), Of(&[
-        ("its teeth ring on", &[("ring", 0.65, 1.7)]),
-        ("a hand on the comb", &[("damp", 0.04, 0.1), ("mallet-weight", 1.2, 1.4)]),
+        ("a stick in thick felt", &[("hammer", 0.55, 0.62), ("mallet-weight", 1.7, 1.5)]),
+        ("a stick in felt, long", &[("hammer", 0.75, 0.85), ("mallet-weight", 1.05, 0.95), ("ring", 1.4, 1.7)]),
+        ("its own, short", &[("hammer", 0.95, 1.05), ("mallet-weight", 1.5, 1.4), ("ring", 0.35, 0.45)]),
+        ("a bare stick", &[("hammer", 1.35, 1.55), ("mallet-weight", 0.85, 0.75)]),
+        ("a finger on its rim", &[("hammer", 0.9, 1.0), ("mallet-weight", 2.0, 2.3), ("damp", 0.03, 0.05)]),
+        ("struck on its wall", &[("hammer", 1.0, 1.1), ("mallet-weight", 1.75, 1.95), ("strike-place", 0.48, 0.56)]),
     ])]),
-    ("marimba", &[Word("hammer", 0.4, 1.4), Word("strike-place", 0.0, 0.2), Of(&[
-        ("its bars ring on", &[("ring", 0.7, 1.7)]),
-        ("a hand on the bars", &[("damp", 0.03, 0.1), ("mallet-weight", 1.15, 1.35)]),
+    ("music box", &[Of(&[
+        ("teeth in felt", &[("hammer", 0.25, 0.29)]),
+        ("softer teeth, long", &[("hammer", 0.38, 0.46), ("ring", 1.4, 1.8)]),
+        ("its own, short", &[("hammer", 0.9, 1.0), ("mallet-weight", 1.4, 1.25), ("ring", 0.25, 0.36)]),
+        ("its own, long", &[("hammer", 1.0, 1.1), ("mallet-weight", 0.9, 0.85), ("ring", 1.7, 2.0)]),
+        ("a hand on the comb", &[("hammer", 0.7, 0.8), ("mallet-weight", 1.6, 1.8), ("damp", 0.14, 0.2)]),
+        ("felt and a hand on the comb", &[("hammer", 0.3, 0.34), ("mallet-weight", 1.6, 1.8), ("damp", 0.1, 0.15)]),
     ])]),
-    ("vibes", &[Word("hammer", 0.45, 1.4), Word("strike-place", 0.0, 0.2), Word("ring", 0.5, 1.7),
-        Word("tremolo-speed", 0.4, 1.8)]),
-    ("glockenspiel", &[Of(&[
-        ("a mallet in rubber", &[("hammer", 0.45, 0.7), ("mallet-weight", 1.4, 1.05)]),
-        ("a bare one", &[("hammer", 0.95, 1.4), ("mallet-weight", 1.0, 0.95)]),
-    ]), Word("ring", 0.65, 1.3)]),
-    ("balafon", &[Of(&[
-        ("sticks in thick rubber", &[("hammer", 0.4, 0.65), ("mallet-weight", 1.65, 1.15)]),
-        ("bare sticks", &[("hammer", 1.4, 3.5)]),
-    ]), Word("ring", 0.75, 1.5), Word("damp", 0.0, 0.08)]),
-    ("saron", &[Of(&[
-        ("a hammer in cloth", &[("hammer", 0.5, 0.75), ("mallet-weight", 1.55, 1.1)]),
-        ("a bare one", &[("hammer", 1.0, 1.5)]),
-    ]), Word("ring", 0.6, 1.7), Word("strike-place", 0.0, 0.15)]),
-    ("bonang", &[Of(&[
-        ("a stick wound thick", &[("hammer", 0.65, 0.85), ("mallet-weight", 1.4, 1.1)]),
-        ("one wound thin", &[("hammer", 1.0, 1.8), ("mallet-weight", 1.0, 0.95)]),
-    ]), Word("ring", 0.7, 1.7), Word("strike-place", 0.0, 0.45)]),
-    ("kenong", &[Of(&[
-        ("a stick wound thick", &[("hammer", 0.65, 0.85), ("mallet-weight", 1.55, 1.15)]),
-        ("one wound thin", &[("hammer", 1.0, 1.7), ("mallet-weight", 1.0, 0.9)]),
-    ]), Word("ring", 0.5, 1.9), Word("strike-place", 0.0, 0.45)]),
-    ("kempul", &[Of(&[
-        ("a soft beater", &[("hammer", 0.65, 0.85), ("mallet-weight", 1.6, 1.15)]),
-        ("a firm one", &[("hammer", 1.0, 1.5), ("mallet-weight", 1.0, 0.9)]),
-    ]), Word("ring", 0.5, 1.9), Word("strike-place", 0.0, 0.45)]),
-    ("gong", &[Of(&[
-        ("a soft beater", &[("hammer", 0.6, 0.85), ("mallet-weight", 1.35, 1.1)]),
-        ("a firm one", &[("hammer", 1.0, 1.8), ("mallet-weight", 1.0, 0.95)]),
-    ]), Word("ring", 0.5, 1.8), Word("strike-place", 0.0, 0.45)]),
-    ("tam-tam", &[Word("hammer", 0.7, 1.2), Word("ring", 0.6, 1.3), Word("strike-place", 0.0, 0.4)]),
+    ("marimba", &[MALLETS]),
+    ("vibes", &[MALLETS, Word("tremolo-speed", 0.4, 1.8)]),
+    ("glockenspiel", &[HAMMERS]),
+    ("balafon", &[HAMMERS]),
+    ("saron", &[HAMMERS]),
+    ("bonang", &[BEATEN]),
+    ("kenong", &[BEATEN]),
+    ("kempul", &[BEATEN]),
+    ("gong", &[BEATEN]),
+    ("tam-tam", &[Of(&[
+        ("a great soft beater", &[("hammer", 0.55, 0.62), ("mallet-weight", 1.3, 1.2)]),
+        ("a soft one, long", &[("hammer", 0.75, 0.82), ("ring", 1.3, 1.5)]),
+        ("its own, short", &[("hammer", 0.95, 1.05), ("ring", 0.45, 0.6), ("mallet-weight", 1.05, 1.05)]),
+        ("a firm one", &[("hammer", 1.25, 1.4), ("mallet-weight", 0.9, 0.85)]),
+        ("struck towards its edge", &[("hammer", 1.0, 1.1), ("mallet-weight", 1.1, 1.15), ("strike-place", 0.45, 0.55)]),
+        ("a hand laid on it", &[("hammer", 1.0, 1.1), ("mallet-weight", 1.15, 1.2), ("damp", 0.05, 0.08)]),
+    ])]),
 ];
 
 crate::song::kind!(Lutes {
