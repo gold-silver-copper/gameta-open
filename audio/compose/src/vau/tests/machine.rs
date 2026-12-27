@@ -1,13 +1,60 @@
 //! What any song of breakcore's keeps, whichever of its ten worlds it is from.
 
 use crate::vau::books;
-use crate::vau::music::What;
+use crate::vau::music::{Event, What};
 use crate::vau::play::Song;
 use std::collections::{BTreeMap, BTreeSet};
 
 fn heard(number: u64) -> Song {
     let page = crate::vau::page("breakcore", number).unwrap_or_else(|e| panic!("{number}: {e}"));
     crate::vau::song("page", &page, books::shelf).unwrap_or_else(|e| panic!("{number}: {e}"))
+}
+
+/// The drops of a song: from where to where, how hot, and how much louder each says
+/// it is.
+fn drops(song: &Song) -> Vec<((f64, f64), f32, f32)> {
+    let drop = |e: &Event| match &e.what {
+        What::Section {
+            role, heat, louder, ..
+        } if &**role == "full" => Some((
+            (e.at.to_f64(), e.at.to_f64() + e.len.to_f64()),
+            *heat,
+            *louder,
+        )),
+        _ => None,
+    };
+    song.music.events.iter().filter_map(drop).collect()
+}
+
+/// Whether nothing comes up to the last drop: none before it is as hot, and none
+/// says it is louder. (Each by itself: a cooler one that is turned up is as much
+/// ahead of it as a hotter one.)
+fn the_last_is_the_most(drops: &[((f64, f64), f32, f32)]) -> bool {
+    drops
+        .split_last()
+        .is_none_or(|(last, others)| others.iter().all(|d| d.1 < last.1 && d.2 <= last.2))
+}
+
+#[test]
+fn a_drop_turned_up_is_no_less_than_the_last() {
+    let song = |first: &str, last: &str| {
+        let page = format!(
+            "(song t (bpm 160) (key d minor) (players (lead cello))
+             (section 2 full {first} (lead (hold 1))) (section 2 full {last} (lead (hold 1))))"
+        );
+        drops(&crate::vau::song("page", &page, books::shelf).unwrap())
+    };
+    for (first, last, most) in [
+        ("0.8", "0.9", true),
+        ("0.8 (louder 3)", "0.9 (louder 3)", true),
+        ("0.8", "0.9 (louder 2)", true),
+        ("0.9", "0.9", false),
+        ("0.8 (louder 3)", "0.9", false),
+        ("0.8", "0.9 (louder -2)", false),
+    ] {
+        let got = the_last_is_the_most(&song(first, last));
+        assert_eq!(got, most, "{first}, then {last}");
+    }
 }
 
 /// Twenty songs of each world: between two drops there are 32 seconds at the most,
@@ -27,14 +74,11 @@ fn a_song_keeps_its_drops_near_and_does_not_fall_silent() {
         *had += 1;
         let song = heard(n);
         let second = 240.0 / f64::from(song.bpm);
-        let span = |e: &crate::vau::music::Event| (e.at.to_f64(), e.at.to_f64() + e.len.to_f64());
-        let mut drops = Vec::new();
+        let span = |e: &Event| (e.at.to_f64(), e.at.to_f64() + e.len.to_f64());
+        let drops = drops(&song);
         let mut on = Vec::new();
         for e in &song.music.events {
             match &e.what {
-                What::Section { role, heat, .. } if &**role == "full" => {
-                    drops.push((span(e), *heat))
-                }
                 What::Note { .. } | What::Read(_) | What::Hit { .. } | What::Sweep { .. } => {
                     on.push(span(e));
                 }
@@ -49,8 +93,8 @@ fn a_song_keeps_its_drops_near_and_does_not_fall_silent() {
                 wrong.push(format!("{world} {n}: {far:.0} s to the next drop"));
             }
         }
-        let (last, others) = drops.split_last().unwrap();
-        if others.iter().any(|d| d.1 >= last.1) {
+        assert!(!drops.is_empty(), "{world} {n}");
+        if !the_last_is_the_most(&drops) {
             wrong.push(format!("{world} {n}: its last drop is not its hottest"));
         }
         on.sort_by(|a, b| a.0.total_cmp(&b.0));
