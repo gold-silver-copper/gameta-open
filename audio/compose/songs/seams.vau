@@ -205,12 +205,12 @@
 ; as far as it will have come when it stops, which its tempo and its scenes say.
 ; It begins with a scene, and the seam to that, once more, is the last thing in it.)
 (op seams-along (page rows) here
-  (let scenes (the-scenes page))
   (let lines (nth page (count page)))
   (let u (until-in lines 1))
+  (let scenes (if u (with-guests (the-scenes page) (nth (nth lines u) 3) (phrase-in page 'guests 1)) (the-scenes page)))
   (let round (if u (some-lines (nth lines u) 3 999) '(round)))
   (let as-far (if u (last-of-rounds round scenes (bars-until lines scenes (- u 1)) (ends-at (nth lines u) lines here) 1 1) 0))
-  (let gone-along (if u (guests-named page '(,(called lines) ,@(some-lines lines 1 (- u 1)) ,@round ,@(some-lines round 1 as-far) ,@(some-lines lines (+ u 1) 999))) lines))
+  (let gone-along (if u '(,(called lines) ,@(some-lines lines 1 (- u 1)) ,@round ,@(some-lines round 1 as-far) ,@(some-lines lines (+ u 1) 999)) lines))
   (let found (item-by-item (vau (x k all) there
       (if (if (= k 1) 0 (scene-is x scenes 2)) '(found ,x ,k) '(none))) gone-along))
   (let ways (ways-along 2 found scenes gone-along rows '(ways first)
@@ -243,11 +243,10 @@
   (let long (long-is (nth round i) scenes))
   (if (= long 0) (last-of-rounds round scenes now-at end (+ k 1) so-far)
     (if (< (+ now-at (/ long 2)) end) (last-of-rounds round scenes (+ now-at long) end (+ k 1) i) so-far)))
-; (Who comes in one by one, `(welcoming guests)`, has come.)
-(op guests-named (page lines) here
-  (let guests (phrase-in page 'guests 1))
-  (if guests (item-by-item (vau (x k all) there
-      (if (says x 'welcoming) '(rewrite ,(nth x 1) ,@(item-by-item (vau (g n them) inner '(joined-by ,g)) guests)) x)) lines) lines))
+; (Who comes in one by one as it goes round, the `guests`, is there: whoever has not
+; come yet is nobody to a seam.)
+(op with-guests (scenes name guests) here
+  (if guests (item-by-item (vau (p k all) there (if (is (nth p 1) name) '(phrase ,name (section ,@(nth p 2) ,@guests)) p)) scenes) scenes))
 (op phrase-in (page name k) here
   (let p (nth page k))
   (if (< (count page) k) 0 (if (if (count p) (* (is (called p) 'phrase) (is (nth p 1) name)) 0) (nth p 2) (phrase-in page name (+ k 1)))))

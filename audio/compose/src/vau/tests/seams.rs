@@ -1124,6 +1124,46 @@ fn a_seam_to_a_scene_that_is_not_said_is_not_there() {
     }
 }
 
+/// A page as its book wrote it: with no seam, and with every scene the seams have
+/// given a name where it stood.
+pub(super) fn unseamed(text: &str) -> String {
+    const GIVEN: [&str; 12] = [
+        "opening",
+        "leaving",
+        "first-climb",
+        "second-climb",
+        "hanging",
+        "hanging-on",
+        "hanging-still",
+        "calm",
+        "lull",
+        "haze",
+        "fog",
+        "vale",
+    ];
+    let mut trees = read::read("page", &without(text, None).0).unwrap();
+    let name = |t: &read::Node| -> Option<(String, read::Node)> {
+        let (Some("phrase"), Some([_, name, scene])) = (t.head(), t.list()) else {
+            return None;
+        };
+        let name = name.word().filter(|w| GIVEN.contains(w))?;
+        (scene.head() == Some("section")).then(|| (name.to_owned(), scene.clone()))
+    };
+    let named: Vec<_> = trees.iter().filter_map(name).collect();
+    trees.retain(|t| name(t).is_none());
+    for t in &mut trees {
+        if let (Some("song"), Some(lines)) = (t.head(), t.list()) {
+            let there = |l: &read::Node| {
+                let one = named.iter().find(|n| l.word() == Some(&*n.0));
+                one.map(|n| n.1.clone())
+            };
+            let lines = lines.iter().map(|l| there(l).unwrap_or_else(|| l.clone()));
+            *t = t.saying(read::Form::List(lines.collect()));
+        }
+    }
+    read::page(&trees)
+}
+
 /// The seam before a song's `k`-th scene (the first is 0).
 pub(super) fn seam_before(text: &str, k: usize) -> Option<String> {
     let scene = |l: &String| !l.starts_with('(') || l.starts_with("(section ");

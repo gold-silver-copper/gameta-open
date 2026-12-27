@@ -100,8 +100,7 @@ fn a_page_of_forty_lines_is_a_whole_song() {
         for (n, p) in each(kind) {
             // (As its book wrote it: how it goes from scene to scene is put in later,
             // as the sounds of who is hired are.)
-            let plain = super::seams::without(&p.page, None).0;
-            let lines = page(&as_hired(&plain))
+            let lines = page(&as_hired(&super::seams::unseamed(&p.page)))
                 .lines()
                 .filter(|l| !l.is_empty())
                 .count();
