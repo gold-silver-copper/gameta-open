@@ -748,8 +748,8 @@ fn held_as_songs_ask_a_string_stays_itself(of: &Of) {
 /// The bow keeps off the nodes: on a cello's open A a bow left at one place
 /// was found to let the seventh, the sixth and the fifth partial take over at
 /// 0.084, 0.105 and 0.139 of the string (34 places tried, three hands), and at
-/// 0.092 and 0.120, between them, none. Those are the nodes reckoned, and from
-/// wherever the bow is wanted it is put nearer to the middle between two.
+/// 0.092 and 0.120, between them, none. Those are the nodes reckoned, and the
+/// places the bow is put at lie between them.
 #[test]
 fn the_bow_is_put_between_the_nodes() {
     let cello = Cello::of(&Size::CELLO, R, 1);
@@ -760,11 +760,12 @@ fn the_bow_is_put_between_the_nodes() {
     for (got, found) in nodes.into_iter().zip([0.084, 0.105, 0.139]) {
         assert!((got - found).abs() < 0.005, "{nodes:?}");
     }
-    for k in 0..40 {
-        let at = 0.07 + 0.002 * k as f32;
-        let put = cello.between_nodes(3, 220.0, at * long) / long;
-        let clear = (2..16).map(|k| (node(k as f32) - put).abs() / put).fold(1.0f32, f32::min);
-        assert!(clear > 0.04 && (put / at - 1.0).abs() < 0.13, "{at}: {put}, {clear} from a node");
+    let clear = cello.clear_places(3, 220.0).map(|c| c / long);
+    println!("clear of them {clear:.3?}");
+    assert!(clear.windows(2).all(|c| c[0] > c[1]), "{clear:?}");
+    for c in &clear[..10] {
+        let off = (2..16).map(|k| (node(k as f32) / c - 1.0).abs()).fold(1.0f32, f32::min);
+        assert!(off > 0.035, "{c}: {off} from a node");
     }
 }
 

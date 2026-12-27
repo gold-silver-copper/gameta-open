@@ -166,9 +166,17 @@ const LEANS_IN: (f32, f32) = (6.0, 0.5);
 const EASES: f64 = 0.6;
 /// How far from the bridge the bow is drawn at most, times the player's own
 /// place: further out, a held string goes over to letting go twice a period,
-/// and stays there (of 768 notes at the weights and places songs ask for, one
-/// in twelve did over the fingerboard; one in fifty from here in).
-const OUT: f32 = 1.33;
+/// and stays there, or a high partial takes it over (one note in eight that was
+/// held from 1.3 on, in the songs of two hundred pages; one in twenty-five
+/// under 1.15).
+const OUT: f32 = 1.15;
+/// The nearest of `clear` to `place`, no further out than `most`, and within an
+/// eighth of the way.
+fn between(clear: &[f32], place: f32, most: f32) -> f32 {
+    let within = clear.iter().copied().filter(|c| *c <= most);
+    let near = within.min_by(|a, b| (a - place).abs().total_cmp(&(b - place).abs()));
+    near.unwrap_or(place).clamp(0.88 * place, 1.12 * place).min(most)
+}
 /// What it costs to slide to another string than the finger is on.
 const ASTRAY: f32 = 8.0;
 /// How long before a separate bow its finger is down.
@@ -676,6 +684,7 @@ impl Cellist {
         // louder than its neighbours; turned within a note, the string had to
         // find its motion again, a tenth of a second and 12 dB.)
         let (mut way, mut last_end) = (-1.0f32, f64::NEG_INFINITY);
+        let mut clears: Vec<((usize, u32), [f32; 14])> = Vec::new();
         let mut i = 0;
         while let Some(ask) = asks.get(i) {
             // The stroke: this note and every note slurred on from it.
@@ -723,7 +732,15 @@ impl Cellist {
                 let sounding = Self::sounding(a, l, &open);
                 let lean = turned(&turns.force, a.at, 1.0);
                 let press = lean * how.weight * a.tone.clamp(0.3, 2.5) * z * v / near;
-                let clear = |near: f32| cello.between_nodes(s, crate::hz(a.pitch), near * sounding * size.length);
+                // (Reckoned once for each note there is: a song has a few hundred
+                // of a score or two.)
+                let key = (s, a.pitch.to_bits());
+                if !clears.iter().any(|c| c.0 == key) {
+                    clears.push((key, cello.clear_places(s, crate::hz(a.pitch))));
+                }
+                let places = clears.iter().find(|c| c.0 == key).map_or([0.0; 14], |c| c.1);
+                let of = sounding * size.length;
+                let clear = |near: f32| between(&places, near * of, OUT * how.place * of);
                 let on = a.at;
                 let again = if k > 0 { anew(i + k) } else { None };
                 // (How long the start of it takes, before anything else is

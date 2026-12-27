@@ -182,24 +182,13 @@ impl Cello {
         self.strings.get(string).map_or(0.0, |s| (s.node(hz, k) - 1.0) * size.length / s.open() - edge)
     }
 
-    /// The place nearest to `place` (m from the bridge), within an eighth of
-    /// the way, at which a bow on `string` sounding `hz` is half way from the
-    /// node of one partial to the next one's. (Drawn on a node it does not hold
-    /// that partial, which then grows over the note: on a cello's open A the
-    /// sixth by 15 dB.)
-    pub fn between_nodes(&self, string: usize, hz: f32, place: f32) -> f32 {
-        let Some(s) = self.strings.get(string) else {
-            return place;
-        };
-        let unit = self.size.length / s.open();
-        // (Which partials' nodes it lies between, by what is held back of the
-        // note itself: a little more than of them, so up to two too few.)
-        let half = 0.5 * self.rate / hz;
-        let of = (half / (place / unit + half - s.length(hz)).max(1.0)) as usize;
-        let nodes = (of.max(3) - 1..of + 4).map(|k| self.node(string, hz, k as f32));
-        let halves = nodes.clone().zip(nodes.skip(1)).map(|(a, b)| 0.5 * (a + b));
-        let near = halves.min_by(|a, b| (a - place).abs().total_cmp(&(b - place).abs()));
-        near.unwrap_or(place).clamp(0.88 * place, 1.12 * place)
+    /// The places on `string` sounding `hz` that are half way from the node of
+    /// one partial to the next one's (m from the bridge, the furthest first).
+    /// (Drawn on a node a bow does not hold that partial, which then grows over
+    /// the note: on a cello's open A the sixth by 15 dB.)
+    pub fn clear_places(&self, string: usize, hz: f32) -> [f32; 14] {
+        let node = |k: usize| self.node(string, hz, k as f32);
+        std::array::from_fn(|k| 0.5 * (node(k + 2) + node(k + 3)))
     }
 
     /// How far from `k` times the note partial `k` of `string` lies by itself,
