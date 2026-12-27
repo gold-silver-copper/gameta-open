@@ -67,9 +67,8 @@
 //! (their second, sideways motion), the player's mouth and throat as
 //! tubes of their own, a mute's walls as anything but still.
 
-use crate::filter::Biquad;
+use crate::blown::{Blower, Lungs, VIBRATO, rocked};
 use crate::held;
-use crate::modulate::Rock;
 use crate::noise::White;
 use crate::part::Part as _;
 use crate::ring::Ring;
@@ -80,6 +79,7 @@ use crate::tube::{self, Breath, C};
 /// sounds at once.
 pub const PLAYERS: usize = tube::PLAYERS;
 use std::f32::consts::{PI, TAU};
+use std::ops::{Deref, DerefMut};
 use std::sync::{Arc, Mutex};
 
 /// The density of air (kg/m^3).
@@ -92,29 +92,16 @@ const HISS: f32 = 0.13;
 /// Over what pitch (Hz) that dies away: recorded, a trumpet's breath is 25 dB
 /// weaker over 4 kHz than from one to four.
 const RUSH: f32 = 2500.0;
-/// How far the breath and the lips drift, as shares of the breath and of
-/// the lips' frequency, and how many times a second.
-const DRIFT: [(f32, f32); 2] = [(0.03, 2.0), (0.004, 3.0)];
+/// How far the lips drift, as a share of their frequency.
+const SLIPS: f32 = 0.004;
 /// How many times stronger a short wave is before the bell than all round: it
 /// leaves the flare where that opens past 45 degrees, and so goes into a cone
 /// that wide, a share of `(1 - cos 45) / 2` of all directions.
 const BEAM: f32 = 2.613;
-/// Every so many samples the drift is worked out.
-const SLOW: u64 = 32;
 /// How many times a second a rolled tongue breaks the breath, and a
 /// growling throat (which is rougher the less even it is).
 const ROLLED: f32 = 26.0;
 const GROWLED: f32 = 68.0;
-
-/// How far the pitch rocks either side of a note where vibrato is asked
-/// for, in semitones, and how many times a second.
-const VIBRATO: (f32, f32) = (0.12, 5.0);
-/// How deep a note is rocked where the page asks for `vibrato` times the
-/// player's own, which is none: from nothing at one to all of it at four
-/// (that times is taken after).
-fn asked(vibrato: f32) -> f32 {
-    VIBRATO.0 * ((vibrato - 1.0) / 3.0).clamp(0.0, 1.0)
-}
 /// The step, in Hz, of the table of the bell's lag.
 const STEP: f32 = 8.0;
 /// A semitone, as the natural logarithm of its ratio.
@@ -758,7 +745,7 @@ impl crate::Restore for Ways {
     }
 }
 
-impl std::ops::Deref for Ways {
+impl Deref for Ways {
     type Target = [Out];
     fn deref(&self) -> &[Out] {
         &self.0
@@ -1099,9 +1086,8 @@ fn over(a: (f32, f32), b: (f32, f32)) -> (f32, f32) {
 /// What the instrument shares across all its players.
 #[derive(Clone, Copy)]
 struct Horn {
-    expression: tube::Expression,
+    lungs: Lungs,
     turns: Turns,
-    rate: f32,
     dt: f32,
     /// The tube's wave impedance (Pa s/m^3).
     z: f32,
@@ -1113,12 +1099,6 @@ struct Horn {
     /// (kg/m^4).
     give: f32,
     air: f32,
-    /// How fast the breath follows the player, a sample: a tongued
-    /// start, a stop.
-    stop: f32,
-    /// How fast vibrato grows once it starts, and the samples before.
-    swell: f32,
-    wait: u32,
     /// The samples a short note is blown, at the least.
     short: u64,
     /// The samples a tongue shuts off a breath that goes on: longer on a
@@ -1128,10 +1108,6 @@ struct Horn {
     rush: f32,
     /// How fast a listener goes nearer to a muted bell, a sample.
     nearer: f32,
-    /// How fast a tongue shuts the breath off, a sample.
-    quick: f32,
-    /// How much of what it hears the ear trims, a period.
-    ear: f32,
     /// The share of the tube a loud wave steepens over ([`Patch::cylinder`]).
     cylinder: f32,
 }
@@ -1157,6 +1133,7 @@ crate::restored! {
     /// One player: lips, a mouthpiece and a tube.
     #[derive(Clone)]
     struct Player {
+        blower: Blower,
         /// The wave on its way out to the bell (as it will reach it, a slot
         /// a sample from now on), and on its way back.
         out: Ring<f32>,
@@ -1171,9 +1148,6 @@ crate::restored! {
         sliding: u32,
         /// Which of the tube's resonances the lips are locked to.
         mode: u32,
-        /// What no player holds still: the breath's own drift and the lips',
-        /// each about nothing.
-        drift: [f32; 2],
         /// Where the rolled tongue, the growling throat and the singing voice
         /// are, in turns; and how the area between the lips grows with how far
         /// they are apart (1 as a slit, 2 as a diamond).
@@ -1186,9 +1160,7 @@ crate::restored! {
         /// How many times a second this note is rocked, vibrato asked.
         rocks: f32,
         lp: f32,
-        /// The note that sounds or is being moved to (Hz), and the lips' own
-        /// frequency over it.
-        note: f32,
+        /// The lips' own frequency over the note's.
         hz: f32,
         /// The lips: where they are (m, shut under zero), how fast they
         /// move, their frequency now and where it is going (a ratio a
@@ -1206,40 +1178,16 @@ crate::restored! {
         stiff: f32,
         q: f32,
         apart: f32,
-        /// The ear: how far it has leant the tube and the lips, and how far
-        /// the tube was lengthened to begin with; what it hears of the
-        /// cup's pressure (the note and what is near it, not its harmonics);
-        /// the last sample of that and the samples since it last rose
-        /// through nothing.
-        lean: f32,
+        /// How far the tube was lengthened to begin with, and the note's bend
+        /// now (a ratio).
         pulled: f32,
         bend: f32,
-        ear: Biquad,
-        last: f32,
-        since: f32,
         /// The mouthpiece: the pressure in the cup and the flow in the
         /// throat.
         cup: f32,
         flow: f32,
-        /// The breath: the pressure in the mouth now, the note's own, and
-        /// how fast a tongued start reaches it.
-        mouth: f32,
-        press: f32,
-        tongue: f32,
-        /// How much of the breath the tongue lets go at once.
-        bite: f32,
-        /// And the seconds in which it is blown up to the rest.
-        opens: f32,
-        breath: Breath,
-        vib: Rock,
-        /// Samples since the note began, those it lasts, those it has left
-        /// and those a short note is blown.
-        t: u64,
+        /// The samples the note lasts.
         long: u64,
-        hold: u64,
-        short: u64,
-        /// Samples the tongue is still shut for.
-        shut: u32,
         /// How far from the note the ear still takes what it hears for the
         /// note (a logarithm of pitch): three quarters of the way to the
         /// tube's next resonance at the most, so it never leans another
@@ -1249,14 +1197,23 @@ crate::restored! {
         /// from now it reaches it, and its pressure.
         ahead: f32,
         was: f32,
-        /// What a listener gets of this note's pressure at the bell; and how much
-        /// nearer the listener is for what is in the bell, now and soon.
-        level: f32,
+        /// How much nearer the listener is for what is in the bell, now and
+        /// soon.
         near: f32,
         near_to: f32,
-        noise: White,
-        follow: f32,
-        age: u64,
+    }
+}
+
+impl Deref for Player {
+    type Target = Blower;
+    fn deref(&self) -> &Blower {
+        &self.blower
+    }
+}
+
+impl DerefMut for Player {
+    fn deref_mut(&mut self) -> &mut Blower {
+        &mut self.blower
     }
 }
 
@@ -1264,6 +1221,7 @@ impl Player {
     fn new(rate: f32, lowest: f32, taps: usize, seed: u32) -> Player {
         let len = ((2.5 * rate / lowest.max(1.0)) as usize + 8).next_power_of_two();
         Player {
+            blower: Blower::new(rate, seed),
             out: Ring::new(len),
             back: Ring::new(len),
             bell: Ring::new(taps.max(1)),
@@ -1279,14 +1237,12 @@ impl Player {
             longer: 0.0,
             sliding: 0,
             mode: 2,
-            drift: [0.0; 2],
             roll: [0.0; 3],
             grows: 1.0,
             wanders: 1.0,
             rush: 0.0,
             rocks: VIBRATO.1,
             lp: 0.0,
-            note: 440.0,
             hz: 440.0,
             x: 0.0,
             v: 0.0,
@@ -1297,56 +1253,16 @@ impl Player {
             stiff: 2e7,
             apart: 3e-4,
             q: 5.0,
-            lean: 0.0,
             pulled: 0.0,
             bend: 1.0,
-            ear: Biquad::bandpass(rate, 440.0, 4.0),
-            last: 0.0,
-            since: 0.0,
             cup: 0.0,
             flow: 0.0,
-            mouth: 0.0,
-            press: 0.0,
-            tongue: 1.0,
-            bite: 1.0,
-            opens: 0.06,
-            breath: Breath::Long,
-            vib: Rock::default(),
-            t: 0,
             long: 0,
-            hold: 0,
-            short: 0,
-            shut: 0,
             window: 0.08,
             ahead: 0.0,
             was: 0.0,
-            level: 0.0,
             near: 1.0,
             near_to: 1.0,
-            noise: White::new(seed),
-            follow: 0.0,
-            age: 0,
-        }
-    }
-
-    /// The pressure the player's breath is going to this sample, and how
-    /// fast.
-    fn blowing(&self, horn: &Horn) -> (f32, f32) {
-        if self.hold == 0 {
-            return (0.0, horn.stop);
-        }
-        // (The tongue is shut: a note tongued on lips still blowing.)
-        if self.shut > 0 {
-            return (0.0, horn.quick);
-        }
-        match self.breath {
-            Breath::Staccato if self.t >= self.short => (0.0, horn.stop),
-            // (The tongue lets go of so much of the breath at once, and
-            // the player blows the note up to the rest.)
-            _ => {
-                let grown = (-(self.t as f32) * horn.dt / self.opens).exp();
-                (self.press * (1.0 - (1.0 - self.bite) * grown), self.tongue)
-            }
         }
     }
 
@@ -1421,27 +1337,6 @@ impl Player {
         back + horn.z * self.flow
     }
 
-    /// The ear: each time what it hears of the cup's pressure rises
-    /// through nothing, a period has gone by; the tube is trimmed (the
-    /// slide, the lips' hold on the note) by a share of how far that is
-    /// from the note's.
-    fn listen(&mut self, horn: &Horn) {
-        let now = self.ear.run(self.cup);
-        self.since += 1.0;
-        if self.last <= 0.0 && now > 0.0 {
-            let part = now / (now - self.last).max(1e-9);
-            let period = self.since - part;
-            self.since = part;
-            // (Against the note as the vibrato has it now.)
-            let off = (period * self.note * self.bend * horn.dt).ln();
-            let steady = self.glide_left == 0 && self.hold > 0;
-            if steady && off.abs() < self.window && self.follow > 20.0 {
-                self.lean = (self.lean + horn.ear * off).clamp(-LEAN, LEAN);
-            }
-        }
-        self.last = now;
-    }
-
     /// One sample: the wave reaching the bell, as near as this note is
     /// heard from.
     fn run(&mut self, horn: &Horn, bell: &Bell) -> f32 {
@@ -1449,12 +1344,12 @@ impl Player {
             self.hz *= self.glide;
             self.glide_left -= 1;
         }
-        self.vib.depth_to = asked(horn.expression.vibrato);
+        self.vib.depth_to = rocked(horn.lungs.expression.vibrato);
         // (As quick as is asked now, each note a little its own.)
         let speed = self.rocks * horn.turns.rock * horn.dt;
         (self.vib.rate, self.vib.rate_to) = (speed, speed);
-        let x = SEMITONE * self.vib.step(horn.swell) * horn.expression.vibrato
-            + (horn.expression.ratio - 1.0);
+        let x = SEMITONE * self.vib.step(horn.lungs.swell) * horn.lungs.expression.vibrato
+            + (horn.lungs.expression.ratio - 1.0);
         self.bend = 1.0 + x;
         // The ear leans the tube and the lips together; the tube starts
         // as much longer as the lips will pull the note over it.
@@ -1464,24 +1359,13 @@ impl Player {
         } else {
             self.round = self.tube.round;
         }
-        // (They move a few times a second: worked out every so many samples.)
-        if self.t.is_multiple_of(SLOW) {
-            for (drift, (_, hz)) in self.drift.iter_mut().zip(DRIFT) {
-                // (Of the size of one at any rate.)
-                let slow = TAU * hz * horn.dt * SLOW as f32;
-                *drift += (6.0 * slow).sqrt() * self.noise.sample() - slow * *drift;
-            }
-        }
-        let [wavers, slips] = self.drift.map(|d| d * horn.turns.unsteady);
+        self.blower.breathe(&horn.lungs, horn.turns.unsteady);
+        let [_, slips] = self.drift.map(|d| d * horn.turns.unsteady);
         let far = 0.5 * self.round;
-        let reach = far - (x + self.lean + horn.expression.set - self.pulled) * self.round;
-        let slip = DRIFT[1].0 * self.wanders * slips;
-        self.lip = (self.hz * self.bend * (1.0 + self.lean + horn.expression.set + slip))
-            .clamp(5.0, 0.2 * horn.rate);
-        self.shut = self.shut.saturating_sub(1);
-        let (to, speed) = self.blowing(horn);
-        let to = to * (1.0 + DRIFT[0].0 * wavers).max(0.0);
-        self.mouth += (to * horn.expression.breath - self.mouth) * speed;
+        let reach = far - (x + self.lean + horn.lungs.expression.set - self.pulled) * self.round;
+        let slip = SLIPS * self.wanders * slips;
+        self.lip = (self.hz * self.bend * (1.0 + self.lean + horn.lungs.expression.set + slip))
+            .clamp(5.0, 0.2 * horn.lungs.rate);
         // The wave coming back to the mouthpiece (a third-order Lagrange
         // read), less what the walls took.
         let came = self.back.read((reach - 1.0).max(1.0));
@@ -1490,7 +1374,11 @@ impl Player {
             self.lp = 0.0;
         }
         let sent = self.blow(horn, self.tube.loss * self.lp);
-        self.listen(horn);
+        // (While the lips go to another note it hears neither.)
+        let steady = self.glide_left == 0 && self.follow > 20.0;
+        let window = if steady { self.window } else { 0.0 };
+        self.blower
+            .listen(&horn.lungs, self.cup, self.bend, window, LEAN);
         let sent = if sent.is_finite() { sent } else { 0.0 };
         // (The slot read now is the out line's oldest; `k` slots on is the
         // one that will be oldest `k` samples from now.)
@@ -1529,11 +1417,8 @@ impl Player {
         let returned = bell.of(self.bell.window(self.bell.len()), 0);
         self.back
             .push(if returned.is_finite() { returned } else { 0.0 });
-        if self.hold > 0 {
-            self.hold -= 1;
-        }
-        self.t += 1;
-        self.follow = self.cup.abs().max(self.follow * 0.9995);
+        let sound = self.cup.abs();
+        self.passes(sound);
         self.near += (self.near_to - self.near) * horn.nearer;
         self.level * self.near * arrived
     }
@@ -1582,13 +1467,11 @@ impl Brass {
     fn enter(&mut self, age: u64) {
         let (horn, bell) = (self.horn, &self.bell);
         if let Some(p) = self.players.iter_mut().max_by_key(|p| p.age) {
-            p.t = age;
-            p.mouth = p.press * self.horn.expression.breath;
-            p.vib.grown(age);
+            p.enter(&horn.lungs, age);
             // (The lips take a few periods to lock to the tube: this note
             // alone is run that long, unheard, never more than a tenth of
             // a second.)
-            let ahead = age.min((0.1 * horn.rate) as u64);
+            let ahead = age.min((0.1 * horn.lungs.rate) as u64);
             for _ in 0..ahead {
                 p.run(&horn, bell);
             }
@@ -1614,24 +1497,18 @@ impl Brass {
         let mut brass = Brass {
             patch,
             horn: Horn {
-                expression: tube::Expression::new(1.0, 0.0, 1.0, 1.0),
+                lungs: Lungs::new(rate),
                 turns: Turns::default(),
-                rate,
                 dt,
                 z: RHO * C / (PI * patch.bore * patch.bore),
                 cup: dt * RHO * C * C / patch.cup,
                 throat: dt * throat / (RHO * air),
                 give: patch.cup / (RHO * C * C),
                 air: RHO * air / throat,
-                stop: coef(rate, 0.012),
-                swell: coef(rate, 0.2),
-                wait: (0.25 * rate) as u32,
                 short: (0.09 * size.powf(-0.3) * rate) as u64,
                 shut: (0.012 * size.powf(-0.4) * rate) as u32,
                 rush: tube::pole(rate, RUSH),
                 nearer: coef(rate, 0.02),
-                quick: coef(rate, 0.002),
-                ear: 0.15,
                 cylinder: held(patch.cylinder, 0.0, 1.0, 1.0),
             },
             players,
@@ -1673,7 +1550,7 @@ impl Brass {
 
     /// The same with the bell as `sines` have it.
     fn tube_at(&self, hz: f32, mode: u32, sines: &Sines) -> Tube {
-        let rate = self.horn.rate;
+        let rate = self.horn.lungs.rate;
         let w = TAU * hz / rate;
         // The walls: a round trip of this tube loses so much at the
         // note and so much at its fourth harmonic.
@@ -1813,7 +1690,7 @@ impl Brass {
         self.clock += 1;
         let vel = crate::unit(vel);
         let (patch, horn, clock) = (self.patch, self.horn, self.clock);
-        let rate = horn.rate;
+        let rate = horn.lungs.rate;
         // (What the bell does with the note as the hand and the mutes are.)
         self.bell.settle();
         let (j1, j2) = (self.jitter.sample(), self.jitter.sample());
@@ -1850,14 +1727,13 @@ impl Brass {
         let swing = gentle + (free - gentle) * vel.powf(patch.late);
         let (set, q) = lips(mode, patch.over, patch.exact);
         let high = (hz / crate::hz(patch.pedal + 24.0)).sqrt();
-        p.note = hz;
+        p.begin(breath, hz, hold, clock);
         p.tube = tube;
         p.wanders = patch.wanders;
         // Measured on a trombone's players: the area goes as the height to
         // the power of one (low and loud) to over two (high and soft).
         let over = (12.0 * (hz / crate::hz(patch.pedal)).log2() / 31.0).clamp(0.0, 1.3);
         p.grows = (0.95 + 0.85 * over + 0.8 * (1.0 - vel).powi(2)).clamp(1.0, 2.4);
-        p.ear.set(&[hz, 4.0, 0.0]);
         p.press = (soft + (hard - soft) * vel.powf(1.5)) * high;
         // The lips for the note and the breath. What their swing gives
         // back for what the cup's pressure does to them, in step with
@@ -1893,7 +1769,7 @@ impl Brass {
             true => 0.2 + (own - 0.2) * tongue,
             false => own + (1.0 - own) * (tongue - 1.0),
         };
-        p.opens = patch.opens.1.max(0.001);
+        p.opens = 1.0 / (patch.opens.1.max(0.001) * rate);
         p.tongue = coef(rate, 0.005 - 0.003 * vel);
         // A short note is blown until it has spoken: eight periods of a
         // low note, where that is longer.
@@ -1901,13 +1777,9 @@ impl Brass {
         // (Three quarters of the way to the tube's next resonance up,
         // the nearer one: a neighbour is never taken for the note.)
         p.window = (0.75 * ((mode as f32 + 1.0) / mode as f32).ln()).min(0.08);
-        p.breath = breath;
-        p.t = 0;
         p.long = if span > 0 { span } else { hold }.max(1);
-        p.hold = hold.max(1);
-        p.age = clock;
         p.rocks = VIBRATO.1 * (1.0 + 0.05 * j1);
-        p.vib.wait = horn.wait;
+        p.vib.wait = horn.lungs.wait;
         let set = hz * set;
         if slurred {
             // The lips move to the new note as the valves do.
@@ -1985,7 +1857,7 @@ impl Brass {
     /// times), its pitch `ratio` times its note's (a lipped bend: two
     /// semitones each way at most).
     pub fn express(&mut self, breath: f32, embouchure: f32, vibrato: f32, ratio: f32) {
-        self.horn.expression = tube::Expression::new(breath, embouchure, vibrato, ratio);
+        self.horn.lungs.expression = tube::Expression::new(breath, embouchure, vibrato, ratio);
     }
 
     /// The players follow the bell as the hand and the mutes move in it: each
@@ -2029,15 +1901,15 @@ impl Brass {
         let away = own + (1.0 - own) * self.horn.turns.away;
         self.beams = (BEAM - 1.0) * (1.0 - away);
         self.aside_pole = match away > 0.0 {
-            true => tube::pole(self.horn.rate, 0.4 * C / (self.patch.bell * away)),
+            true => tube::pole(self.horn.lungs.rate, 0.4 * C / (self.patch.bell * away)),
             false => 1.0,
         };
     }
 
     /// Every note it holds let go now: each ends as a breath ends.
     pub fn let_go(&mut self) {
-        for p in self.players.iter_mut().filter(|p| p.hold > 0) {
-            p.hold = 1;
+        for p in &mut self.players {
+            p.let_go();
         }
     }
 
@@ -2061,7 +1933,7 @@ impl Brass {
         let more = if turns.hand > 0.0 { 1.0 - own } else { own };
         let hand = own + turns.hand * more;
         let to = [hand, turns.mute, turns.cup, turns.harmon];
-        if self.bell.step(to, horn.rate) {
+        if self.bell.step(to, horn.lungs.rate) {
             self.follow();
         }
         let bell = &self.bell;
