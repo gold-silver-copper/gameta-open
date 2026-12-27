@@ -232,6 +232,8 @@ pub enum Value {
     /// An expression played anew each time its name is said.
     Phrase(Rc<(Node, Rc<Names>)>),
     Player(Rc<str>),
+    /// How a number moves.
+    Way(Rc<super::ways::Way>),
 }
 
 impl Value {
@@ -247,6 +249,7 @@ impl Value {
             Value::Here(_) => "a place",
             Value::Phrase(_) => "a phrase",
             Value::Player(_) => "a player",
+            Value::Way(_) => "how something is turned",
         }
     }
 }
@@ -644,6 +647,17 @@ impl Eval {
         let nth = self.drawn.entry(by).or_insert(0);
         *nth += 1;
         super::chance::share(seed::mix(place, *nth), self.number)
+    }
+
+    /// What is drawn in here is drawn by itself, known by `key`: it moves nothing
+    /// drawn elsewhere, and nothing elsewhere moves it.
+    pub fn apart<T>(&mut self, key: &str, asked: impl FnOnce(&mut Self) -> T) -> T {
+        let drawn = std::mem::take(&mut self.drawn);
+        let book = self.book;
+        self.book = seed::mix(book, seed::from_text(key));
+        let got = asked(self);
+        (self.drawn, self.book) = (drawn, book);
+        got
     }
 
     /// The light of a note `node` writes, if it is on the page.

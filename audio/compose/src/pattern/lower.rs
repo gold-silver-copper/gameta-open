@@ -60,8 +60,9 @@ fn curve<U: Unit>(line: &Line) -> Result<Option<Curve<U>>, Refused> {
     Ok((!out.is_empty()).then(|| Curve::new(out)))
 }
 
-/// Two lines on top of each other, at most 1 (a depth of no points is 1).
-fn both(depth: &Line, open: &Line) -> Result<Line, Refused> {
+/// Two lines on top of each other, no further than those ends (the first is `none`
+/// where it has no points).
+fn both((one, none): (&Line, f32), other: &Line, ends: (f32, f32)) -> Result<Line, Refused> {
     let at = |line: &Line, t: Q, none: f32| -> f32 {
         let pts = line.points();
         let k = pts.partition_point(|p| p.0 <= t);
@@ -74,14 +75,15 @@ fn both(depth: &Line, open: &Line) -> Result<Line, Refused> {
             (None, None) => none,
         }
     };
-    let mut times: Vec<Q> = (depth.points().iter().chain(open.points()))
+    let mut times: Vec<Q> = (one.points().iter().chain(other.points()))
         .map(|p| p.0)
         .collect();
     times.sort();
     times.dedup();
     let mut out = Line::new();
     for t in times {
-        out.to(t, (at(depth, t, 1.0) + at(open, t, 0.0)).min(1.0))?;
+        let sum = at(one, t, none) + at(other, t, 0.0);
+        out.to(t, sum.clamp(ends.0, ends.1))?;
     }
     Ok(out)
 }
@@ -693,7 +695,19 @@ fn lower_parts(
             }
             Part::Wobble(w) => {
                 let node = s.add(Wobble::new(w.preset));
-                turn(&mut s, node, &turned)?;
+                // (What the page says of one is on top of what its vowels do.)
+                let mut free = turned.clone();
+                let mut with = |word: &str, own: &Line, ends: (f32, f32)| {
+                    let said = free.iter().position(|t| t.word == word);
+                    match said.filter(|_| !own.points().is_empty()) {
+                        Some(k) => both((own, 0.0), &free.remove(k).line, ends),
+                        None => Ok(own.clone()),
+                    }
+                };
+                let fold = with("fold", &w.fold, (-1.0, 1.0))?;
+                let throat = with("throat", &w.throat, (-1.0, 1.0))?;
+                let drive = with("drive", &w.drive, (-24.0, 24.0))?;
+                turn(&mut s, node, &free)?;
                 for n in &w.notes {
                     let len = beat(n.len)?;
                     let mut note = Note::new(beat(n.at)?, len, Wub::at(n.v.pitch.get() as f32))
@@ -722,7 +736,8 @@ fn lower_parts(
                     // (Held open besides, it hangs from how far it opens at
                     // most: from there down to shut the port has room, and
                     // for the two of them on top of each other it has none.)
-                    let mouth = match curve::<Ratio>(&both(&m.depth, &m.open)?)? {
+                    let mouth = match curve::<Ratio>(&both((&m.depth, 1.0), &m.open, (0.0, 1.0))?)?
+                    {
                         Some(top) if !m.open.points().is_empty() => {
                             Source::lfo(lfo, Map::onto(-1.0, 0.0)) * depth + Source::from(top)
                         }
@@ -730,15 +745,13 @@ fn lower_parts(
                     };
                     s.bind(node, Wobble::MOUTH, mouth);
                 }
-                // (What the page says of one goes before what its vowels do.)
-                let free = |word: &str| turned.iter().all(|t| t.word != word);
-                if let Some(c) = curve(&w.fold)?.filter(|_| free("fold")) {
+                if let Some(c) = curve(&fold)? {
                     s.bind(node, Wobble::FOLD, c);
                 }
-                if let Some(c) = curve(&w.throat)?.filter(|_| free("throat")) {
+                if let Some(c) = curve(&throat)? {
                     s.bind(node, Wobble::THROAT, c);
                 }
-                if let Some(c) = curve(&w.drive)?.filter(|_| free("drive")) {
+                if let Some(c) = curve(&drive)? {
                     s.bind(node, Wobble::DRIVE, c);
                 }
                 let sound = level(&mut s, node.pair(), live, tap, i);
