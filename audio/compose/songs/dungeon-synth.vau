@@ -38,10 +38,6 @@
   (whoever 'lead (let-go) (reaching (+ tonic least) (+ tonic most) 0 2) (likelier woods brass bowed)))
 (op ds-second (tonic) here
   (whoever 'lead (let-go) (reaching (- tonic 11) (+ tonic 19) -3 2) (likelier brass bowed)))
-(op ds-bass (drums) here
-  (whoever 'bass (likelier bowed tuba)
-    (except 808s (when drums) "their long low tone beats against the march's drum: heard")))
-(op ds-organ () here (whoever 'pad (likelier organs)))
 (op ds-monks (tonic) here
   (whoever 'pad (reaching (- tonic 12) (+ tonic 7) -3 2) (singers 1/6) (likelier bowed brass)))
 (op ds-bell (tonic) here

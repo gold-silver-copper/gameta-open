@@ -110,7 +110,15 @@ impl AcidVoice {
         }
         self.tick = self.tick.wrapping_add(1);
         let x = self.saw.next(self.step.hz * self.push);
-        self.ladder.run(x) * self.env.sample() * self.step.gain * finite(self.patch.gain) * loud
+        let y = self.ladder.run(x);
+        let burn = self.patch.burn;
+        let y = if burn > 1.0 {
+            // (As loud as before where it was half as loud as it goes.)
+            0.5 * (y * burn).tanh() / (0.5 * burn).tanh()
+        } else {
+            y
+        };
+        y * self.env.sample() * self.step.gain * finite(self.patch.gain) * loud
     }
 }
 
