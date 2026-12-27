@@ -18,6 +18,7 @@
 
 use crate::song::{Beat, Curve, Db, Lineage, NodeId, NodeRef, Note, SongBuilder, TempoMap};
 use crate::tape::TapeError;
+use crate::tape::capture::Capture;
 use crate::tape::deck::Deck;
 use crate::tape::path::Path;
 use crate::tape::reel::{Reel, Span, TapeFrame};
@@ -136,6 +137,24 @@ pub struct Captured {
 }
 
 impl Captured {
+    /// What a capture of a song on `clock` will take: a song can be built on it before
+    /// anything is recorded ([`crate::tape::Recording::onto`]).
+    pub fn to_be(clock: &TempoMap, span: &Capture) -> Result<Captured, TapeError> {
+        let end = span.to.checked_add(span.tail)?;
+        let [a, b, z] = [span.from, span.to, end].map(|at| clock.frame(at).map(|f| f.0));
+        let (a, b, z) = (a?, b?, z?);
+        if b <= a || z < b {
+            return Err(TapeError::BadClock);
+        }
+        let frames = usize::try_from(z - a).map_err(|_| TapeError::TooLong { frames: z - a })?;
+        Ok(Captured {
+            reel: Arc::new(Reel::blank(clock.rate(), frames)?),
+            clock: clock.clone(),
+            origin: span.from,
+            length: b - a,
+        })
+    }
+
     pub fn reel(&self) -> &Arc<Reel> {
         &self.reel
     }
