@@ -1361,6 +1361,7 @@ impl Plucked {
         // all the strings bring it moves every string that is run (so
         // one rings another that shares its partials, and gives up a
         // little of itself for it).
+        crate::trap::look("oud arrive");
         let all = lute.sympathy * bridge;
         for c in self.courses.iter_mut().filter(|c| c.runs) {
             let strings = c.course.strings;
@@ -1368,6 +1369,7 @@ impl Plucked {
                 string.leave(-c.gives * c.sent - all);
             }
         }
+        crate::trap::look("oud leave");
         self.stir = fallen(self.stir, 0.999).max(bridge.abs());
         // The nail's click: a moment of noise high in the band.
         let mut click = 0.0;
@@ -1386,7 +1388,9 @@ impl Plucked {
         // The body: its resonances, and the rest with its top off.
         self.top.0 = kept(self.top.0 + self.direct * (bridge - self.top.0));
         self.top.1 = kept(self.top.1 + self.direct * (self.top.0 - self.top.1));
+        crate::trap::look("oud top");
         let moved = lute.direct * self.top.1 + self.body.run(bridge + knock) + click;
+        crate::trap::look("oud body");
         // (What is steady in that is no sound: a box gives the air only
         // its motion's change.)
         self.steady = kept(self.steady + self.slow * (moved - self.steady));
@@ -1396,7 +1400,10 @@ impl Plucked {
             self.body.silence();
             return 0.0;
         }
-        lute.gain * said
+        crate::trap::look("oud steady");
+        let said = lute.gain * said;
+        crate::trap::look("oud gain");
+        said
     }
 }
 crate::restore_fields!(Plucked {

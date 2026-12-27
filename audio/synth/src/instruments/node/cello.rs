@@ -1002,7 +1002,10 @@ impl Node for CelloNode {
                 }
                 let g = self.preset.gain * self.expr_gain;
                 let raw = [self.down[0].down() * g, self.down[1].down() * g];
-                self.tilt.run(raw)
+                dsp::trap::look("bow down");
+                let y = self.tilt.run(raw);
+                dsp::trap::look("bow tilt");
+                y
             };
             if !self.settled {
                 let quiet = self.active.is_none()

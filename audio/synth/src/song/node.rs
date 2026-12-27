@@ -487,4 +487,7 @@ pub trait Node: Send {
     /// Back to the state a fresh build would have, in place (never reallocate).
     fn reset(&mut self);
     fn run(&mut self, cx: &mut Run<'_>) -> Activity;
+    fn kind_of(&self) -> &'static str {
+        std::any::type_name::<Self>()
+    }
 }

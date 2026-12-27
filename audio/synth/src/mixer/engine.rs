@@ -1854,7 +1854,14 @@ fn process(
         *audio_out,
         &look,
     );
+    if dsp::trap::ON.load(std::sync::atomic::Ordering::Relaxed) {
+        dsp::trap::NOW.store(cx.t, std::sync::atomic::Ordering::Relaxed);
+        dsp::trap::look("between nodes");
+    }
     *dormant = node.run(&mut run) == Activity::Dormant;
+    if dsp::trap::ON.load(std::sync::atomic::Ordering::Relaxed) {
+        dsp::trap::look(&format!("NODE {}", node.kind_of()));
+    }
     r.steals += u64::from(run.steals());
     if run.misused() {
         r.faults |= fault::NODE_MISUSE;
@@ -1916,7 +1923,14 @@ fn run_fading(slot: &mut Slot, cx: &Shared, r: &mut Readout) {
         m: n,
     };
     let mut run = Run::new(EngineFrame(cx.t), 0, n, &[], ins, outs, *audio_out, &look);
+    if dsp::trap::ON.load(std::sync::atomic::Ordering::Relaxed) {
+        dsp::trap::NOW.store(cx.t, std::sync::atomic::Ordering::Relaxed);
+        dsp::trap::look("between nodes");
+    }
     *dormant = node.run(&mut run) == Activity::Dormant;
+    if dsp::trap::ON.load(std::sync::atomic::Ordering::Relaxed) {
+        dsp::trap::look(&format!("NODE {}", node.kind_of()));
+    }
     r.steals += u64::from(run.steals());
 }
 

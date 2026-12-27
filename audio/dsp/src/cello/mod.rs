@@ -278,10 +278,13 @@ impl Cello {
             });
             *out = s.arrive(stops, hair);
         }
+        crate::trap::look("bow arrive");
         let (bridge, heard) = self.body.run(arriving);
+        crate::trap::look("bow body");
         for (s, v) in self.strings.iter_mut().zip(&bridge) {
             s.depart(*v);
         }
+        crate::trap::look("bow depart");
         heard
     }
 

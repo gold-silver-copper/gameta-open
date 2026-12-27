@@ -1442,6 +1442,39 @@ fn cmd_dump(list: &[String]) {
     }
 }
 
+/// `trap NAME ..`: which code reckons next to nothing while a note is held 14 s and rests 14.
+fn cmd_trap(names: &[String]) {
+    machine_says();
+    for name in names {
+        let t = format!("(song t (bpm 60) (key d minor) (players (it {name})) (section 8 full (it (tune (1 14) (- 18)))))");
+        let song = vau::song("t", &t, |_| None).unwrap_or_else(|e| panic!("{e}"));
+        let score = vau::play::score(&song).unwrap_or_else(|e| panic!("{}", e.0)).0;
+        let built = lower(&score).unwrap_or_else(|e| panic!("{}", e.0));
+        let channels = usize::from(built.channels()).max(2);
+        let cfg = Config { rate: built.rate(), channels: channels as u16, ..Config::default() };
+        let (mut host, engine) = Host::new(&cfg).ok().expect("host");
+        host.seek_at(&built, EngineFrame(0), SongFrame(0)).ok().expect("seek");
+        let mut r = Render::new(engine);
+        let mut block = vec![0.0f32; BLOCK_FRAMES * channels];
+        dsp::trap::FOUND.lock().unwrap().clear();
+        dsp::trap::ON.store(true, std::sync::atomic::Ordering::Relaxed);
+        for k in 0..(28 * RATE as usize / BLOCK_FRAMES) {
+            r.pull(&mut block, channels);
+            dsp::trap::look("after the block");
+            if k % 172 == 0 {
+                println!("LEVEL {name} {k} s {:.1} peak {:e}", k as f64 * BLOCK_FRAMES as f64 / RATE_F as f64, block.iter().fold(0.0f32, |a, b| a.max(b.abs())));
+            }
+        }
+        dsp::trap::ON.store(false, std::sync::atomic::Ordering::Relaxed);
+        let found = dsp::trap::FOUND.lock().unwrap();
+        let mut all: Vec<_> = found.iter().collect();
+        all.sort_by_key(|(_, v)| std::cmp::Reverse(v.0));
+        for (what, (n, a, b)) in all {
+            println!("TRAP {name} {n} times {:.1}..{:.1} s: {what}", *a as f64 / RATE_F as f64, *b as f64 / RATE_F as f64);
+        }
+    }
+}
+
 pub fn main() {
     println!("REFERENCE: {:.1} us", reference());
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -1449,6 +1482,7 @@ pub fn main() {
         Some("songs") => return cmd_songs(&args[1..]),
         Some("near") => return cmd_near(),
         Some("dump") => return cmd_dump(&args[1..]),
+        Some("trap") => return cmd_trap(&args[1..]),
         Some("tails") => return cmd_tails(),
         Some("who") => return cmd_who(&args[1..]),
         Some("costs") => return cmd_costs(),

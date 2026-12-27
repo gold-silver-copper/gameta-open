@@ -38,6 +38,7 @@ pub mod plucked;
 pub mod read;
 pub mod resample;
 pub mod rest;
+pub mod trap;
 pub mod restore;
 pub mod reverb;
 pub mod ring;
