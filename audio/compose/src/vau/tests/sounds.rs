@@ -2,6 +2,7 @@
 //! same.
 
 use super::super::books::{shelf, write_as};
+use super::super::music::What;
 use super::super::play::{Instrument, instrument, score};
 use super::super::read::{Node, page, read};
 use super::super::sounds::{Song, dressed, kinds as kinds_of};
@@ -1230,6 +1231,82 @@ fn a_scene_swings_as_it_says() {
             "{kit}: {late:?}"
         );
         assert!((late[1] - 0.32).abs() < 0.12, "{kit}: {late:?}");
+    }
+}
+
+/// A scene can go half as fast over the song's own clock, chords and rewritings and
+/// all, and in triplets; and the next one goes as the song does.
+#[test]
+fn a_scene_has_a_pace_of_its_own() {
+    let page = |says: &str| {
+        format!(
+            "(use \"rewriting\") (phrase way (chords (1 4) (5 4))) (phrase t (tune (1 1) (2 1) (3 2)))
+             (song t (bpm 120) (key d minor) (players (lead cello) (sub long-808) (drums tr808))
+               (section 6 full {says} (over (loop way)) (lead (loop t)) (sub (low (low (loop (roots way)))))
+                 (drums (loop (grid (kick \"X-------X-------\")))) (at 2 (rewrite t (moved 1))))
+               (section 2 full (lead (loop t))))"
+        )
+    };
+    let heard = |says: &str, who: &str| -> Vec<(f64, f32)> {
+        let s = song("t", &page(says), shelf).unwrap();
+        assert_eq!(s.music.len.0, Q::bars(8), "{says}");
+        let mut all: Vec<(f64, f32)> = (s.music.events.iter())
+            .filter(|e| e.part.as_deref() == Some(who))
+            .filter_map(|e| match e.what {
+                What::Note { pitch, .. } => Some((e.at.to_f64(), pitch)),
+                What::Hit { .. } => Some((e.at.to_f64(), 0.0)),
+                _ => None,
+            })
+            .collect();
+        all.sort_by(|a, b| a.0.total_cmp(&b.0));
+        all
+    };
+    for (says, speed) in [
+        ("(pace 1/2)", 0.5),
+        ("(pace 2/3)", 2.0 / 3.0),
+        ("(pace 3/2)", 1.5),
+    ] {
+        for who in ["lead", "sub", "drums"] {
+            let scene = |all: Vec<(f64, f32)>, to: f64| -> Vec<(f64, f32)> {
+                all.into_iter().filter(|n| n.0 < to - 1e-6).collect()
+            };
+            // (What the song's own bars would have had, as far as the scene gets.)
+            let own = 6.0 * speed;
+            let mut plain = heard("", who);
+            if own > 6.0 {
+                plain = heard("", who).into_iter().filter(|n| n.0 < 6.0).collect();
+            }
+            let plain = scene(plain, own.min(6.0));
+            let got = scene(heard(says, who), own.min(6.0) / speed);
+            assert_eq!(got.len(), plain.len(), "{says} {who}: {got:?} {plain:?}");
+            for (a, b) in got.iter().zip(&plain) {
+                assert!(
+                    (a.0 * speed - b.0).abs() < 1e-3 && a.1 == b.1,
+                    "{says} {who}: {a:?} {b:?}"
+                );
+            }
+        }
+        // The next scene is as it ever was, but for how far the tune has got.
+        let after = |says: &str| -> Vec<f64> {
+            let all = heard(says, "lead").into_iter();
+            all.map(|n| n.0).filter(|t| *t >= 6.0 - 1e-6).collect()
+        };
+        assert_eq!(after(says), after(""), "{says}");
+    }
+    let s = song("t", &page("(pace 1/2)"), shelf).unwrap();
+    assert_eq!(
+        s.versions[0].from, 2.0,
+        "the second bar of its own is the third there is"
+    );
+    for (says, why) in [
+        ("(pace 5/7)", "1/2, 2/3, 3/4, 4/3, 3/2 or 2"),
+        ("(pace 3/4)", "a number of bars that 4 goes into"),
+        ("(pace 2) (pace 2)", "says `pace` once"),
+        ("(bpm 63)", "(pace 1/2) is the nearest"),
+        ("(bpm 170)", "(pace 3/2) is the nearest"),
+    ] {
+        let said = song("t", &page(says), shelf).map(|_| ()).unwrap_err();
+        assert!(said.to_string().contains(why), "{says}: {said}");
     }
 }
 

@@ -3962,6 +3962,54 @@ fn stood_on(ev: &mut Eval, over: Option<&Node>, there: &Here) -> R<Here> {
     Ok(changed(there, |w| w.ground = Some(Rc::new(ground))))
 }
 
+/// The paces a scene can have over the song's own clock: strokes that fall on its
+/// sixteenths, or on the triplets between them.
+const PACES: [(i64, i64); 7] = [(1, 2), (2, 3), (3, 4), (1, 1), (4, 3), (3, 2), (2, 1)];
+
+/// How fast a scene of so many bars goes, against the song: `(pace 1/2)`.
+fn paced_by(ev: &mut Eval, says: &[Node], len: Q, there: &Here) -> R<Q> {
+    let ratio = |(a, b): (i64, i64)| Q::bars(a).over(Q::bars(b));
+    if let Some(l) = says.iter().find(|l| l.head() == Some("bpm")) {
+        let Some([_, x]) = l.list() else {
+            return l.fault("a tempo is the song's: a scene has a (pace 1/2) over it");
+        };
+        let asked = ev.num(x, there)?.to_f64() / f64::from(ev.song.bpm.max(1));
+        let far = |p: &(i64, i64)| (asked.max(1e-3) * p.1 as f64 / p.0 as f64).ln().abs();
+        let near = PACES.iter().min_by(|a, b| far(a).total_cmp(&far(b)));
+        let near = near.map_or(Ok(Q::BAR), |p| ratio(*p)).blame(l)?;
+        return l.fault(format!(
+            "a song has one tempo; a scene goes faster or slower over it: (pace {}) is the nearest",
+            chance::spelt(near)
+        ));
+    }
+    let mut paces = says.iter().filter(|l| l.head() == Some("pace"));
+    let Some(l) = paces.next() else {
+        return Ok(Q::BAR);
+    };
+    if let Some(two) = paces.next() {
+        return two.fault("a scene says `pace` once");
+    }
+    let Some([_, x]) = l.list() else {
+        return l.fault("(pace 1/2)");
+    };
+    let speed = ev.num(x, there)?;
+    if !PACES.iter().any(|p| ratio(*p).is_ok_and(|r| r == speed)) {
+        return x.fault(format!(
+            "a scene's pace is 1/2, 2/3, 3/4, 4/3, 3/2 or 2, not {x}"
+        ));
+    }
+    let own = len.scale(speed).blame(l)?;
+    if own.den() != 1 {
+        return l.fault(format!(
+            "at this pace {} bars are {} of its own: give it a number of bars that {} goes into",
+            chance::spelt(len),
+            chance::spelt(own),
+            speed.den()
+        ));
+    }
+    Ok(speed)
+}
+
 /// `(section 16 full lines...)`: its lines all at once, over 16 bars.
 fn section(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
     let ([n, role], lines) = leading(call, x, "(section bars role lines...)")?;
@@ -3992,34 +4040,15 @@ fn section(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
         }
         _ => (there, lines, heat),
     };
-    // (What it has rewritten is so before anyone plays, and stays so.)
-    let mut changes: std::collections::BTreeMap<Q, Vec<Node>> = Default::default();
-    changes.insert(Q::ZERO, Vec::new());
-    let mut rewritings = 0;
-    let first_round = ev.first_round;
-    let mut kept = Vec::new();
-    for l in lines {
-        match rewriting_in(ev, l, len, &there)? {
-            Some((lines, times)) => {
-                rewritings += lines.len() * times.len();
-                if rewritings > 64 {
-                    return l.fault("more than 64 rewritings in one section");
-                }
-                for at in times.into_iter().filter(|t| !first_round || *t == Q::ZERO) {
-                    changes.entry(at).or_default().extend(lines.iter().cloned());
-                }
-            }
-            None => kept.push(l.clone()),
-        }
-    }
-    let (stands, lines): (Vec<Node>, Vec<Node>) =
-        (kept.into_iter()).partition(|l| l.head() == Some("over"));
-    if let [_, two, ..] = &*stands {
-        return two.fault("a section stands on one thing");
-    }
-    // (`(louder 3)`: all of it, on its way into the master; `(swing 62)`: all who swing.)
+    // (`(louder 3)`: all of it, on its way into the master; `(swing 62)`: all who swing.
+    // `(pace 1/2)`: all of it half as fast, over the song's own clock.)
     let (says, lines): (Vec<Node>, Vec<Node>) =
-        (lines.into_iter()).partition(|l| matches!(l.head(), Some("louder" | "swing")));
+        (lines.iter().cloned()).partition(|l| match (l.head(), l.list()) {
+            (Some("louder" | "swing" | "bpm"), _) => true,
+            // (With music in it, it is a line of its own.)
+            (Some("pace"), Some([_, x])) => x.list().is_none(),
+            _ => false,
+        });
     let mut own = |word: &str, (least, most): (f64, f64)| -> R<Option<f64>> {
         let mut of = says.iter().filter(|l| l.head() == Some(word));
         let Some(one) = of.next() else {
@@ -4041,14 +4070,47 @@ fn section(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
     };
     let louder = own("louder", (-24.0, 6.0))?.unwrap_or(0.0) as f32;
     let swing = own("swing", (50.0, 75.0))?;
-    let there = changed(&there, |w| w.swing = swing);
+    let speed = paced_by(ev, &says, len, &there)?;
+    // (It is worked out in bars of its own, and stretched when all is played.)
+    let whole = len;
+    let len = len.scale(speed).blame(call)?;
+    let there = changed(&there, |w| (w.swing, w.bars) = (swing, len));
+    // (What it has rewritten is so before anyone plays, and stays so.)
+    let mut changes: std::collections::BTreeMap<Q, Vec<Node>> = Default::default();
+    changes.insert(Q::ZERO, Vec::new());
+    let mut rewritings = 0;
+    let first_round = ev.first_round;
+    let mut kept = Vec::new();
+    for l in &lines {
+        match rewriting_in(ev, l, len, &there)? {
+            Some((lines, times)) => {
+                rewritings += lines.len() * times.len();
+                if rewritings > 64 {
+                    return l.fault("more than 64 rewritings in one section");
+                }
+                for at in times.into_iter().filter(|t| !first_round || *t == Q::ZERO) {
+                    changes.entry(at).or_default().extend(lines.iter().cloned());
+                }
+            }
+            None => kept.push(l.clone()),
+        }
+    }
+    let (stands, lines): (Vec<Node>, Vec<Node>) =
+        (kept.into_iter()).partition(|l| l.head() == Some("over"));
+    if let [_, two, ..] = &*stands {
+        return two.fault("a section stands on one thing");
+    }
     let mut rewrote = std::mem::take(&mut ev.between);
     let mut ways: Vec<Way> = Vec::new();
     let mut times = changes.keys().copied().skip(1).collect::<Vec<Q>>();
     times.push(len);
     for (nth, ((from, edits), to)) in changes.iter().zip(times).enumerate() {
         let long = to.minus(*from).blame(call)?;
-        let now = changed(&later(call, &there, *from)?, |w| w.pass = nth as i64);
+        let when = there.world.now.plus(from.over(speed).blame(call)?);
+        let when = when.blame(call)?;
+        let now = changed(&later(call, &there, *from)?, |w| {
+            (w.pass, w.now) = (nth as i64, when);
+        });
         for l in edits {
             // (An edit can listen to who plays here, as they are before it.)
             let place = ways.last().map_or(&there, |w| &w.place);
@@ -4075,12 +4137,17 @@ fn section(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
             return Err(e);
         }
         let begun = there.world.now;
-        let bar = |at: Q| begun.plus(at).blame(call);
+        let bar = |at: Q| begun.plus(at.over(speed).blame(call)?).blame(call);
         ev.keep(Stretch {
             from: bar(*from)?,
             to: bar(to)?,
             begun,
-            lines: played.clone(),
+            lines: match speed == Q::BAR {
+                true => played.clone(),
+                false => (played.iter())
+                    .map(|m| Ok(Rc::new(m.paced(&[(Q::ZERO, speed)]).blame(call)?)))
+                    .collect::<R<_>>()?,
+            },
         });
         ways.push(Way {
             from: *from,
@@ -4140,11 +4207,14 @@ fn section(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
             pull: Pull::Settles,
         });
     }
+    if speed != Q::BAR {
+        all = all.paced(&[(Q::ZERO, speed)]).blame(call)?;
+    }
     all.events.insert(
         0,
         Event {
             at: Q::ZERO,
-            len,
+            len: whole,
             part: None,
             what: What::Section {
                 role: name.into(),
