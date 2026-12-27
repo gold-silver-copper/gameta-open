@@ -438,8 +438,4 @@ impl FmPair {
         y
     }
 }
-crate::restore_copy!(Osc);
-crate::restore_copy!(FmPair);
-crate::restore_copy!(Unison);
-crate::restore_copy!(Wave);
-crate::restore_copy!(Phase);
+crate::restore_copy!(Osc, FmPair, Unison, Wave, Phase);
