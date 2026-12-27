@@ -2640,8 +2640,11 @@ fn pulse(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
             let (from, to) = (Q::sixteenths(i), Q::sixteenths(i + 1));
             let shut = (i + 1..n).find(|k| step(*k) == Some('.')).unwrap_or(n);
             for e in (m.events.iter()).filter(|e| e.at >= from && e.at < to) {
-                out.events
-                    .extend(e.within(e.at, Q::sixteenths(shut)).blame(call)?);
+                let left = (Q::sixteenths(shut).minus(e.at)).blame(call)?;
+                out.events.push(Event {
+                    len: e.len.min(left),
+                    ..e.clone()
+                });
             }
             continue;
         }
