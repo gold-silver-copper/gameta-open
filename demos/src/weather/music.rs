@@ -24,7 +24,7 @@
 
 use crate::weather::story::{self, ASHORE, CITY, END, EYE, FLASHES, IAN, JET, LANDFALL, OUTRO, RAIN, SILENCE, TRADES, WHOLE};
 use engine::clock::{Tempo, TempoMap};
-use engine::music::{Parts as NoteMap, Score, build_song, envelope, stroke};
+use engine::music::{Parts as NoteMap, Score, build_song, stroke};
 use synth::score as song;
 use synth::score::seq as mixer;
 use synth::score::{Note, Song, Sound};
@@ -742,45 +742,20 @@ fn song() -> Song {
 
 // ---------------------------------------------------------------- pulse
 
-/// What the music is doing, for the pictures: envelopes 1 on an onset,
-/// decaying. `thunder` the drops, `rain` the grains, `lead` the motif,
-/// `wind` the kanun's ripples.
-#[derive(Clone, Copy, Default, Debug)]
-pub struct Pulse {
-    pub thunder: f32,
-    pub rain: f32,
-    pub lead: f32,
-    pub wind: f32,
-}
-
-struct Events {
-    thunder: Vec<f64>,
-    rain: Vec<f64>,
-    lead: Vec<f64>,
-    wind: Vec<f64>,
-}
-
-fn events() -> &'static Events {
-    static E: std::sync::OnceLock<Events> = std::sync::OnceLock::new();
-    E.get_or_init(|| {
+engine::follow! {
+    once
+    /// What the music is doing, for the pictures: envelopes 1 on an onset,
+    /// decaying. `thunder` the drops, `rain` the grains, `lead` the motif,
+    /// `wind` the kanun's ripples.
+    pub struct Pulse {
+        thunder: 3.0 = p.thunder.clone(),
+        rain: 25.0 = p.rain.clone(),
+        lead: 3.0 = of(&[NEY, FIDDLE, HORN]),
+        wind: 8.0 = of(&[KANUN]),
+    }
+    given {
         let p = parts();
         let of = |ids: &[u64]| p.notes.onsets_of(ids, SONG_BPM);
-        Events {
-            thunder: p.thunder.clone(),
-            rain: p.rain.clone(),
-            lead: of(&[NEY, FIDDLE, HORN]),
-            wind: of(&[KANUN]),
-        }
-    })
-}
-
-pub fn pulse(t: f64) -> Pulse {
-    let e = events();
-    Pulse {
-        thunder: envelope(&e.thunder, t, 3.0),
-        rain: envelope(&e.rain, t, 25.0),
-        lead: envelope(&e.lead, t, 3.0),
-        wind: envelope(&e.wind, t, 8.0),
     }
 }
 
