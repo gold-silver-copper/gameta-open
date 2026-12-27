@@ -37,10 +37,6 @@ pub struct EightPreset {
 impl EightPreset {
     pub const FAMILY: Group = Group::Synth;
     pub const KIND: Role = Role::Bass;
-
-    pub fn named(name: &str) -> Option<&'static EightPreset> {
-        PRESETS.iter().find(|p| p.name == name)
-    }
 }
 
 pub const PLAIN: EightPreset = EightPreset {
@@ -177,10 +173,6 @@ impl Eights {
             preset,
             seed: 0x808,
         }
-    }
-
-    pub fn named(name: &str) -> Option<Eights> {
-        EightPreset::named(name).map(|p| Eights::new(*p))
     }
 }
 

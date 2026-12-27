@@ -154,12 +154,6 @@ pub const PRESETS: &[GabberPreset] = &[
     TERROR,
 ];
 
-impl GabberPreset {
-    pub fn named(name: &str) -> Option<&'static GabberPreset> {
-        PRESETS.iter().find(|p| p.name == name)
-    }
-}
-
 /// The note a kick lands on (MIDI).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Boom {
@@ -182,10 +176,6 @@ impl Gabber {
             preset,
             seed: 0x6A_BB,
         }
-    }
-
-    pub fn named(name: &str) -> Option<Gabber> {
-        GabberPreset::named(name).map(|p| Gabber::new(*p))
     }
 }
 

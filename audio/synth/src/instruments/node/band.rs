@@ -252,13 +252,6 @@ impl Supersaws {
             seed: 0xBA4D,
         }
     }
-
-    pub fn named(name: &str) -> Option<Supersaws> {
-        SUPERSAWS
-            .iter()
-            .find(|p| p.name == name)
-            .map(|p| Supersaws::new(*p))
-    }
 }
 
 crate::song::kind!(Supersaws {

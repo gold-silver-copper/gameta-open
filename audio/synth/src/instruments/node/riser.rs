@@ -93,12 +93,6 @@ pub const RAVE: RiserPreset = RiserPreset {
 
 pub const PRESETS: &[RiserPreset] = &[NOISE, WHISTLE, AIR_RAID, RAVE];
 
-impl RiserPreset {
-    pub fn named(name: &str) -> Option<&'static RiserPreset> {
-        PRESETS.iter().find(|p| p.name == name)
-    }
-}
-
 /// Which way a riser's band goes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Way {
@@ -149,10 +143,6 @@ impl Riser {
             preset,
             seed: 0x7155,
         }
-    }
-
-    pub fn named(name: &str) -> Option<Riser> {
-        RiserPreset::named(name).map(|p| Riser::new(*p))
     }
 }
 

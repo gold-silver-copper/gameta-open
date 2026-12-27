@@ -5,7 +5,7 @@ use super::music::What;
 use super::turned::own;
 use super::{Piece, Sound, books, song, styled};
 use std::collections::BTreeSet;
-use synth::instruments::node::EightPreset;
+use synth::instruments::node::eight;
 
 const STYLES: &[&str] = &["drag", "chapel", "static", "hex"];
 const SONGS: std::ops::Range<u64> = 96000..96040;
@@ -67,7 +67,7 @@ fn slides(p: &Piece) -> Vec<Slide> {
 /// says, or in those it is made with, asked of the instrument itself, so that
 /// one made slower or faster is not left behind by the kicks.
 fn arrives(s: &Slide) -> f64 {
-    let screw = EightPreset::named("808 screw").unwrap();
+    let screw = eight::SCREW;
     let far = s.far;
     f64::from(s.slow.unwrap_or(screw.tone.slide)) / 20f64.ln() * (2.0 * f64::from(far.abs())).ln()
 }

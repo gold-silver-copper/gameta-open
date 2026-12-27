@@ -299,10 +299,6 @@ pub const DULL_HAT: KitPreset = KitPreset {
 pub const PRESETS: &[KitPreset] = &[STAGE, TIGHT, METAL, GARAGE, STUDIO, TR808, TR909];
 
 impl KitPreset {
-    pub fn named(name: &str) -> Option<&'static KitPreset> {
-        PRESETS.iter().find(|p| p.name == name)
-    }
-
     /// Whether this preset is an acoustic kit (with skins, cymbals and overhead mics)
     /// rather than a drum machine.
     pub fn is_acoustic(self) -> bool {
@@ -351,10 +347,6 @@ impl Kit {
             trims: self.trims.set(at, piece, db, semitones)?,
             ..self
         })
-    }
-
-    pub fn named(name: &str) -> Option<Kit> {
-        KitPreset::named(name).map(|p| Kit::new(*p))
     }
 
     pub fn seed(self, seed: u32) -> Kit {

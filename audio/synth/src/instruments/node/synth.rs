@@ -142,11 +142,6 @@ macro_rules! synth_kind {
             pub fn new(preset: SynthPreset<$engine>) -> $kind {
                 $kind { preset }
             }
-
-            /// The row of this engine called `name`.
-            pub fn named(name: &str) -> Option<$kind> {
-                $rows.iter().find(|p| p.name == name).map(|p| $kind::new(*p))
-            }
         }
 
         crate::song::kind!($kind {

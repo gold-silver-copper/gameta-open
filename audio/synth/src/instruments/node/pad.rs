@@ -118,12 +118,6 @@ pub const AIR_PADS: PadPreset = PadPreset {
 
 pub const PRESETS: &[PadPreset] = &[DARK, WARM, DARK_PADS, AIR_PADS];
 
-impl PadPreset {
-    pub fn named(name: &str) -> Option<&'static PadPreset> {
-        PRESETS.iter().find(|p| p.name == name)
-    }
-}
-
 /// A note of a pad: a pitch (MIDI).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Swell {
@@ -155,10 +149,6 @@ impl Pad {
             restrike: preset.restrike,
             ..Pad::with(preset.pad)
         }
-    }
-
-    pub fn named(name: &str) -> Option<Pad> {
-        PadPreset::named(name).map(|p| Pad::of(*p))
     }
 
     pub fn seed(self, seed: u32) -> Pad {

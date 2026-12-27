@@ -61,12 +61,6 @@ pub const GROWL: WobblePreset = WobblePreset {
 
 pub const PRESETS: &[WobblePreset] = &[WOBBLE, GROWL];
 
-impl WobblePreset {
-    pub fn named(name: &str) -> Option<&'static WobblePreset> {
-        PRESETS.iter().find(|p| p.name == name)
-    }
-}
-
 /// A note of a wobble: a pitch (MIDI) and how its mouth moves over it (its
 /// gesture). The gesture is writing, as the note is: a dry song keeps it.
 /// A mouth a dry song is to hold shut is a shut gesture with its movement
@@ -101,10 +95,6 @@ pub struct Wobble {
 impl Wobble {
     pub fn new(preset: WobblePreset) -> Wobble {
         Wobble { preset }
-    }
-
-    pub fn named(name: &str) -> Option<Wobble> {
-        WobblePreset::named(name).map(|p| Wobble::new(*p))
     }
 }
 

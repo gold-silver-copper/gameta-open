@@ -7,6 +7,7 @@
 use super::laws::{SECOND, side};
 use super::*;
 use crate::instruments::node::Listed;
+use crate::instruments::rack::patch;
 
 /// The power (dB) of mono `x` in each band.
 fn bands(x: &[f32], of: &[(f32, f32)]) -> Vec<f32> {
@@ -91,11 +92,11 @@ fn the_low_end_is_heard_where_it_is_written() {
             p[0] - p[1]
         );
     };
-    for name in ["sub", "subbass"] {
-        let row = crate::instruments::node::WaveSynth::named(name).unwrap();
+    for preset in [patch::SUB, patch::SUBBASS] {
+        let row = crate::instruments::node::WaveSynth::new(preset);
         for n in 26..=40 {
             let hit = row.hits(n as f32)[0].1;
-            above(name, n, &heard(&row, &[(0, 24_000, hit, 0.9)], SECOND / 2));
+            above(preset.name, n, &heard(&row, &[(0, 24_000, hit, 0.9)], SECOND / 2));
         }
     }
     let bassgtr = crate::instruments::node::Guitar::named("bassgtr").unwrap();
@@ -330,8 +331,8 @@ fn an_808_is_struck() {
 #[test]
 fn pitched_rows_are_heard_as_said() {
     // The dive.
-    use crate::instruments::node::{Band, Eights};
-    dives(Eights::named("808 bass").unwrap(), "808 bass");
+    use crate::instruments::node::{Band, Chip, ChipPreset, Eights, chip, eight};
+    dives(Eights::new(eight::PLAIN), "808 bass");
     dives(Band::named("reese bass").unwrap(), "reese bass");
     // The reese's width.
     let reese = crate::instruments::node::Band::named("reese bass").unwrap();
@@ -364,10 +365,10 @@ fn pitched_rows_are_heard_as_said() {
     );
     // The console: its pulses at A4 and its triangle at A2, held steady
     // (before the vibrato), each harmonic against the fundamental.
-    let console = |row: &str, stroke: &str, pitch: f32, (from, to): (f32, f32)| {
-        let chip = crate::instruments::node::Chip::named(row).unwrap();
+    let console = |preset: ChipPreset, stroke: &str, pitch: f32, (from, to): (f32, f32)| {
+        let chip = Chip::new(preset);
         let hit = (chip.hits(pitch).into_iter().find(|(n, _)| *n == stroke))
-            .unwrap_or_else(|| panic!("{row}: no {stroke}"))
+            .unwrap_or_else(|| panic!("{}: no {stroke}", preset.name))
             .1;
         let x = heard(&chip, &[(0, 24_000, hit, 0.75)], SECOND / 2);
         let x = &x[(from * RATE as f32) as usize..(to * RATE as f32) as usize];
@@ -375,22 +376,22 @@ fn pitched_rows_are_heard_as_said() {
         let at = |n: f32| harmonic(x, n * f);
         [2.0, 3.0, 4.0].map(|n| at(n) - at(1.0))
     };
-    let [second, third, _] = console("chip pulse", "pulse 50", 69.0, (0.02, 0.14));
+    let [second, third, _] = console(chip::CHIP_PULSE, "pulse 50", 69.0, (0.02, 0.14));
     assert!(
         second < -25.0 && (-12.5..=-6.5).contains(&third),
         "a square: second {second}, third {third}"
     );
-    let [second, _, fourth] = console("chip pulse", "pulse 25", 69.0, (0.02, 0.14));
+    let [second, _, fourth] = console(chip::CHIP_PULSE, "pulse 25", 69.0, (0.02, 0.14));
     assert!(
         (-6.0..=-0.5).contains(&second) && fourth < -25.0,
         "a quarter pulse: second {second}, fourth {fourth}"
     );
-    let [second, _, fourth] = console("chip pulse", "pulse 12", 69.0, (0.02, 0.14));
+    let [second, _, fourth] = console(chip::CHIP_PULSE, "pulse 12", 69.0, (0.02, 0.14));
     assert!(
         second > -3.0 && fourth > -6.5,
         "an eighth pulse: second {second}, fourth {fourth}"
     );
-    let [second, third, _] = console("triangle bass", "triangle", 45.0, (0.05, 0.30));
+    let [second, third, _] = console(chip::TRIANGLE_BASS, "triangle", 45.0, (0.05, 0.30));
     assert!(
         second < -25.0 && third < -15.0,
         "a triangle: second {second}, third {third}"

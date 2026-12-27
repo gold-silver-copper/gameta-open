@@ -97,10 +97,6 @@ pub const TRIANGLE_BASS: ChipPreset = ChipPreset {
 pub const PRESETS: &[ChipPreset] = &[CHIP_PULSE, TRIANGLE_BASS];
 
 impl ChipPreset {
-    pub fn named(name: &str) -> Option<&'static ChipPreset> {
-        PRESETS.iter().find(|p| p.name == name)
-    }
-
     pub fn family(&self) -> Group {
         Group::Synth
     }
@@ -115,10 +111,6 @@ pub struct Chip {
 impl Chip {
     pub fn new(preset: ChipPreset) -> Chip {
         Chip { preset }
-    }
-
-    pub fn named(name: &str) -> Option<Chip> {
-        ChipPreset::named(name).map(|p| Chip::new(*p))
     }
 }
 

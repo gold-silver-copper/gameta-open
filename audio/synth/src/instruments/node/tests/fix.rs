@@ -823,7 +823,7 @@ fn c5_every_kit_trims_a_piece_alone() {
         hit("kick"),
         hit("snare"),
     );
-    let storm = crate::instruments::node::Kit::named("kit").unwrap();
+    let storm = crate::instruments::node::Kit::new(crate::instruments::node::kit::STAGE);
     let (kick, snare) = (Stroke::of(Drum::Kick), Stroke::of(Drum::Snare));
     alone(
         "storm kit",

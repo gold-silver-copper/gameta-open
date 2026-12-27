@@ -56,13 +56,6 @@ impl Hands {
             seed: 0x91A7,
         }
     }
-
-    pub fn named(name: &str) -> Option<Hands> {
-        HANDS
-            .iter()
-            .find(|p| p.name() == name)
-            .map(|p| Hands::new(*p))
-    }
 }
 
 /// Whether `tone` is a note `played` has.
