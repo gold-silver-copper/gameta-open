@@ -122,11 +122,20 @@ impl Ring<f32> {
         let most = (self.len - 3) as f32;
         let ago = ago.max(1.0).min(most);
         let whole = ago as usize;
-        let base = self.at + self.len - whole - 3;
+        self.read_at(whole, ago - whole as f32)
+    }
+
+    /// [`Ring::read`] at a place already taken apart: `whole` samples back (1
+    /// ..= `len - 3`; past that, silence) and `frac` of one more.
+    #[inline]
+    pub(crate) fn read_at(&self, whole: usize, frac: f32) -> f32 {
+        let Some(base) = (self.at + self.len).checked_sub(whole + 3) else {
+            return 0.0;
+        };
         let Some(&[t3, t2, t1, t0]) = self.buf.get(base..base + 4) else {
             return 0.0;
         };
-        lagrange([t0, t1, t2, t3], ago - whole as f32)
+        lagrange([t0, t1, t2, t3], frac)
     }
 }
 
