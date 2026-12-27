@@ -1672,3 +1672,92 @@ mod tests {
         assert_eq!([airs(kit::TR909), airs(kit::TR808)], [0, 0]);
     }
 }
+
+/// A look, not a law.
+#[cfg(test)]
+#[test]
+fn look_at_tapes() {
+    use std::time::Instant;
+    let mut said = Vec::new();
+    let songs = [1u64, 2, 3, 4, 5, 6, 8, 9, 10, 12, 86, 93_905];
+    for (genre, n) in songs
+        .into_iter()
+        .map(|n| ("breakcore", n))
+        .chain([("witch house", 1), ("trap", 1)])
+    {
+        let Ok(piece) = crate::vau::piece(genre, n) else {
+            said.push(format!("TAPE|{genre} {n}: no piece"));
+            continue;
+        };
+        let score = piece.score;
+        let mut ahead = Tapes::default().prepare(&score);
+        let (_, needs) = ahead.lower_ahead(&score, None).unwrap();
+        let todo = ahead.todo.clone();
+        let began = Instant::now();
+        let mut each = Vec::new();
+        for take in &todo {
+            let t = Instant::now();
+            while ahead.todo.first() == Some(take) {
+                ahead.advance().unwrap();
+            }
+            each.push(t.elapsed().as_secs_f64());
+        }
+        said.push(format!(
+            "TAPE|{genre} {n} {:?}: {} takes, {:.2} s in all",
+            crate::vau::style(genre, n),
+            todo.len(),
+            began.elapsed().as_secs_f64()
+        ));
+        for (take, took) in todo.iter().zip(each) {
+            let reel = ahead.done.find(take).unwrap().reel().clone();
+            let secs = |f: u64| f as f64 / f64::from(RATE);
+            let mut read = vec![false; reel.frames() as usize / 480 + 1];
+            let (mut first, mut last, mut plays) = (f64::MAX, 0, 0);
+            for need in needs.each().iter().filter(|x| Arc::ptr_eq(&x.reel, &reel)) {
+                plays += 1;
+                first = first.min(secs(need.at));
+                last = last.max(need.to);
+                for x in &mut read[need.from as usize / 480
+                    ..=(need.to as usize / 480).min(reel.frames() as usize / 480)]
+                {
+                    *x = true;
+                }
+            }
+            let used = read.iter().filter(|x| **x).count() as f64 / 100.0;
+            said.push(format!(
+                "TAPE|  take: {:.1} s (tail {:.1}), read {used:.1} s, up to {:.1}, by {plays} plays from {first:.1} s on; {} players; recorded in {took:.2} s",
+                secs(reel.frames()), take.tail.to_f64() * 240.0 / take.bpm.get(), secs(last), take.players.len()
+            ));
+            for k in (0..=take.players.len()).filter(|_| [1, 5, 4, 93_905].contains(&n)) {
+                let mut alone = take.clone();
+                alone.players = take
+                    .players
+                    .get(k)
+                    .map(|p| p.cloned())
+                    .into_iter()
+                    .collect();
+                alone.turned = take
+                    .turned
+                    .iter()
+                    .filter(|t| t.0 == k)
+                    .map(|t| (0, t.1.clone()))
+                    .collect();
+                alone.louder.clear();
+                let t = Instant::now();
+                let done = begin(&alone, &ahead.done).and_then(|r| r.finish().map_err(taped));
+                let of = take.players.get(k).map(|p| {
+                    (
+                        p.placed().len(),
+                        format!("{p:?}").chars().take(110).collect::<String>(),
+                    )
+                });
+                said.push(format!(
+                    "TAPE|     {:.2} s{}: {of:?}",
+                    t.elapsed().as_secs_f64(),
+                    if done.is_err() { " REFUSED" } else { "" }
+                ));
+            }
+        }
+    }
+    panic!("looked:\n{}", said.join("\n"));
+}

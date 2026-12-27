@@ -18,6 +18,7 @@ pub struct Need {
     pub at: u64,
     pub reel: Arc<Reel>,
     pub to: u64,
+    pub from: u64,
 }
 
 /// All a song needs, in the order it does. (Not what a head is moved to by
@@ -46,7 +47,8 @@ impl Needs {
                 let to = reaches(&play.cut, reel);
                 if to > there {
                     let (at, reel) = (note.start, reel.clone());
-                    all.push(Need { at, reel, to });
+                    let from = play.cut.span.from().0;
+                    all.push(Need { at, reel, to, from });
                 }
             }
         }
