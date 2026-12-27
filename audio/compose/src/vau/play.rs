@@ -2500,6 +2500,12 @@ fn played(
     let free: Vec<bool> = (events.iter().filter(sung))
         .map(|e| e.pull == Pull::Free)
         .collect();
+    let scenes = song.swings()?;
+    let clock = Clock {
+        bpm: plan.bpm.get(),
+        swing: song.swing,
+        scenes: &scenes,
+    };
     let swing_band = live && !matches!(p.chair, Kind::Pad) && band_swings(song);
     for e in events {
         match &e.what {
@@ -2524,7 +2530,7 @@ fn played(
                 ..
             } => {
                 let (at, len) = if swing_band {
-                    swung_span(e.at, e.len, song.swing)?
+                    swung_span(e.at, e.len, clock.swing_on(e.at.times(16)?.floor()))?
                 } else {
                     (e.at, e.len)
                 };
@@ -2589,10 +2595,6 @@ fn played(
                 "{}: {} is given drums and is no kit",
                 p.at, p.name
             )));
-        };
-        let clock = Clock {
-            bpm: plan.bpm.get(),
-            swing: song.swing,
         };
         let bar = (song.meter.to_f64() * 16.0).round() as i64;
         let voice = if live {
@@ -3504,9 +3506,39 @@ fn goes_on(asked: &[i64], step: i64) -> bool {
     }
 }
 
+impl Song {
+    /// How each scene swings that does not as the song does, or comes after one that
+    /// did not: from which sixteenth, and how.
+    fn swings(&self) -> Result<Vec<(i64, f64)>, Refused> {
+        let mut out: Vec<(i64, f64)> = Vec::new();
+        for e in &self.music.events {
+            let What::Section { swing, .. } = &e.what else {
+                continue;
+            };
+            let to = swing.unwrap_or(self.swing);
+            if to != out.last().map_or(self.swing, |s| s.1) {
+                out.push((e.at.times(16)?.floor(), to));
+            }
+        }
+        Ok(out)
+    }
+
+    fn swing_at(&self, at: Q) -> Result<f64, Refused> {
+        let step = at.times(16)?.floor();
+        let scenes = self.swings()?;
+        Ok((scenes.iter().rfind(|s| s.0 <= step)).map_or(self.swing, |s| s.1))
+    }
+
+    /// The most it swings anywhere.
+    fn most_swing(&self) -> f64 {
+        let scenes = self.swings().unwrap_or_default();
+        scenes.iter().map(|s| s.1).fold(self.swing, f64::max)
+    }
+}
+
 /// Odd-sixteenth swing lean in milliseconds (`0.0` when straight).
 fn odd_swing_ms(song: &Song) -> f64 {
-    let late = (2.0 * (song.swing - 50.0) / 100.0).clamp(0.0, 0.9);
+    let late = (2.0 * (song.most_swing() - 50.0) / 100.0).clamp(0.0, 0.9);
     late * (240_000.0 / f64::from(song.bpm.max(1)) / 16.0)
 }
 
@@ -3519,7 +3551,7 @@ fn odd_swing_ms(song: &Song) -> f64 {
 /// tiny-lean fast breaks (<= 6 ms with no odd kick+bass pair, such as
 /// neurofunk) stay untouched.
 fn band_swings(song: &Song) -> bool {
-    if song.swing <= 50.0 {
+    if song.most_swing() <= 50.0 {
         return false;
     }
     let machines: BTreeSet<&str> = song
@@ -3748,7 +3780,8 @@ fn slam_locks(song: &Song, p: &Player, plan: &Plan, own_events: &[Event]) -> Sla
             {
                 let sf = step.num();
                 let target = if swings {
-                    swung(e.at, song.swing).unwrap_or(e.at)
+                    let swing = song.swing_at(e.at).unwrap_or(song.swing);
+                    swung(e.at, swing).unwrap_or(e.at)
                 } else {
                     e.at
                 };
@@ -4085,7 +4118,7 @@ fn drummed(
                 let step = at.times(16)?;
                 let sf = step.floor();
                 let frac = step.minus(Q::bars(sf))?.to_f64();
-                let swung_odd = clock.swing > 50.0 && sf.rem_euclid(2) == 1;
+                let swung_odd = clock.swing_on(sf) > 50.0 && sf.rem_euclid(2) == 1;
                 if swung_odd && !locks.band_swings {
                     if *drum == Drum::Kick
                         && frac < 0.5
@@ -4126,7 +4159,10 @@ fn drummed(
             }
         }
         for (at, drum, vel, tune, on_bass) in hits {
-            let at = if on_bass { at } else { swung(at, clock.swing)? };
+            let at = match on_bass {
+                true => at,
+                false => swung(at, clock.swing_on(at.times(16)?.floor()))?,
+            };
             notes.push(Placed {
                 at,
                 len: Q::sixteenths(1),
@@ -4156,9 +4192,11 @@ fn record(
     plan: &Plan,
     at: Q,
 ) -> Result<Take, Refused> {
+    // (A tape keeps the swing it was taken with.)
     let clock = Clock {
         bpm: f64::from(bpm),
-        swing: song.swing,
+        swing: song.swing_at(at)?,
+        scenes: &[],
     };
     let seed = seed::mix(song.seed, seed::from_text(&take.hand));
     // (A tape is cut in sixteenths: an opened hat would be chopped off.)

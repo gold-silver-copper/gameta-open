@@ -1115,6 +1115,41 @@ fn a_level_that_moves_is_heard_in_the_scenes() {
     assert!(down < even - 2.0, "{even:.1} {down:.1}");
 }
 
+/// A scene swings as it says, a machine and somebody at a kit, and the next one as
+/// the song does again.
+#[test]
+fn a_scene_swings_as_it_says() {
+    for kit in ["tr808", "tight-kit"] {
+        let bar = "(drums (loop (grid (hats \"xxxxxxxxxxxxxxxx\"))))";
+        let page = format!(
+            "(song t (bpm 100) (key d minor) (players (drums {kit}))
+             (section 2 full {bar}) (section 2 full (swing 66) {bar}) (section 2 full {bar}))"
+        );
+        let p = piece_of("test", 0, page).unwrap();
+        let Part::Voiced { voice, .. } = &p.score.parts()[0].1 else {
+            panic!("no kit");
+        };
+        let mut late = [(0.0, 0); 3];
+        for (at, _, _) in voice.placed() {
+            // (How far behind its own sixteenth: every second one is asked.)
+            let step = 16.0 * at.to_f64();
+            let own = (step - 0.15).round();
+            let scene = (own / 32.0).floor() as usize;
+            if (own as i64) % 2 == 1 && scene < 3 {
+                late[scene].0 += step - own;
+                late[scene].1 += 1;
+            }
+        }
+        let late = late.map(|(sum, many)| sum / f64::from(many.max(1)));
+        println!("{kit}: {late:.2?} of a sixteenth late");
+        assert!(
+            late[0].abs() < 0.12 && late[2].abs() < 0.12,
+            "{kit}: {late:?}"
+        );
+        assert!((late[1] - 0.32).abs() < 0.12, "{kit}: {late:?}");
+    }
+}
+
 /// A scene can be louder or quieter as a whole, and nobody evens it out again.
 #[test]
 fn a_scene_is_as_loud_as_it_says() {
@@ -1137,8 +1172,9 @@ fn a_scene_is_as_loud_as_it_says() {
     println!("the second scene: {even:.1} dB, and {down:.1} where it is to be 8 less");
     assert!(down < even - 5.0, "{even:.1} {down:.1}");
     for (says, why) in [
-        ("(louder 40)", "louder by -24 to 6 dB, not 40"),
-        ("(louder 1) (louder 2)", "says once"),
+        ("(louder 40)", "louder goes from -24 to 6, not 40"),
+        ("(louder 1) (louder 2)", "says `louder` once"),
+        ("(swing 90)", "swing goes from 50 to 75, not 90"),
     ] {
         let said = made(says).map(|_| ()).unwrap_err();
         assert!(said.contains(why), "{says}: {said}");

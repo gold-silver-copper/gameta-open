@@ -1189,7 +1189,7 @@ fn the(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
         Some("now") => w.now,
         // (Beats a minute: what tells a rhythm from a pitch.)
         Some("bpm") => Q::bars(i64::from(ev.song.bpm)),
-        Some("swing") => Q::bars((100.0 * ev.song.swing).round() as i64)
+        Some("swing") => Q::bars((100.0 * w.swing.unwrap_or(ev.song.swing)).round() as i64)
             .over(Q::bars(100))
             .blame(call)?,
         // (How much of a bar this song keeps of four beats.)
@@ -4011,23 +4011,31 @@ fn section(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
     if let [_, two, ..] = &*stands {
         return two.fault("a section stands on one thing");
     }
-    // (`(louder 3)`: all of it, on its way into the master.)
+    // (`(louder 3)`: all of it, on its way into the master; `(swing 62)`: all who swing.)
     let (says, lines): (Vec<Node>, Vec<Node>) =
-        (lines.into_iter()).partition(|l| l.head() == Some("louder"));
-    let louder = match &*says {
-        [] => 0.0,
-        [one] => {
-            let Some([_, db]) = one.list() else {
-                return one.fault("(louder dB)");
-            };
-            let by = ev.num(db, &there)?.to_f64() as f32;
-            if !(-24.0..=6.0).contains(&by) {
-                return db.fault(format!("a scene is louder by -24 to 6 dB, not {by}"));
-            }
-            by
+        (lines.into_iter()).partition(|l| matches!(l.head(), Some("louder" | "swing")));
+    let mut own = |word: &str, (least, most): (f64, f64)| -> R<Option<f64>> {
+        let mut of = says.iter().filter(|l| l.head() == Some(word));
+        let Some(one) = of.next() else {
+            return Ok(None);
+        };
+        if let Some(two) = of.next() {
+            return two.fault(format!("a scene says `{word}` once"));
         }
-        [_, two, ..] => return two.fault("a scene says once how loud it is"),
+        let Some([_, x]) = one.list() else {
+            return one.fault(format!("({word} how-much)"));
+        };
+        let by = ev.num(x, &there)?.to_f64();
+        if !(least..=most).contains(&by) {
+            return x.fault(format!(
+                "a scene's {word} goes from {least} to {most}, not {by}"
+            ));
+        }
+        Ok(Some(by))
     };
+    let louder = own("louder", (-24.0, 6.0))?.unwrap_or(0.0) as f32;
+    let swing = own("swing", (50.0, 75.0))?;
+    let there = changed(&there, |w| w.swing = swing);
     let mut rewrote = std::mem::take(&mut ev.between);
     let mut ways: Vec<Way> = Vec::new();
     let mut times = changes.keys().copied().skip(1).collect::<Vec<Q>>();
@@ -4136,6 +4144,7 @@ fn section(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
                 role: name.into(),
                 heat: heat as f32,
                 louder,
+                swing,
             },
             by: call.at.clone(),
             light: None,
