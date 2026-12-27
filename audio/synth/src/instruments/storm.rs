@@ -2631,6 +2631,11 @@ impl Supersaw {
         self.voice.spread = cents;
     }
 
+    /// Turned from its own sound.
+    pub fn wash(&mut self, to: dsp::Wash) {
+        self.voice.wash(to);
+    }
+
     pub fn note_off(&mut self) {
         if self.active {
             self.active = false;

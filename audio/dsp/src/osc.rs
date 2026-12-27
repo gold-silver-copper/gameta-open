@@ -275,6 +275,8 @@ pub struct Unison {
     pub width: f32,
     /// Cents a voice drifts by, at most about.
     pub drift_cents: f32,
+    /// How much of every other voice is an octave up (0..1).
+    pub above: f32,
 }
 
 impl Unison {
@@ -325,6 +327,7 @@ impl Unison {
             detune: 18.0,
             width: 0.53,
             drift_cents: 3.0,
+            above: 0.0,
         };
         u.wander = 1.0 - (-(DRIFT_STEP as f32) / (DRIFT_TIME * u.rate)).exp();
         u.jump = 1.0 - 2.0 * DRIFT_STEP as f32 / (DRIFT_EVERY * u.rate);
@@ -370,6 +373,16 @@ impl Unison {
         }
         self.tick = self.tick.wrapping_add(1);
         let width = crate::unit(self.width);
+        let above = crate::unit(self.above);
+        let wave = self.wave;
+        let play = |t: f32, dt: f32| match wave {
+            Wave::Sine => sin_turns(t),
+            Wave::Saw => saw(t, dt.abs()),
+            Wave::Square => square(t, dt.abs()),
+            // (Round its middle: a narrow one is not off to one side.)
+            Wave::Pulse(w) => pulse(t, dt.abs(), w) - (2.0 * w - 1.0),
+            Wave::Triangle => triangle(t, dt.abs()),
+        };
         let (mut mid, mut side) = (0.0f32, 0.0f32);
         let voices = self
             .phases
@@ -377,16 +390,14 @@ impl Unison {
             .zip(self.tuned)
             .zip(self.sides)
             .take(self.count);
-        for ((phase, tune), place) in voices {
+        for (k, ((phase, tune), place)) in voices.enumerate() {
             let dt = step(freq * tune / self.rate);
             let t = if phase.is_finite() { *phase } else { 0.0 };
-            let x = match self.wave {
-                Wave::Sine => sin_turns(t),
-                Wave::Saw => saw(t, dt.abs()),
-                Wave::Square => square(t, dt.abs()),
-                Wave::Pulse(w) => pulse(t, dt.abs(), w),
-                Wave::Triangle => triangle(t, dt.abs()),
-            };
+            let mut x = play(t, dt);
+            if above > 0.0 && k % 2 == 1 {
+                let up = play((2.0 * t).rem_euclid(1.0), step(2.0 * dt));
+                x += above * (up - x);
+            }
             *phase = (t + dt).rem_euclid(1.0);
             mid += x;
             side += x * place;
