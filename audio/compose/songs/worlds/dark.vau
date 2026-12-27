@@ -224,7 +224,7 @@
     (phrase scene (section 8 quiet 0.55 (over way) (bows (loop (low (low figure)))) (upper (loop (low shadow)))))
     (phrase rave (section 8 full 0.8 (over way) (bows (loop (low (low figure)))) (upper (loop (low shadow))) (drums (loop break)) (bass (loop deep)) (kick (loop stomps))))
     (song ,(a-name)
-      ,@(scene-setting bpm 1 (between 50 56))
+      ,@(scene-setting bpm 1 (between 50 56) (a-key) (a-band bpm))
       ,@(dark-opening opens)
       ,@middle
       ,@(dark-finale turn which cut last-long)

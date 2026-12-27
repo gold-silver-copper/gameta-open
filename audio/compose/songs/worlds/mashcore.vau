@@ -229,7 +229,7 @@
     (phrase blitz (section 8 full 0.8 (over way) (drums (loop break)) (bass (with-stairs break (loop deep))) (kick (loop stomps)) (lead (dark 0.45 (loop (free singing)))) (keys stabs)))
     (phrase hush (section 8 still 0.33 (over way) (drums (loop air)) (bass (loop (roots (low (low (low way)))))) (keys (far (loop organ)))))
     (song ,(a-name)
-      ,@(scene-setting bpm meter (between 50 57))
+      ,@(scene-setting bpm meter (between 50 57) (a-key) (a-band bpm))
       ,@begins
       ,@middle
       ,@(mashcore-finale (if (= k 4) 1 0) stairs turn (if (= meter 7/8) 8 (pick 8 16)))
