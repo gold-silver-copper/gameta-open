@@ -85,8 +85,15 @@ jobs:
       - uses: actions/checkout@v7
         if: inputs.mode == 'run' && inputs.bin == 'example:nightwatch' && contains(inputs.args, ' compare ')
         with:
-          ref: 6514fed392374ce28f15c4d26f4b26feaaacbc0a
+          ref: e7a839623fa649b663270c8ddabfc7b521899459
           path: reference
+          persist-credentials: false
+
+      - uses: actions/checkout@v7
+        if: inputs.mode == 'run' && inputs.bin == 'example:nightwatch' && contains(inputs.args, ' compare ')
+        with:
+          ref: 6aa635a8c90f2acf954193c01c6434d0406d7eb8
+          path: old
           persist-credentials: false
 
       - name: Run remote ${{ inputs.mode }}
@@ -153,14 +160,13 @@ jobs:
               # (Its arguments as words, never through a shell.)
               read -r -a run_args <<< "$RUN_ARGS"
               if [ "$BIN" = example:nightwatch ] && [ "${run_args[1]:-}" = compare ]; then
-                cp audio/compose/examples/nightwatch.rs reference/audio/compose/examples/nightwatch.rs
-                (cd reference && cargo build --locked --release -p compose --example nightwatch)
-                reference/target/release/examples/nightwatch 1 signatures >out/reference.scores &
-                job=$!
-                target/release/examples/nightwatch 1 signatures >out/candidate.scores
-                wait "$job"
-                wc -l out/*.scores
-                diff -U0 out/reference.scores out/candidate.scores || test "$?" = 1
+                for tree in reference old; do
+                  cp audio/compose/examples/nightwatch.rs "$tree/audio/compose/examples/nightwatch.rs"
+                  (cd "$tree" && cargo build --locked --release -p compose --example nightwatch)
+                  echo "SOURCE $tree"
+                  "$tree/target/release/examples/nightwatch" 1 signatures "$tree" | tee "out/$tree.scores"
+                done
+                echo 'SOURCE candidate'
               fi
               (cd out && "$exe" "${run_args[@]}" | tee log.txt)
               # Sound is kept as FLAC: a tenth of the size, the same samples.

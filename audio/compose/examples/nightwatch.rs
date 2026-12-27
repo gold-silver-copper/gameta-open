@@ -251,6 +251,9 @@ fn one(id: &str, listen: bool, force: bool) -> Result<(), String> {
     let mut ph = DefaultHasher::new();
     ph.write(page.as_bytes());
     println!("PAGE {id} {style} 0 {:016x}", ph.finish());
+    let mut h = DefaultHasher::new();
+    h.write(format!("{score:?}").as_bytes());
+    println!("SIGN {id} {:016x} {:016x}", h.finish(), ph.finish());
     if listen && (force || bowed > 0) {
         audio(id, &score)?;
     }
@@ -405,6 +408,9 @@ fn bows(score: &Score) -> usize {
 }
 fn signatures() {
     for genre in vau::GENRES {
+        if std::env::args().nth(3).as_deref() == Some("old") && genre != "breakcore" {
+            continue;
+        }
         for n in 0..100 {
             let id = format!("{}:{n}", genre.replace(' ', "-"));
             let page = vau::page(genre, n).unwrap();
