@@ -297,7 +297,7 @@
 ; the sub and a bass are there, all of them. (A listener heard a fault in every drop
 ; that was without weight for longer.)
 (op ways-to-begin () here '(ways
-  (straight)
+  (straight (nobody))
   (blow (drums 4 (grid (kick "X---------------") (snare "--------------xx") (crash "X---------------")) crash-in) (sub 4 (low-blows "X-------------.."))
     (wub 4 (mouth-blows (rates 4 2 1 1) "X-------------..")) (other 4 (rest 4)) (keys 4 (pulse "X-------------.." way)) (and (held (just-for 1 (loop (low way))))))
   (late-bass (sub 2 (rest 2)) (wub 2 (rest 2)) (other 2 (rest 2)))
