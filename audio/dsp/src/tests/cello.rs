@@ -609,6 +609,40 @@ fn phrased(size: &Size, seed: u32, notes: &[(f64, f32, f32, bool)]) -> (Vec<f32>
     (pull, slid, speed)
 }
 
+/// Bench only (never merged): the slur and the notes apart, slice by slice.
+#[test]
+fn slur_bench() {
+    for size in [&Size::CELLO, &Size::BASS] {
+        for seed in SEEDS {
+            for slur in [true, false] {
+                let notes = [(2.7, -3.0, 2.0, false), (2.7, -3.0, 4.0, slur), (1.8, -3.0, 5.0, slur)];
+                let mut at = 0.2;
+                let asks: Vec<Ask> = (notes.iter())
+                    .map(|&(len, loud, up, slur)| {
+                        at += len;
+                        Ask { slur, loud, vibrato: 0.6, string: Some(2), ..Ask::new(at - len, len, size.midi(2) + up) }
+                    })
+                    .collect();
+                let mut player = Cellist::of(size, R, seed, &asks);
+                let n = (0.15 * R) as usize;
+                for k in 0..48 {
+                    let (mut pull, mut slid) = (Vec::new(), Vec::new());
+                    for _ in 0..n {
+                        player.run();
+                        let (_, slip, force) = player.cello().felt(2);
+                        pull.push(force);
+                        slid.push(slip != 0.0);
+                    }
+                    let t = 0.15 * k as f32;
+                    let note = asks.iter().rfind(|a| a.at <= f64::from(t) + 0.08).unwrap_or(&asks[0]);
+                    let b = player.bow();
+                    println!("SLUR {} {seed} {slur} {t:.2} {:.0} {:.2} {:.2} {:.3} {:.2} {:.4}", size.name, note.pitch, 20.0 * rms(&pull).log10(), lettings_go(&slid, R / crate::hz(note.pitch)), b.speed, b.force, b.place);
+                }
+            }
+        }
+    }
+}
+
 /// What is longer than a bow does not starve, one note or a slur: a note leaned
 /// on twice within its slur (portato), and the same again after it, is as loud
 /// as the note held as long, within 1.5 dB, from its start; so is a slur over
