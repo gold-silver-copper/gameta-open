@@ -160,7 +160,9 @@ const LETS_UP: (f64, f64, f64) = (0.09, 12.0, 0.4);
 const GOES_IN: f64 = 10.0;
 const EARLY: f64 = 0.35;
 const LEANS_IN: (f32, f32) = (4.5, 0.5);
-const EASES: (f32, f64) = (0.78, 0.4);
+const EASES: (f32, f64) = (0.85, 0.4);
+/// How long after a lean at the soonest the bow is turned (seconds).
+const CLEAR: f64 = 0.7;
 /// What it costs to slide to another string than the finger is on.
 const ASTRAY: f32 = 8.0;
 /// How long before a separate bow its finger is down.
@@ -686,15 +688,42 @@ impl Cellist {
             // bow is slowed (and brought nearer the bridge, to be as loud)
             // where it would run out, and steered toward its middle.
             let spend: f32 = (stroke.iter().zip(&wants)).map(|(a, w)| w.0 * a.len as f32).sum();
+            // (A note of its own pitch under the same bow: the finger stays,
+            // and the bow lets up and leans in anew. Seconds it lets up over.)
+            let anew = |i: usize| {
+                let from = i.checked_sub(1)?;
+                let (was, a) = (asks.get(from)?, asks.get(i)?);
+                let stays = lies.get(from)?.string == lies.get(i)?.string && was.pitch == a.pitch;
+                let period = 1.0 / f64::from(crate::hz(a.pitch));
+                (a.slur && stays).then(|| LETS_UP.0.max(LETS_UP.1 * period).min(LETS_UP.2 * was.len))
+            };
             // (A note longer than a bow is drawn in several, turned within it,
-            // never quite evenly: on one it would creep, and hardly sound.)
+            // never quite evenly: on one it would creep, and hardly sound. So
+            // is one that is leaned on anew, or it would step back where it
+            // is to press.)
             let hair = how.hair - 2.0 * how.ends;
-            let bows = if n == 1 { (spend / hair).ceil().clamp(1.0, 64.0) as usize } else { 1 };
-            let each = ask.len / bows as f64;
+            let leaned = (1..n).any(|k| anew(i + k).is_some());
+            let bows = if n == 1 || leaned { (spend / hair).ceil().clamp(1.0, 64.0) as usize } else { 1 };
+            let long = stroke.last().map_or(ask.len, |a| a.at + a.len - ask.at);
+            let each = long / bows as f64;
             let spend = spend / bows as f32;
-            let turns_at: Vec<f64> = (1..bows)
+            let mut turns_at: Vec<f64> = (1..bows)
                 .map(|b| ask.at + each * (b as f64 + 0.12 * f64::from(hands.sample())))
                 .collect();
+            if n > 1 {
+                // (Not where it leans: once a note's own lean has eased off,
+                // and before the bow lets up for the next.)
+                for t in &mut turns_at {
+                    let near = stroke.iter().enumerate().map(|(k, a)| {
+                        let next = anew(i + k + 1).unwrap_or(0.0).max(way_in(i + k + 1));
+                        let from = a.at + CLEAR.min(0.45 * a.len);
+                        t.clamp(from, (a.at + a.len - next - 0.15).max(from))
+                    });
+                    let nearest = near.min_by(|x, y| (x - *t).abs().total_cmp(&(y - *t).abs()));
+                    *t = nearest.unwrap_or(*t);
+                }
+                turns_at.dedup_by(|b, a| *b - *a < 0.3);
+            }
             let start = way;
             let way_at = |t: f64| {
                 let turned = turns_at.iter().filter(|at| **at <= t).count();
@@ -706,15 +735,6 @@ impl Cellist {
             let fit = (steer).min(room.max(0.02) / spend.max(1e-6)).clamp(0.2, 1.4);
             let mut t_bow = along;
             let (mut leant, mut drawn) = (0.0, 0.0);
-            // (A note of its own pitch under the same bow: the finger stays,
-            // and the bow lets up and leans in anew. Seconds it lets up over.)
-            let anew = |i: usize| {
-                let from = i.checked_sub(1)?;
-                let (was, a) = (asks.get(from)?, asks.get(i)?);
-                let stays = lies.get(from)?.string == lies.get(i)?.string && was.pitch == a.pitch;
-                let period = 1.0 / f64::from(crate::hz(a.pitch));
-                (a.slur && stays).then(|| LETS_UP.0.max(LETS_UP.1 * period).min(LETS_UP.2 * was.len))
-            };
             for (k, ((a, l), (v, near))) in stroke.iter().zip(where_).zip(&wants).enumerate() {
                 let s = usize::from(l.string);
                 let z = cello.z(s);
@@ -774,6 +794,7 @@ impl Cellist {
                         begins = rise + rise.min(BITES);
                     }
                 } else if let Some(over) = again {
+                    let way = way_at(on);
                     // (It never stops nor leaves the string, and lets up more
                     // of its speed than of its weight: too light for its
                     // speed, the string would go over to its octave.)
@@ -794,10 +815,11 @@ impl Cellist {
                     force.key(turn + rise, press, ease);
                     begins = rise + ease;
                 } else {
-                    speed.key(on - 0.02, way * v, 0.05);
+                    speed.key(on - 0.02, way_at(on) * v, 0.05);
                     force.key(on - 0.02, press, 0.05);
                 }
-                for at in turns_at.iter().copied() {
+                let here = |at: &f64| n == 1 || (a.at..a.at + a.len).contains(at);
+                for at in turns_at.iter().copied().filter(here) {
                     let rise = f64::from(how.rises(z, near)).clamp(0.04, 0.14);
                     let firm = press.max(how.catches * how.weight * z * v / near);
                     speed.key(at - 0.5 * rise, 0.0, 0.5 * rise);
@@ -831,7 +853,19 @@ impl Cellist {
                     }
                 }
                 // (Two bows end where they began.)
-                t_bow += if bows % 2 == 1 { way * v * each_of(a, bows) } else { 0.0 };
+                t_bow += match n {
+                    1 if bows % 2 == 0 => 0.0,
+                    1 => way * v * each_of(a, bows),
+                    _ => {
+                        let mut signed = 0.0;
+                        let mut from = a.at;
+                        for to in turns_at.iter().copied().filter(here).chain([a.at + a.len]) {
+                            signed += way_at(from) * (to - from) as f32;
+                            from = to;
+                        }
+                        v * signed
+                    }
+                };
                 // The lean: to this note's string, ahead of it.
                 let was = if k == 0 { i.checked_sub(1) } else { Some(i + k - 1) };
                 let from = was.and_then(|j| lies.get(j)).map_or(l.string, |p| p.string);
