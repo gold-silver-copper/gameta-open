@@ -126,6 +126,9 @@ crate::song::kind!(Modelled {
         PITCH: Semitones = Held(-24.0, 24.0, 0.0) [Pitch],
         GAIN: Db = Held(-60.0, 12.0, 0.0) [Gain],
         TIMBRE: Ratio = Held(-1.0, 1.0, 0.0) [Timbre],
+        HAMMER: Ratio = Strike(0.25, 4.0, 1.0) [Timbre] as "hammer",
+        STRIKE: Ratio = Strike(-1.0, 1.0, 0.0) [Timbre] as "strike",
+        RING: Ratio = Strike(0.1, 2.0, 1.0) [Decay] as "ring",
     },
     shape: |_| Shape {
         audio_out: 2,
@@ -292,6 +295,10 @@ impl Listed for Modelled {
 
     fn mono(&self) -> bool {
         self.model.choke(0) == Choke::Mono
+    }
+
+    fn turns(&self, word: &str) -> bool {
+        self.model == Model::Timpani || !matches!(word, "hammer" | "strike" | "ring")
     }
 
     fn shape_name(&self) -> &'static str {
@@ -496,6 +503,9 @@ pub struct Parts {
     trims: PieceTrims,
     /// The level of the piece being struck (its trim, a gain).
     piece: f32,
+    /// What the last note's player struck with ([`Patch::struck`]): how hard,
+    /// where, how long it rings.
+    stick: (f32, f32, f32),
     scratch: [f32; 2 * CHUNK],
     pushes: [f32; CHUNK],
     out: Outs<2>,
@@ -597,6 +607,7 @@ impl Parts {
             tunes: [1.0; 6],
             trims,
             piece: 1.0,
+            stick: (1.0, 0.0, 1.0),
             scratch: [0.0; 2 * CHUNK],
             pushes: [1.0; CHUNK],
             out: Outs::new(),
@@ -619,11 +630,12 @@ impl Parts {
     /// part sought into; a struck one is 0); true if that was a steal.
     fn start(
         &mut self,
-        part: modelled::Part,
+        mut part: modelled::Part,
         owner: Occurrence,
         (choke, group): (u8, usize),
         age: u64,
     ) -> bool {
+        part.patch = part.patch.struck(self.stick);
         self.plate(&part);
         let Some((i, stole)) = self.quietest() else {
             return false;
@@ -896,9 +908,10 @@ impl Parts {
         let mut parts = [None; MOST_PARTS];
         let mut count = 0usize;
         let mut rng = self.rng;
+        let stick = self.stick;
         self.model
             .strike(hit, &[hz], &mut rng, &mut |mut part: modelled::Part| {
-                part.patch = part.patch.damped(0.32);
+                part.patch = part.patch.struck(stick).damped(0.32);
                 if let Some(p) = parts.get_mut(count) {
                     *p = Some(part);
                     count += 1;
@@ -1168,6 +1181,10 @@ impl Node for Parts {
                 } = e.what
                     && let Some(aim) = self.resolve(cx, hit)
                 {
+                    if self.model == Model::Timpani {
+                        let at = |p: Port<Modelled, Ratio>| cx.note_value(e.occ, p).at(e.at as usize);
+                        self.stick = (at(Modelled::HAMMER), at(Modelled::STRIKE), at(Modelled::RING));
+                    }
                     steals += self.strike(e.occ, aim, velocity, (span, elapsed));
                 }
             }

@@ -43,7 +43,7 @@ use super::Listed;
 use super::whole::{Instrument, On, Whole, shade};
 use crate::instruments::{Family as Group, Kind as Role};
 use crate::song::{Class, Db, Occurrence, Port, Ratio, Run, Semitones, Shape};
-use dsp::{Idiophone, Lute, Neck, Pluck, Stick, Stroke};
+use dsp::{Idiophone, Lute, Neck, Picking, Pluck, Stick, Stroke};
 
 /// What a note held until its `Off` is played as: longer than any song.
 const HELD: u64 = u64::MAX / 4;
@@ -137,7 +137,15 @@ crate::song::kind!(Lutes {
     ports: {
         PITCH: Semitones = Held(-12.0, 12.0, 0.0) [Pitch],
         GAIN: Db = Held(-60.0, 12.0, 0.0) [Gain],
-        TIMBRE: Ratio = Held(-1.0, 1.0, 0.0) [Timbre],
+        TIMBRE: Ratio = Held(-1.0, 1.0, 0.0) [Timbre]
+            as "bridge": "how near the bridge it is plucked: -1 over the neck, round, 0 its own, 1 by it, thin",
+        PICK_HARDNESS: Ratio = Strike(-1.0, 1.0, 0.0) [Timbre]
+            as "pick-hardness": "how hard what plucks is: -1 a fingertip, 0 its own, 1 a hard point",
+        BRIGHT: Ratio = Strike(-1.0, 1.0, 0.0) [Timbre] as "bright",
+        RING: Ratio = Strike(0.1, 4.0, 1.0) [Decay] as "ring",
+        SPREAD: Ratio = Strike(0.0, 8.0, 1.0) [Pitch] as "spread",
+        BODY: Ratio = Block(0.5, 2.0, 1.0) [Timbre]
+            as "body-size": "how big its body is, times its own: small is tight and high, big is deep",
     },
     shape: |_| Shape {
         audio_out: 2,
@@ -186,6 +194,12 @@ impl Listed for Lutes {
         matches!(hit.pluck, Pluck::Slide | Pluck::Hammer)
     }
 
+    /// (One string a course has none beside it; the nylon's two are the ways
+    /// one string swings.)
+    fn turns(&self, word: &str) -> bool {
+        word != "spread" || self.preset.lute.courses().iter().any(|c| c.cents > 0.0)
+    }
+
     /// Physical course for `hit`: on a necked lute, the highest course
     /// whose open pitch lies at or under `hit.pitch`; on an open-string
     /// instrument (kanun), one course per pitch.
@@ -212,7 +226,12 @@ impl Listed for Lutes {
 impl Instrument for dsp::Plucked {
     type Hit = Plucked;
 
+    fn turn(&mut self, cx: &Run<'_>) {
+        self.sized(cx.value(Lutes::BODY).at(0));
+    }
+
     fn strike(&mut self, cx: &Run<'_>, hit: &Plucked, on: On) {
+        let at = |port: Port<Lutes, Ratio>| cx.note_value(on.occ, port).at(on.at);
         let (bend, level, timbre) = shade::<Lutes>(cx, on.occ, on.at);
         let (hz, owner) = (dsp::hz(hit.pitch), Some(on.occ.0));
         self.play_at(
@@ -222,6 +241,12 @@ impl Instrument for dsp::Plucked {
             HELD,
             owner,
             (level, timbre, bend),
+            Picking {
+                hard: at(Lutes::PICK_HARDNESS),
+                bright: at(Lutes::BRIGHT),
+                ring: at(Lutes::RING),
+                spread: at(Lutes::SPREAD),
+            },
         );
     }
 
