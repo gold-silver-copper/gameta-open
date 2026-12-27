@@ -90,12 +90,13 @@ pub enum What {
     Joins(Joint),
     /// A section of the song, `heat` its energy.
     /// And so many dB louder than its heat and its players make it; and how it
-    /// swings, if not as the song does.
+    /// swings, if not as the song does, and how much the hall stirs in it (1: as ever).
     Section {
         role: Rc<str>,
         heat: f32,
         louder: f32,
         swing: Option<f64>,
+        stirs: f32,
     },
     /// The chord a section stands on from here (its own time is not used).
     Stands(super::ground::Chord),

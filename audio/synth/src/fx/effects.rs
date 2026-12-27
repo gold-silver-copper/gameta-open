@@ -100,7 +100,7 @@ effect!(
     /// A stereo room.
     pub Room = dsp::Reverb, Effect, dsp::Reverb::new;
     DECAY: Seconds, DAMP: Ratio, BASS: Ratio, PREDELAY: Seconds, EARLY: Ratio, LOW_CUT: Hz,
-    FREEZE: Ratio, SIZE: Ratio
+    FREEZE: Ratio, SIZE: Ratio, STIR: Ratio
 );
 effect!(
     /// A mono crusher.

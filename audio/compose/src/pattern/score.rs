@@ -708,6 +708,8 @@ pub struct Desk {
     /// The room's return (dB) and its decay (s) ridden.
     pub room_return: Line,
     pub room_decay: Line,
+    /// How much the hall's lines wander, ridden (none: all of it).
+    pub room_stir: Line,
     /// The whole mix's level into the master (dB) ridden: each section's
     /// own, so the master meets a quiet section quiet (none: 0 dB).
     pub level: Line,

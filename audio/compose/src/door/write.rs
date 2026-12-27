@@ -364,6 +364,7 @@ impl Band {
             echo_return: Line::new(),
             room_return: Line::new(),
             room_decay: Line::new(),
+            room_stir: Line::new(),
             level: Line::new(),
         };
         let mut band = TowerBand::new(desk);

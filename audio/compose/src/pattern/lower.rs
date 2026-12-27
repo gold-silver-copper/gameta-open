@@ -616,6 +616,9 @@ fn lower_parts(
         desk.ride_decay(&mut s, c)
             .map_err(|e| Refused(e.to_string()))?;
     }
+    if let Some(c) = curve(&d.room_stir)? {
+        s.bind(desk.room(), Room::STIR, c);
+    }
     if let Some(c) = curve(&d.level)? {
         s.bind(desk.bus(), Utility::GAIN, c);
     }

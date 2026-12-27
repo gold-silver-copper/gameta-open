@@ -2061,6 +2061,23 @@ fn desk(song: &Song, plan: &Plan, hushes: &[Span], leans: &[Lean]) -> Result<Des
         d.echo_return = both(&d.echo_return, &echoes.line()?, f32::min)?;
     }
     d.room_decay = ringing(song, plan, hushes, leans)?;
+    let stirs: Vec<(Q, f32)> = (song.music.events.iter())
+        .filter_map(|e| match e.what {
+            What::Section { stirs, .. } => Some((e.at, stirs)),
+            _ => None,
+        })
+        .collect();
+    if stirs.iter().any(|s| s.1 != 1.0) {
+        // (From each scene's beginning on; the hall itself takes its time over it.)
+        let mut line = Knots::default();
+        for (k, (at, x)) in stirs.iter().enumerate() {
+            line.to(*at, *x);
+            if let Some((next, _)) = stirs.get(k + 1) {
+                line.to(next.minus(EDGE)?, *x);
+            }
+        }
+        d.room_stir = line.line()?;
+    }
     Ok(d)
 }
 

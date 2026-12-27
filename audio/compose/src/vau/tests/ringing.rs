@@ -101,6 +101,37 @@ fn hall(s: &play::Song, t: f64) -> f32 {
     at(&line, t)
 }
 
+/// A scene says how much the hall moves in it, and only it: a song that says nothing
+/// of it has the hall as it always was.
+#[test]
+fn a_hall_stirs_as_a_scene_says() {
+    let page = |line: &str| {
+        format!(
+            "(song t (bpm 120) (key d minor) (players (lead cello))
+             (section 4 full (lead (hold 1))) (section 4 close {line} (lead (hold 1))) (section 4 open (lead (hold 1))))"
+        )
+    };
+    let stirs = |line: &str| -> Vec<(f64, f32)> {
+        let desk = play::score(&sung(&page(line))).unwrap().0.chart.desk;
+        (desk.room_stir.points().iter())
+            .map(|p| (p.0.to_f64(), p.1))
+            .collect()
+    };
+    let own = stirs("(hall-stirs 0.15)");
+    for (t, want) in [(0.5, 1.0), (3.5, 1.0), (4.5, 0.15), (7.5, 0.15), (8.5, 1.0)] {
+        assert!((at(&own, t) - want).abs() < 1e-3, "bar {t}: {own:?}");
+    }
+    assert!(stirs("").is_empty() && stirs("(hall-stirs 1)").is_empty());
+    let said = song("t", &page("(hall-stirs 2)"), shelf)
+        .map(|_| ())
+        .unwrap_err()
+        .to_string();
+    assert!(
+        said.contains("hall-stirs goes from 0 to 1, not 2"),
+        "{said}"
+    );
+}
+
 #[test]
 fn a_stop_is_a_stop_and_the_hall_dies_away_in_it() {
     let s = sung(&page("(breath 1)"));

@@ -284,6 +284,9 @@ const PRIMS: &[(&str, Prim)] = &[
     ("louder", |_, c, _, _| {
         c.fault("(louder 3) is a line of a section: all of it, so many dB louder")
     }),
+    ("hall-stirs", |_, c, _, _| {
+        c.fault("(hall-stirs 0.15) is a line of a section: how much the hall moves in it")
+    }),
     ("over", |_, c, _, _| {
         c.fault("(over chords) says what a section stands on, and is a line of it")
     }),
@@ -4047,10 +4050,11 @@ fn section(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
         _ => (there, lines, heat),
     };
     // (`(louder 3)`: all of it, on its way into the master; `(swing 62)`: all who swing.
-    // `(pace 1/2)`: all of it half as fast, over the song's own clock.)
+    // `(pace 1/2)`: all of it half as fast, over the song's own clock. `(hall-stirs
+    // 0.15)`: a hall that hardly moves, where one player is alone with held notes.)
     let (says, lines): (Vec<Node>, Vec<Node>) =
         (lines.iter().cloned()).partition(|l| match (l.head(), l.list()) {
-            (Some("louder" | "swing" | "bpm"), _) => true,
+            (Some("louder" | "swing" | "bpm" | "hall-stirs"), _) => true,
             // (With music in it, it is a line of its own.)
             (Some("pace"), Some([_, x])) => x.list().is_none(),
             _ => false,
@@ -4076,6 +4080,7 @@ fn section(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
     };
     let louder = own("louder", (-24.0, 6.0))?.unwrap_or(0.0) as f32;
     let swing = own("swing", (50.0, 75.0))?;
+    let stirs = own("hall-stirs", (0.0, 1.0))?.unwrap_or(1.0) as f32;
     let speed = paced_by(ev, &says, len, &there)?;
     // (It is worked out in bars of its own, and stretched when all is played.)
     let whole = len;
@@ -4227,6 +4232,7 @@ fn section(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
                 heat: heat as f32,
                 louder,
                 swing,
+                stirs,
             },
             by: call.at.clone(),
             light: None,

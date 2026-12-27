@@ -120,6 +120,11 @@
   (let first-scene (nth begun 1))
   (if (* (= (eval (nth first-scene 1) here) 8) (= (count first-scene) 5) (is (called (nth first-scene 5)) 'bow))
     '(l (section ,@first-scene (upper (loop ,figure)))) begun))
+; A bow left quite alone at the end (it is all there is of that ending) has a hall
+; that hardly stirs: else each held note swells and fades in it. (Said of the
+; ending once it is drawn: in the draw it would be another draw.)
+(op in-a-still-hall (a-bow ending) here
+  (if (* a-bow (= (count ending) 1)) '(l (section ,@(nth ending 1) (hall-stirs 0.15))) ending))
 (op whole-song () here
   (let meter (a-meter))
   (let key-line (a-key))
@@ -286,8 +291,8 @@
       ,@(if (+ with-the-bow (squeals sung-from)) '(l) '(l (rewrite sung an-octave-down))) (rewrite wrist as-written) (rewrite beat as-written (played-by kick treading) (played-by snare blasted))
       (rewrite grief the-finale (left-by at) (joined-by (drums (loop (eight beat spill)))) ,@(if with-the-bow '(l (joined-by (guitars (loud -3 (loop sung))))) '(l)) (joined-by (wall ,(under-it -3 '(loop shade)))) (joined-by (mate ,(under-it -3 '(loop shade)))) (joined-by ,with-all-of-it) ,@returns)
       grief
-      ,@(pick
+      ,@(in-a-still-hall a-bow (pick
         '(l ,fingered (rewrite way homeward) (section 4 close ,(warmth 0.23) (over way) (upper (leave 4 (loop ,figure))) ,@(if (< 0 (count padded)) '(l (held (leave 4 (loop (low way))))) '(l))))
         '(l (section 8 close ,(warmth 0.26) (over ,(brought-home at-first)) (bow (leave 4 (loop (far ,howl-says))))))
         '(l ,fingered ,@(if (count hollow-cut) '(l (rewrite way homeward)) homing) (rewrite hollow (as-a close) (cooler 0.06) (left-by bow) let-go) hollow)
-        '(l ,@homing ,(beaten-by 'heavy 'swaying) (section 8 close ,(warmth 0.5) (over way) (drums (take 4 (loop (eight beat spill)))) (guitars (leave 4 (loop sung))) (bass (leave 4 (loop low-end)))))))))
+        '(l ,@homing ,(beaten-by 'heavy 'swaying) (section 8 close ,(warmth 0.5) (over way) (drums (take 4 (loop (eight beat spill)))) (guitars (leave 4 (loop sung))) (bass (leave 4 (loop low-end))))))))))
