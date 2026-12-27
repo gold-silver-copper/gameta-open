@@ -406,40 +406,42 @@ struct Key {
     dark: f32,
 }
 
-/// The electric piano. Stereo; allocates only in [`Tines::new`].
-#[derive(Clone, Debug)]
-pub struct Tines {
-    rate: f64,
-    setup: Setup,
-    keys: Vec<Key>,
-    /// The pedal: 0 up, 1 down, between them the dampers brush the tines.
-    pedal: f64,
-    /// What evens the keys, as the pickups stand now: a gain a key.
-    even: Vec<f64>,
-    /// What each is on its way to, and how aged it is heard.
-    level: Vec<f64>,
-    aged: f64,
-    keep: f64,
-    tilt: f32,
-    /// The setup as it is heard (glides to what is asked).
-    close: f64,
-    voicing: f64,
-    glide: f64,
-    noise: White,
-    thump: (f32, f32),
-    thud: Biquad,
-    landing: f32,
-    hiss: Biquad,
-    fades: (f32, f32),
-    tube: AdaaTanh,
-    push: f32,
-    pushed: f32,
-    volume: f32,
-    wanted: f32,
-    low: Biquad,
-    high: Biquad,
-    tremolo: Tremolo,
-    silent: bool,
+crate::restored! {
+    /// The electric piano. Stereo; allocates only in [`Tines::new`].
+    #[derive(Clone, Debug)]
+    pub struct Tines {
+        rate: f64,
+        setup: Setup,
+        keys: Vec<Key>,
+        /// The pedal: 0 up, 1 down, between them the dampers brush the tines.
+        pedal: f64,
+        /// What evens the keys, as the pickups stand now: a gain a key.
+        even: Vec<f64>,
+        /// What each is on its way to, and how aged it is heard.
+        level: Vec<f64>,
+        aged: f64,
+        keep: f64,
+        tilt: f32,
+        /// The setup as it is heard (glides to what is asked).
+        close: f64,
+        voicing: f64,
+        glide: f64,
+        noise: White,
+        thump: (f32, f32),
+        thud: Biquad,
+        landing: f32,
+        hiss: Biquad,
+        fades: (f32, f32),
+        tube: AdaaTanh,
+        push: f32,
+        pushed: f32,
+        volume: f32,
+        wanted: f32,
+        low: Biquad,
+        high: Biquad,
+        tremolo: Tremolo,
+        silent: bool,
+    }
 }
 
 impl Tines {
@@ -941,33 +943,4 @@ impl Key {
     }
 }
 
-crate::restore_fields!(Tines {
-    rate,
-    setup,
-    keys,
-    pedal,
-    even,
-    level,
-    aged,
-    keep,
-    tilt,
-    close,
-    voicing,
-    glide,
-    noise,
-    thump,
-    thud,
-    landing,
-    hiss,
-    fades,
-    tube,
-    push,
-    pushed,
-    volume,
-    wanted,
-    low,
-    high,
-    tremolo,
-    silent
-});
 crate::restore_copy!(Key, Setup, Tremolo);

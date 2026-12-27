@@ -1078,107 +1078,111 @@ struct Blow {
     thrown: u64,
 }
 
-#[derive(Clone, Debug)]
-struct Bar {
-    modes: Box<[Mode]>,
-    /// The modes that still ring: the first so many.
-    awake: usize,
-    /// The lowest mode of the first instrument.
-    first: usize,
-    /// How much of its octave is heard, for a metre a second of the lowest
-    /// mode.
-    octave: f64,
-    /// The tube: its turn, its state, its tie to the bar a sample.
-    tube: Mode,
-    tie: f64,
-    /// What of the gourd's sound is steady (a membrane's slap is one-sided).
-    steady: f64,
-    /// The mallets on their way or on the bar: half of them for each
-    /// of a pair's instruments (strokes can come before the first has
-    /// left).
-    blows: [Blow; MALLETS],
-    /// The mallet for this bar: its head's weight and its stiffness
-    /// when it comes at 1 m/s.
-    head: f64,
-    stiff: f64,
-    contact: f64,
-    power: f64,
-    swallows: f64,
-    /// A roll's next stroke: samples until it.
-    next: Option<u32>,
-    /// The plate's stiffening (N for a metre cubed of swing; 0: none),
-    /// the bar's weight (kg), and the root of twice the energy the
-    /// stiffening holds now.
-    cube: f64,
-    mass: f64,
-    drawn: f64,
-    /// A plate's modes feeding the ones over them (they are in the
-    /// order of their pitch then), and how fast.
-    feeds: bool,
-    feed: f64,
-    fed: u32,
-    /// The note that has the bar: its name, samples it is held yet,
-    /// whether it is damped at its end, whether it is rolled.
-    owner: Option<u64>,
-    left: u64,
-    damps: bool,
-    rolls: bool,
-    hand: bool,
-    strokes: u32,
-    vel: f32,
-    soft: f32,
-    /// How heavy the mallet in the hand is against the bar's own.
-    weight: f32,
-    /// What a hand laid on the bar leaves of its swing a sample (1: no
-    /// hand).
-    laid: f64,
-    /// A bow on it: how hard it is to lean (0 to 1) and how hard it does,
-    /// and what it pushed with last (N).
-    bow: f64,
-    leans: f64,
-    grips: f64,
-    roll: f32,
-    /// The sample it was last struck (two notes of one are one stroke).
-    struck: u64,
-    live: bool,
-    looked: u32,
-    /// Samples since a mallet last landed.
-    since: u32,
-    gain: f64,
-    /// The plate's swing where its modes meet.
-    swing: f64,
-    /// Per-bar expression: pitch bend ratio, linear output level, tilt
-    /// timbre (-1..1), tilt 1-pole state, and clock when held.
-    bent: f64,
-    level: f32,
-    timbre: f32,
-    tilt_lp: f32,
-    held_at: u64,
+crate::restored! {
+    #[derive(Clone, Debug)]
+    struct Bar {
+        modes: Box<[Mode]>,
+        /// The modes that still ring: the first so many.
+        awake: usize,
+        /// The lowest mode of the first instrument.
+        first: usize,
+        /// How much of its octave is heard, for a metre a second of the lowest
+        /// mode.
+        octave: f64,
+        /// The tube: its turn, its state, its tie to the bar a sample.
+        tube: Mode,
+        tie: f64,
+        /// What of the gourd's sound is steady (a membrane's slap is one-sided).
+        steady: f64,
+        /// The mallets on their way or on the bar: half of them for each
+        /// of a pair's instruments (strokes can come before the first has
+        /// left).
+        blows: [Blow; MALLETS],
+        /// The mallet for this bar: its head's weight and its stiffness
+        /// when it comes at 1 m/s.
+        head: f64,
+        stiff: f64,
+        contact: f64,
+        power: f64,
+        swallows: f64,
+        /// A roll's next stroke: samples until it.
+        next: Option<u32>,
+        /// The plate's stiffening (N for a metre cubed of swing; 0: none),
+        /// the bar's weight (kg), and the root of twice the energy the
+        /// stiffening holds now.
+        cube: f64,
+        mass: f64,
+        drawn: f64,
+        /// A plate's modes feeding the ones over them (they are in the
+        /// order of their pitch then), and how fast.
+        feeds: bool,
+        feed: f64,
+        fed: u32,
+        /// The note that has the bar: its name, samples it is held yet,
+        /// whether it is damped at its end, whether it is rolled.
+        owner: Option<u64>,
+        left: u64,
+        damps: bool,
+        rolls: bool,
+        hand: bool,
+        strokes: u32,
+        vel: f32,
+        soft: f32,
+        /// How heavy the mallet in the hand is against the bar's own.
+        weight: f32,
+        /// What a hand laid on the bar leaves of its swing a sample (1: no
+        /// hand).
+        laid: f64,
+        /// A bow on it: how hard it is to lean (0 to 1) and how hard it does,
+        /// and what it pushed with last (N).
+        bow: f64,
+        leans: f64,
+        grips: f64,
+        roll: f32,
+        /// The sample it was last struck (two notes of one are one stroke).
+        struck: u64,
+        live: bool,
+        looked: u32,
+        /// Samples since a mallet last landed.
+        since: u32,
+        gain: f64,
+        /// The plate's swing where its modes meet.
+        swing: f64,
+        /// Per-bar expression: pitch bend ratio, linear output level, tilt
+        /// timbre (-1..1), tilt 1-pole state, and clock when held.
+        bent: f64,
+        level: f32,
+        timbre: f32,
+        tilt_lp: f32,
+        held_at: u64,
+    }
 }
 
-/// Bars, bells or gongs and what strikes them.
-#[derive(Clone, Debug)]
-pub struct Struck {
-    body: Idiophone,
-    rate: f64,
-    seed: u32,
-    bars: Vec<Bar>,
-    /// The bars that sound.
-    live: Vec<u16>,
-    /// The motor: where its discs are (turns), whether it turns, and
-    /// how open the tubes' mouths are.
-    disc: f64,
-    turns: bool,
-    speed: f64,
-    spin: f64,
-    open: f64,
-    clock: u64,
-    strokes: u32,
-    /// Max simultaneous held bars (for pool stealing) and steals since last read.
-    hand: usize,
-    steals: u32,
-    /// One-pole tilt coefficient at 1500 Hz.
-    tilt_a: f32,
+crate::restored! {
+    /// Bars, bells or gongs and what strikes them.
+    #[derive(Clone, Debug)]
+    pub struct Struck {
+        body: Idiophone,
+        rate: f64,
+        seed: u32,
+        bars: Vec<Bar>,
+        /// The bars that sound.
+        live: Vec<u16>,
+        /// The motor: where its discs are (turns), whether it turns, and
+        /// how open the tubes' mouths are.
+        disc: f64,
+        turns: bool,
+        speed: f64,
+        spin: f64,
+        open: f64,
+        clock: u64,
+        strokes: u32,
+        /// Max simultaneous held bars (for pool stealing) and steals since last read.
+        hand: usize,
+        steals: u32,
+        /// One-pole tilt coefficient at 1500 Hz.
+        tilt_a: f32,
+    }
 }
 
 impl Struck {
@@ -2202,70 +2206,6 @@ impl Bar {
     }
 }
 
-crate::restore_fields!(Struck {
-    body,
-    rate,
-    seed,
-    bars,
-    live,
-    disc,
-    turns,
-    speed,
-    spin,
-    open,
-    clock,
-    strokes,
-    hand,
-    steals,
-    tilt_a
-});
-crate::restore_fields!(Bar {
-    modes,
-    awake,
-    first,
-    octave,
-    tube,
-    tie,
-    steady,
-    blows,
-    head,
-    stiff,
-    contact,
-    power,
-    swallows,
-    next,
-    cube,
-    mass,
-    drawn,
-    feeds,
-    feed,
-    fed,
-    left,
-    damps,
-    rolls,
-    hand,
-    strokes,
-    vel,
-    soft,
-    weight,
-    laid,
-    bow,
-    leans,
-    grips,
-    roll,
-    struck,
-    live,
-    looked,
-    since,
-    gain,
-    swing,
-    bent,
-    level,
-    timbre,
-    tilt_lp,
-    held_at,
-    owner
-});
 crate::restore_copy!(Mode);
 crate::restore_copy!(Blow);
 crate::restore_copy!(Idiophone);

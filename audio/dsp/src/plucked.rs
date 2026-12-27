@@ -468,68 +468,70 @@ struct Struck {
 }
 crate::restore_copy!(Struck);
 
-/// A course as it sounds.
-#[derive(Clone, Debug)]
-struct Sounding {
-    strings: Vec<KsString>,
-    /// How it is strung (for a course of every note: as the note has
-    /// it).
-    course: Course,
-    /// Each string's own cents off, and what the bridge gives back of
-    /// what they bring it together.
-    cents: [f32; STRINGS],
-    gives: f32,
-    /// The note (MIDI) it plays, where a slide is heading, and how far
-    /// that is in looks.
-    note: f32,
-    to: f32,
-    slides: u32,
-    stopped: bool,
-    muted: bool,
-    vel: f32,
-    /// Samples until each string is next met by the plectrum (none: it
-    /// is not), and how hard against the note's own.
-    meets: [Option<u32>; STRINGS],
-    force: f32,
-    /// Where the plectrum meets it (a part of the string from the
-    /// bridge), how much sharper than the note's own, and what of a
-    /// stroke its second string is given; where its stroke itself puts
-    /// it, and its owner's timbre that moves it from there.
-    place: f32,
-    placed: f32,
-    timbre: f32,
-    firm: f32,
-    along: f32,
-    /// A rasgueado's fingers yet to flick.
-    flicks: u8,
-    /// What its strings bring the bridge this sample, and whether they
-    /// are run this sample.
-    sent: f32,
-    runs: bool,
-    /// A tremolo: the stroke goes on; whether the next is an upstroke.
-    tremolo: bool,
-    up: bool,
-    /// How its note was plucked; whether its first stroke has landed
-    /// (the note is held from then); whether a tremolo's next stroke is
-    /// the one on its way.
-    pluck: Pluck,
-    /// Whose its note is ([`Plucked::play`]; none: no one said), and the
-    /// note as it was struck (MIDI), which a bend is counted from; its
-    /// owner's level (a factor) and bend (semitones) as last given.
-    owner: Option<u64>,
-    base: f32,
-    gain: f32,
-    bent: f32,
-    struck: bool,
-    again: bool,
-    /// Whether something let its note go (a hush, the note taken
-    /// away): such a note is not gone on from.
-    cut: bool,
-    /// Samples the note is held yet; samples since it was struck.
-    hold: u64,
-    looked: u32,
-    age: u64,
-    hand: White,
+crate::restored! {
+    /// A course as it sounds.
+    #[derive(Clone, Debug)]
+    struct Sounding {
+        strings: Vec<KsString>,
+        /// How it is strung (for a course of every note: as the note has
+        /// it).
+        course: Course,
+        /// Each string's own cents off, and what the bridge gives back of
+        /// what they bring it together.
+        cents: [f32; STRINGS],
+        gives: f32,
+        /// The note (MIDI) it plays, where a slide is heading, and how far
+        /// that is in looks.
+        note: f32,
+        to: f32,
+        slides: u32,
+        stopped: bool,
+        muted: bool,
+        vel: f32,
+        /// Samples until each string is next met by the plectrum (none: it
+        /// is not), and how hard against the note's own.
+        meets: [Option<u32>; STRINGS],
+        force: f32,
+        /// Where the plectrum meets it (a part of the string from the
+        /// bridge), how much sharper than the note's own, and what of a
+        /// stroke its second string is given; where its stroke itself puts
+        /// it, and its owner's timbre that moves it from there.
+        place: f32,
+        placed: f32,
+        timbre: f32,
+        firm: f32,
+        along: f32,
+        /// A rasgueado's fingers yet to flick.
+        flicks: u8,
+        /// What its strings bring the bridge this sample, and whether they
+        /// are run this sample.
+        sent: f32,
+        runs: bool,
+        /// A tremolo: the stroke goes on; whether the next is an upstroke.
+        tremolo: bool,
+        up: bool,
+        /// How its note was plucked; whether its first stroke has landed
+        /// (the note is held from then); whether a tremolo's next stroke is
+        /// the one on its way.
+        pluck: Pluck,
+        /// Whose its note is ([`Plucked::play`]; none: no one said), and the
+        /// note as it was struck (MIDI), which a bend is counted from; its
+        /// owner's level (a factor) and bend (semitones) as last given.
+        owner: Option<u64>,
+        base: f32,
+        gain: f32,
+        bent: f32,
+        struck: bool,
+        again: bool,
+        /// Whether something let its note go (a hush, the note taken
+        /// away): such a note is not gone on from.
+        cut: bool,
+        /// Samples the note is held yet; samples since it was struck.
+        hold: u64,
+        looked: u32,
+        age: u64,
+        hand: White,
+    }
 }
 
 impl Sounding {
@@ -612,44 +614,46 @@ fn meets_in(c: &mut Sounding, wait: u32, across: u32) {
     }
 }
 
-/// An instrument of plucked courses on a body. Mono; allocates only in
-/// [`Plucked::new`].
-#[derive(Clone, Debug)]
-pub struct Plucked {
-    lute: Lute,
-    rate: f32,
-    seed: u32,
-    courses: Vec<Sounding>,
-    body: Modal<4>,
-    /// The body's own high cut on the rest of the bridge's sound (two
-    /// poles: a thin top gives up its highs fast).
-    top: (f32, f32),
-    direct: f32,
-    /// What of the box's motion is steady (under 20 Hz): it gives the
-    /// air none of it.
-    steady: f32,
-    slow: f32,
-    /// The notes struck this sample, to be given their courses
-    /// together: the stroke, the note (MIDI), how hard, how long.
-    struck: [Option<Struck>; STRUCK],
-    waiting: usize,
-    clock: u64,
-    /// The nail's click: how loud it is now, how fast it falls, its
-    /// noise and its band (two poles: under its low edge, under its
-    /// high).
-    click: f32,
-    click_falls: f32,
-    grain: White,
-    band: (f32, f32),
-    edges: (f32, f32),
-    /// How much the bridge moves (a level that falls).
-    stir: f32,
-    /// A hand struck on the top, to be heard next sample (a golpe).
-    knocked: f32,
-    /// Notes lost since asked ([`Plucked::steals`]), and the most notes
-    /// its hand holds ([`Plucked::hand`]).
-    stolen: u32,
-    hand: usize,
+crate::restored! {
+    /// An instrument of plucked courses on a body. Mono; allocates only in
+    /// [`Plucked::new`].
+    #[derive(Clone, Debug)]
+    pub struct Plucked {
+        lute: Lute,
+        rate: f32,
+        seed: u32,
+        courses: Vec<Sounding>,
+        body: Modal<4>,
+        /// The body's own high cut on the rest of the bridge's sound (two
+        /// poles: a thin top gives up its highs fast).
+        top: (f32, f32),
+        direct: f32,
+        /// What of the box's motion is steady (under 20 Hz): it gives the
+        /// air none of it.
+        steady: f32,
+        slow: f32,
+        /// The notes struck this sample, to be given their courses
+        /// together: the stroke, the note (MIDI), how hard, how long.
+        struck: [Option<Struck>; STRUCK],
+        waiting: usize,
+        clock: u64,
+        /// The nail's click: how loud it is now, how fast it falls, its
+        /// noise and its band (two poles: under its low edge, under its
+        /// high).
+        click: f32,
+        click_falls: f32,
+        grain: White,
+        band: (f32, f32),
+        edges: (f32, f32),
+        /// How much the bridge moves (a level that falls).
+        stir: f32,
+        /// A hand struck on the top, to be heard next sample (a golpe).
+        knocked: f32,
+        /// Notes lost since asked ([`Plucked::steals`]), and the most notes
+        /// its hand holds ([`Plucked::hand`]).
+        stolen: u32,
+        hand: usize,
+    }
 }
 
 impl Plucked {
@@ -1393,66 +1397,7 @@ impl Plucked {
         lute.gain * said
     }
 }
-crate::restore_fields!(Plucked {
-    lute,
-    rate,
-    seed,
-    courses,
-    body,
-    top,
-    direct,
-    steady,
-    slow,
-    struck,
-    waiting,
-    clock,
-    click,
-    click_falls,
-    grain,
-    band,
-    edges,
-    stir,
-    knocked,
-    stolen,
-    hand
-});
 crate::restore_copy!(Lute);
-crate::restore_fields!(Sounding {
-    strings,
-    course,
-    cents,
-    gives,
-    note,
-    to,
-    slides,
-    stopped,
-    muted,
-    vel,
-    meets,
-    force,
-    place,
-    firm,
-    along,
-    flicks,
-    sent,
-    runs,
-    tremolo,
-    up,
-    pluck,
-    owner,
-    placed,
-    timbre,
-    base,
-    gain,
-    bent,
-    struck,
-    again,
-    cut,
-    hold,
-    looked,
-    age,
-    hand
-});
 crate::restore_copy!(Pluck);
 crate::restore_copy!(Course);
 crate::restore_copy!(Neck);
