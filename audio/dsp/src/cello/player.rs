@@ -55,6 +55,11 @@ pub struct Ask {
     pub string: Option<u8>,
 }
 
+/// Bench only: how much faster a bow over the fingerboard is drawn (1 as its
+/// place asks, 0 no faster), its fastest (m/s), and how far it slows while the
+/// arm leans in.
+pub static KNOBS: std::sync::RwLock<[f32; 3]> = std::sync::RwLock::new([1.0, 9.0, 0.0]);
+
 impl Ask {
     pub const fn new(at: f64, len: f64, pitch: f32) -> Ask {
         Ask {
@@ -677,7 +682,9 @@ impl Cellist {
                         true => near,
                         false => (near * turns.near(a.at)).clamp(0.04, 0.2),
                     };
-                    (drive * Self::sounding(a, l, &open).sqrt() * near, near)
+                    let [fast, most, _] = *KNOBS.read().unwrap();
+                    let page = turns.near(a.at).powf(fast - 1.0);
+                    ((drive * Self::sounding(a, l, &open).sqrt() * near * page).min(most), near)
                 })
                 .collect();
             // (A note of its own pitch under the same bow: the finger stays,
@@ -1102,7 +1109,8 @@ impl Cellist {
         }
         let how = &self.cello.size().player;
         let (force, place) = how.leaning(bow.force, bow.place, self.feel.lean());
-        let bow = Bow { force, place, ..bow };
+        let speed = bow.speed * (1.0 - KNOBS.read().unwrap()[2] * self.feel.lean().max(0.0));
+        let bow = Bow { speed, force, place, ..bow };
         self.bow = bow;
         let a = self.cello.run(&bow, &hand);
         self.feels(t, 1.0 / rate);
@@ -1165,7 +1173,8 @@ impl Cellist {
         }
         let how = &self.cello.size().player;
         let (force, place) = how.leaning(bow.force, bow.place, self.feel.lean());
-        let bow = Bow { force, place, ..bow };
+        let speed = bow.speed * (1.0 - KNOBS.read().unwrap()[2] * self.feel.lean().max(0.0));
+        let bow = Bow { speed, force, place, ..bow };
         self.bow = bow;
         let heard = self.cello.run(&bow, &hand);
         self.feels(t, 1.0 / rate);
