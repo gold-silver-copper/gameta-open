@@ -643,10 +643,6 @@ impl Wind {
         wind
     }
 
-    pub fn patch(&self) -> &Patch {
-        &self.patch
-    }
-
     /// The tube as it is fingered for a note (MIDI): as long as puts the
     /// resonance its register speaks on on the note, with what the holes
     /// and the walls each hold a wave back by; its vent open in an upper
