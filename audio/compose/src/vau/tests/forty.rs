@@ -353,8 +353,15 @@ fn peaks(genre: &str, all: &[One], _: &[One]) -> Vec<String> {
             {
                 let has = |head| usize::from(x.lines.iter().any(|y| y.head() == Some(head)));
                 into += 1;
-                stopped += has("breath");
-                partly += has("out");
+                // (Said in the scene, or in its seam: a stop leaves somebody or not.)
+                let seam = super::seams::seam_before(&s.p.page, k + 1).unwrap_or_default();
+                let left = seam.split("(stop-short ").skip(1);
+                let left: Vec<bool> = left
+                    .map(|w| w.split(')').next().is_some_and(|w| w.contains(' ')))
+                    .collect();
+                let early = seam.contains("(leaves-early ") || left.contains(&true);
+                stopped += has("breath").max(usize::from(left.contains(&false)));
+                partly += has("out").max(usize::from(early));
             }
         }
     }

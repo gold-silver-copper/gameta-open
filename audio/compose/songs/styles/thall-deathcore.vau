@@ -3,6 +3,7 @@
 ; neck, the snare on three and a china over it. Verse and breakdown are one
 ; riff in two states, and it is cut shorter each time: stops, slams, holes.
 (use "breaking")
+(use "seams")
 (use "rewriting")
 (op a-tempo () here (between 132 152))
 (op a-key () here '(key ,(pick 'c# 'd 'eb 'e) ,(pick 'phrygian 'phrygian 'harmonic 'minor)))
@@ -94,6 +95,21 @@
 (op core-close (way long) here
   '(section ,long close ,(about 0.28) (over way) (guitars (leave 4 (loop wall))) ,@(pick '(l (held (leave 4 (loop (low way))))) '(l (held (leave 4 (loop (low way)))) (lead (leave 4 (loop (far (free theme)))))) '(l (lead (leave 4 (loop (far (free theme)))))))
      ,@(thall-last long way)))
+; ---- From one scene to the next ----
+; It is chopped off. A run stops dead a beat before it is slammed, or the riff to
+; come is said in bits, each half as long; the low end drops out under the end of
+; it, and what is left at a rest is one blow.
+; (A riff is said whole the first time it is said, if that is in the `opening`:
+; nobody touches the guitars then.)
+(op core-seams (riff-first) here '(ways
+  ,@(if riff-first '(l (r opening any (w (already 4 drums bass sub)) (w (swells 4 held)) (w (upbeat 2 lead)) (w (leans 2 2 held)))) '(l))
+  (r any finale (w (closing-in 4 drums guitars twin bass sub) (stop-short 1/2 lead)) (w (stop-short 1 lead)) (w (leans 2 2 held)) (w (upbeat 2 lead)) (w (leaves-early 4 bass sub)) (w (already 2 drums guitars twin bass sub)))
+  (r any leaving (w (lands 4 drums guitars twin bass sub)) (w (stop-short 1 lead)) (w (leaves-early 4 bass sub) (lands 4 drums guitars twin)) (w (hinge 2 lead)) (w (stop-short 1/2 lead)))
+  (r (verse slam whiplash) (verse slam whiplash) (w (stop-short 1 lead)) (w (stop-short 1/2 lead)) (w (leaves-early 4 bass sub)) (w (upbeat 2 lead)) (w (swells 4 held)))
+  (r (verse slam whiplash) hush (w (lands 4 drums guitars twin bass sub)) (w (stays-on 2 drums guitars twin)) (w (leaves-early 4 bass sub) (lands 4 drums guitars twin)) (w (stop-short 1 lead)) (w (swells 4 held keys) (lands 4 drums guitars twin)))
+  (r (verse slam whiplash) any (w (lands 4 drums twin bass sub)) (w (hinge 2 lead)) (w (swells 4 held)) (w (leaves-early 4 bass sub)) (w (stays-on 2 drums twin)))
+  (r hush any (w (closing-in 4 drums guitars twin bass sub)) (w (swells 4 drums guitars twin bass sub)) (w (already 2 drums guitars twin bass sub)) (w (stop-short 1 lead)) (w (closing-in 4 drums guitars twin bass sub) (stop-short 1/2 lead)))
+  (r any any (w (stop-short 1 lead)) (w (already 2 drums guitars twin bass sub)) (w (closing-in 4 drums guitars twin bass sub)) (w (leans 2 2 held)) (w (upbeat 2 lead)))))
 (op whole-song () here
   (let meter (pick 1 1 1 1 7/8))
   (let hush-long (pick 4 8 8))
@@ -107,11 +123,12 @@
   (let dead (pick 0 1 0 1 0))
   (let who (whoever 'lead (reaching 52 84 -1 1) (likelier guitars bowed brass woods)))
   (let goes (with-rests (core-ways said by-two low-first) '(hard verse slam whiplash) 2 (pick 'gap 'hush 'gap)))
-  '(page
+  (seamed '(page
     ; deathcore: runs, and the slams they are cut to
     ,@(in-its-octave who '(p
     (use "rewriting")
     (use "forms")
+    (use "seams")
     (use "breaking")
     (phrase motif ,motif-is)
     (phrase theme motif)
@@ -126,12 +143,12 @@
     (phrase blast (grid (snare ,(pick "-x-x-x-x-x-x-x-x" "x-x-x-x-x-x-x-x-" "----X-------X---")) (,(pick 'china 'ride 'hats) "x-x-x-x-x-x-x-x-")))
     (phrase stomp (grid (snare ,(pick "--------X-------" "--------X-------|--------X---x---")) (,(pick 'china 'crash) ,(pick "X---X---X---X---" "X-------X-------"))))
     (phrase verse (section 8 full ,(about 0.85) (over way) (drums (par (loop (stomped riff)) (loop blast))) (guitars (loop wall)) (bass (loop deep)) (sub (loop deep)) (lead (loop (free theme))) (at 5 (rewrite riff rule))))
-    (phrase slam (section 8 full ,(about 0.89) (over way) (drums (par (loop (stomped riff)) (loop stomp))) (guitars (loop wall)) (bass (loop deep)) (sub (loop deep)) (at 5 (rewrite riff (gutted ,(pick 4 5 6)))) ,@(only-if by-two (maybe (held (loop (low way))))) ,@(maybe (breath 1))))
+    (phrase slam (section 8 full ,(about 0.89) (over way) (drums (par (loop (stomped riff)) (loop stomp))) (guitars (loop wall)) (bass (loop deep)) (sub (loop deep)) (at 5 (rewrite riff (gutted ,(pick 4 5 6)))) ,@(only-if by-two (maybe (held (loop (low way)))))))
     ,@(if (said-in goes 'whiplash) '(p (phrase whiplash (section 8 full ,(about 0.88) (over way) (drums (par (loop (stomped riff)) (loop (seq (take 1 blast) (take 1 stomp))))) (guitars (loop wall)) (bass (loop deep)) (sub (loop deep)) (lead (loop (free theme)))))) '(p))
     ,@(if (said-in goes 'gap) '(p (phrase gap (section 4 quiet ,(about 0.41) (over way) (guitars (far (loop wall))) (held (loop (low way)))))) '(p))
     ,@(if low-first (if (told-in goes 'drawn-out) '(p (phrase tolls (roots (low (low (low (let-ring riff))))))) '(p)) '(p))
     ,@(if low-first '(p (phrase low-end (section 4 quiet ,(about 0.52) (over way) ,@(if (told-in goes 'drawn-out) '(l (bass (loop tolls)) (sub (loop tolls))) '(l (bass (loop deep)) (sub (loop deep)))) (drums (far (loop (stomped riff))))))) '(p))
-    ,@(if (said-in goes 'hush) '(p (phrase hush (section ,hush-long still ,(about 0.3) (over way) (held (loop (low way))) (lead (loop (far (free theme)))) ,@(maybe (keys (loop (arp 1/2 way)))) ,@(thall-edge held)))) '(p))
+    ,@(if (said-in goes 'hush) '(p (phrase hush (section ,hush-long still ,(about 0.3) (over way) (held (loop (low way))) (lead (loop (far (free theme)))) ,@(maybe (keys (loop (arp 1/2 way))))))) '(p))
     (song ,(a-name)
       (style ,style)
       (bpm ,(a-tempo))
@@ -152,4 +169,4 @@
         (keys ,(whoever 'keys (reaching 48 88) (likelier keys)) (level ,(between -7 -4)) (pan 0.18) (room -7)))
       ,@goes
       ,(core-end-of-it way dead
-        (if (= meter 1) (if dead 4 8) (if (odd-fours goes '(fours low-end gap ,@(if (= hush-long 4) '(f hush) '(f)))) 4 8))))))))
+        (if (= meter 1) (if dead 4 8) (if (odd-fours goes '(fours low-end gap ,@(if (= hush-long 4) '(f hush) '(f)))) 4 8))))))) (core-seams (if (line-from (nth goes 1) 'guitars 1) 1 0))))
