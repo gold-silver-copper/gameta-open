@@ -32,8 +32,10 @@
 //!
 //! **Outputs:** one stereo pair (mono under its width corner).
 
+use crate::song::{
+    Activity, Class, Db, Node, Occurrence, Prepare, Ratio, Run, Semitones, Shape, What,
+};
 use dsp::wobble::{Mouth, Patch};
-use crate::song::{Activity, Class, Db, Node, Occurrence, Prepare, Ratio, Run, Semitones, Shape, What};
 
 use super::{Outs, Step, gain, steps};
 
@@ -66,6 +68,503 @@ impl WobblePreset {
         PRESETS.iter().find(|p| p.name == name)
     }
 }
+
+/// A vowel's two resonances (Hz), by its place from the back of the mouth to
+/// the front: 0 oo, 1 oh, 2 ah, 3 eh, 4 ee.
+fn vowel(place: f32) -> (f32, f32) {
+    const SAID: [(f32, f32); 5] = [
+        (310.0, 720.0),
+        (460.0, 860.0),
+        (760.0, 1_240.0),
+        (520.0, 1_800.0),
+        (300.0, 2_250.0),
+    ];
+    let x = place.clamp(0.0, 4.0);
+    let (i, along) = (x.floor() as usize, x.fract());
+    let near = SAID.get(i).copied().unwrap_or(SAID[4]);
+    let next = SAID.get(i + 1).copied().unwrap_or(near);
+    let mid = |a: f32, b: f32| a * (b / a).powf(along);
+    (mid(near.0, next.0), mid(near.1, next.1))
+}
+
+/// A number of the model a player brings to a song: its word, how it is set,
+/// and what it does.
+pub struct Number {
+    pub word: &'static str,
+    set: fn(&mut Patch, f32),
+    pub says: &'static str,
+}
+
+const fn number(word: &'static str, set: fn(&mut Patch, f32), says: &'static str) -> Number {
+    Number { word, set, says }
+}
+
+/// Every number a player may bring.
+pub const NUMBERS: &[Number] = &[
+    number(
+        "octave",
+        |p, x| p.octave = x,
+        "octaves its voice is over the note",
+    ),
+    number("detune", |p, x| p.detune = x, "cents its saws are apart"),
+    number(
+        "unison",
+        |p, x| p.unison = x,
+        "cents its two sides are apart",
+    ),
+    number(
+        "blend",
+        |p, x| p.blend = x,
+        "0 saws, 1 a sine pushed by another",
+    ),
+    number(
+        "ratio",
+        |p, x| p.ratio = x,
+        "the pushing sine's pitch over the other's",
+    ),
+    number(
+        "feedback",
+        |p, x| p.feedback = x,
+        "how rough the pushing sine is",
+    ),
+    number(
+        "index",
+        |p, x| p.index.1 = x,
+        "how far it is pushed, mouth open",
+    ),
+    number("breath", |p, x| p.noise = x, "the hiss in it"),
+    number(
+        "bright",
+        |p, x| p.cutoff.1 = x,
+        "where it is cut, mouth open (Hz)",
+    ),
+    number(
+        "ring",
+        |p, x| p.resonance = x,
+        "how it rings where it is cut",
+    ),
+    number(
+        "vowel",
+        |p, x| p.formants.0 = vowel(x),
+        "said shut: 0 oo 1 oh 2 ah 3 eh 4 ee",
+    ),
+    number(
+        "into",
+        |p, x| p.formants.1 = vowel(x),
+        "said open: 0 oo 1 oh 2 ah 3 eh 4 ee",
+    ),
+    number("talk", |p, x| p.talk = x, "how loud the open mouth says it"),
+    number("grit", |p, x| p.drive = x, "how hard it is driven"),
+    number("torn", |p, x| p.fold = x, "0 pressed, 1 folded over"),
+    number(
+        "chest",
+        |p, x| p.body = x,
+        "what is left clean under the drive",
+    ),
+    number(
+        "top",
+        |p, x| p.after.1 = x,
+        "where all of it is cut, mouth open (Hz)",
+    ),
+    number("nose", |p, x| p.after_q = x, "how it rings there"),
+    number(
+        "swell",
+        |p, x| p.open = x,
+        "how much louder an open mouth is",
+    ),
+    number("sub", |p, x| p.sub = x, "the sine under it"),
+    number(
+        "warmth",
+        |p, x| p.warmth = x,
+        "how far the sub is heard on small speakers",
+    ),
+];
+
+/// A player of the model, far from the others: its patch, and what it brings of
+/// its own to a song, each number drawn from here to there.
+pub struct Character {
+    pub preset: WobblePreset,
+    pub brings: &'static [(&'static str, f32, f32)],
+}
+
+impl WobblePreset {
+    /// It with its number called `word` at `x` (no such number: none).
+    pub fn with(mut self, word: &str, x: f32) -> Option<WobblePreset> {
+        let number = NUMBERS.iter().find(|n| n.word == word)?;
+        (number.set)(&mut self.patch, x);
+        Some(self)
+    }
+}
+
+impl Character {
+    /// What it brings to one song, each number `draw`n 0..1 along its range.
+    pub fn drawn(&self, mut draw: impl FnMut() -> f32) -> Vec<(&'static str, f32)> {
+        let along =
+            |&(word, from, to): &(&'static str, f32, f32)| (word, from + (to - from) * draw());
+        self.brings.iter().map(along).collect()
+    }
+}
+
+const SAWS: Patch = Patch {
+    throat: 0.0,
+    talk: 0.0,
+    ..Patch::WOBBLE
+};
+const SINES: Patch = Patch {
+    blend: 1.0,
+    throat: 0.0,
+    talk: 0.0,
+    fold: 0.0,
+    noise: 0.0,
+    after_q: 0.8,
+    ..Patch::GROWL
+};
+
+/// Twelve players of the one model.
+pub const CHARACTERS: &[Character] = &[
+    Character {
+        preset: WobblePreset {
+            name: "yoi bass",
+            says: "a throat that says yoi: from oh to ee as it opens",
+            patch: Patch {
+                blend: 0.5,
+                index: (0.4, 3.2),
+                cutoff: (220.0, 5_000.0),
+                throat: 0.8,
+                talk: 1.0,
+                formants: ((460.0, 860.0), (300.0, 2_250.0)),
+                drive: 3.0,
+                fold: 0.2,
+                body: 0.3,
+                after: (320.0, 5_200.0),
+                after_q: 1.0,
+                open: 0.8,
+                ..Patch::GROWL
+            },
+        },
+        brings: &[
+            ("vowel", 0.4, 1.4),
+            ("into", 3.3, 4.0),
+            ("blend", 0.2, 0.7),
+            ("index", 2.2, 4.0),
+            ("torn", 0.0, 0.4),
+        ],
+    },
+    Character {
+        preset: WobblePreset {
+            name: "yai bass",
+            says: "a nasal throat that says yai: from ee to ah",
+            patch: Patch {
+                blend: 0.9,
+                ratio: 2.0,
+                feedback: 0.5,
+                index: (1.2, 3.0),
+                cutoff: (1_400.0, 4_600.0),
+                throat: 1.0,
+                talk: 1.0,
+                formants: ((300.0, 2_250.0), (760.0, 1_240.0)),
+                drive: 2.4,
+                fold: 0.1,
+                body: 0.1,
+                after: (2_400.0, 4_200.0),
+                after_q: 0.9,
+                open: 0.5,
+                ..Patch::GROWL
+            },
+        },
+        brings: &[
+            ("vowel", 3.2, 4.0),
+            ("into", 1.6, 2.4),
+            ("index", 2.0, 4.0),
+            ("feedback", 0.2, 0.9),
+            ("grit", 1.8, 3.6),
+        ],
+    },
+    Character {
+        preset: WobblePreset {
+            name: "metal bass",
+            says: "struck sheet metal: partials far apart, clanging as it opens",
+            patch: Patch {
+                ratio: 3.5,
+                feedback: 0.15,
+                index: (0.5, 3.6),
+                cutoff: (400.0, 5_600.0),
+                drive: 2.0,
+                fold: 0.1,
+                body: 0.15,
+                after: (420.0, 5_400.0),
+                unison: 8.0,
+                open: 0.7,
+                ..SINES
+            },
+        },
+        brings: &[
+            ("index", 2.4, 4.6),
+            ("feedback", 0.0, 0.5),
+            ("unison", 4.0, 14.0),
+            ("torn", 0.0, 0.3),
+            ("nose", 0.7, 1.6),
+        ],
+    },
+    Character {
+        preset: WobblePreset {
+            name: "hollow bass",
+            says: "a hollow square, wood and air, ringing where it is cut",
+            patch: Patch {
+                ratio: 2.0,
+                feedback: 0.0,
+                index: (0.3, 1.5),
+                cutoff: (200.0, 3_000.0),
+                resonance: 2.4,
+                drive: 1.4,
+                body: 0.1,
+                after: (220.0, 2_800.0),
+                after_q: 1.6,
+                unison: 5.0,
+                open: 0.9,
+                ..SINES
+            },
+        },
+        brings: &[
+            ("index", 1.1, 2.0),
+            ("ring", 1.2, 4.0),
+            ("nose", 0.9, 2.4),
+            ("top", 1_800.0, 3_600.0),
+            ("unison", 2.0, 10.0),
+        ],
+    },
+    Character {
+        preset: WobblePreset {
+            name: "wide reese",
+            says: "low saws far out of tune with each other, slow and wide",
+            patch: Patch {
+                octave: 0.0,
+                detune: 30.0,
+                unison: 36.0,
+                cutoff: (320.0, 1_500.0),
+                resonance: 0.9,
+                drive: 2.6,
+                body: 0.6,
+                after: (380.0, 2_400.0),
+                after_q: 0.7,
+                open: 0.3,
+                sub: 0.45,
+                ..SAWS
+            },
+        },
+        brings: &[
+            ("detune", 18.0, 42.0),
+            ("unison", 20.0, 46.0),
+            ("bright", 900.0, 2_200.0),
+            ("grit", 1.8, 4.0),
+            ("chest", 0.4, 0.9),
+        ],
+    },
+    Character {
+        preset: WobblePreset {
+            name: "torn bass",
+            says: "torn cloth: noise and folds, hardly a note left over the sub",
+            patch: Patch {
+                blend: 0.9,
+                feedback: 2.0,
+                index: (2.0, 6.0),
+                noise: 0.08,
+                cutoff: (300.0, 5_000.0),
+                throat: 0.1,
+                talk: 0.1,
+                drive: 7.0,
+                fold: 1.0,
+                body: 0.25,
+                after: (300.0, 4_600.0),
+                after_q: 1.0,
+                open: 0.6,
+                ..Patch::GROWL
+            },
+        },
+        brings: &[
+            ("feedback", 1.6, 2.4),
+            ("index", 4.0, 7.0),
+            ("grit", 5.0, 10.0),
+            ("breath", 0.02, 0.15),
+            ("top", 3_400.0, 5_400.0),
+        ],
+    },
+    Character {
+        preset: WobblePreset {
+            name: "bell bass",
+            says: "a low bell under water-clear tines, round and clean",
+            patch: Patch {
+                ratio: 7.0,
+                feedback: 0.0,
+                index: (0.15, 1.1),
+                cutoff: (900.0, 5_000.0),
+                drive: 1.1,
+                body: 0.8,
+                after: (900.0, 4_800.0),
+                after_q: 0.7,
+                unison: 9.0,
+                open: 0.3,
+                sub: 0.85,
+                ..SINES
+            },
+        },
+        brings: &[
+            ("index", 0.7, 1.6),
+            ("unison", 4.0, 16.0),
+            ("chest", 0.5, 1.1),
+            ("top", 3_200.0, 5_600.0),
+        ],
+    },
+    Character {
+        preset: WobblePreset {
+            name: "pluck bass",
+            says: "one dry saw, snapped shut by a filter that whistles low",
+            patch: Patch {
+                detune: 3.0,
+                unison: 3.0,
+                noise: 0.0,
+                cutoff: (90.0, 2_400.0),
+                resonance: 5.0,
+                drive: 1.5,
+                body: 0.9,
+                after: (110.0, 2_800.0),
+                after_q: 0.9,
+                open: 1.4,
+                ..SAWS
+            },
+        },
+        brings: &[
+            ("ring", 3.0, 7.0),
+            ("bright", 1_500.0, 3_200.0),
+            ("chest", 0.6, 1.2),
+            ("grit", 1.2, 2.6),
+            ("detune", 0.0, 7.0),
+        ],
+    },
+    Character {
+        preset: WobblePreset {
+            name: "drowned bass",
+            says: "heard through deep water: dark, slow, bubbling",
+            patch: Patch {
+                blend: 0.25,
+                detune: 20.0,
+                unison: 30.0,
+                index: (0.0, 2.0),
+                cutoff: (120.0, 900.0),
+                resonance: 3.6,
+                throat: 0.4,
+                talk: 0.4,
+                formants: ((310.0, 720.0), (460.0, 860.0)),
+                drive: 2.0,
+                body: 0.5,
+                after: (130.0, 800.0),
+                after_q: 2.4,
+                open: 0.8,
+                ..Patch::WOBBLE
+            },
+        },
+        brings: &[
+            ("ring", 2.0, 5.0),
+            ("nose", 1.6, 3.2),
+            ("top", 550.0, 1_100.0),
+            ("detune", 10.0, 30.0),
+            ("into", 0.6, 1.8),
+        ],
+    },
+    Character {
+        preset: WobblePreset {
+            name: "radio bass",
+            says: "a broken radio: no chest, all crackle and voice, a sub beside it",
+            patch: Patch {
+                blend: 0.7,
+                ratio: 1.5,
+                feedback: 1.3,
+                index: (1.0, 4.0),
+                noise: 0.25,
+                cutoff: (900.0, 3_200.0),
+                resonance: 2.2,
+                throat: 0.4,
+                talk: 0.7,
+                formants: ((760.0, 1_240.0), (520.0, 1_800.0)),
+                drive: 6.0,
+                fold: 0.7,
+                body: 0.0,
+                after: (1_100.0, 3_000.0),
+                after_q: 1.5,
+                unison: 3.0,
+                open: 0.5,
+                sub: 0.8,
+                floor: 450.0,
+                ..Patch::GROWL
+            },
+        },
+        brings: &[
+            ("breath", 0.1, 0.4),
+            ("feedback", 0.9, 1.7),
+            ("index", 2.5, 5.0),
+            ("nose", 1.0, 2.2),
+            ("into", 1.6, 3.4),
+        ],
+    },
+    Character {
+        preset: WobblePreset {
+            name: "grinder bass",
+            says: "a gearbox: a voice an octave down grinding inside it",
+            patch: Patch {
+                blend: 1.0,
+                ratio: 0.5,
+                feedback: 0.8,
+                index: (1.0, 4.4),
+                cutoff: (240.0, 3_600.0),
+                throat: 0.0,
+                talk: 0.0,
+                drive: 4.0,
+                fold: 0.55,
+                body: 0.6,
+                after: (260.0, 3_200.0),
+                after_q: 1.3,
+                open: 0.7,
+                ..Patch::GROWL
+            },
+        },
+        brings: &[
+            ("index", 3.0, 6.0),
+            ("feedback", 0.4, 1.2),
+            ("torn", 0.3, 0.8),
+            ("top", 2_200.0, 4_200.0),
+            ("chest", 0.3, 0.9),
+        ],
+    },
+    Character {
+        preset: WobblePreset {
+            name: "horn bass",
+            says: "a low brass section blowing one note, opening to ah",
+            patch: Patch {
+                blend: 0.0,
+                detune: 9.0,
+                unison: 12.0,
+                cutoff: (380.0, 3_400.0),
+                resonance: 0.7,
+                throat: 0.5,
+                talk: 0.5,
+                formants: ((460.0, 860.0), (760.0, 1_240.0)),
+                drive: 1.6,
+                body: 0.4,
+                after: (420.0, 3_400.0),
+                after_q: 0.7,
+                open: 0.6,
+                ..Patch::WOBBLE
+            },
+        },
+        brings: &[
+            ("detune", 5.0, 16.0),
+            ("into", 1.4, 2.4),
+            ("bright", 2_200.0, 4_200.0),
+            ("talk", 0.2, 0.9),
+            ("grit", 1.2, 2.6),
+        ],
+    },
+];
 
 /// A note of a wobble: a pitch (MIDI) and how its mouth moves over it (its
 /// gesture). The gesture is writing, as the note is: a dry song keeps it.

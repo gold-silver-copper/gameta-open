@@ -119,6 +119,12 @@ pub struct Patch {
     /// harmonic it has (against its first).
     pub sub: f32,
     pub warmth: f32,
+    /// Where what speaks is cut off under, Hz, so that it leaves the bottom
+    /// to the sub.
+    pub floor: f32,
+    /// How loud all of it is (a factor): what makes two patches as loud as
+    /// each other.
+    pub level: f32,
 }
 
 impl Patch {
@@ -152,6 +158,8 @@ impl Patch {
         open: 1.0,
         sub: 0.7,
         warmth: 0.12,
+        floor: 110.0,
+        level: 1.0,
     };
 
     /// A modulated sine fed back on itself beside detuned sawtooths, a
@@ -179,6 +187,8 @@ impl Patch {
         open: 2.0,
         sub: 0.72,
         warmth: 0.15,
+        floor: 110.0,
+        level: 1.0,
     };
 }
 
@@ -267,9 +277,6 @@ const FORMANT_Q: f32 = 3.5;
 /// How loud the vowel's peaks are over the driven sound at their loudest
 /// (the throat at 1): twice it.
 const VOWEL: f32 = 1.0;
-/// Where what speaks is cut off under so that it leaves the bottom to the
-/// sub, Hz.
-const FLOOR: f32 = 110.0;
 /// The first of a low-pass's two filters: no resonance of its own.
 const FLAT_Q: f32 = 0.707;
 /// Over this the voice is wide (Hz).
@@ -398,7 +405,7 @@ impl Chain {
                 Svf::new(rate, p.after.0, p.after_q),
                 Svf::new(rate, p.after.0, p.after_q),
             ],
-            floor: OnePole::new(rate, FLOOR),
+            floor: OnePole::new(rate, p.floor),
         }
     }
 
@@ -424,7 +431,7 @@ impl Chain {
             Svf::new(rate, p.after.0, p.after_q),
             Svf::new(rate, p.after.0, p.after_q),
         ];
-        self.floor = OnePole::new(rate, FLOOR);
+        self.floor = OnePole::new(rate, p.floor);
     }
 
     /// One sample of this channel's voice, its oscillators at `hz`.
@@ -853,7 +860,7 @@ impl Wobble {
         self.sub.advance(self.rate, note);
         let turns = self.sub.turns();
         let sub = 0.35 * p.sub * (sin_turns(turns) + p.warmth * sin_turns(2.0 * turns));
-        let level = level * self.gain;
+        let level = level * self.gain * p.level;
         // (The open mouth's lift smoothed: a mouth that steps does not step
         // the level with it.)
         let voice = VOICE * self.lift.next(1.0 + p.open.max(0.0) * mouth);
