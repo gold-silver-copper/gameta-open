@@ -640,7 +640,7 @@ impl Page {
             phrases,
             line_phrase,
         };
-        page.lines = lines(chars, &read, &page.lits);
+        page.lines = lines(chars, &read, &page.lits, &page.phrases);
         for line in &mut page.lines {
             line.names = names(line, &page.players);
         }
@@ -931,7 +931,7 @@ fn climbs(said: String, by: &str) -> String {
 
 /// The lines laid out in time: what sounds where, and when each is
 /// written.
-fn lines(chars: Vec<Vec<char>>, read: &Read, lits: &[Lit]) -> Vec<Line> {
+fn lines(chars: Vec<Vec<char>>, read: &Read, lits: &[Lit], phrases: &[Phrase]) -> Vec<Line> {
     let mut lines: Vec<Line> = chars
         .into_iter()
         .zip(&read.class)
@@ -990,6 +990,20 @@ fn lines(chars: Vec<Vec<char>>, read: &Read, lits: &[Lit]) -> Vec<Line> {
         for l in lit.start.line..=last {
             if let Some(line) = lines.get_mut(l as usize) {
                 line.first = Some(line.first.map_or(lit.from, |f| f.min(lit.from)));
+            }
+        }
+    }
+    // (And a phrase when any version of it does: written over before it is ever
+    // played as it stands here, it was not on the page until it was, if at all.)
+    for phrase in phrases {
+        let lits = phrase.versions.iter().flat_map(|v| &v.lits);
+        let first = lits.map(|l| l.from).reduce(f64::min);
+        let (Some(first), Some((from, to))) = (first, phrase.page_span) else {
+            continue;
+        };
+        for l in from..=to {
+            if let Some(line) = lines.get_mut(l as usize) {
+                line.first = Some(line.first.map_or(first, |f| f.min(first)));
             }
         }
     }
@@ -2336,9 +2350,9 @@ fn lead_in(phrases: &mut [Phrase], page: &[Vec<char>], lits: &[Lit]) {
             continue;
         };
         let called = |p: &&mut Phrase| {
-            let head: String = (p.versions.iter().take(1))
-                .flat_map(|v| v.rows.iter().take(1).flatten())
-                .collect();
+            // (One that is written on the way has nothing in its first.)
+            let head = p.versions.iter().find_map(|v| v.rows.first());
+            let head: String = head.into_iter().flatten().collect();
             let mut words = head.split_whitespace();
             words.next() == Some("(phrase") && words.next() == Some(coming)
         };
@@ -2360,6 +2374,9 @@ fn lead_in(phrases: &mut [Phrase], page: &[Vec<char>], lits: &[Lit]) {
             let far = |l: &&Lit| (l.from - lit.to).abs();
             let begins = v.lits.iter().filter(inner);
             let begins = begins.min_by(|a, b| far(a).total_cmp(&far(b))).cloned();
+            if v.rows.is_empty() {
+                continue;
+            }
             let head = || {
                 let end = v.rows.first().map_or(0, |r| r.len().saturating_sub(1)) as u32;
                 let (start, end) = (Pos { line: 0, col: 0 }, Pos { line: 0, col: end });
