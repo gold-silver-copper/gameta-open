@@ -13,7 +13,6 @@
 (op let-ring (m) here '(tune (,(bass-root m) 2) (- 2)))
 (op leaning (m) here '(tune (,(bass-root m) 3) (,(+ 2 (eval (bass-root m) here)) 1)))
 (op said-again (m) here '(tune (,(bass-root m) 3/2) (,(bass-root m) 1) (- 3/2)))
-(op held-out (m) here '(tune (,(bass-root m) 4)))
 (op bass-root (m) here (first-degree (source m here) here))
 ; Each bar on its chord's root, and above home, where a sub can be heard.
 (op standing-on ('chords-of m) here
