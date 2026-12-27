@@ -254,7 +254,7 @@ pub const SOUNDS: super::sounds::Sounds = &[(
                 ],
             ),
             ("humming", &[("vowel", -1.0, -0.7), ("bright", -0.9, -0.5)]),
-            ("wind in it", &[("air", 0.5, 0.9), ("bright", -0.6, -0.1)]),
+            ("wind in it", &[("air", 0.80, 1.00), ("bright", 0.00, 0.40)]),
             (
                 "opening and shutting",
                 &[

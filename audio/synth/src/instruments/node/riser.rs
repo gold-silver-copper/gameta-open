@@ -178,9 +178,9 @@ pub const SOUNDS: super::sounds::Sounds = &[
                 (
                     "a dark wind",
                     &[
-                        ("bite", -0.5, 0.0),
-                        ("width", 0.6, 1.2),
-                        ("bright", -1.0, -0.6),
+                        ("bite", -0.90, -0.50),
+                        ("width", 0.60, 1.20),
+                        ("bright", -1.00, -0.70),
                     ],
                 ),
                 (
@@ -194,26 +194,26 @@ pub const SOUNDS: super::sounds::Sounds = &[
                 (
                     "a fluttering one",
                     &[
-                        ("flutter", 0.5, 0.9),
-                        ("bite", -0.4, 0.3),
-                        ("bright", -0.5, 0.2),
+                        ("flutter", 0.50, 0.90),
+                        ("bite", 0.20, 0.50),
+                        ("bright", -0.10, 0.30),
                     ],
                 ),
                 (
                     "one in the middle",
                     &[
-                        ("width", 0.0, 0.2),
-                        ("bite", 0.0, 0.6),
-                        ("bright", -0.3, 0.3),
+                        ("width", 0.00, 0.20),
+                        ("bite", -0.40, 0.00),
+                        ("bright", 0.60, 1.00),
                     ],
                 ),
                 (
                     "a storm far off",
                     &[
-                        ("bright", -1.0, -0.7),
-                        ("bite", 0.3, 0.7),
-                        ("flutter", 0.3, 0.6),
-                        ("width", 0.9, 1.3),
+                        ("bright", -0.80, -0.50),
+                        ("bite", 0.40, 0.70),
+                        ("flutter", 0.30, 0.60),
+                        ("width", 0.90, 1.30),
                     ],
                 ),
             ]),
@@ -224,18 +224,21 @@ pub const SOUNDS: super::sounds::Sounds = &[
         "air-raid siren",
         &[
             Draw::Of(&[
-                ("far off", &[("bright", -1.0, -0.6), ("bite", -0.6, 0.0)]),
+                (
+                    "far off",
+                    &[("bright", -1.00, -0.60), ("bite", -1.00, -0.70)],
+                ),
                 ("overhead", &[("bright", 0.0, 0.4), ("bite", -0.2, 0.3)]),
                 (
                     "through a horn",
-                    &[("bite", 0.6, 1.0), ("bright", -0.5, -0.1)],
+                    &[("bite", 0.60, 1.00), ("bright", 0.00, 0.40)],
                 ),
                 (
                     "behind the houses",
                     &[
-                        ("bright", -0.8, -0.4),
-                        ("bite", 0.4, 0.8),
-                        ("flutter", 0.2, 0.5),
+                        ("bright", -1.00, -0.80),
+                        ("bite", 0.40, 0.70),
+                        ("flutter", 0.30, 0.60),
                     ],
                 ),
                 (

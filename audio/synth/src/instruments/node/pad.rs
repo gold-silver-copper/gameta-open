@@ -179,7 +179,10 @@ const LONGEST: f32 = 2.0;
 /// mouth, another breath.
 const CLOUD: &[Draw] = &[
     Draw::Of(&[
-        ("its own", &[("bright", -0.2, 0.3), ("chest", -0.2, 0.3)]),
+        (
+            "its own",
+            &[("bright", -0.20, 0.20), ("chest", -0.20, 0.30)],
+        ),
         (
             "hollow",
             &[
@@ -213,7 +216,7 @@ const CLOUD: &[Draw] = &[
             ],
         ),
         ("humming", &[("vowel", -1.0, -0.7), ("bright", -0.3, 0.1)]),
-        ("wind in it", &[("air", 0.5, 0.9), ("bright", 0.1, 0.6)]),
+        ("wind in it", &[("air", 0.80, 1.00), ("bright", 0.60, 1.00)]),
         (
             "opening and shutting",
             &[
@@ -236,7 +239,7 @@ const CLOUD: &[Draw] = &[
         ),
     ]),
     Draw::Word("spread", 0.6, 1.4),
-    Draw::Word("attack", -0.4, 0.4),
+    Draw::Word("attack", -0.1, 0.4),
 ];
 
 /// What is drawn of a row here that is hired ([`super::sounds`]).
