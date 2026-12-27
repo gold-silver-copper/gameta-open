@@ -1213,6 +1213,13 @@ impl View {
         let here = score(aim);
         // (Nobody sounds in what scrolls: at most a stroke now and then above.)
         let bare = (moments.iter()).all(|(_, _, rows)| seen(rows, aim..aim + height) == 0);
+        // (Whoever is heard and in sight there still is.)
+        let keeps = |top: usize| {
+            (moments.first()).is_some_and(|(heard, _, rows)| {
+                let sees = |top: usize| seen(rows, top..top + height) & heard;
+                sees(aim) & !sees(top) == 0
+            })
+        };
         let best = (0..=most)
             .map(|top| (score(top), std::cmp::Reverse(top.abs_diff(liked)), top))
             .max();
@@ -1238,7 +1245,7 @@ impl View {
                 || worth_it(top)
                 || here < SOMEBODY && there >= SOMEBODY
                 || covered && here < 4 * SOMEBODY && there >= 4 * SOMEBODY
-                || bare && here < 3 * SOMEBODY && there >= 4 * SOMEBODY)
+                || (bare || keeps(top)) && here < 3 * SOMEBODY && there >= 4 * SOMEBODY)
         {
             self.down = top > aim;
             self.rested = 0.0;
