@@ -265,7 +265,7 @@ mod tests {
         assert_eq!(deep((0..4).map(|k| hit(k, 1.0, 0.2)).collect()), [0.0]);
         assert_eq!(deep((0..8).map(|k| hit(k, 0.5, 0.5)).collect()), [0.0]);
         // (And one let go long before the next.)
-        assert_eq!(deep((0..4).map(|k| hit(k, 2.0, 0.5)).collect()), [0.0]);
+        assert_eq!(deep((0..4).map(|k| hit(k, 2.0, 0.5)).collect()), [0.0; 4]);
         // (A rest is silent, and what comes after it is caught anew.)
         let far = catches(vec![hit(0, 1.0, 1.0), hit(8, 1.0, 1.0)]);
         assert_eq!(far.iter().map(|c| c.end).collect::<Vec<_>>(), [1.0, 9.0]);
