@@ -370,3 +370,12 @@ fn the_engine_plays_every_style() {
     let vast = super::piece_of("witch house", 0, vast);
     assert!(vast.is_err() || sounds_at_all(&vast.unwrap().score).is_some());
 }
+
+#[test]
+fn lawscan_rows() {
+    for c in super::chairs::CHAIRS {
+        let all: Vec<String> = super::chairs::who_can(c, None, (0, 0)).iter().map(|r| format!("{} {} {:?}", r.name, r.kin, r.reach.unwrap_or((0.0, 0.0)))).collect();
+        println!("CHAIR {}: {}", c.0, all.join("; "));
+    }
+    panic!("counted");
+}
