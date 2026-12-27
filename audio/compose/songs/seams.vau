@@ -178,18 +178,17 @@
 ; to say. But how a song ends is its own.)
 (op named-scenes (page) here
   (let lines (nth page (count page)))
-  (let found (scenes-found lines 1 '(found first)))
+  (let found (scenes-found (item-by-item (vau (x k all) there (if (a-section x) (edgeless x) '(none))) lines) 1 '(found first)))
   '(page ,@(each k (- (count page) 1) (edge-gone (nth page k))) ,@(all-but-first found)
      ,(item-by-item (vau (x k all) there (if (a-section x) (nth (nth found (scene-among (edgeless x) found 2)) 1) x)) lines)))
 (op a-section (x) here (if (count x) (is (called x) 'section) 0))
 ; (A phrase for each, and one for those that are the same: the first is the
 ; `opening`, the last the `leaving`; one that climbs is a `first-climb`, one of a
 ; bar is `hanging`, and the others are calms.)
-(op scenes-found (lines k found) here
-  (let x (if (a-section (nth lines k)) (edgeless (nth lines k)) 'none))
-  (if (< (count lines) k) found
-    (scenes-found lines (+ k 1)
-      (if (if (count x) (- 1 (scene-among x found 2)) 0) '(found ,@found (phrase ,(first-free (names-for x found) found 1) ,x)) found))))
+(op scenes-found (these k found) here
+  (if (< (count these) k) found
+    (scenes-found these (+ k 1)
+      (if (scene-among (nth these k) found 2) found '(found ,@found (phrase ,(first-free (names-for (nth these k) found) found 1) ,(nth these k)))))))
 (op scene-among (x found k) here
   (if (< (count found) k) 0 (if (is (nth (nth found k) 2) x) k (scene-among x found (+ k 1)))))
 (op names-for (x found) here
@@ -206,7 +205,7 @@
 ; It begins with a scene, and the seam to that, once more, is the last thing in it.)
 (op seams-along (page rows) here
   (let lines (nth page (count page)))
-  (let u (until-in lines 1))
+  (let u (until-in lines))
   (let scenes (if u (with-guests (the-scenes page) (nth (nth lines u) 3) (phrase-in page 'guests 1)) (the-scenes page)))
   (let round (if u (some-lines (nth lines u) 3 999) '(round)))
   (let as-far (if u (last-of-rounds round scenes (bars-until lines scenes (- u 1)) (ends-at (nth lines u) lines here) 1 1) 0))
@@ -227,8 +226,9 @@
 (op seam-at (k found ways) here
   (let i (place-of k found 1))
   (if (if (< i 2) 0 (count (nth ways i))) '(l (seam ,(nth (nth found (- i 1)) 1) ,(nth (nth found i) 1) ,@(tail (nth ways i)))) '(l)))
-(op until-in (lines k) here
-  (if (< (count lines) k) 0 (if (if (count (nth lines k)) (is (called (nth lines k)) 'until) 0) k (until-in lines (+ k 1)))))
+(op until-in (lines) here
+  (let there (item-by-item (vau (x k all) inner (if (if (count x) (is (called x) 'until) 0) '(at ,k) '(none))) lines))
+  (if (count there) (eval (nth (nth there 1) 1) here) 0))
 (op some-lines (lines from to) here
   (item-by-item (vau (x k all) there (if (* (< (- from 1) k) (< k (+ to 1))) x '(none))) lines))
 (op long-is (x scenes) here (if (scene-is x scenes 2) (eval (nth (scene-of '(found ,x) scenes) 1) here) 0))
