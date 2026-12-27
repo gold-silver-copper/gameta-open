@@ -2029,8 +2029,7 @@ fn a_guitar_node_plays_its_presets_patch_as_written() {
         "a harmonic strung low and high",
     );
     // A recipe that cannot be played as written is refused, not played
-    // otherwise: one course with a second string to it (an octave, a second
-    // take), a note under its lowest string, no strings at all.
+    // otherwise: one course with a second take to it, a note under its lowest string, no strings at all.
     let refused = |recipe: Guitar, pitch: f32| {
         let mut s = SongBuilder::new(map());
         let g = s.add(recipe);
@@ -2038,17 +2037,11 @@ fn a_guitar_node_plays_its_presets_patch_as_written() {
         s.note(g, note(1, 0, 9_600, Pick::at(pitch)));
         s.build().is_err()
     };
-    let mut octave = guitar::LEAD_GUITAR.patch;
-    octave.octave = 0.5;
     let mut doubled = guitar::LEAD_GUITAR.patch;
     doubled.double = 6.0;
     assert!(
         !refused(Guitar::with(guitar::LEAD_GUITAR.patch), 40.0),
         "as it comes"
-    );
-    assert!(
-        refused(Guitar::with(octave), 64.0),
-        "one course and an octave"
     );
     assert!(
         refused(Guitar::with(doubled), 64.0),
@@ -2585,22 +2578,21 @@ fn a_source_of_one_value_stays_in_a_dry_song() {
 
 // ---- Review round 2 ---------------------------------------------------------
 
-/// The lead with an octave string over every note: a pick is two strings
-/// of one occurrence.
-fn octave_lead() -> Guitar {
+/// The lead doubled: a pick is two strings of one occurrence.
+fn doubled_lead() -> Guitar {
     let mut lead = guitar::LEAD;
-    lead.patch.octave = 0.5;
+    lead.patch.double = 6.0;
     Guitar::with(lead.patch)
 }
 
 /// J1. A legato handoff moves every string of the note it takes over (its
-/// octave string too): the old note's `Off` and gain after the handoff are
+/// second take's too): the old note's `Off` and gain after the handoff are
 /// nothing.
 #[test]
 fn a_legato_handoff_takes_every_string_of_the_note() {
     let hear = |stale: bool| {
         let mut b = Bench::new(
-            octave_lead(),
+            doubled_lead(),
             4,
             vec![Pick::at(45.0), Pick::at(49.0).legato()],
         )

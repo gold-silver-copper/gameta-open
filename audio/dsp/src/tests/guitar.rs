@@ -512,7 +512,7 @@ fn two_takes_differ_one_a_side() {
     assert!(l != r && rms(&l) > 0.01 && rms(&r) > 0.01);
 }
 
-fn chords_strum_octaves_double_and_a_new_strike_chokes_the_last() {
+fn a_chord_is_strummed_and_a_new_strike_chokes_the_last() {
     // Notes struck in the same sample strum: low string first, each
     // `strum` after the last, and all of them sound.
     let mut guitar = Hand::new(
@@ -549,34 +549,6 @@ fn chords_strum_octaves_double_and_a_new_strike_chokes_the_last() {
     let (l, _) = play(&mut guitar, 30_000);
     assert_finite(&l);
     assert!(peak(&l) < 8.0 && guitar.level() <= 8.5);
-    // An octave string: a second string an octave up, at its level (picked
-    // as much harder as any string off a body that high: its register).
-    let octave = 0.5 * crate::guitar::register(220.0) / crate::guitar::register(110.0);
-    let level = |patch: GuitarPatch| {
-        let mut guitar = Hand::new(RATE, patch, 40.0, 3);
-        guitar.note(110.0, 0.8, 48_000, false);
-        guitar.run();
-        guitar.level()
-    };
-    assert_near(level(CLEAN), 0.8, 1.01);
-    assert_near(
-        level(GuitarPatch {
-            octave: 0.5,
-            ..CLEAN
-        }),
-        0.8 * (1.0 + octave),
-        1.01,
-    );
-    assert_near(
-        level(GuitarPatch {
-            octave: 0.5,
-            double: 5.0,
-            late: 0.0,
-            ..CLEAN
-        }),
-        0.8 * 2.0 * (1.0 + octave),
-        1.01,
-    );
     // With `choke`, a new strike stops what the last left ringing; without,
     // each note rings out its hold. The same note struck again re-picks
     // its string either way.
@@ -598,7 +570,6 @@ fn a_stop_silences_every_string() {
         CLEAN,
         GuitarPatch {
             voicing: Some(Voicing::LOW),
-            octave: 0.4,
             ..GuitarPatch::RHYTHM
         },
     ] {
@@ -626,7 +597,7 @@ fn a_stop_silences_every_string() {
     }
 }
 
-fn a_held_note_can_slide_tremolo_and_wobble() {
+fn a_held_note_can_slide_and_wobble() {
     // Legato with a glide: the held string slides to the new note instead
     // of a second string being picked.
     let glide = GuitarPatch {
@@ -655,22 +626,6 @@ fn a_held_note_can_slide_tremolo_and_wobble() {
     guitar.note(146.8, 0.9, 96_000, true);
     guitar.run();
     assert!(guitar.level() > before + 0.5);
-
-    // Tremolo picking keeps a short string sounding for as long as held.
-    let level_after_a_second = |touch: Touch| {
-        let mut guitar = Hand::new(RATE, GuitarPatch { ring: 0.3, ..CLEAN }, 40.0, 5);
-        guitar.play(touch, 196.0, 1.0, 96_000);
-        play(&mut guitar, 43_000);
-        // (At its loudest in the tenth of a second after: a stroke's
-        // worth.)
-        let levels = (0..4800).map(|_| {
-            guitar.run();
-            guitar.level()
-        });
-        levels.fold(0.0f32, f32::max)
-    };
-    assert!(level_after_a_second(Touch::Picked) < 0.05);
-    assert!(level_after_a_second(Touch::Tremolo) > 0.4);
 
     // Vibrato comes in after a third of a second held, and stays within
     // its depth of the note.
@@ -1478,81 +1433,6 @@ fn strokes(x: &[f32], period: usize) -> Vec<(usize, bool)> {
     found
 }
 
-/// "The picking hand goes down and up through the string as fast as it
-/// goes, no two strokes quite as far apart": for as long as the note is
-/// held, on low strings and high.
-fn tremolo_picking_goes_down_and_up_unevenly_for_as_long_as_it_is_held() {
-    use crate::guitar::{TREMOLO, UNEVEN};
-    for (hz, seed) in [(82.4f32, 2), (146.8, 5), (196.0, 9), (329.6, 12)] {
-        let mut guitar = Hand::new(RATE, PICKUP, 40.0, seed);
-        guitar.play(Touch::Tremolo, hz, 0.9, 96_000);
-        let (l, _) = play(&mut guitar, 120_000);
-        assert_finite(&l);
-        let period = (RATE / hz) as usize;
-        let found = strokes(&l[..96_000], period);
-        // It starts on a downstroke and every stroke goes the other way
-        // to the last (that is what a turn of the wave is): two seconds
-        // of them, at the hand's speed.
-        assert!(found[0].1, "{hz} Hz starts {found:?}");
-        let many = found.len() as f32;
-        assert!(
-            (many / (2.0 * TREMOLO)).ln().abs() < 0.1,
-            "{hz} Hz: {many} strokes in two seconds"
-        );
-        // Each as far from the last as the hand goes, give or take its
-        // unevenness (and the two periods this reads over), and not all
-        // as far.
-        let between = RATE / TREMOLO;
-        let slack = UNEVEN * between + 2.0 * period as f32;
-        let gaps: Vec<f32> = found.windows(2).map(|w| (w[1].0 - w[0].0) as f32).collect();
-        for gap in &gaps {
-            assert!(
-                (gap - between).abs() <= slack,
-                "{hz} Hz: {gap} of {between}"
-            );
-        }
-        let (least, most) = gaps
-            .iter()
-            .fold((f32::MAX, 0.0f32), |(l, m), g| (l.min(*g), m.max(*g)));
-        assert!(most - least > 0.02 * between, "{hz} Hz: all {least} apart");
-        // It keeps sounding while held, and is let go with the note.
-        assert!(rms(&l[90_000..96_000]) > 0.3 * rms(&l[..6000]));
-        assert!(rms(&l[110_000..]) < 0.05 * rms(&l[..6000]));
-    }
-    // Two takes of a chord, the second late and each string in its turn:
-    // every string of both is let go when the note is, however many
-    // strokes it had (a stroke on its way to a string holds nothing up).
-    let doubled = GuitarPatch {
-        voicing: None,
-        pickup: true,
-        ..GuitarPatch::RHYTHM
-    };
-    let mut guitar = Hand::new(RATE, doubled, 40.0, 7);
-    for hz in [110.0, 138.6, 185.0] {
-        guitar.play(Touch::Tremolo, hz, 0.9, 96_000);
-    }
-    let (l, r) = play(&mut guitar, 120_000);
-    for (side, x) in [("left", &l), ("right", &r)] {
-        let held = rms(&x[90_000..96_000]);
-        // (From 40 ms after: a take let go late is still heard there.)
-        let after = rms(&x[96_000 + 1920..96_000 + 12_000]);
-        assert!(held > 0.01, "the {side} take is picked to the end: {held}");
-        assert!(
-            after < 0.05 * held,
-            "the {side} take rings on: {after} of {held}"
-        );
-    }
-    // One hand picks: a chord held so is strummed down and up, its
-    // strings never struck by different strokes.
-    let mut guitar = Hand::new(RATE, PICKUP, 40.0, 7);
-    for hz in [110.0, 164.8] {
-        guitar.play(Touch::Tremolo, hz, 0.9, 48_000);
-    }
-    let (l, _) = play(&mut guitar, 48_000);
-    let found = strokes(&l, (RATE / 110.0) as usize);
-    assert!(found.len() >= 10, "{found:?}");
-}
-
 /// "A fingertip is wide and soft where a pick is narrow and hard, and
 /// plucks further from the bridge": the same note about as loud, with
 /// less top, on every string voice.
@@ -1958,7 +1838,6 @@ fn high_gain_chords_and_bends_stay_finite_on_every_rig() {
         let patch = GuitarPatch {
             voicing: Some(v),
             pickup: true,
-            octave: 0.5,
             ..GuitarPatch::RHYTHM
         };
         let mut guitar = Hand::new(RATE, patch, 28.0, 4);
@@ -2009,13 +1888,12 @@ fn a_guitar_note_is_its_note_and_its_touch() {
 #[test]
 fn a_guitars_hand_strums_doubles_slides_and_chokes() {
     two_takes_differ_one_a_side();
-    chords_strum_octaves_double_and_a_new_strike_chokes_the_last();
+    a_chord_is_strummed_and_a_new_strike_chokes_the_last();
     a_stop_silences_every_string();
-    a_held_note_can_slide_tremolo_and_wobble();
+    a_held_note_can_slide_and_wobble();
     a_doubled_rhythm_guitar_is_wide();
     a_hard_note_on_a_leads_hand_rises_into_it();
     a_strum_strikes_the_strings_in_their_order_down_and_up();
-    tremolo_picking_goes_down_and_up_unevenly_for_as_long_as_it_is_held();
     a_tremolo_written_stroke_by_stroke_keeps_the_songs_time();
 }
 

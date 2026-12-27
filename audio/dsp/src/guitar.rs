@@ -278,8 +278,6 @@ pub struct Patch {
     pub pickup: bool,
     /// The amp and cab, or `None` for a clean (dry) guitar.
     pub voicing: Option<Voicing>,
-    /// A second string an octave up at this level (0 for none).
-    pub octave: f32,
     /// Double-tracking: the second take is this many cents off (0: one
     /// take, in the middle).
     pub double: f32,
@@ -340,7 +338,6 @@ impl Patch {
         mute: 400.0,
         pickup: false,
         voicing: Some(Voicing::RHYTHM),
-        octave: 0.0,
         double: 4.0,
         scoop: false,
         single: false,
@@ -397,11 +394,7 @@ pub enum Touch {
     /// two; and no two strokes are quite alike: each lands a little
     /// after its place, never the same little (so the strokes stay with
     /// the song: what is uneven does not add up), and a little harder
-    /// or softer ([`UNEVEN`]). A note left longer than two strokes of a
-    /// hand at its own speed ([`TREMOLO`] a second) is one nobody writes
-    /// the strokes of: the hand goes on by itself for as long as it is
-    /// held, and every string is let go when its note ends, wherever a
-    /// stroke is.
+    /// or softer ([`UNEVEN`]).
     Tremolo,
     /// Fingerstyle: plucked with a fingertip, which is wide and soft
     /// where a pick is narrow and hard (the wave is let go rounder:
@@ -439,8 +432,8 @@ impl Way {
 impl Patch {
     /// Its timing held to what a guitar can play (a strum's step, a second
     /// take's lag, a glide and a palm's time each under their longest, none
-    /// below 0 or not finite), and one course one string (no octave string
-    /// or second take to it): what a guitar is made with, whatever its
+    /// below 0 or not finite), and one course one string (no second take
+    /// to it): what a guitar is made with, whatever its
     /// fields say. (A node refuses a recipe these would change.)
     fn bounded(self) -> Patch {
         let held = |x: f32, most: f32| {
@@ -461,7 +454,6 @@ impl Patch {
             contact: held(self.contact, LONGEST_CONTACT),
             slip: held(self.slip, 4.0),
             wear: held(self.wear, 100.0),
-            octave: if self.single { 0.0 } else { self.octave },
             double: if self.single { 0.0 } else { self.double },
             ..self
         }
@@ -530,21 +522,11 @@ struct Slot {
     /// strokes are not all as hard).
     way: Way,
     force: f32,
-    /// The hand goes on picking it by itself for as long as it is held.
-    tremolo: bool,
     /// Its next stroke's pick lies on it before it lets go.
     brushed: bool,
     /// Which of the notes struck in this sample it is, until they are
     /// put in the order a strum strikes them.
     nth: Option<usize>,
-    /// The pitch of the note it was struck for (its own, or the note an
-    /// octave under it on a guitar strung in octaves, for which it is
-    /// `over`): a stroke meets the notes' strings in the order of these.
-    root: f32,
-    over: bool,
-    /// Samples until the hand's next stroke of a tremolo reaches it, if
-    /// one is on its way: the string rings and is held meanwhile.
-    again: Option<u32>,
     /// Samples until it is picked (a strum or the late take), if waiting.
     wait: Option<u32>,
     /// Samples until the fretting hand lets go.
@@ -577,7 +559,7 @@ impl Slot {
     /// Neither struck, held nor about to be, and rung out: a sample of it is
     /// nothing and changes nothing.
     fn idle(&self) -> bool {
-        self.hold == 0 && self.wait.is_none() && self.again.is_none() && self.ks.level() < 1e-6
+        self.hold == 0 && self.wait.is_none() && self.ks.level() < 1e-6
     }
 
     /// How much of the palm is to lie on it: what is asked, or by habit half
@@ -790,9 +772,6 @@ pub struct Guitar {
     /// pitch and whether it is struck on the way up.
     chord: u32,
     struck: Vec<(f32, bool)>,
-    /// The picking hand going on by itself in a tremolo: samples until
-    /// its next stroke (0: it is not picking one).
-    next_stroke: u32,
     /// Which way the last stroke of a tremolo went (up, or down); none
     /// when the last stroke was no tremolo's.
     last_up: Option<bool>,
@@ -817,28 +796,21 @@ pub struct Guitar {
 const HELD: u64 = u64::MAX / 4;
 
 impl Guitar {
-    /// A guitar for a node: `strings` strings a take (at least one; twice as
-    /// many where it is strung in octaves), each held until its note is let
+    /// A guitar for a node: `strings` strings a take (at least one), each held until its note is let
     /// go ([`Guitar::release`]), the hold a note is played with only a hint
     /// for how (a short one palm-muted, a tremolo's strokes); played as into
     /// an amp where the patch has one (a magnetic pickup, a chug stopped by
     /// the hand), with no rig of its own: each take comes out dry
     /// ([`Guitar::run_takes`]), for a rig after it.
     pub fn for_node(rate: f32, patch: Patch, lowest: f32, seed: u32, strings: usize) -> Guitar {
-        // (One course is one string: no second take, no octave over it.)
+        // (One course is one string: no second take.)
         let strings = if patch.single { 1 } else { strings.max(1) };
         let patch = patch.bounded();
         let takes = if patch.double != 0.0 { 2 } else { 1 };
-        let per = if patch.octave > 0.0 {
-            strings * 2
-        } else {
-            strings
-        };
-        let strings_total = takes * per;
+        let strings_total = takes * strings;
         let slots = (0..strings_total)
             .map(|i| Slot {
-                nut: open_hz(lowest, strings, i % strings)
-                    * if i % per >= strings { 2.0 } else { 1.0 },
+                nut: open_hz(lowest, strings, i % strings),
                 owner: None,
                 released: false,
                 base: 0.0,
@@ -854,7 +826,7 @@ impl Guitar {
                     ks.wear(patch.wear);
                     ks
                 },
-                take: i / per,
+                take: i / strings,
                 hz: 110.0,
                 // No note yet: an unplayed string is at no pitch.
                 target: 0.0,
@@ -874,12 +846,8 @@ impl Guitar {
                 node: 0,
                 way: Way::Down,
                 force: 1.0,
-                tremolo: false,
                 brushed: false,
                 nth: None,
-                root: 0.0,
-                over: i % per >= strings,
-                again: None,
                 wait: None,
                 hold: 0,
                 open: 1.0,
@@ -921,7 +889,6 @@ impl Guitar {
             chord: 0,
             // (As many as it has strings: every note of a sample is in order.)
             struck: vec![(0.0, false); strings_total],
-            next_stroke: 0,
             last_up: None,
             held_pick: Pick::OWN,
             push: 1.0,
@@ -948,7 +915,7 @@ impl Guitar {
         self
     }
 
-    /// How many strings it has (every take's, octave strings too).
+    /// How many strings it has (every take's).
     pub fn strings_total(&self) -> usize {
         self.slots.len()
     }
@@ -1053,9 +1020,8 @@ impl Guitar {
     /// the other notes ringing if possible, then prefer a short shift and
     /// a low fret. The comparison is in the instrument's tuning, not the
     /// few cents this player or this take happens to be out.
-    fn finger(&self, take: usize, over: bool, hz: f32) -> Option<usize> {
-        let candidates = self.slots.iter().enumerate()
-            .filter(|(_, s)| s.take == take && s.over == over);
+    fn finger(&self, take: usize, hz: f32) -> Option<usize> {
+        let candidates = self.slots.iter().enumerate().filter(|(_, s)| s.take == take);
         let detune = self.tuned(take, 1.0);
         let fret = |s: &Slot, note: f32| 12.0 * (note / (s.nut * detune)).log2();
         let position = candidates.clone().filter(|(_, s)| s.age != 0)
@@ -1082,19 +1048,18 @@ impl Guitar {
     /// chose for an earlier one. Follow an augmenting path through the
     /// *pending* fingers, never through a note already sounding. Move the
     /// appointments, not the physical strings or their waves. The visited
-    /// set bounds recursion to the neck (two takes, octave courses too).
+    /// set bounds recursion to the neck (two takes).
     fn make_room(
         &mut self,
         take: usize,
-        over: bool,
         hz: f32,
-        seen: &mut [bool; 4 * STRINGS],
+        seen: &mut [bool; 2 * STRINGS],
     ) -> Option<usize> {
         let detune = self.tuned(take, 1.0);
         for i in (0..self.slots.len()).rev() {
             let s = self.slots.get(i)?;
             let open = detune * s.nut;
-            if s.take != take || s.over != over || hz < 0.99999 * open || hz > 4.0001 * open {
+            if s.take != take || hz < 0.99999 * open || hz > 4.0001 * open {
                 continue;
             }
             if std::mem::replace(seen.get_mut(i)?, true) {
@@ -1104,7 +1069,7 @@ impl Guitar {
                 return Some(i);
             }
             if s.nth.is_some()
-                && let Some(j) = self.make_room(take, over, s.base, seen)
+                && let Some(j) = self.make_room(take, s.base, seen)
                 && let Ok([a, b]) = self.slots.get_disjoint_mut([i, j])
             {
                 std::mem::swap(a, b);
@@ -1121,18 +1086,16 @@ impl Guitar {
         take: usize,
         (hz, vel): (f32, f32),
         hold: u64,
-        (wait, nth, root): (u32, Option<usize>, f32),
-        (touch, way, own): (Touch, Way, bool),
+        (wait, nth): (u32, Option<usize>),
+        (touch, way): (Touch, Way),
         owner: Option<u64>,
     ) {
         self.clock += 1;
-        // (The string an octave over its note's own.)
-        let over = hz > 1.5 * root;
         // A harmonic rings like an open note however short it is written
         // (a palm on the string would take it out), on the string under it.
         let node = self.node(hz, touch);
         let hz = hz / node.max(1) as f32;
-        let Some(mut i) = self.finger(take, over, hz) else {
+        let Some(mut i) = self.finger(take, hz) else {
             return;
         };
         if !self.keys && self.chord > 1
@@ -1140,7 +1103,7 @@ impl Guitar {
                 (s.target - hz).abs() > 0.01 * hz
                     && (s.held() || hz > 4.0001 * self.tuned(take, s.nut))
             })
-            && let Some(free) = self.make_room(take, over, hz, &mut [false; 4 * STRINGS])
+            && let Some(free) = self.make_room(take, hz, &mut [false; 2 * STRINGS])
         {
             i = free;
         }
@@ -1181,13 +1144,12 @@ impl Guitar {
             if self.keys || p.single {
                 // A monophonic lead is one *voice*, not a 54-fret bass
                 // string. The keyboard extends up to the high E course.
-                let low = if over { 2.0 * self.lowest } else { self.lowest };
                 let high = crate::hz(64.0);
                 s.nut = if hz >= high * detune {
                     high
                 } else {
-                    (0..STRINGS).rev().map(|i| open_hz(low, STRINGS, i))
-                        .find(|open| open * detune <= hz * 1.00001).unwrap_or(low)
+                    (0..STRINGS).rev().map(|i| open_hz(self.lowest, STRINGS, i))
+                        .find(|open| open * detune <= hz * 1.00001).unwrap_or(self.lowest)
                 };
             }
             // Assign an independent scrape stream on first use, not by
@@ -1217,11 +1179,8 @@ impl Guitar {
             s.node = node;
             s.way = way;
             s.force = 1.0;
-            s.tremolo = own;
             s.brushed = brushed;
             s.nth = nth;
-            s.root = root;
-            s.again = None;
             s.wait = Some(wait);
             s.hold = HELD;
             s.age = clock;
@@ -1324,7 +1283,7 @@ impl Guitar {
         for s in self.slots.iter_mut().filter(its) {
             // (Its note's no more: no command reaches it, no note slides it,
             // taking it is no steal. The hand damps it on the next sample.)
-            (s.hold, s.wait, s.again) = (1, None, None);
+            (s.hold, s.wait) = (1, None);
             (s.owner, s.released) = (None, true);
             any = true;
         }
@@ -1350,7 +1309,8 @@ impl Guitar {
             return false;
         };
         let its = |s: &Slot| s.held() && s.owner == Some(last);
-        let above = |s: &Slot| if s.root > 0.0 { s.base / s.root } else { 1.0 };
+        // (A harmonic's string sounds so many times under it.)
+        let above = |s: &Slot| 1.0 / s.node.max(1) as f32;
         if !self.keys && !self.patch.single && self.slots.iter().any(|s| its(s) && hz * above(s) < 0.99999 * s.nut) {
             return false;
         }
@@ -1360,9 +1320,8 @@ impl Guitar {
         let tuning = [self.tuned(0, 1.0), self.tuned(1, 1.0)];
         for s in self.slots.iter_mut().filter(|s| its(s)) {
             let detune = tuning.get(s.take).copied().unwrap_or(1.0);
-            let root = hz * detune;
-            let to = root * above(s);
-            (s.target, s.base, s.root) = (to, to, root);
+            let to = hz * detune * above(s);
+            (s.target, s.base) = (to, to);
             (s.hold, s.owner) = (HELD, owner);
             (s.level, s.push) = (1.0, 1.0);
             s.pick.slide = slide;
@@ -1373,7 +1332,6 @@ impl Guitar {
                 let (speed, time) = if to > s.hz { (0.3, 0.001) } else { (-0.4, 0.002) };
                 (s.hz, s.pushed, s.ring) = (to, 1.0, patch.ring);
                 (s.palm, s.dead, s.node) = (false, false, 0);
-                (s.tremolo, s.again) = (false, None);
                 s.ks.palm_on(None);
                 s.ks.stiffen(stiffness(patch.stiff, s.nut, to / detune));
                 s.ks.tune(to, s.ring);
@@ -1400,7 +1358,6 @@ impl Guitar {
             for s in self.slots.iter_mut().filter(|s| s.held()) {
                 s.hold = 1;
                 s.wait = None;
-                s.again = None;
                 (s.owner, s.released) = (None, true);
             }
         }
@@ -1427,24 +1384,19 @@ impl Guitar {
         };
         let nth = ordered.map(|()| nth);
         self.chord += 1;
-        // A tremolo's stroke: how long the hand takes at its own speed
-        // and what a stroke of this note lasts, the shorter; whether the
-        // note is left to the hand (longer than two of its strokes); and
-        // how far after its place and how hard this stroke lands.
-        let own = self.rate / TREMOLO;
-        let (hold, vel, uneven, alone) = if tremolo {
-            let between = own.min(hold as f32);
+        // A tremolo's stroke: how far after its place and how hard it lands
+        // (against what a stroke lasts: the note, or the hand at its own
+        // speed, the shorter).
+        let (hold, vel, uneven) = if tremolo {
+            let between = (self.rate / TREMOLO).min(hold as f32);
             let after = UNEVEN * between * (0.5 + 0.5 * self.jitter.sample());
             let force = 1.0 + UNEVEN * self.jitter.sample();
             // (Held until the next stroke can have landed.)
             let held = hold + (UNEVEN * between) as u64 + 1;
-            (held, vel * force, after as u32, hold as f32 >= 2.0 * own)
+            (held, vel * force, after as u32)
         } else {
-            (hold, vel, 0, false)
+            (hold, vel, 0)
         };
-        if alone {
-            self.next_stroke = self.stroke_after();
-        }
         let late = (p.late * self.rate * (1.0 + 0.3 * self.jitter.sample())) as u32;
         // An electric's player: this guitar's own tuning, and a stroke a
         // few ms off the grid, never the same few. That is what keeps two
@@ -1465,21 +1417,10 @@ impl Guitar {
                     strum.saturating_add(late),
                 )
             };
-            let (wait, how) = (wait.saturating_add(uneven), (touch, way, alone));
-            self.strike(take, (hz, vel), hold, (wait, nth, hz), how, owner);
-            if p.octave > 0.0 {
-                let vel = vel * p.octave;
-                self.strike(take, (hz * 2.0, vel), hold, (wait, nth, hz), how, owner);
-            }
+            let (wait, how) = (wait.saturating_add(uneven), (touch, way));
+            self.strike(take, (hz, vel), hold, (wait, nth), how, owner);
         }
         false
-    }
-
-    /// Samples until the hand's next stroke of a tremolo: never quite
-    /// the same.
-    fn stroke_after(&mut self) -> u32 {
-        let between = self.rate / TREMOLO * (1.0 + UNEVEN * self.jitter.sample());
-        (between as u32).max(1)
     }
 
     /// The notes struck in this sample are a chord, strummed: each
@@ -1504,52 +1445,11 @@ impl Guitar {
         }
     }
 
-    /// The hand's next stroke of a tremolo: every string held and
-    /// tremolo picked is struck again, down and up in turn, a chord's
-    /// strings in a strum's order. With none left, the hand stops.
-    fn shake(&mut self) {
-        let up = self.last_up.is_some_and(|up| !up);
-        let p = self.patch;
-        let late = (p.late * self.rate * (1.0 + 0.3 * self.jitter.sample())) as u32;
-        let force = 1.0 + UNEVEN * self.jitter.sample();
-        let step = p.strum * self.rate;
-        let picked = |s: &Slot| s.tremolo && s.hold > 1 && s.wait.is_none();
-        let mut any = false;
-        for i in 0..self.slots.len() {
-            let Some(s) = self.slots.get(i).filter(|s| picked(s)) else {
-                continue;
-            };
-            let (take, hz) = (s.take, s.root);
-            // Its turn: the strings of its take the stroke meets first,
-            // in a strum's order (a string and the one an octave over
-            // it, on a guitar strung so, are one turn).
-            let first = |o: &&Slot| {
-                let sooner = if up { o.root > hz } else { o.root < hz };
-                picked(o) && o.take == take && !o.over && sooner
-            };
-            let turn = self.slots.iter().filter(first).count();
-            if let Some(s) = self.slots.get_mut(i) {
-                s.way = if up { Way::Up } else { Way::Down };
-                s.force = force;
-                // (It rings and is held until the stroke gets to it.)
-                s.again = Some(
-                    ((turn as f32 * step) as u32)
-                        .saturating_add(late.saturating_mul(take as u32))
-                        .max((p.contact * self.rate) as u32),
-                );
-                any = true;
-            }
-        }
-        self.last_up = Some(up);
-        self.next_stroke = if any { self.stroke_after() } else { 0 };
-    }
-
     /// Every string stops at once: the hand lifting, a stop in a riff.
     pub fn choke(&mut self) {
         for s in &mut self.slots {
             s.hold = s.hold.min(1);
             s.wait = None;
-            s.again = None;
             (s.owner, s.released) = (None, true);
         }
     }
@@ -1582,7 +1482,6 @@ impl Guitar {
         // (Its sound first: while there is any, nobody asks the strings.)
         let rung_out = a.abs() < 1e-7
             && b.abs() < 1e-7
-            && self.next_stroke == 0
             && self.chord == 0
             && self.slots.iter().all(Slot::idle);
         if rung_out {
@@ -1599,12 +1498,6 @@ impl Guitar {
         if self.chord > 0 {
             self.strum();
             self.chord = 0;
-        }
-        if self.next_stroke > 0 {
-            self.next_stroke -= 1;
-            if self.next_stroke == 0 {
-                self.shake();
-            }
         }
         let p = &self.patch;
         let Ways {
@@ -1728,19 +1621,6 @@ impl Guitar {
                 Some(n) => s.wait = Some(n - 1),
                 None => {}
             }
-            // The hand's next stroke of a tremolo reaches a string still
-            // held: struck again as it is fretted.
-            match s.again {
-                Some(0) if s.hold > 1 && s.wait.is_none() => {
-                    s.again = None;
-                    pick(s, s.vel, p.bright);
-                    if s.node > 0 {
-                        s.ks.touch(s.node);
-                    }
-                }
-                Some(n) if n > 0 && s.hold > 1 => s.again = Some(n - 1),
-                _ => s.again = None,
-            }
             if s.wait.is_none() && s.hold == 1 {
                 // The hands stop the string: it is damped (and stays
                 // damped: no retune after this restores the ring).
@@ -1837,7 +1717,7 @@ impl Guitar {
             let y = s.ks.run(fed);
             s.last = y;
             if s.brushed
-                && let Some(left) = s.wait.or(s.again).map(|n| n as f32)
+                && let Some(left) = s.wait.map(|n| n as f32)
                 && left < contact
             {
                 s.ks.brush(PLECTRUM_AT, GRIP * (1.0 - left / contact));
@@ -1869,10 +1749,10 @@ impl Guitar {
 crate::restore_copy!(Patch, Pick, Way, Ways);
 crate::restore_fields!(Slot {
     ks, take, nut, owner, released, base, hz, target, ring, vel, palm, habit, asked, lies, pick,
-    rock, rocked, feed, howl, last, dead, node, way, force, tremolo, brushed, nth, root, over,
-    again, wait, hold, open, age, t, vib, own, aging, push, pushed, level,
+    rock, rocked, feed, howl, last, dead, node, way, force, brushed, nth,
+    wait, hold, open, age, t, vib, own, aging, push, pushed, level,
 });
 crate::restore_fields!(Guitar {
     rate, patch, made, lowest, slots, keys, tone, coil, magnetic, seed, clock, chord, struck,
-    next_stroke, last_up, tuning, ways, held_pick, push, pushed, jitter, stolen, settled,
+    last_up, tuning, ways, held_pick, push, pushed, jitter, stolen, settled,
 });

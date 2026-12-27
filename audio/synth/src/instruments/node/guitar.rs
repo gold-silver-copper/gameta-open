@@ -467,11 +467,10 @@ impl Guitar {
     }
 
     /// Whether it plays `pick` as written: it has strings, a patch of one
-    /// course has no second string to it (no octave string, no second
-    /// take), and the note is on its strings (at or over its lowest).
+    /// course has no second take, and the note is on its strings (at or over its lowest).
     fn plays_as_written(&self, pick: &Pick) -> bool {
         let p = self.patch;
-        let one_course = !p.single || (p.octave <= 0.0 && p.double == 0.0);
+        let one_course = !p.single || p.double == 0.0;
         one_course && self.strings != Some(0) && dsp::hz(pick.pitch) >= self.lowest
     }
 
