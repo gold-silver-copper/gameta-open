@@ -1045,6 +1045,35 @@ fn another_body_is_as_loud() {
     assert!(wrong.is_empty(), "{wrong:#?}");
 }
 
+/// What another body is made louder by is weighed with all of a part's notes at
+/// once: that is what each of them by itself comes to, within 1.5 dB, for a scale
+/// over all strings; and it is not nothing.
+#[test]
+fn a_part_weighs_a_body_as_its_notes_do_one_by_one() {
+    let (mut wrong, mut most) = (Vec::new(), 0.0f64);
+    for size in &Size::ALL {
+        let notes: Vec<(usize, f32, f64)> = (0..24)
+            .map(|k| (k % STRINGS, crate::hz(size.midi(k % STRINGS) + (k / STRINGS * 2) as f32), 0.2 + 0.1 * (k % 5) as f64))
+            .collect();
+        let z = size.strings.map(|s| s.z);
+        let body = |by| crate::cello::Body::of(&size.built(by).body, R, z, 1);
+        let own = body([0.0; 3]);
+        for by in [[-0.5, 0.0, 0.0], [0.5, 0.0, 0.0], [0.0, -1.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, -1.3], [0.0, 0.0, 1.3]] {
+            let other = body(by);
+            let each = |b: &crate::cello::Body| notes.iter().map(|n| b.loud(R, &[*n])).sum::<f64>();
+            let db = |own: f64, other: f64| 10.0 * (own / other).log10();
+            let (all, one) = (db(own.loud(R, &notes), other.loud(R, &notes)), db(each(&own), each(&other)));
+            println!("{} {by:?}: {all:.2} dB together, {one:.2} one by one", size.name);
+            most = most.max(one.abs());
+            if (all - one).abs() > 1.5 {
+                wrong.push(format!("{} {by:?}: {all:.2} against {one:.2}", size.name));
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{wrong:#?}");
+    assert!(most > 1.5, "{most}");
+}
+
 /// A finger slides into a note it is slurred to, late in the note before, and
 /// the string sings all the way: half way it is between the two (within a
 /// semitone and a half: it is on its way), no more than 9 dB under the note it

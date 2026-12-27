@@ -414,25 +414,33 @@ impl Body {
     }
 
     /// How much is heard of it (a power) under `notes` as a bow pulls them, each
-    /// a string, a pitch (Hz) and how long it is held in all.
+    /// a string, a pitch (Hz) and how long it is held in all. (All at once: what
+    /// it does with a sum is the sum of what it does with each, and notes begun
+    /// anywhere in their periods add up as powers. One by one a whole part's
+    /// took a browser half a second, in which it played nothing.)
     pub fn loud(&self, rate: f32, notes: &[(usize, f32, f64)]) -> f64 {
         let mut body = self.clone();
-        let n = (0.15 * rate) as usize;
-        let of = |&(s, hz, held): &(usize, f32, f64)| {
-            body.still();
-            let (mut phase, mut power) = (0.0f32, 0.0);
-            for k in 0..n {
-                phase = (phase + hz / rate).fract();
-                let pull = 1.0 - 2.0 * phase;
-                let (_, heard) = body.run(std::array::from_fn(|k| if k == s { pull } else { 0.0 }));
-                // (Once its modes have gathered.)
-                if 3 * k > n {
-                    power += heard.iter().map(|x| f64::from(*x).powi(2)).sum::<f64>();
+        body.still();
+        let mut bows: Vec<(usize, f32, f32, f32)> = (notes.iter().enumerate())
+            .map(|(k, (s, hz, held))| (*s, hz / rate, held.sqrt() as f32, (k as f32 * 0.618_034).fract()))
+            .collect();
+        let n = (0.3 * rate) as usize;
+        let mut power = 0.0;
+        for k in 0..n {
+            let mut pull = [0.0; STRINGS];
+            for (s, step, level, phase) in &mut bows {
+                *phase = (*phase + *step).fract();
+                if let Some(p) = pull.get_mut(*s) {
+                    *p += *level * (1.0 - 2.0 * *phase);
                 }
             }
-            power * held
-        };
-        notes.iter().map(of).sum()
+            let (_, heard) = body.run(pull);
+            // (Once its modes have gathered.)
+            if 6 * k > n {
+                power += heard.iter().map(|x| f64::from(*x).powi(2)).sum::<f64>();
+            }
+        }
+        power
     }
 
     /// It moves `by` times as much air.
