@@ -116,7 +116,7 @@
   (let bars-of (written-out (source (sung-word m '(all riff retort) 1) there) there))
   (note-rests (nth (written-out (nth bars-of 1) there) 1)))
 ; (Into a calm, a bar long, over the chord there was: that is not cut off.)
-(op leads-in ('old 'new beats '...who) here (left-alone 'upbeat old new beats who here))
+(op sings-in ('old 'new beats '...who) here (left-alone 'upbeat old new beats who here))
 (op left-alone (how old new beats who there) here
   '(par (only-left ,beats ,@who ,@(those-in old (if (* (is how 'upbeat) (< 3 beats)) '(w lead held) '(w lead)) 1 there)) ,(eval '(,how ,old ,new ,beats ,@who) there)))
 ; A page with something done to each seam of its song, `(how seam)`.
