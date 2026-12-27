@@ -264,6 +264,9 @@ const AIR: f32 = 38.0;
 /// A lid shut: where the sound's top is taken off (Hz), and how much of the
 /// bridge's own sound is left.
 const SHUT: (f32, f32) = (1_300.0, 0.6);
+/// What a lid shut takes of its loudness, given back: it is darker and no
+/// further off.
+const NEARER: f32 = 1.73;
 /// Cents a note is off its tuning and its strings off one another, worn out.
 const WORN: (f32, f32) = (24.0, 9.0);
 /// Seconds a string rings with felt laid over it.
@@ -368,6 +371,8 @@ pub struct Stand {
     pub knock: f32,
     /// The lid: 0 shut, 1 open.
     pub lid: f32,
+    /// How loud the strings nobody struck answer, times their own (0 to 4).
+    pub sympathy: f32,
 }
 
 impl Stand {
@@ -377,6 +382,7 @@ impl Stand {
         release: 1.0,
         knock: 1.0,
         lid: 1.0,
+        sympathy: 1.0,
     };
 
     fn held(self) -> Stand {
@@ -386,6 +392,7 @@ impl Stand {
             release: held(self.release, 0.25, 16.0, 1.0),
             knock: held(self.knock, 0.0, 4.0, 1.0),
             lid: held(self.lid, 0.0, 1.0, 1.0),
+            sympathy: held(self.sympathy, 0.0, 4.0, 1.0),
         }
     }
 }
@@ -582,6 +589,7 @@ crate::restored! {
         wood: Modal<26>,
         knock: f32,
         lid: f32,
+        answers: f32,
         glide: f32,
         air: [f32; 2],
         airy: f32,
@@ -651,6 +659,7 @@ impl Piano {
             wood: Modal::new(rate, WOOD),
             knock: 1.0,
             lid: 1.0,
+            answers: 1.0,
             glide: crate::smooth::coef(rate, 0.02),
             air: [0.0; 2],
             airy: pole(rate, AIR),
@@ -1061,10 +1070,9 @@ impl Piano {
         } else {
             (self.thump, self.thump_lp) = (0.0, (0.0, 0.0));
         }
-        let board = [
-            left - SYMPATHY_OUT * sympathy + thump,
-            right - SYMPATHY_OUT * sympathy + thump,
-        ];
+        self.answers += self.glide * (self.stand.sympathy - self.answers);
+        let sympathy = SYMPATHY_OUT * self.answers * sympathy;
+        let board = [left - sympathy + thump, right - sympathy + thump];
         self.knock += self.glide * (self.stand.knock - self.knock);
         self.lid += self.glide * (self.stand.lid - self.lid);
         let wood = WOODEN * self.knock * self.wood.run(knock);
@@ -1089,9 +1097,10 @@ impl Piano {
             *o = moved - *steady;
         }
         // (A board this size hardly moves the air at its lowest notes.)
+        let loud = GAIN * (1.0 + (NEARER - 1.0) * shut);
         for (o, air) in out.iter_mut().zip(&mut self.air) {
             *air += self.airy * (*o - *air);
-            *o = GAIN * (*o - *air);
+            *o = loud * (*o - *air);
         }
         let [l, r] = out;
         (l, r)

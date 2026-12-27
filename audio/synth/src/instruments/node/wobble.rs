@@ -660,9 +660,10 @@ pub const SOUNDS: super::sounds::Sounds = &[
                 (
                     "a big mouth",
                     &[
-                        ("mouth-size", -0.9, -0.5),
-                        ("bright", -0.7, -0.3),
-                        ("chest", 0.2, 0.5),
+                        ("mouth-size", -0.90, -0.50),
+                        ("bright", 0.40, 0.70),
+                        ("chest", -0.10, 0.20),
+                        ("throat", 0.10, 0.30),
                     ],
                 ),
                 (
@@ -704,8 +705,8 @@ pub const SOUNDS: super::sounds::Sounds = &[
                     "mumbling",
                     &[
                         ("throat", -0.50, -0.30),
-                        ("bright", -1.00, -0.70),
-                        ("chest", 0.40, 0.80),
+                        ("bright", -1.00, -0.80),
+                        ("chest", 0.60, 1.00),
                     ],
                 ),
             ]),

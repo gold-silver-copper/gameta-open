@@ -1434,6 +1434,7 @@ crate::restored! {
         /// The tract's rate inside is the rate over this.
         over: u32,
         step: u32,
+        unsung: u32,
         /// The singers: `count` a part, part by part.
         singers: Vec<Singer>,
         count: usize,
@@ -1502,6 +1503,7 @@ impl Singers {
             over,
             step: 0,
             singers,
+            unsung: 0,
             count,
             now: 0,
             ids: 0,
@@ -1652,6 +1654,11 @@ impl Singers {
             *slot = Some(asked);
             self.waiting += 1;
         }
+    }
+
+    /// Notes since the last call that nobody with their pitch was free to sing.
+    pub fn unsung(&mut self) -> u32 {
+        std::mem::take(&mut self.unsung)
     }
 
     /// How many singers it has: each can hold a note of his own.
@@ -1959,6 +1966,7 @@ impl Singers {
                 notes.then(off(x.1).total_cmp(&off(y.1)))
             });
             let Some((which, _)) = fewest else {
+                self.unsung += 1;
                 continue;
             };
             self.ids += 1;
