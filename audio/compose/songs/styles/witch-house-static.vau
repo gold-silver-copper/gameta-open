@@ -101,9 +101,9 @@
       ,(a-world)
       (players
         (deck tape-deck (level ,(between 0 2)) (pump 0.5 0.3) (room ,(between -12 -8)))
-        (drums ,(pick 'tr909 'tr808 'tight-kit) (level ,(between 7 9)) (skins ,(between -6 -3) ,(between -8 -5) -6 -7) (mics -11 0.7 5000 0.45) (room ,(between -22 -16)))
-        (clap low-clap (level ,(between 11 13)) (skins 0 ,(between -4 -1) 0 0) (wide 1.6) (room ,(between -4 -1)))
-        (hats dull-hat (level ,(between 10 12)) (skins 0 0 0 ,(between -4 0)) (pan 0.08) (room -16))
+        (drums ,(pick 'tr909 'tr808 'tight-kit 'garage-kit 'studio-kit) (kick-tune -8 -2) (snare-tune -9 -5) (toms-tune -8 -5) (hats-tune -8 -6) (kick-level 3 5) (snare-level -5 -2) (hats-level -7 -4) (ring 0.38 1.00) (hammer 0.40 0.54) (age 0.55 0.95) (attack -0.8 -0.2) (wires 0.16 0.32) (drive 5 9) (mics -18 0.5 2200 0.7) (level ,(between 8 10)) (room ,(between -22 -16)))
+        (clap ,(pick 'tr909 'low-clap 'tr808) (clap-tune -8 -3) (snare-tune -8 -3) (ring 0.42 1.05) (damp 0.35 0.70) (hammer 0.42 0.58) (age 0.60 0.98) (attack -0.8 -0.1) (wires 0.18 0.32) (drive 3 7) (wide 1.6) (level ,(between 10 12)) (room ,(between -4 -1)))
+        (hats dull-hat (hats-tune -5 1) (ring 0.70 1.25) (damp 0.15 0.40) (hammer 0.65 0.92) (age 0.45 0.92) (attack -0.8 0.0) (drive 0 1) (pan ,(pick 0.08 -0.08 0.05 -0.05)) (level ,(between 9 11)) (room ,(between -18 -13)))
         (low808 808-blown (level ,(between 3 5)))
         (growl ,(pick '808-zay '808-spinz '808-screw) (level ,(between 2 4)) (cut 90) (room -24))
         (lead ,singer (level ,(between -1 1)) (pump 0.3 0.25) (cut 180) (room ,(between -10 -6)) (echo ,(between -18 -13)))
