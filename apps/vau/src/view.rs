@@ -258,6 +258,8 @@ pub struct View {
     pub meters_rect: Rect,
 }
 
+thread_local! { pub static TRACE: std::cell::Cell<bool> = const { std::cell::Cell::new(false) }; }
+
 impl View {
     pub fn new(selection: Selection, page: Arc<Page>) -> View {
         View {
@@ -1122,6 +1124,10 @@ impl View {
         });
         self.above = self.pinned_h;
         let mut aim = held.unwrap_or(before).min(most);
+        if TRACE.with(|t| t.get()) && !self.held.is_empty() && held != Some(before) {
+            let kind = match held { None => "LOST", Some(_) => "CARRIED" };
+            println!("TURN {kind} bar {:.2} aim {before} -> {aim} pinned {} rows {} first held {:?}", self.bar, self.pinned_h, self.rows.len(), self.held.first());
+        }
         self.scroll += aim as f64 - before as f64;
 
         let ahead = self.bar + 0.2 / bar_secs;
@@ -1231,6 +1237,9 @@ impl View {
             && (!self.settled || there > here)
             && (jump || worth_it(top) || here < SOMEBODY && there >= SOMEBODY)
         {
+            if TRACE.with(|t| t.get()) {
+                println!("TURN CHOSE bar {:.2} aim {aim} -> {top} score {here} -> {there} liked {liked} focus {focus:?} rested {:.2} urgent {} turns {turns} pinned {} rows {} heard {:b}", self.bar, self.rested, here < SOMEBODY && there >= SOMEBODY, self.pinned_h, self.rows.len(), moments.first().map_or(0, |m| m.0));
+            }
             self.down = top > aim;
             self.rested = 0.0;
             aim = top;

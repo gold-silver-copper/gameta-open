@@ -314,3 +314,47 @@ fn light_glides_with_its_letters() {
     println!("{asked} asked");
     assert!(asked > 0, "no line glides while it sounds");
 }
+
+/// Scratch.
+#[test]
+fn scratch_turns_back() {
+    for n in [58_007, 58_015] {
+        let page = Arc::new(page_of("breakcore", n));
+        println!("TURN SONG {n} bars {} secs {:.1}", page.bars, page.seconds());
+        crate::view::TRACE.with(|t| t.set(true));
+        let s = listen(&page, page.clone(), false, |bar| bar);
+        crate::view::TRACE.with(|t| t.set(false));
+        println!("TURN BACK {n} at {:?} moves {}", s.nervous, s.moves);
+    }
+}
+
+/// Scratch.
+#[test]
+fn scratch_five_of_a_style() {
+    let mut all: Vec<(&'static str, String, u64)> = Vec::new();
+    for genre in GENRES {
+        let mut styles: BTreeMap<String, Vec<u64>> = BTreeMap::new();
+        for n in 58_000..58_200 {
+            if let Some(style) = compose::vau::style(genre, n) {
+                let v = styles.entry(style).or_default();
+                if v.len() < 5 { v.push(n); }
+            }
+        }
+        all.extend(styles.into_iter().flat_map(|(s, v)| v.into_iter().map(move |n| (genre, s.clone(), n))));
+    }
+    let next = AtomicUsize::new(0);
+    std::thread::scope(|scope| {
+        for _ in 0..4 {
+            scope.spawn(|| {
+                while let Some((genre, style, n)) = all.get(next.fetch_add(1, Ordering::Relaxed)) {
+                    let page = Arc::new(page_of(genre, *n));
+                    for unfolded in [false, true] {
+                        let s = listen(&page, page.clone(), unfolded, |bar| bar);
+                        let bad = s.longest.0 > UNSEEN + 1e-6 || !s.nervous.is_empty();
+                        println!("FIVE {} {genre} {style} {n} unfolded {unfolded} unseen {:.2} back {:.1?}", if bad { "BAD" } else { "ok" }, s.longest.0, s.nervous);
+                    }
+                }
+            });
+        }
+    });
+}
