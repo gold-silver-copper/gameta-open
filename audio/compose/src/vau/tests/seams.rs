@@ -1548,8 +1548,6 @@ joined! {
     razor: ("living", "razor"),
     weight: ("living", "weight"),
     tide: ("living", "tide"),
-    hammer: ("living", "hammer"),
-    engine: ("living", "engine"),
     stumble: ("living", "stumble"),
     atlanta: ("trap", "atlanta"),
     war: ("breakcore", "war"),
