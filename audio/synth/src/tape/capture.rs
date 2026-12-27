@@ -114,6 +114,18 @@ impl Recording {
         })
     }
 
+    /// The same, onto the reel of what it takes, given beforehand
+    /// ([`Captured::to_be`]).
+    pub fn onto(song: &Song, capture: Capture, taken: &Captured) -> Result<Self, TapeError> {
+        let mut recording = Recording::new(song, capture)?;
+        let own = &recording.reel;
+        if own.frames() != taken.reel.frames() || own.rate() != taken.reel.rate() {
+            return Err(TapeError::OtherReel);
+        }
+        recording.reel = taken.reel.clone();
+        Ok(recording)
+    }
+
     /// Run at most sixteen engine quanta. True once the full span and tail
     /// have been recorded. An event loop can yield between these calls.
     pub fn advance(&mut self) -> bool {
