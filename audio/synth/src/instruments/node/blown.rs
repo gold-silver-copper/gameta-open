@@ -597,7 +597,7 @@ pub const SOUNDS: super::sounds::Sounds = &[
             Draw::Of(&[
                 (
                     "breathy",
-                    &[("air", 2.1, 2.7), ("bright", -0.1, 0.1), ("lip", -0.4, 0.0)],
+                    &[("air", 2.3, 2.9), ("bright", -0.1, 0.1), ("lip", -0.4, 0.0)],
                 ),
                 (
                     "veiled",
@@ -650,7 +650,7 @@ pub const SOUNDS: super::sounds::Sounds = &[
             Draw::Of(&[
                 (
                     "breathy",
-                    &[("air", 1.3, 1.9), ("bright", -0.1, 0.1), ("lip", -0.4, 0.0)],
+                    &[("air", 1.5, 2.1), ("bright", -0.1, 0.1), ("lip", -0.4, 0.0)],
                 ),
                 (
                     "veiled",
@@ -704,7 +704,7 @@ pub const SOUNDS: super::sounds::Sounds = &[
                 (
                     "breathy",
                     &[
-                        ("air", 1.65, 1.77),
+                        ("air", 1.8, 2.1),
                         ("bright", -0.1, 0.05),
                         ("lip", -0.4, 0.0),
                     ],

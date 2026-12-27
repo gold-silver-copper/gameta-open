@@ -17,6 +17,10 @@ struct Said {
     off: f32,
     step: f32,
     soon: f32,
+    /// How much lies from 3 to 8 kHz, where a breath is heard; and how far (dB)
+    /// 12 to 18 kHz lies under 4 to 7, hertz for hertz: near none is a hiss.
+    breath: f32,
+    falls: f32,
     /// Its colour: the level (dB) of each third of an octave from 40 Hz, over the
     /// whole.
     colour: Vec<f32>,
@@ -62,6 +66,13 @@ fn said<K: Listed + Clone>(row: &K, set: &[(&str, f32)]) -> Said {
         1_024,
         &[(20.0, 3_000.0), (3_000.0, 20_000.0)],
     );
+    let of = [
+        (20.0, 20_000.0),
+        (3_000.0, 8_000.0),
+        (4_000.0, 7_000.0),
+        (12_000.0, 18_000.0),
+    ];
+    let air = band_power(&mono, r, 4_096, 1_024, &of);
     let held = &mono[SECOND + SECOND * 4 / 10..SECOND + SECOND * 85 / 100];
     // (On the strongest of its first harmonics.)
     let hz = dsp::hz(pitches[1]);
@@ -104,6 +115,12 @@ fn said<K: Listed + Clone>(row: &K, set: &[(&str, f32)]) -> Said {
             .map(|w| (w[1] - w[0]).abs())
             .fold(0.0, f32::max)
             / whole,
+        breath: air[1] / air[0],
+        // (Under 50 dB of the whole nobody hears it.)
+        falls: match air[3] < 1e-5 * air[0] {
+            true => 99.0,
+            false => 10.0 * ((air[2] / 3.0) / (air[3] / 6.0)).log10(),
+        },
         soon: speaks.unwrap_or(200) as f32 / 200.0,
         colour,
     }
@@ -112,11 +129,13 @@ fn said<K: Listed + Clone>(row: &K, set: &[(&str, f32)]) -> Said {
 /// (`swing`: how far off a note may be heard, in cents: a soloist's vibrato goes
 /// some seventy either way, and what is held is not all of its turns. `near`: how
 /// many dB louder or softer than the row itself: a vowel as a voice has it, more.)
+/// (`falls`: how far its top falls away, that no breath is a hiss.)
 fn offered<K: Listed + Clone>(
     name: &str,
     row: &K,
     swing: f32,
     near: f32,
+    falls: f32,
     faults: &mut Vec<String>,
 ) {
     let own = said(row, &[]);
@@ -133,8 +152,9 @@ fn offered<K: Listed + Clone>(
             1e3 * s.soon,
             1e3 * own.soon
         );
-        println!("{line}");
+        println!("{line}, its top {:.1} dB down", s.falls);
         let wrong = (s.loud - own.loud).abs() > most
+            || s.falls < falls
             || s.top > 0.06 + 1.5 * own.top
             || (s.off - own.off).abs() > swing
             || s.step > 0.5 + 4.0 * own.step
@@ -162,7 +182,10 @@ fn offered<K: Listed + Clone>(
             let says = |c: char| c.is_ascii_lowercase() || c == ' ';
             assert!(what.chars().all(says), "{name}: no page can say {what}");
             let (far, of) = match *what {
-                "breathy" => (10.0 * (x.top / own.top).log10(), "more of it over 3 kHz"),
+                "breathy" => {
+                    let more = 10.0 * (x.breath / own.breath).log10();
+                    (more, "more of it from 3 to 8 kHz")
+                }
                 "rough" => (x.apart(&own), "from its own"),
                 _ => continue,
             };
@@ -222,7 +245,7 @@ fn offered<K: Listed + Clone>(
 fn what_a_brass_offers_can_be_left_as_it_is_drawn() {
     let mut faults = Vec::new();
     for p in blown::BRASS_PRESETS {
-        offered(p.name, &Brass::new(*p), 5.0, 4.5, &mut faults);
+        offered(p.name, &Brass::new(*p), 5.0, 4.5, 6.0, &mut faults);
     }
     assert!(faults.is_empty(), "{faults:#?}");
 }
@@ -231,7 +254,7 @@ fn what_a_brass_offers_can_be_left_as_it_is_drawn() {
 fn what_a_woodwind_offers_can_be_left_as_it_is_drawn() {
     let mut faults = Vec::new();
     for p in blown::WOOD_PRESETS {
-        offered(p.name, &Woodwind::new(*p), 5.0, 4.5, &mut faults);
+        offered(p.name, &Woodwind::new(*p), 5.0, 4.5, 6.0, &mut faults);
     }
     assert!(faults.is_empty(), "{faults:#?}");
 }
@@ -240,7 +263,7 @@ fn what_a_woodwind_offers_can_be_left_as_it_is_drawn() {
 fn what_a_choir_offers_can_be_left_as_it_is_drawn() {
     let mut faults = Vec::new();
     for p in sung::PRESETS {
-        offered(p.name, &Choirs::new(*p), 40.0, 6.0, &mut faults);
+        offered(p.name, &Choirs::new(*p), 40.0, 6.0, -99.0, &mut faults);
     }
     assert!(faults.is_empty(), "{faults:#?}");
 }
