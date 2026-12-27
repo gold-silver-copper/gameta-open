@@ -657,90 +657,6 @@ impl Slot {
     fn howls_at(hz: f32) -> f32 {
         hz * (HOWLS / hz.max(1.0)).ceil().max(1.0)
     }
-
-    /// Put back as `made` is, silent, allocating nothing.
-    fn restore(&mut self, made: &Slot) {
-        let Slot {
-            ks,
-            nut,
-            take,
-            owner,
-            released,
-            base,
-            hz,
-            target,
-            ring,
-            vel,
-            palm,
-            habit,
-            asked,
-            lies,
-            pick,
-            rock,
-            rocked,
-            feed,
-            howl,
-            last,
-            dead,
-            node,
-            way,
-            force,
-            tremolo,
-            brushed,
-            nth,
-            root,
-            over,
-            again,
-            glide,
-            wait,
-            hold,
-            open,
-            age,
-            t,
-            vib,
-            own,
-            aging,
-            push,
-            pushed,
-            level,
-        } = made;
-        self.ks.restore(ks);
-        self.nut = *nut;
-        self.take = *take;
-        self.owner = *owner;
-        self.released = *released;
-        self.base = *base;
-        self.hz = *hz;
-        self.target = *target;
-        self.ring = *ring;
-        self.vel = *vel;
-        self.palm = *palm;
-        (self.habit, self.asked, self.lies) = (*habit, *asked, *lies);
-        (self.pick, self.rock, self.rocked) = (*pick, *rock, *rocked);
-        (self.feed, self.howl, self.last) = (*feed, *howl, *last);
-        self.dead = *dead;
-        self.node = *node;
-        self.way = *way;
-        self.force = *force;
-        self.tremolo = *tremolo;
-        self.brushed = *brushed;
-        self.nth = *nth;
-        self.root = *root;
-        self.over = *over;
-        self.again = *again;
-        self.glide = *glide;
-        self.wait = *wait;
-        self.hold = *hold;
-        self.open = *open;
-        self.age = *age;
-        self.t = *t;
-        self.vib = *vib;
-        self.own = *own;
-        self.aging = *aging;
-        self.push = *push;
-        self.pushed = *pushed;
-        self.level = *level;
-    }
 }
 
 /// Samples between retunings for slides and vibrato.
@@ -1167,54 +1083,6 @@ impl Guitar {
     /// running it is the same as running it.
     pub fn quiet(&self) -> bool {
         self.settled
-    }
-
-    /// Lets every string go and clears every bit of state in place: a
-    /// fresh guitar (its tuning and its player's hand as they were made).
-    /// Put back as `made` is (a copy of this guitar as it was made, kept
-    /// for this): every string silent and as made, every filter at rest,
-    /// the clock and the timing noise from the start. Allocates nothing.
-    pub fn restore(&mut self, made: &Guitar) {
-        let Guitar {
-            rate,
-            patch,
-            made: first,
-            lowest,
-            slots,
-            keys,
-            tone,
-            coil,
-            magnetic,
-            seed,
-            clock,
-            chord,
-            struck,
-            next_stroke,
-            last_up,
-            held_pick,
-            push,
-            pushed,
-            tuning,
-            ways,
-            jitter,
-            stolen,
-            settled,
-        } = made;
-        for (s, m) in self.slots.iter_mut().zip(slots) {
-            s.restore(m);
-        }
-        self.seed = *seed;
-        self.keys = *keys;
-        (self.rate, self.patch, self.made, self.lowest) = (*rate, *patch, *first, *lowest);
-        (self.tone, self.coil, self.magnetic) = (*tone, *coil, *magnetic);
-        (self.clock, self.chord) = (*clock, *chord);
-        for (s, m) in self.struck.iter_mut().zip(struck) {
-            *s = *m;
-        }
-        (self.next_stroke, self.last_up) = (*next_stroke, *last_up);
-        (self.held_pick, self.push, self.pushed) = (*held_pick, *push, *pushed);
-        (self.tuning, self.ways, self.jitter) = (*tuning, *ways, *jitter);
-        (self.stolen, self.settled) = (*stolen, *settled);
     }
 
     pub fn patch(&self) -> &Patch {
@@ -2099,3 +1967,14 @@ impl Guitar {
         (a, b)
     }
 }
+
+crate::restore_copy!(Patch, Pick, Way, Glide, Ways);
+crate::restore_fields!(Slot {
+    ks, take, nut, owner, released, base, hz, target, ring, vel, palm, habit, asked, lies, pick,
+    rock, rocked, feed, howl, last, dead, node, way, force, tremolo, brushed, nth, root, over,
+    again, glide, wait, hold, open, age, t, vib, own, aging, push, pushed, level,
+});
+crate::restore_fields!(Guitar {
+    rate, patch, made, lowest, slots, keys, tone, coil, magnetic, seed, clock, chord, struck,
+    next_stroke, last_up, tuning, ways, held_pick, push, pushed, jitter, stolen, settled,
+});

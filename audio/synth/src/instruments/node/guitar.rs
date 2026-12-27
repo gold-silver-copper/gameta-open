@@ -41,7 +41,7 @@
 //! guitars, run a clean and a dirty path in parallel, or replace the amp.
 
 use crate::instruments::{Family, Kind};
-use dsp::{GuitarPatch, Touch, Voicing};
+use dsp::{GuitarPatch, Restore, Touch, Voicing};
 use crate::fx::{Rig, StereoRig};
 use crate::song::{
     Activity, Class, Curve, Db, Node, NodeRef, Occurrence, Pair, Plain, Prepare, Ratio, Run, Seconds,
