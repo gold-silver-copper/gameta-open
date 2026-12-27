@@ -65,6 +65,8 @@ jobs:
               "audio-vau-6",
               "audio-vau-7",
               "audio-vau-8",
+              "audio-vau-9",
+              "audio-vau-10",
               "physics-shapes-world",
               "gunfight-sim",
               "gunfight-app",
@@ -275,10 +277,10 @@ jobs:
               cargo nextest run --profile ci -p compose -E 'not test(/^vau::/)' \
                 --partition "count:${part#audio-pattern-}/2"
               ;;
-            audio-vau-[1-8])
+            audio-vau-*)
               part="${{ matrix.shard }}"
               cargo nextest run --profile ci -p compose -E 'test(/^vau::/)' \
-                --partition "count:${part#audio-vau-}/8"
+                --partition "count:${part#audio-vau-}/10"
               ;;
             physics-shapes-world)
               cargo nextest run --profile ci \
