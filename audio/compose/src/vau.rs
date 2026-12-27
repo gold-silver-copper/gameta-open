@@ -28,6 +28,7 @@ mod prims;
 pub mod read;
 pub mod recoil;
 mod sounds;
+mod strip;
 pub mod tape;
 pub mod tether;
 mod tunes;

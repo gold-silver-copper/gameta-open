@@ -1765,7 +1765,7 @@ fn fold(
     Ok(all)
 }
 
-fn number_of(n: &Node, v: Value) -> R<Q> {
+pub(super) fn number_of(n: &Node, v: Value) -> R<Q> {
     match v {
         Value::Num(q) => Ok(q),
         other => n.fault(format!("{n} should be a number and is {}", other.kind())),

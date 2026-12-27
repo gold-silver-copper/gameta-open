@@ -7,11 +7,14 @@ use super::super::read::{page, read};
 use super::super::sounds::{Song, dressed};
 use super::super::turned::knobs;
 use super::super::{piece_of, song};
+use crate::pattern::form::Line;
 use crate::pattern::lower::RATE;
 use crate::pattern::measure::render;
+use crate::pattern::score::{Part, Strip};
 use crate::pattern::time::Q;
 use crate::pattern::tower::genre::Sound;
 use std::collections::BTreeSet;
+use synth::fx::desk::Bus;
 use synth::instruments::Kind;
 use synth::instruments::node::sounds::{Draw, all};
 
@@ -171,10 +174,7 @@ fn a_sound_is_a_phrase_and_is_rewritten_like_one() {
         (then("(nudge nonsense 1)"), "has no `nonsense`"),
         (then("(back-to other)"), "stays on its instrument"),
         (with(bar).replace("(fold 0.1)", "(fold 3)"), "goes from"),
-        (
-            with(bar).replace("(fold 0.1)", "(level 3)"),
-            "has no (level 3)",
-        ),
+        (with(bar).replace("(fold 0.1)", "(pan 3)"), "has no (pan 3)"),
         (
             with(bar).replace("yoi", "grand"),
             "an instrument and a phrase",
@@ -535,4 +535,110 @@ fn a_sound_can_become_a_kind_of_its_instrument() {
         said.contains("there are") && said.contains("torn"),
         "{said}"
     );
+}
+
+/// The strip of the first part of a page in which a growl is set so, and its sound.
+fn stripped(player: &str, sound: &str, lines: &str) -> Result<Strip, String> {
+    let page = format!(
+        "(phrase yoi (smooth-growl {sound}))
+         (song t (bpm 120) (key d minor) (players (growl yoi {player}) (drums tr808) (lead cello)) {lines})"
+    );
+    let p = piece_of("test", 0, page)?;
+    let named = |(n, _): &&(&'static str, Part)| n.starts_with("growl");
+    let mut part = p.score.parts().iter().find(named).unwrap().1.clone();
+    Ok(super::super::strip::of(&mut part).unwrap().clone())
+}
+
+/// What moves on a strip is where it is said, is on top of what else moves there,
+/// and jumps from the stroke on and not before it.
+#[test]
+fn a_strip_moves_as_it_is_written() {
+    let scene = "(section 2 full (growl (tune (d2 8))) (drums (grid (kick \"X-------X-------\"))) (lead (tune (1 2) (- 2) (1 4))))";
+    let at = |line: &Line, beats: f64| {
+        let t = beats / 4.0;
+        let pts = line.points();
+        let k = pts
+            .partition_point(|p| p.0.to_f64() <= t)
+            .min(pts.len() - 1)
+            .max(1);
+        let ((a, x), (b, y)) = (pts[k - 1], pts[k]);
+        let along = ((t - a.to_f64()) / (b.to_f64() - a.to_f64())).clamp(0.0, 1.0) as f32;
+        x + (y - x) * along
+    };
+    let near = |line: &Line, want: &[(f64, f32)], within: f32| {
+        for (beats, to) in want {
+            let got = at(line, *beats);
+            assert!(
+                (got - to).abs() <= within,
+                "at beat {beats}: {got}, not {to}"
+            );
+        }
+    };
+    // Back while the tune sings; and a kick's is not before the kick.
+    let gain = |player: &str, sound: &str, lines: &str| {
+        *stripped(player, sound, lines).unwrap().gain.unwrap()
+    };
+    near(
+        &gain("(level (while lead -6 0))", "", scene),
+        &[(1.0, -6.0), (3.0, 0.0), (5.0, -6.0)],
+        0.01,
+    );
+    let ducked = gain("(level (hit-by kick 0 -9))", "", scene);
+    near(
+        &ducked,
+        &[(1.99, 0.0), (2.02, -8.6), (2.25, -4.5), (3.0, 0.0)],
+        0.3,
+    );
+    // The sound's is on top of the player's, and is rewritten.
+    let two = format!("{scene} (rewrite yoi (set level -4)) {scene}");
+    near(
+        &gain("(level (while lead -6 0))", "(level 2)", &two),
+        &[(1.0, -4.0), (3.0, 2.0), (9.0, -10.0), (11.0, -4.0)],
+        0.01,
+    );
+    // Into the room, and what is cut goes by octaves.
+    let s = stripped(
+        "(room (ramp 2 -30 -10)) (cut (ramp 2 50 800))",
+        "(top 3000)",
+        scene,
+    )
+    .unwrap();
+    let room = &s.rides.iter().find(|r| r.0 == Bus::Room).unwrap().1;
+    near(room, &[(0.0, -30.0), (4.0, -20.0), (8.0, -10.0)], 0.1);
+    near(&s.highpass, &[(0.0, 50.0), (4.0, 200.0), (8.0, 800.0)], 8.0);
+    near(&s.lowpass, &[(4.0, 3_000.0)], 1.0);
+    // Still ones are where they always were.
+    let still = stripped("(level 3) (room -12) (cut 90)", "", scene).unwrap();
+    assert!(still.gain.is_none() && still.track.room == Some(-12.0));
+    for (player, sound, why) in [
+        ("(level (ramp 1 0 40))", "", "goes from -60 to 24, not 40"),
+        ("(pan (ripple 1 -1 1))", "", "should be a number"),
+        ("(place (ripple 1 0 1) 1 1)", "", "should be a number"),
+        ("", "(top 9)", "goes from 200 to 18000"),
+    ] {
+        let said = stripped(player, sound, scene).map(|_| ()).unwrap_err();
+        assert!(said.contains(why), "{player}{sound}: {said}");
+    }
+}
+
+/// A scene whose players all step back is as much quieter to who balances the
+/// scenes: it is not made up for as if nobody had said it.
+#[test]
+fn a_level_that_moves_is_heard_in_the_scenes() {
+    let loud = |level: &str| {
+        let page = format!(
+            "(song t (bpm 120) (key d minor) (players (growl smooth-growl {level}))
+             (section 4 full (growl (tune (d2 16)))) (section 4 full (growl (tune (d2 16)))))"
+        );
+        let audio = render(&piece_of("test", 0, page).unwrap().score, 0.0).unwrap();
+        let half = audio.len() / 4 * 2;
+        let power =
+            |a: &[f32]| a.iter().map(|x| f64::from(*x).powi(2)).sum::<f64>() / a.len() as f64;
+        10.0 * (power(&audio[half..]) / power(&audio[..half])).log10()
+    };
+    let (even, down) = (loud(""), loud("(level (+ 0 (ramp 4 0 -8)))"));
+    println!(
+        "the second scene against the first: {even:.1} dB, and {down:.1} once it has gone down"
+    );
+    assert!(down < even - 2.0, "{even:.1} {down:.1}");
 }
