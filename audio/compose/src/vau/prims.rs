@@ -2607,8 +2607,7 @@ fn sounding(m: &Music, t: Q) -> Vec<&Event> {
 fn rung_into(out: &mut Music, e: &Event, at: Q) -> Result<bool, crate::pattern::time::Refused> {
     let mut rings = false;
     for was in &mut out.events {
-        let note = matches!(was.what, What::Note { .. });
-        if note && was.at < at && was.part == e.part && was.at.plus(was.len)? >= at {
+        if was.at < at && was.part == e.part && was.at.plus(was.len)? >= at {
             was.len = at.minus(was.at)?;
             rings = true;
         }
@@ -2640,8 +2639,11 @@ fn pulse(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
             let (from, to) = (Q::sixteenths(i), Q::sixteenths(i + 1));
             let shut = (i + 1..n).find(|k| step(*k) == Some('.')).unwrap_or(n);
             for e in (m.events.iter()).filter(|e| e.at >= from && e.at < to) {
-                out.events
-                    .extend(e.within(e.at, Q::sixteenths(shut)).blame(call)?);
+                let left = (Q::sixteenths(shut).minus(e.at)).blame(call)?;
+                out.events.push(Event {
+                    len: e.len.min(left),
+                    ..e.clone()
+                });
             }
             continue;
         }
