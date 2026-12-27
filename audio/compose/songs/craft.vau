@@ -39,3 +39,10 @@
 ; The ways a tune can be said, and the ways of the low end.
 (op a-world () here
   '(world (varied ,(pick 0.5 0.65 0.8 0.95)) (loose ,(pick 0.2 0.35 0.5 0.7)) (moving ,(pick 0.2 0.4 0.6))))
+; ---- How hot a scene is ----
+; No two songs' scenes of a kind quite as hot; and never a quarter, which
+; would be written 3/4, not as a decimal.
+(op warmth (hot) here
+  (let warm (+ hot (/ (pick -6 -4 -3 -2 -1 1 2 3 4 6) 100)))
+  (let warmer (if (< 1 warm) 1 (if (< warm 0.11) 0.11 warm)))
+  (if (< warmer 1) (if (= (* 4 warmer) (floor (* 4 warmer))) (+ warmer 1/100) warmer) warmer))

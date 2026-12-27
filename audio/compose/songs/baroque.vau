@@ -3,7 +3,6 @@
 ; all of it is made of by rewriting, lines that are independent of each other,
 ; other keys, and an end at home that slows.
 (use "craft")
-(use "stage")
 (use "baroque-styles")
 (use (join 'baroque style))
 (op a-name () here

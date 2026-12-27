@@ -7,7 +7,6 @@
 ; tune, and the tune home again at the end. One takes a long tune far out and
 ; back, one forgets a lament note by note, one hacks at two bars of riff.
 (use "craft")
-(use "stage")
 (use "black-metal-styles")
 (use (join 'black-metal style))
 (op a-name () here

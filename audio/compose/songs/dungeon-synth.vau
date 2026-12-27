@@ -4,7 +4,6 @@
 ; answers whom, the order of its scenes and what is done to its tune as they
 ; go by, `whole-song`. What every kind keeps: a tune that can be sung, in a hall.
 (use "craft")
-(use "stage")
 (use "forms")
 (use "dungeon-synth-styles")
 (use (join 'dungeon-synth style))

@@ -209,7 +209,6 @@ pub fn shelf(name: &str) -> Option<String> {
         "dubstep" => include_str!("../../songs/dubstep.vau"),
         "baroque" => include_str!("../../songs/baroque.vau"),
         "witch-house" => include_str!("../../songs/witch-house.vau"),
-        "stage" => include_str!("../../songs/stage.vau"),
         "worlds" => {
             let names: Vec<_> = WORLDS.iter().map(|(name, _)| *name).collect();
             return Some(format!("(let dialect (pick '{}))", names.join(" '")));
