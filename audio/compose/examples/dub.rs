@@ -13,11 +13,16 @@ fn main() {
         a[2].parse().unwrap(),
     );
     for style in &a[3..] {
+        let genre = if style == "neurofunk" {
+            "breakcore"
+        } else {
+            "dubstep"
+        };
         let mut forms = BTreeSet::new();
         let mut secs_all = Vec::new();
         let mut took: Vec<f64> = Vec::new();
         for n in first..first + count {
-            let page = match vau::page_as("dubstep", style, n) {
+            let page = match vau::page_as(genre, style, n) {
                 Ok(p) => p,
                 Err(e) => {
                     println!("REFUSED {style} {n} {e}");
@@ -26,7 +31,7 @@ fn main() {
             };
             // (As the station writes it: the page once, and played.)
             let began = std::time::Instant::now();
-            let p = match vau::styled("dubstep", style, n) {
+            let p = match vau::styled(genre, style, n) {
                 Ok(p) => p,
                 Err(e) => {
                     println!("REFUSED {style} {n} {e}");
