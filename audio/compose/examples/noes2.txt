@@ -1,0 +1,479 @@
+=== 1.1 growl: fold, throat, drive set
+(growl yoi)
+--
+(section 4 full 0.9 (drums (loop beat)) (lead (loop (free theme))) (growl riff))
+--
+(phrase yoi (smooth-growl (fold 0.4) (throat 0.3) (drive 3)))
+=== 1.1 growl: throat opens where the tune rests
+(growl yoi)
+--
+(section 4 full 0.9 (drums (loop beat)) (lead (loop (free theme))) (growl riff))
+--
+(phrase yoi (smooth-growl (throat (while lead 0.2 1))))
+=== 1.2 mouth: a line
+(growl yoi)
+--
+(section 4 full 0.9 (drums (loop beat)) (lead (loop (free theme))) (growl riff))
+--
+(phrase yoi (smooth-growl (mouth (ramp 4 0 1))))
+=== 1.2 mouth: a ripple
+(growl yoi)
+--
+(section 4 full 0.9 (drums (loop beat)) (lead (loop (free theme))) (growl riff))
+--
+(phrase yoi (smooth-growl (mouth (ripple 1/8 0 1))))
+=== 1.2 mouth: opened by the kick
+(growl yoi)
+--
+(section 4 full 0.9 (drums (loop beat)) (lead (loop (free theme))) (growl riff))
+--
+(phrase yoi (smooth-growl (mouth (hit-by kick 0 1))))
+=== 1.2 mouth: open where the tune rests
+(growl yoi)
+--
+(section 4 full 0.9 (drums (loop beat)) (lead (loop (free theme))) (growl riff))
+--
+(phrase yoi (smooth-growl (mouth (while lead 0 1))))
+=== 1.3 level moves
+(guitars torn)
+--
+(section 4 full 0.9 (drums (loop beat)) (lead (loop (free theme))) (guitars riff))
+--
+(phrase torn (thall (level (ramp 4 0 -6))))
+=== 1.3 room moves
+(guitars torn)
+--
+(section 4 full 0.9 (drums (loop beat)) (lead (loop (free theme))) (guitars riff))
+--
+(phrase torn (thall (room (ramp 4 -20 -4))))
+=== 1.3 pan moves
+(guitars torn)
+--
+(section 4 full 0.9 (drums (loop beat)) (lead (loop (free theme))) (guitars riff))
+--
+(phrase torn (thall (pan (ramp 4 -0.5 0.5))))
+=== 1.4 filter: top moves
+(guitars torn)
+--
+(section 4 full 0.9 (drums (loop beat)) (lead (loop (free theme))) (guitars riff))
+--
+(phrase torn (thall (top (ramp 4 400 8000))))
+=== 2 a wave on the palm
+(guitars torn)
+--
+(section 4 full 0.9 (drums (loop beat)) (lead (loop (free theme))) (guitars riff))
+--
+(phrase torn (thall (palm (ripple 1/2 0 1))))
+=== 3.1 follows the drums' loudness
+(guitars torn)
+--
+(section 4 full 0.9 (drums (loop beat)) (lead (loop (free theme))) (guitars riff))
+--
+(phrase torn (thall (palm (loudness drums 0.9 0.1))))
+=== 3.2 steps back while the tune sings
+(guitars torn)
+--
+(section 4 full 0.9 (drums (loop beat)) (lead (loop (free theme))) (guitars riff))
+--
+(phrase torn (thall (level (while lead -3 0))))
+=== 3.4 opens where the tune rests
+(guitars torn)
+--
+(section 4 full 0.9 (drums (loop beat)) (lead (loop (free theme))) (guitars riff))
+--
+(phrase torn (thall (palm (while lead 0.95 0))))
+=== 3.4 while either of two sings
+(guitars torn)
+--
+(section 4 full 0.9 (drums (loop beat)) (lead (loop (free theme))) (guitars riff))
+--
+(phrase torn (thall (palm (while (lead upper) 0.95 0))))
+=== 3.4 while no drum plays
+(guitars torn)
+--
+(section 4 full 0.9 (drums (loop beat)) (lead (loop (free theme))) (guitars riff))
+--
+(phrase torn (thall (palm (while kick 0.9 0))))
+=== 3.5 the kick on a knob
+(guitars torn)
+--
+(section 4 full 0.9 (drums (loop beat)) (lead (loop (free theme))) (guitars riff))
+--
+(phrase torn (thall (palm (hit-by kick 0.9 0))))
+=== 3.5 hit by the snare of another
+(guitars torn)
+--
+(section 4 full 0.9 (drums (loop beat)) (lead (loop (free theme))) (guitars riff))
+--
+(phrase torn (thall (palm (hit-by snare 0.9 0))))
+=== 3.5 hit by the tune's notes
+(guitars torn)
+--
+(section 4 full 0.9 (drums (loop beat)) (lead (loop (free theme))) (guitars riff))
+--
+(phrase torn (thall (palm (hit-by lead 0.9 0))))
+=== 3.5 hit, and swelling BEFORE the stroke
+(guitars torn)
+--
+(section 4 full 0.9 (drums (loop beat)) (lead (loop (free theme))) (guitars riff))
+--
+(phrase torn (thall (palm (hit-by kick 0.9 0 -1/2))))
+=== 4.1 over all there is
+(guitars torn)
+--
+(section 4 full 0.9 (drums (loop beat)) (lead (loop (free theme))) (guitars riff))
+--
+(phrase torn (thall (palm (ramp whole 1 0))))
+=== 4.2 by the bar it is
+(guitars torn)
+--
+(section 4 full 0.9 (drums (loop beat)) (lead (loop (free theme))) (guitars riff))
+--
+(phrase torn (thall (drive (* 3 (the now here)))))
+=== 4.2 by the heat
+(guitars torn)
+--
+(section 4 full 0.9 (drums (loop beat)) (lead (loop (free theme))) (guitars riff))
+--
+(phrase torn (thall (drive (* 6 (the heat here)))))
+=== 4.4 a shape as digits
+(guitars torn)
+--
+(section 4 full 0.9 (drums (loop beat)) (lead (loop (free theme))) (guitars riff))
+--
+(phrase torn (thall (palm (shape "0369"))))
+=== 4.4 a shape in half beats
+(guitars torn)
+--
+(section 4 full 0.9 (drums (loop beat)) (lead (loop (free theme))) (guitars riff))
+--
+(phrase torn (thall (palm (shape 1/2 0.9 0 0.9 0))))
+=== 4.4 a shape of a bar's length each
+(guitars torn)
+--
+(section 4 full 0.9 (drums (loop beat)) (lead (loop (free theme))) (guitars riff))
+--
+(phrase torn (thall (palm (stretched 4 (shape 0.9 0)))))
+=== 5.3 palm under zero
+(guitars torn)
+--
+(section 4 full 0.9 (drums (loop beat)) (lead (loop (free theme))) (guitars riff))
+--
+(phrase torn (thall (palm (+ 0.2 (ramp 4 0 -0.5)))))
+=== 7 each note its own
+(guitars torn)
+--
+(section 4 full 0.9 (drums (loop beat)) (lead (loop (free theme))) (guitars riff))
+--
+(phrase torn (thall (palm (each-note (pick 0 1)))))
+=== 8 each note, by its own pitch
+(guitars torn)
+--
+(section 4 full 0.9 (drums (loop beat)) (lead (loop (free theme))) (guitars riff))
+--
+(phrase torn (thall (palm (each-note (the degree here)))))
+=== 8 less of a way: taken from
+(guitars torn)
+--
+(section 4 full 0.9 (drums (loop beat)) (lead (loop (free theme))) (guitars riff))
+--
+(phrase torn (thall (drive (- (ripple 1 0 6) 3))))
+=== 8 the lesser of two ways
+(guitars torn)
+--
+(section 4 full 0.9 (drums (loop beat)) (lead (loop (free theme))) (guitars riff))
+--
+(phrase torn (thall (palm (min (while lead 0.95 0) (hit-by kick 0.9 0)))))
+=== 8 a way through a curve
+(guitars torn)
+--
+(section 4 full 0.9 (drums (loop beat)) (lead (loop (free theme))) (guitars riff))
+--
+(phrase torn (thall (palm (squared (ripple 1 0 1)))))
+=== 8 a ramp round and round
+(guitars torn)
+--
+(section 4 full 0.9 (drums (loop beat)) (lead (loop (free theme))) (guitars riff))
+--
+(phrase torn (thall (palm (over 4 (ramp 4 0 1)))))
+=== 8 three points in one line
+(guitars torn)
+--
+(section 4 full 0.9 (drums (loop beat)) (lead (loop (free theme))) (guitars riff))
+--
+(phrase torn (thall (drive (ramp 2 0 6 2 6 -3))))
+=== 2.1 a sound that a rule tears
+(guitars torn)
+--
+(section 4 full 0.9 (drums (loop beat)) (lead (loop (free theme))) (guitars riff) (every 2 (rewrite torn further)))
+--
+(phrase torn (thall (palm (while lead 0.95 0)) (drive -4)))
+(op further (m) here (set palm (* 3/5 (knob 'palm m)) (nudge drive 2 m)))
+=== 2.1 half-way between two sounds
+(guitars torn)
+--
+(section 4 full 0.9 (drums (loop beat)) (lead (loop (free theme))) (guitars riff)) (rewrite torn (half-way soft)) (section 4 full 0.9 (drums (loop beat)) (lead (loop (free theme))) (guitars riff))
+--
+(phrase torn (thall (drive 6)))
+(phrase soft (thall (drive -6)))
+=== 2.1 slowly from one sound into another
+(guitars torn)
+--
+(section 4 full 0.9 (drums (loop beat)) (lead (loop (free theme))) (guitars riff)) (rewrite torn (towards soft 4)) (section 4 full 0.9 (drums (loop beat)) (lead (loop (free theme))) (guitars riff))
+--
+(phrase torn (thall (drive 6)))
+(phrase soft (thall (drive -6)))
+=== 2.1 a sound within a sound
+(guitars torn)
+--
+(section 4 full 0.9 (drums (loop beat)) (lead (loop (free theme))) (guitars riff))
+--
+(phrase torn (thall (drive 6)))
+(phrase more (torn (palm 0)))
+=== 2.1 a sound made of another
+(guitars more)
+--
+(section 4 full 0.9 (drums (loop beat)) (lead (loop (free theme))) (guitars riff))
+--
+(phrase torn (thall (drive 6)))
+(phrase more (torn (palm 0)))
+=== 2.1 two players on one sound
+(guitars torn) (other torn)
+--
+(section 4 full 0.9 (lead (loop (free theme))) (guitars riff) (other riff))
+--
+(phrase torn (thall (drive 6)))
+=== 2.2 a word that is a sound
+(guitars (torn-by 6))
+--
+(section 4 full 0.9 (drums (loop beat)) (lead (loop (free theme))) (guitars riff))
+--
+(op torn-by (x) here '(thall (drive ,x)))
+=== 2.3 a way with a name, on two knobs
+(guitars torn)
+--
+(section 4 full 0.9 (drums (loop beat)) (lead (loop (free theme))) (guitars riff))
+--
+(phrase breathing (while lead 0.95 0))
+(phrase torn (thall (palm breathing) (feedback (+ 0.5 (* -1/2 breathing)))))
+=== 2.3 a way with a name, on one knob
+(guitars torn)
+--
+(section 4 full 0.9 (drums (loop beat)) (lead (loop (free theme))) (guitars riff))
+--
+(phrase breathing (while lead 0.95 0))
+(phrase torn (thall (palm breathing)))
+=== 4.3 a way that a word makes
+(guitars torn)
+--
+(section 4 full 0.9 (drums (loop beat)) (lead (loop (free theme))) (guitars riff))
+--
+(op breathes (a b) here '(while lead ,a ,b))
+(phrase torn (thall (palm (breathes 0.95 0))))
+=== 2.4 another instrument in the chair
+(guitars torn)
+--
+(section 4 full 0.9 (drums (loop beat)) (lead (loop (free theme))) (guitars riff)) (rewrite torn (back-to other)) (section 4 full 0.9 (drums (loop beat)) (lead (loop (free theme))) (guitars riff))
+--
+(phrase torn (thall (drive 6)))
+(phrase other (sludge (drive 2)))
+=== 2.4 two sounds take turns by a rule
+(guitars torn)
+--
+(section 4 full 0.9 (guitars riff) (every 1 (rewrite torn (by-turns torn soft))))
+--
+(phrase torn (thall (drive 6)))
+(phrase soft (thall (drive -6)))
+=== 2.5 an instrument described
+(guitars mine)
+--
+(section 4 full 0.9 (drums (loop beat)) (lead (loop (free theme))) (guitars riff))
+--
+(phrase mine (strings 7 (pickup neck) (amp fuzz)))
+=== 3.3 pumped, as deep as a way says
+(guitars thall (level (hit-by kick 0 -6)))
+--
+(section 4 full 0.9 (drums (loop beat)) (lead (loop (free theme))) (guitars riff))
+=== 3.7 how deep the pump, itself moving
+(guitars thall (level (* (ramp 4 0 1) (hit-by kick 0 -6))))
+--
+(section 4 full 0.9 (drums (loop beat)) (lead (loop (free theme))) (guitars riff))
+=== 3.8 two who listen to each other
+(guitars a) (other b)
+--
+(section 4 full 0.9 (guitars riff) (other riff))
+--
+(phrase a (thall (level (while other -3 0))))
+(phrase b (thall (level (while guitars -3 0))))
+=== 1.5 tempo in a scene
+(guitars thall)
+--
+(section 4 full 0.9 (bpm 70) (guitars riff))
+=== 1.5 tempo moves
+(guitars thall)
+--
+(section 4 full 0.9 (bpm (ramp 4 140 70)) (guitars riff))
+=== 1.5 master in a scene
+(guitars thall)
+--
+(section 4 full 0.9 (press 6 0.8) (guitars riff))
+=== 1.5 swing in a scene
+(guitars thall)
+--
+(section 4 full 0.9 (swing 60) (guitars riff))
+=== 1.6 one drum of the kit: a knob
+(other mine)
+--
+(section 4 full 0.9 (other (loop beat)))
+--
+(phrase mine (metal-kit (snare-tune (ramp 4 0 -5))))
+=== 1.6 one drum of the kit: its room
+(other mine)
+--
+(section 4 full 0.9 (other (loop beat)))
+--
+(phrase mine (metal-kit (snare-room (ramp 4 -20 0))))
+=== 5.1 a gesture round a player
+(guitars thall)
+--
+(section 4 full 0.9 (shaped wibble (shape 2 6) (guitars riff)))
+=== 5.1 one setting for two players
+(guitars thall) (other sludge)
+--
+(section 4 full 0.9 (guitars riff) (other riff) (rewrite (guitars other) (nudge drive 6)))
+=== 5.2 a rule past the end
+(guitars torn)
+--
+(section 4 full 0.9 (drums (loop beat)) (lead (loop (free theme))) (guitars riff)) (rewrite torn (nudge drive 40)) (section 4 full 0.9 (drums (loop beat)) (lead (loop (free theme))) (guitars riff))
+--
+(phrase torn (thall (drive 0)))
+=== 5.4 an edit that changes nothing
+(guitars torn)
+--
+(section 4 full 0.9 (drums (loop beat)) (lead (loop (free theme))) (guitars riff)) (rewrite torn (nudge drive 0)) (section 4 full 0.9 (drums (loop beat)) (lead (loop (free theme))) (guitars riff))
+--
+(phrase torn (thall (drive 0)))
+=== 5.4 a tune's edit that changes nothing
+(guitars thall)
+--
+(section 4 full 0.9 (drums (loop beat)) (lead (loop (free theme))) (guitars riff)) (rewrite theme (in-bar 1 crowned)) (section 4 full 0.9 (drums (loop beat)) (lead (loop (free theme))) (guitars riff))
+=== 3 struck as gate by name
+(guitars thall)
+--
+(section 4 full 0.9 (drums (loop beat)) (guitars (with kick (roots (low (low (loop way)))))))
+=== 9 a line without loop
+(guitars thall)
+--
+(section 4 full 0.9 (drums beat) (guitars riff))
+=== 9 a scene's players all looped by one word
+(guitars thall)
+--
+(section 4 full 0.9 (loop (drums beat) (guitars riff)))
+=== 4.2 the heat, through a word of one's own
+(guitars torn)
+--
+(section 4 full 0.9 (drums (loop beat)) (lead (loop (free theme))) (guitars riff))
+--
+(op as-hot () here (* 6 (the heat here)))
+(phrase torn (thall (drive (as-hot))))
+=== 4.2 the bar it is, through a word of one's own
+(guitars torn)
+--
+(section 4 full 0.9 (drums (loop beat)) (lead (loop (free theme))) (guitars riff))
+--
+(op by-bar () here (* 2 (the now here)))
+(phrase torn (thall (drive (by-bar))))
+=== 8 less of a way, by adding
+(guitars torn)
+--
+(section 4 full 0.9 (drums (loop beat)) (lead (loop (free theme))) (guitars riff))
+--
+(phrase torn (thall (drive (+ -3 (ripple 1 0 6)))))
+=== 2.1 knob without the quote
+(guitars torn)
+--
+(section 4 full 0.9 (drums (loop beat)) (lead (loop (free theme))) (guitars riff)) (rewrite torn further) (section 4 full 0.9 (drums (loop beat)) (lead (loop (free theme))) (guitars riff))
+--
+(op further (m) here (set palm (* 3/5 (knob palm m)) m))
+(phrase torn (thall (palm 0.9)))
+=== 2.1 set by a sum of itself, on the page
+(guitars torn)
+--
+(section 4 full 0.9 (drums (loop beat)) (lead (loop (free theme))) (guitars riff)) (rewrite torn (set palm (* 3/5 it))) (section 4 full 0.9 (drums (loop beat)) (lead (loop (free theme))) (guitars riff))
+--
+(phrase torn (thall (palm 0.9)))
+=== 2.4 two sounds by turns
+(guitars torn)
+--
+(section 4 full 0.9 (guitars riff) (every 1 (rewrite torn (set drive (nth '(x 6 -6) (+ 1 (mod (the now here) 2)))))))
+--
+(phrase torn (thall (drive 6)))
+=== 5.1 a gesture round two players
+(guitars thall) (other sludge)
+--
+(section 4 full 0.9 (shaped drive (shape 6) (guitars riff) (other riff)))
+=== 3.4 where the tune rests, as a GATE
+(guitars thall)
+--
+(section 4 full 0.9 (lead (loop (free theme))) (guitars (pulse (rests (their lead)) riff)))
+=== 1.6 one drum alone, set
+(other mine)
+--
+(section 4 full 0.9 (other (loop beat)))
+--
+(phrase mine (metal-kit (snare-tune -3)))
+=== 4.1 a ramp over two scenes
+(guitars torn)
+--
+(section 4 full 0.9 (drums (loop beat)) (lead (loop (free theme))) (guitars riff)) (section 4 full 0.9 (drums (loop beat)) (lead (loop (free theme))) (guitars riff))
+--
+(phrase torn (thall (drive (ramp whole -4 6))))
+=== Q set to a way
+(guitars torn)
+--
+(section 4 full 0.9 (drums (loop beat)) (lead (loop (free theme))) (guitars riff)) (rewrite torn (set palm (while lead 0.5 0))) (section 4 full 0.9 (drums (loop beat)) (lead (loop (free theme))) (guitars riff))
+--
+(phrase torn (thall (palm (while lead 0.9 0)) (drive -4)))
+=== Q set to a way, quoted
+(guitars torn)
+--
+(section 4 full 0.9 (drums (loop beat)) (lead (loop (free theme))) (guitars riff)) (rewrite torn (set palm '(while lead 0.5 0))) (section 4 full 0.9 (drums (loop beat)) (lead (loop (free theme))) (guitars riff))
+--
+(phrase torn (thall (palm (while lead 0.9 0)) (drive -4)))
+=== Q nudge what moves
+(guitars torn)
+--
+(section 4 full 0.9 (drums (loop beat)) (lead (loop (free theme))) (guitars riff)) (rewrite torn (nudge palm 0.1)) (section 4 full 0.9 (drums (loop beat)) (lead (loop (free theme))) (guitars riff))
+--
+(phrase torn (thall (palm (while lead 0.9 0)) (drive -4)))
+=== Q nudge a number beside what moves
+(guitars torn)
+--
+(section 4 full 0.9 (drums (loop beat)) (lead (loop (free theme))) (guitars riff)) (rewrite torn (nudge drive 2)) (section 4 full 0.9 (drums (loop beat)) (lead (loop (free theme))) (guitars riff))
+--
+(phrase torn (thall (palm (while lead 0.9 0)) (drive -4)))
+=== Q set back to a number
+(guitars torn)
+--
+(section 4 full 0.9 (drums (loop beat)) (lead (loop (free theme))) (guitars riff)) (rewrite torn (set palm 0.4)) (section 4 full 0.9 (drums (loop beat)) (lead (loop (free theme))) (guitars riff))
+--
+(phrase torn (thall (palm (while lead 0.9 0)) (drive -4)))
+=== Q moves in the player's own line, nudged
+(guitars torn)
+--
+(section 4 full 0.9 (drums (loop beat)) (lead (loop (free theme))) (guitars riff)) (rewrite torn (nudge drive 2)) (section 4 full 0.9 (drums (loop beat)) (lead (loop (free theme))) (guitars riff))
+--
+(phrase torn (thall (drive (shape -4 -4 -2 0))))
+=== Q a word that makes a way as code
+(guitars torn)
+--
+(section 4 full 0.9 (drums (loop beat)) (lead (loop (free theme))) (guitars riff))
+--
+(op breathes (a b) here (eval '(while lead ,a ,b) here))
+(phrase torn (thall (palm (breathes 0.95 0))))
+=== Q both looped at once
+(guitars torn)
+--
+(section 4 full 0.9 (loop (with (drums beat) (guitars riff))))
+--
+(phrase torn (thall (drive 1)))
