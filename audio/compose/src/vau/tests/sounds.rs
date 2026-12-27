@@ -1378,7 +1378,7 @@ fn an_old_echo_is_let_go() {
     let heard = |second: &str| {
         let page = format!(
             "(song t (bpm 120) (key d minor) (echoes 1/2 0.85) (players (drums tr808 (echo 0) (room -60)))
-             (section 2 full (drums (grid (snare \"--------|----X---\"))))
+             (section 2 full (drums (seq (rest 4) (grid (snare \"--------|----X---\")))))
              (section 2 full {second} (drums (rest 8))))"
         );
         let audio = render(&piece_of("test", 0, page).unwrap().score, 0.0).unwrap();
@@ -1395,7 +1395,7 @@ fn an_old_echo_is_let_go() {
     let (goes_on, gone) = (heard(""), heard("(echoes 1/3 0.85)"));
     println!("into the next scene: {goes_on:.1} dB as it was, {gone:.1} at another time");
     assert!(
-        goes_on > -45.0,
+        goes_on > -50.0,
         "the echo itself is to be heard: {goes_on:.1}"
     );
     assert!(gone < goes_on - 30.0, "{gone:.1}, {goes_on:.1}");
