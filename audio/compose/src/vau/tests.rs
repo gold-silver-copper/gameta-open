@@ -1892,6 +1892,27 @@ fn a_pitch_out_of_all_reason_is_refused() {
     }
 }
 
+/// A place where something is defined is let go of with the evaluator, once; and one
+/// that was only imagined to be is not, until something is.
+#[test]
+fn a_place_is_kept_once() {
+    let mut ev = Eval::new(Box::new(|_| None));
+    let place = || Here {
+        names: Rc::new(Names::default()),
+        world: Rc::new(World::default()),
+    };
+    let (here, there) = (place(), place());
+    let two = || eval::Value::Num(Q::bars(2));
+    ev.define("a", two(), &here);
+    ev.define("b", two(), &here);
+    assert_eq!(ev.defined.len(), 1);
+    ev.imagined(&there, |ev| Ok(ev.define("c", two(), &there)))
+        .unwrap();
+    assert_eq!(ev.defined.len(), 1);
+    ev.define("c", two(), &there);
+    assert_eq!(ev.defined.len(), 2);
+}
+
 /// What stands before operands: whoever names a thing as a built-in word means that
 /// thing; an operator is still called under anything else of its name; and it is as
 /// many steps as ever.

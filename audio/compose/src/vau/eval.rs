@@ -167,6 +167,8 @@ pub struct Names {
     /// Operators whose names mean something else besides by now.
     hidden: Frame,
     up: Option<Rc<Names>>,
+    /// Whether they are among what an evaluator lets go of ([`Eval::defined`]).
+    kept: Cell<bool>,
     /// One for all the names of an evaluator.
     journal: Rc<Journal>,
 }
@@ -177,6 +179,7 @@ impl Names {
             own: Frame::default(),
             hidden: Frame::default(),
             up: Some(up.clone()),
+            kept: Cell::new(false),
             journal: up.journal.clone(),
         })
     }
@@ -470,7 +473,7 @@ impl Eval {
     /// Defines an operator or a phrase where `here` is.
     pub fn define(&mut self, name: &str, v: Value, here: &Here) {
         here.names.set(name.into(), v);
-        if !self.defined.iter().any(|n| Rc::ptr_eq(n, &here.names)) {
+        if !here.names.kept.replace(true) {
             self.defined.push(here.names.clone());
         }
     }
@@ -546,7 +549,9 @@ impl Eval {
         self.said.truncate(said);
         self.calls.truncate(calls);
         self.aside.truncate(aside);
-        self.defined.truncate(defined);
+        for names in self.defined.drain(defined..) {
+            names.kept.set(false);
+        }
         (self.site, self.rewriting) = (site, rewriting);
         (self.section, self.seam, self.scene) = (section, seam, scene);
         self.stretches = stretches;
