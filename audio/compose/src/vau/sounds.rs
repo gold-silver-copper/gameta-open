@@ -5,7 +5,9 @@
 //! left alone, and a page that no book wrote says all there is.
 
 use super::chance;
+use super::eval::{Eval, Here, R, Value};
 use super::play::instrument;
+use super::prims::operands;
 use super::read::{Fault, Form, Node, read};
 use super::turned::knobs;
 use std::collections::BTreeMap;
@@ -246,4 +248,41 @@ fn number(n: &Node) -> Option<f32> {
         Form::Num(q, _) => Some(q.to_f64() as f32),
         _ => None,
     }
+}
+
+/// `(rewrite yoi (turned-into torn))`: a sound as that kind of its instrument, one of
+/// those its row has: what makes it is set, and all else is left as it was. (How
+/// far along the kind it is, is the song's own.)
+pub fn turned_into(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
+    let [name, sound] = operands(call, x, "(turned-into torn sound)")?;
+    let Value::Code(sound) = ev.eval(sound, here)? else {
+        return sound.fault("a sound is an instrument and its settings");
+    };
+    let row = sound.head().or(sound.word()).unwrap_or_default();
+    let kinds = of(row).iter().flat_map(|d| match d {
+        Draw::Of(all) => all.iter(),
+        Draw::Word(..) => [].iter(),
+    });
+    let kinds: Vec<_> = kinds.map(|k| (k.0.replace(' ', "-"), k.1)).collect();
+    let Some((_, line)) = kinds.iter().find(|k| Some(&*k.0) == name.word()) else {
+        let there: Vec<&str> = kinds.iter().map(|k| &*k.0).collect();
+        return name.fault(match there.is_empty() {
+            true => format!("`{row}` has no kinds"),
+            false => format!(
+                "`{row}` has no kind `{name}`: there are {}",
+                there.join(", ")
+            ),
+        });
+    };
+    let along = ev.draw(call);
+    let mut all: Vec<Node> = match sound.list() {
+        Some(l) => l.to_vec(),
+        None => vec![sound.clone()],
+    };
+    for l in *line {
+        let new = read(&call.at.file, &setting(l, along))?;
+        all.retain(|s| s.head() != Some(l.0));
+        all.extend(new);
+    }
+    Ok(Value::Code(sound.saying(Form::List(all.into()))))
 }

@@ -20,6 +20,7 @@ mod heard;
 mod laws;
 mod physics;
 mod record;
+mod sounds;
 
 /// Counts allocations inside `assert_no_alloc` scopes (the laws' check that
 /// nothing allocates where the engine steps); elsewhere it passes straight
