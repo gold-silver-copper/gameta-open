@@ -13,7 +13,7 @@
 ; (The 808 is there within the first bar, whoever waits; and its keys are no
 ; lower than any lead can be dragged.)
 (op whole-song () here
-  (let bpm (between 108 122))
+  (let bpm (between 106 118))
   (let dirge (a-dirge))
   (let scale-of (pick 'phrygian 'harmonic 'locrian 'phrygian))
   (let shade (between 1 6))
@@ -37,18 +37,15 @@
   ; What lies between the hard scenes, and where.
   (let rooms (some-rooms (pick '(k hollow sinking halted hollow) '(k sinking halted hollow sinking) '(k halted hollow sinking halted) '(k hollow halted sinking hollow))))
   (let long (room-long rooms))
-  ; Where the 808 slides in each of five hard scenes: into another root, or down
-  ; under the tune's last word, never where it did in the scene before; twice
-  ; where all of it sinks; and for the last bar, up if a blow comes next and
+  ; Where the 808 slides in each of five hard scenes: into another root, or down an
+  ; octave under the tune's last word, never where it did in the scene before;
+  ; twice where all of it sinks; and in the last bar, up if a blow comes next and
   ; down if a gap does, unless somebody stops the 808 there.
-  (let leans (pick '(w (4 down) (6 into) (2 into) (5 into)) '(w (4 down) (5 into) (2 into) (6 into)) '(w (2 into) (5 into) (4 down) (6 into)) '(w (2 into) (6 into) (4 down) (5 into))
-    '(w (6 into) (2 into) (5 into) (4 down)) '(w (5 into) (4 down) (6 into) (2 into))))
-  (let lean-of (vau (j b) there (if (= b (eval (called (nth leans j)) here)) (nth (nth leans j) 1) '-)))
-  (let sinks (vau (j) there (if (< 1 j) (if (< j 5) (is (nth order (- j 1)) 'drag) 0) 0)))
-  (let goes-out (vau (j) there (if (< j 5) (if (< (how-left j) 4) (if (is (nth rooms j) '-) 'up 'down) '-) '-)))
-  (let slid-in '(all ,@(each j 5 '(slides ,@(each b 7 (if (* (is (lean-of j b) '-) (sinks j)) (lean-of (+ j 1) b) (lean-of j b))) ,(goes-out j)))))
-  (let slid-now (vau (k) there
-    (if (is (nth slid-in k) (nth slid-in (+ k 1))) '(l) '(l (rewrite slides (back-to ,(nth slid-in (+ k 1))))))))
+  (let leans (pick '(w (in-bar 4 octave-down) (leaning-into 6 way) (leaning-into 2 way)) '(w (leaning-into 2 way) (in-bar 4 octave-down) (leaning-into 6 way)) '(w (leaning-into 6 way) (leaning-into 2 way) (in-bar 4 octave-down))
+    '(w (in-bar 4 octave-down) (leaning-into 2 way) (leaning-into 6 way)) '(w (leaning-into 2 way) (leaning-into 6 way) (in-bar 4 octave-down)) '(w (leaning-into 6 way) (in-bar 4 octave-down) (leaning-into 2 way))))
+  (let tread-in (vau (j) there
+    '(trodden toll ,(nth leans j) ,@(if (is (nth order (- j 1)) 'drag) '(l ,(nth leans (+ j 1))) '(l))
+      ,@(if (* (< j 5) (< (how-left j) 4)) '(l (in-bar 8 ,(if (is (nth rooms j) '-) 'octave-up 'octave-down))) '(l)))))
   (let roll-of (vau (k) there (nth '(o (in-bar 2 (in-line hats (rolled 4))) (in-bar 4 (in-line hats (rolled 2))) (in-bar 3 (in-line hats (rolled 3)))) (+ k shade))))
   ; What else changes with each: who sings it, what the string and tape do.
   (let with-it (vau (k) there
@@ -58,28 +55,28 @@
     (if (is what 'stick) '(l (rewrite hat-bars ,(roll-of k)))
       (if (is what 'drag) '(l (rewrite slab sunk-tape) (rewrite toll heavier)) '(l (rewrite toll (the-rhythm-of theme)))))))
   (let turn-of (vau (k) there
-    '(l ,@(next-turn k rooms sayings ways shade) ,@(changes-of (nth order k) k) ,@(slid-now k)
+    '(l ,@(next-turn k rooms sayings ways shade) ,@(changes-of (nth order k) k) (rewrite tread (back-to ,(tread-in (+ k 1))))
         (rewrite slam (hotter ,(pick 0.02 0.03 0.04)) ,@(mended k) ,@(with-it k) ,@(nth ways-out (how-left (+ k 1))))
         slam)))
   '(page
     ; drag: drums on a tape that is slowed, under a tune that sticks
     ,@(first-phrases dirge (nth ways 1))
-    ; One string: the kick, the 808 and what growls; they get out of a slide's way.
+    ; One string: the kick, the 808 and what growls tread on it.
     (phrase first-toll (join ,(pick "X-----x---" "X--x------" "X---------" "X--------x" "X----x----") ,(pick "------" "----X-" "X-----" "--x---") "|"
       ,(pick "X---------" "X-----X---" "x---X-----" "X--------x") ,(pick "X-----" "--X---" "----X-" "----xx")))
     (phrase toll first-toll)
-    (phrase slides ,(nth slid-in 1))
-    (phrase groove (grid (kick (making-way slides toll)) (snare "--------X-------") (,(pick 'tom3 'tom2 'timpani 'ride) ,(pick "--------------x-|------------x-x-" "----------------|----------x---x-" "-----x----------|--------------xx" "----x-----------|------------x---"))))
+    (phrase tread ,(tread-in 1))
+    (phrase groove (grid (kick (under-feet tread)) (snare "--------X-------") (,(pick 'tom3 'tom2 'timpani 'ride) ,(pick "--------------x-|------------x-x-" "----------------|----------x---x-" "-----x----------|--------------xx" "----x-----------|------------x---"))))
     (phrase slab (reel ,(floor (* bpm (pick 1.2 1.26 1.34 1.42))) ,(pick 0.45 0.55 0.65) groove))
     (phrase claps (grid (clap ,(pick "--------X-------|--------X------o" "--------X-------|--------X--o----" "--------X-------" "--------X-----o-|--------X-------" "--------X-------|-------oX-------"))))
     (phrase tick (grid (hats (join ,(pick "x---" "--x-" "x-x-") ,(pick "x-x-" "--x-" "x--x") ,(pick "x---" "--x-" "x-xx") ,(pick "x-x-" "--x-" "x---")))))
     (phrase hat-bars (seq tick tick tick tick))
-    (phrase low-line (sliding ,scale-of slides toll way))
-    (phrase grind (pulse (making-way slides toll) (roots (low (low way)))))
+    (phrase low-line (landing ,scale-of tread way))
+    (phrase grind (low (low (growling tread))))
     ,@(if tolls '(l (phrase knell ,(pick "X---------------" "X-----------x---" "X-------x-------" "--------X-------"))) '(l))
     (phrase slam (section 8 full ,(about 0.76) (over way) (drums (loop slab)) (clap (loop claps)) (low808 (loop low-line)) (growl (loop grind)) ,haze ,voice ,@(nth '(o (l) (l) (l (out 4 drums clap growl)) (l (breath 2)) (l)) (how-left 1))))
     ,@(room-if rooms 'hollow '(section ,long still ,(about 0.31) (over way) ,haze ,far-voice ,@(if tolls '(l ,bell-line) '(l)) ,@(pick '(l) '(l (out 4 lead)) '(l (breath 1)))))
-    ,@(room-if rooms 'sinking '(section 8 quiet ,(about 0.49) (over (half-time way)) (held (half-time (loop (low way)))) (drums (half-time (loop slab))) (low808 (half-time (loop (sliding-at-half ,scale-of slides toll way)))) (lead (half-time (loop (far (low (free theme))))))))
+    ,@(room-if rooms 'sinking '(section 8 quiet ,(about 0.49) (over (half-time way)) (held (half-time (loop (low way)))) (drums (half-time (loop slab))) (low808 (half-time (loop (landing-at-half ,scale-of tread way)))) (lead (half-time (loop (far (low (free theme))))))))
     ,@(room-if rooms 'halted '(section ,long still ,(about 0.37) (over way) (low808 (loop low-line)) ,voice ,@(pick '(l) '(l (breath 2)))))
     (song ,(a-name)
       ,@(song-head bpm (pick 'g 'g# 'a) scale-of)
@@ -107,7 +104,7 @@
       ; Home, once, and against itself; and what is left of it.
       ,@(next-turn 4 rooms sayings ways shade)
       (rewrite toll (back-to first-toll))
-      ,@(slid-now 4)
+      (rewrite tread (back-to ,(tread-in 5)))
       (rewrite slab sunk-tape)
       (rewrite shadow (against way) (moved 0))
       (rewrite hat-bars (in-bar 1 (in-line hats (rolled 4))))

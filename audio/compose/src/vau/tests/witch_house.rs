@@ -247,9 +247,10 @@ fn the_808_falls_in_time() {
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
     // A second 808 that is all blips.
     let mut p = styled("witch house", "drag", SONGS.start).unwrap();
-    p.page = p
-        .page
-        .replace("(making-way slides toll)", "\"X.-.X.-.X.-.X.-.\"");
+    p.page = p.page.replace(
+        "(growling tread)",
+        "(pulse \"X.-.X.-.X.-.X.-.\" (roots way))",
+    );
     assert!(it_falls_in_time(&p).is_some());
 }
 
