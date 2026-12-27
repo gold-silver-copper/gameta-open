@@ -774,7 +774,7 @@ impl CelloNode {
             // Scale velocity gently so soft notes still maintain clean Helmholtz slip.
             let dyn_gain = 0.28 + 0.72 * note.vel.clamp(0.0, 1.2);
             let habit = self.preset.habit;
-            let (draw, (way, leans)) = (note.bowing.drawing(), self.arm(&note));
+            let (draw, (way, leans)) = (note.bowing.drawing(how), self.arm(&note));
             let quick = if note.span_secs > 0.0 {
                 how.quick(note.span_secs)
             } else {

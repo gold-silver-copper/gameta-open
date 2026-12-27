@@ -1,5 +1,7 @@
 //! What the bow (or a finger) does for a note.
 
+use super::size::Playing;
+
 /// The way a note is drawn, or plucked.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Bowing {
@@ -46,7 +48,7 @@ impl Bowing {
     /// The furthest a slide goes, in semitones: an octave.
     pub const FAR: i8 = crate::FAR;
 
-    pub fn drawing(self) -> Drawing {
+    pub fn drawing(self, how: &Playing) -> Drawing {
         let (place, weight, speed, flat) = match self {
             Bowing::Long | Bowing::Slide(_) | Bowing::Pizzicato => (1.0, 1.0, 1.0, 1.0),
             Bowing::Staccato => (1.0, 1.15, 1.0, 1.0),
@@ -59,7 +61,7 @@ impl Bowing {
             // once a period all the same, that is the glass in it, and no arm
             // mends it: [`Bowing::mended`].)
             Bowing::Ponticello => (0.5, 1.2, 1.2, 0.5),
-            Bowing::Tasto => (1.7, 0.6, 0.75, 1.0),
+            Bowing::Tasto => (how.board.0, how.board.1, 0.75, how.board.2),
         };
         Drawing {
             place,
