@@ -435,7 +435,7 @@ fn a4_a_roll_is_its_strokes_each_ringing_out() {
         };
         let mut parts: Vec<Part> = Vec::new();
         row.model
-            .strike(hit, &[hz], &mut rng, &mut |p: Part| parts.push(p));
+            .strike(hit, &mut rng, &mut |p: Part| parts.push(p));
         for part in parts {
             let seed = row.seed ^ (0x5EED_0000 + voice * 977 + 1);
             let mut v = crate::instruments::synth::Voice::new(rate, seed).plates(row.seed);
