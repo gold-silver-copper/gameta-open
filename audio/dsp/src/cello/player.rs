@@ -55,6 +55,16 @@ pub struct Ask {
     pub string: Option<u8>,
 }
 
+/// Bench only: the pace and the place of every stroke, times their own, the
+/// weight the same.
+pub static KNOBS: std::sync::RwLock<[f32; 3]> = std::sync::RwLock::new([1.0; 3]);
+
+/// Bench only: what a player was given (size, seed, notes, turns).
+pub type Given = (Size, u32, Vec<Ask>, Turns);
+thread_local! {
+    pub static EXACT: std::cell::RefCell<Vec<Given>> = const { std::cell::RefCell::new(Vec::new()) };
+}
+
 impl Ask {
     pub const fn new(at: f64, len: f64, pitch: f32) -> Ask {
         Ask {
@@ -680,7 +690,8 @@ impl Cellist {
                     // (And never far over the fingerboard, whoever asks.)
                     let near = how.place * 10f32.powf(-a.loud / 45.0) * turns.near(a.at);
                     let near = near.clamp(0.04, OUT * how.place);
-                    (drive * Self::sounding(a, l, &open).sqrt() * near, near)
+                    let [pace, out, _] = *KNOBS.read().unwrap();
+                    (drive * Self::sounding(a, l, &open).sqrt() * near * pace, near * out)
                 })
                 .collect();
             // (A note of its own pitch under the same bow: the finger stays,
@@ -699,6 +710,8 @@ impl Cellist {
                 let sounding = Self::sounding(a, l, &open);
                 let lean = turned(&turns.force, a.at, 1.0);
                 let press = lean * how.weight * a.tone.clamp(0.3, 2.5) * z * v / near;
+                let [pace, out, _] = *KNOBS.read().unwrap();
+                let press = press * out / pace;
                 let on = a.at;
                 let again = if k > 0 { anew(i + k) } else { None };
                 // (How long the start of it takes, before anything else is
