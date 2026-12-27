@@ -92,7 +92,7 @@
 ; (Held twice as long it is meant to stand still.)
 (op still-moving (hows) here (if (is (nth hows (count hows)) 'augmented) '(e) '(e (kept-moving drop))))
 (op it-becomes (hows turn mode mark) here
-  '(l (rewrite theme ,@hows ,@(still-moving hows)) (rewrite way (anew (chorded theme ,turn ,mode ,mark) (chorded theme ,(+ turn 1) ,mode plain)))))
+  '(l (rewrite theme ,@hows ,@(still-moving hows)) (rewrite way (anew (chorded theme ,turn ,mode ,mark) (chorded theme ,(+ turn 1) ,mode plain) (chorded theme ,(+ turn 2) ,mode plain)))))
 (op it-sinks (hows turn mode mark) here
   '(l (rewrite theme ,@hows sunken) (rewrite way (chorded theme ,turn ,mode ,mark) sunken)))
 (op it-comes-home (turn mode mark) here
@@ -130,14 +130,14 @@
 ; how wet it is.
 ;   The 808 is one; what growls is the same line an octave up, driven, for what of
 ; it a small speaker has; and somebody else growls in the second drop. (Between 100
-; and 400 Hz there is the 808, and the tune; the others keep out.)
+; and 400 Hz there is the 808, and the tune; the others keep out. Where the 808 glides
+; alone, so does what growls over it.)
 (op the-808 () here (whoever 'sub (reaching 24 48) (except synths deep-bass "it has to be struck, fall away and slide: they only hum")))
 (op a-growl () here (whoever 'bass (reaching 36 48) (likelier 808s)))
 (op the-band (glides drums leads others at-keys wet) here
   (let low-end (the-808))
   '(players
     (low808 ,low-end (level ,(between 2 4)) (room ,(between -30 -24)) (then full))
-    ; (Where the 808 glides alone, so does what growls over it.)
     (growl ,(if glides (the-808) (a-growl)) (cut 110) (level ,(between 1 3)) (room -30))
     (rasp ,(a-growl) (cut 110) (level ,(between 1 3)) (room -30))
     ,@drums
@@ -147,13 +147,13 @@
       (room ,(+ wet (between -10 -5))) (echo ,(+ wet (between -20 -14))))
     (held ,(whoever 'pad (reaching 46 72) (singers 1/9)) (cut 400) (level (+ ,(between -5 -2) (hit-by kick 0 -6 1/6))) (room ,(+ wet (between -7 -3))))
     (keys ,at-keys (cut 400) (hands block) (level (+ ,(between -4 -1) (hit-by kick 0 -6 1/6))) (pan ,(pick -0.10 0.10 -0.08 0.08)) (room ,(+ wet (between -10 -6))))
-    (toll ,(whoever 'bell (reaching 36 42) (likelier gongs)) (level ,(between -1 2)) (room -4))))
+    (toll ,(whoever 'bell (reaching 33 43) (likelier gongs)) (level ,(between -1 2)) (room -4))))
 ; Who claps, and whose hats they are, where a style does not say.
 (op a-clap () here (whoever 'clap (likelier low-clap tr808 tr909)))
 (op some-hats () here (whoever 'hats (likelier dull-hat)))
 ; Whoever has the tune, and whoever answers it. (Nothing here is bright.)
 (op whose-tune () here
-  (whoever 'lead (reaching 57 79) (except glockenspiel music-box "they squeak, and nothing here is bright")))
+  (whoever 'lead (reaching 54 79) (except glockenspiel music-box "they squeak, and nothing here is bright")))
 (op at-the-keys () here (whoever 'keys (reaching 46 72)))
 ; ---- The song ----
 ; Its ends: whoever is always there plays in all of them.
@@ -162,8 +162,8 @@
   (let all (always-there))
   (pick
     '(section ,(if (< bpm 130) 4 8) open ,(warmish 0.24) (over way) ,sings ,@all)
-    '(section 8 open ,(warmish 0.38) (over way) (low808 (take 1 deep)) ,sings (held (loop (low way))) ,@all)
-    '(section 8 open ,(warmish 0.44) (over way) (low808 (take 2 deep)) ,sings (keys (far (loop comping))) ,@all)
+    '(section 8 open ,(warmish 0.38) (over way) (low808 (seq (rest 28) (take 1 deep))) ,sings (held (loop (low way))) ,@all)
+    '(section 8 open ,(warmish 0.44) (over way) (low808 (seq (rest 24) (take 2 deep))) ,sings (keys (far (loop comping))) ,@all)
     '(section 8 open ,(warmish 0.47) (over way) ,sings (low808 (loop deep)) ,@all)
     '(section 8 open ,(warmish 0.5) (over way) ,sings (hats (far (loop hat-line))) (held (loop (low way))) ,@all)))
 (op a-close () here
@@ -209,15 +209,17 @@
   (let all (always-there))
   (let lone (- 1 (+ (is order 3) (is order 7))))
   (let glide (if lone (a-glide) 0))
-  (let feints (if (= order 1) (pick 0 0 1) 0))
-  (let becomes (vau (first-of-all) there '(l ,@(it-becomes '(e ,@first-of-all ,(new-ends)) turn mode mark) ,@(to-the-air))))
+  (let feints (if (+ (= order 1) (= order 4) (= order 6)) (pick 0 0 1) 0))
+  (let a-feint (if feints '(l feint) '(l)))
+  (let changed (vau (first-of-all) there (it-becomes '(e ,@first-of-all ,(new-ends)) turn mode mark)))
+  (let becomes (vau (first-of-all) there '(l ,@(changed first-of-all) ,@(to-the-air))))
   (let sinks (it-sinks '(e as-written ,(far-off)) turn mode mark))
   ; The hook comes in with the second drop, over another growl; and whoever answers
-  ; it with the third.
+  ; it with the third. (Where that is at home already, it has nothing else to change.)
   (let second-drop '(l ,@(the-switch things from by 0) ,@(each-drop 1)
     (rewrite drop (hotter 0.04) (joined-by (lead (loop (free theme)))) (left-by ,(called bed)) (left-by growl) (joined-by (rasp (loop (low (low (rooted low-line)))))))
     drop))
-  (let third-drop (vau (answer) there '(l ,@(the-switch things from by 1) ,@(each-drop 2) ,@answer
+  (let third-drop (vau (answer) there '(l ,@(the-switch things from by 1) ,@(if (count answer) (each-drop 2) '(l)) ,@answer
     (rewrite drop (hotter 0.03) (joined-by ,bed) (joined-by (other (loop reply))) (left-by rasp) (joined-by (growl (loop (low (low (rooted low-line))))))) drop)))
   (let sunk '(l (rewrite reply (answering theme way) sunken)))
   ; There is one way into the last drops, of eight bars or twelve: the 808 alone, or
@@ -232,7 +234,7 @@
     (phrase motif ,hook)
     (phrase theme motif)
     ; (Empty: nobody plays it before the song has written it.)
-    (phrase reply (tune (- 4)))
+    (phrase reply (seq (tune (- 4))))
     (phrase way ,(eval '(chorded ,hook ,turn ,mode ,mark 0) here))
     (phrase comping (pulse ,(a-comping) (low way)))
     (phrase low-line ,(a-low-line))
@@ -269,12 +271,12 @@
       ,@(maybe climb)
       drop
       ,@(nth '(orders
-        (s ,@second-drop ,@(if feints '(l feint) '(l)) ,@(becomes '(e)) air ,@(from-the-air) ,@sinks ,@(third-drop sunk) alone climb ,@home)
+        (s ,@second-drop ,@a-feint ,@(becomes '(e)) air ,@(from-the-air) ,@sinks ,@(third-drop sunk) alone climb ,@home)
         (s ,@(becomes '(e)) air ,@(from-the-air) climb ,@second-drop ,@sinks ,@(third-drop sunk) alone climb ,@home)
-        (s ,@second-drop ,@sinks ,@(to-the-air) air ,@(from-the-air) climb ,@home ,@(third-drop '(e)))
-        (s ,@(becomes '(e)) air ,@(from-the-air) ,@second-drop ,@sinks climb ,@(third-drop sunk) alone climb ,@home)
+        (s ,@(changed '(e)) ,@second-drop ,@sinks ,@(to-the-air) air ,@(from-the-air) climb ,@home ,@(third-drop '(e)))
+        (s ,@(becomes '(e)) air ,@(from-the-air) ,@second-drop ,@a-feint ,@sinks climb ,@(third-drop sunk) alone climb ,@home)
         (s ,@second-drop ,@sinks alone climb ,@(third-drop sunk) ,@(becomes '(e as-written)) air ,@(from-the-air) climb ,@home)
-        (s alone climb ,@second-drop ,@sinks ,@(to-the-air) air ,@(from-the-air) climb ,@home ,@(third-drop '(e)))
+        (s alone climb ,@(changed '(e)) ,@second-drop ,@a-feint ,@sinks ,@(to-the-air) air ,@(from-the-air) climb ,@home ,@(third-drop '(e)))
         (s ,@second-drop ,@(becomes '(e)) air ,@(from-the-air) ,@sinks ,@(third-drop sunk) climb ,@home)) order)
       ,@(the-switch things from by 2)
       (rewrite drop the-finale ,@(if (= order 3) '(e longer) '(e)) (joined-by (lead (loop (free theme)))) (joined-by (other (loop reply))) (joined-by (held (moving 0.7 (loop (low way))))) (joined-by (keys (loop comping))))
