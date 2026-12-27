@@ -1656,10 +1656,9 @@ impl Singers {
                 found = true;
             }
         }
-        for a in self.asked.iter_mut().flatten() {
-            if a.owner == Some(owner) {
-                a.owner = None;
-                a.hold = 1;
+        // (Asked for and not begun: nobody sings it.)
+        for a in &mut self.asked {
+            if a.take_if(|a| a.owner == Some(owner)).is_some() {
                 found = true;
             }
         }
