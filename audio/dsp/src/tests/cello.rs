@@ -626,9 +626,9 @@ fn slur_bench() {
                 let mut player = Cellist::of(size, R, seed, &asks);
                 let n = (0.15 * R) as usize;
                 for k in 0..48 {
-                    let (mut pull, mut slid) = (Vec::new(), Vec::new());
+                    let (mut pull, mut slid, mut heard) = (Vec::new(), Vec::new(), Vec::new());
                     for _ in 0..n {
-                        player.run();
+                        heard.push(player.run()[0]);
                         let (_, slip, force) = player.cello().felt(2);
                         pull.push(force);
                         slid.push(slip != 0.0);
@@ -636,6 +636,9 @@ fn slur_bench() {
                     let t = 0.15 * k as f32;
                     let note = asks.iter().rfind(|a| a.at <= f64::from(t) + 0.08).unwrap_or(&asks[0]);
                     let b = player.bow();
+                    let still = pull.iter().sum::<f32>() / pull.len() as f32;
+                    let moves: Vec<f32> = pull.iter().map(|x| x - still).collect();
+                    println!("STILL {} {seed} {slur} {t:.2} {still:.3} {:.2} {:.2}", size.name, 20.0 * rms(&moves).log10(), 20.0 * rms(&heard).log10());
                     println!("SLUR {} {seed} {slur} {t:.2} {:.0} {:.2} {:.2} {:.3} {:.2} {:.4}", size.name, note.pitch, 20.0 * rms(&pull).log10(), lettings_go(&slid, R / crate::hz(note.pitch)), b.speed, b.force, b.place);
                 }
             }
