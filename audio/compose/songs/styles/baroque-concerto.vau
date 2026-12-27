@@ -139,16 +139,16 @@
 (op ct-misfit (known by was edges) here
   (let far-off (- (+ by (ct-of known 3)) was))
   (+ (* 9 (ct-over (+ by (ct-of known 2)) (ct-of edges 2))) (* 9 (ct-over (ct-of edges 1) (+ by (ct-of known 1))))
-     (* 4 (ct-over (if (< far-off 0) (- 0 far-off) far-off) 7))))
+     (* 4 (ct-over (if (< far-off 0) (- 0 far-off) far-off) 6))))
 ; A bar and what is asked of it: its lowest degree, its highest and its first.
 (op ct-known (piece) here '(known ,(- 0 (furthest piece 1 -1)) ,(furthest piece 1 1) ,(ct-degree (nth piece 1)) ,piece))
 (op ct-of (known k) here (eval (nth known k) here))
-; It so many steps on, in the octave where all of it is in reach and no more
-; than one from the note before, `was`; and a stray note an octave nearer.
+; It so many steps on, in the octave where all of it is in reach and less than
+; one from the note before, `was`; and a stray note an octave nearer.
 (op ct-laid (known by was edges) here
   (let seated (+ by (if (< (+ by (ct-of known 1)) (ct-of edges 1)) 7 (if (< (ct-of edges 2) (+ by (ct-of known 2))) -7 0))))
   (let far-off (if (is was 'nothing) 0 (- (+ seated (ct-of known 3)) was)))
-  (ct-put known (+ seated (if (< 7 far-off) -7 (if (< far-off -7) 7 0))) edges))
+  (ct-put known (+ seated (if (< 6 far-off) -7 (if (< far-off -6) 7 0))) edges))
 (op ct-put (known by edges) here
   (let moved-on (if (= by 0) (nth known 4) (fg-stepped (nth known 4) by)))
   (if (+ (< (+ by (ct-of known 1)) (ct-of edges 1)) (< (ct-of edges 2) (+ by (ct-of known 2))))
