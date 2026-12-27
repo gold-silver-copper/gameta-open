@@ -256,6 +256,83 @@ fn gives_something(line: &str) -> bool {
     !nobody && !edits(line)
 }
 
+// ---- How breakcore begins ----
+
+/// A beginning: whose it is, who is there, and for how many bars.
+type Beginning = (String, String, i64);
+
+/// What is too much alike in how these songs begin, in the order a station has them.
+/// Breakcore holds its drop back: of eight pairs a listener took the quiet beginning in
+/// seven. So its beginnings differ in who is there and how long, and not in heat: each
+/// world has three at least, nobody's band begins one song in five, and hardly ever do
+/// two songs on end begin alike.
+fn beginnings_alike(songs: &[Beginning]) -> Vec<String> {
+    let mut wrong = Vec::new();
+    let mut worlds: BTreeMap<&str, BTreeSet<(&str, i64)>> = BTreeMap::new();
+    let mut bands: BTreeMap<&str, usize> = BTreeMap::new();
+    for (world, who, bars) in songs {
+        worlds.entry(world).or_default().insert((who, *bars));
+        *bands.entry(who).or_default() += 1;
+    }
+    for (world, ways) in worlds.iter().filter(|w| w.1.len() < 3) {
+        wrong.push(format!("{world} begins in {} ways: {ways:?}", ways.len()));
+    }
+    for (who, n) in bands.iter().filter(|b| b.1 * 5 >= songs.len()) {
+        wrong.push(format!("{who} begin {n} of {}", songs.len()));
+    }
+    let again = songs
+        .windows(2)
+        .filter(|w| (&w[0].1, w[0].2) == (&w[1].1, w[1].2));
+    let again = again.count();
+    if again * 20 > songs.len() {
+        wrong.push(format!(
+            "{again} of {} begin as the one before",
+            songs.len()
+        ));
+    }
+    wrong
+}
+
+#[test]
+fn breakcore_begins_in_many_ways() {
+    let songs: Vec<Beginning> = (0..200)
+        .map(|n| {
+            let page = super::super::page("breakcore", n).unwrap();
+            let world = page.split_once("(style ").unwrap().1;
+            let world = world.split_once(')').unwrap().0.to_owned();
+            let first = &scenes(&page)[0];
+            let there = first
+                .lines
+                .iter()
+                .filter(|l| gives_something(&l.to_string()));
+            let who: BTreeSet<&str> = there.filter_map(Node::head).collect();
+            let who: Vec<&str> = who.into_iter().collect();
+            (world, who.join(" "), first.bars as i64)
+        })
+        .collect();
+    assert_eq!(beginnings_alike(&songs), Vec::<String>::new());
+    // (Planted: a world that always begins as its first song does; one band for every
+    // third song; and the songs in the order of how they begin.)
+    let caught = |songs: &[Beginning], what: &str| {
+        let said = beginnings_alike(songs);
+        assert!(said.iter().any(|w| w.contains(what)), "{what}: {said:?}");
+    };
+    let mut one_way = songs.clone();
+    let first = songs.iter().find(|s| s.0 == "mashcore").unwrap();
+    for s in one_way.iter_mut().filter(|s| s.0 == "mashcore") {
+        *s = first.clone();
+    }
+    caught(&one_way, "mashcore begins in 1 ways");
+    let mut one_band = songs.clone();
+    for s in one_band.iter_mut().step_by(3) {
+        "drums lead".clone_into(&mut s.1);
+    }
+    caught(&one_band, "drums lead begin");
+    let mut sorted = songs;
+    sorted.sort_by(|a, b| (&a.1, a.2).cmp(&(&b.1, b.2)));
+    caught(&sorted, "begin as the one before");
+}
+
 // ---- All of a genre ----
 
 fn begin_and_end(genre: &str, _: &[One], all: &[One]) -> Vec<String> {
@@ -289,7 +366,10 @@ fn begin_and_end(genre: &str, _: &[One], all: &[One]) -> Vec<String> {
         // 18 to 25, the two hundred 39 and 48. Twelve is three in five of the 20 a
         // set of forty ends with, and 24 three in five of 39.)
         let least = if of == 200 { 24 } else { 12 };
-        if !a_share(hot, of, 3, most) || !some_alone(alone, of) || heats.len() < least {
+        // (How breakcore begins is not asked by its heat: see `beginnings_alike`.)
+        let by_heat = genre != "breakcore" || what != "begin";
+        let warm = a_share(hot, of, 3, most) && heats.len() >= least;
+        if by_heat && !warm || !some_alone(alone, of) {
             wrong.push(format!(
                 "{what}: {hot} hot and {alone} alone of {of}, {heats:?}"
             ));
