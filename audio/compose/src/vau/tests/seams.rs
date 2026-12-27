@@ -386,35 +386,35 @@ fn every_way_is_heard_at_the_line_and_nowhere_else() {
     }
 }
 
-/// A guitar may be in the riff to come for a beat or two: it does not play its
-/// first bar whole in the bar before it, or there is nothing left to come.
+/// A guitar may be in the riff to come for a beat or two: whatever a seam gives it
+/// to strike before a line it strikes in the last two beats, or there is nothing
+/// left to come.
 fn a_riff_is_given_away(text: &str) -> Option<String> {
-    let (s, plain) = (
-        written(text).unwrap(),
-        written(&without(text, None).0).unwrap(),
-    );
-    let struck = |s: &play::Song, who: &str, from: f64| -> std::collections::BTreeSet<i64> {
+    let bare = written(&without(text, None).0).unwrap();
+    let s = written(text).unwrap();
+    // (By step and pitch, in a bar from there.)
+    let struck = |s: &play::Song, who: &str, from: f64| -> std::collections::BTreeSet<(i64, i64)> {
         (s.music.events.iter())
-            .filter(|e| e.part.as_deref() == Some(who) && matches!(e.what, What::Note { .. }))
-            .map(|e| ((e.at.to_f64() - from) * 16.0).round() as i64)
-            .filter(|k| (0..16).contains(k))
+            .filter(|e| e.part.as_deref() == Some(who))
+            .filter_map(|e| match e.what {
+                What::Note { pitch, .. } => Some((
+                    ((e.at.to_f64() - from) * 16.0).round() as i64,
+                    (pitch * 100.0).round() as i64,
+                )),
+                _ => None,
+            })
+            .filter(|n| (0..16).contains(&n.0))
             .collect()
     };
-    let lines = edges(&s);
-    for line in lines.iter().skip(1) {
+    for line in edges(&s).iter().skip(1) {
         for who in ["guitars", "twin"] {
-            let (before, coming) = (struck(&s, who, line - 1.0), struck(&s, who, *line));
-            // (What the scene before plays itself is its own; and who comes in the
-            // last two beats has not played a bar, whatever stood before them.)
-            let own = struck(&plain, who, line - 1.0);
-            let half = |x: &std::collections::BTreeSet<i64>| -> Vec<i64> {
-                x.iter().copied().filter(|k| *k < 8).collect()
-            };
-            let from_the_one = half(&before) != half(&own);
-            if from_the_one && coming.len() > 1 && coming.is_subset(&before) {
+            let own = struck(&bare, who, line - 1.0);
+            let given = struck(&s, who, line - 1.0);
+            if let Some(n) = given.difference(&own).find(|n| n.0 < 8) {
+                let bar = line + 1.0;
                 return Some(format!(
-                    "{who} play all of bar {} before it: {own:?} is {before:?}, then {coming:?}",
-                    line + 1.0
+                    "{who} are in bar {bar} from step {} before it",
+                    n.0
                 ));
             }
         }
@@ -429,14 +429,39 @@ fn iron_gives_no_riff_away() {
         .filter_map(|(n, text)| Some(format!("{n}: {}", a_riff_is_given_away(text)?)))
         .collect();
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
-    // Planted: the first drop as the listener was given it.
-    let text = super::super::page("living", 98_214).unwrap();
-    assert_eq!(a_riff_is_given_away(&text), None);
-    let at = text.find("(seam opening drop ").unwrap();
-    let whole = lists(&text[at..])[0];
-    let printed = "(seam opening drop (closing-in 4 break guitars twin))";
-    let spoilt = a_riff_is_given_away(&text.replacen(whole, printed, 1));
-    assert!(spoilt.is_some_and(|w| w.contains("bar 5 ")));
+    // Planted: the four the listener was given, as they were printed.
+    for (n, at, printed, bar) in [
+        (
+            98_214,
+            "opening drop",
+            "(closing-in 4 break guitars twin)",
+            5,
+        ),
+        (
+            98_206,
+            "drop drop",
+            "(goes-ahead 4 twin) (leaves-early 2 guitars)",
+            13,
+        ),
+        (98_206, "air climb", "(closing-in 4 break guitars twin)", 37),
+        (
+            98_217,
+            "air climb",
+            "(goes-ahead 4 twin) (swells 4 break) (leaves-early 4 bass)",
+            45,
+        ),
+    ] {
+        let text = super::super::page("living", n).unwrap();
+        assert_eq!(a_riff_is_given_away(&text), None, "{n}");
+        let from = text.find(&format!("(seam {at} ")).unwrap();
+        let whole = lists(&text[from..])[0];
+        let spoilt = text.replacen(whole, &format!("(seam {at} {printed})"), 1);
+        let said = a_riff_is_given_away(&spoilt).unwrap_or_default();
+        assert!(
+            said.contains(&format!("in bar {bar} ")),
+            "{n} {bar}: {said}"
+        );
+    }
 }
 
 /// Hand over hand: one lets go and all the others end the scene; one has begun
