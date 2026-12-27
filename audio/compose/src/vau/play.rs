@@ -1038,10 +1038,9 @@ fn bend_reach(i: Instrument) -> f32 {
     }
 }
 
-/// The catalogue's measured level of an instrument, by its own row: at a
-/// level of 0 any two are about as loud.
-fn own_level(i: Instrument) -> f32 {
-    let row = match i {
+/// An instrument's own row in the catalogue.
+pub(super) fn row_of(i: Instrument) -> &'static str {
+    match i {
         Instrument::Kit(k) if matches!(k.name, "low clap" | "dull hat") => "808",
         Instrument::Kit(k) => k.name,
         Instrument::Gabber(g) => g.name,
@@ -1083,7 +1082,12 @@ fn own_level(i: Instrument) -> f32 {
             Sound::SawLead => "supersaw lead",
             Sound::Wheels => "tonewheels",
         },
-    };
+    }
+}
+
+/// The catalogue's measured level of an instrument, by its own row: at a
+/// level of 0 any two are about as loud.
+fn own_level(i: Instrument) -> f32 {
     // (Measured on held chords, which these are far quieter on than on the
     // phrases the catalogue levels them by. Held-chord audit vs pad median
     // -27.0 LUFS at level 0: air-pads -24.4, dark-pads -25.3, trombone -26.2,
@@ -1105,7 +1109,7 @@ fn own_level(i: Instrument) -> f32 {
         Instrument::Sound(Sound::Eight(p)) if p.name != "808 bass" => 7.0,
         _ => 0.0,
     };
-    node::levels::of(row).unwrap_or(0.0) + held
+    node::levels::of(row_of(i)).unwrap_or(0.0) + held
 }
 
 /// Every instrument there is, as a song writes it.

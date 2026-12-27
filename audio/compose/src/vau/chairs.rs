@@ -4,12 +4,14 @@
 //! A new row is in every chair it can play by itself.
 
 use super::eval::{Eval, Here, R, Value};
-use super::play::{Instrument, compass, instrument, instruments};
+use super::play::{Instrument, compass, instrument, instruments, row_of};
 use super::read::{Form, Node};
 use crate::pattern::time::Q;
 use crate::pattern::tower::genre::Sound;
+use std::collections::BTreeSet;
 use std::sync::OnceLock;
-use synth::instruments::{Family, Kind, Model};
+use synth::instruments::node::catalogue;
+use synth::instruments::{Family, Kind};
 
 /// What can be heard of an instrument.
 #[derive(Clone, Debug)]
@@ -38,55 +40,47 @@ impl Row {
     }
 }
 
-/// Whose it is, whether it lasts, is quick, and plays many at once. (Without a rest
-/// arm: a new sound has to say.)
-fn heard(i: Instrument) -> (&'static str, bool, bool, bool) {
-    let bowed = ("bowed", true, true, true);
+/// Whose it is, whether it is quick, and plays many at once. (Without a rest arm: a
+/// new sound has to say.)
+fn heard(i: Instrument) -> (&'static str, bool, bool) {
     let s = match i {
-        Instrument::Kit(_) => return ("kits", false, true, true),
-        Instrument::Gabber(_) => return ("kicks", false, true, false),
-        Instrument::Noise(_) => return ("winds", true, true, false),
-        Instrument::Deck => return ("decks", true, true, true),
-        Instrument::Brass(_) => return ("brass", true, true, true),
+        Instrument::Kit(_) => return ("kits", true, true),
+        Instrument::Gabber(_) => return ("kicks", true, false),
+        Instrument::Noise(_) => return ("winds", true, false),
+        Instrument::Deck => return ("decks", true, true),
+        Instrument::Brass(_) => return ("brass", true, true),
         Instrument::Sound(s) => s,
     };
     match s {
-        Sound::Tone(p) if p.family == Family::Guitar => ("guitars", false, true, false),
-        Sound::Tone(p) => (
-            "synths",
-            p.kind != Kind::Colour,
-            true,
-            p.kind == Kind::Colour,
-        ),
-        Sound::Eight(_) => ("808s", true, true, false),
+        Sound::Tone(p) if p.family == Family::Guitar => ("guitars", true, false),
+        Sound::Tone(p) => ("synths", true, p.kind == Kind::Colour),
+        Sound::Eight(_) => ("808s", true, false),
         Sound::Guitar(g) if g.kind == Kind::Chords && g.patch.voicing.is_some() => {
-            ("amps", true, true, true)
+            ("amps", true, true)
         }
-        Sound::Guitar(g) => ("guitars", g.patch.voicing.is_some(), true, true),
-        Sound::Wub(_) | Sound::Formant(..) => ("wobbles", true, true, false),
-        Sound::Cloud(_) => ("pads", true, false, true),
-        Sound::SawPad => ("synths", true, false, true),
-        Sound::SawLead => ("synths", true, true, true),
-        Sound::Acid => ("synths", true, true, false),
-        Sound::Lute(_) | Sound::Sitar | Sound::Pluck | Sound::Upright => {
-            ("plucked", false, true, true)
-        }
-        Sound::Bars(p) if p.family == Family::Gong => ("gongs", false, true, true),
-        Sound::Bars(p) if p.family == Family::Keys => ("keys", false, true, true),
-        Sound::Bars(_) => ("bars", false, true, true),
+        Sound::Guitar(_) => ("guitars", true, true),
+        Sound::Wub(_) | Sound::Formant(..) => ("wobbles", true, false),
+        Sound::Cloud(_) => ("pads", false, true),
+        Sound::SawPad => ("synths", false, true),
+        Sound::Wave(p) => ("synths", p.preset.name == "glass", true),
+        Sound::SawLead => ("synths", true, true),
+        Sound::Acid | Sound::Chip(_) => ("synths", true, false),
+        Sound::Struck(m) => ("synths", true, m.chordal()),
+        Sound::Pluck => ("synths", true, true),
+        Sound::Lute(_) | Sound::Sitar => ("plucked", true, true),
+        Sound::Bars(p) if p.family == Family::Gong => ("gongs", true, true),
+        Sound::Bars(p) if p.family == Family::Keys => ("keys", true, true),
+        Sound::Bars(_) => ("bars", true, true),
         Sound::Harpsichord | Sound::Clavinet | Sound::Grand | Sound::Tines(_) => {
-            ("keys", false, true, true)
+            ("keys", true, true)
         }
-        Sound::Choir(_) => ("singers", true, false, true),
-        Sound::PipePad => ("organs", true, false, true),
-        Sound::Pipes | Sound::Wheels => ("organs", true, true, true),
-        Sound::Wood(_) => ("woods", true, true, true),
-        Sound::Wave(_) => ("synths", true, false, true),
-        Sound::Struck(m) => ("synths", m != Model::Stab, true, m.chordal()),
-        Sound::Chip(_) => ("synths", true, true, false),
-        Sound::Hand(p) => ("hands", !p.struck(), true, !p.mono()),
-        Sound::Violin | Sound::Viola | Sound::Cello => bowed,
-        Sound::BowedLow => ("bowed", true, false, true),
+        Sound::Choir(_) => ("singers", false, true),
+        Sound::PipePad => ("organs", false, true),
+        Sound::Pipes | Sound::Wheels => ("organs", true, true),
+        Sound::Wood(_) => ("woods", true, true),
+        Sound::Hand(p) => ("hands", true, !p.mono()),
+        Sound::Violin | Sound::Viola | Sound::Cello | Sound::Upright => ("bowed", true, true),
+        Sound::BowedLow => ("bowed", false, true),
     }
 }
 
@@ -94,15 +88,19 @@ fn heard(i: Instrument) -> (&'static str, bool, bool, bool) {
 pub(super) fn rows() -> &'static [Row] {
     static ROWS: OnceLock<Vec<Row>> = OnceLock::new();
     ROWS.get_or_init(|| {
+        let all = catalogue();
+        let held = all.iter().filter(|e| e.lasts());
+        let lasts: BTreeSet<&str> = held.map(|e| e.name()).collect();
         (instruments().into_iter())
             .filter_map(|name| {
                 let (i, role) = instrument(&name)?;
-                let (kin, lasts, quick, many) = heard(i);
+                let (kin, quick, many) = heard(i);
                 Some(Row {
                     role,
                     kin,
                     reach: compass(i, role),
-                    lasts,
+                    // (The low strings together are no row of the catalogue: cellos.)
+                    lasts: lasts.contains(row_of(i)) || name == "bowed-low",
                     quick,
                     many,
                     name,

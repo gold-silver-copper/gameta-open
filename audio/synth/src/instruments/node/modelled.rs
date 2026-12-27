@@ -290,6 +290,10 @@ impl Listed for Modelled {
         range(self.model)
     }
 
+    fn lasts(&self) -> bool {
+        toned(self.model) && self.model != Model::Stab
+    }
+
     fn mono(&self) -> bool {
         self.model.choke(0) == Choke::Mono
     }
@@ -313,6 +317,10 @@ impl Listed for ModelKit {
 
     fn range(&self) -> (f32, f32) {
         (60.0, 60.0)
+    }
+
+    fn lasts(&self) -> bool {
+        false
     }
 
     fn mono(&self) -> bool {

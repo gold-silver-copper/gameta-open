@@ -304,6 +304,10 @@ impl Listed for Lutes {
         self.preset.lute.range()
     }
 
+    fn lasts(&self) -> bool {
+        false
+    }
+
     fn mono(&self) -> bool {
         false
     }
@@ -644,6 +648,10 @@ impl Listed for Bars {
 
     fn range(&self) -> (f32, f32) {
         self.preset.body.range()
+    }
+
+    fn lasts(&self) -> bool {
+        false
     }
 
     fn mono(&self) -> bool {

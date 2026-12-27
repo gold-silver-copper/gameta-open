@@ -540,6 +540,10 @@ impl Family for Eights {
     fn range(&self) -> (f32, f32) {
         (24.0, 60.0)
     }
+
+    fn lasts(&self) -> bool {
+        true
+    }
 }
 
 /// What a player turns, as it is with nobody turning it: the top, then

@@ -388,6 +388,10 @@ impl Family for Supersaws {
     fn range(&self) -> (f32, f32) {
         self.preset.range()
     }
+
+    fn lasts(&self) -> bool {
+        true
+    }
 }
 
 /// A supersaw's room: the chest and mouth it is turned to, and a string
@@ -444,6 +448,10 @@ impl Family for Band {
 
     fn range(&self) -> (f32, f32) {
         self.preset.range()
+    }
+
+    fn lasts(&self) -> bool {
+        self.preset.sound != BandSound::Pluck
     }
 }
 
