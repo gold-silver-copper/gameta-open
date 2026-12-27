@@ -78,8 +78,9 @@
         '(section 8 open ,(nearly 0.4) (over way) (held (build 4 (loop (low way)))) (lead (loop (free theme))) (out 2 held))
         '(section 4 open ,(nearly 0.44) (over way) (keys (loop (arp 1/2 way))) (lead (loop (free theme))) (out 2 keys))) '(keys (loop (arp 1 way)))))
 ; (One song in four ends on a blow.)
+; (The growl's line is its `retort`; the endings are drawn by an older name.)
 (op a-parting () here
-  (if (= (between 1 4) 1)
+  (reword (if (= (between 1 4) 1)
     (over-its-sub (pick (a-last-blow (lead (seq (take 6 (loop (free theme))) (free (tune (1 4))))) (wub (seq (rest 24) (wobbled sway (low (low (free (tune (1 8 hard)))))))) (growl (seq (rest 24) (wobbled sway (low (low (free (tune (1 8 hard)))))))))
           (a-last-blow (wub (seq (take 6 (loop (wobbled sway (low (low (free riff)))))) (wobbled sway (low (low (free (tune (1 8 hard)))))))) (growl (seq (take 6 (loop (wobbled sway (low (low (free reply)))))) (wobbled sway (low (low (free (tune (1 8 hard)))))))))))
   (pick
@@ -90,7 +91,7 @@
           (drums (seq (take 7 (loop beats)) (grid (kick "X---------------") (crash "X---------------"))))
           (sub (seq (take 7 (loop low-line)) (low (low (low (free (tune (1 4))))))))
           (growl (take 7 (loop (wobbled sway (low (low (free reply)))))))
-          (wub (seq (take 7 (loop (wobbled sway (low (low (free riff)))))) (low (low (free (tune (1 4 hard))))))))))))
+          (wub (seq (take 7 (loop (wobbled sway (low (low (free riff)))))) (low (low (free (tune (1 4 hard))))))))))) (reply retort)))
 
 ; A beat taken by the growl, or by the wub, and given up by the other.
 (op growl-takes (which beat) here
