@@ -120,22 +120,25 @@
 ; (One song in four ends on a blow.)
 (op a-parting () here
   (if (= (between 1 4) 1)
-    (pick (closing-blow (lead (seq (take 6 (loop (free theme))) (free (tune (1 4))))) (wub (seq (rest 24) (wobbled sway (low (low (free (tune (1 8 hard)))))))) (growl (seq (rest 24) (wobbled sway (low (low (free (tune (1 8 hard)))))))))
-          (closing-blow (growl (seq (take 6 (loop (wobbled sway (low (low (free riff)))))) (wobbled sway (low (low (free (tune (1 8 hard)))))))) (wub (seq (take 6 (loop (wobbled-as (then turned-round faster) sway (echo-of riff)))) (wobbled sway (low (low (free (tune (1 8 hard))))))))))
+    (pick (closing-blow (lead (seq (take 6 (loop (free theme))) (free (tune (1 4))))) (wub (seq (rest 24) (wobbled (rates 4 (4 2/3) (3 1/2) (2 1/2) (2 1/3) (1 1/4) - -) (low (low (ringing)))))) (growl (seq (rest 24) (wobbled (rates 4 (4 2/3) (3 1/2) (2 1/2) (2 1/3) (1 1/4) - -) (low (low (ringing)))))))
+          (closing-blow (growl (seq (take 6 (loop (wobbled sway (low (low (free riff)))))) (wobbled (rates 4 (4 2/3) (3 1/2) (2 1/2) (2 1/3) (1 1/4) - -) (low (low (ringing)))))) (wub (seq (take 6 (loop (wobbled-as (then turned-round faster) sway (echo-of riff)))) (wobbled (rates 4 (4 2/3) (3 1/2) (2 1/2) (2 1/3) (1 1/4) - -) (low (low (ringing))))))))
   (pick
     '(l (section 8 close ,(nearly 0.28) (over (seq (take 7 (loop way)) (chords (1 1)))) (held (leave 4 (till-home (low way) (low (chords (1 1)))))) (lead (leave 4 (loop (free theme))))))
     '(l (section 8 close ,(nearly 0.25) (over (seq (take 7 (loop way)) (chords (1 1)))) (lead (leave 4 (loop (far (free theme)))))))
     '(l (section 8 close ,(nearly 0.34) (over (seq (take 7 (loop way)) (chords (1 1)))) (held (leave 4 (till-home (low way) (low (chords (1 1)))))) (keys (leave 4 (till-home (pulse "X-----X---------" way) (chords (1 1)))))))
-    '(l (section 8 close ,(nearly 0.48) (over (seq (take 7 (loop way)) (chords (1 1))))
-          (drums (seq (take 7 (loop beat)) (grid (kick "X---------------") (crash "X---------------"))))
-          (sub (seq (take 7 (loop low-line)) (low (low (low (free (tune (1 4))))))))
-          (growl (take 7 (loop (wobbled sway (low (low (free riff)))))))
-          (wub (seq (take 7 (loop (wobbled-as (then turned-round faster) sway (echo-of riff)))) (low (low (free (tune (1 4 hard))))))))))))
+    '(l (section 8 close ,(nearly 0.48) (over (seq (take 6 (loop way)) (chords (1 2))))
+          (drums (seq (take 6 (loop beat)) (grid (kick "X---------------") (crash "X---------------"))))
+          (sub (seq (take 6 (loop low-line)) (low (low (low (ringing))))))
+          (growl (take 6 (loop (wobbled sway (low (low (free riff)))))))
+          (wub (seq (take 6 (loop (wobbled-as (then turned-round faster) sway (echo-of riff)))) (wobbled (rates 4 (4 2/3) (3 1/2) (2 1/2) (2 1/3) (1 1/4) - -) (low (low (ringing)))))))))))
 
 ; ---- The wobble: the stabs have the quick ones ----
 (op a-sway () here '(rates ,@(busy) ,@(broad) ,@(busy) ,@(broad)))
 
 (op whole-song () here
+  ; (Where the third voice is, from which beat of the eight bars and for how long: at
+  ; first, from the first calm on, and from the next.)
+  (let places (pick '(l (l 12 2) (l 22 2) (l 20 4)) '(l (l 20 4) (l 14 2) (l 6 2)) '(l (l 6 2) (l 20 2) (l 12 4)) '(l (l 22 2) (l 12 4) (l 4 2))))
   (let the-sway (a-sway))
   (let moved-sway (one-that-moves (pick '(l (traded 3 4) turned-round) '(l turned-round (traded 2 4)) '(l (traded 2 7) turned-round) '(l (traded 4 8) turned-round)) 1 the-sway '(past ,the-sway)))
   ; (What becomes of the wobble: in the middle of the song, and before the end.)
@@ -154,8 +157,8 @@
   ; (From the tune as it was first: never further from it than a bar.)
   (let and-on (one-that-moves (pick '(l (in-bar 3 (moved 2)) (in-bar 2 (moved 1)) (in-bar 3 mirrored)) '(l (in-bar 2 (moved -1)) (in-bar 3 mirrored) (in-bar 3 (moved 2))) '(l (in-bar 3 mirrored) (in-bar 3 (moved 2)) (in-bar 2 (moved 1))) '(l (in-bar 2 (moved 1)) (in-bar 3 (moved -1)) (in-bar 3 mirrored))) 1 the-tune '(past ,the-tune ,second-tune)))
   (let third-turn (a-turn-for 'four-of (done-to and-on the-tune) (+ 1 (mod (+ turn 2) 6)) 1 '(past ,first-chords ,second-chords)))
-  (let elsewhere '(l (rewrite theme ,to-there) ,@(follow-by 'four-of second-turn) (rewrite drop (given-to wub snarl))))
-  (let further '(l (rewrite theme as-written ,and-on) ,@(follow-by 'four-of third-turn)))
+  (let elsewhere '(l (rewrite theme ,to-there) ,@(follow-by 'four-of second-turn) (rewrite drop (given-to wub snarl) (barks-at ,@(nth places 2)))))
+  (let further '(l (rewrite theme as-written ,and-on) ,@(follow-by 'four-of third-turn) (rewrite drop (barks-at ,@(nth places 3)))))
   (let lone '(section ,(pick 4 8) still ,(nearly 0.3) (over way) (lead (loop (far (free theme))))))
   (let wide '(section 8 quiet ,(nearly 0.41) (over way) (held (loop (low way))) (lead (loop (free theme)))))
   (let recutting '(rewrite cuts ,(pick '(stuttered 3) '(rolled 4) '(hiccuped 3))))
@@ -216,14 +219,14 @@
     ,@(if (ups-before plan (+ 1 (count plan))) '(l
     (phrase tap (grid (kick "X-------X-------") (snare "X-------X-------") (china "X-------X-------")))
     (phrase climb
-      (section 4 rise ,(nearly 0.53) (over way) (every 1 (rewrite tap twice-as-fast))
+      (section 4 rise ,(nearly 0.53) (over way) ,@(a-ramp)
         (drums (loop tap)) (sub (loud -6 (loop (roots (low (low (low way))))))) ,@(an-edge))))
       '(l))
     (phrase drop
       (section 8 full ,(nearly 0.79) (over way)
         (drums (par (loop beats) crash-in)) (sub (loop low-line))
-        (growl (making-room (loop (wobbled sway (low (low (free riff))))))) (wub (making-room (loop (wobbled-as (then turned-round faster) sway (echo-of riff)))))
-        (bark (seq (rest 20) (low (low shout))))))
+        (growl (making-room ,@(nth places 1) (loop (wobbled sway (low (low (free riff))))))) (wub (making-room ,@(nth places 1) (loop (wobbled-as (then turned-round faster) sway (echo-of riff)))))
+        (bark (barking ,@(nth places 1) (loop (low (low shout)))))))
     (song ,(a-name)
       (style ,dialect)
       (bpm ,bpm)
@@ -239,7 +242,7 @@
         (wub ,(hire 'wide-reese 'deep-bass 'smooth-growl) (then full) (level ,(between 13 15)) (cut ,(pick 80 100 120)))
         (growl ,(hire 'horn-bass 'wobble 'metallic-bass) (level ,(between 9 11)) (cut ,(pick 100 120 140)) (room ,(between -22 -16)))
         (snarl ,(hire 'yoi-bass 'bright-bass 'smooth-wobble) (level ,(between 12 14)) (cut ,(pick 90 110 130)) (room ,(between -22 -16)))
-        (bark ,(hire 'pluck-bass 'hollow-bass 'bell-bass) (level ,(between 8 10)) (cut ,(pick 100 130 160)) (room ,(between -18 -12)))
+        (bark ,(hire 'pluck-bass 'bright-bass 'bell-bass) (level ,(between 8 10)) (cut ,(pick 100 130 160)) (room ,(between -18 -12)))
         (lead ,(hire 'lead-guitar 'square-lead 'saw-lead 'viola 'picked-lead 'clarinet 'horn 'cello) (level ,(between -3 0))
           (pan ,(pick 0 0.15 -0.15)) (room ,(between -14 -8)) (echo ,(between -22 -14)))
         (held ,(hire 'bowed-low 'supersaw-pad 'horn 'dark-pads 'pipe-pad 'tonewheels) (level ,(between -9 -6)) (room ,(between -10 -6)))

@@ -1018,6 +1018,59 @@ fn a_loop_that_comes_near_is_an_event() {
     assert!(near >= 10, "it comes near {near} times in forty songs");
 }
 
+/// Which bass a loud close breaks off, at the end of its page: struck there as
+/// hard as before, and held until there is no more.
+fn dubstep_breaks_off(s: &Song) -> Option<String> {
+    let close = (s.music.events.iter()).rfind(|e| matches!(e.what, What::Section { .. }))?;
+    let end = close.at.plus(close.len).unwrap();
+    if !matches!(close.what, What::Section { heat, .. } if heat >= 0.45) {
+        return None;
+    }
+    let notes = |who: &str| -> Vec<(Q, f32)> {
+        let theirs = s
+            .music
+            .events
+            .iter()
+            .filter(|e| e.part.as_deref() == Some(who));
+        let own = theirs.filter_map(|e| match e.what {
+            What::Note { vel, .. } if e.at >= close.at => Some((e.at.plus(e.len).unwrap(), vel)),
+            _ => None,
+        });
+        own.collect()
+    };
+    let late = end.minus(Q::ratio::<1, 8>()).unwrap();
+    (DUBSTEP_BASSES.iter().chain(&["sub"])).find_map(|who| {
+        let all = notes(who);
+        let loudest = all.iter().map(|n| n.1).fold(0.0, f32::max);
+        let held = all.iter().find(|n| n.0 > late && n.1 > loudest / 4.0)?;
+        Some(format!(
+            "{who} breaks off at {end:?}, {:.2} of {loudest:.2}",
+            held.1
+        ))
+    })
+}
+
+#[test]
+fn no_close_of_dubstep_breaks_off() {
+    let (mut wrong, mut caught) = (Vec::new(), 0);
+    for (style, _) in DUBSTEP_STYLES {
+        for n in 93_040..93_080 {
+            let text = crate::vau::page_as("dubstep", style, n).unwrap();
+            let mut s = song("page", &text, books::shelf).unwrap();
+            wrong.extend(dubstep_breaks_off(&s).map(|w| format!("{style} {n}: {w}")));
+            // (Planted: every stroke as hard as the first.)
+            for e in &mut s.music.events {
+                if let What::Note { vel, .. } = &mut e.what {
+                    *vel = 1.0;
+                }
+            }
+            caught += usize::from(dubstep_breaks_off(&s).is_some());
+        }
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+    assert!(caught >= 20, "{caught} of 200 are caught");
+}
+
 /// The most full scenes on end.
 fn dubstep_full_on_end(roles: &[&str]) -> usize {
     let runs = roles.split(|r| *r != "full");
