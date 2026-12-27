@@ -685,22 +685,6 @@ impl Cut {
         self.strokes
     }
 
-    pub fn gate(&self) -> Gate {
-        self.gate
-    }
-
-    pub fn edges(&self) -> Edges {
-        self.edges
-    }
-
-    pub fn reader(&self) -> Reader {
-        self.reader
-    }
-
-    pub fn choke(&self) -> Choke {
-        self.choke
-    }
-
     pub fn mute(&self) -> bool {
         self.mute
     }

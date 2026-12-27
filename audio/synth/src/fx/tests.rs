@@ -508,12 +508,8 @@ fn an_onset_pump_ducks_on_the_kicks_own_frame() {
     }
 }
 
-/// A pad pumped by a follower on the kick, its gain driven through a
-/// modulation edge: a hundredth of a second into each kick it is at least
-/// 6 dB under where it was just before.
-#[test]
-fn a_follower_pumps_a_pad_through_a_modulation_edge() {
-    let mut s = SongBuilder::new(map());
+/// A kick on [`KICKS`] and a pad that always sounds (nodes 1 and 2).
+fn kick_and_pad(s: &mut SongBuilder) -> (NodeRef<Tone>, NodeRef<Tone>) {
     let kick = s.add_as(
         NodeId(1),
         Tone {
@@ -534,6 +530,16 @@ fn a_follower_pumps_a_pad_through_a_modulation_edge() {
             Note::new(frames(k), frames(3_000), Hit(1.0)).id(NoteId(i as u32)),
         );
     }
+    (kick, pad)
+}
+
+/// A pad pumped by a follower on the kick, its gain driven through a
+/// modulation edge: a hundredth of a second into each kick it is at least
+/// 6 dB under where it was just before.
+#[test]
+fn a_follower_pumps_a_pad_through_a_modulation_edge() {
+    let mut s = SongBuilder::new(map());
+    let (kick, pad) = kick_and_pad(&mut s);
     let follow = s.add_as(NodeId(3), Follower::new());
     let pump = s.add_as(NodeId(4), Utility::new());
     s.audio(kick, 0, follow, 0);
@@ -567,26 +573,7 @@ fn a_follower_pumps_a_pad_through_a_modulation_edge() {
 #[test]
 fn a_keyed_compressor_presses_on_its_key_not_its_input() {
     let mut s = SongBuilder::new(map());
-    let kick = s.add_as(
-        NodeId(1),
-        Tone {
-            hz: 70.0,
-            always: false,
-        },
-    );
-    let pad = s.add_as(
-        NodeId(2),
-        Tone {
-            hz: 220.0,
-            always: true,
-        },
-    );
-    for (i, k) in KICKS.into_iter().enumerate() {
-        s.note(
-            kick,
-            Note::new(frames(k), frames(3_000), Hit(1.0)).id(NoteId(i as u32)),
-        );
-    }
+    let (kick, pad) = kick_and_pad(&mut s);
     let comp = s.add_as(NodeId(3), Compressor::keyed());
     s.audio(pad, 0, comp, 0);
     s.audio(pad, 1, comp, 1);
