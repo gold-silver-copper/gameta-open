@@ -319,3 +319,68 @@ fn light_glides_with_its_letters() {
     println!("{asked} asked");
     assert!(asked > 0, "no line glides while it sounds");
 }
+
+/// A phrase that sounds is on the page, pinned or among the rows that scroll, however
+/// often it was written over before it is first played as it stands in the song. (The
+/// fault: its lines come when their own text sounds, as they did.)
+#[test]
+fn a_phrase_that_sounds_is_on_the_page() {
+    let songs = songs(1);
+    let gone = |page: Arc<Page>| -> Vec<(usize, f64)> {
+        let bar_secs = page.seconds() / page.bars;
+        let mut view = View::new(Selection::Any, page.clone());
+        let mut terminal = Terminal::new(TestBackend::new(106, 36)).unwrap();
+        let mut out = Vec::new();
+        // (Four times a second: what comes is a bar early.)
+        for k in 0..(page.seconds() * 4.0) as usize {
+            view.bar = k as f64 / 4.0 / bar_secs;
+            view.listen(0.25);
+            terminal.draw(|f| view.draw(f)).unwrap();
+            let there = |p: usize| {
+                let is = |r: &Row| matches!(*r, Row::Phrase(q, _) if q as usize == p);
+                view.pinned().iter().chain(view.rows()).any(is)
+            };
+            for (p, phrase) in page.phrases.iter().enumerate() {
+                let sounds = |l: &crate::page::Lit| l.from <= view.bar && view.bar < l.to;
+                let heard = phrase.versions.iter().rposition(|v| v.from <= view.bar);
+                let heard = heard.and_then(|v| phrase.versions.get(v));
+                if heard.is_some_and(|v| !v.rows.is_empty() && v.lits.iter().any(sounds))
+                    && !there(p)
+                {
+                    out.push((p, view.bar));
+                }
+            }
+        }
+        out
+    };
+    let (mut wrong, mut caught) = (Vec::new(), 0);
+    let war = ("breakcore", "war".to_owned(), 58_026);
+    for (genre, style, n) in songs.into_iter().chain([war]) {
+        let page = page_of(genre, n);
+        if let Some((p, bar)) = gone(Arc::new(page.clone())).first() {
+            wrong.push(format!("{genre} {style} {n}: phrase {p} at bar {bar:.1}"));
+        }
+        // (As they were laid by the song's own text alone.)
+        let mut late = page;
+        let mut own = vec![f64::MAX; late.lines.len()];
+        for lit in &late.lits {
+            for l in lit.start.line..=lit.end.line {
+                let own = &mut own[l as usize];
+                *own = own.min(lit.from);
+            }
+        }
+        for (a, b) in late
+            .phrases
+            .iter()
+            .filter_map(|p| p.page_span)
+            .collect::<Vec<_>>()
+        {
+            for l in a..=b {
+                late.lines[l as usize].laid = own[l as usize];
+            }
+        }
+        caught += usize::from(n == 58_026 && !gone(Arc::new(late)).is_empty());
+    }
+    assert!(wrong.is_empty(), "{wrong:#?}");
+    assert_eq!(caught, 1, "the fault was not seen");
+}
