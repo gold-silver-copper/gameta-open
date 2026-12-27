@@ -29,11 +29,6 @@
   (if (+ (note-rests n) (< b 1)) n
     '(several (,(called n) ,(/ b 2)) (,(called n) ,(/ b 2)))))
 (op note-gone (n) here '(- ,(note-beats n)))
-; The highest of them (`side` 1), or the lowest upside down (-1).
-(op furthest (m k side) here
-  (if (< (count m) k) -99
-    (the-larger (if (note-stays (nth m k)) -99 (* side (eval (called (nth m k)) here)))
-                (furthest m (+ k 1) side))))
 (op the-larger (x y) here (if (< x y) y x))
 ; ---- Strokes ----
 ; Every drum of a grid, or the one string of a pulse. The snare stays where
@@ -73,10 +68,10 @@
   (if (< 9 (+ by (reaches m 1 there))) (- by 7) (if (< 3 (- (reaches m -1 there) by)) (+ by 7) by)))
 ; How high it goes (`side` 1), and how low, upside down (-1).
 (op reaches (m side there) here
-  (if (tuneful m) (furthest m 1 side) (furthest-bar m 1 side there)))
+  (if (tuneful m) (furthest m side) (furthest-bar m 1 side there)))
 (op furthest-bar (m k side there) here
   (if (< (count m) k) -99
-    (the-larger (furthest (written-out (nth m k) there) 1 side) (furthest-bar m (+ k 1) side there))))
+    (the-larger (furthest (written-out (nth m k) there) side) (furthest-bar m (+ k 1) side there))))
 (op moved-by (by m) here
   (let m (written-out m here))
   (item-by-item (vau (n k all) there
@@ -421,15 +416,6 @@
   (item-by-item (vau (l k all) there
       (if (if (count l) (is (called l) who) 0) '(,other ,@l) l)) (written-out m here)))
 ; ---- What a tune's craftsmen do to it ----
-; Its notes between two of its beats, one that goes over an edge cut there.
-(op window (from to m) here '(tune ,@(window-on (written-out m here) 1 0 from to)))
-(op window-on (bar k at-beat from to) here
-  (if (< (count bar) k) '(w)
-    (window-note (nth bar k) at-beat from to (window-on bar (+ k 1) (+ at-beat (note-beats (nth bar k))) from to))))
-(op window-note (n at-beat from to rest-of-it) here
-  (let starts (if (< at-beat from) from at-beat))
-  (let ends (if (< to (+ at-beat (note-beats n))) to (+ at-beat (note-beats n))))
-  (if (< starts ends) '(w (,(called n) ,(- ends starts)) ,@rest-of-it) rest-of-it))
 (op paced (by m) here
   (item-by-item (vau (n k all) there '(,(called n) ,(* by (note-beats n)))) m))
 (op two-in-one (one two) here '(tune ,@one ,@two))

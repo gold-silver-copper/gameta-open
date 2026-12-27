@@ -227,6 +227,8 @@ const PRIMS: &[(&str, Prim)] = &[
     ("item-by-item", item_by_item),
     ("past", past),
     ("letters", letters),
+    ("furthest", furthest),
+    ("window", window),
     ("restruck", restruck),
     ("rewrite", |_, c, _, _| {
         c.fault(
@@ -3734,6 +3736,49 @@ fn past(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
         }
     }
     Ok(Value::Code(call.saying(Form::List(all.into()))))
+}
+
+/// `(furthest bar 1)`: the highest step of a written tune, and `(furthest bar -1)`
+/// the lowest, upside down. A rest or a note by its name is no step; of none it is
+/// -99.
+fn furthest(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
+    let [m, side] = operands(call, x, "(furthest tune side)")?;
+    let bar = items(ev, call, std::slice::from_ref(m), here)?;
+    let side = ev.num(side, here)?;
+    let mut most = Q::bars(-99);
+    for n in bar.list().unwrap_or_default().iter().skip(1) {
+        let what = n.list().and_then(<[Node]>::first).unwrap_or(n);
+        if what.word().is_none() {
+            most = most.max(ev.num(what, here)?.scale(side).blame(n)?);
+        }
+    }
+    Ok(number(most))
+}
+
+/// `(window 1 3 bar)`: the notes of a written tune between two of its beats, one
+/// that goes over an edge cut there.
+fn window(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
+    let [from, to, m] = operands(call, x, "(window from to tune)")?;
+    let (from, to) = (ev.num(from, here)?, ev.num(to, here)?);
+    let bar = items(ev, call, std::slice::from_ref(m), here)?;
+    let bar = written_out(&bar);
+    let made = |form| call.saying(form);
+    let mut all = vec![made(Form::Word("tune".into()))];
+    let mut at = Q::ZERO;
+    for n in bar.list().unwrap_or_default().iter().skip(1) {
+        let Some([what, beats, ..]) = n.list() else {
+            return n.fault("a written note has its beats");
+        };
+        let end = at.plus(ev.num(beats, here)?).blame(n)?;
+        let (starts, ends) = (at.max(from), end.min(to));
+        if starts < ends {
+            let long = ends.minus(starts).blame(n)?;
+            let long = made(Form::Num(long, chance::spelt(long).into()));
+            all.push(made(Form::List([what.clone(), long].into())));
+        }
+        at = end;
+    }
+    Ok(Value::Code(made(Form::List(all.into()))))
 }
 
 /// What a phrase that is another's name stands for.
