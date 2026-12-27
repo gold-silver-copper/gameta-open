@@ -441,7 +441,7 @@ const PRIMS: &[(&str, Prim)] = &[
         super::seam::only_for(ev, c, x, h, super::seam::Taken::Sung)
     }),
     ("taken-over", |ev, c, x, h| {
-        super::seam::only_for(ev, c, x, h, super::seam::Taken::Along)
+        super::seam::only_for(ev, c, x, h, super::seam::Taken::Played)
     }),
     ("first-stroke", super::seam::first_stroke),
     ("just-said", super::seam::just_said),
