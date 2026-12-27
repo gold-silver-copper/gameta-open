@@ -565,11 +565,11 @@ fn every_note_stroke_and_pulse_lights_in_new_versions() {
     );
 }
 
-/// A page that rewrites nothing shows as pages did before any could: no
-/// phrases of its own kept at the top, no place held for them. (One is made of
-/// each genre's: what stands on its page, and nothing it becomes.)
+/// A page that rewrites nothing is shown as plain lines, with nothing kept at
+/// the top and no place held for it. (One is made of each genre's: what stands
+/// on its page, and nothing it becomes.)
 #[test]
-fn a_page_that_rewrites_nothing_shows_as_it_did() {
+fn a_page_that_rewrites_nothing_is_plain_lines() {
     for genre in GENRES {
         let whole = compose::vau::piece(genre, 1).unwrap();
         let view = |piece: &Piece| {
@@ -586,6 +586,7 @@ fn a_page_that_rewrites_nothing_shows_as_it_did() {
         let shown = view(&still);
         assert!(shown.page.phrases.is_empty(), "{genre}");
         assert!(shown.pinned().is_empty() && shown.pinned_height() == 0);
+        assert!(!shown.rows().is_empty(), "{genre}: nothing is shown");
         // (And one that does has them.)
         let phrases = !view(&whole).page.phrases.is_empty();
         assert_eq!(phrases, !whole.versions.is_empty(), "{genre}");

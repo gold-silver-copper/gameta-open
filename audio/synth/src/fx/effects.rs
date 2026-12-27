@@ -202,19 +202,3 @@ effect!(
     GAIN: Ratio, TIGHT: Ratio, BOOST: Db, BASS: Ratio, MID: Ratio, TREBLE: Ratio,
     PRESENCE: Ratio, MASTER: Ratio, LEVEL: Gain
 );
-effect!(
-    /// A guitar amp into its cab.
-    pub Rig = dsp::Rig, Effect, |r| dsp::Series(dsp::Amp::new(r), dsp::Cab::new(r));
-    GAIN: Ratio = dsp::Rig::first(dsp::Amp::GAIN),
-    TIGHT: Ratio = dsp::Rig::first(dsp::Amp::TIGHT),
-    BOOST: Db = dsp::Rig::first(dsp::Amp::BOOST),
-    BASS: Ratio = dsp::Rig::first(dsp::Amp::BASS),
-    MID: Ratio = dsp::Rig::first(dsp::Amp::MID),
-    TREBLE: Ratio = dsp::Rig::first(dsp::Amp::TREBLE),
-    PRESENCE: Ratio = dsp::Rig::first(dsp::Amp::PRESENCE),
-    MASTER: Ratio = dsp::Rig::first(dsp::Amp::MASTER),
-    LEVEL: Gain = dsp::Rig::first(dsp::Amp::LEVEL),
-    MIC: Ratio = dsp::Rig::second(dsp::Cab::MIC),
-    CONE: Ratio = dsp::Rig::second(dsp::Cab::CONE),
-    LOW: Hz = dsp::Rig::second(dsp::Cab::LOW)
-);

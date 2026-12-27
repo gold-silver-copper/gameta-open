@@ -214,8 +214,6 @@ pub struct View {
     down: bool,
     /// How many rows were pinned above what scrolls when it last held on.
     above: u16,
-    /// Seconds since laying out expanded code; absent in the folded view.
-    expanded_age: Option<f32>,
     /// Seconds since the last discrete layout change on a living page.
     living_layout_age: f32,
     /// Pinned top rows on a living page (empty on classic pages).
@@ -280,7 +278,6 @@ impl View {
             rested: 0.0,
             down: true,
             above: 0,
-            expanded_age: None,
             living_layout_age: 0.2,
             pinned: Vec::new(),
             pinned_set: Vec::new(),
@@ -480,52 +477,36 @@ impl View {
         // several times per beat. Allow at most five such changes per second
         // during playback. Notes, cuts and letter highlights still run live,
         // and so does the scroll.
-        let has_phrases = !self.page.phrases.is_empty();
-        let mut lay = true;
-        if self.unfolded && !has_phrases {
-            let age = self.expanded_age.map(|a| a + dt.max(0.0));
-            lay = !self.settled || dt <= 0.0 || age.is_none_or(|a| a >= 0.2);
-            self.expanded_age = Some(if lay { 0.0 } else { age.unwrap_or(0.0) });
-        } else {
-            self.expanded_age = None;
-        }
         let body_h = if self.body.height > 0 {
             self.body.height
         } else {
             LEAST[1] - 4
         };
-        if has_phrases {
-            if self.settled && dt > 0.0 {
-                self.living_layout_age = (self.living_layout_age + dt).min(1.0);
-            } else {
-                self.living_layout_age = 1.0;
-            }
-            if !self.settled || dt <= 0.0 || self.living_layout_age >= 0.2 {
-                let prev_pinned = self.pinned.clone();
-                let prev_rows = self.rows.clone();
-                let (prev_set, prev_h) = (self.pinned_set.clone(), self.pinned_h);
-                self.lay_pinned(body_h);
-                // (It gives rows back only if it would for a while: from one scene
-                // to the next it is short for a moment.)
-                let shorter = self.settled && dt > 0.0 && self.pinned_h < prev_h;
-                self.shorter = if shorter { self.shorter + dt } else { 0.0 };
-                if shorter && self.shorter < 0.4 {
-                    self.pinned = prev_pinned.clone();
-                    (self.pinned_set, self.pinned_h) = (prev_set, prev_h);
-                }
-                self.lay_rows();
-                if self.settled && (self.pinned != prev_pinned || self.rows != prev_rows) {
-                    self.living_layout_age = 0.0;
-                }
-            }
+
+        if self.settled && dt > 0.0 {
+            self.living_layout_age = (self.living_layout_age + dt).min(1.0);
         } else {
-            self.pinned.clear();
-            self.pinned_set.clear();
-            self.pinned_h = 0;
-            if lay {
-                self.lay_rows();
+            self.living_layout_age = 1.0;
+        }
+        if !self.settled || dt <= 0.0 || self.living_layout_age >= 0.2 {
+            let prev_pinned = self.pinned.clone();
+            let prev_rows = self.rows.clone();
+            let (prev_set, prev_h) = (self.pinned_set.clone(), self.pinned_h);
+            self.lay_pinned(body_h);
+            // (It gives rows back only if it would for a while: from one scene
+            // to the next it is short for a moment.)
+            let shorter = self.settled && dt > 0.0 && self.pinned_h < prev_h;
+            self.shorter = if shorter { self.shorter + dt } else { 0.0 };
+            if shorter && self.shorter < 0.4 {
+                self.pinned = prev_pinned.clone();
+                (self.pinned_set, self.pinned_h) = (prev_set, prev_h);
+            }
+            self.lay_rows();
+            if self.settled && (self.pinned != prev_pinned || self.rows != prev_rows) {
+                self.living_layout_age = 0.0;
             }
         }
+
         let scroll_h = body_h.saturating_sub(self.pinned_h).max(1);
         self.follow(scroll_h, dt);
     }
@@ -536,11 +517,6 @@ impl View {
     fn update_phrases(&mut self, avail_cols: usize) {
         let page = &self.page;
         self.active_rewrites.clear();
-        if page.phrases.is_empty() {
-            self.phrase_state.clear();
-            self.phrase_wraps.clear();
-            return;
-        }
         let bar = self.bar;
         self.phrase_state
             .resize(page.phrases.len(), PhraseState::default());
@@ -862,14 +838,9 @@ impl View {
             (&page.captions, &page.captions_at)
         };
         self.rows.clear();
-        let has_phrases = !page.phrases.is_empty();
-        let mut emitted_phrase = if has_phrases {
-            vec![false; page.phrases.len()]
-        } else {
-            Vec::new()
-        };
+        let mut emitted_phrase = vec![false; page.phrases.len()];
         for (l, line) in page.lines.iter().enumerate() {
-            if has_phrases && let Some(&Some(p_idx)) = page.line_phrase.get(l) {
+            if let Some(&Some(p_idx)) = page.line_phrase.get(l) {
                 // (Whose line it is, and who else stands on it.)
                 let here = |p: &crate::page::Phrase| {
                     p.page_span
@@ -976,23 +947,21 @@ impl View {
         // actively sounding, or rewritten to sound at once, in the scroll area,
         // keep it in view rather than scrolling away to a bare call site like
         // `(until ... drop)`. (One rewritten for later is not worth a journey.)
-        if !page.phrases.is_empty()
-            && let Some(sec_row) = self.rows.iter().position(|r| match *r {
-                Row::Phrase(p, 0) => page.phrases.get(p as usize).is_some_and(|ph| {
-                    let st = self.phrase_state.get(p as usize).copied();
-                    let st = st.unwrap_or_default();
-                    !ph.pinned
-                        && ph.versions.get(st.ver).is_some_and(|v| {
-                            let at = match st.morph {
-                                Some(_) => v.from.max(bar) + 0.01,
-                                None => bar,
-                            };
-                            v.lits.iter().any(|l| l.from <= at && at < l.to)
-                        })
-                }),
-                _ => false,
-            })
-        {
+        if let Some(sec_row) = self.rows.iter().position(|r| match *r {
+            Row::Phrase(p, 0) => page.phrases.get(p as usize).is_some_and(|ph| {
+                let st = self.phrase_state.get(p as usize).copied();
+                let st = st.unwrap_or_default();
+                !ph.pinned
+                    && ph.versions.get(st.ver).is_some_and(|v| {
+                        let at = match st.morph {
+                            Some(_) => v.from.max(bar) + 0.01,
+                            None => bar,
+                        };
+                        v.lits.iter().any(|l| l.from <= at && at < l.to)
+                    })
+            }),
+            _ => false,
+        }) {
             scene = Some(whole(sec_row));
         }
         // (Else a phrase left where it stands in the song, while it sounds.)
@@ -1211,6 +1180,8 @@ impl View {
             .map_or(aim, |(head, _)| head.saturating_sub(pad))
             .min(most);
         let here = score(aim);
+        // (Nobody sounds in what scrolls: at most a stroke now and then above.)
+        let bare = (moments.iter()).all(|(_, _, rows)| seen(rows, aim..aim + height) == 0);
         let best = (0..=most)
             .map(|top| (score(top), std::cmp::Reverse(top.abs_diff(liked)), top))
             .max();
@@ -1235,7 +1206,8 @@ impl View {
             && (jump
                 || worth_it(top)
                 || here < SOMEBODY && there >= SOMEBODY
-                || covered && here < 4 * SOMEBODY && there >= 4 * SOMEBODY)
+                || covered && here < 4 * SOMEBODY && there >= 4 * SOMEBODY
+                || bare && here < 3 * SOMEBODY && there >= 4 * SOMEBODY)
         {
             self.down = top > aim;
             self.rested = 0.0;
@@ -1398,10 +1370,6 @@ impl View {
     fn light_phrases(&mut self) {
         let (page, bar) = (&self.page, self.bar);
         self.phrase_lit.clear();
-        if page.phrases.is_empty() {
-            self.phrase_glow.clear();
-            return;
-        }
         self.phrase_glow.resize(page.phrases.len(), Vec::new());
         for (pi, phrase) in page.phrases.iter().enumerate() {
             let st = self.phrase_state.get(pi).copied().unwrap_or_default();
@@ -1720,8 +1688,7 @@ impl View {
             area.width,
             area.height.saturating_sub(top_h + foot_h + bottom_gap),
         );
-        if !self.page.phrases.is_empty() && (self.body != prev_body || self.phrase_wraps.is_empty())
-        {
+        if self.body != prev_body || self.phrase_wraps.len() != self.page.phrases.len() {
             let avail_cols = self.phrase_avail_cols(self.body);
             self.update_phrases(avail_cols);
             self.lay_pinned(self.body.height);
@@ -1988,74 +1955,73 @@ impl View {
 
         // 1b. Subtle left accent bar and faint text-column wash behind any
         //     living phrase actively rewriting itself, gliding with its rows.
-        if !page.phrases.is_empty() {
-            let text_col = crate::draw::margin_at(page, self.body) + GUTTER;
-            let text_w = self.body.right().saturating_sub(text_col).max(1);
-            let mut active_p: Option<(u32, u16, u16, f32)> = None;
-            let flush = |span: Option<(u32, u16, u16, f32)>, paint: &mut gpu::Paint| {
-                let Some((p, y0, y1, dy_eighths)) = span else {
-                    return;
-                };
-                let Some(st) = self.phrase_state.get(p as usize) else {
-                    return;
-                };
-                let Some(t) = st.morph else { return };
-                let s = (std::f32::consts::PI * t).sin();
-                if s <= 0.02 {
-                    return;
-                }
-                let ink = page
-                    .phrases
-                    .get(p as usize)
-                    .and_then(|ph| ph.ink)
-                    .map_or(ink::ALERT, |k| ink::player(Some(k)));
-                let raw = px(Rect::new(text_col, y0, text_w, y1 - y0 + 1));
-                let dy_px = cell.h * (dy_eighths / 88.0);
-                let r = gpu::Rect::new(raw.x, raw.y + dy_px, raw.w, raw.h);
-                let c = gpu::rgb(ink);
-                // Crisp 3px accent bar in the gutter beside the morphing phrase.
-                let bar_w = (cell.w * 0.25).clamp(2.0, 4.0);
-                paint.rect(
-                    gpu::Rect::new((r.x - bar_w * 2.0).max(body.x), r.y, bar_w, r.h),
-                    c.with_alpha(0.55 * s),
-                );
-                // Very gentle rightward-fading wash across the text column only.
-                let a = 0.036 * s;
-                paint.rect_grad(
-                    r,
-                    [
-                        c.with_alpha(a),
-                        c.with_alpha(0.0),
-                        c.with_alpha(0.0),
-                        c.with_alpha(a),
-                    ],
-                );
+
+        let text_col = crate::draw::margin_at(page, self.body) + GUTTER;
+        let text_w = self.body.right().saturating_sub(text_col).max(1);
+        let mut active_p: Option<(u32, u16, u16, f32)> = None;
+        let flush = |span: Option<(u32, u16, u16, f32)>, paint: &mut gpu::Paint| {
+            let Some((p, y0, y1, dy_eighths)) = span else {
+                return;
             };
-            for &(y, row, below) in &glides {
-                match row {
-                    Row::Phrase(p, _)
-                        if self
-                            .phrase_state
-                            .get(p as usize)
-                            .is_some_and(|s| s.morph.is_some()) =>
-                    {
-                        match active_p {
-                            Some((ap, y0, _, dy)) if ap == p => {
-                                active_p = Some((ap, y0, y, dy));
-                            }
-                            prev => {
-                                flush(prev, paint);
-                                active_p = Some((p, y, y, below));
-                            }
+            let Some(st) = self.phrase_state.get(p as usize) else {
+                return;
+            };
+            let Some(t) = st.morph else { return };
+            let s = (std::f32::consts::PI * t).sin();
+            if s <= 0.02 {
+                return;
+            }
+            let ink = page
+                .phrases
+                .get(p as usize)
+                .and_then(|ph| ph.ink)
+                .map_or(ink::ALERT, |k| ink::player(Some(k)));
+            let raw = px(Rect::new(text_col, y0, text_w, y1 - y0 + 1));
+            let dy_px = cell.h * (dy_eighths / 88.0);
+            let r = gpu::Rect::new(raw.x, raw.y + dy_px, raw.w, raw.h);
+            let c = gpu::rgb(ink);
+            // Crisp 3px accent bar in the gutter beside the morphing phrase.
+            let bar_w = (cell.w * 0.25).clamp(2.0, 4.0);
+            paint.rect(
+                gpu::Rect::new((r.x - bar_w * 2.0).max(body.x), r.y, bar_w, r.h),
+                c.with_alpha(0.55 * s),
+            );
+            // Very gentle rightward-fading wash across the text column only.
+            let a = 0.036 * s;
+            paint.rect_grad(
+                r,
+                [
+                    c.with_alpha(a),
+                    c.with_alpha(0.0),
+                    c.with_alpha(0.0),
+                    c.with_alpha(a),
+                ],
+            );
+        };
+        for &(y, row, below) in &glides {
+            match row {
+                Row::Phrase(p, _)
+                    if self
+                        .phrase_state
+                        .get(p as usize)
+                        .is_some_and(|s| s.morph.is_some()) =>
+                {
+                    match active_p {
+                        Some((ap, y0, _, dy)) if ap == p => {
+                            active_p = Some((ap, y0, y, dy));
+                        }
+                        prev => {
+                            flush(prev, paint);
+                            active_p = Some((p, y, y, below));
                         }
                     }
-                    _ => {
-                        flush(active_p.take(), paint);
-                    }
+                }
+                _ => {
+                    flush(active_p.take(), paint);
                 }
             }
-            flush(active_p, paint);
         }
+        flush(active_p, paint);
 
         // 2. Slow, merged percussion swell: smooth C^1 attack and slow decay
         //    over a 2.4s lookback so rapid 200+ bpm hits merge into a warm
@@ -2459,13 +2425,8 @@ impl View {
         // the music (riff knocks, 808/bend letter slides, held-note lean,
         // fugue chasing voices, larger in drops, smaller and higher in calm).
         let chord_mask = ((1.0 - drop_fade) * (1.0 - cut_presence)).clamp(0.0, 1.0);
-        let chord_scale = if !self.page.phrases.is_empty() {
-            0.50
-        } else {
-            1.0
-        };
         if chord_mask > 0.01 {
-            self.large_chord(backdrop, now, chord_mask * chord_scale, paint);
+            self.large_chord(backdrop, now, 0.5 * chord_mask, paint);
         }
         paint.pop_clip();
     }

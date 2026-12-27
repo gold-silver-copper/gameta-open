@@ -654,8 +654,8 @@ pub(super) fn voices_laws<F: Listed>(row: F, name: &str) -> BTreeSet<&'static st
                     _ => false,
                 }
             });
-        // (A node port that says how another of the note's is done, as where
-        // a voice sings: heard with that one turned up.)
+        // (A node port that says how another is done, as where a voice sings
+        // or how quick a chorus swirls: heard with that one turned up.)
         let moves = moves
             || (p.scope == Scope::Node
                 && F::PORTS.iter().enumerate().any(|(k, other)| {
@@ -665,16 +665,24 @@ pub(super) fn voices_laws<F: Listed>(row: F, name: &str) -> BTreeSet<&'static st
                                 if bound {
                                     bind_any(s, n, i, &[(Beat::ZERO, v)]);
                                 }
+                                let at = [(Beat::ZERO, other.hi)];
+                                if other.scope == Scope::Node {
+                                    bind_any(s, n, k as u16, &at);
+                                }
                                 if let Some((_, hit)) = hits.first() {
-                                    let held = note(1, 0, 36_000, *hit);
-                                    let at = [(Beat::ZERO, other.hi)];
-                                    s.note(n, curve_any(held, k as u16, &at));
+                                    let mut held = note(1, 0, 36_000, *hit);
+                                    if other.scope == Scope::Note {
+                                        held = curve_any(held, k as u16, &at);
+                                    }
+                                    s.note(n, held);
                                 }
                             }),
                             3 * SECOND / 2,
                         )
                     };
-                    other.scope == Scope::Note && same(&up(true), &up(false)).is_err()
+                    let its = other.scope == Scope::Note
+                        || (other.name != p.name && row.turns(p.word));
+                    its && same(&up(true), &up(false)).is_err()
                 }));
         if moves {
             moved.insert(p.name);
@@ -1209,8 +1217,20 @@ fn one_note_more_than_an_instrument_holds_is_one_steal() {
     holds(Tonewheels::new(), 99, 16);
     assert_eq!(steals(&Tonewheels::new(), 99, 24), 8);
     holds(Lutes::new(struck::OUD), 99, struck::OUD.lute.courses().len());
-    holds(Choirs::new(sung::CHOIR), 99, 12);
     holds(Choirs::new(sung::CHANT), 99, 3);
+    // (A choir holds what its parts can divide: a note a singer, and one more
+    // takes one; of four under the tenors its three basses sing three.)
+    let sung = |notes: &[f32]| {
+        let hits = notes.iter().map(|n| sung::Sung::at(*n)).collect();
+        let bench = Bench::new(Choirs::new(sung::CHOIR), 99, hits);
+        let struck = |b: Bench<Choirs>, k| b.at(0, Ev::On(k as u64 + 1, k, 1.0, 96_000));
+        (0..notes.len()).fold(bench, struck).hear(2 * Q, false).steals
+    };
+    let all = [
+        38.0, 41.0, 44.0, 49.0, 51.0, 53.0, 55.0, 57.0, 59.0, 62.0, 65.0, 68.0, 36.0,
+    ];
+    assert_eq!([sung(&all[..12]), sung(&all)], [0, 1]);
+    assert_eq!([sung(&all[..3]), sung(&[36.0, 38.0, 41.0, 44.0])], [0, 1]);
 }
 
 /// The strongest pitch (Hz) of one side of `x` between `lo` and `hi` Hz: the

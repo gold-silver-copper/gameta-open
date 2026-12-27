@@ -48,29 +48,49 @@ pub struct Voicing {
 }
 
 impl Voicing {
-    /// High-gain rhythm: tight below, the mids a little under noon, the
-    /// cab miked toward the cone's centre so the pick's bite comes
-    /// through.
     /// The rig's parameter values for this voicing: the amp's, then the
     /// cab's (its box resonance follows how tight the amp is).
-    pub fn values(&self) -> [f32; 12] {
+    pub fn values(&self) -> [f32; 14] {
+        self.turned([0.0; 4], 0.0)
+    }
+
+    /// The same as a player has it, each -1..1 and 0 its own: `hollow` (1 the
+    /// middle taken out, -1 pushed forward), `tight` (its low end), `cab` (1 a
+    /// small hard box, -1 a big old one) and `mic` (1 at the cone's centre,
+    /// close; -1 off its edge and further back).
+    /// `drive` is the dB more it is played into it, which a clean amp gives
+    /// back as loudness.
+    pub fn turned(&self, words: [f32; 4], drive: f32) -> [f32; 14] {
         let unit = crate::unit;
+        let [hollow, tight, cab, mic] =
+            words.map(|x| if x.is_finite() { x.clamp(-1.0, 1.0) } else { 0.0 });
+        // (As loud whatever is turned: the dB each is off by, on every voicing
+        // within one or so.)
+        let clean = (1.0 - 5.0 * self.gain).max(0.0);
+        let drive = if drive.is_finite() { drive.clamp(-24.0, 12.0) } else { 0.0 };
+        let louder = 0.8 * hollow + 0.5 * tight - 0.8 * cab - 0.5 * mic - 0.25 * clean * drive;
+        let tight = unit(self.tight + 0.3 * tight);
         [
             unit(self.gain),
-            unit(self.tight),
+            tight,
             self.boost.clamp(0.0, 24.0),
-            unit(self.bass),
-            unit(self.mid),
+            unit(self.bass + 0.3 * hollow),
+            unit(self.mid - 0.45 * hollow),
             unit(self.treble),
             unit(self.presence),
             unit(self.master),
-            self.level.clamp(0.0, 2.0),
-            unit(self.mic),
-            self.cone.clamp(-1.0, 1.0),
-            45.0 + 90.0 * unit(self.tight),
+            (self.level * 10f32.powf(louder / 20.0)).clamp(0.0, 2.0),
+            unit(self.mic + 0.4 * mic),
+            (self.cone + mic).clamp(-1.0, 1.0),
+            45.0 + 90.0 * tight,
+            cab,
+            mic,
         ]
     }
 
+    /// High-gain rhythm: tight below, the mids a little under noon, the
+    /// cab miked toward the cone's centre so the pick's bite comes
+    /// through.
     pub const RHYTHM: Voicing = Voicing {
         gain: 0.2,
         tight: 0.55,
@@ -922,6 +942,23 @@ impl Guitar {
         }
     }
 
+    /// How it is set up, each -1..1 and 0 its own: where the `pickup` sits (1
+    /// an octave nearer the neck, round; as loud wherever it is) and the
+    /// strings' `age` (1 long worn, -1 new).
+    pub fn set_up(&mut self, words: [f32; 2]) {
+        let [pickup, age] =
+            words.map(|x| if x.is_finite() { x.clamp(-1.0, 1.0) } else { 0.0 });
+        let (m, p) = (self.made, &mut self.patch);
+        p.place = (m.place * 2f32.powf(pickup)).clamp(0.04, 0.4);
+        p.gain = m.gain * 2f32.powf(-0.5 * pickup);
+        p.wear = (m.wear + 10.0 * age).max(0.0);
+        let (place, wear) = (p.place, p.wear);
+        for s in &mut self.slots {
+            s.ks.listen([place - COILS, place + COILS]);
+            s.ks.wear(wear);
+        }
+    }
+
     /// How many strings were taken from another note while it sounded,
     /// since last asked (a pool too small for what is played).
     pub fn steals(&mut self) -> u32 {
@@ -1435,6 +1472,9 @@ impl Guitar {
                 (s.force, hardness)
             };
             let Pick { place: to, hardness: by, .. } = s.pick;
+            // (A soft pick, or one far from the bridge, sets more of the string
+            // going: as loud however it is held.)
+            let force = force * 10f32.powf((4.0 * by - 2.0 * to) / 20.0);
             let (at, hardness, slip) = if to == 0.0 && by == 0.0 {
                 (PICK_AT, hardness, p.slip)
             } else {

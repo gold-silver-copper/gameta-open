@@ -19,18 +19,23 @@ const CALM: f64 = 1.0;
 /// (Fewer lines than this are not a move: rows open and fold away.)
 const MOVE: i64 = 4;
 
-/// One song of every style, the first from 58000.
-fn songs() -> Vec<(&'static str, String, u64)> {
+/// So many songs of every style, the first from 58000.
+fn songs(each: usize) -> Vec<(&'static str, String, u64)> {
     let mut out = Vec::new();
     for genre in GENRES {
         let mut styles = BTreeMap::new();
-        for n in 58_000..58_060 {
+        for n in 58_000..58_200 {
             if let Some(style) = compose::vau::style(genre, n) {
-                styles.entry(style).or_insert(n);
+                let of: &mut Vec<u64> = styles.entry(style).or_default();
+                if of.len() < each {
+                    of.push(n);
+                }
             }
         }
         assert!(!styles.is_empty(), "{genre} has no styles");
-        out.extend(styles.into_iter().map(|(s, n)| (genre, s, n)));
+        for (style, of) in styles {
+            out.extend(of.into_iter().map(|n| (genre, style.clone(), n)));
+        }
     }
     out
 }
@@ -148,7 +153,7 @@ fn listen(heard: &Page, shown: Arc<Page>, unfolded: bool, at: impl Fn(f64) -> f6
 
 #[test]
 fn somebody_sounding_is_always_in_sight_and_the_scroll_is_calm() {
-    let songs = songs();
+    let songs = songs(3);
     let next = AtomicUsize::new(0);
     let faults = std::sync::Mutex::new(Vec::new());
     std::thread::scope(|scope| {
@@ -212,7 +217,7 @@ fn a_page_that_lags_and_a_restless_one_are_caught() {
 #[test]
 fn what_a_rewriting_leaves_alone_stays_lit() {
     let mut asked = 0;
-    for (genre, style, n) in songs() {
+    for (genre, style, n) in songs(1) {
         let page = page_of(genre, n);
         let says = |rows: &[Vec<char>]| {
             let all: Vec<String> = rows.iter().map(|r| r.iter().collect()).collect();
@@ -268,7 +273,7 @@ fn light_glides_with_its_letters() {
         gpu::Rect::new(x * cell.0, y * cell.1, w * cell.0, h * cell.1)
     };
     let mut asked = 0;
-    for (genre, style, n) in songs() {
+    for (genre, style, n) in songs(1) {
         let page = Arc::new(page_of(genre, n));
         let mut view = View::new(Selection::Any, page.clone());
         view.player_levels = vec![1.0; page.players.len()];
