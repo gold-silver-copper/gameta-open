@@ -103,6 +103,16 @@ fn low_pair(kick: &[f32], sub: &[f32], both: &[f32], bpm: f64, bars: f64) -> [f6
     [db(louder / kept), db(power / sum), wander, db(sum)]
 }
 
+fn mono(audio: &[f32]) -> Vec<f32> {
+    let both = audio.as_chunks::<2>().0.iter();
+    both.map(|c| 0.5 * (c[0] + c[1])).collect()
+}
+
+/// The true peak (dBTP).
+fn peak(audio: &[f32]) -> f64 {
+    20.0 * f64::from(dsp::measure::true_peak(audio)).max(1e-9).log10()
+}
+
 /// Side over middle under 120 Hz (dB) in bars `spans`.
 fn low_side(audio: &[f32], bpm: f64, spans: &[(f64, f64)]) -> f64 {
     let mut f = [0; 4].map(|_| dsp::Biquad::lowpass(RATE_F, 120.0, 0.707));
@@ -156,13 +166,13 @@ fn master(score: &Score, audio: &[f32], secs: f64) -> String {
         .map(|h| {
             let (i, j) = frames(audio, bpm, *h);
             let x = &audio[2 * i..2 * j];
-            let tp = 20.0 * f64::from(dsp::measure::true_peak(x)).max(1e-9).log10();
+            let tp = peak(x);
             let rms = 20.0 * f64::from(dsp::measure::rms(x)).max(1e-9).log10();
             tp - rms
         })
         .collect();
     let nan = audio.iter().filter(|x| !x.is_finite()).count();
-    let tp = 20.0 * f64::from(dsp::measure::true_peak(audio)).max(1e-9).log10();
+    let tp = peak(audio);
     let length = audio.len() as f64 / 2.0 / f64::from(RATE_F);
     let form: Vec<String> = (s.iter())
         .map(|x| format!("{:?}{:.0}", x.role, lufs(audio, bpm, bars(x))))
@@ -780,7 +790,7 @@ fn hear(score: &Score, audio: &[f32]) -> Heard {
         .collect();
     Heard {
         lufs: f64::from(dsp::measure::loudness(audio, RATE_F)),
-        peak: 20.0 * f64::from(dsp::measure::true_peak(audio)).max(1e-9).log10(),
+        peak: peak(audio),
         arc: median(hard.clone()) - median(quiet),
         climb: hard.last().unwrap_or(&f64::NAN) - hard.first().unwrap_or(&f64::NAN),
         side: low_side(audio, bpm, &spans),
@@ -1096,16 +1106,11 @@ fn the_five_driven_808s_match_long_808_and_stay_mono_and_clean() {
         );
         let score = play::score(&song).unwrap().0;
         let full = render(&score, 0.25).unwrap();
-        let tp = 20.0 * f64::from(dsp::measure::true_peak(&full)).max(1e-9).log10();
+        let tp = peak(&full);
         assert!(tp <= -1.0, "{name}: true peak {tp:.2} dBTP");
         let side = low_side(&full, 140.0, &[(0.0, 4.0)]);
         assert!(side <= -20.0, "{name}: sub side/mid {side:.1} dB");
-        let mono: Vec<f32> = iso
-            .as_chunks::<2>()
-            .0
-            .iter()
-            .map(|c| 0.5 * (c[0] + c[1]))
-            .collect();
+        let mono = mono(&iso);
         let bands =
             dsp::measure::band_power(&mono, RATE_F, 8192, 4096, &[(20.0, 100.0), (100.0, 400.0)]);
         assert!(
@@ -1126,12 +1131,7 @@ fn smooth_wobble_and_smooth_growl_keep_zero_fold_fm_throat_and_cut_harshness() {
         crate::vau::song("t", &text, |_| None).unwrap()
     };
     let harsh_share = |audio: &[f32]| -> (f64, f64) {
-        let mono: Vec<f32> = audio
-            .as_chunks::<2>()
-            .0
-            .iter()
-            .map(|c| 0.5 * (c[0] + c[1]))
-            .collect();
+        let mono = mono(audio);
         let b = dsp::measure::band_power(
             &mono,
             RATE_F,
@@ -1174,7 +1174,7 @@ fn smooth_wobble_and_smooth_growl_keep_zero_fold_fm_throat_and_cut_harshness() {
             "{name}: 2-5k share {harsh:.2}% not far below brostep {bro_harsh:.2}%"
         );
         let full = render(&score, 0.1).unwrap();
-        let tp = 20.0 * f64::from(dsp::measure::true_peak(&full)).max(1e-9).log10();
+        let tp = peak(&full);
         assert!(tp <= -1.0, "{name}: true peak {tp:.2} dBTP");
         let side = low_side(&full, 140.0, &[(0.0, 4.0)]);
         assert!(side <= -20.0, "{name}: sub side/mid {side:.1} dB");
@@ -1297,12 +1297,7 @@ fn dark_long_hall_damps_tail_and_raises_room_low_cut_without_moving_old_songs() 
     let dark_audio = render(&dark_score, 4.5).unwrap();
 
     let centroid = |stereo: &[f32]| -> f64 {
-        let mono: Vec<f32> = stereo
-            .as_chunks::<2>()
-            .0
-            .iter()
-            .map(|c| 0.5 * (c[0] + c[1]))
-            .collect();
+        let mono = mono(&stereo);
         let n = 8192usize;
         let bin_hz = f64::from(RATE_F) / n as f64;
         let (mut mf, mut ms) = (0.0f64, 0.0f64);
@@ -1339,471 +1334,7 @@ fn dark_long_hall_damps_tail_and_raises_room_low_cut_without_moving_old_songs() 
 }
 
 #[test]
-fn low_clap_and_dull_hat_darken_spectrum_and_register() {
-    let names = crate::vau::play::instruments();
-    assert!(names.iter().any(|n| n == "low-clap"));
-    assert!(names.iter().any(|n| n == "dull-hat"));
-
-    let bands = |audio: &[f32]| -> (f64, f64, f64) {
-        let mono: Vec<f32> = audio
-            .as_chunks::<2>()
-            .0
-            .iter()
-            .map(|c| 0.5 * (c[0] + c[1]))
-            .collect();
-        let n = 4096usize;
-        let bin_hz = f64::from(RATE_F) / n as f64;
-        let (mut tot, mut low_mid, mut high, mut mf, mut ms) = (0.0, 0.0, 0.0, 0.0, 0.0);
-        dsp::measure::spectra(&mono, n, 2048, |bins| {
-            for (k, &p) in bins.iter().enumerate().skip(1) {
-                let hz = k as f64 * bin_hz;
-                let pf = f64::from(p);
-                tot += pf;
-                if (200.0..1000.0).contains(&hz) {
-                    low_mid += pf;
-                }
-                if hz >= 7000.0 {
-                    high += pf;
-                }
-                let mag = pf.sqrt();
-                mf += hz * mag;
-                ms += mag;
-            }
-        });
-        (
-            mf / ms.max(1e-20),
-            100.0 * low_mid / tot.max(1e-20),
-            100.0 * high / tot.max(1e-20),
-        )
-    };
-
-    let render_kit = |kit: &str, line: &str| -> Vec<f32> {
-        let text = format!(
-            "(phrase p (grid {line}))
-(song t (bpm 128) (key d minor)
-  (players (d {kit} (level 0)))
-  (section 2 full (d (loop p))))"
-        );
-        let song = crate::vau::song("t", &text, |_| None).unwrap();
-        heard(&song, 2)
-    };
-
-    let clap_808 = render_kit("tr808", r#"(clap "----X-------X---")"#);
-    let clap_low = render_kit("low-clap", r#"(clap "----X-------X---")"#);
-    let (cent_808_c, mid_808_c, _) = bands(&clap_808);
-    let (cent_low_c, mid_low_c, _) = bands(&clap_low);
-    assert!(
-        mid_low_c > 55.0 && mid_low_c > mid_808_c + 35.0,
-        "low-clap 200-1k share ({mid_low_c:.1}%) should far exceed tr808 ({mid_808_c:.1}%)"
-    );
-    assert!(
-        cent_low_c < cent_808_c,
-        "low-clap centroid ({cent_low_c:.0} Hz) should sit below tr808 ({cent_808_c:.0} Hz)"
-    );
-    let lufs_diff = (lufs(&clap_low, 128.0, (0.0, 2.0)) - lufs(&clap_808, 128.0, (0.0, 2.0))).abs();
-    assert!(
-        lufs_diff <= 2.5,
-        "low-clap loudness delta vs tr808 ({lufs_diff:.1} dB) too wide"
-    );
-
-    let hat_808 = render_kit("tr808", r#"(hats "x-x-x-x-x-x-xox-")"#);
-    let hat_dull = render_kit("dull-hat", r#"(hats "x-x-x-x-x-x-xox-")"#);
-    let (cent_808_h, _, hi_808_h) = bands(&hat_808);
-    let (cent_dull_h, _, hi_dull_h) = bands(&hat_dull);
-    assert!(
-        cent_dull_h + 2500.0 < cent_808_h,
-        "dull-hat centroid ({cent_dull_h:.0} Hz) should sit well below tr808 ({cent_808_h:.0} Hz)"
-    );
-    assert!(
-        hi_dull_h < 35.0 && hi_dull_h + 30.0 < hi_808_h,
-        "dull-hat >7k share ({hi_dull_h:.1}%) should drop sharply vs tr808 ({hi_808_h:.1}%)"
-    );
-}
-
-#[test]
-fn worn_keys_sits_darker_than_epiano_at_matched_level() {
-    assert!(
-        crate::vau::play::instruments()
-            .iter()
-            .any(|n| n == "worn-keys")
-    );
-
-    let measure = |voice: &str| -> (f64, f64, f64, f64) {
-        let text = format!(
-            "(song t (bpm 110) (key d minor)
-  (players (v {voice} (level 0)))
-  (section 4 full (v (chords (1 4) (6 4) (4 4) (5 4)))))"
-        );
-        let song = crate::vau::song("t", &text, |_| None).unwrap();
-        let audio = heard(&song, 4);
-        let l = lufs(&audio, 110.0, (0.0, 4.0));
-        let tp = 20.0 * f64::from(dsp::measure::true_peak(&audio)).max(1e-9).log10();
-        let mono: Vec<f32> = audio
-            .as_chunks::<2>()
-            .0
-            .iter()
-            .map(|c| 0.5 * (c[0] + c[1]))
-            .collect();
-        let n = 4096usize;
-        let bin_hz = f64::from(RATE_F) / n as f64;
-        let (mut tot, mut hi3k, mut mf, mut ms) = (0.0, 0.0, 0.0, 0.0);
-        dsp::measure::spectra(&mono, n, 2048, |bins| {
-            for (k, &p) in bins.iter().enumerate().skip(1) {
-                let hz = k as f64 * bin_hz;
-                let pf = f64::from(p);
-                tot += pf;
-                if hz >= 3000.0 {
-                    hi3k += pf;
-                }
-                let mag = pf.sqrt();
-                mf += hz * mag;
-                ms += mag;
-            }
-        });
-        (l, tp, mf / ms.max(1e-20), 100.0 * hi3k / tot.max(1e-20))
-    };
-
-    let (ep_lufs, _, ep_cent, _) = measure("epiano");
-    let (wk_lufs, wk_tp, wk_cent, wk_hi3k) = measure("worn-keys");
-    assert!(
-        wk_cent + 80.0 < ep_cent,
-        "worn-keys centroid ({wk_cent:.0} Hz) should sit clearly below epiano ({ep_cent:.0} Hz)"
-    );
-    assert!(
-        wk_hi3k < 0.1,
-        "worn-keys >3k share ({wk_hi3k:.2}%) should stay near zero"
-    );
-    assert!(
-        (wk_lufs - ep_lufs).abs() <= 2.0,
-        "worn-keys loudness ({wk_lufs:.1}) should match epiano ({ep_lufs:.1})"
-    );
-    assert!(wk_tp <= -1.0, "worn-keys true peak {wk_tp:.2} dBTP");
-}
-
-#[test]
-fn supersaw_pad_and_lead_hire_and_render_finite_audio() {
-    let names = crate::vau::play::instruments();
-    assert!(names.iter().any(|n| n == "supersaw-pad"));
-    assert!(names.iter().any(|n| n == "supersaw-lead"));
-
-    let render_line = |voice: &str, pat: &str| -> (f64, f64) {
-        let text = format!(
-            "(song t (bpm 110) (key d minor)
-  (players (v {voice} (level 0)))
-  (section 4 full (v {pat})))"
-        );
-        let song = crate::vau::song("t", &text, |_| None).unwrap();
-        let audio = heard(&song, 4);
-        assert!(
-            audio.iter().all(|s| s.is_finite()),
-            "{voice} rendered non-finite sample"
-        );
-        let l = lufs(&audio, 110.0, (0.0, 4.0));
-        let tp = 20.0 * f64::from(dsp::measure::true_peak(&audio)).max(1e-9).log10();
-        (l, tp)
-    };
-
-    let (pad_lufs, pad_tp) = render_line("supersaw-pad", "(chords (1 4) (6 4) (4 4) (5 4))");
-    let (ref_lufs, _) = render_line("dark-pads", "(chords (1 4) (6 4) (4 4) (5 4))");
-    let (lead_lufs, lead_tp) = render_line("supersaw-lead", "(tune (1 2) (3 2) (5 2) (4 2))");
-
-    assert!(
-        pad_lufs.is_finite() && pad_lufs > -40.0,
-        "supersaw-pad loudness {pad_lufs:.1} LUFS"
-    );
-    assert!(
-        (pad_lufs - ref_lufs).abs() <= 4.5,
-        "supersaw-pad ({pad_lufs:.1}) should sit near dark-pads ({ref_lufs:.1})"
-    );
-    assert!(pad_tp <= -1.0, "supersaw-pad true peak {pad_tp:.2} dBTP");
-    assert!(
-        lead_lufs.is_finite() && lead_lufs > -40.0,
-        "supersaw-lead loudness {lead_lufs:.1} LUFS"
-    );
-    assert!(lead_tp <= -1.0, "supersaw-lead true peak {lead_tp:.2} dBTP");
-}
-
-#[test]
-fn every_listed_instrument_is_hireable_and_speaks() {
-    use std::sync::atomic::{AtomicUsize, Ordering};
-
-    let names = crate::vau::play::instruments();
-    let next = AtomicUsize::new(0);
-    let failures = std::sync::Mutex::new(Vec::<String>::new());
-    let threads = std::thread::available_parallelism()
-        .map(usize::from)
-        .unwrap_or(2)
-        .min(8);
-
-    std::thread::scope(|s| {
-        for _ in 0..threads {
-            s.spawn(|| {
-                loop {
-                    let i = next.fetch_add(1, Ordering::Relaxed);
-                    let Some(name) = names.get(i) else {
-                        break;
-                    };
-                    let text = match name.as_str() {
-                        "noise" => "(song t (bpm 120) (key d minor) \
-                            (players (v noise (level 0))) \
-                            (section 1 full (v (rise 4))))"
-                            .to_owned(),
-                        "tape-deck" => "(phrase hook (tune (1 2) (3 2) (5 2) (4 2))) \
-                            (phrase print (reel 120 0.2 (lead hook))) \
-                            (song t (bpm 120) (key d minor) \
-                            (players (lead cello) (v tape-deck (level 0))) \
-                            (section 4 full (v (loop print))))"
-                            .to_owned(),
-                        _ => format!(
-                            "(song t (bpm 120) (key d minor) \
-                            (players (v {name} (level 0))) \
-                            (section 1 full (v (tune (1 4)))))"
-                        ),
-                    };
-                    let song = match crate::vau::song("t", &text, |_| None) {
-                        Ok(song) => song,
-                        Err(e) => {
-                            failures.lock().unwrap().push(format!("{name}: parse {e:?}"));
-                            continue;
-                        }
-                    };
-                    let scored = match play::score(&song) {
-                        Ok((sc, _)) => sc,
-                        Err(e) if e.0.contains("is a kit") => {
-                            let kit_text = format!(
-                                "(phrase p (grid (kick \"X---\") (snare \"-X--\") (clap \"--X-\") (hats \"---X\"))) \
-                                (song t (bpm 120) (key d minor) \
-                                (players (v {name} (level 0))) \
-                                (section 1 full (v (loop p))))"
-                            );
-                            let kit_song = match crate::vau::song("t", &kit_text, |_| None) {
-                                Ok(s) => s,
-                                Err(e2) => {
-                                    failures
-                                        .lock()
-                                        .unwrap()
-                                        .push(format!("{name}: kit parse {e2:?}"));
-                                    continue;
-                                }
-                            };
-                            match play::score(&kit_song) {
-                                Ok((sc, _)) => sc,
-                                Err(e2) => {
-                                    failures
-                                        .lock()
-                                        .unwrap()
-                                        .push(format!("{name}: kit score {e2:?}"));
-                                    continue;
-                                }
-                            }
-                        }
-                        Err(e) => {
-                            failures.lock().unwrap().push(format!("{name}: score {e:?}"));
-                            continue;
-                        }
-                    };
-                    let mut sc = scored;
-                    transparent(&mut sc);
-                    cut(&mut sc, 1);
-                    let audio = match render(&sc, 0.0) {
-                        Ok(a) => a,
-                        Err(e) => {
-                            failures
-                                .lock()
-                                .unwrap()
-                                .push(format!("{name}: render {e:?}"));
-                            continue;
-                        }
-                    };
-                    if !audio.iter().all(|x| x.is_finite()) {
-                        failures
-                            .lock()
-                            .unwrap()
-                            .push(format!("{name}: non-finite sample"));
-                        continue;
-                    }
-                    let peak = audio.iter().map(|x| x.abs()).fold(0.0f32, f32::max);
-                    if peak <= 1e-4 {
-                        failures
-                            .lock()
-                            .unwrap()
-                            .push(format!("{name}: silent (peak {peak:.2e})"));
-                    }
-                }
-            });
-        }
-    });
-
-    let bad = failures.into_inner().unwrap();
-    assert!(
-        bad.is_empty(),
-        "unhireable/silent/non-finite instruments:\n{}",
-        bad.join("\n")
-    );
-}
-
-#[test]
-fn bowed_low_holds_low_chords_dark_and_matched_to_dark_pads() {
-    assert!(
-        crate::vau::play::instruments()
-            .iter()
-            .any(|n| n == "bowed-low")
-    );
-
-    let measure = |voice: &str| -> (f64, f64, f64, f64, f64) {
-        let text = format!(
-            "(song t (bpm 110) (key d minor)
-  (players (v {voice} (level 0) (hands block)))
-  (section 4 full (v (low (chords (1 4) (6 4) (4 4) (5 4))))))"
-        );
-        let song = crate::vau::song("t", &text, |_| None).unwrap();
-        let audio = heard(&song, 4);
-        assert!(
-            audio.iter().all(|s| s.is_finite()),
-            "{voice} rendered non-finite sample"
-        );
-        let l = lufs(&audio, 110.0, (0.0, 4.0));
-        let tp = 20.0 * f64::from(dsp::measure::true_peak(&audio)).max(1e-9).log10();
-        let sm = low_side(&audio, 110.0, &[(0.0, 4.0)]);
-        let mono: Vec<f32> = audio
-            .as_chunks::<2>()
-            .0
-            .iter()
-            .map(|c| 0.5 * (c[0] + c[1]))
-            .collect();
-        let n = 4096usize;
-        let bin_hz = f64::from(RATE_F) / n as f64;
-        let (mut tot, mut low200, mut hi3k) = (0.0, 0.0, 0.0);
-        dsp::measure::spectra(&mono, n, 2048, |bins| {
-            for (k, &p) in bins.iter().enumerate().skip(1) {
-                let hz = k as f64 * bin_hz;
-                let pf = f64::from(p);
-                tot += pf;
-                if hz < 200.0 {
-                    low200 += pf;
-                }
-                if hz >= 3000.0 {
-                    hi3k += pf;
-                }
-            }
-        });
-        (
-            l,
-            tp,
-            sm,
-            100.0 * low200 / tot.max(1e-20),
-            100.0 * hi3k / tot.max(1e-20),
-        )
-    };
-
-    let (pad_lufs, _, _, _, _) = measure("dark-pads");
-    let (bow_lufs, bow_tp, bow_sm, bow_low, bow_hi3k) = measure("bowed-low");
-
-    assert!(
-        bow_low > 40.0,
-        "bowed-low <200 Hz share ({bow_low:.1}%) should carry deep low-register weight"
-    );
-    assert!(
-        bow_hi3k < 0.5,
-        "bowed-low >=3 kHz share ({bow_hi3k:.2}%) should stay free of rosin harshness"
-    );
-    assert!(
-        (bow_lufs - pad_lufs).abs() <= 2.5,
-        "bowed-low loudness ({bow_lufs:.1}) should match dark-pads ({pad_lufs:.1})"
-    );
-    assert!(bow_tp <= -1.0, "bowed-low true peak {bow_tp:.2} dBTP");
-    assert!(bow_sm <= -20.0, "bowed-low S/M120 {bow_sm:.1} dB");
-}
-
-#[test]
-fn dark_bell_tolls_darker_than_bell_at_matched_level() {
-    assert!(
-        crate::vau::play::instruments()
-            .iter()
-            .any(|n| n == "dark-bell")
-    );
-
-    let measure = |voice: &str| -> (f64, f64, f64, f64, f64) {
-        let text = format!(
-            "(song t (bpm 110) (key d minor)
-  (players (v {voice} (level 0)))
-  (section 4 full (v (tune (1 4) (6 4) (5 4) (1 4)))))"
-        );
-        let song = crate::vau::song("t", &text, |_| None).unwrap();
-        let audio = heard(&song, 4);
-        assert!(
-            audio.iter().all(|s| s.is_finite()),
-            "{voice} rendered non-finite sample"
-        );
-        let l = lufs(&audio, 110.0, (0.0, 4.0));
-        let tp = 20.0 * f64::from(dsp::measure::true_peak(&audio)).max(1e-9).log10();
-        let mono: Vec<f32> = audio
-            .as_chunks::<2>()
-            .0
-            .iter()
-            .map(|c| 0.5 * (c[0] + c[1]))
-            .collect();
-        let n = 4096usize;
-        let bin_hz = f64::from(RATE_F) / n as f64;
-        let (mut tot, mut low200, mut hi1k, mut mf, mut ms) = (0.0, 0.0, 0.0, 0.0, 0.0);
-        dsp::measure::spectra(&mono, n, 2048, |bins| {
-            for (k, &p) in bins.iter().enumerate().skip(1) {
-                let hz = k as f64 * bin_hz;
-                let pf = f64::from(p);
-                tot += pf;
-                if hz < 200.0 {
-                    low200 += pf;
-                }
-                if hz >= 1000.0 {
-                    hi1k += pf;
-                }
-                let mag = pf.sqrt();
-                mf += hz * mag;
-                ms += mag;
-            }
-        });
-        (
-            l,
-            tp,
-            mf / ms.max(1e-20),
-            100.0 * low200 / tot.max(1e-20),
-            100.0 * hi1k / tot.max(1e-20),
-        )
-    };
-
-    let (bell_lufs, _, bell_cent, bell_low, _) = measure("bell");
-    let (dark_lufs, dark_tp, dark_cent, dark_low, dark_hi1k) = measure("dark-bell");
-
-    assert!(
-        dark_cent + 150.0 < bell_cent,
-        "dark-bell centroid ({dark_cent:.0} Hz) should sit well below bell ({bell_cent:.0} Hz)"
-    );
-    assert!(
-        dark_low > bell_low + 5.0,
-        "dark-bell <200 Hz share ({dark_low:.1}%) should carry deeper hum than bell ({bell_low:.1}%)"
-    );
-    assert!(
-        dark_hi1k < 0.5,
-        "dark-bell >=1 kHz share ({dark_hi1k:.2}%) should stay free of upper clang"
-    );
-    assert!(
-        (dark_lufs - bell_lufs).abs() <= 2.5,
-        "dark-bell loudness ({dark_lufs:.1}) should match bell ({bell_lufs:.1})"
-    );
-    assert!(dark_tp <= -1.0, "dark-bell true peak {dark_tp:.2} dBTP");
-}
-
-#[test]
 fn live_drums_have_early_strokes_whole_flams_live_mics_and_exact_band_slams() {
-    let mono = |audio: &[f32]| -> Vec<f32> {
-        audio
-            .as_chunks::<2>()
-            .0
-            .iter()
-            .map(|c| 0.5 * (c[0] + c[1]))
-            .collect()
-    };
-
     // 1. Live (mics ...) actually shapes live acoustic kits and keeps sub mono.
     let kit_mics = |mics: &str| {
         let text = format!(
@@ -2064,4 +1595,257 @@ fn live_drums_have_early_strokes_whole_flams_live_mics_and_exact_band_slams() {
         tunes.windows(2).any(|w| (w[0] - w[1]).abs() > 1e-3),
         "roll sub-strokes should have distinct per-stroke draws: {tunes:?}"
     );
+}
+
+/// What is heard of four bars of one player: how loud, its true peak, its side
+/// under 120 Hz, and of each bin of its spectrum the power and the size.
+struct Ear {
+    loud: f64,
+    peak: f64,
+    side: f64,
+    bins: Vec<(f64, f64)>,
+}
+
+impl Ear {
+    const LONG: usize = 4096;
+
+    fn of(who: &str, line: &str) -> Ear {
+        let text = format!(
+            "(song t (bpm 110) (key d minor) (players (v {who} (level 0))) (section 4 full (v {line})))"
+        );
+        let audio = heard(&crate::vau::song("t", &text, |_| None).unwrap(), 4);
+        assert!(audio.iter().all(|s| s.is_finite()), "{who}: no number");
+        let mut bins = vec![(0.0, 0.0); Self::LONG];
+        dsp::measure::spectra(&mono(&audio), Self::LONG, Self::LONG / 2, |now| {
+            for (sum, &p) in bins.iter_mut().zip(now) {
+                let p = f64::from(p);
+                *sum = (sum.0 + p, sum.1 + p.sqrt());
+            }
+        });
+        Ear {
+            loud: lufs(&audio, 110.0, (0.0, 4.0)),
+            peak: peak(&audio),
+            side: low_side(&audio, 110.0, &[(0.0, 4.0)]),
+            bins,
+        }
+    }
+
+    /// Every bin but the first, by its frequency.
+    fn each(&self) -> impl Iterator<Item = (f64, f64, f64)> {
+        let hz = |k: usize| k as f64 * f64::from(RATE_F) / Self::LONG as f64;
+        (self.bins.iter().enumerate().skip(1)).map(move |(k, b)| (hz(k), b.0, b.1))
+    }
+
+    /// How much of its power is from here to there (percent).
+    fn share(&self, (from, to): (f64, f64)) -> f64 {
+        let all: f64 = self.each().map(|b| b.1).sum();
+        let there = self.each().filter(|b| (from..to).contains(&b.0));
+        100.0 * there.map(|b| b.1).sum::<f64>() / all.max(1e-20)
+    }
+
+    /// Where the middle of its spectrum is (Hz).
+    fn centre(&self) -> f64 {
+        let all: f64 = self.each().map(|b| b.2).sum();
+        self.each().map(|b| b.0 * b.2).sum::<f64>() / all.max(1e-20)
+    }
+}
+
+/// An instrument made to be like another, and how it is not.
+struct Made {
+    who: &'static str,
+    like: &'static str,
+    line: &'static str,
+    /// As loud as that, give or take so many dB.
+    near: f64,
+    /// Its middle lies so many Hz under that one's, at the least.
+    darker: Option<f64>,
+    /// From here to there it has this share, and so much more of it than that one
+    /// (less, if it is below nothing).
+    shares: &'static [((f64, f64), (f64, f64), Option<f64>)],
+    /// And no side under 120 Hz.
+    middle: bool,
+}
+
+const TOP: f64 = f64::INFINITY;
+const CHORDS: &str = "(chords (1 4) (6 4) (4 4) (5 4))";
+
+const MADE: &[Made] = &[
+    Made {
+        who: "low-clap",
+        like: "tr808",
+        line: "(loop (grid (clap \"----X-------X---\")))",
+        near: 2.5,
+        darker: Some(0.0),
+        shares: &[((200.0, 1_000.0), (55.0, 100.0), Some(35.0))],
+        middle: false,
+    },
+    Made {
+        who: "dull-hat",
+        like: "tr808",
+        line: "(loop (grid (hats \"x-x-x-x-x-x-xox-\")))",
+        near: TOP,
+        darker: Some(2_500.0),
+        shares: &[((7_000.0, TOP), (0.0, 35.0), Some(-30.0))],
+        middle: false,
+    },
+    Made {
+        who: "dark-bell",
+        like: "bell",
+        line: "(tune (1 4) (6 4) (5 4) (1 4))",
+        near: 2.5,
+        darker: Some(150.0),
+        shares: &[
+            ((0.0, 200.0), (0.0, 100.0), Some(5.0)),
+            ((1_000.0, TOP), (0.0, 0.5), None),
+        ],
+        middle: false,
+    },
+    Made {
+        who: "bowed-low (hands block)",
+        like: "dark-pads (hands block)",
+        line: "(low (chords (1 4) (6 4) (4 4) (5 4)))",
+        near: 2.5,
+        darker: None,
+        shares: &[
+            ((0.0, 200.0), (40.0, 100.0), None),
+            ((3_000.0, TOP), (0.0, 0.5), None),
+        ],
+        middle: true,
+    },
+    Made {
+        who: "worn-keys",
+        like: "epiano",
+        line: CHORDS,
+        near: 2.0,
+        darker: Some(80.0),
+        shares: &[((3_000.0, TOP), (0.0, 0.1), None)],
+        middle: false,
+    },
+    Made {
+        who: "supersaw-pad",
+        like: "dark-pads",
+        line: CHORDS,
+        near: 4.5,
+        darker: None,
+        shares: &[],
+        middle: false,
+    },
+    Made {
+        who: "supersaw-lead",
+        like: "saw-lead",
+        line: "(tune (1 2) (3 2) (5 2) (4 2))",
+        near: TOP,
+        darker: None,
+        shares: &[],
+        middle: false,
+    },
+];
+
+/// What is wrong with `it`, held against the other.
+fn not_as_made(m: &Made, it: &Ear, other: &Ear) -> Vec<String> {
+    let mut wrong = Vec::new();
+    let mut ask = |fine: bool, said: String| {
+        if !fine {
+            wrong.push(format!("{} against {}: {said}", m.who, m.like));
+        }
+    };
+    let (loud, was) = (it.loud, other.loud);
+    ask(loud > -40.0, format!("{loud:.1} LUFS"));
+    ask(
+        (loud - was).abs() <= m.near,
+        format!("{loud:.1} LUFS to {was:.1}"),
+    );
+    ask(it.peak <= -1.0, format!("{:.2} dBTP", it.peak));
+    ask(
+        !m.middle || it.side <= -20.0,
+        format!("side {:.1} dB", it.side),
+    );
+    let (centre, its) = (it.centre(), other.centre());
+    let darker = m.darker.is_none_or(|by| centre + by < its);
+    ask(
+        darker,
+        format!("its middle at {centre:.0} Hz, not {its:.0}"),
+    );
+    for (band, (least, most), more) in m.shares {
+        let (share, its) = (it.share(*band), other.share(*band));
+        let apart = more.is_none_or(|by| {
+            if by < 0.0 {
+                share < its + by
+            } else {
+                share > its + by
+            }
+        });
+        ask(
+            apart && (*least..=*most).contains(&share),
+            format!("{share:.1}% of it in {band:?} Hz, and of that {its:.1}%"),
+        );
+    }
+    wrong
+}
+
+#[test]
+fn what_was_made_like_another_is_as_loud_and_as_dark_as_it_was_meant() {
+    let mut wrong = Vec::new();
+    for m in MADE {
+        let (it, other) = (Ear::of(m.who, m.line), Ear::of(m.like, m.line));
+        wrong.extend(not_as_made(m, &it, &other));
+        // (The one for the other: whoever has to be darker is not.)
+        if m.darker.is_some() {
+            assert!(!not_as_made(m, &other, &it).is_empty(), "{}", m.who);
+        }
+    }
+    assert!(wrong.is_empty(), "{wrong:#?}");
+}
+
+/// Hired by itself, whoever it is plays something, and nothing but numbers.
+fn speaks(name: &str) -> Result<(), String> {
+    let song = |line: &str| {
+        let text = format!(
+            "(phrase p (grid (kick \"X---\") (snare \"-X--\") (clap \"--X-\") (hats \"---X\")))
+             (phrase print (reel 120 0.2 (lead (tune (1 2) (3 2) (5 2) (4 2)))))
+             (song t (bpm 120) (key d minor) (players (lead cello) (v {name} (level 0)))
+               (section 1 full (v {line})))"
+        );
+        crate::vau::song("t", &text, |_| None).map_err(|e| format!("{name}: {e}"))
+    };
+    let song = song(match play::instrument(name) {
+        Some((Instrument::Noise, _)) => "(rise 4)",
+        Some((Instrument::Deck, _)) => "(loop print)",
+        Some((Instrument::Kit(_), _)) => "(loop p)",
+        _ => "(tune (1 4))",
+    })?;
+    let (mut score, _) = play::score(&song).map_err(|e| format!("{name}: {}", e.0))?;
+    transparent(&mut score);
+    let audio = render(&score, 0.0).map_err(|e| format!("{name}: {}", e.0))?;
+    let most = audio.iter().fold(0.0_f32, |a, x| a.max(x.abs()));
+    if most > 1e-4 && audio.iter().all(|x| x.is_finite()) {
+        Ok(())
+    } else {
+        Err(format!("{name}: peak {most:.2e}"))
+    }
+}
+
+#[test]
+fn every_listed_instrument_is_hireable_and_speaks() {
+    let names = play::instruments();
+    for made in MADE {
+        let who = made.who.split(' ').next().unwrap();
+        assert!(names.iter().any(|n| n == who), "{who}");
+    }
+    let next = std::sync::atomic::AtomicUsize::new(0);
+    let wrong = std::sync::Mutex::new(Vec::new());
+    std::thread::scope(|s| {
+        for _ in 0..std::thread::available_parallelism().map_or(2, |n| n.get().min(8)) {
+            s.spawn(|| {
+                while let Some(name) =
+                    names.get(next.fetch_add(1, std::sync::atomic::Ordering::Relaxed))
+                {
+                    wrong.lock().unwrap().extend(speaks(name).err());
+                }
+            });
+        }
+    });
+    let wrong = wrong.into_inner().unwrap();
+    assert!(wrong.is_empty(), "{wrong:#?}");
+    assert!(speaks("no-such-thing").is_err());
 }
