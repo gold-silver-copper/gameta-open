@@ -1001,19 +1001,18 @@ fn singers_go_from_a_chord_to_the_next_without_a_step() {
 /// A choir sings its vowels as loud as each other: over its range (a
 /// note every fourth) the four are within 2 dB of each other. (On one
 /// note a vowel is louder where a harmonic lies on its first formant
-/// and softer where none does; printed.) Heard as the note begins, before
-/// the mouths have drifted from it: an "ooh" then grows some 3 dB louder
-/// than the others.
+/// and softer where none does; printed.)
+/// (Of mouths that stay on their vowel: drifting, an "ooh" is some 3 dB
+/// louder than the others.)
 #[test]
 fn the_vowels_are_as_loud_as_each_other() {
     let mut sums = [0.0f32; 4];
     for n in [38.0, 43.0, 48.0, 53.0, 57.0, 62.0, 67.0, 72.0, 79.0] {
         let levels = VOWELS.map(|v| {
-            level(
-                &note(vowelled(v, Choir::CHOIR), Sing::Note, n, 0.7, 0.8, 0.8),
-                0.3,
-                0.8,
-            )
+            let mut singers = Singers::new(R, vowelled(v, Choir::CHOIR), 7);
+            singers.stays();
+            singers.play(Sing::Note, hz(n), 0.7, (3.0 * R) as u64);
+            level(&ran(&mut singers, 3.0), 1.0, 3.0)
         });
         println!("vowels: note {n}: aah, ooh, eeh, oh at {levels:?} dB");
         sums = [0, 1, 2, 3].map(|k| sums[k] + levels[k] / 9.0);

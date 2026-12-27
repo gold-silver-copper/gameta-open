@@ -1557,6 +1557,14 @@ impl Singers {
         }
     }
 
+    /// Every mouth stays on its vowel.
+    #[cfg(test)]
+    pub(crate) fn stays(&mut self) {
+        for s in &mut self.singers {
+            s.who.roams = 0.0;
+        }
+    }
+
     /// Only singer `j` of every part is heard from now on.
     #[cfg(test)]
     pub(crate) fn only(&mut self, j: usize) {
