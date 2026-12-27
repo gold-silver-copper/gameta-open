@@ -164,8 +164,13 @@ impl Ground {
                 continue;
             };
             let was = *pitch;
-            if let Pull::Of(k) = pull {
-                *pitch = nearest(was, 1 << chord.note(k), None);
+            let told = match pull {
+                Pull::Of(k) => Some(1 << chord.note(k)),
+                Pull::In => Some(chord.tones),
+                _ => None,
+            };
+            if let Some(tones) = told {
+                *pitch = nearest(was, tones, None);
                 last = Some((was, *pitch));
                 continue;
             }
