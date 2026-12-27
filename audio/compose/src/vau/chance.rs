@@ -144,6 +144,32 @@ pub fn share(which: u64, number: u64) -> f64 {
     (place as f64 + dice(seed::mix(which, seed::mix(0x5EED, hand)), k)) / 16.0
 }
 
+/// Which of `of` choice `which` comes to in song `number`: every one of them
+/// once in a round of so many songs, each round in an order of its own, and
+/// never the same one twice running. (Read off [`share`], two songs side by side
+/// had the same one wherever there were fewer than eight.)
+pub fn one_of(which: u64, number: u64, of: usize) -> usize {
+    let all = of.max(1) as u64;
+    if all < 3 {
+        return ((number % all + which % all) % all) as usize;
+    }
+    let dealt = |round: u64| {
+        let deal = seed::mix(which, seed::mix(0xDEA1, round));
+        let mut hand: Vec<usize> = (0..of).collect();
+        for i in (1..of).rev() {
+            hand.swap(i, (dice(deal, i as u64) * (i + 1) as f64) as usize);
+        }
+        hand
+    };
+    let (round, k) = (number / all, (number % all) as usize);
+    let mut hand = dealt(round);
+    // (Its last is where it was, so the round after sees it as it is.)
+    if round > 0 && hand.first() == dealt(round - 1).last() {
+        hand.swap(0, 1);
+    }
+    hand.get(k).copied().unwrap_or(0)
+}
+
 /// Whether two places are nearer than [`APART`].
 fn near(a: u64, b: u64) -> bool {
     let off = (a + 16 - b) % 16;
