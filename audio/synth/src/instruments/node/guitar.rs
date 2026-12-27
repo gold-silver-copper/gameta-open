@@ -482,7 +482,7 @@ const BASSES: Draw = Draw::Of(&[
         ("pick-hardness", 0.3, 0.8), ("pick-place", -0.5, -0.1),
     ]),
     ("fingers on old strings, clean", &[
-        ("drive", -10.0, -6.0), ("cab", -1.0, -0.7), ("mic", -0.8, -0.4), ("pickup", 0.5, 1.0), ("age", 0.4, 0.9),
+        ("drive", -8.0, -5.0), ("cab", -0.7, -0.4), ("mic", -0.6, -0.2), ("pickup", 0.4, 0.7), ("age", 0.3, 0.6),
         ("pick-hardness", -1.0, -0.7), ("pick-place", 0.4, 0.8),
     ]),
     ("fingers by the bridge, growling", &[
