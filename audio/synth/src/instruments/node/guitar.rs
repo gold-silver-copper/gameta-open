@@ -487,24 +487,23 @@ const THALLS: Draw = kinds! {
 const LEADS: &[Draw] = &[
     kinds! {
         "its own"                                 0.0 -0.1  0.0  0.0  0.0  0.0;
-        "a small box, dark, hollow"               0.7 -0.8  0.7  0.3  0.7  0.2;
-        "a big old box from its edge, hollow"    -0.8 -0.8  0.7  0.0  0.7 -0.8;
-        "a small box from its edge, all middle"   0.7 -0.8 -0.2  0.0 -0.8  0.2;
-        "old strings from the cone's edge, hollow" 0.0 -0.8  0.7  0.3  0.7 -0.8;
-        "a small box, old strings, all middle"    0.7 -0.1  0.7  0.3 -0.8 -0.8;
-        "a big old box, old strings, all middle" -0.8 -0.8  0.7  0.3 -0.8  0.2;
+        "a big old box, by the neck, tight"      -0.9 -0.9  0.9  0.4  0.0  0.9;
+        "a small box, all middle, tight"          0.9 -0.1  0.9  0.4 -0.9  0.9;
+        "by the neck, hollow and loose"           0.0 -0.9  0.9  0.4  0.9 -0.9;
+        "a small box, all middle, loose"          0.9 -0.9 -0.3  0.0 -0.9 -0.9;
+        "a big old box, hollow and loose"        -0.9 -0.9 -0.3  0.4  0.9 -0.9;
+        "a small box, dark, hollow"               0.9 -0.9  0.9  0.4  0.9  0.9;
     },
     Word("drive", -6.0, 4.0),
 ];
 /// (So much gain that it takes the ends of everything to tell two apart.)
 const SLUDGES: Draw = kinds! {
-    "its own"                                 0.0  0.0  0.0  0.0  0.0  0.0;
-    "a small box from its edge, all middle"   0.9 -0.9 -0.3  0.7 -0.9 -0.5;
-    "a big old box from its edge, hollow"    -0.9 -0.9  0.9  0.7  0.9 -0.5;
-    "a big old box, all middle, tight"       -0.9 -0.9 -0.3  0.7 -0.9  0.9;
-    "a small box, dark, hollow"               0.9 -0.9  0.9  0.7  0.9 -0.5;
-    "a small box, close and tight"            0.9  0.8 -0.3  0.7  0.0  0.9;
-    "a big old box, close, hollow"           -0.9  0.8  0.9  0.7  0.9 -0.5;
+    "close, hollow and tight"                 0.0  0.9 -0.3  0.7  0.9  0.9;
+    "a small box from its edge, dark"         0.9 -0.9  0.9  0.7  0.0  0.9;
+    "a big old box from its edge, new strings" -0.9 -0.9  0.9  0.0  0.9 -0.4;
+    "a small box, all middle"                 0.9  0.0 -0.3  0.7 -0.9  0.9;
+    "a big old box, all middle"              -0.9 -0.9 -0.3  0.7 -0.9  0.9;
+    "by the neck, hollow and loose"           0.0  0.0  0.9  0.7  0.9 -0.4;
 };
 
 /// A bass guitar's: who plays it, on what strings, into what. (Its box only gets
