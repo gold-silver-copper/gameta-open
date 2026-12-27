@@ -141,7 +141,7 @@
 ; The two stills: hardly a drum, and the organ far off; and the bones of the tune.
 (op mashcore-bones (turn) here
   '(s (rewrite theme bare) (rewrite way (chorded-anew theme ,turn))
-      (rewrite hush (so 8 still ,(warm-about 0.35)) (but keys) (given (drums (enters 8 rush)) (pad (loop (low way))) (lead (far (loop (free theme)))))) hush))
+      (rewrite hush (so 8 still ,(warm-about 0.35)) (but keys) (given (drums (enters 8 (loop rush))) (pad (loop (low way))) (lead (far (loop (free theme)))))) hush))
 (op mashcore-bridge (turn) here
   '(s (rewrite theme (back-to motif) ,(mashcore-journey)) (rewrite way (chorded-anew theme ,turn))
       (rewrite scene as-written (so 8 quiet ,(warm-about 0.5)) (given ,(mashcore-whole)) (doing (at 5 (rewrite organ turned-round)))) scene))

@@ -890,7 +890,7 @@ fn is_cut_off(p: &crate::vau::Piece) -> Option<String> {
     let last = p.score.chart.sections.last()?;
     let meter = s.meter.to_f64();
     let (from, end) = (last.span.from().to_f64(), last.span.to().to_f64());
-    if last.name != "close" {
+    if !last.name.starts_with("close") {
         return Some(format!("ends in a {}", last.name));
     }
     if super::scenes(&p.page).last()?.heat >= 0.62 {

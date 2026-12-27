@@ -103,7 +103,7 @@
 ; Breath: the bones of the jingle, on what is held.
 (op lolicore-bones (tonic) here
   '(s (rewrite theme bare)
-      (rewrite scene as-written (so 8 still ,(warm-about 0.35)) (but keys bass) (given (drums (enters 8 rush)) (pad (loop ,(lolicore-glow tonic))))) scene))
+      (rewrite scene as-written (so 8 still ,(warm-about 0.35)) (but keys bass) (given (drums (enters 8 (loop rush))) (pad (loop ,(lolicore-glow tonic))))) scene))
 ; Home. `cast` is who has the tune before everybody has it: the bells and somebody
 ; against them, the strings, or the keys. Then all of them, over the first break;
 ; or, where the end is loud, that is what comes.
@@ -157,7 +157,8 @@
   (let bpm (a-tempo))
   (let key-of (a-key))
   (let tonic (nth key-of 1))
-  (let lead-is (hire 'music-box 'square-lead 'saw-pluck))
+  ; (No music box: it is at home an octave up, where the tune squeaks.)
+  (let lead-is (hire 'vibes 'square-lead 'saw-pluck))
   (let keys-is (if (+ (is tonic 'g) (is tonic 'a) (is tonic 'bb)) (hire 'harpsichord 'epiano 'clean-keys 'grand) (hire 'harpsichord 'epiano 'clean-keys 'vibes 'grand)))
   (let sung (lolicore-sung tonic theme))
   (let the-tune (lolicore-theme))

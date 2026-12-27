@@ -249,7 +249,7 @@
     ,@(if (names-it '(s ,@begins ,@middle) 'climb) '(p (phrase climb (closing (laps 1 1/2 1/4) break))) '(p))
     (phrase walk (section 8 quiet 0.52 (over way) (drums (loop break)) (bass (loop deep)) (keys (loop skank)) ,toasts))
     (phrase riddim (section 8 full 0.8 (over way) (drums (loop break)) (bass (loop deep)) (keys (loop skank)) ,toasts (answer (loop (low (free reply))))))
-    (phrase dub-out (section 8 still 0.33 (over way) (drums (enters 8 rush)) (bass (loop deep)) (keys (far (loop skank)))))
+    (phrase dub-out (section 8 still 0.33 (over way) (drums (enters 8 (loop rush))) (bass (loop deep)) (keys (far (loop skank)))))
     (song ,(a-name)
       ,@(scene-setting bpm 1 (between 52 58) '(key ,tonic ,(pick 'minor 'dorian 'minor 'hijaz 'dorian)) (a-band bpm who))
       ,@begins
