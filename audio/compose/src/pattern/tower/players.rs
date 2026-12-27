@@ -744,9 +744,12 @@ mod tests {
                 Part::Pads(p) => (p.notes.iter())
                     .map(|n| (n.at, n.len, high(n.v.pitch)))
                     .collect(),
-                Part::Voiced { voice, .. } => (voice.placed().into_iter().zip(notes))
-                    .map(|((at, len, _), n)| (at, len, n.1))
-                    .collect(),
+                Part::Voiced { voice, .. } => {
+                    let keys = voice.any().downcast_ref::<Voiced<node::Grand>>();
+                    (keys.unwrap().notes.iter())
+                        .map(|n| (n.at, n.len, n.v.hit.pitch))
+                        .collect()
+                }
                 Part::Tape { .. } => panic!("a tape"),
             };
             let two = Q::sixteenths(2);
