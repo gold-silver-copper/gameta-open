@@ -204,11 +204,14 @@ pub struct Strung {
 }
 
 /// (Scratch: `ONE` puts both its lines in one ring, `plus`: what runs from the
-/// bridge to the nut and, turned over there, back. Its filters stay at the bridge.)
+/// bridge to the nut and, turned over there, back. Its filters stay at the bridge,
+/// and the nut works in place, once a step: the same string to rounding.)
 #[derive(Clone, Debug)]
 pub struct Str<const ONE: bool = false> {
     plus: Line,
     minus: Line,
+    /// (Scratch, one ring: what was at the nut a step ago, before it was worked.)
+    prev: f32,
     rate: f32,
     made: Strung,
     /// Samples of travel from the bridge to the nut.
@@ -317,6 +320,7 @@ impl<const ONE: bool> Str<ONE> {
         let mut s: Str<ONE> = Str {
             plus: Line::new(len),
             minus: Line::new(if ONE { 8 } else { len }),
+            prev: 0.0,
             rate,
             made: Strung { hz, bends: made.bends.clamp(1, STIFF), ..made },
             nut: 0.5 * period,
@@ -410,10 +414,10 @@ impl<const ONE: bool> Str<ONE> {
         self.nut = self.length(hz).min((self.plus.buf.len() / 2) as f32 - 4.0);
     }
 
-    /// (Scratch: a string of a whole number of samples, so that no reading
-    /// at its ends lies between two of them.)
-    pub fn to_whole(&mut self) {
-        self.nut = self.nut.round();
+    /// (Scratch: the nut in samples from the bridge: whole ones, and the rest.)
+    fn whole(&self) -> (usize, f32) {
+        let k = self.nut.floor();
+        (k as usize, self.nut - k)
     }
 
     /// The open string's length in samples of travel.
@@ -428,8 +432,9 @@ impl<const ONE: bool> Str<ONE> {
     fn point(&self, at: f32) -> Point {
         let at = at.clamp(2.0, self.nut - 2.0);
         let plus = Tap::at(at - 1.0);
+        let back = Tap::at(self.nut - at - 1.0);
         // (In one ring what comes back lies a whole string further on.)
-        let minus = Tap::at(if ONE { 2.0 * self.nut - at - 1.0 } else { self.nut - at - 1.0 });
+        let minus = if ONE { Tap { ago: back.ago + self.whole().0, ..back } } else { back };
         Point {
             plus,
             minus,
@@ -511,7 +516,12 @@ impl<const ONE: bool> Str<ONE> {
     /// fingers; `hair` the bow, where it is on this string.
     pub fn arrive(&mut self, stops: &[Stop; STOPS], hair: Option<Hair>) -> f32 {
         let back = if ONE {
-            -NUT * Tap::at(2.0 * self.nut - 1.0).read(&self.plus)
+            let (k, w) = self.whole();
+            let back = -NUT * Tap { ago: 2 * k - 1, w }.read(&self.plus);
+            let x = self.plus.get(k - 1);
+            self.plus.add(k - 1, w * (self.prev - x));
+            self.prev = x;
+            back
         } else {
             let end = Tap::at(self.nut - 1.0);
             self.from_nut = -NUT * end.read(&self.plus);
@@ -656,6 +666,7 @@ impl<const ONE: bool> Str<ONE> {
     pub fn still(&mut self) {
         self.plus.clear();
         self.minus.clear();
+        self.prev = 0.0;
         self.twist_bridge.clear();
         self.twist_far.clear();
         self.turned = [(0.0, 0.0); STIFF];
@@ -765,6 +776,7 @@ crate::restore_copy!(Stop);
 crate::restore_fields!(Str {
     plus,
     minus,
+    prev,
     rate,
     made,
     nut,

@@ -19,6 +19,13 @@ use std::time::Instant;
 
 const ROUNDS: usize = 120;
 
+/// The stopping rule, fixed before the first run: a table's far ring, its bridge
+/// only heard or under a pickup, is dearer where the middle of its ratios to
+/// `KsString` lies over nine tenths of "itself again"'s. Dearer in the same
+/// table in all three passes: the design is wrong. (The bridge that gives back,
+/// and a pick lying on the string, are told and stop nothing.)
+const RULED: [&str; 2] = ["far ring, bridge only heard", "far ring under a pickup"];
+
 /// Seconds that `n` steps take, from a copy of `made`.
 fn timed<S: Clone>(made: &S, n: usize, mut step: impl FnMut(&mut S) -> f32) -> f64 {
     let mut s = black_box(made.clone());
@@ -42,7 +49,7 @@ fn at(x: &[f64], p: f64) -> f64 {
 }
 
 /// `n` steps a run, `rate` steps to a second of what is heard.
-fn table(title: &str, n: usize, rate: f64, mut runs: Runs) {
+fn table(title: &str, n: usize, rate: f64, mut runs: Runs) -> bool {
     let k = runs.len();
     let mut took = vec![Vec::with_capacity(ROUNDS); k];
     for round in 0..ROUNDS + 2 {
@@ -63,6 +70,7 @@ fn table(title: &str, n: usize, rate: f64, mut runs: Runs) {
         "   {:34} {:>8} {:>15} {:>10} {:>8} {:>15} {:>15}",
         "", "ns/step", "(10..90 %)", "us/s heard", "ratio", "(10..90 %)", "there / back"
     );
+    let (mut strays, mut dearer) = (1.0, false);
     for (i, (name, _)) in runs.iter().enumerate() {
         let ns: Vec<f64> = took[i].iter().map(|t| t * 1e9 / n as f64).collect();
         let ratio: Vec<f64> = took[i].iter().zip(&took[0]).map(|(a, b)| a / b).collect();
@@ -81,7 +89,19 @@ fn table(title: &str, n: usize, rate: f64, mut runs: Runs) {
             at(&half(0), 0.5),
             at(&half(1), 0.5),
         );
+        if *name == "itself again" {
+            strays = at(&ratio, 0.9);
+        }
+        if RULED.contains(name) {
+            dearer = at(&ratio, 0.5) > strays;
+            println!(
+                "@S {title}: {name} {:.3} of KsString, which strays to {strays:.3}: {}",
+                at(&ratio, 0.5),
+                if dearer { "DEARER" } else { "no dearer" }
+            );
+        }
     }
+    dearer
 }
 
 const RATE: f32 = 44_100.0;
@@ -313,15 +333,14 @@ fn bowed<const ONE: bool>(size: &Size, rate: f32, k: usize) -> (Str<ONE>, [Stop;
 
 const NONE: [Stop; STOPS] = [Stop::OFF; STOPS];
 
-/// That one ring is the two lines: on a string of whole samples, where neither
-/// reads its ends between two of them.
+/// That one ring is the two lines, at lengths between samples too. (In single
+/// precision the two round differently, so a bowed one parts from the other in
+/// time: the first samples are held against each other, then level and sliding.)
 fn one_ring_is_two_lines() {
-    println!(
-        "@P the cello's string in one ring beside its two lines, 88.2 kHz, a string of whole samples"
-    );
+    println!("@P the cello's string in one ring beside its two lines, 88.2 kHz");
     let size = Size::CELLO;
     let rate = 88_200.0;
-    for k in [0, 3] {
+    for (k, cents) in [(0, 0.0), (0, 2.0), (0, 5.0), (3, 0.0), (3, 2.0), (3, 5.0)] {
         for (name, finger, bow) in [
             ("plucked, open", false, false),
             ("plucked, a finger", true, false),
@@ -329,8 +348,9 @@ fn one_ring_is_two_lines() {
         ] {
             let (mut a, stops, hair) = bowed::<false>(&size, rate, k);
             let (mut b, ..) = bowed::<true>(&size, rate, k);
-            a.to_whole();
-            b.to_whole();
+            let hz = size.strings[k].hz * 2f32.powf(cents / 1200.0);
+            a.tune(hz);
+            b.tune(hz);
             let stops = if finger { stops } else { NONE };
             let (mut x, mut y, mut slid) = (Vec::new(), Vec::new(), [0u32; 2]);
             for i in 0..rate as usize {
@@ -346,14 +366,18 @@ fn one_ring_is_two_lines() {
                 slid[0] += u32::from(a.slip != 0.0);
                 slid[1] += u32::from(b.slip != 0.0);
             }
-            let off = x
-                .iter()
-                .zip(&y)
-                .map(|(a, b)| f64::from((a - b).abs()))
-                .fold(0.0, f64::max);
+            let apart = |n: usize| {
+                let both = x.iter().zip(&y).take(n);
+                both.map(|(a, b)| f64::from((a - b).abs()))
+                    .fold(0.0, f64::max)
+            };
+            let loudest = x.iter().take(2000).fold(0.0f32, |m, v| m.max(v.abs()));
             let end = x.len() - 20_000;
             println!(
-                "@P   string {k}, {name:18} two lines {:.6} at the end, one ring {:.6}; furthest apart {off:.1e}; slides {:.0} % and {:.0} % of the time",
+                "@P   string {k}, {:.3} samples long, {name:18} first 2000 samples: loudest {loudest:.4}, furthest apart {:.1e}; all of them {:.1e}; level at the end {:.6} and {:.6}; slides {:.1} % and {:.1} % of the time",
+                a.open(),
+                apart(2000),
+                apart(x.len()),
                 rms(&x[end..]),
                 rms(&y[end..]),
                 f64::from(slid[0]) / x.len() as f64 * 100.0,
@@ -400,6 +424,21 @@ impl<const ONE: bool> Four<ONE> {
         four
     }
 
+    /// How loud it is over `n` steps, and how much of the time a bowed string
+    /// of it slides under the hair.
+    fn said(&self, n: usize) -> String {
+        let (mut four, mut slid) = (self.clone(), 0u32);
+        let x: Vec<f32> = (0..n)
+            .map(|_| {
+                let heard = four.step();
+                slid += u32::from(four.strings.iter().any(|s| s.slip != 0.0));
+                heard
+            })
+            .collect();
+        let share = f64::from(slid) / n as f64 * 100.0;
+        format!("sounds at {:.6}, slides {share:.1} % of the time", rms(&x))
+    }
+
     fn step(&mut self) -> f32 {
         let mut arriving = [0.0f32; STRINGS];
         for ((s, out), (stops, hair)) in self
@@ -418,7 +457,9 @@ impl<const ONE: bool> Four<ONE> {
     }
 }
 
-fn plucked_tables(pass: usize) {
+/// Whether each ruled table's far ring was dearer.
+fn plucked_tables(pass: usize) -> Vec<bool> {
+    let mut dearer = Vec::new();
     let n = RATE as usize / 2;
     let rate = f64::from(RATE);
     let open = Set {
@@ -479,6 +520,20 @@ fn plucked_tables(pass: usize) {
                         })
                     }),
                 ),
+            ],
+        );
+        // (Neither is given anything back: the same terms for both.)
+        dearer.push(table(
+            &format!("pass {pass}: against a wall, {name}"),
+            n,
+            rate,
+            vec![
+                ("KsString", Box::new(|| timed(&a, n, |s| s.run(0.0)))),
+                ("itself again", Box::new(|| timed(&a, n, |s| s.run(0.0)))),
+                (
+                    "one more ear",
+                    Box::new(|| timed(&a, n, |s| s.run(0.0) + s.pickup(black_box(0.1), 110.0))),
+                ),
                 (
                     "far ring, bridge only heard",
                     Box::new(|| {
@@ -489,7 +544,7 @@ fn plucked_tables(pass: usize) {
                     }),
                 ),
             ],
-        );
+        ));
     }
     let coils = Set {
         coils: true,
@@ -517,7 +572,7 @@ fn plucked_tables(pass: usize) {
         let a = plucked(set);
         let b = FarRing::of(&a);
         let place = b.place(0.1);
-        table(
+        dearer.push(table(
             &format!("pass {pass}: under a pickup, {name}"),
             n,
             rate,
@@ -526,7 +581,7 @@ fn plucked_tables(pass: usize) {
                     "KsString",
                     Box::new(|| {
                         timed(&a, n, |s| {
-                            s.run(black_box(0.0));
+                            s.run(0.0);
                             s.heard()
                         })
                     }),
@@ -535,7 +590,7 @@ fn plucked_tables(pass: usize) {
                     "itself again",
                     Box::new(|| {
                         timed(&a, n, |s| {
-                            s.run(black_box(0.0));
+                            s.run(0.0);
                             s.heard()
                         })
                     }),
@@ -544,13 +599,13 @@ fn plucked_tables(pass: usize) {
                     "one more ear",
                     Box::new(|| {
                         timed(&a, n, |s| {
-                            s.run(black_box(0.0));
+                            s.run(0.0);
                             s.heard() + s.pickup(black_box(0.1), 110.0)
                         })
                     }),
                 ),
                 (
-                    "far ring",
+                    "far ring under a pickup",
                     Box::new(|| {
                         timed(&b, n, |s| {
                             s.step();
@@ -562,7 +617,7 @@ fn plucked_tables(pass: usize) {
                     "KsString, a pick lies on it",
                     Box::new(|| {
                         timed(&a, n, |s| {
-                            s.run(black_box(0.0));
+                            s.run(0.0);
                             s.brush(0.1, black_box(0.05));
                             s.heard()
                         })
@@ -579,8 +634,9 @@ fn plucked_tables(pass: usize) {
                     }),
                 ),
             ],
-        );
+        ));
     }
+    dearer
 }
 
 fn bowed_tables(pass: usize) {
@@ -682,15 +738,11 @@ fn bowed_tables(pass: usize) {
             let one = Four::<true>::new(&size, rate, under);
             let body = Body::of(&size.body, rate, size.strings.map(|s| s.z), 1);
             if pass == 1 {
-                let wave = |mut f: Box<dyn FnMut() -> f32>| -> f64 {
-                    rms(&(0..n).map(|_| f()).collect::<Vec<f32>>())
-                };
-                let (mut p, mut q) = (two.clone(), one.clone());
                 println!(
-                    "@P {} {name}: sounds at {:.6} on two lines, {:.6} in one ring",
+                    "@P {} {name}: two lines {}; one ring {}",
                     size.name,
-                    wave(Box::new(move || p.step())),
-                    wave(Box::new(move || q.step()))
+                    two.said(n),
+                    one.said(n)
                 );
             }
             let hz = size.strings[2].hz / rate;
@@ -722,8 +774,18 @@ fn bowed_tables(pass: usize) {
 fn main() {
     far_ring_is_the_string();
     one_ring_is_two_lines();
+    let mut passes = Vec::new();
     for pass in 1..=3 {
-        plucked_tables(pass);
+        passes.push(plucked_tables(pass));
         bowed_tables(pass);
     }
+    let tables = passes[0].len();
+    let always = (0..tables).filter(|t| passes.iter().all(|p| p[*t])).count();
+    let once = (0..tables).filter(|t| passes.iter().any(|p| p[*t])).count();
+    println!(
+        "\n@S of {tables} ruled tables the far ring is dearer in {always} in every pass, in {once} in one or more"
+    );
+    println!(
+        "@S not shown here: the strings kora, koto, sitar and tanpura have today, and what any of it costs in a browser"
+    );
 }
