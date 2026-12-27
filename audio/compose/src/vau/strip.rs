@@ -5,13 +5,14 @@
 
 use super::eval::{Blame, Eval, R};
 use super::music::Music;
-use super::play::{EDGE, Player, both, together};
+use super::play::{EDGE, Instrument, Player, both, together};
 use super::read::{Form, Node};
 use super::turned::{Moving, Settings};
 use super::ways::{Piece, Song, Way};
 use crate::pattern::form::Line;
 use crate::pattern::score::{Out, Part, Strip};
 use crate::pattern::time::{Q, Refused};
+use crate::pattern::tower::genre::Sound;
 use synth::fx::desk::Bus;
 
 /// (On a stage, `pan` moves what is heard straight from a player; the room goes on
@@ -20,7 +21,7 @@ use synth::fx::desk::Bus;
 ///
 /// The words, from where to where each goes, and where it is with nobody saying: dB
 /// from the player's own, dB into the room and the echo, Hz; where they stand from left
-/// to right, and how wide.
+/// to right, how wide; and of a bass that wobbles, how far its mouth is open.
 pub const WORDS: &[(&str, f32, f32, f64)] = &[
     ("level", -60.0, 24.0, 0.0),
     ("room", -60.0, 6.0, -60.0),
@@ -29,6 +30,7 @@ pub const WORDS: &[(&str, f32, f32, f64)] = &[
     ("top", 200.0, 18_000.0, 18_000.0),
     ("pan", -1.0, 1.0, 0.0),
     ("wide", 0.0, 2.0, 1.0),
+    ("mouth", 0.0, 1.0, 0.0),
 ];
 
 /// How a player's strip goes, word by word: `each` is what their sound was from the
@@ -48,12 +50,24 @@ pub fn moved(ev: &mut Eval, p: &Player, each: &[(Q, Settings)], music: &Music) -
         if theirs.is_none() && each.iter().all(|e| says(&e.1).is_none()) {
             continue;
         }
+        let wobbles = matches!(
+            p.instrument,
+            Instrument::Sound(Sound::Wub(_) | Sound::Formant(..))
+        );
+        if word == "mouth" && !wobbles {
+            return by.fault(format!(
+                "{} has no mouth: only a bass that wobbles has one",
+                p.name
+            ));
+        }
         let own = match word {
             // (Nobody's word: what the strip has then, which their notes may ask
             // for. No number says so: see [`over`].)
             "room" => Some(p.channel.room.map_or(f64::NAN, f64::from)),
             "echo" => Some(p.channel.echo.map_or(f64::NAN, f64::from)),
             "cut" => p.cut.map(f64::from),
+            // (And a mouth of which nobody speaks swings as it does.)
+            "mouth" => Some(f64::NAN),
             "pan" => Some(f64::from(p.channel.pan)),
             "wide" => Some(f64::from(p.channel.width)),
             _ => None,
@@ -159,7 +173,7 @@ pub fn over(part: &mut Part, ways: &Moving) -> Result<(), Refused> {
     let Some(strip) = of(part) else {
         return Ok(());
     };
-    for (word, pieces) in ways {
+    for (word, pieces) in ways.iter().filter(|w| w.0 != "mouth") {
         let held = match *word {
             "room" => strip.track.room,
             "echo" => strip.track.echo,
@@ -264,6 +278,26 @@ fn crossing(strip: &mut Strip) -> Result<(), Refused> {
     })?));
     strip.gain = together(&back, &strip.gain.take().unwrap_or_default())?;
     Ok(())
+}
+
+/// How far a bass's mouth is open where its sound says so, and how much of its own
+/// swing is left: none there, and all of it elsewhere.
+pub fn mouth(ways: &Moving) -> Result<Option<(Line, Line)>, Refused> {
+    let Some((_, pieces)) = ways.iter().find(|w| w.0 == "mouth") else {
+        return Ok(None);
+    };
+    let each = |how: &dyn Fn(f64) -> f64| -> Vec<Piece> {
+        (pieces.iter())
+            .map(|p| Piece {
+                from: how(p.from),
+                to: how(p.to),
+                ..*p
+            })
+            .collect()
+    };
+    let open = each(&|x| if x.is_nan() { 0.0 } else { x });
+    let swing = each(&|x| if x.is_nan() { 1.0 } else { 0.0 });
+    Ok(Some((line(&open, false)?, line(&swing, false)?)))
 }
 
 /// How many dB louder than by itself a player is from then to then, in the mean of

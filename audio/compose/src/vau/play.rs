@@ -13,8 +13,8 @@ use crate::pattern::body::{Clock, Drummer, Stroke as Struck};
 use crate::pattern::form::{Line as Curve, Placed};
 use crate::pattern::line::{Intent, Line, Note, Sweep};
 use crate::pattern::score::{
-    Bpm, Chain, Desk, Dubbed, Glide, Mark, Out, Part, Rigged, Role, Score, Section, Sounding,
-    Strip, Take, Tape, Vel, Voice, Voiced,
+    Bpm, Chain, Desk, Dubbed, Glide, Mark, Mouth, Out, Part, Rigged, Role, Score, Section,
+    Sounding, Strip, Take, Tape, Vel, Voice, Voiced,
 };
 use crate::pattern::time::{Q, Refused, Span};
 use crate::pattern::tower::genre::{BASSES, OWN, Sound};
@@ -2937,6 +2937,19 @@ fn played(
             };
             let mut part = part.clone();
             if let Part::Wobble(w) = &mut part {
+                if let Some((open, swing)) = super::strip::mouth(&p.strip_goes)? {
+                    let own = w.mouth.get_or_insert_with(|| Mouth {
+                        periods: vec![(Q::ZERO, Q::BAR)],
+                        depth: Curve::new(),
+                        open: Curve::new(),
+                        struck: Vec::new(),
+                    });
+                    own.depth = match own.depth.points().is_empty() {
+                        true => swing,
+                        false => both(&own.depth, &swing, |a, b| a * b)?,
+                    };
+                    own.open = open;
+                }
                 w.mouth = swayed(w, &sways)?;
             }
             out.push((n, part, own.clone()));
@@ -3012,10 +3025,7 @@ fn goings(sways: &[&Sway], strokes: &[Q]) -> Result<Vec<(Q, Q, Going)>, Refused>
 /// player moves it. It starts shut at each new beat, and at each note struck;
 /// what is still open then shuts just before, no quicker than the ear lets
 /// pass.
-fn swayed(
-    w: &crate::pattern::score::Wobble,
-    sways: &[Sway],
-) -> Result<Option<crate::pattern::score::Mouth>, Refused> {
+fn swayed(w: &crate::pattern::score::Wobble, sways: &[Sway]) -> Result<Option<Mouth>, Refused> {
     let (Some(own), false) = (&w.mouth, sways.is_empty()) else {
         return Ok(w.mouth.clone());
     };
@@ -3048,14 +3058,19 @@ fn swayed(
         let quarter = to.minus(from)?.scale(Q::ratio::<1, 4>())?;
         Ok(quarter.min(Q::ratio::<1, 64>()))
     };
-    let sampled = |t: Q| sample_curve(&own.depth, t, 1.0);
-    let as_theirs = |line: &mut Curve, from: Q, to: Option<Q>| -> Result<(), Refused> {
+    // (Theirs is how deep they swing, and how far their sound holds them open.)
+    let as_theirs = |line: &mut Curve,
+                     (theirs, none): (&Curve, f32),
+                     from: Q,
+                     to: Option<Q>|
+     -> Result<(), Refused> {
+        let sampled = |t: Q| sample_curve(theirs, t, none);
         let shut = match to {
             Some(to) => Some(to.minus(slope(from, to)?)?),
             None => None,
         };
         go(line, from, sampled(from))?;
-        for (t, v) in own.depth.points() {
+        for (t, v) in theirs.points() {
             if *t > from.plus(edge)? && shut.is_none_or(|shut| *t < shut) {
                 line.to(*t, *v)?;
             }
@@ -3066,12 +3081,17 @@ fn swayed(
         }
         Ok(())
     };
+    let held = !own.open.points().is_empty();
     let mut done = Q::ZERO;
     for (k, &(from, to, going)) in goings.iter().enumerate() {
         if from > done {
-            as_theirs(&mut depth, done, Some(from))?;
-            go(&mut open, done, 0.0)?;
-            go(&mut open, from, 0.0)?;
+            as_theirs(&mut depth, (&own.depth, 1.0), done, Some(from))?;
+            if held {
+                as_theirs(&mut open, (&own.open, 0.0), done, Some(from))?;
+            } else {
+                go(&mut open, done, 0.0)?;
+                go(&mut open, from, 0.0)?;
+            }
         }
         let next = goings.get(k + 1).filter(|n| n.0 == to).map(|n| n.2);
         let before = k.checked_sub(1).and_then(|k| goings.get(k));
@@ -3121,12 +3141,16 @@ fn swayed(
         }
         done = to;
     }
-    as_theirs(&mut depth, done, None)?;
-    go(&mut open, done, 0.0)?;
+    as_theirs(&mut depth, (&own.depth, 1.0), done, None)?;
+    if held {
+        as_theirs(&mut open, (&own.open, 0.0), done, None)?;
+    } else {
+        go(&mut open, done, 0.0)?;
+    }
     if open.points().iter().all(|p| p.1 == 0.0) {
         open = Curve::new();
     }
-    Ok(Some(crate::pattern::score::Mouth {
+    Ok(Some(Mouth {
         periods: periods.into_iter().collect(),
         depth,
         open,

@@ -471,3 +471,67 @@ fn what_is_left_of_a_beat_that_is_cut_moves_as_written() {
         assert!(!all.is_empty(), "{line}");
     }
 }
+
+/// A mouth is a word of its sound like the others: along a line, and by what others
+/// do. Where the music swings it, that goes before; and until the sound says so, it
+/// swings as its player has it.
+#[test]
+fn a_mouth_is_a_word_of_a_sound() {
+    let made = |players: &str, lines: &str| {
+        let page = format!(
+            "(use \"forms\") (phrase w ({players})) (song t (bpm 120) (key d minor)
+               (players (wub w (level 6)) (lead cello)) {lines})"
+        );
+        piece_of("test", 0, page)
+    };
+    let at = |line: &crate::pattern::form::Line, beat: f64| -> f32 {
+        let (t, pts) = (beat / 4.0, line.points());
+        let k = pts.partition_point(|p| p.0.to_f64() <= t).max(1);
+        let (a, b) = (pts[k - 1], pts.get(k).copied().unwrap_or(pts[k - 1]));
+        let span = (b.0.to_f64() - a.0.to_f64()).max(1e-9);
+        a.1 + (b.1 - a.1) * ((t - a.0.to_f64()) / span).clamp(0.0, 1.0) as f32
+    };
+    let near = |p: &Piece, want: &[(f64, f32, f32)]| {
+        let m = mouth(p);
+        for (beat, depth, open) in want {
+            let got = (at(&m.depth, *beat), at(&m.open, *beat));
+            let same = (got.0 - depth).abs() < 0.02 && (got.1 - open).abs() < 0.02;
+            assert!(same, "beat {beat}: {got:?}, not {:?}", (depth, open));
+        }
+    };
+    let note = "(section 2 full (wub (low (low (tune (1 8))))) (lead (tune (1 2) (- 6))))";
+    for row in ["wobble", "smooth-growl"] {
+        let p = made(&format!("{row} (mouth (ramp 2 0 1))"), note).unwrap();
+        near(&p, &[(2.0, 0.0, 0.25), (4.0, 0.0, 0.5), (7.0, 0.0, 0.875)]);
+    }
+    let p = made("wobble (mouth (while lead 0.2 1))", note).unwrap();
+    near(&p, &[(1.0, 0.0, 0.2), (3.0, 0.0, 1.0)]);
+    let sway = "(section 2 full (wub (seq (wobbled (rates 2) (low (low (tune (1 4))))) (low (low (tune (1 4)))))))";
+    let p = made("wobble (mouth 0.6)", sway).unwrap();
+    near(&p, &[(1.5, 1.0, 0.0), (6.0, 0.0, 0.6)]);
+    let p = made(
+        "wobble",
+        &format!("{note} (rewrite w (set mouth 0.7)) {note}"),
+    )
+    .unwrap();
+    let m = mouth(&p);
+    assert!(at(&m.depth, 4.5) > 0.0 && at(&m.open, 4.5) == 0.0, "{m:?}");
+    near(&p, &[(12.0, 0.0, 0.7)]);
+    // And it is heard: open is brighter than shut.
+    let bright = |settings: &str| {
+        let p = made(settings, note).unwrap();
+        let x = measure::render(&p.score, 0.0).unwrap();
+        let mono: Vec<f64> = x.chunks(2).map(|x| f64::from(x[0] + x[1])).collect();
+        let quick: f64 = mono.windows(2).map(|w| (w[1] - w[0]).powi(2)).sum();
+        10.0 * (quick / mono.iter().map(|x| x * x).sum::<f64>()).log10()
+    };
+    let (shut, open) = (bright("wobble (mouth 0)"), bright("wobble (mouth 1)"));
+    assert!(open > shut + 1.0, "{shut:.1} {open:.1}");
+    for (sound, why) in [
+        ("cello (mouth 0.5)", "wub has no mouth"),
+        ("wobble (mouth 2)", "goes from 0 to 1, not 2"),
+    ] {
+        let said = made(sound, note).map(|_| ()).unwrap_err();
+        assert!(said.contains(why), "{sound}: {said}");
+    }
+}
