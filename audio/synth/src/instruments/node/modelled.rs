@@ -26,6 +26,9 @@
 //! `PITCH` (semitones, as the note is struck: these are struck and plucked
 //! bodies, a note's pitch is set as it starts); a kit's per group level
 //! (dB) and tuning (semitones, from the next stroke).
+//! A struck synth (the acid, the stab, the reese...) is turned besides, from its
+//! next note: what it is made of, its filter, how that opens and shuts, its
+//! spread, vibrato, attack and release.
 //!
 //! **Outputs:** one stereo pair (a kit's drums and cymbals where they
 //! stand).
@@ -35,7 +38,7 @@ use super::voices::Tilt;
 use super::{Listed, Outs};
 use crate::instruments::Model;
 use crate::instruments::modelled::{self, Choke, Drums, Glued, Strike as _};
-use crate::instruments::synth::Voice as Sounding;
+use crate::instruments::synth::{Tone, Voice as Sounding, Wave};
 use crate::song::{
     Activity, Class, Db, HitRef, Node, Occurrence, Port, Prepare, Ratio, Run, Semitones, Shape,
     What,
@@ -111,6 +114,70 @@ pub fn name_of(model: Model) -> &'static str {
     }
 }
 
+/// How a struck synth is turned from its own sound, from its next note on: what
+/// its ports say, in their order from `CORE`.
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct Dials([f32; 9]);
+
+impl Dials {
+    const OWN: Dials = Dials([0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0, 0.0, 1.0]);
+
+    /// `t` so turned (a sound with no tone in it: as it is).
+    fn turn(self, mut t: Tone) -> Tone {
+        if t.amp <= 0.0 || self == Dials::OWN {
+            return t;
+        }
+        let Dials(
+            [
+                core,
+                top,
+                bite,
+                opens,
+                shuts,
+                spread,
+                vibrato,
+                onset,
+                release,
+            ],
+        ) = self;
+        let own = t.wave;
+        t.wave = match core.round() {
+            x if x >= 3.0 => Wave::Sine,
+            x if x >= 2.0 => Wave::Square,
+            x if x >= 1.0 => Wave::Saw,
+            _ => own,
+        };
+        // (Each wave about as loud as the one it stands for.)
+        let loud = |w: Wave| match w {
+            Wave::Saw => 1.0,
+            Wave::Square => 1.7,
+            Wave::Sine => 1.2,
+        };
+        t.amp *= loud(own) / loud(t.wave);
+        t.cut *= (1.5 * top).exp2();
+        t.q = (t.q * (1.5 * bite).exp2()).clamp(0.5, 12.0);
+        t.fenv = 1.0 + (t.fenv - 1.0) * opens;
+        t.fdecay *= shuts;
+        t.detune *= spread;
+        t.vib *= vibrato;
+        t.attack *= if onset < 0.0 {
+            -4.0 * onset
+        } else {
+            -2.0 * onset
+        }
+        .exp2();
+        t.release *= release;
+        t
+    }
+}
+
+/// Whether `model` is a synth that is struck: a tone of an oscillator or two
+/// through a filter, which [`Dials`] turn.
+fn toned(model: Model) -> bool {
+    use Model::{Acid, Lead, Pad, Reese, Stab, Sub};
+    matches!(model, Acid | Lead | Pad | Reese | Stab | Sub)
+}
+
 /// Timpani: D2 to D4 (four kettles); every other pitched model plays any
 /// pitch.
 fn range(model: Model) -> (f32, f32) {
@@ -126,6 +193,17 @@ crate::song::kind!(Modelled {
         PITCH: Semitones = Held(-24.0, 24.0, 0.0) [Pitch],
         GAIN: Db = Held(-60.0, 12.0, 0.0) [Gain],
         TIMBRE: Ratio = Held(-1.0, 1.0, 0.0) [Timbre],
+        CORE: Ratio = Block(0.0, 3.0, 0.0) [Timbre]
+            as "core": "what it is made of: 0 its own, 1 saws, 2 hollow squares, 3 sines",
+        TOP: Ratio = Block(-1.0, 1.0, 0.0) [Timbre] as "bright",
+        BITE: Ratio = Block(-1.0, 1.0, 0.0) [Timbre] as "bite",
+        OPENS: Ratio = Block(0.0, 4.0, 1.0) [Timbre] as "opens",
+        SHUTS: Ratio = Block(0.25, 8.0, 1.0) [Timbre]
+            as "shuts": "how long its top takes to shut again, times its own",
+        SPREAD: Ratio = Block(0.0, 4.0, 1.0) [Timbre] as "spread",
+        VIBRATO: Ratio = Block(0.0, 4.0, 1.0) [Vibrato] as "vibrato",
+        ONSET: Ratio = Block(-1.0, 1.0, 0.0) [Attack] as "attack",
+        RELEASE: Ratio = Block(0.25, 8.0, 1.0) [Decay] as "release",
     },
     shape: |_| Shape {
         audio_out: 2,
@@ -300,6 +378,19 @@ impl Listed for Modelled {
 
     fn shape_name(&self) -> &'static str {
         "parts: a stroke's parts on the pool's quietest voices"
+    }
+
+    /// What a struck synth has: two oscillators to spread, a filter that opens at
+    /// the stroke, a vibrato.
+    fn turns(&self, word: &str) -> bool {
+        use Model::{Acid, Lead, Pad, Sub};
+        match word {
+            "" => true,
+            "spread" => toned(self.model) && !matches!(self.model, Acid | Sub),
+            "vibrato" => matches!(self.model, Lead | Pad),
+            "opens" | "shuts" => toned(self.model) && self.model != Sub,
+            _ => toned(self.model),
+        }
     }
 }
 
@@ -501,6 +592,7 @@ pub struct Parts {
     rate: f32,
     levels: [f32; 6],
     tunes: [f32; 6],
+    dials: Dials,
     trims: PieceTrims,
     /// The level of the piece being struck (its trim, a gain).
     piece: f32,
@@ -603,6 +695,7 @@ impl Parts {
             rate,
             levels: [1.0; 6],
             tunes: [1.0; 6],
+            dials: Dials::OWN,
             trims,
             piece: 1.0,
             scratch: [0.0; 2 * CHUNK],
@@ -796,6 +889,7 @@ impl Parts {
         }
         let held = self.holds;
         for mut part in parts.into_iter().flatten() {
+            part.patch.tone = self.dials.turn(part.patch.tone);
             // (Held until its `Off`, whatever was written; sought into, it
             // is where it would be by then.)
             let age = match held && part.patch.tone.amp > 0.0 {
@@ -1125,6 +1219,7 @@ impl Node for Parts {
             *r = None;
         }
         (self.levels, self.tunes) = ([1.0; 6], [1.0; 6]);
+        self.dials = Dials::OWN;
     }
 
     fn run(&mut self, cx: &mut Run<'_>) -> Activity {
@@ -1138,6 +1233,11 @@ impl Node for Parts {
             });
             let into = (&mut self.levels[..], &mut self.tunes[..]);
             super::trims::groups((&db, &st), into, super::trims::ratio);
+        } else {
+            // (A struck synth's: from its next note.)
+            self.dials = Dials(std::array::from_fn(|k| {
+                cx.value(Port::<Modelled, Ratio>::new(3 + k as u16)).at(0)
+            }));
         }
         let n = cx.frames();
         let events = cx.events();
