@@ -766,8 +766,7 @@ impl Plucked {
     /// A note at `hz` (none outside the instrument's range), `vel`
     /// 0..1, held `hold` samples, plucked as `pluck` says. Notes of one
     /// sample are a chord: strummed, each on a course of its own. `tag`
-    /// is whose note it is, to bend it or let it go later
-    /// ([`Plucked::bend_note`], [`Plucked::release_note`]).
+    /// is whose note it is, to let it go later ([`Plucked::release_note`]).
     pub fn play(&mut self, pluck: Pluck, hz: f32, vel: f32, hold: u64, tag: Option<u64>) {
         self.play_at(pluck, hz, vel, hold, tag, (1.0, 0.0, 0.0));
     }
@@ -1071,7 +1070,7 @@ impl Plucked {
             meets_in(c, wait, (lute.across * rate) as u32);
             self.tune(k, true);
             if bend != 0.0 {
-                self.bend_course(k, bend, RETUNE.into());
+                self.bend_course(k, bend);
             }
         }
     }
@@ -1091,7 +1090,7 @@ impl Plucked {
 
     /// Course `k`'s note at `pitch` semitones from where it was struck
     /// (its owner's bend: a finger's slide, or a thumbnail's press with no
-    /// neck, as [`Plucked::bend_note`] moves it), at `gain` (a factor),
+    /// neck), at `gain` (a factor),
     /// and plucked where `timbre` says (-1 over the fingerboard, 0 where
     /// its stroke plucks, 1 by the bridge) by its strokes from here: its
     /// owner's own values, given each sample. A bend is moved only where
@@ -1109,7 +1108,7 @@ impl Plucked {
             return;
         }
         c.bent = pitch;
-        self.bend_course(k, pitch, RETUNE.into());
+        self.bend_course(k, pitch);
     }
 
     /// Nothing sounds, nothing is on its way, and the box is still.
@@ -1132,32 +1131,21 @@ impl Plucked {
         (0..self.courses.len()).find(|k| self.held_by(*k) == Some(owner))
     }
 
-    /// The finger that stops the note whose owner is `owner` slides to `to`
-    /// semitones from where the note was struck (0: back there), to be
-    /// there in `over` samples: a note's bend, on a neck. Never under
-    /// its string's open pitch nor over the instrument's top. Nothing
-    /// where no course plays that note any more, nor for a `to` that is no
-    /// number (an octave is the furthest it goes). An instrument with no
-    /// neck is pressed by a thumbnail behind the bridge: up from its open
-    /// pitch, never under it. Whether a finger moved.
-    pub fn bend_note(&mut self, owner: u64, to: f32, over: u64) -> bool {
-        self.named(owner)
-            .is_some_and(|k| self.bend_course(k, to, over))
-    }
-
-    /// Course `k`'s finger slides to `to` semitones from where its note
-    /// was struck, there in `over` samples ([`Plucked::bend_note`]).
-    fn bend_course(&mut self, k: usize, to: f32, over: u64) -> bool {
-        let (rate, top) = (self.rate, self.lute.range.1);
+    /// Course `k`'s finger slides to `to` semitones from where its note was
+    /// struck (0: back there): a note's bend, on a neck. Never under its
+    /// string's open pitch nor over the instrument's top. Nothing for a `to`
+    /// that is no number (an octave is the furthest it goes). An instrument
+    /// with no neck is pressed by a thumbnail behind the bridge: up from its
+    /// open pitch, never under it.
+    fn bend_course(&mut self, k: usize, to: f32) {
+        let top = self.lute.range.1;
         let (Some(to), Some(c)) = (crate::bend(to), self.courses.get_mut(k)) else {
-            return false;
+            return;
         };
         let at = (c.base + to).clamp(c.course.open, top.max(c.base));
-        let over = (over.min(60 * rate as u64) as u32 / RETUNE).max(1);
         // (A string a finger moves along is stopped until the finger is
         // off it.)
-        (c.to, c.slides, c.stopped) = (at, over, true);
-        true
+        (c.to, c.slides, c.stopped) = (at, 1, true);
     }
 
     /// The note whose owner is `owner` is let go before its written end: the hand
@@ -1169,15 +1157,6 @@ impl Plucked {
         };
         c.stop();
         true
-    }
-
-    /// Every string is stopped, and nothing is gone on from.
-    pub fn choke(&mut self) {
-        (self.struck, self.waiting) = ([None; STRUCK], 0);
-        (self.knocked, self.click) = (0.0, 0.0);
-        for c in &mut self.courses {
-            c.stop();
-        }
     }
 
     /// One sample.
