@@ -261,6 +261,38 @@ fn gaze() {
     for n in [56, 66, 81, 86] {
         let page = vau::page("breakcore", n).unwrap();
         let song = vau::song("page", &page, vau::shelf).unwrap();
+        let old = vau::song("page", &page, |b| {
+            if b == "tremolo" {
+                Some(include_str!("oldseam.vau").to_string())
+            } else {
+                vau::shelf(b)
+            }
+        })
+        .unwrap();
+        eprintln!("METER {n} {}", song.meter.to_f64());
+        for (side, s) in [("old", &old), ("join", &song)] {
+            for e in &s.music.events {
+                match &e.what {
+                    What::Stands(c) => {
+                        eprintln!("CHORD {n} {side} {} {} {}", e.at.to_f64(), c.root, c.tones)
+                    }
+                    What::Note { pitch, .. }
+                        if matches!(
+                            e.part.as_deref(),
+                            Some("lead" | "second" | "sky" | "bass" | "wall" | "held")
+                        ) =>
+                    {
+                        eprintln!(
+                            "NOTE {n} {side} {} {} {} {pitch}",
+                            e.part.as_deref().unwrap(),
+                            e.at.to_f64(),
+                            e.len.to_f64()
+                        )
+                    }
+                    _ => {}
+                }
+            }
+        }
         let mut h = DefaultHasher::new();
         h.write(page.as_bytes());
         eprintln!("PAGE {n} {:016x}", h.finish());
