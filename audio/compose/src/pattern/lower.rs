@@ -1761,3 +1761,83 @@ fn look_at_tapes() {
     }
     panic!("looked:\n{}", said.join("\n"));
 }
+
+/// A look, not a law: what differs between the takes of a song, and whether their sound does.
+#[cfg(test)]
+#[test]
+fn look_at_twins() {
+    let mut said = Vec::new();
+    for n in [5u64, 10, 1, 4, 8, 9] {
+        let score = crate::vau::piece("breakcore", n).unwrap().score;
+        let mut ahead = Tapes::default().prepare(&score);
+        ahead.lower_ahead(&score, None).unwrap();
+        let todo = ahead.todo.clone();
+        while !ahead.advance().unwrap() {}
+        let reels: Vec<_> = todo
+            .iter()
+            .map(|t| ahead.done.find(t).unwrap().reel().channels())
+            .collect();
+        said.push(format!(
+            "TWIN|breakcore {n} {:?}: {} takes",
+            crate::vau::style("breakcore", n),
+            todo.len()
+        ));
+        for (i, a) in todo.iter().enumerate() {
+            for (j, b) in todo.iter().enumerate().skip(i + 1) {
+                let mut differ = Vec::new();
+                if a.bpm != b.bpm {
+                    differ.push("bpm")
+                }
+                if a.players != b.players {
+                    differ.push("players")
+                }
+                if a.turned != b.turned {
+                    differ.push("turned")
+                }
+                if a.louder != b.louder {
+                    differ.push("louder")
+                }
+                if a.chain != b.chain {
+                    differ.push("chain")
+                }
+                if a.length != b.length || a.tail != b.tail {
+                    differ.push("length")
+                }
+                if a.marks != b.marks {
+                    differ.push("marks")
+                }
+                let (x, y) = (&reels[i][0], &reels[j][0]);
+                let same = x
+                    .iter()
+                    .zip(y)
+                    .take_while(|(x, y)| x.to_bits() == y.to_bits())
+                    .count();
+                let (pa, pb) = (format!("{:?}", a.players), format!("{:?}", b.players));
+                let at = pa.bytes().zip(pb.bytes()).position(|(x, y)| x != y);
+                let near = |s: &str| {
+                    at.map(|at| {
+                        s.chars()
+                            .skip(at.saturating_sub(70))
+                            .take(130)
+                            .collect::<String>()
+                    })
+                };
+                said.push(format!(
+                    "TWIN|{n}: {i}/{j} differ in {differ:?}; same sound for {:.2} of {:.2} s",
+                    same as f64 / 48_000.0,
+                    x.len() as f64 / 48_000.0
+                ));
+                if j == i + 1 && n == 5 {
+                    said.push(format!(
+                        "TWIN|   {:?}\nTWIN|   {:?}\nTWIN|   chains {:?} {:?}",
+                        near(&pa),
+                        near(&pb),
+                        a.chain,
+                        b.chain
+                    ));
+                }
+            }
+        }
+    }
+    panic!("looked:\n{}", said.join("\n"));
+}
