@@ -126,3 +126,47 @@ pub struct Arrangement {
     pub plan: Plan,
     pub tracks: Vec<Track>,
 }
+
+/// A form that has holes, laps over itself, ends elsewhere or goes nowhere is
+/// refused before anybody plays it.
+#[test]
+fn a_plan_is_whole() {
+    use crate::pattern::time::Span;
+    let plan = |key, end, all: &[(Role, i64, i64, f32)]| {
+        let section = |&(role, from, to, energy): &(Role, i64, i64, f32)| Section {
+            name: "section",
+            role,
+            span: Span::new(Q::bars(from), Q::bars(to)).unwrap(),
+            energy,
+        };
+        let sections = all.iter().map(section).collect();
+        Plan::new(Bpm::whole(120).unwrap(), key, end, sections)
+    };
+    use Role::{Close, Hard, Lift, Quiet};
+    let (three, good) = (
+        Q::bars(3),
+        [(Lift, 0, 1, 0.5), (Hard, 1, 2, 1.0), (Close, 2, 3, 0.2)],
+    );
+    let p = plan(0, three, &good).unwrap();
+    assert_eq!(p.passes().map(|(k, _)| k).collect::<Vec<_>>(), [0, 0, 0]);
+    let with = |k: usize, s| {
+        let mut all = good;
+        all[k] = s;
+        plan(0, three, &all)
+    };
+    for wrong in [
+        with(1, (Hard, 0, 2, 1.0)),
+        with(0, (Quiet, 0, 2, 0.5)),
+        with(1, (Quiet, 1, 2, 1.0)),
+        with(0, (Close, 0, 1, 0.5)),
+        with(2, (Lift, 2, 3, 0.2)),
+        with(0, (Lift, 0, 1, f32::NAN)),
+        plan(-1, three, &good),
+        plan(12, three, &good),
+        plan(0, Q::bars(4), &good),
+        plan(0, Q::ratio::<5, 2>(), &good),
+        plan(0, Q::ZERO, &[]),
+    ] {
+        assert!(wrong.is_err(), "{wrong:?}");
+    }
+}
