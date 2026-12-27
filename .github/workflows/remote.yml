@@ -56,7 +56,7 @@ jobs:
   run:
     name: Remote ${{ inputs.mode }} (${{ inputs.packages }})
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
 
@@ -81,6 +81,13 @@ jobs:
           prefix-key: v3-remote-${{ inputs.mode }}
           shared-key: remote-${{ inputs.mode }}
           cache-on-failure: true
+
+      - uses: actions/checkout@v7
+        if: inputs.mode == 'run' && inputs.bin == 'example:nightwatch'
+        with:
+          ref: 479c80e6ce409c973cc686afc799419beef95378
+          path: old
+          persist-credentials: false
 
       - name: Run remote ${{ inputs.mode }}
         shell: bash
@@ -145,7 +152,21 @@ jobs:
               mkdir -p out
               # (Its arguments as words, never through a shell.)
               read -r -a run_args <<< "$RUN_ARGS"
-              (cd out && "$exe" "${run_args[@]}" | tee log.txt)
+              if [ "$BIN" = example:nightwatch ]; then
+                cp audio/compose/examples/nightwatch.rs old/audio/compose/examples/nightwatch.rs
+                (cd old && cargo build --locked --release -p compose --example nightwatch)
+                IFS=';' read -r shard candidate baseline heavy <<< "$RUN_ARGS"
+                read -r -a songs <<< "$candidate"
+                read -r -a refs <<< "$baseline"
+                read -r -a bench <<< "$heavy"
+                lscpu
+                echo 'REV six'
+                target/release/examples/nightwatch 4 some "${songs[@]}" | tee out/log.txt
+                echo 'REV base'
+                old/target/release/examples/nightwatch 4 some "${refs[@]}" | tee out/old.txt
+              else
+                (cd out && "$exe" "${run_args[@]}" | tee log.txt)
+              fi
               # Sound is kept as FLAC: a tenth of the size, the same samples.
               for wav in out/*.wav; do
                 [ -e "$wav" ] && flac --silent --best --delete-input-file "$wav"
@@ -157,6 +178,27 @@ jobs:
               exit 1
               ;;
           esac
+
+      - name: Time handovers and alternating playback after all rendering
+        if: inputs.mode == 'run' && inputs.bin == 'example:nightwatch'
+        shell: bash
+        env:
+          RUN_ARGS: ${{ inputs.args }}
+        run: |
+          set -euo pipefail
+          IFS=';' read -r shard candidate baseline heavy <<< "$RUN_ARGS"
+          read -r -a bench <<< "$heavy"
+          for tree in old .; do
+            echo "LANDING $tree"
+            "$tree/target/release/examples/nightwatch" 1 land "$shard"
+          done
+          for id in "${bench[@]}"; do
+            for tree in old .; do
+              echo "CASE $tree $id"
+              "$tree/target/release/examples/nightwatch" 1 bench "$id" | tee current.txt
+              grep -q '^BENCH ' current.txt
+            done
+          done
 
       - name: Keep what it wrote
         if: inputs.mode == 'run'
