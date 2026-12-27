@@ -29,7 +29,9 @@ fn page(first: &str, second: &str) -> String {
 }
 
 fn sung(page: &str) -> play::Song {
-    song("t", page, shelf).unwrap_or_else(|e| panic!("{e}\n{page}"))
+    // (As written: hands hear who else is there, and hold all they hold after it
+    // otherwise.)
+    super::super::as_written("t", page, shelf).unwrap_or_else(|e| panic!("{e}\n{page}"))
 }
 
 /// What sounds, or stops what sounds, a sixteenth at a time, and what is struck:
@@ -1087,6 +1089,66 @@ fn seam_before(text: &str, k: usize) -> Option<String> {
         }
     }
     None
+}
+
+/// A guitar's power chord, early, is root, fifth and root, the root nearest to where
+/// it will be on the line; and over a chord whose fifth is not whole there is none.
+#[test]
+fn an_early_guitar_strikes_a_power_chord() {
+    let of = |last: &str| -> Vec<f32> {
+        let text = page("(seam calm drop (already 2 bass))", "")
+            .replace("(bass bassgtr)", "(bass djent)")
+            .replace("(5 1)))\n", &format!("({last} 1)))\n"))
+            .replace(
+                "(bass (loop low-line))",
+                "(bass (loop (pulse \"X-------X-------\" (fifths (low (low way))))))",
+            );
+        assert!(text.contains("(fifths ") && text.contains(&format!("({last} 1)))")));
+        let s = sung(&text);
+        let at = |bar: Q| -> Vec<f32> {
+            let mut all: Vec<f32> = (s.music.events.iter())
+                .filter(|e| e.part.as_deref() == Some("bass") && e.at == bar)
+                .filter_map(|e| match e.what {
+                    What::Note { pitch, .. } => Some(pitch),
+                    _ => None,
+                })
+                .collect();
+            all.sort_by(f32::total_cmp);
+            all
+        };
+        let (early, home) = (at(Q::ratio::<7, 2>()), at(Q::bars(4)));
+        assert!((early[0] - home[0]).abs() <= 6.0, "{early:?} into {home:?}");
+        early.iter().map(|p| p - early[0]).collect()
+    };
+    assert_eq!(of("5"), [0.0, 7.0, 12.0]);
+    assert!(!of("2").contains(&7.0) && !of("2").contains(&6.0));
+}
+
+/// A way is to the ear what it begins with, and a stop as long as it is: void and
+/// iron, that have few players, go no way twice in a song.
+#[test]
+fn no_way_is_gone_twice() {
+    let first = |way: &String| -> String {
+        let words: Vec<_> = way.split([' ', ')']).collect();
+        let long = if words[0] == "(stop-short" { 2 } else { 1 };
+        words[..long.min(words.len())].join(" ")
+    };
+    for (genre, style) in [("thall", "void"), ("living", "iron")] {
+        let mut twice = Vec::new();
+        for (n, text) in pages(genre, style, 40) {
+            let mut all: Vec<_> = ways(&text).iter().map(first).collect();
+            all.retain(|w| !w.is_empty());
+            let many = all.len();
+            all.sort();
+            let again: Vec<_> = (all.windows(2).filter(|w| w[0] == w[1]))
+                .map(|w| w[0].clone())
+                .collect();
+            if !again.is_empty() {
+                twice.push(format!("{n}: of {many} {again:?}"));
+            }
+        }
+        assert!(twice.is_empty(), "{style}: {}", twice.join("\n"));
+    }
 }
 
 /// The edits of a song that are heard but for its seams: one stands on the only
