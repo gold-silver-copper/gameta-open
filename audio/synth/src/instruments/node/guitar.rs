@@ -481,7 +481,7 @@ const GUITARS: Draw = kinds! {
 const DOWNTUNED: Draw = kinds! {
     "its own"                                    0.0   0.0   0.0   0.0   0.0   0.0;
     "a small box, old strings, tight"            0.64 -0.18  0.05  0.45  0.38  0.50;
-    "a big old box, all middle"                 -0.81 -0.71  0.17  0.47 -0.85 -0.12;
+    "a big old box, all middle"                 -0.81 -0.71  0.03  0.42 -0.90 -0.14;
     "a small box from its edge, all middle"      0.87 -0.75  0.10  0.20 -0.90  0.68;
     "a big old box, all middle, tight"          -0.78 -0.08 -0.07  0.15 -0.90  0.78;
     "a small box, old strings, loose"            0.86 -0.28  0.22  0.79 -0.78 -0.69;
@@ -491,9 +491,9 @@ const DOWNTUNED: Draw = kinds! {
 /// before any other, so there is less to choose from.)
 const DEEP: Draw = kinds! {
     "a small box, old strings, loose"            0.83 -0.12 -0.28  0.68 -0.85 -0.26;
-    "a big old box, close and loose"            -0.87  0.50 -0.10  0.11 -0.67 -0.49;
+    "a big old box, close and loose"            -0.87  0.50 -0.25  0.08 -0.76 -0.52;
     "close and dry"                              0.36  0.65 -0.37  0.37 -0.62  0.76;
-    "a big box, close, all middle"              -0.58  0.37 -0.36  0.54 -0.90  0.62;
+    "a big box, close, all middle"              -0.58  0.37 -0.48  0.46 -0.90  0.68;
     "a small box by the bridge, tight"           0.89 -0.08 -0.58  0.63 -0.31  0.60;
     "a small box, close"                         0.63  0.60 -0.41  0.50 -0.57  0.15;
 };
