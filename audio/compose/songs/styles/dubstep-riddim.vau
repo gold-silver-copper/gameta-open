@@ -86,8 +86,8 @@
 ; (One song in four ends on a blow.)
 (op a-parting () here
   (if (= (between 1 4) 1)
-    (over-its-sub (pick (closing-blow (lead (seq (take 6 (loop (free theme))) (free (tune (1 4))))) (wub (seq (rest 24) (wobbled (rates 4 (4 2/3) (3 1/2) (2 1/2) (2 1/3) (1 1/4) - -) (low (low (ringing)))))))
-          (closing-blow (wub (seq (take 6 (loop (wobbled sway (low (low (free riff)))))) (wobbled (rates 4 (4 2/3) (3 1/2) (2 1/2) (2 1/3) (1 1/4) - -) (low (low (ringing)))))))))
+    (over-its-sub (pick (closing-blow (lead (seq (take 6 (loop (free theme))) (free (tune (1 4))))) (wub (seq (rest 24) (wobbled (rates 4) (low (low (free (tune (1 1 hard) (- 7)))))))))
+          (closing-blow (wub (seq (take 6 (loop (wobbled sway (low (low (free riff)))))) (wobbled (rates 4) (low (low (free (tune (1 1 hard) (- 7)))))))))))
   (pick
     '(l (section 8 close ,(nearly 0.27) (over (seq (take 7 (loop way)) (chords (1 1)))) (held (leave 4 (till-home (low way) (low (chords (1 1)))))) (lead (leave 4 (loop (free theme))))))
     '(l (section 8 close ,(nearly 0.24) (over (seq (take 7 (loop way)) (chords (1 1)))) (lead (leave 4 (loop (far (free theme)))))))
@@ -95,7 +95,7 @@
     '(l (section 8 close ,(nearly 0.48) (over (seq (take 6 (loop way)) (chords (1 2))))
           (drums (seq (take 6 (loop beats)) (grid (kick "X---------------") (crash "X---------------"))))
           (sub (seq (take 6 (loop low-line)) (low (low (low (ringing))))))
-          (wub (seq (take 6 (loop (wobbled sway (low (low (free riff)))))) (wobbled (rates 4 (4 2/3) (3 1/2) (2 1/2) (2 1/3) (1 1/4) - -) (low (low (ringing)))))))))))
+          (wub (seq (take 6 (loop (wobbled sway (low (low (free riff)))))) (wobbled (rates 4) (low (low (free (tune (1 1 hard) (- 7)))))))))))))
 
 ; ---- How one scene leads to the next: round the loop ----
 ; Into a drop there is a hole, or the tune comes to its first note; and before one

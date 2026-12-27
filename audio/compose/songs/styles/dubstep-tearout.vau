@@ -120,8 +120,8 @@
 ; (One song in four ends on a blow.)
 (op a-parting () here
   (if (= (between 1 4) 1)
-    (pick (closing-blow (lead (seq (take 6 (loop (free theme))) (free (tune (1 4))))) (wub (seq (rest 24) (wobbled (rates 4 (4 2/3) (3 1/2) (2 1/2) (2 1/3) (1 1/4) - -) (low (low (ringing)))))) (growl (seq (rest 24) (wobbled (rates 4 (4 2/3) (3 1/2) (2 1/2) (2 1/3) (1 1/4) - -) (low (low (ringing)))))))
-          (closing-blow (growl (seq (take 6 (loop (wobbled sway (low (low (free riff)))))) (wobbled (rates 4 (4 2/3) (3 1/2) (2 1/2) (2 1/3) (1 1/4) - -) (low (low (ringing)))))) (wub (seq (take 6 (loop (wobbled-as (then turned-round faster) sway (echo-of riff)))) (wobbled (rates 4 (4 2/3) (3 1/2) (2 1/2) (2 1/3) (1 1/4) - -) (low (low (ringing))))))))
+    (pick (closing-blow (lead (seq (take 6 (loop (free theme))) (free (tune (1 4))))) (wub (seq (rest 24) (wobbled (rates 4) (low (low (free (tune (1 1 hard) (- 7)))))))) (growl (seq (rest 24) (wobbled (rates 4) (low (low (free (tune (1 1 hard) (- 7)))))))))
+          (closing-blow (growl (seq (take 6 (loop (wobbled sway (low (low (free riff)))))) (wobbled (rates 4) (low (low (free (tune (1 1 hard) (- 7)))))))) (wub (seq (take 6 (loop (wobbled-as (then turned-round faster) sway (echo-of riff)))) (wobbled (rates 4) (low (low (free (tune (1 1 hard) (- 7))))))))))
   (pick
     '(l (section 8 close ,(nearly 0.28) (over (seq (take 7 (loop way)) (chords (1 1)))) (held (leave 4 (till-home (low way) (low (chords (1 1)))))) (lead (leave 4 (loop (free theme))))))
     '(l (section 8 close ,(nearly 0.25) (over (seq (take 7 (loop way)) (chords (1 1)))) (lead (leave 4 (loop (far (free theme)))))))
@@ -130,7 +130,7 @@
           (drums (seq (take 6 (loop beat)) (grid (kick "X---------------") (crash "X---------------"))))
           (sub (seq (take 6 (loop low-line)) (low (low (low (ringing))))))
           (growl (take 6 (loop (wobbled sway (low (low (free riff)))))))
-          (wub (seq (take 6 (loop (wobbled-as (then turned-round faster) sway (echo-of riff)))) (wobbled (rates 4 (4 2/3) (3 1/2) (2 1/2) (2 1/3) (1 1/4) - -) (low (low (ringing)))))))))))
+          (wub (seq (take 6 (loop (wobbled-as (then turned-round faster) sway (echo-of riff)))) (wobbled (rates 4) (low (low (free (tune (1 1 hard) (- 7)))))))))))))
 
 ; ---- The wobble: the stabs have the quick ones ----
 (op a-sway () here '(rates ,@(busy) ,@(broad) ,@(busy) ,@(broad)))

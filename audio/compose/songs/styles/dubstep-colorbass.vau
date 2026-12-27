@@ -90,13 +90,13 @@
 ; (One song in four ends on a blow.)
 (op a-parting () here
   (if (= (between 1 4) 1)
-    (pick (closing-blow (lead (seq (take 6 (loop (free theme))) (free (tune (1 4))))) (held (seq (take 6 (loop way)) (free (tune (1 8))))) (wub (seq (rest 24) (wobbled (rates 4 (4 2/3) (3 1/2) (2 1/2) (2 1/3) (1 1/4) - -) (low (low (ringing)))))))
-          (closing-blow (held (seq (take 6 (loop way)) (free (tune (1 8))))) (wub (seq (rest 24) (wobbled (rates 4 (4 2/3) (3 1/2) (2 1/2) (2 1/3) (1 1/4) - -) (low (low (ringing))))))))
+    (pick (closing-blow (lead (seq (take 6 (loop (free theme))) (free (tune (1 4))))) (held (seq (take 6 (loop way)) (free (tune (1 8))))) (wub (seq (rest 24) (wobbled (rates 4) (low (low (free (tune (1 1 hard) (- 7)))))))))
+          (closing-blow (held (seq (take 6 (loop way)) (free (tune (1 8))))) (wub (seq (rest 24) (wobbled (rates 4) (low (low (free (tune (1 1 hard) (- 7))))))))))
   (pick
     '(l (section 8 close ,(nearly 0.29) (over (seq (take 7 (loop way)) (chords (1 1)))) (held (leave 4 (till-home way (tune (1 4))))) (lead (leave 4 (loop (free theme))))))
     '(l (section 8 close ,(nearly 0.26) (over (seq (take 7 (loop way)) (chords (1 1)))) (held (leave 4 (till-home way (tune (1 4)))))))
     '(l (section 8 close ,(nearly 0.33) (over (seq (take 7 (loop way)) (chords (1 1)))) (held (leave 4 (till-home way (tune (1 4))))) (keys (leave 4 (till-home (arp 1 way) (arp 1 (chords (1 1))))))))
-    '(l (section 8 close ,(nearly 0.48) (over (seq (take 6 (loop way)) (chords (1 2)))) (held (seq (take 6 (loop way)) (tune (1 8))))
+    '(l (section 8 close ,(nearly 0.48) (over (seq (take 6 (loop way)) (chords (1 2)))) (held (seq (take 6 (loop way)) (tune (1 5) (- 3))))
           (drums (seq (take 6 (loop beats)) (grid (kick "X---------------") (crash "X---------------"))))
           (sub (seq (take 6 (loop low-line)) (low (low (low (ringing))))))
           (wub (take 6 (loop (wobbled sway (leaps-of leap))))))))))

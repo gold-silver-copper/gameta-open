@@ -1020,7 +1020,7 @@ fn a_loop_that_comes_near_is_an_event() {
 
 /// Which bass a loud close breaks off, at the end of its page: as loud there as
 /// before, and held until there is no more. (A note that touches the one before is
-/// as loud as that, however softly it is struck: a wobble goes on from there.)
+/// as loud as that; and a wobble is as loud however it is struck.)
 fn dubstep_breaks_off(s: &Song) -> Option<String> {
     let close = (s.music.events.iter()).rfind(|e| matches!(e.what, What::Section { .. }))?;
     let end = close.at.plus(close.len).unwrap();
@@ -1040,6 +1040,9 @@ fn dubstep_breaks_off(s: &Song) -> Option<String> {
             _ => None,
         });
         let mut own: Vec<(Q, Q, f32)> = own.collect();
+        if who != "sub" {
+            own.iter_mut().for_each(|n| n.2 = 1.0);
+        }
         own.sort_by_key(|n| n.0);
         let mut heard: Vec<(Q, f32)> = Vec::new();
         for (at, to, vel) in own {
