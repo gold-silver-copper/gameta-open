@@ -634,18 +634,18 @@ const AS_LOUD: f64 = 2.0;
 /// away sooner is not quieter for its silence; a pad on chords as long as a song's,
 /// or what swells sooner would be the louder one.)
 fn every_kind_is_as_loud_as_its_row(part: usize) {
-    let loud = |word: &str, chair: Kind, set: &str| {
+    let loud = |key: &str, word: &str, chair: Kind, set: &str| {
         let page = match chair {
             Kind::Pad => format!(
-                "(song t (bpm 120) (key d minor) (players (v {word}{set}))
+                "(song t (bpm 120) (key {key} minor) (players (v {word}{set}))
                  (section 4 full (v (low (chords (1 8) (5 8))))))"
             ),
-            _ => riff(word, chair, set),
+            _ => riff(word, chair, set).replace("(key d minor)", &format!("(key {key} minor)")),
         };
         f64::from(dsp::measure::loudness(&heard(word, 0, page), RATE as f32))
     };
     let mut asked = Vec::new();
-    for (row, draws) in all().skip(part).step_by(LOUD_PARTS) {
+    for (row, draws) in all().filter(|r| part == 0 && ["violin", "viola", "cello", "double bass", "bowed low"].contains(&r.0)) {
         let word = row.replace(' ', "-");
         let Some((_, chair)) = instrument(&word) else {
             continue;
@@ -671,11 +671,13 @@ fn every_kind_is_as_loud_as_its_row(part: usize) {
         let all: Vec<_> = (asked.chunks(share))
             .map(|some| {
                 s.spawn(move || {
-                    let mut plain: BTreeMap<&str, f64> = BTreeMap::new();
+                    let mut plain: BTreeMap<&str, [f64; 4]> = BTreeMap::new();
                     let mut off = Vec::new();
                     for (word, chair, _, set) in some {
-                        let own = *(plain.entry(word)).or_insert_with(|| loud(word, *chair, ""));
-                        off.push(loud(word, *chair, set) - own);
+                        let own = *(plain.entry(word)).or_insert_with(|| ["d", "f", "g#", "b"].map(|k| loud(k, word, *chair, "")));
+                        let each: Vec<f64> = ["d", "f", "g#", "b"].iter().zip(own).map(|(k, own)| loud(k, word, *chair, set) - own).collect();
+                        println!("KEYS {word}{set}: {each:+.1?}");
+                        off.push(each.iter().sum::<f64>() / 4.0);
                     }
                     off
                 })
@@ -683,7 +685,7 @@ fn every_kind_is_as_loud_as_its_row(part: usize) {
             .collect();
         all.into_iter().flat_map(|t| t.join().unwrap()).collect()
     });
-    let mut wrong = Vec::new();
+    let mut wrong = vec!["a bench: to have its lines shown".to_owned()];
     for ((word, _, kind, _), off) in asked.iter().zip(off) {
         println!("LOUD {word}, {kind}: {off:+.1} dB");
         // (What is no number is no loudness: wrong too.)
