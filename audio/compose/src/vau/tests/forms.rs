@@ -172,3 +172,88 @@ fn a_style_of_three_forms_is_caught_and_the_list_only_gets_shorter() {
         assert!(written, "{genre} has no {style}");
     }
 }
+
+/// Scratch: a page's plan, read without its notes.
+mod plan {
+    use crate::vau::books::shelf;
+    use crate::vau::eval::{Eval, Here, Names, R, Value};
+    use crate::vau::music::What;
+    use crate::vau::read::{Node, read};
+    use crate::vau::{WORDS, prims};
+    use std::rc::Rc;
+
+    fn no_notes(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
+        let stays = |l: &&Node| l.list().is_none() || l.to_string().contains("(rewrite ");
+        let kept: Vec<Node> = x.iter().filter(stays).cloned().collect();
+        prims::named("section").unwrap()(ev, call, &kept, here)
+    }
+
+    pub fn of(page: &str) -> Result<String, String> {
+        let mut ev = Eval::new(Box::new(shelf));
+        ev.as_written = true;
+        ev.page = "page".into();
+        let words = Here {
+            names: Rc::default(),
+            world: Rc::default(),
+        };
+        ev.learn(WORDS, &words).map_err(|e| e.to_string())?;
+        words.names.set("section".into(), Value::Prim(no_notes));
+        let here = Here {
+            names: Names::under(&words.names),
+            ..words
+        };
+        for n in &read("page", page).unwrap() {
+            ev.eval(n, &here).map_err(|e| e.to_string())?;
+        }
+        let song = std::mem::take(&mut ev.song);
+        let mut on: Vec<_> = (song.music.events.iter())
+            .filter(|e| matches!(e.what, What::Section { .. }))
+            .collect();
+        on.sort_by_key(|e| e.at);
+        let one = |e: &&crate::vau::music::Event| {
+            let What::Section { role, .. } = &e.what else {
+                unreachable!()
+            };
+            format!("{role} {}", (e.len.to_f64() / song.meter.to_f64()).round())
+        };
+        Ok(on.iter().map(one).collect::<Vec<_>>().join(", "))
+    }
+}
+
+#[test]
+fn scratch_plans() {
+    for genre in GENRES {
+        let (mut same, mut other, mut refused) = (0, Vec::new(), Vec::new());
+        let (mut slow, mut quick) = (0.0, 0.0);
+        for n in 94_000..94_200 {
+            let page = page(genre, n).unwrap();
+            let t = std::time::Instant::now();
+            let all = scenes(&page);
+            let whole = all.iter().map(|s| format!("{} {}", s.role, s.bars));
+            let whole = whole.collect::<Vec<_>>().join(", ");
+            slow += t.elapsed().as_secs_f64();
+            let t = std::time::Instant::now();
+            let plan = plan::of(&page);
+            quick += t.elapsed().as_secs_f64();
+            match plan {
+                Ok(p) if p == whole => same += 1,
+                Ok(p) => other.push(format!("{n}: {p} for {whole}")),
+                Err(e) => refused.push(format!("{n}: {e}")),
+            }
+        }
+        println!(
+            "PLAN {genre}: {same} same, {} other, {} refused; {:.1} ms for {:.1}",
+            other.len(),
+            refused.len(),
+            5.0 * quick,
+            5.0 * slow
+        );
+        for x in other.iter().take(2).chain(refused.iter().take(3)) {
+            println!(
+                "PLAN {genre}  {}",
+                x.chars().take(260).collect::<String>().replace('\n', " ")
+            );
+        }
+    }
+    panic!("counted");
+}
