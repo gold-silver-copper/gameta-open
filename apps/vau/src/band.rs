@@ -477,7 +477,7 @@ fn a_page_hands_a_taped_song_over_before_its_takes_are_through() {
 /// A song with many takes, on a page so slow that recording them is a tenth of the
 /// song: they are recorded evenly while it plays. No head comes to a take before it is
 /// there, and in no second is it half of what the page does. (The faults: it never
-/// rests, and it rests three times as long.)
+/// rests, and it rests long whatever the song needs.)
 #[cfg(test)]
 #[test]
 fn takes_are_recorded_evenly_while_their_song_plays() {
@@ -485,7 +485,7 @@ fn takes_are_recorded_evenly_while_their_song_plays() {
     const EACH: f64 = 0.0027;
     const TURN: u32 = 4;
     let score = compose::vau::piece("breakcore", 5).unwrap().score;
-    let heard = |rests: f64| {
+    let heard = |rests: f64, heeds: bool| {
         let mut takes = Tapes::default().prepare(&score);
         takes.lower_ahead(&score, None).unwrap();
         let (mut times, mut now) = (0u32, 0.0);
@@ -516,7 +516,8 @@ fn takes_are_recorded_evenly_while_their_song_plays() {
             }
             now += f64::from(turn) * EACH;
             late |= !takes.enough(f64::MAX, now);
-            now += rests * pace.rest(turn, takes.needed(now, SPARE)).as_secs_f64();
+            let needed = if heeds { takes.needed(now, SPARE) } else { 0.0 };
+            now += rests * pace.rest(turn, needed).as_secs_f64();
         }
         let most = busy.iter().copied().fold(0.0, f64::max);
         println!(
@@ -524,8 +525,8 @@ fn takes_are_recorded_evenly_while_their_song_plays() {
         );
         (late, most)
     };
-    let (late, most) = heard(1.0);
+    let (late, most) = heard(1.0, true);
     assert!(!late && most < 0.5, "late {late}, busiest second {most}");
-    assert!(heard(0.0).1 > 0.9, "nobody would have noticed");
-    assert!(heard(3.0).0, "nobody would have noticed");
+    assert!(heard(0.0, true).1 > 0.9, "nobody would have noticed");
+    assert!(heard(3.0, false).0, "nobody would have noticed");
 }
