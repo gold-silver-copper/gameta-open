@@ -178,7 +178,25 @@ pub(super) const TRAP_STYLES: &[(&str, &str)] = &[
 ];
 
 /// A book by its name.
+/// Scratch: the books as they were before release 7.
+pub static OLD: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
 pub fn shelf(name: &str) -> Option<String> {
+    if OLD.load(std::sync::atomic::Ordering::Relaxed) {
+        match name {
+            "seams" => return Some(include_str!("../../examples/old/seams.vau").into()),
+            "style-dubstep-tearout" => {
+                return Some(include_str!("../../examples/old/dubstep-tearout.vau").into());
+            }
+            "style-dubstep-colorbass" => {
+                return Some(include_str!("../../examples/old/dubstep-colorbass.vau").into());
+            }
+            "style-dubstep-deep" => {
+                return Some(include_str!("../../examples/old/dubstep-deep.vau").into());
+            }
+            _ => {}
+        }
+    }
     if let Some(text) = held(name) {
         return Some(text.to_owned());
     }

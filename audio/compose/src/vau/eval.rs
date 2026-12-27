@@ -196,12 +196,23 @@ impl Names {
     /// [`undone`]: Names::undone
     fn imagining(&self) -> usize {
         self.journal.open.set(self.journal.open.get() + 1);
+        KEPT_ANSWERS.with(|k| {
+            let mut k = k.borrow_mut();
+            let now = k.changes;
+            k.looks.push(now);
+        });
         self.journal.written.borrow().len()
     }
 
     /// Every name as it was when `since` was said, the last written first.
     fn undone(&self, since: usize) {
         self.journal.open.set(self.journal.open.get() - 1);
+        KEPT_ANSWERS.with(|k| {
+            let mut k = k.borrow_mut();
+            if k.looks.pop() != Some(k.changes) {
+                k.forget();
+            }
+        });
         loop {
             let last = {
                 let mut written = self.journal.written.borrow_mut();
@@ -275,6 +286,7 @@ impl Names {
     pub fn change(&self, name: &str, v: Value) -> bool {
         if self.own.borrow().contains_key(name) {
             self.put(&self.own, name.into(), v);
+            KEPT_ANSWERS.with(|k| k.borrow_mut().forget());
             return true;
         }
         self.up.as_ref().is_some_and(|up| up.change(name, v))
@@ -471,6 +483,7 @@ impl Drop for Eval {
 impl Eval {
     /// Defines an operator or a phrase where `here` is.
     pub fn define(&mut self, name: &str, v: Value, here: &Here) {
+        KEPT_ANSWERS.with(|k| k.borrow_mut().forget());
         here.names.set(name.into(), v);
         if !self.defined.iter().any(|n| Rc::ptr_eq(n, &here.names)) {
             self.defined.push(here.names.clone());
@@ -675,13 +688,52 @@ impl Eval {
                     _ => self.eval(head, here)?,
                 };
                 match head_is {
-                    Value::Op(op) => self.operate(&op, node, operands, here),
-                    Value::Prim(p) => p(self, node, operands, here),
+                    Value::Op(op) => self.answered(&op, node, operands, here),
+                    Value::Prim(p) => {
+                        if !head.word().is_some_and(|w| PURE.contains(&w)) {
+                            KEPT_ANSWERS.with(|k| k.borrow_mut().asked += 1);
+                        }
+                        p(self, node, operands, here)
+                    }
                     Value::Player(name) => prims::given(self, node, &name, operands, here),
                     other => head.fault(format!("{head} is {}, not an operator", other.kind())),
                 }
             }
         }
+    }
+
+    /// Scratch: what a call on the page comes to, once until anything is rewritten,
+    /// if nothing but words that always say the same went into it.
+    fn answered(&mut self, op: &Op, node: &Node, operands: &[Node], here: &Here) -> R<Value> {
+        if !KEEPS.load(std::sync::atomic::Ordering::Relaxed) || !self.on_page(&node.at) {
+            return self.operate(op, node, operands, here);
+        }
+        let key = (
+            node.at.file.clone(),
+            node.at.line,
+            node.at.col,
+            Rc::as_ptr(&here.names) as usize,
+        );
+        let known = KEPT_ANSWERS.with(|k| {
+            let k = k.borrow();
+            let all = k.known.get(&key)?;
+            all.iter().find(|a| a.0 == *node).map(|a| a.2.clone())
+        });
+        if let Some(v) = known {
+            return Ok(v);
+        }
+        let (asked, changes) = KEPT_ANSWERS.with(|k| (k.borrow().asked, k.borrow().changes));
+        let v = self.operate(op, node, operands, here)?;
+        if matches!(v, Value::Code(_) | Value::Text(_) | Value::Num(_)) {
+            KEPT_ANSWERS.with(|k| {
+                let mut k = k.borrow_mut();
+                if (k.asked, k.changes) == (asked, changes) {
+                    let one = (node.clone(), here.names.clone(), v.clone());
+                    k.known.entry(key).or_default().push(one);
+                }
+            });
+        }
+        Ok(v)
     }
 
     pub fn lookup(&self, w: &str, here: &Here) -> Option<Value> {
@@ -1045,3 +1097,56 @@ pub fn distance(a: &str, b: &str) -> usize {
     }
     row.last().copied().unwrap_or(0)
 }
+
+/// Scratch.
+pub static KEEPS: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+type Known = std::collections::HashMap<(Rc<str>, u32, u32, usize), Vec<(Node, Rc<Names>, Value)>>;
+#[derive(Default)]
+struct Answers {
+    known: Known,
+    /// How often something was asked that can be another the next time.
+    asked: u64,
+    changes: u64,
+    looks: Vec<u64>,
+}
+impl Answers {
+    fn forget(&mut self) {
+        self.changes += 1;
+        self.known.clear();
+    }
+}
+thread_local! {
+    static KEPT_ANSWERS: std::cell::RefCell<Answers> = std::cell::RefCell::default();
+}
+const PURE: &[&str] = &[
+    "op",
+    "vau",
+    "let",
+    "eval",
+    "quote",
+    "if",
+    "each",
+    "source",
+    "written-out",
+    "is",
+    "says",
+    "tail",
+    "but-last",
+    "called",
+    "nth",
+    "count",
+    "override",
+    "reword",
+    "item-by-item",
+    "past",
+    "letters",
+    "+",
+    "-",
+    "*",
+    "/",
+    "mod",
+    "floor",
+    "join",
+    "=",
+    "<",
+];

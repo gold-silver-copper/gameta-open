@@ -14,7 +14,7 @@
 //! compared: an operator may look at how its operand was written.
 
 mod beats;
-mod books;
+pub mod books;
 mod breathe;
 mod chairs;
 mod chance;
@@ -425,3 +425,19 @@ mod slides;
 #[cfg(test)]
 #[path = "vau/tests/witch_house.rs"]
 mod witch_house;
+
+/// Scratch: all there is of a page's song, in one number.
+pub fn fingerprint(page: &str) -> Result<u64, String> {
+    let s = song("page", page, shelf).map_err(|e| e.to_string())?;
+    let (score, said) = play::score(&s).map_err(|e| e.0)?;
+    let all = format!(
+        "{:?} {:?} {:?} {:?} {said:?}",
+        s.music.events,
+        s.versions,
+        score.parts(),
+        score.chart.desk
+    );
+    Ok(all.bytes().fold(0xcbf2_9ce4_8422_2325, |h, b| {
+        (h ^ u64::from(b)).wrapping_mul(0x0100_0000_01b3)
+    }))
+}
