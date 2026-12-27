@@ -1205,17 +1205,24 @@ impl View {
             to_come.any(|v| v.anim_start <= edge)
         };
         let turns = page.phrases.iter().any(turning);
-        let up = |p: usize| self.pinned_set.get(p).copied().unwrap_or(false);
-        let turns_here = (page.phrases.iter().enumerate()).any(|(k, p)| !up(k) && turning(p));
+        // (And whether one is that would be seen from `top`: what stands over the
+        // scene's head does not move it, for that is what the page holds on to.)
+        let turns_in = |top: usize| {
+            let seen = self.rows.iter().take(top + height).skip(top + pad);
+            let mut seen = seen.filter_map(|r| match *r {
+                Row::Phrase(p, _) => page.phrases.get(p as usize),
+                _ => None,
+            });
+            turns && seen.any(turning)
+        };
         let scene_stays = focus.map(|f| f.0) == self.focus(edge).map(|f| f.0);
         let worth_it = |top: usize| {
             let far = top.abs_diff(aim) as f32 / height.max(1) as f32;
             let back = if (top > aim) == self.down { 0.0 } else { 0.8 };
-            // (But a scene that goes on is gone to though a phrase up among the pinned
-            // ones is being rewritten, where that moves nothing here: a rise does nothing
-            // else, and was over before anybody saw it.)
+            // (But a scene that goes on is gone to though a phrase is being rewritten
+            // elsewhere: a rise does nothing else, and was over before anybody saw it.)
             scene_stays
-                && (!turns || !turns_here && !in_scene(aim) && in_scene(top))
+                && (!turns || !turns_in(top) && !in_scene(aim) && in_scene(top))
                 && (far <= 1.0 || !in_scene(aim) || here < 3 * SOMEBODY)
                 && self.rested >= 1.0 + back + far.min(4.0)
         };
