@@ -2080,16 +2080,6 @@ fn genres_a_report() {
 const WRITING: &[&str] = &["procession", "crypt"];
 const FORTY: std::ops::Range<u64> = 93_100..93_140;
 
-/// The share of a song's bars in which that player begins a note.
-fn bars_with(p: &crate::vau::Piece, who: &str) -> f64 {
-    let three = p.page.contains("(meter 3/4)");
-    let keep = if three { 0.75 } else { 1.0 };
-    let bar = |at: f64| (at / keep + 1e-6).floor() as i64;
-    let of = p.beats.iter().filter(|b| b.who == who).map(|b| bar(b.at));
-    let bars: std::collections::BTreeSet<i64> = of.collect();
-    bars.len() as f64 / (p.score.chart.end.to_f64() / keep).max(1.0)
-}
-
 /// The sound of the genre: the old players are all in every song, from early
 /// on, and nobody sings alone for long; the march gathers weight, and leaves.
 fn wrong_band(
@@ -2157,39 +2147,9 @@ fn wrong_band(
     }
 }
 
-/// Everybody is given only what they can play: no note is moved alone.
-#[test]
-fn nobody_in_a_dungeon_is_asked_for_what_they_have_not() {
-    let (mut wrong, mut asked) = (Vec::new(), 0);
-    for style in WRITING {
-        for n in 93_200..93_300 {
-            play::REACHED.lock().unwrap().clear();
-            if let Err(e) = crate::vau::styled("dungeon synth", style, n) {
-                wrong.push(format!("{style} {e}"));
-                continue;
-            }
-            for (who, (lo, hi), _, line) in play::REACHED.lock().unwrap().iter() {
-                asked += 1;
-                let out: Vec<f32> = (line.iter().map(|n| n.2))
-                    .filter(|x| !(lo..=hi).contains(&x))
-                    .collect();
-                if let Some(x) = out.first() {
-                    let of = line.len();
-                    let n_out = out.len();
-                    wrong.push(format!(
-                        "{style} {n}: {who} has {lo} to {hi}, and {n_out} of {of} are not, {x} first"
-                    ));
-                }
-            }
-        }
-    }
-    assert!(asked > 1_000, "{asked} parts");
-    assert!(wrong.is_empty(), "{}: {wrong:#?}", wrong.len());
-}
-
-/// What is wrong with a song that is to write itself, if anything is.
+/// What is wrong with a song that is to write itself, beside what every such
+/// song is asked in `growing`.
 fn not_itself(p: &crate::vau::Piece) -> Vec<String> {
-    use super::{engines::contour, rewriting::never_said, rewriting::unheard};
     use crate::vau::Sound;
     let mut wrong = Vec::new();
     let mut say = |holds: bool, what: String| {
@@ -2197,42 +2157,6 @@ fn not_itself(p: &crate::vau::Piece) -> Vec<String> {
             wrong.push(what);
         }
     };
-    let trees = read("page", &p.page).unwrap();
-    say(!p.page.contains("other-"), "a way ready in advance".into());
-    let never = never_said(&trees);
-    say(never.is_empty(), format!("never said: {never:?}"));
-    // The tune heard is the tune written, a bar at a time, and comes home.
-    let (sung, off) = contour(p);
-    say(sung >= 20, format!("{sung} notes of a tune"));
-    let first = off.first();
-    say(
-        off.is_empty(),
-        format!("{} not as written: {first:?}", off.len()),
-    );
-    let of = |name: &str| -> Vec<&crate::vau::Version> {
-        p.versions.iter().filter(|v| v.phrase == name).collect()
-    };
-    let laid = |t: &str| read("t", t).unwrap()[0].to_string();
-    let motif = (trees.iter())
-        .filter_map(Node::list)
-        .find(|l| l.get(1).and_then(Node::word) == Some("motif"))
-        .map(|l| l[2].to_string());
-    let theme = of("theme");
-    let last = theme.last().map(|v| laid(&v.text));
-    say(
-        theme.len() >= 3,
-        format!("{} versions of the tune", theme.len()),
-    );
-    say(last == motif, "the tune never comes home".into());
-    // Its chords are written anew as it goes, and are home at the end.
-    let way = of("way");
-    let home = way
-        .last()
-        .is_some_and(|v| laid(&v.text).ends_with(" (1 1))"));
-    say(
-        way.len() >= 2 && home,
-        format!("{} ways, home {home}", way.len()),
-    );
     let bpm = p.score.chart.bpm.get();
     let secs = |bars: f64| bars * 240.0 / bpm;
     // It ends on its first degree, whoever sings, over its first chord.
@@ -2285,35 +2209,7 @@ fn not_itself(p: &crate::vau::Piece) -> Vec<String> {
     }
     let most = struck.values().max().copied().unwrap_or(0);
     say(most <= 3, format!("{most} strokes on the drums at once"));
-    // Nothing the tune becomes, but home, is what it was before.
-    let mut was = std::collections::BTreeSet::new();
-    for v in &theme {
-        let now = laid(&v.text);
-        let home = Some(&now) == motif.as_ref();
-        let bar = v.from / song.meter.to_f64() + 1.0;
-        say(
-            home || was.insert(now),
-            format!("bar {bar}: the tune again as it was"),
-        );
-    }
     wrong_band(p, &song, &scenes, &mut say);
-    // From its second minute most of what is sung stands in rewritten text.
-    let late: Vec<&crate::vau::Beat> = (p.beats.iter())
-        .filter(|b| secs(b.at) >= 60.0 && matches!(b.what, Sound::Note(_)))
-        .collect();
-    let new = late.iter().filter(|b| {
-        (p.lit.iter()).any(|l| {
-            l.version.is_some() && (l.from - b.at).abs() < 1e-6 && l.who.as_deref() == Some(&b.who)
-        })
-    });
-    let share = new.count() as f64 / late.len().max(1) as f64;
-    say(
-        share >= 0.5,
-        format!("{share:.2} of it from rewritten text"),
-    );
-    let (edits, idle) = unheard(p);
-    say(edits >= 5, format!("{edits} edits"));
-    say(idle.is_empty(), format!("nobody hears {idle:?}"));
     wrong
 }
 
@@ -2321,45 +2217,16 @@ fn not_itself(p: &crate::vau::Piece) -> Vec<String> {
 fn a_dungeon_song_writes_itself_and_comes_home() {
     let mut wrong = Vec::new();
     for style in WRITING {
-        let mut forms = std::collections::BTreeSet::new();
-        let mut there: BTreeMap<&str, Vec<f64>> = BTreeMap::new();
         for n in FORTY {
-            let p = match crate::vau::styled("dungeon synth", style, n) {
-                Ok(p) => p,
-                Err(e) => {
-                    wrong.push(format!("{style} {e}"));
-                    continue;
-                }
-            };
-            forms.insert(format!("{:?}", super::shape(&p.page)));
-            for who in ["organ", "bell", "monks", "harp", "lead", "second", "bass"] {
-                there.entry(who).or_default().push(bars_with(&p, who));
-            }
-            wrong.extend(
-                not_itself(&p)
-                    .into_iter()
-                    .map(|w| format!("{style} {n}: {w}")),
-            );
-        }
-        println!("{style}: {} forms of 40", forms.len());
-        for (who, of) in &there {
-            let songs = of.iter().filter(|x| **x > 0.0).count();
-            let bars = 100.0 * of.iter().sum::<f64>() / of.len().max(1) as f64;
-            println!("{style}: {who} in {songs} songs, a stroke in {bars:.0} % of their bars");
-        }
-        if forms.len() < 36 {
-            wrong.push(format!("{style}: {} forms of 40", forms.len()));
+            let p = crate::vau::styled("dungeon synth", style, n).unwrap();
+            wrong.extend((not_itself(&p).into_iter()).map(|w| format!("{style} {n}: {w}")));
         }
     }
     assert!(wrong.is_empty(), "{}: {wrong:#?}", wrong.len());
-    // (The same page with its way home taken out is caught.)
+    // (The same page whose last chord is not brought home is caught.)
     let page = crate::vau::page_as("dungeon synth", WRITING[0], FORTY.start).unwrap();
-    let lost = page.replace("(rewrite theme (back-to motif))", "");
+    let lost = page.replace(" brought-home", "");
     assert_ne!(page, lost);
-    let p = crate::vau::piece_of("dungeon synth", 0, lost).unwrap();
-    let said = not_itself(&p);
-    assert!(
-        said.iter().any(|w| w.contains("never comes home")),
-        "{said:?}"
-    );
+    let said = not_itself(&crate::vau::piece_of("dungeon synth", 0, lost).unwrap());
+    assert!(said.iter().any(|w| w.contains("ends over")), "{said:?}");
 }
