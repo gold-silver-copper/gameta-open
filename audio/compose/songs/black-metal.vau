@@ -19,13 +19,33 @@
 (op both (m) here '(lines (wall ,m) (mate ,m)))
 (op at-both-hands (one two level wide room) here
   '(lines (wall ,one (level ,(+ level (amp-trim one))) (pan ,wide) (room ,room)) (mate ,two (level ,(+ level (amp-trim two))) (pan ,(- 0 wide)) (room ,room))))
-; How far an amp has to be turned up to be as loud as the others (measured;
-; a baritone falls away on high notes, and is never one of the two).
+; How far an amp has to be turned up to be as loud as the others (measured).
 (op amp-trim (amp) here (if (is amp 'thall) 1 0))
 ; Who holds the chords.
 (op a-pad (pad level) here '(held ,pad (level ,level) (room -4)))
-; A line where its player has it, in the key on `tonic-is`: the big ones an
-; octave down, and a viola where it is highest. (All a tune here becomes lies
-; within a ninth under its first degree and an eleventh over it.)
-(op in-their-reach (who tonic-is what) here
-  (if (+ (is who 'cello) (is who 'horn) (is who 'trombone) (* (is who 'viola) (is tonic-is 'b))) '(low ,what) what))
+; ---- Who sits where ----
+; The first degree, as a note.
+(op tonic-of (key-line) here
+  (let which (eval '(+ 0 ,@(each k 8 (* k (is (nth key-line 1) (nth '(keys c# d e f f# g a b) k))))) here))
+  (eval (nth '(notes 61 62 64 65 66 67 69 71) which) here))
+; Whoever holds a long tune. (In 600 songs all it becomes lay from nine half steps
+; under its first degree to seventeen over it.) It is sung as it is written or an
+; octave down, never up: nothing here is shrill.
+(op a-singer (tonic) here
+  (whoever 'singer (reaching (- tonic 9) (+ tonic 17) -1 0) (except synths "the owner: it all feels a bit too chiptuney") (except talkbox "the owner: way too much voice synth")))
+; So that nothing is over `top`, if they have it there: a low voice is low by what
+; is written, and not by who was hired.
+(op in-their-reach (who tonic top what) here
+  (if (< (octaves-to who (- tonic 9) (+ tonic 17) top) 0) '(low ,what) what))
+; From so far under it to so far, and whether the feet run under it all the time.
+; (Of the lowest keys a bass guitar's own lowest note is enough: what is under it is
+; played an octave up.)
+(op a-low-end (tonic least most blasted) here
+  (whoever 'bass (reaching (the-larger 25 (- tonic least)) (- tonic most)) (except synths "the owner: it all feels a bit too chiptuney")
+    (except 808s (when blasted) "mud under a blast beat: a slow boom hangs over, and the wall goes down 4 dB")))
+; Whether a tune the riff guitar picks alone would go over D5: from there on a torn
+; amp's fifth to eighth overtones are one line at 2 to 3 kHz, nearly as loud as all
+; the guitar (measured), and a listener hears an ice-pick. An octave down he does not.
+(op squeals (tonic) here (< 74 (+ tonic 15)))
+; One of the two at either hand.
+(op a-hand () here (whoever 'riff (except baritone "it falls away on high notes (measured)")))
