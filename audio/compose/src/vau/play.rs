@@ -65,9 +65,6 @@ pub struct Player {
     pub cut: Option<f32>,
     /// The takes it records: at this tempo, this worn (0..1).
     pub tape: Option<(u32, f32)>,
-    /// Sidechain ducking by the song's kicks: depth (0..0.7488, <= 12 dB) and
-    /// recovery time (seconds, clamped before the next beat).
-    pub pump: Option<(f32, f32)>,
     /// How it holds a chord.
     pub hands: Manner,
     /// What it turns on its instrument for the whole song (see `turned`).
@@ -833,7 +830,6 @@ fn player(ev: &mut Eval, p: &Node, here: &Here) -> R<Player> {
         afterimage: None,
         cut: None,
         tape: None,
-        pump: None,
         hands: Manner::of(instrument, chair),
         turned: super::turned::sound(ev, instrument, said, here)?,
         sound,
@@ -923,12 +919,9 @@ fn player(ev: &mut Eval, p: &Node, here: &Here) -> R<Player> {
             ("touch", [x]) => out.touch = Some(f64::from(x.clamp(0.0, 1.0))),
             ("cut", [hz]) => out.cut = Some(hz.clamp(20.0, 2_000.0)),
             ("tape", [bpm, worn]) => out.tape = Some((*bpm as u32, *worn)),
-            ("pump", [amount, release]) => {
-                out.pump = Some((amount.clamp(0.0, 0.7488), release.clamp(0.01, 2.0)));
-            }
             _ => {
                 return s.fault(format!(
-                    "a player has no setting {s}; there are level, pan, wide, room, echo, place, cut, top, tape, pump, skins, mics, feet, afterimage, hands; and on its instrument {}",
+                    "a player has no setting {s}; there are level, pan, wide, room, echo, place, cut, top, tape, skins, mics, feet, afterimage, hands; and on its instrument {}",
                     super::turned::there_are(instrument)
                 ));
             }
@@ -1210,11 +1203,6 @@ pub(super) fn scored(
         .collect();
     let mut score = Score::new(plan.chart(desk(song, &plan, &hushes, &leans)?));
     let mut said = Vec::new();
-    let kicks = if song.players.iter().any(|p| p.pump.is_some()) {
-        struck(&song.music, &|e| is_kick(&song.players, e))?
-    } else {
-        Vec::new()
-    };
     for p in &song.players {
         let mut own: Vec<Event> = (song.music.events.iter())
             .filter(|e| e.part.as_ref() == Some(&p.name))
@@ -1243,10 +1231,6 @@ pub(super) fn scored(
             said.push(format!("{}: {} never plays", p.at, p.name));
             continue;
         }
-        let pump = match p.pump {
-            Some((amount, release)) => pump_curve(&kicks, song.bpm, amount, release)?,
-            None => None,
-        };
         let name = lasting(&p.name);
         let (tape, live): (Vec<Event>, Vec<Event>) =
             (own.into_iter()).partition(|e| matches!(e.what, What::Read(_)));
@@ -1262,9 +1246,6 @@ pub(super) fn scored(
             for (part, mut t) in taped(song, p, name, &tape, &plan)? {
                 super::strip::over(&mut t, &p.strip_goes)?;
                 ride.over(&mut t)?;
-                if let Some(ref c) = pump {
-                    apply_pump(&mut t, c)?;
-                }
                 score.push(part, t)?;
             }
         }
@@ -1279,9 +1260,6 @@ pub(super) fn scored(
                 let turned = super::turned::lines(p, &live, &own)?;
                 super::strip::over(&mut t, &p.strip_goes)?;
                 ride.over(&mut t)?;
-                if let Some(ref c) = pump {
-                    apply_pump(&mut t, c)?;
-                }
                 let turns = p.turns(&t);
                 score.push(part, t)?;
                 if turns {
@@ -2321,79 +2299,6 @@ pub(super) fn struck(music: &Music, is: &dyn Fn(&Event) -> bool) -> Result<Vec<(
         }
     }
     Ok(out)
-}
-
-/// Sidechain gain-reduction curve (dB) driven by `hits`: ducks up to 12 dB
-/// with a click-free attack and exponential-shaped recovery finishing before
-/// the next beat.
-fn pump_curve(
-    hits: &[(Q, f32)],
-    bpm: u32,
-    amount: f32,
-    release: f32,
-) -> Result<Option<Curve>, Refused> {
-    let depth = amount.clamp(0.0, 0.7488);
-    if depth <= 0.0 || hits.is_empty() {
-        return Ok(None);
-    }
-    let bpm = f64::from(bpm.max(1));
-    let bar_sec = 240.0 / bpm;
-    let max_rel = 0.85 * (60.0 / bpm);
-    let rel_sec = f64::from(release).clamp(0.01, max_rel);
-    let rel_ticks = (rel_sec / bar_sec * 512.0).round().max(4.0) as i64;
-    let tick = |n: i64| Q::bars(n).over(Q::bars(512));
-    let q1 = tick((rel_ticks / 4).max(1))?;
-    let q2 = tick(((rel_ticks * 11) / 20).max(2))?;
-    let q3 = tick(rel_ticks)?;
-    let half_atk = Q::ratio::<1, 1024>();
-
-    let sample = |pts: &[(Q, f32)], t: Q| -> f32 {
-        match pts.binary_search_by_key(&t, |p| p.0) {
-            Ok(i) => pts.get(i).map_or(0.0, |p| p.1),
-            Err(0) => 0.0,
-            Err(i) => match (pts.get(i - 1), pts.get(i)) {
-                (Some(&(t0, v0)), Some(&(t1, v1))) => {
-                    let u = (t.to_f64() - t0.to_f64()) / (t1.to_f64() - t0.to_f64()).max(1e-12);
-                    v0 + (v1 - v0) * u as f32
-                }
-                _ => 0.0,
-            },
-        }
-    };
-
-    let mut pts: Vec<(Q, f32)> = Vec::new();
-    for &(at, vel) in hits {
-        let g = (1.0 - depth * vel.clamp(0.0, 1.0)).max(0.2512);
-        let dip = 20.0 * g.log10();
-        let pre = if at > half_atk {
-            at.minus(half_atk)?
-        } else {
-            Q::ZERO
-        };
-        let peak = at.plus(half_atk)?;
-        let pre_db = sample(&pts, pre);
-        while pts.last().is_some_and(|&(t, _)| t >= pre) {
-            pts.pop();
-        }
-        pts.push((pre, pre_db));
-        let bot = dip.min(pre_db);
-        pts.push((peak, bot));
-        pts.push((peak.plus(q1)?, 0.50 * bot));
-        pts.push((peak.plus(q2)?, 0.20 * bot));
-        pts.push((peak.plus(q3)?, 0.0));
-    }
-    let mut curve = Curve::new();
-    for (t, db) in pts {
-        curve.to(t, db)?;
-    }
-    Ok(Some(curve))
-}
-
-fn apply_pump(part: &mut Part, pump: &Curve) -> Result<(), Refused> {
-    if let Some(strip) = super::strip::of(part) {
-        strip.gain = together(pump, &strip.gain.take().unwrap_or_default())?;
-    }
-    Ok(())
 }
 
 /// Two singing strings at most. When a third enters, the inside one lets
