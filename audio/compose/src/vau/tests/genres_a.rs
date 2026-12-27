@@ -793,8 +793,36 @@ struct Concerto {
     figures: usize,
     /// Its solos after what they quote, in numbers.
     solos: Vec<Solo>,
-    /// Leaps of more than an octave within a solo or a tutti.
+    /// See [`far_leaps`].
     leaps: Vec<f32>,
+}
+
+/// The leaps of a line (in bars, and how high) of more than an octave; and in a
+/// solo, after the two bars it quotes, those of an octave from bar to bar: a run
+/// that sets out again an octave up is broken off.
+fn far_leaps(line: &[(f64, f32)], solo: bool) -> Vec<f32> {
+    let far = |w: &[(f64, f32)]| {
+        let (by, bar) = (w[1].1 - w[0].1, w[1].0.floor());
+        let over_the_line = solo && bar >= 2.0 && bar > w[0].0.floor();
+        (by.abs() > 12.0 || over_the_line && by.abs() == 12.0).then_some(by)
+    };
+    line.windows(2).filter_map(far).collect()
+}
+
+/// (Concerto 95069 at 3e0d110e did so eight times: down to a C at the end of a
+/// bar, and from the C over it on.)
+#[test]
+fn a_run_that_starts_again_an_octave_up_is_caught() {
+    let bar = |k: usize, first: f32| {
+        let down = [0.0, -2.0, -4.0, -5.0, -7.0, -12.0];
+        (0..6).map(move |i| (k as f64 + i as f64 / 6.0, first + down[i]))
+    };
+    let broken: Vec<_> = (2..11).flat_map(|k| bar(k, 72.0)).collect();
+    assert_eq!(far_leaps(&broken, true), [12.0; 8]);
+    let whole: Vec<_> = (2..5)
+        .flat_map(|k| bar(k, 96.0 - 12.0 * (k - 2) as f32))
+        .collect();
+    assert!(far_leaps(&whole, true).is_empty());
 }
 
 fn concerto(p: &Played) -> Concerto {
@@ -835,12 +863,11 @@ fn concerto(p: &Played) -> Concerto {
             solos.push(solo_of(&solo, (from, to), keep));
         }
         let (from, to) = (s.from - 1e-6, s.from + s.bars * keep - 1e-6);
-        let own: Vec<f32> = (who.iter())
+        let own: Vec<(f64, f32)> = (who.iter())
             .filter(|n| (from..to).contains(&n.0.to_f64()))
-            .map(|n| n.2)
+            .map(|n| ((n.0.to_f64() - from) / keep, n.2))
             .collect();
-        let far = own.windows(2).map(|w| w[1] - w[0]);
-        leaps.extend(far.filter(|x| x.abs() > 12.0));
+        leaps.extend(far_leaps(&own, phrase == "flight"));
     }
     let away = (tuttis.iter().flatten()).any(|t| t.starts_with("(with (key "));
     play::REACHED.lock().unwrap().clear();
@@ -1554,7 +1581,7 @@ fn marks(g: &'static Genre) -> (Vec<String>, Vec<String>) {
             let first = all.iter().find_map(|c| c.leaps.first());
             check(
                 far <= 0.1,
-                format!("K4 leaps over an octave in {far:.2} {first:?}"),
+                format!("K4 leaps over an octave, or one from bar to bar, in {far:.2} {first:?}"),
             );
             // (A beat: the keys may come in after one, and no pattern of
             // theirs leaves more.)
