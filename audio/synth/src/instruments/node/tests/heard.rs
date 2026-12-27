@@ -112,7 +112,39 @@ fn no_drawn_guitar_is_wool_and_no_lead_squeaks() {
     let turned = |x: [f32; 6]| -> Vec<(&str, f32)> {
         ["cab", "mic", "pickup", "age", "hollow", "firm"].into_iter().zip(x).collect()
     };
-    let (wool, _) = wool_and_squeak(guitar::THALL.patch, false, &turned([-0.8, -0.8, 0.7, 0.6, 0.7, -0.8]));
+    // (Frozen as he heard it: thall as it was on 26 December 2026, straight into
+    // its amp.)
+    let boomy = dsp::GuitarPatch {
+        touch: 87.0,
+        bright: 0.9,
+        ring: 9.0,
+        palm: 0.22,
+        mute: 1_500.0,
+        place: 0.065,
+        slip: 1.0,
+        wear: 0.0,
+        stiff: 1e-4,
+        gain: 1.0,
+        choke: false,
+        stays: false,
+        voicing: Some(dsp::Voicing {
+            gain: 0.75,
+            tight: 0.48,
+            boost: 12.0,
+            bass: 0.0,
+            mid: 0.37,
+            treble: 0.29,
+            presence: 0.23,
+            mic: 0.85,
+            cone: 0.93,
+            size: 0.0,
+            body: 0.0,
+            master: 0.5,
+            level: 0.92,
+        }),
+        ..guitar::THALL.patch
+    };
+    let (wool, _) = wool_and_squeak(boomy, false, &turned([-0.8, -0.8, 0.7, 0.6, 0.7, -0.8]));
     assert!(wool > 7.0, "the thall he called boomy: {wool}");
     let shrill = dsp::GuitarPatch {
         voicing: Some(dsp::Voicing {
@@ -129,6 +161,7 @@ fn no_drawn_guitar_is_wool_and_no_lead_squeaks() {
         }),
         place: 0.065,
         wear: 0.0,
+        stays: false,
         gain: 0.8,
         ..guitar::LEAD_GUITAR.patch
     };
@@ -167,6 +200,121 @@ fn no_drawn_guitar_is_wool_and_no_lead_squeaks() {
         asked.into_iter().flat_map(|row| row.join().unwrap()).collect()
     });
     assert!(faults.is_empty(), "{faults:#?}");
+}
+
+/// One note picked tremolo for three seconds on a guitar's left side, out of its
+/// amp: the strongest line (six hertz each way) at 2.1 to 3.4 kHz against all it
+/// has from 150 to 1200 (dB). Up high such a line was as loud as the guitar: "a
+/// dentist's drill".
+fn drill(patch: dsp::GuitarPatch, pitch: f32) -> f32 {
+    let patch = dsp::GuitarPatch { double: 0.0, contact: 0.003, ..patch };
+    let song = solo(Guitar::with(patch).tuned(26.0), |s, g| {
+        for k in 0..40 {
+            let pick = Pick::at(pitch).touch(dsp::Touch::Tremolo);
+            s.note(g, note(k as u32 + 1, 3_600 * k, 3_600, pick).velocity(0.8));
+        }
+    });
+    let x = side(&play(&song, 3 * SECOND), SECOND / 2, 3 * SECOND);
+    let lines: Vec<(f32, f32)> = (0..108).map(|k| 2_103.0 + 12.0 * k as f32).map(|f| (f - 6.0, f + 6.0)).collect();
+    let of = |over: &[(f32, f32)]| dsp::measure::band_power(&x, RATE as f32, 32_768, 8_192, over);
+    let line = of(&lines).into_iter().fold(0.0f32, f32::max);
+    10.0 * (line / of(&[(150.0, 1_200.0)])[0].max(1e-20)).log10()
+}
+
+/// The patch with a pickup and a pick that go along with the fretting finger, and
+/// a cab that has nothing to give back: every guitar as it was until 27 December
+/// 2026.
+fn as_it_was(patch: dsp::GuitarPatch) -> dsp::GuitarPatch {
+    let voicing = patch.voicing.map(|v| dsp::Voicing { body: 0.0, ..v });
+    dsp::GuitarPatch { stays: false, voicing, ..patch }
+}
+
+/// A high tune is less of a drill on every amp, from B3 to G5, than when the
+/// pickup went along with the finger ([`as_it_was`]), over the notes together.
+/// Each note's line is printed.
+#[test]
+fn a_high_tune_is_no_drill_on_any_amp() {
+    let rows: Vec<_> = guitar::PRESETS
+        .iter()
+        .filter(|p| p.patch.voicing.is_some() && p.kind != crate::instruments::Kind::Bass && !p.patch.single)
+        .collect();
+    let said: Vec<(String, f32)> = std::thread::scope(|all| {
+        let asked: Vec<_> = rows
+            .iter()
+            .map(|p| {
+                all.spawn(move || {
+                    let notes = [59.0, 62.0, 64.0, 67.0, 71.0, 74.0, 79.0];
+                    let each = notes.map(|n| {
+                        (drill(p.patch, n), drill(as_it_was(p.patch), n))
+                    });
+                    let mean = |of: fn(&(f32, f32)) -> f32| each.iter().map(of).sum::<f32>() / 7.0;
+                    let worst = each.iter().map(|e| e.0).fold(f32::MIN, f32::max);
+                    let less = mean(|e| e.1) - mean(|e| e.0);
+                    (format!("{}: {each:.1?}, at the worst {worst:.1}, {less:.1} dB less", p.name), less)
+                })
+            })
+            .collect();
+        asked.into_iter().map(|row| row.join().unwrap()).collect()
+    });
+    said.iter().for_each(|(row, _)| println!("{row}"));
+    // (How far under is far enough is a listener's to say, of whole songs: here
+    // each only has to be under what it was.)
+    let wrong: Vec<&String> = said.iter().filter(|(_, less)| *less <= 0.0).map(|s| &s.0).collect();
+    assert!(wrong.is_empty(), "{wrong:#?}");
+}
+
+/// How evenly a hand goes: eighths around A2, down and up by turns, on a guitar's
+/// left side out of its amp: how far (dB, a standard deviation) the notes' levels
+/// are from each other. `before`: what is done to the strings' sound on its way
+/// into the amp.
+fn limp(patch: dsp::GuitarPatch, before: &mut dyn FnMut(f32) -> f32) -> f32 {
+    const NOTES: [f32; 29] = [
+        45.0, 45.0, 45.0, 45.0, 48.0, 45.0, 43.0, 45.0, 45.0, 45.0, 47.0, 45.0, 45.0, 43.0, 45.0,
+        45.0, 45.0, 45.0, 45.0, 45.0, 50.0, 48.0, 47.0, 45.0, 45.0, 45.0, 43.0, 43.0, 45.0,
+    ];
+    let patch = dsp::GuitarPatch { double: 0.0, ..patch };
+    let mut guitar = dsp::Guitar::for_node(RATE as f32, patch, dsp::hz(26.0), 11, 8);
+    let mut amp = dsp::guitar::rig(RATE as f32, patch.voicing.unwrap());
+    let eighth = RATE as usize / 4;
+    let levels = NOTES.iter().enumerate().map(|(k, note)| {
+        let touch = if k % 2 == 1 { dsp::Touch::Up } else { dsp::Touch::Picked };
+        guitar.release(k as u64);
+        guitar.start(k as u64 + 1, touch, (dsp::hz(*note), 0.85), eighth as u64, false, 0);
+        let x: Vec<f32> = (0..eighth)
+            .map(|_| dsp::Part::run(&mut amp, before(guitar.run_takes()[0])))
+            .collect();
+        20.0 * rms(&x[RATE as usize * 3 / 100..RATE as usize * 24 / 100]).log10()
+    });
+    let levels: Vec<f32> = levels.collect();
+    let mean = levels.iter().sum::<f32>() / levels.len() as f32;
+    (levels.iter().map(|l| (l - mean).powi(2)).sum::<f32>() / levels.len() as f32).sqrt()
+}
+
+/// No hand limps: on the two amps with the least gain, where it did, a riff
+/// picked down and up goes as evenly as it went before the pickup stood still (a
+/// tenth of a dB is nobody's to hear). What limped, and he heard it at once, is
+/// caught: the same strings with 240 Hz cut and 700 pushed on the way into the
+/// amp.
+#[test]
+fn no_hand_limps() {
+    for preset in [guitar::GUITAR, guitar::EIGHT_STRING] {
+        let plain = &mut |x: f32| x;
+        let (now, was) = (limp(preset.patch, plain), limp(as_it_was(preset.patch), plain));
+        let rate = RATE as f32;
+        let mut bells = [(240.0, 0.7, -3.0), (700.0, 0.8, 6.0)].map(|(hz, q, db)| {
+            let mut bell = dsp::Biquad::new(dsp::Mode::Peak, rate);
+            dsp::Part::set(&mut bell, &[hz, q, db]);
+            bell
+        });
+        let straight = as_it_was(preset.patch).voicing;
+        let heard = dsp::GuitarPatch { voicing: straight, ..preset.patch };
+        let limps = limp(heard, &mut |x| {
+            0.631 * bells.iter_mut().fold(x, |x, bell| dsp::Part::run(bell, x))
+        });
+        println!("{}: {now:.2} dB from note to note, was {was:.2}, limping {limps:.2}", preset.name);
+        assert!(now <= was + 0.1, "{}: {now} dB, was {was}", preset.name);
+        assert!(limps > was + 0.1, "{}: the limp is not caught: {limps}, {was}", preset.name);
+    }
 }
 
 /// A bass that says it is heard on small speakers (speakers that play

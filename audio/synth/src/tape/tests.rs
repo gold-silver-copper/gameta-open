@@ -4,10 +4,11 @@ use crate::song::{
     Beat, BuildError, Curve, Db, EngineFrame, Seconds, Semitones, Song, SongBuilder,
 };
 use crate::song::{SongFrame, Tempo, TempoMap};
+use crate::tape::reel::PIECE;
 use crate::tape::{
     Bends, Brake, Capture, Cloud, Deck, Edges, Gate, Glide, Material, Phrase, Reach, Reader,
 };
-use crate::tape::{Reel, Strokes, Tap, TapeBeat, TapeError, TapeFrame, capture};
+use crate::tape::{Recording, Reel, Strokes, Tap, TapeBeat, TapeError, TapeFrame, capture};
 use assert_no_alloc::{assert_no_alloc, violation_count};
 use std::f32::consts::TAU;
 use std::num::NonZeroU32;
@@ -798,7 +799,7 @@ fn the_engine_laws_hold_with_tape_in_the_graph() {
     let twice = capture(&once, at(Beat::whole(1), Beat::whole(3))).unwrap();
     assert_eq!(twice.reel().frames(), 2 * BEAT as u64);
     let [l, r] = twice.reel().channels();
-    assert!(l.iter().chain(r).all(|x| x.is_finite()));
+    assert!(l.iter().chain(&r).all(|x| x.is_finite()));
 }
 
 /// A play's own values reach it alone: a gain curve on one of two plays
@@ -1398,4 +1399,103 @@ fn a_struck_cloud_s_grains_stay_inside_the_stretch() {
     println!("past the stretch: {open} not struck, {held} struck");
     assert!(open > 0.05, "a cloud not struck reads on: {open}");
     assert!(held < 0.5 * 0.00316, "a struck cloud does not: {held}");
+}
+
+/// A reel lies in pieces, and nobody hears where they join: a head there, between
+/// frames, at its slowest and its fastest, and at both ends of the reel, reads to
+/// the bit what it reads of the same sound in one run.
+#[test]
+fn a_reel_in_pieces_reads_as_one_run_of_sound() {
+    let sinc = dsp::read::Sinc::new();
+    for frames in [1, 100, PIECE, PIECE + 1, 2 * PIECE + 10, 3 * PIECE - 1] {
+        let sound = |i: usize| [0.31f64, 0.47].map(|by| (i as f64 * by).sin() as f32);
+        let whole = [0, 1].map(|c| (0..frames).map(|i| sound(i)[c]).collect::<Vec<f32>>());
+        let r = reel_of(frames, sound);
+        assert!(r.recorded() == frames as u64 && r.channels() == whole);
+        let joins = [0, PIECE, 2 * PIECE, 3 * PIECE, frames];
+        for at in joins
+            .iter()
+            .flat_map(|j| (-300..300).map(move |d| *j as f64 + f64::from(d)))
+        {
+            for (off, speed) in [(0.0, 1.0), (0.37, 1.0), (0.5, 2.9), (0.123_456_789, 8.0)] {
+                let pos = at + off;
+                let (ch, from) = r.around(pos).unwrap();
+                let run = [&whole[0][..], &whole[1][..]];
+                let read = |ch, pos| sinc.read_all(ch, pos, speed).map(f32::to_bits);
+                assert_eq!(
+                    read(ch, pos - from),
+                    read(run, pos),
+                    "{frames}: {pos} at {speed}"
+                );
+                let read = |ch: [&[f32]; 2], pos| ch.map(|c| dsp::read::cubic(c, pos).to_bits());
+                assert_eq!(
+                    read(ch, pos - from),
+                    read(run, pos),
+                    "{frames}: {pos}, cubic"
+                );
+            }
+            let i = at as i64;
+            let own = usize::try_from(i).ok().filter(|i| *i < frames);
+            assert_eq!(r.at(i), own.map_or([0.0; 2], sound));
+        }
+        assert_eq!(r.missed(), 0);
+    }
+}
+
+/// A song played while its tape is still being recorded, a little ahead of the head,
+/// is to the bit the song with the tape finished first; and what comes onto the tape
+/// is. (The fault: a recording that falls behind. It is told, [`Reel::missed`], and
+/// heard.)
+#[test]
+fn a_song_plays_a_tape_still_being_recorded() {
+    let source = song_of(reel(8 * BEAT), |p| p.edges(0, Edges::HARD));
+    let span = Capture {
+        from: Beat::whole(1),
+        to: Beat::whole(9),
+        tail: Beat::ZERO,
+        tap: Tap::Master,
+    };
+    let finished = capture(&source, span).unwrap();
+    assert!(finished.reel().frames() > 5 * PIECE as u64);
+    let frames = 9 * BEAT;
+    let want = render(&song_of(finished.reel().clone(), Ok), frames);
+
+    let played = |ahead: usize| {
+        let mut recording = Recording::new(&source, span).unwrap();
+        let taken = recording.taken();
+        // (Built before there is anything on it.)
+        assert_eq!(taken.reel().recorded(), 0);
+        let song = song_of(taken.reel().clone(), Ok);
+        let config = crate::mixer::Config {
+            rate: RATE,
+            ..crate::mixer::Config::default()
+        };
+        let (mut host, engine) = crate::mixer::Host::new(&config).unwrap();
+        host.seek_at(&song, EngineFrame(0), SongFrame(0)).unwrap();
+        let mut r = crate::mixer::Render::new(engine);
+        let mut out = vec![0.0; 2 * frames];
+        for (k, block) in out.chunks_mut(2 * 1024).enumerate() {
+            // (The song reads its tape from its second beat on.)
+            let head = ((k + 1) * 1024).saturating_sub(BEAT);
+            let to = (head + ahead).min(8 * BEAT) as u64;
+            while ahead > 0 && taken.reel().recorded() < to && !recording.advance() {}
+            r.pull(block, 2);
+        }
+        let missed = taken.reel().missed();
+        let after = recording.finish().unwrap();
+        assert!(Arc::ptr_eq(after.reel(), taken.reel()) && after.reel() == finished.reel());
+        (out == want, missed)
+    };
+    assert_eq!(played(1024), (true, 0));
+    let (same, missed) = played(0);
+    assert!(!same && missed > 0, "{missed} missed");
+}
+
+/// Two reels nothing is on yet are not one: only what is recorded whole is compared.
+#[test]
+fn an_unrecorded_reel_is_only_itself() {
+    let [a, b] = [0, 1].map(|_| Reel::blank(RATE, 100).unwrap());
+    let itself = &a;
+    assert!(*itself == a && a != b);
+    assert!(Reel::blank(RATE, 0).is_err() && Reel::blank(0, 100).is_err());
 }
