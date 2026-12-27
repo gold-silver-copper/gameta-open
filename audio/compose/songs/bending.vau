@@ -178,12 +178,23 @@
 ; An end that is not a fade: the tune or the bass is left without drums, six bars
 ; of it; and then everybody strikes once, at home, and it rings out with its
 ; mouth still moving.
-(op a-last-blow ('...lines) here (eval '(a-blow-after (rest 24) ,@lines) here))
-; The same, with six bars of the sub under whoever is left.
-(op a-blow-after ('low-end '...lines) here
+(op a-last-blow ('...lines) here
   '(l (section 8 close ,(nearly 0.7) (over (seq (take 6 (loop way)) (chords (1 2)))) ,@lines
         (drums (seq (rest 24) (grid (kick "X---------------") (crash "X---------------"))))
-        (sub (seq ,low-end (low (low (low (free (tune (1 8 hard)))))))))))
+        (sub (seq (rest 24) (low (low (low (free (tune (1 8 hard)))))))))))
+; (A choice is drawn by how it is written: what is changed in one of the things it
+; chooses from is changed after it, and no song is another for it.)
+; A last blow after the basses alone: with the sub under them.
+(op over-its-sub (parting) here
+  (let ending (nth parting 1))
+  (if (says (players-of ending) 'lead) parting
+    '(l ,(item-by-item (vau (line k all) there
+        (if (if (count line) (is (called line) 'sub) 0) '(sub (seq (take 6 (loop (roots (low (low (low way)))))) ,(nth (nth line 1) 2))) line)) ending))))
+; A scene that nobody leaves before its end, since a seam says who stops; and with
+; somebody under a tune that was alone.
+(op left-to-a-seam (scene under-it) here
+  (let whole (item-by-item (vau (line k all) there (if (if (count line) (is (called line) 'out) 0) '(none) line)) scene))
+  (if (< (count (players-of whole)) 3) '(section ,@whole ,under-it) whole))
 ; ---- A bar of half-time drums ----
 ; A kick on the one and some more, none under the snare; the snare on three,
 ; and what a hand does before and after it. (Put together of small pieces: a
