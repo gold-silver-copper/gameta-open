@@ -217,6 +217,9 @@ impl Playing {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Size {
     pub name: &'static str,
+    /// How many times the rate it is listened to at it is run at: 2, for the
+    /// sharp corner a bow makes; 1 for one too dark to have it.
+    pub over: usize,
     /// The four strings, lowest first.
     pub strings: [Strung; STRINGS],
     /// Their sounding length, nut to bridge (m).
@@ -347,6 +350,7 @@ impl Size {
     /// falls from there, 20 dB by 8 kHz on the G string, 3 on the E.
     pub const VIOLIN: Size = Size {
         name: "violin",
+        over: 2,
         strings: [
             Strung {
                 hz: 195.998,
@@ -472,6 +476,7 @@ impl Size {
     /// Its player's bow is the cellist's, as the violin's is.
     pub const VIOLA: Size = Size {
         name: "viola",
+        over: 2,
         strings: [
             Strung {
                 hz: 130.813,
@@ -583,6 +588,7 @@ impl Size {
     /// here); its A string has some 20 dB more at 5 kHz than its C.
     pub const CELLO: Size = Size {
         name: "cello",
+        over: 2,
         strings: [
             Strung {
                 hz: 65.406,
@@ -720,6 +726,7 @@ impl Size {
     /// then falling, by 2.5 kHz 13 dB on the E string and 5 on the G.
     pub const BASS: Size = Size {
         name: "bass",
+        over: 2,
         strings: [
             Strung {
                 hz: 41.203,
@@ -823,11 +830,12 @@ impl Size {
     /// low choir plays any note of a low chord on.
     pub const LOW: Size = Size {
         name: "low",
+        over: 1,
         strings: [
-            Strung { hz: 41.203, top: 900.0, ring: (3.2, 1.0), ..Size::CELLO.strings[0] },
-            Strung { hz: 61.735, top: 1250.0, ring: (2.6, 1.0), ..Size::CELLO.strings[1] },
-            Strung { hz: 92.499, top: 1650.0, ring: (2.6, 1.0), ..Size::CELLO.strings[2] },
-            Strung { hz: 138.591, top: 2100.0, ring: (2.6, 1.0), ..Size::CELLO.strings[3] },
+            Strung { hz: 41.203, top: 800.0, ring: (3.2, 1.0), ..Size::CELLO.strings[0] },
+            Strung { hz: 61.735, top: 1080.0, ring: (2.6, 1.0), ..Size::CELLO.strings[1] },
+            Strung { hz: 92.499, top: 1400.0, ring: (2.6, 1.0), ..Size::CELLO.strings[2] },
+            Strung { hz: 138.591, top: 1750.0, ring: (2.6, 1.0), ..Size::CELLO.strings[3] },
         ],
         // (Several boxes sounding together: no mode of one of them stands
         // out, so they are few, and broad enough to meet.)

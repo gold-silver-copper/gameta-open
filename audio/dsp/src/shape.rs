@@ -8,7 +8,10 @@ use crate::part::{Part, Table};
 /// reaching ±1 at ±3 and flat beyond.
 pub fn soft(x: f32) -> f32 {
     let x = x.clamp(-3.0, 3.0);
-    x * (27.0 + x * x) / (27.0 + 9.0 * x * x)
+    // (So small a square is lost in the 27 to the last bit; and one of a sound
+    // that has nearly died away would be next to nothing: `crate::rest`.)
+    let bend = if x.abs() < 1e-9 { 0.0 } else { x };
+    x * (27.0 + bend * bend) / (27.0 + 9.0 * bend * bend)
 }
 
 /// A wavefolder: past ±1 the signal folds back instead of clipping, so
