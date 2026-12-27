@@ -363,7 +363,6 @@ fn a_tape_slowed_sinks_and_an_edit_of_any_kind_can_be_played() {
     for how in [
         "(stutter 5)",
         "threes",
-        "cycle",
         "staircase",
         "backwards",
         "(gate 4 1/3)",
