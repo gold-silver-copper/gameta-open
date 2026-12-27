@@ -490,7 +490,7 @@ const LEADS: &[Draw] = &[
         "a small box, dark, hollow"               0.7 -0.8  0.7  0.3  0.7  0.2;
         "a big old box from its edge, hollow"    -0.8 -0.8  0.7  0.0  0.7 -0.8;
         "a small box from its edge, all middle"   0.7 -0.8 -0.2  0.0 -0.8  0.2;
-        "old strings by the neck, hollow"         0.0 -0.1  0.7  0.3  0.7 -0.8;
+        "old strings from the cone's edge, hollow" 0.0 -0.8  0.7  0.3  0.7 -0.8;
         "a small box, old strings, all middle"    0.7 -0.1  0.7  0.3 -0.8 -0.8;
         "a big old box, old strings, all middle" -0.8 -0.8  0.7  0.3 -0.8  0.2;
     },
@@ -519,7 +519,7 @@ const BASSES: Draw = Draw::Of(&[
         ("pick-hardness", -1.0, -0.7), ("pick-place", 0.4, 0.8), ("hollow", -0.2, 0.2),
     ]),
     ("fingers by the bridge, growling", &[
-        ("drive", 3.0, 6.0), ("cab", -1.0, -0.7), ("mic", 0.5, 0.9), ("pickup", -0.4, -0.1), ("age", -0.3, 0.2),
+        ("drive", 4.0, 7.0), ("cab", -1.0, -0.7), ("mic", 0.5, 0.9), ("pickup", -0.4, -0.1), ("age", -0.3, 0.2),
         ("pick-hardness", -0.8, -0.5), ("pick-place", -0.6, -0.2), ("hollow", -0.4, 0.0),
     ]),
     ("a pick on new strings, clean", &[

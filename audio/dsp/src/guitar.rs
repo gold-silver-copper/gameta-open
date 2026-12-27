@@ -1472,6 +1472,9 @@ impl Guitar {
                 (s.force, hardness)
             };
             let Pick { place: to, hardness: by, .. } = s.pick;
+            // (A soft pick, or one far from the bridge, sets more of the string
+            // going: as loud however it is held.)
+            let force = force * 10f32.powf((4.0 * by - 2.0 * to) / 20.0);
             let (at, hardness, slip) = if to == 0.0 && by == 0.0 {
                 (PICK_AT, hardness, p.slip)
             } else {
