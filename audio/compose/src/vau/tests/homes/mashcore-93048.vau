@@ -1,4 +1,4 @@
-(use "scene") (use "editor") (use "rewriting") (use "splicing")
+(use "rewriting") (use "splicing")
 
 (phrase way (chords (4 1) (2 1) (7 1) (5 1) (2 1) (7 1) (1 1) (1 1)))
 (phrase motif (seq (tune (4 1/2 short) (5 1/2 short) (4 1/2 short) (3 1/2 short) (4 2))

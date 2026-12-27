@@ -5,7 +5,6 @@
 ; the text of it, `(rewrite break (cut-half 4 backwards))`, and is there the
 ; next time. The second half of a bar may be one gesture, `(bar 1 2 (half
 ; staircase))`. A tune is spliced in the same way as a drum, by the same edits.
-; (A page that says these words begins (use "editor") and (use "splicing").)
 (use "forms")
 ; (One that nobody has cut yet is eight bars, and need not say so.)
 (op spliced ('tape '...lines) here
@@ -247,3 +246,54 @@
   (item-by-item (vau (b k all) there
     (if (= k all) (item-by-item (vau (n j last-one) further (if (= j last-one) '(1 ,@n) n)) b)
       (if (= (mod k 2) 0) (item-by-item (vau (n j last-one) further (if (= (mod j 2) 0) (note-gone n) n)) b) b))) (written-out m here)))
+; ---- Stairs: a figure a song can be about ----
+; An eighth of tape on every eighth, each begun a sixteenth further in
+; (`staircase`): climbing, each stair so many semitones higher; falling, the
+; whole flight backwards; doubled, every stair struck twice.
+(op stairs-climbing (up 'm) here
+  (step '(for k ,(floor (* 8 (the bars here))) (take 1/8 (transpose (* ,up (- k 1)) (skip (* (- k 1) 1/16) ,(played m here))))) here))
+(op stairs-falling ('m) here (step '(backwards (staircase ,m)) here))
+(op stairs-doubled ('m) here
+  (step '(for k ,(floor (* 8 (the bars here))) (take 1/8 (again 1/16 (skip (* (- k 1) 1/16) ,(played m here))))) here))
+; Another stretch of tape in its place.
+(op borrowed ('other 'm) here (take (the bars here) (eval other here)))
+; Bar `i` of a place's bars, as a place.
+(op ed-bar-at (there i) here (under there (now (+ (the now there) (- i 1)))))
+; A tune on tape struck where `who`'s kick or snare is heard: a sixteenth
+; of it each time, the rest silence. (The print goes round for as long as the
+; section is: it is only as long as its tune.)
+(op stab ('m) here (take (the bars here) (seq (take 1/16 (eval m here)) (rest (* 4 (the bars here))))))
+; (A bar of silence goes before it, struck once and let go: so there is
+; nothing before the first stroke either, nor where there is none.)
+(op stabs ('who 'print) here
+  (let tape (eval '(their ,who) here))
+  (let whole (played '(loop ,print) here))
+  (if (ed-silent tape) (rest (* 4 (the bars here)))
+    (skip 1 (where (join "x---------------|" (struck (kick snare) tape)) stab (step '(seq (rest 4) ,whole) here)))))
+; ---- Listening ----
+; Whether `tape` is no tape at all here. (Not whether it runs: a break cut up
+; from end to end is there to be heard.)
+(op ed-silent (tape) here (is (edits hole tape) (edits hole (rest (* 4 (the bars here))))))
+; Its last two bars running down to a stop.
+(op scene-stops ('m) here
+  (let n (the bars here))
+  (step '(on ,(- n 2) ,n brake ,m) here))
+; Whether a word is said anywhere in it.
+(op names-it (m what) here
+  (if (count m) (< 0 (eval '(+ 0 ,@(each k (count m) (names-it (nth m k) what))) here)) (is m what)))
+; What stands at the head of every song of ours: its pace, its key, its hall and
+; its band. (The words are the book's and the world's own.)
+(op scene-setting (bpm meter swung key-is band-is) here
+  '(s (style ,dialect) (bpm ,bpm) ,key-is (swing ,swung) (seed ,(between 1 9999))
+    (hall ,(pick 1.2 1.8 2.6 3.4) ,(pick 0.7 1 1.4)) (press ,(pick 3 2.0 3.5) ,(pick 0.4 0.2 0.56))
+    (meter ,meter) ,(a-world) ,band-is))
+; ---- What the worlds that write their own scenes share ----
+; About so hot: never the same twice, nor a quarter, which would be written so.
+(op warm-about (hot) here
+  (let warm (+ hot (/ (pick -3 -2 -1 1 2 3) 100)))
+  (if (= (* 4 warm) (floor (* 4 warm))) (+ warm 1/100) warm))
+; What is done in a scene before a drop: at its end everyone holds their breath,
+; or some of them drop out; now and then they go straight on.
+(op a-gap (first-done) here
+  (let all '(e ,@first-done ,@(pick '(e) '(e (breath 2)) '(e (out 2 drums)) '(e (out 2 bass)) '(e (out 4 drums bass)))))
+  (if (count all) '(e (doing ,@all)) '(e)))
