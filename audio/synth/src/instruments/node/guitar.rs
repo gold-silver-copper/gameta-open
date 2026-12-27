@@ -437,6 +437,9 @@ impl Guitar {
     }
 }
 
+/// What is drawn of a row here that is hired ([`super::sounds`]).
+pub const SOUNDS: super::sounds::Sounds = &[];
+
 crate::song::kind!(Guitar {
     hit: Pick,
     ports: {

@@ -136,3 +136,14 @@
 (op dub (worn 'm) here (step '(reel ,(the bpm here) ,worn ,m) here))
 ; Out of the way of the edits of a tape, and back in as it runs again.
 (op dodge ('tape 'm) here (step '(pulse ,(edited (eval tape here)) ,m) here))
+; ---- What a sound is ----
+; `(rewrite yoi (set drive 3) (nudge fold 0.1))`: a sound with one of its settings
+; at that, or so much further.
+(op set ('word to m) here (sound-with word to m (sound-says word m 1)))
+(op nudge ('word by m) here (sound-with word (+ by (knob word m)) m (sound-says word m 1)))
+(op sound-with (word to m which) here
+  (if which (item-by-item (vau (s k all) there (if (= k which) '(,word ,to) s)) m)
+    '(,(called m) ,@m (,word ,to))))
+; Which of its settings says this, or 0.
+(op sound-says (word m k) here
+  (if (< (count m) k) 0 (if (is (called (nth m k)) word) k (sound-says word m (+ k 1)))))

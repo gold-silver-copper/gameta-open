@@ -175,6 +175,27 @@ const PRIMS: &[(&str, Prim)] = &[
             None => c.fault("nothing is called there"),
         }
     }),
+    // What a sound has a word at, `(knob 'drive (source yoi))`: as it says, or
+    // else as its instrument has it by itself.
+    ("knob", |ev, c, x, h| {
+        let [w, s] = operands(c, x, "(knob word sound)")?;
+        let (Value::Code(w), Value::Code(s)) = (ev.eval(w, h)?, ev.eval(s, h)?) else {
+            return c.fault("(knob word sound)");
+        };
+        let settings = s.list().and_then(|l| l.get(1..)).unwrap_or_default();
+        if let Some(said) = settings.iter().rev().find(|s| s.head() == w.word()) {
+            return match said.list() {
+                Some([_, to]) => ev.eval(to, h),
+                _ => said.fault("a sound's setting is (name value)"),
+            };
+        }
+        let of = s.head().or(s.word()).and_then(super::play::instrument);
+        let knobs = of.map(|(i, _)| super::turned::knobs(i)).unwrap_or_default();
+        match knobs.iter().find(|k| Some(k.word) == w.word()) {
+            Some(k) => Ok(Value::Num(chance::fine(f64::from(k.default)))),
+            None => c.fault(format!("{s} has no `{w}` to set")),
+        }
+    }),
     ("nth", nth),
     ("count", count),
     ("override", override_lines),

@@ -3,9 +3,9 @@
 
 use super::super::books::{self, shelf};
 use super::super::eval::{Eval, Here, Names, Value, World};
-use super::super::metre::fitted;
 use super::super::prims::{mode, tonic};
 use super::super::read::{Node, page, read};
+use super::super::sounds::Song;
 use super::super::{Piece, Sound, WORDS, piece_of};
 use super::{scenes, shape};
 use std::collections::{BTreeMap, BTreeSet};
@@ -30,8 +30,8 @@ fn written(kind: &str, number: u64) -> String {
     let call = read("engines", &format!("({kind})")).unwrap();
     match ev.eval(&call[0], &here) {
         Ok(Value::Code(c)) => {
-            let all = &c.list().unwrap()[1..];
-            page(&fitted(all.iter().map(|n| books::hired(n, all)).collect()))
+            let book = ev.book;
+            books::finished(&c, Song { book, number }).unwrap()
         }
         Ok(other) => panic!("{kind} {number} wrote {}", other.kind()),
         Err(f) => panic!("{kind} {number}: {f}"),
@@ -98,7 +98,14 @@ fn a_page_of_forty_lines_is_a_whole_song() {
     for kind in KINDS {
         let (mut most, mut all, mut long) = (0, 0, Vec::new());
         for (n, p) in each(kind) {
-            let lines = p.page.lines().filter(|l| !l.is_empty()).count();
+            // (What the book wrote: the sounds drawn for its players are not.)
+            let trees = read("page", &p.page).unwrap();
+            let drawn = |n: &&Node| {
+                let name = n.list().and_then(|l| l.get(1)?.word());
+                n.head() == Some("phrase") && name.is_some_and(|w| w.ends_with("-sound"))
+            };
+            let theirs: Vec<Node> = trees.iter().filter(|n| !drawn(n)).cloned().collect();
+            let lines = page(&theirs).lines().filter(|l| !l.is_empty()).count();
             (most, all) = (most.max(lines), all + lines);
             let seconds = p.score.chart.end.to_f64() * 240.0 / p.score.chart.bpm.get();
             long.push(seconds as i64);

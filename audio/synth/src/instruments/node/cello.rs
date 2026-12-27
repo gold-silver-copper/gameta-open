@@ -10,6 +10,7 @@
 //!
 //! **Outputs:** one stereo pair (the body's two microphones).
 
+use super::sounds::Draw;
 use super::voices::{SETTLE_FRAMES, SETTLE_LEVEL, Tilt};
 use super::{Outs, gain};
 use crate::instruments::Kind as Role;
@@ -103,6 +104,115 @@ impl CelloPreset {
     }
 }
 
+/// Six instruments each of them could be. (Which way a box turns the sound is
+/// each size's own: what makes one dark is its strings and its bridge.)
+const KINDS: &[Draw] = &[Draw::Of(&[
+    (
+        "old and dark",
+        &[
+            ("box", 0.35, 0.5),
+            ("age", 0.5, 0.9),
+            ("bridge", -0.6, -0.3),
+        ],
+    ),
+    (
+        "small and bright",
+        &[
+            ("box", -0.5, -0.35),
+            ("age", -0.3, 0.0),
+            ("bridge", 0.4, 0.8),
+        ],
+    ),
+    (
+        "big and open",
+        &[("box", 0.25, 0.4), ("age", -0.3, 0.0), ("bridge", 0.5, 0.8)],
+    ),
+    (
+        "small and worn",
+        &[
+            ("box", -0.4, -0.25),
+            ("age", 0.6, 1.0),
+            ("bridge", -0.3, 0.0),
+        ],
+    ),
+    (
+        "glassy",
+        &[
+            ("box", -0.12, 0.0),
+            ("bow-place", 0.3, 0.6),
+            ("bridge", 0.3, 0.6),
+            ("wood", 0.6, 1.2),
+        ],
+    ),
+    (
+        "veiled",
+        &[
+            ("box", 0.05, 0.18),
+            ("bow-place", -0.5, -0.3),
+            ("bridge", -1.0, -0.7),
+            ("wood", -1.2, -0.6),
+        ],
+    ),
+])];
+/// The same of the low ones: under a low bow, new strings let go twice a period.
+const LOW_KINDS: &[Draw] = &[Draw::Of(&[
+    (
+        "old and dark",
+        &[
+            ("box", 0.35, 0.5),
+            ("age", 0.5, 0.9),
+            ("bridge", -0.6, -0.3),
+        ],
+    ),
+    (
+        "small and bright",
+        &[
+            ("box", -0.5, -0.35),
+            ("age", -0.1, 0.0),
+            ("bridge", 0.4, 0.8),
+        ],
+    ),
+    (
+        "big and open",
+        &[("box", 0.25, 0.4), ("age", -0.1, 0.0), ("bridge", 0.5, 0.8)],
+    ),
+    (
+        "small and worn",
+        &[
+            ("box", -0.4, -0.25),
+            ("age", 0.6, 1.0),
+            ("bridge", -0.3, 0.0),
+        ],
+    ),
+    (
+        "glassy",
+        &[
+            ("box", -0.12, 0.0),
+            ("bow-place", 0.3, 0.6),
+            ("bridge", 0.3, 0.6),
+            ("wood", 0.6, 1.2),
+        ],
+    ),
+    (
+        "veiled",
+        &[
+            ("box", 0.05, 0.18),
+            ("bow-place", -0.5, -0.3),
+            ("bridge", -1.0, -0.7),
+            ("wood", -1.2, -0.6),
+        ],
+    ),
+])];
+
+pub const SOUNDS: super::sounds::Sounds = &[
+    ("violin", KINDS),
+    ("viola", KINDS),
+    ("cello", KINDS),
+    ("fiddle", KINDS),
+    ("double bass", LOW_KINDS),
+    ("bowed low", LOW_KINDS),
+];
+
 /// A line for one bowed instrument, planned when its node is made.
 #[derive(Clone, Debug, PartialEq)]
 pub struct CellistPart {
@@ -142,15 +252,24 @@ pub fn play(
     line.sort_by_key(|n| n.0);
     let rate = f64::from(s.map().rate());
     let secs = |b: Beat| s.map().frame(b).map_or(0.0, |f| f.0 as f64 / rate);
-    let ends: Vec<Beat> = line.iter().map(|n| n.0.checked_add(n.1).unwrap_or(n.0)).collect();
+    let ends: Vec<Beat> = line
+        .iter()
+        .map(|n| n.0.checked_add(n.1).unwrap_or(n.0))
+        .collect();
     let asks: Vec<Ask> = (line.iter().zip(&ends))
-        .map(|((at, _, ask), end)| Ask { at: secs(*at), len: secs(*end) - secs(*at), ..*ask })
+        .map(|((at, _, ask), end)| Ask {
+            at: secs(*at),
+            len: secs(*end) - secs(*at),
+            ..*ask
+        })
         .collect();
     let mut part = CellistPart::new(preset, asks).seed(seed);
     // (Held from each to the next, and moved within a tenth of a second.)
     for (at, place) in places {
         let was = part.turns.place.last().map_or(*place, |p| p.1);
-        part.turns.place.extend([(secs(*at) - 0.1, was), (secs(*at), *place)]);
+        part.turns
+            .place
+            .extend([(secs(*at) - 0.1, was), (secs(*at), *place)]);
     }
     let node = s.add(part);
     if let Some(end) = ends.into_iter().max() {
@@ -217,7 +336,12 @@ pub struct CellistNode {
 impl CellistNode {
     /// The player who has read `part`.
     pub fn new(part: &CellistPart, rate: f32) -> CellistNode {
-        let CellistPart { preset, asks, seed, turns } = part;
+        let CellistPart {
+            preset,
+            asks,
+            seed,
+            turns,
+        } = part;
         let over_rate = rate * if preset.size.over > 1 { OVER } else { 1 } as f32;
         let Size { ear, .. } = preset.size;
         let cellist = DspCellist::planned(preset.size, over_rate, *seed, asks, ear, turns);

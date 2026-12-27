@@ -269,15 +269,52 @@ pub fn setting(i: Instrument, called: &str, s: &Node, v: &[f32]) -> R<Option<(&'
     Ok(Some((p.word, *x)))
 }
 
+/// Words that are turned, and where to.
+pub type Settings = Vec<(&'static str, f32)>;
+
+/// What a sound sets, `(smooth-growl (drive 3) (fold 0.2))`: a phrase, or what one
+/// has become. An edit goes as far as the instrument does, as a hand would; what
+/// is written on the page is refused.
+pub fn sound(ev: &mut Eval, i: Instrument, n: &Node, here: &Here) -> R<Settings> {
+    let mut all = Vec::new();
+    let settings = n.list().and_then(|l| l.get(1..)).unwrap_or_default();
+    for s in settings
+        .iter()
+        .filter(|s| !matches!(s.form, Form::Remark(_)))
+    {
+        let Some([_, x]) = s.list() else {
+            return s.fault("a sound's setting is (name value)");
+        };
+        let mut to = ev.num(x, here)?.to_f64() as f32;
+        let made = super::eval::version_of(&s.at).is_some();
+        if let Some(k) = knobs(i).iter().find(|k| made && Some(k.word) == s.head()) {
+            to = to.clamp(k.least, k.hi);
+        }
+        match setting(i, "a sound", s, &[to])? {
+            Some(turned) => all.push(turned),
+            None => return s.fault(format!("a sound has no {s} here: {}", there_are(i))),
+        }
+    }
+    Ok(all)
+}
+
 /// A while in which it is turned: from when to when, where it is at both, and
-/// whether a note says so.
+/// who says so.
 #[derive(Clone, Copy)]
 struct While {
     at: Q,
     end: Q,
     from: f32,
     to: f32,
-    note: bool,
+    by: Says,
+}
+
+/// Whose word goes before whose: the sound's, a gesture's, the note's own.
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+enum Says {
+    Sound,
+    Gesture,
+    Note,
 }
 
 impl While {
@@ -295,6 +332,29 @@ impl While {
 pub fn lines(p: &Player, events: &[Event], own: &[Event]) -> Result<Vec<Turned>, Refused> {
     let knobs = knobs(p.instrument);
     let mut said: Vec<(&'static PortSpec, Vec<While>)> = Vec::new();
+    for knob in &knobs {
+        // (What a sound has become does not say, it has as the instrument has it.)
+        let says = |all: &[(&str, f32)]| all.iter().rev().find(|s| s.0 == knob.word).map(|s| s.1);
+        let said_ever = p.became.iter().any(|b| says(&b.1).is_some()) || says(&p.turned).is_some();
+        if p.became.is_empty() || !said_ever {
+            continue;
+        }
+        let mut whiles = Vec::new();
+        for (k, (at, sound)) in p.became.iter().enumerate() {
+            let to = says(sound).unwrap_or(knob.default);
+            whiles.push(While {
+                at: *at,
+                end: p
+                    .became
+                    .get(k + 1)
+                    .map_or(Q::bars(super::play::LONGEST), |b| b.0),
+                from: to,
+                to,
+                by: Says::Sound,
+            });
+        }
+        said.push((*knob, whiles));
+    }
     for e in events.iter().chain(own) {
         let What::Turn { word, to, note } = &e.what else {
             continue;
@@ -325,13 +385,12 @@ pub fn lines(p: &Player, events: &[Event], own: &[Event]) -> Result<Vec<Turned>,
             )))
         };
         let (from, to) = (reach(from)?, reach(to)?);
-        let (at, end, note) = (e.at, e.at.plus(e.len)?, *note);
         let new = While {
-            at,
-            end,
+            at: e.at,
+            end: e.at.plus(e.len)?,
             from,
             to,
-            note,
+            by: if *note { Says::Note } else { Says::Gesture },
         };
         match said.iter_mut().find(|s| s.0.word == knob.word) {
             Some(s) => s.1.push(new),
@@ -367,20 +426,20 @@ fn drawn(all: &[While], own: f32, least: f32) -> Result<Line, Refused> {
     let mut begin: Vec<usize> = (0..all.len()).collect();
     begin.sort_by_key(|i| all.get(*i).map(|w| w.at));
     let mut begin = begin.into_iter().peekable();
-    let mut now: BTreeSet<(bool, Q, usize)> = BTreeSet::new();
+    let mut now: BTreeSet<(Says, Q, usize)> = BTreeSet::new();
     let mut ends: BTreeSet<(Q, usize)> = BTreeSet::new();
     let mut on: Vec<Option<While>> = Vec::with_capacity(cuts.len());
     for t in &cuts {
         while let Some(i) = begin.next_if(|i| all.get(*i).is_some_and(|w| w.at <= *t)) {
             if let Some(w) = all.get(i).filter(|w| w.end > *t) {
-                now.insert((w.note, w.at, i));
+                now.insert((w.by, w.at, i));
                 ends.insert((w.end, i));
             }
         }
         while let Some((end, i)) = ends.first().copied().filter(|e| e.0 <= *t) {
             ends.remove(&(end, i));
             if let Some(w) = all.get(i) {
-                now.remove(&(w.note, w.at, i));
+                now.remove(&(w.by, w.at, i));
             }
         }
         on.push(now.last().and_then(|n| all.get(n.2)).copied());

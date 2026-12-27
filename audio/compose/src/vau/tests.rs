@@ -23,6 +23,7 @@ mod rewriting;
 mod ringing;
 mod shelf;
 mod sound;
+mod sounds;
 mod splicing;
 mod struck;
 mod sung;

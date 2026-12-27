@@ -200,6 +200,7 @@ pub mod piano;
 pub mod played;
 mod players;
 pub mod riser;
+pub mod sounds;
 pub mod struck;
 pub mod sung;
 pub mod synth;
