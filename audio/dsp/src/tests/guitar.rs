@@ -944,6 +944,37 @@ fn a_pickup_hears_a_pick_as_a_pulse() {
     }
 }
 
+/// A string wears off its top: so many dB a second at 1 kHz whatever the note,
+/// four times as many at 2 kHz, next to nothing of the lows, and in tune.
+#[test]
+fn a_string_loses_the_more_the_higher_and_as_much_on_every_note() {
+    for freq in [41.2f32, 55.0, 110.0, 196.0] {
+        let ring = |db: f32| {
+            let mut string = KsString::new(RATE, 40.0, freq, 9.0, 1.0, 3);
+            string.wear(db);
+            // (No partial asked for stands on a node of 0.07.)
+            string.pulse(1.0, 0.07, 0.9);
+            take(RATE as usize, || string.run(0.0))
+        };
+        let (plain, worn) = (ring(0.0), ring(8.0));
+        assert_finite(&worn);
+        let half = RATE as usize / 2;
+        // (What half a second takes of the partial next to `hz`, beside what
+        // it takes of a string that wears nothing.)
+        let lost = |hz: f32| {
+            let near = freq * (hz / freq).round();
+            let fall = |x: &[f32]| tone(&x[..half / 2], RATE, near) / tone(&x[half..half + half / 2], RATE, near);
+            40.0 * (fall(&worn) / fall(&plain)).log10() * (near / hz).powi(-2)
+        };
+        let (low, one, two) = (lost(2.0 * freq), lost(1000.0), lost(2000.0));
+        assert!((6.0..10.0).contains(&one), "{freq}: {one} dB a second at 1 kHz");
+        assert!((20.0..38.0).contains(&two), "{freq}: {two} at 2 kHz");
+        assert!(low < 3.0, "{freq}: {low} at its octave");
+        let heard = loudest(&worn, RATE, 0.95 * freq, 1.05 * freq);
+        assert!((heard / freq - 1.0).abs() < 0.003, "{freq} sounds {heard}");
+    }
+}
+
 /// A plectrum rounds what it lets go, a soft one more than a hard one; the
 /// low partials are the plain pulse's, and the wave closes on itself.
 #[test]
@@ -971,6 +1002,36 @@ fn a_plectrum_slips_off_and_a_soft_one_slower() {
     let mut string = KsString::new(RATE, 40.0, 100.0, 1.0, 0.5, 1);
     string.plectrum(1.0, f32::NAN, f32::NAN, 1.0, false);
     assert_finite(&take(1000, || string.run(0.0)));
+}
+
+/// What the coils put on a string hear is, to the bit, the mean of what a
+/// pickup at each place hears, however the string is retuned under them, and
+/// on one put back as it was made.
+#[test]
+fn coils_on_a_string_hear_what_a_pickup_there_would() {
+    let places = [0.05, 0.08];
+    let mut string = KsString::new(RATE, 40.0, 110.0, 6.0, 0.9, 3);
+    string.listen(places);
+    let made = string.clone();
+    for round in 0..2 {
+        string.pulse(1.0, 0.11, 0.9);
+        for i in 0..24_000 {
+            match i {
+                3_000 => string.stiffen(1e-4),
+                6_000 => string.palm_on(Some(900.0)),
+                9_000 => string.palm_on(None),
+                12_000 => string.set_bright(0.4),
+                15_000 => string.damp(1.0),
+                16_000 => string.tune(f32::NAN, 1.0),
+                17_000.. if i % 32 == 0 => string.retune(30.0 + 0.4 * (i - 17_000) as f32),
+                _ => {}
+            }
+            string.run(0.0);
+            let [a, b] = places.map(|at| string.pickup(at));
+            assert_eq!(string.heard().to_bits(), (0.5 * (a + b)).to_bits(), "{round}: {i}");
+        }
+        string.restore(&made);
+    }
 }
 
 /// "The top of the note is gone in a few passes and its low partials ring

@@ -2,7 +2,8 @@
 //! plays.
 
 use super::eval::{Eval, Here, R, Value, changed, refused};
-use super::music::{Air, Event, Music, Taken, What};
+use super::hands::{self, Manner};
+use super::music::{Air, Event, Music, Pull, Taken, What};
 use super::prims::{mode, tonic};
 use super::read::{At, Form, Node};
 use super::tape::{self, How};
@@ -52,6 +53,8 @@ pub struct Player {
     /// Sidechain ducking by the song's kicks: depth (0..0.7488, <= 12 dB) and
     /// recovery time (seconds, clamped before the next beat).
     pub pump: Option<(f32, f32)>,
+    /// How it holds a chord.
+    pub hands: Manner,
     /// What it turns on its instrument for the whole song (see `turned`).
     pub turned: Vec<(&'static str, f32)>,
     pub at: At,
@@ -113,6 +116,26 @@ impl Player {
             strip.highpass.to(Q::ZERO, hz)?;
         }
         Ok(strip)
+    }
+
+    /// It alone on a stage, in one of the chairs.
+    fn bench(&self, role: Kind, strip: Strip) -> Band {
+        let seed = seed::from_text(&self.name);
+        let band = Band::with_desk("song", plain_desk());
+        match self.instrument {
+            Instrument::Kit(k) => Sound::Kit(k).seat(band, role, strip, seed),
+            Instrument::Sound(s) => s.seat(band, role, strip, seed),
+            Instrument::Brass(b) => band.seat(
+                ListedPlayer {
+                    role,
+                    name: b.name,
+                    recipe: node::Brass::new(b),
+                    pitch: Some(node::Brass::PITCH),
+                },
+                strip,
+            ),
+            Instrument::Gabber(_) | Instrument::Noise | Instrument::Deck => band,
+        }
     }
 }
 
@@ -547,6 +570,9 @@ pub fn song(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
             c.room = c.room.or(Some(STAGED_ROOM));
         }
     }
+    if !ev.as_written {
+        held(&mut music, &ev.song).map_err(|e| refused(call, e))?;
+    }
     // (A tape played slower and slower would sink with it: a song that ends
     // on one stays at its pace.)
     let end = music.len.0;
@@ -579,6 +605,61 @@ pub fn song(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
     }
     ev.song.music = music;
     Ok(Value::Nothing)
+}
+
+/// The chords of `music` held by the hands of the song's players.
+pub(super) fn held(music: &mut Music, song: &Song) -> Result<(), Refused> {
+    let chords: BTreeSet<&str> = (music.events.iter())
+        .filter(|e| e.pull == Pull::Chord)
+        .filter_map(|e| e.part.as_deref())
+        .collect();
+    let mut players = Vec::new();
+    // (What they reach is asked of them in four bars of nothing.)
+    let mut empty = Music::rest(Q::bars(4));
+    empty.events.push(Event {
+        at: Q::ZERO,
+        len: Q::bars(4),
+        part: None,
+        what: What::Section {
+            role: "full".into(),
+            heat: 1.0,
+        },
+        by: At {
+            file: "".into(),
+            line: 0,
+            col: 0,
+        },
+        light: None,
+        line: None,
+        pull: Pull::Settles,
+    });
+    let asked = plan(&Song {
+        bpm: song.bpm,
+        key: song.key,
+        mode: song.mode,
+        music: empty,
+        ..Song::default()
+    })?;
+    for p in &song.players {
+        if p.hands == Manner::Block || !chords.contains(&*p.name) {
+            continue;
+        }
+        let (lo, hi) =
+            reach(p.bench(p.chair, p.strip()?), p.chair, &asked)?.unwrap_or((0.0, 127.0));
+        players.push(hands::Player {
+            name: p.name.clone(),
+            manner: p.hands,
+            reach: (lo as i32, hi as i32),
+            // (Lower, there is little left of one whose bottom is cut off.)
+            down: if p.cut.is_some_and(|hz| hz >= 200.0) {
+                2.5
+            } else {
+                10.0
+            },
+        });
+    }
+    hands::lay(music, &players, song.key);
+    Ok(())
 }
 
 /// How much of a player standing on a stage reaches its room (dB) unless
@@ -629,6 +710,7 @@ fn player(ev: &mut Eval, p: &Node, here: &Here) -> R<Player> {
         cut: None,
         tape: None,
         pump: None,
+        hands: Manner::of(instrument, chair),
         turned: Vec::new(),
         at: p.at.clone(),
     };
@@ -636,6 +718,13 @@ fn player(ev: &mut Eval, p: &Node, here: &Here) -> R<Player> {
         let Some([word, values @ ..]) = s.list() else {
             return s.fault("a player's setting is (name value)");
         };
+        if word.word() == Some("hands") {
+            let Some(how) = values.first().and_then(Node::word).and_then(Manner::named) else {
+                return s.fault("a chord is held (hands close), wide, four or block");
+            };
+            out.hands = how;
+            continue;
+        }
         let mut v = Vec::new();
         for x in values {
             v.push(ev.num(x, here)?.to_f64() as f32);
@@ -692,7 +781,7 @@ fn player(ev: &mut Eval, p: &Node, here: &Here) -> R<Player> {
                 Some(turned) => out.turned.push(turned),
                 None => {
                     return s.fault(format!(
-                        "a player has no setting {s}; there are level, pan, wide, room, echo, place, cut, tape, pump, skins, mics, feet, afterimage; and on its instrument {}",
+                        "a player has no setting {s}; there are level, pan, wide, room, echo, place, cut, tape, pump, skins, mics, feet, afterimage, hands; and on its instrument {}",
                         super::turned::there_are(instrument)
                     ));
                 }
@@ -732,6 +821,7 @@ pub fn instrument(word: &str) -> Option<(Instrument, Kind)> {
         "violin" => Some((Sound::Violin, Kind::Lead)),
         "double-bass" => Some((Sound::Upright, Kind::Bass)),
         "grand" => Some((Sound::Grand, Kind::Chords)),
+        "clavinet" => Some((Sound::Clavinet, Kind::Chords)),
         "harpsichord" => Some((Sound::Harpsichord, Kind::Chords)),
         "pipes" => Some((Sound::Pipes, Kind::Chords)),
         "pipe-pad" => Some((Sound::PipePad, Kind::Pad)),
@@ -798,6 +888,7 @@ fn bend_reach(i: Instrument) -> f32 {
             Sound::Bars(_)
             | Sound::Tines(_)
             | Sound::Harpsichord
+            | Sound::Clavinet
             | Sound::Choir(_)
             | Sound::Lute(_)
             | Sound::Nylon
@@ -835,6 +926,7 @@ fn own_level(i: Instrument) -> f32 {
             Sound::Upright => "double bass",
             Sound::Grand => "grand piano",
             Sound::Harpsichord => "harpsichord",
+            Sound::Clavinet => "clavinet",
             Sound::Pipes => "organ",
             Sound::PipePad => "organ pads",
             Sound::SawPad => "supersaw pad",
@@ -876,6 +968,7 @@ pub fn instruments() -> Vec<String> {
         "violin",
         "double-bass",
         "grand",
+        "clavinet",
         "harpsichord",
         "pipes",
         "pipe-pad",
@@ -1922,6 +2015,57 @@ fn eased(gain: Option<Box<Curve>>, notes: &[Placed<Note>]) -> Result<Option<Box<
     together(&ride, &was)
 }
 
+/// How far a bass's note is let down while it is held (dB), from when after
+/// its stroke and until when (s).
+const HELD_DOWN: f32 = -3.0;
+const HELD_FROM: f64 = 0.15;
+const HELD_BY: f64 = 0.5;
+
+/// `gain` with a bass's held notes let down under their own strokes: its
+/// strings ring for seconds, and would cover who plays over them. (Short
+/// notes, and every stroke, are as they were.)
+fn let_down(
+    gain: Option<Box<Curve>>,
+    notes: &[Placed<Note>],
+    bpm: u32,
+) -> Result<Option<Box<Curve>>, Refused> {
+    let bar = 240.0 / f64::from(bpm.max(1));
+    let mut starts: Vec<(Q, Q)> = Vec::new();
+    for n in notes {
+        starts.push((n.at, n.at.plus(n.len)?));
+    }
+    starts.sort();
+    starts.dedup_by_key(|s| s.0);
+    let mut ride = Curve::new();
+    for (k, (at, end)) in starts.iter().enumerate() {
+        let next = starts.get(k + 1).map(|n| n.0);
+        let end = next.map_or(*end, |n| n.min(*end));
+        let long = end.minus(*at)?.to_f64() * bar;
+        if long <= HELD_FROM + 0.05 {
+            continue;
+        }
+        let into = |secs: f64| at.plus(Q::ratio::<1, 1024>().times((secs / bar * 1024.0) as i64)?);
+        let way = ((long - HELD_FROM) / (HELD_BY - HELD_FROM)).min(1.0);
+        let down = HELD_DOWN * way as f32;
+        ride.to(into(HELD_FROM)?, 0.0)?;
+        // (Up again within a 256th of the bar, before the next stroke.)
+        let up = end.minus(Q::ratio::<1, 256>())?;
+        let by = into(HELD_BY.min(long))?.min(up);
+        if by <= into(HELD_FROM)? {
+            continue;
+        }
+        ride.to(by, down)?;
+        if up > by {
+            ride.to(up, down)?;
+        }
+        ride.to(end, 0.0)?;
+    }
+    if ride.is_empty() {
+        return Ok(gain);
+    }
+    together(&ride, &gain.unwrap_or_default())
+}
+
 /// Two simultaneous fader moves, in dB.
 fn together(ride: &Curve, was: &Curve) -> Result<Option<Box<Curve>>, Refused> {
     Ok(Some(Box::new(both(ride, was, |a, b| a + b)?)))
@@ -2275,7 +2419,7 @@ fn played(
     let mut sways: Vec<Sway> = Vec::new();
     let sung = |e: &&Event| matches!(e.what, What::Note { .. });
     let free: Vec<bool> = (events.iter().filter(sung))
-        .map(|e| e.pull == super::music::Pull::Free)
+        .map(|e| e.pull == Pull::Free)
         .collect();
     let swing_band = live && !matches!(p.chair, Kind::Pad) && band_swings(song);
     for e in events {
@@ -2357,25 +2501,11 @@ fn played(
     if let Instrument::Sound(Sound::Guitar(g)) = p.instrument {
         tremolos(&mut notes, g.name, song.bpm)?;
         strip.gain = eased(strip.gain, &notes)?;
-    }
-    let seed = seed::from_text(&p.name);
-    let bench = |role: Kind, strip: Strip| -> Band {
-        let band = Band::with_desk("song", plain_desk());
-        match p.instrument {
-            Instrument::Kit(k) => Sound::Kit(k).seat(band, role, strip, seed),
-            Instrument::Sound(s) => s.seat(band, role, strip, seed),
-            Instrument::Brass(b) => band.seat(
-                ListedPlayer {
-                    role,
-                    name: b.name,
-                    recipe: node::Brass::new(b),
-                    pitch: Some(node::Brass::PITCH),
-                },
-                strip,
-            ),
-            Instrument::Gabber(_) | Instrument::Noise | Instrument::Deck => band,
+        if g.kind == Kind::Bass {
+            strip.gain = let_down(strip.gain, &notes, song.bpm)?;
         }
-    };
+    }
+    let bench = |role: Kind, strip: Strip| p.bench(role, strip);
     let mut out = Owned::new();
     let mut lines = Vec::new();
     let mut marked = Marked::new();
@@ -4396,6 +4526,39 @@ mod tests {
             .map(Q::to_f64)
             .collect();
         assert!(finer.windows(2).all(|w| w[0] < w[1]), "{finer:?}");
+    }
+
+    /// Every stroke of a bass is as loud as written, a short note all through;
+    /// a held one goes down under its stroke and is up again for the next.
+    #[test]
+    fn a_bass_lets_a_held_note_down_and_no_stroke() {
+        let line = |len: i64| -> Vec<Placed<Note>> {
+            (0..4)
+                .map(|k| Placed {
+                    at: Q::sixteenths(k * len),
+                    len: Q::sixteenths(len),
+                    v: Note {
+                        pitch: 30.0,
+                        vel: Vel::new(0.8).unwrap(),
+                        intent: Intent::default(),
+                    },
+                })
+                .collect()
+        };
+        // (120 a minute: a sixteenth is an eighth of a second.)
+        assert!(let_down(None, &line(1), 120).unwrap().is_none());
+        for len in [2, 8, 16] {
+            let ride = let_down(None, &line(len), 120).unwrap().unwrap();
+            let at = |t: Q| sample_curve(&ride, t, 0.0);
+            let all = Q::sixteenths(len);
+            for k in 0..4 {
+                let from = all.times(k).unwrap();
+                assert!(at(from).abs() < 1e-3, "{len}: stroke {k} at {}", at(from));
+            }
+            let late = at(all.minus(Q::ratio::<1, 128>()).unwrap());
+            let due = if len == 2 { -1.0..-0.2 } else { -3.01..-2.99 };
+            assert!(due.contains(&late), "{len} sixteenths: {late} dB");
+        }
     }
 
     #[test]

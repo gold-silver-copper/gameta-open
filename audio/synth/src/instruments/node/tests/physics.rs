@@ -686,13 +686,13 @@ fn by_the_bridge_a_bow_is_brighter_than_over_the_board() {
             let power = dsp::measure::band_power(&x[ms(0.4)..ms(0.95)], RATE as f32, 4_096, 1_024, &of);
             (power[0] / power[1]).sqrt()
         };
-        // (Over three notes: one alone may whistle.)
+        // (The middle one of seven notes: one alone may whistle.)
         let over = |bowing| -> f32 {
-            let heard = [-2.0, 0.0, 4.0].map(|up| {
+            let mut heard = [-2.0, -1.0, 0.0, 1.0, 2.0, 4.0, 5.0].map(|up| {
                 bright(&hear(Drawn::at(pitch + up).bowing(bowing), 1.0, 1.0))
             });
-            let [a, b, c] = heard;
-            a.min(b).max(a.max(b).min(c))
+            heard.sort_by(f32::total_cmp);
+            heard[3]
         };
         let (near, far) = (over(Bowing::Ponticello), over(Bowing::Tasto));
         said.push((name, near / far));
