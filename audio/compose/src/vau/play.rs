@@ -983,6 +983,8 @@ fn own_level(i: Instrument) -> f32 {
             Sound::Eight(p) => p.name,
             Sound::Tone(p) => p.name,
             Sound::Guitar(p) => p.name,
+            // (The characters are as loud as each other, and as what they turn into.)
+            Sound::Formant(p, _) if CHARACTERS.iter().any(|c| c.name == p.name) => "wobble bass",
             Sound::Wub(p) | Sound::Formant(p, _) => p.name,
             Sound::Cloud(p) => p.name,
             Sound::Lute(p) => p.name,

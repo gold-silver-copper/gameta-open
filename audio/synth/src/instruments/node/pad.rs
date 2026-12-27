@@ -199,9 +199,9 @@ const CLOUD: &[Draw] = &[
         (
             "reeds",
             &[
-                ("wave", 3.0, 3.0),
-                ("bright", 0.1, 0.6),
-                ("chest", -0.5, -0.1),
+                ("wave", 3.00, 3.00),
+                ("bright", 0.00, 0.40),
+                ("chest", -0.30, 0.10),
             ],
         ),
         (
@@ -217,9 +217,9 @@ const CLOUD: &[Draw] = &[
         (
             "opening and shutting",
             &[
-                ("breath", 0.6, 1.0),
-                ("bite", 0.4, 0.7),
-                ("bright", -0.2, 0.3),
+                ("breath", 0.60, 1.00),
+                ("bite", 0.60, 0.90),
+                ("bright", -0.10, 0.40),
             ],
         ),
         (
@@ -229,9 +229,9 @@ const CLOUD: &[Draw] = &[
         (
             "high strings",
             &[
-                ("octave", 0.6, 1.0),
-                ("chest", -1.0, -0.6),
-                ("bright", 0.3, 0.8),
+                ("octave", 0.70, 1.00),
+                ("chest", -1.00, -0.70),
+                ("bright", 0.70, 1.00),
             ],
         ),
     ]),

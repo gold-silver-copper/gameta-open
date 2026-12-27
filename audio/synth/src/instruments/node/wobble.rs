@@ -144,7 +144,7 @@ pub static CHARACTERS: [WobblePreset; 14] = [
             open: 0.6,
             sub: 0.9,
             floor: 160.0,
-            makeup: 4.07,
+            makeup: 3.42,
             ..SINES
         },
     },
@@ -164,7 +164,7 @@ pub static CHARACTERS: [WobblePreset; 14] = [
             unison: 2.0,
             open: 0.8,
             sub: 0.95,
-            makeup: 3.23,
+            makeup: 3.50,
             ..SINES
         },
     },
@@ -207,7 +207,7 @@ pub static CHARACTERS: [WobblePreset; 14] = [
             open: 0.5,
             sub: 1.1,
             floor: 220.0,
-            makeup: 4.07,
+            makeup: 3.63,
             ..SAWS
         },
     },
@@ -245,7 +245,7 @@ pub static CHARACTERS: [WobblePreset; 14] = [
             after_q: 0.9,
             open: 1.4,
             sub: 1.15,
-            makeup: 4.28,
+            makeup: 3.73,
             ..SAWS
         },
     },
@@ -265,7 +265,7 @@ pub static CHARACTERS: [WobblePreset; 14] = [
             sub: 1.3,
             octave: 0.0,
             warmth: 0.3,
-            makeup: 3.02,
+            makeup: 3.80,
             ..SAWS
         },
     },
