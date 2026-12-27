@@ -474,7 +474,7 @@
     (wide-open (opens 1.4 1.8) (shuts 3 5) (bite -0.9 -0.6) (bright -0.45 -0.25))
     (hardly-opening (opens 0.1 0.4) (bright -0.2 0.2))
     (snapping (opens 1.4 2) (shuts 0.3 0.6) (bite 0.1 0.35))
-    (soft (core 3) (opens 0.6 1) (bright 0.6 0.9)))
+    (soft (core 1) (opens 0.5 0.7) (shuts 1.2 1.8) (bite -0.8 -0.6) (bright -0.1 0.1)))
   (release 1 3))
 (kinds stab
   (one-of
@@ -854,7 +854,7 @@
     (its-own (morph -0.05 0.1) (cutoff 0.8 1.2))
     (under-cloth (cutoff 0.25 0.4) (bite -0.4 0))
     (higher-in-its-waves (morph 0.45 0.6) (cutoff 1 1.4))
-    (ringing (bite 0.4 0.7) (cutoff 0.35 0.55))
+    (ringing (bite 0.8 1) (cutoff 1.1 1.5) (morph -0.15 -0.05))
     (a-still-pair (vibrato 0 0.2) (spread 0.1 0.4) (morph 0.15 0.3) (cutoff 0.5 0.8))
     (open-and-wide (spread 1.5 2) (cutoff 2.4 3.4) (morph -0.15 0)))
   (attack -0.3 0.3) (release 0.8 1.6))
@@ -864,14 +864,14 @@
     (its-own-darker (cutoff 0.12 0.2) (morph -0.1 0.1))
     (deep-under (cutoff 0.06 0.09) (morph -0.3 -0.1))
     (softer-in-its-waves (morph -0.7 -0.5) (cutoff 0.15 0.3))
-    (ringing (bite 0.4 0.7) (cutoff 0.08 0.13))
+    (ringing (bite 0.8 1) (cutoff 0.35 0.5) (follow 0.25))
     (one-alone (spread 0) (morph 0.1 0.2) (cutoff 0.3 0.4) (bite -0.9 -0.6))
     (half-shut (morph -0.45 -0.3) (cutoff 0.08 0.14) (bite 0 0.3)))
   (attack -0.8 0) (release 0.8 1.6))
 (kinds acid
   (one-of
     (its-own (cutoff 0.7 1.1) (opens 0.8 1.2))
-    (wide-open (opens 3 4) (cutoff 0.5 0.8) (bite -0.3 -0.1))
+    (wide-open (opens 3 4) (cutoff 1.1 1.5) (bite -0.1 0.1))
     (driven (drive 10 16) (cutoff 0.9 1.3) (opens 1.2 1.8) (bite -0.1 0.1))
     (shut (cutoff 0.2 0.35) (opens 0.5 1.5))
     (without-its-bite (bite -1 -0.7) (cutoff 0.8 1.4))

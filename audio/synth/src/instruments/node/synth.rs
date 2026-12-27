@@ -368,8 +368,9 @@ fn shaped(made: Sound, layout: Layout, v: &[f32]) -> Sound {
             w.morph.1 = (w.morph.1 + shift).clamp(0.0, 1.0);
             w.cutoff.0 *= ratio(at(1, 1.0), 0.05, 4.0);
             w.q /= (2.0 * at(2, 0.0)).exp2();
-            // (What rings is louder: taken back.)
-            w.gain *= super::gain(-4.0 * at(2, 0.0).max(0.0) + 6.0 * (shift - 0.15).max(0.0));
+            // (What rings is louder, and the more the lower it rings: taken back.)
+            let low = 1.0 - 0.6 * at(1, 1.0).clamp(0.0, 1.0);
+            w.gain *= super::gain(-4.0 * low * at(2, 0.0).max(0.0) + 6.0 * (shift - 0.15).max(0.0));
             w.detune *= at(3, 1.0);
             w.vibrato.depth *= at(4, 1.0);
             w.follow *= at(5, 1.0).clamp(0.0, 1.0);
