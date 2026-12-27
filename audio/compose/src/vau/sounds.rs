@@ -263,7 +263,9 @@ pub fn turned_into(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Val
         Draw::Of(all) => all.iter(),
         Draw::Word(..) => [].iter(),
     });
-    let kinds: Vec<_> = kinds.map(|k| (k.0.replace(' ', "-"), k.1)).collect();
+    // (As a page can write it: `a hard blow, then round` is `a-hard-blow-then-round`.)
+    let word = |name: &str| name.replace(',', "").replace(' ', "-");
+    let kinds: Vec<_> = kinds.map(|k| (word(k.0), k.1)).collect();
     let Some((_, line)) = kinds.iter().find(|k| Some(&*k.0) == name.word()) else {
         let there: Vec<&str> = kinds.iter().map(|k| &*k.0).collect();
         return name.fault(match there.is_empty() {

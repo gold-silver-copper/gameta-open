@@ -504,37 +504,37 @@ fn a_sound_moves_as_it_is_written() {
     assert!(wrong.is_empty(), "{wrong:#?}");
 }
 
-/// A page asks for a kind by its name, and has what makes it; else it is told which
-/// there are.
+/// A page asks for a kind by its name, and has what makes it, whatever that is; all
+/// else its sound says stays; and it is told which there are.
 #[test]
 fn a_sound_can_become_a_kind_of_its_instrument() {
+    let row = all().find(|r| r.0 == "long 808").unwrap();
+    let kinds = row.1.iter().find_map(|d| match d {
+        Draw::Of(all) => Some(*all),
+        Draw::Word(..) => None,
+    });
     let made = |edit: &str| {
         let page = format!(
-            "(phrase deep (long-808 (octave 0.2) (edge -0.5)))
+            "(phrase deep (long-808 (level -1) (drive 23)))
              (song t (bpm 120) (key d minor) (players (sub deep)) (section 1 full (sub (tune (d2 4))))
                (rewrite deep {edit}) (section 1 full (sub (tune (d2 4)))))"
         );
         piece_of("test", 0, page).map(|p| p.versions.last().unwrap().text.clone())
     };
-    let torn = made("(turned-into torn)").unwrap();
-    let says = |w: &str| {
-        let from = torn.find(&format!("({w} ")).unwrap() + w.len() + 2;
-        let to = torn[from..].find(')').unwrap() + from;
-        torn[from..to].parse::<f64>().unwrap()
-    };
-    assert!(
-        (3.0..=7.0).contains(&says("drive")) && (0.2..=0.9).contains(&says("edge")),
-        "{torn}"
-    );
-    assert!(
-        (says("octave") - 0.2).abs() < 1e-9 && torn.matches("(edge").count() == 1,
-        "{torn}"
-    );
+    for (name, line) in kinds.unwrap() {
+        let name = name.replace(',', "").replace(' ', "-");
+        let text = made(&format!("(turned-into {name})")).unwrap();
+        assert!(text.contains("(level -1)"), "{text}");
+        for (word, from, to) in *line {
+            let said: Vec<&str> = text.split(&format!("({word} ")).skip(1).collect();
+            assert_eq!(said.len(), 1, "{name}, {word}: {text}");
+            let to_: f32 = said[0].split(')').next().unwrap().parse().unwrap();
+            let (a, b) = (from.min(*to) - 0.051, from.max(*to) + 0.051);
+            assert!((a..=b).contains(&to_), "{name}, {word}: {text}");
+        }
+    }
     let said = made("(turned-into nonsense)").unwrap_err();
-    assert!(
-        said.contains("there are") && said.contains("torn"),
-        "{said}"
-    );
+    assert!(said.contains("has no kind `nonsense`: there are"), "{said}");
 }
 
 /// The strip of the first part of a page in which a growl is set so, and its sound.
@@ -604,7 +604,9 @@ fn a_strip_moves_as_it_is_written() {
     )
     .unwrap();
     let room = &s.rides.iter().find(|r| r.0 == Bus::Room).unwrap().1;
-    near(room, &[(0.0, -30.0), (4.0, -20.0), (8.0, -10.0)], 0.1);
+    // (Where it stands is the scene's own business, too.)
+    let from = at(room, 0.0);
+    near(room, &[(4.0, from + 10.0), (8.0, from + 20.0)], 0.1);
     near(&s.highpass, &[(0.0, 50.0), (4.0, 200.0), (8.0, 800.0)], 8.0);
     near(&s.lowpass, &[(4.0, 3_000.0)], 1.0);
     // Still ones are where they always were.
