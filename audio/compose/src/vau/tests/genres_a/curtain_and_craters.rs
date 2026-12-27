@@ -83,14 +83,17 @@ fn silence(a: &Asked, s: &Scene) -> f64 {
 /// Each charge leaves a hole half as wide again as the last at the least, the
 /// last of them two bars; and then the front is whole.
 fn blown_open(page: String) -> Vec<String> {
-    let p = piece_of("breakcore", 0, page).unwrap();
+    // (A beat of nobody between two scenes is no hole in either.)
+    let (plain, _) = crate::vau::tests::seams::without(&page, None);
+    let seamed = piece_of("breakcore", 0, page).unwrap();
+    let p = piece_of("breakcore", 0, plain).unwrap();
     let a = asked(&p);
     let full: Vec<&Scene> = a.scenes.iter().filter(|s| s.role == "full").collect();
     let [charges @ .., one, two] = full.as_slice() else {
         return vec![format!("{} storms", full.len())];
     };
     let mut wrong = Vec::new();
-    wrong.extend(ends_at_home(&p, true));
+    wrong.extend(ends_at_home(&seamed, true));
     wrong.extend(three_on_end(&a));
     let mut widest = 0.6;
     for s in charges {
