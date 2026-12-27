@@ -532,6 +532,14 @@ impl Family for Hands {
     fn range(&self) -> (f32, f32) {
         self.played.range()
     }
+
+    fn lasts(&self) -> bool {
+        !self.played.struck()
+    }
+
+    fn rings(&self) -> bool {
+        self.played == Played::TubularBells
+    }
 }
 
 /// An instrument's body as the shape's room: its voices' sum in (one

@@ -58,6 +58,8 @@ pub struct SynthPreset<S> {
 pub trait Engine: Copy + std::fmt::Debug + PartialEq + Send + Sync + 'static {
     /// Its slowest release (s), as its patch has it.
     fn release(&self) -> f32;
+    /// How much of a note is left while it is held, of what it began as.
+    fn held(&self) -> f32;
     /// It as a sound of the synth's players.
     fn sound(self) -> Sound;
 }
@@ -65,6 +67,10 @@ pub trait Engine: Copy + std::fmt::Debug + PartialEq + Send + Sync + 'static {
 impl Engine for Fm {
     fn release(&self) -> f32 {
         self.ops.iter().map(|o| o.env.r).fold(0.0, f32::max)
+    }
+    fn held(&self) -> f32 {
+        // (The first is heard itself in every route; the others colour it.)
+        self.ops.first().map_or(0.0, |o| o.env.s)
     }
     fn sound(self) -> Sound {
         Sound::Fm(self)
@@ -75,6 +81,9 @@ impl Engine for Wave {
     fn release(&self) -> f32 {
         self.amp.r
     }
+    fn held(&self) -> f32 {
+        self.amp.s
+    }
     fn sound(self) -> Sound {
         Sound::Wave(self)
     }
@@ -83,6 +92,9 @@ impl Engine for Wave {
 impl Engine for Acid {
     fn release(&self) -> f32 {
         self.amp.r
+    }
+    fn held(&self) -> f32 {
+        self.amp.s
     }
     fn sound(self) -> Sound {
         Sound::Acid(self)
@@ -214,6 +226,10 @@ macro_rules! synth_kind {
 
             fn range(&self) -> (f32, f32) {
                 (0.0, 127.0)
+            }
+
+            fn lasts(&self) -> bool {
+                self.preset.sound.held() > 0.25
             }
         }
     };

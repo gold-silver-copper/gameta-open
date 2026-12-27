@@ -1052,6 +1052,31 @@ pub fn instrument(word: &str) -> Option<(Instrument, Kind)> {
     sound(Sound::Wood(*p), Kind::Lead)
 }
 
+/// The lowest and the highest note of an instrument in a chair, if it plays notes.
+pub(super) fn compass(i: Instrument, role: Kind) -> Option<(f32, f32)> {
+    let band = Band::new(plain_desk());
+    let strip = Strip::plain(Channel::PLAIN);
+    let band = match i {
+        Instrument::Sound(s) => s.seat(band, role, strip, 0),
+        Instrument::Brass(b) => {
+            let recipe = node::Brass::new(b);
+            let pitch = Some(node::Brass::PITCH);
+            let name = b.name;
+            band.seat(
+                ListedPlayer {
+                    role,
+                    name,
+                    recipe,
+                    pitch,
+                },
+                strip,
+            )
+        }
+        _ => return None,
+    };
+    band.compass(role)
+}
+
 /// How many half steps an instrument can bend a note, up or down: what its
 /// own pitch has room for.
 fn bend_reach(i: Instrument) -> f32 {
@@ -1070,10 +1095,9 @@ fn bend_reach(i: Instrument) -> f32 {
     }
 }
 
-/// The catalogue's measured level of an instrument, by its own row: at a
-/// level of 0 any two are about as loud.
-fn own_level(i: Instrument) -> f32 {
-    let row = match i {
+/// An instrument's own row in the catalogue.
+pub(super) fn row_of(i: Instrument) -> &'static str {
+    match i {
         Instrument::Kit(k) if matches!(k.name, "low clap" | "dull hat") => "808",
         Instrument::Kit(k) => k.name,
         Instrument::Gabber(g) => g.name,
@@ -1115,7 +1139,12 @@ fn own_level(i: Instrument) -> f32 {
             Sound::SawLead => "supersaw lead",
             Sound::Wheels => "tonewheels",
         },
-    };
+    }
+}
+
+/// The catalogue's measured level of an instrument, by its own row: at a
+/// level of 0 any two are about as loud.
+pub(super) fn own_level(i: Instrument) -> f32 {
     // (Measured on held chords, which these are far quieter on than on the
     // phrases the catalogue levels them by. Held-chord audit vs pad median
     // -27.0 LUFS at level 0: air-pads -24.4, dark-pads -25.3, trombone -26.2,
@@ -1140,7 +1169,7 @@ fn own_level(i: Instrument) -> f32 {
         Instrument::Sound(Sound::Eight(p)) if p.name != "808 bass" => 7.0,
         _ => 0.0,
     };
-    node::levels::of(row).unwrap_or(0.0) + held
+    node::levels::of(row_of(i)).unwrap_or(0.0) + held
 }
 
 /// Every instrument there is, as a song writes it.
@@ -3512,7 +3541,7 @@ fn deck_level(song: &Song, p: &Player, take: &Taken) -> f32 {
     };
     let said = p.channel.level - own_level(p.instrument);
     let live = sum(&|q| q.channel.level - own_level(q.instrument));
-    let raw = sum(&|q| -own_level(q.instrument));
+    let raw = sum(&|q| -own_level(q.instrument) - node::levels::raised(row_of(q.instrument)));
     match (live, raw) {
         (Some(live), Some(raw)) => said + live - raw,
         _ => p.channel.level,
@@ -4254,7 +4283,7 @@ fn record(
         ..p.clone()
     };
     let mut players: Vec<Box<dyn Voice>> = Vec::new();
-    let mut turned = Vec::new();
+    let (mut turned, mut louder) = (Vec::new(), Vec::new());
     let mut marks = Vec::new();
     let own: Vec<Event> = (take.music.events.iter())
         .filter(|e| e.part.is_none() && !matches!(e.what, What::Read(_)))
@@ -4319,6 +4348,7 @@ fn record(
         let mut said = Vec::new();
         let mut has_kit_marks = false;
         let taken = q.taken(at, take.music.len.0)?;
+        let first = players.len();
         for (_, part, own) in played(song, q, lasting(&q.name), &events, plan, false, &mut said)? {
             if q.turns(&part) {
                 let theirs = super::turned::lines(&taken, &events, &own)?;
@@ -4340,13 +4370,19 @@ fn record(
                     spread: 1.0,
                     notes: g.notes,
                 })),
-                _ => {
+                Part::Pads(p) => players.push(Box::new(p)),
+                Part::Wobble(w) => players.push(Box::new(w)),
+                Part::Tape { .. } => {
                     return Err(Refused(format!(
                         "{}: {} cannot be put on tape",
                         q.at, q.name
                     )));
                 }
             }
+        }
+        let raised = node::levels::raised(row_of(q.instrument));
+        if raised > 0.0 {
+            louder.extend((first..players.len()).map(|k| (k, raised)));
         }
         if !has_kit_marks {
             for e in &events {
@@ -4365,6 +4401,7 @@ fn record(
         bpm: Bpm::whole(bpm)?,
         players,
         turned,
+        louder,
         chain: Chain {
             room,
             decay: tail,
