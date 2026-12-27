@@ -38,11 +38,12 @@
 //! TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE
 //! SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
-use crate::drum::{LONGEST, fall, fallen, sane, within};
+use crate::drum::{LONGEST, fall, sane, within};
 use crate::filter::{OnePole, Svf};
 use crate::noise::White;
 use crate::osc::{blep, saw, triangle};
 use crate::part::Part as _;
+use crate::rest::fallen;
 use crate::shape::soft;
 use crate::unit;
 

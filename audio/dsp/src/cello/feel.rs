@@ -68,7 +68,7 @@ impl Feel {
             0.0
         };
         let over = if to == 0.0 { back.max(LEANS) } else { LEANS };
-        self.lean += (to - self.lean) * (dt / over).min(1.0);
+        self.lean = crate::rest::kept(self.lean + (to - self.lean) * (dt / over).min(1.0));
     }
 
     /// How far it leans in now.
