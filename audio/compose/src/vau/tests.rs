@@ -1875,26 +1875,81 @@ fn the_end_said_again_is_this_rounds() {
     assert_eq!(at, [10.0]);
 }
 
-/// Every section of the books that time theirs by seconds, in fours, is in
-/// fours, or is a build: none breaks its tune off after six bars. (The
-/// others choose their own bars.)
+/// Whether a section is in fours, or is a build; or an ending that has one bar more
+/// for its last blow to ring in: everybody is done on the first beat of the bar
+/// before it, and somebody holds what was struck there to the end.
+fn in_fours(song: &Song, s: &Scene) -> bool {
+    let bars = s.bars as i64;
+    if bars % 4 == 0 || (s.role == "rise" && bars <= 6) {
+        return true;
+    }
+    let bar = song.meter.to_f64();
+    let end = s.from + s.bars * bar;
+    let blow = end - 2.0 * bar;
+    let played = |e: &&music::Event| {
+        !matches!(
+            e.what,
+            What::Section { .. } | What::Stands(_) | What::Hush | What::Out(_)
+        )
+    };
+    let all = || song.music.events.iter().filter(played);
+    let to = |e: &music::Event| e.at.to_f64() + e.len.to_f64();
+    // (A tape is struck all the while it runs.)
+    let after = |e: &music::Event| {
+        let from = e.at.to_f64();
+        let runs = matches!(e.what, What::Read(_)) && to(e) > blow + 1e-6;
+        from < end - 1e-6 && (from > blow + 1e-6 || runs)
+    };
+    let rings = |e: &music::Event| {
+        matches!(e.what, What::Note { .. })
+            && (e.at.to_f64() - blow).abs() < 1e-6
+            && to(e) > end - 1e-6
+    };
+    s.role == "close" && bars % 4 == 1 && bars > 1 && !all().any(after) && all().any(rings)
+}
+
+/// Every section of the books that time theirs by seconds is in fours: none
+/// breaks its tune off after six bars. (The others choose their own bars.)
 #[test]
 fn sections_come_in_fours() {
     for genre in ["breakcore", "thall"] {
         for n in 62100..62106 {
-            let all = scenes(&super::page(genre, n).unwrap());
-            let seen = all.len();
+            let page = super::page(genre, n).unwrap();
+            let song = told("page", &page, books, true).unwrap().0;
+            let all = scenes_of(&song, &page);
+            assert!(all.len() >= 3, "{genre} {n}: {} sections", all.len());
             for s in all {
-                let (bars, rise) = (s.bars as i64, s.role == "rise");
-                assert!(
-                    bars % 4 == 0 || (rise && bars <= 6),
-                    "{genre} {n}: {}",
-                    s.written
-                );
+                assert!(in_fours(&song, &s), "{genre} {n}: {}", s.written);
             }
-            assert!(seen >= 3, "{genre} {n}: {seen} sections");
         }
     }
+}
+
+#[test]
+fn only_an_ending_that_rings_has_a_bar_more() {
+    let fours = |role: &str, lead: &str, bass: &str| {
+        let page = format!(
+            "(phrase line (tune (1 1) (2 1) (3 1) (4 1)))
+(song t (bpm 120) (key d minor) (players (lead cello) (bass double-bass) (drums tight-kit))
+  (section 9 {role} (lead {lead}) (bass {bass})))"
+        );
+        let song = told("page", &page, books, true).unwrap().0;
+        in_fours(&song, &scenes_of(&song, &page)[0])
+    };
+    let rings = "(seq (take 7 (loop line)) (tune (1 8)))";
+    let stops = "(seq (take 7 (loop line)) (tune (1 1) (- 7)))";
+    assert!(fours("close", rings, stops) && fours("close", rings, rings));
+    // A new stroke while it rings, in the last bar or before.
+    let anew = |at: &str| format!("(seq (take 7 (loop line)) (tune (1 1) {at}))");
+    assert!(!fours("close", rings, &anew("(- 3) (1 4)")));
+    assert!(!fours("close", rings, &anew("(- 5) (1 2)")));
+    assert!(!fours("close", rings, &anew("(- 1) (1 6)")));
+    // A tune broken off, with nobody else or while somebody holds a note; a blow
+    // that nobody holds; and what is no ending.
+    assert!(!fours("close", "(loop line)", "(loop line)"));
+    assert!(!fours("close", "(loop line)", rings));
+    assert!(!fours("close", stops, stops));
+    assert!(!fours("full", rings, stops));
 }
 
 /// Who comes in at a bar comes in at that bar, in the middle of a held note
