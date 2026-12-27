@@ -588,3 +588,66 @@ fn a_note_that_takes_a_voice_does_not_click() {
         assert!(*cut > 2.0, "{name}: cut off, it is not found: {cut:.2}");
     }
 }
+
+/// Every word a struck synth has is heard, from one end or the other, is a sound
+/// at both, no more than twice as loud as its own and no less than a third of it;
+/// and one it has not changes nothing.
+#[test]
+fn a_struck_synth_is_what_it_is_turned_to() {
+    use crate::instruments::Model;
+    use crate::instruments::node::{Modelled, Sounded};
+    let mut wrong = Vec::new();
+    for model in [Model::Reese, Model::Acid, Model::Stab, Model::Lead, Model::Sub, Model::Sitar] {
+        let row = Modelled::new(model);
+        let pitch = if model == Model::Lead || model == Model::Stab { 62.0 } else { 38.0 };
+        let sung = |port: Option<(u16, f32)>| {
+            let song = solo(row, |s, n| {
+                if let Some((i, x)) = port {
+                    s.bind(n, crate::song::Port::<Modelled, crate::song::Ratio>::new(i), Curve::constant(x));
+                }
+                s.note(n, note(1, 0, 24_000, Sounded { pitch, stroke: 0 }));
+            });
+            side(&play(&song, 40_000), 0, 40_000)
+        };
+        let own = sung(None);
+        let loud = |x: &[f32]| (x.iter().map(|x| x * x).sum::<f32>() / x.len() as f32).sqrt();
+        for (i, p) in Modelled::PORTS.iter().enumerate().skip(3) {
+            let ends = [p.least, p.hi].map(|x| sung(Some((i as u16, x))));
+            let by = (ends.iter())
+                .map(|e| loud(&diff(e, &own)) / loud(&own))
+                .fold(0.0f32, f32::max);
+            let name = format!("{} {}", row.model.name(), p.word);
+            println!("{name}: {by:.3} of itself, {:.2} and {:.2} as loud", loud(&ends[0]) / loud(&own), loud(&ends[1]) / loud(&own));
+            if (by > 0.01) != row.turns(p.word) {
+                wrong.push(format!("{name}: changed by {by:.4}"));
+            }
+            for e in &ends {
+                let l = loud(e) / loud(&own);
+                if !(0.33..=2.0).contains(&l) {
+                    wrong.push(format!("{name}: {l:.2} times as loud"));
+                }
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{wrong:#?}");
+}
+
+/// A kit whose kick is a beater's click says so: from 1.5 to 8 kHz it is less than
+/// 18 dB under its weight.
+#[test]
+fn a_kick_that_clicks_says_so() {
+    let mut wrong = Vec::new();
+    for p in crate::instruments::node::kit::PRESETS {
+        let song = solo(crate::instruments::node::Kit::new(*p), |s, n| {
+            s.note(n, note(1, 0, 4_800, Stroke::of(Drum::Kick)).velocity(0.9))
+        });
+        let x = side(&play(&song, SECOND / 2), 0, SECOND / 2);
+        let db = bands(&x, &[(30.0, 120.0), (1_500.0, 8_000.0)]);
+        let under = db[0] - db[1];
+        println!("{}: {under:.1} dB under, says {}", p.name, p.clicks());
+        if (under < 18.0) != p.clicks() {
+            wrong.push(format!("{}: {under:.1} dB under its weight", p.name));
+        }
+    }
+    assert!(wrong.is_empty(), "{wrong:#?}");
+}

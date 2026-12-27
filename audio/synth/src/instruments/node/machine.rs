@@ -238,6 +238,10 @@ impl Family for Machine {
     fn range(&self) -> (f32, f32) {
         (60.0, 60.0)
     }
+
+    fn lasts(&self) -> bool {
+        false
+    }
 }
 
 /// One voice of a drum machine: a stroke's one or two hits.

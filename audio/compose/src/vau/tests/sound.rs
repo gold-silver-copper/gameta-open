@@ -1188,8 +1188,8 @@ fn smooth_wobble_and_smooth_growl_keep_zero_fold_fm_throat_and_cut_harshness() {
 }
 
 #[test]
-fn sidechain_pump_ducks_on_live_and_taped_kicks_within_12_db_and_recovers() {
-    let make = |drums_phrase: &str, pump_setting: &str| {
+fn who_is_hit_by_the_kick_goes_down_with_it_live_and_from_tape_and_comes_back() {
+    let make = |drums_phrase: &str, level: &str| {
         let text = format!(
             "(phrase groove (grid (kick \"X---X---X---X---\")))
 {drums_phrase}
@@ -1197,21 +1197,24 @@ fn sidechain_pump_ducks_on_live_and_taped_kicks_within_12_db_and_recovers() {
 (song t (bpm 120) (key d minor)
   (players
     (drums tr808 (level -80) (room -80))
-    (pad dark-pads (level 0) (room -80) {pump_setting}))
+    (pad dark-pads (level {level}) (room -80)))
   (section 4 full (drums (loop beat)) (pad (loop chordsline))))"
         );
         crate::vau::song("t", &text, |_| None).unwrap()
     };
 
-    // Default off: no gain curve attached on an unpumped pad.
-    let plain = make("(phrase beat groove)", "");
+    // Default off: no gain curve attached on a pad nobody hits.
+    let plain = make("(phrase beat groove)", "0");
     let plain_score = play::score(&plain).unwrap().0;
     for (name, part) in plain_score.parts() {
         if *name == "pad"
             && let crate::pattern::score::Part::Pads(p) = part
             && let crate::pattern::score::Out::Strip(s) = &p.out
         {
-            assert!(s.gain.is_none(), "unpumped pad must keep strip.gain None");
+            assert!(
+                s.gain.is_none(),
+                "a pad nobody hits must keep strip.gain None"
+            );
         }
     }
 
@@ -1221,7 +1224,7 @@ fn sidechain_pump_ducks_on_live_and_taped_kicks_within_12_db_and_recovers() {
         ("live", "(phrase beat groove)"),
         ("tape", "(phrase beat (reel 150 0.4 groove))"),
     ] {
-        let song = make(phrase, "(pump 0.95 0.90)");
+        let song = make(phrase, "(hit-by kick 0 -12 3/4)");
         let mut score = play::score(&song).unwrap().0;
         let mut min_db = 0.0f32;
         let mut max_db = f32::NEG_INFINITY;
@@ -1232,7 +1235,10 @@ fn sidechain_pump_ducks_on_live_and_taped_kicks_within_12_db_and_recovers() {
                 && let crate::pattern::score::Out::Strip(s) = &p.out
             {
                 saw_pad = true;
-                let g = s.gain.as_ref().expect("pumped pad must have gain curve");
+                let g = s
+                    .gain
+                    .as_ref()
+                    .expect("a pad that is hit must have a gain curve");
                 for &(_, v) in g.points() {
                     min_db = min_db.min(v);
                     max_db = max_db.max(v);
@@ -1242,9 +1248,12 @@ fn sidechain_pump_ducks_on_live_and_taped_kicks_within_12_db_and_recovers() {
         assert!(saw_pad, "{tag}: missing pad part");
         assert!(
             (-12.05..=-10.0).contains(&min_db),
-            "{tag}: pump dip {min_db:.2} dB should clamp <= 12 dB"
+            "{tag}: it goes down by {min_db:.2} dB and not by 12"
         );
-        assert!(max_db <= 0.01, "{tag}: pump must never boost ({max_db:.2})");
+        assert!(
+            max_db <= 0.01,
+            "{tag}: it must never be louder ({max_db:.2})"
+        );
 
         transparent(&mut score);
         let audio = render(&score, 0.0).unwrap();
@@ -1260,7 +1269,7 @@ fn sidechain_pump_ducks_on_live_and_taped_kicks_within_12_db_and_recovers() {
         let drop_db = 20.0 * (rec_rms / dip_rms.max(1e-9)).log10();
         assert!(
             drop_db >= 6.0,
-            "{tag}: expected >= 6 dB pump contrast across beat, got {drop_db:.2} dB"
+            "{tag}: expected >= 6 dB of contrast across beat, got {drop_db:.2} dB"
         );
     }
 }
