@@ -214,16 +214,12 @@ impl Player for CelloPlayer {
                     0.0
                 };
                 asks.push(Ask {
-                    at,
-                    len,
-                    pitch,
                     slur,
-                    slide: 0.0,
                     loud,
                     tone,
                     accent,
                     vibrato,
-                    string: None,
+                    ..Ask::new(at, len, pitch)
                 });
                 join_at = n.at.plus(n.len).ok().filter(|_| !intent.short);
                 seated_notes.push(Placed {
