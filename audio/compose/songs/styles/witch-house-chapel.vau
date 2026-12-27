@@ -21,6 +21,8 @@
   (let bpm (between 104 118))
   (let hymn (a-hymn))
   (let scale-of (pick 'harmonic 'phrygian 'phrygian 'harmonic 'phrygian))
+  (let toller (a-toll))
+  (let bell-line (tolled-by toller))
   (let shade (between 1 6))
   ; Which bar goes under first, second and third, and the first of all last (the
   ; 808 slides in the one that is next);
@@ -90,7 +92,7 @@
         (alto ,(a-singer 1) (level ,(between -2 1)) (pump 0.4 0.4) (cut 210) (room -3))
         (upper ,(a-singer 1) (level ,(between -2 0)) (pump 0.45 0.4) (cut 220) (pan ,(pick -0.16 0.16)) (room -4))
         (organ ,(a-haze) (hands close) (level ,(between -7 -4)) (pump 0.72 0.5) (cut 240) (room -5))
-        (bells ,(a-toll) (level ,(between -4 -1)) (pump 0.45 0.5) (cut 200) (pan ,(pick -0.12 0.12)) (room -2)))
+        (bells ,toller (level ,(between -4 -1)) (pump 0.45 0.5) (cut 200) (pan ,(pick -0.12 0.12)) (room -2)))
       ; (The 808 is there within the first bar, whoever waits.)
       ,(pick
         '(section 4 open ,(about 0.31) (over way) ,organ-line (low808 (take 1 (roots (low (low (low way)))))) ,voice)
