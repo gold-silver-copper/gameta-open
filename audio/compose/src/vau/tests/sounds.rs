@@ -951,7 +951,8 @@ fn a_kinds_trim_leaves_the_pages_level() {
             let p = piece_of("test", 0, page).unwrap_or_else(|e| panic!("{row}, {kind}: {e}"));
             let text = &p.versions.last().unwrap().text;
             let said = |word: &str| -> Vec<f32> {
-                let all = text.split(&format!("({word} ")).skip(1);
+                let before = format!("({word} ");
+                let all = text.split(&before).skip(1);
                 all.map(|t| t.split(')').next().unwrap().parse().unwrap())
                     .collect()
             };
