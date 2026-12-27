@@ -969,7 +969,7 @@ fn the_sizes_are_strung_and_built_as_the_instruments_are() {
 }
 
 /// `size`'s first player under `turns`, at eight notes far apart or going up
-/// twenty half steps: how loud (dB), how much of it lies more than three
+/// twenty half steps: how loud (LUFS), how much of it lies more than three
 /// octaves over the third string (dB), and in each half octave from 60 Hz.
 fn scaled(size: &Size, far: bool, turns: &Turns) -> (f32, f32, Vec<f32>) {
     let open = |s: usize, up: f32| size.midi(s) + up;
@@ -986,7 +986,8 @@ fn scaled(size: &Size, far: bool, turns: &Turns) -> (f32, f32, Vec<f32>) {
     let mut shares = crate::measure::band_power(&heard, R, 8192, 2048, &bands);
     let all = shares[1];
     shares.iter_mut().for_each(|p| *p = 10.0 * (*p / all).max(1e-9).log10());
-    (20.0 * rms(&heard).log10(), shares[0], shares.split_off(2))
+    let both: Vec<f32> = heard.iter().flat_map(|x| [*x, *x]).collect();
+    (crate::measure::loudness(&both, R), shares[0], shares.split_off(2))
 }
 
 /// Strings grow old while a note is held, from new to dead, and its pitch is
