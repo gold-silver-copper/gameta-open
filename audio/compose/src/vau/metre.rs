@@ -117,7 +117,7 @@ fn bar_by_bar(notes: &[Node], keep: f64) -> Vec<Node> {
     (bars.into_iter())
         .flat_map(|bar| match heard(&bar) {
             true => bar,
-            false => tune(&bar, cut, 48).unwrap_or(bar),
+            false => tune(&bar, cut).unwrap_or(bar),
         })
         .collect()
 }
@@ -164,7 +164,7 @@ fn fit(n: &Node, keep: f64) -> Node {
         form: Form::List(l.into()),
     };
     if let (Some("tune"), Some((head, notes))) = (n.head(), l.split_first()) {
-        let sung = tune(notes, BEATS * (1.0 - keep), 16).unwrap_or_else(|| notes.to_vec());
+        let sung = tune(notes, BEATS * (1.0 - keep)).unwrap_or_else(|| notes.to_vec());
         return list(std::iter::once(head.clone()).chain(sung).collect());
     }
     let struck = |x: &Node| match &x.form {
@@ -219,7 +219,7 @@ type Sung = (Node, f64, Vec<Node>);
 /// A tune whose every bar is `cut` beats shorter; its last note is written
 /// on into what is not played. None if a note goes over a bar's end, or if
 /// they are so already: what fits is let be, as it is written.
-fn tune(notes: &[Node], cut: f64, parts: i64) -> Option<Vec<Node>> {
+fn tune(notes: &[Node], cut: f64) -> Option<Vec<Node>> {
     let mut bars: Vec<Vec<Sung>> = Vec::new();
     let mut at = 0.0;
     for n in notes {
@@ -253,7 +253,7 @@ fn tune(notes: &[Node], cut: f64, parts: i64) -> Option<Vec<Node>> {
     if out.len() == was.len() && out.iter().zip(&was).all(same) {
         return None;
     }
-    Some(out.into_iter().map(|n| written(n, parts)).collect())
+    Some(out.into_iter().map(written).collect())
 }
 
 /// `bar`, `cut` beats shorter: the last note long enough gives them up; if
@@ -276,15 +276,14 @@ fn shorten(bar: &mut Vec<Sung>, mut cut: f64) {
     }
 }
 
-fn written((what, len, marks): Sung, parts: i64) -> Node {
+fn written((what, len, marks): Sung) -> Node {
     if (len - 1.0).abs() < 1e-9 && marks.is_empty() {
         return what;
     }
     let at = what.at.clone();
-    // (To so many parts of a beat: sixteenths, as pages have always been, or
-    // forty-eighths, which thirds are too.)
-    let beats = Q::bars((len * parts as f64).round() as i64)
-        .over(Q::bars(parts))
+    // (In forty-eighths of a beat: thirds are so many of them, and sixteenths.)
+    let beats = Q::bars((len * 48.0).round() as i64)
+        .over(Q::bars(48))
         .unwrap_or(Q::BAR);
     let spelt: Rc<str> = match beats.den() % 3 {
         0 => format!("{}/{}", beats.num(), beats.den()).into(),

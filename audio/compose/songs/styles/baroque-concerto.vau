@@ -37,6 +37,7 @@
   '(all ,@piece ,@(ct-pieces line-of size which (+ k 1) (ct-last piece))))
 (op ct-degree (n) here (if (is (called n) '-) 0 (eval (called n) here)))
 (op ct-last (piece) here (ct-degree (nth piece (count piece))))
+(op ct-last-heard (bar-of there) here (ct-last '(tune ,@(fg-between bar-of 0 (* 4 (the meter there)) 1 (count bar-of) 0))))
 (op ct-nearer (piece was) here
   (let far-off (- (ct-degree (nth piece 1)) was))
   (if (< 7 far-off) (fg-stepped piece -7) (if (< far-off -7) (fg-stepped piece 7) piece)))
@@ -45,23 +46,18 @@
   (let short-one (in-pieces (bars 1 2 7 8) m))
   '(,(called short-one) ,@short-one ,@more))
 ; ---- What a soloist does to four notes ----
-; (In three the last note lasts on into the beat that is not played.)
-(op ct-extra (there) here (* 4 (- 1 (the meter there))))
+; (Bars of four: in three each is cut to its time as any that is rewritten.)
 ; What a bar begins with, a note a beat, so many steps on.
 (op out-of (which by m) here
   (let line-of (fg-plain (written-out m here)))
-  (let beats (* 4 (the meter here)))
   (let begun '(tune ,@(fg-between line-of (* 4 (- which 1)) (* 4 which) 1 (count line-of) 0)))
-  (let extra (ct-extra here))
-  '(tune ,@(each i beats '(,(+ by (ct-degree (nth begun i))) ,(if (= i beats) (+ 1 extra) 1)))))
+  '(tune ,@(each i 4 '(,(+ by (ct-degree (nth begun i))) 1))))
 ; The way from each to the next (and from the last to the first), by so many
 ; notes a beat: a third is filled, a wider leap is run up to, and round one said
 ; again, or before a step, there is a turn.
 (op divided (many m) here
-  (let extra (ct-extra here))
-  (item-by-item (vau (n i all) there
-    (ct-on-the-way (ct-degree n) (ct-degree (nth m (+ i 1))) many (if (= i all) extra 0))) m))
-(op ct-on-the-way (d to many extra) here
+  (item-by-item (vau (n i all) there (ct-on-the-way (ct-degree n) (ct-degree (nth m (+ i 1))) many)) m))
+(op ct-on-the-way (d to many) here
   (let side (if (< to d) -1 1))
   (let far-off (* side (- to d)))
   (let passing (nth (nth '(by (one)
@@ -69,28 +65,20 @@
       (three (s 0 1 0) (s 0 -1 0) (s 0 -1 1) (s 0 1 2) (s 0 2 3) (s 0 3 4) (s 0 4 5))
       (four (s 0 1 0 -1) (s 0 2 1 0) (s 0 -1 0 1) (s 0 2 1 2) (s 0 1 2 3) (s 0 2 3 4) (s 0 3 4 5))) many)
     (+ 1 (if (< 6 far-off) 6 far-off))))
-  '(several ,@(each k many '(,(+ d (* side (eval (nth passing k) here))) ,(+ (/ 1 many) (if (= k many) extra 0))))))
+  '(several ,@(each k many '(,(+ d (* side (eval (nth passing k) here))) ,(/ 1 many)))))
 ; Each a half beat before its time, and a step to go on by.
 (op syncopated (m) here
-  (let all (count m))
   (let last-one (ct-last m))
-  (let extra (ct-extra here))
-  '(tune (,(called (nth m 1)) 1/2) ,@(each i (- all 1) '(,(called (nth m (+ i 1))) 1))
-    (,(if (< (ct-degree (nth m 1)) last-one) (- last-one 1) (+ last-one 1)) ,(+ 1/2 extra))))
+  '(tune (,(called (nth m 1)) 1/2) ,@(each i 3 '(,(called (nth m (+ i 1))) 1))
+    (,(if (< (ct-degree (nth m 1)) last-one) (- last-one 1) (+ last-one 1)) 1/2)))
 ; Of a bar by four, the last beat but one is one note, and the last is two.
 (op breathing (m) here
-  (let beats (* 4 (the meter here)))
-  (let extra (ct-extra here))
   (item-by-item (vau (n i all) there
-    (ct-breath n (- (floor (/ (+ i 3) 4)) beats) (mod (- i 1) 4) extra)) m))
-(op ct-breath (n to-end k extra) here
-  (if (< to-end -1) n
-    (if (= to-end -1) (if (= k 0) '(,(called n) 1) '(none))
-      (if (= k 0) '(,(called n) 1/2) (if (= k 2) '(,(called n) ,(+ 1/2 extra)) '(none))))))
+    (nth '(which ,n (,(called n) 1) (,(called n) 1/2) (none))
+      (if (< i 9) 1 (if (= i 9) 2 (if (< i 13) 4 (if (= (mod i 2) 1) 3 4)))))) m))
 ; Every note, and after it the fifth.
 (op over-the-fifth (m) here
-  (let extra (ct-extra here))
-  (item-by-item (vau (n i all) there '(several (,(called n) 1/4) (5 ,(+ 1/4 (if (= i all) extra 0))))) m))
+  (item-by-item (vau (n i all) there '(several (,(called n) 1/4) (5 1/4))) m))
 ; ---- A solo ----
 ; The first two bars of what the band has just said, as it said them; and then
 ; a bar on each step of the first of the `courses`, by the first two `ways` in turn, twice, and
@@ -157,7 +145,7 @@
 ; another.
 (op ct-turn-of (k many) here (if (= many 1) k (+ 1 (* 2 (floor (/ (- k 1) 4))) (mod (- k 1) 2))))
 (op ct-spun-on (spinnings last-bar shifts many k edges piece) here
-  '(all ,@piece ,@(ct-spun spinnings last-bar shifts many (+ k 1) (ct-last piece) edges)))
+  '(all ,@piece ,@(ct-spun spinnings last-bar shifts many (+ k 1) (ct-last-heard piece here) edges)))
 ; The chords of it, and what the violins put in: the head's first notes, late in
 ; every other bar.
 (op along ('what 'steps-by m) here
@@ -169,10 +157,7 @@
 (op joined-later ('line-of m) here (if (< 0 (the pass here)) (override m (each k 1 line-of)) m))
 (op ct-kept-back (m there) here
   (let line-of (fg-plain (written-out m there)))
-  (let beats (* 4 (the meter there)))
-  '(tune (- 2) ,@(ct-longer '(tune ,@(fg-between line-of 0 (- beats 2) 1 (count line-of) 0)) (ct-extra there))))
-(op ct-longer (m extra) here
-  (item-by-item (vau (n k all) there (if (= k all) '(,(called n) ,(+ extra (eval (nth n 1) here))) n)) m))
+  '(tune (- 2) ,@(fg-between line-of 0 2 1 (count line-of) 0)))
 (op ct-strewn (bar-of shifts k edges) here
   (if (< (count shifts) k) '(none)
     '(all ,@(if (= (mod k 2) 0) '(tune (- 4)) (ct-laid bar-of (eval (nth shifts k) here) 'nothing edges))
@@ -387,25 +372,19 @@
         '(then ,round-by-two ,head-by-three ,leaning ,round-off-beat ,round-by-four ,head-breathes)
         '(then ,head-breathes ,round-off-beat ,turned-by-four ,round-by-three ,leaning ,head-off-beat)))
 ; Up to where the band comes in: sixteen by step, or the same upside down.
-; (Known, and left so: in three the bar is made to fit without its last note, and
-; the run ends a step early; where it lands is reckoned from there.)
-(op ct-run (four falls) here
+(op ct-run () here
   (let degrees (pick '(d 1 2 3 2 3 4 3 4 5 4 5 6 5 6 7 8) '(d 1 2 3 4 5 4 3 4 5 6 7 6 5 6 7 8) '(d 3 2 1 2 3 4 5 4 3 4 5 6 5 6 7 8)))
-  (let rising '(tune ,@(if four (each k 16 '(,(nth degrees k) 1/4))
-    (each k 12 '(,(nth degrees (+ k 4)) ,(if (= k 12) 5/4 1/4))))))
-  (if falls (in-mirror rising) rising))
-; (In three the last note is half a beat long at least: a shorter one would be
-; lost where the bar is made to fit.)
+  '(tune ,@(each k 16 '(,(nth degrees k) 1/4))))
+; (Its long note is two beats at least, in three as well.)
 ; The last bars of `many` solos, each of another kind: a run down; a trill on the
 ; fifth of the chord, over a turn; the chord broken, by threes; or half a run and
 ; a long note. The last solo runs up.
 (op ct-run-ups (four many) here
-  (let rising (ct-run four 0))
+  (let rising (ct-run))
   (let kinds '(kinds ,(in-mirror rising)
-    (tune ,@(if four '(t (1 1/4) (2 1/4) (3 1/4) (4 1/4) (5 1/4) (4 1/4) (3 1/4) (4 1/4)) '(t (5 1/4) (4 1/4) (3 1/4) (4 1/4)))
-      ,@(if four '(t ,@(each k 10 '(,(if (= (mod k 2) 1) 6 5) 1/6)) (4 1/6) (5 1/6)) '(t ,@(each k 8 '(,(if (= (mod k 2) 1) 6 5) 1/6)) (4 1/6) (5 3/2))))
-    (tune ,@(if four '(t (1 1/3) (3 1/3) (5 1/3)) '(t)) (3 1/3) (5 1/3) (8 1/3) (7 1/3) (5 1/3) (3 1/3) ,@(if four '(t (1 1/3) (2 1/3) (3 1/3)) '(t (1 1/2) (3 3/2))))
-    (tune ,@(if four '(t (8 1/4) (7 1/4) (6 1/4) (7 1/4) (6 1/4) (5 1/4) (4 1/4) (3 1/4) (5 2)) '(t (3 1/4) (4 1/4) (5 1/4) (4 1/4) (5 3))))))
+    (tune (1 1/4) (2 1/4) (3 1/4) (4 1/4) (5 1/4) (4 1/4) (3 1/4) (4 1/4) ,@(each k 10 '(,(if (= (mod k 2) 1) 6 5) 1/6)) (4 1/6) (5 1/6))
+    (tune ,@(if four '(t (8 1/4) (7 1/4) (6 1/4) (7 1/4) (6 1/4) (5 1/4) (4 1/4) (3 1/4) (5 2)) '(t (3 1/4) (4 1/4) (5 1/4) (4 1/4) (5 3))))
+    (tune ,@(each k 12 '(,(nth '(d 1 3 5 3 5 8 7 5 3 1 2 3) k) 1/3)))))
   (let order (pick '(o 2 4 3) '(o 4 3 1) '(o 3 2 4) '(o 1 4 2) '(o 4 2 1) '(o 2 1 3) '(o 3 4 2) '(o 1 3 4)))
   '(then ,@(each k (- many 1) (nth kinds (eval (nth order k) here))) ,rising))
 ; The steps of solo `k`, and what becomes of the ritornello for tutti `k`.
