@@ -60,14 +60,12 @@
 //! A stop that is in has no wind on its pipes: they cost nothing, and speak
 //! when it is drawn. What a player sets for the whole organ is its [`Loft`].
 //!
-//! Shared with the woodwinds, as code: [`crate::tube`] (the speed of
-//! sound, the walls' losses, the one-pole helpers) and [`crate::delay`]
-//! (the line a wave travels along). As a method, written again here
-//! for a pipe: the jet (its push summed, its crossing, its edge), the
-//! reed's flow solved against the tube, the cone as two tubes, the
-//! ear. Not shared: a pipe has no holes, no vent, no fingering and no
-//! player's breath; a reed pipe's tongue has its own note, where a
-//! woodwind's reed follows the tube.
+//! A pipe is the tube a woodwind is ([`crate::tube`]): the jet, the reed,
+//! the walls and the ends are the same, and so is the ear. What differs is
+//! set: a pipe has no holes, no vent and no fingering, its jet is broader at
+//! the edge and takes some periods to settle, and a reed pipe's tongue has
+//! its own note, where a woodwind's reed follows the tube. A pipe has no
+//! player's breath, but the organ's wind.
 //!
 //! Not in the model: each rank's place in the case and the room (the
 //! room is the mixer's), couplers, a pipe's mouth and top heard apart
@@ -76,16 +74,13 @@
 //! regulation is a formula: how loud each pipe is heard is worked out
 //! from what its mouth lets out and made even over the rank.
 
-use crate::filter::Biquad;
+use crate::blown::Ear;
 use crate::held;
 use crate::noise::White;
 use crate::osc::sin_turns;
-use crate::part::Part as _;
 use crate::rest::{fallen, kept};
-use crate::ring::Ring;
-use crate::shape::soft;
-use crate::tube::{self, C, lag, pole};
-use std::f32::consts::{PI, TAU};
+use crate::tube::{self, C, Cut, Jet, Mouth, Reed, Tube, pole};
+use std::f32::consts::TAU;
 
 /// The pitch of the lowest pipe of an 8' rank (C2), in Hz: what a
 /// rank's width is said at.
@@ -403,40 +398,18 @@ pub enum Press {
 }
 
 /// A pipe, as it is voiced for the note it has been given.
-#[derive(Clone, Copy, Debug, Default)]
+#[derive(Clone, Copy, Debug)]
 struct Voiced {
-    stopped: bool,
+    cut: Cut,
     hz: f32,
-    /// Samples a wave takes down the pipe and back.
-    round: f32,
-    /// The walls: a low-pass and a share, a round trip.
-    walls: f32,
-    kept: f32,
-    /// The open top's low-pass, and the mouth's.
-    top: f32,
-    lips: f32,
-    /// The jet: its push's summing, its crossing, how near the lip it
-    /// is and where it is aimed.
-    sums: f32,
-    cross: f32,
-    near: f32,
-    aimed: f32,
-    /// The share of the jet that goes into the pipe with nothing
-    /// pushing it.
-    rests: f32,
+    /// A reed's: how wide its tongue stands open; and the share of the wind
+    /// that is on a pipe's mouth (a reed's: of what holds it shut).
+    reed: Option<f32>,
+    press: f32,
     noise: f32,
-    cut: f32,
-    /// How fast its wind arrives, how fast the jet's steady flow
-    /// settles and how fast the jet forms, a sample.
+    /// How fast its wind arrives and how fast the jet forms, a sample.
     speaks: f32,
-    settles: f32,
     forms: f32,
-    /// A reed's: samples down its stub and back, and its tongue's own
-    /// frequency (radians a sample) and how fast its swing dies.
-    reed: bool,
-    stub: usize,
-    tongue: f32,
-    dies: f32,
     /// How much of the wind it takes, sounding.
     draws: f32,
     level: f32,
@@ -448,29 +421,13 @@ crate::restored! {
     /// One pipe of the pool.
     #[derive(Clone, Debug)]
     struct Pipe {
-        tube: Ring<f32>,
-        jet: Ring<f32>,
+        tube: Tube,
         voiced: Voiced,
-        /// The filters' states.
-        wall: f32,
-        far: f32,
-        lip: f32,
-        swing: f32,
-        swung: f32,
-        steady: f32,
-        edge: f32,
-        /// A reed's tongue: how far off the shallot (1 at rest) and how
-        /// fast it moves; and how far the ear has tuned it.
-        off: f32,
-        moves: f32,
+        /// The voicer's ear, how far it has tuned a reed's tongue, and the
+        /// periods it still listens: a flue pipe is in tune well within them,
+        /// and stays as it is.
+        ear: Ear,
         wire: f32,
-        /// The ear.
-        ear: Biquad,
-        lean: f32,
-        last: f32,
-        since: f32,
-        /// The periods the ear still listens: a pipe is in tune well
-        /// within them, and stays as it is.
         tunes: u32,
         /// Its wind: how far its valve is open, and the samples its key is
         /// still down; how far its jet still is from formed (1 as its wind
@@ -500,26 +457,12 @@ crate::restored! {
 }
 
 impl Pipe {
-    fn new(rate: f32, lowest: f32) -> Pipe {
-        let len = ((1.2 * rate / lowest.max(8.0)) as usize + 16).next_power_of_two();
+    fn new(rate: f32, lowest: f32, voiced: Voiced) -> Pipe {
         Pipe {
-            tube: Ring::new(len),
-            jet: Ring::new(len),
-            voiced: Voiced::default(),
-            wall: 0.0,
-            far: 0.0,
-            lip: 0.0,
-            swing: 0.0,
-            swung: 0.0,
-            steady: 0.0,
-            edge: 0.0,
-            off: 1.0,
-            moves: 0.0,
+            tube: Tube::new((1.2 * rate / lowest.max(8.0)) as usize),
+            voiced,
+            ear: Ear::new(rate),
             wire: 0.0,
-            ear: Biquad::bandpass(rate, 440.0, 4.0),
-            lean: 0.0,
-            last: 0.0,
-            since: 0.0,
             tunes: 0,
             valve: 0.0,
             forming: 0.0,
@@ -540,172 +483,61 @@ impl Pipe {
         }
     }
 
-    /// One sample of a reed pipe, on a wind of `wind`, its pitch bent by
-    /// `push` (a ratio: a shorter cone, a quicker tongue, its wire tuned to
-    /// the bent note): what its cone's open end lets out.
-    fn sing(&mut self, rate: f32, wind: f32, push: f32, air: f32) -> f32 {
-        let v = self.voiced;
-        self.key_down();
-        // (The wind, as a share of what holds the tongue shut.)
-        let breath = wind * self.valve * v.aimed;
-        // The cone, to its reed: a long tube and a short one side by
-        // side. The wave back from the open end, less what got out of
-        // it and what the walls took; and the stub's.
-        let reach = (v.round - self.lean * v.round) / push;
-        let came = self.tube.read(reach - 1.0);
-        self.far = kept(self.far + v.top * (came - self.far));
-        self.wall = kept(self.wall + v.walls * (-self.far - self.wall));
-        let back = v.kept * self.wall;
-        let stub = -0.985 * self.jet.back(v.stub.max(1) - 1);
-        let still = back + stub;
-        // The air through the reed: its opening times the speed the
-        // pressure across it gives the air, solved against the cone.
-        let hiss = 1.0 + air * v.noise * self.noise.sample();
-        let a = 0.5 * v.near * self.off.max(0.0) * hiss;
-        let across = breath - still;
-        let y = 0.5 * ((a * a + 4.0 * across.abs()).sqrt() - a);
-        let p = breath - across.signum() * y * y;
-        // The tongue: a mass on a spring that the pressure across it
-        // pushes at the shallot; it stops dead there.
-        let w = v.tongue * push * (1.0 + self.wire);
-        let pushed = 1.0 - self.off - (breath - p);
-        self.moves = kept(self.moves + (w * w * pushed - v.dies * w * self.moves));
-        self.off += self.moves;
-        if self.off < 0.0 {
-            (self.off, self.moves) = (0.0, 0.0);
-        }
-        if !(self.off.is_finite()
-            && self.moves.is_finite()
-            && self.wall.is_finite()
-            && self.far.is_finite())
-        {
-            (self.off, self.moves, self.wall, self.far) = (1.0, 0.0, 0.0, 0.0);
-        }
-        let (down, short) = (p - back, p - stub);
-        self.tube
-            .push(if down.is_finite() { kept(down) } else { 0.0 });
-        self.jet
-            .push(if short.is_finite() { kept(short) } else { 0.0 });
-        // The ear moves the tuning wire: the tongue's own note.
-        self.follow = p.abs().max(fallen(self.follow, 0.9995));
-        let heard = v.level * (came - self.far);
-        // (A reed's ear goes on listening: its tongue and its cone are
-        // tuned against each other, which takes longer.)
-        let now = self.ear.run(p);
-        self.since += 1.0;
-        if self.last <= 0.0 && now > 0.0 {
-            let part = now / (now - self.last).max(1e-9);
-            let period = self.since - part;
-            self.since = part;
-            let off = (period * v.hz * push / rate).ln();
-            if self.hold > 0 && off.abs() < 0.08 && self.follow > 0.02 {
-                self.wire = (self.wire + 0.1 * off).clamp(-0.3, 0.3);
-                self.lean = (self.lean + 0.15 * off).clamp(-LEAN, LEAN);
-            }
-        }
-        self.last = now;
-        if heard.is_finite() { heard } else { 0.0 }
-    }
-
-    /// One sample, on a wind of `wind` (and a chest `flat` short of
-    /// the wind the pipe is tuned on, as a share of its pitch): what its
-    /// mouth lets out.
+    /// One sample, on a wind of `wind` (and a chest `flat` short of the wind
+    /// the pipe is tuned on, as a share of its pitch), its pitch bent by `push`
+    /// (a ratio: a shorter tube, a quicker tongue): what a flue pipe's mouth
+    /// lets out, or the open end of a reed's cone.
     fn run(&mut self, rate: f32, wind: f32, flat: f32, push: f32, (chiff, air): (f32, f32)) -> f32 {
         let v = self.voiced;
-        if v.reed {
-            return self.sing(rate, wind, push, air);
-        }
         let open = self.key_down();
-        let breath = wind * self.valve;
-        // The wave coming back down to the mouth: turned at the top
-        // (upside down at an open one, less what gets out of it; the
-        // same way up at a stopped one), less what the walls took. (On
-        // less wind the pipe is as if a little longer.)
-        let reach = v.round * (1.0 - self.lean + flat) / push;
-        let came = self.tube.read(reach - 1.0);
-        let turned = if v.stopped {
-            came
-        } else {
-            self.far = kept(self.far + v.top * (came - self.far));
-            -self.far
-        };
-        self.wall = kept(self.wall + v.walls * (turned - self.wall));
-        let back = v.kept * self.wall;
-        // The mouth is an open end: long waves turn back upside down,
-        // the rest goes out.
-        self.lip = kept(self.lip + v.lips * (back - self.lip));
-        // The jet: pushed by how far the air has swung, the push riding
-        // it to the lip, where it goes into the pipe or past it.
-        self.swing = kept(self.swing + v.sums * (back - self.swing));
-        self.swung = kept(self.swung + v.sums * (self.swing - self.swung));
-        // (Written before it is read: what crossed `whole` samples ago is
-        // `whole` back from this one.)
-        self.jet.push(self.swung);
-        let cross = v.cross.clamp(1.0, self.jet.len() as f32 - 3.0);
-        let whole = cross as usize;
-        let part = cross - whole as f32;
-        let (near, next) = (self.jet.back(whole), self.jet.back(whole + 1));
-        // (As the wind arrives the jet is still forming, and rough: for
-        // that moment it is many times as noisy. That is the first push
-        // the tube gets: the pipe's chiff.)
+        let breath = wind * self.valve * v.press;
         self.forming = fallen(self.forming, v.forms);
-        let rough = v.noise * (air + chiff * FORMS * self.forming.max(1.0 - self.valve) * open);
-        let aside = near + (next - near) * part + rough * breath * self.noise.sample();
-        // (The share of the jet that goes into the pipe with nothing
-        // pushing it is a steady flow, which drifts out of the pipe and
-        // moves nothing: but it takes some periods to be steady. Until
-        // then the wind's arrival is a step of air into the pipe, which
-        // is what a pipe first speaks from.)
-        self.steady = kept(self.steady + v.settles * (breath * v.rests - self.steady));
-        let drive = breath * soft(v.near * aside + v.aimed) - self.steady;
-        // (A jet broad at the lip goes over it smoothly.)
-        self.edge = kept(self.edge + v.cut * (drive - self.edge));
-        let drive = self.edge;
-        let sent = drive - self.lip;
-        let sound = [
-            self.wall,
-            self.far,
-            self.lip,
-            self.swing,
-            self.swung,
-            self.steady,
-            self.edge,
-        ];
-        if !sound.iter().all(|x| x.is_finite()) {
-            (self.wall, self.far, self.lip) = (0.0, 0.0, 0.0);
-            (self.swing, self.swung, self.steady, self.edge) = (0.0, 0.0, 0.0, 0.0);
+        let noise = v.noise * self.noise.sample();
+        let (blown, flat, window) = match v.reed {
+            Some(wide) => (wide * (1.0 + air * noise), 0.0, 0.08),
+            // (As the wind arrives the jet is still forming, and rough: for
+            // that moment it is many times as noisy. That is the first push
+            // the tube gets: the pipe's chiff.)
+            None => {
+                let rough = air + chiff * FORMS * self.forming.max(1.0 - self.valve) * open;
+                (rough * breath * noise, flat, 0.05)
+            }
+        };
+        // (On less wind a flue pipe is as if a little longer.)
+        let reach = v.cut.round * (1.0 - self.ear.lean + flat) / push;
+        let quick = push * (1.0 + self.wire);
+        self.tube.run(&v.cut, breath, reach, blown, quick);
+        let p = self.tube.p;
+        self.follow = p.abs().max(fallen(self.follow, 0.9995));
+        let reed = v.reed.is_some();
+        let heard = v.level
+            * if reed {
+                self.tube.end_lets()
+            } else {
+                self.tube.mouth_lets()
+            };
+        // (A reed's ear goes on listening: its tongue and its cone are tuned
+        // against each other, which takes longer.)
+        if self.tunes == 0 && !reed {
+            return heard;
         }
-        self.tube
-            .push(if sent.is_finite() { kept(sent) } else { 0.0 });
-        // The ear: a period each time what it hears rises through
-        // nothing; the pipe is trimmed by a share of how far that is
-        // from the note's.
-        self.follow = back.abs().max(fallen(self.follow, 0.9995));
-        let heard = v.level * (back - self.lip);
-        if self.tunes == 0 {
-            return if heard.is_finite() { heard } else { 0.0 };
-        }
-        let now = self.ear.run(back);
-        self.since += 1.0;
-        if self.last <= 0.0 && now > 0.0 {
-            // (Not while the jet is still forming, whose roughness is no
-            // period of the note: the ear's periods are counted from
-            // when it has formed.)
-            let formed = self.forming < 0.05;
+        if let Some(off) = self.ear.hears(p, v.hz * push / rate) {
+            // (Not while a jet is still forming, whose roughness is no period
+            // of the note.)
+            let formed = reed || self.forming < 0.05;
             if formed {
-                self.tunes -= 1;
+                self.tunes = self.tunes.saturating_sub(1);
             }
-            let part = now / (now - self.last).max(1e-9);
-            let period = self.since - part;
-            self.since = part;
             // (Against the note as the chest's wind has it now.)
-            let off = (period * v.hz / rate).ln() - flat * v.round * v.hz / rate;
-            if self.hold > 0 && formed && off.abs() < 0.05 && self.follow > 0.02 {
-                self.lean = (self.lean + 0.15 * off).clamp(-LEAN, LEAN);
+            let off = off - flat * v.cut.round * v.hz / rate;
+            if self.hold > 0 && formed && off.abs() < window && self.follow > 0.02 {
+                self.ear.trims(off, LEAN);
+                if reed {
+                    self.wire = (self.wire + 0.1 * off).clamp(-0.3, 0.3);
+                }
             }
         }
-        self.last = now;
-        if heard.is_finite() { heard } else { 0.0 }
+        heard
     }
 
     /// One sample of its key: 1 while it is down and the wind is on the
@@ -723,14 +555,10 @@ impl Pipe {
         self.hold > 0 || self.follow > 1e-4 || self.valve > 1e-3
     }
 
-    /// Nothing moves in it, and its ear has heard nothing.
+    /// Nothing moves in it.
     fn still(&mut self) {
-        self.tube.clear();
-        self.jet.clear();
-        (self.wall, self.far, self.lip, self.lean, self.follow) = (0.0, 0.0, 0.0, 0.0, 0.0);
-        (self.swing, self.swung, self.steady, self.edge) = (0.0, 0.0, 0.0, 0.0);
-        (self.off, self.moves, self.wire, self.valve) = (1.0, 0.0, 0.0, 0.0);
-        (self.last, self.since) = (0.0, 0.0);
+        self.tube.still();
+        (self.follow, self.valve) = (0.0, 0.0);
         (self.tilt_lp, self.heard) = (0.0, 0.0);
     }
 
@@ -933,10 +761,10 @@ impl Organ {
             *d = stop.drawn;
         }
         let slow = pole(rate, GUSTS.1);
-        Organ {
+        let mut organ = Organ {
             registration,
             rate,
-            pipes: (0..count).map(|_| Pipe::new(rate, lowest)).collect(),
+            pipes: Vec::with_capacity(count),
             live: Vec::with_capacity(count),
             stirred: false,
             looked: 0,
@@ -967,7 +795,11 @@ impl Organ {
             acts: (-1.0 / (ACTION.1 * rate)).exp(),
             acted: (0.0, 0.0),
             tilt_a: pole(rate, 1_500.0),
-        }
+        };
+        let voiced = organ.voiced(&Rank::PRINCIPAL, 440.0, 0, 69.0);
+        let pipes = (0..count).map(|_| Pipe::new(rate, lowest, voiced));
+        organ.pipes.extend(pipes);
+        organ
     }
 
     /// Sets the whole organ, sounding or not.
@@ -1108,127 +940,71 @@ impl Organ {
     /// for key `note`.
     fn voiced(&self, rank: &Rank, hz: f32, stop: usize, note: f32) -> Voiced {
         let rate = self.rate;
-        if rank.kind == Kind::Reed {
-            return self.reed(rank, hz, stop, note);
-        }
-        // (No two pipes alike: a few cents, a little in the voicing and
-        // in how fast the wind arrives.)
-        // (Pipes that sound one pitch are tuned to each other, whatever
-        // stops they are of: a cent either way is between pitches.)
+        // (No two pipes alike: a few cents, a little in the voicing and in how
+        // fast the wind arrives. Pipes that sound one pitch are tuned to each
+        // other, whatever stops they are of: a cent either way is between
+        // pitches.)
         let hz = self.off(hz, stop, note);
-        let w = TAU * hz / rate;
-        let stopped = rank.kind == Kind::Stopped;
         let radius = 0.5 * rank.wide * (EIGHT / hz).powf(0.75);
-        // (A stopped pipe is half as long for its note.)
-        let long = if stopped { 0.5 * C / hz } else { C / hz };
-        let lost = tube::walls(hz, radius, long).clamp(0.5, 0.999);
-        let walls = pole(rate, 16.0 * hz);
-        let (late, left) = lag(walls, w);
         // The ends: what a wave of the size of the pipe's width and over
         // gets out of.
         let corner = 0.6 * C / (TAU * radius);
-        let (top, lips) = (pole(rate, corner), pole(rate, 1.5 * corner));
-        let (held, turned) = if stopped { (0.0, 1.0) } else { lag(top, w) };
-        let (at_lip, at_lips) = lag(lips, w);
-        // (What a pipe gives the air of a wave, a round trip: a stopped
-        // pipe as much from its one mouth as an open one from its mouth
-        // and its top. It is what makes a pipe speak in ten periods and
-        // not in fifty.)
-        let ends = 0.92;
-        let kept = (ends * lost / left.max(1e-3)).min(0.999);
-        let comes_back = (lost * ends * turned).clamp(0.05, 0.999);
-        let turns = if stopped { PI } else { TAU };
-        let round = ((turns - late - held - at_lip) / w).max(4.0);
-        // (The jet's push is the air's swing summed, twice over: a
-        // quarter of a period behind it, and little of what is higher.)
-        let sums = pole(rate, hz);
-        let (behind, summed) = lag(sums, w);
-        let cut = pole(rate, rank.cut.max(0.5) * hz);
-        let (smooth, smoothed) = lag(cut, w);
-        let (behind, summed) = (2.0 * behind + smooth, summed * summed * smoothed);
-        let least = (1.0 / comes_back - at_lips) / summed.max(1e-3);
+        let reed = rank.kind == Kind::Reed;
+        // (A stopped pipe is half as long for its note.)
+        let (turns, end) = match rank.kind {
+            Kind::Stopped => (0.5, None),
+            Kind::Open | Kind::Reed => (1.0, Some(pole(rate, corner))),
+        };
+        // (What a pipe gives the air of a wave, a round trip: a stopped pipe
+        // as much from its one mouth as an open one from its mouth and its
+        // top. It is what makes a pipe speak in ten periods and not in fifty.)
+        let ends = if reed { 0.95 } else { 0.92 };
+        let cut = rank.cut.max(0.5);
+        let mouth = if reed {
+            Mouth::Reed(Reed {
+                own: TAU * hz / rate,
+                dies: 1.0 / cut,
+                beats: true,
+                stub: 0,
+                ends: 0.985,
+            })
+        } else {
+            let settles = 1.0 - (-hz / (3.0 * rate)).exp();
+            let (lips, sums) = (pole(rate, 1.5 * corner), [pole(rate, hz); 2]);
+            Mouth::Jet(Jet::new(lips, sums, settles, pole(rate, cut * hz)))
+        };
+        let bore = (radius, turns * C / hz, 16.0);
+        let mut cut = Cut::new((rate, hz), turns, bore, (ends, end), mouth);
         let thrown = rank.thrown * (1.0 + 0.08 * (2.0 * own(stop, note, 2) - 1.0));
+        cut.aim(rank.aimed, thrown);
+        // (What a listener gets: every pipe as near as lets as much of it out
+        // as of any other: an end lets out what is over its corner, and there
+        // is less in a pipe the more it loses. A voicer then makes the rank
+        // even by ear, a little louder over middle C: found by measuring its
+        // notes.)
+        let lets = match &mut cut.mouth {
+            Mouth::Jet(jet) => thrown * jet.least * (1.5 * corner).hypot(hz) / hz,
+            Mouth::Reed(reed) => {
+                // (The cone lacks a tenth of itself at its tip: the stub.)
+                reed.stub = ((0.1 * cut.round).round() as usize).max(1);
+                corner.hypot(hz) / hz
+            }
+        };
+        if let Mouth::Reed(reed) = cut.mouth {
+            cut.long(cut.round - reed.stub as f32);
+        }
         let speaks = 0.004 * (EIGHT * 4.0 / hz).sqrt() * (1.0 + 0.5 * own(stop, note, 3));
         Voiced {
-            stopped,
-            hz,
-            round,
-            walls,
-            kept,
-            top,
-            lips,
-            sums,
-            cross: ((PI - behind) / w - 1.0).max(1.0),
-            // (How fast the share of the jet that goes in changes with
-            // a push, where it is aimed: the push that is the least a
-            // pipe speaks from is said against that.)
-            near: thrown * least / ((soft(rank.aimed + 0.01) - soft(rank.aimed - 0.01)) / 0.02),
-            rests: soft(rank.aimed),
-            aimed: rank.aimed,
-            noise: rank.noise,
             cut,
+            hz,
+            reed: reed.then_some(thrown),
+            press: if reed { rank.aimed } else { 1.0 },
+            noise: rank.noise,
             speaks: crate::coef(rate, speaks * self.slow()),
-            settles: 1.0 - (-hz / (3.0 * rate)).exp(),
             forms: (-1.0 / (forming(hz) * self.slow() * rate)).exp(),
-            reed: false,
-            stub: 1,
-            tongue: 0.1,
-            dies: 0.1,
             // (A large pipe takes more wind than a small one.)
             draws: 0.1 * (2.0 * EIGHT / hz).sqrt(),
-            // (What a listener gets: every pipe as near as lets as much
-            // of it out of its mouth as of any other: a mouth lets out
-            // what is over its corner, and there is less in a pipe the
-            // more it loses.)
-            // A voicer then makes the rank even by ear, a little louder
-            // over middle C: found by measuring its notes.
-            level: rank.gain * thrown * least * (1.5 * corner).hypot(hz) / hz
-                * (hz / 262.0).max(1.0).powf(0.35),
-            far: pole(rate, rank.far * hz),
-        }
-    }
-
-    /// A reed pipe of `rank` that sounds `hz`, voiced.
-    fn reed(&self, rank: &Rank, hz: f32, stop: usize, note: f32) -> Voiced {
-        let rate = self.rate;
-        let hz = self.off(hz, stop, note);
-        let w = TAU * hz / rate;
-        let radius = 0.5 * rank.wide * (EIGHT / hz).powf(0.75);
-        let long = C / hz;
-        let lost = tube::walls(hz, radius, long).clamp(0.5, 0.999);
-        let walls = pole(rate, 16.0 * hz);
-        let (late, left) = lag(walls, w);
-        let corner = 0.6 * C / (TAU * radius);
-        let top = pole(rate, corner);
-        let (held, _) = lag(top, w);
-        // (The cone lacks a tenth of itself at its tip: the stub.)
-        let whole = (TAU - late - held) / w;
-        let stub = ((0.1 * whole).round() as usize).max(1);
-        let speaks = 0.004 * (EIGHT * 4.0 / hz).sqrt() * (1.0 + 0.5 * own(stop, note, 3));
-        Voiced {
-            stopped: false,
-            hz,
-            round: (whole - stub as f32).max(4.0),
-            walls,
-            kept: (0.95 * lost / left.max(1e-3)).min(0.999),
-            top,
-            lips: 1.0,
-            sums: 1.0,
-            cross: 1.0,
-            near: rank.thrown * (1.0 + 0.08 * (2.0 * own(stop, note, 2) - 1.0)),
-            aimed: rank.aimed,
-            rests: 0.0,
-            noise: rank.noise,
-            cut: 1.0,
-            speaks: crate::coef(rate, speaks * self.slow()),
-            settles: 1.0,
-            forms: (-1.0 / (forming(hz) * self.slow() * rate)).exp(),
-            reed: true,
-            stub,
-            tongue: w,
-            dies: 1.0 / rank.cut.max(0.5),
-            draws: 0.1 * (2.0 * EIGHT / hz).sqrt(),
-            level: rank.gain * (corner.hypot(hz) / hz) * (hz / 262.0).max(1.0).powf(0.35),
+            level: rank.gain * lets * (hz / 262.0).max(1.0).powf(0.35),
             far: pole(rate, rank.far * hz),
         }
     }
@@ -1346,7 +1122,9 @@ impl Organ {
             p.still();
             (p.tunes, p.forming, p.asleep) = (TUNES, 1.0, false);
             p.noise = White::new(seed);
-            p.ear = Biquad::bandpass(rate, voiced.hz, 4.0);
+            p.ear = Ear::new(rate);
+            p.ear.tuned(voiced.hz);
+            p.wire = 0.0;
             p.voiced = voiced;
             (p.key, p.stop) = (key, k);
             if age > 0 {
@@ -1368,7 +1146,7 @@ impl Organ {
             drawn.rank.kind,
             self.rate,
         );
-        self.voiced(&drawn.rank, hz, stop, note).round
+        self.voiced(&drawn.rank, hz, stop, note).cut.round
     }
 
     /// The wind in the chest, as a share of the bellows'.
