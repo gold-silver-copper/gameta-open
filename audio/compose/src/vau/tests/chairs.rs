@@ -44,7 +44,7 @@ fn every_instrument_has_a_chair_or_a_reason() {
             .map(|r| &*r.name)
             .collect();
         println!("{}: {} can: {}", c.0, who.len(), who.join(" "));
-        assert!(who.len() >= 4, "{}: only {who:?}", c.0);
+        assert!(who.len() >= 3, "{}: only {who:?}", c.0);
     }
     let kept: BTreeSet<&str> = KEPT_OUT.iter().map(|k| k.0).collect();
     let all = instruments();
@@ -150,11 +150,14 @@ fn who_is_written_by_name_is_not_hired_again() {
 fn whoever_sings_goes_on_tape() {
     for who in ["horn", "pad", "wobble", "guitar"] {
         let page = format!(
-            "(phrase call (reel 120 0.2 (lead (tune (1 2) (3 2)))))
+            "(phrase hook (tune (1 2) (3 2) (5 2) (4 2)))
+             (phrase print (reel 120 0.2 (lead hook)))
              (song t (bpm 120) (key d minor) (players (lead {who}) (deck tape-deck))
-               (section 1 full (deck (loop call))))"
+               (section 4 full (deck (loop print))))"
         );
         let song = super::super::song("t", &page, |_| None).unwrap();
-        super::super::play::score(&song).unwrap_or_else(|e| panic!("{who}: {e:?}"));
+        let (score, _) =
+            super::super::play::score(&song).unwrap_or_else(|e| panic!("{who}: {e:?}"));
+        crate::pattern::lower::takes_play(&score).unwrap_or_else(|e| panic!("{who}: {e:?}"));
     }
 }

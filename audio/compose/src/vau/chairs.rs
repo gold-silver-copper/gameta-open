@@ -116,25 +116,25 @@ pub(super) const CHAIRS: &[Chair] = &[
     ("bass", Some((36.0, 48.0)), |r| {
         r.quick && !r.is(&["gongs", "wobbles", "amps", "singers"])
     }),
-    // Under the bass: a low note that stands.
+    // Under the bass: a low note that stands, or an 808's long fall.
     ("sub", Some((30.0, 45.0)), |r| {
-        let low = r.role == Kind::Bass && r.lasts && r.is(&["808s", "synths"]);
-        low || r.name == "deep-bass"
+        let held = r.role == Kind::Bass && r.lasts && r.is(&["synths"]);
+        held || r.is(&["808s"]) || r.name == "deep-bass"
     }),
     // A mouth that opens and shuts.
     ("growl", None, |r| r.is(&["wobbles"])),
     // A riff through an amp.
     ("riff", None, |r| r.is(&["amps"])),
-    // A tune: at once, and an octave and a half around the middle.
-    ("lead", Some((60.0, 77.0)), |r| {
+    // A tune: at once, and an octave and more over the middle.
+    ("lead", Some((62.0, 76.0)), |r| {
         r.quick && r.role != Kind::Bass && !r.is(&["amps", "wobbles"])
     }),
     // A tune of long notes: they last, and may swell.
-    ("singer", Some((60.0, 74.0)), |r| {
+    ("singer", Some((62.0, 74.0)), |r| {
         r.lasts && r.role != Kind::Bass && !r.is(&["amps", "wobbles"])
     }),
     // Chords that stand.
-    ("pad", Some((48.0, 69.0)), |r| {
+    ("pad", Some((48.0, 64.0)), |r| {
         r.lasts && r.many && !r.is(&["amps", "guitars", "woods"])
     }),
     // Chords and figures that are struck.

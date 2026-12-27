@@ -25,7 +25,8 @@ impl Listed for Guitar {
     }
 
     fn lasts(&self) -> bool {
-        self.patch.voicing.is_some()
+        // (An amp turned up holds a string's note up as it fades.)
+        self.patch.voicing.is_some_and(|v| v.gain >= 0.3)
     }
     fn mono(&self) -> bool {
         self.strings == Some(1)

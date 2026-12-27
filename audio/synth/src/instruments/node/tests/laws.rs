@@ -744,7 +744,8 @@ fn rows_laws<F: Listed>(rows: impl IntoIterator<Item = (F, String)>) {
 }
 
 /// What a note of five seconds loses from its first second to its last (dB), and
-/// whether its row says it lasts: under 12 dB it does.
+/// whether its row says it lasts: under 4 dB it does. (What is held loses 2 at the
+/// most, what rings or is struck 6 at the least.)
 fn loses<F: Listed>(rows: impl IntoIterator<Item = (F, &'static str)>, wrong: &mut Vec<String>) {
     for (row, name) in rows {
         let (lo, hi) = row.range();
@@ -757,7 +758,7 @@ fn loses<F: Listed>(rows: impl IntoIterator<Item = (F, &'static str)>, wrong: &m
         let (first, last) = (side(&x, 0, SECOND), side(&x, 4 * SECOND, 5 * SECOND));
         let lost = 20.0 * (rms(&first).max(1e-9) / rms(&last).max(1e-9)).log10();
         println!("{name}: {lost:.1} dB, says {says}");
-        if (lost < 12.0) != says {
+        if (lost < 4.0) != says {
             wrong.push(format!(
                 "{name}: loses {lost:.1} dB, and says lasts: {says}"
             ));
