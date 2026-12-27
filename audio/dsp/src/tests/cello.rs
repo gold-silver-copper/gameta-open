@@ -984,6 +984,39 @@ fn a_slurred_bow_goes_on_to_any_note() {
     }
 }
 
+/// Strings grow old while they are played, from new to dead, and a box is half
+/// an octave smaller or larger: each is heard, darker the older and the larger,
+/// and the note keeps its pitch, on every size.
+#[test]
+fn old_strings_and_a_larger_box_are_darker_and_in_tune() {
+    for size in &Size::ALL {
+        let note = size.midi(2) + 5.0;
+        let hz = crate::hz(note);
+        let play = |turns: Turns| {
+            let asks = [Ask { string: Some(2), ..Ask::new(0.1, 3.0, note) }];
+            let mut player = Cellist::planned(size, R, 1, &asks, size.ear, &turns);
+            let (mut heard, mut pull) = (Vec::new(), Vec::new());
+            for _ in 0..(3.1 * R) as usize {
+                heard.push(player.run()[0]);
+                pull.push(player.cello().felt(2).2);
+            }
+            let span = |x: &[f32], from: f32| x[(from * R) as usize..((from + 0.7) * R) as usize].to_vec();
+            [0.5f32, 2.3].map(|from| {
+                let power = crate::measure::band_power(&span(&heard, from), R, 8192, 2048, &[(1500.0, 12_000.0), (40.0, 12_000.0)]);
+                (cents(pitch(&span(&pull, from), hz), hz), 10.0 * (power[0] / power[1]).log10())
+            })
+        };
+        let [plain, _] = play(Turns::default());
+        let [new, dead] = play(Turns { age: vec![(0.0, -1.0), (1.0, -1.0), (2.2, 1.0)], ..Turns::default() });
+        let [small, _] = play(Turns { larger: -0.5, ..Turns::default() });
+        let [large, _] = play(Turns { larger: 0.5, ..Turns::default() });
+        let said = format!("{}: plain {plain:.1?} new {new:.1?} dead {dead:.1?} small {small:.1?} large {large:.1?}", size.name);
+        println!("{said}");
+        assert!([new, dead, small, large].iter().all(|x| (x.0 - plain.0).abs() < 12.0), "{said}");
+        assert!(new.1 > dead.1 + 3.0 && small.1 > large.1 + 2.0, "{said}");
+    }
+}
+
 /// A finger slides into a note it is slurred to, late in the note before, and
 /// the string sings all the way: half way it is between the two (within a
 /// semitone and a half: it is on its way), no more than 9 dB under the note it

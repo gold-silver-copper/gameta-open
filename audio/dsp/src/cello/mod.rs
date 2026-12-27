@@ -176,6 +176,14 @@ impl Cello {
         (self.stop(string, hz) / open.max(1.0)).clamp(0.0, 1.0)
     }
 
+    /// The strings as old as `age` says: -1 new, 0 as they were made, 1 dead.
+    /// An old string loses its top sooner, and its pitch is kept.
+    pub fn age(&mut self, age: f32) {
+        for s in &mut self.strings {
+            s.age(age);
+        }
+    }
+
     /// A mute on the bridge ([`Body::mute`]): 0 none, 1 a heavy one.
     pub fn mute(&mut self, on: f32) {
         self.body.mute(on);

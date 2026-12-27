@@ -219,8 +219,12 @@ crate::restored! {
         gain: f32,
         a: f32,
         lp: f32,
-        /// Its top ([`Strung::top`]).
+        /// Its top ([`Strung::top`]), how old it is, and how much longer the wave
+        /// is held up there for that than on the string as made, one way
+        /// (samples of travel, taken off its length wherever it is stopped).
         top: Corner,
+        aged: f32,
+        late: f32,
         /// Its stiffness: the allpasses' coefficient now and their state, and
         /// the coefficient for each length that may be left sounding
         /// ([`Str::stiffness`]).
@@ -322,6 +326,8 @@ impl Str {
             a,
             lp: 0.0,
             top: Corner::new(made.top, rate),
+            aged: 0.0,
+            late: 0.0,
             ap: bends.last().copied().unwrap_or(0.0),
             bends,
             ap_a: 1.0 - (-1.0 / (0.003 * rate)).exp(),
@@ -369,6 +375,21 @@ impl Str {
         let near = self.bends.get(k).copied().unwrap_or(0.0);
         let next = self.bends.get(k + 1).copied().unwrap_or(near);
         near + (next - near) * (x - k as f32)
+    }
+
+    /// See [`super::Cello::age`].
+    pub fn age(&mut self, age: f32) {
+        let age = if age.is_finite() { age.clamp(-1.0, 1.0) } else { 0.0 };
+        if age == self.aged {
+            return;
+        }
+        let w = TAU * self.made.hz / self.rate;
+        let made = Corner::new(self.made.top, self.rate);
+        let top = Corner::new(self.made.top * 2f32.powf(-1.5 * age), self.rate);
+        let late = 0.5 * (top.delay(w) - made.delay(w));
+        self.nut += self.late - late;
+        (self.aged, self.late) = (age, late);
+        self.top = Corner { z: self.top.z, ..top };
     }
 
     /// How far from `k` times its note (`hz`) the string's own partial `k`
@@ -483,12 +504,13 @@ impl Str {
         for s in stops {
             if s.firm > 0.0 && s.at.is_finite() {
                 let firm = s.firm.min(1.0);
+                let at = s.at - self.late;
                 // (A finger pressing harder holds much more: its damping
                 // by the square.)
-                self.damp(s.at, FIRM * firm * firm);
-                self.damp(s.at + PAD, PAD_DAMP * firm);
+                self.damp(at, FIRM * firm * firm);
+                self.damp(at + PAD, PAD_DAMP * firm);
                 if firm > 0.5 {
-                    far = far.min(s.at);
+                    far = far.min(at);
                 }
             }
         }
