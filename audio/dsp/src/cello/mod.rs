@@ -199,7 +199,8 @@ impl Cello {
     pub fn as_loud_as(&mut self, other: &Cello, notes: &[(usize, f32, f64)]) {
         let [own, wanted] = [&*self, other].map(|c| c.body.loud(self.rate, &c.strings, notes));
         if own > 0.0 {
-            self.body.louder((wanted / own).sqrt());
+            let more = 10f64.powf(f64::from(self.size.own_box) / 20.0);
+            self.body.louder((wanted / own).sqrt() * more);
         }
     }
 
