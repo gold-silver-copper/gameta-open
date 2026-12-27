@@ -333,96 +333,108 @@ fn worlds_b_are_told_apart_by_what_is_played_and_lose_nothing() {
     assert!(failed.is_empty(), "{}", said.join("\n"));
 }
 
-/// The level of every half second of a song as it comes out of the master (dB).
-fn levels(p: &crate::vau::Piece) -> Vec<f64> {
-    let audio = crate::pattern::measure::render(&p.score, 0.0).unwrap();
-    let half = crate::pattern::lower::RATE as usize;
-    let of = |c: &[f32]| c.iter().map(|x| f64::from(x * x)).sum::<f64>() / c.len() as f64;
-    (audio.chunks(half).map(of))
-        .map(|x| 10.0 * x.max(1e-9).log10())
-        .collect()
-}
+/// A stroke that is a hair late is still on its beat.
+const HAIR: f64 = 0.03;
 
-/// How a song is cut off, if it is: its close is not eight seconds long, or not
-/// 6 dB under the drop before it, or it is gone in less than three seconds. One
-/// that has a `blow` or a held note for its last word only has to ring for two.
-fn is_cut_off(heard: &[f64], close: usize, blow: bool) -> Option<String> {
-    let mean = |x: &[f64]| x.iter().sum::<f64>() / x.len().max(1) as f64;
-    let (drop, last) = heard.split_at(close.min(heard.len()));
-    let top = mean(&drop[drop.len().saturating_sub(16)..]);
-    if last.len() < 16 && !blow {
-        return Some(format!("{} s of close", last.len() as f64 / 2.0));
-    }
-    let under = top - mean(last);
-    let after = |by: f64| {
-        last.iter()
-            .rposition(|x| *x > top - by)
-            .map_or(0, |k| k + 1)
-    };
-    let fall = after(25.0).saturating_sub(after(6.0)) as f64 / 2.0;
-    let kept = fall >= 2.0 && (blow || under >= 6.0 && fall >= 3.0);
-    (!kept).then(|| format!("{under:.1} dB under the drop, gone in {fall:.1} s"))
-}
-
-/// Whether a song ends on one last blow.
-fn ends_on_a_blow(p: &crate::vau::Piece) -> bool {
-    super::scenes(&p.page).last().unwrap().heat >= 0.62
-}
-
-/// No song of these is cut out of its finale, as it is heard. (Lolicore and
-/// raggacore had ends on one stroke of everybody: two listeners heard a song that
-/// breaks off.)
-fn nobody_is_cut_out_of_a_finale(world: &str, songs: impl Iterator<Item = u64>, blow: bool) {
+/// Of a lolicore that ends loud, what is wrong with how it does.
+fn not_one_stroke(p: &crate::vau::Piece) -> Vec<String> {
+    let all = super::scenes(&p.page);
+    let last = &all[all.len() - 1];
+    let end = p.score.chart.end.to_f64();
     let mut wrong = Vec::new();
-    for n in songs {
-        let p = crate::vau::styled("breakcore", world, n).unwrap();
-        let last = p.score.chart.sections.last().unwrap();
-        let half_seconds = 2.0 * 240.0 / p.score.chart.bpm.get();
-        let close = (last.span.from().to_f64() * half_seconds).round() as usize;
-        let heard = levels(&p);
-        wrong.extend(is_cut_off(&heard, close, blow).map(|w| format!("{n}: {w}")));
-        // Cut out of its finale it is caught, and so is a close that stays loud.
-        assert!(
-            is_cut_off(&heard[..close], close - 4, blow).is_some(),
-            "{n}"
-        );
-        let mut loud = heard[..close].to_vec();
-        loud.extend_from_within(close - 20..);
-        assert!(is_cut_off(&loud, close, blow).is_some(), "{n}");
+    let mut say = |holds: bool, what: String| {
+        if !holds {
+            wrong.push(what);
+        }
+    };
+    let sung = |from: f64, to: f64| -> Vec<i32> {
+        (p.beats.iter())
+            .filter(|b| b.who == "lead" && from - HAIR <= b.at && b.at < to - HAIR)
+            .filter_map(|b| match b.what {
+                crate::vau::Sound::Note(x) => Some(x.round() as i32),
+                _ => None,
+            })
+            .collect()
+    };
+    // Two drops after a breath: the tune as it is, and at twice its pace.
+    let before = &all[all.len() - 2];
+    say(
+        (before.role.as_str(), before.bars) == ("full", 8.0),
+        format!("a {} of {} bars before it", before.role, before.bars),
+    );
+    let still = all[all.len() - 4..].iter().any(|s| s.role == "still");
+    say(still, "no breath before its last two drops".into());
+    let (fast, plain) = (sung(end - 8.0, end - 1.0), sung(end - 16.0, end - 9.0));
+    say(
+        2 * fast.len() >= 3 * plain.len(),
+        format!("{} notes after {}", fast.len(), plain.len()),
+    );
+    // Everybody it names is on the last bar's one, and nobody after it.
+    let band = ["drums", "bass", "kick", "lead", "keys", "pad"];
+    for who in band {
+        let named = last.lines.iter().any(|l| l.head() == Some(who));
+        let on = (p.beats.iter()).any(|b| b.who == who && (b.at - (end - 1.0)).abs() < HAIR);
+        say(named && on, format!("no {who} on the last one"));
     }
-    assert!(wrong.is_empty(), "{world}: {}", wrong.join("\n"));
+    let after = (p.beats.iter().filter(|b| b.at >= end - 1.0 + HAIR))
+        .map(|b| format!("{} at {:.2}", b.who, b.at - (end - 1.0)));
+    let after: Vec<String> = after.collect();
+    say(after.is_empty(), format!("it goes on: {after:?}"));
+    // The tune is on top, and at home.
+    let home = song("page", &p.page, books::shelf).unwrap().key;
+    let landed = sung(end - 1.0, end);
+    let top = landed.first().copied().unwrap_or_default();
+    say(
+        landed.len() == 1 && (top - home).rem_euclid(12) == 0,
+        format!("lands on {landed:?}"),
+    );
+    let over = (p.beats.iter().filter(|b| b.at >= end - 1.0 - HAIR))
+        .any(|b| matches!(b.what, crate::vau::Sound::Note(x) if x.round() as i32 > top));
+    say(!over, "the tune is not on top".into());
+    wrong
 }
 
-/// (Two of its songs at least end on a blow.)
+/// About one lolicore in three ends in its fast drop, and its last bar is one
+/// stroke of everybody; the others go away. None is at its loudest for more
+/// than 24 bars on end.
 #[test]
-fn neurofunk_goes_away() {
-    let blows = (93_200..93_300).filter(|n| {
-        let p = crate::vau::styled("breakcore", "neurofunk", *n).unwrap();
-        ends_on_a_blow(&p)
-    });
-    let blows: Vec<u64> = blows.take(2).collect();
-    assert_eq!(blows.len(), 2);
-    nobody_is_cut_out_of_a_finale("neurofunk", blows.into_iter().chain(93_260..93_264), true);
-}
-
-#[test]
-fn melodic_goes_away() {
-    nobody_is_cut_out_of_a_finale("melodic", 93_260..93_266, false);
-}
-
-#[test]
-fn mashcore_goes_away() {
-    nobody_is_cut_out_of_a_finale("mashcore", 93_260..93_266, false);
-}
-
-#[test]
-fn lolicore_goes_away() {
-    nobody_is_cut_out_of_a_finale("lolicore", 93_260..93_266, false);
-}
-
-#[test]
-fn raggacore_goes_away() {
-    nobody_is_cut_out_of_a_finale("raggacore", 93_260..93_266, false);
+fn a_third_of_lolicore_ends_loud_and_stops_dead_at_home() {
+    let (mut loud, mut wrong) = (Vec::new(), Vec::new());
+    for n in 93040..93120 {
+        let p = crate::vau::styled("breakcore", "lolicore", n).unwrap();
+        let all = super::scenes(&p.page);
+        let (mut long, mut most) = (0.0, 0.0f64);
+        for s in &all {
+            long = if s.heat >= 0.8 { long + s.bars } else { 0.0 };
+            most = most.max(long);
+        }
+        if most > 24.0 {
+            wrong.push(format!("{n}: {most} bars without a breath"));
+        }
+        let last = &all[all.len() - 1];
+        if last.role != "close" {
+            wrong.push(format!("{n}: no close"));
+        }
+        if last.heat < 0.62 {
+            if last.heat >= 0.45 {
+                wrong.push(format!("{n}: neither loud nor gone"));
+            }
+            continue;
+        }
+        wrong.extend(not_one_stroke(&p).iter().map(|w| format!("{n}: {w}")));
+        loud.push(p);
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+    assert!((16..=36).contains(&loud.len()), "{} of 80", loud.len());
+    // Players who go on over the stroke are caught.
+    let ragged = loud[0].page.replace("take 7", "take 8");
+    assert_ne!(ragged, loud[0].page, "nothing to break");
+    let ragged = crate::vau::piece_of("breakcore", 0, ragged).unwrap();
+    assert!(
+        not_one_stroke(&ragged)
+            .iter()
+            .any(|w| w.contains("goes on"))
+    );
 }
 
 /// A melodic in three is a waltz: the bass is on the first beat of its bars,

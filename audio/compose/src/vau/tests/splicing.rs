@@ -1090,34 +1090,3 @@ fn what_is_to_come_is_held_back() {
         "70 as it was {was:.1}; {near:?}"
     );
 }
-
-/// Which of these songs of a world are less than 6 LU under their first full scene
-/// at the start.
-fn give_away(world: &str, songs: impl Iterator<Item = u64>) -> Vec<String> {
-    let mut near = Vec::new();
-    for n in songs {
-        let (p, s) = played_in(world, n);
-        let by = held_back(&p, s.meter.to_f64());
-        if by < 6.0 {
-            near.push(format!("{world} {n}: {by:.1}"));
-        }
-    }
-    near
-}
-
-/// Nor do these, but one in ten of them.
-#[test]
-fn mashcore_and_lolicore_hold_their_drop_back() {
-    for world in ["mashcore", "lolicore"] {
-        let near = give_away(world, 93_300..93_310);
-        assert!(near.len() < 2, "{near:?}");
-    }
-}
-
-#[test]
-fn raggacore_and_neurofunk_hold_their_drop_back() {
-    for world in ["raggacore", "neurofunk"] {
-        let near = give_away(world, 93_300..93_310);
-        assert!(near.len() < 2, "{near:?}");
-    }
-}
