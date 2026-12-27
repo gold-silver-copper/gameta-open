@@ -140,7 +140,7 @@
     (held ,(hire 'dark-pads 'darkpad 'pad) (level ,(between -5 -1)) (room -4))
     (bells ,(hire 'music-box 'epiano 'clean) (level ,(between -5 -2)) (pan ,(pick 0.4 -0.4)) (room 0))
     (kick ,(hire 'gabber-kick 'hard-kick 'punch-kick) (level ,(between 1 3)) (room ,(between -28 -22)))
-    (deck tape-deck (level ,(- (between 10 12) 12)) (room ,(between -6 0)))))
+    (deck tape-deck (level ,(- (between 10 12) 11)) (room ,(between -6 0)))))
 ; Ways round: how many bars there are between the opening and the finale if both
 ; stills are short, and what comes after what. All the returns come before the
 ; singer strays, and no more than twenty bars lie between two bursts.
