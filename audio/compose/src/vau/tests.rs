@@ -4,6 +4,7 @@ use super::*;
 use crate::pattern::time::Q;
 
 mod alike;
+mod count;
 mod editor;
 mod engine;
 mod engines;
@@ -11,11 +12,14 @@ mod forms;
 mod genres_a;
 mod genres_b;
 mod growing;
+mod hands;
 mod heard;
 mod machine;
 mod neurofunk;
+mod raggacore;
 mod rewriting;
 mod ringing;
+mod shelf;
 mod sound;
 mod splicing;
 mod sung;
@@ -246,15 +250,65 @@ fn an_edit_is_heard_where_it_was_made_and_nowhere_before() {
     assert_eq!(heard(&a, second.from()), heard(&b, second.from()));
     assert_ne!(heard(&a, second.to()), heard(&b, second.to()));
     // What is written after it is the same too (a cellist who has just
-    // played something else may bow it otherwise).
-    let after = |text: &str| -> Vec<_> {
-        let events = song(name, text, books).unwrap().music.events;
-        (events.into_iter())
-            .filter(|e| e.at >= second.to())
-            .map(|e| (e.at, e.len, e.part, e.what))
-            .collect()
+    // played something else may bow it otherwise): every note of everybody;
+    // but hands that have just held another chord may come to the next ones
+    // from there. Those are the same chords, struck when they were and for as
+    // long, on whatever octaves; and by the end of the next scene they are the
+    // same hands.
+    let next = (a.chart.sections.iter()).find(|s| s.span.from() == second.to());
+    let next = next.unwrap().span.to();
+    type Same = (
+        Vec<music::Event>,
+        BTreeMap<(Q, Q, String), std::collections::BTreeSet<i32>>,
+    );
+    let after = |text: &str| -> Same {
+        let s = song(name, text, books).unwrap();
+        let by_hand = |e: &music::Event| {
+            let own = |p: &&play::Player| e.part.as_ref() == Some(&p.name);
+            let hands = s.players.iter().find(own).map(|p| p.hands);
+            e.pull == music::Pull::Chord && hands.is_some_and(|h| h != super::hands::Manner::Block)
+        };
+        let mut chords = Same::default().1;
+        let mut rest = Vec::new();
+        for e in s.music.events.iter().filter(|e| e.at >= second.to()) {
+            match e.what {
+                What::Note { pitch, .. } if by_hand(e) && e.at < next => {
+                    let who = e.part.as_deref().unwrap_or_default().to_owned();
+                    let struck = chords.entry((e.at, e.len, who)).or_default();
+                    struck.insert((pitch as i32).rem_euclid(12));
+                }
+                // (Where it is written is another line of another page.)
+                _ => rest.push(music::Event {
+                    by: s.players[0].at.clone(),
+                    light: None,
+                    line: None,
+                    ..e.clone()
+                }),
+            }
+        }
+        (rest, chords)
     };
-    assert!(after(text) == after(edit));
+    let same = |a: &str, b: &str| after(a) == after(b);
+    assert!(same(text, edit));
+    // (One chord changed after it is caught, in the next scene and later; and
+    // so is one octave of anybody's who holds none.)
+    for (was, is) in [
+        (
+            "still (choir hymn-chords)",
+            "still (choir (chords (1 1) (3 1) (6 1) (7 1) (1 1) (6 1) (3 1) (4 1)))",
+        ),
+        (
+            "(choir (low hymn-chords))",
+            "(choir (low (chords (1 1) (3 1) (6 1) (7 1) (1 1) (6 1) (3 1) (4 1))))",
+        ),
+        (
+            "(lead (far hymn)) (breath 1)",
+            "(lead (far (high hymn))) (breath 1)",
+        ),
+    ] {
+        assert_eq!(edit.matches(was).count(), 1, "{was}");
+        assert!(!same(text, &edit.replace(was, is)), "{is}");
+    }
 }
 
 #[test]
@@ -1050,13 +1104,54 @@ fn a_choice_does_not_come_round_again_a_few_songs_on() {
             let mut places: Vec<i64> = (0..16).map(|k| (16.0 * of(k)) as i64).collect();
             for w in places.windows(2) {
                 let off = (w[0] - w[1]).rem_euclid(16);
-                assert!((5..=11).contains(&off), "{which} {hand}: {places:?}");
+                assert!((3..=13).contains(&off), "{which} {hand}: {places:?}");
             }
             places.sort_unstable();
             assert!(
                 places.iter().copied().eq(0..16),
                 "{which} {hand}: {places:?}"
             );
+        }
+        // Nor where one hand is over and the next begins.
+        for number in 0..12 * 16 {
+            let at = |n: u64| (16.0 * chance::share(which, n)) as i64;
+            let off = (at(number) - at(number + 1)).rem_euclid(16);
+            assert!((3..=13).contains(&off), "{which}: {number} and the next");
+        }
+    }
+}
+
+/// No two songs near each other are twins: at every distance up to fifteen, two
+/// songs of one hand agree in their choices no oftener than by dice of their own.
+/// (By steps of 5, 7, 9 and 11, which it was, they did at 3, 7, 9 and 13.)
+#[test]
+fn no_distance_between_two_songs_makes_them_twins() {
+    let oftener = |share: &dyn Fn(u64, u64) -> f64, d: u64| -> f64 {
+        let (mut same, mut all) = (0.0, 0.0);
+        for which in 0..400u64 {
+            let of = 2 + which % 7;
+            for hand in 0..20u64 {
+                for k in 0..16 - d {
+                    let at = |k: u64| (share(which, 16 * hand + k) * of as f64) as u64;
+                    same += f64::from(u8::from(at(k) == at(k + d)));
+                    all += 1.0 / of as f64;
+                }
+            }
+        }
+        same / all
+    };
+    let steps = |which: u64, number: u64| {
+        let (hand, k) = (number / 16, number % 16);
+        let deal = seed::mix(which, seed::mix(0x5EED, hand));
+        let step = [5, 7, 9, 11][(deal & 3) as usize];
+        (((k * step + (deal >> 2)) % 16) as f64 + chance::dice(deal, k)) / 16.0
+    };
+    for d in 1..16 {
+        let (was, is) = (oftener(&steps, d), oftener(&chance::share, d));
+        println!("{d} apart: {was:.2} by steps, {is:.2} now");
+        assert!(is < 1.12, "{d} apart: {is:.2}");
+        if [3, 7, 9, 13].contains(&d) {
+            assert!(was > 1.3, "the old way is caught: {d} apart {was:.2}");
         }
     }
 }
@@ -1102,13 +1197,40 @@ fn nobody_sits_in_two_chairs() {
     for genre in GENRES {
         for n in 0..40 {
             let mut who: Vec<String> = instruments_of(genre, n).into_iter().map(|p| p.1).collect();
-            who.retain(|w| !matches!(&**w, "kit" | "tight-kit" | "tr808" | "tr909"));
+            who.retain(|w| {
+                !matches!(
+                    &**w,
+                    "kit"
+                        | "tight-kit"
+                        | "metal-kit"
+                        | "garage-kit"
+                        | "studio-kit"
+                        | "tr808"
+                        | "tr909"
+                )
+            });
             let all = who.len();
             who.sort();
             who.dedup();
             assert_eq!(who.len(), all, "{genre} {n}: {who:?}");
         }
     }
+}
+
+/// Dungeon synth sends for another where one cannot reach: he is hired too.
+#[test]
+fn who_stands_in_for_another_has_no_other_chair() {
+    let mut twice = Vec::new();
+    for n in 0..800 {
+        let mut who: Vec<String> = (instruments_of("dungeon synth", n).into_iter())
+            .map(|p| p.1)
+            .collect();
+        who.sort();
+        if who.windows(2).any(|w| w[0] == w[1]) {
+            twice.push(format!("{n}: {who:?}"));
+        }
+    }
+    assert!(twice.is_empty(), "{} of 800: {twice:#?}", twice.len());
 }
 
 #[test]
@@ -1563,14 +1685,26 @@ fn black_metal_is_a_closed_walk_by_few_switch_ups() {
     forms.dedup();
     let least = mark(5, 30, asked.len());
     assert!(forms.len() >= least, "songs switch up in ways of their own");
-    // As it is heard: four places at least, and mostly home at the end. (A
-    // page may walk home and leave its bridge's chords there.)
+    // As it is heard: mostly home at the end. (A page may walk home and leave
+    // its bridge's chords there.) And in four places: five of a hundred may
+    // have three, and none fewer. A tune worn to its bones often bears one
+    // chord only, and three held long are black metal too. Of 750 songs of
+    // other numbers (95000 on, 250 of each style) 16 had three and none had
+    // two; so a hundred have more than five such by chance about one time in
+    // fifty.
+    let all = Heard::all("black metal", 100);
     let mut closed = 0;
-    for (n, h) in Heard::all("black metal", 30).iter().enumerate() {
+    let mut three = Vec::new();
+    for (n, h) in all.iter().enumerate() {
         let (places, home) = heard::places(h);
-        assert!(places >= 4, "{n}: {places} places");
-        closed += usize::from(home);
+        assert!(places >= 3, "{n}: {places} places");
+        if places == 3 {
+            three.push(n);
+        }
+        closed += usize::from(home && n < 30);
     }
+    println!("only three places in {three:?}");
+    assert!(three.len() <= 5, "only three places in {three:?}");
     println!("{closed} of 30 end where they began");
     assert!(closed >= 15, "{closed} of 30 end where they began");
 }
@@ -1793,26 +1927,81 @@ fn the_end_said_again_is_this_rounds() {
     assert_eq!(at, [10.0]);
 }
 
-/// Every section of the books that time theirs by seconds, in fours, is in
-/// fours, or is a build: none breaks its tune off after six bars. (The
-/// others choose their own bars.)
+/// Whether a section is in fours, or is a build; or an ending that has one bar more
+/// for its last blow to ring in: everybody is done on the first beat of the bar
+/// before it, and somebody holds what was struck there to the end.
+fn in_fours(song: &Song, s: &Scene) -> bool {
+    let bars = s.bars as i64;
+    if bars % 4 == 0 || (s.role == "rise" && bars <= 6) {
+        return true;
+    }
+    let bar = song.meter.to_f64();
+    let end = s.from + s.bars * bar;
+    let blow = end - 2.0 * bar;
+    let played = |e: &&music::Event| {
+        !matches!(
+            e.what,
+            What::Section { .. } | What::Stands(_) | What::Hush | What::Out(_)
+        )
+    };
+    let all = || song.music.events.iter().filter(played);
+    let to = |e: &music::Event| e.at.to_f64() + e.len.to_f64();
+    // (A tape is struck all the while it runs.)
+    let after = |e: &music::Event| {
+        let from = e.at.to_f64();
+        let runs = matches!(e.what, What::Read(_)) && to(e) > blow + 1e-6;
+        from < end - 1e-6 && (from > blow + 1e-6 || runs)
+    };
+    let rings = |e: &music::Event| {
+        matches!(e.what, What::Note { .. })
+            && (e.at.to_f64() - blow).abs() < 1e-6
+            && to(e) > end - 1e-6
+    };
+    s.role == "close" && bars % 4 == 1 && bars > 1 && !all().any(after) && all().any(rings)
+}
+
+/// Every section of the books that time theirs by seconds is in fours: none
+/// breaks its tune off after six bars. (The others choose their own bars.)
 #[test]
 fn sections_come_in_fours() {
     for genre in ["breakcore", "thall"] {
         for n in 62100..62106 {
-            let all = scenes(&super::page(genre, n).unwrap());
-            let seen = all.len();
+            let page = super::page(genre, n).unwrap();
+            let song = told("page", &page, books, true).unwrap().0;
+            let all = scenes_of(&song, &page);
+            assert!(all.len() >= 3, "{genre} {n}: {} sections", all.len());
             for s in all {
-                let (bars, rise) = (s.bars as i64, s.role == "rise");
-                assert!(
-                    bars % 4 == 0 || (rise && bars <= 6),
-                    "{genre} {n}: {}",
-                    s.written
-                );
+                assert!(in_fours(&song, &s), "{genre} {n}: {}", s.written);
             }
-            assert!(seen >= 3, "{genre} {n}: {seen} sections");
         }
     }
+}
+
+#[test]
+fn only_an_ending_that_rings_has_a_bar_more() {
+    let fours = |role: &str, lead: &str, bass: &str| {
+        let page = format!(
+            "(phrase line (tune (1 1) (2 1) (3 1) (4 1)))
+(song t (bpm 120) (key d minor) (players (lead cello) (bass double-bass) (drums tight-kit))
+  (section 9 {role} (lead {lead}) (bass {bass})))"
+        );
+        let song = told("page", &page, books, true).unwrap().0;
+        in_fours(&song, &scenes_of(&song, &page)[0])
+    };
+    let rings = "(seq (take 7 (loop line)) (tune (1 8)))";
+    let stops = "(seq (take 7 (loop line)) (tune (1 1) (- 7)))";
+    assert!(fours("close", rings, stops) && fours("close", rings, rings));
+    // A new stroke while it rings, in the last bar or before.
+    let anew = |at: &str| format!("(seq (take 7 (loop line)) (tune (1 1) {at}))");
+    assert!(!fours("close", rings, &anew("(- 3) (1 4)")));
+    assert!(!fours("close", rings, &anew("(- 5) (1 2)")));
+    assert!(!fours("close", rings, &anew("(- 1) (1 6)")));
+    // A tune broken off, with nobody else or while somebody holds a note; a blow
+    // that nobody holds; and what is no ending.
+    assert!(!fours("close", "(loop line)", "(loop line)"));
+    assert!(!fours("close", "(loop line)", rings));
+    assert!(!fours("close", stops, stops));
+    assert!(!fours("full", rings, stops));
 }
 
 /// Who comes in at a bar comes in at that bar, in the middle of a held note
@@ -2191,47 +2380,100 @@ fn loop_of(genre: &str, n: u64) -> Vec<String> {
     out
 }
 
+/// What is wrong with the chords of so many songs of a genre: too few loops, or
+/// two songs too often on one chord in the same bar.
+fn alike_in_chords(genre: &str, how: &str, loops: &[Vec<String>]) -> Vec<String> {
+    let staged = matches!(genre, "thall" | "black metal" | "dungeon synth");
+    let least = if staged { 20 } else { 30 };
+    // (Eight loops for every song made this 0.32; thall stays at home, and
+    // trap and riddim go back there every other bar.)
+    let most = match genre {
+        "thall" => 0.42,
+        "trap" => 0.29,
+        "breakcore" => 0.24,
+        _ => 0.27,
+    };
+    assert!(loops.iter().all(|l| l.len() == 8), "{genre} {how}");
+    let all: std::collections::BTreeSet<_> = loops.iter().collect();
+    let (share, of) = (heard::on_one_chord(loops), loops.len());
+    println!(
+        "{genre}, {how}: {share:.3}, {} loops in {of} songs",
+        all.len()
+    );
+    let mut wrong = Vec::new();
+    if all.len() < mark(least, 40, of) {
+        wrong.push(format!("{genre}, {how}: {} loops in {of} songs", all.len()));
+    }
+    if share >= most {
+        wrong.push(format!(
+            "{genre}, {how}: two of {of} songs are on one chord in {share:.3} of their bars"
+        ));
+    }
+    wrong
+}
+
+/// So many songs with their chords ready on the page are enough to be asked. (Of
+/// four of breakcore's, one set of dice in five is too alike by chance; of
+/// fifteen one in a hundred, and of the nineteen among its first two hundred one
+/// in a hundred too, counted with all that has fewer loops: 594 songs, drawn
+/// from again and again.)
+const ENOUGH_READY: usize = 15;
+
+/// The songs of a genre whose written chords are asked: of its first forty, or
+/// its first two hundred if that is too few. None if those are too few as well:
+/// its pages write themselves, and what is heard of them is asked alone.
+fn asked_as_written(genre: &str) -> Vec<u64> {
+    let forty = ready(genre, 40);
+    if forty.is_empty() || forty.len() >= ENOUGH_READY {
+        return forty;
+    }
+    let more = ready(genre, 200);
+    if more.len() < ENOUGH_READY {
+        return Vec::new();
+    }
+    more
+}
+
 #[test]
 fn songs_have_chords_of_their_own() {
     let mut missed = Vec::new();
     // (A fugue stands on its subject, a concerto on its ritornello.)
     for genre in GENRES.into_iter().filter(|g| *g != "baroque") {
-        let staged = matches!(genre, "thall" | "black metal" | "dungeon synth");
-        let least = if staged { 20 } else { 30 };
-        // (Eight loops for every song made this 0.32; thall stays at home, and
-        // trap and riddim go back there every other bar.)
-        let most = match genre {
-            "thall" => 0.42,
-            "trap" => 0.29,
-            "breakcore" => 0.24,
-            _ => 0.27,
-        };
-        let mut asked = |how: &str, loops: &[Vec<String>]| {
-            assert!(loops.iter().all(|l| l.len() == 8), "{genre} {how}");
-            let all: std::collections::BTreeSet<_> = loops.iter().collect();
-            let share = heard::on_one_chord(loops);
-            println!("{genre}, {how}: {share:.3}, {} loops", all.len());
-            if all.len() < mark(least, 40, loops.len()) {
-                let of = loops.len();
-                missed.push(format!("{genre}, {how}: {} loops in {of} songs", all.len()));
-            }
-            if share >= most {
-                missed.push(format!(
-                    "{genre}, {how}: {share:.3} of the bars on one chord"
-                ));
-            }
-        };
-        let written: Vec<_> = ready(genre, 40)
-            .iter()
+        let written: Vec<_> = (asked_as_written(genre).iter())
             .map(|n| loop_of(genre, *n))
             .collect();
-        asked("written", &written);
+        if written.is_empty() {
+            println!("{genre}: its pages write themselves, and are asked as they are heard");
+        } else {
+            missed.extend(alike_in_chords(genre, "written", &written));
+        }
         let heard: Vec<Vec<String>> = (Heard::all(genre, 40).iter())
             .map(|h| h.home().iter().map(ToString::to_string).collect())
             .collect();
-        asked("heard", &heard);
+        missed.extend(alike_in_chords(genre, "heard", &heard));
     }
     assert!(missed.is_empty(), "{missed:?}");
+}
+
+/// Forty songs on one loop are caught by what is heard, and forty on two by turns;
+/// forty that each have their own are not.
+#[test]
+fn songs_that_share_their_chords_are_caught() {
+    let of = |song: usize, loops: usize| -> Vec<String> {
+        let k = song % loops;
+        (0..8)
+            .map(|b| (1 + (k * (b + 1) + k / 7 + b) % 7).to_string())
+            .collect()
+    };
+    for genre in GENRES {
+        let wrong = |loops: usize| {
+            let all: Vec<Vec<String>> = (0..40).map(|n| of(n, loops)).collect();
+            alike_in_chords(genre, "planted", &all)
+        };
+        assert_eq!(wrong(1).len(), 2, "{genre}: one loop for all");
+        assert_eq!(wrong(2).len(), 2, "{genre}: two loops by turns");
+        assert!(wrong(40).is_empty(), "{genre}: {:?}", wrong(40));
+    }
 }
 
 #[test]
@@ -2323,13 +2565,51 @@ fn a_beat_is_a_beat() {
     }
 }
 
+/// Whether so many of these songs do it as `least` to `most` of forty would.
+fn a_share(so_many: usize, of: usize, least: usize, most: usize) -> bool {
+    (least * of..=most * of).contains(&(40 * so_many))
+}
+
+/// One in twenty at least begins, or ends, with one player alone, and eleven in
+/// twenty at the most.
+fn some_alone(alone: usize, of: usize) -> bool {
+    a_share(alone, of, 2, 22)
+}
+
+/// How many songs a genre is asked for. (Breakcore is ten worlds, and eight of
+/// them never leave one player alone: 13 of 200 ended so when this was written,
+/// and 17 with a way of dark's own. Two of forty are too much to ask of that: one
+/// set of dice in four has fewer, or one in seven. Of two hundred it is ten, the
+/// same share: then one set in six has fewer, or one in 46.)
+fn asked_how_it_ends(genre: &str) -> u64 {
+    if genre == "breakcore" { 200 } else { 40 }
+}
+
+/// Ten worlds by turns, of which one now and then ends with somebody alone: that
+/// is not enough, and two of them that do it every other time are.
+#[test]
+fn one_world_alone_now_and_then_is_too_few() {
+    let of = asked_how_it_ends("breakcore") as usize;
+    let alone = |worlds: usize, every: usize| {
+        (0..of)
+            .filter(|n| n % 10 < worlds && n / 10 % every == 0)
+            .count()
+    };
+    assert!(!some_alone(alone(1, 3), of) && !some_alone(0, of));
+    assert!(some_alone(alone(2, 2), of));
+    assert!(!some_alone(alone(6, 1), of));
+    assert!(!some_alone(1, 40) && some_alone(2, 40) && some_alone(22, 40) && !some_alone(23, 40));
+}
+
 #[test]
 fn songs_begin_and_end_in_ways_of_their_own() {
+    // (All that is wrong, in every genre: the first one hides no other.)
+    let mut wrong = Vec::new();
     // (A fugue begins with one voice and ends with all, every time.)
     for genre in GENRES.into_iter().filter(|g| *g != "baroque") {
         let mut first = Vec::new();
         let mut last = Vec::new();
-        for n in 0..40 {
+        for n in 0..asked_how_it_ends(genre) {
             let page = piece(genre, n).unwrap().page;
             let of = scenes(&page);
             let end = |s: &Scene| {
@@ -2348,13 +2628,13 @@ fn songs_begin_and_end_in_ways_of_their_own() {
             last.push(end(&of[of.len() - 1]));
         }
         for (what, ends) in [("begin", first), ("end", last)] {
+            let (alone, of) = (ends.iter().filter(|e| e.1 == 1).count(), ends.len());
             let hot = ends.iter().filter(|e| e.0 >= 62).count();
-            let alone = ends.iter().filter(|e| e.1 == 1).count();
             let mut heats: Vec<i64> = ends.iter().map(|e| e.0).collect();
             heats.sort_unstable();
             heats.dedup();
             println!(
-                "{genre} {what}: hot {hot}, alone {alone}, {} heats",
+                "{genre} {what}: hot {hot}, alone {alone} of {of}, {} heats",
                 heats.len()
             );
             // (A deathcore song ends in its slam, a concerto in its tutti.)
@@ -2363,11 +2643,21 @@ fn songs_begin_and_end_in_ways_of_their_own() {
             } else {
                 18
             };
-            assert!((3..=most).contains(&hot), "{genre} {what}: {hot} hot");
-            assert!((2..=22).contains(&alone), "{genre} {what}: {alone} alone");
-            assert!(heats.len() >= 12, "{genre} {what}: {heats:?}");
+            let mut law = |is_so: bool, had: String| {
+                if !is_so {
+                    wrong.push(format!("{genre} {what}: {had}"));
+                }
+            };
+            law(a_share(hot, of, 3, most), format!("{hot} hot of {of}"));
+            law(some_alone(alone, of), format!("{alone} alone of {of}"));
+            // (Five times the songs have not five times the heats: sets of forty
+            // had 18 to 25, the two hundred 39 and 48. Twelve is three in five of
+            // the 20 a set of forty ends with, and 24 three in five of 39.)
+            let least = if of == 200 { 24 } else { 12 };
+            law(heats.len() >= least, format!("{heats:?}"));
         }
     }
+    assert!(wrong.is_empty(), "{wrong:#?}");
 }
 
 #[test]
@@ -3078,7 +3368,9 @@ fn the_tune_is_heard_as_it_is_and_a_genre_keeps_what_it_is_made_of() {
         }
     }
     // As it is played, of every song that writes itself: a quarter of its big
-    // scenes say its tune, at least half of it as it was first said.
+    // scenes say its tune, at least half of it as it was first said. (All that
+    // is wrong, in every genre: the first one hides no other.)
+    let mut wrong = Vec::new();
     for genre in GENRES {
         let all = Heard::all(genre, 40);
         let (mut shares, mut told) = (Vec::new(), [0; 3]);
@@ -3089,15 +3381,17 @@ fn the_tune_is_heard_as_it_is_and_a_genre_keeps_what_it_is_made_of() {
             }
             shares.push(says as f64 / of.max(1) as f64);
             let (walls, full) = heard::walls(h);
-            if matches!(genre, "thall" | "black metal") {
-                assert!(walls + 1 >= full, "{genre} {n}: {walls} of {full}");
+            if matches!(genre, "thall" | "black metal") && walls + 1 < full {
+                wrong.push(format!("{genre} {n}: guitars in {walls} of {full}"));
             }
             if genre == "thall" {
                 let one = heard::as_one(h, "bass", "sub");
-                assert!(one >= 0.95, "{n}: the low end is one in {one:.2}");
+                if one < 0.95 {
+                    wrong.push(format!("{genre} {n}: the low end is one in {one:.2}"));
+                }
             }
-            if h.rewrites() {
-                assert!(says >= 1 && 4 * says >= of, "{genre} {n}: {says} of {of}");
+            if h.rewrites() && (says < 1 || 4 * says < of) {
+                wrong.push(format!("{genre} {n}: the tune in {says} of {of}"));
             }
         }
         shares.sort_by(f64::total_cmp);
@@ -3107,6 +3401,7 @@ fn the_tune_is_heard_as_it_is_and_a_genre_keeps_what_it_is_made_of() {
             shares[0], shares[20]
         );
     }
+    assert!(wrong.is_empty(), "{wrong:#?}");
 }
 
 #[test]
@@ -3198,7 +3493,7 @@ fn whatever_is_done_to_a_tune_it_is_on_its_chord() {
     ] {
         let text = format!(
             "(phrase way {way})\n(phrase hook {hook})
-(song t (bpm 120) (key d minor) (players (lead cello)) (section 8 full (over way) (lead (loop {how}))))"
+(song t (bpm 120) (key d minor) (players (lead cello (hands block))) (section 8 full (over way) (lead (loop {how}))))"
         );
         let s = song("t", &text, books).unwrap();
         // (The chords by themselves, to look the notes up in.)
@@ -3225,7 +3520,7 @@ fn whatever_is_done_to_a_tune_it_is_on_its_chord() {
     // What stands on its own feet is let be; and without a ground nothing moves.
     let of = |line: &str, over: &str| {
         let text = format!(
-            "(phrase way {way})\n(song t (bpm 120) (key d minor) (players (lead cello)) (section 8 full {over} (lead {line})))"
+            "(phrase way {way})\n(song t (bpm 120) (key d minor) (players (lead cello (hands block))) (section 8 full {over} (lead {line})))"
         );
         notes(&song("t", &text, books).unwrap())
     };

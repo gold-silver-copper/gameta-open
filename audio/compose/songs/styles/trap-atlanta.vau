@@ -72,7 +72,7 @@
 (op whole-song () here
   (let mode (a-mode))
   (let bpm (a-tempo))
-  (let the-hook (a-hook))
+  (let the-hook (a-full-hook 12))
   (let turn (between 1 6))
   ; (Bare triads: sevenths would be kind.)
   (let mark 'plain)

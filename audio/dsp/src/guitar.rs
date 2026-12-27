@@ -875,6 +875,17 @@ fn stiffness(reference: f32, open: f32, stopped: f32) -> f32 {
     reference * (gauge / 16.0).powi(4) * (stopped / open).powi(2)
 }
 
+/// What a guitar goes by at every sample and never changes: how far a slide
+/// comes from one retuning to the next, what a stopping hand leaves a sample,
+/// where feedback stops growing, and how each take is tuned.
+#[derive(Clone, Copy, Debug)]
+struct Ways {
+    slide: f32,
+    stop: f32,
+    howl_full: f32,
+    tuning: [f32; 2],
+}
+
 /// A guitar: a bank of strings a take, each note its occurrence's.
 /// Allocates only in [`Guitar::for_node`].
 #[derive(Clone)]
@@ -908,6 +919,7 @@ pub struct Guitar {
     last_up: Option<bool>,
     /// This guitar's tuning against the pitch asked for (a ratio).
     tuning: f32,
+    ways: Ways,
     /// How the pick is held at the next stroke; how hard the strings are
     /// driven into what follows, as asked and as it is.
     held_pick: Pick,
@@ -1003,7 +1015,17 @@ impl Guitar {
                 level: 1.0,
             })
             .collect();
-        Guitar {
+        let ways = Ways {
+            slide: if patch.glide > 0.0 {
+                1.0 - (-(RETUNE as f32) / (patch.glide * rate)).exp()
+            } else {
+                1.0
+            },
+            stop: (-6.9 / (STOP * rate).max(1.0)).exp(),
+            howl_full: HOWL_FULL * if patch.pickup { stroke(0.75, patch.touch) } else { 0.75 },
+            tuning: [1.0; 2],
+        };
+        let mut guitar = Guitar {
             rate,
             patch,
             made: patch,
@@ -1026,11 +1048,14 @@ impl Guitar {
             held_pick: Pick::OWN,
             push: 1.0,
             pushed: 1.0,
+            ways,
             tuning: 2f32.powf(TUNING * White::new(seed ^ 0x7E57).sample() / 1200.0),
             jitter: White::new(seed ^ 0x6A17),
             stolen: 0,
             settled: false,
-        }
+        };
+        guitar.ways.tuning = [guitar.tuned(0, 1.0), guitar.tuned(1, 1.0)];
+        guitar
     }
 
     /// Play an unstrung keyboard part (one independent string per key,
@@ -1159,6 +1184,7 @@ impl Guitar {
             push,
             pushed,
             tuning,
+            ways,
             jitter,
             stolen,
             settled,
@@ -1176,7 +1202,7 @@ impl Guitar {
         }
         (self.next_stroke, self.last_up) = (*next_stroke, *last_up);
         (self.held_pick, self.push, self.pushed) = (*held_pick, *push, *pushed);
-        (self.tuning, self.jitter) = (*tuning, *jitter);
+        (self.tuning, self.ways, self.jitter) = (*tuning, *ways, *jitter);
         (self.stolen, self.settled) = (*stolen, *settled);
     }
 
@@ -1790,24 +1816,22 @@ impl Guitar {
             }
         }
         let p = self.patch;
-        let slide = if p.glide > 0.0 {
-            1.0 - (-(RETUNE as f32) / (p.glide * self.rate)).exp()
-        } else {
-            1.0
-        };
+        let Ways {
+            slide,
+            stop,
+            howl_full,
+            tuning,
+        } = self.ways;
         let mut sum = [0.0f32; 2];
-        let stop = (-6.9 / (STOP * self.rate).max(1.0)).exp();
         let sharp_samples = (0.12 * self.rate) as u32;
         let mute_hz = if p.mute > 0.0 { p.mute } else { 650.0 };
         let contact = p.contact * self.rate;
         let muted = if p.pickup { PALM_RING } else { 0.22 };
-        let howl_full = HOWL_FULL * if p.pickup { stroke(0.75, p.touch) } else { 0.75 };
         let mut jitter = self.jitter;
         // A bright string is picked hard, a dull one round; no two strokes
         // of a pick land in the same place.
         let pickup = p.pickup;
         let hand = pickup && p.voicing.is_some();
-        let tuning = [self.tuned(0, 1.0), self.tuned(1, 1.0)];
         // What strikes the string: a pick on its way down or up, or a
         // fingertip. As hard as the string's own brightness `bright`
         // says and as the stroke is (a soft one lets the string go

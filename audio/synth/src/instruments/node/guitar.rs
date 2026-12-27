@@ -36,16 +36,16 @@
 //! takes to its pitch (0 hammered, under 0 as the preset has it).
 //!
 //! **Outputs:** two, each take dry (a preset of one take gives it on both).
-//! The amp and cab are not in the node: [`rigged`] wires a stereo rig after
-//! it set to the preset's voicing, so a song can share one amp across
+//! The amp and cab are not in the node: [`rigged`] wires a rig after it (an
+//! amp a take) set to the preset's voicing, so a song can share one amp across
 //! guitars, run a clean and a dirty path in parallel, or replace the amp.
 
 use crate::instruments::{Family, Kind};
 use dsp::{GuitarPatch, Touch, Voicing};
-use crate::fx::StereoRig;
+use crate::fx::{Rig, StereoRig};
 use crate::song::{
-    Activity, Class, Curve, Db, Node, NodeRef, Occurrence, Pair, Prepare, Ratio, Run, Seconds, Semitones,
-    Shape, SongBuilder, What,
+    Activity, Class, Curve, Db, Node, NodeRef, Occurrence, Pair, Plain, Prepare, Ratio, Run, Seconds,
+    Semitones, Shape, SongBuilder, Value, What,
 };
 
 use super::{Outs, Step, gain, steps};
@@ -420,6 +420,12 @@ impl Guitar {
         GuitarPreset::named(name).map(|p| Guitar::with(p.patch))
     }
 
+    /// How many takes it plays at once: two where it is doubled, a side each;
+    /// one is the same on both sides, to the bit.
+    pub fn takes(&self) -> usize {
+        if self.patch.double != 0.0 && !self.patch.single { 2 } else { 1 }
+    }
+
     /// Strung with its lowest open string at MIDI note `lowest` (a drop
     /// tuning, a seven or eight-string: 30 is an eight-string's F#).
     pub fn tuned(self, lowest: f32) -> Guitar {
@@ -514,7 +520,28 @@ struct GuitarNode {
     /// The guitar as made: what a reset puts it back to.
     made: dsp::Guitar,
     voiced: [f32; 3],
+    /// Which strings' values move within a stretch without events.
+    moves: Vec<bool>,
     out: Outs<2>,
+}
+
+/// What is done to string `k` for its note `owner`, `i` frames into the slice.
+/// Whether it stands still all through the slice.
+fn hands(cx: &Run<'_>, guitar: &mut dsp::Guitar, k: usize, owner: u64, i: usize) -> bool {
+    let occ = Occurrence(owner);
+    let mut still = true;
+    let mut held = |v: Value<'_>| {
+        still &= matches!(v, Value::One(Plain::Static(_)));
+        v.at(i)
+    };
+    let pitch = held(cx.note_value(occ, Guitar::PITCH));
+    let level = gain(held(cx.note_value(occ, Guitar::GAIN)));
+    let palm = held(cx.note_value(occ, Guitar::PALM));
+    let vibrato = held(cx.note_value(occ, Guitar::VIBRATO));
+    let feedback = held(cx.note_value(occ, Guitar::FEEDBACK));
+    guitar.express_string(k, pitch, level);
+    guitar.handle_string(k, palm, vibrato, feedback);
+    still
 }
 
 impl GuitarNode {
@@ -530,6 +557,7 @@ impl GuitarNode {
         let guitar = if g.strings.is_none() { guitar.as_keys() } else { guitar };
         GuitarNode {
             made: guitar.clone(),
+            moves: vec![false; guitar.strings_total()],
             guitar,
             voiced: [0.0, 1.0, 1.0],
             out: Outs::new(),
@@ -555,25 +583,27 @@ impl Node for GuitarNode {
             self.guitar.voice(b, r, m);
         }
         self.guitar.drive(gain(cx.value(Guitar::DRIVE).at(0)));
-        let GuitarNode { guitar, out, .. } = self;
+        let GuitarNode {
+            guitar, out, moves, ..
+        } = self;
         steps(cx, |step| match step {
             Step::Frames(a, b) => {
+                // (Each string its owner's values: the strings are the one
+                // table of who holds what, and between two events nobody
+                // takes one. What stands still is said once.)
+                let mut any = false;
+                for (k, moves) in moves.iter_mut().enumerate() {
+                    *moves = guitar
+                        .held_by(k)
+                        .is_some_and(|owner| !hands(cx, guitar, k, owner, a));
+                    any |= *moves;
+                }
                 for i in a..b {
-                    // (Each string its owner's values: the strings are the
-                    // one table of who holds what.)
-                    for k in 0..guitar.strings_total() {
-                        if let Some(owner) = guitar.held_by(k) {
-                            let occ = Occurrence(owner);
-                            let pitch = cx.note_value(occ, Guitar::PITCH).at(i);
-                            let level = gain(cx.note_value(occ, Guitar::GAIN).at(i));
-                            guitar.express_string(k, pitch, level);
-                            let held = |port| cx.note_value(occ, port).at(i);
-                            guitar.handle_string(
-                                k,
-                                held(Guitar::PALM),
-                                held(Guitar::VIBRATO),
-                                held(Guitar::FEEDBACK),
-                            );
+                    if any {
+                        for (k, _) in moves.iter().enumerate().filter(|m| *m.1) {
+                            if let Some(owner) = guitar.held_by(k) {
+                                hands(cx, guitar, k, owner, i);
+                            }
                         }
                     }
                     let [l, r] = guitar.run_takes();
@@ -620,21 +650,15 @@ impl Node for GuitarNode {
     }
 }
 
-/// Adds a guitar with a stereo rig after it set to the preset's voicing
-/// (each take through one side), and gives back the guitar (to write its
-/// notes to) and its sound: the rig's outputs, the guitar as the preset
-/// sounds, in a dry song too ([`SongBuilder::keep_dry`]); a clean preset's
+/// Adds a guitar with a rig after it set to the preset's voicing (an amp a
+/// take), and gives back the guitar (to write its notes to) and its sound:
+/// the rig's outputs, the guitar as the preset sounds, in a dry song too ([`SongBuilder::keep_dry`]); a clean preset's
 /// sound is the guitar's own (it has no rig).
 pub fn rigged(s: &mut SongBuilder, guitar: Guitar) -> (NodeRef<Guitar>, Pair) {
     let g = s.add(guitar);
     let Some(v) = guitar.patch.voicing else {
         return (g, g.pair());
     };
-    let r = s.add(StereoRig::new());
-    // (The amp is the preset's sound, not an effect on it: kept in a dry
-    // song.)
-    s.keep_dry(r);
-    s.wire(g.pair(), r.pair());
     // (The rig's table: the amp's nine, then the cab's three.)
     let [
         gain,
@@ -650,23 +674,39 @@ pub fn rigged(s: &mut SongBuilder, guitar: Guitar) -> (NodeRef<Guitar>, Pair) {
         cone,
         low,
     ] = v.values();
-    let ratios = [
-        (StereoRig::GAIN, gain),
-        (StereoRig::TIGHT, tight),
-        (StereoRig::BASS, bass),
-        (StereoRig::MID, mid),
-        (StereoRig::TREBLE, treble),
-        (StereoRig::PRESENCE, presence),
-        (StereoRig::MASTER, master),
-        (StereoRig::MIC, mic),
-        (StereoRig::CONE, cone),
-    ];
-    for (port, value) in ratios {
-        s.bind(r, port, Curve::constant(value));
+    // (The amp is the preset's sound, not an effect on it: kept in a dry
+    // song.)
+    macro_rules! set {
+        ($rig:ident, $r:expr) => {{
+            s.keep_dry($r);
+            for (port, value) in [
+                ($rig::GAIN, gain),
+                ($rig::TIGHT, tight),
+                ($rig::BASS, bass),
+                ($rig::MID, mid),
+                ($rig::TREBLE, treble),
+                ($rig::PRESENCE, presence),
+                ($rig::MASTER, master),
+                ($rig::MIC, mic),
+                ($rig::CONE, cone),
+            ] {
+                s.bind($r, port, Curve::constant(value));
+            }
+            s.bind($r, $rig::BOOST, Curve::constant(boost));
+            s.bind($r, $rig::LEVEL, Curve::constant(level));
+            s.bind($r, $rig::LOW, Curve::constant(low));
+        }};
     }
-    s.bind(r, StereoRig::BOOST, Curve::constant(boost));
-    s.bind(r, StereoRig::LEVEL, Curve::constant(level));
-    s.bind(r, StereoRig::LOW, Curve::constant(low));
+    // (One take is the same on both sides: one amp plays it, heard on both.)
+    if guitar.takes() == 1 {
+        let r = s.add(Rig::new());
+        s.audio(g, 0, r, 0);
+        set!(Rig, r);
+        return (g, r.channels(0, 0));
+    }
+    let r = s.add(StereoRig::new());
+    s.wire(g.pair(), r.pair());
+    set!(StereoRig, r);
     (g, r.pair())
 }
 

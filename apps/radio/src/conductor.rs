@@ -22,6 +22,9 @@ const SETTLE: Duration = Duration::from_millis(70);
 /// Let the last hit and room finish; do not commit the automatic change
 /// until it is about to land, since an accepted engine plan can't be recalled.
 const TAIL: f64 = 2.5;
+/// Seconds of a song before the next one is written, unless it is asked for:
+/// in a browser that holds the picture up, and not just as a song comes in.
+const BREATH: u64 = if cfg!(target_family = "wasm") { 2 } else { 0 };
 
 pub enum Told<B, S> {
     Landing {
@@ -285,7 +288,10 @@ impl<B: Band, S: Sheet> Conductor<B, S> {
             .playing
             .as_ref()
             .is_some_and(|p| self.stats.frame() + 8 * u64::from(self.rate) >= p.end);
-        let fallback = ahead.filter(|_| asked.is_none() || urgent);
+        let begun = BREATH == 0
+            || (self.playing.as_ref())
+                .is_none_or(|p| self.stats.audible() >= p.zero + BREATH * u64::from(self.rate));
+        let fallback = ahead.filter(|_| urgent || (asked.is_none() && begun));
         let wanted = [
             asked,
             fallback,
@@ -436,6 +442,9 @@ impl<B: Band, S: Sheet> Conductor<B, S> {
         // Announce the dip before looking up any more styles: committing
         // the route can itself have to read the next song's book.
         self.stats.duck(at);
+        if target.reason != Reason::Ending {
+            self.stats.cut_to(at);
+        }
         self.route.commit(target);
         let view = Arc::new(written.sheet);
         let zero = at + written.song.latency();
@@ -619,6 +628,61 @@ mod tests {
                 "{k}: {pair:?} != {expected}"
             );
         }
+    }
+
+    /// The old song's level is 0.5 and the new one's -0.5: what an output is
+    /// given after a skip, and whether it keeps sound ahead.
+    fn given_after_a_skip(keeps: bool) -> Vec<f32> {
+        let (host, engine) = Host::new(&crate::sound::engine_config(RATE)).unwrap();
+        let mut c = conducting();
+        c.host = host;
+        c.stats.ahead.keeps.store(keeps, Ordering::Relaxed);
+        let deck = crate::sound::Deck::new(engine, c.stats.clone(), RATE, |_| {});
+        let begun = Arc::new(AtomicBool::new(true));
+        let (mut feeder, mut tap) = crate::sound::split(deck, c.stats.clone(), RATE, begun);
+        c.host
+            .seek_at(&test_song(0.5).song, EngineFrame(0), SongFrame(0))
+            .unwrap();
+        while feeder.feed() {}
+        // (Partway into a block.)
+        let mut old = [0.0; 2 * 1000];
+        tap.fill(&mut old);
+        // (The song sounds on the left alone.)
+        let last = old.iter().rev().nth(1);
+        assert!(last.is_some_and(|x| (x - 0.5).abs() < 0.001));
+        while feeder.feed() {}
+        c.route.ask(Ask::Next);
+        c.work.push(Ready {
+            tune: c.route.wanted().unwrap().station.tune,
+            written: test_song(-0.5),
+        });
+        c.land_if_ready();
+        assert_eq!(c.stats.ahead.cut.load(Ordering::Relaxed), keeps);
+        let mut out = Vec::new();
+        for _ in 0..40 {
+            tap.fill(&mut []);
+            while feeder.feed() {}
+            let ready = c.stats.ahead.stock.load(Ordering::Relaxed) as usize;
+            let mut block = vec![0.0; 2 * ready.min(1024)];
+            tap.fill(&mut block);
+            out.extend(block);
+        }
+        out
+    }
+
+    /// Where the output keeps sound ahead, nothing of the old song goes out
+    /// once the new one has landed; where it does not, what is in the ring is
+    /// played to its end (which shows that this would hear it).
+    #[test]
+    fn a_skip_takes_back_what_was_handed_over() {
+        let [kept, played] = [true, false].map(given_after_a_skip);
+        let loudest = |out: &[f32]| out.iter().fold(0.0f32, |a, b| a.max(*b));
+        assert!(loudest(&kept) < 0.01, "the old song at {}", loudest(&kept));
+        assert!(kept.iter().any(|x| *x < -0.49), "the new song never came");
+        assert!(
+            loudest(&played) > 0.49,
+            "the ring held none of the old song"
+        );
     }
 
     #[test]

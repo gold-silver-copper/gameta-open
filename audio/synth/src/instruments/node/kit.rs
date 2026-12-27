@@ -41,11 +41,11 @@
 //! room.
 
 use crate::fx::desk::{Desk, Pump, Strip, Track};
-use crate::instruments::storm::{self, GROUPS, Group, Hit, Trims};
+use crate::instruments::storm::{self, Articulation, GROUPS, Group, Hit, Trims};
 use crate::instruments::storm::{KETTLE, TOMS};
 use crate::song::{
-    Activity, Class, Db, Node, NodeRef, Occurrence, Prepare, Run, Semitones, Shape, SongBuilder,
-    What,
+    Activity, Class, Db, Node, NodeRef, Occurrence, Prepare, Ratio, Run, Semitones, Shape,
+    SongBuilder, What,
 };
 
 use super::trims::PieceTrims;
@@ -208,9 +208,9 @@ const MOST_SEARCH: usize = 4_096;
 pub enum KitSound {
     Stage,
     Tight,
-    /// The two acoustic kits with a kick that is a drum, not a swept tone.
-    StageBeaten,
-    TightBeaten,
+    Metal,
+    Garage,
+    Studio,
     Tr808,
     Tr909,
     LowClap,
@@ -218,22 +218,14 @@ pub enum KitSound {
 }
 
 impl KitSound {
-    /// The acoustic kits with their kicks beaten; a machine as it is.
-    pub fn beaten(self) -> KitSound {
-        match self {
-            KitSound::Stage => KitSound::StageBeaten,
-            KitSound::Tight => KitSound::TightBeaten,
-            other => other,
-        }
-    }
-
     /// The kit, at `rate`, its noise from `seed`.
     fn make(self, rate: f32, seed: u32) -> storm::Kit {
         match self {
             KitSound::Stage => storm::Kit::new(rate, seed),
             KitSound::Tight => storm::Kit::tight(rate, seed),
-            KitSound::StageBeaten => storm::Kit::stage_beaten(rate, seed),
-            KitSound::TightBeaten => storm::Kit::tight_beaten(rate, seed),
+            KitSound::Metal => storm::Kit::metal(rate, seed),
+            KitSound::Garage => storm::Kit::garage(rate, seed),
+            KitSound::Studio => storm::Kit::studio(rate, seed),
             KitSound::Tr808 => storm::Kit::tr808(rate, seed),
             KitSound::Tr909 => storm::Kit::tr909(rate, seed),
             KitSound::LowClap => storm::Kit::low_clap(rate, seed),
@@ -252,14 +244,32 @@ pub struct KitPreset {
 
 pub const STAGE: KitPreset = KitPreset {
     name: "kit",
-    says: "a big acoustic kit: a deep kick, a warm snare, the named cymbals",
+    says: "a big acoustic kit: a deep 22-inch kick, a warm maple snare, singing toms and B20 cymbals",
     sound: KitSound::Stage,
 };
 
 pub const TIGHT: KitPreset = KitPreset {
     name: "tight kit",
-    says: "an acoustic kit for a low dry mix: a clicking kick, a short high snare",
+    says: "a dry acoustic kit for a dense mix: a damped 20-inch kick, crisp 13-inch snare and fast cymbals",
     sound: KitSound::Tight,
+};
+
+pub const METAL: KitPreset = KitPreset {
+    name: "metal kit",
+    says: "a modern metal kit: a fast double-kick cannon, cracking brass snare, pitch-gliding toms and bright cutting cymbals",
+    sound: KitSound::Metal,
+};
+
+pub const GARAGE: KitPreset = KitPreset {
+    name: "garage kit",
+    says: "a raw garage kit: an un-pillowed booming kick, deep loose-wire snare, open toms and dark sloshy cymbals",
+    sound: KitSound::Garage,
+};
+
+pub const STUDIO: KitPreset = KitPreset {
+    name: "studio kit",
+    says: "a warm studio jazz-funk kit: a round felt kick, woody silky snare, melodic toms and dark complex cymbals",
+    sound: KitSound::Studio,
 };
 
 pub const TR808: KitPreset = KitPreset {
@@ -286,11 +296,24 @@ pub const DULL_HAT: KitPreset = KitPreset {
     sound: KitSound::DullHat,
 };
 
-pub const PRESETS: &[KitPreset] = &[STAGE, TIGHT, TR808, TR909];
+pub const PRESETS: &[KitPreset] = &[STAGE, TIGHT, METAL, GARAGE, STUDIO, TR808, TR909];
 
 impl KitPreset {
     pub fn named(name: &str) -> Option<&'static KitPreset> {
         PRESETS.iter().find(|p| p.name == name)
+    }
+
+    /// Whether this preset is an acoustic kit (with skins, cymbals and overhead mics)
+    /// rather than a drum machine.
+    pub fn is_acoustic(self) -> bool {
+        matches!(
+            self.sound,
+            KitSound::Stage
+                | KitSound::Tight
+                | KitSound::Metal
+                | KitSound::Garage
+                | KitSound::Studio
+        )
     }
 }
 
@@ -424,6 +447,18 @@ crate::song::kind!(Kit {
         CYMBALS_TUNE: Semitones = Block(-12.0, 12.0, 0.0) [Pitch],
         HANDS_TUNE: Semitones = Block(-12.0, 12.0, 0.0) [Pitch],
         GAIN: Db = Held(-60.0, 12.0, 0.0) [Gain],
+        // Expressive per-strike ports (read where each stroke lands):
+        PLACE: Ratio = Strike(-1.0, 1.0, 0.0) [Timbre] as "strike",
+        DAMP: Ratio = Strike(0.0, 1.0, 0.0) [Timbre] as "damp",
+        HAMMER: Ratio = Strike(0.25, 2.5, 1.0) [Timbre] as "hammer",
+        RING: Ratio = Strike(0.25, 2.5, 1.0) [Timbre] as "ring",
+        TUNE: Semitones = Strike(-12.0, 12.0, 0.0) [Pitch] as "tune",
+        // Expressive moving ports (cymbal/drum choke, hi-hat pedal, snare wires, overhead mics, preamp drive):
+        CHOKE: Ratio = Held(0.0, 1.0, 0.0) [Timbre] as "choke": "a hand grabbing the cymbal or head: 0 rings on, 1 stops it",
+        PEDAL: Ratio = Block(-1.0, 1.0, -1.0) [Timbre] as "hat-open" own 0.0 "closed on a hat, open on an open hat": "how open the hi-hat is: 0 tight shut, 1 wide open",
+        WIRES: Ratio = Block(0.0, 2.0, 1.0) [Timbre] as "wires": "how hard the snare wires rattle: 0 off, 1 its own, 2 loose and heavy",
+        OVERHEAD: Ratio = Block(0.0, 2.0, 1.0) [Space] as "overhead": "how much of the microphones over the kit is heard: 0 close alone, 1 its own, 2 far",
+        DRIVE: Db = Block(0.0, 18.0, 0.0) [Drive] as "drive",
     },
     shape: |_| Shape {
         audio_out: 2 * GROUPS as u16,
@@ -452,6 +487,7 @@ struct Roll {
     vel: f32,
     /// Its drum's own level (a gain: the kit's trim).
     trim: f32,
+    art: Articulation,
     origin: i128,
     every: f64,
     k: u64,
@@ -479,7 +515,14 @@ impl Roll {
                 break;
             }
             let soft = if self.k % 2 == 1 { 0.88 } else { 1.0 };
-            kit.hit_at(self.hit, self.vel * soft, 0, self.pitch, level * self.trim);
+            kit.hit_styled(
+                self.hit,
+                self.vel * soft,
+                0,
+                self.pitch,
+                level * self.trim,
+                self.art,
+            );
             self.k = self.k.saturating_add(1);
         }
     }
@@ -507,14 +550,22 @@ impl Roll {
     }
 }
 
+const MOST_HELD: usize = 16;
+
 struct KitNode {
     kit: storm::Kit,
     template: storm::Kit,
     rate: f32,
     rolls: Vec<Roll>,
+    /// Currently held notes tracked for the `CHOKE` Held port (fixed-size, zero alloc).
+    held: [Option<(Occurrence, Group, bool)>; MOST_HELD],
     /// The most rolls it holds at once: the song's pool.
     pool: usize,
     trims: [f32; 2 * GROUPS],
+    pedal: f32,
+    wires: f32,
+    overhead: f32,
+    drive: f32,
     /// Each drum's own trim.
     pieces: PieceTrims,
     out: Outs<{ 2 * GROUPS }>,
@@ -529,8 +580,13 @@ impl KitNode {
             template,
             rate: prep.rate as f32,
             rolls: Vec::with_capacity(prep.pool.max(1)),
+            held: [None; MOST_HELD],
             pool: prep.pool.max(1),
             trims: [0.0; 2 * GROUPS],
+            pedal: -1.0,
+            wires: 1.0,
+            overhead: 1.0,
+            drive: 0.0,
             pieces: k.trims,
             out: Outs::new(),
         }
@@ -550,7 +606,12 @@ impl Node for KitNode {
     fn reset(&mut self) {
         self.kit.restore(&self.template);
         self.rolls.clear();
+        self.held = [None; MOST_HELD];
         self.trims = [0.0; 2 * GROUPS];
+        self.pedal = -1.0;
+        self.wires = 1.0;
+        self.overhead = 1.0;
+        self.drive = 0.0;
     }
 
     fn run(&mut self, cx: &mut Run<'_>) -> Activity {
@@ -582,12 +643,33 @@ impl Node for KitNode {
             }
             self.kit.trim(t);
         }
+        let pedal = cx.value(Kit::PEDAL).at(0);
+        if pedal.to_bits() != self.pedal.to_bits() {
+            self.pedal = pedal;
+            self.kit.set_pedal(pedal);
+        }
+        let wires = cx.value(Kit::WIRES).at(0);
+        if wires.to_bits() != self.wires.to_bits() {
+            self.wires = wires;
+            self.kit.set_wires(wires);
+        }
+        let overhead = cx.value(Kit::OVERHEAD).at(0);
+        if overhead.to_bits() != self.overhead.to_bits() {
+            self.overhead = overhead;
+            self.kit.set_overhead(overhead);
+        }
+        let drive = cx.value(Kit::DRIVE).at(0);
+        if drive.to_bits() != self.drive.to_bits() {
+            self.drive = drive;
+            self.kit.set_drive(drive);
+        }
         let now = i128::from(cx.now().0);
         let rate = self.rate;
         let mut steals = 0u32;
         let KitNode {
             kit,
             rolls,
+            held,
             pool,
             pieces,
             out,
@@ -612,6 +694,11 @@ impl Node for KitNode {
             for e in here {
                 if e.what == What::Off {
                     rolls.retain(|r| r.occ != e.occ);
+                    for slot in held.iter_mut() {
+                        if slot.is_some_and(|(o, _, _)| o == e.occ) {
+                            *slot = None;
+                        }
+                    }
                 }
             }
             for r in rolls.iter_mut() {
@@ -632,11 +719,36 @@ impl Node for KitNode {
                     continue;
                 };
                 let at = Drum::ALL.iter().position(|d| *d == s.drum).unwrap_or(0);
-                let (h, pitch) = (s.drum.hit(), ratio(s.tune + pieces.semitones(at)));
+                let tune_port = cx.note_value(e.occ, Kit::TUNE).at(i);
+                let (h, pitch) = (
+                    s.drum.hit(),
+                    ratio(s.tune + tune_port + pieces.semitones(at)),
+                );
                 let trim = pieces.gain(at);
                 let level = gain(cx.note_value(e.occ, Kit::GAIN).at(i));
+                let hammer = cx.note_value(e.occ, Kit::HAMMER).at(i);
+                let bright = if hammer.is_finite() {
+                    hammer.clamp(0.25, 2.5).log2().clamp(-1.0, 1.0)
+                } else {
+                    0.0
+                };
+                let strike = cx.note_value(e.occ, Kit::PLACE).at(i);
+                let place = if !strike.is_finite() || strike.abs() < 1e-4 {
+                    -1.0
+                } else {
+                    (0.5 - 0.5 * strike).clamp(0.0, 1.0)
+                };
+                let art = Articulation {
+                    place,
+                    damp: cx.note_value(e.occ, Kit::DAMP).at(i),
+                    bright,
+                    ring: cx.note_value(e.occ, Kit::RING).at(i),
+                };
                 if s.roll <= 0.0 {
-                    kit.hit_at(h, velocity, 0, pitch, level * trim);
+                    kit.hit_styled(h, velocity, 0, pitch, level * trim, art);
+                    if let Some(slot) = held.iter_mut().find(|x| x.is_none()) {
+                        *slot = Some((e.occ, s.drum.group(), false));
+                    }
                     continue;
                 }
                 // (At least a frame between strokes: a roll is never
@@ -648,6 +760,7 @@ impl Node for KitNode {
                     pitch,
                     vel: velocity,
                     trim,
+                    art,
                     origin: t - i128::from(elapsed),
                     every,
                     k: 0,
@@ -662,6 +775,15 @@ impl Node for KitNode {
                 }
                 roll.strike_due(kit, t, level);
                 rolls.push(roll);
+            }
+            for slot in held.iter_mut() {
+                if let Some((occ, group, choked)) = slot
+                    && !*choked
+                    && cx.note_value(*occ, Kit::CHOKE).at(i) > 0.5
+                {
+                    kit.choke_group(*group);
+                    *choked = true;
+                }
             }
             let groups = kit.run_groups();
             for (g, (l, r)) in groups.iter().enumerate() {

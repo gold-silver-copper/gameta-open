@@ -447,3 +447,27 @@ fn a_stroke_in_a_beat_starts_the_swing_anew() {
     assert!(open[1024] < 0.01, "{}", open[1024]);
     assert!(open[1024 + 512] > 0.4, "{}", open[1024 + 512]);
 }
+
+/// Cut in the middle of a beat, or silent as it begins, the rest of that beat is
+/// still the page's, and not the player's own.
+#[test]
+fn what_is_left_of_a_beat_that_is_cut_moves_as_written() {
+    let sway = "(wobbled (rates 5) (low (low (tune (1 1/2) (1 1/2) (1 1/2) (1 1/2) (1 1/2) (1 1/2) (1 1/2) (1 1/2)))))";
+    for (bars, line) in [
+        (1, format!("(section 1 full (wub {sway}))")),
+        (
+            1,
+            format!("(section 1 full (wub (loop (through 3/8 1 {sway}))))"),
+        ),
+        (
+            2,
+            format!("(section 2 full (wub (loop {sway})) (at 2 (silence 1/2)))"),
+        ),
+    ] {
+        let m = mouth(&wub("", &line).unwrap_or_else(|e| panic!("{line}: {e}")));
+        let all = moves(&m, bars);
+        let theirs = all.iter().find(|x| (x.1 - 5.0).abs() > 1e-9);
+        assert_eq!(theirs, None, "{line}: {all:?}");
+        assert!(!all.is_empty(), "{line}");
+    }
+}

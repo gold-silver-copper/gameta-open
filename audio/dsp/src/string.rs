@@ -1,6 +1,7 @@
 //! A plucked or driven string (Karplus-Strong waveguide).
 
 use crate::noise::White;
+use crate::rest::{fallen, kept};
 use crate::ring::Ring;
 use std::f32::consts::{PI, TAU};
 
@@ -351,6 +352,12 @@ impl KsString {
         (self.follow, self.arrived, self.back) = (0.0, 0.0, 0.0);
     }
 
+    /// The wave that went out `ago` samples ago (0: the last): what passes a
+    /// place on its way back from the far end.
+    pub(crate) fn sent(&self, ago: usize) -> f32 {
+        self.ring.back(ago)
+    }
+
     /// How loud it rings now (a peak follower with a 50 ms fall), to know
     /// when a voice is free.
     pub fn level(&self) -> f32 {
@@ -418,7 +425,11 @@ impl KsString {
         }
         let mean = sum / len.max(1) as f32;
         let peak = (hi - mean).max(mean - lo);
-        let scale = if peak > 0.0 && amp.is_finite() { amp / peak } else { 0.0 };
+        let scale = if peak > 0.0 && amp.is_finite() {
+            amp / peak
+        } else {
+            0.0
+        };
         for i in 0..len {
             let ago = len.saturating_sub(1 + i);
             let added = (wave(i, &mut self.noise) - mean) * scale;
@@ -601,19 +612,19 @@ impl KsString {
         self.prev = out;
         // (No palm: the string exactly as it is.)
         let lp = if self.palm < 1.0 {
-            self.palm_y += self.palm * (lp - self.palm_y);
+            self.palm_y = kept(self.palm_y + self.palm * (lp - self.palm_y));
             self.palm_y
         } else {
             lp
         };
         // (Nothing worn: the loop as it was.)
         let lp = if self.wear < 1.0 {
-            self.wear_y += self.wear * (lp - self.wear_y);
+            self.wear_y = kept(self.wear_y + self.wear * (lp - self.wear_y));
             self.wear_y
         } else {
             lp
         };
-        let mut y = self.ap * lp + self.ap_x - self.ap * self.ap_y;
+        let mut y = kept(self.ap * lp + self.ap_x - self.ap * self.ap_y);
         self.ap_x = lp;
         self.ap_y = y;
         // (No stiffness: the loop as it was.)
@@ -621,11 +632,11 @@ impl KsString {
             let a = self.disperse;
             for (x1, y1) in self.disperse_x.iter_mut().zip(&mut self.disperse_y) {
                 let x = y;
-                y = a * x + *x1 - a * *y1;
+                y = kept(a * x + *x1 - a * *y1);
                 (*x1, *y1) = (x, y);
             }
         }
-        self.follow = out.abs().max(self.follow * self.follow_fall);
+        self.follow = out.abs().max(fallen(self.follow, self.follow_fall));
         (self.arrived, self.back) = (out, y);
         y
     }
@@ -666,7 +677,7 @@ impl KsString {
         // (What is no number is silence: it would ring in the loop for
         // good.)
         let input = if input.is_finite() { input } else { 0.0 };
-        self.ring.push(self.loss * self.back + input);
+        self.ring.push(kept(self.loss * self.back + input));
         self.arrived
     }
 }
