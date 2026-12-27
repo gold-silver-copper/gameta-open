@@ -3185,3 +3185,14 @@ fn a_bow_and_a_breath_play_softly_when_asked() {
         assert!(of(who, line).is_none(), "{who}");
     }
 }
+
+/// A song's number is that song: asked for again it is the same page, and every
+/// player has the same part.
+#[test]
+fn a_number_is_always_the_same_song() {
+    for genre in crate::vau::GENRES {
+        let [a, b] = [(); 2].map(|()| crate::vau::piece(genre, 4711).unwrap());
+        assert_eq!(a.page, b.page, "{genre}");
+        assert!(a.score == b.score, "{genre}: {}", a.page);
+    }
+}
