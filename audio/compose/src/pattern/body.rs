@@ -1970,7 +1970,7 @@ mod tests {
 
     /// Two drummers are two. Of every two of twelve, on six bars of a beat
     /// and a roll, nine pairs in ten play a stroke with another limb or as a
-    /// rebound, or add one the other does not. And no two are the same.
+    /// rebound, or add two or more not shared. And no two are the same.
     #[test]
     fn two_drummers_are_two() {
         let mut strokes = rock(4);
@@ -1991,7 +1991,11 @@ mod tests {
             for b in &all[i + 1..] {
                 assert_ne!(a, b);
                 pairs += 1;
-                other += usize::from(ways(a) != ways(b));
+                // (A stroke played another way is one of each.)
+                let (a, b) = (ways(a), ways(b));
+                let own = a.iter().filter(|x| !b.contains(x)).count();
+                let theirs = b.iter().filter(|x| !a.contains(x)).count();
+                other += usize::from(own + theirs >= 2);
             }
         }
         assert!(10 * other >= 9 * pairs, "{other} of {pairs} pairs differ");
