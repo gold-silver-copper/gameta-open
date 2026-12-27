@@ -745,27 +745,18 @@ fn held_as_songs_ask_a_string_stays_itself(of: &Of) {
     assert!(wrong.len() <= 2 && wrong.iter().all(|w| w.0 < 0.5), "{}: {wrong:?}", of.size.name);
 }
 
-/// The bow keeps off the nodes: on a cello's open A a bow left at one place
-/// was found to let the seventh, the sixth and the fifth partial take over at
-/// 0.084, 0.105 and 0.139 of the string (34 places tried, three hands), and at
-/// 0.092 and 0.120, between them, none. Those are the nodes reckoned, and the
-/// places the bow is put at lie between them.
+/// Where the nodes are, as the bow finds them: on a cello's open A a bow left at
+/// one place (34 tried, three hands) was found to let high partials take over at
+/// 0.084, 0.105 and 0.139 of the string, half way between two nodes, and at 0.092
+/// and 0.120 none: those are the nodes of the seventh and the sixth.
 #[test]
-fn the_bow_is_put_between_the_nodes() {
-    let cello = Cello::of(&Size::CELLO, R, 1);
-    let long = Size::CELLO.length;
-    let node = |k: f32| cello.node(3, 220.0, k) / long;
-    let nodes = [7.0, 6.0, 5.0].map(node);
+fn the_nodes_are_where_a_bow_finds_them() {
+    let nodes = Cello::of(&Size::CELLO, R, 1).nodes(3, 220.0).map(|n| n / Size::CELLO.length);
     println!("nodes at {nodes:.4?}");
-    for (got, found) in nodes.into_iter().zip([0.084, 0.105, 0.139]) {
-        assert!((got - found).abs() < 0.005, "{nodes:?}");
-    }
-    let clear = cello.clear_places(3, 220.0).map(|c| c / long);
-    println!("clear of them {clear:.3?}");
-    assert!(clear.windows(2).all(|c| c[0] > c[1]), "{clear:?}");
-    for c in &clear[..10] {
-        let off = (2..16).map(|k| (node(k as f32) / c - 1.0).abs()).fold(1.0f32, f32::min);
-        assert!(off > 0.035, "{c}: {off} from a node");
+    assert!((nodes[5] - 0.092).abs() < 0.004 && (nodes[4] - 0.120).abs() < 0.004, "{nodes:?}");
+    for (k, found) in [(5, 0.084), (4, 0.105), (3, 0.139)] {
+        let middle = 0.5 * (nodes[k] + nodes[k + 1]);
+        assert!((middle - found).abs() < 0.006, "{middle} for {found}");
     }
 }
 

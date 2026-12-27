@@ -173,22 +173,15 @@ impl Cello {
             .map_or(0.0, |s| s.length(hz).min(s.open()))
     }
 
-    /// Where the bow is (m from the bridge) when it is on the first node of
-    /// partial `k` of `string`, sounding `hz` ([`Str::node`]). (The hair holds
-    /// by its outer edge, and the bridge answers a sample late.)
-    pub fn node(&self, string: usize, hz: f32, k: f32) -> f32 {
-        let size = &self.size;
-        let edge = 0.5 * size.ribbon * size.player.flat;
-        self.strings.get(string).map_or(0.0, |s| (s.node(hz, k) - 1.0) * size.length / s.open() - edge)
-    }
-
-    /// The places on `string` sounding `hz` that are half way from the node of
-    /// one partial to the next one's (m from the bridge, the furthest first).
-    /// (Drawn on a node a bow does not hold that partial, which then grows over
-    /// the note: on a cello's open A the sixth by 15 dB.)
-    pub fn clear_places(&self, string: usize, hz: f32) -> [f32; 14] {
-        let node = |k: usize| self.node(string, hz, k as f32);
-        std::array::from_fn(|k| 0.5 * (node(k + 2) + node(k + 3)))
+    /// The first nodes of partials 2 to 15 of `string` sounding `hz`, the furthest
+    /// from the bridge first (m from it): where a bow is clear of whistling.
+    /// (With the middle of its hair on one, 28 strokes in a hundred let a high
+    /// partial or a second slip grow; half way between two, 52; wherever the
+    /// player's own place was, 47. Five sizes, every string, six notes, three
+    /// weights, 26 places. The box has no part in it.)
+    pub fn nodes(&self, string: usize, hz: f32) -> [f32; 14] {
+        let node = |s: &Str, k: usize| s.node(hz, k as f32 + 2.0) * self.size.length / s.open();
+        self.strings.get(string).map_or([0.0; 14], |s| std::array::from_fn(|k| node(s, k)))
     }
 
     /// How far from `k` times the note partial `k` of `string` lies by itself,
