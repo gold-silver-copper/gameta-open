@@ -1215,11 +1215,11 @@ impl View {
         let here = score(aim);
         // (Nobody sounds in what scrolls: at most a stroke now and then above.)
         let bare = (moments.iter()).all(|(_, _, rows)| seen(rows, aim..aim + height) == 0);
-        // (Whoever is heard and in sight there still is.)
+        // (Whoever is heard and in sight still is, there; and it is no journey.)
         let keeps = |top: usize| {
             (moments.first()).is_some_and(|(heard, _, rows)| {
                 let sees = |top: usize| seen(rows, top..top + height) & heard;
-                sees(aim) & !sees(top) == 0
+                top.abs_diff(aim) <= height && sees(aim) & !sees(top) == 0
             })
         };
         let best = (0..=most)
