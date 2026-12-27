@@ -129,12 +129,6 @@
 ; where others stop.
 (op a-pad (who db far-off) here '(held ,who (level ,db) (room ,far-off)))
 (op by-ring (who db) here (if (is who 'vibes) (- db 4) db))
-; An 808 carries a +7 dB trap lift in play.rs: sit it 4 dB lower in tide's floor.
-(op a-tide-low (seat 'chair lvl far) here
-  (let before (hired '808s))
-  (let who (eval chair here))
-  (let hot (* (< before (hired '808s)) (= (is who '808-bass) 0)))
-  '(,seat ,who (level ,(if hot (- lvl 4) lvl)) (room ,far)))
 ; (No lower than a bass guitar goes.)
 (op a-low-key ('...modes) here
   '(key ,(pick 'c# 'd 'eb 'e 'f) ,(eval (nth modes (between 1 (count modes))) here)))
@@ -602,8 +596,8 @@
       ,(a-world)
       (players
         (drums ,(whoever 'drummer (likelier kit studio-kit tight-kit)) (level 4) ,(some-skins) ,(some-mics) (room ,(between -18 -10)))
-        ,(a-tide-low 'contra (whoever 'bass (reaching 36 48) (except guitars plucked bars grand harpsichord clavinet epiano glass stab saw-pluck pluck acid picked-bass bassgtr "drops 12 to 56 dB in 25 to 140 Hz mid-bar on tide's whole-bar bass notes") (likelier double-bass cello tuba)) 3 -18)
-        ,(a-tide-low 'sub (whoever 'sub (reaching 24 36) (except 808s (when (hired '808s)) "two 808s boom together and collapse tide's middle") (except acid struck-acid struck-reese "the bass floor drops 3 to 7 dB in 25 to 140 Hz over tide's long notes") (likelier deep-bass 808s)) 3 -24)
+        ,(a-low-seat 'contra (whoever 'bass (reaching 36 48) (except guitars plucked bars grand harpsichord clavinet epiano glass stab saw-pluck pluck acid picked-bass bassgtr "drops 12 to 56 dB in 25 to 140 Hz mid-bar on tide's whole-bar bass notes") (likelier double-bass cello tuba)) 3 '(less 4) '(room -18))
+        ,(a-low-seat 'sub (whoever 'sub (reaching 24 36) (except 808s (when (hired '808s)) "two 808s boom together and collapse tide's middle") (except acid struck-acid struck-reese "the bass floor drops 3 to 7 dB in 25 to 140 Hz over tide's long notes") (likelier deep-bass 808s)) 3 '(less 4) '(room -24))
         (figures ,(whoever 'keys (reaching 48 88) (likelier keys)) (level 2) (pan -0.15) (room -10))
         (lead ,(whoever 'singer (reaching 48 84) (except guitars "an amp guitar sits narrow and honking in the middle of tide") (except pipes pipe-pad saw-lead square-lead synth-lead talkbox theremin strings accordion bandoneon master-accordion "width 0.16 or less, LR +0.97 or more: dead-centre mono buzz in tide") (likelier bowed organs pads)) (level 4) (room -8) (echo -20))
         (upper ,(whoever 'singer (reaching 60 93) (except guitars "an amp guitar sits narrow and honking in the middle of tide") (except pipes pipe-pad saw-lead square-lead synth-lead talkbox theremin strings accordion bandoneon master-accordion "width 0.16 or less, LR +0.97 or more: dead-centre mono buzz in tide") (likelier bowed organs pads)) (level 1) (pan 0.18) (room -7))
