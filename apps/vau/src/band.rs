@@ -2,10 +2,12 @@
 //! genre and a number, written as [`Page`] and the engine's song.
 
 use crate::page::Page;
-use compose::pattern::lower::{Recordings, Tapes};
+use compose::pattern::lower::{PartTap, Recordings, Tapes};
+use compose::pattern::score::Score;
+use compose::pattern::time::Refused;
 use compose::vau::GENRES;
+use radio::Step;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::task::Poll;
 use std::time::Duration;
 use web_time::Instant;
 
@@ -180,6 +182,18 @@ pub struct Plan {
     wrote: u64,
     takes: Option<Recordings>,
     recording: Duration,
+    ahead: Option<Ahead>,
+}
+
+/// A song built before its takes are recorded, which go on being after it is handed
+/// over.
+struct Ahead {
+    takes: Recordings,
+    /// (Until it is.)
+    song: Option<radio::Written<Page>>,
+    since: Instant,
+    /// When it was: nobody hears it sooner.
+    handed: Option<Instant>,
 }
 
 impl Tune {
@@ -193,6 +207,7 @@ impl Tune {
             layout: None,
             takes: None,
             recording: Duration::ZERO,
+            ahead: None,
         })
     }
 
@@ -210,6 +225,13 @@ impl Tune {
 /// waiting for it.)
 const SLICE: Duration = Duration::from_millis(5);
 const ALONE: Duration = Duration::from_millis(40);
+/// How much of the pace it records at a page keeps while the song plays that it
+/// records for: with nothing else to be heard before, and with a song. (A page that
+/// makes sound in half its time has the other for all else, its pictures first.)
+const KEEPS: f64 = 0.3;
+const KEEPS_ON: f64 = 0.7;
+/// Before this it has not recorded for long enough to say how fast it does.
+const PACED: Duration = Duration::from_millis(100);
 
 impl Plan {
     fn layout(&self) -> (Page, u64) {
@@ -218,38 +240,98 @@ impl Plan {
         (page, began.elapsed().as_millis() as u64)
     }
 
-    /// Its next step; `alone` while no song has been heard yet.
+    /// Its next step; `alone` while no song has been heard yet. On a page a song
+    /// begins before its takes are all recorded.
     pub fn advance(
         &mut self,
         tapes: &mut Tapes,
         active: &AtomicBool,
         alone: bool,
-    ) -> Result<Poll<radio::Written<Page>>, String> {
+    ) -> Result<Step<Page>, String> {
+        self.step(tapes, active, alone, cfg!(target_family = "wasm"))
+    }
+
+    fn step(
+        &mut self,
+        tapes: &mut Tapes,
+        active: &AtomicBool,
+        alone: bool,
+        page: bool,
+    ) -> Result<Step<Page>, String> {
+        let said = |e: Refused| e.to_string();
         // Layout is another whole-page pass. On a browser give input and
         // audio a turn after it, before committing to any recording.
-        if cfg!(target_family = "wasm") && self.layout.is_none() {
+        if page && self.layout.is_none() && self.ahead.is_none() {
             self.layout = Some(self.layout());
-            return Ok(Poll::Pending);
+            return Ok(Step::More);
         }
         let began = Instant::now();
         let slice = if alone { ALONE } else { SLICE };
-        let takes = self
-            .takes
-            .get_or_insert_with(|| tapes.prepare(&self.piece.score));
-        let ready = takes
-            .record_while(|| {
-                active.load(Ordering::Acquire)
-                    && (!cfg!(target_family = "wasm") || began.elapsed() < slice)
-            })
-            .map_err(|e| e.to_string())?;
+        let going = || active.load(Ordering::Acquire) && (!page || began.elapsed() < slice);
+        if let Some(ahead) = &mut self.ahead {
+            let Ahead {
+                takes,
+                song,
+                since,
+                handed,
+            } = ahead;
+            let through = takes.record_while(going).map_err(said)?;
+            let paced = since.elapsed();
+            let keeps = if alone { KEEPS } else { KEEPS_ON };
+            let pace = keeps * takes.work() / paced.as_secs_f64().max(1e-3);
+            if let Some(written) =
+                song.take_if(|_| through || paced > PACED && takes.enough(pace, 0.0))
+            {
+                *handed = Some(Instant::now());
+                return Ok(Step::Ahead(written));
+            }
+            // (Far enough before the song, the pictures come first: at half this pace
+            // it still would be. The pace is that of all the time since it began, and
+            // so falls as it waits, until it does not any more.)
+            let played = handed.map_or(0.0, |at| at.elapsed().as_secs_f64());
+            let easy = takes.enough(0.5 * pace, played);
+            if through && let Some(Ahead { takes, .. }) = self.ahead.take() {
+                takes.keep(tapes);
+                return Ok(Step::Through);
+            }
+            return Ok(if easy { Step::Easy } else { Step::More });
+        }
+        let mut takes = (self.takes.take()).unwrap_or_else(|| tapes.prepare(&self.piece.score));
+        if page && !takes.through() {
+            let song = self.built(true, |score, tap| {
+                takes.lower_ahead(score, tap).map(|(song, _)| song)
+            })?;
+            self.ahead = Some(Ahead {
+                takes,
+                song: Some(song),
+                since: Instant::now(),
+                handed: None,
+            });
+            return Ok(Step::More);
+        }
+        let ready = takes.record_while(going).map_err(said)?;
+        self.takes = Some(takes);
         self.recording += began.elapsed();
         if !ready {
-            return Ok(Poll::Pending);
+            return Ok(Step::More);
         }
-        self.finish(true, tapes).map(Poll::Ready)
+        self.finish(true, tapes).map(Step::Written)
     }
 
     fn finish(&mut self, scopes: bool, tapes: &mut Tapes) -> Result<radio::Written<Page>, String> {
+        let takes = self.takes.take();
+        self.built(scopes, |score, tap| match takes {
+            Some(ready) => ready.lower(score, tap, tapes),
+            None => compose::pattern::lower::lower_with(score, tap, tapes),
+        })
+    }
+
+    /// The song as `lower` makes it of its score, and its page.
+    fn built(
+        &mut self,
+        scopes: bool,
+        lower: impl FnOnce(&Score, Option<PartTap<'_>>) -> Result<synth::song::Song, Refused>,
+    ) -> Result<radio::Written<Page>, String> {
         let tune = self.tune;
         let piece = &self.piece;
         let (page, sheet_ms) = self.layout.take().unwrap_or_else(|| self.layout());
@@ -260,13 +342,9 @@ impl Plan {
                 .as_deref()
                 .map_or(sound, |sl| crate::meter::tap(sl, s, sound, k))
         };
-        let tap_ref: Option<compose::pattern::lower::PartTap<'_>> =
-            scopes.then_some(&tap as compose::pattern::lower::PartTap<'_>);
-        let song = match self.takes.take() {
-            Some(ready) => ready.lower(&piece.score, tap_ref, tapes),
-            None => compose::pattern::lower::lower_with(&piece.score, tap_ref, tapes),
-        }
-        .map_err(|e| format!("{} {}: {e}", tune.genre, tune.number))?;
+        let tap_ref: Option<PartTap<'_>> = scopes.then_some(&tap as PartTap<'_>);
+        let song = lower(&piece.score, tap_ref)
+            .map_err(|e| format!("{} {}: {e}", tune.genre, tune.number))?;
         let lowered = (clock.elapsed() + self.recording).as_millis() as u64;
         Ok(radio::Written {
             song,
@@ -315,4 +393,44 @@ fn an_interrupted_capture_cannot_publish_a_partial_reel() {
     assert!(!batch.record_while(|| false).unwrap());
     assert!(batch.lower(&piece.score, None, &mut tapes).is_err());
     assert!(!tapes.prepare(&piece.score).advance().unwrap());
+}
+
+/// On a page a song on tape is handed over before its takes are all recorded, and
+/// only then; the rest is recorded when it is asked for again, and kept for the next
+/// song that is on it. (Off a page it is handed over with all of it.)
+#[cfg(test)]
+#[test]
+fn a_page_hands_a_taped_song_over_before_its_takes_are_through() {
+    // (Of no more takes than are kept.)
+    let tune = Tune {
+        genre: "breakcore",
+        number: 1,
+    };
+    let active = AtomicBool::new(true);
+    for page in [true, false] {
+        let mut tapes = Tapes::default();
+        let mut plan = tune.prepare().unwrap();
+        let (mut steps, mut left) = (0, None);
+        loop {
+            match plan.step(&mut tapes, &active, true, page).unwrap() {
+                Step::More | Step::Easy => steps += 1,
+                Step::Ahead(_) => {
+                    assert!(page && left.is_none());
+                    left = plan.ahead.as_ref().map(|a| !a.takes.through());
+                    steps = 0;
+                }
+                Step::Written(_) => {
+                    assert!(!page);
+                    break;
+                }
+                Step::Through => {
+                    assert_eq!(left, Some(true), "nothing was left to be recorded");
+                    break;
+                }
+            }
+        }
+        println!("page {page}: {steps} turns, {left:?}");
+        let again = tapes.prepare(&plan.piece.score);
+        assert!(again.through() || !page, "its takes were not kept");
+    }
 }

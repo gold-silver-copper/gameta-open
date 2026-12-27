@@ -3,14 +3,14 @@
 
 use crate::route::{Ask, Reason, Route, Station, Target};
 use crate::sound::{Stats, makes_way};
-use crate::{Band, Sheet, Written};
+use crate::{Band, Sheet, Step, Written};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender, TryRecvError};
-use std::task::Poll;
 use std::time::Duration;
 use synth::mixer::Host;
 use synth::song::{EngineFrame, SongFrame};
+use synth::tape::Needs;
 use web_time::Instant;
 
 /// The producer is already a ring ahead of the device. Allow the host time
@@ -51,6 +51,17 @@ struct Job<T> {
 struct Ready<T, S> {
     tune: T,
     written: Written<S>,
+    rest: Rest,
+}
+
+/// The writer goes on with the rest of a song for as long as this is kept (and while
+/// it is true: false, it could not).
+struct Rest(Arc<AtomicBool>);
+
+impl Drop for Rest {
+    fn drop(&mut self) {
+        self.0.store(false, Ordering::Release);
+    }
 }
 
 struct Playing<S> {
@@ -59,6 +70,9 @@ struct Playing<S> {
     zero: u64,
     end: u64,
     starved: bool,
+    /// What it needs of reels that are still being recorded, and who records them.
+    needs: Needs,
+    rest: Rest,
 }
 
 pub struct Conductor<B: Band, S> {
@@ -99,7 +113,7 @@ impl<B: Band, S: Sheet> Conductor<B, S> {
         selection: B,
         initial: B::Tune,
         mut prepare: impl FnMut(B::Tune) -> Result<P, String> + Send + 'static,
-        mut finish: impl FnMut(&mut P, &AtomicBool) -> Result<Poll<Written<S>>, String> + Send + 'static,
+        mut finish: impl FnMut(&mut P, &AtomicBool) -> Result<Step<S>, String> + Send + 'static,
     ) -> Result<Self, String> {
         let Wired {
             host,
@@ -113,6 +127,7 @@ impl<B: Band, S: Sheet> Conductor<B, S> {
         let timed = stats.clone();
         let mut yielded = false;
         let mut pending = None;
+        let mut resting: Option<(Arc<AtomicBool>, P)> = None;
         let started = work::again("writer", move || {
             if !std::mem::replace(&mut yielded, true) {
                 yields();
@@ -121,12 +136,34 @@ impl<B: Band, S: Sheet> Conductor<B, S> {
             // Give it a turn between scoring and lowering. Native writers
             // block on their own channel and never block the conductor.
             const TURN: Duration = Duration::from_millis(16);
+            // (First what a song that may be heard already still needs; and somebody
+            // who has skipped waits for the next one beside it.)
+            if let Some((active, mut plan)) = resting.take()
+                && active.load(Ordering::Acquire)
+            {
+                match finish(&mut plan, &active) {
+                    Ok(more @ (Step::More | Step::Easy)) => {
+                        resting = Some((active, plan));
+                        if !timed.asked.load(Ordering::Relaxed) {
+                            return Some(match more {
+                                Step::Easy => TURN,
+                                _ => Duration::ZERO,
+                            });
+                        }
+                    }
+                    Ok(_) => {}
+                    Err(_) => active.store(false, Ordering::Release),
+                }
+            }
             let (job, began, plan) = if let Some(pending) = pending.take() {
                 pending
             } else {
                 let job = if cfg!(target_family = "wasm") {
                     match todo.try_recv() {
                         Ok(job) => job,
+                        Err(TryRecvError::Empty) if resting.is_some() => {
+                            return Some(Duration::ZERO);
+                        }
                         Err(TryRecvError::Empty) => return Some(TURN),
                         Err(TryRecvError::Disconnected) => return None,
                     }
@@ -151,11 +188,16 @@ impl<B: Band, S: Sheet> Conductor<B, S> {
             let written = match plan {
                 Err(why) => Err(why),
                 Ok(mut plan) => match finish(&mut plan, &job.active) {
-                    Ok(Poll::Pending) => {
+                    Ok(Step::More | Step::Easy) => {
                         pending = Some((job, began, Some(Ok(plan))));
                         return Some(Duration::ZERO);
                     }
-                    Ok(Poll::Ready(written)) => Ok(written),
+                    Ok(Step::Written(written)) => Ok(written),
+                    Ok(Step::Ahead(written)) => {
+                        resting = Some((job.active, plan));
+                        Ok(written)
+                    }
+                    Ok(Step::Through) => Err("a song through before it was written".into()),
                     Err(why) => Err(why),
                 },
             };
@@ -222,6 +264,7 @@ impl<B: Band, S: Sheet> Conductor<B, S> {
                 }
             };
             self.host.drain();
+            self.hold_back();
             if self
                 .playing
                 .as_ref()
@@ -262,6 +305,18 @@ impl<B: Band, S: Sheet> Conductor<B, S> {
         })
     }
 
+    /// The sound goes no further than its reels are recorded.
+    fn hold_back(&mut self) {
+        let until = self.playing.as_mut().and_then(|p| {
+            // (With nobody to record them it would stand for ever: better without.)
+            let comes = p.rest.0.load(Ordering::Acquire);
+            let until = p.needs.until().filter(|_| comes)?;
+            Some(p.start + until)
+        });
+        let until = until.unwrap_or(u64::MAX);
+        self.stats.until.store(until, Ordering::Release);
+    }
+
     fn say(&self, t: Told<B, S>) {
         let _ = self.tell.send(t);
     }
@@ -271,6 +326,7 @@ impl<B: Band, S: Sheet> Conductor<B, S> {
     /// off it, and only dispatch again once the writer has answered.
     fn refresh(&mut self) {
         let [asked, ahead] = self.route.jobs(Instant::now());
+        self.stats.asked.store(asked.is_some(), Ordering::Relaxed);
         // Never spend a browser frame on an unrequested genre.
         let neighbor =
             if cfg!(target_family = "wasm") || self.route.wanted().is_some() || ahead.is_none() {
@@ -364,7 +420,12 @@ impl<B: Band, S: Sheet> Conductor<B, S> {
         let tune = job.tune;
         match result {
             Ok(written) => {
-                self.work.push(Ready { tune, written });
+                let rest = Rest(job.active);
+                self.work.push(Ready {
+                    tune,
+                    written,
+                    rest,
+                });
                 if self.stats.paused.load(Ordering::Relaxed)
                     && self
                         .route
@@ -441,8 +502,8 @@ impl<B: Band, S: Sheet> Conductor<B, S> {
                 })
         {
             if let Some(k) = self.work.iter().position(|w| w.tune == target.station.tune) {
-                let written = self.work.swap_remove(k).written;
-                self.land(target, written, at);
+                let Ready { written, rest, .. } = self.work.swap_remove(k);
+                self.land(target, written, rest, at);
             }
         } else if let Some(p) = &mut self.playing
             && soon > makes_way(p.end, u64::MAX, f64::from(self.rate))
@@ -453,7 +514,7 @@ impl<B: Band, S: Sheet> Conductor<B, S> {
         }
     }
 
-    fn land(&mut self, target: Target<B>, written: Written<S>, at: u64) {
+    fn land(&mut self, target: Target<B>, written: Written<S>, rest: Rest, at: u64) {
         let tune = target.station.tune;
         if let Err(why) = self
             .host
@@ -481,7 +542,10 @@ impl<B: Band, S: Sheet> Conductor<B, S> {
             zero,
             end: zero + length,
             starved: false,
+            needs: Needs::of(&written.song),
+            rest,
         });
+        self.hold_back();
         let asked_at = if target.reason == Reason::Ending {
             None
         } else {
@@ -565,9 +629,13 @@ mod tests {
         }
     }
 
+    fn rest() -> Rest {
+        Rest(Arc::new(AtomicBool::new(true)))
+    }
+
     fn conducting() -> Conductor<Channel, SlowBar> {
         let mut c = Conductor::new(wired(), Channel(false), 58000, Ok, |_, _| {
-            Ok(Poll::Ready(test_song(0.5)))
+            Ok(Step::Written(test_song(0.5)))
         })
         .unwrap();
         c.route.commit(c.route.wanted().unwrap());
@@ -578,6 +646,8 @@ mod tests {
             zero: 0,
             end: 128 * u64::from(RATE),
             starved: false,
+            needs: Needs::default(),
+            rest: rest(),
         });
         c
     }
@@ -675,6 +745,7 @@ mod tests {
         c.work.push(Ready {
             tune: c.route.wanted().unwrap().station.tune,
             written: test_song(-0.5),
+            rest: rest(),
         });
         let at = c.soon();
         assert!(!at.is_multiple_of(synth::song::Q as u64));
@@ -715,6 +786,7 @@ mod tests {
         c.work.push(Ready {
             tune: c.route.wanted().unwrap().station.tune,
             written: test_song(-0.5),
+            rest: rest(),
         });
         c.land_if_ready();
         assert_eq!(c.stats.ahead.cut.load(Ordering::Relaxed), keeps);
@@ -768,6 +840,81 @@ mod tests {
         assert_eq!(c.work.len(), 1);
         assert_eq!(c.work[0].tune, 58001);
         assert_eq!(c.writing.as_ref().unwrap().tune, 58501);
+    }
+
+    /// A song whose tape is still being recorded is not played past what is on it: the
+    /// sound stands where the recording does, and goes on with it, and no head has
+    /// come to where nothing was. (The fault: nobody holds it back, and heads do.)
+    #[test]
+    fn a_song_waits_for_its_tape() {
+        use synth::song::Pair;
+        use synth::tape::{Capture, Material, Reach, Recording, Tap, TapeBeat};
+        const BEAT: u64 = RATE as u64 / 2;
+        let heard = |held: bool| {
+            let span = Capture {
+                from: Beat::ZERO,
+                to: Beat::whole(16),
+                tail: Beat::ZERO,
+                tap: Tap::Master,
+            };
+            let mut recording = Recording::new(&test_song(0.5).song, span).unwrap();
+            let taken = recording.taken();
+            let mut s = SongBuilder::new(test_song(0.0).song.map().clone());
+            let mut m = Material::<()>::captured(&mut s, &taken, []).unwrap();
+            let grid = m.grid(TapeBeat::sixteenths(1)).unwrap();
+            let straight = m.straight(&grid, Reach::Span).unwrap();
+            m.write(&mut s, Beat::ZERO, Beat::parts::<4>(1), &straight)
+                .unwrap();
+            let sound: Pair = m.deck().pair();
+            s.output_pair(sound, [0, 1]);
+            let song = s.build().unwrap();
+
+            let (host, engine) = Host::new(&crate::sound::engine_config(RATE)).unwrap();
+            let mut c = conducting();
+            c.host = host;
+            let deck = crate::sound::Deck::new(engine, c.stats.clone(), RATE, |_| {});
+            let begun = Arc::new(AtomicBool::new(true));
+            let (mut feeder, mut tap) = crate::sound::split(deck, c.stats.clone(), RATE, begun);
+            c.route.ask(Ask::Next);
+            c.work.push(Ready {
+                tune: c.route.wanted().unwrap().station.tune,
+                written: Written {
+                    song,
+                    ..test_song(0.0)
+                },
+                rest: rest(),
+            });
+            c.land_if_ready();
+            let start = c.playing.as_ref().unwrap().start;
+            let mut stands = Vec::new();
+            let mut block = vec![0.0; 2 * 1024];
+            for turn in 0..1200 {
+                // (It is recorded for a while, not at all for a while, and to its end.)
+                if turn < 40 || turn > 400 {
+                    recording.advance();
+                }
+                if held {
+                    c.hold_back();
+                } else {
+                    c.stats.until.store(u64::MAX, Ordering::Relaxed);
+                }
+                while feeder.feed() {}
+                tap.fill(&mut block);
+                let (at, there) = (c.stats.frame(), taken.reel().recorded());
+                if held && there < taken.reel().frames() {
+                    assert!(at <= start + there, "{at} past {start} + {there}");
+                }
+                if turn == 200 || turn == 400 {
+                    stands.push(at);
+                }
+            }
+            (stands, c.stats.frame() - start, taken.reel().missed())
+        };
+        let (stands, played, missed) = heard(true);
+        assert_eq!(stands.first(), stands.last(), "it did not stand");
+        assert!(played > 16 * BEAT, "it stood for good at {played}");
+        assert_eq!(missed, 0);
+        assert!(heard(false).2 > 0, "nobody would have noticed");
     }
 
     /// Where the output keeps sound ahead a song is written once there is enough of
@@ -825,7 +972,7 @@ mod tests {
             if *t == 58500 {
                 Err("missing".into())
             } else {
-                Ok(Poll::Ready(test_song(0.5)))
+                Ok(Step::Written(test_song(0.5)))
             }
         })
         .unwrap();
@@ -860,7 +1007,7 @@ mod tests {
             },
             move |tune, _| {
                 lowered.send(*tune).unwrap();
-                Ok(Poll::Ready(test_song(0.25)))
+                Ok(Step::Written(test_song(0.25)))
             },
         )
         .unwrap();

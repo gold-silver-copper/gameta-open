@@ -5,6 +5,7 @@
 use crate::band::{Selection, Tune};
 use crate::page::Page;
 use crate::view::{self, View};
+use radio::Step;
 use radio::live::Heard;
 use radio::route::Ask;
 use radio::sound::Device;
@@ -52,7 +53,7 @@ pub fn start(tune: Tune, opening: &Opening, device: &Device) -> Result<App, Stri
         Tune::prepare,
         move |plan, active| {
             let step = plan.advance(&mut tapes, active, alone);
-            alone &= !matches!(step, Ok(Poll::Ready(_)));
+            alone &= !matches!(step, Ok(Step::Written(_) | Step::Ahead(_)));
             step
         },
     )?;

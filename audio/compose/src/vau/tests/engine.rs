@@ -318,3 +318,106 @@ fn a_line_that_goes_wrong_in_the_middle_of_a_song_is_caught() {
     let why = off_the_fader(&levels(&ridden(40.0))).unwrap_err();
     assert_eq!(why, "the desk rides to 40 dB in bar 9");
 }
+
+/// A song built before its reels are recorded, and recorded then in the order it
+/// needs them, is to the bit the song built on finished ones: its first half minute,
+/// of the taped songs of several kinds, a copy of a tape among them. And played
+/// while they are recorded, held back where they are not there yet, it is still.
+/// (The fault: played without waiting for anything.)
+#[test]
+fn a_song_built_ahead_of_its_tapes_is_the_same_song() {
+    let config = Config {
+        rate: RATE,
+        channels: 2,
+        plans: 16,
+        garbage: 4096,
+        live: 0,
+        ..Config::default()
+    };
+    let blocks = 30 * RATE as usize / synth::song::Q;
+    let songs = [
+        ("breakcore", 1),
+        ("breakcore", 5),
+        ("breakcore", 4),
+        ("trap", 1),
+    ];
+    let (mut taped, mut waited, mut hurt) = (0, 0, 0);
+    for (genre, n) in songs {
+        let score = crate::vau::piece(genre, n).unwrap().score;
+        let mut finished = Tapes::default().prepare(&score);
+        assert!(finished.record_while(|| true).unwrap());
+        let song = finished.lower(&score, None, &mut Tapes::default()).unwrap();
+        let play = |song: &synth::song::Song, before: &mut dyn FnMut(u64)| {
+            let (mut host, mut engine) = Host::new(&config).unwrap();
+            host.seek_at(song, EngineFrame(0), SongFrame(0)).unwrap();
+            let mut out: Vec<u32> = Vec::new();
+            for k in 0..blocks {
+                before((k * synth::song::Q) as u64);
+                let block = engine.step();
+                let sides = [block.get(0), block.get(1)];
+                out.extend(
+                    sides
+                        .iter()
+                        .flatten()
+                        .flat_map(|x| x.iter().map(|x| x.to_bits())),
+                );
+            }
+            out
+        };
+        let want = play(&song, &mut |_| {});
+
+        for waits in [true, false] {
+            let mut ahead = Tapes::default().prepare(&score);
+            let (song, mut needs) = ahead.lower_ahead(&score, None).unwrap();
+            if needs.each().is_empty() {
+                continue;
+            }
+            let own: Vec<_> = needs.each().iter().map(|n| n.reel.clone()).collect();
+            let got = play(&song, &mut |at| {
+                // (As a page does it: a slice now and then, and what is missing
+                // before it goes on.)
+                if waits {
+                    let _ = ahead.advance().unwrap();
+                    while needs
+                        .until()
+                        .is_some_and(|u| u < at + synth::song::Q as u64)
+                    {
+                        waited += 1;
+                        let _ = ahead.advance().unwrap();
+                    }
+                }
+            });
+            let missed: u64 = own.iter().map(|r| r.missed()).sum();
+            if waits {
+                taped += 1;
+                assert_eq!(missed, 0, "{genre} {n}");
+                assert!(got == want, "{genre} {n} is another song");
+            } else {
+                hurt += usize::from(missed > 0 && got != want);
+            }
+        }
+    }
+    println!("{taped} songs on tape, waited {waited} times, {hurt} hurt by not waiting");
+    assert!(taped >= 3 && waited > 0 && hurt == taped);
+}
+
+/// Whether a song on tape can begin is a matter of the pace its takes are recorded at,
+/// and whether it can go on of where it is: at no pace not before all is there, at a
+/// great one with next to nothing; and one far into it with nothing done cannot.
+#[test]
+fn a_taped_song_begins_when_its_takes_will_keep_ahead_of_it() {
+    let score = crate::vau::piece("breakcore", 1).unwrap().score;
+    let mut takes = Tapes::default().prepare(&score);
+    takes.lower_ahead(&score, None).unwrap();
+    assert!(!takes.enough(0.0, 0.0) && !takes.enough(1e12, 1e6));
+    let (mut slow, mut quick) = (0.0, None);
+    while !takes.advance().unwrap() {
+        if quick.is_none() && takes.enough(1e9, 0.0) {
+            quick = Some(takes.work());
+        }
+        assert!(!takes.enough(0.0, 0.0) || takes.work() > slow);
+        slow = takes.work();
+    }
+    assert!(takes.enough(0.0, 0.0) && takes.enough(0.0, 1e6));
+    assert!(quick.is_some_and(|q| q < 0.5 * takes.work()), "{quick:?}");
+}
