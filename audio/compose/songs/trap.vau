@@ -130,6 +130,8 @@
 (op blows-last () here 0)
 ; Whether who has the chords stays when the tune comes in.
 (op bed-stays () here 0)
+; Whether its last drop goes on for twice as long, whatever came before.
+(op ends-long () here 0)
 ; How loud the tune is.
 (op sings-at () here (between 3 5))
 ; ---- The band ----
@@ -304,7 +306,7 @@
         (s alone climb ,@changed ,@second-drop feint ,@sinks ,@(to-the-air) air ,@(from-the-air) climb ,@(third-drop sunk) climb ,@home)
         (s ,@(becomes '(e)) air ,@(from-the-air) ,@second-drop alone climb ,@sinks ,@(third-drop sunk) feint climb ,@home)) order)
       ,@(the-switch things from by 2)
-      (rewrite drop the-finale ,@(if (+ (= order 3) (= order 7)) '(e longer) '(e)) (joined-by (lead (loop (free theme)))) (joined-by (other (loop reply))) (joined-by (held (moving 0.7 (loop (low way))))) (joined-by (keys (loop comping))))
+      (rewrite drop the-finale ,@(if (+ (= order 3) (= order 7) (ends-long)) '(e longer) '(e)) (joined-by (lead (loop (free theme)))) (joined-by (other (loop reply))) (joined-by (held (moving 0.7 (loop (low way))))) (joined-by (keys (loop comping))))
       drop
       ,(a-close)))))
     (the-seams)))

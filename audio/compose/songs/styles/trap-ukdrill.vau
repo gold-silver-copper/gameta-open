@@ -57,6 +57,7 @@
 ; It breaks off where the others go on: its orders are nobody else's.
 (op its-order (n) here (+ 8 (mod n 6)))
 (op short-opening (bpm) here (pick 4 8))
+(op ends-long () here (pick 0 1))
 ; (In one song in three where it is alone, it glides: once, and longer than a bar.)
 (op a-glide () here (pick 9/5 2 0 0 0 0))
 (op own-808 () here '808-glide)
