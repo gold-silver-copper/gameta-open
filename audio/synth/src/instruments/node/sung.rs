@@ -353,7 +353,7 @@ pub const SOUNDS: super::sounds::Sounds = &[
             Draw::Of(&[
                 ("a small throat", &[("size", 0.88, 0.94)]),
                 ("a big throat", &[("size", 1.08, 1.14)]),
-                ("breathy", &[("air", 1.5, 1.8)]),
+                ("breathy", &[("air", 2.4, 2.8)]),
                 ("dark, on oh", &[("vowel", 0.75, 1.05)]),
                 ("rough in the throat", &[("growl", 0.4, 0.55)]),
                 ("near an ooh", &[("vowel", 1.6, 1.9)]),
@@ -371,7 +371,7 @@ pub const SOUNDS: super::sounds::Sounds = &[
             Draw::Of(&[
                 ("a small throat", &[("size", 0.88, 0.94)]),
                 ("a big throat", &[("size", 1.08, 1.14)]),
-                ("breathy", &[("air", 1.5, 1.8)]),
+                ("breathy", &[("air", 1.8, 2.1)]),
                 ("dark, on oh", &[("vowel", 0.75, 1.05)]),
                 ("rough in the throat", &[("growl", 0.4, 0.55)]),
                 ("near an ooh", &[("vowel", 1.6, 1.9)]),
@@ -389,9 +389,9 @@ pub const SOUNDS: super::sounds::Sounds = &[
             Draw::Of(&[
                 ("a small throat", &[("size", 0.88, 0.94)]),
                 ("a big throat", &[("size", 1.08, 1.14)]),
-                ("breathy", &[("air", 1.5, 1.8)]),
+                ("breathy", &[("air", 2.0, 2.3)]),
                 ("dark, on oh", &[("vowel", 0.75, 1.05)]),
-                ("rough in the throat", &[("growl", 0.4, 0.55)]),
+                ("rough in the throat", &[("growl", 0.8, 0.95)]),
                 ("near an ooh", &[("vowel", 1.6, 1.9)]),
             ]),
             Draw::Word("breath", 0.85, 1.15),

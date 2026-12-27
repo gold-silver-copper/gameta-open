@@ -156,6 +156,15 @@ fn offered<K: Listed + Clone>(
         let middles: Vec<(&str, Said)> = (chars.iter())
             .map(|(what, line)| (*what, said(row, &along(line, 0.5))))
             .collect();
+        // (What is called breathy or rough is so to an ear, not by a hair.)
+        for (what, x) in &middles {
+            let (far, of) = match *what {
+                "breathy" => (10.0 * (x.top / own.top).log10(), "more of it over 3 kHz"),
+                "rough in the throat" => (x.apart(&own), "from its own"),
+                _ => continue,
+            };
+            alike.push((far, format!("{name}: {what}: {far:.1} dB {of}")));
+        }
         for (k, (a, x)) in middles.iter().enumerate() {
             for (b, y) in middles.iter().skip(k + 1) {
                 alike.push((
