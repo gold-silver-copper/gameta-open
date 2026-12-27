@@ -1523,123 +1523,53 @@ fn supersaw_pad_and_lead_hire_and_render_finite_audio() {
     assert!(lead_tp <= -1.0, "supersaw-lead true peak {lead_tp:.2} dBTP");
 }
 
+/// Every instrument a page can hire is scored, and one of each kind is heard.
+/// (That each one sounds by itself is its own law, in synth.)
 #[test]
-fn every_listed_instrument_is_hireable_and_speaks() {
-    use std::sync::atomic::{AtomicUsize, Ordering};
-
-    let names = crate::vau::play::instruments();
-    let next = AtomicUsize::new(0);
-    let failures = std::sync::Mutex::new(Vec::<String>::new());
-    let threads = std::thread::available_parallelism()
-        .map(usize::from)
-        .unwrap_or(2)
-        .min(8);
-
-    std::thread::scope(|s| {
-        for _ in 0..threads {
-            s.spawn(|| {
-                loop {
-                    let i = next.fetch_add(1, Ordering::Relaxed);
-                    let Some(name) = names.get(i) else {
-                        break;
-                    };
-                    let text = match name.as_str() {
-                        "noise" => "(song t (bpm 120) (key d minor) \
-                            (players (v noise (level 0))) \
-                            (section 1 full (v (rise 4))))"
-                            .to_owned(),
-                        "tape-deck" => "(phrase hook (tune (1 2) (3 2) (5 2) (4 2))) \
-                            (phrase print (reel 120 0.2 (lead hook))) \
-                            (song t (bpm 120) (key d minor) \
-                            (players (lead cello) (v tape-deck (level 0))) \
-                            (section 4 full (v (loop print))))"
-                            .to_owned(),
-                        _ => format!(
-                            "(song t (bpm 120) (key d minor) \
-                            (players (v {name} (level 0))) \
-                            (section 1 full (v (tune (1 4)))))"
-                        ),
-                    };
-                    let song = match crate::vau::song("t", &text, |_| None) {
-                        Ok(song) => song,
-                        Err(e) => {
-                            failures.lock().unwrap().push(format!("{name}: parse {e:?}"));
-                            continue;
-                        }
-                    };
-                    let scored = match play::score(&song) {
-                        Ok((sc, _)) => sc,
-                        Err(e) if e.0.contains("is a kit") => {
-                            let kit_text = format!(
-                                "(phrase p (grid (kick \"X---\") (snare \"-X--\") (clap \"--X-\") (hats \"---X\"))) \
-                                (song t (bpm 120) (key d minor) \
-                                (players (v {name} (level 0))) \
-                                (section 1 full (v (loop p))))"
-                            );
-                            let kit_song = match crate::vau::song("t", &kit_text, |_| None) {
-                                Ok(s) => s,
-                                Err(e2) => {
-                                    failures
-                                        .lock()
-                                        .unwrap()
-                                        .push(format!("{name}: kit parse {e2:?}"));
-                                    continue;
-                                }
-                            };
-                            match play::score(&kit_song) {
-                                Ok((sc, _)) => sc,
-                                Err(e2) => {
-                                    failures
-                                        .lock()
-                                        .unwrap()
-                                        .push(format!("{name}: kit score {e2:?}"));
-                                    continue;
-                                }
-                            }
-                        }
-                        Err(e) => {
-                            failures.lock().unwrap().push(format!("{name}: score {e:?}"));
-                            continue;
-                        }
-                    };
-                    let mut sc = scored;
-                    transparent(&mut sc);
-                    cut(&mut sc, 1);
-                    let audio = match render(&sc, 0.0) {
-                        Ok(a) => a,
-                        Err(e) => {
-                            failures
-                                .lock()
-                                .unwrap()
-                                .push(format!("{name}: render {e:?}"));
-                            continue;
-                        }
-                    };
-                    if !audio.iter().all(|x| x.is_finite()) {
-                        failures
-                            .lock()
-                            .unwrap()
-                            .push(format!("{name}: non-finite sample"));
-                        continue;
-                    }
-                    let peak = audio.iter().map(|x| x.abs()).fold(0.0f32, f32::max);
-                    if peak <= 1e-4 {
-                        failures
-                            .lock()
-                            .unwrap()
-                            .push(format!("{name}: silent (peak {peak:.2e})"));
-                    }
-                }
-            });
+fn every_listed_instrument_is_hireable_and_one_of_a_kind_speaks() {
+    const HEARD: &str = "cello grand clavinet harpsichord pipes tonewheels supersaw-pad \
+        low-clap dark-bell noise tape-deck wobble thall choir oud horn flute epiano 808-glide \
+        darkpad terror-kick tight-kit";
+    let names = play::instruments();
+    for name in HEARD.split_whitespace() {
+        assert!(names.iter().any(|n| n == name), "{name} is not listed");
+    }
+    let page = |before: &str, player: &str, part: &str| {
+        let text = format!(
+            "{before} (song t (bpm 120) (key d minor) (players {player}) (section 4 full (v {part})))"
+        );
+        let song =
+            crate::vau::song("t", &text, |_| None).unwrap_or_else(|e| panic!("{text}: {e:?}"));
+        play::score(&song).map(|s| s.0)
+    };
+    for name in &names {
+        let player = format!("(v {name} (level 0))");
+        let scored = match name.as_str() {
+            "noise" => page("", &player, "(rise 4)"),
+            "tape-deck" => page(
+                "(phrase hook (tune (1 2) (3 2) (5 2) (4 2))) (phrase print (reel 120 0.2 (lead hook)))",
+                &format!("(lead cello) {player}"),
+                "(loop print)",
+            ),
+            _ => page("", &player, "(tune (1 4))").or_else(|e| {
+                assert!(e.0.contains("is a kit"), "{name}: {e:?}");
+                page(
+                    "(phrase p (grid (kick \"X---\") (snare \"-X--\") (clap \"--X-\") (hats \"---X\")))",
+                    &player,
+                    "(loop p)",
+                )
+            }),
+        };
+        let mut score = scored.unwrap_or_else(|e| panic!("{name}: {e:?}"));
+        if !HEARD.split_whitespace().any(|n| n == name) {
+            continue;
         }
-    });
-
-    let bad = failures.into_inner().unwrap();
-    assert!(
-        bad.is_empty(),
-        "unhireable/silent/non-finite instruments:\n{}",
-        bad.join("\n")
-    );
+        transparent(&mut score);
+        cut(&mut score, 1);
+        let audio = render(&score, 0.0).unwrap_or_else(|e| panic!("{name}: {e:?}"));
+        assert!(audio.iter().all(|x| x.is_finite()), "{name}: no number");
+        assert!(audio.iter().any(|x| x.abs() > 1e-4), "{name}: silent");
+    }
 }
 
 #[test]

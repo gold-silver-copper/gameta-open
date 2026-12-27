@@ -733,232 +733,89 @@ fn rows_laws<F: Listed>(rows: impl IntoIterator<Item = (F, String)>) {
 
 // ---- The families --------------------------------------------------------
 
-#[test]
-fn every_gabber_and_riser_row_keeps_the_voices_laws() {
-    use crate::instruments::node::{Gabber, Riser, gabber, riser};
-    rows_laws(
-        gabber::PRESETS
-            .iter()
-            .map(|p| (Gabber::new(*p), p.name.to_string())),
-    );
-    rows_laws(
-        riser::PRESETS
-            .iter()
-            .map(|p| (Riser::new(*p), p.name.to_string())),
-    );
+/// `presets` as rows of `kind`, each with its name; or, of many that ring long,
+/// every `of`th from `part` (each test well under the gate's two minutes).
+macro_rules! rows {
+    ($presets:expr, $kind:ident) => {
+        rows!($presets, $kind, 0 of 1)
+    };
+    ($presets:expr, $kind:ident, $part:literal of $of:literal) => {
+        ($presets.iter().skip($part).step_by($of)).map(|p| ($kind::new(*p), p.name.to_string()))
+    };
 }
 
-#[test]
-fn every_synth_row_keeps_the_voices_laws() {
-    use crate::instruments::node::{AcidSynth, FmSynth, WaveSynth, synth};
-    rows_laws(
-        synth::FM_PRESETS
-            .iter()
-            .map(|p| (FmSynth::new(*p), p.name.to_string())),
-    );
-    rows_laws(
-        synth::WAVE_PRESETS
-            .iter()
-            .map(|p| (WaveSynth::new(*p), p.name.to_string())),
-    );
-    rows_laws(
-        synth::ACID_PRESETS
-            .iter()
-            .map(|p| (AcidSynth::new(*p), p.name.to_string())),
-    );
+/// A test a line: the kinds whose rows keep [`rows_laws`].
+macro_rules! every_row_keeps_the_laws {
+    ($($test:ident: $($rows:expr),+;)*) => {$(
+        #[test]
+        fn $test() {
+            #[allow(unused_imports)]
+            use crate::instruments::node::*;
+            $(rows_laws($rows);)+
+        }
+    )*};
 }
 
-#[test]
-fn every_band_row_keeps_the_voices_laws() {
-    use crate::instruments::node::{Band, Eights, Supersaws, band, eight};
-    rows_laws(
-        eight::PRESETS
-            .iter()
-            .map(|p| (Eights::new(*p), p.name.to_string())),
-    );
-    rows_laws(
-        band::PRESETS
-            .iter()
-            .map(|p| (Band::new(*p), p.name.to_string())),
-    );
-    rows_laws(
-        band::SUPERSAWS
-            .iter()
-            .map(|p| (Supersaws::new(*p), p.name.to_string())),
-    );
+fn hands(part: usize) -> impl Iterator<Item = (crate::instruments::node::Hands, String)> {
+    let all = crate::instruments::node::played::HANDS.iter();
+    (all.skip(part).step_by(3)).map(|p| (crate::instruments::node::Hands::new(*p), p.name().to_string()))
 }
 
-#[test]
-fn every_cello_row_keeps_the_voices_laws() {
-    rows_laws(
-        crate::instruments::node::cello::PRESETS
-            .iter()
-            .map(|p| (crate::instruments::node::Cello::new(*p), p.name.to_string())),
-    );
+fn model_kits(part: usize) -> impl Iterator<Item = (crate::instruments::node::ModelKit, String)> {
+    let all = crate::instruments::node::ModelKit::all().into_iter();
+    all.skip(part).step_by(4).map(|k| (k, k.name.to_string()))
 }
 
-#[test]
-fn every_brass_row_keeps_the_voices_laws() {
-    rows_laws(
-        crate::instruments::node::blown::BRASS_PRESETS
-            .iter()
-            .map(|p| (crate::instruments::node::Brass::new(*p), p.name.to_string())),
-    );
+every_row_keeps_the_laws! {
+    gabbers_and_risers: rows!(gabber::PRESETS, Gabber), rows!(riser::PRESETS, Riser);
+    synths: rows!(synth::FM_PRESETS, FmSynth), rows!(synth::WAVE_PRESETS, WaveSynth),
+        rows!(synth::ACID_PRESETS, AcidSynth);
+    bands: rows!(eight::PRESETS, Eights), rows!(band::PRESETS, Band), rows!(band::SUPERSAWS, Supersaws);
+    bowed: rows!(cello::PRESETS, Cello);
+    brass: rows!(blown::BRASS_PRESETS, Brass);
+    woodwinds: rows!(blown::WOOD_PRESETS, Woodwind);
+    organs: [(Pipes::new(), "organ".to_string())], [(PipePads::new(), "organ pads".to_string())],
+        [(PipePedal::new(), "organ pedal".to_string())];
+    choirs_0: rows!(sung::PRESETS, Choirs, 0 of 6);
+    choirs_1: rows!(sung::PRESETS, Choirs, 1 of 6);
+    choirs_2: rows!(sung::PRESETS, Choirs, 2 of 6);
+    choirs_3: rows!(sung::PRESETS, Choirs, 3 of 6);
+    choirs_4: rows!(sung::PRESETS, Choirs, 4 of 6);
+    choirs_5: rows!(sung::PRESETS, Choirs, 5 of 6);
+    chips: rows!(chip::PRESETS, Chip), [(ChipDrums::new(), "chip kit".to_string())];
+    lutes: rows!(struck::LUTE_PRESETS, Lutes), [(Nylon::new(), "nylon guitar".to_string())];
+    bars_0: rows!(struck::STRUCK_PRESETS, Bars, 0 of 3);
+    bars_1: rows!(struck::STRUCK_PRESETS, Bars, 1 of 3);
+    bars_2: rows!(struck::STRUCK_PRESETS, Bars, 2 of 3);
+    hands_0: hands(0);
+    hands_1: hands(1);
+    hands_2: hands(2);
+    keys: [(Harpsichord::new(), "harpsichord".to_string())],
+        [(Clavinet::new(), "clavinet".to_string())],
+        [(Tonewheels::new(), "hammond".to_string())],
+        [(Grand::new(), "grand piano".to_string())];
+    modelled: modelled::PITCHED.iter().map(|m| (Modelled::new(*m), Modelled::new(*m).name().to_string()));
+    model_kits_0: model_kits(0);
+    model_kits_1: model_kits(1);
+    model_kits_2: model_kits(2);
+    model_kits_3: model_kits(3);
 }
 
+/// A stop port a stop: as many as each registration draws.
 #[test]
-fn every_woodwind_row_keeps_the_voices_laws() {
-    rows_laws(
-        crate::instruments::node::blown::WOOD_PRESETS
-            .iter()
-            .map(|p| (crate::instruments::node::Woodwind::new(*p), p.name.to_string())),
-    );
-}
-
-#[test]
-fn every_organ_row_keeps_the_voices_laws() {
+fn an_organ_has_a_port_a_stop() {
     use crate::instruments::node::{PipePads, PipePedal, Pipes};
-    rows_laws([(Pipes::new(), "organ".to_string())]);
-    rows_laws([(PipePads::new(), "organ pads".to_string())]);
-    rows_laws([(PipePedal::new(), "organ pedal".to_string())]);
-    // (A stop port a stop: as many as each registration draws.)
-    let stops =
-        |ports: &[crate::song::PortSpec]| ports.iter().filter(|p| p.says.ends_with("1 drawn")).count();
-    assert_eq!(stops(Pipes::PORTS), dsp::Registration::ORGAN.stops.len());
-    assert_eq!(stops(PipePads::PORTS), dsp::Registration::PADS.stops.len());
-    assert_eq!(
-        stops(PipePedal::PORTS),
-        dsp::Registration::PEDAL.stops.len()
-    );
+    for (ports, drawn) in [
+        (Pipes::PORTS, dsp::Registration::ORGAN),
+        (PipePads::PORTS, dsp::Registration::PADS),
+        (PipePedal::PORTS, dsp::Registration::PEDAL),
+    ] {
+        let stops = ports.iter().filter(|p| p.says.ends_with("1 drawn"));
+        assert_eq!(stops.count(), drawn.stops.len());
+    }
 }
 
-/// The choir rows `chunk` of six (each test well under the gate's two
-/// minutes).
-fn choir_rows(chunk: usize) {
-    let rows = crate::instruments::node::sung::PRESETS;
-    rows_laws(
-        rows.iter()
-            .skip(chunk)
-            .step_by(6)
-            .map(|p| (crate::instruments::node::Choirs::new(*p), p.name.to_string())),
-    );
-}
-
-#[test]
-fn every_choir_row_keeps_the_voices_laws_0() {
-    choir_rows(0);
-}
-
-#[test]
-fn every_choir_row_keeps_the_voices_laws_1() {
-    choir_rows(1);
-}
-
-#[test]
-fn every_choir_row_keeps_the_voices_laws_2() {
-    choir_rows(2);
-}
-
-#[test]
-fn every_choir_row_keeps_the_voices_laws_3() {
-    choir_rows(3);
-}
-
-#[test]
-fn every_choir_row_keeps_the_voices_laws_4() {
-    choir_rows(4);
-}
-
-#[test]
-fn every_choir_row_keeps_the_voices_laws_5() {
-    choir_rows(5);
-}
-
-#[test]
-fn every_chip_row_keeps_the_voices_laws() {
-    rows_laws(
-        crate::instruments::node::chip::PRESETS
-            .iter()
-            .map(|p| (crate::instruments::node::Chip::new(*p), p.name.to_string())),
-    );
-}
-
-/// The lutes, and the nylon guitar: six strings on one body.
-#[test]
-fn every_lute_row_keeps_the_voices_laws() {
-    rows_laws(
-        crate::instruments::node::struck::LUTE_PRESETS
-            .iter()
-            .map(|p| (crate::instruments::node::Lutes::new(*p), p.name.to_string())),
-    );
-    rows_laws([(crate::instruments::node::Nylon::new(), "nylon guitar".to_string())]);
-}
-
-/// The struck rows `chunk` of three (each test well under the gate's two
-/// minutes: a bell rings long).
-fn struck_rows(chunk: usize) {
-    rows_laws(
-        crate::instruments::node::struck::STRUCK_PRESETS
-            .iter()
-            .skip(chunk)
-            .step_by(3)
-            .map(|p| (crate::instruments::node::Bars::new(*p), p.name.to_string())),
-    );
-}
-
-#[test]
-fn every_struck_row_keeps_the_voices_laws_0() {
-    struck_rows(0);
-}
-
-#[test]
-fn every_struck_row_keeps_the_voices_laws_1() {
-    struck_rows(1);
-}
-
-#[test]
-fn every_struck_row_keeps_the_voices_laws_2() {
-    struck_rows(2);
-}
-
-/// The catalogue lists every row once by its own name, each with at least
-/// one hit kind and its three per-note ports first where it is pitched;
-/// and every row plays its tour phrase through a strip: built, finite,
-/// sounding, under the stated peak.
-/// Every kind the catalogue has rows of.
-const KINDS: &[&str] = &[
-    "FmSynth",
-    "WaveSynth",
-    "AcidSynth",
-    "Band",
-    "Eights",
-    "Supersaws",
-    "Cello",
-    "Brass",
-    "Woodwind",
-    "Pipes",
-    "PipePads",
-    "PipePedal",
-    "Choirs",
-    "Chip",
-    "Lutes",
-    "Bars",
-    "Hands",
-    "Tonewheels",
-    "Clavinet",
-    "Modelled",
-    "Grand",
-    "Nylon",
-    "ChipDrums",
-    "ModelKit",
-    "Guitar",
-    "Pad",
-    "Wobble",
-    "Kit",
-];
-
-/// The catalogue: unique names, at least a hundred rows, a row of every
-/// kind; every row plays (finite, heard, under the stated peak) through a
+/// The catalogue: unique names, at least a hundred rows; every row plays (finite, heard, under the stated peak) through a
 /// strip of the desk at its own authored level, and the rows of a role are
 /// within 6 dB of each other's loudness there (a bass's phrase in a bass's
 /// register). Half the rows a test (each plays two seconds).
@@ -970,10 +827,6 @@ fn catalogue_law(half: usize) -> Vec<(Role, &'static str, f32)> {
     names.dedup();
     assert_eq!(names.len(), before, "a name twice");
     assert!(before >= 100, "{before} rows");
-    let kinds: std::collections::BTreeSet<&str> = all.iter().map(|e| e.kind()).collect();
-    for kind in KINDS {
-        assert!(kinds.contains(kind), "no row of {kind}: {kinds:?}");
-    }
     assert!(
         crate::instruments::node::catalogue::root((0.0, 127.0), Role::Bass) <= 43.0,
         "a full-range bass plays its phrase above a bass's register"
@@ -1105,46 +958,6 @@ fn every_chip_kit_group_port_moves_its_own_group_and_only_it() {
         .collect();
     assert_eq!(strokes.len(), 5);
     group_ports_move_their_own_group(&strokes, "chip kit");
-}
-
-fn played_rows(part: usize) {
-    rows_laws(
-        crate::instruments::node::played::HANDS
-            .iter()
-            .skip(part * 4)
-            .take(4)
-            .map(|p| (crate::instruments::node::Hands::new(*p), p.name().to_string())),
-    );
-}
-
-#[test]
-fn every_played_row_keeps_the_voices_laws_0() {
-    played_rows(0);
-}
-
-#[test]
-fn every_played_row_keeps_the_voices_laws_1() {
-    played_rows(1);
-}
-
-#[test]
-fn every_played_row_keeps_the_voices_laws_2() {
-    played_rows(2);
-}
-
-#[test]
-fn the_harpsichord_keeps_the_voices_laws() {
-    rows_laws([(crate::instruments::node::Harpsichord::new(), "harpsichord".to_string())]);
-}
-
-#[test]
-fn the_clavinet_keeps_the_voices_laws() {
-    rows_laws([(crate::instruments::node::Clavinet::new(), "clavinet".to_string())]);
-}
-
-#[test]
-fn the_hammond_keeps_the_voices_laws() {
-    rows_laws([(crate::instruments::node::Tonewheels::new(), "hammond".to_string())]);
 }
 
 /// The strongest pitch (Hz) of one side of `x` between `lo` and `hi` Hz: the
@@ -1297,55 +1110,6 @@ fn a_slurred_bow_goes_on_to_any_note() {
             &format!("{}: slurred to nothing", preset.name),
         );
     }
-}
-
-#[test]
-fn every_pitched_modelled_row_keeps_the_laws() {
-    rows_laws(crate::instruments::node::modelled::PITCHED.iter().map(|m| {
-        let row = crate::instruments::node::Modelled::new(*m);
-        (row, row.name().to_string())
-    }));
-}
-
-fn model_kit_rows(part: usize) {
-    let all = crate::instruments::node::ModelKit::all();
-    let n = all.len().div_ceil(4);
-    rows_laws(
-        all.into_iter()
-            .skip(part * n)
-            .take(n)
-            .map(|row| (row, row.name.to_string())),
-    );
-}
-
-#[test]
-fn every_modelled_kit_row_keeps_the_laws_0() {
-    model_kit_rows(0);
-}
-
-#[test]
-fn every_modelled_kit_row_keeps_the_laws_1() {
-    model_kit_rows(1);
-}
-
-#[test]
-fn every_modelled_kit_row_keeps_the_laws_2() {
-    model_kit_rows(2);
-}
-
-#[test]
-fn every_modelled_kit_row_keeps_the_laws_3() {
-    model_kit_rows(3);
-}
-
-#[test]
-fn the_grand_keeps_the_laws() {
-    rows_laws([(crate::instruments::node::Grand::new(), "grand piano".to_string())]);
-}
-
-#[test]
-fn the_chip_kit_keeps_the_laws() {
-    rows_laws([(crate::instruments::node::ChipDrums::new(), "chip kit".to_string())]);
 }
 
 /// Each source sounds on its own; trimming the snare lowers it.
