@@ -3,26 +3,23 @@
 ; Eight bars of roots, and an 808 that sings three octaves down. (The page has
 ; `rewriting` too.) The scale, `scale-of`, is harmonic, locrian, minor or phrygian.
 ; A line that is written, its roots put in (eight bars of chords), and its slides
-; on time, for `808-screw`, which is made to slide in 0.9 seconds; or for any
-; 808, told to slide in so many. If the chords are all a semitone lower,
+; on time, for any 808, told to slide in so many seconds; and in a scene at half
+; its pace, where a slide is no slower. If the chords are all a semitone lower,
 ; `(fallen (chords ...))`, so is the line.
-(op landing ('scale-of 'line 'chords-of) here (landing-at 9/10 0 1 scale-of line (source chords-of here) here))
-; The same for a scene at half its pace, where a slide is no slower.
-(op landing-at-half ('scale-of 'line 'chords-of) here (landing-at 9/10 0 2 scale-of line (source chords-of here) here))
-(op landing-in ('seconds 'scale-of 'line 'chords-of) here (landing-at (eval seconds here) 1 1 scale-of line (source chords-of here) here))
-(op landing-at (seconds said slowed scale-of line ways there) here
-  (if (is (called ways) 'fallen) (landing-at seconds said slowed scale-of line (nth ways 1) (under there (key (- (the key there) 1))))
-    (all-on-time seconds said slowed scale-of (written-out line there) ways there)))
-(op all-on-time (seconds said slowed scale-of m ways there) here
-  (step (sung-low (on-time (rooted-from m ways said 1) slowed seconds said scale-of there)) there))
-(op rooted-from (m ways thirds-too b) here
-  (if (< 8 b) '(l) '(l ,@(rooted-bar (bar-itself (nth m b)) (root-at ways b) thirds-too) ,@(rooted-from m ways thirds-too (+ b 1)))))
-; (A third and a fifth stand over the root where they are asked to; else they
-; are the chord's, in whichever octave is nearer home.)
-(op rooted-bar (bar root thirds-too) here
+(op landing-in ('seconds 'scale-of 'line 'chords-of) here (landing-at (eval seconds here) 1 scale-of line (source chords-of here) here))
+(op landing-at-half ('seconds 'scale-of 'line 'chords-of) here (landing-at (eval seconds here) 2 scale-of line (source chords-of here) here))
+(op landing-at (seconds slowed scale-of line ways there) here
+  (if (is (called ways) 'fallen) (landing-at seconds slowed scale-of line (nth ways 1) (under there (key (- (the key there) 1))))
+    (all-on-time seconds slowed scale-of (written-out line there) ways there)))
+(op all-on-time (seconds slowed scale-of m ways there) here
+  (step (sung-low (on-time (rooted-from m ways 1) slowed seconds scale-of there)) there))
+(op rooted-from (m ways b) here
+  (if (< 8 b) '(l) '(l ,@(rooted-bar (bar-itself (nth m b)) (root-at ways b)) ,@(rooted-from m ways (+ b 1)))))
+; (A third and a fifth stand over the root.)
+(op rooted-bar (bar root) here
   (item-by-item (vau (n k all) there
       (if (is (called n) '^1) (renamed n root) (if (is (called n) '^8) (renamed n (+ root 7))
-        (if (* thirds-too (is (called n) '^3)) (renamed n (+ root 2)) (if (* thirds-too (is (called n) '^5)) (renamed n (+ root 4)) n))))) bar))
+        (if (is (called n) '^3) (renamed n (+ root 2)) (if (is (called n) '^5) (renamed n (+ root 4)) n))))) bar))
 ; (A bar of it may be told to fall as well: it does with the chords.)
 (op bar-itself (bar) here (if (is (called bar) 'fallen) (nth bar 1) bar))
 (op renamed (n d) here '(,d ,(nth n 1) ,@(if (< 1 (count n)) (tail n) '(m))))
@@ -38,12 +35,11 @@
 ; a shorter note where the blow is. A slow 808 is within half a half step of
 ; where it goes the sooner the nearer that is: so long before the blow, and no
 ; longer, it sets out. If the note before it leaves too little room (a quarter
-; of a beat of it is heard, or a sixteenth where nothing is `said`), it is as
-; slow as there is room for. How slow is written on it where it is `said`, or is
-; not what was asked.
-(op on-time (notes slowed seconds said scale-of there) here
+; of a beat of it is heard), it is as slow as there is room for. How slow is
+; written on it.
+(op on-time (notes slowed seconds scale-of there) here
   (let slides-in (item-by-item (vau (n k all) here
-      (if (note-slid n) (slide-into n (nth notes (- k 1)) (half-steps-off (called (nth notes (- k 1))) (called n) scale-of) slowed seconds said there) 'none)) notes))
+      (if (note-slid n) (slide-into n (nth notes (- k 1)) (half-steps-off (called (nth notes (- k 1))) (called n) scale-of) slowed seconds there) 'none)) notes))
   (item-by-item (vau (n k all) here
       (let own (nth slides-in k))
       (let next (if (< k all) (nth slides-in (+ k 1)) 'none))
@@ -54,21 +50,19 @@
 (op note-slid (n) here (+ (is (nth n 2) 'joined) (is (nth n 3) 'joined)))
 (op waits (way there) here (if (is way 'none) 0 (eval (nth way 1) there)))
 ; How much later than it is written it sets out, and what it says of its slide.
-(op slide-into (to from distance slowed seconds said there) here
+(op slide-into (to from distance slowed seconds there) here
   (let written (if (< (note-beats to) 4) 0 2))
   (let beats (/ (* seconds distance (the bpm there)) (* 5400 slowed)))
   ; (Onto a short note it is never late: there is little left to rest on.)
   (let wished (if written (/ (floor (+ 1/2 (* 16 slowed beats))) (* 16 slowed)) (- 0 (/ (floor (* -64 beats)) 64))))
-  (let room-for (- (+ written (note-beats from)) (if said 1/4 1/16)))
-  ; (One that takes more than two beats, and may say so, sets out on an eighth:
-  ; that is where it is however much the band swings. It says how slow it is from
-  ; there.)
-  (let on-an-eighth (* said (< 2 wished) (< 2 room-for)))
+  (let room-for (- (+ written (note-beats from)) 1/4))
+  ; (One that takes more than two beats sets out on an eighth: that is where it is
+  ; however much the band swings.)
+  (let on-an-eighth (* (< 2 wished) (< 2 room-for)))
   (let near (/ (floor (+ 1/2 (* 2 wished))) 2))
   (let sets-out (if on-an-eighth (if (< room-for near) (/ (floor (* 2 room-for)) 2) near) (if (< room-for wished) room-for wished)))
-  (if (+ on-an-eighth (< room-for wished))
-    '(way ,(- written sets-out) (m (slide ,(/ (floor (/ (* 540000 sets-out slowed) (* distance (the bpm there)))) 100))))
-    '(way ,(- written (/ (before-it-swings (* slowed wished) there) slowed)) (m ,@(if said '(m (slide ,seconds)) '(m))))))
+  '(way ,(- written (/ (before-it-swings (* slowed sets-out) there) slowed))
+    (m (slide ,(if (+ on-an-eighth (< room-for wished)) (/ (floor (/ (* 540000 sets-out slowed) (* distance (the bpm there)))) 100) seconds)))))
 ; So many beats before a blow it is to be heard: how many before it that is
 ; written, for a band that swings takes it along, and an eighth stays in its place.
 (op before-it-swings (beats there) here
