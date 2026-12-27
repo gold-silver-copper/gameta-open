@@ -34,15 +34,9 @@ mod tonewheels;
 mod wind;
 mod wobble;
 
-use crate::Tag;
 use crate::White;
 pub use crate::measure::{peak, rms};
 use std::f64::consts::TAU;
-
-/// The name `n` of a note (never 0).
-fn named(n: u32) -> Tag {
-    Tag::new(n).unwrap()
-}
 
 pub const RATE: f32 = 48_000.0;
 /// The rates the README names.

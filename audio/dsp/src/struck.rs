@@ -1,6 +1,6 @@
 //! What rings when it is struck: bars (marimba, vibraphone,
 //! glockenspiel, balafon, saron), bells, kettles, gongs, a bowl, a
-//! music box's teeth and timpani. (An electric piano's tines are
+//! music box's teeth. (An electric piano's tines are
 //! [`crate::tines`].)
 //!
 //! A struck thing rings in its own modes, each a pitch that dies away
@@ -39,8 +39,6 @@
 //!   bell's rings are shorter as its pitch is higher.
 //! - A tooth is a rod held at one end (a cantilever): its modes are at
 //!   the squares of the beam's wave numbers, 1 : 6.27 : 17.55 : 34.39.
-//!   A timpano's head is a membrane the air
-//!   in its kettle tunes to 1 : 1.50 : 1.98 : 2.44 : 2.91.
 //! - Kettles and gongs (bonang, kenong, kempul, the great gong) are
 //!   bossed plates with a few low modes; their ratios are the ones the
 //!   voices before these had, fitted by ear and kept. The temple
@@ -120,7 +118,6 @@
 //! - The vibraphone's motor is one shaft: it turns or stands as the
 //!   last note struck says.
 
-use crate::Tag;
 use crate::tube;
 use std::f64::consts::TAU;
 
@@ -373,29 +370,6 @@ const TOOTH: [Partial; 4] = [
     p(6.267, 0.9, 0.6, 1.0, 0.0),
     p(17.547, 0.7, 0.35, 0.3, 0.0),
     p(34.386, 0.5, 0.2, 0.12, 0.0),
-];
-
-/// A timpano's head: a membrane over a kettle, whose air loads it so that
-/// its (1,1), (2,1), (3,1), (4,1) and (5,1) modes stand at 1 : 1.50 : 1.98 :
-/// 2.44 : 2.91, nearly a harmonic series on a missing fundamental (Rossing's
-/// measurements of a kettle drum), and that is why it has a pitch. Over
-/// them lie the head's higher modes, not in tune with anything and short
-/// (a hard stroke's crack: a soft mallet, long on the head, leaves them
-/// out). Its lowest mode, the head pumping the air in and out, radiates
-/// its energy at once: a thud, gone in a moment.
-const KETTLE: [Partial; 12] = [
-    p(1.0, 1.0, 1.0, 0.75, 0.0),
-    p(1.5, 0.9, 0.9, 0.6, 0.0),
-    p(1.98, 0.85, 0.85, 0.5, 0.0),
-    p(2.44, 0.8, 0.8, 0.38, 0.0),
-    p(2.91, 0.75, 0.75, 0.3, 0.0),
-    p(3.36, 0.7, 0.7, 0.25, 0.0),
-    p(3.82, 0.7, 0.7, 0.22, 0.0),
-    p(4.27, 0.65, 0.65, 0.2, 0.0),
-    p(4.95, 0.6, 0.6, 0.18, 0.0),
-    p(5.7, 0.6, 0.6, 0.15, 0.0),
-    p(6.6, 0.55, 0.55, 0.12, 0.0),
-    p(0.63, 0.5, 0.3, 0.08, 0.0),
 ];
 
 const NO_TUBE: Tube = Tube {
@@ -823,42 +797,6 @@ impl Idiophone {
         octave: 0.1,
     };
 
-    /// Timpani: kettle drums ([`KETTLE`]) struck with felt mallets, the
-    /// felt stiffening steeply as it is squeezed (a Hertz power of 5), so a
-    /// soft stroke is a long dark thud and a hard one is short and bright.
-    /// D2 to C4.
-    pub const TIMPANI: Idiophone = Idiophone {
-        modes: Modes::Shell {
-            partials: &KETTLE,
-            scale: 1.0,
-            moves: Moves::Plate,
-        },
-        mallet: Mallet {
-            mass: (0.05, 0.0),
-            contact: (0.008, 0.0),
-            power: 5.0,
-            loss: 0.0,
-        },
-        tube: None,
-        // (The head's modes over those, a thinned set up to 3 kHz:
-        // a membrane has hundreds, short, and only a hard stroke reaches
-        // them.)
-        sheet: Some(Sheet {
-            cubic: 0.0,
-            modes: 32,
-            top: 3000.0,
-            ring: 0.4,
-            feed: 0.0,
-        }),
-        pair: 0.0,
-        mass: (1.5, 0.0),
-        range: (38.0, 60.0),
-        stops: false,
-        damped: 0.15,
-        gain: (0.5, 0.0),
-        octave: 0.0,
-    };
-
     /// The lowest and the highest note it has a bar for (MIDI).
     pub fn range(&self) -> (f32, f32) {
         self.range
@@ -899,15 +837,6 @@ impl Idiophone {
     /// What its modes are.
     pub fn modes(&self) -> Modes {
         self.modes
-    }
-
-    /// The same instrument with its bars struck at another place (0 an
-    /// end, 0.5 the middle): nothing changes on what is no bar.
-    pub fn struck_at(mut self, place: f32) -> Idiophone {
-        if let Modes::Bar { at, .. } = &mut self.modes {
-            *at = place.clamp(0.0, 0.5);
-        }
-        self
     }
 
     /// The same bars with nothing under them.
@@ -1210,7 +1139,7 @@ struct Bar {
     fed: u32,
     /// The note that has the bar: its name, samples it is held yet,
     /// whether it is damped at its end, whether it is rolled.
-    tag: Option<Tag>,
+    owner: Option<u64>,
     left: u64,
     damps: bool,
     rolls: bool,
@@ -1232,8 +1161,6 @@ struct Bar {
     /// The sample it was last struck (two notes of one are one stroke).
     struck: u64,
     live: bool,
-    /// A hush was the last thing done to it.
-    hushed: bool,
     looked: u32,
     /// Samples since a mallet last landed.
     since: u32,
@@ -1247,7 +1174,6 @@ struct Bar {
     timbre: f32,
     tilt_lp: f32,
     held_at: u64,
-    owner: Option<u64>,
 }
 
 /// Bars, bells or gongs and what strikes them.
@@ -1268,8 +1194,6 @@ pub struct Struck {
     open: f64,
     clock: u64,
     strokes: u32,
-    /// How far the sounding bars are bent from their pitch (a ratio).
-    bent: f64,
     /// Max simultaneous held bars (for pool stealing) and steals since last read.
     hand: usize,
     steals: u32,
@@ -1298,7 +1222,6 @@ impl Struck {
             open: 1.0,
             clock: 1,
             strokes: 0,
-            bent: 1.0,
             hand: usize::MAX,
             steals: 0,
             tilt_a: (1.0 - (-TAU * 1_500.0 / rate).exp()) as f32,
@@ -1350,29 +1273,29 @@ impl Struck {
         (at < self.bars.len()).then_some(at)
     }
 
-    /// Strikes the bar of `hz` at `vel` (0 to 1), the note to last
-    /// `hold` samples, named `tag` (none: no name) for
-    /// [`Struck::release_note`]. Nothing for a pitch it has no bar for,
-    /// or for no loudness. False only when the stroke was asked and could not be
-    /// played: its bar has every mallet it can have on the way to it
-    /// or on it ([`MALLETS`]: eight strokes within a few thousandths of
-    /// a second on one bar).
-    pub fn play(&mut self, stroke: Stroke, hz: f32, vel: f32, hold: u64, tag: Option<Tag>) -> bool {
-        self.play_inner(
-            stroke,
-            hz,
-            vel,
-            hold,
-            tag,
-            None,
-            (1.0, 0.0, 0.0),
-            Stick::OWN,
-        )
+    /// [`Struck::play_at`] with the instrument's own mallet and nothing of
+    /// its note's turned.
+    pub fn play(
+        &mut self,
+        stroke: Stroke,
+        hz: f32,
+        vel: f32,
+        hold: u64,
+        owner: Option<u64>,
+    ) -> bool {
+        let shade = (1.0, 0.0, 0.0);
+        self.play_at(stroke, hz, vel, hold, owner, shade, Stick::OWN)
     }
 
-    /// [`Struck::play`] with a `u64` note occurrence owner, initial per-bar
-    /// expression `(gain, timbre, pitch_semitones)`, the mallet it is struck
-    /// with, and pool stealing under [`Struck::hand`].
+    /// Strikes the bar of `hz` at `vel` (0 to 1) with `stick`, the note to
+    /// last `hold` samples, `owner`'s (none: nobody's) for
+    /// [`Struck::release_owner`], its level (a factor), timbre and bend
+    /// (semitones) as [`Struck::express_bar`] gives them after. Nothing for a
+    /// pitch it has no bar for, or for no loudness; a note past the hand
+    /// ([`Struck::hand`]) takes the oldest held bar's place. False only when
+    /// the stroke was asked and could not be played: its bar has every mallet
+    /// it can have on the way to it or on it ([`MALLETS`]: eight strokes
+    /// within a few thousandths of a second on one bar).
     #[allow(clippy::too_many_arguments)]
     pub fn play_at(
         &mut self,
@@ -1381,26 +1304,10 @@ impl Struck {
         vel: f32,
         hold: u64,
         owner: Option<u64>,
-        shade: (f32, f32, f32),
-        stick: Stick,
-    ) -> bool {
-        self.play_inner(stroke, hz, vel, hold, None, owner, shade, stick)
-    }
-
-    #[allow(clippy::too_many_arguments)]
-    fn play_inner(
-        &mut self,
-        stroke: Stroke,
-        hz: f32,
-        vel: f32,
-        hold: u64,
-        tag: Option<Tag>,
-        owner: Option<u64>,
-        (gain, timbre, pitch_semi): (f32, f32, f32),
+        (gain, timbre, bend): (f32, f32, f32),
         stick: Stick,
     ) -> bool {
         let stick = stick.held();
-        self.bent = 1.0;
         let Some(k) = self.bar_of(hz) else {
             return true;
         };
@@ -1451,7 +1358,6 @@ impl Struck {
                         self.steals = self.steals.saturating_add(1);
                     }
                     b.owner = None;
-                    b.tag = None;
                     b.ends();
                 }
             }
@@ -1466,7 +1372,6 @@ impl Struck {
         let Some(bar) = self.bars.get_mut(k) else {
             return true;
         };
-        bar.tag = tag;
         bar.owner = owner;
         bar.left = hold.max(1);
         bar.held_at = clock;
@@ -1485,22 +1390,7 @@ impl Struck {
         bar.bow = f64::from(stick.bow);
         bar.rolls &= bar.bow <= 0.0;
         (bar.vel, bar.hand, bar.strokes) = (vel, false, strokes);
-        bar.level = if gain.is_finite() {
-            gain.clamp(0.0, 16.0)
-        } else {
-            1.0
-        };
-        bar.timbre = if timbre.is_finite() {
-            timbre.clamp(-1.0, 1.0)
-        } else {
-            0.0
-        };
-        // (A hand that was on the bar is off it: it rings freely. After
-        // a hush it rings with this stroke alone.)
-        if std::mem::take(&mut bar.hushed) {
-            bar.still();
-            bar.tilt_lp = 0.0;
-        }
+        // (A hand that was on the bar is off it: it rings freely.)
         bar.bent = 1.0;
         (bar.tube.c, bar.tube.s) = bar.tube.free;
         let dead = stroke == Stroke::Dead;
@@ -1517,10 +1407,7 @@ impl Struck {
                 (m.c, m.s) = (m.c * by, m.s * by);
             }
         }
-        if pitch_semi.is_finite() && pitch_semi != 0.0 {
-            let p = pitch_semi.clamp(-12.0, 12.0);
-            bar.bend_to(f64::from(2f32.powf(p / 12.0)));
-        }
+        bar.express(bend, gain, timbre);
         bar.struck = clock;
         let struck = bar.bow <= 0.0;
         if struck {
@@ -1582,38 +1469,16 @@ impl Struck {
             return false;
         };
         bar.owner = None;
-        bar.tag = None;
         bar.ends();
         true
     }
 
     /// Per-bar expression: pitch bend in semitones (-12..12), linear gain,
     /// and tilt timbre (-1..1).
-    pub fn express_bar(&mut self, k: usize, pitch_semi: f32, gain: f32, timbre: f32) {
-        let Some(bar) = self.bars.get_mut(k) else {
-            return;
-        };
-        let p = if pitch_semi.is_finite() {
-            pitch_semi.clamp(-12.0, 12.0)
-        } else {
-            0.0
-        };
-        let ratio = if p == 0.0 {
-            1.0
-        } else {
-            f64::from(2f32.powf(p / 12.0))
-        };
-        bar.bend_to(ratio);
-        bar.level = if gain.is_finite() {
-            gain.clamp(0.0, 16.0)
-        } else {
-            1.0
-        };
-        bar.timbre = if timbre.is_finite() {
-            timbre.clamp(-1.0, 1.0)
-        } else {
-            0.0
-        };
+    pub fn express_bar(&mut self, k: usize, bend: f32, gain: f32, timbre: f32) {
+        if let Some(bar) = self.bars.get_mut(k) {
+            bar.express(bend, gain, timbre);
+        }
     }
 
     /// How firmly a hand lies on bar `k` while it rings: 0 not at all, 1 as
@@ -1645,59 +1510,6 @@ impl Struck {
     /// Whether no bar is ringing or held.
     pub fn quiet(&self) -> bool {
         self.live.is_empty()
-    }
-
-    /// The note struck as `tag` ends now: its roll stops, and its bar
-    /// is damped if it is a note damped at its end. Nothing if a later
-    /// note has its bar, or none has that name. True if it was found.
-    /// Every sounding bar's pitch `ratio` times its own (a quarter to four
-    /// times; a bar struck later starts on its own pitch): each mode turned
-    /// that much faster, ringing on as it rang.
-    pub fn bend(&mut self, ratio: f32) {
-        let ratio = if ratio.is_finite() {
-            f64::from(ratio.clamp(0.25, 4.0))
-        } else {
-            1.0
-        };
-        let by = ratio / self.bent;
-        if by == 1.0 {
-            return;
-        }
-        self.bent = ratio;
-        let turn = |m: &mut Mode| {
-            let (size, angle) = (m.c.hypot(m.s), m.s.atan2(m.c) * by);
-            (m.c, m.s) = (size * angle.cos(), size * angle.sin());
-        };
-        for &i in &self.live {
-            if let Some(b) = self.bars.get_mut(usize::from(i)) {
-                b.modes.iter_mut().for_each(turn);
-                turn(&mut b.tube);
-            }
-        }
-    }
-
-    pub fn release_note(&mut self, tag: Tag) -> bool {
-        let its = |b: &&mut Bar| b.tag == Some(tag) && b.left > 0;
-        let Some(bar) = self.bars.iter_mut().find(its) else {
-            return false;
-        };
-        bar.tag = None;
-        bar.ends();
-        true
-    }
-
-    /// A hand on everything: every roll stops and every bar is damped.
-    /// A bar struck again before the hand has done (a song moved to
-    /// where that bar is struck at once) is struck from silence: what
-    /// it rang with is the place left.
-    pub fn choke(&mut self) {
-        for bar in &mut self.bars {
-            bar.hushed = bar.live;
-            (bar.left, bar.rolls, bar.tag, bar.owner, bar.next) = (0, false, None, None, None);
-            (bar.bow, bar.leans, bar.grips) = (0.0, 0.0, 0.0);
-            bar.blows = [Blow::default(); MALLETS];
-            bar.damp();
-        }
     }
 
     /// One sample.
@@ -1743,7 +1555,6 @@ impl Struck {
             if bar.live {
                 k += 1;
             } else {
-                bar.tag = None;
                 bar.owner = None;
                 bar.tilt_lp = 0.0;
                 self.live.swap_remove(k);
@@ -1944,7 +1755,6 @@ fn bar(rate: f64, body: &Idiophone, hz: f32) -> Bar {
         cube: cubic * (TAU * f).powi(2) * mass,
         mass,
         drawn: 0.0,
-        tag: None,
         left: 0,
         damps: false,
         rolls: false,
@@ -1960,7 +1770,6 @@ fn bar(rate: f64, body: &Idiophone, hz: f32) -> Bar {
         roll: (ROLL.0 + ROLL.1 * octaves).min(14.0),
         struck: 0,
         live: false,
-        hushed: false,
         looked: 0,
         since: 0,
         gain: f64::from(body.gain.0) * up.powf(f64::from(body.gain.1)),
@@ -2027,6 +1836,21 @@ impl Bar {
         if self.damps {
             self.damp();
         }
+    }
+
+    /// Its note's own bend (semitones), level (a factor) and timbre; what is
+    /// no number is as if nothing were said.
+    fn express(&mut self, bend: f32, gain: f32, timbre: f32) {
+        let or = |v: f32, own: f32| if v.is_finite() { v } else { own };
+        // (Given each sample: a note that is not bent costs no power.)
+        let bend = or(bend, 0.0).clamp(-12.0, 12.0);
+        self.bend_to(if bend == 0.0 {
+            1.0
+        } else {
+            f64::from(2f32.powf(bend / 12.0))
+        });
+        self.level = or(gain, 1.0).clamp(0.0, 16.0);
+        self.timbre = or(timbre, 0.0).clamp(-1.0, 1.0);
     }
 
     /// Turns this bar's modes and resonator tube to pitch ratio `ratio`.
@@ -2118,7 +1942,6 @@ impl Bar {
 
     fn silence(&mut self) {
         self.still();
-        self.hushed = false;
         self.blows = [Blow::default(); MALLETS];
         (self.bow, self.leans, self.grips) = (0.0, 0.0, 0.0);
         (self.awake, self.live, self.left, self.next) = (0, false, 0, None);
@@ -2412,7 +2235,6 @@ crate::restore_fields!(Struck {
     open,
     clock,
     strokes,
-    bent,
     hand,
     steals,
     tilt_a
@@ -2438,7 +2260,6 @@ crate::restore_fields!(Bar {
     feeds,
     feed,
     fed,
-    tag,
     left,
     damps,
     rolls,
@@ -2454,7 +2275,6 @@ crate::restore_fields!(Bar {
     roll,
     struck,
     live,
-    hushed,
     looked,
     since,
     gain,
