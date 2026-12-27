@@ -200,10 +200,6 @@ impl Instrument for dsp::Singers {
         self.holds(occ.0)
     }
 
-    fn goes_on(&self, hit: &Sung) -> bool {
-        hit.sing == Sing::Legato && self.goes_on(hit.pitch)
-    }
-
     /// (One who sings alone is taken over by the next note, as a key is.)
     fn key(&self, _hit: &Sung) -> Option<i32> {
         (self.singers() == 1).then_some(0)
