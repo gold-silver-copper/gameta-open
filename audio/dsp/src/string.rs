@@ -661,6 +661,7 @@ impl KsString {
         let room = self.ring.len().saturating_sub(self.whole + 2) as f32;
         // (Never past the middle of what sounds: from there on it hears what
         // it would as far from the other end.)
+        // (Of no string in particular: of whatever sounds.)
         let open = if open.is_finite() { open.max(1.0) } else { freq };
         let gap = (place * self.rate / open).min(0.5 * self.rate / freq).clamp(0.0, room);
         let most = self.ring.len().saturating_sub(3) as f32;

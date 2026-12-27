@@ -16,7 +16,7 @@
 
 use crate::amp::{Amp, Cab};
 use crate::combine::Series;
-use crate::filter::{Biquad, Mode};
+use crate::filter::Biquad;
 use crate::noise::White;
 use crate::part::Part as _;
 use crate::string::KsString;
@@ -43,6 +43,8 @@ pub struct Voicing {
     pub cone: f32,
     /// Which box the cone is in: -1 a big old one, 1 a small hard one ([`Cab`]).
     pub size: f32,
+    /// How much of a riff's body the cab gives back ([`Cab`]), 0..1.
+    pub body: f32,
     /// How hard the power amp is driven: past about 0.7 it clips flat what
     /// the tone stack has shaped ([`Amp`]).
     pub master: f32,
@@ -52,7 +54,7 @@ pub struct Voicing {
 impl Voicing {
     /// The rig's parameter values for this voicing: the amp's, then the
     /// cab's (its box resonance follows how tight the amp is).
-    pub fn values(&self) -> [f32; 14] {
+    pub fn values(&self) -> [f32; 15] {
         self.turned([0.0; 4], 0.0)
     }
 
@@ -62,7 +64,7 @@ impl Voicing {
     /// close; -1 off its edge and further back).
     /// `drive` is the dB more it is played into it, which a clean amp gives
     /// back as loudness.
-    pub fn turned(&self, words: [f32; 4], drive: f32) -> [f32; 14] {
+    pub fn turned(&self, words: [f32; 4], drive: f32) -> [f32; 15] {
         let unit = crate::unit;
         let [hollow, tight, cab, mic] =
             words.map(|x| if x.is_finite() { x.clamp(-1.0, 1.0) } else { 0.0 });
@@ -87,6 +89,7 @@ impl Voicing {
             45.0 + 90.0 * tight,
             (self.size + cab).clamp(-1.0, 1.0),
             mic,
+            unit(self.body),
         ]
     }
 
@@ -104,6 +107,7 @@ impl Voicing {
         mic: 0.6,
         cone: 0.0,
         size: 0.0,
+        body: 1.0,
         master: 0.5,
         level: 1.57,
     };
@@ -125,6 +129,7 @@ impl Voicing {
         mic: 0.85,
         cone: 0.93,
         size: 0.0,
+        body: 1.0,
         master: 0.5,
         level: 0.92,
     };
@@ -142,6 +147,7 @@ impl Voicing {
         mic: 0.3,
         cone: -1.0,
         size: 0.0,
+        body: 1.0,
         master: 0.5,
         level: 1.58,
     };
@@ -159,6 +165,7 @@ impl Voicing {
         mic: 0.25,
         cone: -0.92,
         size: 0.0,
+        body: 1.0,
         master: 0.5,
         level: 1.54,
     };
@@ -175,6 +182,7 @@ impl Voicing {
         mic: 0.5,
         cone: 1.0,
         size: 0.0,
+        body: 1.0,
         master: 0.5,
         level: 1.3,
     };
@@ -191,6 +199,7 @@ impl Voicing {
         mic: 0.2,
         cone: -0.35,
         size: 0.0,
+        body: 1.0,
         master: 0.5,
         level: 1.33,
     };
@@ -208,6 +217,7 @@ impl Voicing {
         mic: 0.55,
         cone: -0.2,
         size: 0.0,
+        body: 1.0,
         master: 0.5,
         level: 1.54,
     };
@@ -225,6 +235,7 @@ impl Voicing {
         mic: 0.35,
         cone: -0.5,
         size: 0.9,
+        body: 0.0,
         master: 0.5,
         level: 1.22,
     };
@@ -245,6 +256,7 @@ impl Voicing {
         mic: 0.35,
         cone: 0.6,
         size: 0.0,
+        body: 0.0,
         master: 1.0,
         level: 0.64,
     };
@@ -278,6 +290,11 @@ pub struct Patch {
     /// (round). It is a humbucker: two coils side by side ([`COILS`]), each
     /// hearing the string's speed over it ([`KsString::pickup`]).
     pub place: f32,
+    /// Pickup and pick stay where they are on the body when a string is fretted,
+    /// as they do: a high note is round, and no drill. Else they go along with the
+    /// finger, and every note is as bright as an open one: what a listener would
+    /// rather have of a clean guitar's chords and of a bass.
+    pub stays: bool,
     /// How slowly the pick lets the string go, against a guitar's plectrum
     /// ([`KsString::plectrum`]); 0: at once.
     pub slip: f32,
@@ -322,10 +339,6 @@ pub struct Patch {
     /// A new strike stops what the last left ringing (one fretting hand on
     /// a riff), instead of letting each note ring out its hold.
     pub choke: bool,
-    /// What goes into the amp has its low middle taken back and its middle
-    /// pushed ([`CARVED`]), as a riff's player sets it: fretted chords keep their
-    /// bite and their edge.
-    pub carved: bool,
     /// A lead's hand: a picked note struck hard is bent up into from under
     /// it, from a semitone under over 0.55 of full velocity and from two
     /// over 0.75, rising into the note as a legato note slides (`glide`'s
@@ -372,7 +385,7 @@ impl Patch {
         hand: 0.0,
         glide: 0.0,
         choke: true,
-        carved: true,
+        stays: true,
         gain: 1.0,
     };
 }
@@ -479,6 +492,8 @@ crate::restored! {
         take: usize,
         /// Open frequency of this course (before take detuning).
         nut: f32,
+        /// [`Patch::stays`].
+        stays: bool,
         /// The note it was struck for, its owner (a node's occurrence, or an
         /// old caller's [`Tag`]; none: none said), and the pitch it was struck
         /// at. A string's owner is the one authority on whose it is: a note's
@@ -551,7 +566,13 @@ impl Slot {
     /// open, 2 at the twelfth fret. The hand that picks and the pickup stay where
     /// they are on the body, so each is that much further along what sounds.
     fn fretted(&self) -> f32 {
-        (self.base / self.nut).max(1.0)
+        if self.stays { (self.base / self.nut).max(1.0) } else { 1.0 }
+    }
+
+    /// The pickup's coils put about `place` of it.
+    fn listen(&mut self, place: f32) {
+        let open = if self.stays { self.nut } else { f32::INFINITY };
+        self.ks.listen([place - COILS, place + COILS], open);
     }
 
     /// Whether its note holds it: struck (or about to be) and not let go.
@@ -671,13 +692,6 @@ const PICK_MOVES: f32 = 0.02;
 /// neck. Given back, or the amp is hit the harder the higher a note, and a hard
 /// stroke and a soft one come out alike.
 const NEARER: f32 = 5.0 / 6.02;
-/// A riff guitar's way into its amp: Hz, Q and dB of two bells. Fitted so that a
-/// power chord at the third to the fifth fret has the bite and the mud it had when
-/// the pickup went along with the finger; over 2 kHz, where a high tune drills,
-/// they lift nothing to speak of.
-const CARVED: [[f32; 3]; 2] = [[240.0, 0.7, -3.0], [700.0, 0.8, 6.0]];
-/// And as hard into the amp as without them (-4 dB).
-const CARVED_LEVEL: f32 = 0.631;
 /// How hard an upstroke lands against a downstroke of the same note.
 pub const UP_FORCE: f32 = 0.8;
 /// How much harder (sharper) the pick's tip lets a string go on an
@@ -760,8 +774,6 @@ crate::restored! {
         keys: bool,
         /// Each take's pickup: its coil's resonance.
         coil: [Biquad; 2],
-        /// Each take's way into the amp ([`Patch::carved`]).
-        carve: [[Biquad; 2]; 2],
         seed: u32,
         clock: u64,
         /// Notes struck since the last sample (they strum), and each one's
@@ -808,6 +820,7 @@ impl Guitar {
         let slots = (0..strings_total)
             .map(|i| Slot {
                 nut: open_hz(lowest, strings, i % strings),
+                stays: patch.stays,
                 owner: None,
                 released: false,
                 base: 0.0,
@@ -879,11 +892,6 @@ impl Guitar {
                 let bright = patch.bright.clamp(0.0, 1.0);
                 Biquad::lowpass(rate, 2200.0 + 2300.0 * bright, 1.2 + 1.6 * bright)
             }; 2],
-            carve: [CARVED.map(|set| {
-                let mut f = Biquad::new(Mode::Peak, rate);
-                f.set(&set);
-                f
-            }); 2],
             seed,
             clock: 0,
             chord: 0,
@@ -901,7 +909,7 @@ impl Guitar {
         };
         guitar.ways.tuning = [guitar.tuned(0, 1.0), guitar.tuned(1, 1.0)];
         for s in &mut guitar.slots {
-            s.ks.listen([patch.place - COILS, patch.place + COILS], s.nut);
+            s.listen(patch.place);
         }
         guitar
     }
@@ -1000,7 +1008,7 @@ impl Guitar {
         p.wear = (m.wear + 10.0 * age).max(0.0);
         let (place, wear) = (p.place, p.wear);
         for s in &mut self.slots {
-            s.ks.listen([place - COILS, place + COILS], s.nut);
+            s.listen(place);
             s.ks.wear(wear);
         }
     }
@@ -1161,7 +1169,7 @@ impl Guitar {
                 };
             }
             // (The pickup is where it is, on whatever string that is.)
-            s.ks.listen([p.place - COILS, p.place + COILS], s.nut);
+            s.listen(p.place);
             // Assign an independent scrape stream on first use, not by
             // slot number (which depends on the song's voice budget).
             // Like the wave, its state carries over between strokes.
@@ -1483,7 +1491,6 @@ impl Guitar {
             && self.slots.iter().all(Slot::idle);
         if rung_out {
             self.coil.iter_mut().for_each(Biquad::reset);
-            self.carve.iter_mut().flatten().for_each(Biquad::reset);
             self.settled = true;
             return [0.0; 2];
         }
@@ -1696,13 +1703,7 @@ impl Guitar {
         // The coil, and its core near saturation on a loud stroke.
         let [ca, cb] = &mut self.coil;
         let core = |x: f32| x / (1.0 + 0.05 * x * x).sqrt();
-        let (a, b) = (core(ca.run(a)), core(cb.run(b)));
-        if !(self.patch.carved && self.patch.voicing.is_some()) {
-            return (a, b);
-        }
-        let [wa, wb] = &mut self.carve;
-        let into = |way: &mut [Biquad; 2], x: f32| way.iter_mut().fold(x, |x, f| f.run(x));
-        (CARVED_LEVEL * into(wa, a), CARVED_LEVEL * into(wb, b))
+        (core(ca.run(a)), core(cb.run(b)))
     }
 }
 

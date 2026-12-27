@@ -135,7 +135,7 @@ fn amp(knobs: impl FnOnce(&mut [f32; 9])) -> Amp {
 /// A cab set to `mic`, `cone` and `low`.
 fn cab(mic: f32, cone: f32, low: f32) -> Cab {
     let mut cab = Cab::new(RATE);
-    cab.set(&[mic, cone, low, 0.0, 0.0]);
+    cab.set(&[mic, cone, low, 0.0, 0.0, 0.0]);
     cab
 }
 
@@ -401,7 +401,7 @@ fn a_rig_is_an_amp_into_a_cab_set_by_its_voicing() {
             a[BOOST] = v.boost;
         });
         let mut cab = Cab::new(RATE);
-        cab.set(&[v.mic, v.cone, 45.0 + 90.0 * v.tight, v.size, 0.0]);
+        cab.set(&[v.mic, v.cone, 45.0 + 90.0 * v.tight, v.size, 0.0, v.body]);
         let y: Vec<f32> = x.iter().map(|s| rig.run(0.3 * s)).collect();
         assert!(
             x.iter()
