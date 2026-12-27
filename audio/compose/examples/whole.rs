@@ -5,7 +5,11 @@ use compose::{pattern::measure, vau};
 fn main() {
     for spec in std::env::args().skip(1) {
         let p: Vec<&str> = spec.split(':').collect();
-        let (genre, style, n) = (p[0].replace('_', " "), p[1], p[2].parse().unwrap());
+        let (genre, style, mut n) = (p[0].replace('_', " "), p[1], p[2].parse().unwrap());
+        // (A living song has the style its number draws: the next one of that style.)
+        while genre == "living" && vau::style(&genre, n).as_deref() != Some(style) {
+            n += 1;
+        }
         let page = vau::page_as(&genre, style, n).unwrap();
         let s = vau::song("page", &page, vau::shelf).unwrap();
         let (score, _) = vau::play::score(&s).unwrap();
