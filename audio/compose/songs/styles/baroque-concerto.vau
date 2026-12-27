@@ -214,13 +214,10 @@
   '(n ,@(each i 4 '(,(+ d (eval (nth figure i) here)) ,(nth beats i)))))
 (op ct-back (d figure beats) here
   '(n ,@(each i 4 '(,(+ d (eval (nth figure (- 5 i)) here)) ,(nth beats i)))))
-; A degree of the key, from three under the tonic to three over it.
-(op ct-deg (d) here (+ 1 (mod (- d 1) 7)))
-(op ct-near (d) here (let s (ct-deg d)) (if (< 4 s) (- s 7) s))
 ; (Only a close raises the third of its fifth: the head sings the mode's own.
 ; The third of a harmonic key's own scale is no chord to stand on.)
 (op ct-ch (d long mode) here
-  (if (is mode 'harmonic) (if (= (ct-deg d) 3) '(3 ,long major) '(,(ct-deg d) ,long)) '(,(ct-deg d) ,long)))
+  (if (is mode 'harmonic) (if (= (fg-deg d) 3) '(3 ,long major) '(,(fg-deg d) ,long)) '(,(fg-deg d) ,long)))
 ; Which cells its first six bars are made of, two to a bar: 1, 2 and 3 are three
 ; shapes, each in a time of its own, and 0 is one note held. The head is two
 ; bars, the circle four: all alike; a question and its answer; a cell held back
@@ -239,7 +236,7 @@
 ; go over the ninth is no cell any more when its notes are brought down one by
 ; one: it goes by step there, in the same time.
 (op ct-cell (which d there-is all) here
-  (let on-it (ct-deg d))
+  (let on-it (fg-deg d))
   (if (= which 0) '(n (,on-it 2)) (ct-cell-on (nth all which) on-it there-is)))
 (op ct-cell-on (one d there-is) here
   (let figure (if (< 9 (+ d (ct-top (nth one 1) 1))) '(u 2 1 0 2) (nth one 1)))
@@ -265,7 +262,7 @@
                   ,@(pick '(n (1 1) (5 0.5) (3 0.5) (1 2)) '(n (3 0.5) (2 0.5) (1 3)) '(n (1 4)) '(n (1 0.5) (3 0.5) (2 0.5) (3 0.5) (1 2))))
     '(n ,@(pick '(n (6 0.75) (5 0.25) (4 1) (2 2)) '(n (4 0.5) (6 0.5) (8 1) (5 2)) '(n (6 0.5) (5 0.5) (4 0.5) (3 0.5) (2 2)) '(n (8 1.5) (6 0.5) (5 2)))
         ,@(pick '(n (1 4)) '(n (3 0.5) (2 0.5) (1 3)) '(n (3 0.75) (2 0.25) (1 3))))))
-  (let circling (each i 4 (ct-near (nth going i))))
+  (let circling (each i 4 (+ 1 (fg-near (nth going i)))))
   '(material ,all ,bars
      ,(voices turned '(tune ,@opening ,@(ct-circle circling bars turned all 1) ,@ending))
      (chords (1 1) (5 1) ,@(each i 4 (ct-ch (nth going i) 1 mode)) (4 1/2) (5 1/2 major) (1 1))))
@@ -324,7 +321,7 @@
   (+ (ct-long (ct-much form k)) (if (< k n) (+ (nth drawn k) (ct-sum form drawn (+ k 1) n)) 0)))
 ; A solo's steps: `m` bars round the circle to `dom`, from two bars before.
 (op ct-round (m dom) here
-  '(steps ,@(each i m (- (ct-near (- dom (* 3 (- m i)))) 1))))
+  '(steps ,@(each i m (fg-near (- dom (* 3 (- m i)))))))
 ; What the soloist does with four notes: with those of the head, and with those
 ; of the circle's first bar, which stands on the chord `by` steps under home.
 ; Two light ways first; and in any two that follow each other one goes by three
