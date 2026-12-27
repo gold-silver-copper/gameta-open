@@ -406,81 +406,6 @@ fn a_name_for_itself_is_a_fault_and_an_evaluator_lets_go_of_its_names() {
 }
 
 #[test]
-fn an_invented_tune_can_be_sung_and_remembered() {
-    let (mut steps, mut leaps, mut moves, mut held, mut notes) = (0, 0, 0, 0, 0);
-    let mut peaks = [0; 8];
-    let mut attacks: Vec<std::collections::BTreeSet<i64>> = Vec::new();
-    for number in 0..400u64 {
-        let mut k = 0;
-        let mut dice = || {
-            k += 1;
-            chance::dice(number, k)
-        };
-        let mut roots = Vec::new();
-        for (d, n) in tunes::progress(false, &mut dice) {
-            roots.extend(std::iter::repeat_n(d, n as usize));
-        }
-        let text = tunes::invent(&roots, tunes::Hand::Plain, None, &mut dice);
-        // (Leant on once, or not at all.)
-        assert!(text.matches("hard").count() <= 1, "{text}");
-        let trees = read("tune", &text).unwrap();
-        let mut at = 0.0;
-        let mut tune: Vec<(f64, i64, f64)> = Vec::new();
-        for n in &trees[0].list().unwrap()[1..] {
-            let words = n.list().map_or(vec![n.to_string()], |l| {
-                l.iter().map(ToString::to_string).collect()
-            });
-            let len: f64 = words.get(1).map_or(1.0, |l| l.parse().unwrap());
-            if words[0] != "-" {
-                tune.push((at, words[0].parse().unwrap(), len));
-            }
-            at += len;
-        }
-        assert_eq!(at, 32.0, "{number}: {text}");
-        assert!(tune.iter().all(|n| (-5..=14).contains(&n.1)), "{text}");
-        // Its idea: some bar comes back, moved but the same.
-        let bar = |b: i64| -> Vec<(i64, i64, i64)> {
-            let of = tune.iter().filter(|n| (n.0 / 4.0) as i64 == b);
-            let all: Vec<_> = of.collect();
-            let first = all.first().map_or(0, |n| n.1);
-            all.iter()
-                .map(|n| ((n.0 * 4.0) as i64 % 16, (n.2 * 4.0) as i64, n.1 - first))
-                .collect()
-        };
-        let all: Vec<_> = (0..8).map(bar).filter(|b| b.len() > 1).collect();
-        let again = |i: usize| all[..i].contains(&all[i]);
-        assert!((0..all.len()).any(again), "{number}: {text}");
-        for w in tune.windows(2) {
-            let by = (w[1].1 - w[0].1).abs();
-            moves += 1;
-            steps += i32::from(by <= 1);
-            leaps += i32::from(by >= 3);
-        }
-        notes += tune.len();
-        held += tune.iter().filter(|n| n.2 >= 2.0).count();
-        let peak = tune.iter().max_by_key(|n| n.1).unwrap();
-        peaks[(peak.0 / 4.0) as usize] += 1;
-        attacks.push(tune.iter().map(|n| (n.0 * 4.0) as i64).collect());
-    }
-    println!("steps {steps} leaps {leaps} of {moves}; held {held} of {notes}; {peaks:?}");
-    assert!(2 * steps >= moves, "it goes by step");
-    assert!(4 * leaps <= moves, "and leaps now and then");
-    assert!(4 * held >= notes, "with notes to land on");
-    assert!(
-        peaks.iter().all(|p| *p <= 160),
-        "the top is anywhere: {peaks:?}"
-    );
-    let mut like = 0.0;
-    for w in attacks.windows(2) {
-        let both = w[0].intersection(&w[1]).count() as f64;
-        like += both / ((w[0].len() * w[1].len()) as f64).sqrt();
-    }
-    println!("rhythms alike {:.2}", like / 399.0);
-    // (One plan for every tune made this 0.69.)
-    assert!(like / 399.0 < 0.6);
-}
-
-#[test]
 fn what_becomes_keeps_its_place() {
     // The bass is low the first time round and every time after.
     let up = "(op round (k) here (become '(round ,(+ k 1))) (tune (1 4)))";
@@ -1560,72 +1485,20 @@ fn recoil_fails_if_replaced_by_constant_or_random_picks() {
 }
 
 #[test]
-fn the_turns_of_a_heptagon_are_a_group_acting_on_the_degrees() {
-    use super::walk::Turn;
-    let all: Vec<Turn> = (0..14).map(|i| Turn::new(i % 7, i >= 7)).collect();
-    for a in &all {
-        assert_eq!(a.then(Turn::HOME), *a);
-        assert_eq!(Turn::HOME.then(*a), *a);
-        assert_eq!(a.then(a.inverse()), Turn::HOME);
-        for b in &all {
-            for x in 0..7 {
-                assert_eq!(a.then(*b).apply(x), b.apply(a.apply(x)));
-            }
-            for c in &all {
-                assert_eq!(a.then(*b).then(*c), a.then(b.then(*c)));
-            }
-        }
-    }
-    // Two mirrors make a turn: the song moves though it only ever flips.
-    let (m, n) = (Turn::new(0, true), Turn::new(1, true));
-    assert!(!m.then(n).flip && m.then(n).t != 0);
-    // The world plays it: a mirrored, shifted degree is the turned degree.
-    for (t, flip) in [(3, false), (-2, true), (0, true)] {
+fn a_place_is_mirrored_first_and_then_moved() {
+    let plain = eval::World::default();
+    for (shift, flip) in [(3, false), (-2, true), (0, true)] {
         let w = eval::World {
-            shift: t,
+            shift,
             flip,
             ..Default::default()
         };
-        let plain = eval::World::default();
         for d in -9..12 {
-            let x = Turn::new(t, flip).apply(d - 1);
-            let p = w.degree(d).unwrap() - plain.degree(x + 1).unwrap();
-            assert_eq!(p.rem_euclid(12), 0, "{t} {flip} {d}");
+            let steps = if flip { 1 - d } else { d - 1 } + shift;
+            let by = w.degree(d).unwrap() - plain.degree(1 + steps.rem_euclid(7)).unwrap();
+            assert_eq!(by.rem_euclid(12), 0, "{shift} {flip} {d}");
         }
     }
-}
-
-#[test]
-fn a_walk_goes_out_by_its_switch_ups_and_comes_home_only_at_the_end() {
-    use super::walk::{Turn, closed, nearest, symmetric};
-    let sets = [
-        [Turn::new(3, false), Turn::new(0, true)],
-        [Turn::new(0, true), Turn::new(1, true)],
-        [Turn::new(2, false), Turn::new(3, false)],
-        [Turn::new(1, false), Turn::new(3, true)],
-        [Turn::new(2, false), Turn::new(2, false)],
-    ];
-    for gens in sets {
-        let steps = symmetric(&gens);
-        for (len, order) in (4..18).zip(0..) {
-            let Some(p) = nearest(&gens, len, order) else {
-                panic!("{gens:?} has no walk near {len}");
-            };
-            assert_eq!(p.first(), Some(&Turn::HOME));
-            assert_eq!(p.last(), Some(&Turn::HOME));
-            assert!(p[1..p.len() - 1].iter().all(|g| *g != Turn::HOME));
-            for w in p.windows(2) {
-                assert!(steps.contains(&w[0].inverse().then(w[1])), "{gens:?} {p:?}");
-            }
-            for w in p.windows(3) {
-                assert_ne!(w[0], w[2], "never straight back");
-            }
-        }
-    }
-    // Two mirrors only go round: no closed walk shorter than the 14-gon.
-    let m = [Turn::new(0, true), Turn::new(1, true)];
-    assert!(closed(&m, 12, 0).is_none());
-    assert_eq!(closed(&m, 14, 0).map(|p| p.len()), Some(15));
 }
 
 #[test]
@@ -2166,13 +2039,6 @@ fn a_pitch_out_of_all_reason_is_refused() {
 }
 
 #[test]
-fn a_form_of_sections_longer_than_any_song_is_refused() {
-    let f =
-        value("(unfold 8 9223372036854775807 9223372036854775807 (walk (1 0)) (0 lead (tune 1)))");
-    assert!(f.is_err());
-}
-
-#[test]
 fn a_tape_brake_cropped_away_stops_nothing() {
     let text = "(phrase b (grid (kick \"X---\") (snare \"--------X-------\")))
         (song t (bpm 120) (key d minor) (players (drums tight-kit) (sub 808-bass))
@@ -2197,76 +2063,6 @@ fn songs_far_along_still_draw_apart() {
     let all: Vec<Vec<f64>> = (far..far + 6).map(at).collect();
     for w in all.windows(2) {
         assert!((w[0][0] - w[1][0]).abs() > 1e-6, "{all:?}");
-    }
-}
-
-#[test]
-fn a_walk_is_found_however_long_the_form_and_never_from_nothing() {
-    use super::walk::Turn;
-    let voices = [unfold::Voice {
-        from: 0.0,
-        name: "lead".into(),
-        ways: vec!["(tune 1)".into()],
-    }];
-    let s = unfold::unfold(60, (1, 1), &voices, 0.3, 1, &[Turn::new(1, false)], &[]).unwrap();
-    assert!(s.iter().any(|x| x.contains("(with (shift")), "{s:?}");
-    assert!(unfold::unfold(60, (4, 8), &voices, 0.3, 1, &[Turn::HOME], &[]).is_err());
-    let f = value("(unfold 60 4 8 (walk (0 0)) (0 lead (tune 1)))");
-    assert!(f.is_err());
-}
-
-#[test]
-fn a_line_goes_on_or_moves_on() {
-    use super::walk::Turn;
-    let voices = [
-        unfold::Voice {
-            from: 0.0,
-            name: "lead".into(),
-            ways: vec!["(tune 1)".into(), "(tune 2)".into(), "(tune 3)".into()],
-        },
-        unfold::Voice {
-            from: 0.0,
-            name: "pad".into(),
-            ways: vec!["(rest 1)".into()],
-        },
-    ];
-    let (mut stays, mut of) = (0, 0);
-    for k in 0..40 {
-        let turn = f64::from(k) / 40.0;
-        let gens = [Turn::new(1, false), Turn::new(0, true)];
-        let s = unfold::unfold(88, (4, 8), &voices, turn, 3 + k as u64, &gens, &[]).unwrap();
-        let ways: Vec<usize> = (s.iter())
-            .filter_map(|x| voices[0].ways.iter().position(|w| x.contains(w.as_str())))
-            .collect();
-        stays += ways.windows(2).filter(|w| w[0] == w[1]).count();
-        of += ways.len() - 1;
-    }
-    println!("stays {stays} of {of}");
-    assert!(4 * stays > of, "it may go on: {stays} of {of}");
-    assert!(3 * stays < 2 * of, "and does not always: {stays} of {of}");
-}
-
-#[test]
-fn when_everyone_is_wanted_everyone_plays() {
-    let voices: Vec<unfold::Voice> = ["drums", "bass", "lead"]
-        .map(|n| unfold::Voice {
-            from: 0.0,
-            name: n.into(),
-            ways: vec!["(rest 1)".into()],
-        })
-        .into();
-    for k in 0..10 {
-        let s = unfold::unfold(88, (4, 8), &voices, f64::from(k) / 10.0, 5, &[], &[]).unwrap();
-        // (A song may begin, or end, with one of them alone.)
-        for x in &s[1..s.len() - 1] {
-            assert!(
-                ["(drums ", "(bass ", "(lead "]
-                    .iter()
-                    // (A tune is not given away on the way up.)
-                    .all(|v| x.contains(v) || (*v == "(lead " && x.contains(" rise "))),
-                "{x}"
-            );
-        }
     }
 }
 
@@ -2318,15 +2114,6 @@ fn a_cue_is_heard_only_near_it() {
             "{t}"
         );
     }
-}
-
-#[test]
-fn a_walk_home_at_the_end_is_not_a_repeat() {
-    use super::walk::{Turn, repeats};
-    let (a, b) = (Turn::new(1, false), Turn::new(2, false));
-    assert_eq!(repeats(&[Turn::HOME, a, b, Turn::HOME]), 0);
-    assert_eq!(repeats(&[Turn::HOME, a, b, a, Turn::HOME]), 1);
-    assert_eq!(repeats(&[Turn::HOME, a, Turn::HOME, b]), 1);
 }
 
 /// What a page's phrase of that name first is; or whose page has none.
@@ -2446,25 +2233,6 @@ fn songs_that_share_their_chords_are_caught() {
         assert_eq!(wrong(2).len(), 2, "{genre}: two loops by turns");
         assert!(wrong(40).is_empty(), "{genre}: {:?}", wrong(40));
     }
-}
-
-#[test]
-fn a_loop_of_chords_moves_and_comes_home() {
-    let mut famous = 0;
-    for seed in 0..20_000u64 {
-        let mut k = 0;
-        let mut dice = || {
-            k += 1;
-            chance::dice(seed, k)
-        };
-        let l = super::tunes::progress(false, &mut dice);
-        assert_eq!(l.iter().map(|c| c.1).sum::<i64>(), 8);
-        assert!(l.iter().any(|c| c.0 == 1), "{l:?}");
-        assert!(l.windows(2).all(|w| w[0].0 != w[1].0), "{l:?}");
-        assert_ne!(l[0].0, l[l.len() - 1].0, "{l:?}");
-        famous += usize::from(l == [(1, 2), (6, 2), (3, 2), (7, 2)]);
-    }
-    assert!(famous > 0, "the loop everyone knows is one of them");
 }
 
 #[test]
@@ -2754,34 +2522,6 @@ fn a_song_goes_somewhere_else_and_mostly_comes_back() {
             "{genre}: heard, {gone} go and {home} come back"
         );
     }
-}
-
-#[test]
-fn quick_hands_are_quick_and_broad_ones_broad() {
-    use super::tunes::{Hand, invent};
-    let notes = |hand: Hand| -> f64 {
-        let mut all = 0;
-        for seed in 0..200u64 {
-            let mut k = 0;
-            let mut dice = || {
-                k += 1;
-                chance::dice(seed, k)
-            };
-            let t = invent(&[1, 1, 6, 6, 4, 4, 5, 5], hand, None, &mut dice);
-            let tree = read("t", &t).unwrap();
-            let beats: f64 = (tree[0].list().unwrap()[1..].iter())
-                .map(|n| n.list().map_or(1.0, |l| l[1].to_string().parse().unwrap()))
-                .sum();
-            assert_eq!(beats, 32.0, "{t}");
-            all += tree[0].list().unwrap().len() - 1;
-        }
-        f64::from(all as u32) / 200.0
-    };
-    let (quick, plain, broad) = (notes(Hand::Quick), notes(Hand::Plain), notes(Hand::Broad));
-    assert!(
-        quick > 1.15 * plain && broad < 0.8 * plain,
-        "{quick} {plain} {broad}"
-    );
 }
 
 /// What a page says of its tether, and the page without that.
@@ -3688,30 +3428,6 @@ fn a_page_gone_wrong_is_refused_and_not_worked_through() {
     assert!(bad(
         "(meter 600000000000000001/600000000000000003) (section 1 full (lead (hold 1)))"
     ));
-}
-
-#[test]
-fn few_players_neither_fall_silent_nor_repeat_themselves() {
-    let way = |w: &[&str]| unfold::Voice {
-        from: 0.0,
-        name: "lead".into(),
-        ways: w.iter().map(ToString::to_string).collect(),
-    };
-    for seed in 0..60 {
-        let turn = seed as f64 / 60.0;
-        let voices = [way(&["(hold 1)", "(hold 3)", "(seq (hold 2) (rest 1))"])];
-        let s = unfold::unfold(48, (4, 4), &voices, turn, seed, &[], &[]).unwrap();
-        assert!(
-            s.iter()
-                .all(|x| x.contains("(lead ") && !x.contains("(rest")),
-            "{s:?}"
-        );
-        let said: Vec<bool> = s.iter().map(|x| x.contains("(hold 1)")).collect();
-        assert!(
-            !said.windows(3).any(|w| w[0] == w[1] && w[1] == w[2]),
-            "{s:?}"
-        );
-    }
 }
 
 /// The lines of a song nobody is heard in, though they name somebody.

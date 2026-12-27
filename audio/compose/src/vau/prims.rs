@@ -69,10 +69,7 @@ const PRIMS: &[(&str, Prim)] = &[
         _ => c.fault("(changes from rows)"),
     }),
     ("infinity", infinity),
-    ("unfold", unfold),
     ("title", title),
-    ("invent", invent),
-    ("progress", progress),
     ("voices", super::voices::voices),
     ("kicks", |ev, c, x, h| match x {
         [n, f] => {
@@ -907,180 +904,12 @@ fn title(ev: &mut Eval, call: &Node, x: &[Node], _: &Here) -> R<Value> {
     }
 }
 
-/// How many ways a line has of being said in one song.
-const WAYS: usize = 3;
-
-/// `(unfold 88 4 8 (0.2 lead way way...) ...)`: about so many bars of
-/// sections, short and long ones of these lengths, over those lines, each
-/// with the heat it comes in at and the ways it can be said, of which a song
-/// takes three (the first always among them, in what a song is known by). A first line
-/// `(walk (shift flip)...)` gives the song switch-ups: each section is the
-/// one before moved by one of them, and the last is home again.
-fn unfold(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
-    let [bars, short, long, lines @ ..] = x else {
-        return call.fault("(unfold bars short long lines...)");
-    };
-    let mut gens = Vec::new();
-    let lines = match lines.split_first() {
-        Some((w, rest)) if w.head() == Some("walk") => {
-            let w = filled(ev, w, here)?;
-            for g in w.list().unwrap_or_default().iter().skip(1) {
-                let Some([t, f]) = g.list() else {
-                    return g.fault("a switch-up is (shift flip)");
-                };
-                let (t, f) = (ev.whole(t, here)?, ev.whole(f, here)?);
-                gens.push(super::walk::Turn::new(t, f != 0));
-            }
-            rest
-        }
-        _ => lines,
-    };
-    // (`(bridge (way other-way) ...)`: what is said there in place of what.)
-    let mut instead: Vec<(String, String)> = Vec::new();
-    let lines = match lines.split_first() {
-        Some((b, rest)) if b.head() == Some("bridge") => {
-            for p in b.list().unwrap_or_default().iter().skip(1) {
-                let Some([a, b]) = p.list() else {
-                    return p.fault("(name other-name)");
-                };
-                instead.push((a.to_string(), b.to_string()));
-            }
-            rest
-        }
-        _ => lines,
-    };
-    let bars = ev.whole(bars, here)?.clamp(8, 1_000);
-    let (short, long) = (ev.whole(short, here)?.max(1), ev.whole(long, here)?.max(1));
-    if short.max(long) > super::play::LONGEST {
-        return call.fault("a section has from 1 bar to the longest song's");
-    }
-    let mut voices = Vec::new();
-    for l in lines {
-        let Some([from, name, ways @ ..]) = l.list() else {
-            return l.fault("a line is (heat player ways...)");
-        };
-        let from = ev.num(from, here)?.to_f64();
-        let mut said = Vec::new();
-        for w in ways {
-            said.push(filled(ev, w, here)?.to_string());
-        }
-        // (A song has its own few of them, and others the next song has not.
-        // What makes a line what it is comes first, in the drums, the low
-        // end and the tune, and stays.)
-        let keeps = usize::from(super::unfold::has_a_name_to_keep(&name.to_string()));
-        while said.len() > WAYS {
-            let draw = ev.draw_as(&name.to_string());
-            let k = keeps + (draw * (said.len() - keeps) as f64) as usize;
-            said.remove(k.min(said.len() - 1));
-        }
-        voices.push(super::unfold::Voice {
-            from,
-            name: name.to_string(),
-            ways: said,
-        });
-    }
-    // (The form is not drawn again because a line of it is rewritten.)
-    let turn = ev.draw_as("unfold");
-    let seed = ev.song.seed;
-    let mut out = Vec::new();
-    let form = super::unfold::unfold(bars, (short, long), &voices, turn, seed, &gens, &instead);
-    for s in form.or_else(|e| call.fault(e))? {
-        for n in super::read::read(&call.at.file, &s)? {
-            out.push(Value::Code(n));
-        }
-    }
-    Ok(Value::List(Rc::new(out)))
-}
-
 /// Where a beat's snare falls: `'back` on two and four, `'half` on three.
 fn feel(ev: &mut Eval, n: &Node, here: &Here) -> R<super::beats::Feel> {
     match ev.eval(n, here)? {
         Value::Code(c) if c.word() == Some("back") => Ok(super::beats::Feel::Back),
         Value::Code(c) if c.word() == Some("half") => Ok(super::beats::Feel::Half),
         _ => n.fault("a beat is 'back or 'half"),
-    }
-}
-
-/// `(progress)`: eight bars of chords of this song's own, written down;
-/// `(progress slow open)` long ones from home, open fifths.
-fn progress(ev: &mut Eval, call: &Node, x: &[Node], _: &Here) -> R<Value> {
-    let (mut slow, mut kind, mut rich) = (false, "", false);
-    for w in x {
-        match w.word() {
-            Some("slow") => slow = true,
-            Some("open") => kind = " open",
-            Some("rich") => rich = true,
-            // (Another loop than the first: only its draws are its own.)
-            Some("other") => {}
-            _ => return w.fault("chords are slow, open, rich or other"),
-        }
-    }
-    let loop_ = super::tunes::progress(slow, &mut || ev.draw(call));
-    // (Some songs have a seventh on every chord, some on every other one.)
-    let every = match ev.draw_as("sevenths") {
-        d if !rich || d < 0.45 => 0,
-        d if d < 0.72 => 1,
-        _ => 2,
-    };
-    let chords: Vec<String> = (loop_.into_iter().enumerate())
-        .map(|(i, (d, n))| {
-            let seventh = every > 0 && (i + 1) % every == 0;
-            format!("({d} {n}{kind}{})", if seventh { " seven" } else { "" })
-        })
-        .collect();
-    let text = format!("(chords {})", chords.join(" "));
-    match super::read::read(&call.at.file, &text)?.into_iter().next() {
-        Some(n) => Ok(Value::Code(n)),
-        None => call.fault("no chords"),
-    }
-}
-
-/// `(invent '(chords ...))`: a tune over those chords, written down: a cell
-/// of two bars, said, said again on the next chords, broken off, and
-/// brought home.
-fn invent(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
-    let beat = match x.get(2) {
-        Some(b) => match ev.eval(b, here)? {
-            Value::Text(t) => Some(t),
-            _ => return b.fault("a rhythm is a text of strokes"),
-        },
-        None => None,
-    };
-    let (c, hand) = match x {
-        [c] => (c, super::tunes::Hand::Plain),
-        [c, how] | [c, how, _] => (
-            c,
-            match ev.eval(how, here)? {
-                Value::Code(w) if w.word() == Some("quick") => super::tunes::Hand::Quick,
-                Value::Code(w) if w.word() == Some("broad") => super::tunes::Hand::Broad,
-                Value::Code(w) if w.word() == Some("plain") => super::tunes::Hand::Plain,
-                _ => return how.fault("a tune is 'plain, 'quick or 'broad"),
-            },
-        ),
-        _ => {
-            return call
-                .fault("(invent chords), (invent chords 'quick) or (invent chords 'quick rhythm)");
-        }
-    };
-    let Value::Code(c) = ev.eval(c, here)? else {
-        return c.fault("a tune is invented over written chords");
-    };
-    let mut roots = Vec::new();
-    for ch in c.list().unwrap_or_default().iter().skip(1) {
-        let Some([d, n, ..]) = ch.list() else {
-            return ch.fault("a chord is (degree bars)");
-        };
-        let bars = ev.num(n, here)?.floor().max(1);
-        ev.making(ch, bars.unsigned_abs())?;
-        for _ in 0..bars {
-            roots.push(ev.whole(d, here)?);
-        }
-    }
-    let text = super::tunes::invent(&roots, hand, beat.as_deref(), &mut || ev.draw(call));
-    let node = super::read::read(&call.at.file, &text)?;
-    match node.into_iter().next() {
-        Some(n) => Ok(Value::Code(n)),
-        None => call.fault("no tune"),
     }
 }
 
