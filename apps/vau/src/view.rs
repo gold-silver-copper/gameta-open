@@ -1200,11 +1200,14 @@ impl View {
         let edge = ahead + 1.2 / bar_secs;
         let turns = (page.phrases.iter().flat_map(|p| &p.versions))
             .any(|v| self.bar < v.from && v.anim_start <= edge);
-        let scene_stays = !turns && focus.map(|f| f.0) == self.focus(edge).map(|f| f.0);
+        let scene_stays = focus.map(|f| f.0) == self.focus(edge).map(|f| f.0);
         let worth_it = |top: usize| {
             let far = top.abs_diff(aim) as f32 / height.max(1) as f32;
             let back = if (top > aim) == self.down { 0.0 } else { 0.8 };
+            // (But a scene that goes on is gone to though a phrase is being rewritten:
+            // a rise does nothing else, and was over before anybody saw it.)
             scene_stays
+                && (!turns || !in_scene(aim) && in_scene(top))
                 && (far <= 1.0 || !in_scene(aim) || here < 3 * SOMEBODY)
                 && self.rested >= 1.0 + back + far.min(4.0)
         };
