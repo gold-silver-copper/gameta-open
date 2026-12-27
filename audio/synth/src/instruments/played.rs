@@ -202,7 +202,7 @@ impl Played {
             Played::Accordion | Played::MasterAccordion | Played::Bandoneon => {
                 Body::Bellows(Bellows::new(rate))
             }
-            Played::Erhu => shell(&ERHU_SHELL),
+            Played::Erhu => Body::Skin(Skin::new(rate)),
             Played::Shakuhachi => shell(&FLUTE_SHELL),
             Played::Theremin | Played::Talkbox => shell(&PLAIN),
             Played::FmBass => shell(&FM_SHELL),
@@ -272,6 +272,11 @@ pub(crate) struct Turned {
     /// `attack` comes to for them).
     pub onset: f32,
     pub release: f32,
+    /// The erhu's box: how much larger (octaves its resonances lie lower), and
+    /// how bright it speaks (-1 to 1); and how much of the bow's hair is heard.
+    pub larger: f32,
+    pub speaks: f32,
+    pub hair: f32,
 }
 
 impl Turned {
@@ -305,6 +310,9 @@ impl Turned {
         level: 1.0,
         onset: 1.0,
         release: 1.0,
+        larger: 0.0,
+        speaks: 0.0,
+        hair: 1.0,
     };
 }
 
@@ -337,6 +345,17 @@ impl Played {
                 "tremolo",
                 "attack",
                 "release",
+            ],
+            Played::Erhu => &[
+                "vibrato",
+                "vibrato-speed",
+                "glide",
+                "attack",
+                "unsteady",
+                "age",
+                "hair",
+                "box",
+                "box-bright",
             ],
             Played::Talkbox => &[
                 "mouth-size",
@@ -604,13 +623,16 @@ impl dsp::Restore for Sounder {
 pub(crate) enum Body {
     Shell(Shell),
     Bellows(Bellows),
+    Skin(Skin),
 }
 
 impl Body {
     /// What its player turns: a shell is as it is.
     pub(crate) fn set(&mut self, turned: &Turned) {
-        if let Body::Bellows(b) = self {
-            b.turned = *turned;
+        match self {
+            Body::Shell(_) => {}
+            Body::Bellows(b) => b.turned = *turned,
+            Body::Skin(s) => s.to = [turned.larger, turned.speaks],
         }
     }
 
@@ -618,6 +640,7 @@ impl Body {
         match self {
             Body::Shell(b) => b.run(x),
             Body::Bellows(b) => b.run(x),
+            Body::Skin(b) => b.run(x),
         }
     }
 }
@@ -628,6 +651,7 @@ impl dsp::Restore for Body {
         match (self, made) {
             (Body::Shell(a), Body::Shell(b)) => a.restore(b),
             (Body::Bellows(a), Body::Bellows(b)) => a.restore(b),
+            (Body::Skin(a), Body::Skin(b)) => a.restore(b),
             _ => {}
         }
     }
@@ -699,6 +723,92 @@ const ERHU_SHELL: [Band; 5] = [
     Band::Peak(3000.0, 2.0, 3.0),
     Band::Low(7000.0, 0.7),
 ];
+
+/// The erhu's box, as large and as bright as it is turned, and as loud.
+#[derive(Clone, Debug)]
+pub(crate) struct Skin {
+    shell: Shell,
+    /// How much larger it is and how bright it speaks: asked, and by now.
+    to: [f32; 2],
+    now: [f32; 2],
+    level: f32,
+    rate: f32,
+    tick: u32,
+}
+
+dsp::restore_fields!(Skin {
+    shell,
+    to,
+    now,
+    level,
+    rate,
+    tick
+});
+
+impl Skin {
+    pub(crate) fn new(rate: f32) -> Skin {
+        Skin {
+            shell: Shell::new(rate, &ERHU_SHELL),
+            to: [0.0; 2],
+            now: [0.0; 2],
+            level: 1.0,
+            rate: dsp::rate(rate),
+            tick: 0,
+        }
+    }
+
+    /// How loud it makes a bowed string, over its two octaves (a power).
+    fn loud(&self) -> f32 {
+        let at = |hz: f32| {
+            self.shell
+                .filters
+                .iter()
+                .map(|f| f.gain_at(hz))
+                .product::<f32>()
+        };
+        let note = |hz: f32| {
+            (1..10)
+                .map(|k| (at(hz * k as f32) / k as f32).powi(2))
+                .sum::<f32>()
+        };
+        [330.0, 440.0, 587.0, 784.0].map(note).iter().sum()
+    }
+
+    /// Its resonances where `now` has them.
+    fn tune(&mut self) {
+        let [larger, speaks] = self.now;
+        for (f, band) in self.shell.filters.iter_mut().zip(&ERHU_SHELL) {
+            let (hz, q, db) = match *band {
+                Band::High(hz, q) => (hz, q, 0.0),
+                Band::Low(hz, q) => (hz * (0.9 * speaks).exp2(), q, 0.0),
+                // (What is hard speaks high, what is veiled low.)
+                Band::Peak(hz, q, db) => (hz, q, db + 5.0 * speaks * (hz / 1_000.0).log2()),
+            };
+            f.set(&[hz * (-larger).exp2(), q, db]);
+        }
+    }
+}
+
+impl Room for Skin {
+    fn run(&mut self, x: f32) -> (f32, f32) {
+        if self.tick == 0 && self.now != self.to {
+            for (now, to) in self.now.iter_mut().zip(self.to) {
+                *now += (to - *now).clamp(-0.02, 0.02);
+            }
+            // (As loud as its own box would be.)
+            let now = std::mem::take(&mut self.now);
+            self.tune();
+            let own = self.loud();
+            self.now = now;
+            self.tune();
+            self.level = (own / self.loud()).sqrt();
+        }
+        self.tick = (self.tick + 1) % 64;
+        let (l, r) = self.shell.run(x);
+        (self.level * l, self.level * r)
+    }
+}
+
 const FLUTE_SHELL: [Band; 2] = [Band::High(200.0, 0.7), Band::Low(9000.0, 0.7)];
 const FM_SHELL: [Band; 1] = [Band::High(25.0, 0.7)];
 
@@ -1388,6 +1498,8 @@ pub(crate) struct Bow {
     vib: f32,
     jitter: f32,
     hair: Svf,
+    /// What of the string lies under its top.
+    dull: f32,
 }
 
 impl Bow {
@@ -1402,6 +1514,7 @@ impl Bow {
             vib: 0.0,
             jitter: 0.0,
             hair: Svf::new(air.rate, 2600.0, 1.2),
+            dull: 0.0,
         }
     }
 }
@@ -1426,7 +1539,7 @@ impl Engine for Bow {
 
     fn glide(&mut self, hz: f32, loud: f32, air: &mut Air) {
         // The slide: the finger moves along the string, audibly.
-        self.pitch.go(hz, 0.09, air);
+        self.pitch.go(hz, 0.09 * air.turned.hand, air);
         self.level = loud.min(1.2).powf(0.8);
         self.gate = true;
         self.age = self.age.min(air.frames(0.15));
@@ -1439,21 +1552,26 @@ impl Engine for Bow {
     fn run(&mut self, air: &mut Air) -> f32 {
         self.age = self.age.saturating_add(1);
         self.env = if self.gate {
-            self.env + (self.level - self.env) * air.per(0.07) * 3.0
+            self.env + (self.level - self.env) * (air.per(0.07 * air.turned.onset) * 3.0).min(1.0)
         } else {
             self.env * air.fall(0.35)
         };
         let t = self.age as f32 / air.rate;
         let deep = ((t - 0.15) / 0.35).clamp(0.0, 1.0);
-        turn(&mut self.vib, 6.0 / air.rate);
-        let bend = (deep * 0.3 * sine(self.vib) / 12.0).exp2();
+        let turned = air.turned;
+        turn(&mut self.vib, 6.0 * turned.vibrato_speed / air.rate);
+        let bend = (deep * 0.3 * turned.vibrato * sine(self.vib) / 12.0).exp2();
         let dt = (self.pitch.hz() * bend * air.bend / air.rate).min(0.45);
         turn(&mut self.phase, dt);
         self.jitter += (air.white.sample() - self.jitter) * air.smooth(25.0);
-        let string = saw(self.phase, dt) * (1.0 + 0.6 * self.jitter);
+        let string = saw(self.phase, dt) * (1.0 + 0.6 * turned.unsteady * self.jitter);
+        // (A new string has more of a top than its own, a dead one little.)
+        self.dull += (string - self.dull) * air.smooth(1_600.0);
+        let top = if turned.age > 0.0 { 0.9 } else { 0.7 };
+        let string = string - top * turned.age * (string - self.dull);
         let noise = air.white.sample();
         let hair = band(&mut self.hair, noise, 1.2);
-        (string + 0.25 * hair) * self.env
+        (string + 0.25 * turned.hair * hair) * self.env
     }
 
     fn sounding(&self) -> bool {

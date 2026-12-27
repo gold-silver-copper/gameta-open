@@ -75,6 +75,61 @@ fn reaches(played: Played, tone: &Tone) -> bool {
 /// What is drawn of the talkbox and the theremin that are hired ([`super::sounds`]).
 pub const SOUNDS: super::sounds::Sounds = &[
     (
+        "erhu",
+        &[super::sounds::Draw::Of(&[
+            (
+                "an old one, low and dark",
+                &[
+                    ("box", 0.3, 0.5),
+                    ("age", 0.5, 0.9),
+                    ("box-bright", -0.4, -0.1),
+                ],
+            ),
+            (
+                "a small sharp one",
+                &[
+                    ("box", -0.5, -0.3),
+                    ("age", -0.8, -0.3),
+                    ("box-bright", 0.3, 0.7),
+                ],
+            ),
+            (
+                "breath of the hair",
+                &[
+                    ("hair", 3.0, 4.5),
+                    ("age", 0.2, 0.5),
+                    ("box-bright", 0.5, 0.9),
+                    ("box", 0.0, 0.15),
+                ],
+            ),
+            (
+                "veiled",
+                &[
+                    ("box-bright", -1.0, -0.7),
+                    ("age", 0.7, 1.0),
+                    ("box", -0.1, 0.05),
+                    ("hair", 0.0, 0.4),
+                ],
+            ),
+            (
+                "large and open",
+                &[
+                    ("box", 0.35, 0.5),
+                    ("age", -1.0, -0.6),
+                    ("box-bright", 0.5, 0.9),
+                ],
+            ),
+            (
+                "a small worn one",
+                &[
+                    ("box", -0.5, -0.35),
+                    ("age", 0.6, 1.0),
+                    ("box-bright", -0.6, -0.3),
+                ],
+            ),
+        ])],
+    ),
+    (
         "talkbox",
         &[
             super::sounds::Draw::Of(&[
@@ -235,6 +290,12 @@ crate::song::kind!(Hands {
         CORE: Ratio = Block(0.0, 3.0, 0.0) [Timbre]
             as "core": "what it is made of: 0 its own, 1 saws, 2 hollow squares, 3 sines",
         RELEASE: Ratio = Block(0.25, 8.0, 1.0) [Decay] as "release",
+        LARGER: Ratio = Block(-0.5, 0.5, 0.0) [Timbre]
+            as "box": "the body: -0.5 half an octave smaller, 0.5 as much larger",
+        SPEAKS: Ratio = Block(-1.0, 1.0, 0.0) [Timbre]
+            as "box-bright": "how its body speaks: -1 veiled, 0 its own way, 1 hard and bright",
+        HAIR: Ratio = Block(0.0, 6.0, 1.0) [Timbre]
+            as "hair": "how much of the bow's hair is heard, times its own",
     },
     shape: |_| Shape {
         audio_out: 2,
@@ -361,7 +422,7 @@ impl HandsPlayer {
 /// with nobody turning it (two of them may be one engine, and only one have the
 /// word).
 fn turned(played: Played, settings: &[f32]) -> Turned {
-    let mut said = [0.0; 27];
+    let mut said = [0.0; 30];
     let ports = (Hands::PORTS.iter()).filter(|p| p.scope == Scope::Node);
     for ((s, port), x) in said.iter_mut().zip(ports).zip(settings) {
         let has = played.turns(port.word) && x.is_finite();
@@ -389,7 +450,7 @@ fn turned(played: Played, settings: &[f32]) -> Turned {
         tremolo,
         tremolo_speed,
     ] = *all;
-    let Some(rest) = rest.first_chunk::<10>() else {
+    let Some(rest) = rest.first_chunk::<13>() else {
         return Turned::PLAIN;
     };
     let [
@@ -403,6 +464,9 @@ fn turned(played: Played, settings: &[f32]) -> Turned {
         says,
         core,
         release,
+        larger,
+        speaks,
+        hair,
     ] = *rest;
     let (says, core) = (says.round() as u8, core.round() as u8);
     // (What a vowel makes it louder by, measured; a large mouth and a sine too.)
@@ -444,6 +508,9 @@ fn turned(played: Played, settings: &[f32]) -> Turned {
         // (Softly: eight times as slow. Hard: an eighth.)
         onset: (-3.0 * attack).exp2(),
         release,
+        larger,
+        speaks,
+        hair,
     }
 }
 
