@@ -221,10 +221,13 @@
   (let gone-along (if u '(,(called lines) ,@(some-lines lines 1 (- u 1)) ,@round ,@(some-lines round 1 as-far) ,@(some-lines lines (+ u 1) 999)) lines))
   (let found (item-by-item (vau (x k all) there
       (if (if (= k 1) 0 (scene-is x scenes 2)) '(found ,x ,k) '(none))) gone-along))
-  (let ways (ways-along 2 found scenes gone-along rows '(ways first)
-      (what-is (nth found 1) (scene-of (nth found 1) scenes) (edits-of (nth found 1) gone-along) 0)
-      (cast-of (scene-of (nth found 1) scenes) (edits-of (nth found 1) gone-along))
-      (who-has-it (scene-of (nth found 1) scenes) (edits-of (nth found 1) gone-along))))
+  ; (What is written over a scene, and on which line: `(edit 12 drop (hotter 0.02))`.)
+  (let made-over (item-by-item (vau (l k all) there
+      (if (= k 1) 'first (if (if (if (count l) (is (called l) 'rewrite) 0) (scene-is (nth l 1) scenes 2) 0) '(edit ,k ,(nth l 1) ,@(tail l)) '(none)))) gone-along))
+  (let first-one (scene-of (nth found 1) scenes))
+  (let since (edits-of (nth found 1) made-over))
+  (let ways (ways-along 2 found scenes gone-along made-over rows '(ways first)
+      (what-is (nth found 1) first-one since 0) (cast-of first-one since) (who-has-it first-one since)))
   (let more (- (+ (count round) as-far) 1))
   '(page ,@(but-last page)
      ,(item-by-item (vau (x k all) there
@@ -270,14 +273,14 @@
   (if (count x) 0 (if (< (count scenes) k) 0 (if (is (nth (nth scenes k) 1) x) k (scene-is x scenes (+ k 1))))))
 (op place-of (k found i) here
   (if (< (count found) i) 0 (if (= (eval (nth (nth found i) 2) here) k) i (place-of k found (+ i 1)))))
-(op ways-along (i found scenes lines rows so-far from old-cast old-tunes) here
+(op ways-along (i found scenes lines made-over rows so-far from old-cast old-tunes) here
   (if (< (count found) i) so-far
-    (ways-on i (nth found i) (scene-of (nth found i) scenes) (edits-of (nth found i) lines) found scenes lines rows so-far from old-cast old-tunes)))
-(op ways-on (i is-now scene since found scenes lines rows so-far from old-cast old-tunes) here
+    (ways-on i (nth found i) (scene-of (nth found i) scenes) (edits-of (nth found i) made-over) found scenes lines made-over rows so-far from old-cast old-tunes)))
+(op ways-on (i is-now scene since found scenes lines made-over rows so-far from old-cast old-tunes) here
   (let to (what-is is-now scene since (= i (- (count found) 1))))
   (let new-cast (cast-of scene since))
   (let new-tunes (who-has-it scene since))
-  (ways-along (+ i 1) found scenes lines rows
+  (ways-along (+ i 1) found scenes lines made-over rows
     '(ways ,@so-far ,(ways-between (nth found (- i 1)) is-now from to lines rows so-far old-cast new-cast '(tunes ,@old-tunes ,@new-tunes))) to new-cast new-tunes))
 ; A scene by what was `found`: its name, and which line of the song says it.
 (op scene-of (one scenes) here (nth (nth scenes (scene-is (nth one 1) scenes 2)) 2))
@@ -286,8 +289,9 @@
   (if (< from to) (if (says (nth lines from) word) 1 (said-between lines (+ from 1) to word)) 0))
 (op ways-for (rows from to k) here
   (let row (nth rows k))
-  (if (* (fits-in (nth row 1) from) (fits-in (nth row 2) to)) (all-but-first (tail row)) (ways-for rows from to (+ k 1))))
-(op fits-in (those what) here (if (+ (says those 'any) (says those (nth what 1)) (says those (nth what 2)) (says those (nth what 3))) 1 0))
+  (if (if (fits-in (nth row 1) from) (fits-in (nth row 2) to) 0) (all-but-first (tail row)) (ways-for rows from to (+ k 1))))
+(op fits-in (those what) here
+  (if (says those 'any) 1 (if (says those (nth what 1)) 1 (if (says those (nth what 2)) 1 (says those (nth what 3))))))
 ; What a scene is there: its name, its kind, and whether it is the last but one.
 (op what-is (is-now scene since the-last) here
   '(what ,(nth is-now 1) ,(kind-now (nth scene 2) since) ,(if the-last 'last 'other-one)))
@@ -324,14 +328,14 @@
       (if (= k 1) 'nobody (if (is-player l) (called l) '(none)))) '(cast first ,@scene)))
 (op is-player (l) here
   (if (count l) (- 1 (says '(all over rewrite at every last out breath silence) (called l))) 0))
-(op edits-of (one lines) here
+(op edits-of (one made-over) here
   (let name (nth one 1))
   (let at-line (eval (nth one 2) here))
-  (item-by-item (vau (l k all) there
-      (if (= k 1) '(none-yet)
-        (if (if (< (- k 1) at-line) (if (count l) (if (is (called l) 'rewrite) (is (nth l 1) name) 0) 0) 0)
-          '(several ,@(tail l)) '(none)))) '(edits first ,@lines)))
-(op cast-of (scene since) here (recast (players-of scene) (players-of scene) since 2))
+  (item-by-item (vau (e k all) there
+      (if (= k 1) '(none-yet) (if (if (is (nth e 2) name) (< (eval (nth e 1) there) at-line) 0) '(several ,@(tail (tail e))) '(none)))) made-over))
+(op cast-of (scene since) here
+  (let those (players-of scene))
+  (recast those those since 2))
 (op recast (at-first cast since k) here
   (if (< (count since) k) cast (recast at-first (recast-by at-first cast (nth since k)) since (+ k 1))))
 ; (Of a scene written over: as it was, `but` for some, and with these besides.)

@@ -113,10 +113,10 @@
 ; taken away for a while, seldom the same. Out of a drop the sub rings on under
 ; whatever comes, or the wub is still there, far off.
 (op deep-seams () here '(ways
-  (r climb (l drop finale) (w (stop-short 1)) (w (stop-short 2 wind)) (w (sings-in 2 lead)))
-  (r drop finale (w (stop-short 2 keys)) (w (leaves-early 4 sub wub)) (w (stop-short 1)))
+  (r climb drop (w (stop-short 1)) (w (stop-short 2 wind)) (w (sings-in 2 lead)))
+  (r drop last (w (stop-short 2 keys)) (w (leaves-early 4 sub wub)) (w (stop-short 1)))
   (r drop drop (w (leaves-early 4 sub wub)) (w (stop-short 2 sub)) (w (closing-in 2 drums)) (w (stop-short 1 keys)) (w (stop-short 1/2)))
-  (r any (l drop finale) (w (stop-short 1)) (w (stop-short 2)) (w (sings-in 2 lead)))
+  (r any drop (w (stop-short 1)) (w (stop-short 2)) (w (sings-in 2 lead)))
   (r any climb (w (hinge 4 lead)) (w (stays-on 4 held)) (w (swells 4 drums)) (w (stop-short 1 held)) (w (leaves-early 4 held keys)))
   (r any leaving (w (hinge 8 sub)) (w (lands 8 drums)) (w (leans 2 2 held)) (w (leaves-early 4 drums) (hinge 4 sub)))
   (r any any (w (hinge 8 sub)) (w (lands 8 drums sub)) (w (goes-far 8 wub)) (w (leans 2 2 held)) (w (leaves-early 4 drums sub)))))
@@ -244,7 +244,7 @@
       ,@(if (= (+ second-turn third-turn) 0) '(l) '(l (rewrite way as-written)))
       (rewrite beats as-written)
       (rewrite sway as-written)
-      (rewrite drop as-written the-finale (cooler 0.1) (barks-at ,@(nth places 3)) (joined-by (held (loud -6 (loop (low way))))) (joined-by (lead (loop (free theme)))))
+      (rewrite drop as-written (hotter 0.02) (barks-at ,@(nth places 3)) (joined-by (held (loud -6 (loop (low way))))) (joined-by (lead (loop (free theme)))))
       drop
       ,@parting))
     (deep-seams))))

@@ -251,7 +251,7 @@
 ; neither the hard ones nor the edits is a rest already.
 (op with-rests (goes hard most 'rest-is) here
   (item-by-item (vau (x k all) there
-    (if (* (hard-scene x hard) (= 0 (mod (hard-on-end goes k hard) most)) (hard-next goes (+ k 1) hard)) '(several ,x ,(eval rest-is there)) x)) goes))
+    (if (if (hard-scene x hard) (if (= 0 (mod (hard-on-end goes k hard) most)) (hard-next goes (+ k 1) hard) 0) 0) '(several ,x ,(eval rest-is there)) x)) goes))
 (op hard-scene (x hard) here (if (count x) 0 (said-in hard x)))
 (op hard-on-end (goes k hard) here
   (if (< k 1) 0
