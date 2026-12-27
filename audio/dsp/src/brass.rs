@@ -1926,7 +1926,7 @@ impl Brass {
         // Pointed elsewhere, a bell keeps its top to itself: what is shorter
         // than it is wide goes where it points.
         self.aside += (heard - self.aside) * self.aside_pole;
-        // (And who listens goes nearer to a bell turned away, to a harmon mute
+        // (And who listens goes nearer to a bell turned away, to one with a mute
         // and to a hand half in; a plunger swells the low notes by itself.)
         let turns = &self.horn.turns;
         let hand = if self.patch.hand_in {
@@ -1934,7 +1934,7 @@ impl Brass {
         } else {
             0.0
         };
-        let shut = 2.2 * hand * (0.8 - hand) + 1.5 * turns.harmon.powi(3);
+        let shut = 2.2 * hand * (0.8 - hand) + 1.5 * turns.harmon.powi(3) + 0.2 * turns.mute;
         self.aside * (1.0 + 0.4 * turns.away + shut)
     }
 }

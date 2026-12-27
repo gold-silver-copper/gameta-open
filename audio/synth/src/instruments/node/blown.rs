@@ -403,7 +403,7 @@ pub const SOUNDS: super::sounds::Sounds = &[
                 ),
                 (
                     "stopped, all brass",
-                    &[("hand", 0.54, 0.61), ("bright", -0.2, 0.35)],
+                    &[("hand", 0.53, 0.58), ("bright", -0.2, 0.35)],
                 ),
                 (
                     "dark, its bell to the wall",
@@ -549,7 +549,7 @@ pub const SOUNDS: super::sounds::Sounds = &[
                 ),
                 (
                     "firm, all edge",
-                    &[("lip", 0.8, 1.0), ("bright", 0.6, 0.85), ("air", 0.3, 0.6)],
+                    &[("lip", 0.8, 1.0), ("bright", 0.75, 1.0), ("air", 0.3, 0.6)],
                 ),
                 (
                     "half covered, near",
@@ -775,10 +775,7 @@ pub const SOUNDS: super::sounds::Sounds = &[
         "gaida",
         &[
             Draw::Of(&[
-                (
-                    "veiled",
-                    &[("covered", 0.9, 0.35), ("bright", -0.65, -0.15)],
-                ),
+                ("veiled", &[("covered", 0.8, 0.35), ("bright", -0.6, -0.15)]),
                 (
                     "open and forward",
                     &[("covered", -0.4, -0.85), ("bright", -0.1, 0.18)],
