@@ -178,9 +178,9 @@ pub const SOUNDS: super::sounds::Sounds = &[
                 (
                     "a dark wind",
                     &[
-                        ("bite", -0.5, 0.0),
-                        ("width", 0.6, 1.2),
-                        ("bright", -1.0, -0.6),
+                        ("bite", -0.90, -0.50),
+                        ("width", 0.60, 1.20),
+                        ("bright", -1.00, -0.70),
                     ],
                 ),
                 (
@@ -194,26 +194,26 @@ pub const SOUNDS: super::sounds::Sounds = &[
                 (
                     "a fluttering one",
                     &[
-                        ("flutter", 0.5, 0.9),
-                        ("bite", -0.4, 0.3),
-                        ("bright", -0.5, 0.2),
+                        ("shiver", 0.50, 0.90),
+                        ("bite", 0.20, 0.50),
+                        ("bright", -0.10, 0.30),
                     ],
                 ),
                 (
                     "one in the middle",
                     &[
-                        ("width", 0.0, 0.2),
-                        ("bite", 0.0, 0.6),
-                        ("bright", -0.3, 0.3),
+                        ("width", 0.00, 0.20),
+                        ("bite", -0.40, 0.00),
+                        ("bright", 0.60, 1.00),
                     ],
                 ),
                 (
                     "a storm far off",
                     &[
-                        ("bright", -1.0, -0.7),
-                        ("bite", 0.3, 0.7),
-                        ("flutter", 0.3, 0.6),
-                        ("width", 0.9, 1.3),
+                        ("bright", -0.80, -0.50),
+                        ("bite", 0.40, 0.70),
+                        ("shiver", 0.30, 0.60),
+                        ("width", 0.90, 1.30),
                     ],
                 ),
             ]),
@@ -224,24 +224,27 @@ pub const SOUNDS: super::sounds::Sounds = &[
         "air-raid siren",
         &[
             Draw::Of(&[
-                ("far off", &[("bright", -1.0, -0.6), ("bite", -0.6, 0.0)]),
+                (
+                    "far off",
+                    &[("bright", -1.00, -0.60), ("bite", -1.00, -0.70)],
+                ),
                 ("overhead", &[("bright", 0.0, 0.4), ("bite", -0.2, 0.3)]),
                 (
                     "through a horn",
-                    &[("bite", 0.6, 1.0), ("bright", -0.5, -0.1)],
+                    &[("bite", 0.60, 1.00), ("bright", 0.00, 0.40)],
                 ),
                 (
                     "behind the houses",
                     &[
-                        ("bright", -0.8, -0.4),
-                        ("bite", 0.4, 0.8),
-                        ("flutter", 0.2, 0.5),
+                        ("bright", -1.00, -0.80),
+                        ("bite", 0.40, 0.70),
+                        ("shiver", 0.30, 0.60),
                     ],
                 ),
                 (
                     "in the wind",
                     &[
-                        ("flutter", 0.5, 0.9),
+                        ("shiver", 0.5, 0.9),
                         ("bright", -0.2, 0.3),
                         ("bite", -0.5, 0.0),
                     ],
@@ -262,7 +265,7 @@ pub const SOUNDS: super::sounds::Sounds = &[
                 (
                     "stuttering",
                     &[
-                        ("flutter", 0.5, 0.9),
+                        ("shiver", 0.5, 0.9),
                         ("bright", -0.4, 0.1),
                         ("bite", -0.1, 0.3),
                     ],
@@ -272,7 +275,7 @@ pub const SOUNDS: super::sounds::Sounds = &[
                     &[
                         ("bite", 0.8, 1.0),
                         ("bright", -1.0, -0.7),
-                        ("flutter", 0.0, 0.2),
+                        ("shiver", 0.0, 0.2),
                     ],
                 ),
                 (
@@ -280,7 +283,7 @@ pub const SOUNDS: super::sounds::Sounds = &[
                     &[
                         ("bite", -1.0, -0.8),
                         ("bright", 0.3, 0.7),
-                        ("flutter", 0.0, 0.3),
+                        ("shiver", 0.0, 0.3),
                     ],
                 ),
             ]),
@@ -312,7 +315,7 @@ crate::song::kind!(Riser {
         CLIMB: Ratio = Held(-1.0, 1.0, 0.0)
             as "climb": "when it climbs: -1 early, 0 evenly, 1 late and all at once",
         FLUTTER: Ratio = Held(0.0, 1.0, 0.0)
-            as "flutter": "how deep it flutters, quicker as it goes: 0 not at all, 1 to nothing",
+            as "shiver": "how deep it flutters, quicker as it goes: 0 not at all, 1 to nothing",
     },
     shape: |_| Shape {
         audio_out: 2,

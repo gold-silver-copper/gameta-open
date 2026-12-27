@@ -6,7 +6,7 @@
 use dsp::{Biquad, Part as _, Wash, Wave};
 
 /// The words as their ports have them, in this order: `bright`, `wave`,
-/// `octave`, `air`, `bite`, `breath`, `chest`, `vowel`.
+/// `octave`, `wind`, `bite`, `sway`, `body`, `sung`.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Turned(pub [f32; 8]);
 

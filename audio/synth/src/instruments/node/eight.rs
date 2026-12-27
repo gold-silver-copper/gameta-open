@@ -322,7 +322,11 @@ pub const SOUNDS: super::sounds::Sounds = &[
             Draw::Of(&[
                 (
                     "behind a wall",
-                    &[("bright", -1.0, -0.7), ("deep", 1.0, 3.0)],
+                    &[
+                        ("bright", -1.00, -0.80),
+                        ("deep", 4.00, 6.00),
+                        ("drive", -4.00, 0.00),
+                    ],
                 ),
                 (
                     "a hard square",
@@ -336,9 +340,10 @@ pub const SOUNDS: super::sounds::Sounds = &[
                 (
                     "torn to one side",
                     &[
-                        ("uneven", 0.2, 0.5),
-                        ("bright", -0.2, 0.2),
-                        ("edge", -0.3, 0.0),
+                        ("uneven", 0.30, 0.50),
+                        ("bright", 0.10, 0.30),
+                        ("edge", -0.90, -0.60),
+                        ("deep", -4.00, -2.00),
                     ],
                 ),
                 (
@@ -370,9 +375,9 @@ pub const SOUNDS: super::sounds::Sounds = &[
                 (
                     "thin and torn",
                     &[
-                        ("deep", -7.0, -4.0),
-                        ("bright", 0.0, 0.3),
-                        ("uneven", 0.1, 0.4),
+                        ("deep", -11.00, -8.00),
+                        ("bright", 0.20, 0.40),
+                        ("drive", -9.00, -5.00),
                     ],
                 ),
             ]),
@@ -388,8 +393,8 @@ pub const SOUNDS: super::sounds::Sounds = &[
                     "a clean sine",
                     &[
                         ("drive", -14.00, -10.00),
-                        ("deep", -1.00, 1.00),
-                        ("bright", -0.40, 0.00),
+                        ("deep", -4.00, -2.00),
+                        ("bright", 0.00, 0.30),
                     ],
                 ),
                 (
@@ -403,10 +408,11 @@ pub const SOUNDS: super::sounds::Sounds = &[
                 (
                     "warm and even",
                     &[
-                        ("drive", 1.0, 5.0),
-                        ("dirt", 0.5, 0.9),
-                        ("edge", -0.8, -0.3),
-                        ("bright", -0.5, -0.1),
+                        ("drive", 1.00, 5.00),
+                        ("dirt", 0.50, 0.90),
+                        ("edge", -0.80, -0.30),
+                        ("bright", -0.10, 0.20),
+                        ("deep", -2.00, 0.00),
                     ],
                 ),
                 (
@@ -440,9 +446,9 @@ pub const SOUNDS: super::sounds::Sounds = &[
                 (
                     "deep and dark",
                     &[
-                        ("deep", 4.00, 7.00),
+                        ("deep", 7.00, 10.00),
                         ("bright", -1.00, -0.80),
-                        ("drive", 8.00, 12.00),
+                        ("drive", -1.00, 3.00),
                     ],
                 ),
             ]),
@@ -575,9 +581,11 @@ impl EightPlayer {
         self.bass.push(self.pitch + tune);
         // (What each makes it louder by, measured over all seven rows: taken
         // back, so that a sound may be drawn and the mix stands.)
-        let louder =
-            0.36 * drive + 0.74 * weight - 1.34 * bright + 3.5 * octave - 1.5 * hold - 1.8 * knee
-                + 4.2 * (self.blow - 1.0);
+        let louder = 0.36 * drive + 0.5 * weight - 0.9 * bright + 2.6 * octave
+            - 1.6 * hold
+            - 2.0 * knee
+            - 0.4 * (click - 1.0)
+            + 4.2 * (self.blow - 1.0);
         self.bass.set(Tone808 {
             ring: own.ring * ring,
             stop: own.stop * release,

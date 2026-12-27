@@ -337,7 +337,8 @@ pub fn lines(p: &Player, events: &[Event], own: &[Event]) -> Result<Vec<Turned>,
     for knob in &knobs {
         // (What a sound has become does not say, it has as the instrument has it.)
         let says = |all: &[(&str, f32)]| all.iter().rev().find(|s| s.0 == knob.word).map(|s| s.1);
-        if p.became.iter().all(|b| says(&b.1).is_none()) && says(&p.turned).is_none() {
+        let said_ever = p.became.iter().any(|b| says(&b.1).is_some()) || says(&p.turned).is_some();
+        if p.became.is_empty() || !said_ever {
             continue;
         }
         let mut whiles = Vec::new();

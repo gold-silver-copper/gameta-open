@@ -337,15 +337,15 @@ pub static CHARACTERS: [WobblePreset; 14] = [
     },
     WobblePreset {
         name: "plain bass",
-        says: "a sine and the octave over it, nothing else",
+        says: "a sine and a little of what lies over it",
         patch: Patch {
             ratio: 1.0,
             feedback: 0.0,
-            index: (0.0, 0.3),
-            cutoff: (400.0, 1_500.0),
+            index: (0.1, 1.1),
+            cutoff: (400.0, 2_600.0),
             drive: 1.0,
             body: 1.0,
-            after: (500.0, 1_200.0),
+            after: (500.0, 2_400.0),
             unison: 4.0,
             open: 0.3,
             sub: 1.0,
@@ -439,16 +439,17 @@ pub const SOUNDS: super::sounds::Sounds = &[
                 (
                     "yoi",
                     &[
-                        ("voice", 1.0, 1.0),
-                        ("vowel", -0.5, 0.4),
-                        ("throat", -0.1, 0.3),
+                        ("voice", 1.00, 1.00),
+                        ("mouth-size", -0.50, 0.40),
+                        ("throat", -0.10, 0.30),
+                        ("bright", 0.30, 0.60),
                     ],
                 ),
                 (
                     "talking",
                     &[
                         ("voice", 2.0, 2.0),
-                        ("vowel", -0.4, 0.5),
+                        ("mouth-size", -0.4, 0.5),
                         ("throat", -0.1, 0.3),
                     ],
                 ),
@@ -471,9 +472,9 @@ pub const SOUNDS: super::sounds::Sounds = &[
                 (
                     "a broken radio",
                     &[
-                        ("voice", 10.0, 10.0),
-                        ("hiss", -0.3, 0.4),
-                        ("vowel", -0.4, 0.4),
+                        ("voice", 10.00, 10.00),
+                        ("hiss", -0.15, 0.20),
+                        ("mouth-size", -0.40, 0.40),
                     ],
                 ),
                 (
@@ -488,7 +489,7 @@ pub const SOUNDS: super::sounds::Sounds = &[
                     "a horn",
                     &[
                         ("voice", 12.0, 12.0),
-                        ("vowel", -0.4, 0.3),
+                        ("mouth-size", -0.4, 0.3),
                         ("bright", -0.4, 0.3),
                     ],
                 ),
@@ -496,16 +497,16 @@ pub const SOUNDS: super::sounds::Sounds = &[
                     "wide",
                     &[
                         ("voice", 5.00, 5.00),
-                        ("bite", -0.30, 0.40),
-                        ("bright", -0.30, 0.40),
+                        ("bite", 0.40, 0.80),
+                        ("bright", 0.40, 0.80),
                     ],
                 ),
                 (
                     "hollow",
                     &[
                         ("voice", 4.00, 4.00),
-                        ("bite", -0.40, 0.30),
-                        ("rough", -0.30, 0.50),
+                        ("bite", 0.20, 0.70),
+                        ("rough", 0.30, 0.80),
                     ],
                 ),
                 (
@@ -529,7 +530,14 @@ pub const SOUNDS: super::sounds::Sounds = &[
                 ("hollow", &[("voice", 4.0, 4.0), ("bite", -0.8, 0.4)]),
                 ("one dry saw", &[("voice", 8.0, 8.0), ("bite", -0.7, 0.3)]),
                 ("a horn", &[("voice", 12.0, 12.0), ("bite", -0.3, 0.6)]),
-                ("plain", &[("voice", 13.0, 13.0), ("bite", -0.3, 0.3)]),
+                (
+                    "plain",
+                    &[
+                        ("voice", 13.00, 13.00),
+                        ("bite", -0.30, 0.30),
+                        ("rough", -1.00, -0.60),
+                    ],
+                ),
                 ("bright", &[("voice", 14.0, 14.0), ("bite", -0.3, 0.5)]),
                 ("a bell", &[("voice", 7.0, 7.0), ("bite", -0.3, 0.3)]),
                 (
@@ -560,13 +568,20 @@ pub const SOUNDS: super::sounds::Sounds = &[
                     "far out of tune",
                     &[("voice", 5.0, 5.0), ("bite", -0.2, 0.6)],
                 ),
-                ("plain", &[("voice", 13.0, 13.0), ("bite", -0.3, 0.3)]),
+                (
+                    "plain",
+                    &[
+                        ("voice", 13.00, 13.00),
+                        ("bite", -0.30, 0.30),
+                        ("rough", -1.00, -0.60),
+                    ],
+                ),
                 ("a bell", &[("voice", 7.0, 7.0), ("bite", -0.3, 0.3)]),
                 ("hollow", &[("voice", 4.00, 4.00), ("bite", -0.80, 0.00)]),
-                ("a horn", &[("voice", 12.00, 12.00), ("bite", -0.40, 0.20)]),
+                ("a horn", &[("voice", 12.00, 12.00), ("bite", -1.00, -0.60)]),
                 (
                     "talking low",
-                    &[("voice", 2.00, 2.00), ("bite", -0.40, 0.20)],
+                    &[("voice", 2.00, 2.00), ("bite", 0.50, 0.90)],
                 ),
             ]),
             Draw::Word("bright", -0.5, 0.3),
@@ -581,7 +596,7 @@ pub const SOUNDS: super::sounds::Sounds = &[
                 (
                     "from far back",
                     &[
-                        ("vowel", -0.9, -0.5),
+                        ("mouth-size", -0.9, -0.5),
                         ("bright", -0.8, -0.3),
                         ("bite", -0.4, 0.1),
                     ],
@@ -589,7 +604,7 @@ pub const SOUNDS: super::sounds::Sounds = &[
                 (
                     "near and open",
                     &[
-                        ("vowel", 0.2, 0.6),
+                        ("mouth-size", 0.2, 0.6),
                         ("bright", 0.0, 0.5),
                         ("throat", 0.1, 0.3),
                     ],
@@ -598,14 +613,14 @@ pub const SOUNDS: super::sounds::Sounds = &[
                     "ringing",
                     &[
                         ("bite", 0.5, 0.9),
-                        ("vowel", -0.3, 0.1),
+                        ("mouth-size", -0.3, 0.1),
                         ("bright", -0.4, 0.0),
                     ],
                 ),
                 (
                     "small and high",
                     &[
-                        ("vowel", 0.70, 1.00),
+                        ("mouth-size", 0.70, 1.00),
                         ("bright", 0.30, 0.70),
                         ("bite", -0.50, -0.20),
                     ],
@@ -613,17 +628,17 @@ pub const SOUNDS: super::sounds::Sounds = &[
                 (
                     "gargling",
                     &[
-                        ("rough", 0.60, 1.00),
-                        ("drive", 3.00, 7.00),
-                        ("bright", -0.20, 0.30),
+                        ("rough", 0.70, 1.00),
+                        ("drive", 7.00, 11.00),
+                        ("bright", -0.60, -0.30),
                     ],
                 ),
                 (
                     "breathing",
                     &[
-                        ("hiss", 0.40, 0.80),
-                        ("bright", 0.10, 0.50),
-                        ("throat", -0.20, 0.10),
+                        ("hiss", 0.70, 1.00),
+                        ("bright", 0.70, 1.00),
+                        ("bite", -0.80, -0.40),
                     ],
                 ),
                 (
@@ -645,7 +660,7 @@ pub const SOUNDS: super::sounds::Sounds = &[
                 (
                     "a big mouth",
                     &[
-                        ("vowel", -0.9, -0.5),
+                        ("mouth-size", -0.9, -0.5),
                         ("bright", -0.7, -0.3),
                         ("chest", 0.2, 0.5),
                     ],
@@ -653,7 +668,7 @@ pub const SOUNDS: super::sounds::Sounds = &[
                 (
                     "a small one",
                     &[
-                        ("vowel", 0.5, 0.9),
+                        ("mouth-size", 0.5, 0.9),
                         ("chest", -0.45, -0.2),
                         ("bright", 0.2, 0.7),
                     ],
@@ -669,17 +684,18 @@ pub const SOUNDS: super::sounds::Sounds = &[
                 (
                     "gruff",
                     &[
-                        ("drive", 5.00, 9.00),
+                        ("drive", 8.00, 12.00),
                         ("rough", 0.30, 0.80),
-                        ("vowel", -0.30, 0.10),
+                        ("mouth-size", -0.40, 0.00),
+                        ("bright", -0.90, -0.60),
                     ],
                 ),
                 (
                     "whispering",
                     &[
-                        ("hiss", 0.40, 0.80),
-                        ("bright", 0.10, 0.50),
-                        ("chest", -0.30, -0.10),
+                        ("hiss", 0.70, 1.00),
+                        ("bright", 0.70, 1.00),
+                        ("bite", -0.80, -0.40),
                     ],
                 ),
                 (
@@ -711,9 +727,10 @@ pub const SOUNDS: super::sounds::Sounds = &[
                 (
                     "bowed",
                     &[
-                        ("hiss", 0.40, 0.80),
-                        ("rough", -0.20, 0.20),
-                        ("bright", 0.00, 0.40),
+                        ("hiss", 0.70, 1.00),
+                        ("rough", 0.10, 0.40),
+                        ("bright", 0.70, 1.00),
+                        ("bite", -0.80, -0.40),
                     ],
                 ),
                 (
@@ -721,23 +738,26 @@ pub const SOUNDS: super::sounds::Sounds = &[
                     &[
                         ("chest", 0.50, 0.90),
                         ("rough", -0.50, -0.10),
-                        ("bright", -0.80, -0.40),
+                        ("bright", -0.50, -0.10),
+                        ("bite", 0.40, 0.80),
                     ],
                 ),
                 (
                     "driven scrap",
                     &[
-                        ("drive", 5.00, 9.00),
+                        ("drive", 7.00, 11.00),
                         ("rough", 0.50, 0.90),
-                        ("bright", -0.30, 0.10),
+                        ("bright", -0.80, -0.50),
+                        ("chest", 0.30, 0.60),
                     ],
                 ),
                 (
                     "through a throat",
                     &[
-                        ("throat", 0.20, 0.35),
-                        ("vowel", -0.40, 0.40),
-                        ("bright", 0.10, 0.50),
+                        ("throat", 0.25, 0.35),
+                        ("mouth-size", 0.50, 0.90),
+                        ("bright", -0.20, 0.10),
+                        ("bite", 0.10, 0.40),
                     ],
                 ),
             ]),
@@ -768,17 +788,18 @@ pub const SOUNDS: super::sounds::Sounds = &[
                 (
                     "blown across",
                     &[
-                        ("hiss", 0.40, 0.80),
-                        ("bright", 0.10, 0.50),
-                        ("bite", -0.50, -0.10),
+                        ("hiss", 0.70, 1.00),
+                        ("bright", 0.60, 1.00),
+                        ("bite", -1.00, -0.70),
                     ],
                 ),
                 (
                     "through a throat",
                     &[
-                        ("throat", 0.20, 0.35),
-                        ("vowel", -0.40, 0.40),
-                        ("bite", -0.70, -0.30),
+                        ("throat", 0.25, 0.35),
+                        ("mouth-size", 0.50, 0.90),
+                        ("bite", 0.20, 0.50),
+                        ("bright", -1.00, -0.70),
                     ],
                 ),
                 (
@@ -812,37 +833,44 @@ pub const SOUNDS: super::sounds::Sounds = &[
                     ("chest", 0.2, 0.5),
                 ],
             ),
-            ("far apart", &[("spread", 1.2, 1.6), ("bright", 0.0, 0.4)]),
+            (
+                "far apart",
+                &[("spread", 1.20, 1.60), ("bright", 0.50, 0.90)],
+            ),
             (
                 "driven",
                 &[
-                    ("bright", 0.6, 1.0),
-                    ("bite", 0.3, 0.8),
-                    ("chest", -0.5, -0.2),
+                    ("bright", 0.60, 1.00),
+                    ("bite", 0.70, 1.00),
+                    ("chest", -0.50, -0.20),
                 ],
             ),
             (
                 "breathing",
                 &[
-                    ("hiss", 0.40, 0.80),
-                    ("bright", -0.20, 0.30),
-                    ("bite", -0.50, 0.00),
+                    ("hiss", 0.70, 1.00),
+                    ("bright", 0.00, 0.30),
+                    ("bite", -0.90, -0.60),
+                    ("spread", 0.30, 0.50),
                 ],
             ),
             (
                 "through a throat",
                 &[
-                    ("throat", 0.20, 0.35),
-                    ("vowel", -0.40, 0.40),
-                    ("bright", -0.30, 0.20),
+                    ("throat", 0.25, 0.35),
+                    ("mouth-size", -0.80, -0.40),
+                    ("bright", -0.50, -0.20),
+                    ("bite", 0.80, 1.00),
+                    ("spread", 0.50, 0.80),
                 ],
             ),
             (
                 "driven hard",
                 &[
-                    ("drive", 5.00, 9.00),
-                    ("bright", -0.50, -0.10),
-                    ("spread", 0.80, 1.10),
+                    ("drive", 8.00, 12.00),
+                    ("bright", -0.60, -0.30),
+                    ("spread", 0.60, 0.90),
+                    ("chest", 0.50, 0.90),
                 ],
             ),
         ])],
@@ -855,7 +883,10 @@ pub const SOUNDS: super::sounds::Sounds = &[
                     "behind a thick door",
                     &[("bright", -1.0, -0.6), ("rough", -0.5, 0.0)],
                 ),
-                ("half open", &[("bright", 0.4, 0.9), ("rough", -0.2, 0.3)]),
+                (
+                    "half open",
+                    &[("bright", 0.10, 0.40), ("rough", -0.20, 0.30)],
+                ),
                 (
                     "ringing",
                     &[
@@ -864,13 +895,21 @@ pub const SOUNDS: super::sounds::Sounds = &[
                         ("hiss", -0.2, 0.0),
                     ],
                 ),
-                ("hissing", &[("hiss", 0.30, 0.60), ("bright", 0.00, 0.40)]),
+                (
+                    "hissing",
+                    &[
+                        ("hiss", 0.40, 0.70),
+                        ("bright", 0.80, 1.00),
+                        ("bite", -0.80, -0.50),
+                    ],
+                ),
                 (
                     "through a throat",
                     &[
-                        ("throat", 0.20, 0.35),
-                        ("vowel", -0.40, 0.40),
-                        ("bright", -0.40, 0.10),
+                        ("throat", 0.25, 0.35),
+                        ("mouth-size", -0.80, -0.40),
+                        ("bright", -0.60, -0.30),
+                        ("bite", 0.20, 0.40),
                     ],
                 ),
                 (
@@ -902,16 +941,17 @@ pub const SOUNDS: super::sounds::Sounds = &[
                 (
                     "through a throat",
                     &[
-                        ("throat", 0.20, 0.35),
-                        ("vowel", -0.40, 0.40),
+                        ("throat", 0.25, 0.35),
+                        ("mouth-size", -0.80, -0.40),
                         ("rough", -0.20, 0.30),
+                        ("bright", -0.20, 0.10),
                     ],
                 ),
                 (
                     "a struck pipe",
                     &[
-                        ("bite", 0.50, 0.90),
-                        ("bright", -0.50, -0.10),
+                        ("bite", 0.60, 1.00),
+                        ("bright", -0.80, -0.50),
                         ("rough", -0.30, 0.20),
                     ],
                 ),
@@ -966,7 +1006,7 @@ pub const SOUNDS: super::sounds::Sounds = &[
                 "through a throat",
                 &[
                     ("throat", 0.20, 0.35),
-                    ("vowel", -0.40, 0.40),
+                    ("mouth-size", -0.40, 0.40),
                     ("bite", -0.50, -0.10),
                 ],
             ),
@@ -997,25 +1037,27 @@ pub const SOUNDS: super::sounds::Sounds = &[
                 (
                     "through a throat",
                     &[
-                        ("throat", 0.20, 0.35),
-                        ("vowel", -0.60, 0.10),
-                        ("bright", -0.20, 0.30),
+                        ("throat", 0.25, 0.35),
+                        ("mouth-size", -0.90, -0.50),
+                        ("bright", -0.60, -0.30),
+                        ("bite", -0.20, 0.10),
                     ],
                 ),
                 (
                     "a full belly",
                     &[
-                        ("chest", 0.50, 0.90),
-                        ("bright", -0.40, 0.00),
-                        ("bite", -0.90, -0.50),
+                        ("chest", 0.60, 1.00),
+                        ("bright", 0.10, 0.40),
+                        ("bite", -1.00, -0.70),
                     ],
                 ),
                 (
                     "driven hard",
                     &[
-                        ("drive", 6.00, 10.00),
-                        ("bright", 0.00, 0.40),
-                        ("bite", -0.30, 0.10),
+                        ("drive", 8.00, 12.00),
+                        ("bright", 0.20, 0.50),
+                        ("bite", 0.30, 0.60),
+                        ("chest", -0.50, -0.30),
                     ],
                 ),
             ]),
@@ -1028,7 +1070,7 @@ pub const SOUNDS: super::sounds::Sounds = &[
             (
                 "a small speaker",
                 &[
-                    ("vowel", 0.4, 0.9),
+                    ("mouth-size", 0.4, 0.9),
                     ("bright", 0.2, 0.6),
                     ("hiss", -0.2, 0.1),
                 ],
@@ -1036,7 +1078,7 @@ pub const SOUNDS: super::sounds::Sounds = &[
             (
                 "a dull one",
                 &[
-                    ("vowel", -0.8, -0.4),
+                    ("mouth-size", -0.8, -0.4),
                     ("bright", -0.7, -0.3),
                     ("hiss", -0.4, -0.1),
                 ],
@@ -1044,17 +1086,18 @@ pub const SOUNDS: super::sounds::Sounds = &[
             (
                 "between stations",
                 &[
-                    ("hiss", 0.4, 0.9),
-                    ("bite", 0.2, 0.6),
-                    ("bright", -0.2, 0.3),
+                    ("hiss", 0.20, 0.50),
+                    ("bite", 0.20, 0.60),
+                    ("bright", -0.20, 0.30),
                 ],
             ),
             (
                 "clean for once",
                 &[
-                    ("drive", -9.00, -5.00),
-                    ("hiss", -0.50, -0.30),
-                    ("bright", 0.00, 0.40),
+                    ("drive", -12.00, -8.00),
+                    ("hiss", -1.00, -0.60),
+                    ("bright", 0.70, 1.00),
+                    ("mouth-size", -0.40, 0.00),
                 ],
             ),
             (
@@ -1102,17 +1145,19 @@ pub const SOUNDS: super::sounds::Sounds = &[
                 (
                     "through a throat",
                     &[
-                        ("throat", 0.20, 0.35),
-                        ("vowel", -0.40, 0.40),
-                        ("bright", -0.20, 0.20),
+                        ("throat", 0.25, 0.35),
+                        ("mouth-size", 0.50, 0.90),
+                        ("bright", -0.60, -0.30),
+                        ("bite", 0.10, 0.40),
                     ],
                 ),
                 (
                     "dry gears",
                     &[
-                        ("hiss", 0.30, 0.60),
-                        ("bright", 0.10, 0.50),
-                        ("rough", -0.20, 0.30),
+                        ("hiss", 0.50, 0.80),
+                        ("bright", 0.80, 1.00),
+                        ("rough", -0.20, 0.20),
+                        ("bite", -0.70, -0.40),
                     ],
                 ),
                 (
@@ -1133,12 +1178,12 @@ pub const SOUNDS: super::sounds::Sounds = &[
             Draw::Of(&[
                 (
                     "a low section",
-                    &[("vowel", -0.9, -0.5), ("bright", -0.8, -0.4)],
+                    &[("mouth-size", -0.9, -0.5), ("bright", -0.8, -0.4)],
                 ),
                 (
                     "a bright one",
                     &[
-                        ("vowel", 0.2, 0.6),
+                        ("mouth-size", 0.2, 0.6),
                         ("bright", 0.3, 0.8),
                         ("bite", 0.2, 0.6),
                     ],
@@ -1147,32 +1192,35 @@ pub const SOUNDS: super::sounds::Sounds = &[
                     "one in a hand",
                     &[
                         ("bite", 0.5, 0.9),
-                        ("vowel", -0.4, 0.0),
+                        ("mouth-size", -0.4, 0.0),
                         ("bright", -0.6, -0.2),
                     ],
                 ),
                 (
                     "breathy",
                     &[
-                        ("hiss", 0.40, 0.80),
-                        ("bright", 0.00, 0.40),
-                        ("vowel", -0.20, 0.20),
+                        ("hiss", 0.70, 1.00),
+                        ("bright", 0.70, 1.00),
+                        ("bite", -0.80, -0.40),
+                        ("mouth-size", -0.20, 0.20),
                     ],
                 ),
                 (
                     "blaring",
                     &[
-                        ("drive", 5.00, 9.00),
-                        ("bright", 0.40, 0.80),
-                        ("vowel", -0.20, 0.20),
+                        ("drive", 8.00, 12.00),
+                        ("bright", 0.10, 0.40),
+                        ("mouth-size", 0.60, 0.90),
+                        ("chest", 0.30, 0.60),
                     ],
                 ),
                 (
                     "from the chest",
                     &[
-                        ("chest", 0.50, 0.90),
+                        ("chest", 0.60, 1.00),
                         ("throat", -0.50, -0.30),
-                        ("bright", -0.50, -0.10),
+                        ("bright", -0.30, 0.00),
+                        ("bite", -1.00, -0.70),
                     ],
                 ),
             ]),
@@ -1182,38 +1230,53 @@ pub const SOUNDS: super::sounds::Sounds = &[
     (
         "plain bass",
         &[Draw::Of(&[
-            ("round", &[("chest", 0.2, 0.6), ("rough", -0.5, 0.0)]),
+            (
+                "round",
+                &[
+                    ("chest", 0.20, 0.60),
+                    ("rough", -1.00, -0.70),
+                    ("bright", -1.00, -0.70),
+                ],
+            ),
             (
                 "with a reed in it",
                 &[
-                    ("rough", 0.9, 1.0),
-                    ("drive", 4.0, 8.0),
-                    ("bright", 0.3, 0.9),
+                    ("rough", 0.60, 1.00),
+                    ("drive", 4.00, 8.00),
+                    ("bright", 0.50, 1.00),
                 ],
             ),
             (
                 "thin",
                 &[
-                    ("chest", -1.0, -0.7),
-                    ("bright", 0.0, 0.5),
-                    ("drive", -3.0, 0.0),
+                    ("chest", -1.00, -0.70),
+                    ("bright", -0.20, 0.10),
+                    ("bite", 0.50, 0.90),
                 ],
             ),
-            ("breathing", &[("hiss", 0.30, 0.60), ("bright", 0.20, 0.70)]),
+            (
+                "breathing",
+                &[
+                    ("hiss", 0.60, 0.90),
+                    ("bright", 0.70, 1.00),
+                    ("rough", -1.00, -0.70),
+                ],
+            ),
             (
                 "through a throat",
                 &[
-                    ("throat", 0.20, 0.35),
-                    ("vowel", -0.40, 0.40),
-                    ("rough", 0.50, 0.90),
+                    ("throat", 0.25, 0.35),
+                    ("mouth-size", 0.50, 0.90),
+                    ("rough", 0.20, 0.60),
+                    ("bright", -0.50, -0.20),
                 ],
             ),
             (
                 "far apart",
                 &[
                     ("spread", 3.00, 4.00),
-                    ("rough", 0.40, 0.80),
-                    ("bright", -0.30, 0.10),
+                    ("rough", 0.00, 0.40),
+                    ("bright", 0.20, 0.50),
                 ],
             ),
         ])],
@@ -1233,22 +1296,28 @@ pub const SOUNDS: super::sounds::Sounds = &[
             ),
             (
                 "breathing",
-                &[("hiss", 0.40, 0.80), ("bright", -0.40, 0.00)],
+                &[
+                    ("hiss", 0.70, 1.00),
+                    ("bright", 0.50, 0.90),
+                    ("bite", -0.70, -0.30),
+                ],
             ),
             (
                 "through a throat",
                 &[
-                    ("throat", 0.20, 0.35),
-                    ("vowel", -0.40, 0.40),
-                    ("bright", -0.40, 0.00),
+                    ("throat", 0.25, 0.35),
+                    ("mouth-size", 0.50, 0.90),
+                    ("bright", -0.10, 0.20),
+                    ("bite", 0.30, 0.50),
                 ],
             ),
             (
                 "driven hard",
                 &[
-                    ("drive", 5.00, 9.00),
-                    ("bright", -0.60, -0.20),
+                    ("drive", 8.00, 12.00),
+                    ("bright", -0.40, -0.10),
                     ("spread", 0.60, 1.20),
+                    ("chest", 0.50, 0.90),
                 ],
             ),
         ])],
@@ -1271,7 +1340,7 @@ crate::song::kind!(Wobble {
         ROUGH: Ratio = Block(-1.0, 1.0, 0.0) [Timbre]
             as "rough": "how far its sine is pushed about: -1 smooth, 0 its own, 1 rough",
         VOWEL: Ratio = Block(-1.0, 1.0, 0.0) [Timbre]
-            as "vowel": "how big the mouth is that says it: -1 large and dark, 0 its own, 1 small",
+            as "mouth-size": "how big the mouth is that says it: -1 large and dark, 0 its own, 1 small",
         BITE: Ratio = Block(-1.0, 1.0, 0.0) [Timbre] as "bite",
         BRIGHT: Ratio = Block(-1.0, 1.0, 0.0) [Timbre] as "bright",
         SPREAD: Ratio = Block(0.0, 4.0, 1.0) [Timbre] as "spread",
@@ -1342,7 +1411,7 @@ fn turned(own: Patch, (db, turns): (f32, [f32; 10])) -> Patch {
         detune: p.detune * spread,
         unison: p.unison * spread,
         body: (p.body + chest).max(0.0),
-        noise: (p.noise + 0.3 * breath).max(0.0),
+        noise: (p.noise + 0.6 * breath).max(0.0),
         // (As loud whatever is turned, near enough.)
         makeup: p.makeup * gain(-3.0 * bite - 0.28 * db - chest),
         ..p
