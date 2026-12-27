@@ -1125,7 +1125,7 @@ fn a_seam_to_a_scene_that_is_not_said_is_not_there() {
 }
 
 /// The seam before a song's `k`-th scene (the first is 0).
-fn seam_before(text: &str, k: usize) -> Option<String> {
+pub(super) fn seam_before(text: &str, k: usize) -> Option<String> {
     let scene = |l: &String| !l.starts_with('(') || l.starts_with("(section ");
     let trees = read::read("page", text).unwrap();
     let song = trees.iter().find(|t| t.head() == Some("song")).unwrap();
