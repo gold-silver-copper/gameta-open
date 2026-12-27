@@ -611,3 +611,22 @@ pub fn bench(rounds: u32) -> Result<(), String> {
     clock::tell("BENCH-OVER");
     Ok(())
 }
+
+/// (Scratch.) Songs in full, to be compared: into files, or to the console of a page.
+pub fn say(each: u64) -> Result<(), String> {
+    for number in 1..=each {
+        for genre in GENRES {
+            let p = compose::vau::piece(genre, number)?;
+            let all = format!(
+                "page\t{:?}\nbeats\t{:?}\nchords\t{:?}\nlit\t{:?}\nsteps\t{:?}\nversions\t{:?}\nscore\t{:?}\n",
+                p.page, p.beats, p.chords, p.lit, p.steps, p.versions, p.score
+            );
+            #[cfg(not(target_family = "wasm"))]
+            std::fs::write(format!("{}-{number}.txt", genre.replace(' ', "-")), all).map_err(|e| e.to_string())?;
+            #[cfg(target_family = "wasm")]
+            compose::clock::tell(&format!("SAY|{}-{number}|{all}", genre.replace(' ', "-")));
+        }
+    }
+    compose::clock::tell("SAY-OVER");
+    Ok(())
+}
