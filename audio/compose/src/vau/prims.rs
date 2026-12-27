@@ -923,9 +923,20 @@ const WAYS: usize = 3;
 /// with the heat it comes in at and the ways it can be said, of which a song
 /// takes three (the first always among them, in what a song is known by). A first line
 /// `(walk (shift flip)...)` gives the song switch-ups: each section is the
-/// one before moved by one of them, and the last is home again.
+/// one before moved by one of them, and the last is home again. A line `(over way)` says
+/// what chords all of them stand on: without it nothing that is played settles on any.
 fn unfold(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
     let ([bars, short, long], lines) = leading(call, x, "(unfold bars short long lines...)")?;
+    let (over, lines): (Vec<&Node>, Vec<&Node>) =
+        lines.iter().partition(|l| l.head() == Some("over"));
+    let over = match over.as_slice() {
+        [] => None,
+        [l] if l.list().is_some_and(|l| l.len() == 2) => {
+            (filled(ev, l, here)?.list()).and_then(|l| Some(l.get(1)?.to_string()))
+        }
+        [l, ..] => return l.fault("scenes stand on one thing: (over chords)"),
+    };
+    let lines = lines.as_slice();
     let mut gens = Vec::new();
     let lines = match lines.split_first() {
         Some((w, rest)) if w.head() == Some("walk") => {
@@ -989,7 +1000,16 @@ fn unfold(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
     let turn = ev.draw_as("unfold");
     let seed = ev.song.seed;
     let mut out = Vec::new();
-    let form = super::unfold::unfold(bars, (short, long), &voices, turn, seed, &gens, &instead);
+    let over = over.as_deref();
+    let form = super::unfold::unfold(
+        bars,
+        (short, long),
+        &voices,
+        turn,
+        seed,
+        &gens,
+        (over, &instead),
+    );
     for s in form.or_else(|e| call.fault(e))? {
         for n in super::read::read(&call.at.file, &s)? {
             out.push(Value::Code(n));
