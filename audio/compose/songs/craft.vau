@@ -27,6 +27,17 @@
 ; ---- Everyone else, one from each chair ----
 (op another () here
   (hire 'violin 'cello 'trumpet 'viola 'clean 'horn 'flute 'cello 'tonewheels 'viola 'clarinet))
+; Whoever sits low, so loud; the settings after it, one by one: `(a-low-seat 'bass
+; (whoever 'bass) 4 '(room -18))`. The 808s of a trap drop stand 7 dB over the plain
+; `808-bass` (`own_level`): where one of them is hired here, that is taken off again,
+; or only `'(less 4)` of it, if that is said first.
+(op a-low-seat (seat 'chair how-loud ...more) here
+  (let before (hired '808s))
+  (let who (eval chair here))
+  (let big (* (< before (hired '808s)) (= (is (if (count who) (called who) who) '808-bass) 0)))
+  (let told (if (count more) (is (called (nth more 1)) 'less) 0))
+  (let off (if told (eval (nth (nth more 1) 1) here) 7))
+  '(,seat ,who (level ,(if big (- how-loud off) how-loud)) ,@(each k (- (count more) told) (nth more (+ k told)))))
 ; The ways a tune can be said, and the ways of the low end.
 (op a-world () here
   '(world (varied ,(pick 0.5 0.65 0.8 0.95)) (loose ,(pick 0.2 0.35 0.5 0.7)) (moving ,(pick 0.2 0.4 0.6))))

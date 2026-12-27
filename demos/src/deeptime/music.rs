@@ -25,7 +25,7 @@
 //!   I squeezed from a 5/4 bar into a 2/4 one, and dead silence.
 
 use engine::clock::{Tempo, TempoMap};
-use engine::music::{Parts as NoteMap, Score, build_song, envelope, humanize, pick, ride_strips, since, stroke, tick};
+use engine::music::{Parts as NoteMap, Score, build_song, humanize, pick, ride_strips, since, stroke, tick};
 use synth::score as song;
 use synth::score::seq as mixer;
 use synth::score::{Note, Song, Sound};
@@ -883,53 +883,30 @@ pub fn song() -> Song {
 
 // ---------------------------------------------------------------- pulse
 
-/// What the music is doing at a moment, for the pictures to move on:
-/// envelopes, each 1 on a note's onset and decaying: `kick` the heartbeat,
-/// hits and drums; `lead` the act's motif; `drone` the drones and gongs;
-/// `bell` the bells, glass and gamelan.
-#[derive(Clone, Copy, Default, Debug)]
-pub struct Pulse {
-    pub kick: f32,
-    pub lead: f32,
-    pub drone: f32,
-    pub bell: f32,
-}
-
-struct Events {
-    kick: Vec<f64>,
-    heart: Vec<f64>,
-    lead: Vec<f64>,
-    drone: Vec<f64>,
-    bell: Vec<f64>,
-}
-
-fn events() -> &'static Events {
-    static EVENTS: std::sync::OnceLock<Events> = std::sync::OnceLock::new();
-    EVENTS.get_or_init(|| {
+engine::follow! {
+    once
+    /// What the music is doing at a moment, for the pictures to move on:
+    /// envelopes, each 1 on a note's onset and decaying: `kick` the heartbeat,
+    /// hits and drums; `lead` the act's motif; `drone` the drones and gongs;
+    /// `bell` the bells, glass and gamelan.
+    pub struct Pulse {
+        kick: 7.0 = {
+            let mut kick = of(&[HEART, TIMPANI, KIDI, SOGO, ATSIMEVU]);
+            kick.extend(&p.hits);
+            kick.sort_by(f64::total_cmp);
+            kick.dedup();
+            kick
+        },
+        lead: 4.0 = of(&[SARON, GLASS, BALAFON, KANUN]),
+        drone: 2.0 = of(&[PEDAL, TANPURA, GONG, CHOIR, BOWL]),
+        bell: 2.5 = of(&[KEMPUL, KENONG, KETHUK, BONANG, SPARKLE, BELL, GANKOGUI]),
+    }
+    given {
         let p = parts();
         let of = |ids: &[u64]| p.notes.onsets_of(ids, SONG_BPM);
-        let mut kick = of(&[HEART, TIMPANI, KIDI, SOGO, ATSIMEVU]);
-        kick.extend(&p.hits);
-        kick.sort_by(f64::total_cmp);
-        kick.dedup();
-        Events {
-            kick,
-            heart: of(&[HEART]),
-            lead: of(&[SARON, GLASS, BALAFON, KANUN]),
-            drone: of(&[PEDAL, TANPURA, GONG, CHOIR, BOWL]),
-            bell: of(&[KEMPUL, KENONG, KETHUK, BONANG, SPARKLE, BELL, GANKOGUI]),
-        }
-    })
-}
-
-/// The pulse at `t` seconds into the song.
-pub fn pulse(t: f64) -> Pulse {
-    let e = events();
-    Pulse {
-        kick: envelope(&e.kick, t, 7.0),
-        lead: envelope(&e.lead, t, 4.0),
-        drone: envelope(&e.drone, t, 2.0),
-        bell: envelope(&e.bell, t, 2.5),
+    }
+    keeping {
+        heart: Vec<f64> = of(&[HEART]),
     }
 }
 

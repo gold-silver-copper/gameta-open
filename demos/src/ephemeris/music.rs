@@ -1193,85 +1193,42 @@ pub fn song() -> Song {
 
 // ---------------------------------------------------------------- pulse
 
-/// What the music is doing at a moment, for the pictures to hit on:
-/// envelopes (1 at a hit, decaying) and whether this is a breath.
-#[derive(Clone, Copy, Default)]
-pub struct Pulse {
-    pub kick: f32,
-    pub snare: f32,
-    pub crash: f32,
-    pub lead: f32,
-    /// Envelope of the bells / high plucks (stars twinkle on them).
-    pub bell: f32,
-    /// Envelopes of the orrery's planet voices, Mercury..Neptune (index
-    /// 0..8); 0 where they don't play.
-    pub orbit: [f32; 8],
-    /// Envelopes of Jupiter's moons' voices, Io..Callisto.
-    pub moons: [f32; 4],
-    pub breath: bool,
-}
-
-struct Events {
-    kick: Vec<f64>,
-    snare: Vec<f64>,
-    crash: Vec<f64>,
-    lead: Vec<f64>,
-    bell: Vec<f64>,
-    orbit: Vec<Vec<f64>>,
-    moons: Vec<Vec<f64>>,
-}
-
 fn secs(ticks: u32) -> f64 {
     engine::music::seconds(ticks, BPM)
 }
 
-fn events() -> &'static Events {
-    static EVENTS: std::sync::OnceLock<Events> = std::sync::OnceLock::new();
-    EVENTS.get_or_init(|| {
+engine::follow! {
+    once
+    /// What the music is doing at a moment, for the pictures to hit on:
+    /// envelopes (1 at a hit, decaying) and whether this is a breath.
+    pub struct Pulse {
+        kick: 7.0 = times(&[KICK]),
+        snare: 9.0 = times(&[SNARE]),
+        crash: 2.5 = p.crashes.iter().map(|&c| secs(c)).collect(),
+        lead: 6.0 = times(&[LEAD, FLUTE, HORN]),
+        /// Envelope of the bells / high plucks (stars twinkle on them).
+        bell: 4.0 = times(&[BELLS]),
+    }
+    given {
         let p = parts();
         let times = |ids: &[usize]| {
-            let mut v: Vec<f64> = ids
-                .iter()
-                .flat_map(|&id| p.of(id).iter().map(|n| secs(n.at)))
-                .collect();
+            let mut v: Vec<f64> = ids.iter().flat_map(|&id| p.of(id).iter().map(|n| secs(n.at))).collect();
             v.sort_by(f64::total_cmp);
             v.dedup();
             v
         };
-        Events {
-            kick: times(&[KICK]),
-            snare: times(&[SNARE]),
-            crash: p.crashes.iter().map(|&c| secs(c)).collect(),
-            lead: times(&[LEAD, FLUTE, HORN]),
-            bell: times(&[BELLS]),
-            orbit: (0..8).map(|k| times(&[PLANET + k])).collect(),
-            moons: (0..4).map(|k| times(&[MOON + k])).collect(),
-        }
-    })
-}
-
-pub fn pulse(t: f64) -> Pulse {
-    let e = events();
-    let env = |list: &[f64], rate: f64| envelope(list, t, rate);
-    let bar = (t / BAR_SECONDS).floor().max(0.0) as u32;
-    let in_bar = (t / BAR_SECONDS).fract();
-    let mut orbit = [0.0; 8];
-    for (o, list) in orbit.iter_mut().zip(&e.orbit) {
-        *o = env(list, 5.0);
     }
-    let mut moons = [0.0; 4];
-    for (o, list) in moons.iter_mut().zip(&e.moons) {
-        *o = env(list, 9.0);
+    keeping {
+        orbit: [Vec<f64>; 8] = std::array::from_fn(|k| times(&[PLANET + k])),
+        moons: [Vec<f64>; 4] = std::array::from_fn(|k| times(&[MOON + k])),
     }
-    Pulse {
-        kick: env(&e.kick, 7.0),
-        snare: env(&e.snare, 9.0),
-        crash: env(&e.crash, 2.5),
-        lead: env(&e.lead, 6.0),
-        bell: env(&e.bell, 4.0),
-        orbit,
-        moons,
-        breath: sec(bar).breath && in_bar >= 0.75,
+    and |t, e| {
+        /// Envelopes of the orrery's planet voices, Mercury..Neptune (index
+        /// 0..8); 0 where they don't play.
+        orbit: [f32; 8] = e.orbit.each_ref().map(|list| envelope(list, t, 5.0)),
+        /// Envelopes of Jupiter's moons' voices, Io..Callisto.
+        moons: [f32; 4] = e.moons.each_ref().map(|list| envelope(list, t, 9.0)),
+        breath: bool = sec((t / BAR_SECONDS).floor().max(0.0) as u32).breath && (t / BAR_SECONDS).fract() >= 0.75,
     }
 }
 

@@ -21,7 +21,7 @@
 //! at its real second; [`Music::tempo`] gives the pictures the acts' bars.
 
 use engine::clock::{Tempo, TempoMap};
-use engine::music::{Parts as NoteMap, Score, build_song, envelope, pick, stroke, tick};
+use engine::music::{Parts as NoteMap, Score, build_song, pick, stroke, tick};
 use synth::score as song;
 use synth::score::seq as mixer;
 use synth::score::{Note, Song, Sound};
@@ -543,45 +543,20 @@ pub fn song() -> Song {
 
 // ---------------------------------------------------------------- pulse
 
-/// What the music is doing at a moment, for the pictures: envelopes, each
-/// 1 on a note's onset and decaying. `kick` the low drums, `lead` the
-/// era's melody, `drone` the held sounds, `bell` the bells and logs.
-#[derive(Clone, Copy, Default, Debug)]
-pub struct Pulse {
-    pub kick: f32,
-    pub lead: f32,
-    pub drone: f32,
-    pub bell: f32,
-}
-
-struct Events {
-    kick: Vec<f64>,
-    lead: Vec<f64>,
-    drone: Vec<f64>,
-    bell: Vec<f64>,
-}
-
-fn events() -> &'static Events {
-    static EVENTS: std::sync::OnceLock<Events> = std::sync::OnceLock::new();
-    EVENTS.get_or_init(|| {
+engine::follow! {
+    once
+    /// What the music is doing at a moment, for the pictures: envelopes, each
+    /// 1 on a note's onset and decaying. `kick` the low drums, `lead` the
+    /// era's melody, `drone` the held sounds, `bell` the bells and logs.
+    pub struct Pulse {
+        kick: 8.0 = of(&[PAHU, BODHRAN, TIMPANI]),
+        lead: 3.0 = of(&[NOSE, FIDDLE, BRASS, SYNTH, CONCH]),
+        drone: 1.5 = of(&[CHANT, STRINGS, SUB, CHOIR]),
+        bell: 5.0 = of(&[BELL, LOG_HI, MOKU, LOG_LO]),
+    }
+    given {
         let p = parts();
         let of = |ids: &[u64]| p.0.onsets_of(ids, SONG_BPM);
-        Events {
-            kick: of(&[PAHU, BODHRAN, TIMPANI]),
-            lead: of(&[NOSE, FIDDLE, BRASS, SYNTH, CONCH]),
-            drone: of(&[CHANT, STRINGS, SUB, CHOIR]),
-            bell: of(&[BELL, LOG_HI, MOKU, LOG_LO]),
-        }
-    })
-}
-
-pub fn pulse(t: f64) -> Pulse {
-    let e = events();
-    Pulse {
-        kick: envelope(&e.kick, t, 8.0),
-        lead: envelope(&e.lead, t, 3.0),
-        drone: envelope(&e.drone, t, 1.5),
-        bell: envelope(&e.bell, t, 5.0),
     }
 }
 

@@ -22,7 +22,7 @@
 //! - **KOLIADA**: a winter carol in G major, choir, strings and fiddle,
 //!   glass for the snow, and the great bell once more at the end.
 
-use engine::music::{Parts as NoteMap, Score, build_song, envelope, humanize, stroke};
+use engine::music::{Parts as NoteMap, Score, build_song, humanize, stroke};
 use synth::score as song;
 use synth::score::seq as mixer;
 use synth::score::{Note, Song, Sound};
@@ -481,51 +481,22 @@ pub fn song() -> Song {
 
 // ---------------------------------------------------------------- pulse
 
-/// What the music is doing at a moment, for the pictures: envelopes, 1 on
-/// an onset and decaying. `bell` the great bell, gong and timpani; `ring`
-/// the small and middle bells, the glockenspiel and vibes; `voice` the
-/// chant, choir and horns; `knock` the axe; `drone` the held notes.
-#[derive(Clone, Copy, Default, Debug)]
-pub struct Pulse {
-    pub bell: f32,
-    pub ring: f32,
-    pub voice: f32,
-    pub knock: f32,
-    pub drone: f32,
-}
-
-struct Events {
-    bell: Vec<f64>,
-    ring: Vec<f64>,
-    voice: Vec<f64>,
-    knock: Vec<f64>,
-    drone: Vec<f64>,
-}
-
-fn events() -> &'static Events {
-    static EVENTS: std::sync::OnceLock<Events> = std::sync::OnceLock::new();
-    EVENTS.get_or_init(|| {
+engine::follow! {
+    once
+    /// What the music is doing at a moment, for the pictures: envelopes, 1 on
+    /// an onset and decaying. `bell` the great bell, gong and timpani; `ring`
+    /// the small and middle bells, the glockenspiel and vibes; `voice` the
+    /// chant, choir and horns; `knock` the axe; `drone` the held notes.
+    pub struct Pulse {
+        bell: 1.6 = of(&[GREAT, GONG, TIMPANI]),
+        ring: 5.0 = of(&[SMALL, MIDDLE, GLOCK, VIBES]),
+        voice: 1.5 = of(&[CHANT, CHOIR, TREMBITA, SOPILKA, FIDDLE]),
+        knock: 9.0 = of(&[AXE]),
+        drone: 0.6 = of(&[SUB, STRINGS, MONKS]),
+    }
+    given {
         let p = parts();
         let of = |ids: &[u64]| p.0.onsets_of(ids, BPM);
-        Events {
-            bell: of(&[GREAT, GONG, TIMPANI]),
-            ring: of(&[SMALL, MIDDLE, GLOCK, VIBES]),
-            voice: of(&[CHANT, CHOIR, TREMBITA, SOPILKA, FIDDLE]),
-            knock: of(&[AXE]),
-            drone: of(&[SUB, STRINGS, MONKS]),
-        }
-    })
-}
-
-/// The pulse at `t` seconds into the song.
-pub fn pulse(t: f64) -> Pulse {
-    let e = events();
-    Pulse {
-        bell: envelope(&e.bell, t, 1.6),
-        ring: envelope(&e.ring, t, 5.0),
-        voice: envelope(&e.voice, t, 1.5),
-        knock: envelope(&e.knock, t, 9.0),
-        drone: envelope(&e.drone, t, 0.6),
     }
 }
 
