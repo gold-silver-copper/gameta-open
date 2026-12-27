@@ -34,6 +34,12 @@ pub trait Entry: Send + Sync {
     fn role(&self) -> Role;
     /// The kinds of hit it plays, by name.
     fn hits(&self) -> Vec<&'static str>;
+    /// Whether a note is there for as long as it is held, or dies away by itself.
+    fn lasts(&self) -> bool;
+    /// Whether a note let go rings on over the next ones.
+    fn rings(&self) -> bool {
+        false
+    }
     /// Its ports (unit, range, rate, scope, roles), in index order.
     fn ports(&self) -> &'static [PortSpec];
     /// Its own level on a strip (dB): authored a row
@@ -159,6 +165,12 @@ impl<F: Listed> Entry for Row<F> {
     fn role(&self) -> Role {
         self.role
     }
+    fn lasts(&self) -> bool {
+        self.recipe.lasts()
+    }
+    fn rings(&self) -> bool {
+        self.recipe.rings()
+    }
 
     fn hits(&self) -> Vec<&'static str> {
         let (lo, hi) = self.recipe.range();
@@ -281,6 +293,9 @@ impl Entry for Own<Guitar> {
     fn role(&self) -> Role {
         self.role
     }
+    fn lasts(&self) -> bool {
+        self.recipe.lasts()
+    }
     fn hits(&self) -> Vec<&'static str> {
         vec![
             "picked", "harmonic", "up", "tremolo", "muted", "legato",
@@ -325,6 +340,9 @@ impl Entry for Own<Pad> {
     fn role(&self) -> Role {
         self.role
     }
+    fn lasts(&self) -> bool {
+        self.recipe.lasts()
+    }
     fn hits(&self) -> Vec<&'static str> {
         vec!["swell"]
     }
@@ -357,6 +375,9 @@ impl Entry for Own<Wobble> {
     }
     fn role(&self) -> Role {
         self.role
+    }
+    fn lasts(&self) -> bool {
+        self.recipe.lasts()
     }
     fn hits(&self) -> Vec<&'static str> {
         vec![
@@ -407,6 +428,9 @@ impl Entry for Own<Kit> {
     }
     fn role(&self) -> Role {
         self.role
+    }
+    fn lasts(&self) -> bool {
+        false
     }
     fn hits(&self) -> Vec<&'static str> {
         Drum::ALL.iter().map(|d| d.word()).collect()

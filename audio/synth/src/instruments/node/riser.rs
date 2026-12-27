@@ -273,8 +273,8 @@ pub const SOUNDS: super::sounds::Sounds = &[
                 (
                     "through a pipe",
                     &[
-                        ("bite", 0.8, 1.0),
-                        ("bright", -1.0, -0.7),
+                        ("bite", 0.40, 0.60),
+                        ("bright", -0.80, -0.50),
                         ("shiver", 0.0, 0.2),
                     ],
                 ),
@@ -369,6 +369,10 @@ impl Family for Riser {
 
     fn range(&self) -> (f32, f32) {
         (60.0, 60.0)
+    }
+
+    fn lasts(&self) -> bool {
+        true
     }
 }
 

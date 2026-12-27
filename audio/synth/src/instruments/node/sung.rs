@@ -105,8 +105,7 @@ pub const SOUNDS: super::sounds::Sounds = &[
                 ("big aah", &[("vowel", 0.0, 0.3), ("size", 1.08, 1.14)]),
                 ("small oh", &[("vowel", 0.75, 1.05), ("size", 0.88, 0.94)]),
                 ("big oh", &[("vowel", 0.75, 1.05), ("size", 1.08, 1.14)]),
-                ("small ooh", &[("vowel", 1.95, 2.05), ("size", 0.88, 0.94)]),
-                ("big ooh", &[("vowel", 1.95, 2.05), ("size", 1.08, 1.14)]),
+                ("ooh", &[("vowel", 1.95, 2.05), ("size", 1.08, 1.14)]),
                 ("whispered", &[("vowel", 0.0, 0.3), ("air", 1.4, 1.7)]),
             ]),
             Draw::Word("breath", 0.85, 1.15),
@@ -138,10 +137,10 @@ pub const SOUNDS: super::sounds::Sounds = &[
         "chant",
         &[
             Draw::Of(&[
-                ("small oh", &[("vowel", 0.75, 1.05), ("size", 0.88, 0.94)]),
-                ("big oh", &[("vowel", 0.75, 1.05), ("size", 1.08, 1.14)]),
-                ("small aah", &[("vowel", 0.0, 0.3), ("size", 0.88, 0.94)]),
-                ("big aah", &[("vowel", 0.0, 0.3), ("size", 1.08, 1.14)]),
+                ("small oh", &[("vowel", 1.05, 1.25), ("size", 0.88, 0.94)]),
+                ("big oh", &[("vowel", 1.0, 1.2), ("size", 1.08, 1.14)]),
+                ("small aah", &[("vowel", 0.3, 0.5), ("size", 0.88, 0.94)]),
+                ("big aah", &[("vowel", 0.5, 0.65), ("size", 1.08, 1.14)]),
                 ("whispered", &[("vowel", 0.75, 1.05), ("air", 1.4, 1.7)]),
                 ("rough", &[("vowel", 0.75, 1.05), ("growl", 0.65, 0.85)]),
             ]),
@@ -194,7 +193,7 @@ pub const SOUNDS: super::sounds::Sounds = &[
             Draw::Of(&[
                 ("small ooh", &[("vowel", 1.95, 2.05), ("size", 0.88, 0.94)]),
                 ("big ooh", &[("vowel", 1.95, 2.05), ("size", 1.08, 1.14)]),
-                ("small oh", &[("vowel", 0.75, 1.05), ("size", 0.88, 0.94)]),
+                ("small oh", &[("vowel", 1.25, 1.4), ("size", 0.88, 0.94)]),
                 ("big oh", &[("vowel", 0.75, 1.05), ("size", 1.08, 1.14)]),
                 ("whispered", &[("vowel", 0.75, 1.05), ("air", 1.4, 1.7)]),
                 ("rough", &[("vowel", 1.95, 2.05), ("growl", 0.75, 0.95)]),
@@ -213,7 +212,7 @@ pub const SOUNDS: super::sounds::Sounds = &[
                 ("small ooh", &[("vowel", 1.95, 2.05), ("size", 0.88, 0.94)]),
                 ("big ooh", &[("vowel", 1.95, 2.05), ("size", 1.08, 1.14)]),
                 ("small oh", &[("vowel", 0.75, 1.05), ("size", 0.88, 0.94)]),
-                ("big oh", &[("vowel", 0.75, 1.05), ("size", 1.08, 1.14)]),
+                ("big oh", &[("vowel", 1.05, 1.25), ("size", 1.08, 1.14)]),
                 ("whispered", &[("vowel", 1.95, 2.05), ("air", 1.3, 1.5)]),
                 ("rough", &[("vowel", 1.95, 2.05), ("growl", 0.3, 0.45)]),
             ]),
@@ -298,7 +297,7 @@ crate::song::kind!(Choirs {
         SLIDE: Seconds = Strike(-1.0, 1.5, -1.0) [Pitch]
             as "slide" own 0.02 "each singer's own way, and only voices that slide of themselves",
         SCOOP: Ratio = Strike(0.0, 4.0, 1.0) [Pitch]
-            as "scoop": "how far from under a note it is come to, times the singer's own",
+            as "scoop",
         ATTACK: Ratio = Strike(-1.0, 1.0, 0.0) [Timbre] as "attack",
         SIZE: Ratio = Strike(0.75, 1.2, 1.0) [Timbre]
             as "size": "how big the singer's throat is where a line begins: 0.75 a child's, 1.2 a giant's",
@@ -333,6 +332,10 @@ impl Listed for Choirs {
 
     fn range(&self) -> (f32, f32) {
         self.preset.choir.range()
+    }
+
+    fn lasts(&self) -> bool {
+        true
     }
 
     fn mono(&self) -> bool {
@@ -477,14 +480,14 @@ pub const DARK_CHOIR: ChoirPreset = ChoirPreset {
         (0.2, 0.7),
         false,
         0.0,
-        2.5,
+        9.95,
     ),
 };
 
 pub const DUB_VOCAL: ChoirPreset = ChoirPreset {
     name: "dub vocal",
     says: "four women on ooh, slow and gliding, deep in echo",
-    choir: Choir::of(&[Part::ALTO], 4, Vowel::Ooh, (0.25, 0.75), true, 0.03, 3.2),
+    choir: Choir::of(&[Part::ALTO], 4, Vowel::Ooh, (0.25, 0.75), true, 0.03, 12.74),
 };
 
 pub const HOWL: ChoirPreset = ChoirPreset {
@@ -500,7 +503,7 @@ pub const HOWL: ChoirPreset = ChoirPreset {
 pub const MONKS: ChoirPreset = ChoirPreset {
     name: "monks",
     says: "five low men droning on ooh, one breath into the next",
-    choir: Choir::of(&[Part::BASS], 5, Vowel::Ooh, (0.2, 0.6), true, 0.05, 2.5)
+    choir: Choir::of(&[Part::BASS], 5, Vowel::Ooh, (0.2, 0.6), true, 0.05, 9.95)
         .manner(Manner::CHANT),
 };
 
@@ -514,7 +517,7 @@ const SLOWED: Part = Part {
 pub const WITCH_VOICE: ChoirPreset = ChoirPreset {
     name: "witch voice",
     says: "one old voice slowed until it is too big for a man: ooh, half of it breath",
-    choir: Choir::of(&[SLOWED], 1, Vowel::Ooh, (0.2, 0.6), true, 0.08, 3.2).manner(Manner {
+    choir: Choir::of(&[SLOWED], 1, Vowel::Ooh, (0.2, 0.6), true, 0.08, 12.74).manner(Manner {
         swing: 0.7,
         air: 0.12,
         age: 0.6,
