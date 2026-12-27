@@ -189,6 +189,11 @@ pub trait Family: Kind<Hit: Copy> + Clone + Debug + PartialEq {
         None
     }
 
+    /// Whether it has what a port's `word` turns ([`super::Listed::turns`]).
+    fn turns(&self, _word: &str) -> bool {
+        true
+    }
+
     /// Every kind of hit it plays, by name, at MIDI `pitch` (a pitch inside
     /// [`Family::range`]): what a list of the catalogue shows.
     fn hits(&self, pitch: f32) -> Vec<(&'static str, Self::Hit)>;

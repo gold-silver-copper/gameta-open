@@ -17,14 +17,15 @@
 //! **Ownership:** the shape's: a voice a note from the song's pool, or the
 //! one voice of a mono instrument (a new note takes it over, the rule).
 //!
-//! **Ports:** per note `PITCH` (semitones), `GAIN` (dB), `TIMBRE` (a tilt).
+//! **Ports:** per note `PITCH` (semitones), `GAIN` (dB), `TIMBRE` (a tilt); of
+//! the rest each row has what its instrument has ([`Played::turns`]).
 //!
 //! **Outputs:** one stereo pair.
 
 use super::voices::{Family, Player, Room, Tilt, Tone, Voices};
-use crate::instruments::played::{Air, Body, Engine, Played, Sounder};
-use dsp::Restore as _;
+use crate::instruments::played::{Air, Body, Engine, Played, Sounder, Turned};
 use crate::song::{Class, Db, Ratio, Semitones, Shape};
+use dsp::Restore as _;
 
 /// The rows of [`Hands`]: every instrument made in [`crate::instruments::played`].
 pub const HANDS: [Played; 12] = [
@@ -76,7 +77,24 @@ crate::song::kind!(Hands {
     ports: {
         PITCH: Semitones = Held(-24.0, 24.0, 0.0) [Pitch],
         GAIN: Db = Held(-60.0, 12.0, 0.0) [Gain],
-        TIMBRE: Ratio = Held(-1.0, 1.0, 0.0) [Timbre],
+        TIMBRE: Ratio = Held(-1.0, 1.0, 0.0) [Timbre] as "bright",
+        HAMMER: Ratio = Block(0.25, 4.0, 1.0) [Timbre] as "hammer",
+        STRIKE: Ratio = Block(-1.0, 1.0, 0.0) [Timbre] as "strike",
+        KNOCK: Ratio = Block(0.0, 4.0, 1.0) [Timbre] as "knock",
+        RING: Ratio = Block(0.25, 3.0, 1.0) [Timbre] as "ring",
+        BLOOM: Ratio = Block(0.0, 2.5, 1.0) [Timbre] as "bloom": "how far the octave and the twelfth tuned into it come up after the stroke, times their own",
+        SPREAD: Ratio = Block(0.0, 4.0, 1.0) [Timbre] as "spread",
+        AGE: Ratio = Block(-1.0, 1.0, 0.0) [Timbre] as "age",
+        ATTACK: Ratio = Block(-1.0, 1.0, 0.0) [Timbre] as "attack",
+        SIXTEEN: Ratio = Block(-1.0, 1.0, -1.0) [Timbre] as "sixteen" own 0.0 "it is drawn as its maker has it": "what sounds an octave down: 0 in, 1 drawn",
+        EIGHT: Ratio = Block(-1.0, 1.0, -1.0) [Timbre] as "eight" own 0.0 "it is drawn as its maker has it": "what sounds at the written pitch: 0 in, 1 drawn",
+        FOUR: Ratio = Block(-1.0, 1.0, -1.0) [Timbre] as "four" own 0.0 "it is drawn as its maker has it": "what sounds an octave up: 0 in, 1 drawn",
+        MUSETTE: Ratio = Block(-1.0, 1.0, -1.0) [Timbre] as "musette" own 0.0 "they are drawn as its maker has them": "two reeds more, tuned a little either side: 0 in, 1 drawn",
+        SLOT: Ratio = Block(0.2, 1.6, 1.0) [Timbre] as "slot": "how wide the slot is that a reed swings in, times its own: narrow is thin and sharp",
+        CHAMBER: Ratio = Block(-1.0, 1.0, 0.0) [Timbre] as "chamber": "the chamber its reeds speak into: -1 open and bright, 0 its own, 1 shut and dark",
+        UNSTEADY: Ratio = Block(0.0, 6.0, 1.0) [Timbre] as "unsteady",
+        TREMOLO: Ratio = Block(0.0, 1.0, 0.0) [Timbre] as "tremolo",
+        TREMOLO_SPEED: Ratio = Block(0.1, 4.0, 1.0) [Timbre] as "tremolo-speed",
     },
     shape: |_| Shape {
         audio_out: 2,
@@ -117,6 +135,10 @@ impl Family for Hands {
         hit.legato
     }
 
+    fn turns(&self, word: &str) -> bool {
+        self.played.turns(word)
+    }
+
     fn hits(&self, pitch: f32) -> Vec<(&'static str, Tone)> {
         let mut hits = vec![("note", Tone::at(pitch))];
         if self.played.mono() {
@@ -135,7 +157,9 @@ impl Family for Hands {
 pub struct Shelled(Body);
 
 impl Room for Shelled {
-    fn set(&mut self, _settings: &[f32]) {}
+    fn set(&mut self, settings: &[f32]) {
+        self.0.set(&turned(settings));
+    }
 
     fn run(&mut self, x: [f32; 2]) -> [f32; 2] {
         let (l, r) = self.0.run(0.5 * (x[0] + x[1]));
@@ -191,8 +215,57 @@ impl HandsPlayer {
     }
 }
 
+/// The node's values, in the order of its ports.
+fn turned(settings: &[f32]) -> Turned {
+    let &[
+        hammer,
+        strike,
+        knock,
+        ring,
+        bloom,
+        spread,
+        age,
+        attack,
+        sixteen,
+        eight,
+        four,
+        musette,
+        slot,
+        chamber,
+        unsteady,
+        tremolo,
+        tremolo_speed,
+    ] = settings
+    else {
+        return Turned::PLAIN;
+    };
+    Turned {
+        hammer,
+        strike,
+        knock,
+        ring,
+        bloom,
+        spread,
+        age,
+        attack,
+        sixteen,
+        eight,
+        four,
+        musette,
+        slot,
+        chamber,
+        unsteady,
+        tremolo,
+        tremolo_speed,
+    }
+}
+
 impl Player for HandsPlayer {
     type Hit = Tone;
+
+    fn set(&mut self, settings: &[f32]) {
+        self.air.turned = turned(settings);
+    }
 
     fn start(&mut self, hit: &Tone, vel: f32, _span: u64, elapsed: u64) {
         let (hz, loud) = self.hz_loud(hit, vel);
