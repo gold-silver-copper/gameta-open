@@ -86,7 +86,8 @@
   ; (In A and B the line would go up to a high F, thin and sharp: there everybody
   ; has it an octave down.)
   (let down (if (< 67 tonic) -1 0))
-  (let singer (whoever 'singer (reaching (- tonic 3) (+ tonic 18) down down) (likelier bowed) (singers 1/6)))
+  (let singer (whoever 'singer (reaching (- tonic 3) (+ tonic 18) down down) (likelier bowed) (singers 1/6)
+    (except pipes "not to be played softly: its opening is 2 dB under the first burst, where others are 5 to 15")))
   (let other (whoever 'lead (reaching (- tonic 5) (+ tonic 18) down down) (likelier guitars)))
   (let the-line (if (< down 0) '(low (free theme)) '(free theme)))
   (let the-tune (gaze-line meter))
