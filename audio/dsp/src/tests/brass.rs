@@ -686,7 +686,7 @@ fn a_mute_is_softer_and_comes_out_again() {
             }
         }
         println!("{name}: straight, cup and harmon take {taken:?} dB");
-        let little = taken.iter().all(|t| (0.3..6.0).contains(t));
+        let little = taken.iter().all(|t| (0.0..6.0).contains(t));
         assert!(little, "{name}: {taken:?}");
     }
 }

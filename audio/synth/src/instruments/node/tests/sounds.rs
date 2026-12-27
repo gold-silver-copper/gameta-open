@@ -109,7 +109,9 @@ fn said<K: Listed + Clone>(row: &K, set: &[(&str, f32)]) -> Said {
     }
 }
 
-fn offered<K: Listed + Clone>(name: &str, row: &K, faults: &mut Vec<String>) {
+/// (`swing`: how far off a note may be heard, in cents: a soloist's vibrato goes
+/// some seventy either way, and what is held is not all of its turns.)
+fn offered<K: Listed + Clone>(name: &str, row: &K, swing: f32, faults: &mut Vec<String>) {
     let own = said(row, &[]);
     let mut tell = |what: &str, set: &[(&str, f32)]| {
         let s = said(row, set);
@@ -127,7 +129,7 @@ fn offered<K: Listed + Clone>(name: &str, row: &K, faults: &mut Vec<String>) {
         println!("{line}");
         let wrong = (s.loud - own.loud).abs() > 4.0
             || s.top > 0.06 + 1.5 * own.top
-            || (s.off - own.off).abs() > 10.0
+            || (s.off - own.off).abs() > swing
             || s.step > 0.5 + 2.0 * own.step
             || s.soon > own.soon + 0.12;
         if wrong {
@@ -185,7 +187,7 @@ fn offered<K: Listed + Clone>(name: &str, row: &K, faults: &mut Vec<String>) {
 fn what_a_brass_offers_can_be_left_as_it_is_drawn() {
     let mut faults = Vec::new();
     for p in blown::BRASS_PRESETS {
-        offered(p.name, &Brass::new(*p), &mut faults);
+        offered(p.name, &Brass::new(*p), 5.0, &mut faults);
     }
     assert!(faults.is_empty(), "{faults:#?}");
 }
@@ -194,7 +196,7 @@ fn what_a_brass_offers_can_be_left_as_it_is_drawn() {
 fn what_a_woodwind_offers_can_be_left_as_it_is_drawn() {
     let mut faults = Vec::new();
     for p in blown::WOOD_PRESETS {
-        offered(p.name, &Woodwind::new(*p), &mut faults);
+        offered(p.name, &Woodwind::new(*p), 5.0, &mut faults);
     }
     assert!(faults.is_empty(), "{faults:#?}");
 }
@@ -203,7 +205,7 @@ fn what_a_woodwind_offers_can_be_left_as_it_is_drawn() {
 fn what_a_choir_offers_can_be_left_as_it_is_drawn() {
     let mut faults = Vec::new();
     for p in sung::PRESETS {
-        offered(p.name, &Choirs::new(*p), &mut faults);
+        offered(p.name, &Choirs::new(*p), 40.0, &mut faults);
     }
     assert!(faults.is_empty(), "{faults:#?}");
 }

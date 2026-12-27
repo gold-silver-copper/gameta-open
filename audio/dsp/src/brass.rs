@@ -635,11 +635,11 @@ fn lets_mixed(ways: &[Out], mix: &[f32; WAYS]) -> Lets {
 }
 
 /// How much nearer a listener goes to a note of which the bell lets out
-/// `heard` where the player's own lets out `own`: four fifths of the loss in
-/// dB, so that a mute is another sound and not a lost one (and as much farther
+/// `heard` where the player's own lets out `own`: all but an eighth of the
+/// loss in dB, so that a mute is another sound and not a lost one (and as much farther
 /// off where what is in the bell rings with the note).
 fn nearer(own: f32, heard: f32) -> f32 {
-    (own / heard.max(1e-9)).powf(0.8).clamp(0.4, 12.0)
+    (own / heard.max(1e-9)).powf(0.88).clamp(0.4, 20.0)
 }
 
 /// The way there is most of. What comes back up the tube is this one's alone:

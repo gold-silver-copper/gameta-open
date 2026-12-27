@@ -382,7 +382,7 @@ pub const SOUNDS: super::sounds::Sounds = &[
                 ),
                 (
                     "far off, the hand deep in the bell",
-                    &[("away", 0.4, 0.8), ("hand", 0.2, 0.45)],
+                    &[("away", 0.4, 0.8), ("hand", 0.2, 0.4)],
                 ),
                 ("bells up", &[("hand", -1.0, -0.6), ("bright", 0.0, 0.35)]),
                 ("muted", &[("mute", 1.0, 1.0), ("away", 0.0, 0.3)]),
@@ -401,7 +401,7 @@ pub const SOUNDS: super::sounds::Sounds = &[
                 ("open", &[("away", 0.0, 0.35)]),
                 (
                     "into the stand",
-                    &[("away", 0.6, 1.0), ("bright", -0.4, -0.1)],
+                    &[("away", 0.5, 0.8), ("bright", -0.3, 0.0)],
                 ),
                 (
                     "a straight mute",
