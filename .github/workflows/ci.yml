@@ -81,6 +81,8 @@ jobs:
               "universe-4",
               "universe-5",
               "universe-6",
+              "universe-7",
+              "universe-8",
               "film",
           ]
 
@@ -146,7 +148,7 @@ jobs:
                   elif f.startswith(("demos/", "apps/skywatch/", "apps/skyfeeds/")):
                       picked.add("demos-skywatch")
                   elif f.startswith("apps/universe/"):
-                      picked.update(["universe-1", "universe-2", "universe-3", "universe-4", "universe-5", "universe-6"])
+                      picked.update(s for s in ALL_SHARDS if s.startswith("universe-"))
                   elif f.startswith("apps/") and not f.startswith("apps/vau/"):
                       picked.add("apps")
                   elif f.startswith("film/"):
@@ -318,15 +320,18 @@ jobs:
             apps-vau)
               cargo nextest run --profile ci -p vau -p radio
               ;;
-            universe-1|universe-2|universe-3|universe-4|universe-5|universe-6)
+            universe-*)
+              # (Its long checks take every core and run one at a time: a part
+              # is as long as the sum of them. Dealt out one by one they are
+              # spread; by hash two of six parts got most, and by slice the
+              # long ones, neighbours by name, would be together.)
               part="${{ matrix.shard }}"
-              idx="${part#universe-}"
               cargo nextest run --profile ci \
                 -p atlas-format \
                 -p universe -p universe-biology -p universe-chemistry \
                 -p universe-core -p universe-math -p universe-physics -p universe-psychology \
                 -p universe-sociology -p xtask -p universe-app \
-                --partition "hash:${idx}/6"
+                --partition "count:${part#universe-}/8"
               ;;
             film)
               cargo nextest run --profile ci \
