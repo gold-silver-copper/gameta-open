@@ -220,6 +220,54 @@ pub fn raised(name: &str) -> f32 {
     row.map_or(0.0, |(_, db)| *db)
 }
 
+/// How much a deck lifts a row that comes off its tape under the others (dB): to a
+/// decibel over a saw lead, and nobody is lowered. What goes on the tape is as it was, so
+/// what it plays is as lively as it was. (Measured on one tune, at ordinary strength, on a
+/// tape worn 0.6. A listener chose the louder lead three times of three.)
+pub const LIFTED: &[(&str, f32)] = &[
+    ("saw lead", 1.0),
+    ("thall", 1.0),
+    ("808 bass", 1.4),
+    ("gong", 1.6),
+    ("master accordion", 1.6),
+    ("temple bell", 1.7),
+    ("fm bass", 1.7),
+    ("kenong", 1.9),
+    ("accordion", 1.9),
+    ("tam-tam", 2.1),
+    ("saw pluck", 2.6),
+    ("pad", 2.6),
+    ("square lead", 2.8),
+    ("darkpad", 3.3),
+    ("pluck", 3.5),
+    ("glockenspiel", 3.5),
+    ("struck acid", 3.5),
+    ("dark pads", 3.8),
+    ("bowl", 4.2),
+    ("djent", 4.4),
+    ("baritone", 4.8),
+    ("scooped", 4.9),
+    ("sludge", 5.1),
+    ("worn keys", 5.1),
+    ("guitar", 5.5),
+    ("picked lead", 5.5),
+    ("lead guitar", 5.6),
+    ("lead", 5.7),
+    ("epiano", 5.7),
+    ("eight string", 6.2),
+    ("talkbox", 6.2),
+    ("music box", 7.0),
+    ("bassgtr", 8.6),
+    ("clean", 8.7),
+    ("wobble bass", 10.1),
+    ("growl bass", 11.5),
+];
+
+pub fn lifted(name: &str) -> f32 {
+    let row = LIFTED.iter().find(|(n, _)| *n == name);
+    row.map_or(0.0, |(_, db)| *db)
+}
+
 /// Row `name`'s level, if it has one.
 pub fn of(name: &str) -> Option<f32> {
     LEVELS.iter().find(|(n, _)| *n == name).map(|(_, db)| *db)

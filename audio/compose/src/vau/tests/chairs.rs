@@ -312,6 +312,61 @@ fn hired_counts_a_kin_and_a_when_fence_uses_it() {
     }
 }
 
+/// Whoever plays notes comes off a tape as loud as a saw lead at the least, on a new one
+/// and on a worn one, and nobody is lowered for it.
+#[test]
+fn nobody_comes_off_a_tape_under_the_others() {
+    use super::super::play::{Instrument, instrument};
+    use crate::pattern::{lower::RATE, measure};
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    const TUNE: &str = "(seq (tune (3 1) (2 1) (1 2)) (tune (4 2) (5 1) (4 1))
+        (tune (3 1) (2 1) (1 2)) (tune (4 1) (2 1) (1 2)))";
+    let off = |who: &str, worn: f32| -> f32 {
+        let page = format!(
+            "(phrase theme {TUNE})
+             (song t (bpm 118) (key g phrygian) (press 0 0)
+               (players (lead {who} (level -8)) (deck tape-deck))
+               (section 4 full (deck (loop (reel 118 {worn} (lead (low (free theme))))))))"
+        );
+        let song = super::super::song("t", &page, |_| None).unwrap();
+        let (score, _) = super::super::play::score(&song).unwrap();
+        dsp::measure::loudness(&measure::render(&score, 0.5).unwrap(), RATE as f32)
+    };
+    let plays = |n: &String| {
+        let i = instrument(n).unwrap().0;
+        matches!(i, Instrument::Sound(_) | Instrument::Brass(_))
+    };
+    let all: Vec<(String, f32)> = (instruments().into_iter().filter(plays))
+        .zip([0.6, 0.3, 0.85].into_iter().cycle())
+        .collect();
+    let saw = [0.3, 0.6, 0.85].map(|w| (w, off("saw-lead", w)));
+    let (next, wrong) = (AtomicUsize::new(0), std::sync::Mutex::new(Vec::new()));
+    std::thread::scope(|s| {
+        for _ in 0..4 {
+            s.spawn(|| {
+                while let Some((who, worn)) = all.get(next.fetch_add(1, Ordering::Relaxed)) {
+                    let one = saw.iter().find(|x| x.0 == *worn).unwrap().1;
+                    let by = off(who, *worn) - one;
+                    println!("{who} at {worn}: {by:+.1} dB");
+                    if by < -1.5 {
+                        wrong
+                            .lock()
+                            .unwrap()
+                            .push(format!("{who} at {worn}: {by:+.1} dB"));
+                    }
+                }
+            });
+        }
+    });
+    let wrong = wrong.into_inner().unwrap();
+    assert!(
+        synth::instruments::node::levels::LIFTED
+            .iter()
+            .all(|x| x.1 > 0.0)
+    );
+    assert!(all.len() > 100 && wrong.is_empty(), "{wrong:#?}");
+}
+
 /// A player's level counts as much on a copy of a copy as on the first tape, and so does
 /// who they are: what is off by a dB on one is off by it on all.
 #[test]
