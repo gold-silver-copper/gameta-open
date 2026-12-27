@@ -152,9 +152,11 @@ impl Blower {
         if self.shut > 0 {
             return (0.0, lungs.quick);
         }
-        // (A push: the breath held up behind the tongue.)
+        // (A push: the breath held up behind the tongue; of which, let go in
+        // part, the breath comes as the note's does.)
         if self.t < self.burst {
-            return (self.pushed, lungs.quick);
+            let whole = self.bite >= 1.0;
+            return (self.pushed, if whole { lungs.quick } else { self.tongue });
         }
         // (The tongue lets go of so much of the breath at once, and the
         // player blows the note up to the rest.)
