@@ -186,7 +186,7 @@
         (lead ,(whoever 'lead (reaching 48 84) (likelier bowed keys guitars woods)) (level 4) (room -10) (echo -16))
         (upper ,(whoever 'lead (reaching 48 84) (likelier keys guitars bowed)) (level 1) (pan 0.18) (room -9))
         (held ,(whoever 'pad (reaching 48 77) (likelier pads)) (level 0) (room -8))
-        (keys ,(whoever 'keys (reaching 48 77) (likelier keys)) (level 0) (pan -0.18) (room -10))
+        (keys ,(whoever 'keys (reaching 45 88) (likelier keys)) (level 0) (pan -0.18) (room -10))
         (wind ,(whoever 'riser (likelier noise)) (level -7) (room -12)))
       ,@(pick
         '(s (section 4 open ,(about 0.32) (over way) ,low-bed (lead (loop (free theme))) ,@(an-edge held)))
