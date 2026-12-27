@@ -167,7 +167,8 @@
 ; asked; the last is `(r any any ..)`. (`finale` is the scene that is one,
 ; whatever its name.) A way names only who is there to go it; what it is to the
 ; ear is its first word. A song goes no way twice: it takes any that it has not
-; gone yet, and where all are gone, or nobody can, it cuts straight in.
+; gone yet, and where all are gone it cuts straight in; but only once, and then
+; it takes any but the one it went just now. If nobody can there is no seam.
 (op seamed (page rows) here (seams-along (named-scenes page) rows))
 ; (The book writes its page and its choices as if there were no seams: a choice is
 ; drawn by its wording, and to reword one is to draw every song anew. What is
@@ -234,7 +235,10 @@
 (op ways-between (was is-now lines rows so-far old-cast new-cast tunes) here
   (let last-one (said-between lines (eval (nth was 2) here) (eval (nth is-now 2) here) 'the-finale))
   (let ways (ways-for rows (nth was 1) (if last-one 'finale (nth is-now 1)) 1))
-  (way-that ways (between 0 11) 1 so-far old-cast new-cast tunes))
+  (let turn (between 0 11))
+  (let unsaid (way-that ways turn 1 so-far old-cast new-cast tunes))
+  (if (if (count unsaid) 1 (- 1 (says so-far '(w)))) unsaid
+    (way-that ways turn 1 (nth so-far (count so-far)) old-cast new-cast tunes)))
 ; From one of them on, the first that can be gone and is not among these.
 (op way-that (ways turn k gone old-cast new-cast tunes) here
   (let one (fitted-ways (nth ways (+ 1 (mod (+ turn k) (count ways)))) old-cast new-cast tunes))
