@@ -2087,7 +2087,11 @@ fn trap_drum_machines_vary_per_song_separate_styles_and_stay_dark() {
         band_sub60: f64,
         band_mid: f64,
         band_2_6k: f64,
+        band_2_32k: f64,
+        band_32_6k: f64,
         band_hi6k: f64,
+        band_1_3k: f64,
+        click_to_body_db: f64,
         hi4_12k_pow: f64,
         t20_ms: f64,
     }
@@ -2119,13 +2123,27 @@ fn trap_drum_machines_vary_per_song_separate_styles_and_stay_dark() {
         let mut erb_e = [0.0f64; 24];
         let mut tot = 0.0f64;
         let mut esub = 0.0f64;
+        let mut ebody = 0.0f64;
+        let mut eclick = 0.0f64;
+        let mut e1_3k = 0.0f64;
         let mut emid = 0.0f64;
         let mut e26 = 0.0f64;
+        let mut e2_32 = 0.0f64;
+        let mut e32_6 = 0.0f64;
         let mut e6p = 0.0f64;
         let mut e4_12 = 0.0f64;
         for (k, &p) in avg.iter().enumerate().skip(1) {
             let hz = k as f64 * bin_hz;
             tot += p;
+            if (30.0..120.0).contains(&hz) {
+                ebody += p;
+            }
+            if (1500.0..8000.0).contains(&hz) {
+                eclick += p;
+            }
+            if (1000.0..3000.0).contains(&hz) {
+                e1_3k += p;
+            }
             if (4000.0..12_000.0).contains(&hz) {
                 e4_12 += p;
             }
@@ -2135,6 +2153,11 @@ fn trap_drum_machines_vary_per_song_separate_styles_and_stay_dark() {
                 emid += p;
             } else if (2000.0..6000.0).contains(&hz) {
                 e26 += p;
+                if hz < 3200.0 {
+                    e2_32 += p;
+                } else {
+                    e32_6 += p;
+                }
             } else if hz >= 6000.0 {
                 e6p += p;
             }
@@ -2181,7 +2204,11 @@ fn trap_drum_machines_vary_per_song_separate_styles_and_stay_dark() {
             band_sub60: 100.0 * esub / tot,
             band_mid: 100.0 * emid / tot,
             band_2_6k: 100.0 * e26 / tot,
+            band_2_32k: 100.0 * e2_32 / tot,
+            band_32_6k: 100.0 * e32_6 / tot,
             band_hi6k: 100.0 * e6p / tot,
+            band_1_3k: 100.0 * e1_3k / tot,
+            click_to_body_db: 10.0 * (eclick.max(1e-24) / ebody.max(1e-24)).log10(),
             hi4_12k_pow: e4_12,
             t20_ms,
         }
@@ -2241,20 +2268,21 @@ fn trap_drum_machines_vary_per_song_separate_styles_and_stay_dark() {
         analyze(&audio[2 * i..2 * j])
     };
 
-    // Two-sided per-style drum-bus spectral bounds:
+    // Two-sided per-style drum-bus spectral bounds (with 5b147efa "today"
+    // baselines beside each mark):
     // (style, min_400_2k, min_2_6k, max_2_6k, min_hi6k, max_hi6k)
-    // Upper bounds keep trap dark (pluggnb opened for small clear hats & airy
-    // 3 kHz clap without harshness); lower bounds ensure hats and clap stay
-    // clearly audible above the floor in every style.
+    // - ukdrill splits 2–6 kHz at 3.2 kHz below (2–3.2 kHz holds the dry snare
+    //   crack; 3.2–6 kHz is capped by 5b147efa's own 3.2–6 kHz share; >6 kHz <= 2.00%).
     let specs: [(&str, f64, f64, f64, f64, f64); 5] = [
-        ("atlanta", 3.0, 1.20, 3.36, 0.60, 2.78),
-        ("ukdrill", 8.0, 1.20, 2.67, 0.65, 2.20),
-        ("pluggnb", 2.5, 1.20, 2.80, 0.85, 2.40),
-        ("phonk", 8.0, 3.00, 7.32, 0.15, 0.70),
-        ("rage", 3.5, 1.00, 2.20, 0.45, 1.65),
+        ("atlanta", 3.0, 1.20, 3.36, 0.60, 2.78), // today 5b147efa: 2-6k=3.36%, >6k=2.78%
+        ("ukdrill", 8.0, 1.20, 2.67, 0.65, 2.00), // today 5b147efa: 2-6k=2.67% (3.2-6k=1.54%), >6k=2.20% (split at 3.2k below)
+        ("pluggnb", 2.5, 1.20, 2.80, 0.85, 2.40), // today 5b147efa: 2-6k=2.06%, >6k=1.57% (opened for clear hats & 3k clap)
+        ("phonk", 8.0, 3.00, 7.32, 0.15, 0.70),   // today 5b147efa: 2-6k=7.32%, >6k=0.28%
+        ("rage", 3.5, 1.00, 2.20, 0.45, 1.65),    // today 5b147efa: 2-6k=1.99%, >6k=1.65%
     ];
     let mut all_feats: Vec<(&str, BusFeat)> = Vec::new();
     let mut atlanta_songs: Vec<Song> = Vec::new();
+    let mut ukdrill_songs: Vec<Song> = Vec::new();
     let mut faults: Vec<String> = Vec::new();
 
     for &(st, min_mid, min_26k, max_26k, min_6p, max_6p) in &specs {
@@ -2290,6 +2318,9 @@ fn trap_drum_machines_vary_per_song_separate_styles_and_stay_dark() {
             if st == "atlanta" {
                 atlanta_songs.push(song.clone());
             }
+            if st == "ukdrill" {
+                ukdrill_songs.push(song.clone());
+            }
             let f = bus_of(song);
             feats.push(f.clone());
             all_feats.push((st, f));
@@ -2316,7 +2347,54 @@ fn trap_drum_machines_vary_per_song_separate_styles_and_stay_dark() {
                 "trap/{st}: mean 400-2k clap body {mean_mid:.2}% below floor {min_mid:.2}%"
             ));
         }
-        if mean_26k < min_26k || mean_26k > max_26k {
+        if st == "ukdrill" {
+            // Split ukdrill's 2-6 kHz band at 3.2 kHz against 5b147efa's own
+            // ukdrill drums on the same 6 seeds (today 5b147efa: 2-6k=2.67%, >6k=2.20%):
+            // - 2.0-3.2 kHz holds the dry drill snare crack ([today_2_32k, 2.80%])
+            // - 3.2-6.0 kHz keeps today's share as its ceiling ([0.50%, today_32_6k])
+            let today_ukdrill_tpl = crate::vau::song(
+                "tu",
+                r#"(song t (bpm 141) (key d minor)
+  (players
+    (kick tr808 (level 8) (skins -4 0 0 0) (room -26))
+    (clap low-clap (level 8) (skins 0 -5 0 0) (wide 1.6) (room -11))
+    (hats dull-hat (level 5) (afterimage 0.52) (skins 0 0 0 0) (pan 0.05) (room -21)))
+  (section 1 full (kick (grid (kick "X---------------")))))"#,
+                crate::vau::books::shelf,
+            )
+            .unwrap();
+            let mut today_feats = Vec::new();
+            for s in &ukdrill_songs {
+                let mut base = s.clone();
+                for p in &mut base.players {
+                    if let Some(fixed) = today_ukdrill_tpl.players.iter().find(|f| f.name == p.name)
+                    {
+                        p.instrument = fixed.instrument;
+                        p.skins = fixed.skins;
+                        p.mics = fixed.mics;
+                        p.afterimage = fixed.afterimage;
+                        p.turned = fixed.turned.clone();
+                        p.channel = fixed.channel.clone();
+                    }
+                }
+                today_feats.push(bus_of(base));
+            }
+            let today_2_32k = avg(&today_feats.iter().map(|f| f.band_2_32k).collect::<Vec<_>>());
+            let today_32_6k = avg(&today_feats.iter().map(|f| f.band_32_6k).collect::<Vec<_>>());
+            let mean_2_32k = avg(&feats.iter().map(|f| f.band_2_32k).collect::<Vec<_>>());
+            let mean_32_6k = avg(&feats.iter().map(|f| f.band_32_6k).collect::<Vec<_>>());
+            if mean_2_32k < today_2_32k.max(1.00) || mean_2_32k > 2.80 {
+                faults.push(format!(
+                    "trap/ukdrill: mean 2-3.2k crack {mean_2_32k:.2}% outside [{:.2}%, 2.80%] (today 5b147efa={today_2_32k:.2}%)",
+                    today_2_32k.max(1.00)
+                ));
+            }
+            if mean_32_6k < 0.50 || mean_32_6k > today_32_6k {
+                faults.push(format!(
+                    "trap/ukdrill: mean 3.2-6k share {mean_32_6k:.2}% outside [0.50%, {today_32_6k:.2}%] (today 5b147efa={today_32_6k:.2}%)"
+                ));
+            }
+        } else if mean_26k < min_26k || mean_26k > max_26k {
             faults.push(format!(
                 "trap/{st}: mean 2-6k share {mean_26k:.2}% outside [{min_26k:.2}%, {max_26k:.2}%]"
             ));
@@ -2361,41 +2439,100 @@ fn trap_drum_machines_vary_per_song_separate_styles_and_stay_dark() {
         ));
     }
 
-    // Kick & 808 one instrument:
-    // - ukdrill kicks stay tight (T20 <= 80 ms) under 808-glide.
+    // Kick & 808 one instrument + UK drill snare/clap crack floor:
+    // - ukdrill kicks stay tight (T20 <= 60 ms), clean (click/body <= -18.0 dB),
+    //   and keep real 50-60 Hz weight (>= 12% <60 Hz).
+    // - ukdrill snares/claps keep a dry crack in 1-3 kHz (>= 25% of lone snare+clap)
+    //   without becoming bright >6 kHz.
     // - atlanta and rage kicks keep heavy weight below 60 Hz (>= 25% of lone kick).
+    // Hit lands on beat 2 (0.5 s at 120 bpm) and we slice 2048 frames before it
+    // so the 0..12 ms attack transient sits at the peak (1.0) of the first 4096-pt
+    // Hann window instead of being zeroed at sample 0.
+    let lone_kick_from_player = |kick: play::Player| -> BusFeat {
+        let mut song = crate::vau::song(
+            "h",
+            r#"(use "forms") (song t (bpm 120) (key d minor) (swing 50) (seed 1)
+  (players (kick tr808))
+  (section 1 full (kick (grid (kick "----X-----------")))))"#,
+            crate::vau::books::shelf,
+        )
+        .unwrap();
+        song.players = vec![kick];
+        song.bpm = 120;
+        let mut sc = play::score(&song).unwrap().0;
+        cut(&mut sc, 1);
+        let audio = render(&sc, 0.2).unwrap();
+        let hit = RATE as usize / 2;
+        let i0 = hit.saturating_sub(2048);
+        let i1 = (hit + RATE as usize * 7 / 10).min(audio.len() / 2);
+        analyze(&audio[2 * i0..2 * i1])
+    };
     let lone_kick_feat = |st: &str, seed: u64| -> BusFeat {
         let page = crate::vau::page_as("trap", st, seed).unwrap();
-        let mut song = crate::vau::song("k", &page, crate::vau::books::shelf).unwrap();
+        let song = crate::vau::song("k", &page, crate::vau::books::shelf).unwrap();
         let kick = song
             .players
             .iter()
             .find(|p| &*p.name == "kick")
             .cloned()
             .unwrap();
-        let hit = crate::vau::song(
-            "h",
+        lone_kick_from_player(kick)
+    };
+    let lone_snare_from_player = |clap: play::Player| -> BusFeat {
+        let mut song = crate::vau::song(
+            "s",
             r#"(use "forms") (song t (bpm 120) (key d minor) (swing 50) (seed 1)
-  (players (kick tr808))
-  (section 1 full (kick (grid (kick "X---------------")))))"#,
+  (players (clap low-clap))
+  (section 1 full (clap (grid (clap "----X-----------") (snare "----X-----------")))))"#,
             crate::vau::books::shelf,
         )
         .unwrap();
-        song.players = vec![kick];
-        song.music = hit.music;
+        song.players = vec![clap];
         song.bpm = 120;
         let mut sc = play::score(&song).unwrap().0;
         cut(&mut sc, 1);
         let audio = render(&sc, 0.2).unwrap();
-        let cap = (RATE as usize * 7 / 10 * 2).min(audio.len());
-        analyze(&audio[..cap])
+        let hit = RATE as usize / 2;
+        let i0 = hit.saturating_sub(2048);
+        let i1 = (hit + RATE as usize * 7 / 10).min(audio.len() / 2);
+        analyze(&audio[2 * i0..2 * i1])
+    };
+    let lone_snare_feat = |st: &str, seed: u64| -> BusFeat {
+        let page = crate::vau::page_as("trap", st, seed).unwrap();
+        let song = crate::vau::song("s", &page, crate::vau::books::shelf).unwrap();
+        let clap = song
+            .players
+            .iter()
+            .find(|p| &*p.name == "clap")
+            .cloned()
+            .unwrap();
+        lone_snare_from_player(clap)
     };
     for seed in 93040..93046u64 {
         let kf = lone_kick_feat("ukdrill", seed);
-        if kf.t20_ms > 80.0 {
+        if kf.t20_ms > 60.0 {
             faults.push(format!(
-                "ukdrill #{seed} kick T20 {:.0} ms > 80 ms (muddies 808-glide)",
+                "ukdrill #{seed} kick T20 {:.0} ms > 60 ms (muddies 808-glide)",
                 kf.t20_ms
+            ));
+        }
+        if kf.click_to_body_db > -18.0 {
+            faults.push(format!(
+                "ukdrill #{seed} kick click/body {:.1} dB > -18.0 dB (clicky kick)",
+                kf.click_to_body_db
+            ));
+        }
+        if kf.band_sub60 < 12.0 {
+            faults.push(format!(
+                "ukdrill #{seed} kick <60 Hz weight {:.1}% < 12% (thin kick)",
+                kf.band_sub60
+            ));
+        }
+        let sf = lone_snare_feat("ukdrill", seed);
+        if sf.band_1_3k < 25.0 {
+            faults.push(format!(
+                "ukdrill #{seed} snare/clap 1-3 kHz crack {:.1}% < 25% (muffled snare)",
+                sf.band_1_3k
             ));
         }
         for heavy in ["atlanta", "rage"] {
@@ -2407,6 +2544,38 @@ fn trap_drum_machines_vary_per_song_separate_styles_and_stay_dark() {
                 ));
             }
         }
+    }
+    // Plant 4: clicky thin ukdrill 909 kick must FAIL click/body <= -18.0 dB.
+    let clicky_kick_song = crate::vau::song(
+        "ck",
+        r#"(use "forms") (song t (bpm 120) (key d minor)
+  (players (kick tr909 (level 9) (skins 2 0 0 0) (ring 0.26) (damp 0.64) (hammer 0.66) (strike 0.6) (drive 9) (room -30)))
+  (section 1 full (kick (grid (kick "X---------------")))))"#,
+        crate::vau::books::shelf,
+    )
+    .unwrap();
+    let clicky_kf = lone_kick_from_player(clicky_kick_song.players[0].clone());
+    if clicky_kf.click_to_body_db <= -18.0 {
+        faults.push(format!(
+            "plant failed: clicky thin ukdrill kick still passed click/body ({:.1} dB <= -18.0 dB)",
+            clicky_kf.click_to_body_db
+        ));
+    }
+    // Plant 5: muffled 452 Hz ukdrill snare/clap must FAIL 1-3 kHz >= 25%.
+    let muffled_snare_song = crate::vau::song(
+        "ms",
+        r#"(use "forms") (song t (bpm 120) (key d minor)
+  (players (clap low-clap (level 8) (skins 0 -8 0 0) (ring 0.44) (damp 0.56) (hammer 0.54) (wires 0.18) (drive 4) (wide 1.3) (room -22)))
+  (section 1 full (clap (grid (clap "X---------------") (snare "X---------------")))))"#,
+        crate::vau::books::shelf,
+    )
+    .unwrap();
+    let muffled_sf = lone_snare_from_player(muffled_snare_song.players[0].clone());
+    if muffled_sf.band_1_3k >= 25.0 {
+        faults.push(format!(
+            "plant failed: muffled ukdrill snare still passed 1-3 kHz floor ({:.1}% >= 25%)",
+            muffled_sf.band_1_3k
+        ));
     }
 
     // Plant 1: forcing all consecutive atlanta songs onto one fixed machine
