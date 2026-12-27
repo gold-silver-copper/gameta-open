@@ -388,7 +388,7 @@ pub const SOUNDS: super::sounds::Sounds = &[
                 ("muted", &[("mute", 1.0, 1.0), ("away", 0.0, 0.3)]),
                 (
                     "stopped, all brass",
-                    &[("hand", 0.55, 0.65), ("bright", 0.0, 0.2)],
+                    &[("hand", 0.54, 0.61), ("bright", 0.0, 0.2)],
                 ),
                 (
                     "dark, its bell to the wall",
@@ -417,7 +417,7 @@ pub const SOUNDS: super::sounds::Sounds = &[
                 ),
                 (
                     "a straight mute",
-                    &[("mute", 1.0, 1.0), ("bright", 0.0, 0.15)],
+                    &[("mute", 1.0, 1.0), ("bright", -0.05, 0.08)],
                 ),
                 (
                     "a cup mute, dark",
@@ -465,7 +465,7 @@ pub const SOUNDS: super::sounds::Sounds = &[
                 ("with an edge", &[("bright", 0.35, 0.65)]),
                 ("muted", &[("mute", 1.0, 1.0)]),
                 ("a harmon mute", &[("harmon", 1.0, 1.0)]),
-                ("behind a plunger", &[("hand", 0.3, 0.45)]),
+                ("behind a plunger", &[("hand", 0.26, 0.38)]),
             ]),
             Draw::Word("breath", 0.88, 1.25),
             Draw::Word("attack", -0.5, 0.6),
@@ -536,14 +536,6 @@ pub const SOUNDS: super::sounds::Sounds = &[
         &[
             Draw::Of(&[
                 (
-                    "near and breathy",
-                    &[
-                        ("air", 4.0, 5.5),
-                        ("bright", -0.4, -0.1),
-                        ("lip", -0.4, 0.0),
-                    ],
-                ),
-                (
                     "veiled",
                     &[
                         ("covered", 0.6, 1.0),
@@ -554,8 +546,8 @@ pub const SOUNDS: super::sounds::Sounds = &[
                 (
                     "open and forward",
                     &[
-                        ("covered", -1.0, -0.6),
-                        ("bright", 0.1, 0.3),
+                        ("covered", -0.8, -0.5),
+                        ("bright", 0.0, 0.15),
                         ("air", 0.4, 0.9),
                         ("lip", 0.0, 0.4),
                     ],
@@ -570,7 +562,11 @@ pub const SOUNDS: super::sounds::Sounds = &[
                 ),
                 (
                     "firm, all edge",
-                    &[("lip", 0.8, 1.0), ("bright", 0.4, 0.6), ("air", 0.3, 0.6)],
+                    &[
+                        ("lip", 0.35, 0.55),
+                        ("bright", 0.3, 0.45),
+                        ("air", 0.3, 0.6),
+                    ],
                 ),
                 (
                     "half covered, near",
@@ -710,7 +706,7 @@ pub const SOUNDS: super::sounds::Sounds = &[
                     "near and breathy",
                     &[
                         ("air", 1.2, 1.5),
-                        ("bright", -0.4, -0.1),
+                        ("bright", -0.15, 0.05),
                         ("lip", -0.4, 0.0),
                     ],
                 ),
@@ -741,15 +737,7 @@ pub const SOUNDS: super::sounds::Sounds = &[
                 ),
                 (
                     "firm, all edge",
-                    &[("lip", 0.8, 1.0), ("bright", 0.0, 0.1), ("air", 0.3, 0.6)],
-                ),
-                (
-                    "half covered, near",
-                    &[
-                        ("covered", 0.6, 1.0),
-                        ("bright", 0.0, 0.1),
-                        ("air", 1.2, 1.5),
-                    ],
+                    &[("lip", 0.6, 0.8), ("bright", -0.15, 0.0), ("air", 0.3, 0.6)],
                 ),
             ]),
             Draw::Word("breath", 0.82, 1.25),
@@ -783,9 +771,9 @@ pub const SOUNDS: super::sounds::Sounds = &[
                 (
                     "loose and almost pure",
                     &[
-                        ("lip", -1.0, -0.8),
+                        ("lip", -0.55, -0.4),
                         ("air", 0.2, 0.4),
-                        ("bright", -0.5, -0.4),
+                        ("bright", -0.7, -0.6),
                     ],
                 ),
             ]),

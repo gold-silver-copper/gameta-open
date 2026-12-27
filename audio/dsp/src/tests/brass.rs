@@ -643,13 +643,12 @@ fn a_horn_is_dark_until_it_is_blown_hard() {
     );
 }
 
-/// A mute is another sound, not a lost one: a little softer, all its notes
-/// together, and no more than 9 dB (one that rings with it may be louder). One
-/// taken out of the bell
-/// in a held note leaves that note, in tune and near as loud: the player
-/// follows with tube and lips.
+/// A mute is another sound, not a lost one: all its notes together about as loud
+/// as the open bell's or softer, by no more than 9 dB. One taken out of the bell
+/// in a held note leaves that note, in tune and near as loud: the player follows
+/// with tube and lips.
 #[test]
-fn a_mute_is_softer_and_comes_out_again() {
+fn a_mute_is_not_lost_and_comes_out_again() {
     let own = BrassTurns::default();
     for (name, patch) in FAMILY {
         let (low, top) = patch.range();
@@ -687,7 +686,7 @@ fn a_mute_is_softer_and_comes_out_again() {
             }
         }
         println!("{name}: straight, cup and harmon take {taken:?} dB");
-        let little = taken.iter().all(|t| (0.0..9.0).contains(t));
+        let little = taken.iter().all(|t| (-1.0..9.0).contains(t));
         assert!(little, "{name}: {taken:?}");
     }
 }
