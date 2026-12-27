@@ -71,12 +71,11 @@
         '(section 4 open ,(nearly 0.42) (over way) (held (loop (low way))) (lead (loop (free theme))))
         '(section 4 open ,(nearly 0.68) (over way) (drums (loop beats)) (lead (loop (free theme))))
         '(section 4 open ,(nearly 0.7) (over way) (wub (loop (wobbled sway (low (low (free riff)))))) (lead (loop (free theme))))))
-; One that falls into the drop as it is: the tune is alone at its end, when what
-; is under it has stopped.
+; One that falls into the drop as it is: the tune is alone at its end.
 (op a-falling-in () here
-  (pick '(section 8 open ,(nearly 0.32) (over way) (held (loud -5 (loop (low way)))) (lead (loop (free theme))))
+  (pick '(section 8 open ,(nearly 0.32) (over way) (lead (loop (free theme))))
         '(section 8 open ,(nearly 0.39) (over way) (held (build 4 (loop (low way)))) (lead (loop (free theme))))
-        '(section 4 open ,(nearly 0.35) (over way) (held (loud -5 (loop (low way)))) (lead (loop (free theme))))
+        '(section 4 open ,(nearly 0.35) (over way) (lead (loop (free theme))))
         '(section 8 open ,(nearly 0.43) (over way) (held (loop (low way))) (lead (loop (free theme))))))
 ; (One song in four ends on a blow.)
 (op a-parting () here
@@ -158,11 +157,13 @@
 (op last-climb (into k) here
   (if (< k 2) 0 (if (is (nth (nth into k) 1) 'climb) k (last-climb into (- k 1)))))
 ; A scene that a drop falls out of takes a breath: nobody holds the end of the tune
-; into it. It is half a beat, and one whole beat before the last.
+; into it. It is half a beat, and one whole beat before the last. (And there are
+; chords under a tune that was alone, or there would be nobody to stop.)
 (op with-air (plan) here
   (item-by-item (vau (x k all) there (if (is-a-scene x) (aired x (next-said plan (+ k 1))) x)) plan))
 (op aired (x next) here
-  (if (is next 'the-last) '(section ,@x (breath 1)) (if (is next 'drop) '(section ,@x (breath 1/2)) x)))
+  (let there (if (< (count (players-of x)) 3) '(section ,@x (held (loud -5 (loop (low way))))) x))
+  (if (is next 'the-last) '(section ,@there (breath 1)) (if (is next 'drop) '(section ,@there (breath 1/2)) x)))
 (op next-said (plan k) here
   (if (< (count plan) k) 'the-last
     (if (is (nth plan k) 'drop) 'drop
@@ -197,7 +198,7 @@
   (let growled '(l ,filling ,@bend-it (rewrite drop (hotter 0.02) (joined-by (held (loud -8 (loop (low way)))))) drop))
   (let sung '(l ,@bend-it (rewrite sway ,(nth sways 1)) ,@singing drop))
   ; (The last calm, and what is between it and the last drop: a build or nothing.)
-  (let to-the-last (pick '(l ,wide up) '(l ,lone up) '(l ,wide-and-down) '(l ,short)))
+  (let to-the-last (pick '(l ,wide up) '(l ,lone up) '(l ,wide-and-down) '(l ,lone)))
   (let wildest '(l (rewrite riff as-written bends (re-rooted way))
     (rewrite sway as-written ,(nth sways 2))
     (rewrite bark ,(pick 'turned-round 'retrograde))
@@ -224,8 +225,8 @@
     '(l ,(an-opening) up drop ,@growled ,@elsewhere ,short up ,@sung ,@way-out)
     ; (Falls into its first drop, and out of the calm into its second.)
     '(l ,(a-falling-in) drop ,@growled ,@elsewhere ,wide-and-down ,@sung ,@bent-drop ,@way-out)
-    ; (One long drop with three bends in it, straight after the tune.)
-    '(l ,(an-opening) up drop ,@elsewhere ,short ,@growled ,@bent-drop ,@sung ,@late-way-out)
+    ; (One long drop with three bends in it, straight after the tune alone.)
+    '(l ,(an-opening) up drop ,@elsewhere ,lone ,@growled ,@bent-drop ,@sung ,@late-way-out)
     '(l ,(a-falling-in) drop ,@elsewhere ,short up ,@growled ,@further ,wide-and-down ,@sung ,@bent-drop ,@way-out-from)))
   ; (A breath, where there would be three drops on end. The loop goes on, from far off.)
   (let a-breather '(section 4 still ,(nearly 0.32) (over way) (wub (loop (far (wobbled sway (low (low (free riff))))))) (lead (loop (far (free theme))))))
