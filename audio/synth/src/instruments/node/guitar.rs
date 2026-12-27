@@ -553,8 +553,7 @@ crate::song::kind!(Guitar {
             "where the speaker is heard from: -1 off its edge, dark, 0 its own, 1 close on its centre",
         PICKUP: Ratio = Block(-1.0, 1.0, 0.0) [Timbre] as "pickup":
             "where the pickup sits: -1 by the bridge, thin, 0 its own, 1 by the neck, round",
-        AGE: Ratio = Block(-1.0, 1.0, 0.0) [Timbre] as "age":
-            "how old the strings are: -1 new, 0 its own, 1 long worn, dull",
+        AGE: Ratio = Block(-1.0, 1.0, 0.0) [Timbre] as "age",
     },
     shape: |g| Shape {
         audio_out: 2,
