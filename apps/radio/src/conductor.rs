@@ -23,6 +23,15 @@ const SETTLE: Duration = Duration::from_millis(70);
 /// in a browser that holds the picture up, and not just as a song comes in.
 const BREATH: u64 = if cfg!(target_family = "wasm") { 2 } else { 0 };
 
+/// How long the writer waits at the most until an output that keeps sound ahead
+/// has enough of it to last while a song is written ([`Ahead::deep`]): with nobody
+/// waiting for that song, and with somebody. (A page that makes sound hardly faster
+/// than it is heard never has it. Then a song is written all the same.)
+///
+/// [`Ahead::deep`]: synth::play::Ahead::deep
+const PATIENCE: Duration = Duration::from_secs(5);
+const HURRY: Duration = Duration::from_millis(500);
+
 pub enum Told<B, S> {
     Landing {
         view: Arc<S>,
@@ -61,6 +70,8 @@ pub struct Conductor<B: Band, S> {
     jobs: Sender<Job<B::Tune>>,
     done: Receiver<Result<Written<S>, String>>,
     writing: Option<Job<B::Tune>>,
+    /// Since when the next song to write has waited for sound in hand.
+    filling: Option<Instant>,
     work: Vec<Ready<B::Tune, S>>,
     missed: Option<B::Tune>,
     route: Route<B>,
@@ -172,6 +183,7 @@ impl<B: Band, S: Sheet> Conductor<B, S> {
             jobs,
             done,
             writing: None,
+            filling: None,
             missed: None,
             work: Vec::with_capacity(2),
             route: Route::new(Station {
@@ -293,22 +305,45 @@ impl<B: Band, S: Sheet> Conductor<B, S> {
             }
             return;
         }
-        for tune in wanted.into_iter().flatten() {
-            if self.work.iter().any(|w| w.tune == tune) {
-                continue;
-            }
-            let active = Arc::new(AtomicBool::new(true));
-            let job = Job {
-                tune,
-                active: active.clone(),
-            };
-            if self.jobs.send(job).is_err() {
-                self.say(Told::Said("the writer has stopped".into()));
-            } else {
-                self.writing = Some(Job { tune, active });
-            }
-            break;
+        let missing = |tune: &B::Tune| !self.work.iter().any(|w| w.tune == *tune);
+        let Some(tune) = wanted.into_iter().flatten().find(missing) else {
+            self.let_run_down();
+            return;
+        };
+        if !self.stocked(asked.is_some() || urgent) {
+            return;
         }
+        let active = Arc::new(AtomicBool::new(true));
+        let job = Job {
+            tune,
+            active: active.clone(),
+        };
+        if self.jobs.send(job).is_err() {
+            self.say(Told::Said("the writer has stopped".into()));
+        } else {
+            self.writing = Some(Job { tune, active });
+        }
+    }
+
+    /// Whether a song may be written now: a page makes no sound meanwhile, so its
+    /// output is asked for more in hand and waited for. What it holds is taken back
+    /// when somebody skips ([`Stats::cut_to`]): that is heard as soon as ever.
+    fn stocked(&mut self, hurry: bool) -> bool {
+        let ahead = &self.stats.ahead;
+        let still = self.playing.is_none() || self.stats.paused.load(Ordering::Relaxed);
+        if still || !ahead.keeps.load(Ordering::Relaxed) {
+            return true;
+        }
+        ahead.deep.store(true, Ordering::Relaxed);
+        let since = *self.filling.get_or_insert_with(Instant::now);
+        let most = if hurry { HURRY } else { PATIENCE };
+        ahead.full.load(Ordering::Relaxed) || since.elapsed() >= most
+    }
+
+    /// No more in hand than otherwise: nothing is written.
+    fn let_run_down(&mut self) {
+        self.filling = None;
+        self.stats.ahead.deep.store(false, Ordering::Relaxed);
     }
 
     fn ready(&self, tune: B::Tune) {
@@ -322,6 +357,7 @@ impl<B: Band, S: Sheet> Conductor<B, S> {
         let Some(job) = self.writing.take() else {
             return;
         };
+        self.let_run_down();
         if !job.active.load(Ordering::Acquire) {
             return;
         }
@@ -732,6 +768,55 @@ mod tests {
         assert_eq!(c.work.len(), 1);
         assert_eq!(c.work[0].tune, 58001);
         assert_eq!(c.writing.as_ref().unwrap().tune, 58501);
+    }
+
+    /// Where the output keeps sound ahead a song is written once there is enough of
+    /// it, or nobody can wait any longer: whoever has skipped waits half a second at
+    /// the most. Written, the output goes back to what it holds otherwise. (Any other
+    /// output waits for nothing: the laws beside this one.)
+    #[test]
+    fn a_song_is_written_once_there_is_sound_enough_in_hand() {
+        let asked = |c: &Conductor<_, _>| c.stats.ahead.deep.load(Ordering::Relaxed);
+        let waited =
+            |c: &mut Conductor<_, _>, by: Duration| c.filling = Instant::now().checked_sub(by);
+        let keeping = || {
+            let c = conducting();
+            c.stats.ahead.keeps.store(true, Ordering::Relaxed);
+            c
+        };
+
+        let mut c = keeping();
+        c.refresh();
+        assert!(c.writing.is_none() && asked(&c));
+        c.stats.ahead.full.store(true, Ordering::Relaxed);
+        c.refresh();
+        assert!(c.writing.is_some() && asked(&c));
+        let result = c.done.recv_timeout(Duration::from_secs(5)).unwrap();
+        c.finished(result);
+        assert!(!asked(&c) && c.filling.is_none());
+
+        // (Never enough: half a second is long enough for one who has skipped, and
+        // not for one who has not.)
+        for (skips, by, writes) in [
+            (false, HURRY, false),
+            (true, HURRY / 2, false),
+            (true, HURRY, true),
+            (false, PATIENCE, true),
+        ] {
+            let mut c = keeping();
+            if skips {
+                c.route.ask(Ask::Next);
+            }
+            waited(&mut c, by);
+            c.refresh();
+            assert_eq!(c.writing.is_some(), writes, "skips {skips}, after {by:?}");
+        }
+
+        // (In a pause nothing is heard, and nothing need be in hand.)
+        let mut c = keeping();
+        c.stats.pause(true);
+        c.refresh();
+        assert!(c.writing.is_some() && !asked(&c));
     }
 
     #[test]
