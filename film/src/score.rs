@@ -141,7 +141,7 @@ pub fn song(order: &[(u32, Mood)], tick: bool) -> Result<Song, String> {
             if tick && mood != Mood::Lament {
                 for beat in 0..4u32 {
                     let loud = if mood == Mood::Clock { 0.75 } else { 0.35 };
-                    p.tick.extend(drum(at + beat * T, if beat % 2 == 0 { "cl" } else { "rim" }, loud));
+                    p.tick.extend(drum(at + beat * T, if beat % 2 == 0 { "cl" } else { "h" }, loud));
                 }
             }
             match mood {

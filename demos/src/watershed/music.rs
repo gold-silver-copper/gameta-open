@@ -86,7 +86,7 @@ pub const TRACKS: [(u64, &str, &str, f32, f32, f32, bool); 18] = [
     (BOWL, "bowl", "bowl", -0.2, 0.85, 0.75, false),
     (OUD, "oud", "oud", -0.25, 0.45, 0.5, true),
     (NEY, "ney", "ney", 0.3, 0.8, 0.4, true),
-    (DARBUKA, "darbuka", "struck darbuka", 0.1, 0.35, 0.45, false),
+    (DARBUKA, "darbuka", "darbuka", 0.1, 0.35, 0.45, false),
     (TAPAN, "tapan", "tapan", -0.05, 0.4, 0.35, false),
     (DRONE, "drone", "chant", 0.0, 0.7, 0.35, false),
 ];
@@ -332,9 +332,9 @@ fn timpani(p: &mut Parts, bar: f64, loud: f32, roll: bool) {
 
 fn compose() -> Parts {
     let mut p = Parts::default();
-    let doum = stroke("struck darbuka", "doum");
-    let tek = stroke("struck darbuka", "tek");
-    let ka = stroke("struck darbuka", "ka");
+    let doum = stroke("darbuka", "doum");
+    let tek = stroke("darbuka", "tek");
+    let ka = stroke("darbuka", "ka");
     let boom = stroke("tapan", "boom");
     let switch = stroke("tapan", "switch");
     // Bowls ring in each act.

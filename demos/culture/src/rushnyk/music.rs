@@ -118,9 +118,9 @@ impl Drums {
         Drums {
             tapan_boom: stroke("tapan", "boom"),
             tapan_switch: stroke("tapan", "switch"),
-            bodhran_bom: stroke("bodhran", "bodhran"),
-            bodhran_tap: stroke("bodhran", "bodhran tap"),
-            bodhran_rim: stroke("bodhran", "bodhran rim"),
+            bodhran_bom: stroke("bodhran", "boom"),
+            bodhran_tap: stroke("bodhran", "tap"),
+            bodhran_rim: stroke("bodhran", "rim"),
         }
     }
 }

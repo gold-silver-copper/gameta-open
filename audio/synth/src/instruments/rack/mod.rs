@@ -1,10 +1,8 @@
 //! The rack's sounds: four-operator FM and morphing wavetable voices, the
-//! acid line, the drum machine's FM/noise hits, and the presets of all of
-//! them ([`patch`]), played as nodes ([`crate::instruments::node::synth`],
-//! [`crate::instruments::node::machine`]).
+//! acid line, and the presets of all of them ([`patch`]), played as nodes
+//! ([`crate::instruments::node::synth`]).
 
 pub mod acid;
-pub mod drum;
 pub mod fm;
 pub mod patch;
 pub mod wavetable;
