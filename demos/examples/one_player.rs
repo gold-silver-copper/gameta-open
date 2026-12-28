@@ -213,6 +213,81 @@ fn cost(name: &str, score: &'static dyn Score) -> Result<(), String> {
     Ok(())
 }
 
+/// Milliseconds a second of `sheet` takes, a minute of it from a third of the way in.
+fn takes(sheet: &Sheet, from: f64) -> f64 {
+    let Ok(song) = sheet.song(SR as u32) else {
+        return f64::NAN;
+    };
+    let mut best = f64::MAX;
+    for _ in 0..3 {
+        let Ok((_h, mut r)) = start(&song, (from * f64::from(SR)) as u64) else {
+            return f64::NAN;
+        };
+        let t = Instant::now();
+        pull(&mut r, 60 * SR as usize / Q);
+        best = best.min(t.elapsed().as_secs_f64() * 1000.0 / 60.0);
+    }
+    best
+}
+
+/// The same work on any machine: two minutes of a bare reverb, ms a second.
+fn yard() -> f64 {
+    use dsp_yard::*;
+    let mut best = f64::MAX;
+    for _ in 0..3 {
+        let t = Instant::now();
+        let mut y = 0.0f32;
+        let mut bank = [[0.0f32; 2]; 64];
+        for i in 0..120 * SR as usize {
+            y = turn(&mut bank, (i % 997) as f32 * 1e-3 + y * 1e-3);
+        }
+        std::hint::black_box(y);
+        best = best.min(t.elapsed().as_secs_f64() * 1000.0 / 120.0);
+    }
+    best
+}
+
+mod dsp_yard {
+    /// A frame of 64 two-pole filters in a row.
+    pub fn turn(bank: &mut [[f32; 2]; 64], x: f32) -> f32 {
+        let mut x = x;
+        for [a, b] in bank.iter_mut() {
+            let v = x - *b;
+            *a += 0.11 * v;
+            *b += 0.13 * *a;
+            x = 0.5 * x + *b * 0.4;
+        }
+        x
+    }
+}
+
+fn parts(name: &str, score: &'static dyn Score) {
+    let from = length(score) / 3.0;
+    let whole = score.sheet();
+    let with = |f: &dyn Fn(&mut Player)| {
+        let mut s = whole.clone();
+        s.players.iter_mut().for_each(f);
+        takes(&s, from)
+    };
+    let unit = yard();
+    let all = takes(&whole, from);
+    println!(
+        "PARTS {name:<11} yard {unit:.2} | all {all:.1} ({:.2} yards) | no rides {:.1} | no echo sends {:.1} | no sends {:.1} | no notes {:.1} | nobody {:.1}",
+        all / unit,
+        with(&|p| p.ride.clear()),
+        with(&|p| p.echo = None),
+        with(&|p| (p.echo, p.room) = (None, None)),
+        with(&|p| p.notes.clear()),
+        takes(
+            &Sheet {
+                players: Vec::new(),
+                ..whole.clone()
+            },
+            from
+        ),
+    );
+}
+
 fn drops(score: &'static dyn Score) {
     let second = |beats: f64| (beats * 0.5 * f64::from(SR)) as usize * 2;
     for by in [0.0, -0.5, -1.0, -1.5, -3.0] {
@@ -243,6 +318,10 @@ fn main() {
             let done = match mode {
                 "jump" => jump(name, score),
                 "wav" => engine::music::write_wav(score, &format!("{name}-new.wav")),
+                "parts" => {
+                    parts(name, score);
+                    Ok(())
+                }
                 "drop" => {
                     drops(score);
                     Ok(())
