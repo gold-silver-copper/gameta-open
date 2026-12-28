@@ -38,9 +38,9 @@ pub use body::{Body, EARS, STRINGS};
 pub use feel::Feel;
 pub use player::{Ask, Cellist, Ear, Lies, Turns};
 pub use size::{Playing, Size, Wood};
+use string::{Hair, Str};
 pub use string::{STOPS, Stop, Strung};
 pub use stroke::{Bowing, Drawing, Pluck};
-use string::{Hair, Str};
 
 /// The cello's own figures ([`Size::CELLO`]): its strings' sounding
 /// length, nut to bridge (m); the angle from one string to the next over
@@ -110,7 +110,10 @@ pub struct Pull {
 }
 
 impl Pull {
-    pub const NONE: Pull = Pull { place: 0.1, force: 0.0 };
+    pub const NONE: Pull = Pull {
+        place: 0.1,
+        force: 0.0,
+    };
 }
 
 impl Hand {
@@ -181,7 +184,9 @@ impl Cello {
     /// notes, three weights, 26 places. The box has no part in it.)
     pub fn nodes(&self, string: usize, hz: f32) -> [f32; 14] {
         let node = |s: &Str, k: usize| s.node(hz, k as f32 + 2.0) * self.size.length / s.open();
-        self.strings.get(string).map_or([0.0; 14], |s| std::array::from_fn(|k| node(s, k)))
+        self.strings
+            .get(string)
+            .map_or([0.0; 14], |s| std::array::from_fn(|k| node(s, k)))
     }
 
     /// How far from `k` times the note partial `k` of `string` lies by itself,
@@ -262,7 +267,9 @@ impl Cello {
         if bow.force <= 0.0 && !pulled && !self.sounds() {
             return [0.0; EARS];
         }
-        let whole = [bow.speed, bow.force, bow.place, bow.angle, bow.along, bow.flat];
+        let whole = [
+            bow.speed, bow.force, bow.place, bow.angle, bow.along, bow.flat,
+        ];
         let bow = if whole.iter().all(|v| v.is_finite()) {
             Bow {
                 speed: bow.speed.clamp(-4.0, 4.0),
@@ -290,7 +297,9 @@ impl Cello {
         let a = bow.along.clamp(0.03, size.hair - 0.03);
         let spring = size.hair_ea * (1.0 / a + 1.0 / (size.hair - a));
         let mut arriving = [0.0f32; STRINGS];
-        let played = (hand.stops.iter().zip(&hand.pulls)).zip(&weight).zip(&mut arriving);
+        let played = (hand.stops.iter().zip(&hand.pulls))
+            .zip(&weight)
+            .zip(&mut arriving);
         for (s, (((stops, pull), force), out)) in self.strings.iter_mut().zip(played) {
             if pull.force != 0.0 && pull.force.is_finite() && pull.place.is_finite() {
                 let at = pull.place.clamp(0.0, size.length) / size.length * s.open();
@@ -410,9 +419,13 @@ fn a_brief_touch_reaches_the_bridge_after_the_bow_lifts() {
             ..Bow::UP
         };
         instrument.run(&bow, &Hand::OFF);
-        assert!((0..4410).any(|_| {
-            let [left, right] = instrument.run(&Bow::UP, &Hand::OFF);
-            left.abs().max(right.abs()) > 1e-8
-        }), "{} lost an impulse", size.name);
+        assert!(
+            (0..4410).any(|_| {
+                let [left, right] = instrument.run(&Bow::UP, &Hand::OFF);
+                left.abs().max(right.abs()) > 1e-8
+            }),
+            "{} lost an impulse",
+            size.name
+        );
     }
 }

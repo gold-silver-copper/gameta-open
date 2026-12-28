@@ -214,7 +214,9 @@ impl Ear {
         let k = over.floor() as usize;
         let known = |k: usize| {
             let k = k.min(Ear::PLACES - 1);
-            (self.off.get(string).and_then(|s| s.get(k))).copied().unwrap_or(0.0)
+            (self.off.get(string).and_then(|s| s.get(k)))
+                .copied()
+                .unwrap_or(0.0)
         };
         known(k) + (known(k + 1) - known(k)) * (over - k as f32)
     }
@@ -223,7 +225,10 @@ impl Ear {
 /// How far `x` is from `hz` (cents; within 70 either way), by the lag at
 /// which it is most like itself. None where it is too short to say.
 fn cents_off(x: &[f32], rate: f32, hz: f32) -> Option<f32> {
-    let (lo, hi) = ((rate / (hz * 1.041)) as usize, (rate / (hz / 1.041)) as usize + 1);
+    let (lo, hi) = (
+        (rate / (hz * 1.041)) as usize,
+        (rate / (hz / 1.041)) as usize + 1,
+    );
     if lo < 2 || x.len() < 3 * hi {
         return None;
     }
@@ -231,7 +236,11 @@ fn cents_off(x: &[f32], rate: f32, hz: f32) -> Option<f32> {
     let best = (lo..=hi).max_by(|a, b| like(*a).total_cmp(&like(*b)))?;
     let (a, b, c) = (like(best - 1), like(best), like(best + 1));
     let bend = a - 2.0 * b + c;
-    let frac = if bend < 0.0 { 0.5 * (a - c) / bend } else { 0.0 };
+    let frac = if bend < 0.0 {
+        0.5 * (a - c) / bend
+    } else {
+        0.0
+    };
     Some(1200.0 * (rate / (best as f32 + frac.clamp(-1.0, 1.0)) / hz).log2())
 }
 
@@ -421,7 +430,11 @@ fn ways(ask: &Ask, size: &Size) -> Vec<(Lies, f32)> {
                 + hard
                 + if finger == 4 { 0.08 } else { 0.0 }
                 + if hand > high { 1.5 } else { 0.0 }
-                + if hand < i32::from(hand_of.low) { 0.3 } else { 0.0 };
+                + if hand < i32::from(hand_of.low) {
+                    0.3
+                } else {
+                    0.0
+                };
             let lies = Lies {
                 string: s as u8,
                 finger,
@@ -473,11 +486,19 @@ pub fn fingering_of(size: &Size, asks: &[Ask]) -> Vec<Lies> {
     let shift = size.player.shift;
     let mut table: Vec<Vec<(Lies, f32, usize)>> = Vec::with_capacity(asks.len());
     for (i, ask) in asks.iter().enumerate() {
-        let before = i.checked_sub(1).and_then(|j| Some((table.get(j)?, asks.get(j)?)));
+        let before = i
+            .checked_sub(1)
+            .and_then(|j| Some((table.get(j)?, asks.get(j)?)));
         // (A string it cannot be played on is not insisted on.)
         let mut all = ways(ask, size);
         if all.is_empty() && ask.string.is_some() {
-            all = ways(&Ask { string: None, ..*ask }, size);
+            all = ways(
+                &Ask {
+                    string: None,
+                    ..*ask
+                },
+                size,
+            );
         }
         let row = (all.into_iter())
             .map(|(lies, own)| match before {
@@ -501,7 +522,10 @@ pub fn fingering_of(size: &Size, asks: &[Ask]) -> Vec<Lies> {
     let mut lies = Vec::with_capacity(asks.len());
     let mut k = (table.last())
         .and_then(|row| {
-            let best = row.iter().enumerate().min_by(|a, b| a.1.1.total_cmp(&b.1.1));
+            let best = row
+                .iter()
+                .enumerate()
+                .min_by(|a, b| a.1.1.total_cmp(&b.1.1));
             best.map(|(k, _)| k)
         })
         .unwrap_or(0);
@@ -580,7 +604,10 @@ impl Cellist {
                     let over = a.pitch - open.get(s).copied().unwrap_or(a.pitch);
                     let missed = player.missed.get(note).copied().unwrap_or(0.0);
                     let key = s * Ear::PLACES + over.round().clamp(0.0, 24.0) as usize;
-                    if let (Some(c), Some(h)) = (cents_off(&pull, rate, crate::hz(a.pitch)), heard.get_mut(key)) {
+                    if let (Some(c), Some(h)) = (
+                        cents_off(&pull, rate, crate::hz(a.pitch)),
+                        heard.get_mut(key),
+                    ) {
                         h.push(c - missed);
                     }
                     pull.clear();
@@ -596,7 +623,11 @@ impl Cellist {
             for (key, h) in heard.iter_mut().enumerate().filter(|h| !h.1.is_empty()) {
                 h.sort_by(f32::total_cmp);
                 let middle = h.get(h.len() / 2).copied().unwrap_or(0.0);
-                if let Some(o) = ear.off.get_mut(key / Ear::PLACES).and_then(|s| s.get_mut(key % Ear::PLACES)) {
+                if let Some(o) = ear
+                    .off
+                    .get_mut(key / Ear::PLACES)
+                    .and_then(|s| s.get_mut(key % Ear::PLACES))
+                {
                     *o = (*o + 0.9 * middle).clamp(-80.0, 80.0);
                 }
             }
@@ -663,7 +694,11 @@ impl Cellist {
         // (How long the finger slides into each note: along one string only.)
         let way_in = |i: usize| {
             let on = |i: usize| lies.get(i).map(|l| l.string);
-            if i > 0 && on(i - 1) == on(i) { slid(asks, i) } else { 0.0 }
+            if i > 0 && on(i - 1) == on(i) {
+                slid(asks, i)
+            } else {
+                0.0
+            }
         };
         // Which slot of each string holds its finger now, and which finger
         // that is (0: none down).
@@ -689,7 +724,8 @@ impl Cellist {
                 let (was, a) = (asks.get(from)?, asks.get(i)?);
                 let stays = lies.get(from)?.string == lies.get(i)?.string && was.pitch == a.pitch;
                 let period = 1.0 / f64::from(crate::hz(a.pitch));
-                (a.slur && stays).then(|| LETS_UP.0.max(LETS_UP.1 * period).min(LETS_UP.2 * was.len))
+                (a.slur && stays)
+                    .then(|| LETS_UP.0.max(LETS_UP.1 * period).min(LETS_UP.2 * was.len))
             };
             let (mut leant, mut drawn) = (0.0, 0.0);
             for (k, (a, l)) in stroke.iter().zip(where_).enumerate() {
@@ -707,7 +743,13 @@ impl Cellist {
                 // (Never far over the fingerboard, whoever asks; and as loud
                 // wherever it is.)
                 let most = OUT * how.place;
-                let on_node = |t: f64| node_by(&nodes, how.near(a.loud, turns.near(t)).clamp(0.04, most), most);
+                let on_node = |t: f64| {
+                    node_by(
+                        &nodes,
+                        how.near(a.loud, turns.near(t)).clamp(0.04, most),
+                        most,
+                    )
+                };
                 let near = on_node(a.at);
                 let v = how.pace(z, sounding, a.loud, a.len as f32) * near;
                 let lean = turned(&turns.force, a.at, 1.0);
@@ -724,7 +766,8 @@ impl Cellist {
                     // (A bow that gathers speed more slowly presses less as it
                     // starts: a clean start asks for a weight that goes with
                     // the bow's acceleration, Guettler's wedge.)
-                    let gathers = f64::from(how.gathers(a.len as f32, a.accent) * 2f32.powf(-attack));
+                    let gathers =
+                        f64::from(how.gathers(a.len as f32, a.accent) * 2f32.powf(-attack));
                     // (And never less than catches the string: under half a
                     // plain bow's weight it starts letting go twice a
                     // period, and goes on so for as long as it is drawn.
@@ -737,7 +780,9 @@ impl Cellist {
                     if rested {
                         // (From rest: the hair laid on the string, then
                         // drawn.)
-                        let over = gathers.max(f64::from(how.rises(z, near)).min(0.5 * a.len)).max(0.03);
+                        let over = gathers
+                            .max(f64::from(how.rises(z, near)).min(0.5 * a.len))
+                            .max(0.03);
                         force.key(on - 0.06, eased(0.045), 0.05);
                         speed.key(on - 0.01, way * v, over);
                         force.key(on + over, press, BITES);
@@ -790,7 +835,11 @@ impl Cellist {
                     force.key(on - slides, LIGHTER * press.min(leant), 0.3 * slides);
                 }
                 (leant, drawn) = (press, v);
-                let (goes, over) = if slides > 0.0 { (on - slides, slides) } else { (on - 0.05, 0.12) };
+                let (goes, over) = if slides > 0.0 {
+                    (on - slides, slides)
+                } else {
+                    (on - 0.05, 0.12)
+                };
                 place.key(goes, near * sounding * size.length, over);
                 flat.key(goes, how.tilted(10f32.powf(a.loud / 20.0), sounding), over);
                 // (Turned within the note: the bow is put anew as it goes,
@@ -798,7 +847,10 @@ impl Cellist {
                 // for where the note began; and not before the stroke has
                 // begun, firmly whatever is asked, and caught the string.)
                 let lets_up = anew(i + k + 1).map_or(0.0, |over| over + PUT);
-                let (from, to) = (on + begins, a.at + a.len - PUT - way_in(i + k + 1) - lets_up);
+                let (from, to) = (
+                    on + begins,
+                    a.at + a.len - PUT - way_in(i + k + 1) - lets_up,
+                );
                 if turns.moves(a.at, to) {
                     let steps = ((to - from) / PUT).floor().max(0.0) as usize;
                     for t in (0..steps).map(|k| from + PUT * k as f64) {
@@ -810,7 +862,11 @@ impl Cellist {
                     }
                 }
                 // The lean: to this note's string, ahead of it.
-                let was = if k == 0 { i.checked_sub(1) } else { Some(i + k - 1) };
+                let was = if k == 0 {
+                    i.checked_sub(1)
+                } else {
+                    Some(i + k - 1)
+                };
                 let from = was.and_then(|j| lies.get(j)).map_or(l.string, |p| p.string);
                 let far = (i32::from(from) - i32::from(l.string)).abs();
                 if far > 0 || i + k == 0 {
@@ -846,7 +902,9 @@ impl Cellist {
                     }
                     // (The arm goes on feeling for one slip a period, of the
                     // note as it is by then.)
-                    let was = asks.get((i + k).wrapping_sub(1)).map_or(a.pitch, |b| b.pitch);
+                    let was = asks
+                        .get((i + k).wrapping_sub(1))
+                        .map_or(a.pitch, |b| b.pitch);
                     for j in 0..8 {
                         let u = (j as f32 + 0.5) / 8.0;
                         let pitch = was + (a.pitch - was) * eased(u);
@@ -899,7 +957,9 @@ impl Cellist {
                         *h = (now, l.finger);
                     }
                     // (A hand whose finger stays goes on rocking it.)
-                    let rocks = rocked.last_mut().filter(|r| stays && r.slot == now && r.string == s && r.to >= on);
+                    let rocks = rocked
+                        .last_mut()
+                        .filter(|r| stays && r.slot == now && r.string == s && r.to >= on);
                     if let Some(r) = rocks {
                         r.to = on + a.len;
                     } else if a.vibrato > 0.0 && a.len > WAITS + 0.1 {
@@ -1049,7 +1109,8 @@ impl Cellist {
         if let Some((_, string, period)) = self.notes.get(self.note).copied() {
             let slides = self.cello.felt(string).1 != 0.0;
             let back = self.cello.size().player.feels.2;
-            self.feel.step(slides, period, back, 1.0 / self.cello.rate());
+            self.feel
+                .step(slides, period, back, 1.0 / self.cello.rate());
         }
     }
 
@@ -1113,7 +1174,11 @@ impl Cellist {
             self.note += 1;
         }
         let shake = self.shake.at(t);
-        let rock = self.rocked.get(self.rocking).copied().filter(|r| r.from <= t);
+        let rock = self
+            .rocked
+            .get(self.rocking)
+            .copied()
+            .filter(|r| r.from <= t);
         let mut hand = Hand::OFF;
         for (s, (slots, stops)) in self.slots.iter_mut().zip(&mut hand.stops).enumerate() {
             for (k, (slot, stop)) in slots.iter_mut().zip(stops).enumerate() {
@@ -1121,7 +1186,8 @@ impl Cellist {
                 if let Some(r) = rock.filter(|r| r.string == s && r.slot == k) {
                     let grown = (((t - r.from) / GROWS) as f32).clamp(0.0, 1.0);
                     let fades = (((r.to - t) / 0.06) as f32).clamp(0.0, 1.0);
-                    let cents = shake * r.wide * grown * fades * (std::f32::consts::TAU * self.phase).sin();
+                    let cents =
+                        shake * r.wide * grown * fades * (std::f32::consts::TAU * self.phase).sin();
                     // (A longer string is a lower note. Up to 25 cents the
                     // power's first terms do, within 0.001 of one.)
                     at *= if cents.abs() <= 25.0 {

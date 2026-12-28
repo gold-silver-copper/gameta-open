@@ -58,7 +58,16 @@ struct Modes<T, const N: usize> {
 }
 
 /// What a mode is counted in: `f32` or `f64`.
-trait Real: Rests + Default + Sum + Neg<Output = Self> + Add<Output = Self> + Sub<Output = Self> + Mul<Output = Self> {}
+trait Real:
+    Rests
+    + Default
+    + Sum
+    + Neg<Output = Self>
+    + Add<Output = Self>
+    + Sub<Output = Self>
+    + Mul<Output = Self>
+{
+}
 impl Real for f32 {}
 impl Real for f64 {}
 
@@ -97,7 +106,10 @@ impl<T: Real, const N: usize> Modes<T, N> {
 
     /// Mode `lane`'s drive, its two poles, its rock, and how each ear hears it.
     fn made(&self, lane: usize) -> [T; 6] {
-        [&self.b, &self.a1, &self.a2, &self.rock, &self.air0, &self.air1].map(|x| x.get(lane).copied().unwrap_or_default())
+        [
+            &self.b, &self.a1, &self.a2, &self.rock, &self.air0, &self.air1,
+        ]
+        .map(|x| x.get(lane).copied().unwrap_or_default())
     }
 
     /// One sample of all of `banks` under the strings' `sum` and `tilt`: what
@@ -252,7 +264,12 @@ impl Body {
             hz += wide * wood.apart * (1.0 + 0.7 * one()).max(0.25);
         }
         let n = raw.len();
-        let low = raw.iter().filter(|m| m.0 < FINE).count().next_multiple_of(4).min(n);
+        let low = raw
+            .iter()
+            .filter(|m| m.0 < FINE)
+            .count()
+            .next_multiple_of(4)
+            .min(n);
         let mut body = Body {
             groups: vec![Modes::rest(); low.div_ceil(4)],
             upper: vec![Modes::rest(); (n - low).div_ceil(8)],
@@ -287,7 +304,11 @@ impl Body {
             let rock = if k < wood.signature.len() { 0.15 } else { 0.6 } * one();
             let lobed = (hz / wood.lobed).powi(2) / (1.0 + (hz / wood.lobed).powi(2));
             let passed = (1.0 + (hz / bridge).powi(4)).min(1.0 / 0.05);
-            let drawn = if k < wood.signature.len() { 1.0 } else { wood.plates };
+            let drawn = if k < wood.signature.len() {
+                1.0
+            } else {
+                wood.plates
+            };
             let level = drawn * breath * passed / (ready * passed).sqrt();
             let mut air = [0.0; EARS];
             let (same, sign) = (one(), if one() < 0.0 { -1.0 } else { 1.0 });
@@ -395,7 +416,11 @@ impl Body {
         let (s0, s1) = (low0 + up0, low1 + up1);
         self.h_sum = held + held_up;
         self.h_tilt = rocked + rocked_up;
-        let peak = s0.abs().max(s1.abs()).max(self.h_sum.abs()).max(self.h_tilt.abs());
+        let peak = s0
+            .abs()
+            .max(s1.abs())
+            .max(self.h_sum.abs())
+            .max(self.h_tilt.abs());
         self.follow = peak.max(fallen(self.follow, 0.9998));
         // (The quickest modes die away in milliseconds, long before the body
         // is still: looked through now and then, which is as good as always
@@ -457,8 +482,12 @@ impl Body {
     pub fn loud(&self, rate: f32, notes: &[(usize, f32, f64)]) -> f64 {
         let of = |&(string, hz, held): &(usize, f32, f64)| {
             let w = TAU * f64::from(hz / rate);
-            let partials = (1..=PARTIALS).map(f64::from).take_while(|k| k * w < 0.9 * PI);
-            held * partials.map(|k| self.heard(k * w, string) / (k * k)).sum::<f64>()
+            let partials = (1..=PARTIALS)
+                .map(f64::from)
+                .take_while(|k| k * w < 0.9 * PI);
+            held * partials
+                .map(|k| self.heard(k * w, string) / (k * k))
+                .sum::<f64>()
         };
         notes.iter().map(of).sum()
     }
@@ -467,7 +496,10 @@ impl Body {
     /// `w` (radians a sample): what [`Body::run`] comes to once it has gathered,
     /// all four strings holding on to the bridge.
     fn heard(&self, w: f64, string: usize) -> f64 {
-        let (one, two) = (Turn(w.cos(), -w.sin()), Turn((2.0 * w).cos(), -(2.0 * w).sin()));
+        let (one, two) = (
+            Turn(w.cos(), -w.sin()),
+            Turn((2.0 * w).cos(), -(2.0 * w).sin()),
+        );
         let real = |x: f64| Turn(x, 0.0);
         // All its modes: how the bridge moves and rocks, and either ear.
         let mut all = [Turn(0.0, 0.0); 7];
