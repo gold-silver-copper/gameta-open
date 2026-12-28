@@ -1156,6 +1156,80 @@ fn a_swell_ends_with_the_stroke() {
     assert!(wrong.contains("nobody called `nobody` plays"), "{wrong}");
 }
 
+/// What goes by whether somebody plays in a scene goes by nothing they do in it: it is
+/// there as the scene begins, and `playing` says the same of every one.
+#[test]
+fn a_way_goes_by_who_plays_in_a_scene() {
+    // (In two bars, two in which they enter late, one, two, one and one.)
+    let page = |set: &str| {
+        let hits = "(drums (grid (kick \"X---------------\")))";
+        let scene = |bars: u32, role: &str, drums: &str| {
+            format!(
+                "(section {bars} {role} (growl (loop (tune (d2 4)))) {drums}
+                   (lead (if (playing drums) (hold 1) (hold 5))))"
+            )
+        };
+        [
+            &format!("(phrase yoi (smooth-growl (fold {set})))"),
+            "(song t (bpm 120) (key d minor) (players (growl yoi) (drums tr808) (lead cello))",
+            &scene(2, "open", ""),
+            &scene(2, "full", &format!("(enters 2 {hits})")),
+            &scene(1, "quiet", hits),
+            &scene(2, "quiet", ""),
+            &scene(1, "full", hits),
+            &scene(1, "close", ""),
+            ")",
+        ]
+        .join(" ")
+    };
+    let at = |set: &str, bars: &[f64]| -> Vec<f32> {
+        let p = piece_of("test", 0, page(set)).unwrap_or_else(|e| panic!("{set}: {e}"));
+        let turned = (0..p.score.parts().len()).flat_map(|k| p.score.turned(k));
+        let line = turned.into_iter().find(|t| t.word == "fold").unwrap();
+        let bar = |b: &f64| Q::bars((b * 256.0) as i64).over(Q::bars(256)).unwrap();
+        bars.iter().map(|b| line.at(bar(b)).unwrap()).collect()
+    };
+    let near = |set: &str, bars: &[f64], want: &[f32]| {
+        let got = at(set, bars);
+        let same = got.iter().zip(want).all(|(a, b)| (a - b).abs() < 0.02);
+        assert!(same, "{set}: {got:?}, not {want:?}");
+    };
+    near(
+        "(while (playing drums) 0.5 0.1)",
+        &[0.5, 1.5, 2.1, 3.5, 4.5, 5.5, 6.5, 7.5, 8.5],
+        &[0.1, 0.3, 0.5, 0.5, 0.3, 0.1, 0.3, 0.3, 0.1],
+    );
+    near(
+        "(while (playing drums) 0.5 0.1 2)",
+        &[1.4, 1.75, 2.1, 4.4, 4.75, 5.1],
+        &[0.1, 0.3, 0.5, 0.5, 0.3, 0.1],
+    );
+    let song = song("t", &page("0"), shelf).unwrap();
+    let sung = (song.music.events.iter()).filter(|e| e.part.as_deref() == Some("lead"));
+    let sung: Vec<f32> = sung
+        .filter_map(|e| match e.what {
+            What::Note { pitch, .. } => Some(pitch),
+            _ => None,
+        })
+        .collect();
+    let (with, without) = (sung[1], sung[0]);
+    assert!(with != without, "{sung:?}");
+    assert_eq!(sung, [without, with, with, without, with, without]);
+    for (set, why) in [
+        (
+            "(while (playing nobody) 0.5 0.1)",
+            "nobody called `nobody` plays",
+        ),
+        (
+            "(while drums 0.5 0.1 2)",
+            "(while player sounding resting) or",
+        ),
+    ] {
+        let said = piece_of("test", 0, page(set)).map(|_| ()).unwrap_err();
+        assert!(said.contains(why), "{set}: {said}");
+    }
+}
+
 /// Every kind of every row is told by its name alone, whatever the books call so;
 /// but what the page itself calls so goes before it, if it is an edit.
 #[test]

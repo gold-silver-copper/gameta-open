@@ -7,7 +7,7 @@ use super::chance::spelt;
 use super::eval::{Blame, Eval, Here, R, Value};
 use super::music::{Event, Music, What};
 use super::play::{is_kick, struck};
-use super::prims::{drum_named, operands};
+use super::prims::{drum_named, leading, operands};
 use super::read::{Form, Node};
 use crate::pattern::time::Q;
 use std::rc::Rc;
@@ -36,6 +36,11 @@ pub enum Way {
     SwellTo(Rc<str>, f64, f64, Q),
     /// `(while lead 0.2 1)`: the first while they sound, the second while not.
     While(Rc<str>, f64, f64),
+    /// `(while (playing drums) 2 1.3)`: the first in every scene they play in, the
+    /// second in the others, however many rests they have there. It goes over in the bar
+    /// before, or in so many beats, `(while (playing drums) 2 1.3 2)`, and is there as
+    /// the scene begins.
+    Playing(Rc<str>, f64, f64, Q),
     /// `(each-note (pick 1 2))`: asked anew at every note.
     EachNote(Node, Here),
     Sum(Rc<Way>, Rc<Way>),
@@ -114,9 +119,21 @@ pub fn way(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
             Way::Ripple(each, a, b)
         }
         Some("while") => {
-            let [who, a, b] = operands(call, x, "(while player sounding resting)")?;
+            const SAID: &str =
+                "(while player sounding resting) or (while (playing player) 2 1.3 beats)";
+            let ([who, a, b], beats) = leading(call, x, SAID)?;
             let (a, b) = ends(ev, a, b)?;
-            Way::While(named(who)?, a, b)
+            // (As it is written: what `playing` is by itself, of the scene that is being
+            // written, is asked here of each.)
+            match (who.head(), who.list(), beats) {
+                (Some("playing"), Some([_, who]), []) => Way::Playing(named(who)?, a, b, Q::BAR),
+                (Some("playing"), Some([_, who]), [beats]) => {
+                    let over = long(ev, beats)?.over(Q::bars(4)).blame(beats)?;
+                    Way::Playing(named(who)?, a, b, over)
+                }
+                (_, _, []) => Way::While(named(who)?, a, b),
+                _ => return call.fault(SAID),
+            }
         }
         Some(word @ ("hit-by" | "swell-to")) => {
             let (who, a, b, over) = match x {
@@ -182,6 +199,7 @@ impl Way {
             Way::Ramp(_, a, b)
             | Way::Ripple(_, a, b)
             | Way::While(_, a, b)
+            | Way::Playing(_, a, b, _)
             | Way::HitBy(_, a, b, _)
             | Way::SwellTo(_, a, b, _) => Some(of(&[*a, *b])),
             Way::Shape(all) => Some(of(&all
@@ -235,6 +253,13 @@ impl Way {
                 said(head, vec![word(who), num(*a), num(*b), beats])
             }
             Way::While(who, a, b) => said("while", vec![word(who), num(*a), num(*b)]),
+            Way::Playing(who, a, b, over) => {
+                let who = said("playing", vec![word(who)]);
+                said(
+                    "while",
+                    vec![who, num(*a), num(*b), num(4.0 * over.to_f64())],
+                )
+            }
             Way::EachNote(what, _) => said("each-note", vec![what.clone()]),
             Way::Sum(..) => {
                 let (still, moving) = self.parts(0.0, |a, b| a + b);
@@ -393,6 +418,29 @@ impl Way {
                 }
                 out.extend(cut(whole(*resting, *resting), t, end));
             }
+            Way::Playing(who, there, elsewhere, over) => {
+                let scenes = scenes_with(song.music, who, by)?;
+                let is = |plays: bool| if plays { *there } else { *elsewhere };
+                let mut now = is(scenes.first().is_some_and(|s| s.1));
+                let (mut t, mut last) = (at, Q::ZERO);
+                for (begins, plays) in scenes {
+                    if is(plays) != now {
+                        // (Not before the last one began, however short it is.)
+                        let from = begins.minus(*over).blame(by)?.max(last);
+                        let goes = Piece {
+                            at: from,
+                            end: begins,
+                            from: now,
+                            to: is(plays),
+                        };
+                        out.extend(cut(whole(now, now), t, from));
+                        out.extend(cut(goes, at, end));
+                        (t, now) = (t.max(begins), is(plays));
+                    }
+                    last = begins;
+                }
+                out.extend(cut(whole(now, now), t, end));
+            }
             Way::EachNote(what, here) => {
                 let own = |e: &&Event| e.part.as_deref() == Some(song.who);
                 let notes = song.music.events.iter().filter(own);
@@ -462,6 +510,32 @@ fn cut(p: Piece, from: Q, to: Q) -> Option<Piece> {
 
 fn sounds(e: &Event) -> bool {
     matches!(e.what, What::Note { .. } | What::Hit { .. })
+}
+
+/// When each scene begins, and whether they play in it: by hand or from a tape of
+/// their own, and not only to join it to the next.
+fn scenes_with(music: &Music, who: &str, by: &Node) -> R<Vec<(Q, bool)>> {
+    let mut scenes: Vec<(Q, bool)> = (music.events.iter())
+        .filter(|e| matches!(e.what, What::Section { .. }))
+        .map(|e| (e.at, false))
+        .collect();
+    let joins = super::music::joining(&music.events);
+    let mut plays = false;
+    for e in &music.events {
+        let heard = sounds(e) || matches!(e.what, What::Read(_) | What::Sweep { .. });
+        if e.part.as_deref() != Some(who) || !heard || joins(e) {
+            continue;
+        }
+        plays = true;
+        let past = scenes.partition_point(|s| s.0 <= e.at);
+        if let Some(s) = past.checked_sub(1).and_then(|k| scenes.get_mut(k)) {
+            s.1 = true;
+        }
+    }
+    match plays {
+        true => Ok(scenes),
+        false => by.fault(format!("nobody called `{who}` plays")),
+    }
 }
 
 /// When somebody strikes, or a drum is struck, whoever has it, and how hard: what is
