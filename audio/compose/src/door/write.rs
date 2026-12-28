@@ -18,7 +18,7 @@ use crate::pattern::form::{Line, Placed};
 use crate::pattern::line::Line as MusicLine;
 use crate::pattern::lower::lower_for_door;
 use crate::pattern::score::{Desk, Part, Score, Sounding, Strip, Struck, Vel, Voiced};
-use crate::pattern::time::{Q, Refused};
+use crate::pattern::time::{Q, Refused, refuse};
 use crate::pattern::tower::{
     Arrangement, Band as TowerBand, GuitarPlayer, ListedPlayer, PadPlayer, Plan as TowerPlan,
     Player as TowerPlayer, Report,
@@ -27,7 +27,7 @@ use synth::fx::desk::{Space, Track};
 use synth::instruments::Kind as RoleKind;
 use synth::instruments::node::{
     Band as Keys, Cello, Drum, Guitar, Harpsichord, ModelKit, PipePads, PipePedal, band, cello,
-    guitar, levels, pad,
+    guitar, pad, sounds,
 };
 
 /// How far the tempo goes from the song's own with [`crate::door::Param::Speed`],
@@ -372,7 +372,7 @@ impl Band {
         let mut band = TowerBand::new(desk);
         let mut names: [Vec<&'static str>; CHAIRS] = Default::default();
         for (c, (p, list)) in self.players.iter().zip(&mut names).enumerate() {
-            band = seat_hand(band, list, p.hand, c, seed);
+            band = seat_hand(band, list, p.hand, c, seed)?;
         }
         let (score, _) = band.perform(&arr)?;
         let strikes = collect_strikes(&arr, &self.players);
@@ -679,7 +679,11 @@ fn collect_strikes(arr: &Arrangement, players: &[Player; CHAIRS]) -> Vec<Strike>
 
 /// How a part of the door's own sits in the mix: its row's own level in
 /// the catalogue and the chair's trim, its place and its send to the room.
-fn track(row: &str, chair: usize) -> Track {
+fn track(row: &str, chair: usize) -> Result<Track, Refused> {
+    sounds::book().map_err(|e| Refused(e.into()))?;
+    let Some(own) = sounds::named(row) else {
+        return refuse(format!("\"{row}\" has no level"));
+    };
     let (trim, pan, room, low) = match chair {
         chair::DRUMS => (-3.0, 0.0, -18.0, true),
         chair::BASS => (-4.0, 0.0, -30.0, true),
@@ -692,13 +696,13 @@ fn track(row: &str, chair: usize) -> Track {
         "drum kit" => -2.0,
         _ => 0.0,
     };
-    Track {
-        level: levels::of(row).unwrap_or(0.0) + trim + adjust,
+    Ok(Track {
+        level: own.level + trim + adjust,
         pan,
         low_mono: low,
         room: Some(room),
         ..Track::PLAIN
-    }
+    })
 }
 
 struct KitSeat(Hand, &'static str);
@@ -755,7 +759,7 @@ fn seat_hand(
     hand: Hand,
     c: usize,
     seed: u64,
-) -> TowerBand {
+) -> Result<TowerBand, Refused> {
     let role = chair_role(c);
     let (kp, sp) = (Some(Keys::PITCH), Some(Cello::PITCH));
     macro_rules! put {
@@ -763,7 +767,7 @@ fn seat_hand(
             let p = $p;
             let row = p.name();
             ns.push(row);
-            b.seat(p, Strip::plain(track(row, c)))
+            b.seat(p, Strip::plain(track(row, c)?))
         }};
         ($n:expr, $k:expr, $p:expr) => {
             put!(ListedPlayer {
@@ -779,7 +783,7 @@ fn seat_hand(
         role,
         setting,
     };
-    match hand {
+    Ok(match hand {
         Hand::Silent => b,
         Hand::Kettle => put!(KitSeat(hand, "kettle drums")),
         Hand::Blast => put!(KitSeat(hand, "drum kit")),
@@ -806,5 +810,5 @@ fn seat_hand(
         }
         Hand::DarkPad => put!(pad("dark pads", pad::DARK_PADS.pad)),
         Hand::AirPad => put!(pad("air pads", pad::AIR_PADS.pad)),
-    }
+    })
 }

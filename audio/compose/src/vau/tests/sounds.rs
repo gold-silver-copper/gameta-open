@@ -20,6 +20,7 @@ use synth::fx::desk::Bus;
 use synth::instruments::Kind;
 use synth::instruments::node::sounds::{Draw, Line, all};
 use synth::instruments::node::wobble::WobblePreset;
+use synth::song::Role;
 
 /// Every row is an instrument a page can hire, every word one it turns, and no
 /// range goes further than the word does; and a word stands in one entry.
@@ -49,6 +50,15 @@ fn what_is_drawn_is_there_to_be_turned() {
             }
             for (w, from, to) in lines {
                 match knobs(i).iter().find(|k| k.word == w) {
+                    // (Of a few things one is one of them, and nothing between two.)
+                    Some(k)
+                        if k.roles.contains(&Role::Choice)
+                            && (from != to || from.fract() != 0.0) =>
+                    {
+                        wrong.push(format!(
+                            "{row}: {w} from {from} to {to}, and it is a choice"
+                        ));
+                    }
                     Some(k) if [from, to].iter().all(|x| (k.least..=k.hi).contains(x)) => {}
                     Some(k) => wrong.push(format!(
                         "{row}: {w} from {from} to {to}, and it goes from {} to {}",
@@ -712,10 +722,9 @@ fn no_bass_is_brighter_than_the_growl_he_knows() {
 
 /// Rows with kinds that are not as loud as they are yet, each to be levelled in its
 /// own instrument. This list only gets shorter: a row that is even is taken off it.
-const UNEVEN: [&str; 15] = [
+const UNEVEN: [&str; 12] = [
     "bassgtr",
     "boom-kick",
-    "bowed-low",
     "cello",
     "clean",
     "double-bass",
@@ -726,8 +735,6 @@ const UNEVEN: [&str; 15] = [
     "punch-kick",
     "thall",
     "tight-kit",
-    "viola",
-    "violin",
 ];
 
 /// How much louder or quieter than itself a kind may be (dB).
@@ -1310,6 +1317,140 @@ fn what_is_left_out_is_the_players_own() {
         let other = room(line, "(room (while (playing drums) -20 -15))");
         assert_ne!(left_out, other, "{line}");
     }
+}
+
+/// A word of a sound at so many bars, in a page of one-bar scenes with these lines
+/// before the second, the third and so on.
+fn word_at(sound: &str, word: &str, lines: &[&str], bars: &[f64]) -> Vec<f32> {
+    let scene = "(section 1 full (growl (hold 1)))";
+    let page = format!(
+        "(phrase yoi {sound}) (song t (bpm 120) (key d minor) (players (growl yoi)) {scene} {})",
+        lines
+            .iter()
+            .map(|l| format!("{l} {scene} "))
+            .collect::<String>()
+    );
+    let p = piece_of("test", 0, page.clone()).unwrap_or_else(|e| panic!("{e}: {page}"));
+    let turned = (0..p.score.parts().len()).flat_map(|k| p.score.turned(k));
+    let line = turned.into_iter().find(|t| t.word == word).unwrap();
+    let bar = |b: &f64| Q::bars((b * 256.0) as i64).over(Q::bars(256)).unwrap();
+    bars.iter().map(|b| line.at(bar(b)).unwrap()).collect()
+}
+
+/// A way goes on where another word of the sound is rewritten; and where it is itself,
+/// it begins.
+#[test]
+fn a_way_goes_on_while_another_word_is_rewritten() {
+    let near = |got: &[f32], want: &[f32]| {
+        let same = got.iter().zip(want).all(|(a, b)| (a - b).abs() < 0.02);
+        assert!(same, "{got:?}, not {want:?}");
+    };
+    let sound = "(smooth-growl (drive 3) (fold (ramp 2 0 0.8)))";
+    let other = "(rewrite yoi (nudge drive 1))";
+    let bars = &[0.5, 0.9, 1.5, 2.5];
+    near(
+        &word_at(sound, "fold", &[other, other], bars),
+        &[0.2, 0.36, 0.6, 0.8],
+    );
+    let itself = "(rewrite yoi (set fold (ramp 1 0.8 0)))";
+    near(
+        &word_at(sound, "fold", &[itself, other], bars),
+        &[0.2, 0.36, 0.4, 0.0],
+    );
+    let whole = "(smooth-growl (drive 3) (fold (ramp whole 0 0.8)))";
+    near(
+        &word_at(whole, "fold", &[other], &[0.5, 0.9, 1.5]),
+        &[0.4, 0.72, 0.4],
+    );
+}
+
+/// From one kind into another over some bars: every word of it goes from where it was to
+/// where the kind has it; an edit of another word on the way does not throw it back; and
+/// into a third it goes from where it is by then. Not into one with another voice.
+#[test]
+fn a_sound_goes_from_kind_to_kind() {
+    let near = |what: &str, got: &[f32], want: &[f32]| {
+        let same = got.iter().zip(want).all(|(a, b)| (a - b).abs() < 0.03);
+        assert!(same, "{what}: {got:?}, not {want:?}");
+    };
+    let sound = "(torn-bass (drive 3) (bright 0.8))";
+    let bars = &[0.5, 1.1, 1.9, 2.1, 2.9, 3.5, 4.5];
+    let there = "(rewrite yoi (ringing 2))";
+    let other = "(rewrite yoi (nudge drive 1))";
+    // (Ringing is from -0.7 to -0.4 bright.)
+    for way in [there, "(rewrite yoi (turned-into ringing 2))"] {
+        let got = word_at(sound, "bright", &[way, other, "", ""], bars);
+        let end = got[6];
+        assert!((-0.7..=-0.4).contains(&end), "{got:?}");
+        let along = |x: f32| 0.8 + (end - 0.8) * x;
+        let want = [
+            0.8,
+            along(0.05),
+            along(0.45),
+            along(0.55),
+            along(0.95),
+            end,
+            end,
+        ];
+        near("bright", &got, &want);
+    }
+    // Turned about halfway: from there, and not from where it began.
+    let back = word_at(
+        sound,
+        "bright",
+        &[there, "(rewrite yoi (half-open 1))", ""],
+        bars,
+    );
+    let ringing = word_at(sound, "bright", &[there, "", "", ""], bars)[6];
+    let half = 0.5 * (0.8 + ringing);
+    assert!(
+        (back[3] - (half + 0.1 * (back[5] - half))).abs() < 0.04,
+        "{back:?}"
+    );
+    // What moves by itself does so less and less.
+    let moving = "(torn-bass (bright (shape 0.8 0.8 0.4 0.4)))";
+    let got = word_at(moving, "bright", &[there, "", ""], &[0.1, 0.7, 3.2, 3.8]);
+    assert!(
+        (got[0] - 0.8).abs() < 0.02 && (got[1] - 0.4).abs() < 0.02,
+        "{got:?}"
+    );
+    assert!(
+        got[2] == got[3] && (-0.7..=-0.4).contains(&got[2]),
+        "{got:?}"
+    );
+    // And there it is as if it had gone at once.
+    let bright = |way: &str| word_at(sound, "bright", &[way, "", ""], &[3.5]);
+    assert_eq!(bright("(rewrite yoi ringing)"), bright(there));
+    let refused = |sound: &str, edit: &str| {
+        let scene = "(section 1 full (growl (hold 1)))";
+        let page = format!(
+            "(phrase yoi {sound}) (song t (bpm 120) (key d minor) (players (growl yoi))
+               {scene} (rewrite yoi {edit}) {scene})"
+        );
+        piece_of("test", 0, page)
+            .map(|_| ())
+            .err()
+            .unwrap_or_default()
+    };
+    let said = refused(sound, "(ringing 0)");
+    assert!(said.contains("it takes some time"), "{said}");
+    // (Hollow is voice 4.)
+    let said = refused("(smooth-growl (voice 1))", "(hollow 2)");
+    assert!(said.contains("another `voice`"), "{said}");
+    for (sound, edit) in [
+        ("(smooth-growl (voice 1))", "hollow"),
+        ("(smooth-growl (voice 4))", "(hollow 2)"),
+    ] {
+        assert_eq!(refused(sound, edit), "");
+    }
+    // A ramp from one voice to another is the one, and then the other.
+    let voice = word_at(
+        "(smooth-growl (voice (ramp 2 1 4)))",
+        "voice",
+        &[""],
+        &[0.5, 0.9, 1.1, 1.5],
+    );
+    assert_eq!(voice, [1.0, 1.0, 4.0, 4.0]);
 }
 
 /// Every kind of every row is told by its name alone, whatever the books call so;

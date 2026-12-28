@@ -217,7 +217,7 @@ crate::song::kind!(Band {
         PITCH: Semitones = Held(-24.0, 24.0, 0.0) [Pitch],
         GAIN: Db = Held(-60.0, 12.0, 0.0) [Gain],
         TIMBRE: Ratio = Held(-1.0, 1.0, 0.0) [Timbre],
-        CORE: Ratio = Block(0.0, 3.0, 0.0) [Timbre]
+        CORE: Ratio = Block(0.0, 3.0, 0.0) [Timbre, Choice]
             as "core": "what it is made of: 0 its own, 1 saws, 2 hollow squares, 3 sines",
         OPEN: Ratio = Block(-1.0, 1.0, 0.0) [Timbre] as "bright",
         BITE: Ratio = Block(-1.0, 1.0, 0.0) [Timbre] as "bite",
@@ -275,7 +275,7 @@ crate::song::kind!(Supersaws {
             as "spread",
         OPEN: Ratio = Block(-1.0, 1.0, 0.0) [Timbre]
             as "bright",
-        WAVE: Ratio = Block(0.0, 3.0, 0.0) [Timbre]
+        WAVE: Ratio = Block(0.0, 3.0, 0.0) [Timbre, Choice]
             as "wave": "what it plays: 0 saws, 1 round and glassy, 2 hollow as a clarinet, 3 thin as a reed",
         OCTAVE: Ratio = Block(0.0, 1.0, 0.0) [Timbre]
             as "octave": "how much of the octave above is heard with it: 0 none, 1 as much as the note",

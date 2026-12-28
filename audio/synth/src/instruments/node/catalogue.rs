@@ -14,12 +14,12 @@ use super::{
     PipePedal, Riser, Supersaws, Tines, Tonewheels, WaveSynth, gabber, modelled, riser,
 };
 use super::{
-    Band, Bars, Brass, Cello, Choirs, Drum, EightPreset, Eights, Guitar, Kit, Lutes, Machine,
-    Pad, Pick, Pipes, Stroke, Swell, Wobble, Woodwind, Wub, band, blown, cello, eight, guitar,
-    kit, machine, pad, played, struck, sung, synth, tines, wobble,
+    Band, Bars, Brass, Cello, Choirs, Drum, EightPreset, Eights, Guitar, Kit, Lutes, Machine, Pad,
+    Pick, Pipes, Stroke, Swell, Wobble, Woodwind, Wub, band, blown, cello, eight, guitar, kit,
+    machine, pad, played, struck, sung, synth, tines, wobble,
 };
-use crate::instruments::Kind as Role;
 use crate::fx::desk::{Desk, Track};
+use crate::instruments::Kind as Role;
 use crate::sheet::{self, Sound};
 use crate::song::{Beat, Kind, NodeRef, Note, Pair, PortSpec, STEADY_VOICES, SongBuilder};
 
@@ -79,11 +79,11 @@ pub trait Entry: Send + Sync {
     /// Its ports (unit, range, rate, scope, roles), in index order.
     fn ports(&self) -> &'static [PortSpec];
     /// Its own level on a strip (dB): authored a row
-    /// ([`super::levels::LEVELS`]), so that rows of a role sound about as
+    /// ([`super::sounds::Row::level`]), so that rows of a role sound about as
     /// loud as each other; none for a row with none (whose tour is refused,
     /// and which the catalogue's law refuses).
     fn level(&self) -> Option<f32> {
-        super::levels::of(self.name())
+        super::sounds::named(self.name()).map(|r| r.level)
     }
     /// Adds it (and the effects its row wires after it) with `notes` to play, and gives
     /// back what it sounds on: a pair, or a kit's pair for each group.
@@ -98,7 +98,10 @@ pub trait Entry: Send + Sync {
 
 /// Row `name`'s authored level (dB), or why it has none.
 fn authored(name: &str) -> Result<f32, String> {
-    super::levels::of(name).ok_or_else(|| format!("\"{name}\" has no authored level"))
+    super::sounds::book()?;
+    let row = super::sounds::named(name);
+    row.map(|r| r.level)
+        .ok_or_else(|| format!("\"{name}\" has no authored level"))
 }
 
 /// Sixteenth `n` (at the song's tempo), as beats.
@@ -341,9 +344,7 @@ impl Entry for Own<Guitar> {
         self.recipe.lasts()
     }
     fn hits(&self) -> Vec<&'static str> {
-        vec![
-            "picked", "harmonic", "up", "tremolo", "muted", "legato",
-        ]
+        vec!["picked", "harmonic", "up", "tremolo", "muted", "legato"]
     }
     fn ports(&self) -> &'static [PortSpec] {
         Guitar::PORTS

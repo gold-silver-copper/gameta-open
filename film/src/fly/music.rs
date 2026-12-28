@@ -1,6 +1,7 @@
 //! The score as one deck that never restarts: a new mood's song is laid
-//! in at the beat the old one has reached and the two are crossfaded over
-//! a bar, so the music turns with the hour and the weather without a seam.
+//! in at the beat the old one has reached and the two are crossfaded, so the
+//! music turns with the hour and the weather without a seam: on a half bar, and
+//! where the two moods' chords can stand together ([`turn`]).
 
 use crate::score::{self, BAR_SECONDS, Mood};
 use std::sync::Arc;
@@ -8,7 +9,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::mpsc::{Receiver, Sender, channel};
 use synth::mixer::Render as Engine;
 use synth::sheet;
-use synth::song::{Beat, Turn};
+use synth::song::{Beat, Song, Turn};
 
 /// Frames a second the output runs at.
 const RATE: f32 = 44_100.0;
@@ -20,6 +21,8 @@ const BARS: u32 = 48;
 struct Laid {
     engine: Engine,
     from: u64,
+    /// Frames the two cross over.
+    fade: u64,
 }
 
 /// The deck: the song playing, the one fading out, and where new ones come in.
@@ -28,8 +31,9 @@ pub struct Mix {
     old: Option<Engine>,
     /// The next, until its frame has come.
     laid: Option<Laid>,
-    /// 0 all old .. 1 all new.
+    /// 0 all old .. 1 all new, and how much a frame of the crossing adds.
     k: f32,
+    step: f32,
     /// The song frame that plays (every mood's song is as long as the others).
     at: Arc<AtomicU64>,
     inbox: Receiver<Laid>,
@@ -40,6 +44,24 @@ pub struct Mix {
 /// Frames in the round.
 fn round() -> u64 {
     (f64::from(BARS) * f64::from(BAR_SECONDS) * f64::from(RATE)).round() as u64
+}
+
+/// How long before its frame a mood's song is ready at the latest: its engine is made in a
+/// few milliseconds, and the music is rendered some forty ahead.
+const READY: u64 = RATE as u64 / 10;
+
+/// Where mood `new` comes in over `old` while frame `at` plays, and how long they cross:
+/// on the next half bar, for half a bar, which is under one chord. Where that is a chord
+/// the two can't sound together on, on the half bar after it, if that is better; and if it
+/// is no better, on the first after all, crossing in a beat. So it waits for a bar at most.
+fn turn(at: u64, old: Mood, new: Mood) -> (u64, u64) {
+    let half = round() / u64::from(2 * BARS);
+    let next = (at + READY).div_ceil(half);
+    let stands = |h: u64| old.stands_with(new, (h / 2 % u64::from(BARS)) as usize);
+    match [next, next + 1].into_iter().find(|h| stands(*h)) {
+        Some(h) => (h * half % round(), half),
+        None => (next * half % round(), half / 2),
+    }
 }
 
 impl Mix {
@@ -54,7 +76,7 @@ impl Mix {
         if let Some(old) = &mut self.old {
             old.pull(&mut self.b, 2);
         }
-        let step = 1.0 / (BAR_SECONDS * RATE);
+        let step = self.step;
         for (i, ((o, n), f)) in out.chunks_mut(2).zip(self.a.chunks(2)).zip(self.b.chunks(2)).enumerate() {
             let k = (self.k + step * i as f32).min(1.0);
             // equal power
@@ -72,7 +94,14 @@ impl Mix {
 
 impl synth::play::Render for Mix {
     fn render(&mut self, mut out: &mut [f32]) {
-        while let Ok(laid) = self.inbox.try_recv() {
+        while let Ok(mut laid) = self.inbox.try_recv() {
+            // (One that comes too late runs on to where the music is.)
+            let late = (self.at.load(Ordering::Relaxed) + round() - laid.from) % round();
+            if self.now.is_some() && late < round() / 2 {
+                let mut unheard = [0.0; 2];
+                (0..late).for_each(|_| laid.engine.pull(&mut unheard, 2));
+                laid.from = (laid.from + late) % round();
+            }
             self.laid = Some(laid);
         }
         while !out.is_empty() {
@@ -89,6 +118,7 @@ impl synth::play::Render for Mix {
                 self.at.store(laid.from, Ordering::Relaxed);
                 self.old = self.now.replace(laid.engine);
                 self.k = if self.old.is_some() { 0.0 } else { 1.0 };
+                self.step = 1.0 / laid.fade as f32;
                 continue;
             }
             let n = wait.unwrap_or(frames).min(frames);
@@ -100,14 +130,18 @@ impl synth::play::Render for Mix {
     }
 }
 
-/// `mood`'s song, going round, on an engine that stands at frame `from`.
-fn lay(mood: Mood, from: u64) -> Result<Laid, String> {
+/// `mood`'s song, going round.
+fn song(mood: Mood) -> Result<Song, String> {
     let song = score::sheet(&[(BARS, mood)], false).song(RATE as u32)?;
     let mut song = song.edit();
     song.looped(Beat::ZERO, Beat::whole(i64::from(BARS) * 4), Turn::Hold);
-    let song = song.build().map_err(|e| format!("{e:?}"))?;
-    let (_, engine) = sheet::start(&song, from)?;
-    Ok(Laid { engine, from })
+    song.build().map_err(|e| format!("{e:?}"))
+}
+
+/// `song` on an engine that stands at frame `from`, to cross in over `fade` frames.
+fn lay(song: &Song, (from, fade): (u64, u64)) -> Result<Laid, String> {
+    let (_, engine) = sheet::start(song, from)?;
+    Ok(Laid { engine, from, fade })
 }
 
 /// The game's side: the deck playing (none in a script), and how to send it a mood.
@@ -129,6 +163,7 @@ impl Score {
                 old: None,
                 laid: None,
                 k: 1.0,
+                step: 1.0,
                 at: at.clone(),
                 inbox,
                 a: Vec::new(),
@@ -144,17 +179,19 @@ impl Score {
         if self.mood == Some(mood) {
             return;
         }
-        let first = self.mood.is_none();
-        if !first {
+        let old = self.mood.replace(mood);
+        if old.is_some() {
             self.fades += 1;
         }
-        self.mood = Some(mood);
         let Some((_, send)) = &self.deck else { return };
         let (send, at) = (send.clone(), self.at.clone());
         let _ = std::thread::Builder::new().name("fly score".into()).spawn(move || {
-            // (A second on: the song is written in far less.)
-            let from = if first { 0 } else { (at.load(Ordering::Relaxed) + RATE as u64) % round() };
-            match lay(mood, from) {
+            // (The song is written first: only then is it asked where the music is.)
+            let laid = song(mood).and_then(|song| {
+                let to = old.map_or((0, 1), |old| turn(at.load(Ordering::Relaxed), old, mood));
+                lay(&song, to)
+            });
+            match laid {
                 Ok(laid) => drop(send.send(laid)),
                 Err(e) => eprintln!("fly: no score: {e}"),
             }
@@ -171,6 +208,32 @@ mod tests {
         (x.iter().map(|v| v * v).sum::<f32>() / x.len().max(1) as f32).sqrt()
     }
 
+    /// Whatever the moment and the moods: a turn is a tenth of a second to a bar and a
+    /// tenth on, under one chord, and longer than a beat only where the two can stand.
+    #[test]
+    fn a_mood_turns_soon_and_under_one_chord() {
+        let bar = round() / u64::from(BARS);
+        assert_eq!(bar * u64::from(BARS), round());
+        let (mut waits, mut short) = (Vec::new(), 0);
+        for (old, new) in [(Mood::Morning, Mood::Elegy), (Mood::Elegy, Mood::March), (Mood::Lament, Mood::Morning)] {
+            for at in (0..round()).step_by(9_973) {
+                let (to, fade) = turn(at, old, new);
+                let wait = (to + round() - at) % round();
+                assert!((READY..=READY + bar).contains(&wait), "{at}: {wait}");
+                assert!(to % bar + fade <= bar, "{at}: over a bar line");
+                if fade > bar / 4 {
+                    assert!(old.stands_with(new, (to / bar) as usize), "{at}: a rub");
+                } else {
+                    short += 1;
+                }
+                waits.push(wait as f32 / RATE);
+            }
+        }
+        waits.sort_by(f32::total_cmp);
+        println!("waits {:.2} s in the middle, {:.2} at most; {short} of {} cross in a beat", waits[waits.len() / 2], waits[waits.len() - 1], waits.len());
+        assert!(waits[waits.len() / 2] < 1.4);
+    }
+
     /// A mood laid in comes in on its frame, without a hole, and the old one goes.
     #[test]
     fn a_mood_is_laid_in_on_its_frame() {
@@ -180,17 +243,19 @@ mod tests {
             old: None,
             laid: None,
             k: 1.0,
+            step: 1.0,
             at: Arc::default(),
             inbox,
             a: Vec::new(),
             b: Vec::new(),
         };
-        send.send(lay(Mood::Elegy, 0).unwrap()).unwrap();
+        let bar = round() / u64::from(BARS);
+        send.send(lay(&song(Mood::Elegy).unwrap(), (0, bar)).unwrap()).unwrap();
         let mut out = vec![0.0; 2 * RATE as usize];
         mix.render(&mut out);
         assert_eq!(mix.at.load(Ordering::Relaxed), RATE as u64);
         let from = RATE as u64 + 12_345;
-        send.send(lay(Mood::March, from).unwrap()).unwrap();
+        send.send(lay(&song(Mood::March).unwrap(), (from, bar)).unwrap()).unwrap();
         let mut quietest = f32::MAX;
         for _ in 0..10 {
             mix.render(&mut out[..2 * 4_410]);
@@ -203,5 +268,11 @@ mod tests {
             mix.render(&mut out);
         }
         assert!(mix.old.is_none(), "a bar on, the old one is gone");
+        // One that comes too late is where the music is all the same.
+        let at = mix.at.load(Ordering::Relaxed);
+        send.send(lay(&song(Mood::Lament).unwrap(), (at - 2_000, bar)).unwrap()).unwrap();
+        mix.render(&mut out[..2 * 512]);
+        assert!(mix.old.is_some() && mix.laid.is_none());
+        assert_eq!(mix.at.load(Ordering::Relaxed), at + 512);
     }
 }
