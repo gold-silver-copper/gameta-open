@@ -93,52 +93,26 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          mkdir -p out
           cp audio/compose/examples/nightwatch.rs old/audio/compose/examples/nightwatch.rs
           for tree in old .; do
+            python3 - "$tree" <<'PY'
+          from pathlib import Path
+          import sys
+          p = Path(sys.argv[1]) / 'audio/compose/src/vau/chairs.rs'
+          s = p.read_text()
+          old = 'let k = (ev.draw(call) * can.len() as f64) as usize;'
+          assert s.count(old) == 1
+          p.write_text(s.replace(old, '''let draw = ev.draw(call);
+              let k = (draw * can.len() as f64) as usize;
+              if word == "keys" {
+                  println!("POOL {call} {line:?} draw={draw} index={k} {:?}", can.iter().map(|r| r.name.as_str()).collect::<Vec<_>>());
+              }'''))
+          PY
             (cd "$tree" && cargo build --locked --release -p compose --example nightwatch)
+            echo "TREE $tree"
+            "$tree/target/release/examples/nightwatch" | tee "out/$tree.log"
           done
-          mkdir -p out
-          lscpu
-
-      - name: Render matched mixes or measure isolated handovers and playback
-        shell: bash
-        env:
-          RUN_ARGS: ${{ inputs.args }}
-        run: |
-          set -euo pipefail
-          IFS=';' read -r scope candidate shard <<< "$RUN_ARGS"
-          read -r -a songs <<< "$candidate"
-          {
-            if [ "$scope" = time ]; then
-              i=0
-              for id in "${songs[@]}"; do
-                order=(old .)
-                if (( i % 2 )); then order=(. old); fi
-                for tree in "${order[@]}"; do
-                  echo "CASE $tree $id"
-                  "$tree/target/release/examples/nightwatch" 1 bench "$id"
-                done
-                i=$((i+1))
-              done
-              for tree in old .; do
-                echo "LANDING $tree"
-                "$tree/target/release/examples/nightwatch" 1 land "${songs[@]}"
-              done
-            elif [ "$scope" = scores ]; then
-              for ((seed=0; seed<100; ++seed)); do
-                order=(old .)
-                if (( seed % 2 )); then order=(. old); fi
-                for tree in "${order[@]}"; do
-                  echo "WRITESET $tree $seed"
-                  "$tree/target/release/examples/nightwatch" 1 write "$seed"
-                done
-              done
-            else
-              echo 'RENDER .'
-              target/release/examples/nightwatch 4 some "${songs[@]}"
-            fi
-          } | tee out/log.txt
-          if grep -q '^FAIL ' out/log.txt; then exit 1; fi
 
       - name: Keep what it wrote
         if: inputs.mode == 'run'
