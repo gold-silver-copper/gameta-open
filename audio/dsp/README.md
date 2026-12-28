@@ -64,7 +64,7 @@ Lagrange, the one cubic, which the reader of recorded sound shares), and one res
 | `drive` | `Drive` | An oversampled antialiased tanh on what lies over a crossover, tilted by a tone, so heavy drive keeps its sub; identity at no drive |
 | `gate` | `Gate`, `Follower`, `Ducker` | A sample-true gate (hysteresis, hold, straight-line ramps, exact silence shut, a sidechain); an envelope follower (peak or RMS) with a control signal; a ducker driven by onsets with no lag |
 | `width` | `Width`, `Crush`, `Utility` | Width over a crossover (mono-compatible under it) and a mono source made wide; sample-rate and bit-depth reduction; gain, balance and a mono sum |
-| `string` | `KsString` | A Karplus-Strong waveguide string, tuned to a fraction of a sample, ringing as long as asked at any pitch; pluck it, pick it at a place on the string (as a soundboard gives it to the air, or as a pickup hears it: a pulse), lay a palm on it, touch it at a node (a harmonic), or drive it |
+| `string` | `KsString` | A Karplus-Strong waveguide string, tuned to a fraction of a sample, ringing as long as asked at any pitch; pluck it at a place along it (a pulse a period: what a pickup hears, and what pushes a bridge), lay a palm on it, touch it at a node (a harmonic), or drive it |
 | `modal` | `Modal<N>` | N decaying resonances (exact phasors in double precision): bells, bars, plates, bodies; strike, damp, bend, read the level |
 | `shape` | `soft`, `fold`, `AdaaTanh`, `AdaaSoftClip` | Soft clipping (a cheap tanh), a wavefolder, and a tanh and a soft clip that do not alias (antiderivative antialiasing) |
 | `truepeak` | `TruePeak` | Reads a sound's true peak a sample at a time: four points a sample from the one resampler, and the crests between them, as ITU-R BS.1770 reads it |

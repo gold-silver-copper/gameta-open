@@ -364,7 +364,7 @@ fn nonsense_in_is_silence_to_a_string_and_a_nonsense_rate_is_a_rate() {
         for _ in 0..100 {
             string.run(bad);
         }
-        string.pick(bad, 0.1, 0.5);
+        string.pulse(bad, 0.1, 0.5);
         assert_finite(&take(4800, || string.run(0.0)));
         string.pulse(1.0, 0.13, 0.9);
         assert_finite(&take(4800, || {
@@ -1826,35 +1826,26 @@ fn a_rigged_guitar_sounds_as_its_voicing() {
 /// difference is the moving string alone, not the new pick or its noise.
 #[test]
 fn contact_damps_but_does_not_erase_the_moving_string() {
-    for pulse in [true, false] {
-        let retained = |hardness| {
-            let hear = |amp, again| {
-                let mut s = KsString::new(RATE, 40.0, 100.0, 4.0, 0.8, 5);
-                let stroke = |s: &mut KsString, a| {
-                    if pulse {
-                        s.pulse(a, 0.12, hardness);
-                    } else {
-                        s.pick(a, 0.12, hardness);
-                    }
-                };
-                stroke(&mut s, amp);
-                for _ in 0..4000 {
-                    s.run(0.0);
-                }
-                if again {
-                    stroke(&mut s, 1.0);
-                }
-                take(480, || s.run(0.0))
-            };
-            let energy = |again| {
-                hear(1.0, again).iter().zip(hear(-1.0, again))
-                    .map(|(a, b)| (a - b).powi(2)).sum::<f32>()
-            };
-            energy(true) / energy(false)
+    let retained = |hardness| {
+        let hear = |amp, again| {
+            let mut s = KsString::new(RATE, 40.0, 100.0, 4.0, 0.8, 5);
+            s.pulse(amp, 0.12, hardness);
+            for _ in 0..4000 {
+                s.run(0.0);
+            }
+            if again {
+                s.pulse(1.0, 0.12, hardness);
+            }
+            take(480, || s.run(0.0))
         };
-        let (soft, hard) = (retained(0.2), retained(0.9));
-        assert!(0.0 < soft && soft < hard && hard < 1.0, "{soft}, {hard}");
-    }
+        let energy = |again| {
+            hear(1.0, again).iter().zip(hear(-1.0, again))
+                .map(|(a, b)| (a - b).powi(2)).sum::<f32>()
+        };
+        energy(true) / energy(false)
+    };
+    let (soft, hard) = (retained(0.2), retained(0.9));
+    assert!(0.0 < soft && soft < hard && hard < 1.0, "{soft}, {hard}");
 }
 
 /// A pickup is screwed to the body: fretted from the open string to an octave
