@@ -353,7 +353,10 @@ fn louder_is_brighter() {
         for n in [low + 2.0, low + 14.0, top - 9.0] {
             let steps = [0.1, 0.3, 0.5, 0.75, 1.0].map(|vel| {
                 let x = note(lute, Pluck::Note, n, vel, 1.0, 0.5);
-                (level(&x, 0.0, 0.4), spectrum(span(&x, 0.02, 0.4), R, 2000.0).0)
+                (
+                    level(&x, 0.0, 0.4),
+                    spectrum(span(&x, 0.02, 0.4), R, 2000.0).0,
+                )
             });
             for pair in steps.windows(2) {
                 assert!(
