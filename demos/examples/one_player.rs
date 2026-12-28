@@ -176,49 +176,70 @@ fn power(row: &'static str, pitch: f32) -> f32 {
 fn close(name: &str, score: &'static dyn Score) {
     type Mix = &'static [(&'static str, f32, f32)];
     const FLOOR: &[Mix] = &[
-        &[("double bass", 0.0, 0.0)],
         &[("sub", 0.0, 0.0)],
-        &[("sub", 0.0, 0.0), ("double bass", 0.0, -6.0)],
-        &[("sub", 0.0, 0.0), ("double bass", 0.0, -9.0)],
-        &[("sub", 0.0, 0.0), ("double bass", 0.0, -12.0)],
-        &[("sub", 0.0, 0.0), ("cello", 0.0, -9.0)],
-        &[("organ pedal", 0.0, 0.0)],
-    ];
-    const EARTH: &[Mix] = &[
-        &[("organ pedal", 0.0, 0.0)],
-        &[("sub", 0.0, 0.0)],
+        &[("sub", 0.0, 0.0), ("sub", 12.0, -10.0)],
+        &[("sub", 0.0, 0.0), ("sub", 12.0, -13.0)],
+        &[("sub", 0.0, 0.0), ("sub", 12.0, -16.0)],
+        &[("sub", 0.0, 0.0), ("sub", 12.0, -19.0)],
         &[("sub", 0.0, 0.0), ("organ pedal", 0.0, -3.0)],
         &[("sub", 0.0, 0.0), ("organ pedal", 0.0, -6.0)],
-        &[("sub", 0.0, 0.0), ("organ pedal", 0.0, -9.0)],
-        &[("sub", 0.0, 0.0), ("double bass", 0.0, -9.0)],
+        &[("organ pedal", 0.0, 0.0)],
+        &[
+            ("sub", 0.0, 0.0),
+            ("sub", 12.0, -13.0),
+            ("sub", 19.0, -18.0),
+        ],
+        &[("sub", 0.0, 0.0), ("clarinet", 12.0, -20.0)],
+    ];
+    const EARTH: &[Mix] = &[
+        &[("sub", 0.0, 0.0)],
+        &[("sub", 0.0, 0.0), ("sub", 12.0, -10.0)],
+        &[("sub", 0.0, 0.0), ("sub", 12.0, -13.0)],
+        &[("sub", 0.0, 0.0), ("sub", 12.0, -16.0)],
+        &[("sub", 0.0, 0.0), ("sub", 12.0, -19.0)],
+        &[
+            ("sub", 0.0, 0.0),
+            ("sub", 12.0, -13.0),
+            ("sub", 19.0, -18.0),
+        ],
+        &[
+            ("sub", 0.0, 0.0),
+            ("sub", 12.0, -16.0),
+            ("sub", 19.0, -20.0),
+        ],
     ];
     const PULSE: &[Mix] = &[
-        &[("picked bass", 0.0, 0.0)],
-        &[("bassgtr", 0.0, 0.0)],
         &[("sub", 0.0, 0.0)],
-        &[("organ pedal", 0.0, 0.0)],
-        &[("tumbao bass", 0.0, 0.0)],
-        &[("reese bass", 0.0, 0.0)],
-        &[("fm bass", 0.0, 0.0)],
-        &[("sub", 0.0, 0.0), ("bassgtr", 0.0, -3.0)],
-        &[("sub", 0.0, 0.0), ("bassgtr", 0.0, -6.0)],
-        &[("picked bass", 0.0, 0.0), ("bassgtr", 0.0, -3.0)],
-        &[("sub", 0.0, 0.0), ("fm bass", 0.0, -6.0)],
+        &[("sub", 0.0, 0.0), ("sub", 12.0, -10.0)],
+        &[("sub", 0.0, 0.0), ("sub", 12.0, -13.0)],
+        &[("sub", 0.0, 0.0), ("sub", 12.0, -16.0)],
+        &[("sub", 0.0, 0.0), ("sub", 12.0, -19.0)],
         &[("sub", 0.0, 0.0), ("fm bass", 12.0, -9.0)],
+        &[("sub", 0.0, 0.0), ("fm bass", 12.0, -6.0)],
+        &[
+            ("sub", 0.0, 0.0),
+            ("sub", 12.0, -13.0),
+            ("sub", 19.0, -18.0),
+        ],
+        &[
+            ("sub", 0.0, 0.0),
+            ("sub", 12.0, -13.0),
+            ("fm bass", 12.0, -12.0),
+        ],
     ];
     const LINE: &[Mix] = &[
         &[("synth lead", 0.0, 0.0)],
-        &[("harmonica", 0.0, 0.0)],
-        &[("clarinet", 0.0, 0.0)],
-        &[("oboe", 0.0, 0.0)],
-        &[("violin", 0.0, 0.0)],
-        &[("viola", 0.0, 0.0)],
-        &[("erhu", 0.0, 0.0)],
-        &[("accordion", 0.0, 0.0)],
-        &[("bandoneon", 0.0, 0.0)],
+        &[("synth lead", 0.0, 0.0), ("synth lead", -12.0, -3.0)],
+        &[("synth lead", 0.0, 0.0), ("synth lead", -12.0, -6.0)],
+        &[("synth lead", 0.0, 0.0), ("synth lead", -12.0, -9.0)],
+        &[("synth lead", 0.0, 0.0), ("square lead", -12.0, -6.0)],
+        &[("synth lead", 0.0, 0.0), ("square lead", -12.0, -9.0)],
+        &[("synth lead", 0.0, 0.0), ("square lead", -12.0, -12.0)],
         &[("square lead", 0.0, 0.0)],
-        &[("supersaw lead", 0.0, 0.0)],
-        &[("organ pads", 0.0, 0.0)],
+        &[("square lead", 0.0, 0.0), ("synth lead", -12.0, -12.0)],
+        &[("harmonica", 0.0, 0.0), ("harmonica", -12.0, -6.0)],
+        &[("synth lead", 0.0, 0.0), ("clarinet", -12.0, -6.0)],
+        &[("synth lead", 0.0, 0.0), ("clarinet", -12.0, -9.0)],
     ];
     type Seats = &'static [(
         &'static str,
@@ -266,7 +287,7 @@ fn close(name: &str, score: &'static dyn Score) {
                 "synth",
                 "saw lead",
                 0.436,
-                12.0,
+                0.0,
                 LINE,
                 &[(140, 160), (180, 200), (200, 212)],
             ),
@@ -275,7 +296,7 @@ fn close(name: &str, score: &'static dyn Score) {
             "synth",
             "saw lead",
             0.611,
-            12.0,
+            0.0,
             LINE,
             &[(156, 188), (188, 200), (200, 212), (212, 224), (224, 232)],
         )],
@@ -296,10 +317,6 @@ fn close(name: &str, score: &'static dyn Score) {
                 q.level = level;
                 q.ride.clear();
                 for n in &mut q.notes {
-                    // (The roll as it was written.)
-                    if name == "inside" && n.loud < 0.3 {
-                        n.loud *= 1.6;
-                    }
                     if let Sound::Pitch(x) = &mut n.sound {
                         *x += up0 + up;
                     }
@@ -374,8 +391,20 @@ fn close(name: &str, score: &'static dyn Score) {
                     .zip(&f0)
                     .map(|(a, b)| format!("{:+5.1}", cut(a, w, 1) - cut(b, w, 1)))
                     .collect();
+                // (How far a second is from the passage's own difference, at most, 60 to 260 Hz.)
+                let low = |f: &[Vec<f32>; 7], s: (u32, u32)| {
+                    db((1..4)
+                        .map(|k| 10f32.powf(cut(&f[k], s, 1) / 10.0))
+                        .sum::<f32>()
+                        .sqrt())
+                };
+                let mean = low(&f, w) - low(&f0, w);
+                let wobble = (w.0..w.1)
+                    .filter(|&s| low(&f0, (s, s + 1)) > low(&f0, w) - 12.0)
+                    .map(|s| (low(&f, (s, s + 1)) - low(&f0, (s, s + 1)) - mean).abs())
+                    .fold(0.0, f32::max);
                 println!(
-                    "CLOSE    {:>3}-{:<3} all {:+5.1} | {}",
+                    "CLOSE    {:>3}-{:<3} all {:+5.1} | {} | wobble {wobble:.1}",
                     w.0,
                     w.1,
                     cut(&x, w, 2) - cut(&old, w, 2),
