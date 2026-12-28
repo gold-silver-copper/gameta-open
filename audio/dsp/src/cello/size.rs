@@ -47,14 +47,17 @@
 //! the first centimetres a second. Neither has been shown: read a weight
 //! as a share of what the string takes, not as what an arm would feel.
 
+use super::{Bow, Feel};
 use super::body::STRINGS;
 use super::player::Ear;
 use super::string::Strung;
 
 /// The modes a box is known by: so many, lowest first.
-/// (Its two strongest, B1- and B1+, are taken half as sharp as they are
-/// measured on a bare box: with those a note that falls on one stood 6 to 9 dB
-/// out of its string, where a recorded instrument's notes differ by 3 to 5.)
+/// (All are taken half as sharp as they are measured on a bare box, and its two
+/// strongest, B1- and B1+, a quarter: a note that fell on one stood out of its
+/// string, and one semitone in four was 5 dB and more from the next, on every
+/// size, where a recorded instrument's notes differ by 3 to 5. So it is one in
+/// thirty.)
 pub const SIGNATURE: usize = 8;
 
 /// The box: two plates, ribs and the air in them, as the bridge finds it.
@@ -125,7 +128,8 @@ pub struct Playing {
     pub hair: f32,
     pub ends: f32,
     /// A plain mezzo-forte: the bow's speed over its place (as a share of
-    /// the string from the bridge), in m/s; and that place.
+    /// the string from the bridge), in m/s; and that place. (Each as
+    /// loud as it was heard when a partial that whistled carried some of it.)
     pub plain: f32,
     pub place: f32,
     /// The weight a string wants: this times its impedance times the
@@ -138,9 +142,6 @@ pub struct Playing {
     /// string: the share of the hair on it goes as this power of the length
     /// that sounds (0: not at all).
     pub leans: f32,
-    /// How much further from the bridge, as well as faster, the bow is drawn
-    /// on a stroke that brings it back to its middle (0: only faster).
-    pub out: f32,
     /// Over the fingerboard: how far from the bridge, how hard, and how much
     /// of the hair lies on the string (times a plain bow's).
     pub board: (f32, f32, f32),
@@ -181,10 +182,20 @@ pub struct Playing {
 }
 
 impl Playing {
-    /// A bow of `force` at `place` under an arm that leans in by `lean`.
-    pub fn leaning(&self, force: f32, place: f32, lean: f32) -> (f32, f32) {
-        let nearer = 1.0 - self.feels.1 * lean.max(0.0);
-        (force * (1.0 + self.feels.0 * lean).max(0.2), place * nearer)
+    /// `bow` under an arm that feels the string so: it leans in, heavier and
+    /// nearer the bridge; and where that is not enough goes back to a plain
+    /// stroke, whatever weight and place are `asked` (times its own, and
+    /// octaves nearer), and draws slower, or a string that began wrong could
+    /// stay so to its end. (Too light by the bridge or too heavy, more of the
+    /// same did not bring it round.)
+    pub fn leaning(&self, bow: Bow, feel: &Feel, asked: (f32, f32)) -> Bow {
+        let (lean, back) = (feel.lean(), feel.slows());
+        Bow {
+            speed: bow.speed * (1.0 - 0.3 * back),
+            force: bow.force * (1.0 + self.feels.0 * lean).max(0.2) * asked.0.max(0.1).powf(-back),
+            place: bow.place * (1.0 - self.feels.1 * lean.max(0.0)) * (asked.1.max(0.0) * back).exp2(),
+            ..bow
+        }
     }
 
     /// How long a string of impedance `z` (kg/s) wants its bow to gather
@@ -401,14 +412,14 @@ impl Size {
         length: 0.325,
         body: Wood {
             signature: [
-                (275.0, 18.0, 2.3, 1.4),
-                (405.0, 30.0, 0.8, 0.3),
-                (465.0, 22.0, 9.9, 1.6),
-                (550.0, 22.0, 15.8, 1.8),
-                (690.0, 35.0, 5.3, 1.0),
-                (820.0, 35.0, 7.3, 1.2),
-                (940.0, 32.0, 5.3, 0.9),
-                (1070.0, 32.0, 6.6, 1.0),
+                (275.0, 9.0, 2.3, 2.03),
+                (405.0, 15.0, 0.8, 0.43),
+                (465.0, 11.0, 9.9, 2.32),
+                (550.0, 11.0, 15.8, 2.61),
+                (690.0, 17.5, 5.3, 1.45),
+                (820.0, 17.5, 7.3, 1.74),
+                (940.0, 16.0, 5.3, 1.30),
+                (1070.0, 16.0, 6.6, 1.45),
             ],
             from: 1150.0,
             apart: 50.0,
@@ -442,12 +453,11 @@ impl Size {
             shift: (1.6, 0.45),
             hair: 0.62,
             ends: 0.04,
-            plain: 2.4,
+            plain: 2.55,
             place: 0.105,
             weight: 0.85,
             flat: 0.6,
             leans: 0.5,
-            out: 1.0,
             board: (1.7, 0.9, 1.0),
             catches: 0.9,
             dips: 0.5,
@@ -533,14 +543,14 @@ impl Size {
         length: 0.37,
         body: Wood {
             signature: [
-                (225.0, 18.0, 1.65, 1.4),
-                (340.0, 30.0, 0.56, 0.3),
-                (395.0, 22.0, 7.0, 1.6),
-                (470.0, 22.0, 11.3, 1.8),
-                (590.0, 35.0, 3.8, 1.0),
-                (700.0, 35.0, 5.2, 1.2),
-                (800.0, 32.0, 3.8, 0.9),
-                (910.0, 32.0, 4.7, 1.0),
+                (225.0, 9.0, 1.65, 2.03),
+                (340.0, 15.0, 0.56, 0.43),
+                (395.0, 11.0, 7.0, 2.32),
+                (470.0, 11.0, 11.3, 2.61),
+                (590.0, 17.5, 3.8, 1.45),
+                (700.0, 17.5, 5.2, 1.74),
+                (800.0, 16.0, 3.8, 1.30),
+                (910.0, 16.0, 4.7, 1.45),
             ],
             from: 980.0,
             apart: 40.0,
@@ -574,12 +584,11 @@ impl Size {
             shift: (1.6, 0.45),
             hair: 0.62,
             ends: 0.04,
-            plain: 2.4,
+            plain: 2.75,
             place: 0.105,
             weight: 0.85,
             flat: 0.6,
             leans: 0.5,
-            out: 1.0,
             board: (1.7, 0.9, 1.0),
             catches: 0.9,
             dips: 0.5,
@@ -651,14 +660,14 @@ impl Size {
         length: 0.69,
         body: Wood {
             signature: [
-                (98.0, 18.0, 0.35, 1.4),
-                (138.0, 30.0, 0.12, 0.3),
-                (172.0, 22.0, 1.5, 1.6),
-                (192.0, 22.0, 2.4, 1.8),
-                (224.0, 35.0, 0.8, 1.0),
-                (263.0, 35.0, 1.1, 1.2),
-                (298.0, 32.0, 0.8, 0.9),
-                (335.0, 32.0, 1.0, 1.0),
+                (98.0, 9.0, 0.35, 1.89),
+                (138.0, 15.0, 0.12, 0.41),
+                (172.0, 11.0, 1.5, 2.16),
+                (192.0, 11.0, 2.4, 2.43),
+                (224.0, 17.5, 0.8, 1.35),
+                (263.0, 17.5, 1.1, 1.62),
+                (298.0, 16.0, 0.8, 1.22),
+                (335.0, 16.0, 1.0, 1.35),
             ],
             from: 360.0,
             apart: 17.0,
@@ -692,12 +701,11 @@ impl Size {
             shift: (1.6, 0.45),
             hair: 0.62,
             ends: 0.04,
-            plain: 2.4,
+            plain: 3.2,
             place: 0.105,
             weight: 0.85,
             flat: 0.6,
             leans: 0.5,
-            out: 1.0,
             board: (1.7, 0.9, 1.0),
             catches: 0.9,
             dips: 0.5,
@@ -795,14 +803,14 @@ impl Size {
         length: 1.06,
         body: Wood {
             signature: [
-                (60.0, 18.0, 0.11, 1.4),
-                (84.0, 30.0, 0.04, 0.3),
-                (105.0, 22.0, 0.48, 1.6),
-                (118.0, 22.0, 0.77, 1.8),
-                (137.0, 35.0, 0.26, 1.0),
-                (161.0, 35.0, 0.35, 1.2),
-                (182.0, 32.0, 0.26, 0.9),
-                (205.0, 32.0, 0.32, 1.0),
+                (60.0, 9.0, 0.11, 1.4),
+                (84.0, 15.0, 0.04, 0.3),
+                (105.0, 11.0, 0.48, 1.6),
+                (118.0, 11.0, 0.77, 1.8),
+                (137.0, 17.5, 0.26, 1.0),
+                (161.0, 17.5, 0.35, 1.2),
+                (182.0, 16.0, 0.26, 0.9),
+                (205.0, 16.0, 0.32, 1.0),
             ],
             from: 220.0,
             apart: 11.0,
@@ -836,12 +844,11 @@ impl Size {
             shift: (1.0, 0.35),
             hair: 0.53,
             ends: 0.04,
-            plain: 2.4,
+            plain: 2.8,
             place: 0.085,
             weight: 0.9,
             flat: 0.6,
             leans: 0.5,
-            out: 1.0,
             board: (1.9, 0.4, 1.6),
             catches: 0.9,
             dips: 0.6,
@@ -879,6 +886,7 @@ impl Size {
             dips: 0.6,
             top: 18,
             place: 0.16,
+            plain: 4.0,
             weight: 0.75,
             wide: 8.0,
             ..Size::CELLO.player

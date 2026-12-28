@@ -173,6 +173,17 @@ impl Cello {
             .map_or(0.0, |s| s.length(hz).min(s.open()))
     }
 
+    /// The first nodes of partials 2 to 15 of `string` sounding `hz`, the furthest
+    /// from the bridge first (m from it): where a bow is clear of whistling.
+    /// (With the middle of its hair on one, 28 strokes in a hundred let a high
+    /// partial or a second slip grow; half way between two, 52; wherever the
+    /// player's own place was, 47. Five sizes, every string, six notes, three
+    /// weights, 26 places. The box has no part in it.)
+    pub fn nodes(&self, string: usize, hz: f32) -> [f32; 14] {
+        let node = |s: &Str, k: usize| s.node(hz, k as f32 + 2.0) * self.size.length / s.open();
+        self.strings.get(string).map_or([0.0; 14], |s| std::array::from_fn(|k| node(s, k)))
+    }
+
     /// How far from `k` times the note partial `k` of `string` lies by itself,
     /// stopped to sound `hz` ([`Str::stretched`]).
     pub fn stretched(&self, string: usize, hz: f32, k: f32) -> f32 {
