@@ -52,7 +52,7 @@
 ; (No fill where the late snare is, and no 808 that jumps about: it slides.)
 (op at-home () here
   '(l (rewrite tick (ratchet 4 6)) (rewrite claps (in-bar 8 (snared ,(pick "--------X--X--XX" "----x---X---X-XX" "--------X-X-X-XX"))))))
-(op the-room () here '(s (swing 50) (hall ,(pick 2.6 3.4 4.5) 1.4 ,(pick 0.6 0.75)) (press 1 0.2)))
+(op the-room () here '(s (swing 50) (hall ,(pick 2.6 3.4 4.5) 1.4 ,(pick 0.6 0.75)) (press 2 0.2)))
 (op own-phrases () here '(l))
 ; It breaks off where the others go on: its orders are nobody else's.
 (op its-order (n) here (+ 8 (mod n 6)))

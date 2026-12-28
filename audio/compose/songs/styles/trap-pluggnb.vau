@@ -45,7 +45,7 @@
 ; Alone, it glides: once in the song, and as long as a bar.
 (op a-glide () here (pick 9/5 2 11/5 0))
 (op a-bed () here (pick '(held (moving 0.5 (loop (low way)))) '(keys (loop comping))))
-(op the-room () here '(s (swing ,(pick 53 54 55 56)) (hall 6 2 ,(pick 0.8 0.85 0.9)) (press 0.5 0.1)))
+(op the-room () here '(s (swing ,(pick 53 54 55 56)) (hall 6 2 ,(pick 0.8 0.85 0.9)) (press 3.5 0.1)))
 (op own-808 () here '808-screw)
 (op sub-by () here -3)
 (op a-band (glides bpm) here
