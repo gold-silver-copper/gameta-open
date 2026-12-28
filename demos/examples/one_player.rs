@@ -242,6 +242,7 @@ fn main() {
         if asked.is_empty() || asked.iter().any(|a| a == name) {
             let done = match mode {
                 "jump" => jump(name, score),
+                "wav" => engine::music::write_wav(score, &format!("{name}-new.wav")),
                 "drop" => {
                     drops(score);
                     Ok(())
