@@ -14,6 +14,11 @@ use synth::song::{Beat, EngineFrame, Q, Song, SongFrame, Turn};
 
 fn pieces() -> Vec<(&'static str, &'static dyn Score)> {
     vec![
+        ("abyss", <demos::abyss::Abyss as Demo>::SCORE),
+        ("ephemeris", <demos::ephemeris::Ephemeris as Demo>::SCORE),
+        ("mapdemo", <demos::mapdemo::Meridian as Demo>::SCORE),
+        ("metropolis", <demos::metropolis::Metropolis as Demo>::SCORE),
+        ("voyagers", <demos::voyagers::Voyagers as Demo>::SCORE),
         ("deeptime", <demos::deeptime::DeepTime as Demo>::SCORE),
         ("inside", <demos::inside::Inside as Demo>::SCORE),
         ("journey", <demos::journey::Journey as Demo>::SCORE),
