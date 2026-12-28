@@ -228,6 +228,7 @@
 (row bass-guitar (level 0))
 (row dark-pad (level 0))
 (row warm-pad (level 0))
+(row 808-cowbell (kin cowbells) (level 0))
 ; ---- What is drawn ----
 ; What an instrument may sound like where nobody says: of each what is drawn when it is
 ; hired, so that no two songs have it alike. A page's rule may ask for a kind by its name.

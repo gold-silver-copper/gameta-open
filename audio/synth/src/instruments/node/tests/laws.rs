@@ -867,8 +867,9 @@ fn a_note_lasts_where_its_row_says_so() {
 // ---- The families --------------------------------------------------------
 
 #[test]
-fn every_gabber_and_riser_row_keeps_the_voices_laws() {
-    use crate::instruments::node::{Gabber, Riser, gabber, riser};
+fn every_gabber_and_riser_row_and_the_cowbell_keep_the_voices_laws() {
+    use crate::instruments::node::{Cowbell, Gabber, Riser, gabber, riser};
+    rows_laws([(Cowbell::new(), "808 cowbell".to_string())]);
     rows_laws(
         gabber::PRESETS
             .iter()
@@ -1073,6 +1074,7 @@ const KINDS: &[&str] = &[
     "Hands",
     "Tonewheels",
     "Clavinet",
+    "Cowbell",
     "Modelled",
     "Grand",
     "ModelKit",

@@ -10,8 +10,8 @@
 
 use super::Listed;
 use super::{
-    AcidSynth, Clavinet, FmSynth, Gabber, Grand, Hands, Harpsichord, ModelKit, Modelled, PipePads,
-    PipePedal, Riser, Supersaws, Tines, Tonewheels, WaveSynth, gabber, modelled, riser,
+    AcidSynth, Clavinet, Cowbell, FmSynth, Gabber, Grand, Hands, Harpsichord, ModelKit, Modelled,
+    PipePads, PipePedal, Riser, Supersaws, Tines, Tonewheels, WaveSynth, gabber, modelled, riser,
 };
 use super::{
     Band, Bars, Brass, Cello, Choirs, Drum, EightPreset, Eights, Guitar, Kit, Lutes, Pad, Pick,
@@ -542,6 +542,9 @@ pub fn catalogue() -> Vec<Box<dyn Entry>> {
     }));
     all.extend(rows([Clavinet::new()], "Clavinet", |c| {
         (c, Clavinet::NAME, Clavinet::SAYS, Role::Chords)
+    }));
+    all.extend(rows([Cowbell::new()], "Cowbell", |c| {
+        (c, Cowbell::NAME, Cowbell::SAYS, Role::Lead)
     }));
     all.extend(rows([Harpsichord::new()], "Harpsichord", |h| {
         (h, Harpsichord::NAME, Harpsichord::SAYS, Role::Chords)

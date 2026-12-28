@@ -977,6 +977,7 @@ pub(super) fn sounds() -> BTreeMap<String, Instrument> {
         ("bowed low", Sound::BowedLow),
         ("grand piano", Sound::Grand),
         ("clavinet", Sound::Clavinet),
+        ("808 cowbell", Sound::Cowbell),
         ("harpsichord", Sound::Harpsichord),
         ("organ", Sound::Pipes),
         ("organ pads", Sound::PipePad),

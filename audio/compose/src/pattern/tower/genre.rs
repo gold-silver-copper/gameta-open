@@ -222,6 +222,8 @@ pub enum Sound {
     Bars(&'static node::StruckPreset),
     Harpsichord,
     Clavinet,
+    /// The 808's cowbell playing a tune.
+    Cowbell,
     /// An electric piano.
     Tines(&'static node::TinesPreset),
     Choir(&'static node::ChoirPreset),

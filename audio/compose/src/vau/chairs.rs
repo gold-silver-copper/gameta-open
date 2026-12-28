@@ -157,6 +157,10 @@ fn one_piece(r: &Row) -> bool {
 pub(super) const KEPT_OUT: &[(&str, &str)] = &[
     ("tape-deck", "it plays what others put on tape"),
     ("harmonica", "it clicks where a note ends"),
+    (
+        "808-cowbell",
+        "it is the sign of one style, phonk, which names it itself",
+    ),
     ("brostep-bass", "the owner decides on harsh basses"),
     ("riddim-bass", "the owner decides on harsh basses"),
     ("tearout-bass", "the owner decides on harsh basses"),

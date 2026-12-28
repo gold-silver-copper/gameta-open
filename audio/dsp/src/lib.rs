@@ -81,7 +81,7 @@ pub use harpsichord::{
     Harpsichord, Pluck as HarpsichordPluck, Stand as HarpsichordStand, Stops as HarpsichordStops,
 };
 pub use instrument::{Pad, Supersaw, Wash};
-pub use machine::{Clap808, Cowbell808, Cymbal808, Hat808, Kick808, Snare808, Tom808};
+pub use machine::{COWBELL, Clap808, Cowbell808, Cymbal808, Hat808, Kick808, Snare808, Tom808};
 pub use machine::{Clap909, Hat909, Kick909, Ride909, Snare909, Tom909};
 pub use master::{Clip, Glue, Master, MasterSettings, master};
 pub use modal::Modal;

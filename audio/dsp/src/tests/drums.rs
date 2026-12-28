@@ -1371,7 +1371,12 @@ fn a_machine_voice_with_knobs_that_are_none_is_whole_and_comes_back() {
             long
         },
         Cymbal808 { tune, tone, decay },
-        Cowbell808 { tune, decay },
+        Cowbell808 {
+            tune,
+            decay,
+            band_hz,
+            upper
+        },
         Clap808 { tone, decay },
         Kick909 {
             tune,

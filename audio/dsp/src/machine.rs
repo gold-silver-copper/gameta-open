@@ -655,12 +655,12 @@ impl Squares {
     }
 
     /// One sample of as many of them as there are `pitches` (Hz), `tune`
-    /// times as high.
-    fn run(&mut self, rate: f32, tune: f32, pitches: &[f32]) -> f32 {
+    /// times as high, each so `loud`.
+    fn run(&mut self, rate: f32, tune: f32, pitches: &[f32], loud: &[f32]) -> f32 {
         let mut sum = 0.0;
-        for (phase, hz) in self.phases.iter_mut().zip(pitches) {
+        for ((phase, hz), loud) in self.phases.iter_mut().zip(pitches).zip(loud) {
             let dt = (hz * tune / rate).clamp(0.0, 0.45);
-            sum += square(*phase, dt);
+            sum += loud * square(*phase, dt);
             *phase = turned(*phase, dt);
         }
         sum / pitches.len().max(1) as f32
@@ -763,7 +763,9 @@ impl Hat808 {
         if self.done() {
             return 0.0;
         }
-        let metal = self.metal.run(self.rate, self.tune.max(0.0), &SQUARES);
+        let metal = self
+            .metal
+            .run(self.rate, self.tune.max(0.0), &SQUARES, &[1.0; 6]);
         let rung = swing(self.band.outputs(metal).band, self.env.next());
         self.life
             .hears(self.high.outputs(rung).high * self.gain * 1.8)
@@ -836,7 +838,9 @@ impl Cymbal808 {
         if self.done() {
             return 0.0;
         }
-        let metal = self.metal.run(self.rate, self.tune.max(0.0), &SQUARES);
+        let metal = self
+            .metal
+            .run(self.rate, self.tune.max(0.0), &SQUARES, &[1.0; 6]);
         let mut rung = 0.0;
         for (band, env) in self.bands.iter_mut().zip(&mut self.envs) {
             rung += swing(band.outputs(metal).band, env.next());
@@ -850,7 +854,10 @@ impl Cymbal808 {
 /// band-pass at 2.6 kHz, with a knock that is gone at once and a ring
 /// that stays.
 ///
-/// Knobs: `tune`, `decay` seconds.
+/// Knobs: `tune`, `decay` seconds; `band` (Hz) where its band-pass is, `upper` how
+/// loud the higher square is beside the lower. (The machine's stay as they are however
+/// it is tuned. Whoever plays a tune on it moves the band with the note, or every note
+/// squeaks at 2.6 kHz; and turns the upper one down, or the tune is a fifth too high.)
 #[derive(Clone, Copy, Debug)]
 pub struct Cowbell808 {
     rate: f32,
@@ -860,7 +867,12 @@ pub struct Cowbell808 {
     life: Life,
     pub tune: f32,
     pub decay: f32,
+    pub band_hz: f32,
+    pub upper: f32,
 }
+
+/// The lower of the cowbell's squares (Hz): what a tune on it is.
+pub const COWBELL: f32 = SQUARES[4];
 
 impl Cowbell808 {
     pub fn new(rate: f32, seed: u32) -> Cowbell808 {
@@ -873,6 +885,8 @@ impl Cowbell808 {
             life: Life::new(rate),
             tune: 1.0,
             decay: 0.4,
+            band_hz: 2640.0,
+            upper: 1.0,
         }
     }
 
@@ -882,7 +896,13 @@ impl Cowbell808 {
             Fall::from(self.rate, 0.65 * vel, 0.03),
             Fall::from(self.rate, 0.35 * vel, self.decay),
         ];
+        self.banded();
         self.life.start();
+    }
+
+    /// Its band is where `band_hz` says, from here on. (A stroke asks for it itself.)
+    pub fn banded(&mut self) {
+        self.band.tune(within(self.band_hz, 40.0, 12_000.0), 1.6);
     }
 
     pub fn done(&self) -> bool {
@@ -894,7 +914,8 @@ impl Cowbell808 {
             return 0.0;
         }
         let pair = SQUARES.get(4..).unwrap_or_default();
-        let metal = self.metal.run(self.rate, self.tune.max(0.0), pair);
+        let loud = [1.0, within(self.upper, 0.0, 1.0)];
+        let metal = self.metal.run(self.rate, self.tune.max(0.0), pair, &loud);
         let [knock, ring] = &mut self.envs;
         let level = knock.next() + ring.next();
         self.life.hears(self.band.outputs(metal).band * level * 0.9)

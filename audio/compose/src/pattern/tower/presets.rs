@@ -127,6 +127,11 @@ impl Sound {
                 node::Clavinet::new(),
                 Some(node::Clavinet::PITCH)
             ),
+            Cowbell => row!(
+                "808 cowbell",
+                node::Cowbell::new(),
+                Some(node::Cowbell::PITCH)
+            ),
             Harpsichord => row!(
                 "harpsichord",
                 node::Harpsichord::new(),
