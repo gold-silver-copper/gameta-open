@@ -188,6 +188,38 @@ fn every_word_has_its_line_and_every_line_its_sound() {
     assert!(new.is_empty(), "no line: {new:#?}");
 }
 
+/// A bend is in the score, or it is refused: nobody plays the note straight and says nothing.
+#[test]
+fn a_bend_is_played_or_refused() {
+    let played = |who: &str, bend: &str| {
+        let page = format!(
+            "(song t (bpm 120) (key c minor) (players (lead {who}))
+               (section 2 full (lead (tune (1 4) (3 4{bend})))))"
+        );
+        let song = super::super::song("t", &page, |_| None).unwrap();
+        super::super::play::score(&song).map(|s| format!("{:?}", s.0))
+    };
+    let (mut wrong, mut refused) = (Vec::new(), BTreeSet::new());
+    for h in everybody() {
+        use super::super::play::Instrument::{Brass, Sound};
+        let who = h.row.word;
+        if !matches!(h.instrument, Sound(_) | Brass(_)) {
+            continue;
+        }
+        let straight = played(who, "").unwrap_or_else(|e| panic!("{who}: {e:?}"));
+        match played(who, " (bend 1)") {
+            Ok(bent) if bent == straight => wrong.push(who),
+            Ok(_) => {}
+            Err(e) => {
+                assert!(e.to_string().contains("half steps at most"), "{who}: {e}");
+                refused.insert(who);
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "their bend is dropped: {wrong:?}");
+    assert_eq!(refused, BTreeSet::from(["grand", "pipe-pad", "pipes"]));
+}
+
 /// A page's word has room over every instrument's own level: the fader ends at 24 dB.
 #[test]
 fn no_instrument_begins_near_the_end_of_its_fader() {

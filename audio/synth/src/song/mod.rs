@@ -101,12 +101,13 @@ pub use build::{
     SongBuilder, TABLE_LIMIT,
 };
 pub use delay::Delay;
-#[doc(hidden)]
-pub use node::Context;
+pub(crate) use node::gain;
 pub use node::{
     Activity, Class, Event, HitRef, ModSpec, Node, Occurrence, Plain, PortSpec, Prepare, Q, Rate,
     Read, Role, Run, Scope, Shape, Value, What,
 };
+#[doc(hidden)]
+pub use node::{Context, Looks};
 pub use resolved::{Origin, Song, Turn};
 pub use source::{Curve, Edge, Lfo, Map, SOURCE_DEPTH, Source, Wave};
 pub use time::{Beat, EngineFrame, HORIZON, SongFrame, Tempo, TempoMap, TimeError};
