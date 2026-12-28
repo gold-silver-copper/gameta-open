@@ -1,7 +1,7 @@
 //! What a thall that writes itself has to keep. Each law is asked of forty
 //! songs and names every one that breaks it.
 
-use crate::pattern::score::{Part, Voiced};
+use crate::pattern::score::Voiced;
 use crate::vau::music::{Pull, What};
 use crate::vau::read::{Form, Node, read};
 use crate::vau::{Piece, Sound, Version, piece_of, shelf, song, styled};
@@ -336,8 +336,7 @@ fn feet_played(p: &Piece) -> Vec<f64> {
     let mut all = Vec::new();
     for (name, part) in p.score.parts() {
         if name.split_whitespace().next() == Some("drums")
-            && let Part::Voiced { voice, .. } = part
-            && let Some(kit) = voice.any().downcast_ref::<Voiced<node::Kit>>()
+            && let Some(kit) = part.voice::<Voiced<node::Kit>>()
         {
             let kicks = (kit.notes.iter()).filter(|n| n.v.hit.drum == node::Drum::Kick);
             all.extend(kicks.map(|n| n.at.to_f64()));

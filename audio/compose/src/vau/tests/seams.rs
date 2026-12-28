@@ -1,8 +1,9 @@
 //! The seams between two scenes: what a page writes there, and what the desk
 //! does there of its own.
 
+use super::ringing::{at, faders};
 use super::*;
-use crate::pattern::score::{Out, Part};
+use crate::pattern::score::Part;
 use crate::vau::eval::{Eval, Here, Names, World};
 use crate::vau::music::Event;
 use crate::vau::play;
@@ -93,6 +94,129 @@ fn whole(s: &play::Song) -> (Vec<Event>, Vec<Version>, String) {
     let score = play::score(s).unwrap().0;
     let parts = format!("{:?} {:?}", score.parts(), score.chart.desk);
     (s.music.events.clone(), s.versions.clone(), parts)
+}
+
+/// Who is taken out of a scene plays there what they play in it, whoever of the
+/// others they hear or take turns with; and nobody else is played for it.
+#[test]
+fn who_is_taken_out_of_a_scene_is_played_alone() {
+    let of = |seam: &str, lead: &str| {
+        page(seam, "")
+            .replace("(drums kit)", "(drums kit) (tape tight-kit)")
+            .replace(
+                "(drums (loop beat))",
+                "(drums (loop beat)) (tape (loop beat))",
+            )
+            .replace(
+                "(bass (loop low-line))",
+                "(bass (loop (pulse (struck kick (their drums)) (roots (low (low way))))))",
+            )
+            .replace("(lead (loop (free theme)))", &format!("(lead {lead})"))
+    };
+    let tune = "(loop (free theme))";
+    let struck = |s: &play::Song, who: &str, from: f64| -> Vec<(i64, String)> {
+        let mut all: Vec<_> = (s.music.events.iter())
+            .filter(|e| e.part.as_deref() == Some(who))
+            .filter_map(|e| {
+                let at = ((e.at.to_f64() - from) * 64.0).round() as i64;
+                let what = match e.what {
+                    What::Hit { drum, .. } => format!("{drum:?}"),
+                    What::Note { .. } => "note".to_owned(),
+                    _ => return None,
+                };
+                (0..64).contains(&at).then_some((at, what))
+            })
+            .collect();
+        all.sort();
+        all
+    };
+    // (The loud scene is bars 4 to 12.)
+    for who in ["drums", "bass"] {
+        let s = sung(&of(&format!("(seam calm drop (already 4 {who}))"), tune));
+        let (early, own) = (struck(&s, who, 3.0), struck(&s, who, 11.0));
+        assert!(!own.is_empty() && early == own, "{who}: {early:?}, {own:?}");
+    }
+    // (The two do take turns there: or it would tell nothing.)
+    let s = sung(&of("", tune));
+    let (one, other) = (struck(&s, "drums", 11.0), struck(&s, "tape", 11.0));
+    assert!(!one.is_empty() && !other.is_empty() && one != other);
+    // What a seam costs is not more where somebody it does not ask has more to do.
+    let steps = |text: &str| {
+        let mut ev = Eval::new(Box::new(shelf));
+        ev.page = "t".into();
+        let words = Here {
+            names: Rc::new(Names::default()),
+            world: Rc::new(World::default()),
+        };
+        ev.learn(crate::vau::WORDS, &words).unwrap();
+        let here = Here {
+            names: Names::under(&words.names),
+            ..words
+        };
+        ev.text("t", text, &here).unwrap();
+        ev.steps()
+    };
+    let costs = |ways: &str, lead: &str| {
+        let seam = format!("(seam calm drop {ways})");
+        steps(&of(&seam, lead)) - steps(&of("", lead))
+    };
+    let much = "(loop (seq (for k 40 (take 1/40 (free theme)))))";
+    for ways in ["(already 4 drums)", "(already 4 bass)"] {
+        assert_eq!(costs(ways, tune), costs(ways, much), "{ways}");
+    }
+    assert!(costs("(already 4 lead)", much) > costs("(already 4 lead)", tune) + 40);
+}
+
+/// Chords that a seam gives to somebody who does not reach them come down whole, an
+/// octave or two; who reaches them has them where they are written.
+#[test]
+fn a_seam_gives_nobody_chords_out_of_reach() {
+    let of = |who: &str, way: &str| -> (Vec<f32>, bool) {
+        // (The chord that leans is an octave under the line it stands in.)
+        let line = if way.starts_with("(leans") {
+            "(keys (loop (high (high way))))"
+        } else {
+            "(keys (loop (high way)))"
+        };
+        let text = page(&format!("(seam calm drop {way})"), "")
+            .replace("(held pad))", &format!("(held pad) (keys {who}))"))
+            .replace(
+                "(drums (loop beat))",
+                &format!("(drums (loop beat)) {line}"),
+            );
+        let text = format!(
+            "(op as-it-is ('old 'new beats '...who) here '(growing-in ,beats (keys (free (take 1 (loop (high (high theme))))))))\n{text}"
+        );
+        let s = sung(&text);
+        let mut early: Vec<f32> = (s.music.events.iter())
+            .filter(|e| e.part.as_deref() == Some("keys") && e.at < Q::bars(4))
+            .filter_map(|e| match e.what {
+                What::Note { pitch, .. } => Some(pitch),
+                _ => None,
+            })
+            .collect();
+        early.sort_by(f32::total_cmp);
+        let p = piece_of("trap", 0, text).unwrap();
+        (early, super::growing::every_part_is_in_reach(&p).is_none())
+    };
+    for way in ["(swells 4 keys)", "(leans 2 2 keys)"] {
+        let (written, reached) = of("grand", way);
+        assert!(reached && written.len() == 3, "{way}: {written:?}");
+        let (low, reached) = of("trombone", way);
+        assert!(reached, "{way}: {low:?}");
+        let down: Vec<f32> = written.iter().zip(&low).map(|(a, b)| a - b).collect();
+        assert!(down[0] >= 12.0 && down[0] % 12.0 == 0.0, "{way}: {down:?}");
+        assert!(
+            down.iter().all(|d| *d == down[0]) && low.len() == 3,
+            "{way}: {down:?}"
+        );
+    }
+    // (Planted: a tune that is free, one note at a time, stands where it is.)
+    let (asked, reached) = of("grand", "(as-it-is 4 keys)");
+    assert!(reached && !asked.is_empty(), "{asked:?}");
+    let (still, reached) = of("trombone", "(as-it-is 4 keys)");
+    assert_eq!(still, asked);
+    assert!(!reached, "nobody says that {still:?} is out of reach");
 }
 
 #[test]
@@ -719,37 +843,6 @@ fn a_seam_after_the_last_scene_is_refused() {
     assert!(why.contains("between two sections"), "{why}");
 }
 
-/// The faders of a song's players: who, and where each moves.
-fn faders(s: &play::Song) -> Vec<(String, Vec<(f64, f32)>)> {
-    let score = play::score(s).unwrap().0;
-    let of = |(name, part): &(&'static str, Part)| {
-        let out = match part {
-            Part::Voiced { out, .. } | Part::Tape { out, .. } => out,
-            Part::Pads(p) => &p.out,
-            Part::Wobble(w) => &w.out,
-            Part::Guitars(g) => &g.out,
-        };
-        let Out::Strip(strip) = out else {
-            return None;
-        };
-        let line = strip.fader.points().iter();
-        Some((
-            (*name).to_owned(),
-            line.map(|(t, v)| (t.to_f64(), *v)).collect(),
-        ))
-    };
-    score.parts().iter().filter_map(of).collect()
-}
-
-fn at(line: &[(f64, f32)], t: f64) -> f32 {
-    let k = line.partition_point(|p| p.0 <= t);
-    match (k.checked_sub(1).and_then(|k| line.get(k)), line.get(k)) {
-        (Some(a), Some(b)) => a.1 + (b.1 - a.1) * ((t - a.0) / (b.0 - a.0)) as f32,
-        (Some(a), None) | (None, Some(a)) => a.1,
-        (None, None) => 0.0,
-    }
-}
-
 #[test]
 fn a_stop_is_a_stop_and_the_hall_has_died_away_by_its_end() {
     let s = sung(&page("(seam calm drop (stop-short 1))", ""));
@@ -1065,12 +1158,26 @@ fn seams_are_on_the_chords(text: &str, books: fn(&str) -> Option<String>) -> Res
         if from > end - 0.03 || sings && (own.is_some() || passes) {
             continue;
         }
-        // (A chord that leans home is meant to be another.)
+        // (A chord that leans home is meant to be another; and a note that slides home is
+        // on the chord where it comes to.)
         let k = lines.partition_point(|l| *l <= at + 1e-6);
         let seam = seam_before(text, k).unwrap_or_default();
-        let leans = (lists(seam.get(1..).unwrap_or_default()).iter())
-            .any(|w| w.starts_with("(leans ") && w.contains(&who));
-        if own.is_none() && leans && lines.get(k).is_some_and(|l| at > l - 1.01) {
+        let ways = lists(seam.get(1..).unwrap_or_default());
+        let way = |name: &str| (ways.iter()).find(|w| w.starts_with(name) && w.contains(&who));
+        let before_it = own.is_none() && lines.get(k).is_some_and(|l| at > l - 1.01);
+        if before_it && way("(leans ").is_some() {
+            continue;
+        }
+        if before_it && let Some(w) = way("(slides ") {
+            let from: f32 = w.split(' ').nth(2).unwrap().parse().unwrap();
+            let c = chords.partition_point(|c| c.0 <= lines[k] + 1e-6).max(1) - 1;
+            if !chords[c].1.has(pitch - from) {
+                let home = pitch - from;
+                return Err(format!(
+                    "{who} slides to {home} over {:?}; {seam}",
+                    chords[c]
+                ));
+            }
             continue;
         }
         let to = if sings { from + 1e-6 } else { end - 0.03 };
@@ -1131,6 +1238,31 @@ fn who_is_beside_the_chords_is_caught() {
         let seam = without(&text, Some(0)).1.unwrap();
         assert_eq!(seams_are_on_the_chords(&text, shelf), Ok(()), "{seam}");
         assert!(seams_are_on_the_chords(&text, as_it_is).is_err(), "{seam}");
+    }
+}
+
+/// Drill's 808 slides to the root of the chord that comes; to the step over it, it is
+/// caught.
+#[test]
+fn a_slide_comes_home() {
+    fn astray(book: &str) -> Option<String> {
+        const HOME: &str = "(tune (,(begins-on here) ,beats hard";
+        let text = shelf(book)?;
+        if book != "seams" {
+            return Some(text);
+        }
+        assert!(text.contains(HOME));
+        Some(text.replace(HOME, "(tune (,(+ 1 (begins-on here)) ,beats hard"))
+    }
+    let sliding = pages("trap", "ukdrill", 40).into_iter();
+    let sliding: Vec<_> = sliding
+        .filter(|p| p.1.contains("(slides "))
+        .take(5)
+        .collect();
+    assert_eq!(sliding.len(), 5);
+    for (n, text) in sliding {
+        assert_eq!(seams_are_on_the_chords(&text, shelf), Ok(()), "{n}");
+        assert!(seams_are_on_the_chords(&text, astray).is_err(), "{n}");
     }
 }
 
@@ -1552,6 +1684,10 @@ joined! {
     engine: ("living", "engine"),
     stumble: ("living", "stumble"),
     atlanta: ("trap", "atlanta"),
+    phonk: ("trap", "phonk"),
+    pluggnb: ("trap", "pluggnb"),
+    rage: ("trap", "rage"),
+    ukdrill: ("trap", "ukdrill"),
     war: ("breakcore", "war"),
     gaze: ("breakcore", "gaze"),
     metal: ("breakcore", "metal"),

@@ -74,7 +74,8 @@ impl Catch {
         let again = (self.strokes.iter().zip(self.strokes.iter().skip(1)))
             .filter(|(a, b)| a.notes == b.notes);
         let (dry, again) = (dry.count(), again.count());
-        let fast = count as f64 / long.max(1e-9);
+        // (A beat in seconds is a rounded number: on a mark to a hair is not over it.)
+        let fast = count as f64 / long.max(1e-9) - 1e-6;
         // (The same again and again, and not slowly, is a riff.)
         let riff = count >= 3 && 2 * again >= count - 1 && fast > 3.0;
         if long < WORTH.0 || 2 * dry > count || riff || (count > 2 && fast > FAST.1) {
@@ -272,5 +273,42 @@ mod tests {
         // (A rest is silent, and what comes after it is caught anew.)
         let far = catches(vec![hit(0, 1.0, 1.0), hit(8, 1.0, 1.0)]);
         assert_eq!(far.iter().map(|c| c.end).collect::<Vec<_>>(), [1.0, 9.0]);
+    }
+
+    #[test]
+    fn as_fast_as_a_mark_is_not_faster_wherever_it_begins() {
+        // Strokes `each` so many beats, every one held for half a beat or more, and
+        // another harmony after them.
+        let depth = |same: bool, bpm: f64, each: f64, from: f64, count: usize| {
+            let up = [0, 7, 12, 15, 19, 15, 12, 7].into_iter().cycle();
+            let mut all: Vec<Stroke> = (up.take(count).enumerate())
+                .map(|(k, n)| {
+                    let chord = if same { vec![50, 57, 65] } else { vec![50 + n] };
+                    stroke(from + each * k as f64, each.max(0.5), &chord)
+                })
+                .collect();
+            all.push(stroke(from + each * count as f64, 4.0, &[49, 53, 56]));
+            catches(all).first().map(|c| c.depth(60.0 / bpm))
+        };
+        for (from, count) in (0..64).flat_map(|b| (4..9).map(move |n| (f64::from(b) / 6.0, n))) {
+            for (same, bpm, each, deep) in [
+                // (The same again: three a second, and a little more, which is a riff.)
+                (true, 90.0, 0.5, 1.0),
+                (true, 180.0, 1.0, 1.0),
+                (true, 91.0, 0.5, 0.0),
+                // (Broken: four and a half a second, and nine.)
+                (false, 135.0, 0.5, 1.0),
+                (false, 136.0, 0.5, 0.5),
+                (false, 135.0, 0.25, 0.5),
+                (false, 136.0, 0.25, 0.0),
+            ] {
+                let seen = depth(same, bpm, each, from, count);
+                assert_eq!(
+                    seen,
+                    Some(deep),
+                    "{count} from beat {from}, {each} each at {bpm}"
+                );
+            }
+        }
     }
 }
