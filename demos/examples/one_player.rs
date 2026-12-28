@@ -213,6 +213,27 @@ fn cost(name: &str, score: &'static dyn Score) -> Result<(), String> {
     Ok(())
 }
 
+fn drops(score: &'static dyn Score) {
+    let second = |beats: f64| (beats * 0.5 * f64::from(SR)) as usize * 2;
+    for by in [0.0, -0.5, -1.0, -1.5, -3.0] {
+        for bar in [27u32, 47, 85] {
+            let mut sheet = score.sheet();
+            for p in &mut sheet.players {
+                if ["darkpad", "air pads"].contains(&p.row) {
+                    p.level += by;
+                }
+            }
+            let buf = render_sheet(&sheet, f64::from(bar) * 4.0, 2.5);
+            let played = rms(buf.get(..second(3.0)).unwrap_or(&[]));
+            let drop = rms(buf.get(second(4.0)..).unwrap_or(&[]));
+            println!(
+                "DROP new, pads {by:+.1} dB, bar {bar}: {played:.4} then {drop:.4}, {:.3}",
+                drop / played
+            );
+        }
+    }
+}
+
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let mode = args.first().map(String::as_str).unwrap_or("list");
@@ -221,6 +242,10 @@ fn main() {
         if asked.is_empty() || asked.iter().any(|a| a == name) {
             let done = match mode {
                 "jump" => jump(name, score),
+                "drop" => {
+                    drops(score);
+                    Ok(())
+                }
                 "cost" => cost(name, score),
                 _ => list(name, score),
             };
