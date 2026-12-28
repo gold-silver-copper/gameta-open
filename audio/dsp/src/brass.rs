@@ -332,10 +332,10 @@ const WALLS: (f32, f32) = (0.15, 0.06);
 /// of that.)
 const SOAKS: (f32, f32) = (0.1, 0.3);
 const TOUCHES: f32 = 0.61;
-/// What a cup's felt and a harmon's cork take of a wave a slice of the cup, or of
-/// the stem; and over what (Hz) a harmon keeps its top to itself. (Of hard walls
+/// What a straight mute's end, a cup's felt and a harmon's cork take of a wave a
+/// slice of the cup, or of the stem; and over what (Hz) a harmon keeps its top to itself. (Of hard walls
 /// alone, a trumpet's stem whistles at 4350 Hz.)
-const LINED: (f32, f32) = (0.06, 0.03);
+const LINED: [f32; 3] = [0.015, 0.06, 0.03];
 const CORKED: f32 = 3500.0;
 /// How many places of each slice of the bell are looked at: what stands in it
 /// begins and ends where it does, not where a slice does.
@@ -511,9 +511,10 @@ impl Bell {
             let area = LOOKS as f32 / places.iter().map(resists).sum::<f32>();
             let [(left, wall), ..] = *places;
             let shut = (1.0 - area / disc(wall)).clamp(0.0, 1.0);
-            let felt = if left < 0.4 * patch.bell { cup } else { 0.0 };
-            let cork = if left < stem { harmon } else { 0.0 };
-            let lined = felt * LINED.0 + cork * LINED.1;
+            let felt = if left < 0.4 * patch.bell { 1.0 } else { 0.0 };
+            let cork = if left < stem { 1.0 } else { 0.0 };
+            let [ends, cups, stems] = LINED;
+            let lined = felt * (straight * ends + cup * cups) + cork * harmon * stems;
             let leaves = 1.0 - rubs / radius(area).min(0.02);
             (area, leaves * (1.0 - soaks * shut) * (1.0 - lined))
         });
@@ -1338,10 +1339,10 @@ impl Brass {
         let turns = &self.horn.turns;
         let hand = turns.hand.max(0.0);
         let held = match self.patch.hand_in {
-            true => 3.4 * hand * (0.8 - hand),
-            false => 0.45 * hand + 0.35 * turns.cup.powi(3),
+            true => 2.85 * hand * (0.85 - hand),
+            false => 0.45 * hand + 0.62 * turns.cup.powi(3),
         };
-        let muted = 0.42 * turns.mute.powi(3) + 1.8 * turns.harmon.powi(6);
+        let muted = 0.42 * turns.mute.powi(3) + 2.5 * turns.harmon.powi(6);
         self.aside * (1.0 + 0.4 * turns.away + held + muted)
     }
 }
