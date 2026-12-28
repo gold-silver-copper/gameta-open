@@ -835,6 +835,8 @@ impl Guitar {
                     seed,
                 );
                     ks.wear(patch.wear);
+                    // (Pick and pickup lie near the bridge: nothing between them.)
+                    ks.join(1.0);
                     ks
                 },
                 take: i / strings,

@@ -515,17 +515,30 @@ impl KsString {
     /// still and its two parts ring apart. Never a gain; a partial with a
     /// node under the pick rings on, and the others go the faster the more
     /// they move there. (The damping and the short ringing heard before a
-    /// string is plucked again: Pluta, Tokarczyk and Wiciak 2022.)
+    /// string is plucked again: Pluta, Tokarczyk and Wiciak 2022.) On a string whose
+    /// join is at its far end ([`KsString::join`]): at the bridge it would put the
+    /// pick off its place.
     pub fn brush(&mut self, position: f32, grip: f32) {
-        let out = (0.5 * position.clamp(0.0, 1.0) * self.whole as f32) as usize;
-        let back = self.whole.saturating_sub(1 + out);
-        if back <= out {
+        // (The pick is between two samples, as far before the bridge as behind it.)
+        let half = 0.5 * position.clamp(0.0, 1.0) * self.whole as f32;
+        let (k, w) = (half as usize, half.fract());
+        if k + 1 > self.bridge {
             return;
         }
-        let (a, b) = (self.ring.back(back), self.ring.back(out));
-        let given = crate::unit(grip) * (a - b);
-        self.ring.put(back, a - given);
-        self.ring.put(out, b + given);
+        let at = [
+            (self.bridge - k, 1.0 - w),
+            (self.bridge - k - 1, w),
+            (self.bridge + k, w - 1.0),
+            (self.bridge + k + 1, -w),
+        ];
+        let speed: f32 = at.iter().map(|(ago, part)| part * self.ring.back(*ago)).sum();
+        // (What of a push there it feels at once itself.)
+        let own = w * w + (1.0 - w) * (1.0 - w);
+        let grip = crate::unit(grip);
+        let given = grip * speed / (1.0 - grip * (1.0 - own));
+        for (ago, part) in at {
+            self.ring.put(ago, self.ring.back(ago) - part * given);
+        }
     }
 
     fn let_go(&mut self, amp: f32, position: f32, hardness: f32, slip: f32, keep: f32) {

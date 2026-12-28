@@ -2093,6 +2093,7 @@ fn a_pick_on_a_ringing_string_dulls_what_moves_under_it() {
     for grip in [0.3, 0.6] {
         let part = |brushed: bool, n: f32| {
             let mut string = KsString::new(RATE, 40.0, 100.0, 6.0, 1.0, 3);
+            string.join(1.0);
             string.plectrum(0.5, 0.21, 0.8, 1.0, true);
             for _ in 0..4_800 {
                 string.run(0.0);
@@ -2124,6 +2125,7 @@ fn a_pick_on_a_ringing_string_dulls_what_moves_under_it() {
         }
     }
     let mut string = KsString::new(RATE, 40.0, 100.0, 6.0, 1.0, 3);
+    string.join(1.0);
     string.plectrum(0.5, 0.21, 0.8, 1.0, true);
     let mut heard = |n: usize| -> Vec<f32> {
         let one = |_| {
