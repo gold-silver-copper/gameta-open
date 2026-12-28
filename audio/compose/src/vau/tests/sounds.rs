@@ -1127,7 +1127,7 @@ fn a_way_is_hit_as_hard_as_the_stroke() {
 #[test]
 fn a_swell_ends_with_the_stroke() {
     // (Strokes at the beats 2 and 2 1/2, and a soft one at 5.)
-    let hits = "(kick \"--------|X-X---------o---\")";
+    let hits = "(kick \"--------X-X-----|----o-----------\")";
     let hand = format!("(drums (grid {hits}))");
     let tape = format!("(deck (reel 120 0.2 (drums (grid {hits}))))");
     let near = |set: &str, others: &str, beats: &[f64], want: &[f32]| {
