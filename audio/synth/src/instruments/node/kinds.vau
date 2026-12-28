@@ -322,7 +322,7 @@
     (dark-and-firm     0.08   -0.87  0.05    -0.12  0.08    0.75)
     (dark-and-big      -0.4   -0.9   0.65    0.38   0.54    -0.3)
     (round-and-old     -0.01  -0.74  0.76    0.64   0.08    -0.25))
-  (drive -3 3))
+  (drive -5 5))
 ; With no amp it is all in the hands, the strings and the pickup. (No hard pick by the
 ; bridge: it is spiky.)
 (kinds clean
