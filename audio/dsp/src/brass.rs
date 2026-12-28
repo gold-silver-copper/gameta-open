@@ -213,7 +213,7 @@ impl Patch {
         hand: 0.0,
         turned: 0.2,
         eases: 0.0,
-        gain: 6.9e-4,
+        gain: 7.2e-4,
     };
     /// A tenor trombone. (The lips, the breath and the steepening of all
     /// four: of some thousand settings each, among those that speak at once,
