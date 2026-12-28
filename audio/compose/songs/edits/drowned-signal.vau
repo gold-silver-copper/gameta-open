@@ -43,7 +43,7 @@
     (wind noise (level -15) (room -12)))
   (section 8 open
     (keys (far (arp 1/2 hymn-chords)))
-    (at 5 (lead (far (take 3 hymn-reply))))
+    (at 5 (lead (faint (take 3 hymn-reply))))
     (last 4
       (break
         (far
@@ -66,7 +66,7 @@
     (growl (loop (pulse "x-x-..x-x-..x-x-" (roots (low (low hymn-chords))))))
     (lead (loop (low hymn)))
     (at 1 (upper (loop (canon 1/2 -5 hymn)))))
-  (section 8 still (choir hymn-chords) (lead (far hymn)) (breath 1))
+  (section 8 still (choir hymn-chords) (lead (faint hymn)) (breath 1))
   (vary drop
     (upper (loop (high hymn)))
     (keys (loop (arp 1/2 hymn-chords)))
@@ -74,4 +74,4 @@
   (section 8 close
     (break (leave 4 (mangle 1/2 amen)))
     (choir (low hymn-chords))
-    (lead (far hymn-call))))
+    (lead (faint hymn-call))))

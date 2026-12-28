@@ -268,7 +268,7 @@ fn loud(x: &[f32]) -> f64 {
 }
 
 /// What is asked: each word, of the first three instruments of a kind that have
-/// it, in their order. (Many rows are one instrument.)
+/// it (all four of the brass), in their order. (Many rows are one instrument.)
 fn asked() -> Vec<(String, Instrument, &'static PortSpec)> {
     let mut all = Vec::new();
     let mut done: Vec<String> = Vec::new();
@@ -284,7 +284,13 @@ fn asked() -> Vec<(String, Instrument, &'static PortSpec)> {
                 other => format!("{:?}", std::mem::discriminant(&other)),
             };
             let key = format!("{} {kind}", k.word);
-            if done.iter().filter(|d| **d == key).count() >= 3 {
+            // (Every size of the brass: each has a bell of its own to move.)
+            let most = if matches!(i, Instrument::Brass(_)) {
+                4
+            } else {
+                3
+            };
+            if done.iter().filter(|d| **d == key).count() >= most {
                 continue;
             }
             done.push(key);
@@ -426,7 +432,9 @@ fn a_planted_click_is_found() {
 }
 
 /// A part planned ahead obeys the hand: a light bow and a hard one are two
-/// sounds, and one that leans in within a note goes from the one to the other.
+/// sounds, the hard one the brighter, and one that leans in within a note goes from
+/// the one to the other. (Asked for a difference either way, this held for a hard bow
+/// that creaked an octave down, darker than the light one.)
 #[test]
 fn a_cellist_plans_with_what_is_turned() {
     let of_force = |shape: &str| -> Vec<f64> {
@@ -449,7 +457,7 @@ fn a_cellist_plans_with_what_is_turned() {
     println!("light {light:.2?}\nhard {hard:.2?}\ngrown {grown:.2?}");
     let of = |x: &[f64]| x.iter().sum::<f64>() / x.len() as f64;
     let (a, b) = (of(&light[1..7]), of(&hard[1..7]));
-    assert!(a.max(b) > 1.3 * a.min(b), "light {a:.3}, hard {b:.3}");
+    assert!(b > 1.3 * a, "light {a:.3}, hard {b:.3}");
     let along = |x: f64| (x - a) / (b - a);
     let (before, after) = (along(of(&grown[1..4])), along(of(&grown[5..7])));
     assert!(

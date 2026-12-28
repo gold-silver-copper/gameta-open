@@ -1,8 +1,7 @@
 //! What a listener hears, as laws and bounds over the rows they concern:
 //! where the low end sits, what makes a drum a drum, and what a pitched row
 //! promises its listener (a dive with one attack, a wide reese with one
-//! bass, a console's duty and triangle, a guitarist's fingers). Never a
-//! frozen value: every bound is a range a listener would draw.
+//! bass, a guitarist's fingers). Never a frozen value: every bound is a range a listener would draw.
 
 use super::laws::{SECOND, side};
 use super::*;
@@ -31,17 +30,6 @@ fn heard<F: Listed>(row: &F, notes: &[(i64, i64, F::Hit, f32)], frames: usize) -
         }
     });
     side(&play(&song, frames), 0, frames)
-}
-
-/// The level (dB) of `x` at `hz`: one bin of a Fourier transform.
-fn harmonic(x: &[f32], hz: f32) -> f32 {
-    let (mut re, mut im) = (0.0f32, 0.0f32);
-    for (i, v) in x.iter().enumerate() {
-        let a = std::f32::consts::TAU * hz * i as f32 / RATE as f32;
-        (re, im) = (re + v * a.cos(), im + v * a.sin());
-    }
-    let n = x.len().max(1) as f32;
-    20.0 * ((re * re + im * im).sqrt() / n).max(1e-9).log10()
 }
 
 /// A kit played: strokes (frame, piece, velocity) of the piece named first
@@ -435,7 +423,7 @@ fn the_drums_are_heard_as_drums() {
         hat(p.name, &one(Drum::Hat));
         heard_kicks += 1;
     }
-    // The modelled kits and drums, and the drum machine: each piece it has.
+    // The modelled kits and drums: each piece it has.
     let mut choked = 0;
     let mut each = |name: &str, chokes: bool, strike: &Strike<'_>| {
         let one = |w: &str| strike(w, &[(0, w, 0.9)]);
@@ -485,15 +473,7 @@ fn the_drums_are_heard_as_drums() {
             hits.map(|h| heard(k, &h, SECOND / 2))
         });
     }
-    let m = crate::instruments::node::Machine::named("drum machine").unwrap();
-    each("drum machine", false, &|_, strokes| {
-        let hits: Option<Vec<_>> = strokes
-            .iter()
-            .map(|(at, w, v)| hit_named(&m, w).map(|h| (*at, 4_800, h, *v)))
-            .collect();
-        hits.map(|h| heard(&m, &h, SECOND / 2))
-    });
-    // (The storm kits, the drum machine and the modelled kits that have a
+    // (The storm kits and the modelled kits that have a
     // kick; the chokes of every modelled kit with an open hat or a kick.)
     assert!(heard_kicks >= 8, "{heard_kicks} kicks heard");
     assert!(choked >= 8, "{choked} chokes heard");
@@ -573,11 +553,6 @@ fn an_808_is_struck() {
 /// - the reese is wide above and one below: under 120 Hz its side is 20 dB
 ///   under its mid, over 400 Hz within 12 dB of it;
 /// - the supersaw pad is wide: its ensemble swings its sides apart;
-/// - a console's pulse is its duty: a square (50%) has no second harmonic
-///   (25 dB under its first) and a third 6.5 to 12.5 dB under; a quarter
-///   pulse a strong second (0.5 to 6 dB under) and no fourth; an eighth a
-///   second and a fourth near its first (3 and 6.5 dB); its triangle no
-///   second and a third 15 dB under;
 /// - a guitarist's fingers: plucked by the bridge a nylon string is
 ///   brighter (over 2 kHz, against the whole) than over the fingerboard, and
 ///   struck harder, brighter (more of the nail).
@@ -615,39 +590,6 @@ fn pitched_rows_are_heard_as_said() {
     assert!(
         together < 0.3,
         "the supersaw pad's sides correlate {together}"
-    );
-    // The console: its pulses at A4 and its triangle at A2, held steady
-    // (before the vibrato), each harmonic against the fundamental.
-    let console = |row: &str, stroke: &str, pitch: f32, (from, to): (f32, f32)| {
-        let chip = crate::instruments::node::Chip::named(row).unwrap();
-        let hit = (chip.hits(pitch).into_iter().find(|(n, _)| *n == stroke))
-            .unwrap_or_else(|| panic!("{row}: no {stroke}"))
-            .1;
-        let x = heard(&chip, &[(0, 24_000, hit, 0.75)], SECOND / 2);
-        let x = &x[(from * RATE as f32) as usize..(to * RATE as f32) as usize];
-        let f = dsp::hz(pitch);
-        let at = |n: f32| harmonic(x, n * f);
-        [2.0, 3.0, 4.0].map(|n| at(n) - at(1.0))
-    };
-    let [second, third, _] = console("chip pulse", "pulse 50", 69.0, (0.02, 0.14));
-    assert!(
-        second < -25.0 && (-12.5..=-6.5).contains(&third),
-        "a square: second {second}, third {third}"
-    );
-    let [second, _, fourth] = console("chip pulse", "pulse 25", 69.0, (0.02, 0.14));
-    assert!(
-        (-6.0..=-0.5).contains(&second) && fourth < -25.0,
-        "a quarter pulse: second {second}, fourth {fourth}"
-    );
-    let [second, _, fourth] = console("chip pulse", "pulse 12", 69.0, (0.02, 0.14));
-    assert!(
-        second > -3.0 && fourth > -6.5,
-        "an eighth pulse: second {second}, fourth {fourth}"
-    );
-    let [second, third, _] = console("triangle bass", "triangle", 45.0, (0.05, 0.30));
-    assert!(
-        second < -25.0 && third < -15.0,
-        "a triangle: second {second}, third {third}"
     );
     // The fingers.
     let nylon = Lutes::new(NYLON);
@@ -746,7 +688,7 @@ fn a_struck_synth_is_what_it_is_turned_to() {
     use crate::instruments::Model;
     use crate::instruments::node::{Modelled, Sounded};
     let mut wrong = Vec::new();
-    for model in [Model::Reese, Model::Acid, Model::Stab, Model::Lead, Model::Sub, Model::Sitar] {
+    for model in [Model::Reese, Model::Acid, Model::Stab, Model::Lead, Model::Sub] {
         let row = Modelled::new(model);
         let pitch = if model == Model::Lead || model == Model::Stab { 62.0 } else { 38.0 };
         let sung = |port: Option<(u16, f32)>| {
@@ -799,4 +741,28 @@ fn a_kick_that_clicks_says_so() {
         }
     }
     assert!(wrong.is_empty(), "{wrong:#?}");
+}
+
+/// A synth lead struck softer is softer by as much, whatever else its strength does.
+#[test]
+fn a_lead_struck_softer_is_softer() {
+    use crate::instruments::node::band::{SAW_LEAD, SQUARE_LEAD, SUPERSAW_LEAD};
+    use crate::instruments::node::{Band, Supersaws};
+    fn touch<F: Listed<Hit = Tone> + Clone>(row: F, name: &str) {
+        let struck = |vel: f32| {
+            let song = solo(row.clone(), |s, n| {
+                s.note(n, note(1, 0, 24_000, Tone::at(64.0)).velocity(vel))
+            });
+            let x = side(&play(&song, SECOND / 2), 0, SECOND / 2);
+            20.0 * (x.iter().map(|x| x * x).sum::<f32>() / x.len() as f32)
+                .sqrt()
+                .log10()
+        };
+        let softer = struck(1.0) - struck(0.355);
+        println!("{name}: {softer:.1} dB softer where it is struck 9 dB softer");
+        assert!((7.5..=10.5).contains(&softer), "{name}: {softer:.1} dB");
+    }
+    touch(Band::new(SAW_LEAD), "saw lead");
+    touch(Band::new(SQUARE_LEAD), "square lead");
+    touch(Supersaws::new(SUPERSAW_LEAD), "supersaw lead");
 }

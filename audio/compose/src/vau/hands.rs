@@ -6,7 +6,8 @@
 //! and who moves where is the player's. A note two chords share stays where
 //! it is, the others go by a step or two and not all the same way, a seventh
 //! falls, the first of the key is come to as home, and all of it keeps under
-//! the tune. The chord heard is the chord named: every note of it, no other.
+//! the tune. The chord heard is the chord named: every note of it, no other (or
+//! the two that say most of it: `(hands two)`).
 //!
 //! [`voiced`] is the whole of it, chords in and voices out; [`lay`] asks it
 //! for each player of a song, scene by scene. A page that wants its chords
@@ -33,6 +34,8 @@ pub enum Manner {
     Wide,
     /// Four parts, each with a line of its own.
     Four,
+    /// Two of its notes, over somebody who has the root ([`pair`]).
+    Two,
 }
 
 impl Manner {
@@ -42,6 +45,7 @@ impl Manner {
             "close" => Manner::Close,
             "wide" => Manner::Wide,
             "four" => Manner::Four,
+            "two" => Manner::Two,
             _ => return None,
         })
     }
@@ -55,6 +59,7 @@ impl Manner {
             Instrument::Sound(S::Guitar(_) | S::Wub(_) | S::Formant(..) | S::Acid)
             | Instrument::Kit(_)
             | Instrument::Gabber(_)
+            | Instrument::Hand(_)
             | Instrument::Noise(_)
             | Instrument::Deck => Manner::Block,
             _ if chair == Kind::Bass => Manner::Block,
@@ -81,13 +86,13 @@ impl Manner {
             (Manner::Close | Manner::Block, _) => (2, 9),
             (Manner::Four, true) => (3, 19),
             (Manner::Four, false) => (2, 12),
-            (Manner::Wide, _) => (2, 16),
+            (Manner::Wide | Manner::Two, _) => (2, 16),
         }
     }
 
     fn span(self) -> i32 {
         match self {
-            Manner::Close | Manner::Block => 16,
+            Manner::Close | Manner::Block | Manner::Two => 16,
             Manner::Wide | Manner::Four => 28,
         }
     }
@@ -209,6 +214,35 @@ pub fn voiced(chords: &[Asked], hand: &Hand, before: Option<(Chord, &[i32])>) ->
     out
 }
 
+/// The two notes of a chord that say most of it: over a bass its third and its
+/// seventh, or its fifth where it has none; with nobody under it (`bare`) its root
+/// and its third. One with no third is its root and its fifth.
+pub fn pair(chord: Chord, bare: bool) -> Chord {
+    let of = |up: &[i32]| -> u16 {
+        let there = up.iter().map(|u| (chord.root + u).rem_euclid(12));
+        there
+            .filter(|c| chord.has_class(*c))
+            .map(|c| 1 << c)
+            .next()
+            .unwrap_or(0)
+    };
+    let (root, third) = (of(&[0]), of(&[3, 4]));
+    let (fifth, seventh) = (of(&[7, 6, 8]), of(&[10, 11, 9]));
+    let tones = match () {
+        _ if third == 0 => root | fifth,
+        _ if bare => root | third,
+        _ if seventh != 0 => third | seventh,
+        _ => third | fifth,
+    };
+    // (What has no two of them is left as it is.)
+    let tones = if tones.count_ones() == 2 {
+        tones
+    } else {
+        chord.tones
+    };
+    Chord { tones, ..chord }
+}
+
 /// How low the middle of a hand can be, so that all of it is over the bass.
 fn over(chords: &[Asked], hand: &Hand) -> f32 {
     let mut low: Vec<(i32, f32)> = chords.iter().flat_map(|c| &c.bottom).copied().collect();
@@ -224,7 +258,7 @@ fn over(chords: &[Asked], hand: &Hand) -> f32 {
         left <= 0.0
     });
     let room = match hand.manner {
-        Manner::Close | Manner::Block => 5.0,
+        Manner::Close | Manner::Block | Manner::Two => 5.0,
         Manner::Wide | Manner::Four => 7.0,
     };
     high.map_or(f32::MIN, |h| (h.0 as f32 + room).min(hand.middle + 10.0))
@@ -249,7 +283,7 @@ fn under(chords: &[Asked], hand: &Hand) -> f32 {
         left <= 0.0
     });
     let (room, floor) = match hand.manner {
-        Manner::Close | Manner::Block => (6.0, 50.0),
+        Manner::Close | Manner::Block | Manner::Two => (6.0, 50.0),
         Manner::Wide | Manner::Four => (9.0, 48.0),
     };
     let to = low.map_or(hand.middle, |l| l.0 as f32 - room);
@@ -260,7 +294,10 @@ fn under(chords: &[Asked], hand: &Hand) -> f32 {
 fn ways(asked: &Asked, hand: &Hand, place: (bool, bool), found: &mut Found) -> Vec<Way> {
     let tones = asked.chord.tones;
     let four = hand.manner == Manner::Four;
-    let least = asked.notes.max(tones.count_ones() as usize).max(3);
+    let least = match hand.manner {
+        Manner::Two => 2,
+        _ => asked.notes.max(tones.count_ones() as usize).max(3),
+    };
     let n = if four { least.max(4) } else { least };
     let mut out = held_in(n, asked, hand, place, found);
     // (Over a bass the fourth part can be his; and a tuba has not the room for
@@ -540,7 +577,7 @@ fn moved((was, from): (Chord, &[i32]), (asked, to): (&Asked, &[i32]), hand: &Han
         }
     }
     // A seventh falls by a step or stays, and what leads home goes home.
-    let seventh = was.tones.count_ones() == 4;
+    let seventh = was.tones.count_ones() == 4 || hand.manner == Manner::Two;
     let tonic = hand.key.rem_euclid(12);
     let leads = was.has_class(tonic - 1) && chord.has_class(tonic);
     for (a, b) in pairs() {
@@ -786,12 +823,17 @@ fn hold(
                     let there = bottom(&low, s.at, s.end);
                     there.iter().map(|b| b.1).sum::<f32>() < 0.5
                 };
+                let bare = h.iter().any(bare);
+                let chord = match p.manner {
+                    Manner::Two => pair(one.chord, bare),
+                    _ => one.chord,
+                };
                 Some(Asked {
-                    chord: one.chord,
+                    chord,
                     notes: one.notes.len(),
                     tune: tune.collect(),
                     bottom: bottom(&low, one.at, end),
-                    bare: h.iter().any(bare),
+                    bare,
                 })
             })
             .collect();

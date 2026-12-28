@@ -33,6 +33,10 @@ mod sets;
 mod stage;
 
 
+#[cfg(test)]
+#[global_allocator]
+static ALLOC: assert_no_alloc::AllocDisabler = assert_no_alloc::AllocDisabler;
+
 fn main() -> Result<(), String> {
     let launch = window::Launch::from_env(window::Seeded::No)?;
     let args = &launch.args;

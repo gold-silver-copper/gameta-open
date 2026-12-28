@@ -70,14 +70,13 @@ fn noise(amp: f32, pass: Pass, cut: f32, q: f32, attack: f32, decay: f32) -> Noi
     }
 }
 
-fn string(freq: f32, t60: f32, bright: f32, buzz: f32, pos: f32) -> Patch {
+fn string(freq: f32, t60: f32, bright: f32, pos: f32) -> Patch {
     Patch {
         freq,
         string: StringLayer {
             amp: 1.0,
             t60,
             bright,
-            buzz,
             pos,
         },
         ..Patch::SILENT
@@ -914,7 +913,7 @@ impl Strike for Instr {
             Hat | OpenHat => Choke::Hat,
             Kit if matches!(self.stroke_name(stroke), 'h' | 'o') => Choke::Hat,
             Kit if self.stroke_name(stroke) == 'k' => Choke::Kick,
-            Bass | Reese | Lead | Acid | Sub | Sitar => Choke::Mono,
+            Bass | Reese | Lead | Acid | Sub => Choke::Mono,
             _ => Choke::None,
         }
     }
@@ -922,7 +921,8 @@ impl Strike for Instr {
     fn base_hz(self) -> f32 {
         use Instr::*;
         match self {
-            Conga => 190.0,
+            // (A quinto: the small one, that leads.)
+            Conga => 270.0,
             Bongo => 420.0,
             Cowbell => 560.0,
             Clave => 2300.0,
@@ -936,6 +936,7 @@ impl Strike for Instr {
             Atsimevu => 160.0,
             Kick => 48.0,
             Tapan => 72.0,
+            Bodhran => 82.0,
             Darbuka => 120.0,
             Cajon => 88.0,
             Surdo => 56.0,
@@ -991,7 +992,12 @@ impl Strike for Instr {
         match self {
             Conga | Bongo => {
                 let short = if self == Bongo { 0.6 } else { 1.0 };
-                let open = membrane(f, 0.45 * short, 0.9, 7);
+                let (crack, tilt) = if self == Bongo {
+                    (0.35, 0.9)
+                } else {
+                    (1.2, 0.45)
+                };
+                let open = membrane(f, 0.45 * short, tilt, 7);
                 let p = match s {
                     0 => Patch {
                         mallet: 0.0035 * hard,
@@ -1002,7 +1008,7 @@ impl Strike for Instr {
                         freq: f * 1.04,
                         mallet: 0.0012,
                         strike_noise: 1.4,
-                        noise: noise(0.35, Pass::Band, 2600.0, 1.2, 0.0005, 0.05),
+                        noise: noise(crack, Pass::Band, 2600.0, 1.2, 0.0005, 0.05),
                         ..membrane(f * 1.04, 0.12 * short, 0.2, 8)
                     },
                     2 => Patch {
@@ -1159,14 +1165,9 @@ impl Strike for Instr {
                     one(emit, p, v * 0.8);
                 }
             }
-            Tanpura => one(emit, string(f, 7.0, 0.85, 0.55, 0.08), v * 0.35),
-            Sitar => {
-                let p = string(f, if s == 1 { 0.3 } else { 3.2 }, 0.9, 0.65, 0.11);
-                one(emit, p, v * 0.55);
-            }
             Bass => {
                 let t = if s == 1 { 0.18 } else { 1.6 };
-                let mut p = string(f, t, 0.28, 0.0, 0.22);
+                let mut p = string(f, t, 0.28, 0.22);
                 p.tone = Tone {
                     amp: 0.35,
                     wave: Wave::Sine,
@@ -1189,8 +1190,9 @@ impl Strike for Instr {
                         ..membrane(f, 0.4, 1.0, 5)
                     },
                     1 => Patch {
-                        strike_noise: 1.0,
+                        strike_noise: 1.4,
                         mallet: 0.0012,
+                        noise: noise(1.2, Pass::Band, 3200.0, 1.0, 0.0005, 0.04),
                         ..membrane(f * 2.6, 0.08, 0.3, 6)
                     },
                     2 => Patch {
@@ -1382,6 +1384,74 @@ impl Strike for Instr {
                     }
                 };
                 one(emit, p, v * if s == 0 { 1.1 } else { 0.6 });
+            }
+            Bodhran => {
+                // One goatskin head on a shallow wooden hoop, open at the back
+                // (under: 0), the left hand inside bending and damping it,
+                // struck by either end of a rounded wooden tipper.
+                let tip = rng.range(-1.0, 1.0);
+                let skin = DrumTone {
+                    under: 0.0,
+                    wires: 0.0,
+                    rattle: 0.0,
+                    beater: 0.0,
+                    press: 0.0,
+                    ..DrumTone::TOM
+                };
+                let (tone, level) = match s {
+                    0 => (
+                        DrumTone {
+                            hz: f,
+                            ring: 0.44,
+                            damp: 1.0,
+                            dull: 0.58,
+                            bend: 0.075,
+                            drop: 0.24,
+                            drop_time: 0.042,
+                            contact: 0.0020 * (1.0 + 0.12 * tip),
+                            stick: 0.58,
+                            knock: 850.0 * (1.0 + 0.10 * tip),
+                            place: 0.26,
+                            ..skin
+                        },
+                        4.5,
+                    ),
+                    1 => (
+                        DrumTone {
+                            hz: f * 1.95,
+                            ring: 0.20,
+                            damp: 1.05,
+                            dull: 0.42,
+                            bend: 0.045,
+                            drop: 0.12,
+                            drop_time: 0.024,
+                            contact: 0.0013 * (1.0 + 0.10 * tip),
+                            stick: 0.72,
+                            knock: 1400.0 * (1.0 + 0.10 * tip),
+                            place: 0.48,
+                            ..skin
+                        },
+                        4.6,
+                    ),
+                    _ => (
+                        DrumTone {
+                            hz: f * 4.6,
+                            ring: 0.075,
+                            damp: 0.85,
+                            dull: 0.32,
+                            bend: 0.0,
+                            drop: 0.0,
+                            drop_time: 0.01,
+                            contact: 0.0005,
+                            stick: 1.15,
+                            knock: 2200.0,
+                            place: 0.88,
+                            ..skin
+                        },
+                        3.6,
+                    ),
+                };
+                one(emit, struck(tone, level), v);
             }
             Darbuka => {
                 let p = match s {

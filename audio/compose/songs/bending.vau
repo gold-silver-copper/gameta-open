@@ -168,10 +168,10 @@
 ; A loop that never stops: it is there before the scene that it begins, far off,
 ; out of nothing and by itself; and it goes on into one that has it not, from far off.
 (op comes-near ('old 'new beats '...who) here
-  '(par (only-left ,beats ,@who ,@(those-in old '(w lead) 1 here)) (growing-in ,beats (far ,(taken-from new who here)))))
+  '(par (only-left ,beats ,@who ,@(those-in old '(w lead) 1 here)) (growing-in ,beats (faint ,(taken-from new who here)))))
 (op goes-far ('old 'new beats '...who) here
   (let those (who-goes old new who here))
-  (if (count those) '(overhanging ,beats (far ,(taken-from old those here))) '(par)))
+  (if (count those) '(overhanging ,beats (faint ,(taken-from old those here))) '(par)))
 ; A page with something done to each seam of its song, `(how seam)`.
 (op each-seam ('how page) here
   '(page ,@(but-last page)
@@ -276,3 +276,136 @@
   (join "X---" (pick "----" "--X-" "----" "---x") (pick "----" "--X-" "---x" "-X--") (pick "----" "--X-" "x---" "-x--" "---x")))
 (op a-snare () here
   (join (pick "--------" "----o---" "------o-" "-------o" "--o-----" "--------") (pick "X-------" "X-----x-" "X--x----" "X----x--" "X------x" "X---x---" "X--o--o-")))
+; ---- What the five styles share ----
+(op a-tune-home () here
+  (pick '(t (3 1/2) (2 1/2) (1 3)) '(t (2 1/2) (0 1/2) (1 3)) '(t (3 3/4) (2 3/4) (1 5/2))
+        '(t (1 1/2) (2 1/2) (1 3)) '(t (3 1/2) (2 1/2) (0 1/2) (1 5/2)) '(t (0 1/2) (2 1/2) (1 3))))
+; Where the tune goes in the middle of the song; and from there on, from the tune as
+; it was first and never further from it than a bar. `(journey THERE ON MOVED)`: what
+; is rewritten to go there and to go on, chords and all; and whether the chords have moved.
+(op somewhere-else (tune) here
+  (one-that-moves (pick '(l (in-bar 2 (moved 3)) (in-bar 3 mirrored)) '(l (in-bar 3 (moved 3)) (in-bar 2 (moved 3))) '(l (in-bar 2 (moved -2)) (in-bar 3 (moved 3))) '(l (in-bar 2 mirrored) (in-bar 3 (moved 3)))) 1 tune '(past ,tune)))
+(op a-tune-away (kind tune turn chords to-there) here
+  (let second-tune (done-to to-there tune))
+  (let second-turn (a-turn-for kind second-tune (+ 1 (mod turn 6)) 1 '(past ,chords)))
+  (let second-chords (if (= second-turn 0) chords (chords-by kind second-tune second-turn)))
+  (let and-on (one-that-moves (pick '(l (in-bar 3 (moved 2)) (in-bar 2 (moved 1)) (in-bar 3 mirrored)) '(l (in-bar 2 (moved -1)) (in-bar 3 mirrored) (in-bar 3 (moved 2))) '(l (in-bar 3 mirrored) (in-bar 3 (moved 2)) (in-bar 2 (moved 1))) '(l (in-bar 2 (moved 1)) (in-bar 3 (moved -1)) (in-bar 3 mirrored))) 1 tune '(past ,tune ,second-tune)))
+  (let third-turn (a-turn-for kind (done-to and-on tune) (+ 1 (mod (+ turn 2) 6)) 1 '(past ,chords ,second-chords)))
+  '(journey (l (rewrite theme ,to-there) ,@(follow-by kind second-turn)) (l (rewrite theme as-written ,and-on) ,@(follow-by kind third-turn)) ,(+ second-turn third-turn)))
+; The page of any of them, but for its seams: its `own` phrases; how it climbs, if it
+; does, the `tap` of it, the scene and its edge; its drop; what the song says `about`
+; itself; its band; and what is as it was again in the finale.
+; (What draws is asked in the order of the page.)
+(op a-dubstep (tune chords plan plays parting moved 'own 'climb 'drop 'about 'band 'home) here
+  '(page ,@(eval own here)
+     (use "forms") (use "bending") (use "seams")
+     (phrase way ,chords) (phrase theme ,tune)
+     ,@(if (ups-before plan (+ 1 (count plan))) (a-climb (eval climb here)) '(l))
+     (phrase drop ,(eval drop here))
+     (song ,(a-name) (style ,dialect) (seed ,(between 1 9999)) ,@(eval about here) ,(a-world)
+       ,(one-chair-each (with-a-striker (eval band here) parting))
+       ,@plays
+       (rewrite theme as-written) ,@(if moved '(l (rewrite way as-written)) '(l)) (rewrite sway as-written)
+       ,@(eval home here) drop ,@parting)))
+(op a-climb (c) here
+  '(l ,(nth c 1) (phrase climb (section ,@(nth c 2) (drums (loop tap)) (sub (loud -6 (loop (roots (low (low (low way))))))) ,@(nth c 3)))))
+(op with-a-striker (band parting) here
+  '(players ,@(but-last band) ,@(if (says parting 'toll) '(l (toll ,(pick 'grand 'worn-keys) (level 0) (room 14))) '(l)) ,(nth band (count band))))
+(op with-breathers (a-breather plan) here '(l ,@(built (breathed a-breather plan)) ,@(breath-after a-breather plan)))
+; ---- How a drop begins ----
+; All of a drop is there from its first stroke, and goes round from there; how it
+; begins is what is over that floor for a bar or two, or who leads there. `(begins
+; driven)`, said of a drop before it is played, writes that into its lines, and takes
+; out what the drop before had: `(drums (begun 8 AT-FIRST LINE))`.
+; (A listener told short holes apart at once, and took every song without them: "one
+; hit, then the floor pulled out". Only where the sub is first is nobody else, for a beat.)
+(op begun (beats 'at-first 'm '...besides) here
+  (step '(seq (take ,(/ beats 4) ,at-first) (par (onward ,(/ beats 4) (take 8 ,m)) ,@besides)) here))
+; Somebody who is there for these bars and then no more.
+(op just-for (long 'm) here (step '(take ,long ,m) here))
+; Blows on the root of the chord there is, a bar of them: of the sub, and of a mouth.
+(op low-blows (steps) here (step '(pulse ,steps (take 1 (roots (low (low (low way)))))) here))
+(op mouth-blows ('sways steps) here (step '(wobbled ,sways (pulse ,steps (take 1 (roots (low (low way)))))) here))
+; A way says for whom it has what at first: beats, what that is (`it` is their own line,
+; `led` the line of who leads), and what is struck as they come in. `wub` is who leads,
+; the first of the voices in the drop, and `other` the other, whoever they are. `(and LINE)` is somebody
+; besides, if they are not there.
+(op ways-to-begin () here '(ways
+  (all-on-two (drums 5/4 (par (seq (rest 1) (grid (kick "X"))) (after 1/4 crash-in))) (wub 1 (rest 1)) (other 1 (rest 1)) (held 1 (rest 1)) (keys 1 (rest 1)))
+  (snare-on-two (drums 4 (par (grid (snare "----X-----------") (kick "--------X---X-X-")) (after 1/4 crash-in))) (sub 4 (low-blows "X-------X---X-X-")) (other 4 (mouth-blows (rates 4) "....X--.........")) (wub 4 (mouth-blows (rates 2) "........X---X-X-")) (held 4 (rest 4)) (keys 4 (rest 4)))
+  (straight (nobody))
+  (break-over (drums 8 (par it (grid (ghost "---o-oo--o-o--oo") (open "--x---x---x---x-")))))
+  (long-fall (wub 4 (wobbled (rates 0 0 0 4) (seq (bend -24 (take 3/4 (roots (low (low way))))) (take 1/4 (pulse "X-X-" (take 1 (roots (low (low way))))))))) (other 4 (rest 4)))
+  (second-leads (other 8 (par led it)) (wub 8 (rest 8)))
+  (chord-in-front (keys 4 (loud 3 (pulse "X--X--X---X-X---" way))) (and (keys (just-for 1 (loud 3 (pulse "X--X--X---X-X---" way))))))
+  (held-in-front (held 4 (loud 4 (pulse "X--X--X---X-X---" way))) (and (held (just-for 1 (loud 4 (pulse "X--X--X---X-X---" way))))))
+  (crash-driven (drums 8 (par it (grid (crash "----X---X---X---")))))
+  (roll-over (drums 4 (par it (dynamics ((0 0) (1/2 -14)) (grid (snare "-xxx-xxx--------"))))))
+  (wash-over (nobody))))
+; The ideas, and the ways to go each.
+(op ideas-of-a-drop (in-front) here '(ideas (sub-first all-on-two snare-on-two) (straight straight) (break break-over) (fall long-fall) (lead second-leads) (front ,in-front)
+  (driven crash-driven) (over roll-over wash-over)))
+(op begins ('how m) here
+  (let way-in (line-from (ways-to-begin) how 1))
+  (let plain (as-it-goes-on m))
+  (let first-one (nth (item-by-item (vau (w k all) there (if (says '(w wub growl snarl) w) w '(none))) (players-of plain)) 1))
+  (let led (nth (line-from plain first-one 1) 1))
+  (let more (all-but-first (item-by-item (vau (l k all) there (if (if (= k 1) 0 (is (called l) 'and)) (if (says (players-of plain) (called (nth l 1))) '(none) (nth l 1)) (if (= k 1) l '(none)))) '(more first ,@way-in))))
+  (let made (item-by-item (vau (l k all) there (if (if (count l) (is-player l) 0) (begun-by (line-from way-in (if (is (called l) first-one) 'wub (if (says '(w wub growl snarl) (called l)) 'other (called l))) 1) l led) l)) plain))
+  '(section ,@made ,@more))
+(op begun-by (row l led) here
+  (if row '(,(called l) (begun ,(nth row 1) ,(put-for 'led led (put-for 'it (nth l 1) (nth row 2))) ,(nth l 1) ,@(if (< 2 (count row)) (tail (tail row)) '(none)))) l))
+; Each drop of a page's song begun by one of these ideas, never the one before: the sub
+; first once in a song, and none of the others again while another has not been. (That
+; one is loved, and tires where it comes often.) Its ways take turns. It is said with
+; what else is done to the drop, or by itself, where nothing is. Who asks before the
+; line does not strike on it, and is answered there; and a loop that has come near goes on. In the first drop
+; and in the last who has the riff leads it.
+(op drops-begun (ideas page) here
+  (let lines (nth page (count page)))
+  (let drop-lines (item-by-item (vau (x k all) there (if (= k 1) 'first (if (is x 'drop) (- k 1) '(none)))) '(drop-lines first ,@lines)))
+  (let begun-by-each (ideas-along ideas drop-lines lines (between 0 4) 2 '(so-far (none none))))
+  '(page ,@(but-last page)
+     ,(item-by-item (vau (x k all) there
+         (let next-one (next-drop lines k))
+         (if (= next-one 0) x
+         (if (tells-a-drop x)
+           (if (told-between lines (+ k 1) next-one) x '(rewrite drop ,@(tail x) ,@(how-it-begins drop-lines lines begun-by-each next-one)))
+         (if (* (= k (- next-one (seam-ahead lines next-one))) (- 1 (told-between lines (+ 1 (drop-ahead lines k)) next-one)))
+           (says-how (how-it-begins drop-lines lines begun-by-each next-one) x) x)))) lines)))
+(op seam-ahead (lines k) here (if (< k 2) 0 (a-seam (nth lines (- k 1)))))
+(op next-drop (lines k) here (if (< (count lines) k) 0 (if (is (nth lines k) 'drop) k (next-drop lines (+ k 1)))))
+(op drop-ahead (lines k) here (if (< k 2) 0 (if (is (nth lines (- k 1)) 'drop) (- k 1) (drop-ahead lines (- k 1)))))
+(op tells-a-drop (x) here (if (count x) (* (is (called x) 'rewrite) (is (nth x 1) 'drop)) 0))
+(op told-between (lines from to) here (if (< from to) (if (tells-a-drop (nth lines from)) 1 (told-between lines (+ from 1) to)) 0))
+(op says-how (told x) here (if (count told) '(several (rewrite drop ,@told) ,x) x))
+(op ideas-along (ideas drop-lines lines wait k so-far) here
+  (if (< (count drop-lines) k) so-far
+    (ideas-along ideas drop-lines lines wait (+ k 1)
+      '(so-far ,@so-far ,(an-idea ideas '(led-by ,(nth lines (- (eval (nth drop-lines k) here) 1)) ,(if (+ (= k 2) (= k (count drop-lines))) 'end-of-it 'midst)) so-far (between 1 59) (pick 1 -1)
+        (if (+ (< (- k 2) wait) (says so-far 'sub-first)) 1 0))))))
+; (From one of them on, or back: what is ruled out does not fall to one and the same.
+; `k` is 0 for the first of all, the sub's.)
+(op an-idea (ideas led-by so-far turn onto k) here
+  (let one (if (= k 0) (nth ideas 1) (nth ideas (+ 2 (mod (+ turn (* k onto)) (- (count ideas) 1))))))
+  (let way-in (a-way-of one led-by so-far (between 1 10) 0))
+  (if (* (if (is way-in 'none) 0 1) (- 1 (is (called one) (called (nth so-far (count so-far))))) (if (< k (count ideas)) (if (= k 0) 1 (- 1 (says so-far (called one)))) 1))
+    '(,(called one) ,way-in) (an-idea ideas led-by so-far turn onto (+ k 1))))
+(op a-way-of (idea led-by so-far turn k) here
+  (let one (nth idea (+ turn k)))
+  (if (< (* 2 (count idea)) k) 'none
+    (if (* (goes-with one led-by) (if (< k (count idea)) (- 1 (says so-far one)) 1)) one (a-way-of idea led-by so-far turn (+ k 1)))))
+(op goes-with (one led-by) here
+  (if (* (is one 'second-leads) (says led-by 'end-of-it)) 0
+  (if (says led-by 'asks) (- 1 (says '(w all-on-two snare-on-two long-fall second-leads) one))
+    (if (says led-by 'comes-near) (- 1 (says '(w all-on-two snare-on-two long-fall second-leads) one)) 1))))
+; (What changes nothing is not said: a drop is straight that is as it was written. And
+; the noise is: a page has no players but those it names.)
+(op how-it-begins (drop-lines lines begun-by-each line) here
+  (let i (place-in drop-lines line 2))
+  (let how (nth (nth begun-by-each i) 1))
+  (if (* (is how 'straight) (if (= i 2) 1 (+ (is (nth (nth begun-by-each (- i 1)) 1) 'straight) (written-anew lines (+ 1 (eval (nth drop-lines (- i 1)) here)) line)))) '(l)
+    '(l (begins ,how) ,@(if (is how 'wash-over) '(l (joined-by (wind (just-for 2 (fall 2))))) '(l)))))
+(op place-in (drop-lines line k) here (if (= (eval (nth drop-lines k) here) line) k (place-in drop-lines line (+ k 1))))
+(op written-anew (lines from to) here
+  (if (< from to) (if (if (count (nth lines from)) (* (is (nth (nth lines from) 1) 'drop) (says (nth lines from) 'as-written)) 0) 1 (written-anew lines (+ from 1) to)) 0))

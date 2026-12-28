@@ -27,10 +27,10 @@ const MOST: f32 = 64.0;
 /// drive, so a heavy drive keeps its sub, and what is left clean of the high
 /// band at full drive falls away under the crossover at 24 dB an octave.
 ///
-/// A path beside it that is to sum with it (a parallel drive bus, a wet/dry
-/// mix) must turn as the pair does: its dry twin, [`DriveDry`], is the input
-/// through the same split and delay, and a neutral drive is that twin bit for
-/// bit, so the two sum coherently at the crossover too.
+/// A path beside it that is to sum with it (a wet/dry mix) must turn as the
+/// pair does: its dry twin, [`DriveDry`], is the input through the same split
+/// and delay, and a neutral drive is that twin bit for bit, so the two sum
+/// coherently at the crossover too.
 #[derive(Clone, Debug)]
 pub struct Drive {
     rate: f32,
@@ -179,8 +179,7 @@ impl Dry for Drive {
 /// nothing driven (an all-pass at the crossover, late by the drive's
 /// latency), set by the drive's own table (it hears `CROSSOVER` and nothing
 /// else). Beside a drive it sums with it coherently: a neutral drive is this,
-/// bit for bit. A song's parallel dry path beside a drive is this node
-/// (`fx::DriveDry`), given the drive's crossover.
+/// bit for bit.
 #[derive(Clone, Debug)]
 pub struct DriveDry {
     rate: f32,

@@ -316,7 +316,11 @@ impl Str {
             plus: Line::new(len),
             minus: Line::new(len),
             rate,
-            made: Strung { hz, bends: made.bends.clamp(1, STIFF), ..made },
+            made: Strung {
+                hz,
+                bends: made.bends.clamp(1, STIFF),
+                ..made
+            },
             nut: 0.5 * period,
             gain,
             a,
@@ -375,7 +379,11 @@ impl Str {
 
     /// See [`super::Cello::age`].
     pub fn age(&mut self, age: f32) {
-        let age = if age.is_finite() { age.clamp(-1.0, 1.0) } else { 0.0 };
+        let age = if age.is_finite() {
+            age.clamp(-1.0, 1.0)
+        } else {
+            0.0
+        };
         if age == self.aged {
             return;
         }
@@ -385,7 +393,10 @@ impl Str {
         let late = 0.5 * (top.delay(w) - made.delay(w));
         self.nut += self.late - late;
         (self.aged, self.late) = (age, late);
-        self.top = Corner { z: self.top.z, ..top };
+        self.top = Corner {
+            z: self.top.z,
+            ..top
+        };
     }
 
     /// How far from `k` times its note (`hz`) the string's own partial `k`
@@ -400,6 +411,19 @@ impl Str {
             f = 0.5 * f + 0.5 * k * self.rate / (rest + held(f));
         }
         f / (k * hz)
+    }
+
+    /// How far from the bridge partial `k` has its first node when the string
+    /// is stopped to sound `hz` (samples of travel): nearer than a `k`th of its
+    /// length by what is held back at the bridge of a wave as quick as that.
+    pub fn node(&self, hz: f32, k: f32) -> f32 {
+        let ap = self.stiffness(self.length(hz));
+        let bends = |f: f32| self.made.bends as f32 * allpass_delay(ap, TAU * f / self.rate);
+        // (Where the partial lies, stretched: near enough in one step, and a
+        // song asks it of every note.)
+        let f = k * self.rate / (self.rate / hz - bends(hz) + bends(k * hz));
+        let w = TAU * f / self.rate;
+        0.5 * (self.rate / f - lowpass_delay(self.a, w) - self.top.delay(w) - bends(f))
     }
 
     /// The string tuned (at its peg) so that it would sound `hz` open by
@@ -574,7 +598,10 @@ impl Str {
         let twist = 1.0 / (2.0 * self.made.twist * z);
         let mut gaps = [0.0f32; HAIRS];
         let mut grits = [0.0f32; HAIRS];
-        for ((gap, grit), (p, held)) in (gaps.iter_mut().zip(&mut grits)).zip(points.iter().zip(&self.held)).take(n) {
+        for ((gap, grit), (p, held)) in (gaps.iter_mut().zip(&mut grits))
+            .zip(points.iter().zip(&self.held))
+            .take(n)
+        {
             let surface = self.speed(*p) + from_bridge + from_far;
             *gap = h.speed - surface + held * stretch;
             *grit = h.grit * self.grit.sample();
@@ -593,7 +620,9 @@ impl Str {
                 let stuck = was.get(j).copied().unwrap_or(true);
                 let grit = grits.get(j).copied().unwrap_or(0.0);
                 let (f, holds, slip) = friction(gap, give, share, stuck, grit);
-                if let (Some(a), Some(b), Some(c)) = (force.get_mut(j), self.stuck.get_mut(j), slips.get_mut(j)) {
+                if let (Some(a), Some(b), Some(c)) =
+                    (force.get_mut(j), self.stuck.get_mut(j), slips.get_mut(j))
+                {
                     (*a, *b, *c) = (f, holds, slip);
                 }
             }
@@ -693,7 +722,10 @@ impl Corner {
         // (1 + z^-1)^2 holds everything back a sample.
         let (s, c) = w.sin_cos();
         let (s2, c2) = (2.0 * w).sin_cos();
-        let (re, im) = (1.0 + self.a1 * c + self.a2 * c2, -self.a1 * s - self.a2 * s2);
+        let (re, im) = (
+            1.0 + self.a1 * c + self.a2 * c2,
+            -self.a1 * s - self.a2 * s2,
+        );
         1.0 + im.atan2(re) / w
     }
 }

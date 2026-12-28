@@ -8,19 +8,55 @@
 //! own types (`FmSynth::new(synth::BASS)`, `Cello::named("cello")`); this is
 //! the erased view: what a list shows, and what a tour plays.
 
-use super::Listed;
 use super::{
-    AcidSynth, ChipDrums, Clavinet, FmSynth, Gabber, Grand, Hands, Harpsichord, ModelKit, Modelled, PipePads,
+    AcidSynth, Clavinet, FmSynth, Gabber, Grand, Hands, Harpsichord, ModelKit, Modelled, PipePads,
     PipePedal, Riser, Supersaws, Tines, Tonewheels, WaveSynth, gabber, modelled, riser,
 };
 use super::{
-    Band, Bars, Brass, Cello, Chip, Choirs, Drum, EightPreset, Eights, Guitar, Kit, Lutes, Machine,
-    Pad, Pick, Pipes, Stroke, Swell, Wobble, Woodwind, Wub, band, blown, cello, chip, eight, guitar,
-    kit, machine, pad, played, struck, sung, synth, tines, wobble,
+    Band, Bars, Brass, Cello, Choirs, Drum, EightPreset, Eights, Guitar, Kit, Lutes, Pad, Pick,
+    Pipes, Stroke, Swell, Wobble, Woodwind, Wub, band, blown, cello, eight, guitar, kit, pad,
+    played, struck, sung, synth, tines, wobble,
 };
-use crate::instruments::Kind as Role;
+use super::{Listed, octave_in};
 use crate::fx::desk::{Desk, Track};
-use crate::song::{Beat, Kind, Note, Pair, PortSpec, SongBuilder};
+use crate::instruments::Kind as Role;
+use crate::sheet::{self, Sound};
+use crate::song::{Beat, Kind, NodeRef, Note, Pair, PortSpec, STEADY_VOICES, SongBuilder};
+
+/// `notes` written for node `n`, `hit` finding what each asks for. A note that is not there
+/// for as long as it is held (`lasts`) is struck on its start only.
+pub fn write<K: Kind>(
+    s: &mut SongBuilder,
+    n: NodeRef<K>,
+    (name, lasts): (&str, bool),
+    notes: &[sheet::Note],
+    hit: impl Fn(Sound) -> Option<K::Hit>,
+) -> Result<(), String> {
+    s.voices(n, STEADY_VOICES);
+    for p in notes {
+        let hit = hit(p.sound).ok_or_else(|| format!("\"{name}\" has no {:?}", p.sound))?;
+        let (at, len) = (sheet::beat(p.at), sheet::beat(p.len.max(1)));
+        let note = Note::new(at, len, hit).velocity(p.loud);
+        s.note(n, if lasts { note } else { note.from_start() });
+    }
+    Ok(())
+}
+
+/// How `recipe` plays what a plain note asks for: a pitch its first way, by octaves into
+/// its compass; a word in the middle of it.
+fn plainly<F: Listed>(recipe: &F, sound: Sound) -> Option<F::Hit> {
+    let (lo, hi) = recipe.range();
+    match sound {
+        Sound::Pitch(p) => {
+            let hits = recipe.hits(octave_in(p, (lo, hi))?);
+            hits.first().map(|h| h.1)
+        }
+        Sound::Stroke(word) => {
+            let hits = recipe.hits(0.5 * (lo + hi));
+            hits.iter().find(|h| h.0 == word).map(|h| h.1)
+        }
+    }
+}
 
 /// One row of the catalogue, erased.
 pub trait Entry: Send + Sync {
@@ -43,12 +79,15 @@ pub trait Entry: Send + Sync {
     /// Its ports (unit, range, rate, scope, roles), in index order.
     fn ports(&self) -> &'static [PortSpec];
     /// Its own level on a strip (dB): authored a row
-    /// ([`super::levels::LEVELS`]), so that rows of a role sound about as
+    /// ([`super::sounds::Row::level`]), so that rows of a role sound about as
     /// loud as each other; none for a row with none (whose tour is refused,
     /// and which the catalogue's law refuses).
     fn level(&self) -> Option<f32> {
-        super::levels::of(self.name())
+        super::sounds::named(self.name()).map(|r| r.level)
     }
+    /// Adds it (and the effects its row wires after it) with `notes` to play, and gives
+    /// back what it sounds on: a pair, or a kit's pair for each group.
+    fn play(&self, s: &mut SongBuilder, notes: &[sheet::Note]) -> Result<Vec<Pair>, String>;
     /// Adds it (and the effects its row wires after it), plays a phrase that suits it from sixteenth `at` at 120
     /// bpm, and routes it into a strip of `desk`. Gives back how many
     /// sixteenths the phrase is written for (to its last note's end; a tour
@@ -59,7 +98,10 @@ pub trait Entry: Send + Sync {
 
 /// Row `name`'s authored level (dB), or why it has none.
 fn authored(name: &str) -> Result<f32, String> {
-    super::levels::of(name).ok_or_else(|| format!("\"{name}\" has no authored level"))
+    super::sounds::book()?;
+    let row = super::sounds::named(name);
+    row.map(|r| r.level)
+        .ok_or_else(|| format!("\"{name}\" has no authored level"))
 }
 
 /// Sixteenth `n` (at the song's tempo), as beats.
@@ -185,6 +227,13 @@ impl<F: Listed> Entry for Row<F> {
         F::PORTS
     }
 
+    fn play(&self, s: &mut SongBuilder, notes: &[sheet::Note]) -> Result<Vec<Pair>, String> {
+        let n = s.add(self.recipe.clone());
+        write(s, n, (self.name, self.lasts()), notes, |sound| {
+            plainly(&self.recipe, sound)
+        })?;
+        Ok(vec![n.pair()])
+    }
     fn tour(&self, s: &mut SongBuilder, desk: &mut Desk, at: i64) -> Result<usize, String> {
         let level = authored(self.name)?;
         let n = s.add(self.recipe.clone());
@@ -297,12 +346,17 @@ impl Entry for Own<Guitar> {
         self.recipe.lasts()
     }
     fn hits(&self) -> Vec<&'static str> {
-        vec![
-            "picked", "harmonic", "up", "tremolo", "muted", "legato",
-        ]
+        vec!["picked", "harmonic", "up", "tremolo", "muted", "legato"]
     }
     fn ports(&self) -> &'static [PortSpec] {
         Guitar::PORTS
+    }
+    fn play(&self, s: &mut SongBuilder, notes: &[sheet::Note]) -> Result<Vec<Pair>, String> {
+        let n = s.add(self.recipe);
+        write(s, n, (self.name, self.lasts()), notes, |sound| {
+            plainly(&self.recipe, sound)
+        })?;
+        Ok(vec![n.pair()])
     }
     fn tour(&self, s: &mut SongBuilder, desk: &mut Desk, at: i64) -> Result<usize, String> {
         let level = authored(self.name)?;
@@ -348,6 +402,13 @@ impl Entry for Own<Pad> {
     }
     fn ports(&self) -> &'static [PortSpec] {
         Pad::PORTS
+    }
+    fn play(&self, s: &mut SongBuilder, notes: &[sheet::Note]) -> Result<Vec<Pair>, String> {
+        let (n, sound) = pad::ensembled(s, self.recipe);
+        write(s, n, (self.name, self.lasts()), notes, |sound| {
+            plainly(&self.recipe, sound)
+        })?;
+        Ok(vec![sound])
     }
     fn tour(&self, s: &mut SongBuilder, desk: &mut Desk, at: i64) -> Result<usize, String> {
         let level = authored(self.name)?;
@@ -395,6 +456,13 @@ impl Entry for Own<Wobble> {
     fn ports(&self) -> &'static [PortSpec] {
         Wobble::PORTS
     }
+    fn play(&self, s: &mut SongBuilder, notes: &[sheet::Note]) -> Result<Vec<Pair>, String> {
+        let n = s.add(self.recipe);
+        write(s, n, (self.name, self.lasts()), notes, |sound| {
+            plainly(&self.recipe, sound)
+        })?;
+        Ok(vec![n.pair()])
+    }
     fn tour(&self, s: &mut SongBuilder, desk: &mut Desk, at: i64) -> Result<usize, String> {
         let level = authored(self.name)?;
         use dsp::wobble::Mouth;
@@ -437,6 +505,15 @@ impl Entry for Own<Kit> {
     }
     fn ports(&self) -> &'static [PortSpec] {
         Kit::PORTS
+    }
+    fn play(&self, s: &mut SongBuilder, notes: &[sheet::Note]) -> Result<Vec<Pair>, String> {
+        let k = s.add(self.recipe);
+        write(s, k, (self.name, false), notes, |sound| match sound {
+            Sound::Stroke(word) => Stroke::named(word),
+            Sound::Pitch(_) => None,
+        })?;
+        let groups = 0..crate::instruments::storm::GROUPS as u16;
+        Ok(groups.map(|g| k.channels(2 * g, 2 * g + 1)).collect())
     }
     fn tour(&self, s: &mut SongBuilder, desk: &mut Desk, at: i64) -> Result<usize, String> {
         let level = authored(self.name)?;
@@ -516,9 +593,6 @@ pub fn catalogue() -> Vec<Box<dyn Entry>> {
     all.extend(rows(sung::PRESETS, "Choirs", |p| {
         (Choirs::new(*p), p.name, p.says, p.kind())
     }));
-    all.extend(rows(chip::PRESETS, "Chip", |p| {
-        (Chip::new(*p), p.name, p.says, p.kind)
-    }));
     all.extend(rows(struck::LUTE_PRESETS, "Lutes", |p| {
         (Lutes::new(*p), p.name, p.says, p.kind)
     }));
@@ -548,15 +622,8 @@ pub fn catalogue() -> Vec<Box<dyn Entry>> {
     all.extend(rows([Harpsichord::new()], "Harpsichord", |h| {
         (h, Harpsichord::NAME, Harpsichord::SAYS, Role::Chords)
     }));
-    all.extend(rows([ChipDrums::new()], "ChipDrums", |d| {
-        let says = "8-bit console noise percussion: short thump, snare, ticks";
-        (d, "chip kit", says, Role::Drums)
-    }));
     all.extend(rows(ModelKit::all(), "ModelKit", |k| {
         (k, k.name, k.says, Role::Drums)
-    }));
-    all.extend(rows(machine::PRESETS, "Machine", |p| {
-        (Machine::new(*p), p.name, p.says, Role::Drums)
     }));
     all.extend(rows(gabber::PRESETS, "Gabber", |p| {
         (Gabber::new(*p), p.name, p.says, Role::Drums)

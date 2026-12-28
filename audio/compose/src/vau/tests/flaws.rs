@@ -6,13 +6,13 @@
 use super::super::books::{WORLDS, shelf};
 use super::super::music::{Event, What};
 use super::super::play::{self, Song};
-use super::super::{Piece, song, styled};
+use super::super::{Piece, piece, song, style, styled};
 use super::every_style::styles;
 use crate::pattern::lower::RATE;
 use crate::pattern::measure::{frame, loudness, render};
 use crate::pattern::score::{Role, Score};
 use crate::pattern::time::Q;
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
 
 fn made(genre: &str, style: &str, n: u64) -> (Piece, Song) {
@@ -257,6 +257,11 @@ fn a_rise_louder_than_its_drop_is_caught() {
 
 // ---- The end ----
 
+/// Whether a page says that its song ends on a blow: its last scene is hot.
+fn says_a_blow(p: &Piece) -> bool {
+    super::scenes(&p.page).last().is_some_and(|s| s.heat >= 0.6)
+}
+
 /// Where a song that ends hot has its last blow, struck by three at the least and
 /// with half a bar after it; and where the last of what it struck is let go of.
 fn last_blow(p: &Piece, s: &Song) -> Option<(f64, f64)> {
@@ -265,12 +270,11 @@ fn last_blow(p: &Piece, s: &Song) -> Option<(f64, f64)> {
     let who: BTreeSet<&str> = (p.beats.iter().filter(|b| b.at > blow - 0.05))
         .map(|b| b.who.as_str())
         .collect();
-    let hot = p.score.chart.sections.last()?.energy >= 0.6;
     let held = |e: &&Event| e.part.is_some() && matches!(e.what, What::Note { .. } | What::Read(_));
     let off = (s.music.events.iter().filter(held))
         .map(|e| e.at.to_f64() + e.len.to_f64())
         .fold(blow, f64::max);
-    (hot && who.len() >= 3 && end - blow > 0.45).then_some((blow, off))
+    (who.len() >= 3 && end - blow > 0.45).then_some((blow, off))
 }
 
 /// The song from its last eight bars' scene on, and from when that is; or all of
@@ -306,12 +310,23 @@ fn comes_back(after: &[f32], top: f32) -> Option<String> {
     None
 }
 
-fn ends_dead(genre: &str, least: usize) {
+/// Asks every style of a genre whose pages say that a song ends on a blow; and each
+/// song that says so has one.
+fn ends_dead(genre: &str) {
     let (mut asked, mut wrong) = (0, Vec::new());
     for style in styles(genre) {
         let songs = (0..10).map(|n| (n, made(genre, style, n)));
-        let mut dead = songs.filter_map(|(n, (p, s))| Some((n, last_blow(&p, &s)?, p, s)));
-        let Some((n, (blow, off), p, s)) = dead.next() else {
+        let (mut dead, mut unheard) = (None, Vec::new());
+        for (n, (p, s)) in songs.filter(|(_, (p, _))| says_a_blow(p)) {
+            match last_blow(&p, &s) {
+                Some(at) => dead = dead.or(Some((n, at, p, s))),
+                None => unheard.push(n),
+            }
+        }
+        if !unheard.is_empty() {
+            wrong.push(format!("{style} {unheard:?}: said, and no blow is heard"));
+        }
+        let Some((n, (blow, off), mut p, s)) = dead else {
             continue;
         };
         asked += 1;
@@ -334,19 +349,173 @@ fn ends_dead(genre: &str, least: usize) {
         tenths[off + 25] = shut;
         tenths[off..].fill(top - 30.0);
         assert!(comes_back(&tenths[off..], top).is_some(), "{style} {n}");
+        // And one whose blow is struck by nobody but the first of them.
+        let last = p.beats.last().unwrap().clone();
+        p.beats
+            .retain(|b| b.at <= last.at - 0.05 || b.who == last.who);
+        assert!(
+            says_a_blow(&p) && last_blow(&p, &s).is_none(),
+            "{style} {n}"
+        );
     }
     assert!(wrong.is_empty(), "{genre}: {wrong:#?}");
-    assert!(asked >= least, "{genre}: {asked} styles");
+    assert!(asked > 0, "{genre}: no page says that it ends on a blow");
 }
 
 #[test]
 fn nothing_comes_back_after_the_last_blow_of_breakcore() {
-    ends_dead("breakcore", 5);
+    ends_dead("breakcore");
 }
 
 #[test]
 fn nothing_comes_back_after_the_last_blow() {
-    ends_dead("dubstep", 3);
-    ends_dead("trap", 1);
-    ends_dead("black metal", 1);
+    ends_dead("dubstep");
+    ends_dead("trap");
+    ends_dead("black metal");
+}
+
+// ---- Holes ----
+
+/// The longest run of 100 ms steps more than `UNDER` dB below a scene's median
+/// (its tail included), if it lasts at least `hold` steps.
+fn hole_in(tenths: &[f32], hold: usize) -> Option<(usize, usize, f32, f32)> {
+    const UNDER: f32 = 15.0;
+    if tenths.len() < hold {
+        return None;
+    }
+    let mut sorted = tenths.to_vec();
+    sorted.sort_by(f32::total_cmp);
+    let med = sorted[sorted.len() / 2];
+    let floor = med - UNDER;
+    let (mut best, mut at, mut run, mut worst, mut start) = (0, 0, 0, 0.0f32, 0);
+    for (i, &x) in tenths.iter().enumerate() {
+        if x < floor {
+            if run == 0 {
+                start = i;
+                worst = x;
+            }
+            run += 1;
+            worst = worst.min(x);
+            if run > best {
+                best = run;
+                at = start;
+            }
+        } else {
+            run = 0;
+        }
+    }
+    (best >= hold).then_some((at, best, worst, med))
+}
+
+/// No scene of the living styles in `part` of `parts` (before its close, tail
+/// included) drops more than 15 dB below its own median for 600 ms (800 ms in
+/// a solo opening).
+fn living_scene_holes(part: usize, parts: usize) {
+    // Planted: a 600 ms hole in the middle and at the very tail are caught; a 400 ms breath passes.
+    let mut flat = vec![-12.0f32; 40];
+    flat[15..21].fill(-30.0);
+    assert!(hole_in(&flat, 6).is_some(), "middle hole missed");
+    let mut tail = vec![-12.0f32; 40];
+    tail[34..40].fill(-30.0);
+    assert!(hole_in(&tail, 6).is_some(), "tail hole missed");
+    let mut breath = vec![-12.0f32; 40];
+    breath[15..19].fill(-30.0);
+    assert!(hole_in(&breath, 6).is_none(), "short breath flagged");
+
+    // Gather three songs of each of living's eight kinds (which live in one book, not STYLES).
+    let mut kinds: BTreeMap<String, Vec<u64>> = BTreeMap::new();
+    for n in 0..300 {
+        let kind = style("living", n).unwrap();
+        let entry = kinds.entry(kind).or_default();
+        if entry.len() < 3 {
+            entry.push(n);
+        }
+        if kinds.len() >= 8 && kinds.values().all(|v| v.len() >= 3) {
+            break;
+        }
+    }
+    assert!(
+        kinds.len() >= 8 && kinds.values().all(|v| v.len() == 3),
+        "living kinds: {kinds:?}"
+    );
+    let mine: Vec<(String, Vec<u64>)> = kinds
+        .into_iter()
+        .enumerate()
+        .filter(|(i, _)| i % parts == part)
+        .map(|(_, pair)| pair)
+        .collect();
+    assert!(!mine.is_empty());
+
+    let step = 2 * frames(100.0);
+    let all: Vec<String> = std::thread::scope(|scope| {
+        let handles: Vec<_> = mine
+            .into_iter()
+            .map(|(kind, seeds)| {
+                scope.spawn(move || {
+                    let mut wrong = Vec::new();
+                    for n in seeds {
+                        let p = piece("living", n).unwrap_or_else(|e| panic!("{kind} {n}: {e}"));
+                        let audio = render(&p.score, 0.0).unwrap();
+                        let bpm = p.score.chart.bpm.get();
+                        for sec in &p.score.chart.sections {
+                            let hold = match sec.role {
+                                Role::Close | Role::Gap => continue,
+                                Role::Open => 8,
+                                Role::Quiet | Role::Lift | Role::Hard => 6,
+                            };
+                            let a = 2 * frame(sec.span.from().to_f64(), bpm, RATE as f32);
+                            let b = (2 * frame(sec.span.to().to_f64(), bpm, RATE as f32))
+                                .min(audio.len());
+                            if b <= a {
+                                continue;
+                            }
+                            let tenths: Vec<f32> = audio[a..b]
+                                .chunks_exact(step)
+                                .map(|x| {
+                                    db((x.iter().map(|v| v * v).sum::<f32>() / x.len() as f32)
+                                        .sqrt())
+                                })
+                                .collect();
+                            if let Some((at, len, worst, med)) = hole_in(&tenths, hold) {
+                                wrong.push(format!(
+                                    "{kind} {n} {} ({:.0}..{:.0}): {} ms at +{:.1} s ({worst:.1} vs med {med:.1} dB)",
+                                    sec.name,
+                                    sec.span.from().to_f64(),
+                                    sec.span.to().to_f64(),
+                                    len * 100,
+                                    at as f32 * 0.1,
+                                ));
+                            }
+                        }
+                    }
+                    wrong
+                })
+            })
+            .collect();
+        handles
+            .into_iter()
+            .flat_map(|h| h.join().unwrap())
+            .collect()
+    });
+    assert!(all.is_empty(), "living scene holes:\n{}", all.join("\n"));
+}
+
+#[test]
+fn no_living_scene_drops_into_a_hole_a() {
+    living_scene_holes(0, 4);
+}
+
+#[test]
+fn no_living_scene_drops_into_a_hole_b() {
+    living_scene_holes(1, 4);
+}
+
+#[test]
+fn no_living_scene_drops_into_a_hole_c() {
+    living_scene_holes(2, 4);
+}
+
+#[test]
+fn no_living_scene_drops_into_a_hole_d() {
+    living_scene_holes(3, 4);
 }

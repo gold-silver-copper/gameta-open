@@ -5,11 +5,14 @@ use crate::measure::amp_db;
 use crate::*;
 
 const R: f32 = 44_100.0;
-const LUTES: [(&str, Lute); 4] = [
+const LUTES: [(&str, Lute); 7] = [
     ("oud", Lute::OUD),
     ("kanun", Lute::KANUN),
     ("tres", Lute::TRES),
     ("tambura", Lute::TAMBURA),
+    ("kora", Lute::KORA),
+    ("koto", Lute::KOTO),
+    ("tanpura", Lute::TANPURA),
 ];
 
 fn note(lute: Lute, pluck: Pluck, n: f32, vel: f32, held: f32, seconds: f32) -> Vec<f32> {
@@ -251,7 +254,8 @@ fn a_stopped_string_is_duller_and_shorter_than_an_open_one() {
 /// played, the start of the note rings the box at its own resonances
 /// (in the first 0.15 s there is 6 dB and more at each of the first
 /// three than half way to the next, where no partial of the note is
-/// near either).
+/// near either: an eighth part off, and as far as a window of 0.15 s
+/// tells two tones apart, 13 Hz).
 #[test]
 fn the_body_rings_at_its_own_resonances_whatever_the_note() {
     for (name, lute) in LUTES {
@@ -267,7 +271,7 @@ fn the_body_rings_at_its_own_resonances_whatever_the_note() {
             // (A course in octaves sounds the octave under its note too.)
             let octaves = lute.courses().iter().any(|c| c.octave);
             let f = if octaves { 0.5 * f } else { f };
-            let near = |at: f32| ((at / f).round() * f - at).abs() < 0.12 * at;
+            let near = |at: f32| ((at / f).round() * f - at).abs() < (0.12 * at).max(2.0 / 0.15);
             let x = windowed(&x);
             for (k, pair) in body.windows(2).take(3).enumerate() {
                 let (here, between) = (pair[0], (pair[0] * pair[1]).sqrt());
@@ -338,16 +342,19 @@ fn every_note_is_in_tune_and_a_quarter_tone_is_a_place_on_the_neck() {
 }
 
 /// Played harder a note is louder and brighter, strictly at each of
-/// five steps.
+/// five steps. (Over its whole spectrum: the partials of a string that
+/// rolls onto its bridge are not whole multiples of the note.)
 #[test]
 fn louder_is_brighter() {
     for (name, lute) in LUTES {
         let (low, top) = lute.range();
         for n in [low + 2.0, low + 14.0, top - 9.0] {
-            let f = hz(n);
             let steps = [0.1, 0.3, 0.5, 0.75, 1.0].map(|vel| {
                 let x = note(lute, Pluck::Note, n, vel, 1.0, 0.5);
-                (level(&x, 0.0, 0.4), centroid(span(&x, 0.02, 0.4), R, f))
+                (
+                    level(&x, 0.0, 0.4),
+                    spectrum(span(&x, 0.02, 0.4), R, 2000.0).0,
+                )
             });
             for pair in steps.windows(2) {
                 assert!(
@@ -361,19 +368,23 @@ fn louder_is_brighter() {
 
 /// A tremolo is the plectrum going down and up: a note held a second
 /// has ten to fourteen strokes in it, each a new attack, and stops with
-/// the note; a plain note has one.
+/// the note; a plain note has one. (Not on a tanpura: it has no plectrum, and a
+/// fingertip's stroke goes under in what rings on.)
 #[test]
 fn a_tremolo_is_separate_strokes_for_as_long_as_the_note_is_held() {
-    for (name, lute) in LUTES {
+    for (name, lute) in LUTES.into_iter().filter(|l| l.0 != "tanpura") {
         let n = lute.range().0 + 12.0;
         let x = note(lute, Pluck::Tremolo, n, 0.7, 1.0, 1.6);
         // (A stroke is heard as a lift of the sound, 2 dB and more, or
         // on strings that ring still as a lift of its top, which dies
         // between strokes and is new with each: of the sound's change
-        // from sample to sample, twice over, 3 dB and more.)
+        // from sample to sample, twice over, 3 dB and more. Not on one that
+        // rolls onto its bridge, whose top swells after a stroke by itself.)
         let change = |x: &[f32]| -> Vec<f32> { x.windows(2).map(|w| w[1] - w[0]).collect() };
         let mut all = strokes(&x, 2.0);
-        all.extend(strokes(&change(&change(&x)), 3.0));
+        if lute.lies == 0.0 {
+            all.extend(strokes(&change(&change(&x)), 3.0));
+        }
         all.sort_by(f32::total_cmp);
         let mut strokes: Vec<f32> = Vec::new();
         for at in all {
@@ -1081,9 +1092,10 @@ fn a_strum_is_over_within_its_shortest_note() {
                     p.play(pluck, hz(n), 0.7, held, None);
                 }
                 let _ = p.run();
-                let waits: Vec<u32> = p.courses().into_iter().filter_map(|(_, w)| w).collect();
-                assert_eq!(waits.len(), 3, "{name} {pluck:?}");
-                let last = waits.iter().copied().max().unwrap();
+                // (A single string that is first is struck already, and waits for nothing.)
+                let courses = p.courses();
+                assert_eq!(courses.len(), 3, "{name} {pluck:?}");
+                let last = courses.iter().filter_map(|(_, w)| *w).max().unwrap();
                 assert!(
                     last < most,
                     "{name} {pluck:?} held {held}: the last stroke in {last}"

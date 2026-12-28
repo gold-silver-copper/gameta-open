@@ -84,6 +84,15 @@ fn told(
     books: impl Fn(&str) -> Option<String> + 'static,
     as_written: bool,
 ) -> Result<(Song, Vec<Told>), read::Fault> {
+    // (Without its rows no song can hire anybody.)
+    synth::instruments::node::sounds::book().map_err(|why| read::Fault {
+        at: read::At {
+            file: "kinds.vau".into(),
+            line: 1,
+            col: 1,
+        },
+        said: why.into(),
+    })?;
     let mut ev = Eval::new(Box::new(books));
     ev.as_written = as_written;
     ev.page = file.into();
@@ -264,6 +273,9 @@ fn sounds(song: &Song) -> Result<Vec<Beat>, crate::pattern::time::Refused> {
             }
         };
         for e in &events {
+            if let What::Palm { .. } = e.what {
+                say(e.at.to_f64(), Sound::Drum);
+            }
             if let What::Note { pitch, .. } = e.what {
                 let what = if stomps {
                     Sound::Kick

@@ -867,7 +867,10 @@ pub fn rests(m: &Music) -> R<String> {
     // (What only grazes a sixteenth is not in it: a swung or a pushed note.)
     let hair = Q::ratio::<1, 64>();
     for e in &m.events {
-        if !matches!(e.what, What::Note { .. } | What::Hit { .. }) {
+        if !matches!(
+            e.what,
+            What::Note { .. } | What::Hit { .. } | What::Palm { .. }
+        ) {
             continue;
         }
         let from = e.at.plus(hair)?.times(16)?.floor().max(0) as usize;

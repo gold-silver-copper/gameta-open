@@ -5,7 +5,7 @@ use super::chance;
 use super::eval::{
     Blame, Eval, Here, Names, Op, Param, R, SETTINGS, Section, Stretch, Value, changed, later,
 };
-use super::music::{Event, Length, Music, Pull, Taken, Told, What};
+use super::music::{Air, Event, Length, Music, Palm, Pull, Taken, Told, What};
 use super::read::{At, Form, Node};
 use super::table::Words;
 use super::tape::{self, Read};
@@ -202,25 +202,14 @@ const PRIMS: &[(&str, Prim)] = &[
         }
     }),
     // What a sound has a word at, `(sound-at 'drive (source yoi))`: as it says, or
-    // else as its instrument has it by itself. (A page says `(knob drive m)`.)
+    // else as its instrument has it by itself, and of what goes from here to there what
+    // is left. (A page says `(knob drive m)`.)
     ("sound-at", |ev, c, x, h| {
         let [w, s] = operands(c, x, "(knob word sound)")?;
         let (Value::Code(w), Value::Code(s)) = (ev.eval(w, h)?, ev.eval(s, h)?) else {
             return c.fault("(knob word sound)");
         };
-        let settings = s.list().and_then(|l| l.get(1..)).unwrap_or_default();
-        if let Some(said) = settings.iter().rev().find(|s| s.head() == w.word()) {
-            return match said.list() {
-                Some([_, to]) => ev.eval(to, h),
-                _ => said.fault("a sound's setting is (name value)"),
-            };
-        }
-        let of = s.head().or(s.word()).and_then(super::play::instrument);
-        let knobs = of.map(|(i, _)| super::turned::knobs(i)).unwrap_or_default();
-        match knobs.iter().find(|k| Some(k.word) == w.word()) {
-            Some(k) => Ok(Value::Num(chance::fine(f64::from(k.default)))),
-            None => c.fault(format!("{s} has no `{w}` to set")),
-        }
+        super::sounds::by_now(ev, c, w.word().unwrap_or_default(), &s, h)
     }),
     ("turned-into", super::sounds::turned_into),
     ("nth", nth),
@@ -943,9 +932,20 @@ const WAYS: usize = 3;
 /// with the heat it comes in at and the ways it can be said, of which a song
 /// takes three (the first always among them, in what a song is known by). A first line
 /// `(walk (shift flip)...)` gives the song switch-ups: each section is the
-/// one before moved by one of them, and the last is home again.
+/// one before moved by one of them, and the last is home again. A line `(over way)` says
+/// what chords all of them stand on: without it nothing that is played settles on any.
 fn unfold(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
     let ([bars, short, long], lines) = leading(call, x, "(unfold bars short long lines...)")?;
+    let (over, lines): (Vec<&Node>, Vec<&Node>) =
+        lines.iter().partition(|l| l.head() == Some("over"));
+    let over = match over.as_slice() {
+        [] => None,
+        [l] if l.list().is_some_and(|l| l.len() == 2) => {
+            (filled(ev, l, here)?.list()).and_then(|l| Some(l.get(1)?.to_string()))
+        }
+        [l, ..] => return l.fault("scenes stand on one thing: (over chords)"),
+    };
+    let lines = lines.as_slice();
     let mut gens = Vec::new();
     let lines = match lines.split_first() {
         Some((w, rest)) if w.head() == Some("walk") => {
@@ -1009,7 +1009,16 @@ fn unfold(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
     let turn = ev.draw_as("unfold");
     let seed = ev.song.seed;
     let mut out = Vec::new();
-    let form = super::unfold::unfold(bars, (short, long), &voices, turn, seed, &gens, &instead);
+    let over = over.as_deref();
+    let form = super::unfold::unfold(
+        bars,
+        (short, long),
+        &voices,
+        turn,
+        seed,
+        &gens,
+        (over, &instead),
+    );
     for s in form.or_else(|e| call.fault(e))? {
         for n in super::read::read(&call.at.file, &s)? {
             out.push(Value::Code(n));
@@ -1226,6 +1235,8 @@ fn the(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
         Some("meter") => ev.song.meter,
         Some("round") => Q::bars(w.round),
         Some("role") => return Ok(word(call, &w.role)),
+        // (Who is being given this; a page's own word where nobody is.)
+        Some("who") => return Ok(word(call, w.who.as_deref().unwrap_or("nobody"))),
         Some("next") => return Ok(word(call, &w.next)),
         Some("chord") => Q::bars(root(&there_, w.now)),
         Some("heat") => fine(w.heat)?,
@@ -2114,13 +2125,51 @@ fn chords(ev: &mut Eval, _: &Node, x: &[Node], here: &Here) -> R<Value> {
 /// `x`, `o` lighter, `,` a ghost, `3` a roll of three; `|` and spaces say nothing. As long as its
 /// longest line, the others round and round. A cool drummer leaves the
 /// ghosts out.
+/// What a line of a grid strikes: a drum of a kit, or a skin under a hand.
+#[derive(Clone, Copy)]
+enum Struck {
+    Kit(Drum),
+    Hand(Palm),
+}
+
+impl Struck {
+    /// Its place among all there are.
+    fn place(self) -> u64 {
+        match self {
+            Struck::Kit(d) => d as u64,
+            Struck::Hand(p) => 64 + p as u64,
+        }
+    }
+
+    fn at(self, vel: f32, tune: f32, air: Air) -> What {
+        match self {
+            Struck::Kit(drum) => What::Hit {
+                drum,
+                vel,
+                tune,
+                air,
+            },
+            Struck::Hand(stroke) => What::Palm {
+                stroke,
+                vel,
+                tune,
+                air,
+            },
+        }
+    }
+}
+
 fn grid(ev: &mut Eval, _: &Node, x: &[Node], here: &Here) -> R<Value> {
     let mut lines = Vec::new();
     for l in x {
         let Some([drum, pattern]) = l.list() else {
             return l.fault("a line of a grid is (drum \"x---\")");
         };
-        let Some(which) = drum.word().and_then(drum_named) else {
+        let named = |w| {
+            let hand = || Palm::named(w).map(Struck::Hand);
+            drum_named(w).map(Struck::Kit).or_else(hand)
+        };
+        let Some(which) = drum.word().and_then(named) else {
             return drum.fault(format!("no drum `{drum}`"));
         };
         let Value::Text(t) = ev.eval(pattern, here)? else {
@@ -2161,7 +2210,7 @@ fn grid(ev: &mut Eval, _: &Node, x: &[Node], here: &Here) -> R<Value> {
                     } else {
                         ((place * 16 + k as u64) << 3) | j
                     };
-                    chance::dice(ev.song.seed ^ (drum as u64) << 40, slot)
+                    chance::dice(ev.song.seed ^ drum.place() << 40, slot)
                 };
                 // (Never two strokes alike: how hard, and where on the head;
                 // each sub-stroke of a roll gets its own draw.)
@@ -2175,12 +2224,11 @@ fn grid(ev: &mut Eval, _: &Node, x: &[Node], here: &Here) -> R<Value> {
                     at: into.blame(node)?,
                     len: one,
                     part: None,
-                    what: What::Hit {
-                        drum,
-                        vel: w.strike(vel * hand * (0.7 + 0.3 * swell)),
-                        tune: (2.4 * w.varied * (own(3) - 0.5)) as f32,
-                        air: w.air(),
-                    },
+                    what: drum.at(
+                        w.strike(vel * hand * (0.7 + 0.3 * swell)),
+                        (2.4 * w.varied * (own(3) - 0.5)) as f32,
+                        w.air(),
+                    ),
                     by: node.at.clone(),
                     light: None,
                     line: None,
@@ -2332,7 +2380,8 @@ fn dynamics(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
             (Some(p), None) | (None, Some(p)) => p.1,
             (None, None) => 0.0,
         };
-        if let What::Note { vel, .. } | What::Hit { vel, .. } = &mut e.what {
+        if let What::Note { vel, .. } | What::Hit { vel, .. } | What::Palm { vel, .. } = &mut e.what
+        {
             *vel = (f64::from(*vel) * 10f64.powf(db / 20.0)).clamp(0.02, 1.0) as f32;
         }
     }
@@ -2345,7 +2394,8 @@ fn swell(all: &mut Music) {
     for e in &mut all.events {
         let done = (e.at.to_f64() / len).clamp(0.0, 1.0);
         let by = 10f64.powf(-9.0 * (1.0 - done) / 20.0) as f32;
-        if let What::Note { vel, .. } | What::Hit { vel, .. } = &mut e.what {
+        if let What::Note { vel, .. } | What::Hit { vel, .. } | What::Palm { vel, .. } = &mut e.what
+        {
             *vel *= by;
         }
     }
@@ -3617,6 +3667,11 @@ pub fn rewritten(ev: &mut Eval, line: &Node, len: Q, here: &Here) -> R<Vec<Told>
     // (It stands in a text of its own from here on, all of it: the page has
     // only what it was at first.)
     let nth = ev.song.versions.len();
+    // (The very same expression, where it stood: one like it is another.)
+    let before = said.list().unwrap_or_default();
+    let kept = now.list().unwrap_or_default().iter();
+    let kept = kept.filter(|s| before.contains(s)).filter_map(Node::head);
+    ev.kept.insert(nth, kept.map(str::to_owned).collect());
     ev.firsts.insert(nth, first);
     let (now, text) = ev.version(&now)?;
     ev.made_of.insert(nth, now.clone());
@@ -3691,6 +3746,15 @@ fn edits_in(
     {
         let into = e.saying(Form::Word("turned-into".into()));
         out.push(e.saying(Form::List([into, e.clone()].into())));
+        return Ok(());
+    }
+    // (And `(torn 8)`: that kind in eight bars.)
+    if let Some([kind, over]) = e.list()
+        && kinds.iter().any(|k| Some(k.0) == kind.word())
+        && matches!(over.form, Form::Num(..))
+    {
+        let into = e.saying(Form::Word("turned-into".into()));
+        out.push(e.saying(Form::List([into, kind.clone(), over.clone()].into())));
         return Ok(());
     }
     if let Some(p) = phrase {
@@ -4051,8 +4115,10 @@ fn stood_on(ev: &mut Eval, over: Option<&Node>, there: &Here) -> R<Here> {
 /// back again. (Never so much that it does not die away.)
 ///   An echo belongs in the tune's gaps, not on its peaks: triplets under a quick tune
 /// chatter, and what comes a beat and a half late lags behind. Three quarters of a beat
-/// is what a song has if it says nothing, and good for most; a scene wants another where
-/// its tune is sparse, `(echoes 1 0.75)` under long notes. (By a listener, blind.)
+/// is what a song has if it says nothing, and good for most. `(echoes 1 0.75)` under long
+/// notes was liked in a clip and not in the song: at 140 beats a minute it rings for ten
+/// seconds, over every breath and into the next chord, and on when the song is over. (By a
+/// listener, blind: so an echo is judged on the whole song.)
 ///   One of a player's own is for a tune with gaps too, where it sits beside the tune. Not
 /// for a held line that changes its pitch: it thickens the note, and carries the old one
 /// over the change. (Heard twice, the same way both times.)

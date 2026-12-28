@@ -637,6 +637,10 @@ const LATE_AGING: f32 = 0.05;
 /// before the next sixteenth at any tempo riffs are played at.
 const STOP_RING: f32 = 0.06;
 const STOP: f32 = 0.02;
+/// How far that hand's fall goes on, unheard from a millionth on, until the string
+/// under it is 120 dB down (after twice [`STOP_RING`]) and is left at rest. (Its level
+/// by [`KsString::level`] falls much slower than it does.)
+const AT_REST: f32 = 1e-18;
 /// The widest [`Patch::touch`] (dB).
 const LOUDEST_TOUCH: f32 = 120.0;
 
@@ -835,6 +839,8 @@ impl Guitar {
                     seed,
                 );
                     ks.wear(patch.wear);
+                    // (Pick and pickup lie near the bridge: nothing between them.)
+                    ks.join(1.0);
                     ks
                 },
                 take: i / strings,
@@ -1010,6 +1016,10 @@ impl Guitar {
         for s in &mut self.slots {
             s.listen(place);
             s.ks.wear(wear);
+            // (One the hands have stopped stays stopped.)
+            if s.hold == 0 && s.wait.is_none() {
+                s.ks.damp(s.ring);
+            }
         }
     }
 
@@ -1673,7 +1683,12 @@ impl Guitar {
             // sound taken out at once. A note let go rings down as a
             // string does.
             if p.voicing.is_some() && (s.palm || p.choke) && s.wait.is_none() && s.hold == 0 {
-                s.open = if s.open > 1e-6 { s.open * stop } else { 0.0 };
+                s.open *= stop;
+                if s.open < AT_REST {
+                    s.open = 0.0;
+                    s.ks.silence();
+                    continue;
+                }
             }
             // What the amp puts back into a held string, open under the palm:
             // the partial that answers grows until the amp is full.
@@ -1695,7 +1710,8 @@ impl Guitar {
                 s.ks.brush((PICK_AT * s.fretted()).min(0.48), GRIP * (1.0 - left / contact));
             }
             if let Some(x) = sum.get_mut(s.take) {
-                *x += s.ks.heard() * s.open * s.level * s.near;
+                let open = if s.open > 1e-6 { s.open } else { 0.0 };
+                *x += s.ks.heard() * open * s.level * s.near;
             }
         }
         self.jitter = jitter;

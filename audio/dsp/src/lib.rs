@@ -5,6 +5,7 @@
 pub const SR: f32 = 44_100.0;
 
 pub mod amp;
+pub mod anew;
 pub mod bass808;
 mod blown;
 pub mod brass;
@@ -19,6 +20,7 @@ pub mod dust;
 pub mod dynamics;
 pub mod env;
 pub mod filter;
+mod flare;
 pub mod gate;
 pub mod guitar;
 pub mod harpsichord;
@@ -58,6 +60,7 @@ pub mod wind;
 pub mod wobble;
 
 pub use amp::{Amp, Cab, Triodes};
+pub use anew::Anew;
 pub use bass808::{Bass808, Tone808};
 pub use brass::{Brass, Patch as BrassPatch, Turns as BrassTurns};
 pub use cello::Bowing;
@@ -105,8 +108,8 @@ pub use tape::Tape;
 pub use tines::{Press as TinePress, Setup as TineSetup, Tines, Tremolo};
 pub use tonewheels::{Drawn as Drawbars, Speaker, Tonewheels};
 pub use truepeak::TruePeak;
-pub use width::{Crush, Send, Utility, Width, WidthDry};
 pub use tube::Breath;
+pub use width::{Crush, Send, Utility, Width, WidthDry};
 pub use wind::{Bore, Habits, Mouth, Patch as WindPatch, Turns as WindTurns, Wind};
 pub use wobble::{Mouth as Wobbling, Patch as WobblePatch, Wobble};
 

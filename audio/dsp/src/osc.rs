@@ -89,10 +89,8 @@ pub fn sin_turns(t: f32) -> f32 {
     y * (1.0 - y2 / 6.0 * (1.0 - y2 / 20.0 * (1.0 - y2 / 42.0 * (1.0 - y2 / 72.0))))
 }
 
-/// A bare phase that reads as any wave: advance it once per sample, then
-/// ask for as many shapes as you like from that one phase (crossfade a saw
-/// into a square without two oscillators drifting apart). `Default` is a
-/// phase at 0.
+/// A bare phase: advance it once per sample, then read where it is, or a saw
+/// from there. `Default` is a phase at 0.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Phase {
     t: f32,
@@ -124,31 +122,8 @@ impl Phase {
         self.t
     }
 
-    pub fn sine(&self) -> f32 {
-        sin_turns(self.t)
-    }
-
     pub fn saw(&self) -> f32 {
         saw(self.t, self.dt)
-    }
-
-    pub fn square(&self) -> f32 {
-        square(self.t, self.dt)
-    }
-
-    pub fn pulse(&self, width: f32) -> f32 {
-        pulse(self.t, self.dt, width)
-    }
-
-    /// A pulse with its average taken out, so changing the width doesn't
-    /// move it off centre.
-    pub fn pulse_centred(&self, width: f32) -> f32 {
-        let w = width.max(self.dt).min(1.0 - self.dt);
-        pulse(self.t, self.dt, width) - (2.0 * w - 1.0)
-    }
-
-    pub fn triangle(&self) -> f32 {
-        triangle(self.t, self.dt)
     }
 }
 

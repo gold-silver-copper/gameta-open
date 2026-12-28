@@ -4,12 +4,11 @@
 //! ([`mod@node::catalogue`]).
 //!
 //! Where their sound comes from:
-//! - [`mod@rack`]: four-operator FM, wavetables, the acid line, the drum
-//!   machine's hits and the string and pad rigs, by patch;
+//! - [`mod@rack`]: four-operator FM, wavetables, the acid line, and the
+//!   string and pad rigs, by patch;
 //! - [`storm`]: the storm band's kit, basses, keys, leads and pads;
 //! - [`modelled`] and [`synth`]: the struck, plucked and blown bodies
 //!   (congas, tabla, gongs, bells...) as patches of a small voice;
-//! - [`chip`]: the 8-bit console's channels;
 //! - [`played`]: eleven instruments each from its own excitation and
 //!   body (the steel pan, the kora, the accordion...);
 //! - and the models in `dsp` (bowed strings, brass, winds, the organs,
@@ -18,7 +17,6 @@
 //! Adding an instrument: a row of a node's presets (one row, one preset);
 //! a new family: a node ([`node`]: a kind, its hit, its ports, its rows).
 
-pub mod chip;
 pub mod model;
 pub mod modelled;
 pub mod node;

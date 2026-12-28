@@ -44,8 +44,9 @@ use crate::song::{
     What,
 };
 use dsp::cello::{
-    Ask, Bow, Bowing, Cellist as DspCellist, Cello as DspCello, Feel, Hand, Lies, Pluck, Pull,
-    STOPS, STRINGS, Size, Stop, Turns,
+    Ask, Bow, Bowing, Cello as DspCello, Feel, Hand, Playing, Pluck, Pull, STOPS, STRINGS, Section,
+    Size, Stop, Turns,
+    size::{OUT, node_by},
 };
 use dsp::{Resampler, Restore};
 use std::sync::Arc;
@@ -443,6 +444,9 @@ pub struct CelloNode {
     active: Option<ActiveNote>,
     /// What the arm feels of the string it draws.
     feel: Feel,
+    /// The nodes of the note that is held (m from the bridge), and its string
+    /// and pitch.
+    nodes: ([f32; 14], (usize, f32)),
     /// Whether it came in in the middle of its note (a seek), and the bow is
     /// to be found drawing it.
     enters: bool,
@@ -488,6 +492,7 @@ impl CelloNode {
             plucked: (0, 0.0),
             active: None,
             feel: Feel::NEW,
+            nodes: ([0.0; 14], (STRINGS, 0.0)),
             enters: false,
             vib_phase: 0.0,
             expr_pitch: 0.0,
@@ -539,7 +544,7 @@ impl CelloNode {
         };
         let f = cx.note_value(occ, Cello::FORCE).at(at);
         self.expr_force = if f.is_finite() {
-            f.clamp(0.4, 2.2)
+            Playing::presses(f.clamp(0.4, 2.2))
         } else {
             1.0
         };
@@ -778,29 +783,37 @@ impl CelloNode {
             // Scale velocity gently so soft notes still maintain clean Helmholtz slip.
             let dyn_gain = 0.28 + 0.72 * note.vel.clamp(0.0, 1.2);
             let habit = self.preset.habit;
-            let (draw, (way, leans)) = (note.bowing.drawing(how), self.arm(&note));
-            let quick = if note.span_secs > 0.0 {
-                how.quick(note.span_secs)
-            } else {
-                1.0
-            };
-            let drive = how.plain * draw.speed * quick * dyn_gain * (how.even / z).sqrt();
-            let timbre_shift = 1.0 - 0.35 * self.expr_timbre;
+            let (draw, (way, leans)) = (note.bowing.drawing(), self.arm(&note));
             // (By the bridge and over the board are places of their own, not
             // a share of where this player is used to draw.)
             let own = if draw.place == 1.0 { habit.place } else { 1.0 };
-            let near = (how.place * own * draw.place * dyn_gain.powf(-0.35) * timbre_shift)
-                .clamp(0.035, 0.21);
             let pitch_now = (note.pitch + self.expr_pitch + Self::drifts(&note)).max(open);
             let sounding = if pitch_now <= open + 0.02 {
                 1.0
             } else {
                 2f32.powf(-(pitch_now - open) / 12.0)
             };
-            // (`near` is a share of what sounds: the bow goes toward the
-            // bridge with the finger, or high up it would be drawn over the
-            // middle of the string, where it lets go twice a period.)
-            let v = drive * sounding.sqrt() * near;
+            // (As the player who has read the line bows it: [`Playing`].)
+            if self.nodes.1 != (s, note.pitch) {
+                self.nodes = (self.cello.nodes(s, dsp::hz(note.pitch)), (s, note.pitch));
+            }
+            let nodes = self.nodes.0.map(|n| n / (sounding * size.length));
+            let loud = 20.0 * dyn_gain.log10();
+            let most = OUT * how.place * draw.place.max(1.0);
+            let by = own * draw.place * (1.0 - 0.35 * self.expr_timbre);
+            let near = how.near(loud, by).clamp(0.035, most);
+            // (By the bridge it is the glass that is wanted: on a node there is none.)
+            let near = if note.bowing.mended() {
+                node_by(&nodes, near, most)
+            } else {
+                near
+            };
+            let len = if note.span_secs > 0.0 {
+                note.span_secs
+            } else {
+                f32::INFINITY
+            };
+            let v = how.pace(z, sounding, loud, len) * draw.speed * near;
             self.bow_flat +=
                 (how.tilted(dyn_gain, sounding) * draw.flat - self.bow_flat) * (dt / 0.03).min(1.0);
             plain = how.weight * leans * z * v / near;
@@ -930,16 +943,18 @@ impl CelloNode {
             }
         }
 
-        let (force, place) = how.leaning(self.bow_force.max(0.0), self.bow_place, self.feel.lean());
         let bow = Bow {
             speed: self.bow_speed,
-            force,
-            place,
+            force: self.bow_force.max(0.0),
+            place: self.bow_place,
             angle: self.bow_angle,
             along: self.bow_along,
             flat: self.bow_flat,
         };
-        let heard = self.cello.run(&bow, &hand);
+        let heard = self.cello.run(
+            &how.leaning(bow, &self.feel, || (self.expr_force, 0.0)),
+            &hand,
+        );
         if let Some(a) = self
             .active
             .filter(|a| a.bowing != Bowing::Pizzicato && a.bowing.mended())
@@ -1056,48 +1071,46 @@ impl Node for CelloNode {
 #[derive(Clone, Debug, PartialEq)]
 pub struct CellistPart {
     pub preset: CelloPreset,
-    pub asks: Arc<[Ask]>,
+    /// What is played: a chord is several lines, and a cello to each. (Two bows on
+    /// one cello were heard, blind, where a chord stands alone: notes went missing.)
+    pub lines: Arc<[Vec<Ask>]>,
     pub seed: u32,
-    /// Closed-loop pitch rehearsal passes (0 = unrehearsed, 1..=2 = rehearsed).
-    pub rehearse: usize,
     /// What is turned while it is played, known before it is planned.
     pub turns: Turns,
 }
 
 impl CellistPart {
-    pub fn new(preset: CelloPreset, asks: impl Into<Arc<[Ask]>>) -> CellistPart {
+    pub fn new(preset: CelloPreset, asks: Vec<Ask>) -> CellistPart {
+        CellistPart::of_lines(preset, vec![asks])
+    }
+
+    pub fn of_lines(preset: CelloPreset, lines: Vec<Vec<Ask>>) -> CellistPart {
         CellistPart {
             preset,
-            asks: asks.into(),
+            lines: lines.into(),
             seed: 0xCE11_0001,
-            rehearse: 0,
             turns: Turns::default(),
         }
     }
 
-    pub fn violin(asks: impl Into<Arc<[Ask]>>) -> CellistPart {
+    pub fn violin(asks: Vec<Ask>) -> CellistPart {
         CellistPart::new(VIOLIN, asks)
     }
 
-    pub fn viola(asks: impl Into<Arc<[Ask]>>) -> CellistPart {
+    pub fn viola(asks: Vec<Ask>) -> CellistPart {
         CellistPart::new(VIOLA, asks)
     }
 
-    pub fn cello(asks: impl Into<Arc<[Ask]>>) -> CellistPart {
+    pub fn cello(asks: Vec<Ask>) -> CellistPart {
         CellistPart::new(CELLO, asks)
     }
 
-    pub fn bass(asks: impl Into<Arc<[Ask]>>) -> CellistPart {
+    pub fn bass(asks: Vec<Ask>) -> CellistPart {
         CellistPart::new(BASS, asks)
     }
 
     pub fn seed(mut self, seed: u32) -> CellistPart {
         self.seed = seed;
-        self
-    }
-
-    pub fn rehearse(mut self, times: usize) -> CellistPart {
-        self.rehearse = times;
         self
     }
 }
@@ -1130,7 +1143,7 @@ crate::song::kind!(CellistPart {
         class: Class::Voice,
         ..Shape::default()
     },
-    make: |p, prep| CellistNode::turned(p.preset, prep.rate as f32, p.seed, &p.asks, p.rehearse, &p.turns),
+    make: |p, prep| CellistNode::turned(p.preset, prep.rate as f32, p.seed, &p.lines, &p.turns),
     playable: |_| true,
 });
 
@@ -1142,8 +1155,8 @@ pub struct CellistNode {
     /// Whether it is run at twice the rate.
     over: bool,
     rate: f64,
-    cellist: DspCellist,
-    made: DspCellist,
+    players: Section,
+    made: Section,
     down: [Resampler<OVER>; 2],
     tilt: Tilt,
     tilt_made: Tilt,
@@ -1153,37 +1166,24 @@ pub struct CellistNode {
 }
 
 impl CellistNode {
-    /// Plans `asks` upfront on `preset.size` at its own rate (with optional
-    /// closed-loop `rehearse` passes) and builds a zero-alloc [`Node`].
-    pub fn from_asks(
-        preset: CelloPreset,
-        rate: f32,
-        seed: u32,
-        asks: &[Ask],
-        rehearse: usize,
-    ) -> CellistNode {
-        CellistNode::turned(preset, rate, seed, asks, rehearse, &Turns::default())
-    }
-
-    /// The same, with what is turned while it is played.
+    /// Plans `lines` upfront on `preset.size` at its own rate, with what is
+    /// turned while they are played, and builds a zero-alloc [`Node`].
     pub fn turned(
         preset: CelloPreset,
         rate: f32,
         seed: u32,
-        asks: &[Ask],
-        rehearse: usize,
+        lines: &[Vec<Ask>],
         turns: &Turns,
     ) -> CellistNode {
         let over_rate = rate * if preset.size.over > 1 { OVER } else { 1 } as f32;
-        let (cellist, _) =
-            DspCellist::rehearsed_turned(preset.size, over_rate, seed, asks, rehearse, turns);
+        let players = Section::planned(preset.size, over_rate, seed, lines, turns);
         let tilt = Tilt::new(rate, 1_500.0);
         CellistNode {
             preset_gain: preset.gain,
             over: preset.size.over > 1,
             rate: f64::from(rate),
-            made: cellist.clone(),
-            cellist,
+            made: players.clone(),
+            players,
             down: [Resampler::new(), Resampler::new()],
             tilt_made: tilt,
             tilt,
@@ -1193,19 +1193,9 @@ impl CellistNode {
         }
     }
 
-    /// Planned string/finger/position choices for each note in `asks`.
-    pub fn lies(&self) -> &[Lies] {
-        self.cellist.lies()
-    }
-
-    /// End time of the last planned note in seconds.
-    pub fn ends(&self) -> f64 {
-        self.cellist.ends()
-    }
-
-    /// Underlying coupled physical instrument.
-    pub fn cello(&self) -> &DspCello {
-        self.cellist.cello()
+    /// Who plays it.
+    pub fn players(&self) -> &Section {
+        &self.players
     }
 }
 
@@ -1213,7 +1203,7 @@ impl CellistNode {
 /// it is taken up (a song begun, a seek, a loop's turn).
 impl Node for CellistNode {
     fn reset(&mut self) {
-        self.cellist.restore(&self.made);
+        self.players.restore(&self.made);
         for d in &mut self.down {
             d.clear();
         }
@@ -1234,28 +1224,28 @@ impl Node for CellistNode {
                 next += 1;
                 if let What::On { elapsed, .. } = e.what {
                     self.reset();
-                    self.cellist.take_up(elapsed as f64 / self.rate);
-                    self.settled = self.cellist.lies().is_empty();
+                    self.players.take_up(elapsed as f64 / self.rate);
+                    self.settled = (self.players.players().iter()).all(|p| p.lies().is_empty());
                 }
             }
             let [l, r] = if self.settled {
                 [0.0, 0.0]
             } else {
                 let heard = if self.over {
-                    for heard in self.cellist.run_pair() {
+                    for heard in self.players.run_pair() {
                         self.down[0].push(heard[0]);
                         self.down[1].push(heard[1]);
                     }
                     [self.down[0].down(), self.down[1].down()]
                 } else {
-                    self.cellist.run()
+                    self.players.run()
                 };
                 let g = self.preset_gain * level;
                 self.tilt.run(heard.map(|x| x * g))
             };
             if !self.settled {
                 let quiet =
-                    l.abs() < SETTLE_LEVEL && r.abs() < SETTLE_LEVEL && self.cellist.quiet();
+                    l.abs() < SETTLE_LEVEL && r.abs() < SETTLE_LEVEL && self.players.quiet();
                 self.silent = if quiet {
                     self.silent.saturating_add(1)
                 } else {

@@ -24,8 +24,8 @@
 //!
 //! **Outputs:** one stereo pair (the choir in the middle).
 
+use super::Listed;
 use super::whole::{Instrument, On, Whole};
-use super::{Listed, gain};
 use crate::instruments::Kind as Role;
 use crate::song::{Class, Db, Occurrence, Port, Ratio, Run, Seconds, Semitones, Shape};
 use dsp::sung::{Led, Manner, Part, Shade};
@@ -171,7 +171,7 @@ impl Listed for Choirs {
 fn shade(cx: &Run<'_>, occ: Occurrence, at: usize) -> Shade {
     Shade {
         pitch: cx.note_value(occ, Choirs::PITCH).at(at),
-        gain: gain(cx.note_value(occ, Choirs::GAIN).at(at)),
+        gain: cx.note_gain(occ, Choirs::GAIN, at),
         timbre: cx.note_value(occ, Port::<Choirs, Ratio>::new(2)).at(at),
         vibrato: cx.note_value(occ, Choirs::VIBRATO).at(at),
         vowel: cx.note_value(occ, Choirs::VOWEL).at(at),
@@ -303,7 +303,15 @@ pub const DARK_CHOIR: ChoirPreset = ChoirPreset {
 pub const DUB_VOCAL: ChoirPreset = ChoirPreset {
     name: "dub vocal",
     says: "four women on ooh, slow and gliding, deep in echo",
-    choir: Choir::of(&[Part::ALTO], 4, Vowel::Ooh, (0.25, 0.75), true, 0.03, 12.74),
+    choir: Choir::of(
+        &[Part::ALTO],
+        4,
+        Vowel::Ooh,
+        (0.25, 0.75),
+        true,
+        0.03,
+        12.74,
+    ),
 };
 
 pub const HOWL: ChoirPreset = ChoirPreset {

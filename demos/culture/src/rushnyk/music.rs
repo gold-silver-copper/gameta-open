@@ -6,10 +6,8 @@
 //! interludes in D Dorian, Carpathian Lydian-minor (raised 4th G#), and a luminous
 //! D Major sunset resolution.
 
-use engine::music::{Parts as NoteMap, Score, TrackSpec, build_song, stroke};
-use synth::score as song;
-use synth::score::seq as mixer;
-use synth::score::{Note, Song, Sound};
+use engine::music::{Parts as NoteMap, Score};
+use synth::sheet::{Bus, Note, Seat, Sheet, Sound, build_sheet};
 use std::sync::OnceLock;
 
 pub const BPM: f32 = 120.0;
@@ -42,22 +40,22 @@ const TBELL: u64 = 12;
 const TAPAN: u64 = 13;
 const BODHRAN: u64 = 14;
 
-/// 14 authentic acoustic/folk tracks: `(id, name, instrument, pan, room, level, mono)`.
-pub const TRACKS: [TrackSpec; 14] = [
-    (BASS, "upright bass", "upright", -0.08, 0.35, 0.44, true),
-    (CELLO, "cello drone", "cello", -0.22, 0.55, 0.36, false),
-    (VIOLA, "viola", "viola", 0.18, 0.55, 0.34, false),
-    (VIOLIN, "violin", "violin", -0.14, 0.62, 0.38, false),
-    (FIDDLE, "fiddle", "fiddle", 0.10, 0.48, 0.42, false),
-    (STRINGS, "strings", "strings", 0.0, 0.72, 0.32, false),
-    (KANUN, "kanun", "kanun", 0.28, 0.52, 0.36, false),
-    (ACCORDION, "bayan reed", "harmonica", -0.26, 0.45, 0.30, false),
-    (BANSURI, "sopilka flute", "bansuri", 0.06, 0.65, 0.38, true),
-    (CHOIR, "choir", "choir", 0.0, 0.78, 0.30, false),
-    (BELL, "bell", "bell", 0.36, 0.72, 0.24, false),
-    (TBELL, "temple bell", "temple bell", -0.34, 0.78, 0.30, false),
-    (TAPAN, "tapan", "tapan", -0.05, 0.42, 0.44, false),
-    (BODHRAN, "bodhran", "bodhran", 0.12, 0.36, 0.44, false),
+/// 14 authentic acoustic/folk tracks: `(id, name, row, pan, room, level)`.
+pub const TRACKS: [Seat; 14] = [
+    (BASS, "upright bass", "upright", -0.08, 0.35, 0.44),
+    (CELLO, "cello drone", "strings", -0.22, 0.55, 0.36),
+    (VIOLA, "viola", "strings", 0.18, 0.55, 0.34),
+    (VIOLIN, "violin", "strings", -0.14, 0.62, 0.38),
+    (FIDDLE, "fiddle", "fiddle", 0.10, 0.48, 0.42),
+    (STRINGS, "strings", "strings", 0.0, 0.72, 0.32),
+    (KANUN, "kanun", "kanun", 0.28, 0.52, 0.36),
+    (ACCORDION, "bayan reed", "harmonica", -0.26, 0.45, 0.30),
+    (BANSURI, "sopilka flute", "bansuri", 0.06, 0.65, 0.38),
+    (CHOIR, "choir", "choir", 0.0, 0.78, 0.30),
+    (BELL, "bell", "bell", 0.36, 0.72, 0.24),
+    (TBELL, "temple bell", "temple bell", -0.34, 0.78, 0.30),
+    (TAPAN, "tapan", "tapan", -0.05, 0.42, 0.44),
+    (BODHRAN, "bodhran", "bodhran", 0.12, 0.36, 0.44),
 ];
 
 // ---------------------------------------------------------------- scales
@@ -96,7 +94,7 @@ impl Parts {
         self.0.tone_human(id, beat, len, midi, loud);
     }
 
-    fn hit(&mut self, id: u64, beat: f64, sound: Option<Sound>, loud: f32) {
+    fn hit(&mut self, id: u64, beat: f64, sound: Sound, loud: f32) {
         self.0.hit(id, beat, 0.4, sound, loud);
     }
 
@@ -106,21 +104,21 @@ impl Parts {
 }
 
 struct Drums {
-    tapan_boom: Option<Sound>,
-    tapan_switch: Option<Sound>,
-    bodhran_bom: Option<Sound>,
-    bodhran_tap: Option<Sound>,
-    bodhran_rim: Option<Sound>,
+    tapan_boom: Sound,
+    tapan_switch: Sound,
+    bodhran_bom: Sound,
+    bodhran_tap: Sound,
+    bodhran_rim: Sound,
 }
 
 impl Drums {
     fn load() -> Drums {
         Drums {
-            tapan_boom: stroke("tapan", "boom"),
-            tapan_switch: stroke("tapan", "switch"),
-            bodhran_bom: stroke("bodhran", "bodhran"),
-            bodhran_tap: stroke("bodhran", "bodhran tap"),
-            bodhran_rim: stroke("bodhran", "bodhran rim"),
+            tapan_boom: Sound::Stroke("boom"),
+            tapan_switch: Sound::Stroke("switch"),
+            bodhran_bom: Sound::Stroke("boom"),
+            bodhran_tap: Sound::Stroke("tap"),
+            bodhran_rim: Sound::Stroke("rim"),
         }
     }
 }
@@ -548,13 +546,16 @@ fn parts() -> &'static Parts {
 }
 
 /// Builds the full gameta `Song` for RUSHNYK.
-pub fn song() -> Song {
+pub fn sheet() -> Sheet {
     let p = parts();
-    let bus = song::Bus {
+    let bus = Bus {
         echo: 0.16,
-        ..song::Bus::default()
+        tape: 0.0,
+        level: 1.0,
     };
-    build_song(BPM, bus, BARS as usize, &TRACKS, |id| p.of(id).to_vec())
+    let mut sheet = build_sheet(BPM, bus, &TRACKS, |id| p.of(id).to_vec());
+    sheet.ride(&[STRINGS, CHOIR, CELLO], BARS * 4.0, breath);
+    sheet
 }
 
 engine::follow! {
@@ -567,12 +568,22 @@ engine::follow! {
     given {}
 }
 
+/// A light breath on the sustained players in every beat of the Kolomyika dances.
+fn breath(beat: f64) -> f32 {
+    let bar = beat / 4.0;
+    if (S2_BAR..S3_BAR).contains(&bar) || (S4_BAR..S5_BAR).contains(&bar) {
+        1.0 - 0.14 * (-beat.fract() * 9.0).exp() as f32
+    } else {
+        1.0
+    }
+}
+
 /// The RUSHNYK soundtrack as an `engine::music::Score`.
 pub struct Music;
 
 impl Score for Music {
-    fn song(&self) -> Song {
-        song()
+    fn sheet(&self) -> Sheet {
+        sheet()
     }
 
     fn bars(&self) -> f64 {
@@ -584,26 +595,6 @@ impl Score for Music {
         (20.0, 28.0)
     }
 
-    fn ride(&self, beat: f64, seq: &mut mixer::Seq) {
-        let bar = beat / 4.0;
-        // Subtle rhythmic breath on sustained pads during Kolomyika dances
-        let in_dance = (S2_BAR..S3_BAR).contains(&bar) || (S4_BAR..S5_BAR).contains(&bar);
-        let beat_frac = beat.fract();
-        let duck = if in_dance {
-            1.0 - 0.14 * (-beat_frac * 9.0).exp() as f32
-        } else {
-            1.0
-        };
-        for tr in &mut seq.tracks {
-            if let Some(&(_, _, _, _, _, base, _)) = TRACKS.iter().find(|s| s.0 == tr.id) {
-                let scale = match tr.id {
-                    STRINGS | CHOIR | CELLO => duck,
-                    _ => 1.0,
-                };
-                tr.strip.level = base * scale;
-            }
-        }
-    }
 
     fn gain(&self, beat: f64) -> f32 {
         let bar = beat / 4.0;
@@ -616,7 +607,7 @@ impl Score for Music {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use engine::music::{SR, T, TEMPLATE_INSTRUMENTS, peak, render_slice, rms, silent_parts};
+    use engine::music::{SR, T, off_template, peak, render_slice, rms, silent_parts};
 
     #[test]
     fn length_and_scene_boundaries_agree() {
@@ -627,15 +618,13 @@ mod tests {
 
     #[test]
     fn no_template_instruments_used() {
-        for (_, _, inst, ..) in TRACKS {
-            assert!(!TEMPLATE_INSTRUMENTS.contains(&inst), "template instrument: {inst}");
-        }
+        assert_eq!(off_template("rushnyk", &TRACKS), [""; 0]);
     }
 
     #[test]
     fn every_instrument_exists_and_sounds() {
-        let s = song();
-        assert_eq!(s.tracks.len(), TRACKS.len(), "every instrument must resolve in catalogue");
+        let s = sheet();
+        assert_eq!(s.players.len(), TRACKS.len(), "every instrument must resolve in catalogue");
         let quiet = silent_parts(
             &s,
             TRACKS.iter().map(|&(id, ..)| {

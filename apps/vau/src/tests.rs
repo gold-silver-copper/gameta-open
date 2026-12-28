@@ -2383,12 +2383,14 @@ fn large_chord_backdrop_swells_moves_and_scales_with_music() {
                 to: 8.0,
                 name: "quiet",
                 role: Role::Quiet,
+                loud: -20.0,
             },
             Section {
                 from: 8.0,
                 to: 16.0,
                 name: "drop",
                 role: Role::Hard,
+                loud: -10.0,
             },
         ],
         chords: vec![(0.0, "F#m".into()), (8.0, "Cm".into())],
@@ -2993,4 +2995,52 @@ fn contact_sheet_composes_tiles_under_size_budget() {
     );
     let (w, h, rgba) = crate::decode_png(&sheet_png).unwrap();
     assert!(w > 0 && h > 0 && rgba.len() == w as usize * h as usize * 4);
+}
+
+/// The opening of a song asked for out of a loud scene is lifted by what it falls over
+/// seven, four at the most, for eight seconds and not into its first loud scene; out of
+/// a quiet one it is not,
+/// nor is one that begins loud. And a song's own page knows how loud its scenes are.
+#[test]
+fn a_song_asked_for_out_of_a_loud_one_begins_lifted() {
+    use crate::page::Section;
+    use compose::pattern::score::Role;
+    use radio::Sheet as _;
+    let with = |all: &[(f64, f32)]| Page {
+        sections: (all.iter().zip(1..))
+            .map(|(&(from, loud), k)| Section {
+                from,
+                to: all.get(k).map_or(from + 8.0, |n| n.0),
+                name: "scene",
+                role: Role::Hard,
+                loud,
+            })
+            .collect(),
+        bpm: 120.0,
+        meter: 1.0,
+        ..Page::default()
+    };
+    let last = with(&[(0.0, -20.0), (8.0, -10.0)]);
+    let from = |all: &[(f64, f32)], bar: f64| with(all).lifted(&last, bar);
+    assert_eq!(
+        from(&[(0.0, -19.0), (8.0, -14.0), (12.0, -9.0)], 9.0),
+        Some((2.0, 4.0))
+    );
+    assert_eq!(
+        from(&[(0.0, -25.0), (8.0, -11.0), (16.0, -9.0)], 9.0),
+        Some((4.0, 4.0))
+    );
+    assert_eq!(from(&[(0.0, -25.0), (2.0, -9.0)], 9.0), Some((4.0, 2.0)));
+    assert_eq!(from(&[(0.0, -16.5), (8.0, -9.0)], 9.0), None);
+    assert_eq!(from(&[(0.0, -25.0), (8.0, -9.0)], 1.0), None);
+    assert_eq!(from(&[(0.0, -25.0), (8.0, -24.0)], 9.0), None);
+    assert_eq!(from(&[(0.0, -25.0), (8.0, -9.0)], 99.0), None);
+    let own = piece("breakcore");
+    let own_page = page("breakcore");
+    assert_eq!(own_page.sections.len(), own.score.chart.sections.len());
+    let loud = |role: Role| {
+        let all = own_page.sections.iter().filter(|s| s.role == role);
+        all.map(|s| s.loud).fold(f32::MIN, f32::max)
+    };
+    assert!(loud(Role::Hard) > loud(Role::Open) + 3.0);
 }

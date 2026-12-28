@@ -200,7 +200,6 @@ pub fn shelf(name: &str) -> Option<String> {
         "witching" => include_str!("../../songs/witching.vau"),
         // How an 808 slides: read by the genres whose low end does.
         "slides" => include_str!("../../songs/slides.vau"),
-        "scene" => include_str!("../../songs/scene.vau"),
         "breakcore" => include_str!("../../songs/breakcore.vau"),
         "dungeon-synth" => include_str!("../../songs/dungeon-synth.vau"),
         "trap" => include_str!("../../songs/trap.vau"),
@@ -336,6 +335,8 @@ pub(super) fn written(
     number: u64,
     shelf: impl Fn(&str) -> Option<String> + 'static,
 ) -> Result<String, String> {
+    // (Without its rows no song can hire anybody.)
+    synth::instruments::node::sounds::book()?;
     let book = genre.replace(' ', "-");
     let text = shelf(&book).ok_or_else(|| format!("no book of {genre}"))?;
     let told = |f: Fault| format!("{genre} {number}: {f}");

@@ -236,14 +236,11 @@ pub enum Sound {
     Wood(node::WoodPreset),
     /// One of the hand-played instruments (kora, koto, steel pan).
     Hand(synth::instruments::Played),
-    Sitar,
     Pluck,
     /// A synth of drawn waves (strings, glass).
     Wave(node::WaveSynth),
     /// A synth that is struck (struck reese, struck acid, stab, synth lead).
     Struck(synth::instruments::Model),
-    /// A channel of an old console.
-    Chip(&'static node::ChipPreset),
     Violin,
     Viola,
     Cello,

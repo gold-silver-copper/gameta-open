@@ -91,6 +91,8 @@ pub struct Song<'a> {
     pub since: Q,
     /// Where it is with nobody turning it (no number: as is found out later).
     pub own: f64,
+    /// Whether it is one of a few things, with nothing between two.
+    pub choice: bool,
     pub music: &'a Music,
     pub bpm: u32,
 }
@@ -297,6 +299,50 @@ impl Way {
         }
     }
 
+    /// What is left of it after so many bars: of a ramp the rest, from where it is by
+    /// then, or where it went. (`whole` went there.)
+    pub fn after(&self, gone: Q) -> Way {
+        if gone <= Q::ZERO {
+            return self.clone();
+        }
+        match self {
+            Way::Ramp(None, _, b) => Way::Still(*b),
+            Way::Ramp(Some(bars), a, b) => match bars.minus(gone) {
+                Ok(left) if left > Q::ZERO => {
+                    let along = gone.to_f64() / bars.to_f64();
+                    Way::Ramp(Some(left), a + (b - a) * along, *b)
+                }
+                _ => Way::Still(*b),
+            },
+            Way::Sum(a, b) => match (a.after(gone), b.after(gone)) {
+                (Way::Still(a), Way::Still(b)) => Way::Still(a + b),
+                (Way::Still(0.0), w) | (w, Way::Still(0.0)) => w,
+                (a, b) => Way::Sum(Rc::new(a), Rc::new(b)),
+            },
+            Way::Times(a, b) => match (a.after(gone), b.after(gone)) {
+                (Way::Still(a), Way::Still(b)) => Way::Still(a * b),
+                (Way::Still(0.0), _) | (_, Way::Still(0.0)) => Way::Still(0.0),
+                (Way::Still(1.0), w) | (w, Way::Still(1.0)) => w,
+                (a, b) => Way::Times(Rc::new(a), Rc::new(b)),
+            },
+            _ => self.clone(),
+        }
+    }
+
+    /// From how it is to a number, over so many bars: what moves by itself does so less
+    /// and less.
+    pub fn going_to(&self, to: f64, bars: Q) -> Way {
+        let ramp = |a: f64, b: f64| Way::Ramp(Some(bars), a, b);
+        match self {
+            Way::Still(a) if *a == to => Way::Still(to),
+            Way::Still(a) => ramp(*a, to),
+            w => Way::Sum(
+                Rc::new(Way::Times(Rc::new(w.clone()), Rc::new(ramp(1.0, 0.0)))),
+                Rc::new(ramp(0.0, to)),
+            ),
+        }
+    }
+
     /// What a sum, or a product, is made of: its numbers as one, and all that moves.
     fn parts(&self, none: f64, both: fn(f64, f64) -> f64) -> (f64, Vec<&Way>) {
         let (mut still, mut moving, mut left) = (none, Vec::new(), vec![self]);
@@ -325,17 +371,25 @@ impl Way {
         match self {
             Way::Still(x) => out.push(whole(*x, *x)),
             Way::Ramp(bars, a, b) => {
-                let there = match bars {
-                    Some(bars) => song.since.plus(*bars).blame(by)?,
-                    None => end.min(song.music.len.0),
+                // (`whole` is as long as the sound stays this one, in all its words.)
+                let (from, there) = match bars {
+                    Some(bars) => (song.since, song.since.plus(*bars).blame(by)?),
+                    None => (at, end.min(song.music.len.0)),
                 };
                 let ramp = Piece {
-                    at: song.since,
+                    at: from,
                     end: there,
                     from: *a,
                     to: *b,
                 };
-                out.extend(cut(ramp, at, end));
+                if song.choice {
+                    let half = from.plus(there).and_then(|t| t.over(Q::bars(2)));
+                    let half = half.blame(by)?;
+                    out.extend(cut(whole(*a, *a), at, half));
+                    out.extend(cut(whole(*b, *b), half, there));
+                } else {
+                    out.extend(cut(ramp, at, end));
+                }
                 out.extend(cut(whole(*b, *b), there, end));
             }
             Way::Shape(all) => {
@@ -534,7 +588,10 @@ fn cut(p: Piece, from: Q, to: Q) -> Option<Piece> {
 }
 
 fn sounds(e: &Event) -> bool {
-    matches!(e.what, What::Note { .. } | What::Hit { .. })
+    matches!(
+        e.what,
+        What::Note { .. } | What::Hit { .. } | What::Palm { .. }
+    )
 }
 
 /// When each scene begins, and whether they play in it: by hand or from a tape of

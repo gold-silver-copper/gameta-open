@@ -894,7 +894,7 @@ fn pages_from(genre: &str, style: &str, before: usize, many: usize) -> Vec<(u64,
 }
 
 /// The lines of a page's song.
-fn lines(text: &str) -> Vec<String> {
+pub(super) fn lines(text: &str) -> Vec<String> {
     let trees = read::read("page", text).unwrap();
     let song = trees.iter().find(|t| t.head() == Some("song")).unwrap();
     let own = song.list().unwrap().iter().skip(2);

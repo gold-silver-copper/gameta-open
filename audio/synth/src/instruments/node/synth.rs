@@ -102,7 +102,7 @@ impl Engine for Acid {
 }
 
 pub use crate::instruments::rack::patch::{
-    ACID, BASS, GLASS, HARMONICA, PLUCK, SITAR, STRINGS, SUB, SUBBASS, TANPURA, UPRIGHT,
+    ACID, BASS, GLASS, HARMONICA, PLUCK, SITAR, STRINGS, SUB, SUBBASS, UPRIGHT,
 };
 
 /// The rows of each engine's kind. A row of one engine is not a row of
@@ -117,7 +117,7 @@ pub use crate::instruments::rack::patch::{
 /// use instruments::node::{FmSynth, synth};
 /// let _ = FmSynth::new(synth::SUB);
 /// ```
-pub const FM_PRESETS: &[SynthPreset<Fm>] = &[HARMONICA, SITAR, TANPURA, BASS, UPRIGHT, PLUCK];
+pub const FM_PRESETS: &[SynthPreset<Fm>] = &[HARMONICA, SITAR, BASS, UPRIGHT, PLUCK];
 pub const WAVE_PRESETS: &[SynthPreset<Wave>] = &[STRINGS, GLASS, SUB, SUBBASS];
 pub const ACID_PRESETS: &[SynthPreset<Acid>] = &[ACID];
 
@@ -364,8 +364,11 @@ fn shaped(made: Sound, layout: Layout, v: &[f32]) -> Sound {
             w.morph.1 = (w.morph.1 + shift).clamp(0.0, 1.0);
             w.cutoff.0 *= ratio(at(1, 1.0), 0.05, 4.0);
             w.q /= (2.0 * at(2, 0.0)).exp2();
-            // (What rings is louder: taken back.)
-            w.gain *= super::gain(-4.0 * at(2, 0.0).max(0.0) + 6.0 * (shift - 0.15).max(0.0));
+            // (What rings is louder: taken back, and the less the higher over the note it
+            // rings, from a sixth of where the row's own filter stands up to there.)
+            let rings = 1.0 - 0.6 * ((at(1, 1.0) - 0.16) / 0.84).clamp(0.0, 1.0);
+            w.gain *=
+                super::gain(-4.0 * rings * at(2, 0.0).max(0.0) + 6.0 * (shift - 0.15).max(0.0));
             w.detune *= at(3, 1.0);
             w.vibrato.depth *= at(4, 1.0);
             w.amp = times(w.amp);

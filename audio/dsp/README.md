@@ -29,7 +29,7 @@ Lagrange, the one cubic, which the reader of recorded sound shares), and one res
 
 | Module | Blocks | What for |
 |---|---|---|
-| `osc` | `Phase` (one phase read as any wave), `Osc` + `Wave::{Sine, Saw, Square, Pulse, Triangle}`, `saw`/`square`/`pulse`/`triangle`/`blep`/`blamp`, `sin_turns`, `Unison` | Band-limited (PolyBLEP) classic waves; a cheap accurate sine; a drifting stereo unison of two to seven voices (seeded start phases, power-curve detune, slow analog drift, mono under 150 Hz) |
+| `osc` | `Phase` (a bare phase, read in turns or as a saw), `Osc` + `Wave::{Sine, Saw, Square, Pulse, Triangle}`, `saw`/`square`/`pulse`/`triangle`/`blep`/`blamp`, `sin_turns`, `Unison` | Band-limited (PolyBLEP) classic waves; a cheap accurate sine; a drifting stereo unison of two to seven voices (seeded start phases, power-curve detune, slow analog drift, mono under 150 Hz) |
 | `noise` | `White`, `Pink` | Seeded noise: flat, -3 dB/octave |
 | `env` | `Adsr` | ADSR (linear or exponential, retimable, readable level), timed to the sample |
 | `part` | `Part`, `Frame`, `Param`, `Rate`, `Table`, `Key`, `params!`, `Driven`, `Control`, `Io` | The one shape of DSP and the one way to drive it over a slice (see above) |
@@ -38,6 +38,7 @@ Lagrange, the one cubic, which the reader of recorded sound shares), and one res
 | `resample` | `Resampler` | The one resampler: N times up and back down through one Kaiser-windowed sinc, 48 whole frames, decimation phase 0 |
 | `combine` | `Stereo`, `Series`, `Oversampled`, `Identity`, `Late` | Parts made of parts, their tables joined and their latencies added |
 | `filter` | `Biquad` (every RBJ response and a Linkwitz-Riley all-pass, by `Mode`; `gain_at`; a bell is a parametric EQ band), `KWeighting`, `OnePole`, `Svf` (`SvfMode`; `outputs` gives every mode), `Ladder`, `DiodeLadder`, `Acid` | RBJ biquads in double precision; a state-variable filter and the zero-delay-feedback transistor and TB-303 diode ladders whose cutoff and resonance move every sample; the 303's accent and slide |
+| `anew` | `Anew` | What is made of a value (a level's power, a bend's ratio), made anew only where the value moves |
 | `smooth` | `Smoother`, `coef`, `lerp` | Parameter glides that never click |
 | `delay` | `Echo` | A stereo echo: smoothed time, a high- and low-passed feedback path, repeats kept on their side or bounced between them |
 | `reverb` | `Reverb` | A 16-line feedback delay network, stereo in and out, with a pre-delay, eight early reflections, diffusion, lines wandering as a function of the frame, decay times of its own for its lows, middle and highs (two first-order shelves a line: a decay change is 48 exponentials), and freeze |
@@ -64,7 +65,7 @@ Lagrange, the one cubic, which the reader of recorded sound shares), and one res
 | `drive` | `Drive` | An oversampled antialiased tanh on what lies over a crossover, tilted by a tone, so heavy drive keeps its sub; identity at no drive |
 | `gate` | `Gate`, `Follower`, `Ducker` | A sample-true gate (hysteresis, hold, straight-line ramps, exact silence shut, a sidechain); an envelope follower (peak or RMS) with a control signal; a ducker driven by onsets with no lag |
 | `width` | `Width`, `Crush`, `Utility` | Width over a crossover (mono-compatible under it) and a mono source made wide; sample-rate and bit-depth reduction; gain, balance and a mono sum |
-| `string` | `KsString` | A Karplus-Strong waveguide string, tuned to a fraction of a sample, ringing as long as asked at any pitch; pluck it, pick it at a place on the string (as a soundboard gives it to the air, or as a pickup hears it: a pulse), lay a palm on it, touch it at a node (a harmonic), or drive it |
+| `string` | `KsString` | A Karplus-Strong waveguide string, tuned to a fraction of a sample, ringing as long as asked at any pitch; pluck it at a place along it (a pulse a period: what a pickup hears, and what pushes a bridge), lay a palm on it, touch it at a node (a harmonic), or drive it |
 | `modal` | `Modal<N>` | N decaying resonances (exact phasors in double precision): bells, bars, plates, bodies; strike, damp, bend, read the level |
 | `shape` | `soft`, `fold`, `AdaaTanh`, `AdaaSoftClip` | Soft clipping (a cheap tanh), a wavefolder, and a tanh and a soft clip that do not alias (antiderivative antialiasing) |
 | `truepeak` | `TruePeak` | Reads a sound's true peak a sample at a time: four points a sample from the one resampler, and the crests between them, as ITU-R BS.1770 reads it |

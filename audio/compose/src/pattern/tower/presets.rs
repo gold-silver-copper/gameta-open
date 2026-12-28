@@ -165,11 +165,6 @@ impl Sound {
             ),
             Wood(p) => row!(p.name, node::Woodwind::new(p), Some(node::Woodwind::PITCH)),
             Hand(p) => row!(p.name(), node::Hands::new(p), Some(node::Hands::PITCH)),
-            Sitar => row!(
-                "sitar",
-                node::FmSynth::new(synth::SITAR),
-                Some(node::FmSynth::PITCH)
-            ),
             Pluck => row!(
                 "FM pluck",
                 node::FmSynth::new(synth::PLUCK),
@@ -181,7 +176,6 @@ impl Sound {
                 node::Modelled::new(m),
                 Some(node::Modelled::PITCH)
             ),
-            Chip(p) => row!(p.name, node::Chip::new(*p), Some(node::Chip::PITCH)),
         }
     }
 }

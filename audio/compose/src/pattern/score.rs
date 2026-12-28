@@ -714,6 +714,9 @@ pub struct Score {
     parts: Vec<Held>,
     /// What its players turn while playing: whose part, and what.
     turned: Vec<(usize, Turned)>,
+    /// How loud each section of the chart is reckoned to be (LUFS), where its writer
+    /// has reckoned it: within some 3 dB of what is heard.
+    pub loud: Vec<f32>,
 }
 
 impl Score {
@@ -736,6 +739,7 @@ impl Score {
             chart,
             parts: Vec::new(),
             turned: Vec::new(),
+            loud: Vec::new(),
         }
     }
 

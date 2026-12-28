@@ -42,14 +42,16 @@
   (pick '(said-twice 2) '(said-twice 1) '(and-a "X...") '(and-a "X.X.") '(and-a "XX......") '(said-twice 3)))
 ; How it goes from scene to scene: hand, feet and low end are one at a line too.
 ; (From pit to pit nobody stops: who joins them, `guests`, may not have come yet, and
-; then nobody at all is left.)
+; then nobody at all is left. And four beats of broken-off strokes are three seconds
+; here: out of a quiet scene that is the heavy one come too early, so it swells twice
+; as often.)
 (op hammer-ways () here '(ways
   (r any finale (w (closing-in 4 drums guitars bass) (stop-short 1/2 lead upper)) (w (stop-short 1 lead upper)) (w (upbeat 2 lead upper) (stop-short 1 lead upper)) (w (calls 4 upper) (closing-in 2 drums guitars bass)))
   (r any leaving (w (lands 8 drums guitars bass) (hinge 2 lead upper)) (w (stays-on 1 drums guitars bass) (hinge 2 lead upper)) (w (hinge 2 lead upper) (lands 4 drums guitars bass)))
   (r any first-climb (w (hinge 2 lead upper bass)) (w (stop-short 1 lead upper)) (w (stop-short 1/2 lead upper)))
-  (r pit pit (w (closing-in 2 drums guitars bass)) (w (leaves-early 4 bass)) (w (leaves-early 2 bass)) (w (closing-in 1 drums guitars bass)))
+  (r pit pit (w (goes-ahead 2 drums guitars bass)) (w (leaves-early 4 bass)) (w (leaves-early 2 bass)) (w (goes-ahead 1 drums guitars bass)))
   (r pit any (w (lands 4 drums guitars bass)) (w (stays-on 2 drums guitars bass)) (w (leaves-early 4 bass) (lands 4 drums guitars)) (w (stop-short 1 lead upper) (lands 8 drums guitars bass)))
-  (r any any (w (closing-in 4 drums guitars bass)) (w (already 2 drums guitars bass)) (w (swells 4 drums guitars bass)) (w (goes-ahead 2 drums guitars bass)) (w (stop-short 1 lead upper)))))
+  (r any any (w (swells 4 drums guitars bass)) (w (already 2 drums guitars bass)) (w (swells 4 drums guitars bass)) (w (goes-ahead 2 drums guitars bass)) (w (stop-short 1 lead upper)))))
 (op a-hammer () here
   (let the-tune (a-motif (a-broad-bar) (an-end)))
   (let turn (between 1 6))

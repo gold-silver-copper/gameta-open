@@ -110,7 +110,7 @@
   (let turn (between 1 6))
   (let refit '(rewrite way (carried-on theme ,turn ,sour)))
   (let line '(lead (loop ,the-line)))
-  (let far-line '(lead (far (loop ,the-line))))
+  (let far-line '(lead (faint (loop ,the-line))))
   (let far-wall '(wall (loud -3 (loop (low (low (curtain courses wrist)))))))
   (let harp (gaze-harp))
   (let ways-to-cut (pick 0 1 2 3 4))
@@ -147,7 +147,7 @@
   ; (Whoever sings in an opening is far off yet: close up a guitar's overtones stand
   ; there with nothing over them.)
   (let opening (vau (line) there (pick
-    '(s (rewrite wave (so ,(some) open ,(gaze-hot 0.32)) (but drums bass) (given (lead (loud -5 (far (loop ,the-line)))) ,far-wall)) wave)
+    '(s (rewrite wave (so ,(some) open ,(gaze-hot 0.32)) (but drums bass) (given (lead (loud -5 (faint (loop ,the-line)))) ,far-wall)) wave)
     '(s (rewrite wave (so ,short-one open ,(gaze-hot 0.36)) (but bass)) wave)
     '(s (rewrite wave (so ,(some) open ,(gaze-hot 0.4)) (but drums) (given ,line ,far-wall)) wave)
     '(s (rewrite wave (so ,short-one open ,(gaze-hot 0.3)) (but drums bass) (given (held (loop way)) ,far-wall)) wave))))

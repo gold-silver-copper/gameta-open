@@ -1,5 +1,6 @@
 //! Stereo width, crushing, and a utility gain, balance and mono sum.
 
+use crate::anew::Anew;
 use crate::combine::Dry;
 use crate::filter::{Biquad, Mode};
 use crate::part::{Part, Table};
@@ -13,22 +14,19 @@ use std::f32::consts::FRAC_1_SQRT_2;
 /// stay as mono-compatible as they were. The middle goes through the pair's
 /// all-pass, so it meets the side in phase: at `WIDTH` 1 each side is its
 /// input through that all-pass (every tone at its level, the image as it
-/// was), and a tone panned to one side never crosses to the other. `WIDEN`
-/// adds a side made from the middle's high band through a chain of all-passes
-/// (a mono source made wide; summed to mono it cancels). At `WIDTH` 0 the side
-/// over twice the crossover is some 24 dB down and falling 24 dB an octave.
+/// was), and a tone panned to one side never crosses to the other. At `WIDTH`
+/// 0 the side over twice the crossover is some 24 dB down and falling 24 dB an
+/// octave. `LOW` scales the low band; at 0 (the lows mono) it is not worked
+/// out, and comes in from rest where `LOW` is turned up again.
 ///
 /// A path beside it that is to sum with it must turn as it does: its dry twin,
 /// [`WidthDry`], is the input through the same split and all-pass, and a width
-/// of 1 with no widening is that twin bit for bit.
+/// of 1 is that twin bit for bit.
 #[derive(Clone, Debug)]
 pub struct Width {
     rate: f32,
     sides: Sides,
-    mid_high: [Biquad; 2],
-    turn: [Biquad; 3],
     width: f32,
-    widen: f32,
     low: f32,
 }
 
@@ -61,18 +59,17 @@ impl Sides {
         }
     }
 
-    /// The middle as it came and through the all-pass, and the side's two
-    /// bands, of `[l, r]`.
+    /// The middle through the all-pass, and the side's two bands, of `[l, r]`
+    /// (the low one nothing where it is not asked for).
     #[inline]
-    fn split(&mut self, [l, r]: [f32; 2]) -> (f32, f32, f32, f32) {
+    fn split(&mut self, [l, r]: [f32; 2], lows: bool) -> (f32, f32, f32) {
         let mid = 0.5 * (l + r);
         let side = 0.5 * (l - r);
         let [a, b] = &mut self.side_low;
-        let low = b.run(a.run(side));
+        let low = if lows { b.run(a.run(side)) } else { 0.0 };
         let [c, d] = &mut self.side_high;
         let high = d.run(c.run(side));
-        let passed = self.mid_pass.run(mid);
-        (mid, passed, low, high)
+        (self.mid_pass.run(mid), low, high)
     }
 
     fn reset(&mut self) {
@@ -95,7 +92,6 @@ impl Sides {
 crate::params!(Width {
     WIDTH: Ratio = Audio(0.0, 2.0, 1.0),
     CROSSOVER: Hz = Block(30.0, 1_000.0, 150.0),
-    WIDEN: Ratio = Audio(0.0, 1.0, 0.0),
     LOW: Ratio = Audio(0.0, 1.0, 1.0),
 });
 
@@ -105,14 +101,7 @@ impl Width {
         let mut w = Width {
             rate,
             sides: Sides::new(rate),
-            mid_high: [Biquad::new(Mode::Highpass, rate); 2],
-            turn: [
-                Biquad::allpass(rate, 420.0, 0.6),
-                Biquad::allpass(rate, 1_870.0, 0.6),
-                Biquad::allpass(rate, 6_300.0, 0.6),
-            ],
             width: 1.0,
-            widen: 0.0,
             low: 1.0,
         };
         let v = Width::TABLE.defaults();
@@ -126,43 +115,30 @@ impl Part for Width {
     const PARAMS: Table = Width::TABLE;
 
     fn set(&mut self, p: &[f32]) {
-        if let [width, crossover, widen, low, ..] = *p {
-            self.low = low;
+        if let [width, crossover, low, ..] = *p {
             self.sides.tune(crossover);
-            for f in &mut self.mid_high {
-                f.set(&[crossover, FRAC_1_SQRT_2, 0.0]);
-            }
-            (self.width, self.widen) = (width, widen);
+            (self.width, self.low) = (width, low);
         }
     }
 
     fn track(&mut self, p: &[f32]) {
-        if let [width, _, widen, low, ..] = *p {
-            (self.width, self.widen, self.low) = (width, widen, low);
+        if let [width, _, low, ..] = *p {
+            (self.width, self.low) = (width, low);
         }
     }
 
     fn run(&mut self, x: [f32; 2]) -> [f32; 2] {
-        let (mid, passed, low, high) = self.sides.split(x);
-        let [e, f] = &mut self.mid_high;
-        let made = self
-            .turn
-            .iter_mut()
-            .fold(f.run(e.run(mid)), |x, t| t.run(x));
-        let s = self.low * low + self.width * high + self.widen * made;
+        let (passed, low, high) = self.sides.split(x, self.low != 0.0);
+        let s = self.low * low + self.width * high;
         [passed + s, passed - s]
     }
 
     fn reset(&mut self) {
         self.sides.reset();
-        self.mid_high
-            .iter_mut()
-            .chain(&mut self.turn)
-            .for_each(Biquad::reset);
     }
 
     fn quiet(&self) -> bool {
-        self.sides.quiet() && self.mid_high.iter().chain(&self.turn).all(Biquad::quiet)
+        self.sides.quiet()
     }
 }
 
@@ -176,9 +152,7 @@ impl Dry for Width {
 
 /// Width's dry twin: the input through width's split and all-pass with
 /// nothing widened or narrowed, set by width's own table (it hears
-/// `CROSSOVER` and nothing else). A width of 1 with no widening is this, bit
-/// for bit. A song's parallel dry path beside a width is this node
-/// (`fx::WidthDry`), given the width's crossover.
+/// `CROSSOVER` and nothing else). A width of 1 is this, bit for bit.
 #[derive(Clone, Debug)]
 pub struct WidthDry {
     rate: f32,
@@ -208,11 +182,11 @@ impl Part for WidthDry {
         }
     }
 
-    /// (Width's audio-rate values are its width and widening: it hears neither.)
+    /// (Width's audio-rate values are its width and its lows: it hears neither.)
     fn track(&mut self, _: &[f32]) {}
 
     fn run(&mut self, x: [f32; 2]) -> [f32; 2] {
-        let (_, passed, low, high) = self.sides.split(x);
+        let (passed, low, high) = self.sides.split(x, true);
         let s = low + high;
         [passed + s, passed - s]
     }
@@ -381,6 +355,8 @@ impl crate::combine::Dry for Send {
 #[derive(Clone, Debug)]
 pub struct Utility {
     gain: f32,
+    /// What `GAIN` comes to.
+    level: Anew,
     balance: f32,
     mono: f32,
 }
@@ -395,6 +371,7 @@ impl Default for Utility {
     fn default() -> Utility {
         let mut u = Utility {
             gain: 1.0,
+            level: Anew::default(),
             balance: 0.0,
             mono: 0.0,
         };
@@ -410,7 +387,7 @@ impl Part for Utility {
 
     fn set(&mut self, p: &[f32]) {
         if let [gain, balance, mono, ..] = *p {
-            self.gain = 10f32.powf(gain / 20.0);
+            self.gain = self.level.of(gain, |db| 10f32.powf(db / 20.0));
             self.balance = balance;
             self.mono = mono;
         }
