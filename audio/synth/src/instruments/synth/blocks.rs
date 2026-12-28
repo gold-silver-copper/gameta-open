@@ -1,5 +1,4 @@
-//! The one building block audio/dsp doesn't have yet: a plucked string
-//! with a buzzing bridge (a sitar's or tanpura's jawari) that can glide.
+//! The string of the tumbao's bass, until the one in audio/dsp is preferred to it.
 
 use dsp::Part as _;
 use dsp::{OnePole, Ring};
@@ -17,16 +16,13 @@ pub fn t60_radius(t60: f32, sr: f32) -> f32 {
 pub const STRING_MAX: usize = 1600;
 
 /// A plucked string (Karplus-Strong waveguide) with a fractional delay so
-/// it stays in tune and can glide, a loop lowpass for brightness, and a
-/// bridge buzz: the string grazing a curved bridge folds the top of its
-/// wave back on itself, adding the bright, buzzing partials of jawari.
+/// it stays in tune and can glide, and a loop lowpass for brightness.
 #[derive(Clone, Debug)]
 pub struct Pluck {
     line: Ring<f32>,
     delay: f32,
     feedback: f32,
     damp: OnePole,
-    buzz: f32,
     sr: f32,
 }
 
@@ -37,24 +33,21 @@ impl Pluck {
             delay: 100.0,
             feedback: 0.99,
             damp: OnePole::new(sr, 8000.0),
-            buzz: 0.0,
             sr,
         }
     }
 
     /// Plucks at `freq`: fills one period with `shape(i, len)`. `bright`
-    /// 0..1 opens the loop filter; `buzz` 0..1 is the bridge.
+    /// 0..1 opens the loop filter.
     pub fn pluck(
         &mut self,
         freq: f32,
         t60: f32,
         bright: f32,
-        buzz: f32,
         mut shape: impl FnMut(usize, usize) -> f32,
     ) {
         self.tune(freq, t60);
         self.damp = OnePole::new(self.sr, self.sr * (0.05 + 0.4 * bright.clamp(0.0, 1.0)));
-        self.buzz = buzz.clamp(0.0, 1.0);
         let len = (self.delay as usize).clamp(2, STRING_MAX - 1);
         // One period, oldest first, on a string otherwise still: the reads,
         // one period behind, take the pluck before the loop writes over it.
@@ -73,16 +66,7 @@ impl Pluck {
 
     pub fn run(&mut self) -> f32 {
         // (`delay` pushes back, 1 the last: the reader counts from 0.)
-        let mut y = self.damp.run(self.line.read(self.delay - 1.0)) * self.feedback;
-        if self.buzz > 0.0 {
-            let th = 0.2;
-            let over = y.abs() - th;
-            if over > 0.0 {
-                // Past the bridge the wave is pushed back: a fold, not a clip,
-                // so energy turns into upper partials instead of vanishing.
-                y = y.signum() * (th + over * (1.0 - 1.6 * self.buzz)).max(-1.0);
-            }
-        }
+        let y = self.damp.run(self.line.read(self.delay - 1.0)) * self.feedback;
         self.line.push(y);
         y
     }
@@ -92,6 +76,5 @@ dsp::restore_fields!(Pluck {
     delay,
     feedback,
     damp,
-    buzz,
     sr
 });

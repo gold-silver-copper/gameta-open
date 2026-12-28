@@ -1148,7 +1148,6 @@ pub(super) fn row_of(i: Instrument) -> &'static str {
             Sound::Struck(m) => name_of(m),
             Sound::Pluck => "pluck",
             Sound::Acid => "acid",
-            Sound::Sitar => "sitar",
             Sound::Violin => "violin",
             Sound::Viola => "viola",
             Sound::Cello => "cello",
