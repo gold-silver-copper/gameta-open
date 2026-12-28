@@ -12,8 +12,8 @@ use crate::instruments::node::{
 use crate::instruments::rack::{fm::Fm, patch::Acid as AcidPatch, wavetable::Wave};
 use crate::instruments::{KIT_PIECES, Model};
 use crate::song::{
-    Context, EngineFrame, Event, HitRef, Kind, Node, NodeId, Occurrence, Plain, PortSpec, Prepare,
-    Q, Run, Value, What,
+    Context, EngineFrame, Event, HitRef, Kind, Looks, Node, NodeId, Occurrence, Plain, PortSpec,
+    Prepare, Q, Run, Value, What,
 };
 use dsp::SR;
 use std::any::Any;
@@ -688,6 +688,7 @@ struct NodeVoice {
     node: Box<dyn Node>,
     adapter: Adapter,
     ctx: SliceContext,
+    looks: Looks,
     range: Option<(f32, f32)>,
     audio_out: usize,
     gain: f32,
@@ -770,6 +771,7 @@ impl NodeVoice {
         NodeVoice {
             node,
             adapter,
+            looks: Looks::default(),
             ctx: SliceContext {
                 ports,
                 hits: Vec::with_capacity(MAX_PENDING),
@@ -880,6 +882,7 @@ impl Voice for NodeVoice {
                     outs_slice,
                     self.audio_out,
                     &self.ctx,
+                    &self.looks,
                 );
                 let _ = self.node.run(&mut run);
             }
