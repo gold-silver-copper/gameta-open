@@ -360,7 +360,7 @@ const TONE: &[(u8, i8, f32)] = &[(1, 0, 0.0), (2, 1, 0.0), (4, 2, 0.0)];
 
 /// What its players know of each size by ear ([`Ear`]): how many cents sharp
 /// each semitone of each string sounds under a plain bow. (`cello-lab --ear`,
-/// two instruments of a size, eight cellos and basses, each place taken with its neighbours: a note
+/// two instruments of a size, eight cellos, basses and low ones, each place taken with its neighbours: a note
 /// that broke while it was listened to is no place's own.)
 const VIOLIN_EAR: Ear = Ear {
     off: [
@@ -439,6 +439,26 @@ const BASS_EAR: Ear = Ear {
         [
             6.0, 8.0, 8.0, 8.0, 9.0, 10.0, 10.0, 10.0, 9.0, 9.0, 9.0, 12.0, 9.0, 6.0, 6.0, 1.0,
             -1.0, -7.0, -7.0, -7.0, -7.0, -7.0, -7.0, -7.0, -7.0,
+        ],
+    ],
+};
+const LOW_EAR: Ear = Ear {
+    off: [
+        [
+            6.0, 8.0, 9.0, 8.0, 9.0, 9.0, 10.0, 13.0, 13.0, 13.0, 16.0, 16.0, 14.0, 14.0, 16.0,
+            17.0, 16.0, 16.0, 16.0, 19.0, 19.0, 18.0, 17.0, 17.0, 17.0,
+        ],
+        [
+            8.0, 8.0, 8.0, 8.0, 8.0, 9.0, 9.0, 9.0, 9.0, 9.0, 9.0, 9.0, 9.0, 8.0, 8.0, 5.0, -18.0,
+            -18.0, 4.0, 4.0, 4.0, 4.0, 6.0, 6.0, 6.0,
+        ],
+        [
+            1.0, 1.0, 1.0, 1.0, 1.0, 0.0, 0.0, 0.0, -1.0, -1.0, 0.0, 0.0, -1.0, -2.0, -3.0, -3.0,
+            -4.0, -4.0, -4.0, -6.0, -6.0, -11.0, -13.0, -13.0, -13.0,
+        ],
+        [
+            -4.0, -3.0, -3.0, -3.0, -3.0, -3.0, -5.0, -2.0, -5.0, -4.0, -5.0, -4.0, -6.0, -6.0,
+            -9.0, -9.0, -11.0, -11.0, -24.0, -24.0, -20.0, -20.0, -21.0, -21.0, -21.0,
         ],
     ],
 };
@@ -1016,6 +1036,7 @@ impl Size {
             wide: 8.0,
             ..Size::CELLO.player
         },
+        ear: &LOW_EAR,
         ..Size::CELLO
     };
 
