@@ -256,7 +256,8 @@ fn a_stopped_string_is_duller_and_shorter_than_an_open_one() {
 /// played, the start of the note rings the box at its own resonances
 /// (in the first 0.15 s there is 6 dB and more at each of the first
 /// three than half way to the next, where no partial of the note is
-/// near either).
+/// near either: a twelfth part off, and as far as a window of 0.15 s
+/// tells two tones apart, 13 Hz).
 #[test]
 fn the_body_rings_at_its_own_resonances_whatever_the_note() {
     for (name, lute) in LUTES {
@@ -272,7 +273,7 @@ fn the_body_rings_at_its_own_resonances_whatever_the_note() {
             // (A course in octaves sounds the octave under its note too.)
             let octaves = lute.courses().iter().any(|c| c.octave);
             let f = if octaves { 0.5 * f } else { f };
-            let near = |at: f32| ((at / f).round() * f - at).abs() < 0.12 * at;
+            let near = |at: f32| ((at / f).round() * f - at).abs() < (0.12 * at).max(2.0 / 0.15);
             let x = windowed(&x);
             for (k, pair) in body.windows(2).take(3).enumerate() {
                 let (here, between) = (pair[0], (pair[0] * pair[1]).sqrt());

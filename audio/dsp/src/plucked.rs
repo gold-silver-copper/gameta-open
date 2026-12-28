@@ -247,8 +247,7 @@ impl Lute {
         gain: 0.3,
     };
     /// A West African kora: twenty-one strings of nylon over a high bridge on half a
-    /// gourd, plucked by thumbs and forefingers and left to ring; a leaf of metal on
-    /// the bridge rattles under a hard stroke. (How long its partials ring: a folk
+    /// gourd, plucked by thumbs and forefingers and left to ring. (How long its partials ring: a folk
     /// harp's, measured; VCSL, CC0.)
     pub const KORA: Lute = Lute {
         neck: Neck::Open(12),
@@ -257,14 +256,9 @@ impl Lute {
         ring: (2.3, 2.3),
         bright: 0.55,
         stiff: 2.0e-4,
-        edge: Edge {
-            place: 0.03,
-            under: 0.02,
-            holds: 0.6,
-        },
         lifted: 4.0,
         at: 0.22,
-        hard: (0.2, 0.65),
+        hard: (0.35, 0.8),
         strum: 0.015,
         body: [
             (140.0, 0.12, 0.5),
@@ -321,7 +315,7 @@ impl Lute {
             holds: 0.7,
         },
         at: 0.11,
-        hard: (0.75, 1.0),
+        hard: (0.45, 1.0),
         sympathy: 0.002,
         body: [
             (110.0, 0.2, 0.3),
@@ -333,7 +327,7 @@ impl Lute {
         ..Lute::PLAIN
     };
     /// A tanpura: long wire strings lying on a flat bridge with a thread under each,
-    /// stroked in the middle with a fingertip and left to ring: a drone whose high
+    /// stroked well up from the bridge with a fingertip and left to ring: a drone whose high
     /// partials come up after the stroke. (As the sitar's, by what is written.)
     pub const TANPURA: Lute = Lute {
         neck: Neck::Open(8),
@@ -348,11 +342,11 @@ impl Lute {
             holds: 0.7,
         },
         lifted: 7.0,
-        at: 0.4,
+        at: 0.25,
         hard: (0.1, 0.45),
         body: [
-            (95.0, 0.25, 0.35),
-            (200.0, 0.15, 0.35),
+            (95.0, 0.4, 0.35),
+            (230.0, 0.15, 0.35),
             (420.0, 0.1, 0.25),
             (850.0, 0.05, 0.15),
         ],
@@ -994,7 +988,8 @@ impl Plucked {
             .courses
             .iter()
             .filter(|c| c.level() > 1e-3 || c.meets.iter().any(Option::is_some));
-        let wait = |c: &Sounding| c.meets.iter().flatten().min().copied();
+        // (A tremolo's next stroke is not its first.)
+        let wait = |c: &Sounding| c.meets.iter().flatten().min().copied().filter(|_| !c.again);
         sounding.map(|c| (c.to, wait(c))).collect()
     }
 
