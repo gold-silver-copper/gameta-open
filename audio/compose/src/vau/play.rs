@@ -1702,6 +1702,23 @@ fn stands(song: &Song, plan: &Plan) -> BTreeMap<Rc<str>, f32> {
         let there = || own.iter().zip(&all).filter(|(o, _)| **o > 0.0);
         let (own, all) = there().fold((0.0, 0.0), |(a, b), (o, x)| (a + o, b + x));
         let is = 10.0 * ((all - own).max(1e-9) / own.max(1e-9)).log10();
+        println!(
+            "STAND {} {} is {is:.2} asks {:?} own {:.2} others {:.2}",
+            p.name,
+            p.row.word,
+            p.under,
+            10.0 * own.log10(),
+            10.0 * (all - own).log10()
+        );
+        for (n, e) in &each {
+            let there: f64 = e
+                .iter()
+                .zip(each.get(&*p.name)?)
+                .filter(|(_, o)| **o > 0.0)
+                .map(|(e, _)| *e)
+                .sum();
+            println!("STANDS-BY {n} {:.1}", 10.0 * there.max(1e-9).log10());
+        }
         Some((p.name.clone(), (is as f32 - p.under?).clamp(-12.0, 12.0)))
     };
     song.players.iter().filter_map(by).collect()
