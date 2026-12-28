@@ -137,6 +137,10 @@ fn slid(asks: &[Ask], i: usize) -> f64 {
 const PUT: f64 = 0.04;
 /// The most lines for which it is tried out who shares an instrument with whom.
 const MANY: usize = 6;
+/// The most bows on one instrument. (Four were heard, blind, where a chord stands
+/// alone: duller and narrower than four cellos, 5 dB less over 3.5 kHz. It has no
+/// idle string left to ring along.)
+const BOWS: u32 = 2;
 /// How often a mute that is moved is put anew (samples).
 const MUTES: u64 = 64;
 
@@ -355,9 +359,8 @@ struct Rocked {
 }
 
 /// The cellist, with the piece planned: one instrument, and an arm to each line
-/// that is played on it. (A chord held by several who all play the same cello is
-/// that cello with a bow on every string: its body and its idle strings, two
-/// thirds of what a player costs, are there once.)
+/// that is played on it. (Two notes of a chord on one cello share its body and its
+/// idle strings, two thirds of what a player costs.)
 #[derive(Clone)]
 pub struct Cellist {
     cello: Cello,
@@ -700,6 +703,7 @@ impl Cellist {
             .map(|set| match set.count_ones() {
                 0 => None,
                 1 => Some(of(set)),
+                n if n > BOWS => None,
                 _ => apart(size, &of(set)),
             })
             .collect();

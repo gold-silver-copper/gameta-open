@@ -921,26 +921,20 @@ fn a_bow_asked_to_lean_keeps_the_note(of: &Of) {
     assert!(wrong.is_empty(), "{}: {wrong:.2?}", of.size.name);
 }
 
-/// A chord whose notes have a string each is one cello, a bow to a note: every string
-/// lets go once a period, no two arms have one string, and it is as loud as four
-/// cellos were. Two notes that only the lowest string has are two cellos, and which
-/// lines go together is found where the halves of a chord would want one string.
+/// The notes of a chord are bowed by twos where they have a string each: every string
+/// lets go once a period, no two bows have one string, and the chord is as loud as a
+/// cello to every note was. Two notes that only the lowest string has are two cellos,
+/// and who goes with whom is found where the lower two would want one string.
 #[test]
-fn a_chord_is_one_cello_with_a_bow_on_every_string() {
+fn a_chord_is_bowed_two_notes_to_a_cello() {
     let chord = |pitches: &[f32]| -> Vec<Vec<Ask>> {
         (pitches.iter())
             .map(|p| vec![Ask::new(0.1, 1.5, *p), Ask::new(1.6, 1.5, *p + 2.0)])
             .collect()
     };
     let size = Size::CELLO;
-    let shared = |lines: &[Vec<Ask>]| Cellist::shared(&size, R, 1, lines, &Turns::default());
-    let four = chord(&[42.0, 52.0, 55.0, 60.0]);
-    let mut one = shared(&four);
-    assert_eq!(one.len(), 1);
-    let strings: Vec<Vec<usize>> = (one[0].lines())
-        .map(|l| l.iter().map(|l| usize::from(l.string)).collect())
-        .collect();
-    let sounds = |all: &mut [Cellist], seen: &mut dyn FnMut(usize, &[Cellist])| -> f32 {
+    let shared = |pitches: &[f32]| Cellist::shared(&size, R, 1, &chord(pitches), &Turns::default());
+    let hears = |all: &mut [Cellist], seen: &mut dyn FnMut(f32, &[Cellist])| -> f32 {
         let mut sum = 0.0;
         for k in 0..(3.0 * R) as usize / 2 {
             let mut both = [0.0f32; 2];
@@ -950,48 +944,62 @@ fn a_chord_is_one_cello_with_a_bow_on_every_string() {
                 }
             }
             sum += both[0] * both[0] + both[1] * both[1];
-            seen(k, all);
+            seen(2.0 * k as f32 / R, all);
         }
         10.0 * sum.log10()
     };
-    let mut slid = [
-        [Vec::new(), Vec::new()],
-        [Vec::new(), Vec::new()],
-        [Vec::new(), Vec::new()],
-        [Vec::new(), Vec::new()],
-    ];
-    let together = sounds(&mut one, &mut |k, all| {
-        let t = 2.0 * k as f32 / R;
-        for (note, from) in [0.5f32, 2.0].into_iter().enumerate() {
+    let four = [42.0, 52.0, 55.0, 60.0];
+    let mut two = shared(&four);
+    assert_eq!(two.len(), 2);
+    // (Which cello, which string, which of its two notes.)
+    let mut bowed: Vec<(usize, usize, usize)> = Vec::new();
+    for (c, cello) in two.iter().enumerate() {
+        for lies in cello.lines() {
+            for (n, l) in lies.iter().enumerate() {
+                let same = |b: &(usize, usize, usize)| *b == (c, usize::from(l.string), n);
+                assert!(!bowed.iter().any(same), "two bows on one string");
+                bowed.push((c, usize::from(l.string), n));
+            }
+        }
+        assert_eq!(cello.lines().count(), 2);
+    }
+    let mut slid = vec![Vec::new(); bowed.len()];
+    let together = hears(&mut two, &mut |t, all| {
+        for ((c, s, n), slid) in bowed.iter().zip(&mut slid) {
+            let from = 0.5 + 1.5 * *n as f32;
             if (from..from + 1.0).contains(&t) {
-                for (line, slid) in strings.iter().zip(&mut slid) {
-                    slid[note].push(all[0].cello().felt(line[note]).1 != 0.0);
-                }
+                slid.push(all[*c].cello().felt(*s).1 != 0.0);
             }
         }
     });
-    for note in 0..2 {
-        let mut used: Vec<usize> = strings.iter().map(|l| l[note]).collect();
-        used.sort_unstable();
-        assert_eq!(used, [0, 1, 2, 3], "note {note}: {strings:?}");
-        for (line, slid) in four.iter().zip(&slid) {
-            let goes = lettings_go(&slid[note], 0.5 * R / crate::hz(line[note].pitch));
-            assert!(
-                (goes - 1.0).abs() < 0.1,
-                "{}: {goes:.2} a period",
-                line[note].pitch
-            );
-        }
+    let mut heard = [Vec::new(), Vec::new()];
+    for ((_, s, n), slid) in bowed.iter().zip(&slid) {
+        // (The note of this string: the one that lets go once a period.)
+        let near = four.map(|p| p + 2.0 * *n as f32).into_iter().find(|p| {
+            let up = p - size.midi(*s);
+            up >= 0.0 && (lettings_go(slid, 0.5 * R / crate::hz(*p)) - 1.0).abs() < 0.05
+        });
+        assert!(
+            near.is_some(),
+            "string {s}, note {n}: not one of the chord's"
+        );
+        heard[*n].extend(near);
     }
-    let mut each: Vec<Cellist> = (four.iter()).map(|l| Cellist::of(&size, R, 1, l)).collect();
-    let alone = sounds(&mut each, &mut |_, _| ());
-    println!("one cello against four: {:+.1} dB", together - alone);
+    for (n, h) in heard.iter_mut().enumerate() {
+        h.sort_by(f32::total_cmp);
+        assert_eq!(*h, four.map(|p| p + 2.0 * n as f32), "note {n}");
+    }
+    let mut each: Vec<Cellist> = (chord(&four).iter())
+        .map(|l| Cellist::of(&size, R, 1, l))
+        .collect();
+    let alone = hears(&mut each, &mut |_, _| ());
+    println!("two cellos against four: {:+.1} dB", together - alone);
     assert!(
         (together - alone).abs() < 1.5,
         "{together:.1} dB, four {alone:.1}"
     );
-    assert_eq!(shared(&chord(&[36.0, 40.0])).len(), 2);
-    assert_eq!(shared(&chord(&[38.0, 40.0, 52.0, 59.0])).len(), 2);
+    assert_eq!(shared(&[36.0, 40.0]).len(), 2);
+    assert_eq!(shared(&[38.0, 40.0, 52.0, 59.0]).len(), 2);
 }
 
 /// Where the nodes are, as the bow finds them: on a cello's open A a bow left at
