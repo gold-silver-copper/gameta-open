@@ -155,7 +155,7 @@ pub fn sheet(order: &[(u32, Mood)], tick: bool) -> Sheet {
             if tick && mood != Mood::Lament {
                 for beat in 0..4u32 {
                     let loud = if mood == Mood::Clock { 0.75 } else { 0.35 };
-                    p.tick.push(drum(at + beat * T, if beat % 2 == 0 { "cl" } else { "rim" }, loud));
+                    p.tick.push(drum(at + beat * T, if beat % 2 == 0 { "cl" } else { "k" }, loud));
                 }
             }
             match mood {
