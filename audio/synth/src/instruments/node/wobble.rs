@@ -37,7 +37,9 @@
 use crate::song::{
     Activity, Class, Db, Node, Occurrence, Port, Prepare, Ratio, Run, Semitones, Shape, What,
 };
+use dsp::Restore as _;
 use dsp::wobble::{Mouth, Patch};
+use std::f32::consts::FRAC_PI_2;
 
 use super::{Outs, Step, gain, steps};
 
@@ -471,6 +473,10 @@ const TURNS: [Port<Wobble, Ratio>; 10] = [
     Wobble::BREATH,
 ];
 
+/// Which of them says whose voice it is, and how long one takes to be another (s).
+const WHOSE: usize = 2;
+const CHANGES: f32 = 0.02;
+
 /// The drive's port and [`TURNS`]', untouched.
 const UNTURNED: (f32, [f32; 10]) = (0.0, [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0]);
 
@@ -523,6 +529,11 @@ fn turned(own: Patch, (db, turns): (f32, [f32; 10])) -> Patch {
 struct WobbleNode {
     wobble: dsp::Wobble,
     made: Patch,
+    /// What it was before its `VOICE` was another, for so many frames of `over` still:
+    /// there is nothing between two voices, so one goes as the other comes.
+    before: dsp::Wobble,
+    left: u32,
+    over: u32,
     /// The note it plays, until its `Off` or a note takes over; and the note
     /// let go that still sounds.
     owner: Option<Occurrence>,
@@ -569,6 +580,9 @@ impl WobbleNode {
         WobbleNode {
             wobble: dsp::Wobble::new(prep.rate as f32, w.preset.patch),
             made: w.preset.patch,
+            before: dsp::Wobble::new(prep.rate as f32, w.preset.patch),
+            left: 0,
+            over: ((CHANGES * prep.rate as f32) as u32).max(1),
             owner: None,
             released: None,
             said: UNTURNED,
@@ -581,21 +595,33 @@ impl Node for WobbleNode {
     fn reset(&mut self) {
         self.wobble.reset();
         (self.owner, self.released) = (None, None);
+        self.left = 0;
         self.said = UNTURNED;
         self.wobble.set(self.made);
     }
 
     fn run(&mut self, cx: &mut Run<'_>) -> Activity {
-        let said = (
+        let mut said = (
             cx.value(Wobble::DRIVE).at(0),
             TURNS.map(|port| cx.value(port).at(0)),
         );
+        // (One change at a time: another voice waits until this one is here.)
+        if self.left > 0 {
+            said.1[WHOSE] = self.said.1[WHOSE];
+        }
         if said != self.said {
+            if said.1[WHOSE] != self.said.1[WHOSE] && self.wobble.sounds() {
+                self.before.restore(&self.wobble);
+                self.left = self.over;
+            }
             self.said = said;
             self.wobble.set(turned(self.made, said));
         }
+        let over = self.over as f32;
         let WobbleNode {
             wobble,
+            before,
+            left,
             owner,
             released,
             out,
@@ -606,8 +632,8 @@ impl Node for WobbleNode {
                 for i in a..b {
                     // (The note held, else the note let go while it sounds:
                     // each value as it follows.)
-                    match (*owner, *released) {
-                        (Some(occ), _) => play(wobble, own(cx, occ, i)),
+                    let values = match (*owner, *released) {
+                        (Some(occ), _) => Some(own(cx, occ, i)),
                         (None, Some(r)) if wobble.sounds() => {
                             let now = bound(cx, i);
                             let mut v = r.held;
@@ -616,11 +642,31 @@ impl Node for WobbleNode {
                                     *v = n;
                                 }
                             }
-                            play(wobble, v);
+                            Some(v)
                         }
-                        _ => {}
+                        _ => None,
+                    };
+                    if let Some(v) = values {
+                        play(wobble, v);
                     }
-                    let (l, r) = wobble.run_stereo();
+                    let (l, r) = if *left == 0 {
+                        wobble.run_stereo()
+                    } else {
+                        // (As loud all the way: the two are as unlike as two players,
+                        // but for their sub, of which they play one together.)
+                        let (goes, comes) = (FRAC_PI_2 * *left as f32 / over).sin_cos();
+                        if let Some(v) = values {
+                            play(before, v);
+                        }
+                        before.share(goes);
+                        wobble.share(comes);
+                        *left -= 1;
+                        let (was, is) = (before.run_stereo(), wobble.run_stereo());
+                        if *left == 0 {
+                            wobble.share(1.0);
+                        }
+                        (goes * was.0 + comes * is.0, goes * was.1 + comes * is.1)
+                    };
                     out.put(0, i, l);
                     out.put(1, i, r);
                 }
@@ -639,6 +685,7 @@ impl Node for WobbleNode {
                             wobble.handoff();
                         }
                         let span = if span == 0 { u64::MAX / 4 } else { span };
+                        before.let_go();
                         wobble.start(w.mouth, dsp::hz(w.pitch), velocity, span, elapsed);
                         *owner = Some(e.occ);
                         *released = None;
@@ -656,6 +703,7 @@ impl Node for WobbleNode {
                             !cx.note_overrides(e.occ, Wobble::GAIN),
                         ];
                         play(wobble, held);
+                        before.let_go();
                         wobble.let_go();
                         *owner = None;
                         *released = Some(Released { follows, held });
@@ -666,7 +714,8 @@ impl Node for WobbleNode {
         });
         self.out.send(cx);
         if self.owner.is_none() && self.wobble.quiet() {
-            self.released = None;
+            (self.released, self.left) = (None, 0);
+            self.wobble.share(1.0);
             Activity::Dormant
         } else {
             Activity::Advance
