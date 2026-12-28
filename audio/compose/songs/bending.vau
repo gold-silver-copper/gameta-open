@@ -168,10 +168,10 @@
 ; A loop that never stops: it is there before the scene that it begins, far off,
 ; out of nothing and by itself; and it goes on into one that has it not, from far off.
 (op comes-near ('old 'new beats '...who) here
-  '(par (only-left ,beats ,@who ,@(those-in old '(w lead) 1 here)) (growing-in ,beats (far ,(taken-from new who here)))))
+  '(par (only-left ,beats ,@who ,@(those-in old '(w lead) 1 here)) (growing-in ,beats (faint ,(taken-from new who here)))))
 (op goes-far ('old 'new beats '...who) here
   (let those (who-goes old new who here))
-  (if (count those) '(overhanging ,beats (far ,(taken-from old those here))) '(par)))
+  (if (count those) '(overhanging ,beats (faint ,(taken-from old those here))) '(par)))
 ; A page with something done to each seam of its song, `(how seam)`.
 (op each-seam ('how page) here
   '(page ,@(but-last page)
