@@ -252,5 +252,6 @@ strip = true
 # minutes; wasm-opt has the last word on its size.
 [profile.web]
 inherits = "release"
+strip = false
 lto = "thin"
 codegen-units = 4

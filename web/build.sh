@@ -32,7 +32,7 @@ for package in "$@"; do
   mkdir -p "$out"
   "$bindgen" --target web --no-typescript --out-name game --out-dir "$out" \
     "target/wasm32-unknown-unknown/web/$bin.wasm"
-  "$opt" -O3 --all-features -o "$out/game.opt" "$out/game_bg.wasm"
+  "$opt" -O3 -g --all-features -o "$out/game.opt" "$out/game_bg.wasm"
   mv "$out/game.opt" "$out/game_bg.wasm"
   hash=$(sha256sum "$out/game.js" "$out/game_bg.wasm" | sha256sum | cut -c1-12)
   sed "s/__BUILD_HASH__/$hash/g" web/play.html > "$out/index.html"
