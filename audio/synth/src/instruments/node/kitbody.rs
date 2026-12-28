@@ -431,6 +431,56 @@ mod tests {
         }
     }
 
+    /// What a stroke that is on no head leaves in the air is 55 dB and more under it:
+    /// a kit of which only those are struck may stand in none. (A kick's and a
+    /// timpani's are not.)
+    #[test]
+    fn a_stroke_on_no_head_hardly_moves_the_air() {
+        let frames = 3 * RATE as usize;
+        let left = |preset: KitPreset, drum: Drum| {
+            let song = |air: bool| {
+                let mut s = SongBuilder::new(map());
+                let recipe = Kit::new(preset);
+                let k = s.add(recipe);
+                for at in 0..8 {
+                    let long = Beat::parts::<4>(1);
+                    let note = Note::new(Beat::parts::<4>(at), long, Stroke::of(drum));
+                    s.note(k, note.velocity(1.0).id(NoteId(at as u32 + 1)));
+                }
+                let a = air.then(|| KitAir::around(&mut s, k, KitAir::of(&recipe)));
+                for o in 0..CHANNELS {
+                    match a {
+                        Some(a) => s.output(a, o, o % 2),
+                        None => s.output(k, o, o % 2),
+                    }
+                }
+                render(&s.build().unwrap(), frames, 2).unwrap()
+            };
+            let (alone, aired) = (song(false), song(true));
+            let added: Vec<f32> = aired.iter().zip(&alone).map(|(a, b)| a - b).collect();
+            20.0 * (rms(&added) / rms(&alone)).log10()
+        };
+        for preset in [kit::STAGE, kit::TIGHT, kit::METAL, kit::GARAGE, kit::STUDIO] {
+            for drum in [
+                Drum::Hat,
+                Drum::OpenHat,
+                Drum::Ride,
+                Drum::Crash,
+                Drum::China,
+                Drum::Cowbell,
+                Drum::Agogo,
+                Drum::Clap,
+            ] {
+                let left = left(preset, drum);
+                assert!(left < -55.0, "{} {drum:?}: {left:.1} dB", preset.name);
+            }
+            for drum in [Drum::Kick, Drum::Timpani] {
+                let left = left(preset, drum);
+                assert!(left > -55.0, "{} {drum:?}: {left:.1} dB", preset.name);
+            }
+        }
+    }
+
     /// Air in which nothing is shared is no sound at all: the kit comes
     /// out of it bit for bit; and so does a drum machine out of its own.
     #[test]
