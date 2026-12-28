@@ -26,7 +26,7 @@
 
 use super::size::{OUT, node_by};
 use super::string::{STOPS, Stop};
-use super::{Bow, Cello, Feel, Hand, STRINGS, Size};
+use super::{Bow, Cello, Feel, Hand, Playing, STRINGS, Size};
 use crate::noise::White;
 
 /// A note as the score has it.
@@ -710,7 +710,7 @@ impl Cellist {
                 let on_node = |t: f64| node_by(&nodes, how.near(a.loud, turns.near(t)).clamp(0.04, most), most);
                 let near = on_node(a.at);
                 let v = how.pace(z, sounding, a.loud, a.len as f32) * near;
-                let lean = turned(&turns.force, a.at, 1.0);
+                let lean = Playing::presses(turned(&turns.force, a.at, 1.0));
                 let press = lean * how.weight * a.tone.clamp(0.3, 2.5) * z * v / near;
                 let on = a.at;
                 let again = if k > 0 { anew(i + k) } else { None };
@@ -803,7 +803,7 @@ impl Cellist {
                     let steps = ((to - from) / PUT).floor().max(0.0) as usize;
                     for t in (0..steps).map(|k| from + PUT * k as f64) {
                         let then = on_node(t + PUT);
-                        let by = turned(&turns.force, t + PUT, 1.0) / lean.max(1e-3);
+                        let by = Playing::presses(turned(&turns.force, t + PUT, 1.0)) / lean.max(1e-3);
                         force.key(t, press * by * near / then, PUT);
                         speed.key(t, way * v * then / near, PUT);
                         place.key(t, then * sounding * size.length, PUT);
@@ -949,13 +949,14 @@ impl Cellist {
             track.ready();
             track
         };
+        let pressed: Vec<_> = (turns.force.iter()).map(|p| (p.0, Playing::presses(p.1))).collect();
         let [shake, mute, rock, unsteady, age, weight, near] = [
             (&turns.vibrato, 1.0),
             (&turns.mute, 0.0),
             (&turns.rock, 1.0),
             (&turns.unsteady, 1.0),
             (&turns.age, 0.0),
-            (&turns.force, 1.0),
+            (&pressed, 1.0),
             (&turns.place, 0.0),
         ]
         .map(|(line, own)| along_line(line, own));

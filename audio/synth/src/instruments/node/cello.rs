@@ -44,7 +44,7 @@ use crate::song::{
     What,
 };
 use dsp::cello::{
-    Ask, Bow, Bowing, Cellist as DspCellist, Cello as DspCello, Feel, Hand, Lies, Pluck, Pull,
+    Ask, Bow, Bowing, Cellist as DspCellist, Cello as DspCello, Feel, Hand, Lies, Playing, Pluck, Pull,
     STOPS, STRINGS, Size, Stop, Turns,
     size::{OUT, node_by},
 };
@@ -544,7 +544,7 @@ impl CelloNode {
         };
         let f = cx.note_value(occ, Cello::FORCE).at(at);
         self.expr_force = if f.is_finite() {
-            f.clamp(0.4, 2.2)
+            Playing::presses(f.clamp(0.4, 2.2))
         } else {
             1.0
         };
