@@ -13,7 +13,12 @@ fn loud(row: &str, tune: &str, bpm: u32, hall: &str, room: f32, echo: f32, level
     song.press = (0.0, 0.0);
     let score = vau::play::score(&song).unwrap().0;
     let out = measure::render(&score, 0.5).unwrap();
-    f64::from(measure::loudness(&out, RATE as f32, bpm as f32, (2.0, 8.0)))
+    f64::from(measure::loudness(
+        &out,
+        RATE as f32,
+        f64::from(bpm),
+        (2.0, 8.0),
+    ))
 }
 fn main() {
     let mut jobs = vec![];
