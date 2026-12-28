@@ -21,8 +21,8 @@
 //!   for the solid heart and the field and aurora after it.
 
 use crate::inside::prem;
-use engine::music::{Bus, Parts as NoteMap, Score, Seat, build_sheet, humanize};
-use synth::sheet::{Note, Sheet, Sound};
+use engine::music::{Parts as NoteMap, Score, humanize};
+use synth::sheet::{Bus, Note, Seat, Sheet, Sound, build_sheet};
 
 pub const BPM: f32 = 50.0;
 /// The song in bars of four.

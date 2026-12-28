@@ -7,8 +7,8 @@
 use std::collections::BTreeMap;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
-use synth::mixer::{Config, Host, Reader, Refusal, Render as Engine};
-use synth::sheet::{self, Note, Sheet, Sound, TICKS, db};
+use synth::mixer::{Host, Reader, Refusal, Render as Engine};
+use synth::sheet::{self, Note, Sheet, Sound, TICKS};
 use synth::song::{EngineFrame, Song, SongFrame, Turn};
 
 pub const BANDS: usize = 12;
@@ -335,50 +335,6 @@ pub fn tick(beats: f64) -> u32 {
 /// Element `k` of `table`, wrapping modulo its length.
 pub fn pick<X: Copy>(table: &[X], k: usize) -> Option<X> {
     table.get(k % table.len().max(1)).copied()
-}
-
-/// One player's seat: `(id, name, row, pan, room, level)`, its row in the catalogue, its
-/// room send and its level (over the row's own) as factors.
-pub type Seat = (u64, &'static str, &'static str, f32, f32, f32);
-
-/// The mix a sheet goes into: how worn the tape it is on (0..1), how much of everyone
-/// goes into the echo (0..1), and how loud it goes into the master (a factor).
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct Bus {
-    pub tape: f32,
-    pub echo: f32,
-    pub level: f32,
-}
-
-/// The sheet of `seats`, each with the notes `notes_for` gives it.
-pub fn build_sheet(
-    bpm: f32,
-    bus: Bus,
-    seats: &[Seat],
-    mut notes_for: impl FnMut(u64) -> Vec<Note>,
-) -> Sheet {
-    // (What comes back of a room and of an echo, on the strip's side of them.)
-    let send = |much: f32, back: f32| (much > 0.0).then(|| db(much * back));
-    let players = seats
-        .iter()
-        .map(|&(id, name, row, pan, room, level)| sheet::Player {
-            id,
-            name,
-            row,
-            level: db(level),
-            pan,
-            room: send(room, 0.55),
-            echo: send(bus.echo, 0.175),
-            ride: Vec::new(),
-            notes: notes_for(id),
-        })
-        .collect();
-    Sheet {
-        bpm,
-        level: db(bus.level),
-        tape: bus.tape,
-        players,
-    }
 }
 
 /// The players of `sheet` in `ridden` (id, ducked, swelled) ridden to bar `bars` by the
@@ -770,20 +726,14 @@ impl Pump {
         spectrum: Arc<Spectrum>,
     ) -> Result<Pump, String> {
         let song = sheet.song(SR as u32)?;
-        let cfg = Config {
-            rate: SR as u32,
-            ..Config::default()
-        };
-        let (mut host, engine) = Host::new(&cfg).map_err(refused)?;
-        host.seek_at(&song, EngineFrame(0), SongFrame(0))
-            .map_err(refused)?;
+        let (host, engine) = sheet::start(&song, 0)?;
         let shared = Arc::new(Shared {
             page: host.reader(),
             late: song.latency() as f64 / f64::from(SR),
             paused: AtomicBool::new(false),
         });
         let deck = Deck {
-            engine: Engine::new(engine),
+            engine,
             shared,
             gain,
             beats_per_sec: f64::from(sheet.bpm) / 60.0,
@@ -1042,13 +992,13 @@ mod tests {
 
     impl Score for Kicks {
         fn sheet(&self) -> Sheet {
-            let bus = Bus {
+            let bus = sheet::Bus {
                 tape: 0.0,
                 echo: 0.0,
                 level: 1.0,
             };
             let seats = [(1, "kick", "tight kit", 0.0, 0.0, 0.8)];
-            build_sheet(120.0, bus, &seats, |_| {
+            sheet::build_sheet(120.0, bus, &seats, |_| {
                 (0..16).map(|i| hit(i * T, "k", 1.0)).collect()
             })
         }

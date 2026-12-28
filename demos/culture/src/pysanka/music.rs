@@ -1,7 +1,7 @@
 //! A call from one ridge answered by the next. D Dorian with a raised
 //! fourth, falling back to natural minor when the colour darkens.
-use engine::music::{Bus, Parts, Score, Seat, build_sheet};
-use synth::sheet::{Sheet, Sound};
+use engine::music::{Parts, Score};
+use synth::sheet::{Bus, Seat, Sheet, Sound, build_sheet};
 
 pub struct Music;
 pub const BPM: f32 = 80.;

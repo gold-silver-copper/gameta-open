@@ -19,8 +19,8 @@
 //!   delay drift against the beat.
 
 use engine::clock::{Tempo, TempoMap};
-use engine::music::{Bus, Parts as NoteMap, Score, Seat, T, build_sheet, humanize, tick};
-use synth::sheet::{Note, Sheet, Sound};
+use engine::music::{Parts as NoteMap, Score, T, humanize, tick};
+use synth::sheet::{Bus, Note, Seat, Sheet, Sound, build_sheet};
 use std::sync::OnceLock;
 
 pub const BPM: f32 = 140.0;

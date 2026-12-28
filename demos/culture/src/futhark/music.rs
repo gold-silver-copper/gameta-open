@@ -1,7 +1,7 @@
 //! A responsorial air. D drone throughout; the second and sixth drop by
 //! a semitone in the forge and the ice. Three plus three plus two on skin.
-use engine::music::{Bus, Parts, Score, Seat, build_sheet};
-use synth::sheet::{Sheet, Sound};
+use engine::music::{Parts, Score};
+use synth::sheet::{Bus, Seat, Sheet, Sound, build_sheet};
 pub struct Music;
 pub const BPM: f32 = 60.;
 pub const BARS: usize = 50;

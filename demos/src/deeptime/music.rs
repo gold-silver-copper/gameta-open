@@ -25,8 +25,8 @@
 //!   I squeezed from a 5/4 bar into a 2/4 one, and dead silence.
 
 use engine::clock::{Tempo, TempoMap};
-use engine::music::{Bus, Parts as NoteMap, Score, Seat, build_sheet, humanize, pick, ride_seats, since, tick};
-use synth::sheet::{Note, Sheet, Sound};
+use engine::music::{Parts as NoteMap, Score, humanize, pick, ride_seats, since, tick};
+use synth::sheet::{Bus, Note, Seat, Sheet, Sound, build_sheet};
 
 /// The length of the soundtrack in seconds.
 pub const SONG_SECONDS: f64 = 220.0;

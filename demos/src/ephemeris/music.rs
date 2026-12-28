@@ -27,8 +27,8 @@
 //! basses on every kick by riding their strip levels; [`Music::gain`]
 //! gates the master on a breath and fades the end.
 
-use engine::music::{BAR, Bus, S16, Score, Seat, T, build_sheet, envelope, humanize, pitch, ride_seats};
-use synth::sheet::{Note, Sheet};
+use engine::music::{BAR, S16, Score, T, envelope, humanize, pitch, ride_seats};
+use synth::sheet::{Bus, Note, Seat, Sheet, build_sheet};
 
 pub const BAR_SECONDS: f64 = 2.0;
 pub const SONG_BARS: f64 = 118.0;

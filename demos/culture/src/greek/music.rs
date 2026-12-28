@@ -1,8 +1,8 @@
 //! Diatonic octave species, not modern chord progressions: two tetrachords
 //! separated by a tone. Different rhythmic feet set off each procession.
 use super::{Study, Study::*};
-use engine::music::{Bus, Parts, Score, build_sheet};
-use synth::sheet::{Sheet, Sound};
+use engine::music::{Parts, Score};
+use synth::sheet::{Bus, Sheet, Sound, build_sheet};
 pub(super) struct Ode(pub Study);
 const BARS: usize = 60;
 impl Ode {

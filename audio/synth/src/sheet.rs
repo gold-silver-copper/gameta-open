@@ -6,7 +6,8 @@
 use crate::fx::desk::{Desk, Space, Track};
 use crate::fx::{Both, Echo, Room, Tape, Utility};
 use crate::instruments::node::catalogue::named;
-use crate::song::{Beat, Curve, Song, SongBuilder, SongFrame, Tempo, TempoMap};
+use crate::mixer::{Config, Host, Refusal, Render};
+use crate::song::{Beat, Curve, EngineFrame, Song, SongBuilder, SongFrame, Tempo, TempoMap};
 use dsp::pan::equal_power;
 
 /// Ticks a beat: a note's place and length are counted in these.
@@ -216,6 +217,71 @@ impl Sheet {
     }
 }
 
+/// One player's seat: `(id, name, row, pan, room, level)`, its row in the catalogue, its
+/// room send and its level (over the row's own) as factors.
+pub type Seat = (u64, &'static str, &'static str, f32, f32, f32);
+
+/// The mix a sheet goes into: how worn the tape it is on (0..1), how much of everyone
+/// goes into the echo (0..1), and how loud it goes into the master (a factor).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Bus {
+    pub tape: f32,
+    pub echo: f32,
+    pub level: f32,
+}
+
+/// The sheet of `seats`, each with the notes `notes_for` gives it.
+pub fn build_sheet(
+    bpm: f32,
+    bus: Bus,
+    seats: &[Seat],
+    mut notes_for: impl FnMut(u64) -> Vec<Note>,
+) -> Sheet {
+    // (What comes back of a room and of an echo, on the strip's side of them.)
+    let send = |much: f32, back: f32| (much > 0.0).then(|| db(much * back));
+    let players = seats
+        .iter()
+        .map(|&(id, name, row, pan, room, level)| Player {
+            id,
+            name,
+            row,
+            level: db(level),
+            pan,
+            room: send(room, 0.55),
+            echo: send(bus.echo, 0.175),
+            ride: Vec::new(),
+            notes: notes_for(id),
+        })
+        .collect();
+    Sheet {
+        bpm,
+        level: db(bus.level),
+        tape: bus.tape,
+        players,
+    }
+}
+
+/// An engine of its own for `song`, standing at song frame `from`.
+pub fn start(song: &Song, from: u64) -> Result<(Host, Render), String> {
+    let cfg = Config {
+        rate: song.rate(),
+        channels: song.channels().max(2),
+        ..Config::default()
+    };
+    let said = |e: Refusal| format!("the engine: {e:?}");
+    let (mut host, engine) = Host::new(&cfg).map_err(said)?;
+    host.seek_at(song, EngineFrame(0), SongFrame(from))
+        .map_err(said)?;
+    Ok((host, Render::new(engine)))
+}
+
+/// An engine by itself on an output: a song from its start to its end.
+impl crate::play::Render for Render {
+    fn render(&mut self, out: &mut [f32]) {
+        self.pull(out, 2);
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -285,19 +351,11 @@ mod tests {
     /// Sent into the middle of a note, a horn sounds on, and a bell is not struck again.
     #[test]
     fn a_jump_strikes_nothing_again() {
-        use crate::mixer::{Config, Host, Render};
-        use crate::song::EngineFrame;
         let after_a_jump = |row| {
             let song = one(row, Sound::Pitch(60.0)).song(44_100).unwrap();
-            let cfg = Config {
-                rate: 44_100,
-                ..Config::default()
-            };
-            let (mut host, engine) = Host::new(&cfg).unwrap();
-            host.seek_at(&song, EngineFrame(0), SongFrame(44_100))
-                .unwrap();
+            let (_host, mut render) = start(&song, 44_100).unwrap();
             let mut out = vec![0.0; 2 * 44_100];
-            Render::new(engine).pull(&mut out, 2);
+            render.pull(&mut out, 2);
             crate::test_support::rms(&out)
         };
         assert!(after_a_jump("horn") > 0.01);
@@ -307,18 +365,10 @@ mod tests {
     /// A note written into a sheet that plays leaves what rings as it was.
     #[test]
     fn a_changed_sheet_rings_on() {
-        use crate::mixer::{Config, Host, Render};
-        use crate::song::EngineFrame;
         let play = |change: bool| {
             let mut sheet = one("bell", Sound::Pitch(60.0));
-            let cfg = Config {
-                rate: 44_100,
-                ..Config::default()
-            };
-            let (mut host, engine) = Host::new(&cfg).unwrap();
             let song = sheet.song(44_100).unwrap();
-            host.seek_at(&song, EngineFrame(0), SongFrame(0)).unwrap();
-            let mut render = Render::new(engine);
+            let (mut host, mut render) = start(&song, 0).unwrap();
             let mut out = vec![0.0; 2 * 22_016];
             render.pull(&mut out, 2);
             if change {
