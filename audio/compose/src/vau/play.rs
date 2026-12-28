@@ -1096,7 +1096,7 @@ pub(super) fn compass(i: Instrument, role: Kind) -> Option<(f32, f32)> {
 
 /// How many half steps an instrument can bend a note, up or down: what its
 /// own pitch has room for.
-fn bend_reach(i: Instrument) -> f32 {
+pub(super) fn bend_reach(i: Instrument) -> f32 {
     match i {
         // (No song's keys and pipes have a pitch to turn.)
         Instrument::Sound(Sound::Grand | Sound::Pipes | Sound::PipePad) => 0.0,
