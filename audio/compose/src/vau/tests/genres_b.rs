@@ -2,7 +2,7 @@
 //! dubstep & trap styles (genres-b). Pre-registered in
 //! `~/code/notes/gameta-open/vau/better/genres-b.md` before results.
 
-use super::apart::told_apart;
+use super::apart::{features, told_apart};
 use crate::pattern::measure;
 use crate::pattern::score::{Score, Wobble};
 use crate::pattern::time::Q;
@@ -10,10 +10,10 @@ use crate::vau::books::{self, DUBSTEP_STYLES, TRAP_STYLES};
 use crate::vau::eval::{Eval, Here, Names, World};
 use crate::vau::music::What;
 use crate::vau::read::{Form, Node, page, read};
-use crate::vau::{Song, play, song, tape};
+use crate::vau::{Song, play, song};
 use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
-use synth::instruments::node::{Drum, sung};
+use synth::instruments::node::sung;
 
 /// A page whose scenes are said again as they were: nothing is rewritten
 /// between two of them.
@@ -46,147 +46,6 @@ fn tick(t: Q) -> i64 {
 
 fn duration_secs(s: &Song) -> f64 {
     s.music.len.0.to_f64() * 4.0 * 60.0 / f64::from(s.bpm)
-}
-
-/// Blinded 29-feature vector (rhythm 7, harmony 16, form 6) — identical family to worlds_b.
-fn features(s: &Song) -> Vec<f64> {
-    let m = &s.music;
-    let bars = m.len.0.to_f64().max(1.0);
-    let mut kick = BTreeSet::new();
-    let mut snare = BTreeSet::new();
-    let mut all = BTreeSet::new();
-    for e in &m.events {
-        match &e.what {
-            What::Hit { drum, .. } => {
-                let t = tick(e.at);
-                all.insert(t);
-                if *drum == Drum::Kick {
-                    kick.insert(t);
-                }
-                if matches!(drum, Drum::Snare | Drum::Clap) {
-                    snare.insert(t);
-                }
-            }
-            What::Read(_) => {
-                let mut one = crate::vau::music::Music::rest(m.len.0);
-                one.events.push(e.clone());
-                let mark = |d: &[Drum], dst: &mut BTreeSet<i64>| {
-                    if let Ok(pat) = tape::struck(d, &one) {
-                        for (i, c) in pat.chars().filter(|c| *c != '|').enumerate() {
-                            if c != '-' && c != '.' {
-                                dst.insert(i as i64);
-                            }
-                        }
-                    }
-                };
-                mark(&[Drum::Kick], &mut kick);
-                mark(&[Drum::Snare, Drum::Clap], &mut snare);
-                mark(
-                    &[
-                        Drum::Kick,
-                        Drum::Snare,
-                        Drum::Clap,
-                        Drum::Hat,
-                        Drum::OpenHat,
-                        Drum::Ride,
-                        Drum::Crash,
-                        Drum::China,
-                    ],
-                    &mut all,
-                );
-            }
-            _ => {}
-        }
-    }
-    let at = |i: &&i64, step: i64| i.rem_euclid(16) == step;
-    let on3 = snare.iter().filter(|i| at(i, 8)).count() as f64;
-    let on24 = snare.iter().filter(|i| at(i, 4) || at(i, 12)).count() as f64;
-    let odd = all.iter().filter(|i| *i % 2 == 1).count() as f64;
-    let mut out = vec![
-        kick.len() as f64 / bars,
-        snare.len() as f64 / bars,
-        all.len() as f64 / bars,
-        on3 / (on3 + on24 + 1.0),
-        odd / (all.len() as f64 + 1.0),
-    ];
-    let mut parts: BTreeMap<String, Vec<(Q, Q, f32)>> = BTreeMap::new();
-    for e in &m.events {
-        if let What::Note { pitch, .. } = e.what {
-            let who = e.part.as_deref().unwrap_or("").to_owned();
-            parts.entry(who).or_default().push((e.at, e.len, pitch));
-        }
-    }
-    let notes: Vec<(Q, Q, f32)> = parts.values().flatten().copied().collect();
-    let n = notes.len().max(1) as f64;
-    out.push(notes.len() as f64 / bars);
-    let mut lens: Vec<f64> = notes.iter().map(|x| x.1.to_f64()).collect();
-    lens.sort_by(f64::total_cmp);
-    out.push(lens.get(lens.len() / 2).copied().unwrap_or(0.0));
-    let mut classes = [0.0; 12];
-    for x in &notes {
-        let pc = (x.2.round() as i64 - i64::from(s.key)).rem_euclid(12);
-        classes[pc as usize] += 1.0 / n;
-    }
-    out.extend(classes);
-    out.push(notes.iter().filter(|x| x.2 < 48.0).count() as f64 / n);
-    let mut at_once: BTreeMap<i64, Vec<f32>> = BTreeMap::new();
-    for x in &notes {
-        at_once.entry(tick(x.0)).or_default().push(x.2);
-    }
-    let chords: Vec<&Vec<f32>> = at_once.values().filter(|p| p.len() > 1).collect();
-    let thirds = chords.iter().filter(|p| {
-        p.iter().any(|a| {
-            p.iter().any(|b| {
-                let ic = ((a - b).abs().round() as i64) % 12;
-                matches!(ic, 3 | 4 | 8 | 9)
-            })
-        })
-    });
-    out.push(thirds.count() as f64 / (chords.len() as f64 + 1.0));
-    let mean =
-        |v: &Vec<(Q, Q, f32)>| v.iter().map(|x| f64::from(x.2)).sum::<f64>() / v.len() as f64;
-    let top = (parts.values().filter(|v| v.len() >= 16)).max_by(|a, b| mean(a).total_cmp(&mean(b)));
-    let (steps, leaps) = top.map_or((0.0, 0.0), |v| {
-        let mut v = v.clone();
-        v.sort_by_key(|x| tick(x.0));
-        let d: Vec<f32> = v.windows(2).map(|w| (w[1].2 - w[0].2).abs()).collect();
-        let k = d.len().max(1) as f64;
-        (
-            d.iter().filter(|x| **x <= 2.0).count() as f64 / k,
-            d.iter().filter(|x| **x > 7.0).count() as f64 / k,
-        )
-    });
-    out.push(steps);
-    out.push(leaps);
-    let sections: Vec<(&str, f64)> = (m.events.iter())
-        .filter_map(|e| match &e.what {
-            What::Section { role, .. } => Some((&**role, e.len.to_f64())),
-            _ => None,
-        })
-        .collect();
-    let share = |r: &str| {
-        sections
-            .iter()
-            .filter(|x| x.0 == r)
-            .map(|x| x.1)
-            .sum::<f64>()
-            / bars
-    };
-    let mut roles: Vec<&str> = sections.iter().map(|x| x.0).collect();
-    roles.sort_unstable();
-    roles.dedup();
-    let first_full = (sections.iter())
-        .position(|x| x.0 == "full")
-        .map_or(1.0, |k| k as f64 / sections.len().max(1) as f64);
-    out.extend([
-        sections.len() as f64,
-        share("full"),
-        share("still") + share("quiet"),
-        roles.len() as f64,
-        first_full,
-        s.meter.to_f64(),
-    ]);
-    out
 }
 
 /// Evaluate the named main tune (`voice` or `hook`) in isolation and test Q1 singability.
