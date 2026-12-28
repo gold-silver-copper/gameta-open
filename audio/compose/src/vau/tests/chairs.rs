@@ -413,6 +413,7 @@ fn a_level_counts_the_same_on_every_copy() {
 #[test]
 fn diag_lost_behind_the_guitars() {
     use crate::pattern::{lower::RATE, measure};
+    use dsp::Part as _;
     const TUNE: &str = "(seq (tune (3 1) (2 1) (1 2)) (tune (4 2) (5 1) (4 1))
         (tune (3 1) (2 1) (1 2)) (tune (4 1) (2 1) (1 2)))";
     let band = |who: &str, key: &str, line: &str| -> f32 {
