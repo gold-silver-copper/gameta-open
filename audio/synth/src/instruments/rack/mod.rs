@@ -21,8 +21,8 @@ use dsp::Part as _;
 use dsp::SR;
 pub const TAU: f32 = std::f32::consts::TAU;
 
-/// Attack, decay, sustain level, release; times in seconds: a patch's
-/// envelope, played on dsp's ([`Adsr::start`]).
+/// Attack, decay, sustain level, release: a patch's envelope, its times in seconds as
+/// [`dsp::Adsr`] has them (a decay and a release fall 60 dB in theirs).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Adsr {
     pub a: f32,
@@ -35,16 +35,11 @@ pub const fn adsr(a: f32, d: f32, s: f32, r: f32) -> Adsr {
     Adsr { a, d, s, r }
 }
 
-/// The patches' decays and releases were written for an envelope that fell
-/// 35 dB (e^-4) in their time; dsp's falls 60 dB in its. Their times are
-/// scaled by this so each falls as fast as it was written to.
-const TAIL: f32 = 60.0 / 34.74;
-
 impl Adsr {
     /// `env` starts this envelope: from where it is, so a note started
     /// again never clicks.
     pub fn start(&self, env: &mut dsp::Adsr) {
-        env.set(self.a, self.d * TAIL, self.s, self.r * TAIL);
+        env.set(self.a, self.d, self.s, self.r);
         env.gate(true);
     }
 }

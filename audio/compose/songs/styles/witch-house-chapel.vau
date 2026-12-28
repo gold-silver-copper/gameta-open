@@ -91,7 +91,7 @@
         (lead ,(named-lead 1) (level (+ ,(between 2 4) (hit-by kick 0 -3 3/5))) (cut 230) (room ,(between -5 -1)) (echo ,(between -20 -14)))
         (alto ,(named-singer 1) (level (+ ,(between -2 1) (hit-by kick 0 -4 3/5))) (cut 210) (room -3))
         (upper ,(named-singer 1) (level (+ ,(between -2 0) (hit-by kick 0 -5 3/5))) (cut 220) (pan ,(pick -0.16 0.16)) (room -4))
-        (organ ,(named-haze) (hands close) (level (+ ,(between -7 -4) (hit-by kick 0 -10 3/5))) (cut 240) (room -5))
+        (organ ,(named-haze) (hands close) (wide (while (playing drums) 2)) (level (+ ,(between -7 -4) (hit-by kick 0 -10 3/5))) (cut 240) (room -5))
         (bells ,toller (level (+ ,(between -4 -1) (hit-by kick 0 -5 3/5))) (cut 200) (pan ,(pick -0.12 0.12)) (room -2)))
       ; (The 808 is there within the first bar, whoever waits.)
       ,(pick
