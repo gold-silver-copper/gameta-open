@@ -9,6 +9,7 @@
 //! `--script WxH` offscreen (window::script: `frames N`, `shot PATH`).
 //! `--from N` starts at entry N (time starts at that entry's start).
 
+use crate::grade::{self, Grade};
 use gpu::{Gpu, Options, Paint, Painter, Rect, Surface, rgb};
 use window::{Config, Ctx, Game, Input, KeyCode};
 
@@ -127,20 +128,6 @@ pub fn run(launch: &window::Launch, name: &str, entries: Vec<Entry>, music: Opti
     })
 }
 
-#[repr(C)]
-#[derive(Clone, Copy, bytemuck::Pod, bytemuck::Zeroable)]
-struct Grade {
-    res: [f32; 2],
-    time: f32,
-    fade: f32,
-    sepia: f32,
-    flash: f32,
-    bars: f32,
-    /// How much of the held frame (the shot before) still shows, 0..1.
-    held: f32,
-    tint: [f32; 4],
-}
-
 /// An entry without its scene: what the window thread keeps while the
 /// scenes load on their own thread.
 struct Meta {
@@ -218,47 +205,6 @@ struct Show {
     captions: bool,
 }
 
-const GRADE: &str = r#"
-struct G { res: vec2<f32>, time: f32, fade: f32, sepia: f32, flash: f32, bars: f32, held: f32, tint: vec4<f32> };
-@group(0) @binding(0) var<uniform> g: G;
-@group(0) @binding(1) var pic: texture_2d<f32>;
-@group(0) @binding(2) var smp: sampler;
-@group(0) @binding(3) var before: texture_2d<f32>;
-
-@vertex
-fn vs(@builtin(vertex_index) i: u32) -> @builtin(position) vec4<f32> { return fullscreen(i); }
-
-fn h1(x: f32) -> f32 { return fract(sin(x * 127.1) * 43758.5453); }
-fn h2(p: vec2<f32>) -> f32 { return fract(sin(dot(p, vec2<f32>(127.1, 311.7))) * 43758.5453); }
-
-@fragment
-fn fs(@builtin(position) frag: vec4<f32>) -> @location(0) vec4<f32> {
-    let uv0 = frag.xy / g.res;
-    let fr = floor(g.time * 24.0);
-    // The gate weave: the whole frame shifts a little, each film frame.
-    // tint.w: 1 for a clean grade, none of the newsreel's wear
-    let film = 1.0 - g.tint.w;
-    let weave = vec2<f32>(h1(fr) - 0.5, h1(fr + 1.0) - 0.5) * vec2<f32>(0.0015, 0.0025) * film;
-    let uv = uv0 + weave;
-    var c = mix(textureSampleLevel(pic, smp, uv, 0.0).rgb, textureSampleLevel(before, smp, uv, 0.0).rgb, g.held);
-    let grey = dot(c, vec3<f32>(0.3, 0.59, 0.11));
-    let tone = grey * g.tint.rgb;
-    c = mix(c, tone, g.sepia);
-    // Grain, scratches, dust and flicker, stronger the older the grade.
-    let old = (0.35 + 0.65 * g.sepia) * film;
-    c += (h2(frag.xy + fr * 17.0) - 0.5) * 0.07 * old;
-    c -= vec3<f32>(0.7) * step(0.99975, h2(floor(frag.xy / 3.0) + fr)) * old;
-    c *= 1.0 - 0.06 * old * h1(fr * 7.0);
-    let v = uv0 * (1.0 - uv0);
-    c *= mix(1.0, pow(clamp(v.x * v.y * 16.0, 0.0, 1.0), 0.3), film);
-    c = c * g.fade + vec3<f32>(1.0, 0.96, 0.88) * g.flash;
-    // Letterbox to a wide screen.
-    let bar = step(uv0.y, g.bars) + step(1.0 - g.bars, uv0.y);
-    c = mix(c, vec3<f32>(0.0), bar);
-    return vec4<f32>(clamp(c, vec3<f32>(0.0), vec3<f32>(1.0)), 1.0);
-}
-"#;
-
 impl Show {
     fn start(&self, i: usize) -> Option<f32> {
         (i < self.entries.len()).then(|| self.entries.iter().take(i).map(|e| e.seconds).sum())
@@ -321,7 +267,7 @@ impl Game for Show {
     fn open(&mut self, ctx: &mut Ctx) -> Result<(), String> {
         let (gpu, surface) = Surface::open(ctx, &options()).map_err(|e| e.0)?;
         let size = surface.size();
-        let module = gpu::wgsl::module(&gpu.device, "grade", &[GRADE]);
+        let module = gpu::wgsl::module(&gpu.device, "grade", &[grade::SHADER]);
         let layout = gpu::post::layout(&gpu.device, "grade", &[gpu::post::uniform(0), gpu::post::picture(1, true), gpu::post::sampler(2), gpu::post::picture(3, true)]);
         let pipeline = gpu::post::pipeline(&gpu.device, "grade", &layout, &module, "fs", surface.format().into());
         let sampler = gpu::post::sampler_linear(&gpu.device, "grade");
@@ -427,11 +373,11 @@ impl Game for Show {
                 }
             }
             let done = self.loaded.iter().filter(|s| s.is_some()).count() as f32 / self.loaded.len().max(1) as f32;
-            return precalc(g, ctx, done, self.loading);
+            return grade::precalc(&g.gpu, &mut g.surface, &mut g.painter, ctx, (done, self.loading), "WAR");
         }
         let Some(scene) = self.loaded.get_mut(i).and_then(Option::as_mut) else {
             let done = self.loaded.iter().filter(|s| s.is_some()).count() as f32 / self.loaded.len().max(1) as f32;
-            return precalc(g, ctx, done, self.t);
+            return grade::precalc(&g.gpu, &mut g.surface, &mut g.painter, ctx, (done, self.t), "WAR");
         };
         let Some(e) = self.entries.get(i) else { return Ok(()) };
         // A new shot: what the picture holds now is the last frame of the
@@ -447,6 +393,8 @@ impl Game for Show {
         let fade_out = if next_dissolves { 1.0 } else { ((e.seconds - local) / 0.8).clamp(0.0, 1.0) };
         let fade = fade_in * fade_out;
         let held = if e.dissolve { 1.0 - ease(0.0, 1.6, local) } else { 0.0 };
+        // (A clean grade has none of the newsreel's wear.)
+        let wear = if e.clean { 0.0 } else { 1.0 };
         let grade = Grade {
             res: g.size.map(|v| v as f32),
             time: self.t,
@@ -455,7 +403,10 @@ impl Game for Show {
             flash: if i > 0 && !e.dissolve && !e.seamless && !e.clean { (-local * 10.0).exp() * 0.5 } else { 0.0 },
             bars: if e.clean { 0.0 } else { 0.09 },
             held,
-            tint: [e.tint[0], e.tint[1], e.tint[2], if e.clean { 1.0 } else { 0.0 }],
+            tint: e.tint,
+            film: wear,
+            corners: wear,
+            pad: [0.0; 3],
         };
         g.gpu.queue.write_buffer(&g.buffer, 0, bytemuck::bytes_of(&grade));
         let Some(frame) = g.surface.frame(&g.gpu).map_err(|e| e.0)? else {
@@ -497,29 +448,6 @@ impl Game for Show {
         let (i, local) = self.at(self.t);
         if self.started { format!("playing scene {i} at {local:.2}") } else { "loading".into() }
     }
-}
-
-/// The precalc screen: a bar filling, as demos have always had.
-fn precalc(g: &mut Gfx, ctx: &mut Ctx, done: f32, t: f32) -> Result<(), String> {
-    let Some(frame) = g.surface.frame(&g.gpu).map_err(|e| e.0)? else {
-        ctx.retry_later();
-        return Ok(());
-    };
-    let size = g.surface.size();
-    let [w, h] = size.map(|v| v as f32);
-    let mut paint = Paint::new(Rect::new(0.0, 0.0, w, h), (h / 200.0).max(2.0));
-    let amber = rgb(0xffc060);
-    let bw = w * 0.5;
-    let (x, y) = ((w - bw) * 0.5, h * 0.55);
-    paint.outline(Rect::new(x - 4.0, y - 4.0, bw + 8.0, 24.0), 2.0, amber);
-    paint.rect(Rect::new(x, y, bw * done.clamp(0.0, 1.0), 16.0), amber);
-    let dots = ".".repeat((t * 3.0) as usize % 4);
-    paint.text(x, y - 40.0, &format!("PRECALCULATING THE WAR{dots}"), amber);
-    let mut encoder = g.gpu.device.create_command_encoder(&Default::default());
-    g.painter.draw(&g.gpu, &mut encoder, (&frame.view, size), Some(rgb(0x050403)), &[&paint]);
-    g.gpu.queue.submit([encoder.finish()]);
-    frame.present(&g.gpu);
-    Ok(())
 }
 
 /// The year, the title typed out letter by letter, and a line under it.

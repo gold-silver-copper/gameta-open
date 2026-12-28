@@ -19,10 +19,10 @@
 
 mod cockpit;
 mod day;
-mod grade;
 mod music;
 mod sim;
 
+use crate::grade;
 use crate::score::BAR_SECONDS;
 use crate::sets::land::{Body, Camera, Effect, Kind, Land, Live, Particle, Place as Spot, Prop, Shot, Weather as LandWeather, v, valley_place};
 use crate::stage::FORMAT;
@@ -204,6 +204,8 @@ fn grade_bind(
             wgpu::BindGroupEntry { binding: 0, resource: buffer.as_entire_binding() },
             wgpu::BindGroupEntry { binding: 1, resource: wgpu::BindingResource::TextureView(picture) },
             wgpu::BindGroupEntry { binding: 2, resource: wgpu::BindingResource::Sampler(sampler) },
+            // (No shot is held here: the same again.)
+            wgpu::BindGroupEntry { binding: 3, resource: wgpu::BindingResource::TextureView(picture) },
         ],
     })
 }
@@ -440,7 +442,7 @@ impl Game for Fly {
         let (gpu, surface) = Surface::open(ctx, &crate::stage::options()).map_err(|e| e.0)?;
         let size = surface.size();
         let module = gpu::wgsl::module(&gpu.device, "fly grade", &[grade::SHADER]);
-        let layout = gpu::post::layout(&gpu.device, "fly grade", &[gpu::post::uniform(0), gpu::post::picture(1, true), gpu::post::sampler(2)]);
+        let layout = gpu::post::layout(&gpu.device, "fly grade", &[gpu::post::uniform(0), gpu::post::picture(1, true), gpu::post::sampler(2), gpu::post::picture(3, true)]);
         let pipeline = gpu::post::pipeline(&gpu.device, "fly grade", &layout, &module, "fs", surface.format().into());
         let sampler = gpu::post::sampler_linear(&gpu.device, "fly grade");
         let buffer = gpu::post::uniform_buffer(
@@ -609,7 +611,7 @@ impl Game for Fly {
         if self.land.is_none() {
             let t = self.loading;
             return match self.gfx.as_mut() {
-                Some(g) => precalc(g, ctx, t),
+                Some(g) => grade::precalc(&g.gpu, &mut g.surface, &mut g.painter, ctx, (1.0 - (-t / 6.0).exp(), t), "SKY"),
                 None => Ok(()),
             };
         }
@@ -655,8 +657,7 @@ impl Game for Fly {
         };
         let size = g.surface.size();
         let [w, hh] = size.map(|v| v as f32);
-        let tint = crate::stage::SEPIA;
-        let gr = grade::Grade { res: [w, hh], time: self.real, fade, sepia, flash: self.weather.bolt * 0.04, bars, film, tint: [tint[0], tint[1], tint[2], 0.0] };
+        let gr = grade::Grade { res: [w, hh], time: self.real, fade, sepia, flash: self.weather.bolt * 0.04, bars, held: 0.0, tint: crate::stage::SEPIA, film, corners: film.max(0.5), pad: [0.0; 3] };
         g.gpu.queue.write_buffer(&g.buffer, 0, bytemuck::bytes_of(&gr));
         let Some(frame) = g.surface.frame(&g.gpu).map_err(|e| e.0)? else {
             ctx.retry_later();
@@ -718,28 +719,6 @@ impl Game for Fly {
     fn status(&self) -> String {
         self.status_line()
     }
-}
-
-fn precalc(g: &mut Gfx, ctx: &mut Ctx, t: f32) -> Result<(), String> {
-    let Some(frame) = g.surface.frame(&g.gpu).map_err(|e| e.0)? else {
-        ctx.retry_later();
-        return Ok(());
-    };
-    let size = g.surface.size();
-    let [w, h] = size.map(|v| v as f32);
-    let mut paint = Paint::new(Rect::new(0.0, 0.0, w, h), (h / 200.0).max(2.0));
-    let amber = rgb(0xffc060);
-    let bw = w * 0.5;
-    let (x, y) = ((w - bw) * 0.5, h * 0.55);
-    paint.outline(Rect::new(x - 4.0, y - 4.0, bw + 8.0, 24.0), 2.0, amber);
-    paint.rect(Rect::new(x, y, bw * (1.0 - (-t / 6.0).exp()), 16.0), amber);
-    let dots = ".".repeat((t * 3.0) as usize % 4);
-    paint.text(x, y - 40.0, &format!("PRECALCULATING THE SKY{dots}"), amber);
-    let mut encoder = g.gpu.device.create_command_encoder(&Default::default());
-    g.painter.draw(&g.gpu, &mut encoder, (&frame.view, size), Some(rgb(0x050403)), &[&paint]);
-    g.gpu.queue.submit([encoder.finish()]);
-    frame.present(&g.gpu);
-    Ok(())
 }
 
 /// The words on the screen: the title, the captions.
