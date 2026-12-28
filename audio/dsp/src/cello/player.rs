@@ -56,6 +56,12 @@ pub struct Ask {
     pub string: Option<u8>,
 }
 
+/// Bench only: what a player was given (size, seed, notes, turns).
+pub type Given = (Size, u32, Vec<Ask>, Turns);
+thread_local! {
+    pub static EXACT: std::cell::RefCell<Vec<Given>> = const { std::cell::RefCell::new(Vec::new()) };
+}
+
 impl Ask {
     pub const fn new(at: f64, len: f64, pitch: f32) -> Ask {
         Ask {
