@@ -24,12 +24,12 @@
 
 use crate::mixer::host::{EngineIo, Inj, Injected, Readout, Strike};
 use crate::mixer::plan::{Body, Dest, EdgeKey, EdgeState, Env, Plan, Slot};
-use rtrb::PushError;
 use crate::song::resolved::{AtTurn, Binding, Lane, NodeEntry, OnsetOut, Target, Written};
 use crate::song::{
-    Activity, Context, EngineFrame, Event, HORIZON, HitRef, NodeId, NoteId, Occurrence, Plain,
-    PortSpec, Q, Rate, Run, Value, What,
+    Activity, Context, EngineFrame, Event, HORIZON, HitRef, Looks, NodeId, NoteId, Occurrence,
+    Plain, PortSpec, Q, Rate, Run, Value, What,
 };
+use rtrb::PushError;
 use std::any::Any;
 use std::sync::atomic::Ordering;
 
@@ -214,6 +214,7 @@ pub struct Engine {
     skip: bool,
     /// The longest slice a feedback group renders in (`Q`; lower only to test).
     stride: usize,
+    looks: Looks,
     readout: Readout,
     io: EngineIo,
 }
@@ -385,6 +386,7 @@ impl Engine {
             at_turn: false,
             skip: true,
             stride: Q,
+            looks: Looks::default(),
             readout: Readout::default(),
             io,
         }
@@ -792,7 +794,7 @@ impl Engine {
                 let struck = rows.sounding.iter().any(|s| {
                     s.node == entry.id && s.note == Some(j) && !s.gone && s.until.is_none()
                 });
-                if !struck {
+                if !struck && (w.late || w.start == sf) {
                     let nodes = &plan.graph.nodes;
                     rows.written(next, entry.id, j, w, 0, sf - w.start, onsets, nodes);
                 }
@@ -1074,6 +1076,7 @@ impl Engine {
             inbox,
             skip,
             stride,
+            looks,
             readout,
             ..
         } = self;
@@ -1108,6 +1111,7 @@ impl Engine {
             n,
             q,
             skip: *skip,
+            looks,
         };
         for f in fading.iter_mut() {
             run_fading(&mut f.slot, &cx, readout);
@@ -1393,6 +1397,7 @@ struct Shared<'a> {
     n: usize,
     q: u64,
     skip: bool,
+    looks: &'a Looks,
 }
 
 /// Copy frames `a..a + m` of buffer `buf` of a source into `x[..m]`.
@@ -1853,6 +1858,7 @@ fn process(
         outs,
         *audio_out,
         &look,
+        cx.looks,
     );
     *dormant = node.run(&mut run) == Activity::Dormant;
     r.steals += u64::from(run.steals());
@@ -1915,7 +1921,17 @@ fn run_fading(slot: &mut Slot, cx: &Shared, r: &mut Readout) {
         a: 0,
         m: n,
     };
-    let mut run = Run::new(EngineFrame(cx.t), 0, n, &[], ins, outs, *audio_out, &look);
+    let mut run = Run::new(
+        EngineFrame(cx.t),
+        0,
+        n,
+        &[],
+        ins,
+        outs,
+        *audio_out,
+        &look,
+        cx.looks,
+    );
     *dormant = node.run(&mut run) == Activity::Dormant;
     r.steals += u64::from(run.steals());
 }

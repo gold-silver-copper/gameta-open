@@ -1107,6 +1107,8 @@ pub(super) fn compass(i: Instrument, role: Kind) -> Option<(f32, f32)> {
 /// own pitch has room for.
 fn bend_reach(i: Instrument) -> f32 {
     match i {
+        // (No song's keys and pipes have a pitch to turn.)
+        Instrument::Sound(Sound::Grand | Sound::Pipes | Sound::PipePad) => 0.0,
         Instrument::Brass(_) | Instrument::Sound(Sound::Wood(_)) => 2.0,
         Instrument::Sound(
             Sound::Bars(_)
@@ -1167,7 +1169,8 @@ pub(super) fn scored(
     let hushes = hushes(&song.music)?;
     let stops = stops(&song.music)?;
     let plan = plan(song)?;
-    let mut leans = lean(leans(&plan, &as_played(song, &plan)));
+    let reckoned = as_played(song, &plan);
+    let mut leans = lean(leans(&plan, &reckoned));
     // (What a scene says of itself goes on top: nobody evens it out again.)
     let says = song.music.events.iter().filter_map(|e| match e.what {
         What::Section { louder, .. } => Some(louder),
@@ -1181,6 +1184,9 @@ pub(super) fn scored(
         .filter(|s| sharp(s, song.bpm))
         .collect();
     let mut score = Score::new(plan.chart(desk(song, &plan, &hushes, &leans)?));
+    score.loud = (reckoned.iter().zip(&leans))
+        .map(|(p, l)| p + l.level.0)
+        .collect();
     let mut said = Vec::new();
     let mut echoing: Vec<Rc<str>> = Vec::with_capacity(OWN_ECHOES);
     for p in &song.players {
@@ -2523,12 +2529,9 @@ fn stepped(
     music: &mut Line,
     range: Option<(f32, f32)>,
 ) -> Result<(), Refused> {
-    let (bow, keys) = match instrument {
-        Instrument::Sound(Sound::Cello | Sound::Viola | Sound::Violin | Sound::Upright) => {
-            (true, false)
-        }
-        Instrument::Sound(Sound::Grand | Sound::Pipes | Sound::PipePad) => (false, true),
-        Instrument::Sound(Sound::Cloud(_)) => (false, false),
+    let bow = match instrument {
+        Instrument::Sound(Sound::Cello | Sound::Viola | Sound::Violin | Sound::Upright) => true,
+        Instrument::Sound(Sound::Cloud(_)) => false,
         _ => return Ok(()),
     };
     let Line::Notes(_, voices) = music else {
@@ -2544,10 +2547,6 @@ fn stepped(
                 continue;
             };
             let by = glide.to();
-            if keys && by.abs() <= 2.0 {
-                voice.push(note);
-                continue;
-            }
             let by = if bow { by } else { by.round() };
             let pitch = reached(
                 note.v.pitch + by.clamp(-127.0, 127.0),
@@ -2557,12 +2556,7 @@ fn stepped(
                 voice.push(note);
                 continue;
             }
-            let half = note.len.over(Q::bars(2))?;
-            let len = if keys {
-                Q::ratio::<1, 32>().min(half)
-            } else {
-                half
-            };
+            let len = note.len.over(Q::bars(2))?;
             note.len = note.len.minus(len)?;
             note.v.intent.short = false;
             let mut end = note.clone();
@@ -2571,9 +2565,6 @@ fn stepped(
             end.v.pitch = pitch;
             end.v.intent.accent = false;
             end.v.intent.joined = bow;
-            if keys {
-                end.v.vel = Vel::new(0.7 * f64::from(note.v.vel.get()))?;
-            }
             voice.extend([note, end]);
         }
     }
@@ -4733,7 +4724,7 @@ mod tests {
 
     /// Read the player's requests, not the bends still written on the page.
     #[test]
-    fn a_bend_under_one_bow_and_a_grace_on_the_keys() {
+    fn a_bend_is_two_notes_under_one_bow_and_on_a_pad() {
         use crate::pattern::tower::cello::PerformedCello;
         let play = |instrument| {
             let text = format!(
@@ -4759,17 +4750,6 @@ mod tests {
         let pad = pad.voice::<crate::pattern::score::Pads>().unwrap();
         assert_eq!(pad.notes.len(), 4);
         assert_eq!(pad.notes[1].v.pitch.get(), pad.notes[0].v.pitch.get() - 2);
-        for name in ["grand", "pipes", "pipe-pad"] {
-            let Part::Voiced { voice, .. } = play(name) else {
-                panic!()
-            };
-            let notes = voice.placed();
-            assert_eq!(notes.len(), 3, "{name}");
-            assert_eq!(notes[0].1, Q::BAR);
-            assert_eq!(notes[2].1, Q::ratio::<1, 32>());
-            assert_eq!(notes[2].0.plus(notes[2].1).unwrap(), Q::bars(2));
-            assert!(notes[2].2 < notes[1].2);
-        }
         let part = play("tonewheels");
         let organ = part.voice::<Voiced<node::Tonewheels>>().unwrap();
         assert_eq!(organ.notes.len(), 2);

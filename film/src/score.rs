@@ -4,7 +4,7 @@
 //! a lament; at zero hour it turns to D major. 72 bpm, D minor, every scene
 //! a whole number of bars.
 
-use synth::score::{BAR, Instrument, Note, Section, Seq, Song, Sound, TICKS, Track};
+use synth::sheet::{Bus, Note, Seat, Sheet, Sound, TICKS, build_sheet, start};
 
 pub const BPM: f32 = 72.0;
 /// Seconds in a bar of 4/4.
@@ -33,7 +33,7 @@ pub enum Mood {
 }
 
 const T: u32 = TICKS; // a beat
-const B: u32 = BAR * TICKS; // a bar
+const B: u32 = 4 * T; // a bar
 
 /// D minor's chords as (root MIDI, third, fifth): Dm Bb Gm A, then Dm F C A.
 const MINOR: [[f32; 3]; 8] = [
@@ -80,6 +80,25 @@ const THEME_MAJOR: [&[(f32, f32)]; 8] = [
     &[(74.0, 4.0)],
 ];
 
+impl Mood {
+    fn major(self) -> bool {
+        matches!(self, Mood::Triumph | Mood::Morning)
+    }
+
+    /// Whether two moods can sound at once in bar `bar` of the theme: no note of the one's
+    /// chord is a semitone from one of the other's.
+    pub fn stands_with(self, other: Mood, bar: usize) -> bool {
+        let (a, b) = (chord(self.major(), bar % 8), chord(other.major(), bar % 8));
+        a.iter().all(|x| b.iter().all(|y| ![1.0, 11.0].contains(&(x - y).rem_euclid(12.0))))
+    }
+}
+
+/// The chord of the theme's bar `i` (0..8), in major or in minor.
+fn chord(major: bool, i: usize) -> [f32; 3] {
+    let chords = if major { MAJOR } else { MINOR };
+    chords.get(i).copied().unwrap_or(chords[0])
+}
+
 struct Parts {
     strings: Vec<Note>,
     low: Vec<Note>,
@@ -96,13 +115,27 @@ fn n(at: u32, len: u32, pitch: f32, loud: f32) -> Note {
     Note { at, len, sound: Sound::Pitch(pitch), loud }
 }
 
-fn drum(at: u32, word: &str, loud: f32) -> Option<Note> {
-    let sound = synth::score::drum(word)?;
-    Some(Note { at, len: T / 2, sound, loud })
+fn drum(at: u32, word: &'static str, loud: f32) -> Note {
+    Note { at, len: T / 2, sound: Sound::Stroke(word), loud }
 }
 
-/// The song for a running order of (bars, mood).
-pub fn song(order: &[(u32, Mood)], tick: bool) -> Result<Song, String> {
+/// The band: (id, name, row, pan, room, level).
+const SEATS: [Seat; 9] = [
+    (1, "tick", "tight kit", 0.0, 0.15, 1.197),
+    (2, "strings", "strings", 0.0, 0.6, 0.8),
+    (3, "low", "organ pedal", 0.0, 0.3, 0.8),
+    (4, "horn", "horn", -0.3, 0.5, 0.8),
+    (5, "brass", "trumpet", 0.3, 0.4, 0.8),
+    (6, "choir", "choir", 0.0, 0.7, 0.8),
+    (7, "timpani", "timpani", -0.2, 0.5, 0.8),
+    (8, "kit", "kit", 0.1, 0.4, 1.13),
+    (9, "bell", "bell", 0.2, 0.6, 0.8),
+];
+/// The mix it goes into: no tape, no echo.
+pub const PLAIN: Bus = Bus { tape: 0.0, echo: 0.0, level: 1.0 };
+
+/// The sheet for a running order of (bars, mood).
+pub fn sheet(order: &[(u32, Mood)], tick: bool) -> Sheet {
     let mut p = Parts {
         strings: vec![],
         low: vec![],
@@ -121,8 +154,8 @@ pub fn song(order: &[(u32, Mood)], tick: bool) -> Result<Song, String> {
         for b in 0..bars {
             let at = (bar0 + b) * B;
             let i = (phrase + b as usize) % 8;
-            let major = matches!(mood, Mood::Triumph | Mood::Morning) || (last && b + 1 == bars);
-            let chord = if major { MAJOR.get(i).copied().unwrap_or(MAJOR[0]) } else { MINOR.get(i).copied().unwrap_or(MINOR[0]) };
+            let major = mood.major() || (last && b + 1 == bars);
+            let chord = chord(major, i);
             let rise = (b as f32 + 1.0) / bars as f32;
             let [r, third, fifth] = chord;
             // Strings: the chord, open-voiced, a bar long, swelling.
@@ -141,7 +174,7 @@ pub fn song(order: &[(u32, Mood)], tick: bool) -> Result<Song, String> {
             if tick && mood != Mood::Lament {
                 for beat in 0..4u32 {
                     let loud = if mood == Mood::Clock { 0.75 } else { 0.35 };
-                    p.tick.extend(drum(at + beat * T, if beat % 2 == 0 { "cl" } else { "h" }, loud));
+                    p.tick.push(drum(at + beat * T, if beat % 2 == 0 { "cl" } else { "h" }, loud));
                 }
             }
             match mood {
@@ -213,13 +246,13 @@ pub fn song(order: &[(u32, Mood)], tick: bool) -> Result<Song, String> {
                     // timpani hammer eighths on the root and fifth.
                     for beat in 0..4u32 {
                         let at = at + beat * T;
-                        p.kit.extend(drum(at, "k", if beat % 2 == 0 { 0.8 } else { 0.5 }));
+                        p.kit.push(drum(at, "k", if beat % 2 == 0 { 0.8 } else { 0.5 }));
                         if beat % 2 == 1 {
-                            p.kit.extend(drum(at, "s", 0.7));
+                            p.kit.push(drum(at, "s", 0.7));
                         }
                         if beat == 3 && mood != Mood::Triumph {
                             for s in 1..4u32 {
-                                p.kit.extend(drum(at + s * T / 4, "s", 0.35 + 0.1 * s as f32));
+                                p.kit.push(drum(at + s * T / 4, "s", 0.35 + 0.1 * s as f32));
                             }
                         }
                     }
@@ -235,7 +268,7 @@ pub fn song(order: &[(u32, Mood)], tick: bool) -> Result<Song, String> {
                         }
                     }
                     if mood == Mood::Triumph {
-                        p.kit.extend(drum(at, "cr", 0.6));
+                        p.kit.push(drum(at, "cr", 0.6));
                         for (s, pitch) in [r + 36.0, fifth + 36.0, third + 36.0, r + 48.0].iter().enumerate() {
                             p.bell.push(n(at + s as u32 * T, T, *pitch, 0.4));
                         }
@@ -251,53 +284,21 @@ pub fn song(order: &[(u32, Mood)], tick: bool) -> Result<Song, String> {
                 }
             }
             if b == 0 && k > 0 && !matches!(mood, Mood::Lament | Mood::Clock | Mood::Morning) {
-                p.kit.extend(drum(at, "cr", 0.5));
+                p.kit.push(drum(at, "cr", 0.5));
                 p.timp.push(n(at, T, 38.0, 0.8));
             }
         }
         bar0 += bars;
         phrase += bars as usize;
     }
-    let bars = bar0;
-    let mut song = Song {
-        bpm: BPM,
-        key: 2,
-        root: 38,
-        form: vec![Section { name: "war".into(), bars, energy: 1.0, parts: 0xff, prog: 0, rest: vec![] }],
-        chords: vec![0; bars as usize],
-        chord_bars: 1,
-        ..Song::default()
-    };
-    let tracks: [(&str, &str, Vec<Note>, f32, f32); 9] = [
-        ("tick", "tight kit", p.tick, 0.0, 0.15),
-        ("strings", "strings", p.strings, 0.0, 0.6),
-        ("low", "organ pedal", p.low, 0.0, 0.3),
-        ("horn", "horn", p.horn, -0.3, 0.5),
-        ("brass", "brass", p.brass, 0.3, 0.4),
-        ("choir", "choir", p.choir, 0.0, 0.7),
-        ("timpani", "timpani", p.timp, -0.2, 0.5),
-        ("kit", "storm kit", p.kit, 0.1, 0.4),
-        ("bell", "bell", p.bell, 0.2, 0.6),
-    ];
-    for (id, (name, inst, notes, pan, room)) in tracks.into_iter().enumerate() {
-        let instrument = Instrument::named(inst).ok_or_else(|| format!("no instrument {inst}"))?;
-        let mut track = Track::new(id as u64 + 1, name, instrument);
-        track.pan = pan;
-        track.room = room;
-        track.set_notes(notes);
-        song.tracks.push(track);
-    }
-    Ok(song)
+    let mut notes = [p.tick, p.strings, p.low, p.horn, p.brass, p.choir, p.timp, p.kit, p.bell].into_iter();
+    build_sheet(BPM, PLAIN, &SEATS, |_| notes.next().unwrap_or_default())
 }
 
 /// Starts the score on `out`; what it returns keeps it playing.
 pub fn play(out: &synth::play::Out, order: &[(u32, Mood)], tick: bool) -> Box<dyn std::any::Any> {
-    match song(order, tick) {
-        Ok(song) => {
-            let mut seq = Seq::of(&song);
-            seq.warm();
-            Box::new(out.music(seq))
-        }
+    match sheet(order, tick).song(dsp::SR as u32).and_then(|song| start(&song, 0)) {
+        Ok((_, engine)) => Box::new(out.music(engine)),
         Err(e) => {
             eprintln!("ww2demo: no score: {e}");
             Box::new(())
@@ -312,15 +313,8 @@ mod tests {
     #[test]
     fn the_score_renders_loud_and_finite() {
         let order = [(2, Mood::Clock), (2, Mood::Battle), (2, Mood::Lament), (2, Mood::Morning)];
-        let song = song(&order, true).unwrap_or_else(|e| panic!("{e}"));
-        let mut seq = Seq::of(&song);
-        seq.warm();
-        let dir = std::env::var("SCORE_WAV").unwrap_or_default();
-        if !dir.is_empty() {
-            synth::score::export(&mut seq, 8.0 * BAR_SECONDS as f64, std::path::Path::new(&dir)).unwrap_or_else(|e| panic!("{e}"));
-        }
-        let mut seq = Seq::of(&song);
-        seq.warm();
+        let song = sheet(&order, true).song(dsp::SR as u32).unwrap_or_else(|e| panic!("{e}"));
+        let (_, mut seq) = start(&song, 0).unwrap_or_else(|e| panic!("{e}"));
         let mut buf = vec![0.0f32; 2 * 4410];
         let mut peaks = vec![];
         for _ in 0..(8.0 * BAR_SECONDS * 10.0) as usize {

@@ -328,8 +328,8 @@ fn an_edit_is_heard_where_it_was_made_and_nowhere_before() {
             "(choir (low (chords (1 1) (3 1) (6 1) (7 1) (1 1) (6 1) (3 1) (4 1))))",
         ),
         (
-            "(lead (far hymn)) (breath 1)",
-            "(lead (far (high hymn))) (breath 1)",
+            "(lead (faint hymn)) (breath 1)",
+            "(lead (faint (high hymn))) (breath 1)",
         ),
     ] {
         assert_eq!(edit.matches(was).count(), 1, "{was}");

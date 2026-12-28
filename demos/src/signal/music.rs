@@ -19,16 +19,16 @@
 //!   delay drift against the beat.
 
 use engine::clock::{Tempo, TempoMap};
-use engine::music::{Parts as NoteMap, Score, T, build_song, humanize, tick};
-use synth::score as song;
-use synth::score::seq as mixer;
-use synth::score::{Note, Song, Sound};
+use engine::music::{Parts as NoteMap, Score, T, humanize, tick};
+use synth::sheet::{Bus, Note, Seat, Sheet, Sound, build_sheet};
 use std::sync::OnceLock;
 
 pub const BPM: f32 = 140.0;
 /// Ticks in an eighth note.
 const E8: u32 = T / 2;
 const E16: u32 = T / 4;
+/// The music box is let ring, its figures into each other: five seconds.
+const RING: u32 = 12 * T;
 
 /// The sections' meters: bars of `eighths`, `bars` of them.
 pub const METERS: [(u32, u32); 4] = [(5, 44), (7, 32), (7, 30), (11, 29)];
@@ -114,23 +114,23 @@ const GLASS: u64 = 13;
 const SYNTH: u64 = 14;
 const VIBES: u64 = 15;
 
-/// The tracks: (id, name, instrument, pan, room, level, mono).
-pub const TRACKS: [(u64, &str, &str, f32, f32, f32, bool); 15] = [
-    (SUB, "sub", "subbass", 0.0, 0.0, 0.62, true),
-    (PING, "ping", "bell", 0.0, 0.75, 0.42, false),
-    (BOX, "glitch bells", "music box", 0.25, 0.45, 0.45, false),
-    (SQUARE, "square", "square lead", -0.15, 0.4, 0.34, true),
-    (ACID, "acid", "acid", 0.05, 0.15, 0.32, true),
-    (KICK, "kick", "kick", 0.0, 0.05, 0.75, false),
-    (HAT, "hat", "hat", 0.3, 0.2, 0.42, false),
-    (OPEN, "open hat", "open hat", -0.3, 0.3, 0.3, false),
-    (CLAP, "clap", "clap", 0.1, 0.45, 0.38, false),
-    (PAD, "pad", "glass", 0.0, 0.8, 0.3, false),
-    (STAB, "stab", "stab", -0.2, 0.5, 0.3, false),
-    (REESE, "reese", "reese bass", 0.0, 0.1, 0.34, true),
-    (GLASS, "glass", "struck glass", 0.35, 0.7, 0.34, false),
-    (SYNTH, "synth", "synth lead", 0.2, 0.55, 0.3, true),
-    (VIBES, "vibes", "vibes", -0.35, 0.6, 0.34, false),
+/// The tracks: (id, name, row, pan, room, level).
+pub const TRACKS: [Seat; 15] = [
+    (SUB, "sub", "subbass", 0.0, 0.0, 0.62),
+    (PING, "ping", "bell", 0.0, 0.75, 0.42),
+    (BOX, "glitch bells", "music box", 0.25, 0.45, 0.45),
+    (SQUARE, "square", "square lead", -0.15, 0.4, 0.34),
+    (ACID, "acid", "acid", 0.05, 0.15, 0.32),
+    (KICK, "kick", "kick", 0.0, 0.05, 0.75),
+    (HAT, "hat", "hat", 0.3, 0.2, 0.42),
+    (OPEN, "open hat", "open hat", -0.3, 0.3, 0.3),
+    (CLAP, "clap", "clap", 0.1, 0.45, 0.38),
+    (PAD, "pad", "glass", 0.0, 0.8, 0.255),
+    (STAB, "stab", "stab", -0.2, 0.5, 0.3),
+    (REESE, "reese", "reese bass", 0.0, 0.1, 0.34),
+    (GLASS, "glass", "glass", 0.35, 0.7, 0.289),
+    (SYNTH, "synth", "saw lead", 0.2, 0.55, 0.436),
+    (VIBES, "vibes", "vibes", -0.35, 0.6, 0.34),
 ];
 
 #[derive(Default)]
@@ -155,7 +155,7 @@ impl Parts {
         self.notes.push(id, Note {
             at,
             len: E16,
-            sound: Sound::Drum(0),
+            sound: Sound::Stroke(if id == HAT { "hat" } else { "hit" }),
             loud: (loud * humanize(at, id as u32)).clamp(0.0, 1.0),
         });
     }
@@ -233,7 +233,7 @@ fn cable(p: &mut Parts, i: usize, at: u32) {
             let n = 1 + (ib + j as u32) % 3;
             for r in 0..n {
                 let step = E16 >> r.min(2);
-                p.tone(BOX, beat(*e) + r * step, step, m, 0.55 - r as f32 * 0.12);
+                p.tone(BOX, beat(*e) + r * step, RING, m, 0.55 - r as f32 * 0.12);
             }
         }
     }
@@ -357,7 +357,7 @@ fn network(p: &mut Parts, i: usize, at: u32, day: bool) {
                     .unwrap_or(0);
                 let reps = if coin(n, s + 300, 0.25) { 3 } else { 1 };
                 for r in 0..reps {
-                    p.tone(BOX, at + s * E16 + r * (E16 / reps), E16 / reps, deg(74, mode, d), 0.5 - 0.1 * r as f32);
+                    p.tone(BOX, at + s * E16 + r * (E16 / reps), RING, deg(74, mode, d), 0.5 - 0.1 * r as f32);
                 }
             }
         }
@@ -450,7 +450,7 @@ fn packet(p: &mut Parts) {
         let x = f64::from(k) / 40.0;
         let s = leave + x * PACKET_SECONDS;
         let d = if x < 0.5 { (x * 2.0 * 14.0) as i32 } else { ((1.0 - x) * 2.0 * 14.0) as i32 };
-        p.tone(BOX, tick_of(s), E16, deg(64, mode, d), 0.35);
+        p.tone(BOX, tick_of(s), RING, deg(64, mode, d), 0.35);
     }
     // In real time: a ping on each bar, its pong the round trip later.
     let rt = rtt();
@@ -486,20 +486,17 @@ fn parts() -> &'static Parts {
     })
 }
 
-fn song() -> Song {
+fn sheet() -> Sheet {
     let p = parts();
-    let bars = (f64::from(total_ticks()) / f64::from(engine::music::BAR)).ceil() as usize + 1;
-    build_song(
+    build_sheet(
         BPM,
-        song::Bus {
-            lofi: 0.15,
+        Bus {
+            tape: 0.15,
             echo: 0.12,
             level: 0.8,
         },
-        bars,
         &TRACKS,
-        |id| p.of(id).to_vec(),
-    )
+        |id| p.of(id).to_vec())
 }
 
 // ---------------------------------------------------------------- pulse
@@ -534,8 +531,8 @@ pub fn length() -> f64 {
 }
 
 impl Score for Music {
-    fn song(&self) -> Song {
-        song()
+    fn sheet(&self) -> Sheet {
+        sheet()
     }
 
     fn bars(&self) -> f64 {
@@ -547,8 +544,6 @@ impl Score for Music {
         let b = |i: usize| bar_start(i) / engine::music::bar_seconds(BPM);
         (b(84), b(92))
     }
-
-    fn ride(&self, _beat: f64, _seq: &mut mixer::Seq) {}
 
     fn gain(&self, beat: f64) -> f32 {
         let t = beat * 60.0 / f64::from(BPM);
@@ -574,7 +569,7 @@ impl Score for Music {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use engine::music::{SR, TEMPLATE_INSTRUMENTS, peak, render_slice, rms, silent_parts};
+    use engine::music::{SR, off_template, peak, render_slice, rms, silent_parts};
 
     #[test]
     fn the_clock_agrees_with_the_bars() {
@@ -594,9 +589,7 @@ mod tests {
     /// None of the other demos' template sounds; no four on the floor.
     #[test]
     fn no_template_instruments() {
-        for (_, _, inst, ..) in TRACKS {
-            assert!(!TEMPLATE_INSTRUMENTS.contains(&inst), "{inst}");
-        }
+        assert_eq!(off_template("signal", &TRACKS), [""; 0]);
         assert!((BPM - 122.0).abs() > 5.0, "not the house tempo");
         // No steady kick: in every bar with three or more kicks, the gaps
         // between them (round to the next bar) are uneven.
@@ -617,8 +610,8 @@ mod tests {
 
     #[test]
     fn every_part_sounds() {
-        let s = song();
-        assert_eq!(s.tracks.len(), TRACKS.len(), "every instrument exists");
+        let s = sheet();
+        assert_eq!(s.players.len(), TRACKS.len(), "every instrument exists");
         let quiet = silent_parts(
             &s,
             TRACKS.iter().map(|&(id, ..)| {

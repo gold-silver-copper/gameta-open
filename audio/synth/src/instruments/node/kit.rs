@@ -717,7 +717,7 @@ impl Node for KitNode {
                 }
             }
             for r in rolls.iter_mut() {
-                let level = gain(cx.note_value(r.occ, Kit::GAIN).at(i));
+                let level = cx.note_gain(r.occ, Kit::GAIN, i);
                 r.strike_due(kit, t, level);
             }
             for e in here {
@@ -740,7 +740,7 @@ impl Node for KitNode {
                     ratio(s.tune + tune_port + pieces.semitones(at)),
                 );
                 let trim = pieces.gain(at);
-                let level = gain(cx.note_value(e.occ, Kit::GAIN).at(i));
+                let level = cx.note_gain(e.occ, Kit::GAIN, i);
                 let hammer = cx.note_value(e.occ, Kit::HAMMER).at(i);
                 let bright = if hammer.is_finite() {
                     hammer.clamp(0.25, 2.5).log2().clamp(-1.0, 1.0)
