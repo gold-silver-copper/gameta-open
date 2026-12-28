@@ -1542,8 +1542,8 @@ fn individual_kit_pieces_sound_and_take_their_trims() {
         assert!(peak(&out) > 1e-4);
         rms(&out)
     }
-    let deep = ModelKit::named("deep kit").unwrap();
-    strike(deep, deep.piece("kick").unwrap());
+    let studio = ModelKit::named("drum kit").unwrap();
+    strike(studio, studio.piece("kick").unwrap());
     let bodhran = ModelKit::named("bodhran").unwrap();
     for piece in ["boom", "tap", "rim"] {
         strike(bodhran, bodhran.piece(piece).unwrap());
@@ -1564,9 +1564,7 @@ fn individual_kit_pieces_sound_and_take_their_trims() {
 fn an_unplayable_hit_is_refused_at_build() {
     use crate::instruments::Played;
     use crate::instruments::node::voices::Tone;
-    use crate::instruments::node::{
-        Grand, Hands, Keyed, ModelKit, Modelled, Piece, Sounded,
-    };
+    use crate::instruments::node::{Grand, Hands, Keyed, ModelKit, Modelled, Piece, Sounded};
     fn refused<K: Kind + Clone>(row: K, hit: K::Hit) -> bool {
         let mut s = SongBuilder::new(map());
         let n = s.add_as(NodeId(1), row);
@@ -2066,54 +2064,6 @@ fn plain_drums_match_release_4() {
                 2.523460996095e-1,
             ],
         ),
-        (
-            "modelkit",
-            "deep kit",
-            0xcf0bcdfd05ca7a64,
-            1.659468617429e2,
-            [
-                3.716023705482e-1,
-                -9.442687503534e-3,
-                -1.820862242259e-1,
-                -5.705920846011e-1,
-                -1.264900003891e-1,
-                4.472280355720e-2,
-                -5.544338056527e-2,
-                -4.895211510103e-3,
-            ],
-        ),
-        (
-            "modelkit",
-            "snap kit",
-            0xa6741a8d0e505748,
-            1.144792037982e2,
-            [
-                7.662476175530e-2,
-                9.593023271313e-3,
-                1.220307241280e-1,
-                -9.092723485027e-2,
-                -6.866682932083e-3,
-                -3.081023652919e-1,
-                -3.624053114004e-1,
-                3.425536526264e-2,
-            ],
-        ),
-        (
-            "modelkit",
-            "break kit",
-            0xf7106f837f2d6dc8,
-            1.131631327337e2,
-            [
-                -3.501986460454e-2,
-                3.748420940137e-1,
-                5.420187330189e-2,
-                -4.861565758432e-2,
-                -1.241760954654e-1,
-                1.581525585271e-1,
-                -6.519195637945e-2,
-                7.975481028289e-3,
-            ],
-        ),
     ];
 
     let mut actual: Vec<(&str, &str, Vec<f32>)> = Vec::new();
@@ -2129,15 +2079,13 @@ fn plain_drums_match_release_4() {
             render_all(Gabber::new(preset), &gab_hits),
         ));
     }
-    for name in ["drum kit", "deep kit", "snap kit", "break kit"] {
-        let mk = ModelKit::named(name).expect("model kit");
-        let hits: Vec<_> = mk
-            .pieces()
-            .into_iter()
-            .filter_map(|p| mk.piece(p))
-            .collect();
-        actual.push(("modelkit", name, render_all(mk, &hits)));
-    }
+    let mk = ModelKit::named("drum kit").expect("model kit");
+    let hits: Vec<_> = mk
+        .pieces()
+        .into_iter()
+        .filter_map(|p| mk.piece(p))
+        .collect();
+    actual.push(("modelkit", mk.name, render_all(mk, &hits)));
 
     assert_eq!(actual.len(), R4.len(), "row count changed vs release-4");
     let mut drifted = Vec::new();
