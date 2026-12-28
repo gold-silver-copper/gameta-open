@@ -405,3 +405,73 @@ fn a_brief_touch_reaches_the_bridge_after_the_bow_lifts() {
         }), "{} lost an impulse", size.name);
     }
 }
+
+/// (Scratch.) What each part of an instrument costs: its body, the string that is
+/// bowed, a string that only rings along. In ms for a second of sound.
+pub fn split(clock: &dyn Fn() -> f64, say: &mut dyn FnMut(String)) {
+    use std::hint::black_box;
+    for size in Size::ALL.into_iter().chain([Size::LOW]) {
+        let rate = 48_000.0 * size.over as f32;
+        let n = rate as usize;
+        let mut made = Cello::of(&size, rate, 1);
+        let hz = size.hz(1) * 1.26;
+        let mut hand = Hand::OFF;
+        hand.stops[1][0] = Stop { at: made.stop(1, hz), firm: 1.0 };
+        let bow = Bow { speed: 0.25, force: size.leaning_of(), place: 0.1 * size.length, angle: size.on(1.0), ..Bow::UP };
+        for _ in 0..n {
+            made.run(&bow, &hand);
+        }
+        // What goes to and fro for a second, kept for the parts by themselves.
+        let mut c = made.clone();
+        let (mut came, mut went) = (vec![[0.0f32; STRINGS]; n], vec![[0.0f32; STRINGS]; n]);
+        let weight = c.size.pressed(bow.angle, bow.force, c.normals);
+        let a = bow.along;
+        let spring = size.hair_ea * (1.0 / a + 1.0 / (size.hair - a));
+        let hairs = |k: usize, s: &Str| (weight[k] > 0.0).then(|| Hair {
+            speed: bow.speed, force: weight[k], at: bow.place / size.length * s.open(),
+            wide: size.ribbon / size.length * s.open(), grit: size.grit, spring,
+        });
+        for i in 0..n {
+            for k in 0..STRINGS {
+                let hair = hairs(k, &c.strings[k]);
+                came[i][k] = c.strings[k].arrive(&hand.stops[k], hair);
+            }
+            went[i] = c.body.run(came[i]).0;
+            for k in 0..STRINGS {
+                c.strings[k].depart(went[i][k]);
+            }
+        }
+        let loud = came.iter().map(|x| x[1].abs()).fold(0.0, f32::max);
+        let mut best = [f64::MAX; 6];
+        for _ in 0..7 {
+            let mut c = made.clone();
+            let t = clock();
+            for _ in 0..n { black_box(c.run(black_box(&bow), black_box(&hand))); }
+            best[0] = best[0].min(clock() - t);
+            let mut body = made.body.clone();
+            let t = clock();
+            for x in &came { black_box(body.run(black_box(*x))); }
+            best[1] = best[1].min(clock() - t);
+            for k in 0..STRINGS {
+                let mut s = made.strings[k].clone();
+                let hair = hairs(k, &s);
+                let t = clock();
+                for w in &went {
+                    black_box(s.arrive(black_box(&hand.stops[k]), hair));
+                    s.depart(w[k]);
+                }
+                best[2 + k] = best[2 + k].min(clock() - t);
+            }
+        }
+        let idle = (best[2] + best[4] + best[5]) / 3.0;
+        let sum = best[1..].iter().sum::<f64>();
+        say(format!("BOW|{}|whole {:.1}|body {:.1} = {:.0} %|bowed string {:.1} = {:.0} %|an idle string {:.1} = {:.0} %|parts together {:.1}|pressed {:?}|loudest {loud:.4}", size.name,
+            best[0], best[1], 100.0 * best[1] / best[0], best[3], 100.0 * best[3] / best[0], idle, 100.0 * idle / best[0], sum, weight));
+    }
+}
+
+impl Size {
+    fn leaning_of(&self) -> f32 {
+        if self.length < 0.5 { 0.6 } else { 1.2 }
+    }
+}

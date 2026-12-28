@@ -108,3 +108,7 @@ pub fn said() -> String {
 pub fn tell(text: &str) {
     work::tell(text);
 }
+
+pub fn bow(clock: &dyn Fn() -> f64) {
+    dsp::cello::split(clock, &mut |x| tell(&x));
+}

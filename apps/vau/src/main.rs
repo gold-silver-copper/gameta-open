@@ -151,6 +151,14 @@ fn parse(args: &[String]) -> Result<Asked, String> {
                 null_rate = Some(r);
                 None
             }
+            "--bow" => {
+                let began = Instant::now();
+                compose::clock::bow(&move || began.elapsed().as_secs_f64() * 1e3);
+                #[cfg(not(target_family = "wasm"))]
+                std::process::exit(0);
+                #[cfg(target_family = "wasm")]
+                return Err("bowed".into());
+            }
             "--bench" => {
                 let rounds = amount(flag, value()?)? as u32;
                 band::bench(rounds)?;
