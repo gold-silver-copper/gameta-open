@@ -15,12 +15,23 @@ crate::restored! {
     /// sample with an allpass, so high notes are in tune. A steel string is
     /// stiff ([`KsString::stiffen`]): its upper partials run sharp, as a
     /// piano's and a guitar's do; and a magnetic pickup can hear it from its
-    /// place along it ([`KsString::pickup`]).
+    /// place along it ([`KsString::listen`]).
     #[derive(Clone, Debug)]
     pub struct KsString {
         rate: f32,
         /// The string: the last samples it carried.
         ring: Ring<f32>,
+        /// Where its join is ([`KsString::join`]), as asked and in samples from the
+        /// bridge (0: at the bridge).
+        joined: f32,
+        bridge: usize,
+        /// With its join away from the bridge, a stroke is heard from its start only
+        /// if it comes in where it is heard, over one period: how far from the join
+        /// that is (samples; 0: at the join), and what is yet to come in of it.
+        near: usize,
+        stroke: Vec<f32>,
+        played: usize,
+        plays: usize,
         /// Whole samples of loop delay, and the allpass that adds the fraction.
         whole: usize,
         ap: f32,
@@ -66,6 +77,9 @@ crate::restored! {
         /// and those cost some machines more than all the rest of the string.)
         coils: Option<([f32; 2], f32)>,
         ears: ([usize; 2], [f32; 2]),
+        /// How long after the wave passes a coil it passes it again, turned over
+        /// (samples).
+        wide: [f32; 2],
         noise: White,
     }
 }
@@ -81,6 +95,12 @@ impl KsString {
         let mut s = KsString {
             rate,
             ring: Ring::new(len),
+            joined: 0.0,
+            bridge: 0,
+            near: 0,
+            stroke: Vec::new(),
+            played: 0,
+            plays: 0,
             whole: 2,
             ap: 0.0,
             ap_x: 0.0,
@@ -106,10 +126,39 @@ impl KsString {
             t60,
             coils: None,
             ears: ([1; 2], [0.0; 2]),
+            wide: [0.0; 2],
             noise: White::new(seed),
         };
         s.set_bright(bright);
         s
+    }
+
+    /// Where its join is: the place on it where a wave meets all it loses, its
+    /// stiffness and its tuning, `part` of the way from the bridge (0, as made) to
+    /// its far end (1). Those hold a wave back, so what hears or touches a string
+    /// between the join and the bridge is as far off its place as they do: at the
+    /// far end nothing is but what lies there. The same string, and as loud.
+    /// Allocates: for one that is being made.
+    pub fn join(&mut self, part: f32) {
+        self.joined = crate::unit(part);
+        self.stroke = vec![0.0; if self.joined > 0.0 { self.ring.len() } else { 0 }];
+        (self.played, self.plays) = (0, 0);
+        self.tune(self.freq, self.t60);
+        self.place();
+    }
+
+    /// The pickup's place in the ring, its two ways to the bridge as long as each
+    /// other. (Moved only as a stroke lands: moved as a note bends, all of it would
+    /// come a sample sooner or later.)
+    fn place(&mut self) {
+        let far = self.bridge > 0 && self.coils.is_some();
+        self.near = if far {
+            let gap = (self.wide[0] + self.wide[1]) / 4.0;
+            (self.bridge as f32 - gap).max(1.0) as usize
+        } else {
+            0
+        };
+        self.hear();
     }
 
     /// Retunes (a slide or a new note) keeping what rings. The note rings
@@ -157,11 +206,10 @@ impl KsString {
         let whole = (rest - 0.5).floor();
         let frac = rest - whole;
         self.whole = whole as usize;
+        self.bridge = (0.5 * self.joined * whole) as usize;
         self.ap = (1.0 - frac) / (1.0 + frac);
         self.loss = self.loss_for(want, w);
-        if let Some((places, open)) = self.coils {
-            self.listen(places, open);
-        }
+        self.hear();
     }
 
     /// Steel's stiffness: the string's inharmonicity `b` (a guitar's
@@ -324,6 +372,7 @@ impl KsString {
         self.wear_y = 0.0;
         (self.disperse_x, self.disperse_y) = ([0.0; STIFF], [0.0; STIFF]);
         (self.follow, self.arrived, self.back) = (0.0, 0.0, 0.0);
+        (self.played, self.plays) = (0, 0);
     }
 
     /// The wave that went out `ago` samples ago (0: the last): what passes a
@@ -348,6 +397,11 @@ impl KsString {
     /// Start the scrape of a new stroke. Does not disturb the wave.
     pub(crate) fn pick_noise(&mut self, seed: u32) {
         self.noise = White::new(seed);
+    }
+
+    /// What of the stroke coming in is `i` samples from its start.
+    fn coming(&self, i: usize) -> f32 {
+        if i < self.plays { self.stroke.get(i).copied().unwrap_or(0.0) } else { 0.0 }
     }
 
     /// Replay the seeded stroke after finding its centre and peak. Only
@@ -376,10 +430,27 @@ impl KsString {
         } else {
             0.0
         };
-        for i in 0..len {
-            let ago = len.saturating_sub(1 + i);
-            let added = (wave(i, &mut self.noise) - mean) * scale;
-            self.ring.put(ago, keep * self.ring.back(ago) + added);
+        self.place();
+        if self.near > 0 {
+            // (What the last stroke has yet to bring is as much part of the old wave.)
+            let left = self.plays.saturating_sub(self.played);
+            for i in 0..len.max(left) {
+                let old = if i < left { self.coming(self.played + i) } else { 0.0 };
+                let added = if i < len { (wave(i, &mut self.noise) - mean) * scale } else { 0.0 };
+                if let Some(x) = self.stroke.get_mut(i) {
+                    *x = keep * old + added;
+                }
+            }
+            (self.played, self.plays) = (0, len.max(left));
+            for ago in 0..len {
+                self.ring.put(ago, keep * self.ring.back(ago));
+            }
+        } else {
+            for i in 0..len {
+                let ago = len.saturating_sub(1 + i);
+                let added = (wave(i, &mut self.noise) - mean) * scale;
+                self.ring.put(ago, keep * self.ring.back(ago) + added);
+            }
         }
         self.prev *= keep;
         self.palm_y *= keep;
@@ -497,7 +568,19 @@ impl KsString {
     /// negative areas leave no DC, and no pick scrape or contact damping
     /// is applied to the wave already in flight.
     pub(crate) fn fingertip(&mut self, amplitude: f32, seconds: f32) {
+        self.place();
         let n = ((self.rate * seconds) as usize).min(self.whole);
+        if self.near > 0 {
+            // (Room for half a period more, from the start of what is held.)
+            let left = self.plays.saturating_sub(self.played);
+            for i in 0..left {
+                let x = self.coming(self.played + i);
+                if let Some(to) = self.stroke.get_mut(i) {
+                    *to = x;
+                }
+            }
+            (self.played, self.plays) = (0, left);
+        }
         let start = (self.whole - n) / 2;
         for i in 0..n {
             let ago = start + i;
@@ -505,7 +588,21 @@ impl KsString {
             // back the peak that takes.)
             let at = (i as f32 + 0.5) / n as f32;
             let wave = 1.54 * (TAU * at).sin() * (PI * at).sin().powi(2);
-            self.ring.put(ago, self.ring.back(ago) + amplitude * wave);
+            if self.near > 0 {
+                // (Half a period from now, where it is heard.)
+                let i = self.played + self.whole.saturating_sub(1 + ago);
+                while self.plays <= i {
+                    if let Some(x) = self.stroke.get_mut(self.plays) {
+                        *x = 0.0;
+                    }
+                    self.plays += 1;
+                }
+                if let Some(x) = self.stroke.get_mut(i) {
+                    *x += amplitude * wave;
+                }
+            } else {
+                self.ring.put(ago, self.ring.back(ago) + amplitude * wave);
+            }
         }
         self.follow = self.follow.max(amplitude.abs());
     }
@@ -529,6 +626,17 @@ impl KsString {
             let sum: f32 = (0..node).map(|k| self.ring.back(place(i, k))).sum();
             for k in 0..node {
                 self.ring.put(place(i, k), sum / node as f32);
+            }
+        }
+        if self.plays == len && self.played == 0 {
+            let at = |i: usize, k: usize| (i + (k as f32 * part) as usize) % len;
+            for i in 0..len.div_ceil(node) {
+                let sum: f32 = (0..node).map(|k| self.coming(at(i, k))).sum();
+                for k in 0..node {
+                    if let Some(x) = self.stroke.get_mut(at(i, k)) {
+                        *x = sum / node as f32;
+                    }
+                }
             }
         }
     }
@@ -575,48 +683,64 @@ impl KsString {
             }
         }
         self.follow = out.abs().max(fallen(self.follow, self.follow_fall));
-        (self.arrived, self.back) = (out, y);
+        self.arrived = out;
+        if self.bridge > 0 {
+            self.ring.push(kept(self.loss * y));
+            if self.played < self.plays {
+                let x = self.ring.back(self.near) + self.coming(self.played);
+                self.ring.put(self.near, x);
+                self.played += 1;
+            }
+            y = self.ring.back(self.bridge);
+        }
+        self.back = y;
         y
     }
 
-    /// What a magnetic pickup at `place` (a part, from the bridge, of the string
-    /// as it sounds `open` Hz: 0.08 a bridge pickup .. 0.28 a neck one) hears of the
-    /// sample [`KsString::run`] just gave: the string's speed there, the
-    /// wave that arrived less the one that arrived `place` of `open`'s period
-    /// before it (what the bridge turned back over since), so the
-    /// partials with a node over the pickup are not heard and the ones
-    /// under 1 / (2 `place`) are thinner the nearer it is to the bridge. A
-    /// pickup is screwed to the body: however short a finger makes the string,
-    /// it is as far from the bridge, and a high note is the rounder for it.
-    pub fn pickup(&self, place: f32, open: f32) -> f32 {
-        let (whole, frac) = self.ear(place, open);
-        self.heard_at(whole, frac)
-    }
-
-    /// The two coils of a pickup put at `places` of the string that sounds
-    /// `open` Hz, for good: what they hear
-    /// together ([`KsString::heard`]) is the mean of what [`KsString::pickup`]
-    /// gives at each. Where that is in the wave moves only as it is tuned.
+    /// A magnetic pickup's two coils put at `places` (parts, from the bridge, of the
+    /// string as it sounds `open` Hz: 0.08 a bridge pickup .. 0.28 a neck one), for
+    /// good. Each hears the string's speed over it: the wave that arrived less the
+    /// one that arrived `place` of `open`'s period before it (what the bridge turned
+    /// back over since), so the partials with a node over the pickup are not heard
+    /// and the ones under 1 / (2 `place`) are thinner the nearer it is to the
+    /// bridge. A pickup is screwed to the body: however short a finger makes the
+    /// string, it is as far from the bridge, and a high note is the rounder for it.
+    /// Where that is in the wave moves only as it is tuned.
     pub fn listen(&mut self, places: [f32; 2], open: f32) {
         self.coils = Some((places, open));
-        let ears = places.map(|place| self.ear(place, open));
-        self.ears = (ears.map(|ear| ear.0), ears.map(|ear| ear.1));
+        self.hear();
     }
 
-    /// What the coils put on it by [`KsString::listen`] hear of the sample
-    /// [`KsString::run`] just gave.
+    /// Where its coils hear the wave, as it is tuned.
+    fn hear(&mut self) {
+        let Some((places, open)) = self.coils else {
+            return;
+        };
+        self.wide = places.map(|place| self.gap(place, open));
+        // (Both taps on the same side of the join (or what it holds back would move
+        // the comb's nulls). With the join at the bridge: behind the sample `run` just
+        // read, `whole` back from the one it wrote, the buffer holds what arrived
+        // before it, up to where it writes next: `whole` and more back from the
+        // latest.)
+        let from = if self.near > 0 { self.near } else { self.whole } as f32;
+        let most = self.ring.len().saturating_sub(3) as f32;
+        let agos = self.wide.map(|gap| (from + gap).max(1.0).min(most));
+        let wholes = agos.map(|ago| ago as usize);
+        self.ears = (wholes, [agos[0] - wholes[0] as f32, agos[1] - wholes[1] as f32]);
+    }
+
+    /// What the coils put on it by [`KsString::listen`] hear together of the sample
+    /// [`KsString::run`] just gave: the mean of the two.
     pub fn heard(&self) -> f32 {
+        let came = if self.near > 0 { self.ring.back(self.near) } else { self.arrived };
         let ([a, b], [x, y]) = self.ears;
-        0.5 * (self.heard_at(a, x) + self.heard_at(b, y))
+        let one = |whole: usize, frac: f32| came - lagrange(self.ring.taps(whole), frac);
+        0.5 * (one(a, x) + one(b, y))
     }
 
-    fn heard_at(&self, whole: usize, frac: f32) -> f32 {
-        self.arrived - lagrange(self.ring.taps(whole), frac)
-    }
-
-    /// How far back in the wave a pickup at `place` hears it, as the string is
-    /// tuned: whole samples, and the part of one more.
-    fn ear(&self, place: f32, open: f32) -> (usize, f32) {
+    /// How long after the wave passes a coil at `place` on its way to the bridge it
+    /// passes it again (samples).
+    fn gap(&self, place: f32, open: f32) -> f32 {
         let place = if place.is_finite() {
             place.clamp(0.02, 0.5)
         } else {
@@ -627,23 +751,12 @@ impl KsString {
         } else {
             1.0
         };
-        // Both taps on the same side of the loop's filters (or their
-        // delay would move the comb's nulls): what arrived `place` of a
-        // period ago is still in the buffer behind the line, which is
-        // half a period longer than the line can be, to a fraction of a
-        // sample. (Behind the sample `run` just read, `whole` back from
-        // the one it wrote, the buffer holds what arrived before it, up
-        // to where it writes next: `whole` and more back from the latest.)
         let room = self.ring.len().saturating_sub(self.whole + 2) as f32;
-        // (Never past the middle of what sounds: from there on it hears what
-        // it would as far from the other end.)
         // (Of no string in particular: of whatever sounds.)
         let open = if open.is_finite() { open.max(1.0) } else { freq };
-        let gap = (place * self.rate / open).min(0.5 * self.rate / freq).clamp(0.0, room);
-        let most = self.ring.len().saturating_sub(3) as f32;
-        let ago = (self.whole as f32 + gap).max(1.0).min(most);
-        let whole = ago as usize;
-        (whole, ago - whole as f32)
+        // (Never past the middle of what sounds: from there on it hears what
+        // it would as far from the other end.)
+        (place * self.rate / open).min(0.5 * self.rate / freq).clamp(0.0, room)
     }
 
     /// The second half: the wave goes back along the string with
@@ -652,7 +765,11 @@ impl KsString {
         // (What is no number is silence: it would ring in the loop for
         // good.)
         let input = if input.is_finite() { input } else { 0.0 };
-        self.ring.push(kept(self.loss * self.back + input));
+        if self.bridge == 0 {
+            self.ring.push(kept(self.loss * self.back + input));
+        } else if input != 0.0 {
+            self.ring.put(self.bridge, kept(self.back + input));
+        }
         self.arrived
     }
 }
