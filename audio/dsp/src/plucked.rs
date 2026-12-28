@@ -106,7 +106,7 @@ use crate::hz;
 use crate::modal::Modal;
 use crate::noise::White;
 use crate::rest::{fallen, kept};
-use crate::string::{Edge, KsString};
+use crate::string::KsString;
 use crate::tube::{self, own, pole};
 
 /// The most strings a course has.
@@ -183,8 +183,8 @@ pub struct Lute {
     /// stiffness ([`KsString::stiffen`]).
     pub(crate) bright: f32,
     pub(crate) stiff: f32,
-    /// What they lie on by the bridge, if they do.
-    pub(crate) edge: Edge,
+    /// How much of it lies down on a broad bridge as it swings ([`KsString::lie`]).
+    pub(crate) lies: f32,
     /// Seconds a string rings once its note is let go: under the finger that lifts or
     /// the hand that stops it, or, with nobody to stop it, on.
     pub(crate) lifted: f32,
@@ -226,7 +226,7 @@ impl Lute {
         ring: (2.0, 2.0),
         bright: 0.8,
         stiff: 0.0,
-        edge: Edge::NONE,
+        lies: 0.0,
         lifted: LIFTED,
         at: 0.15,
         hard: (0.3, 0.8),
@@ -253,7 +253,7 @@ impl Lute {
         neck: Neck::Open(12),
         courses: &[Course::of(41.0, 1, 0.0)],
         range: (41.0, 84.0),
-        ring: (2.3, 2.3),
+        ring: (1.8, 1.8),
         bright: 0.55,
         stiff: 2.0e-4,
         lifted: 4.0,
@@ -309,11 +309,7 @@ impl Lute {
         ring: (3.6, 3.6),
         bright: 0.92,
         stiff: 6.0e-5,
-        edge: Edge {
-            place: 0.04,
-            under: 0.006,
-            holds: 0.7,
-        },
+        lies: 8.0e-4,
         at: 0.11,
         hard: (0.45, 1.0),
         sympathy: 0.002,
@@ -336,11 +332,7 @@ impl Lute {
         ring: (6.5, 6.5),
         bright: 0.9,
         stiff: 5.0e-5,
-        edge: Edge {
-            place: 0.05,
-            under: 0.0,
-            holds: 0.7,
-        },
+        lies: 1.2e-3,
         lifted: 7.0,
         at: 0.25,
         hard: (0.1, 0.45),
@@ -898,11 +890,7 @@ impl Plucked {
                 let seed = seed.wrapping_add(j as u32 * 7919);
                 let mut string =
                     KsString::new(rate, lowest, hz(course.open), 1.0, lute.bright, seed);
-                // (Only what lies on something by its bridge has to know where that is.)
-                if lute.edge != Edge::NONE {
-                    string.join(1.0);
-                    string.lay_on(lute.edge);
-                }
+                string.lie(lute.lies);
                 string
             };
             courses.push(Sounding {

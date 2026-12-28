@@ -5,36 +5,6 @@ use crate::rest::{fallen, kept};
 use crate::ring::{Ring, lagrange};
 use std::f32::consts::{PI, TAU};
 
-/// What of how far a string has swung is left a sample on: it comes back to where it
-/// lies in some tens of milliseconds, whatever an edge has held.
-const SETTLES: f32 = 0.9995;
-
-/// An edge near a string's bridge that the string lies on when it swings low: a flat
-/// bridge's (a sitar's, a tanpura's, its thread), a leaf's of metal (a kora's). It
-/// touches only while the string is on it and only stops it there, so every swing it
-/// cuts off is sharp: the low partials' motion goes over into the high ones, and the
-/// note buzzes for as long as it swings that low.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct Edge {
-    /// Where it is, as a part of the string from the bridge.
-    pub place: f32,
-    /// How far under the string at rest (0: it lies on it), against how far a string
-    /// swings there.
-    pub under: f32,
-    /// How firmly it holds the string down on it: 0 not at all, 1 dead still (harsh:
-    /// at some 0.7 a note keeps its pitch and its length).
-    pub holds: f32,
-}
-
-impl Edge {
-    pub const NONE: Edge = Edge {
-        place: 0.0,
-        under: 0.0,
-        holds: 0.0,
-    };
-}
-crate::restore_copy!(Edge);
-
 /// First-order allpasses in the loop that give a string its stiffness.
 const STIFF: usize = 4;
 
@@ -108,9 +78,12 @@ crate::restored! {
         /// and those cost some machines more than all the rest of the string.)
         coils: Option<([f32; 2], f32)>,
         ears: ([usize; 2], [f32; 2]),
-        /// The edge it lies on, and how high it is over it as it swings.
-        edge: Edge,
-        low: f32,
+        /// How much of it lies down on its bridge and lifts again ([`KsString::lie`]),
+        /// the coefficient that makes of it here and what that leaves of 1, and how far
+        /// it is off the bridge.
+        lies: f32,
+        flat: (f32, f32),
+        lift: f32,
         /// How long after the wave passes a coil it passes it again, turned over
         /// (samples).
         wide: [f32; 2],
@@ -160,8 +133,9 @@ impl KsString {
             t60,
             coils: None,
             ears: ([1; 2], [0.0; 2]),
-            edge: Edge::NONE,
-            low: 0.0,
+            lies: 0.0,
+            flat: (0.0, 1.0),
+            lift: 0.0,
             wide: [0.0; 2],
             noise: White::new(seed),
         };
@@ -240,7 +214,15 @@ impl KsString {
         } else {
             STIFF as f32 * delay(self.disperse, w)
         };
-        let rest = (period - self.damp - self.palm_at(w).1 - pole(self.wear, w).1 - stiff)
+        // (Lying down on its bridge and lifted off it, half the time each.)
+        let flat = (0.5 * self.lies * period).min(0.6);
+        self.flat = (flat, (1.0 - flat * flat).sqrt());
+        let lying = if flat > 0.0 {
+            0.5 * (delay(flat, w) + delay(-flat, w))
+        } else {
+            0.0
+        };
+        let rest = (period - self.damp - self.palm_at(w).1 - pole(self.wear, w).1 - stiff - lying)
             .min(max)
             .max(2.5);
         let rest = if rest.is_finite() { rest } else { 2.5 };
@@ -265,6 +247,18 @@ impl KsString {
         } else {
             0.0
         };
+        self.tune(self.freq, self.t60);
+    }
+
+    /// Over a broad flat bridge (a sitar's, a tanpura's): as it swings down it lies
+    /// down on it and is `part` of its length shorter, as it swings up it lifts off
+    /// and is as much longer (0, the default: a bridge it only crosses; at some 8e-4
+    /// it buzzes). Nothing is lost by that: the low partials' motion goes over into
+    /// the high ones, more of it each time round, so a note's top comes up after the
+    /// stroke and stays while it rings, softly played as hard. (A spring stiffer one
+    /// way than the other: Pierce and Van Duyne 1997.) Retunes: the note is in tune.
+    pub fn lie(&mut self, part: f32) {
+        self.lies = crate::held(part, 0.0, 0.01, 0.0);
         self.tune(self.freq, self.t60);
     }
 
@@ -414,7 +408,7 @@ impl KsString {
         (self.disperse_x, self.disperse_y) = ([0.0; STIFF], [0.0; STIFF]);
         (self.follow, self.arrived, self.back) = (0.0, 0.0, 0.0);
         self.stroke.fill(0.0);
-        (self.left, self.low) = (0, 0.0);
+        (self.left, self.lift) = (0, 0.0);
     }
 
     /// The wave that went out `ago` samples ago (0: the last): what passes a
@@ -586,35 +580,6 @@ impl KsString {
         }
     }
 
-    /// Laid on an edge by its bridge, for good: a sitar's, a tanpura's. Its join is
-    /// then at its far end ([`KsString::join`]).
-    pub fn lay_on(&mut self, edge: Edge) {
-        self.edge = Edge {
-            place: crate::held(edge.place, 0.0, 0.5, 0.0),
-            under: crate::held(edge.under, 0.0, 1.0, 0.0),
-            holds: crate::unit(edge.holds),
-        };
-    }
-
-    /// One sample of the edge: where the string has come down on it and moves on
-    /// down, it is held; on its way up it is let go.
-    fn graze(&mut self) {
-        let Edge {
-            place,
-            under,
-            holds,
-        } = self.edge;
-        let Some(at) = self.across(place) else {
-            return;
-        };
-        let mut speed = self.speed(at);
-        if speed < 0.0 && self.low + speed < -under * place * self.whole as f32 {
-            self.hold(at, speed, holds);
-            speed *= 1.0 - holds;
-        }
-        self.low = kept(SETTLES * (self.low + speed));
-    }
-
     fn let_go(&mut self, amp: f32, position: f32, hardness: f32, slip: f32, keep: f32) {
         let hardness = crate::unit(hardness);
         let position = if position.is_finite() {
@@ -756,6 +721,14 @@ impl KsString {
                 (*x1, *y1) = (x, y);
             }
         }
+        // (Turned by as much whichever way it is: all of the wave goes on.)
+        let (flat, keeps) = self.flat;
+        if flat > 0.0 {
+            let a = if self.lift > 0.0 { -flat } else { flat };
+            let x = y;
+            y = kept(a * x + keeps * self.lift);
+            self.lift = kept(keeps * x - a * self.lift);
+        }
         self.follow = out.abs().max(fallen(self.follow, self.follow_fall));
         self.arrived = out;
         if self.bridge > 0 {
@@ -766,9 +739,6 @@ impl KsString {
                 self.lay_wave(true, 0, 0.0);
                 self.next = (self.next + 1) % self.stroke.len().max(1);
                 self.left -= 1;
-            }
-            if self.edge.holds > 0.0 {
-                self.graze();
             }
             y = self.ring.back(self.bridge);
             self.arrived = y;

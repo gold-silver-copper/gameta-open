@@ -384,25 +384,20 @@ fn a_leaned_mode_is_that_much_off_and_rings_as_long() {
     assert_eq!(bank.level(), 0.0);
 }
 
-/// "Every swing an edge cuts off is sharp": a string laid on one buzzes, its top
-/// staying up while the note fades, at the same pitch, for nearly as long and never
-/// louder; off it, it is the string it was.
+/// [`KsString::lie`]: a string over a broad bridge buzzes, its top staying up while the
+/// note fades, at the same pitch, for nearly as long and never louder; over one it only
+/// crosses it is the string it was.
 #[test]
-fn a_string_on_an_edge_buzzes_and_keeps_its_note() {
+fn a_string_that_lies_on_its_bridge_buzzes_and_keeps_its_note() {
     for hz in [130.8, 261.6] {
-        let of = |edge: Edge| {
+        let of = |part: f32| {
             let mut string = KsString::new(44_100.0, 40.0, hz, 4.0, 0.9, 3);
-            string.join(1.0);
-            string.lay_on(edge);
+            string.stiffen(6.0e-5);
+            string.lie(part);
             string.pulse(0.5, 0.11, 0.8);
             take(66_150, || string.run(0.0))
         };
-        let edge = Edge {
-            place: 0.04,
-            under: 0.008,
-            holds: 0.7,
-        };
-        let (plain, buzzing) = (of(Edge::NONE), of(edge));
+        let (plain, buzzing) = (of(0.0), of(8.0e-4));
         let top = |x: &[f32]| {
             let x = &x[22_050..44_100];
             let mut hp = Biquad::highpass(44_100.0, 2000.0, 0.7);
@@ -410,7 +405,7 @@ fn a_string_on_an_edge_buzzes_and_keeps_its_note() {
         };
         assert!(
             top(&buzzing) > top(&plain) + 3.0,
-            "{} over {}",
+            "{hz} Hz: {} over {}",
             top(&buzzing),
             top(&plain)
         );
@@ -419,7 +414,21 @@ fn a_string_on_an_edge_buzzes_and_keeps_its_note() {
         assert!(cents.abs() < 3.0, "{hz} Hz: {cents} cents off");
         let (x, y) = (rms(&buzzing[44_100..]), rms(&plain[44_100..]));
         assert!((0.5..1.0).contains(&(x / y)), "{hz} Hz: {x} left of {y}");
-        // (Laid on an edge far below, it never comes down on it.)
-        assert_eq!(of(Edge { under: 1.0, ..edge }), plain);
+    }
+}
+
+/// "Nothing is lost by that", and nothing won: one that hardly loses anything, lying
+/// down as much as it can, is never louder than it was, at any pitch.
+#[test]
+fn a_string_that_lies_on_its_bridge_gains_nothing() {
+    for hz in [41.2, 196.0, 880.0, 3000.0] {
+        let mut string = KsString::new(44_100.0, 40.0, hz, 1000.0, 1.0, 3);
+        string.lie(0.01);
+        string.pulse(0.5, 0.11, 0.8);
+        let x = take(8 * 44_100, || string.run(0.0));
+        let levels: Vec<f32> = x.chunks(44_100).map(rms).collect();
+        for pair in levels.windows(2) {
+            assert!(pair[1] < 1.01 * pair[0], "{hz} Hz: {levels:?}");
+        }
     }
 }
