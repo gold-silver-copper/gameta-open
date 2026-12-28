@@ -10,14 +10,7 @@ impl Work {
         match self {
             Self::Tablet => &["kanun", "darbuka", "bansuri", "dark choir", "pluck"],
             Self::Temple => &["horn", "tapan", "chant", "strings", "timpani", "subbass"],
-            Self::Seal => &[
-                "kanun",
-                "darbuka",
-                "flute",
-                "strings",
-                "gong",
-                "bell",
-            ],
+            Self::Seal => &["kanun", "darbuka", "flute", "strings", "gong", "bell"],
         }
     }
 }

@@ -178,6 +178,31 @@ pub fn ridden(end: u32, gain: impl Fn(f64) -> f32) -> Vec<(u32, f32)> {
     points
 }
 
+/// How long (ticks) a swell takes to come to the next note's level, before it sounds.
+const SWELL: u32 = TICKS / 16;
+
+/// The ride that has each of `notes` at its loudness to the power of `by`, the loudest
+/// of those that begin together.
+fn swelled(notes: &[Note], by: f32) -> Vec<(u32, f32)> {
+    let mut levels = std::collections::BTreeMap::new();
+    for n in notes {
+        let to = db(n.loud.powf(by));
+        let level = levels.entry(n.at).or_insert(to);
+        *level = to.max(*level);
+    }
+    let mut ride: Vec<(u32, f32)> = Vec::new();
+    for (at, to) in levels {
+        if let Some(&(before, from)) = ride.last() {
+            let leaves = at.saturating_sub(SWELL);
+            if leaves > before {
+                ride.push((leaves, from));
+            }
+        }
+        ride.push((at, to));
+    }
+    ride
+}
+
 /// What `ride` says from tick `from` to `to`, a point at each end.
 pub fn cut(ride: &[(u32, f32)], from: u32, to: u32) -> Vec<(u32, f32)> {
     let (Some(first), Some(last)) = (ride.first(), ride.last()) else {
@@ -208,6 +233,14 @@ impl Sheet {
         let ride = ridden((end * f64::from(TICKS)) as u32, gain);
         for p in self.players.iter_mut().filter(|p| ids.contains(&p.id)) {
             p.ride.clone_from(&ride);
+        }
+    }
+
+    /// Player `id` ridden note by note, each as loud as it is written to the power of
+    /// `by`: the swell pedal of an organ, for who sounds alike however it is struck.
+    pub fn swell(&mut self, id: u64, by: f32) {
+        for p in self.players.iter_mut().filter(|p| p.id == id) {
+            p.ride = swelled(&p.notes, by);
         }
     }
 
@@ -427,6 +460,37 @@ impl crate::play::Render for Render {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A swell is at each note's own level when it begins and stays there until just
+    /// before the next; of two that begin together the louder counts.
+    #[test]
+    fn a_swell_has_every_note_as_loud_as_written() {
+        let note = |at: u32, loud: f32| Note {
+            at,
+            len: TICKS,
+            sound: Sound::Pitch(38.0),
+            loud,
+        };
+        let notes = [
+            note(2 * TICKS, 0.25),
+            note(0, 0.5),
+            note(2 * TICKS, 0.1),
+            note(2 * TICKS + 10, 1.0),
+        ];
+        let ride = swelled(&notes, 2.0);
+        for (t, loud) in [
+            (0, 0.5f32),
+            (2 * TICKS - SWELL, 0.5),
+            (2 * TICKS, 0.25),
+            (2 * TICKS + 10, 1.0),
+            (9 * TICKS, 1.0),
+        ] {
+            let is = cut(&ride, t, t + 1)[0].1;
+            assert!((is - db(loud * loud)).abs() < 0.01, "tick {t}: {is}");
+        }
+        assert!(ride.windows(2).all(|w| w[0].0 < w[1].0), "{ride:?}");
+        assert!(swelled(&[], 2.0).is_empty());
+    }
 
     /// A kick's duck in every beat, drawn with few points, is the duck it was drawn from.
     #[test]
