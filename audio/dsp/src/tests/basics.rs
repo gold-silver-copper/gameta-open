@@ -302,7 +302,7 @@ fn blocks_built_from_nonsense_still_run() {
         let mut osc = Osc::new(rate, Wave::Square);
         let mut string = KsString::new(rate, 100.0, 220.0, 1.0, 0.5, 1);
         string.tune(f32::NAN, 1.0);
-        string.pluck(1.0);
+        string.pulse(1.0, 0.13, 1.0);
         let mut limiter = Limiter::new(rate);
         limiter.set(&[-6.02, 0.1]);
         let mut guitar = Guitar::for_node(rate, GuitarPatch::RHYTHM, 40.0, 1, 8);

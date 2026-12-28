@@ -171,7 +171,7 @@
 (op some-hats () here (whoever 'hats (likelier dull-hat)))
 ; Whoever has the tune, and whoever answers it. (Nothing here is bright.)
 (op whose-tune () here
-  (whoever 'lead (reaching 54 79) (except glockenspiel music-box "they squeak, and nothing here is bright")))
+  (whoever 'lead (reaching 49 79) (except glockenspiel music-box "they squeak, and nothing here is bright")))
 (op at-the-keys () here (whoever 'keys (reaching 46 72)))
 ; ---- The song ----
 ; Its ends: whoever is always there plays in all of them.

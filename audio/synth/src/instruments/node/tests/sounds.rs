@@ -4,7 +4,8 @@
 
 use super::laws::SECOND;
 use super::*;
-use crate::instruments::node::sounds::{BOOK, Draw, Line, of, read};
+use crate::instruments::Kind as Role;
+use crate::instruments::node::sounds::{BOOK, Draw, Line, of, read, word_of};
 use crate::instruments::node::{Brass, Choirs, Listed, Woodwind, blown, sung};
 use dsp::measure::{band_power, loudness};
 
@@ -243,11 +244,11 @@ fn offered<K: Listed + Clone>(
 /// is not written so is refused with what is wrong.
 #[test]
 fn the_book_of_kinds_is_read() {
-    let rows = read(BOOK).unwrap();
+    let rows = read(BOOK).unwrap().kinds;
     assert!(rows.len() > 130, "{}", rows.len());
     let empty: Vec<_> = rows.iter().filter(|r| r.1.is_empty()).collect();
     assert!(empty.is_empty(), "{empty:?}");
-    let said = |text: &'static str| read(text).map(|rows| format!("{rows:?}"));
+    let said = |text: &'static str| read(text).map(|book| format!("{:?}", book.kinds));
     let plain =
         said("(kinds (a-row b) (one-of (its-own (x 0.5 1.5) (y 2)) (other (x -1))) (z 3 4))");
     let mut both = String::new();
@@ -270,7 +271,10 @@ fn the_book_of_kinds_is_read() {
     for (text, why) in [
         ("(kinds r (x 0 1)", "never closed"),
         ("(kinds r (x 0 1)))", "line 1: a ) too many"),
-        ("(kind r (x 0 1))", "is not (kinds row ...)"),
+        (
+            "(kind r (x 0 1))",
+            "is not (row word ...) or (kinds row ...)",
+        ),
         ("(kinds r (x 0 one))", "one is no number"),
         ("(kinds r (x 0 1 2))", "is not (word from to)"),
         (
@@ -283,6 +287,92 @@ fn the_book_of_kinds_is_read() {
         ),
     ] {
         let wrong = said(text).unwrap_err();
+        assert!(wrong.contains(why), "{text}: {wrong}");
+    }
+}
+
+/// What is wrong with the lines of a book: a row of the catalogue without one, two rows of
+/// one word, a kind drawn of nobody.
+fn unlisted(text: &'static str) -> Vec<String> {
+    let book = read(text).unwrap();
+    let mut wrong = Vec::new();
+    let mut words = std::collections::BTreeSet::new();
+    for e in crate::instruments::node::catalogue::catalogue() {
+        let word = word_of(e.name());
+        if !book.rows.iter().any(|r| r.is == word) {
+            wrong.push(format!("{} has no line", e.name()));
+        }
+        if !words.insert(word) {
+            wrong.push(format!("{} is as another is, but for its blanks", e.name()));
+        }
+    }
+    for (who, _) in &book.kinds {
+        if !book.rows.iter().any(|r| r.word == *who) {
+            wrong.push(format!("kinds of {who}, who has no line"));
+        }
+    }
+    wrong
+}
+
+/// Every row has its line, and none is given what it does not say.
+#[test]
+fn every_row_has_its_line() {
+    assert_eq!(unlisted(BOOK), [""; 0]);
+    let line = BOOK.lines().find(|l| l.starts_with("(row marimba "));
+    let without: &'static str = BOOK.replace(line.unwrap(), "").leak();
+    let said = unlisted(without);
+    assert!(said.contains(&"marimba has no line".to_owned()), "{said:?}");
+    let level = BOOK.replace(
+        "(row marimba (kin bars) (level ",
+        "(row marimba (kin bars) (lifted ",
+    );
+    assert_ne!(level, BOOK);
+    assert!(read(level.leak()).unwrap_err().starts_with("marimba: "));
+}
+
+/// A line is typed when it is read; what is wrong with one is said with its name.
+#[test]
+fn a_row_says_its_facts() {
+    let book = read(
+        "(row b (is a-c) (kin k) (chair pad) (in-song -2.5)) (row a-c (level 3) (raised 12) (lifted 1.5))
+         (row d (level 0) (slow) (one-line) (lacks 0.7 -0.2) (made-up) (lungs 7.5))",
+    )
+    .unwrap();
+    let [b, a, d] = &book.rows[..] else {
+        panic!("{book:?}")
+    };
+    assert_eq!((b.kin, b.chair), (Some("k"), Some(Role::Pad)));
+    assert_eq!(
+        (b.level, b.raised, b.lifted, b.own_level()),
+        (3.0, 12.0, 1.5, 0.5)
+    );
+    assert_eq!(
+        (a.kin, a.own_level(), a.quick, a.many),
+        (None, 3.0, true, true)
+    );
+    assert_eq!(
+        (d.lacks, d.made_up, d.lungs),
+        ([0.7, -0.2], true, Some(7.5))
+    );
+    assert!(!d.quick && !d.many && d.level == 0.0);
+    for (text, why) in [
+        (
+            "(row r (kin k))",
+            "r: one row says how loud `r` is, not none or two",
+        ),
+        (
+            "(row r (is s) (level 1)) (row s (level 2))",
+            "how loud `s` is",
+        ),
+        ("(row r (level 1)) (row r (level 1))", "r has two lines"),
+        ("(row r (level 25))", "r: 25 is not from -24 to 24"),
+        ("(row r (level NaN))", "r: NaN is not from"),
+        ("(row r (level loud))", "r: loud is no number"),
+        ("(row r (level 1) (level 2))", "is said twice"),
+        ("(row r (level 1) (colour 2))", "is nothing a row says"),
+        ("(row r (level 1) (chair stool))", "r: no chair `stool`"),
+    ] {
+        let wrong = read(text).unwrap_err();
         assert!(wrong.contains(why), "{text}: {wrong}");
     }
 }

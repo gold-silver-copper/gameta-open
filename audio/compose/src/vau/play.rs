@@ -21,12 +21,13 @@ use crate::pattern::tower::genre::{BASSES, OWN, Sound};
 use crate::pattern::tower::{Arrangement, Band, ListedPlayer, Plan, Scale, Track, plain_desk};
 use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
-use std::sync::Mutex;
+use std::sync::{Mutex, OnceLock};
 use synth::fx::desk::{Bus, Track as Channel};
+use synth::instruments::Kind;
 use synth::instruments::node::modelled::name_of;
+use synth::instruments::node::sounds::{Row, rows, word_of};
 use synth::instruments::node::wobble::CHARACTERS;
-use synth::instruments::node::{self, Drum, Gabber, Kit, KitPreset, Stroke};
-use synth::instruments::{Kind, Model};
+use synth::instruments::node::{self, Drum, Gabber, Kit, KitPreset, Stroke, catalogue};
 
 /// The wobble by itself, as loud as the characters it may turn into.
 static BARE: node::WobblePreset = node::WobblePreset {
@@ -41,6 +42,8 @@ static BARE: node::WobblePreset = node::WobblePreset {
 #[derive(Clone, Debug)]
 pub struct Player {
     pub name: Rc<str>,
+    /// What the book of rows says of who they are.
+    pub row: &'static Row,
     pub instrument: Instrument,
     pub chair: Kind,
     pub channel: Channel,
@@ -163,11 +166,7 @@ impl Player {
 
     /// Seconds it can play on one breath, if it plays on its breath.
     pub fn air(&self) -> Option<f64> {
-        match self.instrument {
-            Instrument::Brass(b) => super::breathe::lungs(b.name),
-            Instrument::Sound(Sound::Wood(w)) => super::breathe::lungs(w.name),
-            _ => None,
-        }
+        self.row.lungs
     }
 
     fn strip(&self) -> Result<Strip, Refused> {
@@ -834,15 +833,17 @@ fn player(ev: &mut Eval, p: &Node, here: &Here) -> R<Player> {
         _ => said.head().or(said.word()).unwrap_or(word),
     };
     let sound = phrase.is_some().then(|| (called_so.into(), word.into()));
-    let Some((instrument, chair)) = instrument(word) else {
+    let Some(who) = who(word) else {
         return said.fault(format!("no instrument `{word}`{}", nearest(word)));
     };
+    let (instrument, chair) = (who.instrument, who.chair);
     let mut out = Player {
         name: called.into(),
+        row: who.row,
         instrument,
         chair,
         channel: Channel {
-            level: own_level(instrument),
+            level: who.row.own_level(),
             // (Nothing has a side under the crossover: the bottom is one.)
             low_mono: true,
             width: if matches!(chair, Kind::Pad) { 1.3 } else { 1.0 },
@@ -963,117 +964,109 @@ fn player(ev: &mut Eval, p: &Node, here: &Here) -> R<Player> {
     Ok(out)
 }
 
-/// The struck synths a page can hire.
-const STRUCK_SYNTHS: [Model; 4] = [Model::Reese, Model::Acid, Model::Stab, Model::Lead];
+/// Every sound there is to be hired, by its name as a word: a family is one line.
+pub(super) fn sounds() -> BTreeMap<String, Instrument> {
+    use Instrument::{Brass, Deck, Gabber, Kit, Noise};
+    use node::{band, blown, eight, gabber, guitar, kit, pad, riser, struck, sung, synth, tines};
+    let wave = |p| Sound::Wave(node::WaveSynth::new(p));
+    let one = [
+        ("cello", Sound::Cello),
+        ("viola", Sound::Viola),
+        ("violin", Sound::Violin),
+        ("double bass", Sound::Upright),
+        ("bowed low", Sound::BowedLow),
+        ("grand piano", Sound::Grand),
+        ("clavinet", Sound::Clavinet),
+        ("harpsichord", Sound::Harpsichord),
+        ("organ", Sound::Pipes),
+        ("organ pads", Sound::PipePad),
+        ("tonewheels", Sound::Wheels),
+        ("supersaw pad", Sound::SawPad),
+        ("supersaw lead", Sound::SawLead),
+        ("pluck", Sound::Pluck),
+        ("strings", wave(synth::STRINGS)),
+        ("glass", wave(synth::GLASS)),
+        ("acid", Sound::Acid),
+        ("wobble bass", Sound::Wub(&BARE)),
+    ];
+    let mut all = BTreeMap::from([("tape-deck".to_owned(), Deck)]);
+    // (Of two of one name the first: a lead guitar is played by hand.)
+    let mut put = |name: &str, i| {
+        all.entry(word_of(name)).or_insert(i);
+    };
+    kit::PRESETS.iter().for_each(|p| put(p.name, Kit(*p)));
+    ([kit::LOW_CLAP, kit::DULL_HAT].into_iter()).for_each(|p| put(p.name, Kit(p)));
+    gabber::PRESETS.iter().for_each(|p| put(p.name, Gabber(*p)));
+    riser::PRESETS.iter().for_each(|p| put(p.name, Noise(*p)));
+    (blown::BRASS_PRESETS.iter()).for_each(|p| put(p.name, Brass(*p)));
+    let mut put = |name: &str, s| put(name, Instrument::Sound(s));
+    one.into_iter().for_each(|(name, s)| put(name, s));
+    BASSES.iter().for_each(|(name, s)| put(name, *s));
+    (CHARACTERS.iter()).for_each(|p| put(p.name, Sound::Formant(p, &OWN)));
+    eight::PRESETS
+        .iter()
+        .for_each(|p| put(p.name, Sound::Eight(*p)));
+    band::PRESETS
+        .iter()
+        .for_each(|p| put(p.name, Sound::Tone(*p)));
+    let guitars = guitar::PLAYED.iter().chain(guitar::PRESETS);
+    guitars.for_each(|p| put(p.name, Sound::Guitar(p)));
+    pad::PRESETS
+        .iter()
+        .for_each(|p| put(p.name, Sound::Cloud(p)));
+    sung::PRESETS
+        .iter()
+        .for_each(|p| put(p.name, Sound::Choir(p)));
+    let bars = struck::STRUCK_PRESETS.iter().chain([&struck::DARK_BELL]);
+    bars.for_each(|p| put(p.name, Sound::Bars(p)));
+    tines::PRESETS
+        .iter()
+        .for_each(|p| put(p.name, Sound::Tines(p)));
+    (struck::LUTE_PRESETS.iter()).for_each(|p| put(p.name, Sound::Lute(*p)));
+    (node::played::HANDS.into_iter()).for_each(|p| put(p.name(), Sound::Hand(p)));
+    (node::modelled::PITCHED.into_iter()).for_each(|m| put(name_of(m), Sound::Struck(m)));
+    (blown::WOOD_PRESETS.iter()).for_each(|p| put(p.name, Sound::Wood(*p)));
+    all
+}
 
-/// An instrument by its catalogue name, spaces written `-`, and the chair
-/// it sits in.
+/// Who a page means by a word: the row of the book, what it sounds on, and the chair it
+/// sits in.
+#[derive(Clone, Copy, Debug)]
+pub struct Hired {
+    pub row: &'static Row,
+    pub instrument: Instrument,
+    pub chair: Kind,
+}
+
+/// Everybody a page can hire, in the order they are drawn by.
+pub fn everybody() -> &'static [Hired] {
+    static ALL: OnceLock<Vec<Hired>> = OnceLock::new();
+    ALL.get_or_init(|| {
+        let sounds = sounds();
+        let roles: BTreeMap<String, Kind> = (catalogue().iter())
+            .map(|e| (word_of(e.name()), e.role()))
+            .collect();
+        // (Its own sound, or that of whom it is; a law asks that nobody is lost here.)
+        let known = |row: &'static Row| {
+            let sound = sounds.get(row.word).or_else(|| sounds.get(row.is))?;
+            Some(Hired {
+                row,
+                instrument: *sound,
+                chair: row.chair.or_else(|| roles.get(row.is).copied())?,
+            })
+        };
+        let rows = rows().iter().filter(|r| r.kin.is_some());
+        rows.filter_map(known).collect()
+    })
+}
+
+/// An instrument by its word, and the chair it sits in.
 pub fn instrument(word: &str) -> Option<(Instrument, Kind)> {
-    use Instrument as I;
-    use node::{band, blown, eight, gabber, guitar, kit, pad, struck, sung, synth, tines};
-    if word == "tape-deck" {
-        return Some((I::Deck, Kind::Colour));
-    }
-    if word == "noise" {
-        return Some((I::Noise(node::riser::NOISE), Kind::Colour));
-    }
-    if word == "low-clap" {
-        return Some((I::Kit(kit::LOW_CLAP), Kind::Drums));
-    }
-    if word == "dull-hat" {
-        return Some((I::Kit(kit::DULL_HAT), Kind::Drums));
-    }
-    // (A name that is a number would be read as one.)
-    let word = match word {
-        "tr808" => "808",
-        "tr909" => "909",
-        _ => word,
-    };
-    let is = |name: &str| name.replace(' ', "-") == word;
-    let fixed = match word {
-        "cello" => Some((Sound::Cello, Kind::Lead)),
-        "viola" => Some((Sound::Viola, Kind::Lead)),
-        "violin" => Some((Sound::Violin, Kind::Lead)),
-        "double-bass" => Some((Sound::Upright, Kind::Bass)),
-        "grand" => Some((Sound::Grand, Kind::Chords)),
-        "clavinet" => Some((Sound::Clavinet, Kind::Chords)),
-        "harpsichord" => Some((Sound::Harpsichord, Kind::Chords)),
-        "pipes" => Some((Sound::Pipes, Kind::Chords)),
-        "pipe-pad" => Some((Sound::PipePad, Kind::Pad)),
-        "supersaw-pad" => Some((Sound::SawPad, Kind::Pad)),
-        "supersaw-lead" => Some((Sound::SawLead, Kind::Lead)),
-        "tonewheels" => Some((Sound::Wheels, Kind::Chords)),
-        "wobble" => Some((Sound::Wub(&BARE), Kind::Bass)),
-        "futuregarage-bass" => Some((Sound::Wub(&node::wobble::GROWL), Kind::Bass)),
-        "bowed-low" => Some((Sound::BowedLow, Kind::Pad)),
-        "dark-bell" => Some((Sound::Bars(&struck::DARK_BELL), Kind::Colour)),
-        "pluck" => Some((Sound::Pluck, synth::PLUCK.kind)),
-        "strings" => Some((
-            Sound::Wave(node::WaveSynth::new(synth::STRINGS)),
-            synth::STRINGS.kind,
-        )),
-        "glass" => Some((
-            Sound::Wave(node::WaveSynth::new(synth::GLASS)),
-            synth::GLASS.kind,
-        )),
-        "acid" => Some((Sound::Acid, synth::ACID.kind)),
-        _ => None,
-    };
-    if let Some((s, k)) = fixed {
-        return Some((I::Sound(s), k));
-    }
-    let sound = |s, k| Some((I::Sound(s), k));
-    if let Some((_, bass)) = BASSES.iter().find(|(name, _)| *name == word) {
-        return sound(*bass, Kind::Bass);
-    }
-    if let Some(c) = CHARACTERS.iter().find(|c| is(c.name)) {
-        return sound(Sound::Formant(c, &OWN), Kind::Bass);
-    }
-    if let Some(b) = blown::BRASS_PRESETS.iter().find(|b| is(b.name)) {
-        return Some((I::Brass(*b), Kind::Lead));
-    }
-    if let Some(k) = kit::PRESETS.iter().find(|k| is(k.name)) {
-        return Some((I::Kit(*k), Kind::Drums));
-    }
-    if let Some(g) = gabber::PRESETS.iter().find(|g| is(g.name)) {
-        return Some((I::Gabber(*g), Kind::Bass));
-    }
-    if let Some(r) = node::riser::SIRENS.iter().find(|r| is(r.name)) {
-        return Some((I::Noise(*r), Kind::Colour));
-    }
-    if let Some(b) = eight::PRESETS.iter().find(|b| is(b.name)) {
-        return sound(Sound::Eight(*b), Kind::Bass);
-    }
-    if let Some(b) = band::PRESETS.iter().find(|b| is(b.name)) {
-        return sound(Sound::Tone(*b), b.kind);
-    }
-    let mut guitars = guitar::PLAYED.iter().chain(guitar::PRESETS);
-    if let Some(g) = guitars.find(|g| is(g.name)) {
-        return sound(Sound::Guitar(g), g.kind);
-    }
-    if let Some(p) = pad::PRESETS.iter().find(|p| is(p.name)) {
-        return sound(Sound::Cloud(p), Kind::Pad);
-    }
-    if let Some(p) = sung::PRESETS.iter().find(|p| is(p.name)) {
-        return sound(Sound::Choir(p), p.kind());
-    }
-    if let Some(p) = struck::STRUCK_PRESETS.iter().find(|p| is(p.name)) {
-        return sound(Sound::Bars(p), Kind::Colour);
-    }
-    if let Some(p) = tines::PRESETS.iter().find(|p| is(p.name)) {
-        return sound(Sound::Tines(p), p.kind);
-    }
-    if let Some(p) = struck::LUTE_PRESETS.iter().find(|p| is(p.name)) {
-        return sound(Sound::Lute(*p), Kind::Colour);
-    }
-    if let Some(p) = node::played::HANDS.iter().find(|p| is(p.name())) {
-        return sound(Sound::Hand(*p), p.kind());
-    }
-    if let Some(m) = STRUCK_SYNTHS.iter().find(|m| is(name_of(**m))) {
-        return sound(Sound::Struck(*m), m.role());
-    }
-    let p = blown::WOOD_PRESETS.iter().find(|p| is(p.name))?;
-    sound(Sound::Wood(*p), Kind::Lead)
+    who(word).map(|h| (h.instrument, h.chair))
+}
+
+fn who(word: &str) -> Option<&'static Hired> {
+    everybody().iter().find(|h| h.row.word == word)
 }
 
 /// The lowest and the highest note of an instrument in a chair, if it plays notes.
@@ -1119,135 +1112,9 @@ fn bend_reach(i: Instrument) -> f32 {
     }
 }
 
-/// An instrument's own row in the catalogue.
-pub(super) fn row_of(i: Instrument) -> &'static str {
-    match i {
-        Instrument::Kit(k) if matches!(k.name, "low clap" | "dull hat") => "808",
-        Instrument::Kit(k) => k.name,
-        Instrument::Gabber(g) => g.name,
-        Instrument::Noise(r) => r.name,
-        Instrument::Deck => "noise riser",
-        Instrument::Brass(b) => b.name,
-        Instrument::Sound(s) => match s {
-            Sound::Eight(p) => p.name,
-            Sound::Tone(p) => p.name,
-            Sound::Guitar(p) => p.name,
-            // (The characters are as loud as each other, and as what they turn into.)
-            Sound::Formant(p, _) if CHARACTERS.iter().any(|c| c.name == p.name) => "wobble bass",
-            Sound::Wub(p) | Sound::Formant(p, _) => p.name,
-            Sound::Cloud(p) => p.name,
-            Sound::Lute(p) => p.name,
-            Sound::Bars(p) if p.name == "dark bell" => "bell",
-            Sound::Bars(p) => p.name,
-            Sound::BowedLow => "bowed low",
-            Sound::Tines(p) => p.name,
-            Sound::Choir(p) => p.name,
-            Sound::Wood(p) => p.name,
-            Sound::Hand(p) => p.name(),
-            Sound::Wave(p) => p.preset.name,
-            Sound::Struck(m) => name_of(m),
-            Sound::Pluck => "pluck",
-            Sound::Acid => "acid",
-            Sound::Sitar => "sitar",
-            Sound::Violin => "violin",
-            Sound::Viola => "viola",
-            Sound::Cello => "cello",
-            Sound::Upright => "double bass",
-            Sound::Grand => "grand piano",
-            Sound::Harpsichord => "harpsichord",
-            Sound::Clavinet => "clavinet",
-            Sound::Pipes => "organ",
-            Sound::PipePad => "organ pads",
-            Sound::SawPad => "supersaw pad",
-            Sound::SawLead => "supersaw lead",
-            Sound::Wheels => "tonewheels",
-        },
-    }
-}
-
-/// The catalogue's measured level of an instrument, by its own row: at a
-/// level of 0 any two are about as loud.
-pub(super) fn own_level(i: Instrument) -> f32 {
-    // (Measured on held chords, which these are far quieter on than on the
-    // phrases the catalogue levels them by. Held-chord audit vs pad median
-    // -27.0 LUFS at level 0: air-pads -24.4, dark-pads -25.3, trombone -26.2,
-    // horn -26.9, pad -27.0, pipe-pad -27.3, darkpad -27.7, pipes -29.1,
-    // tonewheels -29.6, dark-choir -30.0, choir -30.3, monks -30.6,
-    // witch-voice -30.7, choir-pads -33.4. Soft vocal
-    // rows are intentionally left unboosted.)
-    let held = match i {
-        Instrument::Sound(Sound::Wheels) => 2.5,
-        // (Louder on a song's long notes than on what the catalogue plays.)
-        Instrument::Sound(Sound::Viola) => -1.9,
-        Instrument::Sound(Sound::Cello) => -2.7,
-        Instrument::Sound(Sound::Violin) => 2.0,
-        Instrument::Sound(Sound::Upright) => 3.0,
-        Instrument::Sound(Sound::Pipes) => 4.5,
-        // (Struck, and gone: quieter than what is held.)
-        Instrument::Sound(Sound::Grand) => 3.0,
-        // (Measured on a bass's riff and on a lead's line, beside the others.)
-        Instrument::Sound(Sound::Acid) => 6.0,
-        Instrument::Sound(Sound::Hand(synth::instruments::Played::Talkbox)) => -5.0,
-        // (The 808s of trap drops stand over a plain one.)
-        Instrument::Sound(Sound::Eight(p)) if p.name != "808 bass" => 7.0,
-        _ => 0.0,
-    };
-    node::levels::of(row_of(i)).unwrap_or(0.0) + held
-}
-
-/// Every instrument there is, as a song writes it.
+/// Every word a page can hire by.
 pub fn instruments() -> Vec<String> {
-    use node::{band, blown, eight, gabber, guitar, kit, pad, struck, sung, tines};
-    let fixed = [
-        "cello",
-        "viola",
-        "violin",
-        "double-bass",
-        "grand",
-        "clavinet",
-        "harpsichord",
-        "pipes",
-        "pipe-pad",
-        "supersaw-pad",
-        "supersaw-lead",
-        "tonewheels",
-        "low-clap",
-        "dull-hat",
-        "bowed-low",
-        "dark-bell",
-        "pluck",
-        "strings",
-        "glass",
-        "acid",
-        "noise",
-        "tape-deck",
-        "wobble",
-    ];
-    let mut all: Vec<String> = fixed.map(str::to_owned).to_vec();
-    all.extend(BASSES.iter().map(|(name, _)| (*name).to_owned()));
-    let mut add = |names: Vec<&str>| all.extend(names.iter().map(|n| n.replace(' ', "-")));
-    add(kit::PRESETS
-        .iter()
-        .map(|p| p.name)
-        .filter(|n| n.parse::<u32>().is_err())
-        .collect());
-    add(vec!["tr808", "tr909"]);
-    add(CHARACTERS.iter().map(|c| c.name).collect());
-    add(node::riser::SIRENS.iter().map(|r| r.name).collect());
-    add(gabber::PRESETS.iter().map(|p| p.name).collect());
-    add(eight::PRESETS.iter().map(|p| p.name).collect());
-    add(band::PRESETS.iter().map(|p| p.name).collect());
-    add(guitar::PRESETS.iter().map(|p| p.name).collect());
-    add(pad::PRESETS.iter().map(|p| p.name).collect());
-    add(sung::PRESETS.iter().map(|p| p.name).collect());
-    add(struck::STRUCK_PRESETS.iter().map(|p| p.name).collect());
-    add(tines::PRESETS.iter().map(|p| p.name).collect());
-    add(struck::LUTE_PRESETS.iter().map(|p| p.name).collect());
-    add(blown::BRASS_PRESETS.iter().map(|p| p.name).collect());
-    add(blown::WOOD_PRESETS.iter().map(|p| p.name).collect());
-    add(node::played::HANDS.iter().map(|p| p.name()).collect());
-    add(STRUCK_SYNTHS.iter().map(|m| name_of(*m)).collect());
-    all
+    everybody().iter().map(|h| h.row.word.to_owned()).collect()
 }
 
 fn nearest(word: &str) -> String {
@@ -1669,7 +1536,7 @@ fn as_played(song: &Song, plan: &Plan) -> Vec<f32> {
         .map(|p| {
             (
                 &*p.name,
-                (p, f64::from(p.channel.level - own_level(p.instrument))),
+                (p, f64::from(p.channel.level - p.row.own_level())),
             )
         })
         .collect();
@@ -2357,24 +2224,12 @@ fn apply_tether_rides(strip: &mut Strip, pts: &[(Q, f32, f32)]) -> Result<(), Re
     Ok(())
 }
 
-/// How much of what a stroke asks for is missing from what is heard: a bow
-/// and a breath, modelled as they are, get only brighter where a player would
-/// get louder as well. (Measured: a dozen notes at each of four strengths.)
-fn missing(i: Instrument) -> f64 {
-    match i {
-        Instrument::Sound(Sound::Violin | Sound::Viola) => 0.8,
-        Instrument::Sound(Sound::Upright) => 0.7,
-        Instrument::Sound(Sound::Cello) => 0.55,
-        Instrument::Sound(Sound::Wood(w)) if w.name == "clarinet" => 0.7,
-        Instrument::Sound(Sound::Wood(_)) | Instrument::Brass(_) => 0.45,
-        _ => 0.0,
-    }
-}
-
-/// What makes up for it, note by note: a small step is a swell all the way
+/// What makes up for what they lack of a stroke, note by note: a bow and a breath,
+/// modelled as they are, get only brighter where a player would get louder as well. (Of
+/// the book; measured: a dozen notes at each of four strengths.) A small step is a swell all the way
 /// from one note to the next, a great one comes with the note.
-pub(super) fn swells(i: Instrument, events: &[Event]) -> Result<Option<Curve>, Refused> {
-    let missing = missing(i);
+pub(super) fn swells(row: &Row, events: &[Event]) -> Result<Option<Curve>, Refused> {
+    let missing = if row.made_up { row.lacks[0] } else { 0.0 };
     let mut hardest: std::collections::BTreeMap<Q, f32> = Default::default();
     for e in events {
         if let What::Note { vel, .. } = e.what {
@@ -2777,7 +2632,7 @@ fn played(
         apply_tether_rides(&mut strip, pts)?;
     }
     if strip.gain.is_none() {
-        strip.gain = swells(p.instrument, events)?.map(Box::new);
+        strip.gain = swells(p.row, events)?.map(Box::new);
     }
     let mut notes = Vec::new();
     let mut struck = false;
@@ -3773,13 +3628,10 @@ fn deck_level(song: &Song, p: &Player, take: &Taken) -> f32 {
             .sum();
         (power > 0.0).then(|| 10.0 * power.log10())
     };
-    let said = p.channel.level - own_level(p.instrument);
-    let live = sum(&|q| q.channel.level - own_level(q.instrument));
+    let said = p.channel.level - p.row.own_level();
+    let live = sum(&|q| q.channel.level - q.row.own_level());
     // (And whoever the tape leaves under the others is lifted.)
-    let raw = sum(&|q| {
-        let row = row_of(q.instrument);
-        -own_level(q.instrument) - node::levels::raised(row) - node::levels::lifted(row)
-    });
+    let raw = sum(&|q| -q.row.own_level() - q.row.raised - q.row.lifted);
     match (live, raw) {
         (Some(live), Some(raw)) => said + live - raw,
         _ => p.channel.level,
@@ -4610,7 +4462,7 @@ fn record(
                 }
             }
         }
-        let raised = node::levels::raised(row_of(q.instrument));
+        let raised = q.row.raised;
         if raised > 0.0 {
             louder.extend((first..players.len()).map(|k| (k, raised)));
         }

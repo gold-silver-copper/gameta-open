@@ -63,8 +63,6 @@ pub enum Model {
     Guiro,
     Bass,
     Tabla,
-    Tanpura,
-    Sitar,
     Kethuk,
     Kendang,
     Gankogui,
@@ -104,7 +102,7 @@ pub enum Model {
 
 impl Model {
     /// Every modelled instrument, in the order the list shows them.
-    pub const ALL: [Model; 42] = [
+    pub const ALL: [Model; 40] = [
         Model::Conga,
         Model::Bongo,
         Model::Cowbell,
@@ -112,8 +110,6 @@ impl Model {
         Model::Guiro,
         Model::Bass,
         Model::Tabla,
-        Model::Tanpura,
-        Model::Sitar,
         Model::Kethuk,
         Model::Kendang,
         Model::Gankogui,
@@ -159,8 +155,6 @@ impl Model {
             Guiro => "guiro",
             Bass => "bass",
             Tabla => "tabla",
-            Tanpura => "tanpura",
-            Sitar => "sitar",
             Kethuk => "kethuk",
             Kendang => "kendang",
             Gankogui => "gankogui",
@@ -210,7 +204,6 @@ impl Model {
             | Repinique | Woodblock | Mokugyo | Kit | Kettles => return None,
             Timpani => F::Membrane,
             Bass => F::Plucked,
-            Tanpura | Sitar => F::Jawari,
             Acid | Stab | Sub | Pad | Reese | Lead => F::Synth,
         })
     }
@@ -346,8 +339,6 @@ impl Model {
             Model::Guiro => "a ridged gourd scraped with a stick: long or short rasps",
             Model::Bass => "a plucked low string with a round hum under it, or muted",
             Model::Tabla => "Indian hand drums: one high and ringing, one low and bending",
-            Model::Tanpura => "a long buzzing drone string, plucked and left for seconds",
-            Model::Sitar => "a buzzing plucked Indian string, monophonic",
             Model::Kethuk => "a small flat pot gong of the gamelan: a short dull tok",
             Model::Kendang => "a two-headed gamelan hand drum: low thuds and sharp slaps",
             Model::Gankogui => "a Ghanaian iron double bell: a low and a high clang",
@@ -390,8 +381,8 @@ impl Model {
         match self {
             m if !m.pitched() => Kind::Drums,
             Model::Bass | Model::Sub | Model::Reese | Model::Acid => Kind::Bass,
-            Model::Lead | Model::Sitar => Kind::Lead,
-            Model::Pad | Model::Tanpura => Kind::Pad,
+            Model::Lead => Kind::Lead,
+            Model::Pad => Kind::Pad,
             m if m.chordal() => Kind::Chords,
             _ => Kind::Colour,
         }

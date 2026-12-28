@@ -102,9 +102,9 @@ pub enum Instrument {
     Tres,
     Tambura,
     Sitar,
-    RingSitar,
     Tanpura,
-    DroneTanpura,
+    Kora,
+    Koto,
     Harmonica,
     Upright,
     Bass,
@@ -342,8 +342,10 @@ impl Instrument {
             I::Kanun => Entry("kanun", STRIKES, R::Lute(struck::KANUN, 16)),
             I::Tres => Entry("tres", STRIKES, R::Lute(struck::TRES, 12)),
             I::Tambura => Entry("tambura", STRIKES, R::Lute(struck::TAMBURA, 8)),
-            I::Sitar | I::RingSitar => Entry("sitar", STRIKES, R::Fm(synth::SITAR, 12)),
-            I::Tanpura | I::DroneTanpura => Entry("tanpura", HOLDS, R::Fm(synth::TANPURA, 8)),
+            I::Sitar => Entry("sitar", STRIKES, R::Fm(synth::SITAR, 12)),
+            I::Tanpura => Entry("tanpura", STRIKES, R::Lute(struck::TANPURA, 8)),
+            I::Kora => Entry("kora", STRIKES, R::Lute(struck::KORA, 12)),
+            I::Koto => Entry("koto", STRIKES, R::Lute(struck::KOTO, 13)),
             I::Harmonica => Entry("harmonica", HOLDS, R::Fm(synth::HARMONICA, 8)),
             I::Upright => Entry("upright", STRIKES, R::Fm(synth::UPRIGHT, 8)),
             I::Bass => Entry("bass", STRIKES, R::Fm(synth::BASS, 8)),
@@ -766,12 +768,14 @@ fn make_node<K: Kind>(recipe: K, pool: usize, adapter: Adapter, gain: f32) -> Bu
 }
 
 fn level_gain(name: &str) -> f32 {
-    use crate::instruments::node::levels;
-    let db = levels::of(name).unwrap_or(0.0);
+    // (Who has no row in the book is silent, and it is said.)
+    let Some(row) = crate::instruments::node::sounds::relied_on(name) else {
+        return 0.0;
+    };
     // Keep catalogue levels reasonable inside composed scores: as they were before a
     // row was made louder at the source.
-    let raised = levels::raised(name);
-    10.0f32.powf(((db + raised).clamp(-12.0, 12.0) - raised) / 20.0)
+    let raised = row.raised;
+    10.0f32.powf(((row.level + raised).clamp(-12.0, 12.0) - raised) / 20.0)
 }
 
 impl NodeVoice {
@@ -1123,11 +1127,27 @@ mod tests {
         }
     }
 
+    /// Nobody is silent for want of a line in the book of rows.
+    #[test]
+    fn whoever_a_score_plays_has_a_level() {
+        assert_eq!(level_gain("nobody's"), 0.0);
+        let models = Model::ALL.into_iter().map(Instrument::Model);
+        let pads = [
+            Instrument::WarmPad,
+            Instrument::DarkPad,
+            Instrument::GlassPad,
+        ];
+        let named = [Instrument::BassGuitar, Instrument::OrganPedal];
+        for i in models.chain(pads).chain(named) {
+            let Entry(name, _, recipe) = i.entry();
+            assert!(recipe.build().gain > 0.0, "{name}");
+        }
+    }
+
     /// What a row was made louder by at its source is taken off here: in a composed
     /// score it is as loud as before, which for the first four was at the cap.
     #[test]
     fn a_row_raised_at_the_source_is_as_loud_in_a_score() {
-        use crate::instruments::node::levels;
         for (name, was) in [
             ("glass", 12.0),
             ("harpsichord", 12.0),
@@ -1135,7 +1155,10 @@ mod tests {
             ("dark choir", 12.0),
             ("organ", 5.8),
         ] {
-            let now = 20.0 * level_gain(name).log10() + levels::raised(name);
+            let now = 20.0 * level_gain(name).log10()
+                + crate::instruments::node::sounds::named(name)
+                    .unwrap()
+                    .raised;
             assert!((now - was).abs() < 0.01, "{name}: {now} dB, was {was}");
         }
     }

@@ -20,6 +20,7 @@ pub mod dust;
 pub mod dynamics;
 pub mod env;
 pub mod filter;
+mod flare;
 pub mod gate;
 pub mod guitar;
 pub mod harpsichord;
