@@ -75,7 +75,7 @@ const OVER: u64 = 17;
 
 /// The tracks: (id, name, row, pan, room, level).
 pub const TRACKS: [Seat; 17] = [
-    (SUB, "sub", "sub", 0.0, 0.0, 0.459),
+    (SUB, "sub", "subbass", 0.0, 0.0, 0.55),
     (MODE, "modes", "strings", 0.0, 0.7, 0.42),
     (CHANT, "chant", "chant", -0.15, 0.7, 0.451),
     (GONG, "gong", "gong", 0.0, 0.85, 0.75),
@@ -91,7 +91,7 @@ pub const TRACKS: [Seat; 17] = [
     (GLASS, "glass", "glass", -0.3, 0.85, 0.34),
     (SPARK, "sparkle", "glass", 0.45, 0.85, 0.238),
     (TICK, "minutes", "mokugyo", 0.4, 0.4, 0.5),
-    (OVER, "over the sub", "sub", 0.0, 0.0, 0.131),
+    (OVER, "over the sub", "sub", 0.0, 0.0, 0.0),
 ];
 
 #[derive(Clone, Default)]
