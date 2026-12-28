@@ -455,17 +455,6 @@ fn band(f: &mut Svf, x: f32, q: f32) -> f32 {
     f.outputs(x).band / q.max(0.1)
 }
 
-/// The longest delay `ring` reads, in pushes (1: the last).
-fn longest(ring: &Ring<f32>) -> f32 {
-    ring.len().saturating_sub(2) as f32
-}
-
-/// What was pushed `d` pushes ago (1: the last), between samples: the one
-/// fractional reader, which counts from 0.
-fn frac(ring: &Ring<f32>, d: f32) -> f32 {
-    ring.read(d - 1.0)
-}
-
 // ---------------------------------------------------------------------------
 // The keyboard: notes on engines, through a body.
 
