@@ -11,7 +11,7 @@ use super::{Plan, Player, Reason, Report};
 use crate::pattern::form::Placed;
 use crate::pattern::line::{Line, Note};
 use crate::pattern::lower::beat;
-use crate::pattern::score::{Out, Part, Turned, Voice};
+use crate::pattern::score::{Part, Strip, Turned, Voice};
 use crate::pattern::time::{Q, Refused, refuse};
 use dsp::cello::Ask;
 use std::any::Any;
@@ -161,7 +161,7 @@ impl Player for CelloPlayer {
         Some(self.preset.sings())
     }
 
-    fn perform(&self, music: &Line, plan: &Plan, out: Out) -> Result<(Part, Report), Refused> {
+    fn perform(&self, music: &Line, plan: &Plan, out: Strip) -> Result<(Part, Report), Refused> {
         let mut report = Report::default();
         let voice = match music {
             Line::Notes(_, voices) => match voices.as_slice() {
@@ -300,12 +300,9 @@ mod tests {
             seed: 1,
         };
         let line = Line::pitched(Role::Lead, notes).unwrap();
-        let out = Out::Strip(Strip::plain(Track::LOW));
+        let out = Strip::plain(Track::LOW);
         let (part, report) = player.perform(&line, &plan, out).unwrap();
-        let Part::Voiced { voice, .. } = part else {
-            panic!("missing solo")
-        };
-        let solo = voice.any().downcast_ref::<PerformedCello>().unwrap();
+        let solo = part.voice::<PerformedCello>().unwrap();
         (solo.clone(), report)
     }
 
