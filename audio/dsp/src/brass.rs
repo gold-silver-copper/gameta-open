@@ -269,7 +269,7 @@ impl Patch {
         exact: 11.0,
         over: 0.4,
         breath: (980.0, 7400.0),
-        cylinder: 0.11,
+        cylinder: 0.12,
         hand_in: true,
         // (A gap 23 mm in radius: with it a horn's resonances go on over 750
         // Hz, as Dell and others 2010 measured them.)
@@ -339,12 +339,11 @@ const BODY: f32 = 0.52;
 /// straight or a cup mute, and of a harmon. (With none, a pitch the hollow body
 /// swallows would lose all its odd harmonics, and be heard an octave up.)
 const WALLS: (f32, f32) = (0.15, 0.06);
-/// What a plunger's rubber, or a mute that is not seated, takes of a wave a slice
-/// of it all but shut. (With none, the room behind it rings among the notes
-/// while it is on its way in, and the lips leave a note for the other side of
-/// that.) A plunger's is felt from here on, all of it a twentieth of its way
-/// later; a mute's from its first eighth to its last.
-const SOAKS: (f32, f32) = (0.05, 0.3);
+/// What a plunger's rubber (from here on, all of it a twentieth of its way
+/// later), or a mute on its way in, takes of a wave a slice of it all but shut.
+/// (With none, the room behind it rings among the notes, and the lips leave a
+/// note for the other side of that.)
+const SOAKS: (f32, f32) = (0.1, 0.3);
 const NEARS: f32 = 0.56;
 /// How many places of each slice of the bell are looked at: what stands in it
 /// begins and ends where it does, not where a slice does.
@@ -540,8 +539,13 @@ impl Bell {
 
     /// One sample on: the hand and the mutes on their way to `to`, all the way
     /// in a twentieth of a second at the quickest. Whether the players are to
-    /// follow.
-    fn step(&mut self, to: [f32; 4]) -> bool {
+    /// follow. (A mute is in the bell or it is not: less than half in it is out,
+    /// and from there on it is pushed home. Hung between, it sends too little of
+    /// a wave back for lips to stand on.)
+    fn step(&mut self, [hand, mutes @ ..]: [f32; 4]) -> bool {
+        let seated = |m: f32| if m < 0.5 { 0.0 } else { 0.75 + 0.25 * m };
+        let [straight, cup, harmon] = mutes.map(seated);
+        let to = [hand, straight, cup, harmon];
         self.t = self.t.wrapping_add(1);
         if to != self.at && self.t.is_multiple_of(MOVE) {
             let far = MOVE as f32 * 20.0 / self.rate;
