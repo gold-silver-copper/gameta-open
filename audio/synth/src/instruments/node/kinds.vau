@@ -202,7 +202,7 @@
 (row guiro (level 14.9))
 (row tabla (level -6.1))
 (row kethuk (level 3.8))
-(row kendang (kin percussion) (level -0.6) (in-song 9.1) (under-a-hand (dhe -5) (tak -13.5) (ket 2) (ket 5)))
+(row kendang (kin percussion) (level -0.6) (in-song 9.1) (under-a-hand (dhe -6) (tak -12.5) (ket 1) (ket 3)))
 (row gankogui (level -6.4))
 (row axatse (level 12.2))
 (row kagan (level -0.4))
