@@ -976,7 +976,7 @@ impl Brass {
         // resonance nearest the player's own, never a whole one up or down.)
         let [first, second, ..] = back;
         let own = self.bell.lags.get((hz / STEP).round() as usize);
-        let held = nearest(-first.1.atan2(first.0), own.copied().unwrap_or(PI));
+        let behind = nearest(-first.1.atan2(first.0), own.copied().unwrap_or(PI));
         // The walls: a round trip of this tube loses so much at the note and so
         // much at its fourth harmonic.
         let long = C * (mode as f32 - 0.5) / hz;
@@ -988,7 +988,7 @@ impl Brass {
             ..Reed::follows(rate, hz)
         });
         let bore = (patch.bore, long, over_note);
-        let end = End::Bell(held, size(first));
+        let end = End::Bell(behind, size(first));
         let mut cut = Cut::new((rate, hz), mode as f32, bore, (1.0, end), mouth);
         // (Over all of the way to the bell, or as much of it as is a cylinder.)
         let sooner = held(patch.cylinder, 0.0, 1.0, 1.0) * STEEPEN * 0.5 * cut.round / horn.far;
@@ -1108,10 +1108,10 @@ impl Brass {
         // tube's resonance: the tube starts that much longer.)
         p.pulls = swing * (set / q) / under / 2.0;
         p.leaks = 2.0 * leak * p.press.sqrt();
+        // (The pressure in the cup alone moves them: shut, as it rises.)
+        let shuts = (0.0, swing / (2.0 * leak * p.press * given));
         if let Mouth::Reed(lips) = &mut p.cut.mouth {
-            (lips.dies, lips.grows) = (1.0 / q, grows);
-            // (The pressure in the cup alone moves them: shut, as it rises.)
-            lips.shuts = (0.0, swing / (2.0 * leak * p.press * given));
+            (lips.dies, lips.grows, lips.shuts) = (1.0 / q, grows, shuts);
         }
         p.takes(&tube);
         // What a listener gets: a soft note is brought nearer (half of
