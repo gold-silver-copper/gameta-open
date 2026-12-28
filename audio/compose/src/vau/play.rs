@@ -877,7 +877,7 @@ fn player(ev: &mut Eval, p: &Node, here: &Here) -> R<Player> {
         };
         if word.word() == Some("hands") {
             let Some(how) = values.first().and_then(Node::word).and_then(Manner::named) else {
-                return s.fault("a chord is held (hands close), wide, four or block");
+                return s.fault("a chord is held (hands close), wide, four, two or block");
             };
             out.hands = how;
             continue;
