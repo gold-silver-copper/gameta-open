@@ -752,7 +752,7 @@ const DROP_IDEAS: &[(&str, &[&str])] = &[
     ("straight", &["straight"]),
     ("a break", &["break-over"]),
     ("a fall", &["long-fall"]),
-    ("another leads", &["other-leads"]),
+    ("another leads", &["second-leads"]),
     ("in front", &["chord-in-front", "held-in-front"]),
     ("driven", &["crash-driven"]),
     ("carried over", &["roll-over", "wash-over"]),
@@ -963,11 +963,12 @@ fn a_drop_of_dubstep_never_falls_through() {
                 .copied()
                 .collect(),
         };
-        // (Planted: half a bar of nobody after the first stroke; and of the drums alone.)
-        let floorless = "(op floorless (m) here (item-by-item (vau (l k all) there
-            (if (if (count l) (says '(w sub wub growl held) (called l)) 0)
-              '(,(called l) (begun 3 (rest 3) ,(nth l 1))) l)) m)) ";
-        let holes = ["(joined-by (at 1.25 (silence 2)))", "floorless"];
+        // (Planted, both as he heard them: half a bar of nobody after the first stroke;
+        // and everybody stopped for a beat before the second bar.)
+        let holes = [
+            "(joined-by (at 1.25 (silence 2)))",
+            "(joined-by (at 1.75 (silence 1)))",
+        ];
         let mut song_of = String::from(" (rewrite drop as-written) drop");
         for w in &ways {
             let noise = match *w {
@@ -979,10 +980,7 @@ fn a_drop_of_dubstep_never_falls_through() {
         for h in holes {
             song_of += &format!(" (rewrite drop as-written {h}) drop");
         }
-        let text = format!(
-            "{floorless}{}{song_of})",
-            text.trim_end().strip_suffix(')').unwrap()
-        );
+        let text = format!("{}{song_of})", text.trim_end().strip_suffix(')').unwrap());
         let s = song("page", &text, books::shelf).unwrap_or_else(|e| panic!("{e}\n{text}"));
         let audio = measure::render(&play::score(&s).unwrap().0, 1.0).unwrap();
         let floor =
