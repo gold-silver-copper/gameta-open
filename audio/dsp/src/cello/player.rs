@@ -25,7 +25,7 @@
 //! wander, and every finger lands a few cents from true.
 
 use super::size::{OUT, node_by};
-use super::string::{STOPS, Stop};
+use super::string::{STOPS, Stop, Str};
 use super::{Body, Bow, Cello, Feel, Hand, Playing, STRINGS, Size};
 use crate::noise::White;
 
@@ -1225,7 +1225,7 @@ impl Cellist {
 
     /// The next `pair` of samples (or one) of what the strings do to a body that is
     /// sounded elsewhere.
-    fn drives<const N: usize>(&mut self) -> [[f64; 2]; N] {
+    fn drives<const N: usize>(&mut self) -> [([f64; 2], [f32; STRINGS]); N] {
         let (bow, hand) = self.moves(N as u32);
         std::array::from_fn(|_| {
             let does = self.cello.drives(&bow, &hand);
@@ -1249,13 +1249,23 @@ impl Cellist {
 }
 
 /// Those who play the lines of one part: a cello to each, all the same one. Of a
-/// chord's cellos each string is held by its own bridge, and what they all do to it
-/// moves one body ([`Body::light`]): a body is most of what a cello costs. One line
-/// has its cello whole.
+/// chord's cellos each string that is played is held by its own bridge, and what they all
+/// do to it moves one body ([`Body::light`]); an open string that nobody touches is there
+/// once for all of them, on that body: a body and its idle strings are most of what a
+/// cello costs. One line has its cello whole.
 #[derive(Clone)]
 pub struct Section {
     players: Vec<Cellist>,
-    body: Option<Body>,
+    common: Option<Common>,
+}
+
+/// What a chord's cellos have in common: the body they move, how it gives way at once
+/// ([`Body::at_once`]), and the open strings nobody touches.
+#[derive(Clone)]
+struct Common {
+    body: Body,
+    gives: [f64; 3],
+    open: Vec<Str>,
 }
 
 impl Section {
@@ -1270,22 +1280,27 @@ impl Section {
         let mut players: Vec<Cellist> = (lines.iter())
             .map(|l| Cellist::planned(size, rate, seed, l, size.ear, turns))
             .collect();
-        let mut body = None;
+        let mut common = None;
         if let [first, _, ..] = players.as_slice() {
             let built = size.built(turns.body);
             let rate = first.cello.rate();
             let mut whole = Body::of(&built.body, rate, built.strings.map(|s| s.z), seed);
             let light = whole.light(rate);
             whole.mute(first.cello.body.is().1);
+            let open = first.cello.strings.clone();
             for p in &mut players {
                 let (loud, muted) = p.cello.body.is();
                 p.cello.body = light.clone();
                 p.cello.body.hands_on(loud);
                 p.cello.body.mute(muted);
             }
-            body = Some(whole);
+            common = Some(Common {
+                gives: whole.at_once(),
+                body: whole,
+                open,
+            });
         }
-        Section { players, body }
+        Section { players, common }
     }
 
     /// The players, one a line.
@@ -1302,28 +1317,69 @@ impl Section {
 
     /// Whether every planned note has ended and all of it is quiet.
     pub fn quiet(&self) -> bool {
-        self.players.iter().all(Cellist::quiet) && self.body.as_ref().is_none_or(|b| !b.sounds())
+        self.players.iter().all(Cellist::quiet)
+            && (self.common.as_ref())
+                .is_none_or(|c| !c.body.sounds() && !c.open.iter().any(Str::sounds))
     }
 
     /// The next `N` samples of what two microphones hear, one or two.
     fn hears<const N: usize>(&mut self) -> [[f32; 2]; N] {
-        let Some(body) = &mut self.body else {
+        let Some(Common { body, gives, open }) = &mut self.common else {
             return [[0.0; 2]; N];
         };
-        let mut does = [[0.0f64; 2]; N];
-        for p in &mut self.players {
-            for (all, one) in does
-                .iter_mut()
-                .flatten()
-                .zip(p.drives::<N>().iter().flatten())
-            {
-                *all += one;
-            }
-        }
         if let Some(p) = self.players.first() {
             body.mute(p.cello.body.is().1);
+            for s in open.iter_mut() {
+                s.age(p.cello.aged());
+            }
         }
-        does.map(|[push, tilt]| body.sounded(push, tilt))
+        // What the cellos do to the body, how their bridges move, and how those move
+        // under the strings they play themselves.
+        let mut does = [[0.0f64; 2]; N];
+        let mut moves = [[0.0f64; STRINGS]; N];
+        let mut own = [[0.0f64; STRINGS]; N];
+        for p in &mut self.players {
+            let much = p.cello.body.hands();
+            p.cello.lends(open, much as f32);
+            let all = does.iter_mut().zip(moves.iter_mut().zip(&mut own));
+            for ((does, (moves, own)), (did, bridge)) in all.zip(p.drives::<N>()) {
+                for (all, one) in does.iter_mut().zip(did) {
+                    *all += one;
+                }
+                for (all, one) in moves.iter_mut().zip(bridge) {
+                    *all += much * f64::from(one);
+                }
+                for (all, one) in own.iter_mut().zip(p.cello.own(&bridge)) {
+                    *all += much * f64::from(one);
+                }
+            }
+        }
+        let mut heard = [[0.0; 2]; N];
+        let still = |x: &[f64]| x.iter().all(|x| *x == 0.0);
+        if does.iter().all(|d| still(d))
+            && moves.iter().all(|m| still(m))
+            && !body.sounds()
+            && !open.iter().any(Str::sounds)
+        {
+            return heard;
+        }
+        for (heard, (does, (moves, own))) in heard
+            .iter_mut()
+            .zip(does.iter().zip(moves.iter().zip(&own)))
+        {
+            let mut arriving = [0.0; STRINGS];
+            for (a, s) in arriving.iter_mut().zip(open.iter_mut()) {
+                *a = s.arrive(&[Stop::OFF; STOPS], None);
+            }
+            let (bridge, hears) = body.shared(arriving, *moves, *does, *gives);
+            // (An open string goes with the bridges of those it is open for: of all of
+            // them together, less those who play it.)
+            for (s, (all, own)) in open.iter_mut().zip(bridge.iter().zip(own)) {
+                s.depart((all - own) as f32);
+            }
+            *heard = hears;
+        }
+        heard
     }
 
     /// The next two samples ([`Cellist::run_pair`]).
@@ -1348,8 +1404,11 @@ impl crate::Restore for Section {
         for (p, made) in self.players.iter_mut().zip(&made.players) {
             p.restore(made);
         }
-        if let (Some(b), Some(made)) = (&mut self.body, &made.body) {
-            b.restore(made);
+        if let (Some(c), Some(made)) = (&mut self.common, &made.common) {
+            c.body.restore(&made.body);
+            for (s, made) in c.open.iter_mut().zip(&made.open) {
+                s.restore(made);
+            }
         }
     }
 }

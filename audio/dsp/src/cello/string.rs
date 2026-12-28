@@ -104,6 +104,13 @@ impl Line {
     fn clear(&mut self) {
         self.buf.fill(0.0);
     }
+
+    /// `by` times what is on `other`, a line as long, on top of what is here.
+    fn joined(&mut self, other: &Line, by: f32) {
+        for ago in 0..=self.mask {
+            self.add(ago, by * other.get(ago));
+        }
+    }
 }
 
 /// A place on a line between two of its samples: the nearer one, and the
@@ -399,6 +406,11 @@ impl Str {
         };
     }
 
+    /// How old it is ([`Str::age`]).
+    pub(super) fn aged(&self) -> f32 {
+        self.aged
+    }
+
     /// How far from `k` times its note (`hz`) the string's own partial `k`
     /// lies (a ratio), when it is stopped to sound `hz`: what its stiffness
     /// does, by the delays of the loop as it runs.
@@ -651,6 +663,27 @@ impl Str {
     /// The force it puts on a bridge moving at `bridge` (N).
     pub fn force(&self, bridge: f32) -> f32 {
         self.made.z * (2.0 * self.arrived - bridge)
+    }
+
+    /// Whether it goes as an open string that nobody has touched does.
+    pub(super) fn free(&self) -> bool {
+        (self.ap - self.stiffness(self.nut)).abs() < 1e-5
+    }
+
+    /// What goes round on `other`, the same string on another cello and as free as this
+    /// one, goes on here on top of what does, `by` times as much; there it is over. (A
+    /// string nobody touches is linear, so the two are one from here on.)
+    pub(super) fn takes(&mut self, other: &mut Str, by: f32) {
+        self.plus.joined(&other.plus, by);
+        self.minus.joined(&other.minus, by);
+        self.lp += by * other.lp;
+        self.top.z.0 += by * other.top.z.0;
+        self.top.z.1 += by * other.top.z.1;
+        for (a, b) in self.turned.iter_mut().zip(&other.turned) {
+            (a.0, a.1) = (a.0 + by * b.0, a.1 + by * b.1);
+        }
+        self.follow += by * other.follow;
+        other.still();
     }
 
     /// Whether anything of it is left to hear.

@@ -974,6 +974,61 @@ fn every_note_of_a_chord_comes_out() {
     assert!(wrong.is_empty(), "{wrong:.1?}");
 }
 
+/// A chord's open strings, there once for all its cellos, ring along as they do on a
+/// cello each: where a partial of a bowed note meets one of an open string's, its level
+/// under the bow, and as it dies away once the bow is off.
+#[test]
+fn a_chords_open_strings_ring_as_on_a_cello_each() {
+    let mut wrong = Vec::new();
+    // (Each size's chord, and what is listened to: where a bowed partial meets one of an
+    // open string. On the cello A2's 2nd and the open A's 1st, its 4th and the open D's
+    // 3rd; on the viola G3's 3rd and the open D's 2nd, A3's 2nd and the open A's 1st.)
+    for (size, chord, meet) in [
+        (Size::CELLO, [38.0f32, 45.0, 52.0], [57.0f32, 69.0]),
+        (Size::VIOLA, [50.0, 57.0, 64.0], [69.0, 74.0]),
+    ] {
+        let lines: Vec<Vec<Ask>> = (chord.iter())
+            .map(|p| {
+                let ask = Ask::new(0.1, 1.9, *p);
+                vec![Ask {
+                    vibrato: 0.0,
+                    ..ask
+                }]
+            })
+            .collect();
+        let turns = Turns::default();
+        let mut together = Section::planned(&size, R, 1, &lines, &turns);
+        let mut alone: Vec<Cellist> = (lines.iter())
+            .map(|l| Cellist::of(&size, R, 1, l))
+            .collect();
+        let (mut one, mut each) = (Vec::new(), Vec::new());
+        for _ in 0..(3.4 * R) as usize / 2 {
+            one.extend(together.run_pair().map(|x| x[0] + x[1]));
+            let mut sum = [0.0f32; 2];
+            for c in &mut alone {
+                for (sum, x) in sum.iter_mut().zip(c.run_pair()) {
+                    *sum += x[0] + x[1];
+                }
+            }
+            each.extend(sum);
+        }
+        for pitch in meet {
+            let near = [(0.975 * crate::hz(pitch), 1.025 * crate::hz(pitch))];
+            let by = [(0.8f32, 1.9f32), (2.15, 2.55), (2.8, 3.3)].map(|(from, to)| {
+                let at = (from * R) as usize..(to * R) as usize;
+                let [a, b] = [&one, &each]
+                    .map(|x| crate::measure::band_power(&x[at.clone()], R, 16_384, 4096, &near)[0]);
+                10.0 * (a / b).log10()
+            });
+            println!("{} {pitch}: {by:+.1?} dB bowed, let go, later", size.name);
+            if by.iter().any(|d| d.abs() > 3.0) {
+                wrong.push((size.name, pitch, by));
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{wrong:+.1?}");
+}
+
 /// Where the nodes are, as the bow finds them: on a cello's open A a bow left at
 /// one place (34 tried, three hands) was found to let high partials take over at
 /// 0.084, 0.105 and 0.139 of the string, half way between two nodes, and at 0.092

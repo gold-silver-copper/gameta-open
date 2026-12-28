@@ -477,7 +477,7 @@ impl Body {
     }
 
     /// The same of a body somebody else sounds: what the strings do to it, to be
-    /// handed on ([`Body::sounded`]), as loud as this one is.
+    /// handed on ([`Body::shared`]), as loud as this one is.
     pub(super) fn drives(&mut self, arriving: [f32; STRINGS]) -> ([f32; STRINGS], [f64; 2]) {
         let (bridge, [sum, tilt]) = self.meets(arriving);
         let [held, rocked] = Modes::hold(&mut self.groups, sum, tilt);
@@ -543,7 +543,7 @@ impl Body {
 
     /// What the microphones hear of it under this push and this tilt: of one cello's
     /// strings, or of several's together.
-    pub(super) fn sounded(&mut self, f_sum: f64, f_tilt: f64) -> [f32; EARS] {
+    fn sounded(&mut self, f_sum: f64, f_tilt: f64) -> [f32; EARS] {
         if self.follow == 0.0
             && (f_sum, f_tilt) == (0.0, 0.0)
             && self.last == [0.0; EARS]
@@ -641,9 +641,64 @@ impl Body {
         light
     }
 
+    /// How much the bridge gives way at once to a push and to a tilt: the sums over all
+    /// modes of what drives them, of that times their rock, and times it again.
+    pub(super) fn at_once(&self) -> [f64; 3] {
+        let all = (0..self.count).filter_map(|k| self.mode(k));
+        all.fold([0.0; 3], |[a, b, c], m| {
+            let (drive, rock) = (m[0], m[3]);
+            [a + drive, b + drive * rock, c + drive * rock * rock]
+        })
+    }
+
+    /// One sample of a body that several cellos move together, with the open strings they
+    /// have in common on it. `arriving` is what those bring; `theirs` how the cellos' own
+    /// bridges move, all together, and `does` what they do to it; `gives` is
+    /// [`Body::at_once`]. How the bridge moves under each string, and what is heard. (Its
+    /// bridge moves as all of theirs do, and as the open strings make it on top: only for
+    /// that much do they hold it.)
+    pub(super) fn shared(
+        &mut self,
+        arriving: [f32; STRINGS],
+        theirs: [f64; STRINGS],
+        does: [f64; 2],
+        gives: [f64; 3],
+    ) -> ([f64; STRINGS], [f32; EARS]) {
+        let [push, tilt] = does;
+        let mut brings = [0.0; STRINGS];
+        for (b, (a, v)) in brings.iter_mut().zip(arriving.iter().zip(&theirs)) {
+            *b = 2.0 * f64::from(*a) + v;
+        }
+        let dot = |a: &[f64; STRINGS], b: &[f64; STRINGS]| -> f64 {
+            a.iter().zip(b).map(|(a, b)| a * b).sum()
+        };
+        let [one, rock, both] = gives;
+        let mut right = [0.0; STRINGS];
+        for ((r, gz), arm) in right.iter_mut().zip(&self.gz).zip(ARM) {
+            let at_once = one * push + rock * (arm * push + tilt) + both * arm * tilt;
+            *r = self.h_sum + arm * self.h_tilt + at_once + dot(gz, &brings);
+        }
+        let mut bridge = [0.0; STRINGS];
+        for (v, solve) in bridge.iter_mut().zip(&self.solve) {
+            *v = dot(solve, &right);
+        }
+        let (mut push, mut tilt) = (push, tilt);
+        for (((b, v), z), arm) in brings.iter().zip(&bridge).zip(&self.z).zip(ARM) {
+            let force = z * (b - v);
+            push += force;
+            tilt += arm * force;
+        }
+        (bridge, self.sounded(push, tilt))
+    }
+
     /// How loud it was made ([`Body::louder`]), and how far it is muted.
     pub(super) fn is(&self) -> (f64, f32) {
         (self.made, self.muted as f32)
+    }
+
+    /// How much of what is done to it it hands on ([`Body::hands_on`]).
+    pub(super) fn hands(&self) -> f64 {
+        self.scale
     }
 
     /// As loud as that, by what it hands on.

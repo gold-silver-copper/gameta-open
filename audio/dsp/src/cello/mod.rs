@@ -133,6 +133,10 @@ pub struct Cello {
     strings: Vec<Str>,
     body: Body,
     rate: f32,
+    /// Which strings something touches, and which go on elsewhere because nothing does
+    /// ([`Cello::lends`]).
+    touched: [bool; STRINGS],
+    away: [bool; STRINGS],
 }
 
 impl Cello {
@@ -155,6 +159,8 @@ impl Cello {
             strings,
             body: Body::of(&size.body, rate, size.strings.map(|s| s.z), seed),
             rate,
+            touched: [false; STRINGS],
+            away: [false; STRINGS],
         }
     }
 
@@ -240,6 +246,9 @@ impl Cello {
         if let Some(s) = self.strings.get_mut(string) {
             s.sing(at, bow.speed, place / whole.max(1e-3));
         }
+        if let (Some(t), Some(a)) = (self.touched.get_mut(string), self.away.get_mut(string)) {
+            (*t, *a) = (true, false);
+        }
         self.in_flight = (self.rate / 20.0) as u32 + 16;
     }
 
@@ -270,20 +279,48 @@ impl Cello {
     }
 
     /// One sample of a cello whose body is sounded elsewhere: what its strings do to
-    /// it ([`Body::drives`]).
-    fn drives(&mut self, bow: &Bow, hand: &Hand) -> [f64; 2] {
+    /// it ([`Body::drives`]), and how its bridge moves under each.
+    fn drives(&mut self, bow: &Bow, hand: &Hand) -> ([f64; 2], [f32; STRINGS]) {
         let Some(arriving) = self.arrives(bow, hand) else {
-            return [0.0; 2];
+            return ([0.0; 2], [0.0; STRINGS]);
         };
         let (bridge, does) = self.body.drives(arriving);
         self.departs(&bridge);
-        does
+        (does, bridge)
+    }
+
+    /// How old its strings are.
+    fn aged(&self) -> f32 {
+        self.strings.first().map_or(0.0, Str::aged)
+    }
+
+    /// How its bridge moves under the strings it has not lent, `bridge` being how it moves
+    /// under all of them.
+    fn own(&self, bridge: &[f32; STRINGS]) -> [f32; STRINGS] {
+        std::array::from_fn(|s| match (self.away.get(s), bridge.get(s)) {
+            (Some(false), Some(v)) => *v,
+            _ => 0.0,
+        })
+    }
+
+    /// Every string that nothing touches any more goes on in `open`, the same strings
+    /// for several cellos alike, `by` times as much.
+    fn lends(&mut self, open: &mut [Str], by: f32) {
+        let own = self.strings.iter_mut().zip(open);
+        for ((s, open), (away, touched)) in own.zip(self.away.iter_mut().zip(&self.touched)) {
+            if !*away && !touched && s.free() {
+                open.takes(s, by);
+                *away = true;
+            }
+        }
     }
 
     /// The strings as the bridge moves under them.
     fn departs(&mut self, bridge: &[f32; STRINGS]) {
-        for (s, v) in self.strings.iter_mut().zip(bridge) {
-            s.depart(*v);
+        for ((s, v), away) in self.strings.iter_mut().zip(bridge).zip(&self.away) {
+            if !away {
+                s.depart(*v);
+            }
         }
     }
 
@@ -329,7 +366,15 @@ impl Cello {
         let played = (hand.stops.iter().zip(&hand.pulls))
             .zip(&weight)
             .zip(&mut arriving);
-        for (s, (((stops, pull), force), out)) in self.strings.iter_mut().zip(played) {
+        let where_ = self.touched.iter_mut().zip(&mut self.away);
+        for ((s, (((stops, pull), force), out)), (touched, away)) in
+            self.strings.iter_mut().zip(played).zip(where_)
+        {
+            *touched = *force > 0.0 || pull.force != 0.0 || stops.iter().any(|f| f.firm > 0.0);
+            *away &= !*touched;
+            if *away {
+                continue;
+            }
             if pull.force != 0.0 && pull.force.is_finite() && pull.place.is_finite() {
                 let at = pull.place.clamp(0.0, size.length) / size.length * s.open();
                 s.pull_aside(at, pull.force.clamp(-40.0, 40.0));
@@ -428,7 +473,9 @@ crate::restore_fields!(Cello {
     in_flight,
     strings,
     body,
-    rate
+    rate,
+    touched,
+    away
 });
 
 /// A bow can leave before the first wave reaches the bridge. Silence at
