@@ -28,7 +28,7 @@ use crate::song::{Class, Db, Kind as _, Ratio, Scope, Semitones, Shape};
 use dsp::Restore as _;
 
 /// The rows of [`Hands`]: every instrument made in [`crate::instruments::played`].
-pub const HANDS: [Played; 11] = [
+pub const HANDS: [Played; 9] = [
     Played::SteelPan,
     Played::TubularBells,
     Played::Accordion,
