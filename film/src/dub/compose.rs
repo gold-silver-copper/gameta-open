@@ -167,6 +167,8 @@ pub struct Made {
     pub name: String,
     pub seed: u64,
     pub seeds: Seeds,
+    /// What it was made from: with other seeds for one part, the same song but for that.
+    pub plan: Plan,
     pub key: i32,
     /// The bass's root (MIDI), for the riser.
     pub root: i32,
@@ -517,6 +519,7 @@ pub fn make_with(plan: Plan) -> Result<Made, String> {
         name,
         seed: seeds.song,
         seeds,
+        plan,
         key,
         root: bass_root,
         mix_out,
