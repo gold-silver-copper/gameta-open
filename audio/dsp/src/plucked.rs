@@ -311,8 +311,8 @@ impl Lute {
         bright: 0.92,
         lies: 1.2e-3,
         at: 0.11,
-        hard: (0.6, 1.0),
-        knock: 0.5,
+        hard: (0.7, 1.0),
+        knock: 0.8,
         sympathy: 0.002,
         body: [
             (110.0, 0.2, 0.3),

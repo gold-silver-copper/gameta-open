@@ -344,16 +344,16 @@ fn every_note_is_in_tune_and_a_quarter_tone_is_a_place_on_the_neck() {
 }
 
 /// Played harder a note is louder and brighter, strictly at each of
-/// five steps.
+/// five steps. (Over its whole spectrum: the partials of a string that
+/// rolls onto its bridge are not whole multiples of the note.)
 #[test]
 fn louder_is_brighter() {
     for (name, lute) in LUTES {
         let (low, top) = lute.range();
         for n in [low + 2.0, low + 14.0, top - 9.0] {
-            let f = hz(n);
             let steps = [0.1, 0.3, 0.5, 0.75, 1.0].map(|vel| {
                 let x = note(lute, Pluck::Note, n, vel, 1.0, 0.5);
-                (level(&x, 0.0, 0.4), centroid(span(&x, 0.02, 0.4), R, f))
+                (level(&x, 0.0, 0.4), spectrum(span(&x, 0.02, 0.4), R, 2000.0).0)
             });
             for pair in steps.windows(2) {
                 assert!(
@@ -377,10 +377,13 @@ fn a_tremolo_is_separate_strokes_for_as_long_as_the_note_is_held() {
         // (A stroke is heard as a lift of the sound, 2 dB and more, or
         // on strings that ring still as a lift of its top, which dies
         // between strokes and is new with each: of the sound's change
-        // from sample to sample, twice over, 3 dB and more.)
+        // from sample to sample, twice over, 3 dB and more. Not on one that
+        // rolls onto its bridge, whose top swells after a stroke by itself.)
         let change = |x: &[f32]| -> Vec<f32> { x.windows(2).map(|w| w[1] - w[0]).collect() };
         let mut all = strokes(&x, 2.0);
-        all.extend(strokes(&change(&change(&x)), 3.0));
+        if lute.lies == 0.0 {
+            all.extend(strokes(&change(&change(&x)), 3.0));
+        }
         all.sort_by(f32::total_cmp);
         let mut strokes: Vec<f32> = Vec::new();
         for at in all {
