@@ -374,6 +374,22 @@ pub fn sound(ev: &mut Eval, i: Instrument, n: &Node, here: &Here) -> R<Settings>
     Ok(all)
 }
 
+/// Since when the sound of each of these is as it is in the one word: a way counts from
+/// there, and not from where another of its words was rewritten.
+pub fn since<'a>(each: &'a [(Q, Settings)], word: &'a str) -> impl Iterator<Item = Q> + 'a {
+    let mut was: Option<(Q, Option<String>)> = None;
+    each.iter().map(move |(at, sound)| {
+        let way = sound.iter().rev().find(|w| w.0 == word);
+        let said = way.map(|w| w.1.said());
+        let from = match &was {
+            Some((from, before)) if *before == said => *from,
+            _ => *at,
+        };
+        was = Some((from, said));
+        from
+    })
+}
+
 /// What a player's sound comes to, word by word: `each` is what it was from the
 /// beginning, and what it has become since. None of it, if nothing ever moves.
 pub fn sounded(ev: &mut Eval, p: &Player, each: &[(Q, Settings)], music: &Music) -> R<Moving> {
@@ -394,12 +410,12 @@ pub fn sounded(ev: &mut Eval, p: &Player, each: &[(Q, Settings)], music: &Music)
             continue;
         }
         let mut all = Vec::new();
-        for (n, (since, sound)) in each.iter().enumerate() {
+        for (n, ((at, sound), since)) in each.iter().zip(since(each, k.word)).enumerate() {
             let until = each.get(n + 1).map_or(end, |e| e.0);
             let Some(way) = says(sound) else {
                 let own = f64::from(k.default);
                 all.push(Piece {
-                    at: *since,
+                    at: *at,
                     end: until,
                     from: own,
                     to: own,
@@ -409,7 +425,7 @@ pub fn sounded(ev: &mut Eval, p: &Player, each: &[(Q, Settings)], music: &Music)
             let song = Song {
                 who: &p.name,
                 word: k.word,
-                since: *since,
+                since,
                 own: f64::from(k.default),
                 music,
                 bpm: ev.song.bpm,
@@ -422,7 +438,7 @@ pub fn sounded(ev: &mut Eval, p: &Player, each: &[(Q, Settings)], music: &Music)
                     x.clamp(f64::from(k.least), f64::from(k.hi))
                 }
             };
-            for one in way.pieces(ev, &song, &by, (*since, until))? {
+            for one in way.pieces(ev, &song, &by, (*at, until))? {
                 all.push(Piece {
                     from: held(one.from),
                     to: held(one.to),

@@ -1313,6 +1313,51 @@ fn what_is_left_out_is_the_players_own() {
     }
 }
 
+/// A word of a sound at so many bars, in a page of one-bar scenes with these lines
+/// before the second, the third and so on.
+fn word_at(sound: &str, word: &str, lines: &[&str], bars: &[f64]) -> Vec<f32> {
+    let scene = "(section 1 full (growl (hold 1)))";
+    let page = format!(
+        "(phrase yoi {sound}) (song t (bpm 120) (key d minor) (players (growl yoi)) {scene} {})",
+        lines
+            .iter()
+            .map(|l| format!("{l} {scene} "))
+            .collect::<String>()
+    );
+    let p = piece_of("test", 0, page.clone()).unwrap_or_else(|e| panic!("{e}: {page}"));
+    let turned = (0..p.score.parts().len()).flat_map(|k| p.score.turned(k));
+    let line = turned.into_iter().find(|t| t.word == word).unwrap();
+    let bar = |b: &f64| Q::bars((b * 256.0) as i64).over(Q::bars(256)).unwrap();
+    bars.iter().map(|b| line.at(bar(b)).unwrap()).collect()
+}
+
+/// A way goes on where another word of the sound is rewritten; and where it is itself,
+/// it begins.
+#[test]
+fn a_way_goes_on_while_another_word_is_rewritten() {
+    let near = |got: &[f32], want: &[f32]| {
+        let same = got.iter().zip(want).all(|(a, b)| (a - b).abs() < 0.02);
+        assert!(same, "{got:?}, not {want:?}");
+    };
+    let sound = "(smooth-growl (drive 3) (fold (ramp 2 0 0.8)))";
+    let other = "(rewrite yoi (nudge drive 1))";
+    let bars = &[0.5, 0.9, 1.5, 2.5];
+    near(
+        &word_at(sound, "fold", &[other, other], bars),
+        &[0.2, 0.36, 0.6, 0.8],
+    );
+    let itself = "(rewrite yoi (set fold (ramp 1 0.8 0)))";
+    near(
+        &word_at(sound, "fold", &[itself, other], bars),
+        &[0.2, 0.36, 0.4, 0.0],
+    );
+    let whole = "(smooth-growl (drive 3) (fold (ramp whole 0 0.8)))";
+    near(
+        &word_at(whole, "fold", &[other], &[0.5, 0.9, 1.5]),
+        &[0.4, 0.72, 0.4],
+    );
+}
+
 /// Every kind of every row is told by its name alone, whatever the books call so;
 /// but what the page itself calls so goes before it, if it is an edit.
 #[test]

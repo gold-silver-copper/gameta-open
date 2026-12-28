@@ -7,7 +7,7 @@ use super::eval::{Blame, Eval, R};
 use super::music::Music;
 use super::play::{EDGE, Instrument, Player, both, together};
 use super::read::{Form, Node};
-use super::turned::{Moving, Settings};
+use super::turned::{Moving, Settings, since};
 use super::ways::{Piece, Song, Way};
 use crate::pattern::form::Line;
 use crate::pattern::score::{Part, Strip};
@@ -80,9 +80,9 @@ pub fn moved(ev: &mut Eval, p: &Player, each: &[(Q, Settings)], music: &Music) -
         let own = theirs.unwrap_or(Way::Still(by_themselves));
         let by_themselves = own.still().unwrap_or(by_themselves);
         let mut all = Vec::new();
-        for (n, (since, sound)) in each.iter().enumerate() {
+        for (n, ((at, sound), since)) in each.iter().zip(since(each, word)).enumerate() {
             let until = each.get(n + 1).map_or(end, |e| e.0);
-            if *since >= until {
+            if *at >= until {
                 continue;
             }
             let mut pieces = |way: &Way, since: Q, span: (Q, Q)| {
@@ -99,15 +99,15 @@ pub fn moved(ev: &mut Eval, p: &Player, each: &[(Q, Settings)], music: &Music) -
             // (The player's own goes on from the song's beginning, whatever their
             // sound becomes.)
             all.extend(match (says(sound), word) {
-                (None, _) => pieces(&own, Q::ZERO, (*since, until))?,
+                (None, _) => pieces(&own, Q::ZERO, (*at, until))?,
                 (Some(way), "level") => {
                     let (a, b) = (
-                        pieces(&own, Q::ZERO, (*since, until))?,
-                        pieces(&way, *since, (*since, until))?,
+                        pieces(&own, Q::ZERO, (*at, until))?,
+                        pieces(&way, since, (*at, until))?,
                     );
                     super::ways::joined(&a, &b, |a, b| a + b)
                 }
-                (Some(way), _) => pieces(&way, *since, (*since, until))?,
+                (Some(way), _) => pieces(&way, since, (*at, until))?,
             });
         }
         let held = |x: f64| x.clamp(f64::from(least), f64::from(hi));

@@ -8,7 +8,7 @@ use super::eval::{Blame, Eval, Here, R, Value};
 use super::music::{Event, Music, What};
 use super::play::{is_kick, struck};
 use super::prims::{drum_named, operands};
-use super::read::{Form, Node};
+use super::read::{At, Form, Node};
 use crate::pattern::time::Q;
 use std::rc::Rc;
 use synth::instruments::node::Drum;
@@ -297,6 +297,20 @@ impl Way {
         }
     }
 
+    /// The same as a text, by which one is told from another.
+    pub fn said(&self) -> String {
+        let nowhere = At {
+            file: "".into(),
+            line: 0,
+            col: 0,
+        };
+        let at = Node {
+            at: nowhere,
+            form: Form::Word("way".into()),
+        };
+        self.written(&at).to_string()
+    }
+
     /// What a sum, or a product, is made of: its numbers as one, and all that moves.
     fn parts(&self, none: f64, both: fn(f64, f64) -> f64) -> (f64, Vec<&Way>) {
         let (mut still, mut moving, mut left) = (none, Vec::new(), vec![self]);
@@ -325,12 +339,13 @@ impl Way {
         match self {
             Way::Still(x) => out.push(whole(*x, *x)),
             Way::Ramp(bars, a, b) => {
-                let there = match bars {
-                    Some(bars) => song.since.plus(*bars).blame(by)?,
-                    None => end.min(song.music.len.0),
+                // (`whole` is as long as the sound stays this one, in all its words.)
+                let (from, there) = match bars {
+                    Some(bars) => (song.since, song.since.plus(*bars).blame(by)?),
+                    None => (at, end.min(song.music.len.0)),
                 };
                 let ramp = Piece {
-                    at: song.since,
+                    at: from,
                     end: there,
                     from: *a,
                     to: *b,
