@@ -1,7 +1,7 @@
 //! Give each part to the player in its chair. The chart, arrangement,
 //! routing and part order belong to the song.
 use crate::pattern::line::Line;
-use crate::pattern::score::{Desk, Out, Part, Score, Strip};
+use crate::pattern::score::{Desk, Part, Score, Strip};
 use crate::pattern::time::{Q, Refused, refuse};
 use crate::pattern::tower::{Arrangement, Plan, Track};
 use synth::instruments::Kind as Role;
@@ -28,9 +28,6 @@ impl Report {
     // including where a high voice was taken before the bass.
     fn absorb(&mut self, local: Report, base: usize, played: &Part) -> Result<(), Refused> {
         let sounded = match played {
-            Part::Guitars(g) => g.notes.len(),
-            Part::Wobble(w) => w.notes.len(),
-            Part::Pads(p) => p.notes.len(),
             Part::Voiced { voice, .. } => voice.placed().len(),
             Part::Tape { tape, .. } => tape.take.players.iter().map(|v| v.placed().len()).sum(),
         };
@@ -59,7 +56,7 @@ pub trait Player: Send + Sync {
     fn accepts(&self, music: &Line) -> bool {
         !matches!(music, Line::Sweeps(_))
     }
-    fn perform(&self, music: &Line, plan: &Plan, out: Out) -> Result<(Part, Report), Refused>;
+    fn perform(&self, music: &Line, plan: &Plan, out: Strip) -> Result<(Part, Report), Refused>;
 }
 
 struct Seat {
@@ -122,7 +119,7 @@ impl Band {
         let mut parts = Vec::new();
         let mut seats =
             (self.seats.iter()).filter(|s| s.player.role() == role && s.player.accepts(&t.music));
-        let out = |s: &Seat| Out::Strip(s.strip.clone());
+        let out = |s: &Seat| s.strip.clone();
         if let Line::Notes(_, voices) = &t.music {
             let mut ends = vec![0];
             let mut total = 0;
