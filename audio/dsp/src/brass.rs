@@ -335,8 +335,8 @@ const TOUCHES: f32 = 0.61;
 /// What a straight mute's end, a cup's felt and a harmon's cork take of a wave a
 /// slice of the cup, or of the stem; and over what (Hz) a harmon keeps its top to itself. (Of hard walls
 /// alone, a trumpet's stem whistles at 4350 Hz.)
-const LINED: [f32; 3] = [0.015, 0.06, 0.03];
-const CORKED: f32 = 3500.0;
+const LINED: [f32; 3] = [0.015, 0.06, 0.05];
+const CORKED: f32 = 5000.0;
 /// How many places of each slice of the bell are looked at: what stands in it
 /// begins and ends where it does, not where a slice does.
 const LOOKS: usize = 4;
