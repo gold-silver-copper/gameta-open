@@ -12,7 +12,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 use synth::fx::Utility;
 use synth::instruments::node::{
-    Band as Keys, Harpsichord, Keyed, ModelKit, Piece, Tines, Tone, levels,
+    Band as Keys, Harpsichord, Keyed, ModelKit, Piece, Tines, Tone, sounds::relied_on,
 };
 use synth::mixer::{Config, Host, LiveWord, Q, Render};
 use synth::play::Out;
@@ -162,7 +162,7 @@ fn base(voices: &[Voice; CHAIRS]) -> Option<(Song, [Node; CHAIRS])> {
         };
         let Some(sound) = sound else { continue };
         let strip = s.add(Utility::new());
-        let level = levels::of(voice.name()).unwrap_or(0.0) + TRIM;
+        let level = relied_on(voice.name())?.level + TRIM;
         s.bind(strip, Utility::GAIN, Curve::constant(level));
         let word = u16::try_from(c).ok()?;
         s.bind(

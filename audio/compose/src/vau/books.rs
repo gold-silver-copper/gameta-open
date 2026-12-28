@@ -336,6 +336,8 @@ pub(super) fn written(
     number: u64,
     shelf: impl Fn(&str) -> Option<String> + 'static,
 ) -> Result<String, String> {
+    // (Without its rows no song can hire anybody.)
+    synth::instruments::node::sounds::book()?;
     let book = genre.replace(' ', "-");
     let text = shelf(&book).ok_or_else(|| format!("no book of {genre}"))?;
     let told = |f: Fault| format!("{genre} {number}: {f}");

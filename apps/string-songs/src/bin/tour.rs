@@ -25,7 +25,7 @@ use ::synth::fx::desk::{Desk, Track};
 use ::synth::instruments::Played;
 use ::synth::instruments::node::{
     Cello, Clavinet, Drawn, FmSynth, Grand, Guitar, Hands, Harpsichord, Keyed, Lutes,
-    Pick, Plucked, Tone, cello, guitar, levels, struck, synth,
+    Pick, Plucked, Tone, cello, guitar, sounds, struck, synth,
 };
 use ::synth::song::{Kind, NodeRef, Note, Pair, Song, SongBuilder};
 use string_songs::{
@@ -203,8 +203,11 @@ impl Players {
 /// here ([`TRIMS`]) and `trim` dB more, at `pan`.
 fn strip(s: &mut SongBuilder, desk: &Desk, from: Pair, name: &str, (trim, pan): (f32, f32)) {
     let here = TRIMS.iter().find(|(n, _)| *n == name).map_or(0.0, |t| t.1);
+    let Some(row) = sounds::relied_on(name) else {
+        return;
+    };
     let track = Track {
-        level: levels::of(name).unwrap_or(0.0) + here + trim,
+        level: row.level + here + trim,
         pan,
         room: Some(-12.0),
         ..Track::PLAIN
@@ -473,6 +476,7 @@ fn close(s: &mut SongBuilder, who: &Players, bar: usize) -> Result<(), String> {
 
 /// The whole tour as a song, and who is heard from when (bars).
 fn song() -> Result<(Song, Vec<(usize, String)>), String> {
+    sounds::book()?;
     let mut s = SongBuilder::new(tempo(MBPM)?);
     let desk = Desk::with_master(&mut s, HALL, MasterSettings::BAND);
     let who = players(&mut s, &desk);

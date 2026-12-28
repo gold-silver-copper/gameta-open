@@ -267,7 +267,9 @@ pub(super) fn voices_laws<F: Listed>(row: F, name: &str) -> BTreeSet<&'static st
     // can be (but for a decibel: what is as loud either way, a blown pipe),
     // and at most 26 dB under that (the 24 of a keyboard's usual curve, and
     // 2 for a voice darker played softly).
-    let level = crate::instruments::node::levels::of(name).unwrap_or(0.0);
+    let level = crate::instruments::node::sounds::named(name)
+        .unwrap_or_else(|| panic!("{name}: no level"))
+        .level;
     let (lo, hi) = row.range();
     let plain = if lo == hi { hits.len() } else { 1 };
     for (kind, hit) in hits.iter().take(plain) {
@@ -760,7 +762,10 @@ fn loses<F: Listed>(rows: impl IntoIterator<Item = (F, &'static str)>, wrong: &m
             s.note(n, note(1, 0, SECOND as i64 / 2, hit))
         });
         let y = play(&short, 5 * SECOND / 2);
-        let (on, after) = (side(&y, 0, SECOND / 2), side(&y, 2 * SECOND, 5 * SECOND / 2));
+        let (on, after) = (
+            side(&y, 0, SECOND / 2),
+            side(&y, 2 * SECOND, 5 * SECOND / 2),
+        );
         let fell = 20.0 * (rms(&on).max(1e-9) / rms(&after).max(1e-9)).log10();
         let song = solo(row, |s, n| s.note(n, note(1, 0, 5 * SECOND as i64, hit)));
         let x = play(&song, 5 * SECOND);
@@ -1102,11 +1107,7 @@ fn catalogue_law(half: usize) -> Vec<(Role, &'static str, f32)> {
     let mut heard = Vec::new();
     for e in all.iter().skip(half).step_by(2) {
         assert!(!e.hits().is_empty(), "{}: no hit", e.name());
-        assert!(
-            crate::instruments::node::levels::of(e.name()).is_some(),
-            "{}: no level authored",
-            e.name()
-        );
+        assert!(e.level().is_some(), "{}: no level authored", e.name());
         let mut s = SongBuilder::new(map());
         let mut desk = crate::fx::desk::Desk::new(&mut s, crate::fx::desk::Space::default());
         if let Err(err) = e.tour(&mut s, &mut desk, 0) {

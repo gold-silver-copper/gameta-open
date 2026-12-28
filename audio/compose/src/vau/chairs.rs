@@ -4,14 +4,14 @@
 //! A new row is in every chair it can play by itself.
 
 use super::eval::{Eval, Here, R, Value};
-use super::play::{Instrument, compass, instrument, instruments, row_of};
+use super::play::{Hired, Instrument, compass, everybody, instrument};
 use super::read::{Form, Node};
 use crate::pattern::time::Q;
-use crate::pattern::tower::genre::Sound;
-use std::collections::BTreeSet;
+use std::collections::BTreeMap;
 use std::sync::OnceLock;
+use synth::instruments::Kind;
 use synth::instruments::node::catalogue;
-use synth::instruments::{Family, Kind};
+use synth::instruments::node::sounds::word_of;
 
 /// What can be heard of an instrument.
 #[derive(Clone, Debug)]
@@ -42,81 +42,33 @@ impl Row {
     }
 }
 
-/// Whose it is, whether it is quick, and plays many at once. (Without a rest arm: a
-/// new sound has to say.)
-fn heard(i: Instrument) -> (&'static str, bool, bool) {
-    let s = match i {
-        Instrument::Kit(k) if k.is_acoustic() => return ("kits", true, true),
-        Instrument::Kit(_) => return ("machines", true, true),
-        Instrument::Gabber(_) => return ("kicks", true, false),
-        Instrument::Noise(_) => return ("winds", true, false),
-        Instrument::Deck => return ("decks", true, true),
-        Instrument::Brass(_) => return ("brass", true, true),
-        Instrument::Sound(s) => s,
-    };
-    match s {
-        Sound::Tone(p) if p.family == Family::Guitar => ("guitars", true, false),
-        Sound::Tone(p) => ("synths", true, p.kind == Kind::Colour),
-        Sound::Eight(_) => ("808s", true, false),
-        Sound::Guitar(g) if g.kind == Kind::Chords && g.patch.voicing.is_some() => {
-            ("amps", true, true)
-        }
-        Sound::Guitar(_) => ("guitars", true, true),
-        Sound::Wub(_) | Sound::Formant(..) => ("wobbles", true, false),
-        Sound::Cloud(_) => ("pads", false, true),
-        Sound::SawPad => ("synths", false, true),
-        Sound::Wave(p) => ("synths", p.preset.name == "glass", true),
-        Sound::SawLead => ("synths", true, true),
-        Sound::Acid => ("synths", true, false),
-        Sound::Struck(m) => ("synths", true, m.chordal()),
-        Sound::Pluck => ("synths", true, true),
-        Sound::Lute(_) | Sound::Sitar => ("plucked", true, true),
-        Sound::Bars(p) if p.family == Family::Gong => ("gongs", true, true),
-        Sound::Bars(p) if p.family == Family::Keys => ("keys", true, true),
-        Sound::Bars(_) => ("bars", true, true),
-        Sound::Harpsichord | Sound::Clavinet | Sound::Grand | Sound::Tines(_) => {
-            ("keys", true, true)
-        }
-        Sound::Choir(_) => ("singers", false, true),
-        Sound::PipePad => ("organs", false, true),
-        Sound::Pipes | Sound::Wheels => ("organs", true, true),
-        Sound::Wood(_) => ("woods", true, true),
-        Sound::Hand(p) => ("hands", true, !p.mono()),
-        Sound::Violin | Sound::Viola | Sound::Cello | Sound::Upright => ("bowed", true, true),
-        Sound::BowedLow => ("bowed", false, true),
-    }
-}
-
-/// Every instrument there is, once.
+/// Everybody there is to be hired, in the order they are drawn by.
 pub(super) fn rows() -> &'static [Row] {
     static ROWS: OnceLock<Vec<Row>> = OnceLock::new();
     ROWS.get_or_init(|| {
-        let all = catalogue();
-        let held = all.iter().filter(|e| e.lasts());
-        let lasts: BTreeSet<&str> = held.map(|e| e.name()).collect();
-        (instruments().into_iter())
-            .filter_map(|name| {
-                let (i, role) = instrument(&name)?;
-                let (kin, quick, many) = heard(i);
-                let rings = all.iter().any(|e| e.name() == row_of(i) && e.rings());
-                Some(Row {
-                    rings,
-                    role,
-                    kin,
-                    reach: compass(i, role),
-                    // (The low strings together are no row of the catalogue: cellos.)
-                    lasts: lasts.contains(row_of(i)) || name == "bowed-low",
-                    quick,
-                    many,
-                    clicks: matches!(i, Instrument::Kit(k) if k.clicks()),
-                    kick: match i {
-                        Instrument::Gabber(g) => Some(g.hold + g.decay),
-                        _ => None,
-                    },
-                    name,
-                })
+        let all: BTreeMap<String, (bool, bool)> = (catalogue().iter())
+            .map(|e| (word_of(e.name()), (e.lasts(), e.rings())))
+            .collect();
+        let row = |h: &Hired| {
+            let (lasts, rings) = all.get(h.row.is).copied().unwrap_or_default();
+            Some(Row {
+                name: h.row.word.to_owned(),
+                role: h.chair,
+                kin: h.row.kin?,
+                reach: compass(h.instrument, h.chair),
+                // (The low strings together are no row of the catalogue: cellos.)
+                lasts: lasts || h.row.word == "bowed-low",
+                rings,
+                quick: h.row.quick,
+                many: h.row.many,
+                clicks: matches!(h.instrument, Instrument::Kit(k) if k.clicks()),
+                kick: match h.instrument {
+                    Instrument::Gabber(g) => Some(g.hold + g.decay),
+                    _ => None,
+                },
             })
-            .collect()
+        };
+        everybody().iter().filter_map(row).collect()
     })
 }
 
