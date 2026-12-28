@@ -24,7 +24,7 @@
   (let from-there (+ (eval (called (nth one (count one))) here) (eval (nth '(ways -1 1 2) (thrown 3 7)) here)))
   (let goes (nth '(ways (m 0 1 0 -1) (m 0 -1 -2 -1) (m 0 1 2 1) (m 0 -1 1 0) (m 0 2 1 0) (m 0 -1 -2 -3)) (thrown 6 8)))
   (let two '(tune ,@(each k (count answers) '(,(+ from-there (eval (nth goes k) here)) ,(nth answers k)))))
-  (if (* (< (furthest one 1 1) 7) (< (furthest two 1 1) 7) (< (furthest one 1 -1) 0) (< (furthest two 1 -1) 0) (< 1 (+ (furthest one 1 1) (furthest one 1 -1))))
+  (if (* (< (furthest one 1) 7) (< (furthest two 1) 7) (< (furthest one -1) 0) (< (furthest two -1) 0) (< 1 (+ (furthest one 1) (furthest one -1))))
     '(two ,one ,two) (lolicore-opening (+ go 1))))
 ; How far such a run is from where it set out, at its `k`th note.
 (op lolicore-turned (k first-turn next-turn) here

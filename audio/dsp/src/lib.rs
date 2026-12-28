@@ -95,7 +95,7 @@ pub use piano::{Blow as PianoBlow, Piano, Stand as PianoStand, Touch as Keystrok
 pub use plucked::{Course, Lute, Neck, Picking, Pluck, Plucked};
 pub use resample::Resampler;
 pub use restore::Restore;
-pub use reverb::{Plate, Reverb};
+pub use reverb::Reverb;
 pub use ring::Ring;
 pub use shape::{AdaaSoftClip, AdaaTanh, fold, soft};
 pub use smooth::{Smoother, coef, glide, lerp};

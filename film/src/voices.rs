@@ -2,7 +2,7 @@
 //! instruments: a chip pulse lead, a dubstep wub, and a noise sweep for
 //! risers and impacts. Each is an [`synth::instruments::Voice`].
 
-use dsp::{Crush, FmPair, Formant, Osc, Part, Plate, SR, Svf, Wave, White};
+use dsp::{Crush, FmPair, Formant, Osc, Part, Reverb, SR, Svf, Wave, White};
 use synth::score::{Sound, Voice};
 
 /// A chip voice: a pulse wave with its width swept, a glide between
@@ -517,7 +517,7 @@ impl Voice for Bass {
 }
 
 /// How a song's big snare is tuned: its body's pitch, how long its noise
-/// rings, how much clap is in it, and how long its plate is.
+/// rings, how much clap is in it, and how much its plate keeps each time round (0..1).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct SnareTone {
     pub body: f32,
@@ -535,7 +535,7 @@ pub struct Snare {
     noise: White,
     bands: [Svf; 2],
     body: [Osc; 2],
-    plate: Plate,
+    plate: Reverb,
     age: u64,
     loud: f32,
     /// Frames since the last hit: the plate rings for a while, then rests.
@@ -544,10 +544,11 @@ pub struct Snare {
 
 impl Snare {
     pub fn new(tone: SnareTone, seed: u32) -> Snare {
-        let mut plate = Plate::new(SR);
-        plate.decay = tone.plate.clamp(0.3, 0.92);
-        plate.damp = 0.35;
-        plate.predelay = 0.012 * SR;
+        // (As long as a plate that keeps so much four times in each round of 0.73 s; no
+        // walls in it, and all of its lows.)
+        let seconds = -0.544 / tone.plate.clamp(0.3, 0.92).log10();
+        let mut plate = Reverb::new(SR);
+        plate.set(&[seconds, 0.3, 1.0, 0.012, 0.0, 20.0, 0.0, 1.0]);
         Snare {
             tone,
             noise: White::new(seed),
@@ -590,9 +591,9 @@ impl Voice for Snare {
                 dry = body * (-s / 0.09).exp() * 0.8 + hiss * 1.3 + clap * t.clap * 1.5;
                 dry = (dry * 1.4 * self.loud).tanh() * 0.55;
             }
-            let (a, b) = self.plate.run(dry * 0.7);
-            *l += dry + a * 0.75;
-            *r += dry + b * 0.75;
+            let (a, b) = self.plate.run_mono(dry * 0.7);
+            *l += dry + a * 0.63;
+            *r += dry + b * 0.63;
         }
     }
 
