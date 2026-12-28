@@ -3044,3 +3044,34 @@ fn a_song_asked_for_out_of_a_loud_one_begins_lifted() {
     };
     assert!(loud(Role::Hard) > loud(Role::Open) + 3.0);
 }
+
+fn scratch_lifts(part: usize) {
+    use compose::pattern::score::Role;
+    use radio::Sheet as _;
+    let rate = compose::pattern::lower::RATE;
+    let edges = include_str!("edges.txt");
+    for (k, line) in edges.lines().enumerate().filter(|(k, _)| k % 6 == part) {
+        let mut ids = line.split_whitespace().map(|id| { let (g, n) = id.split_once(':').unwrap(); let genre = GENRES.iter().find(|x| x.replace(' ', "-") == g).unwrap(); Tune { genre, number: n.parse().unwrap() } });
+        let (a, b) = (ids.next().unwrap(), ids.next().unwrap());
+        let wa = a.write(false, &mut Default::default()).unwrap(); let pa = &wa.sheet;
+        let w = b.write(false, &mut Default::default()).unwrap(); let pb = &w.sheet;
+        let hard = pa.sections.iter().find(|s| s.role == Role::Hard).unwrap_or(&pa.sections[0]); let bar = 0.5 * (hard.from + hard.to);
+        let (db, bars) = pb.lifted(pa, bar).unwrap_or_default();
+        let (mut host, engine) = synth::mixer::Host::new(&radio::sound::engine_config(rate)).unwrap();
+        let stats = Stats::new(1.0); let start = (wa.song.latency() + (bar * pa.frames_per_bar()) as u64).saturating_sub(4 * u64::from(rate)); let land = 4 * u64::from(rate) / 64 * 64; let fpb = pb.frames_per_bar();
+        host.seek_at(&wa.song, EngineFrame(0), SongFrame(start)).unwrap(); let mut landed = false; let zero = land + w.song.latency();
+        stats.lifts(radio::lift::Lift { from: land, until: zero + (bars * fpb) as u64, db });
+        let (mut feeder, mut tap) = split(Deck::new(engine, stats.clone(), rate, |_| {}), stats.clone(), rate, Arc::new(AtomicBool::new(true)));
+        let end = zero as usize + (pb.sections[0].to * fpb) as usize; let until = zero as usize + (bars * fpb) as usize; let mut x: Vec<f32> = Vec::new(); let mut block = [0f32; 2048];
+        while x.len() < 2 * end.max(until + rate as usize) { if !landed && stats.frame() + 12_000 > land { host.seek_at(&w.song, EngineFrame(land), SongFrame(0)).unwrap(); stats.duck(land); landed = true; } while feeder.feed() {} tap.fill(&mut block); x.extend(block); host.drain(); }
+        let peak = |a: usize, b: usize| 20.0 * x[2 * a..2 * b].iter().fold(1e-9f32, |m, v| m.max(v.abs())).log10();
+        println!("LIFTED {k} {line} {db:.2} {:.1} {:.2} {:.2}", bars * fpb / f64::from(rate), compose::pattern::measure::loudness(&x, rate as f32, 240.0, (zero as f64 / f64::from(rate), end as f64 / f64::from(rate))), peak(zero as usize, until.max(end)));
+    }
+    panic!("shown");
+}
+#[test] fn scratch_lift_0() { scratch_lifts(0); }
+#[test] fn scratch_lift_1() { scratch_lifts(1); }
+#[test] fn scratch_lift_2() { scratch_lifts(2); }
+#[test] fn scratch_lift_3() { scratch_lifts(3); }
+#[test] fn scratch_lift_4() { scratch_lifts(4); }
+#[test] fn scratch_lift_5() { scratch_lifts(5); }
