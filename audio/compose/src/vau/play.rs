@@ -873,7 +873,7 @@ fn player(ev: &mut Eval, p: &Node, here: &Here) -> R<Player> {
         };
         if word.word() == Some("hands") {
             let Some(how) = values.first().and_then(Node::word).and_then(Manner::named) else {
-                return s.fault("a chord is held (hands close), wide, four or block");
+                return s.fault("a chord is held (hands close), wide, four, two or block");
             };
             out.hands = how;
             continue;
@@ -970,7 +970,7 @@ const STRUCK_SYNTHS: [Model; 4] = [Model::Reese, Model::Acid, Model::Stab, Model
 /// it sits in.
 pub fn instrument(word: &str) -> Option<(Instrument, Kind)> {
     use Instrument as I;
-    use node::{band, blown, chip, eight, gabber, guitar, kit, pad, struck, sung, synth, tines};
+    use node::{band, blown, eight, gabber, guitar, kit, pad, struck, sung, synth, tines};
     if word == "tape-deck" {
         return Some((I::Deck, Kind::Colour));
     }
@@ -1017,7 +1017,6 @@ pub fn instrument(word: &str) -> Option<(Instrument, Kind)> {
             synth::GLASS.kind,
         )),
         "acid" => Some((Sound::Acid, synth::ACID.kind)),
-        "triangle-bass" => Some((Sound::Chip(&chip::TRIANGLE_BASS), Kind::Bass)),
         _ => None,
     };
     if let Some((s, k)) = fixed {
@@ -1147,7 +1146,6 @@ pub(super) fn row_of(i: Instrument) -> &'static str {
             Sound::Hand(p) => p.name(),
             Sound::Wave(p) => p.preset.name,
             Sound::Struck(m) => name_of(m),
-            Sound::Chip(p) => p.name,
             Sound::Pluck => "pluck",
             Sound::Acid => "acid",
             Sound::Sitar => "sitar",
@@ -1221,7 +1219,6 @@ pub fn instruments() -> Vec<String> {
         "strings",
         "glass",
         "acid",
-        "triangle-bass",
         "noise",
         "tape-deck",
         "wobble",
@@ -1761,8 +1758,7 @@ fn as_played(song: &Song, plan: &Plan) -> Vec<f32> {
                         | Sound::Cello
                         | Sound::Acid
                         | Sound::Wave(_)
-                        | Sound::Struck(_)
-                        | Sound::Chip(_),
+                        | Sound::Struck(_),
                     ) => (BASE + SUST_OFF + said + vdb + low + high, dur),
                     Instrument::Sound(Sound::Tone(_) | Sound::Eight(_))
                         if matches!(pl.chair, Kind::Lead | Kind::Pad) =>

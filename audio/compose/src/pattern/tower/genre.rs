@@ -242,8 +242,6 @@ pub enum Sound {
     Wave(node::WaveSynth),
     /// A synth that is struck (struck reese, struck acid, stab, synth lead).
     Struck(synth::instruments::Model),
-    /// A channel of an old console.
-    Chip(&'static node::ChipPreset),
     Violin,
     Viola,
     Cello,
