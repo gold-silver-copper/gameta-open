@@ -1829,7 +1829,10 @@ fn as_played(song: &Song, plan: &Plan) -> Vec<f32> {
             _ => Air::default(),
         };
         let back = plan.sections.get(at).map_or(0.0, |x| {
-            come_back(song.hall, &pl.channel, air, opened(x, &plan.sections))
+            let by = opened(x, &plan.sections);
+            (come_back(song.hall, &pl.channel, air, by)
+                - come_back(song.hall, &pl.channel, Air::default(), by))
+            .max(0.0)
         });
         if let Some(slot) = power.get_mut(at) {
             *slot += 10f64.powf(db / 10.0)
