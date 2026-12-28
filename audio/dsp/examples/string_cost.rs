@@ -485,86 +485,97 @@ impl<const ONE: bool> Four<ONE> {
     }
 }
 
-/// (Second build only.) A small cost of known size: the same string for some
-/// steps more, told as if it were as many.
-fn known_costs(pass: usize) {
+/// Why a pickup may cost five times as much on one machine: sound that has died
+/// away, or a whole number read as a float. Every one of them the same code but
+/// for what is said.
+fn why(pass: usize) {
     let n = RATE as usize / 2;
-    let a = plucked(Set {
+    let set = Set {
         hz: 110.0,
         stiff: 1e-4,
         palm: None,
         wear: 0.0,
-        coils: false,
-    });
-    table(
-        &format!("pass {pass}: known costs, against a wall, stiff, 110 Hz"),
-        n,
-        f64::from(RATE),
-        vec![
-            ("KsString", Box::new(|| timed(&a, n, |s| s.run(0.0)))),
-            ("itself again", Box::new(|| timed(&a, n, |s| s.run(0.0)))),
-            (
-                "3 % more steps",
-                Box::new(|| timed(&a, n + n * 3 / 100, |s| s.run(0.0))),
-            ),
-            (
-                "6 % more steps",
-                Box::new(|| timed(&a, n + n * 6 / 100, |s| s.run(0.0))),
-            ),
-        ],
-    );
-}
-
-fn bowed_tables(pass: usize) {
-    // Every sort of string on one note at one rate, each with four stiffness
-    // filters, and nobody touching it.
-    let n = RATE as usize / 2;
-    let a = plucked(Set {
-        hz: 110.0,
-        stiff: 5e-5,
-        palm: None,
-        wear: 0.0,
-        coils: false,
-    });
-    let far = FarRing::of(&a);
-    let made = dsp::cello::Strung {
-        hz: 110.0,
-        ..Size::CELLO.strings[1]
+        coils: true,
     };
-    let (mut two, mut one) = (
-        Str::<false>::new(RATE, made, 1),
-        Str::<true>::new(RATE, made, 1),
-    );
-    for _ in 0..4000 {
-        two.pull_aside(20.0, 0.1);
-        one.pull_aside(20.0, 0.1);
-        two.arrive(&NONE, None);
-        one.arrive(&NONE, None);
-        two.depart(0.0);
-        one.depart(0.0);
-    }
+    let loud = plucked(set);
+    let after = |seconds: usize| {
+        let mut s = loud.clone();
+        let (mut most, mut small) = (0.0f32, 0u32);
+        for i in 0..seconds * RATE as usize {
+            s.run(0.0);
+            let heard = s.heard();
+            small += u32::from(heard.is_subnormal());
+            if i + 4410 > seconds * RATE as usize {
+                most = most.max(heard.abs());
+            }
+        }
+        if pass == 1 {
+            println!("@P after {seconds} s: still {most:e} loud, {small} subnormal samples so far");
+        }
+        s
+    };
+    // (It rings 8 s to -60 dB, and is nothing at -480.)
+    let (old, older, last) = (after(8), after(40), after(62));
+    let far = FarRing::of(&loud);
     table(
-        &format!("pass {pass}: every sort, 110 Hz at 44.1 kHz, ringing"),
+        &format!("pass {pass}: why, under a pickup, stiff, 110 Hz"),
         n,
         f64::from(RATE),
         vec![
             (
                 "KsString",
                 Box::new(|| {
-                    timed(&a, n, |s| {
-                        let came = s.arrive();
-                        s.leave(black_box(0.0));
-                        came
+                    timed(&loud, n, |s| {
+                        s.run(0.0);
+                        s.heard()
                     })
                 }),
             ),
             (
                 "itself again",
                 Box::new(|| {
-                    timed(&a, n, |s| {
-                        let came = s.arrive();
-                        s.leave(black_box(0.0));
-                        came
+                    timed(&loud, n, |s| {
+                        s.run(0.0);
+                        s.heard()
+                    })
+                }),
+            ),
+            (
+                "KsString, 60 dB down",
+                Box::new(|| {
+                    timed(&old, n, |s| {
+                        s.run(0.0);
+                        s.heard()
+                    })
+                }),
+            ),
+            (
+                "KsString, 300 dB down",
+                Box::new(|| {
+                    timed(&older, n, |s| {
+                        s.run(0.0);
+                        s.heard()
+                    })
+                }),
+            ),
+            (
+                "KsString, 465 dB down",
+                Box::new(|| {
+                    timed(&last, n, |s| {
+                        s.run(0.0);
+                        s.heard()
+                    })
+                }),
+            ),
+            (
+                "KsString, no pickup",
+                Box::new(|| timed(&loud, n, |s| s.run(0.0))),
+            ),
+            (
+                "one real subnormal a step",
+                Box::new(|| {
+                    timed(&loud, n, |s| {
+                        s.run(0.0) + black_box(1e-40f32) * black_box(0.7f32)
                     })
                 }),
             ),
@@ -573,78 +584,12 @@ fn bowed_tables(pass: usize) {
                 Box::new(|| {
                     timed(&far, n, |s| {
                         s.step();
-                        let came = s.at_bridge();
-                        s.give(black_box(0.0));
-                        came
-                    })
-                }),
-            ),
-            (
-                "cello's, two lines",
-                Box::new(|| {
-                    timed(&two, n, |s| {
-                        let came = s.arrive(black_box(&NONE), None);
-                        s.depart(black_box(0.0));
-                        came
-                    })
-                }),
-            ),
-            (
-                "cello's, one ring",
-                Box::new(|| {
-                    timed(&one, n, |s| {
-                        let came = s.arrive(black_box(&NONE), None);
-                        s.depart(black_box(0.0));
-                        came
+                        s.heard()
                     })
                 }),
             ),
         ],
     );
-    // As played: twice the rate for the cello, once for the one called low.
-    for size in [Size::CELLO, Size::LOW] {
-        let rate = RATE * size.over as f32;
-        let n = rate as usize / 4;
-        for (name, under) in [
-            ("all four ring", None),
-            ("the lowest bowed", Some(0)),
-            ("the highest bowed", Some(3)),
-        ] {
-            let two = Four::<false>::new(&size, rate, under);
-            let one = Four::<true>::new(&size, rate, under);
-            let body = Body::of(&size.body, rate, size.strings.map(|s| s.z), 1);
-            if pass == 1 {
-                println!(
-                    "@P {} {name}: two lines {}; one ring {}",
-                    size.name,
-                    two.said(n),
-                    one.said(n)
-                );
-            }
-            let hz = size.strings[2].hz / rate;
-            table(
-                &format!("pass {pass}: {}, four strings on a body, {name}", size.name),
-                n,
-                f64::from(rate),
-                vec![
-                    ("two lines", Box::new(|| timed(&two, n, |s| s.step()))),
-                    ("itself again", Box::new(|| timed(&two, n, |s| s.step()))),
-                    ("one ring", Box::new(|| timed(&one, n, |s| s.step()))),
-                    (
-                        "the body alone",
-                        Box::new(|| {
-                            timed(&(body.clone(), 0.0f32), n, |(b, at)| {
-                                *at = (*at + hz).fract();
-                                let x =
-                                    black_box([0.01 * *at, 0.001 * *at, 0.3 - 0.3 * *at, 0.002]);
-                                b.run(x).1[0]
-                            })
-                        }),
-                    ),
-                ],
-            );
-        }
-    }
 }
 
 /// Whether each ruled table's far ring was dearer.
@@ -824,97 +769,56 @@ fn plucked_tables(pass: usize) -> Vec<bool> {
     dearer
 }
 
-/// Why a pickup may cost five times as much on one machine: sound that has died
-/// away, or a whole number read as a float. Every one of them the same code but
-/// for what is said.
-fn why(pass: usize) {
+fn bowed_tables(pass: usize) {
+    // Every sort of string on one note at one rate, each with four stiffness
+    // filters, and nobody touching it.
     let n = RATE as usize / 2;
-    let set = Set {
+    let a = plucked(Set {
         hz: 110.0,
-        stiff: 1e-4,
+        stiff: 5e-5,
         palm: None,
         wear: 0.0,
-        coils: true,
+        coils: false,
+    });
+    let far = FarRing::of(&a);
+    let made = dsp::cello::Strung {
+        hz: 110.0,
+        ..Size::CELLO.strings[1]
     };
-    let loud = plucked(set);
-    let after = |seconds: usize| {
-        let mut s = loud.clone();
-        let (mut most, mut small) = (0.0f32, 0u32);
-        for i in 0..seconds * RATE as usize {
-            s.run(0.0);
-            let heard = s.heard();
-            small += u32::from(heard.is_subnormal());
-            if i + 4410 > seconds * RATE as usize {
-                most = most.max(heard.abs());
-            }
-        }
-        if pass == 1 {
-            println!("@P after {seconds} s: still {most:e} loud, {small} subnormal samples so far");
-        }
-        s
-    };
-    // (It rings 8 s to -60 dB, and is nothing at -480.)
-    let (old, older, last) = (after(8), after(40), after(62));
-    let far = FarRing::of(&loud);
+    let (mut two, mut one) = (
+        Str::<false>::new(RATE, made, 1),
+        Str::<true>::new(RATE, made, 1),
+    );
+    for _ in 0..4000 {
+        two.pull_aside(20.0, 0.1);
+        one.pull_aside(20.0, 0.1);
+        two.arrive(&NONE, None);
+        one.arrive(&NONE, None);
+        two.depart(0.0);
+        one.depart(0.0);
+    }
     table(
-        &format!("pass {pass}: why, under a pickup, stiff, 110 Hz"),
+        &format!("pass {pass}: every sort, 110 Hz at 44.1 kHz, ringing"),
         n,
         f64::from(RATE),
         vec![
             (
                 "KsString",
                 Box::new(|| {
-                    timed(&loud, n, |s| {
-                        s.run(0.0);
-                        s.heard()
+                    timed(&a, n, |s| {
+                        let came = s.arrive();
+                        s.leave(black_box(0.0));
+                        came
                     })
                 }),
             ),
             (
                 "itself again",
                 Box::new(|| {
-                    timed(&loud, n, |s| {
-                        s.run(0.0);
-                        s.heard()
-                    })
-                }),
-            ),
-            (
-                "KsString, 60 dB down",
-                Box::new(|| {
-                    timed(&old, n, |s| {
-                        s.run(0.0);
-                        s.heard()
-                    })
-                }),
-            ),
-            (
-                "KsString, 300 dB down",
-                Box::new(|| {
-                    timed(&older, n, |s| {
-                        s.run(0.0);
-                        s.heard()
-                    })
-                }),
-            ),
-            (
-                "KsString, 465 dB down",
-                Box::new(|| {
-                    timed(&last, n, |s| {
-                        s.run(0.0);
-                        s.heard()
-                    })
-                }),
-            ),
-            (
-                "KsString, no pickup",
-                Box::new(|| timed(&loud, n, |s| s.run(0.0))),
-            ),
-            (
-                "one real subnormal a step",
-                Box::new(|| {
-                    timed(&loud, n, |s| {
-                        s.run(0.0) + black_box(1e-40f32) * black_box(0.7f32)
+                    timed(&a, n, |s| {
+                        let came = s.arrive();
+                        s.leave(black_box(0.0));
+                        came
                     })
                 }),
             ),
@@ -923,9 +827,105 @@ fn why(pass: usize) {
                 Box::new(|| {
                     timed(&far, n, |s| {
                         s.step();
-                        s.heard()
+                        let came = s.at_bridge();
+                        s.give(black_box(0.0));
+                        came
                     })
                 }),
+            ),
+            (
+                "cello's, two lines",
+                Box::new(|| {
+                    timed(&two, n, |s| {
+                        let came = s.arrive(black_box(&NONE), None);
+                        s.depart(black_box(0.0));
+                        came
+                    })
+                }),
+            ),
+            (
+                "cello's, one ring",
+                Box::new(|| {
+                    timed(&one, n, |s| {
+                        let came = s.arrive(black_box(&NONE), None);
+                        s.depart(black_box(0.0));
+                        came
+                    })
+                }),
+            ),
+        ],
+    );
+    // As played: twice the rate for the cello, once for the one called low.
+    for size in [Size::CELLO, Size::LOW] {
+        let rate = RATE * size.over as f32;
+        let n = rate as usize / 4;
+        for (name, under) in [
+            ("all four ring", None),
+            ("the lowest bowed", Some(0)),
+            ("the highest bowed", Some(3)),
+        ] {
+            let two = Four::<false>::new(&size, rate, under);
+            let one = Four::<true>::new(&size, rate, under);
+            let body = Body::of(&size.body, rate, size.strings.map(|s| s.z), 1);
+            if pass == 1 {
+                println!(
+                    "@P {} {name}: two lines {}; one ring {}",
+                    size.name,
+                    two.said(n),
+                    one.said(n)
+                );
+            }
+            let hz = size.strings[2].hz / rate;
+            table(
+                &format!("pass {pass}: {}, four strings on a body, {name}", size.name),
+                n,
+                f64::from(rate),
+                vec![
+                    ("two lines", Box::new(|| timed(&two, n, |s| s.step()))),
+                    ("itself again", Box::new(|| timed(&two, n, |s| s.step()))),
+                    ("one ring", Box::new(|| timed(&one, n, |s| s.step()))),
+                    (
+                        "the body alone",
+                        Box::new(|| {
+                            timed(&(body.clone(), 0.0f32), n, |(b, at)| {
+                                *at = (*at + hz).fract();
+                                let x =
+                                    black_box([0.01 * *at, 0.001 * *at, 0.3 - 0.3 * *at, 0.002]);
+                                b.run(x).1[0]
+                            })
+                        }),
+                    ),
+                ],
+            );
+        }
+    }
+}
+
+/// (Second build only.) A small cost of known size: the same string for some
+/// steps more, told as if it were as many.
+fn known_costs(pass: usize) {
+    let n = RATE as usize / 2;
+    let a = plucked(Set {
+        hz: 110.0,
+        stiff: 1e-4,
+        palm: None,
+        wear: 0.0,
+        coils: false,
+    });
+    table(
+        &format!("pass {pass}: known costs, against a wall, stiff, 110 Hz"),
+        n,
+        f64::from(RATE),
+        vec![
+            ("KsString", Box::new(|| timed(&a, n, |s| s.run(0.0)))),
+            ("itself again", Box::new(|| timed(&a, n, |s| s.run(0.0)))),
+            (
+                "3 % more steps",
+                Box::new(|| timed(&a, n + n * 3 / 100, |s| s.run(0.0))),
+            ),
+            (
+                "6 % more steps",
+                Box::new(|| timed(&a, n + n * 6 / 100, |s| s.run(0.0))),
             ),
         ],
     );
