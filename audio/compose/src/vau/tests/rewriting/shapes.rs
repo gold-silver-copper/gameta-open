@@ -267,37 +267,15 @@ fn loud(x: &[f32]) -> f64 {
     (x.iter().map(|x| f64::from(*x).powi(2)).sum::<f64>() / x.len().max(1) as f64).sqrt()
 }
 
-/// What is asked: each word, of the first three instruments of a kind that have
-/// it (all four of the brass), in their order. (Many rows are one instrument.)
+/// What is asked: each word of every instrument that has it, in their order.
 fn asked() -> Vec<(String, Instrument, &'static PortSpec)> {
     let mut all = Vec::new();
-    let mut done: Vec<String> = Vec::new();
     for name in instruments() {
-        let Some((i, _)) = instrument(&name) else {
-            continue;
-        };
-        for k in knobs(i) {
-            let kind = match i {
-                Instrument::Sound(s) => format!("{:?}", std::mem::discriminant(&s)),
-                Instrument::Kit(k) if k.is_acoustic() => "KitAcoustic".to_owned(),
-                Instrument::Kit(_) => "KitMachine".to_owned(),
-                other => format!("{:?}", std::mem::discriminant(&other)),
-            };
-            let key = format!("{} {kind}", k.word);
-            // (Every size of the brass: each has a bell of its own to move.)
-            let most = if matches!(i, Instrument::Brass(_)) {
-                4
-            } else {
-                3
-            };
-            if done.iter().filter(|d| **d == key).count() >= most {
-                continue;
-            }
-            done.push(key);
-            all.push((name.clone(), i, k));
+        if let Some((i, _)) = instrument(&name) {
+            all.extend(knobs(i).into_iter().map(|k| (name.clone(), i, k)));
         }
     }
-    assert!(done.len() > 8, "{done:?}");
+    assert!(all.len() > 500, "{} words", all.len());
     all
 }
 
