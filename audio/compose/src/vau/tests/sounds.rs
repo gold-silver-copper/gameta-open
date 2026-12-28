@@ -31,7 +31,7 @@ fn what_is_drawn_is_there_to_be_turned() {
         if !rows.insert(row) {
             wrong.push(format!("{row} stands twice"));
         }
-        let Some((i, _)) = instrument(&row.replace(' ', "-")) else {
+        let Some((i, _)) = instrument(row) else {
             wrong.push(format!("{row} is no instrument"));
             continue;
         };
@@ -218,7 +218,10 @@ fn what_moves_can_be_rewritten() {
         "(ripple 1/3 0.1 0.4)",
         "(hit-by kick 0.1 0.4)",
         "(hit-by kick 0.1 0.4 1)",
+        "(swell-to kick 0.1 0.4)",
+        "(swell-to kick 0.1 0.4 1)",
         "(while lead 0.1 0.4)",
+        "(while lead 0.4)",
         "(+ (while lead 0 0.2) (hit-by kick 0 0.2))",
         "(* 1/2 (ripple 1 0 0.8))",
         "(+ 0.1 (* 1/3 (ripple 1 0 0.8)))",
@@ -531,7 +534,7 @@ fn eight_songs_in_a_row_have_eight_sounds() {
     let least = |far: &[f64]| far.iter().copied().fold(f64::INFINITY, f64::min);
     let mut wrong = Vec::new();
     for (row, draws) in all() {
-        let word = row.replace(' ', "-");
+        let word = (*row).to_owned();
         let Some((_, chair)) = instrument(&word).filter(|_| !draws.is_empty()) else {
             continue;
         };
@@ -627,7 +630,7 @@ fn no_bass_is_brighter_than_the_growl_he_knows() {
     let most = sung("smooth-growl", "", None) + 1.0;
     let mut asked = Vec::new();
     for (row, draws) in all() {
-        let word = row.replace(' ', "-");
+        let word = (*row).to_owned();
         // (The basses a synth makes: a bass guitar's torn amp was heard, and is liked.)
         let made = |i| match i {
             Instrument::Sound(s) => {
@@ -748,7 +751,7 @@ fn every_kind_is_as_loud_as_its_row(part: usize) {
     };
     let mut asked = Vec::new();
     for (row, draws) in all().skip(part).step_by(LOUD_PARTS) {
-        let word = row.replace(' ', "-");
+        let word = (*row).to_owned();
         let Some((_, chair)) = instrument(&word) else {
             continue;
         };
@@ -820,9 +823,8 @@ const LOUD_PARTS: usize = 4;
 #[test]
 fn every_kind_is_as_loud_as_its_row_0() {
     for row in UNEVEN {
-        let is = |r: &(&str, &[Draw])| r.0.replace(' ', "-") == row;
         assert!(
-            all().any(is),
+            all().any(|r| r.0 == row),
             "{row} is no row, and stands as an uneven one"
         );
     }
@@ -1017,7 +1019,7 @@ fn a_sound_moves_as_it_is_written() {
 /// else its sound says stays; and it is told which there are.
 #[test]
 fn a_sound_can_become_a_kind_of_its_instrument() {
-    let row = all().find(|r| r.0 == "long 808").unwrap();
+    let row = all().find(|r| r.0 == "long-808").unwrap();
     let kinds = row.1.iter().find_map(|d| match d {
         Draw::Of(all) => Some(*all),
         Draw::Word(..) => None,
@@ -1030,13 +1032,12 @@ fn a_sound_can_become_a_kind_of_its_instrument() {
         );
         piece_of("test", 0, page).map(|p| p.versions.last().unwrap().text.clone())
     };
-    for (name, line) in kinds.unwrap() {
-        let name = name.replace(',', "").replace(' ', "-");
+    for &(name, line) in kinds.unwrap() {
         // (By its name alone, too.)
-        for text in [made(&format!("(turned-into {name})")), made(&name)] {
+        for text in [made(&format!("(turned-into {name})")), made(name)] {
             let text = text.unwrap();
             assert!(text.contains("(level -1)"), "{text}");
-            for (word, from, to) in *line {
+            for (word, from, to) in line {
                 let said: Vec<&str> = text.split(&format!("({word} ")).skip(1).collect();
                 assert_eq!(said.len(), 1, "{name}, {word}: {text}");
                 let to_: f32 = said[0].split(')').next().unwrap().parse().unwrap();
@@ -1068,11 +1069,9 @@ fn a_kinds_trim_leaves_the_pages_level() {
         for (kind, trim) in kinds {
             let trim = trim.unwrap_or_else(|| panic!("{row}, {kind} has no trim"));
             let page = format!(
-                "(phrase own ({} (level -4) (trim 5.5)))
+                "(phrase own ({row} (level -4) (trim 5.5)))
                  (song t (bpm 120) (key d minor) (players (v own)) (section 1 full (v (tune (1 4))))
-                   (rewrite own (turned-into {})) (section 1 full (v (tune (1 4)))))",
-                row.replace(' ', "-"),
-                kind.replace(',', "").replace(' ', "-")
+                   (rewrite own (turned-into {kind})) (section 1 full (v (tune (1 4)))))"
             );
             let p = piece_of("test", 0, page).unwrap_or_else(|e| panic!("{row}, {kind}: {e}"));
             let text = &p.versions.last().unwrap().text;
@@ -1123,6 +1122,197 @@ fn a_way_is_hit_as_hard_as_the_stroke() {
     near("(hit-by snare 0.1 0.5)", tape, beats, &[0.1; 6]);
 }
 
+/// A swell is over as they strike, and not before: it is as far as they strike hard,
+/// it does not hurry to one that comes sooner than it is long, and after the last there
+/// is none. From a tape as from a hand.
+#[test]
+fn a_swell_ends_with_the_stroke() {
+    // (Strokes at the beats 2 and 2 1/2, and a soft one at 5.)
+    let hits = "(kick \"--------X-X-----|----o-----------\")";
+    let hand = format!("(drums (grid {hits}))");
+    let tape = format!("(deck (reel 120 0.2 (drums (grid {hits}))))");
+    let near = |set: &str, others: &str, beats: &[f64], want: &[f32]| {
+        let got = folded(set, others, beats).unwrap_or_else(|e| panic!("{set} {others}: {e}"));
+        let same = got.iter().zip(want).all(|(a, b)| (a - b).abs() < 0.03);
+        assert!(same, "{set} {others}: {got:?}, not {want:?}");
+    };
+    let beats = &[0.5, 1.0, 1.5, 1.9, 2.1, 2.4, 2.6, 4.0, 4.75, 5.5];
+    // (Of the second, half a beat after the first, it gets half of the way.)
+    let want = &[0.1, 0.1, 0.3, 0.46, 0.14, 0.26, 0.1, 0.1, 0.265, 0.1];
+    for (who, others) in [
+        ("kick", &hand),
+        ("drums", &hand),
+        ("kick", &tape),
+        ("deck", &tape),
+    ] {
+        near(&format!("(swell-to {who} 0.1 0.5 1)"), others, beats, want);
+    }
+    near(
+        "(swell-to kick 0.1 0.5)",
+        &hand,
+        &[1.4, 1.75, 1.9, 2.25, 2.4],
+        &[0.1, 0.3, 0.42, 0.3, 0.42],
+    );
+    let wrong = folded("(swell-to nobody 0.1 0.5)", &hand, &[0.0]).unwrap_err();
+    assert!(wrong.contains("nobody called `nobody` plays"), "{wrong}");
+}
+
+/// What goes by whether somebody plays in a scene goes by nothing they do in it: it is
+/// there as the scene begins, and `playing` says the same of every one.
+#[test]
+fn a_way_goes_by_who_plays_in_a_scene() {
+    // (In two bars, two in which they enter late, one, two, one and one.)
+    let page = |set: &str| {
+        let hits = "(drums (loop (grid (kick \"X---------------\"))))";
+        let scene = |bars: u32, role: &str, drums: &str| {
+            format!(
+                "(section {bars} {role} (growl (loop (tune (d2 4)))) {drums}
+                   (lead (if (playing drums) (hold 1) (hold 5))))"
+            )
+        };
+        let scenes = [
+            scene(2, "open", ""),
+            scene(2, "full", &format!("(enters 2 {hits})")),
+            scene(1, "quiet", hits),
+            scene(2, "quiet", ""),
+            scene(1, "full", hits),
+            scene(1, "close", ""),
+        ];
+        format!(
+            "(phrase yoi (smooth-growl (fold {set})))
+             (song t (bpm 120) (key d minor) (players (growl yoi) (drums tr808) (lead cello)) {})",
+            scenes.join(" ")
+        )
+    };
+    let at = |set: &str, bars: &[f64]| -> Vec<f32> {
+        let p = piece_of("test", 0, page(set)).unwrap_or_else(|e| panic!("{set}: {e}"));
+        let turned = (0..p.score.parts().len()).flat_map(|k| p.score.turned(k));
+        let line = turned.into_iter().find(|t| t.word == "fold").unwrap();
+        let bar = |b: &f64| Q::bars((b * 256.0) as i64).over(Q::bars(256)).unwrap();
+        bars.iter().map(|b| line.at(bar(b)).unwrap()).collect()
+    };
+    let near = |set: &str, bars: &[f64], want: &[f32]| {
+        let got = at(set, bars);
+        let same = got.iter().zip(want).all(|(a, b)| (a - b).abs() < 0.02);
+        assert!(same, "{set}: {got:?}, not {want:?}");
+    };
+    near(
+        "(while (playing drums) 0.5 0.1)",
+        &[0.5, 1.5, 2.1, 3.5, 4.5, 5.5, 6.5, 7.5, 8.5],
+        &[0.1, 0.3, 0.5, 0.5, 0.3, 0.1, 0.3, 0.3, 0.1],
+    );
+    near(
+        "(while (playing drums) 0.5 0.1 2)",
+        &[1.4, 1.75, 2.1, 4.4, 4.75, 5.1],
+        &[0.1, 0.3, 0.5, 0.5, 0.3, 0.1],
+    );
+    let song = song("t", &page("0"), shelf).unwrap();
+    let sung = (song.music.events.iter()).filter(|e| e.part.as_deref() == Some("lead"));
+    let sung: Vec<f32> = sung
+        .filter_map(|e| match e.what {
+            What::Note { pitch, .. } => Some(pitch),
+            _ => None,
+        })
+        .collect();
+    let (with, without) = (sung[1], sung[0]);
+    assert!(with != without, "{sung:?}");
+    assert_eq!(sung, [without, with, with, without, with, without]);
+    for (set, why) in [
+        (
+            "(while (playing nobody) 0.5 0.1)",
+            "nobody called `nobody` plays",
+        ),
+        (
+            "(while drums 0.5 0.1 2)",
+            "(while player sounding resting) or",
+        ),
+    ] {
+        let said = piece_of("test", 0, page(set)).map(|_| ()).unwrap_err();
+        assert!(said.contains(why), "{set}: {said}");
+    }
+}
+
+/// With no second number it is as the player is by themselves, whoever says that: the
+/// instrument, their line on the page, or nobody.
+#[test]
+fn what_is_left_out_is_the_players_own() {
+    let (growl, _) = instrument("smooth-growl").unwrap();
+    let own = knobs(growl)
+        .iter()
+        .find(|k| k.word == "fold")
+        .unwrap()
+        .default;
+    let sung = "(lead (tune (1 2) (- 2) (1 4)))";
+    let got = folded("(while lead 0.5)", sung, &[0.5, 1.5, 2.5, 3.5, 5.0]).unwrap();
+    assert_eq!(got, [0.5, 0.5, own, own, 0.5]);
+    // Two bars without the drums, two with them, two without.
+    let scene = |role: &str, drums: &str| format!("(section 2 {role} (growl (hold 1)) {drums})");
+    let hits = "(drums (loop (grid (kick \"X---------------\"))))";
+    let lines = [scene("open", ""), scene("full", hits), scene("close", "")].concat();
+    let at = |line: &Curve, bar: f64| {
+        let pts = line.points();
+        let k = pts.partition_point(|p| p.0.to_f64() <= bar);
+        let k = k.clamp(1, pts.len() - 1);
+        let ((a, x), (b, y)) = (pts[k - 1], pts[k]);
+        let along = (bar - a.to_f64()) / (b.to_f64() - a.to_f64());
+        x + (y - x) * along.clamp(0.0, 1.0) as f32
+    };
+    let near = |line: &Curve, own: f32, with: f32| {
+        let half = 0.5 * (own + with);
+        for (bar, want) in [
+            (0.5, own),
+            (1.5, half),
+            (2.1, with),
+            (2.9, with),
+            (3.5, half),
+            (4.1, own),
+            (5.5, own),
+        ] {
+            let got = at(line, bar);
+            assert!((got - want).abs() < 0.02, "bar {bar}: {got}, not {want}");
+        }
+    };
+    let wide = |player: &str, sound: &str| *stripped(player, sound, &lines).unwrap().wide.unwrap();
+    let plain = stripped("", "", &lines).unwrap();
+    near(
+        &wide("(wide (while (playing drums) 2))", ""),
+        plain.track.width,
+        2.0,
+    );
+    // (A pad: by itself, and as its line has it.)
+    for (line, own) in [("", 1.3), ("(wide 1.6)", 1.6)] {
+        let page = format!(
+            "(phrase haze (dark-pads (wide (while (playing drums) 0.5))))
+             (song t (bpm 120) (key d minor) (players (growl haze {line}) (drums tr808)) {lines})"
+        );
+        let p = piece_of("test", 0, page).unwrap();
+        let (_, part, ..) = (p.score.parts().iter())
+            .find(|p| p.0.starts_with("growl"))
+            .unwrap();
+        near(part.out().wide.as_ref().unwrap(), own, 0.5);
+    }
+    let loud = "(level (while (playing drums) -6))";
+    near(
+        &stripped(loud, "", &lines).unwrap().gain.unwrap(),
+        0.0,
+        -6.0,
+    );
+    // (How much of them the room hears each scene leans on as well: so it is what it
+    // is with the same number written out. Of which nobody says any, none at all.)
+    let room = |player: &str, sound: &str| {
+        let strip = stripped(player, sound, &lines).unwrap();
+        let ride = strip.rides.iter().find(|r| r.0 == Bus::Room);
+        ride.unwrap().1.points().to_vec()
+    };
+    for (line, own) in [("(room -9)", -9), ("", -60)] {
+        let left_out = room(line, "(room (while (playing drums) -20))");
+        let written = room(line, &format!("(room (while (playing drums) -20 {own}))"));
+        assert_eq!(left_out, written, "{line}");
+        let other = room(line, "(room (while (playing drums) -20 -15))");
+        assert_ne!(left_out, other, "{line}");
+    }
+}
+
 /// Every kind of every row is told by its name alone, whatever the books call so;
 /// but what the page itself calls so goes before it, if it is an edit.
 #[test]
@@ -1137,24 +1327,23 @@ fn a_kind_is_a_word_in_a_rewrite_of_its_sound() {
     };
     let mut wrong = Vec::new();
     for (row, _) in all() {
-        let word = row.replace(' ', "-");
-        for (kind, line) in kinds_of(&word) {
-            match made(&word, &kind, "(use \"rewriting\")") {
+        for (kind, line) in kinds_of(row) {
+            match made(row, kind, "(use \"rewriting\")") {
                 Ok(text) if line.iter().all(|l| text.contains(&format!("({} ", l.0))) => {}
-                got => wrong.push(format!("{word}, {kind}: {got:?}")),
+                got => wrong.push(format!("{row}, {kind}: {got:?}")),
             }
         }
     }
     assert!(wrong.is_empty(), "{}: {wrong:#?}", wrong.len());
-    let (row, kind) = ("long-808", kinds_of("long-808")[0].0.clone());
+    let (row, kind) = ("long-808", kinds_of("long-808")[0].0);
     for own in [
         format!("(phrase {kind} (set drive 9))"),
         format!("(op {kind} (m) here (set drive 9 m))"),
     ] {
-        let text = made(row, &kind, &own).unwrap();
+        let text = made(row, kind, &own).unwrap();
         assert!(text.contains("(drive 9)"), "{own}: {text}");
     }
-    let tune = made(row, &kind, &format!("(phrase {kind} (tune (1 4)))")).unwrap();
+    let tune = made(row, kind, &format!("(phrase {kind} (tune (1 4)))")).unwrap();
     assert!(!tune.contains("tune"), "{tune}");
 }
 
@@ -1209,8 +1398,8 @@ fn stripped(player: &str, sound: &str, lines: &str) -> Result<Strip, String> {
     );
     let p = piece_of("test", 0, page)?;
     let named = |(n, _): &&(&'static str, Part)| n.starts_with("growl");
-    let mut part = p.score.parts().iter().find(named).unwrap().1.clone();
-    Ok(super::super::strip::of(&mut part).unwrap().clone())
+    let part = p.score.parts().iter().find(named).unwrap();
+    Ok(part.1.out().clone())
 }
 
 /// What moves on a strip is where it is said, is on top of what else moves there,
@@ -1608,7 +1797,7 @@ fn an_echo_of_ones_own() {
     .unwrap();
     assert_eq!(other.score.chart.desk.echoes.len(), 1);
     let strips: Vec<Option<usize>> = (other.score.parts().iter())
-        .map(|(_, part)| super::super::strip::of(&mut part.clone()).unwrap().own_echo)
+        .map(|(_, part)| part.out().own_echo)
         .collect();
     assert!(
         strips.contains(&None) && strips.contains(&Some(0)),

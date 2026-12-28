@@ -1354,9 +1354,10 @@ impl Player {
         self.blower.breathe(&horn.lungs, horn.turns.unsteady);
         let [_, slips] = self.drift.map(|d| d * horn.turns.unsteady);
         let far = 0.5 * self.round;
-        let reach = far - (x + self.lean + horn.lungs.expression.set - self.pulled) * self.round;
+        let reach =
+            far - (x + self.ear.lean + horn.lungs.expression.set - self.pulled) * self.round;
         let slip = SLIPS * self.wanders * slips;
-        self.lip = (self.hz * self.bend * (1.0 + self.lean + horn.lungs.expression.set + slip))
+        self.lip = (self.hz * self.bend * (1.0 + self.ear.lean + horn.lungs.expression.set + slip))
             .clamp(5.0, 0.2 * horn.lungs.rate);
         // The wave coming back to the mouthpiece (a third-order Lagrange
         // read), less what the walls took.
@@ -1764,7 +1765,7 @@ impl Brass {
             return;
         }
         p.vib.depth = 0.0;
-        p.lean = 0.0;
+        p.ear.lean = 0.0;
         p.near = p.near_to;
         (p.sliding, p.mode, p.round) = (0, mode, tube.round);
         // (The tongue's stroke sets the lips going, as hard as it is.)

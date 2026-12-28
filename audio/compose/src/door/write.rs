@@ -17,7 +17,7 @@ use crate::door::{CHAIRS, chair, compose};
 use crate::pattern::form::{Line, Placed};
 use crate::pattern::line::Line as MusicLine;
 use crate::pattern::lower::lower_for_door;
-use crate::pattern::score::{Desk, Out, Part, Score, Sounding, Strip, Struck, Vel, Voiced};
+use crate::pattern::score::{Desk, Part, Score, Sounding, Strip, Struck, Vel, Voiced};
 use crate::pattern::time::{Q, Refused};
 use crate::pattern::tower::{
     Arrangement, Band as TowerBand, GuitarPlayer, ListedPlayer, PadPlayer, Plan as TowerPlan,
@@ -713,7 +713,7 @@ impl TowerPlayer for KitSeat {
     fn polyphony(&self) -> Option<usize> {
         None
     }
-    fn perform(&self, m: &MusicLine, _: &TowerPlan, out: Out) -> Result<(Part, Report), Refused> {
+    fn perform(&self, m: &MusicLine, _: &TowerPlan, out: Strip) -> Result<(Part, Report), Refused> {
         let MusicLine::Drums(strokes) = m else {
             return Err(Refused("kit needs strokes".into()));
         };

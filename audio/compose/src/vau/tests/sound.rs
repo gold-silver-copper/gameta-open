@@ -1152,7 +1152,7 @@ fn smooth_wobble_and_smooth_growl_keep_zero_fold_fm_throat_and_cut_harshness() {
         let score = play::score(&song).unwrap().0;
         let mut saw_wobble = false;
         for (_, part) in score.parts() {
-            if let crate::pattern::score::Part::Wobble(w) = part {
+            if let Some(w) = part.voice::<crate::pattern::score::Wobble>() {
                 saw_wobble = true;
                 assert!(w.fold.is_empty(), "{name}: fold curve must stay empty");
                 assert!(w.throat.is_empty(), "{name}: throat curve must stay empty");
@@ -1164,7 +1164,7 @@ fn smooth_wobble_and_smooth_growl_keep_zero_fold_fm_throat_and_cut_harshness() {
                 assert_eq!(p.index, (0.0, 0.0), "{name}: patch FM index must be 0");
             }
         }
-        assert!(saw_wobble, "{name}: expected Part::Wobble");
+        assert!(saw_wobble, "{name}: expected a wobble");
 
         let iso = heard(&song, 4);
         let (mid, harsh) = harsh_share(&iso);
@@ -1207,12 +1207,9 @@ fn who_is_hit_by_the_kick_goes_down_with_it_live_and_from_tape_and_comes_back() 
     let plain = make("(phrase beat groove)", "0");
     let plain_score = play::score(&plain).unwrap().0;
     for (name, part) in plain_score.parts() {
-        if *name == "pad"
-            && let crate::pattern::score::Part::Pads(p) = part
-            && let crate::pattern::score::Out::Strip(s) = &p.out
-        {
+        if *name == "pad" {
             assert!(
-                s.gain.is_none(),
+                part.out().gain.is_none(),
                 "a pad nobody hits must keep strip.gain None"
             );
         }
@@ -1230,12 +1227,10 @@ fn who_is_hit_by_the_kick_goes_down_with_it_live_and_from_tape_and_comes_back() 
         let mut max_db = f32::NEG_INFINITY;
         let mut saw_pad = false;
         for (name, part) in score.parts() {
-            if *name == "pad"
-                && let crate::pattern::score::Part::Pads(p) = part
-                && let crate::pattern::score::Out::Strip(s) = &p.out
-            {
+            if *name == "pad" {
                 saw_pad = true;
-                let g = s
+                let g = part
+                    .out()
                     .gain
                     .as_ref()
                     .expect("a pad that is hit must have a gain curve");
@@ -2072,7 +2067,7 @@ fn live_drums_have_early_strokes_whole_flams_live_mics_and_exact_band_slams() {
     );
 }
 
-/// `SOUNDS`-driven drums on `trap/ukdrill`, `trap/pluggnb`, `witch house/static`,
+/// Drums as they are drawn (`kinds.vau`) on `trap/ukdrill`, `trap/pluggnb`, `witch house/static`,
 /// `living/night`, and solo `low-clap` vary per song, keep snare/clap crack
 /// (`0.8-2.5 kHz` over `120-400 Hz` body) separate from `>6 kHz` darkness, and
 /// fail red on six planted regressions (including boxy/over-aged snare).
@@ -2261,7 +2256,7 @@ fn drums_vary_and_stay_dark() {
         "living/night: min={night_min:.2} >6={night_6:.2}"
     );
 
-    // 3. Solo low-clap drawn via SOUNDS stays dark (vs 40% >6k on main)
+    // 3. Solo low-clap as it is drawn stays dark (vs 40% >6k on main)
     let clap_tpl = read("c", r#"(song t (bpm 120) (key d minor) (players (clap low-clap)) (section 1 full (clap (grid (clap "----X-------X---") (snare "----X-------X---")))))"#).unwrap();
     let clap_hi6: f64 = (93040..93046u64)
         .map(|n| {
@@ -2272,7 +2267,7 @@ fn drums_vary_and_stay_dark() {
         / 6.0;
     assert!(
         clap_hi6 <= 5.0,
-        "low-clap SOUNDS too bright: >6k={clap_hi6:.2}%"
+        "low-clap as drawn too bright: >6k={clap_hi6:.2}%"
     );
 
     // 4. Six small-page plants (frozen, bright, buried hats, clicky kick, muffled snare, boxy over-aged snare)

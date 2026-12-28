@@ -3,7 +3,7 @@ use super::{Plan, Player, Reason, Report};
 use crate::pattern::form::{Line as Curve, Placed};
 use crate::pattern::line::{Intent, Line, Note};
 use crate::pattern::score::{
-    Fretted, Growled, Guitars, Mouth, Out, Pads, Part, Pitch, Role as SectionRole, Sounding,
+    Fretted, Growled, Mouth, Pads, Part, Pitch, Rigged, Role as SectionRole, Sounding, Strip,
     Swelled, Voiced, Wobble,
 };
 use crate::pattern::time::{Q, Refused, refuse};
@@ -122,7 +122,7 @@ impl<K: Listed> Player for ListedPlayer<K> {
     fn accepts(&self, music: &Line) -> bool {
         matches!(music, Line::Sweeps(_)) == (&self.recipe as &dyn std::any::Any).is::<node::Riser>()
     }
-    fn perform(&self, music: &Line, _: &Plan, out: Out) -> Result<(Part, Report), Refused> {
+    fn perform(&self, music: &Line, _: &Plan, out: Strip) -> Result<(Part, Report), Refused> {
         let mut report = Report::default();
         if let (Line::Sweeps(sweeps), Some(recipe)) = (
             music,
@@ -208,7 +208,7 @@ impl Player for GuitarPlayer {
     fn compass(&self) -> Option<(f32, f32)> {
         Some(self.guitar.range())
     }
-    fn perform(&self, music: &Line, _: &Plan, out: Out) -> Result<(Part, Report), Refused> {
+    fn perform(&self, music: &Line, _: &Plan, out: Strip) -> Result<(Part, Report), Refused> {
         let mut report = Report::default();
         let mut notes = Vec::new();
         let mut guitar = self.guitar;
@@ -241,12 +241,15 @@ impl Player for GuitarPlayer {
             });
         }
         Ok((
-            Part::Guitars(Guitars {
-                guitar,
-                takes: self.takes,
-                notes,
+            Part::Voiced {
+                voice: Box::new(Rigged {
+                    guitar,
+                    takes: self.takes,
+                    spread: 1.0,
+                    notes,
+                }),
                 out,
-            }),
+            },
             report,
         ))
     }
@@ -286,11 +289,14 @@ impl Player for PadPlayer {
     fn compass(&self) -> Option<(f32, f32)> {
         Some(node::Pad::with(self.setting).range())
     }
-    fn perform(&self, music: &Line, plan: &Plan, mut out: Out) -> Result<(Part, Report), Refused> {
+    fn perform(
+        &self,
+        music: &Line,
+        plan: &Plan,
+        mut out: Strip,
+    ) -> Result<(Part, Report), Refused> {
         // In open space let the upper partials flower towards the hand-off.
-        if self.role == Role::Pad
-            && let Out::Strip(strip) = &mut out
-        {
+        if self.role == Role::Pad {
             let mut ceiling = Curve::new();
             for s in &plan.sections {
                 let top = 1250.0 + 4800.0 * s.energy;
@@ -303,7 +309,7 @@ impl Player for PadPlayer {
                 ceiling.reach(s.span.from(), from, Q::ratio::<1, 2048>())?;
                 ceiling.to(s.span.to(), to)?;
             }
-            strip.lowpass = under_ride(ceiling, &strip.lowpass)?;
+            out.lowpass = under_ride(ceiling, &out.lowpass)?;
         }
         let mut report = Report::default();
         let mut notes = Vec::new();
@@ -324,11 +330,13 @@ impl Player for PadPlayer {
             });
         }
         Ok((
-            Part::Pads(Pads {
-                setting: self.setting,
-                notes,
+            Part::Voiced {
+                voice: Box::new(Pads {
+                    setting: self.setting,
+                    notes,
+                }),
                 out,
-            }),
+            },
             report,
         ))
     }
@@ -510,25 +518,27 @@ impl Player for WobblePlayer {
     fn compass(&self) -> Option<(f32, f32)> {
         Some(node::Wobble::new(self.preset).range())
     }
-    fn perform(&self, music: &Line, plan: &Plan, out: Out) -> Result<(Part, Report), Refused> {
+    fn perform(
+        &self,
+        music: &Line,
+        plan: &Plan,
+        mut out: Strip,
+    ) -> Result<(Part, Report), Refused> {
         let mut report = Report::default();
-        let mut out = out;
-        if let Out::Strip(strip) = &mut out {
-            if let Some((v, _)) = self.vowel {
-                strip.track.width = v.width;
-                strip.track.crossover = 150.0;
-                strip.track.low_mono = true;
-            }
-            // Keep the formants, roll off the fold's upper partials.
-            let mut ceiling = Curve::new();
-            for s in &plan.sections {
-                ceiling.to(
-                    s.span.from(),
-                    1500.0 + (self.vowel.map_or(6000.0, |(v, _)| v.ceiling_hz) - 1500.0) * s.energy,
-                )?;
-            }
-            strip.lowpass = under_ride(ceiling, &strip.lowpass)?;
+        if let Some((v, _)) = self.vowel {
+            out.track.width = v.width;
+            out.track.crossover = 150.0;
+            out.track.low_mono = true;
         }
+        // Keep the formants, roll off the fold's upper partials.
+        let mut ceiling = Curve::new();
+        for s in &plan.sections {
+            ceiling.to(
+                s.span.from(),
+                1500.0 + (self.vowel.map_or(6000.0, |(v, _)| v.ceiling_hz) - 1500.0) * s.energy,
+            )?;
+        }
+        out.lowpass = under_ride(ceiling, &out.lowpass)?;
         let hits = play(
             &node::Wobble::new(self.preset),
             music,
@@ -554,20 +564,22 @@ impl Player for WobblePlayer {
             });
         }
         Ok((
-            Part::Wobble(Wobble {
-                preset: self.preset,
-                notes,
-                mouth: (!rides.periods.is_empty()).then_some(Mouth {
-                    periods: rides.periods,
-                    depth: rides.depth,
-                    open: Curve::new(),
-                    struck: Vec::new(),
+            Part::Voiced {
+                voice: Box::new(Wobble {
+                    preset: self.preset,
+                    notes,
+                    mouth: (!rides.periods.is_empty()).then_some(Mouth {
+                        periods: rides.periods,
+                        depth: rides.depth,
+                        open: Curve::new(),
+                        struck: Vec::new(),
+                    }),
+                    fold: rides.fold,
+                    throat: rides.throat,
+                    drive: rides.drive,
                 }),
-                fold: rides.fold,
-                throat: rides.throat,
-                drive: rides.drive,
                 out,
-            }),
+            },
             report,
         ))
     }
@@ -606,15 +618,8 @@ fn a_filter_ride_stays_inside_each_players_sound() -> Result<(), Refused> {
             preset: *preset,
             vowel: Some((v, 0)),
         };
-        let (Part::Wobble(w), _) = player.perform(
-            &Line::Notes(Role::Bass, vec![]),
-            &plan,
-            Out::Strip(ride.clone()),
-        )?
-        else {
-            panic!()
-        };
-        let Out::Strip(s) = w.out else { panic!() };
+        let (part, _) = player.perform(&Line::Notes(Role::Bass, vec![]), &plan, ride.clone())?;
+        let s = part.out();
         assert_eq!(s.track.width, v.width, "{name}");
         assert_eq!(
             s.lowpass.points(),
@@ -631,12 +636,8 @@ fn a_filter_ride_stays_inside_each_players_sound() -> Result<(), Refused> {
         role: Role::Pad,
         setting: node::pad::WARM.pad,
     };
-    let (Part::Pads(p), _) =
-        pad.perform(&Line::Notes(Role::Pad, vec![]), &plan, Out::Strip(ride))?
-    else {
-        panic!()
-    };
-    let Out::Strip(s) = p.out else { panic!() };
+    let (part, _) = pad.perform(&Line::Notes(Role::Pad, vec![]), &plan, ride)?;
+    let s = part.out();
     let from = 0.6 * 6050.;
     let to = 0.45 * 6050.;
     assert_eq!(
@@ -668,8 +669,8 @@ mod tests {
         Plan::new(Bpm::whole(120).unwrap(), 0, Q::bars(2), vec![section]).unwrap()
     }
 
-    fn out() -> Out {
-        Out::Strip(Strip::plain(Track::LOW))
+    fn out() -> Strip {
+        Strip::plain(Track::LOW)
     }
 
     fn line(role: Role, notes: &[(i64, f32)]) -> Line {
@@ -734,23 +735,23 @@ mod tests {
             assert_eq!((report.given, report.missed.len()), (3, 0));
             assert_eq!(report.voices, [Some(0)], "{}", player.name());
             let high = |p: Pitch| p.get() as f32;
-            let is: Vec<(Q, Q, f32)> = match &part {
-                Part::Guitars(g) => (g.notes.iter())
+            let is: Vec<(Q, Q, f32)> = if let Some(g) = part.voice::<Rigged>() {
+                (g.notes.iter())
                     .map(|n| (n.at, n.len, high(n.v.pitch)))
-                    .collect(),
-                Part::Wobble(w) => (w.notes.iter())
+                    .collect()
+            } else if let Some(w) = part.voice::<Wobble>() {
+                (w.notes.iter())
                     .map(|n| (n.at, n.len, high(n.v.pitch)))
-                    .collect(),
-                Part::Pads(p) => (p.notes.iter())
+                    .collect()
+            } else if let Some(p) = part.voice::<Pads>() {
+                (p.notes.iter())
                     .map(|n| (n.at, n.len, high(n.v.pitch)))
-                    .collect(),
-                Part::Voiced { voice, .. } => {
-                    let keys = voice.any().downcast_ref::<Voiced<node::Grand>>();
-                    (keys.unwrap().notes.iter())
-                        .map(|n| (n.at, n.len, n.v.hit.pitch))
-                        .collect()
-                }
-                Part::Tape { .. } => panic!("a tape"),
+                    .collect()
+            } else {
+                let keys = part.voice::<Voiced<node::Grand>>().unwrap();
+                (keys.notes.iter())
+                    .map(|n| (n.at, n.len, n.v.hit.pitch))
+                    .collect()
             };
             let two = Q::sixteenths(2);
             let want = notes.map(|(at, pitch)| (Q::sixteenths(at), two, pitch));
@@ -770,10 +771,9 @@ mod tests {
         };
         let play = |energy, notes: &[(i64, f32)]| {
             let music = line(Role::Bass, notes);
-            let (Part::Wobble(w), _) = player.perform(&music, &plan(energy), out()).unwrap() else {
-                panic!("no wobble")
-            };
-            let mouth = w.mouth.unwrap();
+            let (part, _) = player.perform(&music, &plan(energy), out()).unwrap();
+            let w = part.voice::<Wobble>().unwrap();
+            let mouth = w.mouth.clone().unwrap();
             let first = |l: &Curve| l.points()[0].1;
             let wide = [&mouth.depth, &w.fold, &w.throat].map(first);
             (mouth.periods[0], wide)

@@ -44,6 +44,13 @@
 (op put-for (word thing m) here
   (if (count m) (item-by-item (vau (x k all) there (put-for word thing x)) m) (if (is m word) thing m)))
 ; ---- Before the line ----
+; Who has the low end comes to the root the scene begins on from so far off (5: from
+; five semitones over it), and slides home as it begins.
+(op slides ('old 'new beats from 'who) here
+  (let home '(low (low (low (tune (,(begins-on here) ,beats hard (bend ,(- 0 from))))))))
+  ; (Where all of it has sunk, so has its root.)
+  (let there (if (is (called (source 'way here)) 'fallen) '(fallen ,home) home))
+  (if (line-of new who here) '(leading-in ,beats (heat ,(heat-of old here) (,who (free (transpose ,from ,there))))) '(par)))
 ; The coming tune's first notes, last of them first: whoever will sing it comes
 ; to its first note by the way the tune itself will leave it.
 (op upbeat ('old 'new beats '...who) here
@@ -219,11 +226,12 @@
   (let round (if u (some-lines (nth lines u) 3 999) '(round)))
   (let as-far (if u (last-of-rounds round scenes (bars-until lines scenes (- u 1)) (ends-at (nth lines u) lines here) 1 1) 0))
   (let gone-along (if u '(,(called lines) ,@(some-lines lines 1 (- u 1)) ,@round ,@(some-lines round 1 as-far) ,@(some-lines lines (+ u 1) 999)) lines))
+  (let names (item-by-item (vau (p k all) there (nth p 1)) scenes))
   (let found (item-by-item (vau (x k all) there
-      (if (if (= k 1) 0 (scene-is x scenes 2)) '(found ,x ,k) '(none))) gone-along))
+      (if (if (= k 1) 0 (says names x)) '(found ,x ,k) '(none))) gone-along))
   ; (What is written over a scene, and on which line: `(edit 12 drop (hotter 0.02))`.)
   (let made-over (item-by-item (vau (l k all) there
-      (if (= k 1) 'first (if (if (if (count l) (is (called l) 'rewrite) 0) (scene-is (nth l 1) scenes 2) 0) '(edit ,k ,(nth l 1) ,@(tail l)) '(none)))) gone-along))
+      (if (= k 1) 'first (if (if (if (count l) (is (called l) 'rewrite) 0) (says names (nth l 1)) 0) '(edit ,k ,(nth l 1) ,@(tail l)) '(none)))) gone-along))
   (let first-one (scene-of (nth found 1) scenes))
   (let since (edits-of (nth found 1) made-over))
   (let ways (ways-along 2 found scenes gone-along made-over rows '(ways first)
@@ -339,7 +347,9 @@
       (if (= k 1) '(none-yet) (if (if (is (nth e 2) name) (< (eval (nth e 1) there) at-line) 0) '(several ,@(tail (tail e))) '(none)))) made-over))
 (op cast-of (scene since) here
   (let those (players-of scene))
-  (recast those those since 2))
+  (recast those those since (+ 1 (if (says since 'as-written) (written-anew-at since 'as-written (count since)) 1))))
+; (What was written over it before it was as written is gone.)
+(op written-anew-at (l word k) here (if (if (< k 2) 1 (is (nth l k) word)) k (written-anew-at l word (- k 1))))
 (op recast (at-first cast since k) here
   (if (< (count since) k) cast (recast at-first (recast-by at-first cast (nth since k)) since (+ k 1))))
 ; (Of a scene written over: as it was, `but` for some, and with these besides.)
@@ -373,7 +383,7 @@
   (let how (called asked))
   (let stops (is how 'stop-short))
   (let way (if stops (with-singers asked) asked))
-  (let two (is how 'leans))
+  (let two (+ (is how 'leans) (is how 'slides)))
   (let needs (way-needs how))
   (let who (item-by-item (vau (w k all) there
       (if (= k 1) w (if (< k (+ 3 two)) '(none) (if (if (can-go needs w old-cast new-cast tunes) 1 (if stops (* (says come w) (says (nth new-cast 2) w)) 0)) w '(none))))) '(who first ,@way)))

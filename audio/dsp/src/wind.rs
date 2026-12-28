@@ -55,16 +55,12 @@
 //! harder is thrown further across the edge. Vibrato is the breath's
 //! pressure rocking, in a note that is sung.
 //!
-//! Shared with the brass ([`crate::brass`]): the method (a valve solved
-//! each sample against the wave that comes back, a player who sets
-//! mouth and tube for each note from the tube's own losses, an ear that
-//! trims it, a line evened by what the far end lets out, strokes as a
-//! player's breath) and what a tube of air is (`tube`: the
-//! speed of sound, the walls' losses, the players). Not the tube
-//! itself: a brass tube ends in a flare whose reflection is worked out
-//! slice by slice and its wave steepens on the way; a woodwind's ends
-//! in a row of holes, is cut in two at a vent, and its wave does not
-//! steepen.
+//! The tube, its reed and its jet are [`crate::tube`]'s, which the organ's
+//! pipes are made of too: here is what a woodwind sets them to, and who plays
+//! it. Shared with the brass ([`crate::brass`]) is the player: breath, tongue,
+//! ear and vibrato ([`crate::blown`]). A brass tube is still its own: it ends in
+//! a flare whose reflection is worked out slice by slice, and its wave steepens
+//! on the way.
 //!
 //! Not in the model: the reed's own resonance as more than a lag, the
 //! bell of a clarinet or an oboe (their lowest notes end at holes like
@@ -82,11 +78,9 @@ use crate::filter::Biquad;
 use crate::held;
 use crate::noise::White;
 use crate::part::Part as _;
-use crate::ring::Ring;
 use crate::smooth::coef;
-use crate::tube::{self, Breath, C, lag, pole};
+use crate::tube::{self, Breath, C, Cut, Jet, Mouth as Sounds, Reed, Tube, pole};
 
-use std::f32::consts::TAU;
 use std::ops::{Deref, DerefMut};
 
 /// How soon a player who comes to a note from under it is there (s).
@@ -434,6 +428,15 @@ impl Patch {
         over.map_or(1, |(_, which)| u32::from(*which).max(1))
     }
 
+    /// A jet aimed as the patch has it. (The player holds the lips so near the
+    /// edge that the softest breath throws the jet `thrown` times as far as the
+    /// tube needs to speak.)
+    fn aims(&self, cut: &mut Cut) {
+        if let Mouth::Jet { thrown, aimed, .. } = self.mouth {
+            cut.aim(aimed, thrown / self.breath.0);
+        }
+    }
+
     /// Whether a reed sounds it.
     fn reed(&self) -> bool {
         matches!(self.mouth, Mouth::Reed { .. })
@@ -455,45 +458,19 @@ struct Shop {
     /// The low-pass of the breath beside a note, a sample, and of a jet's noise.
     hush: f32,
     soft: f32,
-    /// The holes' low-pass, a sample; the stub of a cone, in samples
-    /// both ways.
-    holes: f32,
+    /// The stub of a cone, in samples both ways.
     stub: usize,
-    /// A jet's: its mouth hole's low-pass, a sample; where it is aimed
-    /// (the share of it that goes into the tube with nothing pushing
-    /// it); and the softest breath times how fast that share changes
-    /// with a push there.
-    lips: f32,
-    aimed: f32,
-    softest: f32,
 }
 
 /// The tube as it is fingered for a note.
 #[derive(Clone, Copy)]
-struct Tube {
-    /// Samples from the mouth to the vent and from the vent to the open
-    /// hole (whole), and what is left of the way back (a fraction more
-    /// than the way to the vent).
-    upper: usize,
-    lower: usize,
-    reach: f32,
-    /// Both ways, in samples.
-    round: f32,
-    /// The walls' losses a round trip: a low-pass and a share.
-    walls: f32,
-    kept: f32,
-    /// The vent is open, and what it leaves of the pressure at it.
-    vented: bool,
-    vent: f32,
+struct Fingered {
+    cut: Cut,
     /// How wide the reed stands open for this note (on a cone: for a
     /// breath of one).
     gape: f32,
-    /// Samples the jet takes to cross, and the least a push must throw
-    /// it for the tube to speak (what the tube and its ends lose of a
-    /// wave a round trip).
-    cross: f32,
+    /// The least breath that sounds a reed's tube.
     least: f32,
-    sums: f32,
     /// What the holes let out of the note, of what reaches them.
     heard: f32,
 }
@@ -503,24 +480,9 @@ crate::restored! {
     #[derive(Clone)]
     struct Player {
         blower: Blower,
-        /// The wave on its way down from the mouth to the vent and from the
-        /// vent to the holes, and on its way back up.
-        down: [Ring<f32>; 2],
-        up: [Ring<f32>; 2],
-        /// A cone's stub, and a jet on its way across.
-        stub: Ring<f32>,
-        jet: Ring<f32>,
         tube: Tube,
-        /// The filters' states: the holes, the walls, the mouth hole's own
-        /// end, the reed's lag.
-        holes: f32,
-        walls: f32,
-        lip: f32,
-        reed: f32,
-        swung: f32,
-        /// The pressure in the mouthpiece, and how wide the reed stands
-        /// open for the note.
-        p: f32,
+        cut: Cut,
+        /// How wide the reed stands open for the note.
         gape: f32,
         /// How far under its note it still is (a share of the pitch).
         under: f32,
@@ -546,36 +508,11 @@ impl DerefMut for Player {
 }
 
 impl Player {
-    fn new(rate: f32, lowest: f32, seed: u32) -> Player {
-        let len = ((1.5 * rate / lowest.max(1.0)) as usize + 16).next_power_of_two();
-        let tube = Tube {
-            upper: 2,
-            lower: 2,
-            reach: 2.0,
-            round: 8.0,
-            walls: 1.0,
-            kept: 0.9,
-            vented: false,
-            vent: 1.0,
-            gape: 0.4,
-            cross: 4.0,
-            least: 0.2,
-            sums: 0.1,
-            heard: 0.1,
-        };
+    fn new(rate: f32, lowest: f32, cut: Cut, seed: u32) -> Player {
         Player {
             blower: Blower::new(rate, seed),
-            down: [Ring::new(len), Ring::new(len)],
-            up: [Ring::new(len), Ring::new(len)],
-            stub: Ring::new(len),
-            jet: Ring::new(len),
-            tube,
-            holes: 0.0,
-            walls: 0.0,
-            lip: 0.0,
-            reed: 0.0,
-            swung: 0.0,
-            p: 0.0,
+            tube: Tube::new((1.5 * rate / lowest.max(1.0)) as usize),
+            cut,
             gape: 0.4,
             under: 0.0,
             rush: Biquad::bandpass(rate, RUSH.0, RUSH.1),
@@ -594,133 +531,35 @@ impl Player {
         let rock = 1.0 + self.blower.rocked(&shop.lungs, turns.rock);
         let breath = self.mouth * rock;
         self.under -= self.under * shop.nods;
-        let tube = self.tube;
-        // The wave coming back up to the mouth, less what the walls took.
         let off = shop.lungs.expression.set + shop.lungs.expression.ratio - 1.0;
-        let reach = tube.reach - (self.lean + off + slip - self.under) * tube.round;
-        let came = self.up[0].read(reach - 1.0);
-        self.walls += tube.walls * (came - self.walls);
-        if !self.walls.is_finite() {
-            self.walls = 0.0;
-        }
-        let back = tube.kept * self.walls;
+        let round = self.cut.round;
+        let reach = round - (self.ear.lean + off + slip - self.under) * round;
         let hiss = turns.air * self.noise.sample();
-        // The mouth: what it sends down the tube for what came back.
-        let sent = match (patch.mouth, patch.bore) {
-            (Mouth::Reed { quick, .. }, bore) => {
-                // A cone's stub, open at its far end, beside the tube.
-                let tubes = if matches!(bore, Bore::Cone(_)) {
-                    2.0
-                } else {
-                    1.0
-                };
-                let stub = if tubes > 1.5 {
-                    -patch.ends * self.stub.back(shop.stub.max(1) - 1)
-                } else {
-                    0.0
-                };
-                // With no air through the reed the pressure would be
-                // `still`; each unit of flow adds `1 / tubes`.
-                let still = 2.0 / tubes * (back + stub);
-                // The reed's opening: all of it with no pressure across
-                // it, none when the pressure that shuts it is across it.
-                let gap = (1.0 - self.reed).clamp(0.0, 2.0);
+        let blown = match patch.mouth {
+            Mouth::Reed { .. } => {
                 // (On a cone the lips follow the breath the player is
                 // going to, a rocking one too: the reed's opening goes
                 // as the breath squared.)
-                let lips = if tubes > 1.5 {
-                    (rock * to / self.press.max(1e-3)).clamp(0.4, 1.5).powi(2)
-                } else {
-                    1.0
+                let lips = match patch.bore {
+                    Bore::Cone(_) => (rock * to / self.press.max(1e-3)).clamp(0.4, 1.5).powi(2),
+                    Bore::Cylinder => 1.0,
                 };
-                let a = self.gape * lips * gap * (1.0 + habits.hiss * hiss) / tubes;
-                let across = breath - still;
-                let y = 0.5 * ((a * a + 4.0 * across.abs()).sqrt() - a);
-                self.p = breath - across.signum() * y * y;
-                self.reed += pole(shop.lungs.rate, quick) * ((breath - self.p) - self.reed);
-                self.stub.push(self.p - stub);
-                self.p - back
+                self.gape * lips * (1.0 + habits.hiss * hiss)
             }
-            (
-                Mouth::Jet {
-                    thrown,
-                    aimed,
-                    noise,
-                },
-                _,
-            ) => {
-                // The mouth hole is an open end of its own: long waves
-                // turn back upside down, the rest goes out.
-                self.lip += shop.lips * (back - self.lip);
-                // The push on the jet where it leaves the lips, and that
-                // push as it reaches the edge.
-                // What pushes it is how far the air has swung, which is
-                // the pressure summed: a quarter of a period behind it,
-                // and less the higher. (Nothing is taken out of the
-                // sum: a steady drift of air in the tube pushes the jet
-                // too, so it stays longer on one side than the other,
-                // which is the even harmonics.)
-                self.swung += tube.sums * (back - self.swung);
-                // (Written before it is read: what crossed `whole` samples
-                // ago is `whole` back from this one.)
-                self.jet.push(self.swung);
-                let cross = tube.cross.clamp(1.0, self.jet.len() as f32 - 3.0);
-                let whole = cross as usize;
-                let part = cross - whole as f32;
-                let (near, next) = (self.jet.back(whole), self.jet.back(whole + 1));
+            Mouth::Jet { noise, .. } => {
                 let [once, soft] = &mut self.soft;
                 *once += shop.soft * (hiss - *once);
                 *soft += shop.soft * (*once - *soft);
-                let aside = near + (next - near) * part + noise * breath * *soft;
-                // Into the tube or past it, no further than it is wide.
-                // (The player holds the lips so near the edge that the
-                // softest breath throws the jet `thrown` times as far
-                // as the tube needs to speak.)
-                let near = thrown * tube.least / shop.softest;
-                let drive = breath * ((near * aside + aimed).tanh() - shop.aimed);
-                self.p = back;
-                drive - self.lip
+                noise * breath * *soft
             }
         };
-        if !(self.p.is_finite()
-            && self.reed.is_finite()
-            && self.lip.is_finite()
-            && self.swung.is_finite())
-        {
-            (self.p, self.reed, self.lip, self.swung) = (0.0, 0.0, 0.0, 0.0);
-        }
+        self.tube.run(&self.cut, breath, reach, blown, 1.0);
         let window = if self.follow > 0.02 { 0.05 } else { 0.0 };
         self.blower
-            .listen(&shop.lungs, self.p, 1.0 - self.under, window, LEAN);
-        let sent = if sent.is_finite() { sent } else { 0.0 };
-        // Down to the vent; there the two waves meet. An open vent is
-        // a small hole the air is dragged through: it takes a share of
-        // whatever pressure there is at it, and a resonance that has
-        // none there loses nothing.
-        let a = self.down[0].back(tube.upper.saturating_sub(1));
-        let b = self.up[1].back(tube.lower.saturating_sub(1));
-        let both = a + b;
-        let here = if tube.vented { tube.vent * both } else { both };
-        let (on_down, on_up) = (here - b, here - a);
-        // Down to the holes: what comes back, and what goes out.
-        let arrived = self.down[1].back(tube.lower.saturating_sub(1));
-        self.holes += shop.holes * (arrived - self.holes);
-        if !self.holes.is_finite() {
-            self.holes = 0.0;
-        }
-        let returned = -self.holes;
-        let ([down, on], [up, back_up]) = (&mut self.down, &mut self.up);
-        for (line, value) in [
-            (down, sent),
-            (on, on_down),
-            (back_up, returned),
-            (up, on_up),
-        ] {
-            line.push(if value.is_finite() { value } else { 0.0 });
-        }
-        let sound = self.p.abs().max(arrived.abs());
+            .listen(&shop.lungs, self.tube.p, 1.0 - self.under, window, LEAN);
+        let sound = self.tube.p.abs().max(self.tube.arrived.abs());
         self.passes(sound);
-        let heard = self.level * (arrived + returned);
+        let heard = self.level * self.tube.end_lets();
         if habits.air <= 0.0 {
             return heard;
         }
@@ -772,9 +611,6 @@ impl Wind {
         // (A tube an octave and a half under its lowest note: the
         // longest the second and third registers finger.)
         let lowest = crate::hz(low) / 3.0;
-        let players = (0..blown::PLAYERS as u32)
-            .map(|i| Player::new(rate, lowest, seed ^ (i * 7919 + 13)))
-            .collect();
         let stub = match patch.bore {
             Bore::Cone(tip) => (2.0 * tip / C * rate).round() as usize,
             Bore::Cylinder => 0,
@@ -798,25 +634,24 @@ impl Wind {
                 nods: coef(rate, NODS),
                 hush: pole(rate, HUSH),
                 soft: pole(rate, SOFT),
-                holes: 0.0,
                 stub,
-                lips: 0.0,
-                aimed: 0.0,
-                softest: 1.0,
             },
-            players,
+            players: Vec::with_capacity(blown::PLAYERS),
             clock: 0,
             middle: 1.0,
             jitter: White::new(seed ^ 0x5bd1_e995),
         };
-        wind.fit();
-        wind.middle = wind.tube((0.5 * (low + top)).round()).heard;
+        let middle = wind.tube((0.5 * (low + top)).round());
+        wind.middle = middle.heard;
+        let players = (0..blown::PLAYERS as u32)
+            .map(|i| Player::new(rate, lowest, middle.cut, seed ^ (i * 7919 + 13)));
+        wind.players.extend(players);
         wind
     }
 
     /// The instrument as its player's lips and fingers have it.
     fn fit(&mut self) {
-        let (own, turns, rate) = (self.own, self.shop.turns, self.shop.lungs.rate);
+        let (own, turns) = (self.own, self.shop.turns);
         self.patch.holes = own.holes * 1.6f32.powf(-turns.covered);
         self.patch.mouth = match own.mouth {
             Mouth::Reed { open, quick } => Mouth::Reed {
@@ -833,60 +668,74 @@ impl Wind {
                 noise,
             },
         };
-        let aimed = match self.patch.mouth {
-            Mouth::Jet { aimed, .. } => aimed.tanh(),
-            Mouth::Reed { .. } => 0.0,
-        };
         // (A jet aimed off its edge, a reed let loose and holes half shut are
         // softer: who listens is so much nearer.)
         let lip = match own.mouth {
-            Mouth::Jet { .. } => 0.3 * turns.lip.max(0.0),
+            Mouth::Jet { .. } => 0.4 * turns.lip.max(0.0),
             Mouth::Reed { .. } => 0.2 * (-turns.lip).max(0.0),
         };
         self.patch.gain = own.gain * (1.0 + lip + 0.15 * turns.covered.max(0.0));
-        let shop = &mut self.shop;
-        shop.holes = pole(rate, self.patch.holes);
-        shop.lips = pole(rate, 1.5 * self.patch.holes);
-        (shop.aimed, shop.softest) = (aimed, own.breath.0 * (1.0 - aimed * aimed));
+        let (end, now) = (self.ends(), self.mouth(1.0));
+        for p in &mut self.players {
+            p.cut.end = Some(end);
+            match (&mut p.cut.mouth, now) {
+                (Sounds::Jet(jet), Sounds::Jet(now)) => jet.lips = now.lips,
+                (reed, now) => *reed = now,
+            }
+            self.patch.aims(&mut p.cut);
+        }
+    }
+
+    /// The low-pass of the first open holes.
+    fn ends(&self) -> f32 {
+        pole(self.shop.lungs.rate, self.patch.holes)
+    }
+
+    /// What sounds the tube, on a note of `hz`.
+    fn mouth(&self, hz: f32) -> Sounds {
+        let rate = self.shop.lungs.rate;
+        match self.patch.mouth {
+            Mouth::Reed { quick, .. } => Sounds::Reed(Reed {
+                stub: self.shop.stub,
+                ends: self.patch.ends,
+                ..Reed::follows(rate, quick)
+            }),
+            // (Its push is summed by a low-pass a quarter of the note.)
+            Mouth::Jet { .. } => {
+                let lips = pole(rate, 1.5 * self.patch.holes);
+                Sounds::Jet(Jet::new(lips, [pole(rate, 0.25 * hz), 1.0], 1.0, 1.0))
+            }
+        }
     }
 
     /// The tube as it is fingered for a note (MIDI): as long as puts the
     /// resonance its register speaks on on the note, with what the holes
     /// and the walls each hold a wave back by; its vent open in an upper
     /// register; its jet's crossing set for the note.
-    fn tube(&self, note: f32) -> Tube {
+    fn tube(&self, note: f32) -> Fingered {
         let (rate, patch) = (self.shop.lungs.rate, self.patch);
         let hz = crate::hz(note);
-        let w = TAU * hz / rate;
         let mode = patch.resonance(note) as f32;
-        // The walls: a round trip of this tube loses so much at the
-        // note (and more of what is higher).
-        let long = C * mode / hz;
-        let lost = tube::walls(hz, patch.radius, long).clamp(0.5, 0.999);
-        // (A knob out of reason is the walls of a plain bore: a pole
-        // that is not a number would stop the tube for good.)
-        let walls = held(patch.walls, 0.5, 40.0, 6.0);
-        let walls = pole(rate, walls * hz);
-        let (late, left) = lag(walls, w);
-        // (An end open to the air gives some of every wave to it: a
-        // flute has two.)
-        let kept = (patch.ends * lost / left.max(1e-3)).min(0.999);
-        let (held, turned) = lag(self.shop.holes, w);
-        let (_, at_lips) = lag(pole(rate, 1.5 * patch.holes), w);
-        let comes_back = (lost * patch.ends * turned).clamp(0.05, 0.999);
         // How many turns of the note a round trip is: a cylinder shut
         // at a reed has a resonance where half a turn is left over
         // (the reed's end turns nothing, the holes' end half a turn); a
         // cone with its stub, and a flute, at whole turns.
-        let stub = self.shop.stub as f32;
-        let (turns, both_ends) = match (patch.mouth, patch.bore) {
-            (Mouth::Reed { .. }, Bore::Cylinder) => (mode - 0.5, 0.0),
-            (Mouth::Reed { .. }, Bore::Cone(_)) => (mode, 0.0),
-            // (The mouth hole's own end holds the wave back too.)
-            (Mouth::Jet { .. }, _) => (mode, lag(pole(rate, 1.5 * patch.holes), w).0),
+        let turns = match (patch.mouth, patch.bore) {
+            (Mouth::Reed { .. }, Bore::Cylinder) => mode - 0.5,
+            _ => mode,
         };
-        let round = (turns * TAU - late - held - both_ends) / w - stub;
-        let round = round.max(8.0);
+        // (A knob out of reason is the walls of a plain bore: a pole
+        // that is not a number would stop the tube for good. An end open to
+        // the air gives some of every wave to it: a flute has two.)
+        let walls = held(patch.walls, 0.5, 40.0, 6.0);
+        let bore = (patch.radius, C * mode / hz, walls);
+        let ends = (patch.ends, Some(self.ends()));
+        let mut cut = Cut::new((rate, hz), turns, bore, ends, self.mouth(hz));
+        patch.aims(&mut cut);
+        let stub = self.shop.stub as f32;
+        let round = (cut.round - stub).max(8.0);
+        cut.round = round;
+        let comes_back = cut.comes_back;
         // The vent: where the resonance it leaves has no pressure. On a
         // cylinder that is a third of the way down for the second, on a
         // cone half way down the tube and its stub together.
@@ -916,12 +765,8 @@ impl Wind {
             (Mouth::Reed { open, .. }, _) => open,
             _ => 0.0,
         };
-        // The jet: its push summed (a low-pass a quarter of the note),
-        // and as long crossing as leaves it half a period behind.
-        let sums = pole(rate, 0.25 * hz);
-        let (behind, summed) = lag(sums, w);
         let least = match (patch.mouth, patch.bore) {
-            (Mouth::Jet { .. }, _) => (1.0 / comes_back - at_lips) / summed.max(1e-3),
+            (Mouth::Jet { .. }, _) => 0.0,
             // (The breath at which a reed gives a wave more than
             // the tube takes from it: a third of what shuts it on a
             // tube that loses nothing. A vented tube was measured.)
@@ -932,35 +777,21 @@ impl Wind {
             }
             (Mouth::Reed { .. }, Bore::Cone(_)) => 1.0 / 3.0,
         };
-        let half = 0.5 * round;
-        let upper = ((half * share) as usize).max(1);
-        let lower = ((half - upper as f32) as usize).max(1);
-        Tube {
-            upper,
-            lower,
-            reach: round - (upper + 2 * lower) as f32,
-            round,
-            walls,
-            kept,
-            // (Every upper register is vented, a flute's too.)
-            vented: mode > 1.5,
-            vent: patch.vent,
+        // (Every upper register is vented, a flute's too.)
+        cut.vented(share, if mode > 1.5 { patch.vent } else { 1.0 });
+        let more = match (cut.mouth, patch.bore) {
+            (Sounds::Jet(jet), _) => 1.0 / jet.least,
+            (_, Bore::Cone(_)) => gape,
+            (_, Bore::Cylinder) => 1.0 - least,
+        };
+        Fingered {
+            cut,
             gape,
-            // (As long as leaves the push half a period behind the
-            // wave, with what summing it holds it back, less the one
-            // sample it is read late.)
-            cross: ((std::f32::consts::PI - behind) / w - 1.0).max(1.0),
             least,
-            sums,
             // (Of what reaches the holes, what is over their cutoff;
             // and there is more in the tube the wider a cone's reed
             // stands, and the less a jet has to make up.)
-            heard: hz / hz.hypot(patch.holes)
-                * match (patch.mouth, patch.bore) {
-                    (Mouth::Reed { .. }, Bore::Cone(_)) => gape,
-                    (Mouth::Reed { .. }, _) => 1.0 - least,
-                    (Mouth::Jet { .. }, _) => summed / (1.0 / comes_back - at_lips).max(0.02),
-                },
+            heard: hz / hz.hypot(patch.holes) * more,
         }
     }
 
@@ -1038,8 +869,8 @@ impl Wind {
         p.short = speaks * shop.short.max((8.0 * rate / hz) as u64);
         p.rocks = VIBRATO.1 * (1.0 + 0.05 * j1);
         p.vib.wait = shop.lungs.wait;
-        p.lean = 0.0;
-        p.tube = tube;
+        p.ear.lean = 0.0;
+        p.cut = tube.cut;
         (p.burst, p.bite) = (0, 1.0);
         if slurred {
             return;
@@ -1085,7 +916,7 @@ impl Wind {
     /// and all: the samples a wave takes down it and back.
     #[cfg(test)]
     pub(crate) fn length(&self, note: f32) -> f32 {
-        self.tube(note).round + self.shop.stub as f32
+        self.tube(note).cut.round + self.shop.stub as f32
     }
 
     /// Every note it plays, as its player plays it from this sample: blown
@@ -1143,4 +974,3 @@ impl Wind {
 }
 crate::restore_copy!(Patch);
 crate::restore_copy!(Shop);
-crate::restore_copy!(Tube);
