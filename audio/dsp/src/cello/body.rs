@@ -159,6 +159,8 @@ fn total<T: Real, const N: usize>(lanes: &[T; N]) -> T {
     lanes.iter().copied().sum()
 }
 
+/// Bench only: how many banks of eight upper modes the strings feel.
+const FELT: usize = 12;
 /// Samples between two looks through the modes ([`Body::run`]).
 const LOOKS: u32 = 128;
 /// The partials of a note its loudness is reckoned by ([`Body::loud`]).
@@ -331,6 +333,7 @@ impl Body {
                 1.0 + rock * ARM[2],
                 1.0 + rock * ARM[3],
             ];
+            if k >= low + 8 * FELT { continue; }
             for (row, ps) in g.iter_mut().zip(&pull) {
                 for (cell, pt) in row.iter_mut().zip(&pull) {
                     *cell += ps * pt * b;
@@ -411,7 +414,11 @@ impl Body {
         let f_tilt = ARM[0] * f0 + ARM[1] * f1 + ARM[2] * f2 + ARM[3] * f3;
 
         let [low0, low1, held, rocked] = Modes::run(&mut self.groups, f_sum, f_tilt);
-        let upper = Modes::run(&mut self.upper, f_sum as f32, f_tilt as f32);
+        let cut = FELT.min(self.upper.len());
+        let (felt, rest) = self.upper.split_at_mut(cut);
+        let mut upper = Modes::run(felt, f_sum as f32, f_tilt as f32);
+        let more = Modes::run(rest, f_sum as f32, f_tilt as f32);
+        upper[0] += more[0]; upper[1] += more[1];
         let [up0, up1, held_up, rocked_up] = upper.map(f64::from);
         let (s0, s1) = (low0 + up0, low1 + up1);
         self.h_sum = held + held_up;
