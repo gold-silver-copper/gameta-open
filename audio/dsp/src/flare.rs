@@ -236,22 +236,26 @@ impl Within {
         self.slot = (self.slot + 1) % self.hollow.len().max(1);
         let (through, wide) = flare.walls;
         self.passes.push(arrived);
-        let mut leaks = self.passes.back(last);
-        for low in &mut self.leaks {
-            *low += wide * (leaks - *low);
-            leaks -= *low;
+        let mut leaks = 0.0;
+        if through > 0.0 {
+            leaks = self.passes.back(last);
+            for low in &mut self.leaks {
+                *low += wide * (leaks - *low);
+                leaks -= *low;
+            }
         }
         let returned = at(&self.back, 0) + at(&self.adds, 0);
         let reached = (at(&self.out, last) + at(&self.adds, last)) * at(&flare.rubs, last);
         self.out.copy_within(..last, 1);
         self.back.copy_within(1.., 0);
-        let on = self.adds.iter().zip(&flare.rubs);
-        for (out, (adds, rub)) in self.out.iter_mut().skip(1).zip(on) {
-            *out = (*out + adds) * rub;
-        }
-        let home = self.adds.iter().skip(1).zip(&flare.rubs);
-        for (back, (adds, rub)) in self.back.iter_mut().zip(home) {
-            *back = (*back + adds) * rub;
+        // (From one slice on, as slices: so a processor takes many at a time.)
+        if let (Some(out), Some(adds)) = (self.out.get_mut(1..), self.adds.get(1..)) {
+            for ((out, adds), rub) in out.iter_mut().zip(&self.adds).zip(&flare.rubs) {
+                *out = (*out + adds) * rub;
+            }
+            for ((back, adds), rub) in self.back.iter_mut().zip(adds).zip(&flare.rubs) {
+                *back = (*back + adds) * rub;
+            }
         }
         // (The step to the rim and the open end just after it, solved together.)
         let (step, end) = (flare.rim, flare.end);
