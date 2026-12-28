@@ -370,11 +370,15 @@ fn louder_is_brighter() {
 
 /// A tremolo is the plectrum going down and up: a note held a second
 /// has ten to fourteen strokes in it, each a new attack, and stops with
-/// the note; a plain note has one. (Not on a tanpura: it has no plectrum, and a
-/// fingertip's stroke goes under in what rings on.)
+/// the note; a plain note has one. (Not on a tanpura and a
+/// tumbao's bass: they have no plectrum, and a finger's stroke goes under in
+/// what rings on.)
 #[test]
 fn a_tremolo_is_separate_strokes_for_as_long_as_the_note_is_held() {
-    for (name, lute) in LUTES.into_iter().filter(|l| l.0 != "tanpura") {
+    for (name, lute) in LUTES
+        .into_iter()
+        .filter(|l| !["tanpura", "tumbao"].contains(&l.0))
+    {
         let n = lute.range().0 + 12.0;
         let x = note(lute, Pluck::Tremolo, n, 0.7, 1.0, 1.6);
         // (A stroke is heard as a lift of the sound, 2 dB and more, or

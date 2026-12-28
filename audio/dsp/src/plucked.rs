@@ -295,7 +295,7 @@ impl Lute {
         ..Lute::PLAIN
     };
     /// A sitar: steel over a broad flat bridge that each swing comes down on, so a note
-    /// buzzes till it has all but gone; high frets, a wire pick by the bridge. Its open
+    /// buzzes till it has all but gone; high frets, a wire pick. Its open
     /// strings answer. (How it lies on its bridge is by what is written of it, not
     /// measured: no recording free to use was found.)
     pub const SITAR: Lute = Lute {
@@ -307,12 +307,12 @@ impl Lute {
             Course::of(54.0, 1, 0.0),
         ],
         range: (36.0, 90.0),
-        ring: (4.2, 4.2),
-        bright: 0.92,
+        ring: (3.0, 3.0),
+        bright: 0.96,
         lies: 8.0e-4,
-        at: 0.13,
+        at: 0.18,
         hard: (0.7, 1.0),
-        knock: 0.8,
+        knock: 1.2,
         sympathy: 0.002,
         body: [
             (110.0, 0.2, 0.3),
@@ -320,7 +320,7 @@ impl Lute {
             (480.0, 0.08, 0.25),
             (900.0, 0.05, 0.15),
         ],
-        top: 11000.0,
+        top: 14000.0,
         ..Lute::PLAIN
     };
     /// A tanpura: long wire strings lying on a flat bridge with a thread under each,
@@ -360,13 +360,13 @@ impl Lute {
         at: 0.25,
         hard: (0.05, 0.4),
         body: [
-            (58.0, 0.3, 0.25),
-            (105.0, 0.2, 0.5),
-            (190.0, 0.1, 0.25),
-            (360.0, 0.05, 0.1),
+            (98.0, 0.2, 0.25),
+            (200.0, 0.12, 0.2),
+            (340.0, 0.08, 0.12),
+            (560.0, 0.05, 0.08),
         ],
         top: 1500.0,
-        knock: 0.1,
+        knock: 0.2,
         ..Lute::PLAIN
     };
     /// An Arabic oud: five pairs and a single bass string, C2 F2 A2 D3
