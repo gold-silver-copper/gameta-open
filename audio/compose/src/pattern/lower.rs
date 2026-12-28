@@ -21,8 +21,8 @@ use synth::instruments::node::kit::{Kit, Stroke};
 use synth::instruments::node::pad::{self, Pad, Swell};
 use synth::instruments::node::wobble::{Wobble, Wub};
 use synth::song::{
-    Beat, Curve, Kind, Lfo, Map, NodeRef, Note, NoteId, Pair, Ratio, Song, SongBuilder, SongFrame,
-    Source, Tempo, TempoMap, Unit, Wave,
+    Beat, Curve, Kind, Lfo, Map, NodeRef, Note, NoteId, Pair, Ratio, STEADY_VOICES, Song,
+    SongBuilder, SongFrame, Source, Tempo, TempoMap, Unit, Wave,
 };
 use synth::tape::take::{Bends, Dir, Motion, Speed};
 use synth::tape::{
@@ -319,10 +319,6 @@ fn scope(k: usize) -> Result<u32, Refused> {
         .filter(|n| *n < synth::song::SCOPES)
         .ok_or_else(|| Refused(format!("more parts than a song names ({k})")))
 }
-
-/// A stable voice pool lets the game music door preserve voices across
-/// compatible plans, even when the number of overlapping notes changes.
-const VOICES: u32 = 64;
 
 /// A score as a mixed song.
 pub fn lower(score: &Score) -> Result<Song, Refused> {
@@ -823,7 +819,7 @@ pub(super) fn padded(
     turned: &[Turned],
 ) -> Result<Pair, Refused> {
     let (node, chorus) = pad::ensembled(s, played_pad(p.setting));
-    s.voices(node, VOICES);
+    s.voices(node, STEADY_VOICES);
     turn(s, node, turned)?;
     let keys: Vec<(Q, u32)> = (p.notes.iter())
         .map(|n| (n.at, n.v.pitch.get() as u32))
@@ -1031,7 +1027,7 @@ where
 {
     let outs = v.recipe.shape().audio_out;
     let node = s.add(v.recipe.clone());
-    s.voices(node, VOICES);
+    s.voices(node, STEADY_VOICES);
     turn(s, node, turned)?;
     let keys: Vec<(Q, u32)> = v.notes.iter().map(|n| (n.at, 0)).collect();
     let ids = names(s.scoped(), &keys);

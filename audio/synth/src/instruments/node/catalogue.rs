@@ -21,7 +21,7 @@ use super::{
 use crate::instruments::Kind as Role;
 use crate::fx::desk::{Desk, Track};
 use crate::sheet::{self, Sound};
-use crate::song::{Beat, Kind, NodeRef, Note, Pair, PortSpec, SongBuilder};
+use crate::song::{Beat, Kind, NodeRef, Note, Pair, PortSpec, STEADY_VOICES, SongBuilder};
 
 /// `notes` written for node `n`, `hit` finding what each asks for. A note that is not there
 /// for as long as it is held (`lasts`) is struck on its start only.
@@ -32,6 +32,7 @@ fn write<K: Kind>(
     notes: &[sheet::Note],
     hit: impl Fn(Sound) -> Option<K::Hit>,
 ) -> Result<(), String> {
+    s.voices(n, STEADY_VOICES);
     for p in notes {
         let hit = hit(p.sound).ok_or_else(|| format!("\"{name}\" has no {:?}", p.sound))?;
         let (at, len) = (sheet::beat(p.at), sheet::beat(p.len.max(1)));
