@@ -19,6 +19,7 @@ pub mod dust;
 pub mod dynamics;
 pub mod env;
 pub mod filter;
+mod flare;
 pub mod gate;
 pub mod guitar;
 pub mod harpsichord;
@@ -105,8 +106,8 @@ pub use tape::Tape;
 pub use tines::{Press as TinePress, Setup as TineSetup, Tines, Tremolo};
 pub use tonewheels::{Drawn as Drawbars, Speaker, Tonewheels};
 pub use truepeak::TruePeak;
-pub use width::{Crush, Send, Utility, Width, WidthDry};
 pub use tube::Breath;
+pub use width::{Crush, Send, Utility, Width, WidthDry};
 pub use wind::{Bore, Habits, Mouth, Patch as WindPatch, Turns as WindTurns, Wind};
 pub use wobble::{Mouth as Wobbling, Patch as WobblePatch, Wobble};
 

@@ -79,7 +79,7 @@ use crate::held;
 use crate::noise::White;
 use crate::part::Part as _;
 use crate::smooth::coef;
-use crate::tube::{self, Breath, C, Cut, Jet, Mouth as Sounds, Reed, Tube, pole};
+use crate::tube::{self, Blown, Breath, C, Cut, End, Jet, Mouth as Sounds, Reed, Tube, pole};
 
 use std::ops::{Deref, DerefMut};
 
@@ -553,7 +553,14 @@ impl Player {
                 noise * breath * *soft
             }
         };
-        self.tube.run(&self.cut, breath, reach, blown, 1.0);
+        let blown = Blown {
+            breath,
+            reach,
+            wide: blown,
+            quick: 1.0,
+            rest: 1.0,
+        };
+        self.tube.run(&self.cut, blown, None);
         let window = if self.follow > 0.02 { 0.05 } else { 0.0 };
         self.blower
             .listen(&shop.lungs, self.tube.p, 1.0 - self.under, window, LEAN);
@@ -677,7 +684,7 @@ impl Wind {
         self.patch.gain = own.gain * (1.0 + lip + 0.15 * turns.covered.max(0.0));
         let (end, now) = (self.ends(), self.mouth(1.0));
         for p in &mut self.players {
-            p.cut.end = Some(end);
+            p.cut.end = end;
             match (&mut p.cut.mouth, now) {
                 (Sounds::Jet(jet), Sounds::Jet(now)) => jet.lips = now.lips,
                 (reed, now) => *reed = now,
@@ -687,8 +694,8 @@ impl Wind {
     }
 
     /// The low-pass of the first open holes.
-    fn ends(&self) -> f32 {
-        pole(self.shop.lungs.rate, self.patch.holes)
+    fn ends(&self) -> End {
+        End::Open(pole(self.shop.lungs.rate, self.patch.holes))
     }
 
     /// What sounds the tube, on a note of `hz`.
@@ -729,7 +736,7 @@ impl Wind {
         // the air gives some of every wave to it: a flute has two.)
         let walls = held(patch.walls, 0.5, 40.0, 6.0);
         let bore = (patch.radius, C * mode / hz, walls);
-        let ends = (patch.ends, Some(self.ends()));
+        let ends = (patch.ends, self.ends());
         let mut cut = Cut::new((rate, hz), turns, bore, ends, self.mouth(hz));
         patch.aims(&mut cut);
         let stub = self.shop.stub as f32;
