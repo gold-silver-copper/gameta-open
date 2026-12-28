@@ -607,7 +607,7 @@ impl Score for Music {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use engine::music::{SR, T, TEMPLATE_INSTRUMENTS, peak, render_slice, rms, silent_parts};
+    use engine::music::{SR, T, off_template, peak, render_slice, rms, silent_parts};
 
     #[test]
     fn length_and_scene_boundaries_agree() {
@@ -618,9 +618,7 @@ mod tests {
 
     #[test]
     fn no_template_instruments_used() {
-        for (_, _, inst, ..) in TRACKS {
-            assert!(!TEMPLATE_INSTRUMENTS.contains(&inst), "template instrument: {inst}");
-        }
+        assert_eq!(off_template("rushnyk", &TRACKS), [""; 0]);
     }
 
     #[test]

@@ -821,7 +821,7 @@ impl Score for Music {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use engine::music::{SR, T, TEMPLATE_INSTRUMENTS, peak, render_slice, rms, silent_parts, tick};
+    use engine::music::{SR, T, off_template, peak, render_slice, rms, silent_parts, tick};
 
     fn render(from: f64, secs: f64) -> Vec<f32> {
         render_slice(&Music, from, secs)
@@ -872,9 +872,7 @@ mod tests {
 
     #[test]
     fn no_template_instruments() {
-        for (_, _, inst, ..) in TRACKS {
-            assert!(!TEMPLATE_INSTRUMENTS.contains(&inst), "{inst}");
-        }
+        assert_eq!(off_template("weather", &TRACKS), [""; 0]);
         // No four-on-the-floor: nothing on a kit's kick at all.
         assert!(TRACKS.iter().all(|t| t.2 != "kick" && t.2 != "clap"));
     }

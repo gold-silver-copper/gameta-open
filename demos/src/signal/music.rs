@@ -113,14 +113,10 @@ const REESE: u64 = 12;
 const GLASS: u64 = 13;
 const SYNTH: u64 = 14;
 const VIBES: u64 = 15;
-/// The sub's notes an octave up, softly: its overtones.
-const OVER: u64 = 16;
-/// The synthesizer's line an octave down: its body.
-const UNDER: u64 = 17;
 
 /// The tracks: (id, name, row, pan, room, level).
-pub const TRACKS: [Seat; 17] = [
-    (SUB, "sub", "sub", 0.0, 0.0, 0.521),
+pub const TRACKS: [Seat; 15] = [
+    (SUB, "sub", "subbass", 0.0, 0.0, 0.62),
     (PING, "ping", "bell", 0.0, 0.75, 0.42),
     (BOX, "glitch bells", "music box", 0.25, 0.45, 0.45),
     (SQUARE, "square", "square lead", -0.15, 0.4, 0.34),
@@ -133,10 +129,8 @@ pub const TRACKS: [Seat; 17] = [
     (STAB, "stab", "stab", -0.2, 0.5, 0.3),
     (REESE, "reese", "reese bass", 0.0, 0.1, 0.34),
     (GLASS, "glass", "glass", 0.35, 0.7, 0.289),
-    (SYNTH, "synth", "synth lead", 0.2, 0.55, 0.332),
+    (SYNTH, "synth", "saw lead", 0.2, 0.55, 0.436),
     (VIBES, "vibes", "vibes", -0.35, 0.6, 0.34),
-    (OVER, "over the sub", "sub", 0.0, 0.0, 0.145),
-    (UNDER, "under the synth", "clarinet", 0.2, 0.55, 0.247),
 ];
 
 #[derive(Default)]
@@ -487,8 +481,6 @@ fn parts() -> &'static Parts {
         }
         packet(&mut p);
         p.notes.sort();
-        p.notes.share(SUB, OVER, 12.0);
-        p.notes.share(SYNTH, UNDER, -12.0);
         p.pings.sort_by(f64::total_cmp);
         p
     })
@@ -496,7 +488,7 @@ fn parts() -> &'static Parts {
 
 fn sheet() -> Sheet {
     let p = parts();
-    let mut sheet = build_sheet(
+    build_sheet(
         BPM,
         Bus {
             tape: 0.15,
@@ -504,9 +496,7 @@ fn sheet() -> Sheet {
             level: 0.8,
         },
         &TRACKS,
-        |id| p.of(id).to_vec());
-    sheet.swell(UNDER, 0.64);
-    sheet
+        |id| p.of(id).to_vec())
 }
 
 // ---------------------------------------------------------------- pulse
@@ -579,7 +569,7 @@ impl Score for Music {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use engine::music::{SR, TEMPLATE_INSTRUMENTS, peak, render_slice, rms, silent_parts};
+    use engine::music::{SR, off_template, peak, render_slice, rms, silent_parts};
 
     #[test]
     fn the_clock_agrees_with_the_bars() {
@@ -599,9 +589,7 @@ mod tests {
     /// None of the other demos' template sounds; no four on the floor.
     #[test]
     fn no_template_instruments() {
-        for (_, _, inst, ..) in TRACKS {
-            assert!(!TEMPLATE_INSTRUMENTS.contains(&inst), "{inst}");
-        }
+        assert_eq!(off_template("signal", &TRACKS), [""; 0]);
         assert!((BPM - 122.0).abs() > 5.0, "not the house tempo");
         // No steady kick: in every bar with three or more kicks, the gaps
         // between them (round to the next bar) are uneven.

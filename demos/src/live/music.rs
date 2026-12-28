@@ -594,7 +594,7 @@ impl Score for Music {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use engine::music::{SR, T, TEMPLATE_INSTRUMENTS, peak, render_sheet, rms, silent_parts};
+    use engine::music::{SR, T, off_template, peak, render_sheet, rms, silent_parts};
 
     fn quiet() -> Busy {
         Busy {
@@ -615,9 +615,7 @@ mod tests {
     /// None of the other demos' template sounds.
     #[test]
     fn no_template_instruments() {
-        for (_, _, inst, ..) in TRACKS {
-            assert!(!TEMPLATE_INSTRUMENTS.contains(&inst), "{inst}");
-        }
+        assert_eq!(off_template("live", &TRACKS), [""; 0]);
     }
 
     /// The sky sets the pulse, outside the template's 120-124 BPM, and

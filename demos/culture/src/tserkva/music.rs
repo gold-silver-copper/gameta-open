@@ -76,12 +76,10 @@ const MIDDLE: u64 = 16;
 const TIMPANI: u64 = 17;
 const GLOCK: u64 = 18;
 const VIBES: u64 = 19;
-/// The sub's notes an octave up, softly: its overtones.
-const OVER: u64 = 20;
 
 /// The tracks: (id, name, row, pan, room, level).
-pub const TRACKS: [Seat; 20] = [
-    (SUB, "sub", "sub", 0.0, 0.0, 0.366),
+pub const TRACKS: [Seat; 19] = [
+    (SUB, "sub", "subbass", 0.0, 0.0, 0.42),
     (STRINGS, "strings", "strings", 0.0, 0.7, 0.36),
     (CELLO, "cello", "strings", -0.15, 0.6, 0.42),
     (TREMBITA, "trembita", "horn", -0.3, 0.85, 0.42),
@@ -100,7 +98,6 @@ pub const TRACKS: [Seat; 20] = [
     (TIMPANI, "timpani", "timpani", 0.0, 0.6, 0.7),
     (GLOCK, "snow", "glass", 0.4, 0.85, 0.17),
     (VIBES, "gold", "vibes", -0.35, 0.8, 0.26),
-    (OVER, "over the sub", "sub", 0.0, 0.0, 0.081),
 ];
 
 #[derive(Clone, Default)]
@@ -457,7 +454,6 @@ fn compose() -> Parts {
     dzvinytsia(&mut p);
     koliada(&mut p);
     p.0.sort();
-    p.0.share(SUB, OVER, 12.0);
     p
 }
 
@@ -540,7 +536,7 @@ impl Score for Music {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use engine::music::{SR, T, TEMPLATE_INSTRUMENTS, peak, render_slice, rms, silent_parts, tick};
+    use engine::music::{SR, T, off_template, peak, render_slice, rms, silent_parts, tick};
 
     fn classes(ids: &[u64], a: f64, b: f64) -> Vec<i32> {
         parts().0.classes(ids, tick(a * 4.0), tick(b * 4.0))
@@ -573,9 +569,7 @@ mod tests {
     /// None of the older demos' template sounds.
     #[test]
     fn no_template_instruments() {
-        for (_, _, inst, ..) in TRACKS {
-            assert!(!TEMPLATE_INSTRUMENTS.contains(&inst), "{inst}");
-        }
+        assert_eq!(off_template("tserkva", &TRACKS), [""; 0]);
     }
 
     /// A trembita has no holes: every note it plays is a natural partial

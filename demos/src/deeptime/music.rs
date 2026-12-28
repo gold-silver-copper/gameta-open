@@ -991,7 +991,7 @@ impl Score for Music {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use engine::music::{SR, T, TEMPLATE_INSTRUMENTS, peak, render_slice, rms, silent_parts};
+    use engine::music::{SR, T, off_template, peak, render_slice, rms, silent_parts};
 
     fn render(from: f64, secs: f64) -> Vec<f32> {
         render_slice(&Music, from, secs)
@@ -1075,9 +1075,7 @@ mod tests {
     /// None of the other demos' template sounds.
     #[test]
     fn no_template_instruments() {
-        for (_, _, inst, ..) in TRACKS {
-            assert!(!TEMPLATE_INSTRUMENTS.contains(&inst), "{inst}");
-        }
+        assert_eq!(off_template("deeptime", &TRACKS), [""; 0]);
     }
 
     /// Each part, soloed at a moment the score has it play, is heard.

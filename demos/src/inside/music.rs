@@ -70,12 +70,10 @@ const VIBES: u64 = 13;
 const GLASS: u64 = 14;
 const SPARK: u64 = 15;
 const TICK: u64 = 16;
-/// The sub's notes an octave up, softly: its overtones.
-const OVER: u64 = 17;
 
 /// The tracks: (id, name, row, pan, room, level).
-pub const TRACKS: [Seat; 17] = [
-    (SUB, "sub", "sub", 0.0, 0.0, 0.459),
+pub const TRACKS: [Seat; 16] = [
+    (SUB, "sub", "subbass", 0.0, 0.0, 0.55),
     (MODE, "modes", "strings", 0.0, 0.7, 0.42),
     (CHANT, "chant", "chant", -0.15, 0.7, 0.451),
     (GONG, "gong", "gong", 0.0, 0.85, 0.75),
@@ -91,7 +89,6 @@ pub const TRACKS: [Seat; 17] = [
     (GLASS, "glass", "glass", -0.3, 0.85, 0.34),
     (SPARK, "sparkle", "glass", 0.45, 0.85, 0.238),
     (TICK, "minutes", "mokugyo", 0.4, 0.4, 0.5),
-    (OVER, "over the sub", "sub", 0.0, 0.0, 0.131),
 ];
 
 #[derive(Clone, Default)]
@@ -227,7 +224,6 @@ fn compose() -> Parts {
     descent(&mut p);
     quake(&mut p, gong, boom, wood);
     p.0.sort();
-    p.0.share(SUB, OVER, 12.0);
     p
 }
 
@@ -540,7 +536,7 @@ impl Score for Music {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use engine::music::{SR, T, TEMPLATE_INSTRUMENTS, peak, render_slice, rms, silent_parts, tick};
+    use engine::music::{SR, T, off_template, peak, render_slice, rms, silent_parts, tick};
 
     fn classes(ids: &[u64], a: f64, b: f64) -> Vec<i32> {
         parts().0.classes(ids, tick(a * 4.0), tick(b * 4.0))
@@ -560,9 +556,7 @@ mod tests {
     /// None of the older demos' template sounds.
     #[test]
     fn no_template_instruments() {
-        for (_, _, inst, ..) in TRACKS {
-            assert!(!TEMPLATE_INSTRUMENTS.contains(&inst), "{inst}");
-        }
+        assert_eq!(off_template("inside", &TRACKS), [""; 0]);
     }
 
     /// E Phrygian before the inner core, G# Lydian from it.

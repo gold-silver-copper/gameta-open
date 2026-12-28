@@ -427,17 +427,6 @@ impl Parts {
         }
     }
 
-    /// Player `with` plays all that `id` does, `up` semitones over it.
-    pub fn share(&mut self, id: u64, with: u64, up: f32) {
-        let mut notes = self.of(id).to_vec();
-        for n in &mut notes {
-            if let Sound::Pitch(midi) = &mut n.sound {
-                *midi += up;
-            }
-        }
-        self.notes.insert(with, notes);
-    }
-
     /// Sorted, deduplicated onset times in seconds across `ids` at `bpm`.
     pub fn onsets_of(&self, ids: &[u64], bpm: f32) -> Vec<f64> {
         let mut v: Vec<f64> = ids
@@ -463,7 +452,7 @@ impl Parts {
 }
 
 /// Rows that are the older demos' common sound, which a newer one keeps off.
-pub const TEMPLATE_INSTRUMENTS: [&str; 7] = [
+const TEMPLATE_INSTRUMENTS: [&str; 7] = [
     "pluck",
     "saw lead",
     "tight kit",
@@ -472,6 +461,64 @@ pub const TEMPLATE_INSTRUMENTS: [&str; 7] = [
     "air pads",
     "subbass",
 ];
+
+/// A seat that keeps a template row all the same: (demo, seat, row, why).
+type Kept = (&'static str, &'static str, &'static str, &'static str);
+
+/// The seats the listener would not give up. They can only become fewer: one whose seat
+/// has another row by now breaks the law ([`off_template`]).
+const KEPT: [Kept; 5] = [
+    (
+        "inside",
+        "sub",
+        "subbass",
+        "heard three rounds, 2026-12-28: the others boom in the roll or buzz",
+    ),
+    (
+        "signal",
+        "sub",
+        "subbass",
+        "heard three rounds, 2026-12-28: the others knock thinner or hollow",
+    ),
+    (
+        "signal",
+        "synth",
+        "saw lead",
+        "heard three rounds, 2026-12-28: the others are dark or pinched",
+    ),
+    (
+        "tserkva",
+        "sub",
+        "subbass",
+        "heard three rounds, 2026-12-28: the others lose the floor or lump",
+    ),
+    (
+        "voyagers",
+        "synth",
+        "saw lead",
+        "heard three rounds, 2026-12-28: the others are uneven or hollow",
+    ),
+];
+
+/// Where `demo`'s `seats` break the law that a newer demo keeps off the template rows: a
+/// seat on one that is not among [`KEPT`], and a kept one that is needed no more.
+pub fn off_template(demo: &str, seats: &[Seat]) -> Vec<String> {
+    breaches(demo, seats, &KEPT)
+}
+
+fn breaches(demo: &str, seats: &[Seat], kept: &[Kept]) -> Vec<String> {
+    let kept: Vec<_> = kept.iter().filter(|k| k.0 == demo).collect();
+    let on_one = seats
+        .iter()
+        .filter(|s| TEMPLATE_INSTRUMENTS.contains(&s.2))
+        .filter(|s| !kept.iter().any(|k| (k.1, k.2) == (s.1, s.2)))
+        .map(|s| format!("{demo}, {}: a template row, {}", s.1, s.2));
+    let idle = kept
+        .iter()
+        .filter(|k| !seats.iter().any(|s| (s.1, s.2) == (k.1, k.2)))
+        .map(|k| format!("{demo}, {}: no longer on {}, strike it from KEPT", k.1, k.2));
+    on_one.chain(idle).collect()
+}
 
 /// Renders `score` (with its gain) from `from_seconds` for `duration_seconds`.
 pub fn render_slice(
@@ -1006,6 +1053,31 @@ pub fn write_wav(score: &'static dyn Score, path: &str) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A template row is told, but in the very seat that keeps it; and a seat that keeps
+    /// one it has no more is told too.
+    #[test]
+    fn a_template_row_is_kept_by_name_and_only_while_it_is_there() {
+        let kept: [Kept; 1] = [("one", "sub", "subbass", "heard")];
+        let seat = |name, row| (1, name, row, 0.0, 0.0, 0.5);
+        let told = |demo, seats: &[Seat]| breaches(demo, seats, &kept).len();
+        assert_eq!(
+            told("one", &[seat("sub", "subbass"), seat("horn", "horn")]),
+            0
+        );
+        assert_eq!(
+            told("one", &[seat("sub", "subbass"), seat("bass", "subbass")]),
+            1
+        );
+        assert_eq!(
+            told("one", &[seat("sub", "subbass"), seat("harp", "pluck")]),
+            1
+        );
+        assert_eq!(told("one", &[seat("sub", "sub")]), 1);
+        assert_eq!(told("one", &[seat("sub", "saw lead")]), 2);
+        assert_eq!(told("two", &[seat("sub", "subbass")]), 1);
+        assert_eq!(told("two", &[seat("sub", "sub")]), 0);
+    }
 
     /// One bar of kicks on gameta's kit, ducking nothing.
     struct Kicks;

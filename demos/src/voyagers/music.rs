@@ -101,11 +101,9 @@ const CHOIR: u64 = 16;
 const CELLO: u64 = 17;
 const SYNTH: u64 = 18;
 const SUB: u64 = 19;
-/// The synthesizer's line an octave down: its body.
-const UNDER: u64 = 20;
 
 /// (id, name, row, pan, room, level).
-pub const TRACKS: [Seat; 20] = [
+pub const TRACKS: [Seat; 19] = [
     (CONCH, "conch", "horn", 0.0, 0.85, 0.5),
     (PAHU, "pahu", "cajon", 0.0, 0.35, 0.8),
     (LOG_LO, "log low", "woodblock", -0.3, 0.4, 0.55),
@@ -123,9 +121,8 @@ pub const TRACKS: [Seat; 20] = [
     (STRINGS, "strings", "strings", 0.0, 0.75, 0.5),
     (CHOIR, "choir", "choir", 0.0, 0.85, 0.45),
     (CELLO, "low strings", "upright", -0.1, 0.6, 0.4),
-    (SYNTH, "synth", "synth lead", 0.0, 0.85, 0.465),
+    (SYNTH, "synth", "saw lead", 0.0, 0.85, 0.611),
     (SUB, "sub", "sub", 0.0, 0.0, 0.32),
-    (UNDER, "under the synth", "clarinet", 0.0, 0.85, 0.348),
 ];
 
 struct Strokes {
@@ -519,7 +516,6 @@ fn compose() -> Parts {
         }
         part.sort_by_key(|n| n.at);
     }
-    p.0.share(SYNTH, UNDER, -12.0);
     p
 }
 
@@ -530,7 +526,7 @@ fn parts() -> &'static Parts {
 
 pub fn sheet() -> Sheet {
     let p = parts();
-    let mut sheet = build_sheet(
+    build_sheet(
         SONG_BPM,
         Bus {
             tape: 0.0,
@@ -538,9 +534,7 @@ pub fn sheet() -> Sheet {
             level: 0.8,
         },
         &TRACKS,
-        |id| p.of(id).to_vec());
-    sheet.swell(UNDER, 0.63);
-    sheet
+        |id| p.of(id).to_vec())
 }
 
 // ---------------------------------------------------------------- pulse
@@ -609,13 +603,11 @@ impl Score for Music {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use engine::music::{T, TEMPLATE_INSTRUMENTS, rms, silent_parts};
+    use engine::music::{T, off_template, rms, silent_parts};
 
     #[test]
     fn no_template_instruments() {
-        for (_, _, inst, ..) in TRACKS {
-            assert!(!TEMPLATE_INSTRUMENTS.contains(&inst), "{inst}");
-        }
+        assert_eq!(off_template("voyagers", &TRACKS), [""; 0]);
     }
 
     /// The bars tile the song and the tempo map says the same.

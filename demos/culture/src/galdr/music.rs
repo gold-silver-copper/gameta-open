@@ -450,7 +450,7 @@ impl Score for Music {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use engine::music::{SR, T, TEMPLATE_INSTRUMENTS, peak, render_slice, rms, silent_parts, tick};
+    use engine::music::{SR, T, off_template, peak, render_slice, rms, silent_parts, tick};
 
     #[test]
     fn length_and_tempo() {
@@ -468,9 +468,7 @@ mod tests {
         assert_eq!(s.players.len(), TRACKS.len(), "every instrument exists");
         assert!((s.bpm - BPM).abs() < 1e-6);
         assert!(s.song(engine::music::SR as u32).is_ok());
-        for (_, _, inst, ..) in TRACKS {
-            assert!(!TEMPLATE_INSTRUMENTS.contains(&inst), "{inst}");
-        }
+        assert_eq!(off_template("galdr", &TRACKS), [""; 0]);
         for (id, ..) in TRACKS {
             let notes = parts().of(id);
             assert!(!notes.is_empty(), "track {id} plays");
