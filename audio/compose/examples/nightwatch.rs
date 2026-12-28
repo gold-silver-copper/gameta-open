@@ -483,6 +483,34 @@ fn bench(id: &str, score: &Score) -> Result<(), String> {
         }
     }
     let avg = |a: &[i64]| a.iter().sum::<i64>() as f64 / a.len() as f64 / 1000.;
+    // Describe the timed slices only after playback. Note overlap is not CPU attribution.
+    for (index, slice) in times.chunks_exact(3 * r / Q).enumerate() {
+        let start = (end * (index + 1) / 4).saturating_sub(2 * r) + r / Q * Q;
+        let stop = start + slice.len() * Q;
+        let frame = |bar| measure::frame(bar, score.chart.bpm.get(), rate as f32);
+        let mut active = Vec::new();
+        for (name, part) in score.parts() {
+            if let Part::Voiced { voice, .. } = part {
+                let count = voice
+                    .placed()
+                    .iter()
+                    .filter(|(at, len, _)| {
+                        frame(at.to_f64()) < stop && frame(at.to_f64() + len.to_f64()) > start
+                    })
+                    .count();
+                if count > 0 {
+                    active.push(format!("{}:{count}", name.replace(' ', "_")));
+                }
+            }
+        }
+        println!(
+            "WINDOW {id} {:.3} {:.3} {:.3} {}",
+            start as f64 / r as f64,
+            stop as f64 / r as f64,
+            avg(slice),
+            active.join(",")
+        );
+    }
     times.sort_unstable();
     let tail = &times[times.len() * 99 / 100..];
     println!(
