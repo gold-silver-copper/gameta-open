@@ -41,18 +41,7 @@
 (op hatless (m) here
   (item-by-item (vau (d k all) there (if (barred m) (hatless d) (if (is (called d) 'hats) '(none) d))) (written-out m here)))
 (op last-of (bar there) here (last-sounding (source bar there) (count (source bar there))))
-; ---- Bare hands beside the kit ----
-; A bar of a hand: its tones, its slaps, its mutes and its taps, each where nothing is
-; struck yet, by the `kit` or by the line before it.
-(op a-bar-by-hand (tones slaps mutes taps kit) here
-  (let deepest (kept-clear tones kit))
-  (let crack (kept-clear slaps '(l ,@kit ,deepest)))
-  (let shut (kept-clear mutes '(l ,@kit ,deepest ,crack)))
-  '(grid (tone ,deepest) (slap ,crack) (mute ,shut) (tap ,(kept-clear taps '(l ,@kit ,deepest ,crack ,shut)))))
-(op kept-clear (steps others) here
-  (eval '(join ,@(item-by-item (vau (c k all) there (if (taken-at others k) "-" c)) (letters steps))) here))
-(op taken-at (others k) here
-  (< 0 (eval '(+ 0 ,@(each o (count others) (- 1 (is (nth (letters (nth others o)) k) "-")))) here)))
+; ---- What a hand plays beside the kit ----
 ; Four bars: one, an answer, one again, and a turn that runs on.
 ; (The snare of the fourth is another from the second drop on.)
 (op a-hands-bars (kit fourth-bar) here

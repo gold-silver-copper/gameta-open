@@ -409,3 +409,16 @@
 (op place-in (drop-lines line k) here (if (= (eval (nth drop-lines k) here) line) k (place-in drop-lines line (+ k 1))))
 (op written-anew (lines from to) here
   (if (< from to) (if (if (count (nth lines from)) (* (is (nth (nth lines from) 1) 'drop) (says (nth lines from) 'as-written)) 0) 1 (written-anew lines (+ from 1) to)) 0))
+
+; ---- Bare hands beside the kit ----
+; A bar of a hand: its tones, its slaps, its mutes and its taps, each where nothing is
+; struck yet, by the `kit` or by the line before it.
+(op a-bar-by-hand (tones slaps mutes taps kit) here
+  (let deepest (kept-clear tones kit))
+  (let crack (kept-clear slaps '(l ,@kit ,deepest)))
+  (let shut (kept-clear mutes '(l ,@kit ,deepest ,crack)))
+  '(grid (tone ,deepest) (slap ,crack) (mute ,shut) (tap ,(kept-clear taps '(l ,@kit ,deepest ,crack ,shut)))))
+(op kept-clear (steps others) here
+  (eval '(join ,@(item-by-item (vau (c k all) there (if (taken-at others k) "-" c)) (letters steps))) here))
+(op taken-at (others k) here
+  (< 0 (eval '(+ 0 ,@(each o (count others) (- 1 (is (nth (letters (nth others o)) k) "-")))) here)))

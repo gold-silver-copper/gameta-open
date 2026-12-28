@@ -54,13 +54,19 @@ fn there_are_two_hands_and_each_strikes_its_own() {
     assert!(slap.contains("no hand drum"), "{slap}");
 }
 
-/// Deep's hand leaves the kick and the snare their places, is not in every song, and in
-/// none from the first bar to the last.
+/// A hand leaves the kick and the snare their places, is not in every song, and in none
+/// from the first bar to the last.
 #[test]
 fn a_hand_rests_where_the_kit_strikes() {
+    for style in ["deep", "riddim"] {
+        rests(style);
+    }
+}
+
+fn rests(style: &str) {
     let (mut with, mut wrong) = (0, Vec::new());
     for n in 93_040..93_080 {
-        let page = page_as("dubstep", "deep", n).unwrap();
+        let page = page_as("dubstep", style, n).unwrap();
         let song = song("page", &page, shelf).unwrap_or_else(|f| panic!("{n}: {f}"));
         let step = |at: crate::pattern::time::Q| (at.to_f64() * 16.0 + 1e-6).floor() as i64;
         let events = || song.music.events.iter();
@@ -107,6 +113,6 @@ fn a_hand_rests_where_the_kit_strikes() {
     }
     assert!(
         wrong.is_empty() && (16..=36).contains(&with),
-        "{with} of 40: {wrong:#?}"
+        "{style}, {with} of 40: {wrong:#?}"
     );
 }
