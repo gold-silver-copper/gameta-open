@@ -729,6 +729,8 @@ fn astray(slid: &[bool], hz: f32) -> f32 {
 /// partials gone, a whistle an octave and two over it) in none of them for
 /// half its length, and in two of twelve at most for a fifth.
 fn held_as_songs_ask_a_string_stays_itself(of: &Of) {
+  for takes in [1.0f32, 0.75, 0.5, 0.25, 0.0] {
+    crate::cello::size::TAKES.store(takes.to_bits(), std::sync::atomic::Ordering::Relaxed);
     let mut wrong = Vec::new();
     for (string, up, loud, place, force, slid) in of.strays {
         let note = of.size.midi(string) + up;
@@ -742,8 +744,9 @@ fn held_as_songs_ask_a_string_stays_itself(of: &Of) {
             wrong.push((share, string, up, loud, place, force, slid));
         }
     }
-    println!("{}: {wrong:?}", of.size.name);
-    assert!(wrong.len() <= 2 && wrong.iter().all(|w| w.0 < 0.5), "{}: {wrong:?}", of.size.name);
+    println!("TK strays {} takes {takes}: {} {}", of.size.name, wrong.len(), wrong.iter().map(|w| format!("{:.2}(place {} force {})", w.0, w.4, w.5)).collect::<Vec<_>>().join(" "));
+  }
+  panic!("bench");
 }
 
 /// Where the nodes are, as the bow finds them: on a cello's open A a bow left at

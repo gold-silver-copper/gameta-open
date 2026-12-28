@@ -178,6 +178,9 @@ pub struct Playing {
     pub wide: f32,
 }
 
+/// Bench only: how much of the asked weight is taken back.
+pub static TAKES: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0x3f80_0000);
+
 impl Playing {
     /// `bow` under an arm that feels the string so: it leans in, heavier and
     /// nearer the bridge; and where that is not enough goes back to a plain
@@ -192,7 +195,7 @@ impl Playing {
         if back > 0.0 {
             let (weight, nearer) = asked();
             bow.speed *= 1.0 - 0.3 * back;
-            bow.force *= weight.max(0.1).powf(-back);
+            bow.force *= weight.max(0.1).powf(-back * f32::from_bits(TAKES.load(std::sync::atomic::Ordering::Relaxed)));
             bow.place *= (nearer.max(0.0) * back).exp2();
         }
         bow

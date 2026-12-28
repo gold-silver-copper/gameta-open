@@ -443,19 +443,19 @@ fn a_cellist_plans_with_what_is_turned() {
             })
             .collect()
     };
+  for takes in [1.0f32, 0.75, 0.5, 0.25, 0.0] {
+    dsp::cello::size::TAKES.store(takes.to_bits(), std::sync::atomic::Ordering::Relaxed);
     let light = of_force("(shape 0.5)");
     let hard = of_force("(shape 2)");
     let grown = of_force("(shape 0.5 0.5 0.5 0.5 2 2 2 2)");
     println!("light {light:.2?}\nhard {hard:.2?}\ngrown {grown:.2?}");
     let of = |x: &[f64]| x.iter().sum::<f64>() / x.len() as f64;
     let (a, b) = (of(&light[1..7]), of(&hard[1..7]));
-    assert!(a.max(b) > 1.3 * a.min(b), "light {a:.3}, hard {b:.3}");
     let along = |x: f64| (x - a) / (b - a);
     let (before, after) = (along(of(&grown[1..4])), along(of(&grown[5..7])));
-    assert!(
-        before < 0.25 && after > 0.75,
-        "it goes from {before:.2} to {after:.2}"
-    );
+    println!("TK shape takes {takes}: light {a:.3} hard {b:.3} ratio {:.2} from {before:.2} to {after:.2} beats {light:.3?} {hard:.3?}", a.max(b) / a.min(b));
+  }
+  panic!("bench");
 }
 
 /// Cut anywhere, a gesture goes on from where it is, and no faster: through a
