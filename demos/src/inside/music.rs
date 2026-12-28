@@ -70,10 +70,12 @@ const VIBES: u64 = 13;
 const GLASS: u64 = 14;
 const SPARK: u64 = 15;
 const TICK: u64 = 16;
+/// Over the sub's notes, a bow.
+const BASS: u64 = 17;
 
 /// The tracks: (id, name, row, pan, room, level).
-pub const TRACKS: [Seat; 16] = [
-    (SUB, "sub", "organ pedal", 0.0, 0.0, 0.639),
+pub const TRACKS: [Seat; 17] = [
+    (SUB, "sub", "sub", 0.0, 0.0, 0.519),
     (MODE, "modes", "strings", 0.0, 0.7, 0.42),
     (CHANT, "chant", "chant", -0.15, 0.7, 0.451),
     (GONG, "gong", "gong", 0.0, 0.85, 0.75),
@@ -89,6 +91,7 @@ pub const TRACKS: [Seat; 16] = [
     (GLASS, "glass", "glass", -0.3, 0.85, 0.34),
     (SPARK, "sparkle", "glass", 0.45, 0.85, 0.238),
     (TICK, "minutes", "mokugyo", 0.4, 0.4, 0.5),
+    (BASS, "bass", "double bass", 0.0, 0.0, 0.328),
 ];
 
 #[derive(Clone, Default)]
@@ -224,6 +227,7 @@ fn compose() -> Parts {
     descent(&mut p);
     quake(&mut p, gong, boom, wood);
     p.0.sort();
+    p.0.share(SUB, BASS);
     p
 }
 
@@ -353,8 +357,7 @@ fn core(p: &mut Parts, b: u32, bar: f64, boom: Sound) {
             at(beat),
             0.3,
             grave + 12.0,
-            // (Softly: a pedal speaks at once, however short the note.)
-            0.25 * lift * humanize(b, k),
+            0.4 * lift * humanize(b, k),
         );
     }
     p.tone(CHOIR, at(0.0), 4.0, degree(bar, 0, 1), 0.4);
@@ -487,7 +490,7 @@ pub fn sheet() -> Sheet {
         },
         &TRACKS,
         |id| p.of(id).to_vec());
-    sheet.swell(SUB, 1.9);
+    sheet.swell(BASS, 1.33);
     sheet
 }
 

@@ -76,10 +76,12 @@ const MIDDLE: u64 = 16;
 const TIMPANI: u64 = 17;
 const GLOCK: u64 = 18;
 const VIBES: u64 = 19;
+/// Over the sub's notes, a bow.
+const BASS: u64 = 20;
 
 /// The tracks: (id, name, row, pan, room, level).
-pub const TRACKS: [Seat; 19] = [
-    (SUB, "sub", "double bass", 0.0, 0.0, 1.09),
+pub const TRACKS: [Seat; 20] = [
+    (SUB, "sub", "sub", 0.0, 0.0, 0.367),
     (STRINGS, "strings", "strings", 0.0, 0.7, 0.36),
     (CELLO, "cello", "strings", -0.15, 0.6, 0.42),
     (TREMBITA, "trembita", "horn", -0.3, 0.85, 0.42),
@@ -98,6 +100,7 @@ pub const TRACKS: [Seat; 19] = [
     (TIMPANI, "timpani", "timpani", 0.0, 0.6, 0.7),
     (GLOCK, "snow", "glass", 0.4, 0.85, 0.17),
     (VIBES, "gold", "vibes", -0.35, 0.8, 0.26),
+    (BASS, "bass", "double bass", 0.0, 0.0, 0.31),
 ];
 
 #[derive(Clone, Default)]
@@ -454,6 +457,7 @@ fn compose() -> Parts {
     dzvinytsia(&mut p);
     koliada(&mut p);
     p.0.sort();
+    p.0.share(SUB, BASS);
     p
 }
 
@@ -473,7 +477,7 @@ pub fn sheet() -> Sheet {
         },
         &TRACKS,
         |id| p.of(id).to_vec());
-    sheet.swell(SUB, 1.5);
+    sheet.swell(BASS, 1.41);
     sheet
 }
 

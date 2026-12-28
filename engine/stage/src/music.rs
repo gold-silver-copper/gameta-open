@@ -427,6 +427,11 @@ impl Parts {
         }
     }
 
+    /// Player `with` plays all that `id` does.
+    pub fn share(&mut self, id: u64, with: u64) {
+        self.notes.insert(with, self.of(id).to_vec());
+    }
+
     /// Sorted, deduplicated onset times in seconds across `ids` at `bpm`.
     pub fn onsets_of(&self, ids: &[u64], bpm: f32) -> Vec<f64> {
         let mut v: Vec<f64> = ids
