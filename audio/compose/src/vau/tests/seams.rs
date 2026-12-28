@@ -1,8 +1,9 @@
 //! The seams between two scenes: what a page writes there, and what the desk
 //! does there of its own.
 
+use super::ringing::{at, faders};
 use super::*;
-use crate::pattern::score::{Out, Part};
+use crate::pattern::score::Part;
 use crate::vau::eval::{Eval, Here, Names, World};
 use crate::vau::music::Event;
 use crate::vau::play;
@@ -719,37 +720,6 @@ fn a_seam_after_the_last_scene_is_refused() {
     assert!(why.contains("between two sections"), "{why}");
 }
 
-/// The faders of a song's players: who, and where each moves.
-fn faders(s: &play::Song) -> Vec<(String, Vec<(f64, f32)>)> {
-    let score = play::score(s).unwrap().0;
-    let of = |(name, part): &(&'static str, Part)| {
-        let out = match part {
-            Part::Voiced { out, .. } | Part::Tape { out, .. } => out,
-            Part::Pads(p) => &p.out,
-            Part::Wobble(w) => &w.out,
-            Part::Guitars(g) => &g.out,
-        };
-        let Out::Strip(strip) = out else {
-            return None;
-        };
-        let line = strip.fader.points().iter();
-        Some((
-            (*name).to_owned(),
-            line.map(|(t, v)| (t.to_f64(), *v)).collect(),
-        ))
-    };
-    score.parts().iter().filter_map(of).collect()
-}
-
-fn at(line: &[(f64, f32)], t: f64) -> f32 {
-    let k = line.partition_point(|p| p.0 <= t);
-    match (k.checked_sub(1).and_then(|k| line.get(k)), line.get(k)) {
-        (Some(a), Some(b)) => a.1 + (b.1 - a.1) * ((t - a.0) / (b.0 - a.0)) as f32,
-        (Some(a), None) | (None, Some(a)) => a.1,
-        (None, None) => 0.0,
-    }
-}
-
 #[test]
 fn a_stop_is_a_stop_and_the_hall_has_died_away_by_its_end() {
     let s = sung(&page("(seam calm drop (stop-short 1))", ""));
@@ -1065,12 +1035,26 @@ fn seams_are_on_the_chords(text: &str, books: fn(&str) -> Option<String>) -> Res
         if from > end - 0.03 || sings && (own.is_some() || passes) {
             continue;
         }
-        // (A chord that leans home is meant to be another.)
+        // (A chord that leans home is meant to be another; and a note that slides home is
+        // on the chord where it comes to.)
         let k = lines.partition_point(|l| *l <= at + 1e-6);
         let seam = seam_before(text, k).unwrap_or_default();
-        let leans = (lists(seam.get(1..).unwrap_or_default()).iter())
-            .any(|w| w.starts_with("(leans ") && w.contains(&who));
-        if own.is_none() && leans && lines.get(k).is_some_and(|l| at > l - 1.01) {
+        let ways = lists(seam.get(1..).unwrap_or_default());
+        let way = |name: &str| (ways.iter()).find(|w| w.starts_with(name) && w.contains(&who));
+        let before_it = own.is_none() && lines.get(k).is_some_and(|l| at > l - 1.01);
+        if before_it && way("(leans ").is_some() {
+            continue;
+        }
+        if before_it && let Some(w) = way("(slides ") {
+            let from: f32 = w.split(' ').nth(2).unwrap().parse().unwrap();
+            let c = chords.partition_point(|c| c.0 <= lines[k] + 1e-6).max(1) - 1;
+            if !chords[c].1.has(pitch - from) {
+                let home = pitch - from;
+                return Err(format!(
+                    "{who} slides to {home} over {:?}; {seam}",
+                    chords[c]
+                ));
+            }
             continue;
         }
         let to = if sings { from + 1e-6 } else { end - 0.03 };
@@ -1131,6 +1115,31 @@ fn who_is_beside_the_chords_is_caught() {
         let seam = without(&text, Some(0)).1.unwrap();
         assert_eq!(seams_are_on_the_chords(&text, shelf), Ok(()), "{seam}");
         assert!(seams_are_on_the_chords(&text, as_it_is).is_err(), "{seam}");
+    }
+}
+
+/// Drill's 808 slides to the root of the chord that comes; to the step over it, it is
+/// caught.
+#[test]
+fn a_slide_comes_home() {
+    fn astray(book: &str) -> Option<String> {
+        const HOME: &str = "(tune (,(begins-on here) ,beats hard";
+        let text = shelf(book)?;
+        if book != "seams" {
+            return Some(text);
+        }
+        assert!(text.contains(HOME));
+        Some(text.replace(HOME, "(tune (,(+ 1 (begins-on here)) ,beats hard"))
+    }
+    let sliding = pages("trap", "ukdrill", 40).into_iter();
+    let sliding: Vec<_> = sliding
+        .filter(|p| p.1.contains("(slides "))
+        .take(5)
+        .collect();
+    assert_eq!(sliding.len(), 5);
+    for (n, text) in sliding {
+        assert_eq!(seams_are_on_the_chords(&text, shelf), Ok(()), "{n}");
+        assert!(seams_are_on_the_chords(&text, astray).is_err(), "{n}");
     }
 }
 
@@ -1552,6 +1561,10 @@ joined! {
     engine: ("living", "engine"),
     stumble: ("living", "stumble"),
     atlanta: ("trap", "atlanta"),
+    phonk: ("trap", "phonk"),
+    pluggnb: ("trap", "pluggnb"),
+    rage: ("trap", "rage"),
+    ukdrill: ("trap", "ukdrill"),
     war: ("breakcore", "war"),
     gaze: ("breakcore", "gaze"),
     metal: ("breakcore", "metal"),

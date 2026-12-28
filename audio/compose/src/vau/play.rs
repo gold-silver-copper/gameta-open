@@ -13,8 +13,8 @@ use crate::pattern::body::{Clock, Drummer, Stroke as Struck};
 use crate::pattern::form::{Line as Curve, Placed};
 use crate::pattern::line::{Intent, Line, Note, Sweep};
 use crate::pattern::score::{
-    Bpm, Chain, Desk, Dubbed, Glide, Mark, Mouth, Out, OwnEcho, Part, Rigged, Role, Score, Section,
-    Sounding, Strip, Take, Tape, Vel, Voice, Voiced,
+    Bpm, Chain, Desk, Dubbed, Glide, Mark, Mouth, OwnEcho, Part, Role, Score, Section, Sounding,
+    Strip, Take, Tape, Vel, Voice, Voiced,
 };
 use crate::pattern::time::{Q, Refused, Span};
 use crate::pattern::tower::genre::{BASSES, OWN, Sound};
@@ -1364,9 +1364,7 @@ pub(super) fn scored(
             let ride = Ride::of(song, &plan, &short, &leans, &tape, &marks)?;
             for (part, mut t) in taped(song, p, name, &tape, &plan)? {
                 super::strip::over(&mut t, &p.strip_goes)?;
-                if let Some(strip) = super::strip::of(&mut t) {
-                    strip.own_echo = echo;
-                }
+                t.out_mut().own_echo = echo;
                 ride.over(&mut t)?;
                 score.push(part, t)?;
             }
@@ -1381,9 +1379,7 @@ pub(super) fn scored(
             for (part, mut t, own) in played(song, p, name, &live, &plan, true, &mut said)? {
                 let turned = super::turned::lines(p, &live, &own)?;
                 super::strip::over(&mut t, &p.strip_goes)?;
-                if let Some(strip) = super::strip::of(&mut t) {
-                    strip.own_echo = echo;
-                }
+                t.out_mut().own_echo = echo;
                 ride.over(&mut t)?;
                 let turns = p.turns(&t);
                 score.push(part, t)?;
@@ -2007,9 +2003,7 @@ impl Ride {
 
     /// `part` played so.
     fn over(&self, part: &mut Part) -> Result<(), Refused> {
-        let Some(strip) = super::strip::of(part) else {
-            return Ok(());
-        };
+        let strip = part.out_mut();
         let on = |ride: &Curve, by: f32| -> Result<Curve, Refused> {
             let mut out = Curve::new();
             for (t, v) in ride.points() {
@@ -2317,27 +2311,6 @@ fn rides(strip: &mut Strip, airs: &[(Q, Air)]) -> Result<(), Refused> {
     Ok(())
 }
 
-/// Evaluate a piecewise-linear [`Curve`] at `t`, defaulting to `fallback` if empty.
-fn sample_curve(c: &Curve, t: Q, fallback: f32) -> f32 {
-    let pts = c.points();
-    let Some(&(t0, v0)) = pts.first() else {
-        return fallback;
-    };
-    if t <= t0 {
-        return v0;
-    }
-    let idx = pts.partition_point(|&(pt, _)| pt <= t);
-    let Some(&(ta, va)) = pts.get(idx.saturating_sub(1)) else {
-        return v0;
-    };
-    let Some(&(tb, vb)) = pts.get(idx) else {
-        return va;
-    };
-    let span = (tb.to_f64() - ta.to_f64()).max(1e-9);
-    let u = ((t.to_f64() - ta.to_f64()) / span).clamp(0.0, 1.0) as f32;
-    va + u * (vb - va)
-}
-
 /// Apply continuous post-amp gain (dB) and lowpass warmth rides from `tether`.
 fn apply_tether_rides(strip: &mut Strip, pts: &[(Q, f32, f32)]) -> Result<(), Refused> {
     if pts.iter().any(|&(_, g, _)| g.abs() > 1e-4) {
@@ -2351,7 +2324,7 @@ fn apply_tether_rides(strip: &mut Strip, pts: &[(Q, f32, f32)]) -> Result<(), Re
         let mut hz = Curve::new();
         for &(t, _, d) in pts {
             let tether_hz = 18_000.0 * (350.0f32 / 18_000.0).powf(d);
-            let cur_hz = sample_curve(&strip.lowpass, t, 18_000.0);
+            let cur_hz = strip.lowpass.at(t).unwrap_or(18_000.0);
             hz.to(t, cur_hz.min(tether_hz))?;
         }
         strip.lowpass = hz;
@@ -2542,19 +2515,7 @@ pub(super) fn both(
     other: &Curve,
     how: impl Fn(f32, f32) -> f32,
 ) -> Result<Curve, Refused> {
-    let mut at: Vec<Q> = (one.points().iter().chain(other.points()))
-        .map(|p| p.0)
-        .collect();
-    at.sort();
-    at.dedup();
-    let mut out = Curve::new();
-    for t in at {
-        out.to(
-            t,
-            how(sample_curve(one, t, 0.0), sample_curve(other, t, 0.0)),
-        )?;
-    }
-    Ok(out)
+    one.with(other, |a, b| how(a.unwrap_or(0.0), b.unwrap_or(0.0)))
 }
 
 /// Whether that is a kick, of a kit or of who plays nothing else.
@@ -2929,7 +2890,7 @@ fn played(
             name,
             Part::Voiced {
                 voice: Box::new(voice),
-                out: Out::Strip(live_strip),
+                out: live_strip,
             },
             Vec::new(),
         ));
@@ -3157,7 +3118,10 @@ fn played(
                 lasting(&format!("{name} {n} {k}"))
             };
             let mut part = part.clone();
-            if let Part::Wobble(w) = &mut part {
+            if let Part::Voiced { voice, .. } = &mut part
+                && let Some(w) = voice.any().downcast_ref::<crate::pattern::score::Wobble>()
+            {
+                let mut w = w.clone();
                 if let Some((open, swing)) = super::strip::mouth(&p.strip_goes)? {
                     let own = w.mouth.get_or_insert_with(|| Mouth {
                         periods: vec![(Q::ZERO, Q::BAR)],
@@ -3171,13 +3135,16 @@ fn played(
                     };
                     own.open = open;
                 }
-                w.mouth = swayed(w, &sways)?;
+                w.mouth = swayed(&w, &sways)?;
+                *voice = Box::new(w);
             }
             out.push((n, part, own.clone()));
         }
     }
     if let Some(first) = events.iter().find(|e| matches!(e.what, What::Sway { .. }))
-        && !out.iter().any(|(_, p, _)| matches!(p, Part::Wobble(_)))
+        && !out
+            .iter()
+            .any(|(_, p, _)| p.voice::<crate::pattern::score::Wobble>().is_some())
     {
         return Err(Refused(format!(
             "{}: {} has no mouth to open and shut: only a bass that wobbles is wobbled",
@@ -3285,7 +3252,7 @@ fn swayed(w: &crate::pattern::score::Wobble, sways: &[Sway]) -> Result<Option<Mo
                      from: Q,
                      to: Option<Q>|
      -> Result<(), Refused> {
-        let sampled = |t: Q| sample_curve(theirs, t, none);
+        let sampled = |t: Q| theirs.at(t).unwrap_or(none);
         let shut = match to {
             Some(to) => Some(to.minus(slope(from, to)?)?),
             None => None,
@@ -3671,7 +3638,7 @@ fn kicks(g: node::GabberPreset, notes: &[Placed<Note>], strip: Strip) -> Result<
     };
     Ok(Part::Voiced {
         voice: Box::new(v),
-        out: Out::Strip(strip),
+        out: strip,
     })
 }
 
@@ -3720,7 +3687,7 @@ fn taped(
             name,
             Part::Tape {
                 tape: Box::new(tape),
-                out: Out::Strip(strip),
+                out: strip,
             },
         ));
     }
@@ -4606,14 +4573,6 @@ fn record(
                     }
                     players.push(voice);
                 }
-                Part::Guitars(g) => players.push(Box::new(Rigged {
-                    guitar: g.guitar,
-                    takes: g.takes,
-                    spread: 1.0,
-                    notes: g.notes,
-                })),
-                Part::Pads(p) => players.push(Box::new(p)),
-                Part::Wobble(w) => players.push(Box::new(w)),
                 Part::Tape { .. } => {
                     return Err(Refused(format!(
                         "{}: {} cannot be put on tape",
@@ -4802,12 +4761,12 @@ mod tests {
         assert_eq!(duet.parts().len(), 2);
         let mut first = Vec::new();
         for (_, part) in duet.parts() {
-            let Part::Guitars(g) = part else { panic!() };
+            let g = part.voice::<crate::pattern::score::Rigged>().unwrap();
             first.push(g.notes[0].v.pitch.get());
-            let Out::Strip(s) = &g.out else { panic!() };
+            let s = part.out();
             let gain = s.gain.as_ref().unwrap();
-            assert!((sample_curve(gain, Q::ZERO, 0.) + 3.01).abs() < 0.01);
-            assert_eq!(sample_curve(gain, Q::BAR, 0.), 0.);
+            assert!((gain.at(Q::ZERO).unwrap() + 3.01).abs() < 0.01);
+            assert_eq!(gain.at(Q::BAR), Some(0.));
         }
         first.sort();
         assert_eq!(first, [62, 69]);
@@ -4827,10 +4786,8 @@ mod tests {
             assert_eq!(score.parts().len(), 1);
             score.parts()[0].1.clone()
         };
-        let Part::Voiced { voice, .. } = play("cello") else {
-            panic!()
-        };
-        let asks = voice.any().downcast_ref::<PerformedCello>().unwrap().asks();
+        let part = play("cello");
+        let asks = part.voice::<PerformedCello>().unwrap().asks();
         assert_eq!(asks.len(), 4);
         for (pair, by) in asks.as_chunks::<2>().0.iter().zip([-2.0, 7.0]) {
             assert_eq!(pair[1].pitch, pair[0].pitch + by);
@@ -4839,9 +4796,8 @@ mod tests {
             assert!(pair[1].slur);
             assert_eq!(pair[1].accent, 0.0);
         }
-        let Part::Pads(pad) = play("pad") else {
-            panic!()
-        };
+        let pad = play("pad");
+        let pad = pad.voice::<crate::pattern::score::Pads>().unwrap();
         assert_eq!(pad.notes.len(), 4);
         assert_eq!(pad.notes[1].v.pitch.get(), pad.notes[0].v.pitch.get() - 2);
         for name in ["grand", "pipes", "pipe-pad"] {
@@ -4855,13 +4811,8 @@ mod tests {
             assert_eq!(notes[2].0.plus(notes[2].1).unwrap(), Q::bars(2));
             assert!(notes[2].2 < notes[1].2);
         }
-        let Part::Voiced { voice, .. } = play("tonewheels") else {
-            panic!()
-        };
-        let organ = voice
-            .any()
-            .downcast_ref::<Voiced<node::Tonewheels>>()
-            .unwrap();
+        let part = play("tonewheels");
+        let organ = part.voice::<Voiced<node::Tonewheels>>().unwrap();
         assert_eq!(organ.notes.len(), 2);
         assert_eq!(organ.notes[0].v.glide.unwrap().to(), -2.0);
     }
@@ -4992,7 +4943,7 @@ mod tests {
         assert!(let_down(None, &line(1), 120).unwrap().is_none());
         for len in [2, 8, 16] {
             let ride = let_down(None, &line(len), 120).unwrap().unwrap();
-            let at = |t: Q| sample_curve(&ride, t, 0.0);
+            let at = |t: Q| ride.at(t).unwrap();
             let all = Q::sixteenths(len);
             for k in 0..4 {
                 let from = all.times(k).unwrap();
@@ -5060,7 +5011,7 @@ mod tests {
         two.to(Q::ZERO, 2.0).unwrap();
         let of = |vel: f64, tremolo: bool| {
             let gain = eased(Some(Box::new(two.clone())), &line(vel, tremolo)).unwrap();
-            sample_curve(&gain.unwrap(), Q::ratio::<1, 2>(), 0.0)
+            gain.unwrap().at(Q::ratio::<1, 2>()).unwrap()
         };
         assert_eq!(of(0.9, true), 2.0);
         assert_eq!(of(0.3, false), 2.0);
@@ -5199,10 +5150,8 @@ mod tests {
                             }
                         }
                     }
-                    Part::Guitars(g) if *name == "guitars" => {
-                        for n in &g.notes {
-                            guitars.push(n.at.to_f64());
-                        }
+                    Part::Voiced { voice, .. } if *name == "guitars" => {
+                        guitars.extend(voice.placed().iter().map(|n| n.0.to_f64()));
                     }
                     _ => {}
                 }
@@ -5510,10 +5459,7 @@ mod tests {
                             && matches!(p.instrument, Instrument::Kit(_))
                             && !p.sits_at_a_kit()
                     });
-                    if is_mach
-                        && let Part::Voiced { voice, .. } = part
-                        && let Some(kv) = voice.any().downcast_ref::<Voiced<Kit>>()
-                    {
+                    if is_mach && let Some(kv) = part.voice::<Voiced<Kit>>() {
                         for n in &kv.notes {
                             if n.v.hit.drum == Drum::Kick {
                                 kicks.push(n.at.to_f64());
@@ -5555,8 +5501,7 @@ mod tests {
         let mut kicks = Vec::new();
         for (name, part) in sc.parts() {
             if *name == "drums"
-                && let Part::Voiced { voice, .. } = part
-                && let Some(kv) = voice.any().downcast_ref::<Voiced<Kit>>()
+                && let Some(kv) = part.voice::<Voiced<Kit>>()
             {
                 for n in &kv.notes {
                     if n.v.hit.drum == Drum::Kick {
@@ -5689,10 +5634,7 @@ mod tests {
                             && matches!(p.instrument, Instrument::Kit(_))
                             && !p.sits_at_a_kit()
                     });
-                    if is_mach
-                        && let Part::Voiced { voice, .. } = part
-                        && let Some(kv) = voice.any().downcast_ref::<Voiced<Kit>>()
-                    {
+                    if is_mach && let Some(kv) = part.voice::<Voiced<Kit>>() {
                         for n in &kv.notes {
                             if n.v.hit.drum == Drum::Kick {
                                 kicks.push(n.at.to_f64());
@@ -5735,8 +5677,7 @@ mod tests {
         let mut kicks = Vec::new();
         for (name, part) in sc.parts() {
             if *name == "kick"
-                && let Part::Voiced { voice, .. } = part
-                && let Some(kv) = voice.any().downcast_ref::<Voiced<Kit>>()
+                && let Some(kv) = part.voice::<Voiced<Kit>>()
             {
                 for n in &kv.notes {
                     if n.v.hit.drum == Drum::Kick {
@@ -5816,10 +5757,7 @@ mod tests {
                         && matches!(p.instrument, Instrument::Kit(_))
                         && !p.sits_at_a_kit()
                 });
-                if is_mach
-                    && let Part::Voiced { voice, .. } = part
-                    && let Some(kv) = voice.any().downcast_ref::<Voiced<Kit>>()
-                {
+                if is_mach && let Some(kv) = part.voice::<Voiced<Kit>>() {
                     for n in &kv.notes {
                         if n.v.hit.drum == Drum::Kick {
                             kicks.push(n.at.to_f64());
@@ -5845,8 +5783,7 @@ mod tests {
         let mut kicks = Vec::new();
         for (name, part) in sc.parts() {
             if *name == "drums"
-                && let Part::Voiced { voice, .. } = part
-                && let Some(kv) = voice.any().downcast_ref::<Voiced<Kit>>()
+                && let Some(kv) = part.voice::<Voiced<Kit>>()
             {
                 for n in &kv.notes {
                     if n.v.hit.drum == Drum::Kick {
@@ -5964,10 +5901,7 @@ mod tests {
                         && matches!(p.instrument, Instrument::Kit(_))
                         && !p.sits_at_a_kit()
                 });
-                if is_mach
-                    && let Part::Voiced { voice, .. } = part
-                    && let Some(kv) = voice.any().downcast_ref::<Voiced<Kit>>()
-                {
+                if is_mach && let Some(kv) = part.voice::<Voiced<Kit>>() {
                     for n in &kv.notes {
                         out.push((n.v.hit.drum, n.at.to_f64()));
                     }
@@ -6310,10 +6244,7 @@ mod tests {
                         && matches!(p.instrument, Instrument::Kit(_))
                         && !p.sits_at_a_kit()
                 });
-                if is_mach
-                    && let Part::Voiced { voice, .. } = part
-                    && let Some(kv) = voice.any().downcast_ref::<Voiced<Kit>>()
-                {
+                if is_mach && let Some(kv) = part.voice::<Voiced<Kit>>() {
                     let entry = map.entry(base.to_string()).or_default();
                     for n in &kv.notes {
                         entry.push((n.v.hit.drum, n.at.to_f64()));
