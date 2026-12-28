@@ -604,16 +604,16 @@ impl Node for WobbleNode {
     }
 
     fn run(&mut self, cx: &mut Run<'_>) -> Activity {
-        let mut said = (
+        let said = (
             cx.value(Wobble::DRIVE).at(0),
             TURNS.map(|port| cx.value(port).at(0)),
         );
-        // (One change at a time: another voice waits until this one is here.)
-        if self.left > 0 {
-            said.1[WHOSE] = self.said.1[WHOSE];
-        }
         if said != self.said {
-            if said.1[WHOSE] != self.said.1[WHOSE] && self.wobble.sounds() {
+            // (What plays is another at once, as every voice brushed past on the way there,
+            // or its oscillators would run on otherwise than they do: only what it was
+            // before the first of them goes slowly.)
+            let another = said.1[WHOSE].round() != self.said.1[WHOSE].round();
+            if another && self.left == 0 && self.wobble.sounds() {
                 self.before.restore(&self.wobble);
                 self.left = self.over;
             }
