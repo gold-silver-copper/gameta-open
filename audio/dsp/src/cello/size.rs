@@ -143,7 +143,8 @@ pub struct Playing {
     /// that sounds (0: not at all).
     pub leans: f32,
     /// Over the fingerboard: how far from the bridge, how hard, and how much
-    /// of the hair lies on the string (times a plain bow's).
+    /// of the hair lies on the string (times a plain bow's). (Light and flat: at
+    /// nearly a plain weight a string out there lets go twice a period.)
     pub board: (f32, f32, f32),
     /// The least weight a stroke starts with, of a plain bow's, until the
     /// string has settled.
@@ -495,7 +496,7 @@ impl Size {
             weight: 0.85,
             flat: 0.6,
             leans: 0.5,
-            board: (1.7, 0.9, 1.0),
+            board: (1.7, 0.5, 2.2),
             catches: 0.9,
             dips: 0.5,
             lets: 1.0,
@@ -626,7 +627,7 @@ impl Size {
             weight: 0.85,
             flat: 0.6,
             leans: 0.5,
-            board: (1.7, 0.9, 1.0),
+            board: (1.7, 0.5, 2.2),
             catches: 0.9,
             dips: 0.5,
             lets: 1.0,
@@ -743,7 +744,7 @@ impl Size {
             weight: 0.85,
             flat: 0.6,
             leans: 0.5,
-            board: (1.7, 0.9, 1.0),
+            board: (1.7, 0.5, 2.2),
             catches: 0.9,
             dips: 0.5,
             lets: 1.0,
