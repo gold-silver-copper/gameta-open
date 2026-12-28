@@ -1327,3 +1327,17 @@ impl Brass {
 }
 crate::restore_copy!(Patch);
 crate::restore_copy!(Horn);
+
+impl Brass {
+    /// Scratch: what a player sees of a note.
+    pub fn peek(&self, hz: f32) -> String {
+        let f = self.fit(hz, self.patch.resonance(hz), &self.bell.flare);
+        let o = self.fit(hz, self.patch.resonance(hz), &self.bell.own);
+        let p = blown::last(&self.players);
+        let lean = p.map_or((0.0, 0.0, 0.0), |p| (p.ear.lean, p.pulled, p.wide));
+        format!(
+            "back {:.2} round {:.0} ({:.0}) against {:.2e} ({:.2e}) sharp {:.1} ({:.1}) heard {:.4} ({:.4}) lets {:.4} ({:.4}) lean {:+.3} pulled {:.3} wide {:.2e} near {:.2}",
+            f.cut.comes_back, f.cut.round, o.cut.round, f.against, o.against, f.sharp, o.sharp, f.heard, o.heard, f.lets, o.lets, lean.0, lean.1, lean.2, p.map_or(0.0, |p| p.near)
+        )
+    }
+}
