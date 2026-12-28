@@ -5,11 +5,16 @@ use crate::measure::amp_db;
 use crate::*;
 
 const R: f32 = 44_100.0;
-const LUTES: [(&str, Lute); 4] = [
+const LUTES: [(&str, Lute); 9] = [
     ("oud", Lute::OUD),
     ("kanun", Lute::KANUN),
     ("tres", Lute::TRES),
     ("tambura", Lute::TAMBURA),
+    ("kora", Lute::KORA),
+    ("koto", Lute::KOTO),
+    ("sitar", Lute::SITAR),
+    ("tanpura", Lute::TANPURA),
+    ("tumbao", Lute::TUMBAO),
 ];
 
 fn note(lute: Lute, pluck: Pluck, n: f32, vel: f32, held: f32, seconds: f32) -> Vec<f32> {
