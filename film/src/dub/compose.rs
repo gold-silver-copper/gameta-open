@@ -156,8 +156,6 @@ impl Plan {
 pub struct Made {
     /// The song, going round in its outro for as long as nothing follows it.
     pub song: Song,
-    /// How many beats it has.
-    pub beats: f32,
     /// Eight bars of build (a snare roll from quarters to thirty-seconds,
     /// the kick coming in, the first chord held), its last two bars again and
     /// again for as long as the build is held.
@@ -511,7 +509,6 @@ pub fn make_with(plan: Plan) -> Result<Made, String> {
     let name = format!("{}  {} minor  {} bpm", style.name(), NAMES.get(key as usize).copied().unwrap_or("A"), bpm as u32);
     Ok(Made {
         song,
-        beats: bars as f32 * 4.0,
         tension,
         cues: Arc::new(cues),
         tension_cues: Arc::new(tension_cues),
