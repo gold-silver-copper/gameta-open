@@ -172,14 +172,20 @@ fn who_is_taken_out_of_a_scene_is_played_alone() {
 #[test]
 fn a_seam_gives_nobody_chords_out_of_reach() {
     let of = |who: &str, way: &str| -> (Vec<f32>, bool) {
+        // (The chord that leans is an octave under the line it stands in.)
+        let line = if way.starts_with("(leans") {
+            "(keys (loop (high (high way))))"
+        } else {
+            "(keys (loop (high way)))"
+        };
         let text = page(&format!("(seam calm drop {way})"), "")
             .replace("(held pad))", &format!("(held pad) (keys {who}))"))
             .replace(
                 "(drums (loop beat))",
-                "(drums (loop beat)) (keys (loop (high way)))",
+                &format!("(drums (loop beat)) {line}"),
             );
         let text = format!(
-            "(op as-it-is ('old 'new beats '...who) here '(growing-in ,beats (keys (free (take 1 (loop (high way)))))))\n{text}"
+            "(op as-it-is ('old 'new beats '...who) here '(growing-in ,beats (keys (free (take 1 (loop (high (high theme))))))))\n{text}"
         );
         let s = sung(&text);
         let mut early: Vec<f32> = (s.music.events.iter())
@@ -193,20 +199,25 @@ fn a_seam_gives_nobody_chords_out_of_reach() {
         let p = piece_of("trap", 0, text).unwrap();
         (early, super::growing::every_part_is_in_reach(&p).is_none())
     };
-    let (written, reached) = of("grand", "(swells 4 keys)");
-    assert!(reached && written.len() == 3, "{written:?}");
-    let (low, reached) = of("trombone", "(swells 4 keys)");
-    assert!(reached, "{low:?}");
-    let down: Vec<f32> = written.iter().zip(&low).map(|(a, b)| a - b).collect();
-    assert!(down[0] >= 12.0 && down[0] % 12.0 == 0.0, "{down:?}");
-    assert!(
-        down.iter().all(|d| *d == down[0]) && low.len() == 3,
-        "{down:?}"
-    );
-    // (Planted: a seam that says its notes stand where they are. It has the scene's
-    // first chord, whoever plays it.)
+    for way in ["(swells 4 keys)", "(leans 2 2 keys)"] {
+        let (written, reached) = of("grand", way);
+        assert!(reached && written.len() == 3, "{way}: {written:?}");
+        let (low, reached) = of("trombone", way);
+        assert!(reached, "{way}: {low:?}");
+        let down: Vec<f32> = written.iter().zip(&low).map(|(a, b)| a - b).collect();
+        assert!(down[0] >= 12.0 && down[0] % 12.0 == 0.0, "{way}: {down:?}");
+        assert!(
+            down.iter().all(|d| *d == down[0]) && low.len() == 3,
+            "{way}: {down:?}"
+        );
+    }
+    // (A trombone had the chord that leans two tones over its top.)
+    let song = page_as("breakcore", "gaze", 93_075).unwrap();
+    let song = piece_of("breakcore", 93_075, song).unwrap();
+    assert_eq!(super::growing::every_part_is_in_reach(&song), None);
+    // (Planted: a tune that is free, one note at a time, stands where it is.)
     let (asked, reached) = of("grand", "(as-it-is 4 keys)");
-    assert!(reached && asked.len() == 3, "{asked:?}");
+    assert!(reached && !asked.is_empty(), "{asked:?}");
     let (still, reached) = of("trombone", "(as-it-is 4 keys)");
     assert_eq!(still, asked);
     assert!(!reached, "nobody says that {still:?} is out of reach");
