@@ -375,27 +375,25 @@ impl Patch {
     }
 
     /// How little room the air has `left` metres before the rim, where the bell
-    /// is `wall` wide (one over the area open to it), with the hand and so much
-    /// of a straight, a cup and a harmon mute `at` there.
-    fn resists(&self, left: f32, wall: f32, [hand, mutes @ ..]: [f32; 4]) -> f32 {
+    /// is `wall` wide (one over the area open to it), with so much of a straight,
+    /// a cup and a harmon mute there, and a hand that leaves the area `hand`, or
+    /// `over` a mute.
+    fn resists(&self, left: f32, wall: f32, mutes: [f32; 3], (hand, over): (f32, f32)) -> f32 {
         let (bell, whole) = (self.bell, disc(wall));
         let (long, end) = self.mute();
         // The hand: a horn player's from a bell's radius before the rim to a
         // third of one, where the bell is still narrow enough to be closed; a
-        // plunger before the rim. (Laid over a mute's end, as far as it is
-        // farther in than its player has it.)
+        // plunger before the rim.
         let near = left < 0.12 * bell;
         let held = match self.hand_in {
             true => left > 0.35 * bell && left < bell,
             false => near,
         };
-        let past = |area: f32, held: bool, hand: f32| match held {
-            true => 1.0 / area.min(disc(self.room(hand))),
-            false => 1.0 / area,
-        };
         let open = 1.0 - mutes.iter().sum::<f32>();
-        let mut all = open * past(whole, held, hand);
-        let over = ((hand - self.hand) / (1.0 - self.hand).max(0.1)).clamp(0.0, 1.0);
+        let all = open / if held { whole.min(hand) } else { whole };
+        if open >= 1.0 {
+            return all;
+        }
         let inside = left > end && left < end + long;
         // A straight mute is a cone on three corks: the air goes round it
         // through a thin gap (and its hollow body rings beside it).
@@ -416,12 +414,9 @@ impl Patch {
             x if x < 1.0 => disc(0.2 * bell),
             _ => whole,
         };
-        for (share, area) in mutes.into_iter().zip([gap, cup, harmon]) {
-            if share > 0.0 {
-                all += share * past(area, near && over > 0.0, over);
-            }
-        }
-        all
+        let muted = mutes.iter().zip([gap, cup, harmon]);
+        let past = |(share, area): (&f32, f32)| share / if near { area.min(over) } else { area };
+        all + muted.map(past).sum::<f32>()
     }
 }
 
@@ -485,33 +480,37 @@ impl Bell {
         let (patch, slice) = (self.patch, C / self.rate);
         let [hand, mutes @ ..] = self.at;
         let most = mutes.iter().sum::<f32>().max(1.0);
-        let [straight, cup, harmon] = mutes.map(|m| m / most);
-        let at = [hand, straight, cup, harmon];
-        // (Each slice as wide as what it covers resists on the whole. A narrow
-        // way rubs, by as much as it is narrower than the bell: the bell's own
-        // walls are the tube's.)
-        let slices = self
-            .walls
-            .chunks_exact(LOOKS)
-            .enumerate()
-            .map(|(j, walls)| {
-                let mut all = 0.0;
-                for (k, wall) in walls.iter().enumerate() {
-                    let gone = (j as f32 + (k as f32 + 0.5) / LOOKS as f32) * slice;
-                    all += patch.resists(patch.flare - gone, *wall, at) / LOOKS as f32;
-                }
-                let area = 1.0 / all;
-                let wall = walls.first().copied().unwrap_or(1.0);
-                let rubs = (1.0 / radius(area) - 1.0 / wall).max(0.0);
-                (area, 1.0 - 3e-5 * 500f32.sqrt() * slice * rubs)
-            });
-        let rim = radius(1.0 / patch.resists(0.0, patch.bell, at));
+        let mutes = mutes.map(|m| m / most);
+        // (Laid over a mute's end, a hand is as far in as it is farther in than
+        // its player has it.)
+        let over = ((hand - patch.hand) / (1.0 - patch.hand).max(0.1)).clamp(0.0, 1.0);
+        let over = disc(patch.bell * 0.02f32.powf(over));
+        let hands = (disc(patch.room(hand)), over);
+        // (Each slice as wide as what it covers resists on the whole. Its walls
+        // rub, a narrow way's more.)
+        let rubs = 3e-5 * 500f32.sqrt() * slice;
+        let looks = self.walls.chunks_exact(LOOKS).enumerate();
+        let slices = looks.map(|(j, walls)| {
+            let mut all = 0.0;
+            for (k, wall) in walls.iter().enumerate() {
+                let gone = (j as f32 + (k as f32 + 0.5) / LOOKS as f32) * slice;
+                all += patch.resists(patch.flare - gone, *wall, mutes, hands);
+            }
+            let area = LOOKS as f32 / all;
+            (area, 1.0 - rubs / radius(area).min(0.02))
+        });
+        let rim = radius(1.0 / patch.resists(0.0, patch.bell, mutes, hands));
+        // (What leaks through a mute's walls is as much stronger where the mute
+        // begins than at the rim as the bell is narrower there.)
+        let (long, end) = patch.mute();
+        let weaker = patch.wall(long + end) / patch.bell;
+        let [straight, cup, harmon] = mutes;
         self.flare.shape(
             self.rate,
             std::iter::once((disc(patch.bore), 1.0)).chain(slices),
             (straight + cup) * disc(BODY * patch.bell),
             (rim, patch.bell),
-            (straight + cup) * WALLS.0 + harmon * WALLS.1,
+            weaker * ((straight + cup) * WALLS.0 + harmon * WALLS.1),
         );
     }
 
@@ -709,8 +708,10 @@ crate::restored! {
         /// tube's next resonance at the most, so it never leans another
         /// resonance onto the note.
         window: f32,
-        /// How much nearer the listener is for what is in the bell, now and
-        /// soon.
+        /// What the bell lets out of its note as the player has it who asks for
+        /// nothing (its lowest harmonics, and all), and how much nearer the
+        /// listener is for what is in it, now and soon.
+        own: (f32, f32),
         near: f32,
         near_to: f32,
     }
@@ -753,6 +754,7 @@ impl Player {
             pulled: 0.0,
             bend: 1.0,
             window: 0.08,
+            own: (1.0, 1.0),
             near: 1.0,
             near_to: 1.0,
         }
@@ -1035,16 +1037,14 @@ impl Brass {
         }
     }
 
-    /// The tube for a note with the bell as it is now; what the bell lets out of
-    /// it as the player has it who asks for nothing (notes are evened by that,
-    /// or a mute would be made up for); and how much nearer a listener goes. (By
+    /// The tube for a note with the bell as it is now, and how much nearer a
+    /// listener goes than to the player's `own`, which lets so much of it out. (By
     /// its lowest harmonics and by all of them, whichever is the less: a mute
     /// that rings with a note takes little of it.)
-    fn fits(&self, hz: f32, mode: u32) -> (Fitted, f32, f32) {
+    fn fits(&self, hz: f32, mode: u32, own: (f32, f32)) -> (Fitted, f32) {
         let now = self.fit(hz, mode, &self.bell.flare);
-        let own = self.fit(hz, mode, &self.bell.own);
-        let comes = nearer(own.lets, now.lets).min(nearer(own.heard, now.heard));
-        (now, own.heard, comes)
+        let comes = nearer(own.0, now.heard).min(nearer(own.1, now.lets));
+        (now, comes)
     }
 
     /// A note at `hz` (none out of its range), `vel`
@@ -1080,7 +1080,11 @@ impl Brass {
             Some(p) if slurred && horn.turns.slide > 0.06 && patch.slides(p.mode, hz) => p.mode,
             _ => patch.resonance(hz),
         };
-        let (tube, lets_out, comes) = self.fits(hz, mode);
+        // (How much of it is let out as the player has the bell who asks for
+        // nothing: notes are evened by that, or a mute would be made up for.)
+        let own = self.fit(hz, mode, &self.bell.own);
+        let own = (own.heard, own.lets);
+        let (tube, comes) = self.fits(hz, mode, own);
         let Some(p) = blown::taker(&mut self.players, slurred, hz) else {
             return;
         };
@@ -1090,7 +1094,7 @@ impl Brass {
         let (set, q) = lips(mode, patch.over, patch.exact);
         let high = (hz / crate::hz(patch.pedal + 24.0)).sqrt();
         p.begin(breath, hz, hold, clock);
-        p.wanders = patch.wanders;
+        (p.own, p.wanders) = (own, patch.wanders);
         // Measured on a trombone's players: the area goes as the height to
         // the power of one (low and loud) to over two (high and soft).
         let over = (12.0 * (hz / crate::hz(patch.pedal)).log2() / 31.0).clamp(0.0, 1.3);
@@ -1124,7 +1128,7 @@ impl Brass {
         let (low, top) = patch.range();
         let over = (hz / crate::hz(0.5 * (low + top))).log2().max(0.0);
         let eased = 10f32.powf(-patch.eases * over / 20.0);
-        p.level = patch.gain * nearer * (self.middle / lets_out.max(1e-6)).clamp(0.25, 8.0) * eased;
+        p.level = patch.gain * nearer * (self.middle / own.0.max(1e-6)).clamp(0.25, 8.0) * eased;
         // The tongue lets the breath go all but at once, a soft note's
         // more gently.
         p.bite = blown::bites(patch.opens.0, horn.turns.attack);
@@ -1178,7 +1182,7 @@ impl Brass {
     /// rings at.
     #[cfg(test)]
     pub(crate) fn puff(&mut self, hz: f32, samples: usize) -> Vec<f32> {
-        let (tube, ..) = self.fits(hz, self.patch.resonance(hz));
+        let tube = self.fit(hz, self.patch.resonance(hz), &self.bell.flare);
         let (horn, bell) = (self.horn, &self.bell.flare);
         let Some(p) = self.players.first_mut() else {
             return Vec::new();
@@ -1224,13 +1228,13 @@ impl Brass {
     /// the lips as stiff against it as they were.
     fn follow(&mut self) {
         for k in 0..self.players.len() {
-            let Some((note, mode)) = (self.players.get(k))
+            let Some((note, mode, own)) = (self.players.get(k))
                 .filter(|p| p.sounds())
-                .map(|p| (p.note, p.mode))
+                .map(|p| (p.note, p.mode, p.own))
             else {
                 continue;
             };
-            let (tube, _, comes) = self.fits(note, mode);
+            let (tube, comes) = self.fits(note, mode, own);
             if let Some(p) = self.players.get_mut(k) {
                 p.near_to = comes;
                 p.takes(&tube);

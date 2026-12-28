@@ -7,31 +7,36 @@
 //! widths may change while it sounds.
 
 use crate::rest::kept;
-use crate::tube::{C, over, times};
+use crate::tube::{C, over, pole, times};
 use std::f32::consts::PI;
 
+/// Under what (Hz) a pressure is as good as standing: under every note.
+const STANDS: f32 = 20.0;
 /// How many frequencies [`Flare::answers`] is asked at once.
 pub(crate) const ASKED: usize = 8;
 
 crate::restored! {
-/// Its shape, as its waves find it: whoever plays the instrument has the same.
-#[derive(Clone, Debug)]
-pub(crate) struct Flare {
-    /// What each joint turns back, and what a slice after it leaves of a wave.
-    joints: Vec<f32>,
-    rubs: Vec<f32>,
-    /// The hollow body: the joint it opens at, the samples down it and back,
-    /// and the shares of the areas that meet there.
-    at: usize,
-    long: usize,
-    meet: [f32; 3],
-    /// The open end's low-pass, and how loud its pressure is heard.
-    end: f32,
-    heard: f32,
-    /// How much of what an open bell lets out comes through the walls of what
-    /// stands in it, from the body on, and that bell's own low-pass.
-    walls: (f32, f32),
-}
+    /// Its shape, as its waves find it: whoever plays the instrument has the same.
+    #[derive(Clone, Debug)]
+    pub(crate) struct Flare {
+        /// What each joint turns back, and what a slice after it leaves of a wave.
+        joints: Vec<f32>,
+        rubs: Vec<f32>,
+        /// The hollow body: the joint it opens at, the samples down it and back,
+        /// and the shares of the areas that meet there.
+        at: usize,
+        long: usize,
+        meet: [f32; 3],
+        /// The open end's low-pass, and how loud its pressure is heard.
+        end: f32,
+        heard: f32,
+        /// How much of what an open bell lets out comes through the walls of what
+        /// stands in it, from the body on, and that bell's own low-pass.
+        walls: (f32, f32),
+        /// What the rubbing takes of a standing pressure, which rubs at nothing:
+        /// given back under the low-pass of [`STANDS`].
+        short: (f32, f32),
+    }
 }
 
 /// What it does with a sine: what comes back and what is let out (each a
@@ -51,6 +56,7 @@ impl Flare {
             end: 1.0,
             heard: 1.0,
             walls: (0.0, 1.0),
+            short: (0.0, 1.0),
         }
     }
 
@@ -81,6 +87,8 @@ impl Flare {
             }
             before = area;
         }
+        let left: f32 = self.rubs.iter().product();
+        self.short = (1.0 - left * left, pole(rate, STANDS));
     }
 
     /// What it makes of sines of `turns` radians a sample.
@@ -123,6 +131,11 @@ impl Flare {
                 *back = here;
             }
         }
+        let (short, stands) = self.short;
+        for (back, z) in back.iter_mut().zip(late) {
+            let (re, im) = low(stands, z);
+            *back = (back.0 - short * re, back.1 - short * im);
+        }
         let (through, wide) = self.walls;
         for ((out, past), z) in out.iter_mut().zip(past).zip(late) {
             let reached = over(*out, past);
@@ -149,6 +162,7 @@ crate::restored! {
         slot: usize,
         end: f32,
         leak: f32,
+        stands: f32,
         /// What it lets out.
         pub lets: f32,
     }
@@ -171,7 +185,7 @@ impl Within {
         for x in [&mut self.out, &mut self.back, &mut self.hollow] {
             x.fill(0.0);
         }
-        (self.end, self.leak, self.lets) = (0.0, 0.0, 0.0);
+        (self.end, self.leak, self.stands, self.lets) = (0.0, 0.0, 0.0, 0.0);
     }
 
     /// One sample: what comes back for the wave that `arrived` at it.
@@ -217,7 +231,8 @@ impl Within {
             *back = -self.end * at(&flare.rubs, last);
         }
         self.lets = flare.heard * (reached - self.end) + flare.walls.0 * (out - self.leak);
-        returned
+        self.stands += flare.short.1 * (arrived - self.stands);
+        returned - flare.short.0 * self.stands
     }
 }
 
