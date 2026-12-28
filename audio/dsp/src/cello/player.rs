@@ -164,16 +164,20 @@ const GOES_IN: f64 = 10.0;
 const EARLY: f64 = 0.35;
 const LEANS_IN: (f32, f32) = (6.0, 0.5);
 const EASES: f64 = 0.6;
-/// How far from the bridge a bow is asked for at most, times the player's own
+/// How far from the bridge the bow is drawn at most, times the player's own
 /// place (further out one held note in eight went over to letting go twice a
 /// period, or to a high partial, of five thousand in songs; one in twenty-five
-/// under 1.15); and how far it goes from there to reach a node (a share).
+/// under 1.15); and how far it goes to reach a node (a share). (On a node a
+/// string hardly has that partial: a cello bowed on the fifth's, further out,
+/// lost its fourth or fifth in 17 notes of 100, on the sixth's in 3.)
 const OUT: f32 = 1.15;
-const REACH: f32 = 0.2;
-/// The nearest of `nodes` to `near`, within [`REACH`] of it.
-fn node_by(nodes: &[f32], near: f32) -> f32 {
-    let by = nodes.iter().copied().min_by(|a, b| (a - near).abs().total_cmp(&(b - near).abs()));
-    by.unwrap_or(near).clamp((1.0 - REACH) * near, (1.0 + REACH) * near)
+const REACH: f32 = 0.35;
+/// The nearest of `nodes` to `near`, within [`REACH`] of it and no further out
+/// than `most`.
+fn node_by(nodes: &[f32], near: f32, most: f32) -> f32 {
+    let within = nodes.iter().copied().filter(|n| *n <= most);
+    let by = within.min_by(|a, b| (a - near).abs().total_cmp(&(b - near).abs()));
+    by.unwrap_or(near).clamp((1.0 - REACH) * near, (1.0 + REACH) * near).min(most)
 }
 /// What it costs to slide to another string than the finger is on.
 const ASTRAY: f32 = 8.0;
@@ -678,11 +682,8 @@ impl Cellist {
         // Which slot of each string holds its finger now, and which finger
         // that is (0: none down).
         let mut held = [(0usize, 0u8); STRINGS];
-        // Where the bow is along its hair (m from the frog), which way it
-        // goes, and the last note's end.
-        // (It begins at the frog, with all of its hair before it: from the middle
-        // the first notes had half of it, and were 3 dB softer.)
-        let (mut along, mut way, mut last_end) = (how.ends, -1.0f32, f64::NEG_INFINITY);
+        // Which way the bow goes, and the last note's end.
+        let (mut way, mut last_end) = (-1.0f32, f64::NEG_INFINITY);
         let mut known: Vec<((usize, u32), [f32; 14])> = Vec::new();
         let mut i = 0;
         while let Some(ask) = asks.get(i) {
@@ -715,27 +716,6 @@ impl Cellist {
                     (drive * Self::sounding(a, l, &open).sqrt() * near, near)
                 })
                 .collect();
-            // What the stroke would spend of the bow, and what it has: the bow
-            // is slowed (and brought nearer the bridge, to be as loud) where it
-            // would run out, and steered toward its middle. (A note longer than
-            // a bow has several, and hides the turns: at each the string had to
-            // find its motion again, a tenth of a second and 12 dB. A held note
-            // not slowed at all grew shrill, a viola's G4 by 4 dB.)
-            let spend: f32 = (stroke.iter().zip(&wants)).map(|(a, w)| w.0 * a.len as f32).sum();
-            let hair = how.hair - 2.0 * how.ends;
-            let bows = if n == 1 { (spend / hair).ceil().clamp(1.0, 64.0) } else { 1.0 };
-            let spend = spend / bows;
-            let room = if way > 0.0 { how.hair - how.ends - along } else { along - how.ends };
-            let middle = (0.5 * how.hair - along) * way / (0.5 * how.hair);
-            let steer = (1.0 + 0.35 * middle).clamp(0.7, 1.4);
-            let fit = steer.min(room.max(0.02) / spend.max(1e-6)).clamp(0.2, 1.4);
-            // (Two bows end where they began, and the next goes the same way: sent
-            // the other, into its short end, every second long note was 8 dB
-            // softer.)
-            let turned_back = bows % 2.0 == 0.0;
-            if !turned_back {
-                along = (along + way * spend * fit).clamp(how.ends, how.hair - how.ends);
-            }
             // (A note of its own pitch under the same bow: the finger stays,
             // and the bow lets up and leans in anew. Seconds it lets up over.)
             let anew = |i: usize| {
@@ -760,9 +740,10 @@ impl Cellist {
                 let nodes = known.iter().find(|n| n.0 == key).map_or([0.0; 14], |n| n.1);
                 // (On the node, and as much faster or slower as that is further out
                 // or nearer: as loud as it was.)
-                let wanted = (near * fit).clamp(0.04, OUT * how.place);
-                let near = node_by(&nodes, wanted);
-                let v = v * fit * near / wanted;
+                let most = OUT * how.place;
+                let wanted = near.clamp(0.04, most);
+                let near = node_by(&nodes, wanted, most);
+                let v = v * near / wanted;
                 let lean = turned(&turns.force, a.at, 1.0);
                 let press = lean * how.weight * a.tone.clamp(0.3, 2.5) * z * v / near;
                 let on = a.at;
@@ -855,8 +836,8 @@ impl Cellist {
                 if turns.moves(a.at, to) {
                     let steps = ((to - from) / PUT).floor().max(0.0) as usize;
                     for t in (0..steps).map(|k| from + PUT * k as f64) {
-                        let then = (wanted * turns.near(t + PUT) / turns.near(a.at)).clamp(0.04, OUT * how.place);
-                        let then = node_by(&nodes, then);
+                        let then = (wanted * turns.near(t + PUT) / turns.near(a.at)).clamp(0.04, most);
+                        let then = node_by(&nodes, then, most);
                         let by = turned(&turns.force, t + PUT, 1.0) / lean.max(1e-3);
                         force.key(t, press * by * near / then, PUT);
                         speed.key(t, way * v * then / near, PUT);
@@ -980,9 +961,6 @@ impl Cellist {
                         }
                     }
                 }
-            }
-            if turned_back {
-                way = -way;
             }
             last_end = stroke.last().map_or(ask.at, |a| a.at + a.len);
             // (A rest after it: the bow comes off the string.)
