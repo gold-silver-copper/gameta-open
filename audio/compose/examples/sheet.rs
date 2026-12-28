@@ -23,25 +23,46 @@ fn heard(page: &str, only: Option<&str>) -> Option<(f32, f32, Vec<String>)> {
     }
     let score = vau::play::score(&song).unwrap().0;
     let (chart, rate) = (&score.chart, RATE as f32);
-    let full = chart.sections.iter().find(|s| s.name.starts_with("full"))?;
+    let full = chart
+        .sections
+        .iter()
+        .find(|s| s.role == compose::pattern::score::Role::Hard)?;
     let (from, bpm) = (full.span.from().to_f64(), chart.bpm.get());
     let to = from + 8.0 * bar;
     let out = measure::first(&score, measure::frame(to, bpm, rate)).unwrap();
     let loud = |b| measure::loudness(&out, rate, bpm, b);
     Some((loud((0.0, 4.0 * bar)), loud((from, to)), who))
 }
+/// `GENRE:FROM:COUNT` (a space in it as `_`) or `NUMBER` for a gaze.
 fn main() {
-    for n in std::env::args().skip(1).map(|n| n.parse::<u64>().unwrap()) {
-        let page = vau::styled("breakcore", "gaze", n).unwrap().page;
-        for floor in [13, 18, 60] {
-            vau::play::SCRATCH.store(floor, Ordering::Relaxed);
-            println!("SONG {n} floor {floor}");
-            let (x, y, who) = heard(&page, None).unwrap();
-            println!(
-                "REAL {n} floor {floor} {:.1} ({x:.1} under {y:.1}) {}",
-                y - x,
-                who.join("+")
-            );
+    for a in std::env::args().skip(1) {
+        let (genre, from, count) = match a.split(':').collect::<Vec<_>>()[..] {
+            [g, f, c] => (
+                g.replace('_', " "),
+                f.parse::<u64>().unwrap(),
+                c.parse().unwrap(),
+            ),
+            _ => ("gaze".to_string(), a.parse::<u64>().unwrap(), 1),
+        };
+        for n in from..from + count {
+            let page = if genre == "gaze" {
+                vau::styled("breakcore", "gaze", n).unwrap().page
+            } else {
+                vau::page(&genre, n).unwrap()
+            };
+            let style = vau::style(&genre, n).unwrap_or_default();
+            for floor in [13, 60] {
+                vau::play::SCRATCH.store(floor, Ordering::Relaxed);
+                println!("SONG {genre} {style} {n} floor {floor}");
+                match heard(&page, None) {
+                    Some((x, y, who)) => println!(
+                        "REAL {genre} {style} {n} floor {floor} {:.1} ({x:.1} under {y:.1}) {}",
+                        y - x,
+                        who.join("+")
+                    ),
+                    None => println!("REAL {genre} {style} {n} no hard scene"),
+                }
+            }
         }
     }
 }
