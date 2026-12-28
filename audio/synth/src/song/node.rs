@@ -80,6 +80,8 @@ pub enum Role {
     Vibrato,
     /// The space around it (a room's size, a send).
     Space,
+    /// One of a few things, each a whole number: there is nothing between two.
+    Choice,
 }
 
 /// One parameter port: its name and unit (from the port key), scope, rate,

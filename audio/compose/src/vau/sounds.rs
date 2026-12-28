@@ -7,11 +7,14 @@
 use super::chance;
 use super::eval::{Eval, Here, R, Value};
 use super::play::instrument;
-use super::prims::operands;
 use super::read::{Fault, Form, Node, read};
 use super::turned::knobs;
+use super::ways::Way;
+use crate::pattern::time::Q;
 use std::collections::BTreeMap;
+use std::rc::Rc;
 use synth::instruments::node::sounds::{Draw, Line, of};
+use synth::song::Role;
 
 /// The song being written: its book, and its number there.
 #[derive(Clone, Copy)]
@@ -268,11 +271,73 @@ pub fn kinds(row: &str) -> Vec<(&'static str, Line)> {
     kinds.copied().collect()
 }
 
+/// What a sound has a word at by now: as it says, and of what goes from here to there
+/// what is left of that; or else as its instrument has it by itself.
+pub fn by_now(ev: &mut Eval, call: &Node, word: &str, sound: &Node, here: &Here) -> R<Value> {
+    if let Some(said) = setting_of(sound, word) {
+        let Some([_, to]) = said.list() else {
+            return said.fault("a sound's setting is (name value)");
+        };
+        return Ok(match ev.eval(to, here)? {
+            Value::Way(way) => match way.after(gone(ev, word, said, here)) {
+                Way::Still(x) => Value::Num(chance::fine(x)),
+                left => Value::Way(Rc::new(left)),
+            },
+            v => v,
+        });
+    }
+    let of = sound.head().or(sound.word()).and_then(instrument);
+    let knobs = of.map(|(i, _)| knobs(i)).unwrap_or_default();
+    match knobs.iter().find(|k| k.word == word) {
+        Some(k) => Ok(Value::Num(chance::fine(f64::from(k.default)))),
+        None => call.fault(format!("{sound} has no `{word}` to set")),
+    }
+}
+
+fn setting_of<'a>(sound: &'a Node, word: &str) -> Option<&'a Node> {
+    let settings = sound.list().and_then(|l| l.get(1..)).unwrap_or_default();
+    settings.iter().rev().find(|s| s.head() == Some(word))
+}
+
+/// For how many bars the sound that is being rewritten has had this, untouched.
+fn gone(ev: &Eval, word: &str, said: &Node, here: &Here) -> Q {
+    let phrase = (ev.rewriting.as_ref()).and_then(|name| Some((name, here.names.get(name)?)));
+    let Some((name, Value::Phrase(now))) = phrase else {
+        return Q::ZERO;
+    };
+    // (An edit of this very rewriting has made it.)
+    if setting_of(&now.0, word) != Some(said) {
+        return Q::ZERO;
+    }
+    let mut since = 0.0;
+    let versions = ev.song.versions.iter().enumerate().rev();
+    for (k, v) in versions.filter(|(_, v)| *v.phrase == **name) {
+        if !ev.kept.get(&k).is_some_and(|kept| kept.contains(word)) {
+            since = v.from;
+            break;
+        }
+    }
+    let bars = here.world.now.to_f64() * ev.song.meter.to_f64() - since;
+    let parts = Q::bars((bars.max(0.0) * 3840.0).round() as i64);
+    parts.over(Q::bars(3840)).unwrap_or(Q::ZERO)
+}
+
 /// `(rewrite yoi (turned-into torn))`: a sound as that kind of its instrument, one of
 /// those its row has: what makes it is set, and all else is left as it was. (How
-/// far along the kind it is, is the song's own.)
+/// far along the kind it is, is the song's own.) `(turned-into torn 8)`: that, over eight
+/// bars, each of its words from where it is by now. A page says `torn` and `(torn 8)`.
+/// (Not into a kind with another voice: where one goes over into the other is heard as a
+/// jolt, and as two players.)
 pub fn turned_into(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
-    let [name, sound] = operands(call, x, "(turned-into torn sound)")?;
+    const SAID: &str = "(turned-into torn sound) or (turned-into torn 8 sound)";
+    let (name, over, sound) = match x {
+        [name, sound] => (name, None, sound),
+        [name, over, sound] => match ev.num(over, here)? {
+            bars if bars > Q::ZERO => (name, Some(bars), sound),
+            _ => return over.fault("it takes some time"),
+        },
+        _ => return call.fault(SAID),
+    };
     let Value::Code(sound) = ev.eval(sound, here)? else {
         return sound.fault("a sound is an instrument and its settings");
     };
@@ -288,13 +353,41 @@ pub fn turned_into(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Val
             ),
         });
     };
-    let along = ev.draw(call);
+    // (Over some bars it comes to the very sound it would have come to at once.)
+    let along = match (call.list(), x) {
+        (Some([into, ..]), [name, _, sound]) => {
+            let at_once = [into.clone(), name.clone(), sound.clone()];
+            ev.draw(&call.saying(Form::List(at_once.into())))
+        }
+        _ => ev.draw(call),
+    };
     let mut all: Vec<Node> = match sound.list() {
         Some(l) => l.to_vec(),
         None => vec![sound.clone()],
     };
+    let of = instrument(row).map(|(i, _)| knobs(i)).unwrap_or_default();
     for l in *line {
-        let new = read(&call.at.file, &setting(l, along))?;
+        let mut new = read(&call.at.file, &setting(l, along))?;
+        let knob = of.iter().find(|k| k.word == l.0);
+        if let (Some(bars), Some(knob), [one]) = (over, knob, &mut new[..])
+            && let Some([word, to]) = one.list()
+            && let Form::Num(to, _) = to.form
+        {
+            let now = Way::of(&by_now(ev, call, l.0, &sound, here)?);
+            let still = now.as_ref().and_then(Way::still);
+            if knob.roles.contains(&Role::Choice) && still != Some(to.to_f64()) {
+                return call.fault(format!(
+                    "`{name}` has another `{}`, and there is nothing between two: `{name}` alone is that at once",
+                    l.0
+                ));
+            }
+            // (By habit is no place to go from.)
+            let from = now.filter(|_| still.is_none_or(|x| x >= f64::from(knob.least)));
+            if let Some(from) = from {
+                let goes = from.going_to(to.to_f64(), bars).written(call);
+                *one = one.saying(Form::List([word.clone(), goes].into()));
+            }
+        }
         all.retain(|s| s.head() != Some(l.0));
         all.extend(new);
     }

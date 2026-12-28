@@ -1010,6 +1010,10 @@ impl Guitar {
         for s in &mut self.slots {
             s.listen(place);
             s.ks.wear(wear);
+            // (One the hands have stopped stays stopped.)
+            if s.hold == 0 && s.wait.is_none() {
+                s.ks.damp(s.ring);
+            }
         }
     }
 
