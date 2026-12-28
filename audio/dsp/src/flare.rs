@@ -11,8 +11,8 @@ use crate::ring::Ring;
 use crate::tube::{C, over, pole, times};
 use std::f32::consts::PI;
 
-/// Walls rub less the longer the wave: under this (Hz) as good as not.
-const STANDS: f32 = 60.0;
+/// Under what (Hz) a pressure is as good as standing: under every note.
+const STANDS: f32 = 20.0;
 /// How many frequencies [`Flare::answers`] is asked at once.
 pub(crate) const ASKED: usize = 8;
 

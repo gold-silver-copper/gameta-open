@@ -426,8 +426,9 @@ crate::restored! {
     struct Bell {
         patch: Patch,
         rate: f32,
-        /// How wide its wall is at each place looked at.
-        walls: Vec<f32>,
+        /// How far before the rim each place looked at is, and how wide the wall
+        /// is there.
+        places: Vec<(f32, f32)>,
         at: [f32; 4],
         /// The samples it has been played, and whether it has moved since the
         /// players followed it.
@@ -446,15 +447,23 @@ crate::restored! {
 impl Bell {
     fn new(rate: f32, patch: &Patch, top: f32) -> Bell {
         let slice = C / rate;
-        let slices = ((patch.flare / slice).round() as usize).clamp(2, 100_000);
+        // (The last slice is half as long as the others: its end lets go of a
+        // wave as it comes, and sends it back the next sample.)
+        let slices = ((patch.flare / slice + 0.5).round() as usize).clamp(2, 100_000);
+        let places = (0..slices).rev().flat_map(|after| {
+            let (from, long) = match after {
+                0 => (0.0, 0.5 * slice),
+                _ => ((after as f32 - 0.5) * slice, slice),
+            };
+            (0..LOOKS).map(move |k| from + long * (k as f32 + 0.5) / LOOKS as f32)
+        });
         let (long, end) = patch.mute();
-        let places = (0..slices * LOOKS).map(|k| (k as f32 + 0.5) * slice / LOOKS as f32);
         let body = (patch.flare - end - long) / slice;
         let flare = Flare::new(slices, body as usize, (2.0 * long / slice) as usize);
         let mut bell = Bell {
             patch: *patch,
             rate,
-            walls: places.map(|at| patch.wall(patch.flare - at)).collect(),
+            places: places.map(|left| (left, patch.wall(left))).collect(),
             at: [patch.hand, 0.0, 0.0, 0.0],
             t: 0,
             moved: false,
@@ -489,14 +498,9 @@ impl Bell {
         // (Each slice as wide as what it covers resists on the whole. Its walls
         // rub, a narrow way's more.)
         let rubs = 3e-5 * 500f32.sqrt() * slice;
-        let looks = self.walls.chunks_exact(LOOKS).enumerate();
-        let slices = looks.map(|(j, walls)| {
-            let mut all = 0.0;
-            for (k, wall) in walls.iter().enumerate() {
-                let gone = (j as f32 + (k as f32 + 0.5) / LOOKS as f32) * slice;
-                all += patch.resists(patch.flare - gone, *wall, mutes, hands);
-            }
-            let area = LOOKS as f32 / all;
+        let slices = self.places.chunks_exact(LOOKS).map(|places| {
+            let resists = |(left, wall): &(f32, f32)| patch.resists(*left, *wall, mutes, hands);
+            let area = LOOKS as f32 / places.iter().map(resists).sum::<f32>();
             (area, 1.0 - rubs / radius(area).min(0.02))
         });
         let rim = radius(1.0 / patch.resists(0.0, patch.bell, mutes, hands));
