@@ -353,7 +353,8 @@ fn core(p: &mut Parts, b: u32, bar: f64, boom: Sound) {
             at(beat),
             0.3,
             grave + 12.0,
-            0.4 * lift * humanize(b, k),
+            // (Softly: a pedal speaks at once, however short the note.)
+            0.25 * lift * humanize(b, k),
         );
     }
     p.tone(CHOIR, at(0.0), 4.0, degree(bar, 0, 1), 0.4);
