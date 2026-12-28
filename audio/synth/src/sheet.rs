@@ -4,7 +4,7 @@
 //! no page and no composer.
 
 use crate::fx::desk::{Desk, Space, Track};
-use crate::fx::{Echo, Room, Utility};
+use crate::fx::{Echo, Room, Tape, Utility};
 use crate::instruments::node::catalogue::named;
 use crate::song::{Beat, Curve, Song, SongBuilder, SongFrame, Tempo, TempoMap};
 use dsp::pan::equal_power;
@@ -42,6 +42,8 @@ pub struct Player {
     /// Who it is on this sheet, each once (1..): kept playing where a changed sheet
     /// still has it ([`crate::mixer::Host::continue_at`]).
     pub id: u32,
+    /// What its score calls it.
+    pub name: &'static str,
     /// Its row's name ([`crate::instruments::node::catalogue`]).
     pub row: &'static str,
     /// Its level over the row's own (dB).
@@ -64,6 +66,8 @@ pub struct Sheet {
     pub bpm: f32,
     /// How loud the mix goes into the master (dB).
     pub level: f32,
+    /// How worn the tape it is on (0 none, 1 worn out).
+    pub tape: f32,
     pub players: Vec<Player>,
 }
 
@@ -112,7 +116,36 @@ pub fn ridden(end: u32, gain: impl Fn(f64) -> f32) -> Vec<(u32, f32)> {
     points
 }
 
+/// What `ride` says from tick `from` to `to`, a point at each end.
+pub fn cut(ride: &[(u32, f32)], from: u32, to: u32) -> Vec<(u32, f32)> {
+    let (Some(first), Some(last)) = (ride.first(), ride.last()) else {
+        return Vec::new();
+    };
+    let at = |t: u32| {
+        let i = ride.partition_point(|p| p.0 <= t);
+        let before = i.checked_sub(1).and_then(|i| ride.get(i)).unwrap_or(first);
+        let after = ride.get(i).unwrap_or(last);
+        let way =
+            (t.saturating_sub(before.0)) as f32 / after.0.saturating_sub(before.0).max(1) as f32;
+        (t, before.1 + (after.1 - before.1) * way.min(1.0))
+    };
+    let inside = ride.iter().filter(|p| p.0 > from && p.0 < to).copied();
+    [at(from)]
+        .into_iter()
+        .chain(inside)
+        .chain([at(to)])
+        .collect()
+}
+
 impl Sheet {
+    /// `ids` ridden by `gain`, a factor at each beat up to beat `end`.
+    pub fn ride(&mut self, ids: &[u32], end: f64, gain: impl Fn(f64) -> f32) {
+        let ride = ridden((end * f64::from(TICKS)) as u32, gain);
+        for p in self.players.iter_mut().filter(|p| ids.contains(&p.id)) {
+            p.ride.clone_from(&ride);
+        }
+    }
+
     /// The same with player `id` alone.
     pub fn only(&self, id: u32) -> Sheet {
         let mut one = self.clone();
@@ -142,8 +175,13 @@ impl Sheet {
         let mut s = SongBuilder::new(map);
         // (Named by scope, the desk first: a changed sheet's song has the same nodes.)
         s.scope(1);
-        let desk = Desk::new(&mut s, self.space());
+        let mut desk = Desk::new(&mut s, self.space());
         s.bind(desk.bus(), Utility::GAIN, Curve::constant(self.level));
+        if self.tape > 0.0 {
+            let tape = s.add(Tape::new());
+            s.bind(tape, Tape::AMOUNT, Curve::constant(self.tape));
+            desk.insert(&mut s, tape);
+        }
         s.bind(desk.room(), Room::BASS, Curve::constant(1.0));
         s.bind(desk.room(), Room::EARLY, Curve::constant(0.35));
         s.bind(desk.room(), Room::LOW_CUT, Curve::constant(180.0));
@@ -179,22 +217,16 @@ impl Sheet {
 mod tests {
     use super::*;
 
-    /// What `ride` says at tick `t`.
-    fn at(ride: &[(u32, f32)], t: u32) -> f32 {
-        let i = ride.partition_point(|p| p.0 <= t);
-        match (ride[i - 1], ride.get(i)) {
-            ((a, x), Some(&(b, y))) => x + (y - x) * (t - a) as f32 / (b - a) as f32,
-            ((_, x), None) => x,
-        }
-    }
-
     /// A kick's duck in every beat, drawn with few points, is the duck it was drawn from.
     #[test]
     fn a_ride_is_what_it_was_drawn_from() {
         let duck = |b: f64| 1.0 - 0.6 * (-b.fract() * 9.0).exp() as f32;
         let ride = ridden(16 * TICKS, duck);
         for t in (0..16 * TICKS).step_by(LOOK as usize) {
-            let (is, was) = (at(&ride, t), db(duck(f64::from(t) / f64::from(TICKS))));
+            let (is, was) = (
+                cut(&ride, t, t + 1)[0].1,
+                db(duck(f64::from(t) / f64::from(TICKS))),
+            );
             assert!((is - was).abs() < 2.0 * NEAR, "tick {t}: {is} for {was}");
         }
         assert!(ride.len() < 16 * 24, "{} points for 16 beats", ride.len());
@@ -213,14 +245,15 @@ mod tests {
         }
     }
 
-    /// A player who isn't in the catalogue, and a stroke a player hasn't, are said.
-    #[test]
-    fn who_is_not_there_is_refused() {
-        let sheet = |row, sound| Sheet {
+    /// One player with one note, two bars long.
+    fn one(row: &'static str, sound: Sound) -> Sheet {
+        Sheet {
             bpm: 120.0,
             level: 0.0,
+            tape: 0.3,
             players: vec![Player {
                 id: 1,
+                name: "one",
                 row,
                 level: 0.0,
                 pan: 0.0,
@@ -229,19 +262,42 @@ mod tests {
                 ride: Vec::new(),
                 notes: vec![Note {
                     at: 0,
-                    len: TICKS,
+                    len: 8 * TICKS,
                     sound,
                     loud: 0.8,
                 }],
             }],
+        }
+    }
+
+    /// A player who isn't in the catalogue, and a stroke a player hasn't, are said.
+    #[test]
+    fn who_is_not_there_is_refused() {
+        assert!(one("horn", Sound::Pitch(50.0)).song(44_100).is_ok());
+        assert!(one("tapan", Sound::Stroke("boom")).song(44_100).is_ok());
+        assert!(one("kazoo", Sound::Pitch(50.0)).song(44_100).is_err());
+        assert!(one("tapan", Sound::Stroke("tickle")).song(44_100).is_err());
+    }
+
+    /// Sent into the middle of a note, a horn sounds on, and a bell is not struck again.
+    #[test]
+    fn a_jump_strikes_nothing_again() {
+        use crate::mixer::{Config, Host, Render};
+        use crate::song::EngineFrame;
+        let after_a_jump = |row| {
+            let song = one(row, Sound::Pitch(60.0)).song(44_100).unwrap();
+            let cfg = Config {
+                rate: 44_100,
+                ..Config::default()
+            };
+            let (mut host, engine) = Host::new(&cfg).unwrap();
+            host.seek_at(&song, EngineFrame(0), SongFrame(44_100))
+                .unwrap();
+            let mut out = vec![0.0; 2 * 44_100];
+            Render::new(engine).pull(&mut out, 2);
+            crate::test_support::rms(&out)
         };
-        assert!(sheet("horn", Sound::Pitch(50.0)).song(44_100).is_ok());
-        assert!(sheet("tapan", Sound::Stroke("boom")).song(44_100).is_ok());
-        assert!(sheet("kazoo", Sound::Pitch(50.0)).song(44_100).is_err());
-        assert!(
-            sheet("tapan", Sound::Stroke("tickle"))
-                .song(44_100)
-                .is_err()
-        );
+        assert!(after_a_jump("horn") > 0.01);
+        assert!(after_a_jump("bell") < 1e-4);
     }
 }

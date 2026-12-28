@@ -129,6 +129,7 @@ pub struct Note<K: Kind> {
     velocity: f32,
     curves: Vec<OnPort>,
     continues: bool,
+    late: bool,
 }
 
 impl<K: Kind> Note<K> {
@@ -141,6 +142,7 @@ impl<K: Kind> Note<K> {
             velocity: 1.0,
             curves: Vec::new(),
             continues: true,
+            late: true,
         }
     }
 
@@ -181,6 +183,13 @@ impl<K: Kind> Note<K> {
     /// Leave the note out of the continuation set: a plan swap strikes it afresh.
     pub fn restrike(mut self) -> Note<K> {
         self.continues = false;
+        self
+    }
+
+    /// It sounds from its start or not at all: a song landed in the middle of it leaves
+    /// it out (a bell long struck is not struck again).
+    pub fn from_start(mut self) -> Note<K> {
+        self.late = false;
         self
     }
 }
@@ -240,6 +249,7 @@ pub(crate) struct Pending {
     velocity: f32,
     curves: Vec<OnPort>,
     continues: bool,
+    late: bool,
 }
 
 /// A source bound to a node-scope port.
@@ -679,6 +689,7 @@ impl SongBuilder {
             velocity: note.velocity,
             curves: note.curves,
             continues: note.continues,
+            late: note.late,
         });
     }
 
@@ -1730,6 +1741,7 @@ fn resolve_notes(
             at: n.at,
             len: n.len,
             continues: n.continues,
+            late: n.late,
             onsets,
         });
         lane.hits.push(n.hit.clone());

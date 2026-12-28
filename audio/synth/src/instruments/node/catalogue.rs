@@ -23,18 +23,20 @@ use crate::fx::desk::{Desk, Track};
 use crate::sheet::{self, Sound};
 use crate::song::{Beat, Kind, NodeRef, Note, Pair, PortSpec, SongBuilder};
 
-/// `notes` written for node `n`, `hit` finding what each asks for.
+/// `notes` written for node `n`, `hit` finding what each asks for. A note that is not there
+/// for as long as it is held (`lasts`) is struck on its start only.
 fn write<K: Kind>(
     s: &mut SongBuilder,
     n: NodeRef<K>,
-    name: &str,
+    (name, lasts): (&str, bool),
     notes: &[sheet::Note],
     hit: impl Fn(Sound) -> Option<K::Hit>,
 ) -> Result<(), String> {
     for p in notes {
         let hit = hit(p.sound).ok_or_else(|| format!("\"{name}\" has no {:?}", p.sound))?;
         let (at, len) = (sheet::beat(p.at), sheet::beat(p.len.max(1)));
-        s.note(n, Note::new(at, len, hit).velocity(p.loud));
+        let note = Note::new(at, len, hit).velocity(p.loud);
+        s.note(n, if lasts { note } else { note.from_start() });
     }
     Ok(())
 }
@@ -223,7 +225,7 @@ impl<F: Listed> Entry for Row<F> {
 
     fn play(&self, s: &mut SongBuilder, notes: &[sheet::Note]) -> Result<Vec<Pair>, String> {
         let n = s.add(self.recipe.clone());
-        write(s, n, self.name, notes, |sound| plainly(&self.recipe, sound))?;
+        write(s, n, (self.name, self.lasts()), notes, |sound| plainly(&self.recipe, sound))?;
         Ok(vec![n.pair()])
     }
     fn tour(&self, s: &mut SongBuilder, desk: &mut Desk, at: i64) -> Result<usize, String> {
@@ -347,7 +349,7 @@ impl Entry for Own<Guitar> {
     }
     fn play(&self, s: &mut SongBuilder, notes: &[sheet::Note]) -> Result<Vec<Pair>, String> {
         let n = s.add(self.recipe);
-        write(s, n, self.name, notes, |sound| plainly(&self.recipe, sound))?;
+        write(s, n, (self.name, self.lasts()), notes, |sound| plainly(&self.recipe, sound))?;
         Ok(vec![n.pair()])
     }
     fn tour(&self, s: &mut SongBuilder, desk: &mut Desk, at: i64) -> Result<usize, String> {
@@ -397,7 +399,7 @@ impl Entry for Own<Pad> {
     }
     fn play(&self, s: &mut SongBuilder, notes: &[sheet::Note]) -> Result<Vec<Pair>, String> {
         let (n, sound) = pad::ensembled(s, self.recipe);
-        write(s, n, self.name, notes, |sound| plainly(&self.recipe, sound))?;
+        write(s, n, (self.name, self.lasts()), notes, |sound| plainly(&self.recipe, sound))?;
         Ok(vec![sound])
     }
     fn tour(&self, s: &mut SongBuilder, desk: &mut Desk, at: i64) -> Result<usize, String> {
@@ -448,7 +450,7 @@ impl Entry for Own<Wobble> {
     }
     fn play(&self, s: &mut SongBuilder, notes: &[sheet::Note]) -> Result<Vec<Pair>, String> {
         let n = s.add(self.recipe);
-        write(s, n, self.name, notes, |sound| plainly(&self.recipe, sound))?;
+        write(s, n, (self.name, self.lasts()), notes, |sound| plainly(&self.recipe, sound))?;
         Ok(vec![n.pair()])
     }
     fn tour(&self, s: &mut SongBuilder, desk: &mut Desk, at: i64) -> Result<usize, String> {
@@ -496,7 +498,7 @@ impl Entry for Own<Kit> {
     }
     fn play(&self, s: &mut SongBuilder, notes: &[sheet::Note]) -> Result<Vec<Pair>, String> {
         let k = s.add(self.recipe);
-        write(s, k, self.name, notes, |sound| match sound {
+        write(s, k, (self.name, false), notes, |sound| match sound {
             Sound::Stroke(word) => Stroke::named(word),
             Sound::Pitch(_) => None,
         })?;

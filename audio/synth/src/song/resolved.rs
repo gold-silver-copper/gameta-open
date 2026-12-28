@@ -289,6 +289,8 @@ pub struct Written {
     pub len: Beat,
     /// The writer allows it to continue across a plan swap (see `Note::restrike`).
     pub continues: bool,
+    /// Whether it is entered where a song lands after its start (see `Note::from_start`).
+    pub late: bool,
     /// Which of its node's onset edges carry its start.
     pub onsets: u64,
 }

@@ -1,47 +1,40 @@
-//! Playing a demo's score on gameta's audio stack (`score`, `play`): the
-//! [`Pump`] that rides the mix (kick ducking, swells,
-//! the master's gain), measures twelve frequency bands for the pictures and
-//! loops the explore mode's groove; the [`Player`] on the sound card; WAV
-//! export; and the small helpers every score is written with.
-//!
-//! The mixer has no sidechain, so a score ducks its pads and basses on the
-//! kick by riding their strip levels in [`Score::ride`].
+//! Playing a demo's score on the audio engine. A [`Score`] gives a [`Sheet`]: its
+//! players, their notes, and how their levels are ridden. [`Pump`] is the engine with
+//! that sheet's song in it, the master's gain, and twelve frequency bands measured for
+//! the pictures; [`Player`] plays it on the sound card. Then WAV export, and the small
+//! helpers every score is written with.
 
-use synth::score as song;
-use synth::score::inst as instruments;
-use synth::score::seq as mixer;
-use synth::score::{Note, Song, Sound};
 use std::collections::BTreeMap;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicU32, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
+use synth::mixer::{Config, Host, Reader, Refusal, Render as Engine};
+use synth::sheet::{self, Note, Sheet, Sound, TICKS, db};
+use synth::song::{EngineFrame, Song, SongFrame, Turn};
 
 pub const BANDS: usize = 12;
 /// Band levels, roughly 0..1, from 40 Hz to 12 kHz.
 pub type Levels = [f32; BANDS];
 pub const SR: f32 = 44_100.0;
 /// Ticks per beat, a bar of four beats, a sixteenth.
-pub const T: u32 = 960;
+pub const T: u32 = TICKS;
 pub const BAR: u32 = 4 * T;
 pub const S16: u32 = T / 4;
 
 /// A demo's soundtrack.
 pub trait Score: Sync {
-    /// The song (its tempo is the song's `bpm`).
-    fn song(&self) -> Song;
+    /// What is played (its tempo is the sheet's `bpm`).
+    fn sheet(&self) -> Sheet;
     /// Its length in bars of four beats.
     fn bars(&self) -> f64;
     /// The bars the explore mode loops between.
     fn groove(&self) -> (f64, f64);
-    /// Sets the strips' levels for the moment at `beat` (kick ducking,
-    /// swells); called every 128 frames.
-    fn ride(&self, beat: f64, seq: &mut mixer::Seq);
     /// The master's gain at `beat` (breaths, fades).
     fn gain(&self, _beat: f64) -> f32 {
         1.0
     }
     /// Its tempo map: the clock the pictures read.
     fn tempo(&self) -> crate::clock::TempoMap {
-        crate::clock::TempoMap::steady(f64::from(self.song().bpm))
+        crate::clock::TempoMap::steady(f64::from(self.sheet().bpm))
     }
 }
 
@@ -52,10 +45,12 @@ pub struct Silent {
 }
 
 impl Score for Silent {
-    fn song(&self) -> Song {
-        Song {
+    fn sheet(&self) -> Sheet {
+        Sheet {
             bpm: self.bpm,
-            ..Song::default()
+            level: 0.0,
+            tape: 0.0,
+            players: Vec::new(),
         }
     }
     fn bars(&self) -> f64 {
@@ -64,7 +59,6 @@ impl Score for Silent {
     fn groove(&self) -> (f64, f64) {
         (0.0, self.bars)
     }
-    fn ride(&self, _: f64, _: &mut mixer::Seq) {}
 }
 
 /// Seconds of a bar at `bpm`.
@@ -74,7 +68,7 @@ pub fn bar_seconds(bpm: f32) -> f64 {
 
 /// The length of `score` in seconds.
 pub fn length(score: &dyn Score) -> f64 {
-    score.bars() * bar_seconds(score.song().bpm)
+    score.bars() * bar_seconds(score.sheet().bpm)
 }
 
 // ---------------------------------------------------------------- sections
@@ -99,7 +93,7 @@ impl Section {
 /// A score built from sections of others, laid end to end on one tempo
 /// map: a mixed timeline (JOURNEY) follows its layers musically, each
 /// layer's own music under it, every section at the common tempo (`bpm`)
-/// and riding its strips as its own score does. Sections fade over
+/// and ridden as its own score is. Sections fade over
 /// `blend` bars at the joins, and the whole fades out over its last bar.
 pub struct Sections {
     pub bpm: f32,
@@ -121,64 +115,42 @@ impl Sections {
 }
 
 impl Score for Sections {
-    fn song(&self) -> Song {
-        let bar_ticks = song::BAR * song::TICKS;
-        let mut out: Option<Song> = None;
-        let mut tracks = Vec::new();
+    fn sheet(&self) -> Sheet {
+        let ticks = |bars: f64| (bars * f64::from(BAR)) as u32;
+        let mut out: Option<Sheet> = None;
+        let mut players = Vec::new();
         for p in self.parts {
-            let mut src = p.score.song();
-            let src_tracks = std::mem::take(&mut src.tracks);
-            if out.is_none() {
-                out = Some(src);
-            }
-            let (from, to) = (
-                (p.from * f64::from(bar_ticks)) as u32,
-                (p.to * f64::from(bar_ticks)) as u32,
-            );
-            let shift = (p.at * f64::from(bar_ticks)) as i64 - i64::from(from);
-            for mut track in src_tracks {
-                let mut notes: Vec<Note> = Vec::new();
-                for c in &track.clips {
-                    let start = c.at * bar_ticks;
-                    for n in c.notes.iter() {
-                        let at = start + n.at;
-                        if at >= from && at < to {
-                            let moved = i64::from(at) + shift;
-                            notes.push(Note {
-                                at: u32::try_from(moved).unwrap_or(0),
-                                len: n.len.min(to - at),
-                                loud: n.loud * p.gain,
-                                ..*n
-                            });
-                        }
-                    }
-                }
-                if notes.is_empty() {
+            let mut src = p.score.sheet();
+            let (from, to, at) = (ticks(p.from), ticks(p.to), ticks(p.at));
+            for mut player in std::mem::take(&mut src.players) {
+                player.notes.retain(|n| (from..to).contains(&n.at));
+                if player.notes.is_empty() {
                     continue;
                 }
-                notes.sort_by_key(|n| n.at);
-                let first_bar = notes.first().map(|n| n.at / bar_ticks).unwrap_or(0);
-                let last_bar = notes
-                    .iter()
-                    .map(|n| (n.at + n.len) / bar_ticks + 1)
-                    .max()
-                    .unwrap_or(first_bar + 1);
-                for n in &mut notes {
-                    n.at -= first_bar * bar_ticks;
+                for n in &mut player.notes {
+                    n.len = n.len.min(to - n.at);
+                    n.at = n.at - from + at;
+                    n.loud *= p.gain;
                 }
-                track.clips = vec![song::Clip {
-                    at: first_bar,
-                    bars: last_bar - first_bar,
-                    notes: notes.into(),
-                    frozen: true,
-                }];
-                tracks.push(track);
+                player.ride = sheet::cut(&player.ride, from, to)
+                    .into_iter()
+                    .map(|(t, by)| (t - from + at, by))
+                    .collect();
+                // (Two sections' players are never the same one.)
+                player.id = players.len() as u32 + 1;
+                players.push(player);
             }
+            out.get_or_insert(src);
         }
-        let mut out = out.unwrap_or_default();
+        let mut out = out.unwrap_or_else(|| {
+            Silent {
+                bpm: self.bpm,
+                bars: 0.0,
+            }
+            .sheet()
+        });
         out.bpm = self.bpm;
-        out.tracks = tracks;
-        out.chords = vec![0; self.bars().ceil() as usize];
+        out.players = players;
         out
     }
 
@@ -188,12 +160,6 @@ impl Score for Sections {
 
     fn groove(&self) -> (f64, f64) {
         self.groove
-    }
-
-    fn ride(&self, beat: f64, seq: &mut mixer::Seq) {
-        if let Some((p, own)) = self.at(beat) {
-            p.score.ride(own, seq);
-        }
     }
 
     fn gain(&self, beat: f64) -> f32 {
@@ -244,15 +210,14 @@ pub fn pitch(at: u32, len: u32, midi: i32, loud: f32) -> Note {
     }
 }
 
-/// A drum hit of gameta's drum `word` ("k", "s", "h", ...) at tick `at`,
-/// humanized; `None` for a word the kits don't have.
-pub fn hit(at: u32, word: &str, loud: f32) -> Option<Note> {
-    instruments::drum(word).map(|sound| Note {
+/// A drum hit of a kit's drum `word` ("k", "s", "h", ...) at tick `at`, humanized.
+pub fn hit(at: u32, word: &'static str, loud: f32) -> Note {
+    Note {
         at,
         len: S16,
-        sound,
+        sound: Sound::Stroke(word),
         loud: (loud * humanize(at, word.len() as u32)).clamp(0.0, 1.0),
-    })
+    }
 }
 
 /// Seconds at tick `ticks` of a song at `bpm`.
@@ -293,7 +258,7 @@ pub fn envelope(list: &[f64], t: f64, rate: f64) -> f32 {
 ///     pub struct Pulse {
 ///         kick: 7.0 = of(&[HEART, TIMPANI]),
 ///     }
-///     given { let of = |ids: &[u64]| parts().onsets_of(ids, BPM); }
+///     given { let of = |ids: &[u32]| parts().onsets_of(ids, BPM); }
 ///     // What is kept besides, for whoever asks `events()`:
 ///     keeping { heart: Vec<f64> = of(&[HEART]), }
 ///     // What a pulse says that is no such envelope:
@@ -361,87 +326,68 @@ pub fn tick(beats: f64) -> u32 {
     (beats.max(0.0) * f64::from(T)).round() as u32
 }
 
-/// A named drum stroke from an instrument's kit.
-pub fn stroke(inst: &str, word: &str) -> Option<Sound> {
-    instruments::Instrument::named(inst)?
-        .drum(word)
-        .map(Sound::Drum)
-}
-
 /// Element `k` of `table`, wrapping modulo its length.
 pub fn pick<X: Copy>(table: &[X], k: usize) -> Option<X> {
     table.get(k % table.len().max(1)).copied()
 }
 
-/// Mix specification for one track: `(id, name, instrument, pan, room, level, mono)`.
-pub type TrackSpec = (u64, &'static str, &'static str, f32, f32, f32, bool);
+/// One player's seat: `(id, name, row, pan, room, level)`, its row in the catalogue, its
+/// room send and its level (over the row's own) as factors.
+pub type Seat = (u32, &'static str, &'static str, f32, f32, f32);
 
-/// Builds a configured [`song::Track`] from its mix specification and notes.
-pub fn make_track(
-    (id, name, inst, pan, room, level, mono): TrackSpec,
-    notes: Vec<Note>,
-) -> Option<song::Track> {
-    let Some(instrument) = instruments::Instrument::named(inst) else {
-        eprintln!("music: no instrument {inst}");
-        return None;
-    };
-    let mut t = song::Track::new(id, name, instrument);
-    t.pan = pan;
-    t.room = room;
-    t.mono = mono;
-    t.strip.level = level;
-    t.set_notes(notes);
-    Some(t)
+/// The mix a sheet goes into: how worn the tape it is on (0..1), how much of everyone
+/// goes into the echo (0..1), and how loud it goes into the master (a factor).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Bus {
+    pub tape: f32,
+    pub echo: f32,
+    pub level: f32,
 }
 
-/// Builds a [`Song`] from track specs, per-id note lookup, tempo, bus and bar count.
-pub fn build_song(
+/// The sheet of `seats`, each with the notes `notes_for` gives it.
+pub fn build_sheet(
     bpm: f32,
-    bus: song::Bus,
-    bars: usize,
-    specs: &[TrackSpec],
-    mut notes_for: impl FnMut(u64) -> Vec<Note>,
-) -> Song {
-    let tracks = specs
+    bus: Bus,
+    seats: &[Seat],
+    mut notes_for: impl FnMut(u32) -> Vec<Note>,
+) -> Sheet {
+    // (What comes back of a room and of an echo, on the strip's side of them.)
+    let send = |much: f32, back: f32| (much > 0.0).then(|| db(much * back));
+    let players = seats
         .iter()
-        .filter_map(|&spec| make_track(spec, notes_for(spec.0)))
+        .map(|&(id, name, row, pan, room, level)| sheet::Player {
+            id,
+            name,
+            row,
+            level: db(level),
+            pan,
+            room: send(room, 0.55),
+            echo: send(bus.echo, 0.175),
+            ride: Vec::new(),
+            notes: notes_for(id),
+        })
         .collect();
-    Song {
+    Sheet {
         bpm,
-        bus,
-        chords: vec![0; bars],
-        tracks,
-        ..Song::default()
-    }
-}
-
-/// Applies kick `duck` and build `swell` multipliers to a table of ridden strips.
-pub fn ride_strips(
-    seq: &mut mixer::Seq,
-    ridden: &[(u64, f32, bool, bool)],
-    duck: f32,
-    swell: f32,
-) {
-    for &(id, level, ducks, swells) in ridden {
-        if let Some(st) = seq.strip(id) {
-            st.level = level * if ducks { duck } else { 1.0 } * if swells { swell } else { 1.0 };
-        }
+        level: db(bus.level),
+        tape: bus.tape,
+        players,
     }
 }
 
 /// Notes keyed by track id, for building a score across parts.
 #[derive(Clone, Default)]
 pub struct Parts {
-    notes: BTreeMap<u64, Vec<Note>>,
+    notes: BTreeMap<u32, Vec<Note>>,
 }
 
 impl Parts {
-    pub fn push(&mut self, id: u64, note: Note) {
+    pub fn push(&mut self, id: u32, note: Note) {
         self.notes.entry(id).or_default().push(note);
     }
 
     /// A pitched note at `at` beats lasting `len` beats.
-    pub fn tone(&mut self, id: u64, at: f64, len: f64, midi: f32, loud: f32) {
+    pub fn tone(&mut self, id: u32, at: f64, len: f64, midi: f32, loud: f32) {
         self.push(
             id,
             Note {
@@ -454,7 +400,7 @@ impl Parts {
     }
 
     /// A pitched note at `at` beats lasting `len` beats, humanized by `(tick(at), id)`.
-    pub fn tone_human(&mut self, id: u64, at: f64, len: f64, midi: f32, loud: f32) {
+    pub fn tone_human(&mut self, id: u32, at: f64, len: f64, midi: f32, loud: f32) {
         let t = tick(at);
         self.push(
             id,
@@ -462,36 +408,34 @@ impl Parts {
                 at: t,
                 len: tick(len).max(1),
                 sound: Sound::Pitch(midi),
-                loud: (loud * humanize(t, id as u32)).clamp(0.0, 1.0),
+                loud: (loud * humanize(t, id)).clamp(0.0, 1.0),
             },
         );
     }
 
     /// A drum stroke at `at` beats lasting `len` beats, humanized by `(tick(at), id)`.
-    pub fn hit(&mut self, id: u64, at: f64, len: f64, sound: Option<Sound>, loud: f32) {
-        if let Some(sound) = sound {
-            let t = tick(at);
-            self.push(
-                id,
-                Note {
-                    at: t,
-                    len: tick(len),
-                    sound,
-                    loud: (loud * humanize(t, id as u32)).clamp(0.0, 1.0),
-                },
-            );
-        }
+    pub fn hit(&mut self, id: u32, at: f64, len: f64, sound: Sound, loud: f32) {
+        let t = tick(at);
+        self.push(
+            id,
+            Note {
+                at: t,
+                len: tick(len),
+                sound,
+                loud: (loud * humanize(t, id)).clamp(0.0, 1.0),
+            },
+        );
     }
 
-    pub fn of(&self, id: u64) -> &[Note] {
+    pub fn of(&self, id: u32) -> &[Note] {
         self.notes.get(&id).map_or(&[], Vec::as_slice)
     }
 
-    pub fn values_mut(&mut self) -> std::collections::btree_map::ValuesMut<'_, u64, Vec<Note>> {
+    pub fn values_mut(&mut self) -> std::collections::btree_map::ValuesMut<'_, u32, Vec<Note>> {
         self.notes.values_mut()
     }
 
-    pub fn iter_mut(&mut self) -> std::collections::btree_map::IterMut<'_, u64, Vec<Note>> {
+    pub fn iter_mut(&mut self) -> std::collections::btree_map::IterMut<'_, u32, Vec<Note>> {
         self.notes.iter_mut()
     }
 
@@ -503,7 +447,7 @@ impl Parts {
     }
 
     /// Sorted, deduplicated onset times in seconds across `ids` at `bpm`.
-    pub fn onsets_of(&self, ids: &[u64], bpm: f32) -> Vec<f64> {
+    pub fn onsets_of(&self, ids: &[u32], bpm: f32) -> Vec<f64> {
         let mut v: Vec<f64> = ids
             .iter()
             .flat_map(|&id| self.of(id).iter().map(|n| seconds(n.at, bpm)))
@@ -514,7 +458,7 @@ impl Parts {
     }
 
     /// Pitch classes (`0..12`) of notes on `ids` starting in `[a_tick, b_tick)`.
-    pub fn classes(&self, ids: &[u64], a_tick: u32, b_tick: u32) -> Vec<i32> {
+    pub fn classes(&self, ids: &[u32], a_tick: u32, b_tick: u32) -> Vec<i32> {
         ids.iter()
             .flat_map(|&id| self.of(id).iter())
             .filter(|n| n.at >= a_tick && n.at < b_tick)
@@ -537,26 +481,31 @@ pub const TEMPLATE_INSTRUMENTS: [&str; 7] = [
     "808 bass",
 ];
 
-/// Renders `score` (with ride and gain) from `from_seconds` for `duration_seconds`.
-pub fn render_slice(score: &'static dyn Score, from_seconds: f64, duration_seconds: f64) -> Vec<f32> {
-    let mut pump = Pump::new(score, Arc::new(Spectrum::default()));
-    pump.seek_seconds(from_seconds);
-    let mut buf = vec![0.0f32; (duration_seconds * f64::from(SR)) as usize * 2];
-    synth::play::Render::render(&mut pump, &mut buf);
-    buf
+/// Renders `score` (with its gain) from `from_seconds` for `duration_seconds`.
+pub fn render_slice(
+    score: &'static dyn Score,
+    from_seconds: f64,
+    duration_seconds: f64,
+) -> Vec<f32> {
+    match Pump::new(score, Arc::default()) {
+        Ok(mut pump) => pump.slice(from_seconds, duration_seconds),
+        Err(e) => {
+            eprintln!("music: {e}");
+            Vec::new()
+        }
+    }
 }
 
-/// Renders track `id` of `song` soloed from `seek_beats` for `duration_seconds`.
-pub fn solo_render(song: &Song, id: u64, seek_beats: f64, duration_seconds: f64) -> Vec<f32> {
-    let mut seq = mixer::Seq::of(song);
-    seq.warm();
-    for tr in &mut seq.tracks {
-        tr.strip.mute = tr.id != id;
+/// Renders player `id` of `sheet` alone from `seek_beats` for `duration_seconds`.
+pub fn solo_render(sheet: &Sheet, id: u32, seek_beats: f64, duration_seconds: f64) -> Vec<f32> {
+    let from = seek_beats * 60.0 / f64::from(sheet.bpm);
+    match Pump::of(&sheet.only(id), None, Arc::default()) {
+        Ok(mut pump) => pump.slice(from, duration_seconds),
+        Err(e) => {
+            eprintln!("music: {e}");
+            Vec::new()
+        }
     }
-    seq.seek(seek_beats);
-    let mut buf = vec![0.0f32; (duration_seconds * f64::from(SR)) as usize * 2];
-    synth::play::Render::render(&mut seq, &mut buf);
-    buf
 }
 
 /// Root-mean-square amplitude of a sample slice.
@@ -572,19 +521,19 @@ pub fn peak(buf: &[f32]) -> f32 {
 /// Solos each `(id, seek_beats)` for `duration_seconds` and returns any part
 /// missing a seek beat or measuring below `min_level`.
 pub fn silent_parts(
-    song: &Song,
-    parts: impl IntoIterator<Item = (u64, Option<f64>)>,
+    sheet: &Sheet,
+    parts: impl IntoIterator<Item = (u32, Option<f64>)>,
     duration_seconds: f64,
     min_level: f32,
     mut measure: impl FnMut(&[f32]) -> f32,
-) -> Vec<(u64, f32)> {
+) -> Vec<(u32, f32)> {
     let mut quiet = Vec::new();
     for (id, seek) in parts {
         let Some(beat) = seek else {
             quiet.push((id, 0.0));
             continue;
         };
-        let buf = solo_render(song, id, beat, duration_seconds);
+        let buf = solo_render(sheet, id, beat, duration_seconds);
         let level = measure(&buf);
         if level < min_level {
             quiet.push((id, level));
@@ -600,19 +549,10 @@ pub fn render_spectrum(
     duration_seconds: f64,
 ) -> Spectrum {
     let spectrum = Arc::new(Spectrum::default());
-    let mut pump = Pump::new(score, spectrum.clone());
-    pump.seek_seconds(seek_seconds);
-    let mut buf = [0.0f32; 512];
-    let mut rem = (duration_seconds * f64::from(SR)) as usize * 2;
-    while rem > 0 {
-        let k = rem.min(buf.len());
-        if let Some(slice) = buf.get_mut(..k) {
-            slice.fill(0.0);
-            synth::play::Render::render(&mut pump, slice);
-        }
-        rem -= k;
+    match Pump::new(score, spectrum.clone()) {
+        Ok(mut pump) => drop(pump.slice(seek_seconds, duration_seconds)),
+        Err(e) => eprintln!("music: {e}"),
     }
-    drop(pump);
     Arc::into_inner(spectrum).unwrap_or_default()
 }
 
@@ -723,64 +663,57 @@ impl Spectrum {
 
 // ---------------------------------------------------------------- the mix
 
-/// The sequencer, ridden by its score, plus the band meter.
-pub struct Pump {
-    score: &'static dyn Score,
-    seq: mixer::Seq,
-    bpm: f32,
-    frames_per_beat: f64,
+/// What the window's side and the music thread's side of a [`Pump`] both read.
+struct Shared {
+    /// Seconds of the song at the engine frame rendered last.
+    page: Reader,
+    /// Seconds between a note's start and its sound.
+    late: f64,
+    paused: AtomicBool,
+}
+
+impl Shared {
+    /// Seconds of song that the last frame rendered sounds like, if any has been.
+    fn seconds(&self) -> Option<f64> {
+        let page = self.page.read()?;
+        (page.plans > 0).then(|| page.song_frame as f64 / f64::from(SR) - self.late)
+    }
+}
+
+/// The music thread's side: the engine, the master's gain over it, and the band meter.
+pub struct Deck {
+    engine: Engine,
+    shared: Arc<Shared>,
+    gain: Option<&'static dyn Score>,
     beats_per_sec: f64,
-    /// Beats to loop between, in the explore mode.
-    looped: Option<(f64, f64)>,
+    /// How far open it is: a pause shuts it in ten milliseconds.
+    open: f32,
     bands: Bands,
     spectrum: Arc<Spectrum>,
 }
 
-impl Pump {
-    pub fn new(score: &'static dyn Score, spectrum: Arc<Spectrum>) -> Pump {
-        let song = score.song();
-        let mut seq = mixer::Seq::of(&song);
-        seq.looping = false;
-        seq.warm();
-        let bpm = f64::from(song.bpm);
-        Pump {
-            score,
-            seq,
-            bpm: song.bpm,
-            frames_per_beat: 60.0 / bpm * f64::from(SR),
-            beats_per_sec: bpm / 60.0,
-            looped: None,
-            bands: Bands::new(),
-            spectrum,
-        }
-    }
+/// Frames rendered at one go: a gain is straight across them.
+const STRETCH: usize = 128;
 
-    fn frame(&self) -> u64 {
-        (self.seq.beat * self.frames_per_beat).max(0.0) as u64
-    }
-
-    /// Moves the song to `seconds`.
-    pub fn seek_seconds(&mut self, seconds: f64) {
-        self.seq.seek(seconds.max(0.0) * self.beats_per_sec);
-    }
-}
-
-impl synth::play::Render for Pump {
+impl synth::play::Render for Deck {
     fn render(&mut self, out: &mut [f32]) {
-        for chunk in out.chunks_mut(128) {
-            if let Some((a, b)) = self.looped
-                && self.seq.beat >= b
-            {
-                self.seq.seek(a);
+        let shut = self.shared.paused.load(Ordering::Relaxed);
+        let goal = if shut { 0.0 } else { 1.0 };
+        for chunk in out.chunks_mut(2 * STRETCH) {
+            if shut && self.open == 0.0 {
+                chunk.fill(0.0);
+                continue;
             }
-            self.score.ride(self.seq.beat, &mut self.seq);
-            let g0 = self.score.gain(self.seq.beat);
-            let before = self.frame();
-            synth::play::Render::render(&mut self.seq, chunk);
-            let g1 = self.score.gain(self.seq.beat);
-            let step = (g1 - g0) / (chunk.len() / 2).max(1) as f32;
+            self.engine.pull(chunk, 2);
+            let after = self.shared.seconds().unwrap_or(0.0).max(0.0);
+            let frames = chunk.len() / 2;
+            let before = (after - frames as f64 / f64::from(SR)).max(0.0);
+            let gain = |t: f64| self.gain.map_or(1.0, |s| s.gain(t * self.beats_per_sec));
+            let (g0, g1) = (gain(before), gain(after));
+            let step = (g1 - g0) / frames.max(1) as f32;
             for (j, fr) in chunk.chunks_mut(2).enumerate() {
-                let g = g0 + step * j as f32;
+                self.open += (goal - self.open).clamp(-1.0 / 441.0, 1.0 / 441.0);
+                let g = (g0 + step * j as f32) * self.open;
                 for x in fr.iter_mut() {
                     *x *= g;
                 }
@@ -788,21 +721,136 @@ impl synth::play::Render for Pump {
                     self.bands.feed(0.5 * (*l + *r));
                 }
             }
-            if self.frame() / SLOT_FRAMES != before / SLOT_FRAMES {
+            let slot = |t: f64| (t * f64::from(SR)) as u64 / SLOT_FRAMES;
+            if slot(after) != slot(before) {
                 let levels = self.bands.take();
-                self.spectrum.put(before, &levels);
+                self.spectrum.put((before * f64::from(SR)) as u64, &levels);
             }
         }
     }
 }
 
+/// The engine with a sheet's song in it. What changes the song (a seek, a loop) is done
+/// here, off the music thread, and handed to the [`Deck`] finished.
+pub struct Pump {
+    host: Host,
+    song: Song,
+    deck: Deck,
+}
+
+fn refused(e: Refusal) -> String {
+    format!("the engine: {e:?}")
+}
+
+impl Pump {
+    /// `score` from its start, its bands written into `spectrum`.
+    pub fn new(score: &'static dyn Score, spectrum: Arc<Spectrum>) -> Result<Pump, String> {
+        Pump::of(&score.sheet(), Some(score), spectrum)
+    }
+
+    /// `sheet` from its start, under the master's gain of `gain`.
+    fn of(
+        sheet: &Sheet,
+        gain: Option<&'static dyn Score>,
+        spectrum: Arc<Spectrum>,
+    ) -> Result<Pump, String> {
+        let song = sheet.song(SR as u32)?;
+        let cfg = Config {
+            rate: SR as u32,
+            ..Config::default()
+        };
+        let (mut host, engine) = Host::new(&cfg).map_err(refused)?;
+        host.seek_at(&song, EngineFrame(0), SongFrame(0))
+            .map_err(refused)?;
+        let shared = Arc::new(Shared {
+            page: host.reader(),
+            late: song.latency() as f64 / f64::from(SR),
+            paused: AtomicBool::new(false),
+        });
+        let deck = Deck {
+            engine: Engine::new(engine),
+            shared,
+            gain,
+            beats_per_sec: f64::from(sheet.bpm) / 60.0,
+            open: 1.0,
+            bands: Bands::new(),
+            spectrum,
+        };
+        Ok(Pump { host, song, deck })
+    }
+
+    /// Moves the song to `seconds`.
+    pub fn seek_seconds(&mut self, seconds: f64) -> Result<(), String> {
+        jump(&mut self.host, &self.song, seconds).map_err(refused)
+    }
+
+    /// `duration` seconds of it as heard from `from` seconds on.
+    fn slice(&mut self, from: f64, duration: f64) -> Vec<f32> {
+        if let Err(e) = self.seek_seconds(from) {
+            eprintln!("music: {e}");
+            return Vec::new();
+        }
+        let samples = |seconds: f64| (seconds * f64::from(SR)).round() as usize * 2;
+        let late = samples(self.deck.shared.late);
+        let mut buf = vec![0.0f32; late + samples(duration)];
+        for chunk in buf.chunks_mut(4096) {
+            synth::play::Render::render(&mut self.deck, chunk);
+            self.host.drain();
+        }
+        buf.drain(..late);
+        buf
+    }
+}
+
+/// `song` at `seconds`, from the next frame the engine renders.
+fn jump(host: &mut Host, song: &Song, seconds: f64) -> Result<(), Refusal> {
+    let now = host.read().map_or(0, |r| r.frame);
+    let to = (seconds.max(0.0) * f64::from(SR)) as u64;
+    host.seek_at(song, EngineFrame(now), SongFrame(to))
+}
+
 // ---------------------------------------------------------------- playback
+
+/// What plays now: its deck on the music thread, and what changes its song.
+struct Playing {
+    deck: synth::play::Music<Deck>,
+    shared: Arc<Shared>,
+    host: Host,
+    song: Song,
+    /// The bars it goes round in, if it does: the same song, looped.
+    looped: Option<Song>,
+    /// Where it was sent and has not gone yet (a paused engine takes no more than a few
+    /// jumps, and only the last is wanted).
+    sent: Option<f64>,
+}
+
+impl Playing {
+    /// Goes where it was sent, unless it is paused.
+    fn go(&mut self) {
+        self.host.drain();
+        if self.shared.paused.load(Ordering::Relaxed) {
+            return;
+        }
+        if let Some(to) = self.sent {
+            let song = self.looped.as_ref().unwrap_or(&self.song);
+            match jump(&mut self.host, song, to) {
+                Ok(()) => self.sent = None,
+                // (Asked again with the next frame's.)
+                Err(Refusal::Backpressure) => {}
+                Err(e) => {
+                    eprintln!("music: {}", refused(e));
+                    self.sent = None;
+                }
+            }
+        }
+    }
+}
 
 /// The one music output of the program: a score plays on it, and a
 /// screen that plays another swaps it in.
 pub struct Player {
     out: synth::play::Out,
-    music: Option<(synth::play::Music<Pump>, f32)>,
+    music: Option<Playing>,
     spectrum: Arc<Spectrum>,
 }
 
@@ -829,16 +877,16 @@ impl Player {
     /// Plays `pump` (made for [`Player::spectrum`]) instead of whatever
     /// played.
     pub fn play(&mut self, pump: Pump) {
-        let bpm = pump.bpm;
+        let Pump { host, song, deck } = pump;
         self.music = None;
-        self.music = Some((self.out.music(pump), bpm));
-    }
-
-    /// Plays `score` from `start_at` seconds.
-    pub fn start(&mut self, score: &'static dyn Score, start_at: f64) {
-        let mut pump = Pump::new(score, self.spectrum());
-        pump.seek_seconds(start_at);
-        self.play(pump);
+        self.music = Some(Playing {
+            shared: deck.shared.clone(),
+            deck: self.out.music(deck),
+            host,
+            song,
+            looped: None,
+            sent: None,
+        });
     }
 
     /// Silence.
@@ -847,102 +895,116 @@ impl Player {
     }
 
     /// Seconds of song now coming out of the speakers, if known.
-    pub fn seconds(&self) -> Option<f64> {
-        let (music, bpm) = self.music.as_ref()?;
-        let beat = music.try_with(|p| p.seq.beat)?;
-        let behind = music.lag().unwrap_or(0.0) + self.out.latency().unwrap_or(0.0);
-        Some(beat * 60.0 / f64::from(*bpm) - f64::from(behind))
+    pub fn seconds(&mut self) -> Option<f64> {
+        let latency = self.out.latency().unwrap_or(0.0);
+        let music = self.music.as_mut()?;
+        music.go();
+        // (Under the deck's lock, so the lag is that of the frame read.)
+        let (at, lag) = {
+            let _held = music.deck.lock()?;
+            (music.shared.seconds()?, music.deck.lag().unwrap_or(0.0))
+        };
+        Some(music.sent.unwrap_or(at) - f64::from(lag + latency))
     }
 
-    fn with(&self, f: impl FnOnce(&mut Pump)) {
-        if let Some((music, _)) = &self.music {
-            music.with(f);
+    pub fn seek(&mut self, seconds: f64) {
+        if let Some(music) = &mut self.music {
+            music.sent = Some(seconds);
+            music.go();
         }
     }
 
-    pub fn seek(&self, seconds: f64) {
-        self.with(move |p| p.seek_seconds(seconds));
-    }
-
     /// Loop bars `from..to` from now on (the explore mode's groove).
-    pub fn loop_bars(&self, from: f64, to: f64) {
-        self.with(move |p| {
-            p.looped = Some((from * 4.0, to * 4.0));
-            p.seq.seek(from * 4.0);
-            p.seq.playing = true;
-        });
+    pub fn loop_bars(&mut self, from: f64, to: f64) {
+        let Some(music) = &mut self.music else {
+            return;
+        };
+        let bar = |b: f64| sheet::beat((b * f64::from(BAR)).round() as u32);
+        let mut song = music.song.edit();
+        song.looped(bar(from), bar(to), Turn::Hold);
+        match song.build() {
+            Ok(song) => {
+                let start = song.looped().map_or(0, |l| l.start);
+                music.looped = Some(song);
+                music.shared.paused.store(false, Ordering::Relaxed);
+                music.sent = Some(start as f64 / f64::from(SR));
+                music.go();
+            }
+            Err(e) => eprintln!("music: bars {from} to {to}: {e:?}"),
+        }
     }
 
-    pub fn unloop(&self) {
-        self.with(|p| p.looped = None);
+    /// No more loop, from the next [`Player::seek`] on.
+    pub fn unloop(&mut self) {
+        if let Some(music) = &mut self.music {
+            music.looped = None;
+        }
     }
 
-    pub fn pause(&self, paused: bool) {
-        self.with(move |p| p.seq.playing = !paused);
+    pub fn pause(&mut self, paused: bool) {
+        if let Some(music) = &mut self.music {
+            music.shared.paused.store(paused, Ordering::Relaxed);
+            music.go();
+        }
     }
 }
 
 /// Band levels at `seconds`, rendered offline (for screenshots, which have
 /// no audio device).
 pub fn offline_levels(score: &'static dyn Score, seconds: f64) -> Levels {
-    let mut pump = Pump::new(score, Arc::new(Spectrum::default()));
-    pump.seek_seconds(seconds - 0.3);
-    let mut buf = [0.0f32; 512];
-    for mut rem in [(0.3 * SR) as usize * 2, (0.05 * SR) as usize * 2] {
-        pump.bands.reset();
-        while rem > 0 {
-            let k = rem.min(buf.len());
-            if let Some(slice) = buf.get_mut(..k) {
-                slice.fill(0.0);
-                synth::play::Render::render(&mut pump, slice);
-            }
-            rem -= k;
+    let mut pump = match Pump::new(score, Arc::default()) {
+        Ok(pump) => pump,
+        Err(e) => {
+            eprintln!("music: {e}");
+            return Levels::default();
+        }
+    };
+    // (Three tenths to sound in, then the twentieth that is measured.)
+    let heard = pump.slice(seconds - 0.3, 0.35);
+    let mut bands = Bands::new();
+    let measured = heard.len().saturating_sub((0.05 * SR) as usize * 2);
+    for (i, f) in heard.chunks(2).enumerate() {
+        if i * 2 == measured {
+            bands.take();
+        }
+        if let [l, r] = f {
+            bands.feed(0.5 * (*l + *r));
         }
     }
-    pump.bands.take()
+    bands.take()
 }
 
 /// Seconds the WAV runs on past the song, so its last notes ring out.
 const WAV_TAIL: f64 = 4.0;
 
-/// The whole soundtrack as the speakers hear it (the ride, the master's
-/// gain and the output's curve), to a 44.1 kHz stereo WAV file.
+/// The whole soundtrack as the speakers hear it (the master's gain and the output's
+/// curve), to a 44.1 kHz stereo WAV file.
 pub fn write_wav(score: &'static dyn Score, path: &str) -> Result<(), String> {
-    let mut pump = Pump::new(score, Arc::new(Spectrum::default()));
-    let frames = ((length(score) + WAV_TAIL) * f64::from(SR)) as usize;
-    let mut samples = vec![0.0f32; frames * 2];
-    for chunk in samples.chunks_mut(4096) {
-        synth::play::Render::render(&mut pump, chunk);
-        for x in chunk.iter_mut() {
-            *x = synth::play::soft(*x);
-        }
-    }
-    synth::play::wav::write(std::path::Path::new(path), &samples).map_err(|e| format!("{path}: {e}"))
+    let mut pump = Pump::new(score, Arc::default())?;
+    let mut samples = pump.slice(0.0, length(score) + WAV_TAIL);
+    synth::play::soften(&mut samples);
+    synth::play::wav::write(std::path::Path::new(path), &samples)
+        .map_err(|e| format!("{path}: {e}"))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use synth::score::Track;
 
     /// One bar of kicks on gameta's kit, ducking nothing.
     struct Kicks;
 
     impl Score for Kicks {
-        fn song(&self) -> Song {
-            let notes: Vec<Note> = (0..16).filter_map(|i| hit(i * T, "k", 1.0)).collect();
-            let mut tracks = Vec::new();
-            if let Some(kit) = instruments::Instrument::named("tight kit") {
-                let mut t = Track::new(1, "kick", kit);
-                t.set_notes(notes);
-                tracks.push(t);
-            }
-            Song {
-                bpm: 120.0,
-                chords: vec![0; 4],
-                tracks,
-                ..Song::default()
-            }
+        fn sheet(&self) -> Sheet {
+            let bus = Bus {
+                tape: 0.0,
+                echo: 0.0,
+                level: 1.0,
+            };
+            let seats = [(1, "kick", "tight kit", 0.0, 0.0, 0.8)];
+            build_sheet(120.0, bus, &seats, |_| {
+                (0..16).map(|i| hit(i * T, "k", 1.0)).collect()
+            })
         }
         fn bars(&self) -> f64 {
             4.0
@@ -950,7 +1012,6 @@ mod tests {
         fn groove(&self) -> (f64, f64) {
             (0.0, 4.0)
         }
-        fn ride(&self, _beat: f64, _seq: &mut mixer::Seq) {}
     }
 
     /// What the render thread renders reaches the pictures' analyser at
