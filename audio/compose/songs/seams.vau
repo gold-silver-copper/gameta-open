@@ -88,9 +88,17 @@
 ; and the low end go with them, each note as far from their roots as it is from
 ; its own.
 (op taken-from (scene who there) here
-  (let singers (who-sings scene who 1 there 1))
-  (let others (who-sings scene who 1 there 0))
-  '(par ,@(if (count singers) '(one (sung-over ,scene ,@singers)) '(none-of-them)) ,@(if (count others) '(one (taken-over ,scene ,@others)) '(none-of-them))))
+  (let whole (source scene there))
+  (let plainly (if (+ (says whole 'begun) (says whole 'just-for)) (as-it-goes-on whole) scene))
+  (let singers (who-sings plainly who 1 there 1))
+  (let others (who-sings plainly who 1 there 0))
+  '(par ,@(if (count singers) '(one (sung-over ,plainly ,@singers)) '(none-of-them)) ,@(if (count others) '(one (taken-over ,plainly ,@others)) '(none-of-them))))
+; A scene in which somebody has something else at first, `(wub (begun 4 INSTEAD LINE))`
+; (songs/bending.vau), as it is from there on.
+(op as-it-goes-on (scene) here
+  (item-by-item (vau (l k all) there
+      (if (if (if (count l) (count (nth l 1)) 0) (is (called (nth l 1)) 'begun) 0) '(,(called l) ,(nth (nth l 1) 3))
+        (if (if (if (count l) (count (nth l 1)) 0) (is (called (nth l 1)) 'just-for) 0) '(none) l))) scene))
 (op who-sings (new who k there yes) here
   (if (< (count who) k) '(those)
     '(those ,@(if (= yes (sings-it (line-of new (nth who k) there))) '(one ,(nth who k)) '(none-of-them))
