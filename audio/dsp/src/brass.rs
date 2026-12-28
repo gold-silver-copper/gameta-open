@@ -339,8 +339,8 @@ const BODY: f32 = 0.52;
 /// straight or a cup mute, and of a harmon. (With none, a pitch the hollow body
 /// swallows would lose all its odd harmonics, and be heard an octave up.)
 const WALLS: (f32, f32) = (0.15, 0.06);
-/// What a plunger's rubber (from here on, all of it a twentieth of its way
-/// later), or a mute on its way in, takes of a wave a slice of it all but shut.
+/// What a plunger's rubber (once it is near), or a mute on its way in, takes of
+/// a wave a slice of it all but shut.
 /// (With none, the room behind it rings among the notes, and the lips leave a
 /// note for the other side of that.)
 const SOAKS: (f32, f32) = (0.1, 0.3);
@@ -505,7 +505,7 @@ impl Bell {
         // (Each slice as wide as what it covers resists on the whole. Its walls
         // rub, a narrow way's more.)
         let rubs = 3e-5 * 500f32.sqrt() * slice;
-        let (seated, plunged) = (mutes.iter().sum::<f32>(), 20.0 * (hand - NEARS));
+        let (seated, plunged) = (mutes.iter().sum::<f32>(), 100.0 * (hand - NEARS));
         let plunged = if patch.hand_in {
             0.0
         } else {
@@ -543,7 +543,7 @@ impl Bell {
     /// and from there on it is pushed home. Hung between, it sends too little of
     /// a wave back for lips to stand on.)
     fn step(&mut self, [hand, mutes @ ..]: [f32; 4]) -> bool {
-        let seated = |m: f32| if m < 0.5 { 0.0 } else { 0.75 + 0.25 * m };
+        let seated = |m: f32| if m < 0.5 { 0.0 } else { 0.86 + 0.14 * m };
         let [straight, cup, harmon] = mutes.map(seated);
         let to = [hand, straight, cup, harmon];
         self.t = self.t.wrapping_add(1);
