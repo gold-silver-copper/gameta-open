@@ -21,10 +21,8 @@
 //! at its real second; [`Music::tempo`] gives the pictures the acts' bars.
 
 use engine::clock::{Tempo, TempoMap};
-use engine::music::{Parts as NoteMap, Score, build_song, pick, stroke, tick};
-use synth::score as song;
-use synth::score::seq as mixer;
-use synth::score::{Note, Song, Sound};
+use engine::music::{Parts as NoteMap, Score, pick, tick};
+use synth::sheet::{Bus, Note, Seat, Sheet, Sound, build_sheet};
 
 pub const SONG_SECONDS: f64 = 232.0;
 const SONG_BPM: f32 = 60.0;
@@ -104,51 +102,51 @@ const CELLO: u64 = 17;
 const SYNTH: u64 = 18;
 const SUB: u64 = 19;
 
-/// (id, name, instrument, pan, room, level, mono).
-pub const TRACKS: [(u64, &str, &str, f32, f32, f32, bool); 19] = [
-    (CONCH, "conch", "horn", 0.0, 0.85, 0.5, true),
-    (PAHU, "pahu", "cajon", 0.0, 0.35, 0.8, false),
-    (LOG_LO, "log low", "woodblock", -0.3, 0.4, 0.55, false),
-    (LOG_HI, "log high", "woodblock", 0.3, 0.4, 0.45, false),
-    (MOKU, "mokugyo", "mokugyo", 0.15, 0.45, 0.5, false),
-    (CHANT, "chant", "chant", -0.1, 0.7, 0.45, false),
-    (NOSE, "nose flute", "flute", 0.25, 0.75, 0.42, true),
-    (BELL, "ship's bell", "bell", 0.35, 0.7, 0.6, false),
-    (FIDDLE, "fiddle", "fiddle", -0.2, 0.45, 0.5, true),
-    (REED, "concertina", "reed", 0.2, 0.45, 0.42, false),
-    (BASS, "bass", "upright", 0.0, 0.25, 0.55, true),
-    (BODHRAN, "bodhran", "bodhran", 0.05, 0.3, 0.7, false),
-    (TIMPANI, "timpani", "timpani", 0.0, 0.6, 0.6, false),
-    (BRASS, "brass", "brass", 0.1, 0.7, 0.45, false),
-    (STRINGS, "strings", "strings", 0.0, 0.75, 0.5, false),
-    (CHOIR, "choir", "choir", 0.0, 0.85, 0.45, false),
-    (CELLO, "low strings", "upright", -0.1, 0.6, 0.4, true),
-    (SYNTH, "synth", "synth lead", 0.0, 0.85, 0.42, true),
-    (SUB, "sub", "sub", 0.0, 0.0, 0.32, true),
+/// (id, name, row, pan, room, level).
+pub const TRACKS: [Seat; 19] = [
+    (CONCH, "conch", "horn", 0.0, 0.85, 0.5),
+    (PAHU, "pahu", "cajon", 0.0, 0.35, 0.8),
+    (LOG_LO, "log low", "woodblock", -0.3, 0.4, 0.55),
+    (LOG_HI, "log high", "woodblock", 0.3, 0.4, 0.45),
+    (MOKU, "mokugyo", "mokugyo", 0.15, 0.45, 0.5),
+    (CHANT, "chant", "chant", -0.1, 0.7, 0.406),
+    (NOSE, "nose flute", "flute", 0.25, 0.75, 0.42),
+    (BELL, "ship's bell", "bell", 0.35, 0.7, 0.6),
+    (FIDDLE, "fiddle", "fiddle", -0.2, 0.45, 0.5),
+    (REED, "concertina", "oboe", 0.2, 0.45, 0.42),
+    (BASS, "bass", "upright", 0.0, 0.25, 0.55),
+    (BODHRAN, "bodhran", "bodhran", 0.05, 0.3, 0.7),
+    (TIMPANI, "timpani", "timpani", 0.0, 0.6, 0.6),
+    (BRASS, "brass", "trumpet", 0.1, 0.7, 0.45),
+    (STRINGS, "strings", "strings", 0.0, 0.75, 0.5),
+    (CHOIR, "choir", "choir", 0.0, 0.85, 0.45),
+    (CELLO, "low strings", "upright", -0.1, 0.6, 0.4),
+    (SYNTH, "synth", "saw lead", 0.0, 0.85, 0.611),
+    (SUB, "sub", "sub", 0.0, 0.0, 0.32),
 ];
 
 struct Strokes {
-    pahu: Option<Sound>,
-    pahu_slap: Option<Sound>,
-    lo: Option<Sound>,
-    hi: Option<Sound>,
-    moku: Option<Sound>,
-    bom: Option<Sound>,
-    tap: Option<Sound>,
-    rim: Option<Sound>,
+    pahu: Sound,
+    pahu_slap: Sound,
+    lo: Sound,
+    hi: Sound,
+    moku: Sound,
+    bom: Sound,
+    tap: Sound,
+    rim: Sound,
 }
 
 impl Strokes {
     fn new() -> Strokes {
         Strokes {
-            pahu: stroke("cajon", "bass"),
-            pahu_slap: stroke("cajon", "slap"),
-            lo: stroke("woodblock", "low"),
-            hi: stroke("woodblock", "high"),
-            moku: stroke("mokugyo", "hit"),
-            bom: stroke("bodhran", "boom"),
-            tap: stroke("bodhran", "tap"),
-            rim: stroke("bodhran", "rim"),
+            pahu: Sound::Stroke("bass"),
+            pahu_slap: Sound::Stroke("slap"),
+            lo: Sound::Stroke("low"),
+            hi: Sound::Stroke("high"),
+            moku: Sound::Stroke("hit"),
+            bom: Sound::Stroke("boom"),
+            tap: Sound::Stroke("tap"),
+            rim: Sound::Stroke("rim"),
         }
     }
 }
@@ -161,7 +159,7 @@ impl Parts {
         self.0.tone(id, at, len, midi, loud);
     }
 
-    fn hit(&mut self, id: u64, at: f64, sound: Option<Sound>, loud: f32) {
+    fn hit(&mut self, id: u64, at: f64, sound: Sound, loud: f32) {
         self.0.hit(id, at, 0.2, sound, loud);
     }
 
@@ -526,19 +524,17 @@ fn parts() -> &'static Parts {
     PARTS.get_or_init(compose)
 }
 
-pub fn song() -> Song {
+pub fn sheet() -> Sheet {
     let p = parts();
-    build_song(
+    build_sheet(
         SONG_BPM,
-        song::Bus {
-            lofi: 0.0,
+        Bus {
+            tape: 0.0,
             echo: 0.18,
             level: 0.8,
         },
-        SONG_BARS.ceil() as usize,
         &TRACKS,
-        |id| p.of(id).to_vec(),
-    )
+        |id| p.of(id).to_vec())
 }
 
 // ---------------------------------------------------------------- pulse
@@ -565,8 +561,8 @@ engine::follow! {
 pub struct Music;
 
 impl Score for Music {
-    fn song(&self) -> Song {
-        song()
+    fn sheet(&self) -> Sheet {
+        sheet()
     }
 
     fn bars(&self) -> f64 {
@@ -578,8 +574,6 @@ impl Score for Music {
         let at = |i: usize| bars().get(i).map_or(0.0, |b| b.start / 4.0);
         (at(14 + 8), at(14 + 16))
     }
-
-    fn ride(&self, _beat: f64, _seq: &mut mixer::Seq) {}
 
     fn gain(&self, beat: f64) -> f32 {
         let t = beat;
@@ -609,13 +603,11 @@ impl Score for Music {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use engine::music::{T, TEMPLATE_INSTRUMENTS, rms, silent_parts};
+    use engine::music::{T, off_template, rms, silent_parts};
 
     #[test]
     fn no_template_instruments() {
-        for (_, _, inst, ..) in TRACKS {
-            assert!(!TEMPLATE_INSTRUMENTS.contains(&inst), "{inst}");
-        }
+        assert_eq!(off_template("voyagers", &TRACKS), [""; 0]);
     }
 
     /// The bars tile the song and the tempo map says the same.
@@ -641,8 +633,8 @@ mod tests {
     /// Each part, soloed where the score has it play, is heard.
     #[test]
     fn every_part_sounds() {
-        let s = song();
-        assert_eq!(s.tracks.len(), TRACKS.len(), "every instrument exists");
+        let s = sheet();
+        assert_eq!(s.players.len(), TRACKS.len(), "every instrument exists");
         let quiet = silent_parts(
             &s,
             TRACKS.iter().map(|&(id, ..)| {

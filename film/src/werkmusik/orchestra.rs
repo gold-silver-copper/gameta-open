@@ -1,7 +1,7 @@
-//! The orchestra's parts (gameta's instruments, played by mixer's Seq):
+//! The orchestra's parts (gameta's instruments, on a sheet):
 //! the war and the return.
 
-use synth::score::{Instrument, Note, Section, Song, Sound, TICKS, Track};
+use synth::sheet::{Note, Seat, Sheet, Sound, TICKS, build_sheet};
 
 pub const STRINGS: usize = 0;
 pub const LOW: usize = 1;
@@ -11,15 +11,15 @@ pub const CHOIR: usize = 4;
 pub const TIMP: usize = 5;
 const KIT: usize = 6;
 
-/// (name, instrument, pan, room).
-const TRACKS: [(&str, &str, f32, f32); 7] = [
-    ("strings", "strings", 0.0, 0.6),
-    ("low", "strings", 0.0, 0.4),
-    ("horn", "horn", -0.3, 0.5),
-    ("brass", "brass", 0.3, 0.4),
-    ("choir", "choir", 0.0, 0.7),
-    ("timpani", "timpani", -0.2, 0.5),
-    ("kit", "storm kit", 0.1, 0.4),
+/// (id, name, row, pan, room, level).
+const SEATS: [Seat; 7] = [
+    (1, "strings", "strings", 0.0, 0.6, 0.8),
+    (2, "low", "strings", 0.0, 0.4, 0.8),
+    (3, "horn", "horn", -0.3, 0.5, 0.8),
+    (4, "brass", "trumpet", 0.3, 0.4, 0.8),
+    (5, "choir", "choir", 0.0, 0.7, 0.8),
+    (6, "timpani", "timpani", -0.2, 0.5, 0.8),
+    (7, "kit", "kit", 0.1, 0.4, 1.13),
 ];
 
 #[derive(Default)]
@@ -47,45 +47,20 @@ impl Parts {
         }
     }
 
-    pub fn drum(&mut self, beat: f64, word: &str, loud: f32) {
-        if let (Some(sound), Some(p)) = (synth::score::drum(word), self.notes.get_mut(KIT)) {
+    pub fn drum(&mut self, beat: f64, word: &'static str, loud: f32) {
+        if let Some(p) = self.notes.get_mut(KIT) {
             p.push(Note {
                 at: ticks(beat),
                 len: TICKS / 2,
-                sound,
+                sound: Sound::Stroke(word),
                 loud: loud.clamp(0.0, 1.0),
             });
         }
     }
 
-    pub fn song(self, bpm: f32, bars: u32) -> Result<Song, String> {
-        let mut song = Song {
-            bpm,
-            key: 2,
-            root: 38,
-            form: vec![Section {
-                name: "werk".into(),
-                bars,
-                energy: 1.0,
-                parts: 0xff,
-                prog: 0,
-                rest: vec![],
-            }],
-            chords: vec![0; bars as usize],
-            chord_bars: 1,
-            ..Song::default()
-        };
-        for (id, ((name, inst, pan, room), notes)) in
-            TRACKS.into_iter().zip(self.notes).enumerate()
-        {
-            let instrument =
-                Instrument::named(inst).ok_or_else(|| format!("no instrument {inst}"))?;
-            let mut track = Track::new(id as u64 + 1, name, instrument);
-            track.pan = pan;
-            track.room = room;
-            track.set_notes(notes);
-            song.tracks.push(track);
-        }
-        Ok(song)
+    pub fn sheet(self, bpm: f32) -> Sheet {
+        let mut notes = self.notes.into_iter();
+        let bus = crate::score::PLAIN;
+        build_sheet(bpm, bus, &SEATS, |_| notes.next().unwrap_or_default())
     }
 }

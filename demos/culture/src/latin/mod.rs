@@ -78,7 +78,7 @@ mod tests {
     use super::*;
     use engine::music::{BAR, length, render_slice, rms};
     fn programme<D: Demo>(voices: usize) {
-        let song = D::SCORE.song();
+        let song = D::SCORE.sheet();
         let length = length(D::SCORE);
         assert!((150.0..=195.0).contains(&length));
         let starts = D::scene_starts();
@@ -87,11 +87,11 @@ mod tests {
         assert!(starts.windows(2).all(|s| s[0] < s[1] && s[1] < length));
         let (a, b) = D::SCORE.groove();
         assert!(0. <= a && a < b && b <= D::SCORE.bars());
-        assert_eq!(song.tracks.len(), voices);
+        assert_eq!(song.players.len(), voices);
         let sample = render_slice(D::SCORE, starts[3], 0.6);
         assert!(sample.iter().all(|x| x.is_finite()) && rms(&sample) > 1e-5);
-        for tr in song.tracks {
-            let notes = tr.all_notes();
+        for tr in song.players {
+            let notes = tr.notes;
             assert!(!notes.is_empty(), "{}", tr.name);
             for n in notes {
                 assert!(n.len > 0 && n.at + n.len <= BAR * D::SCORE.bars() as u32);

@@ -6,8 +6,7 @@
 use crate::instruments::Model as Instr;
 use crate::instruments::synth::Pass;
 use crate::instruments::synth::{Mode, NoiseLayer, Patch, StringLayer, Tone, Wave, m};
-use dsp::Part as _;
-use dsp::{AdaaTanh, Compressor, DrumTone, MetalTone, OnePole, Reverb};
+use dsp::{DrumTone, MetalTone};
 use seed::Rng;
 
 /// Ideal circular membrane: the first ten mode ratios.
@@ -65,7 +64,6 @@ fn noise(amp: f32, pass: Pass, cut: f32, q: f32, attack: f32, decay: f32) -> Noi
         q,
         bursts: 1,
         gap: 0.0,
-        grain: 0.0,
         circle: 0.0,
     }
 }
@@ -84,7 +82,7 @@ fn string(freq: f32, t60: f32, bright: f32, pos: f32) -> Patch {
 }
 
 /// A cowbell's modes (ratio to its lowest, amplitude), and an iron bell's
-/// (an agogo's, a gankogui's): what a kit's bells strike too.
+/// (a gankogui's): what a kit's bells strike.
 pub(crate) const COWBELL: [(f32, f32); 5] = [
     (1.0, 1.0),
     (1.504, 0.7),
@@ -118,257 +116,6 @@ pub struct Skin {
     pub snap: f32,
 }
 
-/// How a kit's drums are kept, against the studio kit's at 1: how much
-/// its heads are damped (tape, a pillow, old heads: over 1 the high modes
-/// are gone sooner and the drum is drier; under 1 they ring on in an open
-/// shell), and how dull what strikes them is (felt and soft tips over 1,
-/// wood and hard plastic under).
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct Shell {
-    pub damp: f32,
-    pub dull: f32,
-}
-
-/// The room, compressor and tape a whole kit is printed through
-/// ([`Glued`]): a break lifted off a record is the kit as one sound.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct Glue {
-    /// The room: its size against [`dsp::Reverb`]'s, the seconds it rings,
-    /// and how loud it is against the kit.
-    pub size: f32,
-    pub ring: f32,
-    pub room: f32,
-    /// The compressor: the level it presses from, how many to one, and
-    /// the seconds it takes to press and to let go. What it takes off a
-    /// kick it takes off the hats with it, and the room comes up between
-    /// strokes as it lets go.
-    pub threshold: f32,
-    pub ratio: f32,
-    pub attack: f32,
-    pub release: f32,
-    /// How much of the kit goes through the compressor, against straight
-    /// to the tape beside it (1: all of it): what goes straight keeps the
-    /// stick's crack and the beater's click whole.
-    pub pressed: f32,
-    /// How loud it comes out, and the level the tape flattens toward.
-    pub makeup: f32,
-    pub ceiling: f32,
-}
-
-impl Glue {
-    /// The break kit's: a small dead room under the kit (its return
-    /// all over 350 Hz), a compressor slow enough to let the crack
-    /// through before it presses and quick enough to let go between
-    /// sixteenths at 175 bpm, with the kit straight beside it, and warm
-    /// tape.
-    pub const BREAK: Glue = Glue {
-        size: 0.7,
-        ring: 0.24,
-        room: 0.55,
-        threshold: 0.38,
-        ratio: 3.2,
-        attack: 0.013,
-        release: 0.065,
-        pressed: 0.65,
-        makeup: 1.23,
-        ceiling: 2.4,
-    };
-
-    /// The same with every number one a bus can run at: what is no
-    /// number is nothing asked for (no room, nothing pressed, as loud out
-    /// as in, tape that flattens toward full scale), and what is without
-    /// end the most there is of it.
-    fn sane(self) -> Glue {
-        let number = |x: f32, or: f32, low: f32, high: f32| {
-            if x.is_nan() { or } else { x.clamp(low, high) }
-        };
-        Glue {
-            size: number(self.size, 1.0, 0.1, 2.0),
-            ring: number(self.ring, 0.01, 0.01, 10.0),
-            room: number(self.room, 0.0, 0.0, 16.0),
-            threshold: number(self.threshold, 1.0, 1e-4, 16.0),
-            ratio: number(self.ratio, 1.0, 1.0, 100.0),
-            attack: number(self.attack, 0.0, 0.0, 10.0),
-            release: number(self.release, 0.0, 0.0, 10.0),
-            pressed: number(self.pressed, 1.0, 0.0, 1.0),
-            makeup: number(self.makeup, 1.0, 0.0, 16.0),
-            ceiling: number(self.ceiling, 1.0, 1e-3, 100.0),
-        }
-    }
-}
-
-/// A kit's bus, sounding ([`Glue`]): the two sides of the kit in, the two
-/// sides of the record out. The room hears the kit as one microphone in
-/// the middle of it does and is nearly as narrow; the compressor follows
-/// the low end of the two sides together and presses both alike; the
-/// tape (a tanh that does not alias) rounds what is still over. It makes
-/// its room once and allocates nothing after.
-#[derive(Clone)]
-pub struct Glued {
-    glue: Glue,
-    rate: f32,
-    room: Reverb,
-    comp: Compressor,
-    /// What keeps the room's return over [`ROOM_LOW`] (each side), and
-    /// what the compressor listens through.
-    low: [OnePole; 2],
-    key: [OnePole; 2],
-    tape: [AdaaTanh; 2],
-    /// How much of it is heard (1, but while it is hushed), what that
-    /// falls by a sample while it is hushed, and whether it has fallen
-    /// to nothing: then it is shut until the kit is struck again.
-    fade: f32,
-    fade_step: f32,
-    shut: bool,
-    /// Frames run, the room's clock: it keeps time while the bus is shut,
-    /// so its wander is where it would have been.
-    frames: u64,
-}
-
-/// Seconds a hushed bus takes to fall silent: as long as its kit's
-/// voices take.
-const HUSH: f32 = 0.04;
-
-/// How much of the room's side is heard against its middle (it is one
-/// microphone's room, and narrow), and the Hz under which none of its
-/// return is: the kick and the snare's body stay dry, and in the middle.
-const ROOM_WIDTH: f32 = 0.5;
-const ROOM_LOW: f32 = 350.0;
-/// Hz over which the compressor hears less and less: it is the kick and
-/// the snare's head that press the kit, not a cymbal that presses itself.
-const KEYED: f32 = 500.0;
-
-impl Glued {
-    pub fn new(rate: f32, glue: Glue) -> Glued {
-        let glue = glue.sane();
-        let rate = if rate.is_finite() && rate > 0.0 {
-            rate
-        } else {
-            dsp::SR
-        };
-        let mut room = Reverb::new(rate);
-        // (A bright room with little low end: what rings on in it is the
-        // kit's crack and hiss, not a cymbal's lowest modes.)
-        room.set(&[
-            glue.ring.clamp(0.1, 30.0),
-            0.35,
-            0.6,
-            0.006,
-            0.9,
-            350.0,
-            0.0,
-            glue.size,
-        ]);
-        Glued {
-            glue,
-            rate,
-            room,
-            comp: Glued::comp(rate, glue),
-            low: [OnePole::new(rate, ROOM_LOW); 2],
-            key: [OnePole::new(rate, KEYED); 2],
-            tape: [AdaaTanh::default(); 2],
-            fade: 1.0,
-            fade_step: 0.0,
-            shut: false,
-            frames: 0,
-        }
-    }
-
-    fn comp(rate: f32, glue: Glue) -> Compressor {
-        let mut c = Compressor::new(rate);
-        let threshold = (20.0 * glue.threshold.max(1e-3).log10()).clamp(-60.0, 0.0);
-        c.set(&[
-            threshold,
-            glue.ratio.clamp(1.0, 30.0),
-            glue.attack.clamp(0.000_1, 0.5),
-            glue.release.clamp(0.005, 3.0),
-            6.0,
-            0.0,
-        ]);
-        c
-    }
-
-    /// Lets go of what sounds in it: it falls silent over `HUSH`
-    /// seconds (no click), then is empty (no room left ringing, nothing
-    /// still pressed) and shut until [`Glued::wake`]. It allocates
-    /// nothing.
-    pub fn hush(&mut self) {
-        if !self.shut && self.fade_step == 0.0 {
-            self.fade_step = 1.0 / (HUSH * self.rate);
-        }
-    }
-
-    /// Whether it has fallen silent and is shut.
-    pub fn shut(&self) -> bool {
-        self.shut
-    }
-
-    /// Shut at once (silent until [`Glued::wake`]).
-    pub fn close(&mut self) {
-        self.shut = true;
-    }
-
-    /// Opens it for a new stroke: one hushed (falling still, or shut) is
-    /// as when it was made, so the stroke is in an empty room and under a
-    /// compressor that presses nothing yet. Nothing to one never hushed.
-    pub fn wake(&mut self) {
-        if self.shut || self.fade_step > 0.0 {
-            self.reset();
-        }
-    }
-
-    /// At rest, as when it was made (but the room's wander, which keeps
-    /// its time), and open.
-    fn reset(&mut self) {
-        self.room.reset();
-        self.comp = Glued::comp(self.rate, self.glue);
-        self.low = [OnePole::new(self.rate, ROOM_LOW); 2];
-        self.key = [OnePole::new(self.rate, KEYED); 2];
-        self.tape = [AdaaTanh::default(); 2];
-        (self.fade, self.fade_step, self.shut) = (1.0, 0.0, false);
-    }
-
-    /// One sample of the kit, left and right, through it. (A sample that
-    /// is no number is silence.)
-    pub fn run(&mut self, l: f32, r: f32) -> (f32, f32) {
-        let now = self.frames;
-        self.frames += 1;
-        if self.shut {
-            return (0.0, 0.0);
-        }
-        self.room.clock(now);
-        let g = self.glue;
-        let sound = |x: f32| if x.is_finite() { x } else { 0.0 };
-        let (l, r) = (sound(l), sound(r));
-        let m = 0.5 * (l + r);
-        let [wl, wr] = self.room.run([m, m]);
-        let [low_l, low_r] = &mut self.low;
-        let (wl, wr) = (low_l.high(wl), low_r.high(wr));
-        let (middle, side) = (0.5 * (wl + wr), 0.5 * (wl - wr) * ROOM_WIDTH);
-        let (l, r) = (l + g.room * (middle + side), r + g.room * (middle - side));
-        let [first, second] = &mut self.key;
-        let heard = second.run(first.run(0.5 * (l + r)));
-        // (The compressor's gain: what it makes of full scale, keyed by what it hears.)
-        let [pressed, _] = self.comp.run_keyed([1.0, 1.0], [heard, heard]);
-        let gain = (1.0 - g.pressed + g.pressed * pressed) * g.makeup;
-        let ceiling = g.ceiling;
-        let [tl, tr] = &mut self.tape;
-        let fade = self.fade;
-        let out = (
-            tl.run(l * gain / ceiling) * ceiling * fade,
-            tr.run(r * gain / ceiling) * ceiling * fade,
-        );
-        if self.fade_step > 0.0 {
-            self.fade = (fade - self.fade_step).max(0.0);
-            if self.fade == 0.0 {
-                self.reset();
-                self.shut = true;
-            }
-        }
-        out
-    }
-}
-
 /// The drums a kit is made of. Every kit plays the same strokes (kick,
 /// snare, ghost, hat, open hat, ride, crash, china, high/mid/floor toms);
 /// which drums they land on is this.
@@ -376,9 +123,6 @@ impl Glued {
 pub struct Drums {
     pub kick: Skin,
     pub snare: Skin,
-    pub shell: Shell,
-    /// What the whole kit is printed through, if anything.
-    pub glue: Option<Glue>,
     /// Nominal pitches (Hz) of high, middle and floor toms.
     pub toms: [f32; 3],
     /// The war drum (a big low drum, marched on) and the kettle drum (a
@@ -405,11 +149,6 @@ impl Drums {
             ring: 0.20,
             snap: 1.0,
         },
-        shell: Shell {
-            damp: 1.0,
-            dull: 1.0,
-        },
-        glue: None,
         toms: crate::instruments::storm::TOMS,
         war: Skin {
             hz: 72.0,
@@ -426,161 +165,6 @@ impl Drums {
         crash: MetalTone::CRASH,
         china: MetalTone::CHINA,
     };
-    /// "deep kit": everything a size up and tuned down, in open shells
-    /// under soft beaters. A 24 inch kick that booms, a deep snare with
-    /// loose wires, big thin dark cymbals that wash and ring on (doom,
-    /// slow thall).
-    pub const DEEP: Drums = Drums {
-        kick: Skin {
-            hz: 44.0,
-            ring: 0.62,
-            snap: 0.75,
-        },
-        snare: Skin {
-            hz: 155.0,
-            ring: 0.30,
-            snap: 0.75,
-        },
-        shell: Shell {
-            damp: 0.65,
-            dull: 1.3,
-        },
-        glue: None,
-        toms: [138.0, 98.0, 68.0],
-        war: Skin {
-            hz: 60.0,
-            ring: 1.3,
-            snap: 0.7,
-        },
-        kettle: Skin {
-            hz: crate::instruments::storm::KETTLE,
-            ring: 3.4,
-            snap: 0.7,
-        },
-        hat: MetalTone {
-            wash: 0.65,
-            sizzle: 0.35,
-            ..MetalTone::HAT.sized(1.22)
-        },
-        ride: MetalTone {
-            clang: 0.2,
-            stick: 1.2,
-            ..MetalTone::RIDE.sized(1.18)
-        },
-        crash: MetalTone {
-            wash: 0.72,
-            ..MetalTone::CRASH.sized(1.28)
-        },
-        china: MetalTone::CHINA.sized(1.22),
-    };
-    /// "snap kit": small and tight, its heads taped down under hard
-    /// beaters. A short kick that is mostly beater, a high snare that
-    /// cracks, small thick bright cymbals out of the way at once (fast,
-    /// dense riffs).
-    pub const SNAP: Drums = Drums {
-        kick: Skin {
-            hz: 68.0,
-            ring: 0.25,
-            snap: 1.35,
-        },
-        snare: Skin {
-            hz: 235.0,
-            ring: 0.13,
-            snap: 1.35,
-        },
-        shell: Shell {
-            damp: 1.5,
-            dull: 0.75,
-        },
-        glue: None,
-        toms: [180.0, 132.0, 96.0],
-        war: Skin {
-            hz: 86.0,
-            ring: 0.6,
-            snap: 1.4,
-        },
-        kettle: Skin {
-            hz: crate::instruments::storm::KETTLE,
-            ring: 1.7,
-            snap: 1.4,
-        },
-        hat: MetalTone {
-            wash: 0.42,
-            ..MetalTone::HAT.sized(0.84)
-        },
-        ride: MetalTone {
-            wash: 0.18,
-            stick: 2.3,
-            ..MetalTone::RIDE.sized(0.78)
-        },
-        crash: MetalTone {
-            trash: 0.15,
-            ..MetalTone::CRASH.sized(0.80)
-        },
-        china: MetalTone::CHINA.sized(0.76),
-    };
-    /// "break kit": a funk break off a record, pitched up for breakcore
-    /// and jungle — a small old kit with dry taped heads (short punchy
-    /// kick, tight snare cracking around 220 Hz and 2–5 kHz, crisp hats,
-    /// bright tight ride), all of it in one small room, pressed by a
-    /// compressor and printed to tape ([`Glue::BREAK`]).
-    pub const BREAK: Drums = Drums {
-        kick: Skin {
-            hz: 76.0,
-            ring: 0.21,
-            snap: 1.55,
-        },
-        snare: Skin {
-            hz: 222.0,
-            ring: 0.11,
-            snap: 1.3,
-        },
-        shell: Shell {
-            damp: 1.9,
-            dull: 0.85,
-        },
-        glue: Some(Glue::BREAK),
-        toms: [210.0, 155.0, 112.0],
-        war: Skin {
-            hz: 96.0,
-            ring: 0.45,
-            snap: 1.5,
-        },
-        kettle: Skin {
-            hz: crate::instruments::storm::KETTLE,
-            ring: 1.4,
-            snap: 1.5,
-        },
-        hat: MetalTone {
-            ring: 0.06,
-            wash: 0.45,
-            ..MetalTone::HAT.sized(0.74)
-        },
-        ride: MetalTone {
-            ring: 0.62,
-            wash: 0.52,
-            clang: 0.02,
-            stick: 1.6,
-            ..MetalTone::RIDE.sized(0.72)
-        },
-        crash: MetalTone {
-            ring: 1.2,
-            ..MetalTone::CRASH.sized(0.72)
-        },
-        china: MetalTone {
-            ring: 0.65,
-            ..MetalTone::CHINA.sized(0.72)
-        },
-    };
-
-    /// The kits by the names the instrument list gives them, after "drum
-    /// kit" ([`Drums::STUDIO`]).
-    pub const KITS: [(&'static str, Drums); 3] = [
-        ("deep kit", Drums::DEEP),
-        ("snap kit", Drums::SNAP),
-        ("break kit", Drums::BREAK),
-    ];
-
     /// The drums a kit has beside its strokes' ([`Drums::march`]), by the
     /// names a player would say.
     pub const MARCH: [&'static str; 2] = ["war drum", "kettle drum"];
@@ -663,11 +247,9 @@ impl Drums {
         let tom_hz = if ratio >= 20.0 { ratio } else { base * ratio }.clamp(40.0, 800.0);
         let tom = DrumTone::TOM;
         let sized = tom.sized(tom.hz / tom_hz).tuned(tom_hz);
-        let Shell { damp, dull } = self.shell;
         // Keep the shell ring full on higher toms so rapid multi-tom fills
-        // match the single-tom baseline crest factor and peak ceiling (a
-        // damped kit's ring is shorter all the same).
-        let ring = sized.ring.max(tom.ring) / damp.max(0.1).sqrt();
+        // match the single-tom baseline crest factor and peak ceiling.
+        let ring = sized.ring.max(tom.ring);
         // The toms stand in a row from the high one to the floor tom.
         let [high, _, floor] = self.toms;
         let along = (high / tom_hz).ln() / (high / floor).max(1.01).ln();
@@ -677,8 +259,6 @@ impl Drums {
             ..struck(
                 DrumTone {
                     ring,
-                    damp: sized.damp * damp,
-                    dull: sized.dull * dull,
                     stick: sized.stick * 0.80,
                     ..sized
                 },
@@ -746,7 +326,6 @@ impl Drums {
             pan,
             ..Patch::SILENT
         };
-        let Shell { damp, dull } = self.shell;
         match stroke {
             // Kick: a big damped head under a felt beater, and the
             // beater's click.
@@ -759,8 +338,6 @@ impl Drums {
                     DrumTone {
                         hz,
                         ring,
-                        damp: kick.damp * damp,
-                        dull: kick.dull * dull,
                         contact: (kick.contact / snap.sqrt().max(0.5)).clamp(0.0008, 0.0022),
                         stick: kick.stick * snap,
                         knock: (kick.knock * (0.7 + 0.3 * snap)).clamp(2400.0, 4600.0),
@@ -784,8 +361,8 @@ impl Drums {
                     DrumTone {
                         hz,
                         ring: (0.56 / s.sqrt()).clamp(0.28, 0.58),
-                        damp: (1.6 - 0.3 * s) * damp.sqrt(),
-                        dull: (1.5 / s).clamp(0.9, 2.0) * dull.sqrt(),
+                        damp: 1.6 - 0.3 * s,
+                        dull: (1.5 / s).clamp(0.9, 2.0),
                         stick: 0.14 * s,
                         knock: (snare.knock * (0.7 + 0.3 * s)).clamp(1700.0, 3500.0),
                         wires: WIRES.0 + (WIRES.1 - WIRES.0) * tight,
@@ -923,9 +500,7 @@ impl Strike for Instr {
         match self {
             Conga => 190.0,
             Bongo => 420.0,
-            Cowbell => 560.0,
             Clave => 2300.0,
-            Tabla => 300.0,
             Kethuk => 260.0,
             Kendang => 140.0,
             Gankogui => 720.0,
@@ -941,8 +516,6 @@ impl Strike for Instr {
             Surdo => 56.0,
             Caixa => 210.0,
             Tamborim => 640.0,
-            Agogo => 880.0,
-            Repinique => 380.0,
             Woodblock => 820.0,
             Mokugyo => 430.0,
             Kit | Kettles => 1.0,
@@ -1024,18 +597,9 @@ impl Strike for Instr {
                 };
                 one(emit, p, v);
             }
-            Cowbell | Agogo | Gankogui => {
-                let ratios: &[(f32, f32)] = match self {
-                    Cowbell => &COWBELL,
-                    _ => &IRON_BELL,
-                };
-                let (hz, t) = match (self, s) {
-                    (Cowbell, 0) => (f, 0.35),
-                    (Cowbell, _) => (f * 1.18, 0.12),
-                    (_, 0) => (f, 0.9),
-                    _ => (f * 1.42, 0.7),
-                };
-                let mut p = bell(hz, 0.0007, t, ratios);
+            Gankogui => {
+                let (hz, t) = if s == 0 { (f, 0.9) } else { (f * 1.42, 0.7) };
+                let mut p = bell(hz, 0.0007, t, &IRON_BELL);
                 p.strike_noise = 0.4;
                 one(emit, p, v * 0.7);
             }
@@ -1056,25 +620,6 @@ impl Strike for Instr {
                     &[m(1.0, 1.0, t), m(2.31, 0.3, t * 0.4), m(3.9, 0.1, t * 0.2)],
                 );
                 one(emit, p, v * 0.75);
-            }
-            Guiro => {
-                let mut n = noise(
-                    0.7,
-                    Pass::Band,
-                    3200.0,
-                    2.5,
-                    0.01,
-                    if s == 0 { 0.16 } else { 0.035 },
-                );
-                n.grain = 70.0;
-                one(
-                    emit,
-                    Patch {
-                        noise: n,
-                        ..Patch::SILENT
-                    },
-                    v * 0.6,
-                );
             }
             Axatse | Chocalho => {
                 let (cut, decay) = if s == 0 {
@@ -1097,68 +642,6 @@ impl Strike for Instr {
                     p.mallet = 0.001;
                 }
                 one(emit, p, v * 0.5);
-            }
-            Tabla => {
-                let dayan = |kind: u8| -> Patch {
-                    let harm = [
-                        m(1.0, 1.0, 0.9),
-                        m(2.0, 0.6, 0.7),
-                        m(3.0, 0.45, 0.5),
-                        m(4.0, 0.25, 0.4),
-                        m(5.0, 0.15, 0.3),
-                        m(1.5, 0.08, 0.2),
-                    ];
-                    match kind {
-                        // na / ta: on the rim, bright and ringing
-                        0 => Patch {
-                            mallet: 0.0011,
-                            strike_noise: 0.35,
-                            ..body(f, 0.0011, &harm)
-                        },
-                        // tin: open centre, the fundamental
-                        1 => Patch {
-                            mallet: 0.0028,
-                            ..body(f, 0.0028, &harm[..3])
-                        },
-                        // te: closed, a click
-                        _ => Patch {
-                            strike_noise: 0.6,
-                            gain: 0.5,
-                            ..body(f, 0.0015, &harm).damped(0.08)
-                        },
-                    }
-                };
-                let bayan = |open: bool| -> Patch {
-                    let b = membrane(f / 3.2, 0.9, 1.4, 4);
-                    if open {
-                        Patch {
-                            glide: 0.86,
-                            glide_time: 0.12,
-                            mallet: 0.006,
-                            gain: 1.2,
-                            ..b
-                        }
-                    } else {
-                        Patch {
-                            strike_noise: 0.5,
-                            mallet: 0.004,
-                            gain: 0.6,
-                            ..b.damped(0.08)
-                        }
-                    }
-                };
-                let parts: [Option<Patch>; 2] = match s {
-                    0 => [Some(dayan(0)), Some(bayan(true))],
-                    1 => [Some(dayan(1)), Some(bayan(true))],
-                    2 | 4 => [Some(dayan(0)), None],
-                    3 => [Some(dayan(1)), None],
-                    5 => [Some(bayan(true)), None],
-                    6 => [Some(bayan(false)), None],
-                    _ => [Some(dayan(2)), None],
-                };
-                for p in parts.into_iter().flatten() {
-                    one(emit, p, v * 0.8);
-                }
             }
             Bass => {
                 let t = if s == 1 { 0.18 } else { 1.6 };
@@ -1204,16 +687,15 @@ impl Strike for Instr {
                 };
                 one(emit, p, v * 0.8);
             }
-            Kagan | Kidi | Sogo | Atsimevu | Repinique | Tamborim => {
+            Kagan | Kidi | Sogo | Atsimevu | Tamborim => {
                 let t = match self {
                     Kagan => 0.18,
                     Kidi => 0.3,
                     Sogo => 0.4,
                     Atsimevu => 0.55,
-                    Repinique => 0.3,
                     _ => 0.09,
                 };
-                let stick = matches!(self, Kagan | Kidi | Sogo | Repinique | Tamborim);
+                let stick = matches!(self, Kagan | Kidi | Sogo | Tamborim);
                 let mallet = if stick { 0.0009 } else { 0.0035 * hard };
                 let base = Patch {
                     mallet,
@@ -1259,22 +741,17 @@ impl Strike for Instr {
                 };
                 one(emit, p, v * 1.3);
             }
-            Clap | Palmas => {
-                let (cut, q, decay, bursts) = match (self, s) {
-                    (Clap, _) => (1250.0, 1.3, 0.14, 4),
-                    (_, 0) => (2100.0, 1.1, 0.05, 1),
-                    _ => (850.0, 0.8, 0.045, 1),
-                };
+            Clap => {
                 let tuned = f / self.base_hz().max(1.0);
                 let mut n = noise(
                     1.0,
                     Pass::Band,
-                    cut * tuned * rng.range(0.94, 1.06),
-                    q,
+                    1250.0 * tuned * rng.range(0.94, 1.06),
+                    1.3,
                     0.0008,
-                    decay,
+                    0.14,
                 );
-                n.bursts = bursts;
+                n.bursts = 4;
                 n.gap = 0.0085;
                 one(
                     emit,
@@ -1282,7 +759,7 @@ impl Strike for Instr {
                         noise: n,
                         ..Patch::SILENT
                     },
-                    v * if self == Clap { 0.8 } else { 0.55 },
+                    v * 0.8,
                 );
             }
             Hat | OpenHat => {
@@ -1664,17 +1141,3 @@ mod tests {
         }
     }
 }
-dsp::restore_fields!(Glued {
-    glue,
-    rate,
-    room,
-    comp,
-    low,
-    key,
-    tape,
-    fade,
-    fade_step,
-    shut,
-    frames
-});
-dsp::restore_copy!(Glue);

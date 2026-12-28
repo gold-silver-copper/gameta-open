@@ -22,10 +22,8 @@
 //! - **KOLIADA**: a winter carol in G major, choir, strings and fiddle,
 //!   glass for the snow, and the great bell once more at the end.
 
-use engine::music::{Parts as NoteMap, Score, build_song, humanize, stroke};
-use synth::score as song;
-use synth::score::seq as mixer;
-use synth::score::{Note, Song, Sound};
+use engine::music::{Parts as NoteMap, Score, humanize};
+use synth::sheet::{Bus, Note, Seat, Sheet, Sound, build_sheet};
 
 pub const BPM: f32 = 60.0;
 /// The song in bars of four.
@@ -78,28 +76,31 @@ const MIDDLE: u64 = 16;
 const TIMPANI: u64 = 17;
 const GLOCK: u64 = 18;
 const VIBES: u64 = 19;
+/// The sub's notes an octave up, softly: its overtones.
+const OVER: u64 = 20;
 
-/// The tracks: (id, name, instrument, pan, room, level, mono).
-pub const TRACKS: [(u64, &str, &str, f32, f32, f32, bool); 19] = [
-    (SUB, "sub", "subbass", 0.0, 0.0, 0.42, true),
-    (STRINGS, "strings", "strings", 0.0, 0.7, 0.36, false),
-    (CELLO, "cello", "cello", -0.15, 0.6, 0.42, false),
-    (TREMBITA, "trembita", "horn", -0.3, 0.85, 0.42, true),
-    (ECHO, "trembita across the valley", "horn", 0.55, 0.97, 0.2, true),
-    (AXE, "axe", "mokugyo", 0.2, 0.55, 0.42, false),
-    (FIDDLE, "fiddle", "fiddle", 0.25, 0.6, 0.34, false),
-    (TSYMBALY, "tsymbaly", "kanun", -0.35, 0.6, 0.3, false),
-    (SOPILKA, "sopilka", "flute", 0.2, 0.75, 0.36, false),
-    (MONKS, "ison", "dark choir", 0.0, 0.85, 0.4, false),
-    (CHANT, "cantor", "chant", -0.1, 0.8, 0.42, false),
-    (CHOIR, "choir", "choir", 0.05, 0.85, 0.4, false),
-    (SMALL, "small bells", "bell", 0.35, 0.75, 0.42, false),
-    (GREAT, "great bell", "temple bell", -0.1, 0.85, 0.95, false),
-    (GONG, "gong", "struck gong", 0.0, 0.85, 0.5, false),
-    (MIDDLE, "middle bells", "tubular bells", -0.3, 0.8, 0.5, false),
-    (TIMPANI, "timpani", "timpani", 0.0, 0.6, 0.7, false),
-    (GLOCK, "snow", "glass", 0.4, 0.85, 0.2, false),
-    (VIBES, "gold", "vibes", -0.35, 0.8, 0.26, false),
+/// The tracks: (id, name, row, pan, room, level).
+pub const TRACKS: [Seat; 20] = [
+    (SUB, "sub", "sub", 0.0, 0.0, 0.366),
+    (STRINGS, "strings", "strings", 0.0, 0.7, 0.36),
+    (CELLO, "cello", "strings", -0.15, 0.6, 0.42),
+    (TREMBITA, "trembita", "horn", -0.3, 0.85, 0.42),
+    (ECHO, "trembita across the valley", "horn", 0.55, 0.97, 0.2),
+    (AXE, "axe", "mokugyo", 0.2, 0.55, 0.42),
+    (FIDDLE, "fiddle", "fiddle", 0.25, 0.6, 0.34),
+    (TSYMBALY, "tsymbaly", "kanun", -0.35, 0.6, 0.3),
+    (SOPILKA, "sopilka", "flute", 0.2, 0.75, 0.36),
+    (MONKS, "ison", "dark choir", 0.0, 0.85, 0.378),
+    (CHANT, "cantor", "chant", -0.1, 0.8, 0.379),
+    (CHOIR, "choir", "choir", 0.05, 0.85, 0.4),
+    (SMALL, "small bells", "bell", 0.35, 0.75, 0.42),
+    (GREAT, "great bell", "temple bell", -0.1, 0.85, 0.95),
+    (GONG, "gong", "gong", 0.0, 0.85, 0.5),
+    (MIDDLE, "middle bells", "bell", -0.3, 0.8, 0.5),
+    (TIMPANI, "timpani", "timpani", 0.0, 0.6, 0.7),
+    (GLOCK, "snow", "glass", 0.4, 0.85, 0.17),
+    (VIBES, "gold", "vibes", -0.35, 0.8, 0.26),
+    (OVER, "over the sub", "sub", 0.0, 0.0, 0.081),
 ];
 
 #[derive(Clone, Default)]
@@ -110,7 +111,7 @@ impl Parts {
         self.0.tone_human(id, beat, len, midi, loud);
     }
 
-    fn hit(&mut self, id: u64, beat: f64, sound: Option<Sound>, loud: f32) {
+    fn hit(&mut self, id: u64, beat: f64, sound: Sound, loud: f32) {
         self.0.hit(id, beat, 1.0, sound, loud);
     }
 
@@ -230,7 +231,7 @@ fn zrub(p: &mut Parts) {
     call(p, 0.5, CALL_A, 0.62);
     call(p, 4.0 * 4.0, CALL_B, 0.5);
     drone(p, 0, 10, 0.5);
-    let wood = stroke("mokugyo", "hit");
+    let wood = Sound::Stroke("hit");
     for (i, k) in knock_beats().iter().enumerate() {
         let accent = if (*k).fract() == 0.0 && (*k as u32).is_multiple_of(4) { 0.72 } else { 0.52 };
         p.hit(AXE, *k, wood, accent * humanize(i as u32, 6));
@@ -273,7 +274,7 @@ fn zrub(p: &mut Parts) {
 
 /// Scene II: the cupolas at alpenglow: the sopilka, the monks coming in.
 fn makivky(p: &mut Parts) {
-    let gong = stroke("struck gong", "hit");
+    let gong = Sound::Pitch(36.0);
     p.hit(GONG, MAKIVKY * 4.0, gong, 0.8);
     p.hit(GONG, 15.0 * 4.0, gong, 0.55);
     // Dm, C, G, Dm, F, C, Dm across the scene, two bars each.
@@ -357,7 +358,7 @@ fn zoloto(p: &mut Parts) {
 
 /// Scene IV: the bells.
 fn dzvinytsia(p: &mut Parts) {
-    let gong = stroke("struck gong", "hit");
+    let gong = Sound::Pitch(36.0);
     let from = DZVINYTSIA as u32;
     let to = KOLIADA as u32;
     for b in from..to {
@@ -456,6 +457,7 @@ fn compose() -> Parts {
     dzvinytsia(&mut p);
     koliada(&mut p);
     p.0.sort();
+    p.0.share(SUB, OVER, 12.0);
     p
 }
 
@@ -464,19 +466,17 @@ fn parts() -> &'static Parts {
     PARTS.get_or_init(compose)
 }
 
-pub fn song() -> Song {
+pub fn sheet() -> Sheet {
     let p = parts();
-    build_song(
+    build_sheet(
         BPM,
-        song::Bus {
-            lofi: 0.0,
+        Bus {
+            tape: 0.0,
             echo: 0.22,
             level: 1.0,
         },
-        BARS as usize + 1,
         &TRACKS,
-        |id| p.of(id).to_vec(),
-    )
+        |id| p.of(id).to_vec())
 }
 
 // ---------------------------------------------------------------- pulse
@@ -516,8 +516,8 @@ pub fn bell_ages<const N: usize>(t: f64) -> [f32; N] {
 pub struct Music;
 
 impl Score for Music {
-    fn song(&self) -> Song {
-        song()
+    fn sheet(&self) -> Sheet {
+        sheet()
     }
 
     fn bars(&self) -> f64 {
@@ -528,8 +528,6 @@ impl Score for Music {
     fn groove(&self) -> (f64, f64) {
         (24.0, 28.0)
     }
-
-    fn ride(&self, _beat: f64, _seq: &mut mixer::Seq) {}
 
     fn gain(&self, beat: f64) -> f32 {
         let bar = beat / 4.0;
@@ -542,7 +540,7 @@ impl Score for Music {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use engine::music::{SR, T, TEMPLATE_INSTRUMENTS, peak, render_slice, rms, silent_parts, tick};
+    use engine::music::{SR, T, off_template, peak, render_slice, rms, silent_parts, tick};
 
     fn classes(ids: &[u64], a: f64, b: f64) -> Vec<i32> {
         parts().0.classes(ids, tick(a * 4.0), tick(b * 4.0))
@@ -562,8 +560,8 @@ mod tests {
         let len = engine::music::length(&Music);
         assert!((len - BARS * BAR_SECONDS).abs() < 1e-9);
         assert!((180.0..=210.0).contains(&len), "{len}");
-        let s = song();
-        assert_eq!(s.tracks.len(), TRACKS.len(), "every instrument exists");
+        let s = sheet();
+        assert_eq!(s.players.len(), TRACKS.len(), "every instrument exists");
         let last = TRACKS
             .iter()
             .flat_map(|&(id, ..)| parts().of(id).iter())
@@ -575,9 +573,7 @@ mod tests {
     /// None of the older demos' template sounds.
     #[test]
     fn no_template_instruments() {
-        for (_, _, inst, ..) in TRACKS {
-            assert!(!TEMPLATE_INSTRUMENTS.contains(&inst), "{inst}");
-        }
+        assert_eq!(off_template("tserkva", &TRACKS), [""; 0]);
     }
 
     /// A trembita has no holes: every note it plays is a natural partial
@@ -660,7 +656,7 @@ mod tests {
     /// Each part, soloed where the score has it play, is heard.
     #[test]
     fn every_part_sounds() {
-        let s = song();
+        let s = sheet();
         let quiet = silent_parts(
             &s,
             TRACKS.iter().map(|&(id, ..)| {
