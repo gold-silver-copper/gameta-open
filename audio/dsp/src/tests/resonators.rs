@@ -383,3 +383,92 @@ fn a_leaned_mode_is_that_much_off_and_rings_as_long() {
     bank.lean(7, 0.01);
     assert_eq!(bank.level(), 0.0);
 }
+
+/// Scratch, never merged: the string as it was and as it is, its join where it was,
+/// through the same hands: every sample the same to the bit.
+#[test]
+fn scratch_the_string_is_the_one_it_was() {
+    use crate::string_old::KsString as Old;
+    let (mut looked, mut told, mut strokes) = (0u64, 0u32, 0u32);
+    for round in 0..400u32 {
+        let mut rand = Rand::new(round + 1);
+        let hz = 28.0 * 2f32.powf(rand.in_(0.0, 5.5));
+        let bright = rand.in_(0.0, 1.0);
+        let t60 = rand.in_(0.2, 9.0);
+        let mut a = Old::new(44_100.0, 20.0, hz, t60, bright, round);
+        let mut b = KsString::new(44_100.0, 20.0, hz, t60, bright, round);
+        let coils = rand.in_(0.0, 1.0) < 0.6;
+        // (Planted: one round in ten the new one is another string.)
+        let planted = round % 10 == 9;
+        if planted {
+            b.wear(0.5);
+        }
+        let mut same = true;
+        for i in 0..12_000u32 {
+            if i % 300 == 0 {
+                let what = rand.in_(0.0, 14.0) as u32;
+                let (x, y, z) = (rand.in_(0.0, 1.0), rand.in_(0.0, 1.0), rand.in_(0.0, 1.0));
+                let what = if i == 0 { 1 } else { what };
+                macro_rules! both { ($($t:tt)*) => {{ a.$($t)*; b.$($t)*; }} }
+                match what {
+                    0 => both!(pulse(x, 0.5 * y, z)),
+                    1 | 2 => both!(plectrum(x, 0.5 * y, z, 1.4 * y, x > 0.5)),
+                    3 => both!(retune(hz * (0.6 + x))),
+                    4 => both!(tune(hz * (0.6 + x), 0.1 + 5.0 * y)),
+                    5 => both!(stiffen(1e-3 * x * x)),
+                    6 if !planted => both!(wear(12.0 * x)),
+                    7 => both!(palm(if x > 0.3 {
+                        Some(200.0 + 3000.0 * y)
+                    } else {
+                        None
+                    })),
+                    8 => both!(palm_on(if x > 0.3 {
+                        Some(200.0 + 3000.0 * y)
+                    } else {
+                        None
+                    })),
+                    9 => both!(damp(0.05 + 3.0 * x)),
+                    10 => both!(set_bright(x)),
+                    11 => both!(touch(1 + (6.0 * x) as u32)),
+                    12 => both!(fingertip(x - 0.5, 0.001 + 0.002 * y)),
+                    13 if x > 0.8 => both!(silence()),
+                    _ => {}
+                }
+                strokes += u32::from(what < 3);
+                if coils && (i == 0 || what == 6) {
+                    both!(listen([0.05 + 0.2 * x, 0.06 + 0.2 * y], hz));
+                }
+            }
+            if i % 300 < 100 && i > 3000 {
+                a.brush(0.1, 0.4);
+                b.brush(0.1, 0.4);
+            }
+            let input = if i % 7 == 0 {
+                rand.in_(-0.01, 0.01)
+            } else {
+                0.0
+            };
+            // (In one step, and in two as on a bridge.)
+            let (x, y) = if round % 2 == 0 {
+                (a.run(input), b.run(input))
+            } else {
+                let (p, q) = (a.arrive(), b.arrive());
+                same &= p.to_bits() == q.to_bits();
+                (a.leave(input - 0.01 * p), b.leave(input - 0.01 * q))
+            };
+            same &= x.to_bits() == y.to_bits() && a.level().to_bits() == b.level().to_bits();
+            same &= a.sent(37).to_bits() == b.sent(37).to_bits();
+            if coils {
+                same &= a.heard().to_bits() == b.heard().to_bits();
+            }
+            looked += 1;
+        }
+        assert!(
+            planted || same,
+            "round {round} at {hz} Hz is another string"
+        );
+        told += u32::from(planted && !same);
+    }
+    println!("{looked} samples of {strokes} strokes the same; {told} of 40 planted told");
+    assert_eq!(told, 40);
+}

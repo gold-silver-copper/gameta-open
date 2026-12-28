@@ -46,6 +46,8 @@ pub mod shape;
 pub mod smooth;
 pub mod space;
 pub mod string;
+#[allow(dead_code)]
+pub mod string_old;
 pub mod struck;
 pub mod sung;
 pub mod tape;
