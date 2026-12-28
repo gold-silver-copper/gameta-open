@@ -253,6 +253,11 @@
 ; Whether a word is said anywhere in it.
 (op names-it (m what) here
   (if (count m) (< 0 (eval '(+ 0 ,@(each k (count m) (names-it (nth m k) what))) here)) (is m what)))
+; The key's tonic at middle C or over it, as a number: from it a book says what
+; its lines reach.
+(op tonic-note (of-it) here
+  (let all '(n c c# d d# e f f# g g# a a# b))
+  (+ 59 (eval '(+ 0 ,@(each k 12 (* k (is (nth all k) of-it)))) here)))
 ; What stands at the head of every song of ours: its pace, its key, its hall and
 ; its band. (The words are the book's and the world's own.)
 (op scene-setting (bpm meter swung key-is band-is) here
