@@ -1,4 +1,4 @@
-//! Original pentatonic miniatures. Synth flute and Sound::Stroke("boom") voices stand in for
+//! Original pentatonic miniatures. Synth flute and skin voices stand in for
 //! breath and a hand drum; these are arrangements, not field recordings.
 use crate::native::Study;
 use engine::music::{Parts, Score};
