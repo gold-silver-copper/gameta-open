@@ -315,7 +315,8 @@ impl Sheet {
             };
             sounding.extend(sounds.first().map(|pair| (p.id, *pair)));
             for pair in sounds {
-                let strip = desk.strip(&mut s, pair, track, self.inserted(&mut s, p, &sounding)?);
+                let via = self.inserted(&mut s, p, &sounding)?;
+                let strip = desk.strip(&mut s, pair, track, via);
                 let fader = strip.fader();
                 if let Some(group) = p.group {
                     let group = *groups
