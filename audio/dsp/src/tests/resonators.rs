@@ -260,7 +260,15 @@ fn a_bright_string_keeps_its_top_and_a_dull_one_loses_it() {
         let mut string = KsString::new(RATE, 40.0, 110.0, 3.0, bright, 9);
         string.pulse(1.0, 0.13, 1.0);
         let x = take(9600, || string.run(0.0));
-        let part = |x: &[f32]| 20.0 * tone(x, RATE, 4400.0).log10();
+        // (Faded in and out: heard from edge to edge, its neighbours are in it.)
+        let part = |x: &[f32]| {
+            let faded: Vec<f32> = x
+                .iter()
+                .zip(crate::measure::hann(x.len()))
+                .map(|(x, w)| x * w)
+                .collect();
+            20.0 * tone(&faded, RATE, 4400.0).log10()
+        };
         (part(&x[..4800]) - part(&x[4800..])) / 0.1
     };
     // What it is asked for: 60 dB in its 3 s at the note, and what a pass through
