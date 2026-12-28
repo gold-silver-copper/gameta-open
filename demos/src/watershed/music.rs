@@ -72,7 +72,7 @@ pub const TRACKS: [Seat; 18] = [
     (STRINGS, "strings", "strings", 0.0, 0.75, 0.42),
     (LOW, "low strings", "strings", -0.1, 0.6, 0.4),
     (KANUN, "kanun", "kanun", -0.3, 0.55, 0.5),
-    (HARP, "harp", "marimba", 0.35, 0.65, 0.45),
+    (HARP, "harp", "marimba", 0.35, 0.65, 0.36),
     (BANSURI, "bansuri", "bansuri", 0.2, 0.7, 0.45),
     (FLUTE, "flute", "flute", -0.2, 0.7, 0.4),
     (FIDDLE, "fiddle", "fiddle", 0.15, 0.6, 0.38),
