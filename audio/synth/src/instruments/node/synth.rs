@@ -18,7 +18,8 @@
 //! `OVERTONES` (times every modulator's frequency ratio); the wavetable's
 //! `MORPH` (added to its position); the wavetable's and the acid's `TOP`
 //! (times the filter's cutoff) and `BITE` (its resonance, two octaves either
-//! way); the acid's `OPENS` (times what a note opens its filter by). From the
+//! way); the wavetable's `FLOOR` (how low its filter stands at the lowest);
+//! the acid's `OPENS` (times what a note opens its filter by). From the
 //! next note: the acid's `DRIVE` (dB), the twins' `SPREAD`, `VIBRATO`, and on
 //! all three `ONSET` and `RELEASE` (their envelopes).
 //!
@@ -126,7 +127,7 @@ pub const ACID_PRESETS: &[SynthPreset<Acid>] = &[ACID];
 enum Layout {
     /// `ROUGH`, `OVERTONES`, `VIBRATO`, then `ONSET`, `RELEASE`.
     Fm,
-    /// `MORPH`, `TOP`, `BITE`, `SPREAD`, `VIBRATO`, then `ONSET`, `RELEASE`.
+    /// `MORPH`, `TOP`, `BITE`, `SPREAD`, `VIBRATO`, `FLOOR`, then `ONSET`, `RELEASE`.
     Wave,
     /// `TOP`, `BITE`, `OPENS`, `DRIVE`, then `ONSET`, `RELEASE`.
     Acid,
@@ -251,6 +252,8 @@ synth_kind!(WaveSynth, Wave, WAVE_PRESETS, Wave, "A wavetable synth: a row of [`
     BITE: Ratio = Block(-1.0, 1.0, 0.0) [Timbre] as "bite",
     SPREAD: Ratio = Block(0.0, 4.0, 1.0) [Timbre] as "spread",
     VIBRATO: Ratio = Block(0.0, 4.0, 1.0) [Vibrato] as "vibrato",
+    FLOOR: Ratio = Block(0.0, 2_000.0, 0.0) [Timbre]
+        as "floor": "its filter never stands lower than so many hertz, however low the note",
 });
 
 synth_kind!(AcidSynth, Acid, ACID_PRESETS, Acid, "The 303's acid line: a row of [`ACID_PRESETS`].", {
@@ -329,7 +332,7 @@ fn shaped(made: Sound, layout: Layout, v: &[f32]) -> Sound {
     let at = |i: usize, or: f32| v.get(i).copied().filter(|x| x.is_finite()).unwrap_or(or);
     let after = match layout {
         Layout::Fm => 3,
-        Layout::Wave => 5,
+        Layout::Wave => 6,
         Layout::Acid => 4,
     };
     let (onset, release) = (at(after, 0.0), ratio(at(after + 1, 1.0), 0.1, LONGEST));
@@ -372,6 +375,7 @@ fn shaped(made: Sound, layout: Layout, v: &[f32]) -> Sound {
                 super::gain(-4.0 * rings * at(2, 0.0).max(0.0) + 6.0 * (shift - 0.15).max(0.0));
             w.detune *= at(3, 1.0);
             w.vibrato.depth *= at(4, 1.0);
+            w.floor = w.floor.max(at(5, 0.0));
             w.amp = times(w.amp);
             Sound::Wave(w)
         }
@@ -482,6 +486,7 @@ impl Player for SynthPlayer {
             }
             (Gen::Wave(w), Sound::Wave(s)) => {
                 (w.patch.morph, w.patch.cutoff, w.patch.q) = (s.morph, s.cutoff, s.q);
+                w.patch.floor = s.floor;
             }
             (Gen::Acid(a), Sound::Acid(s)) => a.tone(s.cutoff, s.res),
             _ => {}

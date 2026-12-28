@@ -67,6 +67,7 @@ const fn wave(set: u8, amp: super::Adsr, gain: f32) -> Wave {
         lfo: (0.0, 0.0),
         amp,
         cutoff: (30.0, 0.0, 0.1),
+        floor: 0.0,
         q: 0.9,
         vibrato: Vibrato {
             rate: 0.0,

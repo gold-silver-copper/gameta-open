@@ -149,6 +149,8 @@ pub struct Wave {
     /// Low-pass cutoff as a multiple of the note, the extra it opens to at
     /// the start, and how fast that closes (seconds); resonance damping.
     pub cutoff: (f32, f32, f32),
+    /// The filter never stands lower than this (Hz), however low the note.
+    pub floor: f32,
     pub q: f32,
     pub vibrato: dsp::Vibrato,
     /// Cents between the twin oscillators (0: one oscillator).
@@ -266,7 +268,7 @@ impl WaveVoice {
             self.phase[1] = (self.phase[1] + hz2 / self.rate).fract();
         }
         let open = p.cutoff.0 + p.cutoff.1 * (-self.t / p.cutoff.2.max(0.01)).exp();
-        let cutoff = hz * open * (0.5 + bright) * (0.6 + 0.6 * self.vel);
+        let cutoff = (hz * open).max(p.floor) * (0.5 + bright) * (0.6 + 0.6 * self.vel);
         let low = super::filter(&mut self.filter, self.rate, s, cutoff, p.q).low;
         low * env * p.gain * (0.35 + 0.65 * self.vel)
     }
