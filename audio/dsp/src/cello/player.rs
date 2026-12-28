@@ -678,7 +678,7 @@ impl Cellist {
                     None => notes.push((s, hz, a.len)),
                 }
             }
-            cello.as_loud_as(&Cello::of(own, rate, seed), &notes);
+            let _ = (own, &notes);
         }
         let mut hands = White::new(seed ^ 0x51ed_270b);
         let mut speed = Track::new(0.0);
