@@ -5,6 +5,36 @@ use crate::rest::{fallen, kept};
 use crate::ring::{Ring, lagrange};
 use std::f32::consts::{PI, TAU};
 
+/// What of how far a string has swung is left a sample on: it comes back to where it
+/// lies in some tens of milliseconds, whatever an edge has held.
+const SETTLES: f32 = 0.9995;
+
+/// An edge near a string's bridge that the string lies on when it swings low: a flat
+/// bridge's (a sitar's, a tanpura's, its thread), a leaf's of metal (a kora's). It
+/// touches only while the string is on it and only stops it there, so every swing it
+/// cuts off is sharp: the low partials' motion goes over into the high ones, and the
+/// note buzzes for as long as it swings that low.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Edge {
+    /// Where it is, as a part of the string from the bridge.
+    pub place: f32,
+    /// How far under the string at rest (0: it lies on it), against how far a string
+    /// swings there.
+    pub under: f32,
+    /// How firmly it holds the string down on it: 0 not at all, 1 dead still (harsh:
+    /// at some 0.7 a note keeps its pitch and its length).
+    pub holds: f32,
+}
+
+impl Edge {
+    pub const NONE: Edge = Edge {
+        place: 0.0,
+        under: 0.0,
+        holds: 0.0,
+    };
+}
+crate::restore_copy!(Edge);
+
 /// First-order allpasses in the loop that give a string its stiffness.
 const STIFF: usize = 4;
 
@@ -78,6 +108,9 @@ crate::restored! {
         /// and those cost some machines more than all the rest of the string.)
         coils: Option<([f32; 2], f32)>,
         ears: ([usize; 2], [f32; 2]),
+        /// The edge it lies on, and how high it is over it as it swings.
+        edge: Edge,
+        low: f32,
         /// How long after the wave passes a coil it passes it again, turned over
         /// (samples).
         wide: [f32; 2],
@@ -127,6 +160,8 @@ impl KsString {
             t60,
             coils: None,
             ears: ([1; 2], [0.0; 2]),
+            edge: Edge::NONE,
+            low: 0.0,
             wide: [0.0; 2],
             noise: White::new(seed),
         };
@@ -380,7 +415,7 @@ impl KsString {
         (self.disperse_x, self.disperse_y) = ([0.0; STIFF], [0.0; STIFF]);
         (self.follow, self.arrived, self.back) = (0.0, 0.0, 0.0);
         self.stroke.fill(0.0);
-        self.left = 0;
+        (self.left, self.low) = (0, 0.0);
     }
 
     /// The wave that went out `ago` samples ago (0: the last): what passes a
@@ -519,26 +554,66 @@ impl KsString {
     /// join is at its far end ([`KsString::join`]): at the bridge it would put the
     /// pick off its place.
     pub fn brush(&mut self, position: f32, grip: f32) {
-        // (The pick is between two samples, as far before the bridge as behind it.)
+        if let Some(at) = self.across(position) {
+            self.hold(at, self.speed(at), grip);
+        }
+    }
+
+    /// The four samples a place lies between, on the wave's way to the bridge and on
+    /// its way back, and the share of each in the string's speed there. None where
+    /// it is not between the join and the bridge.
+    fn across(&self, position: f32) -> Option<[(usize, f32); 4]> {
         let half = 0.5 * position.clamp(0.0, 1.0) * self.whole as f32;
         let (k, w) = (half as usize, half.fract());
-        if k + 1 > self.bridge {
-            return;
-        }
-        let at = [
-            (self.bridge - k, 1.0 - w),
-            (self.bridge - k - 1, w),
-            (self.bridge + k, w - 1.0),
-            (self.bridge + k + 1, -w),
-        ];
-        let speed: f32 = at.iter().map(|(ago, part)| part * self.ring.back(*ago)).sum();
-        // (What of a push there it feels at once itself.)
-        let own = w * w + (1.0 - w) * (1.0 - w);
+        let to = self.bridge.checked_sub(k + 1)?;
+        let from = self.bridge + k;
+        Some([(to + 1, 1.0 - w), (to, w), (from, w - 1.0), (from + 1, -w)])
+    }
+
+    fn speed(&self, at: [(usize, f32); 4]) -> f32 {
+        at.iter()
+            .map(|(ago, part)| part * self.ring.back(*ago))
+            .sum()
+    }
+
+    /// The string held there by `grip` (0..1) of its `speed`. Never a gain.
+    fn hold(&mut self, at: [(usize, f32); 4], speed: f32, grip: f32) {
         let grip = crate::unit(grip);
+        // (What of a push there it feels at once itself.)
+        let own = 0.5 * at.iter().map(|(_, part)| part * part).sum::<f32>();
         let given = grip * speed / (1.0 - grip * (1.0 - own));
         for (ago, part) in at {
             self.ring.put(ago, self.ring.back(ago) - part * given);
         }
+    }
+
+    /// Laid on an edge by its bridge, for good: a sitar's, a tanpura's. Its join is
+    /// then at its far end ([`KsString::join`]).
+    pub fn lay_on(&mut self, edge: Edge) {
+        self.edge = Edge {
+            place: crate::held(edge.place, 0.0, 0.5, 0.0),
+            under: crate::held(edge.under, 0.0, 1.0, 0.0),
+            holds: crate::unit(edge.holds),
+        };
+    }
+
+    /// One sample of the edge: where the string has come down on it and moves on
+    /// down, it is held; on its way up it is let go.
+    fn graze(&mut self) {
+        let Edge {
+            place,
+            under,
+            holds,
+        } = self.edge;
+        let Some(at) = self.across(place) else {
+            return;
+        };
+        let mut speed = self.speed(at);
+        if speed < 0.0 && self.low + speed < -under * place * self.whole as f32 {
+            self.hold(at, speed, holds);
+            speed *= 1.0 - holds;
+        }
+        self.low = kept(SETTLES * (self.low + speed));
     }
 
     fn let_go(&mut self, amp: f32, position: f32, hardness: f32, slip: f32, keep: f32) {
@@ -693,6 +768,9 @@ impl KsString {
                 self.next = (self.next + 1) % self.stroke.len().max(1);
                 self.left -= 1;
             }
+            if self.edge.holds > 0.0 {
+                self.graze();
+            }
             y = self.ring.back(self.bridge);
         }
         self.back = y;
@@ -774,6 +852,13 @@ impl KsString {
             .clamp(0.0, room)
     }
 
+    /// The wave that comes to the bridge now, where its join is away from there. (Against
+    /// a wall the join hears the same, half a period later, and has read it already:
+    /// what [`KsString::run`] gives.)
+    pub fn at_bridge(&self) -> f32 {
+        self.ring.back(self.bridge)
+    }
+
     /// The second half: the wave goes back along the string with
     /// `input` added to it. What [`KsString::run`] gives.
     pub fn leave(&mut self, input: f32) -> f32 {
@@ -815,5 +900,41 @@ fn delay(a: f32, w: f32) -> f32 {
         1.0 - 2.0 * (a * w.sin()).atan2(1.0 + a * w.cos()) / w
     } else {
         (1.0 - a) / (1.0 + a).max(1e-6)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::tests::Rand;
+
+    /// What holds a string takes of its motion and never adds to it, however it moves,
+    /// wherever between two samples it is held and however firmly.
+    #[test]
+    fn nothing_that_holds_a_string_drives_it() {
+        let mut rand = Rand::new(7);
+        let mut string = KsString::new(44_100.0, 40.0, 110.0, 4.0, 0.8, 1);
+        string.join(1.0);
+        let energy = |s: &KsString| -> f64 {
+            (0..s.whole)
+                .map(|k| f64::from(s.ring.back(k)).powi(2))
+                .sum()
+        };
+        let mut taken = 0.0;
+        for _ in 0..4000 {
+            for k in 0..string.whole {
+                string.ring.put(k, rand.in_(-1.0, 1.0));
+            }
+            let (place, grip) = (rand.in_(0.0, 0.9), rand.in_(0.0, 1.0));
+            let before = energy(&string);
+            string.brush(place, grip);
+            let after = energy(&string);
+            assert!(
+                after <= before * (1.0 + 1e-6),
+                "{place}, {grip}: {before} to {after}"
+            );
+            taken += before - after;
+        }
+        assert!(taken > 1.0, "it holds nothing");
     }
 }

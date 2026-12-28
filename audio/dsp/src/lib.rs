@@ -98,7 +98,7 @@ pub use reverb::Reverb;
 pub use ring::Ring;
 pub use shape::{AdaaSoftClip, AdaaTanh, fold, soft};
 pub use smooth::{Smoother, coef, glide, lerp};
-pub use string::KsString;
+pub use string::{Edge, KsString};
 pub use struck::{Idiophone, Moves, Stick, Stroke, Struck};
 pub use sung::{Choir, Part as VoicePart, Sing, Singers, Vowel};
 pub use tape::Tape;

@@ -383,3 +383,47 @@ fn a_leaned_mode_is_that_much_off_and_rings_as_long() {
     bank.lean(7, 0.01);
     assert_eq!(bank.level(), 0.0);
 }
+
+/// "Every swing an edge cuts off is sharp": a string laid on one buzzes, its top
+/// staying up while the note fades, at the same pitch, for nearly as long and never
+/// louder; off it, it is the string it was.
+#[test]
+fn a_string_on_an_edge_buzzes_and_keeps_its_note() {
+    for hz in [130.8, 261.6] {
+        let of = |edge: Edge| {
+            let mut string = KsString::new(44_100.0, 40.0, hz, 4.0, 0.9, 3);
+            string.join(1.0);
+            string.lay_on(edge);
+            string.pulse(0.5, 0.11, 0.8);
+            take(66_150, || {
+                string.arrive();
+                string.leave(0.0);
+                string.at_bridge()
+            })
+        };
+        let edge = Edge {
+            place: 0.04,
+            under: 0.008,
+            holds: 0.7,
+        };
+        let (plain, buzzing) = (of(Edge::NONE), of(edge));
+        let top = |x: &[f32]| {
+            let x = &x[22_050..44_100];
+            let mut hp = Biquad::highpass(44_100.0, 2000.0, 0.7);
+            20.0 * (rms(&x.iter().map(|v| hp.run(*v)).collect::<Vec<_>>()) / rms(x)).log10()
+        };
+        assert!(
+            top(&buzzing) > top(&plain) + 3.0,
+            "{} over {}",
+            top(&buzzing),
+            top(&plain)
+        );
+        let pitch = |x: &[f32]| loudest(&x[13_230..52_920], 44_100.0, 0.97 * hz, 1.03 * hz);
+        let cents = 1200.0 * (pitch(&buzzing) / pitch(&plain)).log2();
+        assert!(cents.abs() < 3.0, "{hz} Hz: {cents} cents off");
+        let (x, y) = (rms(&buzzing[44_100..]), rms(&plain[44_100..]));
+        assert!((0.5..1.0).contains(&(x / y)), "{hz} Hz: {x} left of {y}");
+        // (Laid on an edge far below, it never comes down on it.)
+        assert_eq!(of(Edge { under: 1.0, ..edge }), plain);
+    }
+}
