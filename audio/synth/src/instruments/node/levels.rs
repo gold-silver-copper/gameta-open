@@ -230,6 +230,7 @@ pub const LIFTED: &[(&str, f32)] = &[
     ("fm bass", 1.7),
     ("kenong", 1.9),
     ("tam-tam", 2.1),
+    ("tumbao bass", 2.1),
     ("saw pluck", 2.6),
     ("pad", 2.6),
     ("square lead", 2.8),
