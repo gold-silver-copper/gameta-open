@@ -139,6 +139,18 @@ impl<T: Real, const N: usize> Modes<T, N> {
         [total(&held), total(&rocked)]
     }
 
+    /// The same of a body no string holds on to: only what the two ears hear.
+    fn sound(banks: &mut [Modes<T, N>], sum: T, tilt: T) -> [T; 2] {
+        let none = [T::default(); N];
+        let (mut ear0, mut ear1) = (none, none);
+        for g in banks {
+            let y = g.moves(sum, tilt);
+            ear0 = each(ear0, each(g.air0, y, |e, y| e * y), |a, x| a + x);
+            ear1 = each(ear1, each(g.air1, y, |e, y| e * y), |a, x| a + x);
+        }
+        [total(&ear0), total(&ear1)]
+    }
+
     /// One sample of these modes: how far each goes.
     #[inline(always)]
     fn moves(&mut self, sum: T, tilt: T) -> [T; N] {
@@ -178,6 +190,8 @@ fn total<T: Real, const N: usize>(lanes: &[T; N]) -> T {
     lanes.iter().copied().sum()
 }
 
+/// Under this a body is still ([`Body::sounds`]).
+const STILL: f64 = 1e-10;
 /// Up to here (Hz) a string whose body somebody else sounds ([`Body::light`]) feels
 /// every mode by itself, over it only what they come to on the mean.
 const FELT: f64 = 400.0;
@@ -333,6 +347,8 @@ pub struct Body {
     /// How many times as much air it was made to move.
     made: f64,
     follow: f64,
+    /// Under this it is still.
+    still_at: f64,
     /// Samples until its modes are looked through for what has died away.
     looks: u32,
 }
@@ -391,6 +407,7 @@ impl Body {
             scale: 1.0,
             made: 1.0,
             follow: 0.0,
+            still_at: STILL,
             looks: LOOKS,
         };
         let mut g = [[0.0; STRINGS]; STRINGS];
@@ -477,7 +494,7 @@ impl Body {
     }
 
     /// The same of a body somebody else sounds: what the strings do to it, to be
-    /// handed on ([`Body::sounded`]), as loud as this one is.
+    /// handed on ([`Body::sounds_for`]), as loud as this one is.
     pub(super) fn drives(&mut self, arriving: [f32; STRINGS]) -> ([f32; STRINGS], [f64; 2]) {
         let (bridge, [sum, tilt]) = self.meets(arriving);
         let [held, rocked] = Modes::hold(&mut self.groups, sum, tilt);
@@ -541,27 +558,44 @@ impl Body {
         (bridge.map(|v| v as f32), [f_sum, f_tilt])
     }
 
-    /// What the microphones hear of it under this push and this tilt: of one cello's
-    /// strings, or of several's together.
-    pub(super) fn sounded(&mut self, f_sum: f64, f_tilt: f64) -> [f32; EARS] {
-        if self.follow == 0.0
-            && (f_sum, f_tilt) == (0.0, 0.0)
-            && self.last == [0.0; EARS]
-            && self.air_state == [0.0; EARS]
-        {
+    /// What the microphones hear of it under this push and this tilt of its strings.
+    fn sounded(&mut self, f_sum: f64, f_tilt: f64) -> [f32; EARS] {
+        if self.rests(f_sum, f_tilt) {
             return [0.0; EARS];
         }
         let [low0, low1, held, rocked] = Modes::run(&mut self.groups, f_sum, f_tilt);
         let upper = Modes::run(&mut self.upper, f_sum as f32, f_tilt as f32);
         let [up0, up1, held_up, rocked_up] = upper.map(f64::from);
-        let (s0, s1) = (low0 + up0, low1 + up1);
         self.h_sum = held + held_up;
         self.h_tilt = rocked + rocked_up;
-        let peak = s0
-            .abs()
-            .max(s1.abs())
-            .max(self.h_sum.abs())
-            .max(self.h_tilt.abs());
+        let holds = self.h_sum.abs().max(self.h_tilt.abs());
+        self.airs([low0 + up0, low1 + up1], holds)
+    }
+
+    /// The same of a body that several cellos move together, each held by a light one of
+    /// its own ([`Body::light`]): what it would hold itself nobody asks.
+    pub(super) fn sounds_for(&mut self, f_sum: f64, f_tilt: f64) -> [f32; EARS] {
+        if self.rests(f_sum, f_tilt) {
+            return [0.0; EARS];
+        }
+        let [low0, low1] = Modes::sound(&mut self.groups, f_sum, f_tilt);
+        let [up0, up1] = Modes::sound(&mut self.upper, f_sum as f32, f_tilt as f32);
+        self.airs([low0 + f64::from(up0), low1 + f64::from(up1)], 0.0)
+    }
+
+    /// Whether it is still and nothing moves it.
+    fn rests(&self, f_sum: f64, f_tilt: f64) -> bool {
+        self.follow == 0.0
+            && (f_sum, f_tilt) == (0.0, 0.0)
+            && self.last == [0.0; EARS]
+            && self.air_state == [0.0; EARS]
+    }
+
+    /// What its modes give the air, `sums`, through the bridge's hill to the
+    /// microphones; `holds` is how much of it the strings feel.
+    fn airs(&mut self, sums: [f64; EARS], holds: f64) -> [f32; EARS] {
+        let [s0, s1] = sums;
+        let peak = s0.abs().max(s1.abs()).max(holds);
         self.follow = peak.max(fallen(self.follow, 0.9998));
         // (The quickest modes die away in milliseconds, long before the body
         // is still: looked through now and then, which is as good as always
@@ -572,7 +606,6 @@ impl Body {
             self.groups.iter_mut().for_each(Modes::rests);
             self.upper.iter_mut().for_each(Modes::rests);
         }
-        let sums = [s0, s1];
         let mut heard = [0.0f32; EARS];
         let filters = (self.last.iter_mut().zip(&mut self.air_state))
             .zip(self.hill.iter_mut().zip(&mut self.bounce));
@@ -750,7 +783,15 @@ impl Body {
 
     /// Whether anything of it still moves.
     pub fn sounds(&self) -> bool {
-        self.follow > 1e-10
+        self.follow > self.still_at
+    }
+
+    /// This body as one several cellos move together. (It is heard out from what it
+    /// gives the air alone, which can be less than what it holds: so to a thousandth of
+    /// where one is still that is asked for both.)
+    pub(super) fn shared(mut self) -> Body {
+        self.still_at = 1e-3 * STILL;
+        self
     }
 
     pub fn still(&mut self) {
