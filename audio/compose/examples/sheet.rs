@@ -4,6 +4,7 @@
 use compose::pattern::{lower::RATE, measure};
 use compose::vau::{self, music::What};
 use std::sync::atomic::Ordering;
+static SHUT: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 /// The opening, the full scene (LUFS), and who plays in the opening.
 fn heard(page: &str, only: Option<&str>) -> Option<(f32, f32, Vec<String>)> {
     let mut song = vau::song("page", page, vau::shelf).unwrap();
@@ -15,6 +16,11 @@ fn heard(page: &str, only: Option<&str>) -> Option<(f32, f32, Vec<String>)> {
         .collect();
     who.sort();
     who.dedup();
+    if SHUT.load(Ordering::Relaxed) {
+        for p in &mut song.players {
+            (p.channel.room, p.channel.echo) = (Some(-90.0), Some(-90.0));
+        }
+    }
     if let Some(p) = only {
         song.music
             .events
@@ -51,8 +57,9 @@ fn main() {
                 vau::page(&genre, n).unwrap()
             };
             let style = vau::style(&genre, n).unwrap_or_default();
-            for floor in [13, 60] {
-                vau::play::SCRATCH.store(floor, Ordering::Relaxed);
+            for floor in [13, 14] {
+                vau::play::SCRATCH.store(13, Ordering::Relaxed);
+                SHUT.store(floor == 14, Ordering::Relaxed);
                 println!("SONG {genre} {style} {n} floor {floor}");
                 match heard(&page, None) {
                     Some((x, y, who)) => println!(
