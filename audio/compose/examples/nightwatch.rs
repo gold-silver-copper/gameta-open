@@ -280,6 +280,7 @@ fn metal(id: &str, score: &Score) -> Result<(), String> {
         fx::Utility,
         song::{Curve, Pair, SongBuilder},
     };
+    use dsp::Part as _;
     let who = if id == "breakcore:75" {
         "second"
     } else {
