@@ -162,10 +162,8 @@ fn parse(args: &[String]) -> Result<Asked, String> {
                         let all: Vec<f32> = sound.into_iter().flatten().collect();
                         let rms = (all.iter().map(|x| f64::from(x * x)).sum::<f64>() / all.len() as f64).sqrt();
                         println!("LINE|{name}|{:.1} dB|finite {}", 20.0 * rms.max(1e-15).log10(), all.iter().all(|x| x.is_finite()));
-                        let path = PathBuf::from(format!("{name}.wav"));
-                        let said = |e: std::io::Error| e.to_string();
-                        let mut out = synth::play::wav::Writer::create_new(&path).map_err(said)?;
-                        out.push(&all).and_then(|()| out.finish()).map_err(said)?;
+                        let raw: Vec<u8> = all.iter().flat_map(|x| x.to_le_bytes()).collect();
+                        std::fs::write(format!("{name}.f32"), raw).map_err(|e| e.to_string())?;
                     }
                     std::process::exit(0);
                 }
