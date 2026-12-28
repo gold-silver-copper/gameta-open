@@ -308,7 +308,7 @@ impl Lute {
         ],
         range: (36.0, 90.0),
         ring: (3.0, 3.0),
-        bright: 0.96,
+        bright: 1.0,
         lies: 8.0e-4,
         at: 0.18,
         hard: (0.7, 1.0),
@@ -320,7 +320,7 @@ impl Lute {
             (480.0, 0.08, 0.25),
             (900.0, 0.05, 0.15),
         ],
-        top: 14000.0,
+        top: 18000.0,
         ..Lute::PLAIN
     };
     /// A tanpura: long wire strings lying on a flat bridge with a thread under each,
@@ -363,7 +363,7 @@ impl Lute {
             (98.0, 0.2, 0.25),
             (200.0, 0.12, 0.2),
             (340.0, 0.08, 0.12),
-            (560.0, 0.05, 0.08),
+            (640.0, 0.05, 0.08),
         ],
         top: 1500.0,
         knock: 0.2,
