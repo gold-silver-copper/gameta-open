@@ -102,6 +102,8 @@ fn player(t: &Track, echo: f32) -> Player {
     let hits = named(row).map(|r| r.hits()).unwrap_or_default();
     let said = |s: Sound| match s {
         Sound::Pitch(p) => Said::Pitch(p),
+        // (A gong has no strokes: the old player struck it at its lowest.)
+        Sound::Drum(i) if row == "gong" => Said::Pitch(36.0 + f32::from(i)),
         Sound::Drum(i) | Sound::Stroke(i) => Said::Stroke(
             hits.iter()
                 .find(|w| t.instrument.drum(w) == Some(i))
@@ -163,6 +165,38 @@ fn render(song: &Song, from: u64, frames: usize) -> Result<Vec<f32>, String> {
     Ok(all)
 }
 
+/// A sheet's own number: every seat and every note.
+fn print(p: &Player) -> u64 {
+    let mut h = 0xcbf2_9ce4_8422_2325u64;
+    let mut eat = |s: String| {
+        for b in s.bytes() {
+            h = (h ^ u64::from(b)).wrapping_mul(0x0100_0000_01b3);
+        }
+    };
+    let send = |x: Option<f32>| x.map_or("-".into(), |x| format!("{x:.1}"));
+    eat(format!(
+        "{} {:.2} {} {}",
+        p.row,
+        p.pan,
+        send(p.room),
+        send(p.echo)
+    ));
+    for n in &p.notes {
+        let said = match n.said {
+            Said::Pitch(p) => format!("{p:.2}"),
+            Said::Stroke(w) => w.to_string(),
+        };
+        let tick = |b: Beat| (b.to_f64() * 960.0).round();
+        eat(format!(
+            "{} {} {said} {:.3}",
+            tick(n.at),
+            tick(n.len),
+            n.loud
+        ));
+    }
+    h
+}
+
 fn list(name: &str, score: &'static dyn Score) -> Result<(), String> {
     let old = score.song();
     let new = sheet(&old);
@@ -194,11 +228,13 @@ fn list(name: &str, score: &'static dyn Score) -> Result<(), String> {
         let (x, y) = (db(rms(&a)), db(rms(&b)));
         let far = x.max(y) > -70.0 && (x - y).abs() > 0.5;
         println!(
-            "{} {:<14} {:<14} {:>5} notes {x:7.1} {y:7.1} dB",
+            "{} {:<14} {:<14} {:>5} notes {x:7.1} {y:7.1} dB | {:016x} at {:.2}",
             if far { "!!" } else { "  " },
             t.name,
             p.row,
-            p.notes.len()
+            p.notes.len(),
+            print(p),
+            p.level
         );
     }
     Ok(())
@@ -267,7 +303,7 @@ fn seek(name: &str, score: &'static dyn Score) -> Result<(), String> {
     seq.render(&mut was);
     // One engine that is made to jump about as a listener would.
     let (mut host, mut live) = start(&song, 0)?;
-    pull(&mut live, SR as usize);
+    pull(&mut live, Q * 700);
     let late = song.latency() as usize;
     for part in [0.11, 0.713, 0.29, 0.52, 0.86] {
         let at = total * part;
@@ -278,9 +314,11 @@ fn seek(name: &str, score: &'static dyn Score) -> Result<(), String> {
             .map_err(|e| format!("{e:?}"))?;
         let took = t.elapsed().as_secs_f64() * 1000.0;
         let n = 4 * SR as usize;
+        let past = (Q - (n + late) % Q) % Q;
         let mut b = pull(&mut live, n + late);
         let left = db(rms(b.get(..late * 2).unwrap_or(&[])));
         b.drain(..late * 2);
+        pull(&mut live, past);
         let fresh = render(&song, from, n)?;
         let off = b
             .iter()
