@@ -135,6 +135,10 @@ fn slid(asks: &[Ask], i: usize) -> f64 {
 
 /// How often a bow that is turned within a note is put anew (seconds).
 const PUT: f64 = 0.04;
+/// How often an arm is reckoned anew (samples of its own rate): between, bow and
+/// fingers go straight on. (They move under 15 times a second. Every second sample
+/// they were a seventh of what a bowed player costs in a browser.)
+const REACH: u64 = 16;
 /// How often a mute that is moved is put anew (samples).
 const MUTES: u64 = 64;
 
@@ -352,6 +356,43 @@ struct Rocked {
     wide: f32,
 }
 
+/// Where an arm is at one moment: its bow, and the fingers on every string.
+#[derive(Clone, Copy)]
+struct Moved {
+    bow: Bow,
+    stops: [[Stop; STOPS]; STRINGS],
+}
+
+impl Moved {
+    const OFF: Moved = Moved {
+        bow: Bow::UP,
+        stops: [[Stop::OFF; STOPS]; STRINGS],
+    };
+
+    /// `x` of the way from here `to` there.
+    fn toward(&self, to: &Moved, x: f32) -> Moved {
+        let by = |a: f32, b: f32| a + x * (b - a);
+        let (a, b) = (&self.bow, &to.bow);
+        let mut out = Moved {
+            bow: Bow {
+                speed: by(a.speed, b.speed),
+                force: by(a.force, b.force),
+                place: by(a.place, b.place),
+                angle: by(a.angle, b.angle),
+                along: by(a.along, b.along),
+                flat: by(a.flat, b.flat),
+            },
+            stops: self.stops,
+        };
+        let stops = out.stops.iter_mut().flatten();
+        for (s, to) in stops.zip(to.stops.iter().flatten()) {
+            s.at = by(s.at, to.at);
+            s.firm = by(s.firm, to.firm);
+        }
+        out
+    }
+}
+
 /// The cellist, with the piece planned.
 #[derive(Clone)]
 pub struct Cellist {
@@ -386,6 +427,11 @@ pub struct Cellist {
     feel: Feel,
     /// The bow as it last was.
     bow: Bow,
+    /// Where bow and fingers were when last reckoned, and where they go from there;
+    /// and whether they have not been yet, since it began or was taken up.
+    was: Moved,
+    to: Moved,
+    fresh: bool,
     /// How far from true each finger was put down (cents; 0 for an open
     /// string).
     missed: Vec<f32>,
@@ -1050,16 +1096,19 @@ impl Cellist {
             mute,
             phase: 0.0,
             wander: [
-                Wander::new(rate, 2.5, seed ^ 0x1111),
-                Wander::new(rate, 3.5, seed ^ 0x2222),
-                Wander::new(rate, 1.5, seed ^ 0x3333),
-                Wander::new(rate, 0.8, seed ^ 0x4444),
+                Wander::new(rate / REACH as f32, 2.5, seed ^ 0x1111),
+                Wander::new(rate / REACH as f32, 3.5, seed ^ 0x2222),
+                Wander::new(rate / REACH as f32, 1.5, seed ^ 0x3333),
+                Wander::new(rate / REACH as f32, 0.8, seed ^ 0x4444),
             ],
             lies,
             notes,
             note: 0,
             feel: Feel::NEW,
             bow: Bow::UP,
+            was: Moved::OFF,
+            to: Moved::OFF,
+            fresh: true,
             missed,
             frame: 0,
             ends,
@@ -1080,8 +1129,9 @@ impl Cellist {
     /// under a bow that draws already sings.
     pub fn take_up(&mut self, at: f64) {
         let rate = f64::from(self.cello.rate());
-        // (An even frame: they are played in pairs.)
-        self.frame = ((at.max(0.0) * rate) as u64) & !1;
+        // (Where an arm is reckoned anew.)
+        self.frame = ((at.max(0.0) * rate) as u64) / REACH * REACH;
+        self.fresh = true;
         if self.frame == 0 {
             return;
         }
@@ -1145,19 +1195,35 @@ impl Cellist {
 
     /// Where the bow and the hand are for the next `steps` samples (one or two).
     fn moves(&mut self, steps: u32) -> (Bow, Hand) {
-        let rate = self.cello.rate();
-        let n = steps as f32;
-        let t = (self.frame as f64 + 0.5 * f64::from(steps - 1)) / f64::from(rate);
+        let into = self.frame % REACH;
+        if into == 0 {
+            // (Begun, or taken up: it is where it is.)
+            self.was = if self.fresh {
+                self.fresh = false;
+                self.reckoned(self.frame, 0.0)
+            } else {
+                self.to
+            };
+            self.to = self.reckoned(self.frame + REACH, REACH as f32);
+        }
+        let x = (into as f32 + 0.5 * (steps - 1) as f32) / REACH as f32;
         self.frame += u64::from(steps);
-        // (What wanders goes on by as many samples, and is read at the first.)
-        let [w_speed, w_force, w_place, w_rock] = self.wander.each_mut().map(|w| {
-            let now = w.step();
-            for _ in 1..steps {
-                w.step();
-            }
-            now
-        });
-        let how = &self.cello.size().player;
+        let now = self.was.toward(&self.to, x);
+        self.bow = now.bow;
+        let hand = Hand {
+            stops: now.stops,
+            ..Hand::OFF
+        };
+        (now.bow, hand)
+    }
+
+    /// Where bow and fingers are at frame `frame`, `n` samples after they were last
+    /// reckoned.
+    fn reckoned(&mut self, frame: u64, n: f32) -> Moved {
+        let rate = self.cello.rate();
+        let t = frame as f64 / f64::from(rate);
+        let [w_speed, w_force, w_place, w_rock] = self.wander.each_mut().map(Wander::step);
+        let how = self.cello.size().player;
         let by = how.wander * self.unsteady.at(t);
         let wander = (by * WANDER.0, by * WANDER.1, by * WANDER.2);
         let bow = Bow {
@@ -1183,9 +1249,9 @@ impl Cellist {
             .get(self.rocking)
             .copied()
             .filter(|r| r.from <= t);
-        let mut hand = Hand::OFF;
-        for (s, (slots, stops)) in self.slots.iter_mut().zip(&mut hand.stops).enumerate() {
-            for (k, (slot, stop)) in slots.iter_mut().zip(stops).enumerate() {
+        let mut stops = Moved::OFF.stops;
+        for (s, (slots, own)) in self.slots.iter_mut().zip(&mut stops).enumerate() {
+            for (k, (slot, stop)) in slots.iter_mut().zip(own).enumerate() {
                 let mut at = slot.at.at(t);
                 if let Some(r) = rock.filter(|r| r.string == s && r.slot == k) {
                     let grown = (((t - r.from) / GROWS) as f32).clamp(0.0, 1.0);
@@ -1208,12 +1274,12 @@ impl Cellist {
             }
         }
         let asked = || (self.weight.at(t), self.near.at(t));
-        self.bow = how.leaning(bow, &self.feel, asked);
-        if self.frame % MUTES < 3 {
+        let bow = how.leaning(bow, &self.feel, asked);
+        if frame % MUTES == 0 {
             self.cello.mute(self.mute.at(t));
             self.cello.age(self.age.at(t));
         }
-        (self.bow, hand)
+        Moved { bow, stops }
     }
 
     /// One sample under `bow` and `hand`, and the arm feels it.
@@ -1279,6 +1345,7 @@ impl crate::Restore for Cellist {
         self.wander.restore(&made.wander);
         (self.note, self.feel) = (made.note, made.feel);
         self.bow = made.bow;
+        (self.was, self.to, self.fresh) = (made.was, made.to, made.fresh);
         self.frame = made.frame;
     }
 }
