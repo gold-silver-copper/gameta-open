@@ -110,10 +110,11 @@ const SEMITONE: f32 = 0.057_762_265;
 /// one cannot speak, and the nearer that puts them to the note the more
 /// exactly they are held (or they would pull the note far over the
 /// tube's resonance), though not so exactly that they buzz by themselves
-/// between two resonances.
-fn lips(mode: u32, over: f32, exact: f32) -> (f32, f32) {
+/// between two resonances. (Four tenths of the way from the resonance under the
+/// note's to its own, and as sharp as 11 on the tube's first.)
+fn lips(mode: u32) -> (f32, f32) {
     let mode = mode.max(2) as f32;
-    (1.0 - (1.0 - over) / mode, exact * mode.sqrt())
+    (1.0 - 0.6 / mode, 11.0 * mode.sqrt())
 }
 /// How far the ear leans the tube and the lips either way, as a share
 /// of the tube's length and of the lips' frequency.
@@ -163,12 +164,6 @@ pub struct Patch {
     pub struck: f32,
     /// How far the player's lips wander, against a trombone's.
     pub wanders: f32,
-    /// How exactly the lips are held: the sharpness of their resonance
-    /// on the tube's first resonance (on the fourth, twice that).
-    pub exact: f32,
-    /// Where the lips are set between the resonance under the note's
-    /// (0) and the note's own (1).
-    pub over: f32,
     /// The breath: the pressure in the mouth (Pa) for the softest and
     /// the hardest note, at the note two octaves over the pedal (a
     /// higher note takes more).
@@ -212,8 +207,6 @@ impl Patch {
         opens: (0.65, 0.06),
         struck: 2.77,
         wanders: 2.5,
-        exact: 11.0,
-        over: 0.4,
         breath: (750.0, 14400.0),
         cylinder: 1.0,
         hand_in: false,
@@ -241,8 +234,6 @@ impl Patch {
         opens: (0.5, 0.12),
         struck: 4.3,
         wanders: 1.0,
-        exact: 11.0,
-        over: 0.4,
         breath: (1480.0, 11350.0),
         cylinder: 0.184,
         hand_in: false,
@@ -266,8 +257,6 @@ impl Patch {
         opens: (0.65, 0.06),
         struck: 1.5,
         wanders: 1.0,
-        exact: 11.0,
-        over: 0.4,
         breath: (980.0, 7400.0),
         cylinder: 0.12,
         hand_in: true,
@@ -293,8 +282,6 @@ impl Patch {
         opens: (0.65, 0.06),
         struck: 1.93,
         wanders: 0.35,
-        exact: 11.0,
-        over: 0.4,
         breath: (1890.0, 13000.0),
         cylinder: 0.14,
         hand_in: false,
@@ -339,12 +326,12 @@ const BODY: f32 = 0.52;
 /// straight or a cup mute, and of a harmon. (With none, a pitch the hollow body
 /// swallows would lose all its odd harmonics, and be heard an octave up.)
 const WALLS: (f32, f32) = (0.15, 0.06);
-/// What a plunger's rubber (once it is near), or a mute on its way in, takes of
-/// a wave a slice of it all but shut.
-/// (With none, the room behind it rings among the notes, and the lips leave a
-/// note for the other side of that.)
+/// What a plunger's rubber, or a mute on its way in, takes of a wave a slice of
+/// it all but shut; and how far in the rubber touches. (With none, the room
+/// behind it rings among the notes, and the lips leave a note for the other side
+/// of that.)
 const SOAKS: (f32, f32) = (0.1, 0.3);
-const NEARS: f32 = 0.56;
+const TOUCHES: f32 = 0.61;
 /// How many places of each slice of the bell are looked at: what stands in it
 /// begins and ends where it does, not where a slice does.
 const LOOKS: usize = 4;
@@ -505,14 +492,12 @@ impl Bell {
         // (Each slice as wide as what it covers resists on the whole. Its walls
         // rub, a narrow way's more.)
         let rubs = 3e-5 * 500f32.sqrt() * slice;
-        let (seated, plunged) = (mutes.iter().sum::<f32>(), 100.0 * (hand - NEARS));
-        let plunged = if patch.hand_in {
-            0.0
-        } else {
-            plunged.clamp(0.0, 1.0)
+        let seated = mutes.iter().sum::<f32>();
+        let loose = SOAKS.1 * (8.0 * seated.min(1.0 - seated)).clamp(0.0, 1.0);
+        let soaks = match !patch.hand_in && hand > TOUCHES {
+            true => loose.max(SOAKS.0),
+            false => loose,
         };
-        let loose = (8.0 * seated.min(1.0 - seated)).clamp(0.0, 1.0);
-        let soaks = (SOAKS.0 * plunged).max(SOAKS.1 * loose);
         let slices = self.places.chunks_exact(LOOKS).map(|places| {
             let resists = |(left, wall): &(f32, f32)| patch.resists(*left, *wall, mutes, hands);
             let area = LOOKS as f32 / places.iter().map(resists).sum::<f32>();
@@ -669,6 +654,8 @@ struct Horn {
     /// The samples a tongue shuts off a breath that goes on: longer on a
     /// longer tube, which rings longer.
     shut: u32,
+    /// How far the lips drift, as a share of their frequency.
+    slips: f32,
     /// The breath's low-pass, a sample.
     rush: f32,
     /// How fast a listener goes nearer to a muted bell, a sample.
@@ -711,8 +698,6 @@ crate::restored! {
         /// Where the rolled tongue, the growling throat and the singing voice
         /// are, in turns.
         roll: [f32; 3],
-        /// How far its lips wander.
-        wanders: f32,
         /// The unevenness of its breath now.
         rush: f32,
         /// The lips' own frequency as the note has it, where that is going (a
@@ -771,7 +756,6 @@ impl Player {
             sliding: 0,
             mode: 2,
             roll: [0.0; 3],
-            wanders: 1.0,
             rush: 0.0,
             hz: 440.0,
             glide: 1.0,
@@ -841,7 +825,7 @@ impl Player {
         self.blower.breathe(&horn.lungs, horn.turns.unsteady);
         let [_, slips] = self.drift.map(|d| d * horn.turns.unsteady);
         let off = self.ear.lean + horn.lungs.expression.set;
-        let slip = SLIPS * self.wanders * slips;
+        let slip = horn.slips * slips;
         let lip = (self.hz * self.bend * (1.0 + off + slip)).clamp(5.0, 0.2 * horn.lungs.rate);
         self.rush += horn.rush * (self.noise.sample() - self.rush);
         let blown = Blown {
@@ -944,6 +928,7 @@ impl Brass {
                 air: RHO * air / throat,
                 short: (0.09 * size.powf(-0.3) * rate) as u64,
                 shut: (0.012 * size.powf(-0.4) * rate) as u32,
+                slips: SLIPS * patch.wanders,
                 rush: tube::pole(rate, RUSH),
                 nearer: coef(rate, 0.02),
                 far: 4.0,
@@ -1119,10 +1104,10 @@ impl Brass {
         let (soft, hard) = patch.breath;
         let ((gentle, free), leak) = patch.lips;
         let swing = gentle + (free - gentle) * vel.powf(patch.late);
-        let (set, q) = lips(mode, patch.over, patch.exact);
+        let (set, q) = lips(mode);
         let high = (hz / crate::hz(patch.pedal + 24.0)).sqrt();
         p.begin(breath, hz, hold, clock);
-        (p.own, p.wanders) = (own, patch.wanders);
+        p.own = own;
         // Measured on a trombone's players: the area goes as the height to
         // the power of one (low and loud) to over two (high and soft).
         let over = (12.0 * (hz / crate::hz(patch.pedal)).log2() / 31.0).clamp(0.0, 1.3);
