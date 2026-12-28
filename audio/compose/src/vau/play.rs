@@ -876,7 +876,7 @@ fn player(ev: &mut Eval, p: &Node, here: &Here) -> R<Player> {
         };
         if word.word() == Some("hands") {
             let Some(how) = values.first().and_then(Node::word).and_then(Manner::named) else {
-                return s.fault("a chord is held (hands close), wide, four or block");
+                return s.fault("a chord is held (hands close), wide, four, two or block");
             };
             out.hands = how;
             continue;
@@ -973,7 +973,7 @@ const STRUCK_SYNTHS: [Model; 4] = [Model::Reese, Model::Acid, Model::Stab, Model
 /// it sits in.
 pub fn instrument(word: &str) -> Option<(Instrument, Kind)> {
     use Instrument as I;
-    use node::{band, blown, chip, eight, gabber, guitar, kit, pad, struck, sung, synth, tines};
+    use node::{band, blown, eight, gabber, guitar, kit, pad, struck, sung, synth, tines};
     if word == "tape-deck" {
         return Some((I::Deck, Kind::Colour));
     }
@@ -1020,7 +1020,6 @@ pub fn instrument(word: &str) -> Option<(Instrument, Kind)> {
             synth::GLASS.kind,
         )),
         "acid" => Some((Sound::Acid, synth::ACID.kind)),
-        "triangle-bass" => Some((Sound::Chip(&chip::TRIANGLE_BASS), Kind::Bass)),
         _ => None,
     };
     if let Some((s, k)) = fixed {
@@ -1150,7 +1149,6 @@ pub(super) fn row_of(i: Instrument) -> &'static str {
             Sound::Hand(p) => p.name(),
             Sound::Wave(p) => p.preset.name,
             Sound::Struck(m) => name_of(m),
-            Sound::Chip(p) => p.name,
             Sound::Pluck => "pluck",
             Sound::Acid => "acid",
             Sound::Sitar => "sitar",
@@ -1223,7 +1221,6 @@ pub fn instruments() -> Vec<String> {
         "strings",
         "glass",
         "acid",
-        "triangle-bass",
         "noise",
         "tape-deck",
         "wobble",
@@ -1355,7 +1352,7 @@ pub(super) fn scored(
                 .chart
                 .desk
                 .echoes
-                .push(own_echo(p, &hushes, song.bpm)?);
+                .push(own_echo(p, &hushes, song.music.len.0, song.bpm)?);
             Some(echoing.len() - 1)
         };
         let name = lasting(&p.name);
@@ -1763,8 +1760,7 @@ fn as_played(song: &Song, plan: &Plan) -> Vec<f32> {
                         | Sound::Cello
                         | Sound::Acid
                         | Sound::Wave(_)
-                        | Sound::Struck(_)
-                        | Sound::Chip(_),
+                        | Sound::Struck(_),
                     ) => (BASE + SUST_OFF + said + vdb + low + high, dur),
                     Instrument::Sound(Sound::Tone(_) | Sound::Eight(_))
                         if matches!(pl.chair, Kind::Lead | Kind::Pad) =>
@@ -2147,6 +2143,18 @@ fn echoing(song: &Song, d: &mut Desk) -> Result<(), Refused> {
     if !heard.points().is_empty() {
         d.echo_return = both(&d.echo_return, &heard, f32::min)?;
     }
+    let said = |e: &Event| {
+        matches!(
+            e.what,
+            What::Section {
+                echoes: Some(_),
+                ..
+            }
+        )
+    };
+    if song.echoes.is_some() || song.music.events.iter().any(said) {
+        d.echo_return = both(&d.echo_return, &let_go_after(song.music.len.0)?, f32::min)?;
+    }
     Ok(())
 }
 
@@ -2211,7 +2219,7 @@ fn piled(back: f32, first: f32) -> f32 {
 /// middle it leans to neither, for its first repeat is the loudest and is turned down to
 /// what the second is. (Who bows is now left, now right, as the string goes.) And the more
 /// of it comes back, the less is given in: a held line would drown in its own repeats.
-fn own_echo(p: &Player, hushes: &[Span], bpm: u32) -> Result<OwnEcho, Refused> {
+fn own_echo(p: &Player, hushes: &[Span], end: Q, bpm: u32) -> Result<OwnEcho, Refused> {
     let beat = 60.0 / f64::from(bpm.max(1));
     let each: Vec<(Q, (f64, f32))> = (p.echoes.iter())
         .map(|(t, (beats, back))| (*t, (beats * beat, *back)))
@@ -2223,6 +2231,7 @@ fn own_echo(p: &Player, hushes: &[Span], bpm: u32) -> Result<OwnEcho, Refused> {
         back.to(Q::ZERO, first.1)?;
     }
     let heard = both(&let_go_in(hushes)?, &heard, f32::min)?;
+    let heard = both(&let_go_after(end)?, &heard, f32::min)?;
     // (Down to half of itself and no further: of one that hardly comes back a second time
     // the first is all there is.)
     let first_down = match p.channel.pan == 0.0 {
@@ -2262,6 +2271,16 @@ fn let_go_in(hushes: &[Span]) -> Result<Curve, Refused> {
         out = both(&out, &echoes.line()?, f32::min)?;
     }
     Ok(out)
+}
+
+/// And past the song's end, where the page has an echo of its own choice: one that is
+/// long would ring on when the song is over.
+fn let_go_after(end: Q) -> Result<Curve, Refused> {
+    let mut out = Knots::default();
+    out.to(end, 0.0);
+    out.to(end.plus(Q::bars(1))?, -30.0);
+    out.to(end.plus(Q::bars(2))?, -60.0);
+    out.line()
 }
 
 /// The rides a player's notes ask for: each setting held from the note that

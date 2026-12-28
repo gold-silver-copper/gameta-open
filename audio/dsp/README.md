@@ -29,7 +29,7 @@ Lagrange, the one cubic, which the reader of recorded sound shares), and one res
 
 | Module | Blocks | What for |
 |---|---|---|
-| `osc` | `Phase` (one phase read as any wave), `Osc` + `Wave::{Sine, Saw, Square, Pulse, Triangle}`, `saw`/`square`/`pulse`/`triangle`/`blep`/`blamp`, `sin_turns`, `Unison` | Band-limited (PolyBLEP) classic waves; a cheap accurate sine; a drifting stereo unison of two to seven voices (seeded start phases, power-curve detune, slow analog drift, mono under 150 Hz) |
+| `osc` | `Phase` (a bare phase, read in turns or as a saw), `Osc` + `Wave::{Sine, Saw, Square, Pulse, Triangle}`, `saw`/`square`/`pulse`/`triangle`/`blep`/`blamp`, `sin_turns`, `Unison` | Band-limited (PolyBLEP) classic waves; a cheap accurate sine; a drifting stereo unison of two to seven voices (seeded start phases, power-curve detune, slow analog drift, mono under 150 Hz) |
 | `noise` | `White`, `Pink` | Seeded noise: flat, -3 dB/octave |
 | `env` | `Adsr` | ADSR (linear or exponential, retimable, readable level), timed to the sample |
 | `part` | `Part`, `Frame`, `Param`, `Rate`, `Table`, `Key`, `params!`, `Driven`, `Control`, `Io` | The one shape of DSP and the one way to drive it over a slice (see above) |

@@ -9,10 +9,10 @@
 //! instruments notes).
 
 use crate::breakcore::{self, CUT, TAKE, pos, refused};
-use crate::etudes::{Etude, Refused, sixteenths};
+use crate::etudes::{Etude, Refused, driven, sixteenths};
 use dsp::MasterSettings;
 use synth::fx::Utility;
-use synth::fx::desk::{Desk, DriveBus, Space, Track};
+use synth::fx::desk::{Desk, Space, Track};
 use synth::instruments::node::guitar::{self, Guitar, Pick};
 use synth::instruments::node::{Gabber, gabber};
 use synth::song::{Beat, Curve, Note, Song, SongBuilder};
@@ -93,11 +93,7 @@ fn song() -> Result<Song, Refused> {
         let placed = s.chain(g.pair(), place);
         s.wire(placed, bus.pair());
     }
-    let grit = DriveBus {
-        drive: 0.7,
-        crossover: 600.0,
-    };
-    let gritty = desk.drive_bus(&mut s, bus.pair(), grit);
+    let gritty = driven(&mut s, bus.pair(), 0.7, 600.0);
     // (As loud as the break: 4 dB under it, the chugs smear under its
     // snares and the gabber's square. Ducked by the kick, no tighter.)
     let guitars = Track {

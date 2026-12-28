@@ -231,7 +231,9 @@
 (op is-edit (x) here (if (count x) (is (called x) 'rewrite) 0))
 ; ---- Who drums ----
 ; One of two kits, and nobody's own: the skins tuned as they like them, the
-; microphones where they hang in that room.
+; microphones where they hang in that room. (`furthest` hides the word of that name
+; here. It stays: a choice is drawn by its wording, and by another name every
+; song's drums would hang elsewhere.)
 (op a-thall-drummer (level-of feet nearest furthest) here
   '(drums ,(whoever 'drummer (likelier metal-kit tight-kit kit garage-kit)) (level ,level-of) (skins ,(between -6 4) ,(between -6 7) ,(between -6 4) ,(between -5 3)) ,(some-mics) (feet ,feet) (room ,(between nearest furthest))))
 ; ---- Who sings ----
