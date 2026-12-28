@@ -147,11 +147,16 @@
   ; (Whoever sings in an opening is far off yet: close up a guitar's overtones stand
   ; there with nothing over them.)
   (let opening (vau (line) there (pick
-    '(s (rewrite wave (so ,(some) open ,(gaze-hot 0.32)) (but drums bass) (given (lead (loud -5 (faint (loop ,the-line)))) ,far-wall)) wave)
+    '(s (rewrite wave (so ,(some) open ,(gaze-hot 0.32)) (but drums bass) (given (lead (loud -5 (far (loop ,the-line)))) ,far-wall)) wave)
     '(s (rewrite wave (so ,short-one open ,(gaze-hot 0.36)) (but bass)) wave)
     '(s (rewrite wave (so ,(some) open ,(gaze-hot 0.4)) (but drums) (given ,line ,far-wall)) wave)
     '(s (rewrite wave (so ,short-one open ,(gaze-hot 0.3)) (but drums bass) (given (held (loop way)) ,far-wall)) wave))))
-  (let at-the-start (opening far-line))
+  ; (Sung, it is as loud as the burst: the desk brings up whoever sings alone, however
+  ; softly. So the scene says it of itself.)
+  (let begun (nth (opening far-line) 1))
+  (let at-the-start (if (form-says (nth (nth begun (count begun)) 1) 'lead)
+    '(s (rewrite ,@begun (given (louder -5))) wave)
+    '(s ,begun wave)))
   ; Which way it goes.
   (let goes (pick
     '(s ,@gather ,@(wave-one one 3) ,@(clearing 1 (some)) ,@(wave-two two) ,@adrift ,@(wave-three (pick 8 16)) ,@(clearing 2 (some)))
