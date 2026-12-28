@@ -312,11 +312,68 @@ fn hired_counts_a_kin_and_a_when_fence_uses_it() {
     }
 }
 
+/// Whoever plays notes comes off a tape as loud as a saw lead at the least, on a new one
+/// and on a worn one, and nobody is lowered for it. (But for two whose book has them up on
+/// its own page: [`synth::instruments::node::levels::LIFTED`] says why.)
+#[test]
+fn nobody_comes_off_a_tape_under_the_others() {
+    use super::super::play::{Instrument, instrument};
+    use crate::pattern::{lower::RATE, measure};
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    const TUNE: &str = "(seq (tune (3 1) (2 1) (1 2)) (tune (4 2) (5 1) (4 1))
+        (tune (3 1) (2 1) (1 2)) (tune (4 1) (2 1) (1 2)))";
+    let off = |who: &str, worn: f32| -> f32 {
+        let page = format!(
+            "(phrase theme {TUNE})
+             (song t (bpm 118) (key g phrygian) (press 0 0)
+               (players (lead {who} (level -8)) (deck tape-deck))
+               (section 4 full (deck (loop (reel 118 {worn} (lead (low (free theme))))))))"
+        );
+        let song = super::super::song("t", &page, |_| None).unwrap();
+        let (score, _) = super::super::play::score(&song).unwrap();
+        dsp::measure::loudness(&measure::render(&score, 0.5).unwrap(), RATE as f32)
+    };
+    let plays = |n: &String| {
+        let i = instrument(n).unwrap().0;
+        matches!(i, Instrument::Sound(_) | Instrument::Brass(_))
+            && !["accordion", "master-accordion"].contains(&&**n)
+    };
+    let all: Vec<(String, f32)> = (instruments().into_iter().filter(plays))
+        .zip([0.6, 0.3, 0.85].into_iter().cycle())
+        .collect();
+    let saw = [0.3, 0.6, 0.85].map(|w| (w, off("saw-lead", w)));
+    let (next, wrong) = (AtomicUsize::new(0), std::sync::Mutex::new(Vec::new()));
+    std::thread::scope(|s| {
+        for _ in 0..4 {
+            s.spawn(|| {
+                while let Some((who, worn)) = all.get(next.fetch_add(1, Ordering::Relaxed)) {
+                    let one = saw.iter().find(|x| x.0 == *worn).unwrap().1;
+                    let by = off(who, *worn) - one;
+                    println!("{who} at {worn}: {by:+.1} dB");
+                    if by < -1.5 {
+                        wrong
+                            .lock()
+                            .unwrap()
+                            .push(format!("{who} at {worn}: {by:+.1} dB"));
+                    }
+                }
+            });
+        }
+    });
+    let wrong = wrong.into_inner().unwrap();
+    use synth::instruments::node::levels::{LIFTED, RAISED, of};
+    // (A row that is gone or called otherwise takes its figure with it.)
+    let known = |x: &&(&str, f32)| x.1 > 0.0 && of(x.0).is_some();
+    assert_eq!(LIFTED.iter().filter(known).count(), LIFTED.len());
+    assert_eq!(RAISED.iter().filter(known).count(), RAISED.len());
+    assert!(all.len() > 100 && wrong.is_empty(), "{wrong:#?}");
+}
+
 /// A player's level counts as much on a copy of a copy as on the first tape, and so does
 /// who they are: what is off by a dB on one is off by it on all.
 #[test]
 fn a_level_counts_the_same_on_every_copy() {
-    use crate::pattern::score::{Out, Part};
+    use crate::pattern::score::Part;
     let deck = |who: &str, level: i32, copies: usize| -> f32 {
         let first = "(reel 120 0.3 (lead hook))".to_owned();
         let print = (0..copies).fold(first, |m, _| format!("(dub 0.3 {m})"));
@@ -330,9 +387,7 @@ fn a_level_counts_the_same_on_every_copy() {
         let (score, _) =
             super::super::play::score(&song).unwrap_or_else(|e| panic!("{who}: {e:?}"));
         let mut tapes = score.parts().iter().filter_map(|(_, p)| match p {
-            Part::Tape {
-                out: Out::Strip(s), ..
-            } => Some(s.track.level),
+            Part::Tape { out, .. } => Some(out.track.level),
             _ => None,
         });
         tapes.next().unwrap()
