@@ -757,7 +757,7 @@ impl Cellist {
         // is in, and how many it takes.
         let mut best = vec![(0usize, 0usize); whole + 1];
         for set in 1..=whole {
-            let low = set & set.wrapping_neg();
+            let low = set.isolate_lowest_one();
             let mut found = (usize::MAX, low);
             for first in (1..=set).filter(|f| f & set == *f && f & low != 0) {
                 let rest = best.get(set ^ first).map_or(usize::MAX, |b| b.0);
