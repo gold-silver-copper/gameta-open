@@ -1096,7 +1096,7 @@ pub(super) fn compass(i: Instrument, role: Kind) -> Option<(f32, f32)> {
 
 /// How many half steps an instrument can bend a note, up or down: what its
 /// own pitch has room for.
-fn bend_reach(i: Instrument) -> f32 {
+pub(super) fn bend_reach(i: Instrument) -> f32 {
     match i {
         Instrument::Brass(_) | Instrument::Sound(Sound::Wood(_)) => 2.0,
         Instrument::Sound(
