@@ -29,6 +29,11 @@ pub enum Way {
     /// far when softer, and back at the first after half a beat, or after so many:
     /// `(hit-by kick 2 6 1)`. A tape's strokes are strokes.
     HitBy(Rc<str>, f64, f64, Q),
+    /// `(swell-to kick 0 6)`: that turned about in time: up from the first to the second
+    /// over the half beat before they strike, or over so many, `(swell-to kick 0 6 3/2)`,
+    /// and back at the first as they do. (To one that comes sooner than that after the
+    /// last it gets only so far as there is time for, at the same pace.)
+    SwellTo(Rc<str>, f64, f64, Q),
     /// `(while lead 0.2 1)`: the first while they sound, the second while not.
     While(Rc<str>, f64, f64),
     /// `(each-note (pick 1 2))`: asked anew at every note.
@@ -113,17 +118,20 @@ pub fn way(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
             let (a, b) = ends(ev, a, b)?;
             Way::While(named(who)?, a, b)
         }
-        Some("hit-by") => {
-            let (who, a, b, fall) = match x {
+        Some(word @ ("hit-by" | "swell-to")) => {
+            let (who, a, b, over) = match x {
                 [who, a, b] => (who, a, b, Q::ratio::<1, 8>()),
                 [who, a, b, beats] => {
-                    let fall = long(ev, beats)?.over(Q::bars(4)).blame(beats)?;
-                    (who, a, b, fall)
+                    let over = long(ev, beats)?.over(Q::bars(4)).blame(beats)?;
+                    (who, a, b, over)
                 }
-                _ => return call.fault("(hit-by player resting struck)"),
+                _ => return call.fault(format!("({word} player resting struck)")),
             };
-            let (a, b) = ends(ev, a, b)?;
-            Way::HitBy(named(who)?, a, b, fall)
+            let ((a, b), who) = (ends(ev, a, b)?, named(who)?);
+            match word {
+                "hit-by" => Way::HitBy(who, a, b, over),
+                _ => Way::SwellTo(who, a, b, over),
+            }
         }
         Some("each-note") => {
             let [what] = operands(call, x, "(each-note number)")?;
@@ -174,7 +182,8 @@ impl Way {
             Way::Ramp(_, a, b)
             | Way::Ripple(_, a, b)
             | Way::While(_, a, b)
-            | Way::HitBy(_, a, b, _) => Some(of(&[*a, *b])),
+            | Way::HitBy(_, a, b, _)
+            | Way::SwellTo(_, a, b, _) => Some(of(&[*a, *b])),
             Way::Shape(all) => Some(of(&all
                 .iter()
                 .flat_map(|(a, b)| [*a, *b])
@@ -217,9 +226,13 @@ impl Way {
                 said("shape", all.iter().map(one).collect())
             }
             Way::Ripple(each, a, b) => said("ripple", vec![exact(*each), num(*a), num(*b)]),
-            Way::HitBy(who, a, b, fall) => {
-                let beats = num(4.0 * fall.to_f64());
-                said("hit-by", vec![word(who), num(*a), num(*b), beats])
+            Way::HitBy(who, a, b, over) | Way::SwellTo(who, a, b, over) => {
+                let head = match self {
+                    Way::HitBy(..) => "hit-by",
+                    _ => "swell-to",
+                };
+                let beats = num(4.0 * over.to_f64());
+                said(head, vec![word(who), num(*a), num(*b), beats])
             }
             Way::While(who, a, b) => said("while", vec![word(who), num(*a), num(*b)]),
             Way::EachNote(what, _) => said("each-note", vec![what.clone()]),
@@ -346,6 +359,25 @@ impl Way {
                     out.extend(cut(falls, at, next));
                     out.extend(cut(whole(*rest, *rest), down.max(*s), next));
                 }
+            }
+            Way::SwellTo(who, rest, full, rise) => {
+                let (mut t, mut last) = (at, Q::ZERO);
+                for (s, vel) in strokes(ev, song.music, who, by)? {
+                    ev.making(by, 1)?;
+                    let from = s.minus(*rise).blame(by)?.max(last);
+                    let part = (s.to_f64() - from.to_f64()) / rise.to_f64();
+                    let far = (full - rest) * f64::from(vel.clamp(0.0, 1.0)) * part;
+                    let swells = Piece {
+                        at: from,
+                        end: s,
+                        from: *rest,
+                        to: rest + far,
+                    };
+                    out.extend(cut(whole(*rest, *rest), t, from));
+                    out.extend(cut(swells, at, end));
+                    (t, last) = (t.max(s), s);
+                }
+                out.extend(cut(whole(*rest, *rest), t, end));
             }
             Way::While(who, sounding, resting) => {
                 let mut spans = Vec::new();

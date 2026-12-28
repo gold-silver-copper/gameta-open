@@ -218,6 +218,8 @@ fn what_moves_can_be_rewritten() {
         "(ripple 1/3 0.1 0.4)",
         "(hit-by kick 0.1 0.4)",
         "(hit-by kick 0.1 0.4 1)",
+        "(swell-to kick 0.1 0.4)",
+        "(swell-to kick 0.1 0.4 1)",
         "(while lead 0.1 0.4)",
         "(+ (while lead 0 0.2) (hit-by kick 0 0.2))",
         "(* 1/2 (ripple 1 0 0.8))",
@@ -1117,6 +1119,41 @@ fn a_way_is_hit_as_hard_as_the_stroke() {
     );
     // A drum that is not on the tape hits nobody.
     near("(hit-by snare 0.1 0.5)", tape, beats, &[0.1; 6]);
+}
+
+/// A swell is over as they strike, and not before: it is as far as they strike hard,
+/// it does not hurry to one that comes sooner than it is long, and after the last there
+/// is none. From a tape as from a hand.
+#[test]
+fn a_swell_ends_with_the_stroke() {
+    // (Strokes at the beats 2 and 2 1/2, and a soft one at 5.)
+    let hits = "(kick \"--------|X-X---------o---\")";
+    let hand = format!("(drums (grid {hits}))");
+    let tape = format!("(deck (reel 120 0.2 (drums (grid {hits}))))");
+    let near = |set: &str, others: &str, beats: &[f64], want: &[f32]| {
+        let got = folded(set, others, beats).unwrap_or_else(|e| panic!("{set} {others}: {e}"));
+        let same = got.iter().zip(want).all(|(a, b)| (a - b).abs() < 0.03);
+        assert!(same, "{set} {others}: {got:?}, not {want:?}");
+    };
+    let beats = &[0.5, 1.0, 1.5, 1.9, 2.1, 2.4, 2.6, 4.0, 4.75, 5.5];
+    // (Of the second, half a beat after the first, it gets half of the way.)
+    let want = &[0.1, 0.1, 0.3, 0.46, 0.14, 0.26, 0.1, 0.1, 0.265, 0.1];
+    for (who, others) in [
+        ("kick", &hand),
+        ("drums", &hand),
+        ("kick", &tape),
+        ("deck", &tape),
+    ] {
+        near(&format!("(swell-to {who} 0.1 0.5 1)"), others, beats, want);
+    }
+    near(
+        "(swell-to kick 0.1 0.5)",
+        &hand,
+        &[1.4, 1.75, 1.9, 2.25, 2.4],
+        &[0.1, 0.3, 0.42, 0.3, 0.42],
+    );
+    let wrong = folded("(swell-to nobody 0.1 0.5)", &hand, &[0.0]).unwrap_err();
+    assert!(wrong.contains("nobody called `nobody` plays"), "{wrong}");
 }
 
 /// Every kind of every row is told by its name alone, whatever the books call so;
