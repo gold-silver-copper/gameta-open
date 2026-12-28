@@ -31,7 +31,7 @@
 
 use crate::live::timeline::{self, LENGTH, QUAKE_LEN, QUAKE_START};
 use engine::clock::TempoMap;
-use engine::music::{Parts as NoteMap, Score, build_song, envelope, humanize, pick, stroke, tick};
+use engine::music::{Parts as NoteMap, Score, build_song, humanize, pick, stroke, tick};
 use synth::score as song;
 use synth::score::seq as mixer;
 use synth::score::{Note, Sound};
@@ -439,52 +439,32 @@ fn song_of(p: &Parts) -> song::Song {
 
 // ---------------------------------------------------------------- pulse
 
-/// What the music is doing at a moment, for the pictures: envelopes, each
-/// 1 on an onset and decaying: `tick` the marimba, `chord` the vibes,
-/// `hit` the quakes and bells, `bell` the glass and music box.
-#[derive(Clone, Copy, Default, Debug)]
-pub struct Pulse {
-    pub tick: f32,
-    pub chord: f32,
-    pub hit: f32,
-    pub bell: f32,
+engine::follow! {
+    /// What the music is doing at a moment, for the pictures: envelopes, each
+    /// 1 on an onset and decaying: `tick` the marimba, `chord` the vibes,
+    /// `hit` the quakes and bells, `bell` the glass and music box.
+    pub struct Pulse {
+        tick: 9.0 = of(&[MARIMBA]),
+        chord: 3.0 = of(&[VIBES]),
+        hit: 3.0 = p.hits.clone(),
+        bell: 2.5 = of(&[GLASS, SPARK, BOX]),
+    }
+    given {
+        let p = parts();
+        let of = |ids: &[u64]| p.notes.onsets_of(ids, SONG_BPM);
+    }
 }
 
-struct Events {
-    tick: Vec<f64>,
-    chord: Vec<f64>,
-    hit: Vec<f64>,
-    bell: Vec<f64>,
-}
-
+/// The same as [`parts`], of when its notes start.
 fn events() -> Arc<Events> {
     if let Some(e) = EVENTS.lock().ok().and_then(|g| g.clone()) {
         return e;
     }
-    let e = Arc::new({
-        let p = parts();
-        let of = |ids: &[u64]| p.notes.onsets_of(ids, SONG_BPM);
-        Events {
-            tick: of(&[MARIMBA]),
-            chord: of(&[VIBES]),
-            hit: p.hits.clone(),
-            bell: of(&[GLASS, SPARK, BOX]),
-        }
-    });
+    let e = Arc::new(Events::listen());
     if let Ok(mut g) = EVENTS.lock() {
         *g = Some(e.clone());
     }
     e
-}
-
-pub fn pulse(t: f64) -> Pulse {
-    let e = events();
-    Pulse {
-        tick: envelope(&e.tick, t, 9.0),
-        chord: envelope(&e.chord, t, 3.0),
-        hit: envelope(&e.hit, t, 3.0),
-        bell: envelope(&e.bell, t, 2.5),
-    }
 }
 
 // ---------------------------------------------------------------- following the world live
