@@ -126,7 +126,8 @@ pub struct Playing {
     pub hair: f32,
     pub ends: f32,
     /// A plain mezzo-forte: the bow's speed over its place (as a share of
-    /// the string from the bridge), in m/s; and that place.
+    /// the string from the bridge), in m/s; and that place. (Each as
+    /// loud as it was heard when a partial that whistled carried some of it.)
     pub plain: f32,
     pub place: f32,
     /// The weight a string wants: this times its impedance times the
@@ -450,7 +451,7 @@ impl Size {
             shift: (1.6, 0.45),
             hair: 0.62,
             ends: 0.04,
-            plain: 2.4,
+            plain: 2.55,
             place: 0.105,
             weight: 0.85,
             flat: 0.6,
@@ -581,7 +582,7 @@ impl Size {
             shift: (1.6, 0.45),
             hair: 0.62,
             ends: 0.04,
-            plain: 2.4,
+            plain: 2.75,
             place: 0.105,
             weight: 0.85,
             flat: 0.6,
@@ -698,7 +699,7 @@ impl Size {
             shift: (1.6, 0.45),
             hair: 0.62,
             ends: 0.04,
-            plain: 2.4,
+            plain: 3.2,
             place: 0.105,
             weight: 0.85,
             flat: 0.6,
@@ -841,7 +842,7 @@ impl Size {
             shift: (1.0, 0.35),
             hair: 0.53,
             ends: 0.04,
-            plain: 2.4,
+            plain: 2.8,
             place: 0.085,
             weight: 0.9,
             flat: 0.6,
@@ -883,6 +884,7 @@ impl Size {
             dips: 0.6,
             top: 18,
             place: 0.16,
+            plain: 4.0,
             weight: 0.75,
             wide: 8.0,
             ..Size::CELLO.player
