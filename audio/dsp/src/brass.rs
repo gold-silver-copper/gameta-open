@@ -1318,10 +1318,10 @@ impl Brass {
         let turns = &self.horn.turns;
         let hand = turns.hand.max(0.0);
         let held = match self.patch.hand_in {
-            true => 2.2 * hand * (0.8 - hand),
-            false => 0.2 * hand + 0.35 * turns.cup.powi(3),
+            true => 3.4 * hand * (0.8 - hand),
+            false => 0.45 * hand + 0.35 * turns.cup.powi(3),
         };
-        let muted = 0.32 * turns.mute.powi(3) + 1.75 * turns.harmon.powi(6);
+        let muted = 0.42 * turns.mute.powi(3) + 1.8 * turns.harmon.powi(6);
         self.aside * (1.0 + 0.4 * turns.away + held + muted)
     }
 }
