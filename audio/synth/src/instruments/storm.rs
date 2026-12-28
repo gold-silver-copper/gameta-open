@@ -2709,15 +2709,16 @@ impl Mono {
     /// there from the sounding note, the filter's contour carries on).
     pub fn note(&mut self, midi: f32, vel: f32, seconds: f32, legato: bool) {
         // (Held, or let go this moment: the last note ended where this begins.)
-        let slurred = legato && (self.target > 0.0 || self.amp.value() > 0.5);
+        let slurred = legato && (self.target > 0.0 || self.amp.value() > 0.5 * self.vel);
         if !slurred {
             self.freq.set(hz(midi));
             self.age = 0;
             self.osc.wave = self.turned.wave(self.own);
         }
         self.glide_to = hz(midi);
-        self.target = 1.0;
-        self.vel = vel;
+        // (As loud as it is struck, and there through the same smoother: a slur to a
+        // softer note does not click.)
+        (self.target, self.vel) = (vel, vel);
         self.hold = (seconds * self.rate) as u32;
     }
 
