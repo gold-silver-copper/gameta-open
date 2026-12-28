@@ -1,7 +1,8 @@
 //! Scratch: hand drums for the listener. The same two bars four times by each of seven,
 //! alone and equally loud; and the first loud scene of one deep dubstep, without and with
 //! each, through that song's own hall and master.
-use compose::pattern::score::{Part, Placed, Score, Sounding, Strip, Vel, Voiced};
+use compose::pattern::form::Placed;
+use compose::pattern::score::{Part, Score, Sounding, Strip, Vel, Voiced};
 use compose::pattern::{lower::RATE, measure, score::Role, time::Q};
 use compose::vau;
 use synth::fx::desk::Track;
