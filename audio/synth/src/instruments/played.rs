@@ -19,7 +19,7 @@
 
 use crate::instruments::{Family, Kind};
 use dsp::Part as _;
-use dsp::{Biquad, Ring, Svf, White};
+use dsp::{Biquad, Svf, White};
 use std::f32::consts::{PI, TAU};
 
 /// One of the instruments made here.
