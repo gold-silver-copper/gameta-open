@@ -794,7 +794,7 @@ impl Engine {
                 let struck = rows.sounding.iter().any(|s| {
                     s.node == entry.id && s.note == Some(j) && !s.gone && s.until.is_none()
                 });
-                if !struck {
+                if !struck && (w.late || w.start == sf) {
                     let nodes = &plan.graph.nodes;
                     rows.written(next, entry.id, j, w, 0, sf - w.start, onsets, nodes);
                 }

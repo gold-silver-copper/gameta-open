@@ -97,8 +97,8 @@ mod time;
 mod typed;
 
 pub use build::{
-    BuildError, DELAY_LIMIT, Lineage, Note, SCOPE_NODES, SCOPE_NOTES, SCOPES, SongBuilder,
-    TABLE_LIMIT,
+    BuildError, DELAY_LIMIT, Lineage, Note, SCOPE_NODES, SCOPE_NOTES, SCOPES, STEADY_VOICES,
+    SongBuilder, TABLE_LIMIT,
 };
 pub use delay::Delay;
 pub(crate) use node::gain;

@@ -1,7 +1,7 @@
 //! Modern modal variations, not reconstructions of ancient performances.
 use crate::sumerian::Work;
-use engine::music::{Parts, Score, TrackSpec, build_song, stroke};
-use synth::score::{Bus, Song, seq::Seq};
+use engine::music::{Parts, Score};
+use synth::sheet::{Bus, Seat, Sheet, Sound, build_sheet};
 
 pub const BPM: f32 = 68.;
 pub const BARS: u32 = 48;
@@ -9,15 +9,15 @@ impl Work {
     fn instruments(self) -> &'static [&'static str] {
         match self {
             Self::Tablet => &["kanun", "darbuka", "bansuri", "dark choir", "pluck"],
-            Self::Temple => &["horn", "tapan", "chant", "cello", "timpani", "subbass"],
+            Self::Temple => &["horn", "tapan", "chant", "strings", "timpani", "subbass"],
             Self::Seal => &["kanun", "darbuka", "flute", "strings", "gong", "bell"],
         }
     }
 }
 impl Score for Work {
-    fn song(&self) -> Song {
+    fn sheet(&self) -> Sheet {
         let mut p = Parts::default();
-        let specs: Vec<TrackSpec> = self
+        let specs: Vec<Seat> = self
             .instruments()
             .iter()
             .zip(1..)
@@ -34,15 +34,19 @@ impl Score for Work {
                     name,
                     pan,
                     if id == 2 { 0.22 } else { 0.48 },
-                    if id < 4 { 0.52 } else { 0.31 },
-                    id == 3,
+                    match name {
+                        "chant" => 0.469,
+                        "dark choir" => 0.293,
+                        _ if id < 4 => 0.52,
+                        _ => 0.31,
+                    },
                 )
             })
             .collect();
         let (low, high) = if matches!(self, Self::Temple) {
-            (stroke("tapan", "boom"), stroke("tapan", "switch"))
+            (Sound::Stroke("boom"), Sound::Stroke("switch"))
         } else {
-            (stroke("darbuka", "doum"), stroke("darbuka", "tek"))
+            (Sound::Stroke("doum"), Sound::Stroke("tek"))
         };
         // Eighth-note cells: a reed's short-long cut, a procession and a revolving 3+3+2.
         let (root, mode, cell): (f32, [i32; 7], &[(usize, u8)]) = match self {
@@ -143,14 +147,13 @@ impl Score for Work {
             }
         }
         p.sort();
-        build_song(
+        build_sheet(
             BPM,
             Bus {
-                lofi: 0.,
+                tape: 0.,
                 echo: 0.13,
                 level: 0.85,
             },
-            BARS as usize,
             &specs,
             |id| p.of(id).to_vec(),
         )
@@ -161,7 +164,6 @@ impl Score for Work {
     fn groove(&self) -> (f64, f64) {
         (24., 32.)
     }
-    fn ride(&self, _: f64, _: &mut Seq) {}
     fn gain(&self, beat: f64) -> f32 {
         2.4 * beat.min((self.bars() * 4. - beat) / 5.).clamp(0., 1.) as f32
     }
@@ -171,10 +173,10 @@ impl Score for Work {
 fn scored_parts_and_scene_audio() {
     use engine::music::{BAR, render_slice, rms};
     for work in [&Work::Tablet, &Work::Temple, &Work::Seal] {
-        let song = work.song();
-        assert_eq!(song.tracks.len(), work.instruments().len());
-        for track in song.tracks {
-            let notes = track.all_notes();
+        let song = work.sheet();
+        assert_eq!(song.players.len(), work.instruments().len());
+        for track in song.players {
+            let notes = track.notes;
             assert!(!notes.is_empty(), "{}", track.name);
             assert!(
                 notes.iter().all(|n| n.len > 0

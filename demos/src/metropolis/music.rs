@@ -10,9 +10,8 @@
 //! basses on every kick by riding their strip levels.
 
 use crate::shared::music as sm;
-use engine::music::{BAR, S16, Score, hit, humanize, make_track, onsets, pitch, ride_strips, seconds};
-use synth::score::seq as mixer;
-use synth::score::{Note, Song};
+use engine::music::{BAR, S16, Score, hit, humanize, onsets, pitch, ride_seats, seconds};
+use synth::sheet::{Bus, Note, Seat, Sheet, build_sheet};
 
 pub const BPM: f32 = 124.0;
 pub const BAR_SECONDS: f64 = 240.0 / 124.0;
@@ -493,8 +492,8 @@ fn write_bar(p: &mut Parts, bar: u32) {
     match s.kick {
         Kick::None => {}
         Kick::Half => {
-            p.kick.extend(hit(at16(0), "k", 0.95));
-            p.kick.extend(hit(at16(8), "k", 0.85));
+            p.kick.push(hit(at16(0), "k", 0.95));
+            p.kick.push(hit(at16(8), "k", 0.85));
         }
         Kick::Four => sm::hit_steps(&mut p.kick, b0, &[0, 4, 8, 12], "k", 0.95),
         Kick::Break => sm::breakbeat(&mut p.kick, &mut p.snare, b0),
@@ -526,7 +525,7 @@ fn write_bar(p: &mut Parts, bar: u32) {
         if s.kick == Kick::None {
             for i in 0..16 {
                 let loud = 0.2 + 0.45 * i as f32 / 15.0;
-                p.perc.extend(hit(at16(i), "timp", loud * 0.45));
+                p.perc.push(hit(at16(i), "timp", loud * 0.45));
             }
         }
     }
@@ -664,22 +663,22 @@ fn write_bar(p: &mut Parts, bar: u32) {
     }
 }
 
-/// Levels the pump rides: (track, resting level, ducks under the kick,
+/// Levels the pump rides: (track, ducks under the kick,
 /// swells through a build).
-const RIDDEN: [(u64, f32, bool, bool); 13] = [
-    (5, 0.85, true, false),
-    (6, 0.62, true, false),
-    (7, 0.55, true, false),
-    (8, 0.7, true, true),
-    (9, 0.5, true, true),
-    (10, 0.85, false, true),
-    (11, 0.7, false, true),
-    (12, 0.38, true, true),
-    (16, 0.55, true, false),
-    (17, 0.5, true, false),
-    (18, 0.45, true, false),
-    (20, 0.8, true, false),
-    (3, 0.6, false, true),
+const RIDDEN: [(u64, bool, bool); 13] = [
+    (5, true, false),
+    (6, true, false),
+    (7, true, false),
+    (8, true, true),
+    (9, true, true),
+    (10, false, true),
+    (11, false, true),
+    (12, true, true),
+    (16, true, false),
+    (17, true, false),
+    (18, true, false),
+    (20, true, false),
+    (3, false, true),
 ];
 
 /// The whole score.
@@ -699,56 +698,74 @@ fn parts() -> &'static Parts {
     PARTS.get_or_init(compose)
 }
 
-/// The tracks: (id, name, instrument, pan, room, level, mono).
-pub const TRACKS: [(u64, &str, &str, f32, f32, f32, bool); 22] = [
-    (1, "kick", "tight kit", 0.0, 0.05, 0.95, false),
-    (2, "snare", "tight kit", 0.05, 0.25, 0.68, false),
-    (3, "hats", "tight kit", 0.25, 0.1, 0.6, false),
-    (4, "perc", "storm kit", -0.1, 0.35, 0.58, false),
-    (5, "sub", "808 bass", 0.0, 0.0, 0.85, true),
-    (6, "bass", "bass", 0.0, 0.05, 0.62, true),
-    (7, "reese", "reese bass", 0.0, 0.05, 0.55, true),
-    (8, "pad", "dark pads", -0.15, 0.6, 0.7, false),
-    (9, "air", "air pads", 0.15, 0.7, 0.5, false),
-    (10, "choir", "choir pads", 0.0, 0.8, 0.85, false),
-    (11, "strings", "strings", 0.1, 0.6, 0.7, false),
-    (12, "arp", "saw pluck", -0.35, 0.35, 0.38, false),
-    (13, "lead", "saw lead", 0.05, 0.45, 0.48, true),
-    (14, "vibes", "vibes", 0.3, 0.6, 0.6, false),
-    (15, "marimba", "marimba", -0.25, 0.4, 0.62, false),
-    (16, "epiano", "epiano", -0.1, 0.4, 0.55, false),
-    (17, "organ", "organ", 0.1, 0.35, 0.5, false),
-    (18, "brass", "brass", 0.15, 0.4, 0.45, false),
-    (19, "oud", "oud", -0.2, 0.5, 0.75, true),
-    (20, "acid", "acid", 0.0, 0.15, 0.8, true),
-    (21, "gong", "gong", 0.0, 0.85, 0.5, false),
-    (22, "glass", "glass", -0.3, 0.65, 0.6, false),
+/// The tracks: (id, name, row, pan, room, level).
+pub const TRACKS: [Seat; 22] = [
+    (1, "kick", "tight kit", 0.0, 0.05, 1.421),
+    (2, "snare", "tight kit", 0.05, 0.25, 1.017),
+    (3, "hats", "tight kit", 0.25, 0.1, 0.898),
+    (4, "perc", "kit", -0.1, 0.35, 0.819),
+    (5, "sub", "subbass", 0.0, 0.0, 0.85),
+    (6, "bass", "bass", 0.0, 0.05, 0.62),
+    (7, "reese", "reese bass", 0.0, 0.05, 0.55),
+    (8, "pad", "darkpad", -0.15, 0.6, 1.135),
+    (9, "air", "air pads", 0.15, 0.7, 0.601),
+    (10, "choir", "choir", 0.0, 0.8, 0.85),
+    (11, "strings", "strings", 0.1, 0.6, 0.7),
+    (12, "arp", "pluck", -0.35, 0.35, 0.38),
+    (13, "lead", "saw lead", 0.05, 0.45, 0.48),
+    (14, "vibes", "vibes", 0.3, 0.6, 0.6),
+    (15, "marimba", "marimba", -0.25, 0.4, 0.62),
+    (16, "epiano", "epiano", -0.1, 0.4, 0.55),
+    (17, "organ", "organ", 0.1, 0.35, 0.5),
+    (18, "brass", "trumpet", 0.15, 0.4, 0.45),
+    (19, "oud", "oud", -0.2, 0.5, 0.75),
+    (20, "acid", "acid", 0.0, 0.15, 0.8),
+    (21, "gong", "gong", 0.0, 0.85, 0.5),
+    (22, "glass", "glass", -0.3, 0.65, 0.511),
 ];
 
-pub fn song() -> Song {
+pub fn sheet() -> Sheet {
     let p = parts().clone();
-    let bars = SONG_BARS as u32;
     let notes: [Vec<Note>; 22] = [
         p.kick, p.snare, p.hats, p.perc, p.sub, p.bass, p.reese, p.pad, p.air, p.choir, p.strings,
         p.arp, p.lead, p.vibes, p.marimba, p.epiano, p.organ, p.brass, p.oud, p.acid, p.gong,
         p.glass,
     ];
-    let tracks = TRACKS
-        .iter()
-        .zip(notes)
-        .filter_map(|(&spec, notes)| make_track(spec, notes))
-        .collect();
-    sm::build_song(BPM, bars, 0.05, 0.2, 0.92, tracks)
+    let mut notes = notes.into_iter();
+    let bus = Bus {
+        tape: 0.05,
+        echo: 0.2,
+        level: 0.92,
+    };
+    let mut sheet = build_sheet(BPM, bus, &TRACKS, |_| notes.next().unwrap_or_default());
+    ride_seats(&mut sheet, &RIDDEN, SONG_BARS, ride);
+    sheet
 }
 
 // ---------------------------------------------------------------- the mix
+
+/// The duck under the kick and the swell through a build at `beat`.
+fn ride(beat: f64) -> (f32, f32) {
+    let bar = (beat / 4.0).floor().max(0.0) as u32;
+    let phase = beat.fract() as f32;
+    let s = sec(bar);
+    let duck = if s.kick != Kick::None {
+        1.0 - 0.6 * (-phase * 9.0).exp()
+    } else {
+        1.0
+    };
+    // Through a build the pads and hats rise from half to full.
+    let in_bar = ((beat / 4.0).fract()) as f32;
+    let swell = if s.roll { 0.45 + 0.65 * in_bar } else { 1.0 };
+    (duck, swell)
+}
 
 /// The score, as the engine plays it.
 pub struct Music;
 
 impl Score for Music {
-    fn song(&self) -> Song {
-        song()
+    fn sheet(&self) -> Sheet {
+        sheet()
     }
 
     fn bars(&self) -> f64 {
@@ -759,27 +776,13 @@ impl Score for Music {
         (88.0, 96.0)
     }
 
-    fn ride(&self, beat: f64, seq: &mut mixer::Seq) {
-        let bar = (beat / 4.0).floor().max(0.0) as u32;
-        let phase = beat.fract() as f32;
-        let s = sec(bar);
-        let duck = if s.kick != Kick::None {
-            1.0 - 0.6 * (-phase * 9.0).exp()
-        } else {
-            1.0
-        };
-        // Through a build the pads and hats rise from half to full.
-        let in_bar = ((beat / 4.0).fract()) as f32;
-        let swell = if s.roll { 0.45 + 0.65 * in_bar } else { 1.0 };
-        ride_strips(seq, &RIDDEN, duck, swell);
-    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use engine::music::{SR, render_spectrum, rms, silent_parts};
-    use synth::score::Sound;
+    use synth::sheet::Sound;
+    use engine::music::{render_slice, render_spectrum, rms, silent_parts};
 
     /// Each part, soloed in a bar where the score has it play, is heard.
     #[test]
@@ -790,8 +793,8 @@ mod tests {
             (13, 22), (14, 2), (15, 14), (16, 33), (17, 61), (18, 41),
             (19, 85), (20, 77), (21, 84), (22, 14),
         ];
-        let s = song();
-        assert_eq!(s.tracks.len(), 22, "every instrument exists");
+        let s = sheet();
+        assert_eq!(s.players.len(), 22, "every instrument exists");
         let quiet = silent_parts(
             &s,
             parts.map(|(id, bar)| (id, Some(f64::from(bar) * 4.0 - 0.25))),
@@ -806,19 +809,11 @@ mod tests {
     /// nothing in it, the bar after comes back.
     #[test]
     fn breaths_are_silent() {
-        let s = song();
+        let beat = 60.0 / f64::from(BPM);
         for bar in [27u32, 55, 83, 103] {
             assert!(sec(bar).breath, "bar {bar} breathes");
-            let mut seq = mixer::Seq::of(&s);
-            seq.warm();
-            seq.seek(f64::from(bar) * 4.0 + 3.3);
-            let mut buf = vec![0.0f32; (SR * 0.25) as usize * 2];
-            synth::play::Render::render(&mut seq, &mut buf);
-            let quiet = rms(&buf);
-            let mut loud = vec![0.0f32; (SR * 0.5) as usize * 2];
-            seq.seek(f64::from(bar + 1) * 4.0);
-            synth::play::Render::render(&mut seq, &mut loud);
-            let back = rms(&loud);
+            let quiet = rms(&render_slice(&Music, (f64::from(bar) * 4.0 + 3.3) * beat, 0.25));
+            let back = rms(&render_slice(&Music, f64::from(bar + 1) * 4.0 * beat, 0.5));
             assert!(
                 quiet < back * 0.5,
                 "bar {bar}: breath {quiet:.4} vs after {back:.4}"
