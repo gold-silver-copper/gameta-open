@@ -20,7 +20,7 @@ const IN_TEN: usize = 4;
 /// summed over the forties). This list only gets shorter: none may have fewer
 /// still, and one that has enough has to be taken out. (Counted on the dice
 /// that keep neighbours three places apart; other dice, other songs.)
-const NARROW: &[(&str, &str, usize, usize)] = &[("living", "razor", 35, 15)];
+const NARROW: &[(&str, &str, usize, usize)] = &[];
 
 /// The first songs of each style of a genre, by their forms: of the styles that
 /// fall to this part of `parts`.
