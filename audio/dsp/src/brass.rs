@@ -338,8 +338,8 @@ const LOOSE: f32 = 0.3;
 /// What a straight mute's end, a cup's felt and a harmon's cork take of a wave a
 /// slice of the cup, or of the stem; and over what (Hz) a harmon keeps its top to itself. (Of hard walls
 /// alone, a trumpet's stem whistles at 4350 Hz.)
-const LINED: [f32; 3] = [0.015, 0.06, 0.015];
-const CORKED: f32 = 6000.0;
+const LINED: [f32; 3] = [0.015, 0.06, 0.02];
+const CORKED: f32 = 5000.0;
 /// How many places of each slice of the bell are looked at: what stands in it
 /// begins and ends where it does, not where a slice does.
 const LOOKS: usize = 4;
@@ -532,10 +532,11 @@ impl Bell {
             (straight + cup) * disc(BODY * patch.bell),
             (rim, patch.bell),
             // (What an open bell lets out: of a wave much shorter than it all, which
-            // spreads from the bore to the rim; and of longer ones less, twice over.)
+            // spreads from the bore to the rim; and of longer ones less, twice over. A
+            // harmon's cork holds back a little more of the long ones.)
             (
                 patch.bore / patch.bell * ((straight + cup) * WALLS.0 + harmon * WALLS.1),
-                1.45 * C / patch.flare,
+                (1.45 + 0.35 * harmon) * C / patch.flare,
             ),
         );
     }
