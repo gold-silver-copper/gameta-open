@@ -53,8 +53,6 @@ pub struct Player {
     /// How the kit is heard: the room (dB), its tail (s), the top (Hz) and
     /// how hard it is pressed (0..1); `None` when not written.
     pub mics: Option<[f32; 4]>,
-    /// How far under everybody else they stand where they play (dB), if they say.
-    pub under: Option<f32>,
     /// Pedals under the drummer's feet.
     pub feet: u32,
     /// How often the drummer slips ghost strokes between beats (0..1).
@@ -856,7 +854,6 @@ fn player(ev: &mut Eval, p: &Node, here: &Here) -> R<Player> {
         },
         skins: [0.0; 4],
         mics: None,
-        under: None,
         feet: 1,
         ghosts: None,
         pocket: None,
@@ -952,7 +949,6 @@ fn player(ev: &mut Eval, p: &Node, here: &Here) -> R<Player> {
                 ]);
             }
             ("afterimage", [r]) => out.afterimage = Some(f64::from(r.clamp(0.0, 0.98))),
-            ("under", [db]) => out.under = Some(db.clamp(0.0, 40.0)),
             ("feet", [n]) => out.feet = *n as u32,
             ("ghosts", [x]) => out.ghosts = Some(f64::from(x.clamp(0.0, 1.0))),
             ("pocket", [x]) => out.pocket = Some(f64::from(x.clamp(-1.0, 1.0))),
@@ -962,7 +958,7 @@ fn player(ev: &mut Eval, p: &Node, here: &Here) -> R<Player> {
             ("tape", [bpm, worn]) => out.tape = Some((*bpm as u32, *worn)),
             _ => {
                 return s.fault(format!(
-                    "a player has no setting {s}; there are level, under, pan, wide, room, echo, echoes, place, cut, top, tape, skins, mics, feet, afterimage, hands; and on its instrument {}",
+                    "a player has no setting {s}; there are level, pan, wide, room, echo, echoes, place, cut, top, tape, skins, mics, feet, afterimage, hands; and on its instrument {}",
                     super::turned::there_are(instrument)
                 ));
             }
@@ -1187,12 +1183,7 @@ pub(super) fn scored(
     let mut score = Score::new(plan.chart(desk(song, &plan, &hushes, &leans)?));
     let mut said = Vec::new();
     let mut echoing: Vec<Rc<str>> = Vec::with_capacity(OWN_ECHOES);
-    let stand = stands(song, &plan);
-    let players = song.players.iter().cloned().map(|mut p| {
-        p.channel.level += stand.get(&p.name).copied().unwrap_or(0.0);
-        p
-    });
-    for p in &players.collect::<Vec<_>>() {
+    for p in &song.players {
         let mut own: Vec<Event> = (song.music.events.iter())
             .filter(|e| e.part.as_ref() == Some(&p.name))
             .cloned()
@@ -1539,18 +1530,6 @@ fn master_press(raw_db: f64, (makeup, drive): (f32, f32)) -> f32 {
 /// with amp compression on distorted guitars, ring length by instrument class,
 /// and the master's glue and drive as a soft limit.
 fn as_played(song: &Song, plan: &Plan) -> Vec<f32> {
-    let all = powers(song, plan).0;
-    (all.iter())
-        .map(|p| match *p > 0.0 {
-            true => master_press(10.0 * p.log10(), song.press),
-            false => f32::NEG_INFINITY,
-        })
-        .collect()
-}
-
-/// How loud each section is as its players play it, before the master (power): all of
-/// them together, and each by themselves.
-fn powers<'a>(song: &'a Song, plan: &Plan) -> (Vec<f64>, BTreeMap<&'a str, Vec<f64>>) {
     const BASE: f64 = -12.5;
     const GDIST_OFF: f64 = -2.4;
     const GDIST_VEL: f64 = 0.34;
@@ -1573,7 +1552,6 @@ fn powers<'a>(song: &'a Song, plan: &Plan) -> (Vec<f64>, BTreeMap<&'a str, Vec<f
     let hushed = hushes(&song.music).unwrap_or_default();
     let bar_sec = 240.0 / f64::from(song.bpm.max(1));
     let mut power = vec![0.0f64; plan.sections.len()];
-    let mut each: BTreeMap<&str, Vec<f64>> = BTreeMap::new();
 
     // (Who only joins it to the next is no measure of how loud a section is.)
     let joining = super::music::joining(&song.music.events);
@@ -1672,55 +1650,21 @@ fn powers<'a>(song: &'a Song, plan: &Plan) -> (Vec<f64>, BTreeMap<&'a str, Vec<f
             }
             _ => continue,
         };
-        let heard = 10f64.powf(db / 10.0) * eff_sec;
-        let own = each
-            .entry(&pl.name)
-            .or_insert_with(|| vec![0.0; plan.sections.len()]);
-        for slot in [power.get_mut(at), own.get_mut(at)].into_iter().flatten() {
-            *slot += heard;
+        if let Some(slot) = power.get_mut(at) {
+            *slot += 10f64.powf(db / 10.0) * eff_sec;
         }
     }
-    for all in std::iter::once(&mut power).chain(each.values_mut()) {
-        for (p, s) in all.iter_mut().zip(&plan.sections) {
-            let long = s.span.to().to_f64() - s.span.from().to_f64();
-            *p /= (long * bar_sec).max(1e-6);
-        }
-    }
-    (power, each)
-}
 
-/// How much louder or softer whoever says `(under 12)` has to be (dB) to stand so far
-/// under the others, over the sections they play in: a drop is fuller in one song than in
-/// another. (A bass that is no wobble lies below them all and covers nobody.)
-pub(super) fn stands(song: &Song, plan: &Plan) -> BTreeMap<Rc<str>, f32> {
-    if song.players.iter().all(|p| p.under.is_none()) {
-        return BTreeMap::new();
-    }
-    let each = powers(song, plan).1;
-    let below = |p: &Player| {
-        let wobbles = matches!(
-            p.instrument,
-            Instrument::Sound(Sound::Wub(_) | Sound::Formant(_, _))
-        );
-        p.chair == Kind::Bass && !wobbles
-    };
-    let by = |p: &Player| {
-        let under = p.under?;
-        let own = each.get(&*p.name)?;
-        let there = |of: &[f64]| -> f64 {
-            let both = own.iter().zip(of).filter(|(o, _)| **o > 0.0);
-            both.map(|(_, x)| x).sum()
-        };
-        let others = (song.players.iter()).filter(|o| o.name != p.name && !below(o));
-        let all: f64 = (others.filter_map(|o| each.get(&*o.name)))
-            .map(|o| there(o))
-            .sum();
-        let is = 10.0 * (all / there(own)).log10();
-        // (Alone, or silent, they are as loud as they are.)
-        is.is_finite()
-            .then(|| (p.name.clone(), (is as f32 - under).clamp(-12.0, 12.0)))
-    };
-    song.players.iter().filter_map(by).collect()
+    (power.iter().zip(&plan.sections))
+        .map(|(p, s)| {
+            let sec_sec = ((s.span.to().to_f64() - s.span.from().to_f64()) * bar_sec).max(1e-6);
+            if *p <= 0.0 {
+                f32::NEG_INFINITY
+            } else {
+                master_press(10.0 * (*p / sec_sec).log10(), song.press)
+            }
+        })
+        .collect()
 }
 
 /// So many seconds, in bars (to a 4096th of one).

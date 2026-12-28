@@ -54,28 +54,6 @@ fn there_are_two_hands_and_each_strikes_its_own() {
     assert!(slap.contains("no hand drum"), "{slap}");
 }
 
-/// Who stands so far under the others is lifted as they are, but not by a sub: that lies
-/// below a hand and covers none of it.
-#[test]
-fn a_hand_stands_as_far_under_a_full_drop_as_under_a_thin_one() {
-    let moved = |kit: i32, wub: i32, sub: i32| {
-        let page = format!(
-            "(song t (bpm 140) (key d minor) (players (drums tight-kit (level {kit})) \
-             (wub plain-bass (level {wub})) (sub 808-bass (level {sub})) (skin conga (under 15))) \
-             (section 2 full (drums (grid (kick \"X-------\") (snare \"----X---\"))) \
-             (wub (loop (tune (1 2) (3 2)))) (sub (loop (tune (1 4)))) \
-             (skin (grid (tone \"--x---x-\")))))"
-        );
-        let song = song("page", &page, shelf).unwrap_or_else(|f| panic!("{f}"));
-        play::stands(&song, &play::plan(&song).unwrap())["skin"]
-    };
-    let thin = moved(0, 0, 0);
-    let near = |is: f32, asked: f32| (is - asked).abs() < 0.05;
-    let (full, deep) = (moved(4, 4, 0), moved(0, 0, 9));
-    assert!(near(full, thin + 4.0), "{thin}, {full} in a fuller one");
-    assert!(near(deep, thin), "{thin}, {deep} over a loud sub");
-}
-
 /// Deep's hand leaves the kick and the snare their places, is not in every song, and in
 /// none from the first bar to the last.
 #[test]

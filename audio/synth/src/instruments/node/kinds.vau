@@ -9,7 +9,7 @@
 ;                     at 24, and a page says its own on top. Of all who are of one sound one
 ;                     says it, and the others have it from there;
 ;   (in-song -2.7)    how much more in a song (dB), where that phrase says too little: held
-;                     chords, long notes, a bass's riff;
+;                     chords, long notes, a bass's riff, a hand's soft strokes under a drop;
 ;   (raised 12)       how much louder it is made than it was when the first tapes were (dB): a
 ;                     take turns it down by so much, so that how hard its compressor grips is
 ;                     not up to how loud a row happens to be made;
@@ -190,14 +190,14 @@
 (row struck-sub (level -7.7))
 (row struck-pad (level 13.6))
 (row timpani (level -8.4))
-(row conga (kin percussion) (level -0.6) (in-song -3.7) (under-a-hand open slap muted tip))
+(row conga (kin percussion) (level -0.6) (in-song 0.3) (under-a-hand open slap muted tip))
 (row bongo (kin percussion) (level 1.8) (in-song -5.5) (under-a-hand open slap muted tip))
 (row cowbell (level -3.2))
 (row clave (level 0.3))
 (row guiro (level 14.9))
 (row tabla (level -6.1))
 (row kethuk (level 3.8))
-(row kendang (kin percussion) (level -0.6) (in-song 1.1) (under-a-hand bass tak dhe ket))
+(row kendang (kin percussion) (level -0.6) (in-song 4.6) (under-a-hand bass tak dhe ket))
 (row gankogui (level -6.4))
 (row axatse (level 12.2))
 (row kagan (level -0.4))
@@ -210,7 +210,7 @@
 (row open-hat (level 4.9))
 (row tapan (level -3.3))
 (row bodhran (level -1.5))
-(row darbuka (kin percussion) (level -0.2) (in-song 1.1) (under-a-hand doum tek ka ka))
+(row darbuka (kin percussion) (level -0.2) (in-song 2.1) (under-a-hand doum tek ka ka))
 (row cajon (level 3.5))
 (row palmas (level 15.2))
 (row surdo (level -5.8))
