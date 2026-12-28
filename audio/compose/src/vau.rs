@@ -32,6 +32,7 @@ pub mod recoil;
 mod seam;
 mod sounds;
 mod strip;
+mod table;
 pub mod tape;
 pub mod tether;
 mod tunes;

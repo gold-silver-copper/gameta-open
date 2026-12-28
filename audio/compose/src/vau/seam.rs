@@ -286,7 +286,13 @@ pub(super) fn only_for(
     let said = format!("({} music player...)", call.head().unwrap_or("only-for"));
     let ([m], who) = leading(call, x, &said)?;
     let who = players(ev, who)?;
-    let mut m = ev.music(m, here)?;
+    // (In a look at a scene nobody else is played: what they play is asked for by
+    // whoever listens to them.)
+    let wanted = ev.first_round.then(|| who.clone());
+    let outer = std::mem::replace(&mut ev.wanted, wanted);
+    let m = ev.music(m, here);
+    ev.wanted = outer;
+    let mut m = m?;
     let theirs = |e: &Event| e.part.as_ref().is_some_and(|p| who.contains(p));
     let low = |who: &Rc<str>| {
         let p = ev.song.players.iter().find(|p| p.name == *who);
@@ -393,6 +399,7 @@ pub(super) fn joined(
     seam: &Music,
     scene: &Music,
     key: u16,
+    reach: impl Fn(&str) -> Option<(f32, f32)>,
 ) -> Result<Music, Refused> {
     let line = song.len.0;
     let mut scene = scene.clone();
@@ -421,6 +428,7 @@ pub(super) fn joined(
     stand(&mut events, (&scene, song), Q::ZERO, key, |e| {
         e.at >= Q::ZERO
     })?;
+    brought_down(&mut events, reach);
     for e in &events {
         let from = line.plus(e.at)?;
         if let What::Out(who) = &e.what {
@@ -578,6 +586,35 @@ fn stand(
         }
     }
     Ok(())
+}
+
+/// Whoever is given chords in a seam that go higher than they reach has all of them
+/// so many octaves lower, if they reach those. (In a scene a hand seats a chord where
+/// it lies well; none seats these.)
+fn brought_down(events: &mut [Event], reach: impl Fn(&str) -> Option<(f32, f32)>) {
+    let mut all: BTreeMap<Rc<str>, (f32, f32)> = BTreeMap::new();
+    for e in events.iter().filter(|e| e.pull == Pull::In) {
+        if let (What::Note { pitch, .. }, Some(who)) = (&e.what, &e.part) {
+            let own = all.entry(who.clone()).or_insert((*pitch, *pitch));
+            *own = (own.0.min(*pitch), own.1.max(*pitch));
+        }
+    }
+    all.retain(|who, own| {
+        let Some((lo, hi)) = reach(who) else {
+            return false;
+        };
+        let down = ((own.1 - hi) / 12.0).ceil().max(0.0) * 12.0;
+        let fits = own.0 - down >= lo;
+        own.0 = down;
+        down > 0.0 && fits
+    });
+    for e in events.iter_mut().filter(|e| e.pull == Pull::In) {
+        if let What::Note { pitch, .. } = &mut e.what
+            && let Some((down, _)) = e.part.as_ref().and_then(|who| all.get(who))
+        {
+            *pitch -= down;
+        }
+    }
 }
 
 /// What is held over a line, held: last of all, when every note is what will be
