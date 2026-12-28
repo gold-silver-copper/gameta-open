@@ -211,13 +211,68 @@ pub const RAISED: &[(&str, f32)] = &[
     ("witch voice", 12.0),
 ];
 
-/// How much louder row `name` is made than it was (dB).
-pub fn raised(name: &str) -> f32 {
-    let row = RAISED.iter().find(|(n, _)| *n == name);
-    row.map_or(0.0, |(_, db)| *db)
+/// How much a deck lifts a row that comes off its tape under the others (dB): to a
+/// decibel over a saw lead, and nobody is lowered. What goes on the tape is as it was, so
+/// what it plays is as lively as it was. (Measured on one tune, at ordinary strength, on a
+/// tape worn 0.6. A listener chose it over none, and it over 6 dB more.)
+///
+/// Not here, though they come off 2 dB under it: the accordion and the master accordion.
+/// Witch house, the one book that tapes them, has them 4 dB up on its page, by a listener;
+/// that counts after the tape, and the same line plays them live as well, so it cannot be
+/// less there. And no bass has been heard lifted: look at its sub and its peaks first.
+pub const LIFTED: &[(&str, f32)] = &[
+    ("saw lead", 1.0),
+    ("thall", 1.0),
+    ("808 bass", 1.4),
+    ("gong", 1.6),
+    ("temple bell", 1.7),
+    ("fm bass", 1.7),
+    ("kenong", 1.9),
+    ("tam-tam", 2.1),
+    ("saw pluck", 2.6),
+    ("pad", 2.6),
+    ("square lead", 2.8),
+    ("darkpad", 3.3),
+    ("pluck", 3.5),
+    ("glockenspiel", 3.5),
+    ("struck acid", 3.5),
+    ("dark pads", 3.8),
+    ("bowl", 4.2),
+    ("djent", 4.4),
+    ("baritone", 4.8),
+    ("scooped", 4.9),
+    ("sludge", 5.1),
+    ("worn keys", 5.1),
+    ("guitar", 5.5),
+    ("picked lead", 5.5),
+    ("lead guitar", 5.6),
+    ("lead", 5.7),
+    ("epiano", 5.7),
+    ("eight string", 6.2),
+    ("talkbox", 6.2),
+    ("music box", 7.0),
+    ("bassgtr", 8.6),
+    ("clean", 8.7),
+    ("wobble bass", 10.1),
+    ("growl bass", 11.5),
+];
+
+/// What a table says of row `name`, if anything.
+fn said(table: &[(&str, f32)], name: &str) -> Option<f32> {
+    table.iter().find(|(n, _)| *n == name).map(|(_, db)| *db)
 }
 
 /// Row `name`'s level, if it has one.
 pub fn of(name: &str) -> Option<f32> {
-    LEVELS.iter().find(|(n, _)| *n == name).map(|(_, db)| *db)
+    said(LEVELS, name)
+}
+
+/// How much louder row `name` is made than it was (dB: [`RAISED`]).
+pub fn raised(name: &str) -> f32 {
+    said(RAISED, name).unwrap_or(0.0)
+}
+
+/// How much a deck lifts row `name` (dB: [`LIFTED`]).
+pub fn lifted(name: &str) -> f32 {
+    said(LIFTED, name).unwrap_or(0.0)
 }

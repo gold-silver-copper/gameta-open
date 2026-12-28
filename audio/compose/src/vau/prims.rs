@@ -7,11 +7,11 @@ use super::eval::{
 };
 use super::music::{Event, Length, Music, Pull, Taken, Told, What};
 use super::read::{At, Form, Node};
+use super::table::Words;
 use super::tape::{self, Read};
 use super::ways;
 use crate::pattern::time::Q;
 use crate::pattern::tower::Scale;
-use std::collections::HashMap;
 use std::rc::Rc;
 use std::sync::OnceLock;
 use synth::instruments::node::{Drum, sounds::Line};
@@ -230,6 +230,8 @@ const PRIMS: &[(&str, Prim)] = &[
     ("item-by-item", item_by_item),
     ("past", past),
     ("letters", letters),
+    ("furthest", furthest),
+    ("window", window),
     ("restruck", restruck),
     ("rewrite", |_, c, _, _| {
         c.fault(
@@ -457,7 +459,7 @@ const PRIMS: &[(&str, Prim)] = &[
 ];
 
 pub fn named(w: &str) -> Option<Prim> {
-    static NAMED: OnceLock<HashMap<&str, Prim>> = OnceLock::new();
+    static NAMED: OnceLock<Words<&str, Prim>> = OnceLock::new();
     NAMED
         .get_or_init(|| PRIMS.iter().copied().collect())
         .get(w)
@@ -1485,6 +1487,17 @@ fn has_line(l: &Node, who: &str, players: &[super::play::Player]) -> bool {
         Some(h) if players.iter().any(|p| &*p.name == h) => false,
         _ => (l.list()).is_some_and(|x| x.iter().any(|y| has_line(y, who, players))),
     }
+}
+
+/// Whether this line of a scene is needed to tell what `who` play there: not if it is
+/// other players' and gives them nothing. (Whoever sits at a kit trades half bars
+/// with everybody else who does.)
+fn is_wanted(l: &Node, who: &[Rc<str>], players: &[super::play::Player]) -> bool {
+    let kit = |p: &&super::play::Player| p.sits_at_a_kit();
+    let drums = (players.iter().filter(kit)).any(|p| who.contains(&p.name));
+    let theirs = |p: &super::play::Player| who.contains(&p.name) || drums && p.sits_at_a_kit();
+    (players.iter()).any(|p| theirs(p) && says(l, &p.name))
+        || !(players.iter()).any(|p| has_line(l, &p.name, players))
 }
 
 /// Whether a line gives anything to `who`.
@@ -3744,6 +3757,49 @@ fn past(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
     Ok(Value::Code(call.saying(Form::List(all.into()))))
 }
 
+/// `(furthest bar 1)`: the highest step of a written tune, and `(furthest bar -1)`
+/// the lowest, upside down. A rest or a note by its name is no step; of none it is
+/// -99.
+fn furthest(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
+    let [m, side] = operands(call, x, "(furthest tune side)")?;
+    let bar = items(ev, call, std::slice::from_ref(m), here)?;
+    let side = ev.num(side, here)?;
+    let mut most = Q::bars(-99);
+    for n in bar.list().unwrap_or_default().iter().skip(1) {
+        let what = n.list().and_then(<[Node]>::first).unwrap_or(n);
+        if what.word().is_none() {
+            most = most.max(ev.num(what, here)?.scale(side).blame(n)?);
+        }
+    }
+    Ok(number(most))
+}
+
+/// `(window 1 3 bar)`: the notes of a written tune between two of its beats, one
+/// that goes over an edge cut there.
+fn window(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
+    let [from, to, m] = operands(call, x, "(window from to tune)")?;
+    let (from, to) = (ev.num(from, here)?, ev.num(to, here)?);
+    let bar = items(ev, call, std::slice::from_ref(m), here)?;
+    let bar = written_out(&bar);
+    let made = |form| call.saying(form);
+    let mut all = vec![made(Form::Word("tune".into()))];
+    let mut at = Q::ZERO;
+    for n in bar.list().unwrap_or_default().iter().skip(1) {
+        let Some([what, beats, ..]) = n.list() else {
+            return n.fault("a written note has its beats");
+        };
+        let end = at.plus(ev.num(beats, here)?).blame(n)?;
+        let (starts, ends) = (at.max(from), end.min(to));
+        if starts < ends {
+            let long = ends.minus(starts).blame(n)?;
+            let long = made(Form::Num(long, chance::spelt(long).into()));
+            all.push(made(Form::List([what.clone(), long].into())));
+        }
+        at = end;
+    }
+    Ok(Value::Code(made(Form::List(all.into()))))
+}
+
 /// What a phrase that is another's name stands for.
 fn followed(n: &Node, names: &Rc<Names>) -> Node {
     let (mut node, mut names) = (n.clone(), names.clone());
@@ -4076,6 +4132,7 @@ fn paced_by(ev: &mut Eval, says: &[Node], len: Q, there: &Here) -> R<Q> {
 
 /// `(section 16 full lines...)`: its lines all at once, over 16 bars.
 fn section(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
+    let wanted = ev.wanted.take();
     let ([n, role], lines) = leading(call, x, "(section bars role lines...)")?;
     let len = Q::bars(ev.whole(n, here)?);
     if len <= Q::ZERO || len > Q::bars(super::play::LONGEST) {
@@ -4170,6 +4227,15 @@ fn section(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
     if let [_, two, ..] = &*stands {
         return two.fault("a section stands on one thing");
     }
+    // (Everybody is in it, and whoever listens hears them; these are played.)
+    let all_lines = lines;
+    let lines: Vec<Node> = match wanted {
+        Some(who) => (all_lines.iter())
+            .filter(|l| is_wanted(l, &who, &ev.song.players))
+            .cloned()
+            .collect(),
+        None => all_lines.clone(),
+    };
     let mut rewrote = std::mem::take(&mut ev.between);
     let mut ways: Vec<Way> = Vec::new();
     let mut times = changes.keys().copied().skip(1).collect::<Vec<Q>>();
@@ -4184,13 +4250,13 @@ fn section(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
         for l in edits {
             // (An edit can listen to who plays here, as they are before it.)
             let place = ways.last().map_or(&there, |w| &w.place);
-            let outer = ev.section.replace(Section::of(&lines, place));
+            let outer = ev.section.replace(Section::of(&all_lines, place));
             let told = rewritten(ev, l, long, &now);
             ev.section = outer;
             rewrote.extend((told?.into_iter()).map(|t| Told { at: *from, ..t }));
         }
         let place = stood_on(ev, stands.first(), &there)?;
-        let outer = ev.section.replace(Section::of(&lines, &place));
+        let outer = ev.section.replace(Section::of(&all_lines, &place));
         let mut played = Vec::with_capacity(lines.len());
         let mut wrong = None;
         for l in &lines {
