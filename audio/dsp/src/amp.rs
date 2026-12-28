@@ -50,6 +50,8 @@ fn triode(u: f32) -> f32 {
 struct Stage {
     gain: f32,
     bias: f32,
+    /// What it gives at rest.
+    rest: f32,
     shift: f32,
     charge: f32,
     settle: f32,
@@ -62,6 +64,7 @@ impl Stage {
         Stage {
             gain,
             bias,
+            rest: triode(bias),
             shift: 0.0,
             charge: 1.0 / (0.01 * high),
             settle: (-1.0 / (0.03 * high)).exp(),
@@ -72,7 +75,7 @@ impl Stage {
 
     fn run(&mut self, x: f32) -> f32 {
         let u = self.gain * x + self.bias + self.shift;
-        let y = triode(u) - triode(self.bias);
+        let y = triode(u) - self.rest;
         self.shift = (self.shift * self.settle - self.charge * u.max(0.0)).clamp(-0.4, 0.0);
         if self.shift.abs() < TINY {
             self.shift = 0.0;
