@@ -1286,13 +1286,10 @@ fn what_is_left_out_is_the_players_own() {
              (song t (bpm 120) (key d minor) (players (growl haze {line}) (drums tr808)) {lines})"
         );
         let p = piece_of("test", 0, page).unwrap();
-        let mut part = (p.score.parts().iter())
+        let (_, part, ..) = (p.score.parts().iter())
             .find(|p| p.0.starts_with("growl"))
-            .unwrap()
-            .1
-            .clone();
-        let strip = super::super::strip::of(&mut part).unwrap();
-        near(strip.wide.as_ref().unwrap(), own, 0.5);
+            .unwrap();
+        near(part.out().wide.as_ref().unwrap(), own, 0.5);
     }
     let loud = "(level (while (playing drums) -6))";
     near(
