@@ -870,6 +870,10 @@ fn launch_seed(asked: Option<u64>, windowed: bool) -> u64 {
 }
 
 fn main() -> Result<(), String> {
+    if std::env::args().nth(1).as_deref() == Some("scratchnext") {
+        scratch_next();
+        return Ok(());
+    }
     let launch = Launch::from_env(Seeded::Yes)?;
     let asked = parse(&launch.args)?;
     let seed = launch_seed(launch.seed()?, asked.job == Job::Window);
@@ -888,6 +892,40 @@ fn main() -> Result<(), String> {
             window::launch(config, &launch, || {
                 live::start(tune, &opening(&asked), &asked.device).map(live::Window::new)
             })
+        }
+    }
+}
+
+/// Scratch: a Next as it is heard, lifted and not.
+fn scratch_next() {
+    use radio::Sheet as _;
+    use std::io::Write as _;
+    use std::sync::atomic::AtomicBool;
+    use synth::song::{EngineFrame, SongFrame};
+    let rate = compose::pattern::lower::RATE; let r = rate as usize; let q = synth::song::Q as u64;
+    for (k, (g, a, b)) in [("dungeon synth", 44u64, 45u64), ("thall", 20, 21), ("living", 53, 54)].into_iter().enumerate() {
+        let pa = Tune { genre: g, number: a }.write(false, &mut Default::default()).unwrap(); let pb = Tune { genre: g, number: b }.write(false, &mut Default::default()).unwrap();
+        let hard = *pa.sheet.sections.iter().find(|s| s.role == compose::pattern::score::Role::Hard).unwrap_or(&pa.sheet.sections[0]);
+        let bar = (hard.from + 9.0 * f64::from(rate) / pa.sheet.frames_per_bar()).min(hard.to - 0.25);
+        let at = (pa.song.latency() + (bar * pa.sheet.frames_per_bar()) as u64) / q * q;
+        let lift = pb.sheet.lifted(&pa.sheet, bar).unwrap_or_default();
+        for lifted in [false, true] {
+            let (mut host, engine) = synth::mixer::Host::new(&radio::sound::engine_config(rate)).unwrap(); let stats = radio::sound::Stats::new(1.0);
+            host.seek_at(&pa.song, EngineFrame(0), SongFrame(0)).unwrap();
+            let (mut feeder, mut tap) = radio::sound::split(radio::sound::Deck::new(engine, stats.clone(), rate, |_| {}), stats.clone(), rate, Arc::new(AtomicBool::new(true)));
+            let mut x: Vec<f32> = Vec::new(); let mut block = [0f32; 1024]; let mut landed = false; let fpb = pb.sheet.frames_per_bar(); let zero = at + pb.song.latency();
+            let end = zero as usize + ((lift.1 * fpb) as usize + 8 * r).min(45 * r);
+            while x.len() < 2 * end {
+                if !landed && stats.frame() + 12_000 > at { host.seek_at(&pb.song, EngineFrame(at), SongFrame(0)).unwrap(); stats.duck(at); if lifted { stats.lifts(radio::lift::Lift { from: at, until: zero + (lift.1 * fpb) as u64, db: lift.0 }); } landed = true; }
+                while feeder.feed() {} tap.fill(&mut block); x.extend(block); host.drain();
+            }
+            let from = at as usize - 8 * r; let loud = |a: usize, b: usize| compose::pattern::measure::loudness(&x, rate as f32, 240.0, (a as f64 / f64::from(rate), b as f64 / f64::from(rate)));
+            println!("HEARD pair{} {g} {a} into {b} lifted {lifted} by {:.2} dB until {:.1} s: old {:.1}, first 5 s {:.1}, first 15 s {:.1}, last 5 s {:.1}", k + 1, lift.0, lift.1 * fpb / f64::from(rate), loud(from, at as usize), loud(zero as usize, zero as usize + 5 * r), loud(zero as usize, zero as usize + 15 * r), loud(end - 5 * r, end));
+            let g = 10f32.powf(-6.0 / 20.0); let n = end - from; let y: Vec<f32> = x[2 * from..2 * end].iter().enumerate().map(|(i, v)| { let i = i / 2; v * g * (i as f32 / (0.3 * r as f32)).min(1.0) * ((n - i) as f32 / r as f32).min(1.0) }).collect();
+            let mut f = std::io::BufWriter::new(std::fs::File::create(format!("pair{}-{}.wav", k + 1, if lifted { "lifted" } else { "plain" })).unwrap()); let n = (y.len() * 2) as u32;
+            f.write_all(b"RIFF").unwrap(); f.write_all(&(36 + n).to_le_bytes()).unwrap(); f.write_all(b"WAVEfmt ").unwrap(); f.write_all(&16u32.to_le_bytes()).unwrap(); f.write_all(&1u16.to_le_bytes()).unwrap(); f.write_all(&2u16.to_le_bytes()).unwrap();
+            f.write_all(&rate.to_le_bytes()).unwrap(); f.write_all(&(rate * 4).to_le_bytes()).unwrap(); f.write_all(&4u16.to_le_bytes()).unwrap(); f.write_all(&16u16.to_le_bytes()).unwrap(); f.write_all(b"data").unwrap(); f.write_all(&n.to_le_bytes()).unwrap();
+            for v in &y { f.write_all(&((v.clamp(-1.0, 1.0) * 32767.0).round() as i16).to_le_bytes()).unwrap(); }
         }
     }
 }
