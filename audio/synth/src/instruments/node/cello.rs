@@ -44,8 +44,8 @@ use crate::song::{
     What,
 };
 use dsp::cello::{
-    Ask, Bow, Bowing, Cellist as DspCellist, Cello as DspCello, Feel, Hand, Lies, Playing, Pluck, Pull,
-    STOPS, STRINGS, Size, Stop, Turns,
+    Ask, Bow, Bowing, Cellist as DspCellist, Cello as DspCello, Feel, Hand, Lies, Playing, Pluck,
+    Pull, STOPS, STRINGS, Size, Stop, Turns,
     size::{OUT, node_by},
 };
 use dsp::{Resampler, Restore};
@@ -803,8 +803,16 @@ impl CelloNode {
             let by = own * draw.place * (1.0 - 0.35 * self.expr_timbre);
             let near = how.near(loud, by).clamp(0.035, most);
             // (By the bridge it is the glass that is wanted: on a node there is none.)
-            let near = if note.bowing.mended() { node_by(&nodes, near, most) } else { near };
-            let len = if note.span_secs > 0.0 { note.span_secs } else { f32::INFINITY };
+            let near = if note.bowing.mended() {
+                node_by(&nodes, near, most)
+            } else {
+                near
+            };
+            let len = if note.span_secs > 0.0 {
+                note.span_secs
+            } else {
+                f32::INFINITY
+            };
             let v = how.pace(z, sounding, loud, len) * draw.speed * near;
             self.bow_flat +=
                 (how.tilted(dyn_gain, sounding) * draw.flat - self.bow_flat) * (dt / 0.03).min(1.0);
@@ -943,7 +951,10 @@ impl CelloNode {
             along: self.bow_along,
             flat: self.bow_flat,
         };
-        let heard = self.cello.run(&how.leaning(bow, &self.feel, || (self.expr_force, 0.0)), &hand);
+        let heard = self.cello.run(
+            &how.leaning(bow, &self.feel, || (self.expr_force, 0.0)),
+            &hand,
+        );
         if let Some(a) = self
             .active
             .filter(|a| a.bowing != Bowing::Pizzicato && a.bowing.mended())
