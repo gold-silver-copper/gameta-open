@@ -310,10 +310,10 @@
       ,@(gone-far turn) ,add-tail ,strip-wall
       (rewrite stomp full-timed) (rewrite hit (hotter 0.07) (given-to lead upper) (left-by held)) hit
       (rewrite theme bare) air)
-    '(s ,grow-pick ,@(gone-far turn) (rewrite stomp full-timed)
+    '(s ,grow-pick ,@first-end (rewrite stomp full-timed)
       (rewrite hit (hotter 0.04) (given-to lead upper)) hit
       (rewrite theme bare) ,@(if (= long 4) '(s (rewrite air longer) air) '(s air))
-      ,add-tail (rewrite theme (back-to motif) ,(a-new-end)) ,(the-chords turn) ,strip-wall)
+      ,add-tail ,@(gone-far turn) ,strip-wall)
     '(s ,grow-pick ,@first-end (rewrite hit (hotter 0.04) (joined-by (held (loop (low way))))) hit
       ,add-tail climb
       ,@(gone-far turn) (rewrite stomp full-timed) (rewrite hit (hotter 0.03) (given-to lead upper) (left-by held)) hit)))
