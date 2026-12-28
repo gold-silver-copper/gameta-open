@@ -504,6 +504,7 @@ impl Str {
     /// The first half of a sample: the fingers and the bow act, and the
     /// wave that reaches the bridge is given (m/s). `stops` are its
     /// fingers; `hair` the bow, where it is on this string.
+    #[inline(never)]
     pub fn arrive(&mut self, stops: &[Stop; STOPS], hair: Option<Hair>) -> f32 {
         let end = Tap::at(self.nut - 1.0);
         let back = end.read(&self.minus);
@@ -627,6 +628,7 @@ impl Str {
 
     /// The second half: the bridge moves at `bridge` (m/s), and the waves
     /// go on a sample.
+    #[inline(never)]
     pub fn depart(&mut self, bridge: f32) {
         self.plus.push(bridge - self.arrived);
         self.minus.push(self.from_nut);

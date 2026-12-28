@@ -350,6 +350,7 @@ impl Body {
     /// One sample: the strings bring `arriving` (the wave each has at the
     /// bridge, m/s). How the bridge moves under each string (m/s), and
     /// what the microphones hear.
+    #[inline(never)]
     pub fn run(&mut self, arriving: [f32; STRINGS]) -> ([f32; STRINGS], [f32; EARS]) {
         // Fast path when body and all arriving waves are completely at rest.
         if self.follow == 0.0
