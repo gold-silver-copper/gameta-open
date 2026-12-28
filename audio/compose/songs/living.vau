@@ -146,13 +146,88 @@
   (r climb any (w (upbeat 2 lead upper) (stop-short 1 lead upper)) (w (closing-in 4 break) (stop-short 1/2)) (w (spins-back 1 break)) (w (swells 2 sub growl) (stop-short 1/2)) (w (winds-down 2 break) (already 1 sub)) (w (stop-short 1)))
   (r drop any (w (spins-back 1 break)) (w (stop-short 1 lead upper)) (w (closing-in 2 break sub)) (w (winds-down 1 break)))
   (r any any (w (already 2 break sub)) (w (closing-in 4 break sub)) (w (swells 4 sub break)) (w (stop-short 1 lead)))))
+; Where a song of `razor` goes after its first drop: two drops and two breaths;
+; a half-timed second drop into a breath, climb, drop and growl pocket; two drops
+; into a short `growl` pocket before a climb and breath; two drops into a `growl`
+; pocket and half-timed drop with no breath yet; or two drops, a climb, a third
+; drop, a breath and a stripped growl lead-in.
+(op a-razors-way (turn long low-bed ringing) here
+  (let first-end '(s (rewrite theme ,(a-new-end)) ,(the-chords turn)))
+  (let trade '(rewrite groove (in-line kick (traded 2 3))))
+  (let fig-move (if (= (count ringing) 0) '(s) '(s (rewrite figure (struck-like motif)))))
+  (let cut-fresh '(s (rewrite habit moved-on) (rewrite cuts (back-to uncut) habit)))
+  (let growl-pocket '(section 4 quiet ,(about 0.54) (over way) (break (loop cuts)) (growl (loop low-line)) (upper (loop (free theme)))))
+  (pick
+    '(s ,@first-end ,trade (rewrite habit moved-on) (rewrite low-line (struck-like groove) fuller)
+      (rewrite drop (hotter 0.04) (joined-by ,(pick low-bed '(growl (loop low-line))))) drop
+      (rewrite theme bare) air
+      (rewrite groove half-timed) climb
+      ,@(gone-far turn) (rewrite low-line (struck-like motif)) ,@fig-move (rewrite habit moved-on)
+      (rewrite drop (hotter 0.03) (given-to lead upper)) drop
+      (rewrite air (as-a quiet) (hotter 0.10) (given-to lead upper)) air)
+    '(s (rewrite groove half-timed) ,@first-end (rewrite low-line (struck-like motif)) (rewrite habit moved-on)
+      (rewrite drop (hotter 0.04) (given-to lead upper)) drop
+      (rewrite theme bare) air
+      (rewrite groove full-timed (in-line kick (traded 2 3))) climb
+      ,@(gone-far turn) ,@fig-move (rewrite habit moved-on)
+      (rewrite drop (hotter 0.05) (joined-by ,(pick low-bed '(growl (loop low-line))))) drop
+      ,@cut-fresh ,growl-pocket)
+    '(s ,@first-end ,trade (rewrite habit moved-on) (rewrite low-line (struck-like groove) fuller)
+      (rewrite drop (hotter 0.04) (joined-by ,low-bed)) drop
+      ,@(gone-far turn) ,@cut-fresh ,growl-pocket
+      (rewrite groove half-timed) climb
+      (rewrite low-line (struck-like motif)) ,@fig-move (rewrite habit moved-on)
+      (rewrite drop (hotter 0.04) (given-to lead upper)) drop
+      (rewrite theme bare) air)
+    '(s ,@first-end ,trade (rewrite habit moved-on) (rewrite low-line (struck-like groove) fuller)
+      (rewrite drop (hotter 0.04) (joined-by ,low-bed)) drop
+      (rewrite theme bare) ,@(if (= long 4) '(s (rewrite air longer) air) '(s air))
+      (rewrite theme (back-to motif) ,(a-new-middle)) ,(the-chords turn) ,@cut-fresh ,growl-pocket
+      (rewrite groove half-timed) ,@(gone-far turn) (rewrite low-line (struck-like motif)) ,@fig-move (rewrite habit moved-on)
+      (rewrite drop (hotter 0.03) (given-to lead upper)) drop)
+    '(s ,@first-end ,trade (rewrite habit moved-on) (rewrite low-line (struck-like groove) fuller)
+      (rewrite drop (hotter 0.04) (joined-by (growl (loop low-line)))) drop
+      (rewrite groove half-timed) climb
+      (rewrite theme (back-to motif) ,(a-new-middle)) ,(the-chords turn) (rewrite low-line (struck-like motif)) ,@fig-move (rewrite habit moved-on)
+      (rewrite drop (hotter 0.03) (given-to lead upper)) drop
+      (rewrite theme bare) air
+      ,@(gone-far turn) ,@cut-fresh ,growl-pocket)))
+; And home: over a climb, at once, for sixteen bars, or softly first where it
+; has not just rested.
+(op a-razors-home (turn rested long low-bed) here
+  (let above '(s (rewrite shadow (back-to motif) ,@(a-second-voice))))
+  (let beds '(l (joined-by ,low-bed) (joined-by (keys (loop figure)))))
+  (let back-groove '(s (rewrite groove full-timed fuller) (rewrite low-line (struck-like groove)) (rewrite habit moved-on)))
+  (let last-two (the-last-scenes 'drop '(l) above back-groove '(s (rewrite habit moved-on)) '(l) beds
+    '(s (rewrite habit moved-on)) '(l (left-by keys))))
+  (let softly '(s ,@(come-home turn) (rewrite air shorter (as-a quiet) (hotter 0.10) (left-by lead) (joined-by (upper (loop (free theme))))) air
+    climb ,@back-groove (rewrite way brought-home) ,@above
+    (rewrite drop longer the-finale (given-to upper lead) (joined-by (upper (loop (free shadow)))) ,@beds (joined-by (every 8 (rewrite habit moved-on) (rewrite cuts (back-to uncut) habit)))) drop))
+  (let over-it '(s climb ,@(come-home-for-good turn) ,@last-two))
+  (let at-once '(s ,@(come-home-for-good turn) ,@last-two))
+  (let for-long '(s climb ,@back-groove ,@(come-home-for-good turn) ,@above
+    (rewrite drop longer the-finale (given-to upper lead) (joined-by (upper (loop (free shadow)))) ,@beds (joined-by (every 8 (rewrite habit moved-on) (rewrite cuts (back-to uncut) habit)))) drop))
+  (if rested
+    (if (= long 8) (pick over-it at-once for-long) (pick over-it for-long))
+    (pick over-it for-long softly softly)))
 ; Breakcore: the hand that cuts the break is what changes.
 (op a-razor () here
-  (let the-tune (a-motif (a-bar) (an-end)))
-  (let turn (between 1 6))
+  (let the-tune (a-varied-motif (a-bar) (an-end)))
+  (let turn (a-turn-for the-tune (between 1 6) 5))
   (let bpm (between 164 178))
   (let low-bed '(held (loop (low way))))
   (let ringing (maybe (keys (loop figure))))
+  (let long (pick 4 8))
+  (let opening (pick
+    '(s (section 4 open ,(about 0.32) (over way) ,low-bed (lead (loop (free theme)))) climb)
+    '(s (section 4 open ,(about 0.28) (over way) (lead (loop (faint (free theme))))) climb)
+    '(s (section 8 open ,(about 0.69) (over way) (break (loop cuts)) (lead (loop (free theme)))))
+    '(s (section 8 open ,(about 0.36) (over way) (keys (loop (arp 1 way))) (lead (loop (free theme)))) climb)
+    '(s (section 4 open ,(about 0.45) (over way) (break (far (loop cuts))) (lead (loop (free theme)))) climb)))
+  (let way-out (a-razors-way turn long low-bed ringing))
+  (let last-item (nth way-out (count way-out)))
+  (let rested (+ (is last-item 'air) (if (count last-item) (is (called last-item) 'section) 0)))
+  (let goes '(s ,@way-out ,@(a-razors-home turn rested long low-bed)))
   (seamed '(page
     ; razor: a break, and the hand that cuts it
     (use "rewriting")
@@ -174,9 +249,9 @@
     (phrase low-line (pulse ,(pick "X-----X---------" "X--X------X-----" "X-----X-----X---") (roots (low (low (low way))))))
     ; What the hand does to the break, and then a step further on.
     (phrase habit (then (in-bar 1 (,(pick 'stuttered 'hiccuped) ,(pick 2 3))) (in-bar ,(pick 3 4) (,(pick 'rolled 'stuttered) 4))))
-    (phrase climb (section 4 rise ,(about 0.57) (over way) (break (build 4 (loop cuts))) (wind (last 4 (rise 4))) ,@(maybe (held (loop (low way))))))
+    ,@(if (+ (is-said 'climb opening) (is-said 'climb goes)) '(l (phrase climb (section ,(pick 4 4 8) rise ,(about 0.57) (over way) (break (build 4 (loop cuts))) (wind (last 4 (rise 4))) ,@(maybe (held (loop (low way))))))) '(l))
     (phrase drop (section 8 full ,(about 0.79) (over way) (rewrite cuts (back-to uncut) habit) (at 5 (rewrite habit moved-on)) (at 5 (rewrite cuts (back-to uncut) habit)) (break (loop cuts)) (sub (loop low-line)) (lead (loop (free theme))) ,@ringing))
-    (phrase air (section 8 still ,(about 0.32) (over way) (lead (loop (far (free theme)))) ,@(pick '(l (held (loop way))) '(l (keys (loop (arp 1 way)))) '(l (held (loop way)) (keys (loop (arp 1 way)))))))
+    ,@(if (is-said 'air goes) '(l (phrase air (section ,long still ,(about 0.32) (over way) (lead (loop (faint (free theme)))) ,@(pick '(l (held (loop way))) '(l (keys (loop (arp 1 way)))) '(l (held (loop way)) (keys (loop (arp 1 way)))))))) '(l))
     (song ,(a-name)
       (style razor)
       (bpm ,bpm)
@@ -196,67 +271,9 @@
         (held ,(whoever 'pad (reaching 48 77) (likelier pads)) (level 0) (room -8))
         (keys ,(whoever 'keys (reaching 45 88) (likelier keys)) (level 0) (pan -0.18) (room -10))
         (wind ,(whoever 'riser (likelier noise)) (level -7) (room -12)))
-      ,@(pick
-        '(s (section 4 open ,(about 0.32) (over way) ,low-bed (lead (loop (free theme)))))
-        '(s (section 4 open ,(about 0.28) (over way) (lead (loop (far (free theme))))))
-        '(s (section 4 open ,(about 0.69) (over way) (break (loop cuts)) (lead (loop (free theme)))))
-        '(s (section 4 open ,(about 0.36) (over way) (keys (loop (arp 1 way))) (lead (loop (free theme)))))
-        '(s (section 4 open ,(about 0.45) (over way) (break (far (loop cuts))) (lead (loop (free theme))))))
-      ; (Always where it is fast: a minute and a half is short enough.)
-      ,@(if (+ (= (pick 0 1) 1) (< 169 bpm)) '(s climb) '(s))
+      ,@opening
       drop
-      ,@(pick
-        '(s
-          (rewrite theme ,(a-new-end))
-          (rewrite way (harmonised theme ,turn))
-          (rewrite groove (in-line kick (traded 2 3)))
-          (rewrite habit moved-on)
-          (rewrite low-line (struck-like groove) fuller)
-          (rewrite drop (hotter 0.04) (joined-by ,(pick low-bed '(growl (loop low-line)))))
-          drop
-          (rewrite theme bare)
-          air
-          (rewrite groove half-timed)
-          climb
-          (rewrite theme (back-to motif) ,(a-journey))
-          (rewrite way (harmonised theme ,turn))
-          (rewrite low-line (struck-like motif))
-          ,@(if (= (count ringing) 0) '(s) '(s (rewrite figure (struck-like motif))))
-          (rewrite habit moved-on)
-          (rewrite drop (hotter 0.03) (given-to lead upper))
-          drop)
-        '(s
-          (rewrite groove half-timed)
-          (rewrite theme ,(a-journey))
-          (rewrite way (harmonised theme ,turn))
-          (rewrite low-line (struck-like motif))
-          (rewrite habit moved-on)
-          (rewrite drop (hotter 0.04) (given-to lead upper))
-          drop
-          (rewrite theme bare)
-          air
-          (rewrite groove full-timed (in-line kick (traded 2 3)))
-          climb
-          (rewrite theme (back-to motif) (in-bar 1 fuller) ,(a-new-end))
-          (rewrite way (harmonised theme ,turn))
-          ,@(if (= (count ringing) 0) '(s) '(s (rewrite figure (struck-like motif))))
-          (rewrite habit moved-on)
-          (rewrite drop (hotter 0.03) (joined-by ,(pick low-bed '(growl (loop low-line)))))
-          drop))
-      ,@(pick '(s) '(s (rewrite air (as-a quiet) (hotter 0.1) (given-to lead upper)) air))
-      (rewrite groove full-timed fuller)
-      climb
-      (rewrite theme (back-to motif))
-      (rewrite way (harmonised theme ,turn))
-      (rewrite low-line (struck-like groove))
-      (rewrite habit moved-on)
-      (rewrite drop (hotter 0.03) (given-to upper lead))
-      drop
-      (rewrite habit moved-on)
-      (rewrite way brought-home)
-      (rewrite shadow (back-to motif) (against way))
-      (rewrite drop the-finale (joined-by (upper (loop (free shadow)))) (joined-by ,low-bed) (joined-by (keys (loop figure))))
-      drop
+      ,@goes
       ,(an-end-of (break (loop cuts)) (sub (loop low-line))))) (razor-ways)))
 ; How it is left: the tune and its chords going away, one of them alone, or
 ; all of it cut dead.
