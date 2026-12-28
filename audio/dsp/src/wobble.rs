@@ -55,6 +55,7 @@
 //! (it has no oscillator under the hearing range: every movement is a
 //! note's or a port's).
 
+use crate::anew::Anew;
 use crate::combine::Oversampled;
 use crate::filter::{OnePole, Svf};
 use crate::noise::White;
@@ -550,6 +551,8 @@ pub struct Wobble {
     driven: f32,
     push: f32,
     gain: f32,
+    /// What the pitch offset comes to.
+    bent: Anew,
     /// The mouth as last heard, what is added to it while a change of its
     /// driver is crossfaded (falling to nothing), and whether one is asked.
     mouth: f32,
@@ -596,6 +599,7 @@ impl Wobble {
             driven: 0.0,
             push: 1.0,
             gain: 1.0,
+            bent: Anew::default(),
             mouth: 0.0,
             handed: 0.0,
             handing: false,
@@ -623,7 +627,8 @@ impl Wobble {
             0.0
         };
         self.push = if pitch.is_finite() {
-            2f32.powf(pitch.clamp(-24.0, 24.0) / 12.0)
+            let ratio = |semitones: f32| 2f32.powf(semitones / 12.0);
+            self.bent.of(pitch.clamp(-24.0, 24.0), ratio)
         } else {
             1.0
         };

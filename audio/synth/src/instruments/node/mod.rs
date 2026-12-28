@@ -199,6 +199,7 @@ pub mod voices;
 mod whole;
 pub mod wobble;
 
+pub(crate) use crate::song::gain;
 pub use band::{Band, BandPreset, Supersaws};
 pub use blown::{Blow, Brass, BrassPreset, WoodPreset, Woodwind};
 pub use catalogue::{Entry, catalogue};
@@ -317,15 +318,6 @@ impl<F: voices::Family + Send + Sync> Listed for F {
         } else {
             "voices, a voice a note"
         }
-    }
-}
-
-/// A level in decibels as a gain.
-pub(crate) fn gain(db: f32) -> f32 {
-    if db.is_finite() {
-        10f32.powf(db / 20.0)
-    } else {
-        1.0
     }
 }
 

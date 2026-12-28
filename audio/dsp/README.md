@@ -38,6 +38,7 @@ Lagrange, the one cubic, which the reader of recorded sound shares), and one res
 | `resample` | `Resampler` | The one resampler: N times up and back down through one Kaiser-windowed sinc, 48 whole frames, decimation phase 0 |
 | `combine` | `Stereo`, `Series`, `Oversampled`, `Identity`, `Late` | Parts made of parts, their tables joined and their latencies added |
 | `filter` | `Biquad` (every RBJ response and a Linkwitz-Riley all-pass, by `Mode`; `gain_at`; a bell is a parametric EQ band), `KWeighting`, `OnePole`, `Svf` (`SvfMode`; `outputs` gives every mode), `Ladder`, `DiodeLadder`, `Acid` | RBJ biquads in double precision; a state-variable filter and the zero-delay-feedback transistor and TB-303 diode ladders whose cutoff and resonance move every sample; the 303's accent and slide |
+| `anew` | `Anew` | What is made of a value (a level's power, a bend's ratio), made anew only where the value moves |
 | `smooth` | `Smoother`, `coef`, `lerp` | Parameter glides that never click |
 | `delay` | `Echo` | A stereo echo: smoothed time, a high- and low-passed feedback path, repeats kept on their side or bounced between them |
 | `reverb` | `Reverb` | A 16-line feedback delay network, stereo in and out, with a pre-delay, eight early reflections, diffusion, lines wandering as a function of the frame, decay times of its own for its lows, middle and highs (two first-order shelves a line: a decay change is 48 exponentials), and freeze |

@@ -103,6 +103,7 @@ pub use build::{
 pub use delay::Delay;
 #[doc(hidden)]
 pub use node::Context;
+pub(crate) use node::gain;
 pub use node::{
     Activity, Class, Event, HitRef, ModSpec, Node, Occurrence, Plain, PortSpec, Prepare, Q, Rate,
     Read, Role, Run, Scope, Shape, Value, What,

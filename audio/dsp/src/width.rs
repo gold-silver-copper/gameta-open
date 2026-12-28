@@ -1,5 +1,6 @@
 //! Stereo width, crushing, and a utility gain, balance and mono sum.
 
+use crate::anew::Anew;
 use crate::combine::Dry;
 use crate::filter::{Biquad, Mode};
 use crate::part::{Part, Table};
@@ -380,6 +381,8 @@ impl crate::combine::Dry for Send {
 #[derive(Clone, Debug)]
 pub struct Utility {
     gain: f32,
+    /// What `GAIN` comes to.
+    level: Anew,
     balance: f32,
     mono: f32,
 }
@@ -394,6 +397,7 @@ impl Default for Utility {
     fn default() -> Utility {
         let mut u = Utility {
             gain: 1.0,
+            level: Anew::default(),
             balance: 0.0,
             mono: 0.0,
         };
@@ -409,7 +413,7 @@ impl Part for Utility {
 
     fn set(&mut self, p: &[f32]) {
         if let [gain, balance, mono, ..] = *p {
-            self.gain = 10f32.powf(gain / 20.0);
+            self.gain = self.level.of(gain, |db| 10f32.powf(db / 20.0));
             self.balance = balance;
             self.mono = mono;
         }

@@ -2,7 +2,8 @@
 //! what the engine hands it for one slice.
 
 use crate::song::time::EngineFrame;
-use crate::song::typed::{ModOut, NodeId, Port};
+use crate::song::typed::{Db, ModOut, NodeId, Port};
+use dsp::Anew;
 use std::any::Any;
 use std::cell::Cell;
 
@@ -331,6 +332,27 @@ pub trait Context {
     fn hit(&self, hit: HitRef) -> Option<&(dyn Any + Send + Sync)>;
 }
 
+/// A level in decibels as a factor (1 for one that is no number).
+pub(crate) fn gain(db: f32) -> f32 {
+    if db.is_finite() {
+        10f32.powf(db / 20.0)
+    } else {
+        1.0
+    }
+}
+
+/// How many per-note values a slice remembers.
+const KEPT: usize = 64;
+
+/// A per-note value looked up in this slice, and what its level comes to.
+#[derive(Clone, Copy)]
+struct Looked<'a> {
+    occ: Occurrence,
+    port: u16,
+    value: Value<'a>,
+    level: Anew,
+}
+
 /// One slice of 1..=Q frames for one node.
 pub struct Run<'a> {
     now: EngineFrame,
@@ -345,6 +367,18 @@ pub struct Run<'a> {
     cx: &'a dyn Context,
     steals: u32,
     misused: Cell<bool>,
+    /// The per-note values looked up so far, each where [`place`] says: one is a
+    /// search through the song's curves, is the same all slice long, and is asked
+    /// for at every frame.
+    looked: [Cell<Option<Looked<'a>>>; KEPT],
+}
+
+/// Where a note's value on a port is remembered: notes that start one after
+/// another lie side by side. (Two on one place put each other out, and are looked
+/// up again.)
+fn place(occ: Occurrence, port: u16) -> usize {
+    let note = (occ.0 ^ (occ.0 >> 32)) as usize;
+    note.wrapping_mul(5).wrapping_add(usize::from(port)) % KEPT
 }
 
 impl<'a> Run<'a> {
@@ -374,6 +408,7 @@ impl<'a> Run<'a> {
             cx,
             steals: 0,
             misused: Cell::new(false),
+            looked: [const { Cell::new(None) }; KEPT],
         }
     }
 
@@ -443,8 +478,47 @@ impl<'a> Run<'a> {
     /// releasing voice that followed its own curve holds the value it read
     /// at its `Off`: [`Run::note_overrides`]).
     pub fn note_value<K, U>(&self, occ: Occurrence, port: Port<K, U>) -> Value<'a> {
-        let v = self.cx.note_value(occ, port.index());
-        v.unwrap_or_else(|| self.misuse(Value::One(Plain::Static(0.0))))
+        match self.looked(occ, port.index()) {
+            Some((_, l)) => l.value,
+            None => self.misuse(Value::One(Plain::Static(0.0))),
+        }
+    }
+
+    /// A per-note level at frame `at`, as a factor.
+    pub fn note_gain<K>(&self, occ: Occurrence, port: Port<K, Db>, at: usize) -> f32 {
+        let Some((slot, mut l)) = self.looked(occ, port.index()) else {
+            return self.misuse(1.0);
+        };
+        let mut moved = false;
+        let level = l.level.of(l.value.at(at), |db| {
+            moved = true;
+            gain(db)
+        });
+        if moved {
+            slot.set(Some(l));
+        }
+        level
+    }
+
+    /// Note `occ`'s value on a port, looked up if it is not remembered, and where
+    /// it is remembered.
+    fn looked(
+        &self,
+        occ: Occurrence,
+        port: u16,
+    ) -> Option<(&Cell<Option<Looked<'a>>>, Looked<'a>)> {
+        let slot = self.looked.get(place(occ, port))?;
+        if let Some(l) = slot.get().filter(|l| l.occ == occ && l.port == port) {
+            return Some((slot, l));
+        }
+        let l = Looked {
+            occ,
+            port,
+            value: self.cx.note_value(occ, port)?,
+            level: Anew::default(),
+        };
+        slot.set(Some(l));
+        Some((slot, l))
     }
 
     /// Whether note `occ` drives `port` itself (its own curve or a live set),
@@ -489,4 +563,129 @@ pub trait Node: Send {
     /// Back to the state a fresh build would have, in place (never reallocate).
     fn reset(&mut self);
     fn run(&mut self, cx: &mut Run<'_>) -> Activity;
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Values of every shape, by note and port, and how often each was asked for.
+    struct Asked {
+        lines: Vec<Vec<(u64, f32)>>,
+        times: Vec<Cell<u32>>,
+    }
+
+    const NOTES: u64 = 40;
+    const PORTS: u16 = 5;
+
+    fn which(occ: Occurrence, port: u16) -> usize {
+        (occ.0 * u64::from(PORTS)) as usize + usize::from(port)
+    }
+
+    impl Asked {
+        fn new() -> Asked {
+            let all = NOTES as usize * usize::from(PORTS);
+            let line = |i: usize| {
+                let x = i as f32 * 0.37 - 20.0;
+                match i % 4 {
+                    0 => vec![(0, x)],
+                    1 => vec![(0, x), (500, x + 9.0)],
+                    2 => vec![(0, x), (20, x + 3.0), (31, x - 2.0)],
+                    _ => vec![(0, x), (9, f32::NAN), (40, x)],
+                }
+            };
+            Asked {
+                lines: (0..all).map(line).collect(),
+                times: vec![Cell::new(0); all],
+            }
+        }
+
+        fn most(&self) -> u32 {
+            self.times.iter().map(Cell::take).max().unwrap_or(0)
+        }
+    }
+
+    impl Context for Asked {
+        fn value(&self, _port: u16) -> Option<Value<'_>> {
+            None
+        }
+
+        fn note_value(&self, occ: Occurrence, port: u16) -> Option<Value<'_>> {
+            if port >= PORTS {
+                return None;
+            }
+            let i = which(occ, port);
+            self.times.get(i)?.update(|n| n + 1);
+            let own = Value::of(self.lines.get(i)?, 3, Q);
+            // (Some end within the slice.)
+            match (own.plain(), i % 7) {
+                (Some(own), 6) => Some(Value::Ends {
+                    own,
+                    from: 11,
+                    then: Plain::Static(-3.0),
+                }),
+                _ => Some(own),
+            }
+        }
+
+        fn note_overrides(&self, _occ: Occurrence, _port: u16) -> bool {
+            false
+        }
+
+        fn hit(&self, _hit: HitRef) -> Option<&(dyn Any + Send + Sync)> {
+            None
+        }
+    }
+
+    /// What a note says is the same to the bit remembered as asked for each time, its
+    /// level too, at every frame and whoever else is asked for between; a chord's
+    /// values are looked up once a slice. (The fault: asked each time, they are looked
+    /// up at every frame.)
+    #[test]
+    fn a_notes_values_are_looked_up_once_a_slice_and_are_what_they_are() {
+        let asked = Asked::new();
+        let ports = (0..PORTS).map(|p| (p, Port::<(), Db>::new(p)));
+        let ports: Vec<_> = ports.collect();
+        for (notes, once) in [(12, true), (NOTES, false)] {
+            let mut outs = [];
+            let run = Run::new(EngineFrame(0), 0, Q, &[], &[], &mut outs, 0, &asked);
+            let mut wrong = 0;
+            for at in 0..Q {
+                for occ in (0..notes).map(Occurrence) {
+                    for &(p, port) in &ports {
+                        let got = run.note_value(occ, port).at(at);
+                        let level = run.note_gain(occ, port, at);
+                        let own = Value::of(&asked.lines[which(occ, p)], 3, Q);
+                        let ends = which(occ, p) % 7 == 6 && at >= 11;
+                        let is = if ends { -3.0 } else { own.at(at) };
+                        wrong += usize::from(got.to_bits() != is.to_bits());
+                        wrong += usize::from(level.to_bits() != gain(is).to_bits());
+                    }
+                }
+            }
+            assert_eq!(wrong, 0, "{notes} notes");
+            assert!(!run.misused.get(), "{notes} notes");
+            let most = asked.most();
+            assert!(most == 1 || !once, "{notes} notes: looked up {most} times");
+        }
+        for at in 0..Q {
+            asked.note_value(Occurrence(0), 0).unwrap().at(at);
+        }
+        assert_eq!(asked.most(), Q as u32, "not seen");
+    }
+
+    /// A port a node does not have is a fault however often it is asked for.
+    #[test]
+    fn a_port_there_is_not_is_never_remembered() {
+        let asked = Asked::new();
+        let mut outs = [];
+        let run = Run::new(EngineFrame(0), 0, Q, &[], &[], &mut outs, 0, &asked);
+        let none = Port::<(), Db>::new(PORTS);
+        for _ in 0..2 {
+            assert_eq!(run.note_value(Occurrence(1), none).at(0), 0.0);
+            assert!(run.misused.take());
+            assert_eq!(run.note_gain(Occurrence(1), none, 0), 1.0);
+            assert!(run.misused.take());
+        }
+    }
 }
