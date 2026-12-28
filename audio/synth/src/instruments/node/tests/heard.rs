@@ -750,3 +750,27 @@ fn a_kick_that_clicks_says_so() {
     }
     assert!(wrong.is_empty(), "{wrong:#?}");
 }
+
+/// A synth lead struck softer is softer by as much, whatever else its strength does.
+#[test]
+fn a_lead_struck_softer_is_softer() {
+    use crate::instruments::node::band::{SAW_LEAD, SQUARE_LEAD, SUPERSAW_LEAD};
+    use crate::instruments::node::{Band, Supersaws};
+    fn touch<F: Listed<Hit = Tone> + Clone>(row: F, name: &str) {
+        let struck = |vel: f32| {
+            let song = solo(row.clone(), |s, n| {
+                s.note(n, note(1, 0, 24_000, Tone::at(64.0)).velocity(vel))
+            });
+            let x = side(&play(&song, SECOND / 2), 0, SECOND / 2);
+            20.0 * (x.iter().map(|x| x * x).sum::<f32>() / x.len() as f32)
+                .sqrt()
+                .log10()
+        };
+        let softer = struck(1.0) - struck(0.355);
+        println!("{name}: {softer:.1} dB softer where it is struck 9 dB softer");
+        assert!((7.5..=10.5).contains(&softer), "{name}: {softer:.1} dB");
+    }
+    touch(Band::new(SAW_LEAD), "saw lead");
+    touch(Band::new(SQUARE_LEAD), "square lead");
+    touch(Supersaws::new(SUPERSAW_LEAD), "supersaw lead");
+}
