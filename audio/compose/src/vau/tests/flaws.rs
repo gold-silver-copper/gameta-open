@@ -350,3 +350,27 @@ fn nothing_comes_back_after_the_last_blow() {
     ends_dead("trap", 1);
     ends_dead("black metal", 1);
 }
+
+#[test]
+fn scratch_who_ends_on_a_blow() {
+    for genre in ["breakcore", "dubstep", "trap", "black metal"] {
+        for style in styles(genre) {
+            let (mut hot, mut blow, mut said) = (0, 0, Vec::new());
+            for n in 0..20u64 {
+                let (p, s) = made(genre, style, n);
+                let last = super::scenes(&p.page).pop().unwrap();
+                let found = last_blow(&p, &s).is_some();
+                hot += usize::from(last.heat >= 0.6);
+                blow += usize::from(found);
+                if (last.heat >= 0.6) != found {
+                    let end = p.score.chart.end.to_f64(); let at = p.beats.last().unwrap().at;
+                    let who: BTreeSet<&str> = p.beats.iter().filter(|b| b.at > at - 0.05).map(|b| b.who.as_str()).collect();
+                    said.push(format!("{n}: {} heat {:.2} energy {:.2}, last stroke {:.2} before the end by {who:?}; says {}", last.role, last.heat, p.score.chart.sections.last().unwrap().energy, end - at, last.written.to_string().split_whitespace().take(14).collect::<Vec<_>>().join(" ")));
+                }
+            }
+            println!("ENDS {genre} {style}: hot {hot} of 20, blow {blow}");
+            for x in said.iter().take(5) { println!("ENDS    {x}"); }
+        }
+    }
+    panic!("shown");
+}
