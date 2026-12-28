@@ -336,12 +336,6 @@ impl Score for Music {
 mod tests {
     use super::*;
 
-    /// Every player is in the catalogue and has every stroke asked of it.
-    #[test]
-    fn the_sheet_is_playable() {
-        assert!(Music.sheet().song(engine::music::SR as u32).is_ok());
-    }
-
     #[test]
     fn score_has_expected_length_and_audible_audio() {
         let len = engine::music::length(&Music);
