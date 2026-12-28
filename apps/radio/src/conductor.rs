@@ -1,6 +1,7 @@
 //! Writes the successor off the playback threads for Next and natural song
 //! endings. Only when that is ready may the writer prepare a station change.
 
+use crate::lift::Lift;
 use crate::route::{Ask, Reason, Route, Station, Target};
 use crate::sound::{Stats, makes_way};
 use crate::{Band, Sheet, Step, Written};
@@ -534,6 +535,20 @@ impl<B: Band, S: Sheet> Conductor<B, S> {
         self.route.commit(target);
         let view = Arc::new(written.sheet);
         let zero = at + written.song.latency();
+        // (Whoever only lets it play hears one song end and the other begin, as they
+        // are.)
+        let lifted = (self.playing.as_ref())
+            .filter(|_| matches!(target.reason, Reason::Next | Reason::Genre))
+            .and_then(|p| {
+                let bar = at.saturating_sub(p.zero) as f64 / p.view.frames_per_bar().max(1.0);
+                view.lifted(&p.view, bar)
+            });
+        let (db, bars) = lifted.unwrap_or_default();
+        self.stats.lifts(Lift {
+            from: at,
+            until: zero + (bars * view.frames_per_bar()) as u64,
+            db,
+        });
         let length = (view.bars() * view.frames_per_bar()).round() as u64;
         self.stats.end.store(zero + length, Ordering::Release);
         self.playing = Some(Playing {
@@ -613,6 +628,9 @@ mod tests {
         }
         fn bars(&self) -> f64 {
             32.0
+        }
+        fn lifted(&self, _: &SlowBar, bar: f64) -> Option<(f32, f64)> {
+            (bar < 32.0).then_some((3.0, 8.0))
         }
     }
 
@@ -815,6 +833,29 @@ mod tests {
             loudest(&played) > 0.49,
             "the ring held none of the old song"
         );
+    }
+
+    /// A song asked for begins lifted, as its sheet says; one that follows the last by
+    /// itself does not.
+    #[test]
+    fn a_song_asked_for_is_lifted_and_one_that_follows_is_not() {
+        let out = given_after_a_skip(true);
+        let low = out.iter().fold(0.0f32, |a, b| a.min(*b));
+        assert!((low / -0.5 - crate::lift::gain(3.0)).abs() < 0.02, "{low}");
+        for (reason, db) in [(Reason::Next, 3.0), (Reason::Ending, 0.0)] {
+            let mut c = conducting();
+            let (host, _engine) = Host::new(&crate::sound::engine_config(RATE)).unwrap();
+            c.host = host;
+            c.route.ask(Ask::Next);
+            let mut target = c.route.wanted().unwrap();
+            target.reason = reason;
+            c.land(target, test_song(0.5), rest(), 9_600);
+            let bar = 4 * u64::from(RATE);
+            let lift = c.stats.lift();
+            assert_eq!((lift.from, lift.db), (9_600, db), "{reason:?}");
+            let zero = c.playing.as_ref().unwrap().zero;
+            assert_eq!(lift.until, zero + if db > 0.0 { 8 * bar } else { 0 });
+        }
     }
 
     #[test]
