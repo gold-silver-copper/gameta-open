@@ -58,17 +58,20 @@ fn items(page: &str) -> Vec<(usize, usize)> {
 fn begun(page: &str, ways: &str) -> String {
     // (As it was before a page said so itself.)
     let mut plain = page.to_owned();
-    while let Some(i) = plain.find("(rewrite drop (begins ") {
-        let (mut deep, mut end) = (0, i);
-        for (k, c) in plain[i..].char_indices() {
-            deep += i32::from(c == '(') - i32::from(c == ')');
-            if deep == 0 {
-                end = i + k + 1;
-                break;
+    for said in [" (begins ", " (joined-by (wind (just-for "] {
+        while let Some(i) = plain.find(said) {
+            let (mut deep, mut end) = (0, i);
+            for (k, c) in plain[i..].char_indices() {
+                deep += i32::from(c == '(') - i32::from(c == ')');
+                if deep == 0 && k > 0 {
+                    end = i + k + 1;
+                    break;
+                }
             }
+            plain.replace_range(i..end, "");
         }
-        plain.replace_range(i..end, "");
     }
+    let mut plain = plain.replace("(rewrite drop)", "");
     // (A page has no players but those it names.)
     let band = plain.find("(players").expect("a band") + "(players".len();
     if ways.contains("wash-over") && !plain[band..].contains("(wind ") {
