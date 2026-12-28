@@ -124,16 +124,16 @@ jobs:
                 echo "LANDING $tree"
                 "$tree/target/release/examples/nightwatch" 1 land "${songs[@]}"
               done
-            else
-              for ((i=0; 8*i + shard < 100; ++i)); do
-                seed=$((8*i + shard))
+            elif [ "$scope" = scores ]; then
+              for ((seed=0; seed<100; ++seed)); do
                 order=(old .)
-                if (( (i+shard) % 2 )); then order=(. old); fi
+                if (( seed % 2 )); then order=(. old); fi
                 for tree in "${order[@]}"; do
                   echo "WRITESET $tree $seed"
                   "$tree/target/release/examples/nightwatch" 1 write "$seed"
                 done
               done
+            else
               for tree in old .; do
                 echo "RENDER $tree"
                 "$tree/target/release/examples/nightwatch" 4 some "${songs[@]}"
