@@ -47,5 +47,8 @@
 ; amp's fifth to eighth overtones are one line at 2 to 3 kHz, nearly as loud as all
 ; the guitar (measured), and a listener hears an ice-pick. An octave down he does not.
 (op squeals (tonic) here (< 74 (+ tonic 15)))
+; Whether an amp's fast strokes ring open. (The others are played under the palm,
+; `CHUGS` in play.rs, and that tames them, but for a stroke that is left to ring.)
+(op picked-open (amp) here (+ (is amp 'guitar) (is amp 'scooped) (is amp 'sludge)))
 ; One of the two at either hand.
 (op a-hand () here (whoever 'riff (except baritone "it falls away on high notes (measured)")))
