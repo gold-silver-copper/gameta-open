@@ -28,7 +28,7 @@
 ;   (made-up)         and a song makes up for it (by the first number, so far);
 ;   (lungs 7.5)       seconds it plays on one breath at moderate force. (Not the gaida: a bag
 ;                     holds its air. Not a choir: its singers take turns.)
-(row cello (kin bowed) (level 3) (in-song -4.3) (lacks 0.55) (made-up))
+(row cello (kin bowed) (level 3) (in-song -4.3) (lifted 2.1) (lacks 0.55) (made-up))
 (row viola (kin bowed) (level 6.3) (lacks 0.8) (made-up))
 (row violin (kin bowed) (level -1) (in-song 2) (lacks 0.8) (made-up))
 (row double-bass (kin bowed) (level -3.2) (in-song 3) (lacks 0.7) (made-up))
@@ -42,7 +42,7 @@
 (row tonewheels (kin organs) (level -0.5) (raised 12) (in-song 2.5))
 (row low-clap (is 808) (kin machines))
 (row dull-hat (is 808) (kin machines))
-(row bowed-low (kin bowed) (chair pad) (level 0) (in-song -3) (slow))
+(row bowed-low (kin bowed) (chair pad) (level 0) (in-song -3) (lifted 2.7) (slow))
 (row dark-bell (is bell) (kin gongs))
 (row pluck (kin synths) (level -2.8) (lifted 3.5))
 (row strings (kin synths) (level 4.7) (slow))
