@@ -106,7 +106,7 @@ use crate::hz;
 use crate::modal::Modal;
 use crate::noise::White;
 use crate::rest::{fallen, kept};
-use crate::string::KsString;
+use crate::string::{Edge, KsString};
 use crate::tube::{self, own, pole};
 
 /// The most strings a course has.
@@ -179,8 +179,15 @@ pub struct Lute {
     /// Seconds an open course at A3 rings: what its strings do together
     /// (given to the bridge), and what stays on them.
     pub(crate) ring: (f32, f32),
-    /// The strings, 0 dull (gut, nylon) to 1 bright (steel).
+    /// The strings, 0 dull (gut, nylon) to 1 bright (steel), and an open one's
+    /// stiffness ([`KsString::stiffen`]).
     pub(crate) bright: f32,
+    pub(crate) stiff: f32,
+    /// What they lie on by the bridge, if they do.
+    pub(crate) edge: Edge,
+    /// Seconds a string rings once its note is let go: under the finger that lifts or
+    /// the hand that stops it, or, with nobody to stop it, on.
+    pub(crate) lifted: f32,
     /// Where the plectrum meets the string, as a part of it from the
     /// bridge, and how hard it is played softly and played hard (0 a
     /// fingertip, 1 a hard point).
@@ -210,6 +217,170 @@ pub struct Lute {
 }
 
 impl Lute {
+    /// A single course of nothing in particular, with no stiffness worth telling and
+    /// lying on nothing, stopped as it is let go: what a row does not say otherwise.
+    const PLAIN: Lute = Lute {
+        courses: &[Course::of(45.0, 1, 0.0)],
+        neck: Neck::Open(8),
+        range: (45.0, 81.0),
+        ring: (2.0, 2.0),
+        bright: 0.8,
+        stiff: 0.0,
+        edge: Edge::NONE,
+        lifted: LIFTED,
+        at: 0.15,
+        hard: (0.3, 0.8),
+        strum: 0.01,
+        across: ACROSS,
+        along: 1.0,
+        nail: 0.0,
+        sympathy: 0.0,
+        body: [
+            (120.0, 0.2, 0.3),
+            (240.0, 0.12, 0.3),
+            (480.0, 0.08, 0.2),
+            (900.0, 0.05, 0.1),
+        ],
+        top: 6000.0,
+        direct: 0.7,
+        knock: 0.3,
+        gain: 0.3,
+    };
+    /// A West African kora: twenty-one strings of nylon over a high bridge on half a
+    /// gourd, plucked by thumbs and forefingers and left to ring; a leaf of metal on
+    /// the bridge rattles under a hard stroke. (How long its partials ring: a folk
+    /// harp's, measured; VCSL, CC0.)
+    pub const KORA: Lute = Lute {
+        neck: Neck::Open(12),
+        courses: &[Course::of(41.0, 1, 0.0)],
+        range: (41.0, 84.0),
+        ring: (2.3, 2.3),
+        bright: 0.55,
+        stiff: 2.0e-4,
+        edge: Edge {
+            place: 0.03,
+            under: 0.02,
+            holds: 0.6,
+        },
+        lifted: 4.0,
+        at: 0.22,
+        hard: (0.2, 0.65),
+        strum: 0.015,
+        body: [
+            (140.0, 0.12, 0.5),
+            (330.0, 0.08, 0.35),
+            (620.0, 0.05, 0.2),
+            (1150.0, 0.03, 0.12),
+        ],
+        top: 4500.0,
+        ..Lute::PLAIN
+    };
+    /// A Japanese koto: thirteen strings over movable bridges on a long hollow board,
+    /// plucked near the end with ivory. (How long its partials ring and how stiff its
+    /// strings are: a dan tranh's, its relative, measured; VCSL, CC0.)
+    pub const KOTO: Lute = Lute {
+        neck: Neck::Open(13),
+        courses: &[Course::of(50.0, 1, 0.0)],
+        range: (45.0, 88.0),
+        ring: (4.0, 4.0),
+        bright: 0.8,
+        stiff: 1.2e-4,
+        lifted: 4.0,
+        at: 0.09,
+        hard: (0.7, 1.0),
+        strum: 0.015,
+        body: [
+            (125.0, 0.15, 0.3),
+            (260.0, 0.12, 0.4),
+            (560.0, 0.07, 0.3),
+            (1150.0, 0.05, 0.3),
+        ],
+        top: 7500.0,
+        knock: 0.5,
+        ..Lute::PLAIN
+    };
+    /// A sitar: steel over a broad flat bridge that each swing comes down on, so a note
+    /// buzzes till it has all but gone; high frets, a wire pick by the bridge. Its open
+    /// strings answer. (How it lies on its bridge is by what is written of it, not
+    /// measured: no recording free to use was found.)
+    pub const SITAR: Lute = Lute {
+        neck: Neck::Fretted,
+        courses: &[
+            Course::of(36.0, 1, 0.0),
+            Course::of(43.0, 1, 0.0),
+            Course::of(48.0, 1, 0.0),
+            Course::of(54.0, 1, 0.0),
+        ],
+        range: (36.0, 90.0),
+        ring: (3.6, 3.6),
+        bright: 0.92,
+        stiff: 6.0e-5,
+        edge: Edge {
+            place: 0.04,
+            under: 0.006,
+            holds: 0.7,
+        },
+        at: 0.11,
+        hard: (0.75, 1.0),
+        sympathy: 0.002,
+        body: [
+            (110.0, 0.2, 0.3),
+            (230.0, 0.12, 0.35),
+            (480.0, 0.08, 0.25),
+            (900.0, 0.05, 0.15),
+        ],
+        top: 7000.0,
+        ..Lute::PLAIN
+    };
+    /// A tanpura: long wire strings lying on a flat bridge with a thread under each,
+    /// stroked in the middle with a fingertip and left to ring: a drone whose high
+    /// partials come up after the stroke. (As the sitar's, by what is written.)
+    pub const TANPURA: Lute = Lute {
+        neck: Neck::Open(8),
+        courses: &[Course::of(36.0, 1, 0.0)],
+        range: (33.0, 84.0),
+        ring: (6.5, 6.5),
+        bright: 0.9,
+        stiff: 5.0e-5,
+        edge: Edge {
+            place: 0.05,
+            under: 0.0,
+            holds: 0.7,
+        },
+        lifted: 7.0,
+        at: 0.4,
+        hard: (0.1, 0.45),
+        body: [
+            (95.0, 0.25, 0.35),
+            (200.0, 0.15, 0.35),
+            (420.0, 0.1, 0.25),
+            (850.0, 0.05, 0.15),
+        ],
+        ..Lute::PLAIN
+    };
+    /// A tumbao's bass: an upright plucked with the side of a finger, short and round.
+    pub const TUMBAO: Lute = Lute {
+        neck: Neck::Fretless,
+        courses: &[
+            Course::of(28.0, 1, 0.0),
+            Course::of(33.0, 1, 0.0),
+            Course::of(38.0, 1, 0.0),
+            Course::of(43.0, 1, 0.0),
+        ],
+        range: (28.0, 67.0),
+        ring: (1.1, 1.1),
+        bright: 0.4,
+        at: 0.25,
+        hard: (0.05, 0.4),
+        body: [
+            (62.0, 0.3, 0.6),
+            (105.0, 0.2, 0.5),
+            (190.0, 0.1, 0.25),
+            (360.0, 0.05, 0.1),
+        ],
+        top: 1500.0,
+        ..Lute::PLAIN
+    };
     /// An Arabic oud: five pairs and a single bass string, C2 F2 A2 D3
     /// G3 C4, gut and wound, a quill near the bridge, a bowl back.
     pub const OUD: Lute = Lute {
@@ -242,6 +413,7 @@ impl Lute {
         direct: 0.35,
         knock: 0.12,
         gain: 1.0,
+        ..Lute::PLAIN
     };
     /// A kanun: a course of three for every note, A2 to E6, nylon,
     /// ring picks, a shallow box with skins under the bridge.
@@ -268,6 +440,7 @@ impl Lute {
         direct: 0.7,
         knock: 0.5,
         gain: 0.22,
+        ..Lute::PLAIN
     };
     /// A Cuban tres: three pairs of steel on a small guitar's box, G4
     /// with the G under it, C4 in unison, E4 with the E under it (the
@@ -300,6 +473,7 @@ impl Lute {
         direct: 0.9,
         knock: 0.5,
         gain: 0.16,
+        ..Lute::PLAIN
     };
     /// A Balkan tambura: four pairs of steel in unison, D3 G3 B3 E4, a
     /// long neck on a small bowl.
@@ -331,6 +505,7 @@ impl Lute {
         direct: 0.9,
         knock: 0.5,
         gain: 0.3292,
+        ..Lute::PLAIN
     };
     /// A classical (Spanish) guitar: six single strings of nylon, E2 A2
     /// D3 G3 B3 E4 (the trebles plain, the basses wound), nineteen
@@ -369,6 +544,7 @@ impl Lute {
         direct: 0.6,
         knock: 0.25,
         gain: 0.3344,
+        ..Lute::PLAIN
     };
 
     pub fn range(&self) -> (f32, f32) {
@@ -598,7 +774,7 @@ impl Sounding {
 
     /// A hand stops it: its note is over, no stroke lands, its strings
     /// are still in a moment, and nothing goes on from it.
-    fn stop(&mut self) {
+    fn stop(&mut self, lifted: f32) {
         self.ends();
         (self.meets, self.struck, self.cut) = ([None; STRINGS], true, true);
         // (Under the hand, as a muted stroke's string is: where the
@@ -606,7 +782,7 @@ impl Sounding {
         // it is still, and not damped for good.)
         self.muted = true;
         for string in &mut self.strings {
-            string.damp(LIFTED);
+            string.damp(lifted);
         }
     }
 }
@@ -726,7 +902,14 @@ impl Plucked {
             let seed = seed ^ (k as u32).wrapping_mul(2_654_435_761).wrapping_add(17);
             let string = |j: usize| {
                 let seed = seed.wrapping_add(j as u32 * 7919);
-                KsString::new(rate, lowest, hz(course.open), 1.0, lute.bright, seed)
+                let mut string =
+                    KsString::new(rate, lowest, hz(course.open), 1.0, lute.bright, seed);
+                // (Only what lies on something by its bridge has to know where that is.)
+                if lute.edge != Edge::NONE {
+                    string.join(1.0);
+                    string.lay_on(lute.edge);
+                }
+                string
             };
             courses.push(Sounding {
                 strings: (0..course.strings).map(string).collect(),
@@ -944,6 +1127,11 @@ impl Plucked {
             string.set_bright(turned(lute.bright, bright) * dull);
             if lays {
                 string.palm_on(under);
+                if lute.stiff > 0.0 {
+                    // (Stopped at half its length, four times as stiff.)
+                    let short = ((note - c.course.open) / 12.0).exp2().max(1.0);
+                    string.stiffen(lute.stiff * short * short);
+                }
             }
             string.tune(hz * over * (cents / 1200.0).exp2(), t60);
         }
@@ -1249,10 +1437,11 @@ impl Plucked {
     /// stops its course. Nothing where no course plays that note any
     /// more (another note has its string). Whether it was stopped.
     pub fn release_note(&mut self, owner: u64) -> bool {
+        let lifted = self.lute.lifted;
         let Some(c) = self.named(owner).and_then(|k| self.courses.get_mut(k)) else {
             return false;
         };
-        c.stop();
+        c.stop(lifted);
         true
     }
 
@@ -1376,7 +1565,7 @@ impl Plucked {
             };
             if lifts {
                 for string in &mut c.strings {
-                    string.damp(LIFTED);
+                    string.damp(lute.lifted);
                 }
             }
             // What the strings bring the bridge.
