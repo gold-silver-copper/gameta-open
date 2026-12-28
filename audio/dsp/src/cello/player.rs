@@ -378,6 +378,9 @@ pub struct Cellist {
     mute: Track,
     phase: f32,
     wander: [Wander; 4],
+    w_was: [f32; 4],
+    w_to: [f32; 4],
+    w_fresh: bool,
     lies: Vec<Lies>,
     /// Which string each note is on, its period (seconds) and when it starts;
     /// which of them is played, and what the arm feels of it.
@@ -1050,11 +1053,14 @@ impl Cellist {
             mute,
             phase: 0.0,
             wander: [
-                Wander::new(rate, 2.5, seed ^ 0x1111),
-                Wander::new(rate, 3.5, seed ^ 0x2222),
-                Wander::new(rate, 1.5, seed ^ 0x3333),
-                Wander::new(rate, 0.8, seed ^ 0x4444),
+                Wander::new(rate / 16.0, 2.5, seed ^ 0x1111),
+                Wander::new(rate / 16.0, 3.5, seed ^ 0x2222),
+                Wander::new(rate / 16.0, 1.5, seed ^ 0x3333),
+                Wander::new(rate / 16.0, 0.8, seed ^ 0x4444),
             ],
+            w_was: [0.0; 4],
+            w_to: [0.0; 4],
+            w_fresh: true,
             lies,
             notes,
             note: 0,
@@ -1081,7 +1087,8 @@ impl Cellist {
     pub fn take_up(&mut self, at: f64) {
         let rate = f64::from(self.cello.rate());
         // (An even frame: they are played in pairs.)
-        self.frame = ((at.max(0.0) * rate) as u64) & !1;
+        self.frame = ((at.max(0.0) * rate) as u64) / 16 * 16;
+        self.w_fresh = true;
         if self.frame == 0 {
             return;
         }
@@ -1149,14 +1156,14 @@ impl Cellist {
         let n = steps as f32;
         let t = (self.frame as f64 + 0.5 * f64::from(steps - 1)) / f64::from(rate);
         self.frame += u64::from(steps);
-        // (What wanders goes on by as many samples, and is read at the first.)
-        let [w_speed, w_force, w_place, w_rock] = self.wander.each_mut().map(|w| {
-            let now = w.step();
-            for _ in 1..steps {
-                w.step();
-            }
-            now
-        });
+        // Bench: the hands of the slower step: reckoned every sixteenth sample, straight on between.
+        let into = (self.frame - u64::from(steps)) % 16;
+        if into == 0 {
+            self.w_was = if self.w_fresh { self.w_fresh = false; self.wander.each_mut().map(Wander::step) } else { self.w_to };
+            self.w_to = self.wander.each_mut().map(Wander::step);
+        }
+        let x = (into as f32 + 0.5 * (steps - 1) as f32) / 16.0;
+        let [w_speed, w_force, w_place, w_rock] = std::array::from_fn(|k| self.w_was[k] + x * (self.w_to[k] - self.w_was[k]));
         let how = &self.cello.size().player;
         let by = how.wander * self.unsteady.at(t);
         let wander = (by * WANDER.0, by * WANDER.1, by * WANDER.2);
@@ -1394,6 +1401,7 @@ impl crate::Restore for Cellist {
         self.rocking = made.rocking;
         self.phase = made.phase;
         self.wander.restore(&made.wander);
+        (self.w_was, self.w_to, self.w_fresh) = (made.w_was, made.w_to, made.w_fresh);
         (self.note, self.feel) = (made.note, made.feel);
         self.bow = made.bow;
         self.frame = made.frame;

@@ -1176,7 +1176,8 @@ impl CellistNode {
         turns: &Turns,
     ) -> CellistNode {
         let over_rate = rate * if preset.size.over > 1 { OVER } else { 1 } as f32;
-        let players = Section::planned(preset.size, over_rate, seed, lines, turns);
+        let later: Vec<Vec<Ask>> = lines.iter().map(|l| l.iter().map(|a| Ask { at: a.at + 0.003, ..*a }).collect()).collect();
+        let players = Section::planned(preset.size, over_rate, seed, &later, turns);
         let tilt = Tilt::new(rate, 1_500.0);
         CellistNode {
             preset_gain: preset.gain,
