@@ -8,7 +8,7 @@
 //!   string and pad rigs, by patch;
 //! - [`storm`]: the storm band's kit, basses, keys, leads and pads;
 //! - [`modelled`] and [`synth`]: the struck, plucked and blown bodies
-//!   (congas, tabla, gongs, bells...) as patches of a small voice;
+//!   (congas, kendang, wood, bells...) as patches of a small voice;
 //! - [`played`]: eleven instruments each from its own excitation and
 //!   body (the steel pan, the kora, the accordion...);
 //! - and the models in `dsp` (bowed strings, brass, winds, the organs,
