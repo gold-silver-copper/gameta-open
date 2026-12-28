@@ -745,6 +745,10 @@ fn genres_b_dubstep_marks_and_laws() {
     println!("{}", dubstep_marks());
 }
 
+/// The styles whose drops begin in ways of their own. (The other three a listener would
+/// rather hear as they are.)
+const DROPS_BEGUN: [&str; 2] = ["brostep", "riddim"];
+
 /// The ideas of how a drop begins, and their ways (`ideas-of-a-drop`,
 /// songs/bending.vau).
 const DROP_IDEAS: &[(&str, &[&str])] = &[
@@ -778,12 +782,7 @@ fn dubstep_begins(text: &str) -> Vec<String> {
 
 /// What is missing on the first stroke of a drop, from bar `from` on: all of it is
 /// there; or the sub is, and by the third beat a bass with it.
-fn dubstep_begins_without(
-    p: &super::super::Piece,
-    from: f64,
-    way: &str,
-    style: &str,
-) -> Option<String> {
+fn dubstep_begins_without(p: &super::super::Piece, from: f64, way: &str) -> Option<String> {
     use super::super::Sound;
     // (In sixteenths from the line; a hand is a little early or late.)
     let first = |who: &[&str], kick: bool| {
@@ -799,14 +798,13 @@ fn dubstep_begins_without(
     );
     let there = match DROP_IDEAS[0].1.contains(&way) {
         true => sub < 0.5 && (3.5..8.5).contains(&bass) && kick < 8.5,
-        // (Deep's bass swells after the one by itself.)
-        false => sub < 0.5 && kick < 0.5 && (bass < 0.5 || style == "deep"),
+        false => sub < 0.5 && kick < 0.5 && bass < 0.5,
     };
     (!there).then(|| format!("{way} at {from}: bass {bass:.1}, sub {sub:.1}, kick {kick:.1}"))
 }
 
 /// What is wrong with how a style's songs begin their drops.
-fn dubstep_begins_alike(all: &[Vec<String>], style: &str) -> Vec<String> {
+fn dubstep_begins_alike(all: &[Vec<String>]) -> Vec<String> {
     let idea = |way: &String| {
         (DROP_IDEAS.iter().position(|i| i.1.contains(&way.as_str())))
             .unwrap_or_else(|| panic!("{way} is no way to begin a drop"))
@@ -819,13 +817,11 @@ fn dubstep_begins_alike(all: &[Vec<String>], style: &str) -> Vec<String> {
         }
         let others: Vec<_> = song.iter().filter(|i| **i > 0).collect();
         let different: BTreeSet<_> = others.iter().collect();
-        // (A seam may forbid what is left; and deep, that stays calm, has three of them.)
-        let ideas = if style == "deep" {
-            3
-        } else {
-            DROP_IDEAS.len() - 1
-        };
-        if different.len() + 1 < others.len().min(ideas) {
+        if song.len() > others.len() + 1 {
+            wrong.push(format!("song {n}: the sub is first again: {song:?}"));
+        }
+        // (A seam may forbid what is left.)
+        if different.len() + 1 < others.len() {
             wrong.push(format!("song {n}: ideas come again: {song:?}"));
         }
     }
@@ -833,12 +829,8 @@ fn dubstep_begins_alike(all: &[Vec<String>], style: &str) -> Vec<String> {
     for (k, (name, _)) in DROP_IDEAS.iter().enumerate() {
         let many = drops.iter().filter(|d| **d == k).count();
         let first = all.iter().filter(|s| s.first() == Some(&k)).count();
-        // (The sub first in about a third; of the others none in more than a quarter.)
-        let good = match k {
-            0 => 5 * many >= drops.len() && 5 * many <= 2 * drops.len(),
-            _ if style == "deep" => 3 * many <= drops.len(),
-            _ => 4 * many <= drops.len(),
-        };
+        // (None in more than a quarter: the one he loved best tires at a third.)
+        let good = 4 * many <= drops.len() && 30 * many >= drops.len();
         if !good || 5 * first > 2 * all.len() {
             let (of, songs) = (drops.len(), all.len());
             wrong.push(format!(
@@ -852,7 +844,7 @@ fn dubstep_begins_alike(all: &[Vec<String>], style: &str) -> Vec<String> {
 /// Its drops begin in ways of their own, and all of a drop is there at once.
 #[test]
 fn the_drops_of_dubstep_begin_in_ways_of_their_own() {
-    for (style, _) in DUBSTEP_STYLES {
+    for style in DROPS_BEGUN {
         let (mut told, mut wrong) = (Vec::new(), Vec::new());
         for n in 93_040..93_080 {
             let p = super::super::styled("dubstep", style, n).unwrap();
@@ -861,7 +853,7 @@ fn the_drops_of_dubstep_begin_in_ways_of_their_own() {
             let from: Vec<f64> = full.map(|s| s.span.from().to_f64()).collect();
             assert_eq!(from.len(), ways.len(), "{style} {n}");
             for (from, way) in from.iter().zip(&ways) {
-                let fault = dubstep_begins_without(&p, *from, way, style);
+                let fault = dubstep_begins_without(&p, *from, way);
                 wrong.extend(fault.map(|w| format!("{style} {n}: {w}")));
             }
             // Planted: told to have the sub first, and all of it is there; and the other
@@ -871,18 +863,16 @@ fn the_drops_of_dubstep_begin_in_ways_of_their_own() {
             } else {
                 "all-on-two"
             };
-            if *style != "deep" {
-                assert!(dubstep_begins_without(&p, from[0], other, style).is_some());
-            }
+            assert!(dubstep_begins_without(&p, from[0], other).is_some());
             told.push(ways);
         }
-        wrong.extend(dubstep_begins_alike(&told, style));
+        wrong.extend(dubstep_begins_alike(&told));
         assert!(wrong.is_empty(), "{style}: {wrong:#?}");
         // Planted: every drop as it was before it could be told how to begin.
         let same: Vec<Vec<String>> = (told.iter())
             .map(|s| vec!["straight".to_owned(); s.len()])
             .collect();
-        assert!(dubstep_begins_alike(&same, style).len() > 40);
+        assert!(dubstep_begins_alike(&same).len() > 40);
     }
 }
 
@@ -930,7 +920,7 @@ fn dubstep_floor(audio: &[f32], at: f64, bpm: f64, skip: f64) -> (f64, f64) {
 
 /// What a listener called a fault in every song that had it: "one hit, then the floor
 /// pulled out". A drop as it is written goes down by six dB at the most, and is
-/// without its sub for no more than half a beat; or, as in deep, where it rests, by
+/// without its sub for no more than half a beat; or, where its own line rests, by
 /// what it does by itself (`plain`), and three more. (No two drops are struck alike:
 /// as it is written one goes down by five here and by eight there. What he heard as
 /// holes went down by eleven to twenty-three.)
@@ -942,27 +932,15 @@ fn dubstep_falls_through(floor: (f64, f64), plain: (f64, f64)) -> bool {
 #[test]
 fn a_drop_of_dubstep_never_falls_through() {
     let mut wrong = Vec::new();
-    for (style, _) in DUBSTEP_STYLES {
+    for style in DROPS_BEGUN {
         // (Songs whose drop, as it is, rests nowhere in its first bars.)
-        let n = match *style {
-            "brostep" => 93_044,
-            "riddim" => 93_041,
-            "tearout" => 93_045,
-            "colorbass" => 93_046,
-            _ => 93_050,
+        let (n, not) = match style {
+            "brostep" => (93_044, "held-in-front"),
+            _ => (93_041, "chord-in-front"),
         };
         let text = dubstep_plain(&crate::vau::page_as("dubstep", style, n).unwrap());
-        let front = match *style {
-            "riddim" => "held-in-front",
-            _ => "chord-in-front",
-        };
-        let ways: Vec<&str> = match *style {
-            "deep" => vec!["all-on-two", "long-fall", "wash-over"],
-            _ => (DROP_IDEAS.iter().flat_map(|i| i.1))
-                .filter(|w| **w != "straight" && (!w.ends_with("-in-front") || **w == front))
-                .copied()
-                .collect(),
-        };
+        let all = DROP_IDEAS.iter().flat_map(|i| i.1).copied();
+        let ways: Vec<&str> = all.filter(|w| !["straight", not].contains(w)).collect();
         // (Planted, both as he heard them: half a bar of nobody after the first stroke;
         // and everybody stopped for a beat before the second bar.)
         let holes = [
