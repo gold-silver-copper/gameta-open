@@ -303,4 +303,40 @@ mod tests {
         assert!(after_a_jump("horn") > 0.01);
         assert!(after_a_jump("bell") < 1e-4);
     }
+
+    /// A note written into a sheet that plays leaves what rings as it was.
+    #[test]
+    fn a_changed_sheet_rings_on() {
+        use crate::mixer::{Config, Host, Render};
+        use crate::song::EngineFrame;
+        let play = |change: bool| {
+            let mut sheet = one("bell", Sound::Pitch(60.0));
+            let cfg = Config {
+                rate: 44_100,
+                ..Config::default()
+            };
+            let (mut host, engine) = Host::new(&cfg).unwrap();
+            let song = sheet.song(44_100).unwrap();
+            host.seek_at(&song, EngineFrame(0), SongFrame(0)).unwrap();
+            let mut render = Render::new(engine);
+            let mut out = vec![0.0; 2 * 22_016];
+            render.pull(&mut out, 2);
+            if change {
+                let player = &mut sheet.players[0];
+                let first = player.notes[0];
+                let later = |k: u32| Note {
+                    at: (4 + k) * TICKS,
+                    ..first
+                };
+                player.notes.extend((0..3).map(later));
+                let song = sheet.song(44_100).unwrap();
+                host.continue_at(&song, render.engine().now()).unwrap();
+            }
+            render.pull(&mut out, 2);
+            out
+        };
+        let (still, changed) = (play(false), play(true));
+        assert!(crate::test_support::rms(&still) > 1e-3);
+        assert_eq!(still, changed);
+    }
 }

@@ -325,6 +325,10 @@ struct Named {
 pub const SCOPES: u32 = 1 << 12;
 pub const SCOPE_NODES: u32 = 1 << 12;
 pub const SCOPE_NOTES: u32 = 1 << 20;
+/// The voices a writer keeps for a player whose notes change from song to song
+/// ([`SongBuilder::voices`]): more than any plays at once, so a host keeps the player, and
+/// what it lets ring, through every change.
+pub const STEADY_VOICES: u32 = 64;
 
 /// Which builder a song comes of: made new by [`SongBuilder::new`], kept by
 /// the song it builds and by every [`Song::edit`] of it. Opaque: two
