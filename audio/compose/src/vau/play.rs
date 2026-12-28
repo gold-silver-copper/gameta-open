@@ -3693,7 +3693,8 @@ fn under_a_hand(
                 step.div_euclid(16) + 1
             )));
         }
-        let word = own.get(stroke as usize).copied().unwrap_or_default();
+        let (word, harder) = own.get(stroke as usize).copied().unwrap_or_default();
+        let vel = vel * 10f32.powf(harder / 20.0);
         let piece = skin
             .piece(word)
             .ok_or_else(|| Refused(format!("{}: {} has no stroke \"{word}\"", p.at, p.row.word)))?;

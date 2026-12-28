@@ -992,11 +992,7 @@ impl Strike for Instr {
             Conga | Bongo => {
                 let short = if self == Bongo { 0.6 } else { 1.0 };
                 let open = membrane(f, 0.45 * short, 0.9, 7);
-                // (A conga's slap is more crack than head, and its fingertips are heard.)
-                let (slap, crack, tip, nail) = match self {
-                    Bongo => (1.0, 0.35, 0.45, 0.004),
-                    _ => (0.56, 1.2, 1.4, 0.002),
-                };
+                let crack = if self == Bongo { 0.35 } else { 1.2 };
                 let p = match s {
                     0 => Patch {
                         mallet: 0.0035 * hard,
@@ -1007,7 +1003,6 @@ impl Strike for Instr {
                         freq: f * 1.04,
                         mallet: 0.0012,
                         strike_noise: 1.4,
-                        gain: slap,
                         noise: noise(crack, Pass::Band, 2600.0, 1.2, 0.0005, 0.05),
                         ..membrane(f * 1.04, 0.12 * short, 0.2, 8)
                     },
@@ -1022,8 +1017,8 @@ impl Strike for Instr {
                         ..membrane(f * 0.92, 0.18, 1.5, 3)
                     },
                     _ => Patch {
-                        mallet: nail,
-                        gain: tip,
+                        mallet: 0.004,
+                        gain: 0.45,
                         ..open.damped(0.2)
                     },
                 };
@@ -1189,16 +1184,14 @@ impl Strike for Instr {
                         glide_time: 0.06,
                         ..membrane(f, 0.4, 1.0, 5)
                     },
-                    // (A slap: the palm cracks on the small head.)
                     1 => Patch {
                         strike_noise: 1.4,
                         mallet: 0.0012,
-                        gain: 0.56,
                         noise: noise(1.2, Pass::Band, 3200.0, 1.0, 0.0005, 0.04),
                         ..membrane(f * 2.6, 0.08, 0.3, 6)
                     },
                     2 => Patch {
-                        gain: 1.2,
+                        gain: 0.5,
                         mallet: 0.002,
                         ..membrane(f * 2.2, 0.1, 0.5, 5)
                     },
@@ -1467,7 +1460,7 @@ impl Strike for Instr {
                         Patch {
                             noise: noise(0.4, Pass::Band, 4200.0, 1.0, 0.0004, 0.03),
                             strike_noise: 0.6,
-                            gain: if s == 1 { 1.0 } else { 0.9 },
+                            gain: if s == 1 { 1.0 } else { 0.6 },
                             ..membrane(hz, 0.08, 0.4, 7)
                         }
                     }
