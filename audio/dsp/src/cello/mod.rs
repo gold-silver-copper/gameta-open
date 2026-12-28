@@ -36,7 +36,7 @@ pub mod stroke;
 
 pub use body::{Body, EARS, STRINGS};
 pub use feel::Feel;
-pub use player::{Ask, Cellist, Ear, Lies, Turns};
+pub use player::{Ask, Cellist, Ear, Lies, Section, Turns};
 pub use size::{Playing, Size, Wood};
 use string::{Hair, Str};
 pub use string::{STOPS, Stop, Strung};
@@ -261,11 +261,40 @@ impl Cello {
 
     /// One sample: what two microphones hear.
     pub fn run(&mut self, bow: &Bow, hand: &Hand) -> [f32; EARS] {
+        let Some(arriving) = self.arrives(bow, hand) else {
+            return [0.0; EARS];
+        };
+        let (bridge, heard) = self.body.run(arriving);
+        self.departs(&bridge);
+        heard
+    }
+
+    /// One sample of a cello whose body is sounded elsewhere: what its strings do to
+    /// it ([`Body::drives`]).
+    fn drives(&mut self, bow: &Bow, hand: &Hand) -> [f64; 2] {
+        let Some(arriving) = self.arrives(bow, hand) else {
+            return [0.0; 2];
+        };
+        let (bridge, does) = self.body.drives(arriving);
+        self.departs(&bridge);
+        does
+    }
+
+    /// The strings as the bridge moves under them.
+    fn departs(&mut self, bridge: &[f32; STRINGS]) {
+        for (s, v) in self.strings.iter_mut().zip(bridge) {
+            s.depart(*v);
+        }
+    }
+
+    /// The wave each string brings to the bridge under this bow and this hand; none
+    /// where all is still.
+    fn arrives(&mut self, bow: &Bow, hand: &Hand) -> Option<[f32; STRINGS]> {
         // (A bow that is nowhere is off the strings; one that asks for
         // more than an arm has is held to an arm's most.)
         let pulled = hand.pulls.iter().any(|p| p.force != 0.0);
         if bow.force <= 0.0 && !pulled && !self.sounds() {
-            return [0.0; EARS];
+            return None;
         }
         let whole = [
             bow.speed, bow.force, bow.place, bow.angle, bow.along, bow.flat,
@@ -315,11 +344,7 @@ impl Cello {
             });
             *out = s.arrive(stops, hair);
         }
-        let (bridge, heard) = self.body.run(arriving);
-        for (s, v) in self.strings.iter_mut().zip(&bridge) {
-            s.depart(*v);
-        }
-        heard
+        Some(arriving)
     }
 
     /// For whoever measures: the bow's force along string `string` now

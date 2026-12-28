@@ -26,7 +26,7 @@
 
 use super::size::{OUT, node_by};
 use super::string::{STOPS, Stop};
-use super::{Bow, Cello, Feel, Hand, Playing, STRINGS, Size};
+use super::{Body, Bow, Cello, Feel, Hand, Playing, STRINGS, Size};
 use crate::noise::White;
 
 /// A note as the score has it.
@@ -1223,6 +1223,17 @@ impl Cellist {
         heard
     }
 
+    /// The next `pair` of samples (or one) of what the strings do to a body that is
+    /// sounded elsewhere.
+    fn drives<const N: usize>(&mut self) -> [[f64; 2]; N] {
+        let (bow, hand) = self.moves(N as u32);
+        std::array::from_fn(|_| {
+            let does = self.cello.drives(&bow, &hand);
+            self.feels();
+            does
+        })
+    }
+
     /// The next two samples of what two microphones hear, the bow and the hand
     /// moved once for both (they move under 15 times a second).
     pub fn run_pair(&mut self) -> [[f32; 2]; 2] {
@@ -1234,6 +1245,112 @@ impl Cellist {
     pub fn run(&mut self) -> [f32; 2] {
         let (bow, hand) = self.moves(1);
         self.draws(&bow, &hand)
+    }
+}
+
+/// Those who play the lines of one part: a cello to each, all the same one. Of a
+/// chord's cellos each string is held by its own bridge, and what they all do to it
+/// moves one body ([`Body::light`]): a body is most of what a cello costs. One line
+/// has its cello whole.
+#[derive(Clone)]
+pub struct Section {
+    players: Vec<Cellist>,
+    body: Option<Body>,
+}
+
+impl Section {
+    /// `lines` planned on instruments of `size`, turning `turns` ([`Cellist::planned`]).
+    pub fn planned(
+        size: &Size,
+        rate: f32,
+        seed: u32,
+        lines: &[Vec<Ask>],
+        turns: &Turns,
+    ) -> Section {
+        let mut players: Vec<Cellist> = (lines.iter())
+            .map(|l| Cellist::planned(size, rate, seed, l, size.ear, turns))
+            .collect();
+        let mut body = None;
+        if let [first, _, ..] = players.as_slice() {
+            let built = size.built(turns.body);
+            let rate = first.cello.rate();
+            let mut whole = Body::of(&built.body, rate, built.strings.map(|s| s.z), seed);
+            let light = whole.light(rate);
+            whole.mute(first.cello.body.is().1);
+            for p in &mut players {
+                let (loud, muted) = p.cello.body.is();
+                p.cello.body = light.clone();
+                p.cello.body.hands_on(loud);
+                p.cello.body.mute(muted);
+            }
+            body = Some(whole);
+        }
+        Section { players, body }
+    }
+
+    /// The players, one a line.
+    pub fn players(&self) -> &[Cellist] {
+        &self.players
+    }
+
+    /// All of them taken up `at` seconds into the piece ([`Cellist::take_up`]).
+    pub fn take_up(&mut self, at: f64) {
+        for p in &mut self.players {
+            p.take_up(at);
+        }
+    }
+
+    /// Whether every planned note has ended and all of it is quiet.
+    pub fn quiet(&self) -> bool {
+        self.players.iter().all(Cellist::quiet) && self.body.as_ref().is_none_or(|b| !b.sounds())
+    }
+
+    /// The next `N` samples of what two microphones hear, one or two.
+    fn hears<const N: usize>(&mut self) -> [[f32; 2]; N] {
+        let Some(body) = &mut self.body else {
+            return [[0.0; 2]; N];
+        };
+        let mut does = [[0.0f64; 2]; N];
+        for p in &mut self.players {
+            for (all, one) in does
+                .iter_mut()
+                .flatten()
+                .zip(p.drives::<N>().iter().flatten())
+            {
+                *all += one;
+            }
+        }
+        if let Some(p) = self.players.first() {
+            body.mute(p.cello.body.is().1);
+        }
+        does.map(|[push, tilt]| body.sounded(push, tilt))
+    }
+
+    /// The next two samples ([`Cellist::run_pair`]).
+    pub fn run_pair(&mut self) -> [[f32; 2]; 2] {
+        match self.players.as_mut_slice() {
+            [one] => one.run_pair(),
+            _ => self.hears(),
+        }
+    }
+
+    /// The next sample.
+    pub fn run(&mut self) -> [f32; 2] {
+        match self.players.as_mut_slice() {
+            [one] => one.run(),
+            _ => self.hears::<1>().into_iter().next().unwrap_or_default(),
+        }
+    }
+}
+
+impl crate::Restore for Section {
+    fn restore(&mut self, made: &Section) {
+        for (p, made) in self.players.iter_mut().zip(&made.players) {
+            p.restore(made);
+        }
+        if let (Some(b), Some(made)) = (&mut self.body, &made.body) {
+            b.restore(made);
+        }
     }
 }
 

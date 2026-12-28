@@ -44,8 +44,8 @@ use crate::song::{
     What,
 };
 use dsp::cello::{
-    Ask, Bow, Bowing, Cellist as DspCellist, Cello as DspCello, Feel, Hand, Playing, Pluck, Pull,
-    STOPS, STRINGS, Size, Stop, Turns,
+    Ask, Bow, Bowing, Cello as DspCello, Feel, Hand, Playing, Pluck, Pull, STOPS, STRINGS, Section,
+    Size, Stop, Turns,
     size::{OUT, node_by},
 };
 use dsp::{Resampler, Restore};
@@ -1155,9 +1155,8 @@ pub struct CellistNode {
     /// Whether it is run at twice the rate.
     over: bool,
     rate: f64,
-    /// One a line.
-    cellists: Vec<DspCellist>,
-    made: Vec<DspCellist>,
+    players: Section,
+    made: Section,
     down: [Resampler<OVER>; 2],
     tilt: Tilt,
     tilt_made: Tilt,
@@ -1177,16 +1176,14 @@ impl CellistNode {
         turns: &Turns,
     ) -> CellistNode {
         let over_rate = rate * if preset.size.over > 1 { OVER } else { 1 } as f32;
-        let cellists: Vec<DspCellist> = (lines.iter())
-            .map(|l| DspCellist::planned(preset.size, over_rate, seed, l, preset.size.ear, turns))
-            .collect();
+        let players = Section::planned(preset.size, over_rate, seed, lines, turns);
         let tilt = Tilt::new(rate, 1_500.0);
         CellistNode {
             preset_gain: preset.gain,
             over: preset.size.over > 1,
             rate: f64::from(rate),
-            made: cellists.clone(),
-            cellists,
+            made: players.clone(),
+            players,
             down: [Resampler::new(), Resampler::new()],
             tilt_made: tilt,
             tilt,
@@ -1196,9 +1193,9 @@ impl CellistNode {
         }
     }
 
-    /// The players, one a line.
-    pub fn cellists(&self) -> &[DspCellist] {
-        &self.cellists
+    /// Who plays it.
+    pub fn players(&self) -> &Section {
+        &self.players
     }
 }
 
@@ -1206,9 +1203,7 @@ impl CellistNode {
 /// it is taken up (a song begun, a seek, a loop's turn).
 impl Node for CellistNode {
     fn reset(&mut self) {
-        for (c, made) in self.cellists.iter_mut().zip(&self.made) {
-            c.restore(made);
-        }
+        self.players.restore(&self.made);
         for d in &mut self.down {
             d.clear();
         }
@@ -1229,44 +1224,28 @@ impl Node for CellistNode {
                 next += 1;
                 if let What::On { elapsed, .. } = e.what {
                     self.reset();
-                    for c in &mut self.cellists {
-                        c.take_up(elapsed as f64 / self.rate);
-                    }
-                    self.settled = self.cellists.iter().all(|c| c.lies().is_empty());
+                    self.players.take_up(elapsed as f64 / self.rate);
+                    self.settled = (self.players.players().iter()).all(|p| p.lies().is_empty());
                 }
             }
             let [l, r] = if self.settled {
                 [0.0, 0.0]
             } else {
                 let heard = if self.over {
-                    let mut pair = [[0.0f32; 2]; 2];
-                    for c in &mut self.cellists {
-                        for (sum, x) in pair.iter_mut().flatten().zip(c.run_pair().iter().flatten())
-                        {
-                            *sum += x;
-                        }
-                    }
-                    for heard in pair {
+                    for heard in self.players.run_pair() {
                         self.down[0].push(heard[0]);
                         self.down[1].push(heard[1]);
                     }
                     [self.down[0].down(), self.down[1].down()]
                 } else {
-                    let mut sum = [0.0f32; 2];
-                    for c in &mut self.cellists {
-                        for (sum, x) in sum.iter_mut().zip(c.run()) {
-                            *sum += x;
-                        }
-                    }
-                    sum
+                    self.players.run()
                 };
                 let g = self.preset_gain * level;
                 self.tilt.run(heard.map(|x| x * g))
             };
             if !self.settled {
-                let quiet = l.abs() < SETTLE_LEVEL
-                    && r.abs() < SETTLE_LEVEL
-                    && self.cellists.iter().all(DspCellist::quiet);
+                let quiet =
+                    l.abs() < SETTLE_LEVEL && r.abs() < SETTLE_LEVEL && self.players.quiet();
                 self.silent = if quiet {
                     self.silent.saturating_add(1)
                 } else {

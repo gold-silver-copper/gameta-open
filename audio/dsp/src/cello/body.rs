@@ -159,6 +159,84 @@ fn total<T: Real, const N: usize>(lanes: &[T; N]) -> T {
     lanes.iter().copied().sum()
 }
 
+/// Up to here (Hz) a string whose body somebody else sounds ([`Body::light`]) feels
+/// every mode by itself, over it only what they come to on the mean.
+const FELT: f64 = 400.0;
+/// And up to here there is anything to feel (Hz).
+const FEELS: f64 = 16_000.0;
+/// That mean, as so many very broad modes: how far apart, and how sharp.
+const LUMPS: usize = 4;
+const BROAD: f64 = 0.8;
+
+/// A mode's drive and its two poles.
+type Poles = [f64; 3];
+
+/// How much `modes` give way at `w` (radians a sample): the real part of their answer.
+fn give(modes: &[Poles], w: f64) -> f64 {
+    let (one, two) = (
+        Turn(w.cos(), -w.sin()),
+        Turn((2.0 * w).cos(), -(2.0 * w).sin()),
+    );
+    let real = |x: f64| Turn(x, 0.0);
+    let of = |&[b, a1, a2]: &Poles| {
+        real(b) * (real(1.0) - two) / (real(1.0) + real(a1) * one + real(a2) * two)
+    };
+    modes.iter().map(|m| of(m).0).sum()
+}
+
+/// Broad modes over `from` and up to `to` (radians a sample) that give way as `left` do on the mean
+/// of a third of an octave. (None below nothing: the bridge never pushes the string.)
+fn lumped(left: &[Poles], from: f64, to: f64) -> Vec<Poles> {
+    const GRID: usize = 32;
+    const ACROSS: usize = 8;
+    let span = (to / from).ln();
+    let grid: Vec<f64> = (0..GRID)
+        .map(|j| 0.6 * from * ((span + 0.5) * j as f64 / (GRID - 1) as f64).exp())
+        .collect();
+    let mean = |w: &f64| {
+        let near =
+            (0..ACROSS).map(|i| w * ((i as f64 + 0.5) / ACROSS as f64 / 3.0 - 1.0 / 6.0).exp2());
+        near.map(|w| give(left, w)).sum::<f64>() / ACROSS as f64
+    };
+    let want: Vec<f64> = grid.iter().map(mean).collect();
+    let made: Vec<Poles> = (0..LUMPS)
+        .map(|i| {
+            let w = 1.3 * from * (0.75 * span * i as f64 / (LUMPS - 1) as f64).exp();
+            let alpha = w.sin() / (2.0 * BROAD);
+            let a0 = 1.0 + alpha;
+            [alpha / a0, -2.0 * w.cos() / a0, (1.0 - alpha) / a0]
+        })
+        .collect();
+    let each: Vec<Vec<f64>> = made
+        .iter()
+        .map(|m| grid.iter().map(|w| give(&[*m], *w)).collect())
+        .collect();
+    let most = want.iter().copied().fold(1e-30, f64::max);
+    let mut much = [most; LUMPS];
+    for _ in 0..400 {
+        let now: Vec<f64> = (0..GRID)
+            .map(|j| {
+                much.iter()
+                    .zip(&each)
+                    .filter_map(|(m, e)| Some(m * e.get(j)?))
+                    .sum()
+            })
+            .collect();
+        for (m, e) in much.iter_mut().zip(&each) {
+            let (mut up, mut down) = (0.0, 1e-30);
+            for ((e, want), now) in e.iter().zip(&want).zip(&now) {
+                let by = 1.0 / (want + 0.03 * most).powi(2);
+                up += by * e * want.max(0.0);
+                down += by * e * now;
+            }
+            *m *= up / down;
+        }
+    }
+    (made.iter().zip(much))
+        .map(|([b, a1, a2], m)| [b * m, *a1, *a2])
+        .collect()
+}
+
 /// Samples between two looks through the modes ([`Body::run`]).
 const LOOKS: u32 = 128;
 /// The partials of a note its loudness is reckoned by ([`Body::loud`]).
@@ -233,6 +311,8 @@ pub struct Body {
     bare: [f64; 4],
     muted: f64,
     scale: f64,
+    /// How many times as much air it was made to move.
+    made: f64,
     follow: f64,
     /// Samples until its modes are looked through for what has died away.
     looks: u32,
@@ -290,6 +370,7 @@ impl Body {
             bare: [bridge / rate, wood.hill, wood.solid, wood.bounce / rate],
             muted: 0.0,
             scale: 1.0,
+            made: 1.0,
             follow: 0.0,
             looks: LOOKS,
         };
@@ -372,13 +453,42 @@ impl Body {
     /// bridge, m/s). How the bridge moves under each string (m/s), and
     /// what the microphones hear.
     pub fn run(&mut self, arriving: [f32; STRINGS]) -> ([f32; STRINGS], [f32; EARS]) {
+        let (bridge, [sum, tilt]) = self.meets(arriving);
+        (bridge, self.sounded(sum, tilt))
+    }
+
+    /// The same of a body somebody else sounds: what the strings do to it, to be
+    /// handed on ([`Body::sounded`]), as loud as this one is.
+    pub(super) fn drives(&mut self, arriving: [f32; STRINGS]) -> ([f32; STRINGS], [f64; 2]) {
+        let (bridge, [sum, tilt]) = self.meets(arriving);
+        let [_, _, held, rocked] = Modes::run(&mut self.groups, sum, tilt);
+        (self.h_sum, self.h_tilt) = (held, rocked);
+        self.follow = held
+            .abs()
+            .max(rocked.abs())
+            .max(fallen(self.follow, 0.9998));
+        self.looks -= 1;
+        if self.looks == 0 {
+            self.looks = LOOKS;
+            self.groups.iter_mut().for_each(Modes::rests);
+        }
+        if !held.is_finite() || !rocked.is_finite() {
+            self.still();
+            return ([0.0; STRINGS], [0.0; 2]);
+        }
+        (bridge, [sum * self.scale, tilt * self.scale])
+    }
+
+    /// What the strings bring meets the bridge: how it moves under each (m/s), and
+    /// the push and the tilt on it.
+    fn meets(&mut self, arriving: [f32; STRINGS]) -> ([f32; STRINGS], [f64; 2]) {
         // Fast path when body and all arriving waves are completely at rest.
         if self.follow == 0.0
             && arriving == [0.0; STRINGS]
             && self.last == [0.0; EARS]
             && self.air_state == [0.0; EARS]
         {
-            return ([0.0; STRINGS], [0.0; EARS]);
+            return ([0.0; STRINGS], [0.0; 2]);
         }
         // Reconstruct `held[s] = h_sum + ARM[s] * h_tilt` in O(1).
         let mut right = [
@@ -409,7 +519,19 @@ impl Body {
         // Project 4 string forces onto the rank-2 bridge coupling basis.
         let f_sum = f0 + f1 + f2 + f3;
         let f_tilt = ARM[0] * f0 + ARM[1] * f1 + ARM[2] * f2 + ARM[3] * f3;
+        (bridge.map(|v| v as f32), [f_sum, f_tilt])
+    }
 
+    /// What the microphones hear of it under this push and this tilt: of one cello's
+    /// strings, or of several's together.
+    pub(super) fn sounded(&mut self, f_sum: f64, f_tilt: f64) -> [f32; EARS] {
+        if self.follow == 0.0
+            && (f_sum, f_tilt) == (0.0, 0.0)
+            && self.last == [0.0; EARS]
+            && self.air_state == [0.0; EARS]
+        {
+            return [0.0; EARS];
+        }
         let [low0, low1, held, rocked] = Modes::run(&mut self.groups, f_sum, f_tilt);
         let upper = Modes::run(&mut self.upper, f_sum as f32, f_tilt as f32);
         let [up0, up1, held_up, rocked_up] = upper.map(f64::from);
@@ -447,9 +569,67 @@ impl Body {
         }
         if !s0.is_finite() || !s1.is_finite() {
             self.still();
-            return ([0.0; STRINGS], [0.0; EARS]);
+            return [0.0; EARS];
         }
-        (bridge.map(|v| v as f32), heard)
+        heard
+    }
+
+    /// This body as strings feel it whose sound somebody else makes of what they do:
+    /// its modes up to [`FELT`], and the mean of the rest. (Of each of a chord's
+    /// cellos, all the same one: they move one body, but each is held by its own, or
+    /// what two notes have in common settles between them, and a note goes missing.
+    /// Heard blind, 28 December: no difference to a whole body each.)
+    pub(super) fn light(&self, rate: f32) -> Body {
+        let from = TAU * FELT / f64::from(rate);
+        let to = TAU * (FEELS / f64::from(rate)).min(0.42);
+        let all = (0..self.count).filter_map(|k| self.mode(k));
+        let turns = |m: &[f64; 6]| {
+            (-m[1] / (2.0 * m[2].max(1e-12).sqrt()))
+                .clamp(-1.0, 1.0)
+                .acos()
+        };
+        let (felt, left): (Vec<_>, Vec<_>) = all.partition(|m| turns(m) < from);
+        let left: Vec<Poles> = left.iter().map(|m| [m[0], m[1], m[2]]).collect();
+        let mut own: Vec<[f64; 4]> = felt.iter().map(|m| [m[0], m[1], m[2], m[3]]).collect();
+        // (A plate mode rocks the bridge by 0.6 at most, either way: 0.35 on the mean.)
+        let lumps = lumped(&left, from, to)
+            .into_iter()
+            .zip([0.35, -0.35].into_iter().cycle());
+        own.extend(lumps.map(|([b, a1, a2], rock)| [b, a1, a2, rock]));
+        let mut light = self.clone();
+        light.still();
+        light.groups = vec![Modes::rest(); own.len().div_ceil(4)];
+        light.upper.clear();
+        (light.low, light.count) = (light.groups.len() * 4, own.len());
+        let mut m = [[0.0; STRINGS]; STRINGS];
+        for (k, [b, a1, a2, rock]) in own.into_iter().enumerate() {
+            if let Some(g) = light.groups.get_mut(k / 4) {
+                g.make(k % 4, [b, b * rock, a1, a2, rock, 0.0, 0.0]);
+            }
+            for (row, s) in m.iter_mut().zip(ARM) {
+                for (cell, t) in row.iter_mut().zip(ARM) {
+                    *cell += (1.0 + rock * s) * (1.0 + rock * t) * b;
+                }
+            }
+        }
+        for (s, (row, gz)) in m.iter_mut().zip(&mut light.gz).enumerate() {
+            for (t, ((cell, c), z)) in row.iter_mut().zip(gz).zip(&self.z).enumerate() {
+                *c = *cell * z;
+                *cell = *c + if s == t { 1.0 } else { 0.0 };
+            }
+        }
+        light.solve = inverse(m);
+        light
+    }
+
+    /// How loud it was made ([`Body::louder`]), and how far it is muted.
+    pub(super) fn is(&self) -> (f64, f32) {
+        (self.made, self.muted as f32)
+    }
+
+    /// As loud as that, by what it hands on.
+    pub(super) fn hands_on(&mut self, much: f64) {
+        self.scale = much;
     }
 
     /// How readily the bridge moves at `hz` under string `string`, as the
@@ -540,6 +720,7 @@ impl Body {
 
     /// It moves `by` times as much air.
     pub fn louder(&mut self, by: f64) {
+        self.made *= by;
         for g in &mut self.groups {
             (g.air0, g.air1) = (g.air0.map(|x| x * by), g.air1.map(|x| x * by));
         }

@@ -10,7 +10,7 @@ use super::*;
 use crate::Restore as _;
 use crate::cello::size::{OUT, node_by};
 use crate::cello::{
-    Ask, Body, Bow, Cellist, Cello, Hand, STRINGS, Size, Stop, Turns, one_slip, player,
+    Ask, Body, Bow, Cellist, Cello, Hand, STRINGS, Section, Size, Stop, Turns, one_slip, player,
 };
 
 /// The instrument's own rate: twice what is listened to.
@@ -919,6 +919,59 @@ fn a_bow_asked_to_lean_keeps_the_note(of: &Of) {
         }
     }
     assert!(wrong.is_empty(), "{}: {wrong:.2?}", of.size.name);
+}
+
+/// A chord's cellos move one body, and every note comes out as loud as from a cello of
+/// its own: the first partial of each, where nothing else of the chord lies near, over
+/// two seconds. (Two bows on one bridge passed for as loud together, and slipping once
+/// a period, with one note 19 dB down.)
+#[test]
+fn every_note_of_a_chord_comes_out() {
+    let mut wrong = Vec::new();
+    for (size, chord) in [
+        (Size::CELLO, [42.0f32, 52.0, 57.0, 66.0]),
+        (Size::VIOLA, [52.0, 59.0, 68.0, 71.0]),
+        (Size::LOW, [36.0, 43.0, 52.0, 55.0]),
+    ] {
+        let rate = 44_100.0 * size.over as f32;
+        let lines: Vec<Vec<Ask>> = (chord.iter())
+            .map(|p| vec![Ask::new(0.1, 3.0, *p)])
+            .collect();
+        let mut together = Section::planned(&size, rate, 1, &lines, &Turns::default());
+        let mut alone: Vec<Section> = (lines.iter())
+            .map(|l| Section::planned(&size, rate, 1, std::slice::from_ref(l), &Turns::default()))
+            .collect();
+        let (mut one, mut four) = (Vec::new(), Vec::new());
+        for k in 0..(2.9 * rate) as usize / 2 {
+            let mut sum = [0.0f32; 2];
+            for s in &mut alone {
+                for (sum, x) in sum.iter_mut().zip(s.run_pair()) {
+                    *sum += x[0] + x[1];
+                }
+            }
+            let own = together.run_pair().map(|x| x[0] + x[1]);
+            if 2.0 * k as f32 > 0.8 * rate {
+                one.extend(own);
+                four.extend(sum);
+            }
+        }
+        let bands: Vec<(f32, f32)> = (chord.iter())
+            .map(|p| (0.97 * crate::hz(*p), 1.03 * crate::hz(*p)))
+            .chain([(20.0, 12_000.0)])
+            .collect();
+        let [own, was] =
+            [&one, &four].map(|x| crate::measure::band_power(x, rate, 16_384, 4096, &bands));
+        let by: Vec<f32> = own
+            .iter()
+            .zip(&was)
+            .map(|(a, b)| 10.0 * (a / b).log10())
+            .collect();
+        println!("{}: {by:.1?} dB (each note, all)", size.name);
+        if by.iter().any(|d| d.abs() > 3.0) {
+            wrong.push((size.name, by));
+        }
+    }
+    assert!(wrong.is_empty(), "{wrong:.1?}");
 }
 
 /// Where the nodes are, as the bow finds them: on a cello's open A a bow left at
