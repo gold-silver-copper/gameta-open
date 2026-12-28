@@ -1555,6 +1555,7 @@ const DROP: f32 = 3.0;
 /// hits; eight tenths of it are a hole.)
 const SHARP: f64 = 0.5;
 
+pub static SCRATCH: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(true);
 /// How much of the room and of the echo comes back in a section (dB), and how much
 /// longer the room rings: the cooler it is against the song's hottest, the more.
 fn opened(x: &Section, all: &[Section]) -> (f32, f32, f32) {
@@ -1616,6 +1617,14 @@ pub(super) fn leans(plan: &Plan, played: &[f32]) -> Vec<Lean> {
             }
         }
     };
+    for (i, x) in s.iter().enumerate() {
+        println!(
+            "LEANT {:?} played {:.2} lean {:.2}",
+            x.role,
+            played.get(i).copied().unwrap_or(-99.0),
+            own(i)
+        );
+    }
     (s.iter().enumerate())
         .map(|(i, x)| {
             let from = own(i);
@@ -1823,7 +1832,14 @@ fn as_played(song: &Song, plan: &Plan) -> Vec<f32> {
             come_back(song.hall, &pl.channel, air, opened(x, &plan.sections))
         });
         if let Some(slot) = power.get_mut(at) {
-            *slot += 10f64.powf(db / 10.0) * (1.0 + back) * eff_sec;
+            *slot += 10f64.powf(db / 10.0)
+                * (1.0
+                    + if SCRATCH.load(std::sync::atomic::Ordering::Relaxed) {
+                        back
+                    } else {
+                        0.0
+                    })
+                * eff_sec;
         }
     }
 
