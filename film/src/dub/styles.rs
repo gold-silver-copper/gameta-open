@@ -47,6 +47,9 @@ pub fn sub_seed(seed: u64, part: u64) -> u64 {
     Dice(seed ^ part.wrapping_mul(0xd6e8_feb8_6659_fd93)).next()
 }
 
+/// A row of the catalogue and its level.
+pub type Seated = (&'static str, f32);
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Style {
     Riddim,
@@ -140,27 +143,27 @@ impl Style {
     }
 
     /// The pads, bells and plucks it may play its chords and tunes on.
-    pub fn pads(self) -> &'static [&'static str] {
+    pub fn pads(self) -> &'static [Seated] {
         match self {
-            Style::Riddim => &["dark pads", "pad"],
-            Style::Brostep => &["dark pads", "pad", "strings"],
-            Style::Melodic => &["air pads", "strings", "choir pads"],
-            Style::Deep => &["dark pads", "choir pads"],
+            Style::Riddim => &[("darkpad", 1.297), ("pad", 0.984)],
+            Style::Brostep => &[("darkpad", 1.297), ("pad", 0.984), ("strings", 0.8)],
+            Style::Melodic => &[("air pads", 0.962), ("strings", 0.8), ("choir", 0.8)],
+            Style::Deep => &[("darkpad", 1.297), ("choir", 0.8)],
         }
     }
-    pub fn bells(self) -> &'static [&'static str] {
+    pub fn bells(self) -> &'static [Seated] {
         match self {
-            Style::Riddim => &["music box", "glass"],
-            Style::Brostep => &["glass", "bell"],
-            Style::Melodic => &["bell", "glass", "music box"],
-            Style::Deep => &["glass", "bell"],
+            Style::Riddim => &[("music box", 0.8), ("glass", 0.681)],
+            Style::Brostep => &[("glass", 0.681), ("bell", 0.8)],
+            Style::Melodic => &[("bell", 0.8), ("glass", 0.681), ("music box", 0.8)],
+            Style::Deep => &[("glass", 0.681), ("bell", 0.8)],
         }
     }
-    pub fn plucks(self) -> &'static [&'static str] {
+    pub fn plucks(self) -> &'static [Seated] {
         match self {
-            Style::Melodic => &["saw pluck", "pluck", "harpsichord"],
-            Style::Deep => &["pluck", "harpsichord"],
-            _ => &["saw pluck", "pluck"],
+            Style::Melodic => &[("pluck", 0.8), ("pluck", 0.8), ("harpsichord", 0.643)],
+            Style::Deep => &[("pluck", 0.8), ("harpsichord", 0.643)],
+            _ => &[("pluck", 0.8), ("pluck", 0.8)],
         }
     }
 

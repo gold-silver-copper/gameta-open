@@ -21,8 +21,8 @@
 //! at its real second; [`Music::tempo`] gives the pictures the acts' bars.
 
 use engine::clock::{Tempo, TempoMap};
-use engine::music::{Bus, Parts as NoteMap, Score, Seat, build_sheet, pick, tick};
-use synth::sheet::{Note, Sheet, Sound};
+use engine::music::{Parts as NoteMap, Score, pick, tick};
+use synth::sheet::{Bus, Note, Seat, Sheet, Sound, build_sheet};
 
 pub const SONG_SECONDS: f64 = 232.0;
 const SONG_BPM: f32 = 60.0;
@@ -121,7 +121,7 @@ pub const TRACKS: [Seat; 19] = [
     (STRINGS, "strings", "strings", 0.0, 0.75, 0.5),
     (CHOIR, "choir", "choir", 0.0, 0.85, 0.45),
     (CELLO, "low strings", "upright", -0.1, 0.6, 0.4),
-    (SYNTH, "synth", "saw lead", 0.0, 0.85, 0.42),
+    (SYNTH, "synth", "theremin", 0.0, 0.85, 0.42),
     (SUB, "sub", "sub", 0.0, 0.0, 0.32),
 ];
 

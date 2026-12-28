@@ -1,6 +1,6 @@
 //! Contemporary modal settings, not reconstructions of ancient music.
-use engine::music::{Bus, Parts, Score, Seat, build_sheet};
-use synth::sheet::{Sheet, Sound};
+use engine::music::{Parts, Score};
+use synth::sheet::{Bus, Seat, Sheet, Sound, build_sheet};
 #[derive(Clone, Copy)]
 pub enum Rite {
     Cartouche,

@@ -22,8 +22,8 @@
 //! - **KOLIADA**: a winter carol in G major, choir, strings and fiddle,
 //!   glass for the snow, and the great bell once more at the end.
 
-use engine::music::{Bus, Parts as NoteMap, Score, Seat, build_sheet, humanize};
-use synth::sheet::{Note, Sheet, Sound};
+use engine::music::{Parts as NoteMap, Score, humanize};
+use synth::sheet::{Bus, Note, Seat, Sheet, Sound, build_sheet};
 
 pub const BPM: f32 = 60.0;
 /// The song in bars of four.
@@ -79,7 +79,7 @@ const VIBES: u64 = 19;
 
 /// The tracks: (id, name, row, pan, room, level).
 pub const TRACKS: [Seat; 19] = [
-    (SUB, "sub", "subbass", 0.0, 0.0, 0.42),
+    (SUB, "sub", "sub", 0.0, 0.0, 0.42),
     (STRINGS, "strings", "strings", 0.0, 0.7, 0.36),
     (CELLO, "cello", "strings", -0.15, 0.6, 0.42),
     (TREMBITA, "trembita", "horn", -0.3, 0.85, 0.42),

@@ -642,7 +642,6 @@ fn no_bass_is_brighter_than_the_growl_he_knows() {
                         | Sound::Tone(_)
                         | Sound::Acid
                         | Sound::Struck(_)
-                        | Sound::Chip(_)
                 )
             }
             _ => false,
@@ -1803,6 +1802,22 @@ fn an_echo_of_ones_own() {
         strips.contains(&None) && strips.contains(&Some(0)),
         "{strips:?}"
     );
+    // To the bit: two bars of drums alone, the cello after them with and without its own.
+    let drums_alone = |drums: &str, lead: &str| {
+        let p = made(
+            &format!("(drums tr808 (echo -6) {drums}) (lead cello {lead})"),
+            "(section 1 full (lead (tune (1 4))))",
+        )
+        .unwrap();
+        let audio = render(&p.score, 0.0).unwrap();
+        let bits = audio[..7 * RATE as usize].iter().map(|x| x.to_bits());
+        (p.score.chart.desk.echoes.len(), bits.collect::<Vec<u32>>())
+    };
+    let ((none, today), (one, beside)) = (drums_alone("", ""), drums_alone("", "(echoes 1/2 0.5)"));
+    assert_eq!((none, one), (0, 1));
+    assert!(today == beside, "another's own echo is heard in the drums");
+    // (And it would be seen: with one like the shared one, but theirs, they differ.)
+    assert!(today != drums_alone("(echoes 3/4 0.35)", "").1);
     // It begins across from its player, and leans to neither side of one in the middle;
     // and the more comes back the less is given in.
     let desk = |line: &str| {
@@ -1920,6 +1935,36 @@ fn an_old_echo_is_let_go() {
         "the echo itself is to be heard: {goes_on:.1}"
     );
     assert!(gone < goes_on - 30.0, "{gone:.1}, {goes_on:.1}");
+}
+
+/// A song that is over is over, however long the echo its page has asked for: of the song,
+/// of its last scene or of a player's own. It is heard at the end, and then let go.
+#[test]
+fn a_long_echo_ends_with_its_song() {
+    for (song, scene, own) in [
+        ("(echoes 1 0.85)", "", ""),
+        ("", "(echoes 1 0.85)", ""),
+        ("", "", "(echoes 1 0.85)"),
+    ] {
+        let page = format!(
+            "(song t (bpm 120) (key d minor) {song} (players (drums tr808 (echo 0) (room -60) {own}))
+             (section 2 full {scene} (drums (grid (snare \"--------|----X---\")))))"
+        );
+        let audio = render(&piece_of("test", 0, page).unwrap().score, 4.5).unwrap();
+        // (It ends at 4 s; a beat is half a second.)
+        let power = |from: f64| {
+            let at = (from * f64::from(RATE)) as usize;
+            let some = &audio[2 * at..2 * (at + RATE as usize / 2)];
+            let power = some.iter().map(|x| f64::from(*x).powi(2)).sum::<f64>();
+            10.0 * (power / some.len() as f64 + 1e-12).log10()
+        };
+        let (at_the_end, after) = (power(4.0), power(7.75));
+        println!("{song}{scene}{own}: {at_the_end:.1} dB as it ends, {after:.1} two bars later");
+        // (A player's own is given in more softly, the more of it comes back.)
+        assert!(at_the_end > -60.0, "{at_the_end:.1}");
+        // (Of itself it would have lost some 30 by then.)
+        assert!(after < at_the_end - 45.0, "{at_the_end:.1} {after:.1}");
+    }
 }
 
 /// What a scene says of itself is no player: an edit of its form leaves it as it is,

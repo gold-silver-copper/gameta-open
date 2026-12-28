@@ -2033,9 +2033,18 @@ fn a_walk_is_found_however_long_the_form_and_never_from_nothing() {
         name: "lead".into(),
         ways: vec!["(tune 1)".into()],
     }];
-    let s = unfold::unfold(60, (1, 1), &voices, 0.3, 1, &[Turn::new(1, false)], &[]).unwrap();
+    let s = unfold::unfold(
+        60,
+        (1, 1),
+        &voices,
+        0.3,
+        1,
+        &[Turn::new(1, false)],
+        (None, &[]),
+    )
+    .unwrap();
     assert!(s.iter().any(|x| x.contains("(with (shift")), "{s:?}");
-    assert!(unfold::unfold(60, (4, 8), &voices, 0.3, 1, &[Turn::HOME], &[]).is_err());
+    assert!(unfold::unfold(60, (4, 8), &voices, 0.3, 1, &[Turn::HOME], (None, &[])).is_err());
     let f = value("(unfold 60 4 8 (walk (0 0)) (0 lead (tune 1)))");
     assert!(f.is_err());
 }
@@ -2059,7 +2068,8 @@ fn a_line_goes_on_or_moves_on() {
     for k in 0..40 {
         let turn = f64::from(k) / 40.0;
         let gens = [Turn::new(1, false), Turn::new(0, true)];
-        let s = unfold::unfold(88, (4, 8), &voices, turn, 3 + k as u64, &gens, &[]).unwrap();
+        let s =
+            unfold::unfold(88, (4, 8), &voices, turn, 3 + k as u64, &gens, (None, &[])).unwrap();
         let ways: Vec<usize> = (s.iter())
             .filter_map(|x| voices[0].ways.iter().position(|w| x.contains(w.as_str())))
             .collect();
@@ -2081,7 +2091,16 @@ fn when_everyone_is_wanted_everyone_plays() {
         })
         .into();
     for k in 0..10 {
-        let s = unfold::unfold(88, (4, 8), &voices, f64::from(k) / 10.0, 5, &[], &[]).unwrap();
+        let s = unfold::unfold(
+            88,
+            (4, 8),
+            &voices,
+            f64::from(k) / 10.0,
+            5,
+            &[],
+            (None, &[]),
+        )
+        .unwrap();
         // (A song may begin, or end, with one of them alone.)
         for x in &s[1..s.len() - 1] {
             assert!(
@@ -3038,7 +3057,7 @@ fn few_players_neither_fall_silent_nor_repeat_themselves() {
     for seed in 0..60 {
         let turn = seed as f64 / 60.0;
         let voices = [way(&["(hold 1)", "(hold 3)", "(seq (hold 2) (rest 1))"])];
-        let s = unfold::unfold(48, (4, 4), &voices, turn, seed, &[], &[]).unwrap();
+        let s = unfold::unfold(48, (4, 4), &voices, turn, seed, &[], (None, &[])).unwrap();
         assert!(
             s.iter()
                 .all(|x| x.contains("(lead ") && !x.contains("(rest")),
@@ -3050,6 +3069,73 @@ fn few_players_neither_fall_silent_nor_repeat_themselves() {
             "{s:?}"
         );
     }
+}
+
+/// Scenes nobody wrote down stand on the chords they are given: a tune drawn out to twice
+/// its length, or turned upside down, comes to lie over others than it was written on.
+#[test]
+fn what_unfolds_stands_on_its_chords() {
+    use super::ground::{Ground, name};
+    let page = |over: &str| {
+        format!(
+            "(phrase way (chords (1 2) (4 2) (6 2) (5 2)))
+             (phrase hook (tune (3 2) (8 2) (6 4) (4 2) (9 2) (8 4) (2 4) (7 4) (5 8)))
+             (op scenes (bars) here (eval '(seq ,@(unfold bars 4 8 {over}
+               (0 lead (loop (half-time hook)) (loop (answered hook)) (loop hook))
+               (0 keys (loop way)))) here))
+             (song t (bpm 84) (key d minor) (players (lead cello) (keys grand)) (scenes 48))"
+        )
+    };
+    // How many of the notes the tune leans on are in the chord there, and how many not.
+    let heard = |page: &str| {
+        let song = super::song("t", page, books).unwrap();
+        let mut stands: Vec<_> = (song.music.events.iter())
+            .filter_map(|e| match e.what {
+                What::Stands(c) => Some((e.at, c)),
+                _ => None,
+            })
+            .collect();
+        stands.sort_by_key(|s| s.0);
+        let (mut on, mut off) = (0, Vec::new());
+        for e in &song.music.events {
+            let What::Note { pitch, .. } = e.what else {
+                continue;
+            };
+            if e.part.as_deref() != Some("lead") || !Ground::leans(e.at, e) {
+                continue;
+            }
+            let past = stands.partition_point(|s| s.0 <= e.at);
+            match past.checked_sub(1).and_then(|k| stands.get(k)) {
+                Some((_, c)) if c.has(pitch) => on += 1,
+                _ => off.push(format!("{} at {:.2}", name(pitch as i32), e.at.to_f64())),
+            }
+        }
+        (on, off)
+    };
+    let (on, off) = heard(&page("(over way)"));
+    assert!(on > 20 && off.is_empty(), "{on} are, and not {off:?}");
+    // (Who says nothing of it has none, as on any page.)
+    assert_eq!(heard(&page("")).0, 0);
+    // A bridge has its own, and there is one thing to stand on.
+    let f = value(
+        "(unfold 88 4 8 (bridge (way far-way)) (over way) (0 lead (loop way)) (0 keys (loop way)))",
+    );
+    let Ok(eval::Value::List(all)) = f else {
+        panic!("no scenes")
+    };
+    let said: Vec<String> = (all.iter())
+        .map(|v| match v {
+            eval::Value::Code(n) => n.to_string(),
+            _ => panic!("no scene"),
+        })
+        .collect();
+    let on = |chords: &str| said.iter().filter(|s| s.contains(chords)).count();
+    let (home, away) = (on("(over way)"), on("(over far-way)"));
+    assert!(
+        home > 0 && away > 0 && home + away == said.len(),
+        "{said:?}"
+    );
+    assert!(value("(unfold 60 4 8 (over way) (over way) (0 lead (tune 1)))").is_err());
 }
 
 /// The lines of a song nobody is heard in, though they name somebody.

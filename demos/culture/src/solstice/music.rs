@@ -7,8 +7,8 @@
 //! - Act IV (30-40, Kintsugi Heart): D Hirajoshi (D-E-F-A-Bb) — kanun, bowl, cello, tapan forge strikes
 //! - Act V  (40-50, Eclipse Sanctuary): D Aeolian -> D open fifth — full mythic ensemble & gong
 
-use engine::music::{Bus, Parts as NoteMap, Score, Seat, build_sheet};
-use synth::sheet::{Sheet, Sound};
+use engine::music::{Parts as NoteMap, Score};
+use synth::sheet::{Bus, Seat, Sheet, Sound, build_sheet};
 
 pub const BPM: f32 = 60.0;
 pub const BARS: f64 = 50.0;

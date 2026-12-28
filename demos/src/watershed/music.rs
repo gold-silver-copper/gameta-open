@@ -21,8 +21,8 @@
 //!   deserts where rivers end in salt; then home to E major for the end.
 
 use engine::clock::{Tempo, TempoMap};
-use engine::music::{Bus, Parts as NoteMap, Score, Seat, build_sheet, tick};
-use synth::sheet::{Note, Sheet, Sound};
+use engine::music::{Parts as NoteMap, Score, tick};
+use synth::sheet::{Bus, Note, Seat, Sheet, Sound, build_sheet};
 
 /// The demo's tempo, its bar (3/4) in seconds, and its length in bars.
 pub const BPM: f64 = 72.0;
@@ -72,7 +72,7 @@ pub const TRACKS: [Seat; 18] = [
     (STRINGS, "strings", "strings", 0.0, 0.75, 0.42),
     (LOW, "low strings", "strings", -0.1, 0.6, 0.4),
     (KANUN, "kanun", "kanun", -0.3, 0.55, 0.5),
-    (HARP, "harp", "pluck", 0.35, 0.65, 0.45),
+    (HARP, "harp", "kora", 0.35, 0.65, 0.45),
     (BANSURI, "bansuri", "bansuri", 0.2, 0.7, 0.45),
     (FLUTE, "flute", "flute", -0.2, 0.7, 0.4),
     (FIDDLE, "fiddle", "fiddle", 0.15, 0.6, 0.38),

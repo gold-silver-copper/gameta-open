@@ -24,8 +24,8 @@
 
 use crate::weather::story::{self, ASHORE, CITY, END, EYE, FLASHES, IAN, JET, LANDFALL, OUTRO, RAIN, SILENCE, TRADES, WHOLE};
 use engine::clock::{Tempo, TempoMap};
-use engine::music::{Bus, Parts as NoteMap, Score, Seat, build_sheet};
-use synth::sheet::{Note, Sheet, Sound};
+use engine::music::{Parts as NoteMap, Score};
+use synth::sheet::{Bus, Note, Seat, Sheet, Sound, build_sheet};
 
 const SONG_BPM: f32 = 60.0;
 const SONG_BARS: f64 = END / 4.0;
@@ -242,7 +242,7 @@ const HORN: u64 = 20;
 pub const TRACKS: [Seat; 20] = [
     (PAD, "pad", "strings", 0.0, 0.75, 0.42),
     (CHANT, "chant", "chant", 0.0, 0.85, 0.451),
-    (BASS, "bass", "subbass", 0.0, 0.1, 0.55),
+    (BASS, "bass", "sub", 0.0, 0.1, 0.55),
     (WALK, "walk", "upright", -0.1, 0.3, 0.6),
     (KANUN, "kanun", "kanun", 0.3, 0.5, 0.42),
     (NEY, "ney", "ney", -0.25, 0.8, 0.5),

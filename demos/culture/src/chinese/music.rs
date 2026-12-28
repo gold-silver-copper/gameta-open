@@ -1,5 +1,5 @@
-use engine::music::{Bus, Parts, Score, build_sheet};
-use synth::sheet::{Sheet, Sound};
+use engine::music::{Parts, Score};
+use synth::sheet::{Bus, Sheet, Sound, build_sheet};
 
 pub enum Music {
     Ink,

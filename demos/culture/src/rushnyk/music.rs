@@ -6,8 +6,8 @@
 //! interludes in D Dorian, Carpathian Lydian-minor (raised 4th G#), and a luminous
 //! D Major sunset resolution.
 
-use engine::music::{Bus, Parts as NoteMap, Score, Seat, build_sheet};
-use synth::sheet::{Note, Sheet, Sound};
+use engine::music::{Parts as NoteMap, Score};
+use synth::sheet::{Bus, Note, Seat, Sheet, Sound, build_sheet};
 use std::sync::OnceLock;
 
 pub const BPM: f32 = 120.0;

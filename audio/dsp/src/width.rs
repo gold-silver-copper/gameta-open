@@ -177,8 +177,7 @@ impl Dry for Width {
 /// Width's dry twin: the input through width's split and all-pass with
 /// nothing widened or narrowed, set by width's own table (it hears
 /// `CROSSOVER` and nothing else). A width of 1 with no widening is this, bit
-/// for bit. A song's parallel dry path beside a width is this node
-/// (`fx::WidthDry`), given the width's crossover.
+/// for bit.
 #[derive(Clone, Debug)]
 pub struct WidthDry {
     rate: f32,

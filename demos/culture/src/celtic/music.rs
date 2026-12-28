@@ -1,6 +1,6 @@
 use crate::celtic::scene::Study;
-use engine::music::{Bus, Parts, Score, Seat, build_sheet};
-use synth::sheet::{Sheet, Sound};
+use engine::music::{Parts, Score};
+use synth::sheet::{Bus, Seat, Sheet, Sound, build_sheet};
 
 const REEL: &[Seat] = &[
     (1, "Bow", "fiddle", -0.28, 0.32, 0.53),

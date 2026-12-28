@@ -31,8 +31,8 @@
 
 use crate::live::timeline::{self, LENGTH, QUAKE_LEN, QUAKE_START};
 use engine::clock::TempoMap;
-use engine::music::{Bus, Parts as NoteMap, Score, Seat, build_sheet, humanize, pick, tick};
-use synth::sheet::{Note, Sheet, Sound, TICKS};
+use engine::music::{Parts as NoteMap, Score, humanize, pick, tick};
+use synth::sheet::{Bus, Note, Seat, Sheet, Sound, TICKS, build_sheet};
 use std::sync::{Arc, Mutex};
 
 const SONG_BPM: f32 = 60.0;

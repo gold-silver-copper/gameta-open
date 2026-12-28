@@ -16,8 +16,8 @@
 //! glow on the bells and the horn, the hearth flares on the drums, the
 //! corona breathes with the choir.
 
-use engine::music::{Bus, Parts as NoteMap, Score, Seat, build_sheet, humanize};
-use synth::sheet::{Note, Sheet, Sound};
+use engine::music::{Parts as NoteMap, Score, humanize};
+use synth::sheet::{Bus, Note, Seat, Sheet, Sound, build_sheet};
 
 pub const BPM: f32 = 72.0;
 /// The song in bars of four.
@@ -46,7 +46,7 @@ const VIBES: u64 = 12;
 
 /// The tracks: (id, name, row, pan, room, level).
 pub const TRACKS: [Seat; 12] = [
-    (SUB, "sub", "subbass", 0.0, 0.0, 0.5),
+    (SUB, "sub", "sub", 0.0, 0.0, 0.5),
     (HORN, "horn", "horn", -0.2, 0.75, 0.42),
     (CELLO, "cello", "strings", -0.15, 0.55, 0.5),
     (VIOLA, "viola", "strings", 0.2, 0.6, 0.45),

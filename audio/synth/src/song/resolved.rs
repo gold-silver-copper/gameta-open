@@ -133,6 +133,15 @@ pub struct Island {
 pub struct OnsetOut {
     pub to: u32,
     pub pred: Pred,
+    /// The least velocity that goes down it.
+    pub least: f32,
+}
+
+impl OnsetOut {
+    /// Whether a note of `hit` at `velocity` goes down it.
+    pub fn passes(&self, hit: &(dyn Any + Send + Sync), velocity: f32) -> bool {
+        velocity >= self.least && (self.pred)(hit)
+    }
 }
 
 /// The compiled graph.

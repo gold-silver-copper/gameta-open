@@ -1,8 +1,8 @@
 //! Original pentatonic miniatures. Synth flute and skin voices stand in for
 //! breath and a hand drum; these are arrangements, not field recordings.
 use crate::native::Study;
-use engine::music::{Bus, Parts, Score, Seat, build_sheet};
-use synth::sheet::{Sheet, Sound};
+use engine::music::{Parts, Score};
+use synth::sheet::{Bus, Seat, Sheet, Sound, build_sheet};
 
 pub const BARS: usize = 50;
 impl Study {

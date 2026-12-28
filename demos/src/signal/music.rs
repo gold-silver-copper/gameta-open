@@ -19,14 +19,16 @@
 //!   delay drift against the beat.
 
 use engine::clock::{Tempo, TempoMap};
-use engine::music::{Bus, Parts as NoteMap, Score, Seat, T, build_sheet, humanize, tick};
-use synth::sheet::{Note, Sheet, Sound};
+use engine::music::{Parts as NoteMap, Score, T, humanize, tick};
+use synth::sheet::{Bus, Note, Seat, Sheet, Sound, build_sheet};
 use std::sync::OnceLock;
 
 pub const BPM: f32 = 140.0;
 /// Ticks in an eighth note.
 const E8: u32 = T / 2;
 const E16: u32 = T / 4;
+/// The music box is let ring, its figures into each other: five seconds.
+const RING: u32 = 12 * T;
 
 /// The sections' meters: bars of `eighths`, `bars` of them.
 pub const METERS: [(u32, u32); 4] = [(5, 44), (7, 32), (7, 30), (11, 29)];
@@ -114,7 +116,7 @@ const VIBES: u64 = 15;
 
 /// The tracks: (id, name, row, pan, room, level).
 pub const TRACKS: [Seat; 15] = [
-    (SUB, "sub", "subbass", 0.0, 0.0, 0.62),
+    (SUB, "sub", "sub", 0.0, 0.0, 0.62),
     (PING, "ping", "bell", 0.0, 0.75, 0.42),
     (BOX, "glitch bells", "music box", 0.25, 0.45, 0.45),
     (SQUARE, "square", "square lead", -0.15, 0.4, 0.34),
@@ -127,7 +129,7 @@ pub const TRACKS: [Seat; 15] = [
     (STAB, "stab", "stab", -0.2, 0.5, 0.3),
     (REESE, "reese", "reese bass", 0.0, 0.1, 0.34),
     (GLASS, "glass", "glass", 0.35, 0.7, 0.289),
-    (SYNTH, "synth", "saw lead", 0.2, 0.55, 0.3),
+    (SYNTH, "synth", "supersaw lead", 0.2, 0.55, 0.3),
     (VIBES, "vibes", "vibes", -0.35, 0.6, 0.34),
 ];
 
@@ -231,7 +233,7 @@ fn cable(p: &mut Parts, i: usize, at: u32) {
             let n = 1 + (ib + j as u32) % 3;
             for r in 0..n {
                 let step = E16 >> r.min(2);
-                p.tone(BOX, beat(*e) + r * step, step, m, 0.55 - r as f32 * 0.12);
+                p.tone(BOX, beat(*e) + r * step, RING, m, 0.55 - r as f32 * 0.12);
             }
         }
     }
@@ -355,7 +357,7 @@ fn network(p: &mut Parts, i: usize, at: u32, day: bool) {
                     .unwrap_or(0);
                 let reps = if coin(n, s + 300, 0.25) { 3 } else { 1 };
                 for r in 0..reps {
-                    p.tone(BOX, at + s * E16 + r * (E16 / reps), E16 / reps, deg(74, mode, d), 0.5 - 0.1 * r as f32);
+                    p.tone(BOX, at + s * E16 + r * (E16 / reps), RING, deg(74, mode, d), 0.5 - 0.1 * r as f32);
                 }
             }
         }
@@ -448,7 +450,7 @@ fn packet(p: &mut Parts) {
         let x = f64::from(k) / 40.0;
         let s = leave + x * PACKET_SECONDS;
         let d = if x < 0.5 { (x * 2.0 * 14.0) as i32 } else { ((1.0 - x) * 2.0 * 14.0) as i32 };
-        p.tone(BOX, tick_of(s), E16, deg(64, mode, d), 0.35);
+        p.tone(BOX, tick_of(s), RING, deg(64, mode, d), 0.35);
     }
     // In real time: a ping on each bar, its pong the round trip later.
     let rt = rtt();

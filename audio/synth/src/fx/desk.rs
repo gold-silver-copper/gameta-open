@@ -19,8 +19,7 @@
 //! own (to ride: a room cut dead, [`Desk::ride_return`]), and every fader
 //! meet on the mix bus; what the song inserts on the whole mix follows it in
 //! series ([`Desk::insert`]); then the master, which goes out on channels 0
-//! and 1. A parallel drive (a drive beside its dry twin, summed) is one call
-//! ([`Desk::drive_bus`]). Every node takes the builder's next id.
+//! and 1. Every node takes the builder's next id.
 //!
 //! The desk alters no value it is given: a level, a pan, a width or a depth
 //! outside its port's range is refused at `build`, as any curve is. A strip
@@ -29,19 +28,13 @@
 //! and a second ride is refused, in words: [`Ridden`]).
 
 use crate::fx::stage::Stage;
-use crate::fx::{
-    Band, Both, Ducker, Echo, Fx, HighPass, Master, Room, Send, StereoDrive, StereoDriveDry,
-    Utility, Width,
-};
+use crate::fx::{Band, Both, Ducker, Echo, Fx, HighPass, Master, Room, Send, Utility, Width};
 use dsp::MasterSettings;
 use dsp::space::{MOST_SOURCES, Mic, Room as Walls};
 use crate::song::{Curve, Db, Kind, NodeRef, Pair, Seconds, SongBuilder, Source};
 
 /// The corner under which a strip's low-mono leaves no side (Hz).
 pub const LOW_MONO: f32 = 120.0;
-/// Half, in decibels: two equal paths summed at this are one at its own
-/// level.
-pub const HALF_DB: f32 = -6.020_6;
 
 /// Adds the master, set to `settings`, out on channels 0 and 1; each setting
 /// a constant on its port (a setting: kept in a dry song).
@@ -330,14 +323,6 @@ impl Strip {
     }
 }
 
-/// A parallel drive: its `DRIVE` (0..1) and the crossover (Hz) under which
-/// it leaves the sound clean.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct DriveBus {
-    pub drive: f32,
-    pub crossover: f32,
-}
-
 /// Input and output pairs of a subgraph inserted into a strip.
 pub type Via = (Pair, Pair);
 
@@ -611,28 +596,5 @@ impl Desk {
         let next = s.chain(self.tail, stage);
         s.wire(next, self.master.pair());
         self.tail = next;
-    }
-
-    /// `from` through a drive above its crossover beside the drive's dry
-    /// twin, the two summed at half each: the sound to take a strip from.
-    /// Under the crossover both paths are the same clean lows, so the sum is
-    /// the input's own level there. In a dry song, whose drive is its twin
-    /// too, the bus is that twin: the input through the crossover's
-    /// all-pass, at unity level, late by its latency (its phase turned
-    /// around the crossover, its magnitude not).
-    pub fn drive_bus(&self, s: &mut SongBuilder, from: Pair, bus: DriveBus) -> Pair {
-        let DriveBus { drive, crossover } = bus;
-        let d = s.add(StereoDrive::new());
-        let twin = s.add(StereoDriveDry::new());
-        let sum = s.add(Utility::new());
-        s.bind(d, StereoDrive::DRIVE, Curve::constant(drive));
-        s.bind(d, StereoDrive::CROSSOVER, Curve::constant(crossover));
-        s.bind(twin, StereoDriveDry::CROSSOVER, Curve::constant(crossover));
-        s.bind(sum, Utility::GAIN, Curve::constant(HALF_DB));
-        let driven = s.chain(from, d);
-        let clean = s.chain(from, twin);
-        s.wire(driven, sum.pair());
-        s.wire(clean, sum.pair());
-        sum.pair()
     }
 }

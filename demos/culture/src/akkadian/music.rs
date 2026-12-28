@@ -1,7 +1,7 @@
 //! Original responses to the seven-string tuning tradition, not transcriptions.
 use crate::akkadian::Panel;
-use engine::music::{Bus, Parts, Score, Seat, build_sheet};
-use synth::sheet::{Sheet, Sound};
+use engine::music::{Parts, Score};
+use synth::sheet::{Bus, Seat, Sheet, Sound, build_sheet};
 
 const LAW: &[Seat] = &[
     (1, "decree", "horn", -0.2, 0.55, 0.51),

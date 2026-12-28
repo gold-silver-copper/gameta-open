@@ -15,8 +15,8 @@
 //! basses on every kick by riding their strip levels.
 
 use crate::shared::music as sm;
-use engine::music::{BAR, Bus, S16, Score, Seat, build_sheet, hit, humanize, onsets, pitch, ride_seats, seconds, since};
-use synth::sheet::{Note, Sheet, Sound};
+use engine::music::{BAR, S16, Score, hit, humanize, onsets, pitch, ride_seats, seconds, since};
+use synth::sheet::{Bus, Note, Seat, Sheet, Sound, build_sheet};
 
 pub const BAR_SECONDS: f64 = 2.0;
 pub const SONG_BARS: f64 = 104.0;
