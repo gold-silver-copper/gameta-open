@@ -1372,10 +1372,10 @@ fn journey(p: &Piece, phrase: &str, player: &str) -> Wrong {
         let Some(call) = sites.get(&l.version).and_then(|m| m.get(&(l.line, l.col))) else {
             continue;
         };
-        // (The end of a round, and the next is a whole one: that one is the saying.)
+        // (Some of a round, and a whole one is still to come: that one is the saying.)
         let whole = |n: &super::super::Lit| {
             (n.version, n.line, n.col, &n.who) == (l.version, l.line, l.col, &l.who)
-                && (n.from - l.to).abs() < 1e-6
+                && n.from > l.to - 1e-6
                 && n.to - n.from > l.to - l.from + 1e-6
         };
         if call.late && p.lit[nth + 1..].iter().any(whole) {
@@ -2028,7 +2028,10 @@ fn a_drop_that_begins_otherwise_says_its_riff_from_there_on() {
         (rewrite theme as-written) verse)"#;
     let check = |page: String| journey(&piece_of("breakcore", 0, page).unwrap(), "theme", "lead");
     assert_eq!(check(page.into()), None);
-    let never = page.replace("(loop (free theme))", "(loop (free (moved 2 theme)))");
+    let never = page.replace(
+        "(loop (free theme))",
+        "(loop (free (tune (3 1) (4 1) (5 1) (6 1))))",
+    );
     assert!(check(never).unwrap().contains("plainly"));
     // (What is there instead is no saying of it.)
     let instead = page.replace("(rest 2) (loop (free theme))", "(free theme) (hold 1)");
