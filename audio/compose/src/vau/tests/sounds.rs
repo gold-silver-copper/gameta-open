@@ -1279,11 +1279,21 @@ fn what_is_left_out_is_the_players_own() {
         plain.track.width,
         2.0,
     );
-    near(
-        &wide("(wide 1.3)", "(wide (while (playing drums) 0.5))"),
-        1.3,
-        0.5,
-    );
+    // (A pad: by itself, and as its line has it.)
+    for (line, own) in [("", 1.3), ("(wide 1.6)", 1.6)] {
+        let page = format!(
+            "(phrase haze (dark-pads (wide (while (playing drums) 0.5))))
+             (song t (bpm 120) (key d minor) (players (growl haze {line}) (drums tr808)) {lines})"
+        );
+        let p = piece_of("test", 0, page).unwrap();
+        let mut part = (p.score.parts().iter())
+            .find(|p| p.0.starts_with("growl"))
+            .unwrap()
+            .1
+            .clone();
+        let strip = super::super::strip::of(&mut part).unwrap();
+        near(strip.wide.as_ref().unwrap(), own, 0.5);
+    }
     let loud = "(level (while (playing drums) -6))";
     near(
         &stripped(loud, "", &lines).unwrap().gain.unwrap(),

@@ -69,7 +69,11 @@ pub fn moved(ev: &mut Eval, p: &Player, each: &[(Q, Settings)], music: &Music) -
             // (And a mouth of which nobody speaks swings as it does.)
             "mouth" => Some(f64::NAN),
             "pan" => Some(f64::from(p.channel.pan)),
-            "wide" => Some(f64::from(p.channel.width)),
+            // (A bass that speaks is as wide as its voice, whatever its line says.)
+            "wide" => Some(f64::from(match p.instrument {
+                Instrument::Sound(Sound::Formant(_, voice)) => voice.width,
+                _ => p.channel.width,
+            })),
             _ => None,
         };
         let by_themselves = own.unwrap_or(none);
