@@ -419,6 +419,14 @@ impl Player {
         (self.a.made.id, self.queued.is_some() || self.b.is_some(), self.a.made.bpm, self.a.made.key)
     }
 
+    /// The song the visuals show: the one that is louder in a mix.
+    fn shown(&self) -> &Deck {
+        match &self.b {
+            Some(b) if self.meters.mixing >= 0.5 => b,
+            _ => &self.a,
+        }
+    }
+
     /// What the window drops off the music thread.
     pub fn take_retired(&mut self) -> Vec<Deck> {
         self.retired.iter_mut().filter_map(Option::take).collect()
@@ -826,7 +834,7 @@ impl Jukebox {
 
     /// Takes a control from the window.
     pub fn control(&mut self, c: Control) {
-        let meters = self.output.with(|p| (p.meters.id, p.meters.seeds, p.a.made.bpm, p.a.made.key));
+        let meters = self.output.with(|p| (p.meters.id, p.shown().made.plan));
         match c {
             Control::NewSong => {
                 self.seed = self.seed.wrapping_add(1);
@@ -836,13 +844,12 @@ impl Jukebox {
                 self.output.with(|p| p.hold(on));
             }
             Control::Reroll(part) => {
-                if let Some((_, seeds, bpm, key)) = meters {
-                    let plan = Plan { seeds: seeds.reroll(part.reroll()), bpm: Some(bpm), key: Some(key) };
-                    self.worker.ask(Job::Reroll(plan));
+                if let Some((_, plan)) = meters {
+                    self.worker.ask(Job::Reroll(Plan { seeds: plan.seeds.reroll(part.reroll()), ..plan }));
                 }
             }
             Control::Save => {
-                if let Some((id, seeds, ..)) = meters {
+                if let Some((id, Plan { seeds, .. })) = meters {
                     let name = self.known.iter().find(|k| k.id == id).map_or("", |k| k.name.as_str());
                     if let Err(e) = save(seeds, name) {
                         eprintln!("dubstep: saving song {}: {e}", seeds.song);
@@ -1058,6 +1065,43 @@ mod tests {
         assert_eq!(p.meters.id, 10);
         assert_ne!(p.meters.seeds.bass, seeds.bass);
         assert_eq!(p.meters.seeds.drums, seeds.drums);
+    }
+
+    /// A new bass for a song that was jumped to: the song is the same but for its bass.
+    #[test]
+    fn a_part_made_again_leaves_the_song_as_it_is() {
+        let mut j = Jukebox::start(12, true).unwrap_or_else(|e| panic!("{e}"));
+        let mut song = |keys: &[(u32, Control)], seconds: u32| {
+            for f in 0..seconds * 30 {
+                for (_, c) in keys.iter().filter(|k| k.0 * 30 == f) {
+                    j.control(*c);
+                }
+                j.frame(1.0 / 30.0);
+            }
+            j.output.with(|p| (p.a.made.id, p.a.made.mix_out, p.a.made.cues.clone())).unwrap_or_else(|| panic!("no music"))
+        };
+        let (id, out, cues) = song(&[(1, Control::NewSong)], 6);
+        let (again, same_out, same) = song(&[(0, Control::Reroll(Part::Bass))], 5);
+        assert!(id > 1 && again > id, "{id} {again}");
+        assert_eq!((out, &cues.kicks, &cues.sections), (same_out, &same.kicks, &same.sections));
+        assert_ne!(cues.wubs, same.wubs);
+    }
+
+    /// A build held past its eight bars goes on sounding.
+    #[test]
+    fn a_build_held_long_does_not_fall_silent() {
+        let mut p = Player::new(ready(compose::make(13).unwrap_or_else(|e| panic!("{e}")), 64.0));
+        let mut buf = vec![0.0f32; (SR / 2.0) as usize * 2];
+        p.hold(true);
+        let mut quietest = f32::MAX;
+        for k in 0..60 {
+            synth::play::Render::render(&mut p, &mut buf);
+            p.ready().unwrap_or_else(|e| panic!("{e}"));
+            if k > 10 {
+                quietest = quietest.min(loudest(&buf));
+            }
+        }
+        assert!(p.meters.holding && quietest > 0.1, "{quietest}");
     }
 
     #[test]
