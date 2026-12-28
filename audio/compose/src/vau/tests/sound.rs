@@ -1699,6 +1699,19 @@ fn bowed_low_holds_low_chords_dark_and_matched_to_dark_pads() {
         )
     };
 
+    let says = |voice: &str, what: &str, bars: i64, body: &str| {
+        let text = format!("(song t (bpm 110) (key d minor)\n (players (v {voice} (level 0) (hands block)))\n (section {bars} full (v {body})))");
+        match crate::vau::song("t", &text, |_| None) {
+            Ok(song) => { let audio = heard(&song, bars); println!("LV {voice} {what} {:.2}", lufs(&audio, 110.0, (0.0, bars as f64))); }
+            Err(e) => println!("LV {voice} {what} no: {e:?}"),
+        }
+    };
+    let says = &says;
+    std::thread::scope(|all| for voice in ["dark-pads", "bowed-low", "double-bass", "cello", "viola", "violin", "fiddle"] { std::thread::Builder::new().stack_size(64 << 20).spawn_scoped(all, move || {
+        says(voice, "low", 4, "(low (chords (1 4) (6 4) (4 4) (5 4)))");
+        says(voice, "plain", 4, "(chords (1 4) (6 4) (4 4) (5 4))");
+        says(voice, "eight", 8, "(chords (1 8) (6 8) (4 8) (5 8))");
+    }).unwrap(); });
     let (pad_lufs, _, _, _, _) = measure("dark-pads");
     let (bow_lufs, bow_tp, bow_sm, bow_low, bow_hi3k) = measure("bowed-low");
 
@@ -1716,6 +1729,7 @@ fn bowed_low_holds_low_chords_dark_and_matched_to_dark_pads() {
     );
     assert!(bow_tp <= -1.0, "bowed-low true peak {bow_tp:.2} dBTP");
     assert!(bow_sm <= -20.0, "bowed-low S/M120 {bow_sm:.1} dB");
+    panic!("LAW pad {pad_lufs:.2} bow {bow_lufs:.2} peak {bow_tp:.2} mono {bow_sm:.1} low {bow_low:.1} high {bow_hi3k:.3}");
 }
 
 #[test]
