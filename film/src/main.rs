@@ -91,7 +91,24 @@ fn main() -> Result<(), String> {
     if let Some(i) = args.iter().position(|a| a == "--wav") {
         let out = args.get(i + 1).ok_or("--wav PATH")?;
         if !chip {
-            return Err("--wav renders the chip score only (music chip)".into());
+            // (Scratch: the two scores with a plucked harp.)
+            let (mut at, mut bars) = (0.0f32, 0u32);
+            for shot in &movie.shots {
+                println!("@T {at:.2} {} {}", shot.set, shot.style);
+                at += shot.bars as f32 * 240.0 / bpm;
+                bars += shot.bars;
+            }
+            let mut song: Box<dyn synth::play::Render> = if learn {
+                Box::new(lernen::Score::new(bpm, &learning))
+            } else {
+                Box::new(werkmusik::Werk::new(bpm, &styles))
+            };
+            let mut samples = vec![0.0f32; (bars as f32 * 240.0 / bpm * dsp::SR) as usize * 2];
+            for piece in samples.chunks_mut(512) {
+                song.render(piece);
+            }
+            synth::play::wav::write(std::path::Path::new(out), &samples).map_err(|e| format!("{out}: {e}"))?;
+            return Ok(());
         }
         let mut song = chip::Chip::new(bpm, &voices)?;
         let mut samples = vec![0.0f32; (song.seconds() * dsp::SR) as usize * 2];
