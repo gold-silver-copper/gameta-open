@@ -273,6 +273,12 @@ pub fn rig(rate: f32, voicing: Voicing) -> Rig {
     r
 }
 
+/// Two takes through a rig each.
+pub fn both([a, b]: [&mut Rig; 2], x: [f32; 2]) -> [f32; 2] {
+    let [x, y] = Amp::both([&mut a.0, &mut b.0], x);
+    [a.1.run(x), b.1.run(y)]
+}
+
 /// How a [`Guitar`] plays.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Patch {

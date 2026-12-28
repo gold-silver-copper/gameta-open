@@ -357,6 +357,11 @@ impl OnePole {
         f
     }
 
+    /// How much of the way to its input it goes in a sample, at `freq` Hz.
+    pub(crate) fn weight(rate: f32, freq: f32) -> f32 {
+        1.0 - (-TAU * freq.clamp(0.0, rate * 0.45) / rate).exp()
+    }
+
     /// The high-pass: what the low-pass leaves of `x`.
     pub fn high(&mut self, x: f32) -> f32 {
         x - self.run(x)
@@ -369,8 +374,7 @@ impl Part for OnePole {
 
     fn set(&mut self, p: &[f32]) {
         if let [freq, ..] = *p {
-            let rate = self.rate;
-            self.a = 1.0 - (-TAU * freq.clamp(0.0, rate * 0.45) / rate).exp();
+            self.a = OnePole::weight(self.rate, freq);
         }
     }
 

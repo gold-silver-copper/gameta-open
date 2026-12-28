@@ -30,72 +30,65 @@ pub const OVER: usize = 4;
 /// runs into cutoff later and softer (at 1.6). Lopsided, so it adds even
 /// harmonics; smooth through 0 to its third derivative. (Past 1e4 either
 /// way it is flat: no square overflows.)
+#[inline(always)]
 fn triode(u: f32) -> f32 {
+    // (Both ways reckoned and one taken, so that four go through it at once.)
     let u = u.clamp(-1e4, 1e4);
-    if u >= 0.0 {
-        u / (1.0 + u * u).sqrt()
-    } else {
-        1.6 * soft(u / 1.6)
-    }
+    let (up, down) = (u / (1.0 + u * u).sqrt(), 1.6 * soft(u / 1.6));
+    if u >= 0.0 { up } else { down }
 }
 
-/// One triode gain stage at the high rate: the curve at its bias, the
-/// coupling capacitor and grid resistor after it (a high-pass, so the low
-/// end that would smear the next stage never reaches it), and the plate's
-/// Miller capacitance (a low-pass). Driven past its grid, the grid draws
-/// current, charges the coupling capacitor in front of it and moves its
-/// own bias down (by 0.4 at most, over some 10 ms): a loud chord is clipped
-/// less evenly than a quiet one, and the bias comes back over 30 ms.
-#[derive(Clone, Copy, Debug)]
-struct Stage {
-    gain: f32,
-    bias: f32,
-    shift: f32,
-    charge: f32,
-    settle: f32,
-    couple: OnePole,
-    miller: OnePole,
+/// How many triode stages an amp has.
+const STAGES: usize = 3;
+/// Each one's gain and bias.
+const MADE: [(f32, f32); STAGES] = [(1.0, -0.3), (4.0, -0.5), (2.5, -0.2)];
+/// The stages are reckoned four numbers at a time, the last of them idle.
+type Lanes = [f32; 4];
+
+/// The same done in every lane.
+#[inline(always)]
+fn lanes(f: impl Fn(usize) -> f32) -> Lanes {
+    std::array::from_fn(f)
 }
 
-impl Stage {
-    fn new(high: f32, gain: f32, bias: f32) -> Stage {
-        Stage {
-            gain,
-            bias,
-            shift: 0.0,
-            charge: 1.0 / (0.01 * high),
-            settle: (-1.0 / (0.03 * high)).exp(),
-            couple: OnePole::new(high, 30.0),
-            miller: OnePole::new(high, 9000.0),
-        }
-    }
-
-    fn run(&mut self, x: f32) -> f32 {
-        let u = self.gain * x + self.bias + self.shift;
-        let y = triode(u) - triode(self.bias);
-        self.shift = (self.shift * self.settle - self.charge * u.max(0.0)).clamp(-0.4, 0.0);
-        if self.shift.abs() < TINY {
-            self.shift = 0.0;
-        }
-        self.couple.high(self.miller.run(y))
-    }
-
-    fn reset(&mut self) {
-        self.shift = 0.0;
-        self.couple.reset();
-        self.miller.reset();
-    }
-
-    fn quiet(&self) -> bool {
-        self.shift == 0.0 && self.couple.quiet() && self.miller.quiet()
-    }
+#[inline(always)]
+fn settled(x: f32) -> f32 {
+    if x.abs() < TINY { 0.0 } else { x }
 }
 
 /// The amp's three triode stages, the part it runs at four times the rate.
 /// Its one parameter is where their coupling cuts the lows.
+///
+/// Each stage: the curve at its bias, the coupling capacitor and grid resistor
+/// after it (a high-pass, so the low end that would smear the next stage never
+/// reaches it), and the plate's Miller capacitance (a low-pass). Driven past
+/// its grid, the grid draws current, charges the coupling capacitor in front
+/// of it and moves its own bias down (by 0.4 at most, over some 10 ms): a loud
+/// chord is clipped less evenly than a quiet one, and the bias comes back over
+/// 30 ms.
+///
+/// They work as on a belt: all at once, each on what the one before it made of
+/// the sample before. So what comes out is what one after the other would give,
+/// to the bit, [`Triodes::LATENCY`](Part::LATENCY) samples of the high rate later.
 #[derive(Clone, Debug)]
 pub struct Triodes {
-    stages: [Stage; 3],
+    high: f32,
+    gain: Lanes,
+    bias: Lanes,
+    /// What each gives at rest.
+    rest: Lanes,
+    /// What each has made, for the next.
+    made: Lanes,
+    shift: Lanes,
+    charge: f32,
+    settle: f32,
+    miller: Lanes,
+    miller_by: f32,
+    couple: Lanes,
+    /// Where the coupling cuts, as it goes along the belt with the sound, and as
+    /// it was last set.
+    couple_by: Lanes,
+    couple_to: f32,
 }
 
 crate::params!(Triodes {
@@ -105,12 +98,22 @@ crate::params!(Triodes {
 impl Triodes {
     /// The stages, built for the high rate `high`.
     fn new(high: f32) -> Triodes {
+        let made = |k: usize| MADE.get(k).copied().unwrap_or_default();
+        let corner = OnePole::weight(high, 30.0);
         Triodes {
-            stages: [
-                Stage::new(high, 1.0, -0.3),
-                Stage::new(high, 4.0, -0.5),
-                Stage::new(high, 2.5, -0.2),
-            ],
+            high,
+            gain: lanes(|k| made(k).0),
+            bias: lanes(|k| made(k).1),
+            rest: lanes(|k| triode(made(k).1)),
+            made: [0.0; 4],
+            shift: [0.0; 4],
+            charge: 1.0 / (0.01 * high),
+            settle: (-1.0 / (0.03 * high)).exp(),
+            miller: [0.0; 4],
+            miller_by: OnePole::weight(high, 9000.0),
+            couple: [0.0; 4],
+            couple_by: [corner; 4],
+            couple_to: corner,
         }
     }
 }
@@ -118,25 +121,43 @@ impl Triodes {
 impl Part for Triodes {
     type Frame = f32;
     const PARAMS: Table = Triodes::TABLE;
+    const LATENCY: usize = STAGES - 1;
 
     fn set(&mut self, p: &[f32]) {
         if let [corner, ..] = *p {
-            for s in &mut self.stages {
-                s.couple.set(&[corner]);
-            }
+            self.couple_to = OnePole::weight(self.high, corner);
         }
     }
 
+    #[inline]
     fn run(&mut self, x: f32) -> f32 {
-        self.stages.iter_mut().fold(x, |v, s| s.run(v))
+        let along = |new: f32, [a, b, c, _]: Lanes| [new, a, b, c];
+        let x = along(x, self.made);
+        let by = along(self.couple_to, self.couple_by);
+        let (gain, bias, rest) = (self.gain, self.bias, self.rest);
+        let (shift, miller, couple) = (self.shift, self.miller, self.couple);
+        let (charge, settle, miller_by) = (self.charge, self.settle, self.miller_by);
+        let u = lanes(|k| gain[k] * x[k] + bias[k] + shift[k]);
+        let y = lanes(|k| triode(u[k]) - rest[k]);
+        self.shift =
+            lanes(|k| settled((shift[k] * settle - charge * u[k].max(0.0)).clamp(-0.4, 0.0)));
+        let miller = lanes(|k| settled(miller[k] + miller_by * (y[k] - miller[k])));
+        let couple = lanes(|k| settled(couple[k] + by[k] * (miller[k] - couple[k])));
+        self.made = lanes(|k| miller[k] - couple[k]);
+        (self.miller, self.couple, self.couple_by) = (miller, couple, by);
+        let [_, _, out, _] = self.made;
+        out
     }
 
     fn reset(&mut self) {
-        self.stages.iter_mut().for_each(Stage::reset);
+        let none = [0.0; 4];
+        (self.made, self.shift, self.miller, self.couple) = (none, none, none, none);
+        self.couple_by = [self.couple_to; 4];
     }
 
     fn quiet(&self) -> bool {
-        self.stages.iter().all(Stage::quiet)
+        let still = |l: &Lanes| l.iter().all(|x| *x == 0.0);
+        still(&self.made) && still(&self.shift) && still(&self.miller) && still(&self.couple)
     }
 }
 
@@ -348,6 +369,40 @@ impl Amp {
         amp.set(&d);
         amp
     }
+
+    /// What is in front of the triodes.
+    fn before(&mut self, x: f32) -> f32 {
+        let x = self.pre_hp.run(x);
+        (x + self.lift * self.pedal.high(x)) * self.drive
+    }
+
+    /// Two amps, each its own sound, as each would alone: by turns at the high
+    /// rate, where neither has to wait for itself.
+    pub fn both(amps: [&mut Amp; 2], [x, y]: [f32; 2]) -> [f32; 2] {
+        let [a, b] = amps;
+        let into = [a.before(x), b.before(y)];
+        let [x, y] = Oversampled::both([&mut a.triodes, &mut b.triodes], into);
+        [a.after(x), b.after(y)]
+    }
+
+    /// What is behind them.
+    fn after(&mut self, y: f32) -> f32 {
+        let y = self.presence.run(MAKEUP * self.stack.run(y)) * self.push;
+        // The supply follows what the power stage draws; its headroom is
+        // what is left.
+        let draw = soft(y).abs();
+        let follow = if draw > self.draw {
+            self.draw_up
+        } else {
+            self.draw_down
+        };
+        self.draw += follow * (draw - self.draw);
+        if self.draw < TINY {
+            self.draw = 0.0;
+        }
+        let room = 1.0 / (1.0 + SAG * self.draw);
+        room * soft(y / room) * self.level
+    }
 }
 
 impl Part for Amp {
@@ -382,24 +437,9 @@ impl Part for Amp {
     }
 
     fn run(&mut self, x: f32) -> f32 {
-        let x = self.pre_hp.run(x);
-        let x = (x + self.lift * self.pedal.high(x)) * self.drive;
+        let x = self.before(x);
         let y = self.triodes.run(x);
-        let y = self.presence.run(MAKEUP * self.stack.run(y)) * self.push;
-        // The supply follows what the power stage draws; its headroom is
-        // what is left.
-        let draw = soft(y).abs();
-        let follow = if draw > self.draw {
-            self.draw_up
-        } else {
-            self.draw_down
-        };
-        self.draw += follow * (draw - self.draw);
-        if self.draw < TINY {
-            self.draw = 0.0;
-        }
-        let room = 1.0 / (1.0 + SAG * self.draw);
-        room * soft(y / room) * self.level
+        self.after(y)
     }
 
     fn reset(&mut self) {
@@ -504,7 +544,11 @@ impl Part for Cab {
             let targets = [
                 [low * 1.45f32.powf(size), 1.0, 0.0],
                 [500.0 * 2f32.powf(0.7 * size), 0.9, -2.5 + 4.5 * size],
-                [2400.0 * 2f32.powf(0.4 * size), 1.2, (2.0 + 3.0 * mic) * cone - 2.0 * size],
+                [
+                    2400.0 * 2f32.powf(0.4 * size),
+                    1.2,
+                    (2.0 + 3.0 * mic) * cone - 2.0 * size,
+                ],
                 [0.85 * top, 3.0, -4.0],
                 [top, 0.6, 0.0],
                 [1.2 * top, 0.9, 0.0],
@@ -519,7 +563,11 @@ impl Part for Cab {
         self.reflect.push(if x.abs() < TINY { 0.0 } else { x });
         // (After this frame is written, what was written `t` frames ago is `t` back.)
         let mut y = x + self.floor * self.reflect.read(self.reflect_at);
-        for f in self.filters.iter_mut().chain(self.body.iter_mut().flatten()) {
+        for f in self
+            .filters
+            .iter_mut()
+            .chain(self.body.iter_mut().flatten())
+        {
             y = f.run(y);
         }
         y
@@ -540,6 +588,71 @@ impl Part for Cab {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// "What one after the other would give, to the bit": each stage by itself, a
+    /// sample through all three before the next, on noise far over the grids, dying
+    /// away to nothing, its coupling moved on the way.
+    #[test]
+    fn the_belt_gives_what_the_stages_give_one_after_the_other() {
+        let high = 4.0 * 44_100.0;
+        let mut belt = Triodes::new(high);
+        let mut stages =
+            MADE.map(|_| (0.0f32, OnePole::new(high, 30.0), OnePole::new(high, 9000.0)));
+        let mut noise = crate::White::new(5);
+        let (mut one, mut all) = (Vec::new(), Vec::new());
+        for k in 0..200_000 {
+            if k % 50_000 == 0 {
+                let corner = 20.0 + k as f32 / 1000.0;
+                belt.set(&[corner]);
+                stages.iter_mut().for_each(|s| s.1.set(&[corner]));
+            }
+            let fades = if k < 100_000 {
+                1.0
+            } else {
+                0.9995f32.powi(k - 100_000)
+            };
+            let x = 300.0 * noise.sample() * fades;
+            all.push(belt.run(x));
+            let through =
+                |x: f32, ((gain, bias), s): ((f32, f32), &mut (f32, OnePole, OnePole))| {
+                    let u = gain * x + bias + s.0;
+                    let y = triode(u) - triode(bias);
+                    let settle = (-1.0 / (0.03 * high)).exp();
+                    s.0 =
+                        settled((s.0 * settle - 1.0 / (0.01 * high) * u.max(0.0)).clamp(-0.4, 0.0));
+                    let y = s.2.run(y);
+                    s.1.high(y)
+                };
+            one.push(MADE.into_iter().zip(&mut stages).fold(x, through));
+        }
+        let bits = |x: &[f32]| x.iter().map(|x| x.to_bits()).collect::<Vec<_>>();
+        let late = Triodes::LATENCY;
+        assert!(bits(&all[late..]) == bits(&one[..one.len() - late]));
+        assert!(one.iter().any(|x| x.abs() > 1.0));
+    }
+
+    /// Two amps by turns are each what it is alone.
+    #[test]
+    fn two_amps_together_are_each_as_alone() {
+        let new = |gain: f32| {
+            let mut p = Amp::TABLE.defaults();
+            p[0] = gain;
+            let mut amp = Amp::new(44_100.0);
+            amp.set(&p);
+            amp
+        };
+        let (mut a, mut b) = (new(0.9), new(0.4));
+        let (mut one, mut other) = (a.clone(), b.clone());
+        let mut noise = crate::White::new(5);
+        for _ in 0..20_000 {
+            let (x, y) = (noise.sample(), noise.sample());
+            let both = Amp::both([&mut a, &mut b], [x, y]);
+            assert_eq!(
+                both.map(f32::to_bits),
+                [one.run(x), other.run(y)].map(f32::to_bits)
+            );
+        }
+    }
 
     /// The floor's bounce comes `reflect_at` after the sound (its centroid:
     /// the reader is exact on lines), seen through a cab whose filters pass

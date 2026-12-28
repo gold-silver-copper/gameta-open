@@ -615,7 +615,7 @@ impl Node for GuitarNode {
                     }
                     let [l, r] = match (amps.as_mut_slice(), guitar.run_takes()) {
                         ([one], [l, _]) => [one.run(l); 2],
-                        ([a, b], [l, r]) => [a.run(l), b.run(r)],
+                        ([a, b], both) => dsp::guitar::both([a, b], both),
                         (_, dry) => dry,
                     };
                     out.put(0, i, l);

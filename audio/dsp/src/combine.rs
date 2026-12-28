@@ -4,8 +4,7 @@
 //! Each tells a part inside it of that part's own changed values alone, and
 //! with no key given from outside each part listens to its own input.
 //! What cannot be true is refused where the type is formed: a joined table
-//! past [`MOST`](crate::part::MOST) parameters, an oversampled part whose
-//! latency is not a whole number of low-rate frames, a keyed part inside the
+//! past [`MOST`](crate::part::MOST) parameters, a keyed part inside the
 //! oversampler.
 
 use crate::part::{Changed, Frame, Key, Part, Table};
@@ -364,18 +363,12 @@ impl<const N: usize, P: Dry<Frame = f32>> Dry for Oversampled<N, P> {
 }
 
 /// A mono part run at N times the rate, through the one [`Resampler`]. Its
-/// latency is the resampler's 48 frames ([`DELAY`]) plus the part's own over
-/// N. The decimation phase is 0. The part's clock runs at the high rate
+/// latency is the resampler's 48 frames ([`DELAY`]) plus the whole frames in the
+/// part's own; what is left of that, less than a frame, is made up for by the
+/// high-rate sample it comes back down after. The part's clock runs at the high rate
 /// (frame `t` is high-rate frame `N t`). Refused where the type is formed: N
-/// of 0 or over 4, a part whose latency is not a multiple of N (it would be a fraction
-/// of a low-rate frame late, and nothing could be aligned with it), and a
-/// keyed part (its key would come on another timebase than its input):
-///
-/// ```compile_fail,E0080
-/// use dsp::{Late, Oversampled};
-/// // A quarter of a frame late: no whole-frame latency is true.
-/// let _ = Oversampled::<4, Late<1>>::new(Late::default());
-/// ```
+/// of 0 or over 4, and a keyed part (its key would come on another timebase
+/// than its input):
 ///
 /// ```compile_fail,E0080
 /// use dsp::{AdaaTanh, Oversampled};
@@ -411,10 +404,6 @@ impl<const N: usize, P: Part<Frame = f32>> Oversampled<N, P> {
         // (Its part's clock is frame `t` times N: past four times, a frame
         // under the song's horizon of 2^62 would not fit in 64 bits.)
         assert!(N <= 4, "an oversampler of more than four times the rate");
-        assert!(
-            P::LATENCY.is_multiple_of(N),
-            "an oversampled part's latency is not a whole number of frames"
-        );
         assert!(!P::KEYED, "a keyed part inside an oversampler");
     };
 
@@ -434,6 +423,29 @@ impl<const N: usize, P: Part<Frame = f32>> Oversampled<N, P> {
 
     pub fn part(&self) -> &P {
         &self.part
+    }
+
+    /// One frame through several of them, each its own, their high-rate samples
+    /// by turns.
+    #[inline]
+    pub fn both<const T: usize>(all: [&mut Self; T], x: [f32; T]) -> [f32; T] {
+        let mut all = all;
+        let mut up = [[0.0; N]; T];
+        for ((up, one), x) in up.iter_mut().zip(&mut all).zip(x) {
+            *up = one.resampler.up(x);
+        }
+        let mut out = [0.0; T];
+        for phase in 0..N {
+            for ((one, up), out) in all.iter_mut().zip(&up).zip(&mut out) {
+                let y = one.part.run(up.get(phase).copied().unwrap_or(0.0));
+                one.resampler.push(y);
+                // (A part that is late by less than a frame is met where it is.)
+                if phase == P::LATENCY % N {
+                    *out = one.resampler.down();
+                }
+            }
+        }
+        out
     }
 }
 
@@ -462,15 +474,7 @@ impl<const N: usize, P: Part<Frame = f32>> Part for Oversampled<N, P> {
     }
 
     fn run(&mut self, x: f32) -> f32 {
-        let up = self.resampler.up(x);
-        let mut out = 0.0;
-        for (phase, u) in up.into_iter().enumerate() {
-            let y = self.part.run(u);
-            self.resampler.push(y);
-            if phase == 0 {
-                out = self.resampler.down();
-            }
-        }
+        let [out] = Oversampled::both([self], [x]);
         out
     }
 
