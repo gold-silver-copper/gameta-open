@@ -208,7 +208,7 @@ impl Patch {
         cup: 3.6e-6,
         throat: (0.001_83, 0.0117),
         lips: ((7.2, 9.6), 1.31),
-        late: 0.76,
+        late: 0.85,
         opens: (0.65, 0.06),
         struck: 2.77,
         wanders: 2.5,
@@ -220,7 +220,7 @@ impl Patch {
         hand: 0.0,
         turned: 0.0,
         eases: 0.0,
-        gain: 7.0e-4,
+        gain: 6.7e-4,
     };
     /// A tenor trombone. (The lips, the breath and the steepening of all
     /// four: of some thousand settings each, among those that speak at once,
@@ -239,7 +239,7 @@ impl Patch {
         late: 3.75,
         // (A recorded trombone's top opens in a tenth of a second and more.)
         opens: (0.5, 0.12),
-        struck: 3.5,
+        struck: 4.3,
         wanders: 1.0,
         exact: 11.0,
         over: 0.4,
@@ -249,7 +249,7 @@ impl Patch {
         hand: 0.0,
         turned: 0.65,
         eases: 0.0,
-        gain: 1.79e-3,
+        gain: 1.72e-3,
     };
     /// A horn in F (the French horn).
     pub const HORN: Patch = Patch {
@@ -276,7 +276,7 @@ impl Patch {
         hand: 0.25,
         turned: 0.35,
         eases: 2.5,
-        gain: 2.41e-3,
+        gain: 2.34e-3,
     };
     /// A tuba in B flat.
     pub const TUBA: Patch = Patch {
@@ -301,7 +301,7 @@ impl Patch {
         hand: 0.0,
         turned: 0.8,
         eases: 0.0,
-        gain: 4.98e-3,
+        gain: 4.82e-3,
     };
 
     /// The lowest and the highest note it plays (MIDI): the second
@@ -339,6 +339,12 @@ const BODY: f32 = 0.52;
 /// straight or a cup mute, and of a harmon. (With none, a pitch the hollow body
 /// swallows would lose all its odd harmonics, and be heard an octave up.)
 const WALLS: (f32, f32) = (0.15, 0.06);
+/// What a plunger's rubber, or a mute that is not seated, takes of a wave a slice
+/// of it all but shut. (With none, the room behind it rings among the notes
+/// while it is on its way in, and the lips leave a note for the other side of
+/// that.) A plunger's is felt from here on, a tenth of its way.
+const SOAKS: f32 = 0.05;
+const NEARS: f32 = 0.58;
 /// How many places of each slice of the bell are looked at: what stands in it
 /// begins and ends where it does, not where a slice does.
 const LOOKS: usize = 4;
@@ -498,10 +504,20 @@ impl Bell {
         // (Each slice as wide as what it covers resists on the whole. Its walls
         // rub, a narrow way's more.)
         let rubs = 3e-5 * 500f32.sqrt() * slice;
+        let (seated, plunged) = (mutes.iter().sum::<f32>(), 10.0 * (hand - NEARS));
+        let plunged = if patch.hand_in {
+            0.0
+        } else {
+            plunged.clamp(0.0, 1.0)
+        };
+        let soaks = SOAKS * plunged.max(4.0 * seated * (1.0 - seated));
         let slices = self.places.chunks_exact(LOOKS).map(|places| {
             let resists = |(left, wall): &(f32, f32)| patch.resists(*left, *wall, mutes, hands);
             let area = LOOKS as f32 / places.iter().map(resists).sum::<f32>();
-            (area, 1.0 - rubs / radius(area).min(0.02))
+            let whole = places.first().map_or(area, |(_, wall)| disc(*wall));
+            let shut = (1.0 - area / whole).clamp(0.0, 1.0);
+            let left = 1.0 - rubs / radius(area).min(0.02);
+            (area, left * (1.0 - soaks * shut))
         });
         let rim = radius(1.0 / patch.resists(0.0, patch.bell, mutes, hands));
         let [straight, cup, harmon] = mutes;
