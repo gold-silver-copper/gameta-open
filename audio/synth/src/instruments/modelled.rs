@@ -921,7 +921,8 @@ impl Strike for Instr {
     fn base_hz(self) -> f32 {
         use Instr::*;
         match self {
-            Conga => 190.0,
+            // (A quinto: the small one, that leads.)
+            Conga => 270.0,
             Bongo => 420.0,
             Cowbell => 560.0,
             Clave => 2300.0,
@@ -991,8 +992,8 @@ impl Strike for Instr {
         match self {
             Conga | Bongo => {
                 let short = if self == Bongo { 0.6 } else { 1.0 };
-                let open = membrane(f, 0.45 * short, 0.9, 7);
-                let crack = if self == Bongo { 0.35 } else { 1.2 };
+                let (crack, tilt) = if self == Bongo { (0.35, 0.9) } else { (1.2, 0.45) };
+                let open = membrane(f, 0.45 * short, tilt, 7);
                 let p = match s {
                     0 => Patch {
                         mallet: 0.0035 * hard,

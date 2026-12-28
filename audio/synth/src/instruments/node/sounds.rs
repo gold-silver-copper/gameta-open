@@ -277,7 +277,7 @@ fn row_said(word: &'static str, said: &[Tree]) -> Result<(Row, Option<f32>), Str
                 let stroke = |s: &Tree| match s {
                     Word(own) => Ok((*own, 0.0)),
                     List(own) => match &own[..] {
-                        [Word(own), Word(db)] => Ok((*own, within(db, -12.0, 12.0)?)),
+                        [Word(own), Word(db)] => Ok((*own, within(db, -24.0, 12.0)?)),
                         _ => Err(format!("{s:?} is no stroke and its dB")),
                     },
                 };
