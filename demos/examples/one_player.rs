@@ -135,7 +135,7 @@ fn print(p: &Player) -> u64 {
     let send = |x: Option<f32>| x.map_or("-".into(), |x| format!("{x:.1}"));
     eat(format!(
         "{} {:.2} {} {}",
-        p.row,
+        row(p),
         p.pan,
         send(p.room),
         send(p.echo)
