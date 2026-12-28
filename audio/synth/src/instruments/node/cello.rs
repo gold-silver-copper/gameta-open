@@ -44,8 +44,8 @@ use crate::song::{
     What,
 };
 use dsp::cello::{
-    Ask, Bow, Bowing, Cellist as DspCellist, Cello as DspCello, Feel, Hand, Lies, Playing, Pluck,
-    Pull, STOPS, STRINGS, Size, Stop, Turns,
+    Ask, Bow, Bowing, Cellist as DspCellist, Cello as DspCello, Feel, Hand, Playing, Pluck, Pull,
+    STOPS, STRINGS, Size, Stop, Turns,
     size::{OUT, node_by},
 };
 use dsp::{Resampler, Restore};
@@ -1080,8 +1080,8 @@ pub struct CellistPart {
 }
 
 impl CellistPart {
-    pub fn new(preset: CelloPreset, asks: impl Into<Arc<[Ask]>>) -> CellistPart {
-        CellistPart::of_lines(preset, vec![asks.into().to_vec()])
+    pub fn new(preset: CelloPreset, asks: Vec<Ask>) -> CellistPart {
+        CellistPart::of_lines(preset, vec![asks])
     }
 
     pub fn of_lines(preset: CelloPreset, lines: Vec<Vec<Ask>>) -> CellistPart {
@@ -1093,19 +1093,19 @@ impl CellistPart {
         }
     }
 
-    pub fn violin(asks: impl Into<Arc<[Ask]>>) -> CellistPart {
+    pub fn violin(asks: Vec<Ask>) -> CellistPart {
         CellistPart::new(VIOLIN, asks)
     }
 
-    pub fn viola(asks: impl Into<Arc<[Ask]>>) -> CellistPart {
+    pub fn viola(asks: Vec<Ask>) -> CellistPart {
         CellistPart::new(VIOLA, asks)
     }
 
-    pub fn cello(asks: impl Into<Arc<[Ask]>>) -> CellistPart {
+    pub fn cello(asks: Vec<Ask>) -> CellistPart {
         CellistPart::new(CELLO, asks)
     }
 
-    pub fn bass(asks: impl Into<Arc<[Ask]>>) -> CellistPart {
+    pub fn bass(asks: Vec<Ask>) -> CellistPart {
         CellistPart::new(BASS, asks)
     }
 
