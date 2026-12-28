@@ -3,8 +3,8 @@
 //! made ([`PieceTrims::set`], through each kit's `trim`). Constant for the
 //! song, and on top of the kit's group ports (which move a whole group).
 
-/// The most pieces a kit has a trim for: every drum word of the machine
-/// ([`crate::instruments::KIT_PIECES`], 45) and every piece of a modelled kit.
+/// The most pieces a kit has a trim for: every piece of a kit or a modelled
+/// kit.
 pub const MOST_PIECES: usize = 64;
 
 /// The loudest and softest a piece is trimmed (dB), and the furthest it is

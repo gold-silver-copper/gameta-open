@@ -124,7 +124,7 @@ fn compose() -> Parts {
     let mut p = Parts::default();
     let kit = Kit {
         boom: stroke("tapan", "boom"),
-        thud: stroke("bodhran", "bom"),
+        thud: stroke("bodhran", "boom"),
         tap: stroke("bodhran", "tap"),
         rim: stroke("bodhran", "rim"),
     };
@@ -471,7 +471,7 @@ mod tests {
         let s = song();
         assert_eq!(s.tracks.len(), TRACKS.len(), "every instrument exists");
         assert!((s.bpm - BPM).abs() < 1e-6);
-        for (inst, word) in [("tapan", "boom"), ("bodhran", "bom"), ("bodhran", "tap"), ("bodhran", "rim")] {
+        for (inst, word) in [("tapan", "boom"), ("bodhran", "boom"), ("bodhran", "tap"), ("bodhran", "rim")] {
             assert!(stroke(inst, word).is_some(), "{inst} {word}");
         }
         for (_, _, inst, ..) in TRACKS {
