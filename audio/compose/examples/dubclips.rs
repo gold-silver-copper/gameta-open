@@ -96,7 +96,13 @@ fn main() {
         };
         let n: u64 = n.parse().expect("a number");
         let one = || -> Result<(), String> {
-            let page = begun(&vau::page_as("dubstep", style, n)?, ways);
+            // (`now`: as its page says.)
+            let page = vau::page_as("dubstep", style, n)?;
+            let page = if ways == "now" {
+                page
+            } else {
+                begun(&page, ways)
+            };
             let song = vau::song("page", &page, vau::shelf).map_err(|e| e.to_string())?;
             let (score, said) = vau::play::score(&song).map_err(|e| e.0)?;
             println!(
