@@ -351,7 +351,7 @@
     (round (bright -0.9 -0.25) (away 0.8 0.1))
     (edged (bright 0.2 0.9))
     (muted (mute 1) (bright -0.45 0.5))
-    (harmon-mute (harmon 1) (bright -0.2 0.6)))
+    (harmon-mute (harmon 1) (bright -0.6 0.1)))
   (breath 0.88 1.25) (attack -0.5 0.6) (vibrato 1 3.2) (vibrato-speed 0.8 1.25) (unsteady 0.6 2))
 (kinds clarinet
   (one-of
