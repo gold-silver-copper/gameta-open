@@ -89,12 +89,16 @@
 (row speedcore-kick (kin kicks) (chair bass) (level -13) (one-line))
 (row terror-kick (kin kicks) (chair bass) (level -9.9) (one-line))
 (row 808-bass (kin 808s) (level -2.8) (lifted 1.4) (one-line))
+; (The six long ones stand over the plain one in a song, as loud as each other by the first
+; 0.4 s of a note: that would be 7.7 long, 7.4 spinz, 7.3 glide, 6.7 zay, 6.4 blown, 5.9 screw.
+; None is over 7, by ear: a listener had the long one rather at 7 than at 7.7, the screw at 5.9
+; than at 7, and at 5.2 it was thin in full drops.)
 (row long-808 (kin 808s) (level -2.8) (in-song 7) (one-line))
 (row 808-spinz (kin 808s) (level -2.8) (in-song 7) (one-line))
-(row 808-zay (kin 808s) (level -2.8) (in-song 7) (one-line))
+(row 808-zay (kin 808s) (level -2.8) (in-song 6.7) (one-line))
 (row 808-glide (kin 808s) (level -2.8) (in-song 7) (one-line))
-(row 808-blown (kin 808s) (level -2.8) (in-song 7) (one-line))
-(row 808-screw (kin 808s) (level -2.8) (in-song 7) (one-line))
+(row 808-blown (kin 808s) (level -2.8) (in-song 6.4) (one-line))
+(row 808-screw (kin 808s) (level -2.8) (in-song 5.9) (one-line))
 (row picked-bass (kin guitars) (level 9.9) (one-line))
 (row reese-bass (kin synths) (level -0.9) (one-line))
 (row square-lead (kin synths) (level -4.5) (lifted 2.8) (one-line))
