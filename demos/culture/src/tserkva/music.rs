@@ -79,7 +79,7 @@ const VIBES: u64 = 19;
 
 /// The tracks: (id, name, row, pan, room, level).
 pub const TRACKS: [Seat; 19] = [
-    (SUB, "sub", "double bass", 0.0, 0.0, 0.315),
+    (SUB, "sub", "double bass", 0.0, 0.0, 0.96),
     (STRINGS, "strings", "strings", 0.0, 0.7, 0.36),
     (CELLO, "cello", "strings", -0.15, 0.6, 0.42),
     (TREMBITA, "trembita", "horn", -0.3, 0.85, 0.42),
@@ -464,7 +464,7 @@ fn parts() -> &'static Parts {
 
 pub fn sheet() -> Sheet {
     let p = parts();
-    build_sheet(
+    let mut sheet = build_sheet(
         BPM,
         Bus {
             tape: 0.0,
@@ -472,7 +472,9 @@ pub fn sheet() -> Sheet {
             level: 1.0,
         },
         &TRACKS,
-        |id| p.of(id).to_vec())
+        |id| p.of(id).to_vec());
+    sheet.swell(SUB, 1.5);
+    sheet
 }
 
 // ---------------------------------------------------------------- pulse

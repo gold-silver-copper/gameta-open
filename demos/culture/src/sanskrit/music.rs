@@ -37,14 +37,7 @@ impl Art {
 impl Score for Art {
     fn sheet(&self) -> Sheet {
         let (sa, phrases, bass, beat, accent, voice) = match self {
-            Self::Bronze => (
-                62.,
-                BHAIRAV,
-                "bowl",
-                "darbuka",
-                "temple bell",
-                "chant",
-            ),
+            Self::Bronze => (62., BHAIRAV, "bowl", "darbuka", "temple bell", "chant"),
             Self::Leaf => (60., BHUPALI, "strings", "darbuka", "tapan", "choir"),
             Self::Sky => (57., YAMAN, "strings", "bowl", "gong", "chant"),
         };

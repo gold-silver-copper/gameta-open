@@ -73,7 +73,7 @@ const TICK: u64 = 16;
 
 /// The tracks: (id, name, row, pan, room, level).
 pub const TRACKS: [Seat; 16] = [
-    (SUB, "sub", "organ pedal", 0.0, 0.0, 0.351),
+    (SUB, "sub", "organ pedal", 0.0, 0.0, 0.639),
     (MODE, "modes", "strings", 0.0, 0.7, 0.42),
     (CHANT, "chant", "chant", -0.15, 0.7, 0.451),
     (GONG, "gong", "gong", 0.0, 0.85, 0.75),
@@ -477,7 +477,7 @@ fn parts() -> &'static Parts {
 
 pub fn sheet() -> Sheet {
     let p = parts();
-    build_sheet(
+    let mut sheet = build_sheet(
         BPM,
         Bus {
             tape: 0.0,
@@ -485,7 +485,9 @@ pub fn sheet() -> Sheet {
             level: 0.8,
         },
         &TRACKS,
-        |id| p.of(id).to_vec())
+        |id| p.of(id).to_vec());
+    sheet.swell(SUB, 1.9);
+    sheet
 }
 
 // ---------------------------------------------------------------- pulse
