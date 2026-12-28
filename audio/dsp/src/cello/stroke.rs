@@ -66,7 +66,7 @@ impl Bowing {
             Bowing::Ponticello => (0.5, 1.2, 1.2, 0.5),
             // (Light, or a string out there lets go twice a period; and no further,
             // or its upper partials grow until it is no softer than by the bridge.)
-            Bowing::Tasto => (1.4, 0.5, 0.75, 1.0),
+            Bowing::Tasto => (1.2, 0.5, 0.75, 1.0),
         };
         Drawing {
             place,
