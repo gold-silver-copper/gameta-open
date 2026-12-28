@@ -812,7 +812,9 @@ fn a_lead_struck_softer_is_softer() {
                 s.note(n, note(1, 0, 24_000, Tone::at(64.0)).velocity(vel))
             });
             let x = side(&play(&song, SECOND / 2), 0, SECOND / 2);
-            20.0 * (x.iter().map(|x| x * x).sum::<f32>() / x.len() as f32).sqrt().log10()
+            20.0 * (x.iter().map(|x| x * x).sum::<f32>() / x.len() as f32)
+                .sqrt()
+                .log10()
         };
         let softer = struck(1.0) - struck(0.355);
         println!("{name}: {softer:.1} dB softer where it is struck 9 dB softer");
