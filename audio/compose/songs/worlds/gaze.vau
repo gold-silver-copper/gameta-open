@@ -112,6 +112,7 @@
   (let line '(lead (loop ,the-line)))
   (let far-line '(lead (faint (loop ,the-line))))
   (let far-wall '(wall (loud -3 (loop (low (low (curtain courses wrist)))))))
+  (let carried '(held (loop way)))
   (let harp (gaze-harp))
   (let ways-to-cut (pick 0 1 2 3 4))
   (let how (vau (k) there (way-of (cut-ways) ways-to-cut k)))
@@ -134,9 +135,9 @@
   (let wave-three (vau (long) there '(s (rewrite theme (back-to motif) ,(pick '(moved-by 2) 'halves-traded '(moved-by -2))) ,refit ,(strings-now 4)
     (rewrite wave as-written (so ,long full ,(gaze-hot 0.89)) (given ,line ,sky-too (held (loop way))) (doing (rewrite break further) (at 3 (rewrite break (cut-half 3 ,(how 3)))) (at 5 (rewrite break (let-in rush 5))) (at 6 (rewrite deep (struck-like beat)))))
     wave)))
-  ; A clearing: one string, and what the line stands on.
+  ; A clearing: one string, and the pad that the line stands on.
   (let clearing (vau (k long) there '(s ,@(if (= k 1) '(s (rewrite theme bare)) '(s (rewrite theme (back-to motif) turned-under) ,refit)) ,(strings-now 1)
-    (rewrite wave as-written (so ,long still ,(gaze-hot (if (= k 1) 0.32 0.36))) (but drums bass) (given ,far-line ,@(pick '(l (held (loop way))) '(l))))
+    (rewrite wave as-written (so ,long still ,(gaze-hot (if (= k 1) 0.32 0.36))) (but drums bass) (given ,far-line ,carried))
     wave)))
   ; It drifts: the break in front, two strings, nobody sings.
   (let adrift '(s ,(strings-now 2)
@@ -151,11 +152,11 @@
     '(s (rewrite wave (so ,short-one open ,(gaze-hot 0.36)) (but bass)) wave)
     '(s (rewrite wave (so ,(some) open ,(gaze-hot 0.4)) (but drums) (given ,line ,far-wall)) wave)
     '(s (rewrite wave (so ,short-one open ,(gaze-hot 0.3)) (but drums bass) (given (held (loop way)) ,far-wall)) wave))))
-  ; (Sung, it is as loud as the burst: the desk brings up whoever sings alone, however
-  ; softly. So the scene says it of itself.)
+  ; (Nobody sings over one string alone: a pad carries them. And sung, an opening is as
+  ; loud as the burst, however softly: the desk brings it up. So it says so of itself.)
   (let begun (nth (opening far-line) 1))
   (let at-the-start (if (form-says (nth (nth begun (count begun)) 1) 'lead)
-    '(s (rewrite ,@begun (given (louder -5))) wave)
+    '(s (rewrite ,@begun (given ,carried (louder -5))) wave)
     '(s ,begun wave)))
   ; Which way it goes.
   (let goes (pick
@@ -172,6 +173,14 @@
   (let before-all (if (is (nth last-told 2) 'full)
     '(s ,(strings-now 1) (rewrite wave as-written (so ,(if eights 8 (pick 4 4 8)) still 0.27) (but drums bass) (given (held (loop way)))) wave)
     '(s)))
+  (let ending (pick
+    '(s ,@homing ,(strings-now 1) (rewrite wave as-written (so 8 close ,(gaze-hot 0.32)) (but drums bass) (given ,line) all-leave) wave)
+    '(s ,@homing (rewrite wave as-written (so 8 close ,(gaze-hot 0.4)) (but drums) (given ,sky-too (held (loop way))) (doing (at 3 (rewrite courses (strung 3 harp))) (at 5 (rewrite courses (strung 2 harp))) (at 7 (rewrite courses (strung 1 harp)))) all-leave) wave)
+    '(s ,@homing ,(strings-now 3) (rewrite wave as-written (so 8 close ,(gaze-hot 0.38)) (given ,line (drums (loud -6 (scene-stops (loop first-break))))) all-leave) wave)))
+  (let leaving (nth ending (- (count ending) 1)))
+  (let at-the-end (if (is (nth (nth leaving 4) 2) 'bass)
+    '(s ,@homing ,(strings-now 1) (rewrite ,@(but-last leaving) (given ,carried) all-leave) wave)
+    ending))
   (seamed '(page
     (use "splicing")
     (use "seams")
@@ -211,7 +220,4 @@
       (rewrite wave as-written (so 8 full 0.95) (given (drums (by-turns first-break rush)) ,sky-too ,line)) wave
       (rewrite wave as-written (so ,(pick 8 16 16) full 0.99) (given (drums (loop first-break)) (deck (only-cut break)) ,sky-too ,line (second (loop (with (shift -2) ,the-line))) (held (loop way))))
       wave
-      ,@(pick
-        '(s ,@homing ,(strings-now 1) (rewrite wave as-written (so 8 close ,(gaze-hot 0.32)) (but drums bass) (given ,line) all-leave) wave)
-        '(s ,@homing (rewrite wave as-written (so 8 close ,(gaze-hot 0.4)) (but drums) (given ,sky-too (held (loop way))) (doing (at 3 (rewrite courses (strung 3 harp))) (at 5 (rewrite courses (strung 2 harp))) (at 7 (rewrite courses (strung 1 harp)))) all-leave) wave)
-        '(s ,@homing ,(strings-now 3) (rewrite wave as-written (so 8 close ,(gaze-hot 0.38)) (given ,line (drums (loud -6 (scene-stops (loop first-break))))) all-leave) wave)))) (gaze-seams)))
+      ,@at-the-end)) (gaze-seams)))
