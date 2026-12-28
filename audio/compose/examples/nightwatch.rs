@@ -340,10 +340,9 @@ fn audio(id: &str, score: &Score) -> Result<(), String> {
         let from = section.span.from().to_f64();
         let to = section.span.to().to_f64();
         let level = measure::loudness(y, rate as f32, score.chart.bpm.get(), (from, to));
-        println!(
-            "SECTION {id} {index} {:?} {from:.5} {to:.5} {level:.3}",
-            section.role
-        );
+        // Role::Hard can also mean the hottest scene when none was written full.
+        let written = section.name.split_whitespace().next().unwrap_or("?");
+        println!("SECTION {id} {index} {written} {from:.5} {to:.5} {level:.3}");
     }
     let rms = |a: &[f32]| {
         10. * (a.iter().map(|&v| f64::from(v).powi(2)).sum::<f64>() / a.len() as f64)
