@@ -297,7 +297,8 @@ impl Instrument for dsp::Plucked {
 
 // ---- The bars and bells ------------------------------------------------------
 
-/// A struck row: its name, family, band role, description and body.
+/// A struck row: its name, family, band role, description, body, and the
+/// stroke its plain note is.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct StruckPreset {
     pub name: &'static str,
@@ -305,6 +306,7 @@ pub struct StruckPreset {
     pub kind: Role,
     pub says: &'static str,
     pub body: Idiophone,
+    pub plain: Stroke,
 }
 
 const fn bars(
@@ -319,6 +321,7 @@ const fn bars(
         kind: Role::Colour,
         says,
         body,
+        plain: Stroke::Note,
     }
 }
 
@@ -406,13 +409,15 @@ pub const BOWL: StruckPreset = bars(
     "a bronze cup struck on its rim: a long ring that beats",
     Idiophone::BOWL,
 );
-/// A music box's comb: a tooth rings until it is plucked again.
+/// A music box's comb, each tooth stopped by its damper when its note is
+/// over.
 pub const MUSIC_BOX: StruckPreset = StruckPreset {
     name: "music box",
     family: Group::Keys,
     kind: Role::Colour,
     says: "tiny metal teeth plucked: a high, sweet chime",
     body: Idiophone::TOOTH,
+    plain: Stroke::Damped,
 };
 
 pub const STRUCK_PRESETS: &[StruckPreset] = &[
@@ -514,8 +519,9 @@ crate::song::kind!(Bars {
 impl Listed for Bars {
     fn hits(&self, pitch: f32) -> Vec<(&'static str, Struck)> {
         let at = |stroke| Struck { pitch, stroke };
+        let plain = self.preset.plain;
         vec![
-            ("note", at(Stroke::Note)),
+            ("note", at(plain)),
             ("soft", at(Stroke::Soft)),
             ("hard", at(Stroke::Hard)),
             ("damped", at(Stroke::Damped)),
@@ -534,7 +540,7 @@ impl Listed for Bars {
     }
 
     fn rings(&self) -> bool {
-        [BELL, DARK_BELL, TEMPLE_BELL, BOWL, GLOCKENSPIEL, MUSIC_BOX].contains(&self.preset)
+        [BELL, DARK_BELL, TEMPLE_BELL, BOWL, GLOCKENSPIEL].contains(&self.preset)
     }
 
     fn mono(&self) -> bool {
