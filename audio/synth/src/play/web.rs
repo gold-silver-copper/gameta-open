@@ -46,6 +46,9 @@ impl Device for Web {
     ) -> Result<(), String> {
         feed.restart(rate);
         let held = home.hold(feed);
+        if work::call("VAU_LEFT", "").is_some() {
+            return post(held, Arc::clone(&self.ahead), Arc::clone(shared));
+        }
         let mut playing = Playing::new(rate, held, Arc::clone(&self.ahead), Arc::clone(shared))
             .map_err(|(held, why)| {
                 drop(held);
@@ -64,6 +67,41 @@ impl Device for Web {
             .then_some(())
             .ok_or_else(|| "the page has no timer".into())
     }
+}
+
+/// (Trial.) In a worker: blocks are posted to the page, two seconds ahead.
+fn post(mut held: Held, ahead: Arc<Ahead>, shared: Arc<Shared>) -> Result<(), String> {
+    use wasm_bindgen::JsCast;
+    const DEPTH: f64 = 2.0;
+    let global = js_sys::global();
+    let block = js_sys::Reflect::get(&global, &"VAU_BLOCK".into()).map_err(|_| "no page")?;
+    let block = block.dyn_into::<js_sys::Function>().map_err(|_| "no page")?;
+    ahead.keeps.store(true, Ordering::Release);
+    let mut both = vec![0.0f32; 2 * BLOCK];
+    let mut begun = false;
+    let started = work::on_page(move || {
+        if ahead.cut.swap(false, Ordering::AcqRel) {
+            let _ = work::call("VAU_CUT", "");
+            begun = false;
+        }
+        held.run(&mut []);
+        let mut left: f64 = work::call("VAU_LEFT", "").and_then(|x| x.parse().ok()).unwrap_or(0.0);
+        while left < DEPTH {
+            let blocks = if begun { 1 } else { FIRST_BLOCKS };
+            if ahead.stock.load(Ordering::Relaxed) < blocks * BLOCK as u64 {
+                break;
+            }
+            held.run(&mut both);
+            let _ = block.call1(&js_sys::global(), &js_sys::Float32Array::from(&both[..]));
+            begun = true;
+            left += BLOCK as f64 / 48_000.0;
+            held.run(&mut []);
+        }
+        ahead.full.store(left >= DEEP - 0.03, Ordering::Relaxed);
+        shared.latency.store(((left + 0.02) * 1e9) as u64, Ordering::Relaxed);
+        Some(TURN)
+    });
+    started.then_some(()).ok_or_else(|| "no timer".into())
 }
 
 struct Playing {

@@ -44,3 +44,19 @@ fn lock<T>(m: &std::sync::Mutex<T>) -> std::sync::MutexGuard<'_, T> {
 fn thread_name(name: &str) -> String {
     name.replace('\0', " ")
 }
+
+/// (Trial.) A function of the page's, or of the worker's, by its name: a text to it, a
+/// text from it; none where there is no such function.
+#[cfg(target_family = "wasm")]
+pub fn call(name: &str, text: &str) -> Option<String> {
+    use wasm_bindgen::{JsCast, JsValue};
+    let global = js_sys::global();
+    let f = js_sys::Reflect::get(&global, &JsValue::from_str(name)).ok()?;
+    let f = f.dyn_into::<js_sys::Function>().ok()?;
+    f.call1(&global, &JsValue::from_str(text)).ok()?.as_string()
+}
+
+#[cfg(not(target_family = "wasm"))]
+pub fn call(_: &str, _: &str) -> Option<String> {
+    None
+}

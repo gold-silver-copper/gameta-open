@@ -39,8 +39,65 @@ pub struct App {
     live: Option<Live>,
 }
 
+/// (Trial.) 0 all of it, 1 the sound alone (in a worker), 2 the picture alone.
+pub static PART: AtomicU32 = AtomicU32::new(0);
+
+/// (Trial.) The radio with nobody looking: what is asked comes from the page, and where
+/// the music is goes there.
+#[cfg(target_family = "wasm")]
+pub fn worker(tune: Tune, opening: &Opening) -> Result<(), String> {
+    let mut app = start(tune, opening, &Device::Default)?;
+    let went = work::on_page(move || {
+        let asked = work::call("VAU_ASKED", "").unwrap_or_default();
+        app.view.asked.extend(asked.chars().filter(|c| *c == 'n').map(|_| view::Ask::Next));
+        if let Some(live) = &mut app.live {
+            tick(live, &mut app.view, 0.008);
+        }
+        let v = &app.view;
+        if let Some(t) = v.page.tune {
+            let levels: Vec<String> = v.player_levels.iter().map(|x| format!("{x:.3}")).collect();
+            let fpb = radio::Sheet::frames_per_bar(v.page.as_ref());
+            let _ = work::call("VAU_SAID", &format!("{}|{}|{}|{fpb}|{:.3}|{}", t.genre, t.number, v.bar, v.level, levels.join(",")));
+        }
+        Some(std::time::Duration::from_millis(8))
+    });
+    went.then_some(()).ok_or_else(|| "no timer".into())
+}
+
+/// (Trial.) The page told by the worker where the music is.
+fn watch(v: &mut View) {
+    for _ in std::mem::take(&mut v.asked).into_iter().filter(|a| matches!(a, view::Ask::Next)) {
+        let _ = work::call("VAU_ASK", "n");
+    }
+    let said = work::call("VAU_NOW", "").unwrap_or_default();
+    let mut said = said.split('|');
+    let (Some(genre), Some(number), Some(bar), Some(level), Some(levels)) = (said.next(), said.next(), said.next(), said.next(), said.next()) else {
+        return;
+    };
+    let genre = compose::vau::GENRES.into_iter().find(|g| *g == genre);
+    let (Some(genre), Ok(number), Ok(bar)) = (genre, number.parse(), bar.parse::<f64>()) else {
+        return;
+    };
+    let tune = Tune { genre, number };
+    if v.page.tune != Some(tune)
+        && let Ok(piece) = compose::vau::piece(genre, number)
+    {
+        v.show(Arc::new(Page::of(tune, &piece)));
+        v.busy.clear();
+    }
+    v.bar = bar.max(0.0);
+    v.level = level.parse().unwrap_or(0.0);
+    v.player_levels = levels.split(',').filter_map(|x| x.parse().ok()).collect();
+    v.playing = true;
+}
+
 /// The radio started on `tune`, and its page waiting for the first song.
 pub fn start(tune: Tune, opening: &Opening, device: &Device) -> Result<App, String> {
+    if PART.load(Ordering::Relaxed) == 2 {
+        let mut view = View::new(opening.selection, Arc::new(Page::default()));
+        view.busy = "writing the first song".into();
+        return Ok(App { view, live: None });
+    }
     crate::meter::reset();
     let mut tapes = compose::pattern::lower::Tapes::default();
     let mut alone = true;
@@ -181,6 +238,10 @@ impl tui::App for App {
         match &mut self.live {
             Some(live) => {
                 tick(live, &mut self.view, dt);
+                self.view.listen(dt);
+            }
+            None if PART.load(Ordering::Relaxed) == 2 => {
+                watch(&mut self.view);
                 self.view.listen(dt);
             }
             None => {

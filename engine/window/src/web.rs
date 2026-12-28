@@ -26,9 +26,12 @@ pub(crate) fn on_canvas(attrs: WindowAttributes) -> WindowAttributes {
 /// The page's address after `?`, split at each `&` and unescaped: a game's
 /// arguments (`?--seed&7`).
 pub(crate) fn args() -> Vec<String> {
-    let search = web_sys::window()
-        .and_then(|w| w.location().search().ok())
-        .unwrap_or_default();
+    let here = || {
+        // (A worker has an address too, and no window.)
+        let at = js_sys::Reflect::get(&js_sys::global(), &"location".into()).ok()?;
+        js_sys::Reflect::get(&at, &"search".into()).ok()?.as_string()
+    };
+    let search = here().unwrap_or_default();
     search
         .trim_start_matches('?')
         .split('&')

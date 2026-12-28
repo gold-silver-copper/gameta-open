@@ -9,6 +9,7 @@ web-time.workspace = true
 compose.workspace = true
 radio.workspace = true
 synth.workspace = true
+work.workspace = true
 window = { workspace = true, default-features = false }
 gpu.workspace = true
 tui.workspace = true

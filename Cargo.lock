@@ -4410,6 +4410,7 @@ dependencies = [
  "tui",
  "web-time",
  "window",
+ "work",
 ]
 
 [[package]]

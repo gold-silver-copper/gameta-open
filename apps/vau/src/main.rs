@@ -151,6 +151,14 @@ fn parse(args: &[String]) -> Result<Asked, String> {
                 null_rate = Some(r);
                 None
             }
+            "--worker" => {
+                live::PART.store(1, Ordering::Relaxed);
+                None
+            }
+            "--view" => {
+                live::PART.store(2, Ordering::Relaxed);
+                None
+            }
             "--gain" => {
                 asked.gain = (amount(flag, value()?)? as f32).min(1.0);
                 None
@@ -879,6 +887,8 @@ fn main() -> Result<(), String> {
         Job::Screenshot(path) => screenshot(&asked, tune, path),
         Job::ContactSuite(dir) => contact_suite(&asked, dir),
         Job::Headless(s) => headless(&asked, tune, *s),
+        #[cfg(target_family = "wasm")]
+        Job::Window if live::PART.load(Ordering::Relaxed) == 1 => live::worker(tune, &opening(&asked)),
         Job::Window => {
             let config = Config {
                 size: [1280.0, 800.0],
