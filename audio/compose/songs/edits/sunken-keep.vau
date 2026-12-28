@@ -31,7 +31,7 @@
   (section 4 open
     (monks (hold 1))
     (bell (tune (1 8) (1 8)))
-    (last 2 (cello (far (tune (5 4) (4 2) (2 2))))))
+    (last 2 (cello (far (loud -4 (tune (5 4) (4 2) (2 2)))))))
   (section 8 quiet (harp (arp 1/2 hymn-chords)) (cello (low hymn)))
   procession
   (section 4 still
@@ -44,5 +44,5 @@
     (harp (arp 1/2 hymn-chords)))
   (section 6 close
     (organ (leave 3 (chords (1 1) (6 1/2) (5 1/2 major))))
-    (cello (far (tease hymn-call)))
+    (cello (far (loud -4 (tease hymn-call))))
     (last 1 (bell (tune (1 4))))))

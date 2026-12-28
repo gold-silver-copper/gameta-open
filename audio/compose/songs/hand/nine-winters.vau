@@ -36,4 +36,4 @@
   (section 16 full 1 (over way)
     (drums (hand 1 1 (loop blast))) (guitars (loop sung)) (wall (loop wash)) (bass (loop (bottom (low (low way)))))
     (bow (loop (answered theme))) (held (loop (low way))))
-  (section 8 close 0.25 (over way) (bow (far theme)) (held (leave 4 (low way)))))
+  (section 8 close 0.25 (over way) (bow (far (loud -4 theme))) (held (leave 4 (low way)))))

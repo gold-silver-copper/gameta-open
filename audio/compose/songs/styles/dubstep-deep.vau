@@ -32,7 +32,7 @@
 (op swell-of ('line 'patter) here
   (step '(low (low (free ,(in-its-bars 1 2 (source line here) (source patter here))))) here))
 (op answer-from-afar ('line 'patter) here
-  (step '(far (low (low (free ,(in-its-bars 2 4 (source line here) (source patter here)))))) here))
+  (step '(far (loud -4 (low (low (free ,(in-its-bars 2 4 (source line here) (source patter here))))))) here))
 ; The wub once in four bars; and a kit without its hats.
 (op swell-once ('line 'patter) here
   (step '(low (low (free ,(in-its-bars 1 4 (source line here) (source patter here))))) here))
@@ -148,10 +148,10 @@
   (let thinner '(l (rewrite beats hatless) (rewrite riff as-written airs (standing-on way)) (rewrite sway as-written ,(nth sways 2))
     (rewrite drop (cooler 0.04) (left-by lead) (left-by snarl)) drop))
   (let barer '(l (rewrite drop (cooler 0.04) (left-by keys) (left-by bark) (joined-by (wub (loop (wobbled sway (swell-once riff patter)))))) drop))
-  (let emptiest '(section ,(pick 4 8) still ,(nearly 0.31) (over way) (sub (loop (low (low (low (free riff)))))) (held (loop (far (low way))))))
+  (let emptiest '(section ,(pick 4 8) still ,(nearly 0.31) (over way) (sub (loop (low (low (low (free riff)))))) (held (loop (far (loud -4 (low way)))))))
   ; It empties step by step; or empties early and has its calm late; or is
   ; almost empty first, with the tune far off, and one after another they are back.
-  (let sung-to '(section 8 still ,(nearly 0.32) (over way) (sub (loop (low (low (low (free riff)))))) (held (loop (far (low way)))) (lead (loop (far (free theme))))))
+  (let sung-to '(section 8 still ,(nearly 0.32) (over way) (sub (loop (low (low (low (free riff)))))) (held (loop (far (loud -4 (low way))))) (lead (loop (far (free theme))))))
   (let route (pick 1 2 3))
   (let way-out (if (= route 1) '(l ,@further ,wide-and-down ,@thinner ,@barer ,emptiest)
     (if (= route 2) '(l ,@thinner ,@further ,wide-and-down)

@@ -25,4 +25,4 @@
   weight
   (section 8 quiet (keys (arp 1 tideway)) (lead (answered hook)) (held (low tideway)))
   (vary weight (drums (loop broken)) (keys (loop (high hook))) (lead (loop (half-time hook))))
-  (section 8 close (drums (loop wheel)) (sub keel) (keys (far hook)) (held (low tideway))))
+  (section 8 close (drums (loop wheel)) (sub keel) (keys (far (loud -4 hook))) (held (low tideway))))

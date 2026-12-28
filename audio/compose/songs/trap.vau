@@ -182,9 +182,9 @@
   (pick
     '(section ,(short-opening bpm) open ,(warmish 0.24) (over way) ,sings ,@all)
     '(section 8 open ,(warmish 0.38) (over way) ,sings (held (loop (low way))) ,@all)
-    '(section 8 open ,(warmish 0.44) (over way) ,sings (keys (far (loop comping))) ,@all)
+    '(section 8 open ,(warmish 0.44) (over way) ,sings (keys (far (loud -4 (loop comping)))) ,@all)
     '(section 8 open ,(warmish 0.47) (over way) ,sings (low808 (loop deep)) ,@all)
-    '(section 8 open ,(warmish 0.5) (over way) ,sings (hats (far (loop hat-line))) (held (loop (low way))) ,@all)
+    '(section 8 open ,(warmish 0.5) (over way) ,sings (hats (far (loud -4 (loop hat-line)))) (held (loop (low way))) ,@all)
     ; (Hot, and yet the low end is what the drop brings.)
     '(section 8 open ,(warmish 0.68) (over way) ,sings (clap (loop claps)) (hats (loop hat-line)) ,@all)))
 (op a-close () here
@@ -286,7 +286,7 @@
     (phrase air (section 8 quiet ,(warmish 0.43) (over way)
       (lead (loop ,(pick '(free theme) '(far (free theme))))) ,@all 
       ; (Never the tune and one that is far off: that is a hole.)
-      ,@(pick '(l (held (loop (low way))) (keys (far (loop comping)))) '(l (low808 (loop deep)) (held (loop (low way)))) '(l (hats (far (loop hat-line))) (held (loop (low way)))) '(l (keys (loop comping)) (low808 (loop deep))))))
+      ,@(pick '(l (held (loop (low way))) (keys (far (loud -4 (loop comping))))) '(l (low808 (loop deep)) (held (loop (low way)))) '(l (hats (far (loud -4 (loop hat-line)))) (held (loop (low way)))) '(l (keys (loop comping)) (low808 (loop deep))))))
     (song ,@(said-once '(l ,(a-name)
       (style ,dialect)
       (bpm ,bpm)

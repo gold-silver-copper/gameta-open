@@ -81,9 +81,9 @@
   '(s (rewrite theme (back-to motif)) (rewrite thirds (back-to theme) (moved-by 2)) (rewrite way (back-to first-way)) (rewrite riff (back-to first-riff))
       (rewrite chorus the-finale (joined-by (keys (loop figure)))) chorus))
 (op md-opens () here
-  (pick '(s (section 4 open ,(about 0.41) (over way) (guitars (far (loop wall))) (keys (loop figure))))
+  (pick '(s (section 4 open ,(about 0.41) (over way) (guitars (far (loud -4 (loop wall)))) (keys (loop figure))))
         '(s (section 8 open ,(about 0.31) (over way) (keys (loop figure)) (lead (loop (far (free theme))))))
-        '(s (section 4 open ,(about 0.43) (over way) (guitars (far (loop wall))) (lead (loop (free theme)))))
+        '(s (section 4 open ,(about 0.43) (over way) (guitars (far (loud -4 (loop wall)))) (lead (loop (free theme)))))
         '(s (section 4 open ,(about 0.67) (over way) (drums (par (loop (stomped riff)) (loop hands))) (guitars (loop wall)) (bass (loop deep))))))
 (op md-ways (said half) here
   (pick
@@ -150,7 +150,7 @@
     (phrase figure ,(pick '(arp 1/4 way) '(arp 1/2 way) '(phase 7 16 0 way)))
     (phrase verse (section 8 full ,(about 0.82) (over way) (drums (par (loop (stomped riff)) (loop hands))) (guitars (loop wall)) (bass (loop deep)) (sub (loop deep)) ,@(maybe (keys (loop figure))) (at 5 (rewrite riff rule))))
     (phrase chorus (section 8 full ,(about 0.88) (over way) (drums (par (loop (stomped riff)) (loop hands))) (guitars (loop wall)) (bass (loop deep)) (sub (loop deep)) (lead (loop (free theme))) (twin (loop (free thirds)))))
-    ,@(if (said-in goes 'gap) '(p (phrase gap (section 4 quiet ,(about 0.43) (over way) (guitars (far (loop wall))) (keys (loop figure))))) '(p))
+    ,@(if (said-in goes 'gap) '(p (phrase gap (section 4 quiet ,(about 0.43) (over way) (guitars (far (loud -4 (loop wall)))) (keys (loop figure))))) '(p))
     ,@(if (said-in goes 'duel) '(p (phrase asks motif)) '(p))
     ,@(if (said-in goes 'duel) '(p (phrase tells motif)) '(p))
     (phrase hung (pulse "X---------------" (fifths (low (low way)))))

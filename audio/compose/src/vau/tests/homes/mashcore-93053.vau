@@ -47,7 +47,7 @@
 (phrase hush (section 8 still 0.33 (over way)
   (drums (loop air))
   (bass (loop (roots (low (low (low way))))))
-  (keys (far (loop organ)))))
+  (keys (far (loud -4 (loop organ))))))
 
 (song black-letter
   (style mashcore) (bpm 198) (key bb harmonic) (swing 53) (seed 267) (hall 1.2 0.7)
@@ -59,7 +59,7 @@
     (keys harpsichord (level -3) (pan 0) (room -14))
     (pad darkpad (level -2) (room -10)))
   (rewrite scene as-written (so 4 open 0.27) (but drums bass)
-    (given (lead (dark 0.45 (loop (free theme)))) (keys (far (loop organ)))))
+    (given (lead (dark 0.45 (loop (free theme)))) (keys (far (loud -4 (loop organ))))))
   scene (rewrite scene as-written (so 8 quiet 0.49) (doing (breath 2))) scene
   (rewrite blitz as-written (so 8 full 0.8) (but lead)
     (doing (at 2 (rewrite break (ruled-by rule)))

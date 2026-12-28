@@ -242,7 +242,7 @@
     ; The scenes of this song.
     (phrase scene (section 8 quiet 0.52 (over way) (drums (loop break)) (bass (with-stairs break (loop deep))) (lead (dark 0.3 (loop (free singing)))) (keys (dark 0.3 (loop organ)))))
     (phrase blitz (section 8 full 0.8 (over way) (drums (loop break)) (bass (with-stairs break (loop deep))) (kick (loop stomps)) (lead (dark 0.3 (loop (free singing)))) (keys stabs)))
-    (phrase hush (section 8 still 0.26 (over way) (drums (seq (take 7 (loop air)) (take 1 rush))) (bass (loop (roots (low (low (low way)))))) (keys (far (loop organ)))))
+    (phrase hush (section 8 still 0.26 (over way) (drums (seq (take 7 (loop air)) (take 1 rush))) (bass (loop (roots (low (low (low way)))))) (keys (far (loud -4 (loop organ))))))
     (song ,(a-name)
       ,@(scene-setting bpm meter (between 50 57) (a-key) (a-band bpm))
       ,@begins

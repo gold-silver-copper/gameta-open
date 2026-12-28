@@ -8,9 +8,10 @@
 (op loud (n 'm) here (eval m (under here (loud (+ n (the loud here))))))
 (op dark (n 'm) here (eval m (under here (dark n))))
 (op moving (n 'm) here (eval m (under here (moving n))))
-; Heard from another room.
+; Heard from another room. (Where it is, and not how loud: who should be softer there as
+; well says so, `(far (loud -4 ..))`. A tune should not.)
 (op far ('m) here
-  (eval m (under here (loud (- (the loud here) 4)) (room (+ (the room here) 10)) (echo (+ (the echo here) 8)) (dark 0.35))))
+  (eval m (under here (room (+ (the room here) 10)) (echo (+ (the echo here) 8)) (dark 0.35))))
 ; From nothing (0) to right here (1): the less, the cooler and darker.
 (op nearer (x 'm) here
   (eval m (under here (heat x) (room (* 9 (- 1 x))) (dark (* 0.5 (- 1 x))))))
@@ -51,7 +52,7 @@
 ; golden ratio: never the same way twice running.
 (op wander (k 'm) here
   (become '(wander ,(+ k 1) ,m))
-  (step (nth '(ways ,m (high ,m) (tide ,m) (canon 1/2 12 ,m) (far ,m)) (+ 1 (floor (* 5 (golden k))))) here))
+  (step (nth '(ways ,m (high ,m) (tide ,m) (canon 1/2 12 ,m) (far (loud -4 ,m))) (+ 1 (floor (* 5 (golden k))))) here))
 ; The same strokes, turned a step further each time round: they phase
 ; against anything that stands still.
 (op phase (k n turn 'm) here

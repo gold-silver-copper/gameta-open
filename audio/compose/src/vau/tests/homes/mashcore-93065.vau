@@ -48,7 +48,7 @@
 (phrase hush (section 8 still 0.33 (over way)
   (drums (loop air))
   (bass (loop (roots (low (low (low way))))))
-  (keys (far (loop organ)))))
+  (keys (far (loud -4 (loop organ))))))
 
 (song velvet-harbour
   (style mashcore) (bpm 201) (key bb harmonic) (swing 52) (seed 8773) (hall 2.6 0.7)
@@ -60,7 +60,7 @@
     (lead lead-guitar (level 3) (pan 0.12) (room -16) (echo -22))
     (keys saw-pluck (level -3) (pan 0) (room -14)) (pad darkpad (level 0) (room -10)))
   (rewrite scene as-written (so 8 open 0.33) (but drums bass)
-    (given (lead (dark 0.45 (loop (free theme)))) (keys (far (loop organ)))))
+    (given (lead (dark 0.45 (loop (free theme)))) (keys (far (loud -4 (loop organ))))))
   scene (rewrite scene as-written (so 8 quiet 0.49) (doing (out 4 drums bass))) scene
   (rewrite blitz as-written (so 8 full 0.8) (but lead)
     (doing (at 2 (rewrite break (ruled-by rule)))

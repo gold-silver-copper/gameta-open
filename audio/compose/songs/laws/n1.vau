@@ -120,7 +120,7 @@
   (section 8 quiet 0.26
     (low808 (loop (roots (low (low (low way))))))
     (hats (pocket 0.88 1.25 (loop falls-a) (loop flat-hats)))
-    (lead (far (loop (high (half-time (take 4 hook))))))
+    (lead (far (loud -4 (loop (high (half-time (take 4 hook)))))))
     (held (loop (low way)))
     (breath 1))
   ; Bars 65..72: close — fading autonomous hand and resolving bass.

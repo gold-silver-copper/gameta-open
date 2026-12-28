@@ -48,7 +48,7 @@
   (section 8 open 0.3 (over way)
     (keys (arp 1/2 way)) (at 5 (break (crush 7 12 cuts))))
   (section 8 rise 0.5 (over way)
-    (break (loop cuts)) (keys (arp 1/2 way)) (held (low way)) (lead (far (take 6 hook)))
+    (break (loop cuts)) (keys (arp 1/2 way)) (held (low way)) (lead (far (loud -4 (take 6 hook))))
     (wind (rise 8)))
   ; The figure, and between its halves threes against the four.
   (phrase more-cuts
@@ -69,7 +69,7 @@
   ; Its drums held until they are chords.
   (section 8 quiet 0.45 (over way)
     (break (on 0 2 halo (on 4 6 halo (on 7 8 gasp (loop amen)))))
-    (upper (far (high hook))) (held (low way)) (keys (arp 1 way)))
+    (upper (far (loud -4 (high hook)))) (held (low way)) (keys (arp 1 way)))
   ; The same page of cuts at half the speed: the sub hears them there too.
   (section 8 full 0.85 (over way)
     (break (stretch 2 torn)) (sub (dodge (stretch 2 torn) bed))
@@ -88,4 +88,4 @@
     (lead (loop (answered hook))) (upper (loop (after 2 (high hook)))) (held (loop (low way)))
     (wind (fall 2)))
   (section 8 close 0.25 (over way)
-    (break (on 2 4 brake (take 4 amen))) (keys (leave 4 (arp 1 way))) (lead (far hook))))
+    (break (on 2 4 brake (take 4 amen))) (keys (leave 4 (arp 1 way))) (lead (far (loud -4 hook)))))

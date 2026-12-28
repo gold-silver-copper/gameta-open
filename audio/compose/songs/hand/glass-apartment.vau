@@ -28,7 +28,7 @@
     (held dark-pads (level -3) (room -7))
     (keys epiano (level -3) (pan -0.3) (room -9)))
   (section 8 open 0.3 (over way)
-    (lead (far hook)) (held (loop (low way))))
+    (lead (far (loud -4 hook))) (held (loop (low way))))
   (section 8 full 0.8 (over way)
     (low808 line) (kick (loop stamp)) (clap (loop back)) (enters 5 (hats (loop sizzle)))
     (lead hook))

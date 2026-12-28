@@ -67,9 +67,9 @@
         '(l (held (loop (low way))) ,(a-way-up) (breath 2)))))
 ; (The loop is there within twenty seconds, if only from far off.)
 (op an-opening () here
-  (pick '(section 8 open ,(nearly 0.33) (over way) (lead (loop (free theme))) (at 5 (wub (loop (far (wobbled sway (low (low (free riff)))))))))
+  (pick '(section 8 open ,(nearly 0.33) (over way) (lead (loop (free theme))) (at 5 (wub (loop (far (loud -4 (wobbled sway (low (low (free riff))))))))))
         '(section 4 open ,(nearly 0.29) (over way) (lead (loop (free theme))))
-        '(section 8 open ,(nearly 0.38) (over way) (held (build 4 (loop (low way)))) (lead (loop (free theme))) (at 5 (wub (loop (far (wobbled sway (low (low (free riff)))))))))
+        '(section 8 open ,(nearly 0.38) (over way) (held (build 4 (loop (low way)))) (lead (loop (free theme))) (at 5 (wub (loop (far (loud -4 (wobbled sway (low (low (free riff))))))))))
         '(section 4 open ,(nearly 0.42) (over way) (held (loop (low way))) (lead (loop (free theme))))
         '(section 4 open ,(nearly 0.68) (over way) (drums (loop beats)) (lead (loop (free theme))))
         '(section 4 open ,(nearly 0.7) (over way) (wub (loop (wobbled sway (low (low (free riff)))))) (lead (loop (free theme))))))
@@ -229,7 +229,7 @@
     '(l ,(an-opening) up drop ,@elsewhere ,lone ,@growled ,@bent-drop ,@sung ,@late-way-out)
     '(l ,(a-falling-in) drop ,@elsewhere ,short up ,@growled ,@further ,wide-and-down ,@sung ,@bent-drop ,@way-out-from)))
   ; (A breath, where there would be three drops on end. The loop goes on, from far off.)
-  (let a-breather '(section 4 still ,(nearly 0.32) (over way) (wub (loop (far (wobbled sway (low (low (free riff))))))) (lead (loop (far (free theme))))))
+  (let a-breather '(section 4 still ,(nearly 0.32) (over way) (wub (loop (far (loud -4 (wobbled sway (low (low (free riff)))))))) (lead (loop (far (free theme))))))
   ; (It closes in twice: its last bar can be the loop's.)
   (drops-begun (ideas-of-a-drop 'held-in-front) (loop-comes (pick 0 1) (far-at-least (each-seam goes-on-far (never-cold (seams-along (named-scenes (a-dubstep the-tune first-chords plan '(l ,@(built (breathed (aired a-breather 'drop) (with-air plan))) ,@(breath-after (aired a-breather 'the-last) plan)) parting (eval (nth journey 3) here)
     '(own ; riddim: one loop, bent further every eight bars

@@ -43,4 +43,4 @@
     (sub (loop (pulse "X-----X---X-----" (roots (low (low (low way)))))))
     (growl (loop (free (low (low call))))) (wub (loop (free (low (low reply)))))
     (lead (loop (answered voice))) (held (loop (low way))) (wind (fall 4)))
-  (section 8 close 0.2 (over way) (lead (far voice)) (held (low way))))
+  (section 8 close 0.2 (over way) (lead (far (loud -4 voice))) (held (low way))))

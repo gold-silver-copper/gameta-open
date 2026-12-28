@@ -155,7 +155,7 @@
       vault
       ,@(pick
         '(l (section 4 close ,(warmth 0.23) (over (chords (1 4))) ,(ds-from-far (singer 1))))
-        '(l (rewrite toll as-written) (section 8 close ,(warmth 0.3) (over way) ,bell-line ,(ds-from-far monks-line) ,(ds-leaving (ds-from-far (singer 2)))))
+        '(l (rewrite toll as-written) (section 8 close ,(warmth 0.3) (over way) ,bell-line ,(ds-from-far (ds-softer monks-line)) ,(ds-leaving (ds-from-far (singer 2)))))
         '(l (section 8 close ,(warmth 0.27) (over way) ,(ds-leaving organ-line) ,(ds-leaving (singer 1))))
         '(l (rewrite toll as-written) (section 8 close ,(warmth 0.33) (over way) ,bell-line ,(ds-leaving harp-line) ,(ds-from-far (singer 2))))
         '(l (rewrite toll as-written) (section 8 close ,(warmth 0.41) (over way) ,(ds-leaving organ-line) ,@(if bass-too '(l ,(ds-leaving bass-line)) '(l)) ,bell-line ,(ds-leaving (by-lead '(free theme)))))))))

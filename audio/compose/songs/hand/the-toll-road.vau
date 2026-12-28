@@ -31,4 +31,4 @@
   (section 8 full 1 (over way)
     (organ way) (bass (bottom (low (low way)))) (drum (loop march)) (lead (canon 2 -5 theme))
     (second (half-time (low theme))) (monks (low way)) (bell (tune (1 16) (5 16))))
-  (section 6 close 0.2 (over way) (harp (leave 3 (arp 1 (take 2 way)))) (lead (far (take 6 (half-time theme)))) (last 1 (bell (tune (1 4))))))
+  (section 6 close 0.2 (over way) (harp (leave 3 (arp 1 (take 2 way)))) (lead (far (loud -4 (take 6 (half-time theme))))) (last 1 (bell (tune (1 4))))))

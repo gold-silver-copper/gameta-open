@@ -168,10 +168,10 @@
 ; A loop that never stops: it is there before the scene that it begins, far off,
 ; out of nothing and by itself; and it goes on into one that has it not, from far off.
 (op comes-near ('old 'new beats '...who) here
-  '(par (only-left ,beats ,@who ,@(those-in old '(w lead) 1 here)) (growing-in ,beats (far ,(taken-from new who here)))))
+  '(par (only-left ,beats ,@who ,@(those-in old '(w lead) 1 here)) (growing-in ,beats (far (loud -4 ,(taken-from new who here))))))
 (op goes-far ('old 'new beats '...who) here
   (let those (who-goes old new who here))
-  (if (count those) '(overhanging ,beats (far ,(taken-from old those here))) '(par)))
+  (if (count those) '(overhanging ,beats (far (loud -4 ,(taken-from old those here)))) '(par)))
 ; A page with something done to each seam of its song, `(how seam)`.
 (op each-seam ('how page) here
   '(page ,@(but-last page)
@@ -230,7 +230,7 @@
 ; how loud it is.)
 (op closing-blow ('...lines) here
   '(l (section 8 close ,(nearly 0.7) (over (seq (take 6 (loop way)) (chords (1 2)))) ,@lines
-        (held (far (take 6 (loop (low way))))) (toll (seq (rest 24) (low (chords (1 1))) (rest 4)))
+        (held (far (loud -4 (take 6 (loop (low way)))))) (toll (seq (rest 24) (low (chords (1 1))) (rest 4)))
         (drums (seq (rest 24) (grid (kick "X---------------") (crash "X---------------"))))
         (sub (seq (rest 24) (low (low (low (free (tune (1 1 hard) (- 7)))))))))))
 ; (A choice is drawn by how it is written: what is changed in one of the things it

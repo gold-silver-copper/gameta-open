@@ -47,6 +47,8 @@
 ; ---- What every kind says alike ----
 ; A player's line from far off, and one that goes away.
 (op ds-from-far (l) here '(,(called l) (far (seq ,@l))))
+; The same line, only softer.
+(op ds-softer (l) here '(,(called l) (loud -4 (seq ,@l))))
 (op ds-leaving (l) here '(,(called l) (leave 4 (seq ,@l))))
 ; What stands over the scenes: `who` has the organ, the bass, the tune, the second
 ; voice, the monks' chair and the bell; and one more player of the kind's own.

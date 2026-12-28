@@ -47,7 +47,7 @@
 (phrase hush (section 8 still 0.33 (over way)
   (drums (loop air))
   (bass (loop (roots (low (low (low way))))))
-  (keys (far (loop organ)))))
+  (keys (far (loud -4 (loop organ))))))
 
 (song salt-ribs
   (style mashcore) (bpm 208) (key c# hijaz) (swing 51) (seed 6323) (hall 1.8 1)
@@ -58,7 +58,7 @@
     (lead picked-lead (level 3) (pan -0.12) (room -16) (echo -22))
     (keys saw-pluck (level -3) (pan 0) (room -14)) (pad viola (level -1) (room -10)))
   (rewrite scene as-written (so 4 open 0.32) (but drums bass)
-    (given (lead (dark 0.45 (loop (free theme)))) (keys (far (loop organ)))))
+    (given (lead (dark 0.45 (loop (free theme)))) (keys (far (loud -4 (loop organ))))))
   scene (rewrite scene as-written (so 8 quiet 0.54) (doing (out 2 drums))) scene
   (rewrite blitz as-written (so 8 full 0.79) (but lead)
     (doing (at 2 (rewrite break (ruled-by rule)))

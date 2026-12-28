@@ -158,7 +158,7 @@
   (let by-second (vau (m) there '(second (loop ,(ds-seated second-is tonic -5 12 77 m)))))
   (let beside-it '(second (loop ,(ds-seated second-is tonic -11 19 77 '(free shadow)))))
   (let going (vau (l) there (ds-leaving (ds-from-far l))))
-  (let far-drum '(drums (far (loop (grid (timpani march))))))
+  (let far-drum '(drums (far (loud -4 (loop (grid (timpani march)))))))
   ; ---- How long ----
   ; Goes by twice, a long finale, comes back from the next street: in four there is
   ; time for one of them, in three for two or all.
@@ -189,8 +189,8 @@
     ,(follow (if (if early 0 twice) turn other-turn))
     chapel))
   (let the-edge (pick '(l) '(l (out 2 drums)) '(l) '(l (out 1 drums)) '(l (breath 1))))
-  (let organ-far (ds-from-far organ-line))
-  (let monks-far (ds-from-far monks-line))
+  (let organ-far (ds-from-far (ds-softer organ-line)))
+  (let monks-far (ds-from-far (ds-softer monks-line)))
   ; Far off: drum, organ and bell; organ and bell alone, and nobody marches yet;
   ; the hymn already, over them; or somewhere in the middle of it. (Nobody holds
   ; their breath over the hymn: its last note would be lost.)
