@@ -12,7 +12,7 @@ pub const TARGET: f32 = -20.0;
 /// Each row's level, by its name.
 pub const LEVELS: &[(&str, f32)] = &[
     ("harmonica", 2.8),
-    ("sitar", 9.3),
+    ("sitar", 0.5),
     ("tanpura", 5.0),
     ("bass", -2.8),
     ("upright", -4.8),
@@ -102,7 +102,7 @@ pub const LEVELS: &[(&str, f32)] = &[
     ("talkbox", -2.9),
     ("fm bass", -2.8),
     ("tonewheels", -0.5),
-    ("tumbao bass", 5.8),
+    ("tumbao bass", -2.6),
     ("struck acid", -5.5),
     ("stab", 8.4),
     ("struck sub", -7.7),
@@ -230,7 +230,6 @@ pub const LIFTED: &[(&str, f32)] = &[
     ("saw pluck", 2.6),
     ("pad", 2.6),
     ("square lead", 2.8),
-    ("tumbao bass", 3.1),
     ("darkpad", 3.3),
     ("pluck", 3.5),
     ("glockenspiel", 3.5),

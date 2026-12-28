@@ -153,7 +153,7 @@ pub(super) const CHAIRS: &[Chair] = &[
     }),
     // Chords and figures that are struck.
     ("keys", Some((48.0, 72.0)), |r| {
-        r.quick && r.many && r.role != Kind::Bass && r.is(&["keys", "organs", "plucked", "bars"])
+        r.quick && r.many && r.is(&["keys", "organs", "plucked", "bars"])
     }),
     // Metal that rings.
     ("bell", None, |r| {
@@ -203,10 +203,6 @@ pub(super) const KEPT_OUT: &[(&str, &str)] = &[
     ("riddim-bass", "the owner decides on harsh basses"),
     ("tearout-bass", "the owner decides on harsh basses"),
     ("colorbass-bass", "the owner decides on harsh basses"),
-    (
-        "sitar",
-        "not heard yet since it is a string and no longer FM",
-    ),
 ];
 
 /// Who can sit in a chair, with a line from its lowest note to its highest that is

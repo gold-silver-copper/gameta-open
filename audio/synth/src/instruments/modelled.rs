@@ -5,7 +5,7 @@
 
 use crate::instruments::Model as Instr;
 use crate::instruments::synth::Pass;
-use crate::instruments::synth::{Mode, NoiseLayer, Patch, Tone, Wave, m};
+use crate::instruments::synth::{Mode, NoiseLayer, Patch, StringLayer, Tone, Wave, m};
 use dsp::Part as _;
 use dsp::{AdaaTanh, Compressor, DrumTone, MetalTone, OnePole, Reverb};
 use seed::Rng;
@@ -67,6 +67,19 @@ fn noise(amp: f32, pass: Pass, cut: f32, q: f32, attack: f32, decay: f32) -> Noi
         gap: 0.0,
         grain: 0.0,
         circle: 0.0,
+    }
+}
+
+fn string(freq: f32, t60: f32, bright: f32, pos: f32) -> Patch {
+    Patch {
+        freq,
+        string: StringLayer {
+            amp: 1.0,
+            t60,
+            bright,
+            pos,
+        },
+        ..Patch::SILENT
     }
 }
 
@@ -900,7 +913,7 @@ impl Strike for Instr {
             Hat | OpenHat => Choke::Hat,
             Kit if matches!(self.stroke_name(stroke), 'h' | 'o') => Choke::Hat,
             Kit if self.stroke_name(stroke) == 'k' => Choke::Kick,
-            Reese | Lead | Acid | Sub => Choke::Mono,
+            Bass | Reese | Lead | Acid | Sub => Choke::Mono,
             _ => Choke::None,
         }
     }
@@ -1144,6 +1157,19 @@ impl Strike for Instr {
                 for p in parts.into_iter().flatten() {
                     one(emit, p, v * 0.8);
                 }
+            }
+            Bass => {
+                let t = if s == 1 { 0.18 } else { 1.6 };
+                let mut p = string(f, t, 0.28, 0.22);
+                p.tone = Tone {
+                    amp: 0.35,
+                    wave: Wave::Sine,
+                    hold: (hit.dur * 0.8).min(t),
+                    release: 0.08,
+                    cut: 400.0,
+                    ..Tone::NONE
+                };
+                one(emit, p, v * 0.8);
             }
             Kethuk => {
                 let p = body(f, 0.006, &[m(1.0, 1.0, 0.25), m(2.6, 0.2, 0.08)]);

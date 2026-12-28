@@ -272,13 +272,15 @@ fn players(s: &mut SongBuilder, desk: &Desk) -> Players {
         (struck::KORA, 0.0, Solo::Tune),
         (struck::KOTO, 0.0, Solo::Tune),
         (struck::TANPURA, -12.0, Solo::Tune),
-        (struck::SITAR, 0.0, Solo::Tune),
     ] {
         let node = seat(s, desk, Lutes::new(preset), preset.name, (0.0, pan(false)));
         add("plucked", preset.name, Voice::Lute(node), shift, solo);
     }
-    let node = seat(s, desk, FmSynth::new(synth::UPRIGHT), "upright", (0.0, pan(true)));
-    add("plucked", "upright", Voice::Fm(node), -24.0, Solo::Tune);
+    for (preset, shift) in [(synth::SITAR, 0.0), (synth::UPRIGHT, -24.0)] {
+        let at = (0.0, pan(shift < -12.0));
+        let node = seat(s, desk, FmSynth::new(preset), preset.name, at);
+        add("plucked", preset.name, Voice::Fm(node), shift, Solo::Tune);
+    }
     let grand = seat(s, desk, Grand::new(), "grand piano", (0.0, pan(false)));
     add("keyed", "grand piano", Voice::Grand(grand), 0.0, Solo::TwoHands);
     let harpsichord = Harpsichord::new();

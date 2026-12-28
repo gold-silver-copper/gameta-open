@@ -340,6 +340,29 @@ pub const HARMONICA: SynthPreset<Fm> = SynthPreset {
     mono: true,
 };
 
+/// a buzzing Indian string instrument, glides between notes.
+pub const SITAR: SynthPreset<Fm> = SynthPreset {
+    name: "sitar",
+    family: Family::Jawari,
+    kind: Kind::Lead,
+    says: "a buzzing Indian string instrument, glides between notes",
+    sound: Fm {
+        glide: 0.12,
+        ..fm(
+            [
+                op(1.0, 0.85, adsr(0.001, 5.52677, 0.0, 1.2089809)),
+                op(1.0, 1.1, adsr(0.001, 2.763385, 0.2, 0.8635578)),
+                op(3.01, 1.6, adsr(0.002, 1.554404, 0.3, 0.69084626)),
+                op(7.0, 1.4, adsr(0.06, 2.0725389, 0.2, 0.69084626)),
+            ],
+            Fm::TREE,
+            0.3,
+            0.38,
+        )
+    },
+    mono: true,
+};
+
 /// a round synth low end with a hard start, held while pressed.
 pub const BASS: SynthPreset<Fm> = SynthPreset {
     name: "bass",

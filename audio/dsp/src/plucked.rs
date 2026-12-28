@@ -294,35 +294,6 @@ impl Lute {
         knock: 0.5,
         ..Lute::PLAIN
     };
-    /// A sitar: steel over a broad flat bridge that each swing comes down on, so a note
-    /// buzzes till it has all but gone; high frets, a wire pick. Its open
-    /// strings answer. (How it lies on its bridge is by what is written of it, not
-    /// measured: no recording free to use was found.)
-    pub const SITAR: Lute = Lute {
-        neck: Neck::Fretted,
-        courses: &[
-            Course::of(36.0, 1, 0.0),
-            Course::of(43.0, 1, 0.0),
-            Course::of(48.0, 1, 0.0),
-            Course::of(54.0, 1, 0.0),
-        ],
-        range: (36.0, 90.0),
-        ring: (3.0, 3.0),
-        bright: 1.0,
-        lies: 8.0e-4,
-        at: 0.18,
-        hard: (0.7, 1.0),
-        knock: 1.2,
-        sympathy: 0.002,
-        body: [
-            (110.0, 0.2, 0.3),
-            (230.0, 0.12, 0.35),
-            (480.0, 0.08, 0.25),
-            (900.0, 0.05, 0.15),
-        ],
-        top: 18000.0,
-        ..Lute::PLAIN
-    };
     /// A tanpura: long wire strings lying on a flat bridge with a thread under each,
     /// stroked well up from the bridge with a fingertip and left to ring: a drone whose
     /// high partials come up after the stroke. (As the sitar's, by what is written.)
@@ -342,31 +313,6 @@ impl Lute {
             (420.0, 0.1, 0.25),
             (850.0, 0.05, 0.15),
         ],
-        ..Lute::PLAIN
-    };
-    /// A tumbao's bass: an upright plucked with the side of a finger, warm and round.
-    pub const TUMBAO: Lute = Lute {
-        neck: Neck::Fretless,
-        courses: &[
-            Course::of(28.0, 1, 0.0),
-            Course::of(33.0, 1, 0.0),
-            Course::of(38.0, 1, 0.0),
-            Course::of(43.0, 1, 0.0),
-        ],
-        range: (28.0, 67.0),
-        ring: (3.2, 3.2),
-        lifted: 0.2,
-        bright: 0.4,
-        at: 0.25,
-        hard: (0.05, 0.4),
-        body: [
-            (98.0, 0.2, 0.25),
-            (200.0, 0.12, 0.2),
-            (340.0, 0.08, 0.12),
-            (640.0, 0.05, 0.08),
-        ],
-        top: 1500.0,
-        knock: 0.2,
         ..Lute::PLAIN
     };
     /// An Arabic oud: five pairs and a single bass string, C2 F2 A2 D3

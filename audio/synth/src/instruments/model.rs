@@ -61,6 +61,7 @@ pub enum Model {
     Cowbell,
     Clave,
     Guiro,
+    Bass,
     Tabla,
     Kethuk,
     Kendang,
@@ -101,12 +102,13 @@ pub enum Model {
 
 impl Model {
     /// Every modelled instrument, in the order the list shows them.
-    pub const ALL: [Model; 39] = [
+    pub const ALL: [Model; 40] = [
         Model::Conga,
         Model::Bongo,
         Model::Cowbell,
         Model::Clave,
         Model::Guiro,
+        Model::Bass,
         Model::Tabla,
         Model::Kethuk,
         Model::Kendang,
@@ -151,6 +153,7 @@ impl Model {
             Cowbell => "cowbell",
             Clave => "clave",
             Guiro => "guiro",
+            Bass => "bass",
             Tabla => "tabla",
             Kethuk => "kethuk",
             Kendang => "kendang",
@@ -200,6 +203,7 @@ impl Model {
             | Darbuka | Cajon | Palmas | Surdo | Caixa | Tamborim | Agogo | Chocalho
             | Repinique | Woodblock | Mokugyo | Kit | Kettles => return None,
             Timpani => F::Membrane,
+            Bass => F::Plucked,
             Acid | Stab | Sub | Pad | Reese | Lead => F::Synth,
         })
     }
@@ -216,6 +220,7 @@ impl Model {
             Conga | Bongo => "osmht",
             Cowbell => "mb",
             Guiro => "ls",
+            Bass => "xm",
             Tabla => "ahtingke",
             Kendang => "dtkb",
             Gankogui | Agogo => "lh",
@@ -332,6 +337,7 @@ impl Model {
             Model::Cowbell => "a metal clank, open at the mouth or short on the body",
             Model::Clave => "two hardwood sticks knocked together: one high sharp click",
             Model::Guiro => "a ridged gourd scraped with a stick: long or short rasps",
+            Model::Bass => "a plucked low string with a round hum under it, or muted",
             Model::Tabla => "Indian hand drums: one high and ringing, one low and bending",
             Model::Kethuk => "a small flat pot gong of the gamelan: a short dull tok",
             Model::Kendang => "a two-headed gamelan hand drum: low thuds and sharp slaps",
@@ -374,7 +380,7 @@ impl Model {
         use crate::instruments::Kind;
         match self {
             m if !m.pitched() => Kind::Drums,
-            Model::Sub | Model::Reese | Model::Acid => Kind::Bass,
+            Model::Bass | Model::Sub | Model::Reese | Model::Acid => Kind::Bass,
             Model::Lead => Kind::Lead,
             Model::Pad => Kind::Pad,
             m if m.chordal() => Kind::Chords,

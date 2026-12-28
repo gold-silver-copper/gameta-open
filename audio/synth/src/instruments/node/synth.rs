@@ -102,7 +102,7 @@ impl Engine for Acid {
 }
 
 pub use crate::instruments::rack::patch::{
-    ACID, BASS, GLASS, HARMONICA, PLUCK, STRINGS, SUB, SUBBASS, UPRIGHT,
+    ACID, BASS, GLASS, HARMONICA, PLUCK, SITAR, STRINGS, SUB, SUBBASS, UPRIGHT,
 };
 
 /// The rows of each engine's kind. A row of one engine is not a row of
@@ -117,7 +117,7 @@ pub use crate::instruments::rack::patch::{
 /// use instruments::node::{FmSynth, synth};
 /// let _ = FmSynth::new(synth::SUB);
 /// ```
-pub const FM_PRESETS: &[SynthPreset<Fm>] = &[HARMONICA, BASS, UPRIGHT, PLUCK];
+pub const FM_PRESETS: &[SynthPreset<Fm>] = &[HARMONICA, SITAR, BASS, UPRIGHT, PLUCK];
 pub const WAVE_PRESETS: &[SynthPreset<Wave>] = &[STRINGS, GLASS, SUB, SUBBASS];
 pub const ACID_PRESETS: &[SynthPreset<Acid>] = &[ACID];
 

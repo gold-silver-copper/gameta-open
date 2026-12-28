@@ -88,12 +88,6 @@ pub const TAMBURA: LutePreset = LutePreset {
     lute: Lute::TAMBURA,
 };
 
-pub const SITAR: LutePreset = LutePreset {
-    name: "sitar",
-    kind: Role::Lead,
-    says: "a buzzing Indian string on a flat bridge, its open ones answering",
-    lute: Lute::SITAR,
-};
 pub const TANPURA: LutePreset = LutePreset {
     name: "tanpura",
     kind: Role::Pad,
@@ -112,12 +106,6 @@ pub const KOTO: LutePreset = LutePreset {
     says: "a Japanese zither picked with ivory near its end: sharp, hollow",
     lute: Lute::KOTO,
 };
-pub const TUMBAO: LutePreset = LutePreset {
-    name: "tumbao bass",
-    kind: Role::Bass,
-    says: "an upright plucked with the side of a finger: warm and round",
-    lute: Lute::TUMBAO,
-};
 
 pub const NYLON: LutePreset = LutePreset {
     name: "nylon guitar",
@@ -126,9 +114,7 @@ pub const NYLON: LutePreset = LutePreset {
     lute: Lute::CLASSICAL,
 };
 
-pub const LUTE_PRESETS: &[LutePreset] = &[
-    OUD, KANUN, TRES, TAMBURA, NYLON, SITAR, TANPURA, KORA, KOTO, TUMBAO,
-];
+pub const LUTE_PRESETS: &[LutePreset] = &[OUD, KANUN, TRES, TAMBURA, NYLON, TANPURA, KORA, KOTO];
 
 impl LutePreset {
     pub fn family(&self) -> Group {
