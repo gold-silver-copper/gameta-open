@@ -129,6 +129,7 @@ pub struct Note<K: Kind> {
     velocity: f32,
     curves: Vec<OnPort>,
     continues: bool,
+    late: bool,
 }
 
 impl<K: Kind> Note<K> {
@@ -141,6 +142,7 @@ impl<K: Kind> Note<K> {
             velocity: 1.0,
             curves: Vec::new(),
             continues: true,
+            late: true,
         }
     }
 
@@ -181,6 +183,13 @@ impl<K: Kind> Note<K> {
     /// Leave the note out of the continuation set: a plan swap strikes it afresh.
     pub fn restrike(mut self) -> Note<K> {
         self.continues = false;
+        self
+    }
+
+    /// It sounds from its start or not at all: a song landed in the middle of it leaves
+    /// it out (a bell long struck is not struck again).
+    pub fn from_start(mut self) -> Note<K> {
+        self.late = false;
         self
     }
 }
@@ -240,6 +249,7 @@ pub(crate) struct Pending {
     velocity: f32,
     curves: Vec<OnPort>,
     continues: bool,
+    late: bool,
 }
 
 /// A source bound to a node-scope port.
@@ -268,6 +278,7 @@ struct OnsetEdge {
     from: Handle,
     to: Handle,
     pred: Pred,
+    least: f32,
 }
 
 /// The graph as the writer stated it.
@@ -315,6 +326,10 @@ struct Named {
 pub const SCOPES: u32 = 1 << 12;
 pub const SCOPE_NODES: u32 = 1 << 12;
 pub const SCOPE_NOTES: u32 = 1 << 20;
+/// The voices a writer keeps for a player whose notes change from song to song
+/// ([`SongBuilder::voices`]): more than any plays at once, so a host keeps the player, and
+/// what it lets ring, through every change.
+pub const STEADY_VOICES: u32 = 64;
 
 /// Which builder a song comes of: made new by [`SongBuilder::new`], kept by
 /// the song it builds and by every [`Song::edit`] of it. Opaque: two
@@ -679,6 +694,7 @@ impl SongBuilder {
             velocity: note.velocity,
             curves: note.curves,
             continues: note.continues,
+            late: note.late,
         });
     }
 
@@ -852,6 +868,20 @@ impl SongBuilder {
             from: handle(from),
             to: handle(to),
             pred,
+            least: 0.0,
+        });
+    }
+
+    /// Deliver to `to` an onset for each note of the player who sounds on `from` that is
+    /// struck at `least` or harder, whatever its hit: [`SongBuilder::onsets`] for who has
+    /// the sound of a player and not its kind.
+    pub fn onsets_over<B: 'static>(&mut self, from: Pair, to: NodeRef<B>, least: f32) {
+        self.graph = None;
+        self.authored.onsets.push(OnsetEdge {
+            from: from.node,
+            to: handle(to),
+            pred: Arc::new(|_: &dyn Any| true),
+            least,
         });
     }
 
@@ -1257,6 +1287,7 @@ fn compile_graph(a: &Authored) -> Result<Graph, BuildError> {
         outs.push(OnsetOut {
             to: index32(t)?,
             pred: o.pred.clone(),
+            least: o.least,
         });
     }
 
@@ -1717,7 +1748,7 @@ fn resolve_notes(
         }
         let mut onsets = 0u64;
         for (i, o) in graph.onsets.get(k).into_iter().flatten().enumerate() {
-            if (o.pred)(n.hit.as_ref()) {
+            if o.passes(n.hit.as_ref(), n.velocity) {
                 onsets |= 1 << i;
             }
         }
@@ -1730,6 +1761,7 @@ fn resolve_notes(
             at: n.at,
             len: n.len,
             continues: n.continues,
+            late: n.late,
             onsets,
         });
         lane.hits.push(n.hit.clone());

@@ -1,6 +1,6 @@
 //! Modern modal scores, not reconstructions. Each movement lasts ten bars.
-use engine::music::{Parts, Score, TrackSpec, build_song, stroke};
-use synth::score::{Bus, Song, seq::Seq};
+use engine::music::{Parts, Score};
+use synth::sheet::{Bus, Seat, Sheet, Sound, build_sheet};
 
 #[derive(Clone, Copy)]
 pub enum Piece {
@@ -19,30 +19,30 @@ impl Piece {
     pub fn span(self) -> f64 {
         10. * engine::music::bar_seconds(self.bpm())
     }
-    fn ensemble(self) -> &'static [TrackSpec] {
+    fn ensemble(self) -> &'static [Seat] {
         match self {
             Self::Lapidaria => &[
-                (1, "Imperium", "horn", -0.3, 0.5, 0.49, true),
-                (2, "Cives", "choir", 0.2, 0.7, 0.42, false),
-                (3, "Aurum", "strings", 0.4, 0.5, 0.39, true),
-                (4, "Marmor", "cello", 0., 0.4, 0.48, true),
-                (5, "Malleus", "timpani", -0.1, 0.5, 0.53, false),
+                (1, "Imperium", "horn", -0.3, 0.5, 0.49),
+                (2, "Cives", "choir", 0.2, 0.7, 0.42),
+                (3, "Aurum", "strings", 0.4, 0.5, 0.39),
+                (4, "Marmor", "strings", 0., 0.4, 0.48),
+                (5, "Malleus", "timpani", -0.1, 0.5, 0.53),
             ],
             Self::Tessera => &[
-                (1, "Filum", "kanun", -0.38, 0.38, 0.52, true),
-                (2, "Nodus", "pluck", 0.42, 0.23, 0.36, true),
-                (3, "Aura", "flute", 0.18, 0.58, 0.46, true),
-                (4, "Fictile", "viola", -0.13, 0.4, 0.42, true),
-                (5, "Passus", "tapan", 0., 0.25, 0.55, false),
-                (6, "Sol", "strings", 0.24, 0.52, 0.34, false),
+                (1, "Filum", "kanun", -0.38, 0.38, 0.52),
+                (2, "Nodus", "pluck", 0.42, 0.23, 0.36),
+                (3, "Aura", "flute", 0.18, 0.58, 0.46),
+                (4, "Fictile", "strings", -0.13, 0.4, 0.42),
+                (5, "Passus", "tapan", 0., 0.25, 0.55),
+                (6, "Sol", "strings", 0.24, 0.52, 0.34),
             ],
             Self::Oculus => &[
-                (1, "Vox", "chant", -0.16, 0.85, 0.57, true),
-                (2, "Echo", "choir", 0.31, 0.87, 0.42, false),
-                (3, "Radius", "horn", -0.42, 0.76, 0.38, true),
-                (4, "Terra", "cello", 0., 0.62, 0.52, true),
-                (5, "Aes", "bell", 0.38, 0.85, 0.41, false),
-                (6, "Umbra", "timpani", 0., 0.75, 0.48, false),
+                (1, "Vox", "chant", -0.16, 0.85, 0.514),
+                (2, "Echo", "choir", 0.31, 0.87, 0.42),
+                (3, "Radius", "horn", -0.42, 0.76, 0.38),
+                (4, "Terra", "strings", 0., 0.62, 0.52),
+                (5, "Aes", "bell", 0.38, 0.85, 0.41),
+                (6, "Umbra", "timpani", 0., 0.75, 0.48),
             ],
         }
     }
@@ -54,11 +54,10 @@ impl Score for Piece {
     fn groove(&self) -> (f64, f64) {
         (30., 40.)
     }
-    fn ride(&self, _: f64, _: &mut Seq) {}
     fn gain(&self, beat: f64) -> f32 {
         ((200. - beat) / 7.).clamp(0., 1.) as f32
     }
-    fn song(&self) -> Song {
+    fn sheet(&self) -> Sheet {
         let mut p = Parts::default();
         for b in 0..50 {
             let t = 4. * f64::from(b);
@@ -132,7 +131,7 @@ impl Score for Piece {
                     }
                     if act != 2 && i < 9 {
                         for dt in [0., 1.5, 3.] {
-                            p.hit(5, t + dt, 0.65, stroke("tapan", "boom"), forte);
+                            p.hit(5, t + dt, 0.65, Sound::Stroke("boom"), forte);
                         }
                     }
                 }
@@ -168,14 +167,13 @@ impl Score for Piece {
             }
         }
         p.sort();
-        build_song(
+        build_sheet(
             self.bpm(),
             Bus {
-                lofi: 0.,
+                tape: 0.,
                 echo: 0.15,
                 level: 0.78,
             },
-            50,
             self.ensemble(),
             |id| p.of(id).to_vec(),
         )

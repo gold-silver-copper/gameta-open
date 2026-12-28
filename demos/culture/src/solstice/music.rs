@@ -7,8 +7,8 @@
 //! - Act IV (30-40, Kintsugi Heart): D Hirajoshi (D-E-F-A-Bb) — kanun, bowl, cello, tapan forge strikes
 //! - Act V  (40-50, Eclipse Sanctuary): D Aeolian -> D open fifth — full mythic ensemble & gong
 
-use engine::music::{Parts as NoteMap, Score, build_song, stroke};
-use synth::score::{Song, Sound};
+use engine::music::{Parts as NoteMap, Score};
+use synth::sheet::{Bus, Seat, Sheet, Sound, build_sheet};
 
 pub const BPM: f32 = 60.0;
 pub const BARS: f64 = 50.0;
@@ -31,22 +31,22 @@ const BODHRAN: u64 = 13;
 const TAPAN: u64 = 14;
 const TIMPANI: u64 = 15;
 
-pub const TRACKS: [(u64, &str, &str, f32, f32, f32, bool); 15] = [
-    (SUB, "sub", "subbass", 0.0, 0.0, 0.44, true),
-    (CELLO, "cello", "cello", -0.18, 0.58, 0.48, false),
-    (STRINGS, "strings", "strings", 0.22, 0.65, 0.42, false),
-    (BANSURI, "bansuri", "bansuri", -0.26, 0.72, 0.44, false),
-    (FLUTE, "flute", "flute", 0.28, 0.68, 0.40, false),
-    (KANUN, "kanun", "kanun", -0.34, 0.55, 0.44, false),
-    (HORN, "horn", "horn", -0.12, 0.78, 0.46, false),
-    (CHANT, "chant", "chant", 0.0, 0.86, 0.42, false),
-    (DCHOIR, "dark choir", "dark choir", 0.05, 0.88, 0.40, false),
-    (BOWL, "bowl", "bowl", 0.32, 0.84, 0.40, false),
-    (TBELL, "temple bell", "temple bell", -0.30, 0.82, 0.40, false),
-    (GONG, "gong", "gong", 0.0, 0.85, 0.44, false),
-    (BODHRAN, "bodhran", "bodhran", 0.14, 0.44, 0.50, false),
-    (TAPAN, "tapan", "tapan", -0.06, 0.48, 0.56, false),
-    (TIMPANI, "timpani", "timpani", -0.04, 0.62, 0.48, false),
+pub const TRACKS: [Seat; 15] = [
+    (SUB, "sub", "subbass", 0.0, 0.0, 0.44),
+    (CELLO, "cello", "strings", -0.18, 0.58, 0.48),
+    (STRINGS, "strings", "strings", 0.22, 0.65, 0.42),
+    (BANSURI, "bansuri", "bansuri", -0.26, 0.72, 0.44),
+    (FLUTE, "flute", "flute", 0.28, 0.68, 0.40),
+    (KANUN, "kanun", "kanun", -0.34, 0.55, 0.44),
+    (HORN, "horn", "horn", -0.12, 0.78, 0.46),
+    (CHANT, "chant", "chant", 0.0, 0.86, 0.379),
+    (DCHOIR, "dark choir", "dark choir", 0.05, 0.88, 0.378),
+    (BOWL, "bowl", "bowl", 0.32, 0.84, 0.40),
+    (TBELL, "temple bell", "temple bell", -0.30, 0.82, 0.40),
+    (GONG, "gong", "gong", 0.0, 0.85, 0.44),
+    (BODHRAN, "bodhran", "bodhran", 0.14, 0.44, 0.50),
+    (TAPAN, "tapan", "tapan", -0.06, 0.48, 0.56),
+    (TIMPANI, "timpani", "timpani", -0.04, 0.62, 0.48),
 ];
 
 /// Which of the 5 scenes a bar belongs to.
@@ -55,18 +55,18 @@ pub fn scene_of(bar: f64) -> usize {
 }
 
 struct Hits {
-    boom: Option<Sound>,
-    bom: Option<Sound>,
-    tap: Option<Sound>,
-    rim: Option<Sound>,
+    boom: Sound,
+    bom: Sound,
+    tap: Sound,
+    rim: Sound,
 }
 
 fn hits() -> Hits {
     Hits {
-        boom: stroke("tapan", "boom"),
-        bom: stroke("bodhran", "boom"),
-        tap: stroke("bodhran", "tap"),
-        rim: stroke("bodhran", "rim"),
+        boom: Sound::Stroke("boom"),
+        bom: Sound::Stroke("boom"),
+        tap: Sound::Stroke("tap"),
+        rim: Sound::Stroke("rim"),
     }
 }
 
@@ -306,14 +306,14 @@ engine::follow! {
 pub struct Music;
 
 impl Score for Music {
-    fn song(&self) -> Song {
+    fn sheet(&self) -> Sheet {
         let p = compose();
-        let bus = synth::score::Bus {
+        let bus = Bus {
             level: 0.80,
             echo: 0.16,
-            lofi: 0.0,
+            tape: 0.0,
         };
-        build_song(BPM, bus, BARS as usize, &TRACKS, |id| p.of(id).to_vec())
+        build_sheet(BPM, bus, &TRACKS, |id| p.of(id).to_vec())
     }
 
     fn bars(&self) -> f64 {
@@ -324,8 +324,6 @@ impl Score for Music {
         // Explore loop: rich Act IV/V transition bars 36..44.
         (36.0, 44.0)
     }
-
-    fn ride(&self, _beat: f64, _seq: &mut synth::score::seq::Seq) {}
 
     fn gain(&self, beat: f64) -> f32 {
         let fade_in = (beat / 2.0).clamp(0.0, 1.0);
@@ -339,25 +337,11 @@ mod tests {
     use super::*;
 
     #[test]
-    fn all_instruments_and_strokes_resolve() {
-        for &(_, _, inst, _, _, _, _) in &TRACKS {
-            assert!(
-                synth::score::Instrument::named(inst).is_some(),
-                "unknown instrument: {inst}"
-            );
-        }
-        assert!(stroke("tapan", "boom").is_some());
-        assert!(stroke("bodhran", "boom").is_some());
-        assert!(stroke("bodhran", "tap").is_some());
-        assert!(stroke("bodhran", "rim").is_some());
-    }
-
-    #[test]
     fn score_has_expected_length_and_audible_audio() {
         let len = engine::music::length(&Music);
         assert!((len - 200.0).abs() < 1e-3, "len={len}");
-        let s = Music.song();
-        assert_eq!(s.tracks.len(), TRACKS.len());
+        let s = Music.sheet();
+        assert_eq!(s.players.len(), TRACKS.len());
         let p = compose();
         let max_tick = BARS as u32 * engine::music::BAR;
         for &(id, name, ..) in &TRACKS {

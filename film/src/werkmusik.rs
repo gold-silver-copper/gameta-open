@@ -240,7 +240,7 @@ impl W {
         }
     }
 
-    fn drum(&mut self, beat: f64, word: &str, loud: f32) {
+    fn drum(&mut self, beat: f64, word: &'static str, loud: f32) {
         let loud = loud * self.gain(beat);
         if loud > 0.001 {
             self.orch.drum(beat, word, loud);
@@ -1106,7 +1106,7 @@ fn bar(w: &mut W, c: &Ctx) {
 }
 
 /// Every event of the score, and the orchestra's parts.
-fn compose(shots: &[Shot]) -> (Vec<Ev>, orchestra::Parts, u32) {
+fn compose(shots: &[Shot]) -> (Vec<Ev>, orchestra::Parts) {
     let styles: Vec<Style> = shots.iter().map(|s| Style::of(&s.style)).collect();
     let mut w = W {
         evs: Vec::new(),
@@ -1175,13 +1175,13 @@ fn compose(shots: &[Shot]) -> (Vec<Ev>, orchestra::Parts, u32) {
         bar0 += bars;
         i = j;
     }
-    (w.evs, w.orch, bar0)
+    (w.evs, w.orch)
 }
 
 /// The whole score, rendering.
 pub struct Werk {
     synth: Synth,
-    orch: Option<::synth::score::Seq>,
+    orch: Option<::synth::mixer::Render>,
     buf: Vec<f32>,
 }
 
@@ -1192,16 +1192,13 @@ const MASTER: f32 = 0.55;
 
 impl Werk {
     pub fn new(bpm: f32, shots: &[Shot]) -> Werk {
-        let (evs, parts, bars) = compose(shots);
+        let (evs, parts) = compose(shots);
         let orch = if parts.is_empty() {
             None
         } else {
-            match parts.song(bpm, bars.max(1) + 2) {
-                Ok(song) => {
-                    let mut seq = ::synth::score::Seq::of(&song);
-                    seq.warm();
-                    Some(seq)
-                }
+            let song = parts.sheet(bpm).song(dsp::SR as u32);
+            match song.and_then(|song| ::synth::sheet::start(&song, 0)) {
+                Ok((_, engine)) => Some(engine),
                 Err(e) => {
                     eprintln!("das werk: no orchestra: {e}");
                     None
@@ -1219,9 +1216,9 @@ impl Werk {
 impl ::synth::play::Render for Werk {
     fn render(&mut self, out: &mut [f32]) {
         out.fill(0.0);
-        if let Some(seq) = &mut self.orch {
+        if let Some(engine) = &mut self.orch {
             self.buf.resize(out.len(), 0.0);
-            seq.render(&mut self.buf);
+            engine.pull(&mut self.buf, 2);
             for (o, x) in out.iter_mut().zip(&self.buf) {
                 *o += x * ORCH;
             }
