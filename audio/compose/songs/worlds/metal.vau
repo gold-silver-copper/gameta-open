@@ -168,15 +168,17 @@
   '(s (rewrite theme every-other-gone) (rewrite way home-open)
       (rewrite scene as-written (so 8 close ,(warm-about 0.32)) (but drums) (given (guitars (loop rung)) (twin (loop rung)) (bass (loop (roots (low rung)))) (lead (loop (free theme)))) all-leave)
       scene))
-(op a-band (bpm) here
+(op a-band (bpm tonic) here
   '(players
-    (drums ,(pick 'tight-kit 'kit) (level 7) ,(some-skins) (feet 2) (room ,(between -22 -14)))
-    (guitars ,(hire 'scooped 'baritone 'djent 'eight-string) (level ,(between 3 5)) (pan ,(pick -0.4 -0.5 -0.6)) (room ,(between -24 -18)))
-    (twin ,(hire 'scooped 'baritone 'djent 'sludge) (level ,(between 3 5)) (pan ,(pick 0.4 0.5 0.6)) (room ,(between -24 -18)))
+    (drums ,(whoever 'drummer) (level 7) ,(some-skins) (feet 2) (room ,(between -22 -14)))
+    (guitars ,(whoever 'riff) (level ,(between 3 5)) (pan ,(pick -0.4 -0.5 -0.6)) (room ,(between -24 -18)))
+    (twin ,(whoever 'riff) (level ,(between 3 5)) (pan ,(pick 0.4 0.5 0.6)) (room ,(between -24 -18)))
     (bass bassgtr (level ,(between 5 7)) (room ,(between -24 -16)))
-    (lead ,(hire 'lead-guitar 'picked-lead) (level 3) (room ,(between -14 -8)) (echo ,(between -26 -16)))
-    (second ,(hire 'violin 'saw-lead 'square-lead) (level 0) (pan 0.18) (room ,(between -14 -8)) (echo ,(between -26 -16)))
-    (held ,(hire 'pipe-pad 'dark-pads 'darkpad 'trombone) (level ,(between -5 -2)) (room -6))))
+    (lead ,(whoever 'lead (reaching (- tonic 7) (+ tonic 19)) (likelier lead-guitar picked-lead)
+      (except dark-bell balafon vibes marimba music-box tonewheels theremin clean-keys worn-keys epiano pluck saw-pluck saron stab talkbox accordion master-accordion bandoneon kora koto bowl "lost behind the guitars: 5 to 22 dB less at 700-3200 Hz than a lead guitar")) (level 3) (room ,(between -14 -8)) (echo ,(between -26 -16)))
+    (second ,(whoever 'lead (reaching (- tonic 4) (+ tonic 23)) (likelier bowed synths)
+      (except dark-bell balafon vibes marimba tonewheels clean-keys worn-keys pluck saron stab music-box "lost behind the guitars: 5 to 16 dB less at 700-3200 Hz than a violin or a synth")) (level 0) (pan 0.18) (room ,(between -14 -8)) (echo ,(between -26 -16)))
+    (held ,(whoever 'pad) (level ,(between -5 -2)) (room -6))))
 ; Ways through: how many bars there are between the opening and the finale if
 ; both its breaths are short, and what comes after what. The tune is said as it
 ; is, is away twice, and comes home; no more than sixteen bars lie between two
@@ -219,6 +221,7 @@
 (op whole-song () here
   (let meter (a-meter))
   (let bpm (a-tempo))
+  (let key-line (a-key))
   (let bar-secs (/ (* 240 meter) bpm))
   (let the-tune (metal-lead))
   (let turn (pick 0 1 2))
@@ -257,7 +260,7 @@
   ; What the left hand plays.
   (let hands (pick "----X--x-x--X--x" "----X-x--x--X-xx" "--x-X--x--x-X--x" "----X--xx---X-x-|--x-X--x-x--X-xx"))
   (let begins (metal-opening opens (+ (= k 1) (= k 4) (= k 5) (= k 8) (= k 9) (= k 11) (= k 13) (= k 14))))
-  (let setting (scene-setting bpm meter (between 50 54) (a-key) (a-band bpm)))
+  (let setting (scene-setting bpm meter (between 50 54) key-line (a-band bpm (tonic-note (nth key-line 1)))))
   (seamed '(page
     (use "rewriting")
     (use "splicing")
