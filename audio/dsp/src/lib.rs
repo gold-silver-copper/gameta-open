@@ -52,6 +52,7 @@ pub mod tape;
 pub mod tines;
 pub mod tonewheels;
 pub mod truepeak;
+pub mod old;
 mod tube;
 pub mod width;
 pub mod wind;
