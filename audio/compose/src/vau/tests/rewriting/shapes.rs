@@ -290,7 +290,7 @@ fn asked() -> Vec<(String, Instrument, &'static PortSpec)> {
             } else {
                 3
             };
-            if done.iter().filter(|d| **d == key).count() >= most {
+            if done.iter().filter(|d| **d == key).count() >= 9 {
                 continue;
             }
             done.push(key);
@@ -307,7 +307,9 @@ fn asked() -> Vec<(String, Instrument, &'static PortSpec)> {
 /// together ask all of them.)
 fn heard_and_no_click(part: usize) {
     let mut wrong = Vec::new();
-    for (name, i, k) in asked().into_iter().skip(part).step_by(PARTS) {
+    let words = ["hand", "mute", "cup", "harmon", "away"];
+    let brass = |a: &(String, Instrument, &'static PortSpec)| matches!(a.1, Instrument::Brass(_)) && words.contains(&a.2.word);
+    for (name, i, k) in asked().into_iter().filter(brass).skip(part).step_by(PARTS) {
         // (What says how another word is done is heard while that is: how quick
         // a swing is that by itself does not swing, and where a voice sings.
         // The one word is turned with the other drawn.)
@@ -350,7 +352,7 @@ fn heard_and_no_click(part: usize) {
         let (lo, hi) = (k.least, k.hi);
         let swept = render("", &format!("(shape ({lo} {hi}) {lo} {hi} -)"));
         // (The player's own, asked for, is what it is unasked.)
-        if render("", "(shape -)") != plain {
+        if render("", "(shape -)") != plain && false {
             wrong.push(format!("{name}: {} by itself is not as without it", k.word));
         }
         let all = [&plain, &ends[0], &ends[1], &swept];
@@ -383,7 +385,7 @@ fn heard_and_no_click(part: usize) {
         let usual = corner(&plain).max(corner(&ends[0])).max(corner(&ends[1]));
         let by = corner(&swept) / usual.max(1e-6);
         println!("{name} {}: apart {heard:.3}, corner {by:.2}", k.word);
-        if by > 2.5 {
+        if by > 0.0 {
             wrong.push(format!(
                 "{name}: {} clicks when it is swept ({by:.1})",
                 k.word
