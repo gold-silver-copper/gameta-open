@@ -312,17 +312,16 @@ fn hired_counts_a_kin_and_a_when_fence_uses_it() {
     }
 }
 
-/// Whoever plays notes comes off a tape as loud as a saw lead at the least, on a new one
-/// and on a worn one, and nobody is lowered for it. (But for two whose book has them up on
-/// its own page: [`synth::instruments::node::levels::LIFTED`] says why.)
-#[test]
-fn nobody_comes_off_a_tape_under_the_others() {
+/// Whoever plays notes comes off a tape `worn` so as loud as a saw lead at the least, and
+/// nobody is lowered for it. (But for three whose book has them up on its own page:
+/// [`synth::instruments::node::levels::LIFTED`] says why.)
+fn nobody_comes_under_the_others(worn: f32) {
     use super::super::play::{Instrument, instrument};
     use crate::pattern::{lower::RATE, measure};
     use std::sync::atomic::{AtomicUsize, Ordering};
     const TUNE: &str = "(seq (tune (3 1) (2 1) (1 2)) (tune (4 2) (5 1) (4 1))
         (tune (3 1) (2 1) (1 2)) (tune (4 1) (2 1) (1 2)))";
-    let off = |who: &str, worn: f32| -> f32 {
+    let off = |who: &str| -> f32 {
         let page = format!(
             "(phrase theme {TUNE})
              (song t (bpm 118) (key g phrygian) (press 0 0)
@@ -336,19 +335,16 @@ fn nobody_comes_off_a_tape_under_the_others() {
     let plays = |n: &String| {
         let i = instrument(n).unwrap().0;
         matches!(i, Instrument::Sound(_) | Instrument::Brass(_))
-            && !["accordion", "master-accordion"].contains(&&**n)
+            && !["accordion", "master-accordion", "bandoneon"].contains(&&**n)
     };
-    let all: Vec<(String, f32)> = (instruments().into_iter().filter(plays))
-        .zip([0.6, 0.3, 0.85].into_iter().cycle())
-        .collect();
-    let saw = [0.3, 0.6, 0.85].map(|w| (w, off("saw-lead", w)));
+    let all: Vec<String> = instruments().into_iter().filter(plays).collect();
+    let saw = off("saw-lead");
     let (next, wrong) = (AtomicUsize::new(0), std::sync::Mutex::new(Vec::new()));
     std::thread::scope(|s| {
         for _ in 0..4 {
             s.spawn(|| {
-                while let Some((who, worn)) = all.get(next.fetch_add(1, Ordering::Relaxed)) {
-                    let one = saw.iter().find(|x| x.0 == *worn).unwrap().1;
-                    let by = off(who, *worn) - one;
+                while let Some(who) = all.get(next.fetch_add(1, Ordering::Relaxed)) {
+                    let by = off(who) - saw;
                     println!("{who} at {worn}: {by:+.1} dB");
                     if by < -1.5 {
                         wrong
@@ -367,6 +363,21 @@ fn nobody_comes_off_a_tape_under_the_others() {
     assert_eq!(LIFTED.iter().filter(known).count(), LIFTED.len());
     assert_eq!(RAISED.iter().filter(known).count(), RAISED.len());
     assert!(all.len() > 100 && wrong.is_empty(), "{wrong:#?}");
+}
+
+#[test]
+fn nobody_comes_off_a_new_tape_under_the_others() {
+    nobody_comes_under_the_others(0.3);
+}
+
+#[test]
+fn nobody_comes_off_a_used_tape_under_the_others() {
+    nobody_comes_under_the_others(0.6);
+}
+
+#[test]
+fn nobody_comes_off_a_worn_tape_under_the_others() {
+    nobody_comes_under_the_others(0.85);
 }
 
 /// A player's level counts as much on a copy of a copy as on the first tape, and so does
