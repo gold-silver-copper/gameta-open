@@ -52,7 +52,7 @@
 ; (No fill where the late snare is, and no 808 that jumps about: it slides.)
 (op at-home () here
   '(l (rewrite tick (ratchet 4 6)) (rewrite claps (in-bar 8 (snared ,(pick "--------X--X--XX" "----x---X---X-XX" "--------X-X-X-XX"))))))
-(op the-room () here '(s (swing 50) (hall ,(pick 2.6 3.4 4.5) 1.4 ,(pick 0.6 0.75)) (press 1 0.2)))
+(op the-room () here '(s (swing 50) (hall ,(pick 2.6 3.4 4.5) 1.4 ,(pick 0.6 0.75)) (press 2 0.2)))
 (op own-phrases () here '(l))
 ; It breaks off where the others go on: its orders are nobody else's.
 (op its-order (n) here (+ 8 (mod n 6)))
@@ -64,11 +64,13 @@
 (op sub-by () here -3)
 (op a-band (glides bpm) here
   (let uk-clap (pick 'tr909 'tr808 'low-clap))
+  ; (The 909's clap rings at a kilohertz and a half where it is tuned as its snare is.)
+  (let cl (if (is uk-clap 'low-clap) '(l 6 8) (if (is uk-clap 'tr909) '(l 1 3) '(l 0 2))))
   (let ct (if (is uk-clap 'low-clap) '(l 6 8) (if (is uk-clap 'tr909) '(l 5 7) '(l 0 2))))
   (let cw (if (is uk-clap 'low-clap) '(l 0.36 0.56) (if (is uk-clap 'tr909) '(l 0.55 0.80) '(l 0.30 0.48))))
   (the-band glides
     '(d (kick tr808 (kick-tune -6 -3) (kick-level 0) (ring 0.28 0.40) (damp 0.65 0.80) (hammer 0.55 0.70) (age -0.05 0.05) (attack -0.15 0.0) (drive 2 5) (level ,(between 15 17)) (room ,(between -34 -26)))
-      (clap ,uk-clap (clap-tune ,@ct) (snare-tune ,@ct) (clap-level 0) (snare-level 0) (ring 0.30 0.48) (damp 0.20 0.42) (hammer 0.75 0.90) (age -0.15 0.0) (attack -0.05 0.15) (wires ,@cw) (drive 1 4) (wide 1.35) (level ,(between 11 13)) (room ,(between -26 -18)))
+      (clap ,uk-clap (clap-tune ,@cl) (snare-tune ,@ct) (clap-level 0) (snare-level 0) (ring 0.30 0.48) (damp 0.20 0.42) (hammer 0.75 0.90) (age -0.15 0.0) (attack -0.05 0.15) (wires ,@cw) (drive 1 4) (wide 1.35) (level ,(between 11 13)) (room ,(between -26 -18)))
       (hats dull-hat (hats-tune 2 6) (hats-level 0) (ring 0.90 1.35) (damp 0.02 0.14) (hammer 0.95 1.15) (age 0.05 0.25) (attack -0.15 0.0) (drive 0) (level ,(between 16 17)) (afterimage 0.55) (pan ,(pick 0.08 -0.08 0.05 -0.05)) (room ,(between -28 -21))))
     (pick (hire 'grand 'horn 'pipes 'trombone) (whose-tune))
     (pick (hire 'trombone 'cello 'worn-keys 'tonewheels 'clean 'dark-bell) (whose-tune))

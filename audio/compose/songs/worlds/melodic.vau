@@ -61,7 +61,7 @@
                '(two (tune (5 1/2) (6 1/2) (7 1) (8 2 hard)) (tune (6 2) (,end 2)))
                '(two (tune (4 1) (5 1) (6 2)) (tune (9 2 hard) (7 1) (,end 1)))))
   ; (Now and then what is said again goes a step further.)
-  '(seq ,@a ,@b ,(nth a 1) ,(if (* (= (scene-thrown 4 6990) 1) (< (furthest (nth a 2) 1 1) 7)) (moved 1 (nth a 2)) (nth a 2)) ,@c))
+  '(seq ,@a ,@b ,(nth a 1) ,(if (* (= (scene-thrown 4 6990) 1) (< (furthest (nth a 2) 1) 7)) (moved 1 (nth a 2)) (nth a 2)) ,@c))
 ; In three: said, a bar that goes on and one that is held; said again, a leap to
 ; the peak on a first beat, and one that is held.
 (op melodic-waltz () here

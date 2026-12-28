@@ -44,7 +44,7 @@
   const args = location.search.replace(/^\?/, '').split('&').filter(Boolean).map(decodeURIComponent);
   const same = (p) => p.package === folder && (p.args ?? []).join(' ') === args.join(' ');
 
-  fetch(`../programs.json${bust}`).then((r) => r.json()).then((all) => {
+  const known = fetch(`../programs.json${bust}`).then((r) => r.json()).then((all) => {
     const p = all.find(same) ?? all.find((p) => p.package === folder);
     if (!p) return;
     document.title = by('title').textContent = p.title;
@@ -86,8 +86,14 @@
     65, 0, 253, 15, 253, 98, 11,
   ]));
 
+  // How far it is, once somebody waits for it.
+  let asked = false;
+  let far = 'Loading';
+  const come = (text) => { far = text; if (asked) say(far); };
+
   async function load() {
-    const answer = await fetch(`./game_bg.wasm${bust}`);
+    const { default: start } = await import(`./game.js${bust}`);
+    const answer = await fetch(`./game_bg.wasm${bust}`, { priority: asked ? 'auto' : 'low' });
     if (!answer.ok) throw new Error(`the program did not load (${answer.status})`);
     const size = Number(answer.headers.get('content-length'));
     const packed = answer.headers.get('content-encoding');
@@ -96,12 +102,29 @@
       transform(part, to) {
         got += part.length;
         const mb = (got / 1e6).toFixed(1);
-        say(size && !packed ? `Loading ${Math.round((100 * got) / size)}%` : `Loading ${mb} MB`);
+        come(size && !packed ? `Loading ${Math.round((100 * got) / size)}%` : `Loading ${mb} MB`);
         to.enqueue(part);
       },
     }));
-    return new Response(counted, { headers: { 'content-type': 'application/wasm' } });
+    const program = new Response(counted, { headers: { 'content-type': 'application/wasm' } });
+    return { start, program: await WebAssembly.compileStreaming(program) };
   }
+
+  // Fetched and compiled while its page is read, after all that the page itself
+  // needs. (If that has failed by the time of the click, the click fetches it anew.)
+  let loading;
+  const fetched = () => {
+    loading ??= load();
+    loading.catch(() => { loading = undefined; });
+    return loading;
+  };
+  const read = new Promise((done) => {
+    if (document.readyState === 'complete') done();
+    else addEventListener('load', done, { once: true });
+  });
+  Promise.all([known, read]).then(() => {
+    if (lanes && !by('play').hidden && !navigator.connection?.saveData) fetched();
+  });
 
   by('play').onclick = async () => {
     by('play').hidden = true;
@@ -109,9 +132,9 @@
       const draws = navigator.gpu || document.createElement('canvas').getContext('webgl2');
       if (!draws) throw new Error('This needs WebGL2 or WebGPU, and this browser offers neither.');
       if (!lanes) throw new Error('This browser is too old for it: it needs Chrome or Edge 91, Firefox 89, Safari 16.4, or newer.');
-      say('Loading');
-      const { default: start } = await import(`./game.js${bust}`);
-      const program = await load();
+      asked = true;
+      say(far);
+      const { start, program } = await fetched();
       by('game').focus();
       await start({ module_or_path: program });
       // (A program that runs leaves its main by throwing, below.)

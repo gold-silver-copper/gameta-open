@@ -63,18 +63,64 @@ impl Lungs {
 }
 
 crate::restored! {
+    /// The ear of who plays a tube, or voices a pipe: how far it has trimmed
+    /// it; what it hears (the note and what is near it, not its harmonics),
+    /// the last sample of that and the samples since it last rose through
+    /// nothing.
+    #[derive(Clone, Debug)]
+    pub(crate) struct Ear {
+        pub lean: f32,
+        hears: Biquad,
+        last: f32,
+        since: f32,
+    }
+}
+
+impl Ear {
+    pub fn new(rate: f32) -> Ear {
+        Ear {
+            lean: 0.0,
+            hears: Biquad::bandpass(rate, 440.0, 4.0),
+            last: 0.0,
+            since: 0.0,
+        }
+    }
+
+    /// It listens for `hz`.
+    pub fn tuned(&mut self, hz: f32) {
+        self.hears.set(&[hz, 4.0, 0.0]);
+    }
+
+    /// Each time what it hears of `sound` rises through nothing a period has
+    /// gone by: how far (a logarithm of pitch) that is under a note of `turns`
+    /// periods a sample.
+    pub fn hears(&mut self, sound: f32, turns: f32) -> Option<f32> {
+        let now = self.hears.run(sound);
+        self.since += 1.0;
+        let rose = self.last <= 0.0 && now > 0.0;
+        let off = rose.then(|| {
+            let part = now / (now - self.last).max(1e-9);
+            let period = self.since - part;
+            self.since = part;
+            (period * turns).ln()
+        });
+        self.last = now;
+        off
+    }
+
+    /// The tube trimmed by a share of that, no further than `most`.
+    pub fn trims(&mut self, off: f32, most: f32) {
+        self.lean = (self.lean + EAR * off).clamp(-most, most);
+    }
+}
+
+crate::restored! {
     /// One who blows.
     #[derive(Clone)]
     pub(crate) struct Blower {
         /// The note that sounds or is being moved to (Hz).
         pub note: f32,
-        /// The ear: how far it has trimmed the tube; what it hears (the note
-        /// and what is near it, not its harmonics), the last sample of that
-        /// and the samples since it last rose through nothing.
-        pub lean: f32,
-        pub ear: Biquad,
-        last: f32,
-        since: f32,
+        pub ear: Ear,
         /// The breath in the mouth now, the note's own, and how fast a
         /// tongued start reaches it.
         pub mouth: f32,
@@ -123,10 +169,7 @@ impl Blower {
     pub fn new(rate: f32, seed: u32) -> Blower {
         Blower {
             note: 440.0,
-            lean: 0.0,
-            ear: Biquad::bandpass(rate, 440.0, 4.0),
-            last: 0.0,
-            since: 0.0,
+            ear: Ear::new(rate),
             mouth: 0.0,
             press: 0.0,
             tongue: 1.0,
@@ -152,7 +195,7 @@ impl Blower {
     /// The note `hz` begun, or taken up, for `hold` samples.
     pub fn begin(&mut self, breath: Breath, hz: f32, hold: u64, age: u64) {
         self.note = hz;
-        self.ear.set(&[hz, 4.0, 0.0]);
+        self.ear.tuned(hz);
         (self.breath, self.t, self.hold, self.age) = (breath, 0, hold.max(1), age);
     }
 
@@ -212,24 +255,14 @@ impl Blower {
         self.vib.step(lungs.swell)
     }
 
-    /// The ear: each time what it hears of `sound`, the pressure at the
-    /// mouth, rises through nothing a period has gone by; the tube is
-    /// trimmed by a share of how far that is from the note's (`bend` times
-    /// it just now), no further than `most`. What is `window` off or more
-    /// (a logarithm of pitch) is another note.
+    /// The ear trims the tube by what it hears of `sound`, the pressure at the
+    /// mouth, against the note (`bend` times it just now), no further than
+    /// `most`. What is `window` off or more is another note.
     pub fn listen(&mut self, lungs: &Lungs, sound: f32, bend: f32, window: f32, most: f32) {
-        let now = self.ear.run(sound);
-        self.since += 1.0;
-        if self.last <= 0.0 && now > 0.0 {
-            let part = now / (now - self.last).max(1e-9);
-            let period = self.since - part;
-            self.since = part;
-            let off = (period * self.note * bend / lungs.rate).ln();
-            if self.hold > 0 && off.abs() < window {
-                self.lean = (self.lean + EAR * off).clamp(-most, most);
-            }
+        let off = self.ear.hears(sound, self.note * bend / lungs.rate);
+        if let Some(off) = off.filter(|off| self.hold > 0 && off.abs() < window) {
+            self.ear.trims(off, most);
         }
-        self.last = now;
     }
 
     /// A sample gone by, the tube as loud as `sound`.

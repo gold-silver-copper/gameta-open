@@ -30,6 +30,31 @@ fn shown(before: &str, sections: &str) -> Piece {
     piece_of("test", 0, page).unwrap()
 }
 
+/// The words that read a written tune: how high and how low it goes, by its steps
+/// alone; and its notes between two of its beats, each as long as it is in there.
+#[test]
+fn a_written_tune_is_read_by_its_steps_and_its_beats() {
+    let made = |edit: &str| -> String {
+        let before = format!(
+            "(phrase theme (tune (2 1) (- 1/2) (5 3/2 hard) (^5 1))) (op read-so (m) here {edit})"
+        );
+        let s = write(
+            &before,
+            "(rewrite theme read-so) (section 1 full (lead theme))",
+        );
+        let s = s.unwrap_or_else(|e| panic!("{edit}: {e}"));
+        s.versions.last().unwrap().text.clone()
+    };
+    let (high, low) = ("(furthest m 1)", "(furthest m -1)");
+    let both = made(&format!("'(tune (,{high} 2) (,(* -1 {low}) 2))"));
+    assert_eq!(both, "(tune (5 2) (2 2))");
+    let none = made("'(tune (,(+ 100 (furthest '(tune (- 2) (^5 2)) 1)) 4))");
+    assert_eq!(none, "(tune (1 4))");
+    let cut = made("'(tune ,@(window 1/2 5/2 m) (- 2))");
+    assert_eq!(cut, "(tune (2 1/2) (- 1/2) (5 1) (- 2))");
+    assert_eq!(made("'(tune ,@(window 4 5 m) (- 4))"), "(tune (- 4))");
+}
+
 /// What opens at a line and column of a text.
 fn opens(text: &str, line: u32, col: u32) -> Node {
     fn at(n: &Node, line: u32, col: u32) -> Option<Node> {
