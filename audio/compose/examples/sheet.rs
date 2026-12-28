@@ -1,28 +1,29 @@
-//! Scratch: hand drums for the listener. The same two bars four times by each of seven,
+//! Scratch: hand drums for the listener. The same two bars four times by each of five,
 //! alone and equally loud; and one deep dubstep whole, without and with each in its loud
 //! scenes, through that song's own hall and master.
 use compose::pattern::form::Placed;
-use compose::pattern::score::{Part, Score, Sounding, Strip, Vel, Voiced};
+use compose::pattern::score::{Part, Score, Sounding, Strip, Vel, Voice, Voiced};
 use compose::pattern::{lower::RATE, measure, score::Role, time::Q};
 use compose::vau;
 use synth::fx::desk::Track;
-use synth::instruments::Model;
-use synth::instruments::node::{ModelKit, Piece};
+use synth::instruments::node::{Machine, ModelKit, Word};
 
 /// Two bars: t tone, s slap, m mute, p tap; one hand's stroke at a time.
 const LINE: &str = "---t--t-p-pt--s---pt-s-p-pt--t-s";
-/// Which of its own strokes each of the four is, by its place.
-const ALL: [(Model, [u8; 4]); 7] = [
-    (Model::Conga, [0, 1, 2, 4]),
-    (Model::Bongo, [0, 1, 2, 4]),
-    (Model::Repinique, [0, 1, 0, 1]),
-    (Model::Kendang, [3, 1, 0, 2]),
-    (Model::Tabla, [0, 4, 6, 7]),
-    (Model::Guiro, [0, 0, 1, 1]),
-    (Model::Palmas, [0, 0, 1, 1]),
+/// Which of its own strokes each of the four is.
+const ALL: [(&str, [&str; 4]); 5] = [
+    ("darbuka", ["doum", "tek", "ka", "ka"]),
+    ("tapan", ["boom", "switch", "switch", "switch"]),
+    ("surdo", ["open", "open", "muted", "muted"]),
+    ("bodhran", ["bom", "rim", "tap", "tap"]),
+    ("bongo", ["open", "slap", "muted", "tip"]),
 ];
 
-fn hand((model, is): (Model, [u8; 4]), scenes: &[(i64, i64)], level: f32) -> Part {
+fn line<H>(
+    words: [&str; 4],
+    scenes: &[(i64, i64)],
+    hit: impl Fn(&str) -> H,
+) -> Vec<Placed<Sounding<H>>> {
     let mut notes = Vec::new();
     for from in scenes.iter().flat_map(|(a, b)| (*a..b - 1).step_by(2)) {
         for (k, c) in LINE.chars().enumerate() {
@@ -37,24 +38,35 @@ fn hand((model, is): (Model, [u8; 4]), scenes: &[(i64, i64)], level: f32) -> Par
                 at: Q::sixteenths(16 * from + k as i64),
                 len: Q::sixteenths(1),
                 v: Sounding {
-                    hit: Piece {
-                        piece: is[word],
-                        tune: 0.0,
-                    },
+                    hit: hit(words[word]),
                     vel: Vel::new(vel).unwrap(),
                     glide: None,
                 },
             });
         }
     }
+    notes
+}
+fn hand((name, words): (&str, [&str; 4]), scenes: &[(i64, i64)], level: f32) -> Part {
     let mut track = Track::PLAIN;
     (track.level, track.pan, track.room) = (level, 0.3, Some(-10.0));
-    Part::Voiced {
-        voice: Box::new(Voiced {
-            recipe: ModelKit::new(model),
-            notes,
+    let voice: Box<dyn Voice> = if name == "bodhran" {
+        // (It has no model of its own: a row of the old drum machine.)
+        Box::new(Voiced {
+            recipe: Machine::named(name).unwrap(),
+            notes: line(words, scenes, |w| Word::named(w).unwrap()),
             pitch: None,
-        }),
+        })
+    } else {
+        let kit = ModelKit::named(name).unwrap();
+        Box::new(Voiced {
+            recipe: kit,
+            notes: line(words, scenes, |w| kit.piece(w).unwrap()),
+            pitch: None,
+        })
+    };
+    Part::Voiced {
+        voice,
         out: Strip::plain(track),
     }
 }
@@ -96,7 +108,7 @@ fn main() {
             &measure::render(&with, 3.0).unwrap(),
         );
         println!(
-            "HAND {n} {:?} at {UNDER} {is:.1} LUFS, peak {peak:.2}, level in the song {level:.1}",
+            "HAND {n} {} at {UNDER} {is:.1} LUFS, peak {peak:.2}, level in the song {level:.1}",
             m.0
         );
         alone.push((n, is, peak, x));
