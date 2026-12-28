@@ -42,6 +42,11 @@ pub struct Drawing {
 const TREMOLO: f32 = 13.0;
 const PERIODS: f32 = 6.0;
 
+thread_local! {
+    /// Bench only: place and weight by the bridge, and over the board.
+    pub static TRY: std::cell::Cell<[f32; 4]> = const { std::cell::Cell::new([0.5, 1.2, 1.4, 0.5]) };
+}
+
 impl Bowing {
     /// The furthest a slide goes, in semitones: an octave.
     pub const FAR: i8 = crate::FAR;
@@ -63,10 +68,10 @@ impl Bowing {
             // 0.72 on a viola, under a plain long bow's 0.55 and 0.76 (a
             // cello's is 0.79 over 0.38, a bass's 0.91 over 0.42): brighter
             // than over the board, but not than a plain bow.
-            Bowing::Ponticello => (0.5, 1.2, 1.2, 0.5),
+            Bowing::Ponticello => (TRY.get()[0], TRY.get()[1], 1.2, 0.5),
             // (Light, or a string out there lets go twice a period; and no further,
             // or its upper partials grow until it is no softer than by the bridge.)
-            Bowing::Tasto => (1.4, 0.5, 0.75, 1.0),
+            Bowing::Tasto => (TRY.get()[2], TRY.get()[3], 0.75, 1.0),
         };
         Drawing {
             place,
