@@ -23,6 +23,13 @@ use synth::score::{BAR, Bus, Instrument, Note, Section, Song, Sound, Strip, TICK
 /// Until dub is on the engine: a voice on the old sequencer.
 struct Bridge(Box<dyn Voice>);
 
+fn bridged(sound: synth::sheet::Sound) -> Sound {
+    match sound {
+        synth::sheet::Sound::Pitch(p) => Sound::Pitch(p),
+        synth::sheet::Sound::Stroke(_) => Sound::Stroke(0),
+    }
+}
+
 impl synth::score::Voice for Bridge {
     fn strike(&mut self, sound: Sound, loud: f32, frames: u64) {
         let sound = match sound {
@@ -487,7 +494,7 @@ pub fn make_with(plan: Plan) -> Result<Made, String> {
                         let start = at + hit.at * S;
                         let len = hit.len * S - S / 8;
                         if let Some(lane) = p.bank.get_mut(played.sound) {
-                            lane.push(Note { at: start, len, sound: bass_sound(pitch, hit.rate), loud: hit.loud });
+                            lane.push(Note { at: start, len, sound: bridged(bass_sound(pitch, hit.rate)), loud: hit.loud });
                         }
                         let rate = RATES.get(usize::from(hit.rate)).copied().unwrap_or(0.0);
                         cues.wubs.push((beat_of(start), beat_of(start + hit.len * S), rate));

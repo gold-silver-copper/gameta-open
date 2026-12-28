@@ -56,6 +56,7 @@ impl Score for Silent {
             bpm: self.bpm,
             level: 0.0,
             tape: 0.0,
+            groups: Vec::new(),
             players: Vec::new(),
         }
     }

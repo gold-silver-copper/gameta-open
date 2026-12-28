@@ -3,8 +3,8 @@
 //! who has notes and wants them played as they stand (a demo's score, a film's), with
 //! no page and no composer.
 
-use crate::fx::desk::{Desk, Space, Track};
-use crate::fx::{Both, Echo, Room, Tape, Utility};
+use crate::fx::desk::{Desk, Space, Track, Via};
+use crate::fx::{Both, Compressor, Ducker, Echo, HighPass, Room, Tape, Utility};
 use crate::instruments::node::catalogue::named;
 use crate::mixer::{Config, Host, Refusal, Render};
 use crate::song::{Beat, Curve, EngineFrame, Pair, Song, SongBuilder, SongFrame, Tempo, TempoMap};
@@ -68,10 +68,42 @@ pub struct Player {
     /// Its sends after the fader (dB; none: no send).
     pub room: Option<f32>,
     pub echo: Option<f32>,
+    /// Its lows are cut under this (Hz).
+    pub cut: Option<f32>,
+    /// It is pressed down by another.
+    pub duck: Option<Duck>,
+    /// Which of the sheet's groups it is mixed in (none: straight into the mix).
+    pub group: Option<usize>,
+    /// Which of the stems it is heard on by itself, at its fader ([`STEMS`]).
+    pub stem: Option<u16>,
     /// How its level is ridden (ticks, dB on top), straight from point to point
     /// ([`ridden`]). None: it stays.
     pub ride: Vec<(u32, f32)>,
     pub notes: Vec<Note>,
+}
+
+/// The channel the first stem goes out on: the mix is on the two before it.
+pub const STEMS: u16 = 2;
+
+/// Pressed down by `depth` (0..1, times how hard it is struck) where player `by` strikes
+/// at `over` or harder, and let go in `release` seconds (a time constant). `by` is
+/// pressed by nobody itself.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Duck {
+    pub by: u64,
+    pub depth: f32,
+    pub release: f32,
+    pub over: f32,
+}
+
+/// A group's compressor: decibels, a ratio, seconds.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Glue {
+    pub threshold: f32,
+    pub ratio: f32,
+    pub attack: f32,
+    pub release: f32,
+    pub makeup: f32,
 }
 
 /// Players at one tempo in one room.
@@ -83,6 +115,8 @@ pub struct Sheet {
     pub level: f32,
     /// How worn the tape it is on (0 none, 1 worn out).
     pub tape: f32,
+    /// The groups players are mixed in, each held together by its glue.
+    pub groups: Vec<Glue>,
     pub players: Vec<Player>,
 }
 
@@ -96,6 +130,19 @@ fn seat(level: f32, pan: f32) -> (f32, f32) {
     let (l, r) = equal_power(pan);
     let (near, far) = (l.max(r), l.min(r));
     (level + db(near), (1.0 - far / near).copysign(pan))
+}
+
+/// A group on `desk`, held together by `g`: what goes into it.
+fn glued(s: &mut SongBuilder, desk: &Desk, g: Glue) -> Pair {
+    let c = s.add(Compressor::new());
+    s.bind(c, Compressor::THRESHOLD, Curve::constant(g.threshold));
+    s.bind(c, Compressor::RATIO, Curve::constant(g.ratio));
+    s.bind(c, Compressor::ATTACK, Curve::constant(g.attack));
+    s.bind(c, Compressor::RELEASE, Curve::constant(g.release));
+    s.bind(c, Compressor::KNEE, Curve::constant(4.0));
+    s.bind(c, Compressor::MAKEUP, Curve::constant(g.makeup));
+    s.wire(c.pair(), desk.bus().pair());
+    c.pair()
 }
 
 /// Ticks between two looks at what a level is ridden by: 2.6 ms at 120 a minute.
@@ -184,6 +231,40 @@ impl Sheet {
         }
     }
 
+    /// What stands in `p`'s strip before its fader: its cut, then who presses it.
+    fn inserted(
+        &self,
+        s: &mut SongBuilder,
+        p: &Player,
+        sounding: &[(u64, Pair)],
+    ) -> Result<Option<Via>, String> {
+        let cut = p.cut.map(|hz| {
+            let cut = s.add(HighPass::new());
+            s.bind(cut, HighPass::CUTOFF, Curve::constant(hz));
+            cut.pair()
+        });
+        let duck = match p.duck {
+            Some(d) => {
+                let by = sounding.iter().find(|x| x.0 == d.by);
+                let (_, by) =
+                    by.ok_or_else(|| format!("{}: nobody {} to press it", p.name, d.by))?;
+                let duck = s.add(Ducker::new());
+                s.bind(duck, Ducker::DEPTH, Curve::constant(d.depth));
+                s.bind(duck, Ducker::RELEASE, Curve::constant(d.release));
+                s.onsets_over(*by, duck, d.over);
+                Some(duck.pair())
+            }
+            None => None,
+        };
+        Ok(match (cut, duck) {
+            (Some(cut), Some(duck)) => {
+                s.wire(cut, duck);
+                Some((cut, duck))
+            }
+            (one, other) => one.or(other).map(|x| (x, x)),
+        })
+    }
+
     /// The song it is, at `rate` frames a second.
     pub fn song(&self, rate: u32) -> Result<Song, String> {
         let tempo = Tempo::hold((self.bpm * 1000.0).round() as u32);
@@ -204,7 +285,15 @@ impl Sheet {
         s.bind(desk.room(), Room::EARLY, Curve::constant(0.35));
         s.bind(desk.room(), Room::LOW_CUT, Curve::constant(180.0));
         s.bind(desk.echo(), Echo::PING, Curve::constant(0.8));
-        for p in &self.players {
+        let groups: Vec<_> = self
+            .groups
+            .iter()
+            .map(|g| glued(&mut s, &desk, *g))
+            .collect();
+        // (Who presses others comes before them.)
+        let (first, then): (Vec<_>, Vec<_>) = self.players.iter().partition(|p| p.duck.is_none());
+        let mut sounding: Vec<(u64, Pair)> = Vec::new();
+        for p in first.into_iter().chain(then) {
             s.scope(u32::try_from(p.id + 2).unwrap_or(0));
             let (own, sounds) = match &p.who {
                 Who::Row(name) => {
@@ -224,12 +313,25 @@ impl Sheet {
                 echo: p.echo,
                 ..Track::PLAIN
             };
+            sounding.extend(sounds.first().map(|pair| (p.id, *pair)));
             for pair in sounds {
-                let strip = desk.track(&mut s, pair, track);
+                let strip = desk.strip(&mut s, pair, track, self.inserted(&mut s, p, &sounding)?);
+                let fader = strip.fader();
+                if let Some(group) = p.group {
+                    let group = *groups
+                        .get(group)
+                        .ok_or_else(|| format!("no group {group}"))?;
+                    s.unwire(fader.pair(), desk.bus().pair());
+                    s.wire(fader.pair(), group);
+                }
+                if let Some(stem) = p.stem {
+                    s.output(fader, 0, STEMS + stem);
+                    s.output(fader, 1, STEMS + stem);
+                }
                 if !p.ride.is_empty() {
                     let ride = p.ride.iter().map(|(t, by)| (beat(*t), level + by));
-                    s.unbind(strip.fader(), Utility::GAIN);
-                    s.bind(strip.fader(), Utility::GAIN, Curve::new(ride));
+                    s.unbind(fader, Utility::GAIN);
+                    s.bind(fader, Utility::GAIN, Curve::new(ride));
                 }
             }
         }
@@ -283,6 +385,10 @@ pub fn build_sheet(
             pan,
             room: send::room(room),
             echo: send::echo(bus.echo),
+            cut: None,
+            duck: None,
+            group: None,
+            stem: None,
             ride: Vec::new(),
             notes: notes_for(id),
         })
@@ -291,6 +397,7 @@ pub fn build_sheet(
         bpm,
         level: db(bus.level),
         tape: bus.tape,
+        groups: Vec::new(),
         players,
     }
 }
@@ -354,6 +461,7 @@ mod tests {
             bpm: 120.0,
             level: 0.0,
             tape: 0.3,
+            groups: Vec::new(),
             players: vec![Player {
                 id: 1,
                 name: "one",
@@ -362,6 +470,10 @@ mod tests {
                 pan: 0.0,
                 room: None,
                 echo: None,
+                cut: None,
+                duck: None,
+                group: None,
+                stem: None,
                 ride: Vec::new(),
                 notes: vec![Note {
                     at: 0,
@@ -422,5 +534,51 @@ mod tests {
         let (still, changed) = (play(false), play(true));
         assert!(crate::test_support::rms(&still) > 1e-3);
         assert_eq!(still, changed);
+    }
+
+    /// Two horns: the second pressed by the first's loud notes, on stems of their own.
+    #[test]
+    fn a_loud_note_presses_another_and_a_soft_one_does_not() {
+        let second_after = |loud: f32| {
+            let mut sheet = one("horn", Sound::Pitch(50.0));
+            sheet.groups.push(Glue {
+                threshold: -12.0,
+                ratio: 3.0,
+                attack: 0.005,
+                release: 0.12,
+                makeup: 0.0,
+            });
+            let mut other = sheet.players[0].clone();
+            other.id = 2;
+            other.duck = Some(Duck {
+                by: 1,
+                depth: 1.0,
+                release: 0.5,
+                over: 0.5,
+            });
+            other.cut = Some(100.0);
+            other.group = Some(0);
+            other.stem = Some(0);
+            sheet.players[0].notes[0].at = 2 * TICKS;
+            sheet.players[0].notes[0].loud = loud;
+            sheet.players.push(other);
+            let song = sheet.song(44_100).unwrap();
+            assert_eq!(song.channels(), 3);
+            let (_host, mut render) = start(&song, 0).unwrap();
+            let mut out = vec![0.0; 3 * 44_100];
+            render.pull(&mut out, 3);
+            // (The first strikes at one second: a tenth after it.)
+            render.pull(&mut out[..3 * 4_410], 3);
+            let stem: Vec<f32> = out[..3 * 4_410]
+                .iter()
+                .skip(2)
+                .step_by(3)
+                .copied()
+                .collect();
+            crate::test_support::rms(&stem)
+        };
+        let (soft, loud) = (second_after(0.4), second_after(0.9));
+        assert!(soft > 0.01, "{soft}");
+        assert!(loud < 0.5 * soft, "{loud} under {soft}");
     }
 }

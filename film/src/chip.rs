@@ -501,6 +501,10 @@ impl Chip {
                 pan,
                 room: send::room(room),
                 echo: send::echo(BUS.echo),
+                cut: None,
+                duck: None,
+                group: None,
+                stem: None,
                 ride: Vec::new(),
                 notes,
             });

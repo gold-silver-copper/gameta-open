@@ -278,6 +278,7 @@ struct OnsetEdge {
     from: Handle,
     to: Handle,
     pred: Pred,
+    least: f32,
 }
 
 /// The graph as the writer stated it.
@@ -867,6 +868,20 @@ impl SongBuilder {
             from: handle(from),
             to: handle(to),
             pred,
+            least: 0.0,
+        });
+    }
+
+    /// Deliver to `to` an onset for each note of the player who sounds on `from` that is
+    /// struck at `least` or harder, whatever its hit: [`SongBuilder::onsets`] for who has
+    /// the sound of a player and not its kind.
+    pub fn onsets_over<B: 'static>(&mut self, from: Pair, to: NodeRef<B>, least: f32) {
+        self.graph = None;
+        self.authored.onsets.push(OnsetEdge {
+            from: from.node,
+            to: handle(to),
+            pred: Arc::new(|_: &dyn Any| true),
+            least,
         });
     }
 
@@ -1272,6 +1287,7 @@ fn compile_graph(a: &Authored) -> Result<Graph, BuildError> {
         outs.push(OnsetOut {
             to: index32(t)?,
             pred: o.pred.clone(),
+            least: o.least,
         });
     }
 
@@ -1732,7 +1748,7 @@ fn resolve_notes(
         }
         let mut onsets = 0u64;
         for (i, o) in graph.onsets.get(k).into_iter().flatten().enumerate() {
-            if (o.pred)(n.hit.as_ref()) {
+            if o.passes(n.hit.as_ref(), n.velocity) {
                 onsets |= 1 << i;
             }
         }
