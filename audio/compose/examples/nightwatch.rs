@@ -1,4 +1,3 @@
-mod watch;
 use ::synth::{
     mixer::{Config, Host, Render},
     song::{EngineFrame, Q, SongFrame},
@@ -294,12 +293,24 @@ fn one(id: &str, listen: bool) -> Result<(), String> {
         (bars - end) * sec,
         peak(&mut all)
     );
-    if listen {
-        if std::env::args().nth(2).as_deref() == Some("bench") {
-            bench(id, &score)?;
-        } else {
-            audio(id, &score)?;
+    println!("BOOK {id} {}", page.replace('\n', " "));
+    for e in &song.music.events {
+        if let Some(part) = e.part.as_deref() {
+            match &e.what {
+                What::Hit { drum, .. } => {
+                    println!("STRIKE {id} {part} {:?} {drum:?}", e.at.to_f64())
+                }
+                What::Note { pitch, .. } if part == "lead" => println!(
+                    "TUNE {id} {part} {:?} {:?} {pitch:?}",
+                    e.at.to_f64(),
+                    e.len.to_f64()
+                ),
+                _ => {}
+            }
         }
+    }
+    if matches!(id, "trap:35" | "trap:87") {
+        audio(id, &score)?;
     }
     Ok(())
 }
@@ -335,7 +346,31 @@ fn audio(id: &str, score: &Score) -> Result<(), String> {
     if stats.faults != 0 || stats.refused != 0 {
         return Err(format!("faults={} refused={}", stats.faults, stats.refused));
     }
-    watch::save(id, score, &x, late);
+    let mut muted = score.clone();
+    muted.without_tune();
+    let no = lower::lower(&muted).map_err(|e| e.0)?;
+    let (mut mh, me) = Host::new(&Config {
+        rate,
+        channels: 2,
+        plans: 16,
+        garbage: 4096,
+        live: 0,
+        ..Config::default()
+    })
+    .map_err(|e| format!("{e:?}"))?;
+    mh.seek_at(&no, EngineFrame(0), SongFrame(0))
+        .map_err(|e| format!("{e:?}"))?;
+    let mut mr = Render::new(me);
+    let mut residual = x.clone();
+    for block in residual.chunks_exact_mut(2 * Q) {
+        mr.pull(block, 2);
+    }
+    let stats = mh.read().unwrap();
+    assert_eq!((stats.faults, stats.refused), (0, 0));
+    for (v, b) in residual.iter_mut().zip(&x) {
+        *v = *b - *v;
+    }
+
     let x = &mut x[late * 2..];
     let (mut run, mut gap, mut at, mut loud) = (0usize, 0usize, 0usize, 0usize);
     for (i, p) in x.chunks_exact_mut(2).enumerate() {
@@ -369,6 +404,13 @@ fn audio(id: &str, score: &Score) -> Result<(), String> {
         let from = section.span.from().to_f64();
         let to = section.span.to().to_f64();
         let level = measure::loudness(y, rate as f32, score.chart.bpm.get(), (from, to));
+        let lead = measure::loudness(
+            &residual[late * 2..],
+            rate as f32,
+            score.chart.bpm.get(),
+            (from, to),
+        );
+        println!("CARRY {id} {index} {from} {to} {level} {lead}");
         // Role::Hard can also mean the hottest scene when none was written full.
         let written = section.name.split_whitespace().next().unwrap_or("?");
         println!("SECTION {id} {index} {written} {from:.5} {to:.5} {level:.3}");
@@ -466,7 +508,7 @@ fn main() {
                 .unwrap();
         }
     });
-    watch::report();
+
     println!("DONE {:.3}", start.elapsed().as_secs_f64());
 }
 // Three body windows across each song; one second after each seek is warm-up.

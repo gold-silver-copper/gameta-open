@@ -93,52 +93,15 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          sed '/^mod watch;/d; /watch::/d' audio/compose/examples/nightwatch.rs > old/audio/compose/examples/nightwatch.rs
-          for tree in old .; do
-            (cd "$tree" && cargo build --locked --release -p compose --example nightwatch)
-          done
           mkdir -p out
-          lscpu
-
-      - name: Render matched mixes or measure isolated handovers and playback
-        shell: bash
-        env:
-          RUN_ARGS: ${{ inputs.args }}
-        run: |
-          set -euo pipefail
-          IFS=';' read -r scope candidate shard <<< "$RUN_ARGS"
-          read -r -a songs <<< "$candidate"
-          {
-            if [ "$scope" = time ]; then
-              i=0
-              for id in "${songs[@]}"; do
-                order=(old .)
-                if (( i % 2 )); then order=(. old); fi
-                for tree in "${order[@]}"; do
-                  echo "CASE $tree $id"
-                  "$tree/target/release/examples/nightwatch" 1 bench "$id"
-                done
-                i=$((i+1))
-              done
-              for tree in old .; do
-                echo "LANDING $tree"
-                "$tree/target/release/examples/nightwatch" 1 land "${songs[@]}"
-              done
-            elif [ "$scope" = scores ]; then
-              for ((seed=0; seed<100; ++seed)); do
-                order=(old .)
-                if (( seed % 2 )); then order=(. old); fi
-                for tree in "${order[@]}"; do
-                  echo "WRITESET $tree $seed"
-                  "$tree/target/release/examples/nightwatch" 1 write "$seed"
-                done
-              done
-            else
-              echo 'RENDER .'
-              target/release/examples/nightwatch 4 some "${songs[@]}"
-            fi
-          } | tee out/log.txt
-          if grep -q '^FAIL ' out/log.txt; then exit 1; fi
+          cp audio/compose/examples/nightwatch.rs old/audio/compose/examples/nightwatch.rs
+          for tree in old .; do
+            echo 'impl Score { pub fn without_tune(&mut self) { let mut found=false; for (name,part) in &mut self.parts { if name.split([" ".chars().next().unwrap(), "_".chars().next().unwrap()]).next()==Some("lead"){let out=part.out_mut();out.track.level=-96.;out.fader=Line::new();out.silent.clear();found=true;} } assert!(found); } }' >> "$tree/audio/compose/src/pattern/score.rs"
+            (cd "$tree" && cargo build --locked --release -p compose --example nightwatch)
+            echo "REV $tree"
+            "$tree/target/release/examples/nightwatch" 2 some trap:{8,35,49,53,68,70,75,87} | tee "out/$tree.log"
+            if grep -q '^FAIL ' "out/$tree.log"; then exit 1; fi
+          done
 
       - name: Keep what it wrote
         if: inputs.mode == 'run'
