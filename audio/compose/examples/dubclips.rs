@@ -59,7 +59,14 @@ fn begun(page: &str, ways: &str) -> String {
     // (As it was before a page said so itself.)
     let mut plain = page.to_owned();
     while let Some(i) = plain.find("(rewrite drop (begins ") {
-        let end = i + plain[i..].find("))").expect("its end") + 2;
+        let (mut deep, mut end) = (0, i);
+        for (k, c) in plain[i..].char_indices() {
+            deep += i32::from(c == '(') - i32::from(c == ')');
+            if deep == 0 {
+                end = i + k + 1;
+                break;
+            }
+        }
         plain.replace_range(i..end, "");
     }
     let page = plain.as_str();
@@ -82,7 +89,15 @@ fn begun(page: &str, ways: &str) -> String {
     }
     put.sort_by_key(|p| std::cmp::Reverse(p.0));
     for (at, way) in put {
-        page_out.insert_str(at, &format!("(rewrite drop (begins {way}))\n  "));
+        page_out.insert_str(
+            at,
+            &if way == "wash-over" {
+                "(rewrite drop (begins wash-over) (joined-by (wind (just-for 2 (fall 2)))))\n  "
+                    .into()
+            } else {
+                format!("(rewrite drop (begins {way}))\n  ")
+            },
+        );
     }
     page_out
 }
