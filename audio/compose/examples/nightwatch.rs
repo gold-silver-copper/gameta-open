@@ -270,106 +270,121 @@ fn one(id: &str, listen: bool) -> Result<(), String> {
         if std::env::args().nth(2).as_deref() == Some("bench") {
             bench(id, &score)?;
         } else {
-            audio(id, &score)?;
+            metal(id, &score)?;
         }
     }
     Ok(())
 }
-fn audio(id: &str, score: &Score) -> Result<(), String> {
-    let t = Instant::now();
-    let s = lower::lower(score).map_err(|e| e.0)?;
-    let rate = lower::RATE;
-    let late = s.latency() as usize;
-    let end = measure::frame(score.chart.end.to_f64(), score.chart.bpm.get(), rate as f32);
-    let r = rate as usize;
-    let (mut h, e) = Host::new(&Config {
-        rate,
-        channels: 2,
-        plans: 16,
-        garbage: 4096,
-        live: 0,
-        ..Config::default()
-    })
-    .map_err(|e| format!("{e:?}"))?;
-    h.seek_at(&s, EngineFrame(0), SongFrame(0))
-        .map_err(|e| format!("{e:?}"))?;
-    let mut render = Render::new(e);
-    let lower_ms = t.elapsed().as_secs_f64() * 1000.;
-    let mut x = vec![0.; (late + end + 6 * r).div_ceil(Q) * Q * 2];
-    let mut times = Vec::with_capacity(x.len() / 2 / Q);
-    for block in x.chunks_exact_mut(2 * Q) {
-        let start = Instant::now();
-        render.pull(block, 2);
-        times.push(start.elapsed().as_nanos() as u64);
-    }
-    let stats = h.read().ok_or("no mixer reading")?;
-    let steals = stats.steals;
-    if stats.faults != 0 || stats.refused != 0 {
-        return Err(format!("faults={} refused={}", stats.faults, stats.refused));
-    }
-    let x = &mut x[late * 2..];
-    let (mut run, mut gap, mut at, mut loud) = (0usize, 0usize, 0usize, 0usize);
-    for (i, p) in x.chunks_exact_mut(2).enumerate() {
-        if p.iter().any(|v| !v.is_finite()) {
-            return Err("non-finite".into());
+fn metal(id: &str, score: &Score) -> Result<(), String> {
+    use ::synth::{
+        fx::Utility,
+        song::{Curve, Pair, SongBuilder},
+    };
+    let who = if id == "breakcore:75" {
+        "second"
+    } else {
+        "lead"
+    };
+    let r = lower::RATE as usize;
+    let frame = |t| measure::frame(t, score.chart.bpm.get(), r as f32);
+    let end = frame(score.chart.end.to_f64());
+    let group = |name: &str| {
+        if name == who {
+            1u8
+        } else if matches!(name, "guitars" | "twin") {
+            2
+        } else {
+            4
         }
-        let a = p[0].abs().max(p[1].abs());
-        if a > 0.001 {
-            loud = i;
+    };
+    let mut active = vec![0u8; end];
+    for (name, part) in score.parts() {
+        let g = group(name);
+        if g == 4 {
+            continue;
         }
-        if i < end {
-            if a > 0.0001 {
-                run = 0
-            } else {
-                run += 1;
-                if run > gap {
-                    gap = run;
-                    at = i + 1 - gap;
+        if let Part::Voiced { voice, .. } = part {
+            for (at, len, _) in voice.placed() {
+                let a = frame(at.to_f64()).min(end);
+                let b = frame(at.to_f64() + len.to_f64()).min(end);
+                for v in &mut active[a..b] {
+                    *v |= g;
                 }
             }
         }
-        let fade = (6. - i.saturating_sub(end) as f32 / rate as f32).clamp(0., 1.);
-        for v in p {
-            *v *= fade;
+    }
+    let mut tapes = lower::Tapes::default();
+    let mut render = |mask: u8| -> Result<Vec<f32>, String> {
+        let tap = |b: &mut SongBuilder, x: Pair, i: usize| {
+            let gain = b.add(Utility::new());
+            let db = if group(score.parts()[i].0) & mask != 0 {
+                0.
+            } else {
+                -90.
+            };
+            b.bind(gain, Utility::GAIN, Curve::constant(db));
+            b.chain(x, gain)
+        };
+        let s = lower::lower_with(score, Some(&tap), &mut tapes).map_err(|e| e.0)?;
+        let skip = s.latency() as usize;
+        let mut x = ::synth::mixer::render(&s, skip + end, 2).map_err(|e| format!("{e:?}"))?;
+        if x.len() != 2 * (skip + end) {
+            return Err("not stereo".into());
+        }
+        x.drain(..2 * skip);
+        let band = || {
+            [
+                dsp::Biquad::highpass(r as f32, 700., 0.54),
+                dsp::Biquad::highpass(r as f32, 700., 1.31),
+                dsp::Biquad::lowpass(r as f32, 3200., 0.54),
+                dsp::Biquad::lowpass(r as f32, 3200., 1.31),
+            ]
+        };
+        let mut filters = [band(), band()];
+        for (i, v) in x.iter_mut().enumerate() {
+            *v = filters[i % 2].iter_mut().fold(*v, |v, f| f.run(v));
+            if !v.is_finite() {
+                return Err("non-finite".into());
+            }
+        }
+        Ok(x)
+    };
+    let full = render(7)?;
+    for (label, masks) in [("mix-minus", [6, 5]), ("solo", [1, 2])] {
+        let mut target = render(masks[0])?;
+        let mut wall = render(masks[1])?;
+        if label == "mix-minus" {
+            for i in 0..full.len() {
+                target[i] = full[i] - target[i];
+                wall[i] = full[i] - wall[i];
+            }
+        }
+        for (j, block) in active.chunks(r / 10).enumerate() {
+            let mut n = 0;
+            let mut energy = [0f64; 6];
+            for (i, &on) in block.iter().enumerate() {
+                if on != 3 {
+                    continue;
+                }
+                n += 1;
+                let k = 2 * (j * (r / 10) + i);
+                for (m, s) in [&target, &wall, &full].iter().enumerate() {
+                    let (a, b) = (s[k] as f64, s[k + 1] as f64);
+                    energy[m] += (a * a + b * b) * 0.5;
+                    energy[m + 3] += (a + b).powi(2) * 0.25;
+                }
+            }
+            if n > 0 {
+                println!(
+                    "MASK {id} {who} {label} {j} {n} {} {} {} {} {} {}",
+                    energy[0], energy[1], energy[2], energy[3], energy[4], energy[5]
+                );
+            }
+        }
+        if !active.contains(&3) {
+            return Err("no shared notes".into());
         }
     }
-    let stop = (loud + r / 2).clamp(end + 3 * r / 2, end + 6 * r);
-    let y = &x[..stop * 2];
-    // Chart spans are in bars, relative to the latency-trimmed master.
-    for (index, section) in score.chart.sections.iter().enumerate() {
-        let from = section.span.from().to_f64();
-        let to = section.span.to().to_f64();
-        let level = measure::loudness(y, rate as f32, score.chart.bpm.get(), (from, to));
-        // Role::Hard can also mean the hottest scene when none was written full.
-        let written = section.name.split_whitespace().next().unwrap_or("?");
-        println!("SECTION {id} {index} {written} {from:.5} {to:.5} {level:.3}");
-    }
-    let rms = |a: &[f32]| {
-        10. * (a.iter().map(|&v| f64::from(v).powi(2)).sum::<f64>() / a.len() as f64)
-            .max(1e-15)
-            .log10()
-    };
-    let avg = |a: &[u64]| a.iter().sum::<u64>() as f64 / a.len() as f64 / 1000.;
-    let window = times.chunks_exact(128).map(avg).fold(0., f64::max);
-    times.sort_unstable();
-    let tail = &times[times.len() * 99 / 100..];
-    println!(
-        "AUD {id} {steals} {:.3} {:.3} {:.4} {:.4} {:.4} {:.3} {lower_ms:.3} {:.2} {:.2} {:.2} {:.2} {:.2} {} {} {}",
-        dsp::measure::loudness(y, rate as f32),
-        20. * dsp::measure::true_peak(y).max(1e-9).log10(),
-        gap as f64 / r as f64,
-        at as f64 / r as f64,
-        (stop - end) as f64 / r as f64,
-        rms(&y[y.len() - r / 25..]),
-        avg(&times),
-        tail[0] as f64 / 1000.,
-        avg(tail),
-        window,
-        times[times.len() - 1] as f64 / 1000.,
-        s.pools().iter().sum::<usize>(),
-        Q,
-        rate
-    );
     Ok(())
 }
 fn main() {
