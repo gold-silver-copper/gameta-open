@@ -1,10 +1,9 @@
 //! One sounding note, from a [`Patch`]: a plain description of a struck,
 //! plucked or blown sound. A patch can layer three bodies:
 //! - modes: up to [`MODES`] resonators struck by a mallet pulse and a noise
-//!   burst, with a pitch glide (a tabla's bayan, a kick, a cuica) and a
+//!   burst, with a pitch glide (a kendang's thud, a kick) and a
 //!   rattle (a balafon's gourd buzzers);
-//! - a noise layer: filtered noise in bursts and grains (claps, shakers,
-//!   guiro scrapes, snare wires);
+//! - a noise layer: filtered noise in bursts (claps, shakers, snare wires);
 //! - a string or a tone: a plucked waveguide, or oscillators through an
 //!   enveloped filter (acid bass, stabs, a reed drone);
 //! - a cymbal: dsp's plate, which no ten modes make, struck as hard as the
@@ -80,8 +79,6 @@ pub struct NoiseLayer {
     /// Repeated attacks (a clap's several hands), `gap` seconds apart.
     pub bursts: u8,
     pub gap: f32,
-    /// Amplitude grains a second (a guiro's ridges); 0 for none.
-    pub grain: f32,
     /// Circles a second a brush's wires go round the head; 0 for none.
     /// Over 0 the noise swells and fades as one raised cosine over
     /// `attack + decay` (the stroke drawn in and lifted off, no strike),
@@ -100,7 +97,6 @@ impl NoiseLayer {
         q: 0.7,
         bursts: 1,
         gap: 0.0,
-        grain: 0.0,
         circle: 0.0,
     };
 }
@@ -681,10 +677,6 @@ impl Voice {
                         };
                         env = env.max(e);
                     }
-                }
-                if nl.grain > 0.0 {
-                    let g = (t * nl.grain).fract();
-                    env *= (1.0 - g).powi(3);
                 }
                 let x = self.noise.sample();
                 let heard = if nl.circle > 0.0 {

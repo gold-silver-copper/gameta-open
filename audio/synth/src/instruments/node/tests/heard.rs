@@ -473,10 +473,10 @@ fn the_drums_are_heard_as_drums() {
             hits.map(|h| heard(k, &h, SECOND / 2))
         });
     }
-    // (The storm kits and the modelled kits that have a
-    // kick; the chokes of every modelled kit with an open hat or a kick.)
+    // (The storm kits and the drum kit; its hat's and its kick's choke, and the hat's
+    // that is a drum of its own.)
     assert!(heard_kicks >= 8, "{heard_kicks} kicks heard");
-    assert!(choked >= 8, "{choked} chokes heard");
+    assert!(choked >= 3, "{choked} chokes heard");
 }
 
 /// Struck once and bent down an octave ([`pitched_rows_are_heard_as_said`]).
