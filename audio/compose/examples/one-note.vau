@@ -1,0 +1,34 @@
+; From one note. There is one chord on this page, and one note: the song finds its
+; own chords, and others to go away to; then its own tune over them; and then what to
+; make of it all, scene by scene. What they have become is written as it plays.
+(use "rewriting")
+(phrase way (chords (1 4)))
+(phrase elsewhere (chords (1 4)))
+(phrase hook (tune (1 4)))
+(phrase beat (grid (kick "X-------X-------") (snare "--------X-------") (ride "x---x---x---x---")))
+(op chords-of-its-own (m) here (progress))
+(op other-chords (m) here (progress other))
+(op a-tune-over ('chords m) here (invent (source chords here) 'plain))
+; Out of a loud scene into a softer one nobody just stops: a crash and the bass ring over.
+(phrase rings-over (ringing-out 8 (drums (grid (crash "X"))) (sub (low (low (low (chords (1 4))))))))
+(op rings-into (next now) here
+  (if (* (is (nth now 2) 'full) (- 1 (is (nth next 2) 'full))) '(seq ,now rings-over) now))
+; So many bars of scenes, short and long: who comes in as it gets hotter, and the ways
+; each may say it. The last, the hottest, is all of it moved down a third; and the close
+; they would end on is left to the page.
+(op scenes-of-it-all (bars) here
+  (let all (unfold bars 4 8 (bridge (way elsewhere)) (over way)
+    (0.2 lead (loop hook) (loop (far hook)) (loop (answered hook)))
+    (0.25 held (loop (low way)) (loop way)) (0.3 keys (loop (arp 1/2 way)) (loop (arp 1 way)))
+    (0.5 sub (loop (roots (low (low (low way)))))) (0.6 drums (loop beat))))
+  (eval '(seq ,@(each k (- (count all) 2) (rings-into (nth all (+ k 1)) (nth all k))) (with (shift -2) ,(nth all (- (count all) 1)))) here))
+(song one-note
+  (bpm 96) (key d minor) (hall 3 1) (world (varied 0.5) (loose 0.4) (moving 0.4))
+  (players (lead clarinet (level 5) (room -8) (echo -13)) (keys grand (level 1) (pan -0.2) (room -9))
+    (held dark-pads (level (+ -2 (swell-to drums 0 10 8))) (room -8)) (sub long-808 (level -4)) (drums kit (level -3) (room -16)))
+  (section 4 still 0.3 (over (loop way)) (lead (loop hook)) (held (loop (low way))))
+  (rewrite way chords-of-its-own) (rewrite elsewhere other-chords) (rewrite hook (a-tune-over way))
+  (scenes-of-it-all 48) rings-over
+  ; The tune it found once more, from further off; and home.
+  (section 8 quiet 0.5 (over (loop way)) (lead (loop (far hook))) (held (loop (low way))) (keys (loop (arp 1 way))))
+  (section 4 close 0.45 (over (chords (1 4))) (lead (tune (1 6) (- 10))) (held (low (chords (1 4)))) (keys (chords (1 4)))))
