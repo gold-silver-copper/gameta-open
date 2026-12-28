@@ -208,6 +208,7 @@ fn scores(what: &[String]) -> Result<(), String> {
                 let mut song = chip::Chip::new(m.bpm, &shots)?;
                 write("chip.wav", song.seconds(), &mut song)?;
             }
+            "set" => dub::player::wav_keys(12, "set.wav")?,
             seed => {
                 let n = seed.parse().map_err(|_| format!("what is {seed}?"))?;
                 dub::player::wav(n, &format!("dub-{n}.wav"))?;

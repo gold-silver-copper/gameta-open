@@ -961,6 +961,38 @@ fn save(seeds: Seeds, name: &str) -> Result<(), String> {
     writeln!(f, "song {} bass {} drums {} melody {}  {name}", seeds.song, seeds.bass, seeds.drums, seeds.melody).map_err(|e| format!("{}: {e}", path.display()))
 }
 
+/// Scratch: a set with keys pressed at set times.
+pub fn wav_keys(seed: u64, path: &str) -> Result<(), String> {
+    let keys = [
+        (25.0, Control::NewSong),
+        (70.0, Control::Build(true)),
+        (90.0, Control::Build(false)),
+        (110.0, Control::Reroll(Part::Bass)),
+    ];
+    let mut j = Jukebox::start(seed, true)?;
+    let mut samples: Vec<f32> = Vec::new();
+    let (mut next, mut was) = (0, (0, false));
+    while samples.len() < (SR * 2.0 * 270.0) as usize {
+        let t = samples.len() as f32 / SR / 2.0;
+        if let Some((at, key)) = keys.get(next)
+            && t >= *at
+        {
+            j.control(*key);
+            next += 1;
+        }
+        j.frame(1.0 / 30.0);
+        samples.append(&mut j.heard);
+        if let Some(s) = j.snapshot() {
+            let now = (s.meters.id, s.meters.holding);
+            if now != was {
+                println!("SET {t:6.1} s: song {} {} holding {} beat {:.1} mixing {:.2}", now.0, s.name, now.1, s.meters.beat, s.meters.mixing);
+                was = now;
+            }
+        }
+    }
+    synth::play::wav::write(std::path::Path::new(path), &samples).map_err(|e| format!("{path}: {e}"))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
