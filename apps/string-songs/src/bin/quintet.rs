@@ -1,5 +1,5 @@
 //! A short piece for string quintet in D minor, written as data and played
-//! on the bowed-string models (`synth::instruments::node::Cello`: two violins, a
+//! on the bowed-string models (`synth::instruments::node::CellistPart`: two violins, a
 //! viola, a cello and a double bass), each through a strip of one desk into
 //! a hall and a master.
 //!
@@ -18,11 +18,14 @@
 
 use std::process::ExitCode;
 
+use dsp::cello::Ask;
 use dsp::{Bowing, MasterSettings};
+use string_songs::{
+    ANSWER, GRID, HALL, ROUND, TUNE, asked, broken, finish, seconds, sixteenths, swell, tempo,
+};
 use synth::fx::desk::{Desk, Track};
-use synth::instruments::node::{Cello, Drawn, cello};
-use synth::song::{NodeRef, Note, Song, SongBuilder};
-use string_songs::{ANSWER, GRID, HALL, ROUND, TUNE, asked, broken, finish, seconds, sixteenths, swell, tempo};
+use synth::instruments::node::{CelloPreset, cello};
+use synth::song::{Beat, Song, SongBuilder};
 
 /// Thousandths of a beat a minute.
 const MBPM: u32 = 72_000;
@@ -43,30 +46,32 @@ const UNDER: [[f32; 2]; 8] = [
 /// The viola's tremolo under the answer, a note a bar.
 const SHIMMER: [f32; 8] = [57.0, 58.0, 57.0, 55.0, 58.0, 57.0, 53.0, 57.0];
 
-/// The five players.
+/// What a player is given: when each note begins, how long it is, how it is drawn.
+type Notes = Vec<(Beat, Beat, Ask)>;
+
+/// The five players' parts.
+#[derive(Default)]
 struct Quintet {
-    first: NodeRef<Cello>,
-    second: NodeRef<Cello>,
-    viola: NodeRef<Cello>,
-    cello: NodeRef<Cello>,
-    bass: NodeRef<Cello>,
+    first: Notes,
+    second: Notes,
+    viola: Notes,
+    cello: Notes,
+    bass: Notes,
 }
 
 /// One note of `who`, at sixteenth `step` of `bar`.
 fn bow(
-    s: &mut SongBuilder,
-    who: NodeRef<Cello>,
+    who: &mut Notes,
     (bar, step, len): (usize, usize, usize),
     (pitch, bowing): (f32, Bowing),
     loud: f32,
 ) {
     let at = sixteenths(bar * GRID + step);
-    let hit = Drawn::at(pitch).bowing(bowing);
-    s.note(who, Note::new(at, sixteenths(len), hit).velocity(loud));
+    who.push((at, sixteenths(len), CelloPreset::drawn(pitch, bowing, loud)));
 }
 
 /// Bars 1 to 4 and 5 to 12: the accompaniment, the tune over it from bar 5.
-fn first_half(s: &mut SongBuilder, q: &Quintet) {
+fn first_half(q: &mut Quintet) {
     for bar in 0..12 {
         let Some(c) = ROUND.get(bar % 8).copied() else {
             continue;
@@ -77,29 +82,34 @@ fn first_half(s: &mut SongBuilder, q: &Quintet) {
         let lift = if intro { 1.5 } else { 1.0 };
         // The inner voices, over the fingerboard until the tune comes.
         let inner = if intro { Bowing::Tasto } else { Bowing::Long };
-        bow(s, q.second, (bar, 0, GRID), (c.second, inner), 0.5 * lift);
-        bow(s, q.viola, (bar, 0, GRID), (c.viola, inner), 0.5 * lift);
+        bow(&mut q.second, (bar, 0, GRID), (c.second, inner), 0.5 * lift);
+        bow(&mut q.viola, (bar, 0, GRID), (c.viola, inner), 0.5 * lift);
         for (i, pitch) in broken(c).into_iter().enumerate() {
             let lean = if i % 4 == 0 { 0.66 } else { 0.55 };
             let how = (pitch, Bowing::Pizzicato);
-            bow(s, q.cello, (bar, 2 * i, 2), how, lean * lift);
+            bow(&mut q.cello, (bar, 2 * i, 2), how, lean * lift);
         }
         if intro {
             for step in [0, 8] {
-                bow(s, q.bass, (bar, step, 8), (c.bass, Bowing::Pizzicato), 0.95);
+                bow(
+                    &mut q.bass,
+                    (bar, step, 8),
+                    (c.bass, Bowing::Pizzicato),
+                    0.95,
+                );
             }
             continue;
         }
-        bow(s, q.bass, (bar, 0, GRID), (c.bass, Bowing::Long), 0.6);
+        bow(&mut q.bass, (bar, 0, GRID), (c.bass, Bowing::Long), 0.6);
         for &(step, len, pitch) in TUNE.get(phrase).copied().unwrap_or(&[]) {
             let loud = 0.78 * swell(phrase, step);
-            bow(s, q.first, (bar, step, len), (pitch, Bowing::Long), loud);
+            bow(&mut q.first, (bar, step, len), (pitch, Bowing::Long), loud);
         }
     }
 }
 
 /// Bars 13 to 20: the answer, fuller.
-fn second_half(s: &mut SongBuilder, q: &Quintet) {
+fn second_half(q: &mut Quintet) {
     for phrase in 0..8 {
         let bar = 12 + phrase;
         let Some(c) = ROUND.get(phrase).copied() else {
@@ -107,54 +117,54 @@ fn second_half(s: &mut SongBuilder, q: &Quintet) {
         };
         for &(step, len, pitch) in ANSWER.get(phrase).copied().unwrap_or(&[]) {
             let loud = 0.9 * swell(phrase, step);
-            bow(s, q.first, (bar, step, len), (pitch, Bowing::Long), loud);
+            bow(&mut q.first, (bar, step, len), (pitch, Bowing::Long), loud);
         }
         let halves = UNDER.get(phrase).copied().unwrap_or([c.second; 2]);
         for (i, pitch) in halves.into_iter().enumerate() {
             let loud = 0.62 * swell(phrase, 8 * i);
-            bow(s, q.second, (bar, 8 * i, 8), (pitch, Bowing::Long), loud);
+            bow(&mut q.second, (bar, 8 * i, 8), (pitch, Bowing::Long), loud);
         }
         let high = SHIMMER.get(phrase).copied().unwrap_or(c.viola);
-        bow(s, q.viola, (bar, 0, GRID), (high, Bowing::Tremolo), 0.45);
+        bow(&mut q.viola, (bar, 0, GRID), (high, Bowing::Tremolo), 0.45);
         // The cello's short strokes: root, octave, fifth, octave.
         for i in 0..8 {
             let over = [0.0, 12.0, 7.0, 12.0].get(i % 4).copied().unwrap_or(0.0);
             let lean = if i % 4 == 0 { 0.8 } else { 0.62 };
             let how = (c.cello + over, Bowing::Staccato);
-            bow(s, q.cello, (bar, 2 * i, 2), how, lean);
+            bow(&mut q.cello, (bar, 2 * i, 2), how, lean);
         }
-        bow(s, q.bass, (bar, 0, GRID), (c.bass, Bowing::Long), 0.75);
+        bow(&mut q.bass, (bar, 0, GRID), (c.bass, Bowing::Long), 0.75);
     }
 }
 
 /// Bars 21 to 24: Gm, A, and D major held for two bars under a plucked
 /// chord climbing through it.
-fn close(s: &mut SongBuilder, q: &Quintet) {
+fn close(q: &mut Quintet) {
     let long = Bowing::Long;
     // Gm.
-    bow(s, q.first, (20, 0, GRID), (74.0, long), 0.7);
-    bow(s, q.second, (20, 0, GRID), (70.0, long), 0.55);
-    bow(s, q.viola, (20, 0, GRID), (62.0, long), 0.55);
-    bow(s, q.cello, (20, 0, GRID), (55.0, long), 0.6);
-    bow(s, q.bass, (20, 0, GRID), (31.0, long), 0.65);
+    bow(&mut q.first, (20, 0, GRID), (74.0, long), 0.7);
+    bow(&mut q.second, (20, 0, GRID), (70.0, long), 0.55);
+    bow(&mut q.viola, (20, 0, GRID), (62.0, long), 0.55);
+    bow(&mut q.cello, (20, 0, GRID), (55.0, long), 0.6);
+    bow(&mut q.bass, (20, 0, GRID), (31.0, long), 0.65);
     // A, its leading tone on top.
-    bow(s, q.first, (21, 0, 12), (73.0, long), 0.62);
-    bow(s, q.first, (21, 12, 4), (76.0, long), 0.55);
-    bow(s, q.second, (21, 0, GRID), (69.0, long), 0.5);
-    bow(s, q.viola, (21, 0, GRID), (64.0, long), 0.5);
-    bow(s, q.cello, (21, 0, GRID), (57.0, long), 0.55);
-    bow(s, q.bass, (21, 0, GRID), (33.0, long), 0.6);
+    bow(&mut q.first, (21, 0, 12), (73.0, long), 0.62);
+    bow(&mut q.first, (21, 12, 4), (76.0, long), 0.55);
+    bow(&mut q.second, (21, 0, GRID), (69.0, long), 0.5);
+    bow(&mut q.viola, (21, 0, GRID), (64.0, long), 0.5);
+    bow(&mut q.cello, (21, 0, GRID), (57.0, long), 0.55);
+    bow(&mut q.bass, (21, 0, GRID), (33.0, long), 0.6);
     // D major, quietly, over the fingerboard.
     let soft = Bowing::Tasto;
-    bow(s, q.first, (22, 0, 2 * GRID), (74.0, soft), 0.6);
-    bow(s, q.second, (22, 0, 2 * GRID), (66.0, soft), 0.5);
-    bow(s, q.viola, (22, 0, 2 * GRID), (57.0, soft), 0.5);
-    bow(s, q.bass, (22, 0, 2 * GRID), (38.0, long), 0.55);
+    bow(&mut q.first, (22, 0, 2 * GRID), (74.0, soft), 0.6);
+    bow(&mut q.second, (22, 0, 2 * GRID), (66.0, soft), 0.5);
+    bow(&mut q.viola, (22, 0, 2 * GRID), (57.0, soft), 0.5);
+    bow(&mut q.bass, (22, 0, 2 * GRID), (38.0, long), 0.55);
     for (i, pitch) in [38.0, 45.0, 50.0, 54.0, 57.0, 62.0].into_iter().enumerate() {
         let how = (pitch, Bowing::Pizzicato);
-        bow(s, q.cello, (22, 2 * i, 8), how, 0.6 - 0.04 * i as f32);
+        bow(&mut q.cello, (22, 2 * i, 8), how, 0.6 - 0.04 * i as f32);
     }
-    bow(s, q.cello, (23, 0, GRID), (38.0, soft), 0.45);
+    bow(&mut q.cello, (23, 0, GRID), (38.0, soft), 0.45);
 }
 
 /// The whole piece as a song.
@@ -163,8 +173,18 @@ fn song() -> Result<Song, String> {
     let desk = Desk::with_master(&mut s, HALL, MasterSettings::BAND);
     // Each player its own bow noise, seated left to right as a quartet
     // sits, the bass behind the cello.
-    let mut seat = |preset, seed, level, pan, room| {
-        let player = s.add(Cello::new(preset).seed(seed));
+    let mut q = Quintet::default();
+    first_half(&mut q);
+    second_half(&mut q);
+    close(&mut q);
+    for (preset, notes, seed, level, pan, room) in [
+        (cello::VIOLIN, q.first, 11, 2.0, -0.3, -10.0),
+        (cello::VIOLIN, q.second, 23, 0.0, -0.12, -10.0),
+        (cello::VIOLA, q.viola, 37, 1.0, 0.15, -10.0),
+        (cello::CELLO, q.cello, 41, 4.0, 0.35, -12.0),
+        (cello::BASS, q.bass, 53, 2.0, 0.2, -16.0),
+    ] {
+        let player = preset.plays(&mut s, seed, notes)?;
         let track = Track {
             level,
             pan,
@@ -172,18 +192,7 @@ fn song() -> Result<Song, String> {
             ..Track::PLAIN
         };
         desk.track(&mut s, player.pair(), track);
-        player
-    };
-    let q = Quintet {
-        first: seat(cello::VIOLIN, 11, 2.0, -0.3, -10.0),
-        second: seat(cello::VIOLIN, 23, 0.0, -0.12, -10.0),
-        viola: seat(cello::VIOLA, 37, 1.0, 0.15, -10.0),
-        cello: seat(cello::CELLO, 41, 4.0, 0.35, -12.0),
-        bass: seat(cello::BASS, 53, 2.0, 0.2, -16.0),
-    };
-    first_half(&mut s, &q);
-    second_half(&mut s, &q);
-    close(&mut s, &q);
+    }
     s.build().map_err(|e| format!("{e:?}"))
 }
 

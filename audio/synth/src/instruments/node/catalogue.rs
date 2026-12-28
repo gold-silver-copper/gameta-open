@@ -5,7 +5,7 @@
 //! Each family keeps its rows as typed constants in its own module (its
 //! `PRESETS`); a row added there is in the catalogue with no other edit. A
 //! family is one line of [`catalogue`]. Typed use goes through the family's
-//! own types (`FmSynth::new(synth::BASS)`, `Cello::named("cello")`); this is
+//! own types (`FmSynth::new(synth::BASS)`, `CelloPreset::named("cello")`); this is
 //! the erased view: what a list shows, and what a tour plays.
 
 use super::{
@@ -13,15 +13,16 @@ use super::{
     PipePedal, Riser, Supersaws, Tines, Tonewheels, WaveSynth, gabber, modelled, riser,
 };
 use super::{
-    Band, Bars, Brass, Cello, Choirs, Drum, EightPreset, Eights, Guitar, Kit, Lutes, Pad, Pick,
-    Pipes, Stroke, Swell, Wobble, Woodwind, Wub, band, blown, cello, eight, guitar, kit, pad,
-    played, struck, sung, synth, tines, wobble,
+    Band, Bars, Brass, CellistPart, CelloPreset, Choirs, Drum, EightPreset, Eights, Guitar, Kit,
+    Lutes, Pad, Pick, Pipes, Stroke, Swell, Wobble, Woodwind, Wub, band, blown, cello, eight,
+    guitar, kit, pad, played, struck, sung, synth, tines, wobble,
 };
 use super::{Listed, octave_in};
 use crate::fx::desk::{Desk, Track};
 use crate::instruments::Kind as Role;
 use crate::sheet::{self, Sound};
 use crate::song::{Beat, Kind, NodeRef, Note, Pair, PortSpec, STEADY_VOICES, SongBuilder};
+use dsp::cello::{Ask, Bowing};
 
 /// `notes` written for node `n`, `hit` finding what each asks for. A note that is not there
 /// for as long as it is held (`lasts`) is struck on its start only.
@@ -378,6 +379,63 @@ impl Entry for Own<Guitar> {
     }
 }
 
+impl Entry for Own<CelloPreset> {
+    fn name(&self) -> &'static str {
+        self.name
+    }
+    fn says(&self) -> &'static str {
+        self.says
+    }
+    fn kind(&self) -> &'static str {
+        self.kind
+    }
+    fn shape(&self) -> &'static str {
+        "cello: a line read before it is played, four coupled strings on one body"
+    }
+    fn role(&self) -> Role {
+        self.role
+    }
+    fn lasts(&self) -> bool {
+        true
+    }
+    fn hits(&self) -> Vec<&'static str> {
+        CelloPreset::strokes(60.0, 1.0).map(|s| s.0).to_vec()
+    }
+    fn ports(&self) -> &'static [PortSpec] {
+        CellistPart::PORTS
+    }
+    fn play(&self, s: &mut SongBuilder, notes: &[sheet::Note]) -> Result<Vec<Pair>, String> {
+        let (lo, hi) = self.recipe.range();
+        let mut line = Vec::new();
+        for n in notes {
+            let ask = match n.sound {
+                Sound::Pitch(p) => {
+                    octave_in(p, (lo, hi)).map(|p| CelloPreset::drawn(p, Bowing::Long, n.loud))
+                }
+                Sound::Stroke(word) => (CelloPreset::strokes(0.5 * (lo + hi), n.loud).iter())
+                    .find(|s| s.0 == word)
+                    .map(|s| s.1),
+            };
+            let ask = ask.ok_or_else(|| format!("\"{}\" has no {:?}", self.name, n.sound))?;
+            line.push((sheet::beat(n.at), sheet::beat(n.len.max(1)), ask));
+        }
+        Ok(vec![self.recipe.plays(s, cello::SEED, line)?.pair()])
+    }
+    fn tour(&self, s: &mut SongBuilder, desk: &mut Desk, from: i64) -> Result<usize, String> {
+        let level = authored(self.name)?;
+        let r = root(self.recipe.range(), self.role);
+        let phrase = phrase(self.role);
+        let line = phrase.iter().map(|&(on, len, up, slur)| {
+            let ask = CelloPreset::drawn(r + up, Bowing::Long, 0.8);
+            (at(from + on), at(len), Ask { slur, ..ask })
+        });
+        let n = self.recipe.plays(s, cello::SEED, line.collect())?;
+        route(desk, s, n.pair(), self.role, level);
+        let ends = phrase.iter().map(|n| (n.0 + n.1) as usize);
+        Ok(ends.max().unwrap_or(0))
+    }
+}
+
 impl Entry for Own<Pad> {
     fn name(&self) -> &'static str {
         self.name
@@ -572,9 +630,15 @@ pub fn catalogue() -> Vec<Box<dyn Entry>> {
     all.extend(rows(band::SUPERSAWS, "Supersaws", |p| {
         (Supersaws::new(*p), p.name, p.says, p.kind)
     }));
-    all.extend(rows(cello::PRESETS, "Cello", |p| {
-        (Cello::new(*p), p.name, p.says, p.kind)
-    }));
+    for p in cello::PRESETS {
+        all.push(Box::new(Own {
+            recipe: *p,
+            name: p.name,
+            says: p.says,
+            kind: "Cello",
+            role: p.kind,
+        }));
+    }
     all.extend(rows(blown::BRASS_PRESETS, "Brass", |p| {
         (Brass::new(*p), p.name, p.says, p.kind)
     }));

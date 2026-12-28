@@ -10,11 +10,11 @@
 //! 909 to 6 dB of crest).
 
 use crate::etudes::{Etude, GRID, Refused, map, sixteenths};
-use dsp::MasterSettings;
+use dsp::{Bowing, MasterSettings};
 use synth::fx::desk::{Desk, Space, Track};
 use synth::instruments::node::kit::{self, Drum, Kit, Stroke};
 use synth::instruments::node::{
-    Bars, Cello, Drawn, Pad, Riser, Struck, Sweep, Swell, Way, Wobble, Wub, cello, pad, riser,
+    Bars, CelloPreset, Pad, Riser, Struck, Sweep, Swell, Way, Wobble, Wub, cello, pad, riser,
     struck, wobble,
 };
 use synth::instruments::storm::Group;
@@ -50,7 +50,7 @@ fn song() -> Result<Song, Refused> {
     let k = s.add(Kit::new(kit::TR909));
     let bass = s.add(Wobble::new(wobble::GROWL));
     let (pads, cloud) = pad::ensembled(&mut s, Pad::of(pad::DARK_PADS));
-    let lead = s.add(Cello::new(cello::VIOLIN));
+    let mut lead = Vec::new();
     let tam = s.add(Bars::new(struck::TAM_TAM));
     let siren = s.add(Riser::new(riser::RAVE));
     let bed = s.add(Riser::new(riser::NOISE));
@@ -76,7 +76,6 @@ fn song() -> Result<Song, Refused> {
     };
     desk.track(&mut s, bass.pair(), low);
     desk.track(&mut s, cloud, place(-10.0, -8.0));
-    desk.track(&mut s, lead.pair(), place(4.0, -10.0));
     desk.track(&mut s, tam.pair(), place(-8.0, -6.0));
     desk.track(&mut s, siren.pair(), place(-14.0, -10.0));
     desk.track(&mut s, bed.pair(), place(-22.0, -14.0));
@@ -132,11 +131,11 @@ fn song() -> Result<Song, Refused> {
                 );
             }
         }
-        {
-            let tremolo = Drawn::at(high).bowing(dsp::Bowing::Tremolo);
-            s.note(lead, Note::new(pos(b, 0), bar, tremolo).velocity(0.8));
-        }
+        let tremolo = CelloPreset::drawn(high, Bowing::Tremolo, 0.8);
+        lead.push((pos(b, 0), bar, tremolo));
     }
+    let lead = cello::VIOLIN.plays(&mut s, cello::SEED, lead)?;
+    desk.track(&mut s, lead.pair(), place(4.0, -10.0));
     s.build().map_err(|e| format!("industrial-band: {e:?}"))
 }
 

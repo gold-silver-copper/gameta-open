@@ -40,7 +40,7 @@ pub use player::{Ask, Cellist, Ear, Lies, Section, Turns};
 pub use size::{Playing, Size, Wood};
 use string::{Hair, Str};
 pub use string::{STOPS, Stop, Strung};
-pub use stroke::{Bowing, Drawing, Pluck};
+pub use stroke::{Bowing, Drawing};
 
 /// The cello's own figures ([`Size::CELLO`]): its strings' sounding
 /// length, nut to bridge (m); the angle from one string to the next over

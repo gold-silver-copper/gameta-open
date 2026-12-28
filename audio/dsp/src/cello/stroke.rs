@@ -90,16 +90,6 @@ impl Bowing {
     }
 }
 
-/// A finger that pulls a string aside and lets it go, sample by sample.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct Pluck {
-    /// Seconds since the finger met the string (over the whole of it once
-    /// it is past).
-    since: f32,
-    /// How hard it pulls before it lets go (N).
-    force: f32,
-}
-
 /// How long a finger takes to pull the string aside, and how long the
 /// string takes to roll off its tip (seconds).
 pub const PULLS: f32 = 0.012;
@@ -119,30 +109,4 @@ pub fn pulled(since: f32) -> Option<f32> {
     }
 }
 
-impl Pluck {
-    pub const NONE: Pluck = Pluck {
-        since: 1.0,
-        force: 0.0,
-    };
-
-    pub fn new(force: f32) -> Pluck {
-        Pluck { since: 0.0, force }
-    }
-
-    /// Its pull now (N), `dt` seconds after the last.
-    pub fn step(&mut self, dt: f32) -> f32 {
-        let Some(held) = pulled(self.since) else {
-            return 0.0;
-        };
-        self.since += dt;
-        self.force * held
-    }
-
-    /// Whether the finger is still at the string.
-    pub fn pulls(&self) -> bool {
-        self.since < PULLS + ROLLS
-    }
-}
-
 crate::restore_copy!(Bowing);
-crate::restore_copy!(Pluck);

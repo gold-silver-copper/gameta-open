@@ -20,14 +20,15 @@
 
 use std::process::ExitCode;
 
-use dsp::{Bowing, Keystroke, MasterSettings, Pluck};
 use ::synth::fx::desk::{Desk, Track};
 use ::synth::instruments::Played;
 use ::synth::instruments::node::{
-    Cello, Clavinet, Drawn, FmSynth, Grand, Guitar, Hands, Harpsichord, Keyed, Lutes,
-    Pick, Plucked, Tone, cello, guitar, sounds, struck, synth,
+    CelloPreset, Clavinet, FmSynth, Grand, Guitar, Hands, Harpsichord, Keyed, Lutes, Pick, Plucked,
+    Tone, cello, guitar, sounds, struck, synth,
 };
-use ::synth::song::{Kind, NodeRef, Note, Pair, Song, SongBuilder};
+use ::synth::song::{Beat, Kind, NodeRef, Note, Pair, Song, SongBuilder};
+use dsp::cello::Ask;
+use dsp::{Bowing, Keystroke, MasterSettings, Pluck};
 use string_songs::{
     ANSWER, Chord, GRID, HALL, ROUND, Step, TUNE, asked, broken, finish, seconds, sixteenths,
     swell, tempo,
@@ -74,7 +75,8 @@ const TOGETHER: f32 = 0.5;
 /// An instrument in the song, by the kind of node it is.
 #[derive(Clone, Copy)]
 enum Voice {
-    Bow(NodeRef<Cello>),
+    /// One of the song's bows ([`Score::bows`]).
+    Bow(usize),
     Hand(NodeRef<Hands>),
     Lute(NodeRef<Lutes>),
     Grand(NodeRef<Grand>),
@@ -82,6 +84,34 @@ enum Voice {
     Clavinet(NodeRef<Clavinet>),
     Fm(NodeRef<FmSynth>),
     Guitar(NodeRef<Guitar>),
+}
+
+/// A bowed player: who it is, whose hands, its trim and its pan, and all it is to play
+/// (when, how long, how), which it reads before it begins.
+struct Bowed {
+    preset: CelloPreset,
+    seed: u32,
+    place: (f32, f32),
+    notes: Vec<(Beat, Beat, Ask)>,
+}
+
+/// The song as it is written.
+struct Score {
+    song: SongBuilder,
+    bows: Vec<Bowed>,
+}
+
+impl Score {
+    /// A bowed player more.
+    fn bow(&mut self, preset: CelloPreset, seed: u32, place: (f32, f32)) -> Voice {
+        self.bows.push(Bowed {
+            preset,
+            seed,
+            place,
+            notes: Vec::new(),
+        });
+        Voice::Bow(self.bows.len() - 1)
+    }
 }
 
 /// How a note is played, where its instrument can.
@@ -103,12 +133,13 @@ impl Voice {
     /// One note, `len` sixteenths from sixteenth `at` of the song.
     fn sound(
         self,
-        s: &mut SongBuilder,
+        score: &mut Score,
         (at, len): (usize, usize),
         (pitch, touch): (f32, Touch),
         loud: f32,
     ) {
         let (at, len) = (sixteenths(at), sixteenths(len));
+        let s = &mut score.song;
         let pluck = if touch == Touch::Shaken {
             Pluck::Tremolo
         } else {
@@ -122,8 +153,10 @@ impl Voice {
                     Touch::Pizzicato => Bowing::Pizzicato,
                     Touch::Plain | Touch::Slurred => Bowing::Long,
                 };
-                let hit = Drawn::at(pitch).bowing(bowing);
-                s.note(n, Note::new(at, len, hit).velocity(loud));
+                if let Some(b) = score.bows.get_mut(n) {
+                    b.notes
+                        .push((at, len, CelloPreset::drawn(pitch, bowing, loud)));
+                }
             }
             Voice::Hand(n) => {
                 let tone = if touch == Touch::Slurred {
@@ -229,7 +262,7 @@ fn seat<K: Kind + 'static>(
 }
 
 /// Everyone seated on `desk`.
-fn players(s: &mut SongBuilder, desk: &Desk) -> Players {
+fn players(s: &mut Score, desk: &Desk) -> Players {
     let mut all = Vec::new();
     let mut add = |family, name, voice, shift, solo| {
         all.push(Player {
@@ -261,10 +294,16 @@ fn players(s: &mut SongBuilder, desk: &Desk) -> Players {
         (cello::FIDDLE, 0.0),
     ] {
         let at = (0.0, pan(shift < -12.0 && preset.name != "cello"));
-        let node = seat(s, desk, Cello::new(preset), preset.name, at);
-        add("bowed", preset.name, Voice::Bow(node), shift, Solo::Tune);
+        let voice = s.bow(preset, cello::SEED, at);
+        add("bowed", preset.name, voice, shift, Solo::Tune);
     }
-    let erhu = seat(s, desk, Hands::new(Played::Erhu), "erhu", (0.0, pan(false)));
+    let erhu = seat(
+        &mut s.song,
+        desk,
+        Hands::new(Played::Erhu),
+        "erhu",
+        (0.0, pan(false)),
+    );
     add("bowed", "erhu", Voice::Hand(erhu), 12.0, Solo::Slurred);
     for (preset, shift, solo) in [
         (struck::OUD, -12.0, Solo::Tune),
@@ -276,40 +315,78 @@ fn players(s: &mut SongBuilder, desk: &Desk) -> Players {
         (struck::KOTO, 0.0, Solo::Tune),
         (struck::TANPURA, -12.0, Solo::Tune),
     ] {
-        let node = seat(s, desk, Lutes::new(preset), preset.name, (0.0, pan(false)));
+        let node = seat(
+            &mut s.song,
+            desk,
+            Lutes::new(preset),
+            preset.name,
+            (0.0, pan(false)),
+        );
         add("plucked", preset.name, Voice::Lute(node), shift, solo);
     }
     for (preset, shift) in [(synth::SITAR, 0.0), (synth::UPRIGHT, -24.0)] {
         let at = (0.0, pan(shift < -12.0));
-        let node = seat(s, desk, FmSynth::new(preset), preset.name, at);
+        let node = seat(&mut s.song, desk, FmSynth::new(preset), preset.name, at);
         add("plucked", preset.name, Voice::Fm(node), shift, Solo::Tune);
     }
-    let grand = seat(s, desk, Grand::new(), "grand piano", (0.0, pan(false)));
-    add("keyed", "grand piano", Voice::Grand(grand), 0.0, Solo::TwoHands);
+    let grand = seat(
+        &mut s.song,
+        desk,
+        Grand::new(),
+        "grand piano",
+        (0.0, pan(false)),
+    );
+    add(
+        "keyed",
+        "grand piano",
+        Voice::Grand(grand),
+        0.0,
+        Solo::TwoHands,
+    );
     let harpsichord = Harpsichord::new();
-    let node = seat(s, desk, harpsichord, "harpsichord", (0.0, pan(false)));
-    add("keyed", "harpsichord", Voice::Harpsichord(node), 0.0, Solo::TwoHands);
-    let node = seat(s, desk, Clavinet::new(), "clavinet", (0.0, pan(false)));
-    add("keyed", "clavinet", Voice::Clavinet(node), 0.0, Solo::TwoHands);
+    let node = seat(
+        &mut s.song,
+        desk,
+        harpsichord,
+        "harpsichord",
+        (0.0, pan(false)),
+    );
+    add(
+        "keyed",
+        "harpsichord",
+        Voice::Harpsichord(node),
+        0.0,
+        Solo::TwoHands,
+    );
+    let node = seat(
+        &mut s.song,
+        desk,
+        Clavinet::new(),
+        "clavinet",
+        (0.0, pan(false)),
+    );
+    add(
+        "keyed",
+        "clavinet",
+        Voice::Clavinet(node),
+        0.0,
+        Solo::TwoHands,
+    );
     for (preset, name, shift) in [
         (guitar::CLEAN, "clean guitar", 0.0),
         (guitar::LEAD_GUITAR, "lead guitar", 12.0),
         (guitar::BASSGTR, "bass guitar", -24.0),
     ] {
         let at = (0.0, pan(shift < -12.0));
-        let node = s.add(Guitar::with(preset.patch));
-        strip(s, desk, node.pair(), preset.name, at);
+        let node = s.song.add(Guitar::with(preset.patch));
+        strip(&mut s.song, desk, node.pair(), preset.name, at);
         add("electric", name, Voice::Guitar(node), shift, Solo::Tune);
     }
     // The backing is its own three players, quieter and further back.
-    let back = |s: &mut SongBuilder, preset: cello::CelloPreset, seed, pan| {
-        let recipe = Cello::new(preset).seed(seed);
-        Voice::Bow(seat(s, desk, recipe, preset.name, (-5.0, pan)))
-    };
     let under = [
-        back(s, cello::BASS, 7, 0.0),
-        back(s, cello::VIOLIN, 13, -0.3),
-        back(s, cello::VIOLA, 17, 0.3),
+        s.bow(cello::BASS, 7, (-5.0, 0.0)),
+        s.bow(cello::VIOLIN, 13, (-5.0, -0.3)),
+        s.bow(cello::VIOLA, 17, (-5.0, 0.3)),
     ];
     Players { all, under }
 }
@@ -327,7 +404,7 @@ fn on(bar: usize) -> Option<(Chord, &'static [Step], &'static [Step])> {
 
 /// The backing's bar: the bass plucked on one and three, the inner voices
 /// held over the fingerboard.
-fn backing(s: &mut SongBuilder, [bass, high, mid]: [Voice; 3], bar: usize, c: Chord) {
+fn backing(s: &mut Score, [bass, high, mid]: [Voice; 3], bar: usize, c: Chord) {
     let at = bar * GRID;
     for step in [0, 8] {
         bass.sound(s, (at + step, 8), (c.bass, Touch::Pizzicato), 0.75);
@@ -337,7 +414,7 @@ fn backing(s: &mut SongBuilder, [bass, high, mid]: [Voice; 3], bar: usize, c: Ch
 }
 
 /// Solo `index`: two bars of the tune on `p`, where the tune sits on it.
-fn spot(s: &mut SongBuilder, p: Player, index: usize, under: [Voice; 3]) {
+fn spot(s: &mut Score, p: Player, index: usize, under: [Voice; 3]) {
     for bar in index * SPOT..(index + 1) * SPOT {
         let Some((c, tune, _)) = on(bar) else {
             continue;
@@ -364,7 +441,7 @@ fn spot(s: &mut SongBuilder, p: Player, index: usize, under: [Voice; 3]) {
 }
 
 /// A bar of everyone: `k` bars into the finale.
-fn together(s: &mut SongBuilder, who: &Players, bar: usize, k: usize) -> Result<(), String> {
+fn together(s: &mut Score, who: &Players, bar: usize, k: usize) -> Result<(), String> {
     let Some((c, tune, answer)) = on(bar) else {
         return Ok(());
     };
@@ -428,7 +505,7 @@ fn together(s: &mut SongBuilder, who: &Players, bar: usize, k: usize) -> Result<
 
 /// The last chord, D major: the bows hold it, the rest climb it an eighth
 /// apart from the bottom and let it ring.
-fn close(s: &mut SongBuilder, who: &Players, bar: usize) -> Result<(), String> {
+fn close(s: &mut Score, who: &Players, bar: usize) -> Result<(), String> {
     let at = bar * GRID;
     let whole = CLOSE * GRID;
     for (name, pitch) in [
@@ -472,8 +549,12 @@ fn close(s: &mut SongBuilder, who: &Players, bar: usize) -> Result<(), String> {
 /// The whole tour as a song, and who is heard from when (bars).
 fn song() -> Result<(Song, Vec<(usize, String)>), String> {
     sounds::book()?;
-    let mut s = SongBuilder::new(tempo(MBPM)?);
-    let desk = Desk::with_master(&mut s, HALL, MasterSettings::BAND);
+    let mut song = SongBuilder::new(tempo(MBPM)?);
+    let desk = Desk::with_master(&mut song, HALL, MasterSettings::BAND);
+    let mut s = Score {
+        song,
+        bows: Vec::new(),
+    };
     let who = players(&mut s, &desk);
     let mut heard = Vec::new();
     for (index, p) in who.all.iter().enumerate() {
@@ -487,7 +568,11 @@ fn song() -> Result<(Song, Vec<(usize, String)>), String> {
     heard.push((finale, "everyone".to_string()));
     close(&mut s, &who, finale + FINALE)?;
     heard.push((finale + FINALE, "the last chord".to_string()));
-    let song = s.build().map_err(|e| format!("{e:?}"))?;
+    for b in s.bows {
+        let player = b.preset.plays(&mut s.song, b.seed, b.notes)?;
+        strip(&mut s.song, &desk, player.pair(), b.preset.name, b.place);
+    }
+    let song = s.song.build().map_err(|e| format!("{e:?}"))?;
     Ok((song, heard))
 }
 

@@ -812,7 +812,6 @@ fn a_note_lasts_where_its_row_says_so() {
         w,
     );
     loses(eight::PRESETS.iter().map(|p| (Eights::new(*p), p.name)), w);
-    loses(cello::PRESETS.iter().map(|p| (Cello::new(*p), p.name)), w);
     loses(
         blown::BRASS_PRESETS
             .iter()
@@ -918,15 +917,6 @@ fn every_band_row_keeps_the_voices_laws() {
         band::SUPERSAWS
             .iter()
             .map(|p| (Supersaws::new(*p), p.name.to_string())),
-    );
-}
-
-#[test]
-fn every_cello_row_keeps_the_voices_laws() {
-    rows_laws(
-        crate::instruments::node::cello::PRESETS
-            .iter()
-            .map(|p| (crate::instruments::node::Cello::new(*p), p.name.to_string())),
     );
 }
 
@@ -1432,25 +1422,24 @@ fn each_played_instrument_keeps_its_own_habit() {
     }
 }
 
-/// A slurred bow takes over the note still held, on the same bow: on every
-/// bowed row, a step wider than an octave and one down onto the open
-/// string below land on their note (within half a semitone, as near as a
-/// period is counted) with the sound never dropping out through the
-/// change (no 20 ms of it under a quarter of the softer note); slurred to
-/// nothing, it is the note begun afresh, sample for sample.
+/// A slurred bow goes on to any note: on every bowed row, a step wider than an octave
+/// and one down onto the open string below land on their note (within half a semitone,
+/// as near as a period is counted) with the sound never dropping out through the change
+/// (no 20 ms of it under a quarter of the softer note).
 #[test]
 fn a_slurred_bow_goes_on_to_any_note() {
-    use crate::instruments::node::{Cello, Drawn, cello};
+    use crate::instruments::node::{CellistPart, cello};
+    use dsp::cello::Ask;
     let ms = |seconds: f32| (seconds * SECOND as f32) as usize;
     for preset in cello::PRESETS {
-        let row = Cello::new(*preset);
-        let a = Listed::range(&row).0 + 7.0;
+        let a = preset.range().0 + 7.0;
         for b in [a + 16.0, a - 7.0] {
-            let song = solo(row, |s, n| {
-                s.note(n, note(1, 0, ms(0.62) as i64, Drawn::at(a)));
-                let slur = Drawn::at(b).slurred();
-                s.note(n, note(2, ms(0.6) as i64, ms(0.8) as i64, slur));
-            });
+            let slurred = Ask {
+                slur: true,
+                ..Ask::new(0.6, 0.8, b)
+            };
+            let part = CellistPart::new(*preset, vec![Ask::new(0.0, 0.6, a), slurred]);
+            let song = solo(part, |s, n| s.note(n, note(1, 0, ms(1.4) as i64, ())));
             let x = play(&song, ms(1.4));
             let name = preset.name;
             let hz = pitch_between(
@@ -1473,16 +1462,48 @@ fn a_slurred_bow_goes_on_to_any_note() {
                 "{name} {a} to {b}: {least} under {steady}"
             );
         }
-        let alone = |hit: Drawn| {
-            let song = solo(row, |s, n| s.note(n, note(1, 0, ms(0.5) as i64, hit)));
-            play(&song, ms(0.6))
-        };
-        assert_same(
-            &alone(Drawn::at(a).slurred()),
-            &alone(Drawn::at(a)),
-            &format!("{}: slurred to nothing", preset.name),
-        );
     }
+}
+
+/// Loose notes are written for a bowed player as one line, whatever order they come in:
+/// a note ends where the next begins, notes that begin together are a cello each, and
+/// one it does not reach is refused.
+#[test]
+fn loose_notes_are_one_line() {
+    use crate::instruments::node::cello;
+    use dsp::Bowing;
+    let drawn = |from: i64, len: i64, pitch: f32| {
+        let ask = cello::CelloPreset::drawn(pitch, Bowing::Long, 0.8);
+        (at(from), at(len), ask)
+    };
+    let half = SECOND as i64 / 2;
+    let lines = |notes: Vec<_>| {
+        let mut s = SongBuilder::new(map());
+        let node = cello::CELLO.plays(&mut s, cello::SEED, notes)?;
+        s.output(node, 0, 0);
+        let song = s.build().map_err(|e| format!("{e:?}"))?;
+        Ok::<_, String>(play(&song, SECOND))
+    };
+    let held = lines(vec![drawn(half, half, 50.0), drawn(0, 2 * half, 45.0)]);
+    let cut = lines(vec![drawn(0, half, 45.0), drawn(half, half, 50.0)]);
+    assert_same(&held.unwrap(), &cut.unwrap(), "held over the next");
+    let chord = lines(vec![drawn(0, half, 45.0), drawn(0, half, 52.0)]).unwrap();
+    let alone = lines(vec![drawn(0, half, 45.0)]).unwrap();
+    let over = |x: &[f32]| {
+        let hz = dsp::hz(52.0);
+        let of = [(hz * 0.97, hz * 1.03), (20.0, 12_000.0)];
+        let power = dsp::measure::band_power(x, RATE as f32, 4_096, 1_024, &of);
+        power[0] / power[1]
+    };
+    let (two, one) = (
+        over(&side(&chord, 0, SECOND / 2)),
+        over(&side(&alone, 0, SECOND / 2)),
+    );
+    assert!(two > 4.0 * one, "a chord's upper note: {two} against {one}");
+    assert!(
+        lines(vec![drawn(0, half, 20.0)]).is_err(),
+        "under its compass"
+    );
 }
 
 #[test]
