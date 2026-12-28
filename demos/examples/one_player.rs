@@ -115,6 +115,106 @@ fn ear(x: &[f32]) -> ([f32; 6], f32, f32) {
     )
 }
 
+/// How loud each of these is, struck from soft to hard (dB under its hardest).
+fn touch() {
+    for (row, pitch) in [
+        ("subbass", 38.0),
+        ("organ pedal", 38.0),
+        ("double bass", 38.0),
+        ("tuba", 38.0),
+        ("picked bass", 33.0),
+        ("saw lead", 78.0),
+        ("harmonica", 66.0),
+        ("cello", 66.0),
+        ("pluck", 80.0),
+        ("music box", 80.0),
+    ] {
+        let at = |loud: f32| {
+            let note = synth::sheet::Note {
+                at: 0,
+                len: 2 * synth::sheet::TICKS,
+                sound: Sound::Pitch(pitch),
+                loud,
+            };
+            let bus = synth::sheet::Bus {
+                tape: 0.0,
+                echo: 0.0,
+                level: 1.0,
+            };
+            let one =
+                synth::sheet::build_sheet(60.0, bus, &[(1, "one", row, 0.0, 0.0, 0.3)], |_| {
+                    vec![note]
+                });
+            db(rms(&render_sheet(&one, 0.0, 2.0)))
+        };
+        let top = at(1.0);
+        println!(
+            "TOUCH {row:<12} {}",
+            [0.1, 0.2, 0.35, 0.5, 0.7, 0.85]
+                .map(|l| format!("{l:.2}: {:+.1}", at(l) - top))
+                .join("  ")
+        );
+    }
+}
+
+/// Each new seat against BEFORE, ten seconds at a time.
+fn sections(name: &str, score: &'static dyn Score) {
+    let seats: &[(&str, &'static str, f32, f32)] = match name {
+        "galdr" => &[("sub", "subbass", 0.0, 0.5)],
+        "inside" => &[("sub", "subbass", 0.0, 0.55)],
+        "tserkva" => &[("sub", "subbass", 0.0, 0.42)],
+        "weather" => &[("bass", "subbass", 0.0, 0.55)],
+        "signal" => &[
+            ("sub", "subbass", 0.0, 0.62),
+            ("synth", "saw lead", 12.0, 0.3),
+        ],
+        "voyagers" => &[("synth", "saw lead", 12.0, 0.42)],
+        "watershed" => &[("harp", "pluck", 0.0, 0.45)],
+        _ => &[],
+    };
+    let sheet = score.sheet();
+    for &(seat, was, up, level) in seats {
+        let Some(p) = sheet.players.iter().find(|p| p.name == seat) else {
+            continue;
+        };
+        let now = render_sheet(&sheet.only(p.id), 0.0, length(score));
+        let mut one = sheet.only(p.id);
+        for q in &mut one.players {
+            q.who = Who::Row(was);
+            q.level = db(level);
+            q.ride.clear();
+            for n in &mut q.notes {
+                if name == "watershed" {
+                    n.len /= 4;
+                }
+                if let Sound::Pitch(x) = &mut n.sound {
+                    *x += up;
+                }
+            }
+        }
+        let old = render_sheet(&one, 0.0, length(score));
+        let d: Vec<(f32, String)> = now
+            .chunks(882_000)
+            .zip(old.chunks(882_000))
+            .map(|(a, b)| (db(rms(a)), db(rms(b))))
+            .map(|(a, b)| {
+                if b < -65.0 {
+                    (0.0, "--".into())
+                } else {
+                    (a - b, format!("{:+.0}", a - b))
+                }
+            })
+            .collect();
+        let mut m: Vec<f32> = d.iter().filter(|x| x.1 != "--").map(|x| x.0).collect();
+        m.sort_by(f32::total_cmp);
+        println!(
+            "SECTIONS {name} {seat}: middle {:+.1} | {}",
+            m.get(m.len() / 2).copied().unwrap_or(0.0),
+            d.iter().map(|x| x.1.as_str()).collect::<Vec<_>>().join(" ")
+        );
+    }
+}
+
 /// Who could sit in the seats the law emptied: each at the loudness of BEFORE, in the
 /// listener's bands against it.
 fn tries(name: &str, score: &'static dyn Score) {
@@ -460,9 +560,16 @@ fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let mode = args.first().map(String::as_str).unwrap_or("list");
     let asked = args.get(1..).unwrap_or(&[]);
+    if mode == "sections" {
+        touch();
+    }
     for (name, score) in pieces() {
         if asked.is_empty() || asked.iter().any(|a| a == name) {
             let done = match mode {
+                "sections" => {
+                    sections(name, score);
+                    Ok(())
+                }
                 "try" => {
                     tries(name, score);
                     Ok(())
