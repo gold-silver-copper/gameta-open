@@ -1,6 +1,5 @@
 //! What the bow (or a finger) does for a note.
 
-
 /// The way a note is drawn, or plucked.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Bowing {
