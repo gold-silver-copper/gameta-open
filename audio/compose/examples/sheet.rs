@@ -12,7 +12,7 @@ use synth::instruments::node::{Machine, ModelKit, Word};
 const LINE: &str = "---t--t-p-pt--s---pt-s-p-pt--t-s";
 /// Which of its own strokes each of the four is.
 const ALL: [(&str, [&str; 4]); 5] = [
-    ("darbuka", ["doum", "tek", "ka", "ka"]),
+    ("struck darbuka", ["doum", "tek", "ka", "ka"]),
     ("tapan", ["boom", "switch", "switch", "switch"]),
     ("surdo", ["open", "open", "muted", "muted"]),
     ("bodhran", ["bom", "rim", "tap", "tap"]),
