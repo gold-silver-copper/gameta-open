@@ -1104,6 +1104,38 @@ mod tests {
         assert!(p.meters.holding && quietest > 0.1, "{quietest}");
     }
 
+    /// A jump, a held build with its drop, and a mix: nothing of it allocates or frees on
+    /// the music thread.
+    #[test]
+    fn the_music_thread_leaves_memory_alone() {
+        let song = |n| compose::make(n).unwrap_or_else(|e| panic!("{e}"));
+        let mut p = Player::new(ready(song(5), 0.0));
+        let mut buf = vec![0.0f32; 2 * 512];
+        let mut play = |p: &mut Player, seconds: f32| {
+            let before = assert_no_alloc::violation_count();
+            for _ in 0..(seconds * SR / 512.0) as usize {
+                assert_no_alloc::assert_no_alloc(|| synth::play::Render::render(p, &mut buf));
+                p.ready().unwrap_or_else(|e| panic!("{e}"));
+            }
+            assert_eq!(assert_no_alloc::violation_count(), before);
+        };
+        let next = song(6);
+        let mix = f64::from(next.mix_out) - 8.0;
+        p.jump(ready(next, mix));
+        play(&mut p, 3.0);
+        p.hold(true);
+        play(&mut p, 5.0);
+        p.hold(false);
+        play(&mut p, 4.0);
+        let next = song(7);
+        let mix = f64::from(next.mix_out) - 8.0;
+        p.jump(ready(next, mix));
+        play(&mut p, 2.0);
+        p.queue(ready(song(8), 0.0));
+        play(&mut p, 32.0);
+        assert!(p.b.is_none() && p.queued.is_none(), "it has mixed");
+    }
+
     #[test]
     fn a_held_build_rises_and_drops_on_release() {
         let mut p = Player::new(ready(compose::make(8).unwrap_or_else(|e| panic!("{e}")), 0.0));
