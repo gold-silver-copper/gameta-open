@@ -9,7 +9,7 @@
 ;                     at 24, and a page says its own on top. Of all who are of one sound one
 ;                     says it, and the others have it from there;
 ;   (in-song -2.7)    how much more in a song (dB), where that phrase says too little: held
-;                     chords, long notes, a bass's riff;
+;                     chords, long notes, a bass's riff, a hand's soft strokes under a drop;
 ;   (raised 12)       how much louder it is made than it was when the first tapes were (dB): a
 ;                     take turns it down by so much, so that how hard its compressor grips is
 ;                     not up to how loud a row happens to be made;
@@ -26,6 +26,9 @@
 ;                     of it, under 0 it does more than was asked; (lacks 0.7 -0.2) where a
 ;                     stroke 4 dB softer and one 9 dB softer differ;
 ;   (made-up)         and a song makes up for it (by the first number, so far);
+;   (under-a-hand open slap muted tip)  its own strokes for a hand's `tone`, `slap`, `mute` and
+;                     `tap`, the nearest for one it hasn't; `(slap -10)` is struck so much
+;                     harder (dB): in a loud room a hand plays its soft strokes up;
 ;   (lungs 7.5)       seconds it plays on one breath at moderate force. (Not the gaida: a bag
 ;                     holds its air. Not a choir: its singers take turns.)
 (row cello (kin bowed) (level 3) (in-song -4.3) (lifted 2.1) (lacks 0.55) (made-up))
@@ -192,14 +195,14 @@
 (row struck-sub (level -7.7))
 (row struck-pad (level 13.6))
 (row timpani (level -8.4))
-(row conga (level -0.6))
-(row bongo (level 1.8))
+(row conga (kin percussion) (level -0.6) (in-song 5.3) (under-a-hand (open -8) (slap -12) (muted -5) (tip 5)))
+(row bongo (kin percussion) (level 1.8) (in-song -2.5) (under-a-hand (open -3) (slap -5) (muted -1) (tip 5)))
 (row cowbell (level -3.2))
 (row clave (level 0.3))
 (row guiro (level 14.9))
 (row tabla (level -6.1))
 (row kethuk (level 3.8))
-(row kendang (level -0.6))
+(row kendang (kin percussion) (level -0.6) (in-song 9.1) (under-a-hand (dhe -6) (tak -12.5) (ket 1) (ket 3)))
 (row gankogui (level -6.4))
 (row axatse (level 12.2))
 (row kagan (level -0.4))
@@ -212,7 +215,7 @@
 (row open-hat (level 4.9))
 (row tapan (level -3.3))
 (row bodhran (level -1.5))
-(row darbuka (level -0.2))
+(row darbuka (kin percussion) (level -0.2) (in-song 3.6) (under-a-hand doum tek ka (ka 3.5)))
 (row cajon (level 3.5))
 (row palmas (level 15.2))
 (row surdo (level -5.8))
