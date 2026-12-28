@@ -8,7 +8,7 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use synth::mixer::{Host, Reader, Refusal, Render as Engine};
-use synth::sheet::{self, Note, Sheet, Sound, TICKS};
+use synth::sheet::{self, Note, Seat, Sheet, Sound, TICKS};
 use synth::song::{EngineFrame, Song, SongFrame, Turn};
 
 pub const BANDS: usize = 12;
