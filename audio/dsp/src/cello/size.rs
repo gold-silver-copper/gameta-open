@@ -321,10 +321,6 @@ pub struct Size {
     /// reaches a second string. (About a string's tension over the bow's
     /// distance from the bridge.)
     pub spring: f32,
-    /// What the bow itself weighs (kg). Nothing in the model is moved by
-    /// it: it is what a player's weights are to be read against (a bow
-    /// lying on a string by its own weight presses about this times g).
-    pub bow: f32,
     pub player: Playing,
     /// What its players know of it by ear: how far off its note each place
     /// sounds under a plain bow.
@@ -568,7 +564,6 @@ impl Size {
         hair_ea: 3.4e4,
         grit: 0.02,
         spring: 1800.0,
-        bow: 0.060,
         player: Playing {
             fingers: FOURTH,
             up: 24,
@@ -576,25 +571,11 @@ impl Size {
             low: 2,
             high: 8,
             top: 19,
-            shift: (1.6, 0.45),
-            hair: 0.62,
-            ends: 0.04,
             plain: 2.55,
-            place: 0.105,
-            weight: 0.85,
-            flat: 0.6,
-            leans: 0.5,
-            catches: 0.9,
-            dips: 0.5,
-            lets: 1.0,
-            wander: 1.0,
-            feels: (0.5, 0.25, 0.12),
-            bite: 1.4,
-            rise: 0.7,
             even: 0.23,
-            scoop: 0.0,
             rock: 6.0,
             wide: 20.0,
+            ..Size::CELLO.player
         },
         ear: &VIOLIN_EAR,
     };
@@ -699,7 +680,6 @@ impl Size {
         hair_ea: 3.8e4,
         grit: 0.02,
         spring: 1500.0,
-        bow: 0.070,
         player: Playing {
             fingers: FOURTH,
             up: 24,
@@ -707,25 +687,11 @@ impl Size {
             low: 2,
             high: 8,
             top: 19,
-            shift: (1.6, 0.45),
-            hair: 0.62,
-            ends: 0.04,
             plain: 2.75,
-            place: 0.105,
-            weight: 0.85,
-            flat: 0.6,
-            leans: 0.5,
-            catches: 0.9,
-            dips: 0.5,
-            lets: 1.0,
-            wander: 1.0,
-            feels: (0.5, 0.25, 0.12),
-            bite: 1.4,
-            rise: 0.7,
             even: 0.235,
-            scoop: 0.0,
             rock: 5.8,
             wide: 18.0,
+            ..Size::CELLO.player
         },
         ear: &VIOLA_EAR,
     };
@@ -816,7 +782,6 @@ impl Size {
         hair_ea: 4.5e4,
         grit: 0.02,
         spring: 2500.0,
-        bow: 0.080,
         player: Playing {
             fingers: THIRD,
             up: 19,
@@ -959,7 +924,6 @@ impl Size {
         hair_ea: 6.0e4,
         grit: 0.02,
         spring: 2500.0,
-        bow: 0.135,
         player: Playing {
             fingers: TONE,
             up: 17,
@@ -969,23 +933,16 @@ impl Size {
             top: 15,
             shift: (1.0, 0.35),
             hair: 0.53,
-            ends: 0.04,
             plain: 2.8,
             place: 0.085,
             weight: 0.9,
-            flat: 0.6,
-            leans: 0.5,
-            catches: 0.9,
             dips: 0.6,
-            lets: 1.0,
-            wander: 1.0,
             feels: (0.5, 0.4, 0.12),
-            bite: 1.4,
             rise: 0.35,
             even: 1.83,
-            scoop: 0.0,
             rock: 5.0,
             wide: 15.0,
+            ..Size::CELLO.player
         },
         ear: &BASS_EAR,
     };

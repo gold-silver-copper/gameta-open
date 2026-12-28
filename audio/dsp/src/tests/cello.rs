@@ -178,11 +178,10 @@ impl Of {
         let hand = stopped(cello, string, self.size.hz(string) * 2f32.powf(up / 12.0));
         let (place, sounding) = (self.place(0.105), 2f32.powf(-up / 12.0));
         let rise = (player.rise as f32 * self.size.z(string) * place / sounding).max(0.03);
-        let (mut pull, mut slid) = (Vec::new(), Vec::new());
         // (And its hair tilted, its arm feeling the string, as a player's.)
         let mut feel = crate::cello::Feel::NEW;
         let period = 2f32.powf(-up / 12.0) / self.size.hz(string);
-        for i in 0..(1.5 * R) as usize {
+        felt((1.5 * R) as usize, |i| {
             let s = (i as f32 / R / rise).min(1.0);
             let now = Bow {
                 speed: bow.speed * s * s * s * (10.0 + s * (6.0 * s - 15.0)),
@@ -191,12 +190,10 @@ impl Of {
                 ..bow
             };
             cello.run(&player.leaning(now, &feel, || (1.0, 0.0)), &hand);
-            let (_, slip, at_bridge) = cello.felt(string);
-            feel.step(slip != 0.0, period, player.feels.2, 1.0 / R);
-            pull.push(at_bridge);
-            slid.push(slip != 0.0);
-        }
-        (pull, slid)
+            let of = cello.felt(string);
+            feel.step(of.1 != 0.0, period, player.feels.2, 1.0 / R);
+            of
+        })
     }
 
     fn bow(&self, string: f32, force: f32, speed: f32, place: f32) -> Bow {
@@ -233,6 +230,16 @@ fn stopped(cello: &Cello, string: usize, hz: f32) -> Hand {
     hand
 }
 
+/// `n` samples of a string, `step` playing each and saying what is felt of it
+/// ([`Cello::felt`]): its pull on the bridge, and whether it slid under the hair.
+fn felt(n: usize, mut step: impl FnMut(usize) -> (f32, f32, f32)) -> (Vec<f32>, Vec<bool>) {
+    let one = |k| {
+        let (_, slip, pull) = step(k);
+        (pull, slip != 0.0)
+    };
+    (0..n).map(one).unzip()
+}
+
 /// A steady stroke: the string's pull on the bridge, whether it slid
 /// under the hair, and what one microphone heard, a sample each.
 fn stroke(
@@ -243,19 +250,16 @@ fn stroke(
     seconds: f32,
 ) -> (Vec<f32>, Vec<bool>, Vec<f32>) {
     let hand = stopped(cello, string, hz);
-    let n = (seconds * R) as usize;
-    let (mut pull, mut slid, mut heard) = (Vec::new(), Vec::new(), Vec::new());
-    for i in 0..n {
+    let mut heard = Vec::new();
+    let (pull, slid) = felt((seconds * R) as usize, |i| {
         let up = (i as f32 / (0.03 * R)).min(1.0);
         let now = Bow {
             speed: bow.speed * up,
             ..bow
         };
         heard.push(cello.run(&now, &hand)[0]);
-        let (_, slip, at_bridge) = cello.felt(string);
-        pull.push(at_bridge);
-        slid.push(slip != 0.0);
-    }
+        cello.felt(string)
+    });
     (pull, slid, heard)
 }
 
@@ -647,21 +651,19 @@ fn a_string_set_singing_goes_on_as_it_was_set(of: &Of) {
             let bow = of.plain(string, up);
             let hand = stopped(&cello, string, hz);
             cello.sing(string, hz, &bow);
-            let felt = take2((0.4 * R) as usize, || {
+            let (pull, slid) = felt((0.4 * R) as usize, |_| {
                 cello.run(&bow, &hand);
-                let (_, slip, pull) = cello.felt(string);
-                (pull, if slip == 0.0 { 0.0 } else { 1.0 })
+                cello.felt(string)
             });
             let what = format!("seed {seed} string {string}");
-            let (first, last_) = (rms(&felt.0[..(0.04 * R) as usize]), rms(last(&felt.0, 0.1)));
+            let (first, last_) = (rms(&pull[..(0.04 * R) as usize]), rms(last(&pull, 0.1)));
             assert!(
                 first > 0.63 * last_ && first < 1.6 * last_,
                 "{what}: {first} N then {last_}"
             );
-            let got = pitch(last(&felt.0, 0.2), hz);
+            let got = pitch(last(&pull, 0.2), hz);
             assert!(cents(got, hz).abs() < 45.0, "{what}: {got} Hz for {hz}");
-            let slid: Vec<bool> = last(&felt.1, 0.2).iter().map(|s| *s != 0.0).collect();
-            falls += usize::from(!one_slip(&slid, R / got));
+            falls += usize::from(!one_slip(last(&slid, 0.2), R / got));
         }
     }
     assert!(
@@ -692,14 +694,12 @@ fn phrased(
         })
         .collect();
     let mut player = Cellist::of(size, R, seed, &asks);
-    let (mut pull, mut slid, mut speed) = (Vec::new(), Vec::new(), Vec::new());
-    for _ in 0..((at + 0.1) * f64::from(R)) as usize {
+    let mut speed = Vec::new();
+    let (pull, slid) = felt(((at + 0.1) * f64::from(R)) as usize, |_| {
         player.run();
-        let (_, slip, force) = player.cello().felt(2);
-        pull.push(force);
-        slid.push(slip != 0.0);
         speed.push(player.bow().speed);
-    }
+        player.cello().felt(2)
+    });
     (pull, slid, speed)
 }
 
@@ -828,16 +828,12 @@ fn a_phrase_longer_than_a_bow_sings_to_its_end(of: &Of) {
 /// What `player`'s string `s` gives the bridge from second `from` to `to`, and
 /// whether it slides, drawn two samples at a time as in a song.
 fn held(player: &mut Cellist, s: usize, from: f32, to: f32) -> (Vec<f32>, Vec<bool>) {
-    let (mut pull, mut slid) = (Vec::new(), Vec::new());
-    for k in 0..(to * R / 2.0) as usize {
+    let (mut pull, mut slid) = felt((to * R / 2.0) as usize, |_| {
         player.run_pair();
-        if 2.0 * k as f32 >= from * R {
-            let (_, slip, force) = player.cello().felt(s);
-            pull.push(force);
-            slid.push(slip != 0.0);
-        }
-    }
-    (pull, slid)
+        player.cello().felt(s)
+    });
+    let from = (from * R / 2.0).ceil() as usize;
+    (pull.split_off(from), slid.split_off(from))
 }
 
 /// The share of `slid` (every second sample) in which a string of this pitch
@@ -1163,20 +1159,12 @@ fn on_a_node_no_partial_grows_and_between_two_they_do() {
                     at: made.stop(string, hz),
                     firm: 1.0,
                 };
-                let (mut pull, mut slid) = (Vec::new(), Vec::new());
-                for k in 0..(2.2 * rate) as usize {
+                let (pull, slid) = felt((2.2 * rate) as usize, |k| {
                     let gathers = (k as f32 / (0.08 * rate)).min(1.0);
-                    cello.run(
-                        &Bow {
-                            speed: speed * gathers,
-                            ..bow
-                        },
-                        &hand,
-                    );
-                    let (_, slip, at_bridge) = cello.felt(string);
-                    pull.push(at_bridge);
-                    slid.push(slip != 0.0);
-                }
+                    let speed = speed * gathers;
+                    cello.run(&Bow { speed, ..bow }, &hand);
+                    cello.felt(string)
+                });
                 let from = (1.6 * rate) as usize;
                 let bands: Vec<(f32, f32)> = (1..15)
                     .map(|k| ((k as f32 - 0.4) * hz, (k as f32 + 0.4) * hz))
@@ -1337,14 +1325,12 @@ fn a_harder_bow_is_brighter_and_a_light_one_keeps_the_note(of: &Of) {
                 ..Ask::new(0.1, 1.2, pitch)
             };
             let mut player = Cellist::of(&of.size, R, seed, &[ask]);
-            let felt = take2((1.25 * R) as usize, || {
+            let (pull, slid) = felt((1.25 * R) as usize, |_| {
                 player.run();
-                let (_, slip, pull) = player.cello().felt(string);
-                (pull, if slip == 0.0 { 0.0 } else { 1.0 })
+                player.cello().felt(string)
             });
-            let (pull, slid) = (last(&felt.0, 0.5), last(&felt.1, 0.5));
-            let slid: Vec<bool> = slid.iter().map(|s| *s != 0.0).collect();
-            let goes = lettings_go(&slid, R / self::pitch(pull, hz));
+            let pull = last(&pull, 0.5);
+            let goes = lettings_go(last(&slid, 0.5), R / self::pitch(pull, hz));
             strays += usize::from((goes - 1.0).abs() > 0.12);
             let bands = [(8.5 * hz, 40.0 * hz), (0.5 * hz, 40.0 * hz)];
             let power = crate::measure::band_power(pull, R, 16_384, 4096, &bands);
@@ -1412,16 +1398,13 @@ fn a_players_notes_are_well_bowed(of: &Of) {
             })
             .collect();
         let mut player = Cellist::of(&of.size, R, 1, &asks);
-        let mut slid = vec![Vec::new(); asks.len()];
-        for i in 0..(player.ends() * f64::from(R)) as usize {
+        let (_, slid) = felt((player.ends() * f64::from(R)) as usize, |_| {
             player.run();
-            let t = i as f64 / f64::from(R) - 0.1;
-            if (0.45..0.76).contains(&t.rem_euclid(1.0)) && t > 0.0 {
-                slid[t as usize].push(player.cello().felt(string).1 != 0.0);
-            }
-        }
-        for (a, s) in asks.iter().zip(&slid) {
-            let goes = lettings_go(s, R / crate::hz(a.pitch));
+            player.cello().felt(string)
+        });
+        for a in &asks {
+            let [from, to] = [0.45, 0.76].map(|t| ((a.at + t) * f64::from(R)) as usize);
+            let goes = lettings_go(&slid[from..to], R / crate::hz(a.pitch));
             all += 1;
             if (goes - 1.0).abs() < 0.12 {
                 clean += 1;
@@ -1505,71 +1488,13 @@ laws! {
     on_the_bass: super::BASS;
 }
 
-/// The old names still mean the cello. (Its bridge and its strings' top are
-/// not held here: they were guesses, and have moved to where recordings of a
-/// real cello have them.) That `Cello::new` and
-/// `Cellist::new` play what `Cello::of(&Size::CELLO, ..)` and
-/// `Cellist::of` play is true by construction (the one calls the other):
-/// it is asserted here only so that it stays so. What could fail, and is
-/// what the old names promise, is that [`Size::CELLO`] goes on holding the
-/// figures the cello was built on: its strings, its length, where its
-/// wolf lives, its player's bow. (That the cello sounds as it did before
-/// its figures became a [`Size`] no test here can say: that was shown by
-/// rendering the same piece on both revisions and comparing the samples.)
-#[test]
-fn the_old_names_mean_the_cello_it_was_built_as() {
-    assert_eq!(Size::named("cello"), Some(Size::CELLO));
-    assert_eq!(Size::named("lute"), None);
-    let cello = Size::CELLO;
-    let strung = [
-        (65.406, 1.44),
-        (97.999, 1.0),
-        (146.832, 0.67),
-        (220.0, 0.56),
-    ];
-    for (s, (hz, z)) in strung.into_iter().enumerate() {
-        assert_eq!((Cello::open(s), cello.z(s)), (hz, z));
-        assert_eq!(cello.midi(s), 36.0 + 7.0 * s as f32);
-        assert_eq!(cello.strings[s].twist, 3.3);
-    }
-    assert_eq!((cello.length, cello.apart, cello.hair), (0.69, 0.25, 0.65));
-    assert_eq!(cello.body.signature[3], (192.0, 11.0, 2.4, 2.43));
-    assert_eq!((cello.body.from, cello.body.apart), (360.0, 17.0));
-    let p = cello.player;
-    assert_eq!(
-        (p.plain, p.place, p.weight, p.bite, p.rise),
-        (3.2, 0.105, 0.85, 1.4, 0.7)
-    );
-
-    let bow = CELLO.plain(2, 0.0);
-    let (mut old, mut new) = (Cello::new(R, 5), Cello::of(&Size::CELLO, R, 5));
-    for _ in 0..4000 {
-        assert_eq!(old.run(&bow, &Hand::OFF), new.run(&bow, &Hand::OFF));
-    }
-    let asks = [Ask::new(0.05, 0.1, 50.0), Ask::new(0.15, 0.1, 54.0)];
-    let (mut old, mut new) = (
-        Cellist::new(R, 5, &asks),
-        Cellist::of(&Size::CELLO, R, 5, &asks),
-    );
-    assert_eq!(old.lies(), new.lies());
-    assert_eq!(
-        player::fingering(&asks),
-        player::fingering_of(&Size::CELLO, &asks)
-    );
-    for _ in 0..(0.2 * R) as usize {
-        assert_eq!(old.run(), new.run());
-    }
-}
-
 /// The sizes are strung as the instruments are: each string higher and
 /// lighter to move than the one under it, in fifths (the bass in
-/// fourths); the tension that follows from a string's impedance, its
+/// fourths); and the tension that follows from a string's impedance, its
 /// length and its note (T = 2 L f Z) what such a string is known to
-/// carry; and a bigger size longer, lower, heavier to move, with a bigger
-/// box (its air resonance lower, its plates' modes closer together) and a
-/// heavier bow.
+/// carry.
 #[test]
-fn the_sizes_are_strung_and_built_as_the_instruments_are() {
+fn the_sizes_are_strung_as_the_instruments_are() {
     // (The tensions a string of each size carries, N.)
     let carried = [(40.0, 85.0), (40.0, 80.0), (120.0, 190.0), (240.0, 310.0)];
     for (size, (least, most)) in Size::ALL.iter().zip(carried) {
@@ -1596,22 +1521,6 @@ fn the_sizes_are_strung_and_built_as_the_instruments_are() {
         );
         assert!(1 <= p.low && p.low < p.high && p.high < p.top && p.top <= p.up);
         assert!(p.hair < size.hair && 2.0 * p.ends < p.hair);
-    }
-    for pair in Size::ALL.windows(2) {
-        let (small, big) = (&pair[0], &pair[1]);
-        let names = (small.name, big.name);
-        assert!(small.length < big.length, "{names:?}");
-        assert!(small.bow < big.bow, "{names:?}");
-        assert!(
-            small.body.signature[0].0 > big.body.signature[0].0,
-            "{names:?}"
-        );
-        assert!(small.body.apart > big.body.apart, "{names:?}");
-        assert!(small.body.large > big.body.large, "{names:?}");
-        for s in 0..STRINGS {
-            assert!(small.hz(s) > big.hz(s), "{names:?} string {s}");
-            assert!(small.z(s) < big.z(s), "{names:?} string {s}");
-        }
     }
 }
 

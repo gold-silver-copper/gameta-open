@@ -18,7 +18,7 @@
 //! high ones send sound out in lobes, so two microphones a little apart
 //! hear them differently: the instrument's width in a recording.
 
-use super::size::{Size, Wood};
+use super::size::Wood;
 use crate::noise::White;
 use crate::rest::{Rests, fallen, kept};
 use std::f64::consts::{PI, TAU};
@@ -354,13 +354,8 @@ pub struct Body {
 }
 
 impl Body {
-    /// A cello's body at `rate`, its strings' wave impedances `z` (kg/s,
+    /// The body `wood` describes at `rate`, its strings' wave impedances `z` (kg/s,
     /// lowest string first), its plate modes drawn from `seed`.
-    pub fn new(rate: f32, z: [f32; STRINGS], seed: u32) -> Body {
-        Body::of(&Size::CELLO.body, rate, z, seed)
-    }
-
-    /// The body `wood` describes, as [`Body::new`] makes a cello's.
     pub fn of(wood: &Wood, rate: f32, z: [f32; STRINGS], seed: u32) -> Body {
         let rate = f64::from(rate);
         let (from, to, bridge) = (wood.from, wood.to, wood.bridge);
@@ -891,6 +886,7 @@ impl crate::Restore for Body {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::cello::Size;
 
     /// A mode falls on from the floor until it is next looked at, and what it
     /// is then goes through its smallest coefficient: that too is a whole
