@@ -4,7 +4,7 @@
 
 use super::super::books::shelf;
 use super::super::ground::Chord;
-use super::super::hands::{Asked, Hand, Manner, muddy, staying, voiced};
+use super::super::hands::{Asked, Hand, Manner, muddy, pair, staying, voiced};
 use super::super::music::{Event, Music, Pull, What};
 use super::super::play::{Song, held};
 use super::super::{as_written, page_as, song, style};
@@ -53,10 +53,14 @@ fn with_hands(s: &Song) -> Vec<String> {
 /// The page's chords and the held ones: the same strikes, each note of one
 /// there for as long as it is written, under the same name, whatever octave
 /// it is in; what there is more of are notes of that chord once again, up to
-/// four of them; and nobody else is touched.
+/// four of them; and nobody else is touched. (Of hands that hold two, two of them.)
 fn same_chords(s: &Song, m: &Music) -> Result<(), String> {
     type Struck = BTreeMap<(String, Q, String), Vec<(Q, i32)>>;
     let hands = with_hands(s);
+    let in_two = |who: &str| {
+        let mut all = s.players.iter();
+        all.any(|p| &*p.name == who && p.hands == Manner::Two)
+    };
     let read = |m: &Music| -> (Struck, Vec<Event>) {
         let (mut chords, mut rest) = (Struck::new(), Vec::new());
         for e in &m.events {
@@ -78,6 +82,12 @@ fn same_chords(s: &Song, m: &Music) -> Result<(), String> {
     for (at, notes) in &page.0 {
         let is = heard.0.remove(at).unwrap_or_default();
         let set = |n: &[(Q, i32)]| n.iter().copied().collect::<BTreeSet<_>>();
+        if in_two(&at.0) {
+            if is.len() != 2 || !set(&is).is_subset(&set(notes)) {
+                return Err(format!("{at:?}: two of {notes:?} is {is:?}"));
+            }
+            continue;
+        }
         if set(&is) != set(notes) {
             return Err(format!("{at:?}: {notes:?} is {is:?}"));
         }
@@ -365,6 +375,39 @@ fn a_hand_on_the_tune_covers_it() {
     assert!(!covers(&under, &song([51, 55, 60])));
     assert!(covers(&under, &song([60, 63, 67])));
     assert!(covers(&under, &song([60, 63, 72])));
+}
+
+/// Two of a chord: its third and what is over that, where somebody has the root;
+/// and where nobody has, the root and the third.
+#[test]
+fn two_of_a_chord_are_the_two_that_tell_it() {
+    let is = |c: Chord, bare: bool, all: &[i32]| {
+        let tones = all.iter().fold(0u16, |t, p| t | 1 << p);
+        assert_eq!(pair(c, bare).tones, tones, "{c:?} {bare}");
+    };
+    is(minor(1, false), false, &[3, 7]);
+    is(minor(1, true), false, &[3, 10]);
+    is(minor(2, false), false, &[5, 8]);
+    is(minor(1, true), true, &[0, 3]);
+    let open = Chord {
+        tones: 1 | 1 << 7,
+        ..minor(1, false)
+    };
+    is(open, false, &[0, 7]);
+    // In a song: with a bass, and then without.
+    let page =
+        "(song t (bpm 120) (key c minor) (players (keys cello (hands two)) (under double-bass))
+  (section 2 full (keys (chords (1 1) (4 1 seven))) (under (low (low (tune (1 4) (4 4))))))
+  (section 2 open (keys (chords (1 1) (4 1 seven)))))";
+    let mut keys = tones(&song("t", page, shelf).unwrap().music);
+    keys.retain(|t| t.who == "keys");
+    keys.sort_by(|a, b| a.at.total_cmp(&b.at).then(a.pitch.cmp(&b.pitch)));
+    let heard: Vec<BTreeSet<i32>> = (keys.chunk_by(|a, b| a.at == b.at))
+        .map(|c| c.iter().map(|t| t.pitch.rem_euclid(12)).collect())
+        .collect();
+    assert_eq!(keys.len(), 8, "{keys:?}");
+    let want = [[3, 7], [3, 8], [0, 3], [5, 8]].map(BTreeSet::from);
+    assert_eq!(heard, want, "{keys:?}");
 }
 
 #[test]
