@@ -754,7 +754,7 @@ const DROP_IDEAS: &[(&str, &[&str])] = &[
     ("a fall", &["long-fall"]),
     ("another leads", &["other-leads"]),
     ("in front", &["chord-in-front", "held-in-front"]),
-    ("driven", &["double-time", "crash-driven"]),
+    ("driven", &["crash-driven"]),
     ("carried over", &["roll-over", "wash-over"]),
 ];
 
@@ -931,9 +931,11 @@ fn dubstep_floor(audio: &[f32], at: f64, bpm: f64, skip: f64) -> (f64, f64) {
 /// What a listener called a fault in every song that had it: "one hit, then the floor
 /// pulled out". A drop as it is written goes down by six dB at the most, and is
 /// without its sub for no more than half a beat; or, as in deep, where it rests, by
-/// what it does by itself (`plain`).
+/// what it does by itself (`plain`), and three more. (No two drops are struck alike:
+/// as it is written one goes down by five here and by eight there. What he heard as
+/// holes went down by eleven to twenty-three.)
 fn dubstep_falls_through(floor: (f64, f64), plain: (f64, f64)) -> bool {
-    floor.0 < plain.0.min(-5.0) - 1.0 || floor.1 > plain.1.max(0.4) + 0.1
+    floor.0 < plain.0.min(-6.0) - 3.0 || floor.1 > plain.1.max(0.4) + 0.1
 }
 
 /// However a drop begins, its floor is there: every way of every style, in one song.
@@ -961,11 +963,11 @@ fn a_drop_of_dubstep_never_falls_through() {
                 .copied()
                 .collect(),
         };
-        // (Planted: half a bar of nobody after the first stroke; and of no sub.)
-        let holes = [
-            "(joined-by (at 1.25 (silence 2)))",
-            "(joined-by (sub (seq (rest 8) (onward 2 (loop (roots (low (low (low way)))))))))",
-        ];
+        // (Planted: half a bar of nobody after the first stroke; and of the drums alone.)
+        let floorless = "(op floorless (m) here (item-by-item (vau (l k all) there
+            (if (if (count l) (says '(w sub wub growl held) (called l)) 0)
+              '(,(called l) (begun 3 (rest 3) ,(nth l 1))) l)) m)) ";
+        let holes = ["(joined-by (at 1.25 (silence 2)))", "floorless"];
         let mut song_of = String::from(" (rewrite drop as-written) drop");
         for w in &ways {
             let noise = match *w {
@@ -977,7 +979,10 @@ fn a_drop_of_dubstep_never_falls_through() {
         for h in holes {
             song_of += &format!(" (rewrite drop as-written {h}) drop");
         }
-        let text = format!("{}{song_of})", text.trim_end().strip_suffix(')').unwrap());
+        let text = format!(
+            "{floorless}{}{song_of})",
+            text.trim_end().strip_suffix(')').unwrap()
+        );
         let s = song("page", &text, books::shelf).unwrap_or_else(|e| panic!("{e}\n{text}"));
         let audio = measure::render(&play::score(&s).unwrap().0, 1.0).unwrap();
         let floor =
