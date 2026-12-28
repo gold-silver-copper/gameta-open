@@ -10,9 +10,9 @@
 //! answers what is playing ([`Jukebox::snapshot`]).
 
 use super::compose::{self, BANK, BELL, BIG_SNARE, CHORDS, KICK, LEAD, Made, PAD, PLUCK, Plan, Reroll, SNARE, SUB, Seeds};
-use crate::voices::{Riser, Sweep};
+use crate::voices::{Riser, Sweep, Voice};
 use dsp::{Biquad, Part as DspPart, SR, Svf};
-use synth::score::{Sound, Voice};
+use synth::sheet::Sound;
 use std::sync::Arc;
 
 pub const BANDS: usize = 24;

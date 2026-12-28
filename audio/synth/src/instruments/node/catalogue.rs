@@ -25,7 +25,7 @@ use crate::song::{Beat, Kind, NodeRef, Note, Pair, PortSpec, STEADY_VOICES, Song
 
 /// `notes` written for node `n`, `hit` finding what each asks for. A note that is not there
 /// for as long as it is held (`lasts`) is struck on its start only.
-fn write<K: Kind>(
+pub fn write<K: Kind>(
     s: &mut SongBuilder,
     n: NodeRef<K>,
     (name, lasts): (&str, bool),

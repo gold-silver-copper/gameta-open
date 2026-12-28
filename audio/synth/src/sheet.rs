@@ -7,8 +7,9 @@ use crate::fx::desk::{Desk, Space, Track};
 use crate::fx::{Both, Echo, Room, Tape, Utility};
 use crate::instruments::node::catalogue::named;
 use crate::mixer::{Config, Host, Refusal, Render};
-use crate::song::{Beat, Curve, EngineFrame, Song, SongBuilder, SongFrame, Tempo, TempoMap};
+use crate::song::{Beat, Curve, EngineFrame, Pair, Song, SongBuilder, SongFrame, Tempo, TempoMap};
 use dsp::pan::equal_power;
+use std::sync::Arc;
 
 /// Ticks a beat: a note's place and length are counted in these.
 pub const TICKS: u32 = 960;
@@ -37,17 +38,30 @@ pub fn beat(ticks: u32) -> Beat {
     Beat::parts::<TICKS>(i64::from(ticks))
 }
 
-/// One player: a row of the catalogue, its seat and its notes.
-#[derive(Clone, Debug, PartialEq)]
+/// A player who is in no catalogue: a film's own.
+pub trait Plays: std::fmt::Debug + Send + Sync {
+    /// Adds it with `notes` to play, and gives back what it sounds on.
+    fn play(&self, s: &mut SongBuilder, notes: &[Note]) -> Result<Vec<Pair>, String>;
+}
+
+/// Who sits in a seat.
+#[derive(Clone, Debug)]
+pub enum Who {
+    /// A row of the catalogue ([`crate::instruments::node::catalogue`]), at its own level.
+    Row(&'static str),
+    Own(Arc<dyn Plays>),
+}
+
+/// One player: who it is, its seat and its notes.
+#[derive(Clone, Debug)]
 pub struct Player {
     /// Who it is on this sheet, each once: kept playing where a changed sheet
     /// still has it ([`crate::mixer::Host::continue_at`]).
     pub id: u64,
     /// What its score calls it.
     pub name: &'static str,
-    /// Its row's name ([`crate::instruments::node::catalogue`]).
-    pub row: &'static str,
-    /// Its level over the row's own (dB).
+    pub who: Who,
+    /// Its level over its own (dB).
     pub level: f32,
     /// -1 left .. 1 right, as loud wherever it sits.
     pub pan: f32,
@@ -61,7 +75,7 @@ pub struct Player {
 }
 
 /// Players at one tempo in one room.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug)]
 pub struct Sheet {
     /// Beats a minute.
     pub bpm: f32,
@@ -192,10 +206,16 @@ impl Sheet {
         s.bind(desk.echo(), Echo::PING, Curve::constant(0.8));
         for p in &self.players {
             s.scope(u32::try_from(p.id + 2).unwrap_or(0));
-            let row = named(p.row).ok_or_else(|| format!("no player \"{}\"", p.row))?;
-            let own = row
-                .level()
-                .ok_or_else(|| format!("\"{}\" has no authored level", p.row))?;
+            let (own, sounds) = match &p.who {
+                Who::Row(name) => {
+                    let row = named(name).ok_or_else(|| format!("no player \"{name}\""))?;
+                    let own = row
+                        .level()
+                        .ok_or_else(|| format!("\"{name}\" has no authored level"))?;
+                    (own, row.play(&mut s, &p.notes)?)
+                }
+                Who::Own(own) => (0.0, own.play(&mut s, &p.notes)?),
+            };
             let (level, pan) = seat(own + p.level, p.pan);
             let track = Track {
                 level,
@@ -204,7 +224,7 @@ impl Sheet {
                 echo: p.echo,
                 ..Track::PLAIN
             };
-            for pair in row.play(&mut s, &p.notes)? {
+            for pair in sounds {
                 let strip = desk.track(&mut s, pair, track);
                 if !p.ride.is_empty() {
                     let ride = p.ride.iter().map(|(t, by)| (beat(*t), level + by));
@@ -214,6 +234,22 @@ impl Sheet {
             }
         }
         s.build().map_err(|e| format!("{e:?}"))
+    }
+}
+
+/// How much of a player goes into the room and into the echo (0..1), as its sends (dB):
+/// what comes back of them is reckoned on the player's side.
+pub mod send {
+    fn at(much: f32, back: f32) -> Option<f32> {
+        (much > 0.0).then(|| super::db(much * back))
+    }
+
+    pub fn room(much: f32) -> Option<f32> {
+        at(much, 0.55)
+    }
+
+    pub fn echo(much: f32) -> Option<f32> {
+        at(much, 0.175)
     }
 }
 
@@ -237,18 +273,16 @@ pub fn build_sheet(
     seats: &[Seat],
     mut notes_for: impl FnMut(u64) -> Vec<Note>,
 ) -> Sheet {
-    // (What comes back of a room and of an echo, on the strip's side of them.)
-    let send = |much: f32, back: f32| (much > 0.0).then(|| db(much * back));
     let players = seats
         .iter()
         .map(|&(id, name, row, pan, room, level)| Player {
             id,
             name,
-            row,
+            who: Who::Row(row),
             level: db(level),
             pan,
-            room: send(room, 0.55),
-            echo: send(bus.echo, 0.175),
+            room: send::room(room),
+            echo: send::echo(bus.echo),
             ride: Vec::new(),
             notes: notes_for(id),
         })
@@ -323,7 +357,7 @@ mod tests {
             players: vec![Player {
                 id: 1,
                 name: "one",
-                row,
+                who: Who::Row(row),
                 level: 0.0,
                 pan: 0.0,
                 room: None,

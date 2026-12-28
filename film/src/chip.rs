@@ -6,8 +6,7 @@
 //! 808, dark and choir pads, a glass bell and a music box, a saw pluck; over
 //! them a pulse-wave chip lead (PWM, glide, delayed vibrato) and chip
 //! arpeggios, kept low. Everything is written note by note into a
-//! song and played by gameta's sequencer (its room, echo, tape and
-//! limiter). The machines play along beside it: the Teletype's clatter
+//! sheet and played on the engine (its room, echo and limiter). The machines play along beside it: the Teletype's clatter
 //! and bell as it prints, a CRT degaussing as the first tube comes on, the
 //! keys' clicks, the last tube switched off.
 //!
@@ -16,9 +15,9 @@
 //! so the sections land on the cuts.
 
 use dsp::{Biquad, Osc, Part as DspPart, SR, Wave, White};
-use crate::voices::{Pulse, Wub};
-use synth::score::seq::{Sounding, Track as SeqTrack};
-use synth::score::{BAR, Bus, Instrument, Note, Section, Seq, Song, Sound, Strip, TICKS, Track};
+use crate::voices::{Own, Pulse, Timbre, Wub};
+use synth::mixer::Render as Engine;
+use synth::sheet::{Bus, Note, Player, Seat, Sound, TICKS, Who, build_sheet, db, send, start};
 
 /// What a stretch of the film plays.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -124,7 +123,7 @@ fn third_below(n: f32) -> f32 {
 }
 
 const S: u32 = TICKS / 4;
-const B: u32 = BAR * TICKS;
+const B: u32 = 4 * TICKS;
 
 fn n(at: u32, len: u32, pitch: f32, loud: f32) -> Note {
     Note { at, len, sound: Sound::Pitch(pitch), loud }
@@ -149,10 +148,8 @@ struct Parts {
 }
 
 impl Parts {
-    fn hit(&mut self, at: u32, word: &str, loud: f32) {
-        if let Some(sound) = synth::score::drum(word) {
-            self.kit.push(Note { at, len: S, sound, loud });
-        }
+    fn hit(&mut self, at: u32, word: &'static str, loud: f32) {
+        self.kit.push(Note { at, len: S, sound: Sound::Stroke(word), loud });
     }
 
     /// The bar of `tune` that falls on phrase bar `bar % 4`, from `at`.
@@ -436,11 +433,23 @@ impl Machines {
 }
 
 /// A band track: its name, instrument, notes, pan, room and whether mono.
-type Member<'a> = (&'a str, &'a str, Vec<Note>, f32, f32, bool);
+/// The band: (id, name, row, pan, room, level).
+const SEATS: [Seat; 7] = [
+    (1, "kit", "kit", 0.0, 0.18, 1.13),
+    (2, "sub", "subbass", 0.0, 0.0, 0.8),
+    (3, "pad", "darkpad", 0.0, 0.7, 1.297),
+    (4, "choir", "choir", 0.0, 0.75, 0.8),
+    (5, "bell", "glass", 0.25, 0.6, 0.681),
+    (6, "box", "music box", -0.3, 0.6, 0.8),
+    (7, "pluck", "pluck", -0.2, 0.45, 0.8),
+];
+const BUS: Bus = Bus { tape: 0.0, echo: 0.15, level: 0.78 };
+/// The music box is let ring: five seconds.
+const RING: u32 = 12 * TICKS;
 
-/// The score: the band's sequencer and the machines beside it.
+/// The score: the band on its engine and the machines beside it.
 pub struct Chip {
-    seq: Seq,
+    engine: Engine,
     machines: Machines,
     seconds: f32,
     scratch: Vec<f32>,
@@ -477,60 +486,36 @@ impl Chip {
             bar0 += bars;
         }
         let bars = bar0.max(1);
-        let mut song = Song {
-            bpm,
-            key: 9,
-            root: 45,
-            form: vec![Section { name: "terminal".into(), bars, energy: 1.0, parts: 0xff, prog: 0, rest: vec![] }],
-            chords: vec![0; bars as usize],
-            chord_bars: 1,
-            bus: Bus { lofi: 0.0, echo: 0.15, level: 0.78 },
-            ..Song::default()
+        for n in &mut parts.music_box {
+            n.len = RING;
+        }
+        let notes = [parts.kit, parts.sub, parts.pad, parts.choir, parts.bell, parts.music_box, parts.pluck];
+        let mut notes = notes.into_iter();
+        let mut sheet = build_sheet(bpm, BUS, &SEATS, |_| notes.next().unwrap_or_default());
+        let mut own = |name, who: Who, pan, room, level, notes| {
+            sheet.players.push(Player {
+                id: sheet.players.len() as u64 + 1,
+                name,
+                who,
+                level: db(level),
+                pan,
+                room: send::room(room),
+                echo: send::echo(BUS.echo),
+                ride: Vec::new(),
+                notes,
+            });
         };
-        // name, instrument, notes, pan, room, mono
-        let band: [Member; 7] = [
-            ("kit", "kit", std::mem::take(&mut parts.kit), 0.0, 0.18, false),
-            ("sub", "808 bass", std::mem::take(&mut parts.sub), 0.0, 0.0, true),
-            ("pad", "dark pads", std::mem::take(&mut parts.pad), 0.0, 0.7, false),
-            ("choir", "choir pads", std::mem::take(&mut parts.choir), 0.0, 0.75, false),
-            ("bell", "glass", std::mem::take(&mut parts.bell), 0.25, 0.6, false),
-            ("box", "music box", std::mem::take(&mut parts.music_box), -0.3, 0.6, false),
-            ("pluck", "saw pluck", std::mem::take(&mut parts.pluck), -0.2, 0.45, false),
-        ];
-        for (id, (name, inst, notes, pan, room, mono)) in band.into_iter().enumerate() {
-            let instrument = Instrument::named(inst).ok_or_else(|| format!("no instrument {inst}"))?;
-            let mut track = Track::new(id as u64 + 1, name, instrument);
-            track.pan = pan;
-            track.room = room;
-            track.mono = mono;
-            track.set_notes(notes);
-            song.tracks.push(track);
+        let pulse = |width, vibrato, crush| Own::seat(format!("pulse {width} {vibrato} {crush}"), move || Pulse::new(width, vibrato, crush));
+        own("lead", pulse(0.3, 0.18, false), -0.1, 0.4, 0.42, parts.lead);
+        own("harm", pulse(0.18, 0.12, false), 0.2, 0.4, 0.26, parts.harm);
+        own("arp", pulse(0.25, 0.0, false), 0.3, 0.25, 0.2, parts.arp);
+        own("crushed", pulse(0.12, 0.15, true), -0.2, 0.35, 0.36, parts.crushed);
+        for (rate, notes) in (1u8..).zip(parts.wub) {
+            let rate = f32::from(rate);
+            let who = Own::seat(format!("wub {rate} {bpm}"), move || Wub::new(rate, bpm, Timbre::FILM));
+            own("wub", who, 0.0, 0.05, 0.95, notes);
         }
-        let mut seq = Seq::of(&song);
-        let chips: [(Vec<Note>, Pulse, f32, f32, f32); 4] = [
-            (std::mem::take(&mut parts.lead), Pulse::new(0.3, 0.18, false), -0.1, 0.4, 0.42),
-            (std::mem::take(&mut parts.harm), Pulse::new(0.18, 0.12, false), 0.2, 0.4, 0.26),
-            (std::mem::take(&mut parts.arp), Pulse::new(0.25, 0.0, false), 0.3, 0.25, 0.2),
-            (std::mem::take(&mut parts.crushed), Pulse::new(0.12, 0.15, true), -0.2, 0.35, 0.36),
-        ];
-        for (i, (mut notes, voice, pan, room, level)) in chips.into_iter().enumerate() {
-            notes.sort_by_key(|n| n.at);
-            let strip = Strip { level, ..Strip::default() };
-            let mut track = SeqTrack::new(100 + i as u64, Sounding::Own(Box::new(voice)), strip, notes.into());
-            track.pan = pan;
-            track.room = room;
-            seq.add(seq.tracks.len(), track);
-        }
-        for (i, notes) in parts.wub.iter_mut().enumerate() {
-            let mut notes = std::mem::take(notes);
-            notes.sort_by_key(|n| n.at);
-            let strip = Strip { level: 0.95, ..Strip::default() };
-            let voice = Wub::new((i + 1) as f32, bpm, crate::voices::Timbre::FILM);
-            let mut track = SeqTrack::new(200 + i as u64, Sounding::Own(Box::new(voice)), strip, notes.into());
-            track.room = 0.05;
-            seq.add(seq.tracks.len(), track);
-        }
-        seq.warm();
+        let (_, engine) = start(&sheet.song(SR as u32)?, 0)?;
         let seconds = bars as f32 * 240.0 / bpm + 3.0;
         let machines = Machines {
             bpm,
@@ -553,7 +538,7 @@ impl Chip {
             rng: 0x1234_5678,
         };
         let floor = [Biquad::highpass(SR, 28.0, 0.707), Biquad::highpass(SR, 28.0, 0.707)];
-        Ok(Chip { seq, machines, seconds, scratch: Vec::new(), floor })
+        Ok(Chip { engine, machines, seconds, scratch: Vec::new(), floor })
     }
 
     /// The song's length in seconds, with its tail.
@@ -566,7 +551,7 @@ impl synth::play::Render for Chip {
     fn render(&mut self, out: &mut [f32]) {
         self.scratch.resize(out.len(), 0.0);
         self.scratch.fill(0.0);
-        synth::play::Render::render(&mut self.seq, &mut self.scratch);
+        self.engine.pull(&mut self.scratch, 2);
         let end = self.seconds - 3.0;
         for ([l, r], [a, b]) in out.as_chunks_mut::<2>().0.iter_mut().zip(self.scratch.as_chunks::<2>().0) {
             let t = self.machines.sample as f32 / SR;

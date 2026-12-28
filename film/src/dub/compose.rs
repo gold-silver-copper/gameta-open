@@ -17,7 +17,30 @@ use crate::voices::{Bass, BassKind, BassTone, Pulse, Snare, Supersaw, Sweep, bas
 use super::bass::{self, Ending};
 use super::drums::{self, Lane};
 use synth::score::seq::{Duck, Glue, Group, Inserts, Seq, Sounding, Track as SeqTrack};
-use synth::score::{BAR, Bus, Instrument, Note, Section, Song, Sound, Strip, TICKS, Track, Voice};
+use crate::voices::Voice;
+use synth::score::{BAR, Bus, Instrument, Note, Section, Song, Sound, Strip, TICKS, Track};
+
+/// Until dub is on the engine: a voice on the old sequencer.
+struct Bridge(Box<dyn Voice>);
+
+impl synth::score::Voice for Bridge {
+    fn strike(&mut self, sound: Sound, loud: f32, frames: u64) {
+        let sound = match sound {
+            Sound::Pitch(p) => synth::sheet::Sound::Pitch(p),
+            Sound::Drum(_) | Sound::Stroke(_) => synth::sheet::Sound::Stroke("hit"),
+        };
+        self.0.strike(sound, loud, frames);
+    }
+    fn render(&mut self, out: &mut [f32]) {
+        self.0.render(out);
+    }
+    fn hush(&mut self) {
+        self.0.hush();
+    }
+    fn holds(&self) -> bool {
+        self.0.holds()
+    }
+}
 use std::sync::Arc;
 use super::styles::{Dice, Style, sub_seed};
 
@@ -573,7 +596,7 @@ fn band(p: &Parts, groove: &drums::Groove, bank: &[BassTone], tunes: &Tunes, pad
         let mut notes = notes.to_vec();
         notes.sort_by_key(|n| n.at);
         let strip = Strip { level, ..Strip::default() };
-        let mut track = SeqTrack::new(id, Sounding::Own(voice), strip, notes.into());
+        let mut track = SeqTrack::new(id, Sounding::Own(Box::new(Bridge(voice))), strip, notes.into());
         track.room = room;
         seq.add(seq.tracks.len(), track);
     };
@@ -692,7 +715,7 @@ fn tension(groove: &drums::Groove, pad: &str, bpm: f32, bass_root: i32, first: C
     }
     let mut seq = Seq::of(&song);
     let strip = Strip { level: 0.75, ..Strip::default() };
-    let mut track = SeqTrack::new(BIG_SNARE, Sounding::Own(Box::new(Snare::new(groove.snare, (seed as u32) | 5))), strip, big.into());
+    let mut track = SeqTrack::new(BIG_SNARE, Sounding::Own(Box::new(Bridge(Box::new(Snare::new(groove.snare, (seed as u32) | 5))))), strip, big.into());
     track.room = 0.2;
     seq.add(seq.tracks.len(), track);
     seq.inserts(PAD, Inserts { low_cut: 220.0, ..Inserts::default() });
