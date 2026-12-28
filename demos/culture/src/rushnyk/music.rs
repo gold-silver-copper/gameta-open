@@ -607,7 +607,7 @@ impl Score for Music {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use engine::music::{SR, T, off_template, peak, render_slice, rms, silent_parts};
+    use engine::music::{SR, off_template, peak, render_slice, rms, silent_players};
 
     #[test]
     fn length_and_scene_boundaries_agree() {
@@ -625,21 +625,7 @@ mod tests {
     fn every_instrument_exists_and_sounds() {
         let s = sheet();
         assert_eq!(s.players.len(), TRACKS.len(), "every instrument must resolve in catalogue");
-        let quiet = silent_parts(
-            &s,
-            TRACKS.iter().map(|&(id, ..)| {
-                (
-                    id,
-                    parts()
-                        .of(id)
-                        .first()
-                        .map(|n| f64::from(n.at) / f64::from(T) - 0.02),
-                )
-            }),
-            2.5,
-            0.001,
-            rms,
-        );
+        let quiet = silent_players(&s, 2.5, 0.001, rms);
         assert!(quiet.is_empty(), "silent tracks: {quiet:?}");
     }
 

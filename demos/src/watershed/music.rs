@@ -649,7 +649,7 @@ impl Score for Music {
 #[allow(clippy::unwrap_used, clippy::indexing_slicing)]
 mod tests {
     use super::*;
-    use engine::music::{SR, T, off_template, peak, render_slice, rms, silent_parts};
+    use engine::music::{SR, T, off_template, peak, render_slice, rms, silent_players};
 
     fn classes(ids: &[u64], a: f64, b: f64) -> Vec<i32> {
         parts().0.classes(ids, tick(a), tick(b))
@@ -717,15 +717,7 @@ mod tests {
     fn every_part_sounds() {
         let s = sheet();
         assert_eq!(s.players.len(), TRACKS.len(), "every instrument exists");
-        let quiet = silent_parts(
-            &s,
-            TRACKS.iter().map(|&(id, ..)| {
-                (id, parts().of(id).first().map(|n| f64::from(n.at) / f64::from(T) - 0.02))
-            }),
-            3.0,
-            0.002,
-            rms,
-        );
+        let quiet = silent_players(&s, 3.0, 0.002, rms);
         assert!(quiet.is_empty(), "silent parts: {quiet:?}");
     }
 

@@ -540,7 +540,7 @@ impl Score for Music {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use engine::music::{SR, T, off_template, peak, render_slice, rms, silent_parts, tick};
+    use engine::music::{SR, T, off_template, peak, render_slice, rms, silent_players, tick};
 
     fn classes(ids: &[u64], a: f64, b: f64) -> Vec<i32> {
         parts().0.classes(ids, tick(a * 4.0), tick(b * 4.0))
@@ -657,15 +657,7 @@ mod tests {
     #[test]
     fn every_part_sounds() {
         let s = sheet();
-        let quiet = silent_parts(
-            &s,
-            TRACKS.iter().map(|&(id, ..)| {
-                (id, parts().of(id).first().map(|n| f64::from(n.at) / f64::from(T) - 0.02))
-            }),
-            2.0,
-            0.001,
-            rms,
-        );
+        let quiet = silent_players(&s, 2.0, 0.001, rms);
         assert!(quiet.is_empty(), "silent parts: {quiet:?}");
     }
 

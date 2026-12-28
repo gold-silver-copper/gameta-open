@@ -603,7 +603,7 @@ impl Score for Music {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use engine::music::{T, off_template, rms, silent_parts};
+    use engine::music::{off_template, rms, silent_players};
 
     #[test]
     fn no_template_instruments() {
@@ -635,15 +635,7 @@ mod tests {
     fn every_part_sounds() {
         let s = sheet();
         assert_eq!(s.players.len(), TRACKS.len(), "every instrument exists");
-        let quiet = silent_parts(
-            &s,
-            TRACKS.iter().map(|&(id, ..)| {
-                (id, parts().of(id).first().map(|n| f64::from(n.at) / f64::from(T) - 0.02))
-            }),
-            3.0,
-            0.003,
-            rms,
-        );
+        let quiet = silent_players(&s, 3.0, 0.003, rms);
         assert!(quiet.is_empty(), "silent parts: {quiet:?}");
     }
 

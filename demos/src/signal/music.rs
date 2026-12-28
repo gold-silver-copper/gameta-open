@@ -569,7 +569,7 @@ impl Score for Music {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use engine::music::{SR, off_template, peak, render_slice, rms, silent_parts};
+    use engine::music::{SR, off_template, peak, render_slice, rms, silent_players};
 
     #[test]
     fn the_clock_agrees_with_the_bars() {
@@ -612,19 +612,7 @@ mod tests {
     fn every_part_sounds() {
         let s = sheet();
         assert_eq!(s.players.len(), TRACKS.len(), "every instrument exists");
-        let quiet = silent_parts(
-            &s,
-            TRACKS.iter().map(|&(id, ..)| {
-                let beat = parts()
-                    .of(id)
-                    .first()
-                    .map(|n| (secs(n.at) - 0.02).max(0.0) * f64::from(BPM) / 60.0);
-                (id, beat)
-            }),
-            2.0,
-            0.02,
-            peak,
-        );
+        let quiet = silent_players(&s, 2.0, 0.02, peak);
         assert!(quiet.is_empty(), "silent parts: {quiet:?}");
     }
 
