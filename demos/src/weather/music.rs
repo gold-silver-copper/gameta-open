@@ -24,10 +24,8 @@
 
 use crate::weather::story::{self, ASHORE, CITY, END, EYE, FLASHES, IAN, JET, LANDFALL, OUTRO, RAIN, SILENCE, TRADES, WHOLE};
 use engine::clock::{Tempo, TempoMap};
-use engine::music::{Parts as NoteMap, Score, build_song, stroke};
-use synth::score as song;
-use synth::score::seq as mixer;
-use synth::score::{Note, Song, Sound};
+use engine::music::{Parts as NoteMap, Score};
+use synth::sheet::{Bus, Note, Seat, Sheet, Sound, build_sheet};
 
 const SONG_BPM: f32 = 60.0;
 const SONG_BARS: f64 = END / 4.0;
@@ -240,58 +238,58 @@ const CAIXA: u64 = 18;
 const CRACK: u64 = 19;
 const HORN: u64 = 20;
 
-/// The tracks: (id, name, instrument, pan, room, level, mono).
-pub const TRACKS: [(u64, &str, &str, f32, f32, f32, bool); 20] = [
-    (PAD, "pad", "strings", 0.0, 0.75, 0.42, false),
-    (CHANT, "chant", "chant", 0.0, 0.85, 0.5, false),
-    (BASS, "bass", "subbass", 0.0, 0.1, 0.55, true),
-    (WALK, "walk", "upright", -0.1, 0.3, 0.6, true),
-    (KANUN, "kanun", "kanun", 0.3, 0.5, 0.42, false),
-    (NEY, "ney", "ney", -0.25, 0.8, 0.5, true),
-    (FIDDLE, "fiddle", "fiddle", 0.25, 0.6, 0.42, true),
-    (MARIMBA, "marimba", "struck marimba", -0.3, 0.45, 0.55, false),
-    (VIBES, "vibes", "vibes", 0.35, 0.6, 0.4, false),
-    (BELL, "bell", "temple bell", -0.2, 0.85, 0.42, false),
-    (GLASS, "glass", "struck glass", 0.2, 0.85, 0.32, false),
-    (GRAIN, "grain", "chocalho", 0.15, 0.35, 0.5, false),
-    (SHAKE, "shake", "axatse", -0.35, 0.35, 0.55, false),
-    (TIMP, "timpani", "timpani", 0.0, 0.7, 0.5, false),
-    (GONG, "gong", "struck gong", 0.0, 0.9, 0.55, false),
-    (BOOM, "boom", "tapan", 0.0, 0.5, 0.6, false),
-    (SURDO, "surdo", "surdo", 0.0, 0.25, 0.55, false),
-    (CAIXA, "caixa", "caixa", 0.2, 0.3, 0.35, false),
-    (CRACK, "crack", "tamborim", -0.15, 0.6, 0.45, false),
-    (HORN, "horn", "horn", -0.1, 0.7, 0.42, true),
+/// The tracks: (id, name, row, pan, room, level).
+pub const TRACKS: [Seat; 20] = [
+    (PAD, "pad", "strings", 0.0, 0.75, 0.42),
+    (CHANT, "chant", "chant", 0.0, 0.85, 0.451),
+    (BASS, "bass", "organ pedal", 0.0, 0.1, 0.7),
+    (WALK, "walk", "upright", -0.1, 0.3, 0.6),
+    (KANUN, "kanun", "kanun", 0.3, 0.5, 0.42),
+    (NEY, "ney", "ney", -0.25, 0.8, 0.5),
+    (FIDDLE, "fiddle", "fiddle", 0.25, 0.6, 0.42),
+    (MARIMBA, "marimba", "marimba", -0.3, 0.45, 0.55),
+    (VIBES, "vibes", "vibes", 0.35, 0.6, 0.4),
+    (BELL, "bell", "temple bell", -0.2, 0.85, 0.42),
+    (GLASS, "glass", "glass", 0.2, 0.85, 0.272),
+    (GRAIN, "grain", "chocalho", 0.15, 0.35, 0.5),
+    (SHAKE, "shake", "axatse", -0.35, 0.35, 0.537),
+    (TIMP, "timpani", "timpani", 0.0, 0.7, 0.5),
+    (GONG, "gong", "gong", 0.0, 0.9, 0.55),
+    (BOOM, "boom", "tapan", 0.0, 0.5, 0.6),
+    (SURDO, "surdo", "surdo", 0.0, 0.25, 0.55),
+    (CAIXA, "caixa", "caixa", 0.2, 0.3, 0.35),
+    (CRACK, "crack", "tamborim", -0.15, 0.6, 0.45),
+    (HORN, "horn", "horn", -0.1, 0.7, 0.42),
 ];
 
 struct Strokes {
-    grain: Option<Sound>,
-    shake: Option<Sound>,
-    down: Option<Sound>,
-    gong: Option<Sound>,
-    boom: Option<Sound>,
-    switch: Option<Sound>,
-    surdo: Option<Sound>,
-    surdo_mute: Option<Sound>,
-    caixa: Option<Sound>,
-    ghost: Option<Sound>,
-    crack: Option<Sound>,
+    grain: Sound,
+    shake: Sound,
+    down: Sound,
+    gong: Sound,
+    boom: Sound,
+    switch: Sound,
+    surdo: Sound,
+    surdo_mute: Sound,
+    caixa: Sound,
+    ghost: Sound,
+    crack: Sound,
 }
 
 impl Strokes {
     fn new() -> Strokes {
         Strokes {
-            grain: stroke("chocalho", "hit"),
-            shake: stroke("axatse", "shake"),
-            down: stroke("axatse", "down"),
-            gong: stroke("struck gong", "hit"),
-            boom: stroke("tapan", "boom"),
-            switch: stroke("tapan", "switch"),
-            surdo: stroke("surdo", "open"),
-            surdo_mute: stroke("surdo", "muted"),
-            caixa: stroke("caixa", "hit"),
-            ghost: stroke("caixa", "ghost"),
-            crack: stroke("tamborim", "hit"),
+            grain: Sound::Stroke("hit"),
+            shake: Sound::Stroke("shake"),
+            down: Sound::Stroke("down"),
+            gong: Sound::Pitch(36.0),
+            boom: Sound::Stroke("boom"),
+            switch: Sound::Stroke("switch"),
+            surdo: Sound::Stroke("open"),
+            surdo_mute: Sound::Stroke("muted"),
+            caixa: Sound::Stroke("hit"),
+            ghost: Sound::Stroke("ghost"),
+            crack: Sound::Stroke("hit"),
         }
     }
 }
@@ -312,7 +310,7 @@ impl Parts {
         }
     }
 
-    fn hit(&mut self, id: u64, at: f64, sound: Option<Sound>, loud: f32) {
+    fn hit(&mut self, id: u64, at: f64, sound: Sound, loud: f32) {
         if !(SILENCE.0..SILENCE.1).contains(&at) {
             self.notes.hit(id, at, 0.25, sound, loud);
         }
@@ -725,19 +723,20 @@ fn build() -> Parts {
     p
 }
 
-fn song() -> Song {
+fn sheet() -> Sheet {
     let p = parts();
-    build_song(
+    let mut sheet = build_sheet(
         SONG_BPM,
-        song::Bus {
-            lofi: 0.0,
+        Bus {
+            tape: 0.0,
             echo: 0.12,
             level: 0.8,
         },
-        SONG_BARS.ceil() as usize + 2,
         &TRACKS,
-        |id| p.of(id).to_vec(),
-    )
+        |id| p.of(id).to_vec());
+    sheet.ride(&[PAD, KANUN, GRAIN], SONG_BARS * 4.0, storm);
+    sheet.swell(BASS, 1.9);
+    sheet
 }
 
 // ---------------------------------------------------------------- pulse
@@ -761,12 +760,22 @@ engine::follow! {
 
 // ---------------------------------------------------------------- the mix
 
+/// The storm's swell at second `t`: the pad and kanun rise with Ian's wind.
+fn storm(t: f64) -> f32 {
+    if (IAN..CITY).contains(&t) {
+        let (kt, _) = story::ian_at(story::ian_hours(t));
+        0.8 + 0.4 * ((kt - 30.0) / 110.0).clamp(0.0, 1.0) as f32
+    } else {
+        1.0
+    }
+}
+
 /// The score, as the engine plays it.
 pub struct Music;
 
 impl Score for Music {
-    fn song(&self) -> Song {
-        song()
+    fn sheet(&self) -> Sheet {
+        sheet()
     }
 
     fn bars(&self) -> f64 {
@@ -780,21 +789,6 @@ impl Score for Music {
         (at(1), at(9))
     }
 
-    fn ride(&self, beat: f64, seq: &mut mixer::Seq) {
-        let t = beat;
-        // The storm's swell: the pad and kanun rise with Ian's wind.
-        let storm = if (IAN..CITY).contains(&t) {
-            let (kt, _) = story::ian_at(story::ian_hours(t));
-            0.8 + 0.4 * ((kt - 30.0) / 110.0).clamp(0.0, 1.0) as f32
-        } else {
-            1.0
-        };
-        for (id, level) in [(PAD, 0.42), (KANUN, 0.42), (GRAIN, 0.5)] {
-            if let Some(st) = seq.strip(id) {
-                st.level = level * storm;
-            }
-        }
-    }
 
     /// True silence in the eye, and the fade at the very end.
     fn gain(&self, beat: f64) -> f32 {
@@ -827,7 +821,7 @@ impl Score for Music {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use engine::music::{SR, T, TEMPLATE_INSTRUMENTS, peak, render_slice, rms, silent_parts, tick};
+    use engine::music::{SR, T, off_template, peak, render_slice, rms, silent_parts, tick};
 
     fn render(from: f64, secs: f64) -> Vec<f32> {
         render_slice(&Music, from, secs)
@@ -878,9 +872,7 @@ mod tests {
 
     #[test]
     fn no_template_instruments() {
-        for (_, _, inst, ..) in TRACKS {
-            assert!(!TEMPLATE_INSTRUMENTS.contains(&inst), "{inst}");
-        }
+        assert_eq!(off_template("weather", &TRACKS), [""; 0]);
         // No four-on-the-floor: nothing on a kit's kick at all.
         assert!(TRACKS.iter().all(|t| t.2 != "kick" && t.2 != "clap"));
     }
@@ -950,8 +942,8 @@ mod tests {
     /// Each part, soloed where the score has it play, is heard.
     #[test]
     fn every_part_sounds() {
-        let s = song();
-        assert_eq!(s.tracks.len(), TRACKS.len(), "every instrument exists");
+        let s = sheet();
+        assert_eq!(s.players.len(), TRACKS.len(), "every instrument exists");
         let quiet = silent_parts(
             &s,
             TRACKS.iter().map(|&(id, ..)| {

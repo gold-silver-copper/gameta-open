@@ -6,9 +6,8 @@
 //! on every kick by riding their strip levels.
 
 use crate::shared::music as sm;
-use engine::music::{BAR, S16, Score, hit, humanize, make_track, onsets, pitch, ride_strips, seconds};
-use synth::score::seq as mixer;
-use synth::score::{Note, Song};
+use engine::music::{BAR, S16, Score, hit, humanize, onsets, pitch, ride_seats, seconds};
+use synth::sheet::{Bus, Note, Seat, Sheet, build_sheet};
 
 pub const BAR_SECONDS: f64 = 2.0;
 pub const SONG_BARS: f64 = 94.0;
@@ -382,8 +381,8 @@ fn write_bar(p: &mut Parts, bar: u32) {
     match s.kick {
         Kick::None => {}
         Kick::Half => {
-            p.kick.extend(hit(at16(0), "k", 0.95));
-            p.kick.extend(hit(at16(8), "k", 0.85));
+            p.kick.push(hit(at16(0), "k", 0.95));
+            p.kick.push(hit(at16(8), "k", 0.85));
         }
         Kick::Four => sm::hit_steps(&mut p.kick, b0, &[0, 4, 8, 12], "k", 0.95),
         Kick::Break => sm::breakbeat(&mut p.kick, &mut p.snare, b0),
@@ -409,7 +408,7 @@ fn write_bar(p: &mut Parts, bar: u32) {
         sm::snare_roll(&mut p.snare, b0, 0.3, 0.6);
         if s.kick == Kick::None && bar >= 96 {
             for i in 0..16 {
-                p.perc.extend(hit(at16(i), "timp", 0.3 + 0.6 * i as f32 / 15.0));
+                p.perc.push(hit(at16(i), "timp", 0.3 + 0.6 * i as f32 / 15.0));
             }
         }
     }
@@ -485,19 +484,19 @@ fn write_bar(p: &mut Parts, bar: u32) {
 }
 
 /// Track ids that duck under the kick, with their resting level.
-/// Levels the pump rides: (track, resting level, ducks under the kick,
+/// Levels the pump rides: (track, ducks under the kick,
 /// swells through a build).
-const RIDDEN: [(u64, f32, bool, bool); 10] = [
-    (5, 0.85, true, false),
-    (6, 0.6, true, false),
-    (7, 0.7, true, true),
-    (8, 0.5, true, true),
-    (9, 0.9, false, true),
-    (10, 0.75, false, true),
-    (11, 0.42, true, true),
-    (14, 0.9, true, false),
-    (3, 0.62, false, true),
-    (16, 0.65, false, true),
+const RIDDEN: [(u64, bool, bool); 10] = [
+    (5, true, false),
+    (6, true, false),
+    (7, true, true),
+    (8, true, true),
+    (9, false, true),
+    (10, false, true),
+    (11, true, true),
+    (14, true, false),
+    (3, false, true),
+    (16, false, true),
 ];
 
 /// The whole score as a gameta song.
@@ -524,41 +523,66 @@ fn parts() -> &'static Parts {
     PARTS.get_or_init(compose)
 }
 
-pub fn song() -> Song {
+/// The band: (id, name, row, pan, room, level).
+const TRACKS: [Seat; 16] = [
+    (1, "kick", "tight kit", 0.0, 0.05, 1.421),
+    (2, "snare", "tight kit", 0.05, 0.25, 1.047),
+    (3, "hats", "tight kit", 0.25, 0.1, 0.928),
+    (4, "perc", "kit", -0.1, 0.35, 0.848),
+    (5, "sub", "subbass", 0.0, 0.0, 0.85),
+    (6, "reese", "reese bass", 0.0, 0.05, 0.6),
+    (7, "pad", "darkpad", -0.15, 0.6, 1.135),
+    (8, "air", "air pads", 0.15, 0.7, 0.601),
+    (9, "choir", "choir", 0.0, 0.8, 0.9),
+    (10, "strings", "strings", 0.1, 0.6, 0.75),
+    (11, "arp", "pluck", -0.35, 0.35, 0.42),
+    (12, "lead", "saw lead", 0.05, 0.45, 0.5),
+    (13, "bells", "music box", 0.35, 0.65, 0.42),
+    (14, "acid", "acid", 0.0, 0.15, 0.9),
+    (15, "gong", "gong", 0.0, 0.85, 0.5),
+    (16, "glass", "glass", -0.3, 0.65, 0.553),
+];
+
+pub fn sheet() -> Sheet {
     let p = parts().clone();
-    let bars = SONG_BARS as u32;
-    let tracks = [
-        ((1, "kick", "tight kit", 0.0, 0.05, 0.95, false), p.kick),
-        ((2, "snare", "tight kit", 0.05, 0.25, 0.7, false), p.snare),
-        ((3, "hats", "tight kit", 0.25, 0.1, 0.62, false), p.hats),
-        ((4, "perc", "storm kit", -0.1, 0.35, 0.6, false), p.perc),
-        ((5, "sub", "808 bass", 0.0, 0.0, 0.85, true), p.sub),
-        ((6, "reese", "reese bass", 0.0, 0.05, 0.6, true), p.reese),
-        ((7, "pad", "dark pads", -0.15, 0.6, 0.7, false), p.pad),
-        ((8, "air", "air pads", 0.15, 0.7, 0.5, false), p.air),
-        ((9, "choir", "choir pads", 0.0, 0.8, 0.9, false), p.choir),
-        ((10, "strings", "strings", 0.1, 0.6, 0.75, false), p.strings),
-        ((11, "arp", "saw pluck", -0.35, 0.35, 0.42, false), p.arp),
-        ((12, "lead", "saw lead", 0.05, 0.45, 0.5, true), p.lead),
-        ((13, "bells", "music box", 0.35, 0.65, 0.42, false), p.bells),
-        ((14, "acid", "acid", 0.0, 0.15, 0.9, true), p.acid),
-        ((15, "gong", "gong", 0.0, 0.85, 0.5, false), p.gong),
-        ((16, "glass", "glass", -0.3, 0.65, 0.65, false), p.glass),
-    ]
-    .into_iter()
-    .filter_map(|(spec, notes)| make_track(spec, notes))
-    .collect();
-    sm::build_song(BPM, bars, 0.06, 0.22, 1.0, tracks)
+    let notes = [
+        p.kick, p.snare, p.hats, p.perc, p.sub, p.reese, p.pad, p.air, p.choir, p.strings, p.arp, p.lead, p.bells, p.acid, p.gong, p.glass,
+    ];
+    let mut notes = notes.into_iter();
+    let bus = Bus {
+        tape: 0.06,
+        echo: 0.22,
+        level: 1.0,
+    };
+    let mut sheet = build_sheet(BPM, bus, &TRACKS, |_| notes.next().unwrap_or_default());
+    ride_seats(&mut sheet, &RIDDEN, SONG_BARS, ride);
+    sheet
 }
 
 // ---------------------------------------------------------------- the mix
+
+/// The duck under the kick and the swell through a build at `beat`.
+fn ride(beat: f64) -> (f32, f32) {
+    let bar = (beat / 4.0).floor().max(0.0) as u32;
+    let phase = beat.fract() as f32;
+    let s = sec(bar);
+    let duck = if s.kick != Kick::None {
+        1.0 - 0.6 * (-phase * 9.0).exp()
+    } else {
+        1.0
+    };
+    // Through a build the pads and hats rise from half to full.
+    let in_bar = ((beat / 4.0).fract()) as f32;
+    let swell = if s.roll { 0.45 + 0.65 * in_bar } else { 1.0 };
+    (duck, swell)
+}
 
 /// The score, as the engine plays it.
 pub struct Music;
 
 impl Score for Music {
-    fn song(&self) -> Song {
-        song()
+    fn sheet(&self) -> Sheet {
+        sheet()
     }
 
     fn bars(&self) -> f64 {
@@ -569,20 +593,6 @@ impl Score for Music {
         (28.0, 36.0)
     }
 
-    fn ride(&self, beat: f64, seq: &mut mixer::Seq) {
-        let bar = (beat / 4.0).floor().max(0.0) as u32;
-        let phase = beat.fract() as f32;
-        let s = sec(bar);
-        let duck = if s.kick != Kick::None {
-            1.0 - 0.6 * (-phase * 9.0).exp()
-        } else {
-            1.0
-        };
-        // Through a build the pads and hats rise from half to full.
-        let in_bar = ((beat / 4.0).fract()) as f32;
-        let swell = if s.roll { 0.45 + 0.65 * in_bar } else { 1.0 };
-        ride_strips(seq, &RIDDEN, duck, swell);
-    }
 }
 
 #[cfg(test)]
@@ -597,7 +607,7 @@ mod tests {
             (1, 10), (2, 10), (3, 10), (4, 10), (5, 10), (6, 28), (7, 10), (8, 0),
             (9, 50), (10, 28), (11, 10), (12, 16), (13, 0), (14, 64), (15, 50), (16, 12),
         ];
-        let s = song();
+        let s = sheet();
         let quiet = silent_parts(
             &s,
             parts.map(|(id, bar)| (id, Some(f64::from(bar) * 4.0 - 0.25))),

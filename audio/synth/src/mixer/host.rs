@@ -808,7 +808,7 @@ impl Host {
         }
         // A strike's onset filters run here, on this thread, never in `step`.
         let masks = match &ev.0 {
-            What::On { hit, .. } => match self.masks(node.id(), hit) {
+            What::On { hit, velocity } => match self.masks(node.id(), hit, *velocity) {
                 Ok(m) => m,
                 Err(why) => return Err(Bounced { why, ev }),
             },
@@ -854,7 +854,12 @@ impl Host {
 
     /// Which onset edges of `node` the hit passes, in every graph sent and not
     /// settled (the one in force when the event lands is among them).
-    fn masks(&self, node: NodeId, hit: &dyn Any) -> Result<Vec<(u64, u64)>, Refusal> {
+    fn masks(
+        &self,
+        node: NodeId,
+        hit: &(dyn Any + Send + Sync),
+        velocity: f32,
+    ) -> Result<Vec<(u64, u64)>, Refusal> {
         let mut masks = room(self.sent.len())?;
         for s in &self.sent {
             let g = &s.graph;
@@ -866,7 +871,7 @@ impl Host {
                 && let Some(edges) = g.onsets.get(k)
             {
                 for (i, o) in edges.iter().enumerate().take(64) {
-                    if (o.pred)(hit) {
+                    if o.passes(hit, velocity) {
                         mask |= 1 << i;
                     }
                 }

@@ -1,41 +1,41 @@
 //! Shared rhythmic, harmonic, breath-cut, and song-building helpers for demoscene scores.
 
 use engine::music::{BAR, S16, T, hit, pitch};
-use synth::score::{self as song, Note, Song};
+use synth::sheet::Note;
 
 /// Emit drum hits of `kind` at each 16th-note step in `steps` within bar starting at `b0`.
-pub fn hit_steps(out: &mut Vec<Note>, b0: u32, steps: &[u32], kind: &str, loud: f32) {
+pub fn hit_steps(out: &mut Vec<Note>, b0: u32, steps: &[u32], kind: &'static str, loud: f32) {
     for &i in steps {
-        out.extend(hit(b0 + i * S16, kind, loud));
+        out.push(hit(b0 + i * S16, kind, loud));
     }
 }
 
 /// Clap + layered snare on beats 2 and 4 (16th steps 4 and 12).
 pub fn clap_snare(snare: &mut Vec<Note>, b0: u32, snare_loud: f32) {
     for i in [4, 12] {
-        snare.extend(hit(b0 + i * S16, "cl", 0.85));
-        snare.extend(hit(b0 + i * S16, "s", snare_loud));
+        snare.push(hit(b0 + i * S16, "cl", 0.85));
+        snare.push(hit(b0 + i * S16, "s", snare_loud));
     }
 }
 
 /// Classic syncopated acoustic breakbeat pattern (kick + snare + ghosts).
 pub fn breakbeat(kick: &mut Vec<Note>, snare: &mut Vec<Note>, b0: u32) {
     hit_steps(kick, b0, &[0, 10], "ak", 1.0);
-    kick.extend(hit(b0 + 7 * S16, "ak", 0.7));
+    kick.push(hit(b0 + 7 * S16, "ak", 0.7));
     hit_steps(snare, b0, &[4, 12], "as", 0.95);
     hit_steps(snare, b0, &[6, 9, 15], "ag", 0.45);
 }
 
 /// Crash cymbal + sub boom on the downbeat.
 pub fn crash_boom(perc: &mut Vec<Note>, b0: u32, boom_loud: f32) {
-    perc.extend(hit(b0, "cr", 0.9));
-    perc.extend(hit(b0, "boom", boom_loud));
+    perc.push(hit(b0, "cr", 0.9));
+    perc.push(hit(b0, "boom", boom_loud));
 }
 
 /// Four-sixteenth descending tom fill on beat 4 (steps 12..=15).
 pub fn toms_fill(perc: &mut Vec<Note>, b0: u32) {
     for (i, w) in [(12, "t1"), (13, "t1"), (14, "t2"), (15, "t3")] {
-        perc.extend(hit(b0 + i * S16, w, 0.8));
+        perc.push(hit(b0 + i * S16, w, 0.8));
     }
 }
 
@@ -44,9 +44,9 @@ pub fn snare_roll(snare: &mut Vec<Note>, b0: u32, lo: f32, span: f32) {
     for i in 0..16u32 {
         let loud = lo + span * i as f32 / 15.0;
         let at = b0 + i * S16;
-        snare.extend(hit(at, "s", loud));
+        snare.push(hit(at, "s", loud));
         if i >= 8 {
-            snare.extend(hit(at + S16 / 2, "s", loud * 0.9));
+            snare.push(hit(at + S16 / 2, "s", loud * 0.9));
         }
     }
 }
@@ -62,7 +62,7 @@ pub fn hats_16(out: &mut Vec<Note>, b0: u32, open: bool, even_loud: f32, odd_lou
         } else {
             odd_loud
         };
-        out.extend(hit(b0 + i * S16, if is_open { "o" } else { "h" }, loud));
+        out.push(hit(b0 + i * S16, if is_open { "o" } else { "h" }, loud));
     }
 }
 
@@ -99,23 +99,5 @@ pub fn cut_breath<'a>(parts: impl IntoIterator<Item = &'a mut Vec<Note>>, bar: u
                 n.len = lo - n.at;
             }
         }
-    }
-}
-
-/// Assemble a `Song` with standard bus settings and bar chord slots.
-pub fn build_song(
-    bpm: f32,
-    bars: u32,
-    lofi: f32,
-    echo: f32,
-    level: f32,
-    tracks: Vec<song::Track>,
-) -> Song {
-    Song {
-        bpm,
-        bus: song::Bus { lofi, echo, level },
-        chords: vec![0; bars as usize],
-        tracks,
-        ..Song::default()
     }
 }
