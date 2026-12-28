@@ -144,11 +144,14 @@
     wave))
   (let one (pick 8 16 16))
   (let two (if (= one 8) 16 (pick 8 16)))
-  (let at-the-start (pick
+  ; (Whoever sings in an opening is far off yet: close up a guitar's overtones stand
+  ; there with nothing over them.)
+  (let opening (vau (line) there (pick
     '(s (rewrite wave (so ,(some) open ,(gaze-hot 0.32)) (but drums bass) (given (lead (loud -5 (far (loop ,the-line)))) ,far-wall)) wave)
     '(s (rewrite wave (so ,short-one open ,(gaze-hot 0.36)) (but bass)) wave)
     '(s (rewrite wave (so ,(some) open ,(gaze-hot 0.4)) (but drums) (given ,line ,far-wall)) wave)
-    '(s (rewrite wave (so ,short-one open ,(gaze-hot 0.3)) (but drums bass) (given (held (loop way)) ,far-wall)) wave)))
+    '(s (rewrite wave (so ,short-one open ,(gaze-hot 0.3)) (but drums bass) (given (held (loop way)) ,far-wall)) wave))))
+  (let at-the-start (opening far-line))
   ; Which way it goes.
   (let goes (pick
     '(s ,@gather ,@(wave-one one 3) ,@(clearing 1 (some)) ,@(wave-two two) ,@adrift ,@(wave-three (pick 8 16)) ,@(clearing 2 (some)))
