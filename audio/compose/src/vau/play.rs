@@ -1160,7 +1160,8 @@ pub(super) fn scored(
     let hushes = hushes(&song.music)?;
     let stops = stops(&song.music)?;
     let plan = plan(song)?;
-    let mut leans = lean(leans(&plan, &as_played(song, &plan)));
+    let reckoned = as_played(song, &plan);
+    let mut leans = lean(leans(&plan, &reckoned));
     // (What a scene says of itself goes on top: nobody evens it out again.)
     let says = song.music.events.iter().filter_map(|e| match e.what {
         What::Section { louder, .. } => Some(louder),
@@ -1174,6 +1175,9 @@ pub(super) fn scored(
         .filter(|s| sharp(s, song.bpm))
         .collect();
     let mut score = Score::new(plan.chart(desk(song, &plan, &hushes, &leans)?));
+    score.loud = (reckoned.iter().zip(&leans))
+        .map(|(p, l)| p + l.level.0)
+        .collect();
     let mut said = Vec::new();
     let mut echoing: Vec<Rc<str>> = Vec::with_capacity(OWN_ECHOES);
     for p in &song.players {
