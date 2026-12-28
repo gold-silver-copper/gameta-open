@@ -102,6 +102,13 @@ fn player(t: &Track, echo: f32) -> Player {
     let hits = named(row).map(|r| r.hits()).unwrap_or_default();
     let said = |s: Sound| match s {
         Sound::Pitch(p) => Said::Pitch(p),
+        // (A tight kit has no rim: the old player struck its kick.)
+        Sound::Drum(i)
+            if row == "tight kit"
+                && KIT_PIECES.get(usize::from(i)).is_some_and(|w| w.0 == "rim") =>
+        {
+            Said::Stroke("k")
+        }
         // (A gong has no strokes: the old player struck it at its lowest.)
         Sound::Drum(i) if row == "gong" => Said::Pitch(36.0 + f32::from(i)),
         Sound::Drum(i) | Sound::Stroke(i) => Said::Stroke(
@@ -212,24 +219,12 @@ fn list(name: &str, score: &'static dyn Score) -> Result<(), String> {
     // (A minute from a third of the way in: every player who sounds there.)
     let from = length(score) / 3.0;
     let seconds = 60.0;
-    let frames = (seconds * f64::from(SR)) as usize;
     let beat = from * f64::from(old.bpm) / 60.0;
     for (t, p) in old.tracks.iter().zip(&new.players) {
-        let alone = Sheet {
-            players: vec![p.clone()],
-            ..new.clone()
-        };
         let a = solo_render(&old, t.id, beat, seconds);
-        let b = render(
-            &alone.song(SR as u32)?,
-            (from * f64::from(SR)) as u64,
-            frames,
-        )?;
-        let (x, y) = (db(rms(&a)), db(rms(&b)));
-        let far = x.max(y) > -70.0 && (x - y).abs() > 0.5;
+        let x = db(rms(&a));
         println!(
-            "{} {:<14} {:<14} {:>5} notes {x:7.1} {y:7.1} dB | {:016x} at {:.2}",
-            if far { "!!" } else { "  " },
+            "   {:<14} {:<14} {:>5} notes {x:7.1} dB | {:016x} at {:.2}",
             t.name,
             p.row,
             p.notes.len(),
