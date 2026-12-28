@@ -167,6 +167,23 @@ impl<const N: usize> Resampler<N> {
     }
 }
 
+/// What went through it, copied back in place. (Its filter is every one's.)
+impl<const N: usize> crate::Restore for Resampler<N> {
+    fn restore(&mut self, made: &Self) {
+        let Resampler {
+            up: _,
+            down: _,
+            middle: _,
+            input,
+            output,
+            turn,
+        } = made;
+        self.input.restore(input);
+        self.output.restore(output);
+        self.turn = *turn;
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
