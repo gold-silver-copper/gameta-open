@@ -4,7 +4,7 @@
 
 use super::apart::told_apart;
 use crate::pattern::measure;
-use crate::pattern::score::{Part, Score};
+use crate::pattern::score::{Score, Wobble};
 use crate::pattern::time::Q;
 use crate::vau::books::{self, DUBSTEP_STYLES, TRAP_STYLES};
 use crate::vau::eval::{Eval, Here, Names, World};
@@ -366,17 +366,11 @@ fn check_bass_floor(s: &Song, sc: &Score, bass_names: &[&str]) -> Result<(), Str
         if !bass_names.contains(&base) {
             continue;
         }
-        match part {
-            Part::Wobble(w) => {
-                for n in &w.notes {
-                    let p = n.v.pitch.get();
-                    if !(24..=72).contains(&p) {
-                        return Err(format!("score wobble {name} pitch {p} outside 24..=72"));
-                    }
-                }
+        for n in part.voice::<Wobble>().iter().flat_map(|w| &w.notes) {
+            let p = n.v.pitch.get();
+            if !(24..=72).contains(&p) {
+                return Err(format!("score wobble {name} pitch {p} outside 24..=72"));
             }
-            Part::Voiced { .. } => {}
-            _ => {}
         }
     }
     Ok(())
@@ -1378,17 +1372,65 @@ fn dubstep_breathes_before_a_third_drop_and_ends_at_home() {
     assert!(faults.is_empty(), "{}", faults.join("\n"));
 }
 
-/// Whether a style writes its songs itself, and what its tune is called.
-fn trap_tune(style: &str) -> (bool, &'static str) {
-    let text = TRAP_STYLES.iter().find(|s| s.0 == style).unwrap().1;
-    let own = text.contains("(op whole-song ");
-    (own, if own { "theme" } else { "hook" })
-}
-
 fn trap_song(style: &str, n: u64) -> (String, Song) {
     let pg = books::write_as("trap", style, n).unwrap_or_else(|e| panic!("trap/{style} {n}: {e}"));
     let s = song("page", &pg, books::shelf).unwrap_or_else(|e| panic!("trap/{style} {n}: {e}"));
     (pg, s)
+}
+
+/// The scenes of song `n` of each style, one after another; `alike`, all styles set
+/// out from the same order.
+fn trap_scenes(n: u64, alike: bool) -> Vec<Vec<(String, Q)>> {
+    const FROM: &str = "(mod (+ n (where-it-starts)) 7)";
+    let of = |style: &'static str| {
+        let page = books::written("trap", n, move |name| match name {
+            "trap-styles" => Some(format!("(let dialect '{style})")),
+            "trap" if alike => {
+                let text = books::shelf(name)?;
+                assert!(text.contains(FROM), "the plant finds nothing to change");
+                Some(text.replace(FROM, "(mod n 7)"))
+            }
+            _ => books::shelf(name),
+        });
+        let page = page.unwrap_or_else(|e| panic!("trap/{style} {n}: {e}"));
+        let s = song("page", &page, books::shelf).unwrap();
+        (s.music.events.iter())
+            .filter_map(|e| match &e.what {
+                What::Section { role, .. } => Some((role.to_string(), e.len)),
+                _ => None,
+            })
+            .collect()
+    };
+    TRAP_STYLES.iter().map(|s| of(s.0)).collect()
+}
+
+/// No two styles of trap give one number the same scenes in the same order, however
+/// it opens. (They share the lines that write a song, and once shared what was drawn
+/// there: 32 of 40 numbers had one form in all five.)
+#[test]
+fn no_number_of_trap_has_one_form_in_two_styles() {
+    let alike = |n: u64, same: bool| {
+        let all = trap_scenes(n, same);
+        let from_the_drop = |s: &[(String, Q)]| {
+            let first = s.iter().position(|x| x.0 == "full").unwrap();
+            format!("{:?}", &s[first..])
+        };
+        let forms: BTreeSet<String> = all.iter().map(|s| from_the_drop(s)).collect();
+        forms.len() < all.len()
+    };
+    let wrong: Vec<u64> = (93_040..93_080).filter(|n| alike(*n, false)).collect();
+    assert!(wrong.is_empty(), "one form in two styles: {wrong:?}");
+    let caught = (93_040..93_050).filter(|n| alike(*n, true)).count();
+    assert_eq!(caught, 10, "setting out alike is not caught");
+    // (And a style has all seven orders in its songs.)
+    let mut forms = vec![BTreeSet::new(); TRAP_STYLES.len()];
+    for n in 93_040..93_080 {
+        for (seen, s) in forms.iter_mut().zip(trap_scenes(n, false)) {
+            seen.insert(format!("{s:?}"));
+        }
+    }
+    let least = forms.iter().map(BTreeSet::len).min().unwrap();
+    assert!(least >= 7, "{least} forms in 40 songs of a style");
 }
 
 /// How many of 200 songs of a style may hire a singer: one in six.
@@ -1423,7 +1465,6 @@ fn trap_marks() -> String {
     let mut rows: Vec<(usize, Vec<f64>)> = Vec::new();
     let (mut flat_jobs, mut shuffled_arcs) = (0, 0);
     for (idx, &(style, _)) in TRAP_STYLES.iter().enumerate() {
-        let (own, tune) = trap_tune(style);
         let (mut sing, mut three, mut arc) = (0, 0, 0);
         let (mut bass, mut other, mut leaves) = (0, 0, 0);
         let (mut shortest, mut longest) = (f64::INFINITY, 0.0f64);
@@ -1440,7 +1481,7 @@ fn trap_marks() -> String {
             let secs = duration_secs(&s);
             (shortest, longest) = (shortest.min(secs), longest.max(secs));
             rows.push((idx, features(&s)));
-            sing += usize::from(main_tune_singable(&pg, tune));
+            sing += usize::from(main_tune_singable(&pg, "theme"));
             let (d, a) = has_three_different_jobs_and_arc(&s);
             three += usize::from(d);
             arc += usize::from(a);
@@ -1460,7 +1501,7 @@ fn trap_marks() -> String {
             forms.insert(format!("{shape:?} {:?}", hard_section_jobs(&s)));
         }
         log += &format!(
-            "  {style:<10} own={own} sing={sing} 3jobs={three} arc={arc} bass={bass} other={other} leaves={leaves} forms={} {shortest:.0}..{longest:.0}s\n",
+            "  {style:<10} sing={sing} 3jobs={three} arc={arc} bass={bass} other={other} leaves={leaves} forms={} {shortest:.0}..{longest:.0}s\n",
             forms.len()
         );
         if sing < 32 || three < 36 || arc < 36 || bass < 36 || other < 36 || leaves < 40 {
@@ -1501,22 +1542,19 @@ fn trap_marks() -> String {
         });
         shuffled_arcs += shuffled.count();
         // (Its drops never rewritten, all of them have one job, and are caught.)
-        if own {
-            let caught = (500..510u64).filter(|n| {
-                let (pg, _) = trap_song(style, *n);
-                let trees = read("page", &pg).unwrap();
-                let still: Vec<Node> = trees.iter().map(trap_unrewritten).collect();
-                let s = song("page", &page(&still), books::shelf).unwrap();
-                let (d, a) = has_three_different_jobs_and_arc(&s);
-                flat_jobs += usize::from(d);
-                !d && !a
-            });
-            let caught = caught.count();
-            log +=
-                &format!("  {style:<10} caught with its drops left as they are: {caught} of 10\n");
-            if caught < 8 {
-                wrong.push(format!("{style}: a drop without a job is not caught"));
-            }
+        let caught = (500..510u64).filter(|n| {
+            let (pg, _) = trap_song(style, *n);
+            let trees = read("page", &pg).unwrap();
+            let still: Vec<Node> = trees.iter().map(trap_unrewritten).collect();
+            let s = song("page", &page(&still), books::shelf).unwrap();
+            let (d, a) = has_three_different_jobs_and_arc(&s);
+            flat_jobs += usize::from(d);
+            !d && !a
+        });
+        let caught = caught.count();
+        log += &format!("  {style:<10} caught with its drops left as they are: {caught} of 10\n");
+        if caught < 8 {
+            wrong.push(format!("{style}: a drop without a job is not caught"));
         }
     }
     let (acc, each) = told_apart(&rows);

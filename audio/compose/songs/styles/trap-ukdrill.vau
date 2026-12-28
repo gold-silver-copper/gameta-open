@@ -5,8 +5,8 @@
 ; and which bars the kick lets go by; the few notes themselves, until their
 ; top is gone and all of it has sunk.
 (op a-tempo () here (between 137 142))
-(op a-mode () here (pick 'phrygian 'harmonic 'phrygian 'locrian 'minor))
 (op a-key (mode) here '(key ,(pick 'c# 'd 'eb 'e) ,mode))
+(op a-mode () here (pick 'phrygian 'harmonic 'phrygian 'locrian 'minor))
 ; ---- What they say: three, three and two (the two is mostly the other's) ----
 (op a-call () here
   (pick '(c (5 1) (- 1/2) (6 1) (- 3/2)) '(c (1 1) (- 1/2) (2 1) (- 3/2)) '(c (6 1) (- 1/2) (5 3/2) (- 1)) '(c (2 1) (- 1/2) (1 3/2) (- 1))
@@ -31,174 +31,58 @@
 (op a-turning-bar () here
   (pick '(c (^1 3/2 hard) (^5 3/2 hard (bend -1)) (^8 1 (bend -12))) '(c (^1 3/2 hard) (^1 1 hard) (^5 1/2) (^8 1 (bend -1))) '(c (^1 3/2 hard) (^1 1 hard) (^5 1/2) (^8 1 (bend -12)))
         '(c (^1 5/2 hard) (^5 1/2 hard) (^8 1 (bend -1))) '(c (^1 3/4 hard) (^1 3/4 hard) (^5 3/2 hard (bend -1)) (^8 1 (bend -12)))))
-(op a-low-line () here
-  (let one '(tune ,@(a-slide-bar)))
-  (let two '(tune ,@(a-slide-bar)))
-  '(seq ,one ,two ,one (tune ,@(a-turning-bar))))
-; (Between 100 and 400 Hz there is the 808, and the tune; the others keep out.)
-; (What growls is the 808 an octave up and driven: what of it a small speaker
-; has.)
-(op a-band (bpm) here
+; ---- Who plays, and how ----
+(op a-comping () here '(join "x---" ,(pick "--x-" "----") ,(pick "----" "--x-") ,(pick "x---" "--x-")))
+; (The hats go in threes, three and three and two, and then there is a gap.)
+(op a-tick () here '(grid (hats (join "x--x" "--x-" ,(pick "----" "x---" "----") ,(pick "----" "--x-" "--3-")))))
+; The snare is on three, and late in every second bar: later in each drop.
+(op the-claps () here
+  '(l (phrase on-three (grid (clap "--------X-------") (snare "--------X-------")))
+      (phrase late (grid (clap ,(pick "----------X-----" "-----------X----" "------------X---"))))
+      (phrase claps (seq on-three late on-three late on-three late on-three late))))
+(op each-drop (k) here '(l (rewrite late (later ,k))))
+(op own-things () here
+  '(l (l (rewrite low-line (in-bar 2 gliding) (in-bar 4 gliding)))
+      (l (rewrite low-line (in-bar 3 softened)))
+      (l (rewrite claps (in-bar 4 (snared "-----------X--x-"))))
+      (l (rewrite hat-bars as-written (in-bar 2 (ratchet 4 1)) (in-bar 4 (ratchet 2 5))))
+      (l (rewrite hat-bars as-written thinned))
+      (l (rewrite drop (joined-by (toll (loop (low (low (tune (1 4)))))))))
+      (l (rewrite low-line (in-bar 1 leant-on)))))
+; (No fill where the late snare is, and no 808 that jumps about: it slides.)
+(op at-home () here
+  '(l (rewrite tick (ratchet 4 6)) (rewrite claps (in-bar 8 (snared ,(pick "--------X--X--XX" "----x---X---X-XX" "--------X-X-X-XX"))))))
+(op the-room () here '(s (swing 50) (hall ,(pick 2.6 3.4 4.5) 1.4 ,(pick 0.6 0.75)) (press 1 0.2)))
+(op own-phrases () here '(l))
+; It breaks off where the others go on: its orders are nobody else's.
+(op its-order (n) here (+ 8 (mod n 6)))
+(op short-opening (bpm) here (pick 4 8))
+(op ends-long () here (pick 0 1))
+; (In one song in three where it is alone, it glides: once, and longer than a bar.)
+(op a-glide () here (pick 9/5 2 0 0 0 0))
+(op own-808 () here '808-glide)
+(op sub-by () here -3)
+(op a-band (glides bpm) here
   (let uk-clap (pick 'tr909 'tr808 'low-clap))
   (let ct (if (is uk-clap 'low-clap) '(l 6 8) (if (is uk-clap 'tr909) '(l 5 7) '(l 0 2))))
   (let cw (if (is uk-clap 'low-clap) '(l 0.36 0.56) (if (is uk-clap 'tr909) '(l 0.55 0.80) '(l 0.30 0.48))))
-  '(players
-    (low808 808-glide (level ,(between 2 4)) (room ,(between -30 -24)))
-    (growl 808-spinz (cut 110) (level ,(between 1 3)) (room -30))
-    (toll gong (level ,(between -1 2)) (room -4))
-    (kick tr808 (kick-tune -6 -3) (kick-level 0) (ring 0.28 0.40) (damp 0.65 0.80) (hammer 0.55 0.70) (age -0.05 0.05) (attack -0.15 0.0) (drive 2 5) (level ,(between 9 11)) (room ,(between -34 -26)))
-    (clap ,uk-clap (clap-tune ,@ct) (snare-tune ,@ct) (clap-level 0) (snare-level 0) (ring 0.30 0.48) (damp 0.20 0.42) (hammer 0.88 1.05) (age -0.15 0.0) (attack -0.05 0.15) (wires ,@cw) (drive 1 4) (wide 1.35) (level ,(between 8 10)) (room ,(between -26 -18)))
-    (hats dull-hat (hats-tune 2 6) (hats-level 0) (ring 0.90 1.35) (damp 0.02 0.14) (hammer 0.95 1.15) (age 0.05 0.25) (attack -0.15 0.0) (drive 0) (level ,(between 11 12)) (afterimage 0.55) (pan ,(pick 0.08 -0.08 0.05 -0.05)) (room ,(between -28 -21)))
-    (lead ,(hire 'cello 'grand 'horn 'pipes) (cut 250) (level (+ ,(between 3 5) (hit-by kick 0 -6 1/6)))
-      (pan ,(pick 0 0.04 -0.04)) (room ,(between -9 -4)) (echo ,(between -20 -14)))
-    (other ,(hire 'trombone 'cello 'worn-keys 'tonewheels 'clean 'dark-bell) (cut 300) (level (+ ,(between 0 2) (hit-by kick 0 -6 1/6)))
-      (pan ,(pick 0.10 -0.10 0.08 -0.08)) (room ,(between -9 -5)) (echo ,(between -20 -14)))
-    ,(if (a-voice)
-      '(held ,(pick 'choir-pads 'choir) (cut 400) (level (+ -3 (hit-by kick 0 -6 1/6))) (room -4))
-      '(held ,(hire 'dark-pads 'darkpad 'pipe-pad 'pad) (cut 400) (level (+ ,(between -6 -3) (hit-by kick 0 -6 1/6))) (room ,(between -7 -3))))
-    (keys ,(hire 'grand 'worn-keys 'tonewheels 'pipes) (cut 400) (level (+ ,(between -3 0) (hit-by kick 0 -6 1/6)))
-      (pan ,(pick -0.10 0.10 -0.08 0.08)) (room ,(between -9 -5)))))
-(op whole-song () here
-  (let mode (a-mode))
-  (let bpm (a-tempo))
-  (let the-hook (a-haunted-hook mode 3 12))
-  (let turn (between 1 6))
-  (let drone (pick '(held (loop (low way))) '(keys (loop stabs))))
-  ; What a drop has that the one before had not; no two of a song the same.
-  (let seven-things '(all
-    (l (rewrite low-line (in-bar 2 gliding) (in-bar 4 gliding)))
-    (l (rewrite low-line (in-bar 3 softened)))
-    (l (rewrite snares-of (in-bar 4 (snared "-----------X--x-"))))
-    (l (rewrite hat-bars as-written (in-bar 2 (ratchet 4 1)) (in-bar 4 (ratchet 2 5))))
-    (l (rewrite hat-bars as-written thinned))
-    (l (rewrite drop (joined-by (toll (loop (low (low (tune (1 4)))))))))
-    (l (rewrite low-line (in-bar 1 leant-on)))))
-  (let from (between 0 6))
-  (let by (pick 1 2 3))
-  (let first-thing (the-switch seven-things from by 0))
-  (let second-thing (the-switch seven-things from by 1))
-  (let third-thing (the-switch seven-things from by 2))
-  (let the-way (eval '(chorded ,the-hook ,turn ,mode plain 0) here))
-  ; (Besides its drops: the 808 by itself, a drop that breaks off, both of them
-  ; or neither; soon after the hook has come in, or late, before the last build.)
-  (let soon (pick '(l) '(l) '(l alone) '(l feint)))
-  ; (Never the same one twice.)
-  (let at-last (if (count soon) (pick '(l) (if (is (nth soon 1) 'alone) '(l feint) '(l alone))) (pick '(l alone) '(l) '(l feint))))
-  (let has-alone (+ (is (nth '(x ,@soon none) 1) 'alone) (is (nth '(x ,@at-last none) 1) 'alone)))
-  (let has-feint (+ (is (nth '(x ,@soon none) 1) 'feint) (is (nth '(x ,@at-last none) 1) 'feint)))
-  ; (In one song in three where it is alone, it glides: once, and longer than a bar.)
-  (let glides (is (pick 'glides 'stays 'stays) 'glides))
-  (let long (pick 9/5 2))
-  ; (Its `reply` is empty: nobody plays it before the song has written it.)
-  '(page
-    (use "rewriting")
-    (use "forms")
-    (use "trapping")
-    ,@(if (* has-alone glides) '(l (use "slides")) '(l))
-    (phrase theme ,the-hook)
-    (phrase reply (tune (- 4)))
-    (phrase way ,the-way)
-    (phrase around (then (chorded theme ,turn ,mode plain)))
-    (phrase low-line ,(a-low-line))
-    (phrase deep (low (low (low low-line))))
-    (phrase feet (grid (kick (struck-by low-line))))
-    (phrase on-three (grid (clap "--------X-------") (snare "--------X-------")))
-    (phrase late (grid (clap ,(pick "----------X-----" "-----------X----" "------------X---"))))
-    (phrase snares-of (seq on-three late on-three late on-three late on-three late))
-    (phrase tick (grid (hats (join ,(pick "x--x" "x---") ,(pick "--x-" "----") ,(pick "x--x" "----") "--x-"))))
-    (phrase hat-bars (seq ,@(each k 8 'tick)))
-    (phrase finger (then (in-bar 5 (ratchet ,(pick 2 3 4) 2))))
-    (phrase hat-line (pocket ,(pick 0.9 1.0 1.1) ,(pick 0.8 0.95) feet hat-bars))
-    (phrase stabs (pulse (join "x---" "--x-" "----" ,(pick "x---" "--x-")) (low way)))
-    (phrase climb (section 4 rise ,(warmish 0.57) (over way)
-      (clap (gathering clap ,(pick 1 2))) (hats (gathering hats ,(pick 2 3))) (held (build 4 (moving 0.8 (loop (low way))))) ,@(pick '(l (breath 1)) '(l (out 1 clap hats)) '(l (out 1 clap hats held)))))
-    (phrase drop (section 8 full ,(warmish 0.79) (over way)
-      (low808 (loop deep)) (growl (loop (low (low (rooted low-line))))) (kick (loop feet)) (clap (loop snares-of)) (hats (loop hat-line)) ,drone
-      (at 5 (rewrite finger next-roll) (rewrite hat-bars finger))))
-    ,@(if has-alone '(l (phrase alone (section 4 still ,(warmish 0.36) (over way) ,@(if glides '(l (low808 (loop (one-long-glide ,long ,mode way))) (growl (loop (high (one-long-glide ,long ,mode way))))) '(l (low808 (loop deep)) (growl (loop (low (low (rooted low-line))))))) ,@(pick '(l) '(l (held (loop (low way)))))))) '(l))
-    ,@(if has-feint '(l (phrase feint (section 4 full ,(warmish 0.72) (over way) (low808 (loop deep)) (kick (loop feet)) (clap (loop snares-of)) (lead (loop (free theme))) (breath 2)))) '(l))
-    (phrase cold (section 8 quiet ,(warmish 0.42) (over way)
-      (lead (loop (free theme))) (low808 (loop deep)) ,@(pick '(l (hats (far (loop hat-line)))) '(l (held (loop (low way)))) '(l (toll (loop (low (low (tune (1 4)))))))) ,@(pick '(l) '(l (out 2 low808)) '(l (out 1 lead)))))
-    (song ,@(said-once (falls-late-if glides '(l ,(a-name)
-      (style ,dialect)
-      (bpm ,bpm)
-      ,(a-key mode)
-      (swing 50)
-      (seed ,(between 1 9999))
-      (hall ,(pick 2.6 3.4 4.5) 1.4 ,(pick 0.6 0.75))
-      (press 1 0.2)
-      ,(a-world)
-      ,(a-band bpm)
-      ,(pick
-        '(section 4 open ,(warmish 0.24) (over way) (lead (loop (free theme))))
-        '(section 8 open ,(warmish 0.38) (over way) (low808 (take 1 deep)) (lead (loop (free theme))) (held (loop (low way))) (breath 1))
-        '(section 8 open ,(warmish 0.47) (over way) (lead (loop (free theme))) (low808 (loop deep)) (out 1 low808))
-        '(section 8 open ,(warmish 0.44) (over way) (lead (loop (free theme))) (low808 (loop deep)) (hats (far (loop hat-line))) (out 1 low808 hats))
-        '(section 8 open ,(warmish 0.68) (over way) (lead (loop (free theme))) (low808 (loop deep)) (clap (loop snares-of)) (hats (loop hat-line)) (out 1 low808 clap hats)))
-      ,@(maybe climb)
-      drop
-      ,@(pick
-        ; (The piano over a kick that lets every third bar go by; colder; far off.)
-        '(s
-          ,@first-thing
-          (rewrite drop (hotter 0.04) (joined-by (lead (loop (free theme)))) (left-by held) (left-by keys))
-          drop
-          ,@soon
-          ,@(it-becomes '(e ,(new-ends)) turn mode 'around)
-          (rewrite late (later 2))
-          cold
-          ,@(it-sinks '(e as-written ,(far-off)) turn mode 'around)
-          ,@second-thing
-          (rewrite reply (answering theme way) sunken)
-          (rewrite drop (hotter 0.03) (joined-by (other (loop reply))))
-          drop
-          (rewrite tick (ratchet 4 6))
-          ,@at-last
-          climb
-          ,@(it-comes-home turn mode 'around))
-        ; (Cold at once; the 808 slides first, and the snare is later each time.)
-        '(s
-          ,@(it-becomes '(e ,(new-ends)) turn mode 'around)
-          cold
-          climb
-          (rewrite late (later 1))
-          ,@first-thing
-          (rewrite drop (hotter 0.04) (joined-by (lead (loop (free theme)))))
-          drop
-          ,@soon
-          ,@(it-sinks '(e as-written ,(far-off)) turn mode 'around)
-          (rewrite late (later 2))
-          ,@second-thing
-          (rewrite reply (answering theme way) sunken)
-          (rewrite drop (hotter 0.03) (joined-by (other (loop reply))) (left-by held) (left-by keys))
-          drop
-          (rewrite tick (ratchet 4 6))
-          ,@at-last
-          climb
-          ,@(it-comes-home turn mode 'around))
-        ; (Two drops of it, the cold far off, and home for twice as long.)
-        '(s
-          ,@(it-becomes '(e ,(new-ends)) turn mode 'around)
-          (rewrite late (later 2))
-          ,@first-thing
-          (rewrite drop (hotter 0.04) (joined-by (lead (loop (free theme)))))
-          drop
-          ,@soon
-          ,@(it-sinks '(e as-written ,(far-off)) turn mode 'around)
-          cold
-          (rewrite tick (ratchet 4 6))
-          ,@at-last
-          climb
-          ,@(it-comes-home turn mode 'around)
-          ,@second-thing
-          (rewrite drop (hotter 0.08) (left-by held) (left-by keys) (joined-by (other (loop reply))))
-          drop))
-      (rewrite snares-of (in-bar 8 (snared ,(pick "--------X--X--XX" "----x---X---X-XX" "--------X-X-X-XX"))))
-      ,@third-thing
-      (rewrite drop the-finale (joined-by (other (loop reply))) (joined-by (held (moving 0.7 (loop (low way))))) (joined-by (keys (loop stabs))))
-      drop
-      ,(pick
-        '(section 8 close ,(warmish 0.28) (over way) (held (leave 4 (loop (low way)))) (lead (leave 4 (loop (free theme)))))
-        '(section 8 close ,(warmish 0.23) (over way) (lead (leave 4 (loop (far (free theme))))))
-        '(section 8 close ,(warmish 0.33) (over way) (keys (leave 4 (loop stabs))) (lead (leave 4 (loop (free theme)))))
-        '(section 8 close ,(warmish 0.45) (over way) (low808 (loop deep)) (kick (loop feet)) (clap (loop snares-of)) (lead (loop (free theme))) (out 3 low808 kick clap)))))))))
+  (the-band glides
+    '(d (kick tr808 (kick-tune -6 -3) (kick-level 0) (ring 0.28 0.40) (damp 0.65 0.80) (hammer 0.55 0.70) (age -0.05 0.05) (attack -0.15 0.0) (drive 2 5) (level ,(between 15 17)) (room ,(between -34 -26)))
+      (clap ,uk-clap (clap-tune ,@ct) (snare-tune ,@ct) (clap-level 0) (snare-level 0) (ring 0.30 0.48) (damp 0.20 0.42) (hammer 0.75 0.90) (age -0.15 0.0) (attack -0.05 0.15) (wires ,@cw) (drive 1 4) (wide 1.35) (level ,(between 11 13)) (room ,(between -26 -18)))
+      (hats dull-hat (hats-tune 2 6) (hats-level 0) (ring 0.90 1.35) (damp 0.02 0.14) (hammer 0.95 1.15) (age 0.05 0.25) (attack -0.15 0.0) (drive 0) (level ,(between 16 17)) (afterimage 0.55) (pan ,(pick 0.08 -0.08 0.05 -0.05)) (room ,(between -28 -21))))
+    (pick (hire 'grand 'horn 'pipes 'trombone) (whose-tune))
+    (pick (hire 'trombone 'cello 'worn-keys 'tonewheels 'clean 'dark-bell) (whose-tune))
+    (pick (hire 'grand 'worn-keys 'tonewheels 'pipes) (at-the-keys)) 1))
+; ---- From one scene to the next ----
+; The 808 slides: it slides into the scene that comes, or lies on, bent, under it.
+; Hats run at the line, the snare is late even there; and nothing is hurried.
+(op the-seams () here '(ways
+  (r any finale (w (slides 1 5 low808) (stop-short 1/2 low808 lead)) (w (calls 4 lead) (stop-short 1 lead other)) (w (leans 2 2 keys held) (stop-short 1/2)) (w (swells 4 low808 growl) (upbeat 2 lead)) (w (stop-short 2 held keys)))
+  (r any leaving (w (hinge 8 low808 growl) (stays-on 1 clap hats)) (w (lands 6 low808 growl kick) (hinge 4 other keys)) (w (hinge 6 other keys held)))
+  (r any air (w (lands 4 kick growl) (hinge 4 other keys)) (w (stays-on 3 kick hats clap)) (w (hinge 6 growl) (stays-on 1 kick)) (w (stop-short 1)) (w (calls 2 toll held)))
+  (r any climb (w (hinge 4 lead other held keys low808)) (w (hinge 6 low808 held keys lead)) (w (stays-on 2 low808 kick)) (w (swells 4 held) (hinge 4 lead other)))
+  (r climb any (w (slides 1 7 low808)) (w (stop-short 1 held)) (w (upbeat 2 lead other) (stop-short 1/2 lead other)) (w (slides 1 5 low808) (stop-short 1/2 low808)) (w (swells 2 low808 growl) (stop-short 1/2)) (w (already 1 low808)))
+  (r any alone (w (stop-short 1 low808 growl lead other)) (w (lands 4 kick) (hinge 4 lead other)) (w (stays-on 2 hats)))
+  (r feint any (w (stop-short 2 lead)) (w (stop-short 1)) (w (closing-in 4 hats)))
+  (r drop any (w (stop-short 1 lead other)) (w (closing-in 2 hats kick)) (w (slides 1 5 low808)) (w (stop-short 1/2 low808 lead)))
+  (r any any (w (closing-in 4 hats)) (w (slides 1 5 low808)) (w (upbeat 2 other) (closing-in 2 hats)) (w (swells 4 low808 growl) (stop-short 1/2 lead)) (w (already 2 kick clap hats)))))

@@ -737,7 +737,7 @@ fn heard_by_sight(p: &Piece, k: usize, original: &Originals) -> bool {
 // A rate can change the score even in a rest. Look only at the beats
 // changed by this omission, not the entire span of a list of rates.
 fn sway_over_a_note(p: &Piece, k: usize, written: &play::Song, other: &play::Song) -> bool {
-    use crate::pattern::score::{Out, Part};
+    use crate::pattern::score::Wobble;
 
     let from = p.versions[k].from;
     let until = p.versions[k + 1..]
@@ -763,16 +763,27 @@ fn sway_over_a_note(p: &Piece, k: usize, written: &play::Song, other: &play::Son
     let before = rates(other);
     // An answering growl may be the only player to sound the changed beat.
     rates(written).into_iter().any(|(beat, rate)| {
-        if before.get(&beat) == Some(&rate) { return false; }
+        if before.get(&beat) == Some(&rate) {
+            return false;
+        }
         let (who, at, len) = beat;
         let end = at.plus(len).unwrap();
         p.score.parts().iter().any(|(name, part)| {
-            let Part::Wobble(w) = part else { return false };
-            if *name != &*who { return false; }
+            let Some(w) = part.voice::<Wobble>() else {
+                return false;
+            };
+            if *name != &*who {
+                return false;
+            }
             w.notes.iter().any(|n| {
                 let a = at.max(n.at);
                 let b = end.min(n.at.plus(n.len).unwrap());
-                a < b && !matches!(&w.out, Out::Strip(s) if s.silent.iter().any(|cut| cut.from() <= a && b <= cut.to()))
+                a < b
+                    && !part
+                        .out()
+                        .silent
+                        .iter()
+                        .any(|cut| cut.from() <= a && b <= cut.to())
             })
         })
     })
@@ -1372,10 +1383,10 @@ fn journey(p: &Piece, phrase: &str, player: &str) -> Wrong {
         let Some(call) = sites.get(&l.version).and_then(|m| m.get(&(l.line, l.col))) else {
             continue;
         };
-        // (The end of a round, and the next is a whole one: that one is the saying.)
+        // (Some of a round, and a whole one is still to come: that one is the saying.)
         let whole = |n: &super::super::Lit| {
             (n.version, n.line, n.col, &n.who) == (l.version, l.line, l.col, &l.who)
-                && (n.from - l.to).abs() < 1e-6
+                && n.from > l.to - 1e-6
                 && n.to - n.from > l.to - l.from + 1e-6
         };
         if call.late && p.lit[nth + 1..].iter().any(whole) {
@@ -2028,7 +2039,10 @@ fn a_drop_that_begins_otherwise_says_its_riff_from_there_on() {
         (rewrite theme as-written) verse)"#;
     let check = |page: String| journey(&piece_of("breakcore", 0, page).unwrap(), "theme", "lead");
     assert_eq!(check(page.into()), None);
-    let never = page.replace("(loop (free theme))", "(loop (free (moved 2 theme)))");
+    let never = page.replace(
+        "(loop (free theme))",
+        "(loop (free (tune (3 1) (4 1) (5 1) (6 1))))",
+    );
     assert!(check(never).unwrap().contains("plainly"));
     // (What is there instead is no saying of it.)
     let instead = page.replace("(rest 2) (loop (free theme))", "(free theme) (hold 1)");

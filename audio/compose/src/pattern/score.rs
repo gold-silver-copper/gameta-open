@@ -8,8 +8,7 @@ use crate::pattern::time::{Q, Refused, Span, refuse};
 use dsp::{MasterSettings, Touch};
 use std::any::Any;
 use std::fmt;
-use std::sync::atomic::{AtomicU64, Ordering};
-use synth::fx::desk::{Bus as Send, DriveBus, Space, Staged, Track};
+use synth::fx::desk::{Bus as Send, Space, Staged, Track};
 use synth::instruments::node::guitar::Guitar;
 use synth::instruments::node::kit::Drum;
 use synth::instruments::node::pad;
@@ -138,20 +137,6 @@ pub struct Swelled {
     pub vel: Vel,
 }
 
-/// Where a part goes: its own strip, or into a shared bus.
-#[derive(Clone, Debug, PartialEq)]
-#[allow(clippy::large_enum_variant)]
-pub enum Out {
-    Strip(Strip),
-    Bus {
-        bus: BusId,
-        /// dB into the bus.
-        gain: f32,
-        /// Through the bus's drive (else beside it, clean).
-        driven: bool,
-    },
-}
-
 /// A strip: its track, its send rides.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Strip {
@@ -202,24 +187,6 @@ impl Strip {
     }
 }
 
-/// A shared bus: what goes in driven passes a parallel drive; then a gate
-/// whose threshold (dB) steps as written (none: no gate); then a strip.
-#[derive(Clone, Debug, PartialEq)]
-pub struct BusDecl {
-    pub drive: Option<DriveBus>,
-    pub gate: Vec<(Q, f32)>,
-    pub strip: Strip,
-}
-
-/// Several takes of one guitar playing the same notes, spread hard apart.
-#[derive(Clone, Debug, PartialEq)]
-pub struct Guitars {
-    pub guitar: Guitar,
-    pub takes: u8,
-    pub notes: Vec<Placed<Fretted>>,
-    pub out: Out,
-}
-
 /// The wobble's mouth: its oscillator's period (in bars) from each time
 /// on, started again shut at each change, times a depth (0..1).
 #[derive(Clone, Debug, PartialEq)]
@@ -241,14 +208,12 @@ pub struct Wobble {
     pub throat: Line,
     /// dB.
     pub drive: Line,
-    pub out: Out,
 }
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Pads {
     pub setting: pad::Setting,
     pub notes: Vec<Placed<Swelled>>,
-    pub out: Out,
 }
 
 /// A note of an instrument of the engine: its own hit (what the instrument
@@ -409,9 +374,8 @@ impl Voice for Dubbed {
     }
 }
 
-/// A pad and a wobble bass as another writer's tape takes them. (Where they go is
-/// the tape's business.)
-macro_rules! taped {
+/// Those with more to them than notes: a guitar's rig, a pad's ensemble, a wobble's mouth.
+macro_rules! rigged {
     ($kind:ident, $sound:ident) => {
         impl Voice for $kind {
             fn sound(&self, s: &mut SongBuilder) -> Result<Pair, Refused> {
@@ -446,11 +410,11 @@ macro_rules! taped {
     };
 }
 
-taped!(Pads, padded);
-taped!(Wobble, wobbled);
+rigged!(Rigged, guitars);
+rigged!(Pads, padded);
+rigged!(Wobble, wobbled);
 
-/// A guitar's part as another writer's tape takes it: the guitar, its
-/// takes spread apart, its notes (through its rig, as a guitar part is).
+/// Several takes of one guitar playing the same notes, spread apart, through its rig.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Rigged {
     pub guitar: Guitar,
@@ -458,35 +422,6 @@ pub struct Rigged {
     /// How far apart its takes are spread (1: hard left and right).
     pub spread: f32,
     pub notes: Vec<Placed<Fretted>>,
-}
-
-impl Voice for Rigged {
-    fn sound(&self, s: &mut SongBuilder) -> Result<Pair, Refused> {
-        self.sound_turned(s, &[])
-    }
-
-    fn sound_turned(&self, s: &mut SongBuilder, turned: &[Turned]) -> Result<Pair, Refused> {
-        let rig = (self.guitar, self.takes, self.spread);
-        crate::pattern::lower::guitars(s, rig, &self.notes, turned)
-    }
-
-    fn cloned(&self) -> Box<dyn Voice> {
-        Box::new(self.clone())
-    }
-
-    fn any(&self) -> &dyn Any {
-        self
-    }
-
-    fn same(&self, o: &dyn Voice) -> bool {
-        o.any().downcast_ref::<Rigged>() == Some(self)
-    }
-
-    fn placed(&self) -> Vec<(Q, Q, f32)> {
-        (self.notes.iter())
-            .map(|n| (n.at, n.len, n.v.vel.get()))
-            .collect()
-    }
 }
 
 impl Clone for Box<dyn Voice> {
@@ -625,8 +560,10 @@ pub struct Cuts {
 /// written as phrases fitted to the song's tempo by its speed, as a record
 /// is (its pitch with it). Each play is kept inside its slices: shut before
 /// its head would read on into the stroke that follows them on the reel (a
-/// slice that starts late on its swung stroke, a play pitched up, a join the
-/// tape does not go on through).
+/// slice that starts late on its swung stroke, a join the tape does not go on
+/// through). But one pitched up that reads a stretch of its own ([`Play::reads`],
+/// as all of vau's do) runs on into the next stroke, by up to 21 ms: that was
+/// mended and heard blind, and the scrap is some of its bite.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Tape {
     pub take: Take,
@@ -637,37 +574,33 @@ pub struct Tape {
 /// A part of a score.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Part {
-    Guitars(Guitars),
     /// Any instrument of the engine, and where it goes.
-    Voiced {
-        voice: Box<dyn Voice>,
-        out: Out,
-    },
+    Voiced { voice: Box<dyn Voice>, out: Strip },
     /// A take on tape, cut, and where the deck goes. (Boxed: it holds its
     /// take.)
-    Tape {
-        tape: Box<Tape>,
-        out: Out,
-    },
-    Wobble(Wobble),
-    Pads(Pads),
+    Tape { tape: Box<Tape>, out: Strip },
 }
 
-/// A handle on a bus of a score: good for that score alone (equal where
-/// it names the same place).
-#[derive(Clone, Copy, Debug)]
-pub struct BusId {
-    index: usize,
-    score: u64,
-}
+impl Part {
+    /// Where it goes.
+    pub fn out(&self) -> &Strip {
+        let (Part::Voiced { out, .. } | Part::Tape { out, .. }) = self;
+        out
+    }
 
-impl PartialEq for BusId {
-    fn eq(&self, o: &BusId) -> bool {
-        self.index == o.index
+    pub fn out_mut(&mut self) -> &mut Strip {
+        let (Part::Voiced { out, .. } | Part::Tape { out, .. }) = self;
+        out
+    }
+
+    /// Who plays it, where that is a `V`.
+    pub fn voice<V: Voice>(&self) -> Option<&V> {
+        match self {
+            Part::Voiced { voice, .. } => voice.any().downcast_ref(),
+            Part::Tape { .. } => None,
+        }
     }
 }
-
-impl Eq for BusId {}
 
 /// What a section is for in its song, whatever its genre calls it: what
 /// a judge, a view or the song's arc can read without knowing the genre.
@@ -771,32 +704,16 @@ pub struct Chart {
     pub desk: Desk,
 }
 
-/// Where each score's handles come from: a score's own number.
-static SCORES: AtomicU64 = AtomicU64::new(1);
-
 /// A part as a score holds it: its name and what it is.
 pub type Held = (&'static str, Part);
 
-/// A written song: its chart, named parts and named buses.
-#[derive(Clone, Debug)]
+/// A written song: its chart and its named parts.
+#[derive(Clone, Debug, PartialEq)]
 pub struct Score {
     pub chart: Chart,
     parts: Vec<Held>,
-    buses: Vec<(&'static str, BusDecl)>,
     /// What its players turn while playing: whose part, and what.
     turned: Vec<(usize, Turned)>,
-    /// Its own number, which its handles carry.
-    id: u64,
-}
-
-/// Two scores are equal where what they hold is (their numbers aside).
-impl PartialEq for Score {
-    fn eq(&self, o: &Score) -> bool {
-        self.chart == o.chart
-            && self.parts == o.parts
-            && self.buses == o.buses
-            && self.turned == o.turned
-    }
 }
 
 impl Score {
@@ -818,9 +735,7 @@ impl Score {
         Score {
             chart,
             parts: Vec::new(),
-            buses: Vec::new(),
             turned: Vec::new(),
-            id: SCORES.fetch_add(1, Ordering::Relaxed),
         }
     }
 
@@ -832,40 +747,8 @@ impl Score {
         Ok(())
     }
 
-    /// The bus a handle names, refused where it is another score's.
-    pub fn bus_of(&self, id: BusId) -> Result<&BusDecl, Refused> {
-        if id.score != self.id {
-            return refuse("a bus of another score");
-        }
-        self.buses
-            .get(id.index)
-            .map(|b| &b.1)
-            .ok_or_else(|| Refused("a handle past the buses".into()))
-    }
-
-    pub fn bus(&mut self, name: &'static str, b: BusDecl) -> Result<BusId, Refused> {
-        if self.buses.iter().any(|(n, _)| *n == name) {
-            return refuse(format!("two buses named {name}"));
-        }
-        self.buses.push((name, b));
-        Ok(BusId {
-            index: self.buses.len() - 1,
-            score: self.id,
-        })
-    }
-
     /// Every part: its name and what it is.
     pub fn parts(&self) -> &[Held] {
         &self.parts
-    }
-
-    /// Every bus: its name and what it is.
-    pub fn buses(&self) -> &[(&'static str, BusDecl)] {
-        &self.buses
-    }
-
-    /// Whether a bus handle is this score's.
-    pub(crate) fn bus_index(&self, id: BusId) -> Result<usize, Refused> {
-        self.bus_of(id).map(|_| id.index)
     }
 }

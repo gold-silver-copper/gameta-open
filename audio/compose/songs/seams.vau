@@ -44,6 +44,13 @@
 (op put-for (word thing m) here
   (if (count m) (item-by-item (vau (x k all) there (put-for word thing x)) m) (if (is m word) thing m)))
 ; ---- Before the line ----
+; Who has the low end comes to the root the scene begins on from so far off (5: from
+; five semitones over it), and slides home as it begins.
+(op slides ('old 'new beats from 'who) here
+  (let home '(low (low (low (tune (,(begins-on here) ,beats hard (bend ,(- 0 from))))))))
+  ; (Where all of it has sunk, so has its root.)
+  (let there (if (is (called (source 'way here)) 'fallen) '(fallen ,home) home))
+  (if (line-of new who here) '(leading-in ,beats (heat ,(heat-of old here) (,who (free (transpose ,from ,there))))) '(par)))
 ; The coming tune's first notes, last of them first: whoever will sing it comes
 ; to its first note by the way the tune itself will leave it.
 (op upbeat ('old 'new beats '...who) here
@@ -380,7 +387,7 @@
   (let how (called asked))
   (let stops (is how 'stop-short))
   (let way (if stops (with-singers asked) asked))
-  (let two (is how 'leans))
+  (let two (+ (is how 'leans) (is how 'slides)))
   (let needs (way-needs how))
   (let who (item-by-item (vau (w k all) there
       (if (= k 1) w (if (< k (+ 3 two)) '(none) (if (if (can-go needs w old-cast new-cast tunes) 1 (if stops (* (says come w) (says (nth new-cast 2) w)) 0)) w '(none))))) '(who first ,@way)))
