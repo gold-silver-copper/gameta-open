@@ -32,6 +32,12 @@ pub trait Score: Sync {
     fn gain(&self, _beat: f64) -> f32 {
         1.0
     }
+    /// What is played from now on, at `beat`, where that has changed since it was last
+    /// asked: a score that follows the world. Asked once a frame; what goes on sounding
+    /// is not struck again.
+    fn news(&self, _beat: f64) -> Option<Sheet> {
+        None
+    }
     /// Its tempo map: the clock the pictures read.
     fn tempo(&self) -> crate::clock::TempoMap {
         crate::clock::TempoMap::steady(f64::from(self.sheet().bpm))
@@ -137,7 +143,7 @@ impl Score for Sections {
                     .map(|(t, by)| (t - from + at, by))
                     .collect();
                 // (Two sections' players are never the same one.)
-                player.id = players.len() as u32 + 1;
+                player.id = players.len() as u64 + 1;
                 players.push(player);
             }
             out.get_or_insert(src);
@@ -258,7 +264,7 @@ pub fn envelope(list: &[f64], t: f64, rate: f64) -> f32 {
 ///     pub struct Pulse {
 ///         kick: 7.0 = of(&[HEART, TIMPANI]),
 ///     }
-///     given { let of = |ids: &[u32]| parts().onsets_of(ids, BPM); }
+///     given { let of = |ids: &[u64]| parts().onsets_of(ids, BPM); }
 ///     // What is kept besides, for whoever asks `events()`:
 ///     keeping { heart: Vec<f64> = of(&[HEART]), }
 ///     // What a pulse says that is no such envelope:
@@ -333,7 +339,7 @@ pub fn pick<X: Copy>(table: &[X], k: usize) -> Option<X> {
 
 /// One player's seat: `(id, name, row, pan, room, level)`, its row in the catalogue, its
 /// room send and its level (over the row's own) as factors.
-pub type Seat = (u32, &'static str, &'static str, f32, f32, f32);
+pub type Seat = (u64, &'static str, &'static str, f32, f32, f32);
 
 /// The mix a sheet goes into: how worn the tape it is on (0..1), how much of everyone
 /// goes into the echo (0..1), and how loud it goes into the master (a factor).
@@ -349,7 +355,7 @@ pub fn build_sheet(
     bpm: f32,
     bus: Bus,
     seats: &[Seat],
-    mut notes_for: impl FnMut(u32) -> Vec<Note>,
+    mut notes_for: impl FnMut(u64) -> Vec<Note>,
 ) -> Sheet {
     // (What comes back of a room and of an echo, on the strip's side of them.)
     let send = |much: f32, back: f32| (much > 0.0).then(|| db(much * back));
@@ -378,16 +384,16 @@ pub fn build_sheet(
 /// Notes keyed by track id, for building a score across parts.
 #[derive(Clone, Default)]
 pub struct Parts {
-    notes: BTreeMap<u32, Vec<Note>>,
+    notes: BTreeMap<u64, Vec<Note>>,
 }
 
 impl Parts {
-    pub fn push(&mut self, id: u32, note: Note) {
+    pub fn push(&mut self, id: u64, note: Note) {
         self.notes.entry(id).or_default().push(note);
     }
 
     /// A pitched note at `at` beats lasting `len` beats.
-    pub fn tone(&mut self, id: u32, at: f64, len: f64, midi: f32, loud: f32) {
+    pub fn tone(&mut self, id: u64, at: f64, len: f64, midi: f32, loud: f32) {
         self.push(
             id,
             Note {
@@ -400,7 +406,7 @@ impl Parts {
     }
 
     /// A pitched note at `at` beats lasting `len` beats, humanized by `(tick(at), id)`.
-    pub fn tone_human(&mut self, id: u32, at: f64, len: f64, midi: f32, loud: f32) {
+    pub fn tone_human(&mut self, id: u64, at: f64, len: f64, midi: f32, loud: f32) {
         let t = tick(at);
         self.push(
             id,
@@ -408,13 +414,13 @@ impl Parts {
                 at: t,
                 len: tick(len).max(1),
                 sound: Sound::Pitch(midi),
-                loud: (loud * humanize(t, id)).clamp(0.0, 1.0),
+                loud: (loud * humanize(t, id as u32)).clamp(0.0, 1.0),
             },
         );
     }
 
     /// A drum stroke at `at` beats lasting `len` beats, humanized by `(tick(at), id)`.
-    pub fn hit(&mut self, id: u32, at: f64, len: f64, sound: Sound, loud: f32) {
+    pub fn hit(&mut self, id: u64, at: f64, len: f64, sound: Sound, loud: f32) {
         let t = tick(at);
         self.push(
             id,
@@ -422,20 +428,20 @@ impl Parts {
                 at: t,
                 len: tick(len),
                 sound,
-                loud: (loud * humanize(t, id)).clamp(0.0, 1.0),
+                loud: (loud * humanize(t, id as u32)).clamp(0.0, 1.0),
             },
         );
     }
 
-    pub fn of(&self, id: u32) -> &[Note] {
+    pub fn of(&self, id: u64) -> &[Note] {
         self.notes.get(&id).map_or(&[], Vec::as_slice)
     }
 
-    pub fn values_mut(&mut self) -> std::collections::btree_map::ValuesMut<'_, u32, Vec<Note>> {
+    pub fn values_mut(&mut self) -> std::collections::btree_map::ValuesMut<'_, u64, Vec<Note>> {
         self.notes.values_mut()
     }
 
-    pub fn iter_mut(&mut self) -> std::collections::btree_map::IterMut<'_, u32, Vec<Note>> {
+    pub fn iter_mut(&mut self) -> std::collections::btree_map::IterMut<'_, u64, Vec<Note>> {
         self.notes.iter_mut()
     }
 
@@ -447,7 +453,7 @@ impl Parts {
     }
 
     /// Sorted, deduplicated onset times in seconds across `ids` at `bpm`.
-    pub fn onsets_of(&self, ids: &[u32], bpm: f32) -> Vec<f64> {
+    pub fn onsets_of(&self, ids: &[u64], bpm: f32) -> Vec<f64> {
         let mut v: Vec<f64> = ids
             .iter()
             .flat_map(|&id| self.of(id).iter().map(|n| seconds(n.at, bpm)))
@@ -458,7 +464,7 @@ impl Parts {
     }
 
     /// Pitch classes (`0..12`) of notes on `ids` starting in `[a_tick, b_tick)`.
-    pub fn classes(&self, ids: &[u32], a_tick: u32, b_tick: u32) -> Vec<i32> {
+    pub fn classes(&self, ids: &[u64], a_tick: u32, b_tick: u32) -> Vec<i32> {
         ids.iter()
             .flat_map(|&id| self.of(id).iter())
             .filter(|n| n.at >= a_tick && n.at < b_tick)
@@ -496,16 +502,21 @@ pub fn render_slice(
     }
 }
 
-/// Renders player `id` of `sheet` alone from `seek_beats` for `duration_seconds`.
-pub fn solo_render(sheet: &Sheet, id: u32, seek_beats: f64, duration_seconds: f64) -> Vec<f32> {
+/// Renders `sheet` from `seek_beats` for `duration_seconds`.
+pub fn render_sheet(sheet: &Sheet, seek_beats: f64, duration_seconds: f64) -> Vec<f32> {
     let from = seek_beats * 60.0 / f64::from(sheet.bpm);
-    match Pump::of(&sheet.only(id), None, Arc::default()) {
+    match Pump::of(sheet, None, Arc::default()) {
         Ok(mut pump) => pump.slice(from, duration_seconds),
         Err(e) => {
             eprintln!("music: {e}");
             Vec::new()
         }
     }
+}
+
+/// Renders player `id` of `sheet` alone from `seek_beats` for `duration_seconds`.
+pub fn solo_render(sheet: &Sheet, id: u64, seek_beats: f64, duration_seconds: f64) -> Vec<f32> {
+    render_sheet(&sheet.only(id), seek_beats, duration_seconds)
 }
 
 /// Root-mean-square amplitude of a sample slice.
@@ -522,11 +533,11 @@ pub fn peak(buf: &[f32]) -> f32 {
 /// missing a seek beat or measuring below `min_level`.
 pub fn silent_parts(
     sheet: &Sheet,
-    parts: impl IntoIterator<Item = (u32, Option<f64>)>,
+    parts: impl IntoIterator<Item = (u64, Option<f64>)>,
     duration_seconds: f64,
     min_level: f32,
     mut measure: impl FnMut(&[f32]) -> f32,
-) -> Vec<(u32, f32)> {
+) -> Vec<(u64, f32)> {
     let mut quiet = Vec::new();
     for (id, seek) in parts {
         let Some(beat) = seek else {
@@ -817,31 +828,68 @@ struct Playing {
     shared: Arc<Shared>,
     host: Host,
     song: Song,
-    /// The bars it goes round in, if it does: the same song, looped.
-    looped: Option<Song>,
+    score: Option<&'static dyn Score>,
+    beats_per_sec: f64,
+    /// The ticks it goes round between, if it does.
+    round: Option<(u32, u32)>,
     /// Where it was sent and has not gone yet (a paused engine takes no more than a few
     /// jumps, and only the last is wanted).
     sent: Option<f64>,
 }
 
 impl Playing {
-    /// Goes where it was sent, unless it is paused.
+    /// `song` going round where this one does.
+    fn rounded(&self, song: &Song) -> Result<Song, String> {
+        let mut song = song.edit();
+        match self.round {
+            Some((from, to)) => song.looped(sheet::beat(from), sheet::beat(to), Turn::Hold),
+            None => song.unloop(),
+        }
+        song.build().map_err(|e| format!("{e:?}"))
+    }
+
+    /// Goes round between two ticks, or no more.
+    fn go_round(&mut self, round: Option<(u32, u32)>) {
+        self.round = round;
+        match self.rounded(&self.song) {
+            Ok(song) => self.song = song,
+            Err(e) => eprintln!("music: {e}"),
+        }
+    }
+
+    /// Plays on from `sheet`, what sounds sounding on.
+    fn change(&mut self, sheet: &Sheet) -> Result<(), String> {
+        let song = self.rounded(&sheet.song(SR as u32)?)?;
+        let now = self.host.read().map_or(0, |r| r.frame);
+        self.host
+            .continue_at(&song, EngineFrame(now))
+            .map_err(refused)?;
+        self.song = song;
+        Ok(())
+    }
+
+    /// Goes where it was sent and takes in its score's news, unless it is paused.
     fn go(&mut self) {
         self.host.drain();
         if self.shared.paused.load(Ordering::Relaxed) {
             return;
         }
         if let Some(to) = self.sent {
-            let song = self.looped.as_ref().unwrap_or(&self.song);
-            match jump(&mut self.host, song, to) {
+            match jump(&mut self.host, &self.song, to) {
                 Ok(()) => self.sent = None,
                 // (Asked again with the next frame's.)
-                Err(Refusal::Backpressure) => {}
+                Err(Refusal::Backpressure) => return,
                 Err(e) => {
                     eprintln!("music: {}", refused(e));
                     self.sent = None;
                 }
             }
+        }
+        let at = self.host.read().map_or(0, |r| r.song_frame) as f64 / f64::from(SR);
+        if let Some(sheet) = self.score.and_then(|s| s.news(at * self.beats_per_sec))
+            && let Err(e) = self.change(&sheet)
+        {
+            eprintln!("music: {e}");
         }
     }
 }
@@ -881,10 +929,12 @@ impl Player {
         self.music = None;
         self.music = Some(Playing {
             shared: deck.shared.clone(),
+            score: deck.gain,
+            beats_per_sec: deck.beats_per_sec,
             deck: self.out.music(deck),
             host,
             song,
-            looped: None,
+            round: None,
             sent: None,
         });
     }
@@ -916,28 +966,19 @@ impl Player {
 
     /// Loop bars `from..to` from now on (the explore mode's groove).
     pub fn loop_bars(&mut self, from: f64, to: f64) {
-        let Some(music) = &mut self.music else {
-            return;
-        };
-        let bar = |b: f64| sheet::beat((b * f64::from(BAR)).round() as u32);
-        let mut song = music.song.edit();
-        song.looped(bar(from), bar(to), Turn::Hold);
-        match song.build() {
-            Ok(song) => {
-                let start = song.looped().map_or(0, |l| l.start);
-                music.looped = Some(song);
-                music.shared.paused.store(false, Ordering::Relaxed);
-                music.sent = Some(start as f64 / f64::from(SR));
-                music.go();
-            }
-            Err(e) => eprintln!("music: bars {from} to {to}: {e:?}"),
+        if let Some(music) = &mut self.music {
+            let tick = |bars: f64| (bars * f64::from(BAR)).round() as u32;
+            music.go_round(Some((tick(from), tick(to))));
+            music.shared.paused.store(false, Ordering::Relaxed);
+            music.sent = Some(from * 4.0 / music.beats_per_sec);
+            music.go();
         }
     }
 
     /// No more loop, from the next [`Player::seek`] on.
     pub fn unloop(&mut self) {
         if let Some(music) = &mut self.music {
-            music.looped = None;
+            music.go_round(None);
         }
     }
 

@@ -1,6 +1,6 @@
 use crate::sanskrit::Art;
-use engine::music::{Parts, Score, TrackSpec, build_song, stroke};
-use synth::score::{Bus, Song, seq::Seq};
+use engine::music::{Bus, Parts, Score, Seat, build_sheet};
+use synth::sheet::{Sheet, Sound};
 
 // Five movements, each three cycles of tintal (or six of kaharva).
 // Pitches relative to sa; each phrase spans eight beats including breath.
@@ -35,7 +35,7 @@ impl Art {
     }
 }
 impl Score for Art {
-    fn song(&self) -> Song {
+    fn sheet(&self) -> Sheet {
         let (sa, phrases, bass, beat, accent, voice) = match self {
             Self::Bronze => (62., BHAIRAV, "bowl", "darbuka", "temple bell", "chant"),
             Self::Leaf => (60., BHUPALI, "strings", "darbuka", "tapan", "choir"),
@@ -46,17 +46,17 @@ impl Score for Art {
         } else {
             "bansuri"
         };
-        let specs: [TrackSpec; 6] = [
+        let specs: [Seat; 6] = [
             (1, "breath", flute, -0.15, 0.48, 0.57, true),
-            (2, "answer", "kanun", 0.23, 0.35, 0.46, false),
+            (2, "answer", "kanun", 0.23, 0.35, 0.46),
             (3, "sa pa", bass, -0.26, 0.54, 0.32, false),
             (4, "cycle", beat, 0.13, 0.24, 0.39, false),
             (5, "sam", accent, -0.1, 0.66, 0.26, false),
             (6, "drone", voice, 0., 0.72, 0.32, false),
         ];
         let mut p = Parts::default();
-        let doum = stroke("darbuka", "doum");
-        let tek = stroke("darbuka", "tek");
+        let doum = Sound::Stroke("doum");
+        let tek = Sound::Stroke("tek");
         for cycle in 0..15 {
             let at = f64::from(cycle) * 16.;
             let movement = cycle / 3;
@@ -71,7 +71,7 @@ impl Score for Art {
                 }
                 if half == 0 || *self == Self::Leaf {
                     if *self == Self::Leaf {
-                        p.hit(5, start, 0.5, stroke("tapan", "boom"), 0.67);
+                        p.hit(5, start, 0.5, Sound::Stroke("boom"), 0.67);
                     } else {
                         p.tone(
                             5,
@@ -140,14 +140,13 @@ impl Score for Art {
             }
         }
         p.sort();
-        build_song(
+        build_sheet(
             self.bpm(),
             Bus {
-                lofi: 0.,
+                tape: 0.,
                 echo: 0.12,
                 level: 0.85,
             },
-            60,
             &specs,
             |id| p.of(id).to_vec(),
         )
@@ -158,7 +157,6 @@ impl Score for Art {
     fn groove(&self) -> (f64, f64) {
         (36., 48.)
     }
-    fn ride(&self, _: f64, _: &mut Seq) {}
     fn gain(&self, b: f64) -> f32 {
         2.4 * b.min((240. - b) / 6.).clamp(0., 1.) as f32
     }

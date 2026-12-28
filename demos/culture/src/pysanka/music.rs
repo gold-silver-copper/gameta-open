@@ -1,19 +1,19 @@
 //! A call from one ridge answered by the next. D Dorian with a raised
 //! fourth, falling back to natural minor when the colour darkens.
-use engine::music::{Parts, Score, TrackSpec, build_song, stroke};
-use synth::score::{Bus, Song, seq::Seq};
+use engine::music::{Bus, Parts, Score, Seat, build_sheet};
+use synth::sheet::{Sheet, Sound};
 
 pub struct Music;
 pub const BPM: f32 = 80.;
 pub const BARS: u32 = 64;
-const TRACKS: [TrackSpec; 7] = [
-    (1, "call", "fiddle", -0.17, 0.51, 0.53, true),
-    (2, "answer", "strings", 0.2, 0.45, 0.54, true),
-    (3, "open fifth", "strings", 0., 0.55, 0.29, false),
-    (4, "dance", "pluck", 0.32, 0.33, 0.46, false),
-    (5, "procession", "tapan", -0.06, 0.23, 0.37, false),
-    (6, "hill", "choir", -0.25, 0.75, 0.32, false),
-    (7, "dew", "bell", 0.42, 0.76, 0.22, false),
+const TRACKS: [Seat; 7] = [
+    (1, "call", "fiddle", -0.17, 0.51, 0.53),
+    (2, "answer", "strings", 0.2, 0.45, 0.54),
+    (3, "open fifth", "strings", 0., 0.55, 0.29),
+    (4, "dance", "pluck", 0.32, 0.33, 0.46),
+    (5, "procession", "tapan", -0.06, 0.23, 0.37),
+    (6, "hill", "choir", -0.25, 0.75, 0.32),
+    (7, "dew", "bell", 0.42, 0.76, 0.22),
 ];
 
 // (scale degree from D4, eighths). The lifted fourth resolves upward;
@@ -30,9 +30,9 @@ const AIR: [&[(usize, u8)]; 8] = [
 ];
 
 impl Score for Music {
-    fn song(&self) -> Song {
+    fn sheet(&self) -> Sheet {
         let mut p = Parts::default();
-        let drum = stroke("tapan", "boom");
+        let drum = Sound::Stroke("boom");
         for bar in 0..BARS {
             let at = 4. * f64::from(bar);
             let dark = (24..40).contains(&bar) || bar >= 56;
@@ -95,14 +95,13 @@ impl Score for Music {
             }
         }
         p.sort();
-        build_song(
+        build_sheet(
             BPM,
             Bus {
-                lofi: 0.,
+                tape: 0.,
                 echo: 0.12,
                 level: 0.82,
             },
-            BARS as usize,
             &TRACKS,
             |id| p.of(id).to_vec(),
         )
@@ -113,7 +112,6 @@ impl Score for Music {
     fn groove(&self) -> (f64, f64) {
         (40., 48.)
     }
-    fn ride(&self, _beat: f64, _seq: &mut Seq) {}
     fn gain(&self, beat: f64) -> f32 {
         2.8 * beat.min((self.bars() * 4. - beat) / 6.).clamp(0., 1.) as f32
     }
@@ -122,8 +120,8 @@ impl Score for Music {
 #[test]
 fn every_scene_sings() {
     use engine::music::{render_slice, rms};
-    let song = Music.song();
-    assert_eq!(song.tracks.len(), TRACKS.len());
+    let song = Music.sheet();
+    assert_eq!(song.players.len(), TRACKS.len());
     for t in crate::pysanka::timeline::scene_starts() {
         let buf = render_slice(&Music, t, 1.6);
         assert!(

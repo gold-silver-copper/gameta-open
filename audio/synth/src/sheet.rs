@@ -4,7 +4,7 @@
 //! no page and no composer.
 
 use crate::fx::desk::{Desk, Space, Track};
-use crate::fx::{Echo, Room, Tape, Utility};
+use crate::fx::{Both, Echo, Room, Tape, Utility};
 use crate::instruments::node::catalogue::named;
 use crate::song::{Beat, Curve, Song, SongBuilder, SongFrame, Tempo, TempoMap};
 use dsp::pan::equal_power;
@@ -39,9 +39,9 @@ pub fn beat(ticks: u32) -> Beat {
 /// One player: a row of the catalogue, its seat and its notes.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Player {
-    /// Who it is on this sheet, each once (1..): kept playing where a changed sheet
+    /// Who it is on this sheet, each once: kept playing where a changed sheet
     /// still has it ([`crate::mixer::Host::continue_at`]).
-    pub id: u32,
+    pub id: u64,
     /// What its score calls it.
     pub name: &'static str,
     /// Its row's name ([`crate::instruments::node::catalogue`]).
@@ -139,7 +139,7 @@ pub fn cut(ride: &[(u32, f32)], from: u32, to: u32) -> Vec<(u32, f32)> {
 
 impl Sheet {
     /// `ids` ridden by `gain`, a factor at each beat up to beat `end`.
-    pub fn ride(&mut self, ids: &[u32], end: f64, gain: impl Fn(f64) -> f32) {
+    pub fn ride(&mut self, ids: &[u64], end: f64, gain: impl Fn(f64) -> f32) {
         let ride = ridden((end * f64::from(TICKS)) as u32, gain);
         for p in self.players.iter_mut().filter(|p| ids.contains(&p.id)) {
             p.ride.clone_from(&ride);
@@ -147,7 +147,7 @@ impl Sheet {
     }
 
     /// The same with player `id` alone.
-    pub fn only(&self, id: u32) -> Sheet {
+    pub fn only(&self, id: u64) -> Sheet {
         let mut one = self.clone();
         one.players.retain(|p| p.id == id);
         one
@@ -178,8 +178,8 @@ impl Sheet {
         let mut desk = Desk::new(&mut s, self.space());
         s.bind(desk.bus(), Utility::GAIN, Curve::constant(self.level));
         if self.tape > 0.0 {
-            let tape = s.add(Tape::new());
-            s.bind(tape, Tape::AMOUNT, Curve::constant(self.tape));
+            let tape = s.add(Both::<Tape>::new());
+            s.bind(tape, Both::port(Tape::AMOUNT), Curve::constant(self.tape));
             desk.insert(&mut s, tape);
         }
         s.bind(desk.room(), Room::BASS, Curve::constant(1.0));
@@ -187,7 +187,7 @@ impl Sheet {
         s.bind(desk.room(), Room::LOW_CUT, Curve::constant(180.0));
         s.bind(desk.echo(), Echo::PING, Curve::constant(0.8));
         for p in &self.players {
-            s.scope(p.id.saturating_add(1));
+            s.scope(u32::try_from(p.id + 2).unwrap_or(0));
             let row = named(p.row).ok_or_else(|| format!("no player \"{}\"", p.row))?;
             let own = row
                 .level()

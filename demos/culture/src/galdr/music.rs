@@ -16,10 +16,8 @@
 //! glow on the bells and the horn, the hearth flares on the drums, the
 //! corona breathes with the choir.
 
-use engine::music::{Parts as NoteMap, Score, build_song, humanize, stroke};
-use synth::score as song;
-use synth::score::seq as mixer;
-use synth::score::{Note, Song, Sound};
+use engine::music::{Bus, Parts as NoteMap, Score, Seat, build_sheet, humanize};
+use synth::sheet::{Note, Sheet, Sound};
 
 pub const BPM: f32 = 72.0;
 /// The song in bars of four.
@@ -46,20 +44,20 @@ const TIMPANI: u64 = 10;
 const TBELL: u64 = 11;
 const VIBES: u64 = 12;
 
-/// The tracks: (id, name, instrument, pan, room, level, mono).
-pub const TRACKS: [(u64, &str, &str, f32, f32, f32, bool); 12] = [
-    (SUB, "sub", "subbass", 0.0, 0.0, 0.5, true),
-    (HORN, "horn", "horn", -0.2, 0.75, 0.42, false),
-    (CELLO, "cello", "cello", -0.15, 0.55, 0.5, false),
-    (VIOLA, "viola", "viola", 0.2, 0.6, 0.45, false),
-    (FIDDLE, "fiddle", "fiddle", 0.3, 0.6, 0.32, false),
-    (CHOIR, "choir", "choir", 0.0, 0.85, 0.42, false),
-    (DCHOIR, "dark choir", "dark choir", 0.0, 0.85, 0.4, false),
-    (TAPAN, "tapan", "tapan", 0.0, 0.45, 0.6, false),
-    (BODHRAN, "bodhran", "bodhran", 0.15, 0.45, 0.55, false),
-    (TIMPANI, "timpani", "timpani", -0.05, 0.6, 0.5, false),
-    (TBELL, "temple bell", "temple bell", -0.3, 0.8, 0.42, false),
-    (VIBES, "vibes", "vibes", 0.35, 0.75, 0.4, false),
+/// The tracks: (id, name, row, pan, room, level).
+pub const TRACKS: [Seat; 12] = [
+    (SUB, "sub", "subbass", 0.0, 0.0, 0.5),
+    (HORN, "horn", "horn", -0.2, 0.75, 0.42),
+    (CELLO, "cello", "strings", -0.15, 0.55, 0.5),
+    (VIOLA, "viola", "strings", 0.2, 0.6, 0.45),
+    (FIDDLE, "fiddle", "fiddle", 0.3, 0.6, 0.32),
+    (CHOIR, "choir", "choir", 0.0, 0.85, 0.42),
+    (DCHOIR, "dark choir", "dark choir", 0.0, 0.85, 0.378),
+    (TAPAN, "tapan", "tapan", 0.0, 0.45, 0.6),
+    (BODHRAN, "bodhran", "bodhran", 0.15, 0.45, 1.203),
+    (TIMPANI, "timpani", "timpani", -0.05, 0.6, 0.5),
+    (TBELL, "temple bell", "temple bell", -0.3, 0.8, 0.42),
+    (VIBES, "vibes", "vibes", 0.35, 0.75, 0.4),
 ];
 
 #[derive(Clone, Default)]
@@ -70,7 +68,7 @@ impl Parts {
         self.0.tone(id, beat, len, midi, loud);
     }
 
-    fn hit(&mut self, id: u64, beat: f64, sound: Option<Sound>, loud: f32) {
+    fn hit(&mut self, id: u64, beat: f64, sound: Sound, loud: f32) {
         self.0.hit(id, beat, 0.5, sound, loud);
     }
 
@@ -114,19 +112,19 @@ fn chord(bar: f64) -> [i32; 3] {
 // ---------------------------------------------------------------- composing
 
 struct Kit {
-    boom: Option<Sound>,
-    thud: Option<Sound>,
-    tap: Option<Sound>,
-    rim: Option<Sound>,
+    boom: Sound,
+    thud: Sound,
+    tap: Sound,
+    rim: Sound,
 }
 
 fn compose() -> Parts {
     let mut p = Parts::default();
     let kit = Kit {
-        boom: stroke("tapan", "boom"),
-        thud: stroke("bodhran", "bom"),
-        tap: stroke("bodhran", "tap"),
-        rim: stroke("bodhran", "rim"),
+        boom: Sound::Stroke("boom"),
+        thud: Sound::Stroke("bom"),
+        tap: Sound::Stroke("tap"),
+        rim: Sound::Stroke("rim"),
     };
     for b in 0..BARS as u32 {
         let bar = f64::from(b);
@@ -390,19 +388,17 @@ fn parts() -> &'static Parts {
     PARTS.get_or_init(compose)
 }
 
-pub fn song() -> Song {
+pub fn sheet() -> Sheet {
     let p = parts();
-    build_song(
+    build_sheet(
         BPM,
-        song::Bus {
-            lofi: 0.0,
+        Bus {
+            tape: 0.0,
             echo: 0.18,
             level: 0.8,
         },
-        BARS as usize + 1,
         &TRACKS,
-        |id| p.of(id).to_vec(),
-    )
+        |id| p.of(id).to_vec())
 }
 
 // ---------------------------------------------------------------- pulse
@@ -428,8 +424,8 @@ engine::follow! {
 pub struct Music;
 
 impl Score for Music {
-    fn song(&self) -> Song {
-        song()
+    fn sheet(&self) -> Sheet {
+        sheet()
     }
 
     fn bars(&self) -> f64 {
@@ -440,8 +436,6 @@ impl Score for Music {
     fn groove(&self) -> (f64, f64) {
         (40.0, 44.0)
     }
-
-    fn ride(&self, _beat: f64, _seq: &mut mixer::Seq) {}
 
     fn gain(&self, beat: f64) -> f32 {
         let bar = beat / 4.0;
@@ -468,12 +462,10 @@ mod tests {
     /// is one its kit has, no template sounds.
     #[test]
     fn the_song_builds() {
-        let s = song();
-        assert_eq!(s.tracks.len(), TRACKS.len(), "every instrument exists");
+        let s = sheet();
+        assert_eq!(s.players.len(), TRACKS.len(), "every instrument exists");
         assert!((s.bpm - BPM).abs() < 1e-6);
-        for (inst, word) in [("tapan", "boom"), ("bodhran", "bom"), ("bodhran", "tap"), ("bodhran", "rim")] {
-            assert!(stroke(inst, word).is_some(), "{inst} {word}");
-        }
+        assert!(s.song(engine::music::SR as u32).is_ok());
         for (_, _, inst, ..) in TRACKS {
             assert!(!TEMPLATE_INSTRUMENTS.contains(&inst), "{inst}");
         }
@@ -484,7 +476,7 @@ mod tests {
             assert!(notes.iter().all(|n| n.at < tick(BARS * 4.0)), "inside the song");
             assert!(notes.iter().all(|n| (0.0..=1.0).contains(&n.loud)));
         }
-        assert_eq!(song().tracks.len(), song().tracks.len());
+        assert_eq!(sheet().tracks.len(), sheet().tracks.len());
     }
 
     /// Dorian before Ragnarök, Aeolian in it.
@@ -505,7 +497,7 @@ mod tests {
     /// Each part, soloed where the score first has it play, is heard.
     #[test]
     fn every_part_sounds() {
-        let s = song();
+        let s = sheet();
         let quiet = silent_parts(
             &s,
             TRACKS.iter().map(|&(id, ..)| {

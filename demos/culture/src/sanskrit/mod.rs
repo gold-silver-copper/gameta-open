@@ -88,10 +88,10 @@ mod tests {
         assert_eq!(starts.len(), 5);
         assert_eq!(starts.first(), Some(&0.));
         assert!(starts.windows(2).all(|w| w[0] < w[1] && w[1] < end));
-        let song = D::SCORE.song();
-        assert_eq!(song.tracks.len(), 6);
-        for track in song.tracks {
-            let notes = track.all_notes();
+        let song = D::SCORE.sheet();
+        assert_eq!(song.players.len(), 6);
+        for track in song.players {
+            let notes = track.notes;
             assert!(!notes.is_empty(), "{}", track.name);
             for n in notes {
                 assert!(n.len > 0 && n.at + n.len <= 60 * BAR && (0.0..=1.).contains(&n.loud));

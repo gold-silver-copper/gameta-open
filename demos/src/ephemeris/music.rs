@@ -27,10 +27,8 @@
 //! basses on every kick by riding their strip levels; [`Music::gain`]
 //! gates the master on a breath and fades the end.
 
-use engine::music::{BAR, S16, Score, T, envelope, humanize, make_track, pitch};
-use synth::score as song;
-use synth::score::seq as mixer;
-use synth::score::{Note, Song};
+use engine::music::{BAR, Bus, S16, Score, Seat, T, build_sheet, envelope, humanize, pitch, ride_seats};
+use synth::sheet::{Note, Sheet};
 
 pub const BAR_SECONDS: f64 = 2.0;
 pub const SONG_BARS: f64 = 118.0;
@@ -45,28 +43,26 @@ const JOVE: u32 = 70;
 
 // ---------------------------------------------------------------- tracks
 
-/// One track of the band: its name, instrument, pan, room, resting level,
-/// mono, whether it ducks under the kick, and whether it swells through a
+/// One track of the band: its name, row, pan, room, resting level,
+/// whether it ducks under the kick, and whether it swells through a
 /// build.
 struct Tr {
     name: &'static str,
-    inst: &'static str,
+    row: &'static str,
     pan: f32,
     room: f32,
     level: f32,
-    mono: bool,
     duck: bool,
     swell: bool,
 }
 
-const fn tr(name: &'static str, inst: &'static str, pan: f32, room: f32, level: f32) -> Tr {
+const fn tr(name: &'static str, row: &'static str, pan: f32, room: f32, level: f32) -> Tr {
     Tr {
         name,
-        inst,
+        row,
         pan,
         room,
         level,
-        mono: false,
         duck: false,
         swell: false,
     }
@@ -78,10 +74,6 @@ const fn ducks(t: Tr) -> Tr {
 
 const fn swells(t: Tr) -> Tr {
     Tr { swell: true, ..t }
-}
-
-const fn mono(t: Tr) -> Tr {
-    Tr { mono: true, ..t }
 }
 
 const KICK: usize = 0;
@@ -109,37 +101,37 @@ const PARTS: usize = MOON + 4;
 
 /// The band; a track's id is its place here plus one.
 const TRACKS: [Tr; PARTS] = [
-    tr("kick", "tight kit", 0.0, 0.05, 0.95),
-    tr("snare", "tight kit", 0.05, 0.3, 0.62),
-    swells(tr("hats", "tight kit", 0.25, 0.12, 0.55)),
-    tr("perc", "storm kit", -0.1, 0.4, 0.6),
-    mono(ducks(tr("sub", "808 bass", 0.0, 0.0, 0.8))),
-    mono(ducks(tr("pulse", "reese bass", 0.0, 0.05, 0.42))),
-    ducks(swells(tr("pad", "dark pads", -0.2, 0.6, 0.62))),
+    tr("kick", "tight kit", 0.0, 0.05, 1.421),
+    tr("snare", "tight kit", 0.05, 0.3, 0.928),
+    swells(tr("hats", "tight kit", 0.25, 0.12, 0.823)),
+    tr("perc", "kit", -0.1, 0.4, 0.848),
+    ducks(tr("sub", "subbass", 0.0, 0.0, 0.8)),
+    ducks(tr("pulse", "reese bass", 0.0, 0.05, 0.42)),
+    ducks(swells(tr("pad", "darkpad", -0.2, 0.6, 0.846))),
     ducks(swells(tr("air", "air pads", 0.2, 0.75, 0.5))),
-    swells(tr("choir", "choir pads", 0.0, 0.85, 0.85)),
+    swells(tr("choir", "choir", 0.0, 0.85, 0.85)),
     swells(tr("strings", "strings", 0.1, 0.65, 0.62)),
-    ducks(swells(tr("arp", "saw pluck", -0.35, 0.4, 0.36))),
-    mono(tr("lead", "saw lead", 0.05, 0.45, 0.44)),
+    ducks(swells(tr("arp", "pluck", -0.35, 0.4, 0.36))),
+    tr("lead", "saw lead", 0.05, 0.45, 0.44),
     tr("bells", "bell", 0.35, 0.7, 0.4),
-    mono(tr("flute", "flute", -0.05, 0.6, 0.75)),
+    tr("flute", "flute", -0.05, 0.6, 0.75),
     tr("gong", "gong", 0.0, 0.9, 0.5),
-    tr("glass", "glass", -0.3, 0.7, 0.5),
-    mono(tr("horn", "horn", -0.15, 0.6, 0.55)),
-    mono(tr("brass", "brass", 0.15, 0.5, 0.4)),
+    tr("glass", "glass", -0.3, 0.7, 0.426),
+    tr("horn", "horn", -0.15, 0.6, 0.55),
+    tr("brass", "trumpet", 0.15, 0.5, 0.4),
     tr("drone", "organ pedal", 0.0, 0.5, 0.6),
     tr("mercury", "music box", 0.55, 0.5, 0.3),
     tr("venus", "vibes", -0.4, 0.55, 0.45),
-    tr("earth", "struck marimba", 0.3, 0.45, 0.4),
+    tr("earth", "marimba", 0.3, 0.45, 0.4),
     tr("mars", "kanun", -0.55, 0.4, 0.45),
-    tr("jupiter", "struck saron", 0.15, 0.5, 0.3),
-    tr("saturn", "struck bonang", -0.2, 0.6, 0.7),
-    tr("uranus", "struck glass", 0.45, 0.8, 0.3),
-    tr("neptune", "struck gong", -0.3, 0.8, 0.4),
-    tr("io", "harpsichord keys", 0.5, 0.45, 0.85),
+    tr("jupiter", "saron", 0.15, 0.5, 0.3),
+    tr("saturn", "bonang", -0.2, 0.6, 0.7),
+    tr("uranus", "glass", 0.45, 0.8, 0.255),
+    tr("neptune", "gong", -0.3, 0.8, 0.4),
+    tr("io", "harpsichord", 0.5, 0.45, 0.683),
     tr("europa", "clean keys", -0.45, 0.55, 0.42),
     tr("ganymede", "vibes", 0.2, 0.6, 0.45),
-    tr("callisto", "struck organ", -0.2, 0.7, 0.9),
+    tr("callisto", "organ", -0.2, 0.7, 0.9),
 ];
 
 /// Io, Europa, Ganymede, Callisto: period and length in sixteenths, the
@@ -1165,30 +1157,20 @@ fn parts() -> &'static Parts {
     PARTS_CELL.get_or_init(compose)
 }
 
-pub fn song() -> Song {
+pub fn sheet() -> Sheet {
     let p = parts();
-    let bars = SONG_BARS as u32;
-    let tracks = TRACKS
-        .iter()
-        .enumerate()
-        .filter_map(|(i, t)| {
-            make_track(
-                (i as u64 + 1, t.name, t.inst, t.pan, t.room, t.level, t.mono),
-                p.of(i).to_vec(),
-            )
-        })
-        .collect();
-    Song {
-        bpm: BPM,
-        bus: song::Bus {
-            lofi: 0.04,
-            echo: 0.2,
-            level: 0.85,
-        },
-        chords: vec![0; bars as usize],
-        tracks,
-        ..Song::default()
-    }
+    let seat = |(i, t): (usize, &Tr)| (i as u64 + 1, t.name, t.row, t.pan, t.room, t.level);
+    let seats: Vec<Seat> = TRACKS.iter().enumerate().map(seat).collect();
+    let ridden = |(i, t): (usize, &Tr)| (i as u64 + 1, t.duck, t.swell);
+    let ridden: Vec<_> = TRACKS.iter().enumerate().map(ridden).collect();
+    let bus = Bus {
+        tape: 0.04,
+        echo: 0.2,
+        level: 0.85,
+    };
+    let mut sheet = build_sheet(BPM, bus, &seats, |id| p.of(id as usize - 1).to_vec());
+    ride_seats(&mut sheet, &ridden, SONG_BARS, ride);
+    sheet
 }
 
 // ---------------------------------------------------------------- pulse
@@ -1254,12 +1236,28 @@ fn master(beat: f64) -> f32 {
     (breath * climax * fade) as f32
 }
 
+/// The duck under the kick and the swell through a build at `beat`.
+fn ride(beat: f64) -> (f32, f32) {
+    let bar = (beat / 4.0).floor().max(0.0) as u32;
+    let phase = beat.fract() as f32;
+    let s = sec(bar);
+    let duck = match s.kick {
+        Kick::None => 1.0,
+        Kick::Soft | Kick::Heart => 1.0 - 0.3 * (-phase * 9.0).exp(),
+        Kick::Half | Kick::Four => 1.0 - 0.6 * (-phase * 9.0).exp(),
+    };
+    // Through a build the pads and hats rise from half to full.
+    let in_bar = ((beat / 4.0).fract()) as f32;
+    let swell = if s.roll { 0.45 + 0.65 * in_bar } else { 1.0 };
+    (duck, swell)
+}
+
 /// The score, as the engine plays it.
 pub struct Music;
 
 impl Score for Music {
-    fn song(&self) -> Song {
-        song()
+    fn sheet(&self) -> Sheet {
+        sheet()
     }
 
     fn bars(&self) -> f64 {
@@ -1270,24 +1268,6 @@ impl Score for Music {
         (86.0, 94.0)
     }
 
-    fn ride(&self, beat: f64, seq: &mut mixer::Seq) {
-        let bar = (beat / 4.0).floor().max(0.0) as u32;
-        let phase = beat.fract() as f32;
-        let s = sec(bar);
-        let duck = match s.kick {
-            Kick::None => 1.0,
-            Kick::Soft | Kick::Heart => 1.0 - 0.3 * (-phase * 9.0).exp(),
-            Kick::Half | Kick::Four => 1.0 - 0.6 * (-phase * 9.0).exp(),
-        };
-        // Through a build the pads and hats rise from half to full.
-        let in_bar = ((beat / 4.0).fract()) as f32;
-        let swell = if s.roll { 0.45 + 0.65 * in_bar } else { 1.0 };
-        for (i, t) in TRACKS.iter().enumerate() {
-            if let Some(st) = seq.strip(i as u64 + 1) {
-                st.level = t.level * if t.duck { duck } else { 1.0 } * if t.swell { swell } else { 1.0 };
-            }
-        }
-    }
 
     fn gain(&self, beat: f64) -> f32 {
         master(beat)
@@ -1298,13 +1278,12 @@ impl Score for Music {
 mod tests {
     use super::*;
     use engine::music::{SR, render_slice, render_spectrum, rms, silent_parts};
-    use synth::score::Sound;
 
     /// Each part, soloed in a bar where the score has it play, is heard.
     #[test]
     fn every_part_sounds() {
-        let s = song();
-        assert_eq!(s.tracks.len(), PARTS, "every instrument exists");
+        let s = sheet();
+        assert_eq!(s.players.len(), PARTS, "every instrument exists");
         // Four bars (Neptune is slow); heard = its loudest tenth of a
         // second, so a sparse part counts as much as a busy one.
         let quiet = silent_parts(

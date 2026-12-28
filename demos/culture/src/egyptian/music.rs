@@ -1,6 +1,6 @@
 //! Contemporary modal settings, not reconstructions of ancient music.
-use engine::music::{Parts, Score, TrackSpec, build_song, stroke};
-use synth::score::{Bus, Song, seq::Seq};
+use engine::music::{Bus, Parts, Score, Seat, build_sheet};
+use synth::sheet::{Sheet, Sound};
 #[derive(Clone, Copy)]
 pub enum Rite {
     Cartouche,
@@ -18,30 +18,30 @@ impl Rite {
     pub fn span(self) -> f64 {
         12. * 240. / f64::from(self.bpm())
     }
-    fn band(self) -> &'static [TrackSpec] {
+    fn band(self) -> &'static [Seat] {
         match self {
             Self::Cartouche => &[
-                (1, "filigree", "kanun", -0.3, 0.45, 0.55, false),
-                (2, "wind", "bansuri", 0.18, 0.55, 0.52, true),
-                (3, "pot", "darbuka", 0.1, 0.28, 0.5, false),
-                (4, "sand", "strings", 0., 0.55, 0.44, false),
-                (5, "glint", "bell", 0.38, 0.7, 0.33, false),
+                (1, "filigree", "kanun", -0.3, 0.45, 0.55),
+                (2, "wind", "bansuri", 0.18, 0.55, 0.52),
+                (3, "pot", "struck darbuka", 0.1, 0.28, 0.5),
+                (4, "sand", "strings", 0., 0.55, 0.44),
+                (5, "glint", "bell", 0.38, 0.7, 0.33),
             ],
             Self::Karnak => &[
-                (1, "summons", "horn", -0.22, 0.6, 0.54, true),
-                (2, "litany", "choir", 0.16, 0.8, 0.5, false),
-                (3, "thunder", "timpani", 0.32, 0.54, 0.5, false),
-                (4, "procession", "cello", -0.24, 0.5, 0.47, true),
-                (5, "steps", "tapan", 0.08, 0.44, 0.57, false),
-                (6, "foundation", "subbass", 0., 0.1, 0.38, true),
+                (1, "summons", "horn", -0.22, 0.6, 0.54),
+                (2, "litany", "choir", 0.16, 0.8, 0.5),
+                (3, "thunder", "timpani", 0.32, 0.54, 0.5),
+                (4, "procession", "strings", -0.24, 0.5, 0.47),
+                (5, "steps", "tapan", 0.08, 0.44, 0.57),
+                (6, "foundation", "subbass", 0., 0.1, 0.38),
             ],
             Self::Duat => &[
-                (1, "night", "dark choir", 0., 0.75, 0.5, false),
-                (2, "steersman", "chant", -0.2, 0.62, 0.55, true),
-                (3, "oars", "kanun", 0.28, 0.55, 0.43, false),
-                (4, "ibis", "flute", 0.14, 0.68, 0.48, true),
-                (5, "hour", "gong", 0., 0.8, 0.5, false),
-                (6, "stars", "vibes", -0.34, 0.74, 0.36, false),
+                (1, "night", "dark choir", 0., 0.75, 0.472),
+                (2, "steersman", "chant", -0.2, 0.62, 0.496),
+                (3, "oars", "kanun", 0.28, 0.55, 0.43),
+                (4, "ibis", "flute", 0.14, 0.68, 0.48),
+                (5, "hour", "gong", 0., 0.8, 0.5),
+                (6, "stars", "vibes", -0.34, 0.74, 0.36),
             ],
         }
     }
@@ -53,11 +53,10 @@ impl Score for Rite {
     fn groove(&self) -> (f64, f64) {
         (24., 36.)
     }
-    fn ride(&self, _: f64, _: &mut Seq) {}
     fn gain(&self, b: f64) -> f32 {
         ((192. - b) / 6.).clamp(0., 1.) as f32
     }
-    fn song(&self) -> Song {
+    fn sheet(&self) -> Sheet {
         let mut p = Parts::default();
         for bar in 0..48 {
             let t = bar as f64 * 4.;
@@ -111,7 +110,7 @@ impl Score for Rite {
                             (2., "doum"),
                             (3., "tek"),
                         ] {
-                            p.hit(3, t + dt, 0.4, stroke("darbuka", w), arc);
+                            p.hit(3, t + dt, 0.4, Sound::Stroke(w), arc);
                         }
                     }
                 }
@@ -127,7 +126,7 @@ impl Score for Rite {
                         }
                     }
                     if act != 0 || k > 5 {
-                        p.hit(5, t, 1., stroke("tapan", "boom"), arc);
+                        p.hit(5, t, 1., Sound::Stroke("boom"), arc);
                     }
                     for dt in [0., 1.5, 3.] {
                         if act == 2 || k % 3 == 0 {
@@ -158,14 +157,13 @@ impl Score for Rite {
             }
         }
         p.sort();
-        build_song(
+        build_sheet(
             self.bpm(),
             Bus {
-                lofi: 0.,
+                tape: 0.,
                 echo: 0.16,
                 level: 0.77,
             },
-            48,
             self.band(),
             |id| p.of(id).to_vec(),
         )
@@ -174,15 +172,15 @@ impl Score for Rite {
 #[test]
 fn every_voice_has_playable_notes() {
     for rite in [Rite::Cartouche, Rite::Karnak, Rite::Duat] {
-        let song = rite.song();
-        assert_eq!(song.tracks.len(), rite.band().len());
-        for track in song.tracks {
-            let notes = track.all_notes();
+        let song = rite.sheet();
+        assert_eq!(song.players.len(), rite.band().len());
+        for track in song.players {
+            let notes = track.notes;
             assert!(!notes.is_empty(), "{}", track.name);
             for n in notes {
                 assert!(n.len > 0 && n.at + n.len <= 48 * engine::music::BAR);
                 assert!(n.loud > 0. && n.loud <= 1.);
-                if let synth::score::Sound::Pitch(midi) = n.sound {
+                if let synth::sheet::Sound::Pitch(midi) = n.sound {
                     assert!((24.0..=96.0).contains(&midi));
                     let degree = (midi as i32 - 2).rem_euclid(12);
                     assert!(matches!(degree, 0 | 1 | 3 | 4 | 5 | 7 | 8 | 10));

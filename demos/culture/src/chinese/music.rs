@@ -1,5 +1,5 @@
-use engine::music::{Parts, Score, build_song};
-use synth::score::{Bus, Song, seq::Seq};
+use engine::music::{Bus, Parts, Score, build_sheet};
+use synth::sheet::{Sheet, Sound};
 
 pub enum Music {
     Ink,
@@ -26,7 +26,7 @@ impl Music {
 }
 
 impl Score for Music {
-    fn song(&self) -> Song {
+    fn sheet(&self) -> Sheet {
         let specs: Vec<_> = self
             .voices()
             .iter()
@@ -122,14 +122,13 @@ impl Score for Music {
             }
         }
         p.sort();
-        build_song(
+        build_sheet(
             bpm,
             Bus {
-                lofi: 0.,
+                tape: 0.,
                 echo: 0.13,
                 level: 0.83,
             },
-            60,
             &specs,
             |id| p.of(id).to_vec(),
         )
@@ -140,7 +139,6 @@ impl Score for Music {
     fn groove(&self) -> (f64, f64) {
         (24., 48.)
     }
-    fn ride(&self, _: f64, _: &mut Seq) {}
     fn gain(&self, beat: f64) -> f32 {
         2.4 * beat.min((240. - beat) / 8.).clamp(0., 1.) as f32
     }
@@ -150,15 +148,15 @@ impl Score for Music {
 fn parts_and_phrases() {
     use engine::music::{BAR, render_slice, rms};
     for score in [&Music::Ink, &Music::Bronze, &Music::Timber] {
-        let song = score.song();
-        assert_eq!(song.tracks.len(), score.voices().len());
-        for track in song.tracks {
-            let notes = track.all_notes();
+        let song = score.sheet();
+        assert_eq!(song.players.len(), score.voices().len());
+        for track in song.players {
+            let notes = track.notes;
             assert!(!notes.is_empty());
             assert!(notes.windows(2).all(|p| p[0].at <= p[1].at));
             for n in notes {
                 assert!(n.len > 0 && n.at + n.len <= 60 * BAR && (0.0..=1.0).contains(&n.loud));
-                let synth::score::Sound::Pitch(key) = n.sound else {
+                let synth::sheet::Sound::Pitch(key) = n.sound else {
                     panic!("unpitched voice")
                 };
                 assert!([0., 2., 4., 7., 9.].contains(&(key % 12.)));

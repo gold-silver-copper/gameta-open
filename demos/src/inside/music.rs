@@ -21,10 +21,8 @@
 //!   for the solid heart and the field and aurora after it.
 
 use crate::inside::prem;
-use engine::music::{Parts as NoteMap, Score, build_song, humanize, stroke};
-use synth::score as song;
-use synth::score::seq as mixer;
-use synth::score::{Note, Song, Sound};
+use engine::music::{Bus, Parts as NoteMap, Score, Seat, build_sheet, humanize};
+use synth::sheet::{Note, Sheet, Sound};
 
 pub const BPM: f32 = 50.0;
 /// The song in bars of four.
@@ -73,24 +71,24 @@ const GLASS: u64 = 14;
 const SPARK: u64 = 15;
 const TICK: u64 = 16;
 
-/// The tracks: (id, name, instrument, pan, room, level, mono).
-pub const TRACKS: [(u64, &str, &str, f32, f32, f32, bool); 16] = [
-    (SUB, "sub", "subbass", 0.0, 0.0, 0.55, true),
-    (MODE, "modes", "strings", 0.0, 0.7, 0.42, false),
-    (CHANT, "chant", "chant", -0.15, 0.7, 0.5, false),
-    (GONG, "gong", "struck gong", 0.0, 0.85, 0.75, false),
-    (BOWL, "bowl", "bowl", 0.25, 0.85, 0.6, false),
-    (TBELL, "temple bell", "temple bell", -0.25, 0.8, 0.5, false),
-    (PBELL, "p waves", "bell", 0.35, 0.7, 0.32, false),
-    (SGONG, "s waves", "gong", -0.35, 0.75, 0.5, false),
-    (TIMPANI, "timpani", "timpani", 0.0, 0.6, 0.5, false),
-    (TAPAN, "tapan", "tapan", 0.05, 0.5, 0.55, false),
-    (VP, "p speed", "horn", 0.1, 0.6, 0.4, true),
-    (CHOIR, "choir", "choir", 0.0, 0.85, 0.5, false),
-    (VIBES, "vibes", "vibes", 0.3, 0.7, 0.45, false),
-    (GLASS, "glass", "glass", -0.3, 0.85, 0.4, false),
-    (SPARK, "sparkle", "struck glass", 0.45, 0.85, 0.28, false),
-    (TICK, "minutes", "mokugyo", 0.4, 0.4, 0.5, false),
+/// The tracks: (id, name, row, pan, room, level).
+pub const TRACKS: [Seat; 16] = [
+    (SUB, "sub", "subbass", 0.0, 0.0, 0.55),
+    (MODE, "modes", "strings", 0.0, 0.7, 0.42),
+    (CHANT, "chant", "chant", -0.15, 0.7, 0.451),
+    (GONG, "gong", "gong", 0.0, 0.85, 0.75),
+    (BOWL, "bowl", "bowl", 0.25, 0.85, 0.6),
+    (TBELL, "temple bell", "temple bell", -0.25, 0.8, 0.5),
+    (PBELL, "p waves", "bell", 0.35, 0.7, 0.32),
+    (SGONG, "s waves", "gong", -0.35, 0.75, 0.5),
+    (TIMPANI, "timpani", "timpani", 0.0, 0.6, 0.5),
+    (TAPAN, "tapan", "tapan", 0.05, 0.5, 0.55),
+    (VP, "p speed", "horn", 0.1, 0.6, 0.4),
+    (CHOIR, "choir", "choir", 0.0, 0.85, 0.5),
+    (VIBES, "vibes", "vibes", 0.3, 0.7, 0.45),
+    (GLASS, "glass", "glass", -0.3, 0.85, 0.34),
+    (SPARK, "sparkle", "glass", 0.45, 0.85, 0.238),
+    (TICK, "minutes", "mokugyo", 0.4, 0.4, 0.5),
 ];
 
 #[derive(Clone, Default)]
@@ -101,7 +99,7 @@ impl Parts {
         self.0.tone(id, beat, len, midi, loud);
     }
 
-    fn hit(&mut self, id: u64, beat: f64, sound: Option<Sound>, loud: f32) {
+    fn hit(&mut self, id: u64, beat: f64, sound: Sound, loud: f32) {
         self.0.hit(id, beat, 1.0, sound, loud);
     }
 
@@ -170,9 +168,9 @@ pub fn quake_beat(seconds: f64) -> f64 {
 
 fn compose() -> Parts {
     let mut p = Parts::default();
-    let gong = stroke("struck gong", "hit");
-    let boom = stroke("tapan", "boom");
-    let wood = stroke("mokugyo", "hit");
+    let gong = Sound::Pitch(36.0);
+    let boom = Sound::Stroke("boom");
+    let wood = Sound::Stroke("hit");
     let bars = BARS as u32;
     for b in 0..bars {
         let bar = f64::from(b);
@@ -295,7 +293,7 @@ fn descent(p: &mut Parts) {
 
 /// Act II: the mantle, slow and heavy. Monks, the tapan in half time,
 /// slabs falling and plumes rising in the temple bell.
-fn mantle(p: &mut Parts, b: u32, bar: f64, boom: Option<Sound>) {
+fn mantle(p: &mut Parts, b: u32, bar: f64, boom: Sound) {
     let at = |beat: f64| bar * 4.0 + beat;
     if b.is_multiple_of(2) {
         p.tone(CHANT, at(0.0), 8.0, degree(bar, 0, 0), 0.5);
@@ -341,7 +339,7 @@ fn mantle(p: &mut Parts, b: u32, bar: f64, boom: Option<Sound>) {
 
 /// Act III: the core. The quake's own notes (in [`quake`]), then the
 /// liquid outer core: the sub rolling in triplets, a low choir.
-fn core(p: &mut Parts, b: u32, bar: f64, boom: Option<Sound>) {
+fn core(p: &mut Parts, b: u32, bar: f64, boom: Sound) {
     let at = |beat: f64| bar * 4.0 + beat;
     if b < 28 {
         return;
@@ -370,7 +368,7 @@ fn core(p: &mut Parts, b: u32, bar: f64, boom: Option<Sound>) {
 }
 
 /// The rupture and the arrivals.
-fn quake(p: &mut Parts, gong: Option<Sound>, boom: Option<Sound>, wood: Option<Sound>) {
+fn quake(p: &mut Parts, gong: Sound, boom: Sound, wood: Sound) {
     let start = QUAKE_BAR * 4.0;
     p.hit(TAPAN, start, boom, 1.0);
     p.tone(TIMPANI, start, 3.0, 28.0, 1.0);
@@ -477,19 +475,17 @@ fn parts() -> &'static Parts {
     PARTS.get_or_init(compose)
 }
 
-pub fn song() -> Song {
+pub fn sheet() -> Sheet {
     let p = parts();
-    build_song(
+    build_sheet(
         BPM,
-        song::Bus {
-            lofi: 0.0,
+        Bus {
+            tape: 0.0,
             echo: 0.2,
             level: 0.8,
         },
-        BARS as usize + 1,
         &TRACKS,
-        |id| p.of(id).to_vec(),
-    )
+        |id| p.of(id).to_vec())
 }
 
 // ---------------------------------------------------------------- pulse
@@ -516,8 +512,8 @@ engine::follow! {
 pub struct Music;
 
 impl Score for Music {
-    fn song(&self) -> Song {
-        song()
+    fn sheet(&self) -> Sheet {
+        sheet()
     }
 
     fn bars(&self) -> f64 {
@@ -528,8 +524,6 @@ impl Score for Music {
     fn groove(&self) -> (f64, f64) {
         (36.0, 40.0)
     }
-
-    fn ride(&self, _beat: f64, _seq: &mut mixer::Seq) {}
 
     fn gain(&self, beat: f64) -> f32 {
         let bar = beat / 4.0;
@@ -615,8 +609,8 @@ mod tests {
     /// Each part, soloed where the score has it play, is heard.
     #[test]
     fn every_part_sounds() {
-        let s = song();
-        assert_eq!(s.tracks.len(), TRACKS.len(), "every instrument exists");
+        let s = sheet();
+        assert_eq!(s.players.len(), TRACKS.len(), "every instrument exists");
         let quiet = silent_parts(
             &s,
             TRACKS.iter().map(|&(id, ..)| {

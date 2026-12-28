@@ -25,10 +25,8 @@
 //!   I squeezed from a 5/4 bar into a 2/4 one, and dead silence.
 
 use engine::clock::{Tempo, TempoMap};
-use engine::music::{Parts as NoteMap, Score, build_song, humanize, pick, ride_strips, since, stroke, tick};
-use synth::score as song;
-use synth::score::seq as mixer;
-use synth::score::{Note, Song, Sound};
+use engine::music::{Bus, Parts as NoteMap, Score, Seat, build_sheet, humanize, pick, ride_seats, since, tick};
+use synth::sheet::{Note, Sheet, Sound};
 
 /// The length of the soundtrack in seconds.
 pub const SONG_SECONDS: f64 = 220.0;
@@ -233,79 +231,79 @@ const TICK: u64 = 28;
 const KANUN: u64 = 29;
 const RISER: u64 = 30;
 
-/// The tracks: (id, name, instrument, pan, room, level, mono).
-pub const TRACKS: [(u64, &str, &str, f32, f32, f32, bool); 30] = [
-    (TANPURA, "tanpura", "tanpura", -0.25, 0.6, 0.6, false),
-    (PEDAL, "pedal", "organ pedal", 0.0, 0.2, 0.42, true),
-    (GONG, "gong", "gong", 0.0, 0.8, 0.6, false),
-    (KEMPUL, "kempul", "kempul", 0.15, 0.6, 0.55, false),
-    (KENONG, "kenong", "kenong", -0.15, 0.6, 0.55, false),
-    (KETHUK, "kethuk", "kethuk", 0.3, 0.5, 1.0, false),
-    (SARON, "saron", "struck saron", 0.1, 0.55, 0.55, false),
-    (BONANG, "bonang", "struck bonang", -0.3, 0.55, 0.45, false),
-    (TIMPANI, "timpani", "timpani", 0.0, 0.6, 0.35, false),
-    (CHOIR, "choir", "choir", 0.0, 0.8, 0.55, false),
-    (BOWL, "bowl", "bowl", 0.2, 0.8, 0.7, false),
-    (GLASS, "glass", "glass", -0.2, 0.85, 0.6, false),
-    (SPARKLE, "sparkle", "struck glass", 0.4, 0.85, 0.3, false),
-    (BELL, "bell", "temple bell", -0.1, 0.8, 0.45, false),
-    (NEY, "ney", "ney", 0.3, 0.8, 0.4, true),
-    (GANKOGUI, "gankogui", "gankogui", 0.35, 0.35, 0.35, false),
-    (AXATSE, "axatse", "axatse", -0.4, 0.3, 0.8, false),
-    (KAGAN, "kagan", "kagan", 0.25, 0.35, 0.35, false),
-    (KIDI, "kidi", "kidi", -0.2, 0.35, 0.33, false),
-    (SOGO, "sogo", "sogo", 0.1, 0.35, 0.33, false),
-    (ATSIMEVU, "atsimevu", "atsimevu", -0.05, 0.4, 0.36, false),
-    (BALAFON, "balafon", "balafon", -0.3, 0.45, 0.55, false),
-    (MARIMBA, "marimba", "marimba", 0.3, 0.45, 0.55, false),
-    (BASS, "bass", "tumbao bass", 0.0, 0.15, 0.42, true),
-    (BANSURI, "bansuri", "bansuri", 0.15, 0.7, 0.4, true),
-    (HEART, "heart", "surdo", 0.0, 0.2, 0.7, false),
-    (SUB, "sub", "sub", 0.0, 0.0, 0.5, true),
-    (TICK, "tick", "woodblock", 0.35, 0.3, 0.6, false),
-    (KANUN, "kanun", "kanun", -0.25, 0.5, 0.6, false),
-    (RISER, "riser", "organ", 0.0, 0.7, 0.9, false),
+/// The tracks: (id, name, row, pan, room, level).
+pub const TRACKS: [Seat; 30] = [
+    (TANPURA, "tanpura", "tanpura", -0.25, 0.6, 0.6),
+    (PEDAL, "pedal", "organ pedal", 0.0, 0.2, 0.42),
+    (GONG, "gong", "gong", 0.0, 0.8, 0.6),
+    (KEMPUL, "kempul", "kempul", 0.15, 0.6, 0.55),
+    (KENONG, "kenong", "kenong", -0.15, 0.6, 0.55),
+    (KETHUK, "kethuk", "kethuk", 0.3, 0.5, 1.0),
+    (SARON, "saron", "saron", 0.1, 0.55, 0.55),
+    (BONANG, "bonang", "bonang", -0.3, 0.55, 0.45),
+    (TIMPANI, "timpani", "timpani", 0.0, 0.6, 0.35),
+    (CHOIR, "choir", "choir", 0.0, 0.8, 0.55),
+    (BOWL, "bowl", "bowl", 0.2, 0.8, 0.7),
+    (GLASS, "glass", "glass", -0.2, 0.85, 0.511),
+    (SPARKLE, "sparkle", "glass", 0.4, 0.85, 0.255),
+    (BELL, "bell", "temple bell", -0.1, 0.8, 0.45),
+    (NEY, "ney", "ney", 0.3, 0.8, 0.4),
+    (GANKOGUI, "gankogui", "gankogui", 0.35, 0.35, 0.35),
+    (AXATSE, "axatse", "axatse", -0.4, 0.3, 0.782),
+    (KAGAN, "kagan", "kagan", 0.25, 0.35, 0.35),
+    (KIDI, "kidi", "kidi", -0.2, 0.35, 0.33),
+    (SOGO, "sogo", "sogo", 0.1, 0.35, 0.33),
+    (ATSIMEVU, "atsimevu", "atsimevu", -0.05, 0.4, 0.36),
+    (BALAFON, "balafon", "balafon", -0.3, 0.45, 0.55),
+    (MARIMBA, "marimba", "marimba", 0.3, 0.45, 0.55),
+    (BASS, "bass", "tumbao bass", 0.0, 0.15, 0.42),
+    (BANSURI, "bansuri", "bansuri", 0.15, 0.7, 0.4),
+    (HEART, "heart", "surdo", 0.0, 0.2, 0.7),
+    (SUB, "sub", "sub", 0.0, 0.0, 0.5),
+    (TICK, "tick", "woodblock", 0.35, 0.3, 0.6),
+    (KANUN, "kanun", "kanun", -0.25, 0.5, 0.6),
+    (RISER, "riser", "organ", 0.0, 0.7, 0.9),
 ];
 
 /// The modelled drums' strokes, looked up once.
 struct Strokes {
-    bell_lo: Option<Sound>,
-    bell_hi: Option<Sound>,
-    shake: Option<Sound>,
-    kagan_open: Option<Sound>,
-    kagan_press: Option<Sound>,
-    kidi_open: Option<Sound>,
-    kidi_press: Option<Sound>,
-    sogo_open: Option<Sound>,
-    sogo_press: Option<Sound>,
-    lead_open: Option<Sound>,
-    lead_slap: Option<Sound>,
-    lead_rim: Option<Sound>,
-    surdo: Option<Sound>,
-    tick: Option<Sound>,
-    tock: Option<Sound>,
-    kethuk: Option<Sound>,
+    bell_lo: Sound,
+    bell_hi: Sound,
+    shake: Sound,
+    kagan_open: Sound,
+    kagan_press: Sound,
+    kidi_open: Sound,
+    kidi_press: Sound,
+    sogo_open: Sound,
+    sogo_press: Sound,
+    lead_open: Sound,
+    lead_slap: Sound,
+    lead_rim: Sound,
+    surdo: Sound,
+    tick: Sound,
+    tock: Sound,
+    kethuk: Sound,
 }
 
 impl Strokes {
     fn new() -> Strokes {
         Strokes {
-            bell_lo: stroke("gankogui", "low bell"),
-            bell_hi: stroke("gankogui", "high bell"),
-            shake: stroke("axatse", "shake"),
-            kagan_open: stroke("kagan", "open"),
-            kagan_press: stroke("kagan", "press"),
-            kidi_open: stroke("kidi", "open"),
-            kidi_press: stroke("kidi", "press"),
-            sogo_open: stroke("sogo", "open"),
-            sogo_press: stroke("sogo", "press"),
-            lead_open: stroke("atsimevu", "open"),
-            lead_slap: stroke("atsimevu", "slap"),
-            lead_rim: stroke("atsimevu", "rim"),
-            surdo: stroke("surdo", "open"),
-            tick: stroke("woodblock", "high"),
-            tock: stroke("woodblock", "low"),
-            kethuk: stroke("kethuk", "hit"),
+            bell_lo: Sound::Stroke("low bell"),
+            bell_hi: Sound::Stroke("high bell"),
+            shake: Sound::Stroke("shake"),
+            kagan_open: Sound::Stroke("open"),
+            kagan_press: Sound::Stroke("press"),
+            kidi_open: Sound::Stroke("open"),
+            kidi_press: Sound::Stroke("press"),
+            sogo_open: Sound::Stroke("open"),
+            sogo_press: Sound::Stroke("press"),
+            lead_open: Sound::Stroke("open"),
+            lead_slap: Sound::Stroke("slap"),
+            lead_rim: Sound::Stroke("rim"),
+            surdo: Sound::Stroke("open"),
+            tick: Sound::Stroke("high"),
+            tock: Sound::Stroke("low"),
+            kethuk: Sound::Stroke("hit"),
         }
     }
 }
@@ -322,7 +320,7 @@ impl Parts {
         self.notes.tone(id, at, len, midi, loud);
     }
 
-    fn hit(&mut self, id: u64, at: f64, sound: Option<Sound>, loud: f32) {
+    fn hit(&mut self, id: u64, at: f64, sound: Sound, loud: f32) {
         self.notes.hit(id, at, 0.25, sound, loud);
     }
 
@@ -866,19 +864,19 @@ fn parts() -> &'static Parts {
     PARTS.get_or_init(compose)
 }
 
-pub fn song() -> Song {
+pub fn sheet() -> Sheet {
     let p = parts();
-    build_song(
+    let mut sheet = build_sheet(
         SONG_BPM,
-        song::Bus {
-            lofi: 0.0,
+        Bus {
+            tape: 0.0,
             echo: 0.15,
             level: 0.8,
         },
-        SONG_BARS as usize,
         &TRACKS,
-        |id| p.of(id).to_vec(),
-    )
+        |id| p.of(id).to_vec());
+    ride_seats(&mut sheet, &RIDDEN, SONG_BARS, ride);
+    sheet
 }
 
 // ---------------------------------------------------------------- pulse
@@ -922,26 +920,35 @@ fn swell(t: f64) -> f32 {
         .map_or(1.0, |(a, b)| 0.8 + 0.4 * ((t - a) / (b - a)) as f32)
 }
 
-/// Levels the pump rides: (track, resting level, ducks under the
+/// Levels the pump rides: (track, ducks under the
 /// heartbeat, swells through a crescendo).
-const RIDDEN: [(u64, f32, bool, bool); 9] = [
-    (PEDAL, 0.42, true, true),
-    (GONG, 0.6, false, true),
-    (TIMPANI, 0.35, false, true),
-    (CHOIR, 0.55, true, true),
-    (GLASS, 0.6, false, true),
-    (BELL, 0.45, false, true),
-    (SUB, 0.5, false, false),
-    (KANUN, 0.6, false, true),
-    (RISER, 0.9, true, true),
+const RIDDEN: [(u64, bool, bool); 8] = [
+    (PEDAL, true, true),
+    (GONG, false, true),
+    (TIMPANI, false, true),
+    (CHOIR, true, true),
+    (GLASS, false, true),
+    (BELL, false, true),
+    (KANUN, false, true),
+    (RISER, true, true),
 ];
+
+/// The duck under the heart and the rise at second `t` (a beat, at the song's 60 BPM).
+fn ride(t: f64) -> (f32, f32) {
+    let duck = match since(&events().heart, t) {
+        Some(s) if t >= 160.0 => 1.0 - 0.4 * (-s * 14.0).exp() as f32,
+        _ => 1.0,
+    };
+    let up = swell(t);
+    (duck, up)
+}
 
 /// The score, as the engine plays it.
 pub struct Music;
 
 impl Score for Music {
-    fn song(&self) -> Song {
-        song()
+    fn sheet(&self) -> Sheet {
+        sheet()
     }
 
     fn bars(&self) -> f64 {
@@ -954,16 +961,6 @@ impl Score for Music {
         (at(30), at(34))
     }
 
-    fn ride(&self, beat: f64, seq: &mut mixer::Seq) {
-        // At the song's 60 BPM a beat is a second.
-        let t = beat;
-        let duck = match since(&events().heart, t) {
-            Some(s) if t >= 160.0 => 1.0 - 0.4 * (-s * 14.0).exp() as f32,
-            _ => 1.0,
-        };
-        let up = swell(t);
-        ride_strips(seq, &RIDDEN, duck, up);
-    }
 
     fn gain(&self, beat: f64) -> f32 {
         let t = beat;
@@ -1094,8 +1091,8 @@ mod tests {
             (ATSIMEVU, 140.0), (BALAFON, 125.0), (MARIMBA, 123.0), (BASS, 128.0), (BANSURI, 146.0),
             (HEART, 160.0), (SUB, 160.0), (TICK, 160.0), (KANUN, 170.0), (RISER, 190.0),
         ];
-        let s = song();
-        assert_eq!(s.tracks.len(), TRACKS.len(), "every instrument exists");
+        let s = sheet();
+        assert_eq!(s.players.len(), TRACKS.len(), "every instrument exists");
         let quiet = silent_parts(
             &s,
             at.map(|(id, t)| {

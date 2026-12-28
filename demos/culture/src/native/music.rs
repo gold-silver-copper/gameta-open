@@ -1,8 +1,8 @@
 //! Original pentatonic miniatures. Synth flute and skin voices stand in for
 //! breath and a hand drum; these are arrangements, not field recordings.
 use crate::native::Study;
-use engine::music::{Parts, Score, TrackSpec, build_song, stroke};
-use synth::score::{Bus, Seq, Song};
+use engine::music::{Bus, Parts, Score, Seat, build_sheet};
+use synth::sheet::{Sheet, Sound};
 
 pub const BARS: usize = 50;
 impl Study {
@@ -20,31 +20,31 @@ impl Study {
             Self::Cedar => 60.,
         }
     }
-    fn band(self) -> &'static [TrackSpec] {
+    fn band(self) -> &'static [Seat] {
         match self {
             Self::Stone => &[
-                (1, "breath", "flute", -0.17, 0.53, 0.64, true),
-                (2, "rock", "strings", 0., 0.44, 0.41, true),
-                (3, "skin", "bodhran", 0.11, 0.23, 0.57, false),
-                (4, "echo", "bansuri", 0.4, 0.76, 0.52, true),
-                (5, "strike", "tapan", -0.28, 0.51, 0.59, false),
+                (1, "breath", "flute", -0.17, 0.53, 0.64),
+                (2, "rock", "strings", 0., 0.44, 0.41),
+                (3, "skin", "bodhran", 0.11, 0.23, 1.247),
+                (4, "echo", "bansuri", 0.4, 0.76, 0.52),
+                (5, "strike", "tapan", -0.28, 0.51, 0.59),
             ],
             Self::Shell => &[
-                (1, "breath", "flute", 0.17, 0.45, 0.57, true),
-                (2, "warp", "cello", 0., 0.23, 0.42, true),
-                (3, "skin", "bodhran", 0., 0.31, 0.52, false),
-                (4, "weft", "pluck", -0.32, 0.33, 0.44, true),
-                (5, "nacre", "vibes", 0.38, 0.66, 0.41, false),
-                (6, "current", "choir", -0.1, 0.65, 0.36, false),
+                (1, "breath", "flute", 0.17, 0.45, 0.57),
+                (2, "warp", "strings", 0., 0.23, 0.42),
+                (3, "skin", "bodhran", 0., 0.31, 1.138),
+                (4, "weft", "pluck", -0.32, 0.33, 0.44),
+                (5, "nacre", "vibes", 0.38, 0.66, 0.41),
+                (6, "current", "choir", -0.1, 0.65, 0.36),
             ],
             Self::Cedar => &[
-                (1, "breath", "flute", 0.19, 0.62, 0.56, true),
-                (2, "grain", "cello", 0., 0.38, 0.44, true),
-                (3, "hide", "tapan", 0., 0.35, 0.6, false),
-                (4, "wood", "mokugyo", -0.41, 0.32, 0.43, false),
-                (5, "surf", "timpani", 0.18, 0.59, 0.47, false),
-                (6, "fog", "horn", -0.23, 0.56, 0.52, true),
-                (7, "resonance", "chant", 0.32, 0.68, 0.38, true),
+                (1, "breath", "flute", 0.19, 0.62, 0.56),
+                (2, "grain", "strings", 0., 0.38, 0.44),
+                (3, "hide", "tapan", 0., 0.35, 0.6),
+                (4, "wood", "mokugyo", -0.41, 0.32, 0.43),
+                (5, "surf", "timpani", 0.18, 0.59, 0.47),
+                (6, "fog", "horn", -0.23, 0.56, 0.52),
+                (7, "resonance", "chant", 0.32, 0.68, 0.343),
             ],
         }
     }
@@ -56,11 +56,10 @@ impl Score for Study {
     fn groove(&self) -> (f64, f64) {
         (20., 30.)
     }
-    fn ride(&self, _: f64, _: &mut Seq) {}
     fn gain(&self, beat: f64) -> f32 {
         ((self.bars() * 4. - beat) / 8.).clamp(0., 1.) as f32
     }
-    fn song(&self) -> Song {
+    fn sheet(&self) -> Sheet {
         let mut p = Parts::default();
         let root = self.root();
         for b in 0..BARS {
@@ -97,9 +96,9 @@ impl Score for Study {
             }
             if act != 4 || k < 5 {
                 let skin = if *self == Self::Cedar {
-                    stroke("tapan", "boom")
+                    Sound::Stroke("boom")
                 } else {
-                    stroke("bodhran", "bodhran")
+                    Sound::Stroke("bom")
                 };
                 p.hit(3, t, 0.8, skin, strength);
                 if act > 0 && act < 4 {
@@ -113,7 +112,7 @@ impl Score for Study {
                         p.tone(4, t + 1.6, 2.1, root + a, 0.53);
                     }
                     if act == 2 || k == 0 {
-                        p.hit(5, t + 3., 0.84, stroke("tapan", "boom"), strength);
+                        p.hit(5, t + 3., 0.84, Sound::Stroke("boom"), strength);
                     }
                 }
                 Self::Shell => {
@@ -127,7 +126,7 @@ impl Score for Study {
                 }
                 Self::Cedar => {
                     for dt in [0.75, 1.5, 3.] {
-                        p.hit(4, t + dt, 0.4, stroke("mokugyo", "hit"), strength);
+                        p.hit(4, t + dt, 0.4, Sound::Stroke("hit"), strength);
                     }
                     if act == 3 || k.is_multiple_of(2) {
                         p.tone(5, t + 2., 1.9, bass, 0.71);
@@ -142,14 +141,13 @@ impl Score for Study {
             }
         }
         p.sort();
-        build_song(
+        build_sheet(
             self.bpm(),
             Bus {
-                lofi: 0.,
+                tape: 0.,
                 echo: 0.14,
                 level: 0.78,
             },
-            BARS,
             self.band(),
             |id| p.of(id).to_vec(),
         )
@@ -158,16 +156,16 @@ impl Score for Study {
 #[test]
 fn pentatonic_parts_fit_the_score() {
     for s in [Study::Stone, Study::Shell, Study::Cedar] {
-        let song = s.song();
+        let song = s.sheet();
         assert!((150.0..=195.0).contains(&engine::music::length(&s)));
-        assert_eq!(song.tracks.len(), s.band().len());
-        for tr in song.tracks {
-            let notes = tr.all_notes();
+        assert_eq!(song.players.len(), s.band().len());
+        for tr in song.players {
+            let notes = tr.notes;
             assert!(!notes.is_empty(), "{}", tr.name);
             for n in notes {
                 assert!(n.len > 0 && n.at + n.len <= BARS as u32 * engine::music::BAR);
                 assert!(n.loud > 0. && n.loud <= 1.);
-                if let synth::score::Sound::Pitch(m) = n.sound {
+                if let synth::sheet::Sound::Pitch(m) = n.sound {
                     assert!([0., 3., 5., 7., 10.].contains(&(m - s.root()).rem_euclid(12.)));
                 }
             }
