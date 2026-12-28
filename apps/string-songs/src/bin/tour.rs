@@ -269,23 +269,16 @@ fn players(s: &mut SongBuilder, desk: &Desk) -> Players {
         (struck::TRES, 0.0, Solo::Tune),
         (struck::TAMBURA, 0.0, Solo::Shaken),
         (struck::NYLON, 0.0, Solo::Tune),
+        (struck::KORA, 0.0, Solo::Tune),
+        (struck::KOTO, 0.0, Solo::Tune),
+        (struck::TANPURA, -12.0, Solo::Tune),
+        (struck::SITAR, 0.0, Solo::Tune),
     ] {
         let node = seat(s, desk, Lutes::new(preset), preset.name, (0.0, pan(false)));
         add("plucked", preset.name, Voice::Lute(node), shift, solo);
     }
-    for played in [Played::Kora, Played::Koto] {
-        let node = seat(s, desk, Hands::new(played), played.name(), (0.0, pan(false)));
-        add("plucked", played.name(), Voice::Hand(node), 0.0, Solo::Tune);
-    }
-    for (preset, name, shift) in [
-        (synth::TANPURA, "tanpura", -12.0),
-        (synth::SITAR, "sitar", 0.0),
-        (synth::UPRIGHT, "upright", -24.0),
-    ] {
-        let at = (0.0, pan(name == "upright"));
-        let node = seat(s, desk, FmSynth::new(preset), name, at);
-        add("plucked", name, Voice::Fm(node), shift, Solo::Tune);
-    }
+    let node = seat(s, desk, FmSynth::new(synth::UPRIGHT), "upright", (0.0, pan(true)));
+    add("plucked", "upright", Voice::Fm(node), -24.0, Solo::Tune);
     let grand = seat(s, desk, Grand::new(), "grand piano", (0.0, pan(false)));
     add("keyed", "grand piano", Voice::Grand(grand), 0.0, Solo::TwoHands);
     let harpsichord = Harpsichord::new();

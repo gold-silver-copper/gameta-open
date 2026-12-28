@@ -76,7 +76,7 @@
 //! let map = TempoMap::anchored(48_000, (Beat::ZERO, SongFrame(0)),
 //!     &[(Beat::ZERO, Tempo::hold(120_000).unwrap())]).unwrap();
 //! let mut s = SongBuilder::new(map);
-//! let h = s.add_as(NodeId(1), Hands::new(Played::Kora));
+//! let h = s.add_as(NodeId(1), Hands::new(Played::SteelPan));
 //! s.note(h, Note::new(Beat::ZERO, Beat::whole(1), Tone::at(60.0)).id(NoteId(1)));
 //! let t = s.add_as(NodeId(2), Tonewheels::new());
 //! s.bind(t, Tonewheels::SPIN, Curve::constant(1.0));
@@ -103,7 +103,7 @@
 //! let map = TempoMap::anchored(48_000, (Beat::ZERO, SongFrame(0)),
 //!     &[(Beat::ZERO, Tempo::hold(120_000).unwrap())]).unwrap();
 //! let mut s = SongBuilder::new(map);
-//! let h = s.add_as(NodeId(1), Hands::new(instruments::Played::Kora));
+//! let h = s.add_as(NodeId(1), Hands::new(instruments::Played::SteelPan));
 //! s.note(h, Note::new(Beat::ZERO, Beat::whole(1), Word::named("k").unwrap()).id(NoteId(1)));
 //! ```
 //!

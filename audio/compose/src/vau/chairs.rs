@@ -70,7 +70,7 @@ fn heard(i: Instrument) -> (&'static str, bool, bool) {
         Sound::Acid | Sound::Chip(_) => ("synths", true, false),
         Sound::Struck(m) => ("synths", true, m.chordal()),
         Sound::Pluck => ("synths", true, true),
-        Sound::Lute(_) | Sound::Sitar => ("plucked", true, true),
+        Sound::Lute(_) => ("plucked", true, true),
         Sound::Bars(p) if p.family == Family::Gong => ("gongs", true, true),
         Sound::Bars(p) if p.family == Family::Keys => ("keys", true, true),
         Sound::Bars(_) => ("bars", true, true),

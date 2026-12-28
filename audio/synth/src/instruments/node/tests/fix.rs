@@ -659,9 +659,6 @@ fn d5_a_clavinet_struck_again_restrikes_its_string() {
             .steals
     }
     assert_eq!(steals(Clavinet::new()), 0, "the clavinet's string");
-    for p in [Played::Kora, Played::Koto] {
-        assert_eq!(steals(Hands::new(p)), 0, "{p:?}: the same string struck again was a steal");
-    }
 }
 
 // ---- C: what came back ------------------------------------------------------

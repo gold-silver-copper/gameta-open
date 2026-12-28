@@ -31,8 +31,6 @@ use dsp::Restore as _;
 pub const HANDS: [Played; 11] = [
     Played::SteelPan,
     Played::TubularBells,
-    Played::Kora,
-    Played::Koto,
     Played::Accordion,
     Played::MasterAccordion,
     Played::Bandoneon,

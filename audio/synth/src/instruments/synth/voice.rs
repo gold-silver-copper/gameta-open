@@ -19,7 +19,6 @@
 //! its side, at the same moment on both). Everything else is in the
 //! middle.
 
-use super::blocks::Pluck;
 use dsp::Part as _;
 use dsp::{Drum, DrumTone, Metal, MetalTone, Modal, OnePole, Svf, White};
 use std::f32::consts::TAU;
@@ -150,26 +149,6 @@ impl Tone {
     };
 }
 
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct StringLayer {
-    pub amp: f32,
-    pub t60: f32,
-    pub bright: f32,
-    pub buzz: f32,
-    /// Where the pick hits, 0..0.5 of the length (sets which harmonics sound).
-    pub pos: f32,
-}
-
-impl StringLayer {
-    pub const NONE: StringLayer = StringLayer {
-        amp: 0.0,
-        t60: 1.0,
-        bright: 0.5,
-        buzz: 0.0,
-        pos: 0.2,
-    };
-}
-
 /// A sound, described.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Patch {
@@ -188,7 +167,6 @@ pub struct Patch {
     pub glide_time: f32,
     pub rattle: f32,
     pub noise: NoiseLayer,
-    pub string: StringLayer,
     pub tone: Tone,
     /// A cymbal or hats, struck with the note as hard as the note is loud
     /// (`gain` is how loud the plate is against the others, at any stroke).
@@ -217,7 +195,6 @@ impl Patch {
         glide_time: 0.05,
         rattle: 0.0,
         noise: NoiseLayer::NONE,
-        string: StringLayer::NONE,
         tone: Tone::NONE,
         cymbal: None,
         drum: None,
@@ -276,11 +253,6 @@ impl Patch {
         } else {
             0.0
         };
-        let string = if self.string.amp > 0.0 {
-            self.string.t60
-        } else {
-            0.0
-        };
         let tone = if self.tone.amp > 0.0 {
             self.tone.attack + self.tone.hold + self.tone.release * 2.0
         } else {
@@ -289,7 +261,7 @@ impl Patch {
         // (A plate is 60 dB down after its ring: what is left is not heard.)
         let cymbal = self.cymbal.map_or(0.0, |c| c.ring);
         let drum = self.drum.map_or(0.0, |d| d.ring.max(d.rattle));
-        modes.max(noise).max(string).max(tone).max(cymbal).max(drum) + 0.05
+        modes.max(noise).max(tone).max(cymbal).max(drum) + 0.05
     }
 }
 
@@ -319,7 +291,6 @@ pub struct Voice {
     noise: White,
     nf: Svf,
     rattle_f: Svf,
-    string: Pluck,
     cymbal: Metal,
     drum: Drum,
     phase: [f32; 2],
@@ -373,7 +344,6 @@ impl Voice {
             noise: White::new(seed.wrapping_mul(2_654_435_761).wrapping_add(7)),
             nf: Svf::new(sr, 1000.0, 0.7),
             rattle_f: Svf::new(sr, 1000.0, 2.0),
-            string: Pluck::new(sr),
             cymbal: Metal::new(sr, seed, MetalTone::HAT),
             drum: Drum::new(sr, seed, DrumTone::TOM),
             phase: [0.0; 2],
@@ -492,19 +462,6 @@ impl Voice {
             self.lp = OnePole::new(sr, sr * 0.4 * top);
             self.lp_right = self.lp;
         }
-        if patch.string.amp > 0.0 {
-            let s = patch.string;
-            let mut n = self.noise;
-            self.string
-                .pluck(patch.freq, s.t60, s.bright, s.buzz, |i, len| {
-                    // A pick's triangle shaped by where it plucks, plus a little noise.
-                    let x = i as f32 / len as f32;
-                    let p = s.pos.clamp(0.05, 0.5);
-                    let tri = if x < p { x / p } else { (1.0 - x) / (1.0 - p) };
-                    tri * 0.8 + n.sample() * 0.25 * s.bright
-                });
-            self.noise = n;
-        }
     }
 
     /// Damps it quickly (a new stroke on the same drum).
@@ -528,7 +485,7 @@ impl Voice {
 
     /// Its note let go: a held tone (its patch's hold long) begins its
     /// release now, from the level it has reached (in its attack, never
-    /// rising further), a string is damped, a struck body dies in a tenth
+    /// rising further), a struck body dies in a tenth
     /// of a second. (A struck one-shot is let go by not being touched.)
     pub fn let_go(&mut self) {
         if !self.live {
@@ -541,10 +498,6 @@ impl Voice {
             self.off = Some((t, tone_level(&tone, t)));
             let end = t + tone.release * 2.0 + 0.05;
             self.end = self.end.min((end * sr) as u32).max(self.t + 1);
-        }
-        if self.patch.string.amp > 0.0 {
-            self.string.tune(self.patch.freq * self.tuned, 0.3);
-            self.end = self.end.min(self.t + (0.4 * sr) as u32);
         }
     }
 
@@ -561,7 +514,7 @@ impl Voice {
         });
     }
 
-    /// The body, string and tone retuned to `push` where it has moved.
+    /// The body and tone retuned to `push` where it has moved.
     fn retune(&mut self) {
         if self.push.to_bits() == self.tuned.to_bits() {
             return;
@@ -573,9 +526,6 @@ impl Voice {
                 self.modes
                     .set(i, p.freq * self.tuned * mode.ratio, mode.t60, mode.amp);
             }
-        }
-        if p.string.amp > 0.0 {
-            self.string.tune(p.freq * self.tuned, p.string.t60);
         }
     }
 
@@ -730,11 +680,6 @@ impl Voice {
                 }
             }
 
-            // A plucked string.
-            if p.string.amp > 0.0 {
-                s += self.string.run() * p.string.amp;
-            }
-
             // Oscillators through an enveloped filter.
             let tn = p.tone;
             if tn.amp > 0.0 {
@@ -806,7 +751,6 @@ dsp::restore_fields!(Voice {
     noise,
     nf,
     rattle_f,
-    string,
     cymbal,
     drum,
     phase,

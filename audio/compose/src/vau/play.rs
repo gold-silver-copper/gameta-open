@@ -1153,7 +1153,6 @@ pub(super) fn row_of(i: Instrument) -> &'static str {
             Sound::Chip(p) => p.name,
             Sound::Pluck => "pluck",
             Sound::Acid => "acid",
-            Sound::Sitar => "sitar",
             Sound::Violin => "violin",
             Sound::Viola => "viola",
             Sound::Cello => "cello",

@@ -63,10 +63,7 @@ pub struct Piece {
 }
 
 /// The pitched modelled instruments that are rows of [`Modelled`].
-pub const PITCHED: [Model; 10] = [
-    Model::Bass,
-    Model::Tanpura,
-    Model::Sitar,
+pub const PITCHED: [Model; 7] = [
     Model::Acid,
     Model::Stab,
     Model::Sub,
@@ -91,7 +88,7 @@ impl Modelled {
         }
     }
 
-    /// Its row's name (the list's: "tumbao bass", "struck sitar"...).
+    /// Its row's name (the list's: "struck sub", "struck acid"...).
     pub fn name(&self) -> &'static str {
         name_of(self.model)
     }
@@ -101,11 +98,8 @@ impl Modelled {
 /// model's own.
 pub fn name_of(model: Model) -> &'static str {
     match model {
-        Model::Bass => "tumbao bass",
-        Model::Sitar => "struck sitar",
         Model::Tabla => "struck tabla",
         Model::Darbuka => "struck darbuka",
-        Model::Tanpura => "struck tanpura",
         Model::Sub => "struck sub",
         Model::Reese => "struck reese",
         Model::Acid => "struck acid",
@@ -626,7 +620,7 @@ pub struct Parts {
 fn holds(model: Model) -> bool {
     matches!(
         model,
-        Model::Pad | Model::Tanpura | Model::Reese | Model::Lead | Model::Sub | Model::Acid
+        Model::Pad | Model::Reese | Model::Lead | Model::Sub | Model::Acid
     )
 }
 
