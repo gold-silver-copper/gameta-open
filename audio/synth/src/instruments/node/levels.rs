@@ -233,6 +233,7 @@ pub const LIFTED: &[(&str, f32)] = &[
     ("saw pluck", 2.6),
     ("pad", 2.6),
     ("square lead", 2.8),
+    ("tumbao bass", 3.1),
     ("darkpad", 3.3),
     ("pluck", 3.5),
     ("glockenspiel", 3.5),
