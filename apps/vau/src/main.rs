@@ -151,6 +151,25 @@ fn parse(args: &[String]) -> Result<Asked, String> {
                 null_rate = Some(r);
                 None
             }
+            "--bow" => {
+                let began = Instant::now();
+                compose::bowed::cost(&move || began.elapsed().as_secs_f64() * 1e3);
+                #[cfg(target_family = "wasm")]
+                return Err("bowed".into());
+                #[cfg(not(target_family = "wasm"))]
+                {
+                    for (name, sound) in compose::bowed::lines() {
+                        let all: Vec<f32> = sound.into_iter().flatten().collect();
+                        let rms = (all.iter().map(|x| f64::from(x * x)).sum::<f64>() / all.len() as f64).sqrt();
+                        println!("LINE|{name}|{:.1} dB|finite {}", 20.0 * rms.max(1e-15).log10(), all.iter().all(|x| x.is_finite()));
+                        let path = PathBuf::from(format!("{name}.wav"));
+                        let said = |e: std::io::Error| e.to_string();
+                        let mut out = synth::play::wav::Writer::create_new(&path).map_err(said)?;
+                        out.push(&all).and_then(|()| out.finish()).map_err(said)?;
+                    }
+                    std::process::exit(0);
+                }
+            }
             "--gain" => {
                 asked.gain = (amount(flag, value()?)? as f32).min(1.0);
                 None

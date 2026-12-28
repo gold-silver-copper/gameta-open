@@ -130,6 +130,7 @@ pub struct Cello {
     strings: Vec<Str>,
     body: Body,
     rate: f32,
+    slow: Option<body::Slow>,
 }
 
 impl Cello {
@@ -145,13 +146,22 @@ impl Cello {
         let strings = (size.strings.iter().enumerate())
             .map(|(i, s)| Str::new(rate, *s, seed ^ (i as u32 * 7919 + 17)))
             .collect();
+        let made = |rate| Body::of(&size.body, rate, size.strings.map(|s| s.z), seed);
+        let (body, slow) = match CASE.load(std::sync::atomic::Ordering::Relaxed) {
+            0 => (made(rate), None),
+            case => {
+                let (b, s) = made(rate).slowed(made(0.5 * rate), case == 1);
+                (b, Some(s))
+            }
+        };
         Cello {
             size: *size,
             normals: size.normals(),
             in_flight: 0,
             strings,
-            body: Body::of(&size.body, rate, size.strings.map(|s| s.z), seed),
+            body,
             rate,
+            slow,
         }
     }
 
@@ -306,7 +316,10 @@ impl Cello {
             });
             *out = s.arrive(stops, hair);
         }
-        let (bridge, heard) = self.body.run(arriving);
+        let (bridge, heard) = match &mut self.slow {
+            None => self.body.run(arriving),
+            Some(how) => self.body.run_slow(how, arriving),
+        };
         for (s, v) in self.strings.iter_mut().zip(&bridge) {
             s.depart(*v);
         }
@@ -385,6 +398,11 @@ pub fn one_slip(slipping: &[bool], period: f32) -> bool {
 }
 
 crate::restore_copy!(Size);
+impl crate::Restore for Option<body::Slow> {
+    fn restore(&mut self, made: &Self) {
+        *self = *made;
+    }
+}
 crate::restore_copy!(Bow);
 crate::restore_copy!(Hand);
 crate::restore_copy!(Pull);
@@ -394,7 +412,8 @@ crate::restore_fields!(Cello {
     in_flight,
     strings,
     body,
-    rate
+    rate,
+    slow
 });
 
 /// A bow can leave before the first wave reaches the bridge. Silence at
@@ -414,5 +433,100 @@ fn a_brief_touch_reaches_the_bridge_after_the_bow_lifts() {
             let [left, right] = instrument.run(&Bow::UP, &Hand::OFF);
             left.abs().max(right.abs()) > 1e-8
         }), "{} lost an impulse", size.name);
+    }
+}
+
+/// (Scratch.) How the next instrument made is reckoned: 0 as ever, 1 its whole body at
+/// half its rate, 2 its modes over 800 Hz.
+pub static CASE: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(0);
+
+/// (Scratch.) The four ways: name, its number for [`CASE`], and how many steps a sample.
+pub const WAYS: [(&str, u8, usize); 4] = [("double", 0, 2), ("normal", 0, 1), ("body-normal", 1, 2), ("high-normal", 2, 2)];
+
+fn way(case: u8) {
+    CASE.store(case, std::sync::atomic::Ordering::Relaxed);
+}
+
+/// (Scratch.) A line played, at 48 kHz, stereo.
+pub fn line(size: &Size, asks: &[Ask], (_, case, over): (&str, u8, usize), secs: f64) -> Vec<[f32; 2]> {
+    way(case);
+    let mut p = Cellist::of(size, 48_000.0 * over as f32, 7, asks);
+    way(0);
+    let mut down = [crate::Resampler::<2>::new(), crate::Resampler::<2>::new()];
+    (0..(secs * 48_000.0) as usize)
+        .map(|_| {
+            if over == 1 {
+                return p.run();
+            }
+            for _ in 0..2 {
+                let [l, r] = p.run();
+                down[0].push(l);
+                down[1].push(r);
+            }
+            [down[0].down(), down[1].down()]
+        })
+        .collect()
+}
+
+/// (Scratch.) What each way costs, and whether four plucked strings only get quieter.
+pub fn rates(clock: &dyn Fn() -> f64, say: &mut dyn FnMut(String)) {
+    use std::hint::black_box;
+    let few = |s: Size| Size { body: Size::LOW.body, ..s };
+    let all = [("violin", Size::VIOLIN), ("cello", Size::CELLO), ("bass", Size::BASS), ("low", Size::LOW), ("bass with low's body", few(Size::BASS))];
+    let ready = |size: &Size, (_, case, over): (&str, u8, usize)| {
+        way(case);
+        let c = Cello::of(size, 48_000.0 * over as f32, 1);
+        way(0);
+        c
+    };
+    for (name, size) in &all {
+        let mut said = format!("RATE|{name}");
+        for w in WAYS {
+            let mut c = ready(size, w);
+            let mut hand = Hand::OFF;
+            hand.stops[1][0] = Stop { at: c.stop(1, size.hz(1) * 1.26), firm: 1.0 };
+            let force = if size.length < 0.5 { 0.6 } else { 1.2 };
+            let bow = Bow { speed: 0.25, force, place: 0.1 * size.length, angle: size.on(1.0), ..Bow::UP };
+            for _ in 0..48_000 * w.2 {
+                c.run(&bow, &hand);
+            }
+            let mut best = f64::MAX;
+            for _ in 0..9 {
+                let mut c = c.clone();
+                let t = clock();
+                for _ in 0..48_000 * w.2 {
+                    black_box(c.run(black_box(&bow), black_box(&hand)));
+                }
+                best = best.min(clock() - t);
+            }
+            said += &format!("|{} {best:.1}", w.0);
+        }
+        say(said);
+    }
+    for (name, size) in &all[..3] {
+        for w in WAYS {
+            let mut c = ready(size, w);
+            let mut hand = Hand::OFF;
+            for p in &mut hand.pulls {
+                *p = Pull { place: 0.17 * size.length, force: 1.0 };
+            }
+            let step = 48_000 * w.2;
+            for _ in 0..step / 100 {
+                c.run(&Bow::UP, &hand);
+            }
+            let mut loud = Vec::new();
+            for _ in 0..40 {
+                let mut sum = 0.0f64;
+                for _ in 0..step / 5 {
+                    let [l, r] = c.run(&Bow::UP, &Hand::OFF);
+                    sum += f64::from(l * l + r * r);
+                }
+                loud.push(10.0 * (sum / (step / 5) as f64).max(1e-30).log10());
+            }
+            let mut least = f64::MAX;
+            let rises = loud.iter().map(|x| { least = least.min(*x); x - least }).fold(0.0, f64::max);
+            let at = |k: usize| loud.get(k).copied().unwrap_or(0.0) - loud[0];
+            say(format!("PLUCK|{name}|{}|first {:.1} dB|after 1 s {:+.1}|2 s {:+.1}|4 s {:+.1}|7.8 s {:+.1}|most it ever rose {rises:.2} dB", w.0, loud[0], at(5), at(10), at(20), at(39)));
+        }
     }
 }

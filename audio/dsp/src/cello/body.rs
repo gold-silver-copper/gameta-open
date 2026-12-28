@@ -652,3 +652,123 @@ mod tests {
         assert!(least.0 > 100.0 * f64::from(f32::MIN_POSITIVE), "{least:?}");
     }
 }
+
+/// (Scratch.) A body whose high modes, or all of them, move at every second step.
+#[derive(Clone, Copy, Debug)]
+pub struct Slow {
+    all: bool,
+    second: bool,
+    /// What answers at once on the first step (all modes) and on the second (the quick ones).
+    full: [[[f64; STRINGS]; STRINGS]; 2],
+    quick: [[[f64; STRINGS]; STRINGS]; 2],
+    /// The slow modes' answer to a push and a tilt: sums of b, b rock, b rock^2.
+    s: [f64; 3],
+    held: [f64; 2],
+    moves: [f64; 2],
+    pushed: [f64; 2],
+    air: [f64; EARS],
+    heard: [f32; EARS],
+}
+
+fn answers(z: &[f64; STRINGS], sums: [f64; 3]) -> [[[f64; STRINGS]; STRINGS]; 2] {
+    let mut gz = [[0.0; STRINGS]; STRINGS];
+    let mut m = gz;
+    for s in 0..STRINGS {
+        for t in 0..STRINGS {
+            let g = sums[0] + (ARM[s] + ARM[t]) * sums[1] + ARM[s] * ARM[t] * sums[2];
+            gz[s][t] = g * z[t];
+            m[s][t] = gz[s][t] + if s == t { 1.0 } else { 0.0 };
+        }
+    }
+    [gz, inverse(m)]
+}
+
+impl Body {
+    fn sums(&self, from: usize, to: usize) -> [f64; 3] {
+        let mut out = [0.0; 3];
+        for k in from..to {
+            if let Some([b, _, _, rock, ..]) = self.mode(k) {
+                out = [out[0] + b, out[1] + b * rock, out[2] + b * rock * rock];
+            }
+        }
+        out
+    }
+
+    /// This body for strings at twice `rate`: `slow` is the same made at `rate`. All of
+    /// its modes at `rate`, or those over [`FINE`].
+    pub fn slowed(self, slow: Body, all: bool) -> (Body, Slow) {
+        let quick = if all { [0.0; 3] } else { self.sums(0, self.low) };
+        let s = if all { slow.sums(0, slow.count) } else { slow.sums(slow.low, slow.count) };
+        assert_eq!((self.count, self.low), (slow.count, slow.low));
+        let both = [quick[0] + s[0], quick[1] + s[1], quick[2] + s[2]];
+        let how = Slow {
+            all, second: false, full: answers(&self.z, both), quick: answers(&self.z, quick), s,
+            held: [0.0; 2], moves: [0.0; 2], pushed: [0.0; 2], air: [0.0; EARS], heard: [0.0; EARS],
+        };
+        if all {
+            return (slow, how);
+        }
+        let mut body = self;
+        body.upper = slow.upper;
+        (body, how)
+    }
+
+    pub fn run_slow(&mut self, how: &mut Slow, u: [f32; STRINGS]) -> ([f32; STRINGS], [f32; EARS]) {
+        let u = u.map(f64::from);
+        let (hold, [gz, solve]) = if how.second { (how.moves, &how.quick) } else { (how.held, &how.full) };
+        let (hs, ht) = if how.all { (0.0, 0.0) } else { (self.h_sum, self.h_tilt) };
+        let mut right = [0.0; STRINGS];
+        for ((r, row), arm) in right.iter_mut().zip(gz).zip(ARM) {
+            *r = hs + hold[0] + arm * (ht + hold[1]) + 2.0 * (row[0] * u[0] + row[1] * u[1] + row[2] * u[2] + row[3] * u[3]);
+        }
+        let mut bridge = [0.0; STRINGS];
+        for (v, row) in bridge.iter_mut().zip(solve) {
+            *v = row[0] * right[0] + row[1] * right[1] + row[2] * right[2] + row[3] * right[3];
+        }
+        let f = [
+            self.z[0] * (2.0 * u[0] - bridge[0]), self.z[1] * (2.0 * u[1] - bridge[1]),
+            self.z[2] * (2.0 * u[2] - bridge[2]), self.z[3] * (2.0 * u[3] - bridge[3]),
+        ];
+        let push = f[0] + f[1] + f[2] + f[3];
+        let tilt = ARM[0] * f[0] + ARM[1] * f[1] + ARM[2] * f[2] + ARM[3] * f[3];
+        let mut air = [0.0; EARS];
+        if !how.all {
+            let [a, b, held, rocked] = Modes::run(&mut self.groups, push, tilt);
+            (air, self.h_sum, self.h_tilt) = ([a, b], held, rocked);
+        }
+        if how.second {
+            let (p, t) = (0.5 * (push + how.pushed[0]), 0.5 * (tilt + how.pushed[1]));
+            let up = Modes::run(&mut self.upper, p as f32, t as f32).map(f64::from);
+            let low = if how.all { Modes::run(&mut self.groups, p, t) } else { [0.0; 4] };
+            how.air = [up[0] + low[0], up[1] + low[1]];
+            how.held = [up[2] + low[2], up[3] + low[3]];
+        } else {
+            let [s0, s1, s2] = how.s;
+            how.moves = [how.held[0] + s0 * push + s1 * tilt, how.held[1] + s1 * push + s2 * tilt];
+            how.pushed = [push, tilt];
+        }
+        let sums = [air[0] + how.air[0], air[1] + how.air[1]];
+        self.follow = sums[0].abs().max(sums[1].abs()).max(fallen(self.follow, 0.9998));
+        self.looks -= 1;
+        if self.looks == 0 {
+            self.looks = LOOKS;
+            self.groups.iter_mut().for_each(Modes::rests);
+            self.upper.iter_mut().for_each(Modes::rests);
+        }
+        if !how.all || how.second {
+            let filters = (self.last.iter_mut().zip(&mut self.air_state)).zip(self.hill.iter_mut().zip(&mut self.bounce));
+            for ((h, sum), ((last, air), (hill, bounce))) in how.heard.iter_mut().zip(&sums).zip(filters) {
+                *air = kept(self.air_a * (*air + sum - *last));
+                *last = *sum;
+                let [b0, b1, b2, a1, a2] = self.hill_c;
+                let y = b0 * *air + hill[0];
+                hill[0] = kept(b1 * *air - a1 * y + hill[1]);
+                hill[1] = kept(b2 * *air - a2 * y);
+                *bounce = kept(*bounce + self.bounce_a * (y - *bounce));
+                *h = (self.scale * *bounce) as f32;
+            }
+        }
+        how.second = !how.second;
+        (bridge.map(|v| v as f32), how.heard)
+    }
+}

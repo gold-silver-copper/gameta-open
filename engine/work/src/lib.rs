@@ -44,3 +44,19 @@ fn lock<T>(m: &std::sync::Mutex<T>) -> std::sync::MutexGuard<'_, T> {
 fn thread_name(name: &str) -> String {
     name.replace('\0', " ")
 }
+
+/// (Scratch.) A line for whoever measures: the console of a page, else the terminal.
+pub fn tell(text: &str) {
+    #[cfg(not(target_family = "wasm"))]
+    println!("{text}");
+    #[cfg(target_family = "wasm")]
+    {
+        use wasm_bindgen::{JsCast, JsValue};
+        let of = |x: &JsValue, k: &str| js_sys::Reflect::get(x, &JsValue::from_str(k)).ok();
+        if let Some(console) = of(&js_sys::global(), "console")
+            && let Some(log) = of(&console, "log").and_then(|f| f.dyn_into::<js_sys::Function>().ok())
+        {
+            let _ = log.call1(&console, &JsValue::from_str(text));
+        }
+    }
+}
