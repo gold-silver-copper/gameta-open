@@ -203,7 +203,7 @@
 ; ways to set them; in two of them a bar of the tune itself goes home.
 (op half-said (m) here '(tune ,@(window 0 2 m) (- 2)))
 (op raised-over (bar other) here
-  (let by (- (+ (furthest other 1 1) 1) (furthest bar 1 1)))
+  (let by (- (+ (furthest other 1) 1) (furthest bar 1)))
   (if (< 0 by) (moved by bar) bar))
 (op last-sounding (bar k) here
   (if (note-rests (nth bar k)) (last-sounding bar (- k 1)) (called (nth bar k))))

@@ -233,11 +233,12 @@
   (let round (if u (some-lines (nth lines u) 3 999) '(round)))
   (let as-far (if u (last-of-rounds round scenes (bars-until lines scenes (- u 1)) (ends-at (nth lines u) lines here) 1 1) 0))
   (let gone-along (if u '(,(called lines) ,@(some-lines lines 1 (- u 1)) ,@round ,@(some-lines round 1 as-far) ,@(some-lines lines (+ u 1) 999)) lines))
+  (let names (item-by-item (vau (p k all) there (nth p 1)) scenes))
   (let found (item-by-item (vau (x k all) there
-      (if (if (= k 1) 0 (scene-is x scenes 2)) '(found ,x ,k) '(none))) gone-along))
+      (if (if (= k 1) 0 (says names x)) '(found ,x ,k) '(none))) gone-along))
   ; (What is written over a scene, and on which line: `(edit 12 drop (hotter 0.02))`.)
   (let made-over (item-by-item (vau (l k all) there
-      (if (= k 1) 'first (if (if (if (count l) (is (called l) 'rewrite) 0) (scene-is (nth l 1) scenes 2) 0) '(edit ,k ,(nth l 1) ,@(tail l)) '(none)))) gone-along))
+      (if (= k 1) 'first (if (if (if (count l) (is (called l) 'rewrite) 0) (says names (nth l 1)) 0) '(edit ,k ,(nth l 1) ,@(tail l)) '(none)))) gone-along))
   (let first-one (scene-of (nth found 1) scenes))
   (let since (edits-of (nth found 1) made-over))
   (let ways (ways-along 2 found scenes gone-along made-over rows '(ways first)
@@ -353,7 +354,9 @@
       (if (= k 1) '(none-yet) (if (if (is (nth e 2) name) (< (eval (nth e 1) there) at-line) 0) '(several ,@(tail (tail e))) '(none)))) made-over))
 (op cast-of (scene since) here
   (let those (players-of scene))
-  (recast those those since 2))
+  (recast those those since (+ 1 (if (says since 'as-written) (written-anew-at since 'as-written (count since)) 1))))
+; (What was written over it before it was as written is gone.)
+(op written-anew-at (l word k) here (if (if (< k 2) 1 (is (nth l k) word)) k (written-anew-at l word (- k 1))))
 (op recast (at-first cast since k) here
   (if (< (count since) k) cast (recast at-first (recast-by at-first cast (nth since k)) since (+ k 1))))
 ; (Of a scene written over: as it was, `but` for some, and with these besides.)

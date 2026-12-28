@@ -96,6 +96,122 @@ fn whole(s: &play::Song) -> (Vec<Event>, Vec<Version>, String) {
     (s.music.events.clone(), s.versions.clone(), parts)
 }
 
+/// Who is taken out of a scene plays there what they play in it, whoever of the
+/// others they hear or take turns with; and nobody else is played for it.
+#[test]
+fn who_is_taken_out_of_a_scene_is_played_alone() {
+    let of = |seam: &str, lead: &str| {
+        page(seam, "")
+            .replace("(drums kit)", "(drums kit) (tape tight-kit)")
+            .replace(
+                "(drums (loop beat))",
+                "(drums (loop beat)) (tape (loop beat))",
+            )
+            .replace(
+                "(bass (loop low-line))",
+                "(bass (loop (pulse (struck kick (their drums)) (roots (low (low way))))))",
+            )
+            .replace("(lead (loop (free theme)))", &format!("(lead {lead})"))
+    };
+    let tune = "(loop (free theme))";
+    let struck = |s: &play::Song, who: &str, from: f64| -> Vec<(i64, String)> {
+        let mut all: Vec<_> = (s.music.events.iter())
+            .filter(|e| e.part.as_deref() == Some(who))
+            .filter_map(|e| {
+                let at = ((e.at.to_f64() - from) * 64.0).round() as i64;
+                let what = match e.what {
+                    What::Hit { drum, .. } => format!("{drum:?}"),
+                    What::Note { .. } => "note".to_owned(),
+                    _ => return None,
+                };
+                (0..64).contains(&at).then_some((at, what))
+            })
+            .collect();
+        all.sort();
+        all
+    };
+    // (The loud scene is bars 4 to 12.)
+    for who in ["drums", "bass"] {
+        let s = sung(&of(&format!("(seam calm drop (already 4 {who}))"), tune));
+        let (early, own) = (struck(&s, who, 3.0), struck(&s, who, 11.0));
+        assert!(!own.is_empty() && early == own, "{who}: {early:?}, {own:?}");
+    }
+    // (The two do take turns there: or it would tell nothing.)
+    let s = sung(&of("", tune));
+    let (one, other) = (struck(&s, "drums", 11.0), struck(&s, "tape", 11.0));
+    assert!(!one.is_empty() && !other.is_empty() && one != other);
+    // What a seam costs is not more where somebody it does not ask has more to do.
+    let steps = |text: &str| {
+        let mut ev = Eval::new(Box::new(shelf));
+        ev.page = "t".into();
+        let words = Here {
+            names: Rc::new(Names::default()),
+            world: Rc::new(World::default()),
+        };
+        ev.learn(crate::vau::WORDS, &words).unwrap();
+        let here = Here {
+            names: Names::under(&words.names),
+            ..words
+        };
+        ev.text("t", text, &here).unwrap();
+        ev.steps()
+    };
+    let costs = |ways: &str, lead: &str| {
+        let seam = format!("(seam calm drop {ways})");
+        steps(&of(&seam, lead)) - steps(&of("", lead))
+    };
+    let much = "(loop (seq (for k 40 (take 1/40 (free theme)))))";
+    for ways in ["(already 4 drums)", "(already 4 bass)"] {
+        assert_eq!(costs(ways, tune), costs(ways, much), "{ways}");
+    }
+    assert!(costs("(already 4 lead)", much) > costs("(already 4 lead)", tune) + 40);
+}
+
+/// Chords that a seam gives to somebody who does not reach them come down whole, an
+/// octave or two; who reaches them has them where they are written.
+#[test]
+fn a_seam_gives_nobody_chords_out_of_reach() {
+    let of = |who: &str, way: &str| -> (Vec<f32>, bool) {
+        let text = page(&format!("(seam calm drop {way})"), "")
+            .replace("(held pad))", &format!("(held pad) (keys {who}))"))
+            .replace(
+                "(drums (loop beat))",
+                "(drums (loop beat)) (keys (loop (high way)))",
+            );
+        let text = format!(
+            "(op as-it-is ('old 'new beats '...who) here '(growing-in ,beats (keys (free (take 1 (loop (high way)))))))\n{text}"
+        );
+        let s = sung(&text);
+        let mut early: Vec<f32> = (s.music.events.iter())
+            .filter(|e| e.part.as_deref() == Some("keys") && e.at < Q::bars(4))
+            .filter_map(|e| match e.what {
+                What::Note { pitch, .. } => Some(pitch),
+                _ => None,
+            })
+            .collect();
+        early.sort_by(f32::total_cmp);
+        let p = piece_of("trap", 0, text).unwrap();
+        (early, super::growing::every_part_is_in_reach(&p).is_none())
+    };
+    let (written, reached) = of("grand", "(swells 4 keys)");
+    assert!(reached && written.len() == 3, "{written:?}");
+    let (low, reached) = of("trombone", "(swells 4 keys)");
+    assert!(reached, "{low:?}");
+    let down: Vec<f32> = written.iter().zip(&low).map(|(a, b)| a - b).collect();
+    assert!(down[0] >= 12.0 && down[0] % 12.0 == 0.0, "{down:?}");
+    assert!(
+        down.iter().all(|d| *d == down[0]) && low.len() == 3,
+        "{down:?}"
+    );
+    // (Planted: a seam that says its notes stand where they are. It has the scene's
+    // first chord, whoever plays it.)
+    let (asked, reached) = of("grand", "(as-it-is 4 keys)");
+    assert!(reached && asked.len() == 3, "{asked:?}");
+    let (still, reached) = of("trombone", "(as-it-is 4 keys)");
+    assert_eq!(still, asked);
+    assert!(!reached, "nobody says that {still:?} is out of reach");
+}
+
 #[test]
 fn a_seam_that_adds_nothing_leaves_the_song_as_it_was() {
     let plain = sung(&page("", ""));
