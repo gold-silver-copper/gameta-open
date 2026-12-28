@@ -1427,6 +1427,29 @@ fn journey(p: &Piece, phrase: &str, player: &str) -> Wrong {
                 }
             })
             .collect();
+        // (What a seam cut off the end of a bar was said whole a round before, in the
+        // same drop; that one has another beginning, so its first bar is not asked.)
+        if call.late && phrase == "riff" {
+            let (meter, long) = (song.meter.to_f64(), l.to - l.from);
+            let bar_at = |from: f64| -> Vec<(i64, i32)> {
+                let there = p.beats.iter().filter(|b| b.who == who);
+                let there = there.filter(|b| (from..from + meter).contains(&(b.at + 1e-9)));
+                let pitch = there.filter_map(|b| match b.what {
+                    Sound::Note(x) => Some((0, x.round() as i32)),
+                    _ => None,
+                });
+                pitch.collect()
+            };
+            notes = (0..(long / meter).round() as usize)
+                .flat_map(|k| {
+                    let at = l.from + k as f64 * meter;
+                    let own = bar_at(at);
+                    let before = if k > 0 { bar_at(at - long) } else { Vec::new() };
+                    let cut = before.len() > own.len() && before.starts_with(&own);
+                    if cut { before } else { own }
+                })
+                .collect();
+        }
         if notes.is_empty() {
             continue;
         }
@@ -2044,6 +2067,21 @@ fn a_drop_that_begins_otherwise_says_its_riff_from_there_on() {
         "(loop (free (tune (3 1) (4 1) (5 1) (6 1))))",
     );
     assert!(check(never).unwrap().contains("plainly"));
+    // A seam may cut the end of its last round, if the one before had that; not both.
+    let riff = |cut: &str| {
+        let page = format!(
+            r#"(use "forms") (use "seams") (use "bending") (phrase way (chords (1 8)))
+    (phrase riff (seq (tune (1 1) (2 1) (3 1) (4 1)) (tune (2 2) (3 2)) (tune (1 4)) (tune (3 1) (2 1) (1 1) (5 1))))
+    (phrase verse (section 8 full (over way) (lead (begun 2 (rest 2) (loop (free riff))))))
+    (song t (bpm 120) (key d minor) (players (lead cello)) verse
+        (rewrite riff turned-round) verse (rewrite riff (lifted 2)) verse
+        (rewrite riff as-written) (rewrite verse {cut}) verse)"#
+        );
+        journey(&piece_of("breakcore", 0, page).unwrap(), "riff", "lead")
+    };
+    assert_eq!(riff("(joined-by (breath 1))"), None);
+    let both = riff("(joined-by (breath 1)) (joined-by (at 4.75 (silence 1)))");
+    assert!(both.unwrap().contains("never comes home"));
     // (What is there instead is no saying of it.)
     let instead = page.replace("(rest 2) (loop (free theme))", "(free theme) (hold 1)");
     assert!(check(instead).is_some());
