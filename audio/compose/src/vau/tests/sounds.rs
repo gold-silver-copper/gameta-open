@@ -20,6 +20,7 @@ use synth::fx::desk::Bus;
 use synth::instruments::Kind;
 use synth::instruments::node::sounds::{Draw, Line, all};
 use synth::instruments::node::wobble::WobblePreset;
+use synth::song::Role;
 
 /// Every row is an instrument a page can hire, every word one it turns, and no
 /// range goes further than the word does; and a word stands in one entry.
@@ -49,6 +50,15 @@ fn what_is_drawn_is_there_to_be_turned() {
             }
             for (w, from, to) in lines {
                 match knobs(i).iter().find(|k| k.word == w) {
+                    // (Of a few things one is one of them, and nothing between two.)
+                    Some(k)
+                        if k.roles.contains(&Role::Choice)
+                            && (from != to || from.fract() != 0.0) =>
+                    {
+                        wrong.push(format!(
+                            "{row}: {w} from {from} to {to}, and it is a choice"
+                        ));
+                    }
                     Some(k) if [from, to].iter().all(|x| (k.least..=k.hi).contains(x)) => {}
                     Some(k) => wrong.push(format!(
                         "{row}: {w} from {from} to {to}, and it goes from {} to {}",
@@ -1356,6 +1366,78 @@ fn a_way_goes_on_while_another_word_is_rewritten() {
         &word_at(whole, "fold", &[other], &[0.5, 0.9, 1.5]),
         &[0.4, 0.72, 0.4],
     );
+}
+
+/// From one kind into another over some bars: every word of it goes from where it was to
+/// where the kind has it, a choice halfway; an edit of another word on the way does not
+/// throw it back; and into a third it goes from where it is by then.
+#[test]
+fn a_sound_goes_from_kind_to_kind() {
+    let near = |what: &str, got: &[f32], want: &[f32]| {
+        let same = got.iter().zip(want).all(|(a, b)| (a - b).abs() < 0.03);
+        assert!(same, "{what}: {got:?}, not {want:?}");
+    };
+    let sound = "(smooth-growl (drive 3) (bright 0.8) (voice 1))";
+    let bars = &[0.5, 1.1, 1.9, 2.1, 2.9, 3.5, 4.5];
+    let there = "(rewrite yoi (hollow 2))";
+    let other = "(rewrite yoi (nudge drive 1))";
+    // (Hollow is voice 4, and from -0.6 to -0.3 bright.)
+    for way in [there, "(rewrite yoi (turned-into hollow 2))"] {
+        let got = word_at(sound, "bright", &[way, other, "", ""], bars);
+        let end = got[6];
+        assert!((-0.6..=-0.3).contains(&end), "{got:?}");
+        let along = |x: f32| 0.8 + (end - 0.8) * x;
+        let want = [
+            0.8,
+            along(0.05),
+            along(0.45),
+            along(0.55),
+            along(0.95),
+            end,
+            end,
+        ];
+        near("bright", &got, &want);
+        let voice = word_at(sound, "voice", &[way, other, "", ""], bars);
+        assert_eq!(voice, [1.0, 1.0, 1.0, 4.0, 4.0, 4.0, 4.0]);
+    }
+    // Turned about halfway: from there, and not from where it began.
+    let back = word_at(
+        sound,
+        "bright",
+        &[there, "(rewrite yoi (torn 1))", ""],
+        bars,
+    );
+    let hollow = word_at(sound, "bright", &[there, "", "", ""], bars)[6];
+    let half = 0.5 * (0.8 + hollow);
+    assert!(
+        (back[3] - (half + 0.1 * (back[5] - half))).abs() < 0.04,
+        "{back:?}"
+    );
+    // What moves by itself does so less and less.
+    let moving = "(smooth-growl (bright (shape 0.8 0.8 0.4 0.4)))";
+    let got = word_at(moving, "bright", &[there, "", ""], &[0.1, 0.7, 3.2, 3.8]);
+    assert!(
+        (got[0] - 0.8).abs() < 0.02 && (got[1] - 0.4).abs() < 0.02,
+        "{got:?}"
+    );
+    assert!(
+        got[2] == got[3] && (-0.6..=-0.3).contains(&got[2]),
+        "{got:?}"
+    );
+    // And there it is as if it had gone at once.
+    let at_once = word_at(
+        sound,
+        "voice",
+        &["(rewrite yoi hollow)", "", ""],
+        &[1.1, 3.5],
+    );
+    assert_eq!(at_once, [4.0, 4.0]);
+    let page = format!(
+        "(phrase yoi {sound}) (song t (bpm 120) (key d minor) (players (growl yoi))
+           (section 1 full (growl (hold 1))) (rewrite yoi (hollow 0)) (section 1 full (growl (hold 1))))"
+    );
+    let said = piece_of("test", 0, page).map(|_| ()).unwrap_err();
+    assert!(said.contains("it takes some time"), "{said}");
 }
 
 /// Every kind of every row is told by its name alone, whatever the books call so;

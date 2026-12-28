@@ -15,7 +15,7 @@ use crate::pattern::tower::genre::Sound;
 use std::collections::BTreeSet;
 use synth::instruments::node::Listed;
 use synth::instruments::{node, words};
-use synth::song::{Kind, PortSpec};
+use synth::song::{Kind, PortSpec, Role};
 
 /// What a player can turn on an instrument, in the order its maker says it.
 pub fn knobs(i: Instrument) -> Vec<&'static PortSpec> {
@@ -439,9 +439,26 @@ pub fn sounded(ev: &mut Eval, p: &Player, each: &[(Q, Settings)], music: &Music)
                 }
             };
             for one in way.pieces(ev, &song, &by, (*at, until))? {
-                all.push(Piece {
+                let one = Piece {
                     from: held(one.from),
                     to: held(one.to),
+                    ..one
+                };
+                if one.from == one.to || !k.roles.contains(&Role::Choice) {
+                    all.push(one);
+                    continue;
+                }
+                // (There is nothing on the way from one to another: halfway it is that.)
+                let half = one.at.plus(one.end).and_then(|t| t.over(Q::bars(2)));
+                let half = half.blame(&by)?;
+                all.push(Piece {
+                    end: half,
+                    to: one.from,
+                    ..one
+                });
+                all.push(Piece {
+                    at: half,
+                    from: one.to,
                     ..one
                 });
             }

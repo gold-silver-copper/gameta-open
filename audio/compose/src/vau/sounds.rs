@@ -7,11 +7,14 @@
 use super::chance;
 use super::eval::{Eval, Here, R, Value};
 use super::play::instrument;
-use super::prims::operands;
 use super::read::{Fault, Form, Node, read};
 use super::turned::knobs;
+use super::ways::Way;
+use crate::pattern::time::Q;
 use std::collections::BTreeMap;
+use std::rc::Rc;
 use synth::instruments::node::sounds::{Draw, Line, of};
+use synth::song::Role;
 
 /// The song being written: its book, and its number there.
 #[derive(Clone, Copy)]
@@ -268,11 +271,89 @@ pub fn kinds(row: &str) -> Vec<(&'static str, Line)> {
     kinds.copied().collect()
 }
 
+/// What a sound has a word at by now: as it says, and of what goes from here to there
+/// what is left of that; or else as its instrument has it by itself.
+pub fn by_now(ev: &mut Eval, call: &Node, word: &str, sound: &Node, here: &Here) -> R<Value> {
+    if let Some(said) = setting_of(sound, word) {
+        let Some([_, to]) = said.list() else {
+            return said.fault("a sound's setting is (name value)");
+        };
+        return Ok(match ev.eval(to, here)? {
+            Value::Way(way) => match way.after(gone(ev, word, said, here)) {
+                Way::Still(x) => Value::Num(chance::fine(x)),
+                left => Value::Way(Rc::new(left)),
+            },
+            v => v,
+        });
+    }
+    let of = sound.head().or(sound.word()).and_then(instrument);
+    let knobs = of.map(|(i, _)| knobs(i)).unwrap_or_default();
+    match knobs.iter().find(|k| k.word == word) {
+        Some(k) => Ok(Value::Num(chance::fine(f64::from(k.default)))),
+        None => call.fault(format!("{sound} has no `{word}` to set")),
+    }
+}
+
+fn setting_of<'a>(sound: &'a Node, word: &str) -> Option<&'a Node> {
+    let settings = sound.list().and_then(|l| l.get(1..)).unwrap_or_default();
+    settings.iter().rev().find(|s| s.head() == Some(word))
+}
+
+/// For how many bars the sound that is being rewritten has said this, without a break.
+fn gone(ev: &Eval, word: &str, said: &Node, here: &Here) -> Q {
+    let Some(name) = &ev.rewriting else {
+        return Q::ZERO;
+    };
+    let said = said.to_string();
+    let says = |n: &Node| setting_of(n, word).is_some_and(|s| s.to_string() == said);
+    let versions = ev.song.versions.iter().enumerate();
+    let mut own = versions
+        .filter(|(_, v)| *v.phrase == **name)
+        .rev()
+        .peekable();
+    let first = match (own.peek(), here.names.get(name)) {
+        (Some((k, _)), _) => ev.firsts.get(k).cloned(),
+        (None, Some(Value::Phrase(p))) => Some(p.0.clone()),
+        _ => None,
+    };
+    let mut since = None;
+    for (k, v) in own {
+        if !ev.made_of.get(&k).is_some_and(says) {
+            return bars_since(ev, since, here);
+        }
+        since = Some(v.from);
+    }
+    // (So it was from the beginning.)
+    let since = if first.as_ref().is_some_and(says) {
+        Some(0.0)
+    } else {
+        since
+    };
+    bars_since(ev, since, here)
+}
+
+/// To a 3840th; none, if there is nothing it was since.
+fn bars_since(ev: &Eval, since: Option<f64>, here: &Here) -> Q {
+    let now = here.world.now.to_f64() * ev.song.meter.to_f64();
+    let bars = since.map_or(0.0, |since| (now - since).max(0.0));
+    let parts = Q::bars((bars * 3840.0).round() as i64);
+    parts.over(Q::bars(3840)).unwrap_or(Q::ZERO)
+}
+
 /// `(rewrite yoi (turned-into torn))`: a sound as that kind of its instrument, one of
 /// those its row has: what makes it is set, and all else is left as it was. (How
-/// far along the kind it is, is the song's own.)
+/// far along the kind it is, is the song's own.) `(turned-into torn 8)`: that, over eight
+/// bars, each of its words from where it is by now. A page says `torn` and `(torn 8)`.
 pub fn turned_into(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
-    let [name, sound] = operands(call, x, "(turned-into torn sound)")?;
+    const SAID: &str = "(turned-into torn sound) or (turned-into torn 8 sound)";
+    let (name, over, sound) = match x {
+        [name, sound] => (name, None, sound),
+        [name, over, sound] => match ev.num(over, here)? {
+            bars if bars > Q::ZERO => (name, Some(bars), sound),
+            _ => return over.fault("it takes some time"),
+        },
+        _ => return call.fault(SAID),
+    };
     let Value::Code(sound) = ev.eval(sound, here)? else {
         return sound.fault("a sound is an instrument and its settings");
     };
@@ -293,8 +374,26 @@ pub fn turned_into(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Val
         Some(l) => l.to_vec(),
         None => vec![sound.clone()],
     };
+    let of = instrument(row).map(|(i, _)| knobs(i)).unwrap_or_default();
     for l in *line {
-        let new = read(&call.at.file, &setting(l, along))?;
+        let mut new = read(&call.at.file, &setting(l, along))?;
+        let knob = of.iter().find(|k| k.word == l.0);
+        if let (Some(bars), Some(knob), [one]) = (over, knob, &mut new[..])
+            && let Some([word, to]) = one.list()
+            && let Form::Num(to, _) = to.form
+        {
+            let choice = knob.roles.contains(&Role::Choice);
+            let now = Way::of(&by_now(ev, call, l.0, &sound, here)?);
+            // (By habit is no place to go from; nor is a choice that moves.)
+            let from = now.filter(|w| match w.still() {
+                Some(x) => x >= f64::from(knob.least),
+                None => !choice,
+            });
+            if let Some(from) = from {
+                let goes = from.going_to(to.to_f64(), bars).written(call);
+                *one = one.saying(Form::List([word.clone(), goes].into()));
+            }
+        }
         all.retain(|s| s.head() != Some(l.0));
         all.extend(new);
     }

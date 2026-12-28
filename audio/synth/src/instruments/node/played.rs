@@ -105,9 +105,9 @@ crate::song::kind!(Hands {
         QUICK: Ratio = Block(0.1, 6.0, 1.0) [Timbre]
             as "mouth-speed": "how quick the mouth opens and shuts, times its own",
         BITE: Ratio = Block(-1.0, 1.0, 0.0) [Timbre] as "bite",
-        SAYS: Ratio = Block(0.0, 5.0, 0.0) [Timbre]
+        SAYS: Ratio = Block(0.0, 5.0, 0.0) [Timbre, Choice]
             as "says": "what it says: 0 one after another, 1 ah, 2 eh, 3 oh, 4 ee, 5 ae",
-        CORE: Ratio = Block(0.0, 3.0, 0.0) [Timbre]
+        CORE: Ratio = Block(0.0, 3.0, 0.0) [Timbre, Choice]
             as "core": "what it is made of: 0 its own, 1 saws, 2 hollow squares, 3 sines",
         RELEASE: Ratio = Block(0.25, 8.0, 1.0) [Decay] as "release",
     },

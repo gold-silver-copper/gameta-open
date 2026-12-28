@@ -297,6 +297,50 @@ impl Way {
         }
     }
 
+    /// What is left of it after so many bars: of a ramp the rest, from where it is by
+    /// then, or where it went. (`whole` went there.)
+    pub fn after(&self, gone: Q) -> Way {
+        if gone <= Q::ZERO {
+            return self.clone();
+        }
+        match self {
+            Way::Ramp(None, _, b) => Way::Still(*b),
+            Way::Ramp(Some(bars), a, b) => match bars.minus(gone) {
+                Ok(left) if left > Q::ZERO => {
+                    let along = gone.to_f64() / bars.to_f64();
+                    Way::Ramp(Some(left), a + (b - a) * along, *b)
+                }
+                _ => Way::Still(*b),
+            },
+            Way::Sum(a, b) => match (a.after(gone), b.after(gone)) {
+                (Way::Still(a), Way::Still(b)) => Way::Still(a + b),
+                (Way::Still(0.0), w) | (w, Way::Still(0.0)) => w,
+                (a, b) => Way::Sum(Rc::new(a), Rc::new(b)),
+            },
+            Way::Times(a, b) => match (a.after(gone), b.after(gone)) {
+                (Way::Still(a), Way::Still(b)) => Way::Still(a * b),
+                (Way::Still(0.0), _) | (_, Way::Still(0.0)) => Way::Still(0.0),
+                (Way::Still(1.0), w) | (w, Way::Still(1.0)) => w,
+                (a, b) => Way::Times(Rc::new(a), Rc::new(b)),
+            },
+            _ => self.clone(),
+        }
+    }
+
+    /// From how it is to a number, over so many bars: what moves by itself does so less
+    /// and less.
+    pub fn going_to(&self, to: f64, bars: Q) -> Way {
+        let ramp = |a: f64, b: f64| Way::Ramp(Some(bars), a, b);
+        match self {
+            Way::Still(a) if *a == to => Way::Still(to),
+            Way::Still(a) => ramp(*a, to),
+            w => Way::Sum(
+                Rc::new(Way::Times(Rc::new(w.clone()), Rc::new(ramp(1.0, 0.0)))),
+                Rc::new(ramp(0.0, to)),
+            ),
+        }
+    }
+
     /// The same as a text, by which one is told from another.
     pub fn said(&self) -> String {
         let nowhere = At {

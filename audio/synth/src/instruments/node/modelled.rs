@@ -205,7 +205,7 @@ crate::song::kind!(Modelled {
         PITCH: Semitones = Held(-24.0, 24.0, 0.0) [Pitch],
         GAIN: Db = Held(-60.0, 12.0, 0.0) [Gain],
         TIMBRE: Ratio = Held(-1.0, 1.0, 0.0) [Timbre],
-        CORE: Ratio = Block(0.0, 3.0, 0.0) [Timbre]
+        CORE: Ratio = Block(0.0, 3.0, 0.0) [Timbre, Choice]
             as "core": "what it is made of: 0 its own, 1 saws, 2 hollow squares, 3 sines",
         TOP: Ratio = Block(-1.0, 1.0, 0.0) [Timbre] as "bright",
         BITE: Ratio = Block(-1.0, 1.0, 0.0) [Timbre] as "bite",
