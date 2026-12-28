@@ -1432,6 +1432,8 @@ fn a_sound_goes_from_kind_to_kind() {
         &[1.1, 3.5],
     );
     assert_eq!(at_once, [4.0, 4.0]);
+    let bright = |way: &str| word_at(sound, "bright", &[way, "", ""], &[3.5]);
+    assert_eq!(bright("(rewrite yoi hollow)"), bright(there));
     let page = format!(
         "(phrase yoi {sound}) (song t (bpm 120) (key d minor) (players (growl yoi))
            (section 1 full (growl (hold 1))) (rewrite yoi (hollow 0)) (section 1 full (growl (hold 1))))"

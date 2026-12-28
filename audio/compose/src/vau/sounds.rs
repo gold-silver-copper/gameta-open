@@ -351,7 +351,14 @@ pub fn turned_into(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Val
             ),
         });
     };
-    let along = ev.draw(call);
+    // (Over some bars it comes to the very sound it would have come to at once.)
+    let along = match (call.list(), x) {
+        (Some([into, ..]), [name, _, sound]) => {
+            let at_once = [into.clone(), name.clone(), sound.clone()];
+            ev.draw(&call.saying(Form::List(at_once.into())))
+        }
+        _ => ev.draw(call),
+    };
     let mut all: Vec<Node> = match sound.list() {
         Some(l) => l.to_vec(),
         None => vec![sound.clone()],
