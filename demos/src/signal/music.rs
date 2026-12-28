@@ -135,8 +135,8 @@ pub const TRACKS: [Seat; 17] = [
     (GLASS, "glass", "glass", 0.35, 0.7, 0.289),
     (SYNTH, "synth", "saw lead", 0.2, 0.55, 0.436),
     (VIBES, "vibes", "vibes", -0.35, 0.6, 0.34),
-    (OVER, "over the sub", "sub", 0.0, 0.0, 0.0),
-    (UNDER, "under the synth", "clarinet", 0.2, 0.55, 0.0),
+    (OVER, "over the sub", "sub", 0.0, 0.0, 0.001),
+    (UNDER, "under the synth", "clarinet", 0.2, 0.55, 0.001),
 ];
 
 #[derive(Default)]

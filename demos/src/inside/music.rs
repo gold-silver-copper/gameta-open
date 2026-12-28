@@ -91,7 +91,7 @@ pub const TRACKS: [Seat; 17] = [
     (GLASS, "glass", "glass", -0.3, 0.85, 0.34),
     (SPARK, "sparkle", "glass", 0.45, 0.85, 0.238),
     (TICK, "minutes", "mokugyo", 0.4, 0.4, 0.5),
-    (OVER, "over the sub", "sub", 0.0, 0.0, 0.0),
+    (OVER, "over the sub", "sub", 0.0, 0.0, 0.001),
 ];
 
 #[derive(Clone, Default)]

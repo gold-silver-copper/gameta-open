@@ -125,7 +125,7 @@ pub const TRACKS: [Seat; 20] = [
     (CELLO, "low strings", "upright", -0.1, 0.6, 0.4),
     (SYNTH, "synth", "saw lead", 0.0, 0.85, 0.611),
     (SUB, "sub", "sub", 0.0, 0.0, 0.32),
-    (UNDER, "under the synth", "clarinet", 0.0, 0.85, 0.0),
+    (UNDER, "under the synth", "clarinet", 0.0, 0.85, 0.001),
 ];
 
 struct Strokes {

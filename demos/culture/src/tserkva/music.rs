@@ -100,7 +100,7 @@ pub const TRACKS: [Seat; 20] = [
     (TIMPANI, "timpani", "timpani", 0.0, 0.6, 0.7),
     (GLOCK, "snow", "glass", 0.4, 0.85, 0.17),
     (VIBES, "gold", "vibes", -0.35, 0.8, 0.26),
-    (OVER, "over the sub", "sub", 0.0, 0.0, 0.0),
+    (OVER, "over the sub", "sub", 0.0, 0.0, 0.001),
 ];
 
 #[derive(Clone, Default)]
