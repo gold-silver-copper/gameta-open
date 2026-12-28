@@ -1162,7 +1162,7 @@ fn a_swell_ends_with_the_stroke() {
 fn a_way_goes_by_who_plays_in_a_scene() {
     // (In two bars, two in which they enter late, one, two, one and one.)
     let page = |set: &str| {
-        let hits = "(drums (grid (kick \"X---------------\")))";
+        let hits = "(drums (loop (grid (kick \"X---------------\"))))";
         let scene = |bars: u32, role: &str, drums: &str| {
             format!(
                 "(section {bars} {role} (growl (loop (tune (d2 4)))) {drums}
