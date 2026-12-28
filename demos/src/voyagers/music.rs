@@ -115,7 +115,7 @@ pub const TRACKS: [Seat; 19] = [
     (FIDDLE, "fiddle", "fiddle", -0.2, 0.45, 0.5),
     (REED, "concertina", "oboe", 0.2, 0.45, 0.42),
     (BASS, "bass", "upright", 0.0, 0.25, 0.55),
-    (BODHRAN, "bodhran", "bodhran", 0.05, 0.3, 1.531),
+    (BODHRAN, "bodhran", "bodhran", 0.05, 0.3, 0.7),
     (TIMPANI, "timpani", "timpani", 0.0, 0.6, 0.6),
     (BRASS, "brass", "trumpet", 0.1, 0.7, 0.45),
     (STRINGS, "strings", "strings", 0.0, 0.75, 0.5),
@@ -144,7 +144,7 @@ impl Strokes {
             lo: Sound::Stroke("low"),
             hi: Sound::Stroke("high"),
             moku: Sound::Stroke("hit"),
-            bom: Sound::Stroke("bom"),
+            bom: Sound::Stroke("boom"),
             tap: Sound::Stroke("tap"),
             rim: Sound::Stroke("rim"),
         }

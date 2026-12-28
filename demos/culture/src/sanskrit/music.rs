@@ -41,11 +41,11 @@ impl Score for Art {
                 62.,
                 BHAIRAV,
                 "bowl",
-                "struck darbuka",
+                "darbuka",
                 "temple bell",
                 "chant",
             ),
-            Self::Leaf => (60., BHUPALI, "strings", "struck darbuka", "tapan", "choir"),
+            Self::Leaf => (60., BHUPALI, "strings", "darbuka", "tapan", "choir"),
             Self::Sky => (57., YAMAN, "strings", "bowl", "gong", "chant"),
         };
         let flute = if *self == Self::Sky {

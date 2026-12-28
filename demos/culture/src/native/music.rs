@@ -25,14 +25,14 @@ impl Study {
             Self::Stone => &[
                 (1, "breath", "flute", -0.17, 0.53, 0.64),
                 (2, "rock", "strings", 0., 0.44, 0.41),
-                (3, "skin", "bodhran", 0.11, 0.23, 1.247),
+                (3, "skin", "bodhran", 0.11, 0.23, 0.57),
                 (4, "echo", "bansuri", 0.4, 0.76, 0.52),
                 (5, "strike", "tapan", -0.28, 0.51, 0.59),
             ],
             Self::Shell => &[
                 (1, "breath", "flute", 0.17, 0.45, 0.57),
                 (2, "warp", "strings", 0., 0.23, 0.42),
-                (3, "skin", "bodhran", 0., 0.31, 1.138),
+                (3, "skin", "bodhran", 0., 0.31, 0.52),
                 (4, "weft", "pluck", -0.32, 0.33, 0.44),
                 (5, "nacre", "vibes", 0.38, 0.66, 0.41),
                 (6, "current", "choir", -0.1, 0.65, 0.36),
@@ -98,7 +98,7 @@ impl Score for Study {
                 let skin = if *self == Self::Cedar {
                     Sound::Stroke("boom")
                 } else {
-                    Sound::Stroke("bom")
+                    Sound::Stroke("boom")
                 };
                 p.hit(3, t, 0.8, skin, strength);
                 if act > 0 && act < 4 {

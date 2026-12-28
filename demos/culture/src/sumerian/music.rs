@@ -8,11 +8,11 @@ pub const BARS: u32 = 48;
 impl Work {
     fn instruments(self) -> &'static [&'static str] {
         match self {
-            Self::Tablet => &["kanun", "struck darbuka", "bansuri", "dark choir", "pluck"],
+            Self::Tablet => &["kanun", "darbuka", "bansuri", "dark choir", "pluck"],
             Self::Temple => &["horn", "tapan", "chant", "strings", "timpani", "subbass"],
             Self::Seal => &[
                 "kanun",
-                "struck darbuka",
+                "darbuka",
                 "flute",
                 "strings",
                 "gong",

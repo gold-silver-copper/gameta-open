@@ -54,7 +54,7 @@ pub const TRACKS: [Seat; 12] = [
     (CHOIR, "choir", "choir", 0.0, 0.85, 0.42),
     (DCHOIR, "dark choir", "dark choir", 0.0, 0.85, 0.378),
     (TAPAN, "tapan", "tapan", 0.0, 0.45, 0.6),
-    (BODHRAN, "bodhran", "bodhran", 0.15, 0.45, 1.203),
+    (BODHRAN, "bodhran", "bodhran", 0.15, 0.45, 0.55),
     (TIMPANI, "timpani", "timpani", -0.05, 0.6, 0.5),
     (TBELL, "temple bell", "temple bell", -0.3, 0.8, 0.42),
     (VIBES, "vibes", "vibes", 0.35, 0.75, 0.4),
@@ -122,7 +122,7 @@ fn compose() -> Parts {
     let mut p = Parts::default();
     let kit = Kit {
         boom: Sound::Stroke("boom"),
-        thud: Sound::Stroke("bom"),
+        thud: Sound::Stroke("boom"),
         tap: Sound::Stroke("tap"),
         rim: Sound::Stroke("rim"),
     };

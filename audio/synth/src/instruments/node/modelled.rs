@@ -100,8 +100,6 @@ impl Modelled {
 pub fn name_of(model: Model) -> &'static str {
     match model {
         Model::Bass => "tumbao bass",
-        Model::Tabla => "struck tabla",
-        Model::Darbuka => "struck darbuka",
         Model::Sub => "struck sub",
         Model::Reese => "struck reese",
         Model::Acid => "struck acid",

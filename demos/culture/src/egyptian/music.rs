@@ -23,7 +23,7 @@ impl Rite {
             Self::Cartouche => &[
                 (1, "filigree", "kanun", -0.3, 0.45, 0.55),
                 (2, "wind", "bansuri", 0.18, 0.55, 0.52),
-                (3, "pot", "struck darbuka", 0.1, 0.28, 0.5),
+                (3, "pot", "darbuka", 0.1, 0.28, 0.5),
                 (4, "sand", "strings", 0., 0.55, 0.44),
                 (5, "glint", "bell", 0.38, 0.7, 0.33),
             ],

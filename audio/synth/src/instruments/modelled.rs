@@ -935,6 +935,7 @@ impl Strike for Instr {
             Atsimevu => 160.0,
             Kick => 48.0,
             Tapan => 72.0,
+            Bodhran => 82.0,
             Darbuka => 120.0,
             Cajon => 88.0,
             Surdo => 56.0,
@@ -1376,6 +1377,74 @@ impl Strike for Instr {
                     }
                 };
                 one(emit, p, v * if s == 0 { 1.1 } else { 0.6 });
+            }
+            Bodhran => {
+                // One goatskin head on a shallow wooden hoop, open at the back
+                // (under: 0), the left hand inside bending and damping it,
+                // struck by either end of a rounded wooden tipper.
+                let tip = rng.range(-1.0, 1.0);
+                let skin = DrumTone {
+                    under: 0.0,
+                    wires: 0.0,
+                    rattle: 0.0,
+                    beater: 0.0,
+                    press: 0.0,
+                    ..DrumTone::TOM
+                };
+                let (tone, level) = match s {
+                    0 => (
+                        DrumTone {
+                            hz: f,
+                            ring: 0.44,
+                            damp: 1.0,
+                            dull: 0.58,
+                            bend: 0.075,
+                            drop: 0.24,
+                            drop_time: 0.042,
+                            contact: 0.0020 * (1.0 + 0.12 * tip),
+                            stick: 0.58,
+                            knock: 850.0 * (1.0 + 0.10 * tip),
+                            place: 0.26,
+                            ..skin
+                        },
+                        4.5,
+                    ),
+                    1 => (
+                        DrumTone {
+                            hz: f * 1.95,
+                            ring: 0.20,
+                            damp: 1.05,
+                            dull: 0.42,
+                            bend: 0.045,
+                            drop: 0.12,
+                            drop_time: 0.024,
+                            contact: 0.0013 * (1.0 + 0.10 * tip),
+                            stick: 0.72,
+                            knock: 1400.0 * (1.0 + 0.10 * tip),
+                            place: 0.48,
+                            ..skin
+                        },
+                        4.6,
+                    ),
+                    _ => (
+                        DrumTone {
+                            hz: f * 4.6,
+                            ring: 0.075,
+                            damp: 0.85,
+                            dull: 0.32,
+                            bend: 0.0,
+                            drop: 0.0,
+                            drop_time: 0.01,
+                            contact: 0.0005,
+                            stick: 1.15,
+                            knock: 2200.0,
+                            place: 0.88,
+                            ..skin
+                        },
+                        3.6,
+                    ),
+                };
+                one(emit, struck(tone, level), v);
             }
             Darbuka => {
                 let p = match s {

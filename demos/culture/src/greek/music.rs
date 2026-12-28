@@ -134,7 +134,6 @@ impl Score for Ode {
                     (i as f32 - 3.) * 0.13,
                     0.49,
                     match name {
-                        "bodhran" => 1.138,
                         "glass" => 0.443,
                         "chant" => 0.469,
                         _ => 0.52,

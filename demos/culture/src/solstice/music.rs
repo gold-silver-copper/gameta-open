@@ -44,7 +44,7 @@ pub const TRACKS: [Seat; 15] = [
     (BOWL, "bowl", "bowl", 0.32, 0.84, 0.40),
     (TBELL, "temple bell", "temple bell", -0.30, 0.82, 0.40),
     (GONG, "gong", "gong", 0.0, 0.85, 0.44),
-    (BODHRAN, "bodhran", "bodhran", 0.14, 0.44, 1.094),
+    (BODHRAN, "bodhran", "bodhran", 0.14, 0.44, 0.50),
     (TAPAN, "tapan", "tapan", -0.06, 0.48, 0.56),
     (TIMPANI, "timpani", "timpani", -0.04, 0.62, 0.48),
 ];
@@ -64,7 +64,7 @@ struct Hits {
 fn hits() -> Hits {
     Hits {
         boom: Sound::Stroke("boom"),
-        bom: Sound::Stroke("bom"),
+        bom: Sound::Stroke("boom"),
         tap: Sound::Stroke("tap"),
         rim: Sound::Stroke("rim"),
     }
