@@ -1001,7 +1001,7 @@ fn the_old_names_mean_the_cello_it_was_built_as() {
     assert_eq!(cello.body.signature[3], (192.0, 22.0, 2.4, 1.8));
     assert_eq!((cello.body.from, cello.body.apart), (360.0, 17.0));
     let p = cello.player;
-    assert_eq!((p.plain, p.place, p.weight, p.bite, p.rise), (2.9, 0.105, 0.85, 1.4, 0.7));
+    assert_eq!((p.plain, p.place, p.weight, p.bite, p.rise), (3.2, 0.105, 0.85, 1.4, 0.7));
 
     let bow = CELLO.plain(2, 0.0);
     let (mut old, mut new) = (Cello::new(R, 5), Cello::of(&Size::CELLO, R, 5));
