@@ -540,25 +540,18 @@ impl Bell {
         );
     }
 
-    /// One sample on: the hand and the mutes on their way to `to`, a hand all the
-    /// way in a twentieth of a second at the quickest, a mute in a tenth. Whether
-    /// the players are to follow.
+    /// One sample on: the hand and the mutes on their way to `to`, all the way
+    /// in a twentieth of a second at the quickest. Whether the players are to
+    /// follow.
     fn step(&mut self, to: [f32; 4]) -> bool {
         self.t = self.t.wrapping_add(1);
         self.flare.goes();
         if to != self.at && self.t.is_multiple_of(MOVE) {
-            // (A mute goes in and comes out gently: the first of a harmon's stem
-            // shuts most of the way at once.)
             let far = MOVE as f32 * 20.0 / self.rate;
-            for (k, (at, to)) in self.at.iter_mut().zip(to).enumerate() {
-                let far = if k == 0 {
-                    far
-                } else {
-                    far * (0.05 + 4.0 * *at).min(1.0)
-                };
+            for (at, to) in self.at.iter_mut().zip(to) {
                 *at += (to - *at).clamp(-far, far);
             }
-            self.shape(MOVE);
+            self.shape(FOLLOW);
             self.moved = true;
         }
         self.t.is_multiple_of(FOLLOW) && std::mem::take(&mut self.moved)
@@ -1293,15 +1286,9 @@ impl Brass {
         }
     }
 
-    /// What the player does besides the notes, from this sample. (With nothing in
-    /// the bell to hear it, the hand and the mutes are where they are asked.)
+    /// What the player does besides the notes, from this sample.
     pub fn turn(&mut self, turns: Turns) {
         self.horn.turns = turns.held();
-        let to = self.asked();
-        if to != self.bell.at && !self.players.iter().any(Player::sounds) {
-            self.bell.at = to;
-            self.bell.shape(0);
-        }
         self.point();
     }
 
