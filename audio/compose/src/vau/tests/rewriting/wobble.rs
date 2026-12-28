@@ -4,7 +4,7 @@
 use super::super::super::{Piece, piece_of};
 use super::{lit, versions_of};
 use crate::pattern::measure;
-use crate::pattern::score::{Mouth, Part};
+use crate::pattern::score::{Mouth, Wobble};
 use crate::pattern::time::Q;
 
 fn wub(phrases: &str, sections: &str) -> Result<Piece, String> {
@@ -18,10 +18,8 @@ fn wub(phrases: &str, sections: &str) -> Result<Piece, String> {
 }
 
 fn mouth(p: &Piece) -> Mouth {
-    let found = (p.score.parts().iter()).find_map(|(_, part)| match part {
-        Part::Wobble(w) => w.mouth.clone(),
-        _ => None,
-    });
+    let mut parts = p.score.parts().iter();
+    let found = parts.find_map(|(_, part)| part.voice::<Wobble>()?.mouth.clone());
     found.expect("a mouth")
 }
 

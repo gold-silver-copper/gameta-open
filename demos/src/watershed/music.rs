@@ -21,7 +21,7 @@
 //!   deserts where rivers end in salt; then home to E major for the end.
 
 use engine::clock::{Tempo, TempoMap};
-use engine::music::{Parts as NoteMap, Score, build_song, envelope, stroke, tick};
+use engine::music::{Parts as NoteMap, Score, build_song, stroke, tick};
 use synth::score as song;
 use synth::score::seq as mixer;
 use synth::score::{Note, Song, Sound};
@@ -591,47 +591,21 @@ pub fn song() -> Song {
 
 // ---------------------------------------------------------------- pulse
 
-/// What the music is doing at a moment, for the pictures: envelopes, 1 on
-/// a note's onset and decaying: `kick` the timpani, bass and drums;
-/// `lead` the melodies; `drone` the strings and choir; `rain` the glass drops
-/// and the harp.
-#[derive(Clone, Copy, Default, Debug)]
-pub struct Pulse {
-    pub kick: f32,
-    pub lead: f32,
-    pub drone: f32,
-    pub rain: f32,
-}
-
-struct Events {
-    kick: Vec<f64>,
-    lead: Vec<f64>,
-    drone: Vec<f64>,
-    rain: Vec<f64>,
-}
-
-fn events() -> &'static Events {
-    static EVENTS: std::sync::OnceLock<Events> = std::sync::OnceLock::new();
-    EVENTS.get_or_init(|| {
+engine::follow! {
+    once
+    /// What the music is doing at a moment, for the pictures: envelopes, 1 on
+    /// a note's onset and decaying: `kick` the timpani, bass and drums;
+    /// `lead` the melodies; `drone` the strings and choir; `rain` the glass drops
+    /// and the harp.
+    pub struct Pulse {
+        kick: 6.0 = of(&[TIMPANI, BASS, DARBUKA, TAPAN]),
+        lead: 3.0 = of(&[BANSURI, FLUTE, FIDDLE, OUD, NEY]),
+        drone: 1.2 = of(&[STRINGS, CHOIR, LOW, DRONE, BOWL]),
+        rain: 8.0 = of(&[RAIN, HARP, KANUN]),
+    }
+    given {
         let p = parts();
         let of = |ids: &[u64]| p.0.onsets_of(ids, SONG_BPM);
-        Events {
-            kick: of(&[TIMPANI, BASS, DARBUKA, TAPAN]),
-            lead: of(&[BANSURI, FLUTE, FIDDLE, OUD, NEY]),
-            drone: of(&[STRINGS, CHOIR, LOW, DRONE, BOWL]),
-            rain: of(&[RAIN, HARP, KANUN]),
-        }
-    })
-}
-
-/// The pulse at `t` seconds.
-pub fn pulse(t: f64) -> Pulse {
-    let e = events();
-    Pulse {
-        kick: envelope(&e.kick, t, 6.0),
-        lead: envelope(&e.lead, t, 3.0),
-        drone: envelope(&e.drone, t, 1.2),
-        rain: envelope(&e.rain, t, 8.0),
     }
 }
 
