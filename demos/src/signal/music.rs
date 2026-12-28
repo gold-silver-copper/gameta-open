@@ -486,7 +486,6 @@ fn parts() -> &'static Parts {
 
 fn sheet() -> Sheet {
     let p = parts();
-    let bars = (f64::from(total_ticks()) / f64::from(engine::music::BAR)).ceil() as usize + 1;
     build_sheet(
         BPM,
         Bus {

@@ -381,6 +381,24 @@ pub fn build_sheet(
     }
 }
 
+/// The players of `sheet` in `ridden` (id, ducked, swelled) ridden to bar `bars` by the
+/// duck and the swell that `at` gives at each beat.
+pub fn ride_seats(
+    sheet: &mut Sheet,
+    ridden: &[(u64, bool, bool)],
+    bars: f64,
+    at: impl Fn(f64) -> (f32, f32),
+) {
+    for (ducks, swells) in [(true, false), (false, true), (true, true)] {
+        let mine = ridden.iter().filter(|r| (r.1, r.2) == (ducks, swells));
+        let ids: Vec<u64> = mine.map(|r| r.0).collect();
+        sheet.ride(&ids, bars * 4.0, |beat| {
+            let (duck, swell) = at(beat);
+            (if ducks { duck } else { 1.0 }) * (if swells { swell } else { 1.0 })
+        });
+    }
+}
+
 /// Notes keyed by track id, for building a score across parts.
 #[derive(Clone, Default)]
 pub struct Parts {

@@ -649,13 +649,13 @@ fn thaw(p: &mut Parts, b: &Bar, s: &Strokes) {
                     0 | 1 => s.lead_slap,
                     2 | 6 => s.lead_open,
                     8 => s.lead_rim,
-                    _ => None,
+                    _ => continue,
                 }
             } else {
                 match r {
                     3 | 4 | 9 | 10 => s.lead_open,
                     5 | 11 => s.lead_slap,
-                    _ => None,
+                    _ => continue,
                 }
             };
             p.hit(ATSIMEVU, pt(q), strike, 0.7);

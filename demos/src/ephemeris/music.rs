@@ -813,10 +813,8 @@ impl Parts {
         }
     }
 
-    fn hit(&mut self, part: usize, at: u32, word: &str, loud: f32) {
-        if let Some(n) = engine::music::hit(at, word, loud) {
-            self.put(part, n);
-        }
+    fn hit(&mut self, part: usize, at: u32, word: &'static str, loud: f32) {
+        self.put(part, engine::music::hit(at, word, loud));
     }
 
     fn of(&self, part: usize) -> &[Note] {
@@ -1277,6 +1275,7 @@ impl Score for Music {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use synth::sheet::Sound;
     use engine::music::{SR, render_slice, render_spectrum, rms, silent_parts};
 
     /// Each part, soloed in a bar where the score has it play, is heard.

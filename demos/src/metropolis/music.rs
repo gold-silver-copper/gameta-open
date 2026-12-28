@@ -781,6 +781,7 @@ impl Score for Music {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use synth::sheet::Sound;
     use engine::music::{render_slice, render_spectrum, rms, silent_parts};
 
     /// Each part, soloed in a bar where the score has it play, is heard.

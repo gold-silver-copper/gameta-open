@@ -140,6 +140,9 @@ pub fn cut(ride: &[(u32, f32)], from: u32, to: u32) -> Vec<(u32, f32)> {
 impl Sheet {
     /// `ids` ridden by `gain`, a factor at each beat up to beat `end`.
     pub fn ride(&mut self, ids: &[u64], end: f64, gain: impl Fn(f64) -> f32) {
+        if ids.is_empty() {
+            return;
+        }
         let ride = ridden((end * f64::from(TICKS)) as u32, gain);
         for p in self.players.iter_mut().filter(|p| ids.contains(&p.id)) {
             p.ride.clone_from(&ride);
