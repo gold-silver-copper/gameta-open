@@ -224,6 +224,7 @@ pub const RAISED: &[(&str, f32)] = &[
 /// that counts after the tape, and the same line plays them live as well, so it cannot be
 /// less there. And no bass has been heard lifted: look at its sub and its peaks first.
 pub const LIFTED: &[(&str, f32)] = &[
+    ("bandoneon", 1.0),
     ("saw lead", 1.0),
     ("thall", 1.0),
     ("808 bass", 1.4),
