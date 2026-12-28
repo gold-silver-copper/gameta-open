@@ -6,13 +6,13 @@ const REEL: &[Seat] = &[
     (1, "Bow", "fiddle", -0.28, 0.32, 0.53),
     (2, "Breath", "flute", 0.24, 0.45, 0.44),
     (3, "Wire", "kanun", 0.35, 0.31, 0.42),
-    (4, "Skin", "bodhran", -0.14, 0.19, 1.378),
+    (4, "Skin", "bodhran", -0.14, 0.19, 0.63),
     (5, "Open D", "strings", 0., 0.48, 0.42),
 ];
 const AIR: &[Seat] = &[
     (1, "Wind", "flute", -0.13, 0.68, 0.55),
     (2, "Tide", "strings", 0.13, 0.52, 0.54),
-    (3, "Footsteps", "bodhran", 0., 0.43, 1.181),
+    (3, "Footsteps", "bodhran", 0., 0.43, 0.54),
     (4, "Headland", "horn", 0.37, 0.68, 0.47),
     (5, "Mist", "dark choir", -0.2, 0.82, 0.359),
 ];
@@ -86,7 +86,7 @@ impl Study {
                             4,
                             at,
                             0.3,
-                            Sound::Stroke(if i.is_multiple_of(4) { "bom" } else { "tap" }),
+                            Sound::Stroke(if i.is_multiple_of(4) { "boom" } else { "tap" }),
                             lift,
                         );
                     }
@@ -114,7 +114,7 @@ impl Study {
                                 3,
                                 t + dt,
                                 0.46,
-                                Sound::Stroke(if dt == 0. { "bom" } else { "rim" }),
+                                Sound::Stroke(if dt == 0. { "boom" } else { "rim" }),
                                 0.57,
                             );
                         }

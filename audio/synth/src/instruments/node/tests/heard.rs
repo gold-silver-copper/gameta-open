@@ -423,7 +423,7 @@ fn the_drums_are_heard_as_drums() {
         hat(p.name, &one(Drum::Hat));
         heard_kicks += 1;
     }
-    // The modelled kits and drums, and the drum machine: each piece it has.
+    // The modelled kits and drums: each piece it has.
     let mut choked = 0;
     let mut each = |name: &str, chokes: bool, strike: &Strike<'_>| {
         let one = |w: &str| strike(w, &[(0, w, 0.9)]);
@@ -473,15 +473,7 @@ fn the_drums_are_heard_as_drums() {
             hits.map(|h| heard(k, &h, SECOND / 2))
         });
     }
-    let m = crate::instruments::node::Machine::named("drum machine").unwrap();
-    each("drum machine", false, &|_, strokes| {
-        let hits: Option<Vec<_>> = strokes
-            .iter()
-            .map(|(at, w, v)| hit_named(&m, w).map(|h| (*at, 4_800, h, *v)))
-            .collect();
-        hits.map(|h| heard(&m, &h, SECOND / 2))
-    });
-    // (The storm kits, the drum machine and the modelled kits that have a
+    // (The storm kits and the modelled kits that have a
     // kick; the chokes of every modelled kit with an open hat or a kick.)
     assert!(heard_kicks >= 8, "{heard_kicks} kicks heard");
     assert!(choked >= 8, "{choked} chokes heard");

@@ -55,7 +55,7 @@ pub const TRACKS: [Seat; 14] = [
     (BELL, "bell", "bell", 0.36, 0.72, 0.24),
     (TBELL, "temple bell", "temple bell", -0.34, 0.78, 0.30),
     (TAPAN, "tapan", "tapan", -0.05, 0.42, 0.44),
-    (BODHRAN, "bodhran", "bodhran", 0.12, 0.36, 0.963),
+    (BODHRAN, "bodhran", "bodhran", 0.12, 0.36, 0.44),
 ];
 
 // ---------------------------------------------------------------- scales
@@ -116,7 +116,7 @@ impl Drums {
         Drums {
             tapan_boom: Sound::Stroke("boom"),
             tapan_switch: Sound::Stroke("switch"),
-            bodhran_bom: Sound::Stroke("bom"),
+            bodhran_bom: Sound::Stroke("boom"),
             bodhran_tap: Sound::Stroke("tap"),
             bodhran_rim: Sound::Stroke("rim"),
         }

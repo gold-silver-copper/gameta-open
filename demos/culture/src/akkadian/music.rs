@@ -8,14 +8,14 @@ const LAW: &[Seat] = &[
     (2, "assembly", "dark choir", 0.24, 0.65, 0.397),
     (3, "stone", "strings", 0., 0.32, 0.45),
     (4, "seal", "timpani", 0., 0.47, 0.4),
-    (5, "stylus", "struck darbuka", 0.22, 0.26, 0.38),
+    (5, "stylus", "darbuka", 0.22, 0.26, 0.38),
 ];
 const WAY: &[Seat] = &[
     (1, "glaze", "kanun", -0.27, 0.35, 0.52),
     (2, "swifts", "flute", 0.3, 0.51, 0.45),
     (3, "lapis", "strings", 0., 0.4, 0.34),
     (4, "stride", "tapan", -0.12, 0.3, 0.42),
-    (5, "claws", "struck darbuka", 0.23, 0.25, 0.45),
+    (5, "claws", "darbuka", 0.23, 0.25, 0.45),
     (6, "gate", "horn", 0., 0.65, 0.43),
 ];
 const SKY: &[Seat] = &[

@@ -72,7 +72,7 @@ pub const TRACKS: [Seat; 18] = [
     (STRINGS, "strings", "strings", 0.0, 0.75, 0.42),
     (LOW, "low strings", "strings", -0.1, 0.6, 0.4),
     (KANUN, "kanun", "kanun", -0.3, 0.55, 0.5),
-    (HARP, "harp", "marimba", 0.35, 0.65, 0.36),
+    (HARP, "harp", "music box", 0.35, 0.65, 0.267),
     (BANSURI, "bansuri", "bansuri", 0.2, 0.7, 0.45),
     (FLUTE, "flute", "flute", -0.2, 0.7, 0.4),
     (FIDDLE, "fiddle", "fiddle", 0.15, 0.6, 0.38),
@@ -84,7 +84,7 @@ pub const TRACKS: [Seat; 18] = [
     (BOWL, "bowl", "bowl", -0.2, 0.85, 0.75),
     (OUD, "oud", "oud", -0.25, 0.45, 0.5),
     (NEY, "ney", "ney", 0.3, 0.8, 0.4),
-    (DARBUKA, "darbuka", "struck darbuka", 0.1, 0.35, 0.45),
+    (DARBUKA, "darbuka", "darbuka", 0.1, 0.35, 0.45),
     (TAPAN, "tapan", "tapan", -0.05, 0.4, 0.35),
     (DRONE, "drone", "chant", 0.0, 0.7, 0.316),
 ];
@@ -277,7 +277,7 @@ fn bass(p: &mut Parts, bar: f64, loud: f32) {
     );
 }
 
-/// The harp's figure (a marimba plays it, that reaches its top): the chord rolled up and
+/// The harp's figure (on a music box, that reaches its top): the chord rolled up and
 /// down in eighths.
 fn harp(p: &mut Parts, bar: f64, loud: f32) {
     let m = mode_at(bar);
@@ -288,7 +288,8 @@ fn harp(p: &mut Parts, bar: f64, loud: f32) {
         p.tone(
             HARP,
             at(bar, k as f64 * 0.5),
-            BEAT * 1.5,
+            // (It is let ring, from chord into chord.)
+            BEAT * 6.0,
             m.deg(d) + 12,
             loud,
         );

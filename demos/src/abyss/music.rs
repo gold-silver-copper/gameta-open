@@ -549,7 +549,7 @@ fn write_bar(p: &mut Parts, bar: u32) {
         2 => sm::hats_16(&mut p.hats, b0, s.open, 0.45, 0.7),
         3 => {
             sm::hit_steps(&mut p.hats, b0, &[3, 7, 11, 13, 15], "h", 0.3);
-            p.hats.push(hit(at16(6), "k", 0.35));
+            p.hats.push(hit(at16(6), "o", 0.35));
         }
         _ => {}
     }

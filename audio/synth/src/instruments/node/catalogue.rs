@@ -14,9 +14,9 @@ use super::{
     PipePedal, Riser, Supersaws, Tines, Tonewheels, WaveSynth, gabber, modelled, riser,
 };
 use super::{
-    Band, Bars, Brass, Cello, Choirs, Drum, EightPreset, Eights, Guitar, Kit, Lutes, Machine, Pad,
-    Pick, Pipes, Stroke, Swell, Wobble, Woodwind, Wub, band, blown, cello, eight, guitar, kit,
-    machine, pad, played, struck, sung, synth, tines, wobble,
+    Band, Bars, Brass, Cello, Choirs, Drum, EightPreset, Eights, Guitar, Kit, Lutes, Pad, Pick,
+    Pipes, Stroke, Swell, Wobble, Woodwind, Wub, band, blown, cello, eight, guitar, kit, pad,
+    played, struck, sung, synth, tines, wobble,
 };
 use crate::fx::desk::{Desk, Track};
 use crate::instruments::Kind as Role;
@@ -616,9 +616,6 @@ pub fn catalogue() -> Vec<Box<dyn Entry>> {
     }));
     all.extend(rows(ModelKit::all(), "ModelKit", |k| {
         (k, k.name, k.says, Role::Drums)
-    }));
-    all.extend(rows(machine::PRESETS, "Machine", |p| {
-        (Machine::new(*p), p.name, p.says, Role::Drums)
     }));
     all.extend(rows(gabber::PRESETS, "Gabber", |p| {
         (Gabber::new(*p), p.name, p.says, Role::Drums)

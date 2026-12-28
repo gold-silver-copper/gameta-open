@@ -1276,6 +1276,8 @@ fn a_tone_with_a_knob_that_is_none_is_whole_and_ends() {
             DrumTone { knock: bad, ..b },
             DrumTone { wires: bad, ..b },
             DrumTone { rattle: bad, ..b },
+            DrumTone { under: bad, ..b },
+            DrumTone { place: bad, ..b },
         ];
         for tone in drums {
             let mut drum = Drum::new(SLOW, 4, tone);
@@ -1535,6 +1537,40 @@ fn drum_and_metal_expressive_controls_move_sound_cleanly() {
         "snare rim {} Hz should be brighter than center {} Hz",
         centre(&rim),
         centre(&center)
+    );
+    let tone_center = run_drum(
+        DrumTone {
+            place: 0.05,
+            under: 0.0,
+            ..DrumTone::TOM
+        },
+        |_| {},
+    );
+    let tone_rim = run_drum(
+        DrumTone {
+            place: 0.92,
+            under: 0.0,
+            ..DrumTone::TOM
+        },
+        |_| {},
+    );
+    assert!(
+        centre(&tone_rim) > 1.15 * centre(&tone_center),
+        "open-backed rim {} Hz should be brighter than center {} Hz",
+        centre(&tone_rim),
+        centre(&tone_center)
+    );
+    let two_heads = run_drum(DrumTone::TOM, |_| {});
+    let one_head = run_drum(
+        DrumTone {
+            under: 0.0,
+            ..DrumTone::TOM
+        },
+        |_| {},
+    );
+    assert!(
+        two_heads != one_head,
+        "an open-backed single head should differ from two heads on a closed shell"
     );
     let open = run_drum(DrumTone::TOM, |_| {});
     let damped = run_drum(DrumTone::TOM, |d| d.damp = 0.85);
