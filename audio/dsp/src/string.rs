@@ -255,7 +255,8 @@ impl KsString {
     /// and is as much longer (0, the default: a bridge it only crosses; at some 8e-4
     /// it buzzes). Nothing is lost by that: the low partials' motion goes over into
     /// the high ones, more of it each time round, so a note's top comes up after the
-    /// stroke and stays while it rings, softly played as hard. (A spring stiffer one
+    /// stroke and stays while it rings, softly played as hard. (On a string with hardly
+    /// any stiffness: a stiff one's partials soon no longer meet there together.) (A spring stiffer one
     /// way than the other: Pierce and Van Duyne 1997.) Retunes: the note is in tune.
     pub fn lie(&mut self, part: f32) {
         self.lies = crate::held(part, 0.0, 0.01, 0.0);

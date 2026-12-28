@@ -392,7 +392,6 @@ fn a_string_that_lies_on_its_bridge_buzzes_and_keeps_its_note() {
     for hz in [130.8, 261.6] {
         let of = |part: f32| {
             let mut string = KsString::new(44_100.0, 40.0, hz, 4.0, 0.9, 3);
-            string.stiffen(6.0e-5);
             string.lie(part);
             string.pulse(0.5, 0.11, 0.8);
             take(66_150, || string.run(0.0))
