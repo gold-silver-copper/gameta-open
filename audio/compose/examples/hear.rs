@@ -33,7 +33,7 @@ fn main() {
                     "HEAR {who} {:.2} LUFS",
                     dsp::measure::loudness(&audio, rate)
                 );
-                let out = format!("{who}.wav");
+                let out = format!("{}.wav", who.replace(['+', ':'], "-"));
                 let wrote = synth::play::wav::Writer::create_new(std::path::Path::new(&out))
                     .and_then(|mut w| w.push(&audio).and_then(|()| w.finish()));
                 if let Err(e) = wrote {
