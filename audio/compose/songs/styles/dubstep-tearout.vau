@@ -208,7 +208,7 @@
   ; chords, the tape snaps at it twice, and all of them stop.)
   (let a-breather '(section 4 still ,(nearly 0.32) (over way) (held (loop (low way))) (lead (loop (far (free theme))))
     (tape (seq (rest 6) (skip 1/2 cuts) (rest 4) (skip 1/2 cuts) (rest 2)))))
-  (drops-begun (ideas-of-a-drop) (never-cold (seamed '(page
+  (drops-begun (ideas-of-a-drop 'late-blow) (never-cold (seamed '(page
     ; tearout: one bar of stabs, and all of them are on it
     (use "forms")
     (use "bending")
