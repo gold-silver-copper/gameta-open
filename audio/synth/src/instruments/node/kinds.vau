@@ -1,5 +1,9 @@
 ; What an instrument may sound like where nobody says: of each what is drawn when it is
 ; hired, so that no two songs have it alike. A page's rule may ask for a kind by its name.
+; `(rewrite yoi hollow)` is that at once, `(rewrite yoi (hollow 8))` goes there over eight
+; bars. Kinds that differ in a choice (a growl's `voice`, a pad's `wave`) are had at once
+; only, and the page is told so: there is nothing between two voices, and one turning into
+; the other halfway was heard as a jolt and as two players.
 ; (kinds row ...) or (kinds (row row) ...): of each row
 ;   (word 0.1 0.4)        that setting by itself, from here to there;
 ;   (one-of (name (word 0.1 0.4) (word 2)) ...)   one of these kinds, its words together:
