@@ -1,6 +1,6 @@
 //! FUTHARK — five studies in fire and ice.
 mod gfx;
-mod music;
+pub mod music;
 mod runes;
 mod timeline;
 
