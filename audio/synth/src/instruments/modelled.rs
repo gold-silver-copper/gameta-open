@@ -992,7 +992,11 @@ impl Strike for Instr {
         match self {
             Conga | Bongo => {
                 let short = if self == Bongo { 0.6 } else { 1.0 };
-                let (crack, tilt) = if self == Bongo { (0.35, 0.9) } else { (1.2, 0.45) };
+                let (crack, tilt) = if self == Bongo {
+                    (0.35, 0.9)
+                } else {
+                    (1.2, 0.45)
+                };
                 let open = membrane(f, 0.45 * short, tilt, 7);
                 let p = match s {
                     0 => Patch {
