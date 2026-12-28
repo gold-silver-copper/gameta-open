@@ -115,6 +115,64 @@ impl<const L: usize> WideTriodes<L> {
     }
 }
 
+/// The three stages of `T` amps on a belt: each works on what the one before it made of the
+/// sample before. Two high-rate samples late, and else the same.
+struct Belt<const L: usize> {
+    gain: V<L>,
+    bias: V<L>,
+    rest: V<L>,
+    held: V<L>,
+    shift: V<L>,
+    couple: V<L>,
+    miller: V<L>,
+    charge: f32,
+    settle: f32,
+    a: (f32, f32),
+}
+impl<const L: usize> Belt<L> {
+    fn new() -> Self {
+        let a = |hz: f32| 1.0 - (-std::f32::consts::TAU * hz / HIGH).exp();
+        let made = |k: usize| MADE.get(k % 4).copied().unwrap_or((0.0, 0.0));
+        Belt {
+            gain: map(|k| made(k).0),
+            bias: map(|k| made(k).1),
+            rest: map(|k| triode(made(k).1)),
+            held: [0.0; L],
+            shift: [0.0; L],
+            couple: [0.0; L],
+            miller: [0.0; L],
+            charge: 1.0 / (0.01 * HIGH),
+            settle: (-1.0 / (0.03 * HIGH)).exp(),
+            a: (a(50.0), a(9000.0)),
+        }
+    }
+    /// `x`: the new sample of amp `t` in lane `4 t`; what comes out is in lane `4 t + 2`.
+    #[inline]
+    fn run(&mut self, x: V<L>) -> V<L> {
+        let flush = |x: f32| if x.abs() < TINY { 0.0 } else { x };
+        let (charge, settle, (ac, am)) = (self.charge, self.settle, self.a);
+        let (gain, bias, rest, shift) = (self.gain, self.bias, self.rest, self.shift);
+        let held = self.held;
+        let x: V<L> = map(|k| if k % 4 == 0 { x[k] } else { held[k - 1] });
+        let u: V<L> = map(|k| gain[k] * x[k] + bias[k] + shift[k]);
+        let c: V<L> = map(|k| u[k].clamp(-1e4, 1e4));
+        let up: V<L> = map(|k| c[k] / (1.0 + c[k] * c[k]).sqrt());
+        let v: V<L> = map(|k| (c[k] / 1.6).clamp(-3.0, 3.0));
+        let b: V<L> = map(|k| if v[k].abs() < 1e-9 { 0.0 } else { v[k] });
+        let down: V<L> = map(|k| 1.6 * (v[k] * (27.0 + b[k] * b[k]) / (27.0 + 9.0 * b[k] * b[k])));
+        let y: V<L> = map(|k| if c[k] >= 0.0 { up[k] } else { down[k] } - rest[k]);
+        self.shift = map(|k| flush((shift[k] * settle - charge * u[k].max(0.0)).clamp(-0.4, 0.0)));
+        let was = self.miller;
+        let m: V<L> = map(|k| flush(was[k] + am * (y[k] - was[k])));
+        self.miller = m;
+        let was = self.couple;
+        let l: V<L> = map(|k| flush(was[k] + ac * (m[k] - was[k])));
+        self.couple = l;
+        self.held = map(|k| m[k] - l[k]);
+        self.held
+    }
+}
+
 /// `L` lanes of one filter's numbers (read off its answer to an impulse would be round about: made again).
 struct WideCab<const L: usize> {
     c: [[f64; 5]; 6],
@@ -249,6 +307,36 @@ fn main() {
         }
         keep("7 triodes, four at once (twice the work of 6)", ms(t));
 
+        let mut one = Belt::<4>::new();
+        let mut late = Vec::with_capacity(4 * n);
+        let t = Instant::now();
+        for a in &l {
+            for _ in 0..4 {
+                late.push(one.run([200.0 * *a, 0.0, 0.0, 0.0])[2]);
+            }
+        }
+        keep(
+            "7a triodes of ONE amp on a belt (half the work of 4)",
+            ms(t),
+        );
+        let late = black_box(late);
+        let mut single = Stage::<false>::all();
+        let t = Instant::now();
+        for a in &l {
+            for _ in 0..4 {
+                black_box(single.iter_mut().fold(200.0 * *a, |v, s| s.run(v)));
+            }
+        }
+        keep("7b triodes of ONE amp now", ms(t));
+        let mut two = Belt::<8>::new();
+        let t = Instant::now();
+        for (a, b) in l.iter().zip(&r) {
+            for _ in 0..4 {
+                black_box(two.run([200.0 * *a, 0.0, 0.0, 0.0, 200.0 * *b, 0.0, 0.0, 0.0]));
+            }
+        }
+        keep("7c triodes of both amps on a belt of eight", ms(t));
+
         // Six filters in a row, a side each, and both sides at once.
         let made: [Biquad; 6] = std::array::from_fn(|k| {
             let mut b = Biquad::new(Mode::Peak, RATE);
@@ -281,6 +369,16 @@ fn main() {
             let bits = |v: &[f32]| v.iter().map(|x| x.to_bits()).collect::<Vec<_>>();
             same.push(("stored", bits(&now) == bits(&stored)));
             same.push(("both sides at once", bits(&now) == bits(&out)));
+            let left: Vec<f32> = now.iter().step_by(2).copied().collect();
+            let off = left
+                .iter()
+                .zip(&late[2..])
+                .filter(|(a, b)| a.to_bits() != b.to_bits())
+                .count();
+            println!(
+                "BELT differs in {off} of {} samples, two late",
+                left.len() - 2
+            );
         }
     }
     for (k, v) in &best {
