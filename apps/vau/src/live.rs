@@ -59,7 +59,7 @@ pub fn worker(tune: Tune, opening: &Opening) -> Result<(), String> {
             let fpb = radio::Sheet::frames_per_bar(v.page.as_ref());
             let _ = work::call("VAU_SAID", &format!("{}|{}|{}|{fpb}|{:.3}|{}", t.genre, t.number, v.bar, v.level, levels.join(",")));
         }
-        Some(std::time::Duration::from_millis(8))
+        Some(std::time::Duration::from_millis(30))
     });
     went.then_some(()).ok_or_else(|| "no timer".into())
 }

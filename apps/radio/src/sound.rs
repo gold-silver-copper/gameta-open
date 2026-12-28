@@ -611,6 +611,10 @@ impl Feeder {
     /// period the device has asked for, within [`MOST`].
     fn target(&self) -> usize {
         let period = self.stats.period.load(Ordering::Relaxed) as usize;
+        // (Trial: in a worker nobody else waits for its turn: as much as there is room for.)
+        if work::call("VAU_LEFT", "").is_some() {
+            return MOST;
+        }
         RING.max(2 * period).min(MOST)
     }
 
@@ -653,6 +657,10 @@ impl Feeder {
         work::again("producer", move || {
             while !self.stats.stop.load(Ordering::Relaxed) {
                 if !self.feed() {
+                    // (Trial: what is ready goes out at once, and there is room again.)
+                    if work::call("VAU_FED", "").is_some() {
+                        return Some(Duration::ZERO);
+                    }
                     return Some(Duration::from_millis(1));
                 }
             }
