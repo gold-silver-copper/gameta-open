@@ -674,9 +674,8 @@ struct Horn {
     rush: f32,
     /// How fast a listener goes nearer to a muted bell, a sample.
     nearer: f32,
-    /// The samples a soft wave takes from the lips to the bell, on every tube
-    /// of it: less than half of the shortest. (What is longer is all on the way
-    /// back.)
+    /// The most samples a soft wave takes from the lips to the bell, on the longest
+    /// tube of it, bent as far as it goes.
     far: f32,
 }
 
@@ -975,7 +974,7 @@ impl Brass {
                 .cut
                 .round
         };
-        brass.horn.far = 0.45 * notes.map(round).fold(f32::MAX, f32::min);
+        brass.horn.far = 0.6 * notes.map(round).fold(4.0, f32::max);
         for i in 0..blown::PLAYERS as u32 {
             let seed = seed ^ (i * 7919 + 13);
             let player = Player::new(rate, lowest, fitted.cut, &brass.bell.own, seed);
@@ -1026,8 +1025,7 @@ impl Brass {
         let end = End::Bell(behind, size(first));
         let mut cut = Cut::new((rate, hz), mode as f32, bore, (1.0, end), mouth);
         // (Over all of the way to the bell, or as much of it as is a cylinder.)
-        let sooner = held(patch.cylinder, 0.0, 1.0, 1.0) * STEEPEN * 0.5 * cut.round / horn.far;
-        cut.steepens(horn.far, sooner);
+        cut.steepens(horn.far, held(patch.cylinder, 0.0, 1.0, 1.0) * STEEPEN);
         // What the lips push against at a frequency on this tube (the
         // tube seen through the throat, beside the cup), and what the
         // bell lets out of it for each pascal of it in the cup: the wave

@@ -267,9 +267,9 @@ pub(crate) struct Cut {
     /// the pressure at it (1: it is shut).
     turn: usize,
     vent: (usize, f32),
-    /// A loud wave steepens: the samples a soft one takes to the far end, and
-    /// how much of that way each unit of pressure takes off (none: it does not).
-    steep: Option<(f32, f32)>,
+    /// A loud wave steepens: how much of the way to the far end each unit of
+    /// pressure takes off (none: it does not).
+    steep: Option<f32>,
     pub mouth: Mouth,
     /// What comes back of a wave at the note.
     pub comes_back: f32,
@@ -342,13 +342,14 @@ impl Cut {
         (self.kept * left, late)
     }
 
-    /// A loud wave steepens: its crests travel faster than its troughs. It is
-    /// `far` samples to the end, each unit of pressure takes a share `sooner`
-    /// off. (The line is so much longer before its end than the way is, that a
-    /// trough may be late.)
-    pub fn steepens(&mut self, far: f32, sooner: f32) {
-        self.turn = (1.5 * far) as usize + 2;
-        self.steep = Some((far, sooner));
+    /// A loud wave steepens: its crests travel faster than its troughs. The far
+    /// end is half way round, `most` samples at the farthest, and each unit of
+    /// pressure takes a share `sooner` off. (The line is so much longer before its
+    /// end than the way is, that a trough may be late; and as a slide moves, the
+    /// way out and the way back stretch alike.)
+    pub fn steepens(&mut self, most: f32, sooner: f32) {
+        self.turn = (1.5 * most) as usize + 2;
+        self.steep = Some(sooner);
     }
 
     /// A jet aimed `aimed` off the middle of its edge, a push throwing it
@@ -459,7 +460,8 @@ impl Tube {
             quick,
             rest,
         } = blown;
-        if let Some((far, _)) = cut.steep {
+        let far = 0.5 * reach;
+        if cut.steep.is_some() {
             reach += cut.turn as f32 - far;
         }
         // The wave coming back to the mouth, less what the walls took.
@@ -560,7 +562,7 @@ impl Tube {
             self.line.put(up, b - drags);
         }
         let sent = match cut.steep {
-            Some((far, sooner)) => self.steepened(cut.turn, far, sooner * sent * far, sent),
+            Some(sooner) => self.steepened(cut.turn, far, sooner * sent * far, sent),
             None => sent,
         };
         if let Some(at) = cut.turn.checked_sub(1) {
