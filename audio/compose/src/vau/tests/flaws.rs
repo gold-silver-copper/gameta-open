@@ -502,10 +502,20 @@ fn living_scene_holes(part: usize, parts: usize) {
 
 #[test]
 fn no_living_scene_drops_into_a_hole_a() {
-    living_scene_holes(0, 2);
+    living_scene_holes(0, 4);
 }
 
 #[test]
 fn no_living_scene_drops_into_a_hole_b() {
-    living_scene_holes(1, 2);
+    living_scene_holes(1, 4);
+}
+
+#[test]
+fn no_living_scene_drops_into_a_hole_c() {
+    living_scene_holes(2, 4);
+}
+
+#[test]
+fn no_living_scene_drops_into_a_hole_d() {
+    living_scene_holes(3, 4);
 }
