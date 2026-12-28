@@ -326,6 +326,8 @@ fn gone(ev: &Eval, word: &str, said: &Node, here: &Here) -> Q {
 /// those its row has: what makes it is set, and all else is left as it was. (How
 /// far along the kind it is, is the song's own.) `(turned-into torn 8)`: that, over eight
 /// bars, each of its words from where it is by now. A page says `torn` and `(torn 8)`.
+/// (Not into a kind with another voice: where one goes over into the other is heard as a
+/// jolt, and as two players.)
 pub fn turned_into(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
     const SAID: &str = "(turned-into torn sound) or (turned-into torn 8 sound)";
     let (name, over, sound) = match x {
@@ -371,13 +373,16 @@ pub fn turned_into(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Val
             && let Some([word, to]) = one.list()
             && let Form::Num(to, _) = to.form
         {
-            let choice = knob.roles.contains(&Role::Choice);
             let now = Way::of(&by_now(ev, call, l.0, &sound, here)?);
-            // (By habit is no place to go from; nor is a choice that moves.)
-            let from = now.filter(|w| match w.still() {
-                Some(x) => x >= f64::from(knob.least),
-                None => !choice,
-            });
+            let still = now.as_ref().and_then(Way::still);
+            if knob.roles.contains(&Role::Choice) && still != Some(to.to_f64()) {
+                return call.fault(format!(
+                    "`{name}` has another `{}`, and there is nothing between two: `{name}` alone is that at once",
+                    l.0
+                ));
+            }
+            // (By habit is no place to go from.)
+            let from = now.filter(|_| still.is_none_or(|x| x >= f64::from(knob.least)));
             if let Some(from) = from {
                 let goes = from.going_to(to.to_f64(), bars).written(call);
                 *one = one.saying(Form::List([word.clone(), goes].into()));
