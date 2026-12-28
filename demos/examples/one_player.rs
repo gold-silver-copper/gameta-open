@@ -4,7 +4,7 @@ use engine::Demo;
 use engine::music::{SR, Score, length, render_sheet};
 use std::time::Instant;
 use synth::mixer::{Config, Host, Render};
-use synth::sheet::{Player, Sheet, Sound};
+use synth::sheet::{Player, Sheet, Sound, Who};
 use synth::song::{EngineFrame, Q, Song, SongFrame};
 
 fn pieces() -> Vec<(&'static str, &'static dyn Score)> {
@@ -60,6 +60,63 @@ fn pieces() -> Vec<(&'static str, &'static dyn Score)> {
     ]
 }
 
+fn row(p: &Player) -> &'static str {
+    match &p.who {
+        Who::Row(r) => r,
+        Who::Own(_) => "own",
+    }
+}
+
+/// Each changed seat with its old row and its new, over the whole piece alone.
+fn seats(name: &str, score: &'static dyn Score) {
+    let sheet = score.sheet();
+    for p in &sheet.players {
+        let was = match (name, p.name) {
+            ("weather", "bass") | ("galdr" | "tserkva" | "inside" | "signal", "sub") => "subbass",
+            ("watershed", "harp") => "pluck",
+            ("signal" | "voyagers", "synth") => "saw lead",
+            _ => continue,
+        };
+        let pitches = p.notes.iter().filter_map(|n| match n.sound {
+            Sound::Pitch(x) => Some(x),
+            Sound::Stroke(_) => None,
+        });
+        let (lo, hi) = pitches.fold((f32::MAX, f32::MIN), |(a, b), x| (a.min(x), b.max(x)));
+        let seconds = length(score);
+        let loud = |r: &'static str| {
+            let mut one = sheet.only(p.id);
+            for q in &mut one.players {
+                q.who = Who::Row(r);
+            }
+            let x = render_sheet(&one, 0.0, seconds);
+            // (Of the tenths of a second in which it sounds.)
+            let mut parts: Vec<f32> = x
+                .chunks(8820)
+                .map(|c| db(rms(c)))
+                .filter(|d| *d > -70.0)
+                .collect();
+            parts.sort_by(f32::total_cmp);
+            let at = |q: f32| {
+                parts
+                    .get((q * parts.len() as f32) as usize)
+                    .copied()
+                    .unwrap_or(-99.0)
+            };
+            (at(0.5), at(0.9))
+        };
+        let (a, b) = (loud(was), loud(row(p)));
+        println!(
+            "SEAT {name} {}: {was} {:.1} / {:.1} dB, {} {:.1} / {:.1} dB (middle / loud) | pitches {lo:.0} to {hi:.0}",
+            p.name,
+            a.0,
+            a.1,
+            row(p),
+            b.0,
+            b.1
+        );
+    }
+}
+
 fn db(x: f32) -> f32 {
     20.0 * x.max(1e-9).log10()
 }
@@ -109,7 +166,7 @@ fn list(name: &str, score: &'static dyn Score) -> Result<(), String> {
         println!(
             "   {:<14} {:<14} {:>5} notes {x:7.1} dB | {:016x} at {:.2} ride {}",
             p.name,
-            p.row,
+            row(p),
             p.notes.len(),
             print(p),
             p.level,
@@ -219,7 +276,7 @@ fn drops(score: &'static dyn Score) {
         for bar in [27u32, 47, 85] {
             let mut sheet = score.sheet();
             for p in &mut sheet.players {
-                if ["darkpad", "air pads"].contains(&p.row) {
+                if ["darkpad", "air pads"].contains(&row(p)) {
                     p.level += by;
                 }
             }
@@ -241,6 +298,10 @@ fn main() {
     for (name, score) in pieces() {
         if asked.is_empty() || asked.iter().any(|a| a == name) {
             let done = match mode {
+                "seats" => {
+                    seats(name, score);
+                    Ok(())
+                }
                 "jump" => jump(name, score),
                 "wav" => engine::music::write_wav(score, &format!("{name}-new.wav")),
                 "drop" => {
