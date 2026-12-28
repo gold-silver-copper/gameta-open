@@ -342,12 +342,12 @@
   (double-time (drums 8 (stretch 1/2 (take 4 it))))
   (crash-driven (drums 8 (par it (grid (crash "----X---X---X---")))))
   (roll-over (drums 4 (par it (dynamics ((0 0) (1/2 -14)) (grid (snare "-xxx-xxx--------"))))))
-  (wash-over (and (wind (just-for 2 (fall 2)))))))
+  (wash-over (nobody))))
 ; The ideas, and the ways to go each. The sub is first in a third of the drops.
 (op ideas-of-a-drop (in-front) here '(ideas (sub-first all-on-two snare-on-two) (straight straight) (break break-over) (fall long-fall) (lead other-leads) (front ,in-front)
   (driven double-time crash-driven) (over roll-over wash-over)))
 ; (Deep stays calm: nobody drives there, or strikes in front.)
-(op calm-ideas () here '(ideas (sub-first all-on-two) (straight straight) (fall long-fall) (lead other-leads) (over wash-over)))
+(op calm-ideas () here '(ideas (sub-first all-on-two) (straight straight) (fall long-fall) (over wash-over)))
 (op begins ('how m) here
   (let way-in (line-from (ways-to-begin) how 1))
   (let plain (as-it-goes-on m))
@@ -393,12 +393,13 @@
 (op goes-with (one led-by) here
   (if (says led-by 'asks) (- 1 (says '(w long-fall other-leads) one))
     (if (says led-by 'comes-near) (- 1 (says '(w all-on-two snare-on-two long-fall other-leads) one)) 1)))
-; (What changes nothing is not said: a drop is straight that is as it was written.)
+; (What changes nothing is not said: a drop is straight that is as it was written. And
+; the noise is: a page has no players but those it names.)
 (op says-how (drop-lines lines begun-by-each line) here
   (let i (place-in drop-lines line 2))
   (let how (nth (nth begun-by-each i) 1))
   (if (* (is how 'straight) (if (= i 2) 1 (+ (is (nth (nth begun-by-each (- i 1)) 1) 'straight) (written-anew lines (+ 1 (eval (nth drop-lines (- i 1)) here)) line)))) '(l)
-    '(l (rewrite drop (begins ,how)))))
+    '(l (rewrite drop (begins ,how) ,@(if (is how 'wash-over) '(l (joined-by (wind (just-for 2 (fall 2))))) '(l))))))
 (op place-in (drop-lines line k) here (if (= (eval (nth drop-lines k) here) line) k (place-in drop-lines line (+ k 1))))
 (op written-anew (lines from to) here
   (if (< from to) (if (if (count (nth lines from)) (* (is (nth (nth lines from) 1) 'drop) (says (nth lines from) 'as-written)) 0) 1 (written-anew lines (+ from 1) to)) 0))
