@@ -413,31 +413,6 @@ impl Guitar {
         }
     }
 
-    /// Can these simultaneous pitches (MIDI, any order) sound on distinct
-    /// courses within 24 frets? This is a range check, not a guarantee of
-    /// hand span. Repeated pitches are re-picks, not extra courses. Assign
-    /// from low to high: taking the lowest feasible course cannot strand a
-    /// higher pitch that could have used it. For score writers, off thread.
-    pub fn can_play_chord(&self, pitches: &[f32]) -> bool {
-        if pitches.iter().any(|p| !(0.0..=127.0).contains(p) || dsp::hz(*p) < self.lowest) {
-            return false;
-        }
-        let mut notes = pitches.to_vec();
-        notes.sort_unstable_by(f32::total_cmp);
-        notes.dedup();
-        if self.patch.single && notes.len() > 1 {
-            return false;
-        }
-        let Some(strings) = self.strings.map(usize::from) else {
-            return true;
-        };
-        let mut courses = (0..strings).map(|i| dsp::guitar::open_hz(self.lowest, strings, i));
-        notes.into_iter().all(|note| {
-            let hz = dsp::hz(note);
-            courses.find(|open| hz <= 4.0001 * open).is_some_and(|open| hz >= 0.99999 * open)
-        })
-    }
-
     /// Whether it plays `pick` as written: it has strings, a patch of one
     /// course has no second take, and the note is on its strings (at or over its lowest).
     fn plays_as_written(&self, pick: &Pick) -> bool {
@@ -658,17 +633,5 @@ impl Node for GuitarNode {
         } else {
             Activity::Advance
         }
-    }
-}
-
-#[test]
-fn a_cluster_has_to_fit_on_distinct_courses() {
-    for n in [6, 7, 8] {
-        let g = Guitar::with(THALL.patch).strings(n).tuned(30.0);
-        assert!(!g.can_play_chord(&[30.0, 31.0]));
-        assert!(!g.can_play_chord(&[30.0, 37.0, 42.0, 43.0]));
-        assert!(g.can_play_chord(&[35.0, 34.0]));
-        assert!(g.can_play_chord(&[42.0, 37.0, 31.0]));
-        assert!(g.can_play_chord(&[30.0, 37.0, 43.0]));
     }
 }
