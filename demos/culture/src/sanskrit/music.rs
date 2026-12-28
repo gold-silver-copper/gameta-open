@@ -37,9 +37,16 @@ impl Art {
 impl Score for Art {
     fn sheet(&self) -> Sheet {
         let (sa, phrases, bass, beat, accent, voice) = match self {
-            Self::Bronze => (62., BHAIRAV, "bowl", "darbuka", "temple bell", "chant"),
-            Self::Leaf => (60., BHUPALI, "strings", "darbuka", "tapan", "choir"),
-            Self::Sky => (57., YAMAN, "cello", "bowl", "gong", "chant"),
+            Self::Bronze => (
+                62.,
+                BHAIRAV,
+                "bowl",
+                "struck darbuka",
+                "temple bell",
+                "chant",
+            ),
+            Self::Leaf => (60., BHUPALI, "strings", "struck darbuka", "tapan", "choir"),
+            Self::Sky => (57., YAMAN, "strings", "bowl", "gong", "chant"),
         };
         let flute = if *self == Self::Sky {
             "flute"
@@ -47,12 +54,19 @@ impl Score for Art {
             "bansuri"
         };
         let specs: [Seat; 6] = [
-            (1, "breath", flute, -0.15, 0.48, 0.57, true),
+            (1, "breath", flute, -0.15, 0.48, 0.57),
             (2, "answer", "kanun", 0.23, 0.35, 0.46),
-            (3, "sa pa", bass, -0.26, 0.54, 0.32, false),
-            (4, "cycle", beat, 0.13, 0.24, 0.39, false),
-            (5, "sam", accent, -0.1, 0.66, 0.26, false),
-            (6, "drone", voice, 0., 0.72, 0.32, false),
+            (3, "sa pa", bass, -0.26, 0.54, 0.32),
+            (4, "cycle", beat, 0.13, 0.24, 0.39),
+            (5, "sam", accent, -0.1, 0.66, 0.26),
+            (
+                6,
+                "drone",
+                voice,
+                0.,
+                0.72,
+                if voice == "chant" { 0.289 } else { 0.32 },
+            ),
         ];
         let mut p = Parts::default();
         let doum = Sound::Stroke("doum");

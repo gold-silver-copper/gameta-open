@@ -9,9 +9,9 @@ impl Ode {
     fn band(&self) -> &'static [&'static str] {
         match self.0 {
             Clay => &["kanun", "pluck", "flute", "tapan", "bodhran", "strings"],
-            Bronze => &["glass", "vibes", "bell", "cello", "strings", "kanun"],
+            Bronze => &["glass", "vibes", "bell", "strings", "strings", "kanun"],
             Marble => &[
-                "choir", "chant", "horn", "flute", "cello", "strings", "timpani",
+                "choir", "chant", "horn", "flute", "strings", "strings", "timpani",
             ],
         }
     }
@@ -133,8 +133,12 @@ impl Score for Ode {
                     name,
                     (i as f32 - 3.) * 0.13,
                     0.49,
-                    0.52,
-                    false,
+                    match name {
+                        "bodhran" => 1.138,
+                        "glass" => 0.443,
+                        "chant" => 0.469,
+                        _ => 0.52,
+                    },
                 )
             })
             .collect();

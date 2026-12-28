@@ -8,9 +8,16 @@ pub const BARS: u32 = 48;
 impl Work {
     fn instruments(self) -> &'static [&'static str] {
         match self {
-            Self::Tablet => &["kanun", "darbuka", "bansuri", "dark choir", "pluck"],
-            Self::Temple => &["horn", "tapan", "chant", "cello", "timpani", "subbass"],
-            Self::Seal => &["kanun", "darbuka", "flute", "strings", "gong", "bell"],
+            Self::Tablet => &["kanun", "struck darbuka", "bansuri", "dark choir", "pluck"],
+            Self::Temple => &["horn", "tapan", "chant", "strings", "timpani", "subbass"],
+            Self::Seal => &[
+                "kanun",
+                "struck darbuka",
+                "flute",
+                "strings",
+                "gong",
+                "bell",
+            ],
         }
     }
 }
@@ -34,8 +41,12 @@ impl Score for Work {
                     name,
                     pan,
                     if id == 2 { 0.22 } else { 0.48 },
-                    if id < 4 { 0.52 } else { 0.31 },
-                    id == 3,
+                    match name {
+                        "chant" => 0.469,
+                        "dark choir" => 0.293,
+                        _ if id < 4 => 0.52,
+                        _ => 0.31,
+                    },
                 )
             })
             .collect();

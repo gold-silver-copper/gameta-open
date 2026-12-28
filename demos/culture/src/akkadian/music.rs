@@ -191,7 +191,7 @@ fn every_instrument_plays_in_bounds() {
         let song = panel.sheet();
         assert_eq!(song.players.len(), panel.ensemble().0.len());
         for track in song.players {
-            let notes: Vec<_> = track.clips.iter().flat_map(|c| c.notes.iter()).collect();
+            let notes = track.notes;
             assert!(!notes.is_empty(), "{}", track.name);
             assert!(notes.windows(2).all(|n| n[0].at <= n[1].at));
             assert!(

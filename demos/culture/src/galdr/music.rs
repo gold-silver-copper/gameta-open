@@ -476,7 +476,6 @@ mod tests {
             assert!(notes.iter().all(|n| n.at < tick(BARS * 4.0)), "inside the song");
             assert!(notes.iter().all(|n| (0.0..=1.0).contains(&n.loud)));
         }
-        assert_eq!(sheet().tracks.len(), sheet().tracks.len());
     }
 
     /// Dorian before Ragnarök, Aeolian in it.
