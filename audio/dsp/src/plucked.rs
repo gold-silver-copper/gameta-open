@@ -307,10 +307,10 @@ impl Lute {
             Course::of(54.0, 1, 0.0),
         ],
         range: (36.0, 90.0),
-        ring: (3.6, 3.6),
+        ring: (4.2, 4.2),
         bright: 0.92,
-        lies: 1.2e-3,
-        at: 0.11,
+        lies: 8.0e-4,
+        at: 0.13,
         hard: (0.7, 1.0),
         knock: 0.8,
         sympathy: 0.002,
@@ -320,7 +320,7 @@ impl Lute {
             (480.0, 0.08, 0.25),
             (900.0, 0.05, 0.15),
         ],
-        top: 7000.0,
+        top: 11000.0,
         ..Lute::PLAIN
     };
     /// A tanpura: long wire strings lying on a flat bridge with a thread under each,
@@ -344,7 +344,7 @@ impl Lute {
         ],
         ..Lute::PLAIN
     };
-    /// A tumbao's bass: an upright plucked with the side of a finger, short and round.
+    /// A tumbao's bass: an upright plucked with the side of a finger, warm and round.
     pub const TUMBAO: Lute = Lute {
         neck: Neck::Fretless,
         courses: &[
@@ -354,17 +354,18 @@ impl Lute {
             Course::of(43.0, 1, 0.0),
         ],
         range: (28.0, 67.0),
-        ring: (1.1, 1.1),
+        ring: (2.6, 2.6),
         bright: 0.4,
         at: 0.25,
         hard: (0.05, 0.4),
         body: [
-            (58.0, 0.3, 0.6),
+            (58.0, 0.3, 0.25),
             (105.0, 0.2, 0.5),
             (190.0, 0.1, 0.25),
             (360.0, 0.05, 0.1),
         ],
         top: 1500.0,
+        knock: 0.1,
         ..Lute::PLAIN
     };
     /// An Arabic oud: five pairs and a single bass string, C2 F2 A2 D3

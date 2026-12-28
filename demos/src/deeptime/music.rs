@@ -235,7 +235,7 @@ const RISER: u64 = 30;
 
 /// The tracks: (id, name, instrument, pan, room, level, mono).
 pub const TRACKS: [(u64, &str, &str, f32, f32, f32, bool); 30] = [
-    (TANPURA, "tanpura", "tanpura", -0.25, 0.6, 0.6, false),
+    (TANPURA, "tanpura", "tanpura", -0.25, 0.6, 0.41, false),
     (PEDAL, "pedal", "organ pedal", 0.0, 0.2, 0.42, true),
     (GONG, "gong", "gong", 0.0, 0.8, 0.6, false),
     (KEMPUL, "kempul", "kempul", 0.15, 0.6, 0.55, false),
