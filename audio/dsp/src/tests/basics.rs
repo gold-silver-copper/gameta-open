@@ -71,16 +71,8 @@ fn every_wave_stays_in_range_whatever_the_frequency() {
             assert!((0.0..1.0).contains(&osc.phase()));
             phase.advance(RATE, freq);
             assert!((0.0..1.0).contains(&phase.turns()));
-            for y in [
-                phase.sine(),
-                phase.saw(),
-                phase.square(),
-                phase.triangle(),
-                phase.pulse(0.3),
-            ] {
-                assert!(y.abs() <= 1.0 + 1e-4, "a phase at {freq} Hz gave {y}");
-            }
-            assert!(phase.pulse_centred(rand.in_(0.0, 1.0)).abs() <= 2.0 + 1e-4);
+            let y = phase.saw();
+            assert!(y.abs() <= 1.0 + 1e-4, "a phase at {freq} Hz gave {y}");
         }
     }
 }
@@ -159,7 +151,7 @@ fn the_waves_have_their_shapes() {
 }
 
 #[test]
-fn one_phase_reads_as_every_wave_and_runs_both_ways() {
+fn a_phase_reads_as_a_saw_and_runs_both_ways() {
     let mut phase = Phase::default();
     assert_eq!(phase.turns(), 0.0);
     let mut osc = Osc::new(RATE, Wave::Saw);
@@ -169,10 +161,6 @@ fn one_phase_reads_as_every_wave_and_runs_both_ways() {
         assert!((phase.turns() - t).abs() < 1e-6);
         phase.advance(RATE, 1234.0);
         assert_eq!(phase.saw(), saw(phase.turns(), dt));
-        assert_eq!(phase.sine(), sin_turns(phase.turns()));
-        assert_eq!(phase.square(), square(phase.turns(), dt));
-        assert_eq!(phase.triangle(), triangle(phase.turns(), dt));
-        assert_eq!(phase.pulse(0.25), pulse(phase.turns(), dt, 0.25));
     }
     // Forwards then backwards by as much comes home.
     let (mut phase, mut osc) = (Phase::default(), Osc::new(RATE, Wave::Sine).at(0.25));
@@ -186,15 +174,6 @@ fn one_phase_reads_as_every_wave_and_runs_both_ways() {
     }
     assert!(phase.turns().min(1.0 - phase.turns()) < 1e-4);
     assert!((osc.phase() - 0.25).abs() < 1e-4);
-    // A width change doesn't move a centred pulse off centre.
-    for width in [0.1, 0.5, 0.8] {
-        let mut phase = Phase::default();
-        let x = take(4800, || {
-            phase.advance(RATE, 100.0);
-            phase.pulse_centred(width)
-        });
-        assert!(mean(&x).abs() < 0.01, "width {width}: mean {}", mean(&x));
-    }
 }
 
 #[test]

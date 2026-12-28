@@ -9,7 +9,7 @@
 //! room's tail.
 //!
 //! **Wet:** each guitar a mono take through its rig, placed hard left and
-//! hard right (a balance a dry song drops: `drop_bound_dry`), summed onto a bus that runs through a parallel
+//! hard right (a balance a dry song drops: `drop_bound_dry`), summed onto a bus that runs through a
 //! grit drive over 600 Hz and a gate playing the written stutter, onto a
 //! strip mono under 120 Hz; the lead into a long room and a dotted-eighth
 //! echo; a clean voice of high clusters and a dark pad far off in the room.
@@ -19,9 +19,9 @@
 //! no gate, no room, no echo.
 
 use crate::etudes::{
-    Etude, GRID, Hit, Lane, Mark, Measure, RATE, Refused, Struck, TICK, map, sixteenths,
+    Etude, GRID, Hit, Lane, Mark, Measure, RATE, Refused, Struck, TICK, driven, map, sixteenths,
 };
-use synth::fx::desk::{Bus, Desk, DriveBus, Space, Track};
+use synth::fx::desk::{Bus, Desk, Space, Track};
 use synth::fx::{Gate, Utility};
 use synth::instruments::node::guitar::{self, Guitar, Pick};
 use synth::instruments::node::kit::{self, Drum, Kit, Stroke};
@@ -278,7 +278,7 @@ fn song() -> Result<Song, Refused> {
             ..Track::PLAIN
         },
     });
-    // The takes hard apart, the grit beside them; the bass under them (a
+    // The takes hard apart, the grit on them; the bass under them (a
     // kick on each of its notes: no pump, they are one stroke); the
     // stutter cutting the band, one strip mono under 120 Hz.
     let bus = s.add(Utility::new());
@@ -295,11 +295,7 @@ fn song() -> Result<Song, Refused> {
         let placed = s.chain(g.pair(), place);
         s.wire(placed, bus.pair());
     }
-    let grit = DriveBus {
-        drive: 0.7,
-        crossover: 600.0,
-    };
-    let gritty = desk.drive_bus(&mut s, bus.pair(), grit);
+    let gritty = driven(&mut s, bus.pair(), 0.7, 600.0);
     let under = s.add(Utility::new());
     s.bind(under, Utility::GAIN, Curve::constant(BASS_DB));
     let gate = s.add(Gate::new());

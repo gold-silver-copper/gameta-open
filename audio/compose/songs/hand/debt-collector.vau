@@ -21,7 +21,7 @@
     (wub wobble (level 4) (cut 80))
     (growl tearout-bass (level 7) (cut 100) (room -22))
     (lead cello (level 3) (room -8) (echo -13))
-    (held dark-pads (level -4) (room -7))
+    (held dark-pads (level (+ -4 (swell-to kick 0 7 3/2))) (room -7)) ; into each kick
     (keys clean-keys (level -3) (pan -0.4) (room -9) (echo -14))
     (wind noise (level -7) (room -12)))
   (section 8 open 0.3 (over way) (lead voice) (held (low way)))
