@@ -1028,9 +1028,14 @@ fn every_way_to_sound_a_note_is_what_it_is_called(of: &Of) {
         };
         match bowing {
             Bowing::Tremolo => {
-                let turns = (bow[at(0.25)..at(1.15)].windows(2))
-                    .filter(|b| b[0].speed * b[1].speed < 0.0)
-                    .count();
+                // (Of a bow that moves: where it turns it stands, and its speed is
+                // nothing, or as good as nothing either way.)
+                let mut ways: Vec<bool> = (bow[at(0.25)..at(1.15)].iter())
+                    .filter(|b| b.speed.abs() > 1e-3)
+                    .map(|b| b.speed > 0.0)
+                    .collect();
+                ways.dedup();
+                let turns = ways.len() - 1;
                 let asked = 0.9 * Bowing::turns(crate::hz(pitch));
                 assert!(
                     (turns as f32 - asked).abs() < 2.5,
