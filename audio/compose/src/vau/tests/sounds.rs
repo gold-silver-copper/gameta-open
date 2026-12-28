@@ -1169,18 +1169,19 @@ fn a_way_goes_by_who_plays_in_a_scene() {
                    (lead (if (playing drums) (hold 1) (hold 5))))"
             )
         };
-        [
-            &format!("(phrase yoi (smooth-growl (fold {set})))"),
-            "(song t (bpm 120) (key d minor) (players (growl yoi) (drums tr808) (lead cello))",
-            &scene(2, "open", ""),
-            &scene(2, "full", &format!("(enters 2 {hits})")),
-            &scene(1, "quiet", hits),
-            &scene(2, "quiet", ""),
-            &scene(1, "full", hits),
-            &scene(1, "close", ""),
-            ")",
-        ]
-        .join(" ")
+        let scenes = [
+            scene(2, "open", ""),
+            scene(2, "full", &format!("(enters 2 {hits})")),
+            scene(1, "quiet", hits),
+            scene(2, "quiet", ""),
+            scene(1, "full", hits),
+            scene(1, "close", ""),
+        ];
+        format!(
+            "(phrase yoi (smooth-growl (fold {set})))
+             (song t (bpm 120) (key d minor) (players (growl yoi) (drums tr808) (lead cello)) {})",
+            scenes.join(" ")
+        )
     };
     let at = |set: &str, bars: &[f64]| -> Vec<f32> {
         let p = piece_of("test", 0, page(set)).unwrap_or_else(|e| panic!("{set}: {e}"));
