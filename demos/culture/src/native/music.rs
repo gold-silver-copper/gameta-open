@@ -1,4 +1,4 @@
-//! Original pentatonic miniatures. Synth flute and skin voices stand in for
+//! Original pentatonic miniatures. Synth flute and Sound::Stroke("boom") voices stand in for
 //! breath and a hand drum; these are arrangements, not field recordings.
 use crate::native::Study;
 use engine::music::{Parts, Score};
@@ -95,14 +95,9 @@ impl Score for Study {
                 }
             }
             if act != 4 || k < 5 {
-                let skin = if *self == Self::Cedar {
-                    Sound::Stroke("boom")
-                } else {
-                    Sound::Stroke("boom")
-                };
-                p.hit(3, t, 0.8, skin, strength);
+                p.hit(3, t, 0.8, Sound::Stroke("boom"), strength);
                 if act > 0 && act < 4 {
-                    p.hit(3, t + 2.5, 0.4, skin, 0.48);
+                    p.hit(3, t + 2.5, 0.4, Sound::Stroke("boom"), 0.48);
                 }
             }
             match self {

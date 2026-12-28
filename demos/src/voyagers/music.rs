@@ -12,10 +12,9 @@
 //! - III, up (116-156 s, 4/4 at 72, E Lydian: a tone up at the launch):
 //!   a timpani roll and the brass call at liftoff, then strings and a choir
 //!   on E, F#/E, C#m, G#m; hushed round the Moon.
-//! - IV, out (156-232 s, 4/4 at 60): a lone synthesizer over a sub drone,
+//! - IV, out (156-232 s, 4/4 at 60): a lone cello over a sub drone,
 //!   long notes in E Lydian, one note held for the Pale Blue Dot, and the
-//!   conch's call again on the synthesizer, an octave up, as the probes
-//!   leave.
+//!   conch's call again on the cello, as the probes leave.
 //!
 //! The song runs at 60 BPM (a beat is a second) and every note is placed
 //! at its real second; [`Music::tempo`] gives the pictures the acts' bars.
