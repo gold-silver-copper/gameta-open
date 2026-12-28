@@ -128,14 +128,14 @@ pub struct Staged {
 }
 
 impl Staged {
-    /// A studio's live room (6 by 5 by 3 m) heard by a spaced pair (two
-    /// that hear all round, 0.6 m apart) a metre from the wall behind it,
-    /// 15 dB down: about as loud for one send as the plain reverb is, for
-    /// a player two and a half metres from the pair. (Spaced, not crossed:
-    /// two cardioids 0.17 m apart hear a third of the room's field each,
-    /// and under a mix that left its sides 1.8 dB short between 500 Hz and
-    /// 2 kHz of what a reverb gave; this pair gives half of that back,
-    /// and costs a sum to mono under 0.03 dB in any band.)
+    /// A studio's live room (6 by 5 by 3 m) heard by a spaced pair (0.6 m
+    /// apart) a metre from the wall behind it, 15 dB down: about as loud
+    /// for one send as the plain reverb is, for a player two and a half
+    /// metres from the pair. (Spaced, not crossed: two that face forward
+    /// 0.17 m apart hear a third of the room's field each, and under a mix
+    /// that left its sides 1.8 dB short between 500 Hz and 2 kHz of what a
+    /// reverb gave; this pair gives half of that back, and costs a sum to
+    /// mono under 0.03 dB in any band.)
     pub fn live() -> Staged {
         Staged {
             room: Walls::LIVE,
