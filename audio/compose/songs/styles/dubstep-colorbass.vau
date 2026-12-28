@@ -180,7 +180,7 @@
     '(l ,(an-opening) up drop ,@coloured ,@elsewhere ,lush-and-down ,@bared ,@sung ,@way-out)))
   ; (A breath, where there would be three drops on end. The chords as they are by now, alone.)
   (let a-breather '(section 4 still ,(nearly 0.32) (over way) (held (loop way))))
-  (never-cold (seamed '(page
+  (drops-begun (ideas-of-a-drop) (never-cold (seamed '(page
     ; colorbass: the chords change colour, and everybody is made of them
     (use "forms")
     (use "bending")
@@ -243,4 +243,4 @@
       (rewrite drop the-finale (given-to snarl growl) (joined-by (keys (loop (arp 1/2 way)))) (joined-by (lead (loop (free theme)))))
       drop
       ,@parting))
-    (colorbass-seams))))
+    (colorbass-seams)))))

@@ -184,7 +184,7 @@
     '(l ,(an-opening) up drop ,@elsewhere ,rested up ,@first-air ,@sung-air ,@way-out)))
   ; (A breath, where there would be three drops on end. The hall, and the tune in it.)
   (let a-breather '(section 4 still ,(nearly 0.32) (over way) (held (loop (low way))) (lead (loop (far (free theme))))))
-  (never-cold (seamed '(page
+  (drops-begun (calm-ideas) (never-cold (seamed '(page
     ; deep: a line for the sub, and more and more room in it
     (use "forms")
     (use "bending")
@@ -212,6 +212,8 @@
       (section 4 rise ,(nearly 0.5) (over way) ,@(a-long-ramp)
         (drums (loop tap)) (sub (loud -6 (loop (roots (low (low (low way))))))) ,@(an-edge))))
       '(l))
+    ; (No cymbal falls into a drop here, however it begins.)
+    (phrase crash-in (rest 4))
     (phrase drop
       (section 8 full ,(nearly 0.77) (over way)
         (drums (loop beats)) (sub (loop (low (low (low (free riff)))))) (wub (loop (wobbled sway (swell-of riff patter)))) (growl (loop (wobbled-as slower sway (answer-from-afar riff reply)))) (bark (barking ,@(nth places 1) (loop (low (low shout))))) (keys (loop skank))))
@@ -247,4 +249,4 @@
       (rewrite drop as-written (hotter 0.02) (barks-at ,@(nth places 3)) (joined-by (held (loud -6 (loop (low way))))) (joined-by (lead (loop (free theme)))))
       drop
       ,@parting))
-    (deep-seams))))
+    (deep-seams)))))

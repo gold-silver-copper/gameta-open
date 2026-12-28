@@ -300,17 +300,17 @@
 ; fault in every drop that was without weight for longer: a feint, drums alone, one
 ; that grows.)
 (op ways-to-begin () here '(ways
-  (all-on-two (drums 5/4 (seq (rest 1) (grid (kick "X") (crash "X")))) (wub 1 (rest 1)) (other 1 (rest 1)) (held 1 (rest 1)) (keys 1 (rest 1)))
-  (snare-on-two (drums 4 (grid (snare "----X-----------") (kick "--------X---X-X-") (crash "----X-----------"))) (sub 4 (low-blows "X-------X---X-X-")) (other 4 (mouth-blows (rates 4) "....X--.........")) (wub 4 (mouth-blows (rates 2) "........X---X-X-")) (held 4 (rest 4)) (keys 4 (rest 4)))
+  (all-on-two (drums 5/4 (par (seq (rest 1) (grid (kick "X"))) (after 1/4 crash-in))) (wub 1 (rest 1)) (other 1 (rest 1)) (held 1 (rest 1)) (keys 1 (rest 1)))
+  (snare-on-two (drums 4 (par (grid (snare "----X-----------") (kick "--------X---X-X-")) (after 1/4 crash-in))) (sub 4 (low-blows "X-------X---X-X-")) (other 4 (mouth-blows (rates 4) "....X--.........")) (wub 4 (mouth-blows (rates 2) "........X---X-X-")) (held 4 (rest 4)) (keys 4 (rest 4)))
   (late-bass (sub 2 (rest 2)) (wub 2 (rest 2)) (other 2 (rest 2)))
   (called-high (drums 4 (grid (kick "X-------X---X---") (snare "--------X-------"))) (sub 4 (low-blows "........X---X---")) (other 4 (mouth-blows (rates 8) "X.X.X-..........")) (wub 4 (wobbled (rates 1/2 1/2 2 2) (pulse "........X---X---" (take 1 (roots (low (low (low way)))))))) (held 4 (rest 4)) (keys 4 (rest 4)))
   (stops-on-four (drums 4 (seq (take 3/4 it) (rest 1)) crash-in) (sub 4 (seq (take 3/4 it) (rest 1))) (wub 4 (seq (take 3/4 it) (rest 1))) (other 4 (seq (take 3/4 it) (rest 1))) (held 4 (seq (take 3/4 it) (rest 1))) (keys 4 (seq (take 3/4 it) (rest 1))))
-  (blow (drums 4 (grid (kick "X---------------") (snare "--------------xx") (crash "X---------------")) crash-in) (sub 4 (low-blows "X-------------.."))
+  (blow (drums 4 (par (grid (kick "X---------------") (snare "--------------xx")) crash-in) crash-in) (sub 4 (low-blows "X-------------.."))
     (wub 4 (mouth-blows (rates 4 2 1 1) "X-------------..")) (other 4 (rest 4)) (keys 4 (pulse "X-------------.." way)))
   (dead-thirds (drums 4 (in-thirds (grid (kick "X---X---X-------X---X---") (snare "------------X-----------")))) (sub 4 (in-thirds (low-blows "X-.."))) (wub 4 (wobbled (rates 3) (in-thirds (pulse "X-.." (take 1 (roots (low (low way)))))))) (other 4 (rest 4)) (held 4 (rest 4)) (keys 4 (rest 4)))
   (straight (nobody))
-  (break-under (drums 4 (grid (kick "X-X-------X--X--") (snare "----X--o-o--X--o") (hats "x-x-x-x-x-x-x-x-") (crash "X---------------")) crash-in) (sub 4 (low-blows "X-------X-------")) (wub 4 (mouth-blows (rates 1/2 1/2 1/2 1/2) "X-------X-------")) (other 4 (rest 4)))
-  (long-fall (drums 4 (grid (kick "X-----------X-X-") (snare "------------X---") (crash "X---------------"))) (sub 4 (low-blows "X-----------X-X-")) (wub 4 (wobbled (rates 0 0 0 4) (seq (bend -24 (take 3/4 (roots (low (low way))))) (take 1/4 (pulse "X-X-" (take 1 (roots (low (low way))))))))) (other 4 (rest 4)) (held 4 (rest 4)) (keys 4 (rest 4)))))
+  (break-under (drums 4 (par (grid (kick "X-X-------X--X--") (snare "----X--o-o--X--o") (hats "x-x-x-x-x-x-x-x-")) crash-in) crash-in) (sub 4 (low-blows "X-------X-------")) (wub 4 (mouth-blows (rates 1/2 1/2 1/2 1/2) "X-------X-------")) (other 4 (rest 4)))
+  (long-fall (drums 4 (par (grid (kick "X-----------X-X-") (snare "------------X---")) crash-in)) (sub 4 (low-blows "X-----------X-X-")) (wub 4 (wobbled (rates 0 0 0 4) (seq (bend -24 (take 3/4 (roots (low (low way))))) (take 1/4 (pulse "X-X-" (take 1 (roots (low (low way))))))))) (other 4 (rest 4)) (held 4 (rest 4)) (keys 4 (rest 4)))))
 ; (And the third voice has its beats in the first four bars, so that from the fifth on
 ; there is a whole round of everybody's line.)
 (op begins ('how m) here
@@ -326,13 +326,15 @@
   (if own own (if (says '(w growl snarl) who) (line-from way-in 'other 1) 0)))
 (op begun-by (row l what) here
   (if row '(,(called l) (begun ,(nth row 1) ,(if (says row 'it) (put-for 'it what (nth row 2)) (nth row 2)) ,what ,@(if (< 2 (count row)) (tail (tail row)) '(none)))) l))
+; (Deep stays calm: nobody calls or stabs there.)
+(op calm-ideas () here '(ideas ,@(each k 2 (nth (ideas-of-a-drop) k)) ,(nth (ideas-of-a-drop) 4) ,(nth (ideas-of-a-drop) 6)))
 ; Each drop of a page's song begun by one of these ideas: never the one before, and
 ; none again while another has not been. Its ways take turns. Who asks before the line
 ; does not strike on it; and a loop that has come near goes on.
 (op drops-begun (ideas page) here
   (let lines (nth page (count page)))
   (let drop-lines (item-by-item (vau (x k all) there (if (= k 1) 'first (if (is x 'drop) (- k 1) '(none)))) '(drop-lines first ,@lines)))
-  (let begun-by-each (ideas-along ideas drop-lines lines (between 1 6) 2 '(so-far (none none))))
+  (let begun-by-each (ideas-along ideas drop-lines lines (between 1 60) 2 '(so-far (none none))))
   '(page ,@(but-last page)
      ,(item-by-item (vau (x k all) there
          (if (if (< k (count lines)) (* (a-seam x) (is (nth lines (+ k 1)) 'drop)) 0) '(several ,@(says-how drop-lines lines begun-by-each (+ k 1)) ,x)
@@ -340,7 +342,7 @@
 (op seam-ahead (lines k) here (if (< k 2) 0 (a-seam (nth lines (- k 1)))))
 (op ideas-along (ideas drop-lines lines turn k so-far) here
   (if (< (count drop-lines) k) so-far
-    (ideas-along ideas drop-lines lines (+ turn (between 1 5)) (+ k 1)
+    (ideas-along ideas drop-lines lines (+ turn (between 1 59)) (+ k 1)
       '(so-far ,@so-far ,(an-idea ideas (nth lines (- (eval (nth drop-lines k) here) 1)) so-far turn (pick 1 -1) 0)))))
 ; (On from one of them, or back: what is ruled out does not fall to one and the same.)
 (op an-idea (ideas led-by so-far turn onto k) here

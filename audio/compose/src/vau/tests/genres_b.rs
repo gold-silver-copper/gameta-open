@@ -775,7 +775,12 @@ fn dubstep_begins(text: &str) -> Vec<String> {
 }
 
 /// What is not so in the first bar of a drop, from bar `from` on, told to begin so.
-fn dubstep_begins_otherwise(p: &super::super::Piece, from: f64, way: &str) -> Option<String> {
+fn dubstep_begins_otherwise(
+    p: &super::super::Piece,
+    from: f64,
+    way: &str,
+    style: &str,
+) -> Option<String> {
     use super::super::Sound;
     // (Sixteenths from the line; a hand is a little early or late.)
     let struck = |who: &[&str]| -> Vec<f64> {
@@ -792,6 +797,11 @@ fn dubstep_begins_otherwise(p: &super::super::Piece, from: f64, way: &str) -> Op
     let (bass, sub) = (struck(&DUBSTEP_BASSES), struck(&["sub"]));
     let (b, s) = (first(&bass), first(&sub));
     let heard = match way {
+        // (Its own line, in which deep's bass swells after the one.)
+        "straight" if style == "deep" => s < 0.5,
+        "stops-on-four" if style == "deep" => {
+            s < 0.5 && !bass.iter().chain(&sub).any(|t| *t > 11.6)
+        }
         "all-on-two" | "snare-on-two" => s < 0.5 && (3.5..8.5).contains(&b),
         "late-bass" => (7.5..9.5).contains(&s) && b > 7.5,
         "called-high" => b < 0.5 && (7.5..8.5).contains(&s),
@@ -806,12 +816,15 @@ fn dubstep_begins_otherwise(p: &super::super::Piece, from: f64, way: &str) -> Op
 }
 
 /// What is wrong with how a style's songs begin their drops.
-fn dubstep_begins_alike(all: &[Vec<String>]) -> Vec<String> {
+fn dubstep_begins_alike(all: &[Vec<String>], style: &str) -> Vec<String> {
     let idea = |way: &String| {
         (DROP_IDEAS.iter().position(|i| i.1.contains(&way.as_str())))
             .unwrap_or_else(|| panic!("nobody told {way} apart"))
     };
     let all: Vec<Vec<usize>> = all.iter().map(|s| s.iter().map(idea).collect()).collect();
+    // (Deep stays calm: nobody calls or stabs there.)
+    let has = |k: usize| style != "deep" || !matches!(DROP_IDEAS[k].0, "a tease" | "stabs");
+    let ideas = (0..DROP_IDEAS.len()).filter(|k| has(*k)).count();
     let mut wrong = Vec::new();
     for (n, song) in all.iter().enumerate() {
         if song.windows(2).any(|w| w[0] == w[1]) {
@@ -819,7 +832,7 @@ fn dubstep_begins_alike(all: &[Vec<String>]) -> Vec<String> {
         }
         let different: BTreeSet<_> = song.iter().collect();
         // (A seam may forbid what is left.)
-        if different.len() + 1 < song.len().min(DROP_IDEAS.len()) {
+        if different.len() + 1 < song.len().min(ideas) {
             wrong.push(format!("song {n}: {} ideas: {song:?}", different.len()));
         }
     }
@@ -827,10 +840,17 @@ fn dubstep_begins_alike(all: &[Vec<String>]) -> Vec<String> {
     for (k, (name, _)) in DROP_IDEAS.iter().enumerate() {
         let many = drops.iter().filter(|d| **d == k).count();
         let first = all.iter().filter(|s| s.first() == Some(&k)).count();
-        if 4 * many > drops.len() || 12 * many < drops.len() {
+        if !has(k) {
+            if many > 0 {
+                wrong.push(format!("{name} in {style}"));
+            }
+            continue;
+        }
+        // (Each its share, and half of that more or less.)
+        if 2 * ideas * many > 3 * drops.len() || 2 * ideas * many < drops.len() {
             wrong.push(format!("{name}: {many} of {} drops", drops.len()));
         }
-        if 3 * first > all.len() {
+        if ideas * first > 2 * all.len() {
             wrong.push(format!("{name}: first in {first} of {} songs", all.len()));
         }
     }
@@ -840,7 +860,7 @@ fn dubstep_begins_alike(all: &[Vec<String>]) -> Vec<String> {
 /// Its drops begin in ways a listener can tell apart, and are heard to.
 #[test]
 fn the_drops_of_dubstep_begin_in_ways_of_their_own() {
-    for style in ["brostep", "riddim"] {
+    for (style, _) in DUBSTEP_STYLES {
         let (mut told, mut wrong) = (Vec::new(), Vec::new());
         for n in 93_040..93_080 {
             let p = super::super::styled("dubstep", style, n).unwrap();
@@ -852,18 +872,19 @@ fn the_drops_of_dubstep_begin_in_ways_of_their_own() {
             assert_eq!(from.len(), ways.len(), "{style} {n}");
             for (from, way) in from.iter().zip(&ways) {
                 wrong.extend(
-                    dubstep_begins_otherwise(&p, *from, way).map(|w| format!("{style} {n}: {w}")),
+                    dubstep_begins_otherwise(&p, *from, way, style)
+                        .map(|w| format!("{style} {n}: {w}")),
                 );
             }
             told.push(ways);
         }
-        wrong.extend(dubstep_begins_alike(&told));
+        wrong.extend(dubstep_begins_alike(&told, style));
         assert!(wrong.is_empty(), "{style}: {wrong:#?}");
         // Planted: every drop as it was before it could be told how to begin.
         let same: Vec<Vec<String>> = (told.iter())
             .map(|s| vec!["straight".to_owned(); s.len()])
             .collect();
-        assert!(dubstep_begins_alike(&same).len() > 40);
+        assert!(dubstep_begins_alike(&same, style).len() > 40);
         // Planted: told to begin so, and it does not.
         let p = super::super::styled("dubstep", style, 93_040).unwrap();
         let ways = dubstep_begins(&p.page);
@@ -879,7 +900,7 @@ fn the_drops_of_dubstep_begin_in_ways_of_their_own() {
             .iter()
             .find(|s| s.name.starts_with("full"));
         let from = from.unwrap().span.from().to_f64();
-        assert!(dubstep_begins_otherwise(&p, from, other).is_some());
+        assert!(dubstep_begins_otherwise(&p, from, other, style).is_some());
     }
 }
 
