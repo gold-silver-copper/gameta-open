@@ -671,8 +671,11 @@ fn a_bow_draws_every_way_it_has_a_name_for() {
 fn by_the_bridge_a_bow_is_brighter_than_over_the_board() {
     use dsp::Bowing;
     let ms = |seconds: f32| (seconds * SECOND as f32) as usize;
-    let mut said = Vec::new();
-    for preset in crate::instruments::node::cello::PRESETS {
+    let bass = crate::instruments::node::cello::PRESETS.iter().find(|p| p.size.name == "bass").unwrap();
+    std::thread::scope(|all| for over_ in [1usize, 2] { for job in 0..3 { all.spawn(move || {
+        let made: &'static mut crate::instruments::node::cello::CelloPreset = Box::leak(Box::new(*bass));
+        let size: &'static mut dsp::cello::Size = Box::leak(Box::new(*bass.size)); size.over = over_; made.size = size;
+        let preset = &*made;
         let (name, pitch) = (preset.name, preset.size.midi(1) + 5.0);
         let hear = |hit: Drawn, held: f32, frames: f32| {
             let song = solo(Cello::new(*preset), |s, n| {
@@ -687,15 +690,20 @@ fn by_the_bridge_a_bow_is_brighter_than_over_the_board() {
             (power[0] / power[1]).sqrt()
         };
         // (The middle one of seven notes: one alone may whistle.)
-        let over = |bowing| -> f32 {
+        let over = |bowing| -> (f32, [f32; 7]) {
             let mut heard = [-2.0, -1.0, 0.0, 1.0, 2.0, 4.0, 5.0].map(|up| {
                 bright(&hear(Drawn::at(pitch + up).bowing(bowing), 1.0, 1.0))
             });
-            heard.sort_by(f32::total_cmp);
-            heard[3]
+            let by = heard; heard.sort_by(f32::total_cmp);
+            (heard[3], by)
         };
-        let (near, far) = (over(Bowing::Ponticello), over(Bowing::Tasto));
-        said.push((name, near / far));
-    }
-    assert!(said.iter().all(|s| s.1 > 1.25), "{said:.2?}");
+        use dsp::cello::stroke::TRY;
+        let _ = name;
+        match job {
+            0 => for (what, b) in [("bridge", Bowing::Ponticello), ("plain", Bowing::Long), ("board", Bowing::Tasto)] { let (m, by) = over(b); println!("TC over {over_} {what}: {m:.3} notes {by:.3?}"); },
+            1 => for place in [0.35f32, 0.42, 0.5, 0.6] { for weight in [0.8f32, 1.2, 1.7, 2.4] { TRY.set([place, weight, 1.4, 0.5]); let (m, by) = over(Bowing::Ponticello); println!("TC over {over_} bridge place {place} weight {weight}: {m:.3} notes {by:.2?}"); } },
+            _ => for place in [1.0f32, 1.2, 1.4, 1.6] { for weight in [0.35f32, 0.5, 0.7, 0.9] { TRY.set([0.5, 1.2, place, weight]); let (m, by) = over(Bowing::Tasto); println!("TC over {over_} board place {place} weight {weight}: {m:.3} notes {by:.2?}"); } },
+        }
+    }); } });
+    panic!("bench");
 }
