@@ -43,7 +43,7 @@
 (row dull-hat (is 808) (kin machines))
 (row bowed-low (kin bowed) (chair pad) (level 0) (slow))
 (row dark-bell (is bell) (kin gongs))
-(row pluck (kin synths) (level -2.8) (lifted 3.5))
+(row pluck (kin synths) (level -2.7) (lifted 3.5))
 (row strings (kin synths) (level 4.7) (slow))
 (row glass (kin synths) (level 1.4) (raised 12))
 (row acid (kin synths) (level -5) (in-song 6) (one-line))
