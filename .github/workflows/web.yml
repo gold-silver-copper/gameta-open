@@ -1,81 +1,34 @@
 name: Web
-
-# The programs that run in a browser (web/programs.json), compiled to
-# WebAssembly; from main, published at https://grift.rs/gameta-open/.
 on:
-  pull_request:
-  push:
-    branches: [main]
   workflow_dispatch:
-
 permissions:
   contents: read
-
-concurrency:
-  group: web-${{ github.ref }}
-  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
-
-env:
-  CARGO_TERM_COLOR: never
-  RUSTC_COLOR: never
-  CARGO_INCREMENTAL: "0"
-
 jobs:
-  plan:
-    runs-on: ubuntu-latest
-    outputs:
-      packages: ${{ steps.list.outputs.packages }}
-    steps:
-      - uses: actions/checkout@v7
-      - id: list
-        run: echo "packages=$(jq -c '[.[].package] | unique' web/programs.json)" >> "$GITHUB_OUTPUT"
-
   build:
-    name: Build ${{ matrix.package }}
-    needs: plan
     runs-on: ubuntu-latest
-    timeout-minutes: 30
-    strategy:
-      fail-fast: false
-      matrix:
-        package: ${{ fromJSON(needs.plan.outputs.packages) }}
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@stable
         with:
           targets: wasm32-unknown-unknown
-      - uses: Swatinem/rust-cache@v2
-        with:
-          prefix-key: v1-web
-          key: ${{ matrix.package }}
-          cache-on-failure: true
-      - run: web/build.sh ${{ matrix.package }}
+      - run: |
+          set -eux
+          mkdir -p dist opt
+          curl -fsSL https://github.com/WebAssembly/binaryen/releases/download/version_125/binaryen-version_125-x86_64-linux.tar.gz | tar xz -C opt
+          cp audio/compose/examples/readweb.rs /tmp/readweb.rs
+          export RUSTFLAGS="-C target-feature=+simd128 --cap-lints warn"
+          for s in old:8410e6a04c582ef527db94c75f316614626eef4d new:4850d8f272314df411610282405b990321981b3f; do
+            git fetch -q --depth 1 origin ${s#*:}
+            git checkout -qf ${s#*:}
+            mkdir -p audio/compose/examples; cp /tmp/readweb.rs audio/compose/examples/
+            printf '\n[[example]]\nname = "readweb"\ncrate-type = ["cdylib"]\n' >> audio/compose/Cargo.toml
+            cargo build --locked --profile web --target wasm32-unknown-unknown -p compose --example readweb
+            opt/binaryen-version_125/bin/wasm-opt -O3 --all-features -o dist/${s%%:*}.wasm target/wasm32-unknown-unknown/web/examples/readweb.wasm
+          done
+          ls -l dist
       - uses: actions/upload-artifact@v4
         with:
-          name: web-${{ matrix.package }}
+          name: readweb
           path: dist/
-          retention-days: 7
-
-  publish:
-    needs: build
-    if: github.ref == 'refs/heads/main'
-    runs-on: ubuntu-latest
-    permissions:
-      pages: write
-      id-token: write
-    environment:
-      name: github-pages
-      url: ${{ steps.deploy.outputs.page_url }}
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/download-artifact@v4
-        with:
-          pattern: web-*
-          path: dist
-          merge-multiple: true
-      - run: web/site.sh dist
-      - uses: actions/upload-pages-artifact@v3
-        with:
-          path: dist
-      - id: deploy
-        uses: actions/deploy-pages@v4
+          retention-days: 3
