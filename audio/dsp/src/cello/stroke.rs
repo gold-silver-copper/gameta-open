@@ -1,9 +1,10 @@
 //! What the bow (or a finger) does for a note.
 
 /// The way a note is drawn, or plucked.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Bowing {
     /// A bow drawn for as long as the note lasts, then lifted.
+    #[default]
     Long,
     /// A short detached stroke: the bow bites, moves a moment and stops
     /// on the string, however long the note is written.
@@ -101,8 +102,22 @@ pub struct Pluck {
 
 /// How long a finger takes to pull the string aside, and how long the
 /// string takes to roll off its tip (seconds).
-const PULLS: f32 = 0.012;
+pub const PULLS: f32 = 0.012;
 const ROLLS: f32 = 0.0004;
+
+/// How hard a plucking finger pulls, `since` it met the string (seconds; a share of its
+/// most), and none once the string is off it.
+pub fn pulled(since: f32) -> Option<f32> {
+    if since < PULLS {
+        let s = since / PULLS;
+        Some(s * s * (3.0 - 2.0 * s))
+    } else if since < PULLS + ROLLS {
+        let s = (since - PULLS) / ROLLS;
+        Some(1.0 - s * s * (3.0 - 2.0 * s))
+    } else {
+        None
+    }
+}
 
 impl Pluck {
     pub const NONE: Pluck = Pluck {
@@ -116,18 +131,10 @@ impl Pluck {
 
     /// Its pull now (N), `dt` seconds after the last.
     pub fn step(&mut self, dt: f32) -> f32 {
-        let t = self.since;
-        if t >= PULLS + ROLLS {
+        let Some(held) = pulled(self.since) else {
             return 0.0;
-        }
-        self.since += dt;
-        let held = if t < PULLS {
-            let s = t / PULLS;
-            s * s * (3.0 - 2.0 * s)
-        } else {
-            let s = (t - PULLS) / ROLLS;
-            1.0 - s * s * (3.0 - 2.0 * s)
         };
+        self.since += dt;
         self.force * held
     }
 

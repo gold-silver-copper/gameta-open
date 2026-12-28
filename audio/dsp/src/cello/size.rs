@@ -172,6 +172,8 @@ pub struct Playing {
     /// heavier string gives more for the same bow, and the arm evens them
     /// half way.
     pub even: f32,
+    /// How far under a note the finger lands, sliding up into it (semitones).
+    pub scoop: f32,
     /// How fast the hand rocks a held note (a second), and a full
     /// vibrato's width (cents each way).
     pub rock: f32,
@@ -590,6 +592,7 @@ impl Size {
             bite: 1.4,
             rise: 0.7,
             even: 0.23,
+            scoop: 0.0,
             rock: 6.0,
             wide: 20.0,
         },
@@ -720,6 +723,7 @@ impl Size {
             bite: 1.4,
             rise: 0.7,
             even: 0.235,
+            scoop: 0.0,
             rock: 5.8,
             wide: 18.0,
         },
@@ -836,6 +840,7 @@ impl Size {
             bite: 1.4,
             rise: 0.7,
             even: 0.67,
+            scoop: 0.0,
             rock: 5.6,
             wide: 17.0,
         },
@@ -978,10 +983,24 @@ impl Size {
             bite: 1.4,
             rise: 0.35,
             even: 1.83,
+            scoop: 0.0,
             rock: 5.0,
             wide: 15.0,
         },
         ear: &BASS_EAR,
+    };
+
+    /// The violin as a fiddler plays it: the bow nearer the bridge, no vibrato, the
+    /// finger sliding up into each note.
+    pub const FIDDLE: Size = Size {
+        name: "fiddle",
+        player: Playing {
+            place: 0.8 * Size::VIOLIN.player.place,
+            scoop: 0.7,
+            wide: 0.0,
+            ..Size::VIOLIN.player
+        },
+        ..Size::VIOLIN
     };
 
     /// A low section's instrument, between a cello and a bass: E1, B1, F#2,

@@ -10,7 +10,8 @@ use super::*;
 use crate::Restore as _;
 use crate::cello::size::{OUT, node_by};
 use crate::cello::{
-    Ask, Body, Bow, Cellist, Cello, Hand, STRINGS, Section, Size, Stop, Turns, one_slip, player,
+    Ask, Body, Bow, Bowing, Cellist, Cello, Hand, STRINGS, Section, Size, Stop, Turns, one_slip,
+    player,
 };
 
 /// The instrument's own rate: twice what is listened to.
@@ -974,6 +975,131 @@ fn every_note_of_a_chord_comes_out() {
     assert!(wrong.is_empty(), "{wrong:.1?}");
 }
 
+/// Each way a note is sounded is what its name says, of a player who has read the line.
+/// A tremolo turns the bow as often as an arm does, and sounds; a short stroke is over
+/// long before its note; a plucked note is loudest at its start, dies away in tune with no
+/// bow on any string, and stops with its note; a slide lands where it goes; and a long
+/// note after any of them sings as if it stood alone, within 3 dB.
+fn every_way_to_sound_a_note_is_what_it_is_called(of: &Of) {
+    let pitch = of.size.midi(2) + 4.0;
+    let at = |t: f32| (t * R) as usize;
+    let level = |x: &[f32], from: f32, to: f32| rms(&x[at(from)..at(to)]);
+    let play = |bowing: Bowing| -> (Vec<f32>, Vec<Bow>) {
+        let (string, vibrato) = (Some(2), 0.0);
+        let first = Ask {
+            bowing,
+            string,
+            vibrato,
+            ..Ask::new(0.2, 1.0, pitch)
+        };
+        let then = Ask {
+            string,
+            vibrato,
+            ..Ask::new(1.5, 1.0, pitch)
+        };
+        let mut player = Cellist::of(&of.size, R, 1, &[first, then]);
+        (0..at(2.6))
+            .map(|_| {
+                player.run();
+                (player.cello().felt(2).2, player.bow())
+            })
+            .unzip()
+    };
+    let name = of.size.name;
+    let long = play(Bowing::Long);
+    for bowing in [
+        Bowing::Tremolo,
+        Bowing::Staccato,
+        Bowing::Pizzicato,
+        Bowing::Slide(3),
+        Bowing::Ponticello,
+        Bowing::Tasto,
+    ] {
+        let (pull, bow) = play(bowing);
+        let after = level(&pull, 1.9, 2.4) / level(&long.0, 1.9, 2.4);
+        assert!(
+            after > 0.7 && after < 1.42,
+            "{name}: a long bow after {bowing:?}: {after}"
+        );
+        let held = level(&pull, 0.6, 1.1) / level(&long.0, 0.6, 1.1);
+        let off = |from: f32, to: f32, pitch: f32| {
+            let hz = crate::hz(pitch);
+            cents(self::pitch(&pull[at(from)..at(to)], hz), hz)
+        };
+        match bowing {
+            Bowing::Tremolo => {
+                let turns = (bow[at(0.25)..at(1.15)].windows(2))
+                    .filter(|b| b[0].speed * b[1].speed < 0.0)
+                    .count();
+                let asked = 0.9 * Bowing::turns(crate::hz(pitch));
+                assert!(
+                    (turns as f32 - asked).abs() < 2.5,
+                    "{name}: {turns} turns, {asked:.0} asked"
+                );
+                assert!(held > 0.15 && held < 3.0, "{name}: a tremolo {held}");
+            }
+            Bowing::Staccato => {
+                let left = level(&pull, 0.8, 1.1) / level(&pull, 0.22, 0.3);
+                assert!(left < 0.3, "{name}: a short stroke goes on: {left}");
+            }
+            Bowing::Pizzicato => {
+                let [struck, later, stopped] =
+                    [(0.2, 0.26), (0.5, 0.65), (1.35, 1.42)].map(|(a, b)| level(&pull, a, b));
+                assert!(
+                    later < 0.6 * struck && stopped < 0.12 * struck,
+                    "{name}: plucked {struck}, {later}, {stopped}"
+                );
+                assert!(
+                    bow[at(0.21)..at(1.2)].iter().all(|b| b.force < 1e-3),
+                    "{name}: plucked under the bow"
+                );
+                assert!(
+                    off(0.3, 0.6, pitch).abs() < 40.0,
+                    "{name}: plucked {:.0} cents off",
+                    off(0.3, 0.6, pitch)
+                );
+            }
+            Bowing::Slide(by) => {
+                let there = off(1.12, 1.19, pitch + f32::from(by));
+                assert!(
+                    there.abs() < 40.0,
+                    "{name}: a slide lands {there:.0} cents off"
+                );
+            }
+            _ => assert!(held > 0.2 && held < 3.0, "{name}: {bowing:?} {held}"),
+        }
+    }
+}
+
+/// A fiddler's finger lands under its note and slides up into it; a violinist's lands
+/// on it.
+#[test]
+fn a_fiddler_scoops() {
+    let early = |size: &Size| {
+        let pitch = size.midi(2) + 4.0;
+        let hz = crate::hz(pitch);
+        let ask = Ask {
+            string: Some(2),
+            vibrato: 0.0,
+            ..Ask::new(0.2, 0.8, pitch)
+        };
+        let mut player = Cellist::of(size, R, 1, &[ask]);
+        let pull = take(R as usize, || {
+            player.run();
+            player.cello().felt(2).2
+        });
+        [0.21f32, 0.6].map(|t| {
+            let at = (t * R) as usize;
+            cents(self::pitch(&pull[at..at + (0.05 * R) as usize], hz), hz)
+        })
+    };
+    let ([low, there], [plain, _]) = (early(&Size::FIDDLE), early(&Size::VIOLIN));
+    assert!(
+        low < plain - 15.0 && there.abs() < 25.0,
+        "{low:.0} then {there:.0}, a violin {plain:.0}"
+    );
+}
+
 /// Where the nodes are, as the bow finds them: on a cello's open A a bow left at
 /// one place (34 tried, three hands) was found to let high partials take over at
 /// 0.084, 0.105 and 0.139 of the string, half way between two nodes, and at 0.092
@@ -1360,6 +1486,7 @@ macro_rules! laws {
                 a_phrase_longer_than_a_bow_sings_to_its_end,
                 held_as_songs_ask_a_string_stays_itself,
                 a_bow_asked_to_lean_keeps_the_note,
+                every_way_to_sound_a_note_is_what_it_is_called,
                 a_harder_bow_is_brighter_and_a_light_one_keeps_the_note,
             ];)*
         }

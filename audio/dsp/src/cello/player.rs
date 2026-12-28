@@ -26,6 +26,7 @@
 
 use super::size::{OUT, node_by};
 use super::string::{STOPS, Stop};
+use super::stroke::{Bowing, PULLS, pulled};
 use super::{Body, Bow, Cello, Feel, Hand, Playing, STRINGS, Size};
 use crate::noise::White;
 
@@ -54,6 +55,8 @@ pub struct Ask {
     /// The string it is to be played on (lowest 0), where the player is
     /// not to choose.
     pub string: Option<u8>,
+    /// How it is drawn, or plucked.
+    pub bowing: Bowing,
 }
 
 impl Ask {
@@ -69,6 +72,7 @@ impl Ask {
             accent: 0.0,
             vibrato: 0.0,
             string: None,
+            bowing: Bowing::Long,
         }
     }
 }
@@ -133,6 +137,14 @@ fn slid(asks: &[Ask], i: usize) -> f64 {
     }
 }
 
+/// How hard a finger pulls aside a string of impedance 1 kg/s to pluck it as loud
+/// as a plain mezzo-forte is drawn (N).
+const FINGER: f32 = 7.0;
+/// How long a player's finger that lands under its note takes to slide up into it
+/// (seconds).
+const SCOOPS: f64 = 0.12;
+/// A slide through a whole note, in so many straight pieces.
+const GLIDES: usize = 12;
 /// How often a bow that is turned within a note is put anew (seconds).
 const PUT: f64 = 0.04;
 /// How often a mute that is moved is put anew (samples).
@@ -352,6 +364,16 @@ struct Rocked {
     wide: f32,
 }
 
+/// A string plucked: when the finger meets it, where (m from the bridge), and how hard
+/// it pulls before it lets go (N).
+#[derive(Clone, Copy)]
+struct Plucks {
+    at: f64,
+    string: usize,
+    place: f32,
+    force: f32,
+}
+
 /// The cellist, with the piece planned.
 #[derive(Clone)]
 pub struct Cellist {
@@ -372,6 +394,8 @@ pub struct Cellist {
     slots: Vec<[Slot; STOPS]>,
     rocked: Vec<Rocked>,
     rocking: usize,
+    plucks: Vec<Plucks>,
+    plucking: usize,
     /// How wide it rocks, times what was planned.
     shake: Track,
     /// The mute on the bridge.
@@ -383,6 +407,9 @@ pub struct Cellist {
     /// which of them is played, and what the arm feels of it.
     notes: Vec<(f64, usize, f32)>,
     note: usize,
+    /// From when to when the arm leaves a string alone that lets go more than once a
+    /// period ([`Bowing::mended`]).
+    glassy: Vec<(f64, f64)>,
     feel: Feel,
     /// The bow as it last was.
     bow: Bow,
@@ -686,7 +713,8 @@ impl Cellist {
             firm: Track::new(0.0),
         };
         let mut slots: Vec<[Slot; STOPS]> = (0..STRINGS).map(|_| [slot(), slot()]).collect();
-        let mut rocked: Vec<Rocked> = Vec::new();
+        let (mut rocked, mut plucks): (Vec<Rocked>, Vec<Plucks>) = (Vec::new(), Vec::new());
+        let mut glassy: Vec<(f64, f64)> = Vec::new();
         let mut missed = vec![0.0f32; asks.len()];
         let mut notes: Vec<(f64, usize, f32)> = (asks.iter().zip(&lies))
             .map(|(a, l)| (a.at, usize::from(l.string), 1.0 / crate::hz(a.pitch)))
@@ -728,6 +756,9 @@ impl Cellist {
                     .then(|| LETS_UP.0.max(LETS_UP.1 * period).min(LETS_UP.2 * was.len))
             };
             let (mut leant, mut drawn) = (0.0, 0.0);
+            // (Whether the bow is off the string, or still on it, before its last note
+            // is written to end.)
+            let mut done = false;
             for (k, (a, l)) in stroke.iter().zip(where_).enumerate() {
                 let s = usize::from(l.string);
                 let z = cello.z(s);
@@ -742,18 +773,28 @@ impl Cellist {
                 let nodes = known.iter().find(|n| n.0 == key).map_or([0.0; 14], |n| n.1);
                 // (Never far over the fingerboard, whoever asks; and as loud
                 // wherever it is.)
-                let most = OUT * how.place;
+                let draw = a.bowing.drawing();
+                let most = OUT * how.place * draw.place.max(1.0);
                 let on_node = |t: f64| {
-                    node_by(
-                        &nodes,
-                        how.near(a.loud, turns.near(t)).clamp(0.04, most),
-                        most,
-                    )
+                    let near = how.near(a.loud, turns.near(t) * draw.place);
+                    let near = near.clamp(0.04, most);
+                    // (By the bridge it is the glass that is wanted: on a node there
+                    // is none.)
+                    if a.bowing.mended() {
+                        node_by(&nodes, near, most)
+                    } else {
+                        near
+                    }
                 };
+                if !a.bowing.mended() {
+                    glassy.push((a.at, a.at + a.len));
+                }
                 let near = on_node(a.at);
-                let v = how.pace(z, sounding, a.loud, a.len as f32) * near;
+                let v = how.pace(z, sounding, a.loud, a.len as f32) * draw.speed * near;
                 let lean = Playing::presses(turned(&turns.force, a.at, 1.0));
-                let press = lean * how.weight * a.tone.clamp(0.3, 2.5) * z * v / near;
+                let press = lean * how.weight * a.tone.clamp(0.3, 2.5) * draw.weight * z * v / near;
+                let plucked = a.bowing == Bowing::Pizzicato;
+                let (v, press) = if plucked { (0.0, 0.0) } else { (v, press) };
                 let on = a.at;
                 let again = if k > 0 { anew(i + k) } else { None };
                 // (How long the start of it takes, before anything else is
@@ -841,7 +882,8 @@ impl Cellist {
                     (on - 0.05, 0.12)
                 };
                 place.key(goes, near * sounding * size.length, over);
-                flat.key(goes, how.tilted(10f32.powf(a.loud / 20.0), sounding), over);
+                let tilted = how.tilted(10f32.powf(a.loud / 20.0), sounding) * draw.flat;
+                flat.key(goes, tilted, over);
                 // (Turned within the note: the bow is put anew as it goes,
                 // slower and heavier the nearer the bridge it comes, as it was
                 // for where the note began; and not before the stroke has
@@ -851,7 +893,11 @@ impl Cellist {
                     on + begins,
                     a.at + a.len - PUT - way_in(i + k + 1) - lets_up,
                 );
-                if turns.moves(a.at, to) {
+                let through = !matches!(
+                    a.bowing,
+                    Bowing::Staccato | Bowing::Tremolo | Bowing::Pizzicato
+                );
+                if through && turns.moves(a.at, to) {
                     let steps = ((to - from) / PUT).floor().max(0.0) as usize;
                     for t in (0..steps).map(|k| from + PUT * k as f64) {
                         let then = on_node(t + PUT);
@@ -861,6 +907,50 @@ impl Cellist {
                         speed.key(t, way * v * then / near, PUT);
                         place.key(t, then * sounding * size.length, PUT);
                     }
+                }
+                match a.bowing {
+                    Bowing::Tremolo => {
+                        // (As often as an arm turns; written stroke by stroke, a note is
+                        // one stroke. Each bites, and is let off: the pulse a tremolo is
+                        // heard by.)
+                        let often = Bowing::turns(crate::hz(a.pitch));
+                        let strokes = ((a.len as f32 * often) as usize).max(1);
+                        let each = a.len / strokes as f64;
+                        let rise = f64::from(how.rises(z, near))
+                            .clamp(0.04, 0.14)
+                            .min(0.4 * each);
+                        let firm = press.max(how.catches * how.weight * z * v / near);
+                        for j in 1..if strokes > 2 { strokes } else { 1 } {
+                            let at = on + each * j as f64;
+                            way = -way;
+                            speed.key(at - 0.5 * rise, 0.0, 0.5 * rise);
+                            speed.key(at, way * v, rise);
+                            force.key(at, 1.5 * firm, 0.3 * rise);
+                            force.key(at + 0.4 * each, firm, 0.4 * each);
+                        }
+                        done = false;
+                    }
+                    Bowing::Staccato => {
+                        // (It bites, moves a moment and stops on the string. A bigger
+                        // instrument's short stroke is a longer one.)
+                        let lasts = 0.08 * (size.length / Size::VIOLIN.length).powf(0.45);
+                        let lasts = f64::from(lasts).min(a.len);
+                        speed.key(on + lasts, 0.0, 0.02);
+                        force.key(on + lasts + 0.03, 0.0, 0.03);
+                        done = true;
+                    }
+                    Bowing::Pizzicato => {
+                        // (Over the end of the fingerboard, a sixth of what sounds from
+                        // the bridge.)
+                        plucks.push(Plucks {
+                            at: on - f64::from(PULLS),
+                            string: s,
+                            place: 0.17 * sounding * size.length,
+                            force: FINGER * z * 10f32.powf(a.loud / 20.0),
+                        });
+                        done = true;
+                    }
+                    _ => done = false,
                 }
                 // The lean: to this note's string, ahead of it.
                 let was = if k == 0 {
@@ -950,9 +1040,42 @@ impl Cellist {
                             sl.at.key(on - slides, at, slides);
                         }
                     } else if let Some(sl) = slot.filter(|_| !stays) {
-                        sl.at.key(lands - LAND, at, 0.0);
+                        // (Where a player scoops, it lands low and slides up.)
+                        let low = if k == 0 {
+                            how.scoop.min((over - 0.03).max(0.0))
+                        } else {
+                            0.0
+                        };
+                        if low > 0.0 {
+                            sl.at.key(
+                                lands - LAND,
+                                cello.stop(s, hz * 2f32.powf(-low / 12.0)),
+                                0.0,
+                            );
+                            sl.at.key(on, at, SCOOPS);
+                        } else {
+                            sl.at.key(lands - LAND, at, 0.0);
+                        }
                         sl.firm.key(lands - LAND, 0.0, 0.0);
                         sl.firm.key(lands - 0.9 * LAND, 1.0, LAND);
+                    }
+                    if let Bowing::Slide(by) = a.bowing
+                        && let Some(sl) = slots.get_mut(s).and_then(|x| x.get_mut(now))
+                    {
+                        // (The finger goes along through the whole note, never past the
+                        // open string, and the bow with it.)
+                        let far = f32::from(by.clamp(-Bowing::FAR, Bowing::FAR)).max(0.03 - over);
+                        let each = 0.98 * a.len / GLIDES as f64;
+                        for j in 0..GLIDES {
+                            let up = far * eased((j + 1) as f32 / GLIDES as f32);
+                            let hz = crate::hz(a.pitch + up)
+                                * 2f32.powf((off - ear.at(s, over + up)) / 1200.0);
+                            let at = on + each * j as f64;
+                            sl.at.key(at, cello.stop(s, hz), each);
+                            let left = sounding * 2f32.powf(-up / 12.0);
+                            place.key(at, near * left * size.length, each);
+                            notes.push((at + 0.5 * each, s, 1.0 / crate::hz(a.pitch + up)));
+                        }
                     }
                     if let Some(h) = held.get_mut(s) {
                         *h = (now, l.finger);
@@ -963,7 +1086,10 @@ impl Cellist {
                         .filter(|r| stays && r.slot == now && r.string == s && r.to >= on);
                     if let Some(r) = rocks {
                         r.to = on + a.len;
-                    } else if a.vibrato > 0.0 && a.len > WAITS + 0.1 {
+                    } else if a.vibrato > 0.0
+                        && a.len > WAITS + 0.1
+                        && !matches!(a.bowing, Bowing::Slide(_))
+                    {
                         rocked.push(Rocked {
                             string: s,
                             slot: now,
@@ -991,7 +1117,28 @@ impl Cellist {
             last_end = stroke.last().map_or(ask.at, |a| a.at + a.len);
             // (A rest after it: the bow comes off the string.)
             let next = asks.get(i + n).map_or(f64::INFINITY, |a| a.at);
-            if next > last_end + 0.08 {
+            if let (Some(a), Some(l)) = (stroke.last(), where_.last())
+                && a.bowing == Bowing::Pizzicato
+            {
+                // (What rings ends with its note under a hand laid on it, taken off for
+                // the next.)
+                let s = usize::from(l.string);
+                let off = (last_end + 0.12).min(next - AHEAD - LAND);
+                let now = held.get(s).map_or(0, |h| h.0);
+                if off > last_end
+                    && let Some(sl) = slots.get_mut(s).and_then(|x| x.get_mut(now))
+                {
+                    if l.finger == 0 {
+                        sl.at.key(last_end - LAND, 0.3 * cello.stop(s, 0.0), 0.0);
+                    }
+                    sl.firm.key(last_end, 0.4, LIFT);
+                    sl.firm.key(off, 0.0, LIFT);
+                }
+            }
+            // (After a stroke that is done before its note is, the bow comes from rest.)
+            if done {
+                last_end = last_end.min(next - 0.1);
+            } else if next > last_end + 0.08 {
                 force.key(last_end - 0.03, 0.0, 0.09);
                 speed.key(last_end + 0.02, 0.0, 0.1);
             }
@@ -1046,6 +1193,8 @@ impl Cellist {
             slots,
             rocked,
             rocking: 0,
+            plucks,
+            plucking: 0,
             shake,
             mute,
             phase: 0.0,
@@ -1058,6 +1207,7 @@ impl Cellist {
             lies,
             notes,
             note: 0,
+            glassy,
             feel: Feel::NEW,
             bow: Bow::UP,
             missed,
@@ -1112,6 +1262,9 @@ impl Cellist {
     fn feels(&mut self) {
         if let Some((_, string, period)) = self.notes.get(self.note).copied() {
             let slides = self.cello.felt(string).1 != 0.0;
+            let t = self.frame as f64 / f64::from(self.cello.rate());
+            let glass = self.glassy.iter().any(|g| (g.0..g.1).contains(&t));
+            let period = if glass { 0.0 } else { period };
             let back = self.cello.size().player.feels.2;
             self.feel
                 .step(slides, period, back, 1.0 / self.cello.rate());
@@ -1206,6 +1359,16 @@ impl Cellist {
                     firm: slot.firm.at(t),
                 };
             }
+        }
+        while let Some(p) = self.plucks.get(self.plucking).filter(|p| p.at <= t) {
+            let Some(share) = pulled((t - p.at) as f32) else {
+                self.plucking += 1;
+                continue;
+            };
+            if let Some(pull) = hand.pulls.get_mut(p.string) {
+                (pull.place, pull.force) = (p.place, p.force * share);
+            }
+            break;
         }
         let asked = || (self.weight.at(t), self.near.at(t));
         self.bow = how.leaning(bow, &self.feel, asked);
@@ -1392,6 +1555,7 @@ impl crate::Restore for Cellist {
             a.restore(b);
         }
         self.rocking = made.rocking;
+        self.plucking = made.plucking;
         self.phase = made.phase;
         self.wander.restore(&made.wander);
         (self.note, self.feel) = (made.note, made.feel);

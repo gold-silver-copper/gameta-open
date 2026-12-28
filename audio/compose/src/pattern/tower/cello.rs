@@ -13,7 +13,7 @@ use crate::pattern::line::{Line, Note};
 use crate::pattern::lower::beat;
 use crate::pattern::score::{Part, Strip, Turned, Voice};
 use crate::pattern::time::{Q, Refused, refuse};
-use dsp::cello::Ask;
+use dsp::cello::{Ask, Bowing};
 use std::any::Any;
 use synth::instruments::Kind as Role;
 use synth::instruments::node::{CellistPart, CelloPreset};
@@ -242,6 +242,7 @@ impl Player for CelloPlayer {
                     accent,
                     vibrato,
                     string: None,
+                    bowing: Bowing::Long,
                 });
                 join_at = n.at.plus(n.len).ok().filter(|_| !intent.short);
                 seated_notes.push(Placed {
