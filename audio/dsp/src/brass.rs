@@ -498,7 +498,7 @@ impl Bell {
             true => loose.max(SOAKS.0),
             false => loose,
         };
-        let slices = self.places.chunks_exact(LOOKS).map(|places| {
+        let slices = self.places.as_chunks::<LOOKS>().0.iter().map(|places| {
             let resists = |(left, wall): &(f32, f32)| patch.resists(*left, *wall, mutes, hands);
             let area = LOOKS as f32 / places.iter().map(resists).sum::<f32>();
             let whole = places.first().map_or(area, |(_, wall)| disc(*wall));
