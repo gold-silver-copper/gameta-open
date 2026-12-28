@@ -355,6 +355,12 @@ fn heard_and_no_click(part: usize) {
             let off: Vec<f32> = ends[0].iter().zip(&ends[1]).map(|(a, b)| a - b).collect();
             heard = loud(&off) / loud(&ends[0]).max(1e-9);
         }
+        // (Or a bass speaks with another voice than its own, which has no mouth.)
+        if heard < 0.02 && k.word == "mouth-size" {
+            let ends = [lo, hi].map(|x| render(&format!("(voice 2) ({} {x})", k.word), ""));
+            let off: Vec<f32> = ends[0].iter().zip(&ends[1]).map(|(a, b)| a - b).collect();
+            heard = loud(&off) / loud(&ends[0]).max(1e-9);
+        }
         if heard < 0.02 {
             wrong.push(format!("{name}: {} does nothing ({heard:.4})", k.word));
         }
@@ -371,7 +377,7 @@ fn heard_and_no_click(part: usize) {
     assert!(wrong.is_empty(), "{wrong:#?}");
 }
 
-const PARTS: usize = 6;
+const PARTS: usize = 12;
 
 macro_rules! parts {
     ($($name:ident $part:literal)*) => {
@@ -395,6 +401,12 @@ parts! {
     all_that_is_turned_is_heard_and_nothing_clicks_3 3
     all_that_is_turned_is_heard_and_nothing_clicks_4 4
     all_that_is_turned_is_heard_and_nothing_clicks_5 5
+    all_that_is_turned_is_heard_and_nothing_clicks_6 6
+    all_that_is_turned_is_heard_and_nothing_clicks_7 7
+    all_that_is_turned_is_heard_and_nothing_clicks_8 8
+    all_that_is_turned_is_heard_and_nothing_clicks_9 9
+    all_that_is_turned_is_heard_and_nothing_clicks_10 10
+    all_that_is_turned_is_heard_and_nothing_clicks_11 11
 }
 
 /// The measure hears a click that is planted.
