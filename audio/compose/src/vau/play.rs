@@ -1106,7 +1106,7 @@ pub(super) fn compass(i: Instrument, role: Kind) -> Option<(f32, f32)> {
 
 /// How many half steps an instrument can bend a note, up or down: what its
 /// own pitch has room for.
-fn bend_reach(i: Instrument) -> f32 {
+pub(super) fn bend_reach(i: Instrument) -> f32 {
     match i {
         Instrument::Brass(_) | Instrument::Sound(Sound::Wood(_)) => 2.0,
         Instrument::Sound(
@@ -2363,7 +2363,7 @@ fn apply_tether_rides(strip: &mut Strip, pts: &[(Q, f32, f32)]) -> Result<(), Re
 /// How much of what a stroke asks for is missing from what is heard: a bow
 /// and a breath, modelled as they are, get only brighter where a player would
 /// get louder as well. (Measured: a dozen notes at each of four strengths.)
-fn missing(i: Instrument) -> f64 {
+pub(super) fn missing(i: Instrument) -> f64 {
     match i {
         Instrument::Sound(Sound::Violin | Sound::Viola) => 0.8,
         Instrument::Sound(Sound::Upright) => 0.7,
