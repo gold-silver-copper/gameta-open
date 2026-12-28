@@ -81,25 +81,6 @@ impl Geodetic {
             alt_m: (r - 1.0) * EARTH_RADIUS_M,
         }
     }
-
-    /// East, north, up metres from `origin` (flat near it: a city, a
-    /// seafloor patch).
-    pub fn to_enu(self, origin: Geodetic) -> [f64; 3] {
-        let k = EARTH_RADIUS_M.to_radians();
-        let east = (self.lon - origin.lon) * k * origin.lat.to_radians().cos();
-        let north = (self.lat - origin.lat) * k;
-        [east, north, self.alt_m - origin.alt_m]
-    }
-
-    /// Back from [`Geodetic::to_enu`].
-    pub fn from_enu(enu: [f64; 3], origin: Geodetic) -> Geodetic {
-        let k = EARTH_RADIUS_M.to_radians();
-        Geodetic {
-            lat: origin.lat + enu[1] / k,
-            lon: origin.lon + enu[0] / (k * origin.lat.to_radians().cos().max(1e-9)),
-            alt_m: origin.alt_m + enu[2],
-        }
-    }
 }
 
 /// An Earth-centred equatorial direction (x to the vernal equinox, z to
@@ -434,11 +415,6 @@ mod tests {
                 && (back.lon - nyc.lon).abs() < 1e-9
                 && (back.alt_m - nyc.alt_m).abs() < 1e-3
         );
-        let near = Geodetic::new(40.76, -73.98, -20.0);
-        let enu = near.to_enu(nyc);
-        assert!(enu[0] > 0.0 && enu[1] > 0.0 && enu[2] == -320.0);
-        let back = Geodetic::from_enu(enu, nyc);
-        assert!((back.lat - near.lat).abs() < 1e-9 && (back.lon - near.lon).abs() < 1e-9);
         let pole = equatorial_to_ecliptic([0.0, 0.0, 1.0]);
         assert!((pole[2] - OBLIQUITY.cos()).abs() < 1e-12);
     }
