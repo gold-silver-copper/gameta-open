@@ -109,7 +109,7 @@ fn turned(line: &[(f64, f32)], t: f64, own: f32) -> f32 {
 impl Turns {
     /// How near the bridge the bow is at `t`, times where it would be.
     fn near(&self, t: f64) -> f32 {
-        2f32.powf(-turned(&self.place, t, 0.0))
+        2f32.powf(-turned(&self.place, t, 0.0) - super::size::pressed(turned(&self.force, t, 1.0)).1)
     }
 
     /// Whether the bow's hand is moved between these.
@@ -710,7 +710,7 @@ impl Cellist {
                 let on_node = |t: f64| node_by(&nodes, how.near(a.loud, turns.near(t)).clamp(0.04, most), most);
                 let near = on_node(a.at);
                 let v = how.pace(z, sounding, a.loud, a.len as f32) * near;
-                let lean = turned(&turns.force, a.at, 1.0);
+                let (lean, _, hair) = super::size::pressed(turned(&turns.force, a.at, 1.0));
                 let press = lean * how.weight * a.tone.clamp(0.3, 2.5) * z * v / near;
                 let on = a.at;
                 let again = if k > 0 { anew(i + k) } else { None };
@@ -792,7 +792,7 @@ impl Cellist {
                 (leant, drawn) = (press, v);
                 let (goes, over) = if slides > 0.0 { (on - slides, slides) } else { (on - 0.05, 0.12) };
                 place.key(goes, near * sounding * size.length, over);
-                flat.key(goes, how.tilted(10f32.powf(a.loud / 20.0), sounding), over);
+                flat.key(goes, how.tilted(10f32.powf(a.loud / 20.0), sounding) * hair, over);
                 // (Turned within the note: the bow is put anew as it goes,
                 // slower and heavier the nearer the bridge it comes, as it was
                 // for where the note began; and not before the stroke has
@@ -803,7 +803,9 @@ impl Cellist {
                     let steps = ((to - from) / PUT).floor().max(0.0) as usize;
                     for t in (0..steps).map(|k| from + PUT * k as f64) {
                         let then = on_node(t + PUT);
-                        let by = turned(&turns.force, t + PUT, 1.0) / lean.max(1e-3);
+                        let (by, _, thin) = super::size::pressed(turned(&turns.force, t + PUT, 1.0));
+                        let by = by / lean.max(1e-3);
+                        flat.key(t, how.tilted(10f32.powf(a.loud / 20.0), sounding) * thin, PUT);
                         force.key(t, press * by * near / then, PUT);
                         speed.key(t, way * v * then / near, PUT);
                         place.key(t, then * sounding * size.length, PUT);
@@ -949,13 +951,14 @@ impl Cellist {
             track.ready();
             track
         };
+        let asked_weight: Vec<(f64, f32)> = turns.force.iter().map(|p| (p.0, super::size::pressed(p.1).0)).collect();
         let [shake, mute, rock, unsteady, age, weight, near] = [
             (&turns.vibrato, 1.0),
             (&turns.mute, 0.0),
             (&turns.rock, 1.0),
             (&turns.unsteady, 1.0),
             (&turns.age, 0.0),
-            (&turns.force, 1.0),
+            (&asked_weight, 1.0),
             (&turns.place, 0.0),
         ]
         .map(|(line, own)| along_line(line, own));

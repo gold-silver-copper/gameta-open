@@ -178,6 +178,15 @@ pub struct Playing {
     pub wide: f32,
 }
 
+/// Bench only: hard weight's exponent, light's, octaves nearer an octave of weight, hair.
+pub static TRY: [std::sync::atomic::AtomicU32; 4] = [const { std::sync::atomic::AtomicU32::new(0) }; 4];
+/// What a weight that is asked for is to the arm: weight, octaves nearer, hair.
+pub fn pressed(asked: f32) -> (f32, f32, f32) {
+    let [a, l, p, q] = [0, 1, 2, 3].map(|k| f32::from_bits(TRY[k].load(std::sync::atomic::Ordering::Relaxed)));
+    let w = asked.max(0.1);
+    (w.powf(if w > 1.0 { a } else { l }), p * w.log2(), w.powf(-q))
+}
+
 impl Playing {
     /// `bow` under an arm that feels the string so: it leans in, heavier and
     /// nearer the bridge; and where that is not enough goes back to a plain
