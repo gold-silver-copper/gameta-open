@@ -587,12 +587,6 @@ impl Bands {
         }
     }
 
-    fn reset(&mut self) {
-        self.state = [(0.0, 0.0); BANDS];
-        self.energy = [0.0; BANDS];
-        self.frames = 0;
-    }
-
     fn feed(&mut self, x: f32) {
         for ((s, &(g, a1, a2)), e) in self
             .state
