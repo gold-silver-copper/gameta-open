@@ -254,20 +254,38 @@ fn a_string_asked_for_anything_rings_down() {
 
 #[test]
 fn a_bright_string_keeps_its_top_and_a_dull_one_loses_it() {
-    let top = |bright: f32| {
+    // How fast its fortieth partial falls, in dB a second: the string's own loss,
+    // whatever it was plucked with.
+    let falls = |bright: f32| {
         let mut string = KsString::new(RATE, 40.0, 110.0, 3.0, bright, 9);
         string.pulse(1.0, 0.13, 1.0);
         let x = take(9600, || string.run(0.0));
-        let mut hp = Biquad::highpass(RATE, 3000.0, 0.7);
-        rms(&x[4800..].iter().map(|v| hp.run(*v)).collect::<Vec<_>>()) / rms(&x[4800..])
+        let part = |x: &[f32]| 20.0 * tone(x, RATE, 4400.0).log10();
+        (part(&x[..4800]) - part(&x[4800..])) / 0.1
     };
-    let (dull, half, bright) = (top(0.0), top(0.5), top(1.0));
-    assert!(
-        bright > 1.3 * half && half > 1.1 * dull,
-        "{dull}, {half}, {bright}"
-    );
+    // What it is asked for: 60 dB in its 3 s at the note, and what a pass through
+    // the two taps takes of the partial beside the note, 110 times a second.
+    let asked = |bright: f32| {
+        let dark = 0.5 * (1.0 - bright);
+        let taps = |hz: f32| {
+            let across =
+                2.0 * dark * (1.0 - dark) * (1.0 - (std::f32::consts::TAU * hz / RATE).cos());
+            10.0 * (1.0 - across).log10()
+        };
+        20.0 + 110.0 * (taps(110.0) - taps(4400.0))
+    };
+    for bright in [0.0, 0.5, 1.0] {
+        let (falls, asked) = (falls(bright), asked(bright));
+        assert!(
+            (falls - asked).abs() < 1.0,
+            "{bright}: {falls} dB a second for {asked}"
+        );
+    }
+    // (A string a tenth duller than it should be is caught.)
+    let wrong = falls(0.4) - asked(0.5);
+    assert!(wrong > 1.0, "only {wrong} dB a second off");
     // Past 0..1 is the end of it.
-    assert!(top(7.0) == bright && top(-7.0) == dull);
+    assert!(falls(7.0) == falls(1.0) && falls(-7.0) == falls(0.0));
 }
 
 /// "In double precision, so a low mode is in tune": 30 Hz to a cent,
