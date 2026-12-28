@@ -220,7 +220,7 @@ impl Patch {
         hand: 0.0,
         turned: 0.0,
         eases: 0.0,
-        gain: 5.6e-4,
+        gain: 6.02e-4,
     };
     /// A tenor trombone. (The lips, the breath and the steepening of all
     /// four: of some thousand settings each, among those that speak at once,
@@ -249,7 +249,7 @@ impl Patch {
         hand: 0.0,
         turned: 0.65,
         eases: 0.0,
-        gain: 1.45e-3,
+        gain: 1.253e-3,
     };
     /// A horn in F (the French horn).
     pub const HORN: Patch = Patch {
@@ -276,7 +276,7 @@ impl Patch {
         hand: 0.25,
         turned: 0.35,
         eases: 2.5,
-        gain: 2.24e-3,
+        gain: 1.584e-3,
     };
     /// A tuba in B flat.
     pub const TUBA: Patch = Patch {
@@ -301,7 +301,7 @@ impl Patch {
         hand: 0.0,
         turned: 0.8,
         eases: 0.0,
-        gain: 4.9e-3,
+        gain: 3.03e-3,
     };
 
     /// The lowest and the highest note it plays (MIDI): the second
@@ -500,17 +500,18 @@ impl Bell {
             (area, 1.0 - rubs / radius(area).min(0.02))
         });
         let rim = radius(1.0 / patch.resists(0.0, patch.bell, mutes, hands));
-        // (What leaks through a mute's walls is as much stronger where the mute
-        // begins than at the rim as the bell is narrower there.)
-        let (long, end) = patch.mute();
-        let weaker = patch.wall(long + end) / patch.bell;
         let [straight, cup, harmon] = mutes;
         self.flare.shape(
             self.rate,
             std::iter::once((disc(patch.bore), 1.0)).chain(slices),
             (straight + cup) * disc(BODY * patch.bell),
             (rim, patch.bell),
-            weaker * ((straight + cup) * WALLS.0 + harmon * WALLS.1),
+            // (What an open bell lets out: of a wave much shorter than it all, which
+            // spreads from the bore to the rim; and of longer ones less, twice over.)
+            (
+                patch.bore / patch.bell * ((straight + cup) * WALLS.0 + harmon * WALLS.1),
+                1.45 * C / patch.flare,
+            ),
         );
     }
 

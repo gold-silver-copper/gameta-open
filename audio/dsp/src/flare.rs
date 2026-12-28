@@ -30,8 +30,8 @@ crate::restored! {
         /// The open end's low-pass, and how loud its pressure is heard.
         end: f32,
         heard: f32,
-        /// How much of what an open bell lets out comes through the walls of what
-        /// stands in it, from the body on, and that bell's own low-pass.
+        /// What comes through the walls of what stands in it: how much of a wave,
+        /// and the low-pass of what does not, twice over.
         walls: (f32, f32),
         /// What the rubbing takes of a standing pressure, which rubs at nothing:
         /// given back under the low-pass of [`STANDS`].
@@ -62,14 +62,15 @@ impl Flare {
 
     /// Given its shape: the area of each slice (from the one before it on) and
     /// what that leaves of a wave, the body's area, the radius of its mouth
-    /// where `wide` is that of the open one, and what comes through the walls.
+    /// where `wide` is that of the open one, and what comes through the walls
+    /// (how much of a wave, and over what in Hz).
     pub fn shape(
         &mut self,
         rate: f32,
         mut slices: impl Iterator<Item = (f32, f32)>,
         body: f32,
         (rim, wide): (f32, f32),
-        through: f32,
+        (through, over): (f32, f32),
     ) {
         // (An open end turns back all of a long wave and less of a short one:
         // Levine and Schwinger's end, as one pole.)
@@ -77,7 +78,7 @@ impl Flare {
         // (What is heard far off goes as the air moved, not as the pressure at
         // the rim: a narrow way out gives less of the same pressure.)
         (self.end, self.heard) = (end(rim), rim / wide);
-        self.walls = (through, end(wide));
+        self.walls = (through, pole(rate, over));
         let mut before = slices.next().map_or(1.0, |s| s.0);
         let joints = self.joints.iter_mut().zip(&mut self.rubs);
         for (k, ((joint, rub), (area, leaves))) in joints.zip(slices).enumerate() {
@@ -100,10 +101,9 @@ impl Flare {
         let turned = late.map(|z| low(self.end, z));
         let mut back = turned.map(|(re, im)| (-re, -im));
         let mut out = turned.map(|(re, im)| (1.0 - re, -im));
-        let mut past = out;
         for (k, (joint, rub)) in self.joints.iter().zip(&self.rubs).enumerate().rev() {
-            for (((back, out), past), (z, w)) in
-                (back.iter_mut().zip(&mut out).zip(&mut past)).zip(late.iter().zip(&turns))
+            for ((back, out), (z, w)) in
+                (back.iter_mut().zip(&mut out)).zip(late.iter().zip(&turns))
             {
                 let gone = (z.0 * rub, z.1 * rub);
                 // (The last slice is as long as half the others: its end lets
@@ -125,9 +125,6 @@ impl Flare {
                 };
                 let goes = over((1.0 + here.0, here.1), (1.0 + far.0, far.1));
                 *out = times(times(*out, to), goes);
-                if k == self.at {
-                    *past = *out;
-                }
                 *back = here;
             }
         }
@@ -137,10 +134,9 @@ impl Flare {
             *back = (back.0 - short * re, back.1 - short * im);
         }
         let (through, wide) = self.walls;
-        for ((out, past), z) in out.iter_mut().zip(past).zip(late) {
-            let reached = over(*out, past);
-            let kept = low(wide, z);
-            let leaks = times(reached, (1.0 - kept.0, -kept.1));
+        for (out, z) in out.iter_mut().zip(late) {
+            let (re, im) = low(wide, z);
+            let leaks = times((1.0 - re, -im), (1.0 - re, -im));
             *out = (
                 self.heard * out.0 + through * leaks.0,
                 self.heard * out.1 + through * leaks.1,
@@ -161,7 +157,7 @@ crate::restored! {
         hollow: Vec<f32>,
         slot: usize,
         end: f32,
-        leak: f32,
+        leaks: [f32; 2],
         stands: f32,
         /// What it lets out.
         pub lets: f32,
@@ -185,7 +181,7 @@ impl Within {
         for x in [&mut self.out, &mut self.back, &mut self.hollow] {
             x.fill(0.0);
         }
-        (self.end, self.leak, self.stands, self.lets) = (0.0, 0.0, 0.0, 0.0);
+        (self.end, self.leaks, self.stands, self.lets) = (0.0, [0.0; 2], 0.0, 0.0);
     }
 
     /// One sample: what comes back for the wave that `arrived` at it.
@@ -213,7 +209,12 @@ impl Within {
             *hollow = kept(shared - from);
         }
         self.slot = (self.slot + 1) % self.hollow.len().max(1);
-        self.leak += flare.walls.1 * (out - self.leak);
+        let (through, wide) = flare.walls;
+        let mut leaks = arrived;
+        for low in &mut self.leaks {
+            *low += wide * (leaks - *low);
+            leaks -= *low;
+        }
         let returned = at(&self.back, 0) + at(&self.adds, 0);
         let reached = (at(&self.out, last) + at(&self.adds, last)) * at(&flare.rubs, last);
         self.out.copy_within(..last, 1);
@@ -230,7 +231,7 @@ impl Within {
         if let Some(back) = self.back.last_mut() {
             *back = -self.end * at(&flare.rubs, last);
         }
-        self.lets = flare.heard * (reached - self.end) + flare.walls.0 * (out - self.leak);
+        self.lets = flare.heard * (reached - self.end) + through * leaks;
         self.stands += flare.short.1 * (arrived - self.stands);
         returned - flare.short.0 * self.stands
     }
