@@ -528,9 +528,9 @@ fn cello_family_coupled_physics_and_whole_part_cellist() {
             },
         ];
         // Direct standalone constructor check (for Track B Part 2 tower::Player).
-        let node = CellistNode::from_asks(*preset, RATE as f32, 7, &asks, 0);
-        assert_eq!(node.lies().len(), asks.len(), "{}: planned every note", preset.name);
-        assert!(node.ends() >= 1.6, "{}: ends after last note", preset.name);
+        let node = CellistNode::turned(*preset, RATE as f32, 7, std::slice::from_ref(&asks), &dsp::cello::Turns::default());
+        assert_eq!(node.cellists()[0].lies().len(), asks.len(), "{}: planned every note", preset.name);
+        assert!(node.cellists()[0].ends() >= 1.6, "{}: ends after last note", preset.name);
 
         // Song-engine integration + zero-alloc stepping + bit-for-bit reset/replay.
         let part = CellistPart::new(*preset, asks).seed(7);
@@ -550,6 +550,11 @@ fn cello_family_coupled_physics_and_whole_part_cellist() {
         // Full engine laws on CellistPart: twice, buffer sizes, offset,
         // in-place reset/seek, swap, zero allocation, zero steals.
         every_law(&format!("CellistPart {}", preset.name), &song, 2 * SECOND);
+        // And a chord, a bow to each of its lines.
+        let line = |up: f32| vec![Ask::new(0.05, 0.9, base + up), Ask::new(0.95, 0.9, base + up + 2.0)];
+        let chord = CellistPart::of_lines(*preset, [-3.0, 4.0, 9.0, 16.0].map(line).to_vec()).seed(7);
+        let held = solo(chord, |s, n| s.note(n, note(1, 0, 2 * SECOND as i64, ())));
+        every_law(&format!("a chord on a {}", preset.name), &held, 2 * SECOND);
         // A seek into its third note plays that note from there on, and not
         // the piece from its start: its pitch, about as loud; and a seek past
         // the end is silent.
