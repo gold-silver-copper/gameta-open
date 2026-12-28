@@ -737,7 +737,7 @@ fn heard_by_sight(p: &Piece, k: usize, original: &Originals) -> bool {
 // A rate can change the score even in a rest. Look only at the beats
 // changed by this omission, not the entire span of a list of rates.
 fn sway_over_a_note(p: &Piece, k: usize, written: &play::Song, other: &play::Song) -> bool {
-    use crate::pattern::score::{Out, Part};
+    use crate::pattern::score::Wobble;
 
     let from = p.versions[k].from;
     let until = p.versions[k + 1..]
@@ -763,16 +763,27 @@ fn sway_over_a_note(p: &Piece, k: usize, written: &play::Song, other: &play::Son
     let before = rates(other);
     // An answering growl may be the only player to sound the changed beat.
     rates(written).into_iter().any(|(beat, rate)| {
-        if before.get(&beat) == Some(&rate) { return false; }
+        if before.get(&beat) == Some(&rate) {
+            return false;
+        }
         let (who, at, len) = beat;
         let end = at.plus(len).unwrap();
         p.score.parts().iter().any(|(name, part)| {
-            let Part::Wobble(w) = part else { return false };
-            if *name != &*who { return false; }
+            let Some(w) = part.voice::<Wobble>() else {
+                return false;
+            };
+            if *name != &*who {
+                return false;
+            }
             w.notes.iter().any(|n| {
                 let a = at.max(n.at);
                 let b = end.min(n.at.plus(n.len).unwrap());
-                a < b && !matches!(&w.out, Out::Strip(s) if s.silent.iter().any(|cut| cut.from() <= a && b <= cut.to()))
+                a < b
+                    && !part
+                        .out()
+                        .silent
+                        .iter()
+                        .any(|cut| cut.from() <= a && b <= cut.to())
             })
         })
     })

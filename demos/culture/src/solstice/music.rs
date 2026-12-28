@@ -7,9 +7,8 @@
 //! - Act IV (30-40, Kintsugi Heart): D Hirajoshi (D-E-F-A-Bb) — kanun, bowl, cello, tapan forge strikes
 //! - Act V  (40-50, Eclipse Sanctuary): D Aeolian -> D open fifth — full mythic ensemble & gong
 
-use engine::music::{Parts as NoteMap, Score, build_song, envelope, stroke};
+use engine::music::{Parts as NoteMap, Score, build_song, stroke};
 use synth::score::{Song, Sound};
-use std::sync::OnceLock;
 
 pub const BPM: f32 = 60.0;
 pub const BARS: f64 = 50.0;
@@ -292,32 +291,16 @@ fn compose() -> NoteMap {
     p
 }
 
-pub struct Cues {
-    pub drum: Vec<f64>,
-    pub bell: Vec<f64>,
-    pub horn: Vec<f64>,
-}
-
-fn cues() -> &'static Cues {
-    static CUES: OnceLock<Cues> = OnceLock::new();
-    CUES.get_or_init(|| {
+engine::follow! {
+    once
+    pub struct Pulse {
+        drum: 3.8 = p.onsets_of(&[TAPAN, BODHRAN, TIMPANI], BPM),
+        bell: 1.4 = p.onsets_of(&[TBELL, BOWL, GONG], BPM),
+        horn: 1.8 = p.onsets_of(&[HORN, BANSURI, FLUTE], BPM),
+    }
+    given {
         let p = compose();
-        Cues {
-            drum: p.onsets_of(&[TAPAN, BODHRAN, TIMPANI], BPM),
-            bell: p.onsets_of(&[TBELL, BOWL, GONG], BPM),
-            horn: p.onsets_of(&[HORN, BANSURI, FLUTE], BPM),
-        }
-    })
-}
-
-/// Musical pulse envelopes at time `t` seconds: `(drum, bell, horn)`.
-pub fn pulse(t: f64) -> (f32, f32, f32) {
-    let c = cues();
-    (
-        envelope(&c.drum, t, 3.8),
-        envelope(&c.bell, t, 1.4),
-        envelope(&c.horn, t, 1.8),
-    )
+    }
 }
 
 pub struct Music;

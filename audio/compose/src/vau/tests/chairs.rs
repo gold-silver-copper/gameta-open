@@ -373,7 +373,7 @@ fn nobody_comes_off_a_tape_under_the_others() {
 /// who they are: what is off by a dB on one is off by it on all.
 #[test]
 fn a_level_counts_the_same_on_every_copy() {
-    use crate::pattern::score::{Out, Part};
+    use crate::pattern::score::Part;
     let deck = |who: &str, level: i32, copies: usize| -> f32 {
         let first = "(reel 120 0.3 (lead hook))".to_owned();
         let print = (0..copies).fold(first, |m, _| format!("(dub 0.3 {m})"));
@@ -387,9 +387,7 @@ fn a_level_counts_the_same_on_every_copy() {
         let (score, _) =
             super::super::play::score(&song).unwrap_or_else(|e| panic!("{who}: {e:?}"));
         let mut tapes = score.parts().iter().filter_map(|(_, p)| match p {
-            Part::Tape {
-                out: Out::Strip(s), ..
-            } => Some(s.track.level),
+            Part::Tape { out, .. } => Some(out.track.level),
             _ => None,
         });
         tapes.next().unwrap()
