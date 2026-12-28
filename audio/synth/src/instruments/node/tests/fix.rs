@@ -649,8 +649,7 @@ fn b2_an_organ_reed_bends() {
 /// A clavinet's note struck again at its pitch re-strikes its string: in a
 /// pool of one, no steal.
 fn d5_a_clavinet_struck_again_restrikes_its_string() {
-    use crate::instruments::Played;
-    use crate::instruments::node::{Clavinet, Hands, Tone};
+    use crate::instruments::node::{Clavinet, Tone};
     fn steals<K: Kind<Hit = Tone> + Clone>(row: K) -> u32 {
         Bench::new(row, 1, vec![Tone::at(64.0)])
             .at(0, Ev::On(1, 0, 1.0, 96_000))
