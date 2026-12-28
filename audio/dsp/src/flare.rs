@@ -7,6 +7,7 @@
 //! widths may change while it sounds.
 
 use crate::rest::kept;
+use crate::ring::Ring;
 use crate::tube::{C, over, pole, times};
 use std::f32::consts::PI;
 
@@ -27,7 +28,9 @@ crate::restored! {
         at: usize,
         long: usize,
         meet: [f32; 3],
-        /// The open end's low-pass, and how loud its pressure is heard.
+        /// The step from the last slice out to the rim, the open end's low-pass
+        /// there, and how loud its pressure is heard.
+        rim: f32,
         end: f32,
         heard: f32,
         /// What comes through the walls of what stands in it: how much of a wave,
@@ -53,6 +56,7 @@ impl Flare {
             at: at.clamp(1, slices - 1),
             long: long.max(2),
             meet: [1.0, 1.0, 0.0],
+            rim: 0.0,
             end: 1.0,
             heard: 1.0,
             walls: (0.0, 1.0),
@@ -88,6 +92,7 @@ impl Flare {
             }
             before = area;
         }
+        self.rim = (before - disc(rim)) / (before + disc(rim));
         let left: f32 = self.rubs.iter().product();
         self.short = (1.0 - left * left, pole(rate, STANDS));
     }
@@ -99,8 +104,12 @@ impl Flare {
         // What an open end of pole `a` sends back upside down.
         let low = |a: f32, z: (f32, f32)| over((a, 0.0), (1.0 - (1.0 - a) * z.0, (a - 1.0) * z.1));
         let turned = late.map(|z| low(self.end, z));
-        let mut back = turned.map(|(re, im)| (-re, -im));
-        let mut out = turned.map(|(re, im)| (1.0 - re, -im));
+        let mut back = turned.map(|(re, im)| {
+            let past = (1.0 - self.rim * re, -self.rim * im);
+            over((self.rim - re, -im), past)
+        });
+        // (What is let out is the pressure there is at the rim.)
+        let mut out = back.map(|(re, im)| (1.0 + re, im));
         for (k, (joint, rub)) in self.joints.iter().zip(&self.rubs).enumerate().rev() {
             for ((back, out), (z, w)) in
                 (back.iter_mut().zip(&mut out)).zip(late.iter().zip(&turns))
@@ -134,9 +143,11 @@ impl Flare {
             *back = (back.0 - short * re, back.1 - short * im);
         }
         let (through, wide) = self.walls;
-        for (out, z) in out.iter_mut().zip(late) {
+        for ((out, z), w) in out.iter_mut().zip(late).zip(turns) {
             let (re, im) = low(wide, z);
+            let (sin, cos) = (w * last as f32).sin_cos();
             let leaks = times((1.0 - re, -im), (1.0 - re, -im));
+            let leaks = times(leaks, (cos, -sin));
             *out = (
                 self.heard * out.0 + through * leaks.0,
                 self.heard * out.1 + through * leaks.1,
@@ -157,6 +168,8 @@ crate::restored! {
         hollow: Vec<f32>,
         slot: usize,
         end: f32,
+        /// What leaks, on its way: as late at the rim as what goes through.
+        passes: Ring<f32>,
         leaks: [f32; 2],
         stands: f32,
         /// What it lets out.
@@ -172,6 +185,7 @@ impl Within {
             back: none.clone(),
             adds: none,
             hollow: vec![0.0; flare.long],
+            passes: Ring::new(flare.joints.len()),
             ..Within::default()
         }
     }
@@ -181,6 +195,7 @@ impl Within {
         for x in [&mut self.out, &mut self.back, &mut self.hollow] {
             x.fill(0.0);
         }
+        self.passes.clear();
         (self.end, self.leaks, self.stands, self.lets) = (0.0, [0.0; 2], 0.0, 0.0);
     }
 
@@ -210,7 +225,8 @@ impl Within {
         }
         self.slot = (self.slot + 1) % self.hollow.len().max(1);
         let (through, wide) = flare.walls;
-        let mut leaks = arrived;
+        self.passes.push(arrived);
+        let mut leaks = self.passes.back(last);
         for low in &mut self.leaks {
             *low += wide * (leaks - *low);
             leaks -= *low;
@@ -227,11 +243,14 @@ impl Within {
         for (back, (adds, rub)) in self.back.iter_mut().zip(home) {
             *back = (*back + adds) * rub;
         }
-        self.end = kept(self.end + flare.end * (reached - self.end));
+        // (The step to the rim and the open end just after it, solved together.)
+        let (step, end) = (flare.rim, flare.end);
+        let past = ((1.0 + step) * reached + step * (1.0 - end) * self.end) / (1.0 - step * end);
+        self.end = kept(self.end + end * (past - self.end));
         if let Some(back) = self.back.last_mut() {
-            *back = -self.end * at(&flare.rubs, last);
+            *back = (step * reached - (1.0 - step) * self.end) * at(&flare.rubs, last);
         }
-        self.lets = flare.heard * (reached - self.end) + through * leaks;
+        self.lets = flare.heard * (past - self.end) + through * leaks;
         self.stands += flare.short.1 * (arrived - self.stands);
         returned - flare.short.0 * self.stands
     }
