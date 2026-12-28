@@ -15,6 +15,9 @@ pub const CEILING: f32 = -1.0;
 /// a lift might have to give way at once, and is that much smaller.
 const SIGHT: f64 = 0.1;
 
+/// Scratch.
+pub static TRACE: std::sync::Mutex<Vec<(u64, f32, f32, f32)>> = std::sync::Mutex::new(Vec::new());
+
 /// From engine frame `from` so many `db` up, and none by `until`.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Lift {
@@ -112,6 +115,7 @@ impl Lifted {
         then = then.min(self.left - (self.left - under).max(0.0) * share);
         then = then.min(now);
         self.left = then;
+        TRACE.lock().unwrap().push((n, now, then, line));
         (now, then)
     }
 }
