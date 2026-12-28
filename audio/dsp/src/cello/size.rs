@@ -178,6 +178,10 @@ pub struct Playing {
     pub wide: f32,
 }
 
+/// Bench only: node (0 off), speed (times), the arm's leaning (times).
+pub static TRY: [std::sync::atomic::AtomicU32; 3] = [const { std::sync::atomic::AtomicU32::new(0x3f80_0000) }; 3];
+fn tried(k: usize) -> f32 { f32::from_bits(TRY[k].load(std::sync::atomic::Ordering::Relaxed)) }
+
 impl Playing {
     /// `bow` under an arm that feels the string so: it leans in, heavier and
     /// nearer the bridge; and where that is not enough goes back to a plain
@@ -186,7 +190,7 @@ impl Playing {
     /// stay so to its end. (Too light by the bridge or too heavy, more of the
     /// same did not bring it round.)
     pub fn leaning(&self, mut bow: Bow, feel: &Feel, asked: impl FnOnce() -> (f32, f32)) -> Bow {
-        let (lean, back) = (feel.lean(), feel.slows());
+        let (lean, back) = (feel.lean() * tried(2), feel.slows());
         bow.force *= (1.0 + self.feels.0 * lean).max(0.2);
         bow.place *= 1.0 - self.feels.1 * lean.max(0.0);
         if back > 0.0 {
@@ -219,7 +223,7 @@ impl Playing {
     /// impedance `z`. (A heavier string gives more for the same bow: the arm
     /// evens them half way.)
     pub fn pace(&self, z: f32, sounding: f32, loud: f32, len: f32) -> f32 {
-        self.plain * self.quick(len) * 10f32.powf(loud / 20.0) * (self.even / z * sounding).sqrt()
+        tried(1) * self.plain * self.quick(len) * 10f32.powf(loud / 20.0) * (self.even / z * sounding).sqrt()
     }
 
     /// How near the bridge that note is asked for, `by` times where this player
@@ -262,6 +266,7 @@ const REACH: f32 = 0.35;
 /// sounds) to `near`, within [`REACH`] of it and no further out than `most`:
 /// where a bow is put that is asked for at `near`.
 pub fn node_by(nodes: &[f32], near: f32, most: f32) -> f32 {
+    if tried(0) == 0.0 { return near; }
     let within = nodes.iter().copied().filter(|n| *n <= most);
     let by = within.min_by(|a, b| (a - near).abs().total_cmp(&(b - near).abs()));
     by.unwrap_or(near).clamp((1.0 - REACH) * near, (1.0 + REACH) * near).min(most)
