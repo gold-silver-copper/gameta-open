@@ -325,13 +325,13 @@ const BODY: f32 = 0.52;
 /// How much of what an open bell lets out comes through the walls of a
 /// straight or a cup mute, and of a harmon. (With none, a pitch the hollow body
 /// swallows would lose all its odd harmonics, and be heard an octave up.)
-const WALLS: (f32, f32) = (0.15, 0.06);
-/// What a plunger's rubber, or a mute on its way in, takes of a wave a slice of
-/// it all but shut; and how far in the rubber touches. (With none, the room
+const WALLS: (f32, f32) = (0.15, 0.03);
+/// What a hand or a plunger's rubber, or a mute on its way in, takes of a wave a
+/// slice of it all but shut; and how far in the hand touches, and the rubber. (With none, the room
 /// behind it rings among the notes, and the lips leave a note for the other side
 /// of that.)
 const SOAKS: (f32, f32) = (0.1, 0.3);
-const TOUCHES: f32 = 0.61;
+const TOUCHES: (f32, f32) = (0.72, 0.61);
 /// What a straight mute's end, a cup's felt and a harmon's cork take of a wave a
 /// slice of the cup, or of the stem; and over what (Hz) a harmon keeps its top to itself. (Of hard walls
 /// alone, a trumpet's stem whistles at 4350 Hz.)
@@ -499,7 +499,8 @@ impl Bell {
         let rubs = 3e-5 * 500f32.sqrt() * slice;
         let filled = mutes.iter().sum::<f32>();
         let loose = SOAKS.1 * (8.0 * filled.min(1.0 - filled)).clamp(0.0, 1.0);
-        let soaks = match !patch.hand_in && hand > TOUCHES {
+        let (flesh, rubber) = TOUCHES;
+        let soaks = match hand > if patch.hand_in { flesh } else { rubber } {
             true => loose.max(SOAKS.0),
             false => loose,
         };
@@ -1342,7 +1343,7 @@ impl Brass {
             true => 2.85 * hand * (0.85 - hand),
             false => 0.45 * hand + 0.62 * turns.cup.powi(3),
         };
-        let muted = 0.42 * turns.mute.powi(3) + 2.5 * turns.harmon.powi(6);
+        let muted = 0.42 * turns.mute.powi(3) + 2.65 * turns.harmon.powi(6);
         self.aside * (1.0 + 0.4 * turns.away + held + muted)
     }
 }
