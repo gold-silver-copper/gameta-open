@@ -1235,6 +1235,8 @@ fn the(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
         Some("meter") => ev.song.meter,
         Some("round") => Q::bars(w.round),
         Some("role") => return Ok(word(call, &w.role)),
+        // (Who is being given this; a page's own word where nobody is.)
+        Some("who") => return Ok(word(call, w.who.as_deref().unwrap_or("nobody"))),
         Some("next") => return Ok(word(call, &w.next)),
         Some("chord") => Q::bars(root(&there_, w.now)),
         Some("heat") => fine(w.heat)?,

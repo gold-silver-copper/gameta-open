@@ -41,4 +41,4 @@
     (held (low way)))
   (section 8 full 0.95 (over way)
     (drums (hand 1.05 1 feet)) (guitars riff) (bass deep) (sub deep) (lead (answered line)) (held (low way)))
-  (section 8 close 0.25 (over far-way) (keys (arp 1 far-way)) (lead (far far-line))))
+  (section 8 close 0.25 (over far-way) (keys (arp 1 far-way)) (lead (faint far-line))))
