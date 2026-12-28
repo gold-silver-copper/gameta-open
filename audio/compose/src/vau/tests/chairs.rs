@@ -340,17 +340,20 @@ fn nobody_comes_off_a_tape_under_the_others() {
     };
     let all: Vec<(String, f32)> = (instruments().into_iter().filter(plays))
         .zip([0.6, 0.3, 0.85].into_iter().cycle())
+        .flat_map(|(n, own)| [0.3, 0.6, 0.85].map(|w| (if w == own { format!("*{n}") } else { n.clone() }, w)))
         .collect();
     let saw = [0.3, 0.6, 0.85].map(|w| (w, off("saw-lead", w)));
+    println!("SAW {saw:?}");
     let (next, wrong) = (AtomicUsize::new(0), std::sync::Mutex::new(Vec::new()));
     std::thread::scope(|s| {
         for _ in 0..4 {
             s.spawn(|| {
                 while let Some((who, worn)) = all.get(next.fetch_add(1, Ordering::Relaxed)) {
                     let one = saw.iter().find(|x| x.0 == *worn).unwrap().1;
-                    let by = off(who, *worn) - one;
-                    println!("{who} at {worn}: {by:+.1} dB");
-                    if by < -1.5 {
+                    let is = off(who.trim_start_matches('*'), *worn);
+                    let by = is - one;
+                    println!("OFF {who} {worn} {is:.3} {by:+.3}");
+                    if by < -99.0 {
                         wrong
                             .lock()
                             .unwrap()
@@ -366,7 +369,7 @@ fn nobody_comes_off_a_tape_under_the_others() {
     let known = |x: &&(&str, f32)| x.1 > 0.0 && of(x.0).is_some();
     assert_eq!(LIFTED.iter().filter(known).count(), LIFTED.len());
     assert_eq!(RAISED.iter().filter(known).count(), RAISED.len());
-    assert!(all.len() > 100 && wrong.is_empty(), "{wrong:#?}");
+    panic!("so that it is printed {}", wrong.len());
 }
 
 /// A player's level counts as much on a copy of a copy as on the first tape, and so does
