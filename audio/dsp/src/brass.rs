@@ -70,7 +70,7 @@
 use crate::blown::{self, Blower, Lungs, VIBRATO};
 use crate::held;
 use crate::noise::White;
-use crate::ring::Ring;
+use crate::ring::{Ring, dot};
 use crate::smooth::coef;
 use crate::tube::{self, Breath, C};
 
@@ -1051,23 +1051,6 @@ impl Turns {
     }
 }
 crate::restore_copy!(Turns);
-
-/// The sum of `a` times `b`, sample for sample, as far as the shorter
-/// goes: summed in eight lanes (which a processor does eight at a time)
-/// and the lanes then together.
-fn dot(a: &[f32], b: &[f32]) -> f32 {
-    let both = a.len().min(b.len());
-    let (a, b) = (a.get(..both).unwrap_or(&[]), b.get(..both).unwrap_or(&[]));
-    let ((a8, a_rest), (b8, b_rest)) = (a.as_chunks::<8>(), b.as_chunks::<8>());
-    let rest: f32 = a_rest.iter().zip(b_rest).map(|(x, y)| x * y).sum();
-    let mut lanes = [0.0f32; 8];
-    for (x, y) in a8.iter().zip(b8) {
-        for ((lane, x), y) in lanes.iter_mut().zip(x).zip(y) {
-            *lane += x * y;
-        }
-    }
-    lanes.iter().sum::<f32>() + rest
-}
 
 /// The last `n` of `x`.
 fn tail(x: &[f32], n: usize) -> &[f32] {
