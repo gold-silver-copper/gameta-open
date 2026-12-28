@@ -175,7 +175,7 @@
     (twin ,(whoever 'riff) (level ,(between 3 5)) (pan ,(pick 0.4 0.5 0.6)) (room ,(between -24 -18)))
     (bass bassgtr (level ,(between 5 7)) (room ,(between -24 -16)))
     (lead ,(whoever 'lead (reaching (- tonic 7) (+ tonic 19)) (likelier lead-guitar picked-lead)
-      (except dark-bell balafon vibes marimba music-box tonewheels theremin clean-keys worn-keys epiano pluck saw-pluck saron stab talkbox accordion master-accordion bandoneon kora koto bowl "lost behind the guitars: 5 to 22 dB less at 700-3200 Hz than a lead guitar")) (level 3) (room ,(between -14 -8)) (echo ,(between -26 -16)))
+      (except dark-bell balafon vibes marimba music-box tonewheels theremin clean-keys worn-keys epiano pluck saw-pluck saron stab talkbox accordion master-accordion bandoneon kora bowl "lost behind the guitars: 5 to 22 dB less at 700-3200 Hz than a lead guitar")) (level 3) (room ,(between -14 -8)) (echo ,(between -26 -16)))
     (second ,(whoever 'lead (reaching (- tonic 4) (+ tonic 23)) (likelier bowed synths)
       (except dark-bell balafon vibes marimba tonewheels clean-keys worn-keys pluck saron stab music-box "lost behind the guitars: 5 to 16 dB less at 700-3200 Hz than a violin or a synth")) (level 0) (pan 0.18) (room ,(between -14 -8)) (echo ,(between -26 -16)))
     (held ,(whoever 'pad) (level ,(between -5 -2)) (room -6))))

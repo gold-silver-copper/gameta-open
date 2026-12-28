@@ -209,7 +209,7 @@ impl Kit {
                 melody.play(Press::Note, hz(note), hold);
                 *off_at = t + seconds * 0.95;
             }
-            Kit::Harp { .. } => self.pluck(note, 0.5),
+            Kit::Harp { .. } => self.pluck(note, 0.44),
             Kit::Steps { marimba, .. } => marimba.play(note, t, 0.05),
             Kit::Voice { line, syllable, .. } => {
                 line.play(note, t, seconds * 0.85);
@@ -245,7 +245,7 @@ impl Kit {
                 *release = h.t + 0.045;
                 *run = 1.0;
             }
-            Kit::Harp { .. } => self.pluck(note, 0.35 * level),
+            Kit::Harp { .. } => self.pluck(note, 0.31 * level),
             Kit::Quanten(k) => k.update(note, level, h),
             Kit::Loch(k) => k.update(note, level, h),
             Kit::Kosmos(k) => k.update(note, level, h),
@@ -257,7 +257,7 @@ impl Kit {
         if let Kit::Harp { strings, next, .. } = self {
             if let Some(s) = strings.get_mut(*next % 8) {
                 s.tune(hz(note), 3.5);
-                s.pick(amp, 0.12, 0.35);
+                s.pulse(amp, 0.12, 0.35);
             }
             *next += 1;
         }

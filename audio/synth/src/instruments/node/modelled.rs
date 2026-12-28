@@ -63,10 +63,8 @@ pub struct Piece {
 }
 
 /// The pitched modelled instruments that are rows of [`Modelled`].
-pub const PITCHED: [Model; 10] = [
+pub const PITCHED: [Model; 8] = [
     Model::Bass,
-    Model::Tanpura,
-    Model::Sitar,
     Model::Acid,
     Model::Stab,
     Model::Sub,
@@ -91,7 +89,7 @@ impl Modelled {
         }
     }
 
-    /// Its row's name (the list's: "tumbao bass", "struck sitar"...).
+    /// Its row's name (the list's: "tumbao bass", "struck acid"...).
     pub fn name(&self) -> &'static str {
         name_of(self.model)
     }
@@ -102,10 +100,8 @@ impl Modelled {
 pub fn name_of(model: Model) -> &'static str {
     match model {
         Model::Bass => "tumbao bass",
-        Model::Sitar => "struck sitar",
         Model::Tabla => "struck tabla",
         Model::Darbuka => "struck darbuka",
-        Model::Tanpura => "struck tanpura",
         Model::Sub => "struck sub",
         Model::Reese => "struck reese",
         Model::Acid => "struck acid",
@@ -205,7 +201,7 @@ crate::song::kind!(Modelled {
         PITCH: Semitones = Held(-24.0, 24.0, 0.0) [Pitch],
         GAIN: Db = Held(-60.0, 12.0, 0.0) [Gain],
         TIMBRE: Ratio = Held(-1.0, 1.0, 0.0) [Timbre],
-        CORE: Ratio = Block(0.0, 3.0, 0.0) [Timbre]
+        CORE: Ratio = Block(0.0, 3.0, 0.0) [Timbre, Choice]
             as "core": "what it is made of: 0 its own, 1 saws, 2 hollow squares, 3 sines",
         TOP: Ratio = Block(-1.0, 1.0, 0.0) [Timbre] as "bright",
         BITE: Ratio = Block(-1.0, 1.0, 0.0) [Timbre] as "bite",
@@ -626,7 +622,7 @@ pub struct Parts {
 fn holds(model: Model) -> bool {
     matches!(
         model,
-        Model::Pad | Model::Tanpura | Model::Reese | Model::Lead | Model::Sub | Model::Acid
+        Model::Pad | Model::Reese | Model::Lead | Model::Sub | Model::Acid
     )
 }
 

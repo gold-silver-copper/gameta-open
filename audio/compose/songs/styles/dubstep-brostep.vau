@@ -189,7 +189,7 @@
   ; (A breath, where there would be three drops on end. The tune over broken chords.)
   (let a-breather '(section 4 still ,(nearly 0.32) (over way) (keys (loop (arp 1 way))) (lead (loop (far (free theme))))))
   ; (It closes in twice, and is there in its third bar: the last can be a question.)
-  (never-cold (seams-along (named-scenes (a-dubstep the-tune first-chords plan (with-breathers a-breather plan) parting (eval (nth journey 3) here)
+  (drops-begun (ideas-of-a-drop 'chord-in-front) (never-cold (seams-along (named-scenes (a-dubstep the-tune first-chords plan (with-breathers a-breather plan) parting (eval (nth journey 3) here)
     '(own ; brostep: what one of the two takes, the other gives up
       (use "style-dubstep-brostep")
       (phrase riff ,(eval '(re-rooted ,first-chords (quote ,(a-riff))) here))
@@ -228,4 +228,4 @@
       ,@(if (says plan 'struck-like) '(l (rewrite low-line as-written)) '(l))
       ; (It is the first growl again: a seam reads who is there from what is done.)
       (rewrite drop as-written the-finale (given-to snarl growl) (barks-at ,@(nth places 3)) (joined-by (held (loud -8 (loop (low way))))) ,stabs (joined-by (lead (loop (free theme))))))))
-    (brostep-seams))))
+    (brostep-seams)))))

@@ -431,7 +431,7 @@ crate::song::kind!(Wobble {
             as "fold": "how far it is torn: -1 only pressed, 0 its own, 1 folded over itself",
         THROAT: Ratio = Block(-1.0, 1.0, 0.0) [Timbre]
             as "throat": "how loud its throat speaks: -1 not at all, 0 its own, 1 most",
-        VOICE: Ratio = Block(0.0, 14.0, 0.0) [Timbre]
+        VOICE: Ratio = Block(0.0, 14.0, 0.0) [Timbre, Choice]
             as "voice": "whose sound it has: 0 its own, 1 to 14 yoi, talking, metallic, hollow, reese, torn, bell, pluck, underwater, radio, grinder, horn, plain, bright",
         ROUGH: Ratio = Block(-1.0, 1.0, 0.0) [Timbre]
             as "rough": "how far its sine is pushed about: -1 smooth, 0 its own, 1 rough",
