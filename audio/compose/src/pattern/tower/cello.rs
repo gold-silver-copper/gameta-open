@@ -69,6 +69,7 @@ impl PerformedCello {
         s: &mut SongBuilder,
         part: CellistPart,
     ) -> Result<NodeRef<CellistPart>, Refused> {
+        dsp::cello::player::EXACT.with_borrow_mut(|all| all.extend(part.lines.iter().map(|l| (*part.preset.size, part.seed, l.clone(), part.turns.clone()))));
         let node = s.add(part);
         let mut end = Q::ZERO;
         for n in self.notes.iter().flatten() {
