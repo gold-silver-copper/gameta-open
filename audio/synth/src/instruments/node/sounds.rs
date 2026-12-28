@@ -8,7 +8,7 @@
 //! tune, clean and about as loud, so that whatever is drawn can stay as it is.
 
 use crate::instruments::Kind as Role;
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::{Once, OnceLock};
 
 /// Words an instrument turns, each from one number to the other, together: bright
@@ -180,15 +180,21 @@ fn trees(text: &'static str) -> Result<Vec<Tree>, String> {
 /// A book, as its head says it is written.
 pub(super) fn read(text: &'static str) -> Result<Book, String> {
     let mut book = Book::default();
-    let mut levels = Vec::new();
+    let (mut before, mut loud) = (BTreeSet::new(), BTreeMap::new());
+    let one = |row: &Row| {
+        let (word, is) = (row.word, row.is);
+        format!("{word}: one row says how loud `{is}` is, not none or two")
+    };
     for tree in trees(text)? {
         match tree.list() {
             [Word("row"), Word(word), said @ ..] => {
                 let (row, level) = row_said(word, said).map_err(|e| format!("{word}: {e}"))?;
-                if book.rows.iter().any(|r| r.word == *word) {
+                if !before.insert(*word) {
                     return Err(format!("{word} has two lines"));
                 }
-                levels.extend(level.map(|_| (row.is, *word)));
+                if level.is_some() && loud.insert(row.is, row).is_some() {
+                    return Err(one(&row));
+                }
                 book.rows.push(row);
             }
             [Word("kinds"), who, draws @ ..] => {
@@ -206,18 +212,9 @@ pub(super) fn read(text: &'static str) -> Result<Book, String> {
         }
     }
     // (Whoever says no level is of another's sound, and as loud.)
-    let whole = book.rows.clone();
     for row in &mut book.rows {
-        let mut own = levels.iter().filter(|l| l.0 == row.is);
-        let (Some((_, own)), None) = (own.next(), own.next()) else {
-            return Err(format!(
-                "{}: one row says how loud `{}` is, not none or two",
-                row.word, row.is
-            ));
-        };
-        if let Some(own) = whole.iter().find(|r| r.word == *own) {
-            (row.level, row.raised, row.lifted) = (own.level, own.raised, own.lifted);
-        }
+        let own = loud.get(row.is).ok_or_else(|| one(row))?;
+        (row.level, row.raised, row.lifted) = (own.level, own.raised, own.lifted);
     }
     Ok(book)
 }
