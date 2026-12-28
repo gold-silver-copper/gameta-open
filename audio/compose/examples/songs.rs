@@ -4,7 +4,7 @@ use compose::vau;
 use dsp::cello::{Cellist, player::EXACT};
 fn main() {
     let grown = "0.5 0.5 0.5 0.5 2 2 2 2";
-    for force in ["0.35", "0.5", "0.7", "1", "1.4", "2", "2.8", grown] {
+    for force in ["0.4", "0.5", "0.7", "1", "1.4", "2", "2.2", grown] {
         let text = format!("(song t (bpm 120) (key d minor) (players (it cello)) (section 2 full (it (shaped bow-force (shape {force}) (tune (1 8))))))");
         EXACT.with_borrow_mut(Vec::clear);
         let (score, _) = vau::score("song", &text, vau::shelf).unwrap();
