@@ -1137,7 +1137,7 @@ impl Cellist {
                 };
             }
         }
-        let asked = (self.weight.at(t), self.near.at(t));
+        let asked = || (self.weight.at(t), self.near.at(t));
         self.bow = how.leaning(bow, &self.feel, asked);
         if self.frame % MUTES < 3 {
             self.cello.mute(self.mute.at(t));
