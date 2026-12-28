@@ -36,6 +36,9 @@ mod stage;
 fn main() -> Result<(), String> {
     let launch = window::Launch::from_env(window::Seeded::No)?;
     let args = &launch.args;
+    if args.first().is_some_and(|a| a == "--scores") {
+        return scores(args.get(1..).unwrap_or(&[]));
+    }
     if args.iter().any(|a| a == "--sets") {
         for name in sets::all() {
             println!("{name}");
@@ -167,4 +170,50 @@ fn resolve_movie_path(path: &str) -> std::path::PathBuf {
         return from_manifest;
     }
     p.to_path_buf()
+}
+
+
+/// Scratch: every film's music as WAV files.
+fn scores(what: &[String]) -> Result<(), String> {
+    use score::Mood::*;
+    fn write(name: &str, seconds: f32, r: &mut dyn synth::play::Render) -> Result<(), String> {
+        let mut samples = vec![0.0f32; (seconds * dsp::SR) as usize * 2];
+        for piece in samples.chunks_mut(2048) {
+            r.render(piece);
+        }
+        let all = (samples.iter().map(|x| x * x).sum::<f32>() / samples.len() as f32).sqrt();
+        println!("WAV {name} {seconds:.0} s {:.2} dB", 20.0 * all.log10());
+        synth::play::wav::write(std::path::Path::new(name), &samples).map_err(|e| e.to_string())
+    }
+    let read = |name: &str| -> Result<movie::Movie, String> {
+        let text = std::fs::read_to_string(resolve_movie_path(name)).map_err(|e| format!("{name}: {e}"))?;
+        movie::parse(&text).map_err(|e| e.to_string())
+    };
+    for w in what {
+        match w.as_str() {
+            "theme" => {
+                let order = [Clock, Dawn, Elegy, March, Battle, Requiem, Lament, Triumph, Morning].map(|m| (6, m));
+    let mut theme = synth::score::Seq::of(&score::song(&order, true)?);
+            theme.warm();
+                write("theme.wav", 54.0 * score::BAR_SECONDS + 3.0, &mut theme)?;
+            }
+            "werk" => {
+                let m = read("movies/das-werk.film")?;
+                let shots: Vec<werkmusik::Shot> = m.shots.iter().map(|s| werkmusik::Shot { bars: s.bars, style: s.style.clone(), mood: s.mood }).collect();
+                let bars: u32 = shots.iter().map(|s| s.bars).sum();
+                write("werk.wav", bars as f32 * 240.0 / m.bpm + 3.0, &mut werkmusik::Werk::new(m.bpm, &shots))?;
+            }
+            "chip" => {
+                let m = read("movies/terminal.film")?;
+                let shots: Vec<(u32, String)> = m.shots.iter().map(|s| (s.bars, s.set.clone())).collect();
+                let mut song = chip::Chip::new(m.bpm, &shots)?;
+                write("chip.wav", song.seconds(), &mut song)?;
+            }
+            seed => {
+                let n = seed.parse().map_err(|_| format!("what is {seed}?"))?;
+                dub::player::wav(n, &format!("dub-{n}.wav"))?;
+            }
+        }
+    }
+    Ok(())
 }
