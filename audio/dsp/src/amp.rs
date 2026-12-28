@@ -45,10 +45,16 @@ const MADE: [(f32, f32); STAGES] = [(1.0, -0.3), (4.0, -0.5), (2.5, -0.2)];
 /// The stages are reckoned four numbers at a time, the last of them idle.
 type Lanes = [f32; 4];
 
-/// The same done in every lane.
+/// `f` in every lane.
 #[inline(always)]
-fn lanes(f: impl Fn(usize) -> f32) -> Lanes {
-    std::array::from_fn(f)
+fn each([a, b, c, d]: Lanes, f: impl Fn(f32) -> f32) -> Lanes {
+    [f(a), f(b), f(c), f(d)]
+}
+
+/// `f` of two, lane by lane.
+#[inline(always)]
+fn with([a, b, c, d]: Lanes, [e, g, h, i]: Lanes, f: impl Fn(f32, f32) -> f32) -> Lanes {
+    [f(a, e), f(b, g), f(c, h), f(d, i)]
 }
 
 #[inline(always)]
@@ -98,13 +104,14 @@ crate::params!(Triodes {
 impl Triodes {
     /// The stages, built for the high rate `high`.
     fn new(high: f32) -> Triodes {
-        let made = |k: usize| MADE.get(k).copied().unwrap_or_default();
+        let [a, b, c] = MADE;
+        let bias = [a.1, b.1, c.1, 0.0];
         let corner = OnePole::weight(high, 30.0);
         Triodes {
             high,
-            gain: lanes(|k| made(k).0),
-            bias: lanes(|k| made(k).1),
-            rest: lanes(|k| triode(made(k).1)),
+            gain: [a.0, b.0, c.0, 0.0],
+            bias,
+            rest: each(bias, triode),
             made: [0.0; 4],
             shift: [0.0; 4],
             charge: 1.0 / (0.01 * high),
@@ -134,17 +141,23 @@ impl Part for Triodes {
         let along = |new: f32, [a, b, c, _]: Lanes| [new, a, b, c];
         let x = along(x, self.made);
         let by = along(self.couple_to, self.couple_by);
-        let (gain, bias, rest) = (self.gain, self.bias, self.rest);
-        let (shift, miller, couple) = (self.shift, self.miller, self.couple);
         let (charge, settle, miller_by) = (self.charge, self.settle, self.miller_by);
-        let u = lanes(|k| gain[k] * x[k] + bias[k] + shift[k]);
-        let y = lanes(|k| triode(u[k]) - rest[k]);
-        self.shift =
-            lanes(|k| settled((shift[k] * settle - charge * u[k].max(0.0)).clamp(-0.4, 0.0)));
-        let miller = lanes(|k| settled(miller[k] + miller_by * (y[k] - miller[k])));
-        let couple = lanes(|k| settled(couple[k] + by[k] * (miller[k] - couple[k])));
-        self.made = lanes(|k| miller[k] - couple[k]);
-        (self.miller, self.couple, self.couple_by) = (miller, couple, by);
+        let driven = with(with(self.gain, x, |g, x| g * x), self.bias, |x, b| x + b);
+        let u = with(driven, self.shift, |x, s| x + s);
+        let y = with(each(u, triode), self.rest, |y, rest| y - rest);
+        // (Not `max`: four at a time, a browser has none that minds what is no number.)
+        let draws = each(u, |u| if u > 0.0 { charge * u } else { 0.0 });
+        let shift = with(self.shift, draws, |s, d| (s * settle - d).clamp(-0.4, 0.0));
+        self.shift = each(shift, settled);
+        // (A low-pass's step: so much of the way to its input.)
+        let step = |at: Lanes, by: Lanes, to: Lanes| {
+            let way = with(by, with(to, at, |to, at| to - at), |by, way| by * way);
+            each(with(at, way, |at, way| at + way), settled)
+        };
+        self.miller = step(self.miller, [miller_by; 4], y);
+        self.couple = step(self.couple, by, self.miller);
+        self.couple_by = by;
+        self.made = with(self.miller, self.couple, |m, c| m - c);
         let [_, _, out, _] = self.made;
         out
     }
