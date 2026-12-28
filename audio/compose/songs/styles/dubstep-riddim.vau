@@ -239,7 +239,7 @@
     '(l ,(a-falling-in) drop ,@elsewhere ,short up ,@growled ,@further ,wide-and-down ,@sung ,@bent-drop ,@way-out-from)))
   ; (A breath, where there would be three drops on end. The loop goes on, from far off.)
   (let a-breather '(section 4 still ,(nearly 0.32) (over way) (wub (loop (far (wobbled sway (low (low (free riff))))))) (lead (loop (far (free theme))))))
-  (drops-begun (ideas-of-a-drop) (loop-comes (pick 0 1) (far-at-least (each-seam goes-on-far (never-cold (seams-along (named-scenes '(page
+  (drops-begun (ideas-of-a-drop 'late-bass) (loop-comes (pick 0 1) (far-at-least (each-seam goes-on-far (never-cold (seams-along (named-scenes '(page
     ; riddim: one loop, bent further every eight bars
     (use "forms")
     (use "bending")

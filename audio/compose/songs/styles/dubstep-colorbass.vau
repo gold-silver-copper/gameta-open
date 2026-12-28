@@ -118,7 +118,7 @@
   ; (Where the third voice is, from which beat of the eight bars and for how long: at
   ; first, from the first calm on, and from the next.)
   (let parting (a-parting))
-  (let places (pick '(l (l 12 4) (l 20 4) (l 8 4)) '(l (l 24 4) (l 12 4) (l 4 4)) '(l (l 8 4) (l 24 4) (l 16 4)) '(l (l 16 4) (l 4 4) (l 20 4))))
+  (let places (pick '(l (l 12 4) (l 20 4) (l 8 4)) '(l (l 24 4) (l 12 4) (l 4 4)) '(l (l 8 4) (l 28 4) (l 16 4)) '(l (l 16 4) (l 12 4) (l 24 4))))
   (let the-sway (a-sway))
   (let moved-sway (one-that-moves (pick '(l (traded 3 4) turned-round) '(l turned-round (traded 2 4)) '(l (traded 2 7) turned-round) '(l turned-round (traded 4 8))) 1 the-sway '(past ,the-sway)))
   ; (Said back to front, if that is any other wobble.)
@@ -180,7 +180,7 @@
     '(l ,(an-opening) up drop ,@coloured ,@elsewhere ,lush-and-down ,@bared ,@sung ,@way-out)))
   ; (A breath, where there would be three drops on end. The chords as they are by now, alone.)
   (let a-breather '(section 4 still ,(nearly 0.32) (over way) (held (loop way))))
-  (drops-begun (ideas-of-a-drop) (never-cold (seamed '(page
+  (drops-begun (ideas-of-a-drop 'late-bass) (never-cold (seamed '(page
     ; colorbass: the chords change colour, and everybody is made of them
     (use "forms")
     (use "bending")

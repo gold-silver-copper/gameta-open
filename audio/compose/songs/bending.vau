@@ -291,7 +291,9 @@
 ; The ideas a listener told apart by ear, and the ways to go each: the sub first and
 ; the others on two; half a bar's wait; a voice that is answered from an octave below; everybody
 ; stopped before the second bar; short blows in thirds; and a wall from the one on.
-(op ideas-of-a-drop () here '(ideas (sub-first all-on-two snare-on-two) (wait late-bass) (tease called-high) (breath stops-on-four blow) (stabs dead-thirds)
+; (Who waits comes in with their own line, `late-bass`, or, where that may rest there,
+; with a blow, `late-blow`.)
+(op ideas-of-a-drop (waiting) here '(ideas (sub-first all-on-two snare-on-two) (wait ,waiting) (tease called-high) (breath stops-on-four blow) (stabs dead-thirds)
   (wall break-under long-fall break-under long-fall straight)))
 ; A way says for whom it holds what back: beats, what they have meanwhile (`it` is
 ; their own line), and what is struck as they come in; `other` is the voice that is
@@ -303,6 +305,7 @@
   (all-on-two (drums 5/4 (par (seq (rest 1) (grid (kick "X"))) (after 1/4 crash-in))) (wub 1 (rest 1)) (other 1 (rest 1)) (held 1 (rest 1)) (keys 1 (rest 1)))
   (snare-on-two (drums 4 (par (grid (snare "----X-----------") (kick "--------X---X-X-")) (after 1/4 crash-in))) (sub 4 (low-blows "X-------X---X-X-")) (other 4 (mouth-blows (rates 4) "....X--.........")) (wub 4 (mouth-blows (rates 2) "........X---X-X-")) (held 4 (rest 4)) (keys 4 (rest 4)))
   (late-bass (sub 2 (rest 2)) (wub 2 (rest 2)) (other 2 (rest 2)))
+  (late-blow (sub 4 (low-blows "........X-------")) (wub 4 (mouth-blows (rates 2 2 2 1) "........X-------")) (other 4 (rest 4)))
   (called-high (drums 4 (grid (kick "X-------X---X---") (snare "--------X-------"))) (sub 4 (low-blows "........X---X---")) (other 4 (mouth-blows (rates 8) "X.X.X-..........")) (wub 4 (wobbled (rates 1/2 1/2 2 2) (pulse "........X---X---" (take 1 (roots (low (low (low way)))))))) (held 4 (rest 4)) (keys 4 (rest 4)))
   (stops-on-four (drums 4 (seq (take 3/4 it) (rest 1)) crash-in) (sub 4 (seq (take 3/4 it) (rest 1))) (wub 4 (seq (take 3/4 it) (rest 1))) (other 4 (seq (take 3/4 it) (rest 1))) (held 4 (seq (take 3/4 it) (rest 1))) (keys 4 (seq (take 3/4 it) (rest 1))))
   (blow (drums 4 (par (grid (kick "X---------------") (snare "--------------xx")) crash-in) crash-in) (sub 4 (low-blows "X-------------.."))
@@ -327,7 +330,7 @@
 (op begun-by (row l what) here
   (if row '(,(called l) (begun ,(nth row 1) ,(if (says row 'it) (put-for 'it what (nth row 2)) (nth row 2)) ,what ,@(if (< 2 (count row)) (tail (tail row)) '(none)))) l))
 ; (Deep stays calm: nobody calls or stabs there.)
-(op calm-ideas () here '(ideas ,@(each k 2 (nth (ideas-of-a-drop) k)) ,(nth (ideas-of-a-drop) 4) ,(nth (ideas-of-a-drop) 6)))
+(op calm-ideas (ideas) here '(ideas ,(nth ideas 1) ,(nth ideas 2) ,(nth ideas 4) ,(nth ideas 6)))
 ; Each drop of a page's song begun by one of these ideas: never the one before, and
 ; none again while another has not been. Its ways take turns. Who asks before the line
 ; does not strike on it; and a loop that has come near goes on.
@@ -355,7 +358,7 @@
   (if (< (* 2 (count idea)) k) 'none
     (if (* (goes-with one led-by) (if (< k (count idea)) (- 1 (says so-far one)) 1)) one (a-way-of idea led-by so-far turn (+ k 1)))))
 (op goes-with (one led-by) here
-  (if (says led-by 'asks) (says '(w all-on-two snare-on-two late-bass stops-on-four straight) one)
+  (if (says led-by 'asks) (says '(w all-on-two snare-on-two late-bass late-blow stops-on-four straight) one)
     (if (says led-by 'comes-near) (says '(w stops-on-four blow dead-thirds break-under straight) one) 1)))
 ; (What changes nothing is not said: a drop is straight that is as it was written.)
 (op says-how (drop-lines lines begun-by-each line) here

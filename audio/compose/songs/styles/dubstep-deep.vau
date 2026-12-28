@@ -184,7 +184,7 @@
     '(l ,(an-opening) up drop ,@elsewhere ,rested up ,@first-air ,@sung-air ,@way-out)))
   ; (A breath, where there would be three drops on end. The hall, and the tune in it.)
   (let a-breather '(section 4 still ,(nearly 0.32) (over way) (held (loop (low way))) (lead (loop (far (free theme))))))
-  (drops-begun (calm-ideas) (never-cold (seamed '(page
+  (drops-begun (calm-ideas (ideas-of-a-drop 'late-blow)) (never-cold (seamed '(page
     ; deep: a line for the sub, and more and more room in it
     (use "forms")
     (use "bending")

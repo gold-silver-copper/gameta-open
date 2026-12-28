@@ -749,7 +749,7 @@ fn genres_b_dubstep_marks_and_laws() {
 /// (`ideas-of-a-drop`, songs/bending.vau).
 const DROP_IDEAS: &[(&str, &[&str])] = &[
     ("the sub first", &["all-on-two", "snare-on-two"]),
-    ("a wait", &["late-bass"]),
+    ("a wait", &["late-bass", "late-blow"]),
     ("a tease", &["called-high"]),
     ("a breath", &["stops-on-four", "blow"]),
     ("stabs", &["dead-thirds"]),
@@ -803,7 +803,7 @@ fn dubstep_begins_otherwise(
             s < 0.5 && !bass.iter().chain(&sub).any(|t| *t > 11.6)
         }
         "all-on-two" | "snare-on-two" => s < 0.5 && (3.5..8.5).contains(&b),
-        "late-bass" => (7.5..9.5).contains(&s) && b > 7.5,
+        "late-bass" | "late-blow" => (7.5..9.5).contains(&s) && b > 7.5,
         "called-high" => b < 0.5 && (7.5..8.5).contains(&s),
         "stops-on-four" => b < 0.5 && !bass.iter().chain(&sub).any(|t| *t > 11.6),
         "blow" => b < 0.5 && bass.len() == 1,
