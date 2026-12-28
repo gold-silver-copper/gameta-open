@@ -3350,7 +3350,7 @@ fn a_bow_and_a_breath_play_softly_when_asked() {
             "(song t (bpm 120) (key c major) (players (a {who})) (section 4 full (a {line})))"
         );
         let s: Song = song("t", &text, books).unwrap();
-        let ride = swells(s.players[0].instrument, &s.music.events).unwrap()?;
+        let ride = swells(s.players[0].row, &s.music.events).unwrap()?;
         let at = |b| ride.points().iter().find(|p| p.0 == Q::bars(b)).unwrap().1;
         Some((0..4).map(at).collect())
     };

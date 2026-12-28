@@ -116,7 +116,7 @@ const VIBES: u64 = 15;
 
 /// The tracks: (id, name, row, pan, room, level).
 pub const TRACKS: [Seat; 15] = [
-    (SUB, "sub", "sub", 0.0, 0.0, 0.62),
+    (SUB, "sub", "picked bass", 0.0, 0.0, 0.565),
     (PING, "ping", "bell", 0.0, 0.75, 0.42),
     (BOX, "glitch bells", "music box", 0.25, 0.45, 0.45),
     (SQUARE, "square", "square lead", -0.15, 0.4, 0.34),
@@ -129,7 +129,7 @@ pub const TRACKS: [Seat; 15] = [
     (STAB, "stab", "stab", -0.2, 0.5, 0.3),
     (REESE, "reese", "reese bass", 0.0, 0.1, 0.34),
     (GLASS, "glass", "glass", 0.35, 0.7, 0.289),
-    (SYNTH, "synth", "supersaw lead", 0.2, 0.55, 0.3),
+    (SYNTH, "synth", "harmonica", 0.2, 0.55, 0.467),
     (VIBES, "vibes", "vibes", -0.35, 0.6, 0.34),
 ];
 
@@ -421,7 +421,7 @@ fn sky(p: &mut Parts, i: usize, at: u32) {
     if (106..113).contains(&i) || outro {
         let line = [7, 9, 11, 14, 11, 9, 7];
         if let Some(d) = line.get(n as usize % 7) {
-            p.tone(SYNTH, beat(0), E8 * 9, deg(64, mode, *d), 0.55);
+            p.tone(SYNTH, beat(0), E8 * 9, deg(52, mode, *d), 0.55);
         }
     }
     if outro {

@@ -12,10 +12,9 @@
 //! - III, up (116-156 s, 4/4 at 72, E Lydian: a tone up at the launch):
 //!   a timpani roll and the brass call at liftoff, then strings and a choir
 //!   on E, F#/E, C#m, G#m; hushed round the Moon.
-//! - IV, out (156-232 s, 4/4 at 60): a lone synthesizer over a sub drone,
+//! - IV, out (156-232 s, 4/4 at 60): a lone cello over a sub drone,
 //!   long notes in E Lydian, one note held for the Pale Blue Dot, and the
-//!   conch's call again on the synthesizer, an octave up, as the probes
-//!   leave.
+//!   conch's call again on the cello, as the probes leave.
 //!
 //! The song runs at 60 BPM (a beat is a second) and every note is placed
 //! at its real second; [`Music::tempo`] gives the pictures the acts' bars.
@@ -115,13 +114,13 @@ pub const TRACKS: [Seat; 19] = [
     (FIDDLE, "fiddle", "fiddle", -0.2, 0.45, 0.5),
     (REED, "concertina", "oboe", 0.2, 0.45, 0.42),
     (BASS, "bass", "upright", 0.0, 0.25, 0.55),
-    (BODHRAN, "bodhran", "bodhran", 0.05, 0.3, 1.531),
+    (BODHRAN, "bodhran", "bodhran", 0.05, 0.3, 0.7),
     (TIMPANI, "timpani", "timpani", 0.0, 0.6, 0.6),
     (BRASS, "brass", "trumpet", 0.1, 0.7, 0.45),
     (STRINGS, "strings", "strings", 0.0, 0.75, 0.5),
     (CHOIR, "choir", "choir", 0.0, 0.85, 0.45),
     (CELLO, "low strings", "upright", -0.1, 0.6, 0.4),
-    (SYNTH, "synth", "theremin", 0.0, 0.85, 0.42),
+    (SYNTH, "synth", "cello", 0.0, 0.85, 0.673),
     (SUB, "sub", "sub", 0.0, 0.0, 0.32),
 ];
 
@@ -144,7 +143,7 @@ impl Strokes {
             lo: Sound::Stroke("low"),
             hi: Sound::Stroke("high"),
             moku: Sound::Stroke("hit"),
-            bom: Sound::Stroke("bom"),
+            bom: Sound::Stroke("boom"),
             tap: Sound::Stroke("tap"),
             rim: Sound::Stroke("rim"),
         }
@@ -449,8 +448,8 @@ fn up(p: &mut Parts, b: &Bar) {
 
 // ---------------------------------------------------------------- IV. out
 
-/// The synthesizer's line, a note a bar or two: (bar of the act, beat,
-/// beats long, MIDI) in E Lydian.
+/// The lonely line, a note a bar or two, an octave over the cello that plays it: (bar of
+/// the act, beat, beats long, MIDI) in E Lydian.
 const SYNTH_LINE: [(u32, f64, f64, f32); 16] = [
     (0, 0.0, 6.0, 71.0),
     (1, 2.0, 2.0, 73.0),
@@ -479,15 +478,15 @@ fn out(p: &mut Parts, b: &Bar) {
     }
     for &(bar, beat, len, m) in &SYNTH_LINE {
         if bar == n {
-            p.tone(SYNTH, b.at(beat), len * b.beat, m, 0.55);
+            p.tone(SYNTH, b.at(beat), len * b.beat, m - 12.0, 0.55);
         }
     }
-    // Out past the heliopause, the conch's call on the synthesizer.
+    // Out past the heliopause, the conch's call on the cello.
     if n == 15 {
-        call(p, SYNTH, b.at(0.0), 1.0, 83.0, 0.5);
+        call(p, SYNTH, b.at(0.0), 1.0, 71.0, 0.5);
     }
     if n == 17 {
-        call(p, SYNTH, b.at(0.0), 1.2, 71.0, 0.45);
+        call(p, SYNTH, b.at(0.0), 1.2, 59.0, 0.45);
     }
 }
 

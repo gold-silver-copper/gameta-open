@@ -80,6 +80,25 @@ const THEME_MAJOR: [&[(f32, f32)]; 8] = [
     &[(74.0, 4.0)],
 ];
 
+impl Mood {
+    fn major(self) -> bool {
+        matches!(self, Mood::Triumph | Mood::Morning)
+    }
+
+    /// Whether two moods can sound at once in bar `bar` of the theme: no note of the one's
+    /// chord is a semitone from one of the other's.
+    pub fn stands_with(self, other: Mood, bar: usize) -> bool {
+        let (a, b) = (chord(self.major(), bar % 8), chord(other.major(), bar % 8));
+        a.iter().all(|x| b.iter().all(|y| ![1.0, 11.0].contains(&(x - y).rem_euclid(12.0))))
+    }
+}
+
+/// The chord of the theme's bar `i` (0..8), in major or in minor.
+fn chord(major: bool, i: usize) -> [f32; 3] {
+    let chords = if major { MAJOR } else { MINOR };
+    chords.get(i).copied().unwrap_or(chords[0])
+}
+
 struct Parts {
     strings: Vec<Note>,
     low: Vec<Note>,
@@ -135,8 +154,8 @@ pub fn sheet(order: &[(u32, Mood)], tick: bool) -> Sheet {
         for b in 0..bars {
             let at = (bar0 + b) * B;
             let i = (phrase + b as usize) % 8;
-            let major = matches!(mood, Mood::Triumph | Mood::Morning) || (last && b + 1 == bars);
-            let chord = if major { MAJOR.get(i).copied().unwrap_or(MAJOR[0]) } else { MINOR.get(i).copied().unwrap_or(MINOR[0]) };
+            let major = mood.major() || (last && b + 1 == bars);
+            let chord = chord(major, i);
             let rise = (b as f32 + 1.0) / bars as f32;
             let [r, third, fifth] = chord;
             // Strings: the chord, open-voiced, a bar long, swelling.
@@ -155,7 +174,7 @@ pub fn sheet(order: &[(u32, Mood)], tick: bool) -> Sheet {
             if tick && mood != Mood::Lament {
                 for beat in 0..4u32 {
                     let loud = if mood == Mood::Clock { 0.75 } else { 0.35 };
-                    p.tick.push(drum(at + beat * T, if beat % 2 == 0 { "cl" } else { "k" }, loud));
+                    p.tick.push(drum(at + beat * T, if beat % 2 == 0 { "cl" } else { "h" }, loud));
                 }
             }
             match mood {

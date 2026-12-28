@@ -12,7 +12,7 @@ const BAND: [Seat; 11] = [
     (4, "galdr", "chant", -0.08, 0.62, 0.487),
     (5, "answer", "dark choir", 0.15, 0.8, 0.387),
     (6, "hide", "tapan", -0.12, 0.35, 0.64),
-    (7, "skin", "bodhran", 0.31, 0.29, 1.203),
+    (7, "skin", "bodhran", 0.31, 0.29, 0.55),
     (8, "thunder", "timpani", 0., 0.55, 0.55),
     (9, "gate", "gong", 0., 0.82, 0.63),
     (10, "rime", "bell", -0.4, 0.77, 0.38),
@@ -68,7 +68,7 @@ impl Score for Music {
                 p.tone(voice, t + 2., 1.84, 50. + root, 0.67);
                 if act != 4 || bar < 5 {
                     p.hit(6, t, 1., Sound::Stroke("boom"), strength);
-                    for (dt, word) in [(1.5, "bom"), (3., "tap"), (3.5, "rim")] {
+                    for (dt, word) in [(1.5, "boom"), (3., "tap"), (3.5, "rim")] {
                         if dt < 3.5 || act == 1 || act == 3 {
                             p.hit(7, t + dt, 0.4, Sound::Stroke(word), strength * 0.82);
                         }

@@ -431,7 +431,7 @@ fn no_block_allocates_while_it_processes() {
         }
         pad.note_on(43.0);
         supersaw.note_on(55.0, 0.8);
-        string.pick(1.0, 0.2, 0.8);
+        string.pulse(1.0, 0.2, 0.8);
         modal.strike(1.0);
         for i in 0..6000u32 {
             if i % 1500 == 0 {

@@ -1,14 +1,16 @@
-//! A tube of air and what sounds it: the one there is, under the woodwinds
-//! ([`crate::wind`]) and the organ's pipes ([`crate::organ`]); of the brass
-//! ([`crate::brass`]) so far only what the models take as given.
+//! A tube of air and what sounds it: the one there is, under the brass
+//! ([`crate::brass`]), the woodwinds ([`crate::wind`]) and the organ's pipes
+//! ([`crate::organ`]).
 //!
 //! A tube is one line: a wave sent down it, turned at its far end where it
 //! lies, and read as it comes back. What differs from one instrument to
-//! another is set ([`Cut`]): how long it is, what its walls take, whether its
-//! far end is open or stopped, a vent part way down, a stub beside it (which
-//! makes it a cone), and its [`Mouth`]: a jet across an edge, or a reed, which
-//! is a mass on a spring that the pressure across it pushes shut.
+//! another is set ([`Cut`]): how long it is, what its walls take, what its far
+//! end is ([`End`]: open, stopped, or a bell), a vent part way down, a stub
+//! beside it (which makes it a cone), how much a loud wave steepens on its way,
+//! and its [`Mouth`]: a jet across an edge, or a reed, which is a mass on a
+//! spring over an opening. Lips are such a reed, behind a cup and a throat.
 
+use crate::flare::{Flare, Within};
 use crate::held;
 use crate::rest::kept;
 use crate::ring::Ring;
@@ -79,6 +81,16 @@ pub(crate) fn pole(rate: f32, hz: f32) -> f32 {
     1.0 - (-TAU * hz.min(0.45 * rate) / rate).exp()
 }
 
+/// `a` times `b` and `a` over `b`, as complex numbers.
+pub(crate) fn times(a: (f32, f32), b: (f32, f32)) -> (f32, f32) {
+    (a.0 * b.0 - a.1 * b.1, a.0 * b.1 + a.1 * b.0)
+}
+pub(crate) fn over(a: (f32, f32), b: (f32, f32)) -> (f32, f32) {
+    let size = (b.0 * b.0 + b.1 * b.1).max(1e-30);
+    let (re, im) = times(a, (b.0, -b.1));
+    (re / size, im / size)
+}
+
 /// A number from 0 to 1 that is one's own (a pipe's, a singer's): by
 /// who it is (`a`, `b`) and which of its traits.
 pub(crate) fn own(a: u32, b: u32, which: u32) -> f32 {
@@ -92,7 +104,8 @@ pub(crate) fn own(a: u32, b: u32, which: u32) -> f32 {
     (x >> 8) as f32 / (1u32 << 24) as f32
 }
 
-/// A reed, or an organ's tongue: a mass on a spring over an opening.
+/// A reed, an organ's tongue or a player's lips: a mass on a spring over an
+/// opening.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Reed {
     /// Its own frequency (radians a sample), and how fast its swing dies.
@@ -104,6 +117,63 @@ pub(crate) struct Reed {
     /// the stub's open end keeps of a wave.
     pub stub: usize,
     pub ends: f32,
+    /// How far shut the pressure before it and the pressure behind it each push
+    /// it (less than nothing: open).
+    pub shuts: (f32, f32),
+    /// How the opening grows as it opens: 1 as a slit, 2 as a diamond.
+    pub grows: f32,
+    pub cup: Option<Cup>,
+}
+
+/// A mouthpiece between lips and tube: its cup's pressure rises with what they
+/// let in and falls with what its throat takes; the throat's flow follows the
+/// cup's pressure over the tube's. Both are stepped backward (so a small cup on
+/// a big tube stays steady).
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Cup {
+    /// How much of its pressure it keeps, and how much each unit of flow adds.
+    keeps: f32,
+    each: f32,
+    /// The throat's flow: what is left of it, and what a pressure adds.
+    light: f32,
+    pulls: f32,
+    /// The tube's wave impedance.
+    z: f32,
+}
+
+impl Cup {
+    /// One whose pressure a unit of flow raises by `fills` a sample, with a
+    /// throat in which a unit of pressure adds `pulls` to the flow.
+    pub fn new(fills: f32, pulls: f32, z: f32) -> Cup {
+        let light = 1.0 / (1.0 + pulls * z);
+        let keeps = 1.0 / (1.0 + fills * light * pulls);
+        Cup {
+            keeps,
+            each: fills * keeps,
+            light,
+            pulls,
+            z,
+        }
+    }
+
+    /// How far behind (radians) it sends a sine of `w` radians a sample back,
+    /// the lips shut: none for a long wave, half a turn where cup and throat
+    /// ring together, a turn far over it.
+    fn lag(&self, w: f32) -> f32 {
+        let (light, late) = (self.light, (w.cos(), -w.sin()));
+        let throat = over(
+            (light * self.pulls, 0.0),
+            (1.0 - light * late.0, -light * late.1),
+        );
+        let (re, im) = times(late, throat);
+        let (each, keeps) = (self.each * light, self.keeps);
+        let cup = over(
+            (2.0 * each * (re + self.pulls), 2.0 * each * im),
+            (1.0 - keeps * late.0 + each * re, each * im - keeps * late.1),
+        );
+        let (re, im) = times(throat, (cup.0 - 2.0, cup.1));
+        (-(self.z * im).atan2(1.0 + self.z * re)).rem_euclid(TAU)
+    }
 }
 
 impl Reed {
@@ -116,6 +186,9 @@ impl Reed {
             beats: false,
             stub: 0,
             ends: 1.0,
+            shuts: (1.0, -1.0),
+            grows: 1.0,
+            cup: None,
         }
     }
 }
@@ -167,6 +240,18 @@ pub(crate) enum Mouth {
     Jet(Jet),
 }
 
+/// A tube's far end.
+#[derive(Clone, Copy, Debug)]
+pub(crate) enum End {
+    /// Open: what is under its low-pass comes back upside down.
+    Open(f32),
+    /// Stopped: all of it comes back the same way up.
+    Stopped,
+    /// A bell: how far behind (radians) it sends the note back, and how much
+    /// of it.
+    Bell(f32, f32),
+}
+
 /// A tube as it is cut, or fingered, for a note.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Cut {
@@ -176,14 +261,15 @@ pub(crate) struct Cut {
     /// The walls: a low-pass and a share, a round trip.
     walls: f32,
     kept: f32,
-    /// The open far end's low-pass: what is under it comes back upside down.
-    /// None: stopped, and all of it comes back the same way up.
-    pub end: Option<f32>,
+    pub end: End,
     /// Samples to the far end (0: with no holes nobody has to know, and a wave
     /// is turned as it is read), and to a vent, and what the vent leaves of
     /// the pressure at it (1: it is shut).
     turn: usize,
     vent: (usize, f32),
+    /// A loud wave steepens: how much of the way to the far end each unit of
+    /// pressure takes off (none: it does not).
+    steep: Option<f32>,
     pub mouth: Mouth,
     /// What comes back of a wave at the note.
     pub comes_back: f32,
@@ -198,16 +284,23 @@ impl Cut {
         (rate, hz): (f32, f32),
         turns: f32,
         (radius, long, over): (f32, f32, f32),
-        (ends, end): (f32, Option<f32>),
+        (ends, end): (f32, End),
         mut mouth: Mouth,
     ) -> Cut {
         let w = TAU * hz / rate;
         let lost = self::walls(hz, radius, long).clamp(0.5, 0.999);
         let walls = pole(rate, over * hz);
         let (late, left) = lag(walls, w);
-        let (held, turned) = end.map_or((0.0, 1.0), |end| lag(end, w));
+        let (held, turned) = match end {
+            End::Open(end) => lag(end, w),
+            End::Stopped => (0.0, 1.0),
+            End::Bell(held, turned) => (held, turned),
+        };
         let comes_back = (lost * ends * turned).clamp(0.05, 0.999);
-        let mut at_lip = 0.0;
+        let mut at_lip = match &mouth {
+            Mouth::Reed(reed) => reed.cup.map_or(0.0, |cup| cup.lag(w)),
+            Mouth::Jet(_) => 0.0,
+        };
         if let Mouth::Jet(jet) = &mut mouth {
             // (The mouth's own end holds the wave back too.)
             let (late, at_lips) = lag(jet.lips, w);
@@ -227,6 +320,7 @@ impl Cut {
             end,
             turn: 0,
             vent: (1, 1.0),
+            steep: None,
             mouth,
             comes_back,
         }
@@ -241,6 +335,23 @@ impl Cut {
         self.vent = (upper, leaves);
     }
 
+    /// What the walls leave of a wave of `w` radians a sample, a round trip, and
+    /// how far behind.
+    pub fn walls(&self, w: f32) -> (f32, f32) {
+        let (late, left) = lag(self.walls, w);
+        (self.kept * left, late)
+    }
+
+    /// A loud wave steepens: its crests travel faster than its troughs. The far
+    /// end is half way round, `most` samples at the farthest, and each unit of
+    /// pressure takes a share `sooner` off. (The line is so much longer before its
+    /// end than the way is, that a trough may be late; and as a slide moves, the
+    /// way out and the way back stretch alike.)
+    pub fn steepens(&mut self, most: f32, sooner: f32) {
+        self.turn = (1.5 * most) as usize + 2;
+        self.steep = Some(sooner);
+    }
+
     /// A jet aimed `aimed` off the middle of its edge, a push throwing it
     /// `thrown` times as far as the tube needs to speak: said against how fast
     /// the share of it that goes in changes with a push, there.
@@ -251,6 +362,21 @@ impl Cut {
             jet.near = thrown * jet.least / changes.max(1e-3);
         }
     }
+}
+
+/// How a tube is blown, a sample.
+#[derive(Clone, Copy)]
+pub(crate) struct Blown {
+    pub breath: f32,
+    /// The wave is read so many samples after it was sent.
+    pub reach: f32,
+    /// How wide the reed stands open at rest, or how far the jet's own
+    /// roughness throws it.
+    pub wide: f32,
+    /// The reed's own frequency, times what it was made with; and where it
+    /// rests (1 as open as it was made).
+    pub quick: f32,
+    pub rest: f32,
 }
 
 crate::restored! {
@@ -268,9 +394,17 @@ crate::restored! {
         swung: [f32; 2],
         steady: f32,
         edge: f32,
-        /// How far open the reed is (1 at rest), and how fast it moves.
-        off: f32,
-        moves: f32,
+        /// How far open the reed is (1 at rest), and how fast it moves; the
+        /// flow in a cup's throat.
+        pub off: f32,
+        pub moves: f32,
+        flow: f32,
+        /// The last part of a steepening wave: how many samples from now it
+        /// reaches the far end, and its pressure.
+        ahead: f32,
+        was: f32,
+        /// The bell on its end, if it has one.
+        pub bell: Within,
         /// The pressure in the mouth's end of it, and the wave at the far end.
         pub p: f32,
         pub arrived: f32,
@@ -292,6 +426,10 @@ impl Tube {
             edge: 0.0,
             off: 1.0,
             moves: 0.0,
+            flow: 0.0,
+            ahead: 0.0,
+            was: 0.0,
+            bell: Within::default(),
             p: 0.0,
             arrived: 0.0,
         }
@@ -307,19 +445,29 @@ impl Tube {
     fn settle(&mut self) {
         (self.walls, self.end, self.lip, self.swung) = (0.0, 0.0, 0.0, [0.0; 2]);
         (self.steady, self.edge, self.off, self.moves) = (0.0, 0.0, 1.0, 0.0);
-        (self.p, self.arrived) = (0.0, 0.0);
+        (self.p, self.arrived, self.flow) = (0.0, 0.0, 0.0);
+        (self.ahead, self.was) = (0.0, 0.0);
+        self.bell.still();
     }
 
-    /// One sample, blown with `breath`, the wave read `reach` samples after it
-    /// was sent. `blown` is how wide the reed stands open at rest, its own
-    /// frequency `quick` times what it was made with; or how far the jet's own
-    /// roughness throws it.
+    /// One sample, blown so; a bell on its end has the shape `bell`.
     #[inline]
-    pub fn run(&mut self, cut: &Cut, breath: f32, reach: f32, blown: f32, quick: f32) {
+    pub fn run(&mut self, cut: &Cut, blown: Blown, bell: Option<&Flare>) {
+        let Blown {
+            breath,
+            mut reach,
+            wide,
+            quick,
+            rest,
+        } = blown;
+        let far = 0.5 * reach;
+        if cut.steep.is_some() {
+            reach += cut.turn as f32 - far;
+        }
         // The wave coming back to the mouth, less what the walls took.
         let mut came = self.line.read(reach - 1.0);
         if cut.turn == 0 {
-            came = self.turned(cut.end, came);
+            came = self.turned(cut.end, came, bell);
         }
         self.walls = kept(self.walls + cut.walls * (came - self.walls));
         let back = cut.kept * self.walls;
@@ -335,13 +483,23 @@ impl Tube {
                 // The air through it is its opening times the speed the
                 // pressure across it gives the air (Bernoulli), solved against
                 // the wave: with none, the pressure would be `still`.
-                let still = 2.0 * share * (back + stub);
-                let a = share * blown * self.off.max(0.0);
+                let (still, each) = match &reed.cup {
+                    Some(cup) => {
+                        let throat = cup.light * (2.0 * cup.pulls * back - self.flow);
+                        (cup.keeps * self.p + cup.each * throat, cup.each)
+                    }
+                    None => (2.0 * share * (back + stub), share),
+                };
+                let mut open = self.off.max(0.0);
+                if reed.grows != 1.0 {
+                    open = open.min(20.0).powf(reed.grows);
+                }
+                let a = each * wide * open;
                 let across = breath - still;
                 let y = 0.5 * ((a * a + 4.0 * across.abs()).sqrt() - a);
                 self.p = breath - across.signum() * y * y;
                 let w = reed.own * quick;
-                let pushed = 1.0 - self.off - (breath - self.p);
+                let pushed = rest - self.off - reed.shuts.0 * breath - reed.shuts.1 * self.p;
                 self.moves = kept((1.0 - reed.dies * w) * self.moves + w * w * pushed);
                 self.off += self.moves;
                 if reed.beats && self.off < 0.0 {
@@ -350,7 +508,14 @@ impl Tube {
                 if reed.stub > 0 {
                     self.beside.push(kept(self.p - stub));
                 }
-                self.p - back
+                match &reed.cup {
+                    Some(cup) => {
+                        let more = cup.pulls * (self.p - 2.0 * back);
+                        self.flow = cup.light * (self.flow + more);
+                        back + cup.z * self.flow
+                    }
+                    None => self.p - back,
+                }
             }
             Mouth::Jet(jet) => {
                 // The mouth is an open end of its own: long waves turn back
@@ -371,7 +536,7 @@ impl Tube {
                 let whole = cross as usize;
                 let part = cross - whole as f32;
                 let (near, next) = (self.beside.back(whole), self.beside.back(whole + 1));
-                let aside = near + (next - near) * part + blown;
+                let aside = near + (next - near) * part + wide;
                 // Into the tube or past it, no further than it is wide. (The
                 // share that goes in with nothing pushing it is a steady flow,
                 // which moves nothing once it has settled: until then it is a
@@ -396,8 +561,12 @@ impl Tube {
             self.line.put(down, a - drags);
             self.line.put(up, b - drags);
         }
+        let sent = match cut.steep {
+            Some(sooner) => self.steepened(cut.turn, far, sooner * sent * far, sent),
+            None => sent,
+        };
         if let Some(at) = cut.turn.checked_sub(1) {
-            let turned = self.turned(cut.end, self.line.back(at));
+            let turned = self.turned(cut.end, self.line.back(at), bell);
             self.line.put(at, turned);
         }
         let all = sent + self.p + self.off + self.moves + self.walls + self.end + self.steady;
@@ -409,15 +578,46 @@ impl Tube {
         }
     }
 
+    /// The wave `sent`, which reaches the far end `sooner` than the `far` samples
+    /// a soft one takes: so a rise, whose later part is the faster, steepens on
+    /// the way, and a fall is drawn out. No part of it is there before the part
+    /// sent ahead of it: where it would have been the two arrive together, and
+    /// that is a shock, as steep as a wave gets. The line holds the wave as it
+    /// will arrive, filled from the last part's arrival to this one's. What is
+    /// then to be sent as it is: nothing.
+    fn steepened(&mut self, turn: usize, far: f32, sooner: f32, sent: f32) -> f32 {
+        let sooner = sooner.clamp(-0.45 * far, 0.45 * far);
+        // (A shock is half a sample thick at the least: what is sent a sample
+        // later arrives no less than half a sample later.)
+        let due = (far - sooner).max(1.0).max(self.ahead - 0.5);
+        self.ahead -= 1.0;
+        if due > self.ahead {
+            let (from, across) = (self.ahead, due - self.ahead);
+            let first = (from.floor() + 1.0).max(0.0) as usize;
+            for k in first..=due as usize {
+                let part = (k as f32 - from) / across;
+                if let Some(ago) = turn.checked_sub(k + 1) {
+                    self.line.put(ago, self.was + (sent - self.was) * part);
+                }
+            }
+            self.ahead = due;
+        }
+        self.was = sent;
+        if sent.is_finite() { 0.0 } else { sent }
+    }
+
     /// What the far end sends back of the wave that has `arrived` at it.
     #[inline]
-    fn turned(&mut self, end: Option<f32>, arrived: f32) -> f32 {
+    fn turned(&mut self, end: End, arrived: f32, bell: Option<&Flare>) -> f32 {
         self.arrived = arrived;
-        let Some(end) = end else {
-            return arrived;
-        };
-        self.end = kept(self.end + end * (arrived - self.end));
-        -self.end
+        match (end, bell) {
+            (End::Open(end), _) => {
+                self.end = kept(self.end + end * (arrived - self.end));
+                -self.end
+            }
+            (End::Bell(..), Some(bell)) => self.bell.run(bell, arrived),
+            _ => arrived,
+        }
     }
 
     /// What its far end lets out, and what a jet's mouth does.

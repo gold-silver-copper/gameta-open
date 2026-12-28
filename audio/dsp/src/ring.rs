@@ -155,6 +155,24 @@ pub fn lagrange([t0, t1, t2, t3]: [f32; 4], frac: f32) -> f32 {
         + t3 * x * (x - 1.0) * (x - 2.0) / 6.0
 }
 
+/// The sum of `a` times `b`, sample for sample, as far as the shorter
+/// goes: summed in eight lanes (which a processor does four or eight at a time),
+/// the lanes then one after another, then what is left over. Always in this
+/// order, so it is the same to the last bit wherever it is reckoned.
+pub(crate) fn dot(a: &[f32], b: &[f32]) -> f32 {
+    let both = a.len().min(b.len());
+    let (a, b) = (a.get(..both).unwrap_or(&[]), b.get(..both).unwrap_or(&[]));
+    let ((a8, a_rest), (b8, b_rest)) = (a.as_chunks::<8>(), b.as_chunks::<8>());
+    let rest: f32 = a_rest.iter().zip(b_rest).map(|(x, y)| x * y).sum();
+    let mut lanes = [0.0f32; 8];
+    for (x, y) in a8.iter().zip(b8) {
+        for ((lane, x), y) in lanes.iter_mut().zip(x).zip(y) {
+            *lane += x * y;
+        }
+    }
+    lanes.iter().sum::<f32>() + rest
+}
+
 crate::restored! {
     /// A ring of samples that counts the frames it has been written only
     /// silence (a value under [`TINY`] is written as exact zero): past its length,

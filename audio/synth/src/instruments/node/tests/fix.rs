@@ -51,17 +51,7 @@ fn rest_keeps<K: Kind<Hit: Copy> + Clone>(
 }
 
 fn d1_a_constant_node_port_survives_a_rest() {
-    use crate::instruments::node::{Machine, Pipes, Tone, Tonewheels, WaveSynth, Word};
-    use crate::instruments::node::{band, machine};
-    let Some(k) = Word::named("k") else {
-        panic!("k")
-    };
-    rest_keeps(
-        "machine kick level",
-        Machine::new(machine::MACHINE),
-        k,
-        |s, n| s.bind(n, Machine::KICK_LEVEL, Curve::constant(-12.0)),
-    );
+    use crate::instruments::node::{Pipes, Tone, Tonewheels, WaveSynth, band};
     rest_keeps(
         "strings top",
         WaveSynth::new(crate::instruments::rack::patch::STRINGS),
@@ -646,8 +636,7 @@ fn b2_an_organ_reed_bends() {
 /// A clavinet's note struck again at its pitch re-strikes its string: in a
 /// pool of one, no steal.
 fn d5_a_clavinet_struck_again_restrikes_its_string() {
-    use crate::instruments::Played;
-    use crate::instruments::node::{Clavinet, Hands, Tone};
+    use crate::instruments::node::{Clavinet, Tone};
     fn steals<K: Kind<Hit = Tone> + Clone>(row: K) -> u32 {
         Bench::new(row, 1, vec![Tone::at(64.0)])
             .at(0, Ev::On(1, 0, 1.0, 96_000))
@@ -656,9 +645,6 @@ fn d5_a_clavinet_struck_again_restrikes_its_string() {
             .steals
     }
     assert_eq!(steals(Clavinet::new()), 0, "the clavinet's string");
-    for p in [Played::Kora, Played::Koto] {
-        assert_eq!(steals(Hands::new(p)), 0, "{p:?}: the same string struck again was a steal");
-    }
 }
 
 // ---- C: what came back ------------------------------------------------------
@@ -912,15 +898,6 @@ fn c5_every_kit_trims_a_piece_alone() {
             "{what}: a piece it has not"
         );
     }
-    let m = crate::instruments::node::Machine::named("drum machine").unwrap();
-    let hit = |w| super::heard::hit_named(&m, w).unwrap();
-    alone(
-        "drum machine",
-        |p, d, t| m.trim(p, d, t),
-        m,
-        hit("kick"),
-        hit("snare"),
-    );
     let k = crate::instruments::node::ModelKit::named("drum kit").unwrap();
     let hit = |w| super::heard::hit_named(&k, w).unwrap();
     alone(

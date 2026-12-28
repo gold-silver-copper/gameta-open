@@ -359,17 +359,18 @@ fn nonsense_in_is_silence_to_a_string_and_a_nonsense_rate_is_a_rate() {
     let x = sine(RATE, 110.0, 4800);
     for bad in [f32::NAN, f32::INFINITY, f32::NEG_INFINITY] {
         let mut string = KsString::new(RATE, 40.0, 110.0, 2.0, 0.9, 3);
+        string.listen([0.1; 2], 110.0);
         string.stiffen(1e-4);
         string.pulse(1.0, 0.13, 0.9);
         for _ in 0..100 {
             string.run(bad);
         }
-        string.pick(bad, 0.1, 0.5);
+        string.pulse(bad, 0.1, 0.5);
         assert_finite(&take(4800, || string.run(0.0)));
         string.pulse(1.0, 0.13, 0.9);
         assert_finite(&take(4800, || {
             string.run(0.0);
-            string.pickup(0.1, 110.0)
+            string.heard()
         }));
     }
     for rate in [0.0, -44_100.0, f32::NAN, f32::INFINITY] {
@@ -378,11 +379,12 @@ fn nonsense_in_is_silence_to_a_string_and_a_nonsense_rate_is_a_rate() {
         assert_finite(&y);
         assert!(rms(&y[2400..]) > 1e-3, "{rate}: silent");
         let mut string = KsString::new(rate, 40.0, 110.0, 2.0, 0.9, 3);
+        string.listen([0.1; 2], 110.0);
         string.stiffen(1e-4);
         string.pulse(1.0, 0.13, 0.9);
         let y = take(4800, || {
             string.run(0.0);
-            string.pickup(0.1, 110.0)
+            string.heard()
         });
         assert_finite(&y);
         assert!(rms(&y) > 1e-3, "{rate}: silent string");
@@ -935,27 +937,110 @@ fn a_plectrum_slips_off_and_a_soft_one_slower() {
 #[test]
 fn coils_on_a_string_hear_what_a_pickup_there_would() {
     let places = [0.05, 0.08];
-    let mut string = KsString::new(RATE, 40.0, 110.0, 6.0, 0.9, 3);
-    string.listen(places, 110.0);
-    let made = string.clone();
+    let strung = |places| {
+        let mut string = KsString::new(RATE, 40.0, 110.0, 6.0, 0.9, 3);
+        string.listen(places, 110.0);
+        string
+    };
+    let made = [places, [places[0]; 2], [places[1]; 2]].map(strung);
+    let mut strings = made.clone();
     for round in 0..2 {
-        string.pulse(1.0, 0.11, 0.9);
+        strings.iter_mut().for_each(|s| s.pulse(1.0, 0.11, 0.9));
         for i in 0..24_000 {
-            match i {
-                3_000 => string.stiffen(1e-4),
-                6_000 => string.palm_on(Some(900.0)),
-                9_000 => string.palm_on(None),
-                12_000 => string.set_bright(0.4),
-                15_000 => string.damp(1.0),
-                16_000 => string.tune(f32::NAN, 1.0),
-                17_000.. if i % 32 == 0 => string.retune(30.0 + 0.4 * (i - 17_000) as f32),
-                _ => {}
-            }
-            string.run(0.0);
-            let [a, b] = places.map(|at| string.pickup(at, 110.0));
-            assert_eq!(string.heard().to_bits(), (0.5 * (a + b)).to_bits(), "{round}: {i}");
+            let [both, a, b] = strings.each_mut().map(|string| {
+                match i {
+                    3_000 => string.stiffen(1e-4),
+                    6_000 => string.palm_on(Some(900.0)),
+                    9_000 => string.palm_on(None),
+                    12_000 => string.set_bright(0.4),
+                    15_000 => string.damp(1.0),
+                    16_000 => string.tune(f32::NAN, 1.0),
+                    17_000.. if i % 32 == 0 => string.retune(30.0 + 0.4 * (i - 17_000) as f32),
+                    _ => {}
+                }
+                string.run(0.0);
+                string.heard()
+            });
+            assert_eq!(both.to_bits(), (0.5 * (a + b)).to_bits(), "{round}: {i}");
         }
-        string.restore(&made);
+        strings.restore(&made);
+    }
+}
+
+/// Where a string's join is changes nothing of how it sounds, only where on it
+/// things are: a note left ringing is the same to rounding, at the bridge and under a
+/// pickup, whatever is on it, and one picked again, bent or muted as it rings differs
+/// by what a wave meets half a period sooner or later.
+#[test]
+fn a_string_sounds_the_same_wherever_its_join_is() {
+    let db = |x: &[f32], y: &[f32]| {
+        let off: Vec<f32> = x.iter().zip(y).map(|(x, y)| x - y).collect();
+        20.0 * (rms(&off) / rms(x)).max(1e-9).log10()
+    };
+    type Hands = fn(&mut KsString, usize, f32);
+    let still: Hands = |_, _, _| {};
+    let played = |hz: f32, join: f32, coils: bool, stiff: f32, palm: Option<f32>, hands: Hands| {
+        let mut s = KsString::new(RATE, 30.0, hz, 4.0, 0.6, 3);
+        s.wear(3.0);
+        s.stiffen(stiff);
+        if coils {
+            s.listen([0.05, 0.08], hz);
+        }
+        s.join(join);
+        s.palm(palm);
+        s.plectrum(1.0, 0.1, 0.7, 1.0, false);
+        let mut i = 0;
+        take(24_000, || {
+            hands(&mut s, i, hz);
+            i += 1;
+            let y = s.run(0.0);
+            if coils { s.heard() } else { y }
+        })
+    };
+    for hz in [46.25, 110.0, 440.0] {
+        for (stiff, palm) in [(0.0, None), (1e-4, None), (1e-4, Some(900.0))] {
+            let of = |join, coils| played(hz, join, coils, stiff, palm, still);
+            for coils in [false, true] {
+                let off = db(&of(0.0, coils), &of(1.0, coils));
+                assert!(off < -90.0, "{hz} Hz, {stiff}, {palm:?}: {off} dB apart");
+            }
+            // (Another string is told from it.)
+            let other = played(1.001 * hz, 1.0, true, stiff, palm, still);
+            assert!(db(&of(0.0, true), &other) > -60.0);
+        }
+        let hands: [(&str, Hands); 5] = [
+            ("picked again", |s, i, _| {
+                if i % 5300 == 5299 {
+                    s.plectrum(1.0, 0.1, 0.7, 1.0, false);
+                }
+            }),
+            ("bent", |s, i, hz| {
+                if i % 32 == 0 && i > 8000 {
+                    let by = 0.017 * (i as f32 / 1400.0).sin();
+                    s.retune(hz * (1.0 + by));
+                }
+            }),
+            ("muted", |s, i, _| {
+                if i == 9000 {
+                    s.palm_on(Some(900.0));
+                }
+            }),
+            ("a harmonic", |s, i, _| {
+                if i == 0 {
+                    s.touch(2);
+                }
+            }),
+            ("hammered", |s, i, _| {
+                if i == 9000 {
+                    s.fingertip(0.3, 0.001);
+                }
+            }),
+        ];
+        for (name, hands) in hands {
+            let of = |join| played(hz, join, true, 1e-4, None, hands);
+            let off = db(&of(0.0), &of(1.0));
+            assert!(off < -15.0, "{hz} Hz, {name}: {off} dB apart");
+        }
     }
 }
 
@@ -1580,10 +1665,11 @@ fn a_pickup_hears_the_string_from_its_place() {
     let f = 110.0;
     let hear = |place: Option<f32>| {
         let mut string = KsString::new(RATE, 40.0, f, 3.0, 0.9, 5);
+        string.listen([place.unwrap_or(0.1); 2], f);
         string.pulse(1.0, 0.13, 0.9);
         take(RATE as usize / 2, || {
             let y = string.run(0.0);
-            place.map_or(y, |at| string.pickup(at, f))
+            if place.is_some() { string.heard() } else { y }
         })
     };
     let (bridge, neck, quarter, string) = (
@@ -1621,8 +1707,11 @@ fn a_pickup_hears_the_string_from_its_place() {
     let mut s = KsString::new(RATE, 40.0, f, 3.0, 0.9, 5);
     s.pulse(1.0, 0.13, 0.9);
     for at in [f32::NAN, -1.0, 9.0] {
-        s.run(0.0);
-        assert!(s.pickup(at, f).is_finite() && s.pickup(0.1, at).is_finite());
+        for (place, open) in [(at, f), (0.1, at)] {
+            s.listen([place; 2], open);
+            s.run(0.0);
+            assert!(s.heard().is_finite());
+        }
     }
 }
 
@@ -1826,35 +1915,26 @@ fn a_rigged_guitar_sounds_as_its_voicing() {
 /// difference is the moving string alone, not the new pick or its noise.
 #[test]
 fn contact_damps_but_does_not_erase_the_moving_string() {
-    for pulse in [true, false] {
-        let retained = |hardness| {
-            let hear = |amp, again| {
-                let mut s = KsString::new(RATE, 40.0, 100.0, 4.0, 0.8, 5);
-                let stroke = |s: &mut KsString, a| {
-                    if pulse {
-                        s.pulse(a, 0.12, hardness);
-                    } else {
-                        s.pick(a, 0.12, hardness);
-                    }
-                };
-                stroke(&mut s, amp);
-                for _ in 0..4000 {
-                    s.run(0.0);
-                }
-                if again {
-                    stroke(&mut s, 1.0);
-                }
-                take(480, || s.run(0.0))
-            };
-            let energy = |again| {
-                hear(1.0, again).iter().zip(hear(-1.0, again))
-                    .map(|(a, b)| (a - b).powi(2)).sum::<f32>()
-            };
-            energy(true) / energy(false)
+    let retained = |hardness| {
+        let hear = |amp, again| {
+            let mut s = KsString::new(RATE, 40.0, 100.0, 4.0, 0.8, 5);
+            s.pulse(amp, 0.12, hardness);
+            for _ in 0..4000 {
+                s.run(0.0);
+            }
+            if again {
+                s.pulse(1.0, 0.12, hardness);
+            }
+            take(480, || s.run(0.0))
         };
-        let (soft, hard) = (retained(0.2), retained(0.9));
-        assert!(0.0 < soft && soft < hard && hard < 1.0, "{soft}, {hard}");
-    }
+        let energy = |again| {
+            hear(1.0, again).iter().zip(hear(-1.0, again))
+                .map(|(a, b)| (a - b).powi(2)).sum::<f32>()
+        };
+        energy(true) / energy(false)
+    };
+    let (soft, hard) = (retained(0.2), retained(0.9));
+    assert!(0.0 < soft && soft < hard && hard < 1.0, "{soft}, {hard}");
 }
 
 /// A pickup is screwed to the body: fretted from the open string to an octave
@@ -2014,6 +2094,7 @@ fn a_pick_on_a_ringing_string_dulls_what_moves_under_it() {
     for grip in [0.3, 0.6] {
         let part = |brushed: bool, n: f32| {
             let mut string = KsString::new(RATE, 40.0, 100.0, 6.0, 1.0, 3);
+            string.join(1.0);
             string.plectrum(0.5, 0.21, 0.8, 1.0, true);
             for _ in 0..4_800 {
                 string.run(0.0);
@@ -2045,6 +2126,7 @@ fn a_pick_on_a_ringing_string_dulls_what_moves_under_it() {
         }
     }
     let mut string = KsString::new(RATE, 40.0, 100.0, 6.0, 1.0, 3);
+    string.join(1.0);
     string.plectrum(0.5, 0.21, 0.8, 1.0, true);
     let mut heard = |n: usize| -> Vec<f32> {
         let one = |_| {
@@ -2236,4 +2318,23 @@ fn a_hand_does_what_it_is_told() {
     assert!((225.0..258.0).contains(&way) && (there / 261.6 - 1.0).abs() < 0.01, "{way} {there}");
     let (hammered, _) = slid(0.0);
     assert!((hammered / 261.6 - 1.0).abs() < 0.02, "{hammered}");
+}
+
+/// A string let go stays damped, also while its age still moves.
+#[test]
+fn a_string_let_go_stays_damped_while_it_ages() {
+    let after = |aging: bool| {
+        let mut hand = Hand::dry(RATE, CLEAN, 60.0, 5);
+        hand.note(110.0, 0.8, RATE as u64 / 2, false);
+        // (It ages from before it is let go to well after.)
+        for k in 0..400 {
+            if aging {
+                hand.guitar.set_up([0.0, 0.001 * k as f32]);
+            }
+            play(&mut hand, RATE as usize / 400);
+        }
+        rms(&play(&mut hand, RATE as usize / 5).0)
+    };
+    let (still, aging) = (after(false), after(true));
+    assert!(aging < 1e-4 && still < 1e-4, "let go: {still}, and aging {aging}");
 }

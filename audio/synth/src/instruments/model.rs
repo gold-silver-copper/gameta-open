@@ -3,15 +3,13 @@
 //! the scale. What a stroke sounds like is in `modelled` (the struck,
 //! plucked and blown bodies).
 
-/// The words the rack's drums speak, each paired with the name a player
-/// says (`(word, name)`), in order: a drum stroke of a rack kit is its
-/// place here.
-pub const KIT_PIECES: [(&str, &str); 45] = [
+/// The words the kits speak, each paired with the name a player says (`(word,
+/// name)`): a drum stroke is its place here.
+pub const KIT_PIECES: [(&str, &str); 21] = [
     ("k", "kick"),
     ("s", "snare"),
     ("h", "hat"),
     ("o", "open hat"),
-    ("b", "brush"),
     ("c", "cowbell"),
     ("rd", "ride"),
     ("cl", "clap"),
@@ -29,29 +27,6 @@ pub const KIT_PIECES: [(&str, &str); 45] = [
     ("ar", "break ride"),
     ("timp", "kettle drum"),
     ("war", "war drum"),
-    ("dha", "dha"),
-    ("dhin", "dhin"),
-    ("na", "na"),
-    ("tin", "tin"),
-    ("ta", "ta"),
-    ("tun", "tun"),
-    ("ge", "ge"),
-    ("ke", "ke"),
-    ("dhi", "dhi"),
-    ("ti", "ti"),
-    ("te", "te"),
-    ("re", "re"),
-    ("dum", "doum"),
-    ("tek", "tek"),
-    ("ka", "ka"),
-    ("sl", "darbuka slap"),
-    ("bom", "bodhran"),
-    ("tap", "bodhran tap"),
-    ("rim", "bodhran rim"),
-    ("dhe", "dhe"),
-    ("tak", "tak"),
-    ("dung", "dung"),
-    ("ket", "ket"),
 ];
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -63,8 +38,6 @@ pub enum Model {
     Guiro,
     Bass,
     Tabla,
-    Tanpura,
-    Sitar,
     Kethuk,
     Kendang,
     Gankogui,
@@ -81,6 +54,7 @@ pub enum Model {
     Stab,
     Sub,
     Tapan,
+    Bodhran,
     Darbuka,
     Cajon,
     Palmas,
@@ -104,7 +78,7 @@ pub enum Model {
 
 impl Model {
     /// Every modelled instrument, in the order the list shows them.
-    pub const ALL: [Model; 42] = [
+    pub const ALL: [Model; 41] = [
         Model::Conga,
         Model::Bongo,
         Model::Cowbell,
@@ -112,8 +86,6 @@ impl Model {
         Model::Guiro,
         Model::Bass,
         Model::Tabla,
-        Model::Tanpura,
-        Model::Sitar,
         Model::Kethuk,
         Model::Kendang,
         Model::Gankogui,
@@ -130,6 +102,7 @@ impl Model {
         Model::Stab,
         Model::Sub,
         Model::Tapan,
+        Model::Bodhran,
         Model::Darbuka,
         Model::Cajon,
         Model::Palmas,
@@ -159,8 +132,6 @@ impl Model {
             Guiro => "guiro",
             Bass => "bass",
             Tabla => "tabla",
-            Tanpura => "tanpura",
-            Sitar => "sitar",
             Kethuk => "kethuk",
             Kendang => "kendang",
             Gankogui => "gankogui",
@@ -177,6 +148,7 @@ impl Model {
             Stab => "stab",
             Sub => "sub",
             Tapan => "tapan",
+            Bodhran => "bodhran",
             Darbuka => "darbuka",
             Cajon => "cajon",
             Palmas => "palmas",
@@ -206,11 +178,10 @@ impl Model {
         Some(match self {
             Conga | Bongo | Cowbell | Clave | Guiro | Tabla | Kethuk | Kendang | Gankogui
             | Axatse | Kagan | Kidi | Sogo | Atsimevu | Kick | Clap | Hat | OpenHat | Tapan
-            | Darbuka | Cajon | Palmas | Surdo | Caixa | Tamborim | Agogo | Chocalho
+            | Bodhran | Darbuka | Cajon | Palmas | Surdo | Caixa | Tamborim | Agogo | Chocalho
             | Repinique | Woodblock | Mokugyo | Kit | Kettles => return None,
             Timpani => F::Membrane,
             Bass => F::Plucked,
-            Tanpura | Sitar => F::Jawari,
             Acid | Stab | Sub | Pad | Reese | Lead => F::Synth,
         })
     }
@@ -238,6 +209,7 @@ impl Model {
             Hat => "xo",
             Acid => "xa",
             Tapan => "bs",
+            Bodhran => "btr",
             Darbuka => "dtk",
             Cajon => "bst",
             Palmas => "fs",
@@ -314,7 +286,9 @@ impl Model {
             (Atsimevu, 'g') => "shell",
             (Atsimevu, 'k') => "rim",
             (Acid, 'a') => "accent",
-            (Tapan, 'b') => "boom",
+            (Tapan | Bodhran, 'b') => "boom",
+            (Bodhran, 't') => "tap",
+            (Bodhran, 'r') => "rim",
             (Tapan, 's') => "switch",
             (Darbuka, 'd') => "doum",
             (Darbuka, 't') => "tek",
@@ -346,8 +320,6 @@ impl Model {
             Model::Guiro => "a ridged gourd scraped with a stick: long or short rasps",
             Model::Bass => "a plucked low string with a round hum under it, or muted",
             Model::Tabla => "Indian hand drums: one high and ringing, one low and bending",
-            Model::Tanpura => "a long buzzing drone string, plucked and left for seconds",
-            Model::Sitar => "a buzzing plucked Indian string, monophonic",
             Model::Kethuk => "a small flat pot gong of the gamelan: a short dull tok",
             Model::Kendang => "a two-headed gamelan hand drum: low thuds and sharp slaps",
             Model::Gankogui => "a Ghanaian iron double bell: a low and a high clang",
@@ -364,6 +336,7 @@ impl Model {
             Model::Stab => "a short bright synth chord, hit and gone",
             Model::Sub => "a pure deep hum held for the note's length, no edge at all",
             Model::Tapan => "a big two-sided Balkan drum: a deep boom and a thin tick",
+            Model::Bodhran => "an Irish frame drum under a tipper: a thud, a tap, its rim",
             Model::Darbuka => "a goblet hand drum: a deep centre note and sharp rim snaps",
             Model::Cajon => "a wooden box sat on and slapped: a low thud, a snappy crack",
             Model::Palmas => "flamenco handclaps: one loud and bright, one soft and hollow",
@@ -390,8 +363,8 @@ impl Model {
         match self {
             m if !m.pitched() => Kind::Drums,
             Model::Bass | Model::Sub | Model::Reese | Model::Acid => Kind::Bass,
-            Model::Lead | Model::Sitar => Kind::Lead,
-            Model::Pad | Model::Tanpura => Kind::Pad,
+            Model::Lead => Kind::Lead,
+            Model::Pad => Kind::Pad,
             m if m.chordal() => Kind::Chords,
             _ => Kind::Colour,
         }

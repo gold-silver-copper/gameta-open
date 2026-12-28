@@ -21,21 +21,6 @@ const SIP: f64 = 0.06;
 fn given(length: f64) -> f64 {
     (length / 2.0).clamp(SIP, REFILL)
 }
-/// Seconds a player can play at moderate force on one breath; none for those
-/// who do not breathe (a bag holds the gaida's air; a choir's singers take
-/// turns).
-pub fn lungs(instrument: &str) -> Option<f64> {
-    Some(match instrument {
-        "horn" | "trombone" => 10.0,
-        "trumpet" => 9.0,
-        "tuba" => 7.0,
-        "clarinet" => 12.0,
-        "oboe" => 14.0,
-        "flute" | "bansuri" => 7.5,
-        "ney" | "shakuhachi" => 6.0,
-        _ => return None,
-    })
-}
 
 /// How fast a note of this force uses air, against moderate force.
 fn rate(vel: f64) -> f64 {

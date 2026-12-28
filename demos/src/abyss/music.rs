@@ -549,7 +549,7 @@ fn write_bar(p: &mut Parts, bar: u32) {
         2 => sm::hats_16(&mut p.hats, b0, s.open, 0.45, 0.7),
         3 => {
             sm::hit_steps(&mut p.hats, b0, &[3, 7, 11, 13, 15], "h", 0.3);
-            p.hats.push(hit(at16(6), "k", 0.35));
+            p.hats.push(hit(at16(6), "o", 0.35));
         }
         _ => {}
     }
@@ -727,7 +727,7 @@ pub const TRACKS: [Seat; 22] = [
     (11, "strings", "strings", 0.1, 0.6, 0.7),
     (12, "marimba", "marimba", -0.3, 0.35, 0.5),
     (13, "pluck", "pluck", 0.35, 0.4, 0.4),
-    (14, "tanpura", "tanpura", -0.2, 0.6, 0.45),
+    (14, "tanpura", "tanpura", -0.2, 0.6, 0.31),
     (15, "flute", "flute", 0.05, 0.5, 0.55),
     (16, "glass", "glass", -0.25, 0.7, 0.511),
     (17, "lead", "saw lead", 0.05, 0.45, 0.5),

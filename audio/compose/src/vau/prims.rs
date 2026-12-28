@@ -202,25 +202,14 @@ const PRIMS: &[(&str, Prim)] = &[
         }
     }),
     // What a sound has a word at, `(sound-at 'drive (source yoi))`: as it says, or
-    // else as its instrument has it by itself. (A page says `(knob drive m)`.)
+    // else as its instrument has it by itself, and of what goes from here to there what
+    // is left. (A page says `(knob drive m)`.)
     ("sound-at", |ev, c, x, h| {
         let [w, s] = operands(c, x, "(knob word sound)")?;
         let (Value::Code(w), Value::Code(s)) = (ev.eval(w, h)?, ev.eval(s, h)?) else {
             return c.fault("(knob word sound)");
         };
-        let settings = s.list().and_then(|l| l.get(1..)).unwrap_or_default();
-        if let Some(said) = settings.iter().rev().find(|s| s.head() == w.word()) {
-            return match said.list() {
-                Some([_, to]) => ev.eval(to, h),
-                _ => said.fault("a sound's setting is (name value)"),
-            };
-        }
-        let of = s.head().or(s.word()).and_then(super::play::instrument);
-        let knobs = of.map(|(i, _)| super::turned::knobs(i)).unwrap_or_default();
-        match knobs.iter().find(|k| Some(k.word) == w.word()) {
-            Some(k) => Ok(Value::Num(chance::fine(f64::from(k.default)))),
-            None => c.fault(format!("{s} has no `{w}` to set")),
-        }
+        super::sounds::by_now(ev, c, w.word().unwrap_or_default(), &s, h)
     }),
     ("turned-into", super::sounds::turned_into),
     ("nth", nth),
@@ -3637,6 +3626,11 @@ pub fn rewritten(ev: &mut Eval, line: &Node, len: Q, here: &Here) -> R<Vec<Told>
     // (It stands in a text of its own from here on, all of it: the page has
     // only what it was at first.)
     let nth = ev.song.versions.len();
+    // (The very same expression, where it stood: one like it is another.)
+    let before = said.list().unwrap_or_default();
+    let kept = now.list().unwrap_or_default().iter();
+    let kept = kept.filter(|s| before.contains(s)).filter_map(Node::head);
+    ev.kept.insert(nth, kept.map(str::to_owned).collect());
     ev.firsts.insert(nth, first);
     let (now, text) = ev.version(&now)?;
     ev.made_of.insert(nth, now.clone());
@@ -3711,6 +3705,15 @@ fn edits_in(
     {
         let into = e.saying(Form::Word("turned-into".into()));
         out.push(e.saying(Form::List([into, e.clone()].into())));
+        return Ok(());
+    }
+    // (And `(torn 8)`: that kind in eight bars.)
+    if let Some([kind, over]) = e.list()
+        && kinds.iter().any(|k| Some(k.0) == kind.word())
+        && matches!(over.form, Form::Num(..))
+    {
+        let into = e.saying(Form::Word("turned-into".into()));
+        out.push(e.saying(Form::List([into, kind.clone(), over.clone()].into())));
         return Ok(());
     }
     if let Some(p) = phrase {

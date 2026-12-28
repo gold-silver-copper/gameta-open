@@ -73,7 +73,7 @@ const TICK: u64 = 16;
 
 /// The tracks: (id, name, row, pan, room, level).
 pub const TRACKS: [Seat; 16] = [
-    (SUB, "sub", "sub", 0.0, 0.0, 0.55),
+    (SUB, "sub", "organ pedal", 0.0, 0.0, 0.351),
     (MODE, "modes", "strings", 0.0, 0.7, 0.42),
     (CHANT, "chant", "chant", -0.15, 0.7, 0.451),
     (GONG, "gong", "gong", 0.0, 0.85, 0.75),

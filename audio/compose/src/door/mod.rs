@@ -551,7 +551,13 @@ impl Music {
                         self.keep(made.band, song);
                     }
                 }
-                Err(_) => self.failed += 1,
+                Err(why) => {
+                    // (Said once: what is wrong with one song is so with the next.)
+                    if self.failed == 0 {
+                        eprintln!("no song: {why}");
+                    }
+                    self.failed += 1;
+                }
             }
         }
         if self.ready.is_none() {

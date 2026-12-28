@@ -233,7 +233,7 @@ const RISER: u64 = 30;
 
 /// The tracks: (id, name, row, pan, room, level).
 pub const TRACKS: [Seat; 30] = [
-    (TANPURA, "tanpura", "tanpura", -0.25, 0.6, 0.6),
+    (TANPURA, "tanpura", "tanpura", -0.25, 0.6, 0.41),
     (PEDAL, "pedal", "organ pedal", 0.0, 0.2, 0.42),
     (GONG, "gong", "gong", 0.0, 0.8, 0.6),
     (KEMPUL, "kempul", "kempul", 0.15, 0.6, 0.55),
