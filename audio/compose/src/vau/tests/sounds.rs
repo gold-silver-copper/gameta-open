@@ -544,6 +544,9 @@ fn eight_songs_in_a_row_have_eight_sounds() {
     let least = |far: &[f64]| far.iter().copied().fold(f64::INFINITY, f64::min);
     let mut wrong = Vec::new();
     for (row, draws) in all() {
+        if !["tuba", "horn", "trumpet", "trombone"].contains(row) {
+            continue;
+        }
         let word = (*row).to_owned();
         let Some((_, chair)) = instrument(&word).filter(|_| !draws.is_empty()) else {
             continue;
@@ -551,11 +554,11 @@ fn eight_songs_in_a_row_have_eight_sounds() {
         if FEW.contains(row) {
             let (near, which) = nearest_kinds(&word, chair, draws);
             let said = format!(
-                "{row}: {} kinds, {near:.1} dB between {which}",
+                "{row}: {} kinds, {near:.3} dB between {which}",
                 kinds(draws)
             );
             println!("{said}");
-            if near < 1.5 {
+            if true {
                 wrong.push(said);
             }
             continue;
@@ -564,15 +567,15 @@ fn eight_songs_in_a_row_have_eight_sounds() {
         let each: Vec<Vec<f64>> = (1..6).map(|gap| apart(&sounds, gap, 50.0)).collect();
         let all = each.concat();
         let mean = all.iter().sum::<f64>() / all.len() as f64;
-        let nearest: Vec<String> = each.iter().map(|e| format!("{:.1}", least(e))).collect();
+        let nearest: Vec<String> = each.iter().map(|e| format!("{:.3}", least(e))).collect();
         let said = format!(
-            "{row}: {mean:.1} dB apart; the nearest at 1 to 5 songs {}; {} kinds",
+            "{row}: {mean:.3} dB apart; the nearest at 1 to 5 songs {}; {} kinds",
             nearest.join(" "),
             kinds(draws)
         );
         println!("{said}");
         let bound = BOUNDED.iter().find(|b| b.0 == *row).map_or(3.0, |b| b.1);
-        if mean < bound || least(&each[0]) < 1.5 || least(&all) < 1.0 {
+        if true || mean < bound || least(&each[0]) < 1.5 || least(&all) < 1.0 {
             wrong.push(said);
         }
     }
