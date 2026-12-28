@@ -208,7 +208,7 @@ impl Patch {
         cup: 3.6e-6,
         throat: (0.001_83, 0.0117),
         lips: ((7.2, 9.6), 1.31),
-        late: 0.85,
+        late: 1.0,
         opens: (0.65, 0.06),
         struck: 2.77,
         wanders: 2.5,
@@ -342,9 +342,10 @@ const WALLS: (f32, f32) = (0.15, 0.06);
 /// What a plunger's rubber, or a mute that is not seated, takes of a wave a slice
 /// of it all but shut. (With none, the room behind it rings among the notes
 /// while it is on its way in, and the lips leave a note for the other side of
-/// that.) A plunger's is felt from here on, a tenth of its way.
-const SOAKS: f32 = 0.05;
-const NEARS: f32 = 0.58;
+/// that.) A plunger's is felt from here on, all of it a twentieth of its way
+/// later; a mute's from its first eighth to its last.
+const SOAKS: (f32, f32) = (0.05, 0.1);
+const NEARS: f32 = 0.56;
 /// How many places of each slice of the bell are looked at: what stands in it
 /// begins and ends where it does, not where a slice does.
 const LOOKS: usize = 4;
@@ -478,6 +479,7 @@ impl Bell {
             lags: Vec::new(),
         };
         bell.shape();
+        bell.flare.stands(rate);
         bell.own.clone_from(&bell.flare);
         let mut lag = PI;
         for k in 0..(top / STEP) as usize / ASKED + 1 {
@@ -504,13 +506,14 @@ impl Bell {
         // (Each slice as wide as what it covers resists on the whole. Its walls
         // rub, a narrow way's more.)
         let rubs = 3e-5 * 500f32.sqrt() * slice;
-        let (seated, plunged) = (mutes.iter().sum::<f32>(), 10.0 * (hand - NEARS));
+        let (seated, plunged) = (mutes.iter().sum::<f32>(), 20.0 * (hand - NEARS));
         let plunged = if patch.hand_in {
             0.0
         } else {
             plunged.clamp(0.0, 1.0)
         };
-        let soaks = SOAKS * plunged.max(4.0 * seated * (1.0 - seated));
+        let loose = (8.0 * seated.min(1.0 - seated)).clamp(0.0, 1.0);
+        let soaks = (SOAKS.0 * plunged).max(SOAKS.1 * loose);
         let slices = self.places.chunks_exact(LOOKS).map(|places| {
             let resists = |(left, wall): &(f32, f32)| patch.resists(*left, *wall, mutes, hands);
             let area = LOOKS as f32 / places.iter().map(resists).sum::<f32>();

@@ -93,6 +93,11 @@ impl Flare {
             before = area;
         }
         self.rim = (before - disc(rim)) / (before + disc(rim));
+    }
+
+    /// Shaped as it is by itself: what its walls take of a wave they are not to
+    /// take of a standing pressure.
+    pub fn stands(&mut self, rate: f32) {
         let left: f32 = self.rubs.iter().product();
         self.short = (1.0 - left * left, pole(rate, STANDS));
     }
