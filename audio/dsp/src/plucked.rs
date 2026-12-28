@@ -333,7 +333,7 @@ impl Lute {
         ring: (6.5, 6.5),
         bright: 0.9,
         lies: 1.2e-3,
-        lifted: 7.0,
+        lifted: 4.0,
         at: 0.25,
         hard: (0.1, 0.6),
         body: [
