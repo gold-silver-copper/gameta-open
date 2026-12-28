@@ -476,16 +476,8 @@ impl Parts {
     }
 }
 
-/// Older demos' template synth/kit instrument names.
-pub const TEMPLATE_INSTRUMENTS: [&str; 7] = [
-    "saw pluck",
-    "saw lead",
-    "tight kit",
-    "storm kit",
-    "dark pads",
-    "air pads",
-    "808 bass",
-];
+/// Rows that are the older demos' common sound, which a newer one keeps off.
+pub const TEMPLATE_INSTRUMENTS: [&str; 4] = ["tight kit", "kit", "darkpad", "air pads"];
 
 /// Renders `score` (with its gain) from `from_seconds` for `duration_seconds`.
 pub fn render_slice(
