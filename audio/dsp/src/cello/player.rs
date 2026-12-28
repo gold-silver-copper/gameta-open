@@ -1275,7 +1275,7 @@ impl Cellist {
         }
         let asked = || (self.weight.at(t), self.near.at(t));
         let bow = how.leaning(bow, &self.feel, asked);
-        if frame % MUTES == 0 {
+        if frame.is_multiple_of(MUTES) {
             self.cello.mute(self.mute.at(t));
             self.cello.age(self.age.at(t));
         }
