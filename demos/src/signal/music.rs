@@ -129,7 +129,7 @@ pub const TRACKS: [Seat; 15] = [
     (STAB, "stab", "stab", -0.2, 0.5, 0.3),
     (REESE, "reese", "reese bass", 0.0, 0.1, 0.34),
     (GLASS, "glass", "glass", 0.35, 0.7, 0.289),
-    (SYNTH, "synth", "supersaw lead", 0.2, 0.55, 0.3),
+    (SYNTH, "synth", "supersaw lead", 0.2, 0.55, 0.5),
     (VIBES, "vibes", "vibes", -0.35, 0.6, 0.34),
 ];
 
