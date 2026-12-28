@@ -888,9 +888,7 @@ impl Plucked {
             let seed = seed ^ (k as u32).wrapping_mul(2_654_435_761).wrapping_add(17);
             let string = |j: usize| {
                 let seed = seed.wrapping_add(j as u32 * 7919);
-                let mut string =
-                    KsString::new(rate, lowest, hz(course.open), 1.0, lute.bright, seed);
-                string
+                KsString::new(rate, lowest, hz(course.open), 1.0, lute.bright, seed)
             };
             courses.push(Sounding {
                 strings: (0..course.strings).map(string).collect(),
