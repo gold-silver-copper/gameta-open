@@ -135,6 +135,10 @@ fn slid(asks: &[Ask], i: usize) -> f64 {
 
 /// How often a bow that is turned within a note is put anew (seconds).
 const PUT: f64 = 0.04;
+thread_local! {
+    /// Bench only: each cello's strings now: 0 open and idle, 1 fingered and idle, 2 bowed.
+    pub static STATE: std::cell::RefCell<Vec<[u8; STRINGS]>> = const { std::cell::RefCell::new(Vec::new()) };
+}
 /// How often a mute that is moved is put anew (samples).
 const MUTES: u64 = 64;
 
@@ -1227,6 +1231,11 @@ impl Cellist {
     /// sounded elsewhere.
     fn drives<const N: usize>(&mut self) -> [[f64; 2]; N] {
         let (bow, hand) = self.moves(N as u32);
+        let on = self.notes.get(self.note).map_or(9, |n| n.1);
+        let still = bow.force <= 0.0 && !self.cello.sounds();
+        STATE.with_borrow_mut(|all| all.push(if still { [3u8; STRINGS] } else { std::array::from_fn(|s| {
+            if s == on && bow.force > 1e-5 { 2u8 } else if hand.stops[s].iter().any(|f| f.firm > 0.0) { 1 } else { 0 }
+        }) }));
         std::array::from_fn(|_| {
             let does = self.cello.drives(&bow, &hand);
             self.feels();
