@@ -1,8 +1,9 @@
 //! The seams between two scenes: what a page writes there, and what the desk
 //! does there of its own.
 
+use super::ringing::{at, faders};
 use super::*;
-use crate::pattern::score::{Out, Part};
+use crate::pattern::score::Part;
 use crate::vau::eval::{Eval, Here, Names, World};
 use crate::vau::music::Event;
 use crate::vau::play;
@@ -717,37 +718,6 @@ fn a_seam_after_the_last_scene_is_refused() {
     let text = page("", "").replace("\n calm)", "\n calm (seam calm drop (stop-short 1)))");
     let why = song("t", &text, shelf).unwrap_err().to_string();
     assert!(why.contains("between two sections"), "{why}");
-}
-
-/// The faders of a song's players: who, and where each moves.
-fn faders(s: &play::Song) -> Vec<(String, Vec<(f64, f32)>)> {
-    let score = play::score(s).unwrap().0;
-    let of = |(name, part): &(&'static str, Part)| {
-        let out = match part {
-            Part::Voiced { out, .. } | Part::Tape { out, .. } => out,
-            Part::Pads(p) => &p.out,
-            Part::Wobble(w) => &w.out,
-            Part::Guitars(g) => &g.out,
-        };
-        let Out::Strip(strip) = out else {
-            return None;
-        };
-        let line = strip.fader.points().iter();
-        Some((
-            (*name).to_owned(),
-            line.map(|(t, v)| (t.to_f64(), *v)).collect(),
-        ))
-    };
-    score.parts().iter().filter_map(of).collect()
-}
-
-fn at(line: &[(f64, f32)], t: f64) -> f32 {
-    let k = line.partition_point(|p| p.0 <= t);
-    match (k.checked_sub(1).and_then(|k| line.get(k)), line.get(k)) {
-        (Some(a), Some(b)) => a.1 + (b.1 - a.1) * ((t - a.0) / (b.0 - a.0)) as f32,
-        (Some(a), None) | (None, Some(a)) => a.1,
-        (None, None) => 0.0,
-    }
 }
 
 #[test]

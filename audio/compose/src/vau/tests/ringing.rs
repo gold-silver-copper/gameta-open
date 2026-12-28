@@ -2,7 +2,7 @@
 //! turned, in the hall or out of it, and a stop is a stop.
 
 use super::*;
-use crate::pattern::score::{Out, Part};
+use crate::pattern::score::Part;
 use crate::vau::play;
 
 fn sung(page: &str) -> play::Song {
@@ -21,28 +21,17 @@ fn page(before_the_loud: &str) -> String {
 }
 
 /// The faders of a song's players: who, and where each moves.
-fn faders(s: &play::Song) -> Vec<(String, Vec<(f64, f32)>)> {
+pub(super) fn faders(s: &play::Song) -> Vec<(String, Vec<(f64, f32)>)> {
     let score = play::score(s).unwrap().0;
     let of = |(name, part): &(&'static str, Part)| {
-        let out = match part {
-            Part::Voiced { out, .. } | Part::Tape { out, .. } => out,
-            Part::Pads(p) => &p.out,
-            Part::Wobble(w) => &w.out,
-            Part::Guitars(g) => &g.out,
-        };
-        let Out::Strip(strip) = out else {
-            return None;
-        };
-        let line = strip.fader.points().iter();
-        Some((
-            (*name).to_owned(),
-            line.map(|(t, v)| (t.to_f64(), *v)).collect(),
-        ))
+        let line = part.out().fader.points().iter();
+        let line = line.map(|(t, v)| (t.to_f64(), *v)).collect();
+        ((*name).to_owned(), line)
     };
-    score.parts().iter().filter_map(of).collect()
+    score.parts().iter().map(of).collect()
 }
 
-fn at(line: &[(f64, f32)], t: f64) -> f32 {
+pub(super) fn at(line: &[(f64, f32)], t: f64) -> f32 {
     let k = line.partition_point(|p| p.0 <= t);
     match (k.checked_sub(1).and_then(|k| line.get(k)), line.get(k)) {
         (Some(a), Some(b)) => a.1 + (b.1 - a.1) * ((t - a.0) / (b.0 - a.0)) as f32,

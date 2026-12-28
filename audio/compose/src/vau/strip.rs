@@ -10,7 +10,7 @@ use super::read::{Form, Node};
 use super::turned::{Moving, Settings};
 use super::ways::{Piece, Song, Way};
 use crate::pattern::form::Line;
-use crate::pattern::score::{Out, Part, Strip};
+use crate::pattern::score::{Part, Strip};
 use crate::pattern::time::{Q, Refused};
 use crate::pattern::tower::genre::Sound;
 use synth::fx::desk::Bus;
@@ -154,25 +154,9 @@ fn line(pieces: &[Piece], octaves: bool) -> Result<Line, Refused> {
     Ok(out)
 }
 
-/// The strip a part goes out on, if it has one of its own.
-pub fn of(part: &mut Part) -> Option<&mut Strip> {
-    let out = match part {
-        Part::Voiced { out, .. } | Part::Tape { out, .. } => out,
-        Part::Pads(p) => &mut p.out,
-        Part::Wobble(w) => &mut w.out,
-        Part::Guitars(g) => &mut g.out,
-    };
-    match out {
-        Out::Strip(strip) => Some(strip),
-        Out::Bus { .. } => None,
-    }
-}
-
 /// A part's strip moved so, on top of all else that moves it.
 pub fn over(part: &mut Part, ways: &Moving) -> Result<(), Refused> {
-    let Some(strip) = of(part) else {
-        return Ok(());
-    };
+    let strip = part.out_mut();
     for (word, pieces) in ways.iter().filter(|w| w.0 != "mouth") {
         let held = match *word {
             "room" => strip.track.room,

@@ -1152,7 +1152,7 @@ fn smooth_wobble_and_smooth_growl_keep_zero_fold_fm_throat_and_cut_harshness() {
         let score = play::score(&song).unwrap().0;
         let mut saw_wobble = false;
         for (_, part) in score.parts() {
-            if let crate::pattern::score::Part::Wobble(w) = part {
+            if let Some(w) = part.voice::<crate::pattern::score::Wobble>() {
                 saw_wobble = true;
                 assert!(w.fold.is_empty(), "{name}: fold curve must stay empty");
                 assert!(w.throat.is_empty(), "{name}: throat curve must stay empty");
@@ -1164,7 +1164,7 @@ fn smooth_wobble_and_smooth_growl_keep_zero_fold_fm_throat_and_cut_harshness() {
                 assert_eq!(p.index, (0.0, 0.0), "{name}: patch FM index must be 0");
             }
         }
-        assert!(saw_wobble, "{name}: expected Part::Wobble");
+        assert!(saw_wobble, "{name}: expected a wobble");
 
         let iso = heard(&song, 4);
         let (mid, harsh) = harsh_share(&iso);
@@ -1207,12 +1207,9 @@ fn who_is_hit_by_the_kick_goes_down_with_it_live_and_from_tape_and_comes_back() 
     let plain = make("(phrase beat groove)", "0");
     let plain_score = play::score(&plain).unwrap().0;
     for (name, part) in plain_score.parts() {
-        if *name == "pad"
-            && let crate::pattern::score::Part::Pads(p) = part
-            && let crate::pattern::score::Out::Strip(s) = &p.out
-        {
+        if *name == "pad" {
             assert!(
-                s.gain.is_none(),
+                part.out().gain.is_none(),
                 "a pad nobody hits must keep strip.gain None"
             );
         }
@@ -1230,12 +1227,10 @@ fn who_is_hit_by_the_kick_goes_down_with_it_live_and_from_tape_and_comes_back() 
         let mut max_db = f32::NEG_INFINITY;
         let mut saw_pad = false;
         for (name, part) in score.parts() {
-            if *name == "pad"
-                && let crate::pattern::score::Part::Pads(p) = part
-                && let crate::pattern::score::Out::Strip(s) = &p.out
-            {
+            if *name == "pad" {
                 saw_pad = true;
-                let g = s
+                let g = part
+                    .out()
                     .gain
                     .as_ref()
                     .expect("a pad that is hit must have a gain curve");

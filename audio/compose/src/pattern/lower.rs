@@ -5,15 +5,15 @@
 
 use crate::pattern::form::{Line, Placed};
 use crate::pattern::score::{
-    Bpm, BusDecl, Chain, Chart, Dubbed, Edit, Fretted, Glide, Mark, Out, Part, Play, Score,
-    Stretch, Strip, Take, Turned, Voice, Voiced,
+    Bpm, Chain, Chart, Dubbed, Edit, Fretted, Glide, Mark, Part, Play, Score, Stretch, Strip, Take,
+    Turned, Voice, Voiced,
 };
 use crate::pattern::time::{Q, Refused, refuse};
 use std::any::Any;
 use std::sync::Arc;
 use synth::fx::desk::{Bus as Send, Desk, Strip as DeskStrip, Track};
 use synth::fx::{
-    Both, Compressor, Crush, Echo, Fx, Gate, HighPass, LowPass, Room, StereoDrive, Utility, Width,
+    Both, Compressor, Crush, Echo, Fx, HighPass, LowPass, Room, StereoDrive, Utility, Width,
 };
 use synth::instruments::node::KitAir;
 use synth::instruments::node::guitar::{Guitar, Pick};
@@ -21,8 +21,8 @@ use synth::instruments::node::kit::{Kit, Stroke};
 use synth::instruments::node::pad::{self, Pad, Swell};
 use synth::instruments::node::wobble::{Wobble, Wub};
 use synth::song::{
-    Beat, Curve, Edge, Kind, Lfo, Map, NodeRef, Note, NoteId, Pair, Ratio, Song, SongBuilder,
-    SongFrame, Source, Tempo, TempoMap, Unit, Wave,
+    Beat, Curve, Kind, Lfo, Map, NodeRef, Note, NoteId, Pair, Ratio, Song, SongBuilder, SongFrame,
+    Source, Tempo, TempoMap, Unit, Wave,
 };
 use synth::tape::take::{Bends, Dir, Motion, Speed};
 use synth::tape::{
@@ -32,9 +32,6 @@ use synth::tape::{
 
 /// The rate songs are made at.
 pub const RATE: u32 = dsp::SR as u32;
-
-/// A 512th of a beat: the least step a curve takes.
-const TICK: Beat = Beat::parts::<512>(1);
 
 /// Bars to beats (four a bar), exactly.
 pub fn beat(t: Q) -> Result<Beat, Refused> {
@@ -137,30 +134,6 @@ fn struck<K: Kind>(
     Ok(note)
 }
 
-/// A gate's thresholds held from each time, a tick's edge between (a later
-/// value at the same time replaces the earlier; a step to the value held is
-/// none).
-fn steps<U: Unit>(p: &[(Q, f32)]) -> Result<Option<Curve<U>>, Refused> {
-    let mut out: Vec<(Beat, f32)> = Vec::new();
-    for (t, v) in p {
-        let b = beat(*t)?;
-        if out.last().is_some_and(|(at, _)| *at > b) {
-            return refuse(format!("a step at {t:?} before the one before"));
-        }
-        if out.last().is_some_and(|(at, _)| *at == b) {
-            out.pop();
-        }
-        if out
-            .last()
-            .is_some_and(|(_, last)| last.to_bits() == v.to_bits())
-        {
-            continue;
-        }
-        out.push((b, *v));
-    }
-    Ok((!out.is_empty()).then(|| Curve::steps(Edge::After(TICK), out)))
-}
-
 /// A note's glide as a curve over its length `len`, at the glide's exact
 /// fractions of it.
 fn glide(g: Glide, len: Beat) -> Result<Curve<synth::song::Semitones>, Refused> {
@@ -174,12 +147,6 @@ fn glide(g: Glide, len: Beat) -> Result<Curve<synth::song::Semitones>, Refused> 
         (at(g.start())?, g.from()),
         (at(g.end())?, g.to()),
     ]))
-}
-
-/// Built buses: where driven and clean inputs go in.
-struct Built {
-    driven: NodeRef<synth::fx::Fx<Utility>>,
-    clean: NodeRef<synth::fx::Fx<Utility>>,
 }
 
 /// How much of a player goes into an echo of their own where nobody says (dB).
@@ -323,22 +290,15 @@ fn ride(
     Ok(())
 }
 
-/// Where the players of a score's strips stand, in the score's order (its
-/// buses, then its parts), each place once: the stage's inputs.
+/// Where the players of a score stand, in the score's order, each place once: the
+/// stage's inputs.
 fn places(score: &Score) -> Vec<[f32; 3]> {
-    let of = |o: &Out| match o {
-        Out::Strip(st) => st.track.place,
-        Out::Bus { .. } => None,
-    };
-    let buses = score.buses().iter().map(|(_, b)| b.strip.track.place);
-    let parts = score.parts().iter().map(|(_, p)| match p {
-        Part::Guitars(g) => of(&g.out),
-        Part::Voiced { out, .. } | Part::Tape { out, .. } => of(out),
-        Part::Wobble(w) => of(&w.out),
-        Part::Pads(p) => of(&p.out),
-    });
     let mut all: Vec<[f32; 3]> = Vec::new();
-    for at in buses.chain(parts).flatten() {
+    for at in score
+        .parts()
+        .iter()
+        .filter_map(|(_, p)| p.out().track.place)
+    {
         if !all.contains(&at) {
             all.push(at);
         }
@@ -346,45 +306,18 @@ fn places(score: &Score) -> Vec<[f32; 3]> {
     all
 }
 
-/// Where a part's sound goes.
-fn out(
-    s: &mut SongBuilder,
-    desk: (&Desk, &[NodeRef<Fx<Echo>>]),
-    sound: Pair,
-    o: &Out,
-    built: &[Built],
-    score: &Score,
-) -> Result<(), Refused> {
-    match o {
-        Out::Strip(st) => strip(s, desk, sound, st),
-        Out::Bus { bus, gain, driven } => {
-            let Some(b) = built.get(score.bus_index(*bus)?) else {
-                return refuse("a part into a bus that is not there");
-            };
-            let level = s.add(Utility::new());
-            s.bind(level, Utility::GAIN, Curve::constant(*gain));
-            let into = s.chain(sound, level);
-            let to = if *driven { b.driven } else { b.clean };
-            s.wire(into, to.pair());
-            Ok(())
-        }
-    }
-}
-
-/// The scopes a lowering names its nodes by: the desk's, the buses' from
-/// [`BUSES`], the parts' from [`PARTS`] (each by its place among them).
+/// The scopes a lowering names its nodes by: the desk's, and the parts' from
+/// [`PARTS`] (each by its place among them).
 const DESK: u32 = 1;
-const BUSES: u32 = 16;
 const PARTS: u32 = 512;
 
-/// The scope of the `k`th of a kind from `base`, or refused past the
-/// scopes a builder has.
-fn scope(base: u32, k: usize) -> Result<u32, Refused> {
+/// The scope of the `k`th part, or refused past the scopes a builder has.
+fn scope(k: usize) -> Result<u32, Refused> {
     u32::try_from(k)
         .ok()
-        .and_then(|k| base.checked_add(k))
-        .filter(|n| *n < synth::song::SCOPES && (base == PARTS || *n < base * 2))
-        .ok_or_else(|| Refused(format!("more parts or buses than a song names ({k})")))
+        .and_then(|k| PARTS.checked_add(k))
+        .filter(|n| *n < synth::song::SCOPES)
+        .ok_or_else(|| Refused(format!("more parts than a song names ({k})")))
 }
 
 /// A stable voice pool lets the game music door preserve voices across
@@ -431,7 +364,6 @@ impl Tapes {
                         batch.need(self, &dub.tape.take);
                     }
                 }
-                _ => {}
             }
         }
         batch
@@ -794,57 +726,12 @@ fn lower_parts(
         echoes.push(echo);
     }
 
-    // The buses: a driven and a clean input, a drive on the driven, a gate.
-    let mut built = Vec::new();
-    for (k, (_, b)) in score.buses().iter().enumerate() {
-        s.scope(scope(BUSES, k)?);
-        let BusDecl {
-            drive,
-            gate,
-            strip: st,
-        } = b;
-        let driven = s.add(Utility::new());
-        let clean = s.add(Utility::new());
-        let sum = s.add(Utility::new());
-        let through = match drive {
-            Some(dr) => desk.drive_bus(&mut s, driven.pair(), *dr),
-            None => driven.pair(),
-        };
-        s.wire(through, sum.pair());
-        s.wire(clean.pair(), sum.pair());
-        let sound = match steps(gate)? {
-            Some(c) => {
-                let g = s.add(Gate::new());
-                s.bind(g, Gate::THRESHOLD, c);
-                s.bind(g, Gate::HOLD, Curve::constant(0.0));
-                s.chain(sum.pair(), g)
-            }
-            None => sum.pair(),
-        };
-        strip(&mut s, (&desk, &echoes), sound, st)?;
-        built.push(Built { driven, clean });
-    }
-
     for (i, (_, p)) in score.parts().iter().enumerate() {
-        s.scope(scope(PARTS, i)?);
+        s.scope(scope(i)?);
         let turned = score.turned(i);
-        match p {
-            Part::Guitars(g) => {
-                let sound = guitars(&mut s, (g.guitar, g.takes, 1.0), &g.notes, &turned)?;
-                let sound = level(&mut s, sound, live, tap, i);
-                out(&mut s, (&desk, &echoes), sound, &g.out, &built, score)?;
-            }
-            Part::Wobble(w) => {
-                let sound = wobbled(&mut s, w, &turned)?;
-                let sound = level(&mut s, sound, live, tap, i);
-                out(&mut s, (&desk, &echoes), sound, &w.out, &built, score)?;
-            }
-            Part::Voiced { voice, out: o } => {
-                let sound = play_voice(&mut s, voice.as_ref(), tapes, &turned)?;
-                let sound = level(&mut s, sound, live, tap, i);
-                out(&mut s, (&desk, &echoes), sound, o, &built, score)?;
-            }
-            Part::Tape { tape: tp, out: o } => {
+        let sound = match p {
+            Part::Voiced { voice, .. } => play_voice(&mut s, voice.as_ref(), tapes, &turned)?,
+            Part::Tape { tape: tp, .. } => {
                 if tapes.find(&tp.take).is_none() {
                     let taken = record(&tp.take)?;
                     tapes.remember(tp.take.clone(), Arc::new(taken));
@@ -852,16 +739,11 @@ fn lower_parts(
                 let Some(taken) = tapes.find(&tp.take) else {
                     return refuse("a take kept and gone");
                 };
-                let deck = spooled(&mut s, taken, tp, chart.bpm.get())?;
-                let sound = level(&mut s, deck, live, tap, i);
-                out(&mut s, (&desk, &echoes), sound, o, &built, score)?;
+                spooled(&mut s, taken, tp, chart.bpm.get())?
             }
-            Part::Pads(p) => {
-                let sound = padded(&mut s, p, &turned)?;
-                let sound = level(&mut s, sound, live, tap, i);
-                out(&mut s, (&desk, &echoes), sound, &p.out, &built, score)?;
-            }
-        }
+        };
+        let sound = level(&mut s, sound, live, tap, i);
+        strip(&mut s, (&desk, &echoes), sound, p.out())?;
     }
     s.build().map_err(|e| Refused(format!("{e:?}")))
 }
@@ -1601,12 +1483,12 @@ fn within(line: &[(f64, f32)], (from, to): (f32, f32)) -> Vec<(f64, f32)> {
 /// part's, stepped by 18 a take, wrapping past the last), every note on
 /// each; takes spread hard apart, each up by the power its silent side
 /// lost.
-pub(crate) fn guitars(
+pub(super) fn guitars(
     s: &mut SongBuilder,
-    (guitar, takes, spread): (Guitar, u8, f32),
-    notes: &[Placed<Fretted>],
+    g: &crate::pattern::score::Rigged,
     turned: &[Turned],
 ) -> Result<Pair, Refused> {
+    let (guitar, takes, spread, notes) = (g.guitar, g.takes, g.spread, &g.notes[..]);
     if takes == 0 {
         return refuse("a guitar part with no take");
     }

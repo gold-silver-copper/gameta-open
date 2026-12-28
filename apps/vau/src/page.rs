@@ -1289,7 +1289,7 @@ fn score_gestures(
     players: &[String],
     meter: f64,
 ) -> (Vec<Slide>, Vec<Vec<(f64, f32)>>) {
-    use compose::pattern::score::{Part, Voiced};
+    use compose::pattern::score::{Part, Rigged, Voiced};
     use synth::instruments::node::Eights;
     use synth::instruments::node::band::Band;
     let slots = crate::meter::slots_for(score, players);
@@ -1318,33 +1318,8 @@ fn score_gestures(
         let Ok(ink) = u8::try_from(slot) else {
             continue;
         };
-        let mut dur_slot = durations.get_mut(usize::from(slot));
+        let dur_slot = durations.get_mut(usize::from(slot));
         match part {
-            Part::Guitars(g) => {
-                for n in &g.notes {
-                    let (at, len) = (n.at.to_f64(), n.len.to_f64());
-                    if let Some(d) = dur_slot.as_deref_mut() {
-                        d.push((at / meter, (len / meter) as f32));
-                    }
-                    if let Some(glide) = n.v.glide {
-                        push_slide(ink, at, len, glide);
-                    }
-                }
-            }
-            Part::Pads(p) => {
-                for n in &p.notes {
-                    if let Some(d) = dur_slot.as_deref_mut() {
-                        d.push((n.at.to_f64() / meter, (n.len.to_f64() / meter) as f32));
-                    }
-                }
-            }
-            Part::Wobble(w) => {
-                for n in &w.notes {
-                    if let Some(d) = dur_slot.as_deref_mut() {
-                        d.push((n.at.to_f64() / meter, (n.len.to_f64() / meter) as f32));
-                    }
-                }
-            }
             Part::Voiced { voice, .. } => {
                 if let Some(d) = dur_slot {
                     for (at, len, _) in voice.placed() {
@@ -1352,6 +1327,11 @@ fn score_gestures(
                     }
                 }
                 let any = voice.any();
+                for n in any.downcast_ref::<Rigged>().iter().flat_map(|g| &g.notes) {
+                    if let Some(glide) = n.v.glide {
+                        push_slide(ink, n.at.to_f64(), n.len.to_f64(), glide);
+                    }
+                }
                 let glides = (any.downcast_ref::<Voiced<Band>>())
                     .map(|b| &b.notes)
                     .or_else(|| any.downcast_ref::<Voiced<Eights>>().map(|b| &b.notes));
