@@ -186,6 +186,33 @@ fn jump(name: &str, score: &'static dyn Score) -> Result<(), String> {
     Ok(())
 }
 
+fn cost(name: &str, score: &'static dyn Score) -> Result<(), String> {
+    let t = Instant::now();
+    let song = score.sheet().song(SR as u32)?;
+    let built = t.elapsed().as_secs_f64() * 1000.0;
+    let blocks = (length(score) * f64::from(SR)) as usize / 512;
+    let mut best = (f64::MAX, f64::MAX);
+    for _ in 0..2 {
+        let (_h, mut r) = start(&song, 0)?;
+        let mut buf = [0.0f32; 1024];
+        let (mut all, mut slow) = (0.0f64, 0.0f64);
+        for _ in 0..blocks {
+            let t = Instant::now();
+            r.pull(&mut buf, 2);
+            let ms = t.elapsed().as_secs_f64() * 1000.0;
+            all += ms;
+            slow = slow.max(ms);
+        }
+        let a = all / (blocks as f64 * 512.0 / f64::from(SR));
+        best = (best.0.min(a), best.1.min(slow));
+    }
+    println!(
+        "COST {name:<12} {:6.1} ms a second, slowest 512 frames {:.2} ms, sheet and song in {built:.1} ms",
+        best.0, best.1
+    );
+    Ok(())
+}
+
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let mode = args.first().map(String::as_str).unwrap_or("list");
@@ -194,6 +221,7 @@ fn main() {
         if asked.is_empty() || asked.iter().any(|a| a == name) {
             let done = match mode {
                 "jump" => jump(name, score),
+                "cost" => cost(name, score),
                 _ => list(name, score),
             };
             if let Err(e) = done {
