@@ -1102,8 +1102,8 @@ fn calls(n: &Node, phrase: &str, player: &str, plain: bool, out: &mut BTreeMap<(
     }
     let plain = match n.head() {
         Some(
-            "free" | "loop" | "low" | "high" | "far" | "faint" | "with" | "enters" | "dark" | "loud" | "bend"
-            | "wobbled" | "shaped" | "making-room",
+            "free" | "loop" | "low" | "high" | "far" | "faint" | "with" | "enters" | "dark"
+            | "loud" | "bend" | "wobbled" | "shaped" | "making-room",
         ) => plain,
         Some("seq") if n.list().is_some_and(|l| l.len() == 2) => plain,
         Some("phrase") => phrase == "riff" && arg(1) == Some("wall"),
