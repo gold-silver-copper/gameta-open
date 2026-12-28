@@ -1305,9 +1305,16 @@ impl Brass {
         }
     }
 
-    /// What the player does besides the notes, from this sample.
+    /// What the player does besides the notes, from this sample. (Whoever has no
+    /// note takes a mute up before he plays: with nothing in the bell to hear it
+    /// go in, it is there.)
     pub fn turn(&mut self, turns: Turns) {
         self.horn.turns = turns.held();
+        let to = self.asked();
+        if to != self.bell.at && !self.players.iter().any(Player::sounds) {
+            self.bell.at = to;
+            self.bell.shape(0);
+        }
         self.point();
     }
 

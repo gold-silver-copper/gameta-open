@@ -643,6 +643,33 @@ fn a_horn_is_dark_until_it_is_blown_hard() {
     );
 }
 
+/// A part hired muted starts muted: put in before anything sounds, a mute or a
+/// hand is there from the first sample of the first note, which is what it is
+/// with the mute long in.
+#[test]
+fn a_mute_put_in_before_the_first_note_is_in() {
+    let own = BrassTurns::default();
+    for (name, patch) in FAMILY {
+        let (low, top) = patch.range();
+        for turns in [
+            BrassTurns { mute: 1.0, ..own },
+            BrassTurns { cup: 1.0, ..own },
+            BrassTurns { harmon: 1.0, ..own },
+            BrassTurns { hand: 0.5, ..own },
+        ] {
+            let first = |waits: usize| {
+                let mut b = Brass::new(R, patch, 7);
+                b.turn(turns);
+                let _ = take(waits, || b.run());
+                b.play(Breath::Long, hz(((low + top) / 2.0).round()), 0.7, R as u64);
+                take((0.3 * R) as usize, || b.run())
+            };
+            // (Whole times 64 samples on, where the players look at the bell.)
+            assert_eq!(first(0), first(6400), "{name} {turns:?}");
+        }
+    }
+}
+
 /// A mute is another sound, not a lost one: all its notes together about as loud
 /// as the open bell's or softer, by no more than 9 dB. One taken out of the bell
 /// in a held note leaves that note, in tune and near as loud: the player follows
