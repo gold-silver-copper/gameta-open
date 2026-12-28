@@ -528,7 +528,7 @@ fn cello_family_coupled_physics_and_whole_part_cellist() {
             },
         ];
         // Direct standalone constructor check (for Track B Part 2 tower::Player).
-        let node = CellistNode::turned(*preset, RATE as f32, 7, &[asks.clone()], &dsp::cello::Turns::default());
+        let node = CellistNode::turned(*preset, RATE as f32, 7, std::slice::from_ref(&asks), &dsp::cello::Turns::default());
         assert_eq!(node.cellists()[0].lies().len(), asks.len(), "{}: planned every note", preset.name);
         assert!(node.cellists()[0].ends() >= 1.6, "{}: ends after last note", preset.name);
 
