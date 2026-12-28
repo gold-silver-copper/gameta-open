@@ -2697,7 +2697,8 @@ impl Mono {
             age: 0,
             hold: 0,
             vel: 0.0,
-            level: 0.16,
+            // (So that a tune at its ordinary strength is as loud as the other leads.)
+            level: 0.2,
             own: wave,
             turned: Turned::OWN,
         }
