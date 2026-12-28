@@ -72,7 +72,9 @@ pub fn moved(ev: &mut Eval, p: &Player, each: &[(Q, Settings)], music: &Music) -
             "wide" => Some(f64::from(p.channel.width)),
             _ => None,
         };
-        let own = theirs.unwrap_or(Way::Still(own.unwrap_or(none)));
+        let by_themselves = own.unwrap_or(none);
+        let own = theirs.unwrap_or(Way::Still(by_themselves));
+        let by_themselves = own.still().unwrap_or(by_themselves);
         let mut all = Vec::new();
         for (n, (since, sound)) in each.iter().enumerate() {
             let until = each.get(n + 1).map_or(end, |e| e.0);
@@ -84,6 +86,7 @@ pub fn moved(ev: &mut Eval, p: &Player, each: &[(Q, Settings)], music: &Music) -
                     who: &p.name,
                     word,
                     since,
+                    own: by_themselves,
                     music,
                     bpm: ev.song.bpm,
                 };

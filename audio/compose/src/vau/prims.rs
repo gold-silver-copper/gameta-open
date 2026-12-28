@@ -422,6 +422,7 @@ const PRIMS: &[(&str, Prim)] = &[
     ("ramp", super::ways::way),
     ("ripple", super::ways::way),
     ("hit-by", super::ways::way),
+    ("swell-to", super::ways::way),
     ("while", super::ways::way),
     ("each-note", super::ways::way),
     ("shaped", super::turned::shaped),
