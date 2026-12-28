@@ -1071,21 +1071,24 @@ impl Node for CelloNode {
 #[derive(Clone, Debug, PartialEq)]
 pub struct CellistPart {
     pub preset: CelloPreset,
-    pub asks: Arc<[Ask]>,
+    /// What is played, a line to each bow, the lowest first: who plays several
+    /// has as few instruments as have a string for each ([`DspCellist::shared`]).
+    pub lines: Arc<[Vec<Ask>]>,
     pub seed: u32,
-    /// Closed-loop pitch rehearsal passes (0 = unrehearsed, 1..=2 = rehearsed).
-    pub rehearse: usize,
     /// What is turned while it is played, known before it is planned.
     pub turns: Turns,
 }
 
 impl CellistPart {
     pub fn new(preset: CelloPreset, asks: impl Into<Arc<[Ask]>>) -> CellistPart {
+        CellistPart::of_lines(preset, vec![asks.into().to_vec()])
+    }
+
+    pub fn of_lines(preset: CelloPreset, lines: Vec<Vec<Ask>>) -> CellistPart {
         CellistPart {
             preset,
-            asks: asks.into(),
+            lines: lines.into(),
             seed: 0xCE11_0001,
-            rehearse: 0,
             turns: Turns::default(),
         }
     }
@@ -1108,11 +1111,6 @@ impl CellistPart {
 
     pub fn seed(mut self, seed: u32) -> CellistPart {
         self.seed = seed;
-        self
-    }
-
-    pub fn rehearse(mut self, times: usize) -> CellistPart {
-        self.rehearse = times;
         self
     }
 }
@@ -1145,7 +1143,7 @@ crate::song::kind!(CellistPart {
         class: Class::Voice,
         ..Shape::default()
     },
-    make: |p, prep| CellistNode::turned(p.preset, prep.rate as f32, p.seed, &p.asks, p.rehearse, &p.turns),
+    make: |p, prep| CellistNode::turned(p.preset, prep.rate as f32, p.seed, &p.lines, &p.turns),
     playable: |_| true,
 });
 
@@ -1157,8 +1155,9 @@ pub struct CellistNode {
     /// Whether it is run at twice the rate.
     over: bool,
     rate: f64,
-    cellist: DspCellist,
-    made: DspCellist,
+    /// One an instrument.
+    cellists: Vec<DspCellist>,
+    made: Vec<DspCellist>,
     down: [Resampler<OVER>; 2],
     tilt: Tilt,
     tilt_made: Tilt,
@@ -1168,37 +1167,24 @@ pub struct CellistNode {
 }
 
 impl CellistNode {
-    /// Plans `asks` upfront on `preset.size` at its own rate (with optional
-    /// closed-loop `rehearse` passes) and builds a zero-alloc [`Node`].
-    pub fn from_asks(
-        preset: CelloPreset,
-        rate: f32,
-        seed: u32,
-        asks: &[Ask],
-        rehearse: usize,
-    ) -> CellistNode {
-        CellistNode::turned(preset, rate, seed, asks, rehearse, &Turns::default())
-    }
-
-    /// The same, with what is turned while it is played.
+    /// Plans `lines` upfront on `preset.size` at its own rate, with what is
+    /// turned while they are played, and builds a zero-alloc [`Node`].
     pub fn turned(
         preset: CelloPreset,
         rate: f32,
         seed: u32,
-        asks: &[Ask],
-        rehearse: usize,
+        lines: &[Vec<Ask>],
         turns: &Turns,
     ) -> CellistNode {
         let over_rate = rate * if preset.size.over > 1 { OVER } else { 1 } as f32;
-        let (cellist, _) =
-            DspCellist::rehearsed_turned(preset.size, over_rate, seed, asks, rehearse, turns);
+        let cellists = DspCellist::shared(preset.size, over_rate, seed, lines, turns);
         let tilt = Tilt::new(rate, 1_500.0);
         CellistNode {
             preset_gain: preset.gain,
             over: preset.size.over > 1,
             rate: f64::from(rate),
-            made: cellist.clone(),
-            cellist,
+            made: cellists.clone(),
+            cellists,
             down: [Resampler::new(), Resampler::new()],
             tilt_made: tilt,
             tilt,
@@ -1208,19 +1194,9 @@ impl CellistNode {
         }
     }
 
-    /// Planned string/finger/position choices for each note in `asks`.
-    pub fn lies(&self) -> &[Lies] {
-        self.cellist.lies()
-    }
-
-    /// End time of the last planned note in seconds.
-    pub fn ends(&self) -> f64 {
-        self.cellist.ends()
-    }
-
-    /// Underlying coupled physical instrument.
-    pub fn cello(&self) -> &DspCello {
-        self.cellist.cello()
+    /// The players, one an instrument.
+    pub fn cellists(&self) -> &[DspCellist] {
+        &self.cellists
     }
 }
 
@@ -1228,7 +1204,9 @@ impl CellistNode {
 /// it is taken up (a song begun, a seek, a loop's turn).
 impl Node for CellistNode {
     fn reset(&mut self) {
-        self.cellist.restore(&self.made);
+        for (c, made) in self.cellists.iter_mut().zip(&self.made) {
+            c.restore(made);
+        }
         for d in &mut self.down {
             d.clear();
         }
@@ -1249,28 +1227,44 @@ impl Node for CellistNode {
                 next += 1;
                 if let What::On { elapsed, .. } = e.what {
                     self.reset();
-                    self.cellist.take_up(elapsed as f64 / self.rate);
-                    self.settled = self.cellist.lies().is_empty();
+                    for c in &mut self.cellists {
+                        c.take_up(elapsed as f64 / self.rate);
+                    }
+                    self.settled = self.cellists.iter().all(DspCellist::is_idle);
                 }
             }
             let [l, r] = if self.settled {
                 [0.0, 0.0]
             } else {
                 let heard = if self.over {
-                    for heard in self.cellist.run_pair() {
+                    let mut pair = [[0.0f32; 2]; 2];
+                    for c in &mut self.cellists {
+                        for (sum, x) in pair.iter_mut().flatten().zip(c.run_pair().iter().flatten())
+                        {
+                            *sum += x;
+                        }
+                    }
+                    for heard in pair {
                         self.down[0].push(heard[0]);
                         self.down[1].push(heard[1]);
                     }
                     [self.down[0].down(), self.down[1].down()]
                 } else {
-                    self.cellist.run()
+                    let mut sum = [0.0f32; 2];
+                    for c in &mut self.cellists {
+                        for (sum, x) in sum.iter_mut().zip(c.run()) {
+                            *sum += x;
+                        }
+                    }
+                    sum
                 };
                 let g = self.preset_gain * level;
                 self.tilt.run(heard.map(|x| x * g))
             };
             if !self.settled {
-                let quiet =
-                    l.abs() < SETTLE_LEVEL && r.abs() < SETTLE_LEVEL && self.cellist.quiet();
+                let quiet = l.abs() < SETTLE_LEVEL
+                    && r.abs() < SETTLE_LEVEL
+                    && self.cellists.iter().all(DspCellist::quiet);
                 self.silent = if quiet {
                     self.silent.saturating_add(1)
                 } else {

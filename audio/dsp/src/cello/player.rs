@@ -352,10 +352,24 @@ struct Rocked {
     wide: f32,
 }
 
-/// The cellist, with the piece planned.
+/// The cellist, with the piece planned: one instrument, and an arm to each line
+/// that is played on it. (A chord held by several who all play the same cello is
+/// that cello with a bow on every string: its body and its idle strings, two
+/// thirds of what a player costs, are there once.)
 #[derive(Clone)]
 pub struct Cellist {
     cello: Cello,
+    arms: Vec<Arm>,
+    /// From when on which arm has which string (seconds, string, arm), where there
+    /// are several.
+    whose: Vec<(f64, usize, usize)>,
+    turn: usize,
+    has: [usize; STRINGS],
+}
+
+/// One line planned: a bow, and the fingers that go with it.
+#[derive(Clone)]
+struct Arm {
     /// How fast this player's hand rocks a held note, times the size's own;
     /// how far the hands drift, likewise; and the strings' age.
     rock: Track,
@@ -589,11 +603,11 @@ impl Cellist {
             let mut heard: Vec<Vec<f32>> = vec![Vec::new(); STRINGS * Ear::PLACES];
             let mut pull = Vec::new();
             let mut note = 0;
-            let frames = ((player.ends + 0.1) * f64::from(rate)) as u64;
+            let frames = ((player.ends() + 0.1) * f64::from(rate)) as u64;
             for n in 0..frames {
                 player.run();
                 let t = n as f64 / f64::from(rate);
-                let (Some(a), Some(l)) = (asks.get(note), player.lies.get(note).copied()) else {
+                let (Some(a), Some(l)) = (asks.get(note), player.lies().get(note).copied()) else {
                     break;
                 };
                 // (What is listened to: the note once it has settled.)
@@ -602,7 +616,9 @@ impl Cellist {
                 let s = usize::from(l.string);
                 if t >= to {
                     let over = a.pitch - open.get(s).copied().unwrap_or(a.pitch);
-                    let missed = player.missed.get(note).copied().unwrap_or(0.0);
+                    let missed = (player.arms.first().and_then(|a| a.missed.get(note)))
+                        .copied()
+                        .unwrap_or(0.0);
                     let key = s * Ear::PLACES + over.round().clamp(0.0, 24.0) as usize;
                     if let (Some(c), Some(h)) = (
                         cents_off(&pull, rate, crate::hz(a.pitch)),
@@ -654,18 +670,55 @@ impl Cellist {
         ear: &Ear,
         turns: &Turns,
     ) -> Cellist {
+        Cellist::together(size, rate, seed, &[asks.to_vec()], ear, turns)
+    }
+
+    /// Several lines on as few instruments as have a string for every note that
+    /// sounds: all on one, or in two halves, or each on its own.
+    pub fn shared(
+        size: &Size,
+        rate: f32,
+        seed: u32,
+        lines: &[Vec<Ask>],
+        turns: &Turns,
+    ) -> Vec<Cellist> {
+        if let [_] | [] = lines {
+            return (lines.iter())
+                .map(|l| Cellist::planned(size, rate, seed, l, size.ear, turns))
+                .collect();
+        }
+        if let Some(strung) = apart(size, lines) {
+            return vec![Cellist::together(
+                size, rate, seed, &strung, size.ear, turns,
+            )];
+        }
+        let (low, high) = lines.split_at(lines.len().div_ceil(2));
+        [low, high]
+            .into_iter()
+            .flat_map(|half| Cellist::shared(size, rate, seed, half, turns))
+            .collect()
+    }
+
+    /// `lines` on one instrument, an arm to each. (Each note where [`apart`] puts it.)
+    fn together(
+        size: &Size,
+        rate: f32,
+        seed: u32,
+        lines: &[Vec<Ask>],
+        ear: &Ear,
+        turns: &Turns,
+    ) -> Cellist {
         let (own, size) = (size, &size.built(turns.body));
-        let how = size.player;
-        let open: [f32; STRINGS] = std::array::from_fn(|s| size.midi(s));
         let mut cello = Cello::of(size, rate, seed);
         for s in 0..STRINGS {
             cello.retune(s, -ear.at(s, 0.0));
         }
         let rate = cello.rate();
-        let lies = fingering_of(size, asks);
+        let lies: Vec<Vec<Lies>> = lines.iter().map(|l| fingering_of(size, l)).collect();
         if turns.body != [0.0; 3] {
             let mut notes: Vec<(usize, f32, f64)> = Vec::new();
-            for (a, l) in asks.iter().zip(&lies) {
+            let all = lines.iter().flatten().zip(lies.iter().flatten());
+            for (a, l) in all {
                 let (s, hz) = (usize::from(l.string), crate::hz(a.pitch));
                 match notes.iter_mut().find(|n| (n.0, n.1) == (s, hz)) {
                     Some(n) => n.2 += a.len,
@@ -674,6 +727,42 @@ impl Cellist {
             }
             cello.as_loud_as(&Cello::of(own, rate, seed), &notes);
         }
+        let mut whose = Vec::new();
+        if lines.len() > 1 {
+            for (arm, (asks, lies)) in lines.iter().zip(&lies).enumerate() {
+                let on = |(a, l): (&Ask, &Lies)| (a.at - LEAN.1, usize::from(l.string), arm);
+                whose.extend(asks.iter().zip(lies).map(on));
+            }
+            whose.sort_by(|a, b| a.0.total_cmp(&b.0));
+        }
+        let arms = (lines.iter().zip(lies))
+            .map(|(asks, lies)| Arm::planned(&cello, seed, asks, lies, ear, turns))
+            .collect();
+        cello.age(turned(&turns.age, 0.0, 0.0));
+        cello.mute(turned(&turns.mute, 0.0, 0.0));
+        Cellist {
+            cello,
+            arms,
+            whose,
+            turn: 0,
+            has: [0; STRINGS],
+        }
+    }
+}
+
+impl Arm {
+    /// One line planned on `cello`, each note where it `lies`.
+    fn planned(
+        cello: &Cello,
+        seed: u32,
+        asks: &[Ask],
+        lies: Vec<Lies>,
+        ear: &Ear,
+        turns: &Turns,
+    ) -> Arm {
+        let (size, rate) = (cello.size(), cello.rate());
+        let how = size.player;
+        let open: [f32; STRINGS] = std::array::from_fn(|s| size.midi(s));
         let mut hands = White::new(seed ^ 0x51ed_270b);
         let mut speed = Track::new(0.0);
         let mut force = Track::new(0.0);
@@ -1023,16 +1112,13 @@ impl Cellist {
             (&turns.place, 0.0),
         ]
         .map(|(line, own)| along_line(line, own));
-        cello.age(turned(&turns.age, 0.0, 0.0));
-        cello.mute(turned(&turns.mute, 0.0, 0.0));
         for s in slots.iter_mut().flatten() {
             s.at.ready();
             s.firm.ready();
         }
         notes.sort_by(|a, b| a.0.total_cmp(&b.0));
         let ends = asks.iter().map(|a| a.at + a.len).fold(0.0, f64::max);
-        Cellist {
-            cello,
+        Arm {
             rock,
             unsteady,
             weight,
@@ -1075,17 +1161,11 @@ impl Cellist {
         }
     }
 
-    /// Taken up `at` seconds into the piece, by a player still at its start
-    /// (a seek): the bow and the hand are where they are then, and the string
-    /// under a bow that draws already sings.
-    pub fn take_up(&mut self, at: f64) {
-        let rate = f64::from(self.cello.rate());
-        // (An even frame: they are played in pairs.)
-        self.frame = ((at.max(0.0) * rate) as u64) & !1;
-        if self.frame == 0 {
-            return;
-        }
-        let t = self.frame as f64 / rate;
+    /// Taken up `at` the frame `frame`: where the bow is then, and the string it
+    /// draws, if it does (the string, its pitch).
+    fn take_up(&mut self, frame: u64, rate: f32) -> (Bow, Option<(usize, f32)>) {
+        self.frame = frame;
+        let t = frame as f64 / f64::from(rate);
         let bow = Bow {
             speed: self.speed.at(t),
             force: self.force.at(t),
@@ -1094,58 +1174,32 @@ impl Cellist {
             flat: self.flat.at(t),
             ..Bow::UP
         };
-        self.cello.mute(self.mute.at(t));
-        self.cello.age(self.age.at(t));
         while self.notes.get(self.note + 1).is_some_and(|n| n.0 <= t) {
             self.note += 1;
         }
-        if let Some((from, string, period)) = self.notes.get(self.note).copied()
-            && bow.force > 0.0
-            && (from + 0.02..self.ends).contains(&t)
-        {
-            self.cello.sing(string, 1.0 / period, &bow);
-        }
+        let draws = (self.notes.get(self.note).copied())
+            .filter(|n| bow.force > 0.0 && (n.0 + 0.02..self.ends).contains(&t))
+            .map(|n| (n.1, 1.0 / n.2));
+        (bow, draws)
     }
 
     /// The arm feels the string of the note that is played, as the sample just
     /// run left it.
-    fn feels(&mut self) {
+    fn feels(&mut self, cello: &Cello) {
         if let Some((_, string, period)) = self.notes.get(self.note).copied() {
-            let slides = self.cello.felt(string).1 != 0.0;
-            let back = self.cello.size().player.feels.2;
-            self.feel
-                .step(slides, period, back, 1.0 / self.cello.rate());
+            let slides = cello.felt(string).1 != 0.0;
+            let back = cello.size().player.feels.2;
+            self.feel.step(slides, period, back, 1.0 / cello.rate());
         }
     }
 
-    /// Where the player put each note.
-    pub fn lies(&self) -> &[Lies] {
-        &self.lies
-    }
-
-    /// The bow as it was for the last sample.
-    pub fn bow(&self) -> Bow {
-        self.bow
-    }
-
-    /// When the last note ends (seconds).
-    pub fn ends(&self) -> f64 {
-        self.ends
-    }
-
-    pub fn cello(&self) -> &Cello {
-        &self.cello
-    }
-
-    /// Whether every planned note has ended and both strings and body are quiet.
-    pub fn quiet(&self) -> bool {
-        let t = self.frame as f64 / f64::from(self.cello.rate());
-        t > self.ends + 0.15 && !self.cello.sounds()
+    /// The string of the note that is played.
+    fn string(&self) -> usize {
+        self.notes.get(self.note).map_or(0, |n| n.1)
     }
 
     /// Where the bow and the hand are for the next `steps` samples (one or two).
-    fn moves(&mut self, steps: u32) -> (Bow, Hand) {
-        let rate = self.cello.rate();
+    fn moves(&mut self, how: &Playing, rate: f32, steps: u32) -> Hand {
         let n = steps as f32;
         let t = (self.frame as f64 + 0.5 * f64::from(steps - 1)) / f64::from(rate);
         self.frame += u64::from(steps);
@@ -1157,7 +1211,6 @@ impl Cellist {
             }
             now
         });
-        let how = &self.cello.size().player;
         let by = how.wander * self.unsteady.at(t);
         let wander = (by * WANDER.0, by * WANDER.1, by * WANDER.2);
         let bow = Bow {
@@ -1209,32 +1262,187 @@ impl Cellist {
         }
         let asked = || (self.weight.at(t), self.near.at(t));
         self.bow = how.leaning(bow, &self.feel, asked);
-        if self.frame % MUTES < 3 {
-            self.cello.mute(self.mute.at(t));
-            self.cello.age(self.age.at(t));
+        hand
+    }
+}
+
+impl Cellist {
+    /// Taken up `at` seconds into the piece, by a player still at its start
+    /// (a seek): the bow and the hand are where they are then, and the string
+    /// under a bow that draws already sings.
+    pub fn take_up(&mut self, at: f64) {
+        let rate = self.cello.rate();
+        // (An even frame: they are played in pairs.)
+        let frame = ((at.max(0.0) * f64::from(rate)) as u64) & !1;
+        if frame == 0 {
+            return;
         }
-        (self.bow, hand)
+        self.wears(frame as f64 / f64::from(rate));
+        for arm in &mut self.arms {
+            if let (bow, Some((string, hz))) = arm.take_up(frame, rate) {
+                self.cello.sing(string, hz, &bow);
+            }
+        }
     }
 
-    /// One sample under `bow` and `hand`, and the arm feels it.
-    fn draws(&mut self, bow: &Bow, hand: &Hand) -> [f32; 2] {
-        let heard = self.cello.run(bow, hand);
-        self.feels();
+    /// The mute and the strings' age as they are at `t`: the same to every arm.
+    fn wears(&mut self, t: f64) {
+        if let Some(arm) = self.arms.first_mut() {
+            self.cello.mute(arm.mute.at(t));
+            self.cello.age(arm.age.at(t));
+        }
+    }
+
+    /// Where the player put each note (of the first line).
+    pub fn lies(&self) -> &[Lies] {
+        self.arms.first().map_or(&[], |a| &a.lies)
+    }
+
+    /// Whether there is nothing to play.
+    pub fn is_idle(&self) -> bool {
+        self.arms.iter().all(|a| a.lies.is_empty())
+    }
+
+    /// The first arm's bow as it was for the last sample.
+    pub fn bow(&self) -> Bow {
+        self.arms.first().map_or(Bow::UP, |a| a.bow)
+    }
+
+    /// When the last note ends (seconds).
+    pub fn ends(&self) -> f64 {
+        self.arms.iter().map(|a| a.ends).fold(0.0, f64::max)
+    }
+
+    pub fn cello(&self) -> &Cello {
+        &self.cello
+    }
+
+    /// Whether every planned note has ended and both strings and body are quiet.
+    pub fn quiet(&self) -> bool {
+        let frame = self.arms.first().map_or(0, |a| a.frame);
+        let t = frame as f64 / f64::from(self.cello.rate());
+        t > self.ends() + 0.15 && !self.cello.sounds()
+    }
+
+    /// Where the bows and the hand are for the next `steps` samples (one or two).
+    fn moves(&mut self, steps: u32) -> Hand {
+        let (how, rate) = (self.cello.size().player, self.cello.rate());
+        let mut hands = [Hand::OFF; STRINGS];
+        for (arm, hand) in self.arms.iter_mut().zip(&mut hands) {
+            *hand = arm.moves(&how, rate, steps);
+        }
+        let Some(arm) = self.arms.first() else {
+            return Hand::OFF;
+        };
+        let t = (arm.frame as f64 - 0.5 * f64::from(steps + 1)) / f64::from(rate);
+        if arm.frame % MUTES < 3 {
+            self.wears(t);
+        }
+        // (Each string has the fingers of the arm that plays it next, or did last.)
+        while let Some((from, string, arm)) = self.whose.get(self.turn).copied()
+            && from <= t
+        {
+            if let Some(h) = self.has.get_mut(string) {
+                *h = arm;
+            }
+            self.turn += 1;
+        }
+        let mut hand = Hand::OFF;
+        for (s, (stops, arm)) in hand.stops.iter_mut().zip(&self.has).enumerate() {
+            if let Some(own) = hands.get(*arm).and_then(|h| h.stops.get(s)) {
+                *stops = *own;
+            }
+        }
+        hand
+    }
+
+    /// One sample under the bows and `hand`, and the arms feel it.
+    fn draws(&mut self, hand: &Hand) -> [f32; 2] {
+        // (Alone, a bow crosses the strings as it leans; beside others each stays
+        // on its own.)
+        let several = self.arms.len() > 1;
+        let mut bows = [(Bow::UP, None); STRINGS];
+        for (b, arm) in bows.iter_mut().zip(&self.arms) {
+            *b = (arm.bow, several.then(|| arm.string()));
+        }
+        let bows = bows.get(..self.arms.len()).unwrap_or(&bows);
+        let heard = self.cello.run_all(bows, hand);
+        for arm in &mut self.arms {
+            arm.feels(&self.cello);
+        }
         heard
     }
 
     /// The next two samples of what two microphones hear, the bow and the hand
     /// moved once for both (they move under 15 times a second).
     pub fn run_pair(&mut self) -> [[f32; 2]; 2] {
-        let (bow, hand) = self.moves(2);
-        [self.draws(&bow, &hand), self.draws(&bow, &hand)]
+        let hand = self.moves(2);
+        [self.draws(&hand), self.draws(&hand)]
     }
 
     /// The next sample of what two microphones hear.
     pub fn run(&mut self) -> [f32; 2] {
-        let (bow, hand) = self.moves(1);
-        self.draws(&bow, &hand)
+        let hand = self.moves(1);
+        self.draws(&hand)
     }
+}
+
+/// `lines` with a string to every note, no two that sound together on one; as near
+/// as can be to where each line would lie alone. None where there is no such way.
+fn apart(size: &Size, lines: &[Vec<Ask>]) -> Option<Vec<Vec<Ask>>> {
+    if lines.len() > STRINGS {
+        return None;
+    }
+    let mut out = lines.to_vec();
+    let alone: Vec<Vec<Lies>> = lines.iter().map(|l| fingering_of(size, l)).collect();
+    let mut order: Vec<(usize, usize)> = (lines.iter().enumerate())
+        .flat_map(|(k, l)| (0..l.len()).map(move |i| (k, i)))
+        .collect();
+    let at = |&(k, i): &(usize, usize)| {
+        (lines.get(k).and_then(|l| l.get(i))).map_or((0.0, 0.0), |a| (a.at, a.at + a.len))
+    };
+    order.sort_by(|a, b| at(a).0.total_cmp(&at(b).0));
+    // Until when each string is taken, and by which line.
+    let mut taken = [(f64::NEG_INFINITY, usize::MAX); STRINGS];
+    let mut rest = order.as_slice();
+    while let Some(first) = rest.first() {
+        let on = at(first).0;
+        let n = rest.partition_point(|x| at(x).0 < on + 0.02);
+        let (now, later) = rest.split_at(n);
+        rest = later;
+        // Every way to put these on strings of their own.
+        let mut ways: Vec<(f32, Vec<usize>)> = vec![(0.0, Vec::new())];
+        for &(k, i) in now {
+            let a = lines.get(k)?.get(i)?;
+            let near = f32::from(alone.get(k)?.get(i)?.string);
+            let mut more = Vec::new();
+            for (cost, strings) in &ways {
+                for (s, (until, by)) in taken.iter().enumerate() {
+                    let up = a.pitch - size.midi(s);
+                    let free = *by == k || *until <= a.at + 0.02;
+                    let asked = a.string.is_none_or(|w| usize::from(w) == s);
+                    if !free
+                        || !asked
+                        || strings.contains(&s)
+                        || !(-0.5..=f32::from(size.player.up)).contains(&up)
+                    {
+                        continue;
+                    }
+                    let far = (s as f32 - near).powi(2) + 0.2 * (up - 9.0).max(0.0);
+                    let mut with = strings.clone();
+                    with.push(s);
+                    more.push((cost + far, with));
+                }
+            }
+            ways = more;
+        }
+        let best = ways.into_iter().min_by(|a, b| a.0.total_cmp(&b.0))?.1;
+        for (x, s) in now.iter().zip(best) {
+            *taken.get_mut(s)? = (at(x).1, x.0);
+            out.get_mut(x.0)?.get_mut(x.1)?.string = Some(s as u8);
+        }
+    }
+    Some(out)
 }
 
 impl crate::Restore for Track {
@@ -1259,6 +1467,15 @@ crate::restore_fields!(Slot { at, firm });
 impl crate::Restore for Cellist {
     fn restore(&mut self, made: &Cellist) {
         self.cello.restore(&made.cello);
+        for (a, b) in self.arms.iter_mut().zip(&made.arms) {
+            a.restore(b);
+        }
+        (self.turn, self.has) = (made.turn, made.has);
+    }
+}
+
+impl crate::Restore for Arm {
+    fn restore(&mut self, made: &Arm) {
         self.speed.restore(&made.speed);
         self.force.restore(&made.force);
         self.place.restore(&made.place);

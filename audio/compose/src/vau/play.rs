@@ -4668,7 +4668,7 @@ mod tests {
             score.parts()[0].1.clone()
         };
         let part = play("cello");
-        let asks = part.voice::<PerformedCello>().unwrap().asks();
+        let asks = &part.voice::<PerformedCello>().unwrap().lines()[0];
         assert_eq!(asks.len(), 4);
         for (pair, by) in asks.as_chunks::<2>().0.iter().zip([-2.0, 7.0]) {
             assert_eq!(pair[1].pitch, pair[0].pitch + by);

@@ -261,58 +261,66 @@ impl Cello {
 
     /// One sample: what two microphones hear.
     pub fn run(&mut self, bow: &Bow, hand: &Hand) -> [f32; EARS] {
+        self.run_all(&[(*bow, None)], hand)
+    }
+
+    /// The same under several bows, each on whatever it presses or on one string
+    /// alone. (Where two press one string, the heavier has it.)
+    pub(crate) fn run_all(&mut self, bows: &[(Bow, Option<usize>)], hand: &Hand) -> [f32; EARS] {
         // (A bow that is nowhere is off the strings; one that asks for
         // more than an arm has is held to an arm's most.)
         let pulled = hand.pulls.iter().any(|p| p.force != 0.0);
-        if bow.force <= 0.0 && !pulled && !self.sounds() {
+        if bows.iter().all(|b| b.0.force <= 0.0) && !pulled && !self.sounds() {
             return [0.0; EARS];
         }
-        let whole = [
-            bow.speed, bow.force, bow.place, bow.angle, bow.along, bow.flat,
-        ];
-        let bow = if whole.iter().all(|v| v.is_finite()) {
-            Bow {
-                speed: bow.speed.clamp(-4.0, 4.0),
-                force: bow.force.clamp(0.0, 40.0),
-                place: bow.place.clamp(0.01, 0.3_f32.min(0.45 * self.size.length)),
-                ..*bow
-            }
-        } else {
-            Bow::UP
-        };
         let size = &self.size;
-        let weight = if bow.force > 0.0 {
+        let mut hairs: [Option<Hair>; STRINGS] = [None; STRINGS];
+        let mut pressed = false;
+        for (bow, only) in bows {
+            let whole = [
+                bow.speed, bow.force, bow.place, bow.angle, bow.along, bow.flat,
+            ];
+            if !(whole.iter().all(|v| v.is_finite()) && bow.force > 0.0) {
+                continue;
+            }
+            pressed = true;
+            let place = bow.place.clamp(0.01, 0.3_f32.min(0.45 * size.length));
+            let a = bow.along.clamp(0.03, size.hair - 0.03);
+            let spring = size.hair_ea * (1.0 / a + 1.0 / (size.hair - a));
+            let weight = size.pressed(bow.angle, bow.force.min(40.0), self.normals);
+            for (k, (hair, (force, s))) in
+                (hairs.iter_mut().zip(weight.iter().zip(&self.strings))).enumerate()
+            {
+                let mine = only.is_none_or(|o| o == k);
+                if *force > hair.map_or(0.0, |h| h.force) && mine {
+                    *hair = Some(Hair {
+                        speed: bow.speed.clamp(-4.0, 4.0),
+                        force: *force,
+                        at: place / size.length * s.open(),
+                        wide: size.ribbon * bow.flat.clamp(0.05, 1.0) / size.length * s.open(),
+                        grit: size.grit,
+                        spring,
+                    });
+                }
+            }
+        }
+        if pressed || pulled {
             // The followers measure arrivals, not waves still travelling
             // from the bow. Allow a round trip at the lowest tuning (20 Hz)
             // before consulting them, even for a one-sample impulse.
             self.in_flight = (self.rate / 20.0) as u32 + 16;
-            size.pressed(bow.angle, bow.force, self.normals)
         } else {
             self.in_flight = self.in_flight.saturating_sub(1);
-            [0.0; STRINGS]
-        };
-        if pulled {
-            self.in_flight = (self.rate / 20.0) as u32 + 16;
         }
-        let a = bow.along.clamp(0.03, size.hair - 0.03);
-        let spring = size.hair_ea * (1.0 / a + 1.0 / (size.hair - a));
         let mut arriving = [0.0f32; STRINGS];
         let played = (hand.stops.iter().zip(&hand.pulls))
-            .zip(&weight)
+            .zip(hairs)
             .zip(&mut arriving);
-        for (s, (((stops, pull), force), out)) in self.strings.iter_mut().zip(played) {
+        for (s, (((stops, pull), hair), out)) in self.strings.iter_mut().zip(played) {
             if pull.force != 0.0 && pull.force.is_finite() && pull.place.is_finite() {
                 let at = pull.place.clamp(0.0, size.length) / size.length * s.open();
                 s.pull_aside(at, pull.force.clamp(-40.0, 40.0));
             }
-            let hair = (*force > 0.0).then(|| Hair {
-                speed: bow.speed,
-                force: *force,
-                at: bow.place / size.length * s.open(),
-                wide: size.ribbon * bow.flat.clamp(0.05, 1.0) / size.length * s.open(),
-                grit: size.grit,
-                spring,
-            });
             *out = s.arrive(stops, hair);
         }
         let (bridge, heard) = self.body.run(arriving);
