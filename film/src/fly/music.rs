@@ -42,6 +42,14 @@ fn round() -> u64 {
     (f64::from(BARS) * f64::from(BAR_SECONDS) * f64::from(RATE)).round() as u64
 }
 
+/// Where a mood laid in while frame `at` plays comes in: the first bar line a second on or
+/// more (the song is written in far less). The fade is a bar long, so both moods stand on
+/// one chord through all of it.
+fn turn(at: u64) -> u64 {
+    let bar = round() / u64::from(BARS);
+    (at + RATE as u64).div_ceil(bar) * bar % round()
+}
+
 impl Mix {
     fn piece(&mut self, out: &mut [f32]) {
         self.a.resize(out.len(), 0.0);
@@ -152,8 +160,7 @@ impl Score {
         let Some((_, send)) = &self.deck else { return };
         let (send, at) = (send.clone(), self.at.clone());
         let _ = std::thread::Builder::new().name("fly score".into()).spawn(move || {
-            // (A second on: the song is written in far less.)
-            let from = if first { 0 } else { (at.load(Ordering::Relaxed) + RATE as u64) % round() };
+            let from = if first { 0 } else { turn(at.load(Ordering::Relaxed)) };
             match lay(mood, from) {
                 Ok(laid) => drop(send.send(laid)),
                 Err(e) => eprintln!("fly: no score: {e}"),
@@ -169,6 +176,19 @@ mod tests {
 
     fn rms(x: &[f32]) -> f32 {
         (x.iter().map(|v| v * v).sum::<f32>() / x.len().max(1) as f32).sqrt()
+    }
+
+    /// A mood turns on a bar line, a second to a bar and a second on, round the end as well.
+    #[test]
+    fn a_mood_turns_on_a_bar_line() {
+        let bar = round() / u64::from(BARS);
+        assert_eq!(bar * u64::from(BARS), round());
+        for at in (0..round()).step_by(9_973) {
+            let to = turn(at);
+            let wait = (to + round() - at) % round();
+            assert!(to % bar == 0 && to < round(), "{at}: {to}");
+            assert!((RATE as u64..=RATE as u64 + bar).contains(&wait), "{at}: {wait}");
+        }
     }
 
     /// A mood laid in comes in on its frame, without a hole, and the old one goes.
