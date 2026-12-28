@@ -115,7 +115,7 @@ pub const KOTO: LutePreset = LutePreset {
 pub const TUMBAO: LutePreset = LutePreset {
     name: "tumbao bass",
     kind: Role::Bass,
-    says: "an upright plucked with the side of a finger: short and round",
+    says: "an upright plucked with the side of a finger: warm and round",
     lute: Lute::TUMBAO,
 };
 
