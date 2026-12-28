@@ -1098,6 +1098,8 @@ pub(super) fn compass(i: Instrument, role: Kind) -> Option<(f32, f32)> {
 /// own pitch has room for.
 fn bend_reach(i: Instrument) -> f32 {
     match i {
+        // (No song's keys and pipes have a pitch to turn.)
+        Instrument::Sound(Sound::Grand | Sound::Pipes | Sound::PipePad) => 0.0,
         Instrument::Brass(_) | Instrument::Sound(Sound::Wood(_)) => 2.0,
         Instrument::Sound(
             Sound::Bars(_)

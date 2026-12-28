@@ -34,6 +34,7 @@ use crate::song::{
     Activity, Class, Db, Node, NodeRef, Occurrence, Pair, Prepare, Q, Ratio, Run, Semitones, Shape,
     SongBuilder, What,
 };
+use dsp::Anew;
 
 use super::shade::{Shade, Turned};
 use super::{Outs, Step, gain, steps};
@@ -183,7 +184,8 @@ crate::song::kind!(Pad {
         SPREAD: Ratio = Block(0.0, 4.0, 1.0) [Timbre]
             as "spread",
         ATTACK: Ratio = Block(0.05, 4.0, 1.0) [Attack],
-        RELEASE: Ratio = Block(0.05, LONGEST, 1.0) [Decay],
+        RELEASE: Ratio = Block(0.05, LONGEST, 1.0) [Decay]
+            as "release",
         OPEN: Ratio = Block(-1.0, 1.0, 0.0) [Timbre]
             as "bright",
         WAVE: Ratio = Block(0.0, 3.0, 0.0) [Timbre, Choice]
@@ -414,32 +416,17 @@ impl Node for PadNode {
                         ]),
                         _ => None,
                     };
-                    let (mut pitch, mut loud) = (None::<(u32, f32)>, None::<(u32, f32)>);
+                    let (mut pitch, mut loud) = (Anew::default(), Anew::default());
                     for i in a..b {
                         if let Some([p, g, br]) = &values {
                             let push = p.at(i);
-                            v.pad.push = match pitch {
-                                Some((bits, ratio)) if bits == push.to_bits() => ratio,
-                                _ => {
-                                    let ratio = 2f32.powf(push.clamp(-24.0, 24.0) / 12.0);
-                                    pitch = Some((push.to_bits(), ratio));
-                                    ratio
-                                }
-                            };
+                            v.pad.push = pitch.of(push, |p| 2f32.powf(p.clamp(-24.0, 24.0) / 12.0));
                             if v.glide < 1.0 {
                                 v.glide = (v.glide + glide).min(1.0);
                             }
                             let vel = v.level();
                             let db = g.at(i);
-                            let times = match loud {
-                                Some((bits, times)) if bits == db.to_bits() => times,
-                                _ => {
-                                    let times = gain(db);
-                                    loud = Some((db.to_bits(), times));
-                                    times
-                                }
-                            };
-                            v.pad.gain = vel * times;
+                            v.pad.gain = vel * loud.of(db, gain);
                             v.pad.bright = (base + br.at(i)).clamp(0.0, 1.0);
                         }
                         let (x, y) = v.pad.run();
