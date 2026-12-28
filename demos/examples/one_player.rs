@@ -389,6 +389,19 @@ fn seek(name: &str, score: &'static dyn Score) -> Result<(), String> {
     Ok(())
 }
 
+fn drops(score: &'static dyn Score) {
+    let second = |beats: f64| (beats * 0.5 * f64::from(SR)) as usize * 2;
+    for bar in [27u32, 47, 85] {
+        let buf = engine::music::render_slice(score, f64::from(bar) * 2.0, 2.5);
+        let played = rms(buf.get(..second(3.0)).unwrap_or(&[]));
+        let drop = rms(buf.get(second(4.0)..).unwrap_or(&[]));
+        println!(
+            "DROP old bar {bar}: {played:.4} then {drop:.4}, {:.3}",
+            drop / played
+        );
+    }
+}
+
 fn main() -> Result<(), String> {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let mode = args.first().map(String::as_str).unwrap_or("list");
@@ -398,6 +411,10 @@ fn main() -> Result<(), String> {
             continue;
         }
         let done = match mode {
+            "drop" => {
+                drops(score);
+                Ok(())
+            }
             "cost" => cost(name, score),
             "seek" => seek(name, score),
             _ => list(name, score),
