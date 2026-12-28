@@ -342,11 +342,9 @@
   (crash-driven (drums 8 (par it (grid (crash "----X---X---X---")))))
   (roll-over (drums 4 (par it (dynamics ((0 0) (1/2 -14)) (grid (snare "-xxx-xxx--------"))))))
   (wash-over (nobody))))
-; The ideas, and the ways to go each. The sub is first in a third of the drops.
+; The ideas, and the ways to go each.
 (op ideas-of-a-drop (in-front) here '(ideas (sub-first all-on-two snare-on-two) (straight straight) (break break-over) (fall long-fall) (lead second-leads) (front ,in-front)
   (driven crash-driven) (over roll-over wash-over)))
-; (Deep stays calm: nobody drives there, or strikes in front.)
-(op calm-ideas () here '(ideas (sub-first all-on-two) (straight straight) (fall long-fall) (over wash-over)))
 (op begins ('how m) here
   (let way-in (line-from (ways-to-begin) how 1))
   (let plain (as-it-goes-on m))
@@ -358,15 +356,15 @@
 (op begun-by (row l led) here
   (if row '(,(called l) (begun ,(nth row 1) ,(put-for 'led led (put-for 'it (nth l 1) (nth row 2))) ,(nth l 1) ,@(if (< 2 (count row)) (tail (tail row)) '(none)))) l))
 ; Each drop of a page's song begun by one of these ideas, never the one before: the sub
-; first whenever it has not been in the last two, and none of the others again while
-; another has not been. Its ways take turns. It is said with what else is done to the drop,
-; or by itself, where nothing is. Who asks before the line does not strike
-; on it; and a loop that has come near goes on. In the first drop and in the last who
-; has the riff leads it.
+; first once in a song, and none of the others again while another has not been. (That
+; one is loved, and tires where it comes often.) Its ways take turns. It is said with
+; what else is done to the drop, or by itself, where nothing is. Who asks before the
+; line does not strike on it; and a loop that has come near goes on. In the first drop
+; and in the last who has the riff leads it.
 (op drops-begun (ideas page) here
   (let lines (nth page (count page)))
   (let drop-lines (item-by-item (vau (x k all) there (if (= k 1) 'first (if (is x 'drop) (- k 1) '(none)))) '(drop-lines first ,@lines)))
-  (let begun-by-each (ideas-along ideas drop-lines lines (between 0 2) 2 '(so-far (none none))))
+  (let begun-by-each (ideas-along ideas drop-lines lines (between 0 4) 2 '(so-far (none none))))
   '(page ,@(but-last page)
      ,(item-by-item (vau (x k all) there
          (let next-one (next-drop lines k))
@@ -385,7 +383,7 @@
   (if (< (count drop-lines) k) so-far
     (ideas-along ideas drop-lines lines wait (+ k 1)
       '(so-far ,@so-far ,(an-idea ideas '(led-by ,(nth lines (- (eval (nth drop-lines k) here) 1)) ,(if (+ (= k 2) (= k (count drop-lines))) 'end-of-it 'midst)) so-far (between 1 59) (pick 1 -1)
-        (if (+ (< (- k 2) wait) (is (called (nth so-far (- k 1))) 'sub-first) (if (< 2 k) (is (called (nth so-far (- k 2))) 'sub-first) 0)) 1 0))))))
+        (if (+ (< (- k 2) wait) (says so-far 'sub-first)) 1 0))))))
 ; (From one of them on, or back: what is ruled out does not fall to one and the same.
 ; `k` is 0 for the first of all, the sub's.)
 (op an-idea (ideas led-by so-far turn onto k) here

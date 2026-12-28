@@ -199,7 +199,7 @@
   ; chords, the tape snaps at it twice, and all of them stop.)
   (let a-breather '(section 4 still ,(nearly 0.32) (over way) (held (loop (low way))) (lead (loop (far (free theme))))
     (tape (seq (rest 6) (skip 1/2 cuts) (rest 4) (skip 1/2 cuts) (rest 2)))))
-  (drops-begun (ideas-of-a-drop 'chord-in-front) (never-cold (seamed (a-dubstep the-tune first-chords plan (with-breathers a-breather plan) parting (eval (nth journey 3) here)
+  (never-cold (seamed (a-dubstep the-tune first-chords plan (with-breathers a-breather plan) parting (eval (nth journey 3) here)
     '(own ; tearout: one bar of stabs, and all of them are on it
       (use "style-dubstep-tearout")
       (phrase riff ,(eval '(re-rooted ,first-chords (quote ,(a-riff))) here))
@@ -240,4 +240,4 @@
         (wind noise (level ,(between -6 -4)) (room ,(between -14 -8))))
     '(home (rewrite riff as-written)
       (rewrite drop the-finale (given-to snarl wub) (joined-by (held (loud -8 (loop (low way))))) (joined-by (keys (loop (pulse "X-----X---------" way)))) (joined-by (lead (loop (free theme)))))))
-    (tearout-seams)))))
+    (tearout-seams))))
