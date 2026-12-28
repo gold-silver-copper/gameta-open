@@ -39,7 +39,9 @@ pub enum Way {
     /// `(while (playing drums) 2 1.3)`: the first in every scene they play in, the
     /// second in the others, however many rests they have there. It goes over in the bar
     /// before, or in so many beats, `(while (playing drums) 2 1.3 2)`, and is there as
-    /// the scene begins.
+    /// the scene begins. (`(while drums 2 1.3)` goes by each of their strokes. And who
+    /// has a line in a scene and is never heard in it does not play there, though
+    /// `playing` by itself, which goes by the lines, says so.)
     Playing(Rc<str>, f64, f64, Q),
     /// `(each-note (pick 1 2))`: asked anew at every note.
     EachNote(Node, Here),
