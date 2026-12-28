@@ -387,10 +387,17 @@
   (let needs (way-needs how))
   (let who (item-by-item (vau (w k all) there
       (if (= k 1) w (if (< k (+ 3 two)) '(none) (if (if (can-go needs w old-cast new-cast tunes) 1 (if stops (* (says come w) (says (nth new-cast 2) w)) 0)) w '(none))))) '(who first ,@way)))
-  (if stops (if (< (count who) (count old-cast)) '(stop-short ,(nth way 1) ,@(all-but-first who)) '(none))
+  (let left (if (* stops (= 1 (count who))) '(who first ,@(somebody-else (nth asked (count asked)) old-cast)) who))
+  (if stops (if (< (count left) (count old-cast)) '(stop-short ,(nth way 1) ,@(all-but-first left)) '(none))
     (if (if (< (count who) 2) 1 (if (is how 'already) (nobody-new who old-cast 2) 0)) '(none)
       '(,how ,(nth way 1) ,@(if two '(up ,(nth way 2)) '(up))
         ,@(if (if (is how 'hinge) (is (nth who 2) 'held) (says '(all upbeat calls winds-down spins-back) how)) '(one ,(nth who 2)) (tail who))))))
+; (Who goes on in a stop if nobody it names is there, the first of these who is:
+; `(stop-short 1 lead (else held sub))`.)
+(op somebody-else (those old-cast) here
+  (if (if (count those) (is (called those) 'else) 0) (first-there those old-cast 1) '(l)))
+(op first-there (those cast k) here
+  (if (< (count those) k) '(l) (if (says cast (nth those k)) '(l ,(nth those k)) (first-there those cast (+ k 1)))))
 (op nobody-new (who old-cast k) here
   (if (< (count who) k) 1 (if (says old-cast (nth who k)) (nobody-new who old-cast (+ k 1)) 0)))
 ; (A tune is not begun before it begins, nor left before it ends: the low end
