@@ -973,13 +973,12 @@ pub fn wav_keys(seed: u64, path: &str) -> Result<(), String> {
     let keys = [
         (25.0, Control::NewSong),
         (70.0, Control::Build(true)),
-        (90.0, Control::Build(false)),
-        (110.0, Control::Reroll(Part::Bass)),
+        (80.0, Control::Build(false)),
     ];
     let mut j = Jukebox::start(seed, true)?;
     let mut samples: Vec<f32> = Vec::new();
     let (mut next, mut was) = (0, (0, false));
-    while samples.len() < (SR * 2.0 * 270.0) as usize {
+    while samples.len() < (SR * 2.0 * 200.0) as usize {
         let t = samples.len() as f32 / SR / 2.0;
         if let Some((at, key)) = keys.get(next)
             && t >= *at
