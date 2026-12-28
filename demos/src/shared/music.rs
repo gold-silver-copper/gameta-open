@@ -89,6 +89,55 @@ pub fn chord_voicing(out: &mut Vec<Note>, b0: u32, dur: u32, voicing: &[i32], sh
     }
 }
 
+/// The chord's tones `(step, tone)`, `len` long and `shift` semitones up, all as loud.
+pub fn chord_steps(out: &mut Vec<Note>, b0: u32, voicing: &[i32; 4], steps: &[(u32, usize)], len: u32, shift: i32, loud: f32) {
+    for &(i, k) in steps {
+        if let Some(n) = voicing.get(k) {
+            out.push(pitch(b0 + i * S16, len, n + shift, loud));
+        }
+    }
+}
+
+/// A slow arpeggio for [`chord_steps`]: up, down and up over the bar.
+pub const SLOW: [(u32, usize); 6] = [(0, 0), (3, 2), (6, 1), (8, 3), (11, 2), (14, 1)];
+
+/// The chord's tones in sixteenths, the second half of the bar an octave up.
+pub fn arp(out: &mut Vec<Note>, b0: u32, voicing: &[i32; 4]) {
+    let &[a, b, c, d] = voicing;
+    for (i, n) in (0..16).zip([a, b, c, d, c, b, d, c].into_iter().cycle()) {
+        let oct = if i >= 8 { 12 } else { 0 };
+        out.push(pitch(b0 + i * S16, S16, n + oct, if i % 4 == 0 { 0.8 } else { 0.6 }));
+    }
+}
+
+/// The acid line: (semitones above the chord root, accent, slide) per sixteenth.
+const ACID: [(i32, bool, bool); 16] = [
+    (0, true, false),
+    (0, false, false),
+    (12, true, true),
+    (0, false, false),
+    (3, false, false),
+    (0, true, false),
+    (15, false, true),
+    (12, false, false),
+    (0, true, false),
+    (7, false, false),
+    (0, false, true),
+    (12, true, false),
+    (10, false, true),
+    (0, false, false),
+    (3, true, false),
+    (5, false, true),
+];
+
+/// A 303 line over `base`, with accents and slides.
+pub fn acid(out: &mut Vec<Note>, b0: u32, base: i32) {
+    for (i, (semi, accent, slide)) in (0..).zip(ACID) {
+        let len = if slide { S16 + S16 / 2 } else { S16 * 3 / 4 };
+        out.push(pitch(b0 + i * S16, len, base + semi, if accent { 1.0 } else { 0.6 }));
+    }
+}
+
 /// Silence the final beat `[bar*BAR + 3*T, (bar+1)*BAR)` across `parts`, trimming held notes.
 pub fn cut_breath<'a>(parts: impl IntoIterator<Item = &'a mut Vec<Note>>, bar: u32) {
     let (lo, hi) = (bar * BAR + 3 * T, (bar + 1) * BAR);

@@ -388,26 +388,6 @@ const ANTHEM: Phrase = [
     &[(0, 8, 82), (8, 4, 81), (12, 4, 77)],
 ];
 
-/// The acid line: (semitones above the chord root, accent, slide) per sixteenth.
-const ACID: [(i32, bool, bool); 16] = [
-    (0, true, false),
-    (0, false, false),
-    (12, true, true),
-    (0, false, false),
-    (3, false, false),
-    (0, true, false),
-    (15, false, true),
-    (12, false, false),
-    (0, true, false),
-    (7, false, false),
-    (0, false, true),
-    (12, true, false),
-    (10, false, true),
-    (0, false, false),
-    (3, true, false),
-    (5, false, true),
-];
-
 #[derive(Clone, Default)]
 struct Parts {
     crashes: Vec<u32>,
@@ -583,27 +563,11 @@ fn write_bar(p: &mut Parts, bar: u32) {
     }
     // Arp: chord tones, two octaves.
     if s.arp {
-        let order = [0usize, 1, 2, 3, 2, 1, 3, 2];
-        for i in 0..16 {
-            let n = voicing
-                .get(order.get(i as usize % 8).copied().unwrap_or(0))
-                .copied()
-                .unwrap_or(60);
-            let oct = if i >= 8 { 12 } else { 0 };
-            p.arp.push(pitch(
-                at16(i),
-                S16,
-                n + oct,
-                if i % 4 == 0 { 0.8 } else { 0.6 },
-            ));
-        }
+        sm::arp(&mut p.arp, b0, &voicing);
     }
     // Vibes: a slow high arpeggio of the chord, like light coming up.
     if s.vibes {
-        for (i, k) in [(0u32, 0usize), (3, 2), (6, 1), (8, 3), (11, 2), (14, 1)] {
-            let n = voicing.get(k).copied().unwrap_or(64);
-            p.vibes.push(pitch(at16(i), 3 * S16, n + 12, 0.6));
-        }
+        sm::chord_steps(&mut p.vibes, b0, &voicing, &sm::SLOW, 3 * S16, 12, 0.6);
     }
     if s.marimba {
         if s.lead == Lead::Tokyo {
@@ -617,10 +581,7 @@ fn write_bar(p: &mut Parts, bar: u32) {
         }
     }
     if s.glass {
-        for (i, k) in [(2u32, 3usize), (10, 2)] {
-            let n = voicing.get(k).copied().unwrap_or(64);
-            p.glass.push(pitch(at16(i), 6 * S16, n + 12, 0.5));
-        }
+        sm::chord_steps(&mut p.glass, b0, &voicing, &[(2, 3), (10, 2)], 6 * S16, 12, 0.5);
     }
     // Leads.
     match s.lead {
@@ -648,15 +609,7 @@ fn write_bar(p: &mut Parts, bar: u32) {
     // Acid: a 303 line over the chord root, with accents and slides.
     if s.acid {
         let base = 41 + (root - 29).rem_euclid(12);
-        for (i, &(semi, accent, slide)) in ACID.iter().enumerate() {
-            let len = if slide { S16 + S16 / 2 } else { S16 * 3 / 4 };
-            p.acid.push(pitch(
-                at16(i as u32),
-                len,
-                base + semi,
-                if accent { 1.0 } else { 0.6 },
-            ));
-        }
+        sm::acid(&mut p.acid, b0, base);
     }
     if s.gong {
         p.gong.push(pitch(b0, 4 * BAR, 41 + tr, 0.8));
