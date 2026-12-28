@@ -332,6 +332,11 @@ const WALLS: (f32, f32) = (0.15, 0.06);
 /// of that.)
 const SOAKS: (f32, f32) = (0.1, 0.3);
 const TOUCHES: f32 = 0.61;
+/// What a cup's felt and a harmon's cork take of a wave a slice of the cup, or of
+/// the stem; and over what (Hz) a harmon keeps its top to itself. (Of hard walls
+/// alone, a trumpet's stem whistles at 4350 Hz.)
+const LINED: (f32, f32) = (0.06, 0.03);
+const CORKED: f32 = 3500.0;
 /// How many places of each slice of the bell are looked at: what stands in it
 /// begins and ends where it does, not where a slice does.
 const LOOKS: usize = 4;
@@ -498,16 +503,21 @@ impl Bell {
             true => loose.max(SOAKS.0),
             false => loose,
         };
+        let [straight, cup, harmon] = mutes;
+        let (long, end) = patch.mute();
+        let stem = end + 0.3 * long;
         let slices = self.places.as_chunks::<LOOKS>().0.iter().map(|places| {
             let resists = |(left, wall): &(f32, f32)| patch.resists(*left, *wall, mutes, hands);
             let area = LOOKS as f32 / places.iter().map(resists).sum::<f32>();
-            let whole = places.first().map_or(area, |(_, wall)| disc(*wall));
-            let shut = (1.0 - area / whole).clamp(0.0, 1.0);
-            let left = 1.0 - rubs / radius(area).min(0.02);
-            (area, left * (1.0 - soaks * shut))
+            let [(left, wall), ..] = *places;
+            let shut = (1.0 - area / disc(wall)).clamp(0.0, 1.0);
+            let felt = if left < 0.4 * patch.bell { cup } else { 0.0 };
+            let cork = if left < stem { harmon } else { 0.0 };
+            let lined = felt * LINED.0 + cork * LINED.1;
+            let leaves = 1.0 - rubs / radius(area).min(0.02);
+            (area, leaves * (1.0 - soaks * shut) * (1.0 - lined))
         });
         let rim = radius(1.0 / patch.resists(0.0, patch.bell, mutes, hands));
-        let [straight, cup, harmon] = mutes;
         self.flare.shape(
             self.rate,
             std::iter::once((disc(patch.bore), 1.0)).chain(slices),
@@ -794,12 +804,18 @@ impl Player {
         self.mouth * rolled * growled * (1.0 + 0.3 * turns.sing * voice)
     }
 
-    /// The tube `fitted` for its note, with the lips as they are held on it.
+    /// The tube `fitted` for its note, with the lips as they are held on it (and
+    /// where they are: how far open that is goes by how far apart they are held).
     fn takes(&mut self, fitted: &Fitted) {
         let mouth = self.cut.mouth;
         self.cut = fitted.cut;
         self.cut.mouth = mouth;
+        let was = self.wide;
         self.wide = self.leaks / fitted.against;
+        if was > 0.0 {
+            self.tube.off *= was / self.wide;
+            self.tube.moves *= was / self.wide;
+        }
         self.pulled = (self.pulls / fitted.sharp.max(1e-3)).min(0.15);
     }
 
@@ -1269,8 +1285,10 @@ impl Brass {
         let own = self.patch.turned;
         let away = own + (1.0 - own) * self.horn.turns.away;
         self.beams = (BEAM - 1.0) * (1.0 - away);
-        self.aside_pole = match away > 0.0 {
-            true => tube::pole(self.horn.lungs.rate, 0.4 * C / (self.patch.bell * away)),
+        // (And a harmon keeps its top to itself, wherever it points.)
+        let keeps = away * self.patch.bell / (0.4 * C) + self.horn.turns.harmon / CORKED;
+        self.aside_pole = match keeps > 0.0 {
+            true => tube::pole(self.horn.lungs.rate, 1.0 / keeps),
             false => 1.0,
         };
     }
