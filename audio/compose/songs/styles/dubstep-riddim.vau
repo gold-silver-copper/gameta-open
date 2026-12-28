@@ -231,7 +231,7 @@
   ; (A breath, where there would be three drops on end. The loop goes on, from far off.)
   (let a-breather '(section 4 still ,(nearly 0.32) (over way) (wub (loop (far (wobbled sway (low (low (free riff))))))) (lead (loop (far (free theme))))))
   ; (It closes in twice: its last bar can be the loop's.)
-  (loop-comes (pick 0 1) (far-at-least (each-seam goes-on-far (never-cold (seams-along (named-scenes (a-dubstep the-tune first-chords plan '(l ,@(built (breathed (aired a-breather 'drop) (with-air plan))) ,@(breath-after (aired a-breather 'the-last) plan)) parting (eval (nth journey 3) here)
+  (drops-begun (ideas-of-a-drop 'held-in-front) (loop-comes (pick 0 1) (far-at-least (each-seam goes-on-far (never-cold (seams-along (named-scenes (a-dubstep the-tune first-chords plan '(l ,@(built (breathed (aired a-breather 'drop) (with-air plan))) ,@(breath-after (aired a-breather 'the-last) plan)) parting (eval (nth journey 3) here)
     '(own ; riddim: one loop, bent further every eight bars
       (phrase riff ,(eval '(re-rooted ,first-chords (quote ,(a-loop))) here))
       (phrase sway ,the-sway)
@@ -268,4 +268,4 @@
     '(home (rewrite riff as-written)
       (rewrite beats (kicked-with riff))
       (rewrite drop the-finale (given-to snarl growl) (barks-at ,@(nth places 1)) (joined-by (held (loud -8 (loop (low way))))) (joined-by (lead (loop (free theme))))))))
-    (riddim-seams)))))))
+    (riddim-seams))))))))

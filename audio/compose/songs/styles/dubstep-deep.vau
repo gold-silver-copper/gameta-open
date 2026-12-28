@@ -175,7 +175,7 @@
     '(l ,(an-opening) up drop ,@elsewhere ,rested up ,@first-air ,@sung-air ,@way-out)))
   ; (A breath, where there would be three drops on end. The hall, and the tune in it.)
   (let a-breather '(section 4 still ,(nearly 0.32) (over way) (held (loop (low way))) (lead (loop (far (free theme))))))
-  (never-cold (seamed (a-dubstep the-tune first-chords plan (with-breathers a-breather plan) parting (eval (nth journey 3) here)
+  (drops-begun (calm-ideas) (never-cold (seamed (a-dubstep the-tune first-chords plan (with-breathers a-breather plan) parting (eval (nth journey 3) here)
     '(own ; deep: a line for the sub, and more and more room in it
       (use "style-dubstep-deep")
       (phrase riff ,(eval '(standing-on ,first-chords (quote ,(a-riff))) here))
@@ -190,6 +190,8 @@
               (snare ,(a-snare))
               (ghost ,(pick "------------o---" "----o-----------" "--------------o-" "-----o----------"))
               (hats ,(pick "x-------x-------" "----x-------x---" "x-----x---------" "--x-------x-----"))))
+      ; (No cymbal falls into a drop here, however it begins.)
+      (phrase crash-in (rest 4))
       (phrase beats (seq beat beat beat beat)))
     '(climb (phrase tap (grid (snare "X---------------") (tom2 "X---------------")))
       (section 4 rise ,(nearly 0.5) (over way) ,@(a-long-ramp)) ,(an-edge))
@@ -211,4 +213,4 @@
     '(home (rewrite riff as-written)
       (rewrite beats as-written)
       (rewrite drop as-written (hotter 0.02) (barks-at ,@(nth places 3)) (joined-by (held (loud -6 (loop (low way))))) (joined-by (lead (loop (free theme)))))))
-    (deep-seams))))
+    (deep-seams)))))
