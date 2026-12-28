@@ -615,6 +615,7 @@ fn brought_down(events: &mut [Event], reach: impl Fn(&str) -> Option<(f32, f32)>
         let down = ((own.1 - hi) / 12.0).ceil().max(0.0) * 12.0;
         let fits = own.0 - down >= lo;
         own.0 = down;
+        if down > 0.0 && !strokes.is_empty() { println!("LEANT {who} down {down} fits {fits}"); }
         down > 0.0 && fits
     });
     for e in events.iter_mut().filter(|e| of_chords(e)) {
