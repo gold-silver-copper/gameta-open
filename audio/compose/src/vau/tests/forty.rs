@@ -48,9 +48,10 @@ impl One {
         let song = self.hired.iter().find(|t| t.head() == Some("song"));
         let lines = song.unwrap().list().unwrap();
         let all = lines.iter().find(|l| l.head() == Some("players"));
-        all.unwrap().list().unwrap()[1..].iter().map(|p| {
+        let all = all.unwrap();
+        all.list().unwrap()[1..].iter().map(move |p| {
             p.list()
-                .unwrap_or_else(|| panic!("NOLIST {} : {p} in {}", self.p.number, all.unwrap()))
+                .unwrap_or_else(|| panic!("NOLIST {} : {p} in {all}", self.p.number))
         })
     }
 
