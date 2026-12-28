@@ -178,7 +178,19 @@ pub struct Playing {
     pub wide: f32,
 }
 
+/// How much of a harder bow than its own an arm gives (an exponent).
+const HARDER: f32 = 0.25;
+
 impl Playing {
+    /// The weight an arm gives where a page asks for `asked` times its own. A
+    /// lighter one it gives as it is asked. A harder one no further than the
+    /// string bears: at twice the weight it let go only every second or third
+    /// period, an octave's creak under the note, and darker than a light bow;
+    /// so it stays under that, where weight is brightness.
+    pub fn presses(asked: f32) -> f32 {
+        if asked > 1.0 { asked.powf(HARDER) } else { asked }
+    }
+
     /// `bow` under an arm that feels the string so: it leans in, heavier and
     /// nearer the bridge; and where that is not enough goes back to a plain
     /// stroke, whatever weight and place are `asked` (times its own, and
