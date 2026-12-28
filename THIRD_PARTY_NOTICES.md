@@ -5,7 +5,7 @@ Bundled assets, third-party algorithm ports, recorded parser test fixtures, and 
 
 ## Code & Font Attributions
 
-- **Audio DSP & Chip Instruments (`audio/dsp/src/chorus.rs`, `audio/dsp/src/machine.rs`, `audio/instruments/src/chip.rs`)**:
+- **Audio DSP (`audio/dsp/src/chorus.rs`, `audio/dsp/src/machine.rs`)**:
   Includes ports inspired by Mutable Instruments DSP algorithms by Emilie Gillet (MIT Licence; full notices retained in source headers).
 - **Audio FM Engine (`audio/instruments/src/rack/fm.rs`)**:
   Includes FM architecture inspired by Dexed / Music Synthesizer for Android, Copyright 2016–2025 Pascal Gauthier and Copyright 2012 Google Inc. (Apache Licence 2.0; full notice retained in source header).

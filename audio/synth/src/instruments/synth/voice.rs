@@ -155,7 +155,6 @@ pub struct StringLayer {
     pub amp: f32,
     pub t60: f32,
     pub bright: f32,
-    pub buzz: f32,
     /// Where the pick hits, 0..0.5 of the length (sets which harmonics sound).
     pub pos: f32,
 }
@@ -165,7 +164,6 @@ impl StringLayer {
         amp: 0.0,
         t60: 1.0,
         bright: 0.5,
-        buzz: 0.0,
         pos: 0.2,
     };
 }
@@ -495,14 +493,13 @@ impl Voice {
         if patch.string.amp > 0.0 {
             let s = patch.string;
             let mut n = self.noise;
-            self.string
-                .pluck(patch.freq, s.t60, s.bright, s.buzz, |i, len| {
-                    // A pick's triangle shaped by where it plucks, plus a little noise.
-                    let x = i as f32 / len as f32;
-                    let p = s.pos.clamp(0.05, 0.5);
-                    let tri = if x < p { x / p } else { (1.0 - x) / (1.0 - p) };
-                    tri * 0.8 + n.sample() * 0.25 * s.bright
-                });
+            self.string.pluck(patch.freq, s.t60, s.bright, |i, len| {
+                // A pick's triangle shaped by where it plucks, plus a little noise.
+                let x = i as f32 / len as f32;
+                let p = s.pos.clamp(0.05, 0.5);
+                let tri = if x < p { x / p } else { (1.0 - x) / (1.0 - p) };
+                tri * 0.8 + n.sample() * 0.25 * s.bright
+            });
             self.noise = n;
         }
     }

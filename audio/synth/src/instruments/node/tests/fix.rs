@@ -51,7 +51,7 @@ fn rest_keeps<K: Kind<Hit: Copy> + Clone>(
 }
 
 fn d1_a_constant_node_port_survives_a_rest() {
-    use crate::instruments::node::{ChipDrums, Machine, Pipes, Tone, Tonewheels, WaveSynth, Word};
+    use crate::instruments::node::{Machine, Pipes, Tone, Tonewheels, WaveSynth, Word};
     use crate::instruments::node::{band, machine};
     let Some(k) = Word::named("k") else {
         panic!("k")
@@ -62,9 +62,6 @@ fn d1_a_constant_node_port_survives_a_rest() {
         k,
         |s, n| s.bind(n, Machine::KICK_LEVEL, Curve::constant(-12.0)),
     );
-    rest_keeps("chip kick level", ChipDrums::new(), k, |s, n| {
-        s.bind(n, ChipDrums::KICK_LEVEL, Curve::constant(-12.0))
-    });
     rest_keeps(
         "strings top",
         WaveSynth::new(crate::instruments::rack::patch::STRINGS),
@@ -649,8 +646,7 @@ fn b2_an_organ_reed_bends() {
 /// A clavinet's note struck again at its pitch re-strikes its string: in a
 /// pool of one, no steal.
 fn d5_a_clavinet_struck_again_restrikes_its_string() {
-    use crate::instruments::Played;
-    use crate::instruments::node::{Clavinet, Hands, Tone};
+    use crate::instruments::node::{Clavinet, Tone};
     fn steals<K: Kind<Hit = Tone> + Clone>(row: K) -> u32 {
         Bench::new(row, 1, vec![Tone::at(64.0)])
             .at(0, Ev::On(1, 0, 1.0, 96_000))
@@ -659,9 +655,6 @@ fn d5_a_clavinet_struck_again_restrikes_its_string() {
             .steals
     }
     assert_eq!(steals(Clavinet::new()), 0, "the clavinet's string");
-    for p in [Played::Kora, Played::Koto] {
-        assert_eq!(steals(Hands::new(p)), 0, "{p:?}: the same string struck again was a steal");
-    }
 }
 
 // ---- C: what came back ------------------------------------------------------
@@ -921,15 +914,6 @@ fn c5_every_kit_trims_a_piece_alone() {
         "drum machine",
         |p, d, t| m.trim(p, d, t),
         m,
-        hit("kick"),
-        hit("snare"),
-    );
-    let c = crate::instruments::node::ChipDrums::new();
-    let hit = |w| super::heard::hit_named(&c, w).unwrap();
-    alone(
-        "chip kit",
-        |p, d, t| c.trim(p, d, t),
-        c,
         hit("kick"),
         hit("snare"),
     );

@@ -59,8 +59,8 @@ fn long(n: usize) -> bool {
 }
 
 /// The sections of a song of about `bars` bars over `voices`, each written
-/// out. `turn` (0..1) and `seed` make it this song's. Refused if `gens`
-/// make no closed walk.
+/// out, standing on `over` (in a bridge on what is said `instead`). `turn` (0..1) and
+/// `seed` make it this song's. Refused if `gens` make no closed walk.
 pub fn unfold(
     bars: i64,
     (short, longer): (i64, i64),
@@ -68,7 +68,7 @@ pub fn unfold(
     turn: f64,
     seed: u64,
     gens: &[Turn],
-    instead: &[(String, String)],
+    (over, instead): (Option<&str>, &[(String, String)]),
 ) -> Result<Vec<String>, String> {
     // The lengths.
     let start = (turn * 89.0) as usize;
@@ -462,15 +462,15 @@ pub fn unfold(
             }
         }
         // (Every section says what it stands on.)
-        let mut stands = "way".to_owned();
-        if bridge.contains(&k) {
-            stands = other(&stands, instead);
-        }
-        if let Some(g) = path.get(k.div_ceil(held)).filter(|g| **g != Turn::HOME) {
-            let flip = u8::from(g.flip);
-            stands = format!("(with (shift {}) (flip {flip}) {stands})", g.shift());
-        }
-        if instead.iter().any(|i| i.0 == "way") {
+        if let Some(over) = over {
+            let mut stands = match bridge.contains(&k) {
+                true => other(over, instead),
+                false => over.to_owned(),
+            };
+            if let Some(g) = path.get(k.div_ceil(held)).filter(|g| **g != Turn::HOME) {
+                let flip = u8::from(g.flip);
+                stands = format!("(with (shift {}) (flip {flip}) {stands})", g.shift());
+            }
             lines.insert(0, format!("(over {stands})"));
         }
         out.push(format!("(section {n} {role} {h:.2} {})", lines.join(" ")));

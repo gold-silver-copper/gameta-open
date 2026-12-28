@@ -2,7 +2,7 @@
 
 use super::super::chairs::{CHAIRS, KEPT_OUT, rows, who_can};
 use super::super::eval::{Eval, Here, Names, Value, World};
-use super::super::play::instruments;
+use super::super::play::{everybody, instruments};
 use super::super::{WORDS, books};
 use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
@@ -172,12 +172,27 @@ fn whoever_sings_goes_on_tape() {
     }
 }
 
+/// Whoever the book of rows has a kin for can be hired, and every sound there is has a line
+/// there.
+#[test]
+fn every_word_has_its_line_and_every_line_its_sound() {
+    use synth::instruments::node::sounds;
+    let can: BTreeSet<&str> = everybody().iter().map(|h| h.row.word).collect();
+    let says = sounds::rows().iter().filter(|r| r.kin.is_some());
+    let silent: Vec<_> = says.filter(|r| !can.contains(r.word)).collect();
+    assert!(silent.is_empty(), "no sound: {silent:#?}");
+    let lines = |n: &String| sounds::rows().iter().any(|r| r.word == *n || r.is == *n);
+    let new: Vec<String> = (super::super::play::sounds().into_keys())
+        .filter(|n| !lines(n))
+        .collect();
+    assert!(new.is_empty(), "no line: {new:#?}");
+}
+
 /// A page's word has room over every instrument's own level: the fader ends at 24 dB.
 #[test]
 fn no_instrument_begins_near_the_end_of_its_fader() {
-    use super::super::play::{instrument, own_level};
-    let high: Vec<String> = (instruments().iter())
-        .map(|n| (n, own_level(instrument(n).unwrap().0)))
+    let high: Vec<String> = (everybody().iter())
+        .map(|h| (h.row.word, h.row.own_level()))
         .filter(|x| x.1 > 10.0)
         .map(|(n, db)| format!("{n}: {db:.1} dB of its own"))
         .collect();
@@ -251,7 +266,6 @@ fn monks_come_as_often_as_they_did() {
 /// they were brought up, and nobody else moved.
 #[test]
 fn a_tape_hears_nobody_louder_than_before() {
-    use synth::instruments::node::levels::RAISED;
     let taped = |who: &str| -> Vec<(usize, f32)> {
         let page = format!(
             "(phrase hook (tune (1 2) (3 2) (5 2) (4 2)))
@@ -268,15 +282,13 @@ fn a_tape_hears_nobody_louder_than_before() {
         });
         takes.flatten().collect()
     };
-    for (row, db) in RAISED {
-        let page_says = match *row {
-            "organ" => "pipes".to_owned(),
-            "organ pads" => "pipe-pad".to_owned(),
-            other => other.replace(' ', "-"),
-        };
-        let is = taped(&page_says);
+    let raised: Vec<_> = everybody().iter().filter(|h| h.row.raised > 0.0).collect();
+    assert!(raised.len() > 10, "{}", raised.len());
+    for h in raised {
+        let (row, db) = (h.row.word, h.row.raised);
+        let is = taped(row);
         assert!(
-            !is.is_empty() && is.iter().all(|x| x.1 == *db),
+            !is.is_empty() && is.iter().all(|x| x.1 == db),
             "{row}: {is:?}"
         );
     }
@@ -313,8 +325,8 @@ fn hired_counts_a_kin_and_a_when_fence_uses_it() {
 }
 
 /// Whoever plays notes comes off a tape as loud as a saw lead at the least, on a new one
-/// and on a worn one, and nobody is lowered for it. (But for two whose book has them up on
-/// its own page: [`synth::instruments::node::levels::LIFTED`] says why.)
+/// and on a worn one, and nobody is lowered for it. (But for three whose book has them up on
+/// its own page: the head of `kinds.vau` says why.)
 #[test]
 fn nobody_comes_off_a_tape_under_the_others() {
     use super::super::play::{Instrument, instrument};
@@ -336,12 +348,14 @@ fn nobody_comes_off_a_tape_under_the_others() {
     let plays = |n: &String| {
         let i = instrument(n).unwrap().0;
         matches!(i, Instrument::Sound(_) | Instrument::Brass(_))
-            && !["accordion", "master-accordion"].contains(&&**n)
+            && !["accordion", "master-accordion", "bandoneon"].contains(&&**n)
     };
+    // (Each on all three: how far one is under the others hangs on how worn the tape is.)
+    let worn = [0.3, 0.6, 0.85];
     let all: Vec<(String, f32)> = (instruments().into_iter().filter(plays))
-        .zip([0.6, 0.3, 0.85].into_iter().cycle())
+        .flat_map(|n| worn.map(|w| (n.clone(), w)))
         .collect();
-    let saw = [0.3, 0.6, 0.85].map(|w| (w, off("saw-lead", w)));
+    let saw = worn.map(|w| (w, off("saw-lead", w)));
     let (next, wrong) = (AtomicUsize::new(0), std::sync::Mutex::new(Vec::new()));
     std::thread::scope(|s| {
         for _ in 0..4 {
@@ -361,12 +375,7 @@ fn nobody_comes_off_a_tape_under_the_others() {
         }
     });
     let wrong = wrong.into_inner().unwrap();
-    use synth::instruments::node::levels::{LIFTED, RAISED, of};
-    // (A row that is gone or called otherwise takes its figure with it.)
-    let known = |x: &&(&str, f32)| x.1 > 0.0 && of(x.0).is_some();
-    assert_eq!(LIFTED.iter().filter(known).count(), LIFTED.len());
-    assert_eq!(RAISED.iter().filter(known).count(), RAISED.len());
-    assert!(all.len() > 100 && wrong.is_empty(), "{wrong:#?}");
+    assert!(all.len() > 300 && wrong.is_empty(), "{wrong:#?}");
 }
 
 /// A player's level counts as much on a copy of a copy as on the first tape, and so does

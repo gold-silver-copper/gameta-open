@@ -186,7 +186,7 @@ crate::song::kind!(Pad {
         RELEASE: Ratio = Block(0.05, LONGEST, 1.0) [Decay],
         OPEN: Ratio = Block(-1.0, 1.0, 0.0) [Timbre]
             as "bright",
-        WAVE: Ratio = Block(0.0, 3.0, 0.0) [Timbre]
+        WAVE: Ratio = Block(0.0, 3.0, 0.0) [Timbre, Choice]
             as "wave": "what it plays: 0 saws, 1 round and glassy, 2 hollow as a clarinet, 3 thin as a reed",
         OCTAVE: Ratio = Block(0.0, 1.0, 0.0) [Timbre]
             as "octave": "how much of the octave above is heard with it: 0 none, 1 as much as the note",

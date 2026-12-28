@@ -268,7 +268,7 @@ fn loud(x: &[f32]) -> f64 {
 }
 
 /// What is asked: each word, of the first three instruments of a kind that have
-/// it, in their order. (Many rows are one instrument.)
+/// it (all four of the brass), in their order. (Many rows are one instrument.)
 fn asked() -> Vec<(String, Instrument, &'static PortSpec)> {
     let mut all = Vec::new();
     let mut done: Vec<String> = Vec::new();
@@ -284,7 +284,13 @@ fn asked() -> Vec<(String, Instrument, &'static PortSpec)> {
                 other => format!("{:?}", std::mem::discriminant(&other)),
             };
             let key = format!("{} {kind}", k.word);
-            if done.iter().filter(|d| **d == key).count() >= 3 {
+            // (Every size of the brass: each has a bell of its own to move.)
+            let most = if matches!(i, Instrument::Brass(_)) {
+                4
+            } else {
+                3
+            };
+            if done.iter().filter(|d| **d == key).count() >= most {
                 continue;
             }
             done.push(key);

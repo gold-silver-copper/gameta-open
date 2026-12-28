@@ -25,7 +25,7 @@ use ::synth::fx::desk::{Desk, Track};
 use ::synth::instruments::Played;
 use ::synth::instruments::node::{
     Cello, Clavinet, Drawn, FmSynth, Grand, Guitar, Hands, Harpsichord, Keyed, Lutes,
-    Pick, Plucked, Tone, cello, guitar, levels, struck, synth,
+    Pick, Plucked, Tone, cello, guitar, sounds, struck, synth,
 };
 use ::synth::song::{Kind, NodeRef, Note, Pair, Song, SongBuilder};
 use string_songs::{
@@ -203,8 +203,11 @@ impl Players {
 /// here ([`TRIMS`]) and `trim` dB more, at `pan`.
 fn strip(s: &mut SongBuilder, desk: &Desk, from: Pair, name: &str, (trim, pan): (f32, f32)) {
     let here = TRIMS.iter().find(|(n, _)| *n == name).map_or(0.0, |t| t.1);
+    let Some(row) = sounds::relied_on(name) else {
+        return;
+    };
     let track = Track {
-        level: levels::of(name).unwrap_or(0.0) + here + trim,
+        level: row.level + here + trim,
         pan,
         room: Some(-12.0),
         ..Track::PLAIN
@@ -269,22 +272,17 @@ fn players(s: &mut SongBuilder, desk: &Desk) -> Players {
         (struck::TRES, 0.0, Solo::Tune),
         (struck::TAMBURA, 0.0, Solo::Shaken),
         (struck::NYLON, 0.0, Solo::Tune),
+        (struck::KORA, 0.0, Solo::Tune),
+        (struck::KOTO, 0.0, Solo::Tune),
+        (struck::TANPURA, -12.0, Solo::Tune),
     ] {
         let node = seat(s, desk, Lutes::new(preset), preset.name, (0.0, pan(false)));
         add("plucked", preset.name, Voice::Lute(node), shift, solo);
     }
-    for played in [Played::Kora, Played::Koto] {
-        let node = seat(s, desk, Hands::new(played), played.name(), (0.0, pan(false)));
-        add("plucked", played.name(), Voice::Hand(node), 0.0, Solo::Tune);
-    }
-    for (preset, name, shift) in [
-        (synth::TANPURA, "tanpura", -12.0),
-        (synth::SITAR, "sitar", 0.0),
-        (synth::UPRIGHT, "upright", -24.0),
-    ] {
-        let at = (0.0, pan(name == "upright"));
-        let node = seat(s, desk, FmSynth::new(preset), name, at);
-        add("plucked", name, Voice::Fm(node), shift, Solo::Tune);
+    for (preset, shift) in [(synth::SITAR, 0.0), (synth::UPRIGHT, -24.0)] {
+        let at = (0.0, pan(shift < -12.0));
+        let node = seat(s, desk, FmSynth::new(preset), preset.name, at);
+        add("plucked", preset.name, Voice::Fm(node), shift, Solo::Tune);
     }
     let grand = seat(s, desk, Grand::new(), "grand piano", (0.0, pan(false)));
     add("keyed", "grand piano", Voice::Grand(grand), 0.0, Solo::TwoHands);
@@ -473,6 +471,7 @@ fn close(s: &mut SongBuilder, who: &Players, bar: usize) -> Result<(), String> {
 
 /// The whole tour as a song, and who is heard from when (bars).
 fn song() -> Result<(Song, Vec<(usize, String)>), String> {
+    sounds::book()?;
     let mut s = SongBuilder::new(tempo(MBPM)?);
     let desk = Desk::with_master(&mut s, HALL, MasterSettings::BAND);
     let who = players(&mut s, &desk);

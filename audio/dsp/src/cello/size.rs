@@ -47,14 +47,17 @@
 //! the first centimetres a second. Neither has been shown: read a weight
 //! as a share of what the string takes, not as what an arm would feel.
 
+use super::{Bow, Feel};
 use super::body::STRINGS;
 use super::player::Ear;
 use super::string::Strung;
 
 /// The modes a box is known by: so many, lowest first.
-/// (Its two strongest, B1- and B1+, are taken half as sharp as they are
-/// measured on a bare box: with those a note that falls on one stood 6 to 9 dB
-/// out of its string, where a recorded instrument's notes differ by 3 to 5.)
+/// (All are taken half as sharp as they are measured on a bare box, and its two
+/// strongest, B1- and B1+, a quarter: a note that fell on one stood out of its
+/// string, and one semitone in four was 5 dB and more from the next, on every
+/// size, where a recorded instrument's notes differ by 3 to 5. So it is one in
+/// thirty.)
 pub const SIGNATURE: usize = 8;
 
 /// The box: two plates, ribs and the air in them, as the bridge finds it.
@@ -125,7 +128,8 @@ pub struct Playing {
     pub hair: f32,
     pub ends: f32,
     /// A plain mezzo-forte: the bow's speed over its place (as a share of
-    /// the string from the bridge), in m/s; and that place.
+    /// the string from the bridge), in m/s; and that place. (Each as
+    /// loud as it was heard when a partial that whistled carried some of it.)
     pub plain: f32,
     pub place: f32,
     /// The weight a string wants: this times its impedance times the
@@ -138,12 +142,6 @@ pub struct Playing {
     /// string: the share of the hair on it goes as this power of the length
     /// that sounds (0: not at all).
     pub leans: f32,
-    /// How much further from the bridge, as well as faster, the bow is drawn
-    /// on a stroke that brings it back to its middle (0: only faster).
-    pub out: f32,
-    /// Over the fingerboard: how far from the bridge, how hard, and how much
-    /// of the hair lies on the string (times a plain bow's).
-    pub board: (f32, f32, f32),
     /// The least weight a stroke starts with, of a plain bow's, until the
     /// string has settled.
     pub catches: f32,
@@ -180,11 +178,36 @@ pub struct Playing {
     pub wide: f32,
 }
 
+/// How much of a harder bow than its own an arm gives (an exponent).
+const HARDER: f32 = 0.25;
+
 impl Playing {
-    /// A bow of `force` at `place` under an arm that leans in by `lean`.
-    pub fn leaning(&self, force: f32, place: f32, lean: f32) -> (f32, f32) {
-        let nearer = 1.0 - self.feels.1 * lean.max(0.0);
-        (force * (1.0 + self.feels.0 * lean).max(0.2), place * nearer)
+    /// The weight an arm gives where a page asks for `asked` times its own. A
+    /// lighter one it gives as it is asked. A harder one no further than the
+    /// string bears: at twice the weight it let go only every second or third
+    /// period, an octave's creak under the note, and darker than a light bow;
+    /// so it stays under that, where weight is brightness.
+    pub fn presses(asked: f32) -> f32 {
+        if asked > 1.0 { asked.powf(HARDER) } else { asked }
+    }
+
+    /// `bow` under an arm that feels the string so: it leans in, heavier and
+    /// nearer the bridge; and where that is not enough goes back to a plain
+    /// stroke, whatever weight and place are `asked` (times its own, and
+    /// octaves nearer), and draws slower, or a string that began wrong could
+    /// stay so to its end. (Too light by the bridge or too heavy, more of the
+    /// same did not bring it round.)
+    pub fn leaning(&self, mut bow: Bow, feel: &Feel, asked: impl FnOnce() -> (f32, f32)) -> Bow {
+        let (lean, back) = (feel.lean(), feel.slows());
+        bow.force *= (1.0 + self.feels.0 * lean).max(0.2);
+        bow.place *= 1.0 - self.feels.1 * lean.max(0.0);
+        if back > 0.0 {
+            let (weight, nearer) = asked();
+            bow.speed *= 1.0 - 0.3 * back;
+            bow.force *= weight.max(0.1).powf(-back);
+            bow.place *= (nearer.max(0.0) * back).exp2();
+        }
+        bow
     }
 
     /// How long a string of impedance `z` (kg/s) wants its bow to gather
@@ -199,8 +222,24 @@ impl Playing {
     /// Schoonderwaldt 2009: two to three times a held note's on notes of a
     /// fifth of a second. Half of that is taken here: a model's string takes
     /// longer to speak under a fast bow than a real one.)
-    pub fn quick(&self, len: f32) -> f32 {
+    fn quick(&self, len: f32) -> f32 {
         1.0 + 0.6 * ((0.5 - len) / 0.35).clamp(0.0, 1.0)
+    }
+
+    /// The bow's speed over its place (m/s) for a note `loud` over a plain one
+    /// (dB), of `len` seconds, that leaves the share `sounding` of a string of
+    /// impedance `z`. (A heavier string gives more for the same bow: the arm
+    /// evens them half way.)
+    pub fn pace(&self, z: f32, sounding: f32, loud: f32, len: f32) -> f32 {
+        self.plain * self.quick(len) * 10f32.powf(loud / 20.0) * (self.even / z * sounding).sqrt()
+    }
+
+    /// How near the bridge that note is asked for, `by` times where this player
+    /// would draw it (a share of what sounds: the bow goes with the finger, or
+    /// high up it would be drawn over the middle of the string, where it lets go
+    /// twice a period).
+    pub fn near(&self, loud: f32, by: f32) -> f32 {
+        self.place * 10f32.powf(-loud / 45.0) * by
     }
 
     /// How long the bow takes to gather its speed on a note of `len` seconds
@@ -220,6 +259,24 @@ impl Playing {
     pub fn tilted(&self, loud: f32, sounding: f32) -> f32 {
         self.flat * (0.4 + 0.6 * loud.clamp(0.0, 1.5)).min(1.2) * sounding.clamp(0.1, 1.0).powf(self.leans)
     }
+}
+
+/// How far from the bridge a bow is drawn at most, times its player's own place
+/// (further out one held note in eight went over to letting go twice a period, or
+/// to a high partial, of five thousand in songs; one in twenty-five under 1.15).
+pub const OUT: f32 = 1.15;
+/// How far a bow goes to reach a node (a share of its place). (On a node a string
+/// hardly has that partial: a cello bowed on the fifth's, further out, lost its
+/// fourth or fifth in 17 notes of 100, on the sixth's in 3.)
+const REACH: f32 = 0.35;
+
+/// The nearest of `nodes` ([`super::Cello::nodes`], each as a share of what
+/// sounds) to `near`, within [`REACH`] of it and no further out than `most`:
+/// where a bow is put that is asked for at `near`.
+pub fn node_by(nodes: &[f32], near: f32, most: f32) -> f32 {
+    let within = nodes.iter().copied().filter(|n| *n <= most);
+    let by = within.min_by(|a, b| (a - near).abs().total_cmp(&(b - near).abs()));
+    by.unwrap_or(near).clamp((1.0 - REACH) * near, (1.0 + REACH) * near).min(most)
 }
 
 /// An instrument of the family, as figures.
@@ -401,14 +458,14 @@ impl Size {
         length: 0.325,
         body: Wood {
             signature: [
-                (275.0, 18.0, 2.3, 1.4),
-                (405.0, 30.0, 0.8, 0.3),
-                (465.0, 22.0, 9.9, 1.6),
-                (550.0, 22.0, 15.8, 1.8),
-                (690.0, 35.0, 5.3, 1.0),
-                (820.0, 35.0, 7.3, 1.2),
-                (940.0, 32.0, 5.3, 0.9),
-                (1070.0, 32.0, 6.6, 1.0),
+                (275.0, 9.0, 2.3, 2.03),
+                (405.0, 15.0, 0.8, 0.43),
+                (465.0, 11.0, 9.9, 2.32),
+                (550.0, 11.0, 15.8, 2.61),
+                (690.0, 17.5, 5.3, 1.45),
+                (820.0, 17.5, 7.3, 1.74),
+                (940.0, 16.0, 5.3, 1.30),
+                (1070.0, 16.0, 6.6, 1.45),
             ],
             from: 1150.0,
             apart: 50.0,
@@ -442,13 +499,11 @@ impl Size {
             shift: (1.6, 0.45),
             hair: 0.62,
             ends: 0.04,
-            plain: 2.4,
+            plain: 2.55,
             place: 0.105,
             weight: 0.85,
             flat: 0.6,
             leans: 0.5,
-            out: 1.0,
-            board: (1.7, 0.9, 1.0),
             catches: 0.9,
             dips: 0.5,
             lets: 1.0,
@@ -533,14 +588,14 @@ impl Size {
         length: 0.37,
         body: Wood {
             signature: [
-                (225.0, 18.0, 1.65, 1.4),
-                (340.0, 30.0, 0.56, 0.3),
-                (395.0, 22.0, 7.0, 1.6),
-                (470.0, 22.0, 11.3, 1.8),
-                (590.0, 35.0, 3.8, 1.0),
-                (700.0, 35.0, 5.2, 1.2),
-                (800.0, 32.0, 3.8, 0.9),
-                (910.0, 32.0, 4.7, 1.0),
+                (225.0, 9.0, 1.65, 2.03),
+                (340.0, 15.0, 0.56, 0.43),
+                (395.0, 11.0, 7.0, 2.32),
+                (470.0, 11.0, 11.3, 2.61),
+                (590.0, 17.5, 3.8, 1.45),
+                (700.0, 17.5, 5.2, 1.74),
+                (800.0, 16.0, 3.8, 1.30),
+                (910.0, 16.0, 4.7, 1.45),
             ],
             from: 980.0,
             apart: 40.0,
@@ -574,13 +629,11 @@ impl Size {
             shift: (1.6, 0.45),
             hair: 0.62,
             ends: 0.04,
-            plain: 2.4,
+            plain: 2.75,
             place: 0.105,
             weight: 0.85,
             flat: 0.6,
             leans: 0.5,
-            out: 1.0,
-            board: (1.7, 0.9, 1.0),
             catches: 0.9,
             dips: 0.5,
             lets: 1.0,
@@ -651,14 +704,14 @@ impl Size {
         length: 0.69,
         body: Wood {
             signature: [
-                (98.0, 18.0, 0.35, 1.4),
-                (138.0, 30.0, 0.12, 0.3),
-                (172.0, 22.0, 1.5, 1.6),
-                (192.0, 22.0, 2.4, 1.8),
-                (224.0, 35.0, 0.8, 1.0),
-                (263.0, 35.0, 1.1, 1.2),
-                (298.0, 32.0, 0.8, 0.9),
-                (335.0, 32.0, 1.0, 1.0),
+                (98.0, 9.0, 0.35, 1.89),
+                (138.0, 15.0, 0.12, 0.41),
+                (172.0, 11.0, 1.5, 2.16),
+                (192.0, 11.0, 2.4, 2.43),
+                (224.0, 17.5, 0.8, 1.35),
+                (263.0, 17.5, 1.1, 1.62),
+                (298.0, 16.0, 0.8, 1.22),
+                (335.0, 16.0, 1.0, 1.35),
             ],
             from: 360.0,
             apart: 17.0,
@@ -692,13 +745,11 @@ impl Size {
             shift: (1.6, 0.45),
             hair: 0.62,
             ends: 0.04,
-            plain: 2.4,
+            plain: 3.2,
             place: 0.105,
             weight: 0.85,
             flat: 0.6,
             leans: 0.5,
-            out: 1.0,
-            board: (1.7, 0.9, 1.0),
             catches: 0.9,
             dips: 0.5,
             lets: 1.0,
@@ -795,14 +846,14 @@ impl Size {
         length: 1.06,
         body: Wood {
             signature: [
-                (60.0, 18.0, 0.11, 1.4),
-                (84.0, 30.0, 0.04, 0.3),
-                (105.0, 22.0, 0.48, 1.6),
-                (118.0, 22.0, 0.77, 1.8),
-                (137.0, 35.0, 0.26, 1.0),
-                (161.0, 35.0, 0.35, 1.2),
-                (182.0, 32.0, 0.26, 0.9),
-                (205.0, 32.0, 0.32, 1.0),
+                (60.0, 9.0, 0.11, 1.4),
+                (84.0, 15.0, 0.04, 0.3),
+                (105.0, 11.0, 0.48, 1.6),
+                (118.0, 11.0, 0.77, 1.8),
+                (137.0, 17.5, 0.26, 1.0),
+                (161.0, 17.5, 0.35, 1.2),
+                (182.0, 16.0, 0.26, 0.9),
+                (205.0, 16.0, 0.32, 1.0),
             ],
             from: 220.0,
             apart: 11.0,
@@ -836,13 +887,11 @@ impl Size {
             shift: (1.0, 0.35),
             hair: 0.53,
             ends: 0.04,
-            plain: 2.4,
+            plain: 2.8,
             place: 0.085,
             weight: 0.9,
             flat: 0.6,
             leans: 0.5,
-            out: 1.0,
-            board: (1.9, 0.4, 1.6),
             catches: 0.9,
             dips: 0.6,
             lets: 1.0,
@@ -879,6 +928,7 @@ impl Size {
             dips: 0.6,
             top: 18,
             place: 0.16,
+            plain: 4.0,
             weight: 0.75,
             wide: 8.0,
             ..Size::CELLO.player

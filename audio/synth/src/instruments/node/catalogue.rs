@@ -10,16 +10,16 @@
 
 use super::Listed;
 use super::{
-    AcidSynth, ChipDrums, Clavinet, FmSynth, Gabber, Grand, Hands, Harpsichord, ModelKit, Modelled, PipePads,
+    AcidSynth, Clavinet, FmSynth, Gabber, Grand, Hands, Harpsichord, ModelKit, Modelled, PipePads,
     PipePedal, Riser, Supersaws, Tines, Tonewheels, WaveSynth, gabber, modelled, riser,
 };
 use super::{
-    Band, Bars, Brass, Cello, Chip, Choirs, Drum, EightPreset, Eights, Guitar, Kit, Lutes, Machine,
-    Pad, Pick, Pipes, Stroke, Swell, Wobble, Woodwind, Wub, band, blown, cello, chip, eight, guitar,
-    kit, machine, pad, played, struck, sung, synth, tines, wobble,
+    Band, Bars, Brass, Cello, Choirs, Drum, EightPreset, Eights, Guitar, Kit, Lutes, Machine, Pad,
+    Pick, Pipes, Stroke, Swell, Wobble, Woodwind, Wub, band, blown, cello, eight, guitar, kit,
+    machine, pad, played, struck, sung, synth, tines, wobble,
 };
-use crate::instruments::Kind as Role;
 use crate::fx::desk::{Desk, Track};
+use crate::instruments::Kind as Role;
 use crate::song::{Beat, Kind, Note, Pair, PortSpec, SongBuilder};
 
 /// One row of the catalogue, erased.
@@ -43,11 +43,11 @@ pub trait Entry: Send + Sync {
     /// Its ports (unit, range, rate, scope, roles), in index order.
     fn ports(&self) -> &'static [PortSpec];
     /// Its own level on a strip (dB): authored a row
-    /// ([`super::levels::LEVELS`]), so that rows of a role sound about as
+    /// ([`super::sounds::Row::level`]), so that rows of a role sound about as
     /// loud as each other; none for a row with none (whose tour is refused,
     /// and which the catalogue's law refuses).
     fn level(&self) -> Option<f32> {
-        super::levels::of(self.name())
+        super::sounds::named(self.name()).map(|r| r.level)
     }
     /// Adds it (and the effects its row wires after it), plays a phrase that suits it from sixteenth `at` at 120
     /// bpm, and routes it into a strip of `desk`. Gives back how many
@@ -59,7 +59,10 @@ pub trait Entry: Send + Sync {
 
 /// Row `name`'s authored level (dB), or why it has none.
 fn authored(name: &str) -> Result<f32, String> {
-    super::levels::of(name).ok_or_else(|| format!("\"{name}\" has no authored level"))
+    super::sounds::book()?;
+    let row = super::sounds::named(name);
+    row.map(|r| r.level)
+        .ok_or_else(|| format!("\"{name}\" has no authored level"))
 }
 
 /// Sixteenth `n` (at the song's tempo), as beats.
@@ -297,9 +300,7 @@ impl Entry for Own<Guitar> {
         self.recipe.lasts()
     }
     fn hits(&self) -> Vec<&'static str> {
-        vec![
-            "picked", "harmonic", "up", "tremolo", "muted", "legato",
-        ]
+        vec!["picked", "harmonic", "up", "tremolo", "muted", "legato"]
     }
     fn ports(&self) -> &'static [PortSpec] {
         Guitar::PORTS
@@ -516,9 +517,6 @@ pub fn catalogue() -> Vec<Box<dyn Entry>> {
     all.extend(rows(sung::PRESETS, "Choirs", |p| {
         (Choirs::new(*p), p.name, p.says, p.kind())
     }));
-    all.extend(rows(chip::PRESETS, "Chip", |p| {
-        (Chip::new(*p), p.name, p.says, p.kind)
-    }));
     all.extend(rows(struck::LUTE_PRESETS, "Lutes", |p| {
         (Lutes::new(*p), p.name, p.says, p.kind)
     }));
@@ -547,10 +545,6 @@ pub fn catalogue() -> Vec<Box<dyn Entry>> {
     }));
     all.extend(rows([Harpsichord::new()], "Harpsichord", |h| {
         (h, Harpsichord::NAME, Harpsichord::SAYS, Role::Chords)
-    }));
-    all.extend(rows([ChipDrums::new()], "ChipDrums", |d| {
-        let says = "8-bit console noise percussion: short thump, snare, ticks";
-        (d, "chip kit", says, Role::Drums)
     }));
     all.extend(rows(ModelKit::all(), "ModelKit", |k| {
         (k, k.name, k.says, Role::Drums)

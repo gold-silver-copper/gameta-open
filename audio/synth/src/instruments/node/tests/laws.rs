@@ -267,7 +267,9 @@ pub(super) fn voices_laws<F: Listed>(row: F, name: &str) -> BTreeSet<&'static st
     // can be (but for a decibel: what is as loud either way, a blown pipe),
     // and at most 26 dB under that (the 24 of a keyboard's usual curve, and
     // 2 for a voice darker played softly).
-    let level = crate::instruments::node::levels::of(name).unwrap_or(0.0);
+    let level = crate::instruments::node::sounds::named(name)
+        .unwrap_or_else(|| panic!("{name}: no level"))
+        .level;
     let (lo, hi) = row.range();
     let plain = if lo == hi { hits.len() } else { 1 };
     for (kind, hit) in hits.iter().take(plain) {
@@ -760,7 +762,10 @@ fn loses<F: Listed>(rows: impl IntoIterator<Item = (F, &'static str)>, wrong: &m
             s.note(n, note(1, 0, SECOND as i64 / 2, hit))
         });
         let y = play(&short, 5 * SECOND / 2);
-        let (on, after) = (side(&y, 0, SECOND / 2), side(&y, 2 * SECOND, 5 * SECOND / 2));
+        let (on, after) = (
+            side(&y, 0, SECOND / 2),
+            side(&y, 2 * SECOND, 5 * SECOND / 2),
+        );
         let fell = 20.0 * (rms(&on).max(1e-9) / rms(&after).max(1e-9)).log10();
         let song = solo(row, |s, n| s.note(n, note(1, 0, 5 * SECOND as i64, hit)));
         let x = play(&song, 5 * SECOND);
@@ -824,7 +829,6 @@ fn a_note_lasts_where_its_row_says_so() {
     loses([(PipePads::new(), "organ pads")], w);
     loses([(PipePedal::new(), "organ pedal")], w);
     loses(sung::PRESETS.iter().map(|p| (Choirs::new(*p), p.name)), w);
-    loses(chip::PRESETS.iter().map(|p| (Chip::new(*p), p.name)), w);
     loses(
         struck::LUTE_PRESETS
             .iter()
@@ -1010,15 +1014,6 @@ fn every_choir_row_keeps_the_voices_laws_5() {
 }
 
 #[test]
-fn every_chip_row_keeps_the_voices_laws() {
-    rows_laws(
-        crate::instruments::node::chip::PRESETS
-            .iter()
-            .map(|p| (crate::instruments::node::Chip::new(*p), p.name.to_string())),
-    );
-}
-
-#[test]
 fn every_lute_row_keeps_the_voices_laws() {
     rows_laws(
         crate::instruments::node::struck::LUTE_PRESETS
@@ -1073,7 +1068,6 @@ const KINDS: &[&str] = &[
     "PipePads",
     "PipePedal",
     "Choirs",
-    "Chip",
     "Lutes",
     "Bars",
     "Hands",
@@ -1081,7 +1075,6 @@ const KINDS: &[&str] = &[
     "Clavinet",
     "Modelled",
     "Grand",
-    "ChipDrums",
     "ModelKit",
     "Machine",
     "Guitar",
@@ -1114,11 +1107,7 @@ fn catalogue_law(half: usize) -> Vec<(Role, &'static str, f32)> {
     let mut heard = Vec::new();
     for e in all.iter().skip(half).step_by(2) {
         assert!(!e.hits().is_empty(), "{}: no hit", e.name());
-        assert!(
-            crate::instruments::node::levels::of(e.name()).is_some(),
-            "{}: no level authored",
-            e.name()
-        );
+        assert!(e.level().is_some(), "{}: no level authored", e.name());
         let mut s = SongBuilder::new(map());
         let mut desk = crate::fx::desk::Desk::new(&mut s, crate::fx::desk::Space::default());
         if let Err(err) = e.tour(&mut s, &mut desk, 0) {
@@ -1261,17 +1250,6 @@ fn every_modelled_kit_group_port_moves_its_own_group_and_only_it() {
     strokes.extend(conga.piece(open).map(|h| (conga, h, 5)));
     assert_eq!(strokes.len(), 6);
     group_ports_move_their_own_group(&strokes, "modelled kit");
-}
-
-#[test]
-fn every_chip_kit_group_port_moves_its_own_group_and_only_it() {
-    use crate::instruments::node::{ChipDrums, Word};
-    let strokes: Vec<_> = [("k", 0), ("s", 1), ("h", 2), ("t1", 3), ("cr", 4)]
-        .iter()
-        .filter_map(|(w, g)| Some((ChipDrums::new(), Word::named(w)?, *g)))
-        .collect();
-    assert_eq!(strokes.len(), 5);
-    group_ports_move_their_own_group(&strokes, "chip kit");
 }
 
 fn played_rows(part: usize) {
@@ -1445,10 +1423,8 @@ fn each_played_instrument_keeps_its_own_habit() {
     }
     let clav = after(Clavinet::new());
     assert!(clav < 0.05, "the clavinet rings on past its key: {clav}");
-    for p in [Played::Kora, Played::Koto, Played::SteelPan] {
-        let ring = after(Hands::new(p));
-        assert!(ring > 0.2, "{p:?} is damped: {ring}");
-    }
+    let pan = after(Hands::new(Played::SteelPan));
+    assert!(pan > 0.2, "the steel pan is damped: {pan}");
 
     // Percussion: a third harmonic, at the start of a key struck alone.
     let third = |alone: bool| {
@@ -1591,14 +1567,6 @@ fn the_grand_keeps_the_laws() {
     )]);
 }
 
-#[test]
-fn the_chip_kit_keeps_the_laws() {
-    rows_laws([(
-        crate::instruments::node::ChipDrums::new(),
-        "chip kit".to_string(),
-    )]);
-}
-
 /// Each source sounds on its own; trimming the snare or cowbell lowers it.
 #[test]
 fn individual_kit_pieces_sound_and_take_their_trims() {
@@ -1611,8 +1579,6 @@ fn individual_kit_pieces_sound_and_take_their_trims() {
     }
     let deep = ModelKit::named("deep kit").unwrap();
     strike(deep, deep.piece("kick").unwrap());
-    let chip = ChipDrums::new();
-    strike(chip, super::heard::hit_named(&chip, "hat").unwrap());
     let machine = Machine::new(machine::MACHINE);
     strike(machine, super::heard::hit_named(&machine, "kick").unwrap());
     let bell = super::heard::hit_named(&machine, "cowbell").unwrap();
@@ -1632,7 +1598,7 @@ fn an_unplayable_hit_is_refused_at_build() {
     use crate::instruments::Played;
     use crate::instruments::node::voices::Tone;
     use crate::instruments::node::{
-        ChipDrums, Grand, Hands, Keyed, Machine, ModelKit, Modelled, Piece, Sounded, Word, machine,
+        Grand, Hands, Keyed, Machine, ModelKit, Modelled, Piece, Sounded, Word, machine,
     };
     fn refused<K: Kind + Clone>(row: K, hit: K::Hit) -> bool {
         let mut s = SongBuilder::new(map());
@@ -1679,7 +1645,6 @@ fn an_unplayable_hit_is_refused_at_build() {
     };
     assert!(refused(Machine::new(machine::MACHINE), dha));
     assert!(!refused(Machine::new(machine::TABLA), dha));
-    assert!(refused(ChipDrums::new(), dha));
 }
 
 /// A roll is its note's: struck on until the note's `Off`, then rung out (a
@@ -1779,31 +1744,27 @@ fn the_grands_dampers_fall_on_a_key_let_up_unless_the_pedal_holds_it() {
 #[test]
 fn a_held_modelled_note_dies_away_at_its_off() {
     use crate::instruments::node::{Modelled, Sounded};
-    for model in [
-        crate::instruments::Model::Pad,
-        crate::instruments::Model::Tanpura,
-    ] {
-        let after = |len: i64| {
-            let song = solo(Modelled::new(model), |s, n| {
-                s.note(
-                    n,
-                    note(
-                        1,
-                        0,
-                        len,
-                        Sounded {
-                            pitch: 50.0,
-                            stroke: 0,
-                        },
-                    ),
-                );
-            });
-            let x = play(&song, 4 * SECOND);
-            rms(&x[2 * 3 * SECOND..2 * 7 * SECOND / 2])
-        };
-        let (gone, held) = (after(24_000), after(4 * 48_000));
-        assert!(gone < 0.1 * held, "{model:?}: {gone} against {held}");
-    }
+    let model = crate::instruments::Model::Pad;
+    let after = |len: i64| {
+        let song = solo(Modelled::new(model), |s, n| {
+            s.note(
+                n,
+                note(
+                    1,
+                    0,
+                    len,
+                    Sounded {
+                        pitch: 50.0,
+                        stroke: 0,
+                    },
+                ),
+            );
+        });
+        let x = play(&song, 4 * SECOND);
+        rms(&x[2 * 3 * SECOND..2 * 7 * SECOND / 2])
+    };
+    let (gone, held) = (after(24_000), after(4 * 48_000));
+    assert!(gone < 0.1 * held, "{model:?}: {gone} against {held}");
 }
 
 /// Every kit, drum machine, gabber kick, and modelled kit row struck on all its
