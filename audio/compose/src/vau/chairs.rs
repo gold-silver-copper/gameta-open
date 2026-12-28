@@ -141,7 +141,7 @@ pub(super) const CHAIRS: &[Chair] = &[
     ("riff", None, |r| r.is(&["amps"])),
     // A tune: at once, and an octave and more over the middle.
     ("lead", Some((62.0, 76.0)), |r| {
-        r.quick && r.role != Kind::Bass && !r.is(&["amps", "wobbles"])
+        r.quick && r.role != Kind::Bass && !r.is(&["amps", "wobbles"]) && !drone(r)
     }),
     // A tune of long notes: they last, and may swell.
     ("singer", Some((62.0, 74.0)), |r| {
@@ -153,7 +153,7 @@ pub(super) const CHAIRS: &[Chair] = &[
     }),
     // Chords and figures that are struck.
     ("keys", Some((48.0, 72.0)), |r| {
-        r.quick && r.many && r.is(&["keys", "organs", "plucked", "bars"])
+        r.quick && r.many && r.is(&["keys", "organs", "plucked", "bars"]) && !drone(r)
     }),
     // Metal that rings.
     ("bell", None, |r| {
@@ -189,6 +189,12 @@ const BROUGHT: &[(&str, &str, &str)] = &[
     ("dark-kit", "hammer", "0.65"),
     ("dark-kit", "age", "0.5"),
 ];
+
+/// Who keeps a note going and plucks no tune and no chord. (Heard as crypt's harp, 27
+/// December: a wire dulcimer, and the harp that was there a harp.)
+fn drone(r: &Row) -> bool {
+    r.name == "tanpura"
+}
 
 /// A machine that is one of its pieces.
 fn one_piece(r: &Row) -> bool {

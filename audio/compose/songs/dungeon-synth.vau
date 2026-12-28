@@ -43,8 +43,7 @@
 (op ds-bell (tonic) here
   (whoever 'bell (reaching (- tonic 12) (- tonic 1) -3 2) (likelier gongs)))
 (op ds-harp (tonic) here
-  (whoever 'keys (reaching tonic (+ tonic 23) -3 2) (likelier plucked harpsichord)
-    (except tanpura "a wire dulcimer and no harp: heard")))
+  (whoever 'keys (reaching tonic (+ tonic 23) -3 2) (likelier plucked harpsichord)))
 ; ---- What every kind says alike ----
 ; A player's line from far off, and one that goes away.
 (op ds-from-far (l) here '(,(called l) (far (seq ,@l))))
