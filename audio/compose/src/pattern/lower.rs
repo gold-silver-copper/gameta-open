@@ -17,9 +17,10 @@ use synth::fx::{
 };
 use synth::instruments::node::KitAir;
 use synth::instruments::node::guitar::{Guitar, Pick};
-use synth::instruments::node::kit::{Kit, Stroke};
+use synth::instruments::node::kit::{Drum, Kit, Stroke};
 use synth::instruments::node::pad::{self, Pad, Swell};
 use synth::instruments::node::wobble::{Wobble, Wub};
+use synth::instruments::storm::Group;
 use synth::song::{
     Beat, Curve, Kind, Lfo, Map, NodeRef, Note, NoteId, Pair, Ratio, STEADY_VOICES, Song,
     SongBuilder, SongFrame, Source, Tempo, TempoMap, Unit, Wave,
@@ -1075,7 +1076,8 @@ where
 /// tuned as its strokes are (a take tunes every stroke alike: the first
 /// stroke's tuning). None for a voice that is no kit, and none for a drum
 /// machine, whose pieces share nothing: nothing is added to the song, and
-/// it is wired as it ever was.
+/// it is wired as it ever was. And none where no head is struck: hats, cymbals,
+/// bells and claps hardly move one, and nobody hears it (a law measures it).
 fn kit_air<K: Kind + Clone>(
     s: &mut SongBuilder,
     node: NodeRef<K>,
@@ -1091,8 +1093,15 @@ where
     let tune = (v.notes.first())
         .and_then(|n| (&n.v.hit as &dyn Any).downcast_ref::<Stroke>())
         .map_or(0.0, |stroke| stroke.tune);
+    let on_a_head = v.notes.iter().any(|n| {
+        let stroke = (&n.v.hit as &dyn Any).downcast_ref::<Stroke>();
+        stroke.is_some_and(|s| {
+            s.drum == Drum::Timpani
+                || matches!(s.drum.group(), Group::Kick | Group::Snare | Group::Toms)
+        })
+    });
     let air = KitAir::of(kit).tuned(tune);
-    air.shares().then(|| KitAir::around(s, node, air))
+    (on_a_head && air.shares()).then(|| KitAir::around(s, node, air))
 }
 
 fn taped(e: TapeError) -> Refused {
@@ -1610,16 +1619,26 @@ mod tests {
         assert!(!shut(&twice, &cuts(1, &[4], vec![]), 1.0));
     }
 
-    /// A kit somebody sits at is heard through its air; a machine is not.
+    /// A kit somebody sits at is heard through its air, where a head of it is
+    /// struck; a machine is not.
     #[test]
     fn a_kit_stands_in_its_air_and_a_machine_does_not() {
+        use crate::pattern::score::{Sounding, Vel};
         use synth::instruments::node::kit;
-        let airs = |preset| {
+        let airs = |preset, drums: &[Drum]| {
             let mut s = SongBuilder::new(map(Bpm::whole(120).unwrap()).unwrap());
-            let notes = Vec::new();
+            let struck = |(k, drum): (usize, &Drum)| Placed {
+                at: Q::sixteenths(k as i64),
+                len: Q::sixteenths(1),
+                v: Sounding {
+                    hit: Stroke::of(*drum),
+                    vel: Vel::new(0.8).unwrap(),
+                    glide: None,
+                },
+            };
             let v = Voiced {
                 recipe: Kit::new(preset),
-                notes,
+                notes: drums.iter().enumerate().map(struck).collect(),
                 pitch: None,
             };
             voiced(&mut s, &v, &[]).unwrap();
@@ -1628,9 +1647,21 @@ mod tests {
             let nodes = song.graph().nodes.iter();
             nodes.filter(|n| n.ident.kind == air).count()
         };
+        let none = [Drum::Hat, Drum::OpenHat, Drum::Ride, Drum::Clap];
         for acoustic in [kit::TIGHT, kit::STAGE, kit::METAL, kit::GARAGE, kit::STUDIO] {
-            assert_eq!(airs(acoustic), 1, "{}", acoustic.name);
+            assert_eq!(airs(acoustic, &none), 0, "{}", acoustic.name);
+            for head in [
+                Drum::Kick,
+                Drum::Snare,
+                Drum::Ghost,
+                Drum::FloorTom,
+                Drum::Timpani,
+            ] {
+                let all = [&none[..], &[head]].concat();
+                assert_eq!(airs(acoustic, &all), 1, "{} {head:?}", acoustic.name);
+            }
         }
-        assert_eq!([airs(kit::TR909), airs(kit::TR808)], [0, 0]);
+        let kick = [Drum::Kick];
+        assert_eq!([airs(kit::TR909, &kick), airs(kit::TR808, &kick)], [0, 0]);
     }
 }

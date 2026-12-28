@@ -15,8 +15,8 @@
 
 use dsp::Touch;
 use dsp::wobble::Mouth;
-use synth::fx::desk::{Bus, Desk, DriveBus, Space, Strip, Track};
-use synth::fx::{Gate, Utility};
+use synth::fx::desk::{Bus, Desk, Space, Strip, Track};
+use synth::fx::{Gate, StereoDrive, Utility};
 use synth::instruments::node::guitar::{self, Guitar, Pick};
 use synth::instruments::node::kit::{self, Drum, Kit, Stroke};
 use synth::instruments::node::pad::{self, Pad, Swell};
@@ -261,7 +261,7 @@ impl Score {
 pub struct Effects {
     /// Sends into the room (dB) of the guitars and the pad.
     pub room: f32,
-    /// A drive on the guitars' bus beside its dry twin (its `DRIVE`, 0..1).
+    /// A drive on the guitars' bus (its `DRIVE`, 0..1).
     pub drive: Option<f32>,
     /// Bars in which a gate chops the guitars' sixteenths, shut on every
     /// second half.
@@ -415,7 +415,7 @@ pub const PLAIN: Effects = Effects {
     swell: None,
 };
 
-/// The thall band through a parallel drive, chops, throws and a swell.
+/// The thall band through a drive, chops, throws and a swell.
 pub const THROUGH: Effects = Effects {
     room: -5.0,
     drive: Some(1.0),
@@ -437,7 +437,7 @@ pub const ETUDES: &[Etude] = &[
     },
     Etude {
         name: "through-effects",
-        says: "the same band: a parallel drive on the guitars, the guitars \
+        says: "the same band: a drive on the guitars, the guitars \
                chopped, echo throws, a room swell",
         length: THALL.bars(),
         from: 2,
@@ -538,8 +538,8 @@ pub fn band(score: &Score, fx: Effects, name: &str) -> Result<Song, Refused> {
     };
     desk.pumped(&mut s, bass.pair(), low, kit::kick_pump(k));
     // The guitars: each panned on a utility, onto one bus (through a drive
-    // beside its dry twin where the etude drives them), one strip.
-    let bus = guitar_bus(&mut s, &desk, [left.pair(), right.pair()], fx.drive);
+    // where the etude drives them), one strip.
+    let bus = guitar_bus(&mut s, [left.pair(), right.pair()], fx.drive);
     let guitars = chops(&mut s, bus, fx.chops);
     let mut strip = desk.track(
         &mut s,
@@ -586,16 +586,15 @@ pub fn band(score: &Score, fx: Effects, name: &str) -> Result<Song, Refused> {
 }
 
 /// Just the guitars of `score` through [`guitar_bus`] (straight to the
-/// outputs, with no other parts and no master), to test the drive bus's own
+/// outputs, with no other parts and no master), to test the drive's own
 /// dry level apart from phase summation with the rest of the band.
 #[cfg(test)]
 pub(crate) fn guitars_bus(score: &Score, drive: Option<f32>) -> Result<Song, Refused> {
     let read = score.read()?;
     let mut s = SongBuilder::new(map(score.mbpm)?);
-    let desk = Desk::new(&mut s, Space::default());
     let left = s.add(Guitar::with(guitar::THALL.patch).seed(11));
     let right = s.add(Guitar::with(guitar::THALL.patch).seed(29));
-    let bus = guitar_bus(&mut s, &desk, [left.pair(), right.pair()], drive);
+    let bus = guitar_bus(&mut s, [left.pair(), right.pair()], drive);
     s.output_pair(bus, [0, 1]);
     for g in [left, right] {
         write_riff(&mut s, g, score, &read.riff);
@@ -603,9 +602,17 @@ pub(crate) fn guitars_bus(score: &Score, drive: Option<f32>) -> Result<Song, Ref
     s.build().map_err(|e| format!("guitars_bus: {e:?}"))
 }
 
-/// The guitars panned apart, summed on a utility; through the desk's drive
-/// bus where `drive` says.
-fn guitar_bus(s: &mut SongBuilder, desk: &Desk, guitars: [Pair; 2], drive: Option<f32>) -> Pair {
+/// `from` through a stereo drive of `amount`, clean under `crossover` (Hz).
+pub(crate) fn driven(s: &mut SongBuilder, from: Pair, amount: f32, crossover: f32) -> Pair {
+    let drive = s.add(StereoDrive::new());
+    s.bind(drive, StereoDrive::DRIVE, Curve::constant(amount));
+    s.bind(drive, StereoDrive::CROSSOVER, Curve::constant(crossover));
+    s.chain(from, drive)
+}
+
+/// The guitars panned apart, summed on a utility; driven over 180 Hz where
+/// `drive` says.
+fn guitar_bus(s: &mut SongBuilder, guitars: [Pair; 2], drive: Option<f32>) -> Pair {
     let bus = s.add(Utility::new());
     for (i, sound) in guitars.into_iter().enumerate() {
         let pan = s.add(Utility::new());
@@ -615,14 +622,7 @@ fn guitar_bus(s: &mut SongBuilder, desk: &Desk, guitars: [Pair; 2], drive: Optio
         s.wire(panned, bus.pair());
     }
     match drive {
-        Some(drive) => desk.drive_bus(
-            s,
-            bus.pair(),
-            DriveBus {
-                drive,
-                crossover: 180.0,
-            },
-        ),
+        Some(drive) => driven(s, bus.pair(), drive, 180.0),
         None => bus.pair(),
     }
 }

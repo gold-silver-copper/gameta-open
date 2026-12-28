@@ -257,6 +257,11 @@ fn a_rise_louder_than_its_drop_is_caught() {
 
 // ---- The end ----
 
+/// Whether a page says that its song ends on a blow: its last scene is hot.
+fn says_a_blow(p: &Piece) -> bool {
+    super::scenes(&p.page).last().is_some_and(|s| s.heat >= 0.6)
+}
+
 /// Where a song that ends hot has its last blow, struck by three at the least and
 /// with half a bar after it; and where the last of what it struck is let go of.
 fn last_blow(p: &Piece, s: &Song) -> Option<(f64, f64)> {
@@ -265,12 +270,11 @@ fn last_blow(p: &Piece, s: &Song) -> Option<(f64, f64)> {
     let who: BTreeSet<&str> = (p.beats.iter().filter(|b| b.at > blow - 0.05))
         .map(|b| b.who.as_str())
         .collect();
-    let hot = p.score.chart.sections.last()?.energy >= 0.6;
     let held = |e: &&Event| e.part.is_some() && matches!(e.what, What::Note { .. } | What::Read(_));
     let off = (s.music.events.iter().filter(held))
         .map(|e| e.at.to_f64() + e.len.to_f64())
         .fold(blow, f64::max);
-    (hot && who.len() >= 3 && end - blow > 0.45).then_some((blow, off))
+    (who.len() >= 3 && end - blow > 0.45).then_some((blow, off))
 }
 
 /// The song from its last eight bars' scene on, and from when that is; or all of
@@ -306,12 +310,23 @@ fn comes_back(after: &[f32], top: f32) -> Option<String> {
     None
 }
 
-fn ends_dead(genre: &str, least: usize) {
+/// Asks every style of a genre whose pages say that a song ends on a blow; and each
+/// song that says so has one.
+fn ends_dead(genre: &str) {
     let (mut asked, mut wrong) = (0, Vec::new());
     for style in styles(genre) {
         let songs = (0..10).map(|n| (n, made(genre, style, n)));
-        let mut dead = songs.filter_map(|(n, (p, s))| Some((n, last_blow(&p, &s)?, p, s)));
-        let Some((n, (blow, off), p, s)) = dead.next() else {
+        let (mut dead, mut unheard) = (None, Vec::new());
+        for (n, (p, s)) in songs.filter(|(_, (p, _))| says_a_blow(p)) {
+            match last_blow(&p, &s) {
+                Some(at) => dead = dead.or(Some((n, at, p, s))),
+                None => unheard.push(n),
+            }
+        }
+        if !unheard.is_empty() {
+            wrong.push(format!("{style} {unheard:?}: said, and no blow is heard"));
+        }
+        let Some((n, (blow, off), mut p, s)) = dead else {
             continue;
         };
         asked += 1;
@@ -334,19 +349,27 @@ fn ends_dead(genre: &str, least: usize) {
         tenths[off + 25] = shut;
         tenths[off..].fill(top - 30.0);
         assert!(comes_back(&tenths[off..], top).is_some(), "{style} {n}");
+        // And one whose blow is struck by nobody but the first of them.
+        let last = p.beats.last().unwrap().clone();
+        p.beats
+            .retain(|b| b.at <= last.at - 0.05 || b.who == last.who);
+        assert!(
+            says_a_blow(&p) && last_blow(&p, &s).is_none(),
+            "{style} {n}"
+        );
     }
     assert!(wrong.is_empty(), "{genre}: {wrong:#?}");
-    assert!(asked >= least, "{genre}: {asked} styles");
+    assert!(asked > 0, "{genre}: no page says that it ends on a blow");
 }
 
 #[test]
 fn nothing_comes_back_after_the_last_blow_of_breakcore() {
-    ends_dead("breakcore", 5);
+    ends_dead("breakcore");
 }
 
 #[test]
 fn nothing_comes_back_after_the_last_blow() {
-    ends_dead("dubstep", 3);
-    ends_dead("trap", 1);
-    ends_dead("black metal", 1);
+    ends_dead("dubstep");
+    ends_dead("trap");
+    ends_dead("black metal");
 }

@@ -559,6 +559,12 @@
   (r climb any (w (swells 4 contra held sub)) (w (closing-in 4 drums) (stop-short 1/2 lead)) (w (leans 2 5 figures) (already 1 contra)) (w (stop-short 1 lead)) (w (already 2 contra sub)))
   (r verse any (w (leans 2 5 figures)) (w (swells 4 drums sub held)) (w (stop-short 1/2 lead figures)) (w (closing-in 2 figures contra)))
   (r any any (w (swells 4 contra figures)) (w (already 2 figures contra)) (w (leans 2 5 figures) (already 1 contra)) (w (hinge 2 held) (already 1 contra)))))
+; Tide's contra, held down where a double bass has the seat. Two of her box's low modes
+; stand far over the rest: a small box had them on c#3 and d#3, and a quiet scene came out
+; 10 dB louder on those notes (refused by the listener); and she plays 4 dB over a cello
+; there. (Until those modes are mended in `Size::BASS`: then this goes.)
+(op evened (seat) here
+  (if (is (nth seat 1) 'double-bass) '(contra double-bass (box 0.4) (level 0) (room -18)) seat))
 ; Strings and keys: the tune is said, goes out, is worn to its bones, and is
 ; found again, the first bar last.
 (op a-tide () here
@@ -596,7 +602,7 @@
       ,(a-world)
       (players
         (drums ,(whoever 'drummer (likelier kit studio-kit tight-kit)) (level 4) ,(some-skins) ,(some-mics) (room ,(between -18 -10)))
-        ,(a-low-seat 'contra (whoever 'bass (reaching 36 48) (except guitars plucked bars grand harpsichord clavinet epiano glass stab saw-pluck pluck acid picked-bass bassgtr "drops 12 to 56 dB in 25 to 140 Hz mid-bar on tide's whole-bar bass notes") (likelier double-bass cello tuba)) 3 '(less 4) '(room -18))
+        ,(evened (a-low-seat 'contra (whoever 'bass (reaching 36 48) (except guitars plucked bars grand harpsichord clavinet epiano glass stab saw-pluck pluck acid picked-bass bassgtr "drops 12 to 56 dB in 25 to 140 Hz mid-bar on tide's whole-bar bass notes") (likelier double-bass cello tuba)) 3 '(less 4) '(room -18)))
         ,(a-low-seat 'sub (whoever 'sub (reaching 24 36) (except 808s (when (hired '808s)) "two 808s boom together and collapse tide's middle") (except acid struck-acid struck-reese "the bass floor drops 3 to 7 dB in 25 to 140 Hz over tide's long notes") (likelier deep-bass 808s)) 3 '(less 4) '(room -24))
         (figures ,(whoever 'keys (reaching 48 88) (likelier keys)) (level 2) (pan -0.15) (room -10))
         (lead ,(whoever 'singer (reaching 48 84) (except guitars "an amp guitar sits narrow and honking in the middle of tide") (except pipes pipe-pad saw-lead square-lead synth-lead talkbox theremin strings accordion bandoneon master-accordion "width 0.16 or less, LR +0.97 or more: dead-centre mono buzz in tide") (likelier bowed organs pads)) (level 4) (room -8) (echo -20))

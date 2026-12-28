@@ -8,7 +8,8 @@
 ;   (one-of (columns-within 0.08 word word) (name 0.3 -0.2) ...)   each that far either way.
 ; All of a range is in tune, clean and about as loud: whatever is drawn can stay as it is.
 ; What is drawn hangs on a kind's place among the others, how many there are and the first
-; word in it, not on its name: a kind put in between draws every one after it anew.
+; word in it, not on its name: one kind more, wherever it is put, draws that row anew in
+; every song.
 ; ---- Leads and basses of saws ----
 (kinds supersaw-pad
   (one-of
@@ -195,16 +196,6 @@
     (small-and-worn (box -0.4 -0.25) (age 0.6 1) (box-bright -0.3 0))
     (glassy (box -0.12 0) (bow-place 0.3 0.6) (box-bright 0.3 0.6) (box-ring 0.6 1.2))
     (veiled (box 0.05 0.18) (box-bright -1 -0.7) (box-ring -1.2 -0.6))))
-; ---- An old console ----
-(kinds triangle-bass
-  (one-of
-    (its-own (bright -0.2 0.3))
-    (driven (drive 13 17) (bright -0.3 0.1))
-    (nearly-a-square (drive 22 30) (cloth 0.3 0.6))
-    (under-cloth (cloth 0.05 0.1) (drive 0 3))
-    (struck-from-above (drop 12 24) (drive 4 8) (bright -1 -0.5))
-    (all-edge (bright 0.7 1) (drive 3 6))
-    (driven-under-cloth (drive 16 22) (cloth 0.08 0.14))))
 ; ---- Clavinet ----
 (kinds clavinet
   (one-of
@@ -854,7 +845,7 @@
     (its-own (morph -0.05 0.1) (cutoff 0.8 1.2))
     (under-cloth (cutoff 0.25 0.4) (bite -0.4 0))
     (higher-in-its-waves (morph 0.45 0.6) (cutoff 1 1.4))
-    (ringing (bite 0.4 0.7) (cutoff 0.35 0.55))
+    (ringing (bite 0.8 1) (cutoff 1.1 1.5) (morph -0.15 -0.05))
     (a-still-pair (vibrato 0 0.2) (spread 0.1 0.4) (morph 0.15 0.3) (cutoff 0.5 0.8))
     (open-and-wide (spread 1.5 2) (cutoff 2.4 3.4) (morph -0.15 0)))
   (attack -0.3 0.3) (release 0.8 1.6))
@@ -864,6 +855,8 @@
     (its-own-darker (cutoff 0.12 0.2) (morph -0.1 0.1))
     (deep-under (cutoff 0.06 0.09) (morph -0.3 -0.1))
     (softer-in-its-waves (morph -0.7 -0.5) (cutoff 0.15 0.3))
+    ; (Dark, and stays so: set higher it rings on low chords, which no song gives it, and
+    ; whistles in a high tune: heard, 27 December.)
     (ringing (bite 0.4 0.7) (cutoff 0.08 0.13))
     (one-alone (spread 0) (morph 0.1 0.2) (cutoff 0.3 0.4) (bite -0.9 -0.6))
     (half-shut (morph -0.45 -0.3) (cutoff 0.08 0.14) (bite 0 0.3)))
