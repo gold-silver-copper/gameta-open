@@ -411,6 +411,7 @@ fn main() -> Result<(), String> {
             continue;
         }
         let done = match mode {
+            "wav" => engine::music::write_wav(score, &format!("{name}-old.wav")),
             "drop" => {
                 drops(score);
                 Ok(())
