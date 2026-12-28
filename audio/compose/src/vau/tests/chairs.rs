@@ -325,7 +325,7 @@ fn hired_counts_a_kin_and_a_when_fence_uses_it() {
 }
 
 /// Whoever plays notes comes off a tape as loud as a saw lead at the least, on a new one
-/// and on a worn one, and nobody is lowered for it. (But for two whose book has them up on
+/// and on a worn one, and nobody is lowered for it. (But for three whose book has them up on
 /// its own page: the head of `kinds.vau` says why.)
 #[test]
 fn nobody_comes_off_a_tape_under_the_others() {
@@ -348,12 +348,14 @@ fn nobody_comes_off_a_tape_under_the_others() {
     let plays = |n: &String| {
         let i = instrument(n).unwrap().0;
         matches!(i, Instrument::Sound(_) | Instrument::Brass(_))
-            && !["accordion", "master-accordion"].contains(&&**n)
+            && !["accordion", "master-accordion", "bandoneon"].contains(&&**n)
     };
+    // (Each on all three: how far one is under the others hangs on how worn the tape is.)
+    let worn = [0.3, 0.6, 0.85];
     let all: Vec<(String, f32)> = (instruments().into_iter().filter(plays))
-        .zip([0.6, 0.3, 0.85].into_iter().cycle())
+        .flat_map(|n| worn.map(|w| (n.clone(), w)))
         .collect();
-    let saw = [0.3, 0.6, 0.85].map(|w| (w, off("saw-lead", w)));
+    let saw = worn.map(|w| (w, off("saw-lead", w)));
     let (next, wrong) = (AtomicUsize::new(0), std::sync::Mutex::new(Vec::new()));
     std::thread::scope(|s| {
         for _ in 0..4 {
@@ -373,7 +375,7 @@ fn nobody_comes_off_a_tape_under_the_others() {
         }
     });
     let wrong = wrong.into_inner().unwrap();
-    assert!(all.len() > 100 && wrong.is_empty(), "{wrong:#?}");
+    assert!(all.len() > 300 && wrong.is_empty(), "{wrong:#?}");
 }
 
 /// A player's level counts as much on a copy of a copy as on the first tape, and so does

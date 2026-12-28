@@ -16,8 +16,9 @@
 ;   (lifted 4.2)      how much a deck lifts it off its tape (dB), to a decibel over a saw lead;
 ;                     what goes on the tape is as it was. (Measured on one tune, at ordinary
 ;                     strength, on a tape worn 0.6; a listener chose it over none, and over 6 dB
-;                     more. NOT the accordions, though they come off 2 dB under it: witch house,
-;                     the one book that tapes them, has them 4 dB up on its page, by a listener.
+;                     more. NOT the accordions nor the bandoneon, though they come off 2 dB
+;                     under it: witch house, the one book that tapes them, has them 4 dB up on
+;                     its page, by a listener.
 ;                     No bass has been heard lifted: look at its sub and its peaks first);
 ;   (slow)            it swells, and doesn't speak at once;
 ;   (one-line)        it is given one note at a time;
@@ -132,7 +133,7 @@
 (row saron (kin bars) (level 3.7))
 (row bonang (kin gongs) (level 3.8))
 (row kenong (kin gongs) (level -0.5) (lifted 1.9))
-(row kempul (kin gongs) (level 0.3))
+(row kempul (kin gongs) (level 0.3) (lifted 2))
 (row gong (kin gongs) (level 1) (lifted 1.6))
 (row tam-tam (kin gongs) (level 0.5) (lifted 2.1))
 (row bell (kin gongs) (level 1.6))
