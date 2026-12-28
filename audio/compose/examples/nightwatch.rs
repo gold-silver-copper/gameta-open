@@ -428,7 +428,9 @@ fn main() {
                     while let Some(id) =
                         list.get(next.fetch_add(1, std::sync::atomic::Ordering::Relaxed))
                     {
-                        match std::panic::catch_unwind(|| one(id, selected.contains(id))) {
+                        match std::panic::catch_unwind(|| {
+                            one(id, scope != "gaze" && selected.contains(id))
+                        }) {
                             Ok(Ok(())) => {}
                             Ok(Err(e)) => println!("FAIL {id} {e}"),
                             Err(_) => println!("FAIL {id} panic"),

@@ -168,6 +168,13 @@ jobs:
                   "$tree/target/release/examples/nightwatch" 1 write "$seed"
                 done
               done
+              # Shard 3 already scores gaze 3 and 31. Replace the other seven.
+              if [ "$shard" = 3 ]; then
+                for tree in old .; do
+                  echo "WRITESET $tree gaze"
+                  "$tree/target/release/examples/nightwatch" 1 gaze breakcore:{1,28,41,56,66,81,86}
+                done
+              fi
               if [ "$shard" = 0 ]; then
                 echo 'RENDER seven'
                 old/target/release/examples/nightwatch 1 some thall:9
