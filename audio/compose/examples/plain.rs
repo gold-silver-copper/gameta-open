@@ -1,0 +1,2 @@
+//! Scratch: which trap songs carry the plain 808.
+fn main() { for st in ["atlanta", "rage", "phonk", "pluggnb", "ukdrill"] { let v: Vec<String> = (0..200u64).filter(|n| { let p = compose::vau::page_as("trap", st, *n).unwrap(); let b = &p[p.find("(players").unwrap()..]; let w = b[b.find("(low808 ").unwrap() + 8..].split_whitespace().next().unwrap().trim_matches(['(', ')']).to_owned(); w == "808-bass" || p.contains(&format!("(phrase {w} (808-bass")) }).map(|n| n.to_string()).collect(); println!("PLAIN {st} {} of 200: {}", v.len(), v.join(" ")); } }
