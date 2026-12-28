@@ -943,9 +943,20 @@ const WAYS: usize = 3;
 /// with the heat it comes in at and the ways it can be said, of which a song
 /// takes three (the first always among them, in what a song is known by). A first line
 /// `(walk (shift flip)...)` gives the song switch-ups: each section is the
-/// one before moved by one of them, and the last is home again.
+/// one before moved by one of them, and the last is home again. A line `(over way)` says
+/// what chords all of them stand on: without it nothing that is played settles on any.
 fn unfold(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
     let ([bars, short, long], lines) = leading(call, x, "(unfold bars short long lines...)")?;
+    let (over, lines): (Vec<&Node>, Vec<&Node>) =
+        lines.iter().partition(|l| l.head() == Some("over"));
+    let over = match over.as_slice() {
+        [] => None,
+        [l] if l.list().is_some_and(|l| l.len() == 2) => {
+            (filled(ev, l, here)?.list()).and_then(|l| Some(l.get(1)?.to_string()))
+        }
+        [l, ..] => return l.fault("scenes stand on one thing: (over chords)"),
+    };
+    let lines = lines.as_slice();
     let mut gens = Vec::new();
     let lines = match lines.split_first() {
         Some((w, rest)) if w.head() == Some("walk") => {
@@ -1009,7 +1020,16 @@ fn unfold(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
     let turn = ev.draw_as("unfold");
     let seed = ev.song.seed;
     let mut out = Vec::new();
-    let form = super::unfold::unfold(bars, (short, long), &voices, turn, seed, &gens, &instead);
+    let over = over.as_deref();
+    let form = super::unfold::unfold(
+        bars,
+        (short, long),
+        &voices,
+        turn,
+        seed,
+        &gens,
+        (over, &instead),
+    );
     for s in form.or_else(|e| call.fault(e))? {
         for n in super::read::read(&call.at.file, &s)? {
             out.push(Value::Code(n));
@@ -4051,8 +4071,10 @@ fn stood_on(ev: &mut Eval, over: Option<&Node>, there: &Here) -> R<Here> {
 /// back again. (Never so much that it does not die away.)
 ///   An echo belongs in the tune's gaps, not on its peaks: triplets under a quick tune
 /// chatter, and what comes a beat and a half late lags behind. Three quarters of a beat
-/// is what a song has if it says nothing, and good for most; a scene wants another where
-/// its tune is sparse, `(echoes 1 0.75)` under long notes. (By a listener, blind.)
+/// is what a song has if it says nothing, and good for most. `(echoes 1 0.75)` under long
+/// notes was liked in a clip and not in the song: at 140 beats a minute it rings for ten
+/// seconds, over every breath and into the next chord, and on when the song is over. (By a
+/// listener, blind: so an echo is judged on the whole song.)
 ///   One of a player's own is for a tune with gaps too, where it sits beside the tune. Not
 /// for a held line that changes its pitch: it thickens the note, and carries the old one
 /// over the change. (Heard twice, the same way both times.)
