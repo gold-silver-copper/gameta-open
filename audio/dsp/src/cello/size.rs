@@ -179,7 +179,7 @@ pub struct Playing {
 }
 
 /// How much of a harder bow than its own an arm gives (an exponent).
-const HARDER: f32 = 0.25;
+const HARDER: f32 = 1.0;
 
 impl Playing {
     /// The weight an arm gives where a page asks for `asked` times its own. A
