@@ -2,7 +2,7 @@
 //! [`synth::instruments::node::CellistPart`] across all four sizes (violin, viola,
 //! cello, double bass).
 //!
-//! Each `CelloPlayer` seat is monophonic (`polyphony() == Some(1)`), plans
+//! Each `CelloPlayer` takes as many voices as it is given, a cello to each, plans
 //! its whole part upfront via `dsp::cello::Cellist` (DP fingering, bow
 //! alternation/budgeting, crossing pre-lean, slurs, vibrato), and emits
 //! `Part::Voiced` through [`PerformedCello`] with every note accounted for.
@@ -34,15 +34,30 @@ pub struct CelloPlayer {
 #[derive(Clone, Debug, PartialEq)]
 pub struct PerformedCello {
     part: CellistPart,
-    /// Seated notes actually realized into `part.asks` (1:1 with `asks`).
-    notes: Vec<Placed<Note>>,
+    /// Seated notes actually realized into `part.lines`, 1:1 with them.
+    notes: Vec<Vec<Placed<Note>>>,
     /// How long a bar is (seconds).
     bar: f64,
 }
 
 impl PerformedCello {
-    pub fn asks(&self) -> &[Ask] {
-        &self.part.asks
+    /// What each bow is asked for.
+    pub fn lines(&self) -> &[Vec<Ask>] {
+        &self.part.lines
+    }
+
+    /// `change` made to every note that is asked for, by the note it was.
+    fn changed(
+        &self,
+        part: &mut CellistPart,
+        change: impl Fn(&mut Ask, &Placed<Note>) -> Result<(), Refused>,
+    ) -> Result<(), Refused> {
+        let mut lines = part.lines.to_vec();
+        for (a, n) in (lines.iter_mut().flatten()).zip(self.notes.iter().flatten()) {
+            change(a, n)?;
+        }
+        part.lines = lines.into();
+        Ok(())
     }
 }
 
@@ -56,7 +71,7 @@ impl PerformedCello {
     ) -> Result<NodeRef<CellistPart>, Refused> {
         let node = s.add(part);
         let mut end = Q::ZERO;
-        for n in &self.notes {
+        for n in self.notes.iter().flatten() {
             end = end.max(n.at.plus(n.len)?);
         }
         if end > Q::ZERO {
@@ -96,25 +111,19 @@ impl Voice for PerformedCello {
                 "box" => part.turns.body[0] = line.first().map_or(0.0, |p| p.1),
                 "box-bright" => part.turns.body[1] = line.first().map_or(0.0, |p| p.1),
                 "box-ring" => part.turns.body[2] = line.first().map_or(0.0, |p| p.1),
-                "slide" => {
-                    let mut asks = part.asks.to_vec();
-                    for (a, n) in asks.iter_mut().zip(&self.notes) {
-                        let into =
-                            n.at.plus(n.len.over(Q::bars(2))?.min(Q::ratio::<1, 48>()))?;
-                        a.slide = t.at(into).unwrap_or(0.0);
-                    }
-                    part.asks = asks.into();
-                }
-                "string" => {
-                    let mut asks = part.asks.to_vec();
-                    for (a, n) in asks.iter_mut().zip(&self.notes) {
-                        let into =
-                            n.at.plus(n.len.over(Q::bars(2))?.min(Q::ratio::<1, 48>()))?;
-                        let on = t.at(into).unwrap_or(-1.0).round();
-                        a.string = (on >= 0.0).then_some(on as u8);
-                    }
-                    part.asks = asks.into();
-                }
+                "slide" => self.changed(&mut part, |a, n| {
+                    let into =
+                        n.at.plus(n.len.over(Q::bars(2))?.min(Q::ratio::<1, 48>()))?;
+                    a.slide = t.at(into).unwrap_or(0.0);
+                    Ok(())
+                })?,
+                "string" => self.changed(&mut part, |a, n| {
+                    let into =
+                        n.at.plus(n.len.over(Q::bars(2))?.min(Q::ratio::<1, 48>()))?;
+                    let on = t.at(into).unwrap_or(-1.0).round();
+                    a.string = (on >= 0.0).then_some(on as u8);
+                    Ok(())
+                })?,
                 _ => live.push(t.clone()),
             }
         }
@@ -138,6 +147,7 @@ impl Voice for PerformedCello {
     fn placed(&self) -> Vec<(Q, Q, f32)> {
         self.notes
             .iter()
+            .flatten()
             .map(|n| (n.at, n.len, n.v.vel.get()))
             .collect()
     }
@@ -153,7 +163,7 @@ impl Player for CelloPlayer {
     }
 
     fn polyphony(&self) -> Option<usize> {
-        Some(1)
+        None
     }
 
     /// Where a song puts it: it reaches further.
@@ -163,23 +173,18 @@ impl Player for CelloPlayer {
 
     fn perform(&self, music: &Line, plan: &Plan, out: Strip) -> Result<(Part, Report), Refused> {
         let mut report = Report::default();
-        let voice = match music {
-            Line::Notes(_, voices) => match voices.as_slice() {
-                [] => None,
-                [one] => Some(one),
-                _ => return refuse("cello player takes one monophonic voice per seat"),
-            },
-            _ => return refuse("cello player needs pitched notes"),
+        let Line::Notes(_, voices) = music else {
+            return refuse("cello player needs pitched notes");
         };
 
         let (lo, hi) = self.preset.sings();
         let fits = |pitch: f32| pitch.is_finite() && (lo..=hi).contains(&pitch);
         let sec_per_bar = 240.0 / plan.bpm.get().max(1.0);
 
-        let mut asks = Vec::new();
-        let mut seated_notes = Vec::new();
-
-        if let Some(voice) = voice {
+        let (mut lines, mut notes) = (Vec::new(), Vec::new());
+        for voice in voices {
+            let mut asks = Vec::new();
+            let mut seated_notes = Vec::new();
             // Whole-octave compass seating maximizing played notes, ties nearest 0.
             let octaves = (-10i32..=10)
                 .max_by_key(|&oct| {
@@ -245,12 +250,14 @@ impl Player for CelloPlayer {
                     v: Note { pitch, ..n.v },
                 });
             }
+            lines.push(asks);
+            notes.push(seated_notes);
         }
 
-        let part = CellistPart::new(self.preset, asks).seed(self.seed);
+        let part = CellistPart::of_lines(self.preset, lines).seed(self.seed);
         let performed = PerformedCello {
             part,
-            notes: seated_notes,
+            notes,
             bar: sec_per_bar,
         };
         Ok((
@@ -337,7 +344,7 @@ mod tests {
         );
         assert_eq!(report.given, 7);
         assert_eq!(report.missed, [(4, Reason::Compass)]);
-        let bows: Vec<_> = solo.asks().iter().map(|a| a.slur).collect();
+        let bows: Vec<_> = solo.lines()[0].iter().map(|a| a.slur).collect();
         assert_eq!(bows, [false, true, false, false, false, true]);
     }
 
