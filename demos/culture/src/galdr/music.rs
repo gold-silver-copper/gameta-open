@@ -46,7 +46,7 @@ const VIBES: u64 = 12;
 
 /// The tracks: (id, name, row, pan, room, level).
 pub const TRACKS: [Seat; 12] = [
-    (SUB, "sub", "subbass", 0.0, 0.0, 0.5),
+    (SUB, "sub", "sub", 0.0, 0.0, 0.5),
     (HORN, "horn", "horn", -0.2, 0.75, 0.42),
     (CELLO, "cello", "strings", -0.15, 0.55, 0.5),
     (VIOLA, "viola", "strings", 0.2, 0.6, 0.45),

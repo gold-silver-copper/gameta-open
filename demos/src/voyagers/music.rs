@@ -121,7 +121,7 @@ pub const TRACKS: [Seat; 19] = [
     (STRINGS, "strings", "strings", 0.0, 0.75, 0.5),
     (CHOIR, "choir", "choir", 0.0, 0.85, 0.45),
     (CELLO, "low strings", "upright", -0.1, 0.6, 0.4),
-    (SYNTH, "synth", "saw lead", 0.0, 0.85, 0.42),
+    (SYNTH, "synth", "theremin", 0.0, 0.85, 0.42),
     (SUB, "sub", "sub", 0.0, 0.0, 0.32),
 ];
 

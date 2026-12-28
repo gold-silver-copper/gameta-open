@@ -452,7 +452,15 @@ impl Parts {
 }
 
 /// Rows that are the older demos' common sound, which a newer one keeps off.
-pub const TEMPLATE_INSTRUMENTS: [&str; 4] = ["tight kit", "kit", "darkpad", "air pads"];
+pub const TEMPLATE_INSTRUMENTS: [&str; 7] = [
+    "pluck",
+    "saw lead",
+    "tight kit",
+    "kit",
+    "darkpad",
+    "air pads",
+    "subbass",
+];
 
 /// Renders `score` (with its gain) from `from_seconds` for `duration_seconds`.
 pub fn render_slice(
