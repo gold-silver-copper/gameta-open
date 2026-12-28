@@ -247,8 +247,8 @@ impl Lute {
         gain: 0.3,
     };
     /// A West African kora: twenty-one strings of nylon over a high bridge on half a
-    /// gourd, plucked by thumbs and forefingers and left to ring. (How long its partials ring: a folk
-    /// harp's, measured; VCSL, CC0.)
+    /// gourd, plucked by thumbs and forefingers and left to ring. (How long its
+    /// partials ring: a folk harp's, measured; VCSL, CC0.)
     pub const KORA: Lute = Lute {
         neck: Neck::Open(12),
         courses: &[Course::of(41.0, 1, 0.0)],

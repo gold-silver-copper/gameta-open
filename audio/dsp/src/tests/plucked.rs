@@ -256,7 +256,7 @@ fn a_stopped_string_is_duller_and_shorter_than_an_open_one() {
 /// played, the start of the note rings the box at its own resonances
 /// (in the first 0.15 s there is 6 dB and more at each of the first
 /// three than half way to the next, where no partial of the note is
-/// near either: a twelfth part off, and as far as a window of 0.15 s
+/// near either: an eighth part off, and as far as a window of 0.15 s
 /// tells two tones apart, 13 Hz).
 #[test]
 fn the_body_rings_at_its_own_resonances_whatever_the_note() {
