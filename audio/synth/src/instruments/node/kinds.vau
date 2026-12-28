@@ -29,7 +29,7 @@
 ;   (lungs 7.5)       seconds it plays on one breath at moderate force. (Not the gaida: a bag
 ;                     holds its air. Not a choir: its singers take turns.)
 (row cello (kin bowed) (level 3) (in-song -2.7) (lacks 0.55) (made-up))
-(row viola (kin bowed) (level 8.2) (in-song -1.9) (lacks 0.8) (made-up))
+(row viola (kin bowed) (level 6.3) (lacks 0.8) (made-up))
 (row violin (kin bowed) (level -1) (in-song 2) (lacks 0.8) (made-up))
 (row double-bass (kin bowed) (level -3.2) (in-song 3) (lacks 0.7) (made-up))
 (row grand (is grand-piano) (kin keys) (level 0.7) (in-song 3))
@@ -148,6 +148,9 @@
 (row tres (kin plucked) (chair colour) (level 8.9))
 (row tambura (kin plucked) (chair colour) (level 5.7) (raised 6))
 (row nylon-guitar (kin plucked) (chair colour) (level 9.5) (raised 12))
+(row tanpura (kin plucked) (chair colour) (level 5))
+(row kora (kin plucked) (chair colour) (level 7.4))
+(row koto (kin plucked) (chair colour) (level 8.9))
 (row horn (kin brass) (level 5.5) (lacks 0.45) (made-up) (lungs 10))
 (row trumpet (kin brass) (level 5.3) (lacks 0.45) (made-up) (lungs 9))
 (row trombone (kin brass) (level 7.1) (lacks 0.45) (made-up) (lungs 10))
@@ -161,8 +164,6 @@
 (row gaida (kin woods) (level 3.6) (lacks 0.45) (made-up))
 (row steel-pan (kin hands) (level 3.6))
 (row tubular-bells (kin hands) (level 1.7))
-(row kora (kin hands) (level 2.6))
-(row koto (kin hands) (level 3.3))
 (row accordion (kin hands) (level 0.8))
 (row master-accordion (kin hands) (level 4.3))
 (row bandoneon (kin hands) (level 4.5))
@@ -177,7 +178,6 @@
 ; ---- Who has a level, and no page can hire ----
 (row harmonica (level 2.8))
 (row sitar (level 0.5))
-(row tanpura (level 2.7))
 (row bass (level -2.8))
 (row upright (level -4.8))
 (row sub (level -6.4))
@@ -185,8 +185,6 @@
 (row fiddle (level -1))
 (row organ-pedal (level 4.8))
 (row tumbao-bass (level -2.6))
-(row struck-tanpura (level 22.8))
-(row struck-sitar (level 19.3))
 (row struck-sub (level -7.7))
 (row struck-pad (level 13.6))
 (row timpani (level -8.4))
@@ -237,6 +235,10 @@
 ; ---- What is drawn ----
 ; What an instrument may sound like where nobody says: of each what is drawn when it is
 ; hired, so that no two songs have it alike. A page's rule may ask for a kind by its name.
+; `(rewrite yoi hollow)` is that at once, `(rewrite yoi (hollow 8))` goes there over eight
+; bars. Kinds that differ in a choice (a growl's `voice`, a pad's `wave`) are had at once
+; only, and the page is told so: there is nothing between two voices, and one turning into
+; the other halfway was heard as a jolt and as two players.
 ; (kinds row ...) or (kinds (row row) ...): of each row
 ;   (word 0.1 0.4)        that setting by itself, from here to there;
 ;   (one-of (name (word 0.1 0.4) (word 2)) ...)   one of these kinds, its words together:

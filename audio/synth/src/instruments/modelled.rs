@@ -70,14 +70,13 @@ fn noise(amp: f32, pass: Pass, cut: f32, q: f32, attack: f32, decay: f32) -> Noi
     }
 }
 
-fn string(freq: f32, t60: f32, bright: f32, buzz: f32, pos: f32) -> Patch {
+fn string(freq: f32, t60: f32, bright: f32, pos: f32) -> Patch {
     Patch {
         freq,
         string: StringLayer {
             amp: 1.0,
             t60,
             bright,
-            buzz,
             pos,
         },
         ..Patch::SILENT
@@ -914,7 +913,7 @@ impl Strike for Instr {
             Hat | OpenHat => Choke::Hat,
             Kit if matches!(self.stroke_name(stroke), 'h' | 'o') => Choke::Hat,
             Kit if self.stroke_name(stroke) == 'k' => Choke::Kick,
-            Bass | Reese | Lead | Acid | Sub | Sitar => Choke::Mono,
+            Bass | Reese | Lead | Acid | Sub => Choke::Mono,
             _ => Choke::None,
         }
     }
@@ -1159,14 +1158,9 @@ impl Strike for Instr {
                     one(emit, p, v * 0.8);
                 }
             }
-            Tanpura => one(emit, string(f, 7.0, 0.85, 0.55, 0.08), v * 0.35),
-            Sitar => {
-                let p = string(f, if s == 1 { 0.3 } else { 3.2 }, 0.9, 0.65, 0.11);
-                one(emit, p, v * 0.55);
-            }
             Bass => {
                 let t = if s == 1 { 0.18 } else { 1.6 };
-                let mut p = string(f, t, 0.28, 0.0, 0.22);
+                let mut p = string(f, t, 0.28, 0.22);
                 p.tone = Tone {
                     amp: 0.35,
                     wave: Wave::Sine,

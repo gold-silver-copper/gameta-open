@@ -79,7 +79,7 @@ use crate::held;
 use crate::noise::White;
 use crate::osc::sin_turns;
 use crate::rest::{fallen, kept};
-use crate::tube::{self, C, Cut, Jet, Mouth, Reed, Tube, pole};
+use crate::tube::{self, Blown, C, Cut, End, Jet, Mouth, Reed, Tube, pole};
 use std::f32::consts::TAU;
 
 /// The pitch of the lowest pipe of an 8' rank (C2), in Hz: what a
@@ -506,7 +506,14 @@ impl Pipe {
         // (On less wind a flue pipe is as if a little longer.)
         let reach = v.cut.round * (1.0 - self.ear.lean + flat) / push;
         let quick = push * (1.0 + self.wire);
-        self.tube.run(&v.cut, breath, reach, blown, quick);
+        let blown = Blown {
+            breath,
+            reach,
+            wide: blown,
+            quick,
+            rest: 1.0,
+        };
+        self.tube.run(&v.cut, blown, None);
         let p = self.tube.p;
         self.follow = p.abs().max(fallen(self.follow, 0.9995));
         let reed = v.reed.is_some();
@@ -952,8 +959,8 @@ impl Organ {
         let reed = rank.kind == Kind::Reed;
         // (A stopped pipe is half as long for its note.)
         let (turns, end) = match rank.kind {
-            Kind::Stopped => (0.5, None),
-            Kind::Open | Kind::Reed => (1.0, Some(pole(rate, corner))),
+            Kind::Stopped => (0.5, End::Stopped),
+            Kind::Open | Kind::Reed => (1.0, End::Open(pole(rate, corner))),
         };
         // (What a pipe gives the air of a wave, a round trip: a stopped pipe
         // as much from its one mouth as an open one from its mouth and its
@@ -965,8 +972,8 @@ impl Organ {
                 own: TAU * hz / rate,
                 dies: 1.0 / cut,
                 beats: true,
-                stub: 0,
                 ends: 0.985,
+                ..Reed::follows(rate, hz)
             })
         } else {
             let settles = 1.0 - (-hz / (3.0 * rate)).exp();

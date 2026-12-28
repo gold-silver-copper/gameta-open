@@ -732,13 +732,8 @@ pub fn song(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
 
 /// What the sound of the k-th player is from the beginning, and what it has become
 /// since: a phrase's rewritings are the song's, whoever plays them.
-fn became(
-    ev: &mut Eval,
-    p: &Player,
-    music: &Music,
-    here: &Here,
-) -> R<Vec<(Q, super::turned::Settings)>> {
-    let mut all = vec![(Q::ZERO, p.turned.clone())];
+fn became(ev: &mut Eval, p: &Player, music: &Music, here: &Here) -> R<Vec<super::turned::Been>> {
+    let mut all = vec![(Q::ZERO, p.turned.clone(), BTreeSet::new())];
     let Some((name, first)) = &p.sound else {
         return Ok(all);
     };
@@ -760,7 +755,9 @@ fn became(
                 "a sound that is rewritten stays on its instrument: `{name}` cannot become {now}"
             ));
         }
-        all.push((told.at, super::turned::sound(ev, p.instrument, &now, here)?));
+        let kept = ev.kept.get(&nth).cloned().unwrap_or_default();
+        let sound = super::turned::sound(ev, p.instrument, &now, here)?;
+        all.push((told.at, sound, kept));
     }
     all.sort_by_key(|b| b.0);
     Ok(all)
@@ -1967,7 +1964,7 @@ fn desk(song: &Song, plan: &Plan, hushes: &[Span], leans: &[Lean]) -> Result<Des
 /// their line. Where neither does any more it is as the song's.
 fn to_themselves(
     p: &Player,
-    each: &[(Q, super::turned::Settings)],
+    each: &[super::turned::Been],
     songs: Option<(f64, f32)>,
 ) -> Vec<(Q, (f64, f32))> {
     let line = p.echoes.first().map(|e| e.1);
@@ -1985,7 +1982,7 @@ fn to_themselves(
     }
     let none = line.or(songs).unwrap_or((0.75, 0.35));
     (each.iter())
-        .map(|(since, sound)| (*since, says(sound).unwrap_or(none)))
+        .map(|(since, sound, _)| (*since, says(sound).unwrap_or(none)))
         .collect()
 }
 

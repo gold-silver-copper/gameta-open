@@ -15,7 +15,7 @@ use super::table::Table;
 use crate::pattern::time::{Q, Refused};
 use crate::pattern::tower::Scale;
 use std::cell::{Cell, RefCell};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
 
 pub type R<T> = Result<T, Fault>;
@@ -416,7 +416,7 @@ pub struct Eval {
     /// The calls being evaluated.
     pub calls: Vec<Node>,
     /// The word book's words: a song may not call something else by one.
-    pub words: std::collections::BTreeSet<Rc<str>>,
+    pub words: BTreeSet<Rc<str>>,
     /// Where operators and phrases were defined: each holds its names and
     /// is held by them, so they are let go together.
     pub defined: Vec<Rc<Names>>,
@@ -432,6 +432,9 @@ pub struct Eval {
     pub firsts: BTreeMap<usize, Node>,
     /// Each version itself, and the phrase being rewritten, if one is.
     pub made_of: BTreeMap<usize, Node>,
+    /// Which words of a sound a version has from the one before, untouched: what moves
+    /// there goes on.
+    pub kept: BTreeMap<usize, BTreeSet<String>>,
     pub rewriting: Option<Rc<str>>,
     /// What was played last, the latest at the end.
     pub stretches: Vec<Stretch>,
@@ -508,6 +511,7 @@ impl Eval {
             between: Vec::new(),
             firsts: BTreeMap::new(),
             made_of: BTreeMap::new(),
+            kept: BTreeMap::new(),
             rewriting: None,
             number: 0,
             book: 0,

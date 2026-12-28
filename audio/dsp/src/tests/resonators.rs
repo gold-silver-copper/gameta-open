@@ -120,7 +120,7 @@ fn a_string_is_in_tune_and_rings_as_long_as_asked_at_every_rate() {
         ] {
             let t60 = 0.8;
             let mut string = KsString::new(rate, 30.0, freq, t60, bright, 7);
-            string.pluck(0.9);
+            string.pulse(0.9, 0.13, 1.0);
             let n = (rate * t60) as usize;
             let x = take(n + n / 4, || string.run(0.0));
             assert_near(peak(&x[..(rate / freq) as usize + 1]), 0.9, 1.01);
@@ -152,14 +152,14 @@ fn a_string_is_in_tune_and_rings_as_long_as_asked_at_every_rate() {
 fn a_string_can_be_picked_damped_retuned_and_driven() {
     let mut string = KsString::new(RATE, 40.0, 220.0, 3.0, 0.8, 3);
     assert!(string.level() == 0.0 && string.run(0.0) == 0.0);
-    // Picked: its level reads at once, the burst has no offset, and where
+    // Picked: its level reads at once, the pulse has no offset, and where
     // it is picked takes out the harmonics with a node there.
-    string.pick(0.8, 0.5, 1.0);
+    string.pulse(0.8, 0.5, 1.0);
     assert_eq!(string.level(), 0.8);
     let x = take(9600, || string.run(0.0));
     assert!(mean(&x[..218]).abs() < 0.01);
     let middle = tone(&x, RATE, 440.0) / tone(&x, RATE, 220.0);
-    string.pick(0.8, 0.12, 1.0);
+    string.pulse(0.8, 0.12, 1.0);
     let x = take(9600, || string.run(0.0));
     let bridge = tone(&x, RATE, 440.0) / tone(&x, RATE, 220.0);
     assert!(
@@ -169,7 +169,7 @@ fn a_string_can_be_picked_damped_retuned_and_driven() {
     // A soft pick is rounder than a hard one.
     let top = |hardness: f32| {
         let mut s = KsString::new(RATE, 40.0, 220.0, 3.0, 1.0, 3);
-        s.pick(1.0, 0.0, hardness);
+        s.pulse(1.0, 0.13, hardness);
         let x = take(2400, || s.run(0.0));
         let mut hp = Biquad::highpass(RATE, 5000.0, 0.7);
         rms(&x.iter().map(|v| hp.run(*v)).collect::<Vec<_>>()) / rms(&x)
@@ -186,7 +186,7 @@ fn a_string_can_be_picked_damped_retuned_and_driven() {
     assert!(string.level() < level * 0.01);
     // Retuned while it rings (a slide), it rings on at the new pitch.
     let mut string = KsString::new(RATE, 40.0, 220.0, 3.0, 0.8, 3);
-    string.pluck(1.0);
+    string.pulse(1.0, 0.13, 1.0);
     take(2400, || string.run(0.0));
     string.tune(330.0, 3.0);
     let x = take(9600, || string.run(0.0));
@@ -204,7 +204,7 @@ fn a_string_can_be_picked_damped_retuned_and_driven() {
     // The same seed plucks the same string; another seed another.
     let pluck = |seed: u32| {
         let mut s = KsString::new(RATE, 40.0, 220.0, 1.0, 0.8, seed);
-        s.pluck(1.0);
+        s.pulse(1.0, 0.13, 1.0);
         take(1000, || s.run(0.0))
     };
     assert_eq!(pluck(5), pluck(5));
@@ -227,7 +227,7 @@ fn a_string_asked_for_anything_rings_down() {
             rand.wild(0.0, 1.0),
             round,
         );
-        string.pick(1.0, rand.in_(-0.5, 1.0), rand.in_(-1.0, 2.0));
+        string.pulse(1.0, rand.in_(-0.5, 1.0), rand.in_(-1.0, 2.0));
         assert!(string.level() <= 1.0);
         let mut loudest = 0.0f32;
         for i in 0..30_000 {
@@ -248,26 +248,52 @@ fn a_string_asked_for_anything_rings_down() {
         // little; it never runs away.
         assert!(loudest < 4.0, "round {round}: {loudest}");
         // A pluck of nothing is nothing.
-        string.pick(0.0, 0.2, 0.5);
+        string.pulse(0.0, 0.2, 0.5);
     }
 }
 
 #[test]
 fn a_bright_string_keeps_its_top_and_a_dull_one_loses_it() {
-    let top = |bright: f32| {
+    // How fast its fortieth partial falls, in dB a second: the string's own loss,
+    // whatever it was plucked with.
+    let falls = |bright: f32| {
         let mut string = KsString::new(RATE, 40.0, 110.0, 3.0, bright, 9);
-        string.pluck(1.0);
+        string.pulse(1.0, 0.13, 1.0);
         let x = take(9600, || string.run(0.0));
-        let mut hp = Biquad::highpass(RATE, 3000.0, 0.7);
-        rms(&x[4800..].iter().map(|v| hp.run(*v)).collect::<Vec<_>>()) / rms(&x[4800..])
+        // (Faded in and out: heard from edge to edge, its neighbours are in it.)
+        let part = |x: &[f32]| {
+            let faded: Vec<f32> = x
+                .iter()
+                .zip(crate::measure::hann(x.len()))
+                .map(|(x, w)| x * w)
+                .collect();
+            20.0 * tone(&faded, RATE, 4400.0).log10()
+        };
+        (part(&x[..4800]) - part(&x[4800..])) / 0.1
     };
-    let (dull, half, bright) = (top(0.0), top(0.5), top(1.0));
-    assert!(
-        bright > 1.3 * half && half > 1.1 * dull,
-        "{dull}, {half}, {bright}"
-    );
+    // What it is asked for: 60 dB in its 3 s at the note, and what a pass through
+    // the two taps takes of the partial beside the note, 110 times a second.
+    let asked = |bright: f32| {
+        let dark = 0.5 * (1.0 - bright);
+        let taps = |hz: f32| {
+            let across =
+                2.0 * dark * (1.0 - dark) * (1.0 - (std::f32::consts::TAU * hz / RATE).cos());
+            10.0 * (1.0 - across).log10()
+        };
+        20.0 + 110.0 * (taps(110.0) - taps(4400.0))
+    };
+    for bright in [0.0, 0.5, 1.0] {
+        let (falls, asked) = (falls(bright), asked(bright));
+        assert!(
+            (falls - asked).abs() < 1.0,
+            "{bright}: {falls} dB a second for {asked}"
+        );
+    }
+    // (A string a tenth duller than it should be is caught.)
+    let wrong = falls(0.4) - asked(0.5);
+    assert!(wrong > 1.0, "only {wrong} dB a second off");
     // Past 0..1 is the end of it.
-    assert!(top(7.0) == bright && top(-7.0) == dull);
+    assert!(falls(7.0) == falls(1.0) && falls(-7.0) == falls(0.0));
 }
 
 /// "In double precision, so a low mode is in tune": 30 Hz to a cent,
@@ -356,4 +382,52 @@ fn a_leaned_mode_is_that_much_off_and_rings_as_long() {
     let mut bank = Modal::new(RATE, [(440.0, 1.0, 1.0)]);
     bank.lean(7, 0.01);
     assert_eq!(bank.level(), 0.0);
+}
+
+/// [`KsString::lie`]: a string over a broad bridge buzzes, its top staying up while the
+/// note fades, at the same pitch, for nearly as long and never louder; over one it only
+/// crosses it is the string it was.
+#[test]
+fn a_string_that_lies_on_its_bridge_buzzes_and_keeps_its_note() {
+    for hz in [130.8, 261.6] {
+        let of = |part: f32| {
+            let mut string = KsString::new(44_100.0, 40.0, hz, 4.0, 0.9, 3);
+            string.lie(part);
+            string.pulse(0.5, 0.11, 0.8);
+            take(66_150, || string.run(0.0))
+        };
+        let (plain, buzzing) = (of(0.0), of(1.2e-3));
+        let top = |x: &[f32]| {
+            let x = &x[22_050..44_100];
+            let mut hp = Biquad::highpass(44_100.0, 2000.0, 0.7);
+            20.0 * (rms(&x.iter().map(|v| hp.run(*v)).collect::<Vec<_>>()) / rms(x)).log10()
+        };
+        assert!(
+            top(&buzzing) > top(&plain) + 3.0,
+            "{hz} Hz: {} over {}",
+            top(&buzzing),
+            top(&plain)
+        );
+        let pitch = |x: &[f32]| loudest(&x[13_230..52_920], 44_100.0, 0.97 * hz, 1.03 * hz);
+        let cents = 1200.0 * (pitch(&buzzing) / pitch(&plain)).log2();
+        assert!(cents.abs() < 3.0, "{hz} Hz: {cents} cents off");
+        let (x, y) = (rms(&buzzing[44_100..]), rms(&plain[44_100..]));
+        assert!((0.5..1.0).contains(&(x / y)), "{hz} Hz: {x} left of {y}");
+    }
+}
+
+/// "Nothing is lost by that", and nothing won: one that hardly loses anything, lying
+/// down as much as it can, is never louder than it was, at any pitch.
+#[test]
+fn a_string_that_lies_on_its_bridge_gains_nothing() {
+    for hz in [41.2, 196.0, 880.0, 3000.0] {
+        let mut string = KsString::new(44_100.0, 40.0, hz, 1000.0, 1.0, 3);
+        string.lie(0.01);
+        string.pulse(0.5, 0.11, 0.8);
+        let x = take(8 * 44_100, || string.run(0.0));
+        let levels: Vec<f32> = x.chunks(44_100).map(rms).collect();
+        for pair in levels.windows(2) {
+            assert!(pair[1] < 1.01 * pair[0], "{hz} Hz: {levels:?}");
+        }
+    }
 }
