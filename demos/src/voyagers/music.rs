@@ -121,7 +121,7 @@ pub const TRACKS: [Seat; 19] = [
     (STRINGS, "strings", "strings", 0.0, 0.75, 0.5),
     (CHOIR, "choir", "choir", 0.0, 0.85, 0.45),
     (CELLO, "low strings", "upright", -0.1, 0.6, 0.4),
-    (SYNTH, "synth", "theremin", 0.0, 0.85, 0.541),
+    (SYNTH, "synth", "cello", 0.0, 0.85, 0.673),
     (SUB, "sub", "sub", 0.0, 0.0, 0.32),
 ];
 
@@ -449,8 +449,8 @@ fn up(p: &mut Parts, b: &Bar) {
 
 // ---------------------------------------------------------------- IV. out
 
-/// The synthesizer's line, a note a bar or two: (bar of the act, beat,
-/// beats long, MIDI) in E Lydian.
+/// The lonely line, a note a bar or two, an octave over the cello that plays it: (bar of
+/// the act, beat, beats long, MIDI) in E Lydian.
 const SYNTH_LINE: [(u32, f64, f64, f32); 16] = [
     (0, 0.0, 6.0, 71.0),
     (1, 2.0, 2.0, 73.0),
@@ -479,15 +479,15 @@ fn out(p: &mut Parts, b: &Bar) {
     }
     for &(bar, beat, len, m) in &SYNTH_LINE {
         if bar == n {
-            p.tone(SYNTH, b.at(beat), len * b.beat, m, 0.55);
+            p.tone(SYNTH, b.at(beat), len * b.beat, m - 12.0, 0.55);
         }
     }
-    // Out past the heliopause, the conch's call on the synthesizer.
+    // Out past the heliopause, the conch's call on the cello.
     if n == 15 {
-        call(p, SYNTH, b.at(0.0), 1.0, 83.0, 0.5);
+        call(p, SYNTH, b.at(0.0), 1.0, 71.0, 0.5);
     }
     if n == 17 {
-        call(p, SYNTH, b.at(0.0), 1.2, 71.0, 0.45);
+        call(p, SYNTH, b.at(0.0), 1.2, 59.0, 0.45);
     }
 }
 
