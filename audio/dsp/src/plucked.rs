@@ -768,7 +768,7 @@ impl Sounding {
         // it is still, and not damped for good.)
         self.muted = true;
         for string in &mut self.strings {
-            string.damp(lifted);
+            string.damp(lifted.min(string.t60()));
         }
     }
 }
@@ -1555,7 +1555,7 @@ impl Plucked {
             };
             if lifts {
                 for string in &mut c.strings {
-                    string.damp(lute.lifted);
+                    string.damp(lute.lifted.min(string.t60()));
                 }
             }
             // What the strings bring the bridge.

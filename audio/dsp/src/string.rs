@@ -388,6 +388,11 @@ impl KsString {
         };
     }
 
+    /// How long it rings, no finger on it (seconds, as [`KsString::tune`] was told).
+    pub(crate) fn t60(&self) -> f32 {
+        self.t60
+    }
+
     /// A finger (or palm) on the string: it now rings for `t60` from where
     /// it is, with no retuning, so it can be called every sample. Lift the
     /// finger with [`KsString::tune`] or a new pluck's `tune`.

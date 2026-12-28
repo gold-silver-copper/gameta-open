@@ -1068,7 +1068,11 @@ pub fn instrument(word: &str) -> Option<(Instrument, Kind)> {
         return sound(Sound::Tines(p), p.kind);
     }
     if let Some(p) = struck::LUTE_PRESETS.iter().find(|p| is(p.name)) {
-        return sound(Sound::Lute(*p), Kind::Colour);
+        let role = match p.kind {
+            Kind::Bass => Kind::Bass,
+            _ => Kind::Colour,
+        };
+        return sound(Sound::Lute(*p), role);
     }
     if let Some(p) = node::played::HANDS.iter().find(|p| is(p.name())) {
         return sound(Sound::Hand(*p), p.kind());

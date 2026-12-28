@@ -103,7 +103,7 @@ pub const TANPURA: LutePreset = LutePreset {
 pub const KORA: LutePreset = LutePreset {
     name: "kora",
     kind: Role::Lead,
-    says: "a West African harp on a gourd: bright plucks, a rattling leaf",
+    says: "a West African harp on a gourd: bright plucks that ring on",
     lute: Lute::KORA,
 };
 pub const KOTO: LutePreset = LutePreset {
