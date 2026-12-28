@@ -115,6 +115,277 @@ fn ear(x: &[f32]) -> ([f32; 6], f32, f32) {
     )
 }
 
+/// The bands the listener judged by.
+const FINE: [(f32, f32); 7] = [
+    (25.0, 60.0),
+    (60.0, 105.0),
+    (105.0, 160.0),
+    (160.0, 260.0),
+    (260.0, 600.0),
+    (1_000.0, 3_200.0),
+    (3_200.0, 8_000.0),
+];
+
+/// `x` (both sides) in each of [`FINE`], three poles a side.
+fn fine(x: &[f32]) -> [Vec<f32>; 7] {
+    let mono: Vec<f32> = x.chunks(2).map(|f| 0.5 * (f[0] + f[1])).collect();
+    FINE.map(|(lo, hi)| {
+        let k = |hz: f32| 1.0 - (-std::f32::consts::TAU * hz / SR).exp();
+        let (a, b) = (k(lo * 0.7), k(hi * 1.4));
+        let mut s = [0.0f32; 6];
+        mono.iter()
+            .map(|&v| {
+                let mut v = v;
+                for z in &mut s[..3] {
+                    *z += a * (v - *z);
+                    v -= *z;
+                }
+                for z in &mut s[3..] {
+                    *z += b * (v - *z);
+                    v = *z;
+                }
+                v
+            })
+            .collect()
+    })
+}
+
+/// How a row's loudness goes with its touch: the power of `loud` it is as loud as.
+fn power(row: &'static str, pitch: f32) -> f32 {
+    let at = |loud: f32| {
+        let note = synth::sheet::Note {
+            at: 0,
+            len: 2 * synth::sheet::TICKS,
+            sound: Sound::Pitch(pitch),
+            loud,
+        };
+        let bus = synth::sheet::Bus {
+            tape: 0.0,
+            echo: 0.0,
+            level: 1.0,
+        };
+        let one =
+            synth::sheet::build_sheet(60.0, bus, &[(1, "one", row, 0.0, 0.0, 0.3)], |_| vec![note]);
+        db(rms(&render_sheet(&one, 0.0, 2.0)))
+    };
+    (at(0.8) - at(0.3)) / (db(0.8) - db(0.3))
+}
+
+/// Players together in one seat (row, semitones, dB under the first), against BEFORE in
+/// the listener's bands and passages.
+fn close(name: &str, score: &'static dyn Score) {
+    type Mix = &'static [(&'static str, f32, f32)];
+    const FLOOR: &[Mix] = &[
+        &[("double bass", 0.0, 0.0)],
+        &[("sub", 0.0, 0.0)],
+        &[("sub", 0.0, 0.0), ("double bass", 0.0, -6.0)],
+        &[("sub", 0.0, 0.0), ("double bass", 0.0, -9.0)],
+        &[("sub", 0.0, 0.0), ("double bass", 0.0, -12.0)],
+        &[("sub", 0.0, 0.0), ("cello", 0.0, -9.0)],
+        &[("organ pedal", 0.0, 0.0)],
+    ];
+    const EARTH: &[Mix] = &[
+        &[("organ pedal", 0.0, 0.0)],
+        &[("sub", 0.0, 0.0)],
+        &[("sub", 0.0, 0.0), ("organ pedal", 0.0, -3.0)],
+        &[("sub", 0.0, 0.0), ("organ pedal", 0.0, -6.0)],
+        &[("sub", 0.0, 0.0), ("organ pedal", 0.0, -9.0)],
+        &[("sub", 0.0, 0.0), ("double bass", 0.0, -9.0)],
+    ];
+    const PULSE: &[Mix] = &[
+        &[("picked bass", 0.0, 0.0)],
+        &[("bassgtr", 0.0, 0.0)],
+        &[("sub", 0.0, 0.0)],
+        &[("organ pedal", 0.0, 0.0)],
+        &[("tumbao bass", 0.0, 0.0)],
+        &[("reese bass", 0.0, 0.0)],
+        &[("fm bass", 0.0, 0.0)],
+        &[("sub", 0.0, 0.0), ("bassgtr", 0.0, -3.0)],
+        &[("sub", 0.0, 0.0), ("bassgtr", 0.0, -6.0)],
+        &[("picked bass", 0.0, 0.0), ("bassgtr", 0.0, -3.0)],
+        &[("sub", 0.0, 0.0), ("fm bass", 0.0, -6.0)],
+        &[("sub", 0.0, 0.0), ("fm bass", 12.0, -9.0)],
+    ];
+    const LINE: &[Mix] = &[
+        &[("synth lead", 0.0, 0.0)],
+        &[("harmonica", 0.0, 0.0)],
+        &[("clarinet", 0.0, 0.0)],
+        &[("oboe", 0.0, 0.0)],
+        &[("violin", 0.0, 0.0)],
+        &[("viola", 0.0, 0.0)],
+        &[("erhu", 0.0, 0.0)],
+        &[("accordion", 0.0, 0.0)],
+        &[("bandoneon", 0.0, 0.0)],
+        &[("square lead", 0.0, 0.0)],
+        &[("supersaw lead", 0.0, 0.0)],
+        &[("organ pads", 0.0, 0.0)],
+    ];
+    type Seats = &'static [(
+        &'static str,
+        &'static str,
+        f32,
+        f32,
+        &'static [Mix],
+        &'static [(u32, u32)],
+    )];
+    let seats: Seats = match name {
+        "tserkva" => &[(
+            "sub",
+            "subbass",
+            0.42,
+            0.0,
+            FLOOR,
+            &[(0, 30), (30, 75), (80, 100), (120, 140), (160, 200)],
+        )],
+        "inside" => &[(
+            "sub",
+            "subbass",
+            0.55,
+            0.0,
+            EARTH,
+            &[
+                (0, 40),
+                (108, 134),
+                (134, 136),
+                (136, 144),
+                (144, 146),
+                (146, 153),
+                (155, 220),
+            ],
+        )],
+        "signal" => &[
+            (
+                "sub",
+                "subbass",
+                0.62,
+                0.0,
+                PULSE,
+                &[(0, 30), (30, 75), (75, 140), (160, 210)],
+            ),
+            (
+                "synth",
+                "saw lead",
+                0.436,
+                12.0,
+                LINE,
+                &[(140, 160), (180, 200), (200, 212)],
+            ),
+        ],
+        "voyagers" => &[(
+            "synth",
+            "saw lead",
+            0.611,
+            12.0,
+            LINE,
+            &[(156, 188), (188, 200), (200, 212), (212, 224), (224, 232)],
+        )],
+        _ => &[],
+    };
+    let sheet = score.sheet();
+    for &(seat, was, level, up0, mixes, windows) in seats {
+        let Some(p) = sheet.players.iter().find(|p| p.name == seat) else {
+            continue;
+        };
+        let render = |mix: &[(&'static str, f32, f32, f32)]| {
+            let mut one = sheet.only(p.id);
+            let first = one.players.remove(0);
+            for (k, &(row, up, level, by)) in mix.iter().enumerate() {
+                let mut q = first.clone();
+                q.id = 900 + k as u64;
+                q.who = Who::Row(row);
+                q.level = level;
+                q.ride.clear();
+                for n in &mut q.notes {
+                    // (The roll as it was written.)
+                    if name == "inside" && n.loud < 0.3 {
+                        n.loud *= 1.6;
+                    }
+                    if let Sound::Pitch(x) = &mut n.sound {
+                        *x += up0 + up;
+                    }
+                }
+                one.players.push(q);
+                if by.abs() > 0.05 {
+                    one.swell(900 + k as u64, by);
+                }
+            }
+            render_sheet(&one, 0.0, length(score))
+        };
+        let loud = |x: &[f32]| {
+            let mut d: Vec<f32> = x
+                .chunks(8820)
+                .map(|c| db(rms(c)))
+                .filter(|d| *d > -70.0)
+                .collect();
+            d.sort_by(f32::total_cmp);
+            d.get(d.len() * 7 / 10).copied().unwrap_or(-99.0)
+        };
+        let Some(Sound::Pitch(mid)) = p.notes.first().map(|n| n.sound) else {
+            continue;
+        };
+        let mid = mid + up0;
+        let slope = power(was, mid);
+        let old = render(&[(was, 0.0, db(level), 0.0)]);
+        let (l0, f0) = (loud(&old), fine(&old));
+        let cut = |x: &[f32], (a, b): (u32, u32), ch: usize| {
+            let at = |s: u32| ((s as f32 * SR) as usize * ch).min(x.len());
+            db(rms(&x[at(a)..at(b)]))
+        };
+        let side = |x: &[f32]| ear(x).2;
+        println!(
+            "CLOSE {name} {seat} before {was}: {l0:.1} dB, touch {slope:.2}, sides {:.1}",
+            side(&old)
+        );
+        for mix in mixes {
+            let mut set: Vec<(&'static str, f32, f32, f32)> = mix
+                .iter()
+                .map(|&(row, up, under)| {
+                    let by = slope - power(row, mid + up);
+                    let own = loud(&render(&[(row, up, 0.0, by)]));
+                    (row, up, l0 - own + under, by)
+                })
+                .collect();
+            let over = loud(&render(&set)) - l0;
+            for s in &mut set {
+                s.2 -= over;
+            }
+            let x = render(&set);
+            let f = fine(&x);
+            let said: Vec<String> = set
+                .iter()
+                .map(|s| {
+                    format!(
+                        "{} {:+.0} x{:.3} swell {:.2}",
+                        s.0,
+                        s.1,
+                        10f32.powf(s.2 / 20.0),
+                        s.3
+                    )
+                })
+                .collect();
+            println!(
+                "CLOSE {name} {seat} = {} | sides {:.1}",
+                said.join(" & "),
+                side(&x)
+            );
+            for &w in windows {
+                let bands: Vec<String> = f
+                    .iter()
+                    .zip(&f0)
+                    .map(|(a, b)| format!("{:+5.1}", cut(a, w, 1) - cut(b, w, 1)))
+                    .collect();
+                println!(
+                    "CLOSE    {:>3}-{:<3} all {:+5.1} | {}",
+                    w.0,
+                    w.1,
+                    cut(&x, w, 2) - cut(&old, w, 2),
+                    bands.join(" ")
+                );
+            }
+        }
+    }
+}
+
 /// How loud each of these is, struck from soft to hard (dB under its hardest).
 fn touch() {
     for (row, pitch) in [
@@ -566,6 +837,10 @@ fn main() {
     for (name, score) in pieces() {
         if asked.is_empty() || asked.iter().any(|a| a == name) {
             let done = match mode {
+                "close" => {
+                    close(name, score);
+                    Ok(())
+                }
                 "sections" => {
                     sections(name, score);
                     Ok(())
