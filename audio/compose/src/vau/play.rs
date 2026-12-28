@@ -1280,6 +1280,20 @@ fn lasting(name: &str) -> &'static str {
     kept
 }
 
+/// Scratch: how loud each section is reckoned to be, leant.
+pub fn reckoned(song: &Song) -> Result<Vec<f32>, Refused> {
+    let plan = plan(song)?;
+    let played = as_played(song, &plan);
+    let says = song.music.events.iter().filter_map(|e| match e.what {
+        What::Section { louder, .. } => Some(louder),
+        _ => None,
+    });
+    Ok((leans(&plan, &played).iter().zip(&played))
+        .zip(says)
+        .map(|((l, p), by)| p + l.level.0 + by)
+        .collect())
+}
+
 /// The song as the engine plays it, and what its players could not do.
 pub fn score(song: &Song) -> Result<(Score, Vec<String>), Refused> {
     scored(song, &|l: Vec<Lean>| l)
