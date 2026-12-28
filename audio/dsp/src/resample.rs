@@ -122,7 +122,7 @@ impl<const N: usize> Resampler<N> {
         self.input.push(x);
         let window = self.input.window(DELAY);
         let mut out = [self.middle * N as f32 * self.input.back(MIDDLE); N];
-        let rows = self.up.chunks_exact(DELAY);
+        let (rows, _) = self.up.as_chunks::<DELAY>();
         for (o, row) in out.iter_mut().skip(1).zip(rows) {
             *o = dot(row, window);
         }
@@ -143,7 +143,7 @@ impl<const N: usize> Resampler<N> {
     pub fn down(&self) -> f32 {
         let ring = |p: usize| self.output.get((self.turn + N - 1 + p) % N);
         let mut sum = ring(0).map_or(0.0, |r| self.middle * r.back(MIDDLE));
-        for (p, taps) in (1..N).zip(self.down.chunks_exact(DELAY)) {
+        for (p, taps) in (1..N).zip(self.down.as_chunks::<DELAY>().0) {
             sum += ring(p).map_or(0.0, |r| dot(taps, r.window(DELAY)));
         }
         sum
