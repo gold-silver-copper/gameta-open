@@ -1555,6 +1555,20 @@ const DROP: f32 = 3.0;
 /// hits; eight tenths of it are a hole.)
 const SHARP: f64 = 0.5;
 
+/// How much of the room and of the echo comes back in a section (dB), and how much
+/// longer the room rings: the cooler it is against the song's hottest, the more.
+fn opened(x: &Section, all: &[Section]) -> (f32, f32, f32) {
+    let c = (1.0 - x.energy.max(0.0) / hottest(all)).clamp(0.0, 1.0);
+    (-3.0 + 9.0 * c, -6.0 + 10.0 * c, 0.8 + 0.7 * c)
+}
+
+fn hottest(all: &[Section]) -> f32 {
+    all.iter()
+        .map(|x| x.energy)
+        .fold(0.0f32, f32::max)
+        .max(0.05)
+}
+
 /// Each section's lean, by its heat against the song's hottest: as loud
 /// as it is hot (heat is amplitude: half as hot, `DEPTH` times 6 dB down),
 /// but never more than `FLOOR` under the hard sections with what it plays
@@ -1564,8 +1578,7 @@ const SHARP: f64 = 0.5;
 /// echo come back and the longer the room rings.
 pub(super) fn leans(plan: &Plan, played: &[f32]) -> Vec<Lean> {
     let s = &plan.sections;
-    let top = s.iter().map(|x| x.energy).fold(0.0f32, f32::max).max(0.05);
-    let cool = |x: &Section| (1.0 - x.energy.max(0.0) / top).clamp(0.0, 1.0);
+    let top = hottest(s);
     let hard: Vec<usize> = (0..s.len())
         .filter(|i| s.get(*i).is_some_and(|x| x.role == Role::Hard))
         .collect();
@@ -1614,12 +1627,12 @@ pub(super) fn leans(plan: &Plan, played: &[f32]) -> Vec<Lean> {
                 }
                 _ => from,
             };
-            let c = cool(x);
+            let (room, echo, tail) = opened(x, s);
             Lean {
                 level: (from, to.max(from)),
-                room: -3.0 + 9.0 * c,
-                echo: -6.0 + 10.0 * c,
-                tail: 0.8 + 0.7 * c,
+                room,
+                echo,
+                tail,
             }
         })
         .collect()
@@ -1655,10 +1668,32 @@ fn master_press(raw_db: f64, (makeup, drive): (f32, f32)) -> f32 {
     (ceil - softplus(ceil - driven, 6.4)) as f32
 }
 
+/// What the hall and the echo give back of a note, against the note itself (power).
+/// Measured on held lines: a hall comes back `HALL` dB under what is sent there for
+/// each second it rings, twice as much for twice as long, and up to `CLOSE` dB more
+/// if it is small; the echo `ECHO` dB under.
+fn come_back(
+    (long, size): (f32, f32),
+    own: &Channel,
+    air: Air,
+    (room, echo, tail): (f32, f32, f32),
+) -> f64 {
+    const HALL: f32 = -10.0;
+    const CLOSE: f32 = 3.5;
+    const ECHO: f32 = -3.0;
+    let power = |db: f32| 10f64.powf(f64::from(db) / 10.0);
+    let sent = |own: Option<f32>, air: f32| (own.unwrap_or(UNSAID) + air).clamp(-60.0, 6.0);
+    let small = ((1.0 - size) / 0.3).clamp(0.0, 1.0);
+    let rings = f64::from((long * tail).clamp(0.3, 8.0));
+    rings * power(sent(own.room, air.room) + room + HALL + CLOSE * small)
+        + power(sent(own.echo, air.echo) + echo + ECHO)
+}
+
 /// Each section's loudness as its players play it (LUFS, through the master):
 /// calibrated by each instrument's own catalogue level, K-weighted by register,
 /// with amp compression on distorted guitars, ring length by instrument class,
-/// and the master's glue and drive as a soft limit.
+/// what comes back of it from the hall and the echo, and the master's glue and
+/// drive as a soft limit.
 fn as_played(song: &Song, plan: &Plan) -> Vec<f32> {
     const BASE: f64 = -12.5;
     const GDIST_OFF: f64 = -2.4;
@@ -1780,8 +1815,15 @@ fn as_played(song: &Song, plan: &Plan) -> Vec<f32> {
             }
             _ => continue,
         };
+        let air = match e.what {
+            What::Note { air, .. } | What::Hit { air, .. } => air,
+            _ => Air::default(),
+        };
+        let back = plan.sections.get(at).map_or(0.0, |x| {
+            come_back(song.hall, &pl.channel, air, opened(x, &plan.sections))
+        });
         if let Some(slot) = power.get_mut(at) {
-            *slot += 10f64.powf(db / 10.0) * eff_sec;
+            *slot += 10f64.powf(db / 10.0) * (1.0 + back) * eff_sec;
         }
     }
 
@@ -2265,6 +2307,9 @@ fn let_go_in(hushes: &[Span]) -> Result<Curve, Refused> {
     Ok(out)
 }
 
+/// How much of a player goes to the hall and the echo where nothing is said (dB).
+const UNSAID: f32 = -22.0;
+
 /// The rides a player's notes ask for: each setting held from the note that
 /// brought it to the one that changes it.
 fn rides(strip: &mut Strip, airs: &[(Q, Air)]) -> Result<(), Refused> {
@@ -2291,7 +2336,7 @@ fn rides(strip: &mut Strip, airs: &[(Q, Air)]) -> Result<(), Refused> {
         }
         Ok(Some(out))
     };
-    let base = |c: Option<f32>| c.unwrap_or(-22.0);
+    let base = |c: Option<f32>| c.unwrap_or(UNSAID);
     let shift = |l: Curve, by: f32| -> Result<Curve, Refused> {
         let mut out = Curve::new();
         for (t, v) in l.points() {
