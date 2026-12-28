@@ -1086,9 +1086,10 @@ fn a_strum_is_over_within_its_shortest_note() {
                     p.play(pluck, hz(n), 0.7, held, None);
                 }
                 let _ = p.run();
-                let waits: Vec<u32> = p.courses().into_iter().filter_map(|(_, w)| w).collect();
-                assert_eq!(waits.len(), 3, "{name} {pluck:?}");
-                let last = waits.iter().copied().max().unwrap();
+                // (A single string that is first is struck already, and waits for nothing.)
+                let courses = p.courses();
+                assert_eq!(courses.len(), 3, "{name} {pluck:?}");
+                let last = courses.iter().filter_map(|(_, w)| *w).max().unwrap();
                 assert!(
                     last < most,
                     "{name} {pluck:?} held {held}: the last stroke in {last}"
