@@ -31,6 +31,8 @@ use synth::tape::{
     TapeBeat, TapeError,
 };
 
+/// Scratch.
+pub static AIR_ALWAYS: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 /// The rate songs are made at.
 pub const RATE: u32 = dsp::SR as u32;
 
@@ -1102,6 +1104,7 @@ where
         stroke.is_some_and(|s| matches!(s.drum.group(), Group::Kick | Group::Snare | Group::Toms))
     });
     let air = KitAir::of(kit).tuned(tune);
+    let on_a_head = on_a_head || AIR_ALWAYS.load(std::sync::atomic::Ordering::Relaxed);
     (on_a_head && air.shares()).then(|| KitAir::around(s, node, air))
 }
 
