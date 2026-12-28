@@ -67,7 +67,7 @@ fn heard(i: Instrument) -> (&'static str, bool, bool) {
         Sound::SawPad => ("synths", false, true),
         Sound::Wave(p) => ("synths", p.preset.name == "glass", true),
         Sound::SawLead => ("synths", true, true),
-        Sound::Acid | Sound::Chip(_) => ("synths", true, false),
+        Sound::Acid => ("synths", true, false),
         Sound::Struck(m) => ("synths", true, m.chordal()),
         Sound::Pluck => ("synths", true, true),
         Sound::Lute(_) => ("plucked", true, true),

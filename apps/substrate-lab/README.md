@@ -30,8 +30,8 @@ The etudes:
   accent, the snare on three with ghost notes before it, a china on the
   quarters, a growl bass under the riff and then wubbing, a dark pad; strips,
   a room, the master.
-- `through-effects`: the same band through a parallel drive on the guitars
-  beside its dry twin, gate chops on the guitars in the last two bars, echo
+- `through-effects`: the same band through a drive on the guitars,
+  gate chops on the guitars in the last two bars, echo
   throws on the last beat of bars 6 and 10, and a room swell on the pad.
 - `dubstep`: 140 bpm in half time, F minor, ten bars: two in (a dark pad, the
   growl held shut, a kick and hats), two of build (a snare roll speeding up to

@@ -69,7 +69,6 @@ pub fn knobs(i: Instrument) -> Vec<&'static PortSpec> {
             Sound::Pluck => on(&node::FmSynth::new(node::synth::PLUCK)),
             Sound::Wave(p) => on(&p),
             Sound::Struck(m) => on(&node::Modelled::new(m)),
-            Sound::Chip(p) => on(&node::Chip::new(*p)),
         },
     }
 }

@@ -824,7 +824,6 @@ fn a_note_lasts_where_its_row_says_so() {
     loses([(PipePads::new(), "organ pads")], w);
     loses([(PipePedal::new(), "organ pedal")], w);
     loses(sung::PRESETS.iter().map(|p| (Choirs::new(*p), p.name)), w);
-    loses(chip::PRESETS.iter().map(|p| (Chip::new(*p), p.name)), w);
     loses(
         struck::LUTE_PRESETS
             .iter()
@@ -1010,15 +1009,6 @@ fn every_choir_row_keeps_the_voices_laws_5() {
 }
 
 #[test]
-fn every_chip_row_keeps_the_voices_laws() {
-    rows_laws(
-        crate::instruments::node::chip::PRESETS
-            .iter()
-            .map(|p| (crate::instruments::node::Chip::new(*p), p.name.to_string())),
-    );
-}
-
-#[test]
 fn every_lute_row_keeps_the_voices_laws() {
     rows_laws(
         crate::instruments::node::struck::LUTE_PRESETS
@@ -1073,7 +1063,6 @@ const KINDS: &[&str] = &[
     "PipePads",
     "PipePedal",
     "Choirs",
-    "Chip",
     "Lutes",
     "Bars",
     "Hands",
@@ -1081,7 +1070,6 @@ const KINDS: &[&str] = &[
     "Clavinet",
     "Modelled",
     "Grand",
-    "ChipDrums",
     "ModelKit",
     "Machine",
     "Guitar",
@@ -1261,17 +1249,6 @@ fn every_modelled_kit_group_port_moves_its_own_group_and_only_it() {
     strokes.extend(conga.piece(open).map(|h| (conga, h, 5)));
     assert_eq!(strokes.len(), 6);
     group_ports_move_their_own_group(&strokes, "modelled kit");
-}
-
-#[test]
-fn every_chip_kit_group_port_moves_its_own_group_and_only_it() {
-    use crate::instruments::node::{ChipDrums, Word};
-    let strokes: Vec<_> = [("k", 0), ("s", 1), ("h", 2), ("t1", 3), ("cr", 4)]
-        .iter()
-        .filter_map(|(w, g)| Some((ChipDrums::new(), Word::named(w)?, *g)))
-        .collect();
-    assert_eq!(strokes.len(), 5);
-    group_ports_move_their_own_group(&strokes, "chip kit");
 }
 
 fn played_rows(part: usize) {
@@ -1589,14 +1566,6 @@ fn the_grand_keeps_the_laws() {
     )]);
 }
 
-#[test]
-fn the_chip_kit_keeps_the_laws() {
-    rows_laws([(
-        crate::instruments::node::ChipDrums::new(),
-        "chip kit".to_string(),
-    )]);
-}
-
 /// Each source sounds on its own; trimming the snare or cowbell lowers it.
 #[test]
 fn individual_kit_pieces_sound_and_take_their_trims() {
@@ -1609,8 +1578,6 @@ fn individual_kit_pieces_sound_and_take_their_trims() {
     }
     let deep = ModelKit::named("deep kit").unwrap();
     strike(deep, deep.piece("kick").unwrap());
-    let chip = ChipDrums::new();
-    strike(chip, super::heard::hit_named(&chip, "hat").unwrap());
     let machine = Machine::new(machine::MACHINE);
     strike(machine, super::heard::hit_named(&machine, "kick").unwrap());
     let bell = super::heard::hit_named(&machine, "cowbell").unwrap();
@@ -1630,7 +1597,7 @@ fn an_unplayable_hit_is_refused_at_build() {
     use crate::instruments::Played;
     use crate::instruments::node::voices::Tone;
     use crate::instruments::node::{
-        ChipDrums, Grand, Hands, Keyed, Machine, ModelKit, Modelled, Piece, Sounded, Word, machine,
+        Grand, Hands, Keyed, Machine, ModelKit, Modelled, Piece, Sounded, Word, machine,
     };
     fn refused<K: Kind + Clone>(row: K, hit: K::Hit) -> bool {
         let mut s = SongBuilder::new(map());
@@ -1677,7 +1644,6 @@ fn an_unplayable_hit_is_refused_at_build() {
     };
     assert!(refused(Machine::new(machine::MACHINE), dha));
     assert!(!refused(Machine::new(machine::TABLA), dha));
-    assert!(refused(ChipDrums::new(), dha));
 }
 
 /// A roll is its note's: struck on until the note's `Off`, then rung out (a
