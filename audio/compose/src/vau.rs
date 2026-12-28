@@ -426,3 +426,19 @@ mod slides;
 #[cfg(test)]
 #[path = "vau/tests/witch_house.rs"]
 mod witch_house;
+
+/// Scratch: all that is heard of a song, but not where on the page it was written.
+pub fn print_of(s: &play::Song) -> String {
+    let mut out = String::new();
+    for e in &s.music.events {
+        let what = match &e.what {
+            music::What::Read(r) => format!("{} of {}", r.said(), r.reel.name),
+            other => format!("{other:?}"),
+        };
+        out.push_str(&format!(
+            "{:?} {:?} {:?} {:?} {what}\n",
+            e.at, e.len, e.part, e.pull
+        ));
+    }
+    out
+}
