@@ -20,7 +20,7 @@
 mod cockpit;
 mod day;
 mod grade;
-mod music;
+pub mod music;
 mod sim;
 
 use crate::score::BAR_SECONDS;

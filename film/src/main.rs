@@ -209,6 +209,21 @@ fn scores(what: &[String]) -> Result<(), String> {
                 let mut song = chip::Chip::new(m.bpm, &shots)?;
                 write("chip.wav", song.seconds(), &mut song)?;
             }
+            "fly" => {
+                // (The songs are written on a thread of their own: it is waited for.)
+                let out = synth::play::Out::manual();
+                let mut score = fly::music::Score::new(Some(&out));
+                let mut all: Vec<f32> = Vec::new();
+                for (mood, seconds) in [(Morning, 18), (Elegy, 18), (March, 18), (Lament, 20)] {
+                    score.to(mood);
+                    std::thread::sleep(std::time::Duration::from_secs(4));
+                    for _ in 0..seconds * 10 {
+                        all.extend(out.advance(4_410));
+                    }
+                }
+                println!("WAV fly {} s", all.len() / 88_200);
+                synth::play::wav::write(std::path::Path::new("fly.wav"), &all).map_err(|e| e.to_string())?;
+            }
             "set" => dub::player::wav_keys(12, "set.wav")?,
             seed => {
                 let n = seed.parse().map_err(|_| format!("what is {seed}?"))?;
