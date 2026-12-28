@@ -727,8 +727,8 @@ impl Cellist {
         let (mut set, mut out) = (whole, Vec::new());
         while let Some((_, first)) = best.get(set).copied().filter(|_| set != 0) {
             match fits.get(first).and_then(Option::as_ref).map(Vec::as_slice) {
-                Some([one]) => out.push(alone(one)),
-                Some(some) => out.push(Cellist::together(size, rate, seed, some, size.ear, turns)),
+                Some([one]) => out.push(Cellist::planned(size, rate, seed.wrapping_add(out.len() as u32 * 0x9e37_79b9), one, size.ear, turns)),
+                Some(some) => out.push(Cellist::together(size, rate, seed.wrapping_add(out.len() as u32 * 0x9e37_79b9), some, size.ear, turns)),
                 None => break,
             }
             set ^= first;
