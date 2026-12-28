@@ -23,11 +23,11 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
 use std::sync::{Mutex, OnceLock};
 use synth::fx::desk::{Bus, Track as Channel};
-use synth::instruments::Kind;
 use synth::instruments::node::modelled::name_of;
 use synth::instruments::node::sounds::{Row, rows, word_of};
 use synth::instruments::node::wobble::CHARACTERS;
 use synth::instruments::node::{self, Drum, Gabber, Kit, KitPreset, ModelKit, Stroke, catalogue};
+use synth::instruments::{Kind, Model};
 
 /// The wobble by itself, as loud as the characters it may turn into.
 static BARE: node::WobblePreset = node::WobblePreset {
@@ -214,7 +214,7 @@ pub enum Instrument {
     Gabber(node::GabberPreset),
     Brass(node::BrassPreset),
     /// A skin under bare hands.
-    Hand(ModelKit),
+    Hand(Model),
     /// Wind or a siren alone: it plays rises and falls.
     Noise(node::riser::RiserPreset),
     /// A deck alone: it plays what others put on tape.
@@ -1003,13 +1003,11 @@ pub(super) fn sounds() -> BTreeMap<String, Instrument> {
     riser::PRESETS.iter().for_each(|p| put(p.name, Noise(*p)));
     (blown::BRASS_PRESETS.iter()).for_each(|p| put(p.name, Brass(*p)));
     // (Of the skins those that a row says how a hand plays.)
-    let skins = ModelKit::all().into_iter();
-    let under = |k: &ModelKit| {
-        rows()
-            .iter()
-            .any(|r| r.hand.is_some() && r.is == word_of(k.name))
+    let under = |m: &Model| {
+        let is = word_of(name_of(*m));
+        rows().iter().any(|r| r.hand.is_some() && r.is == is)
     };
-    (skins.filter(under)).for_each(|k| put(k.name, Instrument::Hand(k)));
+    (Model::ALL.into_iter().filter(under)).for_each(|m| put(name_of(m), Instrument::Hand(m)));
     let mut put = |name: &str, s| put(name, Instrument::Sound(s));
     one.into_iter().for_each(|(name, s)| put(name, s));
     BASSES.iter().for_each(|(name, s)| put(name, *s));
@@ -3680,6 +3678,7 @@ fn under_a_hand(
             p.at, p.name
         )));
     };
+    let skin = ModelKit::new(skin);
     let mut hands: BTreeMap<i64, BTreeSet<Palm>> = BTreeMap::new();
     let mut notes = Vec::new();
     for &(at, stroke, vel, tune) in palms {
