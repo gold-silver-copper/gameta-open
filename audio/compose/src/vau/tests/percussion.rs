@@ -63,7 +63,8 @@ fn a_hand_stands_as_far_under_a_full_drop_as_under_a_thin_one() {
             "(song t (bpm 140) (key d minor) (players (drums tight-kit (level {kit})) \
              (wub plain-bass (level {wub})) (sub 808-bass (level {sub})) (skin conga (under 15))) \
              (section 2 full (drums (grid (kick \"X-------\") (snare \"----X---\"))) \
-             (wub (1 1 1 1)) (sub (1 1)) (skin (grid (tone \"--x---x-\")))))"
+             (wub (loop (tune (1 2) (3 2)))) (sub (loop (tune (1 4)))) \
+             (skin (grid (tone \"--x---x-\")))))"
         );
         let song = song("page", &page, shelf).unwrap_or_else(|f| panic!("{f}"));
         play::stands(&song, &play::plan(&song).unwrap())["skin"]
