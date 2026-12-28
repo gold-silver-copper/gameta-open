@@ -89,22 +89,19 @@ const NEAR: f32 = 0.05;
 pub fn ridden(end: u32, gain: impl Fn(f64) -> f32) -> Vec<(u32, f32)> {
     let look = |t: u32| (t, db(gain(f64::from(t) / f64::from(TICKS))));
     let mut points = vec![look(0)];
+    let slope =
+        |from: (u32, f32), to: (u32, f32), by: f32| (to.1 + by - from.1) / (to.0 - from.0) as f32;
     let (mut from, mut last) = (look(0), look(0));
     // (The slopes from `from` that have passed near every look since.)
     let (mut low, mut high) = (f32::NEG_INFINITY, f32::INFINITY);
     for t in (LOOK..=end).step_by(LOOK as usize) {
         let now = look(t);
-        let slope = |p: (u32, f32), by: f32| (p.1 + by - from.1) / (p.0 - from.0) as f32;
-        let straight = slope(now, 0.0);
-        if (low..=high).contains(&straight) {
-            low = low.max(slope(now, -NEAR));
-            high = high.min(slope(now, NEAR));
-        } else {
+        if !(low..=high).contains(&slope(from, now, 0.0)) {
             points.push(last);
-            from = last;
-            low = slope(now, -NEAR);
-            high = slope(now, NEAR);
+            (from, low, high) = (last, f32::NEG_INFINITY, f32::INFINITY);
         }
+        low = low.max(slope(from, now, -NEAR));
+        high = high.min(slope(from, now, NEAR));
         last = now;
     }
     points.push(last);
