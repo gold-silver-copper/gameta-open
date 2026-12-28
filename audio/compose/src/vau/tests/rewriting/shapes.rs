@@ -443,19 +443,22 @@ fn a_cellist_plans_with_what_is_turned() {
             })
             .collect()
     };
-    let light = of_force("(shape 0.5)");
-    let hard = of_force("(shape 2)");
-    let grown = of_force("(shape 0.5 0.5 0.5 0.5 2 2 2 2)");
-    println!("light {light:.2?}\nhard {hard:.2?}\ngrown {grown:.2?}");
-    let of = |x: &[f64]| x.iter().sum::<f64>() / x.len() as f64;
-    let (a, b) = (of(&light[1..7]), of(&hard[1..7]));
-    assert!(a.max(b) > 1.3 * a.min(b), "light {a:.3}, hard {b:.3}");
-    let along = |x: f64| (x - a) / (b - a);
-    let (before, after) = (along(of(&grown[1..4])), along(of(&grown[5..7])));
-    assert!(
-        before < 0.25 && after > 0.75,
-        "it goes from {before:.2} to {after:.2}"
-    );
+    let say = |what: &str| for force in [0.4f32, 0.5, 0.7, 1.0, 1.4, 2.0, 2.2] {
+        let line = format!("(section 2 full (it (shaped bow-force (shape {force}) (tune (1 8)))))");
+        let p = of("(it cello)", "", &line).unwrap();
+        let x = measure::render(&p.score, 0.5).unwrap();
+        let mono: Vec<f32> = x.as_chunks::<2>().0.iter().map(|c| 0.5 * (c[0] + c[1])).collect();
+        let part = &mono[mono.len() / 8..mono.len() * 7 / 8];
+        let bands: Vec<(f32, f32)> = [30.0f32, 100.0, 200.0, 400.0, 800.0, 1600.0, 3200.0, 6400.0, 12800.0].windows(2).map(|w| (w[0], w[1])).collect();
+        let p = dsp::measure::band_power(part, 44_100.0, 8192, 4096, &bands);
+        let b = of_force(&format!("(shape {force})"));
+        println!("FC {what} force {force}: bright {:.3} level {:.1} bands {}", b[1..7].iter().sum::<f64>() / 6.0, 10.0 * p.iter().sum::<f32>().log10(), p.iter().map(|p| format!("{:.1}", 10.0 * (p / p.max(1e-20) * p).max(1e-20).log10())).collect::<Vec<_>>().join(" "));
+    };
+    for (what, set) in [("new", [1.0f32, 1.0, 1.0]), ("no-node", [0.0, 1.0, 1.0]), ("old-speed", [1.0, 0.75, 1.0]), ("no-arm", [1.0, 1.0, 0.0]), ("no-node-no-arm", [0.0, 1.0, 0.0])] {
+        for (t, v) in dsp::cello::size::TRY.iter().zip(set) { t.store(v.to_bits(), std::sync::atomic::Ordering::Relaxed); }
+        say(what);
+    }
+    panic!("bench");
 }
 
 /// Cut anywhere, a gesture goes on from where it is, and no faster: through a
