@@ -893,6 +893,34 @@ fn held_as_songs_ask_a_string_stays_itself(of: &Of) {
     );
 }
 
+/// However hard or lightly a page asks a bow to lean, a held note lets go of the
+/// hair once a period: at twice the weight it was every second one, an octave's
+/// creak under the note.
+fn a_bow_asked_to_lean_keeps_the_note(of: &Of) {
+    let mut wrong = Vec::new();
+    for string in 1..STRINGS {
+        let note = of.size.midi(string) + 5.0;
+        let ask = Ask {
+            string: Some(string as u8),
+            ..Ask::new(0.1, 2.0, note)
+        };
+        for force in [0.5, 1.4, 2.0, 2.2] {
+            let turns = Turns {
+                force: vec![(0.0, force)],
+                ..Turns::default()
+            };
+            let (mut player, _) = Cellist::rehearsed_turned(&of.size, R, 1, &[ask], 0, &turns);
+            let slid = held(&mut player, string, 0.5, 1.9).1;
+            let goes = lettings_go(&slid, 0.5 * R / crate::hz(note));
+            println!("{} {string} at {force}: {goes:.2}", of.size.name);
+            if (goes - 1.0).abs() > 0.1 {
+                wrong.push((string, force, goes));
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{}: {wrong:.2?}", of.size.name);
+}
+
 /// Where the nodes are, as the bow finds them: on a cello's open A a bow left at
 /// one place (34 tried, three hands) was found to let high partials take over at
 /// 0.084, 0.105 and 0.139 of the string, half way between two nodes, and at 0.092
@@ -1274,6 +1302,7 @@ macro_rules! laws {
                 a_players_notes_are_well_bowed,
                 a_phrase_longer_than_a_bow_sings_to_its_end,
                 held_as_songs_ask_a_string_stays_itself,
+                a_bow_asked_to_lean_keeps_the_note,
                 a_harder_bow_is_brighter_and_a_light_one_keeps_the_note,
             ];)*
         }
