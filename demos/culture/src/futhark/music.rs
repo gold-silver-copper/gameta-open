@@ -1,24 +1,22 @@
 //! A responsorial air. D drone throughout; the second and sixth drop by
 //! a semitone in the forge and the ice. Three plus three plus two on skin.
-use engine::music::{Parts, Score, TrackSpec, build_song, stroke};
-use synth::score::{Bus, Song, seq::Seq};
+use engine::music::{Parts, Score};
+use synth::sheet::{Bus, Seat, Sheet, Sound, build_sheet};
 pub struct Music;
 pub const BPM: f32 = 60.;
 pub const BARS: usize = 50;
-// Score's catalogue exposes the bowed registers as cello / double bass,
-// not the separate tower node recipes. Keep both lines monophonic.
-const BAND: [TrackSpec; 11] = [
-    (1, "call", "horn", -0.32, 0.62, 0.45, true),
-    (2, "solo cello", "cello", 0.25, 0.4, 0.51, true),
-    (3, "solo bass", "double bass", 0., 0.24, 0.64, true),
-    (4, "galdr", "chant", -0.08, 0.62, 0.54, true),
-    (5, "answer", "dark choir", 0.15, 0.8, 0.41, false),
-    (6, "hide", "tapan", -0.12, 0.35, 0.64, false),
-    (7, "skin", "bodhran", 0.31, 0.29, 0.55, false),
-    (8, "thunder", "timpani", 0., 0.55, 0.55, false),
-    (9, "gate", "gong", 0., 0.82, 0.63, false),
-    (10, "rime", "bell", -0.4, 0.77, 0.38, false),
-    (11, "lyre", "pluck", 0.29, 0.42, 0.39, false),
+const BAND: [Seat; 11] = [
+    (1, "call", "horn", -0.32, 0.62, 0.45),
+    (2, "solo cello", "strings", 0.25, 0.4, 0.51),
+    (3, "solo bass", "strings", 0., 0.24, 0.64),
+    (4, "galdr", "chant", -0.08, 0.62, 0.487),
+    (5, "answer", "dark choir", 0.15, 0.8, 0.387),
+    (6, "hide", "tapan", -0.12, 0.35, 0.64),
+    (7, "skin", "bodhran", 0.31, 0.29, 0.55),
+    (8, "thunder", "timpani", 0., 0.55, 0.55),
+    (9, "gate", "gong", 0., 0.82, 0.63),
+    (10, "rime", "bell", -0.4, 0.77, 0.38),
+    (11, "lyre", "pluck", 0.29, 0.42, 0.39),
 ];
 impl Score for Music {
     fn bars(&self) -> f64 {
@@ -27,11 +25,10 @@ impl Score for Music {
     fn groove(&self) -> (f64, f64) {
         (30., 40.)
     }
-    fn ride(&self, _: f64, _: &mut Seq) {}
     fn gain(&self, beat: f64) -> f32 {
         ((self.bars() * 4. - beat) / 6.).clamp(0., 1.) as f32
     }
-    fn song(&self) -> Song {
+    fn sheet(&self) -> Sheet {
         let mut p = Parts::default();
         for b in 0..BARS {
             let t = b as f64 * 4.;
@@ -70,10 +67,10 @@ impl Score for Music {
                 p.tone(voice, t + 0.06, 1.86, 50. + answer, strength);
                 p.tone(voice, t + 2., 1.84, 50. + root, 0.67);
                 if act != 4 || bar < 5 {
-                    p.hit(6, t, 1., stroke("tapan", "boom"), strength);
+                    p.hit(6, t, 1., Sound::Stroke("boom"), strength);
                     for (dt, word) in [(1.5, "boom"), (3., "tap"), (3.5, "rim")] {
                         if dt < 3.5 || act == 1 || act == 3 {
-                            p.hit(7, t + dt, 0.4, stroke("bodhran", word), strength * 0.82);
+                            p.hit(7, t + dt, 0.4, Sound::Stroke(word), strength * 0.82);
                         }
                     }
                 }
@@ -100,14 +97,13 @@ impl Score for Music {
             }
         }
         p.sort();
-        build_song(
+        build_sheet(
             BPM,
             Bus {
-                lofi: 0.,
+                tape: 0.,
                 echo: 0.16,
                 level: 0.79,
             },
-            BARS,
             &BAND,
             |id| p.of(id).to_vec(),
         )
@@ -115,10 +111,10 @@ impl Score for Music {
 }
 #[test]
 fn all_voices_enter() {
-    let song = Music.song();
-    assert_eq!(song.tracks.len(), BAND.len());
-    for tr in song.tracks {
-        assert!(!tr.all_notes().is_empty(), "{}", tr.name);
+    let song = Music.sheet();
+    assert_eq!(song.players.len(), BAND.len());
+    for tr in song.players {
+        assert!(!tr.notes.is_empty(), "{}", tr.name);
     }
     assert!((180.0..=210.0).contains(&engine::music::length(&Music)));
 }

@@ -4,18 +4,21 @@
 //!   engine. It renders it a quantum at a time, fades for pause, dips
 //!   around a song swap, and writes
 //!   what it rendered into a bounded lock-free ring, each quantum tagged with
-//!   its engine frame (or as pause padding) in a second one. It keeps the
+//!   its engine frame (or as pause padding) and what it says of itself in a
+//!   second one. It keeps the
 //!   ring at [`RING`] frames (about 128 ms), or twice the device's largest
 //!   period, and sleeps when it is there.
 //! - **The callback** ([`Tap`], run by the sound card's thread, or the null
 //!   device's at the same pace through the same code) copies what the ring
-//!   holds into the device's buffer. If the ring runs short it plays what
+//!   holds into the device's buffer, a new song's opening lifted
+//!   ([`crate::lift`]). If the ring runs short it plays what
 //!   there is, fades the rest to silence and counts it: an underrun. It
 //!   takes no lock, allocates and frees nothing, and does a bounded copy.
 //!
 //! All they share with each other and the window is the ring and [`Stats`]:
 //! numbers read and written whole.
 
+use crate::lift::{self, Block, Lift, Lifted};
 use rtrb::{Consumer, Producer, RingBuffer};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
@@ -69,6 +72,10 @@ pub struct Stats {
     /// nothing at each and comes back, over [`FADE_SECS`] each way.
     pub ducks: [AtomicU64; DUCKS],
     pub duck_next: AtomicU64,
+    /// The lift of the song that lands last ([`Stats::lift`]).
+    lift_from: AtomicU64,
+    lift_until: AtomicU64,
+    lift_db: AtomicU32,
     /// The engine frame the last bar of the song that landed last ends at, and
     /// the last one heard over [`QUIET`].
     pub end: AtomicU64,
@@ -163,6 +170,9 @@ impl Stats {
             load: AtomicU32::new(0),
             ducks: std::array::from_fn(|_| AtomicU64::new(NO_DUCK)),
             duck_next: AtomicU64::new(0),
+            lift_from: AtomicU64::new(0),
+            lift_until: AtomicU64::new(0),
+            lift_db: AtomicU32::new(0),
             end: AtomicU64::new(u64::MAX),
             loud: AtomicU64::new(0),
             paused: AtomicBool::new(false),
@@ -249,6 +259,24 @@ impl Stats {
             self.cut.store(at, Ordering::Release);
             self.ahead.cut.store(true, Ordering::Release);
         }
+    }
+
+    /// The lift of the song that lands last.
+    pub fn lift(&self) -> Lift {
+        let from = self.lift_from.load(Ordering::Acquire);
+        Lift {
+            from,
+            until: self.lift_until.load(Ordering::Relaxed),
+            db: f32::from_bits(self.lift_db.load(Ordering::Relaxed)),
+        }
+    }
+
+    /// The song that lands at `lift.from` begins lifted so. (Said well before that
+    /// frame is heard, which is when it is asked.)
+    pub fn lifts(&self, lift: Lift) {
+        self.lift_until.store(lift.until, Ordering::Relaxed);
+        self.lift_db.store(lift.db.to_bits(), Ordering::Relaxed);
+        self.lift_from.store(lift.from, Ordering::Release);
     }
 
     /// Dip the sound around a song swap; the oldest scheduled dip gives way.
@@ -426,9 +454,10 @@ const PADDING: u64 = u64::MAX;
 /// where it is in the block it reads, and how the last call ended.
 pub struct Tap {
     ring: Consumer<f32>,
-    tags: Consumer<u64>,
-    /// The block being read: its tag, and its frames left.
+    tags: Consumer<(u64, Block)>,
+    /// The block being read: its tag, what it says of itself, and its frames left.
     tag: u64,
+    block: Block,
     left: usize,
     stats: Arc<Stats>,
     rate: f64,
@@ -442,6 +471,7 @@ pub struct Tap {
     tail: f32,
     level: f32,
     step: f32,
+    lifted: Lifted,
     /// When the last callback began, and how long its buffer lasted (ns).
     prev: Option<(Instant, f64)>,
     began: Instant,
@@ -455,7 +485,9 @@ impl Tap {
         let past = |tag: u64| tag != PADDING && tag + synth::song::Q as u64 <= cut;
         loop {
             if self.left == 0 {
-                let Ok(&tag) = self.tags.peek() else { break };
+                let Ok(&(tag, _)) = self.tags.peek() else {
+                    break;
+                };
                 if !past(tag) || self.tags.pop().is_err() {
                     break;
                 }
@@ -511,19 +543,41 @@ impl Tap {
                 *x = *x * self.level + last * self.tail;
             }
         }
-        if let [.., l, r] = head {
-            self.last = [*l, *r];
-            self.tail = 0.0;
-        }
         // Where in the engine the frames given end: past the blocks read.
         let mut frames = n / 2;
         let mut at = None;
         while frames > 0 {
             if self.left == 0 {
-                let Ok(tag) = self.tags.pop() else { break };
+                let Ok((tag, block)) = self.tags.pop() else {
+                    break;
+                };
+                self.block = block;
                 (self.tag, self.left) = (tag, synth::song::Q);
             }
             let k = frames.min(self.left);
+            let from = head.len() / 2 - frames;
+            if self.tag != PADDING {
+                let at = self.tag + (synth::song::Q - self.left) as u64;
+                let in_hand = (stock as f64 - from as f64) / self.rate;
+                self.lifted.hears(s.lift(), at, in_hand);
+                self.lifted.heard(self.block.power, k as f64 / self.rate);
+                if self.lifted.left > 0.0
+                    && let Ok(next) = self.tags.read_chunk(self.tags.slots())
+                {
+                    let (a, b) = next.as_slices();
+                    let hand = (a.iter().chain(b).copied()).filter(|t| t.0 != PADDING);
+                    let hand = std::iter::once((at, self.block)).chain(hand);
+                    let (now, then) = self.lifted.over(at, k as u64, hand);
+                    let (now, then) = (lift::gain(now), lift::gain(then));
+                    let step = (then - now) / k as f32;
+                    let sound = head.get_mut(2 * from..2 * (from + k)).unwrap_or_default();
+                    for (i, f) in sound.chunks_mut(2).enumerate() {
+                        for x in f {
+                            *x *= now + step * i as f32;
+                        }
+                    }
+                }
+            }
             (frames, self.left) = (frames - k, self.left - k);
             if self.tag != PADDING {
                 at = Some(self.tag + (synth::song::Q - self.left) as u64);
@@ -531,6 +585,10 @@ impl Tap {
         }
         if let Some(at) = at {
             s.heard.store(at, Ordering::Release);
+        }
+        if let [.., l, r] = head {
+            self.last = [*l, *r];
+            self.tail = 0.0;
         }
         if !tail.is_empty() {
             // (Short: from the last sample given down to silence over the
@@ -574,6 +632,7 @@ pub fn split(deck: Deck, stats: Arc<Stats>, rate: u32, begun: Arc<AtomicBool>) -
         ring,
         tags,
         tag: PADDING,
+        block: Block::default(),
         left: 0,
         stats: stats.clone(),
         rate: f64::from(rate.max(1)),
@@ -582,6 +641,7 @@ pub fn split(deck: Deck, stats: Arc<Stats>, rate: u32, begun: Arc<AtomicBool>) -
         tail: 0.0,
         level: 0.0,
         step: (1.0 / fade) as f32,
+        lifted: Lifted::default(),
         prev: None,
         began: Instant::now(),
     };
@@ -602,7 +662,7 @@ pub const MOST: usize = 16_384;
 pub struct Feeder {
     deck: Deck,
     ring: Producer<f32>,
-    tags: Producer<u64>,
+    tags: Producer<(u64, Block)>,
     stats: Arc<Stats>,
 }
 
@@ -630,19 +690,19 @@ impl Feeder {
             return false;
         };
         let (a, b) = chunk.as_mut_slices();
-        let tag = if b.is_empty() {
-            self.deck.fill(a)
+        let (tag, said) = if b.is_empty() {
+            (self.deck.fill(a), Block::of(a))
         } else {
             let mut block = [0.0f32; 2 * synth::song::Q];
             let tag = self.deck.fill(&mut block);
             let (x, y) = block.split_at(a.len().min(n));
             a.copy_from_slice(x);
             b.copy_from_slice(y.get(..b.len()).unwrap_or(&[]));
-            tag
+            (tag, Block::of(&block))
         };
         chunk.commit_all();
         // (Room was checked above: the tag goes in with its block.)
-        let _ = self.tags.push(tag.unwrap_or(PADDING));
+        let _ = self.tags.push((tag.unwrap_or(PADDING), said));
         true
     }
 

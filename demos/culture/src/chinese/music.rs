@@ -1,5 +1,5 @@
-use engine::music::{Parts, Score, build_song};
-use synth::score::{Bus, Song, seq::Seq};
+use engine::music::{Parts, Score};
+use synth::sheet::{Bus, Sheet, Sound, build_sheet};
 
 pub enum Music {
     Ink,
@@ -10,15 +10,9 @@ pub enum Music {
 impl Music {
     fn voices(&self) -> &'static [&'static str] {
         match self {
-            Self::Ink => &["flute", "kanun", "cello", "strings", "temple bell"],
+            Self::Ink => &["flute", "kanun", "strings", "strings", "temple bell"],
             Self::Bronze => &[
-                "gong",
-                "struck gong",
-                "bell",
-                "mokugyo",
-                "timpani",
-                "cello",
-                "horn",
+                "gong", "gong", "bell", "mokugyo", "timpani", "strings", "horn",
             ],
             Self::Timber => &["kanun", "bansuri", "mokugyo", "vibes", "bell", "strings"],
         }
@@ -26,7 +20,7 @@ impl Music {
 }
 
 impl Score for Music {
-    fn song(&self) -> Song {
+    fn sheet(&self) -> Sheet {
         let specs: Vec<_> = self
             .voices()
             .iter()
@@ -44,7 +38,6 @@ impl Score for Music {
                     pan,
                     0.46,
                     if i == 0 { 0.56 } else { 0.38 },
-                    false,
                 )
             })
             .collect();
@@ -66,6 +59,16 @@ impl Score for Music {
             let note = |offset: usize| call.get((degree + offset) % 8).copied().unwrap_or(60.);
             let root = note(0);
             let busy = (1..=3).contains(&panel) && bar % 12 < 10;
+            // (The wooden fish: it has one stroke.)
+            let (fish, len, loud, knocks): (_, _, _, &[f64]) = match self {
+                Self::Bronze if busy => (3, 0.3, 0.47, &[0.25, 1.75, 3.25]),
+                Self::Timber if busy => (2, 0.24, 0.36, &[0., 0.75, 1.5, 2., 3.]),
+                Self::Timber => (2, 0.24, 0.36, &[0.]),
+                _ => (0, 0., 0., &[]),
+            };
+            for dt in knocks {
+                p.hit(fish, at + dt, len, Sound::Stroke("hit"), loud);
+            }
             let mut play = |id, dt, len, key, loud| p.tone_human(id, at + dt, len, key, loud);
             match self {
                 Self::Ink => {
@@ -96,7 +99,6 @@ impl Score for Music {
                     if busy {
                         for dt in [0., 1.5, 3.] {
                             play(4, dt, 0.72, root - 12., 0.61);
-                            play(3, dt + 0.25, 0.3, 72., 0.47);
                         }
                         if bar % 2 == 0 {
                             play(6, 0.5, 2.9, root, 0.55);
@@ -110,9 +112,6 @@ impl Score for Music {
                     }
                     for (i, dt) in [0., 0.75, 1.5, 2., 3.].into_iter().enumerate() {
                         play(0, dt, 0.44, note(i), 0.62);
-                        if busy || i == 0 {
-                            play(2, dt, 0.24, 67., 0.36);
-                        }
                     }
                     if busy {
                         play(1, 0.25, 2.5, root, 0.64);
@@ -122,14 +121,13 @@ impl Score for Music {
             }
         }
         p.sort();
-        build_song(
+        build_sheet(
             bpm,
             Bus {
-                lofi: 0.,
+                tape: 0.,
                 echo: 0.13,
                 level: 0.83,
             },
-            60,
             &specs,
             |id| p.of(id).to_vec(),
         )
@@ -140,7 +138,6 @@ impl Score for Music {
     fn groove(&self) -> (f64, f64) {
         (24., 48.)
     }
-    fn ride(&self, _: f64, _: &mut Seq) {}
     fn gain(&self, beat: f64) -> f32 {
         2.4 * beat.min((240. - beat) / 8.).clamp(0., 1.) as f32
     }
@@ -150,18 +147,17 @@ impl Score for Music {
 fn parts_and_phrases() {
     use engine::music::{BAR, render_slice, rms};
     for score in [&Music::Ink, &Music::Bronze, &Music::Timber] {
-        let song = score.song();
-        assert_eq!(song.tracks.len(), score.voices().len());
-        for track in song.tracks {
-            let notes = track.all_notes();
+        let song = score.sheet();
+        assert_eq!(song.players.len(), score.voices().len());
+        for track in song.players {
+            let notes = track.notes;
             assert!(!notes.is_empty());
             assert!(notes.windows(2).all(|p| p[0].at <= p[1].at));
             for n in notes {
                 assert!(n.len > 0 && n.at + n.len <= 60 * BAR && (0.0..=1.0).contains(&n.loud));
-                let synth::score::Sound::Pitch(key) = n.sound else {
-                    panic!("unpitched voice")
-                };
-                assert!([0., 2., 4., 7., 9.].contains(&(key % 12.)));
+                if let Sound::Pitch(key) = n.sound {
+                    assert!([0., 2., 4., 7., 9.].contains(&(key % 12.)));
+                }
             }
         }
         for t in super::starts(score) {
