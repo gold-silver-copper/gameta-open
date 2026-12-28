@@ -70,12 +70,12 @@ const VIBES: u64 = 13;
 const GLASS: u64 = 14;
 const SPARK: u64 = 15;
 const TICK: u64 = 16;
-/// Over the sub's notes, a bow.
-const BASS: u64 = 17;
+/// The sub's notes an octave up, softly: its overtones.
+const OVER: u64 = 17;
 
 /// The tracks: (id, name, row, pan, room, level).
 pub const TRACKS: [Seat; 17] = [
-    (SUB, "sub", "sub", 0.0, 0.0, 0.519),
+    (SUB, "sub", "sub", 0.0, 0.0, 0.459),
     (MODE, "modes", "strings", 0.0, 0.7, 0.42),
     (CHANT, "chant", "chant", -0.15, 0.7, 0.451),
     (GONG, "gong", "gong", 0.0, 0.85, 0.75),
@@ -91,7 +91,7 @@ pub const TRACKS: [Seat; 17] = [
     (GLASS, "glass", "glass", -0.3, 0.85, 0.34),
     (SPARK, "sparkle", "glass", 0.45, 0.85, 0.238),
     (TICK, "minutes", "mokugyo", 0.4, 0.4, 0.5),
-    (BASS, "bass", "double bass", 0.0, 0.0, 0.328),
+    (OVER, "over the sub", "sub", 0.0, 0.0, 0.131),
 ];
 
 #[derive(Clone, Default)]
@@ -227,7 +227,7 @@ fn compose() -> Parts {
     descent(&mut p);
     quake(&mut p, gong, boom, wood);
     p.0.sort();
-    p.0.share(SUB, BASS);
+    p.0.share(SUB, OVER, 12.0);
     p
 }
 
@@ -481,7 +481,7 @@ fn parts() -> &'static Parts {
 
 pub fn sheet() -> Sheet {
     let p = parts();
-    let mut sheet = build_sheet(
+    build_sheet(
         BPM,
         Bus {
             tape: 0.0,
@@ -489,9 +489,7 @@ pub fn sheet() -> Sheet {
             level: 0.8,
         },
         &TRACKS,
-        |id| p.of(id).to_vec());
-    sheet.swell(BASS, 1.33);
-    sheet
+        |id| p.of(id).to_vec())
 }
 
 // ---------------------------------------------------------------- pulse

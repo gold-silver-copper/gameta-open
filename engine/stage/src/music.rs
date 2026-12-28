@@ -427,9 +427,15 @@ impl Parts {
         }
     }
 
-    /// Player `with` plays all that `id` does.
-    pub fn share(&mut self, id: u64, with: u64) {
-        self.notes.insert(with, self.of(id).to_vec());
+    /// Player `with` plays all that `id` does, `up` semitones over it.
+    pub fn share(&mut self, id: u64, with: u64, up: f32) {
+        let mut notes = self.of(id).to_vec();
+        for n in &mut notes {
+            if let Sound::Pitch(midi) = &mut n.sound {
+                *midi += up;
+            }
+        }
+        self.notes.insert(with, notes);
     }
 
     /// Sorted, deduplicated onset times in seconds across `ids` at `bpm`.

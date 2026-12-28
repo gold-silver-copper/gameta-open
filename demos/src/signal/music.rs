@@ -113,12 +113,14 @@ const REESE: u64 = 12;
 const GLASS: u64 = 13;
 const SYNTH: u64 = 14;
 const VIBES: u64 = 15;
-/// Over the sub's pulses, a string.
-const BASS: u64 = 16;
+/// The sub's notes an octave up, softly: its overtones.
+const OVER: u64 = 16;
+/// The synthesizer's line an octave down: its body.
+const UNDER: u64 = 17;
 
 /// The tracks: (id, name, row, pan, room, level).
-pub const TRACKS: [Seat; 16] = [
-    (SUB, "sub", "sub", 0.0, 0.0, 0.551),
+pub const TRACKS: [Seat; 17] = [
+    (SUB, "sub", "sub", 0.0, 0.0, 0.521),
     (PING, "ping", "bell", 0.0, 0.75, 0.42),
     (BOX, "glitch bells", "music box", 0.25, 0.45, 0.45),
     (SQUARE, "square", "square lead", -0.15, 0.4, 0.34),
@@ -131,9 +133,10 @@ pub const TRACKS: [Seat; 16] = [
     (STAB, "stab", "stab", -0.2, 0.5, 0.3),
     (REESE, "reese", "reese bass", 0.0, 0.1, 0.34),
     (GLASS, "glass", "glass", 0.35, 0.7, 0.289),
-    (SYNTH, "synth", "synth lead", 0.2, 0.55, 0.405),
+    (SYNTH, "synth", "synth lead", 0.2, 0.55, 0.332),
     (VIBES, "vibes", "vibes", -0.35, 0.6, 0.34),
-    (BASS, "bass", "bassgtr", 0.0, 0.0, 0.262),
+    (OVER, "over the sub", "sub", 0.0, 0.0, 0.145),
+    (UNDER, "under the synth", "clarinet", 0.2, 0.55, 0.247),
 ];
 
 #[derive(Default)]
@@ -484,7 +487,8 @@ fn parts() -> &'static Parts {
         }
         packet(&mut p);
         p.notes.sort();
-        p.notes.share(SUB, BASS);
+        p.notes.share(SUB, OVER, 12.0);
+        p.notes.share(SYNTH, UNDER, -12.0);
         p.pings.sort_by(f64::total_cmp);
         p
     })
@@ -501,7 +505,7 @@ fn sheet() -> Sheet {
         },
         &TRACKS,
         |id| p.of(id).to_vec());
-    sheet.swell(BASS, 0.75);
+    sheet.swell(UNDER, 0.64);
     sheet
 }
 
