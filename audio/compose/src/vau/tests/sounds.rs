@@ -221,6 +221,7 @@ fn what_moves_can_be_rewritten() {
         "(swell-to kick 0.1 0.4)",
         "(swell-to kick 0.1 0.4 1)",
         "(while lead 0.1 0.4)",
+        "(while lead 0.4)",
         "(+ (while lead 0 0.2) (hit-by kick 0 0.2))",
         "(* 1/2 (ripple 1 0 0.8))",
         "(+ 0.1 (* 1/3 (ripple 1 0 0.8)))",
@@ -1229,6 +1230,83 @@ fn a_way_goes_by_who_plays_in_a_scene() {
         let said = piece_of("test", 0, page(set)).map(|_| ()).unwrap_err();
         assert!(said.contains(why), "{set}: {said}");
     }
+}
+
+/// With no second number it is as the player is by themselves, whoever says that: the
+/// instrument, their line on the page, or nobody.
+#[test]
+fn what_is_left_out_is_the_players_own() {
+    let (growl, _) = instrument("smooth-growl").unwrap();
+    let own = knobs(growl)
+        .iter()
+        .find(|k| k.word == "fold")
+        .unwrap()
+        .default;
+    let sung = "(lead (tune (1 2) (- 2) (1 4)))";
+    let got = folded("(while lead 0.5)", sung, &[0.5, 1.5, 2.5, 3.5, 5.0]).unwrap();
+    assert_eq!(got, [0.5, 0.5, own, own, 0.5]);
+    // Two bars without the drums, two with them, two without.
+    let scene = |role: &str, drums: &str| format!("(section 2 {role} (growl (hold 1)) {drums})");
+    let hits = "(drums (loop (grid (kick \"X---------------\"))))";
+    let lines = [scene("open", ""), scene("full", hits), scene("close", "")].concat();
+    let at = |line: &Curve, bar: f64| {
+        let pts = line.points();
+        let k = pts.partition_point(|p| p.0.to_f64() <= bar);
+        let k = k.clamp(1, pts.len() - 1);
+        let ((a, x), (b, y)) = (pts[k - 1], pts[k]);
+        let along = (bar - a.to_f64()) / (b.to_f64() - a.to_f64());
+        x + (y - x) * along.clamp(0.0, 1.0) as f32
+    };
+    let near = |line: &Curve, own: f32, with: f32| {
+        let half = 0.5 * (own + with);
+        for (bar, want) in [
+            (0.5, own),
+            (1.5, half),
+            (2.1, with),
+            (2.9, with),
+            (3.5, half),
+            (4.1, own),
+            (5.5, own),
+        ] {
+            let got = at(line, bar);
+            assert!((got - want).abs() < 0.02, "bar {bar}: {got}, not {want}");
+        }
+    };
+    let wide = |player: &str, sound: &str| *stripped(player, sound, &lines).unwrap().wide.unwrap();
+    let plain = stripped("", "", &lines).unwrap();
+    near(
+        &wide("(wide (while (playing drums) 2))", ""),
+        plain.track.width,
+        2.0,
+    );
+    near(
+        &wide("(wide 1.3)", "(wide (while (playing drums) 0.5))"),
+        1.3,
+        0.5,
+    );
+    let loud = "(level (while (playing drums) -6))";
+    near(
+        &stripped(loud, "", &lines).unwrap().gain.unwrap(),
+        0.0,
+        -6.0,
+    );
+    let room = |player: &str, sound: &str| {
+        let strip = stripped(player, sound, &lines).unwrap();
+        let ride = strip.rides.iter().find(|r| r.0 == Bus::Room);
+        ride.unwrap().1.clone()
+    };
+    near(
+        &room("(room -9)", "(room (while (playing drums) -20))"),
+        -9.0,
+        -20.0,
+    );
+    // (Of which nobody says anything, it is what they have there.)
+    let theirs = plain.track.room.unwrap_or(-60.0);
+    near(
+        &room("(room (while (playing drums) -20))", ""),
+        theirs,
+        -20.0,
+    );
 }
 
 /// Every kind of every row is told by its name alone, whatever the books call so;
