@@ -731,9 +731,10 @@ crate::restored! {
         leaks: f32,
         pulls: f32,
         /// How wide they are held apart against this tube; and where that and how
-        /// far the tube is lengthened are bound for.
+        /// far the tube is lengthened are bound for, and how near a listener is at
+        /// the most.
         wide: f32,
-        bound: (f32, f32),
+        bound: (f32, f32, f32),
         /// How far the tube was lengthened to begin with, and the note's bend
         /// now (a ratio).
         pulled: f32,
@@ -786,7 +787,7 @@ impl Player {
             pulls: 0.0,
             wide: 0.0,
             pulled: 0.0,
-            bound: (0.0, 0.0),
+            bound: (0.0, 0.0, f32::MAX),
             bend: 1.0,
             window: 0.08,
             own: (1.0, 1.0),
@@ -818,12 +819,12 @@ impl Player {
     }
 
     /// The tube `fitted` for its note, with the lips as they are held on it.
-    fn takes(&mut self, fitted: &Fitted) {
+    fn takes(&mut self, fitted: &Fitted, near: f32) {
         let mouth = self.cut.mouth;
         self.cut = fitted.cut;
         self.cut.mouth = mouth;
         let pulled = (self.pulls / fitted.sharp.max(1e-3)).min(0.15);
-        self.bound = (self.leaks / fitted.against, pulled);
+        self.bound = (self.leaks / fitted.against, pulled, near);
     }
 
     /// `part` of the way on to what the tube it has taken asks: how wide the lips
@@ -831,7 +832,10 @@ impl Player {
     /// apart they are held), and how much longer the tube is for their pull.
     fn goes(&mut self, part: f32) {
         let was = self.wide;
-        let (wide, pulled) = self.bound;
+        let (wide, pulled, near) = self.bound;
+        // (Who listens steps back as fast as a bell opens: he would hear it open
+        // from as near as he had to come to hear it shut.)
+        self.near += (near - self.near).min(0.0) * part;
         if part < 1.0 {
             self.wide += (wide - self.wide) * part;
             self.pulled += (pulled - self.pulled) * part;
@@ -1171,7 +1175,7 @@ impl Brass {
         if let Mouth::Reed(lips) = &mut p.cut.mouth {
             (lips.dies, lips.grows, lips.shuts) = (1.0 / q, grows, shuts);
         }
-        p.takes(&tube);
+        p.takes(&tube, f32::MAX);
         p.goes(1.0);
         // What a listener gets: a soft note is brought nearer (half of
         // what the breath says in dB), so that it is heard, and every
@@ -1242,7 +1246,7 @@ impl Brass {
         let Some(p) = self.players.first_mut() else {
             return Vec::new();
         };
-        p.takes(&tube);
+        p.takes(&tube, f32::MAX);
         p.goes(1.0);
         (p.round, p.note, p.wide, p.tube.p) = (p.cut.round, hz, 0.0, 1000.0);
         // (Nobody holds it, so no ear trims what rings.)
@@ -1293,7 +1297,7 @@ impl Brass {
             let (tube, comes) = self.fits(note, mode, own);
             if let Some(p) = self.players.get_mut(k) {
                 p.near_to = comes;
-                p.takes(&tube);
+                p.takes(&tube, comes);
                 p.sliding = p.sliding.max(FOLLOW);
                 p.longer = (p.cut.round - p.round) / p.sliding as f32;
             }
