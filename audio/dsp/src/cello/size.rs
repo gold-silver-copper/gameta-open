@@ -180,10 +180,11 @@ pub struct Playing {
 
 impl Playing {
     /// `bow` under an arm that feels the string so: it leans in, heavier and
-    /// nearer the bridge; and where that is not enough goes back to a plain
-    /// stroke, whatever weight and place are `asked` (times its own, and
-    /// octaves nearer), and draws slower, or a string that began wrong could
-    /// stay so to its end. (Too light by the bridge or too heavy, more of the
+    /// nearer the bridge; and where that is not enough goes back toward a plain
+    /// stroke, half way from the weight that is `asked` (times its own) and all
+    /// the way from the place (octaves nearer), and draws slower, or a string
+    /// that began wrong could stay so to its end. (All the way from the weight,
+    /// a page's light bow and its hard one were nearly one sound.) (Too light by the bridge or too heavy, more of the
     /// same did not bring it round.)
     pub fn leaning(&self, mut bow: Bow, feel: &Feel, asked: impl FnOnce() -> (f32, f32)) -> Bow {
         let (lean, back) = (feel.lean(), feel.slows());
@@ -192,7 +193,7 @@ impl Playing {
         if back > 0.0 {
             let (weight, nearer) = asked();
             bow.speed *= 1.0 - 0.3 * back;
-            bow.force *= weight.max(0.1).powf(-back);
+            bow.force *= weight.max(0.1).powf(-0.5 * back);
             bow.place *= (nearer.max(0.0) * back).exp2();
         }
         bow
