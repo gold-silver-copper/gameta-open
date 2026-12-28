@@ -1912,7 +1912,7 @@ fn s_leaving(k: &Ctx, out: &mut Out, hud: &mut Hud) {
         }
     }
     // The Sun: absolute magnitude 4.83 at 10 pc.
-    out.star(DVec3::ZERO, 4.83, 10.0, crate::ephemeris::data::bv_to_rgb(0.65));
+    out.star(DVec3::ZERO, 4.83, 10.0, engine::geo::sky::bv_to_rgb(0.65));
     out.push_view(
         &cam,
         &l,
@@ -1985,7 +1985,7 @@ fn s_neighbourhood(k: &Ctx, out: &mut Out, hud: &mut Hud) {
     for (p, _, _) in &w.orion_stars {
         out.seg(DVec3::ZERO, *p, G_MARKS, [1.4, 0.7, 0.25, 0.8]);
     }
-    out.star(DVec3::ZERO, 4.83, 10.0, crate::ephemeris::data::bv_to_rgb(0.65));
+    out.star(DVec3::ZERO, 4.83, 10.0, engine::geo::sky::bv_to_rgb(0.65));
     out.push_view(
         &cam,
         &l,

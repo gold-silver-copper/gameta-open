@@ -157,35 +157,6 @@ fn fields(line: &str) -> Vec<&str> {
     out
 }
 
-/// Star colour from the B-V colour index: temperature (Ballesteros 2012),
-/// then the blackbody's colour (a fit to the Planckian locus), normalised
-/// to unit luminance-ish.
-pub fn bv_to_rgb(bv: f32) -> [f32; 3] {
-    let bv = bv.clamp(-0.4, 2.0);
-    let t = 4600.0 * (1.0 / (0.92 * bv + 1.7) + 1.0 / (0.92 * bv + 0.62));
-    let t = t / 100.0;
-    let r = if t <= 66.0 {
-        255.0
-    } else {
-        329.7 * (t - 60.0).powf(-0.133)
-    };
-    let g = if t <= 66.0 {
-        99.47 * t.ln() - 161.12
-    } else {
-        288.12 * (t - 60.0).powf(-0.0755)
-    };
-    let b = if t >= 66.0 {
-        255.0
-    } else if t <= 19.0 {
-        0.0
-    } else {
-        138.52 * (t - 10.0).ln() - 305.04
-    };
-    let c = [r, g, b].map(|v: f32| (v / 255.0).clamp(0.0, 1.0));
-    let l = 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
-    c.map(|v| v / l.max(0.05))
-}
-
 /// The catalogue: every star to magnitude 8, and every star within 60 pc.
 fn stars(csv: &[u8]) -> Result<Vec<Star>, String> {
     let text = std::str::from_utf8(csv).map_err(|e| format!("hyg: {e}"))?;
