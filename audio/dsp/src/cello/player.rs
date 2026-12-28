@@ -135,6 +135,8 @@ fn slid(asks: &[Ask], i: usize) -> f64 {
 
 /// How often a bow that is turned within a note is put anew (seconds).
 const PUT: f64 = 0.04;
+/// The most lines for which it is tried out who shares an instrument with whom.
+const MANY: usize = 6;
 /// How often a mute that is moved is put anew (samples).
 const MUTES: u64 = 64;
 
@@ -674,7 +676,8 @@ impl Cellist {
     }
 
     /// Several lines on as few instruments as have a string for every note that
-    /// sounds: all on one, or in two halves, or each on its own.
+    /// sounds. (Which lines go together is tried out: the halves of a chord may
+    /// want one string where its first and its third do not.)
     pub fn shared(
         size: &Size,
         rate: f32,
@@ -682,21 +685,51 @@ impl Cellist {
         lines: &[Vec<Ask>],
         turns: &Turns,
     ) -> Vec<Cellist> {
-        if let [_] | [] = lines {
-            return (lines.iter())
-                .map(|l| Cellist::planned(size, rate, seed, l, size.ear, turns))
-                .collect();
+        let alone = |l: &Vec<Ask>| Cellist::planned(size, rate, seed, l, size.ear, turns);
+        if lines.len() < 2 || lines.len() > MANY {
+            return lines.iter().map(alone).collect();
         }
-        if let Some(strung) = apart(size, lines) {
-            return vec![Cellist::together(
-                size, rate, seed, &strung, size.ear, turns,
-            )];
+        // Every set of lines (a bit a line) that one instrument can play.
+        let of = |set: usize| {
+            let own = (0..lines.len()).filter(|k| set >> k & 1 == 1);
+            own.filter_map(|k| lines.get(k).cloned())
+                .collect::<Vec<_>>()
+        };
+        let whole = (1usize << lines.len()) - 1;
+        let fits: Vec<Option<Vec<Vec<Ask>>>> = (0..=whole)
+            .map(|set| match set.count_ones() {
+                0 => None,
+                1 => Some(of(set)),
+                _ => apart(size, &of(set)),
+            })
+            .collect();
+        // The fewest that are all of them: for every set, the one its lowest line
+        // is in, and how many it takes.
+        let mut best = vec![(0usize, 0usize); whole + 1];
+        for set in 1..=whole {
+            let low = set & set.wrapping_neg();
+            let mut found = (usize::MAX, low);
+            for first in (1..=set).filter(|f| f & set == *f && f & low != 0) {
+                let rest = best.get(set ^ first).map_or(usize::MAX, |b| b.0);
+                if fits.get(first).is_some_and(Option::is_some) && rest < found.0.saturating_sub(1)
+                {
+                    found = (rest + 1, first);
+                }
+            }
+            if let Some(b) = best.get_mut(set) {
+                *b = found;
+            }
         }
-        let (low, high) = lines.split_at(lines.len().div_ceil(2));
-        [low, high]
-            .into_iter()
-            .flat_map(|half| Cellist::shared(size, rate, seed, half, turns))
-            .collect()
+        let (mut set, mut out) = (whole, Vec::new());
+        while let Some((_, first)) = best.get(set).copied().filter(|_| set != 0) {
+            match fits.get(first).and_then(Option::as_ref).map(Vec::as_slice) {
+                Some([one]) => out.push(alone(one)),
+                Some(some) => out.push(Cellist::together(size, rate, seed, some, size.ear, turns)),
+                None => break,
+            }
+            set ^= first;
+        }
+        out
     }
 
     /// `lines` on one instrument, an arm to each. (Each note where [`apart`] puts it.)
@@ -1296,6 +1329,12 @@ impl Cellist {
     /// Where the player put each note (of the first line).
     pub fn lies(&self) -> &[Lies] {
         self.arms.first().map_or(&[], |a| &a.lies)
+    }
+
+    /// Where each arm put the notes of its line.
+    #[cfg(test)]
+    pub(crate) fn lines(&self) -> impl Iterator<Item = &[Lies]> {
+        self.arms.iter().map(|a| a.lies.as_slice())
     }
 
     /// Whether there is nothing to play.
