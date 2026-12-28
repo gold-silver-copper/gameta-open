@@ -1,0 +1,278 @@
+; What the dubstep styles do to a bass loop, a bar at a time, and how one line
+; is written in another's holes; for their pages, `(use "bending")`, and for
+; their books. A loop is `(seq (tune ...) ...)`, each bar of it begun on the
+; root of its chord, wherever the chords go: `(re-rooted way)`.
+(use "rewriting")
+; Of a list of edits the one whose turn it is: the first the first time the
+; phrase is rewritten, then the second. (It reads what the phrase has been.)
+(op next-of ('rule m) here (eval (handed (nth (source rule here) (count (past))) '(quote ,m)) here))
+; One stroke left out; the end falling to the root and further; the first
+; half of a bar at half its pace.
+(op gapped (which m) here
+  (item-by-item (vau (n k all) there (if (= k which) (note-gone n) n)) (source m here)))
+(op sunk (m) here
+  (item-by-item (vau (n k all) there (if (= k all) '(,(called (nth (source m here) 1)) ,(note-beats n) (bend -12)) n)) (source m here)))
+(op half-pace (m) here '(tune ,@(drawn (source m here) 1 4)))
+(op drawn (m k left) here
+  (let long (* 2 (note-beats (nth m k))))
+  (if (< long left)
+    '(l (,(called (nth m k)) ,long) ,@(drawn m (+ k 1) (- left long)))
+    '(l (,(called (nth m k)) ,left))))
+; Done to its first bar and its third.
+(op in-odd ('how m) here
+  (item-by-item (vau (b k all) there
+    (if (= (mod k 2) 1) (eval (handed how '(quote ,b)) here) b)) (source m here)))
+; A loop with the first note of each bar on the root of the chord under it, and
+; the rest of the bar as far from it as it was: down to it where that is nearer.
+(op re-rooted ('chords-of m) here
+  (let under-it (source chords-of here))
+  (item-by-item (vau (b k all) there
+      (moved (- (+ (root-step (eval (called (nth under-it k)) here)) 1) (eval (first-degree (source b here) here) here)) (source b here)))
+    (source m here)))
+(op root-step (d) here (if (< 4 d) (- d 8) (- d 1)))
+; A vamp: four bars of chords written from the tune, at home at both ends if
+; the tune can stand on it there.
+(op vamp ('what turn m) here
+  (let sung (source what here))
+  (item-by-item (vau (c k all) there
+      (if (* (+ (= k 1) (= k 4)) (all-in (long-in (source (nth sung k) here)) 1 1)) '(1 1) c))
+    (eval '(four-of ,what ,turn 0) here)))
+; The first four of the eight bars of chords a tune asks for.
+(op four-of ('what turn m) here
+  (item-by-item (vau (c k all) there (if (< 4 k) '(none) c)) (eval '(harmonised ,what ,turn 0) here)))
+; For a book, that writes only what will be heard: a phrase as an edit, or
+; several, will have made it; and by which `turn` its chords, a `vamp` or
+; `four-of` it, are none that have been. (0 if there are no others.)
+(op done-to (how m) here
+  (if (if (count how) (is (called how) 'then) 0) (done-in-turn how 1 m) (eval (handed how '(quote ,m)) here)))
+(op done-in-turn (how k m) here
+  (if (< (count how) k) m (done-in-turn how (+ k 1) (done-to (nth how k) m))))
+; The first of some edits, `(l (climbing 1) ...)`, that makes of a tune what
+; it has not been, and not one bar over and over.
+(op one-that-moves (tries k m been) here
+  (let new (done-to (nth tries k) m))
+  (if (* (< k (count tries)) (+ (has-been new been) (all-alike new 2))) (one-that-moves tries (+ k 1) m been) (nth tries k)))
+(op all-alike (m k) here
+  (if (< (count m) k) 1 (if (has-been (nth m k) '(past ,(nth m 1))) (all-alike m (+ k 1)) 0)))
+(op chords-by (kind sung turn) here (eval '(,kind ,sung ,turn 0) here))
+(op a-turn-for (kind sung turn tried been) here
+  (if (< 6 tried) 0
+    (if (has-been (chords-by kind sung turn) been) (a-turn-for kind sung (+ 1 (mod turn 6)) (+ tried 1) been) turn)))
+(op follow-by (kind turn) here (if (= turn 0) '(l) '(l (rewrite way (,kind theme ,turn)))))
+; A word in every hole of a line, as long as the hole is, and nowhere else: on
+; the root its bar begins on.
+(op answering-with (line word) here
+  (item-by-item (vau (b k all) there
+    (moved (- (eval (first-degree (source b here) here) here) 1)
+      (item-by-item (vau (n i of) there
+        (if (note-rests n)
+          '(several ,@(item-by-item (vau (w j more) there '(,(called w) ,(* (note-beats n) (note-beats w)))) word))
+          '(- ,(note-beats n)))) (source b here)))) line))
+(op answer-of ('line 'word) here
+  (step '(low (low (free ,(answering-with (source line here) (source word here))))) here))
+; The kick of each bar where a line strikes, but not on the snare.
+(op kicked-with ('what m) here
+  (let whole (source what here))
+  (item-by-item (vau (d k all) there
+    (item-by-item (vau (r i of) there
+      (if (is (called r) 'kick) '(kick ,(strokes-but (source (nth whole k) here) 1 0 1)) r)) (source d here))) (source m here)))
+(op twice-as-fast (m) here '(stretch 1/2 ,m))
+; Eight bars of a line but for `long` beats from beat `at-beat` on (the first is
+; 0): somebody else is there, who has nothing but those; and in a drop, where.
+(op making-room (at-beat long 'm) here
+  (let all (played '(take 8 ,m) here))
+  (step '(seq (take ,(/ at-beat 4) ,all) (rest ,long) (skip ,(/ (+ at-beat long) 4) ,all)) here))
+(op barking (at-beat long 'm) here
+  (step '(seq (rest ,at-beat) (take ,(/ long 4) (skip ,(/ at-beat 4) (take 8 ,m)))) here))
+(op barks-at (at-beat long m) here
+  (if (count m) (item-by-item (vau (l k all) there
+      (if (if (count l) (+ (is (called l) 'making-room) (is (called l) 'barking)) 0)
+        '(,(called l) ,at-beat ,long ,(nth l 3)) (barks-at at-beat long l))) m) m))
+; How a build closes in: in which of its bars it goes twice as fast. (Where its last
+; bar can be a question or a hole nobody would hear it there; the other one begins
+; at half the pace, and goes on to the end.)
+(op a-ramp () here
+  (pick '(l (at 2 (rewrite tap twice-as-fast)) (at 3 (rewrite tap twice-as-fast))) '(l (at 2 (rewrite tap twice-as-fast twice-as-fast))) '(l (at 3 (rewrite tap twice-as-fast twice-as-fast))) '(l (at 3 (rewrite tap twice-as-fast)))))
+(op a-long-ramp () here
+  (pick '(l (every 1 (rewrite tap twice-as-fast))) '(l (at 2 (rewrite tap twice-as-fast)) (at 4 (rewrite tap twice-as-fast twice-as-fast))) '(l (at 3 (rewrite tap twice-as-fast twice-as-fast)) (at 4 (rewrite tap twice-as-fast)))
+        '(l (at 3 (rewrite tap twice-as-fast)) (at 4 (rewrite tap twice-as-fast twice-as-fast))) '(l (at 2 (rewrite tap twice-as-fast twice-as-fast)) (at 4 (rewrite tap twice-as-fast)))))
+; ---- Who is not hired in dubstep, and why ----
+; Everybody else who can play a chair is in its list, in every style. As a third voice,
+; that comes to surprise, whoever is darker than what he interrupts is out:
+; `underwater-bass`, `plain-bass`, `wide-reese`, `deep-bass`. As a sub `808-blown`, until
+; somebody has heard a drop on it. In a high key the horn and the cello do not reach a
+; tune's top, in a low one the flute not its bottom; nor does the clavinet reach the top
+; of colorbass' broken chords. Singers are rare: none here.
+; The sub, with some weight under it; the plain 808 is as much softer by itself.
+(op a-sub (who level room) here '(sub ,who (deep 1 3) (level ,(+ level (if (is who '808-bass) 7 0))) (room ,room)))
+; ---- What differs from song to song ----
+(op nearly (hot) here
+  (let warm (+ hot (/ (pick -5 -4 -3 -2 -1 1 2 3 4 5) 100)))
+  (if (= (* 4 warm) (floor (* 4 warm))) (+ warm 1/100) warm))
+; ---- The wobble: four bars of it, for two calls and two answers ----
+; It speeds up or slows down; is in triplets; swells once in two beats; stands
+; open and is bitten off; opens a little further each time, or a little less.
+(op a-sway () here '(rates ,@(broad) ,@(busy) ,@(broad) ,@(busy)))
+(op broad () here
+  (pick '(l 1 2 4 8) '(l 2 2 4 1) '(l 1/2 1/2 2 2) '(l 0 2 0 4) '(l 1 3 1 3) '(l (2 1/3) (2 2/3) 2 4) '(l 1 1 2 1/2) '(l 1/2 1/2 1/2 1/2)))
+(op busy () here
+  (pick '(l 8 4 2 1) '(l 3 3 6 3) '(l 4 (4 2/3) (4 1/3) 2) '(l 6 3 3 1) '(l 4 0 4 2) '(l 3 3 1 2) '(l 2 4 6 8) '(l 4 1/2 1/2 4)))
+; ---- The third voice: two beats, and a mouth of its own ----
+(op a-shout () here
+  (pick '(tune (8 3/2 (bend -12)) (- 1/2)) '(tune (1 1/4) (1 1/4) (8 1/2) (5 1)) '(tune (5 1/2) (8 3/2 (bend -5))) '(tune (8 1/3) (8 1/3) (8 1/3) (1 1))
+        '(tune (3 1/2) (5 1/2) (8 1)) '(tune (8 1/4) (- 1/4) (8 1/4) (- 1/4) (3 1 (bend -3)))))
+; (Or a beat of it, for a hole of a line.)
+(op a-yap () here
+  (pick '(tune (1 1/2) (8 1/2)) '(tune (8 1/3) (5 1/3) (1 1/3)) '(tune (5 1)) '(tune (8 3/4) (1 1/4)) '(tune (1 1/4) (1 1/4) (3 1/4) (5 1/4))))
+; ---- The plan of a song ----
+; A plan of a song, `(l up drop ...)`, with its builds put in: `up` is the
+; scene `climb`, and each but the first has `tap` as it was again.
+(op built (plan) here
+  (item-by-item (vau (x k all) there
+    (if (is x 'up) (if (ups-before plan k) '(several (rewrite tap as-written) climb) 'climb) x)) plan))
+(op ups-before (plan k) here
+  (if (= k 1) 0 (+ (is (nth plan (- k 1)) 'up) (ups-before plan (- k 1)))))
+; Never three drops on end, the last one of the song among them: before a third
+; the scene `between-them` is played. (`breathed` a plan, and what is to be said
+; after it, before the last.)
+(op breathed (between-them plan) here
+  (item-by-item (vau (x k all) there
+    (if (is x 'drop) (if (a-third (drops-till plan k)) '(several ,between-them drop) x) x)) plan))
+(op breath-after (between-them plan) here
+  (if (a-third (+ 1 (drops-till plan (count plan)))) '(l ,between-them) '(l)))
+(op a-third (many) here (* (< 2 many) (= (mod many 2) 1)))
+; How many drops there are on end up to the `k`th thing of a plan.
+(op drops-till (plan k) here
+  (if (< k 1) 0
+    (if (is (nth plan k) 'drop) (+ 1 (drops-till plan (- k 1)))
+      (if (+ (is (nth plan k) 'up) (is-a-scene (nth plan k))) 0 (drops-till plan (- k 1))))))
+(op is-a-scene (x) here (if (count x) (is (called x) 'section) 0))
+; Ways over a seam (songs/seams.vau) in which one voice is alone: everybody else
+; has stopped, but for whoever has the tune. It says the end of what it will play
+; there, or sings into it. Of two who can ask it is the one who does not begin
+; there: who asks waits for the answer. (One alone is not asked what it says.)
+(op asks ('old 'new beats '...who) here
+  (let those (those-in new who 1 here))
+  (if (count those)
+    (left-alone 'already old new beats '(who ,(if (= (count those) 1) (nth those 1) (who-waits new those 1 here))) here) '(par)))
+(op who-waits (new those k there) here
+  (if (< (count those) k) (nth those 1)
+    (if (waits-there (line-of new (nth those k) there) there) (nth those k) (who-waits new those (+ k 1) there))))
+(op waits-there (m there) here
+  (let bars-of (written-out (source (sung-word m '(all riff retort) 1) there) there))
+  (note-rests (nth (written-out (nth bars-of 1) there) 1)))
+; (Into a calm, a bar long, over the chord there was: that is not cut off.)
+(op sings-in ('old 'new beats '...who) here (left-alone 'upbeat old new beats who here))
+(op left-alone (how old new beats who there) here
+  '(par (only-left ,beats ,@who ,@(those-in old (if (* (is how 'upbeat) (< 3 beats)) '(w lead held) '(w lead)) 1 there)) ,(eval '(,how ,old ,new ,beats ,@who) there)))
+; A loop that never stops: it is there before the scene that it begins, far off,
+; out of nothing and by itself; and it goes on into one that has it not, from far off.
+(op comes-near ('old 'new beats '...who) here
+  '(par (only-left ,beats ,@who ,@(those-in old '(w lead) 1 here)) (growing-in ,beats (far ,(taken-from new who here)))))
+(op goes-far ('old 'new beats '...who) here
+  (let those (who-goes old new who here))
+  (if (count those) '(overhanging ,beats (far ,(taken-from old those here))) '(par)))
+; A page with something done to each seam of its song, `(how seam)`.
+(op each-seam ('how page) here
+  '(page ,@(but-last page)
+     ,(item-by-item (vau (x k all) there
+         (if (a-seam x) (eval (handed how '(quote ,x)) here) x)) (nth page (count page)))))
+; A song that would be cut straight into a drop from somewhere that is none: there
+; is a hole before it, or whoever has the tune is alone.
+(op never-cold (page) here
+  (let lines (nth page (count page)))
+  '(page ,@(but-last page)
+     ,(item-by-item (vau (x k all) there
+         (if (if (is x 'drop) (* (- 1 (a-seam (nth lines (- k 1)))) (- 1 (is (scene-ahead lines (- k 1)) 'drop))) 0)
+           '(several (seam ,(scene-ahead lines (- k 1)) drop (stop-short 2 lead)) drop) x)) lines)))
+(op a-seam (x) here (if (count x) (is (called x) 'seam) 0))
+(op scene-ahead (lines k) here (if (count (nth lines k)) (scene-ahead lines (- k 1)) (nth lines k)))
+; ---- The wobble, `(rates 1 2 4 ...)`, a beat an item ----
+; Every mouth twice as quick, or half; a bass that wobbles as another's sway
+; will be when that is done to it: one string moves both.
+(op faster (m) here (item-by-item (vau (r k all) there (rate-by 2 r)) (source m here)))
+(op slower (m) here (item-by-item (vau (r k all) there (rate-by 1/2 r)) (source m here)))
+(op rate-by (by r) here
+  (if (count r) '(,(rate-by by (called r)) ,(nth r 1))
+    (if (is r '-) r (a-rate (* by (eval r here)) (eval r here)))))
+(op a-rate (new was) here (if (= was 0) 0 (if (+ (< 8 new) (< new 1/2)) was new)))
+(op wobbled-as ('how 'sway 'm) here (step '(wobbled ,(done-to how (source sway here)) ,m) here))
+; ---- How a tune is made of two bars and an end ----
+; One bar comes back as it was, so that it can be followed; the other goes over
+; it, whole or half of it and a silence, and has the one highest place. Seven
+; ways to set them; in two of them a bar of the tune itself goes home.
+(op half-said (m) here '(tune ,@(window 0 2 m) (- 2)))
+(op raised-over (bar other) here
+  (let by (- (+ (furthest other 1) 1) (furthest bar 1)))
+  (if (< 0 by) (moved by bar) bar))
+(op last-sounding (bar k) here
+  (if (note-rests (nth bar k)) (last-sounding bar (- k 1)) (called (nth bar k))))
+(op homing (m) here (moved (- 1 (eval (last-sounding m (count m)) here)) m))
+(op a-tune-of (bar other end) here
+  (let over-it (raised-over (if (= (pick 0 0 1) 1) (half-said other) other) bar))
+  (let up (moved (pick 1 2 1 2 3) bar))
+  (pick '(seq ,bar ,up ,bar ,end)
+        '(seq ,bar ,over-it ,bar ,end)
+        '(seq ,bar ,bar ,over-it ,end)
+        '(seq ,over-it ,bar ,bar ,end)
+        '(seq ,bar ,bar ,over-it ,(homing bar))
+        '(seq ,bar ,over-it ,bar ,(homing over-it))
+        '(seq ,(half-said bar) ,bar ,over-it ,end)))
+; How a close stands: a line seven bars long, and in the eighth what it is at
+; home.
+(op till-home ('line 'at-home) here (step '(seq (take 7 (loop ,line)) (free ,at-home)) here))
+; An end that is not a fade: the tune or the bass is left without drums, six bars
+; of it, over chords from far off; and then everybody strikes once, at home. What
+; rings is a chord struck by somebody who can only fade, `toll`: let go after a bar,
+; it is the hall that carries it out over the end of the page. (Whatever is held to
+; that end is cut there; a pad, a horn and a bow swell after the blow, `clean-keys`
+; beat up and down, and how hard a wobble is struck says how far it opens, and not
+; how loud it is.)
+(op closing-blow ('...lines) here
+  '(l (section 8 close ,(nearly 0.7) (over (seq (take 6 (loop way)) (chords (1 2)))) ,@lines
+        (held (far (take 6 (loop (low way))))) (toll (seq (rest 24) (low (chords (1 1))) (rest 4)))
+        (drums (seq (rest 24) (grid (kick "X---------------") (crash "X---------------"))))
+        (sub (seq (rest 24) (low (low (low (free (tune (1 1 hard) (- 7)))))))))))
+; (A choice is drawn by how it is written: what is changed in one of the things it
+; chooses from is changed after it, and no song is another for it.)
+; A last blow after the basses alone: with the sub under them.
+(op over-its-sub (parting) here
+  (let ending (nth parting 1))
+  (if (says (players-of ending) 'lead) parting
+    '(l ,(item-by-item (vau (line k all) there
+        (if (if (count line) (is (called line) 'sub) 0) '(sub (seq (take 6 (loop (roots (low (low (low way)))))) ,(nth (nth line 1) 2))) line)) ending))))
+; A way up through the four bars of a build: one long breath of noise; a
+; shorter one and two short; or the growl by itself, quicker and quicker.
+(op a-way-up () here
+  (landing (pick '(wind (rise 4)) '(wind (seq (rise 2) (rise 1) (rise 1/2) (rise 1/2)))
+        '(growl (loud -7 (wobbled (rates 1 1 1 1 2 2 2 2 3 3 4 4 6 6 8 8) (low (loop (roots (low way))))))))))
+; (The noise is written from where it lands: its last breath is the last bar.)
+(op landing (line) here
+  (if (is line '(wind (rise 4))) '(wind (last 4 (rise 4)))
+    (if (is (called line) 'wind) '(wind (par (seq (rise 2) (rise 1) (rest 1)) (last 1 (rise 1)))) line)))
+; Players of whom nobody sits in two chairs: if whoever is to strike the last blow
+; has the tune or the keys already, the other one strikes it; an `epiano` if both have.
+(op one-chair-each (band) here
+  (let sitting (item-by-item (vau (l k all) there (if (says '(l lead keys) (called l)) l '(none))) band))
+  (item-by-item (vau (l k all) there
+    (if (is (called l) 'toll) '(toll ,(who-strikes (nth l 1) sitting) ,@(tail l)) l)) band))
+(op who-strikes (who sitting) here
+  (if (says sitting who) (if (says sitting 'grand) (if (says sitting 'worn-keys) 'epiano 'worn-keys) 'grand) who))
+; What is over a build, and a scene, that nobody leaves before their end, since a
+; seam says who stops; and with somebody under a tune that was alone.
+(op edge-for-a-seam (edge) here
+  (item-by-item (vau (line k all) there
+      (if (says '(all out breath) (called line)) '(none) (if (says '(all wind lead) (called line)) '(wind (last 2 (rise 2))) line))) edge))
+(op left-to-a-seam (scene under-it) here
+  (let whole (edgeless scene))
+  (if (< (count (players-of whole)) 3) '(section ,@whole ,under-it) whole))
+; ---- A bar of half-time drums ----
+; A kick on the one and some more, none under the snare; the snare on three,
+; and what a hand does before and after it. (Put together of small pieces: a
+; song seldom has another's.)
+(op a-kick () here
+  (join "X" (pick "---" "--X" "-X-" "---") (pick "----" "--X-" "X---" "-X--" "---X") (pick "----" "--X-" "---X" "-X--") (pick "X---" "----" "--X-" "-X--" "X-X-")))
+(op a-few-kicks () here
+  (join "X---" (pick "----" "--X-" "----" "---x") (pick "----" "--X-" "---x" "-X--") (pick "----" "--X-" "x---" "-x--" "---x")))
+(op a-snare () here
+  (join (pick "--------" "----o---" "------o-" "-------o" "--o-----" "--------") (pick "X-------" "X-----x-" "X--x----" "X----x--" "X------x" "X---x---" "X--o--o-")))

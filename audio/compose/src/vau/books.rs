@@ -179,6 +179,21 @@ pub(super) const TRAP_STYLES: &[(&str, &str)] = &[
 
 /// A book by its name.
 pub fn shelf(name: &str) -> Option<String> {
+    if std::env::var_os("DUB_BEFORE").is_some() {
+        let old = match name {
+            "bending" => Some(include_str!("../../songs-before/bending.vau")),
+            "seams" => Some(include_str!("../../songs-before/seams.vau")),
+            "style-dubstep-brostep" => Some(include_str!("../../songs-before/brostep.vau")),
+            "style-dubstep-riddim" => Some(include_str!("../../songs-before/riddim.vau")),
+            "style-dubstep-tearout" => Some(include_str!("../../songs-before/tearout.vau")),
+            "style-dubstep-colorbass" => Some(include_str!("../../songs-before/colorbass.vau")),
+            "style-dubstep-deep" => Some(include_str!("../../songs-before/deep.vau")),
+            _ => None,
+        };
+        if let Some(old) = old {
+            return Some(old.to_owned());
+        }
+    }
     if let Some(text) = held(name) {
         return Some(text.to_owned());
     }
