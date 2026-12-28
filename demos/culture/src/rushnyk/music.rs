@@ -13,6 +13,8 @@ use synth::score::{Note, Song, Sound};
 use std::sync::OnceLock;
 
 pub const BPM: f32 = 120.0;
+/// Bench only: the one track that plays.
+pub static ONLY: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 /// Total length in 4/4 bars (paired 2/4 kolomyika measures).
 pub const BARS: f64 = 96.0;
 /// Seconds per bar at 120 BPM.
@@ -554,7 +556,7 @@ pub fn song() -> Song {
         echo: 0.16,
         ..song::Bus::default()
     };
-    build_song(BPM, bus, BARS as usize, &TRACKS, |id| p.of(id).to_vec())
+    build_song(BPM, bus, BARS as usize, &TRACKS, |id| if id == ONLY.load(std::sync::atomic::Ordering::Relaxed) { p.of(id).to_vec() } else { Vec::new() })
 }
 
 engine::follow! {
