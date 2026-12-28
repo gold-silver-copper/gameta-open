@@ -34,6 +34,19 @@ mod stage;
 
 
 fn main() -> Result<(), String> {
+    if std::env::args().any(|a| a == "--harps") {
+        // (Scratch: both films' scores, one after the other.)
+        let exe = std::env::current_exe().map_err(|e| e.to_string())?;
+        for film in ["lernen", "das-werk"] {
+            println!("@F {film}");
+            let done = std::process::Command::new(&exe)
+                .args([format!("movies/{film}.film"), "--wav".into(), format!("{film}.wav")])
+                .status()
+                .map_err(|e| e.to_string())?;
+            println!("@D {film} {done}");
+        }
+        return Ok(());
+    }
     let launch = window::Launch::from_env(window::Seeded::No)?;
     let args = &launch.args;
     if args.iter().any(|a| a == "--sets") {
