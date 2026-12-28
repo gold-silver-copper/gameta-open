@@ -211,6 +211,10 @@ fn a_seam_gives_nobody_chords_out_of_reach() {
             "{way}: {down:?}"
         );
     }
+    // (A trombone had the chord that leans two tones over its top.)
+    let song = page_as("breakcore", "gaze", 93_075).unwrap();
+    let song = piece_of("breakcore", 93_075, song).unwrap();
+    assert_eq!(super::growing::every_part_is_in_reach(&song), None);
     // (Planted: a tune that is free, one note at a time, stands where it is.)
     let (asked, reached) = of("grand", "(as-it-is 4 keys)");
     assert!(reached && !asked.is_empty(), "{asked:?}");
