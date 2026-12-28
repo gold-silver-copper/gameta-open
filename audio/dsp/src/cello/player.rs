@@ -138,7 +138,8 @@ const PUT: f64 = 0.04;
 /// How often an arm is reckoned anew (samples of its own rate): between, bow and
 /// fingers go straight on. (They move under 15 times a second. Every second sample
 /// they were a seventh of what a bowed player costs in a browser.)
-const REACH: u64 = 16;
+pub static STEP: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(16);
+fn reach() -> u64 { STEP.load(std::sync::atomic::Ordering::Relaxed) }
 /// The most lines for which it is tried out who shares an instrument with whom.
 const MANY: usize = 6;
 /// The most bows on one instrument. (Four were heard, blind, where a chord stands
@@ -1219,10 +1220,10 @@ impl Arm {
             mute,
             phase: 0.0,
             wander: [
-                Wander::new(rate / REACH as f32, 2.5, seed ^ 0x1111),
-                Wander::new(rate / REACH as f32, 3.5, seed ^ 0x2222),
-                Wander::new(rate / REACH as f32, 1.5, seed ^ 0x3333),
-                Wander::new(rate / REACH as f32, 0.8, seed ^ 0x4444),
+                Wander::new(rate / reach() as f32, 2.5, seed ^ 0x1111),
+                Wander::new(rate / reach() as f32, 3.5, seed ^ 0x2222),
+                Wander::new(rate / reach() as f32, 1.5, seed ^ 0x3333),
+                Wander::new(rate / reach() as f32, 0.8, seed ^ 0x4444),
             ],
             lies,
             notes,
@@ -1286,7 +1287,7 @@ impl Arm {
 
     /// Where the bow and the hand are for the next `steps` samples (one or two).
     fn moves(&mut self, how: &Playing, rate: f32, steps: u32) -> Hand {
-        let into = self.frame % REACH;
+        let into = self.frame % reach();
         if into == 0 {
             // (Begun, or taken up: it is where it is.)
             self.was = if self.fresh {
@@ -1295,9 +1296,9 @@ impl Arm {
             } else {
                 self.to
             };
-            self.to = self.reckoned(how, rate, self.frame + REACH, REACH as u32);
+            self.to = self.reckoned(how, rate, self.frame + reach(), reach() as u32);
         }
-        let x = (into as f32 + 0.5 * (steps - 1) as f32) / REACH as f32;
+        let x = (into as f32 + 0.5 * (steps - 1) as f32) / reach() as f32;
         self.frame += u64::from(steps);
         let now = self.was.toward(&self.to, x);
         self.bow = now.bow;
@@ -1377,7 +1378,7 @@ impl Cellist {
     pub fn take_up(&mut self, at: f64) {
         let rate = self.cello.rate();
         // (Where an arm is reckoned anew.)
-        let frame = ((at.max(0.0) * f64::from(rate)) as u64) / REACH * REACH;
+        let frame = ((at.max(0.0) * f64::from(rate)) as u64) / reach() * reach();
         if frame == 0 {
             return;
         }
