@@ -57,13 +57,17 @@
 (op cr-chant () here
   (let verse (cr-verse))
   '(seq ,verse ,(cr-over-it) ,verse ,(cr-close)))
+(op of-bars (n m) here (form-of n (nth m 2) (nth m 3) m))
 (op whole-song () here
   (let bpm (a-tempo))
   (let key-of (a-key))
   (let tonic (ds-tonic (nth key-of 1)))
   (let chant (cr-chant))
   (let turn (between 1 6))
-  (let other-turn (+ 1 (mod (+ turn (between 0 4)) 6)))
+  (let d1 (between 0 4))
+  (let other-turn (+ 1 (mod (+ turn d1) 6)))
+  (let d2 (mod (+ d1 (between 1 4)) 5))
+  (let third-turn (+ 1 (mod (+ turn d2) 6)))
   ; ---- Who is down there, each where all of their part can be played ----
   (let lead-is (ds-lead tonic -4 9))
   (let second-is (ds-second tonic))
@@ -86,12 +90,14 @@
   (let by-second (vau (m) there '(second (loop ,(ds-seated second-is tonic -4 9 77 m)))))
   (let beside-it '(second (loop ,(ds-seated second-is tonic -11 19 77 '(free shadow)))))
   (let voices-of '(l (against way) (in-organum way) as-tenor))
-  ; ---- The order of the rooms ----
-  ; What is before the first vault, nothing, a room, a long one or two of them; and
-  ; how many are after it: more than two would be a valley.
-  (let plan (pick '(p nothing 2) '(p one 2) '(p long 1) '(p long 2) '(p two 1) '(p two 2)))
-  (let before (nth plan 1))
-  (let after-it (eval (nth plan 2) here))
+  ; ---- Five architectures: 1 vault late, 1 vault early + quiet homecoming,
+  ; 2 vaults (weight 2), 2 vaults with a calm rise, and 3 vaults ----
+  (let arch (between 1 6))
+  (let is-a (= arch 1))
+  (let is-b (= arch 2))
+  (let is-c (+ (= arch 3) (= arch 4)))
+  (let is-d (= arch 5))
+  (let is-e (= arch 6))
   ; Who is in the first vault; who goes on from there through every room into the
   ; last; who comes to them on the way; and who is new in the last vault, and was
   ; in the rooms before the first.
@@ -100,15 +106,88 @@
   (let goes-on (if harps-vault organ-line monks-line))
   (let comes-too (if harps-vault harp-line organ-line))
   (let last-guest (if harps-vault monks-line harp-line))
-  ; (1 is only before a vault, 6 is nothing and only before a room: one of the two
-  ; who sing has the tune as it is before anything is done to it.)
-  (let opening (if (is before 'nothing) (between 1 5) (between 2 6)))
+  ; ---- Per-architecture room and vault choices (strictly <= 8 bars between vaults) ----
+  ; Arch A (1 vault late): 2 or 3 descending rooms, then one vast vault (8 or 12 bars).
+  (let a-r1-bars (pick 4 8))
+  (let a-r1-role (pick 'still 'still 'quiet))
+  (let a-r2-bars (pick 4 8))
+  (let a-r2-role (pick 'still 'quiet))
+  (let a-has-r3 (if (= (+ a-r1-bars a-r2-bars) 16) (pick 0 1) 1))
+  (let a-r3-role (pick 'still 'quiet 'rise))
+  (let a-v-bars (pick 8 12))
+  (let a-body (+ a-r1-bars a-r2-bars (if a-has-r3 4 0) a-v-bars))
+  ; Arch B (1 vault early + quiet homecoming): optional pre-room, early vault (8/12),
+  ; deep catacombs (8..12), quiet sanctum homecoming (8).
+  (let b-pre (pick 0 4))
+  (let b-pre-role (pick 'still 'quiet))
+  (let b-v-bars (if b-pre 8 (pick 8 12)))
+  (let b-d1-bars (pick 4 8))
+  (let b-d2-has (if (= b-d1-bars 4) 1 (pick 0 1)))
+  (let b-d2-role (pick 'still 'quiet))
+  (let b-home-role (pick 'still 'quiet))
+  (let b-body (+ b-pre b-v-bars b-d1-bars (if b-d2-has 4 0) 8))
+  ; Arch C (2 vaults, classic + varied): before (0/4/8/4+4), vault1 (4/8),
+  ; between (4, 8, or 4+4 with goes-on across seam), vault2 (8/12).
+  (let c-before (pick 'nothing 'short 'qshort 'long 'qlong 'two))
+  (let c-before-bars (if (is c-before 'nothing) 0 (if (+ (is c-before 'short) (is c-before 'qshort)) 4 8)))
+  (let c-v1-bars (if (= c-before-bars 8) (pick 4 8) 8))
+  (let c-mid (pick 'one-still 'one-quiet 'long-still 'two-still 'two-warm 'two-cool 'two-warm))
+  (let c-mid-bars (if (+ (is c-mid 'one-still) (is c-mid 'one-quiet)) 4 8))
+  (let c-v2-bars (if (< (+ c-before-bars c-v1-bars c-mid-bars) 24) (pick 8 12) 8))
+  (let c-body (+ c-before-bars c-v1-bars c-mid-bars c-v2-bars))
+  ; Arch D (2 vaults + calm rise): before (0/4/8), vault1 (4/8), still/quiet 4 + rise 4, vault2 (8/12).
+  (let d-before (pick 'nothing 'short 'qshort 'long))
+  (let d-before-bars (if (is d-before 'nothing) 0 (if (+ (is d-before 'short) (is d-before 'qshort)) 4 8)))
+  (let d-v1-bars (if (= d-before-bars 8) (pick 4 8) 8))
+  (let d-mid1-role (pick 'still 'quiet))
+  (let d-v2-bars (if (< (+ d-before-bars d-v1-bars 8) 24) (pick 8 12) 8))
+  (let d-body (+ d-before-bars d-v1-bars 8 d-v2-bars))
+  ; Arch E (3 vaults): vault1 (4/8), gap1 (4), vault2 (4/8), gap2 (4 or 4+4), vault3 (8).
+  (let e-v1-bars (pick 4 8))
+  (let e-g1-role (pick 'still 'quiet))
+  (let e-v2-bars (if (= e-v1-bars 8) (pick 4 8) 8))
+  (let e-g2 (pick 'one-still 'one-quiet 'two-warm))
+  (let e-g2-bars (if (is e-g2 'two-warm) 8 4))
+  (let e-body (+ e-v1-bars 4 e-v2-bars e-g2-bars 8))
+  ; Total body bars (before opening and closing).
+  (let body-bars (if is-a a-body (if is-b b-body (if is-c c-body (if is-d d-body e-body)))))
+  ; Opening: none (6), 4 bars (1..5), or 8 bars (7..8, only when body <= 36).
+  ; (No opening is only allowed when the song stays >= 24 bars before close.)
+  (let may-no-open (< 23 body-bars))
+  (let may-open-8 (< body-bars 37))
+  (let opening
+    (if is-e
+      (if may-no-open (pick 1 2 3 4 5 6) (between 1 5))
+      (if (* may-no-open may-open-8) (pick 1 2 3 4 5 6 7 8)
+        (if may-no-open (between 1 6)
+          (if may-open-8 (pick 1 2 3 4 5 7 8) (between 1 5))))))
+  (let open-bars (if (= opening 6) 0 (if (< opening 6) 4 8)))
+  (let pre-close (+ open-bars body-bars))
+  ; Close: 4 or 8 bars; 8-bar close only when 28 <= pre-close <= 40 so total stays in
+  ; 28..48 bars (93..213 s) and the homecoming falls in the last third.
+  (let can-close-8 (* (< 27 pre-close) (< pre-close 41)))
+  (let close-kind (if can-close-8 (pick 1 2 3 4 5 6) (pick 1 2)))
   ; Two who sing it, by turns.
   (let first-is-lead (if (= opening 6) 1 (pick 0 1)))
   (let singer (vau (nth-one) there (if (= (mod (+ nth-one first-is-lead) 2) 0) (by-lead '(free theme)) (by-second '(free theme)))))
-  (let warm (pick '(l) '(l (as-a quiet) (hotter 0.12))))
   (let further '(l (rewrite theme wheeled) (rewrite toll counted)))
   (let the-other-sings '(l (left-by ,(called (singer 1))) (joined-by ,(singer 2)) (joined-by ,comes-too)))
+  ; Harmony check for Arch B/E third chordal turn so `way` never rewrites to itself.
+  (let mir-chant (eval '(mirrored (quote ,chant)) here))
+  (let half-chant (eval '(halves-traded (quote ,chant)) here))
+  (let mir-way (eval '(harmonised-in-triads ,mir-chant ,other-turn 0) here))
+  (let half-way (eval '(harmonised-in-triads ,half-chant ,third-turn 0) here))
+  (let refit-half (if (ds-same mir-way half-way 1) '(l) '(l (rewrite way (harmonised-in-triads theme ,third-turn)))))
+  ; Which phrases are actually used by this architecture (none prepared unused).
+  (let uses-room (+ is-a (* is-b (< 0 b-pre)) (* is-c (< 0 c-before-bars)) (* is-d (< 0 d-before-bars))))
+  (let uses-depth (+ is-a is-b is-c is-d is-e))
+  (let room-bars (if is-a a-r1-bars (if is-b 4 (if is-c (if (+ (is c-before 'long) (is c-before 'qlong)) 8 4) (if (is d-before 'long) 8 4)))))
+  (let room-role (if is-a a-r1-role (if is-b b-pre-role (if is-c (if (+ (is c-before 'qshort) (is c-before 'qlong)) 'quiet 'still) (if (is d-before 'qshort) 'quiet 'still)))))
+  (let depth-bars (if is-a a-r2-bars (if is-b b-d1-bars (if (* is-c (is c-mid 'long-still)) 8 4))))
+  (let depth-role (if is-a a-r2-role (if (* is-c (+ (is c-mid 'one-quiet) (is c-mid 'two-cool))) 'quiet (if is-d d-mid1-role (if is-e e-g1-role 'still)))))
+  (let depth-breath (if (+ (* is-c (+ (is c-mid 'two-still) (is c-mid 'two-warm) (is c-mid 'two-cool))) is-d (* is-e (is e-g2 'two-warm))) '(l) (pick '(l) '(l) '(l (breath 1)))))
+  (let v1-bars (if is-a a-v-bars (if is-b b-v-bars (if is-c c-v1-bars (if is-d d-v1-bars e-v1-bars)))))
+  (let uses-sanctum is-b)
   '(page
     ; crypt: a chant on few notes, and a bell that counts its verses
     (use "forms")
@@ -121,41 +200,146 @@
     (phrase figure ,(pick '(arp 1 way) '(arp 2 way) '(arp 1 way) '(arp 3/2 way)))
     ,@(if bass-too '(l (phrase ground (tune ,@(pick '(n (^1 4)) '(n (^1 3) (^5 1)) '(n (^1 2) (^3 2)) '(n (^1 1) (^5 3)))
                          ,@(pick '(n (^5 4)) '(n (^3 4)) '(n (^1 4)) '(n (^5 2) (^3 2)) '(n (^3 1) (^1 3)))))) '(l))
-    ,@(if (is before 'nothing) '(l) '(l (phrase room ,(if (is before 'long)
-      '(section 8 still ,(warmth 0.33) (over way) ,(singer 1) ,bell-line ,last-guest (enters 5 ,comes-too) (at 5 (rewrite theme wheeled)))
-      '(section 4 still ,(warmth 0.33) (over way) ,(singer 1) ,bell-line ,last-guest)))))
-    (phrase depth (section 4 still ,(warmth 0.3) (over way) ,(singer 1) ,bell-line ,goes-on ,@(pick '(l) '(l) '(l (breath 1)))))
+    ,@(if uses-room '(l (phrase room ,(if (= room-bars 8)
+      '(section 8 ,room-role ,(warmth (if (is room-role 'quiet) 0.43 0.33)) (over way) ,(singer 1) ,bell-line ,last-guest (enters 5 ,comes-too) (at 5 (rewrite theme wheeled)))
+      '(section 4 ,room-role ,(warmth (if (is room-role 'quiet) 0.43 0.33)) (over way) ,(singer 1) ,bell-line ,last-guest)))) '(l))
+    ,@(if uses-depth '(l (phrase depth ,(if (= depth-bars 8)
+      '(section 8 ,depth-role ,(warmth (if (is depth-role 'quiet) 0.42 0.3)) (over way) ,(singer 1) ,bell-line ,goes-on (enters 5 ,comes-too) (at 5 (rewrite theme wheeled) (rewrite toll counted)))
+      '(section 4 ,depth-role ,(warmth (if (is depth-role 'quiet) 0.42 0.3)) (over way) ,(singer 1) ,bell-line ,goes-on ,@depth-breath)))) '(l))
+    ,@(if uses-sanctum '(l (phrase sanctum
+      (section 8 ,b-home-role ,(warmth (if (is b-home-role 'quiet) 0.48 0.36)) (over way) ,organ-line ,last-guest ,bell-line ,(by-lead '(free theme)) (enters 5 ,beside-it)))) '(l))
     (phrase vault
-      (section 8 full ,(warmth 0.8) (over way) ,organ-line ,@(if bass-too '(l ,bass-line) '(l)) ,(by-lead '(free theme)) ,bell-line ,vault-guest
-        (at 5 (rewrite theme wheeled))))
+      ,(if is-a
+        '(section ,a-v-bars full 1 (over way) ,organ-line ,@(if bass-too '(l ,bass-line) '(l)) ,(by-lead '(free theme)) ,bell-line ,vault-guest ,last-guest (enters 5 ,beside-it))
+        (if (= v1-bars 4)
+          '(section 4 full ,(warmth 0.8) (over way) ,organ-line ,@(if bass-too '(l ,bass-line) '(l)) ,(by-lead '(free theme)) ,bell-line ,vault-guest)
+          '(section ,v1-bars full ,(warmth 0.8) (over way) ,organ-line ,@(if bass-too '(l ,bass-line) '(l)) ,(by-lead '(free theme)) ,bell-line ,vault-guest
+            (at 5 (rewrite theme wheeled)) ,@(if (= v1-bars 12) '(l (enters 9 ,last-guest)) '(l))))))
     (song ,(a-name)
       ,@(ds-head key-of bpm (a-meter) '(who ,organ-is ,bass-is ,lead-is ,second-is ,monks-are ,bell-is)
         '(harp ,harp-is (level ,(between -3 0)) (pan ,(pick 0.14 -0.14)) (room -8)))
-      ,@(if (= opening 6) '(l) '(l ,(nth '(l
+      ,@(if (= opening 6) '(l) '(l ,(nth '(opens
         (section 4 open ,(warmth 0.24) (over way) ,bell-line ,organ-line)
         (section 4 open ,(warmth 0.22) (over way) ,(ds-from-far (singer 2)))
         (section 4 open ,(warmth 0.29) (over way) ,organ-line ,(ds-from-far (singer 2)) ,@(pick '(l) '(l (out 2 organ)) '(l (breath 1))))
         (section 4 open ,(warmth 0.69) (over way) ,organ-line ,@(if bass-too '(l ,bass-line) '(l)) ,(by-lead '(free theme)))
-        (section 4 open ,(warmth 0.27) (over way) ,bell-line ,monks-line ,(ds-from-far (singer 2)) ,@(pick '(l) '(l (out 2 monks))))) opening)))
-      ; (In the vault the chant goes a note further round, twice.)
-      ,@(if (is before 'nothing) '(l) '(l room ,@(if (is before 'two) '(l ,@further (rewrite room ,@the-other-sings) room) '(l)) ,@further))
-      vault
-      ; Down there it is upside down, over other chords.
-      (rewrite theme (back-to motif) mirrored)
-      (rewrite way (harmonised-in-triads theme ,other-turn))
-      (rewrite toll counted)
-      ,@(if (= after-it 2) '(l depth ,@further (rewrite depth ,@warm ,@the-other-sings)) '(l))
-      depth
-      ; Home, everyone there, and against itself.
-      (rewrite theme (back-to motif))
-      (rewrite way (harmonised-in-triads theme ,turn) brought-home)
-      (rewrite toll ringing)
-      (rewrite shadow ,(nth voices-of (between 1 3)))
-      (rewrite vault the-finale (left-by at) (joined-by ,last-guest) (joined-by (enters 5 ,beside-it)))
-      vault
-      ,@(pick
-        '(l (section 4 close ,(warmth 0.23) (over (chords (1 4))) ,(ds-from-far (singer 1))))
-        '(l (rewrite toll as-written) (section 8 close ,(warmth 0.3) (over way) ,bell-line ,(ds-from-far monks-line) ,(ds-leaving (ds-from-far (singer 2)))))
-        '(l (section 8 close ,(warmth 0.27) (over way) ,(ds-leaving organ-line) ,(ds-leaving (singer 1))))
-        '(l (rewrite toll as-written) (section 8 close ,(warmth 0.33) (over way) ,bell-line ,(ds-leaving harp-line) ,(ds-from-far (singer 2))))
-        '(l (rewrite toll as-written) (section 8 close ,(warmth 0.41) (over way) ,(ds-leaving organ-line) ,@(if bass-too '(l ,(ds-leaving bass-line)) '(l)) ,bell-line ,(ds-leaving (by-lead '(free theme)))))))))
+        (section 4 open ,(warmth 0.27) (over way) ,bell-line ,monks-line ,(ds-from-far (singer 2)) ,@(pick '(l) '(l (out 2 monks))))
+        (section 4 open ,(warmth 0.24) (over way) ,bell-line ,organ-line)
+        (section 8 open ,(warmth 0.24) (over way) ,bell-line ,organ-line (enters 5 ,(ds-from-far (singer 2))) (at 5 (rewrite toll counted)))
+        (section 8 open ,(warmth 0.27) (over way) ,bell-line ,monks-line ,(ds-from-far (singer 2)) (enters 5 ,organ-line) (at 5 (rewrite toll counted)))) opening)))
+      ,@(if is-a
+        ; Arch A: long descent through quiet chambers, then one vast homecoming vault.
+        '(l
+          room
+          (rewrite theme (back-to motif) mirrored)
+          (rewrite way (harmonised-in-triads theme ,other-turn))
+          (rewrite toll counted)
+          depth
+          ,@(if a-has-r3 '(l
+            ,@further
+            (rewrite depth (of-bars 4) (left-by at) (left-by enters)
+              ,@(if (is a-r3-role 'rise) '(l (as-a rise) (hotter 0.2)) (if (is a-r3-role 'quiet) '(l (as-a quiet) (hotter 0.1)) '(l (as-a still))))
+              ,@the-other-sings)
+            depth) '(l))
+          (rewrite theme (back-to motif))
+          (rewrite way (harmonised-in-triads theme ,turn) brought-home)
+          (rewrite toll ringing)
+          (rewrite shadow ,(nth voices-of (between 1 3)))
+          vault)
+        (if is-b
+          ; Arch B: early single vault, deep catacombs, quiet homecoming sanctum.
+          '(l
+            ,@(if b-pre '(l room (rewrite theme wheeled)) '(l))
+            (rewrite toll ringing)
+            vault
+            (rewrite theme (back-to motif) mirrored)
+            (rewrite way (harmonised-in-triads theme ,other-turn))
+            (rewrite toll as-written counted)
+            depth
+            ,@(if b-d2-has '(l
+              ,@(if (= b-d1-bars 8)
+                '(l (rewrite theme (back-to motif) halves-traded) ,@refit-half (rewrite toll counted))
+                further)
+              (rewrite depth (of-bars 4) (left-by at) (left-by enters)
+                ,@(if (is b-d2-role 'quiet) '(l (as-a quiet) (hotter 0.12)) '(l))
+                ,@the-other-sings)
+              depth) '(l))
+            (rewrite theme (back-to motif))
+            (rewrite way (harmonised-in-triads theme ,turn) brought-home)
+            (rewrite toll counted)
+            (rewrite shadow ,(nth voices-of (between 1 3)))
+            sanctum)
+          (if is-c
+            ; Arch C: two vaults with varied approaches and between-vault passages.
+            '(l
+              ,@(if (= c-before-bars 0) '(l) '(l room
+                ,@(if (is c-before 'two) '(l ,@further (rewrite room (as-a quiet) (hotter 0.1) ,@the-other-sings) room) '(l))
+                ,@further))
+              vault
+              (rewrite theme (back-to motif) mirrored)
+              (rewrite way (harmonised-in-triads theme ,other-turn))
+              (rewrite toll counted)
+              ,@(if (+ (is c-mid 'two-still) (is c-mid 'two-warm) (is c-mid 'two-cool))
+                '(l depth ,@further
+                  (rewrite depth
+                    ,@(if (is c-mid 'two-warm) '(l (as-a quiet) (hotter 0.12))
+                      (if (is c-mid 'two-cool) '(l (as-a still) (cooler 0.12)) '(l)))
+                    ,@the-other-sings))
+                '(l))
+              depth
+              (rewrite theme (back-to motif))
+              (rewrite way (harmonised-in-triads theme ,turn) brought-home)
+              (rewrite toll ringing)
+              (rewrite shadow ,(nth voices-of (between 1 3)))
+              (rewrite vault (of-bars ,c-v2-bars) the-finale (left-by at) (joined-by ,last-guest) (joined-by (enters 5 ,beside-it)))
+              vault)
+            (if is-d
+              ; Arch D: two vaults with a calm two-room gathering (still/quiet + rise) between.
+              '(l
+                ,@(if (= d-before-bars 0) '(l) '(l room ,@further))
+                vault
+                (rewrite theme (back-to motif) mirrored)
+                (rewrite way (harmonised-in-triads theme ,other-turn))
+                (rewrite toll counted)
+                depth
+                ,@further
+                (rewrite depth (as-a rise) (hotter 0.18) ,@the-other-sings)
+                depth
+                (rewrite theme (back-to motif))
+                (rewrite way (harmonised-in-triads theme ,turn) brought-home)
+                (rewrite toll ringing)
+                (rewrite shadow ,(nth voices-of (between 1 3)))
+                (rewrite vault (of-bars ,d-v2-bars) the-finale (left-by at) (joined-by ,last-guest) (joined-by (enters 5 ,beside-it)))
+                vault)
+              ; Arch E: three vaults — a litany of three dark halls.
+              '(l
+                vault
+                (rewrite theme (back-to motif) mirrored)
+                (rewrite way (harmonised-in-triads theme ,other-turn))
+                (rewrite toll counted)
+                depth
+                ,@further
+                (rewrite vault (of-bars ,e-v2-bars) (left-by at) (left-by ,(called vault-guest)) (joined-by ,last-guest))
+                vault
+                (rewrite theme (back-to motif) halves-traded)
+                ,@refit-half
+                (rewrite toll counted)
+                (rewrite depth (as-a ,(if (is e-g2 'one-quiet) 'quiet 'still)) ,@the-other-sings)
+                depth
+                ,@(if (is e-g2 'two-warm) '(l
+                  ,@further
+                  (rewrite depth (as-a quiet) (hotter 0.12) (left-by ,(called (singer 2))) (joined-by ,(singer 1)))
+                  depth) '(l))
+                (rewrite theme (back-to motif))
+                (rewrite way (harmonised-in-triads theme ,turn) brought-home)
+                (rewrite toll ringing)
+                (rewrite shadow ,(nth voices-of (between 1 3)))
+                (rewrite vault (of-bars 8) the-finale (joined-by ,vault-guest) (joined-by (enters 5 ,beside-it)))
+                vault)))))
+      ,@(nth '(closes
+        (l (section 4 close ,(warmth 0.23) (over (chords (1 4))) ,(ds-from-far (singer 1))))
+        (l (rewrite toll as-written) (section 4 close ,(warmth 0.26) (over (chords (1 4))) ,bell-line ,(ds-from-far organ-line) ,(ds-leaving (ds-from-far (singer 2)))))
+        (l (rewrite toll as-written) (section 8 close ,(warmth 0.3) (over way) ,bell-line ,(ds-from-far monks-line) ,(ds-leaving (ds-from-far (singer 2)))))
+        (l (section 8 close ,(warmth 0.27) (over way) ,(ds-leaving organ-line) ,(ds-leaving (singer 1))))
+        (l (rewrite toll as-written) (section 8 close ,(warmth 0.33) (over way) ,bell-line ,(ds-leaving harp-line) ,(ds-from-far (singer 2))))
+        (l (rewrite toll as-written) (section 8 close ,(warmth 0.41) (over way) ,(ds-leaving organ-line) ,@(if bass-too '(l ,(ds-leaving bass-line)) '(l)) ,bell-line ,(ds-leaving (by-lead '(free theme)))))) close-kind))))
