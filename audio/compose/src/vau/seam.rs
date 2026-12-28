@@ -25,7 +25,11 @@ const HAIR: Q = Q::ratio::<1, 64>();
 fn sounds(e: &Event) -> bool {
     matches!(
         e.what,
-        What::Note { .. } | What::Hit { .. } | What::Read(_) | What::Sweep { .. }
+        What::Note { .. }
+            | What::Hit { .. }
+            | What::Palm { .. }
+            | What::Read(_)
+            | What::Sweep { .. }
     )
 }
 

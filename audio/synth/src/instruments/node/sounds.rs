@@ -59,6 +59,9 @@ pub struct Row {
     pub quick: bool,
     /// Whether it is given more notes than one at a time.
     pub many: bool,
+    /// Its strokes under a hand, if it is played by one: its tone, its slap, its mute and
+    /// its tap, each by its own name. (One it hasn't is the nearest it has.)
+    pub hand: Option<[&'static str; 4]>,
 }
 
 impl Row {
@@ -244,6 +247,7 @@ fn row_said(word: &'static str, said: &[Tree]) -> Result<(Row, Option<f32>), Str
         lungs: None,
         quick: true,
         many: true,
+        hand: None,
     };
     let (mut level, mut before) = (None, BTreeSet::new());
     for fact in said {
@@ -267,6 +271,15 @@ fn row_said(word: &'static str, said: &[Tree]) -> Result<(Row, Option<f32>), Str
             [Word("chair"), Word(chair)] => {
                 let role = CHAIRS.iter().find(|c| c.0 == *chair);
                 row.chair = Some(role.ok_or_else(|| format!("no chair `{chair}`"))?.1);
+            }
+            [
+                Word("under-a-hand"),
+                Word(tone),
+                Word(slap),
+                Word(mute),
+                Word(tap),
+            ] => {
+                row.hand = Some([tone, slap, mute, tap]);
             }
             [Word("lungs"), Word(x)] => row.lungs = Some(within(x, 1.0, 60.0)?),
             _ => return Err(format!("{fact:?} is nothing a row says")),

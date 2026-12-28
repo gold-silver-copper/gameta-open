@@ -588,7 +588,10 @@ fn cut(p: Piece, from: Q, to: Q) -> Option<Piece> {
 }
 
 fn sounds(e: &Event) -> bool {
-    matches!(e.what, What::Note { .. } | What::Hit { .. })
+    matches!(
+        e.what,
+        What::Note { .. } | What::Hit { .. } | What::Palm { .. }
+    )
 }
 
 /// When each scene begins, and whether they play in it: by hand or from a tape of

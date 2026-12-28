@@ -244,7 +244,8 @@ pub fn perform(
                     map.entry(ev.at).or_default().push(idx);
                 }
             }
-            What::Read(_)
+            What::Palm { .. }
+            | What::Read(_)
             | What::Sweep { .. }
             | What::Sway { .. }
             | What::Turn { .. }
