@@ -678,7 +678,7 @@ impl Wind {
         // (A jet aimed off its edge, a reed let loose and holes half shut are
         // softer: who listens is so much nearer.)
         let lip = match own.mouth {
-            Mouth::Jet { .. } => 0.4 * turns.lip.max(0.0),
+            Mouth::Jet { .. } => turns.lip.max(0.0) * (0.3 + 0.1 * turns.lip),
             Mouth::Reed { .. } => 0.2 * (-turns.lip).max(0.0),
         };
         self.patch.gain = own.gain * (1.0 + lip + 0.15 * turns.covered.max(0.0));
