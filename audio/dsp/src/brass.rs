@@ -328,12 +328,13 @@ const BODY: f32 = 0.52;
 /// harmon's is what makes it thin: it takes the bottom of what the stem lets out,
 /// coming half a turn from it.)
 const WALLS: (f32, f32) = (0.15, 0.12);
-/// What a hand or a plunger's rubber, or a mute on its way in, takes of a wave a
-/// slice of it all but shut; and how far in the hand touches, and the rubber. (With none, the room
-/// behind it rings among the notes, and the lips leave a note for the other side
-/// of that.)
-const SOAKS: (f32, f32) = (0.1, 0.3);
-const TOUCHES: (f32, f32) = (0.72, 0.61);
+/// How far in a hand touches, and what it takes of a wave a slice of it all but
+/// shut; a plunger's rubber; and what a mute takes on its way in. (With none, the
+/// room behind it rings among the notes, and the lips leave a note for the other
+/// side of that.)
+const FLESH: (f32, f32) = (0.72, 0.03);
+const RUBBER: (f32, f32) = (0.61, 0.1);
+const LOOSE: f32 = 0.3;
 /// What a straight mute's end, a cup's felt and a harmon's cork take of a wave a
 /// slice of the cup, or of the stem; and over what (Hz) a harmon keeps its top to itself. (Of hard walls
 /// alone, a trumpet's stem whistles at 4350 Hz.)
@@ -500,11 +501,12 @@ impl Bell {
         // rub, a narrow way's more.)
         let rubs = 3e-5 * 500f32.sqrt() * slice;
         let filled = mutes.iter().sum::<f32>();
-        let loose = SOAKS.1 * (8.0 * filled.min(1.0 - filled)).clamp(0.0, 1.0);
-        let (flesh, rubber) = TOUCHES;
-        let soaks = match hand > if patch.hand_in { flesh } else { rubber } {
-            true => loose.max(SOAKS.0),
-            false => loose,
+        let loose = LOOSE * (8.0 * filled.min(1.0 - filled)).clamp(0.0, 1.0);
+        let (touches, takes) = if patch.hand_in { FLESH } else { RUBBER };
+        let soaks = if hand > touches {
+            loose.max(takes)
+        } else {
+            loose
         };
         let [straight, cup, harmon] = mutes;
         let (long, end) = patch.mute();
@@ -1342,7 +1344,7 @@ impl Brass {
         let turns = &self.horn.turns;
         let hand = turns.hand.max(0.0);
         let held = match self.patch.hand_in {
-            true => 2.85 * hand * (0.85 - hand),
+            true => 2.31 * hand * (0.91 - hand),
             false => 0.45 * hand + 0.62 * turns.cup.powi(3),
         };
         let muted = 0.42 * turns.mute.powi(3) + 1.3 * turns.harmon.powi(6);
