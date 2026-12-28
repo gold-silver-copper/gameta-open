@@ -509,7 +509,7 @@ fn laws(b: &Bench) {
     let size = &b.size;
     let (v, beta) = (0.25 * b.fast, 0.105 * b.far);
     let wanted = |string: usize, up: f32| 1.1 * b.heavy() * b.z(string) * v * 2f32.powf(-up / 12.0) / beta;
-    println!("   a plain bow's weight on each open string (N): {:.2?}; the bow's own weight {:.2} N", [0, 1, 2, 3].map(|s| size.player.weight * size.player.plain * (size.z(s) * size.player.even).sqrt()), 9.81 * size.bow);
+    println!("   a plain bow's weight on each open string (N): {:.2?}", [0, 1, 2, 3].map(|s| size.player.weight * size.player.plain * (size.z(s) * size.player.even).sqrt()));
     for string in 0..STRINGS {
         for up in [0.0f32, 4.0, 7.0] {
             let hz = b.hz(string, up);

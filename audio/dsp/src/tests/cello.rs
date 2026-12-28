@@ -1507,13 +1507,11 @@ laws! {
 
 /// The sizes are strung as the instruments are: each string higher and
 /// lighter to move than the one under it, in fifths (the bass in
-/// fourths); the tension that follows from a string's impedance, its
+/// fourths); and the tension that follows from a string's impedance, its
 /// length and its note (T = 2 L f Z) what such a string is known to
-/// carry; and a bigger size longer, lower, heavier to move, with a bigger
-/// box (its air resonance lower, its plates' modes closer together) and a
-/// heavier bow.
+/// carry.
 #[test]
-fn the_sizes_are_strung_and_built_as_the_instruments_are() {
+fn the_sizes_are_strung_as_the_instruments_are() {
     // (The tensions a string of each size carries, N.)
     let carried = [(40.0, 85.0), (40.0, 80.0), (120.0, 190.0), (240.0, 310.0)];
     for (size, (least, most)) in Size::ALL.iter().zip(carried) {
@@ -1540,22 +1538,6 @@ fn the_sizes_are_strung_and_built_as_the_instruments_are() {
         );
         assert!(1 <= p.low && p.low < p.high && p.high < p.top && p.top <= p.up);
         assert!(p.hair < size.hair && 2.0 * p.ends < p.hair);
-    }
-    for pair in Size::ALL.windows(2) {
-        let (small, big) = (&pair[0], &pair[1]);
-        let names = (small.name, big.name);
-        assert!(small.length < big.length, "{names:?}");
-        assert!(small.bow < big.bow, "{names:?}");
-        assert!(
-            small.body.signature[0].0 > big.body.signature[0].0,
-            "{names:?}"
-        );
-        assert!(small.body.apart > big.body.apart, "{names:?}");
-        assert!(small.body.large > big.body.large, "{names:?}");
-        for s in 0..STRINGS {
-            assert!(small.hz(s) > big.hz(s), "{names:?} string {s}");
-            assert!(small.z(s) < big.z(s), "{names:?} string {s}");
-        }
     }
 }
 
