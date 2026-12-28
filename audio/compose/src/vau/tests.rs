@@ -20,6 +20,7 @@ mod hands;
 mod heard;
 mod machine;
 mod neurofunk;
+mod percussion;
 mod raggacore;
 mod rewriting;
 mod ringing;

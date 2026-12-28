@@ -273,6 +273,9 @@ fn sounds(song: &Song) -> Result<Vec<Beat>, crate::pattern::time::Refused> {
             }
         };
         for e in &events {
+            if let What::Palm { .. } = e.what {
+                say(e.at.to_f64(), Sound::Drum);
+            }
             if let What::Note { pitch, .. } = e.what {
                 let what = if stomps {
                     Sound::Kick

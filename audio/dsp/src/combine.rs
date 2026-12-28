@@ -437,6 +437,14 @@ impl<const N: usize, P: Part<Frame = f32>> Oversampled<N, P> {
     }
 }
 
+impl<const N: usize, P: crate::Restore> crate::Restore for Oversampled<N, P> {
+    fn restore(&mut self, made: &Self) {
+        let Oversampled { part, resampler } = made;
+        self.part.restore(part);
+        self.resampler.restore(resampler);
+    }
+}
+
 impl<const N: usize, P: Part<Frame = f32>> Part for Oversampled<N, P> {
     type Frame = f32;
     const HISTORY: bool = P::HISTORY;

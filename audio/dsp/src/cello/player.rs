@@ -1446,7 +1446,7 @@ impl Section {
                 p.cello.body.hands_on(loud);
                 p.cello.body.mute(muted);
             }
-            body = Some(whole);
+            body = Some(whole.shared());
         }
         Section { players, body }
     }
@@ -1486,7 +1486,7 @@ impl Section {
         if let Some(p) = self.players.first() {
             body.mute(p.cello.body.is().1);
         }
-        does.map(|[push, tilt]| body.sounded(push, tilt))
+        does.map(|[push, tilt]| body.sounds_for(push, tilt))
     }
 
     /// The next two samples ([`Cellist::run_pair`]).
