@@ -167,22 +167,15 @@
     '(s ,@goes-out (rewrite scene as-written (so 8 close ,(warm-about 0.3)) (but upper) (given (lead (loop (low (free theme)))) (toll (loop tolling))) (doing (at 5 (rewrite figure (anew emptier turned-round)))) all-leave) scene)
     (dark-left-alone 'bow)
     (dark-left-alone 'voice))))
-; (The two bows are of one kind, always: they part and meet, and two colours would
-; never be heard to become one.)
-; (The bass is one of these three. Heard: an 808, an acid, a clean or a bass guitar
-; there was too heavy or too thin in five songs of seven, and the tune lost under it.)
-(op a-band (bpm tonic cut) here
+(op a-band (bpm) here
   '(players
-    (drums ,(whoever 'drummer) (level 6) ,(some-skins) (room ,(between -20 -12)))
+    (drums ,(pick 'tight-kit 'kit) (level 6) ,(some-skins) (room ,(between -20 -12)))
     (bows cello (level ,(between 3 5)) (pan ,(pick -0.14 -0.17 -0.2)) (room ,(between -10 -6)))
     (upper viola (level ,(between 1 3)) (pan ,(pick 0.2 0.3 0.4)) (room ,(between -8 -4)))
     (bass ,(hire 'reese-bass 'deep-bass 'wobble) (level ,(between 4 6)) (room ,(between -22 -16)))
-    (toll ,(if (pick 0 1) (whoever 'bell (reaching (- tonic 12) (- tonic 1))
-      (except bowl bell dark-bell temple-bell (when cut) "rings on for seconds when all has stopped on one blow")) (whoever 'keys (reaching (- tonic 12) (- tonic 1))
-      (except clavinet "gone before the hole after the last blow is over: 6 dB less in it than a grand"))) (level ,(between -3 1)) (room -2))
-    (lead ,(whoever 'singer (reaching (- tonic 19) tonic) (likelier brass) (singers 1/6)
-      (except dark-pads pad darkpad air-pads pipe-pad strings accordion master-accordion bandoneon tonewheels theremin talkbox "too soft over the rave: 5 to 13 dB less at 250-1600 Hz than a horn or a trombone")) (level ,(between 2 4)) (room ,(between -8 -3)) (echo ,(between -22 -14)))
-    (kick ,(whoever 'gabber (kicks-every (/ 60 bpm))) (level ,(between 1 3)) (room ,(between -28 -22)))
+    (toll ,(hire 'grand 'pipes 'epiano) (level ,(between -3 1)) (room -2))
+    (lead ,(hire 'horn 'trombone) (level ,(between 2 4)) (room ,(between -8 -3)) (echo ,(between -22 -14)))
+    (kick ,(hire 'gabber-kick 'hard-kick 'punch-kick) (level ,(between 1 3)) (room ,(between -28 -22)))
     (deck tape-deck (level 0) (room ,(between -10 -4)))))
 ; Ways through: how many bars there are between the opening and the finale if
 ; both breaths are short, and what comes after what. The voice says its tune as
@@ -228,7 +221,6 @@
   (r any any (w (leaves-early 4 kick bass)) (w (lands 4 drums kick)) (w (stop-short 1 bows upper lead)) (w (upbeat 2 lead)) (w (stop-short 1/2 bows upper)))))
 (op whole-song () here
   (let bpm (a-tempo))
-  (let key-line (a-key))
   (let the-tune (dark-tune))
   (let turn (pick 0 1 2))
   (let first (pick 0 1 2 3 4))
@@ -285,7 +277,7 @@
     (phrase scene (section 8 quiet 0.55 (over way) (bows (loop (low (low figure)))) (upper (loop (low shadow)))))
     (phrase rave (section 8 full 0.8 (over way) (bows (loop (low (low figure)))) (upper (loop (low shadow))) (drums (loop break)) (bass (loop deep)) (kick (loop stomps))))
     (song ,(a-name)
-      ,@(scene-setting bpm 1 (between 50 56) key-line (a-band bpm (tonic-note (nth key-line 1)) cut))
+      ,@(scene-setting bpm 1 (between 50 56) (a-key) (a-band bpm))
       ,@(dark-opening opens)
       ,@middle
       ,@(dark-finale turn which cut last-long)
