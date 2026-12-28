@@ -155,6 +155,73 @@ fn with_steps(genre: &'static str, mut p: Piece) -> Page {
     Page::of(Tune { genre, number: 1 }, &p)
 }
 
+/// How many lights of a page are its own expressions'. (Whoever sounds out of a seam
+/// is lit once more, in the scene it leads into: the same player for the very same
+/// time, and nobody else is. A tape that a seam brings in early is lit in the phrases
+/// it is made of too, and those are the page's own.)
+fn of_its_own(page: &Page) -> usize {
+    let word = |line: u32, col: u32, nth: usize| -> Option<String> {
+        let line = page.lines.get(line as usize)?;
+        let text: String = line.chars.iter().skip(col as usize).collect();
+        let word = text.split_whitespace().nth(nth)?;
+        Some(word.trim_matches(['(', ')']).to_owned())
+    };
+    let seam = |l: &crate::page::Lit| {
+        let said = word(l.start.line, l.start.col, 0);
+        (said.as_deref() == Some("seam")).then(|| word(l.start.line, l.start.col, 2))
+    };
+    let stands_in = |l: &crate::page::Lit| {
+        let above = (0..=l.start.line).rev();
+        let mut heads = above.filter(|k| word(*k, 0, 0).as_deref() == Some("phrase"));
+        heads.next().and_then(|k| word(k, 0, 1))
+    };
+    let led = |l: &&crate::page::Lit| {
+        let same = |o: &crate::page::Lit| (o.from, o.to, o.ink) == (l.from, l.to, l.ink);
+        let into = |o: &crate::page::Lit| seam(o).is_some_and(|to| to == stands_in(l));
+        l.ink.is_some() && seam(l).is_none() && page.lits.iter().any(|o| same(o) && into(o))
+    };
+    page.lits.len() - page.lits.iter().filter(led).count()
+}
+
+/// A light that is lost out of the phrases a tape is made of is missed, though it had
+/// the same time as the seam that brought the tape in.
+#[test]
+fn a_light_lost_under_a_seam_is_missed() {
+    let mut asked = 0;
+    for number in 0..20 {
+        let p = compose::vau::styled("trap", "phonk", number).unwrap();
+        let mut page = Page::of(
+            Tune {
+                genre: "trap",
+                number,
+            },
+            &p,
+        );
+        let on_page = p.lit.iter().filter(|l| l.version.is_none()).count();
+        assert_eq!(of_its_own(&page), on_page, "phonk {number}");
+        let starts = |l: &crate::page::Lit, with: &str| {
+            let line: String = page.lines[l.start.line as usize].chars.iter().collect();
+            line.starts_with(with)
+        };
+        let seams: Vec<_> = (page.lits.iter())
+            .filter(|l| starts(l, "  (seam "))
+            .map(|l| (l.from, l.to, l.ink))
+            .collect();
+        let lost = (page.lits.iter()).position(|l| {
+            starts(l, "(phrase cuts ") && l.ink.is_some() && seams.contains(&(l.from, l.to, l.ink))
+        });
+        let Some(lost) = lost else { continue };
+        page.lits.remove(lost);
+        assert_eq!(
+            of_its_own(&page),
+            on_page - 1,
+            "phonk {number}: it is not missed"
+        );
+        asked += 1;
+    }
+    assert!(asked >= 3, "only {asked} songs have such a light");
+}
+
 #[test]
 fn every_genre_s_page_sounds_where_its_text_is() {
     for genre in GENRES {
@@ -163,19 +230,8 @@ fn every_genre_s_page_sounds_where_its_text_is() {
         assert_eq!(page.lines.len(), p.page.lines().count());
         // (What a phrase became has its places in a text of its own.)
         let on_page = p.lit.iter().filter(|l| l.version.is_none()).count();
-        // (And whoever sounds out of a seam is lit once more, in the scene it leads
-        // into: the same player for the very same time, and nobody else is.)
-        let seam = |l: &crate::page::Lit| {
-            let line = page.lines.get(l.start.line as usize);
-            let line = line.map(|x| x.chars.iter().skip(l.start.col as usize));
-            line.is_some_and(|x| x.take(6).collect::<String>() == "(seam ")
-        };
-        let led = |l: &&crate::page::Lit| {
-            let same = |o: &crate::page::Lit| (o.from, o.to, o.ink) == (l.from, l.to, l.ink);
-            l.ink.is_some() && !seam(l) && page.lits.iter().any(|o| seam(o) && same(o))
-        };
         assert_eq!(
-            page.lits.len() - page.lits.iter().filter(led).count(),
+            of_its_own(&page),
             on_page,
             "{genre}: every expression is found"
         );

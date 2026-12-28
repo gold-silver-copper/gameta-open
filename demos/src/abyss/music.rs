@@ -15,7 +15,7 @@
 //! basses on every kick by riding their strip levels.
 
 use crate::shared::music as sm;
-use engine::music::{BAR, S16, Score, hit, humanize, make_track, pitch, ride_strips, seconds, since};
+use engine::music::{BAR, S16, Score, hit, humanize, make_track, onsets, pitch, ride_strips, seconds, since};
 use synth::score::seq as mixer;
 use synth::score::{Note, Song, Sound};
 
@@ -354,46 +354,27 @@ fn chord(bar: u32, prog: Prog) -> (i32, [i32; 4]) {
 
 // ---------------------------------------------------------------- pulses
 
-/// What the music is doing at a moment, for the pictures to hit on:
-/// envelopes (1 at a hit, decaying) and whether this is a breath.
-#[derive(Clone, Copy, Default)]
-pub struct Pulse {
-    pub kick: f32,
-    pub snare: f32,
-    pub crash: f32,
-    /// Any lead note (the motifs, the anthem, the last melody).
-    pub lead: f32,
-    /// Seconds since the last sonar ping (large if none).
-    pub ping_age: f32,
-    /// A pluck or marimba note: the swarm flashes on them.
-    pub pluck: f32,
-    pub breath: bool,
-}
-
-struct Events {
-    kick: Vec<f64>,
-    snare: Vec<f64>,
-    crash: Vec<f64>,
-    lead: Vec<(f64, f32)>,
-    ping: Vec<f64>,
-    pluck: Vec<f64>,
-}
-
 fn secs(ticks: u32) -> f64 {
     seconds(ticks, BPM)
 }
 
-fn events() -> &'static Events {
-    static EVENTS: std::sync::OnceLock<Events> = std::sync::OnceLock::new();
-    EVENTS.get_or_init(|| {
+engine::follow! {
+    once
+    /// What the music is doing at a moment, for the pictures to hit on:
+    /// envelopes (1 at a hit, decaying) and whether this is a breath.
+    pub struct Pulse {
+        kick: 7.0 = times(&[&p.kick]),
+        snare: 9.0 = times(&[&p.snare]),
+        crash: 2.5 = p.crashes.iter().map(|&c| secs(c)).collect(),
+        /// Any lead note (the motifs, the anthem, the last melody).
+        lead: 5.0 = melody.iter().map(|n| n.0).collect(),
+        /// A pluck or marimba note: the swarm flashes on them.
+        pluck: 10.0 = times(&[&p.pluck, &p.marimba]),
+    }
+    given {
         let p = parts();
-        let times = |notes: &[&[Note]]| {
-            let mut v: Vec<f64> = notes.iter().flat_map(|n| n.iter()).map(|n| secs(n.at)).collect();
-            v.sort_by(f64::total_cmp);
-            v.dedup();
-            v
-        };
-        let mut lead: Vec<(f64, f32)> = [&p.flute, &p.glass, &p.lead, &p.vibes, &p.kanun, &p.sitar]
+        let times = |notes: &[&[Note]]| onsets(&notes.concat(), BPM);
+        let mut melody: Vec<(f64, f32)> = [&p.flute, &p.glass, &p.lead, &p.vibes, &p.kanun, &p.sitar]
             .iter()
             .flat_map(|v| v.iter())
             .map(|n| {
@@ -404,33 +385,16 @@ fn events() -> &'static Events {
                 (secs(n.at), midi)
             })
             .collect();
-        lead.sort_by(|a, b| a.0.total_cmp(&b.0));
-        Events {
-            kick: times(&[&p.kick]),
-            snare: times(&[&p.snare]),
-            crash: p.crashes.iter().map(|&c| secs(c)).collect(),
-            lead,
-            ping: times(&[&p.ping]),
-            pluck: times(&[&p.pluck, &p.marimba]),
-        }
-    })
-}
-
-pub fn pulse(t: f64) -> Pulse {
-    let e = events();
-    let env = |list: &[f64], rate: f64| since(list, t).map(|a| (-a * rate).exp() as f32).unwrap_or(0.0);
-    let li = e.lead.partition_point(|x| x.0 <= t);
-    let last = li.checked_sub(1).and_then(|j| e.lead.get(j));
-    let bar = (t / BAR_SECONDS).floor().max(0.0) as u32;
-    let in_bar = (t / BAR_SECONDS).fract();
-    Pulse {
-        kick: env(&e.kick, 7.0),
-        snare: env(&e.snare, 9.0),
-        crash: env(&e.crash, 2.5),
-        lead: last.map(|&(at, _)| (-(t - at) * 5.0).exp() as f32).unwrap_or(0.0),
-        ping_age: since(&e.ping, t).unwrap_or(99.0) as f32,
-        pluck: env(&e.pluck, 10.0),
-        breath: sec(bar).breath && in_bar >= 0.75,
+        melody.sort_by(|a, b| a.0.total_cmp(&b.0));
+    }
+    keeping {
+        ping: Vec<f64> = times(&[&p.ping]),
+        melody: Vec<(f64, f32)> = melody,
+    }
+    and |t, e| {
+        /// Seconds since the last sonar ping (large if none).
+        ping_age: f32 = since(&e.ping, t).unwrap_or(99.0) as f32,
+        breath: bool = sec((t / BAR_SECONDS).floor().max(0.0) as u32).breath && (t / BAR_SECONDS).fract() >= 0.75,
     }
 }
 
@@ -438,9 +402,9 @@ pub fn pulse(t: f64) -> Pulse {
 /// that draw the melody.
 pub fn lead_notes(t0: f64, t1: f64) -> Vec<(f64, f32)> {
     let e = events();
-    let a = e.lead.partition_point(|x| x.0 < t0);
-    let b = e.lead.partition_point(|x| x.0 <= t1);
-    e.lead.get(a..b).map(<[_]>::to_vec).unwrap_or_default()
+    let a = e.melody.partition_point(|x| x.0 < t0);
+    let b = e.melody.partition_point(|x| x.0 <= t1);
+    e.melody.get(a..b).map(<[_]>::to_vec).unwrap_or_default()
 }
 
 // ---------------------------------------------------------------- notes
