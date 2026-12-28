@@ -1613,6 +1613,14 @@ pub(super) fn leans(plan: &Plan, played: &[f32]) -> Vec<Lean> {
             }
         }
     };
+    for (i, x) in s.iter().enumerate() {
+        println!(
+            "LEANT {:?} played {:.2} lean {:.2}",
+            x.role,
+            played.get(i).copied().unwrap_or(-99.0),
+            own(i)
+        );
+    }
     (s.iter().enumerate())
         .map(|(i, x)| {
             let from = own(i);
@@ -1801,6 +1809,13 @@ fn as_played(song: &Song, plan: &Plan) -> Vec<f32> {
             if *p <= 0.0 {
                 f32::NEG_INFINITY
             } else {
+                println!(
+                    "RAW {:?} {:.2} press {:.3} {:.3}",
+                    s.role,
+                    10.0 * (*p / sec_sec).log10(),
+                    song.press.0,
+                    song.press.1
+                );
                 master_press(10.0 * (*p / sec_sec).log10(), song.press)
             }
         })

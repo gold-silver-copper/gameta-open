@@ -51,18 +51,10 @@ fn main() {
                 vau::page(&genre, n).unwrap()
             };
             let style = vau::style(&genre, n).unwrap_or_default();
-            for floor in [13, 60] {
-                vau::play::SCRATCH.store(floor, Ordering::Relaxed);
-                println!("SONG {genre} {style} {n} floor {floor}");
-                match heard(&page, None) {
-                    Some((x, y, who)) => println!(
-                        "REAL {genre} {style} {n} floor {floor} {:.1} ({x:.1} under {y:.1}) {}",
-                        y - x,
-                        who.join("+")
-                    ),
-                    None => println!("REAL {genre} {style} {n} no hard scene"),
-                }
-            }
+            println!("SUM {genre} {style} {n}");
+            let song = vau::song("page", &page, vau::shelf).unwrap();
+            let _ = vau::play::score(&song).unwrap();
+            println!("END");
         }
     }
 }
