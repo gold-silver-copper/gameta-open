@@ -249,6 +249,9 @@ impl Family for Eights {
             eased: 1.0,
             ease: dsp::coef(rate, 0.004),
             struck: None,
+            heavy: 0.0,
+            heavier: dsp::coef(rate / HEAVED as f32, HEAVES),
+            since: 0,
         }
     }
 
@@ -280,6 +283,11 @@ const PLAYED: [f32; 8] = [0.0, 0.0, 0.0, 0.0, -1.0, 0.0, 1.0, 1.0];
 const BUILT: [f32; 9] = [1.0, 1.0, 1.0, 1.0, 1.0, 0.0, 0.0, 0.0, 0.0];
 /// The drive (dB) from which on more of it makes an 808 no louder.
 const FULL: f32 = 25.0;
+/// Where `WEIGHT` is in what a player is built of; how long it takes to get to where it
+/// is put (s), and how many samples it stays where it is on the way.
+const WEIGHT: usize = 7;
+const HEAVES: f32 = 0.015;
+const HEAVED: u32 = 8;
 /// Octaves the top moves at the most.
 const BRIGHTER: f32 = 1.5;
 
@@ -297,6 +305,11 @@ pub struct EightPlayer {
     eased: f32,
     ease: f32,
     struck: Option<bool>,
+    /// The `WEIGHT` it has now, on the way to the one it is put to (its filter and its
+    /// level would jump with it), a step's part of the way, and samples since the last.
+    heavy: f32,
+    heavier: f32,
+    since: u32,
 }
 
 impl EightPlayer {
@@ -304,17 +317,8 @@ impl EightPlayer {
     fn turn(&mut self) {
         let own = self.own;
         let [bright, drive, hold, octave, slide, drop, punch, sigh] = self.played;
-        let [
-            ring,
-            release,
-            click,
-            unsteady,
-            fall,
-            knee,
-            uneven,
-            weight,
-            tune,
-        ] = self.built;
+        let [ring, release, click, unsteady, fall, knee, uneven, _, tune] = self.built;
+        let weight = self.heavy;
         self.bass.push(self.pitch + tune);
         // (What each makes it louder by, measured over all seven rows: taken
         // back, so that a sound may be drawn and the mix stands.)
@@ -390,11 +394,26 @@ impl Player for EightPlayer {
 
     fn set(&mut self, settings: &[f32]) {
         if news(&mut self.built, settings) {
+            if self.bass.quiet() {
+                self.heavy = self.built[WEIGHT];
+            }
             self.turn();
         }
     }
 
     fn run(&mut self) -> [f32; 2] {
+        let to = self.built[WEIGHT];
+        if self.heavy != to {
+            self.since += 1;
+            if self.since >= HEAVED {
+                self.since = 0;
+                dsp::glide(&mut self.heavy, to, self.heavier);
+                if (self.heavy - to).abs() < 0.01 {
+                    self.heavy = to;
+                }
+                self.turn();
+            }
+        }
         if let Some(alone) = self.struck.take() {
             let [.., punch, _] = self.played;
             self.blow = super::gain(-4.2 * (punch - 1.0));
@@ -414,5 +433,6 @@ impl Player for EightPlayer {
         (self.bass, self.own) = (made.bass, made.own);
         (self.played, self.built, self.pitch) = (made.played, made.built, made.pitch);
         (self.blow, self.eased, self.struck) = (made.blow, made.eased, made.struck);
+        (self.heavy, self.since) = (made.heavy, made.since);
     }
 }
