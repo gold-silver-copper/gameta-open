@@ -408,3 +408,45 @@ fn a_level_counts_the_same_on_every_copy() {
         }
     }
 }
+
+/// Scratch: what a lead has at 700-3200 Hz against a lead guitar.
+#[test]
+fn diag_lost_behind_the_guitars() {
+    use crate::pattern::{lower::RATE, measure};
+    const TUNE: &str = "(seq (tune (3 1) (2 1) (1 2)) (tune (4 2) (5 1) (4 1))
+        (tune (3 1) (2 1) (1 2)) (tune (4 1) (2 1) (1 2)))";
+    let band = |who: &str, key: &str, line: &str| -> f32 {
+        let page = format!(
+            "(phrase theme {TUNE})
+             (song t (bpm 118) (key {key} minor) (press 0 0)
+               (players (lead {who} (level 3)))
+               (section 4 full (lead {line})))"
+        );
+        let song = super::super::song("t", &page, |_| None).unwrap();
+        let (score, _) = super::super::play::score(&song).unwrap();
+        let x = measure::render(&score, 0.5).unwrap();
+        let mono: Vec<f32> = x.chunks(2).map(|f| 0.5 * (f[0] + f[1])).collect();
+        let r = RATE as f32;
+        let (mut hp, mut lp) = (
+            [dsp::Biquad::highpass(r, 700.0, 0.54), dsp::Biquad::highpass(r, 700.0, 1.31)],
+            [dsp::Biquad::lowpass(r, 3200.0, 0.54), dsp::Biquad::lowpass(r, 3200.0, 1.31)],
+        );
+        let y: Vec<f32> = mono
+            .iter()
+            .map(|v| {
+                let v = hp.iter_mut().fold(*v, |v, f| f.run(v));
+                lp.iter_mut().fold(v, |v, f| f.run(v))
+            })
+            .collect();
+        dsp::measure::amp_db(dsp::measure::rms(&y))
+    };
+    for key in ["d", "g"] {
+        for line in ["(free theme)", "(high (free theme))"] {
+            let guitar = band("lead-guitar", key, line);
+            for who in ["picked-lead", "violin", "kora", "koto", "kanun", "tambura", "vibes", "clean-keys", "music-box"] {
+                println!("LOST {key} {line} {who}: {:+.1} dB", band(who, key, line) - guitar);
+            }
+        }
+    }
+    panic!("printed");
+}
