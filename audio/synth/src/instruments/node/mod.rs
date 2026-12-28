@@ -70,8 +70,8 @@
 //!
 //! ```
 //! use instruments::Played;
-//! use instruments::node::{Grand, Hands, Keyed, Machine, ModelKit, Modelled, Sounded,
-//!     Tonewheels, Tone, Word, modelled::PITCHED};
+//! use instruments::node::{Grand, Hands, Keyed, ModelKit, Modelled, Sounded,
+//!     Tonewheels, Tone, modelled::PITCHED};
 //! use crate::song::{Beat, Curve, Db, Hz, NodeId, Note, NoteId, SongBuilder, SongFrame, Tempo, TempoMap};
 //! let map = TempoMap::anchored(48_000, (Beat::ZERO, SongFrame(0)),
 //!     &[(Beat::ZERO, Tempo::hold(120_000).unwrap())]).unwrap();
@@ -89,22 +89,19 @@
 //! let k = s.add_as(NodeId(5), kit);
 //! s.note(k, Note::new(Beat::ZERO, Beat::whole(1), kit.piece("kick").unwrap()).id(NoteId(4)));
 //! s.bind(k, ModelKit::SNARE_TUNE, Curve::constant(2.0));
-//! let c = s.add_as(NodeId(6), Machine::named("drum machine").unwrap());
-//! s.note(c, Note::new(Beat::ZERO, Beat::whole(1), Word::named("s").unwrap()).id(NoteId(5)));
-//! s.bind(c, Machine::KICK_LEVEL, Curve::<Db>::constant(-6.0));
 //! assert!(s.build().is_ok());
 //! ```
 //!
-//! A drum word given to a played instrument does not compile:
+//! A drum stroke given to a played instrument does not compile:
 //!
 //! ```compile_fail,E0271
-//! use instruments::node::{Hands, Word};
+//! use instruments::node::{Drum, Hands, Stroke};
 //! use crate::song::{Beat, Curve, Db, Hz, NodeId, Note, NoteId, SongBuilder, SongFrame, Tempo, TempoMap};
 //! let map = TempoMap::anchored(48_000, (Beat::ZERO, SongFrame(0)),
 //!     &[(Beat::ZERO, Tempo::hold(120_000).unwrap())]).unwrap();
 //! let mut s = SongBuilder::new(map);
 //! let h = s.add_as(NodeId(1), Hands::new(instruments::Played::SteelPan));
-//! s.note(h, Note::new(Beat::ZERO, Beat::whole(1), Word::named("k").unwrap()).id(NoteId(1)));
+//! s.note(h, Note::new(Beat::ZERO, Beat::whole(1), Stroke::of(Drum::Kick)).id(NoteId(1)));
 //! ```
 //!
 //! Nor a plain tone given to the grand (its keys take a touch):
@@ -179,7 +176,6 @@ pub mod harpsichord;
 pub mod kit;
 pub mod kitbody;
 pub mod levels;
-pub mod machine;
 pub mod modelled;
 pub mod organ;
 pub mod pad;
@@ -210,7 +206,6 @@ pub use guitar::{Guitar, GuitarPreset, Pick};
 pub use harpsichord::Harpsichord;
 pub use kit::{Drum, Kit, KitPreset, Stroke};
 pub use kitbody::KitAir;
-pub use machine::{Machine, MachinePreset, Word};
 pub use modelled::{ModelKit, Modelled, Piece, Sounded};
 pub use organ::{Key, OrganPreset, PipePads, PipePedal, Pipes};
 pub use pad::{Pad, PadPreset, Swell};

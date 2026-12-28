@@ -4,10 +4,10 @@
 use crate::instruments::node::{
     AcidSynth, Band, BandPreset, Bars, Blow, Brass, BrassPreset, Cello, CelloPreset, ChoirPreset,
     Choirs, Drawn, FmSynth, Grand, Guitar, GuitarPreset, Harpsichord, Key, Keyed, Kit, KitPreset,
-    LutePreset, Lutes, Machine, MachinePreset, ModelKit, Modelled, Pad, PadPreset, Pick, PipePedal,
-    Pipes, Plucked, Sounded, Stroke as KitStroke, Struck, StruckPreset, Sung, Supersaws, Swell,
-    SynthPreset, Tines, TinesPreset, Tone, WaveSynth, WoodPreset, Woodwind, Word, band, blown,
-    cello, guitar, kit, machine, modelled, pad, struck, sung, synth, tines,
+    LutePreset, Lutes, ModelKit, Modelled, Pad, PadPreset, Pick, PipePedal, Pipes, Plucked,
+    Sounded, Stroke as KitStroke, Struck, StruckPreset, Sung, Supersaws, Swell, SynthPreset, Tines,
+    TinesPreset, Tone, WaveSynth, WoodPreset, Woodwind, band, blown, cello, guitar, kit, modelled,
+    pad, struck, sung, synth, tines,
 };
 use crate::instruments::rack::{fm::Fm, patch::Acid as AcidPatch, wavetable::Wave};
 use crate::instruments::{KIT_PIECES, Model};
@@ -237,7 +237,7 @@ impl Instrument {
             "cowbell" => Instrument::Cowbell,
             "clave" => Instrument::Clave,
             "guiro" => Instrument::Guiro,
-            "tabla" | "struck tabla" => Instrument::Tabla,
+            "tabla" => Instrument::Tabla,
             "kethuk" => Instrument::Kethuk,
             "kendang" => Instrument::Kendang,
             "gankogui" => Instrument::Gankogui,
@@ -251,7 +251,7 @@ impl Instrument {
             "hat" => Instrument::Hat,
             "open hat" => Instrument::OpenHat,
             "tapan" => Instrument::Tapan,
-            "darbuka" | "struck darbuka" => Instrument::Darbuka,
+            "darbuka" => Instrument::Darbuka,
             "cajon" => Instrument::Cajon,
             "palmas" => Instrument::Palmas,
             "surdo" => Instrument::Surdo,
@@ -280,7 +280,7 @@ impl Instrument {
     /// Resolves a stroke or piece word for this instrument to its index.
     pub fn drum(self, word: &str) -> Option<u8> {
         match self.entry().2 {
-            Recipe::Kit(_) | Recipe::Machine(_) => {
+            Recipe::Kit(_) => {
                 let idx = KIT_PIECES.iter().position(|(w, name)| {
                     w.eq_ignore_ascii_case(word) || name.eq_ignore_ascii_case(word)
                 })?;
@@ -374,7 +374,7 @@ impl Instrument {
             I::Tremolo => Entry("lead guitar", STRIKES, R::Supersaws(band::SUPERSAW_LEAD)),
             I::Drums | I::Kit => Entry("stage kit", STRIKES, R::Kit(kit::STAGE)),
             I::TightKit => Entry("tight kit", STRIKES, R::Kit(kit::TIGHT)),
-            I::Bodhran => Entry("bodhran", STRIKES, R::Machine(machine::BODHRAN)),
+            I::Bodhran => Entry("bodhran", STRIKES, R::Model(Model::Bodhran)),
             I::Conga => Entry("conga", STRIKES, R::Model(Model::Conga)),
             I::Bongo => Entry("bongo", STRIKES, R::Model(Model::Bongo)),
             I::Cowbell => Entry("cowbell", STRIKES, R::Model(Model::Cowbell)),
@@ -452,7 +452,6 @@ enum Recipe {
     /// A guitar, and the level row it reads (not always its preset's name).
     Guitar(GuitarPreset, &'static str),
     Kit(KitPreset),
-    Machine(MachinePreset),
     /// A pitched model that names no strokes of its own.
     Pitched(Model),
     /// A model: a pitched one is a row of [`Modelled`], the rest kits.
@@ -494,8 +493,6 @@ impl Recipe {
                 make_node(Guitar::with(p.patch), 8, Adapter::Pick, level_gain(level))
             }
             Recipe::Kit(p) => make_node(Kit::new(p), 16, Adapter::Kit, 1.0),
-            Recipe::Machine(p) => make_node(Machine::new(p), 16, Adapter::Word, 1.0),
-            Recipe::Model(Model::Kit) => Recipe::Machine(machine::MACHINE).build(),
             Recipe::Pitched(m) | Recipe::Model(m) if modelled::PITCHED.contains(&m) => {
                 let row = Modelled::new(m);
                 make_node(row, 12, Adapter::Sounded, level_gain(row.name()))
@@ -525,7 +522,6 @@ enum HitPayload {
     Keyed(Keyed),
     Sounded(Sounded),
     Piece(crate::instruments::node::Piece),
-    Word(Word),
 }
 
 impl HitPayload {
@@ -544,7 +540,6 @@ impl HitPayload {
             HitPayload::Keyed(h) => h,
             HitPayload::Sounded(h) => h,
             HitPayload::Piece(h) => h,
-            HitPayload::Word(h) => h,
         }
     }
 }
@@ -564,7 +559,6 @@ enum Adapter {
     Keyed,
     Sounded,
     Piece { pieces: u8 },
-    Word,
 }
 
 fn fold_pitch(mut p: f32, range: Option<(f32, f32)>) -> f32 {
@@ -588,7 +582,7 @@ fn fold_pitch(mut p: f32, range: Option<(f32, f32)>) -> f32 {
 
 impl Adapter {
     fn is_pitched(self) -> bool {
-        !matches!(self, Adapter::Kit | Adapter::Piece { .. } | Adapter::Word)
+        !matches!(self, Adapter::Kit | Adapter::Piece { .. })
     }
 
     fn make_hit(self, sound: Sound, range: Option<(f32, f32)>) -> Option<HitPayload> {
@@ -617,18 +611,11 @@ impl Adapter {
             Adapter::Swell => HitPayload::Swell(Swell { pitch }),
             Adapter::Pick => HitPayload::Pick(Pick::at(pitch)),
             Adapter::Kit => {
-                let stroke = match sound {
-                    Sound::Drum(idx) => KIT_PIECES
-                        .get(usize::from(idx))
-                        .and_then(|(w, _)| KitStroke::named(w))
-                        .unwrap_or_else(|| KitStroke::of(crate::instruments::node::Drum::Kick)),
-                    Sound::Stroke(s) => KIT_PIECES
-                        .get(usize::from(s))
-                        .and_then(|(w, _)| KitStroke::named(w))
-                        .unwrap_or_else(|| KitStroke::of(crate::instruments::node::Drum::Kick)),
-                    Sound::Pitch(_) => KitStroke::of(crate::instruments::node::Drum::Kick),
+                let piece = match sound {
+                    Sound::Drum(i) | Sound::Stroke(i) => usize::from(i),
+                    Sound::Pitch(_) => 0,
                 };
-                HitPayload::Kit(stroke)
+                HitPayload::Kit(KitStroke::named(KIT_PIECES.get(piece)?.0)?)
             }
             Adapter::Key => HitPayload::Key(Key::at(pitch)),
             Adapter::Keyed => HitPayload::Keyed(Keyed {
@@ -651,14 +638,6 @@ impl Adapter {
                     Sound::Pitch(p) => (p.max(0.0) as u8) % count,
                 };
                 HitPayload::Piece(crate::instruments::node::Piece { piece, tune: 0.0 })
-            }
-            Adapter::Word => {
-                let word = match sound {
-                    Sound::Drum(d) => d,
-                    Sound::Stroke(s) => s,
-                    Sound::Pitch(_) => 0,
-                };
-                HitPayload::Word(Word { word, tune: 0.0 })
             }
         };
         Some(payload)
@@ -1111,7 +1090,7 @@ mod tests {
             (Instrument::Gong, Sound::Pitch(60.0)),
             (Instrument::TempleBell, Sound::Pitch(80.0)),
             (Instrument::MusicBox, Sound::Pitch(72.0)),
-            (Instrument::Bodhran, Sound::Drum(38)),
+            (Instrument::Bodhran, Sound::Drum(0)),
         ];
         for (inst, sound) in cases {
             let mut v = inst.voice();

@@ -51,17 +51,7 @@ fn rest_keeps<K: Kind<Hit: Copy> + Clone>(
 }
 
 fn d1_a_constant_node_port_survives_a_rest() {
-    use crate::instruments::node::{Machine, Pipes, Tone, Tonewheels, WaveSynth, Word};
-    use crate::instruments::node::{band, machine};
-    let Some(k) = Word::named("k") else {
-        panic!("k")
-    };
-    rest_keeps(
-        "machine kick level",
-        Machine::new(machine::MACHINE),
-        k,
-        |s, n| s.bind(n, Machine::KICK_LEVEL, Curve::constant(-12.0)),
-    );
+    use crate::instruments::node::{Pipes, Tone, Tonewheels, WaveSynth, band};
     rest_keeps(
         "strings top",
         WaveSynth::new(crate::instruments::rack::patch::STRINGS),
@@ -908,15 +898,6 @@ fn c5_every_kit_trims_a_piece_alone() {
             "{what}: a piece it has not"
         );
     }
-    let m = crate::instruments::node::Machine::named("drum machine").unwrap();
-    let hit = |w| super::heard::hit_named(&m, w).unwrap();
-    alone(
-        "drum machine",
-        |p, d, t| m.trim(p, d, t),
-        m,
-        hit("kick"),
-        hit("snare"),
-    );
     let k = crate::instruments::node::ModelKit::named("drum kit").unwrap();
     let hit = |w| super::heard::hit_named(&k, w).unwrap();
     alone(

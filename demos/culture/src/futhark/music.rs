@@ -71,8 +71,7 @@ impl Score for Music {
                 p.tone(voice, t + 2., 1.84, 50. + root, 0.67);
                 if act != 4 || bar < 5 {
                     p.hit(6, t, 1., stroke("tapan", "boom"), strength);
-                    for (dt, word) in [(1.5, "bodhran"), (3., "bodhran tap"), (3.5, "bodhran rim")]
-                    {
+                    for (dt, word) in [(1.5, "boom"), (3., "tap"), (3.5, "rim")] {
                         if dt < 3.5 || act == 1 || act == 3 {
                             p.hit(7, t + dt, 0.4, stroke("bodhran", word), strength * 0.82);
                         }
