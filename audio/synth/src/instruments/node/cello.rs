@@ -464,7 +464,7 @@ pub struct CelloNode {
 impl CelloNode {
     fn new(c: &Cello, prep: Prepare) -> CelloNode {
         let rate = prep.rate as f32;
-        let mut cello = DspCello::of(c.preset.size, rate * OVER as f32, c.seed);
+        let mut cello = DspCello::of(c.preset.size, rate * c.preset.size.over as f32, c.seed);
         for s in 0..STRINGS {
             cello.retune(s, -c.preset.size.ear.at(s, 0.0));
         }
@@ -763,7 +763,7 @@ impl CelloNode {
     }
 
     fn step_over(&mut self) -> [f32; 2] {
-        let over_rate = self.rate * OVER as f32;
+        let over_rate = self.rate * self.preset.size.over as f32;
         let dt = 1.0 / over_rate;
         let size = self.preset.size;
         let how = &size.player;
@@ -1017,14 +1017,18 @@ impl Node for CelloNode {
             let [l, r] = if self.settled {
                 [0.0, 0.0]
             } else {
-                for _ in 0..OVER {
-                    let heard = self.step_over();
-                    self.down[0].push(heard[0]);
-                    self.down[1].push(heard[1]);
-                }
+                let heard = if self.preset.size.over > 1 {
+                    for _ in 0..OVER {
+                        let heard = self.step_over();
+                        self.down[0].push(heard[0]);
+                        self.down[1].push(heard[1]);
+                    }
+                    [self.down[0].down(), self.down[1].down()]
+                } else {
+                    self.step_over()
+                };
                 let g = self.preset.gain * self.expr_gain;
-                let raw = [self.down[0].down() * g, self.down[1].down() * g];
-                self.tilt.run(raw)
+                self.tilt.run(heard.map(|x| x * g))
             };
             if !self.settled {
                 let quiet = self.active.is_none()
@@ -1189,7 +1193,7 @@ impl CellistNode {
         rehearse: usize,
         turns: &Turns,
     ) -> CellistNode {
-        let over_rate = rate * if preset.size.over > 1 { OVER } else { 1 } as f32;
+        let over_rate = rate * preset.size.over as f32;
         let (cellist, _) =
             DspCellist::rehearsed_turned(preset.size, over_rate, seed, asks, rehearse, turns);
         let tilt = Tilt::new(rate, 1_500.0);
