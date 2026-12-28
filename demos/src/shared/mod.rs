@@ -3,5 +3,6 @@
 
 pub mod cache;
 pub mod gfx;
+pub mod terrain;
 pub mod timeline;
 pub mod music;

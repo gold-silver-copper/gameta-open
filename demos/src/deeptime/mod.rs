@@ -19,6 +19,7 @@ use engine::gfx::{Card, Frame, Gpu, Mix, Renderer, Scene, Views};
 use engine::music::Levels;
 use engine::{Demo, Layer as _};
 use crate::metropolis::Metropolis;
+use crate::shared::terrain::{Region, region};
 
 /// DEEP TIME as the engine runs it.
 pub struct DeepTime {
@@ -32,8 +33,8 @@ struct Loaded {
     paleo: data::Paleo,
     ice: data::Ice,
     elevation: (Vec<f32>, [u32; 2]),
-    regions: Vec<data::Region>,
-    flood: data::Region,
+    regions: Vec<Region>,
+    flood: Region,
 }
 
 /// The demo's scene, and METROPOLIS's for the flooded Manhattan.
@@ -127,11 +128,11 @@ impl Demo for DeepTime {
             let regions = s.spawn(|| {
                 timeline::REGIONS
                     .iter()
-                    .map(|&((lat, lon), z, n, dz)| data::region(lat, lon, z, n, dz))
+                    .map(|&((lat, lon), z, n, dz)| region(lat, lon, z, n, dz))
                     .collect::<Result<Vec<_>, String>>()
             });
             let ((lat, lon), z, n) = timeline::FLOOD;
-            let flood = s.spawn(move || data::region(lat, lon, z, n, None));
+            let flood = s.spawn(move || region(lat, lon, z, n, None));
             let city = s.spawn(Metropolis::load);
             let j = |what: &str| format!("{what} failed to load");
             (

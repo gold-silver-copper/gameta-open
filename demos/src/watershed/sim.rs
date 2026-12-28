@@ -5,7 +5,8 @@
 //! there. Computed once at load; a drop's points carry the second it
 //! reaches them (in [`Seg::dn`]), so any moment can be drawn at once.
 
-use crate::watershed::data::{Region, Seg, unmerc};
+use crate::shared::terrain::Region;
+use crate::watershed::data::{Seg, unmerc};
 
 /// Drops, their steps, and how long a step takes (s).
 pub const DROPS: u32 = 2600;

@@ -18,14 +18,10 @@
 //! first, cell centres at half steps.
 
 use bytemuck::{Pod, Zeroable};
-use engine::assets::{Pyramid, SENTINEL2, TERRARIUM};
+use crate::shared::terrain::{tile_lat, tile_x, tile_y, world};
 use engine::data::{Cache, f64le, i32be, i32le, store, u16le, u32le};
 use std::collections::HashMap;
 use std::path::PathBuf;
-use std::sync::Arc;
-
-/// Web Mercator's sphere (m), for tile ground sizes.
-const MERC_R: f64 = 6_378_137.0;
 
 fn dir() -> PathBuf {
     crate::shared::cache::dir("watershed")
@@ -726,21 +722,7 @@ pub fn elevation() -> Result<(Vec<f32>, [u32; 2]), String> {
             .collect();
         return Ok((v, size));
     }
-    let merc = engine::assets::elevation(4, 0, 0, 16, 16)?;
-    let px: Vec<f32> = (0..EW)
-        .map(|c| {
-            engine::data::merc_x(-180.0 + (c as f32 + 0.5) * 360.0 / EW as f32, 4) * 256.0 - 0.5
-        })
-        .collect();
-    let out: Vec<f32> = (0..EH)
-        .flat_map(|r| {
-            let py =
-                engine::data::merc_y(90.0 - (r as f32 + 0.5) * 180.0 / EH as f32, 4) * 256.0 - 0.5;
-            let merc = &merc;
-            px.iter()
-                .map(move |&x| engine::data::bilinear(merc, 4096, 4096, x, py))
-        })
-        .collect();
+    let out = world(4, EW, EH)?;
     store(&file, &engine::gfx::halves(&out))?;
     Ok((out, size))
 }
@@ -756,38 +738,6 @@ fn half_to_f32(h: u16) -> f32 {
     }
 }
 
-/// A square of terrain: heights (m, rows north first), its drape, its
-/// ground size (m) and its place in Web Mercator (x0, y0 in tiles of
-/// `zoom`, tiles a side).
-pub struct Region {
-    pub heights: Vec<f32>,
-    pub size: [u32; 2],
-    pub drape: Option<(Vec<u8>, [u32; 2])>,
-    pub extent_m: [f32; 2],
-    pub centre: (f64, f64),
-    /// Its west and north edges in Web Mercator (0..1 over the world), and
-    /// its span there.
-    pub merc: [f64; 3],
-}
-
-const DRAPE_MAX: usize = 4096;
-
-fn tile_x(lon: f64, n: f64) -> f64 {
-    (lon + 180.0) / 360.0 * n
-}
-
-fn tile_y(lat: f64, n: f64) -> f64 {
-    let l = lat.clamp(-85.051_128, 85.051_128).to_radians();
-    (1.0 - (std::f64::consts::FRAC_PI_4 + l * 0.5).tan().ln() / std::f64::consts::PI) * 0.5 * n
-}
-
-fn tile_lat(y: f64, n: f64) -> f64 {
-    (std::f64::consts::PI * (1.0 - 2.0 * y / n))
-        .sinh()
-        .atan()
-        .to_degrees()
-}
-
 /// Web Mercator (0..1 over the world) of (lat, lon).
 pub fn merc(lat: f64, lon: f64) -> [f64; 2] {
     [tile_x(lon, 1.0), tile_y(lat, 1.0)]
@@ -796,103 +746,6 @@ pub fn merc(lat: f64, lon: f64) -> [f64; 2] {
 /// (lat, lon) of Web Mercator (0..1).
 pub fn unmerc(x: f64, y: f64) -> (f64, f64) {
     (tile_lat(y, 1.0), x * 360.0 - 180.0)
-}
-
-/// Tiles x0..x0+nx, y0..y0+ny at `z`, row by row.
-fn tiles<T: Send + Sync + 'static>(
-    p: &'static Pyramid<T>,
-    z: u32,
-    x0: u32,
-    y0: u32,
-    nx: u32,
-    ny: u32,
-) -> Result<Vec<Arc<T>>, String> {
-    p.tiles(z, x0, y0, nx, ny)
-}
-
-/// Tiles of 256 x 256 pixels (`ch` samples each) as one mosaic, nx tiles wide.
-fn stitch<T: Copy + Default>(tiles: &[&[T]], nx: usize, ny: usize, ch: usize) -> Vec<T> {
-    let row = 256 * ch;
-    let w = nx * row;
-    let mut out = vec![T::default(); w * ny * 256];
-    for (i, tile) in tiles.iter().enumerate() {
-        let (tx, ty) = (i % nx, i / nx);
-        for (y, line) in tile.chunks(row).take(256).enumerate() {
-            let start = (ty * 256 + y) * w + tx * row;
-            if let Some(dst) = out.get_mut(start..start + line.len()) {
-                dst.copy_from_slice(line);
-            }
-        }
-    }
-    out
-}
-
-/// A square of terrain round (lat, lon): `tiles` x `tiles` Terrarium tiles
-/// at `zoom`, and the Sentinel-2 mosaic over it from tiles at `drape_zoom`.
-pub fn region(
-    lat: f64,
-    lon: f64,
-    zoom: u32,
-    tiles: u32,
-    drape_zoom: u32,
-) -> Result<Region, String> {
-    if zoom > TERRARIUM.max_zoom
-        || tiles == 0
-        || tiles > 1 << zoom
-        || drape_zoom > SENTINEL2.max_zoom
-    {
-        return Err(format!("region: {tiles} tiles at zoom {zoom} do not fit"));
-    }
-    let n = 1u32 << zoom;
-    let nf = f64::from(n);
-    let x0 = ((tile_x(lon, nf) - f64::from(tiles) * 0.5).round().max(0.0) as u32).min(n - tiles);
-    let y0 = ((tile_y(lat, nf) - f64::from(tiles) * 0.5).round().max(0.0) as u32).min(n - tiles);
-    let t = self::tiles(&TERRARIUM, zoom, x0, y0, tiles, tiles)?;
-    let slices: Vec<&[f32]> = t.iter().map(|v| v.as_slice()).collect();
-    let heights = stitch(&slices, tiles as usize, tiles as usize, 1);
-    let side = tiles * 256;
-    let (cx, cy) = (
-        f64::from(x0) + f64::from(tiles) * 0.5,
-        f64::from(y0) + f64::from(tiles) * 0.5,
-    );
-    let centre = (tile_lat(cy, nf), cx / nf * 360.0 - 180.0);
-    let ground =
-        f64::from(tiles) * 2.0 * std::f64::consts::PI * MERC_R * centre.0.to_radians().cos() / nf;
-    // The drape.
-    let s = 2f64.powi(drape_zoom as i32 - zoom as i32);
-    let (bx, by, span) = (f64::from(x0) * s, f64::from(y0) * s, f64::from(tiles) * s);
-    let (tx0, ty0) = (bx.floor() as u32, by.floor() as u32);
-    let ntx = ((bx + span).ceil() as u32 - tx0).max(1);
-    let nty = ((by + span).ceil() as u32 - ty0).max(1);
-    let imgs = self::tiles(&SENTINEL2, drape_zoom, tx0, ty0, ntx, nty)?;
-    let islices: Vec<&[u8]> = imgs.iter().map(|i| i.pixels.as_slice()).collect();
-    let src = stitch(&islices, ntx as usize, nty as usize, 4);
-    let out = ((span * 256.0).round() as usize).clamp(1, DRAPE_MAX);
-    let step = (span * 256.0 / out as f64).round().max(1.0) as usize;
-    let sw = ntx as usize * 256;
-    let mut drape = vec![255u8; out * out * 4];
-    for (j, line) in drape.chunks_mut(out * 4).enumerate() {
-        for (i, p) in line.chunks_mut(4).enumerate() {
-            let (x, y) = (i * step, j * step);
-            if let Some(src) = src.get((y * sw + x) * 4..(y * sw + x) * 4 + 3)
-                && let Some(d) = p.get_mut(..3)
-            {
-                d.copy_from_slice(src);
-            }
-        }
-    }
-    Ok(Region {
-        heights,
-        size: [side, side],
-        drape: Some((drape, [out as u32, out as u32])),
-        extent_m: [ground as f32, ground as f32],
-        centre,
-        merc: [
-            f64::from(x0) / nf,
-            f64::from(y0) / nf,
-            f64::from(tiles) / nf,
-        ],
-    })
 }
 
 #[cfg(test)]
