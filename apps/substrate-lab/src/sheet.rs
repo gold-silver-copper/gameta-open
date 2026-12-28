@@ -550,7 +550,7 @@ mod tests {
     }
 
     /// B3. What a dry song keeps of an effect bus adds no level of its own:
-    /// - The isolated guitar bus through `drive_bus` made dry matches the
+    /// - The isolated guitar bus through its drive made dry matches the
     ///   direct guitar bus within 0.01 LU (unity magnitude; only the 180 Hz
     ///   Linkwitz-Riley all-pass phase changes).
     /// - Every non-drive effect in `through-effects` (gate chops, echo throws,

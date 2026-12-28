@@ -409,6 +409,7 @@ pub fn sounded(ev: &mut Eval, p: &Player, each: &[(Q, Settings)], music: &Music)
                 who: &p.name,
                 word: k.word,
                 since: *since,
+                own: f64::from(k.default),
                 music,
                 bpm: ev.song.bpm,
             };
