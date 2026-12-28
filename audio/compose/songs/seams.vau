@@ -136,7 +136,7 @@
 ; Whoever sings next calls the first of it from far off.
 (op calls ('old 'new beats '...who) here
   (let coming (who-comes old new who here))
-  (if (count coming) '(leading-in ,beats (far (take ,(/ beats 4) (sung-over ,new ,(nth coming 1))))) '(par)))
+  (if (count coming) '(leading-in ,beats (faint (take ,(/ beats 4) (sung-over ,new ,(nth coming 1))))) '(par)))
 ; The chord before the coming one, so many steps over it (5: it falls a fifth
 ; home; 2: a step down), by all of these who have the chords then.
 (op leans ('old 'new beats up '...who) here
