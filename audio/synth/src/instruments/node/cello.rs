@@ -46,6 +46,7 @@ use crate::song::{
 use dsp::cello::{
     Ask, Bow, Bowing, Cellist as DspCellist, Cello as DspCello, Feel, Hand, Lies, Pluck, Pull,
     STOPS, STRINGS, Size, Stop, Turns,
+    size::{OUT, node_by},
 };
 use dsp::{Resampler, Restore};
 use std::sync::Arc;
@@ -443,6 +444,9 @@ pub struct CelloNode {
     active: Option<ActiveNote>,
     /// What the arm feels of the string it draws.
     feel: Feel,
+    /// The nodes of the note that is held (m from the bridge), and its string
+    /// and pitch.
+    nodes: ([f32; 14], (usize, f32)),
     /// Whether it came in in the middle of its note (a seek), and the bow is
     /// to be found drawing it.
     enters: bool,
@@ -488,6 +492,7 @@ impl CelloNode {
             plucked: (0, 0.0),
             active: None,
             feel: Feel::NEW,
+            nodes: ([0.0; 14], (STRINGS, 0.0)),
             enters: false,
             vib_phase: 0.0,
             expr_pitch: 0.0,
@@ -779,28 +784,26 @@ impl CelloNode {
             let dyn_gain = 0.28 + 0.72 * note.vel.clamp(0.0, 1.2);
             let habit = self.preset.habit;
             let (draw, (way, leans)) = (note.bowing.drawing(how), self.arm(&note));
-            let quick = if note.span_secs > 0.0 {
-                how.quick(note.span_secs)
-            } else {
-                1.0
-            };
-            let drive = how.plain * draw.speed * quick * dyn_gain * (how.even / z).sqrt();
-            let timbre_shift = 1.0 - 0.35 * self.expr_timbre;
             // (By the bridge and over the board are places of their own, not
             // a share of where this player is used to draw.)
             let own = if draw.place == 1.0 { habit.place } else { 1.0 };
-            let near = (how.place * own * draw.place * dyn_gain.powf(-0.35) * timbre_shift)
-                .clamp(0.035, 0.21);
             let pitch_now = (note.pitch + self.expr_pitch + Self::drifts(&note)).max(open);
             let sounding = if pitch_now <= open + 0.02 {
                 1.0
             } else {
                 2f32.powf(-(pitch_now - open) / 12.0)
             };
-            // (`near` is a share of what sounds: the bow goes toward the
-            // bridge with the finger, or high up it would be drawn over the
-            // middle of the string, where it lets go twice a period.)
-            let v = drive * sounding.sqrt() * near;
+            // (As the player who has read the line bows it: [`Playing`].)
+            if self.nodes.1 != (s, note.pitch) {
+                self.nodes = (self.cello.nodes(s, dsp::hz(note.pitch)), (s, note.pitch));
+            }
+            let nodes = self.nodes.0.map(|n| n / (sounding * size.length));
+            let loud = 20.0 * dyn_gain.log10();
+            let most = OUT * how.place * draw.place.max(1.0);
+            let by = own * draw.place * (1.0 - 0.35 * self.expr_timbre);
+            let near = node_by(&nodes, how.near(loud, by).clamp(0.035, most), most);
+            let len = if note.span_secs > 0.0 { note.span_secs } else { f32::INFINITY };
+            let v = how.pace(z, sounding, loud, len) * draw.speed * near;
             self.bow_flat +=
                 (how.tilted(dyn_gain, sounding) * draw.flat - self.bow_flat) * (dt / 0.03).min(1.0);
             plain = how.weight * leans * z * v / near;

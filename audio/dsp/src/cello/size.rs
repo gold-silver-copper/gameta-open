@@ -210,8 +210,24 @@ impl Playing {
     /// Schoonderwaldt 2009: two to three times a held note's on notes of a
     /// fifth of a second. Half of that is taken here: a model's string takes
     /// longer to speak under a fast bow than a real one.)
-    pub fn quick(&self, len: f32) -> f32 {
+    fn quick(&self, len: f32) -> f32 {
         1.0 + 0.6 * ((0.5 - len) / 0.35).clamp(0.0, 1.0)
+    }
+
+    /// The bow's speed over its place (m/s) for a note `loud` over a plain one
+    /// (dB), of `len` seconds, that leaves the share `sounding` of a string of
+    /// impedance `z`. (A heavier string gives more for the same bow: the arm
+    /// evens them half way.)
+    pub fn pace(&self, z: f32, sounding: f32, loud: f32, len: f32) -> f32 {
+        self.plain * self.quick(len) * 10f32.powf(loud / 20.0) * (self.even / z * sounding).sqrt()
+    }
+
+    /// How near the bridge that note is asked for, `by` times where this player
+    /// would draw it (a share of what sounds: the bow goes with the finger, or
+    /// high up it would be drawn over the middle of the string, where it lets go
+    /// twice a period).
+    pub fn near(&self, loud: f32, by: f32) -> f32 {
+        self.place * 10f32.powf(-loud / 45.0) * by
     }
 
     /// How long the bow takes to gather its speed on a note of `len` seconds
@@ -231,6 +247,24 @@ impl Playing {
     pub fn tilted(&self, loud: f32, sounding: f32) -> f32 {
         self.flat * (0.4 + 0.6 * loud.clamp(0.0, 1.5)).min(1.2) * sounding.clamp(0.1, 1.0).powf(self.leans)
     }
+}
+
+/// How far from the bridge a bow is drawn at most, times its player's own place
+/// (further out one held note in eight went over to letting go twice a period, or
+/// to a high partial, of five thousand in songs; one in twenty-five under 1.15).
+pub const OUT: f32 = 1.15;
+/// How far a bow goes to reach a node (a share of its place). (On a node a string
+/// hardly has that partial: a cello bowed on the fifth's, further out, lost its
+/// fourth or fifth in 17 notes of 100, on the sixth's in 3.)
+const REACH: f32 = 0.35;
+
+/// The nearest of `nodes` ([`super::Cello::nodes`], each as a share of what
+/// sounds) to `near`, within [`REACH`] of it and no further out than `most`:
+/// where a bow is put that is asked for at `near`.
+pub fn node_by(nodes: &[f32], near: f32, most: f32) -> f32 {
+    let within = nodes.iter().copied().filter(|n| *n <= most);
+    let by = within.min_by(|a, b| (a - near).abs().total_cmp(&(b - near).abs()));
+    by.unwrap_or(near).clamp((1.0 - REACH) * near, (1.0 + REACH) * near).min(most)
 }
 
 /// An instrument of the family, as figures.

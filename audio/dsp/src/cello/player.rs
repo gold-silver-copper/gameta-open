@@ -24,6 +24,7 @@
 //! settle; and nothing is ever quite still: speed, weight and place
 //! wander, and every finger lands a few cents from true.
 
+use super::size::{OUT, node_by};
 use super::string::{STOPS, Stop};
 use super::{Bow, Cello, Feel, Hand, STRINGS, Size};
 use crate::noise::White;
@@ -164,21 +165,6 @@ const GOES_IN: f64 = 10.0;
 const EARLY: f64 = 0.35;
 const LEANS_IN: (f32, f32) = (6.0, 0.5);
 const EASES: f64 = 0.6;
-/// How far from the bridge the bow is drawn at most, times the player's own
-/// place (further out one held note in eight went over to letting go twice a
-/// period, or to a high partial, of five thousand in songs; one in twenty-five
-/// under 1.15); and how far it goes to reach a node (a share). (On a node a
-/// string hardly has that partial: a cello bowed on the fifth's, further out,
-/// lost its fourth or fifth in 17 notes of 100, on the sixth's in 3.)
-const OUT: f32 = 1.15;
-const REACH: f32 = 0.35;
-/// The nearest of `nodes` to `near`, within [`REACH`] of it and no further out
-/// than `most`.
-fn node_by(nodes: &[f32], near: f32, most: f32) -> f32 {
-    let within = nodes.iter().copied().filter(|n| *n <= most);
-    let by = within.min_by(|a, b| (a - near).abs().total_cmp(&(b - near).abs()));
-    by.unwrap_or(near).clamp((1.0 - REACH) * near, (1.0 + REACH) * near).min(most)
-}
 /// What it costs to slide to another string than the finger is on.
 const ASTRAY: f32 = 8.0;
 /// How long before a separate bow its finger is down.
@@ -696,26 +682,6 @@ impl Cellist {
             let where_ = lies.get(i..i + n).unwrap_or(&[]);
             way = -way;
             let rested = ask.at > last_end + 0.08;
-            // What each note of it wants of the bow.
-            let wants: Vec<(f32, f32)> = (stroke.iter().zip(where_))
-                .map(|(a, l)| {
-                    let z = cello.z(usize::from(l.string));
-                    // (A heavier string gives more for the same bow: the
-                    // arm evens them half way.)
-                    let drive = how.plain
-                        * how.quick(a.len as f32)
-                        * 10f32.powf(a.loud / 20.0)
-                        * (how.even / z).sqrt();
-                    // (How near the bridge, as a share of what sounds: the
-                    // bow goes with the finger, or high up it would be drawn
-                    // over the middle of the string, where it lets go twice
-                    // a period.)
-                    // (And never far over the fingerboard, whoever asks.)
-                    let near = how.place * 10f32.powf(-a.loud / 45.0) * turns.near(a.at);
-                    let near = near.clamp(0.04, OUT * how.place);
-                    (drive * Self::sounding(a, l, &open).sqrt() * near, near)
-                })
-                .collect();
             // (A note of its own pitch under the same bow: the finger stays,
             // and the bow lets up and leans in anew. Seconds it lets up over.)
             let anew = |i: usize| {
@@ -726,7 +692,7 @@ impl Cellist {
                 (a.slur && stays).then(|| LETS_UP.0.max(LETS_UP.1 * period).min(LETS_UP.2 * was.len))
             };
             let (mut leant, mut drawn) = (0.0, 0.0);
-            for (k, ((a, l), (v, near))) in stroke.iter().zip(where_).zip(wants).enumerate() {
+            for (k, (a, l)) in stroke.iter().zip(where_).enumerate() {
                 let s = usize::from(l.string);
                 let z = cello.z(s);
                 let sounding = Self::sounding(a, l, &open);
@@ -738,12 +704,12 @@ impl Cellist {
                     known.push((key, cello.nodes(s, crate::hz(a.pitch)).map(|n| n / long)));
                 }
                 let nodes = known.iter().find(|n| n.0 == key).map_or([0.0; 14], |n| n.1);
-                // (On the node, and as much faster or slower as that is further out
-                // or nearer: as loud as it was.)
+                // (Never far over the fingerboard, whoever asks; and as loud
+                // wherever it is.)
                 let most = OUT * how.place;
-                let wanted = near.clamp(0.04, most);
-                let near = node_by(&nodes, wanted, most);
-                let v = v * near / wanted;
+                let on_node = |t: f64| node_by(&nodes, how.near(a.loud, turns.near(t)).clamp(0.04, most), most);
+                let near = on_node(a.at);
+                let v = how.pace(z, sounding, a.loud, a.len as f32) * near;
                 let lean = turned(&turns.force, a.at, 1.0);
                 let press = lean * how.weight * a.tone.clamp(0.3, 2.5) * z * v / near;
                 let on = a.at;
@@ -836,8 +802,7 @@ impl Cellist {
                 if turns.moves(a.at, to) {
                     let steps = ((to - from) / PUT).floor().max(0.0) as usize;
                     for t in (0..steps).map(|k| from + PUT * k as f64) {
-                        let then = (wanted * turns.near(t + PUT) / turns.near(a.at)).clamp(0.04, most);
-                        let then = node_by(&nodes, then, most);
+                        let then = on_node(t + PUT);
                         let by = turned(&turns.force, t + PUT, 1.0) / lean.max(1e-3);
                         force.key(t, press * by * near / then, PUT);
                         speed.key(t, way * v * then / near, PUT);

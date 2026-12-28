@@ -8,7 +8,8 @@
 
 use super::*;
 use crate::Restore as _;
-use crate::cello::{Ask, Bow, Cellist, Cello, Hand, STRINGS, Size, Stop, Turns, one_slip, player};
+use crate::cello::size::{OUT, node_by};
+use crate::cello::{Ask, Body, Bow, Cellist, Cello, Hand, STRINGS, Size, Stop, Turns, one_slip, player};
 
 /// The instrument's own rate: twice what is listened to.
 const R: f32 = 88_200.0;
@@ -760,6 +761,86 @@ fn the_nodes_are_where_a_bow_finds_them() {
     }
 }
 
+/// A bow on the node nearest to its player's place lets no high partial grow and
+/// no second slip, where one half way to the next node does: one note on every
+/// string of every size, a steady stroke. Wrong is a partial from the fourth up
+/// 8 dB over what an ideal bowed string has of it, or another count of slips than
+/// one a period. (Found: 4 of 20 on the node, 11 between.)
+#[test]
+fn on_a_node_no_partial_grows_and_between_two_they_do() {
+    let mut wrong = [0; 2];
+    for size in [Size::VIOLIN, Size::VIOLA, Size::CELLO, Size::BASS, Size::LOW] {
+        let (rate, how) = (44_100.0 * size.over as f32, size.player);
+        for string in 0..4 {
+            let hz = crate::hz(size.midi(string) + 4.0);
+            let made = Cello::of(&size, rate, 1);
+            let (sounding, z) = (made.sounding(string, hz), made.z(string));
+            let nodes = made.nodes(string, hz).map(|n| n / (sounding * size.length));
+            let on = node_by(&nodes, how.place, OUT * how.place);
+            let middles: Vec<f32> = nodes.windows(2).map(|n| 0.5 * (n[0] + n[1])).collect();
+            let between = node_by(&middles, how.place, 2.0 * how.place);
+            for (wrong, near) in wrong.iter_mut().zip([on, between]) {
+                let speed = how.pace(z, sounding, -4.0, 2.0) * near;
+                let bow = Bow {
+                    force: how.weight * z * speed / near,
+                    place: near * sounding * size.length,
+                    angle: size.on(string as f32),
+                    flat: how.tilted(0.63, sounding),
+                    ..Bow::UP
+                };
+                let (mut cello, mut hand) = (made.clone(), Hand::OFF);
+                hand.stops[string][0] = Stop { at: made.stop(string, hz), firm: 1.0 };
+                let (mut pull, mut slid) = (Vec::new(), Vec::new());
+                for k in 0..(2.2 * rate) as usize {
+                    let gathers = (k as f32 / (0.08 * rate)).min(1.0);
+                    cello.run(&Bow { speed: speed * gathers, ..bow }, &hand);
+                    let (_, slip, at_bridge) = cello.felt(string);
+                    pull.push(at_bridge);
+                    slid.push(slip != 0.0);
+                }
+                let from = (1.6 * rate) as usize;
+                let bands: Vec<(f32, f32)> = (1..15).map(|k| ((k as f32 - 0.4) * hz, (k as f32 + 0.4) * hz)).collect();
+                let power = crate::measure::band_power(&pull[from..], rate, 16_384, 4096, &bands);
+                let over = (3..14).map(|k| 10.0 * (power[k] / power[0]).log10() + 20.0 * (k as f32 + 1.0).log10());
+                let grown = over.fold(f32::MIN, f32::max) > 8.0;
+                *wrong += usize::from(grown || !(0.8..1.3).contains(&lettings_go(&slid[from..], rate / hz)));
+            }
+        }
+    }
+    println!("wrong of 20: {} on a node, {} between two", wrong[0], wrong[1]);
+    assert!(wrong[0] <= 6 && wrong[1] >= 9, "{wrong:?}");
+}
+
+/// A box answers one semitone about as loudly as the next: over the two octaves
+/// from its lowest string, three boxes of each size, 3 dB apart on average at
+/// most. (With its lowest modes twice as sharp, as they were, 3.3 to 5.4: one
+/// semitone in four stood 5 dB and more from its neighbour, and a listener heard
+/// it boom.)
+#[test]
+fn a_box_is_even_from_one_semitone_to_the_next() {
+    for size in [Size::VIOLIN, Size::VIOLA, Size::CELLO, Size::BASS, Size::LOW] {
+        let rate = 44_100.0 * size.over as f32;
+        let steps = |sharper: f64| -> f64 {
+            let mut wood = size.body;
+            wood.signature.iter_mut().for_each(|mode| mode.1 *= sharper);
+            let mut all = Vec::new();
+            for seed in [1, 5, 9] {
+                let body = Body::of(&wood, rate, size.strings.map(|s| s.z), seed);
+                let loud = |up: u32| {
+                    let note = size.midi(0) + up as f32;
+                    let string = (0..4).rev().find(|s| size.midi(*s) <= note + 0.1).unwrap_or(0);
+                    10.0 * body.loud(rate, &[(string, crate::hz(note), 1.0)]).log10()
+                };
+                all.extend((0..24).map(|up| (loud(up + 1) - loud(up)).abs()));
+            }
+            all.iter().sum::<f64>() / all.len() as f64
+        };
+        let (now, sharp) = (steps(1.0), steps(2.0));
+        println!("{}: {now:.2} dB from one semitone to the next, {sharp:.2} with sharper modes", size.name);
+        assert!(now < 3.0 && sharp > 3.2, "{}: {now:.2}, {sharp:.2}", size.name);
+    }
+}
+
 /// A phrase of a song as its page asks for it (depressive black metal, 3): an
 /// open D, then a D and a C slurred to it, softly and far over the
 /// fingerboard. A listener heard a thin C two octaves over the last of them:
@@ -998,7 +1079,7 @@ fn the_old_names_mean_the_cello_it_was_built_as() {
         assert_eq!(cello.strings[s].twist, 3.3);
     }
     assert_eq!((cello.length, cello.apart, cello.hair), (0.69, 0.25, 0.65));
-    assert_eq!(cello.body.signature[3], (192.0, 22.0, 2.4, 1.8));
+    assert_eq!(cello.body.signature[3], (192.0, 11.0, 2.4, 2.43));
     assert_eq!((cello.body.from, cello.body.apart), (360.0, 17.0));
     let p = cello.player;
     assert_eq!((p.plain, p.place, p.weight, p.bite, p.rise), (3.2, 0.105, 0.85, 1.4, 0.7));
