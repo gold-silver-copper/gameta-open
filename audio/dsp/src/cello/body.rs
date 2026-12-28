@@ -118,16 +118,35 @@ impl<T: Real, const N: usize> Modes<T, N> {
         let none = [T::default(); N];
         let (mut ear0, mut ear1, mut held, mut rocked) = (none, none, none, none);
         for g in banks {
-            let bx = each(g.b, g.br, |b, br| b * sum + br * tilt);
-            let y = each(bx, g.s1, |x, p| x + p);
-            g.s1 = each(g.s2, each(g.a1, y, |a, y| a * y), |p, x| p - x);
-            g.s2 = each(bx, each(g.a2, y, |a, y| a * y), |x, z| -x - z);
+            let y = g.moves(sum, tilt);
             ear0 = each(ear0, each(g.air0, y, |e, y| e * y), |a, x| a + x);
             ear1 = each(ear1, each(g.air1, y, |e, y| e * y), |a, x| a + x);
             held = each(held, g.s1, |a, x| a + x);
             rocked = each(rocked, each(g.rock, g.s1, |r, n| r * n), |a, x| a + x);
         }
         [total(&ear0), total(&ear1), total(&held), total(&rocked)]
+    }
+
+    /// The same of a body nobody listens to: only what is held.
+    fn hold(banks: &mut [Modes<T, N>], sum: T, tilt: T) -> [T; 2] {
+        let none = [T::default(); N];
+        let (mut held, mut rocked) = (none, none);
+        for g in banks {
+            g.moves(sum, tilt);
+            held = each(held, g.s1, |a, x| a + x);
+            rocked = each(rocked, each(g.rock, g.s1, |r, n| r * n), |a, x| a + x);
+        }
+        [total(&held), total(&rocked)]
+    }
+
+    /// One sample of these modes: how far each goes.
+    #[inline(always)]
+    fn moves(&mut self, sum: T, tilt: T) -> [T; N] {
+        let bx = each(self.b, self.br, |b, br| b * sum + br * tilt);
+        let y = each(bx, self.s1, |x, p| x + p);
+        self.s1 = each(self.s2, each(self.a1, y, |a, y| a * y), |p, x| p - x);
+        self.s2 = each(bx, each(self.a2, y, |a, y| a * y), |x, z| -x - z);
+        y
     }
 
     fn still(&mut self) {
@@ -461,7 +480,7 @@ impl Body {
     /// handed on ([`Body::sounded`]), as loud as this one is.
     pub(super) fn drives(&mut self, arriving: [f32; STRINGS]) -> ([f32; STRINGS], [f64; 2]) {
         let (bridge, [sum, tilt]) = self.meets(arriving);
-        let [_, _, held, rocked] = Modes::run(&mut self.groups, sum, tilt);
+        let [held, rocked] = Modes::hold(&mut self.groups, sum, tilt);
         (self.h_sum, self.h_tilt) = (held, rocked);
         self.follow = held
             .abs()
