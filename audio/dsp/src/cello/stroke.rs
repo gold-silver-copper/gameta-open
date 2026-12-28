@@ -44,6 +44,11 @@ pub struct Drawing {
 const TREMOLO: f32 = 13.0;
 const PERIODS: f32 = 6.0;
 
+thread_local! {
+    /// Bench only: over the board: place, weight, hair, on a node.
+    pub static TRY: std::cell::Cell<[f32; 4]> = const { std::cell::Cell::new([1.7, 0.9, 1.0, 1.0]) };
+}
+
 impl Bowing {
     /// The furthest a slide goes, in semitones: an octave.
     pub const FAR: i8 = crate::FAR;
@@ -66,7 +71,7 @@ impl Bowing {
             // cello's is 0.79 over 0.38, a bass's 0.91 over 0.42): brighter
             // than over the board, but not than a plain bow.
             Bowing::Ponticello => (0.5, 1.2, 1.2, 0.5),
-            Bowing::Tasto => (how.board.0, how.board.1, 0.75, how.board.2),
+            Bowing::Tasto => { let [p, w, f, _] = TRY.get(); (p, w, 0.75, f) }
         };
         Drawing {
             place,

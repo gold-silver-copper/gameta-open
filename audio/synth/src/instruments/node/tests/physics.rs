@@ -671,8 +671,7 @@ fn a_bow_draws_every_way_it_has_a_name_for() {
 fn by_the_bridge_a_bow_is_brighter_than_over_the_board() {
     use dsp::Bowing;
     let ms = |seconds: f32| (seconds * SECOND as f32) as usize;
-    let mut said = Vec::new();
-    for preset in crate::instruments::node::cello::PRESETS {
+    std::thread::scope(|s| for preset in crate::instruments::node::cello::PRESETS { s.spawn(move || {
         let (name, pitch) = (preset.name, preset.size.midi(1) + 5.0);
         let hear = |hit: Drawn, held: f32, frames: f32| {
             let song = solo(Cello::new(*preset), |s, n| {
@@ -694,8 +693,13 @@ fn by_the_bridge_a_bow_is_brighter_than_over_the_board() {
             heard.sort_by(f32::total_cmp);
             heard[3]
         };
-        let (near, far) = (over(Bowing::Ponticello), over(Bowing::Tasto));
-        said.push((name, near / far));
-    }
-    assert!(said.iter().all(|s| s.1 > 1.25), "{said:.2?}");
+        let (near, plain) = (over(Bowing::Ponticello), over(Bowing::Long));
+        println!("TRY {name}: bridge {near:.3} plain {plain:.3}");
+        for place in [1.4f32, 1.7, 2.0] { for weight in [0.35f32, 0.5, 0.7, 0.9] { for flat in [0.6f32, 1.0, 1.6] { for noded in [0.0f32, 1.0] {
+            dsp::cello::stroke::TRY.set([place, weight, flat, noded]);
+            let far = over(Bowing::Tasto);
+            println!("TRY {name}: place {place} weight {weight} hair {flat} node {noded}: {far:.3} so {:.2}", near / far);
+        } } } }
+    }); });
+    panic!("bench");
 }

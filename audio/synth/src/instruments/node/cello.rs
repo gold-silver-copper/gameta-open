@@ -803,7 +803,7 @@ impl CelloNode {
             let by = own * draw.place * (1.0 - 0.35 * self.expr_timbre);
             let near = how.near(loud, by).clamp(0.035, most);
             // (By the bridge it is the glass that is wanted: on a node there is none.)
-            let near = if note.bowing.mended() { node_by(&nodes, near, most) } else { near };
+            let near = if note.bowing.mended() && (note.bowing != Bowing::Tasto || dsp::cello::stroke::TRY.get()[3] > 0.0) { node_by(&nodes, near, most) } else { near };
             let len = if note.span_secs > 0.0 { note.span_secs } else { f32::INFINITY };
             let v = how.pace(z, sounding, loud, len) * draw.speed * near;
             self.bow_flat +=
