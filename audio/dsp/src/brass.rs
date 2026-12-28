@@ -1345,7 +1345,7 @@ impl Brass {
             true => 2.85 * hand * (0.85 - hand),
             false => 0.45 * hand + 0.62 * turns.cup.powi(3),
         };
-        let muted = 0.42 * turns.mute.powi(3) + 2.4 * turns.harmon.powi(6);
+        let muted = 0.42 * turns.mute.powi(3) + 1.3 * turns.harmon.powi(6);
         self.aside * (1.0 + 0.4 * turns.away + held + muted)
     }
 }
