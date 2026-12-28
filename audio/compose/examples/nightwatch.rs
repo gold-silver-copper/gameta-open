@@ -1,3 +1,4 @@
+mod watch;
 use ::synth::{
     mixer::{Config, Host, Render},
     song::{EngineFrame, Q, SongFrame},
@@ -334,6 +335,7 @@ fn audio(id: &str, score: &Score) -> Result<(), String> {
     if stats.faults != 0 || stats.refused != 0 {
         return Err(format!("faults={} refused={}", stats.faults, stats.refused));
     }
+    watch::save(id, score, &x, late);
     let x = &mut x[late * 2..];
     let (mut run, mut gap, mut at, mut loud) = (0usize, 0usize, 0usize, 0usize);
     for (i, p) in x.chunks_exact_mut(2).enumerate() {
@@ -464,6 +466,7 @@ fn main() {
                 .unwrap();
         }
     });
+    watch::report();
     println!("DONE {:.3}", start.elapsed().as_secs_f64());
 }
 // Three body windows across each song; one second after each seek is warm-up.

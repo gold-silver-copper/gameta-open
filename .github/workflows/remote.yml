@@ -93,7 +93,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          cp audio/compose/examples/nightwatch.rs old/audio/compose/examples/nightwatch.rs
+          sed '/^mod watch;/d; /watch::/d' audio/compose/examples/nightwatch.rs > old/audio/compose/examples/nightwatch.rs
           for tree in old .; do
             (cd "$tree" && cargo build --locked --release -p compose --example nightwatch)
           done
