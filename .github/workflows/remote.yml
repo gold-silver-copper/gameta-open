@@ -134,10 +134,8 @@ jobs:
                 done
               done
             else
-              for tree in old .; do
-                echo "RENDER $tree"
-                "$tree/target/release/examples/nightwatch" 4 some "${songs[@]}"
-              done
+              echo 'RENDER .'
+              target/release/examples/nightwatch 4 some "${songs[@]}"
             fi
           } | tee out/log.txt
           if grep -q '^FAIL ' out/log.txt; then exit 1; fi

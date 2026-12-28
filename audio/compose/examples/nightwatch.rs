@@ -134,6 +134,20 @@ fn one(id: &str, listen: bool) -> Result<(), String> {
     }
     let mut cache = HashMap::new();
     let music = tape(&song.music, &mut cache);
+    let mut recorded = std::collections::BTreeSet::new();
+    let mut seen = std::collections::HashSet::new();
+    let mut pending = vec![&song.music];
+    while let Some(m) = pending.pop() {
+        for e in &m.events {
+            if let What::Read(r) = &e.what {
+                if seen.insert(std::rc::Rc::as_ptr(&r.reel)) {
+                    let reel = &r.reel.music;
+                    recorded.extend(reel.events.iter().filter_map(|event| event.part.clone()));
+                    pending.push(reel);
+                }
+            }
+        }
+    }
     for p in &song.players {
         let name: &str = p.name.as_ref();
         let instr = page
@@ -162,6 +176,27 @@ fn one(id: &str, listen: bool) -> Result<(), String> {
             .unwrap_or("?")
             .replace(' ', "_");
         println!("HIRE {id} {name} {parts} {row} {kind}");
+        if !listen {
+            if recorded.contains(&p.name) {
+                println!("RECORDED {id} {name} {kind}");
+            }
+            if let vau::play::Instrument::Brass(b) = &p.instrument {
+                let mut controls = p
+                    .turned
+                    .iter()
+                    .map(|t| t.0)
+                    .chain(p.sounds.iter().map(|t| t.0))
+                    .collect::<Vec<_>>();
+                for (i, (label, _)) in score.parts().iter().enumerate() {
+                    if label.split([' ', '_']).next() == Some(name) {
+                        controls.extend(score.turned(i).into_iter().map(|t| t.word));
+                    }
+                }
+                controls.sort_unstable();
+                controls.dedup();
+                println!("BRASS {id} {name} {} {}", b.name, controls.join(","));
+            }
+        }
         let mut notes = DefaultHasher::new();
         let mut accent = DefaultHasher::new();
         let mut drums = DefaultHasher::new();
