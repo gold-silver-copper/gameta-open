@@ -472,7 +472,7 @@ impl Bell {
             flare,
             lags: Vec::new(),
         };
-        bell.shape();
+        bell.shape(0);
         bell.flare.stands(rate);
         bell.own.clone_from(&bell.flare);
         let mut lag = PI;
@@ -486,8 +486,9 @@ impl Bell {
         bell
     }
 
-    /// Its shape with the hand and the mutes where they are.
-    fn shape(&mut self) {
+    /// Its shape with the hand and the mutes where they are, reached in `left`
+    /// samples.
+    fn shape(&mut self, left: u32) {
         let (patch, slice) = (self.patch, C / self.rate);
         let [hand, mutes @ ..] = self.at;
         let most = mutes.iter().sum::<f32>().max(1.0);
@@ -526,6 +527,7 @@ impl Bell {
         let rim = radius(1.0 / patch.resists(0.0, patch.bell, mutes, hands));
         self.flare.shape(
             self.rate,
+            left,
             std::iter::once((disc(patch.bore), 1.0)).chain(slices),
             (straight + cup) * disc(BODY * patch.bell),
             (rim, patch.bell),
@@ -545,12 +547,13 @@ impl Bell {
         let [straight, cup, harmon] = mutes.map(seated);
         let to = [hand, straight, cup, harmon];
         self.t = self.t.wrapping_add(1);
+        self.flare.goes();
         if to != self.at && self.t.is_multiple_of(MOVE) {
             let far = MOVE as f32 * 20.0 / self.rate;
             for (at, to) in self.at.iter_mut().zip(to) {
                 *at += (to - *at).clamp(-far, far);
             }
-            self.shape();
+            self.shape(MOVE);
             self.moved = true;
         }
         self.t.is_multiple_of(FOLLOW) && std::mem::take(&mut self.moved)
@@ -1293,8 +1296,9 @@ impl Brass {
         let own = self.patch.turned;
         let away = own + (1.0 - own) * self.horn.turns.away;
         self.beams = (BEAM - 1.0) * (1.0 - away);
-        // (And a harmon keeps its top to itself, wherever it points.)
-        let keeps = away * self.patch.bell / (0.4 * C) + seated(self.horn.turns.harmon) / CORKED;
+        // (And a harmon keeps its top to itself, wherever it points, as far as it
+        // is in.)
+        let keeps = away * self.patch.bell / (0.4 * C) + self.bell.at[3] / CORKED;
         self.aside_pole = match keeps > 0.0 {
             true => tube::pole(self.horn.lungs.rate, 1.0 / keeps),
             false => 1.0,
@@ -1321,8 +1325,12 @@ impl Brass {
         let more = if turns.hand > 0.0 { 1.0 - own } else { own };
         let hand = own + turns.hand * more;
         let to = [hand, turns.mute, turns.cup, turns.harmon];
+        let corked = self.bell.at[3];
         if self.bell.step(to) {
             self.follow();
+        }
+        if corked != self.bell.at[3] {
+            self.point();
         }
         let bell = &self.bell.flare;
         let mut heard = 0.0;
