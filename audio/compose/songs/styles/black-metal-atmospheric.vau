@@ -93,17 +93,61 @@
   (let below-it '(rewrite line (back-to theme) (,first-voice way)))
   (let across-it '(rewrite line (back-to theme) crossing))
   (let above-it '(rewrite line (back-to theme) (,last-voice way)))
-  (let bed '(l (held (loop (low way))) ,@(pick '(l) '(l (upper (loop (far ,upper-says))))  '(l))))
+  (let bed '(l (held (loop (low way))) ,@(pick '(l) '(l (upper (loop (far ,upper-says)))) '(l))))
   (let blasting (beaten-by 'treading 'blasted))
   (let rolling '(rewrite beat (played-by snare halving)))
   (let swaying-on (beaten-by 'heavy 'swaying))
-  ; (So long that the same tune is heard over other chords too, whatever they are.)
-  (let drift-bars (pick 8 8 16))
-  ; (A bar of three is shorter: there is time for one scene more.)
-  (let one-more (if (< meter 1) 1 (pick 0 0 1)))
+  ; Eight trajectories: 1-wave (mid storm + quiet home, late monolith storm,
+  ; early storm + quiet home), 2-wave (wide sea, storm first + lone water),
+  ; and 3-wave (classic sea, storm first, twin waves + deep calm).
+  (let way-id (between 1 8))
+  (let is-one-wave (< way-id 4))
+  (let is-quiet-home (+ (= way-id 1) (= way-id 3)))
+  (let uses-swell (- 1 (= way-id 2)))
+  (let in-three (< meter 1))
+  ; Lengths of long calm and storm, kept inside 85..230 s in both 4/4 and 3/4.
+  (let wave-bars (if is-one-wave (pick 16 24) 16))
+  (let air-bars (if (+ (= way-id 1) (= way-id 2) (= way-id 3) (= way-id 4) (= way-id 8)) (pick 8 16) 8))
+  (let drift-bars (if (+ (= way-id 6) (= way-id 7)) 8 (if (* (= wave-bars 24) (= air-bars 16)) 8 (pick 8 16))))
+  (let lone-bars (if (* (= wave-bars 24) (+ (= air-bars 16) (= drift-bars 16))) 8 (pick 8 16)))
+  (let has-lone (if is-quiet-home (if (* in-three (= wave-bars 16) (= air-bars 8) (= drift-bars 8)) 1 (pick 0 1)) 1))
+  (let has-gather (if (= way-id 2) 1 (if (+ (= way-id 4) (= way-id 5) (= way-id 6) (= way-id 7)) (pick 0 1) 0)))
+  (let gather-bars (pick 4 8))
+  (let one-more (if in-three 1 (pick 0 0 1)))
+  (let home-bars (if (* is-quiet-home in-three (= wave-bars 16)) 16 (pick 8 16)))
+  (let home-still (pick 0 1))
+  (let open-kind (between 1 5))
+  (let open-bars (if (= open-kind 1) (if in-three 8 (pick 4 4 8)) (if (< open-kind 4) (pick 8 12) 8)))
+  ; Exact bars before close so duration (85..230 s) and late homecoming (>= 2/3) always hold.
+  (let pre-close (+ open-bars
+    (if (= way-id 1) (+ drift-bars (if has-lone lone-bars 0) wave-bars air-bars drift-bars home-bars)
+    (if (= way-id 2) (+ drift-bars lone-bars air-bars gather-bars wave-bars)
+    (if (= way-id 3) (+ wave-bars air-bars drift-bars (if has-lone lone-bars 0) home-bars)
+    (if (= way-id 4) (+ drift-bars wave-bars air-bars drift-bars (if has-gather gather-bars 0) wave-bars)
+    (if (= way-id 5) (+ wave-bars drift-bars lone-bars air-bars (if has-gather gather-bars 0) wave-bars)
+    (if (= way-id 6) (+ drift-bars wave-bars air-bars wave-bars (if one-more drift-bars 0) (if has-gather gather-bars 0) wave-bars)
+    (if (= way-id 7) (+ wave-bars drift-bars wave-bars air-bars drift-bars (if has-gather gather-bars 0) wave-bars)
+      (+ (if one-more drift-bars 0) wave-bars wave-bars air-bars drift-bars wave-bars))))))))))
+  ; In 3/4, ensure at least 72 bars before close so an 8-bar close reaches >= 80 bars (>= 86.7 s).
+  (let min-pre (if in-three 72 56))
+  (let need-pad (< pre-close min-pre))
+  (let home-bars (if (* need-pad is-quiet-home) 16 home-bars))
+  (let air-bars (if need-pad 16 air-bars))
+  (let drift-bars (if (* need-pad (< way-id 6)) 16 drift-bars))
+  (let lone-bars (if (* need-pad (= way-id 2)) 16 lone-bars))
+  (let has-lone (if (* need-pad (= way-id 3)) 1 has-lone))
+  (let pre-close (+ open-bars
+    (if (= way-id 1) (+ drift-bars (if has-lone lone-bars 0) wave-bars air-bars drift-bars home-bars)
+    (if (= way-id 2) (+ drift-bars lone-bars air-bars gather-bars wave-bars)
+    (if (= way-id 3) (+ wave-bars air-bars drift-bars (if has-lone lone-bars 0) home-bars)
+    (if (= way-id 4) (+ drift-bars wave-bars air-bars drift-bars (if has-gather gather-bars 0) wave-bars)
+    (if (= way-id 5) (+ wave-bars drift-bars lone-bars air-bars (if has-gather gather-bars 0) wave-bars)
+    (if (= way-id 6) (+ drift-bars wave-bars air-bars wave-bars (if one-more drift-bars 0) (if has-gather gather-bars 0) wave-bars)
+    (if (= way-id 7) (+ wave-bars drift-bars wave-bars air-bars drift-bars (if has-gather gather-bars 0) wave-bars)
+      (+ (if one-more drift-bars 0) wave-bars wave-bars air-bars drift-bars wave-bars))))))))))
   (let bowed '(bow (loop ,bow-says)))
-  (let gathering '(section ,(pick 8 8 4) rise ,(warmth 0.61) (over way) (drums (build 4 (loop (eight beat spill)))) (guitars (loop sung)) ,@(both '(loop tremolo)) (bass (loop low-end)) ,@(pick '(l) '(l (held (loop (low way))))) ,@(way-out drums)))
-  (let lone '(section 8 still ,(warmth 0.3) (over way) (guitars (loop sung)) (held (loop (low way)))))
+  (let gathering '(section ,gather-bars rise ,(warmth 0.61) (over way) (drums (build 4 (loop (eight beat spill)))) (guitars (loop sung)) ,@(both '(loop tremolo)) (bass (loop low-end)) ,@(pick '(l) '(l (held (loop (low way))))) ,@(way-out drums)))
+  (let lone '(section ,lone-bars still ,(warmth 0.3) (over way) (guitars (loop sung)) (held (loop (low way))) ,@(if (= lone-bars 16) '(l (enters 9 (bow (loop (far ,bow-says))))) '(l))))
   (let at-first (first-chords the-tune turn sour))
   (let singer (pick 'upper 'bow 'upper))
   (let the-other (if (is singer 'bow) 'upper 'bow))
@@ -116,6 +160,18 @@
   (let too-far-up (* (is singer 'upper) (- 1 (is (called upper-says) 'low)) (is (called bow-says) 'low)))
   (let quiet-lines (if too-far-up '(l (guitars (loop (arp 1/2 (low way)))) (bow (loop (far ,bow-says)))) lines-of-air))
   (let homing (leads-home at-first))
+  ; Quiet homecoming for 1-wave early/mid storm paths: dark, unhurried, no blast.
+  (let home-calm (if home-still
+    '(section ,home-bars still ,(warmth 0.36) (over way) (guitars (loop sung)) ,bowed (upper (loop ,(in-their-reach high-voice tonic 79 '(free line)))) (bass (loop low-end)) (held (loop (low way))))
+    '(section ,home-bars quiet ,(warmth 0.52) (over way) (drums (loop (eight beat spill))) (guitars (loop sung)) ,bowed (upper (loop ,(in-their-reach high-voice tonic 79 '(free line)))) (bass (loop low-end)) (held (loop (low way))))))
+  ; Closing length: 4 bars (still tonic chord, no homing rewrite), 8 bars, or 16 bars.
+  (let may-short-close (< (if in-three 75 59) pre-close))
+  (let may-long-close (* (< 55 pre-close) (< pre-close (if in-three 153 125))))
+  (let may-air-close (if (= air-bars 16) may-long-close 1))
+  (let close-kind (if is-quiet-home
+    (pick (if may-short-close 1 2) 2 (if may-air-close 3 5) 5 (if may-long-close 6 2))
+    (pick (if may-short-close 1 2) 2 (if may-air-close 3 4) 4 5 (if may-long-close 6 4))))
+  (let slack-close (if is-quiet-home '(l) '(l (rewrite wrist slackened))))
   '(page
     ; atmospheric: one long tune, and what the band makes of it
     (use "black-metal-atmospheric")
@@ -128,25 +184,79 @@
     (phrase low-end (pulse (heavy wrist) (low (low (low (free (led way)))))))
     (phrase beat (grid (kick (heavy wrist)) (snare (swaying wrist)) (,(pick 'ride 'crash 'ride) ,(pick "X---x---" "x-x-x-x-" "X-------"))))
     (phrase spill (grid (snare ,(pick "----x-------xxxx" "x---x---x-x-x-x-" "--------x-x-xxxx" "----x--x--x-xxxx")) (tom2 ,(pick "------x-x-------" "--x---x---------" "------x---x-----")) (tom3 ,(pick "----------x---xx" "---------x-x----" "--------x---x---"))))
-    (phrase swell (then (raised ,(pick 1 2 2))))
+    ,@(if uses-swell '(l (phrase swell (then (raised ,(pick 1 2 2))))) '(l))
     (phrase wave
-      (section 16 full ,(warmth 0.88) (over way) (drums (loop (eight beat spill))) (guitars (loop sung)) ,@(both '(loop shade)) (bass (loop low-end)) ,@bed
-        (at 9 (rewrite theme swell) ,refit ,below-it)))
+      ,(if (= way-id 2)
+        '(section ,wave-bars full 1 (over way) (drums (loop (eight beat spill))) (guitars (loop sung)) ,@(both '(loop shade)) (bass (loop low-end)) ,bowed (upper (loop ,(in-their-reach high-voice tonic 79 '(free line)))) (held (loop (low way)))
+          (at 9 ,below-it) ,@(if (= wave-bars 24) '(l (at 17 ,across-it)) '(l)))
+        '(section ,wave-bars full ,(warmth 0.88) (over way) (drums (loop (eight beat spill))) (guitars (loop sung)) ,@(both '(loop shade)) (bass (loop low-end)) ,@bed
+          (at 9 (rewrite theme swell) ,refit ,below-it)
+          ,@(if (= wave-bars 24) '(l (at 17 ,across-it) (enters 17 ,bowed)) '(l)))))
     (phrase drifting
       (section ,drift-bars quiet ,(warmth 0.52) (over way) (drums (loop (eight beat spill))) (guitars (loop tremolo)) (bass (loop low-end)) ,bowed ,@(pick bed '(l) '(l (held (loop (low way)))))
         ,@(if (= drift-bars 16) '(l (at 9 (rewrite way (carried-on theme ,turn 0)))) '(l))))
     (phrase air
-      (section 8 still ,(warmth 0.29) (over way)
+      (section ,air-bars still ,(warmth 0.29) (over way)
         ,@lines-of-air))
-    (song ,@(a-song (if (< meter 1) (between 152 166) (a-tempo)) key-line meter (a-band tonic low-voice high-voice))
-      ,@(pick
-        '(l (section 8 open ,(warmth 0.3) (over way) (guitars (loop sung))))
-        '(l (section 8 open ,(warmth 0.27) (over way) ,@quiet-lines))
-        '(l (section 8 open ,(warmth 0.48) (over way) (drums (loop (eight beat spill))) (bass (loop low-end)) ,bowed ,@(pick bed '(l) '(l (held (loop (low way)))))))
-        '(l (section 8 open ,(warmth 0.68) (over way) (drums (loop (eight beat spill))) (guitars (loop sung)) (bass (loop low-end)))))
-      ,@(pick
-        ; Out to sea, still water, another shore, and back.
-        '(l
+    (song ,@(a-song (if in-three (between 152 166) (a-tempo)) key-line meter (a-band tonic low-voice high-voice))
+      ,(nth '(opens
+        (section ,open-bars open ,(warmth 0.24) (over way) (held (loop (low way))) (guitars (loop (arp 1/2 (low way)))))
+        (section ,open-bars open ,(warmth 0.3) (over way) (guitars (loop sung)))
+        (section ,open-bars open ,(warmth 0.27) (over way) ,@quiet-lines)
+        (section 8 open ,(warmth 0.48) (over way) (drums (loop (eight beat spill))) (bass (loop low-end)) ,bowed ,@(pick bed '(l) '(l (held (loop (low way))))))
+        (section 8 open ,(warmth 0.68) (over way) (drums (loop (eight beat spill))) (guitars (loop sung)) (bass (loop low-end)))) open-kind)
+      ,@(nth '(ways
+        ; 1. One vast storm in the middle, and a quiet homecoming.
+        (l
+          drifting
+          ,@(if has-lone '(l (rewrite theme worn (moved-by 1)) ,refit ,lone (rewrite theme (back-to motif) grown) ,refit) '(l))
+          (rewrite wrist quickened) ,blasting
+          wave
+          (rewrite theme worn (moved-by -4)) ,refit (rewrite wrist slackened)
+          air
+          (rewrite theme (back-to motif) ,@far-off) ,refit ,swaying-on
+          drifting)
+        ; 2. Long patient dusk, and one vast homecoming storm at the end.
+        (l
+          drifting
+          (rewrite theme worn (moved-by 1)) ,refit
+          ,lone
+          (rewrite theme (back-to motif) ,@far-off) ,refit
+          air
+          (rewrite theme (back-to motif) grown) ,refit (rewrite wrist quickened) ,blasting
+          ,gathering)
+        ; 3. An early storm, a long cold aftermath, and a quiet homecoming.
+        (l
+          (rewrite wrist quickened) ,blasting
+          wave
+          (rewrite theme worn (moved-by -4)) ,refit (rewrite wrist slackened)
+          air
+          (rewrite theme (back-to motif) ,@far-off) ,refit ,swaying-on
+          drifting
+          ,@(if has-lone '(l (rewrite theme (back-to motif) worn (moved-by 1)) ,refit ,lone) '(l)))
+        ; 4. Two waves across a wide still sea.
+        (l
+          drifting
+          (rewrite wrist quickened) ,blasting
+          wave
+          (rewrite theme worn (moved-by -4)) ,refit (rewrite wrist slackened)
+          air
+          (rewrite theme (back-to motif) ,@far-off) ,refit ,swaying-on
+          drifting
+          ,@(if has-gather '(l ,@under-home (rewrite wrist quickened) ,blasting ,gathering) '(l ,blasting)))
+        ; 5. Storm first, lone water, and a second homecoming storm.
+        (l
+          (rewrite wrist quickened) (rewrite beat (played-by kick treading) (played-by snare halving))
+          wave
+          (rewrite theme (back-to motif) ,@far-off) ,refit ,swaying-on (rewrite wrist slackened)
+          drifting
+          (rewrite theme (back-to motif) worn (moved-by 1)) ,refit
+          ,lone
+          (rewrite theme (back-to motif) worn (moved-by -4)) ,refit
+          air
+          ,@(if has-gather '(l (rewrite theme (back-to motif) grown) ,refit (rewrite wrist quickened) ,blasting ,gathering) '(l ,blasting)))
+        ; 6. Three waves: out to sea, still water, another shore, and back.
+        (l
           drifting
           (rewrite wrist quickened) ,blasting
           wave
@@ -156,10 +266,9 @@
           ,rolling (rewrite swell (and-then grown)) (rewrite wave (cooler 0.05) (joined-by ,bowed))
           wave
           ,@(if one-more '(l (rewrite theme halves-traded) ,refit ,swaying-on drifting) '(l))
-          ,@under-home (rewrite wrist quickened) ,blasting
-          ,gathering)
-        ; The same tune over other chords; then further off each time.
-        '(l
+          ,@(if has-gather '(l ,@under-home (rewrite wrist quickened) ,blasting ,gathering) '(l ,blasting)))
+        ; 7. Three waves: storm first, drifting, another shore, and back.
+        (l
           (rewrite wrist quickened) (rewrite beat (played-by kick treading) (played-by snare halving))
           wave
           (rewrite theme (back-to motif)) (rewrite way (carried-on theme ,turn 0)) ,swaying-on
@@ -170,24 +279,9 @@
           air
           (rewrite theme (back-to motif) ,@far-off) ,refit
           ,swaying-on drifting
-          ,@under-home ,blasting
-          ,gathering)
-        ; A long climb, one wave, a long way down, another.
-        '(l
-          (rewrite wrist quickened)
-          ,gathering
-          ,blasting
-          wave
-          (rewrite theme ,@far-off) ,refit ,swaying-on (rewrite wrist slackened)
-          drifting
-          (rewrite theme (back-to motif) worn (moved-by 1)) ,refit
-          ,lone
-          (rewrite theme (back-to motif)) ,refit ,across-it (rewrite wrist quickened) ,blasting (rewrite swell (and-then grown)) (rewrite wave (hotter 0.04) (joined-by ,bowed))
-          wave
-          (rewrite theme worn (moved-by -1)) ,refit
-          air)
-        ; Two waves on end, the second of them elsewhere; then all of it calm.
-        '(l
+          ,@(if has-gather '(l ,@under-home ,blasting ,gathering) '(l ,blasting)))
+        ; 8. Three waves: two on end, then long dark calm, and back.
+        (l
           ,@(if one-more '(l drifting) '(l))
           (rewrite wrist quickened) (rewrite beat (played-by kick treading) (played-by snare halving))
           wave
@@ -197,30 +291,26 @@
           air
           ,@under-home ,swaying-on
           drifting
-          ,blasting)
-        ; Its bones first; it is given its notes on the way up.
-        '(l
-          drifting
-          (rewrite theme worn (moved-by 1)) ,refit
-          ,lone
-          (rewrite theme (back-to motif) grown) ,refit (rewrite wrist quickened) ,blasting
-          ,gathering
-          wave
-          (rewrite theme worn (moved-by -4)) ,refit
-          air
-          (rewrite theme (back-to motif) ,@far-off) ,refit ,across-it ,rolling (rewrite swell (and-then grown)) (rewrite wave (cooler 0.04) (joined-by ,bowed))
-          wave
-          ,@under-home ,swaying-on
-          drifting
-          ,blasting))
-      ; Home, with everybody.
+          ,blasting)) way-id)
+      ; Home: either quietly in the dark (paths 1 & 3), or with everybody.
       (rewrite theme (back-to motif)) (rewrite way as-written) ,above-it
-      (rewrite wrist quickened)
-      (rewrite wave the-finale (left-by at) (joined-by (at 9 ,below-it)) (joined-by ,bowed) (joined-by (upper (loop ,(in-their-reach high-voice tonic 79 '(free line))))) (joined-by (held (loop (low way)))))
-      wave
-      ,@(pick
-        '(l ,@homing (rewrite wrist slackened) (section 8 close ,(warmth 0.29) (over way) (guitars (leave 4 (loop sung))) (held (leave 4 (loop (low way))))))
-        '(l ,@homing (rewrite air (as-a close) (cooler 0.05) (left-by ,singer) (joined-by (,the-other (loop (far ,other-says)))) let-go) air)
-        ; (The drums go first, and slower.)
-        '(l ,@homing ,swaying-on (rewrite wrist slackened) (section 8 close ,(warmth 0.5) (over way) (drums (take 4 (loop (eight beat spill)))) (bass (leave 4 (loop low-end))) (guitars (leave 4 (loop sung)))))
-        '(l ,@homing (section 8 close ,(warmth 0.36) (over way) (bass (leave 4 (loop low-end))) (held (leave 4 (loop (low way)))) (,singer (leave 4 (loop ,singer-says)))))))))
+      ,@(if is-quiet-home
+        '(l ,home-calm)
+        (if (= way-id 2)
+          '(l wave)
+          '(l (rewrite wrist quickened)
+            (rewrite wave the-finale (left-by at) (joined-by (at 9 ,below-it)) (joined-by ,bowed) (joined-by (upper (loop ,(in-their-reach high-voice tonic 79 '(free line))))) (joined-by (held (loop (low way)))))
+            wave)))
+      ,@(nth '(closes
+        ; 1. Four dying bars standing on home.
+        (l (section 4 close ,(warmth 0.24) (over (chords (1 4))) (held (leave 4 (loop (low (chords (1 2)))))) (guitars (leave 4 (loop (arp 1/2 (low (chords (1 2)))))))))
+        ; 2. Eight bars of guitar and pad fading.
+        (l ,@homing ,@slack-close (section 8 close ,(warmth 0.29) (over way) (guitars (leave 4 (loop sung))) (held (leave 4 (loop (low way))))))
+        ; 3. Air itself going away (8 or 16 bars).
+        (l ,@homing (rewrite air (as-a close) (cooler 0.05) (left-by ,singer) (joined-by (,the-other (loop (far ,other-says)))) let-go) air)
+        ; 4. The drums go first, and slower (after a full-band finale).
+        (l ,@homing ,swaying-on (rewrite wrist slackened) (section 8 close ,(warmth 0.5) (over way) (drums (take 4 (loop (eight beat spill)))) (bass (leave 4 (loop low-end))) (guitars (leave 4 (loop sung)))))
+        ; 5. Eight bars of bass, pad and voice fading.
+        (l ,@homing (section 8 close ,(warmth 0.36) (over way) (bass (leave 4 (loop low-end))) (held (leave 4 (loop (low way)))) (,singer (leave 4 (loop ,singer-says)))))
+        ; 6. Sixteen bars of long dark dusk fading out.
+        (l ,@homing (section 16 close ,(warmth 0.32) (over way) (bass (leave 4 (loop low-end))) (held (leave 4 (loop (low way)))) (,singer (leave 4 (loop (far ,singer-says))))))) close-kind))))
