@@ -7,7 +7,7 @@ use super::eval::{Blame, Eval, R};
 use super::music::Music;
 use super::play::{EDGE, Instrument, Player, both, together};
 use super::read::{Form, Node};
-use super::turned::{Moving, Settings, since};
+use super::turned::{Been, Moving, Settings, since};
 use super::ways::{Piece, Song, Way};
 use crate::pattern::form::Line;
 use crate::pattern::score::{Part, Strip};
@@ -37,7 +37,7 @@ pub const WORDS: &[(&str, f32, f32, f64)] = &[
 /// beginning, and what it has become since. A sound's level is on top of the
 /// player's; of all else it says, it says it in their place. Only what somebody
 /// says is there.
-pub fn moved(ev: &mut Eval, p: &Player, each: &[(Q, Settings)], music: &Music) -> R<Moving> {
+pub fn moved(ev: &mut Eval, p: &Player, each: &[Been], music: &Music) -> R<Moving> {
     let by = Node {
         at: p.at.clone(),
         form: Form::Word(p.name.clone()),
@@ -80,7 +80,7 @@ pub fn moved(ev: &mut Eval, p: &Player, each: &[(Q, Settings)], music: &Music) -
         let own = theirs.unwrap_or(Way::Still(by_themselves));
         let by_themselves = own.still().unwrap_or(by_themselves);
         let mut all = Vec::new();
-        for (n, ((at, sound), since)) in each.iter().zip(since(each, word)).enumerate() {
+        for (n, ((at, sound, _), since)) in each.iter().zip(since(each, word)).enumerate() {
             let until = each.get(n + 1).map_or(end, |e| e.0);
             if *at >= until {
                 continue;
@@ -91,6 +91,7 @@ pub fn moved(ev: &mut Eval, p: &Player, each: &[(Q, Settings)], music: &Music) -
                     word,
                     since,
                     own: by_themselves,
+                    choice: false,
                     music,
                     bpm: ev.song.bpm,
                 };

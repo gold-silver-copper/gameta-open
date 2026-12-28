@@ -3626,6 +3626,11 @@ pub fn rewritten(ev: &mut Eval, line: &Node, len: Q, here: &Here) -> R<Vec<Told>
     // (It stands in a text of its own from here on, all of it: the page has
     // only what it was at first.)
     let nth = ev.song.versions.len();
+    // (The very same expression, where it stood: one like it is another.)
+    let before = said.list().unwrap_or_default();
+    let kept = now.list().unwrap_or_default().iter();
+    let kept = kept.filter(|s| before.contains(s)).filter_map(Node::head);
+    ev.kept.insert(nth, kept.map(str::to_owned).collect());
     ev.firsts.insert(nth, first);
     let (now, text) = ev.version(&now)?;
     ev.made_of.insert(nth, now.clone());

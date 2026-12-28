@@ -299,44 +299,26 @@ fn setting_of<'a>(sound: &'a Node, word: &str) -> Option<&'a Node> {
     settings.iter().rev().find(|s| s.head() == Some(word))
 }
 
-/// For how many bars the sound that is being rewritten has said this, without a break.
+/// For how many bars the sound that is being rewritten has had this, untouched.
 fn gone(ev: &Eval, word: &str, said: &Node, here: &Here) -> Q {
-    let Some(name) = &ev.rewriting else {
+    let phrase = (ev.rewriting.as_ref()).and_then(|name| Some((name, here.names.get(name)?)));
+    let Some((name, Value::Phrase(now))) = phrase else {
         return Q::ZERO;
     };
-    let said = said.to_string();
-    let says = |n: &Node| setting_of(n, word).is_some_and(|s| s.to_string() == said);
-    let versions = ev.song.versions.iter().enumerate();
-    let mut own = versions
-        .filter(|(_, v)| *v.phrase == **name)
-        .rev()
-        .peekable();
-    let first = match (own.peek(), here.names.get(name)) {
-        (Some((k, _)), _) => ev.firsts.get(k).cloned(),
-        (None, Some(Value::Phrase(p))) => Some(p.0.clone()),
-        _ => None,
-    };
-    let mut since = None;
-    for (k, v) in own {
-        if !ev.made_of.get(&k).is_some_and(says) {
-            return bars_since(ev, since, here);
-        }
-        since = Some(v.from);
+    // (An edit of this very rewriting has made it.)
+    if setting_of(&now.0, word) != Some(said) {
+        return Q::ZERO;
     }
-    // (So it was from the beginning.)
-    let since = if first.as_ref().is_some_and(says) {
-        Some(0.0)
-    } else {
-        since
-    };
-    bars_since(ev, since, here)
-}
-
-/// To a 3840th; none, if there is nothing it was since.
-fn bars_since(ev: &Eval, since: Option<f64>, here: &Here) -> Q {
-    let now = here.world.now.to_f64() * ev.song.meter.to_f64();
-    let bars = since.map_or(0.0, |since| (now - since).max(0.0));
-    let parts = Q::bars((bars * 3840.0).round() as i64);
+    let mut since = 0.0;
+    let versions = ev.song.versions.iter().enumerate().rev();
+    for (k, v) in versions.filter(|(_, v)| *v.phrase == **name) {
+        if !ev.kept.get(&k).is_some_and(|kept| kept.contains(word)) {
+            since = v.from;
+            break;
+        }
+    }
+    let bars = here.world.now.to_f64() * ev.song.meter.to_f64() - since;
+    let parts = Q::bars((bars.max(0.0) * 3840.0).round() as i64);
     parts.over(Q::bars(3840)).unwrap_or(Q::ZERO)
 }
 

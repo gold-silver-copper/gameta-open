@@ -8,7 +8,7 @@ use super::eval::{Blame, Eval, Here, R, Value};
 use super::music::{Event, Music, What};
 use super::play::{is_kick, struck};
 use super::prims::{drum_named, operands};
-use super::read::{At, Form, Node};
+use super::read::{Form, Node};
 use crate::pattern::time::Q;
 use std::rc::Rc;
 use synth::instruments::node::Drum;
@@ -91,6 +91,8 @@ pub struct Song<'a> {
     pub since: Q,
     /// Where it is with nobody turning it (no number: as is found out later).
     pub own: f64,
+    /// Whether it is one of a few things, with nothing between two.
+    pub choice: bool,
     pub music: &'a Music,
     pub bpm: u32,
 }
@@ -341,20 +343,6 @@ impl Way {
         }
     }
 
-    /// The same as a text, by which one is told from another.
-    pub fn said(&self) -> String {
-        let nowhere = At {
-            file: "".into(),
-            line: 0,
-            col: 0,
-        };
-        let at = Node {
-            at: nowhere,
-            form: Form::Word("way".into()),
-        };
-        self.written(&at).to_string()
-    }
-
     /// What a sum, or a product, is made of: its numbers as one, and all that moves.
     fn parts(&self, none: f64, both: fn(f64, f64) -> f64) -> (f64, Vec<&Way>) {
         let (mut still, mut moving, mut left) = (none, Vec::new(), vec![self]);
@@ -394,7 +382,14 @@ impl Way {
                     from: *a,
                     to: *b,
                 };
-                out.extend(cut(ramp, at, end));
+                if song.choice {
+                    let half = from.plus(there).and_then(|t| t.over(Q::bars(2)));
+                    let half = half.blame(by)?;
+                    out.extend(cut(whole(*a, *a), at, half));
+                    out.extend(cut(whole(*b, *b), half, there));
+                } else {
+                    out.extend(cut(ramp, at, end));
+                }
                 out.extend(cut(whole(*b, *b), there, end));
             }
             Way::Shape(all) => {

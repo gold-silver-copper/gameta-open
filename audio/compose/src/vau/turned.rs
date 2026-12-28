@@ -342,6 +342,10 @@ pub type Moving = Vec<(&'static str, Vec<Piece>)>;
 /// Words that are turned, and how.
 pub type Settings = Vec<(&'static str, Way)>;
 
+/// What a sound has been: from when on, how, and which of its words are untouched since
+/// the one before.
+pub type Been = (Q, Settings, BTreeSet<String>);
+
 /// What a sound sets, `(smooth-growl (drive 3) (fold 0.2))`: a phrase, or what one
 /// has become.
 pub fn sound(ev: &mut Eval, i: Instrument, n: &Node, here: &Here) -> R<Settings> {
@@ -374,25 +378,21 @@ pub fn sound(ev: &mut Eval, i: Instrument, n: &Node, here: &Here) -> R<Settings>
     Ok(all)
 }
 
-/// Since when the sound of each of these is as it is in the one word: a way counts from
-/// there, and not from where another of its words was rewritten.
-pub fn since<'a>(each: &'a [(Q, Settings)], word: &'a str) -> impl Iterator<Item = Q> + 'a {
-    let mut was: Option<(Q, Option<String>)> = None;
-    each.iter().map(move |(at, sound)| {
-        let way = sound.iter().rev().find(|w| w.0 == word);
-        let said = way.map(|w| w.1.said());
-        let from = match &was {
-            Some((from, before)) if *before == said => *from,
-            _ => *at,
-        };
-        was = Some((from, said));
+/// Since when each of these has the one word as it is: a way counts from there, and not
+/// from where another word of its sound was rewritten.
+pub fn since<'a>(each: &'a [Been], word: &'a str) -> impl Iterator<Item = Q> + 'a {
+    let mut from = Q::ZERO;
+    each.iter().map(move |(at, _, kept)| {
+        if !kept.contains(word) {
+            from = *at;
+        }
         from
     })
 }
 
 /// What a player's sound comes to, word by word: `each` is what it was from the
 /// beginning, and what it has become since. None of it, if nothing ever moves.
-pub fn sounded(ev: &mut Eval, p: &Player, each: &[(Q, Settings)], music: &Music) -> R<Moving> {
+pub fn sounded(ev: &mut Eval, p: &Player, each: &[Been], music: &Music) -> R<Moving> {
     let still = |s: &Settings| s.iter().all(|w| w.1.still().is_some());
     if each.len() < 2 && each.iter().all(|e| still(&e.1)) {
         return Ok(Vec::new());
@@ -410,7 +410,7 @@ pub fn sounded(ev: &mut Eval, p: &Player, each: &[(Q, Settings)], music: &Music)
             continue;
         }
         let mut all = Vec::new();
-        for (n, ((at, sound), since)) in each.iter().zip(since(each, k.word)).enumerate() {
+        for (n, ((at, sound, _), since)) in each.iter().zip(since(each, k.word)).enumerate() {
             let until = each.get(n + 1).map_or(end, |e| e.0);
             let Some(way) = says(sound) else {
                 let own = f64::from(k.default);
@@ -427,6 +427,7 @@ pub fn sounded(ev: &mut Eval, p: &Player, each: &[(Q, Settings)], music: &Music)
                 word: k.word,
                 since,
                 own: f64::from(k.default),
+                choice: k.roles.contains(&Role::Choice),
                 music,
                 bpm: ev.song.bpm,
             };
@@ -439,26 +440,9 @@ pub fn sounded(ev: &mut Eval, p: &Player, each: &[(Q, Settings)], music: &Music)
                 }
             };
             for one in way.pieces(ev, &song, &by, (*at, until))? {
-                let one = Piece {
+                all.push(Piece {
                     from: held(one.from),
                     to: held(one.to),
-                    ..one
-                };
-                if one.from == one.to || !k.roles.contains(&Role::Choice) {
-                    all.push(one);
-                    continue;
-                }
-                // (There is nothing on the way from one to another: halfway it is that.)
-                let half = one.at.plus(one.end).and_then(|t| t.over(Q::bars(2)));
-                let half = half.blame(&by)?;
-                all.push(Piece {
-                    end: half,
-                    to: one.from,
-                    ..one
-                });
-                all.push(Piece {
-                    at: half,
-                    from: one.to,
                     ..one
                 });
             }
