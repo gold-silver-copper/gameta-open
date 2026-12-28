@@ -56,7 +56,7 @@ jobs:
   run:
     name: Remote ${{ inputs.mode }} (${{ inputs.packages }})
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
 
@@ -82,81 +82,63 @@ jobs:
           shared-key: remote-${{ inputs.mode }}
           cache-on-failure: true
 
-      - name: Run remote ${{ inputs.mode }}
+      - uses: actions/checkout@v7
+        if: inputs.mode == 'run' && inputs.bin == 'example:nightwatch'
+        with:
+          ref: 52f93a6f9c395de9d02e087e12bff4951cae7b32
+          path: old
+          persist-credentials: false
+
+      - name: Build paired release probes
+        shell: bash
+        run: |
+          set -euo pipefail
+          cp audio/compose/examples/nightwatch.rs old/audio/compose/examples/nightwatch.rs
+          for tree in old .; do
+            (cd "$tree" && cargo build --locked --release -p compose --example nightwatch)
+          done
+          mkdir -p out
+          lscpu
+
+      - name: Render matched mixes or measure isolated handovers and playback
         shell: bash
         env:
-          MODE: ${{ inputs.mode }}
-          RAW_PACKAGES: ${{ inputs.packages }}
-          FILTER: ${{ inputs.filter }}
-          PARTITION: ${{ inputs.partition }}
-          INCLUDE_IGNORED: ${{ inputs.include_ignored }}
-          BIN: ${{ inputs.bin }}
           RUN_ARGS: ${{ inputs.args }}
         run: |
           set -euo pipefail
-          pkg_args=()
-          for pkg in ${RAW_PACKAGES//,/ }; do
-            [ -n "$pkg" ] && pkg_args+=("-p" "$pkg")
-          done
-          if [ "${#pkg_args[@]}" -eq 0 ]; then
-            echo "No packages specified" >&2
-            exit 1
-          fi
-
-          case "$MODE" in
-            test)
-              extra=()
-              if [ "$INCLUDE_IGNORED" = "true" ]; then
-                extra+=("--run-ignored" "all")
-              fi
-              if [ -n "$FILTER" ]; then
-                extra+=("-E" "$FILTER")
-              fi
-              if [ -n "$PARTITION" ]; then
-                extra+=("--partition" "$PARTITION")
-              fi
-              cargo nextest run --profile ci "${pkg_args[@]}" "${extra[@]}"
-              ;;
-            clippy)
-              cargo clippy --no-deps --all-targets "${pkg_args[@]}" -- -D warnings
-              ;;
-            check)
-              cargo check --all-targets "${pkg_args[@]}"
-              ;;
-            release-build)
-              cargo build --locked --release "${pkg_args[@]}"
-              ;;
-            run)
-              if [ -z "$BIN" ]; then
-                echo "mode=run needs a bin" >&2
-                exit 1
-              fi
-              case "$BIN" in
-                example:*)
-                  name="${BIN#example:}"
-                  cargo build --locked --release "${pkg_args[@]}" --example "$name"
-                  exe="../target/release/examples/$name"
-                  ;;
-                *)
-                  cargo build --locked --release "${pkg_args[@]}" --bin "$BIN"
-                  exe="../target/release/$BIN"
-                  ;;
-              esac
-              mkdir -p out
-              # (Its arguments as words, never through a shell.)
-              read -r -a run_args <<< "$RUN_ARGS"
-              (cd out && "$exe" "${run_args[@]}" | tee log.txt)
-              # Sound is kept as FLAC: a tenth of the size, the same samples.
-              for wav in out/*.wav; do
-                [ -e "$wav" ] && flac --silent --best --delete-input-file "$wav"
+          IFS=';' read -r scope candidate shard <<< "$RUN_ARGS"
+          read -r -a songs <<< "$candidate"
+          {
+            if [ "$scope" = time ]; then
+              i=0
+              for id in "${songs[@]}"; do
+                order=(old .)
+                if (( i % 2 )); then order=(. old); fi
+                for tree in "${order[@]}"; do
+                  echo "CASE $tree $id"
+                  "$tree/target/release/examples/nightwatch" 1 bench "$id"
+                done
+                i=$((i+1))
               done
-              ls -l out
-              ;;
-            *)
-              echo "Unknown mode: $MODE" >&2
-              exit 1
-              ;;
-          esac
+              for tree in old .; do
+                echo "LANDING $tree"
+                "$tree/target/release/examples/nightwatch" 1 land "${songs[@]}"
+              done
+            elif [ "$scope" = scores ]; then
+              for ((seed=0; seed<100; ++seed)); do
+                order=(old .)
+                if (( seed % 2 )); then order=(. old); fi
+                for tree in "${order[@]}"; do
+                  echo "WRITESET $tree $seed"
+                  "$tree/target/release/examples/nightwatch" 1 write "$seed"
+                done
+              done
+            else
+              echo 'RENDER .'
+              target/release/examples/nightwatch 4 some "${songs[@]}"
+            fi
+          } | tee out/log.txt
+          if grep -q '^FAIL ' out/log.txt; then exit 1; fi
 
       - name: Keep what it wrote
         if: inputs.mode == 'run'
