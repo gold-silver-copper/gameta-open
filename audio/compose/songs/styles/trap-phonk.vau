@@ -1,6 +1,7 @@
 ; Trap: phonk. A worn break, played slower than it was taped, that never stops
 ; running; a bell or an organ turning round two notes a semitone apart; a distorted
 ; 808 loping under them, all of it swung hard.
+;   The tape stops in one place only, a verse of the 808 and one voice.
 ;   The tape is what is edited: cut by hand, a little further on each time,
 ; and once in a song slowed to half its speed, with the tune slowed on top of
 ; it. The machines go on over it as they are.
@@ -63,6 +64,7 @@
     '(section 8 close ,(warmish 0.33) (over way) ,runs-out (held (leave 4 (loop (low way)))) (lead (loop (free theme))) (out 3 held lead))
     '(section 8 close ,(warmish 0.42) (over way) ,runs-out (low808 (loop deep)) (kick (loop feet)) (lead (loop (free theme))) (out 4 low808 kick lead))))
 (op own-808 () here '808-blown)
+(op finds-its-way () here 1)
 (op a-band (glides bpm) here
   (the-band glides
     '(d (kick ,(pick 'tr808 'tr808 'tr909) (level ,(between 6 8)) (skins ,(between -6 -3) 0 0 0) (room ,(between -30 -22)))

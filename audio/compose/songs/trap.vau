@@ -290,7 +290,7 @@
   (let sunk '(l (rewrite reply (answering theme way) sunken)))
   ; (Of `a-way`: to a place, and what the tune has become by then; and home.)
   (let goes-to (vau (place by-then) there (if (is place 'nowhere) '(l ,@by-then)
-    (if (is place 'air) '(l ,@by-then ,@(to-the-air) air ,@(from-the-air)) '(l ,@by-then ,place)))))
+    (if (is place 'verse) '(l ,@by-then verse) '(l ,@by-then ,@(to-the-air) ,place ,@(from-the-air))))))
   (let the-way (vau (w) there
     (let there-first (goes-to (nth w 1) (it-becomes '(e ,(new-ends)) turn mode mark)))
     (let a-drop (if (eval (nth w 4) there)
