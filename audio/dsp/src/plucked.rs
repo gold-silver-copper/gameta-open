@@ -1128,8 +1128,12 @@ impl Plucked {
             if lays {
                 string.palm_on(under);
                 if lute.stiff > 0.0 {
-                    // (Stopped at half its length, four times as stiff.)
-                    let short = ((note - c.course.open) / 12.0).exp2().max(1.0);
+                    // (Stopped at half its length, four times as stiff; with no
+                    // neck every note has a string of its own.)
+                    let short = match lute.neck {
+                        Neck::Open(_) => 1.0,
+                        _ => ((note - c.course.open) / 12.0).exp2().max(1.0),
+                    };
                     string.stiffen(lute.stiff * short * short);
                 }
             }
