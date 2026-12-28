@@ -9,6 +9,7 @@ pub mod bass808;
 mod blown;
 pub mod brass;
 pub mod cello;
+pub mod cello_old;
 pub mod chorus;
 pub mod clavinet;
 pub mod combine;
