@@ -53,9 +53,11 @@ use super::player::Ear;
 use super::string::Strung;
 
 /// The modes a box is known by: so many, lowest first.
-/// (Its two strongest, B1- and B1+, are taken half as sharp as they are
-/// measured on a bare box: with those a note that falls on one stood 6 to 9 dB
-/// out of its string, where a recorded instrument's notes differ by 3 to 5.)
+/// (All are taken half as sharp as they are measured on a bare box, and its two
+/// strongest, B1- and B1+, a quarter: a note that fell on one stood out of its
+/// string, and one semitone in four was 5 dB and more from the next, on every
+/// size, where a recorded instrument's notes differ by 3 to 5. So it is one in
+/// thirty.)
 pub const SIGNATURE: usize = 8;
 
 /// The box: two plates, ribs and the air in them, as the bridge finds it.
