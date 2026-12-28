@@ -1177,7 +1177,7 @@ impl CellistNode {
         turns: &Turns,
     ) -> CellistNode {
         let over_rate = rate * if preset.size.over > 1 { OVER } else { 1 } as f32;
-        let cellists: Vec<DspCellist> = (lines.iter())
+        let cellists: Vec<DspCellist> = (lines.iter().map(|l| l.iter().map(|a| Ask { at: a.at + 0.003, ..*a }).collect::<Vec<Ask>>()).collect::<Vec<_>>().iter())
             .map(|l| DspCellist::planned(preset.size, over_rate, seed, l, preset.size.ear, turns))
             .collect();
         let tilt = Tilt::new(rate, 1_500.0);
