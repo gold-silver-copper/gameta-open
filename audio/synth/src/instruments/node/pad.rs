@@ -183,7 +183,8 @@ crate::song::kind!(Pad {
         SPREAD: Ratio = Block(0.0, 4.0, 1.0) [Timbre]
             as "spread",
         ATTACK: Ratio = Block(0.05, 4.0, 1.0) [Attack],
-        RELEASE: Ratio = Block(0.05, LONGEST, 1.0) [Decay],
+        RELEASE: Ratio = Block(0.05, LONGEST, 1.0) [Decay]
+            as "release",
         OPEN: Ratio = Block(-1.0, 1.0, 0.0) [Timbre]
             as "bright",
         WAVE: Ratio = Block(0.0, 3.0, 0.0) [Timbre, Choice]
