@@ -1300,23 +1300,20 @@ fn what_is_left_out_is_the_players_own() {
         0.0,
         -6.0,
     );
+    // (How much of them the room hears each scene leans on as well: so it is what it
+    // is with the same number written out. Of which nobody says any, none at all.)
     let room = |player: &str, sound: &str| {
         let strip = stripped(player, sound, &lines).unwrap();
         let ride = strip.rides.iter().find(|r| r.0 == Bus::Room);
-        ride.unwrap().1.clone()
+        ride.unwrap().1.points().to_vec()
     };
-    near(
-        &room("(room -9)", "(room (while (playing drums) -20))"),
-        -9.0,
-        -20.0,
-    );
-    // (Of which nobody says anything, it is what they have there.)
-    let theirs = plain.track.room.unwrap_or(-60.0);
-    near(
-        &room("(room (while (playing drums) -20))", ""),
-        theirs,
-        -20.0,
-    );
+    for (line, own) in [("(room -9)", -9), ("", -60)] {
+        let left_out = room(line, "(room (while (playing drums) -20))");
+        let written = room(line, &format!("(room (while (playing drums) -20 {own}))"));
+        assert_eq!(left_out, written, "{line}");
+        let other = room(line, "(room (while (playing drums) -20 -15))");
+        assert_ne!(left_out, other, "{line}");
+    }
 }
 
 /// Every kind of every row is told by its name alone, whatever the books call so;
