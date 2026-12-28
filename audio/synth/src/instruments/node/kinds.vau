@@ -474,7 +474,7 @@
     (wide-open (opens 1.4 1.8) (shuts 3 5) (bite -0.9 -0.6) (bright -0.45 -0.25))
     (hardly-opening (opens 0.1 0.4) (bright -0.2 0.2))
     (snapping (opens 1.4 2) (shuts 0.3 0.6) (bite 0.1 0.35))
-    (soft (core 1) (opens 0.5 0.7) (shuts 1.2 1.8) (bite -0.8 -0.6) (bright -0.1 0.1)))
+    (soft (core 3) (opens 0.6 1) (bright 0.6 0.9)))
   (release 1 3))
 (kinds stab
   (one-of
@@ -873,7 +873,7 @@
 (kinds acid
   (one-of
     (its-own (cutoff 0.7 1.1) (opens 0.8 1.2))
-    (wide-open (opens 3 4) (cutoff 1.1 1.5) (bite -0.1 0.1))
+    (wide-open (opens 3 4) (cutoff 0.5 0.8) (bite -0.3 -0.1))
     (driven (drive 10 16) (cutoff 0.9 1.3) (opens 1.2 1.8) (bite -0.1 0.1))
     (shut (cutoff 0.2 0.35) (opens 0.5 1.5))
     (without-its-bite (bite -1 -0.7) (cutoff 0.8 1.4))
