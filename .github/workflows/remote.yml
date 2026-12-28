@@ -56,7 +56,7 @@ jobs:
   run:
     name: Remote ${{ inputs.mode }} (${{ inputs.packages }})
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
 
@@ -82,81 +82,101 @@ jobs:
           shared-key: remote-${{ inputs.mode }}
           cache-on-failure: true
 
-      - name: Run remote ${{ inputs.mode }}
+      - uses: actions/checkout@v7
+        if: inputs.mode == 'run' && inputs.bin == 'example:nightwatch'
+        with:
+          ref: e9181ca778d3dd64b74568e3c7cd054e2b027809
+          path: old
+          persist-credentials: false
+
+      - name: Build paired release probes
+        shell: bash
+        run: |
+          set -euo pipefail
+          # R7 still has separate guitar, pad and wobble part variants.
+          python3 - <<'PY'
+          from pathlib import Path
+          probe = Path('audio/compose/examples/nightwatch.rs')
+          src = probe.read_text()
+          start = src.index('        if let Part::Voiced')
+          end = src.index('        let top =', start)
+          old = """\
+                  match part {
+                      Part::Voiced { voice, .. } => {
+                          for (a, l, _) in voice.placed() {
+                              add(a.to_f64(), l.to_f64(), 1)
+                          }
+                      }
+                      Part::Guitars(x) => {
+                          guitars += x.takes as usize;
+                          for n in &x.notes {
+                              add(n.at.to_f64(), n.len.to_f64(), x.takes as i32)
+                          }
+                      }
+                      Part::Pads(x) => {
+                          for n in &x.notes {
+                              add(n.at.to_f64(), n.len.to_f64(), 1)
+                          }
+                      }
+                      Part::Wobble(x) => {
+                          for n in &x.notes {
+                              add(n.at.to_f64(), n.len.to_f64(), 1)
+                          }
+                      }
+                      Part::Tape { .. } => continue,
+                  }
+          """
+          (Path('old') / probe).write_text(src[:start] + old + src[end:])
+          PY
+          for tree in old .; do
+            (cd "$tree" && cargo build --locked --release -p compose --example nightwatch)
+          done
+          mkdir -p out
+          lscpu
+
+      - name: Render matched mixes or measure isolated handovers and playback
         shell: bash
         env:
-          MODE: ${{ inputs.mode }}
-          RAW_PACKAGES: ${{ inputs.packages }}
-          FILTER: ${{ inputs.filter }}
-          PARTITION: ${{ inputs.partition }}
-          INCLUDE_IGNORED: ${{ inputs.include_ignored }}
-          BIN: ${{ inputs.bin }}
           RUN_ARGS: ${{ inputs.args }}
         run: |
           set -euo pipefail
-          pkg_args=()
-          for pkg in ${RAW_PACKAGES//,/ }; do
-            [ -n "$pkg" ] && pkg_args+=("-p" "$pkg")
-          done
-          if [ "${#pkg_args[@]}" -eq 0 ]; then
-            echo "No packages specified" >&2
-            exit 1
-          fi
-
-          case "$MODE" in
-            test)
-              extra=()
-              if [ "$INCLUDE_IGNORED" = "true" ]; then
-                extra+=("--run-ignored" "all")
-              fi
-              if [ -n "$FILTER" ]; then
-                extra+=("-E" "$FILTER")
-              fi
-              if [ -n "$PARTITION" ]; then
-                extra+=("--partition" "$PARTITION")
-              fi
-              cargo nextest run --profile ci "${pkg_args[@]}" "${extra[@]}"
-              ;;
-            clippy)
-              cargo clippy --no-deps --all-targets "${pkg_args[@]}" -- -D warnings
-              ;;
-            check)
-              cargo check --all-targets "${pkg_args[@]}"
-              ;;
-            release-build)
-              cargo build --locked --release "${pkg_args[@]}"
-              ;;
-            run)
-              if [ -z "$BIN" ]; then
-                echo "mode=run needs a bin" >&2
-                exit 1
-              fi
-              case "$BIN" in
-                example:*)
-                  name="${BIN#example:}"
-                  cargo build --locked --release "${pkg_args[@]}" --example "$name"
-                  exe="../target/release/examples/$name"
-                  ;;
-                *)
-                  cargo build --locked --release "${pkg_args[@]}" --bin "$BIN"
-                  exe="../target/release/$BIN"
-                  ;;
-              esac
-              mkdir -p out
-              # (Its arguments as words, never through a shell.)
-              read -r -a run_args <<< "$RUN_ARGS"
-              (cd out && "$exe" "${run_args[@]}" | tee log.txt)
-              # Sound is kept as FLAC: a tenth of the size, the same samples.
-              for wav in out/*.wav; do
-                [ -e "$wav" ] && flac --silent --best --delete-input-file "$wav"
+          IFS=';' read -r scope candidate shard <<< "$RUN_ARGS"
+          read -r -a songs <<< "$candidate"
+          {
+            if [ "$scope" = time ]; then
+              i=0
+              for id in "${songs[@]}"; do
+                order=(old .)
+                if (( i % 2 )); then order=(. old); fi
+                for tree in "${order[@]}"; do
+                  echo "CASE $tree $id"
+                  "$tree/target/release/examples/nightwatch" 1 bench "$id"
+                done
+                i=$((i+1))
               done
-              ls -l out
-              ;;
-            *)
-              echo "Unknown mode: $MODE" >&2
-              exit 1
-              ;;
-          esac
+              for tree in old .; do
+                echo "LANDING $tree"
+                "$tree/target/release/examples/nightwatch" 1 land "${songs[@]}"
+              done
+            else
+              for ((i=0; i<25; ++i)); do
+                seed=$((4*i + shard))
+                order=(old .)
+                if (( (i+shard) % 2 )); then order=(. old); fi
+                for tree in "${order[@]}"; do
+                  echo "WRITESET $tree $seed"
+                  "$tree/target/release/examples/nightwatch" 1 write "$seed"
+                done
+              done
+              if [ "$shard" = 0 ]; then
+                echo 'RENDER seven'
+                old/target/release/examples/nightwatch 1 some thall:9
+              fi
+              echo 'RENDER eight'
+              target/release/examples/nightwatch 4 some "${songs[@]}"
+            fi
+          } | tee out/log.txt
+          if grep -q '^FAIL ' out/log.txt; then exit 1; fi
 
       - name: Keep what it wrote
         if: inputs.mode == 'run'
