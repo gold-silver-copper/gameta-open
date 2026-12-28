@@ -183,7 +183,8 @@ pub struct Lute {
     /// stiffness ([`KsString::stiffen`]).
     pub(crate) bright: f32,
     pub(crate) stiff: f32,
-    /// How much of it lies down on a broad bridge as it swings ([`KsString::lie`]).
+    /// How much of it lies down on a broad bridge as it swings, struck half as hard as
+    /// it can be ([`KsString::lie`]).
     pub(crate) lies: f32,
     /// Seconds a string rings once its note is let go: under the finger that lifts or
     /// the hand that stops it, or, with nobody to stop it, on.
@@ -308,7 +309,7 @@ impl Lute {
         range: (36.0, 90.0),
         ring: (3.6, 3.6),
         bright: 0.92,
-        lies: 8.0e-4,
+        lies: 1.2e-3,
         at: 0.11,
         hard: (0.6, 1.0),
         knock: 0.5,
@@ -323,8 +324,8 @@ impl Lute {
         ..Lute::PLAIN
     };
     /// A tanpura: long wire strings lying on a flat bridge with a thread under each,
-    /// stroked well up from the bridge with a fingertip and left to ring: a drone whose high
-    /// partials come up after the stroke. (As the sitar's, by what is written.)
+    /// stroked well up from the bridge with a fingertip and left to ring: a drone whose
+    /// high partials come up after the stroke. (As the sitar's, by what is written.)
     pub const TANPURA: Lute = Lute {
         neck: Neck::Open(8),
         courses: &[Course::of(36.0, 1, 0.0)],
@@ -889,7 +890,6 @@ impl Plucked {
                 let seed = seed.wrapping_add(j as u32 * 7919);
                 let mut string =
                     KsString::new(rate, lowest, hz(course.open), 1.0, lute.bright, seed);
-                string.lie(lute.lies);
                 string
             };
             courses.push(Sounding {
@@ -1109,6 +1109,10 @@ impl Plucked {
             string.set_bright(turned(lute.bright, bright) * dull);
             if lays {
                 string.palm_on(under);
+                if lute.lies > 0.0 {
+                    // (The wider it swings, the further it rolls onto the bridge.)
+                    string.lie(lute.lies * (0.5 + c.vel));
+                }
                 if lute.stiff > 0.0 {
                     // (Stopped at half its length, four times as stiff; with no
                     // neck every note has a string of its own.)

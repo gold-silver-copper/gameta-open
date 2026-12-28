@@ -252,7 +252,7 @@ impl KsString {
 
     /// Over a broad flat bridge (a sitar's, a tanpura's): as it swings down it lies
     /// down on it and is `part` of its length shorter, as it swings up it lifts off
-    /// and is as much longer (0, the default: a bridge it only crosses; at some 8e-4
+    /// and is as much longer (0, the default: a bridge it only crosses; at some 1e-3
     /// it buzzes). Nothing is lost by that: the low partials' motion goes over into
     /// the high ones, more of it each time round, so a note's top comes up after the
     /// stroke and stays while it rings, softly played as hard. (On a string with hardly

@@ -396,7 +396,7 @@ fn a_string_that_lies_on_its_bridge_buzzes_and_keeps_its_note() {
             string.pulse(0.5, 0.11, 0.8);
             take(66_150, || string.run(0.0))
         };
-        let (plain, buzzing) = (of(0.0), of(8.0e-4));
+        let (plain, buzzing) = (of(0.0), of(1.2e-3));
         let top = |x: &[f32]| {
             let x = &x[22_050..44_100];
             let mut hp = Biquad::highpass(44_100.0, 2000.0, 0.7);
