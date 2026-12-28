@@ -136,8 +136,7 @@ impl<S: Engine> SynthPreset<S> {
     /// Seconds its notes ring after their `Off`, at most (its release, as
     /// slow as `RELEASE` makes it).
     fn release(&self) -> f32 {
-        // (The rack's release falls 60 dB in 1.73 times its time.)
-        self.sound.release() * 1.75 * LONGEST
+        self.sound.release() * LONGEST
     }
 }
 
