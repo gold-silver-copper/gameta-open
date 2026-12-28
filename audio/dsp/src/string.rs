@@ -57,8 +57,8 @@ crate::restored! {
         bridge: usize,
         /// With its join away from the bridge, a stroke is heard from its start only
         /// if it comes in where it is heard, over one period: how far from the join
-        /// that is (samples; 0: at the join), what is yet to come in, from `next` on
-        /// and round, and how much of that there is.
+        /// that is (samples; 0: the join is at the bridge), what is yet to come in,
+        /// from `next` on and round, and how much of that there is.
         near: usize,
         stroke: Vec<f32>,
         next: usize,
@@ -189,12 +189,11 @@ impl KsString {
         self.place();
     }
 
-    /// The pickup's place in the ring, its two ways to the bridge as long as each
-    /// other. (Moved only as a stroke lands: moved as a note bends, all of it would
-    /// come a sample sooner or later.)
+    /// Where it is heard: at its bridge, or at its pickup, whose two ways to the bridge
+    /// are as long as each other. (Moved only as a stroke lands: moved as a note bends,
+    /// all of it would come a sample sooner or later.)
     fn place(&mut self) {
-        let far = self.bridge > 0 && self.coils.is_some();
-        self.near = if far {
+        self.near = if self.bridge > 0 {
             let gap = (self.wide[0] + self.wide[1]) / 4.0;
             (self.bridge as f32 - gap).max(1.0) as usize
         } else {
@@ -772,6 +771,7 @@ impl KsString {
                 self.graze();
             }
             y = self.ring.back(self.bridge);
+            self.arrived = y;
         }
         self.back = y;
         y
@@ -850,13 +850,6 @@ impl KsString {
         (place * self.rate / open)
             .min(0.5 * self.rate / freq)
             .clamp(0.0, room)
-    }
-
-    /// The wave that comes to the bridge now, where its join is away from there. (Against
-    /// a wall the join hears the same, half a period later, and has read it already:
-    /// what [`KsString::run`] gives.)
-    pub fn at_bridge(&self) -> f32 {
-        self.ring.back(self.bridge)
     }
 
     /// The second half: the wave goes back along the string with

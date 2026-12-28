@@ -968,9 +968,9 @@ fn coils_on_a_string_hear_what_a_pickup_there_would() {
 }
 
 /// Where a string's join is changes nothing of how it sounds, only where on it
-/// things are: against a wall the same samples; under a pickup a note left ringing
-/// is the same to rounding, whatever is on it, and one picked again, bent or muted
-/// as it rings differs by what a wave meets half a period sooner or later.
+/// things are: a note left ringing is the same to rounding, at the bridge and under a
+/// pickup, whatever is on it, and one picked again, bent or muted as it rings differs
+/// by what a wave meets half a period sooner or later.
 #[test]
 fn a_string_sounds_the_same_wherever_its_join_is() {
     let db = |x: &[f32], y: &[f32]| {
@@ -1000,9 +1000,10 @@ fn a_string_sounds_the_same_wherever_its_join_is() {
     for hz in [46.25, 110.0, 440.0] {
         for (stiff, palm) in [(0.0, None), (1e-4, None), (1e-4, Some(900.0))] {
             let of = |join, coils| played(hz, join, coils, stiff, palm, still);
-            assert_eq!(of(0.0, false), of(1.0, false), "{hz} Hz against a wall");
-            let off = db(&of(0.0, true), &of(1.0, true));
-            assert!(off < -90.0, "{hz} Hz, {stiff}, {palm:?}: {off} dB apart");
+            for coils in [false, true] {
+                let off = db(&of(0.0, coils), &of(1.0, coils));
+                assert!(off < -90.0, "{hz} Hz, {stiff}, {palm:?}: {off} dB apart");
+            }
             // (Another string is told from it.)
             let other = played(1.001 * hz, 1.0, true, stiff, palm, still);
             assert!(db(&of(0.0, true), &other) > -60.0);

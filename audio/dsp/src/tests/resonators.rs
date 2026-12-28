@@ -395,11 +395,7 @@ fn a_string_on_an_edge_buzzes_and_keeps_its_note() {
             string.join(1.0);
             string.lay_on(edge);
             string.pulse(0.5, 0.11, 0.8);
-            take(66_150, || {
-                string.arrive();
-                string.leave(0.0);
-                string.at_bridge()
-            })
+            take(66_150, || string.run(0.0))
         };
         let edge = Edge {
             place: 0.04,
