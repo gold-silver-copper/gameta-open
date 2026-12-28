@@ -1191,9 +1191,11 @@ fn a_soft_phrase_over_the_fingerboard_does_not_whistle() {
 /// measures brighter than a firm one: so a stroke starts with weight whatever
 /// is asked of the rest of it.)
 fn a_harder_bow_is_brighter_and_a_light_one_keeps_the_note(of: &Of) {
-    // (Over six notes: one alone strays by a tenth either way.)
+    // (Over twelve hands. Of 24, two at a time, this held on the cello for 69 pairs in
+    // a hundred: which two were asked decided it.)
+    const HANDS: usize = 12;
     let (mut over, mut strays, mut held) = ([0.0f32; 3], 0, 0.0f32);
-    for (seed, string) in [(1, 1), (1, 2), (1, 3), (4, 1), (4, 2), (4, 3)] {
+    for (seed, string) in (1..=HANDS as u32).flat_map(|seed| (1..STRINGS).map(move |s| (seed, s))) {
         let pitch = of.size.midi(string) + 5.0;
         let hz = crate::hz(pitch);
         let before = strays;
@@ -1226,11 +1228,13 @@ fn a_harder_bow_is_brighter_and_a_light_one_keeps_the_note(of: &Of) {
         }
     }
     assert!(
-        strays <= if of.settles { 3 } else { 6 },
-        "{strays} of 18 notes do not hold"
+        strays <= if of.settles { 3 } else { 6 } * HANDS / 2,
+        "{strays} of {} notes do not hold",
+        9 * HANDS
     );
     let grows = over[2] > 1.05 * over[0] && over[2] > 0.9 * over[1];
-    assert!(held >= 2.0 && grows, "{held} notes: {over:?}");
+    println!("{}: {held} notes, {over:.2?}", of.size.name);
+    assert!(held >= HANDS as f32 && grows, "{held} notes: {over:?}");
 }
 
 /// A string is as stiff as what is left of it is short: its partial near 2 kHz
