@@ -159,6 +159,47 @@ fn total<T: Real, const N: usize>(lanes: &[T; N]) -> T {
     lanes.iter().copied().sum()
 }
 
+/// Bench only: 0 as today, 1 rigid over 800 Hz, 2 lumped over 800, 3 lumped over 400,
+/// 4 lumped over 250.
+pub static WAY: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(2);
+/// The mean of what is left out, as so many very broad modes.
+const LUMPS: usize = 4;
+
+/// What a mode of unit peak answers at `w` (its real part), its poles given.
+fn answers(b: f64, a1: f64, a2: f64, w: f64) -> f64 {
+    let (nr, ni) = (b * (1.0 - (2.0 * w).cos()), b * (2.0 * w).sin());
+    let (dr, di) = (1.0 + a1 * w.cos() + a2 * (2.0 * w).cos(), -(a1 * w.sin() + a2 * (2.0 * w).sin()));
+    (nr * dr + ni * di) / (dr * dr + di * di)
+}
+
+/// Broad modes over `cut` whose answer is the mean of `left`'s (b, a1, a2 each).
+fn lumped(left: &[[f64; 3]], cut: f64, rate: f64) -> Vec<[f64; 3]> {
+    let top = (0.42 * rate).min(16_000.0);
+    let span = (top / cut).ln();
+    let grid: Vec<f64> = (0..48).map(|j| 0.6 * cut * ((span + 0.5) * f64::from(j) / 47.0).exp()).collect();
+    // (The mean over a third of an octave.)
+    let want: Vec<f64> = grid.iter().map(|hz| (0..12).map(|i| { let w = TAU * hz * 2f64.powf((f64::from(i) - 5.5) / 36.0) / rate; left.iter().map(|m| answers(m[0], m[1], m[2], w)).sum::<f64>() }).sum::<f64>() / 12.0).collect();
+    let made: Vec<[f64; 3]> = (0..LUMPS).map(|i| {
+        let hz = cut * 1.3 * (span * 0.75 * i as f64 / (LUMPS - 1) as f64).exp();
+        let (w, q) = (TAU * hz / rate, 0.8);
+        let alpha = w.sin() / (2.0 * q);
+        [alpha / (1.0 + alpha), -2.0 * w.cos() / (1.0 + alpha), (1.0 - alpha) / (1.0 + alpha)]
+    }).collect();
+    let own: Vec<Vec<f64>> = made.iter().map(|m| grid.iter().map(|hz| answers(m[0], m[1], m[2], TAU * hz / rate)).collect()).collect();
+    let peak = want.iter().copied().fold(1e-30, f64::max);
+    let mut gain = vec![peak; LUMPS];
+    // (Never negative, or the bridge would drive the string.)
+    for _ in 0..600 {
+        let now: Vec<f64> = (0..grid.len()).map(|j| gain.iter().zip(&own).map(|(g, o)| g * o[j]).sum()).collect();
+        for (g, o) in gain.iter_mut().zip(&own) {
+            let (mut up, mut down) = (0.0, 1e-30);
+            for ((o, w), n) in o.iter().zip(&want).zip(&now) { let by = 1.0 / (w + 0.03 * peak).powi(2); up += by * o * w.max(0.0); down += by * o * n; }
+            *g *= up / down;
+        }
+    }
+    made.iter().zip(gain).map(|(m, g)| [m[0] * g, m[1], m[2]]).collect()
+}
+
 /// Samples between two looks through the modes ([`Body::run`]).
 const LOOKS: u32 = 128;
 /// The partials of a note its loudness is reckoned by ([`Body::loud`]).
@@ -209,6 +250,8 @@ pub struct Body {
     /// The first `low` of its modes, and the rest ([`FINE`]).
     groups: Vec<Modes<f64, 4>>,
     upper: Vec<Modes<f32, 8>>,
+    /// Bench: what the strings feel, where that is not all of it.
+    own: Vec<Modes<f64, 4>>,
     low: usize,
     count: usize,
     /// Cached `sum_k s1[k]` and `sum_k rock[k] * s1[k]` from the previous
@@ -273,6 +316,7 @@ impl Body {
         let mut body = Body {
             groups: vec![Modes::rest(); low.div_ceil(4)],
             upper: vec![Modes::rest(); (n - low).div_ceil(8)],
+            own: Vec::new(),
             low,
             count: n,
             h_sum: 0.0,
@@ -294,6 +338,9 @@ impl Body {
             looks: LOOKS,
         };
         let mut g = [[0.0; STRINGS]; STRINGS];
+        let way = WAY.load(std::sync::atomic::Ordering::Relaxed);
+        let cut = match way { 0 => f64::INFINITY, 3 => 400.0, 4 => 250.0, _ => FINE };
+        let (mut felt, mut left): (Vec<[f64; 7]>, Vec<[f64; 3]>) = (Vec::new(), Vec::new());
         for (k, (hz, q, ready, breath)) in raw.into_iter().enumerate() {
             let w = TAU * hz / rate;
             let alpha = w.sin() / (2.0 * q);
@@ -318,6 +365,7 @@ impl Body {
                 *a = level * ((1.0 - lobed) + lobed * lobe * if own < -0.5 { -1.0 } else { 1.0 });
             }
             let made = [b, b * rock, a1, a2, rock, air[0], air[1]];
+            if hz < cut { felt.push([b, b * rock, a1, a2, rock, 0.0, 0.0]); } else { left.push([b, a1, a2]); }
             if let Some(k) = k.checked_sub(low) {
                 if let Some(m) = body.upper.get_mut(k / 8) {
                     m.make(k % 8, made.map(|x| x as f32));
@@ -331,11 +379,21 @@ impl Body {
                 1.0 + rock * ARM[2],
                 1.0 + rock * ARM[3],
             ];
+            if hz >= cut { continue; }
             for (row, ps) in g.iter_mut().zip(&pull) {
                 for (cell, pt) in row.iter_mut().zip(&pull) {
                     *cell += ps * pt * b;
                 }
             }
+        }
+        if way != 0 {
+            if way > 1 { for (i, [b, a1, a2]) in lumped(&left, cut, rate).into_iter().enumerate() {
+                let rock = if i % 2 == 0 { 0.346 } else { -0.346 };
+                felt.push([b, b * rock, a1, a2, rock, 0.0, 0.0]);
+                for (row, s) in g.iter_mut().zip(&ARM) { for (cell, t) in row.iter_mut().zip(&ARM) { *cell += (1.0 + rock * s) * (1.0 + rock * t) * b; } }
+            } }
+            body.own = vec![Modes::rest(); felt.len().div_ceil(4)];
+            for (k, made) in felt.into_iter().enumerate() { body.own[k / 4].make(k % 4, made); }
         }
         let mut m = [[0.0; STRINGS]; STRINGS];
         for (s, (row, grow)) in m.iter_mut().zip(&g).enumerate() {
@@ -416,6 +474,7 @@ impl Body {
         let (s0, s1) = (low0 + up0, low1 + up1);
         self.h_sum = held + held_up;
         self.h_tilt = rocked + rocked_up;
+        if !self.own.is_empty() { let [_, _, held, rocked] = Modes::run(&mut self.own, f_sum, f_tilt); self.h_sum = held; self.h_tilt = rocked; }
         let peak = s0
             .abs()
             .max(s1.abs())
