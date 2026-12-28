@@ -8,7 +8,7 @@
 //! own types (`FmSynth::new(synth::BASS)`, `Cello::named("cello")`); this is
 //! the erased view: what a list shows, and what a tour plays.
 
-use super::Listed;
+use super::{Listed, octave_in};
 use super::{
     AcidSynth, ChipDrums, Clavinet, FmSynth, Gabber, Grand, Hands, Harpsichord, ModelKit, Modelled, PipePads,
     PipePedal, Riser, Supersaws, Tines, Tonewheels, WaveSynth, gabber, modelled, riser,
@@ -20,7 +20,56 @@ use super::{
 };
 use crate::instruments::Kind as Role;
 use crate::fx::desk::{Desk, Track};
-use crate::song::{Beat, Kind, Note, Pair, PortSpec, SongBuilder};
+use crate::song::{Beat, Kind, NodeRef, Note, Pair, PortSpec, SongBuilder};
+
+/// What a plain note asks of a player: a pitch (MIDI; fractions bend), or one of its
+/// strokes by its word.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Said {
+    Pitch(f32),
+    Stroke(&'static str),
+}
+
+/// A note any row can be asked for, whatever its kind of hit.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Plain {
+    pub at: Beat,
+    pub len: Beat,
+    pub said: Said,
+    /// How hard it is played (0..1).
+    pub loud: f32,
+}
+
+/// `notes` written for node `n`, `hit` finding what each asks for.
+fn write<K: Kind>(
+    s: &mut SongBuilder,
+    n: NodeRef<K>,
+    name: &str,
+    notes: &[Plain],
+    hit: impl Fn(Said) -> Option<K::Hit>,
+) -> Result<(), String> {
+    for p in notes {
+        let hit = hit(p.said).ok_or_else(|| format!("\"{name}\" has no {:?}", p.said))?;
+        s.note(n, Note::new(p.at, p.len, hit).velocity(p.loud));
+    }
+    Ok(())
+}
+
+/// How `recipe` plays what a plain note asks for: a pitch its first way, by octaves into
+/// its compass; a word in the middle of it.
+fn plainly<F: Listed>(recipe: &F, said: Said) -> Option<F::Hit> {
+    let (lo, hi) = recipe.range();
+    match said {
+        Said::Pitch(p) => {
+            let hits = recipe.hits(octave_in(p, (lo, hi))?);
+            hits.first().map(|h| h.1)
+        }
+        Said::Stroke(word) => {
+            let hits = recipe.hits(0.5 * (lo + hi));
+            hits.iter().find(|h| h.0 == word).map(|h| h.1)
+        }
+    }
+}
 
 /// One row of the catalogue, erased.
 pub trait Entry: Send + Sync {
@@ -49,6 +98,9 @@ pub trait Entry: Send + Sync {
     fn level(&self) -> Option<f32> {
         super::levels::of(self.name())
     }
+    /// Adds it (and the effects its row wires after it) with `notes` to play, and gives
+    /// back what it sounds on: a pair, or a kit's pair for each group.
+    fn play(&self, s: &mut SongBuilder, notes: &[Plain]) -> Result<Vec<Pair>, String>;
     /// Adds it (and the effects its row wires after it), plays a phrase that suits it from sixteenth `at` at 120
     /// bpm, and routes it into a strip of `desk`. Gives back how many
     /// sixteenths the phrase is written for (to its last note's end; a tour
@@ -185,6 +237,11 @@ impl<F: Listed> Entry for Row<F> {
         F::PORTS
     }
 
+    fn play(&self, s: &mut SongBuilder, notes: &[Plain]) -> Result<Vec<Pair>, String> {
+        let n = s.add(self.recipe.clone());
+        write(s, n, self.name, notes, |said| plainly(&self.recipe, said))?;
+        Ok(vec![n.pair()])
+    }
     fn tour(&self, s: &mut SongBuilder, desk: &mut Desk, at: i64) -> Result<usize, String> {
         let level = authored(self.name)?;
         let n = s.add(self.recipe.clone());
@@ -304,6 +361,11 @@ impl Entry for Own<Guitar> {
     fn ports(&self) -> &'static [PortSpec] {
         Guitar::PORTS
     }
+    fn play(&self, s: &mut SongBuilder, notes: &[Plain]) -> Result<Vec<Pair>, String> {
+        let n = s.add(self.recipe);
+        write(s, n, self.name, notes, |said| plainly(&self.recipe, said))?;
+        Ok(vec![n.pair()])
+    }
     fn tour(&self, s: &mut SongBuilder, desk: &mut Desk, at: i64) -> Result<usize, String> {
         let level = authored(self.name)?;
         let g = s.add(self.recipe);
@@ -348,6 +410,11 @@ impl Entry for Own<Pad> {
     }
     fn ports(&self) -> &'static [PortSpec] {
         Pad::PORTS
+    }
+    fn play(&self, s: &mut SongBuilder, notes: &[Plain]) -> Result<Vec<Pair>, String> {
+        let (n, sound) = pad::ensembled(s, self.recipe);
+        write(s, n, self.name, notes, |said| plainly(&self.recipe, said))?;
+        Ok(vec![sound])
     }
     fn tour(&self, s: &mut SongBuilder, desk: &mut Desk, at: i64) -> Result<usize, String> {
         let level = authored(self.name)?;
@@ -395,6 +462,11 @@ impl Entry for Own<Wobble> {
     fn ports(&self) -> &'static [PortSpec] {
         Wobble::PORTS
     }
+    fn play(&self, s: &mut SongBuilder, notes: &[Plain]) -> Result<Vec<Pair>, String> {
+        let n = s.add(self.recipe);
+        write(s, n, self.name, notes, |said| plainly(&self.recipe, said))?;
+        Ok(vec![n.pair()])
+    }
     fn tour(&self, s: &mut SongBuilder, desk: &mut Desk, at: i64) -> Result<usize, String> {
         let level = authored(self.name)?;
         use dsp::wobble::Mouth;
@@ -437,6 +509,15 @@ impl Entry for Own<Kit> {
     }
     fn ports(&self) -> &'static [PortSpec] {
         Kit::PORTS
+    }
+    fn play(&self, s: &mut SongBuilder, notes: &[Plain]) -> Result<Vec<Pair>, String> {
+        let k = s.add(self.recipe);
+        write(s, k, self.name, notes, |said| match said {
+            Said::Stroke(word) => Stroke::named(word),
+            Said::Pitch(_) => None,
+        })?;
+        let groups = 0..crate::instruments::storm::GROUPS as u16;
+        Ok(groups.map(|g| k.channels(2 * g, 2 * g + 1)).collect())
     }
     fn tour(&self, s: &mut SongBuilder, desk: &mut Desk, at: i64) -> Result<usize, String> {
         let level = authored(self.name)?;

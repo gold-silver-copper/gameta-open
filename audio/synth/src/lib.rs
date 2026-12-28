@@ -8,6 +8,7 @@ pub mod instruments;
 pub mod tape;
 pub mod play;
 pub mod score;
+pub mod sheet;
 
 #[cfg(test)]
 #[global_allocator]
