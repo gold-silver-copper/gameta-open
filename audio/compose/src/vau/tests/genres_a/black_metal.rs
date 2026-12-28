@@ -590,6 +590,44 @@ fn squeals(p: &Piece) -> Option<f64> {
         .find_map(|s| a.within(s.from, a.end(s)).find(over).map(|b| b.at + 1.0))
 }
 
+/// The amp the riff guitar plays.
+fn amp(p: &Piece) -> String {
+    let mut words = (p
+        .page
+        .split(|c: char| c.is_whitespace() || "()".contains(c)))
+    .filter(|w| !w.is_empty())
+    .skip_while(|w| *w != "sound-of-guitars");
+    words.nth(1).unwrap_or_default().to_owned()
+}
+
+/// Amps whose fast strokes ring open; the others are played under the palm, and may
+/// have a tune up there in raw. (How low is low enough was heard, not measured: a
+/// listener passed raw 16, 29 and 35 an octave down, though one line from 1.4 to
+/// 3.2 kHz is only 6 to 10 dB under all the guitar there in its worst tenth.)
+const OPEN: [&str; 3] = ["guitar", "scooped", "sludge"];
+
+/// Where a palmed riff guitar has a note over D5 that is long enough to ring (the hand
+/// lies by itself only on what is shorter than a fifth of a second) and no hand on it.
+fn rings_open(p: &Piece) -> Option<f64> {
+    let song = crate::vau::song("page", &p.page, books::shelf).unwrap();
+    let bar = 240.0 / p.score.chart.bpm.get();
+    let own = || (song.music.events.iter()).filter(|e| e.part.as_deref() == Some("guitars"));
+    let hand = |t: f64| {
+        own().any(|e| match &e.what {
+            What::Turn { word, to, .. } if &**word == "palm" => {
+                let (a, b) = (e.at.to_f64(), e.at.plus(e.len).unwrap().to_f64());
+                (a - 1e-6..b + 1e-6).contains(&t) && to.is_some_and(|(x, y)| x.min(y) >= 0.5)
+            }
+            _ => false,
+        })
+    };
+    own()
+        .filter(|e| matches!(e.what, What::Note { pitch, .. } if pitch > 74.5))
+        .map(|e| (e.at.to_f64(), e.len.to_f64()))
+        .find(|(at, len)| len * bar >= 0.2 && !(hand(*at) && hand(at + 0.9 * len)))
+        .map(|(at, _)| at + 1.0)
+}
+
 #[test]
 fn no_riff_guitar_carries_a_tune_where_it_squeals() {
     let mut wrong = Vec::new();
@@ -599,7 +637,27 @@ fn no_riff_guitar_carries_a_tune_where_it_squeals() {
             wrong.extend(squeals(&p).map(|bar| format!("{style} {n}: bar {bar:.1}")));
         }
     }
+    let (mut open, mut up, mut caught) = (0, 0, 0);
+    for n in 0..42 {
+        let p = styled("black metal", "raw", n).unwrap();
+        let (amp, high) = (amp(&p), squeals(&p));
+        if OPEN.contains(&&*amp) {
+            open += 1;
+            wrong.extend(high.map(|bar| format!("raw {n}, {amp}: bar {bar:.1}")));
+            continue;
+        }
+        up += usize::from(high.is_some());
+        let rings = rings_open(&p);
+        wrong.extend(rings.map(|bar| format!("raw {n}, {amp}, no hand: bar {bar:.1}")));
+        // (Planted: the hand comes off.)
+        let off = (p.page).replacen("palm (shape 0.5)", "palm (shape 0)", 1);
+        assert_ne!(off, p.page, "raw {n}");
+        let off = piece_of("black metal", 0, off).unwrap();
+        caught += usize::from(rings_open(&off).is_some());
+    }
     assert!(wrong.is_empty(), "{}: {wrong:#?}", wrong.len());
+    println!("{open} open, {up} up there under the palm, {caught} of them ring without it");
+    assert!(open > 9 && up > 9 && caught > 2, "{open} {up} {caught}");
     // As it was: the tune where it is written.
     let page = page_as("black metal", "atmospheric", FORTY.start).unwrap();
     let was = page.replacen(
