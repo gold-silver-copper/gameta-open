@@ -497,8 +497,8 @@ impl Bell {
         // (Each slice as wide as what it covers resists on the whole. Its walls
         // rub, a narrow way's more.)
         let rubs = 3e-5 * 500f32.sqrt() * slice;
-        let seated = mutes.iter().sum::<f32>();
-        let loose = SOAKS.1 * (8.0 * seated.min(1.0 - seated)).clamp(0.0, 1.0);
+        let filled = mutes.iter().sum::<f32>();
+        let loose = SOAKS.1 * (8.0 * filled.min(1.0 - filled)).clamp(0.0, 1.0);
         let soaks = match !patch.hand_in && hand > TOUCHES {
             true => loose.max(SOAKS.0),
             false => loose,
@@ -534,11 +534,8 @@ impl Bell {
 
     /// One sample on: the hand and the mutes on their way to `to`, all the way
     /// in a twentieth of a second at the quickest. Whether the players are to
-    /// follow. (A mute is in the bell or it is not: less than half in it is out,
-    /// and from there on it is pushed home. Hung between, it sends too little of
-    /// a wave back for lips to stand on.)
+    /// follow.
     fn step(&mut self, [hand, mutes @ ..]: [f32; 4]) -> bool {
-        let seated = |m: f32| if m < 0.5 { 0.0 } else { 0.86 + 0.14 * m };
         let [straight, cup, harmon] = mutes.map(seated);
         let to = [hand, straight, cup, harmon];
         self.t = self.t.wrapping_add(1);
@@ -552,6 +549,13 @@ impl Bell {
         }
         self.t.is_multiple_of(FOLLOW) && std::mem::take(&mut self.moved)
     }
+}
+
+/// How far in a mute is, asked for so much of it. (It is in the bell or it is not:
+/// less than half in it is out, and from there on it is pushed home. Hung
+/// between, it sends too little of a wave back for lips to stand on.)
+fn seated(mute: f32) -> f32 {
+    if mute < 0.5 { 0.0 } else { 0.86 + 0.14 * mute }
 }
 
 /// `angle`, so many whole turns on as is nearest `to`.
@@ -1286,7 +1290,7 @@ impl Brass {
         let away = own + (1.0 - own) * self.horn.turns.away;
         self.beams = (BEAM - 1.0) * (1.0 - away);
         // (And a harmon keeps its top to itself, wherever it points.)
-        let keeps = away * self.patch.bell / (0.4 * C) + self.horn.turns.harmon / CORKED;
+        let keeps = away * self.patch.bell / (0.4 * C) + seated(self.horn.turns.harmon) / CORKED;
         self.aside_pole = match keeps > 0.0 {
             true => tube::pole(self.horn.lungs.rate, 1.0 / keeps),
             false => 1.0,
