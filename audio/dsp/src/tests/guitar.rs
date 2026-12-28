@@ -2244,12 +2244,12 @@ fn a_string_let_go_stays_damped_while_it_ages() {
     let after = |aging: bool| {
         let mut hand = Hand::dry(RATE, CLEAN, 60.0, 5);
         hand.note(110.0, 0.8, RATE as u64 / 2, false);
-        play(&mut hand, RATE as usize * 6 / 10);
-        for k in 0..100 {
+        // (It ages from before it is let go to well after.)
+        for k in 0..400 {
             if aging {
-                hand.guitar.set_up([0.0, 0.004 * k as f32]);
+                hand.guitar.set_up([0.0, 0.001 * k as f32]);
             }
-            play(&mut hand, RATE as usize / 200);
+            play(&mut hand, RATE as usize / 400);
         }
         rms(&play(&mut hand, RATE as usize / 5).0)
     };
