@@ -2844,7 +2844,7 @@ fn played(
                         said_of.entry(key(n)).or_default().push(own);
                     }
                 }
-                // (A bow or a single singing string holds one line.)
+                // (A single singing string holds one line.)
                 let_go(&mut notes)?;
                 let single =
                     matches!(p.instrument, Instrument::Sound(Sound::Guitar(g)) if g.patch.single);
@@ -2863,18 +2863,8 @@ fn played(
                 }
                 let mut voices = Line::pitched(p.chair, notes)?;
                 stepped(p.instrument, &mut voices, range)?;
-                let bowed = matches!(
-                    p.instrument,
-                    Instrument::Sound(
-                        Sound::Cello
-                            | Sound::Viola
-                            | Sound::Violin
-                            | Sound::Upright
-                            | Sound::BowedLow
-                    )
-                );
                 match voices {
-                    Line::Notes(role, voices) if bowed || single => {
+                    Line::Notes(role, voices) if single => {
                         for v in voices {
                             let line = Line::Notes(role, vec![v]);
                             lines.push((bench(p.chair, strip.clone()), line));
