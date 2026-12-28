@@ -2319,3 +2319,22 @@ fn a_hand_does_what_it_is_told() {
     let (hammered, _) = slid(0.0);
     assert!((hammered / 261.6 - 1.0).abs() < 0.02, "{hammered}");
 }
+
+/// A string let go stays damped, also while its age still moves.
+#[test]
+fn a_string_let_go_stays_damped_while_it_ages() {
+    let after = |aging: bool| {
+        let mut hand = Hand::dry(RATE, CLEAN, 60.0, 5);
+        hand.note(110.0, 0.8, RATE as u64 / 2, false);
+        // (It ages from before it is let go to well after.)
+        for k in 0..400 {
+            if aging {
+                hand.guitar.set_up([0.0, 0.001 * k as f32]);
+            }
+            play(&mut hand, RATE as usize / 400);
+        }
+        rms(&play(&mut hand, RATE as usize / 5).0)
+    };
+    let (still, aging) = (after(false), after(true));
+    assert!(aging < 1e-4 && still < 1e-4, "let go: {still}, and aging {aging}");
+}
