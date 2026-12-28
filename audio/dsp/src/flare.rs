@@ -11,8 +11,8 @@ use crate::ring::Ring;
 use crate::tube::{C, over, pole, times};
 use std::f32::consts::PI;
 
-/// Under what (Hz) a pressure is as good as standing: under every note.
-const STANDS: f32 = 20.0;
+/// Walls rub less the longer the wave: under this (Hz) as good as not.
+const STANDS: f32 = 60.0;
 /// How many frequencies [`Flare::answers`] is asked at once.
 pub(crate) const ASKED: usize = 8;
 
@@ -77,11 +77,11 @@ impl Flare {
         (through, over): (f32, f32),
     ) {
         // (An open end turns back all of a long wave and less of a short one:
-        // Levine and Schwinger's end, as one pole.)
-        let end = |radius: f32| 1.0 / (1.0 + 1.2266 * radius * rate / C);
+        // Levine and Schwinger's end, as one pole with nothing at the top.)
+        let end = 1.0 / (1.0 + 2.0 * 1.2266 * rim * rate / C);
         // (What is heard far off goes as the air moved, not as the pressure at
         // the rim: a narrow way out gives less of the same pressure.)
-        (self.end, self.heard) = (end(rim), rim / wide);
+        (self.end, self.heard) = (end, rim / wide);
         self.walls = (through, pole(rate, over));
         let mut before = slices.next().map_or(1.0, |s| s.0);
         let joints = self.joints.iter_mut().zip(&mut self.rubs);
@@ -103,7 +103,10 @@ impl Flare {
         let last = self.joints.len().saturating_sub(1);
         // What an open end of pole `a` sends back upside down.
         let low = |a: f32, z: (f32, f32)| over((a, 0.0), (1.0 - (1.0 - a) * z.0, (a - 1.0) * z.1));
-        let turned = late.map(|z| low(self.end, z));
+        let turned = late.map(|z| {
+            let all = (1.0 - 2.0 * self.end, self.end * (1.0 + z.0), self.end * z.1);
+            over((all.1, all.2), (1.0 - all.0 * z.0, -all.0 * z.1))
+        });
         let mut back = turned.map(|(re, im)| {
             let past = (1.0 - self.rim * re, -self.rim * im);
             over((self.rim - re, -im), past)
@@ -168,6 +171,7 @@ crate::restored! {
         hollow: Vec<f32>,
         slot: usize,
         end: f32,
+        was: f32,
         /// What leaks, on its way: as late at the rim as what goes through.
         passes: Ring<f32>,
         leaks: [f32; 2],
@@ -196,7 +200,8 @@ impl Within {
             x.fill(0.0);
         }
         self.passes.clear();
-        (self.end, self.leaks, self.stands, self.lets) = (0.0, [0.0; 2], 0.0, 0.0);
+        (self.end, self.was, self.leaks) = (0.0, 0.0, [0.0; 2]);
+        (self.stands, self.lets) = (0.0, 0.0);
     }
 
     /// One sample: what comes back for the wave that `arrived` at it.
@@ -245,8 +250,9 @@ impl Within {
         }
         // (The step to the rim and the open end just after it, solved together.)
         let (step, end) = (flare.rim, flare.end);
-        let past = ((1.0 + step) * reached + step * (1.0 - end) * self.end) / (1.0 - step * end);
-        self.end = kept(self.end + end * (past - self.end));
+        let left = end * self.was + (1.0 - 2.0 * end) * self.end;
+        let past = ((1.0 + step) * reached + step * left) / (1.0 - step * end);
+        (self.was, self.end) = (past, kept(end * past + left));
         if let Some(back) = self.back.last_mut() {
             *back = (step * reached - (1.0 - step) * self.end) * at(&flare.rubs, last);
         }
