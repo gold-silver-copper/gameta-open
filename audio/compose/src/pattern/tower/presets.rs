@@ -181,7 +181,6 @@ impl Sound {
                 node::Modelled::new(m),
                 Some(node::Modelled::PITCH)
             ),
-            Chip(p) => row!(p.name, node::Chip::new(*p), Some(node::Chip::PITCH)),
         }
     }
 }
