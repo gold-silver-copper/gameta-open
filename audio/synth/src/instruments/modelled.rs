@@ -1183,9 +1183,11 @@ impl Strike for Instr {
                         glide_time: 0.06,
                         ..membrane(f, 0.4, 1.0, 5)
                     },
+                    // (A slap: the palm cracks on the small head.)
                     1 => Patch {
-                        strike_noise: 1.0,
+                        strike_noise: 1.4,
                         mallet: 0.0012,
+                        noise: noise(0.35, Pass::Band, 2600.0, 1.2, 0.0005, 0.05),
                         ..membrane(f * 2.6, 0.08, 0.3, 6)
                     },
                     2 => Patch {
