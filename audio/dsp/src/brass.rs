@@ -540,17 +540,22 @@ impl Bell {
         );
     }
 
-    /// One sample on: the hand and the mutes on their way to `to`, all the way
-    /// in a twentieth of a second at the quickest. Whether the players are to
-    /// follow.
-    fn step(&mut self, [hand, mutes @ ..]: [f32; 4]) -> bool {
-        let [straight, cup, harmon] = mutes.map(seated);
-        let to = [hand, straight, cup, harmon];
+    /// One sample on: the hand and the mutes on their way to `to`, a hand all the
+    /// way in a twentieth of a second at the quickest, a mute in a tenth. Whether
+    /// the players are to follow.
+    fn step(&mut self, to: [f32; 4]) -> bool {
         self.t = self.t.wrapping_add(1);
         self.flare.goes();
         if to != self.at && self.t.is_multiple_of(MOVE) {
+            // (A mute goes in and comes out gently: the first of a harmon's stem
+            // shuts most of the way at once.)
             let far = MOVE as f32 * 20.0 / self.rate;
-            for (at, to) in self.at.iter_mut().zip(to) {
+            for (k, (at, to)) in self.at.iter_mut().zip(to).enumerate() {
+                let far = if k == 0 {
+                    far
+                } else {
+                    far * (0.05 + 4.0 * *at).min(1.0)
+                };
                 *at += (to - *at).clamp(-far, far);
             }
             self.shape(MOVE);
@@ -737,6 +742,7 @@ crate::restored! {
         /// How far the tube was lengthened to begin with, and the note's bend
         /// now (a ratio).
         pulled: f32,
+        pulling: f32,
         bend: f32,
         /// How far from the note the ear still takes what it hears for the
         /// note (a logarithm of pitch): three quarters of the way to the
@@ -786,6 +792,7 @@ impl Player {
             pulls: 0.0,
             wide: 0.0,
             pulled: 0.0,
+            pulling: 0.0,
             bend: 1.0,
             window: 0.08,
             own: (1.0, 1.0),
@@ -828,7 +835,7 @@ impl Player {
             self.tube.off *= was / self.wide;
             self.tube.moves *= was / self.wide;
         }
-        self.pulled = (self.pulls / fitted.sharp.max(1e-3)).min(0.15);
+        self.pulling = (self.pulls / fitted.sharp.max(1e-3)).min(0.15);
     }
 
     /// One sample: what the bell lets out, as near as this note is heard from.
@@ -847,8 +854,9 @@ impl Player {
         if self.sliding > 0 {
             self.sliding -= 1;
             self.round += self.longer;
+            self.pulled += (self.pulling - self.pulled) / (self.sliding + 1) as f32;
         } else {
-            self.round = self.cut.round;
+            (self.round, self.pulled) = (self.cut.round, self.pulling);
         }
         self.blower.breathe(&horn.lungs, horn.turns.unsteady);
         let [_, slips] = self.drift.map(|d| d * horn.turns.unsteady);
@@ -1158,6 +1166,7 @@ impl Brass {
             (lips.dies, lips.grows, lips.shuts) = (1.0 / q, grows, shuts);
         }
         p.takes(&tube);
+        p.pulled = p.pulling;
         // What a listener gets: a soft note is brought nearer (half of
         // what the breath says in dB), so that it is heard, and every
         // note is as near as lets as much of it out as of any other (a
@@ -1284,10 +1293,24 @@ impl Brass {
         }
     }
 
-    /// What the player does besides the notes, from this sample.
+    /// What the player does besides the notes, from this sample. (With nothing in
+    /// the bell to hear it, the hand and the mutes are where they are asked.)
     pub fn turn(&mut self, turns: Turns) {
         self.horn.turns = turns.held();
+        let to = self.asked();
+        if to != self.bell.at && !self.players.iter().any(Player::sounds) {
+            self.bell.at = to;
+            self.bell.shape(0);
+        }
         self.point();
+    }
+
+    /// Where the hand and the mutes are asked to be.
+    fn asked(&self) -> [f32; 4] {
+        let (own, turns) = (self.patch.hand, &self.horn.turns);
+        let more = if turns.hand > 0.0 { 1.0 - own } else { own };
+        let [straight, cup, harmon] = [turns.mute, turns.cup, turns.harmon].map(seated);
+        [own + turns.hand * more, straight, cup, harmon]
     }
 
     /// Its bell where it points now: past who listens as far as its player
@@ -1320,11 +1343,7 @@ impl Brass {
 
     /// One sample.
     pub fn run(&mut self) -> f32 {
-        let horn = self.horn;
-        let (own, turns) = (self.patch.hand, &horn.turns);
-        let more = if turns.hand > 0.0 { 1.0 - own } else { own };
-        let hand = own + turns.hand * more;
-        let to = [hand, turns.mute, turns.cup, turns.harmon];
+        let (horn, to) = (self.horn, self.asked());
         let corked = self.bell.at[3];
         if self.bell.step(to) {
             self.follow();
