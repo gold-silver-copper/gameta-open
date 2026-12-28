@@ -50,7 +50,7 @@ pub fn knobs(i: Instrument) -> Vec<&'static PortSpec> {
             Sound::Violin | Sound::Viola | Sound::Cello | Sound::Upright | Sound::BowedLow => {
                 of::<node::CellistPart>()
             }
-            Sound::Lute(_) => of::<node::Lutes>(),
+            Sound::Lute(p) => on(&node::Lutes::new(p)),
             Sound::Bars(p) => on(&node::Bars::new(*p)),
             Sound::Harpsichord => of::<node::Harpsichord>(),
             Sound::Clavinet => of::<node::Clavinet>(),

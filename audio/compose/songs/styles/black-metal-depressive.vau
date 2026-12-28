@@ -53,7 +53,7 @@
 ; As long as it is told; but heard far off the first sigh there still is takes
 ; its time, whichever that is by then.
 (op lingers ('tune-of at-bar by slow) here
-  (if (* (< (the loud here) -3) (= at-bar (first-sigh (source tune-of here) 1))) slow by))
+  (if (* (< 9 (the room here)) (= at-bar (first-sigh (source tune-of here) 1))) slow by))
 (op first-sigh (m k) here
   (if (< (count m) k) 0 (if (< 1 (count (nth m k))) k (first-sigh m (+ k 1)))))
 ; ---- Forgetting ----
