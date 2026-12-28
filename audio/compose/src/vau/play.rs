@@ -1690,19 +1690,35 @@ fn powers<'a>(song: &'a Song, plan: &Plan) -> (Vec<f64>, BTreeMap<&'a str, Vec<f
 }
 
 /// How much louder or softer whoever says `(under 12)` has to be (dB) to stand so far
-/// under everybody else, over the sections they play in: a drop is fuller in one song
-/// than in another.
-fn stands(song: &Song, plan: &Plan) -> BTreeMap<Rc<str>, f32> {
+/// under the others, over the sections they play in: a drop is fuller in one song than in
+/// another. (A bass that is no wobble lies below them all and covers nobody.)
+pub(super) fn stands(song: &Song, plan: &Plan) -> BTreeMap<Rc<str>, f32> {
     if song.players.iter().all(|p| p.under.is_none()) {
         return BTreeMap::new();
     }
-    let (all, each) = powers(song, plan);
+    let each = powers(song, plan).1;
+    let below = |p: &Player| {
+        let wobbles = matches!(
+            p.instrument,
+            Instrument::Sound(Sound::Wub(_) | Sound::Formant(_, _))
+        );
+        p.chair == Kind::Bass && !wobbles
+    };
     let by = |p: &Player| {
+        let under = p.under?;
         let own = each.get(&*p.name)?;
-        let there = || own.iter().zip(&all).filter(|(o, _)| **o > 0.0);
-        let (own, all) = there().fold((0.0, 0.0), |(a, b), (o, x)| (a + o, b + x));
-        let is = 10.0 * ((all - own).max(1e-9) / own.max(1e-9)).log10();
-        Some((p.name.clone(), (is as f32 - p.under?).clamp(-12.0, 12.0)))
+        let there = |of: &[f64]| -> f64 {
+            let both = own.iter().zip(of).filter(|(o, _)| **o > 0.0);
+            both.map(|(_, x)| x).sum()
+        };
+        let others = (song.players.iter()).filter(|o| o.name != p.name && !below(o));
+        let all: f64 = (others.filter_map(|o| each.get(&*o.name)))
+            .map(|o| there(o))
+            .sum();
+        let is = 10.0 * (all / there(own)).log10();
+        // (Alone, or silent, they are as loud as they are.)
+        is.is_finite()
+            .then(|| (p.name.clone(), (is as f32 - under).clamp(-12.0, 12.0)))
     };
     song.players.iter().filter_map(by).collect()
 }
