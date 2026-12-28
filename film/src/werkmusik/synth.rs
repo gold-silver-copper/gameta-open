@@ -242,7 +242,7 @@ impl Voice {
             }
             Kind::Pluck => {
                 let mut s = Box::new(KsString::new(SR, 50.0, f, 1.6, 0.6, seed));
-                s.pick(1.0, 0.2, 0.7);
+                s.pulse(1.0, 0.2, 0.7);
                 Gen::Ks(s)
             }
             Kind::Tick => {

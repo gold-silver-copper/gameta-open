@@ -257,7 +257,7 @@ impl Kit {
         if let Kit::Harp { strings, next, .. } = self {
             if let Some(s) = strings.get_mut(*next % 8) {
                 s.tune(hz(note), 3.5);
-                s.pick(amp, 0.12, 0.35);
+                s.pulse(amp, 0.12, 0.35);
             }
             *next += 1;
         }
