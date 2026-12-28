@@ -28,7 +28,7 @@
 ;   (made-up)         and a song makes up for it (by the first number, so far);
 ;   (lungs 7.5)       seconds it plays on one breath at moderate force. (Not the gaida: a bag
 ;                     holds its air. Not a choir: its singers take turns.)
-(row cello (kin bowed) (level 3) (in-song -2.7) (lacks 0.55) (made-up))
+(row cello (kin bowed) (level 3) (in-song -4.3) (lacks 0.55) (made-up))
 (row viola (kin bowed) (level 6.3) (lacks 0.8) (made-up))
 (row violin (kin bowed) (level -1) (in-song 2) (lacks 0.8) (made-up))
 (row double-bass (kin bowed) (level -3.2) (in-song 3) (lacks 0.7) (made-up))
@@ -42,7 +42,7 @@
 (row tonewheels (kin organs) (level -0.5) (raised 12) (in-song 2.5))
 (row low-clap (is 808) (kin machines))
 (row dull-hat (is 808) (kin machines))
-(row bowed-low (kin bowed) (chair pad) (level 0) (slow))
+(row bowed-low (kin bowed) (chair pad) (level 0) (in-song -3) (slow))
 (row dark-bell (is bell) (kin gongs))
 (row pluck (kin synths) (level -2.8) (lifted 3.5))
 (row strings (kin synths) (level 4.7) (slow))
@@ -557,7 +557,7 @@
     (dark-and-firm     0.08   -0.87  0.05    -0.12  0.08    0.75)
     (dark-and-big      -0.4   -0.9   0.65    0.38   0.54    -0.3)
     (round-and-old     -0.01  -0.74  0.76    0.64   0.08    -0.25))
-  (drive -3 3))
+  (drive -5 5))
 ; With no amp it is all in the hands, the strings and the pickup. (No hard pick by the
 ; bridge: it is spiky.)
 (kinds clean

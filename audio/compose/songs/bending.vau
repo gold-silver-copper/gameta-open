@@ -359,7 +359,7 @@
 ; first once in a song, and none of the others again while another has not been. (That
 ; one is loved, and tires where it comes often.) Its ways take turns. It is said with
 ; what else is done to the drop, or by itself, where nothing is. Who asks before the
-; line does not strike on it; and a loop that has come near goes on. In the first drop
+; line does not strike on it, and is answered there; and a loop that has come near goes on. In the first drop
 ; and in the last who has the riff leads it.
 (op drops-begun (ideas page) here
   (let lines (nth page (count page)))
@@ -397,7 +397,7 @@
     (if (* (goes-with one led-by) (if (< k (count idea)) (- 1 (says so-far one)) 1)) one (a-way-of idea led-by so-far turn (+ k 1)))))
 (op goes-with (one led-by) here
   (if (* (is one 'second-leads) (says led-by 'end-of-it)) 0
-  (if (says led-by 'asks) (- 1 (says '(w long-fall second-leads) one))
+  (if (says led-by 'asks) (- 1 (says '(w all-on-two snare-on-two long-fall second-leads) one))
     (if (says led-by 'comes-near) (- 1 (says '(w all-on-two snare-on-two long-fall second-leads) one)) 1))))
 ; (What changes nothing is not said: a drop is straight that is as it was written. And
 ; the noise is: a page has no players but those it names.)
