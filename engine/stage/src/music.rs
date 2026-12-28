@@ -820,7 +820,8 @@ impl Pump {
 /// `song` at `seconds`, from the next frame the engine renders.
 fn jump(host: &mut Host, song: &Song, seconds: f64) -> Result<(), Refusal> {
     let now = host.read().map_or(0, |r| r.frame);
-    let to = (seconds.max(0.0) * f64::from(SR)) as u64;
+    // (Two frames early: what starts just there is struck, however it was rounded.)
+    let to = ((seconds.max(0.0) * f64::from(SR)) as u64).saturating_sub(2);
     host.seek_at(song, EngineFrame(now), SongFrame(to))
 }
 
@@ -1068,6 +1069,18 @@ mod tests {
         assert!(levels.iter().any(|l| *l > 0.05), "levels {levels:?}");
         assert!(spectrum.at(7.0).iter().all(|l| *l == 0.0));
         assert!(offline_levels(&Kicks, 2.5).iter().any(|l| *l > 0.05));
+    }
+
+    /// Sent to just where a kick is struck, it is struck: at every beat, however its
+    /// place falls between two frames.
+    #[test]
+    fn a_jump_onto_a_stroke_strikes_it() {
+        let mut sheet = Kicks.sheet();
+        sheet.bpm = 97.0;
+        for beat in 0..16 {
+            let first = render_sheet(&sheet, f64::from(beat), 0.05);
+            assert!(peak(&first) > 0.05, "beat {beat}: {}", peak(&first));
+        }
     }
 
     #[test]
