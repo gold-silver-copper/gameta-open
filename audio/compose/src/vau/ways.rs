@@ -29,8 +29,21 @@ pub enum Way {
     /// far when softer, and back at the first after half a beat, or after so many:
     /// `(hit-by kick 2 6 1)`. A tape's strokes are strokes.
     HitBy(Rc<str>, f64, f64, Q),
-    /// `(while lead 0.2 1)`: the first while they sound, the second while not.
-    While(Rc<str>, f64, f64),
+    /// `(swell-to kick 0 6)`: that turned about in time: up from the first to the second
+    /// over the half beat before they strike, or over so many, `(swell-to kick 0 6 3/2)`,
+    /// and back at the first as they do. (To one that comes sooner than that after the
+    /// last it gets only so far as there is time for, at the same pace.)
+    SwellTo(Rc<str>, f64, f64, Q),
+    /// `(while lead 0.2 1)`: the first while they sound, the second while not. With no
+    /// second, `(while lead 0.2)`, it is then as the player has it by themselves.
+    While(Rc<str>, f64, Option<f64>),
+    /// `(while (playing drums) 2 1.3)`: the first in every scene they play in, the
+    /// second in the others, however many rests they have there. It goes over in the bar
+    /// before, or in so many beats, `(while (playing drums) 2 1.3 2)`, and is there as
+    /// the scene begins. (`(while drums 2 1.3)` goes by each of their strokes. And who
+    /// has a line in a scene and is never heard in it does not play there, though
+    /// `playing` by itself, which goes by the lines, says so.)
+    Playing(Rc<str>, f64, Option<f64>, Q),
     /// `(each-note (pick 1 2))`: asked anew at every note.
     EachNote(Node, Here),
     Sum(Rc<Way>, Rc<Way>),
@@ -59,7 +72,14 @@ impl Piece {
     pub fn value(&self, t: Q) -> f64 {
         let long = self.end.to_f64() - self.at.to_f64();
         let along = ((t.to_f64() - self.at.to_f64()) / long.max(1e-9)).clamp(0.0, 1.0);
-        self.from + (self.to - self.from) * along
+        // (Where one end is no number yet, the other is still what it is.)
+        if self.to.is_nan() && along <= 0.0 {
+            self.from
+        } else if self.from.is_nan() && along >= 1.0 {
+            self.to
+        } else {
+            self.from + (self.to - self.from) * along
+        }
     }
 }
 
@@ -69,6 +89,8 @@ pub struct Song<'a> {
     /// The word that is turned, and when it became this.
     pub word: &'static str,
     pub since: Q,
+    /// Where it is with nobody turning it (no number: as is found out later).
+    pub own: f64,
     pub music: &'a Music,
     pub bpm: u32,
 }
@@ -109,21 +131,44 @@ pub fn way(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
             Way::Ripple(each, a, b)
         }
         Some("while") => {
-            let [who, a, b] = operands(call, x, "(while player sounding resting)")?;
-            let (a, b) = ends(ev, a, b)?;
-            Way::While(named(who)?, a, b)
+            const SAID: &str =
+                "(while player sounding resting) or (while (playing player) 2 1.3 beats)";
+            let (who, a, b, beats) = match x {
+                [who, a] => (who, a, None, None),
+                [who, a, b] => (who, a, Some(b), None),
+                [who, a, b, beats] => (who, a, Some(b), Some(beats)),
+                _ => return call.fault(SAID),
+            };
+            let a = ev.num(a, here)?.to_f64();
+            let b = b.map(|b| ev.num(b, here)).transpose()?.map(Q::to_f64);
+            // (As it is written: what `playing` is by itself, of the scene that is being
+            // written, is asked here of each.)
+            match (who.head(), who.list(), beats) {
+                (Some("playing"), Some([_, who]), beats) => {
+                    let over = match beats {
+                        Some(n) => long(ev, n)?.over(Q::bars(4)).blame(n)?,
+                        None => Q::BAR,
+                    };
+                    Way::Playing(named(who)?, a, b, over)
+                }
+                (_, _, None) => Way::While(named(who)?, a, b),
+                _ => return call.fault(SAID),
+            }
         }
-        Some("hit-by") => {
-            let (who, a, b, fall) = match x {
+        Some(word @ ("hit-by" | "swell-to")) => {
+            let (who, a, b, over) = match x {
                 [who, a, b] => (who, a, b, Q::ratio::<1, 8>()),
                 [who, a, b, beats] => {
-                    let fall = long(ev, beats)?.over(Q::bars(4)).blame(beats)?;
-                    (who, a, b, fall)
+                    let over = long(ev, beats)?.over(Q::bars(4)).blame(beats)?;
+                    (who, a, b, over)
                 }
-                _ => return call.fault("(hit-by player resting struck)"),
+                _ => return call.fault(format!("({word} player resting struck)")),
             };
-            let (a, b) = ends(ev, a, b)?;
-            Way::HitBy(named(who)?, a, b, fall)
+            let ((a, b), who) = (ends(ev, a, b)?, named(who)?);
+            match word {
+                "hit-by" => Way::HitBy(who, a, b, over),
+                _ => Way::SwellTo(who, a, b, over),
+            }
         }
         Some("each-note") => {
             let [what] = operands(call, x, "(each-note number)")?;
@@ -173,8 +218,10 @@ impl Way {
             Way::Still(x) => Some((*x, *x)),
             Way::Ramp(_, a, b)
             | Way::Ripple(_, a, b)
-            | Way::While(_, a, b)
-            | Way::HitBy(_, a, b, _) => Some(of(&[*a, *b])),
+            | Way::HitBy(_, a, b, _)
+            | Way::SwellTo(_, a, b, _) => Some(of(&[*a, *b])),
+            // (Its own is within what it can be.)
+            Way::While(_, a, b) | Way::Playing(_, a, b, _) => Some(of(&[*a, b.unwrap_or(*a)])),
             Way::Shape(all) => Some(of(&all
                 .iter()
                 .flat_map(|(a, b)| [*a, *b])
@@ -217,11 +264,25 @@ impl Way {
                 said("shape", all.iter().map(one).collect())
             }
             Way::Ripple(each, a, b) => said("ripple", vec![exact(*each), num(*a), num(*b)]),
-            Way::HitBy(who, a, b, fall) => {
-                let beats = num(4.0 * fall.to_f64());
-                said("hit-by", vec![word(who), num(*a), num(*b), beats])
+            Way::HitBy(who, a, b, over) | Way::SwellTo(who, a, b, over) => {
+                let head = match self {
+                    Way::HitBy(..) => "hit-by",
+                    _ => "swell-to",
+                };
+                let beats = num(4.0 * over.to_f64());
+                said(head, vec![word(who), num(*a), num(*b), beats])
             }
-            Way::While(who, a, b) => said("while", vec![word(who), num(*a), num(*b)]),
+            Way::While(who, a, b) => {
+                let numbers = [Some(*a), *b].into_iter().flatten().map(num);
+                said("while", [word(who)].into_iter().chain(numbers).collect())
+            }
+            Way::Playing(who, a, b, over) => {
+                let who = said("playing", vec![word(who)]);
+                // (With no second it is over a bar, always.)
+                let beats = b.map(|_| 4.0 * over.to_f64());
+                let numbers = [Some(*a), *b, beats].into_iter().flatten().map(num);
+                said("while", [who].into_iter().chain(numbers).collect())
+            }
             Way::EachNote(what, _) => said("each-note", vec![what.clone()]),
             Way::Sum(..) => {
                 let (still, moving) = self.parts(0.0, |a, b| a + b);
@@ -347,7 +408,27 @@ impl Way {
                     out.extend(cut(whole(*rest, *rest), down.max(*s), next));
                 }
             }
+            Way::SwellTo(who, rest, full, rise) => {
+                let (mut t, mut last) = (at, Q::ZERO);
+                for (s, vel) in strokes(ev, song.music, who, by)? {
+                    ev.making(by, 1)?;
+                    let from = s.minus(*rise).blame(by)?.max(last);
+                    let part = (s.to_f64() - from.to_f64()) / rise.to_f64();
+                    let far = (full - rest) * f64::from(vel.clamp(0.0, 1.0)) * part;
+                    let swells = Piece {
+                        at: from,
+                        end: s,
+                        from: *rest,
+                        to: rest + far,
+                    };
+                    out.extend(cut(whole(*rest, *rest), t, from));
+                    out.extend(cut(swells, at, end));
+                    (t, last) = (t.max(s), s);
+                }
+                out.extend(cut(whole(*rest, *rest), t, end));
+            }
             Way::While(who, sounding, resting) => {
+                let resting = &resting.unwrap_or(song.own);
                 let mut spans = Vec::new();
                 for e in theirs(song.music, who, by)? {
                     spans.push((e.at, e.at.plus(e.len).blame(by)?));
@@ -360,6 +441,30 @@ impl Way {
                     t = t.max(to);
                 }
                 out.extend(cut(whole(*resting, *resting), t, end));
+            }
+            Way::Playing(who, there, elsewhere, over) => {
+                let scenes = scenes_with(song.music, who, by)?;
+                let elsewhere = elsewhere.unwrap_or(song.own);
+                let is = |plays: bool| if plays { *there } else { elsewhere };
+                let mut was = scenes.first().is_some_and(|s| s.1);
+                let (mut t, mut last) = (at, Q::ZERO);
+                for (begins, plays) in scenes {
+                    if plays != was {
+                        // (Not before the last one began, however short it is.)
+                        let from = begins.minus(*over).blame(by)?.max(last);
+                        let goes = Piece {
+                            at: from,
+                            end: begins,
+                            from: is(was),
+                            to: is(plays),
+                        };
+                        out.extend(cut(whole(is(was), is(was)), t, from));
+                        out.extend(cut(goes, at, end));
+                        (t, was) = (t.max(begins), plays);
+                    }
+                    last = begins;
+                }
+                out.extend(cut(whole(is(was), is(was)), t, end));
             }
             Way::EachNote(what, here) => {
                 let own = |e: &&Event| e.part.as_deref() == Some(song.who);
@@ -430,6 +535,32 @@ fn cut(p: Piece, from: Q, to: Q) -> Option<Piece> {
 
 fn sounds(e: &Event) -> bool {
     matches!(e.what, What::Note { .. } | What::Hit { .. })
+}
+
+/// When each scene begins, and whether they play in it: by hand or from a tape of
+/// their own, and not only to join it to the next.
+fn scenes_with(music: &Music, who: &str, by: &Node) -> R<Vec<(Q, bool)>> {
+    let mut scenes: Vec<(Q, bool)> = (music.events.iter())
+        .filter(|e| matches!(e.what, What::Section { .. }))
+        .map(|e| (e.at, false))
+        .collect();
+    let joins = super::music::joining(&music.events);
+    let mut plays = false;
+    for e in &music.events {
+        let heard = sounds(e) || matches!(e.what, What::Read(_) | What::Sweep { .. });
+        if e.part.as_deref() != Some(who) || !heard || joins(e) {
+            continue;
+        }
+        plays = true;
+        let past = scenes.partition_point(|s| s.0 <= e.at);
+        if let Some(s) = past.checked_sub(1).and_then(|k| scenes.get_mut(k)) {
+            s.1 = true;
+        }
+    }
+    match plays {
+        true => Ok(scenes),
+        false => by.fault(format!("nobody called `{who}` plays")),
+    }
 }
 
 /// When somebody strikes, or a drum is struck, whoever has it, and how hard: what is

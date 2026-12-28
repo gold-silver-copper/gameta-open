@@ -339,13 +339,12 @@
   (other-leads (other 8 (par led it)) (wub 8 (rest 8)))
   (chord-in-front (keys 4 (loud 3 (pulse "X--X--X---X-X---" way))) (and (keys (just-for 1 (loud 3 (pulse "X--X--X---X-X---" way))))))
   (held-in-front (held 4 (loud 4 (pulse "X--X--X---X-X---" way))) (and (held (just-for 1 (loud 4 (pulse "X--X--X---X-X---" way))))))
-  (double-time (drums 8 (stretch 1/2 (take 4 it))))
   (crash-driven (drums 8 (par it (grid (crash "----X---X---X---")))))
   (roll-over (drums 4 (par it (dynamics ((0 0) (1/2 -14)) (grid (snare "-xxx-xxx--------"))))))
   (wash-over (nobody))))
 ; The ideas, and the ways to go each. The sub is first in a third of the drops.
 (op ideas-of-a-drop (in-front) here '(ideas (sub-first all-on-two snare-on-two) (straight straight) (break break-over) (fall long-fall) (lead other-leads) (front ,in-front)
-  (driven double-time crash-driven) (over roll-over wash-over)))
+  (driven crash-driven) (over roll-over wash-over)))
 ; (Deep stays calm: nobody drives there, or strikes in front.)
 (op calm-ideas () here '(ideas (sub-first all-on-two) (straight straight) (fall long-fall) (over wash-over)))
 (op begins ('how m) here

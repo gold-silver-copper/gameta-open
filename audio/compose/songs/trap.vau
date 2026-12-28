@@ -145,12 +145,15 @@
 ; and 400 Hz there is the 808, and the tune; the others keep out. Where the 808 glides
 ; alone, so does what growls over it.)
 (op the-808 () here (pick (hire (own-808)) (any-808) (any-808)))
+; (The plain 808 is seven decibels under all the others as it comes: here it carries
+; the low end as they do.)
+(op plain-by (who) here (if (is who '808-bass) 7 0))
 (op any-808 () here (whoever 'sub (reaching 24 48) (except synths deep-bass "it has to be struck, fall away and slide: they only hum")))
 (op a-growl () here (whoever 'bass (reaching 36 48) (likelier 808s)))
 (op the-band (glides drums leads others at-keys wet) here
   (let low-end (the-808))
   '(players
-    (low808 ,low-end (level ,(+ (sub-by) (between 2 4))) (room ,(between -30 -24)) (then full))
+    (low808 ,low-end (level ,(+ (sub-by) (plain-by low-end) (between 2 4))) (room ,(between -30 -24)) (then full))
     (growl ,(if glides (any-808) (a-growl)) (cut 110) (level ,(+ (sub-by) (between 1 3))) (room -30))
     (rasp ,(a-growl) (cut 110) (level ,(+ (sub-by) (between 1 3))) (room -30))
     ,@drums
