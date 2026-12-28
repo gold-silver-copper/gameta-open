@@ -130,7 +130,7 @@ impl Flare {
         self.to.rim = (before - disc(rim)) / (before + disc(rim));
         self.left = left;
         if left == 0 {
-            self.now.clone_from(&self.to);
+            crate::Restore::restore(&mut self.now, &self.to);
         }
     }
 
